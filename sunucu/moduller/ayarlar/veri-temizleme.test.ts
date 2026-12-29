@@ -729,6 +729,28 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.equal(Number(denge!.defter), 8);
   });
 
+  test('5247: silinen işin yarı mamulüyle parça sahibi kaydı aynı işlemde kapanır; öteki işin stoku durur, kaydı gece yeniden açılır', async () => {
+    const { sahip } = o(), m = await malzeme(), [silinen, kalan] = [await emir({ malzeme: m }), await emir({ malzeme: m })];
+    const konum = (await sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT id, 'ORN-PAY', 'depo_zemini', 'ORN' FROM stok_depo WHERE kod = 'ANA' RETURNING id"))!.id;
+    const statu = (await sahip.tek<{ id: number }>("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('ORN-PAY', 'OP 10', 'orn-pay', '#112233', 'YM') RETURNING id"))!.id;
+    for (const [e, miktar] of [[silinen, 5], [kalan, 3]]) await sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $1) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, giris_kaynagi, malzeme_id, hedef_konum_id, hedef_statu_id, hedef_kalite_durumu, miktar, uretim_emri_id, kisi_id) VALUES ('giris', 'uretim', $2, $3, $4, 'serbest', $5, $6, $1) RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [yoneticiId, m, konum, statu, miktar, e]);
+    await sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, 8, now())', [m, konum, statu]);
+    const kayit = async () => [
+      await sahip.sorgu('SELECT uretim_emri_id AS emir, miktar::float8 AS m FROM stok_pay WHERE malzeme_id = $1 ORDER BY 1', [m]), await sahip.sorgu('SELECT kapanis_nedeni AS neden FROM stok_pay_acilis WHERE malzeme_id = $1', [m])];
+    assert.deepEqual(await kayit(), [[{ emir: silinen, m: 5 }, { emir: kalan, m: 3 }], [{ neden: null }]]);
+    const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: silinen }];
+    await isaretle([...secim, { tur: 'malzeme', kimlik: m }]);
+    const { ozet, kokler } = await etki(secim);
+    assert.deepEqual(kokler.map((k) => k.kilitler), [[]]);
+    const c = await temizleIstegi(yonetici, { secim, ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(await kayit(), [[{ emir: kalan, m: 3 }], [{ neden: 'silme' }]]);
+    assert.equal((await sahip.tek<{ m: number }>('SELECT miktar::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1', [m]))!.m, 3);
+  });
+
   test('uygulama rolü değişmez defter satırını doğrudan silemez ve tetiği kapatamaz', async () => {
     const e = await emir();
     await oncelikDegisimi(e);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type CikanAdimi, type TakipGirdisi,
+  adimCikanlari, adimDurumu, benimMi, cikanParca, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type CikanAdimi, type TakipGirdisi,
 } from './is-takibi-kurallar.ts';
 
-const girdi = (g: Partial<TakipGirdisi> = {}): TakipGirdisi => ({ malzemeId: 1, kod: 'HM-1', ad: 'Çubuk', birim: 'kg', birAdet: '2.500', istasyonda: '0', tasinan: false, istek: null, yerler: [], ...g });
+const girdi = (g: Partial<TakipGirdisi> = {}): TakipGirdisi => ({ malzemeId: 1, kod: 'HM-1', ad: 'Çubuk', birim: 'kg', birAdet: '2.500', gereken: '100.000', istasyonda: '0', tasinan: false, istek: null, yerler: [], ...g });
 const ozet = (girdiler: TakipGirdisi[] | null, g: { kalan?: number; cekilebilir?: boolean; yolda?: [number, { miktar: number; sayi: number }][] } = {}) =>
   malzemeOzeti({ kalan: g.kalan ?? 40, istasyonId: 7, cekilebilir: g.cekilebilir ?? true, girdiler, yolda: new Map(g.yolda ?? []) });
 
@@ -26,6 +26,9 @@ describe('iş panosu kuralları', () => {
     assert.equal(s(false, true, 0), 'malzeme');
     assert.equal(s(false, true, null), 'baslayabilir', 'bilinmeyen malzeme eksik sayılmaz');
     assert.equal(takipSutunu({ calisiyor: false, baslatilabilir: true, malzeme: null, kalan: 10 }), 'baslayabilir');
+    // Gönderilmemiş iş yalnız "Başlayabilir"in yerine geçer; çalışan, önceki adımı süren ve malzemesi olmayan iş yerinde kalır.
+    const g = (ek: Partial<Parameters<typeof takipSutunu>[0]>) => takipSutunu({ calisiyor: false, baslatilabilir: true, malzeme: null, kalan: 10, gonderilmedi: true, ...ek });
+    assert.deepEqual([g({}), g({ calisiyor: true }), g({ baslatilabilir: false }), g({ malzeme: { elde: 0 } })], ['gonderilmedi', 'simdi', 'onceki', 'malzeme']);
   });
 
   describe('düğmeler', () => {
@@ -39,6 +42,9 @@ describe('iş panosu kuralları', () => {
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'malzeme', malzeme: bos }), [], 'eksik ama açık isteği var: istenecek null, düğme yok');
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'baslayabilir', malzeme: { gelenSayisi: 0, istenecek } }), ['ac', 'iste']);
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'onceki', malzeme: { gelenSayisi: 0, istenecek } }), []);
+    });
+    test('gönderilmemiş iş açılmaz ama malzemesi önden istenir ve teslim alınır', () => {
+      assert.deepEqual(takipEylemleri({ ...taban, sutun: 'gonderilmedi', malzeme: { gelenSayisi: 1, istenecek } }), ['teslim-al', 'iste']);
     });
     test('önceki adımı süren işte istasyona gelmiş teslim alınır, malzeme istenmez', () => {
       assert.deepEqual(takipEylemleri({ ...taban, sutun: 'onceki', malzeme: { gelenSayisi: 1, istenecek } }), ['teslim-al']);
@@ -106,6 +112,17 @@ describe('iş panosu kuralları', () => {
     assert.equal(girenElde(null), null);
   });
 
+  test('5437 T6: kalan iş için gereken eldeyse kalan adedin hepsi elde sayılır; yolda gelenle yetiyorsa istenecek yoktur', () => {
+    const pay = (istasyonda: string, gereken = '1.75') => girdi({ birAdet: '0.018', gereken, istasyonda });
+    assert.equal(ozet([pay('1.75')], { kalan: 100 })?.elde, 100);
+    assert.equal(ozet([pay('1.749')], { kalan: 100 })?.elde, 97);
+    assert.equal(ozet([pay('1.487', '1.487')], { kalan: 85 })?.elde, 85);
+    assert.equal(ozet([pay('1.75')], { kalan: 100 })?.istenecek, null);
+    assert.equal(ozet([pay('0.75')], { kalan: 100, yolda: [[1, { miktar: 1, sayi: 1 }]] })?.istenecek, null);
+    assert.equal(girenElde(ozet([pay('1.75')], { kalan: 100 }), 100), 100);
+    assert.equal(girenElde(ozet([pay('1.749')], { kalan: 100 }), 100), 97);
+  });
+
   describe('çıkan', () => {
     const adim = (a: Partial<CikanAdimi> & { isEmriId: number }): CikanAdimi => ({ istasyonId: a.isEmriId, fason: false, biten: 0, gonderilen: null, oncekiler: a.isEmriId === 1 ? [] : [a.isEmriId - 1], ...a });
     const t = (l: [number, number][], baskaMalzeme = false) => new Map(l.map(([i, adet]) => [i, { adet, baskaMalzeme }]));
@@ -117,6 +134,15 @@ describe('iş panosu kuralları', () => {
     test('sonraki adımı aynı istasyondaysa parça ayrılmaz: null; fasona gönderilen çıkandır; fason adımda null', () => {
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, istasyonId: 9, biten: 4 }), adim({ isEmriId: 2, istasyonId: 9 })], t([]))], [[1, null], [2, 0]]);
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, biten: 8 }), adim({ isEmriId: 2, istasyonId: null, fason: true, gonderilen: 6 })], t([]))], [[1, 6], [2, null]]);
+    });
+    test('5430: işlenmiş parça binde bir az dursa da tam sayılır; çubuğun kendisinde eksik pay parça sayılmaz', () => {
+      const elde = (tasinan: boolean) => girenElde({ elde: null, satirlar: [{ tasinan, birAdet: '0.0175', elde: '0.437' }] } as unknown as Parameters<typeof girenElde>[0]);
+      assert.deepEqual([elde(true), elde(false)], [25, 24]);
+    });
+    test('5430: teslimin parça sayısı; çubuğun payı kadar duran parça çubukla değil parçayla sayılır', () => {
+      const p = (g: Partial<Parameters<typeof cikanParca>[0]>) => cikanParca({ malzemeId: 2, statuId: 5, miktar: '1.750', birim: 'Adet', birAdet: 0.0175, ...g }, 9);
+      assert.deepEqual([p({}), p({ miktar: '0.438' }), p({ miktar: '0.017' }), p({ miktar: '0.990', birAdet: 0.0033 }), p({ miktar: '20', birAdet: 1 }), p({ malzemeId: 9, statuId: null, miktar: '7', birAdet: undefined })], [100, 25, 1, 300, 20, 7]);
+      assert.deepEqual([p({ statuId: null }), p({ birAdet: undefined }), p({ birim: 'kg' }), p({ birim: null })], [null, null, null, null], 'çubuğun kendisi, oranı bilinmeyen ve kilogram: sayı uydurulmaz');
     });
     test('istasyondan yalnız başka malzeme çıkmışsa adet bilinmez: null', () => {
       assert.deepEqual([...adimCikanlari([adim({ isEmriId: 1, biten: 4 })], t([[1, 0]], true))], [[1, null]]);

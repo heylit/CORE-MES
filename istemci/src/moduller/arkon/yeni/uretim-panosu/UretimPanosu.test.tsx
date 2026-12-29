@@ -25,8 +25,8 @@ const satirAdlari = (t: HTMLElement) => [...t.querySelectorAll('.tc-up-ad')].map
 const kutu = (b: HTMLElement, ad: RegExp) => within(within(b).getByRole('group', { name: 'Üretim özeti' })).getByRole('button', { name: ad });
 
 describe('Üretim tablosu (4714)', () => {
-  it('Üretim ilk sekmesiyle açılır: makineler, altlarında işleri; yalnız okur', async () => {
-    const { b, tablo, istekler } = await ac(ornekCevap(), '/arkon/uretim');
+  it('makineler, altlarında işleri; yalnız okur', async () => {
+    const { b, tablo, istekler } = await ac();
     expect(satirAdlari(tablo)).toEqual([
       'ORN-M1ORN Makine 1', '1ORN-UE-1OP 10 · Freze', '2ORN-UE-2OP 10 · Freze', '3ORN-UE-1OP 20 · Torna',
       'ORN-M2ORN Makine 2', '1ORN-UE-1OP 20 · Torna', 'ORN-M3ORN Makine 3', 'ORN-S3Makinesi yok', 'ORN-S2Makinesi belli değil', '1ORN-UE-3OP 10 · Freze',
@@ -215,6 +215,15 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Geri çek' }));
     await waitFor(() => expect(yazilan(istekler, 'pkgs').map(([k, g]) => [k, g['status']])).toEqual([['tmi-ie-13-p1', 'draft']]), { timeout: 10000 });
     await waitFor(() => expect(okuma()).toBeGreaterThan(once));
+  }, 30000);
+
+  it.each([['hazırlığı durmuş iş kendi penceresinden de geri çekilir', true], ['başladıktan sonra duran iş penceresinden çekilmez', undefined]])('5344: %s', async (_ad, hazirlikDurdu) => {
+    const y = ornekCevap();
+    Object.assign(y.isler.find((i) => i.isEmriId === 13)!, { durum: 'durdu', hazirlikDurdu });
+    const { tablo } = await ac(y, undefined, { belgeler: BELGELER });
+    fireEvent.click(satir(tablo, '3ORN-UE-1'));
+    const p = await screen.findByRole('dialog', { name: /^ORN-UE-1 OP 20/ });
+    expect(within(p).queryByRole('button', { name: 'Terminalden geri çek' }) !== null).toBe(hazirlikDurdu === true);
   }, 30000);
 
   it('Geri çek penceresi açıkken işin bir parçası başlarsa o parça çekilmez, öteki çekilir ve atlandığı yazılır', async () => {
@@ -508,6 +517,17 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(within(p).getByRole('button', { name: '2 işi geri çek' }));
     await waitFor(() => expect(yazilan(istekler, 'pkgs').map(([k, g]) => [k, g['status']])).toEqual([['tmi-ie-13-p1', 'draft'], ['tmi-ie-14', 'draft']]), { timeout: 10000 });
     await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+  }, 30000);
+
+  it('5363: "Toplu seç" seçim açıkken yerinde ve basılı kalır, yeniden basınca seçim biter', async () => {
+    const { b } = await ac(secimli(), HAZIRLIK);
+    const dugme = () => within(b).getByRole('button', { name: 'Toplu seç' });
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
+    await secimAc(b);
+    expect(dugme().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dugme());
+    await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+    expect(dugme().getAttribute('aria-pressed')).toBe('false');
   }, 30000);
 
   it('5363: bütün maddeleri kapalı türde satırda "Gönder", gönderilmişte "Geri çek", hücrede işin yeri; gönderemeyende düğme yok', async () => {

@@ -415,6 +415,10 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.deepEqual(l.map((x) => [x.uretimEmriId, x.opNo, x.istasyonAd, x.kaynakTur, x.durum, x.adet, x.saglam]), [
       [id, 10, 'Deneme Torna', 'makine', 'bekliyor', 4, null], [id, 20, null, null, 'bekliyor', 4, null],
     ]);
+    // Firması seçilmemiş fason da fasondur: maliyeti makine ya da işçilikten sayılmaz.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firmasiz = true, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [l[1]!.isEmriId]);
+    assert.deepEqual((await projeninIsEmirleri(o().vt, p)).map((x) => x.kaynakTur), ['makine', 'fason']);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firmasiz = false, ayar_suresi_dk = 5, birim_sure_dk = 2 WHERE id = $1', [l[1]!.isEmriId]);
     const [ilk, ikinci] = l.map((x) => x.isEmriId) as [number, number];
     // Ayar 100 sn önce kullanımdan; kullanım 540 sn kapalı + 60 sn açık; iki kişi katılır (biri iki aralıkla).
     // Ayar ve kullanım ayrı sorgularla yazılır; her biri kendi now()'ını alırsa aradaki gecikme ayar süresine eklenir. İkisi tek anı paylaşır.

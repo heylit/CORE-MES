@@ -24,8 +24,9 @@ export function dugmeAdi(e: Element): string {
 }
 
 export type YaziAlani = HTMLInputElement | HTMLTextAreaElement;
-const alanlar = (kok: ParentNode, etiket: string): (YaziAlani | HTMLSelectElement)[] => [...kok.querySelectorAll<YaziAlani | HTMLSelectElement>('input, textarea, select')].filter((e) =>
-  gorunurMu(e) && [e.getAttribute('aria-label') ?? '', ...[...e.labels ?? []].map((l) => l.textContent)].some((ad) => yaziHali(ad).startsWith(etiket)));
+// Zorunlu alanda etiketin sonunda yıldız durur; tam eşleşmede sayılmaz.
+const alanlar = (kok: ParentNode, etiket: string, tam = false): (YaziAlani | HTMLSelectElement)[] => [...kok.querySelectorAll<YaziAlani | HTMLSelectElement>('input, textarea, select')].filter((e) =>
+  gorunurMu(e) && [e.getAttribute('aria-label') ?? '', ...[...e.labels ?? []].map((l) => l.textContent)].some((ad) => (tam ? yaziHali(ad).replace(/ ?\*$/, '') === etiket : yaziHali(ad).startsWith(etiket))));
 
 const secenek = (liste: Iterable<HTMLOptionElement>, yazi: string): HTMLOptionElement | undefined => [...liste].find((s) => yaziHali(s.text).startsWith(yazi));
 
@@ -33,7 +34,7 @@ export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
   const kok: ParentNode | null = h.pencere === true ? ustPencere(belge) : belge.body;
   if (kok === null) return [];
   if ('secici' in h) return [...kok.querySelectorAll<HTMLElement>(h.secici)].filter(gorunurMu);
-  if ('alan' in h) return alanlar(kok, h.alan).filter((e) => !e.disabled);
+  if ('alan' in h) return alanlar(kok, h.alan, h.tam).filter((e) => !e.disabled);
   const uyar = (ad: string): boolean => (h.tam === true ? ad === h.dugme : ad === h.dugme || ad.startsWith(h.dugme));
   return [...kok.querySelectorAll('button')].filter((d) => !d.disabled && gorunurMu(d) && uyar(dugmeAdi(d)));
 }

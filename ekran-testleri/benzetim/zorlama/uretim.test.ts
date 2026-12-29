@@ -8,7 +8,7 @@ import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
 import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
 import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
-import { beklenenFark } from './karsilik.ts';
+import { beklenenFark, yeriDegisen } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
@@ -323,6 +323,16 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(beklenenFark('hatali-ayir-iptal', { yer: 'emir 3', beklenen: '8 adet, basladi', gelen: '7 adet, basladi' }, iptal), false);
     assert.equal(beklenenFark('say-geri-say', fark('emir 3 kolu 1', '1 adet, iptal'), iptal), false);
   });
+  test('geri sayılan parçanın yalnız istasyonu değişebilir; toplamı, hâli ya da kalitesi değişirse fark kalır', () => {
+    const f = (konum: number, beklenen: string, gelen: string, hal = 'OP 10, serbest') => ({ yer: `stok 54, konum ${String(konum)}, ${hal}`, beklenen, gelen });
+    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5')]).size, 2);
+    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '5')]).size, 0, 'parça çoğaldı');
+    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 20, serbest')]).size, 0, 'hâli değişti');
+    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 10, red')]).size, 0, 'kalitesi değişti');
+    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5', 'hammadde, serbest'), f(129, 'yok', '2.5', 'hammadde, serbest')]).size, 0, 'hammadde yerine döner');
+    assert.equal(yeriDegisen('say-geri-say', [f(128, 'yok', '-2.5'), f(129, 'yok', '2.5')]).size, 0, 'bir istasyonda eksi, ötekinde fazla kaldı');
+    assert.equal(yeriDegisen('tek-tek-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5')]).size, 0);
+  });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
     const bitir = ['bitir', 'say-saglam'];
     const liste: BilinenAcik[] = [
@@ -341,19 +351,14 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     const yalniz: BilinenAcik[] = [{ kart: 3, kural: 'K1', yer: /./, islemler: [['bitir']], yalnizDizi: true, ne: 'örnek' }];
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, undefined, yalniz), null, 'rastgele dizide düştü kalır');
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'x' }, bitir, '3', yalniz)?.kart, 3);
-    const yoldaki = { kural: 'K22', yer: 'HM-BNZ-00001, IST-8, statü OP 20' };
-    for (const son of ['say-saglam', 'say-erken', 'hurda-say']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son])?.kart, 5252);
-    for (const son of ['kismi-fason', 'sepetten-cek', 'teslim-gonder']) assert.equal(bilinenAcik(yoldaki, ['say-saglam', 'teslim-gonder', son]), null, `${son} bozduysa başka hatadır`);
-    const hammadde = { kural: 'K6', yer: 'HM-BNZ-00001, IST-7, lot LT-000007, emir 3' };
-    assert.equal(bilinenAcik(hammadde, ['istek-kabul', 'teslim-al'])?.kart, 5279);
-    assert.equal(bilinenAcik(hammadde, ['teslim-gonder', 'teslim-al']), null, 'istek kabul edilmediyse başka hatadır');
-    assert.equal(bilinenAcik({ ...hammadde, yer: 'HM-BNZ-00001, IST-7, lot LT-000007, statü OP 10, emir 3' }, ['istek-kabul']), null, 'işlenmiş parça bu kartın değildir');
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
     }
-    const donen = kayitliDiziler().find((d) => d.kart === '4940');
-    assert.ok(donen);
-    assert.equal(bilinenAcik(donen, donen.dizi.map((a) => a.islem), donen.kart), null);
+    for (const kart of ['4940', '5252', '5279']) {
+      const donen = kayitliDiziler().filter((d) => d.kart === kart);
+      assert.ok(donen.length > 0, kart);
+      for (const d of donen) assert.equal(bilinenAcik(d, d.dizi.map((a) => a.islem), d.kart), null, `${d.ad}: kapanmış hata dönerse düştü yazılır`);
+    }
   });
 });

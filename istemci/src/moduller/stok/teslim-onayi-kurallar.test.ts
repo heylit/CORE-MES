@@ -45,6 +45,14 @@ describe('4868 kutudaki sayı', () => {
     expect(kutuSayisi('12,5', t(1, { birim: 'kg' }))).toMatchObject({ engel: null, not: 'Gönderilen 20 kg; 7,5 kg gönderende kalır.' });
     expect(kutuSayisi('3', t(1, { miktar: '2.000', birAdet: 0.5, birim: 'boy' }))).toMatchObject({ miktar: '1.500', engel: null, not: 'Gönderilen 4 adet; 1 adet gönderende kalır.' });
   });
+  it('5430: 1,75 çubuk ve 0,25 artanı kesirli alınır; çubuktan kesilmiş 25 parça parçayla, düzeltilince parça tam sayı kalır', () => {
+    expect(kutuSayisi('1,75', t(1, { miktar: '1.750' }))).toEqual({ miktar: '1.750', engel: null, not: null, fazla: false });
+    expect(kutuSayisi('1,5', t(1, { miktar: '1.750' }))).toMatchObject({ engel: null, not: 'Gönderilen 1,75; 0,25 gönderende kalır.' });
+    const parca = t(1, { miktar: '0.438', birAdet: 0.0175 });
+    expect(kutuSayisi('25', parca)).toEqual({ miktar: '0.438', engel: null, not: null, fazla: false });
+    expect(kutuSayisi('24', parca)).toMatchObject({ miktar: '0.421', engel: null, not: 'Gönderilen 25 adet; 1 adet gönderende kalır.' });
+    expect(kutuSayisi('24,5', parca).engel).toBe('Adet tam sayı olmalı.');
+  });
   it('eksi ve artı 1 ile gönderilen arasında kalır, sınırda ve okunmayan sayıda sönüktür', () => {
     expect([sayiAdimi('20', -1, t(1)), sayiAdimi('20', 1, t(1)), sayiAdimi('19', 1, t(1)), sayiAdimi('1', -1, t(1)), sayiAdimi('', 1, t(1)), sayiAdimi('25', 1, t(1))]).toEqual(['19', null, '20', null, null, null]);
     const buyuk = t(1, { miktar: '2000.000' });

@@ -32,6 +32,7 @@ export interface Bolum {
 const yukle = <M extends Record<string, unknown>>(f: () => Promise<M>, ad: keyof M & string) =>
   lazy(async () => ({ default: (await f())[ad] as ComponentType<ArkonEkranOzellikleri> }));
 const tablo = () => import('../uretim-panosu/UretimPanosu.tsx');
+const canli = () => import('../uretim-panosu/canli/Canli.tsx');
 const kuyruk = () => import('../pano/PlanKuyrugu.tsx');
 const anomali = () => import('../pano/AnomaliSayfasi.tsx');
 const bakim = () => import('../kalite/BakimSayfasi.tsx');
@@ -46,6 +47,7 @@ const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 const IS_PANOSU = 'is-panosu';
 const SIRA = 'kuyruk';
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
+  { anahtar: 'canli', baslik: 'Canlı', simge: 'gauge', ekran: yukle(canli, 'Canli'), sayfa: 'pano', tesis: true },
   { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid', ekran: yukle(tablo, 'UretimPanosu'), sayfa: 'pano', tesis: true },
   { anahtar: IS_PANOSU, baslik: 'İş panosu', simge: 'layers', ekran: IsPanosuEkrani, sayfa: 'planlama', tesis: true },
   { anahtar: SIRA, baslik: 'Sıra', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },

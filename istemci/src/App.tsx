@@ -14,6 +14,7 @@ import { AyrilmaKorumasi, SayfaGezinmesi } from './ortak/rota/ayrilma-uyarisi.ts
 import { hizliIsler } from './ortak/rota/hizli-isler.ts';
 import { IKINCI_MENU_TANIMLARI, TELEFON_MENU_TANIMLARI, adresMaddesiKapaliMi } from './ortak/rota/ikinci-menu.ts';
 import { KaliciEkranlar } from './ortak/rota/kalici.tsx';
+import { aramaKaynaklari } from './ortak/rota/arama-kaynaklari.ts';
 import { komutlar } from './ortak/rota/komutlar.ts';
 import { ustEylemler } from './ortak/rota/ust-eylemler.ts';
 import { RotaEkrani } from './ortak/rota/rota-ekrani.tsx';
@@ -117,8 +118,10 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const gorunumRolleri = gorunumRolKodlari(kullanici);
   const rolGorunumu = etkinGorunum(gorunumRolleri);
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
+  // useTransitions={false}: adres hemen çizilir. Varsayılanda gecikir; o arada gelen ikinci "Sonraki sayfa" basışı eski sayfadan sayılır, adreste
+  // duran arama kutusu da hızlı yazanın ve okuyucunun harfini geri siler.
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <BildirimSayfaIzleyici />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
@@ -136,6 +139,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         ustSeritler={rolSeritleri(ustSeritler, gorunumRolleri)}
         hizliIsler={hizliIsler}
         komutlar={komutlar}
+        aramaKaynaklari={aramaKaynaklari}
         kisiId={kullanici.id}
         cihazProfili={kullanici.cihazProfili}
         menuSirasi={rolGorunumu.sayfalar === null ? undefined : rolGorunumu.sayfaSirasi}

@@ -1,4 +1,4 @@
-import { tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { gorunenHal, HAZIRLIK_DURDU, tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { operatordeGizli } from '../../../../../../arkon/web/src/data/bekleyen-emir.ts';
 import { ILK_PARCA_KARAR_BEKLIYOR_ILETISI, KALITE_MERKEZI_RET_UYARISI, ilkParcaKarari, kararBekleyenEki, yenidenIlkParcaAcik } from '../../../../../../arkon/web/src/data/ilk-parca.ts';
 import { kalanAdet } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
@@ -23,7 +23,7 @@ import type { SeritAraligi } from '../../../../../../arkon/web/src/data/numune-s
 import type { Uyari } from '../hazirlik/tipler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import type {
-  Gorev, GorevEylemi, IlkParcaDurumu, Is, KaliteNumunesi, KontrolTakvimi, LotKarari, LotSinifi, Meas, Olcen, Pkg, PlanItem, Result, SiradakiKontrol, Ton,
+  DurumParcasi, Gorev, GorevEylemi, IlkParcaDurumu, Is, KaliteNumunesi, KontrolTakvimi, LotKarari, LotSinifi, Meas, Olcen, Pkg, PlanItem, Result, SiradakiKontrol, Ton,
   CagriIletisi, CagriIletisiHali,
 } from './tipler.ts';
 
@@ -104,21 +104,34 @@ export function kuyrukSonrasiOkunur(p: Pkg, bekleyen: readonly BekleyenSayim[]):
 // İşin açılışta görüneceği hâl: CORE'un bildirdiği (`tmi.hal`). Sonuç belgesi durum değişince gecikmeli yazılır, tarayıcı erken kapanırsa eski
 // kalır. Belgedeki hâl geçerliyse null: CORE hâl bildirmiyorsa, işin bu cihazdan gitmemiş kaydı varsa, iş terminalde bitmişse, hazırlıktaysa
 // (CORE'da ayrı bir hâl değildir) ya da kişi ara vermişken iş başkalarıyla sürüyorsa (CORE'da çalışıyor, belgede duraklamış).
+// CORE'un bildirdiği süren hazırlık duruşu (`tmi.hazirlikDurusu`).
+const hazirlikDurusuOku = (p: Pkg | null | undefined): { neden?: unknown } | null => (p as { tmi?: { hazirlikDurusu?: { neden?: unknown } | null } | null } | null | undefined)?.tmi?.hazirlikDurusu ?? null;
+const hazirlikDurusu = (p: Pkg | null | undefined): boolean => hazirlikDurusuOku(p) !== null;
+// Duran hazırlığın neden kodu. CORE'un bildirdiği geçerlidir (iki cihaz durdurduysa ilk neden kalır); hazırlığa bu ekranda dönülüp yeniden
+// durdurulduysa paketteki eskidir ve ekrandaki alınır.
+export function hazirlikDurusNedeni(dilimler: readonly DurumParcasi[], anahtar: string, p: Pkg | null | undefined): string | null {
+  const isin = dilimler.filter((x) => x.is === anahtar), son = isin[isin.length - 1];
+  const ekrandaki = son?.s === 'stopped' ? son.n ?? null : null, core = hazirlikDurusuOku(p)?.neden;
+  return ekrandaki !== null && isin.some((x) => x.hazirligaDonus) ? ekrandaki : typeof core === 'string' ? core : ekrandaki;
+}
+// Başka cihazın durdurduğu hazırlık burada da durmuş görünür; iş hazırlıktan çıktıysa kendiliğinden düşer.
+export const hazirlikDurduMu = (state: string, p: Pkg | null | undefined): boolean => state === 'setup' && hazirlikDurusu(p);
 const ACIK_HALLER: readonly unknown[] = ['queued', 'running', 'paused', 'stopped'];
 export function coreHali(r: Pick<Result, 'state'> | null | undefined, p: Pkg | null | undefined, gitmemis = false): Is['state'] | null {
   const hal = (p as { tmi?: { hal?: unknown } | null } | null | undefined)?.tmi?.hal;
   const belgedeki = r?.state || 'queued';
+  if (hazirlikDurusu(p) && !gitmemis && belgedeki !== 'done') return belgedeki === 'setup' ? null : 'setup';
   if (!ACIK_HALLER.includes(hal) || gitmemis || belgedeki === 'done' || belgedeki === 'setup' || hal === belgedeki || (hal === 'running' && belgedeki === 'paused')) return null;
   return hal as Is['state'];
 }
 
 // Gönderilmeyi bekleyen son durum kaydı, iş başına: sonuç belgesinden yeniyse iş o hâlle açılır. Kayıtsız cihazda belge sayfayla birlikte
 // silinir, kayıt kalır (4754); eski hâl görünürse operatör aynı düğmeye ikinci kez basar.
-export interface BekleyenHal { hal: Is['state']; at: number }
+export interface BekleyenHal { hal: Is['state']; at: number; hazirlikDurdu?: boolean }
 const KAYITLI_HALLER: readonly unknown[] = ['running', 'paused', 'stopped', 'setup', 'done'];
 export const bekleyenHaller = (kuyruk: Parameters<typeof bekleyenSayimlar>[0]): Map<string, BekleyenHal> =>
   new Map(kuyruk.flatMap(({ tur, satir: x, durum }): [string, BekleyenHal][] => (tur === 'events' && (durum === 'bekliyor' || durum === 'gonderiliyor')
-    && typeof x['pkgId'] === 'string' && KAYITLI_HALLER.includes(x['state']) && typeof x['at'] === 'number' ? [[x['pkgId'], { hal: x['state'] as Is['state'], at: x['at'] }]] : [])));
+    && typeof x['pkgId'] === 'string' && KAYITLI_HALLER.includes(x['state']) && typeof x['at'] === 'number' ? [[x['pkgId'], x['state'] === 'stopped' && x['hazirlik'] === true ? { hal: 'setup', at: x['at'], hazirlikDurdu: true } : { hal: x['state'] as Is['state'], at: x['at'] }]] : [])));
 
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 // 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
@@ -157,7 +170,10 @@ export function paketleriBirlestir(
     const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
     const belgeAni = typeof r?.at === 'number' ? r.at : null;
     const b = haller.get(p.id);
-    const hal = onizleme ? null : b && (belgeAni === null || b.at > belgeAni) ? b.hal : coreHali(r, p, gitmemis.has(p.id));
+    const bekleyenHal = !onizleme && b && (belgeAni === null || b.at > belgeAni) ? b : null;
+    const hal = onizleme ? null : bekleyenHal !== null ? bekleyenHal.hal : coreHali(r, p, gitmemis.has(p.id));
+    // Gitmemiş kayıt sunucunun bildiğinden yenidir: duruş da ondan okunur.
+    const durus = (state: Is['state']) => (onizleme ? null : { hazirlikDurdu: gitmemis.has(p.id) ? state === 'setup' && bekleyenHal?.hazirlikDurdu === true : hazirlikDurduMu(state, p) });
     const acilis = (x: { good?: number; scrap?: number }) => acilisSayilari(x, belgeAni, p, bekleyen);
     if (i >= 0) {
       const once = cikti[i]!;
@@ -168,6 +184,7 @@ export function paketleriBirlestir(
         ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, ...acilis(r) } : null),
         ...(!r && !once.pkg && !onizleme ? acilis(once) : null),
         ...(hal !== null && !once.pkg ? { state: hal } : null),
+        ...(once.pkg ? null : durus(hal ?? r?.state ?? once.state)),
         ...(r && once.pkg ? { pins: r.pins || once.pins || [] } : null),
         // 4695: bitiş CORE'da geri alınmışsa bu ekranda biten iş de açılır. Yalnız görülmemiş geri alma açar: Bitir'den hemen sonra okunan
         // eski "duraklı" belge işi geri açmasın.
@@ -176,7 +193,7 @@ export function paketleriBirlestir(
       } as Is;
     } else {
       const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...(hal === null ? null : { state: hal }), ...taban } as Is;
-      cikti = [onizleme ? yeni : { ...yeni, ...acilis(yeni) }, ...cikti];
+      cikti = [onizleme ? yeni : { ...yeni, ...durus(yeni.state), ...acilis(yeni) }, ...cikti];
     }
   }
   // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer. 4695: geri alma işareti görülmemiş
@@ -199,6 +216,16 @@ export function emirdeSeciliMakineler(
   const adaylar = pkg.tmi.adayMakineleri;
   return [...new Set([pkg.mc, ...(Array.isArray(adaylar) ? adaylar.filter((x): x is string => typeof x === 'string') : [])])];
 }
+
+// 5439: biten ya da süren operasyona sonradan gelen parça (hatalı ayrılıp kabul edilen ya da tekrar işlenen). İş kendi numarasıyla kaydedilir;
+// çalışan onu ana emrin devamı olarak okur. onceki: bu operasyonda daha önce bitenler. null: iş gelen parçanın değil.
+export interface DevamBilgisi { anaEmirNo: string; onceki: number }
+export function devamBilgisi(pkg: { tmi?: object | null } | null | undefined): DevamBilgisi | null {
+  const d = (pkg?.tmi as { devam?: Partial<DevamBilgisi> | null } | null | undefined)?.devam;
+  return typeof d?.anaEmirNo === 'string' && typeof d.onceki === 'number' ? { anaEmirNo: d.anaEmirNo, onceki: d.onceki } : null;
+}
+export const gelenParcaMetni = (adet: number): string => `${sayi(adet)} parça daha geldi`;
+export const devamToplami = (d: DevamBilgisi, iyi: number): string => (iyi > 0 ? `Toplam ${sayi(d.onceki + iyi)} bitti` : `Önceden ${sayi(d.onceki)} bitti`);
 
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
 // çekmesin. Paket daha önce bu istasyonunsa (Hazırlık makinesini değiştirdi) ya da iletide makine yoksa liste yenilenir.
@@ -432,11 +459,12 @@ export function gorevSec(
     return ['numunede', { tone: 'done', icon: 'target', t: `Numune kalitede · ${(o.pendingItems || []).length} ölçü`, d: `Bekleme ${sure((simdi - (o.pendingAt ?? simdi)) / 1000).slice(3)}${ek}`, act: null, quiet: true, key: 'pend' }];
   }
   // İlk parça Başlat'tan sonra üretilir, önce sağlam sayılır sonra kaliteye gider: numune stoktan teslim edilir.
-  if (!atla.has('hazirlik') && ilk && ilk.acik && ilkKapi.length && o.state === 'setup') return ['hazirlik', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say ve kaliteye gönder', act: 'start', btn: 'Başlat' }];
+  if (!atla.has('hazirlik') && ilk && ilk.acik && ilkKapi.length && o.state === 'setup' && !o.hazirlikDurdu) return ['hazirlik', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say ve kaliteye gönder', act: 'start', btn: 'Başlat' }];
   if (!atla.has('ilkSay') && ilk && ilk.acik && ilk.sayilan < 1 && o.state === 'running') return ['ilkSay', { tone: 'hazard', icon: 'plus', t: 'İlk parçayı say', d: 'İlk parça bitince İyi +1 · sonra kaliteye gönder', act: null, quiet: true, key: 'ilk' }];
   const kalanDk = kalanAdet(o.target, o.good, o.scrap) * (o.cycle || 30) / 60;
   const nx = D.next ? `Sıradaki kontrol: ${D.next.b.nom} · ${D.next.v} ${D.next.u} sonra${D.next.who ? ` · ${D.next.who === 'op' ? 'sen ölçeceksin' : 'kaliteye'}` : ''}` : null;
   if (o.state === 'done') return atla.has('bitti') ? null : ['bitti', { tone: 'done', icon: 'next', t: 'Sıradaki işe geç', d: siradaki ? `${siradaki.no} · ${siradaki.part}${hazirlikEki(siradaki)}` : 'Kuyrukta iş yok', act: 'next', btn: 'Geç' }];
+  if (!atla.has('durus') && gorunenHal(o) === HAZIRLIK_DURDU) return ['durus', { tone: 'stop', icon: 'wrench', t: 'Hazırlık durdu', d: 'Sorun giderildiyse hazırlığa devam et · yardım gerekiyorsa çağrı aç', act: 'setup', btn: 'Hazırlığa devam', act2: 'call', btn2: 'Çağrı aç' }];
   if (!atla.has('durus') && o.state === 'stopped') return ['durus', { tone: 'stop', icon: 'rotate', t: 'Makine duruşta', d: 'Sorun giderildiyse yeniden başlat · yardım gerekiyorsa çağrı aç', act: 'restart', btn: 'Yeniden başlat', act2: 'call', btn2: 'Çağrı' }];
   if (!atla.has('takim') && asinan && o.state !== 'queued') return ['takim', { tone: 'stop', icon: 'tool', t: `Takım ömrü doldu · ${asinan.name}`, d: `${sayi(asinan.life)} parça işlendi · takımı değiştir, ofseti doğrula`, act: 'tool', btn: 'Değiştirildi', toolId: asinan.id, key: `tool:${asinan.id}:${(o.toolsAt || {})[asinan.id] || 0}` }];
   const qd = D.due.filter((b) => D.who[b.id] !== 'op');
@@ -456,12 +484,14 @@ export function gorevSec(
   if (!atla.has('devam') && o.state === 'paused') return ['devam', { tone: 'hold', icon: 'play', t: 'İş duraklatıldı', d: `Hazır olduğunda devam et${nx ? ` · ${nx}` : ''}`, act: 'resume', btn: 'Devam et' }];
   if (o.state === 'queued') {
     if (atla.has('basla')) return null;
+    const devam = devamBilgisi(o.pkg);
+    if (devam !== null && ilkKapi.length === 0) return ['basla', { tone: 'run', icon: 'play', t: gelenParcaMetni(o.target), d: devamToplami(devam, 0), act: 'start', btn: DEVAM_ET }];
     return ['basla', ilkKapi.length
       ? { tone: 'hazard', icon: 'wrench', t: 'Hazırlığa başla', d: `İlk parça Başlat'tan sonra kaliteye gider · ${ilkKapi.length} ölçü`, act: 'setup', btn: 'Hazırlığa geç' }
       : { tone: 'run', icon: 'play', t: 'İşi başlat', d: o.pkg ? `Paket hazır · Rev ${o.pkg.rev}` : 'Hazır olduğunda başlat', act: 'start', btn: 'Başlat' }];
   }
   if (o.state === 'setup') {
-    if (atla.has('hazirlik') || atla.has('ilkGonder') || atla.has('ilkOnay')) return null;
+    if (o.hazirlikDurdu || atla.has('hazirlik') || atla.has('ilkGonder') || atla.has('ilkOnay')) return null;
     if (ilkKapi.length) return ['ilkGonder', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' }];
     // 4650: "onaylandı" yalnız kayıtlı Kalite Merkezi onayıyla (yeniden ilk parça istenmemişse) yazılır; ölçü listesinin boş olması onay
     // değildir (planda ilk parça ölçüsü yok ya da karar CORE'da bekleniyor olabilir).
@@ -573,7 +603,14 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
     { key: 'su', eylem: 'setup', simge: 'wrench', etiket: 'Hazırlık', ton: 'hazard' },
     { key: 's', eylem: 'start', simge: 'play', etiket: 'İşi Başlat', ton: 'run', ana: true },
   ];
-  if (durum === 'setup') return [{ key: 's', eylem: 'start', simge: 'play', etiket: 'Üretime Geç', ton: 'run', ana: true }];
+  if (durum === 'setup') return [
+    { key: 's', eylem: 'start', simge: 'play', etiket: 'Üretime Geç', ton: 'run', ana: true },
+    { key: 'x', eylem: 'stop', simge: 'stop', etiket: 'Durdur', ton: 'stop' },
+  ];
+  if (durum === HAZIRLIK_DURDU) return [
+    { key: 'su', eylem: 'setup', simge: 'wrench', etiket: 'Hazırlığa devam', ton: 'hazard', ana: true },
+    { key: 's', eylem: 'start', simge: 'play', etiket: 'Üretime Geç', ton: 'run' },
+  ];
   if (durum === 'running') return [
     // 2000 b: ana düğme Durdur; dokununca neden penceresi açılır, kayıt bildirimden geri alınır. 4649 a: nedensiz Duraklat yoktur,
     // duruşun tek yolu nedenli Durdur (duraklatılmış eski iş yalnız Devam Et ile sürer).
@@ -655,7 +692,7 @@ export function tekTusDuzeni(durum: string, s: {
     return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(cubuktaBitir, durdur), ...cagri], diger };
   }
   const ana = l.find((d) => d.ana) ?? null;
-  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, cubuktaBitir, durdur, bul('setup')), ...cagri], diger };
+  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, cubuktaBitir, durdur, ...[bul('setup'), bul('start')].filter((d) => d !== ana)), ...cagri], diger };
 }
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.
@@ -806,6 +843,11 @@ export function hedefteDuranHatali(pkg: Pick<Pkg, 'id'> & { tmi?: unknown } | nu
   return (tmiAdedi(pkg, 'paydaHatali') ?? hatali.sunucu) + hatali.gonderilen;
 }
 const BOLUNMUS_IS_PAKETI = /^tmi-ie-\d+-p\d+$/;
+// 5347: iş Hazırlık'tan geçti mi. Alan gelmediyse (eski kayıt, CORE dışı iş) null: ayar yapıldı da yapılmadı da denmez.
+export const ayarYapildi = (pkg: { tmi?: unknown } | null | undefined): boolean | null => {
+  const v = (pkg?.tmi as { ayarYapildi?: unknown } | null | undefined)?.ayarYapildi;
+  return typeof v === 'boolean' ? v : null;
+};
 const tmiAdedi = (pkg: { tmi?: unknown } | null | undefined, alan: string): number | null => {
   const v = pkg?.tmi && typeof pkg.tmi === 'object' ? (pkg.tmi as Record<string, unknown>)[alan] : undefined;
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;

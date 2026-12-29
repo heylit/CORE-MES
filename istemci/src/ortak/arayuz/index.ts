@@ -33,10 +33,12 @@ export { TabloYanCubuk } from './TabloYanCubuk.tsx';
 export { kisaParca, type KisaKayit, type KisaParca, type KisaTarif } from './KisaKayit.tsx';
 export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { useSayfaliCsv } from './sayfali-csv.ts';
-export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu } from './kayit-izi.tsx';
+export { KAYIT_IZI_BASLIGI, KayitIziHucresi, kayitIziSutunu, ONAYLAYAN_BASLIGI, OnaylayanHucresi, onaylayanSutunu } from './kayit-izi.tsx';
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
-export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';
+export { HucreTablosu, type HucreHali, type HucreOnerisi, type HucreTabloKolu, type HucreTabloSutunu, type HucreTablosuOzellikleri, type SatirHali, type SatirIstegi, type TabloMesaji } from './HucreTablosu.tsx';
+export { olayBosMu, panoCoz, yapistirmaOzeti, type CozumSonucu, type SecimSutunu, type YazmaKaynagi, type YazmaOlayi, type YeniSatirAdayi } from './hucre-secimi.ts';
+export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sade, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';
 export { siraHucresi } from './yerel-siralama.ts';
 export { sutunaGoreSirala, useIzgaraListesi, type IzgaraListesi, type IzgaraListesiSecenegi, type SiraDegeri } from './izgara-listesi.ts';
 export { SayfaBasligi, type BirincilEylem, type GeriBaglantisi } from './SayfaBasligi.tsx';
@@ -66,6 +68,7 @@ export {
   BildirimSaglayici, BildirimSayfaIzleyici, useBildirim, useYerindeBildirimler, type BildirimEylemi, type BildirimKaydi, type BildirimSecenegi, type BildirimTonu,
 } from './Bildirim.tsx';
 export { FormPenceresi } from './FormPenceresi.tsx';
+export { KayitHatasi, YAZILAN_DURUR_ILETISI, YENILE_ILETISI } from './KayitHatasi.tsx';
 export { KalemTablosu, type KalemSutunGenisligi, type KalemSutunu } from './KalemTablosu.tsx';
 export { SayfaIciForm } from './SayfaIciForm.tsx';
 export type { MakineDurumu } from './durum.ts';

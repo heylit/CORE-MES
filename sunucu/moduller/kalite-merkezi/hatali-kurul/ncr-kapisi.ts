@@ -20,7 +20,7 @@ export async function hataliNcrDenetle(db: Db, kimlik: string, onceki: Govde | n
   if (kurullar.length > 0 || await hataliKararininNcrsiMi(db, kimlik, onceki)) throw cakisma(KURUL_ILETILERI.ciddiyetYukselmez);
 }
 
-async function hataliKararininNcrsiMi(db: Db, kimlik: string, govde: Govde): Promise<boolean> {
+export async function hataliKararininNcrsiMi(db: Db, kimlik: string, govde: Govde): Promise<boolean> {
   const emirId = govde[KAYNAK_EMIR_ALANI];
   return typeof emirId === 'number' && (await hataliKayitlari(db, { acik: false, emirId, kararli: true })).some((k) => k.ncrKimlik === kimlik);
 }

@@ -72,4 +72,24 @@ describe('5358 girenler penceresi', () => {
     expect(within(pencere).queryByRole('button', { name: /kaldır|Ekle/ })).toBeNull();
     expect(within(pencere).queryByRole('button', { name: /Listeden seç/ })).toBeNull();
   }, 30000);
+
+  it('yan ürün penceresinde miktar ve kaldırma yan ürünlere yazılır, girenler değişmez; süresi boş adımın kartında "Süre yok" yazar', async () => {
+    const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [
+      adimOrnegi({ proc: null, cycle: null, ins: [{ itemId: '31', qty: 1, scrap: 0 }, { itemId: '32', qty: 2, scrap: 0 }], outs: [{ itemId: '33', qty: 1, kind: 'yan' }, { itemId: '34', qty: 3, kind: 'yan' }] }),
+    ])]);
+    d.items = [...(d.items ?? []), HAM('31', 'HM-0031', 'Örnek lama'), HAM('32', 'HM-0032', 'Örnek mil'), HAM('33', 'HM-0033', 'Örnek talaş'), HAM('34', 'HM-0034', 'Örnek parça')] as NonNullable<typeof d.items>;
+    const k: { govde: { adimlar: { bilesenler: Kalem[]; yanUrunler: Kalem[] }[] } | null } = { govde: null };
+    sunucuKur(YONETICI, { durum: d, yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as typeof k.govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } } });
+    rrAc('/recete-rota/schema');
+    const hat = await screen.findByRole('group', { name: 'Yatay hat' });
+    expect(within(hat).getByRole('button', { name: 'OP 10 Tornalama' }).textContent).toContain('Süre yok');
+    fireEvent.click(await within(hat).findByRole('button', { name: '2 yan ürün, OP 10' }));
+    const pencere = screen.getByRole('dialog', { name: 'OP 10 yan ürünleri' });
+    const m = within(pencere).getByRole('textbox', { name: 'HM-0034 miktarı' });
+    fireEvent.change(m, { target: { value: '5' } });
+    fireEvent.blur(m);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'HM-0033 kalemini kaldır' }));
+    await waitFor(() => { expect(k.govde?.adimlar[0]?.yanUrunler.map((x) => [x.malzemeId, x.miktar])).toEqual([[34, 5]]); }, BEKLE);
+    expect(k.govde?.adimlar[0]?.bilesenler.map((x) => [x.malzemeId, x.miktar])).toEqual([[31, 1], [32, 2]]);
+  }, 30000);
 });

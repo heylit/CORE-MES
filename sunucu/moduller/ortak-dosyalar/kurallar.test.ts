@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { FIHRIST_BICIMLERI, fihristKelimeleri } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import {
-  adAnahtari, adOneki, arsivdeMi, duzeyCoz, enAzMi, firmaKlasorAdi, fiyatliFormlarDuzeyi, formAgacindaMi, formBolumuKlasorAdi, formSablonlariDuzeyi, gorunurMu, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, toplantiKlasorAdi, toplantiYili, yetkiKaynagi,
+  ORTAK_DOSYA_TURLERI, adAnahtari, adOneki, arsivdeMi, bicimSuzgeci, duzeyCoz, enAzMi, fihristSayilari, firmaKlasorAdi, fiyatliFormlarDuzeyi, formAgacindaMi, formBolumuKlasorAdi, formSablonlariDuzeyi, gorunurMu, kelimeKlasorleri, planSaati, projeKlasorAdi, rfqKlasorAdi, sablonDenetle, siparisKlasorAdi, sistemAdi, toplantiKlasorAdi, toplantiYili, uzantiUyarMi, yetkiKaynagi,
 } from './kurallar.ts';
 import type { KlasorDugumu } from './kurallar.ts';
 
@@ -159,5 +160,35 @@ describe('Fiyatlı formlar kitlesi (kart 4038; ADR 0030 K3, 4026 a)', () => {
     assert.equal(toplantiKlasorAdi({ ...t, baslik: '   ' }), '2026-12-02');
     const uzun = toplantiKlasorAdi({ ...t, baslik: 'x'.repeat(200) }, true);
     assert.ok([...uzun].length <= 120 && uzun.endsWith('(41)'));
+  });
+});
+
+describe('fihrist (5362)', () => {
+  const klasorler = [{ id: 1, ustId: null, ad: 'Müşteriler' }, { id: 2, ustId: 1, ad: 'ORN Işık' }, { id: 3, ustId: 2, ad: 'Teknik resim' }, { id: 4, ustId: 1, ad: 'ORN Boş' }];
+
+  test('OD-42 kabul edilen her uzantı tam bir biçim süzgecine girer; tanınmayan uzantı Diğer\'dedir', () => {
+    const bicimleri = (uzanti: string) => FIHRIST_BICIMLERI.filter((b) => { const s = bicimSuzgeci(b); return s.uzantilar.includes(uzanti) === s.icinde; });
+    const uzantilar = ['pdf', 'png', 'jpg', 'jpeg', 'jpe', 'jfif', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'step', 'stp', 'iges', 'igs', 'stl', 'dxf'];
+    for (const t of ORTAK_DOSYA_TURLERI) assert.ok(uzantilar.some((u) => uzantiUyarMi(`a.${u}`, t)), t);
+    for (const u of uzantilar) assert.equal(bicimleri(u).length, 1, u);
+    assert.deepEqual(['pdf', 'stp', 'jfif', 'pptx', 'csv', 'xyz', ''].map((u) => bicimleri(u)[0]), ['pdf', 'cizim', 'resim', 'ofis', 'diger', 'diger', 'diger']);
+  });
+
+  test('OD-43 kelime yolun her yerinde aranır; tekrar eden kelime bir kez sayılır', () => {
+    assert.deepEqual(fihristKelimeleri('  IŞIK  ışık Resim '), ['isik', 'resim']);
+    assert.deepEqual(kelimeKlasorleri(klasorler, ['isik', 'resim', 'yok']), [
+      { kelime: 'isik', klasorler: [2, 3] }, { kelime: 'resim', klasorler: [3] }, { kelime: 'yok', klasorler: [] },
+    ]);
+  });
+
+  test('OD-44 sayı ve son yükleme alttan toplanır; süzgeçte uymayan dal düşer, adı uyan boş klasör kalır', () => {
+    const sayim = new Map([[2, { dosya: 1, son: '2026-01-01T10:00:00+03:00' }], [3, { dosya: 2, son: '2026-01-01T08:00:00+00:00' }]]);
+    const s = (kelimeler: string[], bicim: boolean, m = sayim) => fihristSayilari(klasorler, m, { kelimeler, bicim }).sort((a, b) => a.id - b.id);
+    // Zaman metin değil an olarak kıyaslanır: 08:00Z, 10:00+03:00'ten yenidir.
+    assert.deepEqual(s([], false)[0], { id: 1, kendi: 0, dosya: 3, klasor: 3, son: '2026-01-01T08:00:00+00:00' });
+    assert.equal(s([], false).length, 4);
+    assert.deepEqual(s(['bos'], false, new Map()).map((k) => k.id), [1, 4]);
+    assert.deepEqual(s(['bos'], true, new Map()), []);
+    assert.deepEqual(s([], true).map((k) => k.id), [1, 2, 3]);
   });
 });

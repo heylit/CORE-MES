@@ -11,10 +11,8 @@ export const MUSTERI_TEDARIKCI_IKINCI_MENU = {
   simge: 'building',
   gruplar: [
     { maddeler: [
-      { anahtar: 'tumu', baslik: 'Tüm firmalar', yol: '/musteri-tedarikci', simge: 'list', islem: 'musteri-tedarikci.oku' },
-      { anahtar: 'musteriler', baslik: 'Müşteriler', yol: '/musteri-tedarikci/musteriler', simge: 'user', islem: 'musteri-tedarikci.oku' },
-      { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', yol: '/musteri-tedarikci/tedarikciler', simge: 'truck', islem: 'musteri-tedarikci.oku' },
-      { anahtar: 'fason', baslik: 'Fason firmalar', yol: '/musteri-tedarikci/fason', simge: 'tool', islem: 'musteri-tedarikci.oku' },
+      // 5360: müşteri, tedarikçi ve fason ayrı sayfa değil, bu sayfanın süzgecidir.
+      { anahtar: 'tumu', baslik: 'Firmalar', yol: '/musteri-tedarikci', simge: 'list', islem: 'musteri-tedarikci.oku' },
     ] },
     // 2456: tedarikçi değerlendirme matrisi (karne); firma listesinden ayrı grup.
     { baslik: 'Değerlendirme', maddeler: [

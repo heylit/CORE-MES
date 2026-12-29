@@ -10,6 +10,7 @@ import { sayi } from '../cekirdek/bicim.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import { bip } from '../cekirdek/ses.ts';
 import type { Perm } from '../cekirdek/tipler.ts';
+import type { KusurluParca } from '../hazirlik/index.tsx';
 import type { useTerminalVardiyasi } from './kancalar.ts';
 import type { hataliIptalYeri} from './Pencereler.tsx';
 import { hataliIstegi, hataliLotSecimi, hataliSayilmayanSorusu, type HataliGirdisi } from './Pencereler.tsx';
@@ -17,6 +18,10 @@ import type { GuvenceEylemi } from './KisiGuvencesi.tsx';
 import { useHataliEtiketi } from './hatali-etiketi.ts';
 import type { Is } from './tipler.ts';
 import { SAGLAM_BEKLIYOR, type AsimGirisi, type CanliEkran, type Pencereler, type Say, type Yaz } from './operator-ortak.ts';
+
+const NOT_UZUNLUGU = 300;
+// `is`: parçanın bulunduğu iş; ekran başka işe geçtiyse kayıt ona yazılmaz.
+interface AyrilanKusurlu extends KusurluParca { is: Is }
 
 interface HataliKaydiGirdisi {
   depo: ArkonDeposu;
@@ -36,7 +41,9 @@ interface HataliKaydiGirdisi {
   hataliGidiyor: boolean;
   hataliGidiyorYaz: Yaz<boolean>;
   hataliEkYaz: Yaz<{ anahtar: string; adet: number }>;
-  ayrilanIz: MutableRefObject<Set<string>>;
+  okununcaYaz: (id: string, f: ((x: Is) => Partial<Is>) | null) => void;
+  // Ekranda olsun olmasın işin kaydını değiştirir ve sonuç belgesini hemen yazar.
+  isKaydiYaz: (is: Is, f: (x: Is) => Partial<Is>) => void;
   isiOkut: (paket: string) => void;
   stokuYenile: () => void;
   ok: (k: Perm) => boolean;
@@ -53,7 +60,7 @@ interface HataliKaydiGirdisi {
 // Hatalı ayırma: lot ve sayılmamış parça sorusu, gönderim ve kaydın geri alınması.
 export function useHataliKaydi({
   depo, yetkiVar, pv, o, ovYaz, vardiyaSayilari, say, kisiKartiGerekir, kisiKartiIste, sonucuBosalt, topluSaglamGitsin, kartlariOku, parcaAyrildi,
-  olculeniAyirRef, hataliGidiyor, hataliGidiyorYaz, hataliEkYaz, ayrilanIz, isiOkut, stokuYenile, ok, sayimOk, hataliTmi, hataliAnahtari, iptalYeri,
+  olculeniAyirRef, hataliGidiyor, hataliGidiyorYaz, hataliEkYaz, okununcaYaz, isKaydiYaz, isiOkut, stokuYenile, ok, sayimOk, hataliTmi, hataliAnahtari, iptalYeri,
   hataliAdayi, girenUyarisi, asimSor, startCall,
 }: HataliKaydiGirdisi) {
   // Lot sorusu ve onu doğuran giriş: gerekçe ya da toplu girişten gelen hatalıda pencere kapalıdır, soru girilenle açılır.
@@ -68,6 +75,7 @@ export function useHataliKaydi({
     const saglam = topluSaglam.current;
     topluSaglam.current = 0;
     ayrilanOlcu.current = null;
+    kusurluAyarla(null);
     ovYaz(null);
     hataliLotSorusuYaz(null);
     sayilmayanSorusuYaz(null);
@@ -76,8 +84,14 @@ export function useHataliKaydi({
   // Hurda yalnız nedenle yazılır (116 a).
   const [hataliOlcu, hataliOlcuYaz] = useState<string | null>(null);
   const ayrilanOlcu = useRef<number | null>(null);
+  // Panelde bulunan parça açık pencerenindir: pencere kapanınca ya da hatalı başka yoldan açılınca kalkar, sonraki kayda yapışmaz.
+  const [kusurlu, kusurluYaz] = useState<AyrilanKusurlu | null>(null);
+  const kusurluRef = useRef<AyrilanKusurlu | null>(null);
+  const kusurluAyarla = (k: AyrilanKusurlu | null) => { kusurluRef.current = k; kusurluYaz(k); };
   const addScrap = () => { hataliAc(null); };
-  const hataliAc = (olcu: string | null, id: number | null = null) => {
+  const kusurluAyir = (k: KusurluParca) => { hataliAc(null, null, { ...k, not: k.not.slice(0, NOT_UZUNLUGU), is: o }); };
+  const hataliAc = (olcu: string | null, id: number | null = null, k: AyrilanKusurlu | null = null) => {
+    kusurluAyarla(k);
     topluSaglam.current = 0;
     hataliLotSorusuYaz(null);
     hataliOlcuYaz(olcu);
@@ -98,6 +112,8 @@ export function useHataliKaydi({
     // Lot cevabı aynı girişin devamıdır: gerekçesi alınmış adet yeniden sorulmaz, artırılan adet sorulur.
     const soruldu = gerekceli || (g.lotId !== undefined && hataliLotSorusu !== null && g.adet <= hataliLotSorusu.g.adet);
     if (istek === null || hataliGidiyor || (!soruldu && g.saglamdan !== true && asimSor({ tur: 'hatali', g }))) return;
+    const bulunan = kusurluRef.current;
+    if (bulunan !== null && siraAnahtari(bulunan.is) !== siraAnahtari(o)) { hataliVazgec(); bip('nok'); say('Ekrandaki iş değişti; hatalı yazılmadı', 'alert', 'hold', { islem: true }); return; }
     const engel = g.saglamdan === true ? sayilmisEngeli() : null;
     if (engel !== null) { bip('nok'); say(engel, 'alert', 'hold'); return; }
     const fazla = g.saglamdan === true ? null : girenUyarisi({ tur: 'hatali', g });
@@ -121,11 +137,14 @@ export function useHataliKaydi({
         hataliSonrasiOku();
         const kapandi = parcaAyrildi(olcuId, g.saglamdan !== true);
         ayrilanOlcu.current = null;
-        if (g.saglamdan === true && kapandi) ayrilanIz.current.add(paketId);
+        const kayit = bulunan === null ? null : (x: Is) => bulunan.kayit(x, g.adet);
+        if (kusurluRef.current === bulunan) kusurluAyarla(null);
+        if (g.saglamdan === true) { if (kapandi || kayit !== null) okununcaYaz(paketId, kayit); } else if (bulunan !== null && kayit !== null) isKaydiYaz(bulunan.is, kayit);
         isiOkut(paketId);
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
-        say(`${g.saglamdan === true ? `${sayi(g.adet)} adet iyi sayısından düştü, kaliteye ayrıldı · ${hataliEtiketi(c)}` : `${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı`}${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
-          { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) }, islem: true, kisa: [`${sayi(g.adet)} adet kaliteye ayrıldı`, c.uyari, fazla].filter(Boolean).join(' · ') });
+        const etiket = hataliEtiketi(c);
+        say(`${etiket.metin} · ${sayi(g.adet)} adet ${g.saglamdan === true ? 'iyi sayısından düştü, ' : ''}kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
+          { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) }, islem: true, kisa: [`${sayi(g.adet)} adet kaliteye ayrıldı`, etiket.kisa, c.uyari, fazla].filter(Boolean).join(' · ') });
       }, (h: unknown) => {
         const lotlar = hataliLotSecimi(h);
         if (lotlar !== null && ekrandakiIs.current === siraAnahtari(o)) { hataliLotSorusuYaz({ lotlar, g }); ovYaz('scrap'); bip('call'); return; }
@@ -159,7 +178,7 @@ export function useHataliKaydi({
       .finally(() => { hataliGidiyorYaz(false); });
   };
   return {
-    hataliLotSorusu, sayilmayanSorusu, topluSaglam, hataliVazgec, hataliOlcu, hataliOlcuYaz, ayrilanOlcu, addScrap, hataliAc, sayilmisParca,
+    hataliLotSorusu, sayilmayanSorusu, topluSaglam, hataliVazgec, hataliOlcu, hataliOlcuYaz, ayrilanOlcu, addScrap, hataliAc, kusurlu, kusurluRef, kusurluAyarla, kusurluAyir, sayilmisParca,
     hataliGonder, hataliGeriAl,
   };
 }

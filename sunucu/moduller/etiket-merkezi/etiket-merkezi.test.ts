@@ -9,7 +9,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { KAYIT_TURLERI, SABLON_TURLERI } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, BulCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, BulCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, SecimListesiCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -767,6 +767,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       'SELECT kaynak_tur, kaynak_id FROM etiket_merkezi_baski_kaydi WHERE baski_id = $1', [(c.json() as IndirCevabi).baskiId],
     );
     assert.deepEqual(kayitlar, [{ kaynak_tur: 'lot', kaynak_id: lot.p }]);
+    // 5353: mal kabulden basılan lot seçerek basmada da basılmıştır.
+    const secimde = async (ek: string) => ((await al(yonetici, `/etiket-merkezi/kayitlar?tur=lot${ek}`)).json() as SecimListesiCevabi).satirlar.find((k) => k.id === lot.p);
+    assert.notEqual((await secimde(''))?.basim ?? null, null);
+    assert.equal(await secimde('&basilmamis=true'), undefined);
 
     // Aynı lot bir belgede iki satırda (var olan lota giriş): lot bir kez, bakiye başına etiket; GKK ve giriş ilk satırın.
     const ikili = await yaz(yonetici, '/stok/mal-kabul', {
@@ -906,6 +910,41 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual([dolu.qr, cok.qr], [bos.qr, bos.qr], 'okutulan kod yeni alanlardan etkilenmez');
     assert.ok(cok.qr.startsWith(`CM1/UE:${e.id}`) && !/ORN-PO|ORN-UL|LOT:/.test(cok.qr), cok.qr);
     assert.deepEqual((await oku(elle)).alanlar, {}, 'aynı parçanın elle sevkine emrin bilgisi yazılmaz');
+  });
+
+  test('EM-U47 (5323): araca konmamış ürün sevkinin koli etiketinde müşteri emrin siparişinden gelir; varış noktasının ya da kalemin firması varsa o yazar', async () => {
+    const e = await emirAc();
+    const sahip = ortam!.sahip;
+    const ekle = async (sql: string, p: unknown[]): Promise<number> => (await sahip.tek<{ id: number }>(sql, p))!.id;
+    const firmaAc = (ad: string) => ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [ad, yoneticiId]);
+    const [siparisli, varis] = [await firmaAc('ORN Siparisli Firma'), await firmaAc('ORN Varis Firmasi')];
+    const kalem = await ekle("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet) VALUES ('urun', 'gidis', $1, $2, 4) RETURNING id", [e.id, e.malzemeNo]);
+    const isAc = async (ad: string, firma: number | null) => ekle(
+      `INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, birakis_noktasi_id, agirlik_kilogram, palet_sayisi, belge_no)
+       VALUES ('2031-05-03', '2031-05-03', 'teslimat', $1, 10, 1, $2) RETURNING id`,
+      [await ekle("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ($1, 'musteri', 39.95, 32.75, $2) RETURNING id", [ad, firma]), ad]);
+    const oku = async (firma: number | null, isId: number | null): Promise<{ baslik: string; etiket: string }> => {
+      await sahip.sorgu('UPDATE sevkiyat_bekleyen SET firma_id = $2, is_id = $3 WHERE id = $1', [kalem, firma, isId]);
+      const c = await al(yonetici, `/etiket-merkezi/sablonlar/sevk-koli-100x100/kayit-cikti?dil=zpl&dpi=203&tur=sevk-koli&id=${kalem}`);
+      assert.equal(c.statusCode, 200, c.body);
+      const cevap = c.json() as KayitCiktiCevabi;
+      return { baslik: cevap.kayitlar[0]!.baslik, etiket: JSON.stringify(cevap.onizleme) };
+    };
+    const no = (await oku(null, null)).baslik;
+    assert.doesNotMatch(no, /Firma/, 'siparişsiz emrin müşterisi yoktur');
+
+    const siparis = await ekle(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('SP-ORN-5323', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now()) RETURNING id`, [siparisli, yoneticiId]);
+    const satir = await ekle('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 12, 5) RETURNING id', [siparis, e.malzemeNo]);
+    await sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [e.id, satir]);
+    const [firmali, firmasiz] = [await isAc('ORN-V1', varis), await isAc('ORN-V2', null)];
+    const araciYok = await oku(null, null);
+    assert.equal(araciYok.baslik, `ORN Siparisli Firma ${no}`);
+    assert.match(araciYok.etiket, /ORN Siparisli Firma/, 'ad etiketin üstünde');
+    assert.equal((await oku(null, firmasiz)).baslik, `ORN Siparisli Firma ${no}`, 'varış noktası firmaya bağlı değil');
+    assert.equal((await oku(null, firmali)).baslik, `ORN Varis Firmasi ${no}`);
+    assert.equal((await oku(varis, null)).baslik, `ORN Varis Firmasi ${no}`);
   });
 
   test('EM-U14: malzeme etiketi karttan, mal kabul seçimi o kabulün bütün lotlarından çıkar; mal kabul lotları deftere lot olarak bağlanır', async () => {
@@ -1369,6 +1408,16 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal((await al(okuyan, adres(String(r1)))).statusCode, 200);
     const sayfaci = await tekIslemliKisi('rafsayfaci', ['sayfa.etiket-merkezi']);
     assert.equal((await al(sayfaci, '/etiket-merkezi/raflar')).statusCode, 403);
+    // 5353: seçerek basmanın listesi okuyana açıktır; yalnız basan operatör listeyi göremez, yalnız okuyan basamaz.
+    const secimYolu = '/etiket-merkezi/kayitlar?tur=raf&q=E1&basilmamis=false';
+    const liste = await al(okuyan, secimYolu);
+    assert.deepEqual((liste.json() as SecimListesiCevabi).satirlar.map((k) => [k.id, k.grup]), [[r1, 'Etiket salonu']], liste.body);
+    assert.equal((await al(sayfaci, secimYolu)).statusCode, 403);
+    assert.equal((await al(await tekIslemliKisi('rafbasar', ['etiket-merkezi.bas']), secimYolu)).statusCode, 403);
+    assert.equal((await al(okuyan, '/etiket-merkezi/kayitlar?tur=sevk-koli')).statusCode, 403, 'koli listesi sevkiyatı görene açıktır');
+    assert.equal((await al(yonetici, '/etiket-merkezi/kayitlar?tur=sevk-koli')).statusCode, 200);
+    assert.equal((await al(okuyan, '/etiket-merkezi/kayitlar?tur=teslim')).statusCode, 400, 'olaydan doğan etiket seçilerek basılmaz');
+    assert.equal((await yaz(okuyan, '/etiket-merkezi/sablonlar/raf-50x25/yazdir', { adet: 1, kayit: { tur: 'raf', idler: [r1] } })).statusCode, 403);
     assert.equal((await al(sayfaci, adres(String(r1)))).statusCode, 403);
   });
 

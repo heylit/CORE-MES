@@ -4,10 +4,11 @@ import {
   teklifIstekFormuCevabi, teklifIstekFormuKaydetGovdesi,
   kabulZarfiCevabi, kalemZarflariCevabi, kabulZarfiParametresi, kabulZarfiSorgusu,
   acilisCevabi, disOperasyonlarCevabi, disOperasyonAyrintisiCevabi, disOperasyonParametresi, fasonSureleriCevabi, fasonSureleriSorgusu, ayarlarKaydetGovdesi, onayKisileriCevabi, hizliAcGovdesi, talebimiDuzenleGovdesi, onayiKaldirGovdesi, fiyatGecerliGovdesi, talebimGuncellemeGovdesi, alternatifIzniGovdesi, talebimSemasi, taleplerimCevabi, taleplerimSorgusu, ayarlarSemasi, firmaParametresi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, katalogKaydetGovdesi, malzemeSecenekleriCevabi, malzemeSecenekleriSorgusu, katalogSemasi, katalogSilGovdesi, talepGovdesi, acikEmirlerCevabi, projeSecenekleriCevabi, talepKategorileriCevabi, onTalepleriCevabi, inceleCevabi, onTalepYoksayGovdesi, onTalepGeriAlGovdesi,
-  iptaliGeriAlCevabi, iptaliGeriAlGovdesi, siparisDuzenlemesiCevabi, duzenlemeyeAcGovdesi, duzenlemeyeAcCevabi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, onayButcesiCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSureciSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
+  iptaliGeriAlCevabi, iptaliGeriAlGovdesi, siparisDuzenlemesiCevabi, duzenlemeyeAcGovdesi, duzenlemeyeAcCevabi, talepAyirGovdesi, kismiOnayGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, onayButcesiCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSureciSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
   siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
-  tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, talepOnayiKararGovdesi, teklifFirmasiBaglaGovdesi, kalemFormBilgileriGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
+  tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, ertelemeNotuGovdesi, ertelemeNotuCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, kararOnayiGovdesi, talepOnayiKararGovdesi, teklifFirmasiBaglaGovdesi, kalemFormBilgileriGovdesi, onayaGonderGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
+  emirOnerileriCevabi, emirOnerileriSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
   talepCizimiDosyaParametresi, talepCizimiGovdesi, talepCizimiSecGovdesi, talepCizimleriCevabi, cizimSeciciCevabi, cizimSeciciSorgusu, seciciDosyalariCevabi, seciciDosyalariSorgusu, seciciKlasorParametresi, seciciKlasorlerCevabi, teklifEkiDosyaParametresi, teklifEkiGovdesi, teklifEkiParametresi, teklifEkleriCevabi, sartnameEkiCevabi, sartnameEkiParametresi,
   kdvSecenekleriCevabi, kdvSecenekleriSorgusu,
@@ -18,6 +19,8 @@ import { z } from 'zod';
 import { kisiSecimAra } from '../kisiler/disari.ts';
 import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
+import { emirOnerileri } from './emir-onerileri.ts';
+import { kategoriUclari } from './kategori/uclar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
 import { satinAlmaBelgesiDosyasi, satinAlmaBelgesiKagidi, siparisSartnamesi, teklifFormuKaydet } from './belge-pdf.ts';
@@ -49,6 +52,7 @@ const FATURA_BAGLAR = ['satin-alma.yaz', 'satin-alma.fatura-bagla'] as const;
 // Tekrar korumalı (#188): talep açma, katalog kaydı ve teslim alma. Cevabı yitirilen komut aynı kimlikle yeniden gönderilince
 // ilk cevap döner; kimliksiz gönderim 400 alır.
 export const uclar = [
+  ...kategoriUclari,
   // İkinci menü sayaçları (şartname): oturum yeter, sayıyı kullanıcının yetkisine göre sunucu süzer.
   // Ana sayfa pano kartları (kart #489): oturum yeter, sayıyı kullanıcının işlemlerine göre sunucu süzer.
   // 4324 D2: tedarikçi teslim performansı (OTD, In-Full, OTIF); fiyat taşımaz, satın almayı okuyan görür.
@@ -95,7 +99,7 @@ export const uclar = [
   // Ana sayfa (#375): kişinin kendi talepleri, fiyatsız ve tedarikçisiz.
   uc({
     yontem: 'GET', yol: '/satin-alma-taleplerim', yetki: 'satin-alma.talep-ac', sorgu: taleplerimSorgusu, cevap: taleplerimCevabi,
-    isle: ({ db, kullanici, sorgu }) => servis.taleplerim(db, kullanici, sorgu.sinir, sorgu.kapsam),
+    isle: ({ db, kullanici, sorgu }) => servis.taleplerim(db, kullanici, sorgu.sinir, sorgu.kapsam, sorgu.sonra),
   }),
   // 4414: talep sayfası (Talepler, talep açan herkes). Firma ve not yalnız satin-alma.oku, fiyat yalnız fiyat görende (servis süzer).
   uc({
@@ -137,7 +141,7 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-talepleri/ac', yetki: 'satin-alma.talep-ac', govde: talepGovdesi, cevap: talepSemasi,
     tekrarKorumali: true,
     denetim: 'govdesiz',
-    isle: async ({ db, kullanici, govde, denetimEki }) => servis.acilistaIncele(db, kullanici, await servis.talepAc(db, kullanici, govde, denetimEki)),
+    isle: async ({ db, kullanici, govde, denetimEki }) => servis.acilistaIncele(db, kullanici, await servis.talepFormdanAc(db, kullanici, govde, denetimEki)),
   }),
   // Kaydet en zayıf işlemi ister; gereken işlemi değişikliğin türü belirler (V-33).
   uc({
@@ -301,15 +305,21 @@ export const uclar = [
   }),
   // 4416 a: talep onayı (tek adım). Dört göz, vekalet ve sıra servisde; ayar kapalıyken de bekleyen talep karar alır.
   uc({
-    yontem: 'POST', yol: '/satin-alma-talepleri/:id/talep-onayi', yetki: 'satin-alma.onayla', parametre: talepParametresi,
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/talep-onayi', yetki: { biri: ['satin-alma.onayla', 'satin-alma.planlama-onayi'] }, parametre: talepParametresi,
     govde: talepOnayiKararGovdesi, cevap: talepSemasi,
     isle: ({ db, kullanici, parametre, govde }) => servis.talepOnayiKarari(db, kullanici, parametre.id, govde),
   }),
   // 4557: fiyat kararının onayı ya da reti (Talepler tablosundaki pencere); kurallar kaydet yolundakiyle aynıdır (servis).
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/karar-onayi', yetki: 'satin-alma.onayla', parametre: talepParametresi,
-    govde: talepOnayiKararGovdesi, cevap: talepSemasi,
+    govde: kararOnayiGovdesi, cevap: talepSemasi,
     isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.kararOnayiVer(db, kullanici, parametre.id, govde, denetimEki),
+  }),
+  // Kalemlerin bir kısmı onaylanır, kalanlar satın almaya döner. Yeni talep açtığı için tekrar korumalı.
+  uc({
+    yontem: 'POST', yol: '/satin-alma-talepleri/:id/kismi-onay', yetki: 'satin-alma.onayla', parametre: talepParametresi,
+    govde: kismiOnayGovdesi, cevap: parcaliOnayaGonderCevabi, tekrarKorumali: true,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.kismiOnayVer(db, kullanici, parametre.id, govde, denetimEki),
   }),
   // 5124: onaylı talebin onayı gerekçeyle kaldırılır; yetki kişinin kendi rolünden aranır (servis), sahip olmak yetmez.
   uc({
@@ -541,18 +551,22 @@ export const uclar = [
   }),
   // Talep formunun isteğe bağlı üretim emri seçimi: açık emirler; talep eden de görür.
   uc({
+    yontem: 'GET', yol: '/satin-alma-talepleri/emir-onerileri', yetki: 'satin-alma.talep-ac', sorgu: emirOnerileriSorgusu, cevap: emirOnerileriCevabi,
+    isle: ({ db, kullanici, sorgu }) => emirOnerileri(db, kullanici, Number(sorgu.emir)),
+  }),
+  uc({
     yontem: 'GET', yol: '/satin-alma-acik-emirler', yetki: 'satin-alma.talep-ac', cevap: acikEmirlerCevabi,
     isle: ({ db }) => servis.acikEmirSecenekleri(db),
   }),
   // 2611 a: talep formunun isteğe bağlı proje seçimi (yalnız aktif projeler); talep açan projeler.oku taşımayabilir.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/proje-secenekleri', yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.yaz'] }, cevap: projeSecenekleriCevabi,
-    isle: ({ db }) => servis.talepProjeSecenekleri(db),
+    isle: ({ db, kullanici }) => servis.talepProjeSecenekleri(db, kullanici),
   }),
-  // 4543 a: talep formunun kategori önerileri; seçim zorunlu değil, serbest ad da yazılır.
+  // Talep formunun kategorileri: yalnız kişinin açabildikleri, sıradaki numara ve sorumlusuyla.
   uc({
     yontem: 'GET', yol: '/satin-alma-talepleri/kategori-secenekleri', yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.yaz'] }, cevap: talepKategorileriCevabi,
-    isle: ({ db }) => servis.talepKategoriSecenekleri(db),
+    isle: ({ db, kullanici }) => servis.talepKategoriSecenekleri(db, kullanici),
   }),
   // 5124: talebin talep edeni yalnız satın almada değişir; satın almacı kisiler.oku taşımayabilir. Sicil dönmez.
   uc({

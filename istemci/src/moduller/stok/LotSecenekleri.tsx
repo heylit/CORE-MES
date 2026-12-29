@@ -1,4 +1,4 @@
-import type { OkutCozCevabi, RefakatPartisi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { OkutCozCevabi, RefakatPartisi, Teslim, TeslimAlGovdesi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
 import { useKontrol } from './kontrol.tsx';
 import { korumaliPost, useStokKomutu } from './ortak.tsx';
@@ -10,15 +10,16 @@ type Secenekler = NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['lotSec
 
 // 4620 D4b (ön izleme tur 3 A): üretim lotu kartı okutulunca üç eşit seçenek. Uymayan kapalıdır, nedeni altında yazar; açık olanın
 // altında ne olacağı. Önerilen (bugünkü ana eylem) ince birincil vurgu alır (Arayüz D4b). Teslim et Okut akışını "nereye" adımına alır.
-export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi }: { s: Secenekler; r: RefakatPartisi; gelen: Teslim | null; teslimEt: (() => void) | null; isAdresi?: string }) {
+// yalnizIs (5417): teslim kararını kartın kendisi veriyorsa yalnız "İş emri" kalır.
+export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi, yalnizIs = false }: { s: Secenekler; r: RefakatPartisi; gelen: Teslim | null; teslimEt: (() => void) | null; isAdresi?: string; yalnizIs?: boolean }) {
   const git = usePaneldenGit();
-  const al = useStokKomutu((t: Teslim) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }), 'Lot teslim alındı.');
-  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, () => al.komut.mutateAsync(gelen))] : [] });
+  const al = useStokKomutu(({ id, ...g }: { id: number } & TeslimAlGovdesi) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${id}/teslim-al`, g), 'Lot teslim alındı.');
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, (g) => al.komut.mutateAsync({ id: gelen.id, ...g }))] : [] });
   const satirlar = [
     { anahtar: 'is-emri', ad: 'İş emri', simge: 'play' as const, x: s.isEmri, git: () => git(isAdresi ?? `/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`) },
     { anahtar: 'teslim-et', ad: 'Teslim et', simge: 'truck' as const, x: teslimEt === null && s.teslimEt.acik ? { acik: false, metin: 'Teslim et bu ekranda yok; Okut ile gönderin.' } : s.teslimEt, git: () => teslimEt?.() },
     { anahtar: 'teslim-al', ad: 'Teslim al', simge: 'download' as const, x: s.teslimAl, git: () => { if (gelen) kontrol.sor(); } },
-  ];
+  ].filter((x) => !yalnizIs || x.anahtar === 'is-emri');
   return (
     <div className="tc-ulot-secenek-kap">
       <div className="tc-ulot-secenekler" role="group" aria-label="Malzeme kartı ile ne yapılacak">

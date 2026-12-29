@@ -23,7 +23,7 @@ async function kur(page: Page): Promise<void> {
   ] } }));
   await page.route('**/api/adimli-emirler/9902/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9902, adimlar } }));
   await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-  await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/9902*', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
@@ -116,7 +116,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('Bildirimler: işin bildirimleri tabloda (tür, bildirim, eylem), altında bilgiler; taşmaz (4240 D5)', async ({ page, ag, ac }, bilgi) => {
+  test('Bildirimler: işin bildirimleri tek satırda (tür simgesi, metin, eylem), altında bilgiler; taşmaz (4240 D5)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await panelKapali(page);
     await ac('/uretim-terminali');
@@ -129,18 +129,16 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     else { await sira.click(); await sekmeSec(page, /Bildirimler/); }
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
-    const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
-    const not = tablo.locator('tr', { hasText: 'ORN bağlama notu' });
+    const not = pencere.getByRole('list', { name: 'İşin bildirimleri' }).getByRole('listitem').filter({ hasText: 'ORN bağlama notu' });
     await expect(not).toBeVisible();
-    await expect(not).toContainText('Uyarı');
-    // Telefonda tablo karttır ve dört sekme şeritte görünür (sayılı Bildirimler ekranın içinde).
+    // Türü simge söyler, ekran okuyucuya adıyla okunur; eylemi olmayan bildirimde düğme yeri çizilmez.
+    await expect(not.getByRole('img', { name: 'Uyarı' })).toBeVisible();
+    await expect(not.getByRole('button')).toHaveCount(0);
+    // Telefonda dört sekme şeritte görünür (sayılı Bildirimler ekranın içinde).
     if (bilgi.project.name === 'g360') {
-      await expect(pencere.locator('.tc-ay1-bs [data-kip="kart"]')).toHaveCount(1);
-      // Eylemi olmayan bildirimde kartta "Eylem —" satırı çizilmez (Arayüz bakışı 4240-D5 madde 1).
-      await expect(not.locator('td[data-sutun="eylem"]')).toBeHidden();
       const sekme = await pencere.getByRole('tab', { name: /Bildirimler/ }).boundingBox();
       expect(sekme!.x + sekme!.width).toBeLessThanOrEqual(360);
-    } else await expect(not.locator('td[data-sutun="eylem"]')).toHaveText('—');
+    }
     expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
     expect(await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();

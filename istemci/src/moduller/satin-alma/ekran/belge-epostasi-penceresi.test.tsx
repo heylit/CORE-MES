@@ -341,7 +341,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     pencereAc(SE);
     const pasif = await screen.findByRole('checkbox', { name: 'Şartnameyi ekle' }) as HTMLInputElement;
     expect([pasif.checked, pasif.disabled]).toEqual([false, true]);
-    expect(screen.getByRole('link', { name: /Sistem Ayarları > Formlar/ }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
+    expect(screen.getByRole('link', { name: /Sistem Ayarları > Belge ve numaralar/ }).getAttribute('href')).toBe('/ayarlar?bolum=belge&konu=siparis-emri-formu');
   });
 
   // Test bakışı (D9): ön izlemedeki ek çipleri düzenlemedeki seçimi izler: seçilmeyen şablon eki yok, yüklenen dosya var, çıkarılan gider;

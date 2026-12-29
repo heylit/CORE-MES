@@ -7,6 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -193,6 +194,32 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     const taslak = r.rotalar.find((x) => x.ad === 'Numune')!;
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 4, rotaId: baska.faiRota }, { tur: 'seri', adet: 6, rotaId: taslak.id }]);
     assert.deepEqual((await emirler(satir)).map((x) => [x.tur, x.adet, x.kaynak]), [['seri', 4, standart], ['seri', 6, standart]]);
+  });
+
+  test('5453: "Rework" türüne rota açılmaz ve bağlanmaz; eskiden bağlı olan rotada kalır', async () => {
+    const { urun, faiRota } = await ikiRotaliUrun();
+    const surum = async () => (await tamam<Rotalar>(c.yazan, 'GET', `/rota/urunler/${urun}`)).rotalar.find((x) => x.id === faiRota)!.surum;
+    const yaz = async (turler: string[]) => istek(c.onayci, 'POST', `/rota/urunler/${urun}/rotalar/${faiRota}/turler`, { emirTurleri: turler, surum: await surum() });
+    const yeni = await istek(c.yazan, 'POST', `/rota/urunler/${urun}/rotalar`, { emirTuru: 'rework' });
+    assert.deepEqual([yeni.statusCode, yeni.json<Hata>().mesaj], [422, REWORK_TURU_KAPALI]);
+    const bag = await yaz(['fai', 'rework']);
+    assert.deepEqual([bag.statusCode, bag.json<Hata>().mesaj], [422, REWORK_TURU_KAPALI]);
+    await o().sahip.sorgu("INSERT INTO rota_tanimi_turu (rota_id, malzeme_id, emir_turu) VALUES ($1, $2, 'rework')", [faiRota, urun]);
+    assert.equal((await yaz(['fai', 'rework', 'numune'])).statusCode, 200);
+    assert.equal((await yaz(['fai'])).statusCode, 200);
+    assert.equal((await yaz(['fai', 'rework'])).statusCode, 422);
+  });
+
+  test('5453: "Rework" çeşitli sipariş satırından emir açılmaz; açık "Rework" emri farklı rotalı partiye ayrılırken türünü taşır', async () => {
+    const { urun, fai, faiRota } = await ikiRotaliUrun();
+    assert.deepEqual(await emirler(await siparisOnayla(urun, [{ tur: 'rework', adet: 4 }])), []);
+    const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
+    const ana = (await emirler(satir))[0]!;
+    await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [ana.id]);
+    const b = await dagit(ana.id, ana.surum, [{ adet: 3, rotaId: faiRota }, { adet: 7 }]);
+    assert.equal(b.statusCode, 200, b.body);
+    const ayri = await emir(b.json<Dagitim>().ayriEmirIdleri[0]!);
+    assert.deepEqual([ayri.tur, ayri.adet, ayri.kaynak], ['rework', 3, fai]);
   });
 
   test('Test T2: farklı rotalı türe kol ile bölme reddedilir (yeni emir olarak açılır)', async () => {

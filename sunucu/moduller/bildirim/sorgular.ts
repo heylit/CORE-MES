@@ -708,7 +708,7 @@ export async function epostaKaynaginiDevret(db: Db, grup: readonly string[], yer
   await db.sorgu(
     `UPDATE bildirim_eposta_kuyrugu q SET bildirim_id = y.id, ayrinti = $3::jsonb
        FROM bildirim_kaydi e JOIN bildirim_kaydi y ON y.kisi_id = e.kisi_id AND y.tekil_anahtar = $2 AND y.yapildi IS NULL AND y.arsivlendi IS NULL
-      WHERE q.bildirim_id = e.id AND e.tekil_anahtar = ANY($1::text[])`, [grup, yerine, ayrinti === null ? null : JSON.stringify(ayrinti)]);
+      WHERE q.bildirim_id = e.id AND e.tekil_anahtar = ANY($1::text[]) AND e.yapildi IS NULL`, [grup, yerine, ayrinti === null ? null : JSON.stringify(ayrinti)]);
 }
 
 export async function epostaKuyruktanSil(db: Db, idler: readonly number[]): Promise<void> {

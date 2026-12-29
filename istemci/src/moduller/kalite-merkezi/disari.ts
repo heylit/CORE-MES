@@ -19,6 +19,8 @@ export {
 } from './terminal.ts';
 export { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from './ilk-parca-olcusu.ts';
 export { imzaBekler, kararIletisi, kurulKarariMetni, sokmeUyarisi } from './yeni/hatali/ortak.ts';
+// 5349: hatalı parçanın yeri terminalde de aynı sözle yazar.
+export { gonderMetni, kaliteyeVerilmedi, terminalYerRozeti } from './yeni/hatali/hatali-yeri.ts';
 export { LISTE_YANITLARI, type FormIcerigi, type ListeYaniti } from './yeni/formlar/dsl.ts';
 export type { FormKaydi } from './yeni/tipler.ts';
 // 4524 D3: firma kartının Kalite bilgileri sekmesi; main.tsx musteri-tedarikci yuvasına kurar.

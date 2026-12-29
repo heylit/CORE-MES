@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uzakHal } from './es-cihaz.ts';
-import { bekleyenHaller, coreHali, paketleriBirlestir } from './kurallar.ts';
+import { bekleyenHaller, coreHali, hazirlikDurusNedeni, paketleriBirlestir } from './kurallar.ts';
 import type { Is, Pkg, Result } from './tipler.ts';
 
 // 4727: terminal açılışta işin CORE'daki hâlini gösterir; sonuç belgesi gecikmeli yazıldığından eski kalabilir. Kimlikler uydurmadır.
@@ -37,6 +37,30 @@ describe('4727 açılışta işin hâli', () => {
   it('CORE hâl bildirmiyorsa ya da bilinmeyen hâl geldiyse belgedeki geçerlidir', () => {
     for (const hal of [undefined, null, 'done', 'x']) expect(ac(paket(hal), sonuc('stopped')).state).toBe('stopped');
     expect(coreHali(sonuc('stopped'), null)).toBeNull();
+  });
+  it('CORE’da süren hazırlık duruşu: iş hazırlıkta ve durmuş açılır; hazırlıktan çıkan ya da biten iş durmuş görünmez', () => {
+    const duran = paket('queued', { hazirlikDurusu: { neden: 'D-01', at: 5 } });
+    for (const belge of [null, 'queued', 'setup']) expect(ac(duran, belge === null ? null : sonuc(belge))).toMatchObject({ state: 'setup', hazirlikDurdu: true });
+    expect(ac(paket('queued'), sonuc('setup'))).toMatchObject({ state: 'setup', hazirlikDurdu: false });
+    expect(ac(duran, sonuc('done'))).toMatchObject({ state: 'done', hazirlikDurdu: false });
+    expect(ac(duran, null, { onizleme: 'p1' }).state).toBe('queued');
+  });
+  it('gitmemiş hazırlık duruşu yenilemeden sonra durmuş açılır; gitmemiş devam kaydı CORE’daki eski duruşu ezer', () => {
+    const hal = (satir: Record<string, unknown>, tmi: Record<string, unknown> = {}) => paketleriBirlestir([], [paket('queued', tmi)], { p1: { ...sonuc('setup'), at: 100 } as Result }, 'IST-1', null, null, new Set(['p1']), [],
+      bekleyenHaller([{ tur: 'events', durum: 'bekliyor', satir: { pkgId: 'p1', at: 102, ...satir } }]))[0]!;
+    expect(hal({ state: 'stopped', hazirlik: true })).toMatchObject({ state: 'setup', hazirlikDurdu: true });
+    expect(hal({ state: 'stopped' })).toMatchObject({ state: 'stopped', hazirlikDurdu: false });
+    expect(hal({ state: 'setup' }, { hazirlikDurusu: { neden: 'D-01', at: 5 } })).toMatchObject({ state: 'setup', hazirlikDurdu: false });
+  });
+  it('duran hazırlığın nedeni CORE’dan okunur; bu ekranda dönülüp yeniden durdurulduysa ekrandaki geçerlidir', () => {
+    const core = paket('queued', { hazirlikDurusu: { neden: 'D-01', at: 5 } });
+    const dur = (n: string, is = 'a') => ({ f: 0, t: 1, s: 'stopped', n, is }), don = { f: 0, t: 1, s: 'setup', is: 'a', hazirligaDonus: true };
+    expect(hazirlikDurusNedeni([], 'a', core)).toBe('D-01');
+    expect(hazirlikDurusNedeni([dur('D-02')], 'a', core)).toBe('D-01');
+    expect(hazirlikDurusNedeni([dur('D-01'), don, dur('D-02')], 'a', core)).toBe('D-02');
+    expect(hazirlikDurusNedeni([don], 'a', core)).toBe('D-01');
+    expect(hazirlikDurusNedeni([dur('D-02')], 'a', paket('queued'))).toBe('D-02');
+    expect(hazirlikDurusNedeni([dur('D-02', 'b')], 'a', paket('queued'))).toBeNull();
   });
   it('önizleme ve ekranda zaten açık iş değişmez', () => {
     expect(ac(paket('running'), null, { onizleme: 'p1' }).state).toBe('queued');

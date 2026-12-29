@@ -23,7 +23,7 @@ function kur(yetki: YazmaYetkisi) {
   };
   const uyarilar: string[] = [];
   const k = komutlariKur(istemci, () => depo, (y: DepoYamasi) => { depo = depoyaYaz(depo, y); }, yetki, (m) => { uyarilar.push(m); });
-  return { k, istekler, depo: () => depo, uyarilar };
+  return { k, istekler, depo: () => depo, uyarilar, yenile: (y: DepoYamasi) => { depo = depoyaYaz(depo, y); } };
 }
 
 describe('İK yeni ekran: depo', () => {
@@ -109,6 +109,35 @@ describe('İK yeni ekran: komutlar', () => {
     expect(depo().surumler.get('job_1')).toBe(5);
   });
 
+  it('kayıt okunduğu sürümle yazılır: kopyası alındıktan sonra depo yenilenmişse eski sürüm gider (5378)', async () => {
+    const { k, istekler, depo, yenile } = kur(TAM);
+    const kopya = { ...(depo().al('emp_b') as Kayit), ad: 'Benim' };
+    yenile({ kayitlar: [{ kimlik: 'emp_b', tur: 'emp', surum: 2, govde: { id: 'emp_b', kind: 'emp', ad: 'Başkası' } }] });
+    await k.kaydet(kopya);
+    await k.topluKaydet([kopya]);
+    await k.iptal('emp_b', kopya);
+    expect(istekler.map((i) => i.govde)).toMatchObject([{ surum: 1 }, { kayitlar: [{ kimlik: 'emp_b', surum: 1 }] }, { surum: 1 }]);
+    expect(JSON.stringify(istekler[0]?.govde)).toBe(JSON.stringify({ govde: { ...kopya }, surum: 1 }));
+  });
+
+  it('silinen kayıt geri getirilirken silmenin ilerlettiği sürüm gider; yeni kayıtta sürüm yoktur', async () => {
+    const { k, istekler, depo } = kur(TAM);
+    const eski = depo().al('emp_b') as Kayit;
+    await k.iptal('emp_b', eski);
+    await k.kaydet(eski);
+    await k.kaydet({ id: 'emp_yeni', kind: 'emp' });
+    expect(istekler.map((i) => (i.govde as { surum: number | null }).surum)).toEqual([1, 2, null]);
+  });
+
+  it('geriAl yalnız yazılan sürümün üstüne yazar: arada başkası değiştirdiyse sunucu reddeder', async () => {
+    const { k, istekler, depo, yenile } = kur(TAM);
+    const once = depo().al('emp_b') as Kayit;
+    const yazilan = await k.kaydet({ ...once, ad: 'Değişti' });
+    yenile({ kayitlar: [{ kimlik: 'emp_b', tur: 'emp', surum: 3, govde: { id: 'emp_b', kind: 'emp', ad: 'Başkası' } }] });
+    await k.geriAl(once, yazilan);
+    expect(istekler.map((i) => (i.govde as { surum: number }).surum)).toEqual([1, 2]);
+  });
+
   it('toplu kaydet: izni yazamayanın talepleri tek tek kendi ucuna gider', async () => {
     const { k, istekler } = kur(DAR);
     await k.topluKaydet([
@@ -127,7 +156,7 @@ describe('İK yeni ekran: komutlar', () => {
 
   it('ayar kaydı okunan ayar sürümüyle gider ve yeni sürümü tutar', async () => {
     const { k, istekler, depo } = kur(TAM);
-    await k.ayarKaydet({ sirket: 'Yeni' });
+    await k.ayarKaydet({ sirket: 'Yeni' }, 7);
     expect(istekler[0]).toEqual({ yol: '/ik/ayarlar/kaydet', govde: { govde: { sirket: 'Yeni' }, surum: 7 } });
     expect(depo().ayarSurumu).toBe(8);
   });

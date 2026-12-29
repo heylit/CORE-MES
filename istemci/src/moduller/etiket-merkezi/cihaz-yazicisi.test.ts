@@ -40,6 +40,15 @@ describe('ölçü başına cihaz yazıcısı (4871)', () => {
     expect(olcuYazicilari()['100x100']?.baglanti).toBe('tarayici');
   });
 
+  it('A4 kâğıt yalnız Windows yazdırmada ve dizilebilen ölçüde geçerlidir; rulo ölçüsüyle birlikte tutulmaz', () => {
+    const y = (ek: object) => ({ yaziciId: null, yaziciAd: 'Bu bilgisayar', baglanti: 'tarayici', kagit: 'a4', ...ek });
+    const coz = (olcu: string, k: object) => cihazKaydiniCoz(JSON.stringify({ yazicilar: { [olcu]: k } }))?.yazicilar;
+    expect(coz('100x100', y({}))).toEqual({ '100x100': y({}) });
+    expect(coz('100x100', y({ olcu: { genislik: 80, yukseklik: 60 } }))).toEqual({ '100x100': y({}) });
+    expect(coz('100x150', y({}))?.['100x150']).not.toHaveProperty('kagit');
+    expect(coz('100x100', y({ yaziciId: 3, baglanti: 'ag' }))?.['100x100']).not.toHaveProperty('kagit');
+  });
+
   it('takılı rulo ölçüsü olay ekranına da gider', () => {
     olcuYazicisiKaydet('100x100', { ...DEPO, olcu: { genislik: 100, yukseklik: 98 } });
     expect(kayitYazicisi('teslim')?.olcu).toEqual({ genislik: 100, yukseklik: 98 });

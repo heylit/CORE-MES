@@ -61,7 +61,8 @@ test.describe('5278 her test temiz veriyle başlar', () => {
 });
 
 test.describe('5278 kopya ne zaman yenilenir', () => {
-  test.describe.configure({ mode: 'default' });
+  // Testler birbirinin numarasına bakar: düşen, baştan denenir.
+  test.describe.configure({ mode: 'serial' });
   test.skip(!YALITIM, 'yalnız TMIV2_EKRAN_YALITIM=1 iken');
   const veritabani = () => isciYeri(Number(process.env['TEST_PARALLEL_INDEX'])).veritabani;
   const baglan = async (): Promise<pg.Client> => {
@@ -75,18 +76,22 @@ test.describe('5278 kopya ne zaman yenilenir', () => {
   };
   // Her kopya yeni bir veritabanıdır, numarası değişir.
   const kopyaNo = async (c: pg.Client): Promise<string> => (await c.query<{ no: string }>('SELECT oid::text AS no FROM pg_database WHERE datname = current_database()')).rows[0]!.no;
-  let onceki = '';
+  const numaralar: string[] = [];
 
-  test('okuyan test', async ({ page }) => {
-    await kayitlar(page.request);
-    const c = await baglan();
-    onceki = await kopyaNo(c);
-    await c.end();
-  });
+  for (const sira of ['ilk', 'ikinci', 'üçüncü']) {
+    test(`${sira} okuyan test`, async ({ page }) => {
+      await kayitlar(page.request);
+      const c = await baglan();
+      numaralar.push(await kopyaNo(c));
+      await c.end();
+    });
+  }
 
   test('okuyan testten sonra kopya yenilenmez', async () => {
     const c = await baglan();
-    expect(await kopyaNo(c)).toBe(onceki);
+    numaralar.push(await kopyaNo(c));
+    // Sunucunun kendi zamanlanmış işi araya yazınca kopya haklı olarak yenilenir; her okuyan testten sonra yenileniyorsa düzen bozuktur.
+    expect(numaralar.slice(1).some((no, n) => no === numaralar[n]), numaralar.join(', ')).toBe(true);
     // Bağlantı bilerek açık bırakılır: test bitti, isteği sürüyor; henüz satır yazmadı.
     await c.query('BEGIN');
     await c.query('SELECT 1');
@@ -94,7 +99,7 @@ test.describe('5278 kopya ne zaman yenilenir', () => {
 
   test('açık kalan işlemden sonra kopya yenilenir', async () => {
     const c = await baglan();
-    expect(await kopyaNo(c)).not.toBe(onceki);
+    expect(await kopyaNo(c)).not.toBe(numaralar.at(-1));
     await c.end();
   });
 });

@@ -32,6 +32,7 @@
 .tc-ie-ad > small, .tc-ie-kimlik { color: var(--muted); font-size: var(--yazi-m); }
 .tc-ie-kimlik { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--b-3); }
 .tc-ie-kimlik > h2 { inline-size: max-content; max-inline-size: 100%; margin: 0; font-size: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.tc-ie-kimlik > h2 > small { font-size: var(--yazi-s); font-weight: 400; }
 .tc-ie-kimlik > button { min-block-size: var(--dokunma); text-decoration: underline; text-underline-offset: var(--pay-ince); }
 .tc-ie-kimlik > button > span { white-space: nowrap; }
 .tc-ie-acil { color: var(--stop); font-size: var(--yazi-m); }
@@ -53,7 +54,8 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ie-geri > small { display: block; overflow-wrap: anywhere; font-size: var(--yazi-s); }
 /* Ayrıntısı durum bandındadır; ekrandaki işin adı da ikinci kez yazılmaz. */
 .tc-ie-geri > :is([data-ayni], small) > span, .tc-ie-geri > [data-ayni] { display: none; }
-.tc-ie-not { grid-area: not; display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ie-notlar { grid-area: not; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-4); min-inline-size: 0; }
+.tc-ie-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-ie-not[data-uyari] { color: var(--stop); }
 .tc-ie-cubuk { grid-area: cubuk; display: block; block-size: var(--b-3); overflow: hidden; border-radius: var(--yari-tam); background: var(--edge); }
 .tc-ie-cubuk > svg { display: block; inline-size: 100%; block-size: 100%; fill: var(--run); }
@@ -64,6 +66,10 @@ button.tc-ie-sayi { cursor: pointer; }
 .tc-ie-olculer dt, .tc-ie-olculer dd > small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
 .tc-ie-olculer dd { margin: 0; font-size: var(--yazi-m); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-ie-olculer dd > small { margin-inline-start: var(--b-1); }
+@container ie-sayac (max-inline-size: 479px) {
+  .tc-ie-sayac-ic[data-uzun="4"] > .tc-ie-adetler dd { font-size: var(--yazi-xl); }
+  .tc-ie-sayac-ic[data-uzun="5"] > .tc-ie-adetler dd { font-size: min(var(--yazi-xl), 8.5cqi); }
+}
 @container ie-sayac (min-inline-size: 480px) {
   /* "Geri al"ın yeri hep ayrılıdır: çıkınca ve kalkınca sayılar yerinden oynamaz. */
   .tc-ie-sayac-ic { grid-template: "sayi adet geri" auto "not not not" auto "cubuk cubuk cubuk" auto "sure sure sure" auto / auto minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
@@ -71,12 +77,40 @@ button.tc-ie-sayi { cursor: pointer; }
   .tc-ie-sayi > small { font-size: var(--yazi-l); }
   .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(20cqi, 16vh), calc(var(--yazi-xl) * 5)); }
   .tc-ie-geri { max-inline-size: none; }
+  /* Üç ve daha çok haneli sayının yanında adetlere yer kalmaz: alt satıra iner; alçak sayaçta inecek yer yoktur, sayı küçülür. */
+  .tc-ay1-dar .tc-ie-sayac-ic[data-uzun] { grid-template: "sayi geri" auto "adet adet" auto "not not" auto "cubuk cubuk" auto "sure sure" auto / minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(16cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="4"] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(10.5cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
+  /* Tek satırda sütun kendi sayısı kadar yer tutar: kısa olandan artan yer uzun olana kalır. */
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler > div { padding-inline-end: var(--b-2); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler dt { font-size: min(var(--yazi-m), 3.2cqi); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler dd { font-size: min(calc(var(--yazi-xl) * 1.3), 5.6cqi); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="4"] > .tc-ie-adetler dd { font-size: min(calc(var(--yazi-xl) * 1.3), 4.4cqi); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="5"] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.5), min(8.2cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="5"] > .tc-ie-adetler dd { font-size: min(calc(var(--yazi-xl) * 1.3), 3.5cqi); }
+}
+@container ie-sayac (min-inline-size: 480px) and (min-block-size: 220px) {
+  .tc-ie .tc-ie-sayac-ic[data-uzun] { grid-template: "sayi geri" auto "adet adet" auto "not not" auto "cubuk cubuk" auto "sure sure" auto / minmax(0, 1fr) calc(var(--dokunma) * 2.75); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.8), min(20cqi, 34cqh), calc(var(--yazi-xl) * 6)); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler { grid-auto-columns: minmax(0, 1fr); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler dt { font-size: var(--yazi-m); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-adetler dd { font-size: calc(var(--yazi-xl) * 1.3); }
+}
+/* Alt satıra inen adetlere yer açılsın diye sayının adı yanına geçer. */
+@container ie-sayac (min-inline-size: 480px) and (220px <= block-size < 280px) {
+  .tc-ie .tc-ie-sayac-ic[data-uzun] { row-gap: var(--b-1); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi { grid-auto-flow: column; align-items: baseline; justify-content: start; column-gap: var(--b-2); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-sayi > b { font-size: max(calc(var(--yazi-xl) * 1.8), 24cqh); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun] > .tc-ie-geri > small { display: none; }
 }
 /* Kısa sayaçta sayının adı yanındadır, satırlar sıklaşır. */
 @container ie-sayac (max-block-size: 169px) {
   .tc-ie .tc-ie-sayac-ic { row-gap: var(--b-1); }
   .tc-ie .tc-ie-sayi { grid-auto-flow: column; align-items: baseline; column-gap: var(--b-2); }
   .tc-ie .tc-ie-geri > small { display: none; }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="4"] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.5), min(7.5cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
+  .tc-ie .tc-ie-sayac-ic[data-uzun="5"] > .tc-ie-sayi > b { font-size: clamp(calc(var(--yazi-xl) * 1.5), min(5.8cqi, 42cqh), calc(var(--yazi-xl) * 6)); }
 }
 /* Yatık telefonda sayının adı yanındadır: sayı kaydırmadan görünür. */
 @media (max-height: 480px) {
@@ -163,6 +197,7 @@ button.tc-ie-sayi { cursor: pointer; }
 @media (width > 480px) and (height >= 900px) {
   .tc-ay1-dar .tc-ie-sayac-ic { gap: var(--b-4); }
   .tc-ay1-dar .tc-ie-sayi > b { font-size: min(calc(var(--yazi-baslik) * 6), 16vh); }
+  .tc-ay1-dar .tc-ie-sayac-ic[data-uzun="5"] > .tc-ie-sayi > b { font-size: min(calc(var(--yazi-baslik) * 6), 16vh, 18cqi); }
   .tc-ay1-dar .tc-ie-olculer dt { font-size: var(--yazi-m); }
   .tc-ay1-dar .tc-ie-olculer dd { font-size: var(--yazi-baslik); }
 }

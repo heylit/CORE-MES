@@ -10,7 +10,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { emirIptalEt, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
+import { emirBaslat, emirIptalEt, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from '../ayar.ts';
 import { smartesIstemcisiKur } from '../istemci.ts';
 import { gonderimTetiginiSifirla, gonderimTiki } from '../isler.ts';
@@ -57,7 +57,7 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
   const haller = async (emirId: number) => (await onizle(emirId)).adimlar.map((a) => a.hal);
   const rozet = async (emirId: number): Promise<SmartesEmirDurumlariCevabi['emirler'][number]> => (await o().vt.tx((db) => emirDurumlari(db, [emirId], turOrtami().istemci))).emirler[0]!;
   const istekler = (isEmriId: number) => o().sahip.sorgu<{ durum: string; ileti: string | null }>('SELECT durum, ileti FROM smartes_istek WHERE is_emri_id = $1 ORDER BY id', [isEmriId]);
-  const komut = async (is: typeof emirIptalEt, emirId: number): Promise<void> => { await o().vt.tx(async (db) => is(db, (await kullaniciYukle(db, yoneticiId))!, emirId)); };
+  const komut = async (is: (...g: Parameters<typeof emirIptalEt>) => Promise<unknown>, emirId: number): Promise<void> => { await o().vt.tx(async (db) => is(db, (await kullaniciYukle(db, yoneticiId))!, emirId)); };
 
   async function istasyonAc(eslemeli = true): Promise<{ istasyonId: number; makineId: number }> {
     sayac += 1;
@@ -66,7 +66,7 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     if (eslemeli) await tamam('POST', '/smartes/eslemeler/ata', { tur: 'istasyon', tmiId: istasyonId, smartesKod: `ORNS${String(sayac)}`, surum: null });
     return { istasyonId, makineId };
   }
-  async function emirKur(adimSayisi = 2, eslemeli = true): Promise<{ id: number; adimlar: number[]; istasyonId: number }> {
+  async function emirKur(adimSayisi = 2, eslemeli = true): Promise<{ id: number; adimlar: number[]; istasyonId: number; makineId: number }> {
     const { istasyonId, makineId } = await istasyonAc(eslemeli);
     sayac += 1;
     const kart = (await kimlik<{ no: number }>(
@@ -80,7 +80,7 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
         terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
       })),
     }));
-    return { id: uretimEmriId, adimlar: [...isEmriIdleri], istasyonId };
+    return { id: uretimEmriId, adimlar: [...isEmriIdleri], istasyonId, makineId };
   }
 
   before(async () => {
@@ -442,5 +442,31 @@ describe('5099 SmartES\'e elle gönderim (gerçek PostgreSQL, sahte SmartES)', (
     await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
     assert.deepEqual((await rozet(e.id)).adimlar.map((a) => [a.durum, a.gonderilmez]), [[null, 'adim-disi']]);
     assert.equal((await onizle(e.id)).adimlar[0]!.neden, 'Rotasız emir SmartES\'e gitmez');
+  });
+
+  // 5453: hatalı parça ayrılınca doğan rework ve tekrar adımı, planlama öneriyi onaylayana kadar hiçbir kipte SmartES'e gitmez.
+  test('K19: kararı bekleyen rework ve tekrar adımı gitmez; öneri onaylanınca gider', async () => {
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TK', 'ORN takım kırılması', 900) ON CONFLICT DO NOTHING");
+    await o().sahip.sorgu("INSERT INTO istasyon (kod, ad, is_merkezi_id, tip) VALUES ('ORNKLT', 'ORN kalite', $1, 'kalite') ON CONFLICT DO NOTHING", [merkezId]);
+    const e = await emirKur(2);
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [yoneticiId, e.istasyonId]);
+    await komut(async (db, k, id) => { await emirBaslat(db, k, id); }, e.id);
+    const h = await tamam<{ kayitId: number; hedefEmir: { id: number } }>('POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-TK', adet: 2 });
+    const [kalite, rework, tekrar] = (await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [h.hedefEmir.id])).map((a) => a.id) as [number, number, number];
+    const kolda = async () => (await onizle(h.hedefEmir.id)).adimlar.map((a) => a.isEmriId);
+    const gidenKol = () => gidenler().map((p) => Number(p['ErpID'])).filter((id) => id === rework || id === tekrar);
+    assert.deepEqual(await kolda(), [kalite]);
+    await assert.rejects(gonder([tekrar]), /kalite kararı bekleniyor/);
+    await ayar('smartes.gonderim-kipi', 'otomatik');
+    await tur();
+    const { oneri } = await tamam<{ oneri: { id: number; surum: number } }>('POST', `/kalite-merkezi/hatali/${String(h.kayitId)}/karar`, { karar: 'rework', ncrKimlik: randomUUID(), ciddiyet: 'Minör', not: null });
+    await tur();
+    assert.deepEqual([await kolda(), gidenKol()], [[kalite], []], 'öneri planlamayı beklerken de gitmez');
+    await tamam('POST', `/rework-onerileri/${String(oneri.id)}/onayla`, { surum: oneri.surum, adim: {
+      ad: 'ORN rework', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: e.makineId }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null,
+    } });
+    await tur();
+    assert.deepEqual([await kolda(), gidenKol().sort((a, b) => a - b)], [[kalite, rework, tekrar], [tekrar, rework].sort((a, b) => a - b)]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak', baslama = NULL WHERE durum = 'basladi'");
   });
 });

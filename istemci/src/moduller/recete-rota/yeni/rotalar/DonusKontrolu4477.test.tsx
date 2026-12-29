@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KONTROL_IKI_KEZ } from '#paylasilan/fason-kontrol.ts';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
@@ -7,7 +7,6 @@ import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 // 4477 D2b (Test T11, T12): fason adımında "Dönüşte kontrol" (boş = GKK) ve "Kontrol için bekleme (gün)"; ardında GKK operasyonu varsa uyarı.
 // Veri uydurmadır.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* depo kapalı */ } });
 
 const tor = { id: '21', code: 'TOR', name: 'Tornalama', stationId: '31', setup: 30, cycle: 5 } as unknown as Operasyon;
@@ -48,9 +47,8 @@ const panelAc = async (ek: Parameters<typeof adimOrnegi>[0], sonra: Parameters<t
   sunucuKur(YONETICI, { durum: () => json(200, { ...d, opdefs: [...(d.opdefs ?? []), GKK_OP] }) });
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
-  fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenleme panelini aç: OP 10 Tornalama' }));
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };
 

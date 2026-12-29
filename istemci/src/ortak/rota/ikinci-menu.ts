@@ -1,6 +1,6 @@
 import type { Islem } from '#paylasilan/islemler.ts';
 import { telefondaKapaliMi, type IkinciMenuMaddesi, type IkinciMenuTanimi } from '#paylasilan/sayfa-tanimi.ts';
-import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
+import { IKINCI_MENULER, SAYFALAR, TUM_IKINCI_MENULER, kokIslemleri, maddeGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 
 // Kabuğun çizdiği menü: simgesi setten. İşlem burada yalın metindir; kayıtlı olduğu aşağıdaki atamada denetlenir.
@@ -33,6 +33,17 @@ export function ikinciMenuyuSuz(tanim: IkinciMenu, islemler: readonly string[]):
   return gruplar.length === 0 ? null : { ...tanim, gruplar };
 }
 
+// Kapalı maddeler düşer; maddesi kalmayan grup da düşer (menünün kendisi sayfayla birlikte kalkar).
+export function kapaliMaddeleriSuz(menuler: readonly IkinciMenu[], kapali: readonly string[]): readonly IkinciMenu[] {
+  if (kapali.length === 0) return menuler;
+  return menuler.map((m) => ({
+    ...m,
+    gruplar: m.gruplar
+      .map((g) => ({ ...g, maddeler: g.maddeler.filter((md) => !yolKapaliMi(md.yol, kapali)) }))
+      .filter((g) => g.maddeler.length > 0),
+  }));
+}
+
 // Telefon profilinde açılmayan maddeler (`telefondaAcik`) menüde de yoktur.
 export const TELEFON_MENU_TANIMLARI: readonly IkinciMenu[] = IKINCI_MENU_TANIMLARI
   .map((t) => ({ ...t, gruplar: t.gruplar.map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => !telefondaKapaliMi(SAYFALAR, m.yol)) })).filter((g) => g.maddeler.length > 0) }));
@@ -58,6 +69,16 @@ export function etkinMadde<M extends { yol: string }>(maddeler: readonly M[], ad
     if (kapsar && (secilen === null || m.yol.length > secilen.yol.length)) secilen = m;
   }
   return secilen;
+}
+
+// Şeritte etkin görünen madde. Adresin maddesi gizliyse kendi grubu temsil eder: gruptaki görünür maddelerden adresi kapsayan, yoksa ilki.
+// Grubunda görünür madde kalmamışsa adresi kapsayan en uzun görünür yol.
+export function seritteEtkin(tanim: IkinciMenu, adres: string): MenuMaddesi | null {
+  const tumu = menuMaddeleri(tanim);
+  const madde = etkinMadde(tumu, adres);
+  if (madde === null || !madde.gizli) return madde;
+  const komsular = (tanim.gruplar.find((g) => g.maddeler.includes(madde))?.maddeler ?? []).filter((m) => !m.gizli);
+  return etkinMadde(komsular, adres) ?? komsular[0] ?? etkinMadde(tumu.filter((m) => !m.gizli), adres);
 }
 
 // Adresle açılış menüyle aynı kuralı izler (195 a): adresin düştüğü alt maddeyi göremeyen kişi o bölümü adresle de açamaz. Madde

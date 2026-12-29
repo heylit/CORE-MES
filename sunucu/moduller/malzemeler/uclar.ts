@@ -1,10 +1,10 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   erpKoduDoldurCevabi, erpKoduOzetiCevabi, logoGecisCevabi, logoGecisSorgusu, logoGeriAlCevabi, logoGeriAlGovdesi, logoTopluAlGovdesi, logoTopluBaglaGovdesi, logoTopluCevabi, logoyaGonderCevabi, logoyaGonderGovdesi, logoGecisKartiCevabi,
-  katalogAyarKaydetGovdesi, katalogAyarParametresi, katalogAyarlariCevabi, katalogKartiKaydetCevabi, katalogKartiKaydetGovdesi, katalogKartiRotasiCevabi,
+  katalogAyarKaydetGovdesi, katalogAyarParametresi, katalogAyarlariCevabi, katalogKartiKaydetCevabi, katalogKartiKaydetGovdesi, katalogOnayaGonderCevabi, katalogOnayaGonderGovdesi, katalogKartiRotasiCevabi,
   katalogKartlariCevabi, katalogKartlariSorgusu, katalogKimlikCevabi, katalogKodSiralariCevabi, katalogKimlikParametresi, katalogSablonlariCevabi, katalogSablonuKaydetGovdesi, katalogSurumluKayitCevabi,
   demirbasMakineSecenekleriCevabi, demirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
-  firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
+  firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoKodKontrolCevabi, logoKodKontrolGovdesi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
   arsivKaliciSilGovdesi, arsivKartiCevabi, arsivKartlariCevabi, katalogKartiIptalCevabi,
   logoEslestirCevabi, logoEslestirGovdesi, logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
@@ -65,6 +65,11 @@ export const uclar = [
       };
     },
     isle: ({ db, kullanici, parametre, govde }) => servis.katalogKartiKaydet(db, kullanici, parametre.kimlik, govde),
+  }),
+  uc({
+    yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/malzeme-katalogu-kartlari/onaya-gonder', yetki: 'malzemeler.yaz',
+    govde: katalogOnayaGonderGovdesi, cevap: katalogOnayaGonderCevabi,
+    isle: ({ db, kullanici, govde }) => servis.katalogKartlariniOnayaGonder(db, kullanici, govde),
   }),
   uc({
     yontem: 'GET', yol: '/malzeme-katalogu-kartlari/:kimlik/rota', yetki: OKUMA, parametre: katalogKimlikParametresi, cevap: katalogKartiRotasiCevabi,
@@ -130,6 +135,10 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/malzeme-logo-kartlari', yetki: OKUMA, sorgu: logoGelenSorgusu, cevap: logoGelenCevabi,
     isle: ({ db, sorgu }) => servis.logodanGelenler(db, sorgu),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-logo-kartlari/kod-kontrol', yetki: 'malzemeler.yaz', govde: logoKodKontrolGovdesi, cevap: logoKodKontrolCevabi,
+    isle: ({ db, govde }) => servis.logoKodlariniDenetle(db, govde.kodlar),
   }),
   // 3068: Logo geçişi; aynı okuma işlemiyle (yeni veri işlemi yok), toplu işlem adaylığı satırda.
   uc({

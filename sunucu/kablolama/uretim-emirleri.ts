@@ -6,7 +6,7 @@ import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import { hataliMarkaHurdalari } from '../moduller/markalama/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
+import { ekAdimSartnameleriSabitle as rotaEkAdimSartnameleri, emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, emirSiparisSatirlari, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { acikIsMakineleri as smartesAcikIsMakineleri, gonderimTetigiDinleyicisi as smartesGonderimTetigi, kapanisDurumu as smartesKapanisDurumu } from '../moduller/smartes/disari.ts';
@@ -60,13 +60,25 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('sağlam sayım -> takım ömrü', uretimEmirleri.saglamSayimDinle, cncKurulum.takimSayimiYansit),
     bag('hurda sayım -> takım ömrü', uretimEmirleri.hurdaSayimDinle, cncKurulum.takimSayimiYansit),
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),
+    // 4877: stoktan sonra durur; onayla serbest kalan parçanın şüphelisi hemen karar bekleyene döner.
+    bag('ilk parça onayı -> kalite merkezi sınır dışı ölçüm ayırması', uretimEmirleri.kaliteKarariDinle, kaliteMerkezi.ilkParcaOnayiniAyir),
+    bag('sayılan parça sınır dışı ölçüm aralığında mı -> kalite merkezi', uretimEmirleri.olcumAyirmasiCozucusuKaydet, kaliteMerkezi.sayimiTutanAyirma),
+    bag('hatalı kaydını ayrılan parçanın kararı mı açtı -> kalite merkezi', uretimEmirleri.ayirmaKaydiCozucusuKaydet, kaliteMerkezi.kaydiActiMi),
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
     bag('kısmi kalite kararı -> stok -K lotu bölünür', uretimEmirleri.karantinaBolmeCozucusuKaydet, stok.karantinaBol),
     bag('hatalı kaydı iptali -> stok -K lotu iptal', uretimEmirleri.karantinaIptalCozucusuKaydet, stok.karantinaIptal),
+    // 5349: kaliteye giden teslim stoktadır; satırı emirden önce kilitlenir (teslim almayla aynı sıra).
+    bag('hatalı parçanın teslim kilidi -> stok', uretimEmirleri.hataliTeslimKilidiKaydet, stok.hataliTeslimleriniKilitle),
+    bag('hatalı kaydı geri alma engeli -> stok', uretimEmirleri.hataliIptalEngeliKaydet, stok.hataliIptalEngeli),
+    bag('hatalı parçanın yeri -> stok', uretimEmirleri.hataliYerleriCozucusuKaydet, stok.hataliYerleri),
+    bag('kararı verilmiş hatalı parçanın sonraki yeri -> stok', uretimEmirleri.hataliSonrakiCozucusuKaydet, stok.hataliSonrakiYerleri),
     // 4923: fason dönüşünün GKK'sında reddedilen parça sayıma girmez, kararı stok defterindedir (salt okunur).
     bag('telafi hesabı -> fason GKK reddi', uretimEmirleri.fasonGkkReddiCozucusuKaydet, async (db: Db, isEmriId: number) => (await stok.fasonGkkOzeti(db, isEmriId)).red ?? 0),
+    // 5453: biten emrin eksiği, siparişi hâlâ tamamlanmamışsa planlamanın bekleyen işidir (salt okunur).
+    bag('sipariş satırının sevk edilen adedi -> üretim emirleri bekleyen işler', uretimEmirleri.sevkEdilenCozucusuKaydet, (async (db, satirIdleri) =>
+      new Map([...await sevkiyat.satirlarinSayilanSevkleri(db, satirIdleri)].map(([id, l]) => [id, l.reduce((t, x) => t + x.adet, 0)]))) satisfies uretimEmirleri.SevkEdilenCozucusu),
     // 4620 D8: Kalite Merkezi listesinde hatalı kaydının lot numaraları (salt okunur).
     bag('hatalı kaydı lotları -> stok', uretimEmirleri.hataliLotlariCozucusuKaydet, stok.hataliKayitLotlari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
@@ -160,6 +172,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('hatalı kaydı kurul imzasında mı -> kalite merkezi', uretimEmirleri.hataliKurulCozucusuKaydet, kaliteMerkezi.kurulBeklemeleri),
     bag('hatalı kaydın kurulu onaylandı mı -> kalite merkezi', uretimEmirleri.onayliKurulCozucusuKaydet, kaliteMerkezi.onayliKurulKarari),
     bag('hatalı kaydı kurul reddetti mi -> kalite merkezi', uretimEmirleri.kurulReddiCozucusuKaydet, kaliteMerkezi.kurulReddi),
+    // 5453: planlamanın onayladığı rework aynı işlemde uygunsuzluk kaydını, Geç kipindeki kurulu ve adımın şartnamesini yazar.
+    bag('rework önerisi uygulandı -> kalite merkezi', uretimEmirleri.reworkUygulandiCozucusuKaydet, kaliteMerkezi.reworkUygulandi),
+    bag('rework adımının şartnamesi -> rota', uretimEmirleri.reworkSartnamesiCozucusuKaydet, rotaEkAdimSartnameleri),
     bag('emir iptal -> kalite kurul imzası görevleri', uretimEmirleri.emirIptalDinle, kaliteMerkezi.emirIptalKurulGorevleri),
     bag('emir iptal -> projeler hazırlık görevleri', uretimEmirleri.emirIptalDinle, projeler.emirIptalHazirlikKapat),
     // 2319 (2311 S7, S10): saha olayı canlı planı bayat işaretler (plan değişmez); Arkon periyodik bakımı plan girdisine duruş olarak girer.
@@ -167,6 +182,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason hareketi -> plan bayat işareti', uretimEmirleri.fasonHareketiDinle, bayatFasonHareketiYansit),
     // 4410: fason gidişi düzeltmesi fasonHareketiBildir'i çağırmaz; dinleyicileri tek liste: stok, sevkiyat, plan (Risk k1).
     bag('fason gidişi düzeltildi -> stok', uretimEmirleri.fasonGidisiDuzeltildiDinle, stok.fasonGidisiDuzeltildiYansit),
+    bag('fason firması sonradan seçildi -> stok', uretimEmirleri.fasonFirmasiSecildiDinle, stok.fasonFirmasiSecildiYansit),
     bag('fason gidişi düzeltildi -> sevkiyat kalemi', uretimEmirleri.fasonGidisiDuzeltildiDinle, sevkiyat.fasonGidisiDuzeltildiYansit),
     bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     // Son durur: adımın bitişi sevkiyatın ve stoğun düzeltilmiş hâlini görür.
@@ -196,13 +212,16 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4531: adımı değiştiren olaylar SmartES iş emri gönderimini beklemeden tetikler (yalnız bellek işareti; 5 dk tur yedek).
     bag('iş emirleri değişti -> SmartES gönderim tetiği', uretimEmirleri.isEmirleriDegistiDinle, smartesGonderimTetigi),
     bag('emir açıldı -> SmartES gönderim tetiği', uretimEmirleri.emirAcildiDinle, smartesGonderimTetigi),
+    bag('emir iptal -> bekleyen hatalı parça sonuçlandı bildirimi', uretimEmirleri.emirIptalDinle, uretimEmirleri.iptalleSonuclandi),
+    bag('emir birleşti -> bekleyen hatalı parça sonuçlandı bildirimi', uretimEmirleri.emirBirlestiDinle, uretimEmirleri.birlesmeyleSonuclandi),
     bag('emir iptal -> SmartES gönderim tetiği', uretimEmirleri.emirIptalDinle, smartesGonderimTetigi),
     bag('emir bitti -> SmartES gönderim tetiği', uretimEmirleri.emirBittiDinle, smartesGonderimTetigi),
     bag('adım bitti -> SmartES gönderim tetiği', uretimEmirleri.adimBittiDinle, smartesGonderimTetigi),
+    bag('emir bekletmesi değişti -> SmartES gönderim tetiği', uretimEmirleri.emirBekletmesiDegistiDinle, smartesGonderimTetigi),
     // Hazırlık durdurucuları (120-122 a, denetim #14): sahipler üretim emirlerini okur, durumları ters yönde bağlanır.
     bag('CNC kurulumu (iş emri) -> başlatma hazırlığı', uretimEmirleri.cncHazirlikCozucusu, cncKurulum.isEmriHazirlikDurumlari),
     bag('çizim revizyonu -> başlatma hazırlığı', uretimEmirleri.cizimHazirlikCozucusu, arkon.emirCizimDurumlari),
-    bag('paket yayını -> hazırlık matrisi', uretimEmirleri.yayinHazirlikCozucusu, arkon.isEmriYayinDurumlari),
+    bag('paket yayını -> hazırlık matrisi', uretimEmirleri.yayinHazirlikCozucusu, arkon.isEmriYayinMaddeleri),
     bag('terminal kapısı -> hazırlık listesinde gönderildi bilgisi (5363)', uretimEmirleri.terminalHalleriCozucusu, arkon.isEmriTerminalHalleri),
     // 3249-2 a: "Şablona da ekle" rota şablonuna yazar. 3494-3 a: ek madde emrin listesindedir, ayrı bağı yoktur.
     bag('emre gelen şablon -> adım durumu', uretimEmirleri.sablonOzetleyiciKaydet, emreGelenSablonOzetleri),

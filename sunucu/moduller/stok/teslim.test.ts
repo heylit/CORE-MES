@@ -346,7 +346,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(m.find((x) => x.id === h)?.kullanilabilir, '6.500');
   });
 
-  test('3088: statülü lotun ikinci okutması da sepette katlanmaz; tavanın üstündeki satır korunur', async () => {
+  test('3088: lotun ikinci okutması sepette katlanmaz, tavanın üstündeki satır korunur; işlem görmüş lot sepete girmez (5419)', async () => {
     const ym = await kart('yarimamul');
     const st = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur)
@@ -354,8 +354,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await malKabul(ym, '5');
     const kabul = await kabulKonumu();
     const parti = (await o().vt.tek<{ p: number }>('SELECT parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [ym, kabul]))!.p;
+    const degistir = (kaynakStatuId: number | null, hedefStatuId: number | null) => o().vt.tx((db) => statuDegistir(db, kisiler.get('yonetici')!, { malzemeId: ym, konumId: kabul, partiId: parti, kaynakStatuId, hedefStatuId, miktar: '5' }));
     // Lotun tamamı statülü: statüsüz bakiye satırı kalmaz.
-    await o().vt.tx((db) => statuDegistir(db, kisiler.get('yonetici')!, { malzemeId: ym, konumId: kabul, partiId: parti, kaynakStatuId: null, hedefStatuId: st, miktar: '5' }));
+    await degistir(null, st);
+    const red = await istek<Hata>('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: ym, kaynakKonumId: kabul, partiId: parti, miktar: '5' });
+    assert.equal(red.durum, 400, JSON.stringify(red.govde));
+    assert.match(red.govde.mesaj ?? '', /^Bu parça işlem gördü;/);
+    await degistir(st, null);
     const satir = async (miktar: string) => {
       const c = await istek<{ satirlar: { id: number; malzemeId: number; miktar: string }[] }>('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: ym, kaynakKonumId: kabul, partiId: parti, miktar });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -363,7 +368,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     };
     assert.equal((await satir('5')).miktar, '5');
     const x = await satir('5');
-    assert.equal(x.miktar, '5', 'statülü lot ikinci okutmada iki kez sayılmaz');
+    assert.equal(x.miktar, '5', 'lot ikinci okutmada iki kez sayılmaz');
     // Stok sonradan azalmış gibi: satır tavanın üstündeyse ekleme onu ne artırır ne tavana indirir.
     await o().vt.sorgu('UPDATE stok_sepet_satiri SET miktar = 8 WHERE id = $1', [x.id]);
     assert.equal((await satir('1')).miktar, '8');
@@ -864,7 +869,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const kisi = kisiler.get('operator')!;
     const yansit = (fark: string, kaliteDurumu: 'serbest' | 'karar_bekliyor') =>
       o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId: op10, istasyonId: a.id, kisiId: kisi, fark, kaliteDurumu }));
-    const karar = (karar: 'onay' | 'ret', adet: string) => o().vt.tx((db) => kaliteKarariYansit(db, { uretimEmriId: e, isEmriId: op10, kisiId: kisi, karar, adet }));
+    const karar = (karar: 'onay' | 'ret', adet: string) => o().vt.tx((db) => kaliteKarariYansit(db, { uretimEmriId: e, isEmriId: op10, kisiId: kisi, karar, adet, partiler: [{ refakatPartisiId: null, adet }] }));
     const durumlar = async (istasyonId: number) => Object.fromEntries((await o().vt.sorgu<{ k: string; m: string }>(
       'SELECT kalite_durumu AS k, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND miktar > 0 GROUP BY 1',
       [ym, await istasyonKonumu(istasyonId), s10])).map((r) => [r.k, Number(r.m)]));
@@ -2204,6 +2209,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     // 4565: OP 10'dan çıkan parçanın sonraki adımı aynı istasyondaki OP 20'dir; teslim istemez, sonraki istasyon önerilmez.
     assert.deepEqual([satir(ym, s10).sonraki, satir(ym, s10).sonrakiYok, satir(ym, s10).sonrakiAdim], [null, 'ayni-istasyon', { opNo: 20, ad: 'OP 20' }]);
     assert.deepEqual([satir(ym, s20).sonraki?.istasyonId, satir(ym, s20).sonraki?.opNo, satir(ym, s20).sonrakiYok], [b.id, 30, null]);
+    // 5340: parçayı hangi adımın ürettiği; aynı istasyonda iki adımı olan işte terminal yalnız kendi adımınınkini sayar.
+    assert.deepEqual([satir(ym, s10).uretenOpNo, satir(ym, s20).uretenOpNo, satir(h, null).uretenOpNo], [10, 20, undefined]);
     assert.match(satir(ym, s20).sonraki!.ad, /^Deneme istasyon/);
     assert.equal(satir(ym, s10).uretimEmriId, e);
     assert.equal(satir(h, null).getiren, 'Deneme kalite', 'teslim alan kişi');

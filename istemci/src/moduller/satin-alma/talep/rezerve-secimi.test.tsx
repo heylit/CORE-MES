@@ -4,7 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { AcikEmirlerCevabi, OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 4680: emre bağlı kalemde "Emre rezerve et" işaretli gelir ve kaldırılabilir. Veri uydurmadır.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -26,6 +28,7 @@ function kur(ozellik: Parameters<typeof TalepAc>[0]): { kalemler: Kalem[] }[] {
   const gonderilen: { kalemler: Kalem[] }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol.endsWith('/hizli-ac') || yol.endsWith('/talebimi-duzenle')) { gonderilen.push(JSON.parse(String(istek?.body)) as { kalemler: Kalem[] }); return json(200, talep([], null)); }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -58,19 +61,18 @@ describe('4680: talepte Emre rezerve et', () => {
   it('doğrudan açılan talepte emir seçilene kadar kapalı ve boş; emir seçilince işaretli olur, emir kalkınca gönderilmez', async () => {
     const taslak = [plan(4)];
     const g = kur({ taslak });
-    await screen.findAllByRole('option', { name: 'ORN-UE-0032' });
     expect([kutu().checked, kutu().disabled]).toEqual([false, true]);
-    fireEvent.change(screen.getByLabelText('Kalemin üretim emri'), { target: { value: '32' } });
+    await listedenSec(screen.getByLabelText('Kalemin üretim emri'), /^ORN-UE-0032/);
     expect([kutu().checked, kutu().disabled]).toEqual([true, false]);
-    fireEvent.change(screen.getByLabelText('Kalemin üretim emri'), { target: { value: '' } });
+    await listedenSec(screen.getByLabelText('Kalemin üretim emri'), 'Bağlı değil');
     expect([kutu().checked, kutu().disabled]).toEqual([false, true]);
     expect((await gonder(g, 'Talebi gönder'))[0]).not.toHaveProperty('emreRezerve');
   });
 
-  it('hizmet talebinde işaret yoktur', () => {
+  it('hizmet talebinde işaret yoktur', async () => {
     kur({});
     expect(screen.getByLabelText('Emre rezerve et')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
     expect(screen.queryByLabelText('Emre rezerve et')).toBeNull();
   });
 
@@ -87,7 +89,7 @@ describe('4680: talepte Emre rezerve et', () => {
     const duzenlenen = talep([kalem(1, { ...emir, emreRezerve: false }), kalem(2, emir)], 'ORN-UE-0031');
     const g = kur({ duzenlenen });
     await waitFor(() => expect([kutu(1).checked, kutu(2).checked]).toEqual([false, true]));
-    expect([kutu(1).disabled, (screen.getAllByLabelText('Kalemin üretim emri')[0] as HTMLSelectElement).disabled]).toEqual([false, true]);
+    expect([kutu(1).disabled, (screen.getAllByLabelText('Kalemin üretim emri')[0] as HTMLButtonElement).disabled]).toEqual([false, true]);
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
     expect([kutu(3).checked, kutu(3).disabled]).toEqual([true, false]);
     fireEvent.click(screen.getByRole('button', { name: /Kalem 3.*(sil|çıkar)/i }));

@@ -5,7 +5,7 @@ import { EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   ayrilanKol, BASLATMA_DURUMU, BITIRME_DURUMU, DURAKLI_DURDUR, MAKINEDE_AYNI_IS, MAKINE_DOLU, ISTASYON_PASIF_ACMA, ISTASYON_PASIF_BASLATMA, ISTASYON_YOK,
-  AYAR_PLANLI_DEGIL, AYAR_YINELENDI, REFAKAT_IPTAL, adimliOzetSay, ayarIhlali, isEmriSureOzeti, refakatIhlali, refakatQrMetni,
+  AYAR_PLANLI_DEGIL, AYAR_YINELENDI, REFAKAT_IPTAL, adimliOzetSay, ayarIhlali, HAZIRLIK_BASLAMADI, HAZIRLIK_ZATEN_DURDU, hazirlikDurdurmaIhlali, isEmriSureOzeti, refakatIhlali, refakatQrMetni,
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, devamMakinesi, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
@@ -16,6 +16,7 @@ import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhl
 import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, listeIsaretReddi, ATLAMA_TEK_IS_EMRI, atlamaIhlali } from './kurallar.ts';
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
 import { adimSonKurulumAni } from './kurallar.ts';
+import { netHazirlikMs } from './kurallar.ts';
 import { KARTLA_GEREKCE_BIRDEN, KARTSIZ_GEREKCE_AZAMI, KARTSIZ_GEREKCE_UZUN, KARTSIZ_YETKI_YOK, kartsizBaslatmaIhlali, KARTSIZ_IZIN_BASKASI, KARTSIZ_IZIN_GECERSIZ, kartsizIzinKullanimIhlali } from './kurallar.ts';
 import { fasonGidisFazlasi, fazlaBildirimiOzeti } from './kurallar.ts';
 
@@ -150,6 +151,20 @@ describe('ayar ve birim süre özeti', () => {
     assert.equal(ayarIhlali('planli', false), null);
     assert.equal(ayarIhlali('planli', true), AYAR_YINELENDI);
     for (const d of digerleri('planli')) assert.equal(ayarIhlali(d, false), AYAR_PLANLI_DEGIL, d);
+  });
+
+  test('hazırlık yalnız başlamamış, ayarı açılmış ve durmamış işte durur', () => {
+    assert.equal(hazirlikDurdurmaIhlali('planli', true, false), null);
+    assert.equal(hazirlikDurdurmaIhlali('planli', false, false), HAZIRLIK_BASLAMADI);
+    assert.equal(hazirlikDurdurmaIhlali('planli', true, true), HAZIRLIK_ZATEN_DURDU);
+    for (const d of digerleri('planli')) assert.equal(hazirlikDurdurmaIhlali(d, true, false), AYAR_PLANLI_DEGIL, d);
+  });
+
+  test('hazırlıkta duruş hazırlık süresinden düşülür: üst üste binen bir kez, hazırlığın dışında kalan hiç; süren duruş başlatmaya kadar', () => {
+    const sure = (...l: [number, number | null][]) => isEmriSureOzeti(girdi({ ayarlar: [an(-60)], hazirlikDuruslari: l.map(([b, s]) => ({ baslangic: an(b), bitis: s === null ? null : an(s) })) })).hazirlikDk;
+    assert.deepEqual([sure(), sure([-50, -30]), sure([-50, -30], [-40, -20]), sure([-70, -50]), sure([-10, 15]), sure([-10, null])], [60, 40, 30, 50, 50, 50]);
+    assert.equal(sure([-60, 0]), null, 'bütünü duruş olan hazırlık sıfır dakikalık ölçüm değildir');
+    assert.equal(isEmriSureOzeti(girdi({ ayarlar: [an(0)] })).hazirlikDk, 0, 'duruşsuz anlık hazırlık bugünkü sayıyı verir');
   });
 
   test('brüt birim süre başlattan beri geçen süre ÷ (sağlam + hurda); bitmiş işte bitişe kadar', () => {
@@ -486,6 +501,14 @@ describe('3429-3 G: termin önerisi kuralı (UE-TB-6)', () => {
 });
 
 // 3649: adımın son kurulum anı; plan ve ilk parça kapısı aynı kuralı okur.
+describe('netHazirlikMs (5344)', () => {
+  test('üst üste binen duruş bir kez düşülür, süren duruş aralığın sonuna kadardır', () => {
+    const an = (dk: number) => new Date(dk * 60_000).toISOString();
+    const net = (...d: [number, number | null][]) => netHazirlikMs(0, 60 * 60_000, d.map(([a, b]) => ({ baslangic: an(a), bitis: b === null ? null : an(b) }))) / 60_000;
+    assert.deepEqual([net(), net([10, 30]), net([10, 30], [20, 40]), net([50, null]), net([0, 60])], [60, 40, 30, 50, 0]);
+  });
+});
+
 describe('adimSonKurulumAni', () => {
   const B = '2026-11-24T08:00:00.000Z';
   const o = (olay: 'ayar' | 'duraklat' | 'durdur' | 'devir' | 'devam', zaman: string) => ({ olay, zaman });

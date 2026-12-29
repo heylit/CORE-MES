@@ -13,7 +13,7 @@ const ADET = 10;
 const TORNA = "OP 10'da 10 sayılır, frezeye teslim edilir";
 const FREZE = "OP 20'de 7 sağlam, 3 hatalı girilir";
 const KARAR = 'Kalite birine Hurda, ikisine Rework der';
-const DOLDUR = 'Planlama rework adımını doldurur, iş terminale gider';
+const DOLDUR = 'Planlama rework önerisini onaylar, iş terminale gider';
 const REWORK = "Rework adımı ve tekrar OP 20 2'şer adetle biter, ana emre döner";
 const KONTROL = "OP 30'un hedefi 9; 9 parça depoya girer";
 const SEVK = 'Depo 9 adedi sevk eder, siparişte kalan 1';
@@ -46,7 +46,7 @@ export const o2: TiklamaSenaryosu = {
       await f.hataliGir(1);
       await f.hataliGir(2);
       await sayildi(20, 7);
-      await s.esit('Terminalde OP 20 hedefi', 7, () => f.hedef());
+      await s.esit('Terminalde OP 20 adetleri', { hatali: 3, kalan: 0, toplam: ADET }, () => f.adetler());
       sayfa = new EmirSayfasi((await s.cihaz('ornek.planlama')).sayfa, kurulan.emir.id);
       await sayfa.ac();
       await s.esit('Emir sayfasında OP 20 hatalı', 3, () => sayfa.adet(20, 'Hatalı'));
@@ -61,8 +61,8 @@ export const o2: TiklamaSenaryosu = {
       kol = new EmirSayfasi(sayfa.sayfa, kollar[0]!);
     });
     await s.adim(DOLDUR, async () => {
+      await sayfa.reworkOnerisiniOnayla(kurulan.emir.no, 2, 'CPK', freze.makineKod);
       await kol.ac();
-      await kol.reworkAdiminiDoldur('CPK', freze.makineKod);
       await planaAl(i, kol.emirId);
       kolEmri = await emriOku(i, kol.emirId);
       await terminaleGonder(i, kolEmri.isEmirleri.filter((e) => e.opNo >= 16));

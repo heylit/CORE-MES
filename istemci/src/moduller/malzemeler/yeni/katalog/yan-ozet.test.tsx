@@ -20,7 +20,7 @@ const ekran = (genis: boolean) => {
 const ac = async (k: Kullanici = OKUYAN, adres = '/malzemeler') => {
   const istekler = sunucuKur(k, {
     'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: KARTLAR, toplam: KARTLAR.length }),
-    'GET /stok/malzeme-miktarlari': () => json(200, { satirlar: [{ malzemeId: 1, kullanilabilir: '42', birim: 'KG', statuler: [] }] }),
+    'GET /stok/malzeme-miktarlari': () => json(200, { satirlar: [{ malzemeId: 1, kullanilabilir: '42', birim: 'KG', statuler: [], elde: { toplam: '60', serbest: '50', ayrilan: '20', gruplar: [{ grup: 'kullanilabilir', miktar: '42' }, { grup: 'diger', miktar: '8' }, { grup: 'fason', miktar: '10' }] } }] }),
   });
   yeniEkranAc(adres);
   return istekler;
@@ -42,8 +42,12 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     const o = ozet()!;
     expect(within(o).getByRole('heading', { name: 'Örnek hammadde 1' })).toBeTruthy();
     for (const m of ['150.01', 'Örnek tedarikçi']) expect(within(o).getByText(m)).toBeTruthy();
-    await waitFor(() => { expect(within(o).getByText('42 KG')).toBeTruthy(); });
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay']);
+    await waitFor(() => { expect(within(o).getByText('60 KG')).toBeTruthy(); });
+    expect(within(o).getByText(/^boşta/).textContent).toBe('boşta 30 KG');
+    for (const [ad, miktar] of [['Depoda', '42 KG'], ['Üretimde ve diğer', '8 KG'], ['Fasonda', '10 KG'], ['Açık işlere ayrılan', '20 KG'], ['Boşta', '30 KG']] as const) expect(within(o).getByText(ad).nextElementSibling?.textContent).toBe(miktar);
+    // Yerler ile hesap ayrı listelerdir; tek listede toplam eldekinden büyük çıkardı.
+    expect(within(within(o).getByLabelText('Eldeki miktarın yerleri')).queryByText('Açık işlere ayrılan')).toBeNull();
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Elde', 'Boşta']);
     expect(satir(1).dataset['tur']).toBe('ozet');
     fireEvent.click(satir(3));
     expect(within(ozet()!).getByRole('heading', { name: 'Örnek sarf 3' })).toBeTruthy();
@@ -95,12 +99,12 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     expect(ozet()).toBeNull();
   });
 
-  test('aktif olmayan kartın rozeti özette ve daralan tabloda görünür', async () => {
+  test('aktif olmayan kartın rozeti özettedir; daralan tabloda onay sütunu yoktur, yeri ada kalır', async () => {
     ekran(true);
     await tabloAc();
     fireEvent.click(satir(2));
     expect(within(ozet()!).getByText('Onay bekliyor')).toBeTruthy();
-    expect(within(satir(2)).getByText('Onay bekliyor')).toBeTruthy();
+    expect(within(satir(2)).queryByText('Onay bekliyor')).toBeNull();
   });
 
   test('Düzenle ve Kopyala yalnız yazana; stok yalnız okuyana', async () => {
@@ -109,7 +113,7 @@ describe('4715 Katalog: satıra basınca yanda özet', () => {
     fireEvent.click(satir(1));
     expect(within(ozet()!).queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(within(ozet()!).queryByRole('button', { name: 'Kopyala' })).toBeNull();
-    expect(within(ozet()!).queryByText('Stok')).toBeNull();
+    expect(within(ozet()!).queryByText('Elde')).toBeNull();
     expect(istekler.some((i) => i.yol.includes('malzeme-miktarlari'))).toBe(false);
     cleanup();
     await tabloAc(YAZAN);

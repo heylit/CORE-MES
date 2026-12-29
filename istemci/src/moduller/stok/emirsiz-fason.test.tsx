@@ -248,7 +248,7 @@ it('Depo sevk: elle iş stok değiştirmez der, emirsiz gönderimin gidişi ve d
     sevk({ kalemId: 1, is: 'cikis', kabulAdet: null, malzemeAd: 'ORN elle', emirsizDonus: undefined }), sevk({ kalemId: 2, is: 'cikis', kabulAdet: null, malzemeAd: 'ORN emirsiz', emirsizDonus: undefined, emirsizGidis: { konumKod: 'ORN-A-01' } }), sevk()] } satisfies DepoSevkCevabi) });
   ac('/stok/depo-sevk');
   const metin = async (ad: string, tabloAdi: string) => within(await screen.findByRole('table', { name: tabloAdi })).getByText(ad).closest('tr')!.textContent ?? '';
-  expect(await metin('ORN elle', 'Son çıkış bekleyen')).toMatch(/Elle iş.*Stok değişmez/);
-  expect(await metin('ORN emirsiz', 'Son çıkış bekleyen')).toMatch(/Fason gidişi.*Parça firmanın fason konumuna geçer/);
+  expect(await metin('ORN elle', 'Gönderilmeyi bekleyen')).toMatch(/Elle iş.*Stok değişmez/);
+  expect(await metin('ORN emirsiz', 'Gönderilmeyi bekleyen')).toMatch(/Fason gidişi.*Parça firmanın fason konumuna geçer/);
   expect(await metin('ORN Flanş', 'Kabul bekleyen')).toMatch(/Fason dönüşü.*Firmadaki stoktan giriş fişi/);
 });

@@ -322,7 +322,7 @@ function Ayrinti({ i, izin, simdi, mesgul, yaz }: AyrintiOzellikleri) {
               const eksik = hazirlikSayisi(konuDurumlari(a)).eksik;
               return (
                 <li key={a.isEmriId}><b>OP {a.opNo}</b><span>{a.ad}</span>
-                  <small>{a.durum === 'calisiyor' ? `Sürüyor, ${String(a.yapilan)}/${String(a.hedef)}` : a.sistemStatusu === 'fasonda' ? 'Fasonda' : eksik > 0 ? `${String(eksik)} konuda eksik` : 'Eksiği yok'}</small></li>
+                  <small>{a.durum === 'calisiyor' ? `Sürüyor, ${String(a.yapilan)}/${String(a.hedef)}` : a.sistemStatusu === 'fasonda' ? 'Fasonda' : eksik > 0 ? `${String(eksik)} konuda eksik` : a.durum === 'bekliyor' && a.terminal === 'gonderilmedi' ? 'Gönderilmedi' : 'Eksiği yok'}</small></li>
               );
             })}
           </ol>

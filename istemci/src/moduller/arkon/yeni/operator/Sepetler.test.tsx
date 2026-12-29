@@ -17,7 +17,7 @@ vi.mock('../../baglanti.ts', async (asil) => ({
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
   EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
-const { AdimMalzemeIste, AdimTupu, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
+const { AdimMalzemeIste, AdimTupu, BitenSepet, GidenOzeti, Sepetler } = await import('./Sepetler.tsx');
 
 const ac = vi.fn<(yon: 'gelen' | 'cikan') => void>();
 afterEach(() => { cleanup(); ac.mockReset(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; durum.adim = undefined; durum.adimCagri = []; });
@@ -47,38 +47,27 @@ describe('terminalin iki sepeti (745)', () => {
   });
 });
 
-describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
-  const yetme = (adetlik: number, kalanAdet: number): Yetme => ({ adetlik, kalanAdet, miktar: String(adetlik), birim: 'adet', kod: 'ORN-YM', ad: null });
-  it('Giren elde ve gelecek, Çıkan edildi ve bekliyor adedini yazar; tüp düğme değildir, etiket altındadır (5114)', () => {
+describe('5341: Teslim et sayfasının başı', () => {
+  it('giden ve burada bekleyen adedi yazar, etiket altındadır; düğme yoktur', () => {
     durum.sayi = { gelen: 1, cikan: 1, gelenAdet: 150, cikanAdet: 40, edilenAdet: 80 };
-    durum.yetme = yetme(80, 280);
-    render(<SayacTupleri istasyon="IST-1" emirId={42} opNo={null} urunKodu="ORN-PRC" hedef={400} />);
-    expect(screen.getByRole('group', { name: 'Giren: elde 80 (200 eksik), gelecek 150' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Çıkan: edildi 80, bekliyor 40' })).toBeTruthy();
-    expect(screen.getByTitle('Kalan işe 200 adet eksik (gelecek hariç)').textContent).toContain('80');
-    expect(screen.getByText('etiket 7 42'), '4569: tüplerin altında etiket satırı').toBeTruthy();
+    const { container } = render(<GidenOzeti istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" />);
+    expect(container.querySelector('p')!.textContent).toBe('Gitti 80Burada 40');
+    expect(screen.getByText('etiket 7 42')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
   });
-  it('dolgu hedef ölçeğindedir, parçalar art arda ve tüpü aşmaz', () => {
-    durum.sayi = { gelen: 1, cikan: 1, gelenAdet: 300, cikanAdet: 40, edilenAdet: 80 };
-    durum.yetme = yetme(200, 200);
-    const { container } = render(<SayacTupleri istasyon="IST-1" emirId={42} opNo={null} urunKodu="ORN-PRC" hedef={400} />);
-    const giren = [...container.querySelectorAll('[data-yon="gelen"] rect')].map((r) => [r.getAttribute('x'), r.getAttribute('width')]);
-    expect(giren).toEqual([['0', '50'], ['50', '50']]);
-    const cikan = [...container.querySelectorAll('[data-yon="cikan"] rect')].map((r) => [r.getAttribute('x'), r.getAttribute('width')]);
-    expect(cikan).toEqual([['0', '20'], ['20', '10']]);
-  });
-  it('okunamayan sayı "—" yazar, sıfır uydurulmaz; eksik yoksa eksik yazmaz', () => {
+  it('okunamayan sayı "—" yazar, sıfır uydurulmaz', () => {
     durum.sayi = { gelen: 0, cikan: 0, gelenAdet: null, cikanAdet: null, edilenAdet: null };
-    durum.yetme = yetme(400, 280);
-    render(<SayacTupleri istasyon="IST-1" emirId={42} opNo={null} urunKodu={null} hedef={400} />);
-    expect(screen.getByRole('group', { name: 'Çıkan: edildi okunamadı, bekliyor okunamadı' }).textContent).toContain('—');
-    expect(screen.queryByTitle(/eksik/)).toBeNull();
+    const { container } = render(<GidenOzeti istasyon="IST-1" emirId={42} urunKodu={null} />);
+    expect(container.querySelector('p')!.textContent).toBe('Gitti —Burada —');
+    expect(screen.getByText('etiket 7 42'), 'okunamayan sayı etiketi gizlemez').toBeTruthy();
   });
-  it('istasyon bilinmezse tüpler çizilir, etiket satırı çizilmez', () => {
-    durum.istasyonId = null;
-    render(<SayacTupleri istasyon="IST-1" emirId={42} opNo={null} urunKodu={null} hedef={400} />);
-    expect(screen.getAllByRole('group')).toHaveLength(2);
+  it('sağlam parça yokken de etiket satırı durur: ilk parça hatalıysa etiketi oradan basılır; istasyon bilinmezken çizilmez', () => {
+    durum.sayi = { gelen: 0, cikan: 0, gelenAdet: 0, cikanAdet: 0, edilenAdet: 0 };
+    render(<GidenOzeti istasyon="IST-1" emirId={42} urunKodu={null} />);
+    expect(screen.getByText('etiket 7 42')).toBeTruthy();
+    cleanup();
+    durum.istasyonId = null; durum.sayi = { gelen: 0, cikan: 1, cikanAdet: 4, edilenAdet: 0 };
+    render(<GidenOzeti istasyon="IST-1" emirId={42} urunKodu={null} />);
     expect(screen.queryByText(/etiket/)).toBeNull();
   });
 });
@@ -93,6 +82,13 @@ describe('4646: Rota satırında adımın tüpü', () => {
     expect(screen.getByRole('group', { name: 'Çıkan: edildi 12, bekliyor 4' })).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     expect(durum.adimCagri[0]).toEqual([5, 42, 30, 'ORN-PRC']);
+  });
+  it('dolgu hedef ölçeğindedir, parçalar art arda ve tüpü aşmaz', () => {
+    durum.adim = { elde: 200, eksik: null, gelecek: 300, edildi: 80, bekliyor: 40 };
+    const { container } = render(<><AdimTupu yon="gelen" istasyonId={5} emirId={42} opNo={30} urunKodu="ORN-PRC" hedef={400} /><AdimTupu yon="cikan" istasyonId={5} emirId={42} opNo={30} urunKodu="ORN-PRC" hedef={400} /></>);
+    const dolgu = (yon: string) => [...container.querySelectorAll(`[data-yon="${yon}"] rect`)].map((r) => [r.getAttribute('x'), r.getAttribute('width')]);
+    expect(dolgu('gelen')).toEqual([['0', '50'], ['50', '50']]);
+    expect(dolgu('cikan')).toEqual([['0', '20'], ['20', '10']]);
   });
   it('okunamayan ya da kapsam dışı adımda "—", okunurken "…"; sıfır uydurulmaz', () => {
     durum.adim = null;

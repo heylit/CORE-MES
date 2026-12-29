@@ -6,7 +6,7 @@ import type { SiparisBagiBekleyenlerCevabi, SiparisBagiGovdesi } from '#paylasil
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { siparisSatirlari, teslimIsle } from '../../satin-alma/disari.ts';
-import { fasonDonusIslemleri, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { fasonDonusIslemleri, fasonFirmasiniSiparistenYaz, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, farkliKartOnayiGerekir, stoklanirMi, FASON_ISI_SIPARISTEN_FARKLI, SIPARIS_BAGI_ADET_YOK, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL, siparisMiktariYazin,
 } from '../kurallar.ts';
@@ -19,12 +19,15 @@ import { fasonTeslimi } from './giris.ts';
 export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekleyenlerCevabi> {
   const l = await sorgular.siparisBagiBekleyenler(db, null);
   const isler = await isEmriOzetleri(db, l.map((x) => x.isEmriId));
-  const firmaIdler = [...new Set([...isler.values()].flatMap((i) => (i.kaynak?.tur === 'fason' ? [i.kaynak.id] : [])))];
+  const firmaIdler = [...new Set([...isler.values()].flatMap((i) => (i.kaynak?.tur === 'fason' && i.kaynak.id !== null ? [i.kaynak.id] : [])))];
+  const firmasizVar = [...isler.values()].some((i) => i.fason && i.kaynak?.id == null);
   const firmalar = firmaIdler.length === 0 ? new Map<number, string>() : await firmaAdlari(db, firmaIdler);
   const kartlar = await malzemeOzetleri(db, l.map((x) => x.malzemeId));
   // Adaylar açık sipariş satırlarından; bekleyen yoksa sipariş okunmaz.
-  const acik = l.length === 0 ? [] : (await siparisSatirlari(db)).filter((x) => x.firmaId !== null && firmaIdler.includes(x.firmaId));
+  const acik = l.length === 0 ? [] : (await siparisSatirlari(db)).filter((x) => x.firmaId !== null && (firmasizVar || firmaIdler.includes(x.firmaId)));
   const hizmetKartlari = await malzemeOzetleri(db, acik.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])));
+  // Firması seçilmemiş işte her tedarikçinin satırı adaydır; hangisinin olduğu satırda yazar.
+  const tedarikciler = firmasizVar ? await firmaAdlari(db, [...new Set(acik.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))]) : null;
   const hizmetler = acik.filter((x) => x.malzemeNo !== null && !stoklanirMi(hizmetKartlari.get(x.malzemeNo)?.tur ?? 'hammadde'));
   return {
     satirlar: l.map((x) => {
@@ -35,8 +38,8 @@ export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekley
         satirId: x.satirId, malKabulId: x.malKabulId, malKabulNo: x.malKabulNo, zaman: x.zaman, isEmriId: x.isEmriId, emirNo: is?.emirNo ?? '', opNo: is?.opNo ?? 0,
         firmaId, firmaAdi: firmaId === null ? null : (firmalar.get(firmaId) ?? null),
         malzeme: { malzemeId: x.malzemeId, kod: k?.kod ?? null, ad: k?.ad ?? null, birim: k?.birim ?? null }, miktar: bindenMetin(binde(x.miktar)),
-        adaylar: hizmetler.filter((h) => h.firmaId === firmaId && (h.isEmriId == null || h.isEmriId === x.isEmriId)).map((h) => ({
-          siparisSatirId: h.id, siparisNo: h.siparisNo, kalemAdi: h.kalemAdi, kalanMiktar: h.kalanMiktar, birim: h.birim, isineBagli: h.isEmriId === x.isEmriId,
+        adaylar: hizmetler.filter((h) => (firmaId === null || h.firmaId === firmaId) && (h.isEmriId == null || h.isEmriId === x.isEmriId)).map((h) => ({
+          siparisSatirId: h.id, siparisNo: h.siparisNo, kalemAdi: firmaId === null ? [tedarikciler?.get(h.firmaId!), h.kalemAdi].filter(Boolean).join(' · ') : h.kalemAdi, kalanMiktar: h.kalanMiktar, birim: h.birim, isineBagli: h.isEmriId === x.isEmriId,
           farkliKart: farkliKartOnayiGerekir({ siparisinParcasi: h.uygulananMalzemeNo, donenKart: x.malzemeId, onay: false, oncedenKabulEdildi: false }),
         })),
       };
@@ -68,7 +71,9 @@ export async function siparisBagla(
   if (ss.isEmriId != null && ss.isEmriId !== b.isEmriId) throw dogrulama(FASON_ISI_SIPARISTEN_FARKLI, 'siparisSatirId');
   const is = (await isEmriOzetleri(db, [b.isEmriId])).get(b.isEmriId);
   const firmaId = is?.kaynak?.tur === 'fason' ? is.kaynak.id : null;
-  if (firmaId === null || ss.firmaId !== firmaId) throw dogrulama(SIPARIS_BAGI_FIRMA_FARKLI, 'siparisSatirId');
+  // Firması seçilmeden giden işin firması, dönüşünün bağlandığı siparişin tedarikçisidir.
+  const firmaYazildi = firmaId === null && is?.fason === true && ss.firmaId !== null && await fasonFirmasiniSiparistenYaz(db, k.id, b.isEmriId, ss.firmaId, true);
+  if (!firmaYazildi && (firmaId === null || ss.firmaId !== firmaId)) throw dogrulama(SIPARIS_BAGI_FIRMA_FARKLI, 'siparisSatirId');
   if (farkliKartOnayiGerekir({ siparisinParcasi: ss.uygulananMalzemeNo, donenKart: b.malzemeId, onay: g.farkliKartOnayi === true, oncedenKabulEdildi: false })) {
     throw dogrulama('Siparişin işlediği parçadan farklı kart dönmüş; "Farklı kartla bağla" onayı olmadan bağlanmaz.', 'farkliKartOnayi');
   }

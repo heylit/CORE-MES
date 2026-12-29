@@ -3,17 +3,17 @@ import type { RevizyonSartnameleriCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { beklemeYaz, birimliSure, operasyonKodu, uygunBirim } from './kurallar.ts';
 import {
   acikRevizyon, adimArkasinaTasi, adimSartnameKilidi, eklenebilirSartnameler, kapsamaUyar, adimCarpanlari, adimEkle, adimSil, adimSurukle, adimTasi, agacKur, agacUrunleri, akisKarti, bagimlilikYaz, cevrimToplami,
-  degisimOrani, fasonaCevir, girdiOlur, girenTekrari, kartBirimi, islemSuresiEksik, istasyonYaz, kaydetGovdesi, kartBasligi, katalogdanFarkli, malzemeAra, malzemeMaliyeti, ortalamaGunSaati,
+  degisimOrani, fasonaCevir, girdiOlur, girenTekrari, islemSuresiEksik, istasyonYaz, kaydetGovdesi, kartBasligi, katalogdanFarkli, malzemeAra, malzemeMaliyeti, ortalamaGunSaati,
   operasyonYaz, revizyonlari, rotaEksikleri, rotaFarki, rotaHataMetni, rotaSahibiOlur, sartnameFarki, sirali, sonrakiBagimlilik, sureGirisi, sureMetni,
   tuketilenAdimlar, yeniAdim, yururlukteki, type Adim, type Malzeme, type Operasyon, type Revizyon,
 } from './kurallar.ts';
 import { adimCarpani, adimOnculleri, birlesebilenDallar, birlesenYaz, carpanYaz, dalliRota, dalYaz } from './kurallar.ts';
 import { hazirlikBolumu, hazirlikYaz, sureYaz, toplamdanBolum } from './kurallar.ts';
 import { adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, makineCevrimi, makineCevrimiYaz } from './kurallar.ts';
-import { hamGirdisiVar, hamOneriMiktari, onerilebilirKartlar } from './kurallar.ts';
+import { hamGirdisiVar, hamOneriMiktari, kartaDusenParca, onerilebilirKartlar } from './kurallar.ts';
 import { hizliAdim, hizliCozumle, hizliOneriler } from './kurallar.ts';
-import { adimAdi, topluGuncelle, topluSil, topluTasi, turKisa, yerelTur } from './kurallar.ts';
-import { catalFarki, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalHatasi, kolaEkle, kolaTasi, kollariBirlestir, dalYerlesimi, katilanDalEkle, serbestDal, seritteKaydir, seritteYerlestir } from './kurallar.ts';
+import { adimAdi, topluSil, topluTasi, turKisa, yerelTur } from './kurallar.ts';
+import { catalFarki, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalHatasi, kolaEkle, kollariBirlestir, dalYerlesimi, katilanDalEkle, serbestDal, seritteKaydir, seritteYerlestir } from './kurallar.ts';
 import { sayiAlaniHatasi, SURE_EN_COK } from './ortak.tsx';
 import { adimOrnegi } from './test-veri.ts';
 
@@ -294,7 +294,7 @@ describe('R1 gün saati', () => {
   });
 });
 
-describe('823: giren tekrarı ve ara kart birimi', () => {
+describe('823: giren tekrarı', () => {
   const ins = [{ itemId: '12', qty: 2, scrap: 0 }, { itemId: '13', qty: 1, scrap: 0 }];
   it('aynı malzeme ikinci kez giren olamaz; var olanın sırası döner', () => {
     expect(girenTekrari({ ins }, '12')).toBe(0);
@@ -303,13 +303,6 @@ describe('823: giren tekrarı ve ara kart birimi', () => {
   it('değiştirmede kendi sırası sayılmaz; başka girenin malzemesine değiştirmek engellenir', () => {
     expect(girenTekrari({ ins }, '12', 0)).toBeNull();
     expect(girenTekrari({ ins }, '12', 1)).toBe(0);
-  });
-  it('ara kart adettir; son adımın çıktısı malzemenin birimini korur', () => {
-    const ham = malzeme('12', 'ham', { unit: 'kg' });
-    const a = { id: 'o10', seq: 10, opNo: 10 } as Adim;
-    expect(kartBirimi(ham, a)).toBe('adet');
-    expect(kartBirimi(ham, null)).toBe('kg');
-    expect(kartBirimi(undefined, null)).toBe('');
   });
 });
 
@@ -430,17 +423,38 @@ describe('hazırlık bölümü (1310 a)', () => {
 });
 
 describe('1709 hammadde önerisi (1726 a, 1727 a)', () => {
-  const o = { hamHacimMm3: 100_000, kesimEnMm: null, eksen: 'a' as const, yogunluk: 7.85, kesimBoyuMm: 44 };
-  it('miktar kartın biriminden: kg hacim x yoğunluk, m ve mm kesim boyu, adet 1; bilinmeyende null', () => {
+  const o = { form: 'cubuk' as const, olcu: { d: 30, l: 3000 } as Record<string, number>, hamHacimMm3: 100_000, kesimEnMm: null, eksen: 'a' as const, yogunluk: 7.85, kesimBoyuMm: 44, kesmeMm: 3 };
+  it('miktar kartın biriminden: kg hacim x yoğunluk, m ve mm kesim boyu; bilinmeyende null', () => {
     expect(hamOneriMiktari(o, 'kg')).toBe(0.785);
     expect(hamOneriMiktari(o, ' KG ')).toBe(0.785);
     expect(hamOneriMiktari(o, 'm')).toBe(0.044);
     expect(hamOneriMiktari(o, 'mm')).toBe(44);
-    expect(hamOneriMiktari(o, 'adet')).toBe(1);
     expect(hamOneriMiktari({ ...o, yogunluk: null }, 'kg')).toBeNull();
     expect(hamOneriMiktari({ ...o, kesimBoyuMm: null }, 'm')).toBeNull();
     expect(hamOneriMiktari(o, 'm²')).toBeNull();
     expect(hamOneriMiktari(o, null)).toBeNull();
+  });
+
+  it('adetli kartta miktar, bir çubuktan çıkan parçanın payıdır (5430)', () => {
+    const adet = (ek: Partial<Parameters<typeof hamOneriMiktari>[0]>) => hamOneriMiktari({ ...o, ...ek }, 'adet');
+    expect(kartaDusenParca(o)).toBe(68);
+    expect(adet({})).toBe(0.0147);
+    expect(adet({ kesimBoyuMm: 52 })).toBe(0.0175);
+    for (const form of ['altigen', 'lama', 'boru'] as const) expect(adet({ form, kesimBoyuMm: 300 })).toBe(0.1);
+    expect(adet({ kesimBoyuMm: 3000 })).toBe(1);
+    expect(adet({ kesimBoyuMm: 1600 })).toBe(1);
+    // Son parçadan sonra kesim yok: 2997 + 3 mm'lik tek parça ve 1498,5 + 3 mm'lik iki parça 3000 mm'den çıkar.
+    expect(adet({ kesimBoyuMm: 3003 })).toBe(1);
+    expect(adet({ kesimBoyuMm: 1501.5 })).toBe(0.5);
+    // Bir çubuğun bütün parçaları bir çubuğu aşmaz.
+    for (let k = 3; k <= 3000; k += 7) expect(adet({ kesimBoyuMm: k })! * kartaDusenParca({ ...o, kesimBoyuMm: k })!).toBeLessThanOrEqual(1 + 1e-9);
+  });
+  it('blok ve disk 1 adettir; levhada, boyu yazılmamış ya da kısa çubukta miktarı kullanıcı yazar', () => {
+    for (const form of ['blok', 'disk'] as const) expect(hamOneriMiktari({ ...o, form, olcu: {}, kesimBoyuMm: null }, 'adet')).toBe(1);
+    expect(hamOneriMiktari({ ...o, form: 'levha', olcu: { t: 3, w: 1500, l: 3000 } }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, olcu: { d: 30 } }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, kesimBoyuMm: 3004 }, 'adet')).toBeNull();
+    expect(hamOneriMiktari({ ...o, kesimBoyuMm: null }, 'adet')).toBeNull();
   });
 
   it('öneri rotada ham girdi yokken; listede olmayan, pasif ya da girdi olamayan kart önerilmez', () => {
@@ -611,14 +625,6 @@ describe('2542 C: şemada kollar yan yana', () => {
     for (const id of ['a', 'b', 'c']) expect(y2.yer.get(id)?.serit).toBe(y1.yer.get(id)?.serit);
     expect(new Set(['b', 'c', 'x'].map((id) => y2.yer.get(id)?.serit)).size).toBe(3);
   });
-  it('kola bırakılan adım o kola geçer, kolun son adımının ardına taşınır ve çarpanını alır; ana hatta dalı kalkar', () => {
-    const l = [adim('a', 10), adim('b', 20, { dal: 'A', adetCarpani: 2 }), adim('c', 30, { dal: 'B' }), adim('d', 40, { birlesen: ['A', 'B'] })];
-    const t = sirali(kolaTasi(l, 'c', 'A', 'b'));
-    expect(t.map((x) => [x.id, x.dal ?? null, x.adetCarpani ?? null])).toEqual([['a', null, null], ['b', 'A', 2], ['c', 'A', 2], ['d', null, null]]);
-    expect(sirali(kolaTasi(l, 'b', null, 'a')).map((x) => x.dal ?? null)).toEqual([null, null, 'B', null]);
-    expect(sirali(kolaTasi(l, 'c', 'A', 'b')).at(-1)?.birlesen).toEqual(['A']);
-    expect(dalHatasi(kolaTasi(l, 'c', 'A', 'b'))).toBeNull();
-  });
 });
 
 describe('2558-3 adımın erişilebilir adı', () => {
@@ -729,13 +735,6 @@ describe('4878 toplu değişiklik', () => {
     expect(sira(topluTasi(l, new Set(['a', 'd']), -1))).toBe('abdce');
     expect(sira(topluTasi(l, new Set(['b', 'e']), 1))).toBe('acbde');
     expect(topluTasi(l, new Set(['b', 'c']), 1).map((a) => a.seq)).toEqual([10, 20, 30, 40, 50]);
-  });
-  it('istasyon ve süre yazılır, makine seçimi kalkar; işaretsiz, fason ve dış kontrol adımı değişmez', () => {
-    const karma = [{ ...l[0]!, machineId: '51' }, fasonaCevir(l[1]!, '5', undefined), { ...l[2]!, kontrolDisi: true }, l[3]!];
-    const y = topluGuncelle(karma, new Set(['a', 'b', 'c']), { istasyonId: '32', proc: 9 });
-    expect(y[0]).toMatchObject({ stationId: '32', machineId: null, proc: 9, setup: 30, cycle: 9 });
-    expect(y.slice(1)).toEqual(karma.slice(1));
-    expect(topluGuncelle(karma, new Set(['a']), { setup: 0 })[0]).toMatchObject({ stationId: '31', machineId: '51', setup: 0, proc: 5 });
   });
   it('silinenlerden sonra kalanlar yeniden numaralanır', () => {
     expect(topluSil(l, new Set(['a', 'c'])).map((a) => [a.id, a.seq])).toEqual([['b', 10], ['d', 20], ['e', 30]]);

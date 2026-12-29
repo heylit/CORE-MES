@@ -385,6 +385,8 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     assert.equal(await atamaZili(uye, proje), 0, 'deneme bildirim göndermez');
     assert.equal((await projeDagit(proje, sablon)).govde.hazirlikGorevi, 1);
     assert.equal(await atamaZili(uye, proje), 1, 'dağıt atama zilini çalar');
+    // Tek bildirim birden çok görevi anlatır; açılacak tek görev olmadığı için liste açılır.
+    assert.equal((await o().sahip.tek<{ yol: string }>("SELECT yol FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar = $2", [uye, `projeler.gorev-atandi:proje-${String(proje)}`]))?.yol, '/proje-gorevlerim');
 
     const termin = await yeniSablon('Termin', [{ madde: 'cnc', dayanak: 'termin', gun: -3 }]);
     const p2 = await yeniProje('UE.HZT');

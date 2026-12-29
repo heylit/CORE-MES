@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
-import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { cikarilma, plansizAdi, sureYaz, type Cikarilma, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import type { IsSatiri } from './is-gorunumu.ts';
 import { elleSiradaMi, type BirakmaYeri, type IstasyonSiralari } from './istasyon-sirasi.ts';
 import {
@@ -81,13 +81,14 @@ const siparisHedefi = (s: SiparisSatiri): SiraHedefi => ({ anahtar: s.anahtar, k
 const emirHedefi = (s: SiraSatiri): SiraHedefi => ({ anahtar: s.anahtar, kart: s.kart, emir: s.alt ? s.emirler[0]!.id : null, sira: s.sira });
 
 const DURUM_TONU: Readonly<Record<EmirDurumu, RozetTonu | null>> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: null };
-const durumYazisi = (d: EmirDurumu, gecikme: number | null): string => (d === 'gec' ? (gecikme !== null && gecikme > 0 ? `${sureYaz(gecikme)} geç` : 'Geç') : d === 'risk' ? 'Riskli' : d === 'plansiz' ? 'Plansız' : 'Zamanında');
-const DurumRozeti = ({ d, gecikme, hep = false }: { d: EmirDurumu; gecikme: number | null; hep?: boolean }) => {
+const durumYazisi = (d: EmirDurumu, gecikme: number | null, cikma: Cikarilma | null = null): string => (d === 'gec' ? (gecikme !== null && gecikme > 0 ? `${sureYaz(gecikme)} geç` : 'Geç') : d === 'risk' ? 'Riskli' : d === 'plansiz' ? plansizAdi(cikma) : 'Zamanında');
+const DurumRozeti = ({ d, gecikme, cikma = null, hep = false }: { d: EmirDurumu; gecikme: number | null; cikma?: Cikarilma | null; hep?: boolean }) => {
   const ton = DURUM_TONU[d] ?? (hep ? 'tamam' : null);
   // Rozette yalnız en büyük birim ("4 gün geç"); tam süre ipucunda ve CSV'de (Plan sırası Emirler tablosuyla aynı).
-  const kisa = d === 'gec' && gecikme !== null && gecikme > 0 ? kisaGecikme(gecikme) : durumYazisi(d, gecikme);
-  return ton ? <span title={durumYazisi(d, gecikme)}><Rozet ton={ton} gorunum="cizgi">{kisa}</Rozet></span> : null;
+  const kisa = d === 'gec' && gecikme !== null && gecikme > 0 ? kisaGecikme(gecikme) : durumYazisi(d, gecikme, cikma);
+  return ton ? <span title={durumYazisi(d, gecikme, cikma)}><Rozet ton={ton} gorunum="cizgi">{kisa}</Rozet></span> : null;
 };
+const siparisCikmasi = (s: Pick<SiparisSatiri, 'satirlar'>): Cikarilma | null => cikarilma(s.satirlar.flatMap((x) => x.emirler));
 const ASAMA_SIMGE: Readonly<Record<SiraAsamasi, 'alert' | 'list' | 'play' | 'truck' | 'check'>> = { plansiz: 'alert', sirada: 'list', uretimde: 'play', fason: 'truck', bitti: 'check' };
 const AsamaCipi = ({ a }: { a: SiraAsamasi }) => <span className="tc-pyq-psb-asama" data-asama={a}><Simge ad={ASAMA_SIMGE[a]} boyut="k" />{SIRA_ASAMA_ADI[a]}</span>;
 
@@ -180,7 +181,7 @@ function EmirKanbani({ o }: { o: BakisOzellikleri }) {
       kova.get(a)!.push(
         <Kart key={s.anahtar} secili={o.secim.has(s.anahtar)} sec={o.secKapa ? () => { o.secKapa?.(s.anahtar); } : null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum} tasi={tasi}>
           <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{s.sira ?? '—'}</b><b className="tc-pyq-mono" title={s.no}>{s.no}</b></span>
-          {DURUM_TONU[s.durum] && <span className="tc-pyq-psb-satir"><DurumRozeti d={s.durum} gecikme={s.gecikme} /></span>}
+          {DURUM_TONU[s.durum] && <span className="tc-pyq-psb-satir"><DurumRozeti d={s.durum} gecikme={s.gecikme} cikma={cikarilma(s.emirler)} /></span>}
           {(s.bilgi.kod !== null || s.bilgi.ad !== null) && <span className="tc-pyq-psb-satir"><b className="tc-pyq-mono">{s.bilgi.kod ?? ''}</b><small>{s.bilgi.ad ?? ''}</small></span>}
           <span className="tc-pyq-psb-satir"><small>{s.adet === null ? '' : `${s.adet.toLocaleString('tr-TR')} adet · `}Termin {s.termin === null ? 'yok' : o.zaman(s.termin)}</small></span>
           {siradaki && <span className="tc-pyq-psb-satir"><Simge ad="cpu" boyut="k" /><small>{`${String(siradaki.adimNo)}. ${siradaki.adimAd}${siradaki.tezgahAdi ? ` · ${siradaki.tezgahAdi.split(' · ')[0] ?? ''}` : ''}`}</small></span>}
@@ -210,7 +211,7 @@ function SiparisKanbani({ o }: { o: BakisOzellikleri }) {
       <Kart key={s.anahtar} secili={false} sec={null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum}
         tasi={o.surukleme && s.sira !== null && SIRALI_ASAMA.has(a) ? { h: siparisHedefi(s), s: o.surukleme } : null}>
         <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{s.sira ?? '—'}</b><b className="tc-pyq-mono" title={s.no}>{s.no}</b></span>
-          {DURUM_TONU[s.durum] && <span className="tc-pyq-psb-satir"><DurumRozeti d={s.durum} gecikme={s.gecikme} /></span>}
+          {DURUM_TONU[s.durum] && <span className="tc-pyq-psb-satir"><DurumRozeti d={s.durum} gecikme={s.gecikme} cikma={siparisCikmasi(s)} /></span>}
         <span className="tc-pyq-psb-satir"><small>{s.siparissiz ? 'Siparişsiz emir' : s.musteri ?? ''}</small></span>
         <span className="tc-pyq-psb-satir"><small>{`${String(s.emirSayisi)} emir · ${s.adet.toLocaleString('tr-TR')} adet · Termin ${s.termin === null ? 'yok' : o.zaman(s.termin)}`}</small></span>
       </Kart>
@@ -246,7 +247,7 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
     { anahtar: 'emir', baslik: 'Emir', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.emirSayisi, hucre: (s) => String(s.emirSayisi) },
     { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.adet, hucre: (s) => s.adet.toLocaleString('tr-TR') },
     { anahtar: 'termin', baslik: 'Termin', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : o.zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : o.zaman(s.termin)) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => durumYazisi(s.durum, s.gecikme), hucre: (s) => <DurumRozeti d={s.durum} gecikme={s.gecikme} hep /> },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => durumYazisi(s.durum, s.gecikme, siparisCikmasi(s)), hucre: (s) => <DurumRozeti d={s.durum} gecikme={s.gecikme} cikma={siparisCikmasi(s)} hep /> },
     { anahtar: 'bitis', baslik: 'Plan bitiş', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.bitis === null ? '' : o.zaman(s.bitis)), hucre: (s) => (s.bitis === null ? '—' : o.zaman(s.bitis)) },
     { anahtar: 'asama', baslik: 'Aşama', sirala: true, kartta: true, csv: (s) => SIRA_ASAMA_ADI[s.asama], hucre: (s) => <AsamaCipi a={s.asama} /> },
     { anahtar: 'oklar', baslik: '', csv: false, sabit: 'sag', hucre: (s) => {
@@ -401,7 +402,7 @@ const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: Is
   return (
     <Kart key={x.anahtar} secili={false} sec={null} etiket={`${x.kuyruk === null ? '' : `${String(x.kuyruk)}. `}${x.emirNo} ${String(x.adimNo)}. adım ${x.adimAd}`} d={x.emirDurumu} tasi={tasi}>
       <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{x.kuyruk ?? '—'}</b><b className="tc-pyq-mono" title={x.emirNo}>{x.emirNo}</b></span>
-      {DURUM_TONU[x.emirDurumu] && <span className="tc-pyq-psb-satir"><DurumRozeti d={x.emirDurumu} gecikme={null} /></span>}
+      {DURUM_TONU[x.emirDurumu] && <span className="tc-pyq-psb-satir"><DurumRozeti d={x.emirDurumu} gecikme={null} cikma={x.cikarildi ?? null} /></span>}
       <span className="tc-pyq-psb-satir"><small>{`${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}`}</small>{x.kilitli && <Simge ad="lock" boyut="k" />}</span>
       {elleMi(o, x) && <span className="tc-pyq-psb-satir"><ElleIsareti /></span>}
       <span className="tc-pyq-psb-satir">
@@ -490,8 +491,8 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
       const gec = x.termin !== null && x.C > x.termin ? x.C - x.termin : null;
       return <span className="tc-pyq-psb-bitis">{o.zaman(x.C)}{gec !== null && <span title={`Terminden ${sureYaz(gec)} sonra`}><Rozet ton="hata" gorunum="cizgi">{kisaGecikme(gec)}</Rozet></span>}</span>;
     } },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (x) => durumYazisi(x.emirDurumu, null), hucre: (x) => (
-      <span className="tc-pyq-psb-durum">{x.uyari && <span title={x.uyari}><Rozet ton="uyari" gorunum="cizgi">{x.uyari}</Rozet></span>}{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} hep /></span>
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (x) => durumYazisi(x.emirDurumu, null, x.cikarildi ?? null), hucre: (x) => (
+      <span className="tc-pyq-psb-durum">{x.uyari && <span title={x.uyari}><Rozet ton="uyari" gorunum="cizgi">{x.uyari}</Rozet></span>}{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} cikma={x.cikarildi ?? null} hep /></span>
     ) },
   ];
   const izgara = useIzgaraListesi({

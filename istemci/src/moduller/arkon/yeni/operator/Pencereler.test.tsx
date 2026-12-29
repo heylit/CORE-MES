@@ -17,6 +17,13 @@ const ozet = (ek: Partial<VardiyaOzeti>): VardiyaOzeti => ({
 });
 const ac = (o: VardiyaOzeti) => render(<VardiyaPenceresi ozet={o} vardiyaEtiketi="Vardiya" kapat={() => {}} devret={() => {}} />);
 
+// jsdom yer ölçmez: bütün nedenlerin sayfaya sığmadığı ekran.
+const sigmaz = () => {
+  const eski = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.dataset['duzen'] === 'hepsi' ? 1200 : 0; } });
+  return () => { if (eski) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', eski); else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight'); };
+};
+
 describe('Vardiya özeti', () => {
   it('veri yokken kalite, ölçüm ve ekip hedefi uydurulmaz', () => {
     const { baseElement } = ac(ozet({}));
@@ -95,11 +102,6 @@ describe('Duruş nedeni penceresi (696)', () => {
     ...nedenler, { code: 'D-02', l: 'Makine arızası', cat: 'u', durum: 'durdu' }, { code: 'D-03', l: 'Elektrik kesintisi', cat: 'u', durum: 'durdu' },
     { code: 'D-10', l: 'Pasif neden', cat: 'p', durum: 'bitti', active: false }, { code: 'ORN-99', l: 'Sonradan eklenen', cat: 'u', durum: 'durdu' },
   ] as unknown as DurusNedeni[];
-  const sigmaz = () => {
-    const eski = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.dataset['duzen'] === 'hepsi' ? 1200 : 0; } });
-    return () => { if (eski) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', eski); else Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight'); };
-  };
   const adlar = (ad: string) => within(screen.getByRole('group', { name: ad })).getAllByRole('button').map((b) => b.querySelector('b')?.textContent);
   it('5342: sığan ekranda bütün nedenler gruplarıyla birden görünür; önerilen yinelenmez, pasif çıkmaz, sonradan eklenen kaybolmaz', () => {
     const kayit: string[] = [];
@@ -128,9 +130,19 @@ describe('Duruş nedeni penceresi (696)', () => {
       expect(kayit).toEqual([]);
       fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
       expect(grup()).toBeTruthy();
+      kilitBitsin(); fireEvent.click(grup());
+      fireEvent(window, new Event('resize'));
+      fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
+      expect(grup(), 'grup açıkken ekran dönerse de geri dönüş gruplaradır').toBeTruthy();
       kilitBitsin(); fireEvent.click(grup()); kilitBitsin(); fireEvent.click(neden());
       expect(kayit).toEqual(['D-03']);
     } finally { geri(); }
+  });
+  it('5342: ekip çağıran neden çağrıyı her ekranda yazar; yalnız önerinin gerekçesi dar ekranda gizlenir', () => {
+    const cagiran = [{ code: 'D-02', l: 'Makine arızası', cat: 'u', durum: 'durdu', team: 'bakim', after: 0 }] as unknown as DurusNedeni[];
+    render(<DurusPenceresi istasyon="ORN-1" nedenler={cagiran} oneriler={[{ code: 'D-02', why: 'ORN gerekçe' }]} otomatikCagri kapat={() => {}} kaydet={() => {}} />);
+    expect(screen.getByText('ORN gerekçe').dataset['gerekce']).toBe('');
+    expect(screen.getByText(/hemen çağrılır/).dataset['gerekce']).toBeUndefined();
   });
 });
 
@@ -207,21 +219,85 @@ describe('Hatalı parça (1034)', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Parça sayıldı mı?' })).toBeNull();
   });
 
-  it('4870 T2: sık nedenler önde ve hiçbiri önseçili değil; diğerlerinden de seçilir; pencere açıkken gelen sayım yer değiştirmez', () => {
+  it('4870 T2, 5354: bütün nedenler tek sayfada, sık seçilen işaretli ama hiçbiri önseçili değil; pencere açıkken gelen sayım işareti değiştirmez', () => {
     yerel.yaz('lastScrap', 'TK');
     const giden: HataliGirdisi[] = [];
     const pencere = (sayim: { kod: string; kayit: number }[] | null) =>
       <HataliPenceresi nedenler={nedenler} sayim={sayim} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />;
     const { rerender } = render(pencere([{ kod: 'OL', kayit: 5 }]));
     const adlar = () => screen.getAllByRole('radio').map((b) => b.querySelector('b')?.textContent);
-    expect(adlar()).toEqual(['Ölçü dışı']);
+    const sik = () => screen.getAllByRole('radio').filter((b) => b.hasAttribute('data-sik')).map((b) => b.querySelector('b')?.textContent);
+    expect([adlar(), sik()]).toEqual([['Takım kırılması', 'Ölçü dışı'], ['Ölçü dışı']]);
     expect(screen.queryByRole('radio', { checked: true })).toBeNull();
     rerender(pencere([{ kod: 'TK', kayit: 50 }]));
-    expect(adlar()).toEqual(['Ölçü dışı']);
-    fireEvent.click(screen.getByRole('button', { name: 'Diğer nedenler (1)' }));
+    expect(sik()).toEqual(['Ölçü dışı']);
     fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
     expect(giden.map((g) => g.kod)).toEqual(['TK']);
+  });
+
+  it('5354: gruplar açılan küçük ekranda en çok dört sık neden durur; beşincisi grubundan seçilir', () => {
+    const geri = sigmaz();
+    try {
+      const L = ['BIR', 'IKI', 'UC', 'DORT', 'BES', 'ALTI'].map((k) => ({ code: k, l: `ORN neden ${k}` })) as ScrapReason[];
+      render(<HataliPenceresi nedenler={L} sayim={L.slice(0, 5).map((x, i) => ({ kod: x.code, kayit: 9 - i }))} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+      expect(within(screen.getByRole('group', { name: 'Sık seçilen' })).getAllByRole('radio').map((b) => b.querySelector('b')?.textContent)).toEqual(['BIR', 'IKI', 'UC', 'DORT'].map((k) => `ORN neden ${k}`));
+    } finally { geri(); }
+  });
+
+  it('5354: seçilen neden işaretlenir, ötekiler işaretsiz kalır; geçen seferki neden "son seçilen" yazar, seçili gelmez', () => {
+    window.localStorage.clear();
+    const kur = () => render(<HataliPenceresi nedenler={nedenler} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+    const secili = () => screen.getAllByRole('radio').filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.querySelector('b')?.textContent);
+    const { unmount } = kur();
+    expect(screen.queryByText('son seçilen')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    expect(secili()).toEqual(['Takım kırılması']);
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    unmount();
+    kur();
+    expect(screen.getByText('son seçilen').closest('button')?.querySelector('b')?.textContent).toBe('Takım kırılması');
+    expect(secili()).toEqual([]);
+  });
+
+  it('5354: neden bir gruptan seçilince gruplara dönüşte yalnız o grup seçileni söyler', () => {
+    const geri = sigmaz();
+    try {
+      const L = [{ code: 'H-13', l: 'ORN Boy Ayarlama' }, { code: 'ORN-X', l: 'ORN sonradan eklenen' }] as ScrapReason[];
+      render(<HataliPenceresi nedenler={L} yukleniyor={false} kapat={() => {}} kaydet={() => {}} />);
+      const gruplar = () => within(screen.getByRole('group', { name: 'Gruplar' })).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '');
+      expect(gruplar().filter((x) => x.includes('seçilen'))).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: /^Fason ve diğer, / }));
+      fireEvent.click(screen.getByRole('radio', { name: 'ORN sonradan eklenen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Gruplar' }));
+      expect(gruplar().filter((x) => x.includes('seçilen'))).toEqual(['Fason ve diğer, 1 neden, seçilen: ORN sonradan eklenen']);
+    } finally { geri(); }
+  });
+
+  it('5354: adet artı ve eksiyle değişir, sınırda durur; benzer iki neden ayraçtaki sahibiyle ayrılır, ad değişmez', () => {
+    const giden: HataliGirdisi[] = [];
+    const L = [{ code: 'H-13', l: 'ORN Boy Ayarlama (Takımhane)' }, { code: 'H-14', l: 'ORN Boy Ayarlama (Operatör)' }] as ScrapReason[];
+    render(<HataliPenceresi nedenler={L} enCok={2} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    expect(screen.getAllByRole('radio').map((b) => b.textContent)).toEqual(['ORN Boy Ayarlama (Takımhane)', 'ORN Boy Ayarlama (Operatör)']);
+    expect((screen.getByRole('button', { name: 'Hatalı adedi azalt' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hatalı adedi artır' }));
+    expect((screen.getByRole('button', { name: 'Hatalı adedi artır' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'ORN Boy Ayarlama (Operatör)' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'H-14', adet: 2, aciklama: null }]);
+  });
+
+  it('5354: lot sorulunca nedenlerin yerine açılır, seçilen neden yazar; "Neden" ile geri dönülüp değiştirilir', () => {
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} lotlar={[{ id: 5, lotNo: 'UL-2600001', kalan: 3 }, { id: 6, lotNo: 'UL-2600002', kalan: 3 }]} ilk={{ kod: 'TK', adet: 1, aciklama: null }} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    expect(screen.queryByRole('radiogroup', { name: 'Hata nedeni' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Takım kırılması');
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600002/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Neden' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Ölçü dışı' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lot seç' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'OL', adet: 1, aciklama: null, lotId: 6 }]);
   });
 
   it('4870: sınır dışı ölçüyle açılınca ölçü notta hazırdır, son seçilen neden önseçilmez', () => {
@@ -312,21 +388,63 @@ describe('Hatalı parça (1034)', () => {
     fireEvent.focus(screen.getByLabelText('Toplu hatalı'));
     tus('2');
     expect((screen.getByLabelText('Toplu hatalı') as HTMLInputElement).value).toBe('2');
-    const kaydet = screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement;
-    expect(kaydet.disabled).toBe(true);
-    const ilk = screen.getAllByRole('radio')[0]!;
-    expect(ilk.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(ilk);
-    expect(kaydet.disabled).toBe(false);
-    fireEvent.click(kaydet);
+    // Nedensiz hatalı kaydedilmez: Kaydet'in yerinde neden düğmesi durur.
+    expect(screen.queryByRole('button', { name: /Kaydet/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    expect(screen.queryByRole('radio'), 'seçince neden sayfası kapanır').toBeNull();
+    expect((screen.getByLabelText('Toplu sağlam') as HTMLInputElement).value, 'adetler yerinde kalır').toBe('12');
+    expect((screen.getByLabelText('Toplu hatalı') as HTMLInputElement).value).toBe('2');
+    expect(kayitlar, 'neden seçmek kaydetmez').toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     expect(kayitlar).toEqual([{ saglam: 12, hurda: 2, neden: 'TK' }]);
     cleanup();
     render(<TopluGiris kalan={100} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
     fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '1' } });
+    expect(screen.queryByRole('button', { name: /Kaydet/ }), 'son neden seçilmiş sayılmaz').toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hatalı nedenini seç' }));
     const isaretli = screen.getByRole('radio', { name: /Takım kırılması/ });
-    expect(isaretli.hasAttribute('data-onerilen')).toBe(true);
+    expect(isaretli.textContent).toContain('son seçilen');
     expect(isaretli.getAttribute('aria-checked')).toBe('false');
-    expect((screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('5341: seçilen neden toplu girişte yazar, Değiştir ile değişir; hatalı silinince neden istenmez', () => {
+    window.localStorage.clear();
+    const kayitlar: { saglam: number; hurda: number; neden: string | null }[] = [];
+    render(<TopluGiris kalan={100} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={(g) => { kayitlar.push(g); return true; }} />);
+    fireEvent.change(screen.getByLabelText('Toplu sağlam'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    const satir = screen.getByRole('button', { name: /Değiştir/ });
+    expect(satir.textContent).toContain('Takım kırılması');
+    fireEvent.click(satir);
+    expect(screen.getByRole('radio', { name: /Takım kırılması/ }).getAttribute('aria-checked')).toBe('true');
+    const baska = screen.getAllByRole('radio').find((r) => !(r.textContent ?? '').includes('Takım kırılması'))!;
+    const ad = (baska.textContent ?? '').trim();
+    fireEvent.click(baska);
+    expect(ad).toContain(screen.getByRole('button', { name: /Değiştir/ }).querySelector('b')!.textContent!);
+    fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '' } });
+    expect(screen.queryByRole('button', { name: /Değiştir/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
+    expect(kayitlar).toEqual([{ saglam: 3, hurda: 0, neden: null }]);
+  });
+
+  it('5341: neden beklenirken de sağlamın sınırı yazar; çarpıyla kapanan neden sayfası gruplardan açılır', () => {
+    render(<TopluGiris kalan={5} kapali={false} nedenler={nedenler} hurdaEtiketi="Hatalı" kaydet={() => true} />);
+    fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '1' } });
+    expect(screen.queryByText(/nedeni seçin|aşamaz/), 'eksik nedeni düğme söyler').toBeNull();
+    fireEvent.change(screen.getByLabelText('Toplu sağlam'), { target: { value: '9' } });
+    expect(screen.getByText('Sağlam adet kalan 5 adedi aşamaz.')).toBeTruthy();
+    const geri = sigmaz();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Hatalı nedenini seç' }));
+      fireEvent.click(screen.getAllByRole('button', { name: /, \d+ neden$/ })[0]!);
+      expect(screen.getByRole('button', { name: 'Gruplar' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hatalı nedenini seç' }));
+      expect(screen.queryByRole('button', { name: 'Gruplar' })).toBeNull();
+    } finally { geri(); }
   });
 
   // Test D5: tuş takımı en çok 6 hane yazar; 7. dokunuş alanı değiştirmez.
@@ -341,10 +459,12 @@ describe('Hatalı parça (1034)', () => {
     expect(screen.getByLabelText('Toplu hatalı')).toBeTruthy();
     expect(screen.queryByLabelText('Toplu hurda')).toBeNull();
     fireEvent.change(screen.getByLabelText('Toplu hatalı'), { target: { value: '2' } });
-    expect(screen.getByRole('radiogroup', { name: 'Hatalı nedeni' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hatalı nedenini seç' })).toBeTruthy();
     unmount();
     render(<TopluGiris kalan={10} kapali={false} nedenler={nedenler} kaydet={() => true} />);
     expect(screen.getByLabelText('Toplu hurda')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Toplu hurda'), { target: { value: '2' } });
+    expect(screen.getByRole('button', { name: 'Hurda nedenini seç' })).toBeTruthy();
   });
 
   it('4675: uyarı dönen toplu giriş ilk Kaydet\'te yazılmaz, aynı sayıyla ikincide yazılır; sayı değişince yeniden sorulur', () => {

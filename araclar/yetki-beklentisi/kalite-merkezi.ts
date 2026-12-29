@@ -4,8 +4,9 @@ import type { RolParcasi } from './tur.ts';
 export const KALITE_MERKEZI: RolParcasi = {
   // 4877: hatalı parça kurulunun imzaları; CAM ve satın alma imzayı Onaylar sayfasından verir, majörde son imza Müdür'dedir.
   cam: ['kalite-merkezi.kurul-cam'],
-  genel_mudur: ['kalite-merkezi.kurul-genel-mudur', 'kalite-merkezi.oku', 'kalite-merkezi.onayla', 'sayfa.kalite-merkezi'],
-  genel_mudur_yardimcisi: ['kalite-merkezi.oku', 'kalite-merkezi.onayla', 'sayfa.kalite-merkezi'],
+  // 4881: denetim bulgusunun düzeltici faaliyetini Genel Müdür ya da yardımcısı kapatır.
+  genel_mudur: ['kalite-merkezi.denetim-dofu-kapat', 'kalite-merkezi.kurul-genel-mudur', 'kalite-merkezi.oku', 'kalite-merkezi.onayla', 'sayfa.kalite-merkezi'],
+  genel_mudur_yardimcisi: ['kalite-merkezi.denetim-dofu-kapat', 'kalite-merkezi.oku', 'kalite-merkezi.onayla', 'sayfa.kalite-merkezi'],
   kalite: [
     'kalite-merkezi.kurul-kalite', 'kalite-merkezi.oku', 'kalite-merkezi.onayla', 'kalite-merkezi.tedarikci-gor', 'kalite-merkezi.tedarikci-onayla',
     'kalite-merkezi.yaz', 'sayfa.kalite-merkezi',

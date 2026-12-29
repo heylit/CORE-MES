@@ -4,11 +4,12 @@ import type { OkunanPlan } from '../motor/kurallar.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { ElleYerlestir } from './ElleYerlestir.tsx';
 import { Hamleler, type HamleOzellikleri } from './Hamleler.tsx';
-import { DURDURMA_BEKLIYOR, DURUS_OKUNMADI, adimBeklemeYazisi, adimPaylari, adimUzamaYazisi, payYazisi, durumYazisi as emirDurumYazisi, durusOkunmadi, eksikNedeni, engelleyenAdim, sureYaz, type AdimBeklemesi, type EmirDurumu, type KokpitModeli, type KolNotlari } from './kurallar.ts';
+import { CIKARILMA_ADI, DURDURMA_BEKLIYOR, DURUS_OKUNMADI, adimBeklemeYazisi, adimPaylari, adimUzamaYazisi, cikarilma, payYazisi, durumYazisi as emirDurumYazisi, durusOkunmadi, eksikNedeni, engelleyenAdim, sureYaz, type AdimBeklemesi, type EmirDurumu, type KokpitModeli, type KolNotlari } from './kurallar.ts';
 import { adimYeri, type SiraKarti } from './yerlestirme.ts';
 import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
 import { kartSonucu, listeSirasi } from './yol.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
+import { CIKAR_NOTU } from './plandan-cikar.ts';
 import { useEmirKisa } from '../ortak/emir-no.ts';
 
 // Liste ortada düzeni (3414 b): tek sipariş tablosu. Satırda siparişin durumu ve tek düğme durur; satır açılınca o siparişin sonucu
@@ -26,6 +27,8 @@ export interface ListeDuzeniOzellikleri {
   // Yazamayan kişide null: satır açılır, plan değiştiren düğmeler çıkmaz.
   planla: ((k: SiraKarti) => void) | null;
   yenidenPlanla: ((k: SiraKarti) => void) | null;
+  // 5388: siparişin çıkarılabilen emirlerini plandan çıkarır; yazamayan kişide ve turda null.
+  cikar?: { emirler: ReadonlySet<string>; yap: (emirler: readonly string[]) => void } | null;
   hamle: HamleOzellikleri['uygula']; surum: number | null;
   malzemeBekleyen?: Readonly<Record<string, number>>;
   kolPartileri?: ReadonlySet<string>;
@@ -66,6 +69,8 @@ const emirSayisi = (k: SiraKarti): string => {
 };
 
 const durumYazisi = (k: SiraKarti): string => {
+  const cikma = k.durum === 'plansiz' ? cikarilma(k.emirler) : null;
+  if (cikma !== null) return CIKARILMA_ADI[cikma];
   if (k.durum === 'plansiz') return k.yerlesen > 0 ? `${String(k.yerlesen)} / ${String(k.adim)} planda` : 'Plansız';
   if (k.durum === 'risk') return 'Riskli';
   if (k.durum === 'iyi') return 'Zamanında';
@@ -74,7 +79,7 @@ const durumYazisi = (k: SiraKarti): string => {
   return kisaGecikme(g);
 };
 
-export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, yenidenPlanla, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, tahta, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: ListeDuzeniOzellikleri) {
+export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, yenidenPlanla, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, tahta, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: ListeDuzeniOzellikleri) {
   const emirKuyrugu = useEmirKisa();
   // Elle yerleştirilen adım (3488 a); satır kapanınca ya da başka iş seçilince düşer.
   const [elle, setElle] = useState<string | null>(null);
@@ -103,6 +108,8 @@ export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, ye
         const bekleyen = k.emirler.filter((e) => e.durum === 'plansiz').length;
         // Kısmen planlı sipariş: tezgâh adımlarından planda yeri olmayanlar.
         const eksik = k.adim - k.yerlesen;
+        const cikma = k.durum === 'plansiz' ? cikarilma(k.emirler) : null, cikacak = k.emirler.filter((e) => cikar?.emirler.has(e.id) === true).map((e) => e.id);
+        const cikarDugmesi = cikar !== null && cikacak.length > 0 && <Dugme simge="minus" disabled={mesgul} title={CIKAR_NOTU} data-ld-cikar="" onClick={() => { cikar.yap(cikacak); }}>Plandan çıkar</Dugme>;
         return (
           <div className="tc-pyq-ld-kart" key={k.kok} data-d={k.durum} data-acik={secili ? '' : undefined}>
             <div className="tc-pyq-ld-satir" role="row" data-kart={k.kok}>
@@ -120,16 +127,28 @@ export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, ye
                 <div className="tc-pyq-ld-panel">
                   {k.durum === 'plansiz' ? (
                     <div className="tc-pyq-yol-govde" data-tur="risk">
-                      {eksik > 0 && k.yerlesen > 0
+                      {cikma !== null
+                        ? <p role="status"><b>{cikma === 'tam' ? 'Bu sipariş plandan çıkarıldı.' : 'Siparişin kalanı plandan çıkarıldı.'}</b><small>Siz yerleştirene kadar dışarıda kalır; plan güncellenince geri gelmez. Planla yeniden yer bulur.</small></p>
+                        : eksik > 0 && k.yerlesen > 0
                         ? <p role="status" data-kismi=""><b>{String(eksik)} adımın planda yeri yok; {String(k.yerlesen)} adım planda.</b><small>Planla eksik adımlara yer bulur; bu siparişin planda olan adımları da yeniden dizilebilir; öteki siparişlerin sırası korunur, saatleri kayabilir. Geri al ile alınır.</small></p>
                         : <p role="status"><b>{bekleyen > 1 ? `${String(bekleyen)} emrin planda yeri yok.` : 'Planda yeri yok.'}</b><small>Sistem tezgâhları ve saatleri seçer; sonucu burada görürsünüz. Canlıya almadan atölye görmez; Geri al ile alınır.</small></p>}
-                      {planla && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="play" disabled={mesgul} yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); planla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                      {(planla !== null || cikarDugmesi !== false) && (
+                        <div className="tc-pyq-ld-eylem">
+                          {planla && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="play" disabled={mesgul} yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); planla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                          {cikarDugmesi}
+                        </div>
+                      )}
                     </div>
                   ) : sonuc && (
                     <div className="tc-pyq-yol-govde" data-tur={sonuc.tur}>
                       <p role="status"><b>{sonuc.baslik}</b>{sonuc.neden !== null && <small>Neden: {sonuc.neden}</small>}</p>
                       {sonuc.emir && hamle && !secenekAcik && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="route" onClick={() => { setSecenekAcik(true); }}>Seçenekleri göster</Dugme>}
-                      {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve kilitli iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                      {(yenidenPlanla !== null || cikarDugmesi !== false) && (
+                        <div className="tc-pyq-ld-eylem">
+                          {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve kilitli iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                          {cikarDugmesi}
+                        </div>
+                      )}
                       {sonuc.emir && secenekAcik && (
                         <div className="tc-pyq-yol-secenek" role="group" aria-label="Düzeltme seçenekleri">
                           <small>Her seçeneğin sonucu basmadan önce yazılıdır</small>

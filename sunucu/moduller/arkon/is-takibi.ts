@@ -6,9 +6,10 @@ import { istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler 
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { canliKaynaklar, canliPlan } from '../plan/disari.ts';
-import { istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri } from '../stok/disari.ts';
-import { hedefAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
-import { adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, uretilenParcaMi, type IsYeri } from './is-takibi-kurallar.ts';
+import { emirlerinParcaBirimleri, istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri, parcaBirimi } from '../stok/disari.ts';
+import { hedefAdimlari, kararBekleyenKaliteAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { adetleMi, adimCikanlari, adimDurumu, benimMi, cikanParca, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, type IsYeri } from './is-takibi-kurallar.ts';
+import { hicGonderilmeyenler } from './terminal-hali.ts';
 import { kisininIstasyonlari, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -67,6 +68,9 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
   const cikan = malzemeOkunur ? await cikanlar(db, isler, adimlar) : new Map<number, number | null>();
   const adlar = await kisiAdlari(db, [...new Set([...yerler.values()].flatMap((y) => y.kisiler))]);
   const terminal = islemVarMi(kullanici, 'sayfa.uretim-terminali');
+  // Fason ve kontrol adımı listede yoktur; kararı bekleyen kalite adımı da terminale gitmez, gönderilmesi beklenmez.
+  const kaliteAdimlari = await kararBekleyenKaliteAdimlari(db, emirIdleri);
+  const gonderilmeyen = await hicGonderilmeyenler(db, idler.filter((id) => !kaliteAdimlari.has(id)));
 
   const hedefler = new Map(isler.map((i) => [i.id, i.adimAdedi ?? i.adet]));
   const makineAdi = (id: number | null | undefined): string | null => (id == null ? null : makineById.get(id)?.kod ?? null);
@@ -78,7 +82,7 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
     const hedef = hedefler.get(i.id)!;
     const kalan = kalanAdet(hedef, a.tuketim);
     const m = malzeme.get(i.id) ?? null;
-    const sutun = takipSutunu({ calisiyor: a.durum === 'calisiyor', baslatilabilir: a.baslatilabilir, malzeme: m, kalan });
+    const sutun = takipSutunu({ calisiyor: a.durum === 'calisiyor', baslatilabilir: a.baslatilabilir, malzeme: m, kalan, gonderilmedi: gonderilmeyen.has(i.id) });
     const verilen = cikan.get(i.id) ?? null;
     const verilecek = verilen === null ? null : Math.max(0, a.biten - verilen);
     const k = kunye.get(i.id);
@@ -104,7 +108,7 @@ export async function isTakibi(db: Db, kullanici: Kullanici, sorgu: { istasyon?:
           isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : istasyonById.get(a.istasyonId)?.kod ?? null,
           makine: makineAdi(yerler.get(a.isEmriId)?.makineler[0] ?? a.makineId), fason: a.fason, durum: adimDurumu(a.durum, a.calisma), hedef,
           giren: a.fason ? a.gonderilen : hedef === null && a.durum !== 'tamam' ? null
-            : girenAdet({ durum: a.durum, biten: a.biten, hatali: a.hatali, kalan: kalanAdet(hedef ?? 0, a.tuketim), elde: girenElde(malzeme.get(a.isEmriId) ?? null) }),
+            : girenAdet({ durum: a.durum, biten: a.biten, hatali: a.hatali, kalan: kalanAdet(hedef ?? 0, a.tuketim), elde: girenElde(malzeme.get(a.isEmriId) ?? null, kalanAdet(hedef ?? 0, a.tuketim)) }),
           biten: a.biten, hatali: a.hatali, cikan: cikan.get(a.isEmriId) ?? null,
         };
       }),
@@ -144,10 +148,13 @@ async function cikanlar(db: Db, isler: readonly AcikIs[], adimlar: ReadonlyMap<n
   const teslim = new Map<number, Map<number, { adet: number; baskaMalzeme: boolean }>>();
   const teslimler = await istasyonlardanEmirTeslimleri(db, [...urun.keys()]);
   const kartlar = await malzemeOzetleri(db, [...new Set(teslimler.map((t) => t.malzemeId))]);
+  const birimiBul = (malzemeId: number): string | null => kartlar.get(malzemeId)?.birim ?? null;
+  const parcaBirimleri = await emirlerinParcaBirimleri(db, [...new Set(teslimler.flatMap((t) => (t.statuId !== null && adetleMi(birimiBul(t.malzemeId)) ? [t.uretimEmriId] : [])))]);
   for (const t of teslimler) {
+    const parca = cikanParca({ ...t, birim: birimiBul(t.malzemeId), birAdet: parcaBirimi(t, parcaBirimleri.get(t.uretimEmriId) ?? []) }, urun.get(t.uretimEmriId));
     const emrin = teslim.get(t.uretimEmriId) ?? new Map<number, { adet: number; baskaMalzeme: boolean }>();
     const o = emrin.get(t.istasyonId) ?? { adet: 0, baskaMalzeme: false };
-    emrin.set(t.istasyonId, uretilenParcaMi({ ...t, birim: kartlar.get(t.malzemeId)?.birim ?? null }, urun.get(t.uretimEmriId)) ? { ...o, adet: o.adet + Math.round(Number(t.miktar)) } : { ...o, baskaMalzeme: true });
+    emrin.set(t.istasyonId, parca === null ? { ...o, baskaMalzeme: true } : { ...o, adet: o.adet + parca });
     teslim.set(t.uretimEmriId, emrin);
   }
   return new Map([...adimlar].flatMap(([emirId, l]) => [...adimCikanlari(l, teslim.get(emirId) ?? new Map<number, { adet: number; baskaMalzeme: boolean }>())]));

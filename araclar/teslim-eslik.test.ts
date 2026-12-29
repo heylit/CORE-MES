@@ -72,6 +72,39 @@ test('denetim kapsamı eşliği: uclar.ts ya da uç tanımı (uc({) taşıyan mo
   assert.equal(dk(['sunucu/moduller/stok/servis.ts']), false);
 });
 
+test('uç taramaları: uclar.ts ya da uç tanımı taşıyan modül dosyası oturum ve tekrar taramasını birer kez koşar', () => {
+  const kosan = (dosyalar: string[], oku: (y: string) => string | null = () => null) =>
+    eslikleri(adlar(dosyalar, oku)).map((a) => a.split(' ')[1]).filter((k) => k === 'oturum-uclari:' || k === 'tekrar-kapsami:');
+  const iki = ['oturum-uclari:', 'tekrar-kapsami:'];
+  assert.deepEqual(kosan(['sunucu/moduller/stok/uclar.ts']), iki);
+  const ek = 'sunucu/moduller/logo/belge-icerigi-uclari.ts';
+  assert.deepEqual(kosan([ek, 'sunucu/moduller/stok/uclar.ts'], icerik({ [ek]: "export const B = [uc({ yol: '/a' })];" })), iki);
+  assert.deepEqual(kosan([ek], icerik({ [ek]: 'export const B = 1;' })), []);
+  assert.deepEqual(kosan(['sunucu/moduller/stok/servis.ts', 'sunucu/moduller/stok/uclar.test.ts']), []);
+  assert.deepEqual(kosan(['sunucu/cekirdek/uc.ts']), [], 'çekirdek değişince testler zaten koşar');
+});
+
+test('imza yetkileri: işlem listesi, sayfa tanımı ve rol yazan göç testi koşar; öteki paylaşılan dosya, sayfa testi ve göç koşmaz', () => {
+  const imza = (dosyalar: string[], oku: (y: string) => string | null = () => null) =>
+    adlar(dosyalar, oku).filter((a) => a.startsWith('eşlik imza-yetkileri: sunucu/moduller/imza-yetkileri/imza-yetkileri.test.ts')).length;
+  for (const f of ['paylasilan/islemler.ts', 'paylasilan/sayfalar.ts', 'paylasilan/sayfalar/stok.ts']) assert.equal(imza([f]), 1, f);
+  for (const f of ['paylasilan/sayfalar/stok.test.ts', 'paylasilan/sozlesme/stok.ts', 'paylasilan/islemler.test.ts']) assert.equal(imza([f]), 0, f);
+  const goc = 'sunucu/gocler/20261207000001_rol.sql';
+  assert.equal(imza([goc, 'paylasilan/islemler.ts'], icerik({ [goc]: "INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.oku' FROM rol;" })), 1);
+  assert.equal(imza([goc], icerik({ [goc]: "INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.oku' FROM rol;" })), 1);
+  assert.equal(imza([goc], icerik({ [goc]: 'CREATE TABLE rol_disi (id int);' })), 0);
+  assert.equal(imza(['paylasilan/islemler.ts', 'sunucu/moduller/imza-yetkileri/servis.ts']), 0, 'modülün kendi testi zaten koşuyor');
+});
+
+test('gösterim sesi: modülün izle.ts dosyası ve gösterim klasörü ses testini kısa yolda da koşar', () => {
+  const ses = (f: string, yalnizIstemci = false) => testPlani([f], () => true, yalnizIstemci).some((a) => a.ad.startsWith('eşlik gosterim-sesi:'));
+  for (const f of ['istemci/src/moduller/stok/izle.ts', 'istemci/src/ortak/gosterim/ses-adi.ts', 'istemci/src/ortak/gosterim/sesler/03ae0bd4ee08dadd.mp3']) {
+    assert.equal(ses(f), true, f);
+    assert.equal(ses(f, true), true, `kısa yol: ${f}`);
+  }
+  for (const f of ['istemci/src/moduller/stok/Liste.tsx', 'istemci/src/moduller/stok/alt/izle.ts', 'istemci/src/ortak/arayuz/Kabuk.tsx']) assert.equal(ses(f), false, f);
+});
+
 test('yol sınırı: göç klasörü dışındaki .sql ve ".." içeren yol eşlik tetiklemez', () => {
   const dis = 'araclar/vt/ornek.sql';
   assert.equal(eslikleri(adlar([dis], icerik({ [dis]: RESTRICT }))).length, 0);

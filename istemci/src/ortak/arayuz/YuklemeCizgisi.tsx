@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
-import { etkiAcik } from '../veri/etki.ts';
+import { useEtki } from '../veri/etki.ts';
 import './yukleme-cizgisi.css';
 
 // Kısa bekleyişte çizgi hiç görünmez; göz kırpması olmasın.
@@ -17,9 +17,10 @@ export function bekleyisVar(istemci: QueryClient): boolean {
 export function YuklemeCizgisi() {
   const istemci = useContext(QueryClientContext);
   const [durum, durumYaz] = useState<'yok' | 'suruyor' | 'bitti'>('yok');
+  const etkin = useEtki('yukleme-cizgisi');
 
   useEffect(() => {
-    if (!istemci || !etkiAcik('yukleme-cizgisi')) return undefined;
+    if (!istemci || !etkin) return undefined;
     let gecikme: ReturnType<typeof setTimeout> | null = null;
     let sondur: ReturnType<typeof setTimeout> | null = null;
     const bak = () => {
@@ -45,8 +46,10 @@ export function YuklemeCizgisi() {
       birak2();
       if (gecikme) clearTimeout(gecikme);
       if (sondur) clearTimeout(sondur);
+      // Ayar kapanınca görünen çizgi söner, yeniden açılınca eski hâliyle başlamaz.
+      durumYaz('yok');
     };
-  }, [istemci]);
+  }, [istemci, etkin]);
 
   if (durum === 'yok') return null;
   return <div className="tc-yukleme-cizgisi" data-durum={durum} aria-hidden="true" />;

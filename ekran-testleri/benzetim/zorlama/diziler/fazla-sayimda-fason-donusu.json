@@ -1,0 +1,31 @@
+{
+  "tohum": 91178, "surum": "2f3fcc7d9", "kart": "5481", "kural": "K23", "yer": "HM-BNZ-00001, ALAN-3, 2.5", "bitir": true,
+  "dizi": [
+    {"islem":"baslat","secim":[948,757,466,612]},
+    {"islem":"say-saglam","secim":[34,770,653,862]},
+    {"islem":"bitir","secim":[869,775,247,698]},
+    {"islem":"emir-bol","secim":[123,222,124,409]},
+    {"islem":"kismi-fason","secim":[995,482,841,138]},
+    {"islem":"refakat-ac","secim":[965,417,681,663]},
+    {"islem":"sayimi-duzelt","secim":[198,678,362,21]},
+    {"islem":"refakat-ac","secim":[963,922,543,403]},
+    {"islem":"emir-bol","secim":[734,148,162,419]},
+    {"islem":"kismi-fason","secim":[445,296,769,882]},
+    {"islem":"baslat","secim":[8,591,615,219]},
+    {"islem":"teslim-gonder","secim":[185,305,727,246]},
+    {"islem":"baslat","secim":[142,506,511,126]},
+    {"islem":"say-saglam","secim":[220,853,748,334]},
+    {"islem":"hatali-ayir","secim":[399,946,695,196]},
+    {"islem":"bitisi-geri-al","secim":[551,426,746,178]},
+    {"islem":"sepetten-cek","secim":[467,531,416,324]},
+    {"islem":"emir-bol","secim":[900,755,441,363]},
+    {"islem":"baslat","secim":[792,20,297,258]},
+    {"islem":"kismi-fason","secim":[474,538,9,422]},
+    {"islem":"teslim-al","secim":[634,964,34,205]},
+    {"islem":"terminale-yayinla","secim":[18,564,865,120]},
+    {"islem":"teslim-gonder","secim":[925,307,412,762]},
+    {"islem":"kismi-fason","secim":[420,895,407,888]},
+    {"islem":"refakat-ac","secim":[702,254,701,996]},
+    {"islem":"say-saglam","secim":[394,146,319,686]}
+  ]
+}

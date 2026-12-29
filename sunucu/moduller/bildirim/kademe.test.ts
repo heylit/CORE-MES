@@ -27,10 +27,9 @@ const bk = (baslangic: string, bugun: string, yapanVar = true) => gerekenKademel
 
 // 3405 a: kural saf; 3396'nın son gün davranışı aynen korunur, bekleme sayacı eklenir.
 describe('kademeli uyarı kuralı (3405)', () => {
-  test('3478: bütün kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil)', () => {
-    for (const k of KADEME_KAYNAK_ANAHTARLARI) {
-      assert.equal(KADEME_KAYNAKLARI[k].varsayilan.acik, false, k);
-    }
+  test('3478: kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil); yalnız fasona teslim açıktır (5415)', () => {
+    assert.deepEqual(KADEME_KAYNAK_ANAHTARLARI.filter((k) => KADEME_KAYNAKLARI[k].varsayilan.acik), ['stok.fason-teslim']);
+    assert.deepEqual(KADEME_KAYNAKLARI['stok.fason-teslim'].varsayilan, { acik: true, k2Gun: null, k3Gun: 4, k3Birim: 'saat', k4Gun: 2, k5Gun: null, epostaKademe: 3, serit: true, kapatilamaz: true });
   });
   test('iş günü farkı: cuma→pazartesi 1, pazartesi→cuma 4, tatil düşer, geriye eksi', () => {
     assert.equal(isGunuFarki('2026-11-20', '2026-11-23', BOS), 1);
@@ -319,6 +318,27 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
     assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = 'yeni'", [KAYNAK]))?.n, 0);
   });
 
+  test('4881: kaynağın sayfasını görmeyen sorumlu hatırlatmayı bağlantısız alır; okunmamış hatırlatma ikilenmez, son hâliyle güncellenir', async () => {
+    const yapan = await kisi('kalite', 'kalite-merkezi.oku');
+    const sorumlu = await kisi('operator');
+    const kendi = () => vt().sorgu<{ baslik: string; yol: string | null; tekil_anahtar: string }>(
+      "SELECT baslik, yol, tekil_anahtar FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'kalite-merkezi.dof-termini' AND yapildi IS NULL", [sorumlu.id]);
+    dofKayitlari = [];
+    await ilerlet();
+    dofKayitlari = [{ ...dof('gormeyen', '2030-01-08', [yapan.id]), gormeyenSorumlu: { kisi: sorumlu.id, tur: 'kalite-merkezi.dof-termini', kaynakKimlik: 'gormeyen' } }];
+    await ilerlet();
+    const [ilk, ...fazla] = await kendi();
+    assert.deepEqual([fazla.length, ilk?.yol, ilk?.tekil_anahtar.endsWith(':gormeyen')], [0, null, true], 'son günden bir gün önce');
+    await ilerlet();
+    assert.equal((await kendi()).length, 1, 'aynı gün ikinci çalışma yazmaz');
+    await ilerlet('2030-01-09');
+    const sonra = await kendi();
+    assert.equal(sonra.length, 1);
+    assert.notEqual(sonra[0]?.baslik, ilk?.baslik, 'gecikince başlık güncellenir');
+    dofKayitlari = [];
+    await ilerlet('2030-01-09');
+  });
+
   test('kaynak sorgusu düşerse hiçbir kayıt kapanmaz (Risk K4); kaynağı okuyamayan Gecikenlerim satırını görmez (Risk K2)', async () => {
     hata = true;
     try {
@@ -387,6 +407,36 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
       dofKayitlari = [...dofKayitlari, dof('f2', '2030-01-09', [a.id, c.id]), dof('f3', '2030-01-04', [a.id])];
       await ilerlet();
       assert.deepEqual([await zil(a, 'f2', 2), await posta(a, 'f2', 2), await posta(c, 'f2', 2), await posta(a, 'f3', 3)], [1, 1, 1, 1]);
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in eski)) Reflect.deleteProperty(process.env, k);
+      Object.assign(process.env, eski);
+    }
+  });
+
+  test('5377 E2: eski adresle bildirilmiş kayıt yeni adresle okununca ikinci bildirim, e-posta ya da kademe doğmaz', async () => {
+    const eski = { ...process.env };
+    Object.assign(process.env, { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' });
+    try {
+      const kip = await gonder(yonetici, '/ayarlar/bildirim.eposta-kipi/degistir', { deger: 'kurum-ici' });
+      assert.equal(kip.statusCode, 200, kip.body);
+      const a = await kisi('kalite');
+      const kayit = dof('adres', '2030-01-04', [a.id]);
+      const yollar = async () => (await vt().sorgu<{ yol: string }>("SELECT yol FROM bildirim_kaydi WHERE kisi_id = $1 AND tekil_anahtar LIKE '%:adres:k%' ORDER BY id", [a.id])).map((x) => x.yol);
+      const kademeler = async () => (await vt().sorgu<{ kademe: number; bildirildi: boolean }>("SELECT kademe, bildirildi FROM bildirim_kademe_defteri WHERE kaynak = $1 AND kayit = 'adres' ORDER BY kademe", [DOF]));
+      dofKayitlari = [kayit];
+      await ilerlet();
+      const once = await kademeler();
+      assert.deepEqual([await zil(a, 'adres', 3), await posta(a, 'adres', 3), await yollar()], [1, 1, ['/kalite-merkezi/dof']]);
+
+      const yeni = { ...kayit, yol: '/kalite-merkezi/dof?ac=adres' } as const;
+      dofKayitlari = [yeni];
+      await ilerlet();
+      assert.deepEqual([await zil(a, 'adres', 3), await posta(a, 'adres', 3), await yollar()], [1, 1, ['/kalite-merkezi/dof']], 'açık bildirim');
+      assert.deepEqual(await kademeler(), once, 'defter ilerlemez');
+      // Okunmuş ve arşivlenmiş bildirimde tekillik dizini boşalır; tekrarı yalnız defter engeller.
+      await ortam!.sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now(), arsivlendi = now() WHERE kisi_id = $1 AND tekil_anahtar LIKE '%:adres:k%'", [a.id]);
+      await ilerlet();
+      assert.deepEqual([(await yollar()).length, await posta(a, 'adres', 3)], [1, 1], 'okunmuş bildirim');
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in eski)) Reflect.deleteProperty(process.env, k);
       Object.assign(process.env, eski);

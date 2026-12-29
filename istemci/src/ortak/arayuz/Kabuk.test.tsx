@@ -192,7 +192,8 @@ describe('Kabuk', () => {
     // 4626: /adim-durumu Üretim Emirleri'nin Adım durumu sekmesine yönlendirir; tanım yetki işlemi (sayfa.adim-durumu) için kalır.
     // 4674: /imza-yetkileri Onaylar ve Vekaletler'in "İmza yetkileri" maddesine kısa adresidir; menüde yoktur.
     // 5111: /logo-gecisi Logo sayfasının yan menüsünden ve malzeme ayarlarından açılır; ana menüde yoktur.
-    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/adim-durumu', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/taleplerim', '/tedarikci-degerlendirme', '/rota', '/logo-gecisi', '/imza-yetkileri']);
+    // 5369: /malzeme-izi malzeme kartının Stok ve ihtiyaç sekmesine yönlendirir; tanım yetki işlemi (sayfa.malzeme-izi) için kalır.
+    expect(bekletilen.map((s) => s.yol)).toEqual(['/emirler', '/adim-durumu', '/terminal', '/kuyruk', '/cizelge', '/matris', '/mesai', '/taleplerim', '/malzeme-izi', '/tedarikci-degerlendirme', '/rota', '/logo-gecisi', '/imza-yetkileri']);
     // Yalnız bekletilen ve bir görünür sayfa verilir: alt gezinmenin ilk dört yeri bekletileni dışarıda bırakamaz.
     ciz(SAYFALAR.filter((s) => s.yol === '/terminal' || s.yol === '/uretim-terminali'), undefined, '/terminal');
     const adresler = (kutu: HTMLElement) => within(kutu).getAllByRole('link').map((b) => b.getAttribute('href'));

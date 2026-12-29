@@ -21,7 +21,7 @@ const paketler = (nolar: readonly number[]) => nolar.map((n, i) => ({
   status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Deneme',
 }));
 const uzun = { timeout: 10000 } as const;
-const sirada = () => [...document.querySelectorAll('.tc-ay1-is')].map((x) => /UE-DENEME-\d+/.exec(x.textContent ?? '')?.[0]);
+const sirada = () => [...document.querySelectorAll('.tc-sk')].map((x) => /UE-DENEME-\d+/.exec(x.textContent ?? '')?.[0]);
 const ekrandaki = (n: number) => screen.findByRole('button', { name: new RegExp(`^Aktif iş: Deneme parça ${String(n)}`) }, uzun);
 const sekme = (ad: RegExp) => within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: ad });
 

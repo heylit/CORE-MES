@@ -2,7 +2,8 @@
 // yeni karttadır. Lotun elindeki bu yüzden kendi sayımından değil, soyundan hesaplanır.
 
 export type SayimTuru = 'saglam' | 'karar_bekliyor' | 'hurda';
-export interface LotSayimi { lotId: number | null; saglam: number; kararBekliyor: number; hurda: number; kararNakli: number }
+// ayrilan: sınır dışı ölçümle ayrılmış bekleyen; kararBekliyor'a girmez, eksi sayım onu düşemez.
+export interface LotSayimi { lotId: number | null; saglam: number; kararBekliyor: number; ayrilan?: number; hurda: number; kararNakli: number }
 
 // Doğuş sırasıyla. bolme: adet giden parçadır (null: bilinmiyor). sayildi: giden parça bu adımdan geçmiş mi (null: statüden anlaşılmıyor).
 // kararBekliyordu: giden parça bu adımın kalite kararını bekliyordu.
@@ -20,23 +21,25 @@ export interface LotEldekileri {
   eldeki: (lotId: number, tur: SayimTuru) => number;
 }
 
-type Eldeki = Record<SayimTuru, number>;
-const TURLER: readonly SayimTuru[] = ['saglam', 'karar_bekliyor', 'hurda'];
+type EldekiTuru = SayimTuru | 'ayrilan';
+type Eldeki = Record<EldekiTuru, number>;
+const TURLER: readonly EldekiTuru[] = ['saglam', 'karar_bekliyor', 'ayrilan', 'hurda'];
 const arti = (n: number): number => Math.max(n, 0);
 
 export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotSoyuBagi[]): LotEldekileri {
   const elde = new Map<number, Eldeki>();
   const al = (id: number): Eldeki => {
-    const e = elde.get(id) ?? { saglam: 0, karar_bekliyor: 0, hurda: 0 };
+    const e = elde.get(id) ?? { saglam: 0, karar_bekliyor: 0, ayrilan: 0, hurda: 0 };
     elde.set(id, e);
     return e;
   };
-  const lotsuz: Eldeki = { saglam: 0, karar_bekliyor: 0, hurda: 0 };
+  const lotsuz: Eldeki = { saglam: 0, karar_bekliyor: 0, ayrilan: 0, hurda: 0 };
   const nakil = new Map<number, number>();
   for (const s of sayimlar) {
     const e = s.lotId === null ? lotsuz : al(s.lotId);
     e.saglam += s.saglam;
     e.karar_bekliyor += s.kararBekliyor;
+    e.ayrilan += s.ayrilan ?? 0;
     e.hurda += s.hurda;
     if (s.lotId !== null) nakil.set(s.lotId, (nakil.get(s.lotId) ?? 0) + s.kararNakli);
   }
@@ -46,7 +49,7 @@ export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotS
     for (const gorulen = new Set<number>(); yeni.has(n) && !gorulen.has(n);) { gorulen.add(n); n = yeni.get(n)!; }
     return n;
   };
-  const tasi = (ust: Eldeki, alt: Eldeki, tur: SayimTuru, adet: number): number => {
+  const tasi = (ust: Eldeki, alt: Eldeki, tur: EldekiTuru, adet: number): number => {
     const n = Math.min(arti(adet), arti(ust[tur]));
     ust[tur] -= n;
     alt[tur] += n;
@@ -67,7 +70,8 @@ export function lotEldekileri(sayimlar: readonly LotSayimi[], soy: readonly LotS
       // Kalite kararı bekleyeni parçanın bugünkü lotuna taşır; taşınan pay ikinci kez verilmez.
       const pay = b.kararBekliyordu ? arti(b.adet - (nakil.get(b.alt) ?? 0)) : b.adet;
       const bekleyen = b.kararBekliyordu ? tasi(ust, alt, 'karar_bekliyor', pay) : 0;
-      tasi(ust, alt, 'saglam', pay - bekleyen);
+      const ayrilan = b.kararBekliyordu ? tasi(ust, alt, 'ayrilan', pay - bekleyen) : 0;
+      tasi(ust, alt, 'saglam', pay - bekleyen - ayrilan);
     } else if (b.sayildi !== false) {
       let kalan = b.adet ?? Number.MAX_SAFE_INTEGER;
       for (const t of ['saglam', 'karar_bekliyor'] as const) kalan -= tasi(ust, alt, t, Math.min(kalan, arti(-alt[t])));

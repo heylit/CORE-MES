@@ -82,7 +82,7 @@ describe('5010 elle verilen malzemenin payı (saf kurallar)', () => {
   });
 
   test('ret metni hangi işin ne kadar kullandığını ve ne yapılacağını söyler', () => {
-    const m = ellePayiKullanildi({ kullananlar: [{ emirNo: 'ORN-1/1', miktar: '4 kg' }, { emirNo: 'ORN-1/2', miktar: '2 kg' }], enCok: 1_500n, birim: 'kg' });
+    const m = ellePayiKullanildi({ kullananlar: [{ emirNo: 'ORN-1/1', miktar: '4 kg' }, { emirNo: 'ORN-1/2', miktar: '2 kg' }], enCok: 1_500n, birim: 'kg', tamSayi: false });
     assert.match(m, /ORN-1\/1: 4 kg, ORN-1\/2: 2 kg\); en çok 1\.5 kg geri alınabilir\./);
     assert.match(m, /sayımını azaltın/);
   });

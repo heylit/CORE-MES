@@ -23,6 +23,8 @@ export function azalmaKilidi(op: UretimGirisiOperasyonu, tur: HucreTuru, var_: Y
   if (!op.fason) return null;
   return tur !== 'giden' ? DONEN_AZALMAZ : var_('stok.geri-al') ? null : GIDEN_AZALMAZ;
 }
+// Operasyonu bitirme, terminaldeki Bitir'in ve fasonu kapatmanın yetkisidir.
+export const bitirebilir = (fason: boolean, var_: YetkiVar): boolean => var_(fason ? 'uretim-emirleri.fason' : 'terminal.uret');
 // Dokunmatikte ipucu okunmadığından satırın penceresinde yazılan nedenler; hepsi aynıysa bir kez.
 export function kilitNedenleri(op: UretimGirisiOperasyonu, var_: YetkiVar): string[] {
   const l = HUCRE_TURLERI.filter((t) => t !== 'giden' || op.fason).map((t) => ({ ad: hucreAdi(op.fason, t), neden: hucreKilidi(op, t, var_) }));

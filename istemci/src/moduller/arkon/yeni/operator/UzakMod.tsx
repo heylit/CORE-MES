@@ -9,6 +9,7 @@ import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { baytiVar, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { Cubuk } from '../hazirlik/index.tsx';
 import { tonDurumu } from './kurallar.ts';
+import { gorunenHal } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { durumAdi, durumRengi } from './Parcalar.tsx';
 import { GecenSure } from './DurumSuresi.tsx';
 import './uzak.css';
@@ -34,10 +35,10 @@ export function UzakMod({ is, gorev, D, since, istasyon, uyan, hatali, kalan, to
   const siradaki = D.due.length ? `ŞİMDİ · ${D.due[0]!.nom}` : D.next ? (D.next.v === 0 ? 'Üretime dönünce' : `${D.next.v} ${D.next.u}`) : '—';
   const gorevVar = gorev !== null && !gorev.quiet;
   return createPortal(
-    <div ref={ref} className="tc-ay1-uzak" data-durum={durumRengi(is.state)} role="dialog" aria-label="Uzak mod" tabIndex={0}
+    <div ref={ref} className="tc-ay1-uzak" data-durum={durumRengi(gorunenHal(is))} role="dialog" aria-label="Uzak mod" tabIndex={0}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); uyan(); }} onKeyDown={uyan}>
       <div className="tc-ay1-uzak-ust">
-        <span className="tc-ay1-uzak-durum" role="status"><i aria-hidden="true" /><b>{durumAdi(is.state)}</b><Simge ad="clock" /><GecenSure since={since} /></span>
+        <span className="tc-ay1-uzak-durum" role="status"><i aria-hidden="true" /><b>{durumAdi(gorunenHal(is))}</b><Simge ad="clock" /><GecenSure since={since} /></span>
         {proje ? <span className="tc-ay1-uzak-cip tc-ay1-uzak-proje" title={proje[1]}><Simge ad={ALAN_SIMGESI.Proje!} /><span className="tc-gizli-etiket">Proje</span><b>{proje[1]}</b></span> : null}
         <span className="tc-ay1-uzak-cip tc-ay1-uzak-saat tc-ay1-mono">{saatMetni(simdi)}</span>
         <span className="tc-ay1-uzak-cip tc-ay1-uzak-istasyon"><Simge ad="cpu" /><span className="tc-gizli-etiket">İstasyon</span><b className="tc-ay1-mono">{istasyon}</b></span>

@@ -3,7 +3,7 @@ import { cm1Coz, KALITE_DURUM_KODLARI, kimlikKodu } from '#paylasilan/etiket-kod
 import { KOD_ONEKI, kodTuru, okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliEtiketHali, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { Bekleyen, Koli } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import type { HataliKaydiOzeti, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EN_COK_ADET, KOD_KENAR_MODUL, SATIR_ARALIGI, type KayitTuru, type OnizlemeOgesi, type OzelOlcu, type Sablon, type SablonTuru, type SablonOgesi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
@@ -665,7 +665,7 @@ export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date, lotAkisin
     qr: ozetKod(`${KOD_ONEKI['uretim-emri']}:${h.hedefEmir.id}`, {
       HP: String(h.id), OP: String(h.isEmri.opNo), ADT: String(h.adet), KRR: HATALI_KARAR_KODU[h.karar ?? 'bekliyor'],
     }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT'], basim),
-    durum: h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar],
+    durum: hataliKararAdi(h.karar),
     emirNo: birlestir([h.uretimEmri.emirNo, kol]),
     parca: birlestir([h.uretimEmri.parcaNo, h.uretimEmri.parcaAd]),
     islem: `OP ${h.isEmri.opNo} ${h.isEmri.ad}`,
@@ -914,29 +914,52 @@ export function malzemeKartiBekleyenleri(
 // EM-33 (2223-2 a): hatalı parça etiketi terminalde ayrılınca ve kalite rework, hurda ya da red deyince basılır. Kabul ve şartlı kabul
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
 // partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
+export const hataliKararAdi = (karar: HataliKaydiOzeti['karar']): string => (karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[karar]);
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
-export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'karar'>): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
+export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'adet' | 'karar'> & { uretimEmri: { emirNo: string }; isEmri: { opNo: number }; hurdaNedeni: { ad: string } }): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
   tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
-  ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
+  ayrinti: [hataliKararAdi(h.karar), `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
 });
-export function hataliBekleyenleri(
-  kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>[],
-  baslangic: string,
-  basimlar: ReadonlyMap<number, string>,
-  atlamalar: ReadonlyMap<number, string> = new Map(),
-): Bekleyen[] {
+type HataliBekleyenKaydi = Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>;
+// Etiketin yazdığı son olay: kararı, bölündüyse son ayrılma, ikisi de yoksa ayrılma anı. Önceki basım bu olaydan sonra geçersizdir.
+function hataliOlaylari(kayitlar: readonly HataliBekleyenKaydi[]): (h: HataliBekleyenKaydi) => string {
   const bolunme = new Map<number, string>();
   for (const h of kayitlar) {
     if (h.bolunenKayitId == null || h.kararZamani === null) continue;
     const onceki = bolunme.get(h.bolunenKayitId);
     if (onceki === undefined || Date.parse(onceki) < Date.parse(h.kararZamani)) bolunme.set(h.bolunenKayitId, h.kararZamani);
   }
+  return (h) => h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
+}
+export function hataliBekleyenleri(
+  kayitlar: readonly HataliBekleyenKaydi[],
+  baslangic: string,
+  basimlar: ReadonlyMap<number, string>,
+  atlamalar: ReadonlyMap<number, string> = new Map(),
+): Bekleyen[] {
+  const olayi = hataliOlaylari(kayitlar);
   return kayitlar.flatMap((h) => {
     if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
-    const olay = h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
+    const olay = olayi(h);
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
     return [{ ...hataliAdayi(h), zaman: olay, etiketSayisi: 1 }];
   });
+}
+
+// Hiçbiri basılamayan seçimin tek iletisi: çok kayıtta ilk üç neden yazılır, kalanı sayıyla.
+const ILETIDE_EN_COK = 3;
+export function basilmamaIletisi(l: readonly { baslik: string | null; neden: string }[]): string {
+  const ilk = l.slice(0, ILETIDE_EN_COK).map((b) => `${b.baslik ?? 'Kayıt'} ${b.neden}.`);
+  return [...ilk, ...(l.length > ILETIDE_EN_COK ? [`${String(l.length - ILETIDE_EN_COK)} kayıt daha basılamıyor.`] : [])].join(' ');
+}
+
+// 5346 D5: terminal, hatalı etiketinin halini Basılacaklar ile aynı kuraldan okur; iki ekran aynı kayda ayrı şey söylemez.
+export function hataliEtiketHalleri(
+  kayitlar: readonly HataliBekleyenKaydi[], baslangic: string, basimlar: ReadonlyMap<number, string>, atlamalar: ReadonlyMap<number, string>,
+): Map<number, HataliEtiketHali> {
+  const bekleyen = new Set(hataliBekleyenleri(kayitlar, baslangic, basimlar, atlamalar).map((b) => b.id));
+  const olayi = hataliOlaylari(kayitlar);
+  return new Map(kayitlar.map((h) => [h.id, bekleyen.has(h.id) ? 'bekliyor' : sonra(basimlar.get(h.id), olayi(h)) ? 'basildi' : 'basilmadi']));
 }
 
 export const bekleyenSirasi = (a: Bekleyen, b: Bekleyen): number => Date.parse(b.zaman) - Date.parse(a.zaman) || a.tur.localeCompare(b.tur) || b.id - a.id;
@@ -957,7 +980,8 @@ export interface TeslimEtiketiGirdisi {
   id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string | null; birim: string | null; statuAd: string | null;
   // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
   // sevk: uç sevkiyat alanıdır; son adımdan çıkan parça etikette "SEVK" yazar (4475 D7).
-  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean };
+  // birakildi, firma (5415): fasona gidecek parçanın bırakıldığı yer ve firması; firma null ise seçilmemiştir, yoksa bilinmiyordur.
+  kaynak: { ad: string; opNo: number | null; depo?: boolean; birakildi?: string }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean; firma?: string | null };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
   // 4706: lot bir üretim lotudur; başlığın sağında o yazar, teslim no küçük kalır.
   uretimLotu?: boolean;
@@ -975,6 +999,9 @@ const statuSatirlari = (statu: string | null): { statuUst: string | null; statuA
 };
 const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean }): string | null =>
   birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
+const fasonFirmasi = (u: TeslimUcu): string | null => (u.fason !== true || u.firma === undefined ? null : u.firma ?? 'Firma seçilmedi');
+// Büyük formda firma ve bırakılan yer kendi satırındadır.
+const altAlta = (l: readonly (string | null)[]): string | null => l.filter((x) => x !== null).join(SATIR_BASI) || null;
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');
@@ -990,13 +1017,13 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
     parca: birlestir([t.malzemeKod, t.malzemeAd]),
     adet: adet === null ? null : [adet, t.birim].filter(Boolean).join(' '),
     statu: t.statuAd ?? 'Serbest', ...statuSatirlari(t.statuAd ?? 'Serbest'),
-    yapildigi: adimYazisi(t.kaynak),
-    sonraki: adimYazisi(t.hedef),
+    yapildigi: birlestir([adimYazisi(t.kaynak), t.kaynak.birakildi ?? null]),
+    sonraki: birlestir([adimYazisi(t.hedef), fasonFirmasi(t.hedef)]),
     emirNo: t.emirNo,
     lot: t.lotNo,
     gonderen: birlestir([t.gonderenAd, anYazisi(t.gonderim)]),
     gonderenKisi: t.gonderenAd, gonderenZaman: anYazisi(t.gonderim),
-    cikanOp: ucAdimi(t.kaynak), cikanYer: ucYeri(t.kaynak), sonrakiOp: ucAdimi(t.hedef), sonrakiYer: ucYeri(t.hedef),
+    cikanOp: ucAdimi(t.kaynak), cikanYer: altAlta([ucYeri(t.kaynak), t.kaynak.birakildi ?? null]), sonrakiOp: ucAdimi(t.hedef), sonrakiYer: altAlta([ucYeri(t.hedef), fasonFirmasi(t.hedef)]),
     kartAdi: lotlu ? 'MALZEME KARTI' : 'MALZEME ETİKETİ', kartNo: lotlu ? t.lotNo : t.no,
     altNo: lotlu ? `Teslim ${t.no}` : t.lotNo === null ? null : `Lot ${t.lotNo}`,
   };

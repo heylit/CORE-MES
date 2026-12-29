@@ -5,8 +5,8 @@ import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 
 // Geri alınan sayımdan sonra işler tam sayılınca malzeme sıfırlanır: ne eksi ne de olmayan parça kalır (5173, 5174).
-for (const bolum of ['ilk', 'son'] as const) for (const pay of [0, 1]) describe(`geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL), ${bolum} yarı, ${pay + 1}. bölüm`, { timeout: 180_000 }, () => {
-  const test = bolumunTesti(pay, 2);
+for (const bolum of ['ilk', 'son'] as const) for (const pay of [0, 1, 2]) describe(`geri alınan sayımdan sonra kalan stok (gerçek PostgreSQL), ${bolum} yarı, ${pay + 1}. bölüm`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(pay, 3);
   const { kanalSec, kur, dagit, verildi, uyarilar, sayimYaz, basla, bitir, say, stok, hatali, karar } = hataliElleOrtami(`stok_geri_alinca_kalan_${bolum}_${pay}`);
   before(() => { kanalSec('terminal'); });
   const dalli = (ham: string, carpan: number): DalAdimi[] => [

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { IsMalzemeleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { parcaSayisi } from './parca-adedi.ts';
 
 // Terminaldeki işin malzeme çipi ile panelin "Bu iş" bölümü (618, karar 615-1 b) aynı sayımı kullanır; ikisi farklı şey söylemesin.
 // Anahtarlar panelinkilerle aynıdır: panelde alınan ya da istenen malzeme çipi de yeniler.
@@ -33,10 +34,10 @@ type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
 export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
 
-// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek, eldekiyle yoldakinin karşılamadığı kadardır; başka yerden alma oradaki kadarla sınırlıdır.
-export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda'>): string =>
-  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0')) * 1000)) / 1000).toFixed(3);
-export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
+// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek, eldekiyle yoldakinin ve başkasının istediğinin (5250) karşılamadığı kadardır; başka yerden alma oradaki kadarla sınırlıdır.
+export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'istenen'>): string =>
+  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0') - Number(m.istenen ?? '0')) * 1000)) / 1000).toFixed(3);
+export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'istenen' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
   const orada = m.yerler.filter((y) => y.konumId === konumId && (buEmrin === null || y.buEmrin === buEmrin)).reduce((t, y) => t + Number(y.miktar), 0);
   return Math.min(Number(isteMiktari(m)), Math.round(orada * 1000) / 1000).toFixed(3);
 }
@@ -67,7 +68,9 @@ export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetm
     const bir = Number(m.birAdet);
     const var_ = eldekiMalzeme(m);
     if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
-    const adetlik = Math.max(0, Math.floor(var_ / bir + 1e-9));
+    // Kalan işin miktarı toplamdan bir kez yuvarlanır; bir adetliğe bölmek hepsi burada olan malzemeyi birkaç parça eksik gösterir.
+    const yeter = Math.max(0, Math.floor((m.tasinan ? parcaSayisi(var_, bir) : var_ / bir) + 1e-9));
+    const adetlik = malzemeYetiyor(m) ? Math.max(is.kalanAdet, yeter) : yeter;
     if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.emreVerilen === undefined ? m.istasyonda : var_.toFixed(3), birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
   }
   return en;

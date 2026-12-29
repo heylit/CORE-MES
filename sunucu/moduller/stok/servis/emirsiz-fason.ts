@@ -21,6 +21,7 @@ import {
 import * as sorgular from '../sorgular.ts';
 import { acikNcrPartileri, depoCikisiYap, firmaKonumuBul } from './dis-akis.ts';
 import { fasonGideni, type FasonGideni } from './giris.ts';
+import { hatalisiDusulmus, hataliyiKoru } from './hatali-koruma.ts';
 import { kaynakPartisi, tersCevir } from './hareket.ts';
 import { aktifKonum, akistan, bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
@@ -53,6 +54,7 @@ async function cikisiDenetle(db: Db, g: Gonderim, hedefKonumId: number | null): 
   const yolda = await sorgular.yoldaAyrilan(db, g.malzemeId, g.konumId, g.partiId, null);
   const engel = serbestMiktarEngeli(b?.miktar ?? '0', yolda, miktar, EMIRSIZ_FASON_BAKIYE_YOK);
   if (engel) throw cakisma(engel);
+  await hataliyiKoru(db, { ...anahtar, konumId: g.konumId, statuId: null, kaliteDurumu: 'serbest' }, g.miktar, 'gönderilemez', null);
   await sorgular.rezerveKilidi(db, g.malzemeId);
   const ayrilmamis = await kullanilabilirStatu(db, g.malzemeId, null, null, g.miktar);
   if (ayrilmamis < g.miktar) throw cakisma(`Bu malzemeden başka işe ayrılmamış ${bindenMetin(ayrilmamis > 0n ? ayrilmamis : 0n)} var; ${miktar} fasona çıkamaz.`);
@@ -91,7 +93,8 @@ export async function emirsizFasonGonder(db: Db, kisiId: number, g: EmirsizFason
 export async function emirsizFasonSecenekleri(db: Db, malzemeId: number): Promise<EmirsizFasonSecenekleriCevabi> {
   const o = await malzemeOzeti(db, malzemeId);
   if (!o) throw bulunamadi('Malzeme kartı bulunamadı.');
-  const bakiyeler = stoklanirMi(o.tur) && (await malzemeKullanilabilirMi(db, malzemeId)) ? await sorgular.serbestBakiyeler(db, malzemeId) : [];
+  const bakiyeler = stoklanirMi(o.tur) && (await malzemeKullanilabilirMi(db, malzemeId))
+    ? await hatalisiDusulmus(db, (await sorgular.serbestBakiyeler(db, malzemeId)).map((b) => ({ ...b, malzemeId, statuId: null, kaliteDurumu: 'serbest' as const }))) : [];
   const yolda = new Map((await sorgular.konumlardakiYoldaAyrilanlar(db, malzemeId, [...new Set(bakiyeler.map((b) => b.konumId))]))
     .flatMap((y) => (y.statuId === null && y.kaliteDurumu === 'serbest' ? [[`${String(y.konumId)}:${String(y.partiId)}`, y.miktar] as const] : [])));
   const durumlar = await emirDurumlari(db, [...new Set(bakiyeler.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])))]);

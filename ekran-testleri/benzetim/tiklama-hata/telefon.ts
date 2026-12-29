@@ -30,7 +30,7 @@ export class TelefonTerminali {
 
   async iseGec(emirNo: string): Promise<void> {
     await this.isler();
-    await tikla(emirNo, this.sayfa.locator('.tc-ay1-is').filter({ hasText: emirNo }));
+    await tikla(emirNo, this.sayfa.locator('.tc-sk').filter({ hasText: emirNo }));
     // Dokunulan iş zaten ekrandaysa önizleme açılmaz.
     if (await varsaTikla(dugme(this.sayfa, 'Bu işe geç'))) await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
   }

@@ -26,7 +26,7 @@ export function BitenSepet({ istasyon, emirId }: { istasyon: string; emirId: num
   return istasyonId === null ? null : <CikanSepet istasyonId={istasyonId} uretimEmriId={emirId} />;
 }
 
-// 4564 a (C): Malzeme görünümünün başında iki tüp. Giren: elde (istasyondaki girdinin kaç adete yettiği) ve gelecek (önceki istasyonda bekleyen
+// Rotadaki adımın iki tüpü. Giren: elde (istasyondaki girdinin kaç adete yettiği) ve gelecek (önceki istasyonda bekleyen
 // ve yoldaki); Çıkan: teslim edildi (bu istasyondan giden, yoldaki dahil) ve bekliyor (burada üretilmiş, verilmemiş). İkisi de hedef
 // ölçeğindedir, soldan dolar.
 // Elde kalan işe yetmiyorsa sayı uyarı renginde, eksik adet ipucunda ve okunan adda. Okunamayan sayı "—" yazar, sıfır uydurulmaz; okunamayan parça çizilmez.
@@ -63,21 +63,14 @@ function Tup({ yon, hedef, parcalar, kucuk = false, ince = false }: { yon: 'gele
   );
 }
 
-export function SayacTupleri({ istasyon, emirId, opNo, urunKodu, hedef }: { istasyon: string; emirId: number; opNo: number | null; urunKodu: string | null; hedef: number }) {
-  const { durum, istasyonId } = useIsMalzemeDurumu(istasyon, emirId, opNo);
+// Teslim et sayfasının başı: bu işten kaç parça gitti, kaçı burada bekliyor ve etiketi. Okunamayan sayı "—" yazar.
+export function GidenOzeti({ istasyon, emirId, urunKodu }: { istasyon: string; emirId: number; urunKodu: string | null }) {
+  const { istasyonId } = useIsMalzemeDurumu(istasyon, emirId);
   const s = useIstasyonSepetiSayilari(istasyonId, emirId, urunKodu);
-  const y = durum?.yetme ?? null;
+  const yaz = (n: number | null | undefined) => (n === null || n === undefined ? '—' : sayiYaz(n));
   return (
-    <div className="tc-sp-tupler">
-      <Tup yon="gelen" hedef={hedef} ince parcalar={[
-        { c: 'elde', ad: 'Elde', n: y?.adetlik ?? null, eksik: y && y.adetlik < y.kalanAdet ? y.kalanAdet - y.adetlik : null },
-        { c: 'gelecek', ad: 'Gelecek', n: s?.gelenAdet ?? null },
-      ]} />
-      <Tup yon="cikan" hedef={hedef} ince parcalar={[
-        { c: 'edilen', ad: 'Edildi', n: s?.edilenAdet ?? null },
-        { c: 'bekleyen', ad: 'Bekliyor', n: s?.cikanAdet ?? null },
-      ]} />
-      {/* 4569 a: basılan ve toplam etiket; Etiketler penceresini açar. */}
+    <div className="tc-sp-giden">
+      <p><span>Gitti <b className="tc-ay1-mono">{yaz(s?.edilenAdet)}</b></span><span>Burada <b className="tc-ay1-mono">{yaz(s?.cikanAdet)}</b></span></p>
       {istasyonId === null ? null : <EtiketSatiri istasyonId={istasyonId} uretimEmriId={emirId} urunKodu={urunKodu} />}
     </div>
   );

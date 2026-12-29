@@ -2,19 +2,27 @@ import { useCallback, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Ayar, AyarDegistirGovdesi, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { AcilisTuru, Etki, GecisHizi, HareketSeviyesi } from '#paylasilan/sozlesme/ayarlar.ts';
-import { AcKapa, AcilisOnizleme, Dugme, DurumKutusu, Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { AcKapa, AcilisOnizleme, Bant, Dugme, DurumKutusu, Kart, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { usePerformans } from '../../ortak/veri/gorunum.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { EtkiOnizleme } from './EtkiOnizleme.tsx';
 import { gorulenDeger } from './gorulen.ts';
+import { AYAR_YAZMA } from './useAyarKaydi.tsx';
 import './gorunum.css';
 
 // Etki anahtarları (kart 2086) aynı sekmede Etkileşim kartındadır; Genel'e düşmez.
-// Sıra karttaki sıradır; liste sözleşmedeki ETKILER ile aynıdır (tip denetler).
-const ETKI_SIRASI = ['grafik-hareket', 'deger-balonu', 'dalga', 'gantt-yardim', 'gantt-kayma', 'durdur-basili', 'pencere-kayma', 'pencere-cekme', 'sekme-cizgi', 'menu-gecis', 'bildirim-kayma', 'hizli-artis', 'satir-kaydirma', 'tablo-iskelet', 'kopyala', 'canli-vurgu', 'yukleme-cizgisi', 'hata-odagi', 'toplu-islem', 'kisayol-yardimi', 'kaydedildi', 'yapiskan-baslik', 'takilma-korumasi'] as const satisfies readonly Etki[];
+// Sıra karttaki sıradır; sözleşmedeki her etki bir gruptadır (GorunumAyarlari.test.tsx).
+const ETKI_GRUPLARI = [
+  { ad: 'Pencere ve menü', etkiler: ['pencere-kayma', 'pencere-cekme', 'menu-gecis', 'sekme-cizgi', 'bildirim-kayma'] },
+  { ad: 'Tablo ve grafik', etkiler: ['grafik-hareket', 'deger-balonu', 'tablo-iskelet', 'canli-vurgu', 'toplu-islem', 'yapiskan-baslik'] },
+  { ad: 'Düğme ve form', etkiler: ['dalga', 'kaydedildi', 'hata-odagi', 'kopyala', 'kisayol-yardimi'] },
+  { ad: 'Hız', etkiler: ['yukleme-cizgisi', 'takilma-korumasi'] },
+] as const satisfies readonly { ad: string; etkiler: readonly Etki[] }[];
+const ETKI_SIRASI = ETKI_GRUPLARI.flatMap((g): readonly (typeof ETKI_GRUPLARI)[number]['etkiler'][number][] => g.etkiler);
 export const ETKI_ANAHTARLARI = ETKI_SIRASI.map((e) => `kabuk.etki-${e}` as const);
 export const GORUNUM_ANAHTARLARI = ['kabuk.hareket', 'kabuk.gecis-hizi', 'kabuk.acilis', 'kabuk.acilis-suresi', ...ETKI_ANAHTARLARI] as const;
 
@@ -60,6 +68,47 @@ function HareketOnizleme({ seviye, hiz, tur }: { seviye: HareketSeviyesi; hiz: G
   );
 }
 
+const hareketAzaltilmis = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+type EtkiAyari = Extract<Ayar, { tur: 'boolean' }>;
+
+// Her satırda etkinin küçük sahnesi vardır; satırın üstüne gelince ya da Dene ile oynar. Anahtar kapalıyken de oynar: ayarı değil etkiyi anlatır.
+function EtkiListesi({ ayarlar, bekliyor, durgun, degistir }: {
+  ayarlar: readonly EtkiAyari[]; bekliyor: boolean; durgun: string | null; degistir: (anahtar: string, acik: boolean) => void;
+}) {
+  const [turlar, turlariYaz] = useState<Partial<Record<Etki, number>>>({});
+  const [denenen, denenenYaz] = useState<Etki | null>(null);
+  const oynat = (etki: Etki) => { turlariYaz((t) => ({ ...t, [etki]: (t[etki] ?? 0) + 1 })); };
+  return (
+    <div className="tc-etki-liste">
+      {ETKI_GRUPLARI.map((g) => (
+        <section key={g.ad}>
+          <h3 className="tc-etki-grup">{g.ad}</h3>
+          <ul className="tc-ayarlar" aria-label={g.ad}>
+            {g.etkiler.map((etki) => {
+              const a = ayarlar.find((x) => x.anahtar === `kabuk.etki-${etki}`);
+              if (a === undefined) return null;
+              const acik = a.deger ?? true;
+              return (
+                <li key={etki} className="tc-etki-satir" data-kapali={acik ? undefined : ''} onMouseEnter={() => { oynat(etki); }}>
+                  <EtkiOnizleme etki={etki} tur={turlar[etki] ?? 0} />
+                  <div className="tc-ayar-metin">
+                    <p className="tc-ayar-baslik">{a.baslik}</p>
+                    <p className="tc-ayar-aciklama">{a.aciklama}</p>
+                  </div>
+                  <Dugme simge="play" aria-label={`Dene: ${a.baslik}`} onClick={() => { denenenYaz(etki); oynat(etki); }}>Dene</Dugme>
+                  <AcKapa etiket={a.baslik} acik={acik} disabled={bekliyor} degistir={(yeni) => { degistir(a.anahtar, yeni); }} />
+                  {durgun !== null && denenen === etki && <p className="tc-etki-neden" role="status">{durgun}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // Hareket dili ve açılış gösterisi kartlarla seçilir; seçim hemen kaydedilir ve kabuğa yansır. Yetki Sistem Ayarları'nınkidir.
 export function GorunumAyarlari() {
   const istemci = useQueryClient();
@@ -72,6 +121,7 @@ export function GorunumAyarlari() {
   const onizlemeBitti = useCallback(() => { onizlenenYaz(null); }, []);
 
   const degistir = useMutation({
+    mutationKey: AYAR_YAZMA,
     mutationFn: ({ anahtar, deger }: { anahtar: string; deger: string | number | boolean }) =>
       api.post<Ayar>(`/ayarlar/${encodeURIComponent(anahtar)}/degistir`, { deger, beklenen: gorulenDeger(istemci, anahtar) } satisfies AyarDegistirGovdesi),
     onSuccess: (guncel) => {
@@ -104,18 +154,19 @@ export function GorunumAyarlari() {
   };
   const sec = (anahtar: string, yeni: string) => { if (deger(anahtar) !== yeni) degistir.mutate({ anahtar, deger: yeni }); };
   const etkiAyarlari = ETKI_ANAHTARLARI.map((anahtar) => liste.data?.ayarlar.find((a) => a.anahtar === anahtar))
-    .filter((a): a is Extract<Ayar, { tur: 'boolean' }> => a?.tur === 'boolean');
+    .filter((a): a is EtkiAyari => a?.tur === 'boolean');
   const yenidenOynat = (seviye: string) => { oynatYaz((o) => ({ ...o, [seviye]: (o[seviye] ?? 0) + 1 })); };
+
+  const durgun = hareketAzaltilmis()
+    ? `Bu cihazda animasyonlar kapalı: hareketler ve önizlemeler burada oynamaz.${navigator.userAgent.includes('Windows') ? ' Açmak için Windows Ayarları > Erişilebilirlik > Görsel efektler > Animasyon efektleri.' : ' Cihazın ayarlarından açılır.'}`
+    : null;
+  const uyari = durgun ?? (performans ? 'Bu cihazda performans modu açık: seçim kaydedilir, ama bu cihazda hareket sade kalır ve açılış oynamaz. Önizlemeler yine çalışır.' : null);
 
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Ayarlar alınamadı.')} yenile={() => { void liste.refetch(); }} />;
   return (
     <>
-      {performans && (
-        <p className="tc-ayar-aciklama">
-          Bu cihazda performans modu açık: seçim kaydedilir, ama bu cihazda hareket sade kalır ve açılış oynamaz. Önizlemeler yine çalışır.
-        </p>
-      )}
+      {uyari !== null && <Bant ton="bilgi">{uyari}</Bant>}
       <Kart baslik="Hareket dili">
         <p className="tc-ayar-aciklama">Sayfa geçişleri, paneller ve listelerin ne kadar hareketli olduğu. Karta dokununca seçilir ve herkese uygulanır.</p>
         <div className="tc-gorunum-kartlar" role="radiogroup" aria-label="Hareket dili">
@@ -170,19 +221,9 @@ export function GorunumAyarlari() {
       </Kart>
       {etkiAyarlari.length > 0 && (
         <Kart baslik="Etkileşim">
-          <p className="tc-ayar-aciklama">Etkiler herkese uygulanır; biri kapatılınca o etki her ekranda kalkar, işin kendisi değişmez. Hareket dili Kapalı ise animasyonlu olanlar zaten oynamaz.</p>
-          <ul className="tc-ayarlar" aria-label="Etkileşim">
-            {etkiAyarlari.map((a) => (
-              <li key={a.anahtar} className="tc-ayar">
-                <div className="tc-ayar-metin">
-                  <p className="tc-ayar-baslik">{a.baslik}</p>
-                  <p className="tc-ayar-aciklama">{a.aciklama}</p>
-                </div>
-                <AcKapa etiket={a.baslik} acik={a.deger ?? true} disabled={degistir.isPending}
-                  degistir={(acik) => { degistir.mutate({ anahtar: a.anahtar, deger: acik }); }} />
-              </li>
-            ))}
-          </ul>
+          <p className="tc-ayar-aciklama">Etkiler herkese uygulanır; biri kapatılınca o etki her ekranda kalkar. Hareket dili Kapalı ise animasyonlu olanlar ekranlarda oynamaz{durgun === null ? '; Dene yine oynatır.' : '.'}</p>
+          {durgun !== null && <Bant ton="bilgi">{durgun}</Bant>}
+          <EtkiListesi ayarlar={etkiAyarlari} bekliyor={degistir.isPending} durgun={durgun} degistir={(anahtar, acik) => { degistir.mutate({ anahtar, deger: acik }); }} />
         </Kart>
       )}
       <Kart baslik="Açılış gösterisi">

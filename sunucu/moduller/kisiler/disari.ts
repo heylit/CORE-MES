@@ -1,8 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
-import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
-import { kayitIziKisileri, kayitIziKur, type KayitIziHam } from './kayit-izi.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
+import { kayitIziKisileri, kayitIziKur, kayitOnaylariKur, type KayitIziHam, type KayitOnayiHam } from './kayit-izi.ts';
 import { islemleriBirlestir } from './kurallar.ts';
 import {
   etkinKisiSecenekleri, kisiAra, kisiAdlariniBul, kisiGorevBul, kisiGorevleriniBul, kisiIslemSatirlari, kisiRolIslemSatirlari, kisininRolSatirlari, kullaniciAdindanKisiNo, rolBayrakSatirlari, rolIslemSatirlari, rolKodSatirlari,
@@ -72,7 +72,15 @@ export async function izleriEkle<T extends { id: number }>(
   const kimlikten = new Map(ham.map((h, i) => [h.id, izler[i]]));
   return satirlar.map((s) => ({ ...s, iz: kimlikten.get(s.id) }));
 }
-export type { KayitIziHam } from './kayit-izi.ts';
+// Listelerin "Onaylayan" sütunu: satır başına yürürlükteki onaylar (hangisinin yürürlükte olduğunu çağıran bilir), adlar ve vekaletler tek
+// sorguda. Yetki denetlemez: listeyi veren uç denetler.
+export async function kayitOnaylari(db: Db, satirlar: readonly (readonly KayitOnayiHam[])[]): Promise<KayitOnayi[][]> {
+  const hepsi = satirlar.flat();
+  const adlar = await kisiAdlari(db, hepsi.flatMap((h) => (h.kisiId === null ? [] : [h.kisiId])));
+  const vekaletler = await vekaletVerenleri(db, hepsi.flatMap((h) => (h.vekaletId == null ? [] : [h.vekaletId])));
+  return satirlar.map((s) => kayitOnaylariKur(s, adlar, vekaletler));
+}
+export type { KayitIziHam, KayitOnayiHam } from './kayit-izi.ts';
 export { KISI_DUZENLEMESI_SAYILMAYAN, kisiIziOkuyucusuKaydet, type KisiIziOkuyucusu } from './servis.ts';
 
 // Aktif ve girişli her kişinin işlemleri tek sorguda; kullaniciYukle ile aynı sonuç (bayraklı rol bütün kayıtlı işlemleri verir).

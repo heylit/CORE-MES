@@ -14,6 +14,7 @@ import type {
   ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
   StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, ApqpKanitVerisi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
+import { genelProjeMi, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import { ACIK_GOREVLER_DEGISTI, GENEL_PROJE_EKI, IPTAL_GEREKCE_EN_AZ, MUSTERI_FIRMASI_ZORUNLU, MUSTERI_KATEGORISI, PROJE_KODU_BICIMI, type ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { firmaKoduSecimi, numaraAl, sabitNumara } from '../ayarlar/disari.ts';
@@ -22,10 +23,10 @@ import { bildirimGonder, bildirimKapat, kararMetni, enYuksekKademeler } from '..
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kayitIzleri, kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
+import { kalemMalzemeleri, projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_ARSIVDE_DEGIL, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
-  YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
+  YENIDEN_ACILDI, GENEL_KENDILIGINDEN_ACILDI, GENEL_YENIDEN_ACILMA_NOTU, genelKapanmazIletisi, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   KAPANISTA_GOREV_DEGISTI, acikGorevDamgasi, acikGorevReddi, kapaliMi, tamamlaniyorMu, tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
   cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kendiKontroluMu, KENDI_KONTROLU, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
@@ -128,13 +129,38 @@ export async function projeAc(db: Db, kisiId: number, g: ProjeOlusturVerisi, mal
   return projeAyrintisi(db, id, maliyetGorur);
 }
 
+const yilinGenelKodu = (db: Db, kategori: ProjeKategorisi): Promise<string> => sabitNumara(db, 'projeler.proje-kodu', { ONEK: kategori }, GENEL_PROJE_EKI);
+// Yılın genel projesi: talep formunda hazır seçili gelir. Kaydı yoksa ya da kapalıysa id null'dır; ilk talep kaydedilince açılır.
+export async function genelProjeOzeti(db: Db, kategori: ProjeKategorisi): Promise<{ id: number | null; kod: string; ad: string }> {
+  const kod = await yilinGenelKodu(db, kategori);
+  const p = await sorgular.projeKodlaGetir(db, kod);
+  return { id: p?.durum === 'aktif' ? p.id : null, kod, ad: p?.ad ?? kategoriAdi(kategori) };
+}
+// Çağıranın yazmasıyla aynı işlemdedir: talep geri alınırsa açılan proje de geri alınır.
+export async function genelProjeHazirla(db: Db, kisiId: number, kategori: ProjeKategorisi): Promise<number> {
+  const kod = await yilinGenelKodu(db, kategori);
+  if (!PROJE_KODU_BICIMI.test(kod)) throw dogrulama(KOD_KALIBI_GECERSIZ, 'kategori');
+  const yeni = await sorgular.genelProjeEkle(db, { kod, ad: kategoriAdi(kategori), kategori }, kisiId);
+  if (yeni !== null) {
+    await sorgular.statuKaydiEkle(db, yeni.id, { statuId: null, metin: GENEL_KENDILIGINDEN_ACILDI, not: null }, kisiId);
+    await projeAcildiBildir(db, { projeId: yeni.id, kisiId });
+    return yeni.id;
+  }
+  const p = (await sorgular.projeKodlaGetir(db, kod))!;
+  if ((await sorgular.projeyiYenidenAc(db, p.id, kisiId)) !== null) {
+    await sorgular.statuKaydiEkle(db, p.id, { statuId: null, metin: YENIDEN_ACILDI, not: GENEL_YENIDEN_ACILMA_NOTU }, kisiId);
+    await projeDegistiBildir(db, { projeId: p.id, kisiId });
+  }
+  return p.id;
+}
+
 // 4612 a: kod ayardaki kalıptan ({YY}-{ONEK}-{SAYAC:3}). Önek müşteri projesinde firmanın kısaltması, ötekilerde kategori kodu;
 // yıllık genel projede sayaç yerine GEN yazılır ve yılda bir açılır. Numara bu işlemde alınır: kayıt geri alınırsa sıra da geri alınır.
 export async function projeKoduVer(db: Db, kategori: ProjeKategorisi, firmaId: number | null, genel = false): Promise<string> {
   const onek = projeOneki(kategori, firmaId === null ? null : await firmaKisaltmasi(db, firmaId));
   if (onek === null) throw dogrulama(MUSTERI_FIRMASI_ZORUNLU, 'firmaId');
   const kod = genel
-    ? await sabitNumara(db, 'projeler.proje-kodu', { ONEK: onek }, GENEL_PROJE_EKI)
+    ? await yilinGenelKodu(db, kategori)
     : await numaraAl(db, 'projeler.proje-kodu', { alanlar: { ONEK: onek }, varMi: (k) => sorgular.projeKoduVarMi(db, k) });
   if (!PROJE_KODU_BICIMI.test(kod)) throw dogrulama(KOD_KALIBI_GECERSIZ, 'kategori');
   if (genel && (await sorgular.projeKoduVarMi(db, kod))) throw cakisma(genelVarIletisi(kod));
@@ -147,6 +173,9 @@ export async function projeDuzenle(db: Db, kisiId: number, id: number, g: ProjeG
   // Satır kilitlenir: eşzamanlı düzenlemede firma denetimi güncel bağa göre yapılır.
   const mevcut = await sorgular.projeFirmasi(db, id);
   if (mevcut === null) throw bulunamadi(PROJE_YOK);
+  if (mevcut.durum === 'aktif' && g.durum !== 'aktif' && genelProjeMi(mevcut) && mevcut.kod === await yilinGenelKodu(db, mevcut.kategori)) {
+    throw dogrulama(genelKapanmazIletisi(mevcut.kod), 'durum');
+  }
   const tamamlaniyor = tamamlaniyorMu(mevcut.durum, g.durum);
   if (tamamlaniyor) {
     const acik = acikGorevReddi(acikGorevler.length, g.acikGorevIptalGerekcesi, IPTAL_GEREKCE_EN_AZ);
@@ -702,7 +731,7 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
   if (bitiren !== null) {
     await bildirimGonder(db, {
-      tur: 'projeler.gorev-onaylandi', kayitNo: null, baslik: 'Proje görevin onaylandı', metin: mevcut.ad, yol: '/proje-gorevlerim',
+      tur: 'projeler.gorev-onaylandi', kayitNo: null, baslik: 'Proje görevin onaylandı', metin: mevcut.ad, ...gorevYollari(gorevId),
       kaynakKimlik: `gorev-${String(gorevId)}`, kisiler: [bitiren], haric: k.kisiId,
     });
   }
@@ -965,6 +994,10 @@ export async function gorevlerim(db: Db, kullanici: Kullanici): Promise<Gorevler
 const projesi = (db: Db, id: number | null) => (id === null ? Promise.resolve(null) : sorgular.projeGetir(db, id));
 export const PROJESIZ_DUZENLENMEZ = 'Toplantı ve PFMEA görevi proje yönetiminde düzenlenmez; doğduğu aksiyondan izlenir.';
 
+// Görevi yalnız görevin kişileri görür: ek alıcıya liste açılır. Projenin görevleri tek bildirimle atanınca da açılacak tek görev yoktur.
+const gorevYollari = (gorevId: number | null): { yol: '/proje-gorevlerim'; kayittakiYol?: `/${string}` } =>
+  ({ yol: '/proje-gorevlerim', ...(gorevId === null ? {} : { kayittakiYol: `/proje-gorevlerim/${String(gorevId)}` }) });
+
 // Atama bildirimi: kişiye atanan görevde kişi, role açılan görevde roldeki kişiler. Metinde görev adı yoktur (3269 V10).
 // 3478: tek görevin ataması görevin kaynağıyla yazılır (iptalde kapanır, ikinci görev öncekinin altında kaybolmaz); toplu açılış
 // (şablon, dağıtım, hazırlık) projenin kaynağıyla tek zil olur.
@@ -978,7 +1011,8 @@ export async function atamaBildir(
   if (alicilar.length === 0) return;
   const proje = await projesi(db, projeId);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Sana proje görevi var', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Sana proje görevi var', metin: proje?.kod ?? null,
+    ...gorevYollari(gorevId),
     kaynakKimlik: atamaKaynagi(gorevId !== null ? { gorevId } : { projeId: projeId ?? 0 }), kisiler: alicilar, yalnizKisiler: true, haric, alanlar: olayAlanlari('projeler.gorev-atandi', { proje: proje?.kod ?? null }),
   });
 }
@@ -993,7 +1027,7 @@ async function kontrolBildir(db: Db, g: GorevSatiri, bitiren: number): Promise<v
   if (alicilar.length === 0) return;
   const proje = await projesi(db, g.proje_id);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-kontrol-bekliyor', kayitNo: null, baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-kontrol-bekliyor', kayitNo: null, baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, ...gorevYollari(g.id),
     kaynakKimlik: String(g.id), kisiler: alicilar, yalnizKisiler: true, haric: bitiren, alanlar: olayAlanlari('projeler.gorev-kontrol-bekliyor', { proje: proje?.kod ?? null }),
   });
 }
@@ -1188,9 +1222,11 @@ async function acilisSablonu(db: Db, sablonId: number | null | undefined): Promi
 // siparisId ana (açılış) siparişidir; siparisIdleri ana önde bütün bağlı siparişler (4020 c).
 export interface ProjeOzeti {
   id: number; kod: string; ad: string; durum: ProjeDurumu; firmaId: number | null; firmaKodu: string | null; siparisId: number | null; siparisIdleri: number[];
+  // Yıllık genel proje (26-URT-GEN).
+  genel: boolean;
 }
 const ozetle = (s: ProjeSatiri): ProjeOzeti => ({
-  id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, siparisId: s.siparis_id, siparisIdleri: s.siparis_idleri,
+  id: s.id, kod: s.kod, ad: s.ad, durum: s.durum, firmaId: s.firma_id, firmaKodu: s.firma_kodu, siparisId: s.siparis_id, siparisIdleri: s.siparis_idleri, genel: genelProjeMi(s),
 });
 
 // Bütçe (198 a) yalnız tek proje okumasında gelir; yetki çağıran uçtadır ve tutarı gösteren uç `finans.maliyet-oku` ister (180).
@@ -1217,6 +1253,16 @@ export async function projeSecenekleri(
   db: Db, secenek: { yalnizAktif?: boolean; firmaId?: number } = {},
 ): Promise<ProjeOzeti[]> {
   return (await sorgular.projeSecenekleri(db, { yalnizAktif: secenek.yalnizAktif ?? true, firmaId: secenek.firmaId ?? null })).map(ozetle);
+}
+
+// 5441: projelerin siparişlerindeki malzeme kartları; malzemesi olmayan proje haritada yoktur.
+export async function projeSiparisMalzemeleri(db: Db, projeler: readonly Pick<ProjeOzeti, 'id' | 'siparisIdleri'>[]): Promise<Map<number, number[]>> {
+  if (projeler.length === 0) return new Map();
+  const kalemler = await kalemMalzemeleri(db, projeler.flatMap((p) => p.siparisIdleri), projeler.map((p) => p.id));
+  return new Map(projeler.flatMap((p) => {
+    const l = kalemler.filter((k) => (k.projeId === null ? p.siparisIdleri.includes(k.siparisId) : k.projeId === p.id));
+    return l.length === 0 ? [] : [[p.id, [...new Set(l.map((k) => k.malzemeNo))]] as const];
+  }));
 }
 
 // kisiAdlari kalıbı: tek sorgu; boş dizide sorgu yok; olmayan kimlik haritada yok.

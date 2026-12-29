@@ -45,7 +45,7 @@ function kur(kipler: Record<string, string> | null, target: number, talimat: unk
     }
     if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: false }), { status: 200 });
     if (a.endsWith('/uretim-emirleri/79/talimat-atlama')) { atlama.push(JSON.parse(String(istek?.body))); return new Response(JSON.stringify({ kayitId: 1 }), { status: 200 }); }
-    if (/\/uretim-emirleri\/79$/.test(a)) return new Response(JSON.stringify({ adimlar: talimat }), { status: 200 });
+    if (/\/uretim-emirleri\/79(\?isEmriId=\d+)?$/.test(a)) return new Response(JSON.stringify({ adimlar: talimat }), { status: 200 });
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');
@@ -197,8 +197,44 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('ORN aparatı bağla'); }, { timeout: 10000 });
     await baslat(istekler);
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
-    await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
+    await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1], isEmriId: 790 }]); }, { timeout: 10000 });
   }, 40000);
+
+  // 5428: emrin sıradaki operasyonu değişince ekrandaki işin talimatı değişmez. Sahte sunucu, iş emri göndermeyen isteğe gerçeği gibi
+  // sıradaki operasyonun maddelerini verir.
+  it('operasyon bitince ekranda kendi maddeleri kalır; sonraki operasyonunki ne listede ne "Şimdi"de, sayfa yenilenince de', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec', [TALIMAT]: 'sor' }, 20);
+    const biten = [{ ...adim(1, 'ORN aparatı bağla', 'on_hazirlik'), tamam: true }, { ...adim(2, 'ORN talaşı temizle', 'bitis'), tamam: true }];
+    const sonraki = [adim(3, 'ORN kutula', 'on_hazirlik'), adim(4, 'ORN etiketle', 'bitis')];
+    const istenen: string[] = [];
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const m = /\/uretim-emirleri\/79(?:\?isEmriId=(\d+))?$/.exec(String(adres));
+      if (m === null) return asil(adres, istek);
+      istenen.push(m[1] ?? 'yok');
+      const bitti = olaylar(istekler).some((e) => e.state === 'done');
+      return new Response(JSON.stringify({ adimlar: m[1] === '790' || (m[1] === undefined && !bitti) ? biten : sonraki }), { status: 200 });
+    });
+    const denetle = async (acikMadde: string) => {
+      const akis = within(await screen.findByRole('navigation', { name: /^İşin adımları: / }, { timeout: 10000 }));
+      fireEvent.click(await akis.findByRole('button', { name: /^Hazırlık/ }, { timeout: 10000 }));
+      expect(await screen.findByText(acikMadde, undefined, { timeout: 10000 })).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/ORN kutula|ORN etiketle/);
+      expect(screen.getAllByRole('button', { name: /işareti kaldır/ }).length).toBeGreaterThan(0);
+    };
+    await baslat(istekler);
+    await bitir();
+    await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => { expect(olaylar(istekler).at(-1)?.state).toBe('done'); }, { timeout: 10000 });
+    await denetle('ORN talaşı temizle');
+    cleanup();
+    arkonAc('/uretim-terminali');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
+    // Sahte sunucu işin sonucunu saklamaz: yenilenen ekranda iş başlamamış görünür, "Başlamadan önce" grubu açıktır.
+    await denetle('ORN aparatı bağla');
+    expect(new Set(istenen)).toEqual(new Set(['790']));
+  }, 60000);
 
   it('Durdur: pencerede "Yine de başlat" yok, iş başlamaz', async () => {
     const { istekler, atlama } = kur({ [TALIMAT]: 'durdur' }, 20, ONCE);
@@ -230,7 +266,7 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'İşi başlat' }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
-    expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]);
+    expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1], isEmriId: 790 }]);
   }, 40000);
 
   it('Gerekçeyle geç: bitirirken eksik "Bitince" maddesi gerekçe ister (talimat-eksigi, bitir)', async () => {
@@ -269,7 +305,7 @@ describe('4755 işlenecek parçası kalmayan iş', () => {
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '1' } });
     expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(g.getByText(/Sağlam en çok 0/)).toBeTruthy();
+    expect(g.getByText(/en çok 0/)).toBeTruthy();
     const d = await duzeltmeAc();
     tuslaYaz(d, '1');
     expect(d.getByRole('status').textContent).not.toContain('1');
@@ -385,18 +421,16 @@ describe('4694 toplu girişteki hatalının lotu', () => {
   it('toplu girişteki hatalının lotu belli değilse Hatalı parça penceresi girilen neden ve adetle açılır', async () => {
     const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 20);
     const hatali = lotSoranUc();
-    const gorunur: (string | null)[] = [];
-    Element.prototype.scrollIntoView = function kaydir(this: Element) { gorunur.push(this.textContent); };
     await baslat(istekler);
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
     const lotlu = await hataliPenceresi();
     expect((within(lotlu).getByLabelText('Hatalı adet') as HTMLInputElement).value).toBe('3');
-    expect(within(lotlu).getByRole('radio', { name: /Takım kırılması/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(lotlu).getByRole('alert').textContent).toMatch(/Hatalı parça hangi lottan\?.*Takım kırılması/);
     expect(within(lotlu).getByRole('radio', { name: /ORN-L-7/ })).toBeTruthy();
-    expect(gorunur).toContainEqual(expect.stringContaining('Hatalı parça hangi lottan?'));
     expect(hatali).toHaveLength(1);
     expect(gecisler).toEqual([]);
   }, 60000);
@@ -409,7 +443,8 @@ describe('4694 toplu girişteki hatalının lotu', () => {
     await baslat(istekler);
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => { expect(hatali).toHaveLength(1); }, { timeout: 10000 });
     (window as EmirSecimiPenceresi).__tmiIsSec = 810;
@@ -605,7 +640,7 @@ describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () =>
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
     expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(g.getByText(/Sağlam en çok 2/)).toBeTruthy();
+    expect(g.getByText(/en çok 2$/)).toBeTruthy();
   }, 40000);
 
   // 4695: aşan toplu giriş önce söyler ve kalanı önerir; ikinci Kaydet yazar.
@@ -906,7 +941,8 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     const g = await topluGrup();
     fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: saglam } });
     fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: hurda } });
-    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: 'Hatalı nedenini seç' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
   };
   const nedenYaz = (p: HTMLElement, metin: string) => { fireEvent.change(within(p).getByLabelText(/^Neden/), { target: { value: metin } }); };

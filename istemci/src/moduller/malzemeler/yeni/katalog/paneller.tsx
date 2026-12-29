@@ -38,7 +38,7 @@ export function onayBilgisi(x: KartKaydi, b: KuralBaglami): string {
 }
 
 // Neden kutusu: red için zorunlu, pasife alma için isteğe bağlı (prototip).
-function NedenKutusu({ red, mesgul, gonder }: { red: boolean; mesgul: boolean; gonder: (neden: string) => void }) {
+export function NedenKutusu({ red, mesgul, gonder }: { red: boolean; mesgul: boolean; gonder: (neden: string) => void }) {
   const [neden, nedenYaz] = useState('');
   const [hata, hataYaz] = useState<string | undefined>();
   return (
@@ -59,10 +59,11 @@ function NedenKutusu({ red, mesgul, gonder }: { red: boolean; mesgul: boolean; g
   );
 }
 
+// Aktif kartta yapılacak onay işi yoktur: sayfa paneli o zaman çizmez, "Pasife al" sayfanın menüsündedir.
 export function OnayPaneli({ x, yetki, b, mesgul, islem }: {
   x: KartKaydi; yetki: MalzemeYetkisi; b: KuralBaglami; mesgul: boolean; islem: (i: OnayIslemi, neden?: string) => void;
 }) {
-  const [neden, nedenYaz] = useState<'reddet' | 'pasif' | null>(null);
+  const [neden, nedenYaz] = useState<'reddet' | null>(null);
   const k = K.onayDurum(x, b);
   const yetkili = K.onayYetkili(x, b);
   return (
@@ -85,13 +86,12 @@ export function OnayPaneli({ x, yetki, b, mesgul, islem }: {
               </span>
             )}
             {k === 'taslak' && <Dugme tur="birincil" yukleniyor={mesgul} onClick={() => islem('gonder')}>{b.genel.onayAkisi ? 'Onaya gönder' : 'Aktifleştir'}</Dugme>}
-            {k === 'aktif' && yetki.onayla && <Dugme onClick={() => nedenYaz('pasif')}>Pasife al</Dugme>}
             {/* Onay akışı açıkken pasiften dönen kart onaydan geçer (MKK-4); düğme sonucu söyler. */}
             {k === 'pasif' && yetki.onayla && <Dugme yukleniyor={mesgul} onClick={() => islem('aktif')}>{b.genel.onayAkisi ? 'Yeniden onaya gönder' : 'Yeniden aktifleştir'}</Dugme>}
           </span>
         )}
       </div>
-      {neden && <NedenKutusu red={neden === 'reddet'} mesgul={mesgul} gonder={(n) => { islem(neden, n); nedenYaz(null); }} />}
+      {neden && <NedenKutusu red mesgul={mesgul} gonder={(n) => { islem(neden, n); nedenYaz(null); }} />}
     </section>
   );
 }

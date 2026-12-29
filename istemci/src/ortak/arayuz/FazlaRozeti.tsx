@@ -70,7 +70,7 @@ function SevkHareketi({ h, sevk, siparisNo, acilir }: { h: FazlaHareketi; sevk: 
     <li>
       <div className="tc-fazla-hareket">
         <strong>{sayi(h.miktar)} {h.birim}</strong>
-        <span>{[sevk.is === null ? 'Firma alır' : `${tarihMetni(sevk.is.tarih)} sevki`, durum].join(', ')}</span>
+        <span>{[sevk.is === null ? (sevk.bizimArac === true ? 'Bizim araç' : 'Firma alır') : `${tarihMetni(sevk.is.tarih)} sevki`, durum].join(', ')}</span>
         {acilir && siparisNo !== null && <Link to={`/sevkiyat/tum-isler?ara=${encodeURIComponent(sevk.emirNo ?? siparisNo)}&gorunum=sevkiyat`}>Sevk işini aç</Link>}
       </div>
       <p className="tc-fazla-not">{[sevk.teslim !== null && `Teslim ${sevk.teslim}`, sevk.emirNo !== null && `Emir ${sevk.emirNo}`, tarihSaatMetni(h.zaman), h.kisiAd].filter(Boolean).join(' · ')}</p>

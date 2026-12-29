@@ -96,12 +96,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('M2 Katalog: liste ve arama', () => {
   // 4654: Logo araması kendiliğindendir (aşağıda); başlıkta ayrı "Logo'da da ara" düğmesi yoktur.
-  test('4715: üstte yalnız arama, QR ve Yeni malzeme; birim ve aktarma "Diğer" içinde; açıklama, kayıt yeri notu ve Logo düğmesi yok', async () => {
+  test('4715, 5370: üstte yalnız arama, QR, Yeni malzeme ve Toplu ekle; birim ve aktarma "Diğer" içinde; açıklama, kayıt yeri notu ve Logo düğmesi yok', async () => {
     kur(YAZAN);
     yeniEkranAc(KOK);
     await screen.findByText('HM-MET-C45-0001');
     const ust = screen.getByRole('searchbox', { name: 'Katalogda ara' }).closest<HTMLElement>('.tc-mk-ust')!;
-    expect(within(ust).getAllByRole('button').map((d) => d.getAttribute('aria-label') ?? d.textContent?.trim())).toEqual(['QR okut', 'Yeni malzeme']);
+    expect(within(ust).getAllByRole('button').map((d) => d.getAttribute('aria-label') ?? d.textContent?.trim())).toEqual(['QR okut', 'Yeni malzeme', 'Toplu ekle']);
     expect(screen.getByText('2 kart', { selector: '.tc-mk-sayac' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Birim sistemi' })).toBeNull();
     const diger = digerAc();
@@ -112,6 +112,17 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(screen.queryByRole('button', { name: "Logo'da da ara" })).toBeNull();
     fireEvent.change(within(ust).getByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'C45' } });
     await waitFor(() => { expect(screen.getByText('1 / 2 kart')).toBeTruthy(); });
+  });
+
+  test('5370: telefonda "Toplu ekle" üst satırda değil "Diğer" panelindedir', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      kur(YAZAN);
+      yeniEkranAc(KOK);
+      await screen.findAllByText('HM-MET-C45-0001');
+      expect(screen.queryByRole('button', { name: 'Toplu ekle' })).toBeNull();
+      expect(within(digerAc()).getByRole('button', { name: 'Toplu ekle' })).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   test('kartlar listelenir, iptal kart listede yoktur; sayaç kart sayısını yazar', async () => {
@@ -225,10 +236,9 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     const p = within(await kartiAc('HM-MET-C45-0001'));
     expect(screen.getByTestId('adres').textContent).toMatch(/^\/malzemeler\/kart\/./);
     expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
-    // 4364: Kopyala menüden başlığa çıktı.
-    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
-    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı.
-    expect(menudekiler()).toEqual(["Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
+    // 4520 a: malzeme şablonu yok, "Şablon yap" kalktı. 5369: Kopyala ve Pasife al menüdedir.
+    expect(p.queryByRole('button', { name: 'Kopyala' })).toBeNull();
+    expect(menudekiler()).toEqual(['Kopyala', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Pasife al', 'Sil']);
   });
 
   test('Sil yazana her durumdaki kartta görünür (2114-1 a); kullanımı ve kimin sileceğini sunucu denetler', async () => {
@@ -270,6 +280,11 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     yeniEkranAc(`${KOK}?no=12`);
     await sayfa();
     expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/m2');
+    expect(screen.getByTestId('arama').textContent).toBe('');
+    cleanup();
+    yeniEkranAc(`${KOK}?no=12&sekme=dosyalar`);
+    await sayfa();
+    expect([screen.getByTestId('adres').textContent, screen.getByTestId('arama').textContent]).toEqual(['/malzemeler/kart/m2', '?sekme=dosyalar']);
     cleanup();
     kur(OKUYAN, kartlar(satir('m2', 12, onayda('m2', 'HM-B', 3))));
     yeniEkranAc(`${KOK}?no=1`);
@@ -369,7 +384,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     yeniEkranAc(`${KOK}/kart/m1`);
     let p = within(await sayfa());
     expect(p.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
+    expect(menudekiler()).toContain('Kopyala');
     cleanup();
     kur(YONETICI, kartlar(satir('m1', 1, pasif('m1', 'HM-P'))));
     yeniEkranAc(`${KOK}/kart/m1`);
@@ -537,6 +552,38 @@ describe('M2 Katalog: etiket, saha ve seçim', () => {
     expect(await screen.findByRole('dialog', { name: 'Karşılaştırma' })).toBeTruthy();
   });
 
+  test('5370: seçimde yalnız taslaklar topluca onaya gider, gitmeyen seçili kalır; okuyanda ve onay akışı kapalıyken düğme yok; e-posta bağlantısı onay bekleyenleri açar', async () => {
+    const taslak = (id: string, kod: string) => { const k = ornekKayit(id, kod, `Taslak ${id}`); return { ...k, onay: { durum: 'taslak' } }; };
+    const liste = kartlar(satir('m1', 1, taslak('m1', 'HM-A')), satir('m2', 2, taslak('m2', 'HM-B')), satir('m3', 3, onayda('m3', 'HM-C', 3)));
+    const gonderimler: { kimlik: string }[][] = [];
+    kur(YAZAN, { ...liste, 'POST /malzeme-katalogu-kartlari/onaya-gonder': (g) => {
+      gonderimler.push((g as { kartlar: { kimlik: string }[] }).kartlar);
+      return json(200, { kartlar: [{ kimlik: 'm1', stok_kodu: 'HM-A', gonderildi: true, neden: null }, { kimlik: 'm2', stok_kodu: 'HM-B', gonderildi: false, neden: 'Kart zaten onaylı.' }] });
+    } });
+    yeniEkranAc(KOK);
+    for (const kod of ['HM-A', 'HM-B', 'HM-C']) fireEvent.click(await screen.findByRole('checkbox', { name: `${kod} seç` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder (2)' }));
+    expect(await screen.findByText('1 kart onaya gönderildi.')).toBeTruthy();
+    expect(screen.getByText('1 kart gönderilemedi. HM-B: Kart zaten onaylı.')).toBeTruthy();
+    expect(gonderimler.map((l) => l.map((k) => k.kimlik))).toEqual([['m1', 'm2']]);
+    expect(screen.getByText('1 kayıt seçili')).toBeTruthy();
+    cleanup();
+    kur(OKUYAN, liste);
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+    cleanup();
+    kur(YAZAN, { ...liste, 'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, genel: { ...ORNEK_AYAR.genel, onayAkisi: false } }) });
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    expect(screen.queryByRole('button', { name: /Onaya gönder/ })).toBeNull();
+    cleanup();
+    kur(YONETICI, liste);
+    yeniEkranAc(`${KOK}?onay=bekleyen`);
+    expect(await screen.findByText('1 / 3 kart')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'HM-C seç' })).toBeTruthy();
+  });
+
   test('4364: tek kart seçiliyken Kopyala kopya açılışına gider; iki seçimde ve okuyanda yok', async () => {
     const liste = kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3)), satir('m2', 2, ornekKayit('m2', 'HM-B', 'Aktif çubuk')));
     kur(OKUYAN, liste);
@@ -622,7 +669,7 @@ describe('4520 a: sade katalog tablosu', () => {
     satir('y1', 3, ym('y1', 'YM-SDE-00003')),
   );
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
-  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Ölçü'];
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Kalite', 'Ölçü', 'Onay'];
   // 4715: Form adda yazılıdır; stok sütununun yeri ondan gelir.
   const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 
@@ -647,10 +694,26 @@ describe('4520 a: sade katalog tablosu', () => {
     await screen.findByText('HM-IZ-00001');
     expect(within(tablo()).getByTitle('Düzenleyen: ORN Düzenleyen, 20.10.2026 09:00')).toBeTruthy();
     const adlar = within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
-    expect(adlar.at(-1)).toBe('Açan / düzenleyen');
+    expect(adlar.slice(-3)).toEqual(['Açan / düzenleyen', 'Onay', 'Onaylayan']);
     const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
     fireEvent.click(within(tablo()).getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
     expect(kodlar()).toEqual(['HM-IZ-00002', 'HM-IZ-00001']);
+  });
+
+  test('5047: Onaylayan ada göre iki yönde sıralanır, onaysız kart hep sondadır', async () => {
+    const onayli = (kimlik: string, no: number, kod: string, ad: string | null) => ({
+      ...satir(kimlik, no, ornekKayit(kimlik, kod, `Deneme ${kimlik}`)), onaylar: ad === null ? [] : [{ ad, zaman: '2026-10-20T09:00:00+03:00', vekaleten: null, ne: null }],
+    });
+    kur(OKUYAN, kartlar(onayli('m1', 1, 'HM-ON-00001', null), onayli('m2', 2, 'HM-ON-00002', 'ORN Zeki'), onayli('m3', 3, 'HM-ON-00003', 'ORN Ali')));
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-ON-00001');
+    const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
+    const baslik = () => within(tablo()).getByRole('button', { name: /^Onaylayan(?! sütunu)/ });
+    fireEvent.click(baslik());
+    expect(kodlar()).toEqual(['HM-ON-00003', 'HM-ON-00002', 'HM-ON-00001']);
+    fireEvent.click(baslik());
+    expect(kodlar()).toEqual(['HM-ON-00002', 'HM-ON-00003', 'HM-ON-00001']);
+    expect(within(tablo()).getByText('ORN Zeki')).toBeTruthy();
   });
 
   test('kayıtlı kişisel gruplama ve sütun tercihi korunur', async () => {

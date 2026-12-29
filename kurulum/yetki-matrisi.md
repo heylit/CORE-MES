@@ -187,7 +187,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
-| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
+| `genel_mudur` | Genel Müdür | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` `denetim-hazirlik.plan-onayla` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` `denetim-hazirlik.yaz` |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.denetim-hazirlik` | `denetim-hazirlik.oku` |
@@ -383,8 +383,8 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
 | `mudur` | Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite-yonetim` |
-| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-genel-mudur` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` |
+| `genel_mudur` | Genel Müdür | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.kurul-genel-mudur` `kalite-merkezi.denetim-dofu-kapat` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.onayla` `kalite-merkezi.denetim-dofu-kapat` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.kurul-uretim` |
 | `kalite` | Kalite | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` `kalite-merkezi.yaz` `kalite-merkezi.onayla` `kalite-merkezi.kurul-kalite` `kalite-merkezi.tedarikci-gor` `kalite-merkezi.tedarikci-onayla` |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.kalite-merkezi` | `kalite-merkezi.oku` |
@@ -437,7 +437,7 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
-### Malzeme 360 (`malzeme-izi`)
+### Malzeme kartı: gelecek ve partiler (`malzeme-izi`)
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
@@ -577,7 +577,6 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `kalite` | Kalite | `sayfa.ortak-dosyalar` | - |
 | `cam` | CAM | `sayfa.ortak-dosyalar` | - |
 | `proses_muhendisi` | Proses Mühendisi | `sayfa.ortak-dosyalar` | - |
-| `operator` | Operatör | `sayfa.ortak-dosyalar` | - |
 | `markalama_gorevlisi` | Markalama Görevlisi | `sayfa.ortak-dosyalar` | - |
 | `bakim` | Bakım | `sayfa.ortak-dosyalar` | - |
 | `satin_alma` | Satın Alma | `sayfa.ortak-dosyalar` | - |
@@ -748,8 +747,9 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `mudur` | Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.on-talep` |
 | `genel_mudur` | Genel Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` `satin-alma.planlama-onayi` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` `satin-alma.yaz` `satin-alma.on-talep` |
+| `takimhane_operatoru` | Takımhane Operatörü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
 | `kalite` | Kalite | `sayfa.taleplerim` `sayfa.tedarikci-degerlendirme` | `satin-alma.talep-ac` |
@@ -985,7 +985,8 @@ Tabloda hiçbir rolde geçmeyen kayıtlı işlem de yalnız yöneticidedir.
 - Firma kartı finans rakamlarından ayrı açılır ve Müşteriler ve Tedarikçiler sayfasındadır (kart #1164): satın alma ve planlama firma kartını okur ve yazar, rakam görmez (`finans.oku` yok);
   depo firma kartını yalnız okur ve finans sayfası almaz.
 - Satın alma talebini satın almacı yürütür, tedarikçi ve ayarları yazar; onay (`satin-alma.onayla` `satin-alma.oneri-gonder`) yalnız müdür ve Satın Alma Müdürü'ndedir (2177-1), muhasebe yalnız okur.
-  Talep açmayı (`satin-alma.talep-ac`) üretimdeki roller, İnsan Kaynakları ve İdari İşler de alır (ana sayfa kartı); operatör almaz.
+  Talep açmayı (`satin-alma.talep-ac`) üretimdeki roller, İnsan Kaynakları, İdari İşler ve Takımhane Operatörü de alır (ana sayfa kartı); operatör almaz.
+  Talebin 1. onayını (`satin-alma.planlama-onayi`) yalnız Planlama Müdürü verir.
   Talep açan her rol Planlama altındaki Taleplerim sayfasını (`sayfa.taleplerim`) da görür.
 - Sevkiyat (kart #598): planlama iş ve plan yazar; depo ve Sevkiyat rolü ayrıca planı onaylar, nokta ve araç tanımlar; Sevkiyat rolü
   depo ile eş olarak stok sayfasını da açar; öbür roller sevkiyatı okur.

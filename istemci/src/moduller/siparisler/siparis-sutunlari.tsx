@@ -3,7 +3,7 @@ import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisListeKalemi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LogoRozetHucresi, Rozet, kaynakSutunu, type LogoRozetBilgisi, type Sutun, logoRozetAdi } from '../../ortak/arayuz/index.ts';
+import { LogoRozetHucresi, Rozet, kayitIziSutunu, kaynakSutunu, onaylayanSutunu, type LogoRozetBilgisi, type Sutun, logoRozetAdi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
@@ -116,6 +116,9 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
   )),
   csv: (s) => (s.arsiv === null ? '' : `${s.arsiv.kisi ?? '—'} · ${zamanMetni(s.arsiv.an)}`),
 };
+
+const IZ_SUTUNU: Sutun<Siparis> = { ...kayitIziSutunu<Siparis>((s) => s.iz), sirala: true };
+const ONAYLAYAN: Sutun<Siparis> = { ...onaylayanSutunu<Siparis>((s) => s.onaylar), sirala: true };
 
 const eksikMetni = (s: Siparis): string => eksikHucreMetni(s.eksik) ?? '';
 const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
@@ -259,7 +262,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
       },
     };
   };
-  const [no, ...oteki] = [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : [])].map(birlesik);
+  const [no, ...oteki] = [...temel, logoSutunu, ...(arsivde ? [ARSIV_SUTUNU] : []), IZ_SUTUNU, ONAYLAYAN].map(birlesik);
   const kaynak = { ...kaynakSutunu<Satir>((s) => (kalemSatiriMi(s) ? null : s.kaynak === 'logo' || s.logodanAlindi === true ? 'logo' : 'core')), sirala: true };
   const bas = [no, ...(fazlada ? oteki.filter((s) => s.anahtar === 'fazla') : []), kaynak].filter((s) => s !== undefined);
   return [...bas, ...oteki.filter((s) => !bas.includes(s)), pdf];

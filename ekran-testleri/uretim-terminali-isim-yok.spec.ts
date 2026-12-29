@@ -19,7 +19,7 @@ for (const buyuk of [false, true]) test(`İşim listede yok: tuş listenin altı
   expect((await tus.boundingBox())!.height).toBeGreaterThanOrEqual(DOKUNMA);
   // Tuş hiçbir iş kartının üstüne binmez.
   const ust = (await tus.boundingBox())!.y;
-  for (const alt of await page.locator('.tc-ay1-is').evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => { const k = e.closest('.tc-ay1-kuyruk-liste')!.getBoundingClientRect(); return Math.min(e.getBoundingClientRect().bottom, getComputedStyle(e.closest('.tc-ay1-kuyruk-liste')!).overflowY === 'auto' ? k.bottom : Infinity); }))) expect(alt).toBeLessThanOrEqual(ust);
+  for (const alt of await page.locator('.tc-sk').evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => { const k = e.closest('.tc-ay1-kuyruk-liste')!.getBoundingClientRect(); return Math.min(e.getBoundingClientRect().bottom, getComputedStyle(e.closest('.tc-ay1-kuyruk-liste')!).overflowY === 'auto' ? k.bottom : Infinity); }))) expect(alt).toBeLessThanOrEqual(ust);
   await tus.click();
   const p = page.getByRole('dialog', { name: 'İşim listede yok' });
   await p.getByRole('textbox').fill('ORN-YOK-1');

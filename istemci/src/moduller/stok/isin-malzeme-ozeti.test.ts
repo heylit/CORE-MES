@@ -27,6 +27,10 @@ describe('işin malzeme özeti (5114)', () => {
     ] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => [p.satir, p.adet])).toEqual([[2, 5], [1, 4], [1, 5], [2, 13], [2, 9]]);
   });
+  it('5440: depoda biten parça ne teslim bekler ne yeri belirsizdir', () => {
+    const o = ozet({ cikan: [satir({ sonraki: null, sonrakiYok: 'son-adim', depoda: { sevkiyatAlani: true } })] });
+    expect([o.hazir, o.belirsiz, o.depoda].map((p) => p.adet ?? p.satir)).toEqual([0, 0, 3]);
+  });
   it('teslim alınıp burada duran girdi ve sıfırlanmış satır üretilen parça değildir', () => {
     const o = ozet({ cikan: [satir({ koken: 'teslim' }), satir({ miktar: '0.000' })] });
     expect([o.hazir, o.fason, o.burada, o.belirsiz, o.kalite].map((p) => p.satir)).toEqual([0, 0, 0, 0, 0]);
@@ -52,7 +56,7 @@ describe('işin malzeme özeti (5114)', () => {
     ['aynı malzeme ama başka emrin', [{ bekleyen: [{ ...bekleyen(8, '5.000'), uretimEmriId: 43 }] }, [onceki({ istasyonda: '0.000' })]], { satir: 0, adet: 0 }],
   ])('önceki istasyonda bekleyen yalnız alınacaksa gelendir: %s', (_ad, [d, m], gelen) => {
     expect(ozet(d, m).gelen).toEqual(gelen);
-    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [] });
+    const g = isimKur({ istasyonId: 7, uretimEmriId: 42, opNo: 10, isler: isler(m ?? []).isler, gelenler: [], gelecek: d!.bekleyen as never, sepet: { emirler: [], satirlar: [] }, gonderdiklerim: [], simdi: 0 });
     const cekilen = malzemeIsleri(g).filter((x) => x.eylem === 'cek').flatMap((x) => x.parcalar);
     expect(cekilen.length).toBe(gelen.satir - (d!.yolda?.length ?? 0));
   });
@@ -73,6 +77,16 @@ describe('işin malzeme özeti (5114)', () => {
     const d = { istasyon: { id: 7, kod: 'IST-7', ad: 'x' }, gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } as unknown as IstasyonSepetleriCevabi;
     const oku = (opNo: number | null) => { const o = isinMalzemeOzeti(c, d, 7, 42, opNo, null); return [o.girdi, o.elde, o.eksik, o.bekleyen]; };
     expect([oku(10), oku(20), oku(null)]).toEqual([[1, 30, 0, null], [1, 0, 30, 'istendi'], [2, 30, 0, 'istendi']]);
+  });
+  // 5340: işin bu istasyonda iki adımı varsa OP10'un parçası OP20'nin girdisidir, teslim edeceği parça değildir.
+  it('aynı istasyonda iki adım: teslim edilecek parça yalnız ekrandaki adımın; önceki adımdan gelen hangi adımdan geldiğini söyler', () => {
+    const d = { istasyon: { id: 7, kod: 'IST-7', ad: 'x' }, gelen: { bekleyen: [], yolda: [] }, edilen: [], cikan: [
+      satir({ miktar: '4.000', uretenOpNo: 10, sonraki: null, sonrakiYok: 'ayni-istasyon', sonrakiAdim: { opNo: 20, ad: 'x' } }),
+      satir({ miktar: '3.000', uretenOpNo: 20 }), satir({ miktar: '2.000', sonraki: null, sonrakiYok: 'son-adim' }),
+    ] } as unknown as IstasyonSepetleriCevabi;
+    const oku = (opNo: number | null) => { const o = isinMalzemeOzeti(isler([girdi()]), d, 7, 42, opNo, 'ORN-PRC'); return [o.hazir.adet, o.burada.adet, o.elden]; };
+    // Üreteni bilinmeyen satır her adımda sayılır: üretilen parça "yok" diye yazılmaz.
+    expect([oku(10), oku(20), oku(30), oku(null)]).toEqual([[2, 4, null], [5, 0, 10], [2, 0, null], [5, 4, null]]);
   });
   it('istenmemiş eksik varken "istendi" denmez; hepsi istenmişse istendi, hepsi yoldaysa yolda', () => {
     const eksik = girdi({ istasyonda: '0.000' }), istek = { id: 5, no: 'MI-5', durum: 'acik', yoldaTeslim: null };

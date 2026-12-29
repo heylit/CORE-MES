@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { Islem } from '#paylasilan/islemler.ts';
+import { kapananForm, kapananFormMetni, type KapananForm } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { CokSatir, Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -9,6 +12,7 @@ import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
+import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { trd } from '../bicim.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
@@ -16,9 +20,11 @@ import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT, type FormKaydi } from '../tipler.ts';
 import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import { sonucTonu } from './dsl.ts';
+import { eskiDurumEtiketiMi } from './durum-etiketi.ts';
 import { BosDslFormu, BosModulFormu, EtiketMerkezindeBas, FormKaydiBelgesi } from './FormBelgesi.tsx';
 import { FormDoldur, type DoldurulanSablon } from './FormDoldur.tsx';
 import { FormTasarla } from './FormTasarla.tsx';
+import { StoktaSimdi } from './StoktaSimdi.tsx';
 import { FORM_KATEGORILERI, formBul, formListesi, type ListedekiForm } from './sablonlar.ts';
 import '../ncr/ncr.css';
 import './formlar.css';
@@ -49,6 +55,26 @@ function doldurulan(f: ListedekiForm | undefined, rec: FormKaydi | null): Doldur
   return { kod: f.kod, ad: f.ad, rev: f.rev, std: f.std, dsl: f.dsl, etiket: f.etiket, yurur: f.yurur };
 }
 
+// Kapanan formun bilgisi bugün nerede: sayfayı açabilen kişiye düğme görünüşlü bağlantı, ötekine yalnız adı.
+function KapananYer({ f }: { f: KapananForm }) {
+  const { var: gorur } = useYetki();
+  const acar = gorur(f.islem as Islem);
+  const kararYerleri = (f.karar ?? []).filter((k) => gorur(k.islem as Islem));
+  return (
+    <>
+      <p className="tc-km3-kart-metin">Yeni kayıt açılmaz, eskileri aşağıda okunur.{f.karar ? '' : ` Yerine:${acar ? '' : ` ${f.yer}`}`}</p>
+      {f.karar && <p className="tc-km3-kart-metin">Etiket: {f.yer}</p>}
+      {f.karar && <p className="tc-km3-kart-metin">Karar: {f.karar.map((k) => `${k.ne} ${k.yer}`).join(', ')}</p>}
+      {(acar || kararYerleri.length > 0) && (
+        <div className="tc-km3-eylemler">
+          {acar && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={f.yol}>{f.yer}</Link>}
+          {kararYerleri.map((k) => <Link key={k.yol} className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={k.yol}>{k.yer}</Link>)}
+        </div>
+      )}
+    </>
+  );
+}
+
 type Pencereler =
   | { tur: 'doldur'; sablon: DoldurulanSablon; rec: FormKaydi | null; on?: Record<string, unknown> }
   | { tur: 'tasarla'; form: ListedekiForm | undefined }
@@ -74,6 +100,8 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
   const kapat = () => pencereYaz(null);
 
   const doldur = (f: ListedekiForm, on?: Record<string, unknown>) => {
+    const kapanan = kapananForm(f.kod);
+    if (kapanan) { bildir('uyari', kapananFormMetni(f.kod, kapanan)); return; }
     if (f.gkk) { git('giris-kontrolu'); return; }
     if (f.bagli) { git(f.bagli.gorunum as Parameters<typeof git>[0], { ac: YENI_KAYIT, ...(f.bagli.on || on ? { on: { ...(on ?? {}), ...(f.bagli.on ?? {}) } } : {}) }); return; }
     const s = doldurulan(f, null);
@@ -82,7 +110,8 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
   const bosForm = (f: ListedekiForm) => onizle(`${f.kod} boş form`, `${f.kod}_bos`,
     f.bagli ? <BosModulFormu veri={veri} form={f} /> : <BosDslFormu veri={veri} form={f} />);
   const goruntule = (r: FormKaydi) => onizle(`${r.kod ?? ''} ${trd(r.tarih)}`, `${r.kod ?? ''}_${r.tarih ?? ''}`,
-    <FormKaydiBelgesi veri={veri} r={r} yurur={formBul(liste, r.kod ?? '')?.yurur} />);
+    <FormKaydiBelgesi veri={veri} r={r} yurur={formBul(liste, r.kod ?? '')?.yurur} />,
+    eskiDurumEtiketiMi(r) ? <StoktaSimdi key={r._id} r={r} /> : undefined);
   const duzenle = (r: FormKaydi) => {
     const s = doldurulan(formBul(liste, r.kod ?? ''), r);
     if (s) pencereYaz({ tur: 'doldur', sablon: s, rec: r });
@@ -116,7 +145,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
 
   const onayaGonder = async (r: FormKaydi) => {
     const yanitlar = Object.values((r.liste ?? {}) as Record<string, string>);
-    if (yanitlar.some((a) => !a)) { bildir('hata', 'Tüm kontrol maddeleri yanıtlanmamış; önce düzenleyin.'); return; }
+    if (yanitlar.some((a) => !a) && !eskiDurumEtiketiMi(r)) { bildir('hata', 'Tüm kontrol maddeleri yanıtlanmamış; önce düzenleyin.'); return; }
     try {
       await komut.kaydet('frm', { ...r, durum: ONAY_BEKLIYOR });
       bildir('tamam', 'Onaya gönderildi');
@@ -171,7 +200,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
         <span className="tc-km3-eylemler" onClick={(o) => o.stopPropagation()} onKeyDown={(o) => o.stopPropagation()}>
           <Dugme simge="eye" onClick={() => goruntule(r)}>Görüntüle</Dugme>
           <EtiketMerkezindeBas r={r} />
-          {d !== ONAYLANDI && yetki.yaz && <Dugme simge="edit" onClick={() => duzenle(r)}>Düzenle</Dugme>}
+          {d !== ONAYLANDI && yetki.yaz && !eskiDurumEtiketiMi(r) && <Dugme simge="edit" onClick={() => duzenle(r)}>Düzenle</Dugme>}
           {d === ONAY_BEKLIYOR && yetki.kapat && <Dugme simge="check" onClick={() => { kararYaz('Onayla'); onayNotYaz(''); pencereYaz({ tur: 'onayla', rec: r }); }}>Onayla</Dugme>}
           {d === TASLAK && yetki.yaz && <Dugme simge="next" onClick={() => void onayaGonder(r)}>Onaya gönder</Dugme>}
           {d === ONAYLANDI && yetki.onayla && <Dugme simge="back" onClick={() => pencereYaz({ tur: 'geri-al', rec: r })}>Onayı geri al</Dugme>}
@@ -211,15 +240,15 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
                 <div className="tc-km3-kart-ust">
                   <span className="mono">{f.kod}</span>
                   <span className="tc-km-soluk">rev {f.rev || '00'}</span>
-                  {f.tip === 'bagli' ? <Rozet ton="pasif">modül</Rozet> : f.ozel === 'degistirildi' ? <Rozet ton="uyari">özelleştirildi</Rozet> : f.ozel === 'kullanici' ? <Rozet ton="bilgi">özel</Rozet> : null}
+                  {kapananForm(f.kod) ? <Rozet ton="pasif">kapandı</Rozet> : f.tip === 'bagli' ? <Rozet ton="pasif">modül</Rozet> : f.ozel === 'degistirildi' ? <Rozet ton="uyari">özelleştirildi</Rozet> : f.ozel === 'kullanici' ? <Rozet ton="bilgi">özel</Rozet> : null}
                   <span className="tc-km3-kart-sayi" title="Kayıt sayısı">{kayitSayisi(veri, f)} kayıt</span>
                 </div>
                 <h4 className="tc-km3-kart-ad">
-                  {yetki.yaz || f.gkk ? <button type="button" className="tc-km3-kart-dugme" onClick={() => doldur(f)}>{f.ad}</button> : f.ad}
+                  {(yetki.yaz || f.gkk) && !kapananForm(f.kod) ? <button type="button" className="tc-km3-kart-dugme" onClick={() => doldur(f)}>{f.ad}</button> : f.ad}
                 </h4>
                 {f.ne && <p className="tc-km3-kart-metin">{f.ne}</p>}
                 {f.std && <p className="tc-km-soluk tc-km-kucuk">{f.std}</p>}
-                <div className="tc-km3-eylemler">
+                {kapananForm(f.kod) ? <KapananYer f={kapananForm(f.kod)!} /> : <div className="tc-km3-eylemler">
                   {f.gkk
                     ? <Dugme tur="birincil" simge="clipboard-check" onClick={() => doldur(f)}>GKK listesi</Dugme>
                     : yetki.yaz && <Dugme tur="birincil" simge="edit" onClick={() => doldur(f)}>Doldur</Dugme>}
@@ -230,7 +259,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
                       {f.ozel === 'degistirildi' ? 'Varsayılana dön' : 'Sil'}
                     </Dugme>
                   )}
-                </div>
+                </div>}
               </article>
             ))}
           </div>
@@ -279,7 +308,7 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
       <OnayPenceresi acik={pencere?.tur === 'geri-al'} baslik={`${pencere?.tur === 'geri-al' ? pencere.rec.kod ?? '' : ''} onayını geri al`} onayMetni="Onayı geri al"
         yukleniyor={mesgul} vazgec={kapat}
         onayla={() => { if (pencere?.tur === 'geri-al') { const id = pencere.rec._id; void yap(() => komut.onayGeriAl(id), 'Onay geri alındı; form taslağa döndü', 'Onay geri alınamadı.'); } }}>
-        <p>Form taslağa döner ve yeniden düzenlenebilir. Onayı geri alan kişi ve saat kayda yazılır.</p>
+        <p>{pencere?.tur === 'geri-al' && eskiDurumEtiketiMi(pencere.rec) ? 'Form taslağa döner; içeriği değişmez, olduğu gibi yeniden onaya gönderilir.' : 'Form taslağa döner ve yeniden düzenlenebilir.'} Onayı geri alan kişi ve saat kayda yazılır.</p>
       </OnayPenceresi>
       <OnayPenceresi acik={pencere?.tur === 'sil'} baslik="Kaydı sil" tehlikeli onayMetni="Sil" yukleniyor={mesgul} vazgec={kapat}
         onayla={() => { if (pencere?.tur === 'sil') { const id = pencere.rec._id; void yap(() => komut.sil('frm', id), 'Kayıt silindi', 'Kayıt silinemedi.'); } }}>

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-kontrol.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
-import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 export interface IsEmriSatiri {
@@ -100,6 +100,13 @@ export function isEmriVarliklari(db: Db, idler: readonly number[]): Promise<{ id
   );
 }
 
+// Verilen emirlerin karar beklediği için görünmeyen adımları (GIZLI_ADIM).
+export async function gizliAdimlar(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>(`SELECT i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND ${GIZLI_ADIM('i')}`, [[...new Set(emirIdleri)]]);
+  return new Set(l.map((x) => x.id));
+}
+
 // CNC kurulum için: açık (planlı ya da başlamış) emirlerin bitmemiş iş emirleri; istasyon süzgecini çağıran yapar.
 export interface AcikIsEmri {
   id: number;
@@ -117,7 +124,7 @@ export interface AcikIsEmri {
 const ACIK_IS_EMRI = `SELECT i.id, e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.adet,
          i.op_no AS "opNo", i.ad, i.durum, i.istasyon_id AS "istasyonId"
     FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-   WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor')`;
+   WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor') AND NOT ${GIZLI_ADIM('i')}`;
 
 export function acikIsEmirleri(db: Db): Promise<AcikIsEmri[]> {
   return db.sorgu<AcikIsEmri>(`${ACIK_IS_EMRI} ORDER BY e.id, i.sira`);
@@ -156,7 +163,7 @@ export function planlanacakIsEmirleriGetir(db: Db, taslakDahil: boolean): Promis
               'baslamis', EXISTS (SELECT 1 FROM uretim_emirleri_is_emri b WHERE b.uretim_emri_id = e.id AND b.durum <> 'bekliyor')) AS emir
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
-        AND i.durum <> 'tamam' AND i.fason_firma_id IS NULL AND NOT i.fason_firmasiz
+        AND i.durum <> 'tamam' AND i.fason_firma_id IS NULL AND NOT i.fason_firmasiz AND NOT ${GIZLI_ADIM('i')}
       ORDER BY e.id, i.sira`,
     [taslakDahil],
   );
@@ -173,7 +180,7 @@ export function disIsliEmirler(db: Db, taslakDahil: boolean): Promise<DisIsliEmi
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND e.kaynak_rota_revizyonu_id IS NOT NULL
         AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
         AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum NOT IN ('tamam', 'iptal')
-                       AND (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz OR i.kontrol_disi))
+                       AND (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz OR i.kontrol_disi) AND NOT ${GIZLI_ADIM('i')})
       ORDER BY e.id`,
     [taslakDahil],
   );
@@ -452,6 +459,15 @@ export function uretimYeriYaz(db: Db, id: number, y: UretimYeriYazisi): Promise<
   );
 }
 
+// Firması seçilmeden gidişi yazılmış fason adım: yalnız boş firma (ve verildiyse termin günü) dolar, adımın durumu değişmez.
+export function gidenFasonaFirmaYaz(db: Db, id: number, firmaId: number, terminGun: number | null): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emirleri_is_emri i SET fason_firma_id = $2, fason_firmasiz = false, termin_gun = $3, surum = surum + 1
+      WHERE i.id = $1 AND i.fason_firmasiz AND i.fason_firma_id IS NULL
+        AND EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id AND f.yon = 'gidis')
+      RETURNING i.id`, [id, firmaId, terminGun]);
+}
+
 export interface UretimYeriDegisimiSatiri {
   id: number; isEmriId: number;
   eskiMakineId: number | null; eskiKisiId: number | null; eskiFasonFirmaId: number | null; eskiIstasyonId: number | null;
@@ -590,10 +606,12 @@ export interface FasonHareketiSatiri {
   // 4410: ters satırda düzelttiği gidiş ve nedeni (adet eksi); öteki satırlarda null.
   tersHareketId: number | null;
   gerekce: string | null;
+  // 5382: firması seçilmeden yazıldı.
+  firmasiz: boolean;
 }
 
 const FASON = `f.id, 'hareket' AS kaynak, f.is_emri_id AS "isEmriId", f.yon, f.adet, f.hurda_adet AS "hurdaAdet", f.kisi_id AS "kisiId", ${ISO('f.zaman')} AS zaman,
-  f.ters_hareket_id AS "tersHareketId", f.gerekce`;
+  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz`;
 // 4410: ilk gidiş adayı: ters satır değil ve tamamı ters edilmemiş gidiş.
 const CANLI_GIDIS = (f: string): string => `${f}.yon = 'gidis' AND ${f}.ters_hareket_id IS NULL
   AND ${f}.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = ${f}.id), 0) > 0`;
@@ -605,7 +623,7 @@ export function fasonHareketleriGetir(db: Db, isEmriIdleri: readonly number[]): 
     `SELECT ${FASON} FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = ANY($1::int[])
      UNION ALL
      SELECT a.id AS id, 'aktarim' AS kaynak, a.is_emri_id AS "isEmriId", 'donus' AS yon, a.saglam_adet AS adet, a.hurda_adet AS "hurdaAdet", a.kisi_id AS "kisiId", ${ISO('a.zaman')} AS zaman,
-            NULL::int AS "tersHareketId", NULL::text AS gerekce
+            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz
        FROM uretim_emirleri_fason_aktarimi a WHERE a.is_emri_id = ANY($1::int[])
      ORDER BY "isEmriId", zaman, kaynak, id`,
     [[...isEmriIdleri]],
@@ -625,7 +643,7 @@ export async function fasonAktarimiEkle(db: Db, isEmriId: number, hedefFirmaId: 
 // (tesis, İstanbul) yapılır. Toplam yalnız o yönde hareket varsa doludur. Plan tarihi emirde tutulmaz; satın alma canlı plandan alır.
 // Dönüşler gün sırasıyla (gün, adet, hurda): satın almanın adet ağırlıklı gecikmesi için. Üst kaydın (4282) bekleyen adımları hiç
 // çalışmaz, iş partilerdedir (4391).
-const ACIK_FASON_ADIMI = "(i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit";
+const ACIK_FASON_ADIMI = `(i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit AND NOT ${GIZLI_ADIM('i')}`;
 export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
   return db.sorgu<FasonIsEmri>(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_ad AS urun, i.op_no AS "opNo", i.ad AS adim, i.fason_firma_id AS "firmaId",
@@ -718,8 +736,8 @@ export async function fasonHareketiEkle(
   db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string },
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8) RETURNING id`,
+    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, firmasiz)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
     [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null],
   );
   if (satir === null) throw new Error('Fason hareketi eklenemedi.');
@@ -776,11 +794,11 @@ export async function stogaYansiyanYaz(db: Db, isEmriId: number, yansiyan: numbe
   await db.sorgu('UPDATE uretim_emirleri_is_emri SET stoga_yansiyan = $2 WHERE id = $1', [isEmriId, yansiyan]);
 }
 
-// 4514 b: sayımsız uzlaştırmanın kartı ve kalite durumu: adımın son sağlam akışı sayımınınki.
+// 4514 b: sayımsız uzlaştırmanın kartı ve kalite durumu: adımın son sağlam akışı sayımınınki. Ayırmanın ve kararının satırı sayım değildir.
 export function adimSonSaglamSayimi(db: Db, isEmriId: number): Promise<{ refakatPartisiId: number | null; kararBekliyor: boolean } | null> {
   return db.tek<{ refakatPartisiId: number | null; kararBekliyor: boolean }>(
     `SELECT refakat_partisi_id AS "refakatPartisiId", tur = 'karar_bekliyor' AS "kararBekliyor" FROM uretim_sayimi
-      WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') AND adet > 0 ORDER BY id DESC LIMIT 1`,
+      WHERE is_emri_id = $1 AND tur IN ('saglam', 'karar_bekliyor') AND adet > 0 AND (ayirma_id IS NULL OR NOT duzeltme) ORDER BY id DESC LIMIT 1`,
     [isEmriId],
   );
 }

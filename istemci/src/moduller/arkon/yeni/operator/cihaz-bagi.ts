@@ -9,9 +9,13 @@ const CIHAZ_KIMLIGI = 'cihaz';
 export const eskiMakineBaginiSil = (): void => { yerel.yaz('machine', null); };
 
 // Cihaz kimliği yalnız kaydın izini (sunucudaki arkon_cihaz_bagi) aynı cihaza bağlar; kişi ya da donanım bilgisi taşımaz.
-export function cihazKimligi(): string {
+export function kayitliCihazKimligi(): string | null {
   const kayitli = yerel.oku<string>(CIHAZ_KIMLIGI);
-  if (kayitli && /^[0-9a-f-]{36}$/.test(kayitli)) return kayitli;
+  return kayitli && /^[0-9a-f-]{36}$/.test(kayitli) ? kayitli : null;
+}
+export function cihazKimligi(): string {
+  const kayitli = kayitliCihazKimligi();
+  if (kayitli !== null) return kayitli;
   const yeni = yeniIstekKimligi();
   yerel.yaz(CIHAZ_KIMLIGI, yeni);
   return yeni;

@@ -7,8 +7,6 @@
 .tc-ayar-metin { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
 .tc-ayar-baslik { font-weight: 700; margin: 0; }
 .tc-ayar-aciklama { font-size: var(--yazi-s); color: var(--muted); margin: 0; }
-/* Kartın başındaki açıklama listesi ilk ayar satırına yapışmasın. */
-.tc-ayar-kart-notu { margin-bottom: var(--b-3); }
 /* Simge blok çizilir; satır başındaki simge metnin üstüne düşmesin. */
 .tc-ayar-simgeli .tc-simge { display: inline-block; vertical-align: text-bottom; }
 .tc-ayar-simgeli code { white-space: nowrap; }
@@ -22,15 +20,14 @@
 @media (max-width: 479px) {
   .tc-ayar-sayi { flex-wrap: wrap; }
 }
+/* Birkaç kutulu biçim yazıyı ezmesin: yan yana sığmayınca yazının altına iner. Dar ekranda satır zaten alt altadır, orada bu ölçü yükseklik olurdu. */
+@media (min-width: 480px) {
+  .tc-ayar:has(> .tc-ayar-sayi) { flex-wrap: wrap; }
+  .tc-ayar:has(> .tc-ayar-sayi) > .tc-ayar-metin { flex: 1 1 320px; }
+}
 
 .tc-ayar-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-ayar-bolum { display: flex; flex-direction: column; gap: var(--b-5); min-width: 0; }
-.tc-ayar-modul { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
-.tc-ayar-modul-baslik {
-  display: flex; align-items: center; gap: var(--b-2); margin: 0;
-  padding-top: var(--b-4); border-top: 1px solid var(--edge); font-size: var(--yazi-l); overflow-wrap: anywhere;
-}
-
 .tc-ayar-sayfa-satiri { border-bottom: 1px solid var(--edge); }
 .tc-ayar-sayfa-satiri > .tc-ayar { border-bottom: 0; }
 .tc-ayar-altlar { padding-left: var(--b-5); padding-bottom: var(--b-2); }
@@ -125,7 +122,6 @@
 .tc-merkez-bolum { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 
 /* Kart 3757: Heidenhain makine listesi. Geniş ekranda başlık bir kez, kutu etiketleri gizli; dar ekranda her makine ayrı kart. */
-.tc-ayar-lsv2 { flex-direction: column; align-items: stretch; }
 .tc-lsv2-form { display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-lsv2-baslik, .tc-lsv2-satir {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) calc(var(--b-6) * 3); gap: var(--b-3); align-items: start;

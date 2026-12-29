@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EtiketOlcusu } from '#paylasilan/etiket-sabitleri.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
+import { a4OlurMu } from './a4.ts';
 import { olcuYazicilari, olcuYazicisiKaydet } from './cihaz-yazicisi.ts';
 import { olcuCoz } from './ozel-olcu.ts';
 import { eslesmeKaldirilabilir, eslesmeyiKaldir, usbHatasi, yaziciDegistir, yaziciEsle, type UsbAygit } from './web-usb.ts';
@@ -33,11 +34,16 @@ export function YaziciPenceresi({ olculer, olcu: ilk, kapat, kaydedildi }: {
   const [secilen, setSecilen] = useState<string | null>(null);
   const yol = yollar.find((y) => y.deger === (secilen ?? (kayitli ? yolDegeri(kayitli) : ''))) ?? null;
   const [rulo, setRulo] = useState(() => ({ acik: kayitli?.olcu !== undefined, en: String(kayitli?.olcu?.genislik ?? ''), boy: String(kayitli?.olcu?.yukseklik ?? '') }));
+  const [a4, setA4] = useState(kayitli?.kagit === 'a4');
+  const kagitSorulur = yol?.tur === 'tarayici' && a4OlurMu(olcu);
+  const a4Secili = kagitSorulur && a4;
   const cozum = olcuCoz(rulo.en, rulo.boy);
   const [usb, setUsb] = useUsb(yol?.tur === 'usb');
-  const uygun = yol !== null && (!rulo.acik || cozum.olcu !== null) && (yol.tur !== 'usb' || Boolean(usb));
+  const uygun = yol !== null && (a4Secili || !rulo.acik || cozum.olcu !== null) && (yol.tur !== 'usb' || Boolean(usb));
   const olcuSec = (o: EtiketOlcusu) => {
-    const y = olcuYazicilari()[o]?.olcu;
+    const k = olcuYazicilari()[o];
+    const y = k?.olcu;
+    setA4(k?.kagit === 'a4');
     setOlcu(o); setSecilen(null); setRulo({ acik: y !== undefined, en: String(y?.genislik ?? ''), boy: String(y?.yukseklik ?? '') });
   };
   return (
@@ -45,7 +51,7 @@ export function YaziciPenceresi({ olculer, olcu: ilk, kapat, kaydedildi }: {
       <Dugme onClick={kapat}>Vazgeç</Dugme>
       <Dugme tur="birincil" simge="check" disabled={!uygun} onClick={() => {
         if (yol === null) return;
-        olcuYazicisiKaydet(olcu, { yaziciId: yol.yaziciId, yaziciAd: yol.ad, baglanti: yol.tur, ...(rulo.acik && cozum.olcu ? { olcu: cozum.olcu } : {}) });
+        olcuYazicisiKaydet(olcu, { yaziciId: yol.yaziciId, yaziciAd: yol.ad, baglanti: yol.tur, ...(a4Secili ? { kagit: 'a4' as const } : rulo.acik && cozum.olcu ? { olcu: cozum.olcu } : {}) });
         kaydedildi?.(olcu);
         kapat();
       }}>Kaydet</Dugme>
@@ -62,9 +68,14 @@ export function YaziciPenceresi({ olculer, olcu: ilk, kapat, kaydedildi }: {
         {yol?.tur === 'usb' && usb !== undefined && <UsbEslesmesi usb={usb} setUsb={setUsb} />}
         {yol?.tur === 'dosya' && <p className="tc-etk-not">Her basımda komut dosyası iner; yazıcının kendi aracıyla gönderirsiniz.</p>}
         {yol?.tur === 'tarayici' && <p className="tc-etk-not">Her basımda Windows yazdırma penceresi açılır. Terminaldeki etiketler için ağ ya da USB yazıcı seçin.</p>}
+        {kagitSorulur && (
+          <Secim etiket="Kâğıt" value={a4 ? 'a4' : 'rulo'} onChange={(e) => setA4(e.target.value === 'a4')}
+            secenekler={[{ deger: 'rulo', baslik: 'Etiket rulosu, her etiket ayrı sayfa' }, { deger: 'a4', baslik: 'A4 kâğıt, yan yana' }]} />
+        )}
+        {a4Secili && <p className="tc-etk-not">Yazdırma penceresinde kâğıt A4, ölçek %100 olsun; "sayfaya sığdır" etiketi küçültür.</p>}
         {(yol?.tur === 'ag' || yol?.tur === 'usb') && <p className="tc-etk-not">{`Bu cihazda basılan bütün ${olcu} etiketler buraya gider; terminaldeki de.`}</p>}
-        <IsaretKutusu etiket="Rulonun ölçüsü farklı" checked={rulo.acik} onChange={(e) => setRulo({ ...rulo, acik: e.target.checked })} />
-        {rulo.acik && (<>
+        {!a4Secili && <IsaretKutusu etiket="Rulonun ölçüsü farklı" checked={rulo.acik} onChange={(e) => setRulo({ ...rulo, acik: e.target.checked })} />}
+        {!a4Secili && rulo.acik && (<>
           <div className="tc-etk-secimler">
             <Girdi etiket="Etiket eni (mm)" inputMode="decimal" value={rulo.en} onChange={(e) => setRulo({ ...rulo, en: e.target.value })} hata={rulo.en === '' ? undefined : cozum.enHatasi} />
             <Girdi etiket="Etiket boyu (mm)" inputMode="decimal" value={rulo.boy} onChange={(e) => setRulo({ ...rulo, boy: e.target.value })} hata={rulo.boy === '' ? undefined : cozum.boyHatasi} />

@@ -3,7 +3,7 @@ import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.
 import type { GunluBaslama } from '../../elle-hareket-kurallar.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
-import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, PARCA_EMRI, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
 import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
@@ -13,7 +13,7 @@ export interface AkisEmirSatiri {
   acilma: string; baslama: string | null; bitis: string | null; teslim: string | null;
 }
 export interface AkisIsEmriSatiri {
-  id: number; opNo: number; sira: number; istasyonId: number | null; fasonFirmaId: number | null; terminGun: number | null;
+  id: number; opNo: number; sira: number; istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz: boolean; terminGun: number | null;
   durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; baslama: string | null; bitis: string | null; birimSureDk: string | null; ayarSuresiDk: string | null;
   // Akış, adım önündeki beklemeyi bağımlılığa göre ölçer: akışlıda girdi devir adedi kadar sağlam çıkınca hazırdır.
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; devirAdedi: number | null;
@@ -55,7 +55,7 @@ export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBasl
 
 export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriSatiri[]> {
   return db.sorgu<AkisIsEmriSatiri>(
-    `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.termin_gun AS "terminGun",
+    `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.termin_gun AS "terminGun",
             i.durum, ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSuresiDk", i.bagimlilik, i.devir_adedi AS "devirAdedi"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
@@ -185,7 +185,7 @@ const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
 // katılacağı yerden sonra yalnız hatalı parça adımları kaldıysa ve son rota adımı kolun kendisindeyse (ya da parça onu kalite kararıyla geçtiyse)
 // emrin ürünü kolun son adımında çıkar. Son rota adımı kolda değilse (rework'ten bölünen parti) parçanın tekrarı üstte yapılacaktır.
 const HATALI_DISI = (s: string) => `NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${s}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))`;
-const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
+export const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
                   SELECT e.ust_emir_id, e.birlesme_op_no FROM uretim_emri e WHERE e.id = ${emir} AND e.birlesme_op_no IS NOT NULL
                   UNION ALL SELECT e.ust_emir_id, e.birlesme_op_no FROM katilim k JOIN uretim_emri e ON e.id = k.ust_id WHERE e.birlesme_op_no IS NOT NULL)
                 SELECT 1 FROM katilim k LEFT JOIN LATERAL (SELECT s.op_no FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND ${HATALI_DISI('s')}
@@ -319,26 +319,26 @@ export function fasonGecmisiGetir(db: Db, secim: { firmaId: number | null; malze
 // 4391: üst kaydın (4282) bitmemiş adımları hiç çalışmaz, iş partilerdedir; dağıtımdan önce biten adımları gerçek iştir, kalır.
 export interface ProjeIsEmriSatiri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null;
-  makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; adet: number; saglam: number | null;
+  makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; fasonFirmasiz: boolean; adet: number; saglam: number | null;
   birimSureDk: string | null; ayarSureDk: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; emirDurumu: EmirDurumu; bitis: string | null;
   siparisSatiriId: number | null; emirTuru: EmirTuru;
 }
 export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeIsEmriSatiri[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.istasyon_id AS "istasyonId",
-            i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", e.adet, i.saglam_adet AS saglam,
+            i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", e.adet, i.saglam_adet AS saglam,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
             e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam')
+      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam') AND NOT ${GIZLI_ADIM('i')}
       ORDER BY e.id, i.sira`,
     [projeId],
   );
 }
 
 // Gerçekleşen süreler (saniye): işleme makine kullanımından, ayar iş emrinin son ayar olayından ilk kullanımına (kullanım yoksa şimdiye;
-// ayar olayı yoksa null, sıfır uydurulmaz), katılım kişi başına; açık aralık şimdiye kadar sayılır.
-export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{ isEmriId: number; islemeSn: number; ayarSn: number | null; katilim: { kisiId: number; saniye: number }[] }[]> {
+// ayar olayı yoksa null, sıfır uydurulmaz; hazırlık duruşunu çağıran düşer), katılım kişi başına; açık aralık şimdiye kadar sayılır.
+export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{ isEmriId: number; islemeSn: number; ayarBasi: string | null; ayarSonu: string; katilim: { kisiId: number; saniye: number }[] }[]> {
   return db.sorgu(
     `WITH ie AS (SELECT unnest($1::int[]) AS id),
           ku AS (SELECT k.is_emri_id AS id, sum(extract(epoch FROM COALESCE(k.bitis, clock_timestamp()) - k.baslama)) AS sn, min(k.baslama) AS ilk
@@ -348,7 +348,7 @@ export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{
           ka AS (SELECT is_emri_id AS id, kisi_id, sum(extract(epoch FROM COALESCE(cikis, clock_timestamp()) - giris)) AS sn
                    FROM uretim_emirleri_katilim WHERE is_emri_id = ANY($1::int[]) GROUP BY is_emri_id, kisi_id)
      SELECT ie.id AS "isEmriId", round(COALESCE(ku.sn, 0))::int AS "islemeSn",
-            round(extract(epoch FROM COALESCE(ku.ilk, clock_timestamp()) - ay.bas))::int AS "ayarSn",
+            ${NULLU_ISO('ay.bas')} AS "ayarBasi", ${ISO('COALESCE(ku.ilk, clock_timestamp())')} AS "ayarSonu",
             COALESCE((SELECT json_agg(json_build_object('kisiId', ka.kisi_id, 'saniye', round(ka.sn)::int) ORDER BY ka.kisi_id) FROM ka WHERE ka.id = ie.id), '[]') AS katilim
        FROM ie JOIN uretim_emirleri_is_emri i ON i.id = ie.id
        LEFT JOIN ku ON ku.id = ie.id LEFT JOIN ay ON ay.id = ie.id`,
@@ -395,7 +395,8 @@ export function kartSayimlariGetir(db: Db, emirId: number, kartIdleri: readonly 
 
 // hatali: adımda girilmiş bütün hatalı parça kaydı; hataliEmirde: bunlardan kol açmadan emrin kendisinde kalanı (1188). Kola ayrılan adet
 // adıma girenden düşer (adimaGiren), tüketime yalnız emirde kalan girer. kalitede: kararı verilmemiş hatalı (4694).
-export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
+// ayrilan: karar bekleyenin sınır dışı ölçümle ayrılmış bölümü.
+export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; ayrilan: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
 
 // 1188: hatalı kaydının adım başına toplamı; adimSayaclariGetir ve adimDurumlariGetir aynı tanımı kullanır.
 const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde, sum(adet) FILTER (WHERE karar IS NULL) AS kalitede
@@ -407,12 +408,13 @@ export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Pro
   return db.sorgu<AdimSayaci>(
     `SELECT i.id AS "isEmriId",
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda,
-            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.red, 0)::int AS red,
+            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.ayrilan, 0)::int AS ayrilan, COALESCE(s.red, 0)::int AS red,
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde", COALESCE(h.kalitede, 0)::int AS kalitede
        FROM unnest($1::int[]) AS i(id)
        LEFT JOIN LATERAL (
          SELECT count(*) AS n, sum(adet) FILTER (WHERE tur = 'saglam') AS saglam, sum(adet) FILTER (WHERE tur = 'hurda') AS hurda,
-                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'red') AS red
+                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND ayirma_id IS NOT NULL) AS ayrilan,
+                sum(adet) FILTER (WHERE tur = 'red') AS red
            FROM uretim_sayimi WHERE is_emri_id = i.id) s ON true
        LEFT JOIN LATERAL (${HATALI_TOPLAMI}) h ON true
       WHERE s.n > 0 OR h.hatali IS NOT NULL`,

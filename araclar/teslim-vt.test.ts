@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -64,6 +65,7 @@ test('sonuc (4237-1): kip ve süre başlıkta okunur; süre satırı dakikayla, 
   const s = { pg: 18, yamalar: [SHA], gecti: true, kip: 'hizli' as const, baslangic: '2026-12-05T10:00:00.000Z', bitis: '2026-12-05T10:12:30.000Z' };
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
   assert.equal(sureSatiri('/x/4300-1', s), '2026-12-05T10:12:30.000Z\t4300-1\t12.5\tgecti\thizli');
+  assert.match(sureSatiri('/x/4300-1', { ...s, yarimMs: 60 * 60_000 }) ?? '', /\t72\.5\t/, 'sürdürülen yarım denemenin süresi katılır (5393)');
   assert.equal(sureSatiri('/x/4300-1', { pg: 18, yamalar: [], gecti: false }), null);
 });
 
@@ -236,12 +238,45 @@ test('istemci testi klondaki sarmalayıcı yapılandırmayla koşar; izinli yoll
   assert.ok(metin.includes(JSON.stringify(['/k/agac', 'C:\\a\\node_modules'])));
 });
 
-test('initdbArgumanlari (2457): Linux ve macOS kümesi C.UTF-8 ile açılır, Windows sistem yerel ayarıyla', () => {
+test('initdbArgumanlari (2457): en_US derlenemeyen Linux ve macOS kümesi C.UTF-8 ile açılır, Windows sistem yerel ayarıyla', () => {
   // Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' ve Türkçe harf tekillik testleri (VRD-7) yanlış kırmızı verir.
   const temel = ['-D', '/k/veri', '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-instructions'];
   assert.deepEqual(initdbArgumanlari('/k/veri', 'linux'), [...temel, '--locale=C.UTF-8']);
   assert.deepEqual(initdbArgumanlari('/k/veri', 'darwin'), [...temel, '--locale=C.UTF-8']);
   assert.deepEqual(initdbArgumanlari('/k/veri', 'win32'), temel);
+  assert.deepEqual(initdbArgumanlari('/k/veri', 'linux', true), [...temel, '--locale=en_US.UTF-8']);
+  assert.deepEqual(initdbArgumanlari('/k/veri', 'win32', true), temel);
+});
+
+test('siralamaDerle (5390): en_US geçici klasöre derlenir; derlenemezse ve Linux dışında null', () => {
+  const k = mkdtempSync(join(tmpdir(), 'tmiv2-siralama-'));
+  try {
+    const derlenen = (parcalar: string[]) => (hedef: string): void => {
+      mkdirSync(hedef);
+      for (const p of parcalar) writeFileSync(join(hedef, p), '');
+    };
+    assert.equal(siralamaDerle(join(k, 'a'), 'linux', derlenen(['LC_COLLATE', 'LC_CTYPE'])), join(k, 'a'));
+    assert.equal(siralamaDerle(join(k, 'b'), 'linux', derlenen(['LC_CTYPE'])), null);
+    assert.equal(siralamaDerle(join(k, 'e'), 'linux', derlenen(['LC_COLLATE'])), null);
+    assert.equal(siralamaDerle(join(k, 'c'), 'linux', () => undefined), null);
+    assert.equal(siralamaDerle(join(k, 'd'), 'win32', () => assert.fail('Windows ve macOS kümesi sistem sırasını kullanır')), null);
+  } finally {
+    rmSync(k, { recursive: true, force: true });
+  }
+});
+
+test('siralamaDerle (5390): derlenen sıra CI ile aynı, noktalama ikinci sırada kalır', (t) => {
+  if (process.platform !== 'linux') return t.skip('yalnız Linux');
+  const k = mkdtempSync(join(tmpdir(), 'tmiv2-siralama-'));
+  try {
+    const yol = siralamaDerle(k);
+    if (!yol) return t.skip('localedef ya da locales kaynağı yok');
+    const sirala = (env: NodeJS.ProcessEnv): string[] => execFileSync('sort', [], { input: 'orn-liste\norn.10a\n', encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', ...env } }).trim().split('\n');
+    assert.deepEqual(sirala({ LC_ALL: 'C' }), ['orn-liste', 'orn.10a']);
+    assert.deepEqual(sirala({ LC_ALL: 'en_US.UTF-8', LOCPATH: yol }), ['orn.10a', 'orn-liste']);
+  } finally {
+    rmSync(k, { recursive: true, force: true });
+  }
 });
 
 test('dayanak (3046 a): sonuç dosyasına yazılır ve okunur; dayanılan teslim değişince ya da deneme dayanaksız koştuysa kırmızı', () => {
@@ -390,4 +425,13 @@ test('deneme ortamı şablon kurucusunu verir; dışarıdaki TMIV2_ değeri sız
   const o = denemeOrtami(5432, { TMIV2_TEST_SABLON_KULLANICI: 'yazarin', PATH: '/bin' });
   assert.equal(o['TMIV2_TEST_SABLON_KULLANICI'], 'tmiv2_test_kurucu');
   assert.equal(o['TMIV2_TEST_SABLON_PAROLA'], 'tmiv2-kurucu');
+});
+
+test('doluKapilar (5393): yalnız dinlenen kapı doludur; kapanınca boşalır', async () => {
+  const s = createServer();
+  await new Promise<void>((coz) => { s.listen(0, '127.0.0.1', coz); });
+  const kapi = (s.address() as AddressInfo).port;
+  assert.deepEqual(await doluKapilar([kapi]), [kapi]);
+  await new Promise((coz) => { s.close(coz); });
+  assert.deepEqual(await doluKapilar([kapi]), []);
 });

@@ -13,14 +13,14 @@ import {
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
-import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, kararBeklerkenDenetle, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { lotSiniriniDenetle } from './lot-siniri.ts';
-import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
+import { hurdaSayimiBildir, saglamSayimiBildir, sayimiTutanAyirma } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
@@ -74,7 +74,8 @@ export async function elleGirdiDenetle(
   return { zaman, ureten };
 }
 
-// 4770 D2: girişin yazması. bitir: adım giren adede ulaşmasa da biter (bitişi geri alınmış adım yeniden bitirilir). engeller: geçilenler;
+// 4770 D2: girişin yazması. bitir true: adım giren adede ulaşmasa da biter (bitişi geri alınmış adım yeniden bitirilir); false: ulaşsa da
+// bitmez (5381: katılacak hatalı parça bekleniyor); verilmezse giren adede ulaşınca biter. engeller: geçilenler;
 // acikKaldi: bitmesi gereken adım bitmediyse nedeni.
 export async function elleHareketYaz(
   db: Db, kullanici: Kullanici, id: number, g: ElleHareketGirdisi, secenek: { dusulen?: { isEmriId: number; adet: number } | undefined; bitir?: boolean } = {},
@@ -135,7 +136,7 @@ export async function elleHareketYaz(
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, saglam, { isEmriId: adim.id, ilkParca }), kapsam)).uyari);
     }
     await hammaddeyiSor();
-    if (secenek.bitir === true || once + g.saglam + g.hurda === giren) {
+    if (secenek.bitir ?? once + g.saglam + g.hurda === giren) {
       const b = await kendiligindenBitir(db, g.operatorId, id, adim.id, sayimAni, kapsam);
       acikKaldi = b.acikKaldi;
       uyarilar.push(b.uyari ?? (b.acikKaldi === null || b.acikKaldi === ELLE_BASKASI_ACIK ? b.acikKaldi : `${ELLE_BITMEDI} ${b.acikKaldi}`));
@@ -190,7 +191,8 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const turu = (a: (typeof adimlar)[number]): 'uretim' | 'fason' | 'dis-kontrol' | null =>
     (elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null ? 'uretim'
       : a.durum === 'tamam' ? null : fasonMu(a) ? 'fason' : a.kontrolDisi ? 'dis-kontrol' : null);
-  const uygun = adimlar.filter((a) => turu(a) !== null);
+  const gizli = await s.gizliAdimlar(db, acik.map((e) => e.id));
+  const uygun = adimlar.filter((a) => turu(a) !== null && !gizli.has(a.id));
   const fasonlar = await fasonSayaclari(db, uygun.filter((a) => turu(a) === 'fason').map((a) => ({
     isEmriId: a.id, uretimEmriId: a.uretimEmriId, adet: acik.find((e) => e.id === a.uretimEmriId)!.adet,
   })));
@@ -293,16 +295,18 @@ export async function duzeltmeYaz(
   { yalnizKendiLotu = false, kararBekliyor = false, telafi = false }: { yalnizKendiLotu?: boolean; kararBekliyor?: boolean; telafi?: boolean } = {},
 ): Promise<string | null> {
   const isEmriId = sayim.isEmriId;
+  const ayirmaId = tur === 'hurda' || kararBekliyor || adet < 0 ? null : await sayimiTutanAyirma(db, { isEmriId, makineId: sayim.makineId, an });
+  const bekler = kararBekliyor || ayirmaId !== null;
   await s.sayimEkle(db, {
     // Terminaldeki gibi yalnız eksi fark düzeltme satırıdır (hurdada şema kuralı: düzeltme = eksi); artı fark olağan sayım gibi durur.
-    emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur: kararBekliyor ? 'karar_bekliyor' : tur, adet, hurdaNedeniId, duzeltme: adet < 0, an,
+    emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur: bekler ? 'karar_bekliyor' : tur, adet, hurdaNedeniId, duzeltme: adet < 0, an, ayirmaId,
     refakatPartisiId: sayim.refakatPartisiId, isEmriId, makineId: sayim.makineId, kaynak: telafi ? 'telafi' : 'elle',
   });
   const olay = { uretimEmriId: sayim.emirId, isEmriId, istasyonId: sayim.istasyonId, kisiId: sayim.kisiId, refakatPartisiId: sayim.refakatPartisiId };
   if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
-  if (!kararBekliyor) await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
+  if (!bekler) await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
   // Düzeltilebilen sağlam satır kalite kararsız olağan sayımdır (karar ve hatalı parça satırı kapsam dışı): stokta serbest yazılmıştı.
-  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: kararBekliyor ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}) });
+  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}) });
 }
 
 export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: ElleDuzeltmeGirdisi): Promise<{ hareketId: number; uyari: string | null }> {
@@ -335,6 +339,7 @@ export async function duzeltmeUygula(
 ): Promise<{ hareketId: number; uyari: string | null }> {
   const { sayim, etkin, isEmriId } = b;
   const tur = sayim.tur === 'hurda' ? 'hurda' : 'saglam';
+  if (g.adet > etkin.adet) await kararBeklerkenDenetle(db, id, isEmriId, 'say', g.adet - etkin.adet);
   const yeniNeden = tur === 'hurda' && g.adet > 0 ? (g.hurdaNedeniId ?? etkin.hurdaNedeniId) : null;
   if (tur === 'hurda' && g.adet > 0 && yeniNeden === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
   if (yeniNeden !== null && yeniNeden !== etkin.hurdaNedeniId) {

@@ -68,7 +68,7 @@ export function bakimSatirlari(a: Ayrinti): BakimSatiri[] {
         anahtar: 'deneme', ad: 'Yedekten geri dönme denemesi', ton: deneme?.sonuc === 'basarisiz' ? 'hata' : 'uyari', durum: deneme === null ? 'Denenmedi' : deneme.sonuc === 'basarisiz' ? 'Başarısız' : 'Eskidi',
         son: deneme?.zaman ?? null, ayrinti: denemeUyarisi.ileti, yap: denemeUyarisi.yap, okunamadi: false,
       }
-      : deneme === null ? { anahtar: 'deneme', ad: 'Yedekten geri dönme denemesi', ...BILINMIYOR, son: null, ayrinti: 'Deneme kaydı okunamadı', yap: 'Sistem Ayarları > Yedekler bölümünde yedek klasörünü kontrol edin.' }
+      : deneme === null ? { anahtar: 'deneme', ad: 'Yedekten geri dönme denemesi', ...BILINMIYOR, son: null, ayrinti: 'Deneme kaydı okunamadı', yap: 'Sistem Ayarları > Bakım > Yedekler bölümünde yedek klasörünü kontrol edin.' }
         : { anahtar: 'deneme', ad: 'Yedekten geri dönme denemesi', ton: 'tamam', durum: 'Başarılı', son: deneme.zaman, ayrinti: null, yap: null, okunamadi: false },
     arsiv !== null ? { anahtar: 'arsiv', ad: 'Gün içi koruma', ton: 'uyari', durum: 'Bakılmalı', son: wal?.sonArsivZamani ?? null, ayrinti: arsiv.ileti, yap: arsiv.yap, okunamadi: false }
       : wal === null ? { anahtar: 'arsiv', ad: 'Gün içi koruma', ...BILINMIYOR, son: null, ayrinti: 'Veritabanı arşivi okunamadı', yap: 'Arşiv klasörüne sunucuda elle bakın.' }

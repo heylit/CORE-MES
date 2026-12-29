@@ -20,22 +20,22 @@ function ciz(satirlar: readonly TerminalUyarisi[], ek: { ek?: React.ReactNode; e
   render(<BildirimSekmesi bilgi={{ satirlar: s, ek: ek.ek ?? null, ekSayisi: ek.ekSayisi ?? 0 }} kapat={() => olan.push('kapat')} />);
   return olan;
 }
-const satir = (metin: string) => screen.getAllByRole('row').find((r) => r.textContent?.includes(metin))!;
+const satir = (metin: string) => screen.getAllByRole('listitem').find((r) => r.textContent?.includes(metin))!;
 
 describe('İş ayrıntısı · Bildirimler (4240 D5)', () => {
-  it('tablo tür, bildirim ve eylem sütunlarıyla; tür tondan (Engel, Bekleme, Uyarı, Bilgi)', () => {
+  it('her bildirim tek satır; tür simgesi ve adı tondan (Engel, Bekleme, Uyarı, Bilgi)', () => {
     ciz(BILDIRIMLER);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Tür', 'Bildirim', 'Eylem']);
-    expect(within(satir('ORN neden')).getByText('Bekleme')).toBeTruthy();
-    expect(within(satir('eksik: ORN')).getByText('Engel')).toBeTruthy();
-    expect(within(satir('ORN iş notu')).getByText('Uyarı')).toBeTruthy();
-    expect(within(satir('ORN bilgi')).getByText('Bilgi')).toBeTruthy();
-    expect(satir('eksik: ORN').querySelector('[data-ton="hata"]')).not.toBeNull();
-    expect(satir('ORN neden').querySelector('[data-ton="uyari"]')).not.toBeNull();
-    expect(satir('ORN iş notu').querySelector('[data-ton="uyari"]')).not.toBeNull();
-    expect(satir('ORN bilgi').querySelector('[data-ton]')).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'İşin bildirimleri' })).getAllByRole('listitem')).toHaveLength(BILDIRIMLER.length);
+    expect(within(satir('ORN neden')).getByRole('img', { name: 'Bekleme' })).toBeTruthy();
+    expect(within(satir('eksik: ORN')).getByRole('img', { name: 'Engel' })).toBeTruthy();
+    expect(within(satir('ORN iş notu')).getByRole('img', { name: 'Uyarı' })).toBeTruthy();
+    expect(within(satir('ORN bilgi')).getByRole('img', { name: 'Bilgi' })).toBeTruthy();
+    expect(satir('eksik: ORN').dataset['ton']).toBe('hata');
+    expect(satir('ORN neden').dataset['ton']).toBe('uyari');
+    expect(satir('ORN iş notu').dataset['ton']).toBe('uyari');
+    expect(satir('ORN bilgi').dataset['ton']).toBeUndefined();
     // Simge de türden gelir: saat simgeli bildirim "Bekleme" değilse saatle çizilmez (Arayüz ön bakışı 4240-D5 madde 3).
-    const simge = (metin: string) => satir(metin).querySelector('td[data-sutun="tur"] path')?.getAttribute('d');
+    const simge = (metin: string) => satir(metin).querySelector('[role="img"] path')?.getAttribute('d');
     expect(simge('ORN neden')).toBe(SIMGELER.pause);
     expect(simge('eksik: ORN')).toBe(SIMGELER.x);
     expect(simge('ORN iş notu')).toBe(SIMGELER.alert);
@@ -45,14 +45,13 @@ describe('İş ayrıntısı · Bildirimler (4240 D5)', () => {
   it('kendi yeri olan bildirimde "Aç" pencereyi kapatıp onu açar; olmayanda eylem yok', () => {
     const olan = ciz(BILDIRIMLER);
     expect(within(satir('ORN iş notu')).queryByRole('button')).toBeNull();
-    expect(within(satir('ORN iş notu')).getByLabelText('Eylem yok')).toBeTruthy();
     fireEvent.click(within(satir('eksik: ORN')).getByRole('button', { name: 'Başlatılamaz · eksik: ORN · aç' }));
     expect(olan).toEqual(['kapat', 'ac:hz']);
   });
 
-  it('tablo dışı parçalar altta; bildirim yoksa tablo çizilmez, hiçbir şey yoksa "uyarı ya da not yok"', () => {
+  it('liste dışı parçalar altta; bildirim yoksa liste çizilmez, hiçbir şey yoksa "uyarı ya da not yok"', () => {
     ciz([], { ek: <p>ORN refakat kartı</p>, ekSayisi: 1 });
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByText('ORN refakat kartı')).toBeTruthy();
     expect(screen.queryByText('Bu iş için uyarı ya da not yok')).toBeNull();
     cleanup();

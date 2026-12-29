@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GoturulecekIstek, OkutCozCevabi, SepetSatiri, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { fasonIsi } from './depo-karti-ornek.ts';
 import { json, kontrolKutusu, kontrolSatirlari, onayla, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
@@ -162,6 +163,24 @@ describe('4868 depocu: Bırak', () => {
     // Kutuyu düğme açtıysa istasyonun etiketi yeri doğrular ve yazar.
     elOkuyucu('LOC:IST-4');
     await waitFor(() => expect(yazilan(istekler, '/stok/sepet/gonder')).toHaveLength(1));
+  });
+
+  it('5279: başka iş için getirilmişse sorar; onaylanınca aynı satır onayla gider ve sonucu söylenir', async () => {
+    const neden = "Bu malzemenin 40'ı UE-ORN-71 için getirildi. Gönderirseniz o iş eksik kalır.";
+    const { istekler, panel } = await ac({ istekler: [arabada(1, 50)] }, {
+      'POST /stok/sepet/gonder': (g) => ((g as { satirlar: { baskaIsOnayi?: unknown }[] }).satirlar[0]!.baskaIsOnayi === undefined
+        ? json(200, { teslimler: [], kalanlar: [{ satirId: 50, neden, baskaIs: [{ uretimEmriId: 71, emirNo: 'UE-ORN-71', miktar: '40', birim: 'adet' }] }] })
+        : json(200, { teslimler: [{ satirId: 50, teslimNo: 'TS-9' }], kalanlar: [] })),
+    });
+    fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));
+    await kontrolKutusu();
+    await onayla();
+    const soru = await screen.findByRole('dialog', { name: 'Başka iş için getirildi' });
+    expect(within(soru).getByText(neden)).toBeTruthy();
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yine de gönder' }));
+    await yazdi('1 kalem bırakıldı, yolda.');
+    const [ilk, ikinci] = yazilan(istekler, '/stok/sepet/gonder') as { satirlar: object[] }[];
+    expect(ikinci).toEqual({ ...ilk, satirlar: [{ ...ilk!.satirlar[0], baskaIsOnayi: [{ uretimEmriId: 71, miktar: '40' }] }] });
   });
 
   it('azı bırakılır, kalanı arabada kalır; fazlası yazılamaz', async () => {
@@ -414,6 +433,14 @@ describe('4868 depocu: açılış, kutunun kapanması ve pencereler', () => {
     okut(panel, 'TS:77');
     await yazdi(/TS-77: sana gelen açık bir teslim değil\./);
     expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
+    expect(yaz(istekler)).toEqual([]);
+  });
+
+  it('5415 D10: alınmış malzeme etiketi okutulunca parçanın fason işi yazar', async () => {
+    const { istekler, panel } = await ac({ istekler: [istek(1)] }, { 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A77': () => json(200, { tur: 'teslim', teslim: { ...GELEN, id: 77, no: 'TS-77' }, fasonIsleri: [fasonIsi({ nereden: 'ORN sevkiyat alanı' })] }) });
+    await within(panel).findByRole('button', { name: /^Arabaya al/ });
+    okut(panel, 'TS:77');
+    await yazdi(/TS-77: 5 adet, ORN sevkiyat alanı\. OP 20 için fasona gidecek: ORN Kaplama\. İşi yapmak için Diğer'de okut\./);
     expect(yaz(istekler)).toEqual([]);
   });
 

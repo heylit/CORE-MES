@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormSablonIcerigi, FormSablonlariCevabi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { Dugme, Girdi, Kart, Rozet, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -170,7 +171,10 @@ export function useFormPdfKaydi() {
 }
 
 // 4001-1 a: RFQ formu kartın içinde yerinde doldurulur.
-function FormYazAlani({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur: RfqFormTuru; icerik: FormSablonIcerigi; kapat: () => void }) {
+function FormYazAlani({ rfq: canli, tur, icerik, kapat, yenile }: {
+  rfq: RfqAyrintisi; tur: RfqFormTuru; icerik: FormSablonIcerigi; kapat: () => void; yenile: () => void;
+}) {
+  const { kayit: rfq, yeni } = useAcilisKaydi(canli);
   const istemci = useQueryClient();
   const pdfKaydet = useFormPdfKaydi();
   const form = useForm<FormDegerleri, RfqAyrintisi>({
@@ -184,7 +188,7 @@ function FormYazAlani({ rfq, tur, icerik, kapat }: { rfq: RfqAyrintisi; tur: Rfq
   const d = form.degerler;
   const yaz = (a: string, yama: Partial<{ deger: string; not: string }>) => form.degistir({ [a]: { ...(d[a] ?? { deger: '', not: '' }), ...yama } });
   return (
-    <YerindeForm baslik={RFQ_FORMU[tur].baslik} form={form} vazgec={kapat} kaydetMetni="Formu kaydet" uyari={gecmisAsamaUyarisi(rfq, tur)}>
+    <YerindeForm baslik={RFQ_FORMU[tur].baslik} form={form} vazgec={kapat} kaydetMetni="Formu kaydet" uyari={gecmisAsamaUyarisi(rfq, tur)} yenile={yeni ? yenile : undefined}>
       <p className="tc-sp-ipucu">{`${RFQ_FORMU[tur].ipucu}. Parça parça kaydedilir.`}</p>
       {icerik.bolumler.filter((b) => b.sorular.length > 0).map((b) => (
         <fieldset key={b.anahtar} className="tc-sp-rfq-grup">
@@ -242,6 +246,7 @@ export function RfqFormKarti({ rfq, tur, yazilir, duzenle }: {
 }) {
   const sablonlar = useRfqFormSablonlari();
   const pdf = useFormPdfIndir(rfq, tur);
+  const [yenileme, yenilemeYaz] = useState(0);
   const kayit = rfq.formlar[FORM_ANAHTARI[tur]];
   const sablon = sablonlar.data?.sablonlar.find((s) => s.tur === tur) ?? null;
   const icerik = kayit?.icerik ?? sablon?.icerik ?? null;
@@ -261,11 +266,11 @@ export function RfqFormKarti({ rfq, tur, yazilir, duzenle }: {
       )}
     >
       {duzenle.acik && sablon !== null
-        ? <FormYazAlani rfq={rfq} tur={tur} icerik={sablon.icerik} kapat={duzenle.kapat} />
+        ? <FormYazAlani key={yenileme} rfq={rfq} tur={tur} icerik={sablon.icerik} kapat={duzenle.kapat} yenile={() => { yenilemeYaz((n) => n + 1); }} />
         : icerik === null
           ? <p className="tc-sp-ipucu">{sablonlar.isError ? 'Form şablonu alınamadı.' : 'Form yükleniyor.'}</p>
           : toplam === 0
-            ? <p className="tc-sp-ipucu">Şablonda soru yok; Sistem Ayarları &gt; Formlar'da eklenir.</p>
+            ? <p className="tc-sp-ipucu">Şablonda soru yok; Sistem Ayarları &gt; Belge ve numaralar &gt; RFQ formları konusunda eklenir.</p>
             : (
               <div className="tc-sp-yigin">
                 <p className="tc-sp-rfq-ozet">{`${String(cevapli)} / ${String(toplam)} soru cevaplandı`}</p>

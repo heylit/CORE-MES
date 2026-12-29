@@ -1,0 +1,80 @@
+/* Excel gibi seçilen tablo (`HucreTablosu`): çubuk, kayan ızgara, hep görünen durum satırı. */
+.tc-ht { --ht-satir: 1.75rem; --ht-sira: 2.75rem; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-inline-size: 0; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); color: var(--ink); font-size: var(--yazi-s); overflow: clip; }
+.tc-ht-cubuk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-1) var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge2); }
+.tc-ht-takim { display: inline-flex; flex-wrap: wrap; }
+.tc-ht-ek { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-inline-start: auto; }
+.tc-ht-arac { display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dugme-boy); min-inline-size: var(--dugme-boy); justify-content: center; padding-inline: var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.tc-ht-arac:hover:not(:disabled) { background: var(--panel2); }
+.tc-ht-arac:disabled { opacity: var(--saydam-50); cursor: default; }
+.tc-ht-kap { overflow: auto; min-block-size: 16rem; max-block-size: max(16rem, var(--ht-kalan, 70vh)); user-select: none; }
+.tc-ht-kap:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: calc(var(--cizgi) * -1); }
+/* En açıkça verilir: `max-content` genişlikte tarayıcı `fixed` düzeni bırakır, uzun yazı sütunu iter. */
+.tc-ht-tablo { border-collapse: separate; border-spacing: 0; table-layout: fixed; inline-size: calc(var(--ht-sira) + var(--ht-toplam)); font-variant-numeric: tabular-nums; }
+.tc-ht-sira { inline-size: var(--ht-sira); }
+.tc-ht-sutun { inline-size: var(--ht-en); }
+.tc-ht-tablo :is(th, td) { position: relative; box-sizing: border-box; block-size: var(--ht-satir); padding: 0 var(--b-2); border: 0 solid var(--edge); border-inline-end-width: var(--cizgi-ince); border-block-end-width: var(--cizgi-ince); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-ht-tablo :is(th, td)[data-sag] { text-align: end; }
+.tc-ht-tablo th { background: color-mix(in srgb, var(--ink) 4%, var(--panel-solid)); color: var(--muted); font-weight: 600; }
+.tc-ht-tablo thead th { position: sticky; inset-block-start: 0; z-index: 5; overflow: visible; border-block-end-color: var(--edge2); }
+.tc-ht-tablo tbody th { position: sticky; inset-inline-start: 0; z-index: 4; padding-inline: var(--b-1); text-align: center; font-weight: 400; }
+.tc-ht-tablo .tc-ht-kose { inset-inline-start: 0; z-index: 7; cursor: pointer; }
+.tc-ht-tablo th[data-secili] { background: color-mix(in srgb, var(--hazard) 20%, var(--panel-solid)); color: var(--hazard-ink); font-weight: 700; }
+.tc-ht-tablo td { background: var(--panel-solid); cursor: cell; }
+.tc-ht-tablo td[data-kapali] { background: color-mix(in srgb, var(--ink) 3%, var(--panel-solid)); color: var(--muted); }
+.tc-ht-tablo td[data-hal='turetilen'] { color: var(--hazard-ink); font-style: italic; }
+.tc-ht-tablo td[data-hal='eksik'] { background: color-mix(in srgb, var(--hold) 16%, var(--panel-solid)); }
+.tc-ht-tablo td[data-hal='hata'] { background: color-mix(in srgb, var(--stop) 14%, var(--panel-solid)); box-shadow: inset 0 0 0 var(--cizgi-ince) var(--stop); }
+.tc-ht-tablo td[data-secili]:not([data-hal='hata'], [data-hal='eksik']) { background: color-mix(in srgb, var(--hazard) 14%, var(--panel-solid)); }
+.tc-ht-tablo td[data-dolacak] { background: color-mix(in srgb, var(--run) 14%, var(--panel-solid)); }
+.tc-ht-tablo td[data-kopya] { outline: var(--cizgi-ince) dashed var(--hazard); outline-offset: calc(var(--cizgi) * -1); }
+.tc-ht-tablo td[data-odak] { box-shadow: inset 0 0 0 var(--cizgi) var(--hazard); }
+/* Tutamak hücreden taşar, yazı taşmaz: yazı kendi kabında kesilir. */
+.tc-ht-ic { display: block; overflow: hidden; text-overflow: ellipsis; }
+.tc-ht-tablo td:has(> :is(.tc-ht-tutamak, .tc-ht-giris)) { overflow: visible; }
+/* Satırın hâli satır numarasının kenarındadır: yana kayınca da görünür. */
+.tc-ht-tablo tr[data-hal='iyi'] > th { box-shadow: inset var(--b-1) 0 0 var(--run); }
+.tc-ht-tablo tr[data-hal='uyari'] > th { box-shadow: inset var(--b-1) 0 0 var(--hold); }
+.tc-ht-tablo tr[data-hal='hata'] > th { box-shadow: inset var(--b-1) 0 0 var(--stop); }
+.tc-ht-tablo tr[data-hal='bitti'] > th { box-shadow: inset var(--b-1) 0 0 var(--run); }
+.tc-ht-tablo tr[data-hal='bitti'] > td { color: var(--muted); }
+/* `hidden` kaydırma kabı sayılır ve yapışkan başlığı içine hapseder; `clip` saymaz. */
+.tc-ht-tablo .tc-ht-ara > td { overflow: clip; background: color-mix(in srgb, var(--hazard) 6%, var(--panel-solid)); cursor: default; }
+.tc-ht-araic { position: sticky; inset-inline-start: calc(var(--ht-sira) + var(--b-2)); display: inline-flex; align-items: center; gap: var(--b-2); inline-size: max-content; }
+.tc-ht-tablo .tc-ht-bosluk > td { block-size: var(--ht-bosluk); padding: 0; border: 0; }
+.tc-ht-ornek { color: var(--faint); }
+.tc-ht-boy { position: absolute; inset-block: 0; inset-inline-end: calc(var(--b-1) * -1); inline-size: var(--b-2); z-index: 1; cursor: col-resize; touch-action: none; }
+.tc-ht-boy:hover { background: color-mix(in srgb, var(--hazard) 35%, transparent); }
+.tc-ht-tutamak { position: absolute; inset-block-end: calc(var(--b-1) * -1); inset-inline-end: calc(var(--b-1) * -1); z-index: 1; inline-size: var(--b-2); block-size: var(--b-2); border: var(--cizgi-ince) solid var(--panel-solid); background: var(--hazard); cursor: crosshair; touch-action: none; }
+.tc-ht-giris { position: absolute; inset: 0; z-index: 1; }
+.tc-ht-giris > input { box-sizing: border-box; inline-size: 100%; block-size: 100%; padding: 0 var(--b-2); border: var(--cizgi) solid var(--hazard); border-radius: 0; background: var(--panel-solid); color: var(--ink); font: inherit; outline: none; }
+td[data-sag] > .tc-ht-giris > input { text-align: end; }
+.tc-ht-oneri { margin: 0; padding: var(--b-1); list-style: none; min-inline-size: min(18rem, calc(100vw - var(--b-4))); max-inline-size: calc(100vw - var(--b-4)); max-block-size: min(20rem, var(--tc-acilir-sigar, 20rem)); overflow: auto; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); box-shadow: var(--shadow); font-size: var(--yazi-s); }
+.tc-ht-oneri > li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); min-block-size: var(--dugme-boy); padding: 0 var(--b-2); border-radius: var(--yari-1); cursor: pointer; }
+.tc-ht-oneri > li > small { color: var(--muted); }
+.tc-ht-oneri > li:is([aria-selected='true'], :hover) { background: color-mix(in srgb, var(--hazard) 12%, transparent); }
+.tc-ht-menu { position: fixed; left: var(--ht-x, 0); top: var(--ht-y, 0); z-index: calc(var(--z-katman) + 5); inline-size: 15rem; padding: var(--b-1); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); box-shadow: var(--shadow); font-size: var(--yazi-s); }
+.tc-ht-menu > button { display: flex; align-items: center; justify-content: space-between; inline-size: 100%; min-block-size: var(--dugme-boy); padding: 0 var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: inherit; font: inherit; cursor: pointer; }
+.tc-ht-menu > button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--hazard) 12%, transparent); }
+.tc-ht-menu kbd { color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); }
+.tc-ht-menu > hr { margin: var(--b-1) 0; border: 0; border-block-start: var(--cizgi-ince) solid var(--edge); }
+/* En küçük boyundaki tablo kutuya sığmazsa durum satırı kutunun altına yapışır. */
+.tc-ht-durum { position: sticky; inset-block-end: 0; z-index: 8; background: var(--panel-solid); display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); min-block-size: 2rem; padding: var(--b-1) var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge2); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ht-durumic { display: contents; }
+.tc-ht-mesaj { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); color: var(--ink); }
+.tc-ht-mesaj[data-tur='uyari'] { color: var(--uyari-ink); }
+.tc-ht-mesaj[data-tur='hata'] { color: var(--stop); font-weight: 600; }
+.tc-ht-ipucu { margin-inline-start: auto; }
+.tc-ht-bag { padding: 0 var(--b-1); border: 0; background: none; color: var(--hazard-ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (min-width: 768px) {
+  .tc-ht-daha { display: none; }
+  .tc-ht-tablo :is(th, td)[data-sabit] { position: sticky; inset-inline-start: calc(var(--ht-sira) + var(--ht-sol)); z-index: 2; }
+  /* Sabit hücreler kendi katmanındadır; tutamak alttaki satırın hücresinin altında, kayan hücrenin tutamağı satır numarasının ve başlığın üstünde kalmaz. */
+  .tc-ht-tablo td[data-sabit]:has(> .tc-ht-tutamak) { z-index: 3; }
+  .tc-ht-tablo thead th[data-sabit] { z-index: 6; }
+}
+.tc-ht-cubuk[data-dar] .tc-ht-arac:not([data-yazi]) > span { display: none; }
+@media (max-width: 1023px) { .tc-ht-ipucu { display: none; } }
+@media (max-width: 767px) { .tc-ht-arac[data-ikincil], .tc-ht-arac:not([data-yazi]) > span { display: none; } }
+/* Parmak için basma alanı görünen kareden büyüktür. */
+@media (pointer: coarse) { .tc-ht-tutamak { inline-size: var(--b-3); block-size: var(--b-3); } .tc-ht-tutamak::before { content: ''; position: absolute; inset: -0.875rem; } }
+@media (max-width: 767px), (pointer: coarse) { .tc-ht { --ht-satir: 2.5rem; } .tc-ht-giris > input { font-size: var(--yazi-m); } }

@@ -448,6 +448,30 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     }
   });
 
+  test('5370: çok kaydı duyuran e-postada Onayla ve Reddet yoktur, düğme listeyi açar, kayıt numarası yazılmaz; tek kayıtta düğmeler durur', async () => {
+    const KART = 'malzemeler.kart-onay-bekliyor';
+    await ayar('bildirim.eposta', true);
+    await ayar('bildirim.eposta-uygulama-adresi', 'http://10.0.0.5:4100');
+    assert.equal((await tetikle(KART, { eposta: true })).durum, 200);
+    const satirlar = ['ORN-K-1', 'ORN-K-2'].map((kod) => ({ kod, ad: 'ORN Mil', hucreler: [] }));
+    const yolla = (kayitNo: string, toplu: boolean) => o().vt.tx((db) => bildirimGonder(db, {
+      tur: KART, kayitNo, baslik: `Onay bekleyen malzeme kartı: ${kayitNo}`, kaynakKimlik: kayitNo, yol: `/malzemeler?kart=${kayitNo}`, kisiler: [kim('yonetici')], yalnizKisiler: true,
+      eposta: { ayrinti: { islemYapan: 'Deneme Depo' }, ...(toplu ? { toplu: { yol: '/malzemeler?onay=bekleyen', ayrinti: { varyant: 'toplu', islemYapan: 'Deneme Depo', kalemler: { basliklar: ['Malzeme'], satirlar } } } } : {}) },
+    }));
+    const ileti = async () => { posta.iletiler.length = 0; await tur(); assert.equal(posta.iletiler.length, 1); return [...iletiler().values()][0]!; };
+    await yolla('ORN-K-1', true);
+    const cok = await ileti();
+    assert.match(cok.konu, /Malzeme kartları onay bekliyor$/);
+    assert.match(cok.metin, /ORN-K-1 \| ORN Mil[\s\S]*ORN-K-2 \| ORN Mil/);
+    assert.match(cok.metin, /Onay bekleyenleri aç: http:\/\/10\.0\.0\.5:4100\/malzemeler\?onay=bekleyen/);
+    assert.doesNotMatch(cok.metin, /Onayla:|Reddet:|kart=/);
+    await yolla('ORN-K-3', false);
+    const tek = await ileti();
+    assert.match(tek.konu, /Malzeme kartı açıldı, onay bekliyor · ORN-K-3$/);
+    assert.match(tek.metin, /Onayla: .*kart=ORN-K-3[\s\S]*Reddet: /);
+    await ayar('bildirim.eposta-uygulama-adresi', '');
+  });
+
   test('BIL-65: üst kademe satırı ayrıntıyı taşır ve o alıcının yetkisiyle süzülür', async () => {
     await ayar('bildirim.eposta', true);
     assert.equal((await tetikle(ONAY, { eposta: true, yukseltGun: 2, yukseltRolIdleri: [await rolNo(FIRMASIZ_ROL)] })).durum, 200);
@@ -840,7 +864,8 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     for (const o of EPOSTA_OLAY_SABLONLARI) {
       const g = epostaOlayOnizlemeCevabi.parse(await tamam('GET', `${yol}?tur=${o.tur}${o.varyant === undefined ? '' : `&varyant=${o.varyant}`}`));
       const ad = `${o.tur}#${o.varyant ?? ''}`;
-      assert.match(g.konu, /ORN-0042/, ad);
+      if (o.cokKayit === true) assert.doesNotMatch(g.konu + g.html, /ORN-0042|Reddet/, ad);
+      else assert.match(g.konu, /ORN-0042/, ad);
       assert.doesNotMatch(g.konu + g.html, /\{[a-z_]+\}/, ad);
       assert.doesNotMatch(g.html, /cid:/, ad);
       assert.match(g.html, /src="data:image\/png;base64,/, ad);

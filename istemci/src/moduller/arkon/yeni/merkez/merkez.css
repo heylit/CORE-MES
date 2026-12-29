@@ -22,6 +22,12 @@
   .tc-uh-merkez-saat { flex: none; }
   .tc-uh-merkez-govde { gap: var(--b-3); }
 }
+/* Dört sekme ve iş merkezi seçimi 1280'de aynı satıra sığsın. */
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .tc-uh-merkez-sekmeler, .tc-uh-merkez-saat { gap: var(--b-2); }
+  .tc-uh-merkez-sol { column-gap: var(--b-2); }
+  .tc-uh-merkez-sol > .tc-sekmeler > .tc-sekme { padding-inline: var(--b-2); }
+}
 @media (max-width: 1023px) {
   .tc-uh-merkez-sol { display: contents; }
   .tc-uh-merkez-tesis { order: 1; }

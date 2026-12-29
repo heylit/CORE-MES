@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { izSutunlari } from '../ortak/iz-sutunu.ts';
+import { izinOnaylayanSutunlari, izSutunlari } from '../ortak/iz-sutunu.ts';
 import { Dugme, Tablo, useBildirim, useListeKipi, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
@@ -51,6 +51,7 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
       },
     },
     ...izSutunlari(o.depo, (l: Izin) => l.id),
+    ...(arac?.gorunum ? izinOnaylayanSutunlari(o.depo) : []),
     { anahtar: 'talep', baslik: 'Talep', kirilmaz: true, hucre: (l) => (l.talepTarihi ? tarih(l.talepTarihi) : '') },
     {
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false, sabit: 'sag',

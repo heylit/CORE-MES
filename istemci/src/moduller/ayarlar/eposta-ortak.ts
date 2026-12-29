@@ -10,6 +10,11 @@ export const ANAHTAR = {
   defter: (sayfa: number, sonuc: string, siralama: Siralama | null) => ['ayarlar', 'eposta', 'defter', sayfa, sonuc, siralama] as const,
 };
 
+export const BELGE_ANAHTARI = {
+  hesaplar: ['ayarlar', 'eposta', 'belge', 'hesaplar'] as const,
+  sablonlar: ['ayarlar', 'eposta', 'belge', 'sablonlar'] as const,
+};
+
 // E-posta simgeleri ortak simge setinin adlarıdır; ekranda aynı çizim görünür.
 export const SIMGE: Record<EpostaSimgesi, SimgeAdi> = {
   cart: 'cart', 'clipboard-check': 'clipboard-check', tag: 'tag', calendar: 'calendar', route: 'route', clock: 'clock', bell: 'bell', alert: 'alert',

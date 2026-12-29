@@ -28,6 +28,7 @@ describe('Kalite Merkezi Ctrl K komutları (1238)', () => {
   it('adres geçişi: ac kaydı açar; ön değer yalnız tur ve kod; başka alan ve yeni=1 dışı değer geçiş değildir', () => {
     expect(adrestenGecis('?ac=ncr%3A1')).toEqual({ ac: 'ncr:1' });
     expect(adrestenGecis('?yeni=1&kod=KF-08&durum=Kapal%C4%B1&mrb=Hurda')).toEqual({ ac: 'yeni', on: { kod: 'KF-08' } });
+    expect(adrestenGecis('?yeni=1&parcaNo=ORN-001&parcaAdi=Deneme+mil&emir=ORN-1')).toEqual({ ac: 'yeni', on: { parcaNo: 'ORN-001', parcaAdi: 'Deneme mil' } });
     expect(adrestenGecis('?yeni=evet')).toBeNull();
     expect(adrestenGecis('')).toBeNull();
   });

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 import { statuAdi, ymOlusturYolu } from './kurallar.ts';
 
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 4352: Malzeme Ekle'de kaydedilen YM ile rotaya dönüş (`?urun&adim&ciktiKod`). Veriler uydurmadır (ORN-).

@@ -96,7 +96,7 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
     { anahtar: 'eop', baslik: 'Emir OP', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', csv: (s) => s.a.emirOpNo, hucre: (s) => <b>{s.a.emirOpNo}</b> },
     metin('dal', 'Dal', (s) => s.d.dal ?? 'Kök', { kes: false, kirilmaz: true, hucre: (s) => <span className="tc-rr1-pr-dal" data-kok={s.d.dal === null ? '' : undefined}>{s.d.dal ?? 'Kök'}</span> }),
     metin('parca', 'Parça', (s) => `${kodu(s.d.malzeme)} Rev ${s.d.revizyon.harf}`, {
-      hucre: (s) => <span className="tc-rr1-pr-ad"><span className={`tc-rr1-slot tc-rr1-slot-${yerelTur(s.d.malzeme.tur)}`}>{turKisa(s.d.malzeme.tur)}</span>{kodu(s.d.malzeme)}</span>,
+      hucre: (s) => <span className="tc-rr1-pr-ad"><span className={`tc-rr1-slot tc-rr1-slot-k tc-rr1-slot-${yerelTur(s.d.malzeme.tur)}`}>{turKisa(s.d.malzeme.tur)}</span>{kodu(s.d.malzeme)}</span>,
     }),
     { anahtar: 'op', baslik: 'Rotadaki OP', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, csv: (s) => s.a.kaynakOpNo, hucre: (s) => `OP ${String(s.a.kaynakOpNo)}` },
     metin('tip', 'Op. tipi', (s) => s.a.ayrinti?.operasyonTipi.kisaltma ?? null, { kes: false, kirilmaz: true, hucre: (s) => (s.a.ayrinti ? <span className="tc-rr1-kb" title={s.a.ayrinti.operasyonTipi.ad}>{s.a.ayrinti.operasyonTipi.kisaltma}</span> : YOK) }),
@@ -150,7 +150,7 @@ const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'obje
 const metinKaydi = (d: unknown): d is Record<string, string> => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
 const BOS: Readonly<Record<string, string>> = {};
 
-export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCevabi; satirlar: readonly PatlamisSatir[]; k: Anahtar; ust?: ReactNode }) {
+export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCevabi; satirlar: readonly PatlamisSatir[]; k: Anahtar; ust: ReactNode }) {
   const [gizli, gizle] = useGizliSutunlar(PATLAMIS_IZGARA);
   const [duzen, duzenYaz] = useTabloDuzeni(PATLAMIS_IZGARA);
   const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(BOS);
@@ -186,8 +186,11 @@ export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCeva
   const dugum = new Map(c.dugumler.map((d) => [d.dugum, d] as const));
   return (
     <div className="tc-rr1-pr-izgara">
-      <GorunumSekmeleri etiket="Patlamış rota görünümleri" tablo={PATLAMIS_IZGARA} hazir={HAZIR} simdiki={simdiki} uygula={uygula} />
-      {ust}
+      <div className="tc-rr1-rt-cubuk">
+        <GorunumSekmeleri etiket="Patlamış rota görünümleri" tablo={PATLAMIS_IZGARA} hazir={HAZIR} simdiki={simdiki} uygula={uygula} />
+        <span className="tc-rr1-grow" />
+        {ust}
+      </div>
       <Tablo
         etiket="Patlamış rota"
         sutunlar={tum}
@@ -207,7 +210,7 @@ export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCeva
             const tuketen = d.tuketen === null ? 'emrin çıktısı' : `${d.tuketen.dal ?? 'Kök'} OP ${String(d.tuketen.emirOpNo)} adımına girer, stoğa girmez`;
             return (
               <span className="tc-rr1-pr-gb">
-                <span className={`tc-rr1-slot tc-rr1-slot-${yerelTur(d.malzeme.tur)}`}>{turKisa(d.malzeme.tur)}</span>
+                <span className={`tc-rr1-slot tc-rr1-slot-k tc-rr1-slot-${yerelTur(d.malzeme.tur)}`}>{turKisa(d.malzeme.tur)}</span>
                 <b>{d.malzeme.stokKodu ?? ''} {d.malzeme.ad}</b>
                 <span className="tc-rr1-pr-rev">Rev {d.revizyon.harf}</span>
                 <span className="tc-rr1-pr-dal" data-kok={d.dal === null ? '' : undefined}>{d.dal ?? 'Kök'}</span>

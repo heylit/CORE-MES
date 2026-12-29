@@ -18,8 +18,8 @@ test('İstasyon formunda üretim kaynağı: SmartES eklenince önizleme; süren 
     govdeler.push(r.request().postDataJSON() as (typeof govdeler)[number]);
     await r.fulfill({ json: cevap(calisanIs) });
   });
-  await ac('/istasyonlar/is-merkezleri');
-  await page.getByRole('button', { name: / ayrıntı$/ }).first().click();
+  await ac('/istasyonlar');
+  await page.locator('tr[data-satir^="ist:"]').first().click();
   const form = page.getByRole('dialog').filter({ hasText: 'İstasyon düzenle' });
   const alan = form.locator('.tc-ist-kaynak');
   await expect(alan.getByText('Üretim kaynağı')).toBeVisible();
@@ -45,7 +45,7 @@ test('İstasyon formunda üretim kaynağı: SmartES eklenince önizleme; süren 
   await expect(uygula).toBeEnabled();
   if (GORUNTU) await page.screenshot({ path: `${GORUNTU}/k1-pencere-${bilgi.project.name.replace('g', '')}.png`, fullPage: true });
 
-  for (const ad of ['Terminal', 'SmartES', 'Elle (Üretim akışında Üretim ekle)']) {
+  for (const ad of ['Terminal', 'SmartES', 'Elle (Kayıtlar sayfasında Üretim ekle)']) {
     const kutu = pencere.getByRole('checkbox', { name: ad });
     if (await kutu.isChecked()) await kutu.click();
   }

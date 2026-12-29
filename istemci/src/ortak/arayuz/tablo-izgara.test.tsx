@@ -10,7 +10,8 @@ import { Menu } from './Menu.tsx';
 import { SIMGELER } from '../tasarim/simgeler.ts';
 import { Tablo, type Sutun } from './Tablo.tsx';
 import {
-  baslikMenusuIpucu, baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
+  baslikMenusuIpucu, baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sunucuSecimiDegistir, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
+  type SunucuSuzgeci,
 } from './tablo-izgara.tsx';
 
 const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
@@ -590,5 +591,44 @@ describe('4284 başlık menüsünde değer listesi', () => {
     const oge = screen.getAllByRole('menuitem')[0]!;
     expect(fireEvent.keyDown(oge, { key: 'Tab' })).toBe(false);
     expect(screen.queryByRole('menu', { name: 'İşlemler' })).toBeNull();
+  });
+});
+
+// 5361: değerleri sunucudan gelen sütun; ekran testi `belge-merkezi/tek-liste.test.tsx`.
+describe('5361 sunucudan gelen değer listesi', () => {
+  it('"Tümü"den bir işaret kalkınca seçim "dışındakiler" olur, geri konunca süzgeç kalkar; tek tek seçilende yalnız seçilenler', () => {
+    const disinda = sunucuSecimiDegistir(null, 'a', false);
+    expect(disinda).toEqual({ haric: true, degerler: ['a'] });
+    expect(sunucuSecimiDegistir(disinda, 'b', false)).toEqual({ haric: true, degerler: ['a', 'b'] });
+    expect(sunucuSecimiDegistir(disinda, 'a', true)).toBeNull();
+    const hicbiri = { haric: false, degerler: [] };
+    expect(sunucuSecimiDegistir(hicbiri, 'a', true)).toEqual({ haric: false, degerler: ['a'] });
+    expect(sunucuSecimiDegistir({ haric: false, degerler: ['a'] }, 'a', false)).toEqual(hicbiri);
+  });
+
+  it('değerler gelene kadar söylenir; bakış başlayınca ve bitince haber verilir; süzgeç menüden ve çipten kalkar', async () => {
+    const olaylar: string[] = [];
+    const sec = vi.fn();
+    const tablo = (s: Partial<SunucuSuzgeci>) => (
+      <Tablo etiket="Parçalar" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir" arac={{ gorunum: { anahtar: 'deneme-sunucu' } }}
+        izgara={{ anahtar: 'deneme-sunucu', suzgec: { degerler: {}, degistir: () => undefined, sunucu: (a) => (a !== 'tur' ? undefined : {
+          degerler: null, ad: (d) => `Ad ${d}`, toplam: 40, fazla: 0, secim: null, sec, acildi: () => { olaylar.push('açıldı'); return () => { olaylar.push('kapandı'); }; }, ...s,
+        }) } }} />
+    );
+    const { rerender } = render(tablo({}));
+    expect(olaylar).toEqual([]);
+    menuAc('Tür');
+    expect(screen.getByText('Değerler geliyor')).toBeTruthy();
+    expect(olaylar).toEqual(['açıldı']);
+    rerender(tablo({ degerler: [{ deger: '7', sayi: 30 }, { deger: '8', sayi: 25 }], secim: { haric: true, degerler: ['7'] } }));
+    expect(kutu('Tümü').closest('label')?.textContent, 'kayıt sayısı, değer sayılarının toplamı değil').toBe('Tümü40');
+    expect([kutu('Ad 7').checked, kutu('Ad 8').checked, kutu('Tümü').indeterminate]).toEqual([false, true, true]);
+    expect(olaylar, 'yeniden çizim yeni bakış değildir').toEqual(['açıldı']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
+    expect(sec).toHaveBeenLastCalledWith(null);
+    await vi.waitFor(() => { expect(olaylar).toEqual(['açıldı', 'kapandı']); });
+    sec.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Tür süzgecini kaldır: Ad 7 dışındakiler' }));
+    expect(sec).toHaveBeenLastCalledWith(null);
   });
 });

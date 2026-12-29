@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TerminalOeeCevabi } from '#paylasilan/sozlesme/rapor.ts';
+import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import {
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, okutulanNumuneler,
@@ -188,7 +189,8 @@ describe('telefon eylem çubuğu (618, 3583)', () => {
   it('üç yuva her durumda çubuktadır: ana eylem, Durdur ya da Hazırlık (yoksa kapalı Hazırlık), ve Bitir (4160, 4649 a)', () => {
     const etiketler = (d: string) => cubukDugmeleri(d).map((x) => x.etiket);
     expect(etiketler('queued')).toEqual(['İşi Başlat', 'Hazırlık', 'İşi bitir']);
-    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Hazırlık', 'İşi bitir']);
+    expect(etiketler('setup')).toEqual(['Üretime Geç', 'Durdur', 'İşi bitir']);
+    expect(etiketler(HAZIRLIK_DURDU)).toEqual(['Hazırlığa devam', 'Üretime Geç', 'İşi bitir']);
     expect(etiketler('running')).toEqual(['Durdur', 'Hazırlık', 'İşi bitir']);
     expect(etiketler('paused')).toEqual(['Devam Et', 'Hazırlık', 'İşi bitir']);
     expect(etiketler('stopped')).toEqual(['Yeniden Başlat', 'Hazırlık', 'İşi bitir']);

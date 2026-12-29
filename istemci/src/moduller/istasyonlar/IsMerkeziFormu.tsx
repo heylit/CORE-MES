@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { IsMerkeziGovdesi, SurumluIsMerkezi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { CokSatir, Girdi, IsaretKutusu, OnayPenceresi } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Girdi, IsaretKutusu, KAYIT_IZI_BASLIGI, KayitIziHucresi, OnayPenceresi } from '../../ortak/arayuz/index.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { useKayitIslemleri } from './kayitIslemleri.ts';
 
-export function IsMerkeziFormu({ kayit, kapat }: { kayit: SurumluIsMerkezi | null; kapat: () => void }) {
-  const [kod, kodYaz] = useState(kayit?.kod ?? '');
+export function IsMerkeziFormu({ kayit, kodOnerisi = '', kapat }: { kayit: SurumluIsMerkezi | null; kodOnerisi?: string; kapat: () => void }) {
+  const [kod, kodYaz] = useState(kayit?.kod ?? kodOnerisi);
   const [ad, adYaz] = useState(kayit?.ad ?? '');
   const [aciklama, aciklamaYaz] = useState(kayit?.aciklama ?? '');
   const [aktif, aktifYaz] = useState(kayit?.aktif ?? true);
@@ -30,6 +30,7 @@ export function IsMerkeziFormu({ kayit, kapat }: { kayit: SurumluIsMerkezi | nul
           <CokSatir etiket="Açıklama" value={aciklama} onChange={(o) => aciklamaYaz(o.target.value)} />
         </div>
         <IsaretKutusu etiket="Aktif" checked={aktif} onChange={(o) => aktifYaz(o.target.checked)} />
+        {kayit && <dl className="tc-ist-bilgi tc-form-tam"><dt>{KAYIT_IZI_BASLIGI}</dt><dd><KayitIziHucresi iz={kayit.iz} /></dd></dl>}
         {kayit && <div className="tc-form-tam"><GecmisDugmesi kayitlar={[{ tablo: 'is_merkezi', anahtar: { id: kayit.id } }]} /></div>}
       </KayitPenceresi>
       <OnayPenceresi

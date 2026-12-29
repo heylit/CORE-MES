@@ -10,7 +10,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { belgeYaz } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -235,6 +236,122 @@ describe('arkon makine ayrımları (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kodlar(kisi.cerez), [], 'paketsiz: emrin istasyonu');
     assert.deepEqual(await kodlar(kisi.cerez, otekiPaket), [], 'başka emrin paketi yer değiştirmez');
     assert.deepEqual(await kodlar(yonetici, 'uydurma'), [a.makineler[0]!.kod]);
+  });
+
+  // 5436: terminaldeki iş, emrin sıradaki operasyonu olmayabilir. İki operasyon ayrı istasyondadır; ikincisinin istasyonunda başka emre ayrılmış makine var.
+  const ikiOperasyon = async () => {
+    const [a, b] = [await istasyonKur(2), await istasyonKur(2)];
+    const e = await emirKur([{ makineId: a.makineler[0]!.id, bas: 60, bit: 120 }, { makineId: b.makineler[0]!.id, bas: 60, bit: 120 }]);
+    const ayiranA = await emirKur([{ makineId: a.makineler[1]!.id, bas: 30, bit: 90 }]), ayiranB = await emirKur([{ makineId: b.makineler[1]!.id, bas: 30, bit: 90 }]);
+    const [p1, p2] = await paketler(e.emirId);
+    return { a, b, ...e, ie1: Number(p1!.slice(7)), ie2: Number(p2!.slice(7)), p1: p1!, p2: p2!, ayiranA, ayiranB };
+  };
+  const ozet = (r: Cevap<MakineAyrimlariCevabi>) => [r.durum, r.govde.planMakinesi, r.govde.ayrimlar?.map((x) => [x.mc, x.emirNo])];
+  const izinliKisi = async (merkezId: number) => {
+    const k = await terminalKisisi();
+    await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [k.id, merkezId]);
+    return k;
+  };
+  const bitir = (e: { emirId: number; a: { makineler: { id: number }[] } }, ie: number) => vt().tx(async (db) => {
+    const k = (await kullaniciYukle(db, yoneticiId))!;
+    await emirBaslat(db, k, e.emirId, [e.a.makineler[0]!.id], undefined, ie);
+    await emirSayim(db, k, e.emirId, { tur: 'saglam', adet: 10 }, { isEmriId: ie, ilkParca: 'gerekmez' });
+    await emirBitir(db, k, e.emirId, undefined, undefined, ie);
+  });
+
+  test('5436: biten ve birlikte açık operasyon kendi makinesini ve kendi istasyonunun ayrımını okur; paketsiz istek emrin operasyonunu', async () => {
+    const e = await ikiOperasyon();
+    const birinci = [200, e.a.makineler[0]!.kod, [[e.a.makineler[1]!.kod, e.ayiranA.emirNo]]], ikinci = [200, e.b.makineler[0]!.kod, [[e.b.makineler[1]!.kod, e.ayiranB.emirNo]]];
+    assert.deepEqual(ozet(await ayrimlar(yonetici, e.emirId, e.p2)), ikinci, 'sıradaki operasyon birinciyken ikincinin ekranı');
+    assert.deepEqual(ozet(await ayrimlar(yonetici, e.emirId)), birinci);
+    await bitir(e, e.ie1);
+    assert.deepEqual(ozet(await ayrimlar(yonetici, e.emirId, e.p1)), birinci, 'birinci bitti, ekranı açık');
+    const baska = await ikiOperasyon();
+    for (const paket of [undefined, 'uydurma', baska.p1]) assert.deepEqual((await ayrimlar(yonetici, e.emirId, paket)).govde.planMakinesi, e.b.makineler[0]!.kod, `${String(paket)}: emrin sıradaki operasyonu`);
+  });
+
+  test('5436: kapsam ekrandaki işin istasyonundadır; sonraki operasyon fasonken biten işin makinesi yine gelir', async () => {
+    const e = await ikiOperasyon();
+    await bitir(e, e.ie1);
+    const kisi = await izinliKisi(e.a.merkezId);
+    assert.deepEqual(ozet(await ayrimlar(kisi.cerez, e.emirId, e.p1)).slice(0, 2), [200, e.a.makineler[0]!.kod]);
+    assert.equal((await ayrimlar(kisi.cerez, e.emirId, e.p2)).durum, 403, 'izinsiz istasyondaki işin ayrımı okunmaz');
+    const firma = (await sahip().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN fasoncu', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [e.ie2]);
+    await sahip().sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL, fason_firma_id = $2, ayar_suresi_dk = NULL, birim_sure_dk = NULL, termin_gun = 5 WHERE id = $1', [e.ie2, firma]);
+    await sahip().sorgu('UPDATE uretim_emri SET istasyon_id = NULL WHERE id = $1', [e.emirId]);
+    assert.deepEqual(ozet(await ayrimlar(kisi.cerez, e.emirId, e.p1)).slice(0, 2), [200, e.a.makineler[0]!.kod]);
+    assert.equal((await ayrimlar(kisi.cerez, e.emirId)).govde.planMakinesi, null, 'paketsiz: sıradaki operasyonun makinesi yok');
+    assert.deepEqual((await ayrimlar(kisi.cerez, e.emirId, e.p2)).govde, { planMakinesi: null, ayrimlar: [], bozuklar: [] }, 'fason operasyonun istasyonu yok');
+  });
+
+  test('5436: sahada başka istasyonun makinesine verilen işte o makine, o istasyonun ayrımları ve kapsamı', async () => {
+    const e = await ikiOperasyon();
+    await sahip().sorgu("INSERT INTO arkon_saha_atamasi (is_emri_id, olay, kaynak_tur, kaynak_id, neden, kisi_id) VALUES ($1, 'ver', 'makine', $2, 'oncelik', $3)", [e.ie1, e.b.makineler[0]!.id, yoneticiId]);
+    const beklenen = [200, e.b.makineler[0]!.kod, [[e.b.makineler[1]!.kod, e.ayiranB.emirNo]]];
+    assert.deepEqual(ozet(await ayrimlar((await izinliKisi(e.b.merkezId)).cerez, e.emirId, e.p1)), beklenen);
+    assert.equal((await ayrimlar((await izinliKisi(e.a.merkezId)).cerez, e.emirId, e.p1)).durum, 403);
+  });
+
+  test('5436: bölünmüş işin payı kendi makinesini okur; payın makinesi başka emre ayrılmışsa seçici kilitler, başlatma da reddeder; biten payda boş', async () => {
+    const e = await ikiOperasyon();
+    await sahip().sorgu(`INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+      SELECT $1, n, 5, CASE n WHEN 1 THEN $2::int ELSE $3::int END, now() + interval '60 minutes', now() + interval '120 minutes' FROM generate_series(1, 2) n`, [e.ie1, e.a.makineler[0]!.id, e.b.makineler[1]!.id]);
+    assert.deepEqual(ozet(await ayrimlar(yonetici, e.emirId, `${e.p1}-p1`)), [200, e.a.makineler[0]!.kod, [[e.a.makineler[1]!.kod, e.ayiranA.emirNo]]]);
+    const kisi = await izinliKisi(e.b.merkezId);
+    assert.deepEqual(ozet(await ayrimlar(kisi.cerez, e.emirId, `${e.p1}-p2`)), [200, e.b.makineler[1]!.kod, [[e.b.makineler[1]!.kod, e.ayiranB.emirNo]]]);
+    assert.equal(await baslat(e.emirId, [e.b.makineler[1]!.id]), 409, 'seçicinin kilitlediği pay makinesinde başlatma reddedilir');
+    await bitir(e, e.ie1);
+    assert.equal((await ayrimlar(yonetici, e.emirId, `${e.p1}-p2`)).govde.planMakinesi, null, 'ekran paketteki makineyi yazar');
+  });
+
+  test('5436: Hazırlık payı başka istasyonun makinesine verince o makine ve o istasyonun ayrımları; kişiye verilen payda makine boş', async () => {
+    const e = await ikiOperasyon();
+    await sahip().sorgu(`INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+      SELECT $1, n, 5, $2, now() + interval '60 minutes', now() + interval '120 minutes' FROM generate_series(1, 2) n`, [e.ie1, e.a.makineler[0]!.id]);
+    const ver = (tur: string, id: number) => sahip().sorgu(
+      "INSERT INTO arkon_saha_atamasi (is_emri_id, parca_no, olay, kaynak_tur, kaynak_id, neden, kisi_id) VALUES ($1, 2, 'ver', $2, $3, 'oncelik', $4)", [e.ie1, tur, id, yoneticiId]);
+    await ver('makine', e.b.makineler[0]!.id);
+    const paket = `${e.p1}-p2`;
+    assert.deepEqual(ozet(await ayrimlar((await izinliKisi(e.b.merkezId)).cerez, e.emirId, paket)), [200, e.b.makineler[0]!.kod, [[e.b.makineler[1]!.kod, e.ayiranB.emirNo]]]);
+    assert.equal((await ayrimlar((await izinliKisi(e.a.merkezId)).cerez, e.emirId, paket)).durum, 403);
+    await ver('kisi', yoneticiId);
+    assert.equal((await ayrimlar(yonetici, e.emirId, paket)).govde.planMakinesi, null);
+  });
+
+  test('5436: birlikte açık iki operasyonun başlatması, sayımı, duruşu ve devamı kendi makinesine yazılır', async () => {
+    const e = await ikiOperasyon();
+    await sahip().sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'bagimsiz' WHERE id = $1", [e.ie2]);
+    await sahip().sorgu("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('MA-D', 'ORN duruş', 'plansiz', 950)");
+    for (const p of [e.p1, e.p2]) await vt().tx((db) => belgeYaz(db, 'pkgs', p, { id: p, status: 'published', version: 1, publishedAt: 1764500000000 }, 1, yoneticiId));
+    const kodu = async (id: number) => (await sahip().tek<{ kod: string }>('SELECT kod FROM istasyon WHERE id = $1', [id]))!.kod;
+    let n = 0;
+    const yaz = async (tur: 'events' | 'counts', y: typeof e.a, paket: string, ek: Record<string, unknown>) => {
+      const satir = { cid: `ma5436-${(n += 1)}`, at: Date.now(), machine: await kodu(y.istasyonId), mc: y.makineler[0]!.kod, orderNo: e.emirNo, pkgId: paket, ...ek };
+      const r = await istek<{ eklenen: number; reddedilen: unknown[] }>(yonetici, 'POST', `/arkon/kayitlar/${tur}/ekle`, { satirlar: [satir], kaynak: 'ma5436' });
+      assert.deepEqual([r.durum, r.govde.eklenen, r.govde.reddedilen], [200, 1, []], JSON.stringify(r.govde));
+    };
+    for (const [y, p] of [[e.a, e.p1], [e.b, e.p2]] as const) {
+      await yaz('events', y, p, { state: 'running' });
+      await yaz('counts', y, p, { kind: 'good', delta: 2 });
+    }
+    await yaz('events', e.b, e.p2, { state: 'stopped', reason: 'MA-D' });
+    await yaz('events', e.b, e.p2, { state: 'running' });
+    await yaz('events', e.b, e.p2, { state: 'paused' });
+    await yaz('events', e.b, e.p2, { state: 'running' });
+    const makineler = (tablo: string) => sahip().sorgu<{ ie: number; makine: number }>(`SELECT is_emri_id AS ie, makine_id AS makine FROM ${tablo} WHERE emir_id = $1 ORDER BY id`, [e.emirId]);
+    const [m1, m2] = [{ ie: e.ie1, makine: e.a.makineler[0]!.id }, { ie: e.ie2, makine: e.b.makineler[0]!.id }];
+    assert.deepEqual(await makineler('uretim_emirleri_makine_kullanimi'), [m1, m2, m2, m2]);
+    assert.deepEqual(await makineler('uretim_sayimi'), [m1, m2]);
+    assert.deepEqual(await sahip().sorgu('SELECT is_emri_id AS ie, istasyon_id AS ist, olay FROM uretim_olayi WHERE emir_id = $1 ORDER BY id', [e.emirId]),
+      [{ ie: e.ie2, ist: e.b.istasyonId, olay: 'durdur' }, { ie: e.ie2, ist: e.b.istasyonId, olay: 'devam' }, { ie: e.ie2, ist: e.b.istasyonId, olay: 'duraklat' }, { ie: e.ie2, ist: e.b.istasyonId, olay: 'devam' }]);
+  });
+
+  test('5436: aynı istasyondaki iki operasyonun her ekranı kendi makinesini yazar, öteki operasyonun makinesi kilitli görünmez', async () => {
+    const y = await istasyonKur(2);
+    const e = await emirKur([{ makineId: y.makineler[0]!.id, bas: 60, bit: 120 }, { makineId: y.makineler[1]!.id, bas: 60, bit: 120 }]);
+    const [p1, p2] = await paketler(e.emirId);
+    assert.deepEqual([ozet(await ayrimlar(yonetici, e.emirId, p1)), ozet(await ayrimlar(yonetici, e.emirId, p2))], [[200, y.makineler[0]!.kod, []], [200, y.makineler[1]!.kod, []]]);
   });
 
   // Ekrandaki yazı ile sunucunun cevabı aynı şeyi söylesin (2146-1 a): seçimsiz başlatma geçer, bozuk makinenin seçimi reddedilir.

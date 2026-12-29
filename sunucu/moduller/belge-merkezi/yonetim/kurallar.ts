@@ -20,6 +20,7 @@ export const ILETILER = {
   yayimlanmamis: 'Hiç yayımlanmamış belge yürürlükten kaldırılmaz; taslağı silin.',
   yayimlayamaz: 'Prosedür ve talimatı yalnız Genel Müdür Yardımcısı ya da vekili yayımlar.',
   genisletme: 'Yayımlanmış belgeyi daha çok kişinin okumasını yalnız yönetici açar; seçim eski sürümleri de açar.',
+  rolYok: 'Seçilen rol bulunamadı; sayfayı yenileyip yeniden seçin.',
   revNoEksik: 'Revizyon numarası girin.',
   revTarihiEksik: 'Revizyon tarihi girin.',
   revTarihiGelecek: 'Revizyon tarihi bugünden sonra olamaz.',
@@ -42,6 +43,11 @@ export function okuyanGenisler(eski: Gorunurluk, yeni: Gorunurluk): boolean {
   if (!eski.kisitli) return false;
   return !yeni.kisitli || yeni.gorenRoller.some((r) => !eski.gorenRoller.includes(r));
 }
+
+// Kısıtlı olmayan belgede rol listesi tutulmaz; yinelenen rol bir kez yazılır.
+export const kitleSadesi = (g: Gorunurluk): { kisitli: boolean; gorenRoller: number[] } => ({ kisitli: g.kisitli, gorenRoller: g.kisitli ? [...new Set(g.gorenRoller)] : [] });
+export const ayniKitle = (a: Gorunurluk, b: Gorunurluk): boolean =>
+  a.kisitli === b.kisitli && (!a.kisitli || (a.gorenRoller.length === b.gorenRoller.length && a.gorenRoller.every((r) => b.gorenRoller.includes(r))));
 
 export function hazirlamaReddi(durum: BelgeDurumu, acik: SurumDurumu | null): string | null {
   if (durum === 'kaldirildi') return ILETILER.kaldirildi;

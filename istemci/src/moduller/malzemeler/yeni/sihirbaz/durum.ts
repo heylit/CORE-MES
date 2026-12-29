@@ -20,6 +20,11 @@ export function aileDegisinceTicari(eski: Taslak['com'], bos: Taslak['com']): Ta
   return com;
 }
 
+// Tedarik tipi de aileden bağımsızdır; ticari alanlarla birlikte korunur.
+export function aileDegisinceGenel(eski: Taslak['g'], bos: Taslak['g']): Taslak['g'] {
+  return eski.tedarik ? { ...bos, tedarik: eski.tedarik } : bos;
+}
+
 // Prototipte `setPath`: nokta yolundaki ara nesneler yoksa kurulur.
 export function yolaYaz(d: Taslak, yol: string, deger: unknown): void {
   const parcalar = yol.split('.');

@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, useBildirim, type RozetTonu, type Secenek,
+  CokSatir, Dugme, Girdi, IsaretKutusu, KayitHatasi, Pencere, Rozet, Secim, Simge, useBildirim, type RozetTonu, type Secenek,
 } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
@@ -8,7 +8,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { adSoyad } from '../bicim.ts';
 import { ikSabitleri, MOTOR_HAZIRLANIYOR, type IkMotoru, type IkSabitleri } from '../motor.ts';
 import type { Aday, Kayit, Personel, Pozisyon } from '../tipler.ts';
-import { useIkKomutu, type IkDeposu } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, type IkDeposu } from '../veri.ts';
 import { varsayilanDeger, type FormAlani } from './alanlar.ts';
 import { adayAdi, puanMetni, satirlar, sayi, sorulariEkle, soruSetleri, surecteMi, type IlanKanali } from './kurallar.ts';
 import './isealim.css';
@@ -282,19 +282,20 @@ export function KayitFormu<K extends Kayit>(z: KayitFormuOzellikleri<K>) {
   const gun = bugun();
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
-  const ilk = useMemo<Degerler>(() => {
-    const kaynak = (z.kayit ?? {}) as Degerler;
+  const { kayit, yeni, al } = useFormKaydi(z.kayit, z.b.depo);
+  const degerleri = (k: K | null): Degerler => {
+    const kaynak = (k ?? {}) as Degerler;
     const on = (z.onDolu ?? {}) as Degerler;
-    return Object.fromEntries(z.alanlar.filter((f) => f.tur !== 'soruSeti').map((f) => [f.k, kaynak[f.k] ?? on[f.k] ?? (z.kayit ? (f.tur === 'personeller' ? [] : '') : varsayilanDeger(f, gun))]));
-  }, []);
+    return Object.fromEntries(z.alanlar.filter((f) => f.tur !== 'soruSeti').map((f) => [f.k, kaynak[f.k] ?? on[f.k] ?? (k ? (f.tur === 'personeller' ? [] : '') : varsayilanDeger(f, gun))]));
+  };
   const kayitKur = (d: Degerler): K => {
-    const temel = (z.kayit ?? { ...z.yeni(), ...(z.onDolu ?? {}) }) as Degerler;
+    const temel = (kayit ?? { ...z.yeni(), ...(z.onDolu ?? {}) }) as Degerler;
     const k = { ...temel, ...d } as Degerler;
     for (const [a, v] of Object.entries(d)) if (v === '') delete k[a];
     return (z.once ? z.once(k as K) : k) as K;
   };
   const form = useForm<Degerler, K>({
-    ilk,
+    ilk: degerleri(kayit),
     hataIletisi: 'Kaydedilemedi.',
     dogrula: (d) => {
       const h: Record<string, string> = {};
@@ -304,9 +305,9 @@ export function KayitFormu<K extends Kayit>(z: KayitFormuOzellikleri<K>) {
       }
       return { ...h, ...(z.dogrula ? z.dogrula(kayitKur(d)) : {}) };
     },
-    kaydet: async (d) => { const k = kayitKur(d); await komut.kaydet(k); return k; },
+    kaydet: async (d) => { const k = kayitKur(d); await komut.kaydet(k, { uyariFormda: true }); return k; },
     basarili: (k) => {
-      bildir('tamam', z.bildirim ?? (z.kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'));
+      bildir('tamam', z.bildirim ?? (kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'));
       z.kapat();
       void Promise.resolve(z.sonra?.(k)).catch(() => { bildir('hata', 'Bağlı kayıtlar güncellenemedi; sayfayı yenileyip kontrol edin.'); });
     },
@@ -322,7 +323,7 @@ export function KayitFormu<K extends Kayit>(z: KayitFormuOzellikleri<K>) {
     <Pencere acik kapat={z.kapat} baslik={z.baslik} tur="yan" alt={alt}>
       <form className="tc-ika-form" onSubmit={(o) => { form.gonder(o); }} noValidate>
         {z.giris}
-        {form.genelHata && <DurumKutusu durum="hata" mesaj={form.genelHata} />}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yeni ? () => { al(yeni); form.sifirla(degerleri(yeni)); } : undefined} />
         {bolumler.map((bo) => (
           <fieldset key={bo || 'tek'} className="tc-ika-form-bolum">
             {bo && bolumler.length > 1 && <legend>{bo}</legend>}

@@ -1,5 +1,6 @@
 // SmartES bağlantısının saf kuralları (kart #778): satır eşleme, okuma penceresi, işaretleme ve iş emri gönderimi.
 // Kural kodları SME-n; testleri KURAL-TEST.md'de.
+import { beklemedeNedeni, type BekletmeHali, bekletmeRozeti } from './bekletme/kurallar.ts';
 import { farkMetni, type GonderimFarki } from './elle-gonderim/kurallar.ts';
 import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
@@ -676,17 +677,22 @@ export interface BagHali { sorun: string | null; acik: boolean; kopanNo: string 
 // 4664: daha önce kabul edilmiş (özeti olan) iş emri SmartES'te vardır; gidemeyen yalnız son değişikliktir. Kendiliğinden yinelenen adım
 // "Güncelleme bekliyor" olur; duran adım "Durdu" kalır (eylem ister), ikisinde de açıklama bu önekle başlar.
 export const GUNCELLEME_ONEKI = 'İş emri SmartES\'te var, son değişiklik gitmedi: ';
+// Gönderilmiş işi SmartES göstermiyorsa "SmartES'te var" denmez.
+export const BULUNAMADI_ONEKI = 'SmartES\'te bulunamadı: ';
 // 4651: SmartES'te projesi açılmamış iş emrinin beklemesi hata değildir: deneme sayılmaz, rozet "Proje açılıyor". Ayrı durum değeri göç
 // isteyeceği için bekleme hata satırında bu önekle yazılır.
 export const PROJE_BEKLEME_IMI = 'Proje açılıyor: ';
-export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali';
+export type GonderilmezNedeni = 'esleme-yok' | 'adim-disi' | 'baglanti-kapali' | 'beklemede';
 export interface AdimRozeti { durum: SmartesRozetDurumu | null; gonderilmez: GonderilmezNedeni | null; smartesNo: string | null; neden: string | null }
 export function adimRozeti(a: {
   eslemeli: boolean; gidecek: boolean; baglantiAcik: boolean;
-  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null } | null;
+  giden: { durum: 'gonderildi' | 'hata' | 'kapandi'; sonrakiDeneme: Date | null; sonHata: string | null; smartesIsEmriNo: string; ozet?: string | null; fark?: GonderimFarki[] | null; denemeSayisi?: number } | null;
   // 5099: gönderim elleyken adımın açık isteği var mı; otomatikte null.
   elle?: { istek: boolean } | null;
   bag?: BagHali | null;
+  bekletme?: BekletmeHali | null;
+  // Kapanışı kişiyi bekleyen eski iş (5424).
+  eskiAcik?: boolean;
 }): AdimRozeti {
   const g = a.giden;
   const bag = a.bag ?? null;
@@ -695,9 +701,16 @@ export function adimRozeti(a: {
   if (g !== null && a.gidecek && bag?.sorun != null) return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(bag.sorun) };
   // Elle eşlenen kaydı CORE kapatmaz: adım bitince ya da iptal edilince kişi pasife alır.
   if (g !== null && !a.gidecek && bag?.acik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'Elle eşlendiği için kendiliğinden kapanmaz; SmartES\'te pasife alın' };
+  if (g !== null && !a.gidecek && a.eskiAcik === true) return { durum: 'acik-kaldi', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: 'SmartES\'te açık kalan eski iş; SmartES > İş emri gönderimi\'nden kapatın' };
   if (a.gidecek && a.eslemeli && bag?.kopanNo != null && a.elle?.istek !== true) return { durum: 'kopuk', gonderilmez: null, smartesNo: bag.kopanNo, neden: null };
   if (g !== null && g.durum !== 'kapandi' && eskiBicimOzetMi(g.ozet ?? null)) {
     return { durum: 'durdu', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: ESLESMEMIS_ILETISI };
+  }
+  if (a.bekletme != null && a.gidecek && a.eslemeli) {
+    const istek = a.elle?.istek === true;
+    const b = bekletmeRozeti(a.bekletme, g, { baglantiAcik: a.baglantiAcik, istek: istek || a.elle == null, anaFark: farkMetni((g?.fark ?? []).filter((x) => x.ana)) || null });
+    if (b === 'gitmez') return { durum: null, gonderilmez: 'beklemede', smartesNo: null, neden: beklemedeNedeni(istek || a.elle == null) };
+    if (b !== null) return { durum: b.durum, gonderilmez: null, smartesNo: g!.smartesIsEmriNo, neden: rozetNedeni(b.neden) };
   }
   const elle = a.elle ?? null;
   // Elle kipinde istek açıkken adım sıradadır; açık istek yoksa gitmemiş olan kendiliğinden gitmez, kişiyi bekler. Duran adım nedeniyle durur.
@@ -716,7 +729,7 @@ export function adimRozeti(a: {
       return { durum: 'proje-bekliyor', gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden: rozetNedeni(g.sonHata.slice(PROJE_BEKLEME_IMI.length)) };
     }
     const kabulEdilmis = g.ozet != null;
-    const neden = rozetNedeni(kabulEdilmis ? `${GUNCELLEME_ONEKI}${g.sonHata ?? ''}` : g.sonHata);
+    const neden = rozetNedeni(kabulEdilmis && g.sonHata?.startsWith(BULUNAMADI_ONEKI) !== true ? `${GUNCELLEME_ONEKI}${g.sonHata ?? ''}` : g.sonHata);
     const durum = gonderimDurduMu(g) ? 'durdu' : kabulEdilmis ? 'guncelleme-bekliyor' : 'yeniden-denenecek';
     return { durum, gonderilmez: null, smartesNo: g.smartesIsEmriNo, neden };
   }
@@ -749,6 +762,8 @@ export function emirRozeti(adimlar: readonly (AdimRozeti & { opNo: number })[]):
       return { durum: d, gonderilmez: null, gonderilen, toplam: gidenler.length, opNo: one ? ilk.opNo : null, neden: one ? ilk.neden : null };
     }
   }
+  const bekleyen = adimlar.find((a) => a.gonderilmez === 'beklemede');
+  if (bekleyen !== undefined) return { durum: null, gonderilmez: 'beklemede', gonderilen: 0, toplam: 0, opNo: null, neden: bekleyen.neden };
   const gonderilmez: GonderilmezNedeni = adimlar.some((a) => a.gonderilmez === 'baglanti-kapali') ? 'baglanti-kapali'
     : adimlar.length > 0 && adimlar.every((a) => a.gonderilmez === 'esleme-yok') ? 'esleme-yok' : 'adim-disi';
   return { durum: null, gonderilmez, gonderilen: 0, toplam: 0, opNo: null, neden: null };

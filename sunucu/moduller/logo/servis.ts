@@ -17,7 +17,7 @@ import { OTURUM_ADIMI_ADI, OTURUM_DENEME_YOLU, oturumuDene } from './oturum-dene
 import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
 import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
 import { TALEP_FARKLI_ILETISI, talepOkumaAcik, talepVarMiOku, type TalepVarMi } from './talep-fisi.ts';
-import type { KopruIstemcisi, OkumaSonucu, SatirliSonuc } from './kopru.ts';
+import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
 import { logoYeriOku } from './logo-yeri.ts';
 import { donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, type LogoDonemi } from './logodan-alma-kurallari.ts';
 import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
@@ -28,7 +28,8 @@ import {
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
-import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
+import { LOGO_CARI_SONUC_SINIRI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
+import { aramaKorumasi } from './arama-korumasi.ts';
 import type { DevreyeFisiBilgisi, DevreyeFisiSorusu, LogoyaGidenFis, FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import { duzeltilebilenTurler, eksikKartYollari, gidenKayitlari } from './giden-kaydi.ts';
 import * as s from './sorgular.ts';
@@ -1447,6 +1448,13 @@ export async function logodakiMalzemeOzeti(db: Db, o: { ara?: string }): Promise
   };
 }
 
+// 5370: toplu malzeme eklemede yazılan ERP kodları Logo'da var mı. Yalnız yerel aynalar okunur, Logo'ya istek gitmez; `sonOkuma` iki aynanın son tam
+// okumasının yenisidir, hiç okunmadıysa null.
+export async function logodakiMalzemeKodlari(db: Db, kodlar: readonly string[]): Promise<{ sonOkuma: Date | null; kartlar: { istenen: string; kod: string; ad: string | null }[] }> {
+  const okumalar = [(await s.okumaImleci(db, 'malzeme-karti'))?.sonTamam ?? null, (await s.listeOkumasi(db, 'malzeme'))?.sonOkumaAn ?? null].filter((x) => x !== null);
+  return { sonOkuma: okumalar.sort((a, b) => b.getTime() - a.getTime())[0] ?? null, kartlar: await s.aynadaKodAra(db, kodlar) };
+}
+
 // 3316: toplu okuma ekrandan istenmez (kart canlı aranır). "Geçişi bitir" Sistem Ayarları'nda açık kalmış okumaları kapatır, okunmuş kopya
 // silinmez. Değişiklik ayar geçmişine yazılır.
 const GECIS_AYARLARI = ['logo.malzeme-okumasi', 'logo.stok-okumasi'] as const;
@@ -1564,15 +1572,22 @@ async function cariKapisi(vt: TxAcan, kopru: KopruIstemcisi | null): Promise<Kop
   return kopru ?? { tur: 'ortam-degiskeni-yok', ileti: BEKLEME_NEDENLERI['ortam-degiskeni-yok'] };
 }
 
-export async function logoCariAra(vt: TxAcan, kopru: KopruIstemcisi | null, metin: string): Promise<CariOkumasi<LogoCari[]>> {
+// Sonuç bir fazlasıyla tutulur: çağıran "aramayı daraltın" diyebilsin.
+const cariKorumasi = aramaKorumasi<LogoCari>(LOGO_CARI_SONUC_SINIRI + 1);
+export const cariAramaKuyrugu = cariKorumasi.kuyruk;
+export const cariAramaBelleginiSifirla = cariKorumasi.sifirla;
+// 5360: firma formu ad yazıldıkça arar; malzeme aramasının (4463) korumaları burada da geçerlidir.
+export async function logoCariAra(
+  vt: TxAcan, kopru: KopruIstemcisi | null, kisiId: number, metin: string, saat: () => number = Date.now,
+  sira: <T>(is: () => Promise<T>) => Promise<T> = (is) => is(),
+): Promise<CariOkumasi<LogoCari[]> | { tur: 'mesgul'; ileti: string }> {
   const q = metin.trim();
   if (q.length < CARI_ARAMA_EN_AZ || q.length > CARI_ARAMA_EN_COK) {
     throw gecersiz(`Arama metni ${CARI_ARAMA_EN_AZ}-${CARI_ARAMA_EN_COK} karakter olmalı.`);
   }
   const k = await cariKapisi(vt, kopru);
   if ('tur' in k) return k;
-  const r = await k.cariAra(q);
-  return r.tur === 'basarili' ? { tur: 'tamam', veri: r.veri } : { tur: 'hata', ileti: r.ileti };
+  return cariKorumasi.ara({ metin: q, kisiId, saat, sira, git: () => k.cariAra(q) });
 }
 
 export async function logoCariOku(vt: TxAcan, kopru: KopruIstemcisi | null, kod: string): Promise<CariOkumasi<LogoCari | null>> {
@@ -1778,18 +1793,9 @@ export async function logoMalzemeAramasiAcik(db: Db): Promise<boolean> {
 }
 export const LOGO_ARAMA_KAPALI = 'Logo\'da malzeme araması Sistem Ayarları\'nda kapalı ("Logo bağlantısı" ve "Logo: malzeme araması").';
 type MalzemeAramasi = CariOkumasi<LogoMalzemeKarti[]> | { tur: 'mesgul'; ileti: string };
-const aramaOnbellegi = new Map<string, { kartlar: LogoMalzemeKarti[]; zaman: number }>();
-const surenAramalar = new Map<string, Promise<OkumaSonucu<LogoMalzemeKarti[]>>>();
-const kisiGidisSayaci = new Map<number, number[]>();
-let kuyruktaki = 0;
-// Testler sıradaki arama sayısını bekler (çalışan + bekleyen).
-export const malzemeAramaKuyrugu = (): number => kuyruktaki;
-// Testler süreç belleğini sıfırlar (tek sunucu, bellek süreçle yaşar).
-export function malzemeAramaBelleginiSifirla(): void {
-  aramaOnbellegi.clear(); surenAramalar.clear(); kisiGidisSayaci.clear(); aramaBellegi.clear(); kuyruktaki = 0;
-}
-// 4463: sıra önce ayar (kapalıyken önbellekten de dönülmez), sonra önbellek, aynı metnin süren araması, kuyruk ve kişi sınırı.
-// `sira` köprünün tek oturumluk sırasıdır (isler.ts sirali); önbellekten dönen arama sıraya girmez.
+const malzemeKorumasi = aramaKorumasi<LogoMalzemeKarti>(LOGO_MALZEME_ARAMA_SONUCU);
+export const malzemeAramaKuyrugu = malzemeKorumasi.kuyruk;
+export function malzemeAramaBelleginiSifirla(): void { malzemeKorumasi.sifirla(); aramaBellegi.clear(); }
 export async function logoMalzemeAra(
   vt: TxAcan, kopru: KopruIstemcisi | null, kisiId: number, metin: string, saat: () => number = Date.now,
   sira: <T>(is: () => Promise<T>) => Promise<T> = (is) => is(),
@@ -1801,39 +1807,9 @@ export async function logoMalzemeAra(
   const acik = await vt.tx(logoMalzemeAramasiAcik);
   if (!acik) return { tur: 'kapali', ileti: LOGO_ARAMA_KAPALI };
   if (kopru === null) return { tur: 'ortam-degiskeni-yok', ileti: BEKLEME_NEDENLERI['ortam-degiskeni-yok'] };
-  const anahtar = aramaAnahtari(q);
-  const bellegeYaz = (kartlar: LogoMalzemeKarti[]) => {
-    aramaBellegi.set(kisiId, { kartlar: new Map(kartlar.map((k) => [k.logoKayitNo, k])), zaman: saat() });
-    return { tur: 'tamam' as const, veri: kartlar };
-  };
-  const ob = aramaOnbellegi.get(anahtar);
-  if (ob && onbellekTaze(ob.zaman, saat())) return bellegeYaz(ob.kartlar);
-  let r: OkumaSonucu<LogoMalzemeKarti[]>;
-  const suren = surenAramalar.get(anahtar);
-  if (suren) {
-    r = await suren;
-  } else {
-    const simdi = saat();
-    const gidisler = kisiGidisleri(kisiGidisSayaci.get(kisiId) ?? [], simdi);
-    if (kuyruktaki >= MALZEME_ARAMA_KUYRUK || kisiSiniriDolu(gidisler, simdi)) return { tur: 'mesgul', ileti: LOGO_MESGUL_ILETISI };
-    kisiGidisSayaci.set(kisiId, [...gidisler, simdi]);
-    kuyruktaki += 1;
-    const is = sira(() => kopru.malzemeAra(q));
-    surenAramalar.set(anahtar, is);
-    try {
-      r = await is;
-    } finally {
-      kuyruktaki -= 1;
-      surenAramalar.delete(anahtar);
-    }
-    if (r.tur === 'basarili') {
-      aramaOnbellegi.delete(anahtar);
-      aramaOnbellegi.set(anahtar, { kartlar: r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU), zaman: saat() });
-      for (const a of atilacakAnahtarlar([...aramaOnbellegi.keys()])) aramaOnbellegi.delete(a);
-    }
-  }
-  if (r.tur !== 'basarili') return { tur: 'hata', ileti: r.ileti };
-  return bellegeYaz(r.veri.slice(0, LOGO_MALZEME_ARAMA_SONUCU));
+  const r = await malzemeKorumasi.ara({ metin: q, kisiId, saat, sira, git: () => kopru.malzemeAra(q) });
+  if (r.tur === 'tamam') aramaBellegi.set(kisiId, { kartlar: new Map(r.veri.map((k) => [k.logoKayitNo, k])), zaman: saat() });
+  return r;
 }
 // 4540 (3): talepte hizmet kalemi için Logo'daki alınan hizmet kartları. Malzeme aramasıyla aynı ayar ve köprü sırası; önbellek ve
 // arama belleği yoktur (sonuç yalnız gösterilir, CORE'a yazılmaz). Eski yardımcıda uç yoktur: 'eski'.

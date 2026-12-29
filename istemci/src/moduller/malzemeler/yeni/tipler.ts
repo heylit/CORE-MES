@@ -1,4 +1,4 @@
-import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { KatalogAyarlariCevabi, KatalogOnayDurumu, KatalogRolu, KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 
 // Kartın jsonb biçimi sözleşmedir (envanter 0.3): sunucu, Reçete ve Rota, satın alma, stok, Logo ve robot aynı alanları okur.
@@ -179,6 +179,7 @@ export interface KatalogKarti {
   surum: number;
   kayit: KartKaydi;
   iz?: KayitIzi | undefined;
+  onaylar?: KayitOnayi[] | undefined;
 }
 
 export interface Firma { id: number; ad: string; kod: string | null }

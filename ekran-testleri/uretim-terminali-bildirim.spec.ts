@@ -28,7 +28,7 @@ async function kur(page: Page): Promise<void> {
     adim(99510, 10, 'Testere kesim', 'baslayabilir', 55), adim(99520, 20, 'Torna', 'onceki'), adim(99530, 30, 'Taşlama', 'onceki'),
   ] } }));
   await page.route('**/api/adimli-emirler/9904/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-  await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [talimat(1, 'ORN aparatı bağla', 'on_hazirlik')] } }));
+  await page.route('**/api/uretim-emirleri/9904*', (r) => r.fulfill({ json: { adimlar: [talimat(1, 'ORN aparatı bağla', 'on_hazirlik')] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
@@ -93,7 +93,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
     });
   }
 
-  // 4240 D5: rıhtımdaki Bildirim İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tabloda, kendi yeri olan "Aç" ile.
+  // 4240 D5: rıhtımdaki Bildirim İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tek satırda, kendi yeri olan "Aç" ile.
   test('uyarılar penceresinde bildirimler görünür', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
@@ -103,7 +103,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
     await rihtim(page).click();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
-    const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
+    const tablo = pencere.getByRole('list', { name: 'İşin bildirimleri' });
     await expect(tablo.getByText('İlk parça · Sırası gelmedi')).toBeVisible();
     await expect(tablo.getByText('1 zorunlu madde eksik'), 'Şimdi satırındaki madde listede yinelenmez').toHaveCount(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
@@ -137,7 +137,7 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
     await kur(page);
     // Ayrı kimlik: işin durumu sunucuya yazılır, öteki testlerin bekleyen işine karışmasın. Numune planı yok, talimat tamam: açılışta kart çıkmaz.
     const id = `ekran-yuzen-${String(Date.now())}-${String(test.info().workerIndex)}`;
-    await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
+    await page.route('**/api/uretim-emirleri/9904*', (r) => r.fulfill({ json: { adimlar: [] } }));
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1, govde: { ...paket, id, plan: [] } }] } }));
     await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1,
       govde: { id, no: paket.no, state: 'running', good: 4, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }) : r.fulfill({ json: { surum: 2 } })));

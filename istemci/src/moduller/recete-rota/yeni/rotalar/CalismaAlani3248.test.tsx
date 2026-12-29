@@ -199,6 +199,6 @@ describe('3248-2 çalışma alanı', () => {
     fireEvent.click(within(akis).getByRole('button', { name: /YM rotasını aç/ }));
     await waitFor(() => { expect(within(bolge).queryByRole('group', { name: 'YM-0013 yarı mamul akışı' })).toBeNull(); });
     // 4521: ürün başlığı satırı yoktur; açılan ürün seçicide görünür.
-    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Gösterilen ürün' }).textContent).toContain('YM-0013'); });
   }, 30000);
 });

@@ -1,9 +1,7 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
-// 3248: açılış yatay hattır; bu dosya dikey akış şemasını ("Akış şeması") sınar.
-beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
@@ -26,7 +24,7 @@ const kur = (d = durum()) => sunucuKur(YONETICI, {
 const adimPaneli = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   // 2558 b/5: sayfa görüntüleme kipinde açılır; yazma yetkisi olan test "Düzenle" ile düzenleme kipine geçer.
-  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
+  await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hat, .tc-rr1-emptycv, .tc-rr1-rt')).not.toBeNull(); });
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
   const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
   // 3844 a: girenler Malzeme sekmesindedir.
@@ -71,29 +69,12 @@ describe('823 Aynı giren bir adıma iki kez eklenmez', () => {
     const istekler = kur();
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    fireEvent.click(await within(bolge).findByRole('button', { name: /Giren$/ }));
+    fireEvent.click(await within(bolge).findByRole('button', { name: /^1 giren, OP 10/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Listeden seç/ }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     fireEvent.click(await within(panel).findByRole('option', { name: /HM-0012/ }));
     await screen.findByText(/HM-0012 bu adımda zaten giren/);
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(kayitlar(istekler)).toEqual([]);
-  }, 30000);
-});
-
-describe('823 Ara kartın birimi adettir', () => {
-  it('ilk adımın ara kartı hammaddenin statülü kartıdır ama adetle yazılır; hammadde girenin birimi kg kalır', async () => {
-    kur(durum([adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] })]));
-    rrAc('/recete-rota/schema');
-    const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    await within(bolge).findByRole('button', { name: 'OP 20 Tornalama' });
-    // 2558 b/6: ara kartlar varsayılan olarak rozettir; kutu olarak ⋯ menüsünden açılır.
-    fireEvent.click(within(bolge).getByRole('button', { name: /^(Diğer r|R)ota işlemleri$/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ara kartları göster' }));
-    const birim = (k: Element | null) => k?.querySelector('.tc-rr1-cq small')?.textContent;
-    const ara = [...bolge.querySelectorAll('.tc-rr1-cip-arahal')];
-    expect(ara.length).toBeGreaterThan(0);
-    expect(ara.map(birim)).toEqual(ara.map(() => 'adet'));
-    const giren = [...bolge.querySelectorAll('.tc-rr1-cip-giren')].find((e) => e.textContent.includes('HM-0012'));
-    expect(birim(giren ?? null)).toBe('kg');
   }, 30000);
 });

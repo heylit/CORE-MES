@@ -14,12 +14,14 @@ import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { isTakibiCevabi, isTakibiSorgusu } from '#paylasilan/sozlesme/is-takibi.ts';
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { isAdimlari, makineCizelgesi, panoIsiParametresi, panoMakineParametresi } from '#paylasilan/sozlesme/uretim-panosu-ayrinti.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { isTakibi } from './is-takibi.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
 import { uretimPanosu } from './uretim-panosu.ts';
+import { isinAdimlari, makineninCizelgesi } from './uretim-panosu-ayrinti.ts';
 import { goruntuSorgusu } from './pdf-goruntu/kurallar.ts';
 import { pdfGoruntusu } from './pdf-goruntu/servis.ts';
 
@@ -127,6 +129,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/arkon/belgeler/:depo/:kimlik/yaz',
     yetki: ARKON_SAYFASI,
+    // İlk parça kararı da bu uçtan verilir: yoldaki parçayı aynı anda teslim alanla çakışan yazım yeniden koşar.
+    kilitlenmedeYinele: true,
     parametre: belgeParametresi,
     govde: belgeYazGovdesi,
     cevap: belgeYazCevabi,
@@ -379,6 +383,23 @@ export const uclar = [
     yetki: GUNLUK_HEDEF_OKUMA,
     cevap: uretimPanosuCevabi,
     isle: ({ db, kullanici }) => uretimPanosu(db, kullanici),
+  }),
+  // 5338: Canlı'da açılan kartın çizelgesi ve iş emrinin adımları; kapı panonunkidir, kapsam serviste (kapsam dışı 404).
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/uretim-panosu/makineler/:id',
+    yetki: GUNLUK_HEDEF_OKUMA,
+    parametre: panoMakineParametresi,
+    cevap: makineCizelgesi,
+    isle: ({ db, kullanici, parametre }) => makineninCizelgesi(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/uretim-panosu/isler/:isEmriId',
+    yetki: GUNLUK_HEDEF_OKUMA,
+    parametre: panoIsiParametresi,
+    cevap: isAdimlari,
+    isle: ({ db, kullanici, parametre }) => isinAdimlari(db, kullanici, parametre.isEmriId),
   }),
   // Operatör Özetim (kart #1295): Arkon operatörü kendini, amiri kendi iş merkezindekileri görür; rol ve kapsam serviste.
   uc({

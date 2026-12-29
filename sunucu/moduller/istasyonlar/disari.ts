@@ -17,7 +17,7 @@ import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynag
 export type { EtkinKaynak, UretimKaynagi } from './kurallar.ts';
 export { KAYNAK_BOS, KAYNAK_SUREN_IS, ikisiGecisiMi, kaynakSecimiIhlali };
 export { isMerkeziIzinliMi } from './kurallar.ts';
-export { makineIsiOkuyucusuKaydet, makineSinyaliOkuyucusuKaydet, type MakineIsiOkuyucusu, type MakineSinyaliOkuyucusu } from './canli-durum.ts';
+export { makineIsiOkuyucusuKaydet, makineSinyaliOkuyucusuKaydet, sinyalliMakineler, type MakineIsiOkuyucusu, type MakineSinyaliOkuyucusu } from './canli-durum.ts';
 export { acikIsOkuyucusuKaydet, type AcikIsOkuyucusu } from './acik-isler.ts';
 
 interface PasifSecenegi {
@@ -219,6 +219,10 @@ export const ekiplerinUyeleri = async (db: Db, ekipIdleri: readonly number[]): P
 // Seçimde süzgeç için isMerkeziIzinliMi kullanılır.
 export const kisininIzinliIsMerkezleri = (db: Db, kisiId: number): Promise<number[]> =>
   servis.izinliIsMerkezleri(db, kisiId);
+// Toplu biçimi (5350): yalnız etkin ve girişli kişiler verilir; haritada olmayan kişinin kısıtı yoktur. kisilerinIzinliIsMerkezleri'nden farkı
+// yetkinliğin kısıta eklenmesidir (kapsam denetimi bunu okur).
+export const kisilerinKapsamKisiti = (db: Db, kisiIdler: readonly number[]): Promise<Map<number, number[]>> =>
+  servis.kisilerinKapsamKisiti(db, kisiIdler);
 
 // Operasyon tipi kataloğu (IS11), koda göre sıralı. Varsayılan yalnız aktifler; pasifler, eski kaydın tipini adıyla göstermek içindir.
 export const operasyonTipleri = (

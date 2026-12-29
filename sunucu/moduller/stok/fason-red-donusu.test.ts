@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
+import { kmEtkilenenSorusu, kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { onayKarari } from '../../test-ortak.ts';
 import { bolumunTesti } from './bolum-ortak.test.ts';
+import { type EtkilenenSecim, ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sartli-fason-ortak.test.ts';
 
 // 4825: firmadaki parça kalitesine bakılmadan sayılır; red parça karantinaya red döner, yeni karar beklemez. GKK'lı fasonun iki düzeni:
@@ -29,12 +31,22 @@ for (const paket of ['donus', 'ortak'] as const) for (const bolum of [0, 1]) des
   const ncrAc = async (e: Emir, adet: number): Promise<(konumId?: number, serbestAdet?: number) => Promise<Cevap<{ uyari?: string | null }>>> => {
     const [kimlik, lot] = [`orn-sf-ncr-${String(sira += 1)}`, await lotNo(e)];
     const govde = { no: kimlik, durum: 'Açık', emir: '', lot, miktar: String(adet * e.birim) };
-    const c = await istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null });
+    const ac = (etkilenenParcalar?: EtkilenenSecim) => istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null, ...(etkilenenParcalar === undefined ? {} : { etkilenenParcalar }) });
+    let c = await ac();
+    const soru = kmEtkilenenSorusu.safeParse((c.govde as { ayrinti?: unknown }).ayrinti);
+    if (soru.success) c = await ac(ilkSatirlar(soru.data.etkilenenParcalar));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return (konumId, serbestAdet) => istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
+    const gonder = (konumId?: number, serbestMiktarlar?: { partiId: number; miktar: string }[]) => istek<{ uyari?: string | null }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
       govde: { ...govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan' }, surum: c.govde.surum, ...(konumId === undefined ? {} : { karantinaHedefKonumId: konumId }),
-      ...(serbestAdet === undefined ? {} : { serbestMiktarlar: [{ partiId: e.parti, miktar: String(serbestAdet * e.birim) }] }),
+      ...(serbestMiktarlar === undefined ? {} : { serbestMiktarlar }),
     });
+    // Adet verilmezse kişi penceredeki sayıya dokunmamıştır: sorulan her lotun redinin bütünü yazılır.
+    return async (konumId, serbestAdet) => {
+      if (serbestAdet !== undefined) return gonder(konumId, [{ partiId: e.parti, miktar: String(serbestAdet * e.birim) }]);
+      const ilk = await gonder(konumId);
+      const soru = kmKarantinaSorusu.safeParse((ilk.govde as { ayrinti?: unknown }).ayrinti);
+      return soru.success ? gonder(konumId, soru.data.karantinaPartileri.map((p) => ({ partiId: p.partiId, miktar: p.redMiktar }))) : ilk;
+    };
   };
   if (paket === 'donus') {
   for (const rota of ['girdili', 'girdisiz'] as const) {
@@ -289,7 +301,7 @@ for (const paket of ['donus', 'ortak'] as const) for (const bolum of [0, 1]) des
   });
 
   for (const serbestAdet of [1, undefined]) {
-    test(`4825 T25: önceki fason adımının red parçası, sonraki fason adımı karar beklerken serbest kalınca o adımın sağlamına girmez (${serbestAdet === undefined ? 'miktarsız' : 'miktarla'})`, async () => {
+    test(`4825 T25: önceki fason adımının red parçası, sonraki fason adımı karar beklerken serbest kalınca o adımın sağlamına girmez (${serbestAdet === undefined ? 'bütünü' : 'miktarla'})`, async () => {
       const [f, f2] = [await firma(), await firma()];
       const e = await uretilen({ rota: 'girdisiz', firma: f, ikinciFirma: f2, model: 'karantina' }, 5, 0);
       await gonder(e, 5);

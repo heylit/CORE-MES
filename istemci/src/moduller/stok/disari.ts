@@ -14,8 +14,8 @@ export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; 
 export { baslatmaMalzemesiMetni, durumMetni, kartMalzemeMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, useKartMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { useIsinMalzemesi, type IsinMalzemeOzeti, type IsinMalzemesi, type MalzemePayi } from './isin-malzeme-ozeti.ts';
-export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
-export { adetMetni } from './parca-adedi.ts';
+export { EtiketSatiri, HataliTeslimSatiri } from './IstasyonEtiketleri.tsx';
+export { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 export { KaliteRozeti } from './ortak.tsx';
 export { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 // Terminalin sayımı ve bitirmesi stoğu sunucuda değiştirir: sepet, girdi ve etiket sayıları, bir stok komutundan sonraki gibi yeniden okunur.
@@ -111,4 +111,5 @@ export type { SiradakiMalzeme } from './Isim.tsx';
 export type { MalzemeEylemi } from './isim-kurallar.ts';
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';
+export { birimliMiktar } from './gorunum.ts';
 export type { YazilanKabul } from './PanelMalKabul.tsx';

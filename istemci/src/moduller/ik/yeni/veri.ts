@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
-import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type {
   IkAlani, IkAyarCevabi, IkBen, IkGecmis, IkIzinGunuCevabi, IkIzinOnayi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi,
   IkPuantajGunuGirdisi, IkPuantajYazCevabi, IkTopluCevabi, IkTuru, IkVeriCevabi, IkYazCevabi,
 } from '#paylasilan/sozlesme/ik.ts';
 import { useBildirim } from '../../../ortak/arayuz/index.ts';
-import { ApiHatasi, api } from '../../../ortak/veri/api.ts';
+import { useAcilisKaydi, useAcilisParcasi, type AcilisKaydi } from '../../../ortak/veri/acilis-kaydi.ts';
+import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import type { IkAyarlar, Kayit, KayitTurleri } from './tipler.ts';
@@ -24,7 +25,7 @@ type YazilanTur = keyof typeof TUR_ALANI;
 
 const PAKET = 100;
 const ILETISIM = ['telefon', 'eposta', 'adres', 'acilKisi', 'acilYakinlik', 'acilTelefon'] as const;
-export const ESKI_SURUM_ILETISI = 'Kayıt siz açtıktan sonra değişmiş; güncel hali yüklendi, yeniden deneyin.';
+export const ESKI_SURUM_ILETISI = 'Kayıt siz açtıktan sonra değişmiş; güncel hali yüklendi. Açık pencere varsa yenileyin ya da kapatıp açın, sonra yeniden deneyin.';
 
 export const PUANTAJ_ONEKI = ['ik', 'yeni', 'puantaj'] as const;
 export const ikAnahtarlari = {
@@ -44,6 +45,8 @@ export interface IkDeposu {
   surumler: ReadonlyMap<string, number>;
   // Kaydı açan ve son düzenleyen (IK-96); yalnız İK'ya gelir. Gövdede durmaz ki yazmayla geri gitmesin.
   izler: ReadonlyMap<string, KayitIzi>;
+  // İznin yürürlükteki onayları, yeniden eskiye; izler gibi yalnız İK'ya gelir.
+  izinOnaylayanlari: ReadonlyMap<string, readonly KayitOnayi[]>;
   ayarlar: IkAyarlar;
   ayarSurumu: number | null;
   // Değişiklik geçmişi, yeniden eskiye (son 1000 satır ve bu oturumda yazılanlar).
@@ -55,28 +58,38 @@ export interface IkDeposu {
 }
 
 function depoBagla(
-  ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, izler: Map<string, KayitIzi>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
+  ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, izler: Map<string, KayitIzi>, izinOnaylayanlari: Map<string, readonly KayitOnayi[]>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
   izinOnaylari: ReadonlyMap<string, IkIzinOnayi>,
 ): IkDeposu {
   const turlere = new Map<IkTuru, Kayit[]>();
   for (const k of kayitlar.values()) turlere.set(k.kind, [...(turlere.get(k.kind) ?? []), k]);
   return {
-    ben, kayitlar, surumler, izler, ayarlar, ayarSurumu, gecmis, izinOnaylari,
+    ben, kayitlar, surumler, izler, izinOnaylayanlari, ayarlar, ayarSurumu, gecmis, izinOnaylari,
     tur: <T extends IkTuru>(tur: T) => (turlere.get(tur) ?? []) as unknown as readonly KayitTurleri[T][],
     al: (id) => (id ? kayitlar.get(id) ?? null : null),
   };
 }
 
-const govdesi = (k: IkKayit): Kayit => ({ ...k.govde, id: k.kimlik, kind: k.tur });
+// Kaydın okunduğu sürüm kaydın üstünde taşınır: form açık dururken depo yenilense de `{ ...kayit, alan }` okuduğu sürümle yazılır.
+// Anahtar semboldür: yayma ile kopyalanır, JSON gövdesine ve alan listelerine girmez.
+const OKUNAN_SURUM: unique symbol = Symbol('okunan-surum');
+export const okunanSurum = (k: Kayit): number | null => (k as Kayit & { [OKUNAN_SURUM]?: number })[OKUNAN_SURUM] ?? null;
+const surumuyle = <K extends Kayit>(k: K, surum: number): K => ({ ...k, [OKUNAN_SURUM]: surum });
 
-const izKoy = (izler: Map<string, KayitIzi>, k: IkKayit): void => { if (k.iz) izler.set(k.kimlik, k.iz); };
+const govdesi = (k: IkKayit): Kayit => surumuyle({ ...k.govde, id: k.kimlik, kind: k.tur }, k.surum);
+
+const izKoy = (izler: Map<string, KayitIzi>, onaylayanlar: Map<string, readonly KayitOnayi[]>, k: IkKayit): void => {
+  if (k.iz) izler.set(k.kimlik, k.iz);
+  if (k.onaylar) onaylayanlar.set(k.kimlik, k.onaylar);
+};
 
 export function depoKur(v: IkVeriCevabi): IkDeposu {
   const kayitlar = new Map<string, Kayit>();
   const surumler = new Map<string, number>();
   const izler = new Map<string, KayitIzi>();
-  for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, k); }
-  return depoBagla(v.ben, kayitlar, surumler, izler, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
+  const onaylayanlar = new Map<string, readonly KayitOnayi[]>();
+  for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, onaylayanlar, k); }
+  return depoBagla(v.ben, kayitlar, surumler, izler, onaylayanlar, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
 }
 
 export interface DepoYamasi {
@@ -92,7 +105,8 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   const kayitlar = new Map(d.kayitlar);
   const surumler = new Map(d.surumler);
   const izler = new Map(d.izler);
-  for (const k of y.kayitlar ?? []) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, k); }
+  const onaylayanlar = new Map(d.izinOnaylayanlari);
+  for (const k of y.kayitlar ?? []) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, onaylayanlar, k); }
   // İptal edilen kaydın sürümü saklanır: günlükten geri getirilirken bu sürümle yazılır.
   for (const s of y.silinen ?? []) { kayitlar.delete(s.kimlik); surumler.set(s.kimlik, s.surum); }
   const izinOnaylari = new Map(d.izinOnaylari);
@@ -100,7 +114,7 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   for (const k of [...(y.kayitlar ?? []), ...(y.silinen ?? [])]) izinOnaylari.delete(k.kimlik);
   for (const o of y.izinOnaylari ?? []) izinOnaylari.set(o.izin, o);
   const gecmis = y.gecmis?.length ? [...[...y.gecmis].reverse(), ...d.gecmis] : d.gecmis;
-  return depoBagla(d.ben, kayitlar, surumler, izler, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
+  return depoBagla(d.ben, kayitlar, surumler, izler, onaylayanlar, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
 }
 
 /* ---------------- yazma ucunun seçimi (bugünkü köprü kuralları) ---------------- */
@@ -142,6 +156,7 @@ export function bordroGirdisi(r: Kayit): { brut: number; gun?: number; ek: numbe
 
 /* ---------------- komutlar ---------------- */
 
+export interface IkAyarKaydi { ayarlar: IkAyarlar; surum: number | null }
 export type IzinKarari = 'Onaylandı' | 'Reddedildi';
 export interface IzinKararSonucu { durum: string; sirada: number | null }
 
@@ -151,8 +166,12 @@ export interface IkKomutlari {
   topluKaydet: (kayitlar: readonly Kayit[]) => Promise<void>;
   // Onay sırası gelenin kararı; talebin karardan sonraki durumu ve varsa sıradaki basamağı döner.
   izinKarar: (id: string, durum: IzinKarari) => Promise<IzinKararSonucu>;
-  iptal: (id: string) => Promise<void>;
-  ayarKaydet: (ayarlar: IkAyarlar) => Promise<void>;
+  // `okunan`: silinen kaydın ekranda açık duran hali; verilirse arada değişmiş kayıt silinmez.
+  iptal: (id: string, okunan?: Kayit) => Promise<void>;
+  // Az önce yazılan değişikliği geri alır: `onceki` ancak kayıt yazılan sürümdeyken geri konur.
+  geriAl: (onceki: Kayit, yazilan: IkKayit | null) => Promise<IkKayit | null>;
+  // `surum`: ekrandaki ayarların okunduğu sürüm.
+  ayarKaydet: (ayarlar: IkAyarlar, surum: number | null) => Promise<IkAyarKaydi>;
   bordroKesinlestir: (bordrolar: readonly Kayit[]) => Promise<void>;
   bordroGordum: (id: string) => Promise<void>;
   puantajYaz: (gunler: readonly IkPuantajGunuGirdisi[]) => Promise<IkPuantajYazCevabi>;
@@ -161,6 +180,8 @@ export interface IkKomutlari {
 // Komutlar saf kurulur (test edilir): okuma depodan, yazılan cevap `yaz` ile depoya döner.
 export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined, yaz: (y: DepoYamasi) => void, yetki: YazmaYetkisi, uyar: (m: string) => void): IkKomutlari {
   const surumu = (id: string): number | null => depo()?.surumler.get(id) ?? null;
+  // Kayıt duruyorsa okunduğu sürümle yazılır. Silinmiş kayıt geri getirilirken silmenin ilerlettiği sürüm geçerlidir.
+  const yazimSurumu = (k: Kayit): number | null => (depo()?.al(k.id) ? okunanSurum(k) : null) ?? surumu(k.id);
   const cevap = (c: IkYazCevabi): void => {
     yaz({ kayitlar: [c.kayit], gecmis: c.gecmis, izinOnaylari: c.izinOnaylari });
     if (c.uyari !== undefined) uyar(c.uyari);
@@ -186,7 +207,7 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
       await bordroKesinlestir([kayit]);
       return null;
     }
-    const h = yazmaHedefi(kayit, depo()?.al(kayit.id) ?? null, surumu(kayit.id), yetki);
+    const h = yazmaHedefi(kayit, depo()?.al(kayit.id) ?? null, yazimSurumu(kayit), yetki);
     const c = await istemci.post<IkYazCevabi>(h.yol, h.govde);
     cevap(c);
     return c.kayit;
@@ -208,7 +229,7 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
         continue;
       }
       for (let i = 0; i < liste.length; i += PAKET) {
-        const parca = liste.slice(i, i + PAKET).map((r) => ({ kimlik: r.id, govde: r, surum: surumu(r.id) }));
+        const parca = liste.slice(i, i + PAKET).map((r) => ({ kimlik: r.id, govde: r, surum: yazimSurumu(r) }));
         const c = await istemci.post<IkTopluCevabi>(`/ik/${TUR_ALANI[tur]}/toplu-kaydet`, { kayitlar: parca });
         yaz({ kayitlar: c.kayitlar, gecmis: c.gecmis, izinOnaylari: c.izinOnaylari });
       }
@@ -224,16 +245,20 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
     return { durum: String(c.kayit.govde['durum']), sirada: c.izinOnaylari?.find((o) => o.izin === id)?.sirada ?? null };
   }
 
-  async function iptal(id: string): Promise<void> {
+  const geriAl = (onceki: Kayit, yazilan: IkKayit | null): Promise<IkKayit | null> => kaydet(yazilan === null ? onceki : surumuyle(onceki, yazilan.surum));
+
+  async function iptal(id: string, okunan?: Kayit): Promise<void> {
     const k = depo()?.al(id) ?? null;
     if (k === null || !yazilanMi(k.kind)) throw new IkVeriHatasi('Bu kayıt silinemez.');
-    const c = await istemci.post<IkYazCevabi>(yol(TUR_ALANI[k.kind], id, 'iptal'), { surum: surumu(id) });
+    const c = await istemci.post<IkYazCevabi>(yol(TUR_ALANI[k.kind], id, 'iptal'), { surum: okunan ? yazimSurumu(okunan) : surumu(id) });
     yaz({ silinen: [{ kimlik: id, surum: c.kayit.surum }], gecmis: c.gecmis });
   }
 
-  async function ayarKaydet(ayarlar: IkAyarlar): Promise<void> {
-    const c = await istemci.post<IkAyarCevabi>('/ik/ayarlar/kaydet', { govde: ayarlar, surum: depo()?.ayarSurumu ?? null });
-    yaz({ ayarlar: { govde: c.ayarlar.govde as IkAyarlar, surum: c.ayarlar.surum }, gecmis: c.gecmis });
+  async function ayarKaydet(ayarlar: IkAyarlar, surum: number | null): Promise<IkAyarKaydi> {
+    const c = await istemci.post<IkAyarCevabi>('/ik/ayarlar/kaydet', { govde: ayarlar, surum });
+    const govde = c.ayarlar.govde as IkAyarlar;
+    yaz({ ayarlar: { govde, surum: c.ayarlar.surum }, gecmis: c.gecmis });
+    return { ayarlar: govde, surum: c.ayarlar.surum };
   }
 
   // Bordro onayı okunan sürümü taşır: arada yeniden kesinleşen bordro onaylanmaz (IK-43).
@@ -245,7 +270,7 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
   const puantajYaz = (gunler: readonly IkPuantajGunuGirdisi[]): Promise<IkPuantajYazCevabi> =>
     istemci.post<IkPuantajYazCevabi>('/ik/puantaj/yaz', { gunler });
 
-  return { kaydet, topluKaydet, izinKarar, iptal, ayarKaydet, bordroKesinlestir, bordroGordum, puantajYaz };
+  return { kaydet, topluKaydet, izinKarar, iptal, geriAl, ayarKaydet, bordroKesinlestir, bordroGordum, puantajYaz };
 }
 
 /* ---------------- kancalar ---------------- */
@@ -254,7 +279,25 @@ export function useIkDeposu({ acik = true }: { acik?: boolean } = {}) {
   return useQuery({ enabled: acik, queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
 }
 
-export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
+// Form alanlarını ve yazacağı sürümü açılıştaki kayıttan alır; kayıt arada değiştiyse `yeni` doludur ("Kaydı yenile").
+export function useFormKaydi<K extends Kayit>(kayit: K | null, depo: IkDeposu, acik = true): AcilisKaydi<K | null> {
+  return useAcilisKaydi<K | null>(kayit && ((depo.al(kayit.id) as K | null) ?? kayit), { acik, surumu: okunanSurum });
+}
+
+// `uyariFormda`: çakışmayı çağıran form kendi içinde, "Kaydı yenile"nin yanında gösterir; ayrıca bildirim çıksa telefonda o düğmeyi örter.
+export interface YazmaSecenegi { uyariFormda?: boolean }
+
+export const SILERKEN_DEGISTI = 'Kayıt siz silmeye başladıktan sonra değişti; silinmedi. Güncel haline bakıp yeniden silin.';
+// Onay penceresi açılırken okunan kayıtlar silinirken hâlâ aynı mı: araya giren değişiklik ya da yeni bağlı kayıt görülmeden silinmez.
+export const ayniKayitlar = (okunan: readonly Kayit[], guncel: readonly Kayit[]): boolean =>
+  okunan.length === guncel.length && okunan.every((k) => guncel.some((g) => g.id === k.id && okunanSurum(g) === okunanSurum(k)));
+
+export function useIkKomutu(): Omit<IkKomutlari, 'kaydet' | 'topluKaydet' | 'ayarKaydet'> & {
+  kaydet: (kayit: Kayit, secenek?: YazmaSecenegi) => Promise<IkKayit | null>;
+  topluKaydet: (kayitlar: readonly Kayit[], secenek?: YazmaSecenegi) => Promise<void>;
+  ayarKaydet: (ayarlar: IkAyarlar, surum: number | null, secenek?: YazmaSecenegi) => Promise<IkAyarKaydi>;
+  calisiyor: boolean;
+} {
   const sorgu = useQueryClient();
   const yetki = useYetki();
   const { bildir } = useBildirim();
@@ -269,23 +312,27 @@ export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
 
   // Eski sürümle yazılamadıysa kayıt başkasınca değişmiştir: depo yeniden okunur, kullanıcı iletiyi görür; hata çağırana döner.
   const mutasyon = useMutation({
-    mutationFn: (is: () => Promise<unknown>) => is(),
-    onError: (hata) => {
+    mutationFn: (y: { is: () => Promise<unknown> } & YazmaSecenegi) => y.is(),
+    onError: (hata, { uyariFormda }) => {
       if (hata instanceof ApiHatasi && eskiSurumMu(hata.govde)) {
         void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
-        bildir('hata', ESKI_SURUM_ILETISI);
+        if (!uyariFormda) bildir('hata', ESKI_SURUM_ILETISI);
       }
     },
   });
-  const sar = useCallback(<A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => mutasyon.mutateAsync(() => f(...a)) as Promise<R>, [mutasyon]);
+  const sar = useCallback(<A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => mutasyon.mutateAsync({ is: () => f(...a) }) as Promise<R>, [mutasyon]);
   // Yönetici bağı değişince bekleyen izinlerin onaycısı da değişir: onayı sunucu her okumada kayıttan bulur (4879-2).
-  const kaydetSar = sar(komutlar.kaydet);
-  const kaydet = useCallback(async (kayit: Kayit) => {
-    const c = await kaydetSar(kayit);
+  const kaydet = useCallback(async (kayit: Kayit, secenek: YazmaSecenegi = {}) => {
+    const c = await mutasyon.mutateAsync({ is: () => komutlar.kaydet(kayit), ...secenek }) as IkKayit | null;
     const bekleyen = [...(sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri)?.izinOnaylari.values() ?? [])].some((o) => o.sirada !== null);
     if (bekleyen && (kayit.kind === 'emp' || kayit.kind === 'dept')) void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
     return c;
-  }, [kaydetSar, sorgu]);
+  }, [mutasyon, komutlar, sorgu]);
+  const topluKaydet = useCallback(async (kayitlar: readonly Kayit[], secenek: YazmaSecenegi = {}) => {
+    await mutasyon.mutateAsync({ is: () => komutlar.topluKaydet(kayitlar), ...secenek });
+  }, [mutasyon, komutlar]);
+  const ayarKaydet = useCallback((ayarlar: IkAyarlar, surum: number | null, secenek: YazmaSecenegi = {}) =>
+    mutasyon.mutateAsync({ is: () => komutlar.ayarKaydet(ayarlar, surum), ...secenek }) as Promise<IkAyarKaydi>, [mutasyon, komutlar]);
   // Puantaj depoya girmez: yazınca açık ayların sorguları yeniden okunur.
   const puantajYazSar = sar(komutlar.puantajYaz);
   const puantajYaz = useCallback(async (gunler: readonly IkPuantajGunuGirdisi[]) => {
@@ -294,9 +341,44 @@ export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {
     return c;
   }, [puantajYazSar, sorgu]);
   return {
-    kaydet, topluKaydet: sar(komutlar.topluKaydet), izinKarar: sar(komutlar.izinKarar), iptal: sar(komutlar.iptal), ayarKaydet: sar(komutlar.ayarKaydet),
+    kaydet, topluKaydet, izinKarar: sar(komutlar.izinKarar), iptal: sar(komutlar.iptal), geriAl: sar(komutlar.geriAl), ayarKaydet,
     bordroKesinlestir: sar(komutlar.bordroKesinlestir), bordroGordum: sar(komutlar.bordroGordum), puantajYaz,
     calisiyor: mutasyon.isPending,
+  };
+}
+
+export interface IkAyarFormu {
+  // Yazılacak ayarlar: ekranın parçası bunun üstüne konur.
+  ayarlar: IkAyarlar;
+  kaydet: (ayarlar: IkAyarlar) => Promise<boolean>;
+  calisiyor: boolean;
+  // Ekrandaki KayitHatasi'nin özellikleri.
+  hata: { ileti: string | null; yenile: (() => void) | undefined; yazilanDurur: true };
+}
+
+// Ayarlar tek kayıttır ve tamamı yazılır; ekran yalnız `parca`sını düzenler. Parçayı başkası değiştirdiyse üstüne yazılmaz, başka
+// yeri değiştirdiyse yazılan durur ve onun yazdığıyla birlikte gider. `acik`: ekranda kaydedilmemiş değişiklik var.
+export function useIkAyarFormu(
+  depo: IkDeposu, parca: (ayarlar: IkAyarlar) => unknown, { acik = true, yenilendi }: { acik?: boolean; yenilendi: (yeni: IkAyarlar, eski: IkAyarlar) => void },
+): IkAyarFormu {
+  const komut = useIkKomutu();
+  const canli = useMemo<IkAyarKaydi>(() => ({ ayarlar: depo.ayarlar, surum: depo.ayarSurumu }), [depo]);
+  const { kayit, yeni, al } = useAcilisParcasi(canli, (k) => parca(k.ayarlar), acik);
+  const [ileti, iletiYaz] = useState<string | null>(null);
+  if (!acik && ileti !== null) iletiYaz(null);
+  const kaydet = async (ayarlar: IkAyarlar): Promise<boolean> => {
+    iletiYaz(null);
+    try {
+      al(await komut.ayarKaydet(ayarlar, kayit.surum, { uyariFormda: true }));
+      return true;
+    } catch (h) {
+      iletiYaz(hataIletisi(h, 'Ayarlar kaydedilemedi.'));
+      return false;
+    }
+  };
+  return {
+    ayarlar: kayit.ayarlar, kaydet, calisiyor: komut.calisiyor,
+    hata: { ileti, yazilanDurur: true, yenile: yeni === null ? undefined : () => { al(yeni); iletiYaz(null); yenilendi(yeni.ayarlar, kayit.ayarlar); } },
   };
 }
 

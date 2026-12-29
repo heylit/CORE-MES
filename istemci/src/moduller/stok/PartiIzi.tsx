@@ -15,7 +15,7 @@ const GUN = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit',
 type EmirNo = (id: number) => string | null;
 const sevkSutunlari = (emirNo: EmirNo): Sutun<Sevk>[] => [
   { anahtar: 'gun', baslik: 'Gün', sabit: 'sol', hucre: (x) => GUN.format(new Date(`${x.gun}T00:00:00Z`)) },
-  { anahtar: 'is', baslik: 'Sevk işi', mono: true, hucre: (x) => (x.isId === null ? 'Firma aldı' : `#${x.isId}`) },
+  { anahtar: 'is', baslik: 'Sevk işi', mono: true, hucre: (x) => (x.isId === null ? (x.bizimArac === true ? 'Bizim araç' : 'Firma aldı') : `#${x.isId}`) },
   { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (x) => <EmirBagi id={x.emirId} no={emirNo(x.emirId)} /> },
   { anahtar: 'musteri', baslik: 'Müşteri', kes: true, hucre: (x) => x.firmaAdi ?? '—' },
   { anahtar: 'adet', baslik: 'Adet', hucre: (x) => miktarMetni(x.adet) },

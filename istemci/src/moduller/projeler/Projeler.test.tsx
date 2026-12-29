@@ -9,6 +9,7 @@ import type {
   FirmaSecenekleriCevabi, Gorev, Proje, ProjeListesiCevabi, ProjeYonetimiCevabi, SiparisProjeleriCevabi, SiparisSecenekleriCevabi, StatuListesiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import type { AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
 import { Projeler } from './Projeler.tsx';
@@ -95,6 +96,19 @@ describe('Projeler', () => {
     fireEvent.click(screen.getByText('PRJ.01'));
     expect(await screen.findByRole('heading', { name: 'PRJ.01 · Deneme projesi' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
+  });
+
+  it('5450: `?yeni=1` yeni proje formunu açık getirir, kapanınca yeniden açılmaz; yazamayana form açılmaz', async () => {
+    sunucuKur(YAZAR);
+    ac('/projeler?yeni=1');
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    cleanup();
+    sunucuKur(OKUR);
+    ac('/projeler?yeni=1');
+    await screen.findByText('PRJ.01');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('4613 a: Kategori sütunu kodu, ipucu adı gösterir; Kategori seçimi ve Arşiv kutusu isteğe süzgeç olarak gider', async () => {
@@ -617,4 +631,18 @@ describe('4612 a (D3c): Arşivden çıkar', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Arşivden çıkar/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('Proje arşivde değil.');
   });
+});
+
+acikFormSinavi('Proje formu', {
+  ac: async () => {
+    sunucuKur(YAZAR);
+    const d = cakismaSunucusu({ oku: (y) => y === '/projeler/1', yeni: { ...P1, aciklama: 'ORN-Başkası yazdı', surum: 4 }, yaz: /projeler\/1\/guncelle$/, yeniSurum: 4 });
+    ac('/projeler/1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    await screen.findByLabelText(/^Ad\b/);
+    return d;
+  },
+  yaz: () => { fireEvent.change(screen.getByLabelText(/^Ad\b/), { target: { value: 'ORN-Yeni ad' } }); },
+  kaydet: () => { fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); },
+  gorur: () => { expect(screen.getByLabelText<HTMLTextAreaElement>(/^Açıklama/).value).toBe('ORN-Başkası yazdı'); },
 });

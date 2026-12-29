@@ -15,7 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { onayKarari } from '../../test-ortak.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
 import { ILETILER, logodanAlinanSiparisReddi } from './kurallar.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 3574-2a: siparişi değiştir (onaysız sınıf, onaya düşen öneri, dört göz, ret, geri alma, kilitler, geçmiş ve fiyat görünürlüğü).
 const PAROLA = 'dogru-parola-1';
@@ -68,7 +68,7 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
   async function onayli(): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -95,6 +95,8 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_degisikligi');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -423,6 +425,24 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.deepEqual(await izi(), ['Deneme satinalma', null]);
     tamam<Talep>(await degistir(c.yonetici, t, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x)));
     assert.deepEqual(await izi(), ['Deneme satinalma', 'Deneme Yönetici']);
+  });
+
+  test('5047 onaylayan: kararın ve onaylanan sipariş değişikliğinin onayları yeniden eskiye; bekleyen, reddedilen ve onaysız değişiklik sayılmaz', async () => {
+    const { t, k1, k2, a } = await siparisli();
+    const onaylar = (x: Talep) => x.siparisOnaylari!.find((y) => y.teklifId === a)!.onaylar.map((o) => o.ad);
+    assert.deepEqual(onaylar(t), ['Deneme mudur']);
+    const ucuz = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4' } : x)));
+    assert.deepEqual(onaylar(ucuz), ['Deneme mudur'], 'onaysız değişiklik');
+    const artan = tamam<Talep>(await degistir(c.sa, ucuz, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '15' } : x)));
+    assert.deepEqual(onaylar(artan), ['Deneme mudur'], 'bekleyen değişiklik');
+    const ret = tamam<Talep>(await karar(c.yonetici, artan, 'ret', 'ORN gizli not'));
+    assert.deepEqual(onaylar(ret), ['Deneme mudur'], 'reddedilen değişiklik');
+    const son = tamam<Talep>(await karar(c.yonetici, tamam<Talep>(await degistir(c.sa, ret, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '15' } : x))), 'onay', 'ORN gizli not'));
+    assert.deepEqual(onaylar(son), ['Deneme Yönetici', 'Deneme mudur']);
+    const fiyatsiz = await oku(t.id, c.plan);
+    assert.deepEqual(onaylar(fiyatsiz), ['Deneme Yönetici', 'Deneme mudur'], 'fiyat görmeyen de adı görür');
+    const [ilk] = fiyatsiz.siparisOnaylari!.find((y) => y.teklifId === a)!.onaylar;
+    assert.deepEqual({ ...ilk, zaman: null }, { ad: 'Deneme Yönetici', zaman: null, vekaleten: null, ne: null }, 'tutar, not ve gerekçe gelmez');
   });
 
   test('5047: teklifi giren ve son değiştiren; ilk kayıtta hesaplanan toplam düzenleme sayılmaz, dokunulmayan teklif değişmez', async () => {

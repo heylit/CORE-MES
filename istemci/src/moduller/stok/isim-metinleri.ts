@@ -1,8 +1,7 @@
-import { birimliMiktar, miktarMetni } from './gorunum.ts';
 import type { MalzemeIsi, Parca } from './isim-kurallar.ts';
 import { kaliteAdi } from './ortak.tsx';
 import { isMetni } from './kontrol-kurallar.ts';
-import { adetMetni } from './parca-adedi.ts';
+import { adetMetni, adetSayisi, girdiOlcusu } from './parca-adedi.ts';
 import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
 
 // İşim satırının yazıları. Düğmesi olmayan her satır nedenini söyler.
@@ -14,7 +13,7 @@ export function parcaAdi({ kaynak: k }: Parca): string {
 export const parcaEtiketi = ({ kaynak: k }: Parca): string | null => (k.tur === 'teslim' ? k.t.no : k.tur === 'onceki' || k.tur === 'sepet' ? k.x.partiEtiketi : null);
 // Adetle izlenen satırın birimi kaydında gelmez; burada her satır birimiyle yazılır.
 export function parcaMiktari({ kaynak: k, miktar }: Parca): string {
-  if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return birimliMiktar(miktar, k.m.birim);
+  if (k.tur === 'girdi' || k.tur === 'kabul' || k.tur === 'artan') return adetMetni(miktar, girdiOlcusu(k.m));
   const x = k.tur === 'teslim' ? k.t : k.x;
   return adetMetni(miktar, { ...x, birim: x.birim ?? 'adet' });
 }
@@ -37,6 +36,7 @@ export function parcaNotu(p: Parca): string {
   if (k.tur === 'teslim') {
     if (p.eylem === 'al') return `${k.t.kaynak.ad ?? k.t.kaynak.kod} gönderdi`;
     const hedef = k.t.hedef.ad ?? k.t.hedef.kod;
+    if (p.eylem === 'geri-al') return `Yeri: ${hedef}`;
     return k.t.durum === 'red' ? `${hedef} almadı${k.t.redNedeni ? `: ${k.t.redNedeni}` : ''}` : `${hedef} henüz almadı`;
   }
   if (k.tur === 'girdi') {
@@ -44,7 +44,7 @@ export function parcaNotu(p: Parca): string {
     if (p.durum === 'İstendi') return `${k.m.istek?.no ?? 'İstek'} açık, depo hazırlıyor`;
     if (p.durum === 'Eksik' && p.eylem === null) return 'Önce önceki istasyondakini al; kalanı sonra istenir';
     if (p.durum === 'Önceki adımda') return 'Önceki istasyon bitirince gelir';
-    const yerler = k.m.yerler.slice(0, 2).map((y) => `${y.konum}: ${miktarMetni(y.miktar)}`).join(', ');
+    const yerler = k.m.yerler.slice(0, 2).map((y) => `${y.konum}: ${adetSayisi(y.miktar, girdiOlcusu(k.m))}`).join(', ');
     return yerler === '' ? 'Stokta görünmüyor' : yerler;
   }
   const { x } = k;
@@ -53,5 +53,5 @@ export function parcaNotu(p: Parca): string {
   if (p.durum === 'Karar bekliyor') return 'Kalite karar verince teslim edilir';
   if (p.durum === 'Yolda') return 'Sonraki yer alınca düşer';
   const yolda = Number(x.yolda) > 0 ? `; ${adetMetni(x.yolda, x)} yolda` : '';
-  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;
+  return `${x.sonraki ? `Sonraki: ${x.sonraki.ad}` : sonrakiYokIletisi(x, { dugmeli: true }) ?? 'Rotada yeri yok; Okut ekranındaki Başka yere teslim et ile gider'}${yolda}`;
 }

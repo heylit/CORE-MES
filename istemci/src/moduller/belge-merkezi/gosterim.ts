@@ -1,4 +1,4 @@
-import type { BagModulu, BelgeTuru, Kullanim, RevizyonDurumu } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { BelgeTuru, Kullanim, RevizyonDurumu } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
@@ -7,10 +7,6 @@ import type { ModelBicimi } from './goruntu/model.ts';
 
 // Sözleşme zod taşır, istemci ondan yalnız tip alır: değer listeleri burada tipe bağlı yazılır (eksik ya da fazla tür derlenmez).
 export const BELGE_TURLERI = ['teknik-resim', '3b-model', 'fotograf', 'makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'] as const satisfies readonly BelgeTuru[];
-
-// İkinci menüdeki "Diğer belgeler" maddesinin türleri; sunucuda kurallar.ts DIGER_TURLER ile aynı.
-export const DIGER_TURLER = ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'] as const satisfies readonly BelgeTuru[];
-export const belgeListesiYolu = (tur: BelgeTuru): string => ((DIGER_TURLER as readonly BelgeTuru[]).includes(tur) ? `/cizimler/digerleri?tur=${tur}` : `/cizimler/${tur}`);
 
 export const TUR_ADI: Record<BelgeTuru, string> = {
   'teknik-resim': 'Teknik resim',
@@ -30,20 +26,6 @@ export const TUR_SIMGESI: Record<BelgeTuru, SimgeAdi> = {
 
 export const DURUM_ADI: Record<RevizyonDurumu, string> = { taslak: 'Taslak', yayinda: 'Yayında', eski: 'Eski' };
 export const DURUM_TONU: Record<RevizyonDurumu, RozetTonu> = { taslak: 'uyari', yayinda: 'tamam', eski: 'pasif' };
-
-export const BAG_ADI: Record<BagModulu, string> = {
-  malzemeler: 'Malzeme kartı',
-  istasyonlar: 'Makine',
-  atolye: 'Fabrika haritası',
-  arkon: 'Üretim',
-  kalibrasyon: 'Ölçü aleti',
-  rota: 'Rota',
-  'uretim-emirleri': 'Üretim emri',
-  stok: 'Stok partisi',
-  'satin-alma': 'Satın alma siparişi',
-  'stok-mal-kabul': 'Mal kabul',
-  'cnc-kurulum': 'CNC Kurulum',
-};
 
 // Sunucudaki CZ-03 (kurallar.ts IZINLI_DOSYA_TURLERI) ile aynı; burada yalnız seçimi erken uyarmak içindir, karar sunucunundur.
 const RESIM: readonly DosyaTuru[] = ['pdf', 'png', 'jpeg', 'webp'];

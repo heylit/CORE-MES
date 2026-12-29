@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NabizGovdesi } from '#paylasilan/sozlesme/oturum.ts';
-import { ILK_NABIZ_MS, NABIZ_ARALIGI_MS, cihazNabziniBaslat } from './cihaz-nabzi.ts';
+import { ILK_NABIZ_MS, NABIZ_ARALIGI_MS, cihazNabziniBaslat, nabizTerminaliniBildir } from './cihaz-nabzi.ts';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -21,6 +21,20 @@ describe('cihaz nabzı (kart 1666, 1621 a)', () => {
     durdur();
     await vi.advanceTimersByTimeAsync(NABIZ_ARALIGI_MS * 2);
     expect(gonder).toHaveBeenCalledTimes(2);
+  });
+
+  it('terminal açılmış sekmede bağlı cihazın kimliği de gider; bağlı değilse alan hiç yoktur (5338)', async () => {
+    vi.useFakeTimers();
+    const gonder = vi.fn(async (_g: NabizGovdesi) => ({ yazildi: true }));
+    const durdur = cihazNabziniBaslat({ gonder });
+    let kimlik: string | null = null;
+    nabizTerminaliniBildir(() => kimlik);
+    await vi.advanceTimersByTimeAsync(ILK_NABIZ_MS);
+    kimlik = 'ORN-cihaz';
+    await vi.advanceTimersByTimeAsync(NABIZ_ARALIGI_MS);
+    nabizTerminaliniBildir(() => null);
+    durdur();
+    expect(gonder.mock.calls.map((c) => ['terminal' in c[0], c[0].terminal])).toEqual([[false, undefined], [true, 'ORN-cihaz']]);
   });
 
   it('kuyruk kaynağı yoksa kuyruk ve eşitleme null gider, sıfır uydurulmaz; kaynak verilirse onunki gider', async () => {

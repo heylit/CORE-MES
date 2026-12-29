@@ -119,13 +119,13 @@ function RolPenceresi({ kisiId, kapat }: { kisiId: number; kapat: () => void }) 
   );
 }
 
-// Rol x işlem tek yerde, Ayarlar > Yetkiler'de görülür ve değiştirilir (KIS-8 a); Personel oraya bağlantı verir.
-const YETKILER_YOLU = '/ayarlar/yetkiler';
+// Rol x işlem tek yerde, Ayarlar > Yetki ve güvenlik bölümünde görülür ve değiştirilir (KIS-8 a); Personel oraya bağlantı verir.
+const YETKILER_YOLU = '/ayarlar?bolum=yetki&konu=roller';
 
 type Pencere = { tur: 'form' | 'hesap' | 'parola' | 'pin' | 'rol'; kisiId: number | null };
 
 // Ctrl K'den gelen istek (kart #1236): `?yeni=1` boş formu, `?kisi=<id>` o kişinin düzenleme formunu dolu açar; eski
-// `?gorunum=matris` bağlantısı rol yöneteni Ayarlar > Yetkiler'e götürür. `?kisi=<id>&hesap=1` (İK'da açılan kişi, 1878 a)
+// `?gorunum=matris` bağlantısı rol yöneteni Ayarlar > Yetki ve güvenlik bölümüne götürür. `?kisi=<id>&hesap=1` (İK'da açılan kişi, 1878 a)
 // girişsiz kişinin hesap penceresini açar. Yazma yine formun kendi ucundadır; yetkisi olmayana pencere açılmaz.
 const ISTEK_ANAHTARLARI = ['yeni', 'kisi', 'gorunum', 'hesap'] as const;
 

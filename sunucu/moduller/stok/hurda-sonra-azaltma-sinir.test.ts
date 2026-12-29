@@ -6,9 +6,9 @@ import { hurdaAzaltmaOrtami, type Girdi } from './hurda-sonra-azaltma-ortak.test
 
 const h = 'hurda' as const;
 const DOGRU: readonly Girdi[] = [[-1], [1, h]], ONCE_HURDA: readonly Girdi[] = [[1, h], [-1]];
-// Durumlar üç veritabanına bölünür; her bölüm kendi süre sınırının altında kalır.
-for (const bolum of [0, 1, 2]) describe(`5153 hurdadan sonra sağlam azaltmanın sınırları, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
-  const test = bolumunTesti(bolum, 3);
+// Durumlar dört veritabanına bölünür; her bölüm kendi süre sınırının altında kalır.
+for (const bolum of [0, 1, 2, 3]) describe(`5153 hurdadan sonra sağlam azaltmanın sınırları, ${bolum + 1}. bölüm (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const test = bolumunTesti(bolum, 4);
   const { o, kur, dagit, verildi, stok, uyarilar, sayimYaz, basla, bitir, say, hal, hatali, karar, yonetici } = hurdaAzaltmaOrtami(`stok_hurda_azaltma_sinir_${bolum}`);
   const ayar = (anahtar: string, deger: unknown) => o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi))
     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [`uretim-emirleri.${anahtar}`, JSON.stringify(deger)]);

@@ -1,11 +1,14 @@
 /* 4569: terminalin etiket satırı ve Etiketler penceresi. */
 .tc-et-satir { display: flex; align-items: center; gap: var(--b-2); grid-column: 1 / -1; min-block-size: var(--dokunma); padding: var(--b-1) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel2); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer; }
-.tc-et-satir > span { flex: 1 1 auto; text-align: start; white-space: nowrap; }
+.tc-et-satir > span:first-of-type { flex: 1 1 auto; text-align: start; white-space: nowrap; }
+.tc-et-satir-hal { display: grid; justify-items: end; min-width: 0; }
 .tc-et-satir b { font-variant-numeric: tabular-nums; }
-.tc-et-satir > small { display: inline-flex; align-items: center; gap: var(--pay-ince); font-size: var(--yazi-s); font-weight: 700; white-space: nowrap; color: var(--hold); }
-.tc-et-satir[data-durum='tamam'] > small { color: var(--sig-yazi); }
-.tc-et-satir[data-durum='bos'] > small, .tc-et-satir[data-durum='yetkisiz'] > small { color: var(--muted); font-weight: 400; }
+.tc-et-satir small { display: inline-flex; align-items: center; gap: var(--pay-ince); font-size: var(--yazi-s); font-weight: 700; white-space: nowrap; color: var(--hold); }
+.tc-et-satir[data-durum='tamam'] small { color: var(--sig-yazi); }
+.tc-et-satir:is([data-durum='bos'], [data-durum='yetkisiz'], [data-durum='okunmadi'], [data-durum='gitti']) small:not([data-hatali]) { color: var(--muted); font-weight: 400; }
 .tc-et-satir[data-durum='bos'] { cursor: default; }
+.tc-et-satir small[data-hatali] { display: inline; white-space: normal; text-align: end; color: var(--stop); }
+.tc-et-satir small[data-hatali] > .tc-simge { display: inline-block; margin-inline-end: var(--pay-ince); vertical-align: middle; }
 .tc-et { container: tc-et / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
 .tc-et > *, .tc-et :is(.tc-et-liste, .tc-et-sepet) > li { min-width: 0; }
 .tc-et-ozet { margin: 0; font-size: var(--yazi-m); color: var(--muted); }
@@ -21,6 +24,16 @@
 /* Rozet sabit sütunda: Yeniden bas olmasa da (yetkisiz) satırdan satıra aynı hizada kalır. */
 .tc-et-eylem { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; align-items: center; justify-content: end; gap: var(--b-2); }
 .tc-et-eylem .tc-rozet, .tc-et-eylem .tc-dugme { white-space: nowrap; }
+/* 5346 D5: kırmızı yalnız simgede ve adettedir; ne olduğunu başlık ve rozet yazıyla söyler. */
+.tc-et-hatali h3 > .tc-simge, .tc-et-hatali-adet { color: var(--stop); }
+/* 5429: önceki bölümde kırmızı yoktur. */
+.tc-et-onceki .tc-et-hatali h3 > .tc-simge, .tc-et-onceki .tc-et-hatali-adet { color: var(--muted); }
+.tc-et-hatali-adet { white-space: nowrap; }
+.tc-et-hatali .tc-dugme { min-block-size: var(--dokunma); }
+.tc-et-hatali :is(.tc-et-rozetler, .tc-et-dugmeler) { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--b-2); }
+.tc-et-hatali .tc-et-kod { white-space: nowrap; }
+/* 5429: alınmış teslimin etiketi ve işi biten hatalı kapalı durur. */
+.tc-et-onceki > .tc-acilir-bolum-icerik { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); }
 .tc-et-bos { margin: 0; padding: var(--b-3); border: var(--cizgi-ince) dashed var(--edge); border-radius: var(--yari-2); color: var(--muted); font-size: var(--yazi-s); }
 /* Baskı iletisi pencerenin içinde: pencere ekranı kapladığında köşedeki bildirim arkada kalırdı. Yapışkan: düğme aşağıdayken de görünür. */
 .tc-et-iletiler { position: sticky; inset-block-start: 0; z-index: 1; display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; background: var(--panel-solid); box-shadow: 0 calc(var(--b-5) * -1) 0 0 var(--panel-solid); }
@@ -34,3 +47,12 @@
 .tc-et-bildirim > button { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); cursor: pointer; }
 /* Dar pencerede (telefon, 360 ve 277) rozet ve Yeniden bas bilgi sütununu daraltıp kodu bölerdi: satır tek sütun, eylemler alta sarar. */
 @container tc-et (max-width: 480px) { .tc-et-liste li { grid-template-columns: minmax(0, 1fr); } .tc-et-eylem { display: flex; flex-wrap: wrap; justify-content: space-between; } }
+/* 5349: rozet ve düğmeler lot numarasını böldürmez; yer yetmeyince alta iner. */
+@container tc-et (max-width: 760px) {
+  .tc-et-hatali .tc-et-liste li { grid-template-columns: minmax(0, 1fr); }
+  .tc-et-hatali .tc-et-eylem { display: grid; grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+  .tc-et-hatali :is(.tc-et-rozetler, .tc-et-dugmeler) { justify-content: start; }
+}
+/* 5349: kaliteye teslim edilmemiş hatalı parça satırı; bütün satır dokunulur. */
+.tc-et-teslimsiz { display: flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); padding: 0; border: 0; background: none; color: var(--stop); font: inherit; font-size: var(--yazi-s); font-weight: 700; text-align: start; cursor: pointer; }
+.tc-et-teslimsiz > .tc-simge { flex: none; }

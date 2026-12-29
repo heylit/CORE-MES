@@ -4,7 +4,7 @@ import { ParcaCubuguKarti, type Parca } from '../../ortak/arayuz/PanoGrafikleri.
 import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { usePanoOzeti } from './pano-kaynaklari.tsx';
+import { MAKINELER_YOLU, usePanoOzeti } from './pano-kaynaklari.tsx';
 
 // Kart herkese görünebilir ama sayfayı açamayan için bağlantı olmaz: tıklayan yetki sayfasına düşmesin.
 function useYol(...secenekler: [Islem, string][]): string | undefined {
@@ -14,7 +14,7 @@ function useYol(...secenekler: [Islem, string][]): string | undefined {
 
 function DuranMakine() {
   const ozet = usePanoOzeti();
-  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim']);
+  const yol = useYol(['sayfa.istasyonlar', MAKINELER_YOLU], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim']);
   const m = ozet.data?.makine;
   return (
     <SayiKarti
@@ -26,7 +26,7 @@ function DuranMakine() {
 
 function CalisanMakine() {
   const ozet = usePanoOzeti();
-  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler']);
+  const yol = useYol(['sayfa.istasyonlar', MAKINELER_YOLU]);
   const m = ozet.data?.makine;
   return <SayiKarti baslik="Çalışan makine" simge="cpu" yol={yol} hata={ozet.isError} sayi={m?.calisiyor} altMetin={m && `${m.toplam} makineden; ${m.duruyor} duruyor, ${m.bos} boş`} />;
 }
@@ -34,7 +34,7 @@ function CalisanMakine() {
 // Şirket özeti: makinelerin şu anki dağılımı.
 function MakineDurumu() {
   const ozet = usePanoOzeti();
-  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler']);
+  const yol = useYol(['sayfa.istasyonlar', MAKINELER_YOLU]);
   const m = ozet.data?.makine;
   const parcalar: Parca[] | undefined = m && [
     { etiket: 'Çalışıyor', deger: m.calisiyor, durum: 'calisiyor' },

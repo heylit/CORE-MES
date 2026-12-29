@@ -21,6 +21,6 @@ export async function acilanEmriHaberVer(db: Db, uretimEmriId: number, kisiId: n
   const b = await emirEpostaBilgisi(db, e, kisiId);
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.emir-acildi', kayitNo: e.emirNo, baslik: `Açılan üretim emri: ${e.emirNo}`, metin: `${e.parcaAd} (${e.parcaNo}), ${String(e.adet)} adet.`,
-    yol: '/uretim-emirleri', kaynakKimlik: `emir:${String(e.id)}`, haric: kisiId, eposta: { ayrinti: acilanEmirEpostasi(b) },
+    yol: `/uretim-emirleri/${String(e.id)}`, kaynakKimlik: `emir:${String(e.id)}`, haric: kisiId, eposta: { ayrinti: acilanEmirEpostasi(b) },
   });
 }

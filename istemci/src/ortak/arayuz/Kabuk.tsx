@@ -9,10 +9,11 @@ import type { SayfaTanimi } from '#paylasilan/sayfa-tanimi.ts';
 import { useSorarakCik } from '../rota/ayrilma-uyarisi.tsx';
 import type { CerceveSayaclari } from '../rota/cerceve-iletisi.ts';
 import { CerceveSayacBaglami, type CerceveSayacYazici } from '../rota/cerceve-sayaclari.ts';
-import { IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
+import { kapaliMaddeleriSuz, IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
 import { gecmisiSil, sonYerler, useGezinmeGecmisi } from '../rota/gezinme-gecmisi.ts';
 import { gorunenHizliIsler, type HizliIs } from '../rota/hizli-isler.ts';
 import { IS_AKISLARI, gorunenAkislar, type GorunenAkis, type IsAkisi } from '../rota/is-akislari.ts';
+import type { AramaKaynagi } from '../rota/arama-yeri.ts';
 import { gorunenKomutlar, type Komut } from '../rota/komutlar.ts';
 import { gorunenGosterimler, tumGosterimler, type GosterimTanimi } from '../gosterim/tanim.ts';
 import { rehberMaddeleri, sayfaRehberleri, type SayfaRehberi } from '../rota/rehber.ts';
@@ -26,7 +27,7 @@ import { sayaclarAyniMi, useIkinciMenuSayaclari } from '../veri/ikinci-menu-saya
 import { useCihazTercihi } from '../veri/cihaz-tercihi.ts';
 import { YENI_EKRAN_GRUBU, yeniEkranAdresiMi, yeniEkranBaglantilari, yeniEkranEslesmesi } from '../rota/yeni-ekran-menusu.ts';
 import { performansOturumdaAc, usePerformans } from '../veri/gorunum.ts';
-import { hareketliEtki } from '../veri/etki.ts';
+import { hareketliEtki, useEtki, useEtkilerBilinen } from '../veri/etki.ts';
 import { ilkKezSoyle, takilmaIzle } from '../veri/takilma.ts';
 import { DERLEME, derlemeTarihi } from '../veri/surum.ts';
 import { useKurumAdi } from '../veri/kurum.ts';
@@ -104,6 +105,8 @@ interface Ozellikler {
   hizliIsler?: readonly HizliIs[];
   // Ctrl K paletinin genel komutları; uygulama modüllerin bildirdiklerini verir. İşlemi ve sayfası kişiye açık olan görünür.
   komutlar?: readonly Komut[];
+  // Sayfa içi yerleri arayan modül kaynakları (Sistem Ayarları'nın ayarları); sayfayı görmeyen kişide sorulmaz.
+  aramaKaynaklari?: readonly AramaKaynagi[];
   // Sayfaların kullanım tarifi (Yardım); uygulama modüllerin bildirdiklerini verir.
   rehberler?: readonly SayfaRehberi[];
   gosterimler?: readonly GosterimTanimi[];
@@ -127,17 +130,6 @@ const SERITSIZ: readonly UstSerit[] = [];
 const OLAYSIZ: readonly HizliIs[] = [];
 const GENEL_KOMUTSUZ: readonly Komut[] = [];
 const SAYFA_KOMUTSUZ: readonly SayfaKomutu[] = [];
-
-// Kapalı maddeler düşer; maddesi kalmayan grup da düşer (menünün kendisi sayfayla birlikte kalkar).
-function kapaliMaddeleriSuz(menuler: readonly IkinciMenuTanimi[], kapali: readonly string[]): readonly IkinciMenuTanimi[] {
-  if (kapali.length === 0) return menuler;
-  return menuler.map((m) => ({
-    ...m,
-    gruplar: m.gruplar
-      .map((g) => ({ ...g, maddeler: g.maddeler.filter((md) => !yolKapaliMi(md.yol, kapali)) }))
-      .filter((g) => g.maddeler.length > 0),
-  }));
-}
 
 // Logo da ana sayfaya gider ama düğme olduğu anlaşılmıyor; ana sayfa her menüde ilk maddedir.
 // Simgeli şeritte (tablet, daraltılmış menü) grup başlığının adı görünmez; başlık bu simgeyle çizilir, adı ipucudur.
@@ -268,7 +260,7 @@ function KurumAdiOku({ yaz }: { yaz: (ad: string | null) => void }) {
 }
 
 export function Kabuk({
-  sayfalar: tumSayfalar, kullaniciAdi, cikis, islemler = ISLEMSIZ, ikinciMenuler: tumMenuler = IKINCI_MENU_TANIMLARI, kapali = KAPALISIZ, logo = null, anaSayfa = '/', ustEylemler = EYLEMSIZ, ustSeritler = SERITSIZ, hizliIsler = OLAYSIZ, komutlar = GENEL_KOMUTSUZ, rehberler = sayfaRehberleri, gosterimler = tumGosterimler, cihazProfili = 'tam', kisiId, menuSirasi, isAkislari = IS_AKISLARI, children,
+  sayfalar: tumSayfalar, kullaniciAdi, cikis, islemler = ISLEMSIZ, ikinciMenuler: tumMenuler = IKINCI_MENU_TANIMLARI, kapali = KAPALISIZ, logo = null, anaSayfa = '/', ustEylemler = EYLEMSIZ, ustSeritler = SERITSIZ, hizliIsler = OLAYSIZ, komutlar = GENEL_KOMUTSUZ, aramaKaynaklari, rehberler = sayfaRehberleri, gosterimler = tumGosterimler, cihazProfili = 'tam', kisiId, menuSirasi, isAkislari = IS_AKISLARI, children,
 }: Ozellikler) {
   // Kabuk sorgu sağlayıcısı olmadan da çizilir (bileşen testleri); o zaman firma adı sorulmaz.
   const sorguVar = useContext(QueryClientContext) !== undefined;
@@ -423,11 +415,14 @@ export function Kabuk({
 
   // Takılma koruması (kart 2092, karar 2081-29): geçişler takılınca bu oturumda sade kipe geçilir ve bir kez söylenir.
   const [sadelesti, sadelestiYaz] = useState(false);
+  // Kurumun ayarı gelmeden ölçülmez: kapalı koruma cihazı oturum boyunca sade kipe geçirmesin.
+  const korumaAcik = useEtki('takilma-korumasi');
+  const etkilerBilinen = useEtkilerBilinen();
   useEffect(() => {
     // Hareket yoksa (kapalı, azaltılmış, ölçülemeyen ortam) koruyacak bir şey de yoktur.
-    if (performans || !hareketliEtki('takilma-korumasi')) return undefined;
+    if (performans || !etkilerBilinen || !korumaAcik || !hareketliEtki('takilma-korumasi')) return undefined;
     return takilmaIzle(() => { performansOturumdaAc(); if (ilkKezSoyle()) sadelestiYaz(true); });
-  }, [performans]);
+  }, [performans, etkilerBilinen, korumaAcik]);
 
   // Sayfa değişince içerik bir kez girer: öznitelik kaldırılıp yeniden konunca CSS animasyonu baştan oynar (hareket.css).
   const kok = useRef<HTMLDivElement>(null);
@@ -624,6 +619,7 @@ export function Kabuk({
             islemler={islemler}
             aramaSayfalari={aramaSayfalari}
             komutlar={gorunenKomutListesi}
+            kaynaklar={aramaKaynaklari}
             sayfaKomutlari={kapaliAdres ? SAYFA_KOMUTSUZ : sayfaKomutlari}
             sorguDegisti={paletSorgusu.yaz}
             sonYerler={sonYerListesi}

@@ -24,7 +24,7 @@ import './hazirlik-sablonu.css';
 // değiştirir. Kayıt değişen her türe kendi beklenen sürümüyle ayrı istek gönderir; birinin hatası ötekileri geri almaz, hatalı türün işaretleri kalır.
 const sablonAnahtari = ['uretim-emirleri', 'hazirlik-sablonu'] as const;
 const GEREKCE_EN_COK = 450;
-const YAYIN_KAPATMA = 'Kapatmak yalnız denetimi kaldırır; iş yine terminale gönderilir.';
+const YAYIN_KAPATMA = 'Kapatmak yalnız denetimi kaldırır; işi yine siz gönderirsiniz.';
 
 // 4627: Hazırlık sayfasında listeden "Şablon" ile gelince arama o türün adıyla açılır.
 export function HazirlikSablonu({ ilkArama = '' }: { ilkArama?: string } = {}) {

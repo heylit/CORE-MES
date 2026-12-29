@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { BakiyeSatiri, CikisGovdesi, CikisOnerisiCevabi, HareketCevabi, MalzemeAyarGovdesi, MalzemeAyrintiCevabi, RezerveEtGovdesi, RezerveKaldirGovdesi, RezervelerCevabi, SonPartilerCevabi, StatuDegistirGovdesi, TasimaGovdesi, UretimGirisiGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, KayitHatasi, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, CIKIS_NEDENI, CIKIS_NEDENLERI, DURUM_ETIKETI, MALZEME_TURU, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { HareketTablosu } from './Hareketler.tsx';
@@ -131,18 +132,22 @@ function RezerveKaldirFormu({ malzemeId, r, kapat }: { malzemeId: number; r: Rez
 
 export function CikisFormu({ b, kapat }: { b: BakiyeSatiri; kapat: () => void }) {
   const [miktar, setMiktar] = useState('');
-  const [neden, setNeden] = useState<(typeof CIKIS_NEDENLERI)[number]>('uretime_sarf');
+  const kalite = b.kaliteDurumu ?? 'serbest';
+  // Reddedilen parça stoktan yalnız fire ile düşer; hâlli olanın başka çıkışı yoktur.
+  const nedenler = kalite === 'red' ? (['fire'] as const) : CIKIS_NEDENLERI;
+  const [neden, setNeden] = useState<(typeof CIKIS_NEDENLERI)[number]>(nedenler[0]);
   const [emir, setEmir] = useState('');
   const { komut, onayPenceresi } = useStokKomutu((g: CikisGovdesi) => korumaliPost<HareketCevabi>('/stok/cikis', g), 'Çıkış yazıldı.', kapat);
   return (
     <Pencere acik kapat={kapat} baslik={`Çıkış: ${b.konumKod}`} tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
         malzemeId: b.malzemeId, konumId: b.konumId, partiId: b.partiId, miktar: miktarGirdisi(miktar), cikisNedeni: neden, ...(emir ? { uretimEmriId: Number(emir) } : {}),
+        ...(kalite === 'serbest' ? {} : { kaliteDurumu: kalite, statuId: b.statuId }),
       })}>Stoktan düş</Dugme>}>
       <div className="tc-stok-form">
-        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.</p>
+        <p className="tc-stok-not">Gözde {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · parti ${b.partiEtiketi}` : ''}.{kalite === 'red' ? ' Red parça, yalnız fire ile çıkar.' : ''}</p>
         <Girdi etiket="Miktar" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required />
-        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={CIKIS_NEDENLERI.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
+        <Secim etiket="Neden" value={neden} onChange={(e) => setNeden(e.target.value as typeof neden)} secenekler={nedenler.map((n) => ({ deger: n, baslik: CIKIS_NEDENI[n] }))} />
         {neden === 'uretime_sarf' && <EmirSecici deger={emir} degistir={setEmir} ipucu="Sarf emre bağlanır; otomatik düşüm üretim kaydı gelince açılır." />}
       </div>
       {onayPenceresi}
@@ -214,11 +219,18 @@ function UretimGirisiFormu({ malzemeId, mamul, kapat }: { malzemeId: number; mam
   );
 }
 
-function AyarFormu({ id, ayar, kapat }: { id: number; ayar: MalzemeAyrintiCevabi['ayar']; kapat: () => void }) {
+interface AyarFormuOzellikleri { id: number; ayar: MalzemeAyrintiCevabi['ayar']; kapat: () => void }
+
+export function AyarFormu({ ayar, ...z }: AyarFormuOzellikleri) {
+  const { kayit, anahtar, yenile } = useAcilisFormu(ayar);
+  return <AyarAlanlari key={anahtar} ayar={kayit} yenile={yenile} {...z} />;
+}
+
+function AyarAlanlari({ id, ayar, kapat, yenile }: AyarFormuOzellikleri & { yenile: (() => void) | undefined }) {
   const [kritik, setKritik] = useState(ayar.kritikSeviye === null ? '' : miktarMetni(ayar.kritikSeviye).replace(/\./g, ''));
   const [konum, setKonum] = useState(ayar.varsayilanKonum === null ? '' : String(ayar.varsayilanKonum.id));
   const konumlar = useKonumSecenekleri();
-  const { komut } = useStokKomutu((g: MalzemeAyarGovdesi) => api.post('/stok/malzemeler/' + id + '/ayar-duzenle', g), 'Stok ayarı kaydedildi.', kapat);
+  const { komut } = useStokKomutu((g: MalzemeAyarGovdesi) => api.post('/stok/malzemeler/' + id + '/ayar-duzenle', g), 'Stok ayarı kaydedildi.', kapat, eskiSurumHatasiMi);
   return (
     <Pencere acik kapat={kapat} baslik="Stok ayarı" tur="yan"
       alt={<Dugme tur="birincil" yukleniyor={komut.isPending} onClick={() => komut.mutate({
@@ -226,6 +238,7 @@ function AyarFormu({ id, ayar, kapat }: { id: number; ayar: MalzemeAyrintiCevabi
         ambalajlar: ayar.ambalajlar.map((a) => ({ tur: a.tur, olcu: a.olcu, iciMiktar: a.iciMiktar })),
       })}>Kaydet</Dugme>}>
       <div className="tc-stok-form">
+        <KayitHatasi ileti={eskiSurumHatasiMi(komut.error) ? hataMetni(komut.error) : null} yenile={yenile} />
         <Girdi etiket="Kritik seviye" inputMode="decimal" value={kritik} onChange={(e) => setKritik(e.target.value)} ipucu="Boş bırakılırsa kritik durum hesaplanmaz. Malzeme kartında sipariş noktası olarak görünür." />
         <Secim etiket="Varsayılan konum" value={konum} onChange={(e) => setKonum(e.target.value)} secenekler={konumlar} bosSecenek="Yok" ipucu="Malzeme kartında depo yeri olarak görünür." />
       </div>
@@ -245,7 +258,7 @@ export function MalzemeAyrinti() {
   const ayirabilir = useIslem('stok.statu-degistir');
   const sayabilir = useIslem('stok.sayim');
   const sayimGorur = useIslem('stok.sayim-onayla') || sayabilir;
-  const izAcar = useIslem('sayfa.malzeme-izi');
+  const kartAcar = useIslem('sayfa.malzemeler');
   const [islem, setIslem] = useState<Islem | null>(null);
   const [adres, setAdres] = useSearchParams();
   const istenenBolum: MalzemeBolumu = (MALZEME_BOLUMLERI as readonly string[]).includes(adres.get('bolum') ?? '') ? (adres.get('bolum') as MalzemeBolumu) : 'ozet';
@@ -308,7 +321,9 @@ export function MalzemeAyrinti() {
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
-    { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? <span /> : b.statuId !== null ? (
+    { anahtar: 'eylem', baslik: '', sabit: 'sag', hucre: (b) => ((b.kaliteDurumu ?? 'serbest') !== 'serbest' ? (
+      b.kaliteDurumu === 'red' && cikabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme onClick={() => setIslem({ tur: 'cikis', b })}>Çıkış</Dugme></span> : <span />
+    ) : b.statuId !== null ? (
       ayirabilir && !b.miktar.startsWith('-') ? <span className="tc-stok-eylem"><Dugme simge="rotate" onClick={() => setIslem({ tur: 'statu', b })}>Statü değiştir</Dugme></span> : <span />
     ) :
       <span className="tc-stok-eylem">
@@ -332,7 +347,7 @@ export function MalzemeAyrinti() {
           {tanimlar && <Dugme simge="tool" onClick={() => setIslem({ tur: 'ayar' })}>Stok ayarı</Dugme>}
           {sayabilir && <Link to={`/stok?pencere=sayim&sekme=sifirla&malzeme=${s.malzemeId}`}><Dugme simge="x">Stoğu sıfırla</Dugme></Link>}
           <GecmisDugmesi kayitlar={[{ tablo: 'stok_malzeme_ayari', anahtar: { malzeme_id: s.malzemeId } }]} />
-          {izAcar && s.tur !== 'hizmet' && <Link to={`/malzeme-izi/${s.malzemeId}`}><Dugme simge="target">Malzeme 360</Dugme></Link>}
+          {kartAcar && <Link to={`/malzemeler?no=${s.malzemeId}&sekme=stok`}><Dugme simge="tag">Malzeme kartı</Dugme></Link>}
         </>} />
       <MalzemeOzetSeridi m={m.data} />
       <div className="tc-stok-bolum-sar">

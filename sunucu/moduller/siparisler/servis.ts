@@ -5,6 +5,7 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { type KarsilamaYolu, SIPARIS_OZETI_AY, YAKLASAN_TERMIN_GUN, logodanSiparisGovdesi, siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { type BirlesikSiparisCevabi, type BirlesikSiparisSuzgeci, type LogoBekleyenBelge, type LogoEksigi, SIPARIS_KUMELERI, type SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -20,11 +21,11 @@ import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiAdSirasi } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
   bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi, bagliSevkReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, reworkCesidiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
 import { bagliEmirler, bagliSevkler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
@@ -72,6 +73,13 @@ async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
     arsiv: s.arsiv_an === null ? null : { an: s.arsiv_an, kisi: s.arsivleyen_id === null ? null : (arsivleyenler.get(s.arsivleyen_id) ?? null) },
     proje: s.proje_id === null || s.proje_id === undefined ? null : projeOzeti(projeler.get(s.proje_id)),
   }));
+}
+
+// Listenin "Açan / düzenleyen" ve "Onaylayan" sütunları. Onay geri alınınca satırdaki onaylayan silinir; kapanan ve iptal edilen siparişte kalır.
+async function kisiBilgileri(db: Db, satirlar: readonly BaslikSatiri[]): Promise<{ iz: KayitIzi; onaylar: KayitOnayi[] }[]> {
+  const izler = await kayitIzleri(db, satirlar.map((s) => ({ acanId: s.olusturan_id, acilis: s.olusturma, duzenleyenId: s.guncelleyen_id, duzenleme: s.guncelleme })));
+  const onaylar = await kayitOnaylari(db, satirlar.map((s) => (s.onaylayan_id === null ? [] : [{ kisiId: s.onaylayan_id, zaman: s.onay_zamani }])));
+  return satirlar.map((_s, i) => ({ iz: izler[i]!, onaylar: onaylar[i]! }));
 }
 
 async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSatiri[]> {
@@ -126,9 +134,10 @@ export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci, kulla
   };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kullanici }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kisiSirasi, kullanici }, dilim)),
   });
 }
 
@@ -195,12 +204,15 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const secilen = kaynak(sorgu.kume ?? null);
   const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
   const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
+  const kisiSirasi = sorgu.sirala === 'onaylayan' ? await kisiAdSirasi(db) : [];
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, projeSirasi, kullanici }, dilim),
+    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, projeSirasi, kisiSirasi, kullanici }, dilim),
   });
   const idler = liste.satirlar.filter((a) => a > 0);
-  const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));
+  const ham = await sorgular.siparislerKimlikle(db, idler);
+  const kisiler = await kisiBilgileri(db, ham);
+  const siparisler = new Map((await kalemleriyle(db, await cevir(db, ham))).map((s, i) => [s.id, { ...s, ...kisiler[i]! }]));
   const logodan = await sorgular.logodanAlinanlar(db, idler);
   const acilan = await sorgular.logodanAcilanlar(db, 'siparis', idler);
   const bekleyen = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
@@ -226,8 +238,9 @@ export async function siparisAyrintisi(db: Db, id: number): Promise<SiparisAyrin
   if (satir === null) throw bulunamadi(SIPARIS_YOK);
   const [siparis] = await cevir(db, [satir]);
   if (siparis === undefined) throw new Error('Sipariş çevrilemedi');
+  const onaylayan = satir.onaylayan_id === null ? null : (await kisiAdlari(db, [satir.onaylayan_id])).get(satir.onaylayan_id) ?? null;
   return {
-    ...siparis, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)), logodanAlindi: (await sorgular.logodanAcilanlar(db, 'siparis', [id])).has(id),
+    ...siparis, onaylayan, satirlar: await kalemleriCevir(db, await sorgular.kalemler(db, id)), logodanAlindi: (await sorgular.logodanAcilanlar(db, 'siparis', [id])).has(id),
   };
 }
 
@@ -236,10 +249,12 @@ async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): P
   if (ret !== null) throw dogrulama(ret, 'firmaId');
 }
 
-// `kayitliKartlar`: siparişte zaten kayıtlı kalemlerin kartları; onlar sonradan eskiye düşse de kalemi durdurmaz (3438 a).
+// `kayitliKartlar`: siparişte zaten kayıtlı kalemlerin kartları; onlar sonradan eskiye düşse de kalemi durdurmaz (3438 a). `kayitliReworklu`: çeşidinde
+// "Rework" kayıtlı kalemler; tür yeni kayda kapalıdır ama eski kalem başka alanı değişince takılmaz.
 // Kalemleri yazılacak haliyle döner: karşılama yolu kart türüne göre tamamlanır (SIP-43); yürürlükteki karttaki gerekçe silinir (eski gerekçe yeni kartla kalmaz).
 async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>(
   db: Db, g: Omit<LogodanSiparisVerisi, 'satirlar'> & { satirlar: T[] }, kayitliKartlar: ReadonlySet<number> = new Set(),
+  kayitliReworklu: ReadonlySet<number> = new Set(),
 ): Promise<T[]> {
   const kartlar = await malzemeOzetleri(db, g.satirlar.map((s) => s.malzemeNo));
   const revizyonlar = await revizyonBilgileri(db, g.satirlar.map((s) => s.malzemeNo));
@@ -251,7 +266,8 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
     const miktar = miktarReddi(kart?.birim ?? null, s.miktar);
     if (miktar !== null) throw dogrulama(miktar, `satirlar.${i}.miktar`);
     const karsilama = kalemKarsilamasi(kart?.tur ?? null, s.karsilama);
-    const parti = karsilamaPartiReddi(karsilama, s.partiler ?? []) ?? partiReddi(kart?.birim ?? null, s.miktar, s.partiler ?? []);
+    const parti = karsilamaPartiReddi(karsilama, s.partiler ?? []) ?? partiReddi(kart?.birim ?? null, s.miktar, s.partiler ?? [])
+      ?? reworkCesidiReddi(s.partiler ?? [], kayitliReworklu.has((s as { id?: number | undefined }).id ?? 0));
     if (parti !== null) throw dogrulama(parti, `satirlar.${i}.partiler`);
     const r = kalemRevizyonu(s.malzemeNo, revizyonlar.get(s.malzemeNo));
     const rev = eskiRevizyonReddi(r === null ? null : { ...r, kod: kart?.kod ?? null }, s.eskiRevizyonGerekcesi ?? null, kayitliKartlar.has(s.malzemeNo));
@@ -396,7 +412,8 @@ export async function siparisGuncelle(
   const silinenBagli = silinenBagliTakvimReddi(silinecek, await emreBagliTakvimSatirlari(db, silinecek.map((t) => t.id)), satirlar);
   if (silinenBagli !== null) throw new UygulamaHatasi('CAKISMA', silinenBagli.mesaj, { alan: silinenBagli.alan });
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
-  const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
+  const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)),
+    new Set([...(await kalemPartileri(db, kayitlilar.map((k) => k.id)))].flatMap(([k, p]) => (p.some((x) => x.emir_turu === 'rework') ? [k] : []))));
   // 4612 a: emre bağlı kalemin projesi değişmez (emir ve maliyet o projededir); müşteri değişince yeni müşteriye proje açılır.
   const kayitliProje = new Map(kayitlilar.map((k) => [k.id, k.proje_id]));
   // Proje gönderilmezse kayıtlı proje kalır; ayrı proje istenirse (proje gönderilmese de) reddedilir, yoksa açılan proje boşa kalırdı.

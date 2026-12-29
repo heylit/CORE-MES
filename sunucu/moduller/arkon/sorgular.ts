@@ -24,6 +24,11 @@ export function periyodikBakimBelgeleri(db: Db): Promise<BelgeSatiri[]> {
   return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'plan' ORDER BY kimlik`);
 }
 
+// 5338: kapanmamış arıza kayıtları, rolden bağımsız; çağıran yalnız yerini ve açılışını kullanır, içeriğini vermez.
+export function acikArizaBelgeleri(db: Db): Promise<BelgeSatiri[]> {
+  return db.sorgu<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = 'maint' AND govde->>'type' = 'ariza' AND govde->>'status' IS DISTINCT FROM 'done' ORDER BY kimlik`);
+}
+
 // Emrin paketleri: emir paketi (`tmi-ue-<id>`) ve iş emri ya da parça paketleri (gövdedeki `tmi.emirId`).
 export function emirPaketleri(db: Db, emirIdler: readonly number[]): Promise<{ emir_id: number; govde: unknown; degisti: string }[]> {
   return db.sorgu(
@@ -674,13 +679,22 @@ export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: 
   return satir ?? { saglam: 0, hurda: 0 };
 }
 
-// Bölünmüş işin öteki parçalarının son olay durumu (parça başına en son eklenen olay); hiç olayı olmayan parça listede yoktur.
-export async function kardesParcaDurumlari(db: Db, onek: string, haric: string): Promise<{ paketId: string; durum: string | null }[]> {
-  return db.sorgu<{ paketId: string; durum: string | null }>(
-    `SELECT DISTINCT ON (paket_id) paket_id AS "paketId", govde->>'state' AS durum FROM arkon_kayit
-     WHERE tur = 'events' AND paket_id LIKE $1 || '%' AND paket_id <> $2 ORDER BY paket_id, id DESC`,
-    [onek, haric],
-  );
+// Bölünmüş işin paylarının kabul edilmiş son olayı (5438): CORE'un reddettiği ve henüz işlemediği kayıt sayılmaz, CORE'da karşılığı olmayan
+// sayılır. `secilen` ve `varsayilan` payın kabul edilmiş son başlatmasında seçilen makine ve terminalin o andaki iş makinesidir. Olayı olmayan
+// pay listede yoktur.
+const KABUL_EDILEN = `arkon_kayit k LEFT JOIN arkon_tmi_yansima y ON y.kayit_id = k.id
+     WHERE k.tur = 'events' AND coalesce(y.sonuc, '') NOT IN ('reddedildi', 'bekliyor', 'hatali')`;
+const PAY_KAYITLARI_SQL = `SELECT s.paket_id AS "paketId", s.durum, s.neden, b.secilen, b.varsayilan FROM (
+    SELECT DISTINCT ON (k.paket_id) k.paket_id, k.govde->>'state' AS durum, y.neden FROM ${KABUL_EDILEN} AND k.paket_id = ANY($1::text[])
+     ORDER BY k.paket_id, k.id DESC) s
+  LEFT JOIN LATERAL (
+    SELECT k.govde->'mcs'->>0 AS secilen, k.govde->>'mc' AS varsayilan FROM ${KABUL_EDILEN} AND k.paket_id = s.paket_id AND k.govde->>'state' = 'running'
+     ORDER BY k.id DESC LIMIT 1) b ON true`;
+export interface PayKaydiSatiri { paketId: string; durum: string | null; neden: string | null; secilen: string | null; varsayilan: string | null }
+export const payKayitlari = (db: Db, paketler: readonly string[]): Promise<PayKaydiSatiri[]> => db.sorgu<PayKaydiSatiri>(PAY_KAYITLARI_SQL, [[...paketler]]);
+
+export async function payPaketleri(db: Db, onek: string): Promise<string[]> {
+  return (await db.sorgu<{ paketId: string }>("SELECT DISTINCT paket_id AS \"paketId\" FROM arkon_kayit WHERE tur = 'events' AND paket_id LIKE $1 || '%'", [onek])).map((k) => k.paketId);
 }
 
 export const PAKET_ISTEKLERI_SQL = "SELECT govde FROM arkon_belge WHERE depo = 'requests' AND govde->>'pkgId' = $1";
@@ -1011,6 +1025,22 @@ export async function hazirlikMaddesiKilitle(db: Db, isEmriId: number): Promise<
 
 export async function cihazBagiEkle(db: Db, cihaz: string, istasyonId: number, makineId: number | null, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO arkon_cihaz_bagi (cihaz, istasyon_id, makine_id, kisi_id) VALUES ($1, $2, $3, $4)', [cihaz, istasyonId, makineId, kisiId]);
+}
+
+// Yalnız istasyona bağlanmış cihaz; aynı beş dakikadaki ikinci haber satıra dokunmaz.
+export async function terminalHaberiYaz(db: Db, cihaz: string, an: Date): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO arkon_terminal_haberi AS h (cihaz, son_gorulme)
+     SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM arkon_cihaz_bagi b WHERE b.cihaz = $1)
+     ON CONFLICT (cihaz) DO UPDATE SET son_gorulme = EXCLUDED.son_gorulme WHERE h.son_gorulme < EXCLUDED.son_gorulme`, [cihaz, an]);
+}
+// Cihazın istasyonu son bağıdır.
+export function terminalHaberleri(db: Db, enEski: Date): Promise<{ istasyonId: number; sonGorulme: number }[]> {
+  return db.sorgu(
+    `SELECT b.istasyon_id AS "istasyonId", (extract(epoch FROM h.son_gorulme) * 1000)::float8 AS "sonGorulme"
+       FROM arkon_terminal_haberi h
+       CROSS JOIN LATERAL (SELECT istasyon_id FROM arkon_cihaz_bagi WHERE cihaz = h.cihaz ORDER BY id DESC LIMIT 1) b
+      WHERE h.son_gorulme >= $1`, [enEski]);
 }
 
 // 4272: operatör hazırlığı. Tanımlar küçük tablodur; işaretlerin hâli (iş emri, madde) başına son olaydır.

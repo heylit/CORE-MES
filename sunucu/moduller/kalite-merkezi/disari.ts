@@ -67,6 +67,11 @@ export const { kapanisNcrDurumu, kapanisOlcumDurumu } = servis;
 // Açık NCR'li partiler (1222 a): stok ürün sevkinde ve depo çıkışında verilen partilerden açık NCR'nin lotuna ya da emrine uyanları
 // buradan alır ve sevk etmez (bağı kablolama.ts kurar). Salt okur, yetki denetlemez.
 export { acikNcrPartileri } from './servis.ts';
+// 5385: açık bir uygunsuzluğun ayırdığı ya da kırmızı saydığı parçanın durduğu lotlar; kalkan lot reddi onları serbest bırakmaz (bağı kablolama kurar).
+export { acikKaydinKirmizisi } from './servis.ts';
+// Karantina defteri (5383): stok kırmızı parçayı hangi uygunsuzluğun aldığını buradan okur; uygunsuzluk sürerken verilen kararın hareketlerini
+// aynı uygunsuzlukla buraya yazar (bağı kablolama kurar). Yetkiyi kararın ucu denetler.
+export { karantinaDefterineYaz, karantinaSahipleri } from './servis.ts';
 // Ctrl K kayıt kaynakları (1238): çekirdeğin genel araması NCR ve karar bekleyen hatalı parçayı buradan bulur (ad kuralıyla, kayıt satırı
 // yok). Yetkiyi çekirdek kaynağın `yetki` alanıyla denetler; sonuç kaydı açar, yazma ekrandadır.
 export { kayitAramaKaynaklari } from './servis.ts';
@@ -78,6 +83,8 @@ export { girisDurumlari, girisOzetleri } from './servis.ts';
 // 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
 export { iadeKarariBekleyenPartiler } from './servis.ts';
 export { acikSikayetler, musteriIadesiYansit, sikayetBaglari } from './iade-sikayeti.ts';
+// 5411: değişiklik emrinin stok kararı bağlı uygunsuzluğu buradan açar ve bugünkü etkisini okur (bağ kablolamada). Yetkiyi kararın ucu denetler.
+export { degisiklikKarariniIsle, degisiklikStokEtkileri } from './degisiklik-uygunsuzlugu.ts';
 export type { GirisOzeti } from './servis.ts';
 export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3975-1: PPAP dosyası proses parça dosyasının halkalarını (rota, kontrol planı, ilk parça, bağlama) okur; Proses bu modülü ithal ettiği
@@ -99,4 +106,6 @@ export { gkkOrtakDosyayaYaz } from './gkk-ortak-dosya.ts';
 // 4881: denetim eksikleri; tarihi yazılmamış açık DÖF ve karar bekleyen uygunsuzluklar. Yetki denetlemez.
 export { tarihsizAcikKayitlar } from './servis.ts';
 // 4877: majör ve kritik hatalı parça kararının kurul imzası. Üretim emirleri bekleyeni kablolamayla sorar; emir iptalinde imza görevleri kalkar.
-export { emirIptalKurulGorevleri, kurulBeklemeleri, kurulReddi, onayliKurulKarari } from './hatali-kurul/servis.ts';
+export { emirIptalKurulGorevleri, kurulBeklemeleri, kurulReddi, onayliKurulKarari, reworkUygulandi } from './hatali-kurul/servis.ts';
+// 4877 D3c: sınır dışı ölçümü açık adımda sayılan parça ve ilk parça onayıyla açılan sayım; üretim emirleri kablolamayla sorar, bildirir.
+export { ilkParcaOnayiniAyir, kaydiActiMi, sayimiTutanAyirma } from './ayirma/servis.ts';

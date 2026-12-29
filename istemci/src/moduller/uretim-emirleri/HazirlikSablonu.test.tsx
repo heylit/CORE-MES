@@ -168,7 +168,7 @@ describe('3688 hazırlık şablonu sayfası (4076-2 tür × madde tablosu)', () 
   });
 
   it('5363: "Terminale gönderildi" sütunu ve kapatma uyarısı işin yine gönderildiğini söyler; öteki maddelerde yazmaz', async () => {
-    const YAZI = 'Kapatmak yalnız denetimi kaldırır; iş yine terminale gönderilir.';
+    const YAZI = 'Kapatmak yalnız denetimi kaldırır; işi yine siz gönderirsiniz.';
     const turler = sablon(true, true);
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] }, {
       'GET /adimli-emirler': () => json(200, { emirler: [] }),

@@ -10,9 +10,12 @@ import { yerlesimKusurlari } from '../yerlesim.ts';
 const GEZ = 'Menüdeki her sayfa açılır, ölçülür', SON = 'Ekran hatası yok';
 const ANA = 'main.tc-kabuk-icerik';
 const AYNI_ANDA = 3, EN_AZ_SAYFA = 20;
+// Ekran kartı olmayan makinede atölyenin 3D sayfaları bütün çekirdekleri alır, yandaki sayfa 23 saniyeye kadar açılmaz.
+// Bu tur yerleşimi ölçer, hızı robot turu ölçer.
+const ACMA_SURESI = 60_000;
 
 async function sayfaOlc(s: Page, yol: string): Promise<string[]> {
-  await sayfaAc(s, yol);
+  await sayfaAc(s, yol, ACMA_SURESI);
   await bekleGorunsun(yol, s.locator(ANA), 30_000);
   // Sayfa kendi isteklerini bitirince ölçülür; canlı yenilenen sayfa hiç susmaz, o yüzden süre sınırlıdır.
   await s.waitForLoadState('networkidle', { timeout: 4_000 }).catch(() => undefined);

@@ -91,7 +91,7 @@ function ac(islemler: Islem[]) {
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN', islemler });
   render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><MemoryRouter><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
+      <BildirimSaglayici><MemoryRouter initialEntries={['/ayarlar?bolum=bakim']}><SistemAyarlari ekranlar={[]} /></MemoryRouter></BildirimSaglayici>
     </QueryClientProvider>,
   );
 }
@@ -99,18 +99,18 @@ function ac(islemler: Islem[]) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-etki-kapali'); });
 
 describe('Sistem Ayarları, veri temizleme', () => {
-  it('sekme yalnız temizleme işlemi olana görünür', async () => {
+  it('konu yalnız temizleme işlemi olana görünür', async () => {
     const istekler = sunucuKur();
     ac(['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir']);
-    await screen.findByRole('tab', { name: 'Genel' });
-    expect(screen.queryByRole('tab', { name: 'Veri temizleme' })).toBeNull();
+    await screen.findByRole('navigation', { name: 'Ayar bölümleri' });
+    expect(screen.queryByRole('button', { name: /^Veri temizleme/ })).toBeNull();
     expect(istekler.some((i) => i.yol.startsWith('/veri-temizleme'))).toBe(false);
   });
 
   it('seçim yokken etki kapalı; kilitli kayıt yedeği durdurur ve çıkarılır; onay TEMIZLE ve parola ister, istek kimliğiyle gider', async () => {
     const istekler = sunucuKur();
     ac(['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir', 'ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Kayıt seçerek (gelişmiş)' }));
     const etkiDugmesi = await screen.findByRole('button', { name: 'Etkiyi gör' });
     expect((etkiDugmesi as HTMLButtonElement).disabled).toBe(true);
@@ -149,7 +149,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('tarihle sıfırlama: tarih ve tür seçilir, sayı görülür, işaretlenir ve geri alınır; kilitliler işareti kaldırılarak çıkar; temizlik tarihle gider', async () => {
     const istekler = sunucuKur();
     ac(['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir', 'ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Kayıt seçerek (gelişmiş)' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Tarihle sıfırla' }));
     const etkiDugmesi = screen.getByRole('button', { name: 'Etkiyi gör' }) as HTMLButtonElement;
@@ -195,7 +195,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
     document.documentElement.setAttribute('data-etki-kapali', 'toplu-islem');
     const istekler = sunucuKur();
     ac(['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir', 'ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Kayıt seçerek (gelişmiş)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-UE-0012 temizlemeye ekle' }));
     expect(screen.getByText('Temizlenecek: 1 emir')).toBeTruthy();
@@ -206,7 +206,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('sunucu temizliği reddederse ileti görünür, sonuç ekranına geçilmez', async () => {
     sunucuKur({ durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Etki değişti; etkiyi yeniden görün' } });
     ac(['sayfa.ayarlar', 'ayarlar.yaz', 'ayarlar.yedek-indir', 'ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Kayıt seçerek (gelişmiş)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-UE-0012 temizlemeye ekle' }));
     fireEvent.click(screen.getByRole('button', { name: 'Etkiyi gör' }));
@@ -223,7 +223,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('hızlı temizlik: tür ve satır seçmeden tarihe kadar her şey işaretlenir, kilitliler çıkarılır, özet, yedek ve onay tek sayfada', async () => {
     const istekler = sunucuKur();
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     expect((await screen.findByRole('tab', { name: 'Hızlı temizlik' })).getAttribute('aria-selected')).toBe('true');
     expect((screen.getByRole('button', { name: 'İşaretle ve özetle' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/^Son gün \(dahil\)/), { target: { value: '2026-11-03' } });
@@ -247,7 +247,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('hızlı temizlik: "yalnız işaretlediklerim" yeni işaret koymaz', async () => {
     const istekler = sunucuKur();
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.change(await screen.findByLabelText('Kapsam'), { target: { value: 'isaretli' } });
     expect(screen.queryByLabelText(/^Son gün \(dahil\)/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Özeti göster' }));
@@ -264,7 +264,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) =>
       (String(adres).includes('/veri-temizleme/etki') ? json(200, KILITLI) : asil(adres, secenek))));
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.change(await screen.findByLabelText(/^Son gün \(dahil\)/), { target: { value: '2026-11-10' } });
     fireEvent.click(screen.getByRole('button', { name: 'İşaretle ve özetle' }));
     expect(await screen.findByText(/Kilitli kayıtlar ayıklanamadı/)).toBeTruthy();
@@ -275,7 +275,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('hızlı temizlik: vazgeçilince bu yolun koyduğu işaretler aynı tarihle kaldırılır', async () => {
     const istekler = sunucuKur();
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.change(await screen.findByLabelText(/^Son gün \(dahil\)/), { target: { value: '2026-11-10' } });
     fireEvent.click(screen.getByRole('button', { name: 'İşaretle ve özetle' }));
     expect(screen.queryByText(/önceden işaretlediğiniz/)).toBeNull();
@@ -293,7 +293,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) =>
       (String(adres).includes('/veri-temizleme/etki') ? json(500, { kod: 'IC_HATA', mesaj: 'Beklenmeyen bir hata oluştu.' }) : asil(adres, secenek))));
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.change(await screen.findByLabelText(/^Son gün \(dahil\)/), { target: { value: '2026-11-10' } });
     fireEvent.click(screen.getByRole('button', { name: 'İşaretle ve özetle' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/veri-temizleme/isaret-tarihle').length).toBe(2));
@@ -303,7 +303,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
   it('sıfırdan başla: seçenekler özeti yeniden sayar; yedek alınmadan onay kapalı; SIFIRDAN BASLA ve parolayla seçimler gider', async () => {
     const istekler = sunucuKur();
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Sıfırdan başla' }));
     expect(await screen.findByText('8')).toBeTruthy();
     expect(screen.getByText('Toplam 20 kayıt silinir.')).toBeTruthy();
@@ -360,7 +360,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) =>
       (String(adres).includes('/veri-temizleme/sifirlama-ozeti') ? json(200, { satirlar: [], toplam: 0, parmakIzi: null }) : asil(adres, secenek))));
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Sıfırdan başla' }));
     expect(await screen.findByText(/İmza anahtarı henüz kurulmadı/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'İzin isteğini indir' })).toBeNull();
@@ -372,7 +372,7 @@ describe('Sistem Ayarları, veri temizleme', () => {
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) =>
       (String(adres).endsWith('/veri-temizleme/sifirla') ? json(409, { kod: 'CAKISMA', mesaj: 'Yedek eski; yeniden yedek alın.' }) : asil(adres, secenek))));
     ac(['ayarlar.veri-temizle']);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Veri temizleme' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Veri temizleme/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Sıfırdan başla' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Yedek al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));

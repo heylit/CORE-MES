@@ -1,6 +1,8 @@
+import type { Islem } from '#paylasilan/islemler.ts';
 import type { AyniDosyaYeri, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { AZAMI_AD, KLASOR_DUZEYLERI } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
-import type { KlasorDuzeyi, VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import type { FihristBicimi, KlasorDuzeyi, VerilenDuzey } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 // Kurallar ADR 0030'dandır; OD numaraları KURAL-TEST.md'de testine bağlanır.
@@ -23,6 +25,7 @@ export const ILETILER = {
   musteriDegil: 'Seçilen firma müşteri değil; yalnız müşteri ya da ikisi türündeki firma seçilir.',
   projeYok: 'Proje bulunamadı.',
   projeMusteriUyusmuyor: 'Seçilen proje bu müşterinin değil.',
+  secimYetkisiYok: 'Müşteri ve proje seçme yetkiniz yok; dosyayı müşteri ve proje seçmeden yükleyin.',
   silmeArsivde: 'Yalnız arşivdeki dosya kalıcı silinir; önce arşive kaldırın.',
   silmeAdUyusmuyor: 'Yazılan ad dosyanın adıyla aynı değil.',
   silmeDortGozAcik: 'Dört göz açık: kalıcı silme için istek açın; başka bir kişi onaylar.',
@@ -47,6 +50,9 @@ export const ILETILER = {
   kapaliAlan: 'Kapatılmış alan türe eklenemez.',
   alanTuruDegismez: 'Kullanılan alanın türü değiştirilemez; yeni alan açın.',
 } as const;
+
+// OD-40 (5357): müşteri ve projeyi, projeleri okuyabilen seçer; seçim listeleri ve yükleme aynı kuralı kullanır.
+export const musteriProjeSecebilir = (k: { islemler: readonly Islem[] }): boolean => k.islemler.includes('projeler.oku');
 
 // OD-30 (3443 a, 1): müşteri yalnız müşteri ya da ikisi türündeki firmadır; proje varsa firması seçilen müşteriyle aynıdır.
 export const musteriTuruMu = (tur: string): boolean => tur === 'musteri' || tur === 'ikisi';
@@ -177,6 +183,72 @@ export function uzantiUyarMi(ad: string, tur: string): boolean {
   const nokta = ad.lastIndexOf('.');
   if (nokta <= 0 || nokta === ad.length - 1) return false;
   return UZANTILAR[tur].includes(ad.slice(nokta + 1).toLowerCase());
+}
+
+// Fihrist (kart 5362). OD-42: kabul edilen her dosya türü bir biçim süzgecine girer; yeni tür eklenince burası derlenmez.
+const TUR_BICIMI: Readonly<Record<OrtakDosyaTuru, FihristBicimi>> = {
+  pdf: 'pdf', png: 'resim', jpeg: 'resim', webp: 'resim', docx: 'ofis', xlsx: 'ofis', pptx: 'ofis',
+  txt: 'diger', csv: 'diger', step: 'cizim', iges: 'cizim', stl: 'cizim', dxf: 'cizim',
+};
+const bicimUzantilari = (uyar: (b: FihristBicimi) => boolean): string[] =>
+  ORTAK_DOSYA_TURLERI.filter((t) => uyar(TUR_BICIMI[t])).flatMap((t) => [...UZANTILAR[t]]);
+// `diger`, öteki biçimlerin dışında kalan her uzantıdır: tanınmayan uzantı da bir süzgeçte görünür.
+export const bicimSuzgeci = (b: FihristBicimi): { uzantilar: string[]; icinde: boolean } =>
+  (b === 'diger' ? { uzantilar: bicimUzantilari((x) => x !== 'diger'), icinde: false } : { uzantilar: bicimUzantilari((x) => x === b), icinde: true });
+
+export interface FihristKlasoru { id: number; ustId: number | null; ad: string }
+export interface FihristSayisi { id: number; kendi: number; dosya: number; klasor: number; son: string | null }
+
+// OD-43: klasör yolu sadeleşmiş adlardan kurulur. `gorunen` yalnız kişinin gördüğü klasörlerdir; görünen klasörün bütün üstleri de
+// görünür (OD-5), yolda görünmeyen ad bulunmaz.
+function sadeYollar(gorunen: readonly FihristKlasoru[]): Map<number, string> {
+  const harita = new Map(gorunen.map((k) => [k.id, k]));
+  const yollar = new Map<number, string>();
+  const yol = (k: FihristKlasoru): string => {
+    const var_ = yollar.get(k.id);
+    if (var_ !== undefined) return var_;
+    const ust = k.ustId === null ? undefined : harita.get(k.ustId);
+    const y = `${ust === undefined ? '' : `${yol(ust)}/`}${aramaSade(k.ad.normalize('NFC'))}`;
+    yollar.set(k.id, y);
+    return y;
+  };
+  for (const k of gorunen) yol(k);
+  return yollar;
+}
+
+// Kelime başına, yolunda o kelime geçen görünen klasörler: bu klasörlerdeki dosyada kelime ayrıca adda aranmaz.
+export function kelimeKlasorleri(gorunen: readonly FihristKlasoru[], kelimeler: readonly string[]): { kelime: string; klasorler: number[] }[] {
+  const yollar = [...sadeYollar(gorunen)];
+  return kelimeler.map((kelime) => ({ kelime, klasorler: yollar.filter(([, y]) => y.includes(kelime)).map(([id]) => id) }));
+}
+
+// OD-44: sayılar ve son yükleme alttan üste yalnız görünen klasörlerden toplanır; görünmeyen alt klasör üstünün sayısını değiştirmez.
+// Süzgeç varken dosyası uymayan klasör düşer; yalnız arama varken adı uyan boş klasör kalır.
+export function fihristSayilari(
+  gorunen: readonly FihristKlasoru[], sayim: ReadonlyMap<number, { dosya: number; son: string }>, suzgec: { kelimeler: readonly string[]; bicim: boolean },
+): FihristSayisi[] {
+  const yollar = sadeYollar(gorunen);
+  const altlar = new Map<number, FihristKlasoru[]>();
+  for (const k of gorunen) if (k.ustId !== null) altlar.set(k.ustId, [...(altlar.get(k.ustId) ?? []), k]);
+  const suzulu = suzgec.kelimeler.length > 0 || suzgec.bicim;
+  const sonuc: FihristSayisi[] = [];
+  const topla = (k: FihristKlasoru): FihristSayisi | null => {
+    const kendi = sayim.get(k.id);
+    const s: FihristSayisi = { id: k.id, kendi: kendi?.dosya ?? 0, dosya: kendi?.dosya ?? 0, klasor: 0, son: kendi?.son ?? null };
+    for (const a of altlar.get(k.id) ?? []) {
+      const alt = topla(a);
+      if (alt === null) continue;
+      s.dosya += alt.dosya;
+      s.klasor += 1 + alt.klasor;
+      if (alt.son !== null && (s.son === null || Date.parse(alt.son) > Date.parse(s.son))) s.son = alt.son;
+    }
+    const adUyar = !suzgec.bicim && suzgec.kelimeler.every((w) => yollar.get(k.id)?.includes(w) === true);
+    if (suzulu && s.dosya === 0 && s.klasor === 0 && !adUyar) return null;
+    sonuc.push(s);
+    return s;
+  };
+  for (const k of gorunen) if (k.ustId === null) topla(k);
+  return sonuc;
 }
 
 // Kayda bağlı klasörler (kart 3288; 2067-4 a, ADR 0030 eki). KK numaraları KURAL-TEST.md'de testine bağlanır.

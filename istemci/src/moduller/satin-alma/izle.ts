@@ -4,15 +4,16 @@ const kapali: Beklenti = { pencere: 0 };
 const acik: Beklenti = { pencere: 1 };
 // Talep açma: kartı olan malzeme ve kartı olmayan malzeme.
 const YENI: Hedef = { dugme: 'Yeni talep', tam: true };
-const MALZEME: Extract<Hedef, { alan: string }> = { alan: 'Malzeme', pencere: true }, MIKTAR: Extract<Hedef, { alan: string }> = { alan: 'Miktar', pencere: true };
+const MALZEME: Extract<Hedef, { alan: string }> = { alan: 'Malzeme', tam: true, pencere: true }, MIKTAR: Extract<Hedef, { alan: string }> = { alan: 'Miktar', pencere: true };
 const BULUNAN = '.sa-talep-sonuc', KALEM = '.sa-talep-malzeme', LISTE = '.sa-taleplerim tbody';
 const SON = `${LISTE} tr[data-satir]:first-child`;
 // Telefonda satır kısa kayıttır: durum rozette, ad başlıktadır.
 const DURUMU: Pick<Adim, 'hedef' | 'bak'> = { hedef: { secici: `${SON} [data-sutun="durum"], ${SON} .tc-kisa-rozet` }, bak: [{ secici: `${SON} [data-sutun="talep"], ${SON} .tc-kisa-baslik` }] };
 const gonder = (metin: string, ad: string): Adim => ({ metin, hedef: { dugme: 'Talebi gönder', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: SON, icerir: ad }] });
 
-// Talepten sipariş verme. Teklif tablosunun düğmeleri simgedir; adları firmanın adıyla başlar.
+// Talepten sipariş verme. Karşılaştırmanın kutusu ve dairesi kalem ile firmanın adını taşır.
 const TOPLAMA = '.sa-teklif-toplama', SECILECEK = '.tc-ksecici-acilir [role="option"]', FIRMA_KUTUSU: Hedef = { secici: '.sa-yrfq-ara-satir button', pencere: true };
+const kutu = (ad: string, is: string): Hedef => ({ secici: `[aria-label="ORN kesici uç: ${ad} ${is}"]` });
 const TALEPLER: Hedef = { secici: '.tc-ikinci a[href="/satin-alma/talepler"]' };
 const TALEP_LISTESI: Beklenti = { secici: 'h1, h2', icerir: 'Talepler' };
 const teklifAl = (metin: string, icerir: string): Adim => ({ metin, hedef: { dugme: 'Teklif al', tam: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir }] });
@@ -23,10 +24,10 @@ const firmaEkle = (ad: string, kutu: string, yaz: string, sec: string): readonly
   { metin: sec, hedef: { secici: SECILECEK }, eylem: 'dokun', sonuc: [acik, { secici: '.sa-yrfq-matris', icerir: ad }] },
 ];
 const fiyatGir = (ad: string, fiyat: string, gun: string, metinler: readonly [string, string, string, string], girilen: string): readonly [Adim, Adim, Adim, Adim] => [
-  { metin: metinler[0], hedef: { secici: `[aria-label="${ad} teklif gir"]` }, eylem: 'dokun', sonuc: [{ secici: '.sa-tt-giris-cubuk', icerir: ad }] },
-  { metin: metinler[1], hedef: { alan: `ORN kesici uç: ${ad} birim fiyat` }, eylem: 'yaz', deger: fiyat, sonuc: [{ alan: `ORN kesici uç: ${ad} birim fiyat`, deger: fiyat }] },
-  { metin: metinler[2], hedef: { alan: `${ad}: Teslim süresi` }, eylem: 'yaz', deger: gun, sonuc: [{ alan: `${ad}: Teslim süresi`, deger: gun }] },
-  { metin: metinler[3], hedef: { dugme: 'Teklifi kaydet', tam: true }, eylem: 'dokun', sonuc: [{ secici: TOPLAMA, icerir: girilen }, { secici: TOPLAMA, icerir: 'Teklif verdi' }] },
+  { metin: metinler[0], hedef: kutu(ad, 'teklif gir'), eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: ad }] },
+  { metin: metinler[1], hedef: { alan: 'Birim fiyat', pencere: true }, eylem: 'yaz', deger: fiyat, sonuc: [acik, { alan: 'Birim fiyat', deger: fiyat }] },
+  { metin: metinler[2], hedef: { alan: 'Termin (gün)', pencere: true }, eylem: 'yaz', deger: gun, sonuc: [acik, { alan: 'Termin (gün)', deger: gun }] },
+  { metin: metinler[3], hedef: { dugme: 'Kaydet', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: girilen }] },
 ];
 
 export const gosterimler: readonly GosterimTanimi[] = [
@@ -84,8 +85,8 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Fiyatı kimlerden isteyeceksiniz? Tedarikçi ekle’ye dokunun.', hedef: { dugme: 'Tedarikçi ekle', tam: true }, eylem: 'dokun', sonuc: [acik] },
           ...firmaEkle('ORN Takım', 'Firma seçmek için kutuya dokunun.', 'Firmanın adını yazın: ORN Takım.', 'Listeden ORN Takım’ı seçin.'),
           ...firmaEkle('ORN Kesici', 'İkinci firmayı da ekleyin, fiyatları karşılaştırırsınız.', 'Adını yazın: ORN Kesici.', 'ORN Kesici’yi seçin.'),
-          { metin: 'Tedarikçileri ekle’ye dokunun.', hedef: { dugme: 'Tedarikçileri ekle', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: 'Sorulmadı' }] },
-          { metin: 'Fiyat istemek için zarf simgesine dokunursunuz; e-posta hazır açılır.', hedef: { secici: '[aria-label="ORN Takım teklif isteme e-postası"]' } },
+          { metin: 'Tedarikçileri ekle’ye dokunun.', hedef: { dugme: 'Tedarikçileri ekle', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: 'sorulmadı' }] },
+          { metin: 'Fiyat isteme e-postası firmanın bu menüsündedir.', hedef: { secici: '[aria-label="ORN Takım işlemleri"]' } },
           talepleredon('Firmalar cevap verince fiyatları girersiniz. Talepler’e dönün.'),
         ],
         son: [kapali, TALEP_LISTESI, { secici: LISTE, icerir: 'ORN kesici uç' }],
@@ -94,11 +95,12 @@ export const gosterimler: readonly GosterimTanimi[] = [
         baslik: 'Fiyatları gir, onaya gönder',
         adimlar: [
           teklifAl('Fiyatlar geldi. Aynı talepte yine Teklif al’a dokunun.', 'ORN Takım'),
-          ...fiyatGir('ORN Takım', '120', '7', ['ORN Takım’ın altındaki artı simgesine dokunun.', 'Verdiği birim fiyatı yazın: 120.', 'Kaç günde getireceğini yazın: 7.', 'Teklifi kaydet’e dokunun.'], '120,00'),
-          ...fiyatGir('ORN Kesici', '100', '10', ['Şimdi ORN Kesici’nin artı simgesine dokunun.', 'Birim fiyatı yazın: 100.', 'Teslim süresini yazın: 10.', 'Yine Teklifi kaydet’e dokunun.'], '100,00'),
-          { metin: 'CORE ucuz olanı seçti: ORN Kesici.', hedef: { secici: '[aria-label="ORN kesici uç: ORN Kesici teklifini seç"]' } },
-          { metin: 'Ötekini almak isterseniz buradan seçersiniz.', hedef: { secici: '[aria-label="ORN kesici uç: ORN Takım teklifini seç"]' } },
-          { metin: 'Karar tamamsa Onaya gönder’e dokunun.', hedef: { dugme: 'Onaya gönder', tam: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: 'Teklif onayında' }] },
+          ...fiyatGir('ORN Takım', '120', '7', ['ORN Takım’ın kutusunda Teklif gir’e dokunun.', 'Verdiği birim fiyatı yazın: 120.', 'Kaç günde getireceğini yazın: 7.', 'Kaydet’e dokunun.'], '120,00'),
+          ...fiyatGir('ORN Kesici', '100', '10', ['Şimdi ORN Kesici’nin kutusuna dokunun.', 'Birim fiyatı yazın: 100.', 'Teslim süresini yazın: 10.', 'Yine Kaydet’e dokunun.'], '100,00'),
+          { metin: 'CORE ucuz olanı önerir ama seçmez. ORN Kesici’nin dairesine dokunun.', hedef: kutu('ORN Kesici', 'seç'), eylem: 'dokun', sonuc: [kapali, { secici: '.tk-cubuk', icerir: '1/1 kalem' }] },
+          { metin: 'Ötekini almak isterseniz onun dairesine dokunursunuz.', hedef: kutu('ORN Takım', 'seç') },
+          { metin: 'Karar tamamsa Onaya gönder’e dokunun.', hedef: { dugme: 'Onaya gönder', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'ORN Kesici' }] },
+          { metin: 'Firmayı ve tutarı denetleyin, yine Onaya gönder’e dokunun.', hedef: { dugme: 'Onaya gönder', tam: true, pencere: true }, eylem: 'dokun', sonuc: [kapali, { secici: TOPLAMA, icerir: 'Teklif onayında' }] },
           talepleredon('Onaylayan kişiye gitti. Talepler’e dönün.'),
         ],
         son: [kapali, TALEP_LISTESI, { secici: LISTE, icerir: 'ORN kesici uç' }],
@@ -108,7 +110,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
         adimlar: [
           { metin: 'Eldivenin teklifi onaylanmış. Satırında Siparişe çevir’e dokunun.', hedef: { dugme: 'Siparişe çevir', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'ORN-ST-002' }] },
           { metin: 'Vade, iskonto ve nakliye onaylanan tekliften gelir.', hedef: { alan: 'Vade (gün)', pencere: true } },
-          { metin: 'Teslim tarihini kontrol edin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
+          { metin: 'Teslim tarihini denetleyin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
           { metin: 'Doğruysa Siparişi ver’e dokunun.', hedef: { dugme: 'Siparişi ver', tam: true, pencere: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'Sipariş verildi' }] },
           { metin: 'Firmaya göndereceğiniz belge burada: Sipariş emri formu.', hedef: { dugme: 'Sipariş emri formu', tam: true, pencere: true } },
           { metin: 'Pencereyi kapatın.', hedef: { secici: '.sa-sv-sonuc .sa-sv-dugmeler button', pencere: true }, eylem: 'dokun', sonuc: [kapali] },

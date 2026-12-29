@@ -24,6 +24,8 @@ import './cnc-yeni.css';
 const OKUMA_ISLEMLERI = ['sayfa.cnc-kurulum', 'cnc-kurulum.oku', 'cnc-kurulum.yaz'];
 // Görünüm şeridine dokunmak eylem sayılmaz: yalnız bakan kişi kayıt yazmaz.
 const SERIT = 'data-cnc-serit';
+// Stoktan düşmedi uyarısı tezgâh başında okunur ve eylem ister; varsayılan süre kısa kalıyordu.
+const UYARI_SURESI_MS = 15_000;
 
 const KAYIT_METNI: Record<KayitDurumu, string> = { kaydediliyor: 'Kaydediliyor', kaydedildi: 'Kaydedildi', kaydedilmedi: 'Kaydedilmedi' };
 const KAYIT_SIMGESI = { kaydediliyor: 'clock', kaydedildi: 'check', kaydedilmedi: 'alert' } as const;
@@ -80,7 +82,7 @@ export function CncYeni() {
     };
     const kayitYazar = yetki.yazabilir || yetki.hazirlikOnaylayabilir, yalnizTakim = !kayitYazar && yetki.takimDegistirebilir;
     const isle = kopruKur(yetki.saltOnay, degerler[DURUM_ANAHTARI]?.deger, (g) => { yenidenKur(g === 'lib' ? 'lib' : 'setup'); },
-      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti, ton) => { bildir(ton ?? 'hata', ileti); }, yalnizTakim);
+      yetki.takimDegistirebilir, yetki.stokDusebilir, (ileti, ton) => { bildir(ton ?? 'hata', ileti, { sure: UYARI_SURESI_MS }); }, yalnizTakim);
     const y = new KayitYazici({
       isle, yazabilir: kayitYazar || yalnizTakim, yalnizDurum: yalnizTakim, maliyetGorur: yetki.maliyetGorur, onek: ONEK, emirAnahtari: EMIR, durumAnahtari: DURUM_ANAHTARI,
       uyar: (ileti) => { bildir('hata', ileti); }, yazildi: kayitYazildi, baskasi: baskasindanAl, kayitDurumu: kayitDurumuYaz,

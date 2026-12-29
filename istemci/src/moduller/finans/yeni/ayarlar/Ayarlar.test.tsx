@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { CAKISMA_YOLLARI, cakismaSunucusu } from '../../../../ortak/veri/cakisma-test-ortak.ts';
 import '../test-bolumler.ts';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansAc, json, sunucuKur, type Istek } from '../test-ortak.tsx';
@@ -47,6 +49,28 @@ describe('F4 ayarlar', () => {
     expect(postlar(istekler)[0]).toMatchObject({
       yol: '/finans/ayar/guncelle', govde: { riskToleransi: 10, batikGunu: 365, sirketAdi: 'Deneme Sirketi', surum: 3, kurulumTamam: true },
     });
+  });
+
+  it.each(CAKISMA_YOLLARI)('alan kendiliğinden kaydedilirken ayarı başkası değiştirir, %s: ekrana onun değeri gelir, eski değer geri yazılmaz', async (yol) => {
+    sunucuKur(YONETICI);
+    const { ayar } = ornekHamVeri();
+    const d = cakismaSunucusu<{ surum: number }>({
+      oku: (y) => y === '/finans/ayar', yeni: { ayar: { ...ayar, nakitEsigi: '77777.00', surum: ayar.surum + 1 } }, yaz: /\/finans\/ayar\/guncelle$/, yeniSurum: ayar.surum + 1, cevap: () => ({ ayar: {} }),
+    });
+    finansAc('/finans/ayarlar?sekme=nakit');
+    const esik = () => screen.getByLabelText<HTMLInputElement>(/^Güvenlik eşiği/);
+    await waitFor(esik);
+    d.baskasiYazar();
+    if (yol === 'arkada yenilendi') {
+      act(() => { onlineManager.setOnline(false); });
+      act(() => { onlineManager.setOnline(true); });
+    } else {
+      fireEvent.blur(esik());
+      await waitFor(() => { expect(d.istekler.map((x) => x.durum)).toEqual([409]); }, { timeout: 2000 });
+    }
+    await waitFor(() => { expect(esik().value).toBe('77777'); }, { timeout: 2000 });
+    fireEvent.blur(esik());
+    await waitFor(() => { expect(d.istekler.at(-1)).toMatchObject({ durum: 200, govde: { nakitEsigi: 77777 } }); }, { timeout: 2000 });
   });
 
   it('düzenli ödeme kaldırılırken sorulur; onayda pasif olarak güncellenir', async () => {

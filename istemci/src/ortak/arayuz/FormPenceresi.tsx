@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useHataOdagi, type FormDurumu } from '../veri/form.ts';
 import { useAyrilmaUyarisi } from '../rota/ayrilma-uyarisi.tsx';
 import { Dugme } from './Dugme.tsx';
+import { KayitHatasi } from './KayitHatasi.tsx';
 import { OnayPenceresi } from './OnayPenceresi.tsx';
 import { Pencere } from './Pencere.tsx';
 import './form-penceresi.css';
@@ -15,6 +16,8 @@ interface Ozellikler<D extends object> {
   // Kayıt başkasınca değişince (sürüm çakışması) gösterilen "Kaydı yenile" düğmesinin işi: ekran kaydı yeniden okur ve
   // `form.sifirla(yeni)` çağırır. Verilmezse düğme çizilmez, ileti kalır.
   yenile?: () => void;
+  // Kaydın yalnız bir parçasını yazan form: çakışan değişiklik başka yerdeyse ileti yeniden kaydetmeyi söyler.
+  yazilanDurur?: boolean;
   // Verilmezse form, pencere açıldığındaki değerleriyle karşılaştırılır.
   kirli?: boolean;
   children: ReactNode;
@@ -25,20 +28,21 @@ const ayni = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // Yan pencerede form: Kaydet ve Vazgeç altta, sunucu hatası üstte. Kaydedilmemiş değişiklik varken kapatma
 // (Vazgeç, Esc, kapatma düğmesi, perde) önce sorar; gönderim sürerken pencere kapanmaz.
 export function FormPenceresi<D extends object>({
-  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, kirli, children,
+  acik, kapat, baslik, form, kaydetMetni = 'Kaydet', yenile, yazilanDurur = false, kirli, children,
 }: Ozellikler<D>) {
   const kimlik = useId();
   const [acilis, acilisYaz] = useState<D | null>(null);
   const [soruyor, soruyorYaz] = useState(false);
+  const [yenileme, yenilemeYaz] = useState(0);
   const formKok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, formKok);
 
-  // Açılıştaki değer, pencere her açıldığında yeniden alınır; ekran açmadan önce `form.sifirla(kayit)` çağırmış olabilir.
+  // Açılıştaki değer, pencere her açıldığında ve kayıt yenilenince yeniden alınır; ekran açmadan önce `form.sifirla(kayit)` çağırmış olabilir.
   useEffect(() => {
     if (acik) acilisYaz(form.degerler);
     else { acilisYaz(null); soruyorYaz(false); }
-  // Yalnız açılış anı okunur; sonraki değişiklik kirliliği belirler.
-  }, [acik]);
+  // Yalnız açılış ve yenileme anı okunur; sonraki değişiklik kirliliği belirler.
+  }, [acik, yenileme]);
 
   const degisti = kirli ?? (acilis !== null && !ayni(acilis, form.degerler));
   useAyrilmaUyarisi(baslik, acik && degisti);
@@ -59,12 +63,7 @@ export function FormPenceresi<D extends object>({
           </>
         )}
       >
-        {form.genelHata !== null && (
-          <div className="tc-fpencere-hata" role="alert">
-            <p>{form.genelHata}</p>
-            {form.eskiSurum && yenile && <Dugme simge="rotate" onClick={yenile}>Kaydı yenile</Dugme>}
-          </div>
-        )}
+        <KayitHatasi ileti={form.genelHata} yenile={form.eskiSurum && yenile ? () => { yenile(); yenilemeYaz((n) => n + 1); } : undefined} yazilanDurur={yazilanDurur} />
         <form ref={formKok} id={kimlik} className="tc-fpencere-form" aria-label={baslik} noValidate onSubmit={form.gonder}>
           {children}
         </form>

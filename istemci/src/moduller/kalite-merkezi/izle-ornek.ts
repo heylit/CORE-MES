@@ -18,12 +18,12 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/emir-kaynaklari': { emirler: [] },
   '/kalite-merkezi/olcum-isleri': { isler: [] },
   '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
+  '/kalite-merkezi/ayirmalar': { ayirmalar: [] },
   '/kalite-merkezi/alet-etkileri': { etkiler: [] },
   '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/ilk-parca/bekleyenler': { emirler: [] },
   '/kalite-merkezi/kurullar': { kurullar: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
-  '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },
   '/bildirimler/ortada': { satirlar: [] },
   '/stok/sepet': { satirlar: [] },
   '/stok/teslim-kutusu/sayac': { gelen: 0 },
@@ -49,6 +49,14 @@ const kaliteKarari: OrnekKur = (bolum) => {
   function kararYaz(g: KmHataliKararGovdesi): KmHataliKararCevabi {
     const adet = g.adet ?? bekleyen;
     bekleyen -= adet;
+    if (g.karar === 'rework') {
+      // Rework planlama onayına düşer: karar ve uygunsuzluk kaydı onayda yazılır.
+      const oneri: NonNullable<KmHataliKararCevabi['oneri']> = {
+        id: 1, hataliKaydiId: KAYIT, surum: 1, durum: 'bekliyor', ciddiyet: g.ciddiyet, not: g.not ?? null, sartnameId: null, operasyonTipiId: null, aciklama: null,
+        oneren: { id: KISI.id, ad: KISI.ad }, onerildi: an(0), onayaDustu: an(0), kapanis: null,
+      };
+      return { kayit: { ...kayit(adet), oneri }, uyari: null, ncrNo: null, kurul: null, oneri, kalan: bekleyen > 0 ? { kayitId: KAYIT, adet: bekleyen } : null };
+    }
     ncr += 1;
     return {
       kayit: { ...kayit(adet), id: bekleyen > 0 ? KAYIT + ncr : KAYIT, karar: g.karar, kararKisi: { id: KISI.id, ad: KISI.ad }, kararZamani: an(0), kararNotu: g.not ?? null, ncrKimlik: g.ncrKimlik },

@@ -1,12 +1,13 @@
 import type { TakipAdimi, TakipEylemi, TakipIsi, TakipMalzemesi, TakipSutunu } from '#paylasilan/sozlesme/is-takibi.ts';
 import type { AdimStatusu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adetSayisi, girdiOlcusu } from '../../../stok/disari.ts';
 import { gunAy, gunAySaat, saat, sayi } from '../cekirdek/bicim.ts';
 
 // 4705: operatörün iş panosunun ekran kuralları (saf). Sütun, düğme ve sayılar sunucudan gelir; burada yalnız süzme, toplama ve yazı var.
 export type Kapsam = 'benim' | 'istasyon' | 'hepsi';
 export type Yapilacak = 'teslim-al' | 'iste' | 'teslim-et' | 'hazirlik';
-export const SUTUNLAR: readonly TakipSutunu[] = ['simdi', 'baslayabilir', 'malzeme', 'onceki'];
-export const SUTUN_ADLARI: Readonly<Record<TakipSutunu, string>> = { simdi: 'Şimdi', baslayabilir: 'Başlayabilir', malzeme: 'Malzeme bekliyor', onceki: 'Önceki adımda' };
+export const SUTUNLAR: readonly TakipSutunu[] = ['simdi', 'baslayabilir', 'gonderilmedi', 'malzeme', 'onceki'];
+export const SUTUN_ADLARI: Readonly<Record<TakipSutunu, string>> = { simdi: 'Şimdi', baslayabilir: 'Başlayabilir', gonderilmedi: 'Terminale gönderilmedi', malzeme: 'Malzeme bekliyor', onceki: 'Önceki adımda' };
 // Bir sütunda ilk çizilen iş sayısı; gerisi "Hepsini göster" ile.
 export const SUTUNDA_ILK = 10;
 
@@ -15,7 +16,7 @@ export const adetMetni = (x: number | null | undefined): string => (x == null ? 
 const STATULER: Readonly<Record<TakipIsi['durum'], AdimStatusu>> = { bekliyor: 'baslayabilir', calisiyor: 'uretimde', durakli: 'duraklatildi', durdu: 'durdu', tamam: 'bitti' };
 // Ekrandaki durum adı ve rengi Adım Durumu sayfasınınkidir; bekleyen işte neyi beklediği sütunundan okunur.
 export const isStatusu = (s: Pick<TakipIsi, 'durum' | 'sutun'>): AdimStatusu =>
-  (s.durum === 'bekliyor' && s.sutun !== 'simdi' && s.sutun !== 'baslayabilir' ? s.sutun : STATULER[s.durum]);
+  (s.durum === 'bekliyor' && s.sutun === 'gonderilmedi' ? 'yayin' : s.durum === 'bekliyor' && s.sutun !== 'simdi' && s.sutun !== 'baslayabilir' && s.sutun !== 'gonderilmedi' ? s.sutun : STATULER[s.durum]);
 
 export const kapsamdaMi = (s: TakipIsi, k: Kapsam): boolean => (k === 'benim' ? s.benim : k === 'istasyon' ? s.istasyonum : true);
 export const eksikHazirlik = (s: TakipIsi): string[] => (s.hazirlik ?? []).filter((h) => h.tamam === false).map((h) => h.madde);
@@ -70,12 +71,13 @@ export function planMetni(baslar: string | null, biter: string | null): string {
 }
 
 export interface MalzemeYeri { anahtar: string; tur: 'elde' | 'yolda' | 'baska' | 'yok'; ad: string; kod: string | null; yer: string; miktar: string | null; birim: string }
-type YerSatiri = Pick<TakipMalzemesi['satirlar'][number], 'malzemeId' | 'kod' | 'ad' | 'birim' | 'elde' | 'tasinan' | 'istek' | 'yerler'> & { gelecek: string | null };
-const miktarMetni = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-// Girdi başına bulunduğu yerler: elde, yolda, başka yerde. Önceki adımın parçasında yalnız bu emrinki sayılır; onun başka istasyondaki
+type YerSatiri = Pick<TakipMalzemesi['satirlar'][number], 'malzemeId' | 'kod' | 'ad' | 'birim' | 'birAdet' | 'elde' | 'tasinan' | 'istek' | 'yerler'> & { gelecek: string | null };
+// Girdi başına bulunduğu yerler: elde, yolda, başka yerde. Çubuktan yapılmış ara adım parçası çubukla değil parçayla yazılır. Önceki adımın parçasında yalnız bu emrinki sayılır; onun başka istasyondaki
 // miktarı "gelecek"e de dahildir, iki kez yazılmaz.
 export const malzemeYerleri = (satirlar: readonly YerSatiri[], oncekiOp: number | null): MalzemeYeri[] => satirlar.flatMap((m) => {
   const ortak = { ad: m.ad ?? m.kod ?? 'Adsız malzeme', kod: m.ad === null ? null : m.kod, birim: m.birim ?? '' };
+  const olcu = girdiOlcusu(m);
+  const miktarMetni = (n: number): string => adetSayisi(String(n), olcu);
   const id = String(m.malzemeId);
   const baska = m.yerler.filter((y) => Number(y.miktar) > 0 && (!m.tasinan || y.buEmrin));
   const yolda = Math.max(0, Number(m.gelecek ?? '0') - (m.tasinan ? baska.reduce((t, y) => t + Number(y.miktar), 0) : 0));

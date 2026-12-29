@@ -215,7 +215,7 @@ function DortGoz({ acik }: { acik: boolean }) {
         </p>
         <p className="tc-od-ipucu">Arşive kaldırma ve geri alma dört göze girmez; sistem hiçbir dosyayı kendiliğinden kalıcı silmez.</p>
         <p className="tc-od-ipucu">Değiştirmek için ayar yazma yetkisi gerekir.</p>
-        <div className="tc-od-arac"><Link to="/ayarlar?sekme=onay"><Dugme simge="gear">Onay kurallarında değiştir</Dugme></Link></div>
+        <div className="tc-od-arac"><Link to="/ayarlar?ayar=ortak-dosyalar.silme-dort-goz"><Dugme simge="gear">Onay kurallarında değiştir</Dugme></Link></div>
       </div>
     </Kart>
   );

@@ -10,19 +10,17 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
 
 test.describe('4360 fason türü', () => {
-  test('fasonda Fason türü ve Dönüşte kontrol (GKK); kalite operasyonunda Dış muayene, şema kutusu türü yazar; Dış kontrol yok', async ({ page, ag, ac }, bilgi) => {
+  test('fasonda Fason türü ve Dönüşte kontrol (GKK); kalite operasyonunda Dış muayene, hat kartı türü yazar; Dış kontrol yok', async ({ page, ag, ac }, bilgi) => {
     const kayitlar: string[] = [];
     page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/rota\/.*(icerik|kaydet|onaya)/.test(r.url())) kayitlar.push(r.url()); });
     await page.clock.install();
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
-    await sema.getByRole('button', { name: 'Akış şeması' }).click();
-    const kutu = sema.locator('.tc-rr1-opbox').first();
+    const kutu = sema.locator('[data-hk]').first();
     await expect(kutu).toBeVisible({ timeout: 15_000 });
     // İlk değişiklik taslak açar; bu testte sayfa saati durur, değişiklik kaydedilmez.
     await kutu.click();
-    await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });
     await expect(panel).toBeVisible();
     // pauseAt yalnız ileri gider; 5 sn pay, sayfa saati çağrı sürerken ilerlese de hedefi geçmesin diye (değişiklik henüz yok).
@@ -43,9 +41,9 @@ test.describe('4360 fason türü', () => {
     // 4477: fason adımı dönüşte kontrolü yeniden taşır; boş GKK'dır, ayrı GKK operasyonu eklenmez.
     await expect(panel.getByLabel('Dönüşte kontrol')).toHaveValue('gkk');
     await expect(panel.getByText(/Ayrı GKK operasyonu eklemeyin/)).toBeVisible();
-    await expect(sema.locator('.tc-rr1-opbox').first()).toContainText('Dış muayene:');
+    await expect(kutu).toContainText('Dış muayene');
     await tur.selectOption('uretim');
-    await expect(sema.locator('.tc-rr1-opbox').first()).toContainText('Dış üretim:');
+    await expect(kutu).toContainText('Dış üretim');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     if (GORUNTU) {
       mkdirSync(GORUNTU, { recursive: true });

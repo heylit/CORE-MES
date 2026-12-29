@@ -2,10 +2,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import {
-  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, islemSuresiBos, istasyonBos, kolaEkle,
+  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonBos, kolaEkle,
   seritteYerlestir, sirali, sonrakiBagimlilik, statuNo, terminBos, turKisa, yeniAdim, type Adim, type Dugum, type EksikAlani, type Malzeme,
 } from './kurallar.ts';
-import { SURUKLE_TURU, surukleAdim, surukleCoz } from './AkisSemasi.tsx';
+import { SURUKLE_TURU, surukleAdim, surukleCoz } from './surukle.ts';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
@@ -82,17 +82,18 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
   const yerIpucu = ist && !disarida(a) ? `${ist.code} ${ist.name}` : yer;
   // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
   const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;
+  const yazilmayan = Object.keys(r.duzen.bekleyen(d.id).hucreler).some((x) => x.startsWith(`${a.id}|`));
   const sureEksigi: EksikAlani | undefined = terminBos(a) ? 'termin' : islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
   return (
     <button
       type="button" data-hk={a.id}
-      className={`tc-rr1-hk${secili ? ' tc-rr1-secili' : ''}`} data-tur={adimTuru(a)}
+      className={`tc-rr1-hk${secili ? ' tc-rr1-secili' : ''}`} data-tur={adimTuru(a)} {...(yazilmayan ? { 'data-yazilmayan': '' } : {})}
       onClick={(e) => {
         const alan = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik]')?.dataset.eksik as EksikAlani | undefined;
         if (alan) r.eksigeGit(d.id, a.id, alan);
         else r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar });
       }}
-      aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`} aria-pressed={secili}
+      aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}${yazilmayan ? ', tabloda yazılmayan hücre var' : ''}`} aria-pressed={secili} title={yazilmayan ? 'Tabloda yazılmayan hücre var; Eksikler listesinden git' : undefined}
       draggable={suruk !== null}
       onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(r.duzen.satirKimligi(d.id, a.id)); } : undefined}
       onDragEnd={suruk ? () => { r.surukleBitti(); suruk.bitir(); } : undefined}
@@ -107,6 +108,7 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
         <strong className="tc-rr1-hk-sure" data-eksik={sureEksigi} title={sureEksigi ? 'Girmek için dokun' : a.rejectPct > 0 ? `Fire payı %${sayi(a.rejectPct)}` : undefined}>
           {disarida(a) ? (terminBos(a) ? 'Termin yok' : gunMetni(a)) : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? sureMetni(dk) : 'Süre yok: istasyon yok'}
         </strong>
+        {fason && <span className="tc-rr1-hk-fason">{fasonTuruAdi(a, op)}</span>}
         <TalimatIsareti k={talimat} />
       </span>
     </button>
@@ -242,7 +244,7 @@ export function YatayHat({ r, kok, adet, adetYaz }: { r: RotaEkrani; kok: Dugum;
     <div className="tc-rr1-hatli-kap">
       {liste.length > 0 && !kok.dongu && <SureSeridi r={r} d={kok} z={z} y={y} adet={adet} adetYaz={adetYaz} hat={kap} ymler={ymSatirlari} />}
       {kok.dongu ? <div className="tc-rr1-noroute">Döngü: {m.code} kendi akışında tekrar geçiyor</div> : liste.length === 0 ? (
-        // Kopya taslak açılırken başlangıç kartları görünmez (Akış şemasındaki gibi).
+        // Kopya taslak açılırken başlangıç kartları görünmez.
         r.duzen.mesgul ? null : <SablonSecici r={r} urunId={kok.id} />
       ) : (
         <div className="tc-rr1-hat" ref={kap} id={hatId} role="group" aria-label="Yatay hat">

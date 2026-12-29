@@ -5,8 +5,9 @@ import { saat, sayi } from '../cekirdek/bicim.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import type { DurumOzeti } from './DurumGostergesi.tsx';
 import { GecenSure } from './DurumSuresi.tsx';
-import { biterAni, parcaSuresi, tempo, type IsEkraniDuzeni } from './is-ekrani.ts';
+import { biterAni, parcaSuresi, tempo, uzunSayi, type IsEkraniDuzeni } from './is-ekrani.ts';
 import { BOS_ISTASYON, tonDurumu, type DurumDugmesi, type TekTusOgesi } from './kurallar.ts';
+import { IsNo } from './IsNo.tsx';
 import type { CevrimOlcer, SayimTusu } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
 import { DUZELT_KILIDI_MS, TUS_KILIDI_MS, useTusKilidi } from './tus-kilidi.ts';
@@ -27,7 +28,7 @@ export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }
           <b>{is.part || is.no}</b>{is.urgent ? <strong className="tc-ie-acil">Acil</strong> : null}<small>{[is.pkg?.partNo, rev].filter(Boolean).join(' ')}</small>
         </button>
         <div className="tc-ie-kimlik">
-          <h2>{is.no}</h2>
+          <h2><IsNo is={is} /></h2>
           <button type="button" onClick={rotaAc} aria-label={`Operasyon ${is.op || '—'} · rotayı aç`}>{is.op || '—'}{adim ? <span> · adım {adim.sira}/{adim.toplam}</span> : null}</button>
           {makine ? <span>{makine}</span> : null}{is.pkg?.proje ? <span className="tc-ie-proje">Proje {is.pkg.proje}</span> : null}
         </div>
@@ -40,8 +41,8 @@ export function DurumBandi({ is, oz, since, adim, makine, ac, rotaAc, children }
 // is: işlemin yapıldığı iş; metnin yanında yazar.
 export interface GeriAlinan { metin: string; is: string; yap: () => void }
 // kalan: henüz işlenmemiş adet; hatalı parça da işlenmiştir. toplam: iyi, hatalı ve kalanın tümü. İkisi de hedefsiz işte null.
-export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket, cevrim, not = null, duzelt, geriAl }: {
-  is: Is; hatali: number | null; kalan: number | null; toplam: number | null; yanEtiket: string; birim: string; etiket: string; cevrim: CevrimOlcer; not?: { metin: string; uyari: boolean } | null; duzelt: (() => void) | null; geriAl: GeriAlinan | null;
+export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket, cevrim, not = null, hataliSatiri = null, duzelt, geriAl }: {
+  is: Is; hatali: number | null; kalan: number | null; toplam: number | null; yanEtiket: string; birim: string; etiket: string; cevrim: CevrimOlcer; not?: { metin: string; uyari: boolean } | null; hataliSatiri?: ReactNode; duzelt: (() => void) | null; geriAl: GeriAlinan | null;
 }) {
   const simdi = useSimdi(1000);
   const sureler = cevrim.sureler();
@@ -60,11 +61,14 @@ export function SayacKarti({ is, hatali, kalan, toplam, yanEtiket, birim, etiket
     { ad: 'Biter', deger: biter === null ? '—' : saat(biter), ...(biter === null || t === null ? {} : { not: t.parca === null ? 'plana göre' : `${sayi(t.parca)} parça ort.` }) },
   ];
   return (
-    <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic">
+    <section className="tc-ie-sayac" aria-label="Sayım"><div className="tc-ie-sayac-ic" data-uzun={uzunSayi([is.good, ...adetler.map((x) => x.deger)].map((n) => (n === null ? '' : sayi(n))))}>
       {duzelt ? <button type="button" className="tc-ie-sayi" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{govde}</button> : <div className="tc-ie-sayi">{govde}</div>}
       {geriAl ? <button type="button" className="tc-ie-geri" onClick={geriAl.yap} aria-label={`Geri al: ${geriAl.metin} · ${geriAl.is}`}><b><Simge ad="rotate" boyut="k" />Geri al</b><small>{geriBas}{geriAyrinti === '' ? null : <span>{geriAyrinti}</span>}</small><small data-ayni={geriAl.is === is.no || undefined}>{geriAl.is}</small></button> : null}
       <dl className="tc-ie-adetler" aria-label={`Adetler, ${birim}`}>{adetler.map((x) => <div key={x.tur} data-tur={x.tur} data-var={x.tur === 'hatali' && (x.deger ?? 0) > 0 ? '' : undefined}><dt>{x.ad}</dt><dd>{x.deger === null ? '—' : sayi(x.deger)}</dd></div>)}</dl>
-      {not === null ? null : <p className="tc-ie-not" role="status" data-uyari={not.uyari || undefined}><Simge ad={not.uyari ? 'alert' : 'flag'} boyut="k" /><span>{not.metin}</span></p>}
+      <div className="tc-ie-notlar">
+        {not === null ? null : <p className="tc-ie-not" role="status" data-uyari={not.uyari || undefined}><Simge ad={not.uyari ? 'alert' : 'flag'} boyut="k" /><span>{not.metin}</span></p>}
+        {hataliSatiri}
+      </div>
       <span className="tc-ie-cubuk" {...(toplam === null ? { 'aria-hidden': true } : { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.floor(yuzde), 'aria-label': `${etiket} ilerlemesi` })}>
         <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width={yuzde} height="10" /><rect data-tur="hatali" x={yuzde} y="0" width={hataliYuzde} height="10" /></svg>
       </span>
@@ -106,7 +110,7 @@ export function BuyukTus({ duzen, isAnahtari, iyi, eylem, erken, bilgi, not, alt
   );
 }
 
-export function SikTuslar({ duzen, iyi, hurda, eylem, cagir }: Omit<TusGirdisi, 'erken' | 'isAnahtari'>) {
+export function SikTuslar({ duzen, iyi, hurda, eylem, cagir, ek = null }: Omit<TusGirdisi, 'erken' | 'isAnahtari'> & { ek?: ReactNode }) {
   const tus = (key: string, ad: string, simge: SimgeAdi, tur: string, kapali: boolean, bas: () => void, aria?: string, ipucu?: string) => (
     <button key={key} type="button" className="tc-ie-tus" data-tur={tur} disabled={kapali} aria-label={aria} title={ipucu} onClick={bas}><Simge ad={simge} />{ad}</button>
   );
@@ -114,7 +118,7 @@ export function SikTuslar({ duzen, iyi, hurda, eylem, cagir }: Omit<TusGirdisi, 
     : x.tur === 'hurda' ? hurda && tus('hurda', hurda.etiket, hurda.simge, 'hurda', hurda.kapali, hurda.bas, hurda.aria, hurda.etiket === 'Hatalı' ? 'Hatalı parça kaydı (emre yazılır)' : undefined)
       : x.tur === 'iyi' ? iyi && tus('iyi', iyi.etiket, iyi.simge, 'duz', iyi.kapali, iyi.bas, iyi.aria)
         : x.tur === 'durum' ? tus(x.d.key, x.d.etiket, x.d.simge, x.d.eylem === 'stop' ? 'dur' : 'duz', !!x.d.kapali, () => { eylem(x.d); }) : null)).filter(Boolean);
-  return l.length ? <div className="tc-ie-sik" role="group" aria-label="Sık işler">{l}</div> : null;
+  return l.length || ek ? <div className="tc-ie-sik" role="group" aria-label="Sık işler">{ek}{l}</div> : null;
 }
 
 // Düzelt, kendi satırının yerine açılır: büyük tuşu örtmez, dışarı basınca, Esc ile ve iş değişince kapanır.

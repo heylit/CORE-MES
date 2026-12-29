@@ -9,7 +9,7 @@ const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 // Üst çubuğun altından ilk satıra kadar en çok kaç piksel. Eski düzende 324 ile 580 arasındaydı.
 const SAYFALAR = [
-  { yol: '/arkon/uretim', enCok: 300 },
+  { yol: '/arkon/uretim?bolum=tablo', enCok: 300 },
   { yol: '/stok', enCok: 345 },
   { yol: '/stok/depo', enCok: 345 },
   { yol: '/stok/malzemeler', enCok: 375 },
@@ -57,7 +57,7 @@ test('Üretim: vardiya saatinde de iş merkezi seçimi sekme satırında kalır'
 
 test('Üretim özetinde uzun sayılar ve büyük yazı kesilmez', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
-  await ac('/arkon/uretim');
+  await ac('/arkon/uretim?bolum=tablo');
   const ozet = page.getByRole('group', { name: 'Üretim özeti' });
   await expect(ozet.getByRole('button')).toHaveCount(7);
   await ozet.locator('b').evaluateAll((l) => { for (const e of l) e.textContent = '1.340 / 1.500'; });
@@ -96,12 +96,15 @@ test('Üretim Emirleri: bilgisayarda düğme sekme satırındadır; tablet ve te
   expect(Math.abs((d!.y + d!.height / 2) - (s!.y + s!.height / 2)), 'aynı satır').toBeLessThan(12);
 });
 
-test('Müşteriler ve Tedarikçiler: tablo satırı yalnız bilgisayarda; tablet ve telefonda firma kartı', async ({ page, ac }) => {
+test('Müşteriler ve Tedarikçiler: bilgisayar ve tablette tablo satırı; telefonda kısa kayıt', async ({ page, ac }) => {
   await ac('/musteri-tedarikci');
   const kap = page.locator('.tc-kabuk-icerik .tc-tablo-kap').first();
   await expect(kap.locator('tbody tr').first()).toBeVisible();
-  if (genisMi(page)) await expect(kap).not.toHaveAttribute('data-kip', 'kart');
-  else await expect(kap).toHaveAttribute('data-kip', 'kart');
+  if ((page.viewportSize()?.width ?? 0) >= 768) await expect(kap).not.toHaveAttribute('data-kip', 'kart');
+  else {
+    await expect(kap).toHaveAttribute('data-kip', 'kart');
+    await expect(kap.locator('tbody tr').first()).toHaveAttribute('data-kisa', /kapali|tam/);
+  }
 });
 
 for (const gorunum of ['sahipsiz', 'defter']) {
@@ -119,19 +122,19 @@ for (const gorunum of ['sahipsiz', 'defter']) {
 
 test('Müşteriler ve Tedarikçiler: uzun unvan tabloyu yana kaydırmaz', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
-  await page.route(/\/api\/musteri-tedarikci\/firmalar(\?|$)/, async (r) => {
+  await page.route(/\/api\/musteri-tedarikci\/firma-listesi$/, async (r) => {
     const c = await r.fetch();
-    const g = (await c.json()) as { satirlar: { ad: string }[] };
-    if (g.satirlar[0]) g.satirlar[0].ad = 'ORNEK Uzun Unvanlı Makina Metal Kaplama Isıl İşlem Sanayi ve Dış Ticaret Limited Şirketi';
+    const g = (await c.json()) as { firmalar: { ad: string; aktif: boolean }[] };
+    const ilk = g.firmalar.find((f) => f.aktif);
+    if (ilk) ilk.ad = '00 ORNEK Uzun Unvanlı Makina Metal Kaplama Isıl İşlem Sanayi ve Dış Ticaret Limited Şirketi';
     await r.fulfill({ response: c, json: g });
   });
   await ac('/musteri-tedarikci');
-  const uzun = page.locator('.tc-mt-ad', { hasText: 'ORNEK Uzun Unvanlı' });
+  const uzun = page.locator('.tc-mt-firma', { hasText: 'ORNEK Uzun Unvanlı' });
   await expect(uzun).toBeVisible();
-  const sutun = async (ad: string) => (await page.getByRole('columnheader', { name: ad }).first().boundingBox())!;
   const kap = (await page.locator('.tc-kabuk-icerik .tc-tablo-kap').first().boundingBox())!;
-  const il = await sutun('İl');
-  expect(il.x + il.width, 'İl sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
+  const telefon = (await page.getByRole('columnheader', { name: /^Telefon/ }).boundingBox())!;
+  expect(telefon.x + telefon.width, 'Telefon sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
 });
 
 // 5212: NC hazırlığı başlamış emirde çip sayısı artar; Hazırlık sütunu yine sağa sabit düğmelerin altına girmez.

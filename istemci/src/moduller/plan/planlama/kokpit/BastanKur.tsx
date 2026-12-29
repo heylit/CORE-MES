@@ -5,7 +5,8 @@ import {
   BASTAN_KUR_SATIRI_EN_COK, baslamisListesi, bastanKurDugmesi, bastanKurNedeni, bastanKurOzeti, gerideKartlari, kartAdi, kartAra,
   type BastanKurIstegi, type BastanKurKapsami,
 } from './bastan-kur.ts';
-import type { KokpitModeli } from './kurallar.ts';
+import { plansizAdi, type KokpitModeli } from './kurallar.ts';
+import { cikarilanSayisi } from './plandan-cikar.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
 // Baştan kur penceresi (3600, seçenek B): önce kapsam, sonra neyin yerinde kaldığı, onaydan önce etki. Seçilmeyen siparişlerin sırası korunur, saatleri kayabilir (5318 a).
@@ -30,6 +31,11 @@ export interface BastanKurOzellikleri {
   onayla: (o: BastanKurOnayi) => void;
 }
 
+// Plandan çıkarılmış emir yalnız seçilince geri girer; bütün plan onu getirmez.
+function cikarmaNotu(emirler: KokpitModeli['emirler'], isler: readonly string[]): string {
+  const secilen = cikarilanSayisi(emirler.filter((e) => isler.includes(e.id))), kalan = cikarilanSayisi(emirler) - secilen;
+  return `${secilen > 0 ? ` Plandan çıkarılan ${String(secilen)} emir plana geri girer.` : ''}${kalan > 0 ? ` Plandan çıkarılan ${String(kalan)} emir dışarıda kalır.` : ''}`;
+}
 const BASLAMIS_SATIRI_EN_COK = 5;
 const KAPSAM_ADI: Record<BastanKurKapsami, string> = { tum: 'Bütün plan', geride: 'Geride kalanlar', secili: 'Seçili siparişler' };
 
@@ -79,7 +85,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
       )}
     >
       <div className="tc-pyq-bk">
-        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişlerin sırası korunur, saatleri öne ya da geriye kayabilir.</p>
+        <p className="tc-pyq-bk-not">Sıra yeniden dizilir; plansız emirler de yerleşir. Seçilmeyen siparişlerin sırası korunur, saatleri öne ya da geriye kayabilir.{cikarmaNotu(m.emirler, o.isler)}</p>
         <div role="radiogroup" aria-label="Kapsam" className="tc-pyq-bk-kapsam">
           {(['tum', 'geride', 'secili'] as const).map((k) => (
             <button
@@ -120,7 +126,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
                             <label>
                               <input type="checkbox" checked={on || seciliEmir.includes(e.id)} disabled={on} onChange={() => { emirKapa(e.id); }} />
                               <span className="tc-pyq-bk-no">{e.no}</span>
-                              <span className="tc-pyq-bk-urun">{e.durum === 'plansiz' ? 'Plansız' : e.urun}</span>
+                              <span className="tc-pyq-bk-urun">{e.durum === 'plansiz' ? plansizAdi(e.cikarildi) : e.urun}</span>
                             </label>
                           </li>
                         ))}

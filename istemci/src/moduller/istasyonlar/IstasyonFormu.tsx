@@ -16,10 +16,11 @@ import { PlanAyariOzeti } from './PlanAyariOzeti.tsx';
 import { UretimKaynagiAlani } from './UretimKaynagiAlani.tsx';
 import { useKayitIslemleri } from './kayitIslemleri.ts';
 
-export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null; kapat: () => void }) {
-  const [kod, kodYaz] = useState(kayit?.kod ?? '');
+// `oneri`: yeni istasyonun açıldığı iş merkezi ve önerilen kod.
+export function IstasyonFormu({ kayit, oneri, kapat }: { kayit: SurumluIstasyon | null; oneri?: { isMerkeziId: number; kod: string } | undefined; kapat: () => void }) {
+  const [kod, kodYaz] = useState(kayit?.kod ?? oneri?.kod ?? '');
   const [ad, adYaz] = useState(kayit?.ad ?? '');
-  const [isMerkeziId, isMerkeziIdYaz] = useState(kayit ? String(kayit.isMerkeziId) : '');
+  const [isMerkeziId, isMerkeziIdYaz] = useState(kayit ? String(kayit.isMerkeziId) : oneri ? String(oneri.isMerkeziId) : '');
   const [tip, tipYaz] = useState<IstasyonTipi>(kayit?.tip ?? 'talasli');
   const [sorumluKisiId, sorumluKisiIdYaz] = useState(kayit?.sorumluKisiId == null ? '' : String(kayit.sorumluKisiId));
   const [kapasiteKaynagi, kapasiteKaynagiYaz] = useState<KapasiteKaynagi | ''>(kayit?.kapasiteKaynagi ?? '');

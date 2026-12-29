@@ -40,6 +40,22 @@ describe('iş panosu (4705)', () => {
     expect(within(sutun('Malzeme bekliyor')).getByText('Yok')).toBeTruthy();
   });
 
+  it('5374: gönderilmemiş iş ayrı bölümdedir, bölüm boşsa çizilmez; panoda açıkken gönderilen ya da geri çekilen iş yerini ve düğmesini değiştirir', () => {
+    const [giden, gitmeyen] = [ornekIs({ isEmriId: 1 }), ornekIs({ isEmriId: 1, sutun: 'gonderilmedi', eylemler: [] })];
+    const { yenile } = ac([giden]);
+    expect(screen.queryByRole('region', { name: 'Terminale gönderilmedi' })).toBeNull();
+    yenile(ornekCevap([gitmeyen]));
+    expect([kartlar(sutun('Terminale gönderilmedi')), kartlar(sutun('Başlayabilir'))]).toEqual([[1], []]);
+    fireEvent.click(within(within(sutun('Terminale gönderilmedi')).getByRole('article')).getAllByRole('button')[0]!);
+    const pencere = () => screen.getByRole('dialog');
+    expect(within(pencere()).queryByRole('button', { name: /İşi aç/ })).toBeNull();
+    expect(within(pencere()).getByText('Terminale gönderilmedi')).toBeTruthy();
+    yenile(ornekCevap([giden]));
+    expect(within(pencere()).getByRole('button', { name: /İşi aç/ })).toBeTruthy();
+    yenile(ornekCevap([gitmeyen]));
+    expect(within(pencere()).queryByRole('button', { name: /İşi aç/ })).toBeNull();
+  });
+
   it('T19: sütunda ilk on iş çizilir, gerisi "Hepsini göster" ile açılır', () => {
     ac(Array.from({ length: 12 }, (_, i) => ornekIs({ isEmriId: i + 1 })));
     expect(kartlar(sutun('Başlayabilir'))).toHaveLength(10);

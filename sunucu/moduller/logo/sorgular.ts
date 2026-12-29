@@ -799,6 +799,19 @@ export function aynadakiKartlar(
   );
 }
 
+// Sorulan kodlardan Logo'da olanlar, kod başına bir satır. Kart aynası ile kod listesi ayrı okunur, ikisine birlikte bakılır; ad yalnız kart aynasındadır.
+// Boşluk, büyük/küçük harf ve Türkçe harf farkı gözetilmez.
+export function aynadaKodAra(db: Db, kodlar: readonly string[]): Promise<{ istenen: string; kod: string; ad: string | null }[]> {
+  return db.sorgu(
+    `WITH istek AS (SELECT DISTINCT i AS istenen, replace(public.arama_sade(i), ' ', '') AS sade FROM unnest($1::text[]) AS t(i)),
+          logoda AS (SELECT kod, ad FROM logo_malzeme_karti UNION ALL SELECT kod, NULL FROM logo_malzeme_kodu)
+     SELECT DISTINCT ON (i.istenen) i.istenen, l.kod, l.ad
+       FROM istek i JOIN logoda l ON replace(public.arama_sade(l.kod), ' ', '') = i.sade
+      ORDER BY i.istenen, l.ad NULLS LAST, l.kod`,
+    [kodlar],
+  );
+}
+
 // Geçiş sayfası (3068): aynanın hafif özeti, süzgeç ve sayaçlar için; stok bütün ambarların toplamıdır (okunmamışsa null).
 // Kullanım izi (3079 a) okunmamış kartta sonHareket ve acikSiparis null.
 export interface AynaOzetSatiri { logoKayitNo: number; kod: string; aktif: boolean; stok: string | null; sonHareket: string | null; acikSiparis: boolean | null }

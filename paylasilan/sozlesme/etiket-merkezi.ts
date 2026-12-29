@@ -275,8 +275,11 @@ export const azOnceAyrintisi = z.object({
 });
 export type AzOnceAyrintisi = z.infer<typeof azOnceAyrintisi>;
 // Seçilip basılamayan kayıt: numarası (bilinmiyorsa null) ve nedeni ("iptal edildi", "başka lota birleşti", "bulunamadı").
-export const basilmayanSemasi = z.object({ id: z.number().int(), baslik: z.string().nullable(), neden: z.string() });
+// hataliKaydiId: lot hatalı parçanındır; basılacak kâğıt bu kaydın hatalı parça etiketidir (5346).
+export const basilmayanSemasi = z.object({ id: z.number().int(), baslik: z.string().nullable(), neden: z.string(), hataliKaydiId: z.number().int().optional() });
 export type Basilmayan = z.infer<typeof basilmayanSemasi>;
+// Seçilenlerin hiçbiri basılamıyorsa hatanın ayrıntısı.
+export interface BasilmayanAyrintisi { basilmayanlar: Basilmayan[] }
 export type BasGovdesi = z.output<typeof basGovdesi>;
 // etiketSayisi: yazıcıya giden kâğıt sayısı.
 export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable(), etiketSayisi: z.number().int().optional(), basilmayanlar: z.array(basilmayanSemasi).optional() });
@@ -402,3 +405,20 @@ export const bulunanSemasi = z.object({
 export const bulCevabi = z.object({ kayitlar: z.array(bulunanSemasi), neden: z.string().nullable() });
 export type Bulunan = z.infer<typeof bulunanSemasi>;
 export type BulCevabi = z.infer<typeof bulCevabi>;
+
+// 5353: Seçerek bas. Türün etiketi basılabilen kayıtları; liste bir baskının sınırı kadardır (EN_COK_KAYIT), kalanı toplam gösterir.
+export const SECILEBILIR_TURLER = ['raf', 'konum', 'istasyon', 'malzeme', 'lot', 'malzeme-karti', 'hatali-parca', 'sevk-koli'] as const satisfies readonly KayitTuru[];
+export type SecilebilirTur = (typeof SECILEBILIR_TURLER)[number];
+export const secimSorgusu = z.object({
+  tur: z.enum(SECILEBILIR_TURLER),
+  q: z.string().trim().max(300).optional(),
+  grup: z.string().trim().min(1).max(200).optional(),
+  basilmamis: z.enum(['true', 'false']).optional().transform((d) => d === 'true'),
+});
+export type SecimSorgusu = z.output<typeof secimSorgusu>;
+// basim: basılmış sayılan son basım; yoksa null. grup: kaydın bölümü, deposu, iş merkezi, malzeme türü, durduğu yer, kararı ya da müşterisi. engel: etiketi basılamıyorsa nedeni.
+export const secimKaydiSemasi = z.object({ id: z.number().int(), baslik: z.string(), ayrinti: z.string(), grup: z.string().nullable(), basim: z.string().nullable(), engel: z.string().nullable() });
+// gruplar türün bütün kayıtlarındandır: süzgeç boş dönse de başka grup seçilebilir.
+export const secimListesiCevabi = z.object({ satirlar: z.array(secimKaydiSemasi), toplam: z.number().int(), gruplar: z.array(z.string()) });
+export type SecimKaydi = z.infer<typeof secimKaydiSemasi>;
+export type SecimListesiCevabi = z.infer<typeof secimListesiCevabi>;

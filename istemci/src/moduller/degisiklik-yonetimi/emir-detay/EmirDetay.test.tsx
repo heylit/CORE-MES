@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { EmirCevabi, KararSatiri, OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { EmirCevabi, KararSatiri, OlayListeCevabi, StokEtkisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import { acikFormSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { EmirDetay } from './EmirDetay.tsx';
 
@@ -182,6 +183,64 @@ describe('ECO detay', () => {
     expect(await goster(satirlar[3]!)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Yetkimdeki önerileri onayla (2)' }));
     expect(within(await screen.findByRole('dialog')).getByText(UYARI)).toBeTruthy();
+  });
+
+  const ETKI: StokEtkisi = { birim: 'adet', toplam: '10', ayrilmayan: [{ parca: null, miktar: '10' }], yolda: '0', iadeBekliyor: false, silinen: false, uygunsuzluklar: [], baskaKayitlar: [] };
+  const NCR = { kimlik: 'ncr-degisiklik-32', no: 'NCR-2026-0012', acik: true, sonuc: null, tutuyor: true, ayrilan: '10', birakilan: '0', baskaLot: null };
+
+  it('5411: stok kararının uygunsuzluğu kararın altındadır; numara yalnız Kalite Merkezi\'ni açabilene bağlantıdır', async () => {
+    const karar: KararSatiri = { ...KARAR_MRB, verilenKod: 'hurda', veren: kisi, stokEtkisi: { ...ETKI, ayrilmayan: [], uygunsuzluklar: [NCR] } };
+    for (const gorur of [true, false]) {
+      sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, karar] }, gorur ? { ...YONETICI, islemler: [...HEPSI, 'kalite-merkezi.oku'] } : YONETICI);
+      ac();
+      const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+      expect(await within(tablo).findByText('10 adet ayrıldı')).toBeTruthy();
+      expect(within(tablo).getByText('Açık')).toBeTruthy();
+      if (gorur) await waitFor(() => { expect(within(tablo).getByRole('link', { name: 'NCR-2026-0012' }).getAttribute('href')).toBe('/kalite-merkezi/uygunsuzluklar?ac=ncr-degisiklik-32'); });
+      else { expect(within(tablo).getByText('NCR-2026-0012')).toBeTruthy(); expect(within(tablo).queryByRole('link', { name: 'NCR-2026-0012' })).toBeNull(); }
+      cleanup();
+    }
+  });
+
+  it('5411: eski sunucunun cevabında stok etkisi yoksa sayfa açılır ve "ayrıldı" demez', async () => {
+    sunucuKur({ ...EMIR, durum: 'karar', kararlar: [{ ...KARAR_MRB, verilenKod: 'hurda', veren: kisi }] });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+    expect(within(tablo).queryByText(/ayrıl|işlenmedi/)).toBeNull();
+  });
+
+  it('5411: hurda ve bekletme penceresi lota ne olacağını önceden söyler; lotu bekletmek imza istemez ama sorar', async () => {
+    const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [{ ...KARAR_MRB, stokEtkisi: ETKI }] });
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
+    fireEvent.click(await within(tablo).findByRole('button', { name: 'Karar ver' }));
+    let pencere = await screen.findByRole('dialog', { name: 'Uygunsuzluk kararı: Parti #77' });
+    expect(within(pencere).getByText('İmzalayınca lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    fireEvent.change(within(tablo).getByLabelText('Parti #77 kararı'), { target: { value: 'beklet' } });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Karar ver' }));
+    pencere = await screen.findByRole('dialog', { name: 'Uygunsuzluk kararı: Parti #77' });
+    expect(within(pencere).getByText('Lot ayrılır ve uygunsuzluk açılır. Lotta 10 adet var.')).toBeTruthy();
+    expect(within(pencere).queryByText('Uygunsuzluk kararını onaylıyorum')).toBeNull();
+    expect(komutlar(istekler)).toHaveLength(0);
+    expect(within(pencere).getByLabelText('Açıklama').getAttribute('maxlength')).toBe('900');
+    fireEvent.change(within(pencere).getByLabelText('Açıklama'), { target: { value: 'ORN önce ölçülecek' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Karantinada beklet' }));
+    await waitFor(() => { expect(komutlar(istekler)).toHaveLength(1); });
+    expect(komutlar(istekler)[0]).toMatchObject({ yol: '/degisiklik-yonetimi/emirler/7/mrb-karar', govde: { kararId: 32, kod: 'beklet', aciklama: 'ORN önce ölçülecek' } });
+  });
+
+  it('5411: açık bağlı uygunsuzluk kapatmayı durdurmaz, pencere söyler', async () => {
+    const istekler = sunucuKur({
+      ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }], kararlar: [{ ...KARAR_MRB, verilenKod: 'hurda', veren: kisi, stokEtkisi: { ...ETKI, uygunsuzluklar: [NCR] } }],
+    });
+    ac();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' }))[0]!);
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByText('1 bağlı uygunsuzluk açık. Değişiklik emrini kapatmak onları kapatmaz.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve kapat' }));
+    await waitFor(() => { expect(komutlar(istekler)).toHaveLength(1); });
   });
 
   it('sapma referansı yazılmadan sapma kararı açılmaz; erteleme imzasız gider', async () => {
@@ -514,5 +573,81 @@ describe('ECO detay', () => {
     const gunluk = await screen.findByRole('table', { name: 'Olay günlüğü' });
     await within(gunluk).findByText('kayit: ECO-0007');
     expect(within(gunluk).queryByText('kayit: ECO-0099')).toBeNull();
+  });
+});
+
+const HAZIRLANAN: EmirCevabi = { ...EMIR, durum: 'revizyon_hazirlaniyor' };
+const kalemliEmir = (surum: number, ...ozetler: string[]): EmirCevabi => ({
+  ...HAZIRLANAN, surum, kalemler: ozetler.map((ozet, i) => ({ ...EMIR.kalemler[0]!, id: 11 + i, malzeme: { malzemeId: 41 + i, kod: `PRC-00${String(i + 1)}`, ad: 'Örnek parça' }, ozet })),
+});
+const kalemFormu = (kod: string) => within(screen.getByRole('form', { name: `${kod} kalemi` }));
+const ozetYaz = (kod: string, deger: string) => { fireEvent.change(kalemFormu(kod).getByLabelText('Değişiklik özeti'), { target: { value: deger } }); };
+const ozetOku = (kod: string) => kalemFormu(kod).getByLabelText<HTMLTextAreaElement>('Değişiklik özeti').value;
+const kalemiKaydet = (kod: string) => { fireEvent.click(kalemFormu(kod).getByRole('button', { name: 'Kalemi kaydet' })); };
+const kalemEkrani = async (yeni: EmirCevabi, eski = kalemliEmir(4, 'ORN-bir', 'ORN-iki')) => {
+  sunucuKur(eski);
+  const d = cakismaSunucusu({ oku: (y) => y === '/degisiklik-yonetimi/emirler/7', yeni, yaz: /kalem-kaydet$/, yeniSurum: yeni.surum });
+  ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=revizyon');
+  await screen.findByRole('form', { name: 'PRC-001 kalemi' });
+  return d;
+};
+acikFormSinavi('Emir kalemi', {
+  ac: () => kalemEkrani({ ...kalemliEmir(5, 'ORN-bir', 'ORN-iki'), kalemler: kalemliEmir(5, 'ORN-başkası yazdı', 'ORN-iki').kalemler }),
+  yaz: () => { ozetYaz('PRC-001', 'ORN-benim'); },
+  kaydet: () => { kalemiKaydet('PRC-001'); },
+  gorur: () => { expect(ozetOku('PRC-001')).toBe('ORN-başkası yazdı'); },
+});
+describe('Emir kalemi kartı hep ekrandadır', () => {
+  it('başka kalem değiştiyse çakışma sayılmaz: yazılan durur ve güncel sürümle kaydedilir', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-bir', 'ORN-başkası yazdı'));
+    ozetYaz('PRC-001', 'ORN-benim');
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { kalemiKaydet('PRC-001'); })).toEqual([200]);
+    expect(d.istekler[0]?.govde).toMatchObject({ kalemId: 11, ozet: 'ORN-benim', surum: 5 });
+  });
+
+  it('dokunulmamış kart yenilenen kaydı gösterir', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-bir', 'ORN-başkası yazdı'));
+    expect(ozetOku('PRC-002')).toBe('ORN-iki');
+    d.baskasiYazar();
+    ozetYaz('PRC-001', 'ORN-benim');
+    kalemiKaydet('PRC-001');
+    await waitFor(() => { expect(ozetOku('PRC-002')).toBe('ORN-başkası yazdı'); });
+    expect(ozetOku('PRC-001')).toBe('ORN-benim');
+  });
+
+  it('kendi kaydından sonra yeniden kaydetmek çakışma sayılmaz', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-benim', 'ORN-iki'), kalemliEmir(4, 'ORN-bir', 'ORN-iki'));
+    // İlk kayıt açılıştaki sürümle gider ve kabul edilir; sonraki okuma onu taşır.
+    const asil = globalThis.fetch;
+    const surumler: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (!adres.endsWith('/kalem-kaydet')) return asil(adres, ayar);
+      surumler.push((JSON.parse(String(ayar?.body)) as { surum: number }).surum);
+      d.baskasiYazar();
+      return json(200, {});
+    }));
+    ozetYaz('PRC-001', 'ORN-benim');
+    kalemiKaydet('PRC-001');
+    expect(await screen.findByText('PRC-001 kaydedildi.')).toBeTruthy();
+    ozetYaz('PRC-001', 'ORN-benim iki');
+    kalemiKaydet('PRC-001');
+    await waitFor(() => { expect(surumler).toEqual([4, 5]); });
+  });
+
+  it('kaydı değiştirmeyen bir kayıttan sonra başkasının yazdığı yine ezilmez', async () => {
+    const d = await kalemEkrani(kalemliEmir(5, 'ORN-başkası yazdı', 'ORN-iki'));
+    const asil = globalThis.fetch;
+    let ilk = true;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (!adres.endsWith('/kalem-kaydet')) return asil(adres, ayar);
+      if (ilk) { ilk = false; return json(200, {}); }
+      return asil(adres, ayar);
+    }));
+    // Sondaki boşluğu sunucu atar: kayıt kabul edilir, kalem aynı kalır.
+    ozetYaz('PRC-001', 'ORN-bir ');
+    kalemiKaydet('PRC-001');
+    expect(await screen.findByText('PRC-001 kaydedildi.')).toBeTruthy();
+    ozetYaz('PRC-001', 'ORN-benim');
+    expect(await baskasiYazarkenKaydet('arkada yenilendi', d, () => { kalemiKaydet('PRC-001'); })).toEqual([409]);
   });
 });

@@ -92,4 +92,33 @@ describe('5047: İK listelerinde açan ve düzenleyen', () => {
     const t = await screen.findByRole('table', { name: 'İzin kayıtları' });
     expect(within(t).queryByText(BASLIK)).toBeNull();
   });
+
+  it('izinlerde Onaylayan seçimden açılır: hücrede son onaylayan, basınca basamaklarıyla hepsi; kişi kartındaki listede ve İK olmayanda yok', async () => {
+    const onaylar = [
+      { ad: 'Örnek Üçüncü', zaman: '2026-10-08T08:00:00.000Z', vekaleten: null, ne: 'İnsan Kaynakları' },
+      { ad: 'Örnek İkinci', zaman: '2026-10-07T08:00:00.000Z', vekaleten: 'Örnek Yardımcı', ne: 'Genel Müdür Yardımcısı' },
+    ];
+    const v = izliVeri();
+    const veri = { ...v, kayitlar: v.kayitlar.map((k) => (k.tur === 'leave' ? { ...k, onaylar } : k)) };
+    const kutu = () => screen.queryByRole('checkbox', { name: 'Onaylayan', hidden: true });
+    ikAc('/ik/izinler', { veri });
+    const t = await screen.findByRole('table', { name: 'İzin kayıtları' });
+    expect(within(t).queryByText('Örnek Üçüncü')).toBeNull();
+    fireEvent.click(kutu()!);
+    expect(within(t).getAllByText('Örnek Üçüncü').length).toBeGreaterThan(0);
+    expect(within(t).queryByText(/Örnek İkinci/)).toBeNull();
+    fireEvent.click(within(t).getAllByRole('button', { name: /^Onaylayan: Örnek Üçüncü/ })[0]!);
+    expect(await screen.findByText(/Örnek İkinci \(vekaleten Örnek Yardımcı adına\).*Genel Müdür Yardımcısı/)).toBeTruthy();
+    cleanup();
+    ikAc('/ik/izinler', { veri: { ...veri, ben: { ...veri.ben, rol: 'yonetici' } } });
+    await screen.findByRole('table', { name: 'İzin kayıtları' });
+    expect(kutu()).toBeNull();
+    cleanup();
+    // Kişi kartında sütun seçimi yoktur; verilse hep açık kalırdı.
+    ikAc('/ik/calisan/emp_b?bolum=izin', { veri });
+    const kart = await screen.findByRole('table', { name: 'İzin kayıtları' });
+    expect(within(kart).getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(within(kart).queryByRole('columnheader', { name: /Onaylayan/ })).toBeNull();
+    localStorage.clear();
+  });
 });

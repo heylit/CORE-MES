@@ -127,7 +127,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     const ayar = await listedeki();
     assert.deepEqual(ayar, {
       anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama,
-      tur: 'boolean', deger: VARSAYILAN,
+      tur: 'boolean', deger: VARSAYILAN, varsayilan: VARSAYILAN,
     });
     assert.equal(await disaridanOku(), VARSAYILAN);
     assert.deepEqual(await satirlar(), []);
@@ -225,6 +225,21 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal((await degisiklikKayitlari()).length, onceki + 1);
   });
 
+  test('5366: her ayarın satırında koddaki varsayılan durur; yazmak onu değiştirmez, yazma cevabı da taşır', async () => {
+    const hepsi = async () => new Map(((await listele()).json() as AyarlarCevabi).ayarlar.map((a) => [a.anahtar, a]));
+    const once = await hepsi();
+    assert.deepEqual([...once.keys()].sort(), Object.keys(AYAR_TANIMLARI).sort());
+    // Dokunulmamış kurulumda hiçbir ayar değiştirilmiş görünmez.
+    for (const [anahtar, ayar] of once) {
+      if (ayarAnahtariMi(anahtar)) assert.deepEqual([ayar.varsayilan, ayar.deger], [varsayilanDeger(anahtar), varsayilanDeger(anahtar)], anahtar);
+    }
+    const cevap = await degistir(!VARSAYILAN);
+    assert.equal(cevap.statusCode, 200, cevap.body);
+    assert.equal((cevap.json() as { varsayilan?: unknown }).varsayilan, VARSAYILAN);
+    const sonra = (await hepsi()).get(DORT_GOZ);
+    assert.deepEqual([sonra?.deger, sonra?.varsayilan], [!VARSAYILAN, VARSAYILAN]);
+  });
+
   test('saklanan değer tanımın türüne uymuyorsa okuma varsayılana dönmez: dış okuma hata verir, liste o ayarı değersiz ve işaretli verir', async () => {
     await vt().sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '"kapali"', $2)`, [DORT_GOZ, yoneticiId]);
     // Kullanıcının düzeltebileceği bir hata değildir: uygulama hatası olarak değil, beklenmeyen hata olarak çıkar.
@@ -236,7 +251,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(ayarlar.length, Object.keys(AYAR_TANIMLARI).length);
     assert.deepEqual(ayarlar.find((a) => a.anahtar === DORT_GOZ), {
       anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama,
-      gecersiz: true, tur: 'boolean', deger: null,
+      gecersiz: true, tur: 'boolean', deger: null, varsayilan: VARSAYILAN,
     });
     for (const ayar of ayarlar.filter((a) => a.anahtar !== DORT_GOZ)) {
       assert.equal(ayar.gecersiz, undefined, ayar.anahtar);
@@ -248,7 +263,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     await vt().sorgu(`UPDATE ayar SET deger = 'false' WHERE anahtar = $1`, [DORT_GOZ]);
     assert.equal(await disaridanOku(), false);
     assert.deepEqual(await listedeki(), {
-      anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama, tur: 'boolean', deger: false,
+      anahtar: DORT_GOZ, baslik: AYAR_TANIMLARI[DORT_GOZ].baslik, aciklama: AYAR_TANIMLARI[DORT_GOZ].aciklama, tur: 'boolean', deger: false, varsayilan: VARSAYILAN,
     });
   });
 
@@ -281,9 +296,9 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'uretim-emirleri.terminal-kartsiz-baslatma')), 'gec', '4706: ayar satırı yokken Uyarır');
     const red = await degistir('bolme-kat-goz', yonetici, 'atolye.raf-kodlama');
     assert.equal(red.statusCode, 422, red.body);
-    assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Modül ayarları > Stok ekranından/);
+    assert.match((red.json() as { mesaj: string }).mesaj, /Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita ekranından/);
     assert.equal(await vt().tx((db) => sistemAyariOku(db, 'atolye.raf-kodlama')), 'duz-sayi');
-    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Sistem Ayarları > Modül ayarları > Stok');
+    assert.equal((await listedeki('atolye.raf-kodlama'))?.degistirenEkran, 'Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita');
     // Bayraksız her ayar genel uçtan yazılır (tanımın varsayılanı: değer değişmez, satır açılmaz).
     for (const anahtar of Object.keys(AYAR_TANIMLARI).filter((a) => !bayrakli.includes(a))) {
       if (!ayarAnahtariMi(anahtar)) continue;
@@ -810,7 +825,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
   });
 
   describe('hareket dili ve açılış', () => {
-    const HEPSI_ACIK = { 'grafik-hareket': true, 'deger-balonu': true, dalga: true, 'gantt-yardim': true, 'gantt-kayma': true, 'durdur-basili': true, 'pencere-kayma': true, 'pencere-cekme': true, 'sekme-cizgi': true, 'menu-gecis': true, 'bildirim-kayma': true, 'hizli-artis': true, 'satir-kaydirma': true, 'tablo-iskelet': true, 'kopyala': true, 'canli-vurgu': true, 'yukleme-cizgisi': true, 'hata-odagi': true, 'toplu-islem': true, 'kisayol-yardimi': true, 'kaydedildi': true, 'yapiskan-baslik': true, 'takilma-korumasi': true };
+    const HEPSI_ACIK = { 'grafik-hareket': true, 'deger-balonu': true, dalga: true, 'pencere-kayma': true, 'pencere-cekme': true, 'sekme-cizgi': true, 'menu-gecis': true, 'bildirim-kayma': true, 'tablo-iskelet': true, 'kopyala': true, 'canli-vurgu': true, 'yukleme-cizgisi': true, 'hata-odagi': true, 'toplu-islem': true, 'kisayol-yardimi': true, 'kaydedildi': true, 'yapiskan-baslik': true, 'takilma-korumasi': true };
     const oku = (cerez: string | null = yonetici) => istek(cerez, 'GET', '/gorunum');
 
     test('her oturum varsayılanı okur; oturumsuz 401; yalnız ayar yazan değiştirir; listede olmayan değer reddedilir', async () => {
@@ -837,11 +852,24 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
       // Kart 2086: etkiler tek tek kapanır; boolean dışı değer reddedilir.
       for (const kotu of ['', 'acik', 1, null]) assert.equal((await degistir(kotu, yonetici, 'kabuk.etki-dalga')).statusCode, 400, String(kotu));
       assert.equal((await degistir(false, yonetici, 'kabuk.etki-dalga')).statusCode, 200);
-      assert.equal((await degistir(false, yonetici, 'kabuk.etki-durdur-basili')).statusCode, 200);
-      assert.equal((await degistir(false, yonetici, 'kabuk.etki-satir-kaydirma')).statusCode, 200);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-toplu-islem')).statusCode, 200);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-takilma-korumasi')).statusCode, 200);
       for (const { rol, cerez } of bayraksizlar) {
-        assert.deepEqual((await oku(cerez)).json(), { hareket: 'ultra', acilis: 'rastgele', acilisSuresi: 3.5, gecisHizi: 'yavas', etkiler: { ...HEPSI_ACIK, dalga: false, 'durdur-basili': false, 'satir-kaydirma': false } }, rol.ad);
+        assert.deepEqual((await oku(cerez)).json(), { hareket: 'ultra', acilis: 'rastgele', acilisSuresi: 3.5, gecisHizi: 'yavas', etkiler: { ...HEPSI_ACIK, dalga: false, 'toplu-islem': false, 'takilma-korumasi': false } }, rol.ad);
       }
+    });
+
+    test('5367: kalkan beş etkinin kayıtlı satırı okumayı bozmaz; açık kalmış eski sekmenin yazısı yenileme ister, öteki anahtar kaydolur', async () => {
+      for (const ad of ['gantt-yardim', 'gantt-kayma', 'durdur-basili', 'hizli-artis', 'satir-kaydirma']) {
+        await vt().sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, 'false', $2)", [`kabuk.etki-${ad}`, yoneticiId]);
+        const ret = await degistir(true, yonetici, `kabuk.etki-${ad}`);
+        assert.equal(ret.statusCode, 404, ad);
+        assert.match((ret.json() as { mesaj: string }).mesaj, /Sayfayı yenileyin/);
+      }
+      assert.deepEqual((await oku()).json().etkiler, HEPSI_ACIK);
+      assert.equal((await degistir(false, yonetici, 'kabuk.etki-kopyala')).statusCode, 200);
+      assert.deepEqual((await oku()).json().etkiler, { ...HEPSI_ACIK, kopyala: false });
+      assert.equal((await istek(yonetici, 'GET', '/ayarlar')).statusCode, 200);
     });
   });
 });

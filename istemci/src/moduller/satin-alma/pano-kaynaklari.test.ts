@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SatinAlmaOzetiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { akisSatirlari, anaSayfaKaynaklari, malKabulKalemi, onayKalemi, satinAlmaKalemleri, tedarikOlculeri } from './pano-kaynaklari.tsx';
+import { akisSatirlari, anaSayfaKaynaklari, malKabulKalemi, onayKalemi, planlamaOnayiKalemi, satinAlmaKalemleri, tedarikOlculeri } from './pano-kaynaklari.tsx';
 
 const BOS: SatinAlmaOzetiCevabi = {
   onayBekleyen: null, acikTalep: null, teslimBekleyenSatir: null, acikSiparis: null, acikSiparisTutari: null, gecikenTeslim: null,
@@ -30,6 +30,13 @@ describe('satın alma rol panosu kaynakları (4594 D3)', () => {
   it('onay başkasını bekletir ve Onaylar sayfasına; mal kabul depoyu stok mal kabule götürür', () => {
     expect(onayKalemi(DOLU).map((x) => [x.aciliyet, x.yol])).toEqual([['bekliyor', '/satin-alma/onaylar']]);
     expect(malKabulKalemi(DOLU).map((x) => x.yol)).toEqual(['/stok/mal-kabul']);
+  });
+
+  it('5450: 1. onay bekleyen sayısı yalnız geldiğinde kalem yazar ve onay bekleyen taleplere götürür', () => {
+    expect([planlamaOnayiKalemi(BOS), planlamaOnayiKalemi({ ...BOS, planlamaBekleyen: null }), planlamaOnayiKalemi({ ...BOS, planlamaBekleyen: 0 })]).toEqual([[], [], []]);
+    expect(planlamaOnayiKalemi({ ...BOS, planlamaBekleyen: 3 }).map((x) => [x.baslik, x.aciliyet, x.yol, x.adet]))
+      .toEqual([['3 satın alma talebi 1. onayınızı bekliyor', 'bekliyor', '/satin-alma/talepler?durum=talep-onayi', 3]]);
+    expect(anaSayfaKaynaklari.find((k) => k.anahtar === 'satin-alma-planlama-onayi-is')?.islem).toBe('satin-alma.planlama-onayi');
   });
 
   it('halkalar görülemeyen sayıyı boş bırakır; akış görülemeyen adımı yazmaz', () => {

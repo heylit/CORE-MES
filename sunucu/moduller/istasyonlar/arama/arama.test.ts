@@ -69,12 +69,14 @@ describe('istasyonlar genel arama ucu (kart #1221, gerçek PostgreSQL)', () => {
     assert.deepEqual((genel.govde as { sonuclar: { tur: string; baslik: string }[] }).sonuclar.map((s) => [s.tur, s.baslik]), [['istasyon', 'ARS-1 Arama Torna']]);
   });
 
-  test('istasyon ve makine kodda ya da adda aranır; kodu tam tutan önce, sonuç kaydın bölümünü açar', async () => {
+  const kimlik = async (tablo: 'istasyon' | 'makine', kod: string) => (await vt().tek<{ id: number }>(`SELECT id FROM ${tablo} WHERE kod = $1`, [kod]))!.id;
+
+  test('istasyon ve makine kodda ya da adda aranır; kodu tam tutan önce, sonuç Tesis tablosunda kaydın kendisini gösterir', async () => {
     const c = await istek(yonetici, 'GET', '/istasyonlar/ara?q=ARS-2');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual((c.govde as KayitAramaCevabi).sonuclar.map((s) => [s.baslik, s.aciklama, s.yol]), [['ARS-2 Arama Freze', 'İstasyon', '/istasyonlar/is-merkezleri']]);
+    assert.deepEqual((c.govde as KayitAramaCevabi).sonuclar.map((s) => [s.baslik, s.aciklama, s.yol]), [['ARS-2 Arama Freze', 'İstasyon', `/istasyonlar?istasyon=${String(await kimlik('istasyon', 'ARS-2'))}`]]);
     const hepsi = (await istek(yonetici, 'GET', '/istasyonlar/ara?q=arm-1')).govde as KayitAramaCevabi;
-    assert.deepEqual(hepsi.sonuclar.map((s) => [s.baslik, s.aciklama, s.yol]), [['ARM-1 Arama Makinesi', 'Makine · pasif', '/istasyonlar/makineler']]);
+    assert.deepEqual(hepsi.sonuclar.map((s) => [s.baslik, s.aciklama, s.yol]), [['ARM-1 Arama Makinesi', 'Makine · pasif', `/istasyonlar?makine=${String(await kimlik('makine', 'ARM-1'))}`]]);
     const ad = (await istek(yonetici, 'GET', '/istasyonlar/ara?q=arama')).govde as KayitAramaCevabi;
     assert.deepEqual(ad.sonuclar.map((s) => s.baslik), ['ARS-1 Arama Torna', 'ARS-2 Arama Freze', 'ARM-1 Arama Makinesi']);
   });

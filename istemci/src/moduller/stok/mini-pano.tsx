@@ -6,17 +6,15 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
-// Stok mini panosu: depo ve sevk işleri sıfıra inmesi gereken sayılardır; tıklanınca ana pencerede o liste açılır.
+// Stok işleri widget'ı: depo ve sevk işleri sıfıra inmesi gereken sayılardır; tıklanınca ana pencerede o liste açılır.
 // Kabuk bu dosyayı açılışta yükler: stok ekranlarının ortak dosyaları (ortak.tsx, depo-sevk.ts) ithal edilmez, sorgu anahtarları aynıdır.
 // Sayılar yalnız var olan uçlardan gelir (iş kutusu, depo sevk); yetkisi olmayana uç null döner ya da çağrılmaz, "—" görünür.
-const YENILEME_MS = 60_000;
 const SURE = { zamanAsimiMs: 15_000 };
 
 interface StokPanoVerisi {
   // undefined: yükleniyor; null: yetki ya da veri yok.
   kutu: IsKutusuCevabi | null | undefined;
   sevk: readonly DepoSevkSatiri[] | null | undefined;
-  guncelleme: number | undefined;
 }
 
 function useStokPanoVerisi(): StokPanoVerisi {
@@ -25,8 +23,6 @@ function useStokPanoVerisi(): StokPanoVerisi {
   const k = useQuery({
     queryKey: anahtarlar.isKutusu,
     queryFn: () => api.get<IsKutusuCevabi>('/stok/is-kutusu', SURE),
-    refetchInterval: YENILEME_MS,
-    refetchIntervalInBackground: true,
   });
   // Depo sevk ekranıyla aynı anahtar: liste orada açıksa tek istek.
   const s = useQuery({
@@ -34,13 +30,10 @@ function useStokPanoVerisi(): StokPanoVerisi {
     queryFn: () => api.get<DepoSevkCevabi>('/stok/depo-sevk', SURE),
     enabled: sevkYetkisi,
     select: (c) => c.satirlar,
-    refetchInterval: YENILEME_MS,
-    refetchIntervalInBackground: true,
   });
   return {
     kutu: k.isError ? null : k.data,
     sevk: !sevkYetkisi || s.isError ? null : s.data,
-    guncelleme: Math.max(k.dataUpdatedAt, s.dataUpdatedAt) || undefined,
   };
 }
 
@@ -72,7 +65,7 @@ const duzeltilecek = (k: StokPanoVerisi['kutu']) =>
   k === undefined || k === null ? k : toplam(k.eksiBakiye, k.defterFarki ?? null, k.isStokFarki ?? null, k.logoHatasi);
 
 function SevkeCikacak({ v }: { v: StokPanoVerisi }) {
-  return <MiniPanoKutucugu baslik="Sevke çıkacak" simge="truck" sayi={sevkSayisi(v.sevk, 'cikis')} altMetin={enEskiMetni(v.sevk, 'cikis', 'son çıkış bekliyor')} ton="uyari" yol="/stok/depo-sevk" />;
+  return <MiniPanoKutucugu baslik="Sevke çıkacak" simge="truck" sayi={sevkSayisi(v.sevk, 'cikis')} altMetin={enEskiMetni(v.sevk, 'cikis', 'gönderilmeyi bekliyor')} ton="uyari" yol="/stok/depo-sevk" />;
 }
 function GelenKabul({ v }: { v: StokPanoVerisi }) {
   return <MiniPanoKutucugu baslik="Gelen sevk" simge="down" sayi={sevkSayisi(v.sevk, 'kabul')} altMetin={enEskiMetni(v.sevk, 'kabul', 'kabul bekliyor')} yol="/stok/depo-sevk" />;
@@ -94,7 +87,7 @@ function Duzeltilecek({ v }: { v: StokPanoVerisi }) {
 export function StokPanosu() {
   const v = useStokPanoVerisi();
   return (
-    <MiniPanoIzgarasi guncelleme={v.guncelleme}>
+    <MiniPanoIzgarasi>
       <Duzeltilecek v={v} />
       <SevkeCikacak v={v} />
       <IstekTeslim v={v} />
@@ -108,5 +101,5 @@ export function StokPanosu() {
 export const miniPanolar: readonly MiniPano[] = [{
   anahtar: 'stok', sira: 110, baslik: 'Stok ve sevk', simge: 'box',
   islem: 'sayfa.stok', veya: ['stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.toplama'],
-  ekran: StokPanosu,
+  masaustu: 'evet', ekran: StokPanosu,
 }];

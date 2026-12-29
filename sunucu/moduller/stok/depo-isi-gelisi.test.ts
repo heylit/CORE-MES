@@ -181,9 +181,10 @@ describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
     const [k1, k2] = [await kalemAc(biten, null), await kalemAc(birakilan, AN(10))];
     assert.notEqual(k1, biten); assert.notEqual(k2, birakilan);
     const c = await kaynaktan('urun-sevki');
-    const satir = (e: number): IsSatiri | undefined => c.satirlar.find((x) => x.emir?.id === e);
-    assert.deepEqual(an(satir(biten)), { zaman: AN(9), kimden: 'Deneme Operatör' });
-    assert.deepEqual(an(satir(birakilan)), { zaman: AN(10), kimden: 'Deneme Gönderen' });
+    assert.deepEqual(an(c.satirlar.find((x) => x.emir?.id === biten)), { zaman: AN(9), kimden: 'Deneme Operatör' });
+    // 5416: bırakılan kalem araç beklerken de gönderim listesindedir.
+    assert.equal(c.satirlar.some((x) => x.emir?.id === birakilan), false);
+    assert.deepEqual(an((await kaynaktan('sevk')).satirlar.find((x) => x.emir?.id === birakilan)), { zaman: AN(10), kimden: 'Deneme Gönderen' });
     await s.sorgu('DELETE FROM sevkiyat_bekleyen WHERE id = ANY($1::int[])', [[k1, k2]]);
   });
 

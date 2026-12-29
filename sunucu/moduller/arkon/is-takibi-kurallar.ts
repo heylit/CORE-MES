@@ -16,10 +16,11 @@ export const adimDurumu = (durum: 'bekliyor' | 'calisiyor' | 'tamam', calisma: '
 export const kalanAdet = (hedef: number, tuketim: number): number => Math.max(0, hedef - tuketim);
 
 // Miktarın kaç parçaya yettiği; ondalık bölmenin yuvarlaması tam sayıyı bir eksik göstermez.
-const yeterAdet = (miktar: number, birAdet: number): number => Math.max(0, Math.floor(miktar / birAdet + 1e-9));
+// İşlenmiş parça stokta üç ondalıktır, payı bölünürken aşağı da yuvarlanır (25 parça 0,437 çubuk): binde bire kadar eksiği tam parçadır.
+const yeterAdet = (miktar: number, birAdet: number, tasinan: boolean): number => Math.max(0, Math.floor(miktar / birAdet + (tasinan ? Math.min(0.49, Math.max(1e-9, 0.0011 / birAdet)) : 1e-9)));
 const miktarMetni = (n: number): string => n.toFixed(3);
 export interface TakipGirdisi {
-  malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string; istasyonda: string; emreVerilen?: string | undefined; tasinan: boolean;
+  malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string; gereken: string; istasyonda: string; emreVerilen?: string | undefined; tasinan: boolean;
   istek: { id: number; no: string; durum: string } | null;
   yerler: readonly { konum: string; miktar: string; istasyonId: number | null; buEmrin: boolean }[];
 }
@@ -41,7 +42,8 @@ export function malzemeOzeti(g: {
     const elde = Number(x.istasyonda) + Number(x.emreVerilen ?? '0');
     const gelecek = (yolda?.miktar ?? 0) + bekleyen.reduce((t, y) => t + Number(y.miktar), 0);
     const bir = Number(x.birAdet);
-    const yeter = (miktar: number): number | null => (bir > 0 ? yeterAdet(miktar, bir) : null);
+    // Kalan işin miktarı toplamdan bir kez yuvarlanır; hepsi varsa bir adetliğe bölmek birkaç parça eksik gösterirdi.
+    const yeter = (miktar: number): number | null => (bir > 0 ? Math.max(miktar + 1e-9 >= Number(x.gereken) ? g.kalan : 0, yeterAdet(miktar, bir, x.tasinan)) : null);
     return { x, elde, gelecek, eldeAdet: yeter(elde), toplamAdet: yeter(elde + gelecek) };
   });
   const enAz = (s: (number | null)[]): number | null => { const v = s.filter((n): n is number => n !== null); return v.length === 0 ? null : Math.min(...v); };
@@ -63,10 +65,11 @@ export function malzemeOzeti(g: {
 }
 
 // Malzemesi bilinmeyen (yetki yok, girdi yok, okunamadı) iş malzeme bekliyor sayılmaz: bilinmeyen eksik diye gösterilmez.
-export const takipSutunu = (g: { calisiyor: boolean; baslatilabilir: boolean; malzeme: Pick<TakipMalzemesi, 'elde'> | null; kalan: number }): TakipSutunu => {
+export const takipSutunu = (g: { calisiyor: boolean; baslatilabilir: boolean; malzeme: Pick<TakipMalzemesi, 'elde'> | null; kalan: number; gonderilmedi?: boolean }): TakipSutunu => {
   if (g.calisiyor) return 'simdi';
   if (!g.baslatilabilir) return 'onceki';
-  return g.malzeme !== null && g.malzeme.elde === 0 && g.kalan > 0 ? 'malzeme' : 'baslayabilir';
+  if (g.malzeme !== null && g.malzeme.elde === 0 && g.kalan > 0) return 'malzeme';
+  return g.gonderilmedi === true ? 'gonderilmedi' : 'baslayabilir';
 };
 
 // Kartın düğmeleri; ilki ana düğmedir. İşi açma yalnız kendi işimde ve terminali açabilene, malzeme düğmeleri kendi istasyonumda ve malzeme
@@ -85,10 +88,14 @@ export function takipEylemleri(g: {
   return l;
 }
 
-// İstasyondan çıkan teslim üretilmiş parça mı: emrin ürünü ya da rota statülü (işlenmiş) ve adetle sayılan parça. Statüsüz başka malzeme
-// işlenmeden geri verilen girdi olabilir, adetle sayılmayan parçanın adedi bilinmez.
-export const uretilenParcaMi = (t: { malzemeId: number; statulu: boolean; birim: string | null }, urunMalzemeId: number | undefined): boolean =>
-  t.malzemeId === urunMalzemeId || (t.statulu && t.birim?.trim().toLocaleLowerCase('tr') === 'adet');
+export const adetleMi = (birim: string | null): boolean => birim?.trim().toLocaleLowerCase('tr') === 'adet';
+// İstasyondan çıkan teslimin kaç parça olduğu: emrin ürünü ya da rota statülü (işlenmiş) ve adetle izlenen malzeme. Adetle izlenen çubuktan
+// çok parça çıkar, 1,75 çubuk 100 parçadır; birAdet bir parçanın stoktaki miktarıdır. Statüsüz başka malzeme işlenmeden geri verilen girdi
+// olabilir, adetle izlenmeyenin ve bir parçalığı bilinmeyenin adedi bilinmez: null.
+export function cikanParca(t: { malzemeId: number; statuId: number | null; miktar: string; birim: string | null; birAdet: number | undefined }, urunMalzemeId: number | undefined): number | null {
+  if (t.malzemeId === urunMalzemeId) return Math.round(Number(t.miktar));
+  return t.statuId === null || !adetleMi(t.birim) || t.birAdet === undefined ? null : Math.round(Number(t.miktar) / t.birAdet);
+}
 
 // Adımların çıkanı (sonraki yere verilen). Teslim istasyon düzeyinde yazılır: aynı istasyonda birden çok adım varsa rota sırasıyla, bitenini
 // aşmadan paylaşılır. Parçası istasyondan ayrılmayan adımda (sonraki adımı aynı istasyonda) ve fason adımda null. Sonraki adım fasonsa oraya
@@ -108,11 +115,11 @@ export function adimCikanlari(adimlar: readonly CikanAdimi[], teslim: ReadonlyMa
 }
 
 // Girene sayılan eldeki parça (4704 kart ekranıyla aynı): önceki adımdan gelen; ilk adımda işin ana malzemesi (ilk girdi). Yan malzemenin
-// eksiği gireni düşürmez. Okunamayan ya da girdisi olmayan işte null.
-export function girenElde(m: Pick<TakipMalzemesi, 'satirlar'> | null): number | null {
+// eksiği gireni düşürmez. Okunamayan ya da girdisi olmayan işte null. Bütün girdiler kalan işe yetiyorsa o da yetiyordur.
+export function girenElde(m: Pick<TakipMalzemesi, 'satirlar' | 'elde'> | null, kalan = 0): number | null {
   const tasinan = m?.satirlar.filter((x) => x.tasinan) ?? [];
-  const adetler = (tasinan.length > 0 ? tasinan : m?.satirlar.slice(0, 1) ?? []).filter((x) => Number(x.birAdet) > 0).map((x) => yeterAdet(Number(x.elde), Number(x.birAdet)));
-  return adetler.length === 0 ? null : Math.min(...adetler);
+  const adetler = (tasinan.length > 0 ? tasinan : m?.satirlar.slice(0, 1) ?? []).filter((x) => Number(x.birAdet) > 0).map((x) => yeterAdet(Number(x.elde), Number(x.birAdet), x.tasinan));
+  return adetler.length === 0 ? null : Math.max(m !== null && m.elde !== null && m.elde >= kalan ? kalan : 0, Math.min(...adetler));
 }
 
 // Giren = Biten + Hatalı + en az(Elde, kalan). Kalanı olmayan ya da biten adımda eldekine bakılmaz; elde bilinmiyorsa null.

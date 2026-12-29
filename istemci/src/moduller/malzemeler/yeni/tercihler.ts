@@ -71,8 +71,30 @@ const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 // 4350: katalogda varsayılan gizli sütunlar; "Sütun düzenini sıfırla" bunlara döner.
 // 4520 a: varsayılan görünen Kod, Malzeme adı, Onay, Kalite, Form, Ölçü; 1280'de menü açıkken yatay kaymadan sığar.
 export const VARSAYILAN_GIZLI: readonly string[] = [
-  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form',
+  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form', 'depoda',
 ];
+// Kayıtlı tercih yalnız gizlenenleri yazar; tercih kaydedildikten sonra eklenen sütunun adı orada geçmez ve kendiliğinden açılırdı. Kişinin
+// açtığı böyle sütun `+anahtar` ile saklanır, işareti olmayan kapalı kalır. "Boşta" yalnız "Elde" (`stok`) gizliyken böyledir.
+const SONRADAN: readonly { anahtar: string; ilkGizli: (l: readonly string[]) => boolean }[] = [
+  { anahtar: 'bosta', ilkGizli: (l) => l.includes('stok') },
+  { anahtar: 'depoda', ilkGizli: () => true },
+];
+const isareti = (anahtar: string): string => `+${anahtar}`;
+export function gizliCoz(l: readonly string[]): string[] {
+  const eklenen = SONRADAN.filter((s) => s.ilkGizli(l) && !l.includes(s.anahtar) && !l.includes(isareti(s.anahtar)));
+  return [...l, ...eklenen.map((s) => s.anahtar)];
+}
+export function gizliDegistir(l: readonly string[], anahtar: string, gizle: boolean): string[] {
+  const kalan = gizliCoz(l).filter((a) => a !== anahtar && !a.startsWith('+'));
+  const y = gizle ? [...kalan, anahtar] : kalan;
+  return [...y, ...SONRADAN.filter((s) => s.ilkGizli(y) && !y.includes(s.anahtar)).map((s) => isareti(s.anahtar))];
+}
+// Kaydedilmiş sütun sırasında olmayan sütun tablonun sonuna düşer; miktar sütunları kişinin "Elde"yi koyduğu yerin yanında açılır.
+export function miktarlariYerlestir(sira: readonly string[]): readonly string[] {
+  const eksik = ['bosta', 'depoda'].filter((a) => !sira.includes(a));
+  const i = Math.max(sira.indexOf('stok'), sira.indexOf('bosta'));
+  return !sira.includes('stok') || eksik.length === 0 ? sira : [...sira.slice(0, i + 1), ...eksik, ...sira.slice(i + 1)];
+}
 // 4715: tür sekmesinin sütun tercihi o türe özeldir; kaydı olmayan türde sekmenin kendi sütunları görünür.
 const turGizliMi = (v: unknown): v is Record<string, string[]> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(metinListesiMi);
 export const useTurGizliSutunlari = () => useKalici<Record<string, string[]>>(ANAHTAR.turSutunlari, turGizliMi, {});

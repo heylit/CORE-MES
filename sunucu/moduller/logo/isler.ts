@@ -297,7 +297,8 @@ export const siraliYardimciSurumu = (kopru: KopruIstemcisi) => sirali(() => yard
 export const siraliOturumDene = (kopru: KopruIstemcisi) => sirali(() => oturumuDene(kopru));
 
 // 2118: cari arama kullanıcı isteğiyle gelir; köprüye zamanlanmış işlerle aynı sıradan gider (tek oturum). Uç transaction dışında çağırır.
-export const logodaCariAra = (vt: TxAcan, metin: string): Promise<CariOkumasi<LogoCari[]>> => sirali(() => logoCariAra(vt, ortamKoprusu, metin));
+// 5360: önbellek ve kişi sınırı sıradan önce bakılır; yalnız Logo'ya giden istek sıraya girer.
+export const logodaCariAra = (vt: TxAcan, kisiId: number, metin: string) => logoCariAra(vt, ortamKoprusu, kisiId, metin, Date.now, sirali);
 // 3080 a: Logo geçişinde tek kart araması; cari aramasıyla aynı sıradan gider. Uç transaction dışında çağırır.
 // 4463: önbellek ve kişi sınırı sıradan önce bakılır; yalnız Logo'ya giden istek köprünün sırasına girer.
 export const logodaMalzemeAra = (vt: TxAcan, kisiId: number, metin: string) =>

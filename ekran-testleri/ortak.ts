@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { test as temel, expect } from '@playwright/test';
-import type { Frame, Locator, Page } from '@playwright/test';
+import { test as temel, expect, request } from '@playwright/test';
+import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap, OturumHesabi } from './hesaplar.ts';
 import { ADRES, YALITIM, tesisAc } from './yalitim.ts';
@@ -83,6 +83,17 @@ type IsciFixture = { tesis: Tesis | null };
 // Karantinadaki ekran testi (araclar/karantina.ts, 3849 a) koşmadan atlanır; raporda atlanan olarak kartıyla görünür.
 const karantinadakiler = gecerliKarantina().filter((s) => s.dosya.startsWith('ekran-testleri/'));
 
+// Playwright'ın istek havuzu boşta soketi süresiz tutar, sunucu 5 sn sonra kapatır: kapanan sokete giden ilk istek ECONNRESET alır.
+// Sunucu o isteği okumadan kapattığından yeniden göndermek güvenlidir; tarayıcı da aynısını yapar. get/post/put/... fetch'e iner.
+// Havuz bütün bağlamlarda ortaktır: testin ikinci hesap için kendi açtığı bağlam da (browser.newContext, request.newContext) aynı yoldan geçer.
+function kopaniYenile<T extends APIRequestContext>(istek: T): T {
+  const ozgun = istek.fetch.bind(istek);
+  istek.fetch = (adres, secenek) => ozgun(adres, { maxRetries: 2, ...secenek });
+  return istek;
+}
+const istekAc = request.newContext.bind(request);
+request.newContext = async (secenek) => kopaniYenile(await istekAc(secenek));
+
 export const test = temel.extend<TestFixture, IsciFixture>({
   // Yalıtım açıkken (yalitim.ts) işçi kendi sunucusunu açar ve her test temiz kopyayla başlar; kapalıyken ikisi de boştur.
   tesis: [async ({}, kullan) => {
@@ -96,6 +107,12 @@ export const test = temel.extend<TestFixture, IsciFixture>({
     bilgi.skip(satir !== null, satir === null ? undefined : `karantina, kart ${satir.kart}: ${satir.neden}`);
     await kullan(undefined);
   }, { auto: true }],
+  // Testin kendi `context`i de bu tarayıcıdan açılır.
+  browser: [async ({ browser }, kullan) => {
+    const ac = browser.newContext.bind(browser);
+    browser.newContext = async (secenek) => { const baglam = await ac(secenek); kopaniYenile(baglam.request); return baglam; };
+    await kullan(browser);
+  }, { scope: 'worker' }],
   hesap: ['ornek.yonetici', { option: true }],
   // Oturum oturum.kurulum.ts'de bir kez açılır; her test o hesabın çerezini alır.
   storageState: async ({ hesap }, kullan) => { await kullan(oturumDosyasi(hesap)); },
@@ -114,12 +131,24 @@ export const test = temel.extend<TestFixture, IsciFixture>({
         if (localStorage.getItem('coremes.kokpit-gorunum') === null) localStorage.setItem('coremes.kokpit-gorunum', JSON.stringify({ bakis: 'emir', kip: 'gantt' }));
       } catch { /* depo kapalıysa ekran yine açılır; örten pencereyi test görür */ }
     }, kisiId);
-    // Playwright'ın istek havuzu boşta soketi süresiz tutar, sunucu 5 sn sonra kapatır: kapanan sokete giden ilk istek ECONNRESET alır.
-    // Sunucu o isteği okumadan kapattığından yeniden göndermek güvenlidir; tarayıcı da aynısını yapar. get/post/put/... fetch'e iner.
-    const istek = context.request;
-    const ozgun = istek.fetch.bind(istek);
-    istek.fetch = (adres, secenek) => ozgun(adres, { maxRetries: 2, ...secenek });
     await kullan(context);
+  },
+  // Araya giren testin `route.fetch`'i de aynı havuzdandır, kopaniYenile'deki neden onda da geçerlidir.
+  page: async ({ page }, kullan) => {
+    const ozgun = page.route.bind(page);
+    let testBitti = false;
+    page.route = (adres, isle, secenek) => ozgun(adres, async (yol, istek) => {
+      const al = yol.fetch.bind(yol);
+      yol.fetch = (s) => al({ maxRetries: 2, ...s });
+      try {
+        await isle(yol, istek);
+      } catch (hata) {
+        // Test bitince sayfa kapanır, yoldaki isteğin işleyicisi yarıda kalır: sonuç o ana kadar belli olmuştur. İşleyicinin düşen `expect`'i yutulmaz.
+        if (!testBitti || (hata as { matcherResult?: unknown } | null)?.matcherResult !== undefined) throw hata;
+      }
+    }, secenek);
+    await kullan(page);
+    testBitti = true;
   },
   ag: async ({ page }, kullan) => {
     const ag: Ag = {
@@ -183,6 +212,16 @@ export async function kutusundanTasanlar(page: Page, secici: string): Promise<st
     .map((e) => `${e.className}: ${(e.textContent ?? '').trim().slice(0, 40)}`), secici);
 }
 
+// Yazıları birbirinin üstüne binen ya da `kap`tan taşan öğeler; kutu değil, yazının kendi yeri ölçülür.
+export async function binenYazilar(page: Page, kap: string, secici: string): Promise<string[]> {
+  return page.evaluate(([k, s]) => {
+    const dis = document.querySelector(k)!.getBoundingClientRect();
+    const l = [...document.querySelectorAll(`${k} :is(${s})`)].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return { ad: (e.textContent ?? '').trim(), y: r.getBoundingClientRect() }; }).filter((x) => x.y.width > 0);
+    const biner = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
+    return [...l.filter((x) => x.y.right > dis.right + 1 || x.y.left < dis.left - 1).map((x) => `${x.ad} taşıyor`), ...l.flatMap((a, i) => l.slice(i + 1).filter((b) => biner(a.y, b.y)).map((b) => `${a.ad} / ${b.ad}`))];
+  }, [kap, secici] as const);
+}
+
 // Görünür başlıkların metni kesiliyor mu (üç nokta ya da gizlenen taşma): kesilenlerin metni döner.
 export async function kesilenBasliklar(page: Page | Frame): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll('h1, h2')]
@@ -215,4 +254,17 @@ export async function ustCubukCakisanlar(page: Page): Promise<string[]> {
 // 4870 T3b: genişte resim, işler, rota ve bildirim sağdaki panelde açılır. Paneli kapatan operatörde bunlar penceredir; pencereyi sınayan test böyle başlar.
 export async function panelKapali(page: Page): Promise<void> {
   await page.addInitScript(() => { localStorage.setItem('arkon:yanPanel', 'false'); });
+}
+
+// El okuyucusu: tuşlar 5 ms arayla. Terminal okuyucuyu insandan tuşların zaman damgasıyla ayırır (arası 60 ms'den kısa); page.keyboard her tuşta
+// tarayıcının cevabını bekler, yavaş makinede arası açılıp insan yazısı sayılırdı. Damga bu yüzden elle verilir.
+export async function okuyucuYaz(page: Page, kod: string): Promise<void> {
+  const oturum = await page.context().newCDPSession(page);
+  const bas = Date.now() / 1000;
+  for (const [n, key] of [...kod, 'Enter'].entries()) {
+    const tus = { key, timestamp: bas + n * 0.005, ...(key === 'Enter' ? { code: 'Enter', windowsVirtualKeyCode: 13 } : {}) };
+    await oturum.send('Input.dispatchKeyEvent', { type: 'keyDown', text: key === 'Enter' ? '\r' : key, ...tus });
+    await oturum.send('Input.dispatchKeyEvent', { type: 'keyUp', ...tus });
+  }
+  await oturum.detach();
 }

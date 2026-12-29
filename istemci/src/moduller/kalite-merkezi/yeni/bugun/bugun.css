@@ -48,7 +48,7 @@
 .tc-km1-gorev-metin small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-km1-gorev-eylem { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }
 
-/* Atölye modu (kabuk yazıyı ve düğmeleri büyütür): kısayollar ve iş satırları da büyür. */
+/* Büyük yazı (kabuk yazıyı ve düğmeleri büyütür): kısayollar ve iş satırları da büyür. */
 .tc-km-atolye .tc-km1-bugun .tc-km1-kisayol { min-height: calc(var(--dokunma-ana) * 2); padding: var(--b-5); }
 .tc-km-atolye .tc-km1-bugun .tc-km1-kisayol b { font-size: var(--yazi-xl); }
 .tc-km-atolye .tc-km1-bugun .tc-km1-gorev { padding: var(--b-4); }
@@ -104,9 +104,15 @@ button.tc-km1-olcu-satir:focus-visible { outline: var(--cizgi-orta) solid var(--
   .tc-km1-bugun { gap: var(--b-3); }
   .tc-km1-bugun > .tc-sbaslik { margin-bottom: 0; }
   .tc-km1-bugun > .tc-sbaslik > .tc-sbaslik-bas { display: flex; align-items: baseline; gap: var(--b-3); }
+  /* Sekme satırı varken sayfanın adı sekmede yazar: başlık ekran okuyucuda kalır, liste yukarıda başlar. Alınamayan kaynak varsa başlık uyarısıyla görünür. */
+  .tc-km-ust:has(> .tc-sekmeler) + .tc-km-govde > .tc-km1-bugun:not([data-eksik]) > .tc-sbaslik {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
   .tc-km:not(.tc-km-atolye) .tc-km1-kisayollar { gap: var(--b-2); }
   .tc-km:not(.tc-km-atolye) .tc-km1-kisayol { flex-direction: row; align-items: center; gap: var(--b-2); min-height: var(--dokunma); padding: 0 var(--b-3); font-size: var(--yazi-s); }
   .tc-km:not(.tc-km-atolye) .tc-km1-kisayol small { display: none; }
   .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge { align-items: center; padding-block: 0; }
   .tc-km:not(.tc-km-atolye) .tc-km1-serit-oge b { font-size: var(--yazi-l); }
 }
+/* Telefon ve tablette alt yazı kendi satırını alır; yanında kalırsa düğme dar ve uzun bir kutuya döner. */
+@media (max-width: 1023px) { .tc-pencere-alt > .tc-km1-panel-alt-metin { flex: 1 0 100%; } }

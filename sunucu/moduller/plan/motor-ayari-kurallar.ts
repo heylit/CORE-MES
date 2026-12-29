@@ -81,7 +81,13 @@ export function mesaiSaatiniCikar(calisma: unknown): unknown {
 }
 
 // Planlama kaydına yazılmayan ve ham okumada dönmeyen alanlar tek yerden (2601 a genel gider, 2728 a brüt, 2742 mesai saat değeri).
-export const saklanmayanAlanlariCikar = (calisma: unknown): unknown => mesaiSaatiniCikar(brutAlanlariniCikar(genelGiderAlanlariniCikar(calisma)));
+// 5388: üst emir bağı ve yerinde kalan adımlar her okumada emirlerden kurulur (motor/girdi.js cikarmaTazele).
+const cikarmaEkiniCikar = (calisma: unknown): unknown => {
+  if (calisma === null || typeof calisma !== 'object' || !('cikarmaEki' in calisma)) return calisma;
+  const { cikarmaEki: _, ...kalan } = calisma;
+  return kalan;
+};
+export const saklanmayanAlanlariCikar = (calisma: unknown): unknown => cikarmaEkiniCikar(mesaiSaatiniCikar(brutAlanlariniCikar(genelGiderAlanlariniCikar(calisma))));
 
 // 2747 (Güvenlik): planlama anahtarına yeni yazma yalnız json'dur; eski metin biçimli satır (geçmiş sürüm dahil) JSON metniyse ayrıştırılıp
 // aynı süzgeçten geçer ve yine metin olarak döner. JSON olmayan metin yapılı alan taşımaz, olduğu gibi kalır.

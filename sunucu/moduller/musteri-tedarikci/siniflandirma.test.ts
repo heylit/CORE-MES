@@ -297,6 +297,32 @@ describe('firma sınıflandırması (4466) (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5360 firma ve sınıflandırması tek işlemde: sürüm bir kez artar; sınıflandırma reddedilirse firma da yazılmaz', async () => {
+    const say = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM musteri_tedarikci_firma'))!.n;
+    const ekle = (ad: string, siniflandirma: unknown) =>
+      istek<FirmaCevabi & { alan?: string }>('yazan', 'POST', '/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci', siniflandirma });
+    const once = await say();
+    const bosFaaliyet = await ekle('Birlikte Deneme', { kategoriler: [{ tur: 'hizmet', kod: 'isil' }], sektorler: [], faaliyetTurleri: [] });
+    assert.equal(bosFaaliyet.durum, 400, JSON.stringify(bosFaaliyet.govde));
+    assert.equal(bosFaaliyet.govde.alan, 'faaliyetTurleri');
+    assert.equal((await ekle('Birlikte Deneme', { kategoriler: [{ tur: 'hizmet', kod: 'eski' }], sektorler: [], faaliyetTurleri: ['hizmet'] })).durum, 400);
+    assert.equal(await say(), once, 'reddedilen sınıflandırma firmayı da geri alır');
+    const c = await ekle('Birlikte Deneme', { kategoriler: [{ tur: 'hizmet', kod: 'isil' }], sektorler: ['savunma'], faaliyetTurleri: ['hizmet'] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const f = c.govde.firma;
+    const guncelle = (g: object) => istek<FirmaCevabi>('yazan', 'POST', `/musteri-tedarikci/firmalar/${f.id}/guncelle`, { ad: f.ad, tur: 'tedarikci', kod: f.kod, ...g });
+    const ret = await guncelle({ ad: 'Yazılmamalı', surum: f.surum, siniflandirma: { kategoriler: [], sektorler: ['yok-boyle'], faaliyetTurleri: ['hizmet'] } });
+    assert.equal(ret.durum, 400);
+    const g = await guncelle({ surum: f.surum, telefon: '000', siniflandirma: { kategoriler: [{ tur: 'sarf', kod: 'takim' }], sektorler: [], faaliyetTurleri: ['uretim'] } });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual([g.govde.firma.ad, g.govde.firma.surum], [f.ad, f.surum + 1]);
+    const s = (await oku('okuyan', f.id)).govde;
+    assert.deepEqual([s.kategoriler.map((k) => k.kod), s.sektorler, s.faaliyetTurleri], [['takim'], [], ['uretim']]);
+    const dokunmaz = await guncelle({ surum: f.surum + 1, telefon: '111' });
+    assert.equal(dokunmaz.durum, 200);
+    assert.deepEqual((await oku('okuyan', f.id)).govde.kategoriler.map((k) => k.kod), ['takim'], 'gönderilmezse kayıtlı sınıflandırma kalır');
+  });
+
   test('T20 disari: satın almaya yalnız tür|kod verir, boş listede boş döner', async () => {
     const f = await firmaKur();
     await kaydet('yazan', f.id, { kategoriler: [{ tur: 'hizmet', kod: 'isil', aciklama: 'gizli not' }], sektorler: [], surum: f.surum });

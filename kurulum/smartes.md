@@ -35,14 +35,25 @@ Değerler `.env` dosyasına (depoya girmez) ya da sunucu servisinin ortamına ya
 SmartES'teki üretim verisi silinmez, değiştirilmez. Yazılan yalnız: planlı iş emrinin açılması ve
 güncellenmesi, biten ya da iptal edilen işin SmartES'te kapatılması. Üretim emrindeki SmartES menüsünden, yalnız kişi isteyince,
 iş pasife alınır; CORE'un açtığı ve hiç üretimi olmayan iş yönetici isteğiyle silinir (ADR 0013).
+"SmartES: beklemedeki emrin işini pasife alma" ayarı açıksa beklemedeki emrin başlamamış işi de pasife alınır ve bekletme kalkınca açılır.
 
 ## İş emri gönderimi: elle ya da otomatik
 
 "SmartES: iş emri gönderimi" ayarı varsayılan `Elle`dir: yeni iş emri ve değişiklik, biri üretim emrindeki SmartES rozetinden ya da
-listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve iptal edilen iş iki kipte de kendiliğinden kapanır.
+listedeki "SmartES'e gitmeyen" süzgecinden Gönder demeden gitmez. Biten ve iptal edilen iş iki kipte de kendiliğinden kapanır. İleri tarihli ya da bir aydan eski planlı iş de kapanır; SmartES'te bulunamayanın nedeni adımın rozetinde yazar.
 
 - Sürüm kurulunca: gönderilmeyi bekleyen işler ve bekleyen değişiklikler artık kendiliğinden gitmez; "SmartES'e gitmeyen" süzgecinde durur, oradan topluca gönderilir. SmartES'te açık olan işler açık kalır.
+- Kurulum anında SmartES'te açık duran, CORE'da bitmiş, iptal ya da silinmiş eski işler kendiliğinden kapanmaz: SmartES > İş emri gönderimi'nde "SmartES'te açık kalan eski işler" bölümünde listelenir, seçilenler "SmartES'te kapat" ile kapanır (onar onar, birkaç turda). Kurulumdan sonra biten işler kendiliğinden kapanır; kurulumdan hemen önce bitip daha kapanmamış iş de listeye düşebilir.
 - `Otomatik`e dönünce: bekleyen bütün işler ve değişiklikler ilk turda (en geç 5 dakika) gider. Dönmeden önce o süzgece bakın.
+
+## Beklemedeki emir
+
+- Beklemedeki emrin başlamamış adımı iki kipte de gönderilmez. Bekletmeden önce verilmiş Gönder isteği bekletme kalkınca bugünkü değerle gider.
+- Gönderilmiş ama başlamamış işin SmartES'te de beklemesi bir ayardır ve kapalı gelir. Açmadan önce SmartES'e gönderilmiş bir deneme işini menüden pasife alın, sonra yeniden açın; SmartES iki seferde de doğru görünüyorsa ayarı açın. Bir günden uzun süredir açık çalışması olan bir iş varsa emrini bekletip işin SmartES'te açık kaldığına da bakın: CORE çalışan işi pasife almamalıdır. Birden çok makineli bir işle de deneyin: SmartES makine alanını birden çok değerle döndürürse CORE o işi yazmaz, "okunamayan alan: makine" nedeni görünür ve iş SmartES'te elle pasife alınır.
+- Ayar açılınca o an beklemede olan bütün emirlerin başlamamış işleri en geç 5 dakikada pasif olur. Kapatılırsa yeni iş pasife alınmaz; pasife alınmış olanlar bekletme kalkınca yine açılır.
+- Dokunulmayanlar: başlamış adım, SmartES'te çalışması süren iş, SmartES'ten elle eşlenen ya da alınan iş, kişinin kendisinin pasife aldığı iş.
+- SmartES bir işi pasife almaz ya da açmazsa nedeni rozetin yanında yazar ve sistem yeniden dener. Acele iş SmartES'ten elle açılır.
+- Eski sürüme dönmeden önce ayarı kapatın ve beklemedeki emirleri devam ettirip işlerin SmartES'te açıldığına bakın: eski sürüm bekletme için pasife alınmış işi kendiliğinden açmaz.
 
 ## Eşleme, pasife alma ve silme
 

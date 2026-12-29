@@ -23,6 +23,10 @@ export interface EslikSatiri {
 const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import', './araclar/kablolama-yukle.ts', '--test'];
 const GOC = /^sunucu\/gocler\/[^/]+\.sql$/;
 const UCLAR = /^sunucu\/moduller\/[a-z][a-z0-9-]*\/uclar\.ts$/;
+// Uç uclar.ts dışında da tanımlanır; tanım (uc({) içeren her modül dosyası uç taramalarını koşturur.
+const UC_TASIYAN = /^sunucu\/moduller\/[a-z][a-z0-9-]*\/(?:[^/]+\/)*[^/]+(?<!\.test)\.ts$/;
+const UC_TANIMI = /\buc\(\{/;
+const ROL_YAZAN = /\brol_islemi\b|\b(?:INTO|UPDATE|FROM)\s+rol\b/i;
 // Kodlu her dosya: sınır denetimi test dosyalarındaki ithali de denetler (kural a-m).
 const KOD = /^(?:sunucu|istemci|paylasilan|arkon|ekran-testleri|araclar)\/.+\.(?:ts|tsx|mts|js|mjs)$/;
 
@@ -50,7 +54,7 @@ export const ESLIK_TABLOSU: readonly EslikSatiri[] = [
     kod: 'yetki-matrisi-esligi',
     neden: 'rol x işlem satırı yazan göç beklenen matrisle aynı olmalı (araclar/yetki-matrisi.test.ts)',
     yol: GOC,
-    icerik: /\brol_islemi\b|\b(?:INTO|UPDATE|FROM)\s+rol\b/i,
+    icerik: ROL_YAZAN,
     hedef: 'araclar/yetki-matrisi.test.ts',
     argv: [...NODE_TEST, 'araclar/yetki-matrisi.test.ts'],
     vt: true,
@@ -68,12 +72,78 @@ export const ESLIK_TABLOSU: readonly EslikSatiri[] = [
   {
     kod: 'denetim-kapsami',
     neden: 'uç uclar.ts dışında da tanımlanır (ör. logo modülünün ek uç dosyaları); tanım içeren her modül dosyası aynı testi koşar',
-    yol: /^sunucu\/moduller\/[a-z][a-z0-9-]*\/(?:[^/]+\/)*[^/]+(?<!\.test)\.ts$/,
-    icerik: /\buc\(\{/,
+    yol: UC_TASIYAN,
+    icerik: UC_TANIMI,
     hedef: 'sunucu/cekirdek/uygulama.test.ts',
     argv: [...NODE_TEST, 'sunucu/cekirdek/uygulama.test.ts'],
     vt: false,
     ornek: { yol: 'sunucu/moduller/logo/ek-uclar.ts', icerik: "export const EK = [uc({ yol: '/ornek', islem: 'logo.oku' })];" },
+  },
+  {
+    kod: 'oturum-uclari',
+    neden: 'yeni "oturum" ucu onaylı listeye girmediğinde yalnız paketin testi kırmızıydı (5102, D16)',
+    yol: UCLAR,
+    hedef: 'sunucu/cekirdek/oturum-uclari.test.ts',
+    argv: [...NODE_TEST, 'sunucu/cekirdek/oturum-uclari.test.ts'],
+    vt: false,
+    ornek: { yol: 'sunucu/moduller/stok/uclar.ts' },
+  },
+  {
+    kod: 'oturum-uclari',
+    neden: 'uç uclar.ts dışında da tanımlanır; tanım içeren her modül dosyası aynı testi koşar',
+    yol: UC_TASIYAN,
+    icerik: UC_TANIMI,
+    hedef: 'sunucu/cekirdek/oturum-uclari.test.ts',
+    argv: [...NODE_TEST, 'sunucu/cekirdek/oturum-uclari.test.ts'],
+    vt: false,
+    ornek: { yol: 'sunucu/moduller/logo/ek-uclar.ts', icerik: "export const EK = [uc({ yol: '/ornek', islem: 'logo.oku' })];" },
+  },
+  {
+    kod: 'tekrar-kapsami',
+    neden: 'stok, üretim, sevkiyat ya da finansta tekrar korumasız yeni uç yalnız paketin testinde yakalanıyordu (5102, D16)',
+    yol: UCLAR,
+    hedef: 'sunucu/cekirdek/tekrar-kapsami.test.ts',
+    argv: [...NODE_TEST, 'sunucu/cekirdek/tekrar-kapsami.test.ts'],
+    vt: false,
+    ornek: { yol: 'sunucu/moduller/stok/uclar.ts' },
+  },
+  {
+    kod: 'tekrar-kapsami',
+    neden: 'uç uclar.ts dışında da tanımlanır; tanım içeren her modül dosyası aynı testi koşar',
+    yol: UC_TASIYAN,
+    icerik: UC_TANIMI,
+    hedef: 'sunucu/cekirdek/tekrar-kapsami.test.ts',
+    argv: [...NODE_TEST, 'sunucu/cekirdek/tekrar-kapsami.test.ts'],
+    vt: false,
+    ornek: { yol: 'sunucu/moduller/logo/ek-uclar.ts', icerik: "export const EK = [uc({ yol: '/ornek', islem: 'logo.oku' })];" },
+  },
+  {
+    kod: 'imza-yetkileri',
+    neden: 'rollerin Onaylar sayfasını görmesi imza yetkileri testinde sayılır; işlem ya da sayfa değişince yalnız paketin testi kırmızıydı (5102, D16)',
+    yol: /^paylasilan\/(?:islemler\.ts|sayfalar\.ts|sayfalar\/[^/]+(?<!\.test)\.ts)$/,
+    hedef: 'sunucu/moduller/imza-yetkileri/imza-yetkileri.test.ts',
+    argv: [...NODE_TEST, 'sunucu/moduller/imza-yetkileri/imza-yetkileri.test.ts'],
+    vt: true,
+    ornek: { yol: 'paylasilan/islemler.ts' },
+  },
+  {
+    kod: 'imza-yetkileri',
+    neden: 'role işlem yazan göç de aynı testi değiştirir',
+    yol: GOC,
+    icerik: ROL_YAZAN,
+    hedef: 'sunucu/moduller/imza-yetkileri/imza-yetkileri.test.ts',
+    argv: [...NODE_TEST, 'sunucu/moduller/imza-yetkileri/imza-yetkileri.test.ts'],
+    vt: true,
+    ornek: { yol: 'sunucu/gocler/20261207000001_ornek_rol.sql', icerik: 'INSERT INTO rol_islemi (rol_id, islem) VALUES (1, \'ornek.oku\');' },
+  },
+  {
+    kod: 'gosterim-sesi',
+    neden: 'gösterim cümlesi (modülün izle.ts dosyası) ses dosyasıyla birlikte değişmediğinde yalnız paketin testi kırmızıydı (5102, D16)',
+    yol: /^istemci\/src\/(?:ortak\/gosterim\/.+|moduller\/[a-z][a-z0-9-]*\/izle\.ts)$/,
+    hedef: 'istemci/src/ortak/gosterim/ses.test.ts',
+    argv: ['vitest', 'run', '--config', 'istemci/vite.config.ts', 'src/ortak/gosterim/ses.test.ts'],
+    vt: false,
+    ornek: { yol: 'istemci/src/moduller/stok/izle.ts' },
   },
   {
     kod: 'plan-menusu',

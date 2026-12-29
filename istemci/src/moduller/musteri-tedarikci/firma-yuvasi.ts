@@ -1,6 +1,6 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { FirmaSatiri, FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { FirmaKaydi, FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
@@ -26,7 +26,9 @@ export interface FirmaSekmesi {
 export interface FirmaSutunKumesi {
   anahtar: string;
   sira: number;
-  useSutunlar: (satirlar: readonly FirmaSatiri[], islemler: readonly Islem[]) => Sutun<FirmaSatiri>[];
+  useSutunlar: (satirlar: readonly FirmaKaydi[], islemler: readonly Islem[]) => Sutun<FirmaKaydi>[];
+  // İlişki hücresinde ve telefon kaydında, sütunları çizilmese de görünmesi gereken uyarı (şartlı ya da onaysız tedarikçi); uyarı yoksa null.
+  useUyari?: (islemler: readonly Islem[]) => (firmaId: number) => ReactNode;
 }
 
 export interface FirmaParcalari {
@@ -63,6 +65,11 @@ export function firmaSekmeleri(tur: FirmaTuru, islemler: readonly Islem[]): Firm
 }
 
 // Kurulan bütün sütun kancaları her çizimde aynı sırayla çağrılır (kurulum açılışta bir kez yapılır, sonra değişmez).
-export function useFirmaEkSutunlari(satirlar: readonly FirmaSatiri[], islemler: readonly Islem[]): Sutun<FirmaSatiri>[] {
+export function useFirmaEkSutunlari(satirlar: readonly FirmaKaydi[], islemler: readonly Islem[]): Sutun<FirmaKaydi>[] {
   return kurulu.sutunlar.flatMap((k) => k.useSutunlar(satirlar, islemler));
+}
+
+export function useFirmaUyarisi(islemler: readonly Islem[]): (firmaId: number) => ReactNode {
+  const uyarilar = kurulu.sutunlar.flatMap((k) => (k.useUyari ? [k.useUyari(islemler)] : []));
+  return (id) => uyarilar.map((u) => u(id)).find((u) => u !== null) ?? null;
 }

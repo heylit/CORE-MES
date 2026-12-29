@@ -6,7 +6,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
   DepolarCevabi, LogoAmbarCevabi, Konum, KonumAyrintiCevabi, KonumListeSatiri, KonumlarListesi, Raf, RafAcKomutu, RafDuzenleKomutu, RafDuzenleCevabi, KonumDuzenleCevabi, KonumPasifKomutu, RafMatrisiCevabi, RaflarListesi, YerlesimCevabi,
-  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi,
+  YerlesimKaydetKomutu, HaritaEslemeCevabi, HaritaOzetiCevabi, GozStoklariCevabi, GozOzetleriCevabi, KonumMalzemesi, KonumMalzemeleriListesi, SevkiyatAlani,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { GozKalemi, GozKalemiKaydi, KayitCevabi, RafKaydi, RafKodlamaOnizlemeCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import { AMBALAJ_TURLERI, type AmbalajTuru, type ElleKonumTuru, type RafKodGecisiListesiCevabi, type RafKodlamaDurumuCevabi, type ZeminCevabi, rafKodGecisiListesiCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -15,12 +15,14 @@ import {
   rafYenidenNumarala as haritaRafYenidenNumarala, type RafKodlamasi, gozKaleminBolumu, gozKalemiSil as haritaGozKalemiSil, gozKalemiYaz as haritaGozKalemiYaz, gozler as haritaGozleri, rafYerlesimiKaydet,
   zemin as haritaZemini, bolumHucreBoylari,
 } from '../../atolye/disari.ts';
-import { bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI } from '../kurallar.ts';
+import { bindenMetin, bolmeNo, rafGozleri, haritaPlani, haritaAlaniMi, depoKoduOner, deposuzBolumler, karePlani, kareMerkezi, kareKoduOner, kareyiKaplayan, type KareBolumu, konumTurDegisimEngeli, konumKapatmaRetNedeni, konumPasifEngeli, SON_KARANTINA_UYARISI, koduDegisenler, karantinaEksigi, type KarantinaEksigi, HARITADA_KABUL_YOK_UYARISI, FIRMASIZ_FASON_SABIT } from '../kurallar.ts';
 import { defterIzleri } from '../../denetim/disari.ts';
 import { aktifIstasyonlar } from '../../istasyonlar/disari.ts';
 import { kayitIzleri } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { goturulenler } from './fason-devri.ts';
 import { alandakiFasonlar } from './fason-tasima.ts';
+import { sevkiyatAlaniUyarisi } from './sevkiyat-alani-uyarisi.ts';
 import * as sorgular from '../sorgular.ts';
 import { istasyonKonumunuSil } from '../sorgular/depo/sorgular.ts';
 import { korumali, adlar, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri } from './ortak.ts';
@@ -93,6 +95,17 @@ export async function zeminDurumu(db: Db) {
   return { z, konumlar, konumKaresi, zeminMetni: (konumId: number) => { const y = konumKaresi.get(konumId); return y ? `${y.bolumKod} ${y.hucre}` : null; } };
 }
 
+// 5415: fasona gidecek parçanın taşınabileceği alanlar: Fabrika Haritası'nda çizili ve kullanımda olan sevkiyat alanları, yeriyle.
+export async function sevkiyatAlanlari(db: Db): Promise<SevkiyatAlani[]> {
+  const cizili = (await sorgular.sevkiyatKonumlari(db)).flatMap((k) => (k.alanId === null ? [] : [{ ...k, alanId: k.alanId }]));
+  if (cizili.length === 0) return [];
+  const { konumKaresi } = await zeminDurumu(db);
+  return cizili.map((k) => {
+    const y = konumKaresi.get(k.id);
+    return { konumId: k.id, alanId: k.alanId, ad: k.ad ?? k.kod, kod: k.kod, yer: y === undefined ? null : `${y.bolumKod} ${y.aralik}` };
+  });
+}
+
 export async function zeminIzgarasi(db: Db): Promise<ZeminCevabi> {
   const { z, konumlar, konumKaresi } = await zeminDurumu(db);
   const depo = new Map((await sorgular.haritaDepolari(db)).flatMap((d) => (d.salonId !== null && d.aktif ? [[d.salonId, d.kod] as const] : [])));
@@ -112,9 +125,13 @@ export async function konumAyrintisi(db: Db, id: number): Promise<KonumAyrintiCe
   const ad = await adlar(db, b.map((x) => x.malzemeId));
   const zemin = (await zeminDurumu(db)).zeminMetni(id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
+  const goturulen = new Map((await goturulenler(db, id)).flatMap((g) => {
+    const satir = b.find((x) => x.malzemeId === g.malzemeId && x.statuId === g.statuId && x.partiId === g.partiId);
+    return satir === undefined ? [] : [[satir.id, bindenMetin(g.miktar)] as const];
+  }));
   return {
     konum, raf: konum.rafId === null ? null : await sorgular.konumunRafOlcusu(db, id), zemin, sonHareketId,
-    bakiyeler: b.map((x) => ({ ...bakiyeSatiri(x, ad, nolar), zemin })),
+    bakiyeler: b.map((x) => { const g = goturulen.get(x.id); return { ...bakiyeSatiri(g === undefined ? x : { ...x, goturulen: g }, ad, nolar), zemin }; }),
     haritaYeri: konum.haritaGozId !== null ? (await haritaGozAdresi(db, konum.haritaGozId))?.adres ?? null
       : konum.haritaAlanId !== null ? (await haritaAlanlari(db)).find((a) => a.id === konum.haritaAlanId)?.ad ?? null : null,
     pasif: await konumPasifDurumu(db, konum),
@@ -143,6 +160,7 @@ export async function konumDuzenle(db: Db, id: number, g: { surum: number; kod: 
   const k = await sorgular.konumBul(db, id);
   if (k && k.tur === 'raf_gozu' && k.kod !== g.kod) throw dogrulama('Raf gözünün kodu raftan gelir; rafı düzenleyin.', 'kod');
   if (k && ['KABUL', 'URETIM'].includes(k.kod) && k.kod !== g.kod) throw dogrulama('Sabit konumun kodu değişmez.', 'kod');
+  if (k !== null && k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw cakisma(FIRMASIZ_FASON_SABIT);
   const turEngeli = k && g.tur !== undefined ? konumTurDegisimEngeli(k, g.tur) : null;
   if (turEngeli !== null) throw dogrulama(turEngeli, 'tur');
   await korumali(() => surumluGuncelle({ guncelle: () => sorgular.konumGuncelle(db, id, g.surum, { kod: g.kod, ad: g.ad ?? null, tur: g.tur ?? null }), varMi: () => sorgular.konumVarMi(db, id), bulunamadiIletisi: 'Konum bulunamadı.' }));
@@ -150,7 +168,7 @@ export async function konumDuzenle(db: Db, id: number, g: { surum: number; kod: 
 }
 // 4684: ekranın düğmesi ve ucun reddi aynı kuraldan okur; kapatılamayan türde null döner (düğme yok).
 async function konumPasifDurumu(db: Db, k: Konum): Promise<KonumAyrintiCevabi['pasif']> {
-  if (konumKapatmaRetNedeni(k) !== null) return null;
+  if (konumKapatmaRetNedeni(k) !== null || (k.tur === 'fason' && k.id === await sorgular.firmasizFasonKonumu(db))) return null;
   const engel = konumPasifEngeli({ satirSayisi: k.satirSayisi, ...(await sorgular.konumAcikIsleri(db, k.id)) });
   return { engel, uyari: engel === null && k.tur === 'karantina' && !(await sorgular.baskaKarantinaVarMi(db, k.id)) ? SON_KARANTINA_UYARISI : null };
 }
@@ -164,6 +182,7 @@ export async function konumPasif(
   const k = (await sorgular.konumBul(db, id))!;
   const ret = konumKapatmaRetNedeni(k);
   if (ret !== null) throw gecersiz(ret);
+  if (k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw cakisma(FIRMASIZ_FASON_SABIT);
   const { engel, uyari } = (await konumPasifDurumu(db, k))!;
   if (engel !== null) throw cakisma(engel);
   if (uyari !== null && g.uyariOnay !== true) throw cakisma(`${uyari} Sayfayı yenileyip uyarıyla birlikte onaylayın.`);
@@ -312,6 +331,7 @@ export async function haritaKaydiYansit(db: Db): Promise<{ koduDegisenler: Harit
     ogeler: [] as string[],
   }];
   // 4604 D4 (Risk not 3): alan çizilene kadar her kayıtta söylenir; mal kabul o zamana kadar durur.
+  await sevkiyatAlaniUyarisi(db);
   if ((await sorgular.haritaKabulKonumu(db)) === null) uyarilar.push({ kural: 'Mal kabul alanı', mesaj: HARITADA_KABUL_YOK_UYARISI, ogeler: [] });
   return { koduDegisenler: e.koduDegisenler, uyarilar };
 }

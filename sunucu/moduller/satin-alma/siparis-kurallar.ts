@@ -1,6 +1,7 @@
 // 3574-1: sipariş satırları. Sipariş verilirken her kalem bir ya da birden çok firmaya pay olarak gider; firma, miktar, birim fiyat
 // ve satır termini siparişte girilir. Saf kurallar: talebin yeni hâlini kurar, onay gerekip gerekmediğini söyler (S1 a).
 import type { SiparisDegisikligiOgesi, SiparisDegistirYazimi, SiparisVerYazimi, Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { kalemTeslimSekli, kalemVadesi, vadeAraligi } from '#paylasilan/teklif-kosulu.ts';
 import { kararGecerliOnayliMi, teslimKaydiVarMi } from './kurallar.ts';
 
 export const SIPARIS_ILETILERI = {
@@ -311,6 +312,8 @@ export const DEGISIKLIK_ILETILERI = {
 export interface DegisecekSatir {
   kalemId: string; kalemAdi: string; miktar: string; birim: string; birimFiyat: string | null; beklenenTeslim: string | null; notlar: string;
   teslimAlinan: string | null; iadeEdilen?: string | null; faturali: boolean; kademeli: boolean;
+  // Kalemin kendi vadesi ve teslimat türü; boş olan başlıktakidir.
+  vadeGun?: number | null; teslimSekli?: string | null;
 }
 export interface DegisecekSiparis {
   no: string; talepDurumu: Talep['durum'];
@@ -326,7 +329,7 @@ export interface SiparisDegisikligiPlani {
   // Tutar dışındaki onay nedenleri (miktar artışı, birim, ödeme şartı); tutar artışı sunucuda hesapla eklenir.
   nedenler: string[];
   // Yazılacak son hâl: iptal edilen teslimsiz satır silinir, teslimli satır teslim alınana iner.
-  satirlar: { kalemId: string; miktar: string; birim: string; birimFiyat: string; beklenenTeslim: string | null; notlar: string }[];
+  satirlar: { kalemId: string; miktar: string; birim: string; birimFiyat: string; beklenenTeslim: string | null; notlar: string; vadeGun: number | null; teslimSekli: string | null }[];
   silinecekKalemler: string[];
   // Logo içeriği (miktar, birim, fiyat, termin, satır silme) değişti mi: Logo'daki siparişe düzenleme gider.
   logoIcerigiDegisti: boolean;
@@ -338,6 +341,13 @@ const say = (x: string | null): number => (x === null ? 0 : Number(x));
 const esitSayi = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : Math.abs(Number(a) - Number(b)) < 0.00005);
 const sade = (x: string): string => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x);
 
+type KalemKosulu = { vadeGun: number | null; teslimSekli: string | null };
+// Gönderilmeyen koşul korunur; yeni genelle aynı olan kaleme yazılmaz.
+function kalemKosulu(eski: DegisecekSiparis['baslik'], yeni: DegistirGovdesi['baslik'], r: DegisecekSatir, y: DegistirGovdesi['satirlar'][number]): KalemKosulu {
+  const vade = y.vadeGun !== undefined ? y.vadeGun : r.vadeGun ?? null;
+  const sekil = (y.teslimSekli !== undefined ? y.teslimSekli : r.teslimSekli ?? null) || null;
+  return { vadeGun: vade === yeni.vadeGun ? null : vade, teslimSekli: sekil === (yeni.teslimSekli ?? eski.teslimSekli) ? null : sekil };
+}
 export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): SiparisDegisikligiPlani | string {
   if (s.talepDurumu !== 'siparis_verildi' && s.talepDurumu !== 'teslim_alindi') return DEGISIKLIK_ILETILERI.durum;
   if ((s.logo?.iptalDurumu ?? null) !== null || (s.logo?.kapatmaDurumu ?? null) !== null) return DEGISIKLIK_ILETILERI.kapali(s.no);
@@ -358,7 +368,7 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
       if (r.faturali) return DEGISIKLIK_ILETILERI.faturaliIptal(r.kalemAdi);
       if (say(teslim) > 0) {
         oge('iptal', r, sade(r.miktar), sade(teslim));
-        satirlar.push({ kalemId: r.kalemId, miktar: teslim, birim: r.birim, birimFiyat: r.birimFiyat ?? '0', beklenenTeslim: r.beklenenTeslim, notlar: r.notlar });
+        satirlar.push({ kalemId: r.kalemId, miktar: teslim, birim: r.birim, birimFiyat: r.birimFiyat ?? '0', beklenenTeslim: r.beklenenTeslim, notlar: r.notlar, vadeGun: r.vadeGun ?? null, teslimSekli: r.teslimSekli ?? null });
       } else if (teslimKaydiVarMi(r)) {
         return DEGISIKLIK_ILETILERI.iadeliIptal(r.kalemAdi);
       } else {
@@ -396,13 +406,26 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
       if (irsaliyeli) kilitli.push('termin');
     }
     if (y.notlar !== r.notlar) oge('not', r, r.notlar, y.notlar);
-    satirlar.push({ kalemId: r.kalemId, miktar: y.miktar, birim: y.birim, birimFiyat: y.birimFiyat, beklenenTeslim: y.beklenenTeslim, notlar: y.notlar });
+    // Genelle birlikte değişen kalem başlığın öğesinde yazar; burada yalnız kalemin kendi farkı.
+    const kosul = kalemKosulu(s.baslik, g.baslik, r, y);
+    const [vOnce, vSonra] = [kalemVadesi(s.baslik, r), kalemVadesi(g.baslik, kosul)];
+    if (vOnce !== vSonra && !(r.vadeGun == null && kosul.vadeGun === null)) {
+      oge('vadeGun', r, String(vOnce), String(vSonra), true);
+      nedenler.push(`Ödeme şartı: ${r.kalemAdi} vade ${vOnce} → ${vSonra} gün`);
+      if (irsaliyeli) kilitli.push('ödeme şartı');
+    }
+    const [tOnce, tSonra] = [kalemTeslimSekli(s.baslik, r), kalemTeslimSekli({ teslimSekli: g.baslik.teslimSekli ?? s.baslik.teslimSekli }, kosul)];
+    if (tOnce !== tSonra && !(r.teslimSekli == null && kosul.teslimSekli === null)) oge('teslimSekli', r, tOnce, tSonra);
+    satirlar.push({ kalemId: r.kalemId, miktar: y.miktar, birim: y.birim, birimFiyat: y.birimFiyat, beklenenTeslim: y.beklenenTeslim, notlar: y.notlar, ...kosul });
   }
   if (satirlar.length === 0) return DEGISIKLIK_ILETILERI.sonSatir;
   const b = s.baslik; const yb = g.baslik;
   if (yb.vadeGun !== b.vadeGun) {
     oge('vadeGun', null, String(b.vadeGun), String(yb.vadeGun), true);
-    nedenler.push(`Ödeme şartı: vade ${b.vadeGun} → ${yb.vadeGun} gün`);
+    // Kendi vadesi olan kaleme genel dokunmaz; onaylayan bunu görür.
+    const kendi = satirlar.filter((x) => x.vadeGun !== null);
+    const kalan = kendi.length === 0 ? '' : `; ${kendi.length} kalem kendi vadesinde kalır (${vadeAraligi(kendi.map((x) => x.vadeGun!))})`;
+    nedenler.push(`Ödeme şartı: vade ${b.vadeGun} → ${yb.vadeGun} gün${kalan}`);
     if (irsaliyeli) kilitli.push('ödeme şartı');
   }
   if (!esitSayi(yb.kdvOrani, b.kdvOrani)) {

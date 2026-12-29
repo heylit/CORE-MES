@@ -280,8 +280,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   // Kayıt yazıldı ama CORE'a işlenmedi: ret ekrana döner (sayım ise terminaldeki sayı geri alınır).
   // `bekledi`: kayıt bağlantı yokken kuyrukta beklemişti; ret kaybolmaz, kuyrukta "karar bekliyor" olarak kalır (ekran kısa bildirim yerine listeyi gösterir).
   function retleriBildir(kind: string | undefined, rows: any[], cevap: unknown, bekledi = false): void {
-    for (const { cid, ileti, tmiDurum } of logRetleri(cevap)) {
-      try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: cid, cid, row: rows.find(x => x && x.cid === cid), msg: ileti, tmiDurum, ...(bekledi ? { bekledi } : {}) } })); } catch (x) {}
+    for (const { cid, ileti, tmiDurum, tmiHazirlik } of logRetleri(cevap)) {
+      try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: 'log_' + kind, kind, id: cid, cid, row: rows.find(x => x && x.cid === cid), msg: ileti, tmiDurum, tmiHazirlik, ...(bekledi ? { bekledi } : {}) } })); } catch (x) {}
     }
   }
   // Sunucuda yazılmış ama CORE'un reddettiği sayım (3167 b): sunucu kişinin kendi kaydını güncel kurallarla yeniden dener, sonuç cevaptadır.
@@ -755,11 +755,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     async cagriEkiplerim(): Promise<CagriEkiplerim> {
       try { return cagriEkipleriniAl(await api('GET', '/cagri-ekiplerim')); } catch { return null; }
     },
-    /** CORE emrinin talimat adımları; işaret CORE'a yazılır, dönen liste doğruluk kaynağıdır */
-    async tmiAdimlari(emirId: number): Promise<TmiAdim[]> { return (await api('GET', '/tmi-adimlar/' + emirId)) || []; },
-    async tmiAdimIsaretle(emirId: number, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]> { return api('POST', '/tmi-adimlar/' + emirId + '/' + adimId, kanit ? { tamam, kanit } : { tamam }); },
+    /** açık operasyonun talimat adımları (iş emri yoksa emrin); işaret CORE'a yazılır, dönen liste doğruluk kaynağıdır */
+    async tmiAdimlari(emirId: number, isEmriId: number | null): Promise<TmiAdim[]> { return (await api('GET', '/tmi-adimlar/' + emirId + (isEmriId === null ? '' : '?isEmriId=' + isEmriId))) || []; },
+    async tmiAdimIsaretle(emirId: number, isEmriId: number | null, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]> { return api('POST', '/tmi-adimlar/' + emirId + '/' + adimId, { tamam, ...(kanit ? { kanit } : {}), ...(isEmriId === null ? {} : { isEmriId }) }); },
     /** 3338-4 a: zorunlu talimat eksikken "Yine de başlat / bitir" CORE'da adımın geçmişine yazılır */
-    async tmiTalimatAtlama(emirId: number, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }> { return api('POST', '/tmi-talimat-atlama/' + emirId, { eylem, adimIdler }); },
+    async tmiTalimatAtlama(emirId: number, isEmriId: number | null, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }> { return api('POST', '/tmi-talimat-atlama/' + emirId, { eylem, adimIdler, ...(isEmriId === null ? {} : { isEmriId }) }); },
     /** 3968 a: terminalde "Okudum, anladım"; kayıt Reçete ve Rota'nın okuma defterindedir */
     async tmiTalimatOkundu(emirId: number, isEmriId: number): Promise<{ isEmriId: number; surum: number }> { return api('POST', '/tmi-talimat-okundu/' + emirId, { isEmriId }); },
     /** başlatmadan önce girdi istasyonda mı (kart #1289); eksikse CORE istek açar ve Malzeme · Teslim panelini açar */

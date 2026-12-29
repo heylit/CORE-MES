@@ -47,7 +47,7 @@ export const z18: TiklamaSenaryosu = {
       await s.esit('Sunucuda OP 10', 4, async () => (await sayimlar(i, emirId))[10] ?? 0);
     });
     await s.adim(YER, async () => {
-      const malzeme = await t.malzemeGorunumu();
+      const malzeme = await t.teslimEtSayfasi();
       const teslim = dugme(malzeme, /^Teslim et: /);
       const fason = malzeme.getByText(/Sıradaki: OP 20 .*, fason\./);
       await bekleGorunsun('Çıkan parçanın sonraki yeri', teslim.or(fason));

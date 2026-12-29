@@ -5,7 +5,7 @@ import type { ListeFisiTuru, LogoFisBilgisi, MalzemeFisiListeSatiri, MalzemeFisl
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Kart, Rozet, Secim, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { LISTE_FISI_ETIKETI, LISTE_FISI_SIMGESI, LISTE_FISI_TURLERI, LOGO_FIS_ETIKETI, LOGO_FIS_SUZGECLERI, LOGO_FIS_TONU, zamanMetni } from './gorunum.ts';
@@ -69,7 +69,7 @@ export function MalzemeFisleri() {
   useEffect(() => { const t = setTimeout(() => { if (arama !== liste.suzgecler.metin) liste.suzgecDegistir({ metin: arama }); }, 300); return () => clearTimeout(t); }, [arama]);
   const { bos, ...suzulen } = liste.sorgu;
   const sorgu = { ...suzulen, ...(bos === 'goster' ? {} : { bosHaric: '1' }) };
-  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', sorgu), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri${sorguMetni(sorgu)}`) });
+  const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('malzeme-fisleri', sorgu)), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri${sorguMetni(sorgu)}`) });
   useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
   const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...LISTE_FISI_TURLERI.map((t) => ({ anahtar: t, baslik: LISTE_FISI_ETIKETI[t] }))];
   const sutunlar: Sutun<MalzemeFisiListeSatiri>[] = [
@@ -99,7 +99,7 @@ export function MalzemeFisleri() {
                 secenekler={LOGO_FIS_SUZGECLERI.map((d) => ({ deger: d, baslik: LOGO_FIS_ETIKETI[d] }))}
                 onChange={(e) => liste.suzgecDegistir({ logoDurumu: e.target.value as '' | (typeof LOGO_FIS_SUZGECLERI)[number] })} /></>,
             }}
-            satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} bosMesaj={bos === 'goster' ? 'Bu süzgece uyan belge yok.' : 'Bu süzgece uyan belge yok; boş fişler gösterilmiyor.'}
+            satirAnahtari={(f) => `${ayriKaynak.has(f.tur) ? f.tur : 'fis'}-${f.id}`} yukleniyor={l.isPending} mesgul={l.isPlaceholderData} bosMesaj={bos === 'goster' ? 'Bu süzgece uyan belge yok.' : 'Bu süzgece uyan belge yok; boş fişler gösterilmiyor.'}
             siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
             grup={{ yol: (f) => [gunAnahtari(f.acilis)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
@@ -107,7 +107,7 @@ export function MalzemeFisleri() {
               simdiki: () => liste.suzgecler.tur,
               uygula: (d) => { if (d === '' || LISTE_FISI_TURLERI.includes(d as ListeFisiTuru)) liste.suzgecDegistir({ tur: d as '' | ListeFisiTuru }); },
             }}
-            {...(l.data ? { sayfalama: { sayfa: l.data.sayfa, sayfaBoyu: l.data.sayfaBoyu, toplam: l.data.toplam, degistir: liste.sayfaDegistir } } : {})} />
+            sayfalama={liste.sayfalama(l.data)} />
         )}
       </Kart>
     </section>

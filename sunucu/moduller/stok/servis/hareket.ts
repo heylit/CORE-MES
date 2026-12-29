@@ -13,28 +13,36 @@ import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
-  cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, kendiSayimiOnayaGiderMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
+  binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, FIRMA_GECISI_KALIR, firmaSecimiGecisiMi, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
+  cikisKaliteKarari, halliCikisEngeli, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, kendiSayimiOnayaGiderMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
-  SAYIM_FAZLASI_ONAY_ENGELI,
+  SAYIM_FAZLASI_ONAY_ENGELI, YOLDAKI_NE_YAPMALI, type IslenmisParcaIslemi,
 } from '../kurallar.ts';
 import {
   azOnceCiktiEngeli, bekleyenFarkEngeli, birlikteSayimEngeli, durumKaymasi, EKSI_DEGISTI_ENGELI, eksiOnayEngeli, eksiYiginEngeli, FASON_SAYIM_ENGELI, fasonFazlasiEngeli, KARAR_DEGISTI_ENGELI, ONAYDA_YETMEZ_ENGELI, onaydaYetmezMi,
   SAYIM_DEGISTI, sayimFarkiNotlari, yiginAdi, YALNIZ_RET_ENGELI, type SayimOlayi,
 } from '../sayim-kurallar.ts';
+import { CIKIS_KARARDAN_ONCE, SAYIM_KARARLA_DUZELDI } from '../hatali-farki-kurallar.ts';
+import type { RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import type { HareketHam } from '../sorgular/depo/sorgular.ts';
+import { gkkRediHaric } from '../uygunsuzluk-kapanisi-kurallar.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, elleHedefKonumu, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
+import { hataliyiKoru } from './hatali-koruma.ts';
 import { eksiKapanisiDenetle, teslimParcasiDenetle } from './geri-alma-engeli.ts';
+import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
+import { kararAlaniKoru, serbestOlmayaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
+import { tersFarklari, yoldakiEngeli } from './yoldaki.ts';
 
 // ---- Düşüm: çıkış ve taşıma (DEP-02…DEP-06, DEP-09, DEP-23) ---------------------------------------------------------------------
 export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, istenen: number | null | undefined, alan = 'partiId', kalite: KaliteDurumu | null = 'serbest') {
@@ -42,11 +50,11 @@ export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, 
   if (s.tur === 'secim-gerekli') throw dogrulama('Bu gözde birden çok parti var; partiyi seçin.', alan, { partiler: s.partiler });
   return s;
 }
-// Denetim #35: yoldaki teslime ayrılan miktar elle çıkış ve taşımayla düşülmez (eksi onayı da bunu açmaz); teslim alınınca kaynaktan düşer.
-async function yoldakiniYemesin(db: Db, bakiye: string, a: { malzemeId: number; konumId: number; partiId: number | null; kalite: KaliteDurumu }, miktar: string): Promise<void> {
-  const yolda = await sorgular.yoldaAyrilan(db, a.malzemeId, a.konumId, a.partiId, null, a.kalite);
+// Denetim #35: yoldaki teslime ayrılan miktar elle çıkış, taşıma ve statü değişimiyle düşülmez (eksi onayı da bunu açmaz); teslim alınınca kaynaktan düşer.
+async function yoldakiniYemesin(db: Db, bakiye: string, a: { malzemeId: number; konumId: number; partiId: number | null; statuId?: number | null; kalite: KaliteDurumu }, miktar: string, neYapmali = ''): Promise<void> {
+  const yolda = await sorgular.yoldaAyrilan(db, a.malzemeId, a.konumId, a.partiId, a.statuId ?? null, a.kalite);
   if (binde(yolda) <= 0n) return;
-  const engel = serbestMiktarEngeli(bakiye, yolda, miktar, 'yoldaki teslime ayrılmış');
+  const engel = serbestMiktarEngeli(bakiye, yolda, miktar, `yoldaki teslime ayrılmış${neYapmali}`);
   if (engel) throw dogrulama(engel, 'miktar');
 }
 // Soru 98 a: mamul ve yarı mamulün sevki sevkiyat işinden düşer; elle sevk çıkışı ikinci kez düşürürdü.
@@ -57,11 +65,13 @@ export async function sevkCikisiniDenetle(db: Db, malzemeIdler: readonly number[
     if (engel) throw gecersiz(`${o.ad ?? o.kod ?? `#${id}`}: ${engel}`);
   }
 }
-// 16.1: eksik varken gözdeki red ya da karar bekleyen parça eksi onayıyla da serbest yazılmaz.
-export async function eksiKaliteDenetle(db: Db, a: { malzemeId: number; konumId: number; partiId: number | null }, mevcut: string, miktar: string): Promise<void> {
+// 16.1: eksik varken gözdeki red ya da karar bekleyen parça eksi onayıyla da serbest yazılmaz; işlem görmüş parça da işlenmemiş yazılmaz (5419).
+export async function eksiKaliteDenetle(db: Db, a: { malzemeId: number; konumId: number; partiId: number | null }, mevcut: string, miktar: string, islem: IslenmisParcaIslemi): Promise<void> {
   if (binde(mevcut) >= binde(miktar)) return;
   const engel = eksiKaliteEngeli(await sorgular.gozdekiKullanilamazKalite(db, a.malzemeId, a.konumId, a.partiId));
   if (engel) throw gecersiz(engel);
+  const islenmis = await islenmisParcaNedeni(db, a, { istenen: miktar, islenmemis: mevcut, islem });
+  if (islenmis) throw dogrulama(islenmis, 'miktar');
 }
 export function dusumDenetle(mevcut: string, miktar: string, eksiOnay: boolean): boolean {
   const k = dusumKarari(mevcut, miktar, eksiOnay);
@@ -75,6 +85,9 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   const kalite = g.kaliteDurumu ?? 'serbest';
   const karar = cikisKaliteKarari(kalite, g.cikisNedeni);
   if (karar !== null && 'engel' in karar) throw gecersiz(karar.engel);
+  const statuId = g.statuId === undefined || g.statuId === null ? null : Number(g.statuId);
+  const halli = halliCikisEngeli(statuId, kalite, g.cikisNedeni);
+  if (halli) throw gecersiz(halli);
   await sevkCikisiniDenetle(db, [malzemeId], g.cikisNedeni);
   const konum = await aktifKonum(db, konumId, 'konumId');
   const karantina = karantinaEngeli(konum.tur, { cikisNedeni: g.cikisNedeni });
@@ -86,19 +99,21 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   const sktNotu = await sktGecmisDenetle(db, p.partiId, g.sktOnay === true);
   const miktar = bindenMetin(binde(g.miktar));
   return korumali(async () => {
-    const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, p.partiId, null, kalite);
-    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId: p.partiId, kalite }, miktar);
-    if (kalite === 'serbest') await eksiKaliteDenetle(db, { malzemeId, konumId, partiId: p.partiId }, b?.miktar ?? '0', miktar);
+    const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, p.partiId, statuId, kalite);
+    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId: p.partiId, statuId, kalite }, miktar);
+    await hataliyiKoru(db, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite }, binde(miktar), 'çıkarılamaz', null);
+    if (kalite === 'serbest') await eksiKaliteDenetle(db, { malzemeId, konumId, partiId: p.partiId }, b?.miktar ?? '0', miktar, 'cikis');
+    else await serbestOlmayaniKoru(db, malzemeId, kalite, b?.miktar ?? '0', miktar, 'çıkarılamaz');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     const emir = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
     // Karar bekleyen ve red parça rezerveye girmez (135): ayrılanı ne yer ne düşürür.
     if (kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, null, emir, binde(miktar));
     const not = [karar?.not ?? null, sktNotu].filter(Boolean).join(' · ') || null;
     const id = await sorgular.hareketYaz(db, hareket({
-      tur: 'cikis', malzemeId, miktar, kisiId, partiId: p.partiId, partiSecimi: p.secim, kaynakKonumId: konumId, onayliEksi, kaynakKaliteDurumu: kalite,
+      tur: 'cikis', malzemeId, miktar, kisiId, partiId: p.partiId, partiSecimi: p.secim, kaynakKonumId: konumId, onayliEksi, kaynakStatuId: statuId, kaynakKaliteDurumu: kalite,
       cikisNedeni: g.cikisNedeni, uretimEmriId: emir, aciklama: not === null ? g.aciklama ?? null : [not, g.aciklama].filter(Boolean).join(' · ').slice(0, 200),
     }));
-    await bakiyeDegistir(db, { malzemeId, konumId, partiId: p.partiId, kaliteDurumu: kalite, fark: -binde(miktar) });
+    await bakiyeDegistir(db, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite, fark: -binde(miktar) });
     if (kalite === 'serbest') await rezerveDegistir(db, { malzemeId, statuId: null, uretimEmriId: emir, fark: -binde(miktar) });
     return { hareketIdler: [id], onayliEksi, ...(karar === null ? {} : { uyari: karar.uyari }) };
   });
@@ -112,6 +127,8 @@ export type CncTakimCikisiSonucu = { yeterli: true; hareketIdler: number[] } | {
 export async function cncTakimCikisi(db: Db, kisiId: number, g: { malzemeId: number; miktar: string; aciklama: string; istasyonId?: number | null }): Promise<CncTakimCikisiSonucu> {
   const hareketIdler: number[] = [];
   let kalan = binde(g.miktar);
+  // Öneri kilitten sonra okunur: aynı anda alan kişi önerilen lotu bitirirse öteki lotta stok varken "yetersiz" denirdi.
+  await sorgular.malzemeBakiyeleriniKilitle(db, g.malzemeId);
   const istasyonlar = g.istasyonId == null ? [] : await sorgular.istasyonBakiyeleri(db, g.malzemeId, g.istasyonId);
   const istasyondaki = istasyonlar.reduce((t, b) => t + binde(b.miktar), 0n);
   const oneri = await cikisOnerisiOku(db, g.malzemeId, bindenMetin(kalan > istasyondaki ? kalan - istasyondaki : 0n));
@@ -148,7 +165,8 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
     await siraliKilitle(db, { malzemeId, konumId: kaynak, partiId: p.partiId }, { malzemeId, konumId: hedef, partiId: p.partiId });
     const b = await sorgular.bakiyeKilitle(db, malzemeId, kaynak, p.partiId);
     await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId: kaynak, partiId: p.partiId, kalite: 'serbest' }, miktar);
-    await eksiKaliteDenetle(db, { malzemeId, konumId: kaynak, partiId: p.partiId }, b?.miktar ?? '0', miktar);
+    await hataliyiKoru(db, { malzemeId, konumId: kaynak, partiId: p.partiId, statuId: null, kaliteDurumu: 'serbest' }, binde(miktar), 'taşınamaz', hedef);
+    await eksiKaliteDenetle(db, { malzemeId, konumId: kaynak, partiId: p.partiId }, b?.miktar ?? '0', miktar, 'gonderme');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     const id = await sorgular.hareketYaz(db, hareket({ tur: 'transfer', malzemeId, miktar, kisiId, partiId: p.partiId, partiSecimi: p.secim, kaynakKonumId: kaynak, hedefKonumId: hedef, onayliEksi, aciklama: g.aciklama ?? null }));
     await bakiyeDegistir(db, { malzemeId, konumId: kaynak, partiId: p.partiId, fark: -binde(miktar) });
@@ -177,6 +195,8 @@ export async function statuDegistir(db: Db, kisiId: number, g: StatuDegistirKomu
     const b = await sorgular.bakiyeKilitle(db, malzemeId, konumId, partiId, kaynakStatuId);
     const engel = statuDegisimiEngeli(kaynakStatuId, hedefStatuId, b?.miktar ?? '0', miktar);
     if (engel) throw dogrulama(engel, kaynakStatuId === hedefStatuId ? 'hedefStatuId' : 'miktar');
+    await yoldakiniYemesin(db, b?.miktar ?? '0', { malzemeId, konumId, partiId, statuId: kaynakStatuId, kalite: 'serbest' }, miktar, YOLDAKI_NE_YAPMALI);
+    await hataliyiKoru(db, { malzemeId, konumId, partiId, statuId: kaynakStatuId, kaliteDurumu: 'serbest' }, binde(miktar), 'değiştirilemez', null);
     await rezerveyiAsmasin(db, malzemeId, kaynakStatuId, null, binde(miktar));
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'transfer', malzemeId, miktar, kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, hedefKonumId: konumId,
@@ -193,29 +213,26 @@ export async function statuDegistir(db: Db, kisiId: number, g: StatuDegistirKomu
 // Arkon'dur; stok yalnız hareketi yazar. Yolda teslime ayrılan miktar değişmez.
 export interface KaliteDegisimi {
   malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaynak: KaliteDurumu; hedef: KaliteDurumu; miktar: bigint;
-  uretimEmriId: number | null; aciklama: string;
+  uretimEmriId: number | null; aciklama: string; payKendi?: number;
+  // Aynı işlemde satıra konmuş miktar geri alınıyor: satırın yoldaki teslime ayrılanı ona dokunmaz.
+  azOnceKondu?: boolean;
 }
 export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi): Promise<number> {
   const anahtar = { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId };
   const miktar = bindenMetin(d.miktar);
   await siraliKilitle(db, { ...anahtar, kaliteDurumu: d.kaynak }, { ...anahtar, kaliteDurumu: d.hedef });
   const b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.partiId, d.statuId, d.kaynak);
-  const yolda = binde(await sorgular.yoldaAyrilan(db, d.malzemeId, d.konumId, d.partiId, d.statuId, d.kaynak));
+  const yolda = d.azOnceKondu === true ? 0n : binde(await sorgular.yoldaAyrilan(db, d.malzemeId, d.konumId, d.partiId, d.statuId, d.kaynak));
   const engel = kaliteDegisimiEngeli(d.kaynak, d.hedef, bindenMetin(binde(b?.miktar ?? '0') - yolda), miktar);
   if (engel) throw dogrulama(engel, 'miktar');
   const id = await sorgular.hareketYaz(db, hareket({
     tur: 'transfer', malzemeId: d.malzemeId, miktar, kisiId, partiId: d.partiId, partiSecimi: d.partiId === null ? null : 'kisi', kaynakKonumId: d.konumId, hedefKonumId: d.konumId,
     kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKaliteDurumu: d.kaynak, hedefKaliteDurumu: d.hedef, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+    ...(d.payKendi === undefined ? {} : { payKendi: d.payKendi }),
   }));
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar, yerindeKaliyor: true });
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });
   return id;
-}
-
-// Bakiyenin giriş kontrolünü (GKK) bekleyen fason dönüşü bölümü.
-async function fasonBekleyeni(db: Db, partiId: number, s: { malzemeId: number; konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }): Promise<bigint> {
-  if (s.kaliteDurumu !== 'karar_bekliyor') return 0n;
-  return (await karantinadakiFasonPaylari(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId, statuId: s.statuId })).reduce((t, x) => t + x.miktar, 0n);
 }
 
 // Kalite Merkezi'nin parti kararı (229 a): partinin bütün konum ve statülerdeki bakiyesi hedef kaliteye geçer; yoldaki teslime ayrılan
@@ -226,8 +243,6 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   satirlar?: { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[];
   // KM-11 a (kart 1848): satır verilmezse bakiyeler sırayla en çok bu toplama kadar değişir; yoksa bütün bakiye.
   enCok?: string;
-  // 4825: karantinada giriş kontrolünü bekleyen fason dönüşü olduğu gibi kalır.
-  fasonBekleyeniKalsin?: boolean;
 }): Promise<{ konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[]> {
   const sonuc: { konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[] = [];
   const bakiyeler = await sorgular.partininBakiyeleri(db, g.partiId, g.hedef);
@@ -250,7 +265,7 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   for (const [i, s] of satirlar.entries()) {
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
     const eldeki = binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu));
-    let miktar = istenen ? istenen[i]!.miktar : eldeki - (g.fasonBekleyeniKalsin === true ? await fasonBekleyeni(db, g.partiId, s) : 0n);
+    let miktar = istenen ? istenen[i]!.miktar : eldeki;
     if (istenen && miktar > eldeki) throw gecersiz('Kalitesi değişecek miktar bakiyenin kullanılabilir miktarını aşıyor.');
     if (kalan !== null) { if (miktar > kalan) miktar = kalan; kalan -= miktar; }
     if (miktar > 0n) plan.push({ s, miktar });
@@ -266,37 +281,19 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
 }
 
 // KM-11 a (kart 1848): partilerin malzeme kartı numarası; olmayan parti haritada yok.
-export async function partilerinMalzemeleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> {
-  const sonuc = new Map<number, number>();
-  for (const id of new Set(partiIdler)) {
-    const p = await sorgular.partiKaynagi(db, id);
-    if (p !== null) sonuc.set(id, p.malzemeId);
-  }
-  return sonuc;
-}
-
-// 320 a: NCR partiyi yerinde red yapar (taşımaz); Kalite Merkezi serbest bırakacağı adedi karantinadaki ve yerinde duran red bakiyeden seçer.
-// Her istenen parti anahtar olarak döner; red bakiyesi yoksa boş dizi.
-export async function partilerinRedBakiyeleri(db: Db, partiIdler: readonly number[]):
-  Promise<Map<number, { konumId: number; statuId: number | null; kaliteDurumu: 'red'; kullanilabilir: string; karantinaKonumuMu: boolean }[]>> {
-  const sonuc = new Map<number, { konumId: number; statuId: number | null; kaliteDurumu: 'red'; kullanilabilir: string; karantinaKonumuMu: boolean }[]>(
-    [...new Set(partiIdler)].map((id) => [id, []]));
-  if (sonuc.size === 0) return sonuc;
-  for (const r of await sorgular.partilerinRedBakiyeleri(db, [...sonuc.keys()])) {
-    sonuc.get(r.partiId)!.push({ konumId: r.konumId, statuId: r.statuId, kaliteDurumu: 'red', kullanilabilir: bindenMetin(binde(r.kullanilabilir)), karantinaKonumuMu: r.karantina });
-  }
-  return sonuc;
-}
+export const partilerinMalzemeleri = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>
+  new Map([...await sorgular.partilerinKaynagi(db, partiIdler)].map(([id, p]) => [id, p.malzemeId]));
 
 // Denetim #15: karantinadan serbest bırakma yalnız Kalite Merkezi kararıyla (stok/disari); depo karantinadaki parçayı yalnız imha eder.
 // Partinin karantina konumlarındaki bakiyesi statü ve kalitesi korunarak hedefe geçer (kaliteyi Kalite Merkezi ayrıca yazar); yoldaki
 // teslime ayrılan dokunulmaz. Hedef verilmezse her karantina satırı partinin o karantinaya geldiği konuma döner (MRB kapanışında
 // kullanıcıya ek adım yok), fasondan geldiyse mal kabul alanına; biri bilinmiyorsa hiçbir şey yazılmadan reddedilir. Bırakılacak bakiye yoksa boş dizi. Yetkiyi çağıran korur.
-// 4825 fasonDonusu (uygunsuzluk "kullan" diye kapanıyor): hesabı açık fason adımının dönüşünden duran bölüm emriyle ve serbest olarak çıkar;
-// adımın sağlamına girer, sonraki adım onu alır. kontrolsuz: bu bölümün giriş kontrolü (GKK) yapılmamıştı. Uygunsuzluğun dışında kalıp GKK
-// bekleyen fason dönüşü çıkmaz, kendi kararını bekler.
-export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: number; hedefKonumId?: number | null; aciklama: string; miktar?: string; kaliteDurumu?: KaliteDurumu; fasonDonusu?: boolean }):
-  Promise<BirakilanParca[]> {
+// 4825 fasonDonusu (uygunsuzluk "kullan" diye kapanıyor): hesabı açık fason adımının dönüşünden duran bölüm emriyle ve verilen kalitede çıkar;
+// adımın sağlamına girer, sonraki adım onu alır. Giriş kontrolünde (GKK) hatalı bulunan bölüm bunun dışındadır, kırmızı kalır (5383).
+// satir verilirse partinin yalnız o karantina satırı.
+export async function karantinadanBirak(db: Db, kisiId: number, g: {
+  partiId: number; hedefKonumId?: number | null; aciklama: string; miktar?: string; kaliteDurumu?: KaliteDurumu; satir?: RedYeri; fasonDonusu?: 'serbest' | 'sartli';
+}): Promise<BirakilanParca[]> {
   const sonuc: BirakilanParca[] = [];
   const istenen = g.miktar === undefined ? null : binde(g.miktar);
   if (istenen !== null && istenen <= 0n) throw gecersiz('Serbest bırakılacak miktar sıfırdan büyük olmalı.');
@@ -304,9 +301,11 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
   for (const s of await sorgular.partininKarantinaBakiyeleri(db, g.partiId)) {
     // 320 a: kalite verilirse aynı karantinadaki başka kalitedeki bakiye ne taşınır ne aşım hesabına girer.
     if (g.kaliteDurumu !== undefined && s.kaliteDurumu !== g.kaliteDurumu) continue;
+    if (g.satir !== undefined && (s.konumId !== g.satir.konumId || s.statuId !== g.satir.statuId)) continue;
     const onceki = g.hedefKonumId == null ? await sorgular.karantinaOncesiKonumu(db, g.partiId, s.konumId) : null;
-    // 4825: fasondan dönen parça firmaya geri yazılmaz, mal kabul alanına çıkar (GKK kabulündeki yer).
-    const hedefKonumId = g.hedefKonumId ?? (onceki !== null && firmaKonumuMu(onceki.tur) ? await kabulKonumu(db) : onceki?.id ?? null);
+    // 4825: fasondan dönen parça firmaya geri yazılmaz, mal kabul alanına çıkar (GKK kabulündeki yer). 5380: sonradan pasife alınan yere
+    // stok yazılamaz; o da bilinmiyor sayılır ki kullanıcı konum seçebilsin.
+    const hedefKonumId = g.hedefKonumId ?? (onceki !== null && firmaKonumuMu(onceki.tur) ? await kabulKonumu(db) : onceki?.aktif === true ? onceki.id : null);
     if (hedefKonumId === null) throw gecersiz('Partinin karantinadan önceki konumu bilinmiyor; serbest bırakılacak konumu seçin.');
     satirlar.push({ ...s, hedefKonumId });
   }
@@ -314,12 +313,12 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     const hedef = await elleHedefKonumu(db, id, 'hedefKonumId');
     if (hedef.tur === 'karantina') throw gecersiz('Serbest bırakılan parça karantina dışında bir konuma gider.');
   }
-  await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, konumId: s.hedefKonumId }, ...(g.fasonDonusu === true ? [{ ...s, konumId: s.hedefKonumId, kaliteDurumu: 'serbest' as const }, { ...s, kaliteDurumu: 'karar_bekliyor' as const }] : [])]
+  await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, konumId: s.hedefKonumId }, ...(g.fasonDonusu === undefined ? [] : [{ ...s, konumId: s.hedefKonumId, kaliteDurumu: g.fasonDonusu }, { ...s, kaliteDurumu: 'karar_bekliyor' as const }])]
     .map((x) => ({ ...x, partiId: g.partiId }))));
   const kullanilabilir: { s: (typeof satirlar)[number]; b: Awaited<ReturnType<typeof sorgular.bakiyeKilitle>>; miktar: bigint }[] = [];
   for (const s of satirlar) {
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
-    kullanilabilir.push({ s, b, miktar: binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu)) - (g.fasonDonusu === true ? await fasonBekleyeni(db, g.partiId, s) : 0n) });
+    kullanilabilir.push({ s, b, miktar: binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu)) });
   }
   // Miktar verilmezse partinin bütün karantina bakiyesi gider; verilirse bakiyeler sırayla tüketilir, kalan karantinada kalır.
   let kalan = istenen;
@@ -333,7 +332,7 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     if (kalan !== null) kalan -= miktar;
     const anahtar = { malzemeId: s.malzemeId, partiId: g.partiId, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu };
     const birak = async (pay: bigint, fason: Awaited<ReturnType<typeof karantinadakiFasonPaylari>>[number] | null): Promise<void> => {
-      const hedefKalite = fason === null ? s.kaliteDurumu : 'serbest';
+      const hedefKalite = fason === null ? s.kaliteDurumu : g.fasonDonusu ?? s.kaliteDurumu;
       const ek = fason === null ? '' : sorgular.fasonNcrEki(fason.opNo);
       const hareketId = await sorgular.hareketYaz(db, hareket({
         tur: 'transfer', malzemeId: s.malzemeId, miktar: bindenMetin(pay), kisiId, partiId: g.partiId, partiSecimi: 'kisi', kaynakKonumId: s.konumId, hedefKonumId: s.hedefKonumId,
@@ -344,11 +343,11 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
       await bakiyeDegistir(db, { ...anahtar, konumId: s.hedefKonumId, kaliteDurumu: hedefKalite, fark: pay, ilkGiris: b?.ilkGiris ?? null });
       sonuc.push({
         konumId: s.konumId, hedefKonumId: s.hedefKonumId, statuId: s.statuId, kaliteDurumu: hedefKalite, miktar: bindenMetin(pay), hareketId,
-        ...(fason === null ? {} : { fason: { isEmriId: fason.isEmriId, kontrolsuz: pay > fason.gkkRed } }),
+        ...(fason === null ? {} : { fason: { isEmriId: fason.isEmriId } }),
       });
     };
     let kalanPay = miktar;
-    const adimlar = g.fasonDonusu === true ? await karantinadakiFasonPaylari(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId: g.partiId, statuId: s.statuId }) : [];
+    const adimlar = g.fasonDonusu === undefined ? [] : gkkRediHaric(await karantinadakiFasonPaylari(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId: g.partiId, statuId: s.statuId }));
     const bekleyen = adimlar.length === 0 ? null : await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, 'karar_bekliyor');
     for (const [i, pay] of fasonRedBolumleri(miktar, binde(bekleyen?.miktar ?? '0'), adimlar).entries()) {
       if (pay <= 0n) continue;
@@ -360,7 +359,7 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
   return sonuc;
 }
 export interface BirakilanParca {
-  konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number; fason?: { isEmriId: number; kontrolsuz: boolean };
+  konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number; fason?: { isEmriId: number };
 }
 
 // 335: emir başına sarf ve üretimden giriş fişinin satırları; sarf hurdanın fire çıkışını da içerir, hurda ayrıca verilir. Her istenen emir
@@ -590,7 +589,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
       if (neden !== null) throw cakisma(eksiOnayEngeli(neden), { id: f.id });
     }
     if (f.sonHareketId !== null) {
-      if (await sorgular.sonrakiKaliteKarariVarMi(db, { ...f, sonHareketId: f.sonHareketId })) throw cakisma(KARAR_DEGISTI_ENGELI, { id: f.id });
+      if (await sorgular.sonrakiKaliteKarariVarMi(db, { ...f, sonHareketId: f.sonHareketId }) || await sorgular.hataliFarkiDuzeldiMi(db, { ...f, sonHareketId: f.sonHareketId })) throw cakisma(KARAR_DEGISTI_ENGELI, { id: f.id });
       const yolda = binde(await sorgular.yoldaAyrilan(db, f.malzemeId, f.konumId, f.partiId, f.statuId, f.kaliteDurumu));
       if (onaydaYetmezMi(f, { bakiye: binde(b?.miktar ?? '0'), yolda, fark })) throw cakisma(ONAYDA_YETMEZ_ENGELI, { id: f.id });
     } else if (f.kaynak === 'sayim' && fark > 0n && binde(f.sayilanMiktar) > 0n && await sorgular.gozdeBaskaDurumVar(db, f)) throw cakisma(SAYIM_FAZLASI_ONAY_ENGELI, { id: f.id });
@@ -654,14 +653,17 @@ export function eksiOnayiDenetle(k: Kullanici, g: { eksiOnay?: boolean | undefin
 // Geri almayı isteyen. stok-merkezi akışın yazdığı hareketi almaz (1388 a); kişinin iki yolu da (stok-merkezi, uretim-akisi) sayımın dayandığı
 // hareketi almaz (5007). kendi: akışların ve belge düzeltmesinin kendi geri alması.
 export type GeriAlan = 'kendi' | 'stok-merkezi' | 'uretim-akisi';
+const geriAlinmazNedeni = (h: HareketHam, belgeden: boolean, geriAlan: GeriAlan): string | null => geriAlmaEngeli({
+  tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !belgeden, disCagriMi: kaliteKarariHareketiMi(h) && !belgeden, elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
+});
 export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiOnay: boolean, aciklama: string | null, malKabulDuzeltmesi = false, geriAlan: GeriAlan = 'kendi'): Promise<number> {
   const h = await sorgular.hareketBul(db, hareketId);
   if (!h) throw bulunamadi('Hareket bulunamadı.');
-  const engel = geriAlmaEngeli({
-    tur: h.tur, geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi && !malKabulDuzeltmesi, disCagriMi: kaliteKarariHareketiMi(h), elleAkis: geriAlan === 'stok-merkezi' ? h.akis : null,
-  });
+  const engel = geriAlinmazNedeni(h, malKabulDuzeltmesi, geriAlan);
   if (geriAlan !== 'kendi' && h.tur !== 'geri_alma' && !h.geriAlindi) await eksiKapanisiDenetle(db, h);
+  if (geriAlan !== 'kendi' && firmaSecimiGecisiMi(h.aciklama)) throw cakisma(FIRMA_GECISI_KALIR);
   if (engel) throw cakisma(engel);
+  if (geriAlan !== 'kendi' && await sorgular.kararlaKapandiMi(db, h)) throw cakisma(h.tur === 'cikis' ? CIKIS_KARARDAN_ONCE : SAYIM_KARARLA_DUZELDI);
   await faturaliSevkDenetle(db, h);
   await iadeliSevkDenetle(db, h);
   const y = tersYon(h.kaynakKonumId, h.hedefKonumId);
@@ -702,9 +704,28 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
     return id;
   });
 }
+export async function geriAlinandaYoldakiniKoru(db: Db, hareketler: readonly HareketHam[], geriAlan: GeriAlan): Promise<void> {
+  const yoldaki = await yoldakiEngeli(db, hareketler.flatMap(tersFarklari));
+  if (yoldaki === null) {
+    if (geriAlan !== 'kendi' && hareketler.every((h) => geriAlinmazNedeni(h, false, geriAlan) === null)) await kararAlaniKoru(db, hareketler);
+    return;
+  }
+  // Yoldaki teslim kapanınca da geri alınmayacak hareket kendi nedenini söyler.
+  for (const h of hareketler) {
+    const engel = geriAlinmazNedeni(h, geriAlan === 'kendi', geriAlan);
+    if (engel !== null) throw cakisma(engel);
+    if (geriAlan === 'kendi') continue;
+    await eksiKapanisiDenetle(db, h);
+    await teslimParcasiDenetle(db, h, true);
+  }
+  throw cakisma(yoldaki);
+}
 export async function geriAl(db: Db, kisiId: number, hareketId: number, g: { eksiOnay?: boolean | undefined; aciklama?: string | null | undefined }): Promise<HareketCevabi> {
   const eski = await sorgular.hareketBul(db, hareketId);
-  const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], () => tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi'));
+  const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], async () => {
+    if (eski !== null) await geriAlinandaYoldakiniKoru(db, [eski], 'stok-merkezi');
+    return tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi');
+  });
   const h = await sorgular.hareketBul(db, id);
   return { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false };
 }
@@ -721,6 +742,7 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
       { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
       { malzemeId: h.malzemeId, konumId: h.hedefKonumId, partiId: h.partiId, statuId: h.hedefStatuId },
     ]));
+    await geriAlinandaYoldakiniKoru(db, hareketler, 'stok-merkezi');
     for (const id of [...idler].sort((a, b) => b - a)) yazilan.push(await tersCevir(db, kisiId, id, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi'));
   });
   // İşlem tek bağlantıdadır: sorgular sırayla gider (pg aynı istemcide eşzamanlı sorguyu reddedecek).

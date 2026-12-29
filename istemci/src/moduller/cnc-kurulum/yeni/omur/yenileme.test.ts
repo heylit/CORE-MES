@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Takim } from './tipler.ts';
-import { rnCaps, rnFactor, rnInsert, rnInsItem, rnState, rnTamamla, yeniTakim, yenile } from './yenileme.ts';
+import { rnCaps, rnFactor, rnInsert, rnState, rnTamamla, yeniTakim, yenile } from './yenileme.ts';
 
 vi.mock('./cekirdek.ts', () => import('./test-verisi.ts'));
 
@@ -65,18 +65,28 @@ describe('yenile', () => {
     expect(r.used).toBeCloseTo(5);
     expect(r.lf).toBeCloseTo(0.9 * 0.98);
   });
+  it('yeni uç seti isteği kayıtta işlemin anıyla durur; uç çevirme ve yeni takım silmez, geri alma kaldırır (5333)', () => {
+    const t = takim({ id: 'fm63', kind: 'facemill', tm: 'I', code: 'APKT 1604 · 5 uç' }), r = rnTamamla({ id: 'fm63', used: 30, parts: 9, since: 1, ed: 2 });
+    yenile(t, r, { a: 'newins', depodanDus: true }, 10);
+    expect(r).toMatchObject({ ed: 1, used: 0, since: 10, dusen: [{ an: 10, uc: true }] });
+    yenile(t, r, { a: 'index' }, 20);
+    expect(r).toMatchObject({ ed: 2, since: 20, dusen: [{ an: 10, uc: true }] });
+    expect(yeniTakim(t, 30, r).dusen).toEqual([{ an: 10, uc: true }]);
+    yenile(t, r, { a: 'undo' }, 40);
+    expect(r.dusen).toEqual([{ an: 10, uc: true }]);
+    yenile(t, r, { a: 'undo' }, 50);
+    expect(r).toMatchObject({ ed: 2, used: 30, parts: 9, dusen: [] });
+    yenile(t, r, { a: 'newins', depodanDus: false }, 60);
+    expect(r.dusen).toEqual([]);
+  });
   it('yeni takım sayaçları sıfırlar ve geçmişe "Yeni takım takıldı" yazar', () => {
     expect(yeniTakim(takim({ id: 'x' }), 9)).toEqual({ id: 'x', used: 0, parts: 0, since: 9, elle: true, ed: 1, rg: 0, lf: 1, log: [{ t: 9, a: 'new', txt: 'Yeni takım takıldı' }] });
   });
 });
 
-describe('rnState ve rnInsItem', () => {
+describe('rnState', () => {
   it('tablo satırı metnini kurar', () => {
     expect(rnState({ t: takim({ kind: 'endmill', d: 10 }), w: { id: 't', used: 0, parts: 0, since: 1, rg: 1 } }).txt).toBe('Bileme 1/4');
     expect(rnState({ t: takim({ kind: 'endmill', d: 10 }), w: { id: 't', used: 0, parts: 0, since: 1 } }).txt).toBe('Yeni (4 bileme hakkı)');
-  });
-  it('yeni uç setinde düşülecek sarf kalemini uç kodundan bulur', () => {
-    const it0 = rnInsItem(takim({ kind: 'facemill', tm: 'I', code: 'SEKN 1203' }), [{ id: 'a', name: 'CNMG 1204' }, { id: 'b', name: 'SEKN 1203 AFTN' }]);
-    expect(it0?.id).toBe('b');
   });
 });

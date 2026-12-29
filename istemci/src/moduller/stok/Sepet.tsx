@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FisCevabi, FislerCevabi, Hareket, HareketlerCevabi, MalzemeAyrintiCevabi, SepetCevabi, SepetSatiri, SepetTeslimCevabi, SepetTeslimEtCevabi, SepetTeslimEtGovdesi, StoktanDusGovdesi, TeslimGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BaskaIsPenceresi, baskaIsOnayla, SoranSatirlar } from './BaskaIsOnayi.tsx';
 import { belirsizMiktarVar, CIKIS_NEDENI, CIKIS_NEDENLERI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { EmirSecici } from './EmirSecici.tsx';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
@@ -75,11 +76,17 @@ export function DepoSepeti() {
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
   const [sonuc, setSonuc] = useState<SepetTeslimEtCevabi | null>(null);
   const [hepsi, setHepsi] = useState<KonumSecimi | null>(null);
+  const [soranlar, setSoranlar] = useState<SepetTeslimEtCevabi['kalanlar']>([]);
+  const { bildir } = useBildirim();
   const s = useQuery({ queryKey: [...anahtarlar.hepsi, 'sepet'], queryFn: () => api.get<SepetCevabi>('/stok/sepet') });
   const sil = useStokKomutu((g: { id: number }) => api.post<SepetCevabi>(`/stok/sepet/satirlar/${g.id}/sil`, {}), 'Satır kaldırıldı.');
   const tasi = useStokKomutu((g: TeslimGovdesi) => korumaliPost<SepetTeslimCevabi>('/stok/sepet/teslim-et', g), 'Taşındı; fiş yazıldı.', () => setHepsi(null));
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
-  const gonder = useStokKomutu((g: SepetTeslimEtGovdesi) => korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', g).then((c) => { setSonuc(c); setKimlik(yeniIstekKimligi()); kartiSoyle(c.acilanKartlar); return c; }), 'Teslim edildi; satırlar yolda.');
+  const gonder = useStokKomutu((g: SepetTeslimEtGovdesi) => korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', g).then((c) => {
+    setSonuc(c); setSoranlar(c.kalanlar.filter((k) => k.baskaIs !== undefined)); setKimlik(yeniIstekKimligi()); kartiSoyle(c.acilanKartlar);
+    if (c.teslimler.length > 0) bildir('tamam', 'Teslim edildi; satırlar yolda.');
+    return c;
+  }), null);
   const satirlar = s.data?.satirlar ?? [];
   const fazlalar = kartFazlalari(satirlar);
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -123,6 +130,10 @@ export function DepoSepeti() {
           </div>
         </>
       )}
+      <BaskaIsPenceresi acik={soranlar.length > 0} yukleniyor={gonder.komut.isPending} vazgec={() => setSoranlar([])}
+        onayla={() => gonder.komut.mutate({ satirlar: soranlar.map((k) => ({ satirId: k.satirId, baskaIsOnayi: baskaIsOnayla(k.baskaIs ?? []) })), kaynakKimligi: kimlik })}>
+        <SoranSatirlar satirlar={soranlar.map((k) => { const x = satirlar.find((y) => y.id === k.satirId); return { id: k.satirId, ad: x?.malzemeAd ?? 'Kalem', neden: k.neden }; })} />
+      </BaskaIsPenceresi>
       {sil.onayPenceresi}{tasi.onayPenceresi}{gonder.onayPenceresi}
     </div>
   );

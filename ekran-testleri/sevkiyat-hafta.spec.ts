@@ -134,4 +134,73 @@ test.describe('Sevkiyat · Hafta', () => {
     await expect(page.getByText(/ORN-P3 Cum .* gününe taşındı/)).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
+
+  // 5467: gün satırları sayfanın sonuna kadar iner ama sayfa kaymaz; şeride boş yer kalmaz. Kur satırı sayfayı kısaltır, ağda sabitlenir.
+  // 820'de satırın ortası şeridin sağında kalır; örtülen yalnız günün adıdır.
+  for (const [en, boy] of [[768, 1024], [820, 988]] as const) {
+    test(`${String(en)}x${String(boy)}: sayfa kaymasa da her gün satırı widget şeridinin altından çıkarılabilir`, async ({ page, ac: git }, bilgi) => {
+      test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
+      await page.setViewportSize({ width: en, height: boy });
+      await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
+      await ac(page, git);
+      const satirlar = page.locator('.tc-hf-gun > summary');
+      await expect(satirlar).toHaveCount(7, { timeout: 20_000 });
+      await expect(page.getByText('Bugünün kuru girilmedi')).toBeVisible();
+      const serit = page.getByRole('region', { name: 'Widget şeridi' });
+      await expect(serit).toBeVisible();
+      const ust = () => serit.evaluate((s) => Math.round(s.getBoundingClientRect().top));
+      const main = page.locator('main.tc-kabuk-icerik');
+      // Listenin ortasına çıkmaz, sayfanın altında kalır.
+      await expect.poll(ust).toBeGreaterThan((page.viewportSize()?.height ?? 0) - 80);
+      await expect(main).toHaveAttribute('data-widget-altligi');
+      await main.evaluate((m) => { m.scrollTo(0, m.scrollHeight); });
+      const altta = () => satirlar.evaluateAll((l) => l.filter((d) => {
+        const r = d.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 4, r.top + r.height / 2)?.closest('.tc-wg-serit') !== null;
+      }).map((d) => d.textContent));
+      await expect.poll(altta).toEqual([]);
+      // Yer aranırken eklenen boşluk kalkar; kaydırırken aranmaz, yoksa süren kaydırma kesilir.
+      const arama = await main.evaluateHandle((m) => {
+        const sayac = { n: 0 };
+        new MutationObserver((l) => { sayac.n += l.filter((k) => k.oldValue === null).length; }).observe(m, { attributeFilter: ['data-widget-altligi'], attributeOldValue: true });
+        return sayac;
+      });
+      // Sayfa yüklenirken gelen veri de aratır; içeriğin değişmediği bir aralık yakalanınca kaydırma aratmamış olmalı.
+      await expect(async () => {
+        const once = await arama.evaluate((s) => s.n);
+        await main.evaluate((m) => { m.scrollTop += m.scrollTop > 40 ? -4 : 4; });
+        await page.waitForTimeout(700);
+        expect(await arama.evaluate((s) => s.n)).toBe(once);
+      }).toPass({ timeout: 15_000 });
+      // Kaydırılmış sayfanın içi değişince yer yeniden aranır; sayfa başa atmaz, şerit yerinde kalır.
+      const hal = async () => [await ust(), await main.evaluate((m) => Math.round(m.scrollTop))];
+      const once = await hal();
+      expect(once[1]).toBeGreaterThan(0);
+      const aranan = await arama.evaluate((s) => s.n);
+      await main.evaluate((m) => { m.append(document.createElement('i')); });
+      await expect.poll(() => arama.evaluate((s) => s.n)).toBeGreaterThan(aranan);
+      await page.waitForTimeout(600);
+      expect(await hal()).toEqual(once);
+      expect(await altta()).toEqual([]);
+      for (let i = 3; i < 7; i++) await satirlar.nth(i).click({ position: { x: 40, y: 20 } });
+      await expect(page.locator('.tc-hf-gun[open]')).toHaveCount(5);
+    });
+  }
+
+  test('gün satırı açılıp sayfa uzayınca şerit payı kaydırmayı beklemeden eklenir', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g768', 'gün listesi ile şerit yalnız 768 genişlikte bir arada');
+    // Bu boyda kapalı satırların altında şeride yer vardır; pay ancak satır açılınca gerekir.
+    await page.setViewportSize({ width: 800, height: 1040 });
+    await page.route('**/api/finans/oran-ozeti', (r) => r.fulfill({ json: { bugun: '2026-01-07', kurlar: [], faizler: [], sonGiris: null } }));
+    await ac(page, git);
+    const satirlar = page.locator('.tc-hf-gun > summary');
+    await expect(satirlar).toHaveCount(7, { timeout: 20_000 });
+    await expect(page.getByText('Bugünün kuru girilmedi')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Widget şeridi' })).toBeVisible();
+    const main = page.locator('main.tc-kabuk-icerik');
+    await page.waitForTimeout(600);
+    await expect(main).not.toHaveAttribute('data-widget-altligi');
+    await satirlar.nth(3).click({ position: { x: 40, y: 20 } });
+    await expect(main).toHaveAttribute('data-widget-altligi');
+  });
 });

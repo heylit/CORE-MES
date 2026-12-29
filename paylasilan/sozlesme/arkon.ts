@@ -117,9 +117,12 @@ export const kayitEkleCevabi = z.object({
     // 4213-2: "Sorarak geç" kipli engeller; terminal gerekçe penceresini açar, gerekçeyle yeni başlatma kaydı yazar.
     kuralGecisi: kuralGecisiRedAyrintisi.optional(),
     tmiDurum: z.enum(['running', 'paused', 'stopped', 'queued', 'done']).optional(),
+    // Başlamamış (`queued`) işin hazırlığı: ret duruşu kapatmaz, ekran hazırlıkta ya da durmuş kalır.
+    tmiHazirlik: z.enum(['suruyor', 'durdu']).optional(),
   })),
   // TMI'nin yazdığı ama kullanıcıya söylenmesi gereken kayıtlar (insanlı istasyonda başkası da çalışıyor).
-  uyarilar: z.array(z.object({ cid: z.string(), ileti: z.string() })),
+  // bitenEmirId: emrin son adımı bitti ama sonucu beklenen parçası var; terminal bunu bitiş özetinde yazar, bildirim gibi silinmez.
+  uyarilar: z.array(z.object({ cid: z.string(), ileti: z.string(), bitenEmirId: z.number().int().positive().optional() })),
 });
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 // durdurulanEmirId: makineyi tutan iş (`doluOlan.emir.id`); verilirse onun yeni hâli de istasyonun tabletlerine iletilir.

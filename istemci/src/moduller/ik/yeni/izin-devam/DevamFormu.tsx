@@ -7,7 +7,7 @@ import { adSoyad } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
 import type { Devam } from '../tipler.ts';
-import { useIkKomutu, yeniKimlik } from '../veri.ts';
+import { useFormKaydi, useIkKomutu, yeniKimlik } from '../veri.ts';
 import { listeler, type Listeler } from './hesap.ts';
 
 interface Degerler { empId: string; tarih: string; tur: string; saat: string; onay: string; aciklama: string }
@@ -30,8 +30,9 @@ export function DevamFormu(z: DevamFormuOzellikleri) {
 const baslik = (k: Devam | null) => (k ? 'Devam / mesai kaydı düzenle' : 'Yeni devam / mesai kaydı');
 
 // Devam ve mesai kaydi. Onay alani oneridir: kaydi giren kendi onayini veremez, sunucu gerekirse "Beklemede" yazar (IK-77).
-function DevamFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: DevamFormuOzellikleri & { listeler: Listeler }) {
+function DevamFormuIcerigi({ o, kayit: acilan, onDolu, kapat, listeler: l }: DevamFormuOzellikleri & { listeler: Listeler }) {
   const komut = useIkKomutu();
+  const { kayit, yeni, al } = useFormKaydi(acilan, o.depo);
   const { bildir } = useBildirim();
   const [silSor, silSorYaz] = useState(false);
   const kisiler = useMemo(() => [...o.depo.tur('emp')].sort((a, b) => adSoyad(a).localeCompare(adSoyad(b), 'tr')).map((p) => ({ deger: p.id, baslik: adSoyad(p) })), [o.depo]);
@@ -50,7 +51,7 @@ function DevamFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: DevamFormuO
       return komut.kaydet({
         ...onceki, empId: d.empId, tarih: d.tarih, tur: d.tur, onay: d.onay, aciklama: d.aciklama,
         ...(d.saat === '' ? {} : { saat: Number(d.saat.replace(',', '.')) }),
-      });
+      }, { uyariFormda: true });
     },
     basarili: () => { bildir('tamam', kayit ? 'Değişiklikler kaydedildi.' : 'Kaydedildi.'); kapat(); },
   });
@@ -60,7 +61,7 @@ function DevamFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: DevamFormuO
     const snap = kayit;
     silSorYaz(false);
     try {
-      await komut.iptal(kayit.id);
+      await komut.iptal(kayit.id, kayit);
     } catch (h) { bildir('hata', hataIletisi(h, 'Kayıt silinemedi.')); return; }
     kapat();
     bildir('tamam', 'Silindi.', {
@@ -73,7 +74,7 @@ function DevamFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: DevamFormuO
 
   return (
     <>
-      <FormPenceresi acik kapat={kapat} baslik={baslik(kayit)} form={form}>
+      <FormPenceresi acik kapat={kapat} baslik={baslik(kayit)} form={form} {...(yeni ? { yenile: () => { al(yeni); form.sifirla(degerler(yeni, onDolu)); } } : {})}>
         <Secim etiket="Çalışan" required bosSecenek="Seçin" secenekler={kisiler} {...form.alan('empId')} />
         <Girdi etiket="Tarih" type="date" required {...form.alan('tarih')} />
         <Secim etiket="Kayıt türü" required secenekler={l.devamTurleri.map((t) => ({ deger: t, baslik: t }))} {...form.alan('tur')} />

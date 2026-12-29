@@ -53,11 +53,11 @@ const satiri = (no: string) => screen.getByText(no).closest('tr')!;
 const kutu = (no: string) => within(satiri(no)).getByRole<HTMLInputElement>('checkbox');
 
 describe('Sistem Ayarları, eski kayıtlar', () => {
-  it('sekme yalnız temizleme işlemi olana görünür, liste onsuz okunmaz', async () => {
+  it('konu yalnız temizleme işlemi olana görünür, liste onsuz okunmaz', async () => {
     const s = sunucuKur([cevap(IKI)]);
     ac(['sayfa.ayarlar', 'ayarlar.yaz']);
-    await screen.findByRole('tab', { name: 'Genel' });
-    expect(screen.queryByRole('tab', { name: 'Eski kayıtlar' })).toBeNull();
+    await screen.findByRole('navigation', { name: 'Ayar bölümleri' });
+    expect(screen.queryByRole('button', { name: /^Eski kayıtlar/ })).toBeNull();
     expect(s.okumalar()).toBe(0);
   });
 

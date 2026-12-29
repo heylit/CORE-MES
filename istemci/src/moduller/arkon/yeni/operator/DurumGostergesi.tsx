@@ -15,7 +15,8 @@ export function durumOzeti(o: Is, bekletme: string | null, durusNedeni: string |
     case 'running': return { durum: 'calisiyor', simge: 'play', kelime: 'Çalışıyor', neden: null, adim, adimKisa };
     case 'paused': return { durum: 'ayar', simge: 'pause', kelime: 'Duraklatıldı', neden: null, adim, adimKisa };
     case 'stopped': return { durum: 'durdu', simge: 'stop', kelime: 'Duruş', neden: durusNedeni ?? 'neden girilmedi', adim, adimKisa };
-    case 'setup': return { durum: 'bitti', simge: 'wrench', kelime: 'Ayar', neden: null, adim, adimKisa };
+    case 'setup': if (o.hazirlikDurdu) return { durum: 'durdu', simge: 'stop', kelime: 'Hazırlık durdu', neden: durusNedeni ?? 'neden girilmedi', adim, adimKisa };
+      return { durum: 'bitti', simge: 'wrench', kelime: 'Hazırlık', neden: null, adim, adimKisa };
     case 'done': return { durum: 'calisiyor', simge: 'check', kelime: 'Tamamlandı', neden: null, adim, adimKisa };
     case 'queued': return { durum: 'sirada', simge: 'clock', kelime: 'Başlamadı', neden: 'sırada', adim, adimKisa };
   }

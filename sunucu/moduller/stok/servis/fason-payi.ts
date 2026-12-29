@@ -35,7 +35,7 @@ export async function fazlaninUstleri(db: Db, a: FasonAdimi): Promise<number[]> 
   return istemeyenUstler(db, [...new Set(hepsi)].filter((e) => !kendi.includes(e)), kendi);
 }
 
-// İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
+// İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça fasona gitmez (5432).
 export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
 const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_bekliyor', 'red'];
 
@@ -46,7 +46,7 @@ export async function fasonYariSatirlari(
   db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI, istenen = 0n,
 ): Promise<Satir[]> {
   const emirler = await fasonPartiEmirleri(db, a);
-  const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
+  const firmada = await sorgular.firmaYeriMi(db, konumId);
   const bakiyeler = await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler);
   const emrinLotu = (b: { partiEmriId: number | null }): boolean => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId));
   // 5228: bölünen işin parçası sonraki adımlarda da üst işin lotundadır; firmada kolun kendi adıyla duranının lotu da okunur, pay aşağıda sınırlanır.
@@ -114,7 +114,7 @@ async function kaliteliPaylar(
 // Emrin ürünü (girdisiz rota) emrin partisindedir; kolla üstün parçası aynı partide aynı firmada durabilir. Firmadan önce serbest çıkar.
 export async function fasonUrunSatirlari(db: Db, konumId: number, malzemeId: number, a: FasonAdimi) {
   const satirlar = await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, await fasonPartiEmirleri(db, a));
-  const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
+  const firmada = await sorgular.firmaYeriMi(db, konumId);
   const kendi = firmada ? await kendiEmirleri(db, a) : [];
   const l: ((typeof satirlar)[number] & { pay: string })[] = [];
   for (const b of satirlar) {

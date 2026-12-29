@@ -48,7 +48,7 @@ function okunurIleti(u: Uyari, a: Ayrinti): string {
   return a.isler.reduce((metin, i) => metin.replaceAll(`${i.ad} işi`, `"${isAdi(i.ad)}" işi`), u.ileti);
 }
 
-const YEDEK_AYARI = { yol: '/ayarlar', metin: 'Sistem Ayarları', simge: 'gear' } as const;
+const YEDEK_AYARI = { yol: '/ayarlar?bolum=bakim&konu=yedekler', metin: 'Sistem Ayarları', simge: 'gear' } as const;
 
 function yedekKarari(ileti: string): Omit<SaglikKarari, 'anahtar' | 'ne'> {
   const konu = yedekKonusu(ileti);
@@ -63,13 +63,13 @@ function yedekKarari(ileti: string): Omit<SaglikKarari, 'anahtar' | 'ne'> {
     return {
       ton: 'uyari', onem: 'Önemli', baslik: 'Gün içi koruma çalışmıyor',
       anlam: 'Gece yedeği ayrıdır. Disk gün içinde bozulursa son gece yedeğinden sonraki kayıtlar geri getirilemez.',
-      oneri: 'Bilgi işlemden veritabanı arşivini düzeltmesini isteyin; durumu Sistem Ayarları > Yedekler bölümünde görünür.', git: YEDEK_AYARI,
+      oneri: 'Bilgi işlemden veritabanı arşivini düzeltmesini isteyin; durumu Sistem Ayarları > Bakım > Yedekler bölümünde görünür.', git: YEDEK_AYARI,
     };
   }
   if (yedekOkunamadiMi(ileti)) {
     return {
       ton: 'uyari', onem: 'Önemli', baslik: 'Yedek durumu okunamadı', anlam: 'Yedeğin alınıp alınmadığı şu an bilinmiyor.',
-      oneri: 'Sistem Ayarları > Yedekler bölümünü açın; orada da okunamıyorsa bilgi işleme haber verin.', git: YEDEK_AYARI,
+      oneri: 'Sistem Ayarları > Bakım > Yedekler bölümünü açın; orada da okunamıyorsa bilgi işleme haber verin.', git: YEDEK_AYARI,
     };
   }
   if (konu === 'deneme') {
@@ -84,14 +84,14 @@ function yedekKarari(ileti: string): Omit<SaglikKarari, 'anahtar' | 'ne'> {
     return {
       ton: 'hata', onem: 'Kritik', baslik: 'Yedek aracı veritabanıyla uyuşmuyor',
       anlam: 'Yedek, veritabanı sunucusuyla aynı PostgreSQL sürümünün aracıyla alınmadıkça durdurulur; bu sürede yeni yedek yoktur.',
-      oneri: 'Bilgi işlemden sunucudaki PostgreSQL sürümünün pg_dump tam yolunu TMIV2_PG_DUMP ile vermesini isteyin; sürümler Sistem Ayarları > Yedekler bölümünde görünür.',
+      oneri: 'Bilgi işlemden sunucudaki PostgreSQL sürümünün pg_dump tam yolunu TMIV2_PG_DUMP ile vermesini isteyin; sürümler Sistem Ayarları > Bakım > Yedekler bölümünde görünür.',
       git: YEDEK_AYARI,
     };
   }
   return {
     ton: 'hata', onem: 'Kritik', baslik: /Son yedek/.test(ileti) ? 'Yedek eskidi' : 'Verilerin yedeği alınmıyor',
     anlam: 'Disk bozulur ya da sunucu çalınırsa üretim, stok ve finans kayıtları geri getirilemez.',
-    oneri: 'Sistem Ayarları > Yedekler bölümünden başka bir diskte yedek klasörü seçin; ertesi gün geri dönmeyi bir kez deneyin.',
+    oneri: 'Sistem Ayarları > Bakım > Yedekler bölümünden başka bir diskte yedek klasörü seçin; ertesi gün geri dönmeyi bir kez deneyin.',
     git: YEDEK_AYARI,
   };
 }

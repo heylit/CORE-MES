@@ -45,7 +45,7 @@ const AYAR = {
 } satisfies TeklifFormuCevabi;
 const FORM_VERISI = {
   musteri: { ad: 'Deneme Musteri A', adres: 'Deneme Mah.\nDeneme İl', vergiDairesi: 'Deneme VD', vergiNo: '2' },
-  araToplam: '400.00', iskontoTutari: '40.00', kdvHaric: '360.00', kdvOrani: '20', kdvTutari: '72.00', genelToplam: '432.00', metin: null, hazirlayan: 'Deneme Hazirlayan', musteriReferansi: null,
+  araToplam: '400.00', iskontoTutari: '40.00', kdvHaric: '360.00', kdvOrani: '20', kdvTutari: '72.00', genelToplam: '432.00', metin: null, surum: 4, hazirlayan: 'Deneme Hazirlayan', musteriReferansi: null,
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
@@ -469,7 +469,7 @@ describe('Teklif formu penceresi', () => {
     let surum = 4;
     let kayitli: unknown = null;
     const istekler = sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'siparisler.yaz'] }, (yontem, yol, govde) => {
-      if (yol.startsWith('/siparisler/teklifler/21/form?')) return json(200, { ...FORM_VERISI, metin: kayitli });
+      if (yol.startsWith('/siparisler/teklifler/21/form?')) return json(200, { ...FORM_VERISI, metin: kayitli, surum });
       if (yontem !== 'POST' || yol !== '/siparisler/teklifler/21/form-metni-kaydet') return undefined;
       kayitli = (govde as { metin: unknown }).metin;
       surum += 1;

@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
 import { acilanEmirEpostasi, tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
-import { partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
+import { hataliKarariVer, hataliKaydet } from './hatali-parca.ts';
+import { birlesmePlani, partiyiBol, rotaBekleyenEmirAc, rotasizEmirAc } from './is-emri-servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 
@@ -46,11 +51,11 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     return k;
   }
   // İstasyon, makinesi ve bugün atanmış kişileri.
-  async function makine(atananlar: readonly number[]): Promise<number> {
+  async function makine(atananlar: readonly number[], tip = 'talasli'): Promise<number> {
     sayac += 1;
     const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`IOB${sayac}`, 'ORN Merkez']);
     const ist = (await o().sahip.tek<{ id: number }>(
-      'INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ($1, $2, $3) RETURNING id', [`IOBI${sayac}`, `ORN-Istasyon ${sayac}`, im?.id]))!.id;
+      'INSERT INTO istasyon (kod, ad, is_merkezi_id, tip) VALUES ($1, $2, $3, $4) RETURNING id', [`IOBI${sayac}`, `ORN-Istasyon ${sayac}`, im?.id, tip]))!.id;
     await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [ist]);
     for (const k of atananlar) await o().sahip.sorgu("INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2020-01-01', 100)", [ist, k]);
     return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`IOBM${sayac}`, 'ORN Tezgah', ist]))!.id;
@@ -119,6 +124,82 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     assert.match(emirler[0]!.metin ?? '', /^5 \/ 5 sağlam, proje ORN\.IOB\.$/);
   });
 
+  // 5439: karar bekleyen parçası olan emir adımları bitse de tamamlanmış değildir; son iki karar aynı anda verilse de haber bir kez gider.
+  test('5439: emir tamamlandı haberi son hatalı parça sonuçlanınca, bir kez ve toplam adetle gider', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN', 'ORN neden', 900)");
+    await makine([], 'kalite');
+    const yonetici = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    for (let tekrar = 0; tekrar < 3; tekrar += 1) {
+      const e = await emir();
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE id = $1", [e.ie2]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri_onculu SET tur = 'akisli', devir_adedi = 1 WHERE is_emri_id = $1", [e.ie2]);
+      await tx((db) => emirBaslat(db, operator, e.id, undefined, undefined, e.ie1));
+      const kayitlar: number[] = [];
+      for (let n = 0; n < 2; n += 1) kayitlar.push((await tx((db) => hataliKaydet(db, operator.id, e.id, { isEmriId: e.ie1, hurdaNedeniKodu: 'IOB-HN', adet: 1, aciklama: null }))).kayitId);
+      await tx((db) => emirBitir(db, operator, e.id, 3, undefined, e.ie1));
+      await tabanAl();
+      await tx((db) => emirBaslat(db, sonrakiOperator, e.id, undefined, undefined, e.ie2));
+      await tx((db) => emirBitir(db, sonrakiOperator, e.id, 3, undefined, e.ie2));
+      assert.deepEqual(await satirlar('uretim-emirleri.emir-tamamlandi'), [], 'iki parça karar bekliyor');
+      await Promise.all(kayitlar.map((k) => tx((db) => hataliKarariVer(db, yonetici, k, { karar: 'hurda', not: null, ncrKimlik: null }))));
+      const gelen = (await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id);
+      assert.deepEqual(gelen.map((x) => x.metin), ['3 / 5 sağlam, proje ORN.IOB.']);
+    }
+  });
+
+  test('5439: son adımda kalanı da hatalı çıkıp kabul edilen emrin haberi, önceden ayrılan parça hurda olunca bir kez gider', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN3', 'ORN neden', 902)");
+    await makine([], 'kalite');
+    const yonetici = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const kabul = (kayit: number, karar: 'kabul' | 'hurda') => tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }));
+    const ayir = async (id: number, isEmriId: number, adet: number) => (await tx((db) => hataliKaydet(db, operator.id, id, { isEmriId, hurdaNedeniKodu: 'IOB-HN3', adet, aciklama: null }))).kayitId;
+    const e = await emir();
+    await tx((db) => emirBaslat(db, operator, e.id, undefined, undefined, e.ie1));
+    const onceki = await ayir(e.id, e.ie1, 2);
+    await tx((db) => emirBitir(db, operator, e.id, 3, undefined, e.ie1));
+    await tabanAl();
+    await tx((db) => emirBaslat(db, sonrakiOperator, e.id, undefined, undefined, e.ie2));
+    await kabul(await ayir(e.id, e.ie2, 3), 'kabul');
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [e.id]))!.durum, 'bitti');
+    assert.deepEqual(await satirlar('uretim-emirleri.emir-tamamlandi'), [], 'iki parça karar bekliyor');
+    await kabul(onceki, 'hurda');
+    const gelen = (await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id);
+    assert.deepEqual(gelen.map((x) => x.metin), ['3 / 5 sağlam, proje ORN.IOB.']);
+  });
+
+  test('5439: planlamanın ayırdığı kolun içinde hatalı parça beklerken biten ana emrin haberi parça sonuçlanınca gider', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IOB-HN2', 'ORN neden', 901) ON CONFLICT DO NOTHING");
+    await makine([], 'kalite');
+    const yonetici = (await tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    const e = await emir();
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e.id]))!.surum;
+    await tx((db) => partiyiBol(db, planlama, e.id, { adimSira: 1, adet: 2, birlesmeOpNo: 20, surum }));
+    const kolu = (await o().sahip.tek<{ id: number; surum: number }>('SELECT id, surum FROM uretim_emri WHERE ust_emir_id = $1', [e.id]))!;
+    const kol = kolu.id;
+    await tx((db) => birlesmePlani(db, planlama, kol, { birlesmeOpNo: null, surum: kolu.surum }));
+    const isler = async (id: number) => o().sahip.sorgu<{ id: number; op: number }>("SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND tur = 'rota' ORDER BY sira", [id]);
+    const [k1, k2] = await isler(kol);
+    await o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri k SET istasyon_id = a.istasyon_id, makine_id = a.makine_id FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = $1 AND k.uretim_emri_id = $2 AND k.op_no = a.op_no`, [e.id, kol]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1) WHERE id = $1', [kol]);
+    await tabanAl();
+    await tx((db) => emirBaslat(db, operator, kol, undefined, undefined, k1!.id));
+    await tx((db) => emirBitir(db, operator, kol, 2, undefined, k1!.id));
+    await tx((db) => emirBaslat(db, sonrakiOperator, kol, undefined, undefined, k2!.id));
+    const h = await tx((db) => hataliKaydet(db, operator.id, kol, { isEmriId: k2!.id, hurdaNedeniKodu: 'IOB-HN2', adet: 1, aciklama: null }));
+    await tx((db) => emirBitir(db, sonrakiOperator, kol, 1, undefined, k2!.id));
+    await tx((db) => emirBaslat(db, operator, e.id, undefined, undefined, e.ie1));
+    await tx((db) => emirBitir(db, operator, e.id, 3, undefined, e.ie1));
+    await tx((db) => emirBaslat(db, sonrakiOperator, e.id, undefined, undefined, e.ie2));
+    await tx((db) => emirBitir(db, sonrakiOperator, e.id, 3, undefined, e.ie2));
+    await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+    const gelen = JSON.stringify((await satirlar('uretim-emirleri.emir-tamamlandi')).filter((x) => x.kisiId === planlama.id));
+    const { emir_no: no } = (await o().sahip.tek<{ emir_no: string }>('SELECT emir_no FROM uretim_emri WHERE id = $1', [e.id]))!;
+    assert.match(gelen, new RegExp(`${no}(?!/)`), gelen);
+  });
+
   test('UE-EP-1 (4686): açılan emir üç yolda da planlamaya bir kez haberdir; açan almaz; kol ve SmartES emri haber vermez; tamamlanan emrin e-postası istenen ve sağlam adedi taşır', async () => {
     interface Mail { kisiId: number; baslik: string; kayitNo: string | null; ayrinti: Record<string, unknown> | null }
     const POSTA = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
@@ -178,6 +259,38 @@ describe('uretim-emirleri gerçekleşen iş olayları bildirimi (gerçek Postgre
     } finally {
       for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
     }
+  });
+
+  test('5377: emir açıldı ve tamamlandı bildirimi emrin kendisini açar; alan herkes açabilir (bütün roller), emri okuyamayan bugünkü reddi alır', async () => {
+    await tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    const app = await uygulamaKur({ vt: o().vt, ayar: o().ayar, kimlik: kimlikCozucu(o().vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    try {
+      const adlar = new Map([[yoneticiId, 'yonetici'], [planlama.id, 'planlama_proje'], [operator.id, 'operator'], [sonrakiOperator.id, 'operator2']]);
+      for (const r of await o().vt.sorgu<{ kod: string }>("SELECT kod FROM rol WHERE kod <> 'yonetici' ORDER BY kod")) adlar.set((await kisi(`rol_${r.kod}`, r.kod)).id, `rol_${r.kod}`);
+      const ac = async (kisiId: number, yol: string) => {
+        const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: adlar.get(kisiId), parola: 'dogru-parola-1' } });
+        assert.equal(g.statusCode, 200, g.body);
+        return app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: String(g.headers['set-cookie']).split(';')[0] ?? '' } });
+      };
+      const e = await emir();
+      for (const [k, ie] of [[operator, e.ie1], [sonrakiOperator, e.ie2]] as const) {
+        await tx((db) => emirBaslat(db, k, e.id, undefined, undefined, ie));
+        await tx((db) => emirBitir(db, k, e.id, 5, undefined, ie));
+      }
+      for (const tur of ['uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi']) {
+        const alanlar = await o().vt.sorgu<{ kisi: number; yol: string }>("SELECT kisi_id AS kisi, yol FROM bildirim_kaydi WHERE tur = $1 AND tekil_anahtar LIKE '%emir:' || $2::text", [tur, String(e.id)]);
+        assert.ok(alanlar.length > 1, tur);
+        for (const a of alanlar) {
+          assert.equal(a.yol, `/uretim-emirleri/${String(e.id)}`, tur);
+          if (adlar.has(a.kisi)) assert.equal((await ac(a.kisi, a.yol)).statusCode, 200, `${tur} ${adlar.get(a.kisi) ?? ''}`);
+        }
+      }
+      await o().sahip.sorgu("INSERT INTO rol (kod, ad) VALUES ('orn_yetkisiz', 'ORN yetkisiz')");
+      const yetkisiz = await kisi('yetkisiz', 'orn_yetkisiz');
+      adlar.set(yetkisiz.id, 'yetkisiz');
+      const ret = await ac(yetkisiz.id, `/uretim-emirleri/${String(e.id)}`);
+      assert.deepEqual([ret.statusCode, ret.body.includes('IOB-DNM')], [403, false], ret.body);
+    } finally { await app.close(); }
   });
 });
 

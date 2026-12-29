@@ -50,7 +50,7 @@ export const z9: TiklamaSenaryosu = {
     });
     await s.adim(BASKA_IS, async () => {
       await telefon.isler();
-      await tikla('Başka iş', telefon.sayfa.locator('.tc-ay1-is').filter({ hasText: baska.emir.no }));
+      await tikla('Başka iş', telefon.sayfa.locator('.tc-sk').filter({ hasText: baska.emir.no }));
       const kart = await bekleGorunsun('Önizleme kartı', telefon.sayfa.getByRole('region', { name: /^Önizleme: / }));
       const metin = await kart.innerText();
       await sayiyiBekle('Önizlemede işin adı', true, () => Promise.resolve(metin.includes(baska.parca.mamulAd)), 0);

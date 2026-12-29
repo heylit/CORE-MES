@@ -76,14 +76,29 @@ describe('iş akışı ekranda (5114)', () => {
     expect([...serit.querySelectorAll('[aria-current="step"]')].map((x) => (x as HTMLElement).dataset['adim'])).toEqual(['hazirlik']);
   }, 40000);
 
+  // 5347: ayar bilgisi paketten okunur; ayar yapılmadan tik çıkmaz.
+  it.each([[false, 'queued', 'Ayar yapılmadı, 60\u00a0dk'], [true, 'queued', 'Ayar yapıldı'], [true, 'running', 'Tamam'], [false, 'running', 'Ayar kaydı yok']] as const)('ayar yapıldı mı %s, iş %s: Hazırlık "%s"', async (ayarYapildi, hal, yazi) => {
+    const p = paket(61);
+    ac({ paketler: [{ ...p, setup: 60, tmi: { ...p.tmi, hal, ayarYapildi } }], stok: { '/uretim-emirleri/61': { adimlar: [] } } });
+    await waitFor(() => { expect(yazilar()[1]).toBe(yazi); }, uzun);
+    expect(adim('hazirlik')!.dataset['hal'] === 'bitti').toBe(yazi === 'Tamam');
+  }, 40000);
+
+  it('5347: ayar bilgisi taşımayan işte (bölünmüş işin parçası) ayar yapıldı da yapılmadı da denmez, tik çıkmaz', async () => {
+    const p = paket(61);
+    ac({ paketler: [{ ...p, setup: 60, tmi: { ...p.tmi, hal: 'running' } }], stok: { '/uretim-emirleri/61': { adimlar: [] } } });
+    await waitFor(() => { expect(yazilar()[1]).toBe('Maddeler tamam'); }, uzun);
+    expect(adim('hazirlik')!.dataset['hal']).not.toBe('bitti');
+  }, 40000);
+
   // Aynı istasyonda iki adımı olan işte malzeme ekrandaki adımındır; öteki adımın dolu malzemesi eksiği örtmez.
-  it.each([[10, 'Elde 20', 'uretim', /^Giren: elde 20,/], [20, '20 eksik', 'al', /^Giren: elde 0 \(20 eksik\),/]] as const)('OP %i ekrandayken Teslim al ve Giren kutusu o adımın malzemesini yazar', async (op, al, simdiki, giren) => {
+  it.each([[10, 'Elde 20', 'uretim'], [20, '20 eksik', 'al']] as const)('OP %i ekrandayken Teslim al adımı ve sayfası o adımın malzemesini yazar', async (op, al, simdiki) => {
     const p = paket(61), adimli = (opNo: number, istasyonda: string) => ({ ...isi(61, `Örnek girdi ${String(opNo)}`, istasyonda), opNo, calisiyor: opNo === 10, siradaki: opNo === 10 });
     ac({ paketler: [{ ...p, tmi: { ...p.tmi, opNo: op } }], stok: { '/uretim-emirleri/61': { adimlar: [] }, '/stok/teslim-kutusu/is-malzemeleri': { isler: [adimli(10, '20.000'), adimli(20, '0.000')] } } });
-    await gelsin([al, 'Tamam', 'Başlamadı', 'Parça yok']);
+    await gelsin([al, 'Zorunlu madde yok', 'Başlamadı', 'Parça yok']);
     expect(document.querySelector<HTMLElement>('.tc-akis [aria-current="step"]')?.dataset['adim']).toBe(simdiki);
     await bas('al');
-    expect(await screen.findByRole('group', { name: giren }, uzun)).toBeTruthy();
+    expect(await screen.findByText(`Örnek girdi ${String(op)}`, undefined, uzun)).toBeTruthy();
   }, 40000);
 
   // Kabul 5: hangi teslimin alınacağı belirsizken onay sorulmaz, liste açılır.
@@ -103,7 +118,7 @@ describe('iş akışı ekranda (5114)', () => {
   it.each([360, 768, 1280])('%i: dört adıma her görünümde çift basış kayıt yazmaz, iş "Başlamadı" kalır', async (en) => {
     boy(en, 900);
     const istekler = ac({ paketler: [paket(61)], cikan: [parca()], stok: { '/uretim-emirleri/61': { adimlar: [] } } });
-    await gelsin(['Elde 20', 'Tamam', 'Başlamadı', '3 hazır']);
+    await gelsin(['Elde 20', 'Zorunlu madde yok', 'Başlamadı', '3 hazır']);
     for (const ad of [/^(İşim|Rota)/, /^Resim/, /^Sıradaki/, /^Bildirim/]) {
       fireEvent.click(sekmeler().getByRole('button', { name: ad }));
       for (const id of ['al', 'hazirlik', 'et', 'uretim'] as const) { await bas(id); await bas(id); }
@@ -187,7 +202,7 @@ describe('iş akışı ekranda (5114)', () => {
     ['bekleyen hiçbir girdinin değil', bekleyenli('12.000', { ...onceden, malzemeId: 99, kod: 'ORN-BASKA' }), '8 eksik', false],
   ])('önceki istasyonda bekleyen parça: %s', async (_ad, stok, yazi, alinir) => {
     const istekler = ac({ paketler: [paket(61)], stok: { ...stok, '/uretim-emirleri/61': { adimlar: [] } } });
-    await gelsin([yazi, 'Tamam', 'Başlamadı', 'Parça yok']);
+    await gelsin([yazi, 'Zorunlu madde yok', 'Başlamadı', 'Parça yok']);
     expect(adim('al')?.dataset['hal'] === 'simdi').toBe(alinir);
     await bas('al');
     // "geldi" diyen şerit alınacak tek parçanın onayını sorar; demeyen yalnız malzeme listesini açar.
@@ -200,10 +215,10 @@ describe('iş akışı ekranda (5114)', () => {
     const yeni = new Promise<object>((r) => { birak = r; });
     const stok = { '/uretim-emirleri/61': { adimlar: [] }, '/stok/teslim-kutusu/is-malzemeleri': () => ((sira += 1) === 1 ? { isler: [isi(62, 'Örnek levha', '20.000')] } : yeni) };
     ac({ paketler: [paket(61)], cikan: [parca()], stok });
-    await gelsin(['Okunuyor', 'Tamam', 'Başlamadı', '3 hazır']);
+    await gelsin(['Okunuyor', 'Zorunlu madde yok', 'Başlamadı', '3 hazır']);
     await waitFor(() => { expect(sira).toBeGreaterThan(1); }, uzun);
     birak({ isler: [isi(61, 'Örnek çubuk', '0.000')] });
-    await gelsin(['20 eksik', 'Tamam', 'Başlamadı', '3 hazır']);
+    await gelsin(['20 eksik', 'Zorunlu madde yok', 'Başlamadı', '3 hazır']);
   }, 40000);
 
   it.each<[string, object, string]>([

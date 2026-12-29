@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { firmaAyrintiCevabi, firmaListesiCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { firmaAyrintiCevabi, firmaKayitlariCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // Firma listesinde Logo bağı ve yan kutunun sığması (3065). Örnek veride Logo'ya bağlı firma yoktur (bağ yalnız Logo
@@ -8,6 +8,8 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 interface FirmaSatiri { id: number; kod: string | null; ad: string; logoKayitNo: number | null }
 interface Ayrinti { firma: { id: number; surum: number }; adresler: { id: number; ad: string }[] }
+
+const telefonMu = (page: Page): boolean => (page.viewportSize()?.width ?? 0) < 768;
 
 async function firmaBul(page: Page, kod: string): Promise<FirmaSatiri> {
   const c = await page.request.get(`${ADRES}/api/musteri-tedarikci/firmalar?ara=${kod}`);
@@ -19,9 +21,10 @@ async function firmaBul(page: Page, kod: string): Promise<FirmaSatiri> {
 
 test.describe('Liste satırında Logo bağı', () => {
   test('bağlı olmayan firmada satırdaki "Logo\'ya bağla" ayrıntıyı açmadan Logo penceresini açar', async ({ page, ag, ac }) => {
+    test.skip(telefonMu(page), 'telefonda satır kısa kayıttır; Logo bağı firma kartındadır');
     const f = await firmaBul(page, 'ORN-MUS-02');
     test.skip(f.logoKayitNo !== null, 'örnek firma bu veritabanında Logo\'ya bağlanmış');
-    await ac('/musteri-tedarikci/musteriler');
+    await ac('/musteri-tedarikci?tur=musteri');
     await page.getByRole('button', { name: `${f.ad} firmasını Logo'ya bağla` }).filter({ visible: true }).click();
     const pencere = page.getByRole('dialog', { name: `Logo'ya bağla: ${f.ad}` });
     await expect(pencere).toBeVisible();
@@ -41,8 +44,9 @@ test.describe('Listeden Logo\'da arama (3343)', () => {
     await page.route('**/api/musteri-tedarikci/logo-cari/ara?*', (r) => r.fulfill({ json: { durum: 'tamam', ileti: null, cariler: [
       { logoKayitNo: 1, kod: 'ORN-C-2001', ad: 'ORN Deneme Logo Cari', aktif: true, vergiNo: null, il: 'Deneme Il', telefon: null, eslesme: null, alinamaz: null, oneri },
     ] } }));
-    await ac('/musteri-tedarikci/musteriler');
-    await page.getByRole('searchbox', { name: 'Ara' }).fill('ORN Deneme');
+    await ac('/musteri-tedarikci?tur=musteri');
+    await page.getByRole('searchbox', { name: 'Firmalarda ara' }).fill('ORN Deneme');
+    await page.getByLabel('Tablo seçenekleri').first().click();
     await expect(page.getByRole('button', { name: "Logo'da ara" })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath('liste-logo-ara.png') });
@@ -52,7 +56,7 @@ test.describe('Listeden Logo\'da arama (3343)', () => {
     expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath('liste-logo-pencere.png') });
     await pencere.getByRole('button', { name: 'Forma al' }).first().click();
-    await expect(page.getByRole('dialog', { name: 'Yeni firma' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Yeni müşteri' })).toBeVisible();
     expect(ag.yazmalar).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
@@ -71,10 +75,13 @@ const bagliFirma = (f: FirmaSatiri, ek: Record<string, unknown> = {}) => ({
 const bagliAyrinti = (f: FirmaSatiri, ek: Record<string, unknown> = {}) => firmaAyrintiCevabi.parse({ firma: bagliFirma(f, ek), adresler: [] });
 
 async function bagliGoster(page: Page, f: FirmaSatiri, kodlar: { kodlar: string[]; sayi: number; secilebilir?: boolean } | null): Promise<string[]> {
-  await page.route('**/api/musteri-tedarikci/firmalar?*', (r) => r.fulfill({
-    json: firmaListesiCevabi.parse({
-      satirlar: [{ id: f.id, kod: f.kod, ad: f.ad, tur: 'musteri', fason: false, vergiNo: null, il: null, aktif: true, ...BAGLI, adresSayisi: 0, koordinatli: false }],
-      toplam: 1, sayfa: 1, sayfaBoyu: 50,
+  await page.route('**/api/musteri-tedarikci/firma-listesi', (r) => r.fulfill({
+    json: firmaKayitlariCevabi.parse({
+      firmalar: [{
+        id: f.id, kod: f.kod, ad: f.ad, tur: 'musteri', fason: false, vergiNo: null, il: null, aktif: true, ...BAGLI, telefon: null, ePosta: null, musteriSinifi: null,
+        eskiKodlar: [], kategoriler: [], sektorler: [],
+      }],
+      toplam: 1,
     }),
   }));
   await page.route(`**/api/musteri-tedarikci/firmalar/${String(f.id)}`, (r) => r.fulfill({ json: bagliAyrinti(f) }));
@@ -90,14 +97,17 @@ test.describe('Logo CRM durumu (3359, 3391)', () => {
   test('CRM varsa listede bağlı rozetinin yanında "CRM", ayrıntıda kod; taşma yok', async ({ page, ag, ac }) => {
     const f = await firmaBul(page, 'ORN-MUS-02');
     const crm = await bagliGoster(page, f, { kodlar: ['ORN-CRM-3001'], sayi: 1 });
-    await ac('/musteri-tedarikci/musteriler');
-    const rozet = page.getByText('CRM', { exact: true }).filter({ visible: true }).first();
-    await expect(rozet).toBeVisible();
-    await rozet.scrollIntoViewIfNeeded();
+    await ac('/musteri-tedarikci?tur=musteri');
+    // Telefonda satır kısa kayıttır; Logo bağı ve CRM firma kartındadır.
+    if (!telefonMu(page)) {
+      const rozet = page.getByText('CRM', { exact: true }).filter({ visible: true }).first();
+      await expect(rozet).toBeVisible();
+      await rozet.scrollIntoViewIfNeeded();
+    }
     expect(crm.every((q) => q.split(',').includes(String(f.id)))).toBe(true);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath('crm-liste.png') });
-    await ac(`/musteri-tedarikci/musteriler?firma=${String(f.id)}`);
+    await ac(`/musteri-tedarikci?tur=musteri&firma=${String(f.id)}`);
     const pencere = page.getByRole('dialog', { name: f.ad, exact: true });
     await expect(pencere.getByText('Logo CRM satış müşterisi')).toBeVisible();
     await expect(pencere.getByText('ORN-CRM-3001', { exact: true })).toBeVisible();
@@ -113,13 +123,15 @@ test.describe('Logo CRM durumu (3359, 3391)', () => {
     const f = await firmaBul(page, 'ORN-MUS-02');
     const kodlar = Array.from({ length: 20 }, (_, i) => `ORN-CRM-UZUN-KOD-${String(3002 + i)}`);
     await bagliGoster(page, f, { kodlar, sayi: 22 });
-    await ac('/musteri-tedarikci/musteriler');
-    const rozet = page.getByText('CRM ×22', { exact: true }).filter({ visible: true }).first();
-    await expect(rozet).toBeVisible();
-    await rozet.scrollIntoViewIfNeeded();
+    await ac('/musteri-tedarikci?tur=musteri');
+    if (!telefonMu(page)) {
+      const rozet = page.getByText('CRM ×22', { exact: true }).filter({ visible: true }).first();
+      await expect(rozet).toBeVisible();
+      await rozet.scrollIntoViewIfNeeded();
+    }
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath('crm-cok-liste.png') });
-    await ac(`/musteri-tedarikci/musteriler?firma=${String(f.id)}`);
+    await ac(`/musteri-tedarikci?tur=musteri&firma=${String(f.id)}`);
     const pencere = page.getByRole('dialog', { name: f.ad, exact: true });
     await expect(pencere.getByText('(tekliflerde kullanılır)')).toBeVisible();
     const uyari = pencere.getByRole('status').filter({ hasText: 'CRM müşterisine bağlı' });
@@ -146,7 +158,7 @@ test.describe('Logo CRM seçimi (3391-2)', () => {
       govde = r.request().postDataJSON();
       await r.fulfill({ json: { firma: bagliAyrinti(f, { logoCrmKodu: 'ORN-CRM-UZUN-KOD-3017' }).firma } });
     });
-    await ac(`/musteri-tedarikci/musteriler?firma=${String(f.id)}`);
+    await ac(`/musteri-tedarikci?tur=musteri&firma=${String(f.id)}`);
     const pencere = page.getByRole('dialog', { name: f.ad, exact: true });
     await pencere.getByRole('button', { name: 'CRM müşterisini seç' }).click();
     const secim = page.getByRole('dialog', { name: 'Tekliflerde kullanılacak CRM müşterisi' });
@@ -204,9 +216,10 @@ test.describe('Logo geçişinde CRM bağı denetimi (3391-2)', () => {
 test.describe('Yazamayan rol', () => {
   test.use({ hesap: 'ornek.depo' });
   test('bağlı olmayan firmada düğme yok, "Bağlı değil" yazar', async ({ page, ag, ac }) => {
+    test.skip(telefonMu(page), 'telefonda satır kısa kayıttır; Logo bağı firma kartındadır');
     const f = await firmaBul(page, 'ORN-TED-02');
     test.skip(f.logoKayitNo !== null, 'örnek firma bu veritabanında Logo\'ya bağlanmış');
-    await ac('/musteri-tedarikci/tedarikciler');
+    await ac('/musteri-tedarikci?tur=tedarikci');
     const satir = page.getByRole('row').filter({ hasText: f.ad }).filter({ visible: true }).first();
     await expect(satir.getByText('Bağlı değil')).toBeVisible();
     await expect(page.getByRole('button', { name: /Logo'ya bağla/ })).toHaveCount(0);

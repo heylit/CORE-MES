@@ -3,6 +3,9 @@ import { dosyaOzeti } from './dosya.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
+import {
+  FIHRIST_ARAMA_SINIRI, FIHRIST_BICIMLERI, FIHRIST_KELIME_ILETISI, FIHRIST_KELIME_SINIRI, FIHRIST_KLASOR_SINIRI, FIHRIST_SIRALARI, fihristKelimeleri,
+} from './ortak-dosyalar-sabitleri.ts';
 
 // Ortak Dosyalar (kart 2067, ADR 0030): klasör ağacı, klasör x rol düzeyi, sürümlü dosya, önce arşiv; arşivdeki dosya kalıcı silinir (3443 a).
 // Düzeyler sıralıdır; üstteki alttakini içerir. `yok` satır olarak tutulmaz: satırı olmayan rol klasörü görmez.
@@ -96,6 +99,54 @@ export const dosyalarCevabi = z.object({
 export const dosyaListesiCevabi = z.object({ dosyalar: z.array(dosyaSemasi) });
 // Arşiv ekranı silme düğmesini ayara göre seçer ("Kalıcı sil" ya da "Silme iste"); sunucu her komutta yeniden okur.
 export const arsivCevabi = dosyaListesiCevabi.extend({ silmeDortGoz: z.boolean() });
+
+// Fihrist (kart 5362, ADR 0030): kişinin görebildiği bütün klasörler ve dosyalar tek sayfada. Klasör adları `/klasorler` cevabındandır; burada
+// yalnız sayılar ve hafif dosya satırları gelir. Müşteri ve proje bu cevaplarda yoktur.
+const fihristSuzgeci = {
+  ara: z.string().trim().max(FIHRIST_ARAMA_SINIRI).refine((a) => fihristKelimeleri(a).length <= FIHRIST_KELIME_SINIRI, FIHRIST_KELIME_ILETISI).optional(),
+  bicim: z.enum(FIHRIST_BICIMLERI).optional(),
+};
+export const fihristSorgusu = z.object(fihristSuzgeci);
+export const fihristDosyaSorgusu = z.object({
+  ...fihristSuzgeci,
+  // Virgülle ayrılmış klasör kimlikleri; tekrarı bir kez okunur.
+  klasorler: z.string().max(12 * FIHRIST_KLASOR_SINIRI).transform((m) => m.split(','))
+    .pipe(z.array(z.coerce.number<string>().int().positive().max(2147483647)))
+    .transform((m) => [...new Set(m)])
+    .refine((m) => m.length <= FIHRIST_KLASOR_SINIRI, `Bir istekte en çok ${FIHRIST_KLASOR_SINIRI} klasör açılır.`),
+});
+export const fihristListeSorgusu = z.object({
+  ...fihristSuzgeci,
+  sira: z.enum(FIHRIST_SIRALARI).default('tarih'),
+  yon: z.enum(['artan', 'azalan']).default('azalan'),
+  sayfa: z.coerce.number<number>().int().positive().max(100000).default(1),
+});
+export const fihristCevabi = z.object({
+  klasorler: z.array(z.object({
+    id: z.number().int(),
+    // Klasörün kendi dosyaları; `dosya`, `klasor` ve `son` görünen alt klasörleri de kapsar. Süzgeç varken yalnız uyanlar sayılır.
+    kendi: z.number().int().nonnegative(),
+    dosya: z.number().int().nonnegative(),
+    klasor: z.number().int().nonnegative(),
+    son: zamanSemasi.nullable(),
+  })),
+  toplam: z.number().int().nonnegative(),
+});
+export const fihristDosyasi = z.object({
+  id: z.number().int(),
+  klasorId: z.number().int(),
+  ad: z.string(),
+  surumSirasi: z.number().int().positive(),
+  boyut: z.number().int().nonnegative(),
+  yukleyenAd: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+// Görünmeyen, arşivdeki ve olmayan klasör cevapta aynı biçimde yoktur.
+export const fihristDosyalarCevabi = z.object({
+  klasorler: z.array(z.object({ id: z.number().int(), dosyalar: z.array(fihristDosyasi), kalan: z.number().int().nonnegative() })),
+});
+// `sayfa`: dönen sayfa; istenen sayfa boşaldıysa sonuncusudur.
+export const fihristListeCevabi = z.object({ dosyalar: z.array(fihristDosyasi), toplam: z.number().int().nonnegative(), sayfa: z.number().int().positive() });
 
 export const surumSatiri = z.object({
   sira: z.number().int().positive(),
@@ -223,7 +274,11 @@ export const secimCevabi = z.object({
 // 4179 a: belge türü ve ayrıntı alanları. Alanlar bütün türlerde ortaktır (tabloda alan başına tek sütun); tür hangi alanları,
 // hangi sırayla ve zorunlu olarak sorduğunu söyler. Türleri ve alanları yalnız yönetici tanımlar (4179 madde 2 a).
 export { BAGLANABILIR_KAYITLAR, BILGI_AD_SINIRI, BILGI_ALANI_TURLERI, BILGI_METIN_SINIRI, TUR_ALAN_SINIRI } from './ortak-dosyalar-sabitleri.ts';
-export type { BaglanabilirKayit, BilgiAlaniTuru } from './ortak-dosyalar-sabitleri.ts';
+export {
+  FIHRIST_ARAMA_SINIRI, FIHRIST_BICIMLERI, FIHRIST_DOSYA_SINIRI, FIHRIST_KELIME_ILETISI, FIHRIST_KELIME_SINIRI, FIHRIST_KLASOR_DOSYA_SINIRI, FIHRIST_KLASOR_SINIRI,
+  FIHRIST_SAYFA_BOYU, FIHRIST_SIRALARI, fihristKelimeleri,
+} from './ortak-dosyalar-sabitleri.ts';
+export type { BaglanabilirKayit, BilgiAlaniTuru, FihristBicimi, FihristSirasi } from './ortak-dosyalar-sabitleri.ts';
 const bilgiAdi = z.string().trim().min(1).max(BILGI_AD_SINIRI);
 const bilgiMetni = z.string().trim().min(1).max(BILGI_METIN_SINIRI);
 
@@ -296,6 +351,10 @@ export type MevcutAcCevabi = z.output<typeof mevcutAcCevabi>;
 export type TopluGeriAlCevabi = z.output<typeof topluGeriAlCevabi>;
 export type KaynakKlasoruCevabi = z.output<typeof kaynakKlasoruCevabi>;
 export type KlasorlerCevabi = z.output<typeof klasorlerCevabi>;
+export type FihristCevabi = z.output<typeof fihristCevabi>;
+export type FihristDosyasi = z.output<typeof fihristDosyasi>;
+export type FihristDosyalarCevabi = z.output<typeof fihristDosyalarCevabi>;
+export type FihristListeCevabi = z.output<typeof fihristListeCevabi>;
 export type OrtakDosya = z.output<typeof dosyaSemasi>;
 export type DosyalarCevabi = z.output<typeof dosyalarCevabi>;
 export type DosyaListesiCevabi = z.output<typeof dosyaListesiCevabi>;

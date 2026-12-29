@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type { BelgeAyrintisi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -17,8 +18,10 @@ export function useYetki() {
 
 // Belgeyi döndüren yazma komutu: gönder, modül verisini tazele, hatada iletiyi forma bırak. Çift tık tek istek gönderir (CIZ-4).
 // `sor` verilirse komut onunla gider (4952: emirsiz yürürlük uyarısı); vazgeçilince null döner ve hiçbir şey yazılmamıştır.
+// `eskiSurumdeOku`: kaydı başkası değiştirdiği için reddedilince kayıt yeniden okunur, form "Kaydı yenile" sunabilir. Onay pencereleri
+// istemez: ikinci basış, kişinin görmediği değişikliğin üstüne giderdi.
 type Soran = (gonder: (emirsizOnay: boolean) => Promise<BelgeAyrintisi>) => Promise<BelgeAyrintisi | null>;
-export function useKomut(yol: string, tamam: (cevap: BelgeAyrintisi) => void, hataMetni = 'İşlem yapılamadı', sor?: Soran) {
+export function useKomut(yol: string, tamam: (cevap: BelgeAyrintisi) => void, hataMetni = 'İşlem yapılamadı', { sor, eskiSurumdeOku = false }: { sor?: Soran; eskiSurumdeOku?: boolean } = {}) {
   const istemci = useQueryClient();
   const [hata, hataYaz] = useState<string | null>(null);
   const komut = useTekGonderim({
@@ -31,9 +34,12 @@ export function useKomut(yol: string, tamam: (cevap: BelgeAyrintisi) => void, ha
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       tamam(cevap);
     },
-    onError: (e) => { hataYaz(hataIletisi(e, hataMetni)); },
+    onError: (e) => {
+      hataYaz(hataIletisi(e, hataMetni));
+      if (eskiSurumdeOku && e instanceof ApiHatasi && eskiSurumMu(e.govde)) void istemci.invalidateQueries({ queryKey: anahtarlar.kok });
+    },
   });
-  return { gonder: (govde: object) => { komut.mutate(govde); }, yukleniyor: komut.isPending, hata };
+  return { gonder: (govde: object) => { komut.mutate(govde); }, yukleniyor: komut.isPending, hata, hataSil: () => { hataYaz(null); } };
 }
 
 // Aynı içerikli dosya bulununca yükleme durur, kullanıcıya sorulur (3468-1); hata değildir.

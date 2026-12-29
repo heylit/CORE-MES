@@ -52,7 +52,7 @@ export function kapaliEmirOrtami(onek: string) {
   // 0: eksisi duran işte 5000 iletisi, eksisi kapanmış işte bugünkü rezerve iletisi.
   const ret = async (c: Promise<{ durum: number; govde: { mesaj?: string } }>, kalan: number): Promise<void> => {
     const r = await c;
-    const beklenen = kalan === 0 ? [' buradaki parça onun eksiğini kapatmaz.', "Bu statüde başka emirlere ayrılmamış 0 var; fazlası rezerveli; rezerveyi Stok Merkezi'nde müdür kaldırır."] : [` eksiğini kapatmak için buradan en çok ${String(kalan)} gönderilir.`];
+    const beklenen = kalan === 0 ? [' buradaki parça onun eksiğini kapatmaz.', "Bu statüde başka emirlere ayrılmamış 0 var; fazlası rezerveli; rezerveyi Stok Merkezi'nde depo ya da müdür kaldırır."] : [` eksiğini kapatmak için buradan en çok ${String(kalan)} gönderilir.`];
     assert.deepEqual([r.durum, beklenen.includes(r.govde.mesaj?.replace(/^Bu iş (bitti|iptal edildi);/, '') ?? '')], [400, true], JSON.stringify(r.govde));
   };
   const bakiye = async (konum: number, partiId: number | null, op = 10, kalite = 'serbest'): Promise<number> => Number((await o().vt.tek<{ m: string }>(

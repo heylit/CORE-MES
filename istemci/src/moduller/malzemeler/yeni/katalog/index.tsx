@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
-  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
+  csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, Kart, KAYIT_IZI_BASLIGI, kayitIziSutunu, LOGO_DURUM_ADI, LogoRozetHucresi, ONAYLAYAN_BASLIGI, onaylayanSutunu, Rozet, Sekmeler, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
   useLogoRozetleri, useTelefon, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
@@ -12,25 +12,28 @@ import { resimliTur, SatirResmi, type KucukResimler } from '../ortak/ResimAlani.
 import * as K from '../kurallar/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import type { EkranOzellikleri, YeniKartSecenegi } from '../sekmeler.ts';
+import { bolumYolu, type EkranOzellikleri, type YeniKartSecenegi } from '../sekmeler.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
 import { useGenis } from '../genis.ts';
-import { useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
+import { gizliCoz, gizliDegistir, miktarlariYerlestir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { StokMiktari, StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { katalogCsvMetni, katalogJsonMetni } from './disa-aktarma.ts';
 import { dosyaIndir } from './dosya.ts';
 import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
+import { BOSTA_BASLIGI, BostaMiktari, DEPODA_BASLIGI, ELDE_BASLIGI, ELDE_TANIMI, EldeMiktari } from './elde.tsx';
 import { ExcelPenceresi } from './ExcelPenceresi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
 import { katalogDurumunuAl, katalogDurumunuSakla } from './donus.ts';
+import { yerineIn } from '../ortak/yerine-in.ts';
 import { useKartIslemleri } from './kart-islemleri.ts';
 import {
   fasetDegerleri, karsilastirilabilir, metinListesi, secimiBuda, suzulmus, topluOnaylanabilir, type FiltreSecimi,
 } from './liste.ts';
+import { gitmeyenMetni, gonderilebilir, useOnayaGonder } from './onaya-gonder.ts';
 import { onayAdi, OnayRozeti } from './paneller.tsx';
 import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
@@ -82,14 +85,13 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 
 // 4350: katalog her kartı tek satırda gösterir; her bilgi kendi sütunundadır (iki katlı hücre yok). Uzun yazı sütun genişliğinde
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
+// Varsayılan sütun sırası da budur: ad, ne kadar olduğu, teknik bilgisi, en sonda kaydın durumu. Miktar adın yanındadır ki 768'de yana
+// kaydırmadan görünsün; kalite ve ölçü çoğu kartta addan da okunur.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
-  { anahtar: 'stok', baslik: 'Stok' },
-  { anahtar: 'onay', baslik: 'Onay' },
-  { anahtar: 'resim', baslik: 'Teknik resim' },
-  { anahtar: 'rev', baslik: 'Revizyon' },
-  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
-  { anahtar: 'erp', baslik: 'ERP kodu' },
+  { anahtar: 'stok', baslik: ELDE_BASLIGI },
+  { anahtar: 'bosta', baslik: BOSTA_BASLIGI },
+  { anahtar: 'depoda', baslik: DEPODA_BASLIGI },
   { anahtar: 'tur', baslik: 'Tür' },
   { anahtar: 'aile', baslik: 'Aile' },
   { anahtar: 'kalite', baslik: 'Kalite' },
@@ -97,20 +99,28 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'form', baslik: 'Form' },
   { anahtar: 'olcu', baslik: 'Ölçü' },
   { anahtar: 'durum', baslik: 'Durum' },
+  { anahtar: 'resim', baslik: 'Teknik resim' },
+  { anahtar: 'rev', baslik: 'Revizyon' },
+  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
+  { anahtar: 'erp', baslik: 'ERP kodu' },
+  { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
   { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
-  { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'kayitIzi', baslik: KAYIT_IZI_BASLIGI },
+  { anahtar: 'onay', baslik: 'Onay' },
+  { anahtar: 'onaylayan', baslik: ONAYLAYAN_BASLIGI },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
+const STOK_SUTUNLARI: readonly string[] = ['stok', 'bosta', 'depoda'];
+const ONAYLAYAN = onaylayanSutunu<KatalogKarti>((k) => k.onaylar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
-// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
-const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'onay'];
+// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır; onay özette yazar, yeri ada verilir.
+const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'bosta'];
 const YENI_KART_EN_AZ = 3;
 const YENI_KART_LISTE_SINIRI = 8;
 
@@ -154,10 +164,15 @@ function sutunlar(
     { ...metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad), kartta: true },
     // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
     ...(stok?.okur ? [{
-      anahtar: 'stok', baslik: 'Stok', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
+      anahtar: 'stok', baslik: ELDE_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
+      hucre: (k: KatalogKarti) => <EldeMiktari stok={stok} no={k.no} yer={telefon ? 'telefon' : 'tablo'} />,
+    }, {
+      anahtar: 'bosta', baslik: BOSTA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
+      hucre: (k: KatalogKarti) => <BostaMiktari stok={stok} no={k.no} />,
+    }, {
+      anahtar: 'depoda', baslik: DEPODA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
       hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
     }] : []),
-    // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
     {
       anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true, kartta: true,
       csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
@@ -209,7 +224,7 @@ function sutunlar(
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
       csv: (k) => { const d = logo.durum(k.no); return d ? LOGO_DURUM_ADI[d.durum] : ''; },
     },
-    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true },
+    { ...kayitIziSutunu<KatalogKarti>((k) => k.iz), sirala: true }, { ...ONAYLAYAN, sirala: true },
     {
       anahtar: 'guncelleme', baslik: 'Güncelleme', hizala: 'sag', kirilmaz: true, sirala: true,
       csv: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : ''),
@@ -220,7 +235,7 @@ function sutunlar(
       csv: (k) => k.kayit.rev?.length ?? 0, hucre: (k) => String(k.kayit.rev?.length ?? 0),
     },
   ];
-  return hepsi.filter((s) => !gizli.has(s.anahtar));
+  return hepsi.filter((s) => !gizli.has(s.anahtar)).sort((x, y) => SUTUN_ANAHTARLARI.indexOf(x.anahtar) - SUTUN_ANAHTARLARI.indexOf(y.anahtar));
 }
 
 function GrupSecimi({ kartlar, secili, sec, etiket }: { kartlar: readonly KatalogKarti[]; secili: ReadonlySet<string>; sec: (l: string[], acik: boolean) => void; etiket: string }) {
@@ -259,7 +274,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const genis = useGenis();
   const [siralama, siralamaYaz] = useState<Siralama | null>(donus?.siralama ?? null);
   const tur = seciliTur(sec);
-  const gizliOf = (t: string | null) => (t === null ? genelGizli : turGizli[t] ?? turGizlileri(t, SUTUN_ANAHTARLARI));
+  const gizliOf = (t: string | null) => gizliCoz(t === null ? genelGizli : turGizli[t] ?? turGizlileri(t, SUTUN_ANAHTARLARI));
   const gizliListe = gizliOf(tur);
   const gizliYaz = (l: string[], t = tur) => { if (t === null) genelGizliYaz(l); else turGizliYaz({ ...turGizli, [t]: l }); };
   const [ozetKimlik, ozetYaz] = useState<string | null>(null);
@@ -267,6 +282,10 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const secilenGizli = new Set(telefon ? SUTUN_ANAHTARLARI.filter((a) => !KART_SUTUNLARI.includes(a)) : tur === 'hammadde' ? gizliListe : [...gizliListe, 'durum']);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
+  useEffect(() => {
+    const sira = miktarlariYerlestir(duzen.sira);
+    if (sira !== duzen.sira) duzenYaz({ ...duzen, sira });
+  }, [duzen, duzenYaz]);
 
   const kisiId = oturum.data?.id ?? 0;
   const kisiAd = oturum.data?.ad ?? '';
@@ -275,6 +294,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kayitlar = useMemo(() => kartlar.map((k) => k.kayit), [kartlar]);
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const islem = useKartIslemleri(b);
+  const onayaGonder = useOnayaGonder(b);
   const anaListe = useMemo(() => tabloSirasi(suzulmus(kartlar, ara, sec, b), b, gruplama, siralama), [kartlar, ara, sec, b, gruplama, siralama]);
   // Sütun süzgeci bütün listeye uygulanır (sayfadan önce); metin sütunun süzgeç metni, yoksa CSV değeridir, sayfaya bağlı
   // Logo sütunu süzülmez.
@@ -306,6 +326,18 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (ilkCizim.current) { ilkCizim.current = false; return; }
     sayfaYaz(1);
   }, [ara, sec, gruplama, siralama, sutunSuzgeci]);
+  // Karttan dönünce liste bırakılan yerde açılır: basılan kartın satırı görünür yere gelir. Düzen genişliğe göre değiştiği için kaydırma
+  // miktarı değil satır saklanır.
+  const donulen = donus?.acilan;
+  const hazir = kartlarSorgusu.isSuccess;
+  const donulenArandi = useRef(false);
+  useEffect(() => {
+    if (!hazir || donulenArandi.current) return;
+    // Bir kez aranır: satır listede yoksa istek düşer, sonradan süzgeçle gelen satıra sayfa kendiliğinden kaymaz.
+    donulenArandi.current = true;
+    const satir = donulen === undefined ? undefined : [...document.querySelectorAll<HTMLElement>('tr[data-satir]')].find((e) => e.dataset['satir'] === donulen);
+    return satir && yerineIn(satir, satir.parentElement, 'center');
+  }, [hazir, donulen]);
   // Üst baştaki "QR okut" katalogu `?qr=1` ile açar; pencere açılınca adres temizlenir.
   const qrIstendi = adres.get('qr') !== null;
   useEffect(() => {
@@ -313,6 +345,13 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     pencereYaz({ tur: 'qr' });
     adresYaz((a) => { const y = new URLSearchParams(a); y.delete('qr'); return y; }, { replace: true });
   }, [qrIstendi, adresYaz]);
+  // Topluca onaya gönderilen kartların e-postası buraya açılır.
+  const bekleyenIstendi = adres.get('onay') === 'bekleyen';
+  useEffect(() => {
+    if (!bekleyenIstendi) return;
+    secYaz({ onay: ['onayda'] });
+    adresYaz((a) => { const y = new URLSearchParams(a); y.delete('onay'); return y; }, { replace: true });
+  }, [bekleyenIstendi, adresYaz]);
 
   const secimDegistir = (l: readonly string[], acik: boolean) => seciliYaz((s0) => {
     const y = new Set(s0);
@@ -323,7 +362,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   // Eski föy bağlantısı (`?kart=`, e-postadaki Onayla/Reddet dahil) malzeme sayfasına yönlenir (3839 a).
   const eskiKart = adres.get('kart');
   const kartAc = (kimlik: string) => {
-    katalogDurumunuSakla({ ara, sec, sayfa, siralama });
+    katalogDurumunuSakla({ ara, sec, sayfa, siralama, acilan: kimlik }, liste.map((k) => k.kimlik));
     void yonlendir(`/malzemeler/kart/${encodeURIComponent(kimlik)}`);
   };
 
@@ -359,6 +398,16 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     bildir('tamam', `${n} kart onaylandı.`);
   };
 
+  const gonderilecek = gonderilebilir(kartlar.filter((k) => secili.has(k.kimlik)), b);
+  const topluGonder = async () => {
+    const { giden, gitmeyen, hata } = await onayaGonder.mutateAsync(gonderilecek);
+    if (giden > 0) bildir('tamam', `${String(giden)} kart onaya gönderildi.`);
+    if (gitmeyen.length > 0) bildir('hata', gitmeyenMetni(gitmeyen));
+    if (hata !== null) bildir('hata', hata);
+    // Gitmeyenler seçili kalır; bir istek yarıda kaldıysa seçim durur, gidenler taslak olmadığından ikinci kez gitmez.
+    if (hata === null) seciliYaz(new Set(gitmeyen.map((x) => x.kimlik)));
+  };
+
   // 1288: etiket yalnız Etiket Merkezi'nde basılır; hizmet kartına etiket basılmaz (prototip).
   const etiketAc = (kimlikler: string[]) => {
     const l = kimlikler.map(bul).filter((k): k is KatalogKarti => !!k && k.kayit.tur !== 'hizmet');
@@ -375,9 +424,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   }
   if (kartlarSorgusu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kartlarSorgusu.isError) return <DurumKutusu durum="hata" yenile={() => void kartlarSorgusu.refetch()} />;
-  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç").
+  // Başka modül kartın numarasını bilir, katalog kimliğini bilmez (Reçete ve Rota'daki "Malzeme kartını aç", Stok'taki "Malzeme kartı", eski Malzeme 360 adresi).
   const nodanKart = kartlar.find((k) => String(k.no) === adres.get('no'));
-  if (nodanKart) return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}`} />;
+  if (nodanKart) {
+    const sekme = adres.get('sekme');
+    return <Navigate replace to={`/malzemeler/kart/${encodeURIComponent(nodanKart.kimlik)}${sekme ? `?${new URLSearchParams({ sekme }).toString()}` : ''}`} />;
+  }
 
   const gorunenKayitlar = liste.map((k) => k.kayit);
   // Yeni sekmede görünmeyen sütunun süzgeci de kalkar: görünmeyen süzgeç listeyi sessizce daraltmaz.
@@ -409,7 +461,10 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
     if (Array.isArray(d.gizli)) gizliYaz(d.gizli.filter((a): a is string => typeof a === 'string'), nesneMi(d.sec) ? seciliTur(d.sec as FiltreSecimi) : tur);
     if (nesneMi(d.duzen)) duzenYaz(duzenCoz(JSON.stringify(d.duzen)));
   };
+  const topluAc = () => { void yonlendir(bolumYolu('toplu')); };
   const aktarmaOgeleri = [
+    // Telefonda üst satır aramaya kalır.
+    ...(yetki.yaz && telefon ? [{ anahtar: 'toplu', baslik: 'Toplu ekle', simge: 'grid' as const, sec: topluAc }] : []),
     { anahtar: 'excel', baslik: 'Excel: şablon, dışa ve içe aktar', simge: 'grid' as const, sec: () => pencereYaz({ tur: 'excel' }) },
     {
       anahtar: 'csv', baslik: 'CSV dışa aktar', simge: 'download' as const, pasif: bosKatalog, pasifNedeni: 'Katalog boş',
@@ -460,10 +515,12 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
           <button type="button" aria-label="QR okut" title="Etiketteki QR kodunu okut" onClick={() => pencereYaz({ tur: 'qr' })}><Simge ad="scan" /></button>
         </div>
         {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}><span className="tc-mk-yeni-metin">Yeni malzeme</span></Dugme>}
+        {yetki.yaz && !telefon && <Dugme simge="grid" onClick={topluAc}><span className="tc-mk-yeni-metin">Toplu ekle</span></Dugme>}
       </div>
       {bosKatalog ? (
         <DurumKutusu durum="bos" mesaj="Katalog boş.">
           {yetki.yaz && <Dugme tur="birincil" simge="plus" onClick={() => git.yeniKart()}>Yeni malzeme</Dugme>}
+          {yetki.yaz && <Dugme simge="grid" onClick={topluAc}>Toplu ekle</Dugme>}
         </DurumKutusu>
       ) : (
         <div className="tc-mk-duzen" data-agac={genis && agacAcik ? '' : undefined}>
@@ -485,9 +542,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 gorunumler={gorunumler} siralama={telefon ? { deger: siralama, sec: siralamaYaz } : null}
                 gruplama={{ deger: gruplama, sec: gruplamaYaz }} birim={{ deger: birim, sec: birimYaz }} aktarma={aktarmaOgeleri}
                 sutunlar={telefon ? null : {
-                  secenekler: GIZLENEBILIR_SUTUNLAR.filter((x) => (x.anahtar !== 'stok' || stok.okur) && (x.anahtar !== 'durum' || tur === 'hammadde')),
+                  secenekler: GIZLENEBILIR_SUTUNLAR.filter((x) => (!STOK_SUTUNLARI.includes(x.anahtar) || stok.okur) && (x.anahtar !== 'durum' || tur === 'hammadde')),
                   gizli: secilenGizli,
-                  degistir: (a, gorunsun) => { gizliYaz(gorunsun ? gizliListe.filter((g) => g !== a) : [...gizliListe, a]); },
+                  degistir: (a, gorunsun) => { gizliYaz(gizliDegistir(gizliListe, a, !gorunsun)); },
                   sifirla: () => { duzenYaz(null); gizliYaz(tur === null ? [...VARSAYILAN_GIZLI] : turGizlileri(tur, SUTUN_ANAHTARLARI)); },
                 }}
               />
@@ -503,6 +560,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 {/* 4364: tek kart seçiliyken kopya, kart sayfasındaki "Kopyala" ile aynı açılıştır. */}
                 {yetki.yaz && secili.size === 1 && <Dugme simge="kopya" onClick={() => git.yeniKart({ kopya: [...secili][0]! })}>Kopyala</Dugme>}
                 {yetki.etiketMerkezi && <Dugme simge="printer" onClick={() => etiketAc([...secili])}>Etiket Merkezi'nde bas</Dugme>}
+                {yetki.yaz && gonderilecek.length > 0 && (
+                  <Dugme simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => void topluGonder()}>Onaya gönder ({gonderilecek.length})</Dugme>
+                )}
                 {yetki.yaz && onaylanabilir > 0 && (
                   <Dugme simge="check" yukleniyor={islem.kaydet.isPending} onClick={() => void topluOnayla()}>Seçilenleri onayla ({onaylanabilir})</Dugme>
                 )}
@@ -518,7 +578,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                   kip="kayit"
                   izgara={{
                     anahtar: IZGARA,
-                    gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
+                    gizle: (a) => gizliYaz(gizliDegistir(gizliListe, a, true)),
                     grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
                     suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
                   }}
@@ -556,7 +616,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 <span><b>"{aranan}"</b> için yeni kart aç<small>{liste.length > 0 ? 'Aradığın yukarıda yoksa; yazdığın bilgiler dolu gelir' : 'Yazdığın bilgiler dolu gelir'}</small></span>
               </button>
             )}
-            <StokOkumaBilgisi stok={stok} />
+            <StokOkumaBilgisi stok={stok} tanim={ELDE_TANIMI} />
           </div>
         </div>
       )}

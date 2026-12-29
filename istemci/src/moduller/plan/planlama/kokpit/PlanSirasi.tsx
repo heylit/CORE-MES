@@ -11,7 +11,7 @@ import { SIRA_BAKISLARI, SIRA_KIPLERI, TERCIH_ANAHTARI, islerEmreGore, tercihCoz
 import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { malzemeKisaNotu, malzemeNotu, type EmirMalzemeleri } from './malzeme.ts';
-import { SUREN_TASIMA, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
+import { SUREN_TASIMA, cikarilma, plansizAdi, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
   YON_YAZISI, basaAl, elleSira, emirBaslangici, elleSirayiKaldir, emirTasi, kartTasi, planYonuYazisi, satirYonu, secimEmirleri, secimKartlari, secimOzeti,
@@ -20,6 +20,7 @@ import {
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { TaslakYazici } from './taslak.ts';
 import type { SiraKarti } from './yerlestirme.ts';
+import { CIKARILAMAZ, CIKAR_NOTU } from './plandan-cikar.ts';
 import { YayinIsaretleri } from './yayin.ts';
 import './plan-sirasi.css';
 
@@ -56,6 +57,8 @@ export interface PlanSirasiOzellikleri {
   yerlestir: ((emirler: readonly string[], yon: 'ileri' | 'geri') => void) | null;
   // Baştan kur penceresini seçimle açar (kartlar: bütün kartı seçili olanlar, emirler: tek tek seçilenler); plan yoksa null.
   bastanKur: ((kartlar: readonly string[], emirler: readonly string[]) => void) | null;
+  // 5388: seçili emirleri plandan çıkarır; emirler: çıkarılabilenler (başlamamış işi olan, içerideki). Plan yoksa null.
+  cikar?: { emirler: ReadonlySet<string>; yap: (emirler: readonly string[]) => void } | null;
   bildir: (ileti: string) => void;
   // 4288: adımın kaynağını değiştirir (tahtadaki taşımanın aynısı: önizler, emri geç bırakıyorsa sorar, taslağa yazar); yazamayan kişide null.
   tasi?: ((isId: string, kaynak: string, baslangic: number) => void) | null;
@@ -75,10 +78,10 @@ export interface PlanSirasiOzellikleri {
 }
 
 const TON: Record<EmirDurumu, RozetTonu> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: 'tamam' };
-const durumYazisi = (s: Pick<SiraSatiri, 'durum' | 'gecikme'>): string => (s.durum === 'gec' ? (s.gecikme !== null && s.gecikme > 0 ? `${sureYaz(s.gecikme)} geç` : 'Geç')
-  : s.durum === 'risk' ? 'Riskli' : s.durum === 'plansiz' ? 'Plansız' : 'Zamanında');
+const durumYazisi = (s: Pick<SiraSatiri, 'durum' | 'gecikme' | 'emirler'>): string => (s.durum === 'gec' ? (s.gecikme !== null && s.gecikme > 0 ? `${sureYaz(s.gecikme)} geç` : 'Geç')
+  : s.durum === 'risk' ? 'Riskli' : s.durum === 'plansiz' ? plansizAdi(cikarilma(s.emirler)) : 'Zamanında');
 // Hücrede yalnız en büyük birim ("4 gün geç"): rozet dar sütuna sığar; tam süre ipucunda ve CSV'de.
-const kisaDurum = (s: Pick<SiraSatiri, 'durum' | 'gecikme'>): string => (s.durum === 'gec' && s.gecikme !== null && s.gecikme > 0 ? kisaGecikme(s.gecikme) : durumYazisi(s));
+const kisaDurum = (s: Pick<SiraSatiri, 'durum' | 'gecikme' | 'emirler'>): string => (s.durum === 'gec' && s.gecikme !== null && s.gecikme > 0 ? kisaGecikme(s.gecikme) : durumYazisi(s));
 
 const turAdi = (t: string | null): string => (t === null ? '' : (EMIR_TURU_ADLARI as Record<string, string>)[t] ?? t);
 
@@ -89,7 +92,7 @@ const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu' | 'layers'
 const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false }: PlanSirasiOzellikleri) {
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
   const sk = useMemo(() => siraliKartlar(kartlar, m.isler, elle), [kartlar, m.isler, elle]);
@@ -216,6 +219,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, 
   const secKapa = (a: string): void => { const y = new Set(secim); if (y.has(a)) y.delete(a); else y.add(a); secimYaz(y); };
   const seciliEmirler = secimEmirleri(satirlar, secim);
   const seciliPlansiz = seciliEmirler.filter((e) => e.durum === 'plansiz');
+  const seciliCikan = seciliEmirler.filter((e) => cikar?.emirler.has(e.id) === true).map((e) => e.id);
   const yonYaz = async (emirler: readonly { id: string; termin: number | null }[], yon: EmirYonu): Promise<void> => {
     if (taslak === null || yaziyor.current) return;
     const { komutlar, terminsiz } = yonKomutlari(c, emirler, yon);
@@ -536,6 +540,8 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, 
               </span>
             )}
           </span>
+          <button type="button" className="tc-pyq-kucuk" data-ps-cikar="" disabled={!cikar || seciliCikan.length === 0 || mesgul} title={seciliCikan.length === 0 ? CIKARILAMAZ : CIKAR_NOTU}
+            onClick={() => { setMenu(null); cikar?.yap(seciliCikan); secimYaz(new Set()); }}><Simge ad="minus" boyut="k" />Plandan çıkar</button>
           <button type="button" className="tc-pyq-kucuk" data-ps-basa="" disabled={!tasinabilir} title={siraNedeni ?? undefined}
             onClick={() => { uygulaSira(basaAl(sk, m.isler, new Set(kartSecimi)), `${String(kartSecimi.length)} sipariş sırada başa geçer.`); }}>Sırada başa al</button>
           <button type="button" className="tc-pyq-kucuk" onClick={() => { setMenu(null); secimYaz(new Set()); }}>Seçimi bırak</button>

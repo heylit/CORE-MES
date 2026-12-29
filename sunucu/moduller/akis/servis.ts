@@ -21,7 +21,7 @@ import { emrinAkisHareketleri, partiGirisZamanlari, partiKaynaklari, refakatKart
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, kartsizSayimlar, sevkAni, siparisAsamasi, sevkiOlculur,
+  aralikBirlesimi, aramaMetni, emirAkisi, listeOzeti, enGecBitis, faturaDurumu, hazirlikDurusuOlaylari, kalemSevki, kalemTerminRiski, siparisTerminRiski, kapanisEksikleri, kartAnlari, kartKonumu, kartPenceresi, kartSarfi, kartsizSayimlar, sevkAni, siparisAsamasi, sevkiOlculur,
   type AkisGirdisi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -105,7 +105,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
   const { emir } = kayit;
   const adimlar = kayit.isEmirleri.map((i) => ({
     id: i.id, opNo: i.opNo, sira: i.sira, istasyon: i.istasyonId === null ? null : istasyonlar.get(i.istasyonId) ?? null,
-    fason: i.fasonFirmaId !== null, terminGun: i.terminGun, baslama: i.baslama, bitis: i.bitis, birimSureDk: sayi(i.birimSureDk), ayarSuresiDk: sayi(i.ayarSuresiDk),
+    fason: i.fasonFirmaId !== null || i.fasonFirmasiz, terminGun: i.terminGun, baslama: i.baslama, bitis: i.bitis, birimSureDk: sayi(i.birimSureDk), ayarSuresiDk: sayi(i.ayarSuresiDk),
     bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
   }));
   const girdi: AkisGirdisi = {
@@ -113,7 +113,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
     emir: { id: emir.id, emirNo: emir.emirNo, malzemeNo: emir.malzemeNo, adet: emir.adet, durum: emir.durum, baslama: emir.baslama, teslim: emir.teslim, baslamaGunlu: kayit.baslamaGunlu },
     adimlar,
     birimSureler: new Map(adimlar.filter((a) => !a.fason).map((a) => [a.id, adimSureOzeti(kayit, a, simdi).netBirimDk])),
-    olaylar: kayit.olaylar,
+    olaylar: [...kayit.olaylar, ...hazirlikDurusuOlaylari(kayit.hazirlikDuruslari, kayit.isEmirleri)],
     kullanimlar: kayit.kullanimlar, tezgahsiz: kayit.tezgahsiz,
     sayimlar,
     fason: kayit.fason,
@@ -143,7 +143,7 @@ function adimSureOzeti(
   const ayarlar = olaylar.filter((o) => o.olay === 'ayar').map((o) => o.zaman);
   const duruslar = olaylar.flatMap((o) => (o.olay === 'duraklat' || o.olay === 'durdur' || o.olay === 'devam' ? [{ olay: o.olay, zaman: o.zaman }] : []));
   const p = pencere ?? { baslama: a.baslama, bitis: a.bitis, ayarlar: true, sayimlar: kayit.sayimlar.filter((s) => s.isEmriId === a.id) };
-  return sureOzetiHesapla({ baslama: p.baslama, bitis: p.bitis, simdi, ayarlar: p.ayarlar ? ayarlar : [], olaylar: duruslar, sayimlar: p.sayimlar, tezgahsiz: kayit.tezgahsiz.filter((t) => t.isEmriId === a.id) });
+  return sureOzetiHesapla({ baslama: p.baslama, bitis: p.bitis, simdi, ayarlar: p.ayarlar ? ayarlar : [], olaylar: duruslar, sayimlar: p.sayimlar, hazirlikDuruslari: kayit.hazirlikDuruslari.filter((d) => d.isEmriId === a.id), tezgahsiz: kayit.tezgahsiz.filter((t) => t.isEmriId === a.id) });
 }
 
 export async function emirAkisiOku(db: Db, id: number): Promise<EmirAkisiCevabi> {

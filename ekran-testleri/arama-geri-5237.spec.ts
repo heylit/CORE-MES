@@ -38,11 +38,11 @@ for (const [yol, ad] of SAYFALAR) {
 }
 
 test('arama yazılıyken sekme değişir ve arama boşalır', async ({ page, ac }) => {
-  await ac('/istasyonlar/is-merkezleri');
+  await ac('/istasyonlar/personel');
   await kutu(page).fill('ORN');
   await expect(page).toHaveURL(/[?&]ara=ORN/);
-  await page.getByRole('tab', { name: 'İş merkezleri', exact: true }).click();
-  await expect(page).toHaveURL(/is-merkezleri\?sekme=is-merkezleri$/);
+  await page.getByRole('tab', { name: 'Ekipler', exact: true }).click();
+  await expect(page).toHaveURL(/personel\?sekme=ekipler$/);
   await expect(kutu(page)).toHaveValue('');
 });
 

@@ -10,15 +10,15 @@ import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { AdetHucresi, KilitliAdet } from './AdetHucresi.tsx';
-import { azalmaKilidi, hucreAdi, hucreKilidi, kilitNedenleri } from './hucre.ts';
+import { azalmaKilidi, bitirebilir, hucreAdi, hucreKilidi, kilitNedenleri } from './hucre.ts';
 import { KontrolPenceresi } from './KontrolPenceresi.tsx';
-import { degisiklikler, taslagaYaz, taslagiTazele, taslaktanCikar, type Taslak } from './taslak.ts';
+import { bitirilecekler, degisiklikler, taslagaYaz, taslagiTazele, taslaktaBitir, taslaktanCikar, type Taslak } from './taslak.ts';
 import './uretim-girisi.css';
 
 // 4770 D1: her emir bir satır, altında operasyonları; operasyonda gelen, fasona giden, sağlam ya da dönen, hurda, kalan ve varsa tek sorun.
 // Kişi doğru toplamı hücreye yazar; ekleme mi düzeltme mi olduğunu ve stokta ne değişeceğini sunucu bulur. Süzgeç, arama ve sayfa sunucudadır.
 const CIPLER: readonly { deger: UretimGirisiSuzgeci; ad: string }[] = [
-  { deger: 'sorunlu', ad: 'Sorunlu' }, { deger: 'kalan', ad: 'Kalanı var' }, { deger: 'fason', ad: 'Fason' }, { deger: 'smartes', ad: 'SmartES' }, { deger: 'hepsi', ad: 'Hepsi' },
+  { deger: 'hepsi', ad: 'Tümü' }, { deger: 'sorunlu', ad: 'Sorunlu' }, { deger: 'kalan', ad: 'Kalanı var' }, { deger: 'fason', ad: 'Fason' }, { deger: 'smartes', ad: 'SmartES' },
 ];
 const DURUM: Readonly<Record<UretimGirisiOperasyonu['durum'], readonly [string, RozetTonu]>> = { bekliyor: ['Bekliyor', 'pasif'], calisiyor: ['Çalışıyor', 'bilgi'], tamam: ['Tamam', 'tamam'] };
 const KAYIT_ADI: Readonly<Record<UretimGirisiKaydi['tur'], string>> = {
@@ -39,7 +39,8 @@ const denetlenmeyen = (e: UretimGirisiEmri): number => (e.operasyonlar.length ==
 const yerMetni = (o: UretimGirisiOperasyonu): string => [o.yer ?? (o.fason ? 'Firma seçilmedi' : 'İstasyon yok'), o.makine, o.smartes ? 'SmartES' : null].filter(Boolean).join(' · ');
 
 export function UretimGirisi({ ara }: { ara: string }) {
-  const [suzgec, suzgecYaz] = useState<UretimGirisiSuzgeci>('sorunlu');
+  // Sorun yokken Sorunlu boş gelir; giriş yapılacak emirler görünsün diye liste süzgeçsiz açılır.
+  const [suzgec, suzgecYaz] = useState<UretimGirisiSuzgeci>('hepsi');
   // Sayfanın üst aramasından gelen metin tablo aramasına yazılır; yazarken her harfte istek gitmez.
   const [arama, aramaYaz] = useState(ara);
   const [giden, gidenYaz] = useState(ara);
@@ -73,14 +74,15 @@ export function UretimGirisi({ ara }: { ara: string }) {
   const acikOlan = acik ?? new Set(c.satirlar.slice(0, 1).map((e) => String(e.emirId)));
   const acKapa = (k: string) => { const y = new Set(acikOlan); if (!y.delete(k)) y.add(k); acikYaz(y); };
   const denetlenmedi = c.denetlenmeyen > 0 ? `${sayiYaz(c.denetlenmeyen)} operasyon denetlenemedi` : null;
-  const sayi = degisiklikler(taslak).length;
-  const bos = giden !== '' ? 'Aramaya uyan emir yok.' : suzgec === 'sorunlu' ? ['Eksik ya da çelişkili üretim yok', denetlenmedi].filter(Boolean).join('; ') + '.' : 'Bu süzgeçte emir yok.';
+  const sayi = degisiklikler(taslak).length + bitirilecekler(taslak).length;
+  const bos = giden !== '' ? 'Aramaya uyan emir yok.' : suzgec === 'sorunlu' ? ['Eksik ya da çelişkili üretim yok', denetlenmedi].filter(Boolean).join('; ') + '.' : suzgec === 'hepsi' ? 'Açık üretim emri yok.' : 'Bu süzgeçte emir yok.';
 
   return (
     <div className="ug">
       <Yenile sorgu={sorgu} ad="Üretim girişi" />
       {sorgu.isError && <DurumKutusu durum="hata" hata={sorgu.error} mesaj="Üretim girişi yenilenemedi." yenile={() => { void sorgu.refetch(); }} />}
-      <Tablo<Satir> etiket="Üretim girişi" kip="kayit" sutunlar={SUTUNLAR({ acik: acikOlan, yetkiVar: yetki.var, taslak, yaz: yazar ? (emir, op, tur, yeni) => { yazilanYaz(taslagaYaz(taslak, emir, op, tur, yeni)); } : null })} satirlar={c.satirlar.map((emir) => ({ emir, op: null }))}
+      <Tablo<Satir> etiket="Üretim girişi" kip="kayit" sutunlar={SUTUNLAR({ acik: acikOlan, yetkiVar: yetki.var, taslak, yaz: yazar ? (emir, op, tur, yeni) => { yazilanYaz(taslagaYaz(taslak, emir, op, tur, yeni)); } : null,
+        bitir: yazar ? (emir, op) => { yazilanYaz(taslaktaBitir(taslak, emir, op)); } : null })} satirlar={c.satirlar.map((emir) => ({ emir, op: null }))}
         satirAnahtari={(s) => (s.op === null ? String(s.emir.emirId) : `op${String(s.op.isEmriId)}`)}
         satirSec={(s) => { if (s.op === null) acKapa(String(s.emir.emirId)); else seciliYaz(s.op); }}
         altSatirlar={(s) => (s.op === null && s.emir.operasyonlar.length > 0 ? s.emir.operasyonlar.map((op) => ({ emir: s.emir, op })) : null)}
@@ -106,7 +108,7 @@ export function UretimGirisi({ ara }: { ara: string }) {
         </div>
       )}
       {kontrol && sayi > 0 && (
-        <KontrolPenceresi taslak={taslak} kapat={() => { kontrolYaz(false); }} cikar={(d) => { yazilanYaz(taslaktanCikar(taslak, d.adim.isEmriId, d.tur)); }}
+        <KontrolPenceresi taslak={taslak} kapat={() => { kontrolYaz(false); }} cikar={(isEmriId, tur) => { yazilanYaz(taslaktanCikar(taslak, isEmriId, tur)); }}
           tazele={(e) => { yazilanYaz(taslagiTazele(taslak, e)); }} kaydedildi={() => { kontrolYaz(false); yazilanYaz({}); }} />
       )}
       {secili !== null && <KayitPenceresi secili={secili} kilitler={yazar ? kilitNedenleri(secili, yetki.var) : []} kapat={() => { seciliYaz(null); }} />}
@@ -135,8 +137,9 @@ const bitmisiKilitle = (e: UretimGirisiEmri): UretimGirisiEmri => ({
   ...e, operasyonlar: e.operasyonlar.map((o) => (o.durum !== 'tamam' || o.smartes || o.kilit !== null ? o : { ...o, kilit: BITMIS_KILIDI, sorun: o.sorun === null ? null : { ...o.sorun, oneri: null } })),
 });
 
-// yaz null: kişinin üretim ekleme yetkisi yoktur, sayılar düz yazıdır.
-interface SutunBaglami { acik: ReadonlySet<string>; yetkiVar: ReturnType<typeof useYetki>['var']; taslak: Taslak; yaz: ((emir: UretimGirisiEmri, op: UretimGirisiOperasyonu, tur: HucreTuru, yeni: number | null) => void) | null }
+// yaz ve bitir null: kişinin üretim ekleme yetkisi yoktur, sayılar düz yazıdır.
+interface SutunBaglami { acik: ReadonlySet<string>; yetkiVar: ReturnType<typeof useYetki>['var']; taslak: Taslak; yaz: ((emir: UretimGirisiEmri, op: UretimGirisiOperasyonu, tur: HucreTuru, yeni: number | null) => void) | null;
+  bitir: ((emir: UretimGirisiEmri, op: UretimGirisiOperasyonu) => void) | null }
 function Toplam({ emir, op, tur, b }: { emir: UretimGirisiEmri; op: UretimGirisiOperasyonu; tur: HucreTuru; b: SutunBaglami }) {
   if (b.yaz === null) return adet(op[tur]);
   if (tur === 'giden' && !op.fason) return adet(op.giden);
@@ -156,7 +159,7 @@ const SUTUNLAR = (b: SutunBaglami): Sutun<Satir>[] => [
       return denetlenmeyen(emir) > 0 ? <Rozet ton="pasif">Denetlenmedi</Rozet> : <Rozet ton="tamam" gorunum="cizgi">Sorun yok</Rozet>;
     }
     const [ad, ton] = DURUM[op.durum];
-    return <span className="ug-durum"><Rozet ton={ton}>{op.fason && op.durum === 'calisiyor' ? 'Fasonda' : ad}</Rozet>{op.sorun !== null && <small data-bilgi={op.sorun.bilgi ? '' : undefined}>{URETIM_GIRISI_SORUN_ADLARI[op.sorun.tur]}</small>}{op.acikTelafi !== null && <small data-bilgi="">SmartES’e girilecek var</small>}</span>;
+    return <span className="ug-durum"><Rozet ton={ton}>{op.fason && op.durum === 'calisiyor' ? 'Fasonda' : ad}</Rozet>{op.sorun !== null && <small data-bilgi={op.sorun.bilgi ? '' : undefined}>{URETIM_GIRISI_SORUN_ADLARI[op.sorun.tur]}</small>}{op.acikTelafi !== null && <small data-bilgi="">SmartES’e girilecek var</small>}{op.bitirilmedi && <small data-bilgi="">Bitirilmedi</small>}</span>;
   } },
   { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', kartta: true, hucre: ({ op }) => (op === null ? BOS : adet(op.gelen)) },
   { anahtar: 'giden', baslik: 'Fasona giden', hizala: 'sag', kartta: true, hucre: ({ emir, op }) => (op === null ? BOS : <Toplam emir={emir} op={op} tur="giden" b={b} />) },
@@ -169,13 +172,17 @@ const SUTUNLAR = (b: SutunBaglami): Sutun<Satir>[] => [
   { anahtar: 'sorun', baslik: 'Sorun', kartTamSatir: true, kartta: true, hucre: ({ emir, op }) => {
     if (op !== null) {
       // Yazılan toplam kaydedilene dek sorun eski sayılara göredir.
-      if (b.taslak[op.isEmriId] !== undefined) return <span className="ug-sorun"><small>Yazdınız, henüz kaydedilmedi</small></span>;
+      const taslak = b.taslak[op.isEmriId];
+      if (taslak !== undefined) return <span className="ug-sorun"><small>{taslak.bitir === true ? 'Bitirilecek, henüz kaydedilmedi' : 'Yazdınız, henüz kaydedilmedi'}</small></span>;
       const oneri = op.sorun?.oneri ?? null;
       const yaz = b.yaz;
-      return op.sorun === null && op.denetlenmedi === null && op.acikTelafi === null ? BOS : (
+      return op.sorun === null && op.denetlenmedi === null && op.acikTelafi === null && op.katilacak === null && !op.bitirilmedi ? BOS : (
         <span className="ug-sorun">
           {op.sorun !== null && <SorunYazisi emirId={emir.emirId} sorun={op.sorun} smartesGorur={b.yetkiVar('sayfa.smartes')} />}
           {oneri !== null && yaz !== null && <Dugme simge="edit" onClick={(o) => { o.stopPropagation(); yaz(emir, op, 'saglam', oneri); }}>Sağlamı {sayiYaz(oneri)} yap</Dugme>}
+          {op.katilacak !== null && <span data-bilgi="">{op.katilacak.metin}</span>}
+          {op.bitirilmedi && <span data-bilgi="">Adedi tamam, bitirilmedi.</span>}
+          {op.bitirilmedi && b.bitir !== null && bitirebilir(op.fason, b.yetkiVar) && <Dugme simge="check" aria-label={`${emir.emirNo} OP ${String(op.opNo)} bitir`} onClick={(o) => { o.stopPropagation(); b.bitir?.(emir, op); }}>Bitir</Dugme>}
           {op.acikTelafi !== null && <small>SmartES’e girilmesi beklenen: {telafiMetni(op.acikTelafi)}</small>}
           {op.denetlenmedi !== null && <small>Denetlenmedi: {op.denetlenmedi}</small>}
         </span>
@@ -183,6 +190,7 @@ const SUTUNLAR = (b: SutunBaglami): Sutun<Satir>[] => [
     }
     if (emir.operasyonlar.length === 0) return <span className="ug-sorun"><small>Denetlenmedi: operasyon yok</small></span>;
     const l = emir.operasyonlar.flatMap((o) => (o.sorun === null || o.sorun.bilgi ? [] : [`OP ${String(o.opNo)} ${URETIM_GIRISI_SORUN_ADLARI[o.sorun.tur].replace(/^(?!SmartES)./, (h) => h.toLocaleLowerCase('tr'))}`]));
+    l.push(...emir.operasyonlar.flatMap((o) => (o.bitirilmedi ? [`OP ${String(o.opNo)} bitirilmedi`] : [])));
     return l.length === 0 || b.acik.has(String(emir.emirId)) ? BOS : <span className="ug-sorun"><small>{l.join(', ')}</small></span>;
   } },
 ];
@@ -197,6 +205,7 @@ function farkNotu(op: UretimGirisiOperasyonu, kayitlar: readonly UretimGirisiKay
     !op.fason && op.durum === 'tamam' && saglam !== (op.saglam ?? 0) ? `Kayıtların sağlam toplamı ${sayiYaz(saglam)}, tabloda ${sayiYaz(op.saglam ?? 0)} yazar: bitmiş operasyonda kapanış adedi geçerlidir.` : null,
     !op.fason && ayrilan > (op.ayrilan ?? 0) ? `Ayrılan ${sayiYaz(ayrilan)} parçanın ${sayiYaz(ayrilan - (op.ayrilan ?? 0))} adedi hatalı parça koluna geçti; tabloda bu operasyonda sayılmaz.` : null,
     op.sorun?.ayrinti ?? null,
+    op.katilacak?.metin ?? null,
     ...kilitler,
   ].filter((x) => x !== null);
 }
@@ -239,7 +248,7 @@ function KayitPenceresi({ secili, kilitler, kapat }: { secili: UretimGirisiOpera
           {c.kayitlar.map((k) => (
             <li key={k.anahtar}>
               <span className="ug-kayit-adet">{sayiYaz(k.adet)}</span>
-              <span className="ug-kayit-ne"><b>{KAYIT_ADI[k.tur]}{k.duzeltme ? ' (düzeltme)' : ''}</b><small>{[zamanMetni(k.zaman), k.kaynak === null ? null : KAYNAK_ADI[k.kaynak], k.kisi].filter(Boolean).join(' · ')}</small></span>
+              <span className="ug-kayit-ne"><b>{KAYIT_ADI[k.tur]}{k.duzeltme ? ' (düzeltme)' : ''}</b><small>{[zamanMetni(k.zaman), k.kaynak === null ? null : KAYNAK_ADI[k.kaynak], k.kisi, k.firmaNotu].filter(Boolean).join(' · ')}</small></span>
             </li>
           ))}
         </ul>

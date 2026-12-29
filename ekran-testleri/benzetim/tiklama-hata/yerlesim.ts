@@ -13,8 +13,7 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       for (let u = e.parentElement; u !== null && u !== ana; u = u.parentElement) if (/auto|scroll/.test(getComputedStyle(u)[eksen])) return u;
       return null;
     };
-    // İstasyon ağacı telefonda bilerek kendi içinde kayar: yoksa uzun ağaç, altındaki listeyi ekranın dışına iter (4867).
-    for (const e of ana.querySelectorAll<HTMLElement>('*:not(.tc-ist-agac-liste)')) {
+    for (const e of ana.querySelectorAll<HTMLElement>('*')) {
       if (e.tagName === 'TEXTAREA' || e.scrollHeight <= e.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(e).overflowY) || !e.checkVisibility()) continue;
       // Yalnız sayfa da kayıyorsa iki kaydırma iç içedir; sayfası sabit duran ekranın içi kayabilir.
       if (ana.scrollHeight > ana.clientHeight + 1) kusur.push(`ikinci dikey kaydırma: ${ad(e)}`);
@@ -45,6 +44,12 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       const kap = tasiyan(d, 'overflowX')?.getBoundingClientRect(), k = d.getBoundingClientRect(), x = k.left + k.width / 2;
       return kap !== undefined && (x < kap.left || x > kap.right) ? `kaydırılan düğme geri kayıyor: ${ad(d)}` : null;
     };
+    // Kaydırma olayı çizimle birlikte gelir. Makine yüklüyken çizim saniyelerce gecikir: o sürede şeridin oku eski yerde durur, kişi de eski
+    // ekranı görür. Süre beklemek yetmez, iki çizim beklenir; çizim hiç gelmezse yine ölçülür.
+    const cizim = (): Promise<void> => new Promise((tamam) => {
+      setTimeout(tamam, 5_000);
+      requestAnimationFrame(() => { requestAnimationFrame(() => { setTimeout(tamam, 200); }); });
+    });
     // Fabrika haritasının etiketleri kamerayla yer değiştirir, düğme sayılmaz.
     const ilkYer = ana.scrollTop;
     const supheli = [...ana.querySelectorAll<HTMLElement>('button:not(.tc-sahne-etiket), a[href], input, select')]
@@ -56,7 +61,7 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       for (const yan of ['center', 'end', 'start'] as const) {
         for (let n = 0; n < 5; n += 1) {
           d.scrollIntoView({ block: 'center', inline: yan });
-          await new Promise((tamam) => { setTimeout(tamam, 200); });
+          await cizim();
           son = d.isConnected ? geriKaydi(d) ?? bak(d) : null;
           if (son === null) break;
         }

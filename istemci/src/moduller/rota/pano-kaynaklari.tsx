@@ -103,9 +103,9 @@ function DolulukGrafigi() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'plan-is', tur: 'is', baslik: 'Plan', simge: 'clock', sira: 180, islem: 'plan.oku', veya: ['plan.yaz'], yolunda: 'Planda geciken ya da yerleşmeyen emir yok', kaynak: PlanIsleri },
-  { anahtar: 'rota-onay-is', tur: 'is', baslik: 'Rota onayı', simge: 'check', sira: 215, islem: 'rota.onayla', yolunda: 'Onay bekleyen rota yok', kaynak: RotaOnayi },
-  { anahtar: 'rota-revizyon-is', tur: 'is', baslik: 'Rota', simge: 'tool', sira: 220, islem: 'rota.revizyon-yaz', veya: ['rota.onaya-gonder'], kaynak: RotaRevizyonu },
-  { anahtar: 'plan-doluluk-olcu', tur: 'gidisat', baslik: 'Doluluk', simge: 'chart', sira: 150, islem: 'plan.oku', veya: ['plan.yaz'], kaynak: Doluluk },
-  { anahtar: 'plan-doluluk-grafik', tur: 'grafik', baslik: 'İstasyon doluluğu', simge: 'chart', sira: 150, bolum: 'uretim', anaSayfada: true, islem: 'plan.oku', veya: ['plan.yaz'], kaynak: DolulukGrafigi },
+  { anahtar: 'plan-is', tur: 'is', baslik: 'Plan', simge: 'clock', sira: 180, islem: 'plan.oku', veya: ['plan.yaz'], yolunda: 'Planda geciken ya da yerleşmeyen emir yok', seyrek: true, masaustu: 'evet', kaynak: PlanIsleri },
+  { anahtar: 'rota-onay-is', tur: 'is', baslik: 'Rota onayı', simge: 'check', sira: 215, islem: 'rota.onayla', yolunda: 'Onay bekleyen rota yok', masaustu: 'evet', kaynak: RotaOnayi },
+  { anahtar: 'rota-revizyon-is', tur: 'is', baslik: 'Rota', simge: 'tool', sira: 220, islem: 'rota.revizyon-yaz', veya: ['rota.onaya-gonder'], masaustu: 'evet', kaynak: RotaRevizyonu },
+  { anahtar: 'plan-doluluk-olcu', tur: 'gidisat', baslik: 'Doluluk', simge: 'chart', sira: 150, islem: 'plan.oku', veya: ['plan.yaz'], seyrek: true, widget: { ad: 'Hafta doluluğu', yol: '/plan' }, masaustu: 'evet', kaynak: Doluluk },
+  { anahtar: 'plan-doluluk-grafik', tur: 'grafik', baslik: 'İstasyon doluluğu', simge: 'chart', sira: 150, bolum: 'uretim', anaSayfada: true, islem: 'plan.oku', veya: ['plan.yaz'], seyrek: true, kaynak: DolulukGrafigi },
 ];

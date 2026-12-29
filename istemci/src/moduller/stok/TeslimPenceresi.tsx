@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import type {
-  IstegeLotlarlaGonderGovdesi, LotSirasi, SepetEkleGovdesi, MalzemeIstegi, MalzemeOzetiCevabi, OkutCozCevabi, RefakatPartileriCevabi, TeslimCevabi, TeslimLotlariCevabi,
+  BaskaIsOnayi, IstegeLotlarlaGonderGovdesi, LotSirasi, SepetEkleGovdesi, MalzemeIstegi, MalzemeOzetiCevabi, OkutCozCevabi, RefakatPartileriCevabi, TeslimCevabi, TeslimLotlariCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, Rozet, Sekmeler, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BaskaIsPenceresi, baskaIsBilgisi, baskaIsOnayla, type BaskaIsSorusu } from './BaskaIsOnayi.tsx';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
@@ -61,6 +62,7 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
   const [plan, setPlan] = useState<PlanSatiri[] | null>(null);
   const [ileti, setIleti] = useState<Ileti>(null);
   const [kamera, setKamera] = useState(false);
+  const [baskaIs, setBaskaIs] = useState<BaskaIsSorusu | null>(null);
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
   const [kimlik] = useState(yeniIstekKimligi);
   const adimSecimi = useIstekAdimi(istek.uretimEmriId, istek.istasyonId);
@@ -129,11 +131,11 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
     coz.mutate(ham.trim());
   };
   const gonder = useMutation({
-    mutationFn: async (): Promise<Sonuc> => {
+    mutationFn: async (baskaIsOnayi: BaskaIsOnayi | null): Promise<Sonuc> => {
       const dolu = satirlar.flatMap((s) => { const x = lot(s.bakiyeId); return x ? [{ lot: x, miktar: s.miktar, onay: s.onay }] : []; });
       if (dolu.length === 0) throw new Error('Verilecek lot seçilmedi.');
       const govde: IstegeLotlarlaGonderGovdesi = {
-        kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
+        kaynakKimligi: kimlik, ...(baskaIsOnayi === null ? {} : { baskaIsOnayi }), ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
         parcalar: dolu.map((s) => ({
           konumId: s.lot.konumId, partiId: s.lot.partiId, miktar: bindenMetin(s.miktar), okutuldu: s.onay === 'okut',
         })),
@@ -152,8 +154,12 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
       return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()],
         uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };
     },
-    onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
-    onError: (hata) => { setIleti({ ton: 'hata', metin: hataMetni(hata) }); },
+    onSuccess: async (s) => { setBaskaIs(null); setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
+    onError: (hata) => {
+      const soru = baskaIsBilgisi(hata);
+      setBaskaIs(soru);
+      if (soru === null) setIleti({ ton: 'hata', metin: hataMetni(hata) });
+    },
   });
   // Sepete at: lotlar kişinin sepetine isteğe bağlı ve isteğin istasyonu hedefiyle girer (3924 a); sepet oraya teslim edilip alınınca istek kapanır.
   const sepet = useMutation({
@@ -176,7 +182,7 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
   });
   return {
     istek, l, birim: ozet.data?.ozet.birim ?? null, kod: ozet.data?.ozet.kod ?? null, lotlar, sktVar, sira, setSira, satirlar, lot, istenen, toplam, kalan, bekleyen, neden,
-    adimSecimi, onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, sepet, sonuc,
+    adimSecimi, onayDegistir, miktarYaz, dokun, okundu, cozuluyor: coz.isPending, ileti, setIleti, kamera, setKamera, gonder, baskaIs, setBaskaIs, sepet, sonuc,
   };
 }
 type T = ReturnType<typeof useTeslim>;
@@ -371,7 +377,7 @@ export function TeslimPenceresi({ istek, kapat, elle, hazirLot }: { istek: Malze
       <>
         <Dugme simge="cart" aria-label="Sepete at" title="Sepete at" disabled={!hazir} yukleniyor={t.sepet.isPending} onClick={() => t.sepet.mutate()}><span className="tc-stok-tp-yalniz-telefon">Sepete at</span></Dugme>
         {!hepsiOnayli && <Dugme simge={t.kamera ? 'x' : 'camera'} onClick={() => { t.setKamera(!t.kamera); t.setIleti(null); }}>{t.kamera ? 'Kamerayı kapat' : 'Okut'}</Dugme>}
-        <Dugme tur="birincil" boyut="ana" simge="truck" disabled={!hazir} yukleniyor={t.gonder.isPending} onClick={() => t.gonder.mutate()}>{teslimYazisi}</Dugme>
+        <Dugme tur="birincil" boyut="ana" simge="truck" disabled={!hazir} yukleniyor={t.gonder.isPending} onClick={() => t.gonder.mutate(null)}>{teslimYazisi}</Dugme>
       </>
     )}>
       <div className="tc-stok-form tc-stok-tp">
@@ -414,6 +420,10 @@ export function TeslimPenceresi({ istek, kapat, elle, hazirLot }: { istek: Malze
         <div className="tc-stok-sag">{elleBagi}</div>
       </div>
     </Pencere>
+    <BaskaIsPenceresi acik={t.baskaIs !== null} yukleniyor={t.gonder.isPending} vazgec={() => t.setBaskaIs(null)}
+      onayla={() => { if (t.baskaIs) t.gonder.mutate(baskaIsOnayla(t.baskaIs.isler)); }}>
+      <p>{t.baskaIs?.metin}</p>
+    </BaskaIsPenceresi>
     </>
   );
 }

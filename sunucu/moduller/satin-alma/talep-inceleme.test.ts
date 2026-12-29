@@ -10,6 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -43,7 +44,7 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
   });
   const talepAc = async (cerez: string): Promise<Talebim> => {
     const r = await istek(cerez, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }],
+      kategori: 'Kalite', id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }],
     });
     assert.equal(r.statusCode, 200, r.body);
     return r.json();
@@ -57,6 +58,7 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_talep_statusu');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -106,13 +108,13 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
 
   test('6.1: başkasının açtığı talep satın almaya "yeni satın alma talebi" görevi düşürür (açan almaz, e-posta varsayılan kapalı, başlıkta yalnız talep no); işleme alınınca kapanır; satın almacının açtığında görev yok', async () => {
     const t = await talepAc(c.talep);
-    const gorev = () => ortam!.sahip.sorgu<{ kisi: string; baslik: string; yapildi: boolean }>(
-      `SELECT k.kullanici_adi AS kisi, b.baslik, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
+    const gorev = () => ortam!.sahip.sorgu<{ kisi: string; baslik: string; yol: string | null; yapildi: boolean }>(
+      `SELECT k.kullanici_adi AS kisi, b.baslik, b.yol, b.yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id
         WHERE b.tur = 'satin-alma.talep-acildi' AND b.tekil_anahtar = $1 ORDER BY 1`, [`satin-alma.talep-acildi:${t.id}`]);
     const ilk = await gorev();
     assert.ok(ilk.some((x) => x.kisi === 'satinalma'), JSON.stringify(ilk));
     assert.ok(!ilk.some((x) => x.kisi === 'talep' || x.kisi === 'okur'), 'açan ve yalnız okuyan almaz');
-    assert.ok(ilk.every((x) => x.baslik === `${t.no}: yeni satın alma talebi` && !x.yapildi));
+    assert.ok(ilk.every((x) => x.baslik === `${t.no}: yeni satın alma talebi` && x.yol === `/satin-alma/talepler?talep=${t.id}` && !x.yapildi));
     assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_eposta_kuyrugu WHERE tur = 'satin-alma.talep-acildi'"))!.n, 0);
     assert.deepEqual((await incele(c.sa, t.id)).json(), { islendi: true });
     assert.ok((await gorev()).every((x) => x.yapildi), 'işleme alınınca görev kapanır');

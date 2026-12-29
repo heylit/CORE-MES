@@ -1368,7 +1368,9 @@ describe('PPAP dosyası (akış)', () => {
     const hazirla = async () => { const r = await yaz(yazar, yol, { surum: await surum() }); assert.equal(r.statusCode, 200, r.body); };
     const onayla = (cerez: string | null, no: number) => yaz(cerez, `${yol}/${String(no)}/onayla`, {});
     const liste = async () => ((await oku(okur, yol)).json() as PpapPaketListesiCevabi).paketler;
+    const listedeki = async () => ((await oku(okur, '/kalite-merkezi/ppap')).json() as PpapListeCevabi).dosyalar.find((x) => x.id === id)?.onaylar;
     assert.equal((await onayla(kalite, 1)).statusCode, 404, 'paket yok');
+    assert.deepEqual(await listedeki(), []);
     await hazirla();
     assert.equal((await onayla(null, 1)).statusCode, 401);
     assert.equal((await onayla(yazar, 1)).statusCode, 403, 'yaz yetkisi onaylayamaz');
@@ -1384,8 +1386,10 @@ describe('PPAP dosyası (akış)', () => {
     assert.deepEqual([(await liste()).find((p) => p.no === 1)?.onaylayanAd], [null]);
     const tekrar = await onayla(kalite, 2);
     assert.deepEqual([tekrar.statusCode, ileti(tekrar)], [409, PPAP_ILETILER.onayliPaket]);
+    assert.deepEqual(await listedeki(), [{ ad: 'Deneme ppap-kalite', zaman: p2.onaylandi, vekaleten: null, ne: null }]);
     // Görevsiz onaylayan: unvan boş kalır, ad yazılır (yönetici).
     await hazirla();
+    assert.deepEqual(await listedeki(), [], 'yeni paket onaysızken önceki paketin onaylayanı görünmez');
     const yon = await onayla(yonetici, 3);
     assert.equal(yon.statusCode, 200, yon.body);
     const p3 = (await liste()).find((p) => p.no === 3)!;

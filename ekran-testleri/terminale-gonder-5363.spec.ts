@@ -4,7 +4,8 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 5363: hazırlık maddeleri kapalı türde iş tablodan gönderilir, geri çekilir ve toplu seçilir; Hazırlık listesi aynı şeyi söyler.
 // Test kendi Stoğa üretim emrini açar ve gerçek uçla gönderir. Şablon ortaktır, başka test ona bakar: maddeler yalnız bu sayfanın
-// okumasında kapatılır, işin terminaldeki yeri sunucudan geldiği gibi kalır.
+// okumasında kapatılır, işin terminaldeki yeri sunucudan geldiği gibi kalır. Veritabanı ortaktır: gönderilen her iş
+// denemenin sonunda geri çekilir, yoksa o istasyonun terminalinde kalır.
 interface Rotalar { rotalar: { id: number; standart: boolean }[]; revizyonlar: { id: number; rotaId: number; durum: string }[] }
 interface Pano { isler: { isEmriId: number; emirId: number; emirNo: string; opNo: number; istasyonId: number | null }[] }
 type Oku<T> = (yol: string) => Promise<T>;
@@ -26,15 +27,16 @@ async function emirAc(page: Page): Promise<{ emirNo: string; isler: Pano['isler'
   throw new Error('atlandı');
 }
 
+// Öteki sayfa ortak sarmalamanın (ortak.ts) dışında açılır; kapanan sokete giden okuma burada yeniden gönderilir.
 async function maddeleriKapat(page: Page): Promise<void> {
   const kapali = <T extends { maddeler: object[] }>(k: T): T => ({ ...k, maddeler: k.maddeler.map((m) => ({ ...m, hal: 'gerekmez' })) });
   await page.route('**/api/arkon/uretim-panosu*', async (r) => {
-    const c = await r.fetch();
+    const c = await r.fetch({ maxRetries: 2 });
     const g = await c.json() as { hazirlik: { isler: { maddeler: object[] }[] } };
     await r.fulfill({ response: c, json: { ...g, hazirlik: { isler: g.hazirlik.isler.map((h) => ({ ...kapali(h), eksik: 0, uyari: 0, tamam: 0, gerekli: 0 })) } } });
   });
   await page.route('**/api/adimli-emirler/adim-matrisi*', async (r) => {
-    const c = await r.fetch();
+    const c = await r.fetch({ maxRetries: 2 });
     const g = await c.json() as { emirler: { adimlar: { maddeler: object[] }[] }[] };
     await r.fulfill({ response: c, json: { ...g, emirler: g.emirler.map((e) => ({ ...e, adimlar: e.adimlar.map(kapali) })) } });
   });
@@ -58,6 +60,12 @@ async function pencereyiOnayla(page: Page, gonder: RegExp): Promise<void> {
   if (await p.getByRole('checkbox').count() > 0) await p.getByRole('checkbox').first().check();
   await p.getByRole('button', { name: gonder }).click();
   await expect(p).toHaveCount(0, { timeout: 20_000 });
+}
+
+async function geriCek(page: Page, t: Locator, ad: string): Promise<void> {
+  await t.getByRole('button', { name: `Geri çek: ${ad}` }).click();
+  await page.getByRole('dialog', { name: /geri çek/i }).getByRole('button', { name: /geri çek/i }).last().click();
+  await expect(t.getByRole('button', { name: `Gönder: ${ad}` })).toBeVisible({ timeout: 20_000 });
 }
 
 test('hazırlığı kapalı iş satırdan gönderilir ve geri çekilir; Hazırlık listesi aynı şeyi söyler', async ({ page, ac, ag }) => {
@@ -85,10 +93,7 @@ test('hazırlığı kapalı iş satırdan gönderilir ve geri çekilir; Hazırl�
   await listede('Başlamaya hazır');
 
   t = await tabloAc(page, ac, emirNo);
-  await t.getByRole('button', { name: `Geri çek: ${ad}` }).click();
-  const geri = page.getByRole('dialog', { name: /geri çek/i });
-  await geri.getByRole('button', { name: /geri çek/i }).last().click();
-  await expect(t.getByRole('button', { name: `Gönder: ${ad}` })).toBeVisible({ timeout: 20_000 });
+  await geriCek(page, t, ad);
   await listede('Terminale gönder');
   expect(ag.hatalar).toEqual([]);
 });
@@ -129,9 +134,10 @@ test('"Toplu seç" menü açılmadan görünür; hazırlığı kapalı iki iş b
 
 test('pencere açıkken başkası gönderirse iş ikinci kez gönderilmez, atlandığı söylenir', async ({ page, ac, context, ag }) => {
   const { emirNo, isler } = await emirAc(page);
+  const ad = `${emirNo} OP ${String(isler[0]!.opNo)}`;
   await maddeleriKapat(page);
   const t = await tabloAc(page, ac, emirNo);
-  await t.getByRole('button', { name: `Gönder: ${emirNo} OP ${String(isler[0]!.opNo)}` }).click();
+  await t.getByRole('button', { name: `Gönder: ${ad}` }).click();
   const p = pencere(page);
   await p.getByRole('checkbox').first().check();
 
@@ -147,4 +153,34 @@ test('pencere açıkken başkası gönderirse iş ikinci kez gönderilmez, atlan
   await expect(page.getByRole('status').filter({ hasText: '1 iş atlandı' })).toBeVisible();
   await expect(p).toHaveCount(0);
   expect(ag.yazmalar.filter((y) => y.includes('/pkgs/')), 'paket ikinci kez yazılmaz').toEqual([]);
+  // Atlanan işten sonra ekran o işin paket sayfasındadır.
+  await geriCek(page, await tabloAc(page, ac, emirNo), ad);
+});
+
+test('5374: gönderilmemiş iş iş panosunda ayrı bölümdedir ve açılmaz; gönderilince "Başlayabilir"e geçer', async ({ page, ac, ag }) => {
+  const { emirNo, isler } = await emirAc(page);
+  const ad = `${emirNo} OP ${String(isler[0]!.opNo)}`;
+  await maddeleriKapat(page);
+  const pano = page.getByRole('region', { name: 'İş panosu' });
+  const panoda = async (bolum: string) => {
+    await ac('/arkon/uretim?bolum=is-panosu');
+    await pano.getByRole('button', { name: /^Tümü \d/ }).click();
+    const b = pano.getByRole('region', { name: bolum, exact: true });
+    const hepsi = b.getByRole('button', { name: /^Hepsini göster/ });
+    await expect(b).toBeVisible();
+    if (await hepsi.count() > 0) await hepsi.click();
+    const kart = b.getByRole('article').filter({ hasText: emirNo });
+    await expect(kart).toHaveCount(1);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    return kart;
+  };
+  await expect((await panoda('Terminale gönderilmedi')).getByRole('button', { name: /İşi aç/ })).toHaveCount(0);
+
+  const t = await tabloAc(page, ac, emirNo);
+  await t.getByRole('button', { name: `Gönder: ${ad}` }).click();
+  await pencereyiOnayla(page, /gönder/i);
+  await expect(t.getByRole('button', { name: `Geri çek: ${ad}` })).toBeVisible({ timeout: 20_000 });
+  await panoda('Başlayabilir');
+  await geriCek(page, await tabloAc(page, ac, emirNo), ad);
+  expect(ag.hatalar).toEqual([]);
 });

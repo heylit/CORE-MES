@@ -7,11 +7,10 @@ test.use({ hesap: 'ornek.yonetici' });
 
 // `bossaGizli`: yalnız o alanı dolu satır varken çizilen sütunlar; sıralanabilirler ama çıkmaları örnek veriye bağlı olduğundan sayılmazlar.
 const LISTELER = [
-  { yol: '/siparisler', uc: '/api/siparisler/birlesik', tablo: 'Satış siparişleri', kayit: 'siparis', alanlar: ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje'], bossaGizli: ['odemeKosulu', 'aciklama'] },
-  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler/birlesik', tablo: 'Teklifler', kayit: 'teklif', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar'], bossaGizli: ['siparis', 'musteriSiparisNo', 'musteriRfqNo'] },
+  { yol: '/siparisler', uc: '/api/siparisler/birlesik', tablo: 'Satış siparişleri', kayit: 'siparis', alanlar: ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'kayitIzi', 'onaylayan'], bossaGizli: ['odemeKosulu', 'aciklama'] },
+  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler/birlesik', tablo: 'Teklifler', kayit: 'teklif', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar', 'kayitIzi'], bossaGizli: ['siparis', 'musteriSiparisNo', 'musteriRfqNo'] },
   { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', kayit: 'rfq', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
   { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', kayit: 'proje', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
-  { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
   { yol: '/finans/firmalar', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'tur', 'il'], acilis: 'Ad' },
   { yol: '/uretim-emirleri?gorunum=bitenler', uc: '/api/uretim-emirleri/bitenler', tablo: 'Biten üretim emirleri', alanlar: ['emirNo', 'parca', 'termin', 'adet', 'saglam'] },
   { yol: '/stok/malzemeler', uc: '/api/stok/malzemeler', tablo: 'Malzeme stokları', alanlar: ['serbest', 'toplam', 'kritik', 'son'] },

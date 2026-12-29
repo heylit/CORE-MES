@@ -38,7 +38,7 @@ const yeniBolum = (b: string): Pick<Sayfa, 'baslik' | 'bolum'> =>
 // İstasyonlar ve Vardiya bölümleri (UYUM-BORCU istasyonlar 1, vardiya V-B9, V-B10, V-B14). İstasyonlar bölüm adını kartta yinelemez:
 // başlık sayfanın adıdır; Vardiya'da bölümün ilk panel başlığıdır.
 const ISTASYONLAR_BOLUMLERI = [
-  '/istasyonlar', '/istasyonlar/is-merkezleri', '/istasyonlar/makineler', '/istasyonlar/personel', '/istasyonlar/yetkinlik', '/istasyonlar/vardiyalar', '/istasyonlar/operasyon-tipleri',
+  '/istasyonlar', '/istasyonlar/personel', '/istasyonlar/personel?sekme=ekipler', '/istasyonlar/personel?sekme=kadro', '/istasyonlar/yetkinlik', '/istasyonlar/yetkinlik?sekme=liste', '/istasyonlar/vardiyalar', '/istasyonlar/operasyon-tipleri',
 ] as const;
 const VARDIYA_BOLUMLERI = [
   ['/vardiya', 'Haftalık vardiya matrisi'], ['/vardiya/personel', 'Vardiya başına personel'], ['/vardiya/takvim', 'Çalışma takvimi'],

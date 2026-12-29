@@ -18,14 +18,14 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, yazmaCevabi: (istek: Istek) => Response = () => json(200, GUN_PLANI), plan: GunPlaniCevabi = GUN_PLANI, bekleyenler?: BekleyenlerCevabi) {
+function sunucuKur(kullanici: Kullanici, yazmaCevabi: (istek: Istek) => Response = () => json(200, GUN_PLANI), plan: GunPlaniCevabi | (() => GunPlaniCevabi) = GUN_PLANI, bekleyenler?: BekleyenlerCevabi) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
     istekler.push(istek);
     if (istek.yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (istek.yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
-    if (istek.yol === `/sevkiyat/planlar/${TARIH}` && istek.yontem === 'GET') return json(200, plan);
+    if (istek.yol === `/sevkiyat/planlar/${TARIH}` && istek.yontem === 'GET') return json(200, typeof plan === 'function' ? plan() : plan);
     if (istek.yontem === 'POST') return yazmaCevabi(istek);
     if (bekleyenler && istek.yol === '/sevkiyat/bekleyenler') return json(200, bekleyenler);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
@@ -316,7 +316,7 @@ describe('SevkiyatPlani', () => {
     ac();
     const adim = await screen.findByText(/^Fabrikanın konumu girilmemiş/);
     expect(adim.closest('p')!.getAttribute('data-ton')).toBe('uyari');
-    expect(screen.getByRole('link', { name: 'Sistem Ayarları’nda firma konumunu gir' }).getAttribute('href')).toBe('/ayarlar?sekme=genel');
+    expect(screen.getByRole('link', { name: 'Sistem Ayarları’nda firma konumunu gir' }).getAttribute('href')).toBe('/ayarlar?bolum=firma&konu=firma-bilgileri');
     expect(screen.queryByText(/Harita paketi yüklü değil/)).toBeNull();
     expect(screen.getByText('Aktif fabrika noktası tanımlı değil.')).toBeTruthy();
     cleanup();
@@ -408,6 +408,43 @@ describe('SevkiyatPlani onaylı plan', () => {
     fireEvent.change(within(havuz).getByRole('combobox', { name: /işi işlemleri$/ }), { target: { value: 'kapat' } });
     expect((await screen.findByRole('alert')).textContent).toContain(UYARI);
     expect(screen.getByText('İş tamamlandı.')).toBeTruthy();
+  });
+
+  it('5477: malı gelmiş alma işi "Yapılamadı"da kapanınca havuza döndüğü yazılmaz; neden uyarıda yazar, dönen araçta "geri al" yoktur', async () => {
+    const UYARI = 'Malı gelmiş alma işi kapandı, yeniden araca verilmez: Örnek Tedarikçi C.', ONAY = '2026-10-08T05:00:00.000Z';
+    const alim = { ...GUN_PLANI.isler.find((i) => i.tur === 'alim')!, durum: 'yolda' as const };
+    const cikan = (ogeler: { isId: number; alis: boolean }[], ek: Partial<GunPlaniCevabi>): GunPlaniCevabi => ({
+      ...GUN_PLANI, bekleyen: [], isler: ogeler.length > 0 ? [alim] : [], rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, hesap: null, ogeler: r.aracId === 1 ? ogeler : [], ...(r.aracId === 1 ? { onaylandi: ONAY, yolaCikis: ONAY, dondu: ogeler.length === 0 } : {}) })), ...ek,
+    });
+    let kapandi = false;
+    const donen = cikan([], { sonuclar: [{ aracId: 1, isId: alim.id, sonuc: 'yapilamadi', not: null }] });
+    sunucuKur(PLANCI, () => { kapandi = true; return json(200, { is: { ...alim, durum: 'havuzda' }, uyarilar: [UYARI], kapandi: true }); }, () => (kapandi ? donen : cikan([{ isId: alim.id, alis: true }], {})));
+    ac('&adim=teslim');
+    const kamyon = await screen.findByRole('region', { name: 'Kamyonet 1' });
+    fireEvent.click(within(kamyon).getByRole('button', { name: 'Yapılamadı' }));
+    const pencere = screen.getByRole('dialog', { name: 'Yapılamadı' });
+    expect(within(pencere).getByText(/Malı gelmişse iş kapanır/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yapılamadı olarak işaretle' }));
+    expect(await screen.findByText(UYARI)).toBeTruthy();
+    expect(screen.queryByText(/iş havuza döndü/)).toBeNull();
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Kamyonet 1' })).getByRole('status').textContent).toMatch(/Yola çıktı.*döndü/));
+    expect(screen.queryByRole('combobox', { name: 'Sonuç işlemleri' })).toBeNull();
+  });
+
+  it('5477: kapanan işin sonucu araçtaki öteki işin yerine sayılmaz; öteki sonuç bekler', async () => {
+    const [ilk, son] = GUN_PLANI.isler.filter((i) => i.tur !== 'aktarma'), ONAY = '2026-10-08T05:00:00.000Z';
+    const plan = (sonuclar: GunPlaniCevabi['sonuclar']): GunPlaniCevabi => ({
+      ...GUN_PLANI, bekleyen: [], isler: [{ ...son!, durum: 'yolda' }], sonuclar,
+      rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, hesap: null, ogeler: r.aracId === 1 ? [{ isId: son!.id, alis: son!.tur === 'alim' }] : [], ...(r.aracId === 1 ? { onaylandi: ONAY, yolaCikis: ONAY } : {}) })),
+    });
+    sunucuKur(PLANCI, undefined, plan([{ aracId: 1, isId: ilk!.id, sonuc: 'yapilamadi', not: null }]));
+    ac('&adim=teslim');
+    expect(await screen.findByText(/1 iş sonuç bekliyor/)).toBeTruthy();
+    expect(screen.getByText('0/1 sonuçlandı')).toBeTruthy();
+    cleanup();
+    sunucuKur(PLANCI, undefined, plan([{ aracId: 1, isId: son!.id, sonuc: 'tamamlandi', not: null }]));
+    ac('&adim=teslim');
+    expect(await screen.findByText(/Bütün duraklar sonuçlandı/)).toBeTruthy();
   });
 
   it('havuzda geciken ve daha önce yapılamamış iş rozetle görünür; elle kapatılır', async () => {

@@ -19,6 +19,9 @@ export const DONUS_YETKISI = 'Fason dönüşü yazmak için mal kabul ya da faso
 export const DONUS_KART_YOK = 'Bu işten dönecek kart bulunamadı.';
 export const DONUS_SATIR_SEC = 'Dönüşün hizmet siparişi satırını seçin.';
 export const DONUS_FARKLI_KART = "Siparişin işlediği parça dönenden farklı; dönüşü Mal kabul'den girin.";
+// Firması seçilmeden yazılmış gidiş ya da dönüşün yanındaki yazı; satırın kendisi değişmez.
+export const firmasizKayitNotu = (firma: string | null): string => (firma === null ? 'firma seçilmedi' : `firma sonradan seçildi: ${firma}`);
+export const DONUS_FIRMASI_SIPARISTEN = 'Fason firması, seçilen siparişin tedarikçisi olarak yazılır.';
 export const DONUS_SIPARISSIZ = 'Bu işin açık hizmet siparişi yok; dönüş "Sipariş bağı bekliyor" listesine düşer.';
 export const DONUS_BELGESI_BUGUN = 'Dönüş seçilen güne, mal kabul belgesi ve stok hareketi bugüne yazılır.';
 const sadeSayi = (m: string): string => (m.includes('.') ? m.replace(/0+$/, '').replace(/\.$/, '') : m).replace('.', ',');
@@ -29,6 +32,13 @@ export const donusSiparisAsimi = (s: HizmetSatiri, donen: string): string =>
 // Önünde bekleyen: üretimde sayılmamış, fasonda gönderilmemiş parça.
 export const kalan = (a: Adim): number | null => (a.gelen === null ? null : a.gelen - (a.fason ? a.giden ?? 0 : islenen(a)));
 export const firmada = (a: Adim): number => (a.fason ? Math.max(0, (a.giden ?? 0) - (a.saglam ?? 0) - (a.hurda ?? 0)) : 0);
+
+// Gelenin hepsi yazılmış, bitirilmemiş ve bitirilebilecek operasyon. Fasonda parçanın hepsi dönmüş olmalıdır; kapanışı kalite kararı veriyorsa
+// kararlar bitmiş (kararBitti) ve katılacak parça kalmamış olmalıdır: son karar operasyonu bitirmemiştir.
+export function bitirilmediMi(a: Adim & Pick<GirisAdimi, 'kilit' | 'smartes' | 'katilacak'>, donus: { saglam: string | null; hurda: string | null } | null, kararBitti = false): boolean {
+  if (a.durum !== 'calisiyor' || a.kilit !== null || a.smartes || a.kontrol || a.katilacak?.planlama === true || (a.gelen ?? 0) <= 0 || kalan(a) !== 0) return false;
+  return !a.fason || (firmada(a) === 0 && donus !== null && donus.saglam === null && (donus.hurda === null || (kararBitti && a.katilacak === null)));
+}
 
 function denetlenmemeNedeni(adimlar: readonly Adim[], i: number, emirAdedi: number): string | null {
   const a = adimlar[i]!;

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type {
-  KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmGeriYukleCevabi, KmGeriYukleGovdesi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmOnayGeriAlGovdesi,
+  KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmGeriYukleCevabi, KmGeriYukleGovdesi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmDofKapatGovdesi, KmOnayGeriAlGovdesi,
   KmOnaylaCevabi, KmOnaylaGovdesi, KmOnayReddiAlani, KmSilGovdesi, KmSurumCevabi, KmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { emirSatirlari } from './emirler/kaynak.ts';
 import { izFarki, izNo, onayAlaniDegisiyor } from './kurallar.ts';
 import type { Emir, IzDegisikligi, IzKaydi, KmAyarlari, KmKayit, KmKoleksiyonTipleri, KmKoleksiyonu } from './tipler.ts';
@@ -159,6 +160,9 @@ const parca = (p: string): string => encodeURIComponent(p);
 export interface KaydetSecenegi {
   karantinaHedefKonumId?: number;
   serbestMiktarlar?: KmOnaylaGovdesi['serbestMiktarlar'];
+  etkilenenParcalar?: KmYazGovdesi['etkilenenParcalar'];
+  // Beklenen sürüm; verilmezse ekranın okuduğu son sürüm.
+  surum?: number | null;
   // İz işlemi verilmezse oluşturma ya da değişiklik; verilen gerekçe ize yazılır.
   izIslemi?: string;
   gerekce?: string;
@@ -167,9 +171,12 @@ export interface KaydetSecenegi {
 export interface IzOlayi { islem: string; col: string; id: string; no?: string; degisen?: IzDegisikligi[]; gerekce?: string }
 
 export interface KmKomutu {
-  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; uyari?: string }>;
+  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi'>>;
+  // Ekranın okuduğu son sürüm; yeni ya da silinmiş kayıtta null.
+  beklenenSurum: (kol: KmKoleksiyonu, kimlik: string) => number | null;
   sil: (kol: KmKoleksiyonu, kimlik: string) => Promise<void>;
   onayGeriAl: (kimlik: string) => Promise<void>;
+  denetimDofuKapat: (kimlik: string, not: string | null) => Promise<void>;
   ayarKaydet: (ayarlar: KmAyarlari) => Promise<void>;
   dosyaYukle: (kimlik: string, veri: Blob) => Promise<void>;
   dosyaAdresi: (kimlik: string) => string;
@@ -231,7 +238,10 @@ export function useKmKomutu(rol = ''): KmKomutu {
 
     async function govdeYaz(kol: string, id: string, govde: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi> {
       const yol = `/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}`;
-      const istek: KmYazGovdesi = { govde, surum: d.beklenen(kol, id) };
+      const istek: KmYazGovdesi = {
+        govde, surum: secenek.surum === undefined ? d.beklenen(kol, id) : secenek.surum,
+        ...(secenek.etkilenenParcalar === undefined ? {} : { etkilenenParcalar: secenek.etkilenenParcalar }),
+      };
       const onayla = (): Promise<KmOnaylaCevabi> => {
         const onay: KmOnaylaGovdesi = {
           ...istek,
@@ -246,7 +256,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
       } else {
         // Önbellek eskiyse kural sunucunun gördüğü kayda göre karar verir: genel uçtan onay reddi gelirse onay ucu denenir.
         try {
-          cevap = await api.post<KmSurumCevabi>(`${yol}/yaz`, istek);
+          cevap = await api.post<KmOnaylaCevabi>(`${yol}/yaz`, istek);
         } catch (e) {
           if (!onayReddiMi(e)) throw e;
           cevap = await onayla();
@@ -272,7 +282,7 @@ export function useKmKomutu(rol = ''): KmKomutu {
         const once = d.govde(kol, id);
         const govde: Govde = { ...kayit, guncelleme: new Date().toISOString() };
         delete govde._id;
-        const { uyari } = await govdeYaz(kol, id, govde, secenek);
+        const { uyari, bilgi } = await govdeYaz(kol, id, govde, secenek);
         if (kol !== 'iz') {
           const degisen = izFarki(once, govde);
           if (!once || degisen.length || secenek.izIslemi) {
@@ -283,8 +293,9 @@ export function useKmKomutu(rol = ''): KmKomutu {
           }
         }
         void yenile();
-        return { kimlik: id, ...(uyari === undefined ? {} : { uyari }) };
+        return { kimlik: id, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }) };
       },
+      beklenenSurum: (kol, id) => d.beklenen(kol, id),
       async sil(kol, id) {
         const once = d.govde(kol, id);
         const istek: KmSilGovdesi = { surum: d.beklenen(kol, id) };
@@ -301,6 +312,17 @@ export function useKmKomutu(rol = ''): KmKomutu {
         const govde = d.govde('frm', id);
         if (govde) d.hatirla('frm', id, { govde, surum: cevap.surum });
         void yenile();
+      },
+      async denetimDofuKapat(id, not) {
+        const surum = d.beklenen('capa', id);
+        if (surum === null) throw new Error('DÖF bulunamadı.');
+        const istek: KmDofKapatGovdesi = { surum, not };
+        try {
+          await tekrarKorumaliGonder((deneme) => api.post<KmSurumCevabi>(`/kalite-merkezi/dof/${parca(id)}/kapat`, istek, deneme));
+        } finally {
+          // Kapanış alanlarını sunucu yazar; reddedilen kapatmada da pencere kaydın son hâlini gösterir.
+          await yenile();
+        }
       },
       async ayarKaydet(ayarlar) {
         await govdeYaz(AYAR, GENEL, { ...(d.govde(AYAR, GENEL) ?? {}), ...ayarlar });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
-  gelisSec, sayimDustu,
+  type AdimBirakmalari, birakilaniYaz, gelisSec, sayimDustu,
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
   uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, gidecekYerleri, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
@@ -161,6 +161,7 @@ test('4746: parçanın yeri: aynı yer toplanır, kalite ve yoldaki hedef ayrı 
   assert.equal(yerMetni([yer({ yolda: '3', hedef: 'ORN-DEPO' })]), 'ORN-IST 1 · ORN-IST › ORN-DEPO 3');
   assert.equal(yerMetni([yer({ yolda: '9', hedef: null })]), 'ORN-IST › Yolda 4', 'yoldaki eldekini aşamaz');
   assert.equal(yerMetni([yer({ miktar: '5', birAdet: 2 })]), 'ORN-IST 2,5');
+  assert.equal(yerMetni([yer({ miktar: '1.75', birAdet: 0.0175 }), yer({ yer: 'ORN-A-01', miktar: '0.438', birAdet: 0.0175 })]), 'ORN-IST 100 · ORN-A-01 25', '5430: çubuğun payı parçaya çevrilir');
   assert.equal(yerMetni([]), YERI_BILINMIYOR);
   // Kabuldeki, başka yerdekiler gidecek adede yetiyorsa fasondan dönmüş parçadır; yetmiyorsa gidecektir.
   const yerler = [{ ...yer({ yer: 'ORN-A-01', miktar: '10', birAdet: 2.5 }), konumTur: 'raf_gozu' }, { ...yer({ yer: 'ORN-KABUL', miktar: '7.5', birAdet: 2.5 }), konumTur: 'kabul' }];
@@ -169,7 +170,7 @@ test('4746: parçanın yeri: aynı yer toplanır, kalite ve yoldaki hedef ayrı 
 
 const HM = { malzemeId: 1, statuId: 10 };
 const depoParcasi = (d: Partial<DepodakiParca> & { ad?: string } = {}): DepodakiParca & { ad?: string } => ({ ...HM, kalite: 'serbest', konumTur: 'kabul', istasyonId: null, miktar: 4000n, yolda: 0n, ...d });
-const rotaAdimi = (opNo: number, d: Partial<ParcaAdimi> = {}): ParcaAdimi => ({ isEmriId: opNo, opNo, ad: `ORN ${String(opNo)}`, istasyonId: opNo, acik: true, girdiler: [{ ...HM, birAdet: 1000n }], fasonaAyrilan: null, ...d });
+const rotaAdimi = (opNo: number, d: Partial<ParcaAdimi> = {}): ParcaAdimi => ({ isEmriId: opNo, opNo, ad: `ORN ${String(opNo)}`, istasyonId: opNo, acik: true, girdiler: [{ ...HM, birAdet: 1 }], fasonaAyrilan: null, ...d });
 test('4746: depodaki parçanın hedefi onu alan ilk açık istasyon adımıdır; gidecek parça, kapalı adım, kendi istasyonu, red ve yoldaki pay iş olmaz', () => {
   const ozet = (p: DepodakiParca[], a: ParcaAdimi[]) => parcaHedefleri(p, a).map((h) => [h.parca.konumTur, h.adim.opNo, h.pay]);
   assert.deepEqual(ozet([depoParcasi()], [rotaAdimi(10, { girdiler: [] }), rotaAdimi(30), rotaAdimi(40)]), [['kabul', 30, 4000n]]);
@@ -195,12 +196,27 @@ test('4746: depodaki parçanın hedefi onu alan ilk açık istasyon adımıdır;
   assert.deepEqual([karardanSonrakiAdim(HM, [fason(1), gkk, rotaAdimi(30)])?.opNo, karardanSonrakiAdim(HM, [gkk])?.opNo, karardanSonrakiAdim(HM, [])], [30, 25, null]);
 });
 test('4746: pay adede çevrilir; tamamı gönderilince artık kalmaz, istenen payı aşmaz', () => {
-  assert.deepEqual([payAdedi(7500n, 2500n), payAdedi(1000n, 334n), payAdedi(400n, 1000n)], [3000n, 3000n, 400n]);
-  const aday = { adet: 3000n, pay: 1000n, birAdet: 334n };
+  assert.deepEqual([payAdedi(7500n, 2.5), payAdedi(1000n, 1 / 3), payAdedi(400n, 1)], [3000n, 3000n, 400n]);
+  const aday = { adet: 3000n, pay: 1000n, birAdet: 1 / 3 };
   assert.deepEqual([adedinMiktari(3000n, aday), adedinMiktari(1000n, aday), adedinMiktari(2999n, aday)], [1000n, 334n, 1000n]);
   // Adet katına denk gelmeyen payın tamamı istenince artık (100) yerde kalmaz; bir eksiği istenince yalnız o kadarı gider.
-  const artikli = { adet: 3000n, pay: 7600n, birAdet: 2500n };
+  const artikli = { adet: 3000n, pay: 7600n, birAdet: 2.5 };
   assert.deepEqual([adedinMiktari(3000n, artikli), adedinMiktari(2000n, artikli)], [7600n, 5000n]);
+  // 5430: 1,75 çubuk 100 parçadır; yuvarlanmış 0,018'e bölünürse 97 çıkardı. Son parça 0,017 durur.
+  const cubuk = { adet: 100_000n, pay: 1750n, birAdet: 0.0175 };
+  assert.deepEqual([payAdedi(1750n, 0.0175), payAdedi(438n, 0.0175), payAdedi(17n, 0.0175), payAdedi(990n, 0.0033)], [100_000n, 25_000n, 1000n, 300_000n]);
+  assert.deepEqual([adedinMiktari(25_000n, cubuk), adedinMiktari(40_000n, cubuk), adedinMiktari(100_000n, cubuk)], [438n, 700n, 1750n]);
+  // 5475: teker teker gönderilince her parçaya miktar yeter, son parça da eksik kalmaz.
+  for (const [birAdet, n] of [[0.0175, 100], [0.0033, 300], [1 / 57, 57], [0.4, 10]] as const) {
+    let pay = BigInt(Math.ceil(n * birAdet * 1000 - 0.001));
+    for (let kalan = n; kalan > 0; kalan -= 1) {
+      const giden = adedinMiktari(1000n, { adet: BigInt(kalan) * 1000n, pay, birAdet });
+      assert.ok(giden > 0n && Math.abs(Number(giden) - birAdet * 1000) <= 2, `${String(birAdet)}: ${String(kalan)} kala ${String(giden)} gitti`);
+      pay -= giden;
+      assert.equal(payAdedi(pay, birAdet), BigInt(kalan - 1) * 1000n);
+    }
+    assert.equal(pay, 0n);
+  }
   assert.equal(parcaHazirlaEngeli(undefined, 1000n), PARCA_ARTIK_YOK);
   assert.equal(parcaHazirlaEngeli({ istasyonId: null, adet: 3000n }, 1000n), PARCA_ISTASYONU_YOK);
   assert.match(parcaHazirlaEngeli({ istasyonId: 1, adet: 3000n }, 4000n) ?? '', /3 adedi var; fazlası gönderilmez/);
@@ -218,13 +234,14 @@ test('4746: parça satırı: düğme yalnız istasyonu belli ve kararı verilmi�
   assert.deepEqual(rafaSatirlariniSadelestir([parca(7, 6000n), rafa, { anahtar: 'rafa:5', miktar: '1' }]).map((x) => x.anahtar), ['parca:9:7', 'rafa:9', 'rafa:5']);
   assert.deepEqual([parcaDepodaMi('kabul', false), parcaDepodaMi('raf_gozu', false), parcaDepodaMi('istasyon', false), parcaDepodaMi('istasyon', true), parcaDepodaMi('fason', false), parcaDepodaMi('yolda', false)], [true, true, false, true, false, false]);
 });
-test('4746: biten ürün satırı: bırakılacakta düğme ve anahtar birlikte, sevkiyatta ikisi de yok; yetkisiz anahtarı görmez', () => {
-  const u = { kalemId: 71, emirNo: 'ORN-UE-1', malzemeAd: 'ORN Flanş', adet: '5.0000', firmaAd: 'ORN Alıcı', siparisNo: 'ORN-SS-1', asama: 'birakilir' as const, birak: 'kalem:71', planGunu: null, bekliyor: Z };
+test('4746, 5416: biten ürün satırı: düğme ve anahtar birlikte; gönderebilen ya da bırakabilen görür, yetkisiz görmez; kalite kararı bekleyen parça söylenir', () => {
+  const u = { kalemId: 71, emirNo: 'ORN-UE-1', malzemeAd: 'ORN Flanş', adet: '5.0000', firmaAd: 'ORN Alıcı', siparisNo: 'ORN-SS-1', birak: 'kalem:71', bekliyor: Z };
   const b = urunSevkiIsi(u, 'ORN-A-01 5');
-  assert.deepEqual([b.durum, b.miktar, b.nereden, b.nereye, b.aciklama, b.birak, b.eylemler], ['Bırakılacak', '5', 'ORN-A-01 5', 'ORN Alıcı', 'Sipariş ORN-SS-1.', 'kalem:71', [{ anahtar: 'sevkiyata-birak', kayitId: null }]]);
-  assert.deepEqual([isEylemleriniSuz(b, ['stok.transfer']).birak, isEylemleriniSuz(b, ['sayfa.stok']).birak, isEylemleriniSuz(b, ['sayfa.stok']).eylemler], ['kalem:71', null, []]);
-  const s = urunSevkiIsi({ ...u, asama: 'sevkiyatta', birak: null, siparisNo: null, adet: null, planGunu: '2026-12-24' }, YERI_BILINMIYOR);
-  assert.deepEqual([s.durum, s.miktar, s.aciklama, s.birak, s.eylemler], ['Sevk bekliyor', null, 'Siparişe bağlı değil. Sevk günü 2026-12-24.', null, []]);
+  assert.deepEqual([b.durum, b.miktar, b.nereden, b.nereye, b.aciklama, b.birak, b.eylemler], ['Gidecek', '5', 'ORN-A-01 5', 'ORN Alıcı', 'Sipariş ORN-SS-1.', 'kalem:71', [{ anahtar: 'sevkiyata-birak', kayitId: null }]]);
+  assert.deepEqual([isEylemleriniSuz(b, ['stok.transfer']).birak, isEylemleriniSuz(b, ['stok.cikis']).birak, isEylemleriniSuz(b, ['sayfa.stok']).birak, isEylemleriniSuz(b, ['sayfa.stok']).eylemler], ['kalem:71', 'kalem:71', null, []]);
+  assert.equal('neden' in b, false, 'beklenen yoksa neden yazılmaz');
+  const s = urunSevkiIsi({ ...u, siparisNo: null, adet: null }, YERI_BILINMIYOR, 2);
+  assert.deepEqual([s.miktar, s.aciklama, s.neden], [null, 'Siparişe bağlı değil.', '2 adet kalite kararı bekliyor. Beklenen: kalite.']);
 });
 
 test('T6: kaynak okuma işlemi KURGU 6b tablosuyla aynı; yalnız sayfa.stok taşıyana kendi okumalı kaynak gelmez', () => {
@@ -245,7 +262,7 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
     assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
     assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/rafa-yerlestir`], tablo[`${t}/incele`]],
       [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], ['stok.transfer'], null]);
-    assert.deepEqual([tablo[`${t}/malzeme-hazirla`], tablo[`${t}/uretime-ver`], tablo[`${t}/fasona-gonder`], tablo[`${t}/alana-al`], tablo[`${t}/sevkiyata-birak`]], [['stok.transfer'], ['stok.transfer'], ['stok.transfer'], ['stok.transfer'], ['stok.transfer']]);
+    assert.deepEqual([tablo[`${t}/malzeme-hazirla`], tablo[`${t}/uretime-ver`], tablo[`${t}/fasona-gonder`], tablo[`${t}/alana-al`], tablo[`${t}/sevkiyata-birak`]], [['stok.transfer'], ['stok.transfer'], ['stok.transfer', 'stok.cikis'], ['stok.transfer'], ['stok.transfer', 'stok.cikis']]);
   }
   const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
   const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
@@ -335,17 +352,32 @@ test('4699: gidecek kadar satır; sipariş no, firma ve adet; siparişsiz ve fir
   assert.deepEqual([s.tur, s.no, s.miktar, s.birim, s.nereye, s.durum, s.aciklama, s.birak], ['fason', 'ORN-SA-108', '5', 'adet', 'ORN Kaplama', 'Gidecek', 'ORN-SA-108 · ORN Kaplama · 10 adet', 'fason:77']);
   assert.deepEqual(s.eylemler, [{ anahtar: 'fasona-gonder', kayitId: null }]);
   const siparissiz = fasonaIsi(gidis4699({ siparisler: [] }))!;
-  assert.deepEqual([siparissiz.no, siparissiz.aciklama, siparissiz.nereye, siparissiz.eylemler.length], ['ORN-UE-9', 'Sipariş yok', 'ORN Kaplama', 1]);
+  assert.deepEqual([siparissiz.no, siparissiz.aciklama, siparissiz.nereye, siparissiz.eylemler.length, siparissiz.neden, 'neden' in s], ['ORN-UE-9', 'Sipariş yok', 'ORN Kaplama', 1, 'Sipariş yok. Beklenen: satın alma.', false]);
   const firmasiz = fasonaIsi(gidis4699({ siparisler: [], firmaAd: null, asama: 'firma-yok', birak: null }))!;
-  assert.deepEqual([firmasiz.durum, firmasiz.ton, firmasiz.nereye, firmasiz.eylemler], ['Firma seçilmedi', 'uyari', null, []]);
+  assert.deepEqual([firmasiz.durum, firmasiz.ton, firmasiz.nereye, firmasiz.eylemler, firmasiz.neden], ['Firma seçilmedi', 'uyari', null, [], 'Gönderilemez: firma seçilmedi. Beklenen: satın alma.']);
   const iki = fasonaIsi(gidis4699({ firmaAd: null, siparisler: [{ no: 'ORN-SA-1', firma: 'ORN A', miktar: '6.5', birim: null }, { no: 'ORN-SA-2', firma: 'ORN B', miktar: '4', birim: 'adet' }] }))!;
   assert.deepEqual([iki.no, iki.nereye, iki.aciklama], ['ORN-SA-1 +1', 'ORN A / ORN B', 'ORN-SA-1 · ORN A · 6,5 adet; ORN-SA-2 · ORN B · 4 adet']);
   // 5031: alanda olmayan parça varken aynı satırdan alana alınır; firma seçilmemişken de.
   assert.deepEqual(fasonaIsi(gidis4699({}), 'Depo', true)!.eylemler, [{ anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'alana-al', kayitId: 77 }]);
   assert.deepEqual(fasonaIsi(gidis4699({ asama: 'firma-yok', birak: null }), 'Depo', true)!.eylemler.map((e) => e.anahtar), ['alana-al']);
-  assert.equal(fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }))!.durum, 'Sevk bekliyor');
+  const bekleyen = fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }), 'Depo', false, 3)!;
+  assert.deepEqual([bekleyen.durum, bekleyen.eylemler, bekleyen.neden], ['Üretim bekliyor', [], 'Önceki adım bitince gönderilir. Beklenen: üretim. 3 adet kalite kararı bekliyor. Beklenen: kalite.']);
   assert.equal(fasonaIsi(gidis4699({ asama: 'depoda', birak: null })), null, 'depoda son çıkış bekleyen sevk satırıdır, ikinci satır yok');
   assert.equal(fasonaIsi(gidis4699({ gonderilen: 5, gidecek: 0, fasonda: 5, asama: null, birak: null })), null, 'hepsi gitti: satır yok');
+});
+test('5416: düğmesiz fason satırı nedenini yazar; firma, sipariş, aşama ve adedin her hâlinde', () => {
+  const siparis1 = [{ no: 'ORN-SA-108', firma: 'ORN Kaplama', miktar: '10', birim: 'adet' }];
+  let dugmesiz = 0;
+  for (const siparisler of [[], siparis1]) for (const firmaId of [null, 7]) for (const asama of ['birakilir', 'depoda', 'sevkiyatta', 'firma-yok', null] as const) for (const gidecek of [0, 5]) for (const fasonda of [0, 2]) {
+    const g = gidis4699({ siparisler, firmaId, asama, gidecek, fasonda, gonderilen: fasonda, birak: asama === 'birakilir' ? 'fason:77' : null });
+    const satirlar = [fasonaIsi(g), fasondanDonecekIsi(g)].filter((s) => s !== null);
+    for (const l of [satirlar, fasonSatirlariniBirlestir([...satirlar, donus4699(3)])]) for (const s of l) {
+      if (s.eylemler.length > 0) continue;
+      dugmesiz += 1;
+      assert.ok((s.neden ?? '') !== '', JSON.stringify([asama, gidecek, fasonda, firmaId, s]));
+    }
+  }
+  assert.ok(dugmesiz > 20);
 });
 test('4746: firmadaki parça kendi "Fasondan dönecek" satırıdır; dönüşü siparişte ya da sevkiyat kaleminde duruyorsa ikinci satır olmaz, gidiş satırı onu düşürmez', () => {
   assert.equal(fasondanDonecekIsi(gidis4699({})), null, 'firmada parça yoksa satır yok');
@@ -485,4 +517,26 @@ test('4638 D4-6: tedarik metni talepte talep no ve durum, siparişte sipariş no
     'Verilen 0 · Talep TL-1: teklifler değerlendiriliyor.');
   assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: 9 }, '2026-11-01').aciklama.startsWith('Talep TL-7 · '), true);
   assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: null }, '2026-11-01').aciklama.includes('TL-7'), false, 'emirsiz siparişte yazılmaz');
+});
+
+test('5415: bırakılan parça adımın satırına yazılır; teslim alma öndedir, satır listenin başındadır', () => {
+  const s = fasonaIsi(gidis4699({}), 'Depo', true)!;
+  const b = (ek: Partial<AdimBirakmalari['birakmalar'][number]> = {}): AdimBirakmalari['birakmalar'][number] =>
+    ({ parca: '1:0', konumId: 4, yer: 'ORN Tesviye', hedefYeri: null, adet: 2, ilkAdet: 2, alinan: 0, eksikNedeni: null, kisiAd: 'ORN Kişi', zaman: Z, ...ek });
+  const yaz = (birakmalar: AdimBirakmalari['birakmalar'], ek: Partial<AdimBirakmalari> = {}): IsSatiri => birakilaniYaz(s, { birakmalar, bosta: [], alinabilir: true, firmaVar: true, ...ek }, 77);
+  assert.equal(yaz([]), s);
+  const iki = yaz([b(), b({ adet: 1, ilkAdet: 3, alinan: 2, eksikNedeni: 'ORN neden' }), b({ konumId: 5, hedefYeri: 'ALAN-1, ORN A1' })], { bosta: [{ parca: '1:0', adet: 3 }] });
+  assert.deepEqual([iki.nereden, iki.birakilan], ['Çıkış alanı: ORN Tesviye (3) · Sevkiyat alanı: ALAN-1, ORN A1 (2) · Bırakılmadı (3)', { adet: 5, bilgi: '2/3 alındı: ORN neden', yerler: [{ konumId: 4, adet: 3 }, { konumId: 5, adet: 2 }] }]);
+  assert.deepEqual([iki.durum, iki.zaman, iki.kimden, iki.eylemler.map((e) => e.anahtar)], ['Teslim alınacak', Z, 'ORN Kişi', ['fason-teslim-al', 'fasona-gonder', 'alana-al']]);
+  assert.equal(yaz([b({ eksikNedeni: 'ORN yerinde yok' })]).birakilan!.bilgi, '0/2 alındı: ORN yerinde yok', 'hiç alınamayanın nedeni de görünür');
+  // Birleştirmede iki dalın parçası bir adettir: 9 set iki dalda 18 yazılmaz.
+  const dalli = yaz([b({ parca: '1:1', adet: 9 }), b({ parca: '1:2', adet: 7 })], { bosta: [{ parca: '1:2', adet: 2 }] });
+  assert.deepEqual([dalli.birakilan!.adet, dalli.birakilan!.yerler, dalli.nereden], [9, [{ konumId: 4, adet: 9 }], 'Çıkış alanı: ORN Tesviye (9) · Bırakılmadı (2)']);
+  assert.deepEqual(yaz([b()]).eylemler.map((e) => e.anahtar), ['fason-teslim-al', 'fasona-gonder'], 'hepsi bırakıldıysa alma teslim almadır');
+  // Çizili alan yokken: firması olan parça olduğu yerden gider, firması da yoksa yol yoktur.
+  assert.deepEqual([yaz([b()], { alinabilir: false }).durum, yaz([b()], { alinabilir: false }).eylemler.map((e) => e.anahtar)], ['Teslim alınacak', ['fasona-gonder']]);
+  assert.deepEqual([yaz([b()], { alinabilir: false, firmaVar: false }).durum, yaz([b()], { alinabilir: false, firmaVar: false }).birakilan!.bilgi], ['Teslim alınamaz', 'Teslim alınamaz: sevkiyat alanı çizili değil, firma seçilmedi']);
+  const yeni: IsSatiri = { ...s, anahtar: 'fasona:78', zaman: '2026-12-11T08:00:00+03:00' };
+  assert.deepEqual(isleriBirlestir([{ satirlar: [yeni, iki] }], [], DEPOCU).satirlar.map((x) => x.anahtar), ['fasona:77', 'fasona:78']);
+  assert.ok(!isEylemleriniSuz(iki, ['sayfa.stok']).eylemler.some((e) => e.anahtar === 'fason-teslim-al'));
 });

@@ -11,11 +11,12 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirsizFasonKalani } from '../../sevkiyat/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, elleHedefEngeli, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul, kayitliFasonEngeli } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, elleHedefEngeli, FIRMASIZ_FASON_ELLE, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, takimYeriMi, teslimAdimiBul, kayitliFasonEngeli } from '../kurallar.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { eksiSatirEngelleri } from './sayim-eksi.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
+import { satirinAcikEtiketleri } from './etiket-payi.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
 
 // Numara kayıtla aynı işlemde alınır: kayıt geri alınırsa sıra da geri alınır.
@@ -95,7 +96,7 @@ export const emirNoHaritasi = (db: Db, idler: readonly (number | null | undefine
   emirNolari(db, idler.filter((x): x is number => x !== null && x !== undefined));
 // Sayılacak göz: satırlar, satırdan yola çıkan miktarla. Son hareket satırlardan önce okunur: arada yazılan hareket sayımda "sonradan"
 // sayılır, tersi kaçardı.
-interface SayilacakSatirEki { yolda?: string; sayilmazNedeni?: string | null }
+interface SayilacakSatirEki { yolda?: string; goturulen?: string; sayilmazNedeni?: string | null }
 export async function gozBakiyeleri(db: Db, konumId: number): Promise<{ sonHareketId: number; bakiyeler: (BakiyeHam & SayilacakSatirEki)[] }> {
   const sonHareketId = await sorgular.sonHareketKimligi(db);
   const b = await sorgular.konumBakiyeleri(db, konumId);
@@ -115,7 +116,7 @@ export function bakiyeSatiri(b: BakiyeHam & SayilacakSatirEki, ad: Map<number, s
     partiEtiketi: b.partiId === null ? null : partiEtiketi({ lotNo: b.lotNo, tedarikciPartiNo: b.tedarikciPartiNo, dokumNo: b.dokumNo, uretimEmriId: b.uretimEmriId }, emirNoDe(nolar, b.uretimEmriId)),
     miktar: b.miktar, ilkGiris: b.ilkGiris,
     ambalaj: b.ambalajTur === null ? null : { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', adet: b.ambalajAdet }, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu,
-    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }), ...(b.sayilmazNedeni === undefined ? {} : { sayilmazNedeni: b.sayilmazNedeni }),
+    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }), ...(b.goturulen === undefined ? {} : { goturulen: b.goturulen }), ...(b.sayilmazNedeni === undefined ? {} : { sayilmazNedeni: b.sayilmazNedeni }),
   };
 }
 export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<Hareket[]> {
@@ -140,6 +141,7 @@ export async function aktifKonum(db: Db, id: number, alan: string, takimYeri = f
   const k = await sorgular.konumBul(db, id);
   if (!k) throw dogrulama('Konum bulunamadı.', alan);
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
+  if (k.tur === 'fason' && id === await sorgular.firmasizFasonKonumu(db)) throw gecersiz(FIRMASIZ_FASON_ELLE);
   if (!takimYeri && takimYeriMi(k.tur)) throw gecersiz('Bu yerdeki takım yalnız Takımhane ekranından taşınır.');
   return k;
 }
@@ -180,6 +182,13 @@ export async function akistan<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Pro
   await sorgular.akisAyarla(db, akis);
   const sonuc = await yaz();
   await sorgular.akisAyarla(db, '');
+  return sonuc;
+}
+// Akışın içinde başka akışın hareketi yazılır; dıştaki akış sonra sürer.
+export async function icAkista<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Promise<T> {
+  const distaki = await sorgular.akisOku(db);
+  const sonuc = await akistan(db, akis, yaz);
+  await sorgular.akisAyarla(db, distaki);
   return sonuc;
 }
 
@@ -273,7 +282,7 @@ export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null>
   if (id === null || t.uretimEmriId === null || t.kaliteDurumu !== 'serbest') return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
   await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
-  const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar, await emrinBirlesmisKollari(db, t.uretimEmriId))).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
+  const acik = (await satirinAcikEtiketleri(db, anahtar, await emrinBirlesmisKollari(db, t.uretimEmriId))).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));
   await sorgular.uretimEtiketiTeslimeBagla(db, etiketPayiDagit(binde(t.miktar), acik).baglar.map((b) => ({ etiketId: b.etiketId, teslimId: id, miktar: bindenMetin(b.miktar) })));
   return id;
 }

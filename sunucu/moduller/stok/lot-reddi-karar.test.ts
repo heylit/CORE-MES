@@ -154,6 +154,17 @@ describe('stok: kalite istasyonunun lot reddi ve karar bekleyen parça (gerçek 
     const c = await karar(await hatali(f, 10), 'kabul');
     assert.ok(c.uyari?.includes(LOT_REDDI_NCR), String(c.uyari));
     assert.equal(await satirlar(f.kal), 'hm/20/red=10');
+    // 5385: açık kayıt lot reddiyle kırmızı parçayı saymış, lot numarası bugün ona uymuyor.
+    await yeniHm();
+    const s = await emir(10);
+    await basla(s);
+    assert.equal(await ret(s, 10), '10');
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('ncr', 'orn-lr-sayan', $1, $2)", [
+      { no: 'orn-lr-sayan', durum: 'Açık', kirmiziSayilan: [{ partiId: s.parti, konumId: 1, statuId: null, tur: 'baska', sahip: null, neden: 'lot_reddi', miktar: '10' }] }, y]);
+    assert.ok((await karar(await hatali(s, 4), 'kabul')).uyari?.includes(LOT_REDDI_NCR));
+    await o().sahip.sorgu("UPDATE kalite_merkezi_belge SET govde = govde || '{\"durum\": \"Kapalı\"}' WHERE kimlik = 'orn-lr-sayan'");
+    assert.equal((await karar(await hatali(s, 6), 'kabul')).uyari ?? null, null);
+    assert.equal(await satirlar(s.kal), 'hm/20/red=4 hm/20/serbest=6');
   });
 
   test('lot reddi yokken karar kalite hareketi yazmaz', async () => {

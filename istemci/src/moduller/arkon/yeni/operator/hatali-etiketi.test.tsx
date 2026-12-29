@@ -7,6 +7,8 @@ import { BildirimSaglayici } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { useHataliEtiketi } from './hatali-etiketi.ts';
 
+const TESLIM_KUTUSU = ['stok', 'teslim-kutusu'];
+
 // 4694: hatalı ayrılınca -H etiketi ve numarası değişen sağlamların malzeme kartı cihazın yazıcısına gider. Veriler uydurmadır.
 const CEVAP: HataliCevabi = {
   kayitId: 31, hedefEmir: { id: 8, emirNo: 'ORN-1-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
@@ -27,7 +29,7 @@ async function kur(islemler: string[], cevap: (yol: string) => Response = GITTI)
   const kap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={istemci}><BildirimSaglayici>{children}</BildirimSaglayici></QueryClientProvider>;
   const { result } = renderHook(() => useHataliEtiketi(), { wrapper: kap });
   await waitFor(() => { expect(istemci.getQueryCache().getAll().some((q) => q.state.status === 'success')).toBe(true); });
-  return { bas: (c: HataliCevabi) => result.current(c), baskilar };
+  return { bas: (c: HataliCevabi) => result.current(c).metin, kisa: (c: HataliCevabi) => result.current(c).kisa, baskilar };
 }
 
 describe('hatalı ayrılınca etiketler (4694)', () => {
@@ -52,6 +54,24 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     const { bas, baskilar } = await kur(['etiket-merkezi.bas']);
     expect(bas(CEVAP)).toBe('Etiket gönderiliyor: UL-2600007-H hatalı, UL-2600007-A sağlam');
     await waitFor(() => { expect(baskilar.map((b) => b.yol)).toEqual(['/etiket-merkezi/sablonlar/hatali-parca-100x50/bas', '/etiket-merkezi/sablonlar/teslim-100x50/bas']); });
+  });
+
+  it('5346: yazıcı seçili değilse hatalının etiketi için terminaldeki yer söylenir, sağlam kart Basılacaklar\'da kalır', async () => {
+    const { bas, kisa, baskilar } = await kur(['etiket-merkezi.bas']);
+    expect(bas(CEVAP)).toBe("Hatalı etiketi basılmadı, Malzeme > Etiketler'den yazdır: UL-2600007-H hatalı · Etiket Basılacaklar'da (yazıcı seçili değil): UL-2600007-A sağlam");
+    expect(kisa(CEVAP)).toBe("etiketini Malzeme > Etiketler'den yazdır");
+    expect(baskilar).toEqual([]);
+    cleanup();
+    expect((await kur([])).kisa(CEVAP)).toBeNull();
+  });
+
+  it('5346: basılınca terminalin etiket sayıları yeniden okunur', async () => {
+    cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
+    const { bas } = await kur(['etiket-merkezi.bas']);
+    const yenile = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    bas(CEVAP);
+    await waitFor(() => { expect(yenile.mock.calls.some(([s]) => JSON.stringify(s?.queryKey) === JSON.stringify(TESLIM_KUTUSU))).toBe(true); });
+    yenile.mockRestore();
   });
 
   it('numara değişmediyse kart basılmaz; lotsuz işte hatalı etiketi yine çıkar; izin yoksa hiçbiri basılmaz', async () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type {
   IcDenetimCevabi, IcDenetimDuzenleGovdesi, IcDenetimIptalGovdesi, IcDenetimlerCevabi, IcDenetimPlanlaGovdesi, IcDenetimSatiri,
@@ -8,15 +8,26 @@ import { Bant, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, Kart, Pencere
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumali-komut.ts';
+import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
+import { yazdir } from '../disa-aktar.ts';
+import { htmlUret } from '../kys/ortak.tsx';
 import { ayir, denetciSecenekleri, denetimRozeti, gunMetni, hepsiCevapli, listeOner, UC } from './kurallar.ts';
+import { Kademeler } from './Kademeler.tsx';
+import { Rapor } from './Rapor.tsx';
+import { PLAN_ANAHTARI, YillikPlan } from './YillikPlan.tsx';
 import { Yurutme } from './Yurutme.tsx';
 import './denetimler.css';
 
 // İç denetimler (4881 D2b): planlanır, başlar, soru soru cevaplanır, biter. Eski iç denetim kaydı yanındaki sekmededir.
 
 const ANAHTAR = ['denetim-hazirlik', 'ic-denetimler'] as const;
+// Denetim eklenir, düzenlenir ya da iptal edilirse yıllık planın farkı da değişir.
+const listeyiTazele = (istemci: QueryClient): void => {
+  void istemci.invalidateQueries({ queryKey: ANAHTAR, exact: true });
+  void istemci.invalidateQueries({ queryKey: PLAN_ANAHTARI });
+};
 
 interface PlanFormu { departmanNo: string; listeId: string; denetciId: string; planTarihi: string }
 
@@ -102,13 +113,14 @@ function IptalPenceresi({ kapat, kayit, kaydedildi }: { kapat: () => void; kayit
 
 function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; liste: IcDenetimlerCevabi }) {
   const { yetki } = useDenetim();
+  const firma = useKurumAdi() ?? '';
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [pencere, pencereYaz] = useState<'duzenle' | 'iptal' | null>(null);
   const sorgu = useQuery({ queryKey: [...ANAHTAR, id], queryFn: () => api.get<IcDenetimCevabi>(`${UC}/${String(id)}`) });
   const yazildi = (d: IcDenetimCevabi) => {
     istemci.setQueryData([...ANAHTAR, id], d);
-    void istemci.invalidateQueries({ queryKey: ANAHTAR, exact: true });
+    listeyiTazele(istemci);
   };
   const yenile = async () => { const s = await sorgu.refetch(); return s.isError ? undefined : s.data; };
   const baslat = useTekGonderim<number, IcDenetimCevabi>({
@@ -132,7 +144,7 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
     <div className="tc-dhv-dugmeler">
       {d.durum === 'planli' && yazar && <Dugme tur="birincil" simge="play" yukleniyor={baslat.isPending} onClick={() => { baslat.mutate(d.surum); }}>Başlat</Dugme>}
       <Dugme simge="edit" onClick={() => { pencereYaz('duzenle'); }}>{d.durum === 'planli' ? 'Planı düzenle' : 'Denetçiyi değiştir'}</Dugme>
-      <Dugme simge="x" onClick={() => { pencereYaz('iptal'); }}>İptal et</Dugme>
+      <Dugme tur="tehlike" simge="x" onClick={() => { pencereYaz('iptal'); }}>İptal et</Dugme>
     </div>
   );
   return (
@@ -149,6 +161,11 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
           {d.iptal && <Bant ton="uyari">{`${d.iptal.kisi.ad} ${gunMetni(d.iptal.zaman)} tarihinde iptal etti: ${d.iptal.neden}`}</Bant>}
           {acik && yetki.denetimYazabilir && d.yazmaEngeli !== null && <Bant ton="bilgi">{d.yazmaEngeli}</Bant>}
           {d.durum === 'planli' && islemler}
+          {d.durum === 'bitti' && (
+            <div className="tc-dhv-dugmeler">
+              <Dugme simge="printer" onClick={() => { yazdir(htmlUret(<Rapor d={d} firma={firma} />), `${d.no} iç denetim raporu`); }}>Raporu yazdır</Dugme>
+            </div>
+          )}
         </div>
       </Kart>
       {d.durum !== 'planli' && <Yurutme d={d} bugun={liste.bugun} yazar={yazar} yazildi={yazildi} yenile={yenile} />}
@@ -182,13 +199,12 @@ export function IcDenetimler() {
   const { bildir } = useBildirim();
   // Açık denetim adreste durur: tarayıcının geri tuşu listeye döner, bağlantı paylaşılır.
   const [adres, adresYaz] = useSearchParams();
-  const secili = /^[1-9]\d{0,8}$/.test(adres.get('denetim') ?? '') ? Number(adres.get('denetim')) : null;
   const ac = (id: number | null) => { adresYaz(id === null ? {} : { denetim: String(id) }); };
   const [yeni, yeniYaz] = useState(false);
   const sorgu = useQuery({ queryKey: ANAHTAR, queryFn: () => api.get<IcDenetimlerCevabi>(UC) });
   const baslat = useTekGonderim<IcDenetimSatiri, IcDenetimCevabi>({
     mutationFn: (d) => api.post(`${UC}/${String(d.id)}/baslat`, { surum: d.surum }),
-    onSuccess: (d) => { istemci.setQueryData([...ANAHTAR, d.id], d); void istemci.invalidateQueries({ queryKey: ANAHTAR, exact: true }); ac(d.id); },
+    onSuccess: (d) => { istemci.setQueryData([...ANAHTAR, d.id], d); listeyiTazele(istemci); ac(d.id); },
     onError: (e) => { bildir('hata', hataIletisi(e, 'Denetim başlatılamadı.')); void sorgu.refetch(); },
   });
 
@@ -198,6 +214,9 @@ export function IcDenetimler() {
       : <DurumKutusu durum="yukleniyor" />;
   }
   const liste = sorgu.data;
+  // Kalite'deki DÖF denetimin yalnız numarasını bilir; adres kimlikle de numarayla da açar.
+  const aranan = adres.get('denetim') ?? '';
+  const secili = /^[1-9]\d{0,8}$/.test(aranan) ? Number(aranan) : liste.denetimler.find((d) => d.no === aranan)?.id ?? null;
   if (secili !== null) return <div className="tc-dhv"><DenetimAyrintisi key={secili} id={secili} geri={() => { ac(null); }} liste={liste} /></div>;
   // Kişi kendi bölümünü yürütemez; satırda başlatma düğmesi çıkmaz, ayrıntıda nedeni yazar.
   const kendiBolumum = liste.denetciler.find((k) => k.id === ben?.id)?.departmanNo ?? null;
@@ -210,6 +229,7 @@ export function IcDenetimler() {
           {`Eski kayıtta bitmemiş ${String(eskiYarim)} iç denetim var; orada artık sürdürülemez.${yetki.denetimYazabilir ? ' Gerekiyorsa buradan yeniden planlayın.' : ''}`}
         </Bant>
       )}
+      <YillikPlan />
       <Kart baslik="Sıradaki denetimler" sag={yetki.denetimYazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Denetim planla</Dugme>}>
         {siradaki.length === 0 ? <p>Planlı ya da süren denetim yok.</p> : (
           <ul className="tc-dhv-liste" aria-label="Sıradaki denetimler">
@@ -229,10 +249,11 @@ export function IcDenetimler() {
           </ul>
         </Kart>
       )}
+      <Kademeler denetciler={liste.denetciler} />
       {yeni && (
         <PlanPenceresi
           kapat={() => { yeniYaz(false); }} kayit={null} liste={liste}
-          kaydedildi={(d) => { yeniYaz(false); bildir('tamam', `${d.no} planlandı`); void istemci.invalidateQueries({ queryKey: ANAHTAR, exact: true }); }}
+          kaydedildi={(d) => { yeniYaz(false); bildir('tamam', `${d.no} planlandı`); listeyiTazele(istemci); }}
         />
       )}
     </div>

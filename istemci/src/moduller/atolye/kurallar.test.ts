@@ -395,7 +395,7 @@ describe('harita kaydı sonrası stok eşleme', () => {
   it('ATL-5 harita kaydından sonra stok eşleme iletisi yalnız iş varsa çıkar', () => {
     expect(stokEslemeIletisi({ eslenmemis: 0, yetimStoklu: 0 }, true)).toBeNull();
     expect(stokEslemeIletisi({ eslenmemis: 0, yetimStoklu: 0 }, false)).toBeNull();
-    expect(stokEslemeIletisi({ eslenmemis: 2, yetimStoklu: 0 }, true)).toBe('Stok: 2 yer stok konumu değil. Bölümü Sistem Ayarları > Modül ayarları > Stok\'ta depo yapın.');
+    expect(stokEslemeIletisi({ eslenmemis: 2, yetimStoklu: 0 }, true)).toBe('Stok: 2 yer stok konumu değil. Bölümü Sistem Ayarları > Stok ve malzeme > Raf kodlama ve harita konusunda depo yapın.');
     expect(stokEslemeIletisi({ eslenmemis: 2, yetimStoklu: 0 }, false)).toBe('Stok: 2 yer stok konumu değil. Stok yetkilisi bölümü Sistem Ayarları\'nda depo yapmalı.');
     expect(stokEslemeIletisi({ eslenmemis: 0, yetimStoklu: 1 }, true)).toContain('1 stoklu konumun haritada yeri kalmadı');
   });

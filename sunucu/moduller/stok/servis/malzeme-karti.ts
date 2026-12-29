@@ -3,14 +3,12 @@ import type { MalzemeTuru } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { hataliGirdiKayitlari, isEmriPlanBilgileri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ilkAcikAdim, parcaninCiktigiAdim, teslimAdimiBul, teslimEtiketAdimlari, type TeslimRotaAdimi } from '../kurallar.ts';
-import { etiketKarsiliyor, girdiKalemleri, hataliPayiLottaMi, hataliPayiniDus, KART_HATALI_LOT, KART_PARCA_KALMADI, KART_STOK_YOK, kartLotEngeli, kartSatiri, type HataliPayi, type LotSatiri } from '../malzeme-karti-kurallar.ts';
+import { etiketKarsiliyor, hataliPayiniDus, KART_HATALI_LOT, KART_PARCA_KALMADI, KART_STOK_YOK, kartLotEngeli, kartSatiri, type LotSatiri } from '../malzeme-karti-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import * as etiketSorgulari from '../sorgular/etiket/sorgular.ts';
-import { topluOkumaKapsaminda } from './adim-okumasi.ts';
-import { adimGirdiPayi, adimlariHazirla } from './adim-plani.ts';
+import { hataliPaylari } from './hatali-koruma.ts';
 import { lotlariEmriyle, lotuEmriyle } from './kol-emri.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { depoMu, teslimEtiketleri, type TeslimEtiketi } from './teslim-etiketi.ts';
@@ -63,37 +61,17 @@ async function kartHalleri(db: Db, lotlar: readonly RefakatPartisiHam[]): Promis
   for (const [lotId, teslimId] of await etiketSorgulari.kartlarinYoldakileri(db, lotlar.flatMap((l) => (sonuc.has(l.id) ? [] : [l.id])))) sonuc.set(lotId, { teslimId });
   const duranlar = lotlar.flatMap((l) => (sonuc.has(l.id) ? [] : [l.id]));
   const stok = await sorgular.uretimLotlariStogu(db, duranlar);
-  const paylar = await hataliPaylari(db, [...new Set(stok.map((s) => s.lotId))]);
+  const stoklu = new Set(stok.map((s) => s.lotId));
+  const paylar = await hataliPaylari(db, [...stoklu]);
+  const hatalisiDuran = await etiketSorgulari.hatalisiPayiylaDuranLotlar(db, duranlar.filter((id) => !stoklu.has(id)));
   for (const id of duranlar) {
     const hepsi = stok.filter((s) => s.lotId === id).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, konumId: s.konumId, konumKod: s.konumKod, miktar: binde(s.miktar) }));
-    if (hepsi.length === 0) { sonuc.set(id, { engel: KART_STOK_YOK }); continue; }
+    if (hepsi.length === 0) { sonuc.set(id, { engel: hatalisiDuran.has(id) ? KART_PARCA_KALMADI : KART_STOK_YOK }); continue; }
     const satirlar = hataliPayiniDus(hepsi, paylar.get(id) ?? []);
     sonuc.set(id, satirlar.length === 0 ? { engel: KART_PARCA_KALMADI } : { satirlar });
   }
   return sonuc;
 }
-// Lotların stoğunda duran hatalı parça payları. Pay, kaydın kendi emrinde ve adımında sayımın düşeceği girdidir; kalite kararı ve rework
-// payı da onu kullanır (adimGirdiPayi). Sorgu sayısı lot sayısıyla büyümesin diye kayıtlar ve adımları baştan okunur.
-async function hataliPaylari(db: Db, lotIdler: readonly number[]): Promise<Map<number, HataliPayi[]>> {
-  const sonuc = new Map<number, HataliPayi[]>();
-  const baglar = await etiketSorgulari.lotlarinHatalilari(db, lotIdler);
-  const kayitlar = new Map((await hataliGirdiKayitlari(db, [...new Set(baglar.map((b) => b.hataliKaydiId))])).filter((k) => hataliPayiLottaMi(k.karar)).map((k) => [k.id, k]));
-  if (kayitlar.size === 0) return sonuc;
-  const planlar = await isEmriPlanBilgileri(db, [...new Set([...kayitlar.values()].map((k) => k.isEmriId))]);
-  const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set([...planlar.values()].flatMap((p) => (p.istasyonId === null ? [] : [p.istasyonId])))])).map((k) => [k.istasyonId, k.konumId]));
-  return topluOkumaKapsaminda(db, async () => {
-    await adimlariHazirla(db, [...new Set([...kayitlar.values()].map((k) => k.girdiIsEmriId))]);
-    for (const b of baglar) {
-      const k = kayitlar.get(b.hataliKaydiId);
-      if (k === undefined) continue;
-      const konumId = konumlar.get(planlar.get(k.isEmriId)?.istasyonId ?? 0) ?? null;
-      const pay = girdiKalemleri(await adimGirdiPayi(db, k.uretimEmriId, k.girdiIsEmriId, k.adet) ?? []);
-      sonuc.set(b.lotId, [...sonuc.get(b.lotId) ?? [], ...pay.map((p) => ({ ...p, konumId, adet: k.adet }))]);
-    }
-    return sonuc;
-  });
-}
-
 // 4871: malzemeKartlari'nın vermediği lotların numarası ve nedeni; olmayan ya da lot numarasız kimlik sonuçta yoktur. hataliKaydiId: hatalı
 // parçanın lotunda basılacak etiketin kaydı (kaydına bağlı olmayan eski lotta null).
 export interface MalzemeKartiEngeli { no: string; neden: string; hataliKaydiId: number | null }
@@ -101,10 +79,11 @@ export async function malzemeKartiEngelleri(db: Db, idler: readonly number[]): P
   const sonuc = new Map<number, MalzemeKartiEngeli>();
   const lotlar = (await sorgular.refakatPartileriBul(db, [...new Set(idler)])).filter((l) => l.uretimLotNo !== null);
   const haller = await kartHalleri(db, lotlar.filter(acikLotMu));
+  const hatalilar = await etiketSorgulari.lotlarinHataliKayitlari(db, lotlar.map((l) => l.id));
   for (const l of lotlar) {
     const h = haller.get(l.id);
     const neden = l.birlestigiRefakatPartisiId !== null ? 'başka lota birleşti' : l.durum !== 'acik' ? 'iptal edildi' : h !== undefined && 'engel' in h ? h.engel : null;
-    if (neden !== null) sonuc.set(l.id, { no: l.uretimLotNo!, neden, hataliKaydiId: neden === KART_HATALI_LOT ? await etiketSorgulari.lotunHataliKaydi(db, l.id) : null });
+    if (neden !== null) sonuc.set(l.id, { no: l.uretimLotNo!, neden, hataliKaydiId: neden === KART_HATALI_LOT ? hatalilar.get(l.id) ?? null : null });
   }
   return sonuc;
 }

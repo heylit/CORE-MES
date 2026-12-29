@@ -15,7 +15,7 @@ import './stok.css';
 
 // Depo: Fabrika Haritası'nın depo görünümü, yalnız stok deposu yapılmış bölümlerle (kart #1304). Raf ve göz haritada tek
 // kayıttır; burada eklenen ya da düzenlenen raf haritada da aynıdır. Gözün stoğu stoktan okunur.
-export function Depo({ gomulu = false, ilk = null }: { gomulu?: boolean; ilk?: { salonId: number; rafId: number } | null } = {}) {
+export function Depo({ gomulu = false }: { gomulu?: boolean } = {}) {
   // Gömülü depo paneli rafı raf eylemiyle, göz kalemini depo haritası eylemiyle yazar; panel ikisi birden olana yazılır (3165 a).
   const rafYazar = useIslem('stok.raf-yaz');
   const haritaYazar = useIslem('stok.harita-yaz');
@@ -47,10 +47,10 @@ export function Depo({ gomulu = false, ilk = null }: { gomulu?: boolean; ilk?: {
       {salonIdler && salonIdler.length === 0 && (
         <>
           <DurumKutusu durum="bos" mesaj="Fabrika Haritası'nda stok deposu yapılmış bölüm yok." />
-          {haritaYazar && <Link to="/ayarlar?sekme=moduller&modul=stok"><Dugme simge="tool">Sistem Ayarları'nda bölümü depo yap</Dugme></Link>}
+          {haritaYazar && <Link to="/ayarlar?bolum=stok&konu=raf"><Dugme simge="tool">Sistem Ayarları'nda bölümü depo yap</Dugme></Link>}
         </>
       )}
-      {salonIdler && salonIdler.length > 0 && <DepoPaneli salonIdler={salonIdler} depoYazimi={depoYazimi} ilk={ilk} />}
+      {salonIdler && salonIdler.length > 0 && <DepoPaneli salonIdler={salonIdler} depoYazimi={depoYazimi} />}
       {degisenler.length > 0 && <KodDegisimPenceresi degisenler={degisenler} kapat={() => setDegisenler([])} />}
     </section>
   );

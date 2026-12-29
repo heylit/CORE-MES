@@ -1,11 +1,13 @@
 import type { KmKoleksiyonu } from './tipler.ts';
 
 // Uygulamanın başvuru listeleri olduğu gibi: kayıtlarda bu metinler saklanır, değiştirilirse eski kayıtlar eşleşmez.
-export const KAYNAK = ['Giriş muayene', 'Proses muayene', 'Final muayene', 'FAI', 'Müşteri şikâyeti', 'Tedarikçi bildirimi', 'İç denetim', 'Kalibrasyon etki analizi'];
+export const KAYNAK = ['Giriş muayene', 'Proses muayene', 'Final muayene', 'FAI', 'Müşteri şikâyeti', 'Tedarikçi bildirimi', 'İç denetim', 'Kalibrasyon etki analizi',
+  'Mühendislik değişikliği'];
 export const HATA = ['Boyutsal', 'Yüzey / görsel', 'Malzeme / sertifika', 'Montaj', 'Elektriksel / fonksiyonel test', 'Doküman / konfigürasyon', 'Sahte parça şüphesi', 'FOD',
   'Özel proses (ısıl işlem, kaplama, NDT)', 'Ambalaj / taşıma'];
 export const MRB_KARAR_BEKLIYOR = 'Karar bekliyor';
-export const MRB = [MRB_KARAR_BEKLIYOR, 'Olduğu gibi kullan (müşteri onaylı)', 'Tamir (müşteri onaylı)', 'Yeniden işle', 'Hurda', 'Tedarikçiye iade'];
+export const YENIDEN_ISLE = 'Yeniden işle';
+export const MRB = [MRB_KARAR_BEKLIYOR, 'Olduğu gibi kullan (müşteri onaylı)', 'Tamir (müşteri onaylı)', YENIDEN_ISLE, 'Hurda', 'Tedarikçiye iade'];
 export const KAPALI = 'Kapalı';
 export const NCR_DURUM = ['Açık', 'MRB değerlendirmesinde', 'DÖF açıldı', KAPALI];
 export const CIDDIYET = ['Kritik', 'Majör', 'Minör'];

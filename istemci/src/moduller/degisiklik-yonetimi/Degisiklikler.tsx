@@ -241,7 +241,7 @@ export function Degisiklikler() {
                 csv: { ad: 'degisiklikler' },
                 gorunum: { anahtar: 'degisiklik-yonetimi-degisiklikler' },
               }}
-              {...(s.data ? { sayfalama: { sayfa: s.data.sayfa, sayfaBoyu: s.data.sayfaBoyu, toplam: s.data.toplam, degistir: liste.sayfaDegistir } } : {})}
+              sayfalama={liste.sayfalama(s.data)}
             />
           </Kart>
           {seciliSatir && <YanPanel satir={seciliSatir} kapat={() => { sec(null); }} />}

@@ -48,6 +48,8 @@ export const nabizGovdesi = z.object({
   kuyruk: z.number().int().min(0).max(NABIZ_KUYRUK_AZAMI).nullable(),
   sonEsitlemeSn: z.number().int().min(0).max(NABIZ_ESITLEME_SN_AZAMI).nullable(),
   jsHata: z.number().int().min(0).max(NABIZ_JS_HATA_AZAMI),
+  // Üretim terminalinin cihaz kimliği. Nabız kaydına yazılmaz; biçimi bozuksa nabız yine yazılır, haber düşer.
+  terminal: z.string().min(1).max(64).optional(),
 }).strict();
 // yazildi false: nabız bir dakikadan sık geldi ve yazılmadı.
 export const nabizCevabi = z.object({ yazildi: z.boolean() });

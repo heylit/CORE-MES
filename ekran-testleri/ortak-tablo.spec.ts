@@ -14,10 +14,9 @@ test('kart kipinde eylemsiz satır odakta kaymaz', async ({ page, ag, ac }) => {
     ],
     toplam: 2, kisiler: [{ id: 1, ad: 'ORN Kişi' }],
   } }));
-  await ac('/ayarlar');
-  await page.getByRole('tab', { name: 'Veri temizleme' }).click();
+  await ac('/ayarlar?bolum=bakim&konu=temizlik');
   await page.getByRole('tab', { name: /Kayıt seç/ }).click();
-  const satir = page.locator('[data-kip="kart"] .tc-tablo tbody tr').filter({ hasNot: page.locator(':scope > .tc-tablo-eylem') }).filter({ has: page.locator('input') }).first();
+  const satir = page.locator('[data-kip="kart"] .tc-tablo tbody tr').filter({ has: page.locator('input') }).first();
   await expect(satir).toBeVisible();
   await page.keyboard.press('Shift');
   await satir.locator('input').first().focus();

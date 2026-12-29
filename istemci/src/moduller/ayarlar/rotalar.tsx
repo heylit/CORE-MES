@@ -2,14 +2,13 @@ import { Navigate } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { BildirimYonetimi } from './BildirimYonetimi.tsx';
 import { LogoAyarlariSayfasi, LogoHazirlikSayfasi, SmartesAyarlariSayfasi, SmartesHazirlikSayfasi } from './MerkezBolumleri.tsx';
-import { SayfaYetkileri } from './SayfaYetkileri.tsx';
 import { SistemAyarlari } from './SistemAyarlari.tsx';
-import { Yetkiler } from './Yetkiler.tsx';
 
 export const rotalar: ModulRotasi[] = [
   { yol: '/ayarlar', ekran: SistemAyarlari },
-  { yol: '/ayarlar/yetkiler', ekran: Yetkiler },
-  { yol: '/ayarlar/sayfa-yetkileri', ekran: SayfaYetkileri },
+  // Yetki ekranları Sistem Ayarları'nın Yetki ve güvenlik bölümündedir; eski adresleri oraya gider.
+  { yol: '/ayarlar/yetkiler', ekran: () => <Navigate to="/ayarlar?bolum=yetki&konu=roller" replace /> },
+  { yol: '/ayarlar/sayfa-yetkileri', ekran: () => <Navigate to="/ayarlar?bolum=yetki&konu=kisiler" replace /> },
   // Bildirim yönetimi ve E-posta Bildirim Merkezi > Ayarlar'dadır (3405-4 a); ekranlar bu modülündür. Eski adres oraya gider.
   { yol: '/bildirim-merkezi/yonetim', ekran: BildirimYonetimi },
   // 3456: E-posta, Bildirim ayarlarının sekmesidir; eski adres oraya gider.

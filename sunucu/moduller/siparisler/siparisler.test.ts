@@ -5,6 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { SiparisAyrintisi, SiparisListesiCevabi, SiparisOzetiCevabi, SiparisRevizyonlariCevabi, TeklifAyrintisi, TerminDagilimiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { siparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -19,7 +20,7 @@ import type { BeklenenTahsilatlarCevabi, SatisSiparisleriCevabi } from '#paylasi
 import { kablola } from '../../kablolama.ts';
 import { satisSevkleriCozucusu } from '../finans/disari.ts';
 import { siparisinSevkleri } from '../sevkiyat/disari.ts';
-import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { butunOlaylariVeEskiKademeleriAc, kademeleriIlerlet } from '../bildirim/disari.ts';
 import { kaydir } from './test-tarihi.ts';
 import { onayKarari } from '../../test-ortak.ts';
 
@@ -461,6 +462,8 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(ikiSeri.statusCode, 200, ikiSeri.body);
     assert.deepEqual(ikiSeri.json<SiparisAyrintisi>().satirlar[0]?.partiler.map((p) => [p.emirTuru, p.rotaId]), [['seri', null], ['seri', rota]]);
     assert.equal((await gonder(yonetici, '/siparisler/ekle', partili([{ emirTuru: 'yok', adet: '100' }]))).statusCode, 400);
+    const rework = await gonder(yonetici, '/siparisler/ekle', partili([{ emirTuru: 'rework', adet: '100' }]));
+    assert.deepEqual([rework.statusCode, rework.json<{ mesaj: string }>().mesaj], [400, REWORK_TURU_KAPALI]);
     const partisiz = await siparisAc();
     assert.deepEqual(partisiz.satirlar[0]?.partiler, []);
     const yeni = await guncelle(s, { satirlar: [{ malzemeNo: mamulNo, miktar: '100', birimFiyat: '1', partiler: [{ emirTuru: 'numune', adet: '5' }, { emirTuru: 'seri', adet: '95' }] }] });
@@ -469,7 +472,15 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(Number((await o().sahip.tek<{ n: string }>(
       'SELECT count(*) AS n FROM siparisler_siparis_satiri_parti p JOIN siparisler_siparis_satiri k ON k.id = p.satir_id WHERE k.siparis_id = $1', [s.id],
     ))?.n), 2);
-    const satirId = yeni.json<SiparisAyrintisi>().satirlar[0]!.id;
+    let satirId = yeni.json<SiparisAyrintisi>().satirlar[0]!.id;
+    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'rework' WHERE satir_id = $1 AND emir_turu = 'numune'", [satirId]);
+    const eskiPartili = (id: number | undefined) => guncelle(yeni.json<SiparisAyrintisi>(), { satirlar: [{
+      ...(id === undefined ? {} : { id }), malzemeNo: mamulNo, miktar: '100', birimFiyat: '2', partiler: [{ emirTuru: 'rework', adet: '5' }, { emirTuru: 'seri', adet: '95' }] }] });
+    assert.equal((await eskiPartili(undefined)).statusCode, 400);
+    const kalan = await eskiPartili(satirId);
+    assert.equal(kalan.statusCode, 200, kalan.body);
+    satirId = kalan.json<SiparisAyrintisi>().satirlar[0]!.id;
+    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'numune' WHERE satir_id = $1 AND emir_turu = 'rework'", [satirId]);
     const ozet = (await o().vt.tx((db) => siparisSatiriOzetleri(db, [satirId]))).get(satirId);
     assert.deepEqual(ozet?.partiler.map((p) => p.emirTuru), ['numune', 'seri']);
     assert.equal(ozet?.terminElle, false);
@@ -931,7 +942,8 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     ];
     const once = (await oku(yonetici, '/siparisler')).json<SiparisListesiCevabi>().toplam;
     for (const yol of ['/siparisler', '/siparisler/malzeme-secenekleri', `/siparisler/${s.id}`]) {
-      assert.equal((await oku(operator, yol)).statusCode, 403, yol);
+      const c = await oku(operator, yol);
+      assert.deepEqual([c.statusCode, c.body.includes(s.no)], [403, false], yol);
     }
     for (const [yol, g] of yazma(s.id, s.surum)) assert.equal((await gonder(operator, yol, g)).statusCode, 403, yol);
     assert.equal((await oku(kalite, '/siparisler')).statusCode, 200);
@@ -1009,5 +1021,27 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku(satis, '/siparisler/termin-dagilimi')).statusCode, 200);
     assert.equal((await oku(operator, '/siparisler/termin-dagilimi')).statusCode, 403);
     assert.equal((await app.inject({ method: 'GET', url: '/api/siparisler/termin-dagilimi' })).statusCode, 401);
+  });
+
+  // Alıcıyı kademe motoru seçer: siparişi okuyamayan biri alıcı olursa bildirimi ona ret açar.
+  test('5377 E1: termin ve onay uyarısını alan herkes bildirimdeki siparişi açabilir (bütün roller)', async () => {
+    kablola();
+    const roller = await o().vt.sorgu<{ kod: string }>("SELECT kod FROM rol WHERE kod <> 'yonetici' ORDER BY kod");
+    const cerezler = new Map([[yoneticiId, yonetici]]);
+    for (const r of roller) { const k = await girisYap(r.kod); cerezler.set(k.id, k.cerez); }
+    const termini = await siparisAc();
+    const onay = await siparisAc();
+    await o().sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onaylayan_id = $2, onay_zamani = now() WHERE id = $1", [termini.id, yoneticiId]);
+    // Kademeler gün gün ilerler: sahip, yapan, yönetici ve devralan ayrı günlerde alır.
+    for (let gun = 0; gun <= 60; gun += 1) await o().vt.tx((db) => kademeleriIlerlet(db, new Date(Date.parse(`${kaydir('2026-11-10')}T09:00:00Z`) + gun * 86_400_000)));
+    for (const s of [termini, onay]) {
+      const alanlar = await o().vt.sorgu<{ kisi: number; tur: string }>("SELECT kisi_id AS kisi, tur FROM bildirim_kaydi WHERE tur LIKE 'siparisler.kademe-%' AND yol = $1", [`/siparisler/${s.id}`]);
+      assert.ok(new Set(alanlar.map((x) => x.kisi)).size > 1, `${s.no}: ${JSON.stringify(alanlar)}`);
+      for (const a of alanlar) {
+        const cerez = cerezler.get(a.kisi);
+        // Dosyanın önceki denemelerinin kişileri de alıcıdır; onların rolü yukarıda ayrıca kuruldu.
+        if (cerez !== undefined) assert.equal((await oku(cerez, `/siparisler/${s.id}`)).statusCode, 200, a.tur);
+      }
+    }
   });
 });

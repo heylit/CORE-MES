@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { useTalepFormu } from './TalepFormu.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 4921 SA-8: dolu talep formu Esc, kapatma düğmesi ve Vazgeç ile sormadan kapanmaz; dokunulmamış form sormadan kapanır.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -29,7 +30,7 @@ async function ac(dugme: 'Yeni aç' | 'Düzenle aç' | 'Kalkmışı aç') {
     if (yol.startsWith('/satin-alma-malzeme-secenekleri')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, { projeler: [] });
-    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Malzeme'] });
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/malzeme-birimleri') return json(200, { birimler: [{ kod: 'adet', aktif: true }] });
     if (yol === '/oturum') return json(200, { kullanici: { id: 2, ad: 'ORN talepçi', islemler: ['satin-alma.talep-ac'] } });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });

@@ -30,12 +30,20 @@ export interface EpostaOlaySablonu {
   // Kaydın akıştaki yeri (0'dan); olumsuz sonuçta adım kırmızıdır.
   akis: readonly [EpostaAkisi, number] | null;
   olumsuz?: true;
+  // Tek e-posta birden çok kaydı duyurur: Onayla ve Reddet düğmesi çıkmaz, düğme listeyi açar.
+  cokKayit?: true;
 }
 
 const ONAY = 'satin-alma.talep-onay-bekliyor';
 const GKK = 'kalite-merkezi.gkk-yapildi';
 const GKK_ADLARI = { bagli_kayit: 'Mal kabul ve sipariş', firma: 'Tedarikçi', islem_yapan: 'Kontrolü yapan' } as const;
 export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
+  {
+    tur: 'satin-alma.planlama-onayi-bekliyor', ad: 'Satın alma talebi 1. onay (planlama) bekliyor', sinif: 'is', simge: 'cart', serit: 'turuncu', akis: ['satin-alma', 1],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} bir satın alma talebi açtı. Talep önce senin onayını bekliyor; sonra 2. onaya gider.',
+    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'son_tarih', 'oncelik', 'islem_yapan', 'miktar'],
+    alanAdlari: { bagli_kayit: 'Üretim emri', son_tarih: 'İhtiyaç tarihi' }, dugmeYazisi: 'Talebi aç',
+  },
   {
     tur: ONAY, varyant: 'talep', ad: 'Satın alma talebi açıldı, onay bekliyor', sinif: 'is', simge: 'cart', serit: 'turuncu', akis: ['satin-alma', 1],
     govde: 'Merhaba {alici_adi},\n\n{islem_yapan} bir satın alma talebi açtı. Sen onaylamadan satın alma teklif toplamaya başlamaz.',
@@ -147,6 +155,12 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     govde: 'Merhaba {alici_adi},\n\n{islem_yapan} yeni bir malzeme kartı açtı. Kart onaylanana kadar talepte, siparişte ve üretimde kullanılamaz.',
     tabloAlanlari: ['kayit_no', 'islem_yapan', 'tarih', 'miktar'],
     dugmeYazisi: 'Kartı aç',
+  },
+  {
+    tur: 'malzemeler.kart-onay-bekliyor', varyant: 'toplu', ad: 'Malzeme kartları onay bekliyor', sinif: 'is', simge: 'clipboard-check', serit: 'turuncu', akis: ['malzeme', 1],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} malzeme kartlarını topluca onaya gönderdi. Kartlar onaylanana kadar talepte, siparişte ve üretimde kullanılamaz.',
+    tabloAlanlari: ['islem_yapan', 'tarih', 'miktar'],
+    dugmeYazisi: 'Onay bekleyenleri aç', cokKayit: true,
   },
   {
     tur: 'malzemeler.kart-onaylandi', ad: 'Malzeme kartı onaylandı', sinif: 'bilgi', simge: 'clipboard-check', serit: 'yesil', akis: ['malzeme', 2],

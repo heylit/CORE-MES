@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import { FASON_SIPARISI_YOK, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { EN_COK_ARACLA } from '#paylasilan/toplu.ts';
 import type { EmirMalzemeHazirlaCevabi, KaliteDurumu, HaritaOzetiCevabi, IsEylemiAnahtari, IsKutusuCevabi, IslerCevabi, IsSatiri, IsTuru, MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaPenceresi, Menu, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type RozetTonu, type SayiTonu, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -16,7 +18,7 @@ import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { MalzemeFisleri } from './MalzemeFisleri.tsx';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { StokDegeriKarti } from './IsKutusu.tsx';
-import { SayfaBasi, hataMetni, korumaliPost, useEsleyebilir, useIslem, useStokKomutu } from './ortak.tsx';
+import { SayfaBasi, hataMetni, korumaliPost, nedenHucresi, useEsleyebilir, useIslem, useStokKomutu } from './ortak.tsx';
 import { DepoSevk } from './DepoSevk.tsx';
 import { EmirsizFasonPenceresi, FasonHurdaPenceresi, hurdaSatiri, type HurdaSatiri } from './EmirsizFason.tsx';
 import { IstekTeslimi, MalzemeIstekleri } from './Hazirlik.tsx';
@@ -31,15 +33,16 @@ import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { Sepet } from './Sepet.tsx';
-import { isSatirindanGonderim } from './FasonGonder.tsx';
+import { AraclaGonderPenceresi } from './AraclaGonder.tsx';
+import { isSatirindanGonderim, useFasonGonder, type FasonGonderimi } from './FasonGonder.tsx';
 import { FasonTasimaPenceresi } from './FasonTasima.tsx';
-import { useSevkiyataBirak, type BirakIstegi } from './SevkiyataBirak.tsx';
+import { FasonTeslimAlPenceresi } from './FasonTeslimAl.tsx';
 import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis' | 'fazla';
-export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'fason-alana', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis', 'fazla'];
+export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'fason-teslim' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis' | 'fazla';
+export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'fason-alana', 'fason-teslim', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis', 'fazla'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
 export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme', 'fazlaSatiri', 'fazlaIsi'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
@@ -50,7 +53,7 @@ export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ip
   karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
-export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { birak: BirakIstegi } | { hurda: HurdaSatiri };
+export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { gonder: FasonGonderimi } | { hurda: HurdaSatiri };
 // kisa: yan eylemin düğmede görünen adı; verilmezse yan eylem yalnız simgedir.
 interface EylemTanimi { etiket: string; kisa?: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
@@ -75,10 +78,10 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
     const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : s.anahtar.startsWith('fasonda:') ? { fasonIsEmri: s.anahtar.slice(8) } : id === null ? {} : { kabulSatiri: String(id) };
     return { pencere: 'mal-kabul', ek };
   } },
-  'sevk-et': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: (s, id) => {
-    // 4708, 4746: fason gidişinde ve ürün çıkışında adet yazılır; sipariş kalemi ve elle iş Depo sevk listesinden çıkar.
-    const g = (s.tur === 'fason' || s.urunCikisi === true) && id !== null ? isSatirindanGonderim(s, id) : null;
-    return g === null ? { pencere: 'sevk' } : { birak: { fason: g } };
+  'sevk-et': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s, id) => {
+    // Stok taşıyan her gidiş gönderim penceresini açar; elle iş Depo sevk listesinden çıkar.
+    const g = (s.tur === 'fason' || s.urunCikisi === true || s.siparisCikisi !== undefined || s.emirsizGidis === true) && id !== null ? isSatirindanGonderim(s, id) : null;
+    return g === null ? { pencere: 'sevk' } : { gonder: g };
   } },
   'transfer-et': { etiket: 'Taşı', simge: 'pallet', birincil: true, hedef: () => ({ pencere: 'transfer' }) },
   // 4592: kabul alanındaki lotun bakiye satırı; pencere lotu, kaliteyi ve göz önerisini sunucudan okur.
@@ -92,14 +95,15 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // 4682: aynı lot rafa konmadan üretime; "Rafa yerleştir"in yanında ikinci düğmedir.
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
-  'fasona-gonder': { etiket: 'Fasona gönder', simge: 'building', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { birak: { fason: g } }; } },
+  'fasona-gonder': { etiket: 'Gönder', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
   // 5031: fasona gidecek parça firmaya gitmeden sevkiyat alanında bekler; gönderimin yanında ikinci düğmedir.
   'alana-al': { etiket: 'Sevkiyat alanına al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
-  // 4746: biten ürün sevkiyat planlamayı beklemeden bırakılır; taşıma seçilir.
+  // 5415: operatörün bıraktığı ya da götürdüğü parça; satırda önce bu gelir, parça depoya geçmeden sorumlusu operatördür.
+  'fason-teslim-al': { etiket: 'Teslim al', simge: 'check', birincil: true, hedef: (_s, id) => (id === null ? null : { pencere: 'fason-teslim', ek: { fasonIsEmri: String(id) } }) },
   // 4731: firmada kalan parçanın gelmeyecek kısmı.
   'fason-hurda': { etiket: 'Firmada hurda / kayıp', kisa: 'Hurda', simge: 'trash', hedef: (s, id) => (id === null ? null : { hurda: hurdaSatiri(s, id) }) },
-  'sevkiyata-birak': { etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: (s) => (s.birak == null ? null
-    : { birak: { urun: { anahtar: s.birak, baslik: `${s.no}${s.malzeme ? ` · ${s.malzeme}` : ''}${s.nereye ? ` → ${s.nereye}` : ''}` } } }) },
+  // 4746: biten ürün sevkiyat planlamayı beklemeden gönderilir; taşıma seçilir.
+  'sevkiyata-birak': { etiket: 'Sevk et', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
 };
 
 export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -118,7 +122,7 @@ export const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'fazla'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca' | 'fason-alana' | 'fason-teslim' | 'fazla'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri', belgeler: 'Malzeme fişleri ve Logo', akis: 'Malzeme akışı (refakat kartları)' };
 // `ac` verilirse pencere başka pencereye geçebilir (4682: rafa ya da üretime; üretime verilen lot teslim penceresinde seçili gelir).
 export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, fasonIsEmri, verilecek = null, fazlaSatiri = null, fazlaIsi = null, kapat, ac }: {
@@ -130,6 +134,7 @@ export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, 
   if (pencere === 'fazla') return fazlaSatiri === null && fazlaIsi === null ? null : <FazlaPenceresi hedef={fazlaSatiri === null ? { isEmriId: fazlaIsi! } : { siparisSatirId: fazlaSatiri }} kapat={kapat} />;
   if (pencere === 'parca') return bakiye === null || parcaEmri === null ? null : <ParcaHazirlaPenceresi bakiyeId={bakiye} emirId={parcaEmri} kapat={kapat} />;
   if (pencere === 'fason-alana') return fasonIsEmri === null ? null : <FasonTasimaPenceresi isEmriId={fasonIsEmri} kapat={kapat} />;
+  if (pencere === 'fason-teslim') return fasonIsEmri === null ? null : <FasonTeslimAlPenceresi isEmriId={fasonIsEmri} kapat={kapat} />;
   if (pencere === 'uretime') return bakiye === null || !ac ? null : <UretimeVerPenceresi bakiyeId={bakiye} kapat={kapat} teslimAc={(id, m) => ac({ pencere: 'teslim', ek: { istek: String(id), bakiye: String(bakiye), verilecek: m } })} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
@@ -151,7 +156,14 @@ export function IstekTeslimPenceresi({ id, kapat, lot }: { id: number; kapat: ()
 }
 
 // 4638: fason satırında depo sevk çıkışı "Gönder"dir (gidiş ve dönüş tek satır); eylem ve kayıt aynıdır.
-export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => (s.tur === 'fason' && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
+export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => ((s.tur === 'fason' || s.emirsizGidis === true) && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
+
+// 5416: satırın gönderim düğmesi hangi yükü açıyorsa araçla toplu gönderim de onu alır; elle iş ve gönderilemeyen satır seçilmez.
+export function satirinGonderimi(s: IsSatiri): FasonGonderimi | null {
+  for (const e of s.eylemler) { const h = EYLEM[e.anahtar].hedef(s, e.kayitId); if (h !== null && 'gonder' in h) return h.gonder; }
+  return null;
+}
+const aracaSecilmez = (s: IsSatiri): string | null => (satirinGonderimi(s) !== null ? null : s.neden ?? 'Bu satır araçla gönderilecek iş değil.');
 
 // Özet satırının (pano:) "no"su kayıt sayısıdır ve özet metninde zaten yazar; belge no gibi gösterilmez.
 export const ozetSatiri = (s: IsSatiri): boolean => s.anahtar.startsWith('pano:');
@@ -190,11 +202,11 @@ export function Isler() {
   const hazirla = useStokKomutu((g: { emirId: number }) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() })
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
-  const sevkiyataBirak = useSevkiyataBirak();
+  const gonderim = useFasonGonder();
   const [emirsiz, setEmirsiz] = useState(false);
   const [hurda, setHurda] = useState<HurdaSatiri | null>(null);
   const hedefeGit = (h: IsHedefi) => {
-    if ('birak' in h) sevkiyataBirak.ac(h.birak);
+    if ('gonder' in h) gonderim.ac(h.gonder);
     else if ('hurda' in h) setHurda(h.hurda);
     else if ('hazirla' in h) hazirla.komut.mutate({ emirId: h.hazirla });
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
@@ -239,7 +251,7 @@ export function Isler() {
           : <Bekleyenler c={l.data} tur={tur} emirId={emirId} tumu={() => setP({}, { replace: true })} git={hedefeGit} />}
       </>}
       {hazirla.onayPenceresi}
-      {sevkiyataBirak.pencere}
+      {gonderim.pencere}
       {emirsiz && <EmirsizFasonPenceresi kapat={() => setEmirsiz(false)} />}
       {hurda && <FasonHurdaPenceresi satir={hurda} kapat={() => setHurda(null)} />}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} fasonIsEmri={sayi('fasonIsEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={hedefeGit} />}
@@ -286,11 +298,19 @@ export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } 
   if (s.emirsizDonus === true) return { metin: [s.nereden, s.aciklama].filter(Boolean).join(' · '), ipucu: `Fason firması: ${s.nereden ?? 'bilinmiyor'}` };
   if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
-  return { metin: [firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [`Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
+  // 5415: bırakılan parçada depocunun ilk aradığı yeridir; Nereden sütunu da ilk ekrana sığmaz.
+  const birakilan = birakilanYeri(s);
+  return { metin: [...birakilan, firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [...birakilan, `Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
 };
+const birakilanYeri = (s: IsSatiri): string[] => (s.birakilan && s.nereden !== null ? [s.nereden] : []);
+// Satırın bekleme cümlesi: bırakılan parçada önce eksik almanın nedeni.
+const nedenMetni = (s: IsSatiri): string | null => [s.birakilan?.bilgi, s.neden].filter(Boolean).join(' · ') || null;
 const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
+
+// 5455: fason satırında parçanın hangi operasyondan çıktığı; kart adı ve kodu bunu söylemez.
+export const parcaStatusu = (s: IsSatiri): string | null => (s.parcaHali === undefined ? null : parcaStatusuMetni(s.parcaHali));
 
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
@@ -319,19 +339,34 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
   const tanimlar = useEsleyebilir();
   const harita = useQuery({ queryKey: [...anahtarlar.hepsi, 'harita-ozeti'], queryFn: () => api.get<HaritaOzetiCevabi>('/stok/harita-ozeti'), enabled: tanimlar });
   const eslenmemis = tanimlar ? harita.data?.eslenmemis ?? 0 : 0;
+  const telefon = useTelefon();
+  // Aracı onaylayabilen kişi satırları işaretleyip araç ve şoförü bir kez seçer. Telefonda seçim kartları uzatır; tablo menüsünden açılır.
+  const cikisYapar = useIslem('stok.cikis'), planYazar = useIslem('sevkiyat.plan-yaz'), aracOnaylar = useIslem('sevkiyat.onayla');
+  const topluVar = cikisYapar && planYazar && aracOnaylar;
+  const [topluSecim, setTopluSecim] = useState(false);
+  const [araclaGidenler, setAraclaGidenler] = useState<readonly FasonGonderimi[]>([]);
+  const { bildir } = useBildirim();
+  const araclaGonder = (secili: readonly IsSatiri[]) => {
+    if (secili.length > EN_COK_ARACLA) bildir('uyari', `Bir seferde en çok ${String(EN_COK_ARACLA)} satır gönderilir; ${String(secili.length)} satır seçili.`);
+    else setAraclaGidenler(secili.flatMap((s) => satirinGonderimi(s) ?? []));
+  };
   // İşlem sütununda tek yazılı düğme: satırın ilk birincil eylemi (yoksa ilki); öbürleri yalnız simge, adı ipucunda.
   const eylemDugmeleri = (s: IsSatiri) => {
     const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
     const ana = l.find((x) => x.t.birincil) ?? l[0];
     // Depodan yapılacak bir şey yoksa (or. istek hazırlanıyor, toplama listesinde) boş hücre yerine çizgi.
-    if (ana === undefined) return <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
-    return (
+    // 5416: beklemenin nedeni düğmenin altındadır; yalnız bu sütun 768'de ve 1280'de hep görünür. Telefonda kartın kendi satırıdır.
+    // 5415: bırakılan parçanın yeri de buradadır; depocu nereye gideceğini satırdan okur.
+    const neden = telefon ? null : nedenHucresi([...birakilanYeri(s), nedenMetni(s)].filter(Boolean).join(' · ') || null);
+    if (ana === undefined) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
+    const dugmeler = (
       <span className="tc-stok-eylem">
         {l.map((x) => (x === ana
           ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>
           : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>))}
       </span>
     );
+    return neden === null ? dugmeler : <>{dugmeler}{neden}</>;
   };
   const sutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
@@ -352,10 +387,10 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
-      csv: (s) => [s.malzeme, malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
+      csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
       hucre: (s) => {
-        const alt = malzemeAltYazisi(s);
-        return alt === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}<small title={alt.ipucu}>{alt.metin}</small></span>;
+        const alt = malzemeAltYazisi(telefon ? s : { ...s, birakilan: undefined }), statu = parcaStatusu(s);
+        return alt === null && statu === null ? s.malzeme : <span className="tc-stok-islenen-hucre">{s.malzeme}{statu !== null && <small className="tc-stok-parca-statusu">{statu}</small>}{alt !== null && <small title={alt.ipucu}>{alt.metin}</small>}</span>;
       } },
     // 4643: malzemenin kalitesi ve ölçüsü (karttan); hiçbir işte yoksa sütun çizilmez.
     { anahtar: 'kalite', baslik: 'Kalite', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.kalite ?? null, hucre: (s) => s.kalite ?? null },
@@ -365,6 +400,8 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
+    // 5416: işin neyi, kimden beklediği. Tabloda İşlem sütununda yazar; bu sütun telefonun kartı, arama ve CSV içindir.
+    { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, bossaGizle: true, csv: nedenMetni, hucre: (s) => (telefon ? nedenHucresi(nedenMetni(s)) : null) },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
     // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
     // listede emirli iş yoksa sütunlar çizilmez.
@@ -408,12 +445,14 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
         <p className="tc-stok-bilgi tc-stok-bilgi-uyari">{fasonEksik} fason gönderiminde parça eksik gitti; istasyonda yeterli parça yoktu. <Link to={yapilanAdresi('hareketler')}>Hareketler</Link></p>
       )}
       {eslenmemis > 0 && (
-        <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Sistem Ayarları &gt; Stok'ta "Eksik konumları tamamla" ile eklenir. <Link to="/ayarlar?sekme=moduller&modul=stok">Sistem Ayarları</Link></p>
+        <p className="tc-stok-bilgi">{eslenmemis} harita yeri stok konumu değil; Sistem Ayarları &gt; Stok ve malzeme &gt; Raf kodlama ve harita konusunda "Eksik konumları tamamla" ile eklenir. <Link to="/ayarlar?bolum=stok&konu=raf">Sistem Ayarları</Link></p>
       )}
       <Tablo etiket="Bekleyen depo işleri" kip="kayit" kisa={kisaIs} sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
         bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : emirId !== null ? 'Bu emrin burada bekleyen işi yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
-        arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
+        {...(topluVar && (!telefon || topluSecim) ? { toplu: { secilmez: { neden: aracaSecilmez, bildir: (_s: IsSatiri, neden: string) => bildir('bilgi', neden) }, eylemler: [{ anahtar: 'aracla-gonder', baslik: 'Araçla gönder', simge: 'truck' as const, ton: 'birincil' as const, yap: araclaGonder }] } } : {})}
+        arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum, ...(topluVar && telefon ? { topluSec: () => setTopluSecim((x) => !x) } : {}) }} />
+      {araclaGidenler.length > 0 && <AraclaGonderPenceresi gonderimler={araclaGidenler} kapat={() => setAraclaGidenler([])} />}
     </>
   );
 }

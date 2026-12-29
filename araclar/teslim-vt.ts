@@ -7,6 +7,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
+import { araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, yarimSureMs } from './teslim-ara.ts';
+import { agirTestSatirlari, dosyaSureMetni, type GrupSuresi, sureleriOku, sureRaporuEkle } from './teslim-agir-test.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { eslikAdimlari } from './teslim-eslik.ts';
 import { modulTestKomutlari } from './test-modul.ts';
@@ -20,6 +22,8 @@ import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohuml
 export const SONUC_DOSYASI = 'VT-SONUC.md';
 // Kırmızı adımların tam çıktısı; geçici ağaç silinince başka kopyası kalmaz (5329).
 export const KIRMIZI_DOSYASI = 'VT-KIRMIZI.log';
+// Son denemede koşan sunucu test dosyaları ve süreleri, en uzunu önce (5336).
+export const DOSYA_SURE_DOSYASI = 'VT-DOSYA-SURE.tsv';
 export const HEDEF_PG = 18;
 
 export interface VtSonuc {
@@ -37,6 +41,8 @@ export interface VtSonuc {
   // Denemenin başı ve sonu (ISO); yerel deneme süresi aşama ölçümüne girer (4237-3).
   baslangic?: string;
   bitis?: string;
+  // 5393: sürdürülen yarım denemelerin süresi; toplam süreye katılır, başlığa yazılmaz.
+  yarimMs?: number;
   // 4237-2: denemenin tabanı ve değişen her dosyanın uygulanmış ağaçtaki blob'u (silinen "-"); sonraki tur yalnız farkı dener.
   taban?: string;
   ozet?: Record<string, string>;
@@ -386,6 +392,16 @@ function bosPort(): Promise<number> {
   });
 }
 
+export const EKRAN_KAPILARI = [4100, 4101] as const;
+export async function doluKapilar(kapilar: readonly number[]): Promise<number[]> {
+  const dolu = await Promise.all(kapilar.map((kapi) => new Promise<boolean>((coz) => {
+    const s = createServer();
+    s.once('error', () => coz(true));
+    s.listen(kapi, '127.0.0.1', () => s.close(() => coz(false)));
+  })));
+  return kapilar.filter((_, i) => dolu[i]);
+}
+
 // Vitest testler geçse de yakalanmamış hatada 1 döner ve özete "Errors  1 error" yazar; satır sonuç dosyasına nedeniyle girer.
 export const yakalanmamisOzetleri = (metin: string): string[] =>
   [...new Set(metin.split('\n').filter((s) => /^\s*Errors\s+[1-9]\d*\s+errors?\b/.test(s)).map((s) => s.trim().replace(/\s+/g, ' ')))];
@@ -472,11 +488,26 @@ export interface VtGirdisi {
   tam?: boolean;
 }
 
-// Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan (en_US.utf8) farklı
-// davranır (2457 a). C.UTF-8 sıralamayı C ile aynı bırakır, yalnız harf katlamayı açar. Windows'ta C.UTF-8 yoktur.
-export function initdbArgumanlari(veri: string, platform: NodeJS.Platform = process.platform): string[] {
+// Harf sırası birleştirme testindeki kümeyle (en_US.utf8) aynı olmalı: C.UTF-8'de 'orn-liste' < 'orn.10a', en_US'ta tersidir; sıraya
+// bakan test burada yeşil, CI'da kırmızı çıkar. Konteynerlerde en_US kurulu değildir; sistem ayarına dokunmadan denemenin geçici
+// klasöründe derlenir ve yalnız küme süreçlerine LOCPATH ile gösterilir.
+export function siralamaDerle(
+  klasor: string,
+  platform: NodeJS.Platform = process.platform,
+  derle: (hedef: string) => void = (hedef) => { spawnSync('localedef', ['-i', 'en_US', '-f', 'UTF-8', hedef], { stdio: 'ignore' }); },
+): string | null {
+  if (platform !== 'linux') return null;
+  mkdirSync(klasor, { recursive: true });
+  const hedef = join(klasor, 'en_US.UTF-8');
+  derle(hedef);
+  return existsSync(join(hedef, 'LC_COLLATE')) && existsSync(join(hedef, 'LC_CTYPE')) ? klasor : null;
+}
+
+// Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan farklı davranır (2457 a).
+// en_US derlenemezse C.UTF-8 en az harf katlamayı açar. Windows'ta C.UTF-8 yoktur.
+export function initdbArgumanlari(veri: string, platform: NodeJS.Platform = process.platform, enUs = false): string[] {
   const temel = ['-D', veri, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-instructions'];
-  return platform === 'win32' ? temel : [...temel, '--locale=C.UTF-8'];
+  return platform === 'win32' ? temel : [...temel, `--locale=${enUs ? 'en_US.UTF-8' : 'C.UTF-8'}`];
 }
 
 // Root ile koşan konteynerde initdb ve postgres root'u reddeder: küme postgres kullanıcısıyla açılır.
@@ -500,7 +531,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
   // Önceki denemenin çıktısı bu denemenin sanılmasın.
   const kirmiziYolu = join(g.klasor, KIRMIZI_DOSYASI);
-  rmSync(kirmiziYolu, { force: true });
+  const dosyaSureYolu = join(g.klasor, DOSYA_SURE_DOSYASI);
+  for (const y of [kirmiziYolu, dosyaSureYolu]) rmSync(y, { force: true });
   const kirmiziSatirlari = (ad: string, cikti: string): string[] => {
     writeFileSync(kirmiziYolu, `==== ${ad}\n${cikti}\n`, { flag: 'a' });
     return [...dusenSatirlari(cikti), `Tam çıktı: ${KIRMIZI_DOSYASI}`];
@@ -517,9 +549,10 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const exe = process.platform === 'win32' ? '.exe' : '';
   const pgAraci = (ad: string): string => join(pg.bin, `${ad}${exe}`);
   let kullanici: { uid: number; gid: number } | null = null;
+  let siralama: string | null = null;
   const pgKos = (ad: string, a: string[]): { kod: number; cikti: string } => {
     const [komut, argv] = kullanici ? ['runuser', ['-u', 'postgres', '--', pgAraci(ad), ...a]] : [pgAraci(ad), a];
-    const r = spawnSync(komut, argv, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync(komut, argv, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(siralama ? { env: { ...process.env, LOCPATH: siralama } } : {}) });
     return { kod: r.status ?? 1, cikti: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}` };
   };
 
@@ -527,6 +560,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const agac = join(gecici, 'agac');
   const kume = join(gecici, 'pg');
   let kumeAcik = false;
+  let yarimMs = 0;
   let gecti = true;
   let korumaKostu = false;
   let ekranDosyalari: string[] = [];
@@ -600,6 +634,9 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       kisa = false;
       yaz('Tam deneme: ekran testi seçildi, örnek veri ve sunucu için küme açılır.');
     }
+    // Ekran adımı en sondadır: dolu kapı orada değil burada durdurur. Sona varan kırmızı deneme yarım kaydı siler, kurulamayan silmez (5393).
+    const dolu = ekranDosyalari.length > 0 ? await doluKapilar(EKRAN_KAPILARI) : [];
+    if (dolu.length > 0) throw new Error(`ekran testlerinin kapısı dolu (${dolu.join(', ')}); açık sunucuyu, yarıda kesilen denemeden kalmış olabilir, kapatıp yeniden koşun`);
     if (!kisa) {
       const bulunan = pgBinBul();
       if (!bulunan) {
@@ -619,12 +656,15 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Kısa yolda dinleyen veritabanı yoktur: port 0'a bağlanmaya çalışan test düşer, yazarın veritabanına gitmez.
     let ortam = denemeOrtami(0);
     let psql: ((vt: string, a: string[]) => void) | null = null;
+    let ara: AraKaydi | null = null;
     if (!kisa) {
       if (kullanici) chmodSync(gecici, 0o755);
       mkdirSync(kume);
       if (kullanici) chownSync(kume, kullanici.uid, kullanici.gid);
       const veri = join(kume, 'veri');
-      const init = pgKos('initdb', initdbArgumanlari(veri));
+      siralama = siralamaDerle(join(gecici, 'siralama'));
+      if (!siralama && process.platform === 'linux') yaz("UYARI en_US harf sırası derlenemedi (localedef, locales paketi); küme C.UTF-8 ile açıldı, sıraya bakan test CI'da farklı sonuç verebilir.");
+      const init = pgKos('initdb', initdbArgumanlari(veri, process.platform, siralama !== null));
       if (init.kod !== 0) throw new Error(`initdb: ${sonSatirlar(init.cikti, 3).join(' | ')}`);
       const port = await bosPort();
       // CI'daki atılacak test sunucusunun ayarları (kontrol.yml): diske yazma beklenmez.
@@ -643,7 +683,19 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       psql('tmiv2_test', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
       // Şablon kurucusu (4671): test veritabanlarını göçlü şablondan kopyalar ve atar; açık bağlantıyı kesebilmesi için pg_signal_backend.
       psql('postgres', ['-c', "CREATE ROLE tmiv2_test_kurucu LOGIN CREATEDB PASSWORD 'tmiv2-kurucu'", '-c', 'GRANT pg_signal_backend TO tmiv2_test_kurucu']);
-      yaz(`Temiz küme açıldı (port ${String(port)}, yalnız tmiv2_test).`);
+      // Harf sırası istenen değil, testlerin koştuğu veritabanının kendisinden okunur.
+      const okunan = spawnSync(pgAraci('psql'), ['-X', '-A', '-t', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'tmiv2_test', '-c', 'SELECT datcollate FROM pg_database WHERE datname = current_database()'], { encoding: 'utf8', env: ortam }).stdout.trim();
+      if (siralama && okunan !== 'en_US.UTF-8') throw new Error(`Küme en_US harf sırasıyla açılmadı: ${okunan}`);
+      yaz(`Temiz küme açıldı (port ${String(port)}, harf sırası ${okunan}, yalnız tmiv2_test).`);
+      const paketKilidi = join(g.kok, 'node_modules', '.package-lock.json');
+      if (existsSync(paketKilidi)) {
+        const agacKimligi = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: agac, encoding: 'utf8' }).trim();
+        const acilan = araAc(g.klasor, araAnahtari({ agacKimligi, aracKlasoru: import.meta.dirname, paketKilidi, node: process.version, pg: pg.ana, siralama: okunan, kip }), tabanSha, baslangic);
+        ara = acilan.kayit;
+        acilan.satirlar.forEach(yaz);
+        yarimMs = yarimSureMs(ara.gecerli);
+        if (ara.gecerli.length > 0) yaz(`Yarım kalan deneme sürüyor: ${String(ara.gecerli.filter((s) => s.gecti).length)} dosyanın kaydı var, önceki süre en az ${String(Math.round(yarimMs / 60_000))} dk.`);
+      } else yaz('Deneme kesilirse baştan koşar: node_modules/.package-lock.json yok, kurulu paketler tanınamıyor.');
     }
 
     const calistir = (argv: string[], env: NodeJS.ProcessEnv = ortam): { tamam: boolean; bos: boolean; cikti: string } => {
@@ -673,7 +725,21 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
     const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null))];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
-    for (const adim of plan) kos(adim.ad, adim.argv);
+    const sureYollari = plan.map((_, i) => join(gecici, `sure-${String(i)}.jsonl`));
+    const araSureleri: GrupSuresi[] = [];
+    for (const [i, adim] of plan.entries()) {
+      if (!ara || !araAdimiMi(adim.argv)) { kos(adim.ad, sureRaporuEkle(adim.argv, sureYollari[i]!)); continue; }
+      const sonuc = araAdimi(ara, adim, join(gecici, `biten-${String(i)}.jsonl`), dosyaBulucu(agac), (argv) => kos(adim.ad, argv));
+      sonuc.satirlar.forEach(yaz);
+      gecti &&= sonuc.gecti;
+      araSureleri.push(...sonuc.gruplar);
+    }
+    const sureler = [...araSureleri, ...sureYollari.filter((y) => existsSync(y)).flatMap((y) => sureleriOku(readFileSync(y, 'utf8')))];
+    if (sureler.length > 0) {
+      writeFileSync(dosyaSureYolu, dosyaSureMetni(sureler));
+      yaz(`Test dosyalarının süreleri: ${DOSYA_SURE_DOSYASI}`);
+      agirTestSatirlari(sureler, tumDosyalar, (d) => readFileSync(join(agac, d), 'utf8')).forEach(yaz);
+    }
 
     // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
     // 4237-1: yalnız tam kipte; hızlı kipte sıra denetimi CI'dadır.
@@ -711,6 +777,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       }
     }
     if (artimli && gecti) oncekiTurSatirlari(oncekiMetin, satirlar).forEach(yaz);
+    // Sonuna varan deneme kırmızı da olsa kaydı bırakmaz: yoksa kırmızı deneme yalnız düşen dosya yeşil olana dek yinelenirdi.
+    if (ara) araBitir(ara);
   } catch (hata) {
     gecti = false;
     yaz(`KIRMIZI deneme kurulamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
@@ -718,14 +786,14 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
   }
-  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar };
+  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(yarimMs > 0 ? { yarimMs } : {}), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar };
 }
 
 export const SURE_DOSYASI = 'VT-SURE.tsv';
 // Her denemenin süresi tek satır eklenir (VT-SONUC.md üzerine yazılır, süre geçmişi kaybolmasın): bitis, klasor, dakika, sonuc, kip.
 export function sureSatiri(klasor: string, s: VtSonuc): string | null {
   if (!s.baslangic || !s.bitis) return null;
-  const dk = Math.round((Date.parse(s.bitis) - Date.parse(s.baslangic)) / 6_000) / 10;
+  const dk = Math.round((Date.parse(s.bitis) - Date.parse(s.baslangic) + (s.yarimMs ?? 0)) / 6_000) / 10;
   return [s.bitis, basename(klasor), String(dk), s.gecti ? 'gecti' : 'kirmizi', s.kip ?? ''].join('\t');
 }
 

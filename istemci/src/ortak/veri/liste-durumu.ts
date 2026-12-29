@@ -18,6 +18,16 @@ export type ListeDurumuSorgusu<S extends Suzgecler, A extends string = string> =
   yon?: SiralamaYonu;
 };
 
+export interface SayfaliCevap { sayfaBoyu: number; toplam: number | null }
+export interface SayfaCubugu extends SayfaliCevap { sayfa: number; degistir: (sayfa: number) => void }
+
+// Sorgunun `placeholderData`sı: yalnız sayfa ya da sıralama değişince önceki satırlar yeni cevap gelene kadar durur, böylece basılan
+// düğme ve odağı yerinde kalır. Süzgeç değişince durmaz: başka süzgecin satırına basılmasın.
+const sayfasiz = (anahtar: readonly unknown[]) => JSON.stringify(anahtar, (ad, deger: unknown) => (['sayfa', 'sirala', 'yon'].includes(ad) ? undefined : deger));
+export const sayfaDegisirkenTut = (anahtar: readonly unknown[]) =>
+  <T>(onceki: T | undefined, sorgu: { queryKey: readonly unknown[] } | undefined): T | undefined =>
+    (sorgu !== undefined && sayfasiz(sorgu.queryKey) === sayfasiz(anahtar) ? onceki : undefined);
+
 export interface ListeDurumu<S extends Suzgecler, A extends string = string> {
   sayfa: number;
   // null: sayfa boyunu sunucu belirler, sorguya yazılmaz.
@@ -26,6 +36,9 @@ export interface ListeDurumu<S extends Suzgecler, A extends string = string> {
   suzgecler: S;
   sorgu: ListeDurumuSorgusu<S, A>;
   sayfaDegistir: (sayfa: number) => void;
+  // Sayfa çubuğunun değerleri. Sayfa numarası cevabın değil isteğin sayfasıdır; yoksa cevap gelmeden yapılan ikinci basış boşa gider.
+  // Çubuğun yüklenirken de durması için sorgu önceki cevabı tutar (`sayfaDegisirkenTut` ya da `keepPreviousData`).
+  sayfalama: (cevap: SayfaliCevap | undefined) => SayfaCubugu | undefined;
   // Yalnız `sayfaBoyuSecenekleri` içindeki değer kabul edilir; başkası programcı hatasıdır, fırlatır.
   sayfaBoyuDegistir: (sayfaBoyu: number) => void;
   // Yalnız `siralamaAlanlari` içindeki alan kabul edilir; başkası programcı hatasıdır, fırlatır.
@@ -185,6 +198,8 @@ export function useListeDurumu<S extends Suzgecler, A extends string = string>(s
   }, [adres, kurulum, parametreYaz]);
 
   const sayfaDegistir = useCallback((sayfa: number) => guncelle((d) => ({ ...d, sayfa: gecerliSayfa(sayfa) }), 'ekle'), [guncelle]);
+  const sayfalama = (cevap: SayfaliCevap | undefined): SayfaCubugu | undefined =>
+    cevap && { sayfa: durum.sayfa, sayfaBoyu: cevap.sayfaBoyu, toplam: cevap.toplam, degistir: sayfaDegistir };
   const sayfaEsitle = useCallback((uygulanan: number | undefined, istenen: number) => {
     if (uygulanan === undefined) return;
     guncelle((d) => (istenen === d.sayfa && uygulanan < istenen ? { ...d, sayfa: gecerliSayfa(uygulanan) } : d), 'degistir');
@@ -219,5 +234,5 @@ export function useListeDurumu<S extends Suzgecler, A extends string = string>(s
     return s as ListeDurumuSorgusu<S, A>;
   }, [durum]);
 
-  return { ...durum, sorgu, sayfaDegistir, sayfaBoyuDegistir, siralamaDegistir, suzgecDegistir, sayfaEsitle, sifirla, suzulu, suzgecleriTemizle };
+  return { ...durum, sorgu, sayfaDegistir, sayfalama, sayfaBoyuDegistir, siralamaDegistir, suzgecDegistir, sayfaEsitle, sifirla, suzulu, suzgecleriTemizle };
 }

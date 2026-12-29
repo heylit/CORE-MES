@@ -6,7 +6,7 @@ import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { FIRMA_TURLERI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  Adres, AdresKimligi, BenzerFirma, EllePuanTuru, FaaliyetTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
+  Adres, AdresKimligi, BenzerFirma, EllePuanTuru, FaaliyetTuru, Firma, FirmaKaydi, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
   HaritaFirmasi, KarneSinifi, LotKarari, MusteriSinifi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
@@ -70,6 +70,15 @@ export function firmaSatirlari(db: Db, s: FirmaSuzgeci, siralama: string, dilim:
     `SELECT ${SATIR} ${SUZGEC} ORDER BY ${siralama} LIMIT $8 OFFSET $9`,
     [...suzgecParametreleri(s), dilim.sinir, dilim.atla],
   );
+}
+// 5360: bütün firmalar tek okumada. Sınır aşılırsa pasifler, sonra addaki son harfler dışarıda kalır; toplam bunu söyler.
+export function firmaKayitlari(db: Db, sinir: number): Promise<(Omit<FirmaKaydi, 'kategoriler' | 'sektorler' | 'iz'> & { toplam: number })[]> {
+  return db.sorgu(
+    `SELECT f.id, f.kod, f.ad, f.tur, f.fason, f.vergi_no AS "vergiNo", f.il, f.aktif, f.logo_cari_kodu AS "logoCariKodu", f.logo_kayit_no AS "logoKayitNo",
+            f.telefon, f.e_posta AS "ePosta", f.musteri_sinifi AS "musteriSinifi",
+            ARRAY(SELECT g.kod::text FROM musteri_tedarikci_kod_gecmisi g WHERE g.firma_id = f.id ORDER BY g.birakildi DESC, g.id DESC) AS "eskiKodlar",
+            (count(*) OVER ())::int AS toplam
+       FROM musteri_tedarikci_firma f ORDER BY f.aktif DESC, f.ad COLLATE public.tr, f.id LIMIT $1`, [sinir]);
 }
 export function firmaIzleri(
   db: Db, idler: readonly number[],
@@ -248,6 +257,13 @@ export function firmaSektorleri(db: Db, firmaId: number): Promise<{ kod: string;
     `SELECT s.kod, s.ad, s.aktif FROM musteri_tedarikci_firma_sektoru x JOIN musteri_tedarikci_sektor s ON s.kod = x.sektor_kodu
       WHERE x.firma_id = $1 ORDER BY s.sira, s.kod`,
     [firmaId],
+  );
+}
+export function firmalarinSektorleri(db: Db, idler: readonly number[]): Promise<{ firmaId: number; kod: string; ad: string }[]> {
+  return db.sorgu(
+    `SELECT x.firma_id AS "firmaId", s.kod, s.ad FROM musteri_tedarikci_firma_sektoru x JOIN musteri_tedarikci_sektor s ON s.kod = x.sektor_kodu
+      WHERE x.firma_id = ANY($1::int[]) ORDER BY x.firma_id, s.sira, s.kod`,
+    [idler],
   );
 }
 export function sektorler(db: Db): Promise<{ kod: string; ad: string; aktif: boolean }[]> {

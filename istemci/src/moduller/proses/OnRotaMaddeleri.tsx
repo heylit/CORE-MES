@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, KayitHatasi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
+import { api, eskiSurumHatasiMi, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -141,8 +142,10 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const sorgu = useQuery({ queryKey: anahtarlar.onRotaMaddeleri(id), queryFn: () => api.get<OnRotaMaddeleriCevabi>(`/proses/on-rotalar/${String(id)}/maddeler`) });
-  const sunucu = useMemo(() => (sorgu.data?.maddeler ?? []).map((m) => taslaktan(m, `s${String(m.maddeNo)}`)), [sorgu.data]);
   const [liste, listeYaz] = useState<MaddeTaslagi[] | null>(null);
+  const { kayit: veri, yeni } = useAcilisParcasi(sorgu.data, (v) => v?.maddeler, liste !== null);
+  const [cakisma, hataYaz] = useState<string | null>(null);
+  const sunucu = useMemo(() => (veri?.maddeler ?? []).map((m) => taslaktan(m, `s${String(m.maddeNo)}`)), [veri]);
   const [duzenleme, duzenlemeYaz] = useState<Duzenleme | null>(null);
   const [form, formYaz] = useState<string | null>(null);
   const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
@@ -182,12 +185,14 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
     csvIndir(`${tanim} eBOM maddeleri`, sutunlar.map((s) => s.baslik),
       gorunen.map((t) => sutunlar.map((s) => { const v = t[s.anahtar].trim(); if (v === '') return null; if (s.tur === 'metin') return v; const n = sayiCoz(v); return n === null || Number.isNaN(n) ? v : n; })));
   };
+  const geriAl = () => { listeYaz(null); duzenlemeYaz(null); hataYaz(null); };
   const kaydet = async () => {
     if (hata.size > 0) { bildirim.bildir('hata', `${String(hata.size)} maddede hatalı hücre var; kırmızı hücreleri düzeltin.`); return; }
-    if (sorgu.data === undefined) return;
+    if (veri === undefined) return;
     gonderiliyorYaz(true);
+    hataYaz(null);
     try {
-      const govde: OnRotaMaddeleriKaydetGovdesi = { surum: sorgu.data.surum, maddeler: gorunen.map(govdeye) };
+      const govde: OnRotaMaddeleriKaydetGovdesi = { surum: veri.surum, maddeler: gorunen.map(govdeye) };
       await tekrarKorumaliGonder((d) => api.post<OnRotaYazmaCevabi>(`/proses/on-rotalar/${String(id)}/maddeler/kaydet`, govde,
         { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }), { istekKimligi });
       istekKimligiYaz(yeniIstekKimligi());
@@ -195,7 +200,8 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
       listeYaz(null);
       bildirim.bildir('tamam', `${tanim} eBOM maddeleri kaydedildi.`);
     } catch (e) {
-      bildirim.bildir('hata', hataIletisi(e, 'Maddeler kaydedilemedi.'));
+      if (eskiSurumHatasiMi(e)) { hataYaz(hataIletisi(e, 'Maddeler kaydedilemedi.')); void istemci.invalidateQueries({ queryKey: anahtarlar.onRotalar() }); }
+      else bildirim.bildir('hata', hataIletisi(e, 'Maddeler kaydedilemedi.'));
     } finally {
       gonderiliyorYaz(false);
     }
@@ -253,7 +259,7 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
         )}
         <div className="tc-proses-nc-eylem">
           <Dugme simge="download" disabled={gorunen.length === 0} onClick={excelIndir}>Excel'e indir</Dugme>
-          {yazar && kirli && <Dugme simge="x" onClick={() => { listeYaz(null); duzenlemeYaz(null); }}>Değişiklikleri geri al</Dugme>}
+          {yazar && kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
           {yazar && (
             <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
               {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
@@ -261,6 +267,7 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
           )}
         </div>
       </div>
+      <KayitHatasi ileti={cakisma} yenile={yeni ? geriAl : undefined} yazilanDurur />
       {aktarildi && <p className="tc-proses-not">Rotaya aktarılmış ön rotanın maddeleri değişmez.</p>}
       {yazar && <p className="tc-proses-om-ipucu" data-genis="">Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Sütun kenarı sürüklenince genişler.</p>}
       {yazar && <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin.</p>}

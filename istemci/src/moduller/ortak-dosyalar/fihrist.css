@@ -1,0 +1,76 @@
+/* Fihrist: ortak tablo içinde girintili ağaç; ölçüler yalnız tasarım değişkenlerinden. */
+.tc-of .tc-of-ara { inline-size: min(100%, var(--cekmece-genis)); }
+.tc-of-ozet { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-of-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding-block-end: var(--b-2); border-block-end: 1px solid var(--edge); }
+.tc-of-katla { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-inline-start: auto; }
+.tc-of-not { margin: 0; padding-block-start: var(--b-2); }
+.tc-of-kap { padding: 0; }
+.tc-of-hazir .tc-od-hazir-menu { flex-flow: row wrap; }
+
+.tc-of-tablo { container: tc-of-tablo / inline-size; min-inline-size: 0; }
+.tc-of .tc-of-tablo .tc-tablo td { padding-block: var(--b-1); }
+/* Ad sütunu kalan yeri alır ve uzun adı alt satıra indirir: işlem sütunu her ende ekranda kalır. */
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo { inline-size: 100%; }
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td:first-child { max-inline-size: none; white-space: normal; }
+.tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td:first-child .tc-tablo-sinir { max-inline-size: none; }
+.tc-of tr[data-tur] td { cursor: pointer; }
+.tc-of-girinti { display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; }
+.tc-of-girinti[data-derinlik="1"] { padding-inline-start: var(--b-5); }
+.tc-of-girinti[data-derinlik="2"] { padding-inline-start: calc(2 * var(--b-5)); }
+.tc-of-girinti[data-derinlik="3"] { padding-inline-start: calc(3 * var(--b-5)); }
+.tc-of-girinti[data-derinlik="4"] { padding-inline-start: calc(4 * var(--b-5)); }
+.tc-of-girinti[data-derinlik="5"] { padding-inline-start: calc(5 * var(--b-5)); }
+/* Klasör satırındaki açma düğmesinin yeri: dosya ve "daha" satırı klasör adıyla hizalanır. */
+.tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: calc(var(--dokunma-yogun) + var(--b-2)); }
+.tc-of-ad { display: inline-flex; align-items: center; gap: var(--b-2); min-inline-size: 0; flex: 1; }
+.tc-of-klasor > .tc-simge { color: var(--hazard-ink); flex: none; }
+.tc-of-metin { display: grid; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.tc-of-klasor .tc-of-metin > span { font-weight: 600; }
+.tc-of-metin small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+.tc-of-daha { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--bp); font-weight: 600; }
+.tc-of-yol { display: block; max-inline-size: var(--acilir-encok); white-space: normal; color: var(--muted); font-size: var(--yazi-s); }
+.tc-of mark { background: color-mix(in srgb, var(--hazard) 45%, transparent); color: inherit; border-radius: var(--yari-1); }
+.tc-of-is { display: inline-flex; justify-content: flex-end; }
+.tc-of-git { min-inline-size: var(--dokunma); min-block-size: var(--dokunma-yogun); padding: 0 var(--b-2); color: var(--bp); font-size: var(--yazi-s); font-weight: 400; }
+.tc-of-kisa { display: none; }
+.tc-of-icerik { white-space: nowrap; }
+
+/* Dar kapta önce Yükleyen düşer, panel açıkken Son yükleme de: ikisi de panelde yazılıdır. */
+@container tc-of-tablo (max-width: 1079px) { .tc-of-tablo[data-gor="liste"] [data-sutun="yukleyen"] { display: none; } }
+@container tc-of-tablo (max-width: 859px) { .tc-of-tablo [data-sutun="yukleyen"] { display: none; } }
+.tc-of-kap:has(> .tc-od-panel) .tc-of-tablo :is([data-sutun="son"], [data-sutun="yukleyen"]) { display: none; }
+/* Dar listede klasör yolu telefondaki gibi adın altına iner; kendi sütununda satırı uzatırdı. */
+.tc-of-tablo[data-gor="liste"] .tc-of-metin > small { display: none; }
+@container tc-of-tablo (max-width: 899px) {
+  .tc-of-tablo[data-gor="liste"] [data-sutun="klasor"] { display: none; }
+  .tc-of-tablo[data-gor="liste"] .tc-of-metin > small { display: inline; }
+}
+/* Dar tabloda "Klasöre git" ve klasörün içeriği kısalır; içeriğin tamamı ipucundadır. */
+@container tc-of-tablo (max-width: 699px) {
+  .tc-of-uzun { display: none; }
+  .tc-of-kisa { display: inline; }
+}
+/* Dar tabloda ve telefonda girinti kısalır: derin klasörde de ada yer kalır. */
+@container tc-of-tablo (max-width: 699px) {
+  .tc-of-girinti[data-derinlik="1"] { padding-inline-start: var(--b-3); }
+  .tc-of-girinti[data-derinlik="2"] { padding-inline-start: calc(2 * var(--b-3)); }
+  .tc-of-girinti:is([data-derinlik="3"], [data-derinlik="4"], [data-derinlik="5"]) { padding-inline-start: calc(3 * var(--b-3)); }
+  .tc-of tr[data-tur]:not([data-tur~="klasor"]) .tc-of-girinti { margin-inline-start: var(--b-4); }
+}
+
+/* Yan panel ekrana sığar ve kendi içinde kayar; düğmeleri, panelin altı ekranın altındayken de görünür alanda yapışık kalır. */
+.tc-of .tc-od-panel .tc-kart { display: flex; flex-direction: column; max-block-size: calc(100dvh - var(--ust-cubuk) * 3); }
+.tc-of .tc-od-panel-ic { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; }
+/* Alçak ekranda ön izleme kısalır: altındaki klasör yolu görünür, devamı olduğu anlaşılır. */
+.tc-of .tc-od-panel-ic iframe { block-size: min(var(--pencere-genis), calc(100dvh - var(--ust-cubuk) * 8)); }
+.tc-of .tc-od-panel .tc-od-arac { position: sticky; inset-block-end: 0; border-block-start: 1px solid var(--edge); background: var(--panel-solid); }
+
+@media (max-width: 767px) {
+  .tc-of .tc-od-bas { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
+  .tc-of .tc-od-bas > h1, .tc-of .tc-od-bas > .tc-of-ozet { grid-column: 1 / -1; }
+  .tc-of .tc-of-ara { margin-inline-start: 0; inline-size: 100%; }
+  .tc-of-katla { flex-wrap: nowrap; margin-inline-start: 0; }
+  .tc-of-katla .tc-simge { display: none; }
+  .tc-of-is { margin-inline-start: auto; flex: none; }
+  .tc-of .tc-of-tablo .tc-tablo-kap[data-kaydir] .tc-tablo td { position: static; max-inline-size: none; white-space: normal; border-inline-end: 0; }
+}

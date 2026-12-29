@@ -4,7 +4,7 @@ import { malzemeKartiIzleri as finansKartIzleri } from '../moduller/finans/disar
 import { malzemeKartiIzleri as istasyonKartIzleri } from '../moduller/istasyonlar/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
-import { logoAcilisCozucusu, logoAynaOzetiCozucusu, logoCanliAramaCozucusu, logoBirimSetiCozucusu, logoEslemeYaziciCozucusu, logoKartAynasiCozucusu, logoKodCozucusu, logoTmiKodCozucusu, rotaRevizyonlariCozucusu, kartIzleriCozucusu, kartKullanimiCozucusu, kartOnayiDinleyicisi, logoKartiHazirDinleyicisi } from '../moduller/malzemeler/disari.ts';
+import { logoAcilisCozucusu, logoAynaOzetiCozucusu, logoCanliAramaCozucusu, logoBirimSetiCozucusu, logoEslemeYaziciCozucusu, logoKartAynasiCozucusu, logoKodCozucusu, logoKodKontroluCozucusu, logoTmiKodCozucusu, rotaRevizyonlariCozucusu, kartIzleriCozucusu, kartKullanimiCozucusu, kartOnayiDinleyicisi, logoKartiHazirDinleyicisi } from '../moduller/malzemeler/disari.ts';
 import type { KartKullanimiOkuyucusu } from '../moduller/malzemeler/disari.ts';
 import { malzemeKartiIzleri as markalamaKartIzleri } from '../moduller/markalama/disari.ts';
 import { malzemeKartiIzleri as planKartIzleri } from '../moduller/plan/disari.ts';
@@ -64,6 +64,7 @@ export function malzemelerBaglari(): Bag[] {
     bag('logo malzeme aynası -> malzemeler Logo\'dan gelenler', logoKartAynasiCozucusu, logo.logodakiMalzemeKartlari),
     bag('logo canlı malzeme araması -> malzemeler seçici (4463)', logoCanliAramaCozucusu, logo.logodaMalzemeAra),
     bag('logo gönderim izi -> malzemeler Logo\'da pasife alma', logoAcilisCozucusu, logo.logodaTmiActi),
+    bag('logo malzeme kodları -> malzemeler toplu ekleme (5370)', logoKodKontroluCozucusu, logo.logodakiMalzemeKodlari),
     bag('logo ayna özeti -> malzemeler Logo geçişi', logoAynaOzetiCozucusu, logo.logodakiMalzemeOzeti),
     bag('logo kod eşlemesi -> malzemeler Logo\'dan alma', logoEslemeYaziciCozucusu, logo.malzemeEslemesiYaz),
     bag('Logo kartı hazır -> bekleyen Logo belgeleri (4763)', logoKartiHazirDinleyicisi, logo.kartHazir),

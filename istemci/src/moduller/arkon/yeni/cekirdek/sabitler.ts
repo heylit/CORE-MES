@@ -1,5 +1,6 @@
 import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { HAZIRLIK_DURDU } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import type { Perm, PermMatrix, Policy, Reason, Role, ScrapReason } from './tipler.ts';
 
 // Arkon'un sabit listeleri (arkon/web/src/app temel.ts, ortak-ayarlar.ts). Değerler kayıtlara yazılan kodlardır; değişmez.
@@ -14,6 +15,10 @@ export const IS_DURUMLARI: Readonly<Record<IsDurumu, { etiket: string; durum: Ma
   stopped: { etiket: 'Durduruldu', durum: 'durdu' },
   done: { etiket: 'Tamamlandı', durum: 'bitti' },
 };
+
+// Ekrandaki hâlin adı ve rengi. Hazırlık duruşu ayrı bir iş durumu değildir: iş hazırlıktadır, yalnız gösterimi ayrılır.
+export const durumAdi = (s: string): string => (s === HAZIRLIK_DURDU ? 'Hazırlık durdu' : IS_DURUMLARI[s as IsDurumu]?.etiket ?? s);
+export const durumRengi = (s: string): MakineDurumu => (s === HAZIRLIK_DURDU ? 'durdu' : IS_DURUMLARI[s as IsDurumu]?.durum ?? 'sirada');
 
 export const ROLLER: readonly (readonly [Role, string])[] = [
   ['admin', 'Yönetici'], ['plan', 'Üretim planlama'], ['prep', 'Proses / hazırlık'], ['quality', 'Kalite kontrol'], ['lead', 'Vardiya amiri'],

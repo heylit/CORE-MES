@@ -34,6 +34,11 @@ describe('4964 toplu yetkinlik', () => {
     });
   });
 
+  it('birden çok istasyonda kişi bir kez sayılır ve bir kez yazılır', () => {
+    const t = topluIstasyon({ konu: '2 istasyon', satir: false, kisiler: KISILER, istasyonlar: [istasyon(1), istasyon(2)], makineler: MAKINELER, yetkinlikler: YETKINLIKLER, yetkin: true });
+    expect([t.soru, t.kimler, t.govde.degisiklikler?.length]).toEqual(['2 istasyon: 2 kişiye yetkinlik verilsin mi?', 'Deneme Kalfa, Deneme Yeni', 3]);
+  });
+
   it('satır kutusu kişinin istasyonlarını sayar', () => {
     const t = topluIstasyon({ konu: 'Deneme Kalfa', satir: true, kisiler: [KISILER[1]!], istasyonlar: [istasyon(1), istasyon(2)], makineler: [], yetkinlikler: YETKINLIKLER, yetkin: true });
     expect([t.soru, t.kimler]).toEqual(['Deneme Kalfa: 1 istasyonda yetkinlik verilsin mi?', 'T-02 Deneme']);

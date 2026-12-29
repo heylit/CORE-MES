@@ -76,7 +76,7 @@ describe('SmartES Geçiş (3760)', () => {
     expect(within(kapali).getByText('SmartES')).toBeTruthy();
     expect(within(kapali).getByText('Terminal')).toBeTruthy();
     expect(within(kapali).getByText('aktarım kapalı')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Aktarımı aç/ }).getAttribute('href')).toBe('/ayarlar?sekme=baglanti');
+    expect(screen.getByRole('link', { name: /Aktarımı aç/ }).getAttribute('href')).toBe('/ayarlar?bolum=smartes&konu=smartes-genel');
     cleanup();
     ac(IZLEYICI, { ...GECIS, aktarimAcik: false });
     expect(await screen.findByText('↳ ORN-MAK-T01')).toBeTruthy();

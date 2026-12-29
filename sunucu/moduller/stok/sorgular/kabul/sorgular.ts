@@ -5,6 +5,9 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru } from '#paylasilan/sozlesme/stok.ts';
 import { MAL_KABUL_BELGE_TURLERI } from '#paylasilan/sozlesme/stok.ts';
 import type { MalKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
+import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
+import { GKK_ISTEYEN_GIRIS_TURLERI, YENIDEN_GIRIS_GUN, type DonenHareketi, type DonusYeri, type GirilenSatir, type KalkanSatir, type YururluktekiGiris } from '../../kurallar.ts';
+import { GKK_SATIRI } from '../malzeme/sorgular.ts';
 import { S, icinde } from '../ortak/sorgular.ts';
 
 // ---- Mal kabulü yapılanlar (2890): satır düzeyi liste ve lotların bugünkü bakiyeleri -----------------------------------------
@@ -160,3 +163,61 @@ export function fasonIsiKabulleri(db: Db, isEmriIdleri: readonly number[]): Prom
        FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul b ON b.id = s.mal_kabul_id
       WHERE s.fason_is_emri_id = ANY($1::int[]) ORDER BY 1, 2`, [[...isEmriIdleri]]);
 }
+// Lotun (lotsuzda kartın) depodaki parçasının hâl geçmişi, kabul yerinden bakınca (DonenHal). Uç firmada, stok dışında ya da başka lottaysa null'dur;
+// kalitesi yazılmamış uç serbesttir. Yalnız girdiği hâlden başkasına dokunan hareketler döner.
+export const depodakiHalGecmisi = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number; girdigi: KaliteDurumu }): Promise<DonenHareketi[]> => {
+  const uc = (konum: string, tur: string, parti: string, kalite: string): string => `CASE WHEN ${tur} <> 'fason' AND ${parti} IS NOT DISTINCT FROM $2::bigint THEN
+                CASE WHEN COALESCE(${kalite}, 'serbest') = $4 AND ${tur} = 'karantina' AND ${konum} <> $3 THEN 'karantinada' ELSE COALESCE(${kalite}, 'serbest') END END`;
+  return db.sorgu(
+    `SELECT u.id, u.miktar, u.kaynak, u.hedef FROM (
+       SELECT h.id, h.miktar::text AS miktar,
+              ${uc('h.kaynak_konum_id', 'kk.tur', 'h.parti_id', 'h.kaynak_kalite_durumu')} AS kaynak,
+              ${uc('h.hedef_konum_id', 'hk.tur', 'COALESCE(h.hedef_parti_id, h.parti_id)', 'h.hedef_kalite_durumu')} AS hedef
+         FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+        WHERE h.malzeme_id = $1 AND CASE WHEN $2::bigint IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = $2 OR h.hedef_parti_id = $2 END) u
+      WHERE u.kaynak <> $4 OR u.hedef <> $4 ORDER BY u.id`, [x.malzemeId, x.partiId, x.konumId, x.girdigi]);
+};
+// Kabul yerinde ve karantinada lotun statüsüz satırları, kilitli; önce kabul yeri. Yoldaki teslime ayrılan ayrı döner.
+export const donusYerleri = (db: Db, x: { malzemeId: number; partiId: number | null; konumId: number }): Promise<DonusYeri[]> =>
+  db.sorgu(
+    `SELECT b.konum_id AS "konumId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar, y.yolda::text AS yolda
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+       CROSS JOIN LATERAL (SELECT LEAST(b.miktar, COALESCE(sum(t.miktar), 0)) AS yolda FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id
+         AND t.malzeme_id = b.malzeme_id AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NULL AND t.kalite_durumu = b.kalite_durumu) y
+      WHERE b.malzeme_id = $1 AND b.parti_id IS NOT DISTINCT FROM $2 AND b.statu_id IS NULL AND b.miktar > 0 AND (b.konum_id = $3 OR k.tur = 'karantina')
+      ORDER BY b.konum_id <> $3, b.id FOR UPDATE OF b`, [x.malzemeId, x.partiId, x.konumId]);
+// ---- Yeniden girilen kabul (yeniden-giris.ts): satın alma ya da "diğer" kabulünün stok satırları; fason dönüşü, iade ve başlangıç stoğu değil --------------
+const TESIS_GUNU = `(m.zaman AT TIME ZONE '${TESIS_SAAT_DILIMI}')::date`;
+const KABUL_KIMLIGI = `s.malzeme_id AS "malzemeId", s.parti_id AS "partiId", m.irsaliye_no AS "irsaliyeNo", s.siparis_satir_id AS "siparisSatirId",
+      p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo"`;
+const ALIM_SATIRI = `m.tur IN (${GKK_ISTEYEN_GIRIS_TURLERI.map((t) => `'${t}'`).join(', ')}) AND s.fason_cikis_hareket_id IS NULL AND s.fason_is_emri_id IS NULL`;
+// Düzeltmede aynı lota yeniden yazılan satır ne kalkmıştır ne yeni girmiştir: karar lotta durur, kabulü düzeltme belgesindedir.
+const LOTU_YAZILMIS = (belge: string): string => `EXISTS (SELECT 1 FROM stok_mal_kabul_satiri o WHERE o.mal_kabul_id = ${belge} AND o.parti_id = s.parti_id)`;
+// ilk: kabulü kaldıran işlemin bu malzemede yazdığı ilk hareket (bir işlemin hareketleri aynı zamanı taşır); karar ondan önceki hâldir.
+export interface KalkanKabulHam extends KalkanSatir { partiId: number; konumId: number; hareketId: number; ilk: number }
+// Giriş kontrolüne gitmiş satır alınmaz: yeniden girişin kendisi ikinci kez sayılırdı.
+export const kalkanKabulSatirlari = (db: Db, malzemeIdler: readonly number[], enEskiGun: string): Promise<KalkanKabulHam[]> => db.sorgu(
+  `SELECT s.id AS "satirId", m.id AS "belgeId", m.no AS "belgeNo", d.id AS "duzeltenId", ${KABUL_KIMLIGI}, p.lot_no AS "lotNo", s.sayilan_miktar::text AS miktar,
+      s.konum_id AS "konumId", s.hareket_id AS "hareketId", g.id AS "tersId", (${TESIS_GUNU} + ${String(YENIDEN_GIRIS_GUN)})::text AS "sonGun",
+      (SELECT min(x.id) FROM stok_hareketi x WHERE x.zaman = g.zaman AND x.malzeme_id = s.malzeme_id) AS ilk
+     FROM stok_mal_kabul m JOIN stok_mal_kabul d ON d.duzeltilen_id = m.id JOIN stok_mal_kabul_satiri s ON s.mal_kabul_id = m.id
+      JOIN stok_parti p ON p.id = s.parti_id JOIN stok_hareketi g ON g.geri_alinan_id = s.hareket_id
+    WHERE m.zaman >= ($2::date - ${String(YENIDEN_GIRIS_GUN)})::timestamp AT TIME ZONE '${TESIS_SAAT_DILIMI}' AND s.malzeme_id = ANY($1::int[]) AND ${ALIM_SATIRI}
+      AND NOT ${GKK_SATIRI} AND NOT ${LOTU_YAZILMIS('d.id')}
+    ORDER BY s.id`, [[...new Set(malzemeIdler)], enEskiGun]);
+// Verilen belgeden bu yana giriş kontrolüne girmiş, yürürlükteki satırlar; yazılmakta olan belge alınmaz. Doğrudan stoğa giren parça ya gerçekten yeni maldır
+// ya da başka belgenin düzeltmesidir: kalkan parçanın yerini doldurmaz.
+export const yururluktekiKabulSatirlari = (db: Db, malzemeIdler: readonly number[], ilkBelgeId: number, haricBelgeId: number): Promise<YururluktekiGiris[]> => db.sorgu(
+  `SELECT m.id AS "belgeId", ${KABUL_KIMLIGI}, s.sayilan_miktar::text AS miktar
+     FROM stok_mal_kabul m JOIN stok_mal_kabul_satiri s ON s.mal_kabul_id = m.id LEFT JOIN stok_parti p ON p.id = s.parti_id
+    WHERE m.id >= $2 AND m.id <> $3 AND s.malzeme_id = ANY($1::int[]) AND ${ALIM_SATIRI}
+      AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) AND ${GKK_SATIRI}`, [[...new Set(malzemeIdler)], ilkBelgeId, haricBelgeId]);
+// Giriş kontrolüne gitmiş satırların kimliği; belge verilirse o belgenin (düzeltilmiş olsa da) bütün giriş kontrolü satırları.
+export interface KontroldekiGiris extends GirilenSatir { satirId: number; belgeId: number; duzeltilenId: number | null; partiId: number; hareketId: number; miktar: string }
+export const kontroldekiGirisler = (db: Db, x: { satirIdler: readonly number[] } | { belgeIdler: readonly number[] }): Promise<KontroldekiGiris[]> => db.sorgu(
+  `SELECT s.id AS "satirId", m.id AS "belgeId", m.duzeltilen_id AS "duzeltilenId", ${KABUL_KIMLIGI}, s.hareket_id AS "hareketId", s.sayilan_miktar::text AS miktar, ${TESIS_GUNU}::text AS gun
+     FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id JOIN stok_parti p ON p.id = s.parti_id
+    WHERE ${'satirIdler' in x ? 's.id' : 'm.id'} = ANY($1::int[]) AND ${ALIM_SATIRI} AND ${GKK_SATIRI} ORDER BY s.id`, [[...('satirIdler' in x ? x.satirIdler : x.belgeIdler)]]);
+// Lotların bugün duran serbest olmayan miktarı.
+export const lotlardaSerbestOlmayan = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; miktar: string }[]> => db.sorgu(
+  `SELECT parti_id AS "partiId", sum(miktar)::text AS miktar FROM stok_bakiye WHERE parti_id = ANY($1::int[]) AND kalite_durumu <> 'serbest' AND miktar > 0 GROUP BY parti_id`, [[...new Set(partiIdler)]]);

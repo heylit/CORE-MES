@@ -8,8 +8,7 @@ const TUR_ADI: Record<string, string> = {
 };
 const ONAY_ADI: Record<string, string> = { taslak: 'taslak', onayda: 'onayda', pasif: 'pasif' };
 
-// Genel aramanın (Ctrl K) malzeme kaynağı (kart #1244, 1233 sözleşmesi). Yetki okuma uçlarıyla aynı (`uclar.ts` OKUMA). Katalog
-// çerçevesinde karta doğrudan açılan adres bugün yok: sonuç katalog sayfasını açar.
+// Genel aramanın (Ctrl K) malzeme kaynağı (kart #1244, 1233 sözleşmesi). Yetki okuma uçlarıyla aynı (`uclar.ts` OKUMA).
 export const malzemeAramaKaynagi: KayitAramaKaynagi<Db> = {
   tur: 'malzeme',
   yetki: ['sayfa.malzemeler'],
@@ -18,6 +17,6 @@ export const malzemeAramaKaynagi: KayitAramaKaynagi<Db> = {
     anahtar: String(m.id),
     baslik: m.kod,
     aciklama: [m.ad, TUR_ADI[m.tur] ?? m.tur, ONAY_ADI[m.onayDurumu]].filter((p) => p !== undefined && p !== null).join(' · '),
-    yol: '/malzemeler' as const,
+    yol: `/malzemeler?kart=${encodeURIComponent(m.kimlik)}` as const,
   })),
 };

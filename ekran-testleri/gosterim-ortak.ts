@@ -10,13 +10,13 @@ const BASMA_SINIRI_MS = 10_000;
 const kacir = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const pencereler = (k: Kok): Locator => k.getByRole('dialog').filter({ visible: true });
 
-// Etiketin başı: zorunlu alanda etiketin sonunda yıldız durur.
-const alan = (k: Kok | Locator, etiket: string): Locator => k.getByLabel(new RegExp(`^\\s*${kacir(etiket)}`)).filter({ visible: true });
+// Etiketin başı ya da bütünü: zorunlu alanda etiketin sonunda yıldız durur.
+const alan = (k: Kok | Locator, etiket: string, tam = false): Locator => k.getByLabel(new RegExp(`^\\s*${kacir(etiket)}${tam ? '\\s*\\*?\\s*$' : ''}`)).filter({ visible: true });
 
 export function hedef(k: Kok, h: Hedef): Locator {
   const yer = h.pencere === true ? pencereler(k).last() : k;
   if ('secici' in h) return yer.locator(h.secici).filter({ visible: true });
-  if ('alan' in h) return alan(yer, h.alan);
+  if ('alan' in h) return alan(yer, h.alan, h.tam);
   const ad = { name: new RegExp(`^${kacir(h.dugme)}${h.tam === true ? '$' : ''}`), disabled: false };
   // Açılan menünün satırı ve sekme de düğmedir, rolleri menuitem ve tab'dır.
   return yer.getByRole('button', ad).or(yer.getByRole('menuitem', ad)).or(yer.getByRole('tab', ad)).filter({ visible: true });

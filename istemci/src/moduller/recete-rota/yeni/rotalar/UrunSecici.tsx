@@ -63,7 +63,7 @@ export function UrunSecici({ urunler, duzen, deger, sec }: {
   const kapatOdakla = () => { acikYaz(false); capa.current?.focus(); };
   return (
     <div className="tc-ksecici tc-rr1-kok">
-      <button ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label="Şemadaki ürün" aria-haspopup="listbox" aria-expanded={acik}
+      <button ref={capa} type="button" className="tc-alan-kutu tc-ksecici-dugme" aria-label="Gösterilen ürün" aria-haspopup="listbox" aria-expanded={acik}
         title={secili ? `${secili.code} ${secili.name} (değiştirmek için / tuşu)` : undefined} onClick={() => { acikYaz(!acik); }}>
         <span className="tc-ksecici-metin">{secili ? <><b>{secili.code}</b> {secili.name}</> : 'Seçiniz'}</span>
         <Simge ad="down" boyut="k" />
@@ -101,7 +101,7 @@ function UrunSecimListesi({ urunler, duzen, deger, sec }: { urunler: readonly Ma
   return (
     <>
       <div className="tc-rr1-urunsec-ust">
-        <input className="tc-alan-kutu" type="search" role="combobox" aria-label="Şemadaki ürün ara" aria-controls={kimlik} aria-expanded="true" autoFocus
+        <input className="tc-alan-kutu" type="search" role="combobox" aria-label="Gösterilen ürün ara" aria-controls={kimlik} aria-expanded="true" autoFocus
           aria-activedescendant={liste[etkin] ? `${kimlik}-${String(etkin)}` : undefined} placeholder="Kod ya da ad yazın; birden çok sözcük olur" value={ara}
           onChange={(e) => { araYaz(e.target.value); etkinYaz(0); }} onKeyDown={tus} />
         <span className="tc-rr1-seg" role="group" aria-label="Rota durumu süzgeci">
@@ -110,7 +110,7 @@ function UrunSecimListesi({ urunler, duzen, deger, sec }: { urunler: readonly Ma
           ))}
         </span>
       </div>
-      <ul id={kimlik} role="listbox" aria-label="Şemadaki ürün" className="tc-ksecici-liste">
+      <ul id={kimlik} role="listbox" aria-label="Gösterilen ürün" className="tc-ksecici-liste">
         {liste.map((s, i) => (
           <UrunSatiri key={s.m.id} s={s} kimlik={`${kimlik}-${String(i)}`} secili={s.m.id === deger} etkin={i === etkin}
             baslik={sonlar.length > 0 && i === 0 ? 'Son kullanılan' : sonlar.length > 0 && i === sonlar.length ? 'Bütün ürünler' : null}

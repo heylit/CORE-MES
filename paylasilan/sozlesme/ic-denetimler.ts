@@ -3,12 +3,14 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { soruSemasi } from './denetim-sorulari.ts';
 import { dosyaOzeti } from './dosya.ts';
+import { kademeSemasi } from './denetim-plani.ts';
 
 // İç denetimin yürütülmesi (4881 D2b): planlanır, başlar (yayındaki sorulara bağlanır), soru soru cevaplanır, biter ya da iptal edilir.
 
 export const IC_DENETIM_DURUMLARI = ['planli', 'suruyor', 'bitti', 'iptal'] as const;
 export const CEVAP_SONUCLARI = ['uygun', 'uygun_degil', 'gozlem', 'bakilmadi'] as const;
 export const BULGU_SEVIYELERI = ['minor', 'major'] as const;
+export const DOF_BAGI_DURUMLARI = ['acik', 'kapali', 'silinmis'] as const;
 export const AZAMI_GORULEN = 2000;
 export const AZAMI_NEDEN = 500;
 export const AZAMI_CEVAP_FOTOGRAFI = 10;
@@ -75,7 +77,7 @@ export const icDenetimlerCevabi = z.object({
   // Yalnız kullanılan ve yayında sürümü olan listeler.
   listeler: z.array(z.object({ id: z.number().int(), ad: z.string(), departmanNo: z.number().int().nullable() })),
   // Denetim'e yazabilen etkin kişiler; departmanı bilinmeyen kişide null.
-  denetciler: z.array(kisi.extend({ departmanNo: z.number().int().nullable() })),
+  denetciler: z.array(kisi.extend({ departmanNo: z.number().int().nullable(), kademe: kademeSemasi.nullable() })),
 });
 export const icDenetimCevabi = icDenetimSatiri.extend({
   bitiren: kisi.nullable(),
@@ -91,6 +93,8 @@ export const icDenetimCevabi = icDenetimSatiri.extend({
       sorumlu: kisi.nullable(),
       takipTarihi: tarihSemasi.nullable(),
       seviye: z.enum(BULGU_SEVIYELERI).nullable(),
+      // Bulgunun Kalite Merkezi'ndeki DÖF'ü; bu bağdan önce bitmiş denetimde ve biten kadar null. Kimlik yalnız Kalite kaydını görebilene gelir.
+      dof: z.object({ durum: z.enum(DOF_BAGI_DURUMLARI), no: z.string().nullable(), kimlik: z.string().nullable() }).nullable(),
       cevaplayan: kisi,
       zaman: zamanSemasi,
       surum: surumSemasi,

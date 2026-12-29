@@ -15,6 +15,7 @@ import { talepAra } from './arama/sorgular.ts';
 import { hatirlatmaTalepleriOku, menuSayilari, talepOnayiEkle } from './sorgular.ts';
 import { emirTedarikDurumlari, onayliTalepGelisleri, talepLogoSonucu, terminDinle } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 5124: talep onayını kaldırma, bütün alanları düzenleme ve yeniden onay. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır.
 const PAROLA = 'dogru-parola-1';
@@ -63,7 +64,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
   interface GelenKalem { id?: string | null; malzemeNo?: number | null; ad?: string; birim?: string; miktar?: string; aciklama?: string; uygulananMalzemeNo?: number | null; uretimEmriId?: number | null; ihtiyacTarihi?: string | null; kabul?: object }
   const yeniKalem = (malzemeNo: number, miktar: string, ek: GelenKalem = {}) => ({ malzemeNo, ad: '', birim: '', miktar, aciklama: '', ...ek });
   const hizliAc = async (kalemler: object[] = [yeniKalem(kart.a, '10'), yeniKalem(kart.b, '4')], ek: object = {}, kim = 'talep') => {
-    const r = await istek(kim, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-12-20', aciklama: 'ORN not', uretimEmriId: null, kalemler, ...ek });
+    const r = await istek(kim, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-12-20', aciklama: 'ORN not', uretimEmriId: null, kalemler, ...ek });
     return tamam<Talebim>(r).id;
   };
   const oku = async (id: string): Promise<Talep> => (tamam<{ talepler: Talep[] }>(await istek('yonetici', 'GET', '/satin-alma-acilis'))).talepler.find((x) => x.id === id)!;
@@ -128,6 +129,8 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onay_kaldirma');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
+    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.yonetici = await giris('yonetici');
@@ -171,12 +174,12 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.deepEqual([s.statu, s.duzenlenebilir, s.talepOnayiReddi, s.onayiKaldirildi?.gerekce, s.onayiKaldirildi?.kisiAdi, s.onayiKaldirildi?.kaydedildi],
       ['onayi_kaldirildi', true, null, 'ORN ölçü yanlış', 'Deneme satinalma', false]);
     const r = tamam<Talebim>(await duzenle('satinalma', id, { 0: { malzemeNo: kart.b, miktar: '7', aciklama: 'ORN yeni', ihtiyacTarihi: '2026-12-28' }, 1: null }, {
-      baslik: 'ORN yeni başlık', birim: null, talepEdenKisiId: kisi.baska, oncelik: 'acil', ihtiyacTarihi: '2026-12-29', uretimEmriId: e, aciklama: 'ORN yeni not', kategori: 'ORN kategori',
+      baslik: 'ORN yeni başlık', birim: null, talepEdenKisiId: kisi.baska, oncelik: 'acil', ihtiyacTarihi: '2026-12-29', uretimEmriId: e, projeId: null, aciklama: 'ORN yeni not', kategori: 'Sarf',
     }, [{ id: null, ...yeniKalem(kart.a, '3') }, { id: null, malzemeNo: null, ad: 'ORN eldiven', birim: 'çift', miktar: '2', aciklama: '' }]));
     assert.equal(r.onayiKaldirildi?.kaydedildi, true);
     const t = await oku(id);
     assert.deepEqual([t.baslik, t.talepEdenKisiId, t.oncelik, t.ihtiyacTarihi, t.uretimEmriId, t.notlar, t.kategori],
-      ['ORN yeni başlık', kisi.baska, 'acil', '2026-12-28', e, 'ORN yeni not', 'ORN kategori']);
+      ['ORN yeni başlık', kisi.baska, 'acil', '2026-12-28', e, 'ORN yeni not', 'Sarf']);
     assert.deepEqual(t.kalemler.map((x) => [x.ad, x.miktar, x.birim, x.ozellik]), [['ORN çubuk 30', '7', 'adet', 'ORN yeni'], ['ORN çubuk 20', '3', 'adet', ''], ['ORN eldiven', '2', 'çift', '']]);
     assert.deepEqual((await satir('yonetici', id)).kalemler.map((x) => x.ihtiyacTarihi), ['2026-12-28', '2026-12-29', '2026-12-29']);
     // Başka ekranlar ve geçmiş de kaldırmayı yazar; gerekçeyi satın alma ve sahibi okur.
@@ -297,6 +300,46 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     tamam(await kaldir(id));
     tamam(await duzenle('satinalma', id, { 1: { miktar: '5' } }, { gonder: true }));
     assert.equal(tamam<Talep>(await karar('mudur', id)).durum, 'degerlendirme');
+  });
+
+  test('5047 onaylayan: talepte yalnız yürürlükteki onay; bekleyen, reddedilen ve onayı kaldırılan talepte ad yok, yeniden onayda sonuncu; vekalet yazar', async () => {
+    const onaylayan = async (kim = 'satinalma') => { const x = await satir(kim, id); return [x.statu, ...(x.onaylar ?? []).map((o) => o.ad)]; };
+    const id = await hizliAc();
+    assert.deepEqual(await onaylayan(), ['onay_bekliyor']);
+    tamam(await karar('mudur', id));
+    assert.deepEqual(await onaylayan(), ['satin_almada', 'Deneme mudur']);
+    const [o] = (await satir('talep', id)).onaylar!;
+    assert.deepEqual({ ...o, zaman: null }, { ad: 'Deneme mudur', zaman: null, vekaleten: null, ne: null }, 'talebin sahibi de görür; not ve gerekçe gelmez');
+    tamam(await kaldir(id));
+    assert.deepEqual(await onaylayan(), ['onayi_kaldirildi']);
+    tamam(await duzenle('satinalma', id, { 1: { miktar: '5' } }));
+    assert.deepEqual(await onaylayan(), ['onayi_kaldirildi']);
+    tamam(await komut('satinalma', id, 'onaya-gonder'));
+    assert.deepEqual(await onaylayan(), ['onay_bekliyor']);
+    tamam(await istek('mudur2', 'POST', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'ret', notlar: 'ORN ret', surum: await surum(id) }));
+    assert.deepEqual((await onaylayan()).slice(1), []);
+    tamam(await komut('satinalma', id, 'onaya-gonder'));
+    tamam(await karar('vekil', id));
+    const son = (await satir('satinalma', id)).onaylar!;
+    assert.deepEqual(son.map((x) => [x.ad, x.vekaleten]), [['Deneme vekil', 'Deneme mudur']]);
+  });
+
+  test('5047 onaylayan: siparişte onay bugünkü karara aittir; düzenlemeye açılıp yeniden kurulan kararda önceki onay görünmez', async () => {
+    const { id, k1, k2, a } = await teklifli();
+    const onaylar = async () => (await oku(id)).siparisOnaylari!.map((x) => [x.teklifId, ...x.onaylar.map((o) => o.ad)]);
+    assert.deepEqual(await onaylar(), []);
+    await kararla(id, a, false);
+    assert.deepEqual(await onaylar(), [], 'seçim onay bekliyor');
+    await kaydet('mudur', await oku(id), { onaylar: [...(await oku(id)).onaylar, { ...onayKaydi, id: randomUUID() }] });
+    assert.deepEqual(await onaylar(), [[a, 'Deneme mudur']], 'onaylanmış, siparişi verilmemiş');
+    const verilen = tamam<Talep>(await komut('satinalma', id, 'siparis-ver', siparisGovdesi(a, [[k1, '10'], [k2, '4']])));
+    assert.deepEqual(verilen.siparisOnaylari!.map((x) => x.onaylar.map((o) => o.ad)), [['Deneme mudur']], 'yazma cevabı da taşır, liste yeniden yüklenmeden doğrudur');
+    tamam(await istek('satinalma', 'POST', `/satin-alma-talepleri/${id}/duzenlemeye-ac`, { gerekce: 'ORN düzelt', surum: await surum(id) }));
+    await kararla(id, a, false);
+    assert.deepEqual(await onaylar(), [], 'son kayıt onay olsa da yeni kararın onayı değildir');
+    tamam(await kaydet('mudur2', await oku(id), { onaylar: [...(await oku(id)).onaylar, { ...onayKaydi, id: randomUUID() }] }));
+    assert.deepEqual(await onaylar(), [[a, 'Deneme mudur2']]);
+    assert.equal((await satir('talep', id) as { siparisOnaylari?: unknown }).siparisOnaylari, undefined);
   });
 
   test('T6: kaldırma yalnız kendi yetkisiyle; sahibi, vekil ve yetkisiz kaldıramaz, tuş gelmez', async () => {
@@ -643,7 +686,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     const isEmriId = (await sahip().tek<{ id: number }>(
       "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, fason_firma_id, termin_gun) VALUES ($1, 1, 30, $2, 'ORN fason', $3, 4) RETURNING id", [emirId, tipId, firmaA]))!.id;
     const fason = { malzemeNo: null, ad: 'ORN ısıl işlem', birim: 'adet', miktar: '12', aciklama: '', isEmriId, uygulananMalzemeNo: kart.a };
-    const ac = () => istek('yonetici', 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur: 'fason', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emirId, kalemler: [fason] });
+    const ac = () => istek('yonetici', 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), tur: 'fason', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emirId, kalemler: [fason] });
     const id = tamam<Talebim>(await ac()).id;
     tamam(await karar('mudur', id));
     tamam(await kaldir(id));

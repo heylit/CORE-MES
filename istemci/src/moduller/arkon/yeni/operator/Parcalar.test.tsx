@@ -1,39 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { SIMGELER } from '../../../../ortak/tasarim/simgeler.ts';
 import { bosIs } from './kurallar.ts';
-import { DurumDugmeleri, GorevKarti, IsKuyrugu, IsAlanlari, IsOzeti, Konfeti, NumuneSeridi, SayacKadrani, type CevrimOlcer } from './Parcalar.tsx';
+import { DurumDugmeleri, GorevKarti, IsKuyrugu, IsAlanlari, IsOzeti, Konfeti, NumuneSeridi, durumAdi } from './Parcalar.tsx';
 import { YerelAdimlar } from './Adimlar.tsx';
 import type { Gorev } from './tipler.ts';
 
-// Eski kadranın dönen çevrim ışığı ve iş bitince konfeti (283.19 geri getirme).
 
 afterEach(() => { cleanup(); });
 
-const olcer = (gecen: number): CevrimOlcer => ({ gecen: () => gecen, son: () => 0, sayac: () => 0, sureler: () => [] });
 const is = (ek: Partial<ReturnType<typeof bosIs>>) => ({ ...bosIs({ l: 'Deneme' }), target: 10, good: 2, cycle: 30, ...ek });
-
-describe('Sayaç kadranı çevrim ışığı', () => {
-  it('çalışan işte döner, çevrim süresi değişkenle verilir', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(5000)} />);
-    expect(container.querySelector('.tc-ay1-kadran')?.hasAttribute('data-calisiyor')).toBe(true);
-    const yay = container.querySelector<SVGElement>('.tc-ay1-cevrim-yay');
-    expect(yay?.style.getPropertyValue('--tc-ay1-cevrim-sure')).toBe('30s');
-    expect(yay?.style.getPropertyValue('--tc-ay1-cevrim-baslangic')).toBe('-5s');
-    expect(yay?.hasAttribute('data-gec')).toBe(false);
-  });
-  it('süre aşılınca gecikme işareti alır; duraklayınca dönmez', () => {
-    const gec = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(40000)} />);
-    expect(gec.container.querySelector('.tc-ay1-cevrim-yay')?.hasAttribute('data-gec')).toBe(true);
-    cleanup();
-    const dur = render(<SayacKadrani is={is({ state: 'paused' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(5000)} />);
-    expect(dur.container.querySelector('.tc-ay1-kadran')?.hasAttribute('data-calisiyor')).toBe(false);
-  });
-  it('çevrim süresi yoksa ışık çizilmez', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running', cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-cevrim')).toBeNull();
-  });
-});
 
 describe('Konfeti', () => {
   it('70 parça, her biri kendi yeri ve süresiyle sayfanın üstüne düşer', () => {
@@ -45,26 +20,8 @@ describe('Konfeti', () => {
   });
 });
 
-// T2 ve T5 (526): kalan yalnız sağlamla düşer; işi olmayan istasyonda hedef ve kalan yoktur, durum düğmeleri kapalıdır.
-describe('Sayaç kadranı kalan ve boş istasyon', () => {
-  it('kalan hedef eksi sağlamdır; hurda kalanı düşürmez', () => {
-    const { container } = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 2, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('%95 · 2 kaldı');
-  });
-  it('CORE işinde (1188) yan sayı Hatalı: sunucu toplamı, iyi ve kalanı değiştirmez; bilinmiyorsa tire', () => {
-    const { container } = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 0, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} hatali={4} />);
-    expect(container.querySelector('.tc-ay1-kadran-etiket')?.textContent).toBe('Hatalı4');
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('%95 · 2 kaldı');
-    cleanup();
-    const bos = render(<SayacKadrani is={is({ empty: false, target: 40, good: 38, scrap: 0, cycle: 0 })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} hatali={null} />);
-    expect(bos.container.querySelector('.tc-ay1-kadran-etiket')?.textContent).toBe('Hatalı—');
-  });
-  it('işi olmayan istasyonda hedef ve kalan "—" görünür', () => {
-    const { container } = render(<SayacKadrani is={bosIs({ l: 'Boş' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(0)} />);
-    expect(container.querySelector('.tc-ay1-kadran-hedef')?.textContent).toBe('/ — adet');
-    expect(container.querySelector('.tc-ay1-kadran-yuzde')?.textContent).toBe('—');
-    expect(container.textContent).not.toContain('kaldı');
-  });
+// T5 (526): işi olmayan istasyonda durum düğmeleri kapalıdır.
+describe('Durum düğmeleri', () => {
   it('pasifken durum düğmeleri kapalıdır ve eylem çağrılmaz', () => {
     const eylemler: string[] = [];
     const { container } = render(<DurumDugmeleri durum="idle" pasif eylem={(d) => eylemler.push(d.key)} erken={() => {}} />);
@@ -126,17 +83,7 @@ describe('Numune planı şeridi (566)', () => {
   });
 });
 
-describe('664: sayaç kadranı, numune çizgisi ve iş başlığı', () => {
-  it('kadranda "Kalan süre", "Son çevrim", planlı "Çevrim" ve gecikme sayacı yok; süre aşılınca yalnız halka renk alır', () => {
-    const { container } = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={{ ...olcer(5000), son: () => 28000 }} />);
-    expect(container.textContent).not.toContain('Kalan süre');
-    expect(container.textContent).not.toContain('Son çevrim');
-    expect(container.textContent).not.toMatch(/Çevrim\d|Çevrim$|\/ 30 sn/);
-    cleanup();
-    const gec = render(<SayacKadrani is={is({ state: 'running' })} etiket="İyi parça" birim="adet" duzelt={null} cevrim={olcer(40000)} />);
-    expect(gec.container.textContent).not.toMatch(/Gecikme|\+10 sn/);
-    expect(gec.container.querySelector('.tc-ay1-cevrim-yay')?.hasAttribute('data-gec')).toBe(true);
-  });
+describe('664: numune çizgisi ve iş başlığı', () => {
   it('aralıklı kuralda çizgi sıradaki numuneye yaklaşmayı gösterir; son onda birde yakın, zamanı gelince dolu', () => {
     const kural = (gecen: number) => ({ id: 'her', etiket: 'Her 50 parça', olcen: 'Kalite', ilk: false, olculer: [3], aralik: { n: 50, birim: 'parça' as const, gecen, hedef: 50 } });
     const ciz = (gecen: number, zamani: number[] = []) => render(<NumuneSeridi girdi={{ kurallar: [kural(gecen)], meas: {}, bekleyen: [], zamani, siradaki: { olcu: 3, v: 50 - gecen, u: 'parça' }, ilkKarar: null }} />);
@@ -191,29 +138,68 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
   it('iki ayrı kart; sıradaki işareti yalnız kendi adımında', () => {
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), adim('tmi-ie-20', 'Op 20', 'queued')]} aktif={0} sec={() => {}}
       siradaki="tmi-ie-20" onde={null} kartlar={[]} kartla={null} />);
-    const kartlar = container.querySelectorAll('.tc-ay1-is');
+    const kartlar = container.querySelectorAll('.tc-sk');
     expect(kartlar).toHaveLength(2);
     expect(kartlar[0]!.textContent).not.toContain('Sıradaki');
     expect(kartlar[1]!.textContent).toContain('Sıradaki');
   });
 
-  it('her kartta işin yeri: istasyon ve makine; makinesiz işte "Makine seçilmedi"', () => {
+  it('5439: gelen parçanın kartı ana emrin numarasıyla "1 parça daha geldi" der, düğmesi "Devam et"tir; bitince söylemez', () => {
+    const gelen = (state: string, good = 0) => ({ ...adim('tmi-ie-30', 'Op 30', state), no: 'IE-1-1', target: 1, good, pkg: { id: 'tmi-ie-30', rev: 'A', tmi: { emirId: 2, isEmriId: 30, opNo: 30, devam: { anaEmirNo: 'IE-1', onceki: 6 } } } as never });
+    const kart = (o: ReturnType<typeof gelen>) => {
+      const { container, unmount } = render(<IsKuyrugu isler={[o]} aktif={-1} sec={() => {}} siradaki={undefined} onde={null} kartlar={[]} kartla={null}
+        eylemler={{ dugme: () => (o.state === 'done' ? null : { tur: 'baslat', engel: null } as never), baslat: () => {}, ac: () => {}, bakilan: null, malzeme: () => null, bekleyen: () => null }} />);
+      const c = [container.querySelector('.tc-sk-emir')!.textContent, container.querySelector('.tc-sk-emir small')?.textContent ?? null, container.querySelector('.tc-sk-isaretler')?.textContent ?? '', container.querySelector('.tc-sk-eylem')?.textContent ?? null];
+      unmount();
+      return c;
+    };
+    expect(kart(gelen('queued'))).toEqual(['IE-1 IE-1-1', 'IE-1-1', '1 parça daha geldiÖnceden 6 bitti', 'Devam et']);
+    expect(kart(gelen('running', 1))[2]).toContain('Toplam 7 bitti');
+    expect(kart(gelen('done', 1))[2]).not.toContain('daha geldi');
+    expect(kart({ ...gelen('queued'), no: 'IE-9', pkg: { id: 'x', rev: 'A' } as never })).toEqual(['IE-9', null, '', 'Başlat']);
+  });
+
+  it('5340: gruplanmamış kartta makine kodu yazar, makinesiz işte "Makine seçilmedi" uyarısı; uzun makine adı yazmaz', () => {
     const yerler = [{ istasyon: 'ORN-IST-1', makine: 'ORN-CNC-01', makineAd: 'ORN 5 eksen' }, { istasyon: 'ORN-IST-1', makine: null, makineAd: null }];
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), adim('tmi-ie-20', 'Op 20', 'queued')]} aktif={0} sec={() => {}}
       siradaki={undefined} onde={null} kartlar={[]} kartla={null} yer={(i) => yerler[i]!} />);
-    const yer = [...container.querySelectorAll('.tc-ay1-is-yer')].map((x) => x.textContent);
-    expect(yer).toEqual(['ORN-IST-1ORN-CNC-01 · ORN 5 eksen', 'ORN-IST-1Makine seçilmedi']);
-    const makine = [...container.querySelectorAll('.tc-ay1-is-yer > span:last-child')];
-    expect(makine.map((m) => m.hasAttribute('data-yok'))).toEqual([false, true]);
-    expect(makine.map((m) => m.querySelector('path')?.getAttribute('d'))).toEqual([SIMGELER.cpu, SIMGELER.alert]);
+    const kartlar = [...container.querySelectorAll('.tc-sk')];
+    expect(kartlar.map((k) => [k.textContent?.includes('ORN-CNC-01'), k.querySelector('[data-ton="uyari"]')?.textContent ?? null])).toEqual([[true, null], [false, 'Makine seçilmedi']]);
+    expect(container.textContent).not.toContain('ORN 5 eksen');
   });
 
-  it('sıranın nedeni sıradaki işte tam, ötekilerde kısa yazar; nedeni bilinmeyen kartta satır yok (4870 T5b)', () => {
-    const isler = [adim('tmi-ie-10', 'Op 10', 'queued'), adim('tmi-ie-20', 'Op 20', 'queued'), adim('tmi-ie-30', 'Op 30', 'queued')];
-    const neden = { uzun: 'Hazırlık öne aldı (planda 3.)', kisa: 'Planda 3. · öne alındı' };
+  it('5340: bütün işler aynı makinedeyse kartlar makineyi yinelemez', () => {
+    const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), adim('tmi-ie-20', 'Op 20', 'queued')]} aktif={0} sec={() => {}}
+      siradaki={undefined} onde={null} kartlar={[]} kartla={null} yer={() => ({ istasyon: 'ORN-IST-1', makine: 'ORN-CNC-01', makineAd: null })} />);
+    expect(container.querySelectorAll('.tc-sk')).toHaveLength(2);
+    expect(container.querySelector('.tc-sk-makine')).toBeNull();
+  });
+
+  it('5340: hiçbir işin makinesi seçilmemişse her kart bunu söyler; sıradaki işin hâli "Sırada" diye yazılmaz', () => {
+    const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'queued'), adim('tmi-ie-20', 'Op 20', 'paused')]} aktif={0} sec={() => {}}
+      siradaki={undefined} onde={null} kartlar={[]} kartla={null} yer={() => ({ istasyon: 'ORN-IST-1', makine: null, makineAd: null })} />);
+    const kartlar = [...container.querySelectorAll('.tc-sk')];
+    expect(kartlar.map((k) => k.querySelector('.tc-sk-makine')?.textContent)).toEqual(['Makine seçilmedi', 'Makine seçilmedi']);
+    expect(kartlar.map((k) => k.querySelector('.tc-sk-isaretler')?.textContent ?? null)).toEqual([null, durumAdi('paused')]);
+  });
+
+  it('5340: makineye göre gruplanmış listede makineyi başlık yazar; yalnız çalışan işin kartı kendi makinesini yazar', () => {
+    const makineler = { makineler: [{ id: 'ORN-CNC-01', ad: 'ORN 5 eksen' }, { id: 'ORN-CNC-02' }], suzgec: null, suzgecYaz: () => {} };
+    const yerler = ['ORN-CNC-01', 'ORN-CNC-02'].map((makine) => ({ istasyon: 'ORN-IST-1', makine, makineAd: 'ORN 5 eksen' }));
+    const { container } = render(<IsKuyrugu isler={[{ ...adim('tmi-ie-10', 'Op 10', 'running'), empty: false }, { ...adim('tmi-ie-20', 'Op 20', 'queued'), empty: false }]} aktif={0} sec={() => {}}
+      siradaki={undefined} onde={null} kartlar={[]} kartla={null} makineler={makineler} yer={(i) => yerler[i]!} />);
+    expect([...container.querySelectorAll('.tc-ay1-kuyruk-grup')].map((g) => [g.querySelector('.tc-sk-grup > b')?.textContent, g.querySelector('.tc-sk-makine')?.textContent ?? null]))
+      .toEqual([['Çalışan işler', 'ORN-CNC-01'], ['ORN-CNC-02', null]]);
+  });
+
+  it('5340: karttan kalkan bilgi (malzeme kodu, revizyon, proje, sıranın nedeni) ipucunda durur; bilinmeyen yazılmaz', () => {
+    const paketli = { ...adim('tmi-ie-10', 'Op 10', 'queued'), pkg: { id: 'tmi-ie-10', rev: 'B', partNo: 'ORN-PRC-1', proje: 'ORN-PRJ-1' } as never };
+    const isler = [paketli, adim('tmi-ie-20', 'Op 20', 'queued')];
     const { container } = render(<IsKuyrugu isler={isler} aktif={0} sec={() => {}} siradaki="tmi-ie-10" onde={null} kartlar={[]} kartla={null}
-      nedenler={new Map([[isler[0]!, neden], [isler[1]!, neden]])} />);
-    expect([...container.querySelectorAll('.tc-ay1-is')].map((k) => k.querySelector('.tc-ay1-is-neden')?.textContent ?? null)).toEqual([neden.uzun, neden.kisa, null]);
+      nedenler={new Map([[isler[0]!, 'Hazırlık öne aldı (planda 3.)']])} />);
+    const [ilk, oteki] = [...container.querySelectorAll('.tc-sk')];
+    for (const x of ['ORN-PRC-1', 'Rev B', 'ORN-PRJ-1', 'Hazırlık öne aldı (planda 3.)']) { expect(ilk!.getAttribute('title')).toContain(x); expect(ilk!.textContent).not.toContain(x); }
+    expect(oteki!.getAttribute('title')).not.toMatch(/null|undefined|Planda/);
   });
 
   it('4212: eksikle gönderilen paketin kartında "Eksikle gönderildi"; sonraki tam sürümde ve biten işte yok', () => {
@@ -221,14 +207,23 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
     const ek = { v: 1, at: 1, by: 'ORN', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } };
     const { container } = render(<IsKuyrugu isler={[paketli('tmi-ie-10', 'Op 10', 'queued', [ek]), paketli('tmi-ie-20', 'Op 20', 'queued', [ek, { v: 2, at: 2, by: 'ORN' }]), paketli('tmi-ie-30', 'Op 30', 'done', [ek])]}
       aktif={0} sec={() => {}} siradaki={undefined} onde={null} kartlar={[]} kartla={null} />);
-    expect([...container.querySelectorAll('.tc-ay1-is')].map((k) => k.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false, false]);
+    expect([...container.querySelectorAll('.tc-sk')].map((k) => k.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false, false]);
+  });
+
+  it('5340: başlatılabilen kart beklediği adımı ve terminini yazar; açılan kartta beklenen yazılmaz', () => {
+    const eylemler = { dugme: (i: number) => (i === 0 ? { tur: 'baslat' as const, engel: null } : { tur: 'ac' as const, not: null }), bakilan: null, malzeme: () => null, bekleyen: () => 'Op 5 Kesim bitmedi', baslat: () => {}, ac: () => {} };
+    const { container } = render(<IsKuyrugu isler={[{ ...adim('tmi-ie-10', 'Op 10', 'queued'), due: '2026-10-14' }, { ...adim('tmi-ie-20', 'Op 20', 'queued'), due: '' }]} aktif={0} sec={() => {}}
+      siradaki={undefined} onde={null} kartlar={[]} kartla={null} eylemler={eylemler as never} />);
+    const kartlar = [...container.querySelectorAll('.tc-sk')];
+    expect(kartlar.map((k) => k.textContent?.includes('Op 5 Kesim bitmedi'))).toEqual([true, false]);
+    expect(kartlar.map((k) => k.querySelector('[aria-label^="Termin "]')?.textContent ?? null)).toEqual(['14.10', null]);
   });
 
   it('639h: fazla sayan adımın kartında eksi bakiye; öteki adımda ve biten işte yok', () => {
     const eksili = (id: string, op: string, state: string, eksi: number) => ({ ...adim(id, op, state), pkg: { id, rev: 'A', tmi: { eksi } } as never });
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), eksili('tmi-ie-20', 'Op 20', 'running', 2), eksili('tmi-ie-30', 'Op 30', 'done', 1)]}
       aktif={0} sec={() => {}} siradaki={undefined} onde={null} kartlar={[]} kartla={null} />);
-    const kartlar = [...container.querySelectorAll('.tc-ay1-is')];
+    const kartlar = [...container.querySelectorAll('.tc-sk')];
     expect(kartlar.map((k) => k.textContent?.includes('Eksi bakiye'))).toEqual([false, true, false]);
     expect(kartlar[1]!.textContent).toContain('Eksi bakiye · 2 fazla sayıldı');
   });

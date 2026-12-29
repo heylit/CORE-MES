@@ -5,6 +5,7 @@ import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi, KmOlcumIsiCevabi
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { isEmriOzeti, isEmriOzetleri, kapanisSonuclari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { onaydaAyrilacak } from '../ayirma/servis.ts';
 import { enYeni, ilkParcaSatirlari } from '../ilk-parca-olcusu/kurallar.ts';
 import { ilkParcaGirdileri } from '../ilk-parca-olcusu/servis.ts';
 import { STUDYO_ILETILER, sonOlcumler } from '../kurallar.ts';
@@ -94,7 +95,7 @@ export async function ilkParcaninOlculeri(db: Db, kullanici: Kullanici, uretimEm
   const numuneler = kararinKapattiklari(await sorgular.emrinAcikNumuneleri(db, uretimEmriId), adim.opNo, await acikIstekler(db));
   const cevaplar = await olcuCevaplari(db, kullanici, satirlar.flatMap((s) => s.son ?? []), { uretimEmriId, opNo: adim.opNo });
   return {
-    malzemeNo, opNo: adim.opNo, numuneId: numuneler.at(-1) ?? null, sonOlcumId: enYeni(satirlar.flatMap((s) => (s.son === null ? [] : [s.son]))),
+    malzemeNo, opNo: adim.opNo, numuneId: numuneler.at(-1) ?? null, onaydaAyrilacak: await onaydaAyrilacak(db, uretimEmriId, isEmriId), sonOlcumId: enYeni(satirlar.flatMap((s) => (s.son === null ? [] : [s.son]))),
     olculer: satirlar.map(({ balon, son }) => {
       const c = cevaplar(balon.id, son);
       return {

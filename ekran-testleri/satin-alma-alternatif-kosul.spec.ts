@@ -21,7 +21,7 @@ test.describe('4280 talepte alternatif koşulu', () => {
     });
     expect(k.status(), await k.text()).toBe(200);
 
-    const malzeme = page.getByRole('combobox', { name: 'Malzeme' });
+    const malzeme = page.getByRole('combobox', { name: 'Malzeme', exact: true });
     await malzeme.fill(kart!.kayit!.com!.kod!);
     await page.getByRole('option', { name: new RegExp(kart!.kayit!.com!.kod!) }).first().click();
     await page.getByRole('button', { name: /^Kalem 1 ayrıntı/ }).click();

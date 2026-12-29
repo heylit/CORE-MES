@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { kayitIziSemasi } from '../kayit-izi.ts';
+import { kayitIziSemasi, kayitOnaylariSemasi } from '../kayit-izi.ts';
 import { secilenFirmaKodu } from './ayarlar.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -155,7 +155,7 @@ export const iptalGovdesi = z.object({
 });
 
 export const siparisListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama']),
+  ...listeSorguAlanlari(['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum', 'kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama', 'kayitIzi', 'onaylayan']),
   ara: z.string().trim().max(80).optional(),
   durum: siparisDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
@@ -257,7 +257,7 @@ export const siparisSemasi = z.object({
 
 // 5050: kayıt Logo'dan alınarak açıldı. İsteğe bağlı: sunucu liste ve ayrıntıda her zaman yazar.
 const logodanAlindi = z.boolean().optional();
-export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi), logodanAlindi });
+export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi), logodanAlindi, onaylayan: z.string().nullable().optional() });
 
 // Listede siparişin kalemleri (kalem kalem görünüm, 4457). Fiyatı görmeyene birimFiyat, tutar ve sipariş birimi fiyatı null.
 export const siparisListeKalemiSemasi = z.object({
@@ -274,7 +274,9 @@ export const siparisListeKalemiSemasi = z.object({
   proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 // Alanı taşımayan eski sabit cevaplar (ekran testleri) kalemsiz sayılır; sunucu her zaman yazar.
-export const siparisListeSatiriSemasi = siparisSemasi.extend({ kalemler: z.array(siparisListeKalemiSemasi).optional(), logodanAlindi });
+export const siparisListeSatiriSemasi = siparisSemasi.extend({
+  kalemler: z.array(siparisListeKalemiSemasi).optional(), logodanAlindi, iz: kayitIziSemasi.optional(), onaylar: kayitOnaylariSemasi.optional(),
+});
 export const siparisListesiCevabi = listeCevapSemasi(siparisListeSatiriSemasi);
 // Alan sözleşmedeki adıdır (termin, birimFiyat ...); kalemSira başlık alanında null. Fiyat görmeyene fiyat değişikliğinin eski ve yeni değeri null.
 export const siparisRevizyonDegisikligiSemasi = z.object({
@@ -506,7 +508,7 @@ export const teklifSatirParametresi = z.object({
 });
 
 export const teklifListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar', 'siparis', 'musteriSiparisNo', 'musteriRfqNo']),
+  ...listeSorguAlanlari(['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma', 'kaynak', 'proje', 'tutar', 'siparis', 'musteriSiparisNo', 'musteriRfqNo', 'kayitIzi', 'onaylayan']),
   ara: z.string().trim().max(80).optional(),
   durum: teklifDurumuSemasi.optional(),
   firmaId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
@@ -989,6 +991,8 @@ export const teklifFormuVerisiCevabi = z.object({
   kdvTutari: ondalikMetinSemasi,
   genelToplam: ondalikMetinSemasi,
   metin: teklifFormuMetniSemasi.nullable(),
+  // Metnin okunduğu teklif sürümü: metin bununla yazılır, arada başkası yazdıysa reddedilir.
+  surum: surumSemasi,
   // 4575: "Teklifi veren" ve "Hazırlayan" kutusunda teklifi açan kişi; müşteri referansı teklifin RFQ'sundaki müşteri RFQ numarası (RFQ'suzda null).
   hazirlayan: z.string().nullable(),
   musteriReferansi: z.string().nullable(),

@@ -1,4 +1,6 @@
 // 4886 D4b: mevzuat ve standart kaydının saf kuralları; veritabanı ve saat yok.
+import type { Islem } from '#paylasilan/islemler.ts';
+import { DIS_KAYNAK_TURLERI, type DisKaynakTuru } from '#paylasilan/sozlesme/dis-kaynak-sabitleri.ts';
 
 export const ILETILER = {
   yok: 'Kayıt bulunamadı.',
@@ -10,6 +12,12 @@ export const ILETILER = {
   neDegisti: 'Ne değiştiğini yazın.',
   etkiYok: 'Değerlendirilecek değişiklik yok; sayfayı yenileyin.',
 } as const;
+
+// 5357: müşteri şartnamesini projeleri okuyabilen ve kaydı hazırlayan görür; öteki türler herkese açıktır. Liste, tek kayıt, arama ve takip günleri bu kümeyi kullanır.
+export function gorulenTurler(islemler: readonly Islem[]): readonly DisKaynakTuru[] {
+  const hepsi = islemler.includes('projeler.oku') || islemler.includes('belge-merkezi.yonetim-yaz');
+  return hepsi ? DIS_KAYNAK_TURLERI : DIS_KAYNAK_TURLERI.filter((t) => t !== 'musteri-sartnamesi');
+}
 
 // Ayın son günü taşmaz: 31 Ocak + 1 ay, şubatın son günüdür.
 export function ayEkle(gun: string, ay: number): string {

@@ -4,18 +4,21 @@ export const AYARLAR_SAYFALARI = [
   { yol: '/ayarlar', islem: 'sayfa.ayarlar', baslik: 'Sistem Ayarları', simge: 'wrench', grup: 'Yönetim', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
 
-// Madde işlemi ekranı besleyen uçla aynıdır: ayarlar listesini okumak da `ayarlar.yaz` ister (karar #117); yetki matrisi
-// rol yönetenindir (`kisiler.rol-yonet`, kart #586).
+// Tek madde, bölümler sayfanın içindedir. Sayfanın en az bir konusunu görebilen maddeyi görür; liste konuların işlemleridir
+// (istemci/src/moduller/ayarlar/yerlesim.test.ts ikisini karşılaştırır). Sayfanın kapısı `sayfa.ayarlar`dır, bu liste onu açmaz.
 export const AYARLAR_IKINCI_MENU = {
   kok: '/ayarlar',
   baslik: 'Sistem Ayarları',
   simge: 'wrench',
   gruplar: [
     { maddeler: [
-      { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/ayarlar', simge: 'wrench', islem: 'ayarlar.yaz' },
-      { anahtar: 'yetkiler', baslik: 'Yetkiler', yol: '/ayarlar/yetkiler', simge: 'lock', islem: 'kisiler.rol-yonet' },
-      // Kişiye rolün üstüne sayfa ve işlem (kart #1233); uç da `kisiler.rol-yonet` ister.
-      { anahtar: 'sayfa-yetkileri', baslik: 'Sayfa yetkileri', yol: '/ayarlar/sayfa-yetkileri', simge: 'user', islem: 'kisiler.rol-yonet' },
+      { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/ayarlar', simge: 'wrench', islem: 'ayarlar.yaz', veya: [
+        'ayarlar.guncelleme-yukle', 'ayarlar.veri-temizle', 'ayarlar.yedek-indir', 'bildirim.eposta-yonet', 'finans.ayar',
+        'finans.duzenli-odeme', 'finans.hesap-yonet', 'finans.oran-yaz', 'finans.sabit-kiymet', 'formlar.ayar-yaz',
+        'formlar.sablon-yaz', 'guvenlik.oku', 'guvenlik.yonet', 'kisiler.rol-yonet', 'nizamiye.pdks-aktar',
+        'oturum.ortak-cihaz', 'saglik.ayrinti-oku', 'satin-alma.ayar', 'sayfa.arkon', 'sayfa.malzemeler', 'sayfa.smartes',
+        'stok.harita-yaz', 'stok.konum-yaz', 'stok.malzeme-ayari', 'stok.raf-yaz',
+      ] },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

@@ -65,18 +65,26 @@ export { emirDagitildiYansit } from './dagitim.ts';
 // 2133-1 b ve 2133-4 a: firma kaydedilince firmanın, fabrika ayarı değişince fabrikanın noktası açılır ya da eşitlenir; bağ sunucu/kablolama.ts'te.
 export { ayarDegistiYansit, firmaDegistiYansit } from './servis.ts';
 
+// Kalemin müşterisi: kalemin ya da varış noktasının firması, ikisi de yoksa emrin siparişindeki müşteri (araca konmamış sevkin varış
+// noktası yoktur). Müşteri sipariş no emrin siparişinden gelir. Bilinmeyen null kalır.
+async function musterisiyle<T extends { firmaId: number | null; uretimEmriId: number | null }>(db: Db, okunan: readonly T[]): Promise<(T & { firmaAdi: string | null; musteriSiparisNo: string | null })[]> {
+  const siparisler = await emirSiparisleri(db, okunan.flatMap((s) => (s.uretimEmriId === null ? [] : [s.uretimEmriId])));
+  const satirlar = okunan.map((s) => {
+    const siparis = s.uretimEmriId === null ? undefined : siparisler.get(s.uretimEmriId);
+    return { ...s, firmaId: s.firmaId ?? siparis?.firmaId ?? null, musteriSiparisNo: siparis?.musteriSiparisNo ?? null };
+  });
+  const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
+  return satirlar.map((s) => ({ ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null }));
+}
 // Koli etiketi (kart 1525, Etiket Merkezi okur): müşteriye giden kalemin işi, belge no, tarih ve firması; kimlik sırası korunmaz.
-// Müşteri sipariş no emrin siparişinden gelir; siparişsiz kalemde null.
 export type KoliKalemi = sorgu.KoliKalemiSatiri & { firmaAdi: string | null; musteriSiparisNo: string | null };
 export async function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<KoliKalemi[]> {
-  if (kalemIdler.length === 0) return [];
-  const satirlar = await sorgu.koliKalemleri(db, kalemIdler);
-  const adlar = await firmaAdlari(db, [...new Set(satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])))]);
-  const siparisler = await emirSiparisleri(db, satirlar.flatMap((s) => (s.uretimEmriId === null ? [] : [s.uretimEmriId])));
-  return satirlar.map((s) => ({
-    ...s, firmaAdi: s.firmaId === null ? null : adlar.get(s.firmaId) ?? null, musteriSiparisNo: s.uretimEmriId === null ? null : siparisler.get(s.uretimEmriId)?.musteriSiparisNo ?? null,
-  }));
+  return kalemIdler.length === 0 ? [] : musterisiyle(db, await sorgu.koliKalemleri(db, kalemIdler));
 }
+
+// 5353: Etiket Merkezi'nin koli listesi. Emir ve malzeme adı sahiplerinden okunur, burada yalnız kimlikleri vardır.
+export type EtiketKolisi = Awaited<ReturnType<typeof sorgu.etiketKolileri>>[number] & { firmaAdi: string | null };
+export const etiketKolileri = async (db: Db): Promise<EtiketKolisi[]> => musterisiyle(db, await sorgu.etiketKolileri(db));
 
 // Satış faturası sevke bağlanırken (260 a, Finans): iş yoksa null; firma ve sipariş bilinmiyorsa null.
 export { sevkIsiOzeti } from './servis.ts';
@@ -105,15 +113,29 @@ export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, dep
 export { cikmisKalemleriDuzelt, cikmisUrunKalemleri, urunKalemleriniKilitle } from './tum-isler.ts';
 export type { EmirUrunKalemi } from './sorgular.ts';
 export { kalanSevk } from './kurallar.ts';
-// 4746: biten ürünün bırakılacak ve sevkiyatta bekleyen kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
+// 4746: biten ürünün bırakılacak kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
 export { sevkKalemiGonderenleri, urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).
 export { fasonGidisDurumlari, type FasonGidisDurumu } from './tum-isler.ts';
 // 4708: siparişin fason sekmesi (kablolama); yazılmış gidişlerin depoda bekleyen adedi ve belge numarası.
-export { fasonGidisCikislari, type FasonGidisCikisi } from './tum-isler.ts';
+export { fasonGidisCikislari, geriAlinanGidisAdedi, type FasonGidisCikisi } from './tum-isler.ts';
 // Mal kabul düzeltmesi (B-4, 1405 a): düzeltilen satırların kabulü kalemden düşer; stok kendi işlemiyle aynı transaction'da çağırır.
 export { depoKabulunuGeriAl } from './tum-isler.ts';
 export type { DepoKalemi } from './tum-isler.ts';
+// 5416: depodan gönderimin sevkiyat yarısı; stok kendi işleminde, stok yazısından önce çağırır.
+export type { Yazan as SevkYazan } from './tum-isler.ts';
+export { etkinMaddeler as kontrolListesiMaddeleri } from './sorgular/kontrol-listesi/sorgular.ts';
+export { cikisAraciniYaz, getirenAraciDenetle, gonderimBilgisi, gonderimiHazirla, gonderimIsiniKilitle, type GonderimHedefi, type GonderimIstegi } from './depo-gonderimi.ts';
+export { almaIsleriniKapat, almaIsleriniKilitle, type AlmaKilidi, type AlmaSuzgeci } from './alma-isi.ts';
+export { araciHazirla, araclaKilitle, araclaYukleriHazirla, type AraclaIstegi } from './aracla-gonderim.ts';
+// 5416: mal kabul belgesindeki aracın adı ve plakası.
+export const aracKunyesi = async (db: Db, id: number): Promise<{ id: number; ad: string; plaka: string | null } | null> => {
+  const a = await sorgu.aracGetir(db, id);
+  return a === null ? null : { id: a.id, ad: a.ad, plaka: a.plaka };
+};
+export { haritaKaynagi } from './harita-kaynagi.ts';
+export type { HaritaKaynagi } from './servis.ts';
+export { fazlaSevkIletisi } from './kurallar.ts';
 
 // 4731: üretim emri olmayan fason gönderimi; kayıt sevkiyatta, stok hareketi ve komutları stoktadır.
 export {

@@ -1,9 +1,10 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  bulCevabi, bulSorgusu, atlaCevabi, atlaGovdesi, baskiParametresi, basCevabi, basGovdesi, baskilarCevabi, bekleyenlerCevabi, cikmadiCevabi, cikmadiGovdesi, ciktiCevabi, ciktiSorgusu, etiketlerCevabi, indirCevabi, indirGovdesi, kayitCiktiCevabi, kayitCiktiSorgusu, raflarCevabi, sablonListesiOgesi, sablonOlcusuGovdesi, sablonParametresi, sablonlarCevabi,
+  bulCevabi, bulSorgusu, atlaCevabi, atlaGovdesi, baskiParametresi, basCevabi, basGovdesi, baskilarCevabi, bekleyenlerCevabi, cikmadiCevabi, cikmadiGovdesi, ciktiCevabi, ciktiSorgusu, etiketlerCevabi, indirCevabi, indirGovdesi, kayitCiktiCevabi, kayitCiktiSorgusu, raflarCevabi, sablonListesiOgesi, sablonOlcusuGovdesi, sablonParametresi, sablonlarCevabi, secimListesiCevabi, secimSorgusu,
   yaziciAcGovdesi, yaziciGuncelleGovdesi, yaziciParametresi, yaziciSemasi, yazicilarCevabi, yazdirCevabi, yazdirGovdesi,
 } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { bul } from './bul.ts';
+import { secimListesi } from './liste.ts';
 import { atla, bas, cikmadi, varsayilanYap, baskilar, bekleyenler, etiketler, indir, kayitCiktisi, ornekCikti, rafSecenekleri, sablonlar, sablonOlcusuYaz, yaziciAc, yaziciDuzenle, yazicilar, yazdir } from './servis.ts';
 
 // Örnek değerli önizleme sayfayı görene açıktır; gerçek kayıt, yazıcı ve baskı kaydı ayrı işlemler ister (99 evet).
@@ -57,6 +58,8 @@ export const uclar = [
   }),
   // Arama ve okutma kayıt numarası gösterir: kayıt çıktısıyla aynı işlem.
   uc({ yontem: 'GET', yol: '/etiket-merkezi/bul', yetki: 'etiket-merkezi.oku', sorgu: bulSorgusu, cevap: bulCevabi, isle: ({ db, kullanici, sorgu }) => bul(db, kullanici, sorgu.q) }),
+  // Seçerek basmanın listesi (5353): numara ve ad gösterir, miktar ve fiyat taşımaz.
+  uc({ yontem: 'GET', yol: '/etiket-merkezi/kayitlar', yetki: 'etiket-merkezi.oku', sorgu: secimSorgusu, cevap: secimListesiCevabi, isle: ({ db, kullanici, sorgu }) => secimListesi(db, kullanici, sorgu) }),
   // Raf seçimi gerçek kayıt okumasıdır: kayıt çıktısıyla aynı işlem.
   uc({ yontem: 'GET', yol: '/etiket-merkezi/raflar', yetki: 'etiket-merkezi.oku', cevap: raflarCevabi, isle: ({ db }) => rafSecenekleri(db) }),
   uc({ yontem: 'GET', yol: '/etiket-merkezi/yazicilar', yetki: YAZICI_OKUMA, cevap: yazicilarCevabi, isle: ({ db }) => yazicilar(db) }),

@@ -7,6 +7,9 @@ ve bütün ağacı veritabanından okuyup düzeyi çözer. Görünmeyen klasör 
 | Uç | İşlem | Sunucudaki kurallar | Test |
 |---|---|---|---|
 | `GET /ortak-dosyalar/klasorler` | SAYFA | yalnız görünen klasörler; düzey her satırda; arşiv sayısı yalnız yönetilen klasörlerden | OD-2/5, OD-14 |
+| `GET /ortak-dosyalar/fihrist` | SAYFA | ağaç, sayı ve son yükleme yalnız görünen klasörlerden; arşiv hariç; kelime ve biçim sunucuda | OD-43, OD-44, OD-45 |
+| `GET /ortak-dosyalar/fihrist/dosyalar` | SAYFA | görünmeyen, olmayan ve arşivdeki klasör cevapta aynı biçimde yok; 300 klasör, klasörde 200, toplam 2.000 dosya | OD-45, OD-46 |
+| `GET /ortak-dosyalar/fihrist/liste` | SAYFA | yalnız görünen klasörlerin dosyaları; satır alanları kapalı liste; sayfa sayfa | OD-45, OD-47 |
 | `GET /ortak-dosyalar/klasorler/:klasorId/dosyalar` | SAYFA | gorur; görünmeyen 404; alt klasörler yalnız görünenler | OD-2/5 |
 | `GET /ortak-dosyalar/klasorler/:klasorId/gecmis` | SAYFA | gorur; görünmeyen 404 | OD-16, OD-2/5 |
 | `GET /ortak-dosyalar/son-eklenenler` | SAYFA | yalnız görünen klasörler, en çok 20 | OD-15 |
@@ -14,7 +17,7 @@ ve bütün ağacı veritabanından okuyup düzeyi çözer. Görünmeyen klasör 
 | `GET .../dosyalar/:dosyaId/surumler` | SAYFA | gorur; dosya bu klasörün değilse 404; arşivde 404 | OD-11 |
 | `GET .../dosyalar/:dosyaId/surumler/:sira/dosya` | SAYFA | gorur; arşivde 404; içerik yalnız bu sürümün bağından (`dosyaAkisi`); indirme denetim kaydına | OD-11, OD-12, OD-16 |
 | `POST /ortak-dosyalar/klasorler` | SAYFA; tekrar korumalı | kök yalnız yönetici, özel yetkiyle ve satırsız; alt için üstte yonetir; aynı ebeveynde aynı ad 409 | OD-9, OD-10 |
-| `POST /ortak-dosyalar/klasorler/:klasorId/yukle` | SAYFA; tekrar korumalı | ekler; içeriği kendisi yüklemiş olmalı (dosya modülü); tür ve 200 MB bağ sınırı; aynı ad yeni sürüm; denetim eki | OD-11, OD-7 |
+| `POST /ortak-dosyalar/klasorler/:klasorId/yukle` | SAYFA; tekrar korumalı | ekler; serbest klasörde müşteri ya da proje gönderen projeleri okuyabilmeli (kimlik okunmadan, 403; OD-40); içeriği kendisi yüklemiş olmalı (dosya modülü); tür ve 200 MB bağ sınırı; aynı ad yeni sürüm; denetim eki | OD-11, OD-7 |
 | `POST .../dosyalar/:dosyaId/arsivle`, `/arsivden-cikar` | SAYFA | yonetir; sürüm; aynı durumda 409; geri almada aynı adlı etkin dosya 409 | OD-12 |
 | `GET /ortak-dosyalar/klasorler/:klasorId/yetki` | `ortak-dosyalar.yetki-ver` | yalnız yönetici rolünde (bayraklı rol bütün işlemleri alır); görünmeyen 404 | OD-13 |
 | `POST /ortak-dosyalar/klasorler/:klasorId/yetki` | `ortak-dosyalar.yetki-ver` | sürüm; kök özel kalır; yönetici rolüne satır yazılmaz; bilinmeyen rol 400; mirasa dönünce satırlar silinir | OD-13, OD-14 |
@@ -43,7 +46,7 @@ YETKI = `ortak-dosyalar.yetki-ver` (yalnız yönetici rolü; Risk K4 a: yeni iş
 ## Kart 3443
 | Uç | Yetki | Sunucu denetimi | Test |
 |---|---|---|---|
-| `GET /ortak-dosyalar/secim/musteriler`, `/secim/projeler` | SAYFA | yalnız müşteri ve ikisi türü etkin firma; ad ve kod listelenir (VARSAYIM, Risk bakışında) | OD-30 |
+| `GET /ortak-dosyalar/secim/musteriler`, `/secim/projeler` | SAYFA + `projeler.oku` (servis) | yalnız müşteri ve ikisi türü etkin firma; ad ve kod listelenir | OD-30, OD-40 |
 | `POST .../dosyalar/:dosyaId/kalici-sil` | SAYFA + klasörde Yönetir | arşivde, sürüm, ad; dört göz açıkken ya da açık istek varken 409 | OD-34 |
 | `POST .../silme-iste` | SAYFA + Yönetir | dört göz kapalıysa 409; dosya başına tek açık istek | OD-36 |
 | `POST .../silme-onayla`, `/silme-reddet` | SAYFA + Yönetir | isteyen değil (403); onayda sürüm ve ad | OD-36 |

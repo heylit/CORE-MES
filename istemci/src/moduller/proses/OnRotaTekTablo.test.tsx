@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts';
 import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
@@ -8,6 +8,9 @@ import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-oneri
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
+import { acikFormSinavi, baskaYerSinavi, baskasiYazarkenKaydet, cakismaSunucusu } from '../../ortak/veri/cakisma-test-ortak.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { anahtarlar } from './anahtarlar.ts';
 
 vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
@@ -398,4 +401,53 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     const ops = (istekler[0]!.govde as { operasyonlar: { opNo: number; birimDk: number | null; onerilenAyarDk: number | null; onerilenBirimDk: number | null }[] }).operasyonlar;
     expect(ops.map((o) => [o.opNo, o.birimDk, o.onerilenAyarDk, o.onerilenBirimDk])).toEqual([[10, 6.5, 30, 6.5], [30, null, null, null]]);
   });
+});
+
+// Sayfanın yaptığı gibi: ön rota sorgudan okunur, tabloya verilir. İki liste ayrı okunur, sürüm ortaktır.
+function Okuyan() {
+  const c = useQuery({ queryKey: anahtarlar.onRota(10), queryFn: () => api.get<OnRotaCevabi>('/proses/on-rotalar/10') });
+  return c.data ? <OnRotaTekTablo r={c.data.onRota} /> : null;
+}
+const tekAc = async (yeniRota: OnRotaCevabi['onRota'], yeniMaddeler: OnRotaMaddeleriCevabi) => {
+  sunucuKur();
+  let degisti = false;
+  const asil = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+    if (adres === '/api/proses/on-rotalar/10') return json(200, { onRota: degisti ? yeniRota : ON_ROTA });
+    return asil(adres, istek);
+  }));
+  const d = cakismaSunucusu({ oku: (y) => y === '/proses/on-rotalar/10/maddeler', yeni: yeniMaddeler, yaz: /on-rotalar\/10\/(maddeler\/)?kaydet$/, yeniSurum: 3, cevap: () => ({ id: 10, surum: 4 }) });
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><Okuyan /></BildirimSaglayici></QueryClientProvider>);
+  await tablo();
+  await screen.findByRole('button', { name: /^Madde 1 Tanım/ });
+  return { ...d, baskasiYazar: () => { degisti = true; d.baskasiYazar(); }, get okunan() { return d.okunan; } };
+};
+const YENI_MADDELER: OnRotaMaddeleriCevabi = { ...MADDELER, surum: 3 };
+const YENI_ROTA = { ...ON_ROTA, surum: 3 };
+const tekHucre = (satir: string, sutun: string, deger: string) => {
+  fireEvent.click(hucre(satir, sutun));
+  const g = screen.getByRole('textbox');
+  fireEvent.change(g, { target: { value: deger } });
+  fireEvent.keyDown(g, { key: 'Enter' });
+};
+const tekKaydet = () => { fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(/ })); };
+acikFormSinavi('Tek tabloda madde', {
+  ac: () => tekAc(YENI_ROTA, { ...YENI_MADDELER, maddeler: MADDELER.maddeler.map((m) => (m.maddeNo === 3 ? { ...m, aciklama: 'ORN- başkasının maddesi' } : m)) }),
+  yaz: () => { tekHucre('Madde 1', 'Notlar', 'ORN benim notum'); }, kaydet: tekKaydet,
+  gorur: () => { expect(hucre('Madde 3', 'Tanım / açıklama').textContent).toContain('ORN- başkasının maddesi'); },
+});
+acikFormSinavi('Tek tabloda operasyon', {
+  ac: () => tekAc({ ...YENI_ROTA, operasyonlar: ON_ROTA.operasyonlar.map((o) => (o.opNo === 30 ? { ...o, standart: 'ORN başkasının standardı' } : o)) }, YENI_MADDELER),
+  yaz: () => { tekHucre('OP 10', 'Ayar \\(dk\\)', '45'); }, kaydet: tekKaydet,
+  gorur: () => { expect(hucre('OP 30', 'Standart').textContent).toContain('ORN başkasının standardı'); },
+});
+baskaYerSinavi('Tek tabloda madde', { ac: () => tekAc({ ...YENI_ROTA, operasyonlar: [ON_ROTA.operasyonlar[0]!] }, YENI_MADDELER), yaz: () => { tekHucre('Madde 1', 'Notlar', 'ORN benim notum'); }, kaydet: tekKaydet });
+
+it('Tek tabloda iki liste birden yazılırken yalnız operasyonlar değişmişse eski sürüm gider; madde listesinin yeni sürümü onu örtmez', async () => {
+  const d = await tekAc({ ...YENI_ROTA, operasyonlar: ON_ROTA.operasyonlar.map((o) => (o.opNo === 30 ? { ...o, standart: 'ORN başkasının standardı' } : o)) }, YENI_MADDELER);
+  tekHucre('OP 10', 'Ayar \\(dk\\)', '45');
+  tekHucre('Madde 1', 'Notlar', 'ORN benim notum');
+  expect(await baskasiYazarkenKaydet('arkada yenilendi', d, tekKaydet)).toEqual([409]);
+  expect(d.istekler[0]?.surum).toBe(ON_ROTA.surum);
 });

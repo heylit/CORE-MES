@@ -9,7 +9,7 @@ import { donemAnahtari, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import type { AyarAnahtari, AyarDegeri, NumaraAnahtari } from '#paylasilan/ayarlar.ts';
 import { IKINCI_MENULER, KAPATILABILIR_YOLLAR, SAYFALAR, menudeGorunur } from '#paylasilan/sayfalar.ts';
 import { tarihAraliginiCoz } from '#paylasilan/tarih-araligi.ts';
-import { ETKILER, gorunumCevabi, isAkisiSemasi, kurumLogosuSemasi, type Etki } from '#paylasilan/sozlesme/ayarlar.ts';
+import { ETKILER, gorunumCevabi, isAkisiSemasi, kurumLogosuSemasi, uzunKalipReddi, type Etki } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { IsAkisiTanimi, IsAkislariCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { FirmaKodlariCevabi, FirmaKodu, FirmaKoduDuzenleGovdesi, FirmaKoduEkleGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { Ayar, AyarlarCevabi, GirisSesiCevabi, NumaraSayaclariCevabi, GorunumCevabi, KapaliSayfalarCevabi, KarsilamaCevabi, KurumCevabi, KurumLogosuCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
@@ -31,19 +31,24 @@ function ayarGorunumu(anahtar: AyarAnahtari, deger: boolean | number | string | 
     anahtar, baslik: tanim.baslik, aciklama: tanim.aciklama, ...(gecersiz ? { gecersiz: true as const } : {}),
     ...(tanim.degistirenEkran === undefined ? {} : { degistirenEkran: tanim.degistirenEkran }),
   };
-  if (tanim.tur === 'boolean') return { ...ortak, tur: 'boolean', deger: gecersiz ? null : deger === true };
+  if (tanim.tur === 'boolean') return { ...ortak, tur: 'boolean', deger: gecersiz ? null : deger === true, varsayilan: tanim.varsayilan };
   if (tanim.tur === 'metin') {
     return {
-      ...ortak, tur: 'metin', deger: typeof deger === 'string' && !gecersiz ? deger : null, enUzun: tanim.enUzun,
+      ...ortak, tur: 'metin', deger: typeof deger === 'string' && !gecersiz ? deger : null, varsayilan: tanim.varsayilan, enUzun: tanim.enUzun,
       ...(tanim.bosOlabilir === true ? { bosOlabilir: true as const } : {}), ...(tanim.bicim === undefined ? {} : { bicim: tanim.bicim }),
     };
   }
   if (tanim.tur === 'secim') {
-    return { ...ortak, tur: 'secim', deger: typeof deger === 'string' && !gecersiz ? deger : null, secenekler: tanim.secenekler.map((s) => ({ ...s })) };
+    return {
+      ...ortak, tur: 'secim', deger: typeof deger === 'string' && !gecersiz ? deger : null, varsayilan: tanim.varsayilan,
+      secenekler: tanim.secenekler.map((s) => ({ ...s })),
+    };
   }
-  if (tanim.tur === 'numara') return { ...ortak, tur: 'numara', deger: typeof deger === 'string' ? deger : null, alanlar: [...tanim.alanlar] };
+  if (tanim.tur === 'numara') {
+    return { ...ortak, tur: 'numara', deger: typeof deger === 'string' ? deger : null, varsayilan: tanim.varsayilan, alanlar: [...tanim.alanlar] };
+  }
   return {
-    ...ortak, tur: 'sayi', deger: typeof deger === 'number' ? deger : null,
+    ...ortak, tur: 'sayi', deger: typeof deger === 'number' ? deger : null, varsayilan: tanim.varsayilan,
     enAz: tanim.enAz, enCok: tanim.enCok, ondalik: tanim.ondalik, ...('bicim' in tanim ? { bicim: tanim.bicim } : {}),
   };
 }
@@ -65,10 +70,9 @@ export interface NumaraIstegi {
 // Numarayı isteyen modülün işleminde çalışır: sayaç satırı işlem bitene kadar kilitli kalır, aynı anda iki kayıt aynı
 // sırayı alamaz; kayıt geri alınırsa sıra da geri alınır.
 // 3399 a: kalıpta {FIRMA} varsa boş firma kodu varsayılan koda döner ve sayaç firma başına ayrı yürür.
-export async function numaraAl(db: Db, anahtar: NumaraAnahtari, istek: NumaraIstegi): Promise<string> {
+async function numaraKurali(db: Db, anahtar: NumaraAnahtari, istek: Pick<NumaraIstegi, 'alanlar'>) {
   const kalip = await sistemAyariOku(db, anahtar);
   const { yil, ay } = await simdikiYilAy(db);
-  const donem = donemAnahtari(numaraDonemi(kalip), yil, ay);
   const firmali = kalip.includes('{FIRMA}');
   const firma = firmali ? (istek.alanlar?.['FIRMA']?.trim() || (await varsayilanFirmaKoduOku(db)) || '') : '';
   const alanlar = firmali ? { ...istek.alanlar, FIRMA: firma } : istek.alanlar;
@@ -76,12 +80,28 @@ export async function numaraAl(db: Db, anahtar: NumaraAnahtari, istek: NumaraIst
   const tanim = ayarTanimi(anahtar);
   const ayri = tanim.tur === 'numara' && 'ayriSayacAlani' in tanim ? tanim.ayriSayacAlani : undefined;
   const ayirici = firmali ? firma : ayri !== undefined && kalip.includes(`{${ayri}}`) ? (istek.alanlar?.[ayri]?.trim() ?? '') : '';
+  return { donem: donemAnahtari(numaraDonemi(kalip), yil, ay), ayirici, kur: (sira: number) => numaraKur(kalip, { yil, ay, sira, ...(alanlar === undefined ? {} : { alanlar }) }) };
+}
+
+export async function numaraAl(db: Db, anahtar: NumaraAnahtari, istek: NumaraIstegi): Promise<string> {
+  const { donem, ayirici, kur } = await numaraKurali(db, anahtar, istek);
   for (let i = 0; i < ATLAMA_EN_COK; i += 1) {
-    const sira = await sayacArtir(db, anahtar, donem, ayirici);
-    const no = numaraKur(kalip, { yil, ay, sira, alanlar });
+    const no = kur(await sayacArtir(db, anahtar, donem, ayirici));
     if (!(await istek.varMi(no))) return no;
   }
   throw new Error(`Numara üretilemedi: ${anahtar} kalıbında ${ATLAMA_EN_COK} dolu numara atlandı.`);
+}
+
+// 5450: sayacı ilerletmeden sıradaki numara; bilgidir, kayıt sırasında başka biri alabilir. Art arda çok dolu numara varsa null.
+const ONGORU_EN_COK = 20;
+export async function siradakiNumara(db: Db, anahtar: NumaraAnahtari, istek: NumaraIstegi): Promise<string | null> {
+  const { donem, ayirici, kur } = await numaraKurali(db, anahtar, istek);
+  const son = (await numaraSayaclariniOku(db, [anahtar], [donem])).find((x) => x.firmaKodu === ayirici)?.sonSira ?? 0;
+  for (let i = 1; i <= ONGORU_EN_COK; i += 1) {
+    const no = kur(son + i);
+    if (!(await istek.varMi(no))) return no;
+  }
+  return null;
 }
 
 // 4612 a: sayaçsız sabit numara (yıllık genel proje, 26-IDR-GEN). Kalıptaki sayacın yerine ek yazılır; sayaç ilerlemez.
@@ -254,13 +274,16 @@ export function ayarYazmaYetkisiniDenetle(islemler: readonly string[], anahtar: 
 }
 
 export async function ayarDegistir(db: Db, kisiId: number, anahtar: string, ham: unknown, beklenen?: unknown, kaynak?: AyarKaynagi): Promise<Ayar> {
-  if (!ayarAnahtariMi(anahtar)) throw bulunamadi('Ayar bulunamadı.');
+  if (!ayarAnahtariMi(anahtar)) throw bulunamadi('Bu ayar artık yok. Sayfayı yenileyin.');
   // 3168: başka kayıtlarla birlikte değişmesi gereken ayarı yalnız sahibi modülün komutu yazar.
   const ekran = ayarTanimi(anahtar).degistirenEkran;
   if (kaynak === undefined && ekran !== undefined) throw gecersiz(`Bu ayar ${ekran} ekranından değiştirilir.`);
   const sonuc = degeriDogrula(anahtar, ham);
   if ('hata' in sonuc) throw dogrulama(sonuc.hata, 'deger');
   const yeni = sonuc.deger;
+  const tanim = ayarTanimi(anahtar);
+  const uzun = tanim.tur === 'numara' && tanim.yazimdaEnUzun !== undefined ? uzunKalipReddi(String(yeni), tanim.yazimdaEnUzun) : null;
+  if (uzun !== null) throw dogrulama(uzun, 'deger');
   // Eski değer kilitten sonra okunur: aynı anda iki değiştirmede ikincinin kaydı birincinin yazdığını eski değer olarak taşır.
   await ayarKilitle(db, anahtar);
   const saklanan = await ayarDegeriniOku(db, anahtar);
@@ -409,7 +432,7 @@ export async function firmaKoduSecimi(db: Db, secilen: string | null | undefined
   if (kod === null) return varsayilanFirmaKoduOku(db);
   if (kod === eski) return kod;
   const satir = await firmaKoduOku(db, kod);
-  if (satir === null || !satir.aktif) throw dogrulama(`"${kod}" firma kodu Sistem Ayarları > Firma kodları listesinde aktif değil.`, alan);
+  if (satir === null || !satir.aktif) throw dogrulama(`"${kod}" firma kodu Sistem Ayarları > Belge ve numaralar > Firma kodları listesinde aktif değil.`, alan);
   return satir.kod;
 }
 

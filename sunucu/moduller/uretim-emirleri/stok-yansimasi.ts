@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 import * as sorgular from './sorgular.ts';
 import { adimOnculleri, fasonMu, kontrolAdimiMi, stokSiniriUyarisi, stokYansimasi } from './kurallar.ts';
-import { adimaGiren, emirdenGiren, fasonDonenSaglami } from './is-emri-servis.ts';
+import { acikFasonSaglami, adimaGiren, emirdenGiren } from './is-emri-servis.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 
 // 4514 b: "Stoğa girişi sınırlar" ayarında adıma girenden fazla sayılan sağlam stoğa yansımaz; sayım (sayaç, OEE, takım ömrü) tam kalır.
@@ -43,9 +43,11 @@ async function durumOku(db: Db, emirId: number): Promise<Durum | null> {
 async function stokGireni(db: Db, d: Durum, adim: IsEmriSatiri): Promise<number | null> {
   const onculsuz = adim.bagimlilik === 'bagimsiz' || (adim.onculler !== null && adimOnculleri(d.hepsi, adim).length === 0);
   if (onculsuz) return d.hepsi.some((i) => i.sira < adim.sira) || d.bolunmus ? emirdenGiren(db, d.emir, d.hepsi, adim) : null;
-  // Sayımsız öncül (fason, kontrol adımı): bitmişse kapanış sağlamı, bitmemiş fasonda dönen sağlam, bitmemiş kontrolde 0.
+  // Sayımsız öncül (fason, kontrol adımı): bitmişse kapanış sağlamı, bitmemiş fasonda kapanışa yazılacak sağlam, bitmemiş kontrolde 0.
   const donen = new Map<number, number>();
-  for (const o of d.hepsi) if (o.sira < adim.sira && fasonMu(o) && o.durum !== 'tamam') donen.set(o.id, await fasonDonenSaglami(db, o.id));
+  const fasonlar = d.hepsi.filter((o) => o.sira < adim.sira && fasonMu(o) && o.durum !== 'tamam');
+  const model = fasonlar.length === 0 ? null : await sorgular.kontrolModeliGetir(db, d.emir.id);
+  for (const o of fasonlar) donen.set(o.id, acikFasonSaglami(model, d.hepsi, o, await sorgular.fasonHareketleriGetir(db, [o.id])));
   const temel = (o: IsEmriSatiri): number => (fasonMu(o) || kontrolAdimiMi(o)
     ? (o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (donen.get(o.id) ?? 0))
     : (d.sayilan.get(o.id) ?? 0));

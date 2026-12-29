@@ -18,9 +18,13 @@ const sayac = () => { const l: string[] = []; return { l, tus: (etiket: string, 
 const gec = (ms: number) => { act(() => { vi.advanceTimersByTime(ms); }); };
 
 describe('tuş düzeni', () => {
+  it('5439: gelen parçanın işi yeni iş gibi başlatılmaz, "Devam et" denir; başlayınca tuşlar bugünkü gibidir', () => {
+    expect([ad(duzen('queued').buyuk), ad(duzen('queued', { gelen: true }).buyuk)]).toEqual(['İşi Başlat', 'Devam et']);
+    for (const durum of ['running', 'paused', 'stopped', 'done']) expect(duzen(durum, { gelen: true })).toEqual(duzen(durum));
+  });
   it.each([
     ['queued', 'İşi Başlat', ['Hazırlık', 'cagri'], null],
-    ['setup', 'İşi Başlat', ['hurda', 'cagri'], null],
+    ['setup', 'İşi Başlat', ['hurda', 'Durdur'], null],
     ['running', 'iyi', ['hurda', 'Durdur'], 'İşi bitir'],
     ['paused', 'Devam et', ['hurda', 'cagri'], 'İşi bitir'],
     ['stopped', 'Devam et', ['cagri'], 'İşi bitir'],

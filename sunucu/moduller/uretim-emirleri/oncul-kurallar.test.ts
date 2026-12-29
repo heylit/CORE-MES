@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
+  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, gorunenAdimlar, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
 } from './kurallar.ts';
 import type { OnculluAdim, ParalelAdim } from './kurallar.ts';
 
@@ -35,6 +35,15 @@ describe('1248 a: adimOnculleri (plan, terminal ve rota için tek kural)', () =>
     assert.deepEqual(idler(a, a[2]!), [], 'dal başı bir önceki sırayı beklemez');
     assert.deepEqual(idler(a, a[3]!), [{ id: 30, tur: 'bekleyen', devirAdedi: null }]);
     assert.deepEqual(idler(a, a[4]!), [{ id: 20, tur: 'bekleyen', devirAdedi: null }, { id: 40, tur: 'akisli', devirAdedi: 10 }]);
+  });
+
+  test('5453: görünmeyen adım çıkınca onu bekleyen, onun öncülünü bekler; art arda görünmeyenlerde de dal başına düşmez', () => {
+    const bekle = (...idler: number[]) => ({ onculler: idler.map((id) => ({ id, tur: 'bekleyen' as const, devirAdedi: null })) });
+    const a = [adim(1, bekle()), adim(2, bekle(10)), adim(3, bekle(20)), adim(4, bekle(30, 20)), adim(5, bekle())];
+    const gorunen = gorunenAdimlar(a, new Set([20, 30]));
+    assert.deepEqual(gorunen.map((x) => [x.id, x.onculler!.map((o) => o.id)]), [[10, []], [40, [10]], [50, []]]);
+    assert.deepEqual(gorunenAdimlar(a, new Set()), a);
+    assert.deepEqual(a[3]!.onculler!.map((o) => o.id), [30, 20], 'okunan adım değişmez');
   });
 
   test('listede olmayan ya da sırası büyük öncül atlanır; bekleyen öncülün devir adedi okunmaz', () => {
@@ -161,6 +170,13 @@ describe('1257 a: dal çarpanı', () => {
       assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1)), 1);
       assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1), tekrar(1, 1)), 0);
       assert.equal(rafta(kok(kayit(1, 2, 'rework'), kayit(2, 2, 'rework')), tekrar(1, 3), tekrar(2, 0)), 2);
+    });
+    test('5451: rework adımında hurda olan ya da orada yeniden hatalı olup hurda kararı alan parça bir kez düşer', () => {
+      const rework = (kayitId: number, islenen: number, ...kayitlar: ReturnType<typeof kayit>[]) => ({ ...tekrar(kayitId, islenen, ...kayitlar), rework: true });
+      const k = kok(kayit(1, 3, 'rework'));
+      assert.deepEqual([rafta(k, rework(1, 1)), rafta(k, rework(1, 1), tekrar(1, 2)), rafta(k, rework(1, 3))], [2, 0, 0]);
+      assert.deepEqual([null, 'red', 'rework', 'hurda', 'kabul'].map((karar) => rafta(k, rework(1, 0, kayit(2, 3, karar)))), [3, 3, 3, 0, 3]);
+      assert.deepEqual([rafta(k, rework(1, 0, kayit(2, 3, 'rework')), rework(2, 1)), rafta(k, rework(1, 0, kayit(2, 3, 'rework')), rework(2, 1), tekrar(1, 2))], [2, 0]);
     });
     test('tekrar adımında yeniden hatalı parça kendi kararıyla izlenir, kolun kolunda da', () => {
       const l = (karar: string | null) => rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 0, kayit(2, 1, karar)));

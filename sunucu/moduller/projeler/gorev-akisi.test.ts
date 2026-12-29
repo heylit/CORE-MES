@@ -5,6 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { BildirimAlicilariCevabi } from '#paylasilan/sozlesme/bildirim.ts';
 import type {
   Gorev, GorevAyrintisiCevabi, GorevlerimCevabi, ProjeYonetimiCevabi, SablonListesiCevabi, SablonSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
@@ -108,6 +109,8 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
   }
   const okunmamis = async (kisiId: number, tur: string): Promise<number> =>
     (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = $2 AND okundu IS NULL', [kisiId, tur]))?.n ?? -1;
+  const yolu = async (kisiId: number, tur: string): Promise<string | null | undefined> =>
+    (await vt().tek<{ yol: string | null }>('SELECT yol FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = $2 ORDER BY id DESC LIMIT 1', [kisiId, tur]))?.yol;
   const olaylar = async (gorevId: number): Promise<string[]> =>
     (await vt().sorgu<{ olay: string }>('SELECT olay FROM projeler_gorev_olayi WHERE gorev_id = $1 ORDER BY id', [gorevId])).map((o) => o.olay);
 
@@ -132,6 +135,7 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     const g = await gorevAc(p, { yapanRolId: rolId('kalite'), kontrolRolId: rolId('operator') });
     assert.deepEqual([g.yapanRolAd !== null, g.kontrolRolAd !== null, g.onaylandi], [true, true, false]);
     assert.equal(await okunmamis(kalite1.id, 'projeler.gorev-atandi'), 1, 'rol üyesine atama bildirimi');
+    assert.equal(await yolu(kalite1.id, 'projeler.gorev-atandi'), `/proje-gorevlerim/${g.id}`, 'bildirim görevin kendisini açar');
 
     const liste = (await oku(kalite1, '/projeler/gorevlerim/liste')).json<GorevlerimCevabi>().gorevler;
     assert.deepEqual(liste.filter((x) => x.id === g.id).map((x) => [x.tur, x.izinler.ustlenebilir]), [['rolume', true]]);
@@ -149,6 +153,7 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     const bitti = await basarili(kalite1, g.id, 'bitir');
     assert.equal(bitti.gorev.durum, 'kontrolde');
     assert.equal(await okunmamis(operator1.id, 'projeler.gorev-kontrol-bekliyor'), 1);
+    assert.equal(await yolu(operator1.id, 'projeler.gorev-kontrol-bekliyor'), `/proje-gorevlerim/${g.id}`);
     assert.equal(await okunmamis(kalite1.id, 'projeler.gorev-kontrol-bekliyor'), 0, 'bitiren kendine bildirim almaz');
 
     assert.equal((await komut(kalite1, g.id, 'onayla')).statusCode, 403, 'yapan kendi işini onaylamaz');
@@ -177,8 +182,23 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     assert.equal(await okunmamis(operator1.id, 'projeler.gorev-kontrol-bekliyor'), 0);
     assert.deepEqual(await onayKarari(vt(), 'projeler.gorev-kontrol-bekliyor', g.id), ['onaylandi', operator2.id, null]);
     assert.equal(await okunmamis(kalite1.id, 'projeler.gorev-onaylandi'), 1, '3478: bitiren onayı öğrenir');
+    assert.equal(await yolu(kalite1.id, 'projeler.gorev-onaylandi'), `/proje-gorevlerim/${g.id}`);
     assert.equal(await okunmamis(operator2.id, 'projeler.gorev-onaylandi'), 0, 'onaylayan kendi kararını almaz');
     assert.equal((await komut(kalite1, g.id, 'bitir')).statusCode, 400, 'biten görev yeniden bitmez');
+  });
+
+  test('5377 T8: bildirimdeki görev adresini ilgisi olmayan açınca bugünkü ret gelir, görevin adı cevapta yoktur', async () => {
+    const p = await projeAc();
+    const g = await gorevAc(p, { ad: 'ORN gizli görev', sorumluKisiId: kalite1.id });
+    const adres = `/projeler/gorevler/${g.id}/ayrinti`;
+    assert.equal((await ayrinti(kalite1, g.id)).gorev.ad, 'ORN gizli görev', 'atanan açar');
+    const isleyen = await islemliKisi(['sayfa.proje-gorevlerim', 'projeler.gorev-isle']);
+    const ilgisiz = await oku(isleyen, adres);
+    assert.deepEqual([ilgisiz.statusCode, ilgisiz.body.includes('gizli')], [404, false], ilgisiz.body);
+    for (const islemler of [['sayfa.proje-gorevlerim'], []]) {
+      const yetkisiz = await oku(await islemliKisi(islemler), adres);
+      assert.deepEqual([yetkisiz.statusCode, yetkisiz.body.includes('gizli')], [403, false], yetkisiz.body);
+    }
   });
 
   test('eşzamanlı üstlenme: aynı rol görevine iki kişi aynı anda; biri alır, öteki 409; tek olay', async () => {
@@ -624,5 +644,53 @@ describe('3269 görev akışı ve şablon (gerçek PostgreSQL, gerçek giriş)',
     assert.equal(d.statusCode, 200, d.body);
     assert.equal(await okunmamis(eski.id, 'projeler.gorev-atandi'), 0, 'eski kişinin bildirimi kapandı');
     assert.equal(await okunmamis(yeni.id, 'projeler.gorev-atandi'), 1, 'yeni kişiye düştü');
+  });
+
+  test('5377 E1: görev bildirimini alan herkes adresini açabilir; görevi göremeyen ek alıcıya liste açılır (bütün roller)', async () => {
+    const TURLER = ['projeler.gorev-atandi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi'] as const;
+    const ek = await islemliKisi(['sayfa.proje-gorevlerim', 'projeler.oku', 'projeler.gorev-isle']);
+    const ekAlici = async (kisiIdleri: number[]): Promise<void> => {
+      const satirlar = (await oku(yonetici, '/bildirimler/alicilar')).json<BildirimAlicilariCevabi>().satirlar;
+      for (const tur of TURLER) {
+        const c = await gonder(yonetici, `/bildirimler/alicilar/${tur}/degistir`, { rolIdleri: [], kisiIdleri, surum: satirlar.find((x) => x.tur === tur)?.surum ?? null });
+        assert.equal(c.statusCode, 200, c.body);
+      }
+    };
+    await ekAlici([ek.id]);
+    const cerezler = new Map<number, Kisi>([yonetici, planlama, kalite1, kalite2, operator1, operator2, guvenlik, ek].map((k) => [k.id, k]));
+    const roller = (await vt().sorgu<{ kod: string }>("SELECT kod FROM rol WHERE kod <> 'yonetici' AND kod NOT LIKE 'gecici%' ORDER BY kod")).map((r) => r.kod);
+    const rolKisisi = new Map<string, Kisi>();
+    for (const r of roller) { const k = await girisYap(r, yonetici.id); rolKisisi.set(r, k); cerezler.set(k.id, k); }
+    const p = await projeAc();
+    let acilan = 0;
+    let isleyen = 0;
+    // Bildirim yazıldığı anda ölçülür: rolden biri üstlenince görev ötekilere görünmez, onlar "Görevlerime dön" sayfasını görür.
+    const alanlarAcar = async (g: Gorev, r: string, tur: (typeof TURLER)[number], kaynak: string): Promise<void> => {
+      const satirlar = await vt().sorgu<{ kisi: number; yol: string }>('SELECT kisi_id AS kisi, yol FROM bildirim_kaydi WHERE tekil_anahtar = $1', [`${tur}:${kaynak}`]);
+      assert.ok(satirlar.some((s) => s.kisi === ek.id), `${r} ${tur}: ek alıcı bildirimi almayı sürdürür`);
+      for (const s of satirlar) {
+        assert.equal(s.yol, s.kisi === ek.id ? '/proje-gorevlerim' : `/proje-gorevlerim/${g.id}`, `${r} ${tur}`);
+        const kisi = cerezler.get(s.kisi);
+        if (kisi === undefined || s.kisi === ek.id) continue;
+        assert.equal((await oku(kisi, `/projeler/gorevler/${g.id}/ayrinti`)).statusCode, 200, `${r} ${tur}`);
+        acilan += 1;
+      }
+    };
+    for (const r of roller) {
+      const g = await gorevAc(p, { yapanRolId: rolId(r), kontrolKisiId: planlama.id });
+      await alanlarAcar(g, r, 'projeler.gorev-atandi', `gorev-${g.id}`);
+      const yapan = rolKisisi.get(r)!;
+      // Görevi okuyup işleyemeyen rol yalnız atama bildirimi alır.
+      if ((await komut(yapan, g.id, 'ustlen')).statusCode === 403) continue;
+      isleyen += 1;
+      await basarili(yapan, g.id, 'basla');
+      await basarili(yapan, g.id, 'bitir');
+      await alanlarAcar(g, r, 'projeler.gorev-kontrol-bekliyor', String(g.id));
+      await basarili(planlama, g.id, 'onayla');
+      await alanlarAcar(g, r, 'projeler.gorev-onaylandi', `gorev-${g.id}`);
+    }
+    assert.ok(isleyen > 2 && acilan >= roller.length + isleyen * 2, `${String(isleyen)} ${String(acilan)}`);
+    assert.equal((await oku(ek, '/projeler/gorevlerim/liste')).statusCode, 200, 'ek alıcı listeyi açar');
+    await ekAlici([]);
   });
 });

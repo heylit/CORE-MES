@@ -155,11 +155,11 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(olan.at(-1)).toBe('sekme:isler');
   });
 
-  it('Bildirimler sekmesi sayıyla görünür; bildirim tablosu açılır, geçiş düğmesi yok (4240 D5)', () => {
+  it('Bildirimler sekmesi sayıyla görünür; bildirim listesi açılır, geçiş düğmesi yok (4240 D5)', () => {
     const olan = ciz({ sekme: 'bildirim' });
-    // Sayı yalnız tablo satırlarıdır; altındaki bant ve kartlar (ekSayisi 3) sayılmaz (Test bakışı 4240-D5 madde 3).
+    // Sayı yalnız liste satırlarıdır; altındaki bant ve kartlar (ekSayisi 3) sayılmaz (Test bakışı 4240-D5 madde 3).
     expect(screen.getByRole('tab', { name: /Bildirimler/ }).textContent).toBe('Bildirimler2 (2)');
-    expect(screen.getByRole('table', { name: 'İşin bildirimleri' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'İşin bildirimleri' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'ORN eksik · aç' }));
     expect(olan).toEqual(['kapat', 'hz']);

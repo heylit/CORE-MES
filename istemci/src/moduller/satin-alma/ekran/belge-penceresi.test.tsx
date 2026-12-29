@@ -143,7 +143,7 @@ describe('BelgePenceresi', () => {
     sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: { ...PDF, tur: 'siparis-emri', no: 'ORN-SIP-1' } }} kapat={() => undefined} />);
     const kutu = await screen.findByRole('checkbox', { name: 'Şartnameyi ekle' });
     expect((kutu as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole('link', { name: /Sistem Ayarları > Formlar/ }).getAttribute('href')).toBe('/ayarlar?sekme=formlar');
+    expect(screen.getByRole('link', { name: /Sistem Ayarları > Belge ve numaralar/ }).getAttribute('href')).toBe('/ayarlar?bolum=belge&konu=siparis-emri-formu');
     cleanup();
     sartnameli(<BelgePenceresi baslik="ORN belge" html={{ html: KAGIT, pdf: PDF }} kapat={() => undefined} />);
     expect(screen.queryByRole('checkbox', { name: /Şartnameyi ekle/ })).toBeNull();

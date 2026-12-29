@@ -50,8 +50,8 @@ describe('MIZ-3 ihtiyaç özeti', () => {
       { verilecek: '10', serbest: null, siparis: null, fasonda: null, eksik: null, kritikPayi: null, eksikTarihi: null });
   });
   test('iki satırda ihtiyaç, eksik ve kritik seviye payı toplanır, serbest ile sipariş bir kez; yetmediği ilk gün', () => {
-    assert.deepEqual(ihtiyacOzeti([ihtiyac({ emniyetPayi: 2 }), ihtiyac({ brut: 0.1, net: 0.2, eksikTarihi: '2026-12-03' })]),
-      { verilecek: '10.1', serbest: '4', siparis: '1', fasonda: '0', eksik: '5.2', kritikPayi: '2', eksikTarihi: '2026-12-03' });
+    assert.deepEqual(ihtiyacOzeti([ihtiyac({ emniyetPayi: 2 }), ihtiyac({ brut: 0.1, net: 0.2, emniyetPayi: 1, eksikTarihi: '2026-12-03' })]),
+      { verilecek: '10.1', serbest: '4', siparis: '1', fasonda: '0', eksik: '5.2', kritikPayi: '3', eksikTarihi: '2026-12-03' });
     assert.equal(ihtiyacOzeti([ihtiyac({}), ihtiyac({ net: null })])!.eksik, null, 'biri bilinmiyorsa toplam bilinmez');
   });
 });

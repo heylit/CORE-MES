@@ -207,6 +207,18 @@ export async function yetkinIsMerkezleri(db: Db, kisiId: number, gun: string): P
   return satirlar.map((s) => s.id);
 }
 
+// Yukarıdaki ikisinin toplu biçimi: yalnız kısıtı yazılmış kişilerin satırları, kısıt ve yetkinlik birleşik.
+export const kisitliKisilerinIsMerkezleri = (db: Db, kisiIdler: readonly number[], gun: string): Promise<{ kisiId: number; isMerkeziId: number }[]> =>
+  db.sorgu(
+    `SELECT kisi_id AS "kisiId", is_merkezi_id AS "isMerkeziId" FROM kisi_is_merkezi WHERE kisi_id = ANY($1::int[])
+     UNION
+     SELECT y.kisi_id, i.is_merkezi_id FROM istasyonlar_yetkinlik y JOIN istasyon i ON i.id = y.istasyon_id
+      WHERE y.kisi_id = ANY($1::int[]) AND i.aktif AND i.is_merkezi_id IS NOT NULL AND ${GECERLI_YETKINLIK}
+        AND EXISTS (SELECT 1 FROM kisi_is_merkezi k WHERE k.kisi_id = y.kisi_id)
+      ORDER BY 1, 2`,
+    [kisiIdler, gun],
+  );
+
 export async function aktifIsMerkeziIdleri(db: Db, idler: readonly number[]): Promise<number[]> {
   const satirlar = await db.sorgu<{ id: number }>(
     'SELECT id FROM is_merkezi WHERE aktif AND id = ANY($1::int[])',

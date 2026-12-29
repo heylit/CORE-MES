@@ -9,7 +9,7 @@ import { KOD_KENAR_MODUL, SABLON_TURLERI, SATIR_ARALIGI, type Sablon } from '#pa
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
-import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
+import { basilmamaIletisi, BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, hataliEtiketHalleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
 import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, basimIzi, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
@@ -811,6 +811,30 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
     assert.deepEqual(hataliBekleyenleri([h], bas, new Map(), new Map([[3, '2026-11-07T08:00:00.000Z']])), []);
   });
 
+  test('5346: hiçbiri basılamayan seçimde üç neden tam, kalanı sayıyla yazılır', () => {
+    const l = (n: number) => Array.from({ length: n }, (_, i) => ({ baslik: `ORN-${String(i + 1)}`, neden: 'için stok yok' }));
+    assert.equal(basilmamaIletisi(l(3)), 'ORN-1 için stok yok. ORN-2 için stok yok. ORN-3 için stok yok.');
+    assert.equal(basilmamaIletisi(l(12)), 'ORN-1 için stok yok. ORN-2 için stok yok. ORN-3 için stok yok. 9 kayıt daha basılamıyor.');
+  });
+
+  test('5346 D5: hatalı etiketinin hali Basılacaklar ile aynıdır; eski ya da "basılmayacak" denen kayıt basılmış sayılmaz', () => {
+    const h = {
+      id: 3, uretimEmri: { id: 1, emirNo: 'UE-000001', parcaNo: 'X', parcaAd: 'Y' }, isEmri: { id: 2, opNo: 20, ad: 'Freze' },
+      hurdaNedeni: { id: 1, kod: 'H', ad: 'Çapak' }, adet: 2, zaman: '2026-11-07T08:00:00.000Z', karar: null, kararZamani: null,
+    };
+    const hal = (x: { zaman?: string; karar?: 'hurda' | 'kabul'; kararZamani?: string } = {}, basim?: string, atlama?: string) =>
+      hataliEtiketHalleri([{ ...h, ...x }], '2026-10-08T12:00:00.000Z', new Map(basim ? [[3, basim]] : []), new Map(atlama ? [[3, atlama]] : [])).get(3);
+    const [dokuz, on, onbir] = ['2026-11-07T09:00:00.000Z', '2026-11-07T10:00:00.000Z', '2026-11-07T11:00:00.000Z'];
+    assert.equal(hal(), 'bekliyor');
+    assert.equal(hal({}, dokuz), 'basildi');
+    assert.equal(hal({}, undefined, dokuz), 'basilmadi');
+    assert.equal(hal({ zaman: '2026-10-01T00:00:00.000Z' }), 'basilmadi', 'gün sınırından eski');
+    assert.equal(hal({ zaman: '2026-10-01T00:00:00.000Z' }, '2026-10-01T00:05:00.000Z'), 'basildi');
+    assert.equal(hal({ karar: 'hurda', kararZamani: on }, dokuz), 'bekliyor', 'karardan önceki kâğıt geçersizdir');
+    assert.equal(hal({ karar: 'hurda', kararZamani: on }, onbir), 'basildi');
+    assert.equal(hal({ karar: 'kabul', kararZamani: on }, dokuz), 'basilmadi');
+  });
+
   test('4877: partinin bir kısmına karar verilince iki parçanın da etiketi yeniden bekler, kabul edilen dahil', () => {
     const h = {
       id: 3, uretimEmri: { id: 1, emirNo: 'UE-000001', parcaNo: 'X', parcaAd: 'Y' }, isEmri: { id: 2, opNo: 20, ad: 'Freze' },
@@ -824,6 +848,8 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
       [3, '2026-11-07T09:30:00.000Z'], [4, '2026-11-07T09:30:00.000Z'], [5, '2026-11-07T09:00:00.000Z']], 'son ayrılmadan önceki basım geçersizdir');
     const sonra = '2026-11-07T10:00:00.000Z';
     assert.deepEqual(bekleyen([[3, sonra], [4, sonra], [5, sonra]]), []);
+    const haller = hataliEtiketHalleri(kayitlar, bas, new Map([[3, '2026-11-07T09:15:00.000Z'], [4, sonra]]), new Map([[3, sonra]]));
+    assert.deepEqual([...haller], [[3, 'basilmadi'], [4, 'basildi'], [5, 'bekliyor']], 'D5: bölünmeden önceki kâğıt "basılmayacak" denince basılmış sayılmaz');
   });
 
   test('sıra yeniden eskiye; aynı anda tür ve kimlik', () => {
@@ -1079,6 +1105,12 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.deepEqual([d['turEtiketi'], d['yapildigi'], d['sonraki'], d['adet'], d['tsNo']], ['OP ÇIKIŞI', 'OP 10 · Örnek Torna 1', 'OP 20 · Torna (CNC)', '150 adet', 'ET-000009']);
     const f = uretimEtiketiDegerleri({ ...e, hedef: { ad: 'Isıl işlem', opNo: 30, fason: true } }, z);
     assert.equal(f['sonraki'], 'FASON · OP 30 · Isıl işlem');
+    // 5415: bırakılan yer ve firma; firma seçilmediyse yazar, işi artık açık değilse yazmaz.
+    const b = uretimEtiketiDegerleri({ ...e, kaynak: { ...e.kaynak, birakildi: 'Çıkış alanı: Örnek Tesviye' }, hedef: { ad: 'Kaplama', opNo: 60, fason: true, firma: 'ORN Firma' } }, z);
+    assert.equal(b['sonraki'], 'FASON · OP 60 · Kaplama · ORN Firma');
+    assert.deepEqual([b['sonrakiOp'], b['sonrakiYer']?.split(SATIR_BASI)], ['OP 60', ['FASON · Kaplama', 'ORN Firma']]);
+    assert.equal(b['cikanYer']?.split(SATIR_BASI).at(-1), 'Çıkış alanı: Örnek Tesviye');
+    assert.match(String(uretimEtiketiDegerleri({ ...e, hedef: { ad: 'Kaplama', opNo: 60, fason: true, firma: null } }, z)['sonraki']), /Firma seçilmedi$/);
   });
   test('QR teslim kimliği değildir: malzeme önekiyle kartı gösterir, emir, adet, sonraki OP ve lot taşır', () => {
     const d = uretimEtiketiDegerleri(e, z);

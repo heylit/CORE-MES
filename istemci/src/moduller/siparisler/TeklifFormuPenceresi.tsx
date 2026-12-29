@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuMetni, TeklifFormuVerisiCevabi, TeklifSurumuCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
-import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, Kart, KayitHatasi, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
+import { useAcilisParcasi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -18,7 +19,7 @@ import { teklifDosyaAdi, teklifKagidi } from './teklif-pdf.ts';
 import { TeklifEpostasiPenceresi, type TeklifEpostasiIstegi } from './TeklifEpostasiPenceresi.tsx';
 import { girilenFiyat, satisIskontolu } from './satis-birimi.ts';
 import { surumKalemleri, surumVerilmez } from './surum-kosullari.ts';
-import { eskiyseYenile, useKorumaliGonderim, useYazabilir, yazmaIletisi } from './yazma.ts';
+import { eskiyseYenile, useKorumaliGonderim, useYazabilir } from './yazma.ts';
 import './teklif-formu.css';
 
 interface Ozellikler { acik: boolean; kapat: () => void; teklif: TeklifAyrintiCevabi; surum: TeklifSurumuCevabi }
@@ -54,6 +55,8 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     queryFn: () => api.get<TeklifFormuVerisiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/form?surumNo=${String(sorgu.surumNo)}&kdvOrani=${encodeURIComponent(sorgu.kdvOrani)}`),
     enabled: acik && kdvOrani !== null,
     placeholderData: (onceki) => onceki,
+    // Pencere her açılışta teklifin güncel metni ve sürümüyle başlar.
+    staleTime: 0,
   });
 
   const sablonlar = ayar.data?.sablonlar ?? [];
@@ -74,7 +77,9 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
   const [onay, onayYaz] = useState<'kapat' | 'sifirla' | null>(null);
   // Kayıtlı metin varsa o, yoksa seçilen şablon; şablon seçimi kayıtlı metnin yerine o şablonu taslak yapar.
-  const kayitli = veri.data?.metin ?? null;
+  const { kayit: metinKaydi, yeni: yeniMetin, al: metinAl } = useAcilisParcasi(veri.data, (v) => v?.metin ?? null, taslak !== null);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const kayitli = metinKaydi?.metin ?? null;
   const sablonMetni: TeklifFormuMetni | null = sablon === null ? null : { dil: sablon.dil, icerik: sablon.icerik };
   const taban = kayitli ?? sablonMetni;
   const metin = taslak ?? taban;
@@ -86,15 +91,18 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     taslakYaz(s === undefined || kayitli === null ? null : kopya({ dil: s.dil, icerik: s.icerik }));
   };
   const metniYaz = async (yeni: TeklifFormuMetni | null, iletisi: string) => {
+    if (metinKaydi === undefined) return;
     kaydediliyorYaz(true);
+    hataYaz(null);
     try {
-      const cevap = await korumali<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/form-metni-kaydet`, { surum: teklif.surum, metin: yeni });
+      const cevap = await korumali<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/form-metni-kaydet`, { surum: metinKaydi.surum, metin: yeni });
       istemci.setQueryData(anahtarlar.teklif(teklif.id), cevap);
       await istemci.invalidateQueries({ queryKey: ['siparisler', 'teklif', 'form', teklif.id] });
       taslakYaz(null);
       bildir('tamam', iletisi);
     } catch (h) {
-      bildir('hata', yazmaIletisi(h, 'Form metni kaydedilemedi.'));
+      hataYaz(hataIletisi(h, 'Form metni kaydedilemedi.'));
+      eskiyseYenile(istemci, ['siparisler', 'teklif', 'form', teklif.id], h);
       eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), h);
     } finally {
       kaydediliyorYaz(false);
@@ -211,6 +219,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
       )}
     >
       <div className={yazabilir ? 'tc-sp-yigin tc-tf-pencere-govde' : 'tc-sp-yigin'}>
+        <KayitHatasi ileti={hata} yazilanDurur={kaydedilmedi} yenile={yeniMetin ? () => { metinAl(yeniMetin); taslakYaz(null); hataYaz(null); } : undefined} />
         <div className="tc-tf-arac">
           <Secim
             etiket="Şablon"
@@ -248,7 +257,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
                   <Kart baslik="Metin" simge="edit">
                     {kayitli !== null && !kaydedilmedi && <p><Rozet ton="bilgi">Bu teklife özel metin kayıtlı</Rozet></p>}
                     {kaydedilmedi && <p><Rozet ton="uyari">Kaydedilmedi</Rozet></p>}
-                    <p className="tc-tf-ipucu">Kaydedince yalnız bu teklifin formu değişir. Bütün yeni teklifler için: Sistem Ayarları › Formlar › Teklif formu. Kalem, fiyat ve koşullar tekliften gelir.</p>
+                    <p className="tc-tf-ipucu">Kaydedince yalnız bu teklifin formu değişir. Bütün yeni teklifler için: Sistem Ayarları › Belge ve numaralar › Teklif formu. Kalem, fiyat ve koşullar tekliften gelir.</p>
                     <FormMetniAlanlari icerik={metin.icerik} degistir={icerikYaz} />
                   </Kart>
                   <Kart baslik="Alanlar" simge="layers">
@@ -290,7 +299,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
         baslik="Kaydedilmemiş değişiklik var"
         onayMetni="Kaydetmeden kapat"
         tehlikeli
-        onayla={() => { onayYaz(null); taslakYaz(null); kapat(); }}
+        onayla={() => { onayYaz(null); taslakYaz(null); hataYaz(null); kapat(); }}
         vazgec={() => onayYaz(null)}
       >
         <p>Bu teklifin formunda yaptığınız değişiklikler kaybolur.</p>
