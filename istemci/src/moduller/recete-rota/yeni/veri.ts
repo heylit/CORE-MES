@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { MotorAyarlariCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { HamOnerisiCevabi, PatlatmaOnizlemeCevabi, SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -28,6 +28,7 @@ export const anahtarlar = {
   patlatma: (revizyonId: number, miktar: number | null = null) => [...RR_ANAHTARI, 'patlatma-onizleme', revizyonId, miktar] as const,
   hamOnerisi: (urunId: string) => [...RR_ANAHTARI, 'ham-onerisi', urunId] as const,
   sahipsizStatulu: [...RR_ANAHTARI, 'sahipsiz-statulu'] as const,
+  fasonGunu: [...RR_ANAHTARI, 'fason-gunu'] as const,
   stokStatuleri: [...RR_ANAHTARI, 'stok-statuleri'] as const,
 };
 
@@ -180,4 +181,17 @@ export function useStokStatuleri(etkin: boolean) {
       try { return await api.get<StatulerCevabi>('/stok/statuler'); } catch (h) { throw new RrHatasi(h); }
     },
   });
+}
+
+// Termini boş dış adımda planın saydığı gün (sahibi plan, Motor ayarları > Fason süresi). Okumaya sahibi karar verir (motor yerleşimindeki gibi);
+// izin yoksa ya da okunamazsa null, gün uydurulmaz.
+export function useFasonGunu(): number | null {
+  const q = useQuery({
+    queryKey: anahtarlar.fasonGunu,
+    staleTime: 60_000,
+    queryFn: async () => {
+      try { return await api.get<MotorAyarlariCevabi>('/plan/motor-ayarlari'); } catch (h) { throw new RrHatasi(h); }
+    },
+  });
+  return q.data?.guncel.degerler.fasonGun ?? null;
 }

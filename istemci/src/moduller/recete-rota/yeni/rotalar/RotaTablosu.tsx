@@ -5,7 +5,7 @@ import {
 import { sayi } from '../bicim.ts';
 import { doluSatir } from './bekleyen.ts';
 import {
-  acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, REV_DURUMU, terminBos,
+  acikDalMetni, acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, REV_DURUMU,
   topluTasi, turKisa, type Adim, type Dugum,
 } from './kurallar.ts';
 import { tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
@@ -182,9 +182,9 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     if (t.tur !== 'adim') return null;
     const a = t.adim;
     if (sutun === 'dal' || sutun === 'birlesen') { const d = dalHatalari.get(t.urunId); return d?.adimId === a.id ? { tur: 'hata', neden: d.ileti } : null; }
-    if (sutun === 'yer') return istasyonBos(a) ? { tur: 'eksik', neden: 'İstasyon yazılmamış.' } : fasonMu(a) && !a.fasonId ? { tur: 'eksik', neden: 'Fason firma yazılmamış.' } : null;
+    if (sutun === 'yer') return istasyonBos(a) ? { tur: 'eksik', neden: 'İstasyon yazılmamış.' } : null;
     if (sutun === 'isl') return islemSuresiBos(a) ? { tur: 'eksik', neden: 'İşlem süresi yazılmamış.' } : null;
-    return sutun === 'gun' && terminBos(a) ? { tur: 'eksik', neden: 'Fason termini yazılmamış.' } : null;
+    return null;
   };
   const ornek = (t: TabloSatiri, sutun: string): string | null => {
     if (t.tur === 'yeni' || t.tur === 'bekleyen') return sutun === 'op' ? 'Operasyon yaz' : null;
@@ -192,7 +192,8 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     if (t.tur !== 'adim') return null;
     const icerde = icerideMi(t.adim);
     if (sutun === 'haz' || sutun === 'isl' || sutun === 'deg') return icerde ? null : '—';
-    return sutun === 'gun' && icerde ? '—' : null;
+    // Boş günde planın saydığı gün soluk yazar; hücrenin değeri boştur, kopyalanınca boş gider.
+    return sutun !== 'gun' ? null : icerde ? '—' : r.fasonGunu === null ? 'ayar' : `ayar ${String(r.fasonGunu)}`;
   };
   const oneriler = (t: TabloSatiri, sutun: string): readonly HucreOnerisi[] => {
     if (sutun === 'op') return opOnerileri;
@@ -213,7 +214,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
       if (t.tur !== 'adim' || hucreBekleyeni(parcaBul(t.urunId)!.hal.bekleyen, t, 'yer')) return undefined;
       const a = t.adim;
       if (disKontrolMu(a)) return undefined;
-      if (fasonMu(a)) return a.fasonId === null ? <>Fason <span className="tc-rr1-rt-soluk">firma yok</span></> : <><span className="tc-rr1-rt-soluk">Fason</span> {k.firma.get(a.fasonId)?.name}</>;
+      if (fasonMu(a)) return a.fasonId === null ? <>Fason <span className="tc-rr1-rt-soluk">firma sonra</span></> : <><span className="tc-rr1-rt-soluk">Fason</span> {k.firma.get(a.fasonId)?.name}</>;
       return a.stationId === null ? undefined : <>{h.istasyon.get(a.stationId)?.name} <span className="tc-rr1-rt-soluk">{h.istasyon.get(a.stationId)?.code}</span></>;
     },
     giren: (t) => {
@@ -424,6 +425,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     const V = duzen.gorulen(id);
     const baska = baskaKullanan(id);
     const hata = duzen.kayitHatasi(id);
+    const dalBekleyen = hata === null ? duzen.dalBekleyen(id) : [];
     const kilit = p.yazilir ? null : V?.status === 'onay' ? 'onay sürerken değişmez' : duzen.kilitNedeni(id);
     return (
       <span className="tc-rr1-rt-parca">
@@ -440,6 +442,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
         <small>{p.hal.adimlar.length} adım{id !== kok.id && adet.has(id) ? `, ${sayi(Math.round(adet.get(id)!.parca * 100) / 100)} ${m?.unit ?? 'adet'}` : ''}</small>
         {baska.length > 0 && <small className="tc-rr1-rt-ortak" title={`Başka ürünler de kullanıyor: ${baska.map(kod).join(', ')}`}><Simge ad="alert" boyut="k" />{baska.length} başka üründe de var</small>}
         {kilit !== null && <small><Simge ad="lock" boyut="k" /> {kilit}</small>}
+        {dalBekleyen.length > 0 && <small role="status">{acikDalMetni(dalBekleyen)}.<KayitHatasiEylemleri duzen={duzen} urunId={id} denenir={false} /></small>}
         {hata !== null && <small className="tc-rr1-hata" role="alert">Kaydedilmedi: {hata}<KayitHatasiEylemleri duzen={duzen} urunId={id} /></small>}
       </span>
     );

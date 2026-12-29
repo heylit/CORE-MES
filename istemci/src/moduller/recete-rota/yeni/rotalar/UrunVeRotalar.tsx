@@ -13,6 +13,7 @@ import { YatayHat } from './YatayHat.tsx';
 import { RotaTablosu, type TabloIstegi } from './RotaTablosu.tsx';
 import { duzeltilecekler, satirAnahtari } from './rotaTablosu.ts';
 import { SureSeridi, sureGirdisi } from './SureSeridi.tsx';
+import { useFasonGunu } from '../veri.ts';
 import { hatYerlesimi, zamanCizelgesi } from './yatayHat.ts';
 import { AyrilmaSorusu, useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { TABLO_SUTUNLARI } from './tabloSutunlari.ts';
@@ -28,7 +29,7 @@ import { RotaExcelPenceresi } from './ExcelGirisi.tsx';
 import { KaynakPenceresi, SablonSaklaPenceresi, UrunDosyaPenceresi } from './SablonSecici.tsx';
 
 // Rota tablosunda sütunu olan eksikler; ötekiler ayrıntı alanında açılır.
-const ROTA_TABLOSU_SUTUNU: Partial<Record<EksikAlani, string>> = { sure: 'isl', istasyon: 'yer', firma: 'yer', termin: 'gun', giren: 'giren', dal: 'dal' };
+const ROTA_TABLOSU_SUTUNU: Partial<Record<EksikAlani, string>> = { hazirlik: 'haz', sure: 'isl', istasyon: 'yer', firma: 'yer', termin: 'gun', giren: 'giren', dal: 'dal' };
 
 // Ürün ve rotalar: ürün listesi, yatay hat ya da tablo, revizyon çubuğu ve düzenleme paneli. Açılışta yazma yoktur; rota
 // değişikliği ilk düzenlemede taslağa yazılır.
@@ -133,8 +134,9 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   // Tabloda yazılmayan hücreler ekrandaki üründedir; başka ürüne geçince kaybolacakları için önce sorulur.
   const [gecilecek, setGecilecek] = useState<string | null>(null);
   const kokSec = (id: string) => { if (id !== kokId && yazilmayanVar) setGecilecek(id); else kokDegis(id); };
+  const fasonGunu = useFasonGunu();
   const r: RotaEkrani = {
-    duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, gunSaati,
+    duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, gunSaati, fasonGunu,
     paletAc: () => { setKutuOdak(true); },
     urundenAc: setAlinacak, exceldenAc: setDosyaUrunu,
     eksigeGit: (urunId, adimId, alan) => { eksigeGit(urunId, adimId, alan); },
