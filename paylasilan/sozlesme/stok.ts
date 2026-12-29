@@ -703,11 +703,12 @@ const malKabulSatirGirdisi = z.object({
   // karar bekliyor girer ve kararı GKK adımı verir. Konum verilirse karantina türündedir, verilmezse ilk karantina konumu.
   // 3708: kaynağında muayeneli fasonda (sonraki adım fason değil) dönüş yalnız adet ve hasar kontrolüyle girer: karantina ve GKK yok,
   // parça serbest girer; `hasarAdet` firmada hasarlı bulunan adettir (hurda gibi firmadan düşer). Diğer yolda girilmez.
+  // 5526: `retAdet`, dönen miktarın içindeki muayenede ret edilmiş adettir; karantinaya red girer. Bütün parça hasarlıysa miktar sıfırdır.
   // 4298 (D4 f): dogrudanSevk, parçanın firmadan sonraki firmaya doğrudan gittiğini söyler: giriş ve çıkış birlikte yazılır.
   // 4827: miktar kişinin saydığı adettir. İşin firmadaki açık adedini aşan kısım (`fazlaBildirimi`) ve stokta firmada görünmeyen kısım
   // (`tasinmamisOnayi`) stoğa girmez; kişi gördüğü sayıyı onaylamadan sunucu 409 ONAY_GEREKLI döner (ayrıntı `fasonFazlasiAyrintisi`).
   fasonIsi: z.object({
-    isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional(),
+    isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), retAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional(),
     fazlaBildirimi: z.number().int().min(1).max(1_000_000).optional(), tasinmamisOnayi: z.number().int().min(1).max(1_000_000).optional(),
     malzemeler: z.array(fasonMalzemeCevabi).max(50).optional(),
   }).strict().optional(),
@@ -830,7 +831,8 @@ export const malKabulGovdesi = z.object({
   irsaliyeNo: bosOlabilir(30),
   // 3142: irsaliyenin üstündeki tarih; mal kabul zamanından ayrıdır, boş olabilir.
   irsaliyeTarihi: tarihSemasi.nullable().optional(),
-  satirlar: z.array(malKabulSatirGirdisi).min(1, 'En az bir satır girin.').max(50),
+  satirlar: z.array(malKabulSatirGirdisi.extend({ miktar: sifirOlabilirMiktar }).refine((s) => Number(s.miktar) > 0 || (s.fasonIsi?.hasarAdet ?? 0) > 0, { message: 'Miktar sıfırdan büyük olmalı.', path: ['miktar'] }))
+    .min(1, 'En az bir satır girin.').max(50),
   // 4892: iadeyi gönderen müşteri; yalnız müşteri iadesinde ve orada zorunlu.
   musteriFirmaId: kimlik.optional(),
   // Fason konumunda giden yetmezse onayla eksiye düşülür (çıkıştaki gibi).

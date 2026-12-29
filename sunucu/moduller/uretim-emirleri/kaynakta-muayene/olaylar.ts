@@ -1,13 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import { emirBirlestiDinle, emirBolunduDinle, emirDagitildiDinle, emirIptalDinle } from '../emir-olaylari.ts';
-import { bizdeMuayeneMi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import { RANDEVU_EMIR_IPTAL, RANDEVU_IS_KATILDI } from './kurallar.ts';
 import * as q from './sorgular.ts';
 
 // 5526: işin bölünmesi, dağıtılması, birleşmesi ve iptali muayenenin açık randevusunu da taşır ya da kapatır.
 async function acikRandevular(db: Db, emirId: number): Promise<{ opNo: number; r: q.RandevuKaydi }[]> {
-  const adimlar = (await s.isEmirleriGetir(db, [emirId])).filter((i) => bizdeMuayeneMi(i) && i.durum !== 'tamam');
+  const adimlar = (await s.isEmirleriGetir(db, [emirId])).filter((i) => i.muayene !== null && (i.muayene.yer === 'firmada' || i.durum !== 'tamam'));
   const sonlar = new Map((await q.randevular(db, adimlar.map((a) => a.id))).map((r) => [r.isEmriId, r]));
   return adimlar.flatMap((a) => {
     const r = sonlar.get(a.id);
@@ -18,7 +17,7 @@ async function randevulariKopyala(db: Db, kaynakId: number, partiler: readonly n
   const acik = await acikRandevular(db, kaynakId);
   if (acik.length === 0) return;
   for (const i of await s.isEmirleriGetir(db, partiler)) {
-    const k = bizdeMuayeneMi(i) ? acik.find((a) => a.opNo === i.opNo) : undefined;
+    const k = i.muayene !== null ? acik.find((a) => a.opNo === i.opNo) : undefined;
     if (k !== undefined) await q.randevuYaz(db, { ...k.r, isEmriId: i.id, sira: 1, kisiId });
   }
 }

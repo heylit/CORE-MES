@@ -1176,16 +1176,11 @@ export function muayeneOnayAdetIhlali(gonderilen: number, saglam: number, red: n
   if (saglam + red <= 0) return MUAYENE_ADET_YOK;
   return saglam + red > gonderilen ? MUAYENE_GONDERILEN_ASIMI : null;
 }
-// 5529: firmaya sonradan giden parça da muayene edilir. Onaylanmış adımda bekleyen, gönderilenden onaylanan ve reddedilen düşülerek bulunur;
-// firmada kalandan çok olamaz (firmada hasar yazılan muayene edilmeden çıkmıştır). Onaylanmamış adımda gönderilenin hepsi bekler.
+// 5529: firmaya sonradan giden parça da muayene edilir; bekleyen adet kaynakta-muayene/kurallar.ts muayeneHesabi'ndadır.
 export const MUAYENE_ONAYLI = 'Bu muayene onaylanmış.';
 export const muayeneBekleyenAsimi = (bekleyen: number): string => `Sağlam ve red toplamı, muayene bekleyen ${String(bekleyen)} adedi aşıyor.`;
 export const muayeneBekleyenDegisti = (bekleyen: number): string =>
   `Bu arada muayene bekleyen adet değişti, şimdi ${String(bekleyen)} adet bekliyor. Onay yazılmadı; adetleri yeniden girin.`;
-export function muayeneBekleyeni(muayene: { durum: string; saglamAdet: number | null }, red: number, f: { gonderilen: number; donenSaglam: number; donenHurda: number }): number {
-  if (muayene.durum !== 'tamam') return Math.max(0, f.gonderilen);
-  return Math.max(0, Math.min(f.gonderilen - (muayene.saglamAdet ?? 0) - red, f.gonderilen - f.donenSaglam - f.donenHurda));
-}
 // Onay geçmişinin sonucu (4455): bir kısmı red ise tek söz yoktur.
 export const muayeneOnaySonucu = (saglam: number, red: number): 'onaylandi' | 'reddedildi' | 'kapandi' =>
   red === 0 ? 'onaylandi' : saglam === 0 ? 'reddedildi' : 'kapandi';

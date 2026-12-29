@@ -20,9 +20,10 @@ import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisC
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
+import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
-import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
 import { KURUL_AYARLARI } from './hatali-kurul/kurallar.ts';
 import { dofGorevleri, dofVerildiBildir, kapaliDofEkiMi } from './dof-gorevi.ts';
@@ -36,10 +37,11 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
-  ayrilanBekleyenPartiMi, birakilacakHaller, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
+  ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
   benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, sonStokHareketi, urunuBekleyenIsler, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
+  type FirmadaRetIslemi, muayeneninFasonAdimi, muayeneRetiSerbest,
   acikEmirler, acikMuayeneListesi, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliKaydininOnerileri, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import {
@@ -55,6 +57,7 @@ import {
   adediYazilir, ayrilmisCumlesi, birakmaEngeli, type Engel, kalanCumlesi, kaynakCumlesi, KONTROL_YOLU, kontrolBekler, malzemesindenYapilmis, type PaySahipleri, sahipHali, toplamCumlesi, uygunsuzlugunMu, yapilmisKalanCumlesi, yapilmisKaldi, yenidenIsleMi,
 } from './yapilmis-parca-kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
+import { muayeneGeriAlmaGerekcesi, muayeneNcrGovdesi, muayeneNcrKarari, muayeneNcrKimligi } from './kurallar.ts';
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -557,6 +560,8 @@ async function karantinadanSerbestBirak(
     if (!birakilan.some(({ pay }) => pay.karar === 'olcum') && await ayrilanBekleyenPartiMi(db, partiId)) uyarilar.add(ILETILER.ayrilanBeklemede);
   }
   await birakilanUrunuAyir(db, kisiId, urunuBekleyenler, hepsiBirakilan);
+  const lotsuzUyarisi = await muayeneRetleriniYansit(db, kisiId, kimlik, govde, hepsiBirakilan);
+  if (lotsuzUyarisi !== null) uyarilar.add(lotsuzUyarisi);
   for (const id of fasonAdimlari) {
     const acikKaldi = await fasonDonusunuIsle(db, kisiId, id);
     if (acikKaldi !== null) uyarilar.add(fasonAcikKaldi(acikKaldi));
@@ -1466,16 +1471,71 @@ export async function numuneKarariVer(
 }
 
 // 4877: ayrılmış parçanın reddi; kalite hareketleri kaydın karantina defterine yazılır ki kapanan kayıt aynı parçayı serbest bırakabilsin.
-export async function ayrilanNcrAc(
+export const ayrilanNcrAc = (
   db: Db, kullanici: Kullanici, g: Omit<AyrilanNcrGirdisi, 'emir'> & { kimlik: string; uretimEmriId: number; hareketIdler: readonly number[] },
+): Promise<{ kimlik: string; no: string }> => stoktanNcrAc(db, kullanici, g, (emir, no, sorumlu, gun) => ayrilanNcrGovdesi({ ...g, emir }, no, sorumlu, gun));
+async function stoktanNcrAc(
+  db: Db, kullanici: Kullanici, g: { kimlik: string; uretimEmriId: number; hareketIdler: readonly number[] },
+  govdesi: (emir: AyrilanNcrGirdisi['emir'], no: string, sorumlu: string, gun: string) => Govde,
 ): Promise<{ kimlik: string; no: string }> {
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
   const parca = emir?.malzemeNo == null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
   const no = await yeniNcrNo(db);
-  const govde = ayrilanNcrGovdesi({ ...g, emir: emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' } }, no, kullanici.ad, tesisGunu(Date.now()));
+  const govde = govdesi(emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' }, no, kullanici.ad, tesisGunu(Date.now()));
   await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.kimlik, govde, null, false, null, [], g.uretimEmriId, false);
   for (const id of g.hareketIdler) await sorgular.karantinaYaz(db, g.kimlik, id, kullanici.id);
   return { kimlik: g.kimlik, no };
+}
+
+// 5526: firmadaki muayenenin reti: parça firmada kırmızı olur, karar satırı başına bir uygunsuzluk açılır. Kararın geri alınması kararsız
+// uygunsuzluğu kapatır, parçayı ret öncesi hâline döndürür.
+export async function firmadaMuayeneReti(db: Db, kullanici: Kullanici, g: FirmadaRetIslemi): Promise<void> {
+  if (g.islem === 'kilitle') { await sorgular.yazmaKilidi(db); return; }
+  const kimlik = muayeneNcrKimligi(g.muayeneIsEmriId, g.kararNo);
+  if (g.islem === 'ret') {
+    const neden = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).find((n) => n.kod === g.hurdaNedeniKodu);
+    if (neden === undefined) throw dogrulama('Ret nedeni bulunamadı.', 'hurdaNedeniKodu');
+    const fason = await isEmriOzeti(db, g.fasonIsEmriId);
+    const firmaId = fason?.kaynak?.tur === 'fason' ? fason.kaynak.id : null;
+    const firma = firmaId === null ? null : (await firmaAdlari(db, [firmaId])).get(firmaId) ?? null;
+    const hareketIdler = await firmadakiniRedYap(db, kullanici.id, { isEmriId: g.fasonIsEmriId, adet: g.adet, aciklama: `Kaynağında muayenede ret · emir ${fason?.emirNo ?? ''} · OP ${String(g.opNo)}` });
+    await stoktanNcrAc(db, kullanici, { kimlik, uretimEmriId: g.uretimEmriId, hareketIdler },
+      (emir, no, sorumlu, gun) => muayeneNcrGovdesi({ opNo: g.opNo, adet: g.adet, neden: neden.ad, not: g.aciklama, firma, emir }, no, sorumlu, gun));
+    return;
+  }
+  const govde = await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik);
+  if (govde === null) return;
+  if (kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, govde) || metinAlani(govde.mrb) !== 'Karar bekliyor') throw cakisma(ILETILER.muayeneRetiKararli);
+  const mrbGerekce = muayeneGeriAlmaGerekcesi(g.neden);
+  const fasonIsEmriId = await muayeneninFasonAdimi(db, g.muayeneIsEmriId);
+  const { kalan } = fasonIsEmriId === null ? { kalan: 0n }
+    : await firmadakiRediBirak(db, kullanici.id, { isEmriId: fasonIsEmriId, hareketIdler: await sorgular.karantinaHareketleri(db, kimlik), yalnizLotsuz: false, aciklama: mrbGerekce.slice(0, 200) });
+  if (kalan > 0n) throw cakisma(ILETILER.muayeneRetiFirmadaYok);
+  await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, kimlik, { ...govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan', mrbGerekce },
+    await sorgular.kayitSurumu(db, UYGUNSUZLUK_KOLEKSIYONU, kimlik), true, null, [], null, false);
+}
+// Firmadaki muayenede ret edilmiş parçanın kapanışta serbest kalan miktarı muayeneye yazılır. Lotsuz parçayı lotla bırakan yol görmez: firmadaki bütünü
+// bırakılır, içeri girmiş olanı uyarı olur.
+async function muayeneRetleriniYansit(db: Db, kisiId: number, kimlik: string, govde: Govde, birakilan: ReturnType<typeof birakmaDagilimi>): Promise<string | null> {
+  const l = new Map<string, { konumId: number; miktar: bigint }[]>();
+  for (const { pay, miktar } of birakilan) { const k = pay.sahip ?? kimlik; l.set(k, [...(l.get(k) ?? []), { konumId: pay.konumId, miktar }]); }
+  const kendi = muayeneNcrKarari(kimlik);
+  const fason = kendi === null ? null : await muayeneninFasonAdimi(db, kendi.muayeneIsEmriId, kendi.kararNo);
+  let kalan = 0n;
+  if (fason !== null && (serbestBirakanMrb(govde) !== null || yenidenIsleMi(govde))) {
+    const lotsuz = await firmadakiRediBirak(db, kisiId, {
+      isEmriId: fason, hareketIdler: await sorgular.karantinaHareketleri(db, kimlik), yalnizLotsuz: true, aciklama: `Uygunsuzluk ${ncrNo(kimlik, govde)} MRB kararı: ${metinAlani(govde.mrb) ?? ''}`.slice(0, 200),
+    });
+    if (lotsuz.birakilan.length > 0) l.set(kimlik, [...(l.get(kimlik) ?? []), ...lotsuz.birakilan]);
+    kalan = lotsuz.kalan;
+  }
+  for (const [k, satirlar] of l) {
+    const karar = muayeneNcrKarari(k);
+    const fasonIsEmriId = karar === null ? null : await muayeneninFasonAdimi(db, karar.muayeneIsEmriId);
+    if (karar === null || fasonIsEmriId === null) continue;
+    await muayeneRetiSerbest(db, kisiId, { ...karar, ...await serbestKalanAdet(db, fasonIsEmriId, satirlar), yenidenIslendi: yenidenIsleMi(govde) });
+  }
+  return kalan > 0n ? ILETILER.lotsuzRetIceride : null;
 }
 
 // Kaynak anahtarı başına DÖF'ün durumu; DÖF'ü açılmamış ya da silinmiş anahtar haritada yoktur. Yetki denetlemez.

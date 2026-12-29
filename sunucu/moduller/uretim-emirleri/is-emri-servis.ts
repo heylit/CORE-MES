@@ -373,6 +373,8 @@ import { ustKaydiKapat } from './ust-kayit.ts';
 import { emirBeklemeleri, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
 import { emirlerinOnerileriniDusur } from './rework-onerisi/bildirim.ts';
+import { firmaMuayeneHesabi } from './kaynakta-muayene/hesap.ts';
+import { donusunReti, RET_AYRILMAZ } from './kaynakta-muayene/kurallar.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
@@ -2538,7 +2540,11 @@ export async function fasonDonusAcigi(db: Db, emirId: number, isEmriId: number):
 
 // Fason dönüşü mal kabulden girer (kullanıcı kararı 15.10, B): stok, mal kabul yetkisiyle dönüş kaydını bu yoldan yazar; adet sınırı
 // burada denetlenir, hurda stok dinleyicisiyle firmadan düşer.
-export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, isEmriId: number, saglamAdet: number, hurdaAdet: number, an?: string): Promise<{ hareketId: number }> {
+// 5526: tanımlı muayenede saglamAdet dönenin tamamıdır, içindeki ret ayrı yazılır (verilmezse kabul edilenden artanı); kabul edilmeyen parça
+// sağlam dönemez. ret: dönüşe yazılan ret adedi; ret ayrılmayan işte null.
+export async function fasonDonusuKaydet(
+  db: Db, kisiId: number, emirId: number, isEmriId: number, saglamAdet: number, hurdaAdet: number, an?: string, retAdet?: number,
+): Promise<{ hareketId: number; ret: number | null }> {
   const { isEmri, durum, oncekiIsEmriId, yol } = await fasonBaglami(db, emirId, isEmriId, true);
   // 3708: sonraki adımı fason olan kaynağında muayene ve kontrolsüz seçimde parça TMI'ye dönmez; adım aktarımla kapanır.
   const yolIhlali = donusYoluIhlali(yol);
@@ -2547,17 +2553,23 @@ export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, 
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const dis = disKontrolArdili(hepsi, isEmri);
   const disMuayene = dis !== undefined && (await muayeneAdimiOku(db, dis)) ? dis : undefined;
-  if (isEmri.kontrolTuru === 'kaynakta' || disMuayene !== undefined) {
+  let ret: number | null = null;
+  if (disMuayene !== undefined && disMuayene.muayene !== null) {
+    const d = donusunReti(await firmaMuayeneHesabi(db, disMuayene, isEmri.id), saglamAdet, retAdet);
+    if ('ihlal' in d) throw cakisma(d.ihlal);
+    ret = d.ret;
+  } else if (retAdet !== undefined && retAdet > 0) throw cakisma(RET_AYRILMAZ);
+  else if (isEmri.kontrolTuru === 'kaynakta' || disMuayene !== undefined) {
     const muayene = disMuayene ?? hepsi.filter((i) => i.sira > isEmri.sira && otomatikMuayeneMi(i)).sort((a, b) => a.sira - b.sira)[0];
     const kapi = muayeneDonusIhlali(muayene === undefined ? null : { durum: muayene.durum, saglamAdet: muayene.saglamAdet }, durum.donenSaglam, saglamAdet);
     if (kapi !== null) throw cakisma(kapi);
   }
   const ihlal = fasonDonusIhlali(durum, saglamAdet, hurdaAdet);
   if (ihlal !== null) throw cakisma(ihlal);
-  const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'donus', adet: saglamAdet, hurdaAdet, kisiId, an: an ?? await s.anAl(db) });
-  await fasonHareketiBildir(db, { hareketId, oncekiIsEmriId, kisiId, sevkKalemiId: null });
+  const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'donus', adet: saglamAdet, hurdaAdet, kisiId, an: an ?? await s.anAl(db), retAdet: ret });
+  await fasonHareketiBildir(db, { hareketId, oncekiIsEmriId, kisiId, sevkKalemiId: null, ...(ret === null ? {} : { donecekSaglam: saglamAdet - ret }) });
   await fasonKarnesiniYaz(db, isEmri);
-  return { hareketId };
+  return { hareketId, ret };
 }
 
 // Kart 1474: fason dönüşü tedarikçi karnesine aynı işlemde olay olarak gider (iş emri başına tek; her dönüşte yenilenir).

@@ -573,6 +573,8 @@ export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansi
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.
 export { fasonDonusBelgeleri } from './servis/fason-gidis.ts';
 export { kalemdenCikanAdet } from './servis/dis-akis.ts';
+// 5526: firmada ret edilen parça ve uygunsuzluğu kapanınca serbest kalan adet.
+export { firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet } from './servis/dis-akis.ts';
 // Sevk kolisi etiketi (Etiket Merkezi): sevkin kendi lotları; yetkiyi çağıran korur.
 export { sevkKalemlerininLotlari } from './servis/sevk-lotlari.ts';
 export { gonderiminSiparisKarsiligi } from './servis/giris.ts';

@@ -47,9 +47,9 @@ export const randevuYaz = (db: Db, r: Omit<RandevuKaydi, 'zaman'>): Promise<unkn
   `INSERT INTO uretim_emirleri_muayene_randevusu (is_emri_id, sira, hal, cagri, an, gelecek, aciklama, kisi_id) VALUES ($1, $2, $3, $4::date, $5::timestamptz, $6, $7, $8)`,
   [r.isEmriId, r.sira, r.hal, r.cagri, r.an, r.gelecek, r.aciklama, r.kisiId]);
 
-// Açık emirlerin bitmemiş, tanımlı muayene adımları.
+// Açık emirlerin bitmemiş, tanımlı muayene adımları. Firmadaki ilk kararla biter, parçası bitene kadar burada durur; bittiğini çağıran süzer.
 export const acikMuayeneler = (db: Db): Promise<{ id: number; uretimEmriId: number }[]> => db.sorgu(
   `SELECT i.id, i.uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-    WHERE i.muayene_yeri = 'bizde' AND NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor') ORDER BY i.uretim_emri_id, i.sira`);
+    WHERE i.muayene_yeri IS NOT NULL AND NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND (i.durum IN ('bekliyor', 'calisiyor') OR (i.muayene_yeri = 'firmada' AND i.durum = 'tamam')) ORDER BY i.uretim_emri_id, i.sira`);
 export const adimlarinEmirleri = (db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> => (isEmriIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
   'SELECT id, uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[])', [[...isEmriIdleri]]));

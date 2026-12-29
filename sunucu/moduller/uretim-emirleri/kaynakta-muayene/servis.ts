@@ -11,18 +11,23 @@ import { denetimSatiri } from '../../dosya/disari.ts';
 import { hurdaNedenleriniListele, SABIT_HURDA_KODLARI } from '../../durus-nedenleri/disari.ts';
 import { isMerkeziIzinliMi, istasyonlar, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
+import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { hazirlikTamamlandiBildir, isEmirleriDegistiBildir } from '../emir-olaylari.ts';
 import { hataliKaydet, hataliKaydiIptal } from '../hatali-parca.ts';
 import { adimHedefleri, BELGE_SINIRI, belgeTutamagi, muayeneBekleyeniOku } from '../is-emri-servis.ts';
-import { acikEmirIhlali, adetOnculleri, BASLAMAMIS_EMIR, bizdeMuayeneMi, EMIR_YOK, IS_EMRI_YOK, ISTASYONSUZ_ADIM, UST_KAYIT_ISLEM, uyarilariBirlestir } from '../kurallar.ts';
+import { muayeneninFasonu } from '../kontrol-adimi.ts';
+import { acikEmirIhlali, adetOnculleri, BASLAMAMIS_EMIR, EMIR_YOK, IS_EMRI_YOK, ISTASYONSUZ_ADIM, UST_KAYIT_ISLEM, uyarilariBirlestir } from '../kurallar.ts';
 import { muayeneKarariyla } from '../muayene-kapsami.ts';
 import { bitisiGeriAl, emirSayim, kapsaminda, kararliMuayeneleriBitir, kayitAniyla, planBaslangiclari, sayimKanaliyla, smartesDenetimsiz } from '../servis.ts';
 import * as s from '../sorgular.ts';
 import type { IsEmriSatiri, UstEmirSatiri } from '../sorgular.ts';
+import { firmadaGeriAl, firmadakiFason, firmadaKarariIsle, firmadaRetYaz } from './firmada.ts';
+import { firmaMuayeneHesabi, firmaMuayeneHesaplari } from './hesap.ts';
 import {
-  BELGE_KARARI_YOK, BELGE_KARARLI, FIRMADA_BURADAN_DEGIL, GERI_EMIR_BITTI, geriSonrakiBasladi, KARAR_GERI_ALINMIS, KARAR_YERI_YOK, KARAR_YOK, kararIhlali, MUAYENE_ADIMI_DEGIL,
+  BELGE_KARARI_YOK, BELGE_KARARLI, GERI_EMIR_BITTI, geriSonrakiBasladi, KARAR_GERI_ALINMIS, KARAR_YERI_YOK, KARAR_YOK, kararIhlali, MUAYENE_ADIMI_DEGIL,
   RANDEVU_DEGISTI, RANDEVU_GECMISTE, RANDEVU_YOK,
 } from './kurallar.ts';
+import { firmadaRetIsle } from './ret-cozucusu.ts';
 import * as q from './sorgular.ts';
 
 // 5526: kaynağında muayenenin Kalite Merkezi'nden yürüyen işi: liste, randevu, karar, kararın belgeleri ve yanlış kararın geri alınması.
@@ -39,13 +44,13 @@ async function baglamOku(db: Db, kullanici: Kullanici, isEmriId: number, kilitle
   yetkiAra(kullanici);
   const ilk = await s.isEmriBul(db, isEmriId);
   if (ilk === null) throw bulunamadi(IS_EMRI_YOK);
+  if (kilitle && ilk.muayene?.yer === 'firmada') await firmadaRetIsle(db, kullanici, { islem: 'kilitle' });
   if (kilitle) await s.emirleriUstleriyleKilitle(db, [ilk.uretimEmriId]);
   const emir = await s.ustEmirBul(db, ilk.uretimEmriId, kilitle);
   if (emir === null) throw bulunamadi(EMIR_YOK);
   const hepsi = await s.isEmirleriGetir(db, [emir.id]);
   const adim = hepsi.find((i) => i.id === isEmriId);
   if (adim === undefined || !muayeneTanimiTam(adim.muayene)) throw cakisma(MUAYENE_ADIMI_DEGIL);
-  if (!bizdeMuayeneMi(adim)) throw cakisma(FIRMADA_BURADAN_DEGIL);
   if (adim.istasyonId !== null) await kapsaminda(db, kullanici.id, adim.istasyonId);
   return { emir, hepsi, adim: { ...adim, muayene: adim.muayene } };
 }
@@ -70,7 +75,14 @@ async function satirlariKur(db: Db, adimlar: readonly { emir: UstEmirSatiri; hep
   const idler = adimlar.map((a) => a.adim.id);
   const emirIdleri = [...new Set(adimlar.map((a) => a.emir.id))];
   const yerler = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.ad]));
-  const hedefler = await adimHedefleri(db, emirIdleri, bizdeMuayeneMi);
+  const hedefler = await adimHedefleri(db, emirIdleri, (i) => i.muayene !== null);
+  const firmadakiler = adimlar.flatMap(({ hepsi, adim }) => {
+    const fason = adim.muayene.yer === 'firmada' ? muayeneninFasonu(hepsi, adim) : undefined;
+    return fason === undefined ? [] : [{ muayene: adim, fason, fasonId: fason.id }];
+  });
+  const fasonlar = new Map(firmadakiler.map((f) => [f.muayene.id, f.fason]));
+  const hesaplar = await firmaMuayeneHesaplari(db, firmadakiler);
+  const firmalar = await firmaAdlari(db, firmadakiler.flatMap((f) => (f.fason.fasonFirmaId === null ? [] : [f.fason.fasonFirmaId])));
   const planlar = await planBaslangiclari(db, idler);
   const kararlar = grupla(gecerli(await q.kararlar(db, idler)));
   const randevular = grupla(await q.randevular(db, idler));
@@ -82,12 +94,17 @@ async function satirlariKur(db: Db, adimlar: readonly { emir: UstEmirSatiri; hep
     const son = randevular.get(adim.id)?.at(-1);
     const plan = planlar.get(adim.id);
     const planlanan = plan === undefined || adim.durum === 'tamam' ? null : tesisGunu(Date.parse(plan));
-    const bekleyen = adim.durum === 'tamam' ? 0 : await muayeneBekleyeniOku(db, emir, hepsi, adim);
+    const kabul = k.reduce((t, x) => t + x.saglam, 0), red = k.reduce((t, x) => t + x.red, 0), toplam = hedefler.get(adim.id) ?? emir.adet;
+    const fason = fasonlar.get(adim.id);
+    const bekleyen = fason !== undefined ? hesaplar.get(adim.id)!.bekleyen : adim.durum === 'tamam' ? 0 : await muayeneBekleyeniOku(db, emir, hepsi, adim);
+    // Firmadaki muayene ilk kararla biter; firmaya gidecek parça varken karar beklemeyi sürdürür.
+    const bitti = adim.durum === 'tamam' && (fason === undefined || (bekleyen === 0 && (fason.durum === 'tamam' || kabul + red >= toplam)));
+    const yer = fason !== undefined ? (fason.fasonFirmaId === null ? null : firmalar.get(fason.fasonFirmaId)) : adim.istasyonId === null ? null : yerler.get(adim.istasyonId);
     sonuc.push({
       isEmriId: adim.id, uretimEmriId: emir.id, emirNo: emir.emirNo, opNo: adim.opNo, parcaNo: emir.parcaNo, parcaAd: emir.parcaAd,
-      yer: adim.muayene.yer, yerAdi: adim.istasyonId === null ? null : (yerler.get(adim.istasyonId) ?? null), yapan: adim.muayene.yapan, istenen: adim.muayene.belgeler,
-      toplam: hedefler.get(adim.id) ?? emir.adet, bekleyen, kabul: k.reduce((t, x) => t + x.saglam, 0), red: k.reduce((t, x) => t + x.red, 0), kararSayisi: k.length,
-      bitti: adim.durum === 'tamam', bekletildi: bekletilen.has(emir.id), planlanan, haberTarihi: haberTarihi(planlanan, adim.muayene.haberGun),
+      yer: adim.muayene.yer, yerAdi: yer ?? null, yapan: adim.muayene.yapan, istenen: adim.muayene.belgeler,
+      toplam, bekleyen, kabul, red, kararSayisi: k.length,
+      bitti, bekletildi: bekletilen.has(emir.id), planlanan, haberTarihi: haberTarihi(planlanan, adim.muayene.haberGun),
       randevu: son?.hal === 'acik' ? randevuCevir(son, yazanlar) : null,
     });
   }
@@ -100,7 +117,7 @@ const randevuCevir = (r: q.RandevuKaydi, yazanlar: ReadonlyMap<number, string>):
 // Kalite Merkezi'nin giriş kontrolü listesine girer; yetkiyi o uç denetler.
 export async function acikMuayeneListesi(db: Db, kisiId: number): Promise<MuayeneSatiri[]> {
   const acik = await q.acikMuayeneler(db);
-  return acik.length === 0 ? [] : satirlariKur(db, await gorulenAdimlar(db, kisiId, acik));
+  return acik.length === 0 ? [] : (await satirlariKur(db, await gorulenAdimlar(db, kisiId, acik))).filter((x) => !x.bitti);
 }
 async function gorulenAdimlar(db: Db, kisiId: number, kimler: readonly { id: number; uretimEmriId: number }[]): Promise<Baglam[]> {
   const emirIdleri = [...new Set(kimler.map((k) => k.uretimEmriId))];
@@ -156,24 +173,32 @@ export async function muayeneAyrintisi(db: Db, kullanici: Kullanici, isEmriId: n
   };
 }
 
+const bekleyeniOku = async (db: Db, { emir, hepsi, adim }: Baglam): Promise<number> => (adim.muayene.yer === 'firmada'
+  ? (await firmaMuayeneHesabi(db, adim, firmadakiFason(hepsi, adim).id)).bekleyen : muayeneBekleyeniOku(db, emir, hepsi, adim));
+// Bizdeki biten adım yeni karar almaz; firmadaki, parçası bitene kadar alır.
+const kararYeriYokMu = async (db: Db, b: Baglam): Promise<boolean> =>
+  b.adim.durum === 'iptal' || (b.adim.durum === 'tamam' && (b.adim.muayene.yer === 'bizde' || (await satirlariKur(db, [b]))[0]?.bitti === true));
+
 // Karar tek işlemdir: adım başlar, kabul sağlam sayılır, ret hatalı parça olarak kalite kararına ayrılır, bekleyen kalmadıysa adım biter.
 // Stok ya da bitiş kapısı reddederse hiçbiri yazılmaz. Çalışma, katılım ve tezgâh kullanımı yazılmaz: süresi bilinmez, uydurulmaz.
 export async function muayeneKarariVer(db: Db, kullanici: Kullanici, isEmriId: number, g: MuayeneKarari): Promise<MuayeneKarariCevabi> {
   const { emir, hepsi, adim } = await yazmaBaglami(db, kullanici, isEmriId);
   if (emir.durum === 'taslak') throw cakisma(BASLAMAMIS_EMIR);
-  if (adim.durum === 'tamam' || adim.durum === 'iptal') throw cakisma(KARAR_YERI_YOK);
-  if (adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
+  if (await kararYeriYokMu(db, { emir, hepsi, adim })) throw cakisma(KARAR_YERI_YOK);
+  const firmada = adim.muayene.yer === 'firmada';
+  if (!firmada && adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
   const kararlar = await q.kararlar(db, [isEmriId]);
   const siradaki = siradakiKararNo(kararlar);
   const ihlal = kararIhlali({
-    tanim: adim.muayene, bekleyen: await muayeneBekleyeniOku(db, emir, hepsi, adim), siradaki, bugun: bugun(), g,
+    tanim: adim.muayene, bekleyen: await bekleyeniOku(db, { emir, hepsi, adim }), siradaki, bugun: bugun(), g,
     yuklenen: (await belgeTutamagi.bagliDosyalar(db, belgeKaydi(isEmriId, siradaki))).map((d) => d.belgeTuru),
   });
   if (ihlal !== null) throw ihlal.alan === null ? cakisma(ihlal.metin) : dogrulama(ihlal.metin, ihlal.alan);
   const an = await s.anAl(db);
   const kisiId = kullanici.id;
   const uyarilar: (string | null)[] = [];
-  const hataliKaydiId = await muayeneKarariyla(db, isEmriId, () => smartesDenetimsiz(db, () => sayimKanaliyla(db, 'elle', async () => {
+  if (firmada) await firmadaRetYaz(db, kullanici, hepsi, adim, g);
+  const hataliKaydiId = firmada ? null : await muayeneKarariyla(db, isEmriId, () => smartesDenetimsiz(db, () => sayimKanaliyla(db, 'elle', async () => {
     if (adim.durum === 'bekliyor') await muayeneyiBaslat(db, kisiId, emir, hepsi, { id: adim.id, istasyonId: adim.istasyonId! }, an);
     if (g.kabul > 0) {
       uyarilar.push((await kayitAniyla(db, an, () => emirSayim(db, kisiId, emir.id, { tur: 'saglam', adet: g.kabul }, { isEmriId, ilkParca: 'gerekmez' }),
@@ -187,6 +212,7 @@ export async function muayeneKarariVer(db: Db, kullanici: Kullanici, isEmriId: n
   await q.kararYaz(db, {
     isEmriId, kararNo: siradaki, saglam: g.kabul, red: g.red, muayeneEden: g.muayeneEden, kurulus: g.kurulus, muayeneTarihi: g.muayeneTarihi, aciklama: g.aciklama, hataliKaydiId, kisiId, an,
   });
+  if (firmada) await firmadaKarariIsle(db, kisiId, hepsi, adim, g.kabul, an);
   // Muayene randevunun gününde ya da sonrasında yapıldıysa randevu kapanır; erken yapılan kısmi muayene ileriki randevuyu kaldırmaz.
   const son = (await q.randevular(db, [isEmriId])).at(-1);
   if (son?.hal === 'acik' && son.an !== null && tesisGunu(Date.parse(son.an)) <= g.muayeneTarihi) await q.randevuYaz(db, { ...son, sira: son.sira + 1, hal: 'kapandi', aciklama: null, kisiId });
@@ -215,6 +241,12 @@ export async function muayeneKarariniGeriAl(db: Db, kullanici: Kullanici, isEmri
   const ilerleyen = hepsi.find((i) => i.durum !== 'bekliyor' && adetOnculleri(hepsi, i).some((o) => o.id === isEmriId));
   if (ilerleyen !== undefined) throw cakisma(geriSonrakiBasladi(ilerleyen.opNo));
   const kisiId = kullanici.id;
+  if (adim.muayene.yer === 'firmada') {
+    await q.geriAlmaYaz(db, { onayId: karar.id, neden, kisiId, an: await s.anAl(db) });
+    await firmadaGeriAl(db, kullanici, hepsi, adim, karar, neden);
+    await isEmirleriDegistiBildir(db, { uretimEmriId: emir.id, kisiId });
+    return { ayrinti: await muayeneAyrintisi(db, kullanici, isEmriId), uyari: null };
+  }
   const uyari = await muayeneKarariyla(db, isEmriId, () => smartesDenetimsiz(db, () => sayimKanaliyla(db, 'elle', async () => {
     if (adim.durum === 'tamam') await bitisiGeriAl(db, kisiId, emir.id, isEmriId);
     if (karar.hataliKaydiId !== null) await hataliKaydiIptal(db, kisiId, emir.id, karar.hataliKaydiId, denetimEki, true);
@@ -235,8 +267,9 @@ async function sonRandevu(db: Db, isEmriId: number, sonSira: number): Promise<q.
   return son;
 }
 export async function randevuVer(db: Db, kullanici: Kullanici, isEmriId: number, g: { sonSira: number; cagri: string; an: string; gelecek: string; aciklama: string | null }): Promise<MuayeneAyrintisi> {
-  const { emir, adim } = await yazmaBaglami(db, kullanici, isEmriId);
-  if (adim.durum === 'tamam' || adim.durum === 'iptal') throw cakisma(KARAR_YERI_YOK);
+  const b = await yazmaBaglami(db, kullanici, isEmriId);
+  const { emir } = b;
+  if (await kararYeriYokMu(db, b)) throw cakisma(KARAR_YERI_YOK);
   const son = await sonRandevu(db, isEmriId, g.sonSira);
   // Bugünkü randevu saati geçmiş olsa da yazılır (sonradan kaydedilen randevu); günü geçmiş olan yazılmaz.
   if (tesisGunu(Date.parse(g.an)) < bugun()) throw dogrulama(RANDEVU_GECMISTE, 'an');
@@ -254,9 +287,10 @@ export async function randevuIptal(db: Db, kullanici: Kullanici, isEmriId: numbe
 }
 
 export async function belgeBagla(db: Db, kullanici: Kullanici, isEmriId: number, kararNo: number, g: MuayeneKararBelgesiGovdesi, denetimEki: Denetim): Promise<MuayeneAyrintisi> {
-  const { adim } = await baglamOku(db, kullanici, isEmriId, true);
+  const b = await baglamOku(db, kullanici, isEmriId, true);
+  const { adim } = b;
   const kararlar = await q.kararlar(db, [isEmriId]);
-  const yazilacak = kararNo === siradakiKararNo(kararlar) && adim.durum !== 'tamam';
+  const yazilacak = kararNo === siradakiKararNo(kararlar) && !(await kararYeriYokMu(db, b));
   if (!yazilacak && !gecerli(kararlar).some((k) => k.kararNo === kararNo)) throw cakisma(BELGE_KARARI_YOK);
   const adlar = [...new Set([...adim.muayene.belgeler, ...MUAYENE_BELGE_ADLARI])];
   if (!adlar.includes(g.belgeTuru)) throw dogrulama(`Belge türü şunlardan biri olmalı: ${adlar.join(', ')}.`, 'belgeTuru');

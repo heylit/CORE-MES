@@ -628,10 +628,12 @@ export interface FasonHareketiSatiri {
   gerekce: string | null;
   // 5382: firması seçilmeden yazıldı.
   firmasiz: boolean;
+  // 5526: dönenin içinde muayenede ret edilmiş adet; ayrılmadan yazılan dönüşte null.
+  retAdet: number | null;
 }
 
 const FASON = `f.id, 'hareket' AS kaynak, f.is_emri_id AS "isEmriId", f.yon, f.adet, f.hurda_adet AS "hurdaAdet", f.kisi_id AS "kisiId", ${ISO('f.zaman')} AS zaman,
-  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz`;
+  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz, f.ret_adet AS "retAdet"`;
 // 4410: ilk gidiş adayı: ters satır değil ve tamamı ters edilmemiş gidiş.
 const CANLI_GIDIS = (f: string): string => `${f}.yon = 'gidis' AND ${f}.ters_hareket_id IS NULL
   AND ${f}.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = ${f}.id), 0) > 0`;
@@ -643,7 +645,7 @@ export function fasonHareketleriGetir(db: Db, isEmriIdleri: readonly number[]): 
     `SELECT ${FASON} FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = ANY($1::int[])
      UNION ALL
      SELECT a.id AS id, 'aktarim' AS kaynak, a.is_emri_id AS "isEmriId", 'donus' AS yon, a.saglam_adet AS adet, a.hurda_adet AS "hurdaAdet", a.kisi_id AS "kisiId", ${ISO('a.zaman')} AS zaman,
-            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz
+            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz, NULL::int AS "retAdet"
        FROM uretim_emirleri_fason_aktarimi a WHERE a.is_emri_id = ANY($1::int[])
      ORDER BY "isEmriId", zaman, kaynak, id`,
     [[...isEmriIdleri]],
@@ -753,12 +755,12 @@ export function fasonHareketiBul(db: Db, id: number): Promise<FasonHareketiSatir
 }
 
 export async function fasonHareketiEkle(
-  db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string },
+  db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string; retAdet?: number | null },
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, firmasiz)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
-    [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null],
+    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, ret_adet, firmasiz)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
+    [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null, g.retAdet ?? null],
   );
   if (satir === null) throw new Error('Fason hareketi eklenemedi.');
   return satir.id;
