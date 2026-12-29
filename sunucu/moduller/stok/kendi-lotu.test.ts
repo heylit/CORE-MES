@@ -98,6 +98,23 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
       assert.deepEqual([await ayrilan(a.ham, b.id), await eksi(a.ham)], [[0], 0], `tur ${tur}`);
     }
   });
+  test('Y3: kendi lotunun karşıladığı ayrılan düşmez; yalnız fazlası düşer, bölünmüş işte de', async () => {
+    for (const bolunmus of [false, true]) {
+      const a = await depoda();
+      const [b, d] = [await bekleyenIs(a.ham, 10), await bekleyenIs(a.ham)];
+      const isler = [a, b, d];
+      for (const x of [b, d]) await t.lotluVer(x.id, a.ham, '45');
+      // Bölünmüş işin lotu ana işin, ayrılanı kolundur.
+      const dKolu = bolunmus ? await t.kolAyir(d.id, 1, 4) : d.id;
+      await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1 AND miktar > 0', [a.ham, await goz()]);
+      await s().sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [a.ham]);
+      for (const [e, m] of [[a.id, 45], [b.id, 90], [dKolu, 45]] as const) await yanlisAyir(a.ham, e, m);
+      for (const x of isler) {
+        oldu(await alir(x, '45'));
+        assert.deepEqual(await ayrilan(a.ham, a.id, b.id, dKolu), [45, 45, 45], `bölünmüş: ${bolunmus}`);
+      }
+    }
+  });
   test('S3: birden çok işte önce en son ayrılacak olanınki düşer; kapanmış işe dokunulmaz', async () => {
     const a = await depoda();
     const [acil, sonraki, kapali] = [await bekleyenIs(a.ham, 5, 1), await bekleyenIs(a.ham, 5, 3), await bekleyenIs(a.ham, 5, 4)];

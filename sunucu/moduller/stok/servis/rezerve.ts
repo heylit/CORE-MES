@@ -197,9 +197,18 @@ async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: num
   });
   const eksik = ayrilanlar.reduce((n, a) => n + a.miktar, korunan) - toplam;
   if (eksik <= 0n) return [];
-  const { isi } = await islerinAilesi(db, [t.uretimEmriId, ...rezerveler.keys()]);
+  // Bir işin kendi lotunun karşıladığı ayrılanı gerçektir: düşseydi lot korunana geçer, eksik kapanmaz, sonraki taşımada yeniden düşerdi.
+  const lotlar = await sorgular.islerinHamLotlari(db, t.malzemeId);
+  const { isi } = await islerinAilesi(db, [t.uretimEmriId, ...rezerveler.keys(), ...lotlar.map((l) => l.uretimEmriId)]);
+  const lotta = new Map<number, bigint>();
+  for (const l of lotlar) lotta.set(isi(l.uretimEmriId), (lotta.get(isi(l.uretimEmriId)) ?? 0n) + binde(l.miktar));
   const ozetler = await uretimEmriOzetleri(db, [...rezerveler.keys()]);
-  const baskalari = ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => ({ ...a, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null }));
+  const baskalari = ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => {
+    const lot = lotta.get(isi(a.uretimEmriId)) ?? 0n;
+    const karsilanan = lot < a.miktar ? lot : a.miktar;
+    lotta.set(isi(a.uretimEmriId), lot - karsilanan);
+    return { uretimEmriId: a.uretimEmriId, miktar: a.miktar - karsilanan, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null };
+  });
   return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
 }
 // Ayrılanı düşecek işler ya da lotu verilen kapanmış iş, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
