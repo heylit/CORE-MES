@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CokSatir, Dugme, OnayPenceresi, Pencere } from '../../../ortak/arayuz/index.ts';
 import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
-import { evaluate, planCost, vadeDusulmus } from '../merkez/calc.ts';
+import { evaluate, odenecekNotlari, planCost } from '../merkez/calc.ts';
 import { ayrilamazNedeni } from '../merkez/karar-matrisi.ts';
 import { BASKA_ONAY_BEKLENIYOR, KENDI_ONAYI_METNI, kararFirmalari, kendiKarariMi } from '../merkez/karar-onayi.ts';
 import { butceEngeli } from '../merkez/onay-butcesi.ts';
@@ -26,7 +26,7 @@ export function KararOnayi({ r, firmalar }: { r: PurchaseRequest; firmalar: read
   const bolunur = r.items.length > 1 && ayrilamazNedeni(r) === null;
   const donen = bolunur ? r.items.filter((it) => isaretsiz.has(it.id)) : [], onaylanan = r.items.filter((it) => !donen.includes(it)), kismi = donen.length > 0;
   const plan = planCost({ ...r, items: onaylanan }, evaluate(r).all, kararAtamasi(r)), tutar = plan.odenecek;
-  const tutarNotu = ['Ödenecek tutar, KDV hariç', vadeDusulmus(plan.odenecek, plan.total)].filter(Boolean).join('; ');
+  const tutarNotu = ['Ödenecek tutar, KDV hariç', ...odenecekNotlari(plan)].join('; ');
   const kendi = kendiKarariMi(r, S.me?.id), baskasiBekler = kendi && settings().dortGoz !== false, engel = butceEngeli(r);
   const notsuz = () => { if (not.trim()) return false; notHatasiYaz(true); if (telefon) notPenceresiYaz(true); return true; };
   const onayla = () => {

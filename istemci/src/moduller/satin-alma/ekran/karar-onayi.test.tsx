@@ -40,7 +40,12 @@ describe('Onay sayfası', () => {
 
   it('5497: vadeli kararda esas tutar ödenecek olandır, vade düşülmüş hâli adıyla ikincildir', () => {
     ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
-    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.000 ₺.*Ödenecek tutar, KDV hariç; vade düşülünce 7\.\d{3} ₺/);
+    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.000 ₺.*Ödenecek tutar, KDV hariç; peşin değeri 7\.\d{3} ₺/);
+  });
+
+  it('5497: başkasına ödenen masraf ödenecek tutarın içindedir ve yazar', () => {
+    ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { thirdPartyCost: 700 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
+    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.700 ₺.*KDV hariç; başkasına ödenen 700 ₺ dahil/);
   });
 
   it('onay: kayıtta oturumun adı ve not yazar', () => {

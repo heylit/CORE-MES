@@ -51,6 +51,16 @@ describe('kalem formu', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('5497: tutar kutusu vadeli kalemde ödenecek tutarı yazar, peşin değer yanındadır; kur yokken nedeni kurdur', () => {
+    ac(bos(), { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } } });
+    kutuAc('ORN-K1', 'ORN Bir');
+    doldur(pencere(), /^Birim fiyat/, '1000');
+    doldur(pencere(), /^Vade/, '60');
+    expect(pencere().textContent).toMatch(/Bu teklifte tutar2\.000 ₺KDV hariç; peşin değeri 1\.\d{3} ₺/);
+    fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
+    expect(pencere().textContent).toMatch(/Bu teklifte tutar–kur yazınca hesaplanır/);
+  });
+
   it('kuru bilinmeyen dövizde kur yazılmadan kaydedilmez; yazılınca kaydedilir', async () => {
     ac(bos(), { ratesDate: todayStr() });
     kutuAc('ORN-K1', 'ORN Bir');
@@ -146,10 +156,26 @@ describe('teklif koşulları penceresi', () => {
     doldur(pencere(), 'Termin (gün)', '15');
     doldur(pencere(), 'Vade (gün)', '30');
     expect(alan('ORN-K2: termin (gün)').placeholder).toBe('genel: 15');
-    expect(pencere().textContent).toContain('80 ₺2/2 kalem · KDV hariç · vade düşülünce');
+    expect(pencere().textContent).toContain('80 ₺2/2 kalem · KDV hariç · peşin değeri');
     await tikla(dugme('Kaydet'));
     const q = S.requests.t1!.quotes[0]!;
     expect([q.leadDays, q.payDays, q.lineTerms!.k1!.lead, q.lineTerms!.k2!.lead, q.lineTerms!.k1!.pay]).toEqual([15, 30, 7, null, null]);
+  });
+
+  it('5497: toplam çizilemezken gerçek nedeni yazar: fiyat, hatalı kutu ya da kur', () => {
+    ac(bos(), { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } } });
+    islem('ORN Bir', 'Teklif gir');
+    const durum = () => pencere().querySelector('.tk-kf-toplam')!.textContent;
+    expect(durum()).toBe('–fiyat yazınca hesaplanır');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    expect(durum()).toMatch(/^20 ₺1\/2 kalem/);
+    doldur(pencere(), 'Genel iskonto %', 'yüz');
+    expect(durum()).toBe('–hatalı kutu düzelince hesaplanır');
+    doldur(pencere(), 'Genel iskonto %', '');
+    fireEvent.change(within(pencere()).getByRole('combobox', { name: 'Para birimi' }), { target: { value: 'EUR' } });
+    expect(durum()).toBe('–kur yazınca hesaplanır');
+    doldur(pencere(), 'Teklif günü kuru (1 EUR)', '50');
+    expect(durum()).toMatch(/^1\.000 ₺/);
   });
 
   it('5497: genel koşul boşsa ilk satırın koşulu öteki kalemlere geçmez', async () => {

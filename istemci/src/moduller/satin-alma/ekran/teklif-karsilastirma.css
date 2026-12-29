@@ -142,13 +142,15 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-kf-sira { display: grid; gap: var(--b-1); align-content: start; }
 /* Kutu genişliği içeriğine göredir: gün, sayı ve tarih dar, seçim orta, yalnız not uzundur; artan yer boş kalır.
    Ölçü yazıdan gelir: büyük yazıda tarih kutusunda kesilmez. */
-.tk-kf { --kf-gun: calc(var(--yazi-m) * 7.2); --kf-sayi: calc(var(--yazi-m) * 9.4); --kf-secim: calc(var(--yazi-m) * 14.3); }
+.tk-kf { --kf-gun: calc(var(--yazi-m) * 7.2); --kf-sayi: calc(var(--yazi-m) * 9.4); --kf-secim: calc(var(--yazi-m) * 14.3); --kf-teslimat: calc(var(--yazi-m) * 19.4); }
 .tk-kf-teklif h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
 .tk-kf-teklif h3 small { font-weight: 400; }
-.tk-kf-sirali { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--b-3); }
+.tk-kf-sirali { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--b-3) var(--b-2); }
 .tk-kf-sirali > .tc-alan { inline-size: var(--kf-gun); }
 .tk-kf-sirali > .tc-alan:has(> [type="date"]) { inline-size: var(--kf-sayi); }
-.tk-kf-sirali > :is([data-orta], .tc-alan:not(:first-child):has(> select)) { inline-size: var(--kf-secim); }
+.tk-kf-sirali > [data-orta] { inline-size: var(--kf-secim); }
+.tk-kf-sirali > [data-teslimat] { inline-size: var(--kf-teslimat); }
+.tk-kf-sirali > .tc-alan:has(> select) { inline-size: calc(var(--kf-gun) * .8); }
 .tk-kf-sirali > .tc-isaret { align-self: flex-start; margin-block-start: calc(1lh + var(--b-1)); }
 .tk-kf-sirali > [data-metin] { flex: 1 1 var(--kf-secim); max-inline-size: calc(var(--kf-secim) * 2); }
 .tk-kf-tablo { inline-size: 100%; border-collapse: collapse; }
@@ -173,7 +175,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-kf-tablo td:is(:nth-child(4), :nth-child(5)) { inline-size: var(--kf-gun); }
   .tk-kf-tablo td:nth-child(6) { inline-size: var(--kf-secim); }
 }
-@media (min-width: 768px) and (max-width: 1023px) { .tk-kf-tablo { --kf-gun: calc(var(--yazi-m) * 6.4); --kf-sayi: calc(var(--yazi-m) * 7.8); --kf-secim: calc(var(--yazi-m) * 9.4); } }
+@media (min-width: 768px) and (max-width: 1023px) { .tk-kf-tablo { --kf-gun: calc(var(--yazi-m) * 6.4); --kf-sayi: calc(var(--yazi-m) * 9); --kf-secim: calc(var(--yazi-m) * 9.4); } }
 @media (max-width: 767px) {
   .tk-kf-tablo :is(tbody, tr, th, td) { display: block; padding: 0; }
   .tk-kf-tablo thead { display: none; }
@@ -181,7 +183,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-kf-tablo tr > td.tk-not { grid-column: 1 / -1; }
   .tk-kf-tablo td[data-miktar] { justify-self: end; }
   .tk-kf-sirali { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tk-kf-sirali > :is(.tc-alan, [data-orta], .tc-alan:has(> [type="date"]), .tc-alan:not(:first-child):has(> select)) { inline-size: auto; }
+  .tk-kf-sirali > :is(.tc-alan, [data-orta], [data-teslimat], .tc-alan:has(> [type="date"]), .tc-alan:has(> select)) { inline-size: auto; }
   .tk-kf-sirali > [data-metin] { grid-column: 1 / -1; max-inline-size: none; }
 }
 .tk-toplu-firma :is(select, input).tc-alan-kutu { inline-size: auto; max-inline-size: var(--kart-baslik-enaz); min-block-size: var(--isaret-yogun); padding-block: 0; }

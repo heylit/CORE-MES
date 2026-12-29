@@ -49,6 +49,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
     return x && u !== null ? [{ s, x, u }] : [];
   }).sort((a, b) => a.u - b.u);
   const yer = sirali.findIndex((x) => x.s.anahtar === sutun.anahtar), bu = sirali[yer], odenecek = bu ? odenecekTutar(bu.x, kalem) : null, enPahali = Math.max(...sirali.map((x) => x.u), 1);
+  const tutarYok = !gecerli ? 'hatalı kutu düzelince hesaplanır' : n.prices[kalem.id] !== undefined && !kurVar(r, taslakQ) ? 'kur yazınca hesaplanır' : 'fiyat yazınca hesaplanır';
   const kiyassiz = sonAlis ? kiyaslanamaz(kalem, sonAlis) : null, sapma = fiyatSapmasi(bu ? birimTL(bu.x, kalem.id) : null, sonAlis && kiyassiz === null ? sonAlis.unitTRY : null);
   const yaz = async (sonra: 'kapat' | 'sec' | 'geri' | 'ileri') => {
     if (suruyor) return;
@@ -88,7 +89,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
         <div className="tk-kf-kutular">
           <span><small>Miktar</small><b>{`${numIn(kalem.qty)} ${kalem.unit}`}</b></span>
           <span><small>Son alış</small><b>{sonAlis ? money(sonAlis.unitTRY) : 'yok'}</b>{sonAlis && <small title={sonAlis.supplier}>{`${fmtDate(sonAlis.date)} · ${sonAlis.supplier}`}</small>}{kiyassiz !== null && <small data-uyari="">{`Karşılaştırılamaz: ${kiyassiz}`}</small>}</span>
-          <span data-ana=""><small>Bu teklifte tutar</small><b>{odenecek === null ? '–' : money(odenecek, 'TRY', 0)}</b><small>{odenecek === null ? 'fiyat yazınca hesaplanır' : ['KDV hariç', vadeDusulmus(odenecek, itemLineCost(bu!.x, kalem) ?? odenecek)].filter(Boolean).join('; ')}</small></span>
+          <span data-ana=""><small>Bu teklifte tutar</small><b>{odenecek === null ? '–' : money(odenecek, 'TRY', 0)}</b><small>{odenecek === null ? tutarYok : ['KDV hariç', vadeDusulmus(odenecek, itemLineCost(bu!.x, kalem) ?? odenecek)].filter(Boolean).join('; ')}</small></span>
         </div>
         <div className="tk-kf-iki">
           <div className="tk-kf-alanlar">

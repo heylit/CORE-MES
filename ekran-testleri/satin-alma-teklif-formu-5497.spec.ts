@@ -64,6 +64,25 @@ test.describe('5497 fiyat formları', () => {
     expect([q.vadeGun, Number(q.avansYuzdesi), q.fiyatlar.map((f) => [Number(f.birimFiyat), f.vadeGun])]).toEqual([30, 20, [[90, 60], [250, null]]]);
   });
 
+  test('kapalı bölümdeki hatalı kutu Kaydet ile açılır; iletisi alt çubuğun arkasında kalmaz', async ({ page, ac }) => {
+    if (page.viewportSize()!.width === 1280) await page.setViewportSize({ width: 1280, height: 800 });
+    await sunucuKur(page);
+    await ac(YOL);
+    await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
+    await fiyatlar(page).first().fill('90');
+    await pencere(page).getByRole('combobox', { name: 'Para birimi' }).selectOption('EUR');
+    await pencere(page).getByRole('textbox', { name: /^Teklif günü kuru/ }).fill('40');
+    const diger = pencere(page).locator('summary', { hasText: 'Diğer koşullar' }), iskonto = pencere(page).getByRole('textbox', { name: 'Genel iskonto %' });
+    await diger.click();
+    await iskonto.fill('yuz');
+    await diger.click();
+    await expect(iskonto).toBeHidden();
+    await pencere(page).getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await expect(iskonto).toBeFocused();
+    const ileti = pencere(page).locator('.tc-alan', { has: page.getByRole('textbox', { name: 'Genel iskonto %' }) }).getByText('Sayı yazın');
+    await expect.poll(() => ileti.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + 4, r.bottom - 2)); })).toBe(true);
+  });
+
   test('telefonda kalem alanları alt alta, kutular ekrana sığar', async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width >= 768, 'Telefon düzeni');
     await sunucuKur(page);
