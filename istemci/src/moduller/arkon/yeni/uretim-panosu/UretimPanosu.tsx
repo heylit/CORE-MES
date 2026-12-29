@@ -212,7 +212,7 @@ export function UretimPanosu() {
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
                 {gonderilecekler.length === 0 ? null : (
-                  <Dugme simge="check" className="tc-up-gonderilecek" aria-label={gonderSec} title={gonderSec} disabled={gonderilecekler.every((id) => secili.has(id))} onClick={() => isaretle(gonderilecekler, true)}>
+                  <Dugme simge="check" className="tc-up-gonderilecek" aria-label={gonderSec} title={gonderSec} disabled={gonderilecekler.every((id) => kalan.get(id) === 'gonder')} onClick={() => isaretle(gonderilecekler, true)}>
                     <span>Gönderilecek<span className="tc-up-uzun">leri seç</span> ({gonderilecekler.length})</span>
                   </Dugme>
                 )}
@@ -223,7 +223,7 @@ export function UretimPanosu() {
           bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
         />
         {secili.size === 0 ? null : (
-          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} suzulen={suzulen} bitir={() => isaretle([...secili], false)} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
+          <SecimCubugu ozet={secimOzeti(kalan, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} suzulen={suzulen} bitir={() => isaretle([...secili], false)} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
             cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l), { state: TABLODAN }); }} />
         )}
         {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir.</p>}

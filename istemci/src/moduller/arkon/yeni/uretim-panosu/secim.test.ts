@@ -45,9 +45,9 @@ describe('toplu seçim kuralları (4714)', () => {
     const l = satirlar(iki, dallar(iki, 'kisi'));
     expect(l.filter((x) => x.is?.isEmriId === 12)).toHaveLength(2);
     const secenek = secilebilirler(l, HEPSI);
-    expect(secimOzeti(new Set([12, 13]), secenek, HEPSI)).toEqual({ sayi: 2, gonder: [12], cek: [13], taslak: [12], fazla: 0 });
-    expect(secimOzeti(new Set([12]), new Map([[12, s({ istasyonId: null }, { paket: 'draft' })]]), HEPSI)).toMatchObject({ gonder: [], taslak: [12] });
-    expect(secimOzeti(new Set([12]), secenek, YALNIZ_DUZENLE)).toMatchObject({ gonder: [], cek: [], taslak: [12] });
+    expect(secimOzeti(new Map([[12, 'gonder'], [13, 'cek']]), secenek, HEPSI)).toEqual({ sayi: 2, gonder: [12], cek: [13], taslak: [12], fazla: 0 });
+    expect(secimOzeti(new Map([[12, 'gonder']]), new Map([[12, s({ istasyonId: null }, { paket: 'draft' })]]), HEPSI)).toMatchObject({ gonder: [], taslak: [12] });
+    expect(secimOzeti(new Map([[12, 'gonder']]), secenek, YALNIZ_DUZENLE)).toMatchObject({ gonder: [], cek: [], taslak: [12] });
   });
 
   it('5560: iş seçildiği amaçla kalır; gönderilmek için seçilen terminale gidince, çekilmek için seçilen çekilince düşer', () => {
@@ -58,11 +58,20 @@ describe('toplu seçim kuralları (4714)', () => {
     // Bilerek çekilmek için seçilen işin planı bu arada değişse de seçim durur.
     expect([kalir(terminalde, terminalde), kalir(terminalde, degisti), kalir(terminalde, taslak)]).toEqual([true, true, false]);
     expect(seciliKalanlar(new Map([[12, 'gonder' as const]]), new Map()).size).toBe(0);
+    // İstasyonsuz taslak gönderilemez ama paketi doldurulmak için seçili kalır.
+    const istasyonsuz = s({ istasyonId: null }, { paket: 'draft' });
+    expect([gonderilir(istasyonsuz), kalir(istasyonsuz, istasyonsuz)]).toEqual([false, true]);
+  });
+
+  it('5560: çekilmek için seçilen işin planı değişince iş gönderilecek sayılmaz; gönderilmek için seçilen sayılır', () => {
+    const l = new Map([[12, s({}, { paket: 'published', gonderilecek: 'degisti' })]]);
+    expect(secimOzeti(new Map([[12, 'cek']]), l, HEPSI)).toMatchObject({ sayi: 1, gonder: [], cek: [12] });
+    expect(secimOzeti(new Map([[12, 'gonder']]), l, HEPSI)).toMatchObject({ sayi: 1, gonder: [12], cek: [12] });
   });
 
   it('200 iş gider, 201. iş fazladır', () => {
     const l = new Map(Array.from({ length: 212 }, (_, i) => [i + 1, s({ isEmriId: i + 1 }, { paket: 'draft' })] as const));
-    const n = (k: number) => secimOzeti(new Set([...l.keys()].slice(0, k)), l, HEPSI).fazla;
+    const n = (k: number) => secimOzeti(new Map([...l.keys()].slice(0, k).map((id) => [id, 'gonder'])), l, HEPSI).fazla;
     expect([n(200), n(201), n(212)]).toEqual([0, 1, 12]);
   });
 

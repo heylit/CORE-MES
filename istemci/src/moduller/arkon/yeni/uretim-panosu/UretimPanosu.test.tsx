@@ -444,9 +444,9 @@ describe('Üretim tablosu (4714)', () => {
     const { b, tablo, istekler } = await ac(c, HAZIRLIK);
     const { Bus } = (await depoModulu()) as unknown as { Bus: { yerel(m: { type: string }): void } };
     const okuma = () => istekler.filter((i) => i.yol === '/arkon/uretim-panosu').length;
-    const gitti = async (id: number) => {
+    const gitti = async (id: number, degisti = false) => {
       const n = okuma();
-      (c.hazirlik!.isler.find((h) => h.isEmriId === id)! as { paket: string }).paket = 'published';
+      Object.assign(c.hazirlik!.isler.find((h) => h.isEmriId === id)!, { paket: 'published', ...(degisti ? { gonderilecek: 'degisti' } : {}) });
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       await act(async () => { Bus.yerel({ type: 'progress' }); await vi.advanceTimersByTimeAsync(12_000); });
       vi.useRealTimers();
@@ -463,6 +463,12 @@ describe('Üretim tablosu (4714)', () => {
     fireEvent.click(sec(tablo, 'Seç: ORN-UE-1 OP 20')[0]!);
     await gitti(11);
     expect([secilenSayi(b), dugme(/1 işi geri çek/) !== null]).toEqual(['1 iş seçili', true]);
+    // Çekilmek için seçilen işin planı değişir: düğme yerinde "gönder"e dönmez; göndermek isteyen yeniden seçer.
+    await gitti(13, true);
+    const yeniden = await within(b).findByRole('button', { name: 'Gönderilecekleri seç (1)' });
+    expect([secilenSayi(b), dugme(/1 işi geri çek/) !== null, dugme(/işi gönder/)]).toEqual(['1 iş seçili', true, null]);
+    fireEvent.click(yeniden);
+    expect([secilenSayi(b), dugme(/1 işi gönder/) !== null, dugme(/1 işi geri çek/)]).toEqual(['1 iş seçili', true, null]);
   }, 40000);
 
   it('5560: "gönderildi" araması payı eksik işi getirmez, "gönderilecek" getirir; hücre "1/2 pay gönderildi" yazar', async () => {
