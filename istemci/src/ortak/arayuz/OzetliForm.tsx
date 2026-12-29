@@ -38,10 +38,10 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
 }) {
   const eksik = kapali ? 0 : ozet.satirlar.filter((x) => satirDurumu(x) === 'eksik').length;
   return (
-    <form className="tc-of" noValidate onSubmit={(o) => { o.preventDefault(); if (!suruyor && !kapali) gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
-      <div className="tc-of-ana">{children}</div>
-      <aside className="tc-of-ozet" aria-label="Özet">
-        <div className="tc-of-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span>{ozet.not}</span>}</div>
+    <form className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); if (!suruyor && !kapali) gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
+      <div className="tc-ozf-ana">{children}</div>
+      <aside className="tc-ozf-ozet" aria-label="Özet">
+        <div className="tc-ozf-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span>{ozet.not}</span>}</div>
         <ul>{ozet.satirlar.map((x) => {
           const durum = satirDurumu(x);
           return (
@@ -54,7 +54,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
             </li>
           );
         })}</ul>
-        <div className="tc-of-dugmeler">
+        <div className="tc-ozf-dugmeler">
           <Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={suruyor} disabled={kapali} title="Ctrl+Enter de kaydeder">{eksik > 0 ? `${kaydetAdi} (${String(eksik)} eksik)` : kaydetAdi}</Dugme>
           <Dugme onClick={vazgec}>Vazgeç</Dugme>
         </div>
@@ -67,8 +67,8 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
 export function FormKarti({ simge, baslik, not, eylem, children }: { simge: SimgeAdi; baslik: string; not?: ReactNode; eylem?: ReactNode; children: ReactNode }) {
   const kimlik = useId();
   return (
-    <section className="tc-of-kart" aria-labelledby={kimlik}>
-      <header><span className="tc-of-rozet"><Simge ad={simge} /></span><h3 id={kimlik}>{baslik}</h3>{not !== undefined && <small>{not}</small>}{eylem !== undefined && <span className="tc-of-eylem">{eylem}</span>}</header>
+    <section className="tc-ozf-kart" aria-labelledby={kimlik}>
+      <header><span className="tc-ozf-rozet"><Simge ad={simge} /></span><h3 id={kimlik}>{baslik}</h3>{not !== undefined && <small>{not}</small>}{eylem !== undefined && <span className="tc-ozf-eylem">{eylem}</span>}</header>
       {children}
     </section>
   );
@@ -77,7 +77,7 @@ export function FormKarti({ simge, baslik, not, eylem, children }: { simge: Simg
 /** Az kullanılan alanlar kapalı durur; dolu olanlar kapalıyken de özette yazar, gizli kalmaz. */
 export function FormBolmesi({ baslik, ozet, dolu, acik, acikYaz, children }: { baslik: string; ozet: string; dolu: boolean; acik: boolean; acikYaz: (acik: boolean) => void; children: ReactNode }) {
   return (
-    <details className="tc-of-bolme" open={acik} onToggle={(o) => { acikYaz(o.currentTarget.open); }}>
+    <details className="tc-ozf-bolme" open={acik} onToggle={(o) => { acikYaz(o.currentTarget.open); }}>
       <summary><Simge ad="chev-right" boyut="k" /><b>{baslik}</b><small data-dolu={dolu ? '' : undefined}>{ozet}</small></summary>
       {children}
     </details>
@@ -96,9 +96,9 @@ export function HizliGirdi({ etiket, birim, deger, yaz, hazir, hata, ipucu, okun
   okunur?: boolean;
 }) {
   return (
-    <div className="tc-of-hizli">
+    <div className="tc-ozf-hizli">
       <Girdi etiket={etiket} birim={birim} inputMode="decimal" autoComplete="off" value={deger} readOnly={okunur} hata={hata} ipucu={ipucu} onChange={(o) => { yaz(o.target.value); }} />
-      <div className="tc-of-hazir" role="group" aria-label={`${etiket}: sık kullanılanlar`}>
+      <div className="tc-ozf-hazir" role="group" aria-label={`${etiket}: sık kullanılanlar`}>
         {hazir.map((x) => <button key={x.deger} type="button" tabIndex={-1} disabled={okunur} aria-pressed={deger.trim() === x.deger} onClick={() => { yaz(x.deger); }}>{x.ad}</button>)}
       </div>
     </div>
@@ -109,7 +109,7 @@ export function HizliGirdi({ etiket, birim, deger, yaz, hazir, hata, ipucu, okun
 export function ParcaliSecim({ etiket, deger, yaz, secenekler, kapali = false }: { etiket: string; deger: string; yaz: (deger: string) => void; secenekler: readonly { deger: string; baslik: string }[]; kapali?: boolean }) {
   const ad = useId();
   return (
-    <fieldset className="tc-of-parcali" disabled={kapali}>
+    <fieldset className="tc-ozf-parcali" disabled={kapali}>
       <legend>{etiket}</legend>
       <div>{secenekler.map((x) => <label key={x.deger}><input type="radio" name={ad} checked={deger === x.deger} onChange={() => { yaz(x.deger); }} /><span>{x.baslik}</span></label>)}</div>
     </fieldset>

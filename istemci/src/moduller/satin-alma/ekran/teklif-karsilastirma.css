@@ -179,7 +179,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-tg-fiyat .tc-alan-kutu { min-block-size: max(2.5rem, var(--alan-boy)); font-size: var(--yazi-l); font-weight: 700; }
 .tk-tg-tutar { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; font-variant-numeric: tabular-nums; }
 .tk-tg-tutar b { overflow-wrap: anywhere; text-align: end; }
-.tk-tg-tutar > .tc-of-fark { font-size: var(--yazi-s); }
+.tk-tg-tutar > .tc-ozf-fark { font-size: var(--yazi-s); }
 .tk-tg-ac { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--b-1); min-block-size: max(2.25rem, var(--alan-boy)); padding-inline: var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); font: inherit; font-size: var(--yazi-s); white-space: nowrap; cursor: pointer; }
 .tk-tg-ac:hover { background: var(--panel2); color: var(--ink); }
 .tk-tg-ac[data-dolu] { color: var(--hazard-ink); font-weight: 600; }
