@@ -136,10 +136,18 @@ describe('siparisler: listelerde açan, düzenleyen ve onaylayan (gerçek Postgr
     const x = await satir('/siparisler/teklifler/birlesik', t.id);
     assert.deepEqual(x.onaylar.map((y) => [y.ad, y.ne]), [['ORN Berk İkinci', 'Termin onayı'], ['ORN Zeki Birinci', 'İskonto onayı']]);
     assert.deepEqual(Object.keys(x.onaylar[0]!).sort(), ['ad', 'ne', 'vekaleten', 'zaman'], 'gerekçe, tutar ve not gitmez');
+    // Yeni sürümde yalnız iskonto onayı verilir; önceki sürümün termin onayı sayılmaz.
+    t = await teklifKomutu(birinci, await surumVer(t, '900'), 'iskonto-onayla');
+    assert.deepEqual([t.durum, (await satir('/siparisler/teklifler/birlesik', t.id)).onaylar.map((y) => [y.ad, y.ne])], ['verildi', [['ORN Zeki Birinci', 'İskonto onayı']]]);
   });
 
   const onayliSiparis = async (kim: Giris) => { await siparisKomutu(kim, await siparisAc(), 'onayla'); };
   const onayliTeklif = async (kim: Giris) => { await teklifKomutu(kim, await surumVer(await teklifAc(), '900'), 'iskonto-onayla'); };
+  const ikiOnayliTeklif = async (once: Giris, sonra: Giris) => {
+    const t = await surumVer(await teklifAc(), '900');
+    await terminTaslagi(t.id, 1);
+    await teklifKomutu(sonra, await teklifKomutu(once, t, 'iskonto-onayla'), 'termin-onayla');
+  };
   for (const [ad, yol, ac, onaylat] of [
     ['sipariş', '/siparisler/birlesik', siparisAc, onayliSiparis], ['teklif', '/siparisler/teklifler/birlesik', teklifAc, onayliTeklif],
   ] as const) {
@@ -154,6 +162,8 @@ describe('siparisler: listelerde açan, düzenleyen ve onaylayan (gerçek Postgr
       };
       await ac();
       for (const kim of [birinci, ikinci]) await onaylat(kim);
+      // İki onaylı teklif son onaylayanın adıyla sıralanır; iki sırada da açılır ki kayıt sırası sonucu örtmesin.
+      if (ad === 'teklif') { await ikiOnayliTeklif(birinci, ikinci); await ikiOnayliTeklif(ikinci, birinci); await onaylat(birinci); await onaylat(ikinci); }
       const artan = await sirali('artan');
       const dolu = artan.filter((x) => x !== null);
       assert.ok(new Set(dolu).size === 2 && dolu.length < artan.length, 'iki kişi ve en az bir boş kayıt var');

@@ -14,7 +14,7 @@ import { kablola } from '../../kablolama.ts';
 import { talepAra } from './arama/sorgular.ts';
 import { hatirlatmaTalepleriOku, menuSayilari, talepOnayiEkle } from './sorgular.ts';
 import { emirTedarikDurumlari, onayliTalepGelisleri, talepLogoSonucu, terminDinle } from './disari.ts';
-import { ILETILER } from './kurallar.ts';
+import { ILETILER, talepEdenGorunumu } from './kurallar.ts';
 import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 5124: talep onayını kaldırma, bütün alanları düzenleme ve yeniden onay. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır.
@@ -339,7 +339,10 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     assert.deepEqual(await onaylar(), [], 'son kayıt onay olsa da yeni kararın onayı değildir');
     tamam(await kaydet('mudur2', await oku(id), { onaylar: [...(await oku(id)).onaylar, { ...onayKaydi, id: randomUUID() }] }));
     assert.deepEqual(await onaylar(), [[a, 'Deneme mudur2']]);
-    assert.equal((await satir('talep', id) as { siparisOnaylari?: unknown }).siparisOnaylari, undefined);
+    // Taleplerim satırı bu alanı hiç kurmaz; süzgeç tek kaydın görünümündedir, alan dolu kayıtta ölçülür.
+    const tam = await oku(id);
+    assert.equal(tam.siparisOnaylari!.length, 1);
+    assert.equal('siparisOnaylari' in talepEdenGorunumu(tam, kisi.talep!), false, 'talep eden onaylayanı görmez');
   });
 
   test('T6: kaldırma yalnız kendi yetkisiyle; sahibi, vekil ve yetkisiz kaldıramaz, tuş gelmez', async () => {
