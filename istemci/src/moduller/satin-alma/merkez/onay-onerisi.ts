@@ -65,18 +65,22 @@ export function acikOneri(r: PurchaseRequest): AcikOneri | null {
 const KAYIT_SINIRI = 2000, CUMLE_SINIRI = 900, KALEM_SINIRI = 300;
 /** Onaylayanın önerisi alındığında satın almacının kendi cümlesine kalan yer. */
 export const KENDI_GEREKCE_SINIRI = 600;
-const ONERDI = /^.{1,200}? önerdi \(/;
+const ONERDI = /^[^:]{1,200}? önerdi \(/;
 const kisalt = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
-/** Kayıttaki gerekçe: "… önerdi (…)" satırı onaylayanın, gerisi satın almanın sözüdür. */
-export function gerekceyiAyir(metin: string): { onaylayanin: string | null; kendi: string } {
-  const [ilk = "", ...gerisi] = metin.split("\n");
-  return ONERDI.test(ilk) ? { onaylayanin: ilk, kendi: gerisi.join("\n").replace(/^[^:\n]{1,120}: /, "") } : { onaylayanin: null, kendi: metin };
+/** Kayıttaki gerekçe: baştaki "… önerdi (…)" satırları onaylayanların, gerisi satın almanın sözüdür. */
+export function gerekceyiAyir(metin: string): { onaylayanlar: string[]; kendi: string } {
+  const satirlar = metin.split("\n"), ilk = satirlar.findIndex((s) => !ONERDI.test(s)), n = ilk < 0 ? satirlar.length : ilk;
+  return n ? { onaylayanlar: satirlar.slice(0, n), kendi: satirlar.slice(n).join("\n").replace(/^[^:\n]{1,120}: /, "") } : { onaylayanlar: [], kendi: metin };
 }
-/** Gerekçe kimin sözüyse onun adıyla yazılır; ikinci onaylayan ikisini ayırt eder. */
-export function gerekceyiKur(o: Pick<AcikOneri, "ad" | "gerekce">, kalemler: readonly string[], satinAlmaci: string, kendi: string): string {
+/** Onaylayanın satırı bu kalemi mi anlatıyor; kalemler sayıyla yazıldıysa hangileri olduğu bilinmez, hepsi sayılır. */
+export const satirKalemiAnlatir = (satir: string, kalemAdi: string): boolean => / önerdi \(\d+ kalem\): /.test(satir)
+  || [`(${kalemAdi}, `, `(${kalemAdi}): `, `, ${kalemAdi}, `, `, ${kalemAdi}): `].some((p) => satir.includes(p));
+/** Gerekçe kimin sözüyse onun adıyla yazılır; ikinci onaylayan ayırt eder. `onceki`: önceki turların seçimi hâlâ duran önerileri. */
+export function gerekceyiKur(o: Pick<AcikOneri, "ad" | "gerekce">, kalemler: readonly string[], satinAlmaci: string, kendi: string, onceki: readonly string[] = []): string {
   const adlar = kalemler.join(", ");
   const ilk = `${o.ad} önerdi (${adlar.length > KALEM_SINIRI ? `${String(kalemler.length)} kalem` : adlar}): ${kisalt(o.gerekce.replace(/\s+/g, " ").trim(), CUMLE_SINIRI)}`;
-  return kendi.trim() ? kisalt(`${ilk}\n${satinAlmaci || "Satın alma"}: ${kendi.trim()}`, KAYIT_SINIRI) : ilk;
+  const son = kendi.trim() ? `\n${satinAlmaci || "Satın alma"}: ${kendi.trim()}` : "", pay = Math.floor((KAYIT_SINIRI - ilk.length - son.length) / (onceki.length || 1)) - 1;
+  return kisalt([ilk, ...(pay > 0 ? onceki.map((s) => kisalt(s, pay)) : [])].join("\n") + son, KAYIT_SINIRI);
 }
 
 /* ---------------- onaylayanın seçimi ---------------- */

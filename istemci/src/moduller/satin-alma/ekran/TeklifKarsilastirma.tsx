@@ -253,7 +253,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const gerekce = !alici && fiyatGorur ? r.award?.reason ?? '' : '';
   // Geniş ekranda uzun gerekçe tek satırda durur, basınca açılır: karar satırları ekrandan çıkmasın.
   const uzunGerekce = !telefon && gerekce.length > TEK_SATIR;
-  const gerekcesi = gerekce !== '' && <p className="tk-not tk-gerekce" data-kisa={uzunGerekce && !gerekceAcik ? '' : undefined}><span><b>{gerekceyiAyir(gerekce).onaylayanin === null ? 'Satın almanın gerekçesi:' : 'Gerekçe:'}</b> {gerekce}</span>
+  const gerekcesi = gerekce !== '' && <p className="tk-not tk-gerekce" data-kisa={uzunGerekce && !gerekceAcik ? '' : undefined}><span><b>{gerekceyiAyir(gerekce).onaylayanlar.length === 0 ? 'Satın almanın gerekçesi:' : 'Gerekçe:'}</b> {gerekce}</span>
     {uzunGerekce && <button type="button" className="tk-bag" aria-expanded={gerekceAcik} onClick={() => { gerekceAcikYaz(!gerekceAcik); }}>{gerekceAcik ? 'Kısalt' : 'Tamamını oku'}</button>}</p>;
   return (
     <div className="tk" data-rol={rol} data-gorunum={gorunum} data-oneriyor={kipte ? '' : undefined}>
