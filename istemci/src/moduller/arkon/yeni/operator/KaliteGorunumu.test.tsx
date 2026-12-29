@@ -201,16 +201,24 @@ describe('4816: reddedilen lotun yeniden kararı', () => {
 
   // 5572: kabul edilmiş lotun parçası stokta kırmızı kaldıysa düğmeyi ve nedenini sunucunun hesabı belirler; uyarısız eski kabulde de.
   it('kabulden sonra kırmızı kalan parça varsa lot yeniden karara girer; uygunsuzluk tutuyorsa düğme kapalıdır, nedeni yazar', async () => {
-    const kabulEdilen = () => ret({ oncekiLotKararlari: [kayit('LOT-1')], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, at: 3, by: 'K', N: 38, yeniden: 'LOT-1', kayit: { no: 'LOT-2', karar: 'Kabul', serbest: '0' } } });
+    const ESKI = 'Kabul anındaki uyarı.';
+    const kabulEdilen = () => ret({ oncekiLotKararlari: [kayit('LOT-1')], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, at: 3, by: 'K', N: 38, yeniden: 'LOT-1', kayit: { no: 'LOT-2', karar: 'Kabul', serbest: '0', uyari: ESKI } } });
     const kalan = (kabulden: object | undefined, onceki = 'LOT-2') => is({ pkg: { id: 'tmi-ie-2', tmi: { aql: null, yenidenSunum: { onceki, N: 38, aql: { n: 8, ac: 0, re: 1 }, kabulden } } } as unknown as Is['pkg'] });
     const YENIDEN = /^Yeniden karar ver$/;
     kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 0, engel: 'Lotta açık uygunsuzluk (NCR) var; kapanınca karar yeniden verilebilir.' }) });
     expect((await screen.findByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Lotta açık uygunsuzluk (NCR) var; kapanınca karar yeniden verilebilir.')).toBeTruthy();
+    expect(screen.queryByText(ESKI)).toBeNull();
     cleanup();
+    for (const g of [{ o: kalan(undefined, 'LOT-1') }, { izinli: false, o: kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }) }]) {
+      kur({ sonuc: kabulEdilen(), ...g });
+      expect(await screen.findByText(ESKI)).toBeTruthy();
+      cleanup();
+    }
     const { put } = kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 5, engel: null }) });
     const dugmesi = await screen.findByRole('button', { name: YENIDEN });
     expect(screen.getByText('Kabul edilen lotun 5 parçası stokta red duruyor; yeniden kabul edilince serbest kalır.')).toBeTruthy();
+    expect(screen.queryByText(ESKI)).toBeNull();
     fireEvent.click(dugmesi);
     expect(screen.queryByText('Retten sonra kusurlu parça ayrılmadı.')).toBeNull();
     fireEvent.change(screen.getByLabelText('Bulunan Majör kusurlu'), { target: { value: '0' } });
