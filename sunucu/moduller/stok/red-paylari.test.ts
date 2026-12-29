@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { KararNeti } from './kurallar.ts';
-import { KARARINI_BEKLER, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
+import { KARAR_ICIN_ALINDI, KARARINI_BEKLER, KARARLA_KALKTI, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu, RET_KALKINCA_VERILDI, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
 
 // 5383: kırmızı parçanın kaynağı (saf). Hareketler işlem işlem verilir; kimlik sıradan gelir.
 const LOT = 1, OTEKI_LOT = 2, YER = 10, KARANTINA = 11, FIRMA = 12, EMIR = 100, OTEKI_EMIR = 200;
@@ -230,6 +230,17 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
   test('yeniden sunulan lotun kabulü önce lot reddini kaldırır; bilinen dönüş belirsizlik yazmaz', () => {
     const kalkti = cevir('red', 'serbest', 4n, { aciklama: 'Lot reddi kalktı · IK-26-2 · emir ORN-1' });
     assert.deepEqual(oku([[ret(3n)], [ret(4n, 'Lot reddi IK-26-1 · emir ORN-1')], [ac('A', 5n)], [kalkti]]), { paylar: ['ilk_parca 3', 'A serbest 5'], belirsiz: 0 });
+  });
+
+  test('5597: lot reddi hatalı parçanın kararıyla kalkıp uygunsuzluğuna dönen parçayı aynı kararın sayımı götürür', () => {
+    const LOT_REDDI = 'Lot reddi IK-1 · emir ORN-1', sonra = uc('red', { statuId: 20 }), karar = `${KARARLA_KALKTI} · emir ORN-1`;
+    const reddedilen = [[ac('A', 3n)], [cevir('serbest', 'red', 5n, { aciklama: LOT_REDDI })], [cevir('red', 'serbest', 3n, { sahip: 'A', aciklama: `${KARAR_ICIN_ALINDI} · ${LOT_REDDI}` }), cevir('serbest', 'red', 3n, { aciklama: LOT_REDDI })]];
+    const kalkan = [cevir('red', 'serbest', 2n, { aciklama: karar }), cevir('serbest', 'red', 2n, { sahip: 'A', aciklama: `${RET_KALKINCA_VERILDI} · ${karar}` })];
+    const sayim: Satir = { ...bos, kaynak: uc('red'), hedef: sonra, miktar: 2n, uretimEmriId: EMIR, aciklama: 'Üretim sayımı · emir ORN-1' };
+    const kapanis: Satir = { ...birak('A', 2n), kaynak: sonra, hedef: uc('serbest', { statuId: 20 }) };
+    assert.deepEqual(pay([...reddedilen, [...kalkan, sayim], [kapanis]]), ['lot_reddi 6']);
+    assert.deepEqual(pay([...reddedilen, kalkan]).sort(), ['A serbest 2', 'lot_reddi 6'], 'sayılmadıysa yerinde uygunsuzluktadır');
+    assert.deepEqual(pay([...reddedilen, kalkan, [sayim]]).sort(), ['A serbest 2', 'lot_reddi 2', 'lot_reddi 4'], 'ayrı sayım hangi parçayı aldığını bilmez');
   });
 
   test('yeri tutmayan pay aynı hâldeki yere yazılır; açıklanamayan fark kimsenin değildir', () => {

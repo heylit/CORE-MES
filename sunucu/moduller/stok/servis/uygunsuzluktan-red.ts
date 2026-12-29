@@ -85,7 +85,7 @@ export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: rea
     const sayilanlar = adina(sayilan, kim), cekilenler = adina(cekilen, kim), donenler = adina(donen, kim), ayrilanHurda = adina(ayrilan, kim), alinanlar = adina(alinan, kim), cikan = adina(cikanlar, kim);
     const hurdalik = [...ayrilanHurda, ...cekilenler.filter((x) => x.birakmaz), ...sayilanlar.filter((x) => x.sahip === null),
       ...oteKaydinSaydigi(sayilanlar, cekilenler.filter((x) => !x.acik && !x.birakmaz), donenler, adina(duran, kim))];
-    return (s: { reddin: string; duran: string; baska: string }, yer: { partiId: number; statuId: number | null } | null) => {
+    return (s: { reddin: string; duran: string; baska: string; baskaSiniri?: string | null }, yer: { partiId: number; statuId: number | null } | null) => {
       if (yer === null) return { hurda: 0n, kalan: kalkabilen(s, 0n, 0n), paylar: [] };
       const hurda = duranHurda(hurdalik, [...cikan.filter((x) => x.stoktan), ...alinanlar, ...donenler.filter((x) => x.birakmaz)], yer);
       const kalan = kalkabilen(s, buYerin(ayrilanHurda, yer) - buYerin(alinanlar, yer), hurda);
