@@ -102,7 +102,7 @@ export function SistemYetkileri() {
               </thead>
               <tbody>
                 {moduller.map(([kod, ad]) => [
-                  <tr key={kod} className="tc-sy-grup"><th scope="rowgroup" colSpan={sutunlar.length + 1}><span>{ad}</span></th></tr>,
+                  <tr key={kod} className="tc-sistem-yetkileri-grup"><th scope="rowgroup" colSpan={sutunlar.length + 1}><span>{ad}</span></th></tr>,
                   ...isler.filter((i) => i.modul === kod).map((i) => (
                     <tr key={i.islem}>
                       <th scope="row" className="tc-sy-ilk">{i.ad}<small>{TUR_ADI[i.tur]}</small></th>
