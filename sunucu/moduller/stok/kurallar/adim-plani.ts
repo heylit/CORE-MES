@@ -929,6 +929,25 @@ export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigi
   return istenen < serbest ? istenen : serbest;
 }
 
+// 5594: açık işin lotlarında duran ham maddenin başka işe ayrılamayan kısmı: hâlâ gereken, işe zaten ayrılmış ya da firmada duran düşülmüş.
+export function korunanMiktar(g: { lotta: bigint; gereken: bigint; ayrilan: bigint; firmada: bigint }): bigint {
+  const gereken = g.gereken - (g.ayrilan > g.firmada ? g.ayrilan : g.firmada);
+  if (gereken <= 0n) return 0n;
+  return g.lotta < gereken ? g.lotta : gereken;
+}
+// Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır.
+export function ayirmadanDus<T extends { miktar: bigint }>(sirali: readonly T[], eksik: bigint): T[] {
+  const dusen: T[] = [];
+  let kalan = eksik;
+  for (const x of [...sirali].reverse()) {
+    const miktar = x.miktar < kalan ? x.miktar : kalan;
+    if (miktar <= 0n) continue;
+    dusen.push({ ...x, miktar });
+    kalan -= miktar;
+  }
+  return dusen;
+}
+
 // Fason gönderimi eksik gitti mi: istasyonda yeterli parça yoksa olan kadar taşınır (reddedilmez); beklenenden az taşınmışsa eksiktir.
 export const fasonGonderimiEksikMi = (beklenen: bigint, tasinan: bigint): boolean => beklenen > 0n && tasinan < beklenen;
 

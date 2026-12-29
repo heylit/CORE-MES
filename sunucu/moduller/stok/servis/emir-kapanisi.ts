@@ -66,7 +66,7 @@ import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './
 import { adimBilgileri, adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
-import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
+import { acikRezerveler, ayrilabilirHam, kullanilabilirStatu } from './rezerve.ts';
 import { degismeyenParca, tasinanEkKonumlari } from './uretim-hazirligi.ts';
 
 // ---- Emir tamamlama (EK "Stok ve tamamlama"): bitmiş emrin kalan sarfı ve çıktısı tek işlemde ------------------------------------
@@ -280,7 +280,7 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
     const istenen = binde(x.miktar);
     // Kart bu arada başka müşteriye yazılmış olabilir.
     const verilebilir = (await sahibininEmirleri(db, x.malzemeId, [olay.uretimEmriId], true)).has(olay.uretimEmriId);
-    const bos = verilebilir ? await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen) : 0n;
+    const bos = !verilebilir ? 0n : x.statuId === null ? await ayrilabilirHam(db, x.malzemeId, olay.uretimEmriId, istenen) : await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen);
     const miktar = bos <= 0n ? 0n : bos < istenen ? bos : istenen;
     const kayit = { malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId };
     await sorgular.rezerveKaydiYaz(db, { ...kayit, tur: 'ayir', miktar: x.miktar, neden: BITIS_GERI_ALINDI_NEDENI });
