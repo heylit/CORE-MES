@@ -556,7 +556,7 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
   });
   test('azaltılan üründen dönen: kalan üründe görünen şartlı çıkmış kalır, artanı şartlı döner', () => {
     const don = (donen: number, cekilen: number, sartli: number, urun: number, sartliUrun: number, oran = 1): number =>
-      say(sartliDonen(adet(donen), { cekilen: adet(cekilen), sartli: adet(sartli), bekleyen: 0n, sartliGelen: 0n, urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }));
+      say(sartliDonen(adet(donen), { cekilen: adet(cekilen), sartli: adet(sartli), bekleyen: 0n, sartliGelen: 0n, urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
     assert.deepEqual([don(1, 9, 2, 8, 2), don(1, 9, 2, 8, 1), don(9, 9, 2, 0, 0), don(4, 9, 2, 5, 0), don(8, 9, 2, 1, 1)], [0, 1, 2, 2, 1]);
     // Bir ürüne iki parça: üründe kalan 1 şartlı ürün, 1 şartlı parçayı tutar.
     assert.deepEqual([don(2, 18, 2, 8, 1, 2), don(2, 18, 2, 8, 2, 2), don(18, 18, 3, 0, 0, 2)], [1, 0, 3]);
@@ -564,10 +564,10 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
   });
   test('kararını beklerken çıkmış şartlı parçayı ürün söyler; onaydan sonra şartlı döner', () => {
     const don = (donen: number, bekleyen: number, sartliGelen: number, urun: number, sartliUrun: number, oran = 1): number =>
-      say(sartliDonen(adet(donen), { cekilen: adet(bekleyen), sartli: 0n, bekleyen: adet(bekleyen), sartliGelen: adet(sartliGelen), urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }));
+      say(sartliDonen(adet(donen), { cekilen: adet(bekleyen), sartli: 0n, bekleyen: adet(bekleyen), sartliGelen: adet(sartliGelen), urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
     assert.deepEqual([don(9, 9, 2, 0, 0), don(4, 9, 2, 5, 2), don(4, 9, 2, 5, 1), don(9, 9, 0, 0, 0), don(3, 3, 5, 0, 0), don(18, 18, 2, 0, 0, 2)], [2, 0, 1, 0, 3, 2]);
     const al = (adetler: { serbest: number; bekleyen: number }, sartli: number, gec = true) =>
-      donenPaylari([{ kaliteDurumu: 'karar_bekliyor' as const, miktar: '9' }], adet(adetler.serbest + adetler.bekleyen), { ...adetler, red: 0, gec: { serbest: gec, red: false } }, 0n, adet(sartli)).flatMap((x) => x.paylar.map((p) => `${p.kalite} ${String(say(p.miktar))}`)).toSorted();
+      donenPaylari([{ kaliteDurumu: 'karar_bekliyor' as const, miktar: '9' }], adet(adetler.serbest + adetler.bekleyen), { ...adetler, red: 0, gec: { serbest: gec, red: false } }, 0n, { miktar: adet(sartli), bekleyenden: adet(sartli) }).flatMap((x) => x.paylar.map((p) => `${p.kalite} ${String(say(p.miktar))}`)).toSorted();
     assert.deepEqual(al({ serbest: 9, bekleyen: 0 }, 2), ['sartli 2', 'serbest 7']);
     // Bekler dönen önce şartlıdır; onay gelmemişse hepsi bekler döner.
     assert.deepEqual(al({ serbest: 5, bekleyen: 1 }, 2), ['karar_bekliyor 1', 'sartli 1', 'serbest 4']);
@@ -575,7 +575,7 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
   });
   test('dönen, şartlı ve şartsız çıkıştan istenen kadar alınır', () => {
     const cikislar = [{ kaliteDurumu: 'serbest' as const, miktar: '7' }, { kaliteDurumu: 'sartli' as const, miktar: '2' }];
-    const al = (istenen: number, sartli: number | null) => donenPaylari(cikislar, adet(istenen), { serbest: istenen, bekleyen: 0, red: 0, gec: { serbest: false, red: false } }, 0n, sartli === null ? null : adet(sartli))
+    const al = (istenen: number, sartli: number | null) => donenPaylari(cikislar, adet(istenen), { serbest: istenen, bekleyen: 0, red: 0, gec: { serbest: false, red: false } }, 0n, sartli === null ? null : { miktar: adet(sartli), bekleyenden: 0n })
       .map((x) => [x.cikis.kaliteDurumu, say(x.miktar)]);
     assert.deepEqual([al(3, 0), al(3, 1), al(9, 2)], [[['serbest', 3]], [['serbest', 2], ['sartli', 1]], [['serbest', 7], ['sartli', 2]]]);
   });
