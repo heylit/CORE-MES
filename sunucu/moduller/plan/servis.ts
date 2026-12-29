@@ -145,6 +145,8 @@ interface Baglam {
   sureninSirasi: ReadonlySet<number>;
   // 393 d: çalışan adımın terminalde çalıştığı makine (açık kullanım), iş emri kimliğiyle. Yer okunurken saklı kaynağın yerine geçer.
   fiili: Map<number, Kaynak>;
+  // 5616: sayımı bugünden önce kalan süren iş için kaynağın bugünden önceki çalışma aralıkları; öyle iş yoksa boştur.
+  gecmis: GecmisCalisma;
   // 3050 a: bekletilmiş emirler (üretim emri kimliği). Motor önerisi bekleyen emrin başlamamış adımını taşımaz: yeri ileride ise yerinde sabit
   // kalır ve tezgâhı tutar, yeri yoksa ya da geçmişte kaldıysa yerleşmez ("emir beklemede"). Taşımak planlamacının elle kararıdır.
   bekleyenEmirler: Set<number>;
@@ -166,7 +168,7 @@ interface NedenOlcusu {
 type IstasyonMakineleri = Map<number, Kaynak[]>;
 
 const dk = (b: Pick<Baglam, 'simdi'>, t: Date): number => (t.getTime() - b.simdi) / DK;
-const tarih = (b: Baglam, d: number): Date => new Date(b.simdi + d * DK);
+const tarih = (b: Pick<Baglam, 'simdi'>, d: number): Date => new Date(b.simdi + d * DK);
 const gunTarihi = (b: Baglam, i: number): string => tesisGunu(tarih(b, b.gun0 + i * GUN_DK));
 // Teslim günü tesiste biter; UTC gün sonu İstanbul'da ertesi gün 02:59'dur.
 // 1401 a: termin anı günün TERMIN_SAATI'dir (motorla aynı tanım).
@@ -267,6 +269,24 @@ function takvimleriCevir(okunan: Awaited<ReturnType<typeof takvimleriOku>>, simd
   }
   return { takvimler, takvimsizKapali };
 }
+
+// 5616: plan takvimi bugünden başlar. Son sayımı bugünden önce olan süren işin kalanından aradaki çalışma da düşsün diye kaynağın o günlerdeki
+// çalışma aralıkları ayrıca okunur (gece yarısında kesilir: bugüne taşan gece vardiyası plan takvimindedir). Kabul edilmiş ek vardiya canlı
+// plandandır: taslak geçmişi değiştirmez. Daha eski sayım GECMIS_GUN önceden sayılır. sayimlar: süren işlerin sayım anları (ms).
+const GECMIS_GUN = 31;
+type GecmisCalisma = ReadonlyMap<string, Aralik[]>;
+async function gecmisCalismaOku(db: Db, simdi: number, sayimlar: readonly number[], istekler: () => readonly TakvimKaynagi[]): Promise<GecmisCalisma> {
+  const bugun = tesisGunu(simdi), gunBasi = tesisGunBasi(bugun), enEski = gunEkle(bugun, -GECMIS_GUN);
+  const eskiler = sayimlar.filter((x) => x < gunBasi);
+  if (eskiler.length === 0) return new Map();
+  const ilk = tesisGunu(Math.min(...eskiler)), baslangic = ilk < enEski ? enEski : ilk;
+  const okunan = takvimleriCevir(await calismaTakvimleri(db, istekler(), { baslangic, bitis: gunEkle(bugun, -1) }, false, true), simdi);
+  const { takvimler } = await ekMesaiTakvimde(db, null, simdi, okunan);
+  const son = (gunBasi - simdi) / DK, ilkDk = (tesisGunBasi(baslangic) - simdi) / DK;
+  return new Map([...takvimler].map(([a, t]) => [a, araliktaKal(t ?? [], ilkDk, son)]));
+}
+const araliktaKal = (t: readonly Aralik[], bas: number, son: number): Aralik[] =>
+  t.flatMap((x) => (x.bitis > bas && x.baslangic < son ? [{ baslangic: Math.max(x.baslangic, bas), bitis: Math.min(x.bitis, son) }] : []));
 
 // 512 1 a: kabul edilmiş ek vardiya makinenin takvimine eklenir (gün başı + vardiya başlangıcı, vardiya süresince). Takvimi tanımsız
 // (sürekli çalışan) makineye eklenmez; kişi takvimi değişmez. Saat o günün vardiya tanımındandır (4931), satır yazıldıktan sonra değişse de; o gün
@@ -683,6 +703,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
       : await ekMesaiTakvimde(db, hedef, simdi, await bir('vardiya', () => vardiyaOku(db, simdi, okunanKaynaklar))),
     izinli: kullanici ? await bir('izinli', () => kisininIzinliIsMerkezleri(db, kullanici.id)) : [],
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
+    gecmis: yalnizIsler ? new Map() : await bir(`gecmis:${t}`, () => gecmisCalismaOku(db, simdi, sayimAnlari(acik), () => [...okunanKaynaklar.values()].map((k) => ({ tur: k.tur, id: k.id })))),
     sureninSirasi: await surenSiralananlar(db, hedef, acik),
     bekleyenEmirler: await bekleyenEmirler(db, [...new Set([...isler.values()].map((i) => i.uretimEmriId))]), kapali,
     gelirAdetleri: await bir(`gelir-adetleri:${t}`, () => gelirAdetleriOku(db, [...acik, ...sonlar].flatMap((i) => (i.siparisSatiriId == null ? [] : [i.siparisSatiriId])))),
@@ -796,6 +817,8 @@ function gerceklesenler(simdi: number, acik: readonly PlanIsEmri[], oranlar: Rea
   return h;
 }
 
+const sayimAnlari = (acik: readonly PlanIsEmri[]): number[] => acik.flatMap((i) => { const t = calisanKalani(i) === null ? null : kalanBaslangici(i); return t ? [Date.parse(t)] : []; });
+
 async function surenSiralananlar(db: Db, hedef: Hedef, acik: readonly PlanIsEmri[]): Promise<ReadonlySet<number>> {
   const an = new Map(acik.flatMap((i) => (i.durum === 'basladi' && i.adimDurumu === 'calisiyor' && i.adimBaslama
     ? [[i.id, Math.max(Date.parse(i.adimBaslama), i.sonKurulumAni ? Date.parse(i.sonKurulumAni) : 0)] as const] : [])));
@@ -810,6 +833,8 @@ export interface CalisanAdim {
   anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanDk: number; kalanVerimliDk: number;
   // 3681: bölünmüş adımda payların sayımı (pay ilerlemesi çözücüsü bağlıysa); yoksa boş.
   paylar?: PayIlerlemesi[];
+  // 5616: sayım bugünden önceyse kaynağın sayımdan bugüne kadarki çalışma aralıkları (bugun: bugünün 00:00'ı); motor kalanı önce bunlardan düşer.
+  gecmisCalisma?: { bugun: string; araliklar: { baslangic: string; bitis: string }[] };
 }
 // 3681: payın sahibi (makine ya da kişi) ve bu adımda saydığı (kişi payında kişinin, makine payında makinenin sağlamı). Sahibi Üretim Emirleri'dir
 // (adimPaylari); plan okumayı kablolama.ts'te bağlanan çözücüyle yapar, çözücü bağlı değilse payların sayımı bilinmez ve alan gelmez.
@@ -817,7 +842,7 @@ export interface PayIlerlemesi { makineId: number | null; kisiId: number | null;
 export type PayIlerlemesiCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<ReadonlyMap<number, readonly PayIlerlemesi[]>>;
 let payIlerlemesiCozucusu: PayIlerlemesiCozucusu | null = null;
 export const payIlerlemesiCozucusuKaydet = (c: PayIlerlemesiCozucusu | null): void => { payIlerlemesiCozucusu = c; };
-export async function calisanAdimlar(db: Db): Promise<CalisanAdim[]> {
+export async function calisanAdimlar(db: Db, simdi = Date.now()): Promise<CalisanAdim[]> {
   const iso = (t: string | null | undefined) => (t ? new Date(t).toISOString() : null);
   const acik = await planlanacakIsler(db);
   if (!acik.some((i) => calisanKalani(i) !== null)) return [];
@@ -825,6 +850,18 @@ export async function calisanAdimlar(db: Db): Promise<CalisanAdim[]> {
   const calisan = acik.filter((i) => calisanKalani(i) !== null);
   const oranlar = numuneOranlari(await aqlNumuneleri(db, calisan));
   const paylar = payIlerlemesiCozucusu === null ? new Map<number, readonly PayIlerlemesi[]>() : await payIlerlemesiCozucusu(db, calisan.map((i) => i.id));
+  const gunBasi = tesisGunBasi(tesisGunu(simdi));
+  const eskiler = calisan.filter((i) => { const t = kalanBaslangici(i); return t !== null && t !== undefined && Date.parse(t) < gunBasi; });
+  // Makinesi olmayan (kişideki) işin kaynağı plan ekranındaki gibi canlı yerleşimindendir.
+  const yerleri = new Map(eskiler.length === 0 ? [] : (await s.yerlesimler(db, null)).map((y) => [y.isEmriId, y.kaynak]));
+  const fiili = fiiliKaynaklar(eskiler);
+  const kaynagi = new Map(eskiler.flatMap((i) => { const k = fiili.get(i.id) ?? yerleri.get(i.id) ?? i.kaynak; return k ? [[i.id, k] as const] : []; }));
+  const gecmis = await gecmisCalismaOku(db, simdi, sayimAnlari(eskiler), () => [...new Map([...kaynagi.values()].map((k) => [kaynakAnahtari(k), { tur: k.tur, id: k.id }])).values()]);
+  const gecmisCalisma = (i: PlanIsEmri) => {
+    const k = kaynagi.get(i.id), l = k === undefined ? undefined : gecmis.get(kaynakAnahtari(k));
+    const an = (d: number) => tarih({ simdi }, d).toISOString(), sayim = Date.parse(kalanBaslangici(i)!);
+    return l === undefined ? {} : { gecmisCalisma: { bugun: new Date(gunBasi).toISOString(), araliklar: l.flatMap((x) => (simdi + x.bitis * DK <= sayim ? [] : [{ baslangic: an(x.baslangic), bitis: an(x.bitis) }])) } };
+  };
   return acik.flatMap((i) => {
     const k = calisanKalani(i, oranlar.get(i.id));
     if (k === null) return [];
@@ -833,7 +870,7 @@ export async function calisanAdimlar(db: Db): Promise<CalisanAdim[]> {
     return [{
       anahtar: `${i.emirNo}|${i.opNo}`, makineId, baslangic: iso(i.adimBaslama), sayimAni: iso(kalanBaslangici(i)),
       kalanDk: k.kalanDk, kalanVerimliDk: verimliSure(k.kalanDk, k.ayarDk, verim),
-      ...((paylar.get(i.id) ?? []).length > 0 ? { paylar: [...paylar.get(i.id)!] } : {}),
+      ...((paylar.get(i.id) ?? []).length > 0 ? { paylar: [...paylar.get(i.id)!] } : {}), ...gecmisCalisma(i),
     }];
   });
 }
@@ -975,7 +1012,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   const yerlesimler = await s.yerlesimler(db, taslakId);
   // Plan bölünmüş ya da ileriye sıralanmış çalışan işi saklı yerinde tutar (gerceklesenAralik); motora da o yerle sabit gider.
   const sakli = new Set(yerlesimler.filter((y) => !yeniden.has(y.isEmriId) && !kisiye.has(y.isEmriId) && (bolunmus(y) || ileriSirali(b, y))).map((y) => anahtarOf(y.isEmriId)));
-  const calisanOkunan = secenek.ortakGirdi?.calisan ?? await calisanAdimlar(db);
+  const calisanOkunan = secenek.ortakGirdi?.calisan ?? await calisanAdimlar(db, b.simdi);
   if (secenek.ortakGirdi !== undefined) secenek.ortakGirdi.calisan = calisanOkunan;
   const surenler = calisanOkunan.map((c) => ({ ...c, anahtar: motoraCevir.get(c.anahtar) ?? c.anahtar })).filter((c) => !sakli.has(c.anahtar));
   // 4880: motor süren işi yalnız makinedeki rota adımında tanır. Kişide ya da rotada olmayan adımda süren iş, plan ekranının gösterdiği
@@ -1354,13 +1391,18 @@ function gerceklesenAralik(b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri)
   if (!('gercek' in b) || y.parcalar?.length || ileriSirali(b, y)) return null;
   return calisanAraligi(b, y.isEmriId, kaynakOf(b, y), dk(b, y.baslangic));
 }
+// 5616: sayım bugünden önceyse kaynağın o günlerdeki çalışması plan takviminin önüne eklenir (motorda kalanBitis aynı kuraldır).
+function surenTakvimi(b: Baglam, kaynak: Kaynak, sayim: number): Takvim {
+  const t = takvim(b)(kaynak), once = sayim < b.gun0 ? b.gecmis.get(kaynakAnahtari(kaynak)) : undefined;
+  return once === undefined || t === null || t.length === 0 ? t : [...once, ...araliktaKal(t, b.gun0, Infinity)];
+}
 // Çalışan işin şimdiye uzanan yeri: başladığı an (yoksa yedek başlangıç), bitişi son sayımdan kalan verimli süre kadar sonra, kaynağın takvimiyle.
 function calisanAraligi(b: Baglam, isEmriId: number, kaynak: Kaynak, yedekBaslangic: number): Aralik | null {
   const g = b.gercek.get(isEmriId);
   if (g === undefined) return null;
   const cikis = g.cikis ?? 0;
   const kalan = verimliSure(g.kalanDk, g.ayarDk, verimi(b)(kaynak));
-  return { baslangic: Math.min(g.baslangic ?? yedekBaslangic, 0), bitis: calismaBitisi(takvim(b)(kaynak), cikis, kalan) ?? cikis + kalan };
+  return { baslangic: Math.min(g.baslangic ?? yedekBaslangic, 0), bitis: calismaBitisi(surenTakvimi(b, kaynak, cikis), cikis, kalan) ?? cikis + kalan };
 }
 // Süren iş yalnız başladıktan sonra elle arkaya sıralanmışsa ileride durur (A4). Öteki ileri yer, işin planlanandan önce başladığını gösterir:
 // gerçeği geçerlidir. Vardiya arasında kuyruğun başı ilk çalışma anıdır, arkaya alınmış sayılmaz.
