@@ -1,5 +1,5 @@
 import { D, FAMS } from './durum.ts';
-import { kaliteninVarsayilanStandardi, kimyasalStandartlari, mekanikStandartlari } from './metal-standartlari.ts';
+import { kaliteninVarsayilanStandardi, mekanikStandartlari, varsayilanKimyasalStandart } from './metal-standartlari.ts';
 import { grade } from './taslak.ts';
 import { kaliteAdi, ortakAstmKarsiliklari, standartTercihi } from '../../standart-adlari.ts';
 import type { Standart } from '../../standart-adlari.ts';
@@ -44,18 +44,17 @@ export function standartlariDoldur(d: Taslak, once?: StandartOncesi): Taslak {
     const tercih = standartTercihi(d as unknown as { readonly [k: string]: unknown });
     const oTercih = once && 'standart' in once ? (once.standart ?? null) : tercih;
     d.opts = d.opts || {};
-    const yaz = (k: string, l: string[], eski: string) => {
-        const yeni = kaliteninVarsayilanStandardi(l, C, d.grade, tercih);
+    const yaz = (k: string, yeni: string, eski: string) => {
         const cur = d.opts[k];
         if (!yeni)
             return;
         if (cur === undefined || cur === null || (cur === eski && cur !== yeni))
             d.opts[k] = yeni;
     };
-    const oncekiKim = once ? kaliteninVarsayilanStandardi(kimyasalStandartlari(O), O, once.grade, oTercih) : '';
+    const oncekiKim = once ? varsayilanKimyasalStandart(O, once.grade, once.form, oTercih) : '';
     const oncekiMek = once ? kaliteninVarsayilanStandardi(mekanikStandartlari(O, once.form), O, once.grade, oTercih) : '';
-    yaz('kimstd', kimyasalStandartlari(C), oncekiKim);
+    yaz('kimstd', varsayilanKimyasalStandart(C, d.grade, d.form, tercih), oncekiKim);
     if (d.form)
-        yaz('mekstd', mekanikStandartlari(C, d.form), oncekiMek);
+        yaz('mekstd', kaliteninVarsayilanStandardi(mekanikStandartlari(C, d.form), C, d.grade, tercih), oncekiMek);
     return d;
 }

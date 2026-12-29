@@ -68,6 +68,24 @@ describe('3436: yeni kartta standart kendiliğinden seçilir', () => {
     expect(d.opts['mekstd']).toBe('EN 755-2');
   });
 
+  // 5554: ASTM B209, B265 ve A240 yalnız levhayı kapsar.
+  test.each([
+    ['aluminyum', '6082', 'cubuk', 'ASTM B221'], ['aluminyum', '6082', 'kosebent', 'ASTM B221'], ['aluminyum', '6082', 'levha', 'ASTM B209'],
+    ['titanyum', 'GR5', 'cubuk', 'ASTM B348'], ['titanyum', 'GR5', 'boru', 'ASTM B338'], ['titanyum', 'GR5', 'levha', 'ASTM B265'],
+    ['paslanmaz', '304', 'altigen', 'ASTM A276/A276M'], ['paslanmaz', '304', 'levha', 'ASTM A240/A240M'],
+  ])('ASTM seçili %s %s %s: kimyasal standart %s, işaret de onda', (cls, grade, form, beklenen) => {
+    const d = taslak(cls, grade, form, 'astm');
+    expect(standartlariDoldur({ ...d }).opts['kimstd']).toBe(beklenen);
+    expect(optStatus('kimstd', beklenen, d).s).toBe('rec');
+    if (form !== 'levha') expect(optStatus('kimstd', standartlariDoldur(taslak(cls, grade, 'levha', 'astm')).opts['kimstd'] as string, d).s).not.toBe('rec');
+  });
+  test('form levhadan çubuğa dönünce kendiliğinden gelen standart değişir, elle seçilen kalır; form seçilmemişse liste sırası geçerlidir', () => {
+    const once = { cls: 'aluminyum', grade: '6082', form: 'levha', standart: 'astm' as const };
+    const kim = (opts: object) => standartlariDoldur({ ...taslak('aluminyum', '6082', 'cubuk', 'astm'), opts } as never, once).opts['kimstd'];
+    expect([kim({ kimstd: 'ASTM B209' }), kim({ kimstd: 'EN 573-3' }), kim({ kimstd: '' })]).toEqual(['ASTM B221', 'EN 573-3', '']);
+    expect(standartlariDoldur(taslak('aluminyum', '6082', null, 'astm')).opts['kimstd']).toBe('ASTM B209');
+  });
+
   test('kalitenin kendi standardı listenin ilki değilse o seçilir', () => {
     const d = standartlariDoldur(taslak('islah', '42CRMO4', 'cubuk'));
     expect(kimyasalStandartlari(sinif('islah'))[0]).not.toBe('EN ISO 683-2');
