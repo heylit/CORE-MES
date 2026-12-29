@@ -30,7 +30,9 @@ afterEach(() => { planKurSifirla(); vi.useRealTimers(); });
 
 function sayfa(o: { okunur?: boolean; sessiz?: boolean } = {}) {
   const uyar = vi.fn(), tamam = vi.fn(), not = vi.fn(), yaziciUyari = vi.fn();
-  const kur = (): CalismaYazici => new CalismaYazici({
+  // Sayfa yeniden okununca geri alma listesi eski yazıcıdan taşınır (PlanlamaYeni).
+  const kur = (eski?: CalismaYazici): CalismaYazici => new CalismaYazici({
+    ...(eski === undefined || eski.durdu ? {} : { gecmis: eski.gecmis() }),
     calisma: structuredClone(sunucu.c), surum: sunucu.surum, kim: 'Deneme', sayfa: () => 'Kokpit', uyar: yaziciUyari, catismadaYenile: () => { yenile(); },
     yaz: async (g) => {
       if (g.beklenenSurum !== sunucu.surum) throw new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'x' });
@@ -39,10 +41,10 @@ function sayfa(o: { okunur?: boolean; sessiz?: boolean } = {}) {
     },
   });
   let y = kur(); let ciz = (): void => undefined;
-  const yenile = vi.fn(() => { if (o.okunur === false) return; void Promise.resolve().then(() => { sunucu.c.dataVer += sunucu.fazla; sunucu.fazla = 0; y = kur(); ciz(); }); });
+  const yenile = vi.fn(() => { if (o.okunur === false) return; void Promise.resolve().then(() => { sunucu.c.dataVer += sunucu.fazla; sunucu.fazla = 0; y = kur(y); ciz(); }); });
   const h = renderHook(() => useBekleyenUygula({ komut: y, calisma: y.calisma, yetki: { planYaz: true }, depo: { ben: null }, yenile } as never, uyar, o.sessiz ? undefined : tamam, not));
   ciz = () => { h.rerender(); };
-  const bas = async () => { act(() => { h.result.current?.uygula(); }); for (let i = 0; i < 4; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50); }); };
+  const bas = async (devam?: boolean) => { act(() => { h.result.current?.uygula(devam); }); for (let i = 0; i < 4; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50); }); };
   return { h, uyar, tamam, not, yaziciUyari, yenile, bas, yazici: () => y };
 }
 
@@ -103,6 +105,18 @@ describe('Planı güncelle, sayfanın verisi eskimişse (5562)', () => {
     const s = sayfa(); act(() => { s.yazici().kaynakDegisikliginiYaz(satir('dis')); }); s.h.rerender(); sunucu.surum = 9; await s.bas();
     expect(s.yaziciUyari).not.toHaveBeenCalled();
     expect(s.tamam.mock.calls).toEqual([[`Veri değişikliği plana işlendi. ${YENIDEN_OKUNDU}`]]);
+  });
+  it('komuttan sonraki kendiliğinden uygulama yinelense de komutla tek adımdır: bir Geri al işi yerine döndürür', async () => {
+    for (const fazla of [0, 1]) {
+      Object.assign(sunucu, { c: bayat(6), surum: 7, fazla: 0 });
+      const s = sayfa(); s.yazici().komutBasladi('İş taşındı');
+      sunucu.c = { ...bayat(7, 'tasima'), locks: { 'O1.10': { m: '200', S: 5 } } } as unknown as PlanlamaCalismasi; sunucu.surum = 8;
+      act(() => { s.yenile(); }); await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      sunucu.fazla = fazla; await s.bas(true);
+      expect(s.uyar).not.toHaveBeenCalled(); expect(s.yazici().calisma.plan?.ops).toEqual(PLAN.ops);
+      expect(s.yazici().geriAdimlari().map((g) => g.ne)).toEqual(['İş taşındı']);
+      s.yazici().geriAl(); expect(s.yazici().calisma.locks).toEqual(bayat(6).locks);
+    }
   });
   it('yeniden okuma düşerse düğme dönmede kalmaz, ilk uyarı söylenir', async () => {
     const s = sayfa({ okunur: false }); sunucu.fazla = 1; await s.bas();
