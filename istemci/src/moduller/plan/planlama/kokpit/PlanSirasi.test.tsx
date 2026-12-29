@@ -582,6 +582,34 @@ describe('PlanSirasi 4662 D2 kanban ve sipariş sıralaması', () => {
     await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
   });
 
+  // 5520: ipucu kartları kaydırmaz (listenin dışında yüzer); çizginin durduğu aralığa ya da başlığa bırakma da geçerlidir.
+  it('Siparişler · Kanban: kart aralığa ya da başlığa bırakılınca sütunun en yakın kartına bırakılmış sayılır; ipucu listenin içinde yer açmaz', async () => {
+    const { yazilan } = kur({ bakis: 'siparis', kip: 'kanban' });
+    const kaynak = kart('s:sp:2'), hedef = kart('s:C1'), sutun = hedef.closest<HTMLElement>('[data-sutun]')!, liste = sutun.querySelector('.tc-pyq-psb-kartlar')!;
+    [...sutun.querySelectorAll('[data-kanban-kart]')].forEach((el) => { vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(el === hedef ? { ...kutu, top: 50, bottom: 90, y: 50 } : { ...kutu, top: 200, bottom: 240, y: 200 }); });
+    const y = (ev: Event, v: number): Event => { Object.defineProperty(ev, 'clientY', { value: v }); return ev; };
+    fireEvent.dragStart(kaynak, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const ustunde = y(createEvent.dragOver(liste), 47);
+    fireEvent(liste, ustunde);
+    expect(ustunde.defaultPrevented, 'tarayıcı bırakmayı kabul eder').toBe(true);
+    expect(hedef.getAttribute('data-birak')).toBe('once');
+    const ipucu = screen.getByText(/Bırakınca: ORN-SP-2 1\. sıraya geçer/);
+    expect(screen.getByRole('region', { name: 'Plan sırası' }).contains(ipucu)).toBe(false);
+    fireEvent(sutun.querySelector('header')!, y(createEvent.drop(sutun.querySelector('header')!), 20));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
+  });
+
+  it('Emirler · Kanban: başka sütunun boşluğuna bırakma geçmez', () => {
+    const { yazilan } = kur({ bakis: 'emir', kip: 'kanban' });
+    const baska = document.querySelector<HTMLElement>('[data-sutun="plansiz"] .tc-pyq-psb-kartlar')!;
+    fireEvent.dragStart(kart('e:B1'), { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const ustunde = ustYari(createEvent.dragOver(baska));
+    fireEvent(baska, ustunde);
+    expect(ustunde.defaultPrevented).toBe(false);
+    fireEvent(baska, ustYari(createEvent.drop(baska)));
+    expect(yazilan).toEqual([]);
+  });
+
   it('Emirler · Kanban: emir kendi siparişinin kartları arasında yer değiştirir; odaktaki kartta ↓ bir sıra kaydırır', async () => {
     const { yazilan } = kur({ bakis: 'emir', kip: 'kanban' });
     fireEvent.keyDown(kart('e:A2'), { key: 'ArrowDown' });

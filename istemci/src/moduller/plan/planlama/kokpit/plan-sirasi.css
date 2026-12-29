@@ -39,7 +39,11 @@
 .tc-pyq-ps-etki .tc-pyq-ayar-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .tc-pyq-ps-etki .tc-pyq-ayar-dugmeler .tc-dugme { min-height: var(--dokunma); }
 .tc-pyq-ps-etki .tc-pyq-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
-.tc-pyq-ps-ipucu { margin: 0 var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
+/* Sürüklerken ekranın altında yüzer: akışta yer açsa kartlar imlecin altından kayar, bırakma başka yere düşerdi. */
+.tc-pyq-ps-ipucu {
+  padding: var(--b-1) var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid);
+  box-shadow: var(--shadow); color: var(--ink); font-size: var(--yazi-s); pointer-events: none;
+}
 /* 4288: liste ortak Tablo'dur; satır işaretleri (durum şeridi, alt satır, seçim, bırakma yeri) Tablo satırına PlanSirasi yazar. */
 .tc-pyq-ps-liste { min-width: 0; border-top: var(--cizgi-ince) solid var(--edge2); font-variant-numeric: tabular-nums; }
 /* Tek kaydırıcı ortak tablonun kabıdır (yapışkan başlık onunla kayar); liste ekranın yarısını geçmez. */
@@ -214,7 +218,7 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 
 /* 4662: Kokpit'in tek seçicisinden açılan liste pencerenin kalanını doldurur (--ps-kalan ölçülür); yalnız tablo gövdesi ve kanban sütunları
    kayar. Başlık satırı yalnız ipucu ve "Elle sırayı kaldır" taşır. Telefonda sayfa kayar (ölçü yok). */
-.tc-pyq-ps[data-ps-dolu] > .tc-pyq-ps-ust { min-height: 0; padding-block: var(--b-1); }
+.tc-pyq-ps[data-ps-dolu] > .tc-pyq-ps-ust { flex: none; min-height: 0; padding-block: var(--b-1); }
 @media (min-width: 768px) {
   .tc-pyq-ps[data-ps-dolu] { display: flex; flex-direction: column; height: var(--ps-kalan, var(--ekran-boy-70)); min-height: 0; }
   .tc-pyq-ps[data-ps-dolu] > .tc-pyq-ps-icerik { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }

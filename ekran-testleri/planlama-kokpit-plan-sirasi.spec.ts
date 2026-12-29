@@ -406,6 +406,69 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   expect(ag.hatalar).toEqual([]);
 });
 
+// Kart 5520: sürüklerken bırakma ipucu kartları kaydırmaz, çizginin göründüğü yere bırakılan kart boşa gitmez; elle sıra varken başlık satırı
+// (açıklama ve "Elle sırayı kaldır") altındaki panele ve sütunlara binmez.
+test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya her noktadan bırakılır; başlık satırı sütunlara binmez', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  const s = await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  const etki = liste.getByRole('region', { name: 'Sıranın etkisi' });
+  await bakisSec(kokpit, 'Siparişler');
+  await kipSec(kokpit, 'Kanban');
+  const sirada = liste.locator('.tc-pyq-psb-sutun[data-asama="sirada"]');
+  const ilk = sirada.locator('[data-kanban-kart]').first(), son = sirada.locator('[data-kanban-kart="s:S3"]');
+  const yer = async (x: typeof ilk) => { const b = await x.boundingBox(); expect(b).not.toBeNull(); return b!; };
+  const beklenen = [{ tur: 'sira', sira: ['S3'], isler: ['S1', 'S2', 'S3'] }];
+
+  if (proje !== 'g360') {
+    const ipucu = page.getByText(/^Bırakınca: ORN-EM-103 1\. sıraya geçer/);
+    // Kartın üst kenarı, sütun başlığı ve kartın üstündeki aralık.
+    for (const nokta of [(k: { y: number }) => k.y + 2, (k: { y: number }) => k.y + 18, (k: { y: number }) => k.y - 2, (_: { y: number }, u: { y: number }) => u.y + 6]) {
+      s.komutlar.length = 0;
+      const once = await yer(ilk), k = await yer(son), ust = await yer(sirada.locator('header'));
+      const x = once.x + 40, y = nokta(once, ust);
+      await page.mouse.move(k.x + 40, k.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(k.x + 46, k.y + 16, { steps: 3 });
+      await page.mouse.move(x, y, { steps: 6 });
+      // Gerçek tarayıcı duran imleçte de dragover yollar; burada küçük kıpırtı onun yerini tutar.
+      await expect(async () => { await page.mouse.move(x + 1, y); await page.mouse.move(x, y); await expect(ipucu).toBeVisible({ timeout: 300 }); }).toPass({ timeout: 8_000 });
+      expect(await yer(ilk), 'kart imlecin altından kaymaz').toEqual(once);
+      if (y === once.y + 18) await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-surukle-${proje}.png` });
+      await page.mouse.up();
+      await expect.poll(() => s.komutlar).toEqual(beklenen);
+      await expect(ipucu).toHaveCount(0);
+      await etki.getByRole('button', { name: 'Vazgeç' }).click();
+      await expect(etki).toHaveCount(0);
+    }
+  }
+
+  if (proje === 'g360') await son.press('ArrowUp');
+  else await son.dragTo(ilk, { targetPosition: { x: 20, y: 4 } });
+  const kaldir = liste.getByRole('button', { name: 'Elle sırayı kaldır', exact: true });
+  const ustuste = async (ad: string) => {
+    const alt = await liste.locator('.tc-pyq-ps-icerik').boundingBox(), dugme = await kaldir.boundingBox(), yazi = await liste.locator('.tc-pyq-ps-ust > small').boundingBox();
+    for (const b of [dugme, yazi]) expect(b!.y + b!.height, ad).toBeLessThanOrEqual(alt!.y + 0.5);
+  };
+  await expect(etki).toBeVisible();
+  await expect(kaldir).toBeVisible();
+  await ustuste('etki paneli açıkken');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-etki-${proje}.png` });
+  await etki.getByRole('button', { name: 'Uygula' }).click();
+  await expect(etki).toHaveCount(0);
+  await ustuste('Uygula sonrası');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-uygula-${proje}.png` });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
 // Kart 4662 D3, 4818: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) istasyon sırası yazılır: etkisi Uygula'dan önce görünür, iş
 // işaretlenir ve kilitlenmez, yeniden taşınır; "Elle sırayı kaldır" sırayı kurala bırakır.
 test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; etki, işaret, kaldırma; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
