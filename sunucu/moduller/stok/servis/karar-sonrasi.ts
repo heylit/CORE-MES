@@ -97,16 +97,18 @@ async function yolaCikar(db: Db, g: { hataliKaydiId: number; kisiId: number; ure
 }
 
 // Parça lotun tamamı değilse, her kısmi teslimde olduğu gibi kendi lot numarasıyla gider; lotun kalanı yerinde ve gönderilebilir kalır.
-async function gidenLot(db: Db, kisiId: number, lotId: number, d: Duran): Promise<{ lotNo: string; uretimEmriId: number; kalemler: PayKalemi[]; bolundu: boolean }> {
+// uretimEmriId: parçanın sürdüğü iş; lotunkinden başkaysa tamamı da bölünür.
+interface GidenLot { lotNo: string; uretimEmriId: number; kalemler: PayKalemi[]; bolundu: boolean }
+async function gidenLot(db: Db, kisiId: number, lotId: number, d: Duran, uretimEmriId: number): Promise<GidenLot> {
   const lot = (await lotKilitle(db, lotId))!;
   const giden = d.kalemler.reduce((t, k) => t + k.miktar, 0n);
   const tumu = (await lottaDuran(db, lotId, null)).filter((b) => b.miktar > 0n).reduce((t, b) => t + b.miktar, 0n);
-  if (tumu === giden && await sorgular.uretimLotuYoldakiTeslimi(db, lotId) === null) return { lotNo: lot.uretimLotNo!, uretimEmriId: lot.uretimEmriId, kalemler: d.kalemler, bolundu: false };
+  if (uretimEmriId === lot.uretimEmriId && tumu === giden && await sorgular.uretimLotuYoldakiTeslimi(db, lotId) === null) return { lotNo: lot.uretimLotNo!, uretimEmriId: lot.uretimEmriId, kalemler: d.kalemler, bolundu: false };
   const [ilk, ...oteki] = d.kalemler;
   await siraliKilitle(db, ...d.kalemler.map((k) => ({ malzemeId: k.malzemeId, konumId: k.konumId, partiId: k.partiId, statuId: k.statuId, kaliteDurumu: k.kalite })));
-  const yeni = await lotuBol(db, kisiId, lot, { malzemeId: ilk!.malzemeId, partiId: ilk!.partiId, konumId: ilk!.konumId, statuId: ilk!.statuId, kalite: ilk!.kalite, miktar: ilk!.miktar });
-  if (oteki.length > 0) await payiLotaTasi(db, kisiId, { id: yeni.id, lotNo: yeni.lotNo, uretimEmriId: lot.uretimEmriId }, oteki);
-  return { lotNo: yeni.lotNo, uretimEmriId: lot.uretimEmriId, kalemler: await duranPay(db, yeni.id), bolundu: true };
+  const yeni = await lotuBol(db, kisiId, lot, { malzemeId: ilk!.malzemeId, partiId: ilk!.partiId, konumId: ilk!.konumId, statuId: ilk!.statuId, kalite: ilk!.kalite, miktar: ilk!.miktar }, uretimEmriId);
+  if (oteki.length > 0) await payiLotaTasi(db, kisiId, { id: yeni.id, lotNo: yeni.lotNo, uretimEmriId }, oteki);
+  return { lotNo: yeni.lotNo, uretimEmriId, kalemler: await duranPay(db, yeni.id), bolundu: true };
 }
 
 // Kol katıldıktan, kalkan adımlar silindikten sonra. Teslim açılamayan parça durduğu yerde kalır, nedeni döner.
@@ -120,21 +122,27 @@ async function kabulParcasiniYolla(db: Db, g: KararSonrasiIstegi, y: KabulYolu, 
   if (s === null) return kalitede === undefined ? null : `Sırada adım yok; parça ${yerAdi}, depoya oradan teslim edin.`;
   const adimAdi = `OP ${String(s.opNo)} ${s.ad}`;
   const adimEmri = (await isEmriOzeti(db, s.id))!.uretimEmriId;
+  // Kalan operasyonları kol yapacaksa parça onun lotuyla ilerler: üst işin lotu kolun sayımında geçmez, sayım parçayı kalitesiyle bulamaz.
+  // Malzemesi bölünmeden verilen partide de öyledir: lot üst işte, parça partidedir.
+  const kolunLotu = adimEmri !== lot.uretimEmriId && (adimEmri === y.hedefEmirId || y.uretimEmriId !== lot.uretimEmriId);
+  const gidenler: { duran: Duran; giden: GidenLot | null }[] = [];
+  for (const x of d.duran) gidenler.push({ duran: x, giden: kolunLotu ? await gidenLot(db, g.kisiId, lot.id, x, adimEmri) : null });
+  const kartlar = gidenler.flatMap((x) => (x.giden === null ? [] : [x.giden.lotNo]));
+  const ileti = (...neden: string[]): string | null => [...neden, ...(kartlar.length === 0 ? [] : [`lot ${kartlar.join(', ')} kartı basılsın`])].join(' · ') || null;
   if (s.istasyon === null) {
     const fason = (await emirAdimlari(db, [adimEmri])).find((a) => a.isEmriId === s.id)?.fason === true;
-    return fason ? `Sıradaki adım ${adimAdi} fason; parça ${yerAdi} bekliyor.` : `Sıradaki adımın (${adimAdi}) istasyonu seçilmedi; parça ${yerAdi} bekliyor.`;
+    return ileti(fason ? `Sıradaki adım ${adimAdi} fason; parça ${yerAdi} bekliyor.` : `Sıradaki adımın (${adimAdi}) istasyonu seçilmedi; parça ${yerAdi} bekliyor.`);
   }
   const ist = (await istasyonlar(db, { pasiflerDahil: true })).find((i) => i.id === s.istasyon!.id);
-  if (ist?.aktif !== true) return `Sıradaki adımın (${adimAdi}) istasyonu pasif; parça ${yerAdi} bekliyor.`;
+  if (ist?.aktif !== true) return ileti(`Sıradaki adımın (${adimAdi}) istasyonu pasif; parça ${yerAdi} bekliyor.`);
   const hedefKonumId = await istasyonKonumuBul(db, ist.id, 'istasyonId');
-  const kartlar: string[] = [];
-  for (const x of d.duran) {
-    if (x.konumId === hedefKonumId) continue;
-    const giden = await gidenLot(db, g.kisiId, lot.id, x);
+  for (const x of gidenler) {
+    if (x.duran.konumId === hedefKonumId) continue;
+    const giden = x.giden ?? await gidenLot(db, g.kisiId, lot.id, x.duran, lot.uretimEmriId);
     await yolaCikar(db, { hataliKaydiId: g.hataliKaydiId, kisiId: g.kisiId, uretimEmriId: giden.uretimEmriId, isEmriId: adimEmri === giden.uretimEmriId ? s.id : null, hedefKonumId, kalemler: giden.kalemler, lotNo: giden.lotNo });
-    if (giden.bolundu) kartlar.push(giden.lotNo);
+    if (x.giden === null && giden.bolundu) kartlar.push(giden.lotNo);
   }
-  return kartlar.length === 0 ? null : `lot ${kartlar.join(', ')} kartı basılsın`;
+  return ileti();
 }
 
 async function hurdaAlaninaGotur(db: Db): Promise<string> {

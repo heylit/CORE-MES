@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { emirlereVerilen } from './disari.ts';
-import { ellePayiOrtami, type Cevap, type Dizi } from './elle-payi-ortak.test.ts';
+import { ellePayiOrtami, type Cevap, type Dizi, type OrtamSecenegi } from './elle-payi-ortak.test.ts';
 import { tersCevir } from './servis/hareket.ts';
 
 // 5020 dosyalarının ortağı: ikinci adımı fasonda olan iş, gidiş, dönüş ve ölçüler. describe içinde bir kez çağrılır.
 export interface FasonIsi { k: Dizi; firma: number; isEmriId: number }
 type Kontrol = Parameters<typeof testAcilisKontrolModeli>[0];
 type Gidis = Cevap<{ mesaj?: string; ayrinti?: unknown; tasinamayan?: number | null; hareketId?: number }>;
-export function fasonOrtami(ad: string) {
-  const t = ellePayiOrtami(ad);
+export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
+  const t = ellePayiOrtami(ad, secenek);
   const { o, istek, kur } = t;
   let sayac = 0;
   const kanaliAyarla = (kanal: 'ret' | 'terminal'): void => { before(() => { t.kanalSec(kanal); }); after(() => { t.kanalSec('ret'); }); };

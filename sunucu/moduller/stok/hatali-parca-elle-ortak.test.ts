@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { emirBaslat, hataliKarariVer } from '../uretim-emirleri/disari.ts';
-import { ellePayiOrtami } from './elle-payi-ortak.test.ts';
+import { ellePayiOrtami, type OrtamSecenegi } from './elle-payi-ortak.test.ts';
 
 // 5058 testlerinin (hatali-parca-elle*.test.ts) ortak kurulumu; her dosya kendi veritabanıyla koşar. describe içinde bir kez çağrılır.
 type Karar = 'kabul' | 'sartli_kabul' | 'rework' | 'hurda';
 export interface Ayrilan { kayit: number; kol: number; kolAcildi: boolean }
-export function hataliElleOrtami(ad: string) {
-  const t = ellePayiOrtami(ad);
+export function hataliElleOrtami(ad: string, secenek: OrtamSecenegi = {}) {
+  const t = ellePayiOrtami(ad, secenek);
   const { o, kim, tx, istek, sayimYaz, basla, bitir, say, makineVer } = t;
   const hatali = async (e: number, adet: number): Promise<Ayrilan> => {
     const h = await istek<{ kayitId: number; hedefEmir: { id: number }; kolAcildi: boolean }>('operator', 'POST', `/uretim-emirleri/${e}/hatali`, { hurdaNedeniKodu: 'EP-H', adet });
