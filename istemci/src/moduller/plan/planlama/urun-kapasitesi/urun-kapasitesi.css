@@ -32,7 +32,8 @@
 .tc-ykp-bolum { display: grid; gap: var(--b-3); align-content: start; min-inline-size: 0; padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
 .tc-ykp-bolum p { font-size: var(--yazi-s); }
 .tc-ykp-sag { margin-inline-start: auto; }
-.tc-ykp-kap { overflow-x: auto; min-inline-size: 0; }
+/* Tab ile gidilen kutu sabit Operasyon sütununun altında kalmaz. */
+.tc-ykp-kap { overflow-x: auto; min-inline-size: 0; scroll-padding-inline-start: 240px; }
 .tc-ykp-tablo { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--yazi-s); font-variant-numeric: tabular-nums; }
 .tc-ykp-tablo :is(th, td) { padding: var(--b-1); border-block-end: 1px solid var(--edge); text-align: end; vertical-align: middle; }
 .tc-ykp-tablo thead th { font-size: var(--yazi-xs); color: var(--muted); }
@@ -79,6 +80,7 @@
 }
 @media (max-width: 767px) {
   .tc-ykp-tablo tr > th:first-child { inline-size: 132px; min-inline-size: 132px; }
+  .tc-ykp-kap { scroll-padding-inline-start: 140px; }
   .tc-ykp-okuma { margin-inline-start: 0; }
   .tc-ykp-ayar .tc-yp-gecis { inline-size: 100%; }
   .tc-ykp-ayar .tc-yp-gecis button { flex: 1 1 auto; white-space: normal; }
