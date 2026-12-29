@@ -136,6 +136,109 @@ describe('4721 aynı istasyonda iki cihaz', () => {
     expect(h.saglam).toBe(4);
   }, 40000);
 
+  it('öteki cihazın sayımı sınır okunduktan sonra ekrana gelirse iki kez sayılmaz: "Adıma girenden fazla" sorulmaz, parça yazılır', async () => {
+    const { h, istekler, oteki } = kur({ hatali: 0 });
+    h.isEmriId = 720;
+    h.saglam = 2;
+    const once = globalThis.fetch;
+    const okunan: number[] = [];
+    let kopuk = false;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/adimli-emirler/72/is-emirleri/720/giren-siniri')) return once(adres, istek);
+      if (kopuk) throw new TypeError('Failed to fetch');
+      okunan.push(h.saglam);
+      return new Response(JSON.stringify({ giren: 8, sayilan: h.saglam, kesin: true }), { status: 200 });
+    });
+    await ac(istekler);
+    oteki({ sonuc: { state: 'running', good: 2 } });
+    await waitFor(() => { expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy(); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, ARA);
+    arti();
+    await waitFor(() => { expect(satirlar(istekler, 'counts')).toHaveLength(1); }, ARA);
+    // Ötekinin üç parçası CORE'dadır, iletisi daha gelmemiştir.
+    h.saglam += 3;
+    await waitFor(() => { expect(okunan).toContain(6); }, ARA);
+    kopuk = true;
+    expect(sayi()).toBe('3');
+    oteki({ saglam: h.saglam });
+    await waitFor(() => { expect(sayi()).toBe('6'); }, ARA);
+    arti();
+    await waitFor(() => { expect(satirlar(istekler, 'counts')).toHaveLength(2); }, ARA);
+    expect(screen.queryByRole('dialog', { name: 'Adıma girenden fazla' })).toBeNull();
+    // Sınır yine geçerlidir: sekizinciden sonraki parça sorulur.
+    arti();
+    await waitFor(() => { expect(sayi()).toBe('8'); }, ARA);
+    arti();
+    expect((await screen.findByRole('dialog', { name: 'Adıma girenden fazla' }, ARA)).textContent).toContain('Adıma giren 8, sayılan 9 olur.');
+  }, 60000);
+
+  it('öteki cihaz tam iş açılırken saydıysa ilk sınır okuması da onu iki kez saymaz', async () => {
+    const { h, istekler, oteki } = kur({ hatali: 0 });
+    h.isEmriId = 720;
+    h.saglam = 2;
+    h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 2, scrap: 0, state: 'running' };
+    const once = globalThis.fetch;
+    let okunan = 0;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/adimli-emirler/72/is-emirleri/720/giren-siniri')) return once(adres, istek);
+      okunan += 1;
+      if (okunan > 1) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ giren: 7, sayilan: 5, kesin: true }), { status: 200 });
+    });
+    await ac(istekler);
+    await waitFor(() => { expect(okunan).toBeGreaterThan(0); }, ARA);
+    expect(sayi()).toBe('2');
+    oteki({ saglam: 5 });
+    await waitFor(() => { expect(sayi()).toBe('5'); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, ARA);
+    arti();
+    await waitFor(() => { expect(satirlar(istekler, 'counts')).toHaveLength(1); }, ARA);
+    expect(screen.queryByRole('dialog', { name: 'Adıma girenden fazla' })).toBeNull();
+  }, 40000);
+
+  it('adımda ayrı duran hurda varken hızlı girilen parça da sınırda sorulur', async () => {
+    const { h, istekler, oteki } = kur({ hatali: 0 });
+    h.isEmriId = 720;
+    h.saglam = 2;
+    const once = globalThis.fetch;
+    let okunan = 0;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/adimli-emirler/72/is-emirleri/720/giren-siniri')) return once(adres, istek);
+      okunan += 1;
+      return new Response(JSON.stringify({ giren: 7, sayilan: 3 + h.saglam, kesin: true }), { status: 200 });
+    });
+    await ac(istekler);
+    oteki({ sonuc: { state: 'running', good: 2 } });
+    await waitFor(() => { expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy(); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, ARA);
+    await waitFor(() => { expect(okunan).toBeGreaterThan(0); }, ARA);
+    for (const n of ['3', '4']) { arti(); await waitFor(() => { expect(sayi()).toBe(n); }, ARA); }
+    arti();
+    expect((await screen.findByRole('dialog', { name: 'Adıma girenden fazla' }, { timeout: 1500 })).textContent).toContain('Adıma giren 7, sayılan 8 olur.');
+  }, 40000);
+
+  it('bölünmüş işin payında öteki payların sayımı sınırı gevşetmez: hızlı girilen ikinci parça da sorulur', async () => {
+    // Payın paketi adımın sağlamını taşımaz.
+    const { h, istekler, oteki } = kur({ hatali: 0, saglam: undefined });
+    h.isEmriId = 720;
+    const once = globalThis.fetch;
+    let okunan = 0;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/adimli-emirler/72/is-emirleri/720/giren-siniri')) return once(adres, istek);
+      okunan += 1;
+      return new Response(JSON.stringify({ giren: 14, sayilan: 13 + h.saglam, kesin: true }), { status: 200 });
+    });
+    await ac(istekler);
+    oteki({ sonuc: { state: 'running' } });
+    await waitFor(() => { expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy(); }, ARA);
+    await waitFor(() => { expect(document.querySelector('.tc-ie-buyuk')?.hasAttribute('data-kilitli')).toBe(false); }, ARA);
+    expect(okunan).toBeGreaterThan(0);
+    arti();
+    await waitFor(() => { expect(sayi()).toBe('1'); }, ARA);
+    arti();
+    expect((await screen.findByRole('dialog', { name: 'Adıma girenden fazla' }, { timeout: 1500 })).textContent).toContain('Adıma giren 14, sayılan 15 olur.');
+  }, 40000);
+
   it('okuma sürerken bu cihazda sayılan parça ekrandan silinmez', async () => {
     const { h, istekler, oteki } = kur();
     await ac(istekler);
