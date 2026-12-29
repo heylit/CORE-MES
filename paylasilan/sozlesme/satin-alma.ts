@@ -1371,6 +1371,8 @@ export const talebimSemasi = z.object({
   duzenleme: z.object({
     tur: z.enum(TALEP_TURLERI), birim: z.string().nullable(), talepEdenKisiId: z.number().int().nullable(), talepEdenDegisir: z.boolean(), uretimEmriId: z.number().int().nullable(),
     projeId: z.number().int().nullable(), teklifVar: z.boolean(), istekGitti: z.boolean(),
+    // 5591: adetten başka birimle alınan fason kalemin (kimliğiyle) işinin adedi; adetli karta dönülünce miktar budur. İşi kapanan kalem gelmez.
+    fasonAdetleri: z.record(z.string(), z.number().int()).optional(),
   }).optional(),
   ihtiyacTarihi: z.string().nullable(),
   olusturma: z.string(),

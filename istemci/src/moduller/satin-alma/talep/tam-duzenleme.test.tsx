@@ -133,8 +133,39 @@ describe('5124 bütün alanları düzenleme', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ id: K2, malzemeNo: 19, miktar: '3', uygulananMalzemeNo: 9 });
     cleanup();
-    kur(talep({ kalemler: [{ ...FASON, ad: 'ORN saatlik işlem', malzemeNo: 19, birim: 'saat', miktar: '3', kartBekliyor: false }] } as unknown as Partial<Talebim>, { tur: 'hizmet' }), saatlik);
-    expect([miktar().value, miktar().disabled]).toEqual(['3', false]);
+    const kayitta = { kalemler: [{ ...FASON, ad: 'ORN saatlik işlem', malzemeNo: 19, birim: 'saat', miktar: '3', kartBekliyor: false }] } as unknown as Partial<Talebim>;
+    const hal = () => [miktar().value, miktar().disabled];
+    const adetliSec = async () => {
+      bas('Kalem 1: kartı değiştir');
+      fireEvent.focus(screen.getByRole('combobox', { name: 'Hizmet' }));
+      fireEvent.click(await screen.findByRole('option', { name: /ORN adetli işlem/ }));
+    };
+    const adetli = { ...KARTLAR, malzemeler: [{ ...KARTLAR.malzemeler[0]!, no: 20, kod: 'ORN-HZ-20', ad: 'ORN adetli işlem', birim: 'adet' }] };
+    kur(talep(kayitta, { tur: 'hizmet', fasonAdetleri: { [K2]: 12 } }), adetli);
+    expect(hal()).toEqual(['3', false]);
+    expect(screen.getByText(/^Emirde 12 adet\./)).toBeTruthy();
+    await adetliSec();
+    expect(hal(), 'adetli karta dönünce işin adedi gelir ve kilitlenir').toEqual(['12', true]);
+    cleanup();
+    kur(talep(kayitta, { tur: 'hizmet' }), adetli);
+    await adetliSec();
+    expect(hal(), 'işi kapanan kalemde adet uydurulmaz').toEqual(['', false]);
+  });
+
+  it('5591: kartsız fason kalemde birim elle değişince de miktar boşalır, adede dönünce geri gelir ve kilitlenir', async () => {
+    const gonderilen = kur(talep({ kalemler: [FASON] } as unknown as Partial<Talebim>, { tur: 'hizmet' }), { ...KARTLAR, malzemeler: [{ ...KARTLAR.malzemeler[0]!, birim: 'saat' }] });
+    const miktar = () => screen.getByLabelText<HTMLInputElement>(/^Miktar/);
+    yaz('Birim', 'saat');
+    expect([miktar().value, miktar().disabled]).toEqual(['', false]);
+    expect(screen.getByText(/^Emirde 12 adet\. Miktarı saat olarak yazın\./)).toBeTruthy();
+    yaz('Birim', 'adet');
+    expect([miktar().value, miktar().disabled]).toEqual(['12', true]);
+    yaz('Birim', 'saat');
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ORN yeni rulman/ }));
+    expect(miktar().value, 'saatlik kart sonradan seçilince de boş').toBe('');
+    bas('Kaydet');
+    expect(gonderilen).toHaveLength(0);
   });
 
   it('açık listede olmayan emir numarasıyla seçili gelir ve projesi kayıttan okunur', async () => {

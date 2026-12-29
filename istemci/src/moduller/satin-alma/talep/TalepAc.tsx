@@ -69,8 +69,8 @@ interface KalemTaslagi {
   kod: string;
   // 3485 a: düzenlenen kalemin kartı (bölünen kopyası yeni kalem olarak bu kartla gider); yeni kalemde kart alanındadır.
   malzemeNo: number | null;
-  // 5591: fason kalemin emirden (ya da kayıttan) gelen miktarı ve birimi. Miktar yalnız bu birimde geçerlidir.
-  fason: { miktar: string; birim: string } | null;
+  // 5591: fason kalemin emirden (ya da kayıttan) gelen miktarı ve birimi; miktar yalnız bu birimde geçerlidir. adet: işin adedi (kapanmışsa null).
+  fason: { miktar: string; birim: string; adet: string | null } | null;
   // 5442: seçilen emrin ihtiyacından eklendi. Miktarı o emrin eksiğidir: üstteki emir değişince kalem kendi emrinde kalır.
   oneri: OneriBilgisi | null;
 }
@@ -89,7 +89,7 @@ const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
   parcaKg: x.karsilik?.birim === 'adet' && x.miktar !== null && Number(x.karsilik.miktar) > 0 ? Number(x.miktar) / Number(x.karsilik.miktar) : null,
 });
 // 5124: bütün alanların düzenlenmesinde kalem yeni kalem gibi serbesttir. Kartsız fason kalemde ad, istenen işlem olarak yazar (kart hâlâ bekler).
-const tamKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => {
+const tamKalem = (x: Talebim['kalemler'][number], fasonAdetleri: Readonly<Record<string, number>> | undefined): KalemTaslagi => {
   const m = mevcutKalem(x);
   const kilit = x.kilit ?? null;
   const kart: KartSecenegi | null = x.malzemeNo === undefined ? null : {
@@ -98,7 +98,7 @@ const tamKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => {
   };
   return {
     ...m, mevcut: null, mevcutUygulanan: null, malzemeNo: null, zarfNo: null, foy: [], kayitli: { id: x.id!, kart, kabul: m.kabul, kilit }, kart,
-    fason: kilit === 'fason' ? { miktar: m.miktar, birim: x.birim } : null,
+    fason: kilit === 'fason' ? { miktar: m.miktar, birim: x.birim, adet: birimSade(x.birim) === 'adet' ? m.miktar : fasonAdetleri?.[x.id!]?.toString() ?? null } : null,
     ad: kart === null ? x.ad : '', serbest: kart === null, istenenIslem: kart === null && kilit === 'fason' ? x.ad : null, kaynak: x.fasonAdim,
     uygulanan: x.uygulananMalzemeNo === undefined ? null : { no: x.uygulananMalzemeNo, kod: x.uygulananKod ?? '', ad: x.uygulananAd ?? x.uygulanan ?? '' },
   };
@@ -112,13 +112,13 @@ const kilitli = (k: KalemTaslagi): boolean => k.mevcut?.bagli === true || (k.kay
 const kalemBirimi = (k: KalemTaslagi): string | null => k.kart?.birim ?? (k.mevcut ? k.birim : null);
 const birimSade = (b: string): string => b.trim().toLocaleLowerCase('tr-TR');
 const yazanBirim = (k: KalemTaslagi): string => birimSade(kalemBirimi(k) ?? k.birim);
-// 5591: fason adedi emirdendir ve kilitlidir; başka birimin miktarını emir bilmez, kişi yazar.
+// 5591: fason adedi emirdendir ve kilitlidir; başka birimin miktarını emir bilmez, kişi yazar. Adet bilinmiyorsa kutu açılır, sunucu nedenini söyler.
 const miktarKilitli = (k: KalemTaslagi): boolean => kilitli(k)
-  && !(k.kayitli?.kilit === 'fason' && k.fason !== null && (birimSade(k.fason.birim) !== 'adet' || yazanBirim(k) !== 'adet'));
+  && !(k.kayitli?.kilit === 'fason' && k.fason !== null && (yazanBirim(k) !== 'adet' || k.fason.adet === null));
 // 5591: "8 adet" saatlik kartla "8 saat" olmasın: birim değişince miktar boşalır, emrin birimine dönünce emrin miktarı geri gelir.
 const birimiUydur = (k: KalemTaslagi, d: Partial<KalemTaslagi>): Partial<KalemTaslagi> => {
   const sonra = yazanBirim({ ...k, ...d });
-  return k.fason === null || sonra === yazanBirim(k) ? d : { ...d, miktar: sonra === birimSade(k.fason.birim) ? k.fason.miktar : '' };
+  return k.fason === null || sonra === yazanBirim(k) ? d : { ...d, miktar: sonra === birimSade(k.fason.birim) ? k.fason.miktar : sonra === 'adet' ? k.fason.adet ?? '' : '' };
 };
 const kartKilitli = (k: KalemTaslagi): boolean => k.satisSatiriId !== null || k.kayitli?.kilit === 'satis' || k.kayitli?.kilit === 'birlesik';
 const emirKilitli = (k: KalemTaslagi): boolean => k.mevcut !== null || k.isEmriId !== null || k.kayitli?.kilit === 'fason' || k.kayitli?.kilit === 'birlesik';
@@ -153,7 +153,7 @@ const ontalepKalemi = (o: OnTalep): KalemTaslagi => (o.kaynak === 'siparis'
     miktar: String(o.miktar).replace('.', ','), kaynak: `${o.emirler.slice(0, 3).join(', ')}${o.emirler.length > 3 ? ` +${o.emirler.length - 3}` : ''}`, termin: o.gerekenTarih ?? '',
   }
   : {
-    ...bosKalem(), serbest: true, ad: o.adim ?? `Op ${o.opNo}`, istenenIslem: o.adim ?? `Op ${o.opNo}`, birim: o.birim, miktar: String(o.miktar), uygulanan: o.parca, parcaHali: o.parcaHali, isEmriId: o.isEmriId, fason: { miktar: String(o.miktar), birim: o.birim },
+    ...bosKalem(), serbest: true, ad: o.adim ?? `Op ${o.opNo}`, istenenIslem: o.adim ?? `Op ${o.opNo}`, birim: o.birim, miktar: String(o.miktar), uygulanan: o.parca, parcaHali: o.parcaHali, isEmriId: o.isEmriId, fason: { miktar: String(o.miktar), birim: o.birim, adet: String(o.miktar) },
     kaynak: `${o.emirNo} · Op ${o.opNo}`, termin: o.gerekenTarih ?? '', emirId: String(o.uretimEmriId), emirNo: o.emirNo, musteriTermini: o.musteriTermini ?? null,
   });
 
@@ -511,9 +511,9 @@ const adetVar = (k: KalemTaslagi): boolean => kalemParcaKg(k) !== null;
 const agirliksizKg = (k: KalemTaslagi): boolean => k.kart !== null && kalemParcaKg(k) === null && k.kart.hammadde === true && (k.kart.birim ?? '').trim().toLocaleLowerCase('tr-TR') === 'kg';
 
 const fasonBirimNotu = (k: KalemTaslagi): string | null => {
-  if (k.fason === null || k.kart === null || yazanBirim(k) === 'adet') return null;
-  const b = k.kart.birim ?? k.birim;
-  return `${birimSade(k.fason.birim) === 'adet' ? `Emirde ${k.fason.miktar} adet. ` : ''}Bu kart ${b} ile alınır: miktarı ${b} olarak yazın. Parça kartında ${b} karşılığı yoksa dönüş siparişe elle bağlanır.`;
+  const b = (kalemBirimi(k) ?? k.birim).trim();
+  if (k.fason === null || b === '' || yazanBirim(k) === 'adet') return null;
+  return `${k.fason.adet === null ? '' : `Emirde ${k.fason.adet} adet. `}${k.kart === null ? 'Miktarı' : `Bu kart ${b} ile alınır: miktarı`} ${b} olarak yazın. Parça kartında ${b} karşılığı yoksa dönüş siparişe elle bağlanır.`;
 };
 
 function MalzemeHucresi({ tur, kategori, sira, k, degistir, hata }: KalemOrtak) {
@@ -623,7 +623,7 @@ function KalemHucresi({ sutun, ...o }: KalemOrtak & { sutun: string }) {
   if (sutun === 'adet') return <AdetAlani k={k} degistir={degistir} sira={sira} />;
   if (sutun === 'birim') {
     return birim !== null || kartKilitli(k) ? <>{birim ?? k.birim}</> : k.serbest && k.kart === null
-      ? <input className="tc-alan-kutu sa-talep-birim" aria-label="Birim" value={k.birim} maxLength={20} required placeholder={tur === 'hizmet' ? 'saat' : 'adet'} onChange={(e) => degistir({ birim: e.target.value })} />
+      ? <input className="tc-alan-kutu sa-talep-birim" aria-label="Birim" value={k.birim} maxLength={20} required placeholder={tur === 'hizmet' ? 'saat' : 'adet'} onChange={(e) => degistir(birimiUydur(k, { birim: e.target.value }))} />
       : <span className="sa-talep-not">–</span>;
   }
   if (sutun === 'termin') {
@@ -784,7 +784,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     const d = guncelleme ? undefined : duzenlenen.duzenleme;
     if (d !== undefined) {
       turYaz(d.tur === 'malzeme' ? 'malzeme' : 'hizmet');
-      kalemlerYaz(duzenlenen.kalemler.map(tamKalem));
+      kalemlerYaz(duzenlenen.kalemler.map((x) => tamKalem(x, d.fasonAdetleri)));
       tarihYaz(duzenlenen.ihtiyacTarihi?.slice(0, 10) ?? '');
       aciklamaYaz(duzenlenen.aciklama ?? '');
       kategoriYaz(duzenlenen.kategori ?? '');

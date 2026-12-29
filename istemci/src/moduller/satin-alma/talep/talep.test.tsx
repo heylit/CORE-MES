@@ -661,6 +661,23 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     await waitFor(() => expect(cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')?.govde).toMatchObject({ kalemler: [{ malzemeNo: 11, miktar: '2.5', isEmriId: 501 }] }));
   });
 
+  it('5591: birim elle saat yazılıp saatlik kart seçilince emrin adedi saat olarak gitmez', async () => {
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    const form = formPenceresi();
+    const miktar = () => form.getByLabelText<HTMLInputElement>(/^Miktar/);
+    for (const b of ['ade', 'adet']) fireEvent.change(form.getByLabelText('Birim'), { target: { value: b } });
+    expect(miktar().value, 'adet yeniden yazılınca emrin adedi durur').toBe('12');
+    fireEvent.change(form.getByLabelText('Birim'), { target: { value: 'saat' } });
+    expect(form.getByText(/^Emirde 12 adet\. Miktarı saat olarak yazın\./)).toBeTruthy();
+    fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
+    expect(miktar().value).toBe('');
+    fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
+  });
+
   it('5123: fason ön talepte kutuya yazılan ad seçilmeden bırakılsa da gider; silinince adımın adı kalır', async () => {
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);

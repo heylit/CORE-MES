@@ -68,7 +68,7 @@ import {
 } from './kurallar.ts';
 import { icerigiOnayli, izi, ONAY_KALDIRMA_ONEKI, onayiKaldirildi, onaysizDuzenleyenler, yenidenOnay, talepOnayiReddi } from './kurallar.ts';
 import {
-  cizimFiyatiEskitirMi, cizimIcerikReddi, ilkOnayiBekliyor, degisenKalemReddi, donusDurumu, fiyatOnayiVarMi, fiyatsizKalemReddi, guncellemeAcikMi, KILIT_NEDENLERI, kalemDegisimleri, kalemKilidi, kilitliKalemReddi, onayKaldirmaReddi,
+  adetMi, cizimFiyatiEskitirMi, cizimIcerikReddi, ilkOnayiBekliyor, degisenKalemReddi, donusDurumu, fiyatOnayiVarMi, fiyatsizKalemReddi, guncellemeAcikMi, KILIT_NEDENLERI, kalemDegisimleri, kalemKilidi, kilitliKalemReddi, onayKaldirmaReddi,
   onayliIcerikReddi, satinAlmayiUydur, talepDegisiminiYaz, type KilitliKalem,
 } from './onay-kaldirma-kurallar.ts';
 import {
@@ -937,20 +937,26 @@ async function duzenlemeEkleri(db: Db, k: Kullanici, talepler: readonly Talep[])
   const yaz = k.islemler.includes(ISLEM.yaz);
   const logodakiler = onayiKaldirir(k) ? await s.fisiLogodaTalepler(db, talepler.map((t) => t.id)) : new Set<string>();
   const turler = await talepTurleri(db, talepler);
+  const duzenler = (t: Talep) => k.islemler.includes(ISLEM.talepAc) && talebimDuzenlenirMi(t, { sahip: talepSahibiMi(t, k), yaz, onayAyari });
+  const cevrilen = talepler.filter((t) => t.kalemler.some((x) => !adetMi(x.birim)) && duzenler(t));
+  const adetler = cevrilen.length === 0 ? new Map<string, number>()
+    : await fasonAdetleri(db, cevrilen.flatMap((t) => t.kalemler), await s.kalemBaglariOku(db, cevrilen.map((t) => t.id)));
   return new Map(talepler.map((t) => {
     const kalkti = t.durum === 'talep_onayda' ? onayiKaldirildi(t.talepOnaylari ?? []) : null;
     const yeniden = t.durum === 'talep_onayda' ? yenidenOnay(t.talepOnaylari ?? []) : null;
     const neden = onayiKaldirir(k)
       ? onayKaldirmaReddi(t, { onayAyari, fisLogoda: logodakiler.has(t.id), guncellemeAcik: guncellemeAcikMi(t.guncellemeGrubu, t.id) }) : undefined;
-    const duzenler = k.islemler.includes(ISLEM.talepAc) && talebimDuzenlenirMi(t, { sahip: talepSahibiMi(t, k), yaz, onayAyari });
+    const acik = duzenler(t);
+    const fasonlar = t.kalemler.flatMap((x) => { const adet = adetler.get(x.id); return adet === undefined ? [] : [[x.id, adet] as const]; });
     return [t.id, {
-      duzenlenebilir: duzenler,
+      duzenlenebilir: acik,
       ...(kalkti === null ? {} : { onayiKaldirildi: { ...kalkti, surdur: !onayAyari } }),
       ...(yeniden === null ? {} : { yenidenOnay: yeniden }),
       ...(neden === undefined ? {} : { onayKaldirma: { neden, fiyatOnayi: fiyatOnayiVarMi(t) } }),
-      ...(!duzenler ? {} : { duzenleme: {
+      ...(!acik ? {} : { duzenleme: {
         tur: turler.get(t.id) ?? 'malzeme', birim: t.birim, talepEdenKisiId: t.talepEdenKisiId, talepEdenDegisir: yaz, uretimEmriId: t.uretimEmriId, projeId: t.projeId ?? null,
         teklifVar: t.teklifler.length > 0, istekGitti: t.teklifIstekleri.some((r) => r.gonderim !== null),
+        ...(fasonlar.length === 0 ? {} : { fasonAdetleri: Object.fromEntries(fasonlar) }),
       } }),
     }];
   }));
@@ -1114,7 +1120,7 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   if (tam) {
     const fasonlar = new Set(kilitliler.flatMap((x) => (x.kilit === 'fason' ? [x.id] : [])));
     const fasonKartlari = await malzemeOzetleri(db, [...new Set(g.kalemler.flatMap((x) => (x.id !== null && fasonlar.has(x.id) && x.malzemeNo !== null ? [x.malzemeNo] : [])))]);
-    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler, new Map([...fasonKartlari].map(([no, x]) => [no, x.birim ?? ''])));
+    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler, new Map([...fasonKartlari].map(([no, x]) => [no, x.birim ?? ''])), await fasonAdetleri(db, eski.kalemler, baglar));
     if (kilitRed !== null) throw dogrulama(kilitRed.ileti, `kalemler.${String(kilitRed.sira)}`);
     await uygulananlariDenetle(db, eski, g.kalemler);
   }
@@ -1867,6 +1873,16 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
       })),
     ],
   };
+}
+// 5591: işe bağlı ama adetten başka birimle alınan kalemin işinin bugünkü adedi; işi kapanan kalem haritada yoktur.
+async function fasonAdetleri(
+  db: Db, kalemler: readonly { id: string; birim: string }[], baglar: readonly { kalemId: string; isEmriId: number | null }[],
+): Promise<Map<string, number>> {
+  const baska = new Set(kalemler.filter((x) => !adetMi(x.birim)).map((x) => x.id));
+  const isler = baglar.flatMap((b) => (b.isEmriId !== null && baska.has(b.kalemId) ? [[b.kalemId, b.isEmriId] as const] : []));
+  if (isler.length === 0) return new Map();
+  const adetler = new Map((await acikFasonlar(db)).map((x) => [x.isEmriId, x.adet]));
+  return new Map(isler.flatMap(([kalemId, isEmriId]) => { const adet = adetler.get(isEmriId); return adet === undefined ? [] : [[kalemId, adet] as const]; }));
 }
 // Emir verilirse yalnız o emrin adımları (5442: talepte emir seçilince önerilen hizmet). Yetkiyi çağıran denetler.
 export async function fasonOnTalepleri(db: Db, emirId?: number) {

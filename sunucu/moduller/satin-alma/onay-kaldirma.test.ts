@@ -706,6 +706,15 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     tamam(await duzenle('satinalma', id, { 0: { malzemeNo: kart.saatlik, ad: '', birim: '', miktar: '3' } }, { uretimEmriId: null }));
     const saatKalemi = (await satir('satinalma', id)).kalemler[0]!;
     assert.deepEqual([saatKalemi.birim, Number(saatKalemi.miktar), saatKalemi.kilit], ['saat', 3, 'fason'], '5591: saatlik kartta miktar yazılır, iş bağı kalır');
+    assert.deepEqual((await satir('satinalma', id)).duzenleme?.fasonAdetleri, { [saatKalemi.id!]: 12 }, 'form işin adedini bilir');
+    // Risk R1: iki kayıtla adet değişemez.
+    for (const donus of [{ malzemeNo: kart.hizmet, ad: '', birim: '' }, { malzemeNo: null, ad: 'ORN ısıl işlem', birim: 'adet' }]) {
+      const r = await duzenle('satinalma', id, { 0: { ...donus, miktar: '99' } }, { uretimEmriId: null });
+      hata(r, 400);
+      assert.match(r.body, /12 adet/);
+    }
+    tamam(await duzenle('satinalma', id, { 0: { malzemeNo: kart.hizmet, ad: '', birim: '', miktar: '12' } }, { uretimEmriId: null }));
+    hata(await duzenle('satinalma', id, { 0: { malzemeNo: kart.hizmet, ad: '', birim: '', miktar: '98' } }, { uretimEmriId: null }), 400);
     assert.notEqual((await ac()).statusCode, 200, 'bağlı iş ikinci talebe girmez');
     tamam(await duzenle('satinalma', id, { 0: null }, { uretimEmriId: null }, [{ id: null, ...yeniKalem(kart.a, '1') }]));
     assert.deepEqual((await Promise.all([ac(), ac()])).map((r) => r.statusCode === 200).sort(), [false, true], 'boşalan iş bir kez bağlanır');
