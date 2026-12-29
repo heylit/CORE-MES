@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   isinYeri, kuyrukIsiMi, kuyrukTasimaIstegi, planaOneriIstekleri, sahaAtamasi, siralamaIstegi, siralamayiGonder, tmiPlani, type KuyrukIstegi, type SiralamaIstegi,
 } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
@@ -30,7 +30,9 @@ export interface SiraIslemleri {
   birak: (p: Pkg, istasyon: string, gorunen: readonly Pkg[], ustundeki: string | null) => void;
   verYaDaDon: (p: Pkg, h: SahaHedefi) => void;
   ver: (p: Pkg) => void;
-  adim: (p: Pkg, gorunen: readonly Pkg[], yon: -1 | 1 | 'bas') => void;
+  // sessiz: sonucu ekranın kendisi söylüyorsa başarı bildirimi çıkmaz; ret her zaman söylenir.
+  adim: (p: Pkg, gorunen: readonly Pkg[], yon: -1 | 1 | 'bas', sessiz?: boolean) => void;
+  yaziliyor: boolean;
   adimVar: (p: Pkg, gorunen: readonly Pkg[], yon: -1 | 1 | 'bas') => boolean;
   istasyonaTasi: (p: Pkg, istasyon: string) => void;
   sahaPlanaDon: (p: Pkg) => void; planaDon: (istasyon: string) => void; planaOner: (istasyon: string) => void;
@@ -61,10 +63,13 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
 
   // Canlı plan sürümü paketlerden önce okunur: açılışta, sürüm yokken ve ret gelince önce sürüm, sonra paketler.
   const [planSurumu, planSurumuYaz] = useState<number | null>(null);
-  const yeniden = () => { pk.yenile(); rs.yenile(); degisti(); };
+  const yeniden = (): Promise<void> => { rs.yenile(); degisti(); return pk.oku(); };
+  // Yeni sıra okunana dek ikinci adım eski sırayla hesaplanır ve sunucudan ret alırdı: yazma sürerken adım atılmaz.
+  const yaziyor = useRef(false);
+  const [yaziliyor, yaziliyorYaz] = useState(false);
   const yenile = async () => {
     try { planSurumuYaz((await depo.Plan.surum()).planSurumu); } catch { planSurumuYaz(null); }
-    yeniden();
+    await yeniden();
   };
   // Açılışta bir kez; düzenleme yetkisi yoksa sürüm okunmaz.
   useEffect(() => { if (planDuzenle) void yenile(); }, []);
@@ -88,7 +93,7 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
     if (r.sonuc === 'yazildi') {
       gunlugeYaz(depo, 'plan', 'plan taslağına sıra', p.no, st);
       soyle('Sıra taslağa yazıldı · onaylanıp canlıya alınınca geçerli', 'bilgi');
-      yeniden();
+      await yeniden();
       return;
     }
     soyle(r.ileti, 'hata');
@@ -103,25 +108,25 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
     } else depo.Bus.send({ type: 'pkg-order', machine: st });
     gunlugeYaz(depo, 'plan', plan.tasindi ? 'istasyon değişti' : 'sıra değişti', p.no, plan.tasindi ? `${p.machine} → ${st}` : `${st} · ${plan.sira + 1}. sıra`);
     soyle(plan.tasindi ? `${p.no} → ${st}` : `${p.no} sırası güncellendi`);
-    yeniden();
+    await yeniden();
   };
-  const kuyrugaYaz = async (p: Pkg, st: string, onceki?: string) => {
+  const kuyrugaYaz = async (p: Pkg, st: string, onceki?: string, sessiz = false) => {
     if (!kuyrukDuzenle) { soyle('Yetkin yok: Üretim kuyruğunun sırasını değiştirme', 'hata'); return; }
     const istek: KuyrukIstegi | null = kuyrukTasimaIstegi(st, istasyonPaketleri(st), p, onceki);
     if (!istek) { soyle('Kuyruk sırası değişmedi', 'bilgi'); return; }
     try {
       await depo.Kuyruk.sirala(istek);
       gunlugeYaz(depo, 'plan', 'kuyruk sırası', p.no, st);
-      soyle(`${p.no} kuyruk sırası güncellendi`);
+      if (!sessiz) soyle(`${p.no} kuyruk sırası güncellendi`);
     } catch (e) {
       soyle(hataMetni(e, 'Kuyruk sırası yazılamadı'), 'hata');
     }
-    yeniden();
+    await yeniden();
   };
   // TMI'den gelen işin istasyonu TMI planından değişir; aynı şeritte sıra değiştirme serbesttir.
-  const tasi = async (p: Pkg, st: string, onceki?: string) => {
+  const tasi = async (p: Pkg, st: string, onceki?: string, sessiz = false) => {
     if (tmiIsi(p) && p.machine !== st) { soyle('İşin istasyonu Planlama Kokpiti\'nden değişir. Başka makineye vermek için kartı açıp "Başka yere ver"e basın', 'hata'); return; }
-    if (kuyrukIsiMi(p)) { await kuyrugaYaz(p, st, onceki); return; }
+    if (kuyrukIsiMi(p)) { await kuyrugaYaz(p, st, onceki, sessiz); return; }
     if (!izinli('plan.edit')) return;
     if (tmiPlani(p)) { await planaSirala(p, st, onceki); return; }
     const mt = istasyonBul(ayarlar.tesis, st).t;
@@ -148,6 +153,14 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
     const komsu = l[l.findIndex((x) => x.id === p.id) + yon];
     if (komsu === undefined) return null;
     return { onceki: yon < 0 ? komsu.id : arkasi(serit, p, komsu) };
+  };
+
+  const adim: SiraIslemleri['adim'] = (p, gorunen, yon, sessiz) => {
+    const y = yaziyor.current ? null : adimYeri(p, gorunen, yon);
+    if (y === null) return;
+    yaziyor.current = true;
+    yaziliyorYaz(true);
+    void tasi(p, p.machine, y.onceki, sessiz).finally(() => { yaziyor.current = false; yaziliyorYaz(false); });
   };
 
   const planaDon = (st: string) => onayYaz({
@@ -229,7 +242,7 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
       soyle(hataMetni(e, 'İş başka yere verilemedi'), 'hata');
     } finally {
       sahaYaziliyorYaz(false);
-      yeniden();
+      await yeniden();
     }
   };
   const sahaPlanaDon = (p: Pkg) => {
@@ -252,7 +265,7 @@ export function useSiraIslemleri(degisti: () => void): SiraIslemleri {
     paketler: pk.liste, sonuclar: R, kisiler, hazir: pk.hazir && rs.hazir, hata: pk.hata, yenile: () => { void yenile(); }, kuyrukDuzenle, planDuzenle, ataDuzenle,
     siralanir: (p) => (kuyrukIsiMi(p) ? kuyrukDuzenle : planDuzenle),
     verilir: (p) => ataDuzenle && isEmriKimligi(p) !== null && !bolunmusMu(p) && R[p.id]?.state !== 'done',
-    birak, adim: (p, gorunen, yon) => { const y = adimYeri(p, gorunen, yon); if (y !== null) void tasi(p, p.machine, y.onceki); }, adimVar: (p, gorunen, yon) => adimYeri(p, gorunen, yon) !== null,
+    birak, adim, yaziliyor, adimVar: (p, gorunen, yon) => adimYeri(p, gorunen, yon) !== null,
     verYaDaDon: (p, h) => { if (planYeriMi(p, h)) sahaPlanaDon(p); else sahaAc(p, h); }, ver: (p) => sahaAc(p, null),
     istasyonaTasi: (p, st) => { void tasi(p, st); }, sahaPlanaDon, planaDon, planaOner: (st) => { void planaOner(st); },
     pencereler: (

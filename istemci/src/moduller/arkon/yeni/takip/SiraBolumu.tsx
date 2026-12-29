@@ -18,14 +18,14 @@ export function SiraBolumu({ i, p, islem, sira, gorunen, tahmin, istasyonlar }: 
   const plan = tmiPlani(p), saha = sahaAtamasi(p), pay = parcaEtiketi(p);
   const adim = (ad: string, yon: -1 | 1 | 'bas', simge?: 'up' | 'down') => {
     // `disabled` odağı düşürür, pencere Escape'i duymaz olurdu: düğme açık kalır, kapalı olduğunu söyler.
-    const kapali = !islem.adimVar(p, gorunen, yon);
-    return <Dugme {...(simge ? { simge } : {})} aria-disabled={kapali} title={kapali && yon === 'bas' ? 'Zaten başta ya da üstündeki işi plan yerinde tutuyor' : undefined}
-      onClick={() => { if (!kapali) islem.adim(p, gorunen, yon); }}>{ad}</Dugme>;
+    const yok = !islem.adimVar(p, gorunen, yon), kapali = yok || islem.yaziliyor;
+    return <Dugme {...(simge ? { simge } : {})} aria-disabled={kapali} title={yok && yon === 'bas' ? 'Zaten başta ya da üstündeki işi plan yerinde tutuyor' : undefined}
+      onClick={() => { if (!kapali) islem.adim(p, gorunen, yon, true); }}>{ad}</Dugme>;
   };
   const tasinir = islem.planDuzenle && !tmiIsi(p);
   return (
     <section className="tc-ip-sira" aria-label="Sıra">
-      <h3>{sira === null ? p.machine || 'İstasyonu yok' : `${p.machine} sırasında ${String(sira)}.`}{p.mc ? <small> · {p.mc}</small> : null}</h3>
+      <h3 role="status">{sira === null ? p.machine || 'İstasyonu yok' : `${p.machine} sırasında ${String(sira)}.`}{p.mc ? <small> · {p.mc}</small> : null}</h3>
       {pay === null ? null : <p>{pay}. Aşağıdaki durum ve malzeme işin bütünü içindir.</p>}
       {i.tur === 'butun' ? <p>Bu iş paylara bölündü. Buradaki sıra plan taslağına yazılır; istasyon sırasını paylar tutar.</p> : null}
       {islem.siralanir(p) || islem.verilir(p) || tasinir ? (

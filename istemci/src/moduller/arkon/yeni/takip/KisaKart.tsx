@@ -43,7 +43,7 @@ export function KisaKart({ i, b, ac, eylem, kapsayici }: Ozellikler) {
           <b className="tc-ip-mono">{b.kisaNo}</b>
           <span className="tc-ip-ad">{parcaAdi(i)}</span>
           {pay === null ? null : <span className="tc-ip-pay" title={pay}>{pay.split(' · ')[0]}</span>}
-          {b.plan === null ? null : <span className="tc-ip-planda" title={b.plan.tam}><Simge ad="gantt" boyut="k" />{b.plan.kisa}</span>}
+          {b.plan === null ? null : <span className="tc-ip-planda" title={b.plan.tam}><Simge ad="gantt" boyut="k" /><span data-soz={/\d/.test(b.plan.kisa) ? undefined : ''}>{b.plan.kisa}</span></span>}
           {sabit === undefined ? null : <span title={sabit === 'kilitli' ? 'Planda kilitli' : 'Planda dondurulmuş'}><Simge ad="lock" boyut="k" /></span>}
           {saha === null ? null : <span title={`Hazırlık verdi: ${saha.hedef}`}><Simge ad="user" boyut="k" /></span>}
           {eksik.length === 0 ? null : <span className="tc-ip-uyari" title={`${eksik.join(', ')} yok`}><Simge ad="clipboard-check" boyut="k" /></span>}
@@ -52,10 +52,10 @@ export function KisaKart({ i, b, ac, eylem, kapsayici }: Ozellikler) {
         <span className="tc-ip-alt">
           <strong>{b.soz.simge === undefined ? null : <Simge ad={b.soz.simge} boyut="k" />}{b.soz.soz}</strong>
           {op === null ? null : <span>OP{op}</span>}
-          <span className="tc-ip-yer">{verilecek > 0 && eylem?.sozlu !== true ? <b>· {sayi(verilecek)} verilecek </b> : null}{b.yer === null ? '' : `· ${b.yer}`}</span>
+          <span className="tc-ip-yer">{b.yer === null ? '' : `· ${b.yer}`}</span>
           <span className="tc-ip-termin" data-gec={b.gec || undefined}>{b.gec ? <Simge ad="alert" boyut="k" /> : null}{terminYazisi(i)}</span>
         </span>
-        {verilecek > 0 && eylem?.sozlu === true ? <span className="tc-ip-verilecek">{sayi(verilecek)} adet teslim edilecek</span> : null}
+        {verilecek > 0 ? <span className="tc-ip-verilecek">{sayi(verilecek)} adet teslim edilecek</span> : null}
         {b.planSatiri === null ? null : <span className="tc-ip-plan">{b.planSatiri}</span>}
         {b.soz.simge === undefined || bittiMi(i) ? null : <svg className="tc-ip-cubuk" aria-hidden="true" preserveAspectRatio="none"><rect width={`${String(Math.min(1, biten) * 100)}%`} height="100%" /></svg>}
       </button>
