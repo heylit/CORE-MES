@@ -24,12 +24,20 @@ const model = (isler: Record<string, KokpitIsi>, ek: Partial<KokpitModeli> = {})
 const PLANLI = { 'E.10': isi('E.10', 'T1', 8, 12), 'E.20': isi('E.20', 'kisi-4', 12, 14, { sira: 1 }), 'E.30': isi('E.30', '@F1', 14, 30, { fason: true, sira: 2 }) };
 
 describe('Plan sırası adım satırları (4288)', () => {
-  it('T3 kaynak türü: kişi önekli adaylar kişi, karışık ve makine makine, fasonsuz aday yoksa fason', () => {
+  it('T3 kaynak türü: kişi önekli adaylar kişi, karışık ve makine makine, adayların hepsi fasonsa fason; aday yoksa kaynağı yok', () => {
     expect(kaynakTuru(['kisi-4', 'kisi-5'])).toBe('kisi');
     expect(kaynakTuru(['T1', 'kisi-4'])).toBe('makine');
     expect(kaynakTuru(['T1'])).toBe('makine');
     expect(kaynakTuru(['@F1'])).toBe('fason');
-    expect(kaynakTuru([])).toBe('fason');
+    expect(kaynakTuru([])).toBe('yok');
+  });
+
+  it('5525: adayı olmayan adım fason değildir, kaynağı yoktur; adayı sonradan kalkan planlı adım durduğu kaynağın türündedir', () => {
+    const bos: KokpitEmri = { ...EMIR, durum: 'plansiz', adimlar: EMIR.adimlar.map((a) => (a.id === 'E.20' ? { ...a, adaylar: [] } : a)) };
+    const [, iki, uc] = adimSatirlari(model({}), bos, true);
+    expect([iki!.tur, iki!.kaynakNedeni, iki!.bolNedeni]).toEqual(['yok', 'Uygun kaynak yok', 'Uygun kaynak yok']);
+    expect([uc!.tur, uc!.kaynakNedeni]).toEqual(['fason', 'Fason adım']);
+    expect(adimSatirlari(model(PLANLI), bos, true)[1]!.tur).toBe('kisi');
   });
 
   it('T3 satırlar: istasyon, tür, adaylar, plan saati ve durum; bölünmüş adımda paylar ve S/C payların en erken/en geç saati', () => {

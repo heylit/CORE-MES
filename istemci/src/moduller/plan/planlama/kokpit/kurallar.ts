@@ -157,6 +157,11 @@ export const GECMIS_GUNU = 14;
 export const bugunBasi = (m: Pick<KokpitModeli, 'bas' | 'bugun'>): number => m.bugun ?? m.bas;
 const FASON_SATIRI = '@';
 export const fasonMu = (m: string): boolean => m.startsWith('@');
+// Fason adım (dış kontrol ve firması belirsiz fason dahil) motordan her zaman bir '@' adayla gelir. Adayı olmayan adım fason değildir:
+// atölyede yapılır ama uygun makinesi ya da kişisi yoktur. Kokpit'in bütün görünümleri ayrımı buradan okur.
+export const fasonAdimiMi = (a: Pick<KokpitAdimi, 'adaylar'>): boolean => a.adaylar.length > 0 && a.adaylar.every(fasonMu);
+export const kaynaksizMi = (a: Pick<KokpitAdimi, 'adaylar'>): boolean => a.adaylar.length === 0;
+export const KAYNAKSIZ = 'Uygun kaynak yok';
 
 const PLANLI_DURUS = 'planlı duruş';
 function durusNedeni(x: Record<string, unknown>): Pick<KokpitDurusu, 'neden' | 'baslik'> {

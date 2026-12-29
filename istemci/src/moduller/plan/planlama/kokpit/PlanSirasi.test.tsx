@@ -267,6 +267,14 @@ describe('PlanSirasi adımları (4288)', () => {
     expect(within(fason).queryAllByRole('combobox')).toEqual([]);
   });
 
+  it('5525: adayı olmayan adımda "Fason" değil "Uygun kaynak yok" yazar, seçici yok; gerçek fason "Fason" kalır', () => {
+    const { 'E1.20': _iki, ...isler } = ADIM_ISLERI;
+    kurAdim({ kartlar: [kart('E1', [{ ...E1, durum: 'plansiz', adimlar: E1.adimlar.map((a) => (a.id === 'E1.20' ? { ...a, adaylar: [] } : a)) }], null)] }, isler);
+    const kaynak = (id: string) => adimSatiri(id).querySelector('[data-sutun="kaynak"]')?.textContent;
+    expect([kaynak('E1.20'), kaynak('E1.30')]).toEqual(['Uygun kaynak yok', 'Fason']);
+    expect(within(adimSatiri('E1.20')).queryAllByRole('combobox')).toEqual([]);
+  });
+
   it('T9 plansız emirde adımlar görünür, seçiciler kapalı', () => {
     kur();
     ac('k:D1');

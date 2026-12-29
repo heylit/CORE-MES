@@ -99,6 +99,13 @@ describe('Kokpit seç-yerleştir (3297)', () => {
     expect(adimYeri({ isler: {} }, a30, { '5.30': { baslangic: 12 } })).toBe('bos');
   });
 
+  it('5525: adayı olmayan adım fason sayılmaz: yeri "yok"tur, kartta yerleşmesi beklenen adımdır; sıradaki adım onda takılmaz', () => {
+    const x = emir('6', 'plansiz', 40, [['10', ['M1']], ['20', []], ['30', ['@~dis-kontrol']]]);
+    expect(x.adimlar.map((a) => adimYeri({ isler: {} }, a, {}))).toEqual(['bos', 'yok', 'fason']);
+    expect(siraKartlari({ emirler: [x], isler: isler('6.10') })[0]).toMatchObject({ adim: 2, yerlesen: 1 });
+    expect(siradakiAdim({ isler: {} }, x, { '6.10': { tezgah: 'M1' } })).toBeNull();
+  });
+
   it('sıradaki adım: tezgâhı seçilmemiş ilk tezgâh adımı; fason atlanır; hepsi seçilince null', () => {
     expect(siradakiAdim({ isler: {} }, e, {})).toBe('5.10');
     expect(siradakiAdim({ isler: {} }, e, { '5.10': { tezgah: 'M2' } })).toBe('5.30');

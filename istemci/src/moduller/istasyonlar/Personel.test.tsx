@@ -32,6 +32,7 @@ const TAKVIM = {
   bugun: '2026-10-13',
 } satisfies TakvimCevabi;
 const ek = { ...kisitlar, '/vardiya-takvimi': TAKVIM };
+const VARDIYASIZ = 'Vardiya seçilmedi, istasyon işlerine aday olmaz';
 const VARDIYACI: Kullanici = { id: 3, ad: 'Deneme Vardiyacı', islemler: ['sayfa.istasyonlar', 'vardiya.yaz'] };
 const ac = async (kullanici = YONETICI, veri: Record<string, unknown> = ek, sorgu = '') => {
   const cagrilar = sunucuKur(kullanici, veri);
@@ -55,7 +56,7 @@ describe('kişiler tablosu', () => {
     expect(gruplar()).toEqual([expect.stringContaining('TORNA Torna Hattı'), expect.stringContaining('İş merkezi atanmamış')]);
     expect([hucre('kisi:5', 'atama').textContent, hucre('kisi:5', 'pay').textContent, hucre('kisi:5', 'yetkin').textContent, hucre('kisi:5', 'vardiya').textContent, hucre('kisi:5', 'encok').textContent])
       .toEqual(['T-01 %40', '40', 'T-01', 'Gündüz', 'Sınırsız']);
-    expect([hucre('kisi:7', 'atama').textContent, hucre('kisi:7', 'uyari').textContent]).toEqual(['T-01 %20 (başlayacak)', 'Yetkinliği yok']);
+    expect([hucre('kisi:7', 'atama').textContent, hucre('kisi:7', 'uyari').textContent]).toEqual(['T-01 %20 (başlayacak)', `${VARDIYASIZ}Yetkinliği yok`]);
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /^Seç|seç/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yeni kişi' })).toBeNull();
@@ -90,20 +91,35 @@ describe('kişiler tablosu', () => {
     expect(satirlar().sort()).toEqual(['kisi:7', 'kisi:9']);
   });
 
-  it('1950: iş merkezinde birden çok açık vardiya varken vardiyası seçilmeyen kişi uyarılır; seçilmişte, tek açık ya da pasif vardiyada uyarı yok', async () => {
+  it('5525: vardiyası seçilmeyen aktif kişi, merkezde kaç vardiya açık olursa olsun uyarılır ve süzülür; seçilmişte ve pasif kişide uyarı yok', async () => {
     const kisiler = { kisiler: [ISTASYON_KISILERI.kisiler[0]!, kisi(8, 'Deneme Bir')] } satisfies IstasyonKisileriCevabi;
     const cevap = (k: number) => ({ ...YETKINLIKLER.yetkinlikler[0]!, kisiId: k });
     const veri = { ...ek, '/istasyon-kisileri': kisiler, '/kisi-yetkinlikleri': { yetkinlikler: [cevap(5), cevap(8)] } };
     await ac(OKUYUCU, veri);
     await satirBul('kisi:8');
-    expect([hucre('kisi:8', 'vardiya').textContent, hucre('kisi:8', 'uyari').textContent]).toEqual(['Bütün vardiyalar', 'Vardiya seçilmemiş']);
+    expect([hucre('kisi:8', 'vardiya').textContent, hucre('kisi:8', 'uyari').textContent]).toEqual(['Vardiya seçilmedi', VARDIYASIZ]);
     expect(hucre('kisi:5', 'uyari').textContent).not.toContain('Vardiya');
-    expect(cip(/Vardiya seçilmemiş 1/)).toBeTruthy();
+    expect(cip(/Vardiya seçilmedi 1/)).toBeTruthy();
+    fireEvent.click(cip(/Vardiya seçilmedi 1/)!);
+    expect(satirlar()).toEqual(['kisi:8']);
+    fireEvent.click(cip(/Hepsi 2/)!);
+    expect(satirlar()).toHaveLength(2);
+    // Tek vardiyası açık merkez ve hiç vardiyası açık olmayan merkez.
+    for (const matris of [[{ isMerkeziId: 1, gun: 1, vardiyaId: 1 }], []]) {
+      cleanup();
+      await ac(OKUYUCU, { ...veri, '/vardiya-takvimi': { ...TAKVIM, matris } }, '?kisi=8');
+      await satirBul('kisi:8');
+      expect(hucre('kisi:8', 'uyari').textContent).toBe(VARDIYASIZ);
+      const kart = within(await screen.findByRole('dialog', { name: 'Deneme Bir' }));
+      expect(kart.getByLabelText<HTMLSelectElement>('Deneme Bir vardiyası').selectedOptions[0]?.textContent).toBe('Vardiya seçilmedi');
+      expect(kart.getByText(VARDIYASIZ)).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/Bütün vardiyalar|Her vardiyada/);
+    }
     cleanup();
-    await ac(OKUYUCU, { ...veri, '/vardiya-takvimi': { ...TAKVIM, matris: [{ isMerkeziId: 1, gun: 1, vardiyaId: 1 }, { isMerkeziId: 1, gun: 2, vardiyaId: 2 }] } });
+    await ac(YONETICI, { ...veri, '/kisi-secenekleri': { kisiler: [{ id: 5, ad: 'Deneme Usta', aktif: true }, { id: 8, ad: 'Deneme Bir', aktif: false }] } }, '?kisi=8');
     await satirBul('kisi:8');
     expect(hucre('kisi:8', 'uyari').textContent).not.toContain('Vardiya');
-    expect(cip(/Vardiya seçilmemiş/)).toBeNull();
+    expect(within(await screen.findByRole('dialog', { name: 'Deneme Bir' })).queryByText(VARDIYASIZ)).toBeNull();
   });
 
   it('okunamayan veri "Alınamadı" yazar, süzgeç sıfır uydurmaz; atamalar okunamazsa tablo yerine ileti', async () => {
@@ -114,7 +130,7 @@ describe('kişiler tablosu', () => {
     expect([hucre('kisi:5', 'vardiya').textContent, hucre('kisi:5', 'yetkin').textContent, hucre('kisi:5', 'encok').textContent]).toEqual(['Alınamadı', 'Alınamadı', 'Alınamadı']);
     expect(hucre('kisi:5', 'uyari').textContent).toContain('—');
     expect(cip(/Yetkinliği yok \(alınamadı\)/)).toBeTruthy();
-    expect(cip(/Vardiya seçilmemiş \(alınamadı\)/)).toBeTruthy();
+    expect(cip(/Vardiya seçilmedi \(alınamadı\)/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     cleanup();
     sunucuKur(YONETICI, ek);
@@ -154,14 +170,14 @@ describe('hücrede ve topluca yazma', () => {
     await satirBul('kisi:5');
     duzenle();
     const liste = hucreAc('Deneme Usta Vardiya') as unknown as HTMLSelectElement;
-    expect([...liste.options].map((o) => o.textContent)).toEqual(['—', 'Bütün vardiyalar', 'Gündüz 08:00-16:00', 'Akşam 16:00-00:00']);
+    expect([...liste.options].map((o) => o.textContent)).toEqual(['—', 'Vardiya seçilmedi', 'Gündüz 08:00-16:00', 'Akşam 16:00-00:00']);
     fireEvent.blur(liste);
     // Yetkinlik yazamayan en çok tezgâhı açamaz.
     expect(screen.queryByRole('button', { name: /^Deneme Usta En çok tezgâh/ })).toBeNull();
     hucreYaz('Deneme Usta Vardiya', 'Akşam 16:00-00:00');
     await waitFor(() => { expect(hucreDugmesi('Deneme Usta Vardiya').textContent).toContain('Akşam'); });
     expect(POSTLAR(cagrilar)).toEqual([{ yontem: 'POST', yol: '/kisi-vardiyalari/5/belirle', govde: { vardiyaId: 3 } }]);
-    hucreYaz('Deneme Usta Vardiya', 'Bütün vardiyalar');
+    hucreYaz('Deneme Usta Vardiya', 'Vardiya seçilmedi');
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
     expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ vardiyaId: null });
   });
@@ -222,7 +238,8 @@ describe('hücrede ve topluca yazma', () => {
     fireEvent.change(screen.getByLabelText('Kişiler içinde ara'), { target: { value: 'usta' } });
     await waitFor(() => { expect(satirlar()).toEqual(['kisi:5']); });
     fireEvent.click(screen.getByRole('button', { name: 'Vardiya ver' }));
-    fireEvent.change(within(await screen.findByRole('dialog', { name: '1 kişiye vardiya ver' })).getByLabelText('Vardiya'), { target: { value: 'hepsi' } });
+    fireEvent.change(within(await screen.findByRole('dialog', { name: '1 kişiye vardiya ver' })).getByLabelText('Vardiya'), { target: { value: 'secilmedi' } });
+    expect(screen.getByRole('option', { name: 'Vardiya seçilmedi (seçimi kaldır)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Vardiyayı uygula' }));
     await waitFor(() => { expect(POSTLAR(ikinci)).toHaveLength(1); });
     expect(POSTLAR(ikinci)[0]?.govde).toEqual({ kisiIdleri: [5], vardiyaId: null });

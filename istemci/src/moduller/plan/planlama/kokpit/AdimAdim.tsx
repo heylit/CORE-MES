@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
-import { adimSecimleri, baslamaSaatleri, bugunBasi, fasonMu, sureYaz, tasimaSaati, type AdimSecimi, type KokpitEmri, type KokpitModeli, type TurAdayi } from './kurallar.ts';
+import { KAYNAKSIZ, adimSecimleri, baslamaSaatleri, bugunBasi, fasonAdimiMi, fasonMu, kaynaksizMi, sureYaz, tasimaSaati, type AdimSecimi, type KokpitEmri, type KokpitModeli, type TurAdayi } from './kurallar.ts';
 import { bitisYazisi } from './tablo.ts';
 
 // Plansız emrin adım adım plana alınması (3229 a): her adımın karşısında rotadaki tezgâhları ve başlama saati. Seçilmeyeni sistem doldurur;
@@ -64,11 +64,11 @@ export function AdimAdim({ m, e, zaman, uygula, surum, bekle = false }: AdimAdim
     <div className="tc-pyq-aa">
       <ol>
         {e.adimlar.map((a, k) => {
-          const s = sec[a.id] ?? {}, y = yer.get(a.id), fason = a.adaylar.every(fasonMu), onceki = k > 0 ? yer.get(e.adimlar[k - 1]?.id ?? '') : undefined;
+          const s = sec[a.id] ?? {}, y = yer.get(a.id), fason = fasonAdimiMi(a), onceki = k > 0 ? yer.get(e.adimlar[k - 1]?.id ?? '') : undefined;
           return (
             <li key={a.id} data-adim={a.id}>
               <b>{k + 1}. {a.ad}{y && <small>{sureYaz(y.C - y.S)}</small>}</b>
-              {fason ? <small>Fason adım; sistem yerleştirir.</small> : (
+              {fason ? <small>Fason adım; sistem yerleştirir.</small> : kaynaksizMi(a) ? <small data-kaynaksiz={a.id}>{KAYNAKSIZ}; adım yerleşmez.</small> : (
                 <>
                   <span className="tc-pyq-aa-cipler" role="group" aria-label={`${String(k + 1)}. adımın tezgâhı`}>
                     <button type="button" aria-pressed={s.tezgah === undefined} onClick={() => { degistir(a.id, { tezgah: undefined }); }}>Sistem seçsin</button>
