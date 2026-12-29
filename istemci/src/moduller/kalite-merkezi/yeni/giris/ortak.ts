@@ -101,11 +101,11 @@ export function fasonKararIhlali(a: { serbest: number; sartli: number; red: numb
   return null;
 }
 
-// 3809: kaynağında muayene onayı. Sağlam ve red firmaya gönderilenin içindedir ve toplamı sıfır olamaz (sunucu kuralıyla aynı).
-export function muayeneOnayIhlali(saglam: number, red: number, gonderilen: number): string | null {
+// 3809: kaynağında muayene onayı. Sağlam ve red, muayene bekleyen adedin içindedir ve toplamı sıfır olamaz (sunucu kuralıyla aynı).
+export function muayeneOnayIhlali(saglam: number, red: number, bekleyen: number): string | null {
   if (![saglam, red].every((x) => Number.isInteger(x) && x >= 0)) return 'Adetler sıfır ya da pozitif tam sayıdır.';
   if (saglam + red === 0) return 'Sağlam ya da red adedini girin.';
-  if (saglam + red > gonderilen) return `Toplam ${String(saglam + red)} adet, firmaya gönderilen ${String(gonderilen)} adedi aşıyor.`;
+  if (saglam + red > bekleyen) return `Toplam ${String(saglam + red)} adet, muayene bekleyen ${String(bekleyen)} adedi aşıyor.`;
   return null;
 }
 

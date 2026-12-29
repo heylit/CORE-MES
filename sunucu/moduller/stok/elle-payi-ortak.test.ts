@@ -99,8 +99,9 @@ export function ellePayiOrtami(ad: string) {
   };
   const surum = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
 
+  // opEk: adımın op numarasıyla verilen ek alanları (ör. dış kontrol adımı).
   // 3 adımlı iş; hammadde OP10'da, istenirse ikinci malzeme ikinciOp'ta girer. statusuz: Reçete ve Rota'da adım hâli açılmamış.
-  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[] } = {}): Promise<Dizi> {
+  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[]; opEk?: Record<number, Partial<IsEmriGirdisi>> } = {}): Promise<Dizi> {
     istasyonId = await istasyonAc();
     const urun = await kartAc('mamul', 'adet'), ham = await kartAc('hammadde', g.birim ?? 'kg'), ikinci = await kartAc('hammadde', 'kg');
     const rev = (await o().sahip.tek<{ id: number }>(
@@ -123,6 +124,7 @@ export function ellePayiOrtami(ad: string) {
         ...(g.dalli !== true ? {} : i < 2 ? { dal: i === 0 ? 'A' : 'B', onculler: [] } : { onculler: [10, 20].map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) }),
         ...(g.fasonFirma === undefined || oplar[i] !== (g.fasonOp ?? 20) ? {} : { kaynak: { tur: 'fason' as const, id: g.fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, ...g.fasonEk }),
         ...(g.sonFason === undefined || i !== 2 ? {} : { kaynak: { tur: 'fason' as const, id: g.sonFason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }),
+        ...g.opEk?.[oplar[i]!],
       })),
     }))).uretimEmriId;
     const bilesen = (op: number, m: number, miktar: string) => o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
@@ -146,7 +148,7 @@ export function ellePayiOrtami(ad: string) {
   };
   // Bölünen işin adımı makinesiz gelir; plan makine atar.
   const makineVer = async (e: number, hepsi = false): Promise<void> => {
-    await o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND fason_firma_id IS NULL ${hepsi ? '' : 'AND makine_id IS NULL'}`, [e, await makine(), istasyonId]);
+    await o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor' AND NOT kontrol_disi AND fason_firma_id IS NULL ${hepsi ? '' : 'AND makine_id IS NULL'}`, [e, await makine(), istasyonId]);
     await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1 AND istasyon_id IS NULL', [e, istasyonId]);
   };
   // İşin bekleyen adımları başka istasyona alınır; parçası önceki istasyonda durur.
@@ -246,5 +248,5 @@ export function ellePayiOrtami(ad: string) {
     await ortam?.kaldir();
   });
 
-  return { kanalSec, o, kim, tx, istek, adim, surum, kur, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, yonetici: () => yoneticiId, istasyon: () => istasyonId };
+  return { kanalSec, o, kim, tx, istek, adim, surum, kur, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, kisiEkle, yonetici: () => yoneticiId, istasyon: () => istasyonId };
 }

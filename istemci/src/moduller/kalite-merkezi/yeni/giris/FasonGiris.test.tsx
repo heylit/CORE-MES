@@ -17,7 +17,7 @@ const FASON: KmFasonGkkSatiri = {
 };
 const MUAYENE: KmKaynaktaMuayeneSatiri = {
   muayeneIsEmriId: 82, fasonIsEmriId: 81, uretimEmriId: 8, emirNo: 'ORN-UE-0008', opNo: 20, parcaNo: 'ORN-P-02', parcaAd: 'Deneme mil',
-  firmaAdi: 'Deneme Isıl', gonderilen: 10, ilkGidis: '2026-11-26T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: ['Test raporu'], yuklenen: 0,
+  firmaAdi: 'Deneme Isıl', gonderilen: 10, bekleyen: 10, ilkGidis: '2026-11-26T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: ['Test raporu'], yuklenen: 0,
 };
 const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z' };
 
@@ -117,7 +117,33 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     fireEvent.change(screen.getByLabelText('Sağlam'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Red'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Muayeneyi onayla' }));
-    await waitFor(() => { expect(s.yazmalar.find((y) => y.yol.endsWith('/82/onay'))?.govde).toEqual({ saglam: 8, red: 2 }); });
+    await waitFor(() => { expect(s.yazmalar.find((y) => y.yol.endsWith('/82/onay'))?.govde).toEqual({ saglam: 8, red: 2, bekleyen: 10 }); });
+  });
+
+  it('5529: sınır muayene bekleyen adettir; bu arada başkası onayladıysa yazılmaz, açık pencere yeni bekleyeni gösterir', async () => {
+    let bekleyen = 8;
+    const s = ac([]);
+    const asil = s.fetch.getMockImplementation()!;
+    s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
+      const yol = adres.replace(/^\/api/, '');
+      if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [], kaynakta: [{ ...MUAYENE, gonderilen: 13, bekleyen, eksik: [] }] });
+      if (yol === '/kalite-merkezi/kaynakta-muayene/82/onay') {
+        s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
+        bekleyen = 3;
+        return json(409, { kod: 'CAKISMA', mesaj: 'Bu arada muayene bekleyen adet değişti, şimdi 3 adet bekliyor. Onay yazılmadı; adetleri yeniden girin.' });
+      }
+      return asil(adres, istek);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Kaynağında muayene/ }));
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Kaynağında muayene' })).getByText('ORN-UE-0008 · OP 20'));
+    await screen.findByText(/Zorunlu belgelerin hepsi yüklendi/);
+    fireEvent.change(screen.getByLabelText('Sağlam'), { target: { value: '5' } });
+    await screen.findByText('5 sağlam, 0 red onaylanır; 3 adet bekler.');
+    fireEvent.click(screen.getByRole('button', { name: 'Muayeneyi onayla' }));
+    await screen.findByText(/şimdi 3 adet bekliyor/);
+    expect(s.yazmalar.at(-1)?.govde).toEqual({ saglam: 5, red: 0, bekleyen: 8 });
+    await screen.findByText('Toplam 5 adet, muayene bekleyen 3 adedi aşıyor.');
+    expect((screen.getByRole('button', { name: 'Muayeneyi onayla' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('Yapılan sekmesi fason kararlarını başlıklı ayrı tabloda gösterir; GKK yoksa boş mesajı fasonu anar', async () => {
