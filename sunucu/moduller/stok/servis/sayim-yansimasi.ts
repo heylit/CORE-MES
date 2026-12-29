@@ -81,6 +81,7 @@ import {
 export interface UretimSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; fark: string; kaliteDurumu?: KaliteDurumu;
   refakatPartisiId?: number | null;
+  kartSistemden?: true;
   // 4514 b: uretim-emirleri adımın stoğa yansıyanını sınırladıysa yazılacak fark ve adımın bu olaydan önce yansıyanı (adet). Varsa fark
   // ve sayımdan okunan önceki yerine bunlar kullanılır: (a) adım planının tamamı (sarf, çevirme, giriş) ve (b) yeni giriş aynı miktarı alır.
   stokFarki?: string; stokOncesi?: string;
@@ -100,8 +101,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const sayilan = binde(g.fark) === 0n
     ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId).catch(() => sayimKarti(db, g.uretimEmriId, null))
     : await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, binde(g.fark) > 0n);
+  const baslatma = g.isEmriId === null ? [] : await sorgular.baslatmaPartileri(db, g.isEmriId);
   const kart: SayimKarti = {
-    ...sayilan, ...(g.isEmriId === null ? {} : { baslatma: await sorgular.baslatmaPartileri(db, g.isEmriId) }),
+    ...sayilan, baslatma: baslatma.map((p) => p.id), baslatmadaOkutulan: baslatma.filter((p) => p.okutuldu).map((p) => p.id), ...(g.kartSistemden === true ? { sistemden: true as const } : {}),
     ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
   };
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';

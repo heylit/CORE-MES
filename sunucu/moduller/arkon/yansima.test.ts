@@ -15,7 +15,7 @@ import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, kaliteKarariDinle, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
+import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, hurdaSayimDinle, kaliteKarariDinle, kararSayaclari, kararliSayimiSonuclandir, saglamSayimDinle, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
@@ -206,7 +206,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   });
 
   // Kart #156: terminalde "Aç" ile seçilen refakat kartı sayımla TMI'ye gider; başka emrin kartı reddedilir (denetim stokta).
-  test('kart #156: sayım satırındaki refakat kartı CORE sayımına yazılır; başka emrin kartıyla sayım reddedilir', async () => {
+  test('kart #156, 5511: sayım satırındaki refakat kartı ve onu kimin bulduğu CORE sayımına yazılır; başka emrin kartıyla sayım reddedilir', async () => {
     await yeniIstasyon();
     const emir = await emirAc();
     const baska = await emirAc();
@@ -231,6 +231,28 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const yanlis = sayim(emir, 'good', 1, { refakatPartisiId: yabanci });
     assert.equal((await ekle(operator, 'counts', yanlis)).durum, 200);
     assert.equal((await yansima(String(yanlis['cid'])))?.sonuc, 'reddedildi');
+    // 5511: kartı terminal istasyonda kendisi bulduysa sağlam, hurda ve kararı beklenen sayım bunu stoğa taşır; kişinin okuttuğunda işaret yoktur.
+    await ilkParcaOnay(emir);
+    const gelen: [string, true | undefined][] = [];
+    const birak = [
+      saglamSayimDinle(async (_db, o) => { gelen.push([o.kaliteDurumu, o.kartSistemden]); }),
+      hurdaSayimDinle(async (_db, o) => { gelen.push(['hurda', o.kartSistemden]); }),
+    ];
+    const say = async (tur: string, ek: Record<string, unknown>) => {
+      const satir = sayim(emir, tur, 1, { machine: istasyonKodu, refakatPartisiId: kart, ...ek });
+      assert.equal((await ekle(operator, 'counts', satir)).durum, 200);
+      assert.equal((await yansima(String(satir['cid'])))?.sonuc, 'yazildi');
+    };
+    try {
+      for (const ek of [{ kartSistemden: true }, {}]) {
+        await say('good', ek);
+        await say('scrap', { reason: hurdaKodu, ...ek });
+      }
+      const paket = await istek(yonetici, 'POST', `/arkon/belgeler/pkgs/${pk(emir)}/yaz`, { taban: 0, govde: { id: pk(emir), status: 'draft', machine: istasyonKodu, plan: [{ id: 1 }], rules: { q: { firstPiece: true } } }, kaynak: 'y1' });
+      assert.equal(paket.durum, 200, JSON.stringify(paket.govde));
+      await say('good', { kartSistemden: true });
+    } finally { for (const b of birak) b(); }
+    assert.deepEqual(gelen, [['serbest', true], ['hurda', true], ['serbest', undefined], ['hurda', undefined], ['karar_bekliyor', true]]);
   });
 
   test('denetim #25: çevrimdışı kuyruktan gelen kayıt CORE\'a kendi zamanıyla yazılır; emrin son anından eski kayıt kaybolmaz, sunucu saatiyle yazılır', async () => {
