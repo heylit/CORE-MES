@@ -214,6 +214,7 @@ const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${t
 
 // Vardiya takvimi tek okumada. Takvimi null olan (iş merkezine bağlanamayan) ya da vardiyası tanımlanmamış kaynağın takvimi null'dır; ne
 // sayılacağı anahtarTakvimi'ndedir (motor kayıtlıyken makine ve kişi çalışmaz, motorsuz kurulumda sürekli çalışır) ve plan uyarısı alır.
+// Vardiyası ileride başlayan ya da kalkan kişinin vardiyasız günü kapalıdır (5605): plan motoru da kişiyi yalnız kendi vardiyasında çalıştırır.
 // Tanımsızda tatil ve kapalı günler yine çalışma vermez, yoksa tek tatil günü bütün ufku boşaltırdı.
 // 4300: kişinin el işi işin istasyonunun iş merkezi ve kişinin vardiyasıyla çalışır; kişi yetkin olduğu her insanlı istasyon için ayrıca
 // okunur (anahtar kisi:<kişi>@<istasyon>, isTakvimi). Plan motorunun el tezgâhı aynı kuralladır (girdi.js rrCevir).
@@ -252,7 +253,7 @@ async function nedenOlcusuOku(db: Db): Promise<NedenOlcusu> {
 }
 const takvimleriOku = (db: Db, simdi: number, istekler: readonly TakvimKaynagi[], yalnizDuzen = false) => {
   const baslangic = tesisGunu(simdi);
-  return calismaTakvimleri(db, istekler, { baslangic, bitis: gunEkle(baslangic, TAKVIM_GUN) }, yalnizDuzen);
+  return calismaTakvimleri(db, istekler, { baslangic, bitis: gunEkle(baslangic, TAKVIM_GUN) }, yalnizDuzen, true);
 };
 function takvimleriCevir(okunan: Awaited<ReturnType<typeof takvimleriOku>>, simdi: number) {
   const takvimler = new Map<string, Aralik[] | null>();
@@ -3357,7 +3358,7 @@ async function emirBolluklari(db: Db, b: Baglam, adimlar: readonly { isEmriId: n
   for (const a of adimlar) if ((b.takvimler.get(kaynakAnahtari(a.kaynak)) ?? null) !== null) takvimli.set(kaynakAnahtari(a.kaynak), a.kaynak);
   const sonGun = [bugun, ...adimlar.map((a) => tesisGunu(tarih(b, a.bitis)))].sort().at(-1)!;
   const okunan = takvimli.size === 0 ? new Map<string, Map<string, BasladigiGun> | null>()
-    : await basladigiGunTakvimleri(db, [...takvimli.values()], { baslangic: gunEkle(bugun, -1), bitis: sonGun });
+    : await basladigiGunTakvimleri(db, [...takvimli.values()], { baslangic: gunEkle(bugun, -1), bitis: sonGun }, true);
   const dakikasi = (iso: string) => (Date.parse(iso) - b.simdi) / DK;
   const gunleri = new Map([...okunan].map(([anahtar, m]) => [anahtar, m === null ? null : new Map([...m].map(([gun, x]) => [
     gunNo(gun), x.araliklar.map((a) => ({ baslangic: dakikasi(a.baslangic), bitis: dakikasi(a.bitis) })),
