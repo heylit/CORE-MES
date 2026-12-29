@@ -673,6 +673,11 @@ export function kararFaizAyari(req: PurchaseRequest, set: Settings): Settings {
   const currencies = Object.fromEntries(Object.entries(set.currencies).map(([k, v]) => [k, k in sabit ? { ...v, monthly: sabit[k] ?? null } : v])) as Settings["currencies"];
   return { ...set, currencies };
 }
+/** Vade hesaba katılmadıysa nedeni olan para birimleri: yalnız faizi gerçekten girilmemiş olanlar (eşitlemeyle indirgenmeyenler değil). */
+export function faiziEksikler(req: PurchaseRequest): Currency[] {
+  const set = kararFaizAyari(req, settings());
+  return [...new Set((req.quotes ?? []).filter((q) => quoteCalc(req, q, set).faizYok).map((q) => q.currency))];
+}
 export function evaluate(req: PurchaseRequest, wOverride?: Weights | null): Evaluation {
   const run = (): Evaluation => {
     const set = esitVadeAyari(req, kararFaizAyari(req, settings())), items = req.items ?? [];

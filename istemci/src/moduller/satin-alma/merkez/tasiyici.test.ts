@@ -5,7 +5,8 @@ import { backend } from './store.ts';
 import { pasifEki } from './calc.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { katalogSunucuya, tedarikciEkrana, talepEkrana, talepSunucuya, transport } from './tasiyici.ts';
-import { S } from './store.ts';
+import { S, settings } from './store.ts';
+import type { Settings } from './tipler.ts';
 import { uid } from './util.ts';
 
 const K1 = '00000000-0000-4000-8000-000000000011';
@@ -340,6 +341,31 @@ describe('TMI taşıyıcısı', () => {
       await vi.waitFor(() => expect(yollar).toContain('/api/satin-alma-acilis'));
       expect(yollar.filter((u) => u.endsWith('/kaydet'))).toHaveLength(1);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('5513: listede olmayan para birimiyle kayıttan sonra yalnız ayarlar yeniden okunur; listede olan para biriminde okunmaz', async () => {
+    const ayarlar = {
+      sirket: '', kurlar: [{ paraBirimi: 'TRY', kur: null, aylikFaizYuzdesi: '3' }, { paraBirimi: 'USD', kur: '45', aylikFaizYuzdesi: '0.9' }], agirliklar: { maliyet: 50, termin: 20, tedarikci: 20, garanti: 10 },
+      gecerlilikGun: 15, enAzTeklif: 2, fiyatUyariYuzdesi: '10', kurTarihi: null, kategoriler: [], birimler: [], onayLimitleri: [], dortGoz: false, surum: 2,
+    };
+    const yollar: string[] = [], eski = S.settings;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      yollar.push(url);
+      return new Response(JSON.stringify(url.endsWith('/satin-alma-acilis') ? { ayarlar } : TALEP), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const okuma = () => yollar.filter((u) => u.endsWith('/satin-alma-acilis')).length;
+    try {
+      S.settings = { ...settings(), currencies: { TRY: { rate: 1, monthly: 3 } } as Settings['currencies'] };
+      expect(settings().currencies.USD).toEqual({ rate: null, monthly: null });
+      transport.write('requests', TALEP.id, talepEkrana(TALEP));
+      await vi.waitFor(() => expect(S.settings!.currencies.USD).toEqual({ rate: 45, monthly: 0.9 }));
+      transport.write('requests', TALEP.id, talepEkrana(TALEP));
+      expect(await transport.yazimSonucu('requests', TALEP.id)).toBe(true);
+      expect([yollar.filter((u) => u.endsWith('/kaydet')).length, okuma()]).toEqual([2, 1]);
+    } finally {
+      S.settings = eski;
       vi.unstubAllGlobals();
     }
   });
