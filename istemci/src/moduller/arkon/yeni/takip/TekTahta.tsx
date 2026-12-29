@@ -95,7 +95,7 @@ export function TekTahta() {
     const son = tahminEt(x).at(-1)?.end ?? null, sure = x.isler.reduce((t, i) => t + kalan(i), 0);
     const st = x.istasyon;
     return {
-      ...x, not: `${dakikaMetni(sure)}${son ? ` · biter ${gunAySaat(son)}` : ''}`, fark: st === undefined ? null : farklar.get(st) ?? null, menu: st === undefined ? [] : menuler.get(st) ?? [],
+      ...x, not: x.isler.length === 0 ? '' : `${dakikaMetni(sure)}${son ? ` · biter ${gunAySaat(son)}` : ''}`, fark: st === undefined ? null : farklar.get(st) ?? null, menu: st === undefined ? [] : menuler.get(st) ?? [],
       durusta: st !== undefined && !!suankiDurus(st, simdi, ayarlar.planliDuruslar, tesis),
     };
   });

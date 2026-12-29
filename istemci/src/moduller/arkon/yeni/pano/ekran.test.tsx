@@ -162,7 +162,7 @@ describe('A3 sayfaları', () => {
 
   // 3784 Test1: sürükle-bırak ve telefonda uzun bas. Aynı şeritte bırakmak sıradır (kuyruk ucu), başka şeritte pencere açar; atanmış işi
   // planın makinesine bırakmak neden sormadan "Plana dön" onayıdır. Uzun bas parmak titremesinde (10 px'e kadar) iptal olmaz.
-  const sahaKur = (genislik?: number) => {
+  const sahaKur = (genislik?: number, bitmis = false) => {
     if (genislik) vi.stubGlobal('innerWidth', genislik);
     const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }, { id: 'F1', name: 'Freze 1', st: 'S2' }] };
     const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 4, govde: {
@@ -172,7 +172,8 @@ describe('A3 sayfaları', () => {
     const saha = { tur: 'makine', id: 6, hedef: 'M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-10-25T08:00:00Z', plan: 'M1' };
     const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
     const istekler = sunucuKur(ATAYAN, {
-      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 4, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(3, 'M1'), tp(2, 'M2', saha)] },
+      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 4, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(3, 'M1'), tp(2, 'M2', saha), ...(bitmis ? [tp(4, 'M1')] : [])],
+        ...(bitmis ? { results: [{ kimlik: 'tmi-ie-4', surum: 1, govde: { id: 'tmi-ie-4', state: 'done', good: 4, scrap: 0 } }] } : {}) },
       uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false }, 'POST /arkon/saha-atamasi/plana-don': { duraklatildi: false }, 'POST /arkon/kuyruk-sira/sirala': { surum: 1 } },
     });
     arkonAc('/arkon/planlama');
@@ -441,18 +442,33 @@ describe('A3 sayfaları', () => {
   }, 40000);
 
   it('klavye: Alt ve ok tuşu sırayı değiştirir, yalnız ok değiştirmez; Durum sütununda kart sürüklenmez', async () => {
-    const istekler = sahaKur();
+    const istekler = sahaKur(undefined, true);
     const { m1 } = await makineGorunumu();
     const kart = within(m1).getByRole('article', { name: 'E-10' });
     fireEvent.keyDown(kart, { key: 'ArrowDown' });
     expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(false);
     const okuma = () => istekler.filter((i) => i.yol === '/arkon/is-takibi').length;
     const once = okuma();
+    expect(within(m1).queryByRole('article', { name: 'E-40' })).toBeNull();
+    // Yazma sürerken ikinci basış yeni bir istek doğurmaz: eski sırayla hesaplanır, ret alırdı.
+    fireEvent.keyDown(kart, { key: 'ArrowDown', altKey: true });
     fireEvent.keyDown(kart, { key: 'ArrowDown', altKey: true });
     await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ istasyon: 'S1' }); });
+    // Gizli tamamlanan iş (4) de listede gider: sunucu istasyonun bütün işlerini sayar, eksik liste ret alır.
+    expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ onceki: ['tmi-ie-1', 'tmi-ie-2', 'tmi-ie-3', 'tmi-ie-4'], yeni: ['tmi-ie-2', 'tmi-ie-3', 'tmi-ie-1', 'tmi-ie-4'] });
     // Sıra yazılınca işlerin durumu da yeniden okunur.
     await vi.waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
     const b = await bolum('Üretim');
+    const yazma = () => istekler.filter((i) => i.yol === '/arkon/kuyruk-sira/sirala').length;
+    expect(yazma()).toBe(1);
+    // Sıra yeniden okununca adım yine atılır.
+    const p = await kartAc(m1, 'E-10');
+    const asagi = () => within(p).getByRole('button', { name: 'Aşağı' });
+    await vi.waitFor(() => { expect(asagi().getAttribute('aria-disabled')).toBe('false'); });
+    fireEvent.click(asagi());
+    expect(asagi().getAttribute('aria-disabled')).toBe('true');
+    await vi.waitFor(() => { expect(yazma()).toBe(2); });
+    await kapat(p);
     await sutunSec(b, 'Durum');
     expect(b.querySelectorAll('.tc-ip-kart[draggable]')).toHaveLength(0);
   }, 30000);
@@ -471,7 +487,7 @@ describe('A3 sayfaları', () => {
         ...[1, 2].map((n) => paket(`tmi-ie-7-p${String(n)}`, 'E-70', `M${String(n)}`, { isEmriId: 7, opNo: 10, parca: { no: n, adet: 2, toplam: 2 }, plan: plan(n + 1), yer: { tur: 'makine', id: n } })),
         paket('p1', 'E-1', ''),
       ] },
-      uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1, emirNo: 'E-10', opNo: 10 }), ornekIs({ isEmriId: 7, emirNo: 'E-70', opNo: 10 })]) },
+      uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1, emirNo: 'E-10', opNo: 10 }), ornekIs({ isEmriId: 7, emirNo: 'E-70', opNo: 10, sutun: 'simdi', durum: 'calisiyor', eylemler: ['gec', 'teslim-et'], verilecek: 31 })]) },
     });
   };
   const adlar = (kap: HTMLElement) => within(kap).queryAllByRole('article').map((x) => x.getAttribute('aria-label'));
@@ -485,7 +501,9 @@ describe('A3 sayfaları', () => {
     expect(adlar(within(b).getByRole('region', { name: 'Sütun M2' }))).toEqual(['E-70 OP 10 parça 2']);
     expect(within(b).getByRole('button', { name: 'Tümü 3' })).toBeTruthy();
     await sutunSec(b, 'Durum');
-    expect(adlar(b)).toEqual(['E-10 OP 10', 'E-70 OP 10']);
+    expect(new Set(adlar(b))).toEqual(new Set(['E-10 OP 10', 'E-70 OP 10']));
+    // Adet kendi satırındadır: makine adıyla aynı satırda dar sütunda "3…" diye kesiliyordu.
+    expect(within(b).getByText('31 adet teslim edilecek').className).toBe('tc-ip-verilecek');
     expect(within(b).getByText(/1 iş yalnız istasyon sırasında/)).toBeTruthy();
     expect(within(await kartAc(b, 'E-70 OP 10')).getByText(/paylara bölündü/)).toBeTruthy();
   }, 30000);
@@ -574,6 +592,8 @@ describe('A3 sayfaları', () => {
     expect(adlar(sutun('Sütun Atanmamış'))).toEqual(['E-3']);
     expect(within(sutun('Sütun S2')).getByText('Planlı duruşta')).toBeTruthy();
     expect(within(sutun('Sütun S1')).queryByText('Planlı duruşta')).toBeNull();
+    // Boş sütunda süre yazmaz: "0 dk" iş varmış gibi okunur.
+    expect(sutun('Sütun S2').textContent).not.toContain('0 dk');
     expect(adlar(b)).not.toContain('E-4');
     menudenSec(b, 'Diğer', /Tamamlananları göster/);
     expect(adlar(sutun('Sütun S1'))).toContain('E-4');
