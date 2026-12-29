@@ -34,7 +34,7 @@ import {
   parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { beklerDonenler, type DonenKalite, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
@@ -530,6 +530,20 @@ async function kararlarinPayi(db: Db, y: UretimYazimi, { bekleyen, borclar }: Ka
 // Azalış artışın tersidir: önce ürün girişi geri alınır (teslim edilen kilitlidir), sonra statü geri çevrilir (istasyonda kalan kadar),
 // en son sarflar en yenisinden geri alınır.
 // 4235: havuz hesabı olan taşınanda yalnız mahsup edilmemiş pay geri verilir (havuzGeriPayi); mahsup edilen pay için hareket yazılmamıştır.
+// 5533: hesap önceki adıma karar beklemeyen parça döndüğünü söylüyor, ama öyle çıkmış sağlam o kadar yok: eksiği şartlı çıkmış parçadır. Ürünün adediyle döner.
+async function sartliDonmekZorunda(db: Db, y: UretimYazimi, sarflar: UretimAdimPlani['sarflar'], giris: bigint): Promise<bigint> {
+  let enCok = 0n;
+  for (const s of sarflar) {
+    const hal = s.tasinan === true ? y.donenHali?.({ malzemeId: s.malzemeId, statuId: s.statuId }) ?? null : null;
+    if (hal === null || hal.gec.serbest) continue;
+    const cikislar = (await sorgular.geriAlinmamisSarflar(db, y.uretimEmriId, s.malzemeId)).filter((h) => h.statuId === s.statuId && h.isEmriId === y.isEmriId);
+    const cikan = (kalite: KaliteDurumu): bigint => cikisToplami(cikislar.filter((h) => h.kaliteDurumu === kalite));
+    const eksik = donenMiktari(s.miktar, hal).serbest - cikan('serbest'), donen = enAzi(eksik > 0n ? eksik : 0n, cikan('sartli'));
+    const adet = kusurluAdet(donen, { giris, miktar: s.miktar, oran: s.oran });
+    if (adet > enCok) enCok = adet;
+  }
+  return enCok;
+}
 // Döner: girdilerin kart başına geri gelen miktarı.
 export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: UretimAdimPlani, z: ElleZinciri | null = null, azalis: Azalis | null = null, kararlar: KararBorclari = { adet: 0n, bekleyen: 0n, borclar: [] }, kabuller: KararKabulleri = kararsiz): Promise<Map<number, bigint>> {
   const gelenler = new Map<number, bigint>();
@@ -550,7 +564,13 @@ export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: Ure
     // Önceki adımda bekleyecek parça dönmüyorsa dönen sağlamdır; karar bekleyen ürünün şartlı gelmişi üründe kalır.
     const sartliSonda = p.geriAlinacaklar.some((x) => x.kaliteDurumu === 'karar_bekliyor')
       && plan.sarflar.every((s) => s.tasinan !== true || (y.donenHali?.({ malzemeId: s.malzemeId, statuId: s.statuId })?.bekleyen ?? 0) === 0);
-    for (const x of p.geriAlinacaklar) await uretimGirisiniDus(db, y.kisiId, { malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId, ...x, aciklama: y.aciklama, sartliSonda });
+    let sartliDonmeli = p.geriAlinacaklar.some((x) => x.kaliteDurumu === 'karar_bekliyor') ? await sartliDonmekZorunda(db, y, plan.sarflar, plan.giris.miktar) : 0n;
+    for (const x of p.geriAlinacaklar) {
+      const sartlisi = x.kaliteDurumu === 'karar_bekliyor' ? enAzi(sartliDonmeli, x.miktar) : 0n, g = { malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId, ...x, aciklama: y.aciklama };
+      sartliDonmeli -= sartlisi;
+      if (sartlisi > 0n) await uretimGirisiniDus(db, y.kisiId, { ...g, miktar: sartlisi, sartliGelen: 'önce' });
+      if (x.miktar > sartlisi) await uretimGirisiniDus(db, y.kisiId, { ...g, miktar: x.miktar - sartlisi, ...(sartliSonda ? { sartliGelen: 'sonda' as const } : {}) });
+    }
     if (araGiris(plan.giris)) await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -plan.giris.miktar });
   }
   if (plan.giris !== null) {

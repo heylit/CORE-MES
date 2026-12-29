@@ -56,7 +56,7 @@ async function kararaBagla(
   db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], uretimEmriId: number, sart: Sart,
 ): Promise<YoldakiBekleyen[]> {
   const cevrilen = new Set<number>();
-  let sartliKalan = hedef === 'serbest' ? sart.miktar : 0n;
+  const sartliKalan = hedef === 'serbest' ? sart.miktar : 0n;
   const yerindeki = async (yer: Parameters<NonNullable<Sart['yerinde']>>[0], miktar: bigint): Promise<bigint> => (hedef === 'serbest' ? await sart.yerinde?.(yer, miktar) ?? 0n : 0n);
   const yeriBilinmeyen = async (): Promise<bigint> => {
     if (sartliKalan === 0n || sart.yerinde === undefined) return sartliKalan;
@@ -77,13 +77,11 @@ async function kararaBagla(
       await sorgular.teslimKalitesiYaz(db, t.id, sonucu);
       await isleyici.cevir({ konumId: t.konumId, partiId: t.partiId, hedef: sonucu }, miktar);
       if (sonucu !== hedef) {
-        sartliKalan -= enAzi(sartliKalan, miktar);
         yersiz -= enAzi(yersiz, miktar);
       }
       kartlardanDus(kalanlar, t.partiId, miktar);
       cevrilen.add(t.id);
     }
-    yersiz = await yeriBilinmeyen();
   }
   for (const k of kalanlar.filter((x) => x.kalan > 0n)) {
     const { satirlar, netler, tasimalar } = await isleyici.oku();
