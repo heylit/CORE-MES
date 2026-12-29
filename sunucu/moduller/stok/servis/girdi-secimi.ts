@@ -242,7 +242,8 @@ export async function kilitliPayYeter(db: Db, y: UretimYazimi, malzemeId: number
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, a.konumId, y.uretimEmriId, false, a.kaliteDurumu !== 'serbest', kollar))
     .filter((k) => k.konumId === a.konumId && k.kaliteDurumu === a.kaliteDurumu);
   const kalan = (await emrinAdaylari(db, y, malzemeId, statuId, satirlar, kollar)).reduce((t, k) => (k.partiId === a.partiId ? t + binde(k.serbest) : t), 0n);
-  if (kalan < gorunen) throw cakisma(STOK_AZALDI);
+  // Görünen payı almayan seçimde satırın eksi görünmesi (parçası yoldadır) stoğun azaldığını söylemez.
+  if (gorunen > 0n && kalan < gorunen) throw cakisma(STOK_AZALDI);
 }
 // Düşümden sonra istasyonda bu girdiden kalan: düşüm yetmediyse kalan başka emre ayrılı olduğu için alınamamıştır (1214 D-7).
 async function istasyondaKalanGirdi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null): Promise<bigint> {
