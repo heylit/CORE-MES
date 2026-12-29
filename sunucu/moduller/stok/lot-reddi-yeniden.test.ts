@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { yenidenSunulanLotuKabulEt } from './disari.ts';
 import { emirBirlestiYansit } from './servis.ts';
 import { partiKaliteDurumuYap } from './servis/hareket.ts';
-import { LOT_REDDI_NCR_LOT } from './servis/lot-reddi.ts';
+import { LOT_REDDI_BASKA_LOT, LOT_REDDI_NCR_LOT } from './servis/lot-reddi.ts';
 import { lotReddiOrtami, type Emir } from './lot-reddi-ortak.test.ts';
 
 // 4816: reddedilen lot ayıklanıp yeniden sunulur ve kabul edilir. Veriler uydurmadır (ORN-).
@@ -65,7 +65,7 @@ describe('stok: yeniden sunulan lotun kabulü (gerçek PostgreSQL)', { timeout: 
     assert.equal(await ret(e, 10), '9');
     assert.deepEqual(await yeniden(e, 10, ['ORN-BASKA']), { serbest: '0', uyari: null }, 'başka lotun ret numarası');
     assert.deepEqual(await yeniden(e, 10, ['ORN-LO']), { serbest: '0', uyari: null }, 'numaranın başı tutması yetmez');
-    assert.deepEqual(await yeniden(e, 10), { serbest: '9', uyari: null });
+    assert.deepEqual(await yeniden(e, 10), { serbest: '9', uyari: LOT_REDDI_BASKA_LOT }, 'kırmızı kalan söylenir');
     assert.equal(await satirlar(e.kal), 'hm/10/red=1 hm/10/serbest=9');
     const [a, b] = await ikiEmir(true, [10, 5]);
     assert.deepEqual([await ret(a, 10, { lotNo: 'ORN-A' }), await ret(b, 5, { lotNo: 'ORN-B' })], ['10', '5']);

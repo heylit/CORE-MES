@@ -113,7 +113,7 @@ async function gidenLot(db: Db, kisiId: number, lotId: number, d: Duran, uretimE
 
 // Kol katıldıktan, kalkan adımlar silindikten sonra. Teslim açılamayan parça durduğu yerde kalır, nedeni döner.
 async function kabulParcasiniYolla(db: Db, g: KararSonrasiIstegi, y: KabulYolu, d: { lotNo: string; duran: readonly Duran[] }): Promise<string | null> {
-  if (d.duran.length === 0) return d.lotNo === '' ? null : parcaBulunamadi(d.lotNo);
+  if (d.duran.length === 0) return d.lotNo === '' || g.parca.kirmizi === true ? null : parcaBulunamadi(d.lotNo);
   const lot = (await sorgular.etkinRefakatPartisiBul(db, g.parca.kaynakId))!;
   const kalitede = d.duran.find((x) => x.konumId !== g.parca.istasyonKonumId);
   const yeri = kalitede === undefined ? null : (await sorgular.teslimUclari(db, [kalitede.konumId]))[0];
