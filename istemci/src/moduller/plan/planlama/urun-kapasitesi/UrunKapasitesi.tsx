@@ -127,10 +127,13 @@ function UrunGorunumu({ u, r, c, aylar, ayar }: { u: KapasiteUrunu; r: UrunSonuc
             </p>
           )}
         </div>
-        <dl>
-          <div><dt>Görünen aylarda emirde</dt><dd>{gorunen(u.emirli)}</dd></div><div><dt>Görünen aylarda emri açılmamış</dt><dd>{gorunen(u.acilmamis)}</dd></div>
+        <div className="tc-ykp-adet">
+          <dl>
+          <div><dt>Emirde</dt><dd>{gorunen(u.emirli)}</dd></div><div><dt>Emri açılmamış</dt><dd>{gorunen(u.acilmamis)}</dd></div>
           {u.serbestStok !== null && <div><dt>Serbest stok</dt><dd>{sayi(u.serbestStok)}</dd></div>}
-        </dl>
+          </dl>
+          <small>Emirde ve emri açılmamış: görünen aylar</small>
+        </div>
       </section>
       <NotListesi l={l} u={u} />
       <RotaTablosu u={u} r={r} c={c} aylar={aylar} paylas={ayar.paylas} eksik={eksik} />

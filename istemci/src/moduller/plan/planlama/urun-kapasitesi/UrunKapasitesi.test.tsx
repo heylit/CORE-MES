@@ -84,6 +84,14 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(screen.queryByRole('rowheader', { name: /^Önceden yapılan/ })).toBeNull();
   });
 
+  it('yarı yoldaki işte fark ve renk operasyonun kalanına göredir: başlık yetişir derken hücre kırmızı olmaz', async () => {
+    const t = ayli({ 0: 130 }), kalan = ayli({ 0: 10 });
+    goster(cevap([urun(1, ayli({}), [op(10, 1, kalan), op(20, 2, t, { dkAdet: 6, birimDk: 6, yukDk: t.map((x) => x * 6) })], { emirli: t })], [istasyon({ id: 1 }), istasyon({ id: 2 })]));
+    expect(within(await screen.findByRole('region', { name: 'Sonuç' })).getByRole('heading').textContent).toBe('Her ay yetişir');
+    const h = within(satiri(/OP 10/)).getAllByRole('cell')[0]!;
+    expect([h.textContent, h.getAttribute('data-ton')]).toEqual(['100+90', null]);
+  });
+
   it('K18: geçmiş ayda plan ve sonuç yazılmaz, "geçti" yazar', async () => {
     goster({ ...iki, ilkAy: '2026-11' });
     await screen.findByRole('region', { name: 'Rota ve aylar' });

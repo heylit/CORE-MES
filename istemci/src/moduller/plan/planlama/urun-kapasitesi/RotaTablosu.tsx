@@ -21,7 +21,7 @@ function IcSatir({ ad, aylar, hucre, toplam = null, ton }: { ad: string; aylar: 
   );
 }
 
-function Ayrinti({ o, r, i, c, aylar, talep, paylas }: { o: KapasiteOperasyonu; r: OperasyonSonucu; i: KapasiteIstasyonu; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; talep: readonly number[]; paylas: boolean }) {
+function Ayrinti({ o, r, i, c, aylar, paylas }: { o: KapasiteOperasyonu; r: OperasyonSonucu; i: KapasiteIstasyonu; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; paylas: boolean }) {
   const siralar = aylar.flatMap((a) => (a.sira === null ? [] : [a.sira]));
   const toplam = (f: (t: number) => number | null): string => { const l = siralar.map(f); return l.every((x) => x === null) ? YOK : sayi(topla(l)); };
   const yaz = (f: (t: number) => number | null): Hucre => (t) => { const x = f(t); return x === null ? YOK : sayi(x); };
@@ -45,14 +45,14 @@ function Ayrinti({ o, r, i, c, aylar, talep, paylas }: { o: KapasiteOperasyonu; 
       <IcSatir ad="Günde yapılabilecek adet" aylar={aylar} hucre={yaz(gunluk)} />
       {[1, 2, 3].map((v) => (
         <IcSatir key={v} ad={`Ayda, günde ${String(v)} vardiyayla (${String(v * 8)} saat)`} aylar={aylar} hucre={yaz(vardiyali(v))} toplam={toplam(vardiyali(v))}
-          ton={(t) => { const x = vardiyali(v)(t); return x !== null && Math.round(x) < Math.round(talep[t]!) ? 'hata' : undefined; }} />
+          ton={(t) => { const x = vardiyali(v)(t); return x !== null && Math.round(x) < Math.round(o.adet[t]!) ? 'hata' : undefined; }} />
       ))}
     </>
   );
 }
 
-function OpSatiri({ o, r, i, c, aylar, talep, dar, paylas, es, acik, ac }: {
-  o: KapasiteOperasyonu; r: OperasyonSonucu; i: KapasiteIstasyonu | undefined; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; talep: readonly number[]; dar: boolean; paylas: boolean;
+function OpSatiri({ o, r, i, c, aylar, dar, paylas, es, acik, ac }: {
+  o: KapasiteOperasyonu; r: OperasyonSonucu; i: KapasiteIstasyonu | undefined; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; dar: boolean; paylas: boolean;
   es: readonly KapasiteOperasyonu[]; acik: boolean; ac: () => void;
 }) {
   const birim = i?.kaynak === 'insan' ? 'kişi' : 'tezgâh';
@@ -75,12 +75,12 @@ function OpSatiri({ o, r, i, c, aylar, talep, dar, paylas, es, acik, ac }: {
         {aylar.map(({ ay, sira: t }) => {
           const x = t === null ? null : r.yapilabilir[t] ?? null;
           if (t === null || x === null) return <td key={ay}>{YOK}</td>;
-          const plan = talep[t]!, fark = x + r.onceden[t]! - plan;
+          const plan = o.adet[t]!, fark = x + r.onceden[t]! - plan;
           return <td key={ay} data-ton={Math.round(fark) < 0 ? 'hata' : plan > 0 && fark < plan * DAR_PAY ? 'uyari' : undefined}><b>{sayi(x)}</b><small>{farkYaz(fark)}</small></td>;
         })}
         <td><b>{adetler.every((x) => x === null) ? YOK : sayi(topla(adetler))}</b></td>
       </tr>
-      {acik && <Ayrinti o={o} r={r} i={i} c={c} aylar={aylar} talep={talep} paylas={paylas} />}
+      {acik && <Ayrinti o={o} r={r} i={i} c={c} aylar={aylar} paylas={paylas} />}
     </Fragment>
   );
 }
@@ -105,7 +105,7 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
   const gunler = new Map(c.istasyonlar.map((i) => [i.id, i]));
   const satirlar = u.oplar.map((o, x) => ({ o, r: r.oplar[x]! }));
   const satir = ({ o, r: s }: (typeof satirlar)[number]): ReactNode => (
-    <OpSatiri key={o.anahtar} o={o} r={s} i={o.istasyonId === null ? undefined : gunler.get(o.istasyonId)} c={c} aylar={aylar} talep={talep} paylas={paylas}
+    <OpSatiri key={o.anahtar} o={o} r={s} i={o.istasyonId === null ? undefined : gunler.get(o.istasyonId)} c={c} aylar={aylar} paylas={paylas}
       dar={o.istasyonId !== null && r.darbogazlar.includes(o.istasyonId) && r.enAcik > 0} es={o.istasyonId === null ? [] : u.oplar.filter((x) => x !== o && x.istasyonId === o.istasyonId)}
       acik={acik.has(o.anahtar)} ac={() => { ac(o.anahtar); }} />
   );
@@ -114,7 +114,7 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
     <section className="tc-ykp-bolum" aria-label="Rota ve aylar">
       <div className="tc-ykp-ust">
         <h2>Rota ve aylar</h2>
-        <span className="tc-yp-soluk">Büyük sayı o ay yapılabilecek adet, altındaki plana göre fark (önceden yapılan sayılır). Kırmızı yetmez, sarıda pay yüzde 10’dan az.</span>
+        <span className="tc-yp-soluk">Büyük sayı yapılabilecek adet, altındaki kalan işe göre fark{onceden ? ' (önceden yapılan sayılır)' : ''}. Kırmızı yetmez, sarıda pay %10’dan az.</span>
         {acilir.length > 0 && <div className="tc-ykp-sag"><Dugme simge="list" onClick={() => { acikYaz(hepsi ? new Set() : new Set(acilir.map((o) => o.anahtar))); }}>{hepsi ? 'Ayrıntıyı kapat' : 'Bütün ayrıntıyı aç'}</Dugme></div>}
       </div>
       <div className="tc-ykp-kap" ref={kap} tabIndex={0} role="group" aria-label="Rota ve aylar tablosu">

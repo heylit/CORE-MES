@@ -156,7 +156,7 @@ function urunSonucu(u: HesapUrunu, oplar: OperasyonSonucu[], istasyonlar: Readon
   for (let t = 0; t < ay; t += 1) {
     const e = enCok(kesin, t);
     acik[t] = e.acik >= EN_AZ_ACIK ? e.acik : 0;
-    karsilanan[t] = (t === 0 ? 0 : acik[t - 1]!) + (u.talep[t] ?? 0) - acik[t]!;
+    karsilanan[t] = Math.max(0, (t === 0 ? 0 : acik[t - 1]!) + (u.talep[t] ?? 0) - acik[t]!);
     const altSinirla = enCok(olculen, t).acik;
     if (altSinirla >= EN_AZ_ACIK && altSinirla > e.acik + PAY) altSinirAcigi = true;
     if (e.istasyon === null || acik[t] === 0) continue;

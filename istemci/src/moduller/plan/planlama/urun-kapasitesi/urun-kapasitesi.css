@@ -24,6 +24,8 @@
 .tc-ykp-sonuc > div { flex: 1 1 300px; min-inline-size: 0; }
 .tc-ykp-sonuc h2 { font-size: var(--yazi-l); }
 .tc-ykp-sonuc p { font-size: var(--yazi-s); }
+.tc-ykp-sonuc > .tc-ykp-adet { flex: 0 1 auto; }
+.tc-ykp-adet small { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ykp-sonuc dl { display: flex; gap: var(--b-5); margin: 0; }
 .tc-ykp-sonuc dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ykp-sonuc dd { margin: 0; font-size: var(--yazi-l); font-weight: 700; font-variant-numeric: tabular-nums; }
