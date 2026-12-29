@@ -394,6 +394,12 @@ export function oncekiAlislar(r: PurchaseRequest, it: RequestItem): PriceEntry[]
   const aile = new Set([r.id, ...digerParcalar(r).map((p) => p.id)]);
   return matStats(mid).buys.filter((e) => !aile.has(e.reqId));
 }
+/** Firmanın başka taleplerdeki en yeni teklifi; koşulları yeni teklife örnek olur. Bölünen talebin parçaları aynı teklifin kopyasını taşır, sayılmaz. */
+export function sonTeklif(r: PurchaseRequest, firmaId: string): Quote | null {
+  const aile = new Set([r.id, ...digerParcalar(r).map((p) => p.id)]);
+  const adaylar = Object.values(S.requests).filter((x) => !aile.has(x.id)).flatMap((x) => (x.quotes ?? []).filter((q) => q.supplierId === firmaId && q.date).map((q) => ({ q, c: x.createdAt || 0 })));
+  return adaylar.sort((a, b) => (a.q.date === b.q.date ? b.c - a.c : a.q.date < b.q.date ? 1 : -1))[0]?.q ?? null;
+}
 /** Son alış bu kalemin fiyatıyla kıyaslanamıyorsa nedeni: başka birimden alınmış ya da kuru bilinmiyor. */
 export const kiyaslanamaz = (it: Pick<RequestItem, "unit">, e: Pick<PriceEntry, "birim" | "kurlu">): string | null =>
   birimUyusmaz(it.unit, e.birim) ? `${e.birim} birimiyle alınmış` : e.kurlu ? null : "o günün kuru bilinmiyor";
