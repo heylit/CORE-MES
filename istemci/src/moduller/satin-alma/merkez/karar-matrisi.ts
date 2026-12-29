@@ -192,7 +192,7 @@ export function onayaGonder(r: PurchaseRequest, kalemIdleri?: readonly string[],
   if (kilitli(r)) return;
   const g = gonderim(r, kalemIdleri);
   if (g.neden !== null) { toast(g.neden); return; }
-  if (g.gerekceIster && !g.gerekce.trim()) { toast("Seçim öneriden pahalı; kısa bir gerekçe yazın."); return; }
+  if (g.gerekceIster && !g.gerekce.trim()) { toast("Seçimin peşin değeri öneriden yüksek; kısa bir gerekçe yazın."); return; }
   // 4661 a: seçili kayıtlı olmayan tedarikçi önce firmaya bağlanır; pencerede hepsi bağlanınca aynı gönderim sürer.
   if (kayitsizsaDurdur(r, g.teklifler, { etiket: "Onaya gönder", yap: () => { const x = S.requests[r.id]; if (x) onayaGonder(x, kalemIdleri, bitti); } })) return;
   const n: PurchaseRequest = JSON.parse(JSON.stringify(r)) as PurchaseRequest, karar = karari(r, g), eski: Partial<Award> = r.award ?? {};

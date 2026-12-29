@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Bant, Dugme, Girdi, IsaretKutusu, Pencere, Secim, Simge } from '../../../ortak/arayuz/index.ts';
-import { evaluate, kaydedilecekKur, kurIstenir, kurVar, otomatikKur, planCost, vadeDusulmus } from '../merkez/calc.ts';
+import { evaluate, kaydedilecekKur, kurIstenir, kurVar, odenecekNotlari, otomatikKur, planCost } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
@@ -65,15 +65,16 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     const yazilan = kalemler.filter((it) => { const ilk = kalemYazimi(c, it.id); return KALEM_ALANLARI.some((a) => satir[it.id]![a] !== ilk[a]); });
     return kalemleriYaz(n, r.items, Object.fromEntries(yazilan.map((it) => [it.id, satir[it.id]!])), true);
   };
-  const toplam = (() => {
-    if (satirBozuk || METIN_ALANLARI.some(([a]) => bozuk(a))) return null;
+  const toplam = ((): { tutar: string; not: string } => {
+    const yok = (not: string) => ({ tutar: '–', not });
+    if (satirBozuk || METIN_ALANLARI.some(([a]) => bozuk(a))) return yok('hatalı kutu düzelince hesaplanır');
     const n = taslak(), q = { ...sutunTeklifi(n), fxRate: kaydedilecekKur(n.currency, n.fxRate, set, n.date || todayStr()) }, sayisi = Object.keys(n.prices).length;
-    if (sayisi === 0) return null;
+    if (sayisi === 0) return yok('fiyat yazınca hesaplanır');
     // Hesap kimlikle saklanır; taslak kayıtlı talebin sonucunu almasın diye kimliği içeriğidir.
     const x = evaluate({ ...r, id: `${r.id}~kosul~${JSON.stringify(q)}`, quotes: [q] }).all[0];
-    if (!x || !kurVar(r, x.q)) return null;
+    if (!x || !kurVar(r, x.q)) return yok('kur yazınca hesaplanır');
     const p = planCost(r, [x], Object.fromEntries(Object.keys(n.prices).map((id) => [id, q.id])));
-    return { tutar: money(p.odenecek, 'TRY', 0), not: [`${String(sayisi)}/${String(r.items.length)} kalem`, 'KDV hariç', vadeDusulmus(p.odenecek, p.total)].filter(Boolean).join(' · ') };
+    return { tutar: money(p.odenecek, 'TRY', 0), not: [`${String(sayisi)}/${String(r.items.length)} kalem`, 'KDV hariç', ...odenecekNotlari(p)].join(' · ') };
   })();
   const ozet = [
     ...([['advancePct', 'Avans %'], ['discountPct', 'İskonto %']] as const).map(([a, ad]) => (parseNum(m[a]) === 0 || !m[a].trim() ? null : `${ad}${m[a]}`)),
@@ -101,7 +102,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   const teslimatlar = (deger: string) => [...new Set([...(deger ? [deger] : []), ...DELIVERY])].map((x) => ({ deger: x, baslik: x }));
   return (
     <Pencere acik tur="yan" kapat={kapat} baslik={`${sutun.ad}: ${yeni ? 'yeni teklif' : 'teklif koşulları'}`}
-      alt={<>{fiyatli && <p className="tk-kf-toplam" role="status"><b>{toplam ? toplam.tutar : '–'}</b><small>{toplam ? toplam.not : 'fiyat yazınca hesaplanır'}</small></p>}<Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={suruyor} disabled={kilit !== null} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>}>
+      alt={<>{fiyatli && <p className="tk-kf-toplam" role="status"><b>{toplam.tutar}</b><small>{toplam.not}</small></p>}<Dugme onClick={kapat}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={suruyor} disabled={kilit !== null} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>}>
       <form className="tk-kf tk-kf-teklif" onSubmit={(e) => { e.preventDefault(); void kaydet(); }}>
         {kilit !== null && <Bant ton="uyari">{kilit}</Bant>}
         <FormHatasi hata={hata} deneme={deneme} />
@@ -128,7 +129,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
             {sayi('leadDays', 'Termin (gün)', kendiNotu(kendiKosulundaKalan(c, 'lead'), 'termininde'))}
             <TerminTarihi baz={m.date || todayStr()} gun={m.leadDays} okunur={suruyor} yaz={(leadDays) => { mYaz({ ...m, leadDays }); }} />
             {sayi('payDays', 'Vade (gün)', kendiNotu(kendiKosulundaKalan(c, 'pay'), 'vadesinde'))}
-            <Secim etiket="Teslimat türü" disabled={suruyor} value={m.deliveryTerm} bosSecenek="Belirtilmedi" secenekler={teslimatlar(m.deliveryTerm)} {...kendiNotu(kendiKosulundaKalan(c, 'term'), 'teslimat türünde')} onChange={yaz('deliveryTerm')} />
+            <div data-teslimat=""><Secim etiket="Teslimat türü" disabled={suruyor} value={m.deliveryTerm} bosSecenek="Belirtilmedi" secenekler={teslimatlar(m.deliveryTerm)} {...kendiNotu(kendiKosulundaKalan(c, 'term'), 'teslimat türünde')} onChange={yaz('deliveryTerm')} /></div>
             {tarih('date', 'Teklif tarihi')}
             {tarih('validUntil', 'Geçerlilik')}
           </div>

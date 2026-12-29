@@ -494,9 +494,9 @@ export interface EvalRow {
   fill: number; scorePV: number; s: Record<CritKey, number | null>; parts: Record<CritKey, number>; score: number;
   late: number | null; suspended: boolean;
 }
-/** goods, extras ve total vade düşülmüş (bugünkü) tutardır, seçenekleri kıyaslar; odenecek vade düşülmeden ödenecek TL'dir, KDV hariç. */
-export interface PlanGroup { x: EvalRow; items: RequestItem[]; goods: number; extras: number; odenecek: number; late: number | null }
-export interface Plan { ok: boolean; assign: Record<string, string>; goods: number; extras: number; total: number; odenecek: number; groups: PlanGroup[] }
+/** goods, extras ve total vade düşülmüş (bugünkü) tutardır, seçenekleri kıyaslar; odenecek vade düşülmeden ödenecek TL'dir, KDV hariç; baskasina onun siparişte olmayan, başkasına ödenen kısmıdır. */
+export interface PlanGroup { x: EvalRow; items: RequestItem[]; goods: number; extras: number; odenecek: number; baskasina: number; late: number | null }
+export interface Plan { ok: boolean; assign: Record<string, string>; goods: number; extras: number; total: number; odenecek: number; baskasina: number; groups: PlanGroup[] }
 export interface Split { plan: Plan; total: number; used: string[]; best: EvalRow | null; bestTotal: number | null; saving: number | null; suggested: boolean }
 export interface Evaluation { all: EvalRow[]; elig: EvalRow[]; ranking: EvalRow[]; bestUnit: Record<string, { u: number; qid: string }>; w: Weights; split: Split | null; set: Settings }
 
@@ -513,7 +513,10 @@ export function itemLineCost(x: EvalRow, it: RequestItem): number | null { const
 /** Kalemin vade düşülmeden ödenecek tutarı: TL, iskontolu, KDV hariç. Onay sınırı bu tutara bakar. */
 export function odenecekTutar(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.line * x.c.unitTRY : null; }
 /** Vadeli alımda ikincil tutar: ödenecek paranın faizle bugüne indirilmiş karşılığı. Fark yoksa null. */
-export const vadeDusulmus = (odenecek: number, bugunku: number, yaz: (tl: number) => string = (tl) => money(tl, "TRY", 0)): string | null => (Math.abs(odenecek - bugunku) < 0.5 ? null : `vade düşülünce ${yaz(bugunku)}`);
+export const vadeDusulmus = (odenecek: number, bugunku: number, yaz: (tl: number) => string = (tl) => money(tl, "TRY", 0)): string | null => (Math.abs(odenecek - bugunku) < 0.5 ? null : `peşin değeri ${yaz(bugunku)}`);
+/** Ödenecek tutarın yanındaki açıklama: siparişte olmayan kısım ve vadeli alımın peşin değeri. */
+export const odenecekNotlari = (p: Pick<Plan, "odenecek" | "total" | "baskasina">, yaz: (tl: number) => string = (tl) => money(tl, "TRY", 0)): string[] =>
+  [p.baskasina >= 0.5 ? `başkasına ödenen ${yaz(p.baskasina)} dahil` : null, vadeDusulmus(p.odenecek, p.total, yaz)].filter((x) => x !== null);
 const extrasPV = (x: EvalRow): number => (x.c.ship + x.c.other) * x.c.rate * x.c.factor;
 
 export function planCost(req: PurchaseRequest, rows: EvalRow[], assign: Record<string, string>): Plan {
@@ -525,13 +528,13 @@ export function planCost(req: PurchaseRequest, rows: EvalRow[], assign: Record<s
     const amt = x ? itemLineCost(x, it) : null;
     if (!x || amt === null || !qid) { ok = false; continue; }
     goods += amt;
-    const g = (by[qid] ??= { x, items: [], goods: 0, extras: 0, odenecek: 0, late: null });
+    const g = (by[qid] ??= { x, items: [], goods: 0, extras: 0, odenecek: 0, baskasina: 0, late: null });
     g.items.push(it); g.goods += amt; g.odenecek += odenecekTutar(x, it) ?? 0;
   }
   const groups = Object.values(by);
-  for (const g of groups) { g.extras = extrasPV(g.x); g.odenecek += (g.x.c.ship + g.x.c.other) * g.x.c.rate; g.late = g.x.late ?? lateBy(req, g.x.q); }
+  for (const g of groups) { g.extras = extrasPV(g.x); g.odenecek += (g.x.c.ship + g.x.c.other) * g.x.c.rate; g.baskasina = g.x.c.third * g.x.c.rate; g.late = g.x.late ?? lateBy(req, g.x.q); }
   const extras = sum(groups.map((g) => g.extras));
-  return { ok, assign, goods, extras, total: goods + extras, odenecek: sum(groups.map((g) => g.odenecek)), groups };
+  return { ok, assign, goods, extras, total: goods + extras, odenecek: sum(groups.map((g) => g.odenecek)), baskasina: sum(groups.map((g) => g.baskasina)), groups };
 }
 
 /**
