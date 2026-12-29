@@ -122,7 +122,7 @@ export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise
 // zincirDisi (4641 D3): hatalı parçanın kalite ya da rework adımı; sağlam sayımı stokta nötrdür. girdiIsEmriId: girdilerin okunduğu
 // adım; emirdeki tekrar adımı hatalı adımın yerine geçer ve onun girdilerini alır (kopya bileşen taşımaz), öteki adım kendisi.
 // yerineOpNo: sayımı hatalı adımın yerine geçen adımda (kabul kararının kalite adımı, emirdeki tekrar adımı) hatalı adımın op numarası.
-export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; yerineOpNo: number | null; girdiIsEmriId: number }
+export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; oncekiMalzemeli: boolean[]; sonAdim: boolean; zincirDisi: boolean; yerineOpNo: number | null; girdiIsEmriId: number }
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
 // kez daha düşer (HATALI_ADIMI).
@@ -168,19 +168,21 @@ const AYRILDIGI_YER = (e: string) => `(SELECT COALESCE(k.emir_id, ${e}.ust_emir_
                JOIN uretim_emri ke ON ke.id = ki.uretim_emri_id
               WHERE kh.hedef_emir_id = ${e}.id AND ke.id <> ${e}.id AND ke.ust_emir_id = ${e}.ust_emir_id ORDER BY kh.id LIMIT 1) k ON true
           WHERE ${e}.ust_emir_id IS NOT NULL)`;
-const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
+// oncekiMalzemeli (5470): aynı sırada, o adımda malzeme yazılı mı. Numara yetmez, kola eklenen adım üstteki bir adımın numarasını alabilir; tekrar
+// adımının malzemesi hatalı adımdadır.
+const ONCEKILER = (is: string) => `(SELECT COALESCE(array_agg(z.op_no ORDER BY z.d, z.sira), '{}') AS op_nolari, COALESCE(array_agg(EXISTS (
+           SELECT 1 FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = z.girdi_id) ORDER BY z.d, z.sira), '{}') AS malzemeli FROM (
          WITH RECURSIVE ata(emir_id, sinir, derinlik, kol_id) AS (
            SELECT y.emir_id, y.sira, 1, e.id FROM uretim_emri e CROSS JOIN LATERAL ${AYRILDIGI_YER('e')} y WHERE e.id = ${is}.uretim_emri_id
            UNION ALL SELECT y.emir_id, y.sira, ata.derinlik + 1, u.id FROM ata JOIN uretim_emri u ON u.id = ata.emir_id CROSS JOIN LATERAL ${AYRILDIGI_YER('u')} y)
-         SELECT o.op_no, -ata.derinlik AS d, o.sira FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id
+         SELECT o.op_no, -ata.derinlik AS d, o.sira, ${TEKRARIN_KOKU(ASLI('o'))} AS girdi_id FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id
               AND (o.sira < ata.sinir OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
                 WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id NOT IN (ata.emir_id, ata.kol_id))) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
           WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
             AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.uretim_emri_id = ata.emir_id AND t.sira >= ata.sinir)
-         UNION ALL SELECT o.op_no, 0, o.sira FROM uretim_emirleri_is_emri o
+         UNION ALL SELECT o.op_no, 0, o.sira, ${TEKRARIN_KOKU(ASLI('o'))} FROM uretim_emirleri_is_emri o
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
-            AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.id = ${is}.id)) z
-       ORDER BY z.d, z.sira)`;
+            AND NOT EXISTS (SELECT 1 FROM ${TEKRARLARI('o')} t WHERE t.id = ${is}.id)) z)`;
 // 5091: üstün son adımında parça hatalı ayrılınca arkasına kalite, rework ve tekrar adımı eklenir, kolun katılacağı yer de oraya kayar. Üstlerde
 // katılacağı yerden sonra yalnız hatalı parça adımları kaldıysa ve son rota adımı kolun kendisindeyse (ya da parça onu kalite kararıyla geçtiyse)
 // emrin ürünü kolun son adımında çıkar. Son rota adımı kolda değilse (rework'ten bölünen parti) parçanın tekrarı üstte yapılacaktır.
@@ -202,12 +204,12 @@ export async function katildigiYerdeIsYok(db: Db, emirId: number): Promise<boole
 export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUretimSatiri | null> {
   return db.tek<AdimUretimSatiri>(
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
-            ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
+            onceki.op_nolari AS "oncekiOpNolari", onceki.malzemeli AS "oncekiMalzemeli",
             ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
             ${TEKRARIN_KOKU(ASLI('i'))} AS "girdiIsEmriId"
-       FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
+       FROM uretim_emirleri_is_emri i CROSS JOIN LATERAL ${ONCEKILER('i')} onceki WHERE i.id = $1`,
     [isEmriId],
   );
 }
@@ -565,12 +567,12 @@ export async function isEmriDugumleri(db: Db, isEmriIdleri: readonly number[]): 
 export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<(AdimUretimSatiri & { isEmriId: number })[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
-            ${ONCEKI_OP_NOLARI('i')} AS "oncekiOpNolari",
+            onceki.op_nolari AS "oncekiOpNolari", onceki.malzemeli AS "oncekiMalzemeli",
             ${SON_ADIM('i')} AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
             ${YERINE_OP_NO('i')} AS "yerineOpNo",
             ${TEKRARIN_KOKU(ASLI('i'))} AS "girdiIsEmriId"
-       FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
+       FROM uretim_emirleri_is_emri i CROSS JOIN LATERAL ${ONCEKILER('i')} onceki WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],
   );
 }

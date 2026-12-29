@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MalKabulSatirlariCevabi } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, FasonIsleriCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, Dugme, KodOkuyucu, Simge } from '../../ortak/arayuz/index.ts';
+import { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiSonucu, fasonFazlasiniOnayla, fasonMalzemesiBilgisi, FasonMalzemesiPenceresi, fasonMalzemesiniYanitla, fasonMalzemesiYanitliMi, Dugme, KodOkuyucu, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -85,6 +85,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
     },
   });
   const fazlalar = fasonFazlasiBilgisi(yaz.error);
+  const malzemeler = fasonMalzemesiBilgisi(yaz.error);
   const f = is.fason;
   const kalan = is.hedef ?? 0;
   const kartAdi = f ? [f.donenKart.kod, f.donenKart.ad].filter(Boolean).join(' · ') : '—';
@@ -107,7 +108,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
       {!f ? <p className="tc-stok-not tc-stok-uyari-yazi" role="alert">Bu işin firmada parçası bulunamadı; yalnız "Malzeme dönmedi" yazılabilir.</p> : null}
       {kabul > kalan && f ? <p className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Firmada {kalan} adet görünüyor, {kabul} saydınız; yazmadan önce sorulur.</p> : null}
       {onaysiz ? <p id="tc-kabul-neden" className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Dönen kart {kartAdi} farklı; kabul için onay bekleniyor.</p> : null}
-      {yaz.isError && !asimlar && fazlalar === null ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
+      {yaz.isError && !asimlar && fazlalar === null && malzemeler === null ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
       <div className="tc-stok-fd-alt">
         <Dugme onClick={vazgec} disabled={yaz.isPending}>Vazgeç</Dugme>
         <Dugme disabled={yaz.isPending} onClick={() => { if (!donmedi) { donmediYaz(true); return; } gonder(fasonDonusGovdesi(is.satir, 'donmedi', null, '')); }}>
@@ -120,6 +121,8 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
         onayla={(asimOnayi) => { if (yaz.variables) gonder({ ...yaz.variables, asimOnayi }); }} />
       <FasonFazlasiPenceresi kalemler={fazlalar} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
         onayla={() => { if (fazlalar && yaz.variables) gonder(fasonFazlasiniOnayla(yaz.variables, fazlalar)); }} />
+      <FasonMalzemesiPenceresi kalemler={malzemeler} yenilendi={yaz.variables !== undefined && fasonMalzemesiYanitliMi(yaz.variables)} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
+        onayla={(kararlar) => { if (malzemeler && yaz.variables) gonder(fasonMalzemesiniYanitla(yaz.variables, malzemeler, kararlar)); }} />
     </div>
   );
 }

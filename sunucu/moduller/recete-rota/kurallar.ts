@@ -1211,7 +1211,7 @@ const maliyetHaritasi = (k: MaliyetKayitlari): DurumMaliyeti['kisi'] =>
   Object.fromEntries([...k].map(([id, g]) => [String(id), { birimMaliyet: g.birimMaliyet, paraBirimi: g.paraBirimi, surum: g.surum }]));
 // 4675, 4897: malzemede geçerli birim fiyat (Finans, yoksa kg fiyatı, yoksa son alış) TL olarak yazılır. Sürüm yalnız Finans kaydınındır. Kuru olmayan dövizli
 // Finans kaydı, yerine geçecek fiyat da yoksa kendi para birimiyle kalır.
-export type GecerliFiyatlar = ReadonlyMap<number, { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | null; alisGunu?: string }>;
+export type GecerliFiyatlar = ReadonlyMap<number, { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | 'musteri' | null; alisGunu?: string }>;
 export function malzemeMaliyetHaritasi(finans: MaliyetKayitlari, fiyatlar: GecerliFiyatlar): DurumMaliyeti['malzeme'] {
   const sonuc: DurumMaliyeti['malzeme'] = maliyetHaritasi(finans);
   for (const [no, f] of fiyatlar) {

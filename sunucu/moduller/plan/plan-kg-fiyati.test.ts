@@ -131,6 +131,19 @@ describe('Planlama satın alma eki: malzeme fiyatları (gerçek PostgreSQL)', ()
 
     assert.equal(await receteMaliyeti(await girisCerezi('planci')), null);
   });
+
+  test('5459: müşterinin gönderdiği malzeme planda da 0; alışı, Finans maliyeti ve kg fiyatı okunmaz, fiyatı hiç olmayan da listededir', async () => {
+    const yonetici = await girisCerezi('yonetici');
+    const firma = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const [kgli, hicsiz] = [await kart(11, 'DENEME-PK'), await kart(12, 'DENEME-YOK2')];
+    const oku2 = async () => {
+      const l = (await oku(yonetici)).malzemeFiyatlari ?? [];
+      return [kgli, hicsiz, cubuk].map((no) => l.find((x) => x.kod === String(no))?.finansFiyati);
+    };
+    assert.deepEqual(await oku2(), [null, undefined, 120]);
+    await ortam!.sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = ANY($1::int[])`, [[kgli, hicsiz, cubuk], firma]);
+    assert.deepEqual(await oku2(), [0, 0, 0]);
+  });
 });
 
 // Birleşme (girdi.js tmiFiyatlar): fiyat her okumada ekten kurulur. Örnek degerlendirme.test.ts'inkinin en azıdır.

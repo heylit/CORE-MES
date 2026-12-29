@@ -122,7 +122,7 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
     const s = await sunucuKur(page);
     await ac5448(page, ac);
     await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
-    const yeni = page.getByRole('dialog'), fiyatlar = yeni.getByRole('region', { name: 'Birim fiyatlar' }).getByRole('textbox');
+    const yeni = page.getByRole('dialog'), fiyatlar = yeni.getByRole('region', { name: 'Birim fiyatlar' }).getByRole('textbox', { name: /birim fiyat$/ });
     await fiyatlar.last().click();
     await yeni.getByRole('button', { name: 'Kaydet', exact: true }).click();
     await expect(yeni.getByText('Kaydedilecek fiyat yok.')).toBeInViewport({ ratio: 1 });

@@ -34,10 +34,11 @@ export const PARCA_GECISLERI: Readonly<Record<GecisIslemi, IslemGecisleri>> = {
     yer: { sirada: ['islenmis', 'yok'], islenmis: ['sirada', 'yok'], yolda: [], fasonda: [], hurda: [], yok: ['sirada', 'islenmis'] },
   },
   fason: {
-    kalite: { serbest: ['yok'], sartli: ['yok'], karar_bekliyor: [], red: ['yok'], yok: [] },
+    // Gönderimde stoktan taşınmamış parça firmada dönüşle birlikte açılır (5464).
+    kalite: { serbest: ['yok'], sartli: ['yok'], karar_bekliyor: [], red: ['yok'], yok: ['serbest'] },
     yer: {
       sirada: ['islenmis', 'yolda', 'fasonda', 'yok'], islenmis: ['yolda'], yolda: ['sirada', 'islenmis', 'fasonda', 'yok'],
-      fasonda: ['sirada', 'islenmis', 'yolda', 'yok'], hurda: [], yok: [],
+      fasonda: ['sirada', 'islenmis', 'yolda', 'yok'], hurda: [], yok: ['yolda', 'fasonda'],
     },
   },
   sevk: {

@@ -406,6 +406,28 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.equal(await partiBakiyesi(x.ulParti), '6.000');
   });
 
+  test('5459: müşterinin gönderdiği malzemeden yapılan lot yalnız o müşterinin işine bağlanır', async () => {
+    const x = await kurulum();
+    const musteri = async (emirler: number[]): Promise<number> => {
+      const kisi = kisiler.get('yonetici');
+      const f = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${randomUUID()}`, kisi]))!.id;
+      const p = (await o().sahip.tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.DEVIR${String(f)}`, f, kisi]))!.id;
+      await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await o().sahip.sorgu('UPDATE uretim_emri SET proje_id = $2 WHERE id = ANY($1::int[])', [emirler, p]);
+      await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+      return f;
+    };
+    const a = await musteri([x.e]);
+    await musteri([x.b]);
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = $1`, [x.hm, a]);
+    const once = await satirSayilari();
+    const ret = await bagla(x.ul.id, x.b);
+    assert.deepEqual([ret.durum, /başka müşterinin işi/.test(ret.govde.mesaj)], [409, true], JSON.stringify(ret.govde));
+    assert.deepEqual(await satirSayilari(), once);
+    await o().sahip.sorgu('UPDATE malzeme_katalog_karti SET sahip_firma_id = $2 WHERE no = $1', [x.hm, await musteri([x.e, x.b])]);
+    assert.equal((await bagla(x.ul.id, x.b)).durum, 200);
+  });
+
   test('T7 uçtan ret: kalite şartlı ve yolda (teslim ayrılmış) 409, yazım yok; son adım son OP 409', async () => {
     const x = await kurulum();
     const once = await satirSayilari();

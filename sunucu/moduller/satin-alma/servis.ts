@@ -12,7 +12,7 @@ import type { KmGirisKarari, KmTedarikciDurumu } from '#paylasilan/sozlesme/kali
 import type { KmOnayliListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import type {
   AcilisCevabi, AlternatifIzniYazimi, KabulSiniri, KabulZarfiCevabi, KalemZarflariCevabi, AyarlarKaydi as Ayarlar, Ayarlar as AyarlarCikisi, Talep as TalepCikisi, TalepKaydi as Talep, ButceKullanimiCevabi, DegerlendirmeCevabi, DisOperasyonAyrintisiCevabi, KartAyrintilariCevabi, KartAyrintisi, DisOperasyonlarCevabi, FasonSureleriCevabi, SiparisBelgeleriCevabi, SiparisBelgesi, SiparisBelgesiYazimi, AyarlarKaydetYazimi, HizliAcYazimi, TalebimiDuzenleYazimi, TalebimGuncellemeYazimi, KatalogKaydetYazimi, KatalogKaydi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisCikisi, SiparisFaturalariCevabi, SiparisFaturasiYazimi, SiparisKalemiDegistirYazimi, SiparisKapatYazimi, SiparisLogoBekletYazimi, TeslimYontemiYazimi, OdemePlaniYazimi, SiparisTakibiCevabi, TalepDurumu, TalepKaydetYazimi, TalepTuru,
-  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, KararOnayiYazimi, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepKategorileriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, KismiOnayYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
+  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, KararOnayiYazimi, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepKategorileriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, KismiOnayYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, MusteridenBeklenen, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepSureci, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, talepKaydetGovdesi, type CizimSeciciCevabi, type CizimSeciciSorgusu, type ProjeCizimi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
@@ -32,7 +32,7 @@ import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetl
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari, tamKodluKartlar } from '../malzemeler/disari.ts';
+import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari, tamKodluKartlar, musterininKartlari } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
@@ -1845,15 +1845,17 @@ async function acikFasonlar(db: Db) {
 // 898 a: fason ön talepler (açık, bağsız, yoksayılmamış, gönderilmemiş) ve hâlâ açık adımların yoksayma kararları. Talep açabilen herkes
 // görür (903 a: yeni işlem yok); fiyat ve tedarikçi seçimi yoktur, firma rotadakidir; firmasız adım (2874) firma bekler. Dal 2: plan ihtiyacı fason adımların ardından gelir.
 export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCevabi> {
-  if (!onTalepGorur(k.islemler)) return { onTalepler: [], yoksayilanlar: [] };
+  if (!onTalepGorur(k.islemler)) return { onTalepler: [], yoksayilanlar: [], musteridenBeklenenler: [] };
   const fason = await fasonOnTalepleri(db);
   const plan = await planOnTalepleri(db);
+  const siparis = await siparisOnTalepleri(db);
   const kartlar = await malzemeOzetleri(db, plan.yoksaylar.map((y) => y.malzemeNo));
   const kisiler = await kisiAdlari(db, [...fason.yoksaylar, ...plan.yoksaylar].map((y) => y.kisiId));
   const ad = (x: { emirNo: string; opNo: number; adim: string | null }) => `${x.emirNo} · Op ${x.opNo}${x.adim ? ` ${x.adim}` : ''}`;
   const kartAdi = (no: number) => { const k = kartlar.get(no); return k ? `${k.kod}${k.ad ? ` ${k.ad}` : ''}` : String(no); };
   return {
-    onTalepler: [...fason.onTalepler, ...plan.onTalepler, ...(await siparisOnTalepleri(db))],
+    onTalepler: [...fason.onTalepler, ...plan.onTalepler, ...siparis.onTalepler],
+    musteridenBeklenenler: [...plan.musteridenBeklenenler, ...siparis.musteridenBeklenenler],
     yoksayilanlar: [
       ...fason.yoksaylar.map((y) => ({
         id: y.id, kaynak: 'fason' as const, baslik: ad(fason.acik.get(y.isEmriId)!), neden: y.neden, kisiAdi: kisiler.get(y.kisiId) ?? null, zaman: y.zaman,
@@ -1914,15 +1916,28 @@ async function siparisOnTalepleri(db: Db) {
   const l = await satisOnTalepAdaylari(db);
   const kartlar = await malzemeOzetleri(db, [...new Set(l.map((x) => x.malzemeNo))]);
   const musteriler = await firmaAdlari(db, l.map((x) => x.firmaId));
-  return l.flatMap((x) => {
+  const { sahipler, sahipAdi } = await kartSahipleriniOku(db, l.map((x) => x.malzemeNo));
+  const musteridenBeklenenler = l.flatMap((x): MusteridenBeklenen[] => {
     const k = kartlar.get(x.malzemeNo);
-    if (!k) return [];
+    if (!k || !sahipler.has(x.malzemeNo)) return [];
+    return [{ malzeme: { no: x.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, musteriAdi: sahipAdi(x.malzemeNo), miktar: Number(x.miktar), birim: k.birim ?? '', gerekenTarih: x.termin, isler: [x.siparisNo] }];
+  });
+  const onTalepler = l.flatMap((x) => {
+    const k = kartlar.get(x.malzemeNo);
+    if (!k || sahipler.has(x.malzemeNo)) return [];
     return [{
       kaynak: 'siparis' as const, siparisSatiriId: x.siparisSatiriId, siparisId: x.siparisId, siparisNo: x.siparisNo,
       musteriAdi: musteriler.get(x.firmaId) ?? null, malzeme: { no: x.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, miktar: sade(x.miktar),
       birim: k.birim ?? '', gerekenTarih: null, ...(x.termin === null ? {} : { musteriTermini: x.termin }),
     }];
   });
+  return { onTalepler, musteridenBeklenenler };
+}
+// Müşterinin göndereceği kart satın alınmaz; adı listede kimden bekleneceğini söyler.
+async function kartSahipleriniOku(db: Db, nolar: readonly number[]) {
+  const sahipler = await musterininKartlari(db, nolar);
+  const adlar = await firmaAdlari(db, [...new Set(sahipler.values())]);
+  return { sahipler, sahipAdi: (no: number): string | null => adlar.get(sahipler.get(no) ?? -1) ?? null };
 }
 // 3429-3 F3 (SIP-19, SIP-44): satış kalemine bağlı talepler. Kilit iptal edilmemiş her talepte, iptal reddi yalnız açık (teslim alınmamış) talepte.
 export async function satisSatiriBagliKalemler(db: Db, satirIdleri: readonly number[]): Promise<ReadonlySet<number>> {
@@ -1952,16 +1967,24 @@ async function planOnTalepleri(db: Db) {
   const nolar = ihtiyaclar.map((i) => i.malzemeNo);
   const kartlar = await malzemeOzetleri(db, nolar);
   const yoksaylar = (await s.planYoksaylari(db)).filter((y) => nolar.includes(y.malzemeNo));
-  const adaylar = planOnTalepAdaylari({
+  const { sahipler, sahipAdi } = await kartSahipleriniOku(db, nolar);
+  const hepsi = planOnTalepAdaylari({
     ihtiyaclar,
     birimler: new Map(nolar.map((n) => [n, kartlar.get(n)?.birim ?? null])),
     siparisler: await s.malzemeGelisleriOku(db, nolar),
     talepler: await s.acikTalepMiktarlari(db, nolar),
     emreBagli: [...(await s.emreBagliSiparisMiktarlari(db, nolar)), ...(await s.emreBagliTalepMiktarlari(db, nolar))],
-    yoksaylar: new Map(yoksaylar.map((y) => [y.malzemeNo, y.miktar])),
+    yoksaylar: new Map(yoksaylar.filter((y) => !sahipler.has(y.malzemeNo)).map((y) => [y.malzemeNo, y.miktar])),
   });
+  const adaylar = hepsi.filter((a) => !sahipler.has(a.malzemeNo));
+  const beklenenler = hepsi.filter((a) => sahipler.has(a.malzemeNo));
   return {
     adaylar,
+    beklenenler,
+    musteridenBeklenenler: beklenenler.flatMap((a): MusteridenBeklenen[] => {
+      const k = kartlar.get(a.malzemeNo);
+      return k ? [{ malzeme: { no: a.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, musteriAdi: sahipAdi(a.malzemeNo), miktar: a.miktar, birim: k.birim ?? '', gerekenTarih: a.gerekenTarih, isler: a.emirler }] : [];
+    }),
     yoksaylar,
     onTalepler: adaylar.flatMap((a) => {
       const k = kartlar.get(a.malzemeNo);
@@ -1981,9 +2004,10 @@ export async function emrinSatinAlmaDurumlari(db: Db, uretimEmriId: number, emir
   const emirler = [uretimEmriId, ...((await ustKayitAtalari(db, [uretimEmriId])).get(uretimEmriId) ?? [])];
   const kalemler = await s.emirTedarikDurumlariOku(db, emirler, []);
   // 4216 A: kırılımı olan satırda emrin payı kalmadıysa (açık talep ya da sipariş karşıladı) emir ön talepte sayılmaz.
-  const onTalep = (await planOnTalepleri(db)).adaylar
+  const plan = await planOnTalepleri(db);
+  const buEmrin = (l: typeof plan.adaylar) => l
     .filter((a) => (a.dagilim.length > 0 ? a.dagilim.some((d) => d.emirId === uretimEmriId) : a.emirler.includes(emirNo))).map((a) => a.malzemeNo);
-  return emirSatinAlmaDurumlari(kalemler.filter((k) => k.uretimEmriId !== null && emirler.includes(k.uretimEmriId)), onTalep);
+  return emirSatinAlmaDurumlari(kalemler.filter((k) => k.uretimEmriId !== null && emirler.includes(k.uretimEmriId)), buEmrin(plan.adaylar), buEmrin(plan.beklenenler));
 }
 // Yalnız açık fason adım ya da gösterilen plan ihtiyacı yoksayılır. Fasonda ikinci kez yoksaymak ilk kararı bozmaz; planda karar o anki
 // kalanla yenilenir.
@@ -5060,7 +5084,9 @@ async function kgStokDegeri(db: Db): Promise<KgStokDegeri> {
   };
   if (stokMiktariCozucu === null) return bos;
   const hammadde = new Set(await hammaddeNolari(db));
-  const bakiyeler = (await stokMiktariCozucu(db)).filter((b) => hammadde.has(b.malzemeId));
+  const hepsi = (await stokMiktariCozucu(db)).filter((b) => hammadde.has(b.malzemeId));
+  const musterinin = await musterininKartlari(db, hepsi.map((b) => b.malzemeId));
+  const bakiyeler = hepsi.filter((b) => !musterinin.has(b.malzemeId));
   const nolar = [...new Set(bakiyeler.map((b) => b.malzemeId))];
   if (nolar.length === 0) return bos;
   const kg = await malzemeKgFiyatlari(db, nolar);
@@ -5107,9 +5133,12 @@ export async function malzemeBirimFiyatlari(db: Db, malzemeNolar: readonly numbe
   const finans = await birimMaliyetleri(db, 'malzeme');
   const kg = await malzemeKgFiyatlari(db, malzemeNolar);
   const kur = new Map([...(await kurlar(db, await s.bugun(db)))].map(([p, k]) => [p, k.kur]));
+  // Müşterinin malına bedel ödenmez: karta fiyat yazılmış olsa da sıfırdır (5459).
+  const musterinin = await musterininKartlari(db, malzemeNolar);
   const fiyatsiz: number[] = [];
   for (const no of new Set(malzemeNolar)) {
     const f = kg.get(no) ?? null;
+    if (musterinin.has(no)) { sonuc.set(no, { tryBirimFiyati: '0', kaynak: 'musteri', kg: f }); continue; }
     const m = finans.get(no);
     const g = gecerliBirimFiyat(m, kur, f?.tryBirimFiyati ?? null);
     if (g.tryBirimFiyati === null) fiyatsiz.push(no);

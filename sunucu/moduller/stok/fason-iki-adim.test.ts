@@ -18,7 +18,7 @@ import { emirNolari, dieAc, emirSayim, operatorTerminaliyle, uretimEmriAc } from
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, disFirmalar, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
-import { PARCA_ARTIK_YOK, FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
+import { PARCA_ARTIK_YOK, FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, urunuZatenGirilmis, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
 import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
 import { karantinadanBirak, partiKaliteDurumuYap } from './disari.ts';
 import { kilitteBekleyenler, onayKarari } from '../../test-ortak.ts';
@@ -287,7 +287,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const sip = await hizmetSiparisi(f.firmaId);
     const krn = await karantina();
     const gitmedi = await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId, undefined, krn);
-    assert.deepEqual([gitmedi.durum, gitmedi.govde.mesaj], [400, fasonDonusParcaGitmedi(false)]);
+    assert.deepEqual([gitmedi.durum, gitmedi.govde.mesaj], [400, urunuZatenGirilmis({ giren: 9000n, eksik: 3000n, fazla: 3000n, yerler: [], hedef: '' })], 'işin 9 ürünü zaten girilmiştir; ikinci kez açılmaz');
     await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', 4, 0, $2, now())", [e.fasonIsEmriId, yoneticiId]);
     const dondu = await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId, undefined, krn);
     assert.deepEqual([dondu.durum, dondu.govde.mesaj], [400, FASON_DONUS_HEPSI_DONDU]);

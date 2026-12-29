@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ELLE_NEDEN_EN_COK } from './elle-hareket.ts';
+import { fasonMalzemeCevabi, fasonMalzemeKalemi } from './stok.ts';
 import { HUCRE_TURLERI, TELAFI_KIPLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUNLARI, URETIM_GIRISI_SUZGECLERI } from './uretim-girisi-sabitleri.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Emir ve altında operasyonları; her operasyonda gelen, giden, sağlam, hurda ve varsa tek sorun.
@@ -110,6 +111,8 @@ export const uretimGirisiKontrolGovdesi = z.strictObject({
     isEmriId: KIMLIK, giden: toplam.optional(), saglam: toplam.optional(), hurda: toplam.optional(),
     // Dönüşün hizmet siparişi satırı ve gideni azalan parçanın döneceği yer: kendiliğinden bulunamıyorsa kişi seçer (uretimGirisiSecimi).
     siparisSatirId: KIMLIK.optional(), hedefKonumId: KIMLIK.optional(),
+    // İlk operasyonu fason işin dönüşünde, gönderirken stoktan düşülmemiş malzeme için verilen cevap (uretimGirisiSecimi, tur malzeme).
+    malzemeler: z.array(fasonMalzemeCevabi).max(50).optional(),
     // Firması seçilmemiş fasonun gidişi firmayla birlikte yazılır; fasonIsaretle: fason işaretsiz tedarikçiyi işaretleme onayı.
     // firmasiz: firma henüz belli değil; parça firmasız gider ya da döner, firma sonradan seçilir.
     firmaId: KIMLIK.optional(), fasonIsaretle: z.boolean().optional(), firmasiz: z.literal(true).optional(),
@@ -156,6 +159,7 @@ export const uretimGirisiKontrolCevabi = z.strictObject({
 export const uretimGirisiSecimi = z.discriminatedUnion('tur', [
   z.strictObject({ tur: z.literal('siparis'), isEmriId: KIMLIK, secenekler: z.array(z.strictObject({ id: KIMLIK, ad: z.string() })) }),
   z.strictObject({ tur: z.literal('yer'), isEmriId: KIMLIK }),
+  z.strictObject({ tur: z.literal('malzeme'), isEmriId: KIMLIK, kalem: fasonMalzemeKalemi }),
   z.strictObject({ tur: z.literal('telafi'), isEmriId: KIMLIK }),
   // siparis: işin fason siparişi; tedarikçisi öneridir.
   z.strictObject({

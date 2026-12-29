@@ -62,6 +62,10 @@ export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { benzerFirmaOku, useBenzerFirmaOnayi, type BenzerFirmaSonucu, type VarOlanSecimi } from './BenzerFirmaOnayi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';
 export { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla } from './FasonFazlasiPenceresi.tsx';
+export {
+  dusecekleriOnayla, fasonMalzemesiBilgisi, FasonMalzemesiPenceresi, fasonMalzemesiniYanitla, FasonMalzemesiSorulari, fasonMalzemesiYanitliMi, malzemeAnahtari, malzemeCevabi, MalzemeSecimiNedeni, MalzemeYerleri, secilmemisMalzeme,
+  type FasonMalzemeKararlari, type SorulanMalzeme,
+} from './FasonMalzemesiPenceresi.tsx';
 export { FazlaPenceresi, FazlaRozeti, GidisFazlasi } from './FazlaRozeti.tsx';
 export { Sekmeler, panelKimligi, sekmeKimligi, type Sekme } from './Sekmeler.tsx';
 export {

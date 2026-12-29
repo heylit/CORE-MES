@@ -34,11 +34,37 @@ const cubuk = () => screen.getByRole('region', { name: 'Seçim ve onay' });
 const kosul = (ad: string): string[] => { const t = document.querySelector('table[aria-label="Diğer teklif koşulları"]')!; return [...[...t.querySelectorAll('tbody tr')].find((x) => x.querySelector('th,td')?.textContent === ad)!.querySelectorAll('th,td')].slice(1).map((x) => x.textContent ?? ''); };
 
 describe('kutular', () => {
-  it('fiyat teklifin para biriminde; tutar TL ve vadeli teklifte bugünkü değeriyle; termin ve vade kutuda, son alış yoksa yüzde yok', () => {
+  it('fiyat teklifin para biriminde; tutar vade düşülmeden ödenecek TL, bugünkü değeri ipucunda; termin ve vade kutuda, son alış yoksa yüzde yok', () => {
     ac(ikili({ quotes: [eur('q1', 'f1', { k1: 10 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 380 })] }), 'alici', {}, KURLAR);
-    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €785 ₺10 g· 60 g vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/^10,00 €800 ₺10 g· 60 g vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.querySelector('.tk-tutar')!.getAttribute('title')).toBe('Ödenecek tutar, KDV hariç; peşin değeri 785 ₺');
     expect(kutu('ORN-K1', 'ORN İki')!.textContent).toMatch(/^380,00 ₺760 ₺10 g· peşin/);
     expect(satir('ORN-K1').textContent).toContain('alış yok');
+  });
+
+  it('5497: seçilen, teklifin tamamı, çubuk ve gönderme penceresi ödenecek tutarı yazar; başkasına ödenen ve peşin değer adıyla yanındadır', () => {
+    ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { payDays: 60, thirdPartyCost: 700 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
+    for (const it of ['ORN-K1', 'ORN-K2']) fireEvent.click(screen.getByRole('button', { name: `${it}: ORN Bir seç` }));
+    const not = /başkasına ödenen 700 ₺ dahil.*peşin değeri 8\.\d{3} ₺/, dip = satir('Seçtikleriniz');
+    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.700 ₺/);
+    expect(cubuk().textContent).toMatch(not);
+    expect(dip.querySelector('.tk-secilen')!.textContent).toMatch(/^8\.700 ₺/);
+    expect(dip.querySelector('.tk-secilen')!.getAttribute('title')).toMatch(not);
+    expect(within(dip).getAllByText('8.700 ₺')).toHaveLength(2);
+    expect(within(dip).getAllByText('8.700 ₺')[1]!.getAttribute('title')).toMatch(not);
+    const gerekce = within(cubuk()).queryByRole('textbox', { name: 'Gerekçe' });
+    if (gerekce) fireEvent.change(gerekce, { target: { value: 'ORN' } });
+    fireEvent.click(within(cubuk()).getByRole('button', { name: 'Hepsini onaya gönder' }));
+    expect(screen.getByRole('dialog').textContent).toMatch(/2 kalem, 8\.700 ₺/);
+    expect(screen.getByRole('dialog').textContent).toMatch(not);
+  });
+
+  it('5497: ödenecek tutarı düşük ama vadesiz seçimde gerekçe peşin değere bakıldığını söyler', () => {
+    ac(ikili({ items: [K1], quotes: [teklif('q1', 'f1', { k1: 1000 }, { payDays: 90 }), teklif('q2', 'f2', { k1: 980 })] }), 'alici', {}, { minQuotes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN-K1: ORN İki seç' }));
+    expect(cubuk().textContent).toMatch(/1\.960 ₺/);
+    expect(within(cubuk()).getByRole('textbox', { name: 'Gerekçe' }).getAttribute('placeholder')).toBe('Gerekçe (zorunlu: peşin değeri öneriden yüksek)');
+    expect(cubuk().textContent).toContain('Öneri, vadesi de sayılan peşin değere göre karşılaştırılır.');
   });
 
   it('karşılaştırma para birimi: EUR seçilince tutarlar EUR; kuru olmayan seçilemez; kur silinirse TL’ye dönülür', () => {

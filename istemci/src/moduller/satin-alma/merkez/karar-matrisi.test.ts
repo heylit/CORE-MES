@@ -232,3 +232,16 @@ describe('kalem kalem gönderme (5448)', () => {
     kapat();
   });
 });
+
+describe('5497: onaya gidecek kişi', () => {
+  it('ödenecek tutardan bulunur, vade düşülmüş tutardan değil (sunucu da böyle bakar)', async () => {
+    const { r, kapat } = await ac2(talep());
+    S.settings = { ...S.settings, approvalLimits: [{ max: 1490, role: 'ORN Şef' }, { max: null, role: 'ORN Müdür' }] } as typeof S.settings;
+    kalemiSec(r, K1, QA); kalemiSec(r, K2, QA);
+    const g = gonderim(r);
+    expect(g.odenecek).toBe(1500);
+    expect(g.tutar).toBeLessThan(1490);
+    expect(g.onaylayan).toBe('ORN Müdür');
+    kapat();
+  });
+});

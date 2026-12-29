@@ -58,6 +58,8 @@
 .sa-sp-belge { display: inline-flex; gap: var(--b-1); }
 /* Siparişler ve Teklifler kendi tablosunda arar; merkezin genel araması burada ikinci kutu olurdu. */
 .mainwrap:has(.sa-ekran-siparisler, .sa-ekran-teklifler, .sa-teklif-toplama) .gsearch { display: none; }
+/* Açık talepte arama çubuğu sayfayla kayar: yapışık kalınca zemini sayfanınkiyle aynı olduğundan altındaki geri düğmesi kesik görünüyordu. */
+.mainwrap:has(.sa-geri-serit, [data-sa-geri]) .topbar { position: static; }
 @media (max-width: 767px) {
   .sa-ekran-siparisler .tc-sbaslik-alt { white-space: normal; }
 }

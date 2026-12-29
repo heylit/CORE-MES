@@ -31,6 +31,11 @@ export type UretimAkisiAraligi = (typeof URETIM_AKISI_ARALIKLARI)[number];
 export type UretimAkisiSaatliAraligi = Exclude<UretimAkisiAraligi, 'tumu' | 'ozel'>;
 export const URETIM_AKISI_ARALIK_SAATI: Readonly<Record<UretimAkisiSaatliAraligi, number>> = { '24s': 24, '7g': 7 * 24, '30g': 30 * 24 };
 
+// 5425: satırdaki sürenin ne ölçtüğü. calisma: başlangıçtan bitişe takvim süresi (duraklama düşülmez); ayar: hazırlıkta duruş düşülmüş
+// ayar; duraklama ve bekletme: "Devam" satırında biten aralık. Operasyonun net süresi satırdan toplanmaz, /akis/emirler/:id verir.
+export const URETIM_AKISI_SURE_TURLERI = ['calisma', 'ayar', 'duraklama', 'bekletme', 'katilim'] as const;
+export type UretimAkisiSureTuru = (typeof URETIM_AKISI_SURE_TURLERI)[number];
+
 export const URETIM_AKISI_ARAMA_SINIRI = 100;
 // 4276 (Risk k3, k4, k8): kaynaklar en yeniden geriye parti parti okunur; eşleşen satır sayısı SAYIM_SINIRI'nda kesilir (cevap
 // `toplamSinirli`), istek başına kaynak başına en çok KAYNAK_BUTCESI satır ve SURE_BUTCESI ms okunur (aşılırsa okunan kadarı, `toplamSinirli`).

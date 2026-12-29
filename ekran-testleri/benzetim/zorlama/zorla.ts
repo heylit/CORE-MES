@@ -11,7 +11,7 @@ import type { BozukVeriSonucu } from './bozuk-veri.ts';
 import { BOZMALAR } from './bozmalar.ts';
 import { kayitliDiziler } from './diziler.ts';
 import type { DunyaAdi, KayitliDizi } from './diziler.ts';
-import { OZEL_ADLAR, OZEL_DUNYALAR, dunyaIslemleri, dunyaListesi, dunyalarAc } from './dunyalar.ts';
+import { OZEL_ADLAR, OZEL_DUNYALAR, dunyaIslemleri, dunyaListesi, dunyalarAc, fabrikaEki, uretimFabrikasi } from './dunyalar.ts';
 import type { Dunyalar } from './dunyalar.ts';
 import { havuzda } from './havuz.ts';
 import { hazirlananaKadar } from './hazirlik.ts';
@@ -21,7 +21,7 @@ import { KESINTILER, kesintiKos } from './kesinti.ts';
 import { kopyaVtAc } from './kopya.ts';
 import type { KopyaVt } from './kopya.ts';
 import { bitirilirMi, diziKos, ortamAc } from './kosucu.ts';
-import type { DiziSonucu, Ihlal, Kaynak, Sinanan } from './kosucu.ts';
+import type { DiziSonucu, Ihlal, Kaynak, Ortam, Sinanan } from './kosucu.ts';
 import { TEKRAR_SAYISI, ayniIhlal, dogrula, kucult } from './kucult.ts';
 import { sinananHazirla, parolaOku } from './sinanan.ts';
 import { sinavKos } from './sinav.ts';
@@ -78,11 +78,22 @@ export class Yazici {
 
 interface Calisma { sinanan: Sinanan; dunyalar: Dunyalar; kopya: KopyaVt; y: Yazici; isci: number; tohum: number; surum: string; sonMs: number;
   // Rastgele dizilerde her kuralın bakacak kayıt bulduğu dizi sayısı; alış ve sevk gibi özel fabrikalar da sayılır.
-  bakilan: Map<string, number> }
+  bakilan: Map<string, number>;
+  // Üretim lotu akışı açık fabrikada koşan rastgele diziler ve bunlardan üretim lotu açanlar.
+  acikAkis: { dizi: number; lotlu: number } }
 
-async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim'): Promise<DiziSonucu> {
+async function tekDizi(c: Pick<Calisma, 'dunyalar' | 'kopya'>, ad: string, k: Kaynak, dunya: DunyaAdi = 'uretim', sonunda?: (o: Ortam) => Promise<void>): Promise<DiziSonucu> {
   const o = await ortamAc(await c.dunyalar.al(dunya), c.kopya, ad);
-  try { return await diziKos(o, k); } finally { await o.kapat(); }
+  try {
+    const s = await diziKos(o, k);
+    await sonunda?.(o);
+    return s;
+  } finally { await o.kapat(); }
+}
+// Yalnız yeni tohumlarda: kayıtlı dizi her gece lot açar, sayılsa rastgele dizilerin eski akışta kaldığı görülmezdi.
+async function lotAcaniSay(c: Calisma, o: Ortam): Promise<void> {
+  c.acikAkis.dizi += 1;
+  if ((await o.vt.sorgu('SELECT 1 FROM stok_uretim_lotu_emri LIMIT 1')).length > 0) c.acikAkis.lotlu += 1;
 }
 function bakilaniSay(c: Calisma, s: DiziSonucu): void {
   for (const [no, k] of Object.entries(s.denetlenen)) c.bakilan.set(no, (c.bakilan.get(no) ?? 0) + (k > 0 && !s.susan.includes(no) ? 1 : 0));
@@ -114,8 +125,9 @@ const kayitliDizi = (c: Calisma, l: readonly KayitliDizi[]): Promise<void> => de
 const kesintiler = (c: Calisma): Promise<void> => {
   const isler = Array.from({ length: KESINTI_TOHUMU }, (_, i) => c.tohum + i).flatMap((tohum) => KESINTILER.map((tur) => ({ tohum, tur })));
   return deneyler(c, 'kesinti', isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
-    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, tur: x.tur, tohum }));
-    c.y.deney('kesinti', `${x.tur} tohum ${String(s.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
+    const fabrika = uretimFabrikasi(x.tohum), sinanan = await c.dunyalar.al(fabrika);
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, tur: x.tur, tohum }));
+    c.y.deney('kesinti', `${x.tur} tohum ${String(s.tohum)}${fabrikaEki(fabrika)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
   });
 };
 
@@ -147,8 +159,9 @@ const ozelKaynak = (dunya: OzelDunya, tohum: number): Kaynak => ({ uretici: uret
 const karsiliklar = (c: Calisma): Promise<void> => {
   const isler = Array.from({ length: KARSILIK_TOHUMU }, (_, i) => c.tohum + i).flatMap((tohum) => KARSILASTIRMALAR.map((tur) => ({ tohum, tur })));
   return deneyler(c, 'iki-yol', isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
-    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => karsilikKos({ sinanan: c.sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, tur: x.tur, tohum }));
-    c.y.deney('iki-yol', `${x.tur} tohum ${String(s.tohum)}`, s);
+    const fabrika = uretimFabrikasi(x.tohum), sinanan = await c.dunyalar.al(fabrika);
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => karsilikKos({ sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, tur: x.tur, tohum }));
+    c.y.deney('iki-yol', `${x.tur} tohum ${String(s.tohum)}${fabrikaEki(fabrika)}`, s);
   });
 };
 
@@ -190,15 +203,15 @@ async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly B
     while (Date.now() < uretimSonu) {
       const tohum = c.tohum * 1000 + (n += 1);
       try {
-        const bitir = bitirilirMi(tohum);
-        const s = await tekDizi(c, `yeni_${String(w)}`, { uretici: ureticiAc(tohum), adimSayisi: DIZI_UZUNLUGU, bitir });
+        const bitir = bitirilirMi(tohum), dunya = uretimFabrikasi(tohum);
+        const s = await tekDizi(c, `yeni_${String(w)}`, { uretici: ureticiAc(tohum), adimSayisi: DIZI_UZUNLUGU, bitir }, dunya, dunya === 'acik' ? (o) => lotAcaniSay(c, o) : undefined);
         bakilaniSay(c, s);
         const dizi = s.izler.filter((i) => i.sonuc !== 'ret').map((i) => i.adim);
-        if (s.ihlaller.length === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'gecti', { sureMs: s.sureMs, ileti: `tohum ${String(tohum)}${durulmaNotu(s)}` });
+        if (s.ihlaller.length === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'gecti', { sureMs: s.sureMs, ileti: `tohum ${String(tohum)}${fabrikaEki(dunya)}${durulmaNotu(s)}` });
         for (const ihlal of s.ihlaller) {
           const bilinen = bilinenAcik(ihlal, islemleri(dizi)) !== null;
-          if (bilinen || bulgular.some((b) => b.ihlal.kural === ihlal.kural)) c.y.ihlal('yeni-diziler', `tohum ${String(tohum)}`, ihlal, islemleri(dizi));
-          else bulgular.push({ tohum, ihlal, dizi, bitir, dunya: 'uretim' });
+          if (bilinen || bulgular.some((b) => b.ihlal.kural === ihlal.kural)) c.y.ihlal('yeni-diziler', `tohum ${String(tohum)}${fabrikaEki(dunya)}`, ihlal, islemleri(dizi));
+          else bulgular.push({ tohum, ihlal, dizi, bitir, dunya });
         }
       } catch (hata) {
         c.y.yaz('yeni-diziler', `tohum ${String(tohum)}`, 'denenmedi', { ileti: `koşmadı: ${hata instanceof Error ? hata.message.slice(0, 500) : String(hata)}` });
@@ -207,6 +220,8 @@ async function yeniTohumlar(c: Calisma, sureMs: number, ozelBulgular: readonly B
   }));
   if (n === 0) c.y.yaz('yeni-diziler', 'rastgele dizi', 'denenmedi', { ileti: 'süre doldu, hiç yeni dizi koşmadı' });
   for (const [no, k] of [...c.bakilan].sort()) if (k === 0) c.y.yaz('yeni-diziler', `kural ${no}`, 'denenmedi', { ileti: 'bu gece hiçbir dizide bakacak kayıt bulmadı' });
+  const { dizi: acikDizi, lotlu } = c.acikAkis;
+  if (n > 0) c.y.yaz('yeni-diziler', 'üretim lotu akışı açık fabrika', lotlu > 0 ? 'gecti' : 'denenmedi', { ileti: lotlu > 0 ? `${String(acikDizi)} dizi, üretim lotu açan ${String(lotlu)}` : `${String(acikDizi)} dizinin hiçbiri üretim lotu açmadı` });
   // Kısaltma en sonda: bir bulgu dakikalar alır, önde olursa yeni tohumlara süre kalmaz.
   for (const b of [...bulgular, ...ozelBulgular]) await kisalt(c, b);
   c.y.bitti('yeni-diziler');
@@ -225,7 +240,7 @@ async function kisalt(c: Calisma, b: Bulgu): Promise<void> {
     not = `tohum ${String(b.tohum)}: kısaltılamadı, ${hata instanceof Error ? hata.message.slice(0, 200) : String(hata)}`;
   }
   const kayit: Omit<KayitliDizi, 'ad'> = { tohum: b.tohum, surum: c.surum, kart: null, kural: b.ihlal.kural, yer: b.ihlal.yer, bitir: b.bitir, ayniAnda: false, dunya: b.dunya, sinar: null, dizi };
-  c.y.ihlal(b.dunya === 'uretim' ? 'yeni-diziler' : b.dunya, `tohum ${String(b.tohum)}`, b.ihlal, islemleri(b.dizi), { ileti: `${not}: ${dizi.map((a) => a.islem).join(', ')}`, ek: [c.y.dosya(`dizi-${String(b.tohum)}-${b.ihlal.kural}.json`, kayit)] });
+  c.y.ihlal(b.dunya === 'uretim' || b.dunya === 'acik' ? 'yeni-diziler' : b.dunya, `tohum ${String(b.tohum)}${fabrikaEki(b.dunya)}`, b.ihlal, islemleri(b.dizi), { ileti: `${not}: ${dizi.map((a) => a.islem).join(', ')}`, ek: [c.y.dosya(`dizi-${String(b.tohum)}-${b.ihlal.kural}.json`, kayit)] });
 }
 
 // Sınav listesi her gece kaldığı yerden sürer: süre yetmezse başlangıç gün gün kayar ve listenin tamamı birkaç gecede biter.
@@ -257,9 +272,10 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
   const y = new Yazici(kayit);
   const kopya = await kopyaVtAc();
   try {
-    const sinanan = await sinananHazirla({ kok: KOK, hazir: process.env['TMIV2_PG_DATABASE'] ?? '', parola: parolaOku(), ad: `gece_${kip}` });
-    const dunyalar = dunyalarAc(sinanan, kopya);
-    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs, bakilan: new Map() };
+    const hazir = process.env['TMIV2_PG_DATABASE'] ?? '';
+    const sinanan = await sinananHazirla({ kok: KOK, hazir, parola: parolaOku(), ad: `gece_${kip}` });
+    const dunyalar = dunyalarAc(sinanan, kopya, () => sinananHazirla({ kok: KOK, hazir, parola: parolaOku(), ad: `gece_${kip}_acik`, acikAkis: true }));
+    const c: Calisma = { sinanan, dunyalar, kopya, y, isci, tohum: ayar.tohum, surum, sonMs, bakilan: new Map(), acikAkis: { dizi: 0, lotlu: 0 } };
     try {
       if (kip === 'sinav') await sinav(c);
       else if (kip === 'dizi') {
@@ -267,7 +283,7 @@ async function kos(kip: Kip, arg: string | undefined): Promise<number> {
         const secilen = kayitli.filter((d) => d.ad === arg);
         await (secilen.length > 0 ? kayitliDizi(c, secilen) : deneyler(c, 'eski-hatalar', [Number(arg?.replace(`${ozel ?? ''}-`, ''))], (t) => `tohum ${String(t)}`, async (t) => {
           if (!Number.isSafeInteger(t)) throw new Error(`Ne kayıtlı dizi ne tohum: ${String(arg)}`);
-          const s = await tekDizi(c, 'tek', ozel === undefined ? { uretici: ureticiAc(t), adimSayisi: DIZI_UZUNLUGU, bitir: bitirilirMi(t) } : ozelKaynak(ozel, t), ozel);
+          const s = await tekDizi(c, 'tek', ozel === undefined ? { uretici: ureticiAc(t), adimSayisi: DIZI_UZUNLUGU, bitir: bitirilirMi(t) } : ozelKaynak(ozel, t), ozel ?? uretimFabrikasi(t));
           y.deney('eski-hatalar', `tohum ${String(t)}`, { ...s, denenmedi: null, iz: s.izler.map((i) => JSON.stringify(i)) }, islemleri(s.izler.filter((i) => i.sonuc === 'kabul').map((i) => i.adim)));
         }));
       } else {

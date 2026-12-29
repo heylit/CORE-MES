@@ -381,7 +381,7 @@ describe('fason gidiş düzeltmesi (gerçek PostgreSQL)', () => {
     assert.equal(await tersSayisi(gidis), 0);
   });
 
-  test('tamamı düzeltilince kaynağında muayene görevi "parça gitmedi" notuyla tazelenir; iş emri ve muayene adımının durumu değişmez', async () => {
+  test('tamamı düzeltilince kaynağında muayene görevi "parça gitmedi" notuyla tazelenir; operasyon başlamamış olur, yeniden gönderilince eskisi gibi sürer', async () => {
     const firmaId = await firmaKur(false);
     const e = await fasonluEmir(firmaId, true);
     const gidis = await gonder(e, 6);
@@ -391,11 +391,15 @@ describe('fason gidiş düzeltmesi (gerçek PostgreSQL)', () => {
     const durumlar = () => o().sahip.sorgu<{ id: number; durum: string }>('SELECT id, durum FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id]);
     const once = await durumlar();
     assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 2 })).durum, 200);
+    assert.deepEqual(await durumlar(), once, 'kısmi düzeltmede adım durumları değişmez');
     assert.match((await gorev())[0]!.metin, /6 adet firmaya gitti/, 'kısmi düzeltmede görev değişmez');
     assert.equal((await duzelt('mudur', e, gidis, { dogruAdet: 0 })).durum, 200);
     const son = await gorev();
     assert.deepEqual([son.length, son[0]!.metin, son[0]!.yapildi], [1, 'Parça gitmedi: gidiş düzeltildi, firmada bu adımın parçası yok.', null]);
-    assert.deepEqual(await durumlar(), once, 'adım durumları değişmez');
+    assert.deepEqual(await durumlar(), once.map((d) => (d.id === e.fasonIsEmriId ? { ...d, durum: 'bekliyor' } : d)));
+    await gonder(e, 6);
+    assert.deepEqual(await durumlar(), once);
+    assert.match((await gorev()).at(-1)!.metin, /6 adet firmaya gitti/);
   });
 
   test('Risk k2: düzeltme ve depo çıkışı aynı anda: firmadaki parça net adede eşit, çıkmış kalemin adedi değişmez', async () => {

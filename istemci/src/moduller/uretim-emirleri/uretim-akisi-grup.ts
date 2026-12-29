@@ -10,8 +10,17 @@ export const emirAnahtari = (s: UretimAkisiSatiri): string => s.emir?.no ?? EMIR
 export const operasyonAnahtari = (s: UretimAkisiSatiri): string => (s.adim === null ? EMIR_KAYDI : `OP ${String(s.adim.opNo)} ${s.adim.ad}`);
 export const grupYolu = (s: UretimAkisiSatiri): readonly string[] => [emirAnahtari(s), operasyonAnahtari(s)];
 
-// Yalnız yazılmış adetler toplanır: reddedilen, bekleyen, eşlenemeyen ve geri alınan satırın adedi üretime girmemiştir.
-const sayilir = (s: UretimAkisiSatiri): boolean => s.sonuc === 'yazildi' || s.sonuc === 'engel_asildi';
+// Yalnız yazılmış adetler toplanır: reddedilen, bekleyen, eşlenemeyen satırın ve geri alınan bitişin adedi üretime girmemiştir. Nötrlenen
+// sayım toplanır: eksi adetli ters kaydı ayrı satırdır, ikisi birbirini götürür.
+export const sayilir = (s: UretimAkisiSatiri): boolean =>
+  s.sonuc === 'yazildi' || s.sonuc === 'engel_asildi' || (s.sonuc === 'geri_alindi' && s.asama === 'uretim' && s.bitis === null);
+
+// Bitirme satırının sağlamı operasyonun sayımlarının toplamıdır, onlarla bir daha toplanmaz. Sayımı olmayan operasyonda tek adet odur.
+export function saglamToplami(satirlar: readonly UretimAkisiSatiri[]): number {
+  const sayimli = new Set(satirlar.filter((s) => s.bitis === null && s.saglam !== null).map(operasyonKimligi));
+  return satirlar.reduce((t, s) => t + (s.bitis !== null && sayimli.has(operasyonKimligi(s)) ? 0 : s.saglam ?? 0), 0);
+}
+const operasyonKimligi = (s: UretimAkisiSatiri): string => `${emirAnahtari(s)}/${String(s.adim?.id ?? '')}`;
 
 // Emirler emir numarasına, operasyonlar operasyon sırasına göre; emirsiz satırlar sonda; grup içinde gelen sıra (yeniden eskiye) korunur.
 export function emreGoreSirala(satirlar: readonly UretimAkisiSatiri[]): UretimAkisiSatiri[] {
@@ -36,10 +45,10 @@ export function grupToplami(satirlar: readonly UretimAkisiSatiri[], yol: readonl
   const grupta = satirlar.filter((s) => emirAnahtari(s) === yol[0] && (yol.length < 2 || operasyonAnahtari(s) === yol[1]));
   const icinde = grupta.filter(sayilir);
   const kayit = grupta.length;
-  const topla = (l: readonly UretimAkisiSatiri[], k: 'saglam' | 'hurda') => l.reduce((t, s) => t + (s[k] ?? 0), 0);
-  const hurda = topla(icinde, 'hurda');
-  if (yol.length >= 2) return { saglam: topla(icinde, 'saglam'), hurda, biten: null, kayit };
+  const saglam = saglamToplami(icinde);
+  const hurda = icinde.reduce((t, s) => t + (s.hurda ?? 0), 0);
+  if (yol.length >= 2) return { saglam, hurda, biten: null, kayit };
   const ops = icinde.filter((s) => s.adim !== null && s.saglam !== null).map((s) => s.adim!.opNo);
   const son = ops.length === 0 ? null : Math.max(...ops);
-  return { saglam: topla(icinde, 'saglam'), hurda, biten: son === null ? null : topla(icinde.filter((s) => s.adim?.opNo === son), 'saglam'), kayit };
+  return { saglam, hurda, biten: son === null ? null : saglamToplami(icinde.filter((s) => s.adim?.opNo === son)), kayit };
 }

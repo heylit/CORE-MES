@@ -8,7 +8,8 @@ import type { KuralBaglami } from '../kurallar/index.ts';
 import type { MalzemeYetkisi } from '../yetki.ts';
 import type { KartKaydi, Kisi, OnayBilgisi } from '../tipler.ts';
 import { kimlikOf } from './liste.ts';
-import { farkAlanAdi, farkDegeri } from './talep-fark.ts';
+import { SahipDegeri } from '../ortak/musteri-mali.tsx';
+import { farkAlanAdi, farkDegeri, SAHIP_YOLU } from './talep-fark.ts';
 
 export type OnayIslemi = 'onayla' | 'reddet' | 'gonder' | 'pasif' | 'aktif' | 'geri';
 export type TalepIslemi = 'onayla' | 'reddet' | 'geri';
@@ -104,6 +105,7 @@ export function TalepPaneli({ x, yetki, b, mesgul, islem }: {
   const t = x.talep!;
   const ben = t.by !== undefined && t.by !== null && t.by === b.kisi.id;
   const yetkili = K.talepYetkili(x, b);
+  const deger = (yol: string, v: string) => (yol === SAHIP_YOLU ? <SahipDegeri deger={v} /> : farkDegeri(yol, v));
   const farklar = (t.farklar ?? []).slice(0, 30) as { f: string; a: string; b: string }[];
   return (
     <section className="tc-mk-talep" aria-label="Değişiklik talebi">
@@ -117,7 +119,7 @@ export function TalepPaneli({ x, yetki, b, mesgul, islem }: {
           <tbody>
             {farklar.map((f, i) => (
               <tr key={i}>
-                <td title={f.f}>{farkAlanAdi(f.f, x, b)}</td><td className="tc-mk-soluk">{farkDegeri(f.f, f.a)}</td><td><b>{farkDegeri(f.f, f.b)}</b></td>
+                <td title={f.f}>{farkAlanAdi(f.f, x, b)}</td><td className="tc-mk-soluk">{deger(f.f, f.a)}</td><td><b>{deger(f.f, f.b)}</b></td>
               </tr>
             ))}
           </tbody>

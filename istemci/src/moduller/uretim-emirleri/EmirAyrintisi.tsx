@@ -35,6 +35,7 @@ import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
+import { UretimAkisi } from './UretimAkisi.tsx';
 import { EmriKapat } from './EmriKapat.tsx';
 import { ParcaKalmadiSeridi } from './ParcaKalmadi.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
@@ -262,8 +263,10 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   // stok okuması açmaz). MRP fişi plan okumasıyla (M1).
   const fislerGorur = stokOkur(islemler);
   const mrpGorur = islemler.includes('plan.planlama-oku');
+  // 5425: kayıt listesinin okuma yetkisi emir ayrıntısından dardır; yalnız terminal yetkisi olan kişiye bu sayfanın kendi defteri kalır.
+  const kayitListesiOkur = ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
   // 4293: son durum notu Adım Durumu okumasıyla görünür, Adım Durumu yazımıyla yazılır (sunucudaki uçla aynı koşul).
-  const sonDurum = { gorur: [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu' as const].some((i) => islemler.includes(i)), yazar: islemler.includes('uretim-emirleri.adim-durumu-yaz') };
+  const sonDurum = { gorur: kayitListesiOkur || islemler.includes('sayfa.adim-durumu'), yazar: islemler.includes('uretim-emirleri.adim-durumu-yaz') };
   const ayrinti = useQuery({
     queryKey: anahtarlar.ayrinti(emirId),
     queryFn: () => api.get<EmirAyrintiCevabi>(`/uretim-emirleri/${emirId}`),
@@ -484,8 +487,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 )}
                 {yoneten !== null && <YonetimKayitlari emirId={emir.id} />}
                 {yoneten !== null && <DevreyeKayitlari emirId={emir.id} />}
-                <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
-                  satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />
+                {kayitListesiOkur ? <UretimAkisi ara="" emir={{ id: emir.id, no: emir.emirNo }} />
+                  : <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
+                    satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />}
               </>
             )}
           </div>

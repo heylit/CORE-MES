@@ -14,7 +14,7 @@ import type { FasonDevriHam, FasonDevriOlayiHam } from '../sorgular.ts';
 import { sevkiyatAlanlari } from './depo.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { satirinAcikEtiketleri } from './etiket-payi.ts';
-import { type FasonIsi, fasonIsi, type Kaynak, kaynaklariOku } from './fason-tasima.ts';
+import { type Durus, type FasonIsi, fasonIsi, type Kaynak, kaynaklariOku } from './fason-tasima.ts';
 import { belgeNo, korumali } from './ortak.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
 import { kapsamOku, teslimOku } from './teslim.ts';
@@ -55,10 +55,10 @@ const lotToplami = (k: Kaynak): bigint => k.lotlar.reduce((t, l) => t + l.miktar
 const kaynakMiktari = (k: Kaynak): bigint => (k.hepsi ? lotToplami(k) : adetMiktari(BigInt(k.kalan) * 1000n, k.birim));
 export interface FasonYeri extends Kaynak { devirler: AcikDevir[]; birakilabilir: number }
 // Adımın parçasının durduğu yerler: bırakılmış, bırakılmamış ve alandaki.
-export async function fasonYerleri(db: Db, f: FasonIsi, izlenen: readonly AcikDevir[]): Promise<{ yerler: FasonYeri[]; alanda: number }> {
-  const { kaynaklar, alanda } = await kaynaklariOku(db, f);
+export async function fasonYerleri(db: Db, f: FasonIsi, izlenen: readonly AcikDevir[]): Promise<{ yerler: FasonYeri[]; alanda: number; gidecek: number }> {
+  const { kaynaklar, alanda, gidecek } = await kaynaklariOku(db, f);
   return {
-    alanda,
+    alanda, gidecek,
     yerler: kaynaklar.map((k) => { const devirler = yerdekiler(k, f.isEmriId, izlenen); return { ...k, devirler, birakilabilir: Math.max(0, k.kalan - adedi(topla(devirler), k.birim)) }; }),
   };
 }
@@ -244,11 +244,11 @@ function payAl(paylar: readonly Pay[], miktar: bigint): Pay[] {
   }
   return sonuc;
 }
-const paylarToplami = (l: readonly Pay[]): bigint => l.reduce((t, p) => t + p.miktar, 0n);
+const paylarToplami = (l: readonly Pick<Pay, 'miktar'>[]): bigint => l.reduce((t, p) => t + p.miktar, 0n);
 const adedinMiktari = (adet: number, birim: string): bigint => adetMiktari(BigInt(adet) * 1000n, birim);
 
 // İşin satırdaki parçası, en çok: görülen payına, kararı bekleyen ya da reddedilen parça da eklenir; serbest kalınca yine işindir.
-async function isinPayi(db: Db, yer: FasonYeri, partiId: number | null): Promise<bigint> {
+async function isinPayi(db: Db, yer: Pick<Durus, 'konumId' | 'malzemeId' | 'statuId' | 'lotlar'>, partiId: number | null): Promise<bigint> {
   const kararli = (await sorgular.konumBakiyeleri(db, yer.konumId)).filter((b) => b.malzemeId === yer.malzemeId && b.statuId === yer.statuId && b.partiId === partiId && !planaSayilirMi(b.kaliteDurumu));
   return yer.lotlar.filter((l) => l.partiId === partiId).reduce((t, l) => t + l.miktar, 0n) + kararli.reduce((t, b) => t + binde(b.miktar), 0n);
 }
@@ -369,7 +369,7 @@ const birlestir = (paylar: readonly Pay[]): Pay[] => {
   }
   return sonuc;
 };
-async function alindiYaz(db: Db, k: Kullanici, devirler: readonly { id: number; partiId: number | null; acik: bigint }[], alinanlar: readonly Pay[], lotTeslimi: ReadonlyMap<number | null, number>, g: { kimlik: string; elle: boolean; eksikNedeni: string | null }): Promise<void> {
+export async function alindiYaz(db: Db, k: Pick<Kullanici, 'id'>, devirler: readonly { id: number; partiId: number | null; acik: bigint }[], alinanlar: readonly Pick<Pay, 'partiId' | 'miktar'>[], lotTeslimi: ReadonlyMap<number | null, number>, g: { kimlik: string; elle: boolean; eksikNedeni: string | null }): Promise<void> {
   for (const partiId of new Set(devirler.map((d) => d.partiId))) {
     const buradaki = devirler.filter((d) => d.partiId === partiId);
     const dagilim = new Map(devirlereDagit(buradaki, paylarToplami(alinanlar.filter((p) => p.partiId === partiId))).map((x) => [x.devir.id, x.miktar]));

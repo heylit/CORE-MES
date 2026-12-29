@@ -3,7 +3,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, kaliteSirasi, oncelikliSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { istemeyenUstler, paylaraBol } from './kol-emri.ts';
+import { emirAilesi, istemeyenUstler, paylaraBol } from './kol-emri.ts';
 import { kaynakPaylari } from './rezerv-emri.ts';
 import { adimParcasininEmirleri, emrinAlabilecekleri, type AlinabilirPay } from './uretim.ts';
 
@@ -11,6 +11,8 @@ import { adimParcasininEmirleri, emrinAlabilecekleri, type AlinabilirPay } from 
 // da firmada başka emirle yan yana durabilir; satın alma lotunda emri partiden okunmaz.
 // yalnizKendi (5051): onaylı fazla gönderimde parça, üst işin (ve orada payı duran kardeş partinin) payından alınmaz.
 export interface FasonAdimi { uretimEmriId: number; isEmriId: number; yalnizKendi?: true }
+// aileLotu: firmada, bölünen işin öteki emirlerinin lotu da okunur; onların adıyla duran pay yine düşülür.
+interface FasonParcasi { malzemeId: number; statuId: number | null; emirPartisi: boolean; aileLotu?: true }
 interface Satir { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay: string }
 
 // Firmaya giriş ve çıkış hep emriyle yazılır: satırdan öteki emirlerin orada duranı düşülür. Emirsiz taşınan (elle düzeltme) alınabilir; öteki
@@ -43,10 +45,10 @@ const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_be
 // bölme, 4719); firmada emrin orada duranı. Başka emrin partisi hiç girmez. İstasyonda önce bütün satırlardaki kendi payı alınsın diye (4980)
 // `istenen` verilince o kadarı sırasıyla ayrılır, satırların kalanı arkadan gelir.
 export async function fasonYariSatirlari(
-  db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI, istenen = 0n,
+  db: Db, konumId: number, p: FasonParcasi, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI, istenen = 0n,
 ): Promise<Satir[]> {
-  const emirler = await fasonPartiEmirleri(db, a);
   const firmada = await sorgular.firmaYeriMi(db, konumId);
+  const emirler = [...await fasonPartiEmirleri(db, a), ...(firmada && p.aileLotu === true ? (await emirAilesi(db, [a.uretimEmriId])).uyeler : [])];
   const bakiyeler = await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler);
   const emrinLotu = (b: { partiEmriId: number | null }): boolean => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId));
   // 5228: bölünen işin parçası sonraki adımlarda da üst işin lotundadır; firmada kolun kendi adıyla duranının lotu da okunur, pay aşağıda sınırlanır.
@@ -94,7 +96,7 @@ export async function fasonYariSatirlari(
 // Emrin firmada duran parçası, kalitesine bakılmadan: firmanın bütün konumları (yolda, fason) birlikte, en iyi kalite önce. Konum başına
 // sıralansaydı ilk konumdaki red, ikincideki serbestten önce çıkardı.
 export async function firmadakiYariSatirlari(
-  db: Db, konumlar: readonly number[], p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi,
+  db: Db, konumlar: readonly number[], p: FasonParcasi, a: FasonAdimi,
 ): Promise<(Satir & { konumId: number })[]> {
   const l: (Satir & { konumId: number })[] = [];
   for (const konumId of konumlar) l.push(...(await fasonYariSatirlari(db, konumId, p, a, BUTUN_KALITELER)).map((b) => ({ ...b, konumId })));

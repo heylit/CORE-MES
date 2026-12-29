@@ -305,6 +305,8 @@ export const uclar = [
     yetki: ARKON_SAYFASI,
     sorgu: iletiSorgusu,
     cevap: iletilerCevabi,
+    // Tek görüntüyle okunursa görüntüden sonra kesinleşen iletinin kilidi kalkmış, satırı görünmez olur ve ileti kaçar (bekleyenIleti).
+    txDisi: true,
     isle: ({ db, kullanici, sorgu }) => servis.iletiler(db, kullanici, sorgu.son, sorgu.kaynak),
   }),
   uc({

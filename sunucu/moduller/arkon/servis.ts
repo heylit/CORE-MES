@@ -3220,12 +3220,15 @@ const PLAN_DEGISTI_ILETISI = { type: '$db', store: 'pkgs', id: '', plan: true } 
 export async function iletiler(db: Db, kullanici: Kullanici, son: number | undefined, kaynak: string | undefined): Promise<IletilerCevabi> {
   const giris = await yoklamaDenetimi(db, kullanici);
   const aralik = await sorgular.iletiAraligi(db);
-  const tavan = iletiBasi(aralik);
+  const bas = iletiBasi(aralik);
   const plan = await planDegistiMi(db, kaynak);
   const ek = plan ? [PLAN_DEGISTI_ILETISI] : [];
   // İlk okumada geçmiş iletiler verilmez: cihaz bundan sonrasını dinler.
-  if (son === undefined || son > tavan) return { son: tavan, iletiler: [] };
-  if (iletiKacirildi(son, aralik)) return { son: tavan, iletiler: [ILETI_YENIDEN_YUKLE] };
+  if (son === undefined || son > bas) return { son: bas, iletiler: [] };
+  if (iletiKacirildi(son, aralik)) return { son: bas, iletiler: [ILETI_YENIDEN_YUKLE] };
+  // İmleç yoldaki iletiyi geçmez: önce kimlik alıp sonra kesinleşen ileti bir sonraki okumada verilir.
+  const bekleyen = son < bas ? await sorgular.bekleyenIleti(db, son, bas) : null;
+  const tavan = bekleyen === null ? bas : bekleyen - 1;
   const satirlar = await sorgular.iletiler(db, son, tavan, kaynak ?? null);
   if (satirlar.length === 0) return { son: tavan, iletiler: ek };
   const yarim = satirlar.length === sorgular.AZAMI_ILETI;

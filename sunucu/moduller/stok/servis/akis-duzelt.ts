@@ -23,7 +23,7 @@ import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
 // 4500 D3: üretim akışından stok hareketi ve yoldaki teslim düzeltmesi. Hiçbir kayıt silinmez: eski hareket ters çevrilir (tersCevir,
 // geri_alinan_id tekil: eş zamanlı ikinci düzeltme 409), doğrusu aynı malzeme, parti, statü, kalite, emir ve adımla aynı işlemde yazılır
 // (U1, U2). Teslimin taşıması yeniden teslim olarak (bırakılmış) yazılır: emir ve parti bağı teslimde kalır (4401 D3 ile aynı yol).
-export const AKIS_DUZELT_AKISTA_DEGIL = 'Bu hareket üretim akışında görünmüyor; Stok Merkezi\'nden düzeltin.';
+export const AKIS_DUZELT_AKISTA_DEGIL = 'Bu hareket üretim emirlerinin Kayıtlar sayfasında görünmüyor; Stok Merkezi\'nden düzeltin.';
 export const AKIS_DUZELT_EYLEM_YOK = 'Bu satırda bu düzeltme yapılamaz.';
 export const AKIS_DUZELT_AYNI_YER = 'Zaten bu yerde.';
 export const AKIS_DUZELT_CIKTIGI_YER = 'Bu yer taşımanın öteki ucu; Geri al yeter.';

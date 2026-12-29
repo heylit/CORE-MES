@@ -21,6 +21,7 @@ import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 import { hataMetni, kaliteAdi, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { kaliteGovdesi, teslimeUygun } from './sepet-kalitesi.ts';
 import { useKartBildirimi } from './kart-bildirimi.tsx';
@@ -111,7 +112,7 @@ function ListeAcPenceresi({ istekler, kapat }: { istekler: MalzemeIstegi[]; kapa
       alt={<Dugme tur="birincil" disabled={!ad.trim() || !hedefHazir(hedef)} yukleniyor={komut.isPending} onClick={() => komut.mutate({ ad, istekIdler: istekler.map((i) => i.id), hedef: hedefGovdesi(hedef) })}>Listeyi aç</Dugme>}>
       <div className="tc-stok-form">
         <ul className="tc-stok-satirlar">
-          {istekler.map((i) => <li key={i.id}><strong className="tc-stok-mono">{i.no}</strong><span className="tc-stok-not">{i.malzemeAd ?? `Kart ${i.malzemeId}`} · {miktarMetni(i.miktar)} · {i.istasyonAd ?? i.kisiAd ?? '—'}</span></li>)}
+          {istekler.map((i) => <li key={i.id}><strong className="tc-stok-mono">{i.no}</strong><span className="tc-stok-not">{i.malzemeAd ?? `Kart ${i.malzemeId}`} · {miktarMetni(i.miktar)} · {i.istasyonAd ?? i.kisiAd ?? '—'}</span> <MusteriMali malzemeId={i.malzemeId} /></li>)}
         </ul>
         <Girdi etiket="Liste adı" value={ad} onChange={(e) => setAd(e.target.value)} required />
         <HedefSecimi deger={hedef} degistir={setHedef} sevkOlur={false} />
@@ -506,7 +507,7 @@ function SiradakiAdim({ id, t, gecmis, ustKomut }: { id: number; t: ToplamaAyrin
       <div className="tc-stok-form">
         <div className="tc-stok-adim">
           <strong className="tc-stok-adim-konum tc-stok-mono">{sira.konumKod}</strong>
-          <div><strong>{sira.malzemeAd ?? `Kart ${sira.malzemeId}`}</strong><p className="tc-stok-not">{sira.partiEtiketi ?? 'Parti bilinmiyor'}</p></div>
+          <div><strong>{sira.malzemeAd ?? `Kart ${sira.malzemeId}`}</strong> <MusteriMali malzemeId={sira.malzemeId} /><p className="tc-stok-not">{sira.partiEtiketi ?? 'Parti bilinmiyor'}</p></div>
           <strong className="tc-stok-buyuk-miktar">{miktarMetni(sira.miktar)}</strong>
         </div>
         <p className="tc-stok-bilgi" role="status" aria-label="Okutma denetimi"><DenetimRozeti ad="Göz" d={denetim.goz} /><DenetimRozeti ad="Lot" d={denetim.lot} /></p>

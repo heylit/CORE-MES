@@ -16,7 +16,7 @@ export function parolaOku(dosya: string = HESAP_DOSYASI): string {
 }
 
 // Fabrika sınanan sürümün kendi uçlarıyla, o sürümün göçüyle kurulmuş örnek veritabanının kopyasına bir kez kurulur.
-export async function sinananHazirla(a: { kok: string; hazir: string; parola: string; ad: string; env?: Ortamlar }): Promise<Sinanan & { birak(): Promise<void> }> {
+export async function sinananHazirla(a: { kok: string; hazir: string; parola: string; ad: string; env?: Ortamlar; acikAkis?: true }): Promise<Sinanan & { birak(): Promise<void> }> {
   const env = a.env ?? process.env;
   const kopya: KopyaVt = await kopyaVtAc(env);
   try {
@@ -24,7 +24,7 @@ export async function sinananHazirla(a: { kok: string; hazir: string; parola: st
     const sunucu = await sunucuAc({ kok: a.kok, veritabani: dunya, env });
     const istemci = istemciAc(sunucu.adres, a.parola);
     try {
-      await dunyaKur(istemci);
+      await dunyaKur(istemci, a);
     } finally {
       istemci.kapat();
       await sunucu.kapat();

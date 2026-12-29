@@ -684,4 +684,31 @@ describe('5427 Hatalı, kalite bekliyor', () => {
     await kapandi();
     expect(yazilan(i)).toEqual([]);
   });
+
+  const fasonSepeti = () => [s({ sonraki: null, sonrakiYok: 'fason', sonrakiAdim: { opNo: 30, ad: 'Kaplama', fason: { isEmriId: 70, cikisAlani: true, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }] } } })];
+  const tasima: Yollar = { 'GET /stok/fason-adimlari/70/tasima': () => json(200, {
+    isEmriId: 70, uretimEmriId: 1, birakmalar: [], teslimAlir: false, emirNo: 'ORN-UE-1', opNo: 30, adim: 'Kaplama', firmaAd: null, alanda: 0, alanlar: [{ konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' }],
+    kaynaklar: [{ konumId: 23, istasyonId: 3, ad: 'Freze 3', malzemeId: 9, statuId: 2, dallar: [], kalan: 12, birakilabilir: 12, alinir: true }] }) };
+  for (const once of ['fason', 'hatali'] as const) it(`${once} penceresi açıkken görev ve okutma yeni pencere açmaz, kapat kapatır`, async () => {
+    hatalilar = [h(5)]; gelenler = [t(1)]; sepet = fasonSepeti(); isler = [is([m({ yolda: '15.000' })])];
+    const i = await kur({ ...teslimUclari(), ...tasima });
+    await screen.findByRole('region', { name: BOLUM });
+    const g = ekran!.siradaki;
+    const e = g.hal === 'var' ? g.isler[0]!.eylem : null;
+    expect(e).not.toBeNull();
+    if (once === 'fason') bas(/^Çıkış alanına bırak/, 'Teslim et'); else bas(/^Kaliteye teslim et/, 'Diğer');
+    await waitFor(() => { expect(ekran!.acik).toBe(true); });
+    await waitFor(() => { expect(screen.getAllByRole('dialog')).toHaveLength(1); });
+    act(() => { ekran!.yap(e!); });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await act(async () => { expect(await ekran!.okut('TS:1')).toMatchObject({ hal: 'once-malzeme' }); });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(ekran!.digerSayisi).toBe(1);
+    act(() => { ekran!.kapat(); });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(ekran!.acik).toBe(false);
+    expect(yazilan(i)).toEqual([]);
+    act(() => { ekran!.yap(e!); });
+    await screen.findAllByRole('dialog');
+  });
 });

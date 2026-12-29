@@ -136,12 +136,13 @@ export const baskaKarariBeklerIletisi = (adet: number, opNolari: readonly number
 
 // Sayılanın önceki adımda karar bekleyen ve reddedilmiş parçadan çıkan kadarı, binde.
 export interface GirdiKusuru { bekleyen: bigint; red: bigint }
-// Sayana; adet: sayılan (binde).
-export function oncekiKararIletileri(adet: bigint, kusur: GirdiKusuru): string[] {
-  const red = enAzi(adet, kusur.red), bekleyen = enAzi(adet - red, kusur.bekleyen);
+// Sayana; adet: sayılan (binde). kirmizidan: reddedilmediği hâlde reddedilmiş bir parçanın ham maddesinden sayılan.
+export function oncekiKararIletileri(adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): string[] {
+  const red = enAzi(adet, kusur.red), hamdan = enAzi(adet - red, kirmizidan), bekleyen = enAzi(adet - red - hamdan, kusur.bekleyen);
   return [
     ...varsa(Number(bekleyen) / 1000, (n) => `${n} önceki adımın kararını bekliyor.`),
     ...varsa(Number(red) / 1000, (n) => `${n} önceki adımda reddedildi, kırmızı girdi.`),
+    ...varsa(Number(hamdan) / 1000, (n) => `${n} reddedilmiş parçanın ham maddesinden sayıldı, kırmızı girdi.`),
   ];
 }
 
@@ -221,7 +222,8 @@ export const halUzakligi = (aranan: KaliteDurumu, yazilan: KaliteDurumu): number
 
 // Önceki adıma dönen parçaların oradaki bugünkü hâli, adetle. miktar: hepsinin miktarı. gec: beklerken ilerlemiş parça, o ilerideyken verilmiş kararla
 // bugün serbest, kırmızı olabilir mi. Malzemesinin kararını da bekliyor olabilecek parça serbest sayılmaz.
-export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
+// ham (5487): dönen, parçanın ham maddesidir; hangi kaliteyle çıkmış olursa olsun reddedilmişinki kırmızı döner.
+export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly ham?: true; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
 interface KaliteMiktari { kalite: KaliteDurumu; miktar: bigint }
 export interface DonenCikis<T> { cikis: T; miktar: bigint; paylar: KaliteMiktari[] }
 const donenAdet = (h: DonenHaller): number => h.serbest + h.bekleyen + h.red;
@@ -255,6 +257,18 @@ export function beklerDonenler(miktar: bigint, haller: DonenHaller): (yazilan: r
     });
   };
 }
+// Ham maddesi dönen kırmızı parçanın (5487) kaliteleri: reddi önündeki stoksuz adımda sayımdan önce verildiyse sağlam ham maddeden doğrudan kırmızı
+// çevrilmiştir; hesabın reddedilmiş dediği kadarı kırmızı döner.
+export function kirmiziDonenler(miktar: bigint, haller: DonenHaller): (yazilan: readonly KaliteMiktari[]) => KaliteMiktari[] {
+  const kirinti = donenKirintisi(miktar, haller);
+  let kalan = haller.ham === true ? donenMiktari(miktar, haller).red : 0n;
+  return (yazilan) => yazilan.flatMap((x) => {
+    if (x.kalite === 'red' || kalan <= 0n) return [x];
+    const red = kalan + kirinti >= x.miktar ? x.miktar : kalan;
+    kalan -= enAzi(kalan, red);
+    return [{ kalite: 'red' as const, miktar: red }, { ...x, miktar: x.miktar - red }].filter((y) => y.miktar > 0n);
+  });
+}
 // Serbest döneceği bilinen miktar düşülünce kalan; önce serbest yazılmış olandan düşer.
 export function serbestiAyir(yazilan: readonly KaliteMiktari[], serbest: bigint): KaliteMiktari[] {
   let kalan = serbest;
@@ -276,7 +290,7 @@ export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: str
     for (const yazilan of HAL_SIRASI[h]) for (const x of sonuc) {
       const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(hedef[h], x.kalan) : 0n;
       if (m <= 0n) continue;
-      const kararli = yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h];
+      const kararli = (haller.ham === true && h === 'red') || (yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h]);
       const kalite = kararli ? h : x.cikis.kaliteDurumu, ayni = x.paylar.find((p) => p.kalite === kalite);
       if (ayni === undefined) x.paylar.push({ kalite, miktar: m }); else ayni.miktar += m;
       x.miktar += m;

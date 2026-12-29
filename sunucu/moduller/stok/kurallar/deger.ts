@@ -183,3 +183,13 @@ export function alisFiyatlari(olaylar: readonly AlisOlayi[], kesimler: readonly 
   }
   return sonuc;
 }
+
+// ---- Müşterinin malı (5459) ----------------------------------------------------------------------------------------------------
+// Malın işe uyduğunu `sahibininIsiMi` söyler (üretim emirleri; açılış uyarısı da onu kullanır).
+// Müşterinin adı yazılmaz: iletiyi firma okuma yetkisi olmayan operatör de görür. Kimin malzemesi olduğu kartta yazar.
+export const musteriMaliIletisi = (kod: string, emirNo: string, musteriSayisi: number): string => `${kod} müşterinin gönderdiği malzeme; ${
+  musteriSayisi === 0 ? `${emirNo} işinin müşterisi yok` : musteriSayisi > 1 ? `${emirNo} birden çok müşteriye gidiyor` : `${emirNo} başka müşterinin işi`}. Kimin malzemesi olduğu malzeme kartında yazar.`;
+export const musteriFazlasiIletisi = (emirNo: string, fazla: string, kodlar: readonly string[]): string =>
+  `${emirNo}: siparişten fazla çıkan ${fazla} adet müşterinin gönderdiği malzemeden yapıldı (${kodlar.join(', ')}). Başkasına satmadan önce müşteriye sorun.`;
+export const SIPARIS_BASKA_MUSTERI = (kod: string): string => `${kod} başka müşterinin malzemesi; bu siparişle sevk edilmez. Kimin malzemesi olduğu malzeme kartında yazar.`;
+export const MUSTERI_MALI_SEVK = (kod: string): string => `${kod} müşterinin gönderdiği malzeme; elle sevk edilmez. Geri gönderiyorsanız çıkış nedeninde "Müşteriye iade" seçin.`;

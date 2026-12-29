@@ -433,6 +433,67 @@ describe('4770 D2 doğru toplamı yazma', () => {
       { isEmriId: 20, giden: { eski: 40, yeni: 30 }, saglam: { eski: 10, yeni: 25 }, siparisSatirId: 6, hedefKonumId: 9 }]);
   });
 
+  it('5464: fason dönüşünün düşülmemiş malzemesi pencerede sorulur; her malzemenin cevabı durur, hazır seçim yoktur, cevaplar kayıtla gider', async () => {
+    const malzeme = (malzemeId: number) => ({
+      malzemeId, kod: `ORN-HM-${String(malzemeId)}`, ad: null, birim: 'kg', gereken: '35.0000', eksik: '0.0000',
+      satirlar: [{ konumId: 3, konum: `ORN-A${String(malzemeId)}`, partiId: null, parti: null, kaliteDurumu: 'serbest', miktar: '35.0000' }],
+    });
+    const istekler = sunucuKur(FASONCU, { ...SECENEKLER, [UC]: () => json(200, cevap([fasonEmri()])), [KAYDET]: () => json(200, { yazilan: 1, uyarilar: [] }), [KONTROL]: (g) => {
+      const verilen = (g as { operasyonlar: { malzemeler?: { malzemeId: number }[] }[] }).operasyonlar[0]!.malzemeler ?? [];
+      const sorulan = [1, 2].filter((m) => !verilen.some((v) => v.malzemeId === m));
+      return sorulan.length === 0 ? json(200, sonuc())
+        : json(400, { kod: 'DOGRULAMA', mesaj: 'OP 20: ORN malzeme sorusu.', alan: 'malzemeler', ayrinti: { secim: { tur: 'malzeme', isEmriId: 20, kalem: { satir: 0, isEmriId: 20, emirNo: 'ORN-UE-1', opNo: 20, adet: 15, malzemeler: sorulan.map(malzeme) } } } });
+    } });
+    acEkran(<UretimGirisi ara="" />);
+    await yaz(FASON('dönen'), '25');
+    const p = await kontrolEt();
+    expect(await p.findByText('OP 20: ORN malzeme sorusu.')).toBeTruthy();
+    const isaretli = () => p.getAllByRole<HTMLInputElement>('radio').map((r) => r.checked);
+    const grup = (no: number) => within(p.getByRole('group', { name: `ORN-HM-${String(no)}, 35 kg` }));
+    expect([isaretli(), p.queryByText('Bu hâliyle kaydedilemez'), p.getByRole<HTMLButtonElement>('button', { name: 'Hepsini kaydet' }).disabled]).toEqual([[false, false, false, false], null, true]);
+    const alt = () => p.getByRole('button', { name: 'Hepsini kaydet' }).closest('footer')!.textContent;
+    expect(alt()).toContain('Kaydetmek için 2 malzemede seçim yapın.');
+    fireEvent.click(grup(2).getByRole('radio', { name: /Zaten düşülmüş/ }));
+    await waitFor(() => { expect(istekler.filter((i) => i.yol.endsWith('/kontrol'))).toHaveLength(2); });
+    await waitFor(() => { expect(alt()).toContain('Kaydetmek için 1 malzemede seçim yapın.'); });
+    // İkincisi önce cevaplanınca malzemeler yer değiştirmez.
+    expect([isaretli(), p.getAllByRole('group').map((g) => /ORN-HM-\d/.exec(g.textContent)![0])]).toEqual([[false, false, false, true], ['ORN-HM-1', 'ORN-HM-2']]);
+    fireEvent.click(grup(1).getByRole('radio', { name: 'Şimdi stoktan düşülsün' }));
+    expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
+    expect(isaretli()).toEqual([true, false, false, true]);
+    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: 'Hepsini kaydet' }).disabled).toBe(false); });
+    fireEvent.click(p.getByRole('button', { name: 'Hepsini kaydet' }));
+    expect(await screen.findByText('1 değişiklik kaydedildi.')).toBeTruthy();
+    expect((istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde as { operasyonlar: { malzemeler: unknown }[] }).operasyonlar[0]!.malzemeler).toEqual([
+      { malzemeId: 1, karar: 'dussun', satirlar: [{ konumId: 3, partiId: null, kaliteDurumu: 'serbest', miktar: '35.0000' }] }, { malzemeId: 2, karar: 'dusuldu' }]);
+  });
+
+  it('5464: cevaplanan malzemenin yeri arada değişirse kutusunda söylenerek yeniden sorulur, öteki malzemenin cevabı durur', async () => {
+    const malzeme = (malzemeId: number, konumId: number) => ({
+      malzemeId, kod: `ORN-HM-${String(malzemeId)}`, ad: null, birim: 'kg', gereken: '35.0000', eksik: '0.0000', satirlar: [{ konumId, konum: `ORN-A${String(konumId)}`, partiId: null, parti: null, kaliteDurumu: 'serbest', miktar: '35.0000' }],
+    });
+    let yer = 3;
+    sunucuKur(FASONCU, { ...SECENEKLER, [UC]: () => json(200, cevap([fasonEmri()])), [KONTROL]: (g) => {
+      const verilen = (g as { operasyonlar: { malzemeler?: { malzemeId: number; satirlar?: { konumId: number }[] }[] }[] }).operasyonlar[0]!.malzemeler ?? [];
+      if (verilen.length === 2) yer = 4;
+      const sorulan = [1, 2].filter((m) => { const v = verilen.find((x) => x.malzemeId === m); return v === undefined || (m === 1 && v.satirlar?.[0]?.konumId !== yer); });
+      return sorulan.length === 0 ? json(200, sonuc())
+        : json(400, { kod: 'DOGRULAMA', mesaj: 'ORN soru.', alan: 'malzemeler', ayrinti: { secim: { tur: 'malzeme', isEmriId: 20, kalem: { satir: 0, isEmriId: 20, emirNo: 'ORN-UE-1', opNo: 20, adet: 15, malzemeler: sorulan.map((m) => malzeme(m, yer)) } } } });
+    } });
+    acEkran(<UretimGirisi ara="" />);
+    await yaz(FASON('dönen'), '25');
+    const p = await kontrolEt();
+    const grup = async (no: number) => within(await p.findByRole('group', { name: `ORN-HM-${String(no)}, 35 kg` }));
+    fireEvent.click((await grup(2)).getByRole('radio', { name: /Zaten düşülmüş/ }));
+    expect(p.queryByText(/Stok bu arada değişti/)).toBeNull();
+    fireEvent.click((await grup(1)).getByRole('radio', { name: 'Şimdi stoktan düşülsün' }));
+    expect(await (await grup(1)).findByText(/Stok bu arada değişti/)).toBeTruthy();
+    expect([(await grup(1)).getByText('ORN-A4') !== null, (await grup(2)).queryByText(/Stok bu arada değişti/), p.getAllByRole<HTMLInputElement>('radio').map((r) => r.checked)]).toEqual([true, null, [false, false, false, true]]);
+    fireEvent.click((await grup(1)).getByRole('radio', { name: 'Şimdi stoktan düşülsün' }));
+    expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
+    expect(p.queryByText(/Stok bu arada değişti/)).toBeNull();
+  });
+
   const smartesEmri = (x: Partial<UretimGirisiOperasyonu> = {}) => emir({ emirId: 1, smartes: true, operasyonlar: [op({ opNo: 10, saglam: 50, hurda: 0, kalan: 50, smartes: true, ...x })] });
 
   it('D4 K29, T11, T21: SmartES operasyonunda artışta da neden zorunludur; fark SmartES’e girilecek mi sorulur, hazır seçim yoktur, seçilen kayıtla gider', async () => {

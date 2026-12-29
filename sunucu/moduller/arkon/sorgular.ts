@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { islemKilidiAl, islemKilidiDene } from '#cekirdek/kilit.ts';
+import { eklenenKimlikKilidiSql, eklenenKimlikKilitliSql, islemKilidiAl, islemKilidiDene } from '#cekirdek/kilit.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AnomaliOlayTuru, ArkonDeposu, ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
@@ -450,8 +450,26 @@ export async function eskiParcalariSil(db: Db): Promise<void> {
   await db.sorgu("DELETE FROM arkon_dosya_parcasi WHERE zaman < now() - interval '1 day'");
 }
 
+const ILETI_KILIDI = "'arkon-ileti'";
+
+// İletinin kimliği eklenirken alınır, satır işlem kesinleşince görünür. Kimliğin kilidi işlem bitene kadar durur: okuyan, eksik kimliğin
+// yolda mı geri alınmış mı olduğunu bundan anlar (bekleyenIleti).
 export async function iletiEkle(db: Db, kaynak: string, govde: unknown): Promise<void> {
-  await db.sorgu('INSERT INTO arkon_ileti (kaynak, govde) VALUES ($1, $2)', [kaynak, JSON.stringify(govde)]);
+  await db.sorgu(
+    `INSERT INTO arkon_ileti (kaynak, govde) VALUES ($1, $2) RETURNING ${eklenenKimlikKilidiSql(ILETI_KILIDI, 'id')}`,
+    [kaynak, JSON.stringify(govde)],
+  );
+}
+
+// Aralıkta kimliğini almış ama işlemi süren en küçük ileti; yoksa null. Kilit satır görünür olduktan sonra kalkar: kilidi kalkmış kimliğin
+// satırını, bundan sonra alınan görüntü görür. Bu yüzden iletiler bundan sonra ve ayrı görüntüyle okunur (uç `txDisi`).
+export async function bekleyenIleti(db: Db, son: number, tavan: number): Promise<number | null> {
+  const satir = await db.tek<{ id: number | null }>(
+    `SELECT min(k.id)::float8 AS id FROM generate_series($1::bigint + 1, $2::bigint) AS k(id)
+      WHERE NOT EXISTS (SELECT 1 FROM arkon_ileti i WHERE i.id = k.id) AND ${eklenenKimlikKilitliSql(ILETI_KILIDI, 'k.id')}`,
+    [son, tavan],
+  );
+  return satir?.id ?? null;
 }
 
 // Budama ileti eklerken yapılmaz: kayıt işleminin ortasındaki DELETE eşzamanlı kayıtları aynı satırlarda birbirine bekletiyordu (yük testi).
@@ -558,17 +576,18 @@ export interface YansimaAkisSatiri {
   istasyon_id: number | null; istasyon_kodu: string | null; makine_kodu: string | null; kisi_id: number; zaman: string;
   imlec_ani: string; imlec_id: string;
 }
-// 4276: pencere ($13 bas dahil, $14 bit hariç; Tümü'de boş), imleçten sonrası ($15 an, $16 kimlik metni), en yeni $17 satır. Sıra ve imleç
+// 4276: pencere ($13 bas dahil, $14 bit hariç; Tümü'de boş), imleçten sonrası ($15 an, $16 kimlik metni), en yeni $17 satır, $18 emir kapsamı (5425). Sıra ve imleç
 // akışın öteki kaynaklarıyla aynı kalıptır (an, kimlik metni bayt sırasıyla, azalan; uretim-emirleri AKIS_KOLU).
 export function yansimaPenceresi(db: Db, suzgec: YansimaSuzgeci, p: UretimAkisiPenceresi): Promise<YansimaAkisSatiri[]> {
   return db.sorgu<YansimaAkisSatiri>(
     `SELECT y.id::float8 AS id, y.sonuc, y.neden, y.son_hata, y.emir_id, k.emir_no, k.tur, k.istasyon_id, k.makine AS istasyon_kodu, k.govde->>'mc' AS makine_kodu, k.kisi_id,
             ${zamanMetni('k.zaman')} AS zaman, to_char(k.zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS imlec_ani, y.id::text AS imlec_id
      ${YANSIMA_SUZGECI}
+       AND ($18::int IS NULL OR y.emir_id = $18::int)
        AND k.zaman IS NOT NULL AND ($13::timestamptz IS NULL OR k.zaman >= $13::timestamptz) AND ($14::timestamptz IS NULL OR k.zaman < $14::timestamptz)
        AND ($15::timestamptz IS NULL OR k.zaman < $15::timestamptz OR (k.zaman = $15::timestamptz AND (y.id::text) COLLATE "C" < $16::text))
      ORDER BY k.zaman DESC, (y.id::text) COLLATE "C" DESC LIMIT $17`,
-    [...yansimaParametreleri(suzgec), p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir],
+    [...yansimaParametreleri(suzgec), p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir, p.emir?.id ?? null],
   );
 }
 

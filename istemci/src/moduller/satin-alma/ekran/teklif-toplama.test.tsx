@@ -403,7 +403,7 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     sayfa();
     fireEvent.click(gir(adSor('ORN Serbest Atölye')));
     const p = await screen.findByRole('dialog', { name: /ORN Serbest Atölye: yeni teklif/ });
-    doldur(p, 'ORN-K1', '7');
+    doldur(p, 'ORN-K1: birim fiyat', '7');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: /yeni teklif/ })).toBeNull(); });
     const q = S.requests.t1!.quotes.find((x) => x.supplierName === 'ORN Serbest Atölye')!;

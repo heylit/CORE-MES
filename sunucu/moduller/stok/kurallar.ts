@@ -14,6 +14,7 @@ export * from './kurallar/adim-plani.ts';
 export * from './kurallar/refakat.ts';
 export * from './kurallar/rota-yeri.ts';
 export * from './kurallar/fason.ts';
+export * from './kurallar/fason-malzemesi.ts';
 export * from './kurallar/depo-isleri.ts';
 export * from './kurallar/emir-isleri.ts';
 export * from './kurallar/dis-firmalar.ts';

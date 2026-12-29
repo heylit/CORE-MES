@@ -88,6 +88,7 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     try {
       const c = await api.post<Partial<FasonHareketiCevabi>>(istek.yol, istek.govde);
       if (secim.tur === 'fason' && (c.tasinamayan ?? 0) > 0) bildirim.bildir('hata', tasinamayanUyarisi(satir.emir?.no ?? '', c.tasinamayan!));
+      else if (c.uyari !== undefined) bildirim.bildir('uyari', c.uyari);
       else bildirim.bildir('tamam', yon === 'nereden' ? 'Malzeme istendi.' : secim.tur === 'fason' ? 'Fasona gönderildi.' : 'Taşındı.');
       vazgec();
       await tazele();
