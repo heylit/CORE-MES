@@ -33,13 +33,13 @@
 .tc-mt-dosya-kart { display: grid; gap: var(--b-1); min-inline-size: 0; }
 .tc-mt-dosya-kart small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-mt-dosya-kart .tc-mt-dosya-neden { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); color: var(--uyari-ink); }
-.tc-mt-dosya-duzenle { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: var(--b-2); }
+.tc-mt-dosya-duzenle { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; gap: var(--b-2); }
 .tc-mt-dosya-durum { display: flex; align-items: center; justify-content: flex-end; gap: var(--b-1); }
 .tc-mt-pencere { margin: 0 0 var(--b-3); }
 @media (max-width: 767px) {
   .tc-mt-dosya-liste, .tc-mt-dosya { grid-template-columns: minmax(0, 1fr); }
   .tc-mt-dosya-durum > :first-child { margin-inline-end: auto; }
-  .tc-mt-dosya-duzenle { grid-template-columns: 1fr 1fr; }
+  .tc-mt-dosya-duzenle { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .tc-mt-not:not([data-uyari]) { display: none; }
   .tc-mt-sonuc { padding: var(--b-1) var(--b-2); }
   .tc-mt-sonuc > .tc-mt-bosluk { display: none; }

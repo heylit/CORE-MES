@@ -8,7 +8,7 @@ const sonuc = (ad: string, l: DosyaKarti[]) => { const e = dosyayiEsle(ad, l); r
 describe('dosya adından kart', () => {
   test('harf büyüklüğü, Türkçe harf ve ayraç türü önemsizdir', () => {
     const l = [kart('a', 'ORN-MİL 10', 'B')];
-    for (const ad of ['orn_mil_10.pdf', 'ORN-MIL-10 Rev B.step', 'orn mil 10_b.PDF', 'ORN.MİL.10-REVB kapak.stp', 'ön ORN-mıl-10 R0B.pdf'.replace(' R0B', '')]) expect(dosyayiEsle(ad, l).kart, ad).toBe('a');
+    for (const ad of ['orn_mil_10.pdf', 'ORN-MIL-10 Rev B.step', 'orn mil 10_b.PDF', 'ORN.MİL.10-REVB kapak.stp', 'montaj ORN-mıl-10.pdf']) expect(dosyayiEsle(ad, l).kart, ad).toBe('a');
   });
 
   test('ORN-10 ile ORN-100 karışmaz; ORN-100 tabloda yokken de ORN-10\'a bağlanmaz', () => {
@@ -29,6 +29,21 @@ describe('dosya adından kart', () => {
     expect(sonuc('ORN-1000_RevC.pdf', l)).toEqual([null, 'Dosyada Rev C, kartta Rev B', 'b']);
     expect(dosyayiEsle('ORN-2000 R2.pdf', l).kart).toBe('iki');
     expect(sonuc('ORN-3000 rev a.pdf', l)).toEqual([null, 'Dosyada Rev A, kartta revizyon yok', 'yok']);
+  });
+
+  test('revizyon adın neresinde yazarsa yazsın okunur; iki ayrı revizyon kişiye kalır', () => {
+    const l = [kart('b', 'ORN-1000', 'B'), kart('yok', 'ORN-3000')];
+    for (const ad of ['ORN-1000 kapak RevC', 'ORN-1000 kapak Rev C', 'RevC ORN-1000', 'Rev C ORN-1000', 'ORN-1000 ver C', 'ORN-1000 kapak REV.C']) expect(sonuc(`${ad}.pdf`, l), ad).toEqual([null, 'Dosyada Rev C, kartta Rev B', 'b']);
+    expect(sonuc('ORN-3000 montaj REV.C.pdf', l)).toEqual([null, 'Dosyada Rev C, kartta revizyon yok', 'yok']);
+    expect(sonuc('ORN-1000 B kapak V2.pdf', l)).toEqual([null, 'Adında iki ayrı revizyon var: B, 2', 'b']);
+    expect(dosyayiEsle('Rev B ORN-1000 kapak.pdf', l).kart).toBe('b');
+  });
+
+  test('öndeki numara ve kısa ek (sol, sağ parça) kişiye kalır; uzun söz geçer', () => {
+    const l = [kart('a', '1000')];
+    for (const ad of ['20-1000', 'ORN-55-1000']) expect(sonuc(`${ad}.pdf`, l), ad).toEqual([null, 'Adında başka bir numara daha var', 'a']);
+    for (const ek of ['LH', 'SOL', 'SAĞ', 'AB']) expect(sonuc(`1000-${ek}.pdf`, l), ek).toEqual([null, `Adında "${ek.replace('Ğ', 'G')}" eki var`, 'a']);
+    expect(dosyayiEsle('1000 kapak kopya.pdf', l).kart).toBe('a');
   });
 
   test('aynı resim no iki karttaysa bağlanmaz; resim no yoksa malzeme kodu denenir', () => {

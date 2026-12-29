@@ -19,14 +19,27 @@ function yeri(parcalar: readonly string[], aranan: readonly string[]): number {
   return parcalar.findIndex((_p, i) => aranan.every((a, j) => parcalar[i + j] === a));
 }
 
-// Resim no'dan sonra gelen revizyon: "Rev B", "RevB", "R2" ya da tek başına kısa bir kod ("_B", "-02"). `kalan` revizyondan sonrasıdır.
-function revizyonOku(sonrasi: readonly string[]): { rev: string | null; kalan: readonly string[] } {
-  const [ilk, ikinci] = sonrasi;
-  if (ilk === undefined) return { rev: null, kalan: [] };
-  if (/^(REV|REVIZYON|R)$/.test(ilk) && ikinci !== undefined) return { rev: ikinci, kalan: sonrasi.slice(2) };
-  const bitisik = /^(?:REV(.{1,4})|R(\d{1,3}))$/.exec(ilk);
-  if (bitisik) return { rev: bitisik[1] ?? bitisik[2]!, kalan: sonrasi.slice(1) };
-  return /^([A-Z]|\d{1,2}|[A-Z]\d)$/.test(ilk) ? { rev: ilk, kalan: sonrasi.slice(1) } : { rev: null, kalan: sonrasi };
+const ACIK_REV = /^(?:REV|REVIZYON|R|VER|VERSIYON|V)$/;
+const BITISIK_REV = /^(?:(?:REV|VER)([A-Z]?\d{1,3}|[A-Z]{1,2})|[RV](\d{1,3}))$/;
+const REV_KODU = /^(?:[A-Z]{0,2}\d{1,3}|[A-Z]{1,2})$/;
+
+// Adın resim no dışında kalan parçaları: "Rev B", "RevB", "R2", "V2" nerede yazarsa yazsın revizyondur; tek başına kısa kod
+// ("_B", "-02") yalnız resim no'nun hemen arkasında.
+function gerisiniOku(once: readonly string[], sonra: readonly string[]): { revler: string[]; kalan: string[] } {
+  const revler: string[] = [];
+  const kalan: string[] = [];
+  for (const [bolum, arkasi] of [[once, false], [sonra, true]] as const) {
+    for (let i = 0; i < bolum.length; i += 1) {
+      const p = bolum[i]!;
+      const sonraki = bolum[i + 1];
+      const bitisik = BITISIK_REV.exec(p);
+      if (ACIK_REV.test(p) && sonraki !== undefined && REV_KODU.test(sonraki)) { revler.push(sonraki); i += 1; }
+      else if (bitisik) revler.push(bitisik[1] ?? bitisik[2]!);
+      else if (arkasi && i === 0 && /^([A-Z]|\d{1,2}|[A-Z]\d)$/.test(p)) revler.push(p);
+      else kalan.push(p);
+    }
+  }
+  return { revler, kalan };
 }
 
 const YOK: Eslesme = { kart: null, neden: 'Adından kart bulunamadı', oneri: null, rev: null };
@@ -37,20 +50,26 @@ export function dosyayiEsle(dosyaAdi: string, kartlar: readonly DosyaKarti[]): E
     const uyan = kartlar.flatMap((kart) => {
       const aranan = parcala(anahtar(kart) ?? '');
       const yer = yeri(parcalar, aranan);
-      return yer < 0 ? [] : [{ kart, son: yer + aranan.length, boy: aranan.join('').length }];
+      return yer < 0 ? [] : [{ kart, yer, son: yer + aranan.length, boy: aranan.join('').length }];
     });
     const enUzun = Math.max(...uyan.map((u) => u.boy));
     const l = uyan.filter((u) => u.boy === enUzun);
     const [u] = l;
     if (u === undefined) continue;
-    const { rev, kalan } = revizyonOku(parcalar.slice(u.son));
+    const { revler, kalan } = gerisiniOku(parcalar.slice(0, u.yer), parcalar.slice(u.son));
+    const kartRevi = u.kart.rev === null ? null : revSade(u.kart.rev);
+    const rev = revler.find((r) => revSade(r) !== kartRevi) ?? revler[0] ?? null;
     if (l.length > 1) return { kart: null, neden: `${String(l.length)} karta uyuyor`, oneri: null, rev };
     const oneri = u.kart.kimlik;
-    // "ORN-10-200" ORN-10'un kendi resmi olmayabilir.
+    // "ORN-10-200" ve "20-ORN-10" ORN-10'un kendi resmi olmayabilir.
     if (kalan.some((p) => /\d/.test(p))) return { kart: null, neden: 'Adında başka bir numara daha var', oneri, rev };
-    if (rev !== null && (u.kart.rev === null || revSade(rev) !== revSade(u.kart.rev))) {
+    if (new Set(revler.map(revSade)).size > 1) return { kart: null, neden: `Adında iki ayrı revizyon var: ${revler.join(', ')}`, oneri, rev };
+    if (rev !== null && revSade(rev) !== kartRevi) {
       return { kart: null, neden: `Dosyada Rev ${rev}, kartta ${u.kart.rev === null ? 'revizyon yok' : `Rev ${u.kart.rev}`}`, oneri, rev };
     }
+    // Sol ve sağ parça ayrı karttır: "-LH", "-SOL" gibi kısa ek kişiye kalır; "kapak" gibi söz geçer.
+    const ek = kalan.find((p) => p.length <= 3);
+    if (ek !== undefined) return { kart: null, neden: `Adında "${ek}" eki var`, oneri, rev };
     return { kart: oneri, neden: null, oneri: null, rev };
   }
   // Yalnız ayracı farklı yazılmış ad ("ORN-1-00" ile "ORN100") bağlanmaz, önerilir.
@@ -75,7 +94,7 @@ export interface EklenenDosya {
   oneri: string | null;
   rev: string | null;
   elle: { resimNo: string; rev: string } | null;
-  durum: 'bekler' | 'gidiyor' | 'yayinda' | 'taslak' | 'hata';
+  durum: 'bekler' | 'gidiyor' | 'yayinda' | 'taslak' | 'eski' | 'hata';
   oran: number;
   ileti: string | null;
 }
@@ -96,3 +115,5 @@ const ONCELIK = (x: EklenenDosya): number => (x.durum === 'hata' ? 0 : x.durum =
 // Kişinin karar vereceği dosyalar önce, gidenler sonda; içinde bırakılma sırası korunur.
 export const siraliDosyalar = (l: readonly EklenenDosya[]): EklenenDosya[] => [...l].sort((a, z) => ONCELIK(a) - ONCELIK(z));
 export const gonderilir = (x: EklenenDosya): boolean => x.kart !== null && (x.durum === 'bekler' || x.durum === 'hata');
+// Dosya kartta: yeniden gönderilmez, seçimi değişmez.
+export const gitti = (x: EklenenDosya): boolean => x.durum === 'yayinda' || x.durum === 'taslak' || x.durum === 'eski';
