@@ -88,14 +88,14 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           className="tc-pyq-pano" data-kip={kip} data-kart="" aria-label={`${adi} bilgisi`} ref={ref} tabIndex={-1}
         >
           <div className="tc-pyq-pano-sat" data-pano="baslik">
-            <b>{adi} · {e.no}</b>
+            <b title={`${adi} · ${e.no}`}>{adi} · {e.no}</b>
             {komsu.pay !== null && <span className="tc-pyq-pano-pay" data-pano="termin" data-d={e.durum}>{komsu.pay < -0.01 ? `termin ${sureYaz(-komsu.pay)} aşılıyor` : `payı ${sureYaz(komsu.pay)}`}</span>}
             {kapat && <button type="button" className="tc-pyq-simge-dugme tc-pyq-pano-dg" aria-label="Adım bilgisini kapat" onClick={kapat}><Simge ad="x" boyut="k" /></button>}
           </div>
           <div className="tc-pyq-pano-sat" data-pano="zaman">
             <Simge ad="clock" boyut="k" />
             <span>{gunsuz(zaman(x.S))} – {bitisYazisi(zaman, x.S, x.C)}</span>
-            <small>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
+            <small title={`${sureYaz(x.C - x.S)} · ${kod(x.m)} · ${String(e.adet)} adet`}>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
           </div>
           {aqlY && (
             <div className="tc-pyq-pano-sat" data-pano="aql-kart">
