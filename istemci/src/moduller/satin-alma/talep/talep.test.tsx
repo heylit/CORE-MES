@@ -638,6 +638,46 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yeni talep' })).toBeNull());
   });
 
+  it('5591: başka birimli hizmet kartı seçilince emrin adedi o birimin miktarı olmaz; neden yazar, adetli karta dönünce adet geri gelir', async () => {
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    const form = formPenceresi();
+    const miktar = () => form.getByLabelText<HTMLInputElement>(/^Miktar/);
+    expect(miktar().value).toBe('12');
+    fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
+    expect([miktar().value, miktar().getAttribute('aria-label')]).toEqual(['', 'Miktar (saat)']);
+    expect(form.getByText(/^Emirde 12 adet\. Bu kart saat ile alınır: miktarı saat olarak yazın\./)).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac'), 'miktar yazılmadan gitmez').toBe(false);
+    fireEvent.click(form.getByRole('button', { name: 'Kalem 1: kartı değiştir' }));
+    expect(miktar().value).toBe('12');
+    expect(form.queryByText(/ile alınır/)).toBeNull();
+    fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
+    fireEvent.change(miktar(), { target: { value: '2,5' } });
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
+    await waitFor(() => expect(cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')?.govde).toMatchObject({ kalemler: [{ malzemeNo: 11, miktar: '2.5', isEmriId: 501 }] }));
+  });
+
+  it('5591: birim elle saat yazılıp saatlik kart seçilince emrin adedi saat olarak gitmez', async () => {
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    const form = formPenceresi();
+    const miktar = () => form.getByLabelText<HTMLInputElement>(/^Miktar/);
+    for (const b of ['ade', 'adet']) fireEvent.change(form.getByLabelText('Birim'), { target: { value: b } });
+    expect(miktar().value, 'adet yeniden yazılınca emrin adedi durur').toBe('12');
+    fireEvent.change(form.getByLabelText('Birim'), { target: { value: 'saat' } });
+    expect(form.getByText(/^Emirde 12 adet\. Miktarı saat olarak yazın\./)).toBeTruthy();
+    fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
+    expect(miktar().value).toBe('');
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
+    expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
+  });
+
   it('5123: fason ön talepte kutuya yazılan ad seçilmeden bırakılsa da gider; silinince adımın adı kalır', async () => {
     const cagrilar = sunucuKur();
     sar(<TaleplerimSayfasi />);

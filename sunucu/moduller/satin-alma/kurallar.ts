@@ -174,6 +174,8 @@ export const ILETILER = {
   fiyatsizKalemOnayda: (ad: string): string => `${ad}: seçilen teklifte fiyatı yok. Önce fiyat alın ya da kalemi başka firmaya verin.`,
   fiyatGecerliYok: 'Seçilen kalemlerde "Talep değişti" işareti yok. Sayfayı yenileyin.',
   baglantiliKalem: (ad: string, neden: string): string => `${ad}: ${neden}`,
+  fasonAdedi: (ad: string, adet: number) => `${ad}: adetle alınan kartta miktar üretim emrinin adedidir (${String(adet)} adet).`,
+  fasonAdediYok: (ad: string) => `${ad}: işi kapandığı için adetle alınan karta çevrilemez. Kalemi çıkarın ya da kartı değiştirmeyin.`,
   kilitFason: 'Miktar ve malzeme üretim emrinden gelir, değiştirilemez.',
   kilitSatis: 'Kart ve miktar satış siparişinden gelir, değiştirilemez.',
   kilitBirlesik: 'Birleştirilen talepten gelen kalem değiştirilemez; önce talebi ayırın.',

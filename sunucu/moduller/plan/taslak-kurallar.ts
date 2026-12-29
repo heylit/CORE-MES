@@ -1094,6 +1094,9 @@ function hesapDurumu(deger: Nesne, hesap: KomutHesabi, isId: string, simdi: numb
       return { hata: `${isAdi(deger, x.isId)}: ${neden}.` };
     }
     const fason = nesne(opsOf(deger)[x.isId]) && Boolean((opsOf(deger)[x.isId] as Nesne).fas);
+    // Sonraki bir satır bu kilidi kaldırdı ya da başka tezgâha yazdıysa (elle bölme) yer artık bu satırın değildir.
+    const yazili = nesne(deger.locks) ? deger.locks[x.isId] : undefined;
+    if (!nesne(yazili) || String(yazili.m) !== x.tezgah) continue;
     if (!fason && !sahada(x.isId) && t.yer(x.isId, x.tezgah, x.S) === null) return { hata: `${isAdi(deger, x.isId)}: ${t.tezgahAdi(x.tezgah)} artık kullanımda değil ya da bu adıma uygun değil.` };
   }
   const sahadaki = sahadakiYer(deger, isId), basladi = sahadaki !== null;
