@@ -28,6 +28,7 @@ const FLANS: FihristCevabi = { klasorler: [SAYI(1, 0, 1, 2), SAYI(2, 0, 1, 1), S
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 type Cevap = Response | Promise<Response>;
 let istekler: string[] = [];
+let surumDuser = false;
 let klasorCevabi: () => Cevap;
 let agacCevabi: (p: URLSearchParams) => Cevap;
 let dalCevabi: (idler: number[], p: URLSearchParams) => Cevap;
@@ -38,6 +39,7 @@ const klasorleriVer = (klasorler: Klasor[], yonetici = false) => () => json(200,
 
 beforeEach(() => {
   istekler = [];
+  surumDuser = false;
   klasorCevabi = klasorleriVer(KLASORLER);
   agacCevabi = (p) => json(200, p.get('ara') === null && p.get('bicim') === null ? AGAC : FLANS);
   dalCevabi = (idler, p) => json(200, dallar(idler, p.get('ara') === null ? DOSYALAR : DOSYALAR.slice(0, 1)));
@@ -53,6 +55,7 @@ beforeEach(() => {
     if (yol === '/ortak-dosyalar/fihrist/liste') return listeCevabi(p);
     const surum = /\/dosyalar\/(\d+)\/surumler$/.exec(yol);
     if (surum) {
+      if (surumDuser) return json(500, { kod: 'SUNUCU', mesaj: 'ORN sürüm okunamadı.' });
       const d = DOSYALAR.find((x) => x.id === Number(surum[1])) as FihristDosyasi;
       return json(200, { dosya: tamDosya(d, { surumSirasi: 4, klasorYolu: ['ORN yol'] }), surumler: [{ sira: 4, boyut: 1, yukleyenAd: null, zaman: d.zaman }] });
     }
@@ -355,6 +358,16 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-plan.xlsx indir' }));
     await waitFor(() => { expect(inen).toHaveLength(1); });
     expect(inen[0]).toMatch(/\/surumler\/4\/dosya$/);
+    bas.mockRestore();
+  });
+
+  it('sürüm okunamazsa satırdaki İndir nedenini bildirir, dosya inmez', async () => {
+    surumDuser = true;
+    const bas = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    ciz();
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-plan.xlsx indir' }));
+    expect(await screen.findByText('ORN sürüm okunamadı.')).toBeTruthy();
+    expect(bas).not.toHaveBeenCalled();
     bas.mockRestore();
   });
 

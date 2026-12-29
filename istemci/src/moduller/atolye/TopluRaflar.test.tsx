@@ -119,12 +119,16 @@ describe('bütün raflar (5454)', () => {
     goster(PANEL);
     const d = await doluGoz();
     const satirlar = () => document.querySelectorAll('.tc-atolye-ic li:not(.tc-atolye-ic-fazla)').length;
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('tc-atolye-ic') ? 200 + satirlar() * 130 : 0; });
+    let satirBoyu = 130;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('tc-atolye-ic') ? 200 + satirlar() * satirBoyu : 0; });
     fireEvent.pointerMove(goz(d, '1-1-1'), { pointerType: 'mouse' });
     expect([window.innerHeight, satirlar()]).toEqual([768, 4]);
     expect(within(kart() as HTMLElement).getByText('+4 malzeme daha')).toBeTruthy();
     fireEvent.pointerMove(goz(d, '1-2-1'), { pointerType: 'mouse' });
     expect(kart()?.textContent).toContain('Bu göz boş.');
+    satirBoyu = 40;
+    fireEvent.pointerMove(d, { pointerType: 'mouse' });
+    expect(satirlar()).toBe(6);
   });
 
   it('klavyeyle açılan kart sayfa kayınca kapanmaz; fareyle açılan kapanır', async () => {

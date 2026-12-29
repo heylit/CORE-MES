@@ -99,6 +99,9 @@ describe('5449: 500\'den eski talepler', () => {
     expect(nolar()).toEqual(['001', '002', '003']);
     await act(async () => { birak(json({ kod: 'SUNUCU', mesaj: 'ORN' }, 500)); });
     await waitFor(() => { expect(not()).toBe('Eski taleplerin bir kısmı okunamadı; liste eksiktir.Yeniden dene'); });
+    ara('konu');
+    expect(screen.getByText('Eski talepler aranmadı')).toBeTruthy();
+    ara('');
     expect(nolar()).toEqual(['001', '002', '003', '004', '005', '006']);
     engel = null;
     bas('Yeniden dene');
