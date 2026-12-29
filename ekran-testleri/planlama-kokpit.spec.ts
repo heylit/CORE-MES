@@ -1,7 +1,7 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
-import { bakisSec, kipMenusu, suzMenusu } from './kokpit-gorunum.ts';
+import { bakisSec, digerMenusu } from './kokpit-gorunum.ts';
 import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 
 // Kart 3151: Kokpit (Planlama > Kokpit). Genişlik projeden gelir (360, 768, 1280). Çalışma okuması ve sunucu komutları ağ katmanında uydurma
@@ -2467,9 +2467,8 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   await adim.click();
   await expect(adim).toHaveAttribute('aria-pressed', 'false');
 
-  // Tek görünüm (4662): "Diğer" menüsü yoktur; Matris, 3B ve Motor tahtası Kip menüsündedir; Ayarlar üstteki sekmededir.
-  await expect(kokpit.getByRole('button', { name: 'Diğer', exact: true })).toHaveCount(0);
-  const kipM = await kipMenusu(kokpit);
+  // Tek görünüm (4662, 5518): Matris, 3B ve Motor tahtası "Diğer" menüsündedir; Ayarlar üstteki sekmededir.
+  const kipM = await digerMenusu(kokpit);
   await expect(kipM.getByRole('menuitem', { name: /Ayrıntılı Kokpit/ })).toHaveCount(0);
   // Motor menüde değildir (4246): okunur tahtası buradan açılır.
   await expect(kipM.getByRole('menuitem', { name: /^Motor tahtası/ })).toBeVisible();
@@ -2561,7 +2560,7 @@ test('Kokpit 3493 b: emir satırlı Gantt; emir açılır kapanır, adımlar alt
   if (await karsilama.isVisible()) await karsilama.click();
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
   const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/3493-${ad}-${bilgi.project.name}.png` }); };
-  await expect(kokpit.locator('.tc-pyq-kg-bakis > button')).toHaveText(/Emirler/);
+  await expect(kokpit.locator('.tc-pyq-kg-bakis > button[aria-pressed="true"]')).toHaveText(/Emirler/);
   const bolum = kokpit.getByRole('region', { name: 'Emirler' });
   if (bilgi.project.name === 'g360') {
     await expect(bolum.getByRole('list', { name: 'Emirler' }).getByRole('button')).toHaveCount(4);
@@ -3673,16 +3672,16 @@ test('Kokpit 3808: kısa ekranda kaydırma kabı kayınca kart üst çubuğu ve 
   expect(denenen).toBeGreaterThanOrEqual(2);
 });
 
-// 3529 (karar 3505-2): üst çubuk 1280'de tek satır, 768'de en çok iki, 360'ta en çok dört satır (önce beş); büyük yazıda (%130) da. Canlıya al yalnız
+// 3529 (karar 3505-2): üst çubuk 1280 ve 768'de iki satır (5518: görünüm ve eylemler, altında süzgeç ve arama), 360'ta en çok beş satır; büyük yazıda (%130) da. Canlıya al yalnız
 // taslakta değişiklik varken birincildir (sayfada tek birincil, 2155-9 a); Engeller sıfırken düğme çizilmez. Satır, çubuğun görünen doğrudan
-// çocuklarının dikey konumundan sayılır.
+// çocuklarının dikey konumundan sayılır (telefonda bakış ve kip kendi kutusu olmayan bir sarmalayıcının içindedir).
 const ustSatirSayisi = (kokpit: Locator) => kokpit.locator('.tc-pyq-ust').evaluate((ust) => {
-  const kutular = [...ust.children].map((e) => e.getBoundingClientRect()).filter((k) => k.width > 0 && k.height > 0).sort((a, b) => a.top - b.top);
+  const kutular = [...ust.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).map((e) => e.getBoundingClientRect()).filter((k) => k.width > 0 && k.height > 0).sort((a, b) => a.top - b.top);
   let satir = 0, alt = -Infinity;
   for (const k of kutular) { if (k.top >= alt - 2) { satir += 1; alt = k.bottom; } else alt = Math.max(alt, k.bottom); }
   return satir;
 });
-const EN_COK_SATIR: Record<string, number> = { g360: 4, g768: 2, g1280: 1 };
+const EN_COK_SATIR: Record<string, number> = { g360: 5, g768: 2, g1280: 2 };
 for (const buyukYazi of [false, true]) {
   test(`Kokpit 3529: üst çubuk satır sayısı, Canlıya al yalnız değişiklik varken birincil, sıfır Engeller yer kaplamaz${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje: string = bilgi.project.name;
@@ -3707,8 +3706,7 @@ for (const buyukYazi of [false, true]) {
     await expect(page.locator('.tc-dugme-birincil:visible')).toHaveCount(0);
     await expect(ust.locator('.tc-pyq-engel-dugme')).toHaveCount(0);
     await expect(ust.getByRole('button', { name: 'Plan', exact: true })).toBeVisible();
-    await expect(ust.locator('.tc-pyq-kg-bakis > button')).toBeVisible();
-    await expect(ust.locator('.tc-pyq-kg-kip > button')).toBeVisible();
+    for (const b of await ust.locator('.tc-pyq-kg button').all()) await expect(b).toBeVisible();
     const bos = await ustSatirSayisi(kokpit);
     console.log(`3529 ${ad} degisiklik-yok satir=${String(bos)}`);
     expect(bos).toBeLessThanOrEqual(enCok);
@@ -3733,7 +3731,7 @@ for (const buyukYazi of [false, true]) {
 }
 
 // 4132 (karar D, fark kartı 4132-2 a): sade düzende ölçek şeridi genel bakışın satırındadır; Bugün tahtayı şimdiye getirir; sürgü masaüstünde
-// vardır, tablette (768-1023) gizlidir. Bakış menüsü (4662) masaüstünde yazısıyla görünür (yazının kutusu ölçülür: gizli yazı 1 px'tir). Saatli eksende gün başlığı
+// vardır, tablette (768-1023) gizlidir. Bakış düğmeleri (5518) her genişlikte yazısıyla görünür (yazının kutusu ölçülür: gizli yazı 1 px'tir). Saatli eksende gün başlığı
 // dokunma yüksekliğindedir (32 px). Kokpit'te 12 px'ten küçük yazı yoktur (ilerleme halkası, plansız fişin termini dahil). Telefonda tahta ve
 // şerit yoktur, orada yalnız taşma ve yazı boyu ölçülür.
 const kucukYazilar = (kok: Locator) => kok.evaluate((k) => {
@@ -3791,7 +3789,7 @@ test('Kokpit 4132: sade düzende ölçek şeridi ve Bugün, Bakış yazısı, g�
   expect(ag.hatalar).toEqual([]);
 });
 
-// 4140: telefonda büyük yazıda (%130) Görünüm seçimi (4662: Bakış ve Kip menü düğmeleri) üst çubuğun içinde kalır, düğmeleri kesilmez. Saatli eksende
+// 4140: telefonda büyük yazıda (%130) Görünüm seçimi (5518: Bakış ve Kip düğmeleri) üst çubuğun içinde kalır, düğmeleri kesilmez. Saatli eksende
 // tahta kaydırılınca gün yazısı ad sütununun sağında durur (kesilmez); Şimdi etiketi saat yazısının üstüne binmez (altında kalan saat gizlenir).
 for (const buyukYazi of [false, true]) {
   test(`Kokpit 4140: Görünüm seçimi taşmaz, gün yazısı kayınca okunur, Şimdi etiketi saate binmez${buyukYazi ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
@@ -3806,20 +3804,20 @@ for (const buyukYazi of [false, true]) {
     await expect(kokpit).toBeVisible({ timeout: 20_000 });
     const karsilama = page.getByRole('button', { name: 'Başlayalım' });
     if (await karsilama.isVisible()) await karsilama.click();
-    // Seçim kutusu ve iki menü düğmesi üst çubuğun içinde; düğmenin adı ya sığar ya üç noktayla kısalır (kesik harf kalmaz).
+    // Seçim kutusu, dört bakış ve üç kip düğmesi üst çubuğun içinde; bakışın adı sığar (kip dar yerde yalnız simgedir, adı ipucunda).
     const olc = () => kokpit.locator('.tc-pyq-kg').evaluate((g) => {
-      const kap = g.closest('.tc-pyq-ust')!.getBoundingClientRect(), k = g.getBoundingClientRect();
-      const dugmeler = [...g.querySelectorAll<HTMLElement>('.tc-pyq-acilir > button')];
+      const kap = g.closest('.tc-pyq-ust')!.getBoundingClientRect();
+      const dugmeler = [...g.querySelectorAll<HTMLElement>('button')];
       return {
-        disari: (k.right > kap.right + 0.5 || k.left < kap.left - 0.5 ? 1 : 0) + dugmeler.filter((b) => { const r = b.getBoundingClientRect(); return r.right > kap.right + 0.5 || r.left < kap.left - 0.5; }).length,
-        adlar: dugmeler.map((b) => { const ad = b.querySelector(':scope > span')!, st = getComputedStyle(ad); return ad.scrollWidth <= ad.clientWidth || (st.textOverflow === 'ellipsis' && st.overflow === 'hidden'); }),
+        disari: dugmeler.filter((b) => { const r = b.getBoundingClientRect(); return r.right > kap.right + 0.5 || r.left < kap.left - 0.5; }).length,
+        adlar: [...g.querySelectorAll<HTMLElement>('.tc-pyq-kg-bakis button')].map((b) => b.scrollWidth <= b.clientWidth),
         sayi: dugmeler.length,
       };
     });
     const ilk = await olc();
-    expect(ilk.sayi).toBe(2);
+    expect(ilk.sayi).toBe(7);
     expect(ilk.disari, 'Görünüm seçimi ya da düğmesi kutunun dışında').toBe(0);
-    expect(ilk.adlar, 'sığmayan ad üç noktasız kesiliyor').toEqual([true, true]);
+    expect(ilk.adlar, 'bakış adı düğmesine sığmıyor').toEqual([true, true, true, true]);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     if (proje === 'g360') {
       // 360'ta %130 yakınlaştırma = 277 px; büyük yazıda 320 px: seçim yine taşmaz.
@@ -3827,7 +3825,7 @@ for (const buyukYazi of [false, true]) {
       await page.waitForTimeout(300);
       const dar = await olc();
       expect(dar.disari, 'dar ekranda görünüm seçimi taşıyor').toBe(0);
-      expect(dar.adlar, 'dar ekranda ad üç noktasız kesiliyor').toEqual([true, true]);
+      expect(dar.adlar, 'dar ekranda bakış adı sığmıyor').toEqual([true, true, true, true]);
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     }
     if (proje === 'g360') { expect(ag.hatalar).toEqual([]); return; }
@@ -4209,7 +4207,7 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
   const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k1-${ad}-${bilgi.project.name}.png` }); };
   const rozet = kokpit.locator('.tc-pyq-geride-rozet');
   // 4662: rozet Süz menüsünün Dikkat bölümündedir.
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await expect(rozet).toBeVisible();
   await expect(rozet).toHaveAccessibleName('12 adet geride, 1 süren iş sayımda plana göre geride');
   if (bilgi.project.name === 'g360') {
@@ -4218,7 +4216,7 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
     await expect(baslik).toHaveCount(2);
     await expect(baslik.filter({ hasText: '18/50' })).toHaveText('Çalışıyor: 18/50 · 12 geride');
     await expect(baslik.filter({ hasText: '18/60' })).toHaveText('Çalışıyor: 18/60 · planında');
-    await suzMenusu(kokpit);
+    await digerMenusu(kokpit);
     await expect(rozet.locator('.tc-pyq-ok-kisa')).toBeVisible();
     await expect(rozet.locator('.tc-pyq-ok-kisa')).toHaveText('geride');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -4272,14 +4270,14 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
   await bakisSec(kokpit, 'Emirler');
   const emirTahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"]')).toHaveCount(1);
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await rozet.click();
   await expect(rozet).toHaveAttribute('aria-pressed', 'true');
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S1"]')).toHaveCount(1);
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"], .tc-pyq-satir[data-satir="S3"]')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('2-suzgec');
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await rozet.click();
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"]')).toHaveCount(1);
   expect(ag.hatalar).toEqual([]);
@@ -4353,7 +4351,7 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   if (await karsilama.isVisible()) await karsilama.click();
   const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k2-${ad}-${bilgi.project.name}.png` }); };
   const rozet = kokpit.locator('.tc-pyq-hazirlik-rozet');
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await expect(rozet).toBeVisible();
   await expect(rozet.locator('b')).toHaveText('1');
   const telefon = bilgi.project.name === 'g360';
@@ -4361,7 +4359,7 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await expect(rozet.locator(telefon ? '.tc-pyq-ok-kisa' : ':scope > span')).toHaveText(telefon ? 'hazırlıksız' : 'iş hazırlıksız');
   if (!telefon) await expect(rozet.locator('.tc-pyq-ok-kisa')).toBeHidden();
   expect(await rozet.getAttribute('aria-label')).toMatch(/^1 iş hazırlıksız: başlatmayı durduran hazırlık maddesi .* önümüzdeki 24 açık saatte başlayacak/);
-  const yazi = async () => { await yazi130(page); expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); await suzMenusu(kokpit); await expect(rozet).toBeVisible(); };
+  const yazi = async () => { await yazi130(page); expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); await digerMenusu(kokpit); await expect(rozet).toBeVisible(); };
   if (bilgi.project.name === 'g360') {
     const kart = (id: string) => kokpit.locator(`[data-liste-satir="${id}"] .tc-pyq-kart-hz`);
     await expect(kart('900011').locator('[data-hz-kart="900011"]')).toHaveText('Hazırlık: 7 eksik');
@@ -4420,13 +4418,13 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await bakisSec(kokpit, 'Emirler');
   const emirTahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"]')).toHaveCount(1);
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await rozet.click();
   await expect(rozet).toHaveAttribute('aria-pressed', 'true');
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900011"]')).toHaveCount(1);
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"], .tc-pyq-satir[data-satir="900013"]')).toHaveCount(0);
   await cek('3-suzgec');
-  await suzMenusu(kokpit);
+  await digerMenusu(kokpit);
   await rozet.click();
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="900012"]')).toHaveCount(1);
   await yazi();

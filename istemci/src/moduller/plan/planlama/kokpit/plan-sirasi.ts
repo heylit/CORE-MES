@@ -200,6 +200,15 @@ export function siraIpucu(sk: readonly Kart[], kart: string, hedef: number): str
   return i === j ? `${ad} ${String(j + 1)}. sırada kesinleşir.` : `${ad} ${String(j + 1)}. sıraya geçer; ${arada === 1 ? 'aradaki 1 sipariş' : `aradaki ${String(arada)} sipariş`} yeniden dizilir. Başlamış ve kilitli iş yerinde kalır.`;
 }
 
+// İmlecin yanındaki kısa yazı. Siparişin bir emri tutulsa da bütün sipariş taşınır; kaç emrin birlikte gittiği yazar.
+export function birakYazisi(sk: readonly Kart[], kart: string, hedef: number): string {
+  const P = sk.filter((s) => s.planli), i = P.findIndex((s) => s.k.kok === kart);
+  if (i < 0) return '';
+  const j = Math.max(0, Math.min(P.length - 1, hedef)), n = P[i]!.emirler.length;
+  if (i === j) return P[i]!.elle ? 'Yeri değişmez' : `${String(j + 1)}. sırada kesinleşir`;
+  return `${String(j + 1)}. sıraya geçer${n > 1 ? `, siparişin ${String(n)} emri birlikte` : ''}`;
+}
+
 // Satırın yönü: emirlerinin yönü aynıysa o, değilse karışık.
 export function satirYonu(c: PlanlamaCalismasi, emirler: readonly Pick<KokpitEmri, 'id'>[]): EmirYonu | 'karisik' {
   const l = [...new Set(emirler.map((e) => emirYonu(c, e.id)))];

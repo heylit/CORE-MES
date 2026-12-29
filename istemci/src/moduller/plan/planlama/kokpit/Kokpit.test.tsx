@@ -27,7 +27,7 @@ import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
-import { bakisSec, kipMenusu } from './kokpit-test-gorunum.ts';
+import { bakisSec, digerMenusu } from './kokpit-test-gorunum.ts';
 
 vi.mock('./dikey-gorunum.ts', async (gercek) => {
   const m = await gercek<typeof dikeyGorunumModulu>();
@@ -2634,7 +2634,7 @@ describe('Kokpit tek görünüm', () => {
       if (!screen.queryByRole('menu', { name: 'Plan' })) fireEvent.click(document.querySelector<HTMLButtonElement>('.tc-pyq-planla > button')!);
       return within(screen.getByRole('menu', { name: 'Plan' })).getByText(ad).closest('button')!;
     }
-    return within(kipMenusu()).getByText(ad).closest('button')!;
+    return within(digerMenusu()).getByText(ad).closest('button')!;
   };
 
   it('ölçek şeridi genel bakışın satırındadır: Bugün, ölçekler ve sürgü; seçilen ölçek basılı görünür; emir farkı kısa yazılır', () => {
@@ -2659,7 +2659,7 @@ describe('Kokpit tek görünüm', () => {
   it('"Diğer" menüsü yoktur (4662): Ayarlar üstteki sekmededir; Duruş ve mesai Plan menüsünden liste düzeninde panel olarak açılır', () => {
     sadeAc();
     expect(screen.queryByRole('button', { name: 'Diğer' })).toBeNull();
-    expect(within(kipMenusu()).queryByText('Ayarlar')).toBeNull();
+    expect(within(digerMenusu()).queryByText('Ayarlar')).toBeNull();
     expect(screen.getByRole('table', { name: 'Siparişler' })).toBeTruthy();
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
@@ -2798,7 +2798,7 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
   it('açılışta Emirler: her satır bir emir, adımlar kapalı; açınca adımlar alt satır olur, emir satırında özet çubuğu kalır; Tezgâhlar ve Siparişler ayrı sekme', () => {
     acListe();
     const gorunum = screen.getByRole('group', { name: 'Görünüm' });
-    expect(within(gorunum).getAllByRole('button').map((x) => x.textContent)).toEqual(['Emirler', 'Gantt']);
+    expect(within(gorunum).getAllByRole('button', { pressed: true }).map((x) => x.textContent)).toEqual(['Emirler', 'Gantt']);
     const bolum = screen.getByRole('region', { name: 'Emirler' });
     const emirler = [...bolum.querySelectorAll<HTMLButtonElement>('button[data-agac]')];
     expect(emirler.length).toBeGreaterThan(0);
