@@ -118,12 +118,13 @@ async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number },
 // 5594: iş kendi lotunu alırken karşılığı kalmayan başka ayırmalar. Karşılıksız: bütün ayrılanlar ile açık işlerin korunan lotları serbest toplamı
 // aşıyorsa aşan kısım, en çok taşınan kadar. Firmadaki ve sevkiyat alanındaki parça ne toplamda ne ayrılanda sayılır.
 interface LotTasimasi { malzemeId: number; statuId: number | null; uretimEmriId: number | null; miktar: bigint; konumId: number; partiId: number | null; kalite: KaliteDurumu }
+// Bir istasyondaki eksi toplamı düşürür ama başka işin ayrılanının karşılığını yok etmez (5059); eksik sayılmaz.
 async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: number }): Promise<{ uretimEmriId: number; miktar: bigint }[]> {
-  if (!hamKullanilir(t.kalite) || !await sorgular.serbestToplamdaMi(db, t.konumId)) return [];
+  const rezerveler = await acikRezerveler(db, t.malzemeId, null);
+  if (![...rezerveler].some(([emir, m]) => emir !== t.uretimEmriId && m > 0n) || !hamKullanilir(t.kalite) || !await sorgular.serbestToplamdaMi(db, t.konumId)) return [];
   const korunan = await korunanHam(db, t.malzemeId);
   const firmada = await firmadakiHamlar(db, [t.malzemeId]);
-  const toplam = binde(await sorgular.statuToplami(db, t.malzemeId, null)) - firmada.toplam(t.malzemeId);
-  const rezerveler = await acikRezerveler(db, t.malzemeId, null);
+  const toplam = binde(await sorgular.statuToplami(db, t.malzemeId, null)) - firmada.toplam(t.malzemeId) + binde(await sorgular.serbestEksiler(db, t.malzemeId));
   const alanda = await sorgular.sevkiyatAlanindakiler(db, t.malzemeId, [...rezerveler.keys()]);
   const ayrilanlar = [...rezerveler].map(([uretimEmriId, m]) => {
     const disarida = firmada.isin(t.malzemeId, uretimEmriId) + binde(alanda.get(uretimEmriId) ?? '0');
@@ -143,9 +144,8 @@ export async function lotTasimasiniKilitle(db: Db, t: LotTasimasi): Promise<void
   if (uretimEmriId === null || t.statuId !== null || t.partiId === null) return;
   const verilen = await kapaliIsinHamLotu(db, t);
   if (verilen !== null) return emirleriStoktanOnceKilitle(db, [uretimEmriId, verilen.uretimEmriId]);
-  if (await kullanilabilirStatu(db, t.malzemeId, null, uretimEmriId, t.miktar) >= t.miktar || !await kendiHamLotuMu(db, { ...t, uretimEmriId })) return;
   const dusecekler = await karsiliksizAyirmalar(db, { ...t, uretimEmriId });
-  if (dusecekler.length > 0) await emirleriStoktanOnceKilitle(db, [uretimEmriId, ...dusecekler.map((d) => d.uretimEmriId)]);
+  if (dusecekler.length > 0 && await kendiHamLotuMu(db, { ...t, uretimEmriId })) await emirleriStoktanOnceKilitle(db, [uretimEmriId, ...dusecekler.map((d) => d.uretimEmriId)]);
 }
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
@@ -195,7 +195,7 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
   };
   // 5594: başka işin ayrılanı işi kendi ham maddesinden etmez; karşılığı kalmayan ayırma düşer, o iş yeniden bekler. Hurda, karantina ve sevkiyata
   // giden serbest toplamdan çıkar; orada bugünkü sınır durur.
-  if (kullanilabilir < miktar && yer !== undefined && statuId === null && uretimEmriId !== null && !await alandakiKendiLotuMu()
+  if (yer !== undefined && statuId === null && uretimEmriId !== null && !await alandakiKendiLotuMu()
     && await sorgular.serbestToplamdaMi(db, yer.hedefKonumId) && await kendiHamLotuMu(db, { malzemeId, partiId: yer.partiId, uretimEmriId })) {
     const neden = `Malzeme ${(await emirNolari(db, [uretimEmriId])).get(uretimEmriId) ?? String(uretimEmriId)} için hazırlanmıştı`;
     for (const d of await karsiliksizAyirmalar(db, { malzemeId, statuId, uretimEmriId, miktar, konumId: yer.konumId, partiId: yer.partiId, kalite: yer.kalite })) {

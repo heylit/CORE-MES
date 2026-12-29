@@ -1485,6 +1485,10 @@ export const statuToplami = async (db: Db, malzemeId: number, statuId: number | 
     WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2::int AND b.${KULLANILABILIR_SQL} AND ($2::int IS NOT NULL OR k.tur NOT IN (${AYRILMIS_SQL}))`,
   [malzemeId, statuId]))!.miktar;
 
+// 5594: serbest toplamı düşüren eksi satırlar, artı sayıyla.
+export const serbestEksiler = async (db: Db, malzemeId: number): Promise<string> => (await db.tek<{ miktar: string }>(
+  `SELECT coalesce(-sum(b.miktar), 0)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+    WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.miktar < 0 AND b.${KULLANILABILIR_SQL} AND k.tur NOT IN (${AYRILMIS_SQL}) AND NOT k.firma_yeri`, [malzemeId]))!.miktar;
 // 5594: emirlerin lotlarında duran statüsüz, kullanılabilir malzeme; statuToplami'nin saydığı yerlerden, firmadaki hariç.
 export const islerinHamLotlari = (db: Db, malzemeId: number): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
   `SELECT p.uretim_emri_id::int AS "uretimEmriId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
