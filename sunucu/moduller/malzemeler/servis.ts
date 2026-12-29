@@ -698,7 +698,10 @@ async function kartSahibiniDenetle(db: Db, kullanici: Kullanici, kayitli: s.Kata
     if (!engel.stokta || x.ilkYazim) continue;
     // Talebin önerdiği kart (i > 0) onaylanınca yeniden denetlenir; yetki o zaman onaylayandan aranır.
     if (i === 0 && !kullanici.islemler.includes('malzemeler.onayla')) throw yetkiYok('Stokta miktarı olan malzemenin sahibini yalnız malzeme kartını onaylayan değiştirir.');
-    if (x.neden.length < SAHIP_NEDENI_EN_AZ) throw dogrulama('Stokta miktarı olan malzemenin sahibi değişiyor; nedenini yazın.', 'kayit.g.sahipNedeni');
+    if (x.neden.length < SAHIP_NEDENI_EN_AZ) {
+      throw dogrulama(x.eskiSahip === null && x.tekSahip !== null ? 'Stokta duran miktar, bizim olan da, bu müşterinin sayılacak; seçimi geri alsanız da öyle kalır. Nedenini yazın.'
+        : 'Stokta miktarı olan malzemenin sahibi değişiyor; nedenini yazın.', 'kayit.g.sahipNedeni');
+    }
   }
   const [x] = sahipler;
   if (kayitli === null || x === undefined || !x.birlikte || x.eskiSahip === null) return;

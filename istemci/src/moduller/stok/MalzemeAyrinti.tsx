@@ -317,13 +317,13 @@ export function MalzemeAyrinti() {
   const rezerveVar = statuluVar || m.data.rezerveler.length > 0 || m.data.bekleyenler.length > 0;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (b) => <Link to={`/stok/konumlar/${b.konumId}`}>{b.konumKod}</Link>, csv: (b) => b.konumKod },
-    // Miktar Konum'un yanında: uzun statü adı ve sağdaki sabit eylem sütunu 1280'de sondaki sütunu örtüyordu (4105 Arayüz 2).
+    // Miktar ve sahibi Konum'un yanında: uzun statü adı ve sağdaki sabit eylem sütunu 1280'de sondaki sütunu örtüyordu (4105 Arayüz 2).
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (b) => <strong className={b.miktar.startsWith('-') ? 'tc-stok-eksi' : ''}>{miktarMetni(b.miktar)}</strong> },
+    ...(kartMusterinin ? [] : kiminSutunu(m.data.bakiyeler, sahibi)),
     { anahtar: 'zemin', baslik: 'Zemin', mono: true, hucre: (b) => b.zemin ?? '—' },
     // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satırın durumunu Kalite sütunu söyler.
     ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? STATUSUZ : '—') }] : []),
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok?bolum=yapilanlar&partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
-    ...(kartMusterinin ? [] : kiminSutunu(m.data.bakiyeler, sahibi)),
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
     { anahtar: 'ambalaj', baslik: 'Ambalaj', hucre: (b) => (b.ambalaj ? <span className="tc-stok-ambalaj-hucre"><AmbalajIkonu tur={b.ambalaj.tur} />{`${b.ambalaj.olcu}${b.ambalaj.adet ? ` × ${b.ambalaj.adet}` : ''}`}</span> : '—') },
