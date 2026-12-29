@@ -8,14 +8,19 @@ import { enAzi } from './miras.ts';
 import type { AzaltmaDonusu, DonenHali, DonenKarari } from './yazim-tipleri.ts';
 
 type Adetler = Omit<DonenHaller, 'gec'>;
+// adet, miktar: azaltılan sayım ve hepsinin ham maddesi, elle verilen içinde.
+interface DonenHammadde { malzemeId: number; adet: bigint; miktar: bigint }
 const toplami = (h: Adetler): number => h.serbest + h.bekleyen + h.red;
 
 // 5401: sayısı ya da hurdası azaltılan adımdan dönen parçaların bugünkü kararı: parça önceki adımın kararını beklerken ilerlemiş, karar o ilerideyken
 // verilmiş olabilir. Bekleyenin mi sağlamın mı ilerlediğini stok söyler; azaltma stoğa yazılmadan, satırlar kilitliyken okunur. Bekleyen ya da
-// reddedilmiş parçası ilerlememiş işte okunmaz.
-export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { uretimEmriId: number; isEmriId: number | null }): Promise<AzaltmaDonusu | undefined> {
-  if (isEmriId === null || !(await sorgular.kusurluIlerlediMi(db, uretimEmriId, ONCEKI_KARARI_BEKLER))) return undefined;
+// reddedilmiş parçası ilerlememiş işte okunmaz. ham (5487): parça bu adımda, önündeki stoksuz adımlardan sonra başlıyorsa ham maddesi.
+export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { uretimEmriId: number; isEmriId: number | null }, ham?: DonenHammadde): Promise<AzaltmaDonusu | undefined> {
+  if (isEmriId === null) return undefined;
+  const ilerledi = await sorgular.kusurluIlerlediMi(db, uretimEmriId, ONCEKI_KARARI_BEKLER);
+  if (!ilerledi && ham === undefined) return undefined;
   const gecis = await adimGecisi(db, uretimEmriId, { verilmisler: true, azaltmaBekler: true });
+  if (!ilerledi && gecis === null) return undefined;
   const haller = gecis === null ? [] : await isinHalleri(db, uretimEmriId, null, gecis);
   if (gecis !== null) await halleriKilitle(db, haller);
   const stok = gecis === null ? [] : await stoklaUzlastir(db, uretimEmriId, gecis, haller);
@@ -63,12 +68,18 @@ export async function azaltmadaDonenler(db: Db, { uretimEmriId, isEmriId }: { ur
     };
   };
   const donenleri = (): readonly DonenParca[] => (donen ??= gecis?.azaltmadanDonen(isEmriId, toplami(alinan) > 0 ? alinan : null) ?? []);
+  // Stoksuz adıma dönen parçanın ham maddesi: reddedilmişinki kırmızı döner; bekleyeninki çıktığı gibidir, kararı ham maddesinde aranmaz.
+  const hammaddesi = ({ adet, miktar }: DonenHammadde): DonenKarari | null => {
+    const parcalar = donenleri(), butun = Number(adet) / 1000, toplam = toplami(alinan);
+    const red = Math.min(butun, parcalar.length > 0 ? parcalar.reduce((t, d) => (d.hal === 'red' ? t + d.adet : t), 0) : toplam <= 0 ? 0 : alinan.red * butun / toplam);
+    return { serbest: butun - red, bekleyen: 0, red, miktar, ham: true, gec: { serbest: false, red: false }, tamamla: async () => undefined };
+  };
   return {
     alindi: (kalite, miktar) => {
       alinan[kalite === 'karar_bekliyor' ? 'bekleyen' : kalite === 'red' ? 'red' : 'serbest'] += Number(miktar);
       sartsiz &&= kalite !== 'sartli';
     },
-    hali: hali(donenleri),
+    hali: (x) => (ham !== undefined && gecis !== null && x.malzemeId === ham.malzemeId && x.statuId === null ? hammaddesi(ham) : hali(donenleri)(x)),
     fazla: () => {
       if (gecis?.birebir() !== true || donenleri().length === 0) return null;
       const miktari = (h: 'bekleyen' | 'red'): bigint => alinaninMiktari(h, Math.min(0, fazlasi(h)) + alinanAdet(h));

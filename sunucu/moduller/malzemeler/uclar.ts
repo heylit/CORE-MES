@@ -4,7 +4,7 @@ import {
   katalogAyarKaydetGovdesi, katalogAyarParametresi, katalogAyarlariCevabi, katalogKartiKaydetCevabi, katalogKartiKaydetGovdesi, katalogOnayaGonderCevabi, katalogOnayaGonderGovdesi, katalogKartiRotasiCevabi,
   katalogKartlariCevabi, katalogKartlariSorgusu, katalogKimlikCevabi, katalogKodSiralariCevabi, katalogKimlikParametresi, katalogSablonlariCevabi, katalogSablonuKaydetGovdesi, katalogSurumluKayitCevabi,
   demirbasMakineSecenekleriCevabi, demirbasTeknikCevabi, demirbasTeknikKaydetGovdesi,
-  firmaSecenekleriCevabi, firmaSecenekleriSorgusu, logoDurumuCevabi, logoKodKontrolCevabi, logoKodKontrolGovdesi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
+  firmaSecenekleriCevabi, firmaSecenekleriSorgusu, malzemeMusterileriCevabi, logoDurumuCevabi, logoKodKontrolCevabi, logoKodKontrolGovdesi, logoGelenCevabi, logoGelenParametresi, logoGelenSorgusu, logodanAlCevabi, logodanAlGovdesi,
   arsivKaliciSilGovdesi, arsivKartiCevabi, arsivKartlariCevabi, katalogKartiIptalCevabi,
   logoEslestirCevabi, logoEslestirGovdesi, logoKartSurumCevabi, logoKartSurumGovdesi, logoYeniKodCevabi, malzemeSecimCevabi, malzemeSecimSorgusu, logoSeciciAramaCevabi, logoSeciciAramaSorgusu, logoKarsiligiKaydetGovdesi, malzemelerOzetiCevabi, olcuAletiSecenekleriCevabi, olcuBirimleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
@@ -125,6 +125,11 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/malzeme-firma-secenekleri', yetki: 'malzemeler.yaz', sorgu: firmaSecenekleriSorgusu, cevap: firmaSecenekleriCevabi,
     isle: async ({ db, sorgu }) => ({ firmalar: await servis.firmaSecenekleri(db, sorgu.ara) }),
+  }),
+  // Müşteri adını yalnız kartı yazan ya da müşterileri gören okur; öteki roller kartta adı görmez.
+  uc({
+    yontem: 'GET', yol: '/malzeme-musterileri', yetki: { biri: ['malzemeler.yaz', 'musteri-tedarikci.oku'] }, cevap: malzemeMusterileriCevabi,
+    isle: async ({ db }) => ({ musteriler: await servis.kartMusterileri(db) }),
   }),
   uc({ yontem: 'GET', yol: '/malzeme-olcu-aletleri', yetki: OKUMA, cevap: olcuAletiSecenekleriCevabi, isle: ({ db }) => servis.olcuAletiSecenekleri(db) }),
   // Ölçü birimi listesi (kart #163, SH4 a); listeyi prototipin Ayarlar ekranı düzenler (ayar kaydı, ML2 b).

@@ -1,4 +1,4 @@
-import type { OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { MusteridenBeklenen, OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { sadelestir } from '../../../ortak/veri/arama-metni.ts';
 import { tarihMetni } from '../../../ortak/veri/zaman-metni.ts';
 import type { LogoSatiri } from '../ekran/logo-satiri.tsx';
@@ -57,5 +57,7 @@ export const onTalepAramasi = (o: OnTalep): AramaKaynagi => ({
   ],
   gunler: [o.gerekenTarih, o.kaynak === 'plan' ? null : o.musteriTermini],
 });
+
+export const beklenenAramasi = (x: MusteridenBeklenen): AramaKaynagi => ({ metinler: [x.malzeme.kod, x.malzeme.ad, x.musteriAdi, ...x.isler], gunler: [x.gerekenTarih] });
 
 export const logoAramasi = (b: LogoSatiri): AramaKaynagi => ({ metinler: [b.no, b.logoNo, ...b.kalemler.flatMap((k) => [k.kod, k.ad])], gunler: [b.tarih, b.termin] });

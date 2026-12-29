@@ -18,7 +18,7 @@ export default senaryo({
     await a.malzemeVer(e, await a.malzemeGelsin(p.hammaddeNo, 10));
     const [op10, op20, op30] = e.isler as [IsEmri, IsEmri, IsEmri];
     await a.tamamla(e, op10, 10);
-    await a.tamam(PLANLAMA, 'fasona 10 gönder', 'POST', `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op20.id)}/fason-gidis`, { adet: 10 });
+    await a.tamam(DEPO, 'fasona 10 gönder', 'POST', `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op20.id)}/fason-gidis`, { adet: 10 });
 
     const oku = async (): Promise<Record<string, number | string | boolean>> => {
       const hm = await a.oku(DEPO, `/api/stok/malzemeler/${String(p.hammaddeNo)}`);

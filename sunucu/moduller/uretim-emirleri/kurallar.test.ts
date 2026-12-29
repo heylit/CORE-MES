@@ -16,6 +16,7 @@ import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhl
 import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, listeIsaretReddi, ATLAMA_TEK_IS_EMRI, atlamaIhlali } from './kurallar.ts';
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
 import { adimSonKurulumAni } from './kurallar.ts';
+import { bekleyenDurumlari, type BekleyenSayimSatiri } from './kurallar.ts';
 import { netHazirlikMs } from './kurallar.ts';
 import { KARTLA_GEREKCE_BIRDEN, KARTSIZ_GEREKCE_AZAMI, KARTSIZ_GEREKCE_UZUN, KARTSIZ_YETKI_YOK, kartsizBaslatmaIhlali, KARTSIZ_IZIN_BASKASI, KARTSIZ_IZIN_GECERSIZ, kartsizIzinKullanimIhlali } from './kurallar.ts';
 import { fasonGidisFazlasi, fazlaBildirimiOzeti } from './kurallar.ts';
@@ -300,6 +301,20 @@ describe('refakat kartı sınırı (Soru 132, 136 a)', () => {
       'sıfıra inen an gelmez, düzeltme önceki ana taşar');
     assert.deepEqual(kararAnlari([{ zaman: 't1', adet: -1 }, { zaman: 't2', adet: 3 }]), [{ zaman: 't1', adet: -1 }, { zaman: 't2', adet: 3 }]);
     assert.deepEqual(kararAnlari([]), []);
+  });
+
+  test('5425: karar bekleyen sayımın kalanı ve azaltılanı; azaltma önce kendi sayımından, sonra adımın son sayılanından düşer', () => {
+    const satir = (id: number, adet: number, g: Partial<BekleyenSayimSatiri> = {}): BekleyenSayimSatiri =>
+      ({ id, emirId: 1, isEmriId: 1, istasyonId: 1, kisiId: 1, makineId: null, refakatPartisiId: null, ayirmaId: null, adet, karar: false, ...g });
+    const oku = (l: BekleyenSayimSatiri[]) => [...bekleyenDurumlari(l)].map(([id, d]) => [id, d.bekleyen, d.azaltilan]);
+    const karar = { karar: true };
+    assert.deepEqual(oku([satir(1, 5), satir(2, -2)]), [[1, 3, 2]]);
+    assert.deepEqual(oku([satir(1, 5), satir(2, -2), satir(3, -3, karar)]), [[1, 0, 2]], 'karar azaltma sayılmaz');
+    assert.deepEqual(oku([satir(1, 3), satir(2, 2), satir(3, -4)]), [[1, 1, 2], [2, 0, 2]]);
+    assert.deepEqual(oku([satir(1, 3), satir(2, 2, { makineId: 7 }), satir(3, -2)]), [[1, 1, 2], [2, 2, 0]], 'öteki makinenin sayımı durur');
+    assert.deepEqual(oku([satir(1, 5), satir(2, -2, { refakatPartisiId: 9 })]), [[1, 3, 2]], 'alt karttan düşülen üst karttan iner');
+    assert.deepEqual(oku([satir(1, 5), satir(2, -2, karar), satir(3, 2, { ...karar, refakatPartisiId: 9 })]), [[1, 5, 0]], 'karta taşıma kalanı değiştirmez');
+    assert.deepEqual(oku([satir(1, 5), satir(2, 4, { isEmriId: 2 }), satir(3, 1, { ayirmaId: 6 }), satir(4, -4, { isEmriId: 2 })]), [[1, 5, 0], [2, 0, 4], [3, 1, 0]]);
   });
 });
 

@@ -45,7 +45,7 @@ function StokDegeri() {
   const sayi = d === undefined ? undefined : d.stokDegeri === null ? null : Math.round(Number(d.stokDegeri));
   // Değer yalnız finans rakamlarını görene hesaplanır (#680); öteki okuyan "Veri yok" ile nedenini görür.
   const alt = d?.degerGorunur === false ? 'Değer finans yetkisiyle görünür'
-    : `Yalnız kullanılabilir · TL, güncel kg fiyatıyla${d?.fiyatsizKart ? ` · ${d.fiyatsizKart} kartın fiyatı yok` : ''}`;
+    : `Yalnız kullanılabilir · TL, güncel kg fiyatıyla${d?.fiyatsizKart ? ` · ${d.fiyatsizKart} kartın fiyatı yok` : ''}${d?.musteriKarti ? ` · ${d.musteriKarti} kart müşterinin malı, değere girmez` : ''}`;
   return <SayiKarti baslik="Stok değeri" simge="box" sayi={sayi} altMetin={alt} yol="/stok?pencere=deger" hata={p.isError} />;
 }
 function KritikEksi() {

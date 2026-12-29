@@ -261,6 +261,23 @@ describe('stok: üretim lotu verişte doğar (gerçek PostgreSQL)', () => {
     await defterTutar(s.h);
   });
 
+  test('5459: müşterinin malı müşterisi olmayan işin lotuna ayrılmaz; bizim malımız ayrılır', async () => {
+    const s = await sahne();
+    const ekle = await istek<SepetCevabi & Hata>('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: s.h, miktar: '3', kaynakKonumId: kabulYeri, partiId: s.lt.partiId, hedef: { istasyonId: s.a } });
+    assert.equal(ekle.durum, 200, JSON.stringify(ekle.govde));
+    const sepetSatirId = ekle.govde.satirlar.find((x) => x.partiId === s.lt.partiId)!.id;
+    const ayir = () => istek<RefakatPartisiCevabi & Hata>('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: s.e, sepetSatirId });
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN Müşteri 5459', 'musteri', min(id) FROM kisi RETURNING id"))!.id;
+    const sahibi = (f: number | null) => o().sahip.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = $1`, [s.h, f]);
+    await sahibi(firma);
+    const ret = await ayir();
+    assert.deepEqual([ret.durum, /işinin müşterisi yok/.test(ret.govde.mesaj)], [409, true], JSON.stringify(ret.govde));
+    assert.deepEqual(await kartlar(s.e), []);
+    await sahibi(null);
+    assert.equal((await ayir()).durum, 200);
+  });
+
   test('F6: sepetten emre ayırma yalnız serbest ve başka emre ayrılmamış stoktan yapılır', async () => {
     const sepette = async (s: Sahne) => {
       const ekle = await istek<SepetCevabi & Hata>('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: s.h, miktar: '5', kaynakKonumId: kabulYeri, partiId: s.lt.partiId, hedef: { istasyonId: s.a } });

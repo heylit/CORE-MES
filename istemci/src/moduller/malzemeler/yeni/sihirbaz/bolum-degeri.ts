@@ -28,6 +28,9 @@ export function bolumDegeri(d: Taslak, b: KuralBaglami, adim: SihirbazAdimi, son
   return adim.deger ?? '';
 }
 
+export const ticariAdimiNo = (d: Taslak, b: KuralBaglami, adimlar: readonly SihirbazAdimi[]): number =>
+  (K.isGen(d, b) ? Math.max(1, adimlar.findIndex((a) => a.ozel === 'ticari' || a.ozel === 'alis')) : 5);
+
 export interface Eksik { no: number; metin: string }
 
 // Kaydet'in durduğu yerler, bölüm sırasıyla (kaydet.ts ile aynı sınır: hammaddede ilk üç bölüm, varyantta ilk iki, öteki türlerde özete kadar).

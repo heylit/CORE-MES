@@ -5,7 +5,7 @@ import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { beklemeNedeniKisa, beklemeSuresi, bekletmeBaslatmayiKapatir, degisiklikBeklemesi } from './Bekletme.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3050 a: bekletme durum değil işarettir. Liste ayrı "Beklemede" süzgeci ve rozet yanında işaret gösterir; emir sayfası şerit,
 // "Devam ettir", "Beklet" penceresi ve kayıt defteri satırları.
@@ -158,7 +158,7 @@ describe('3050 bekletme: emir sayfası', () => {
   });
 
   it('kayıt defteri "Bekletildi" ve "Devam etti" satırlarını zamanına göre üretim kayıtlarıyla birlikte gösterir', async () => {
-    sunucuKur(OKUYUCU, {
+    sunucuKur(TERMINALCI, {
       'GET /uretim-emirleri/4': () => ayrinti(URETIMDE, {
         kayitlar: [
           { id: 1, emirId: 4, kisi: { id: 5, ad: 'Deneme Operator' }, istasyon: IST, olay: 'baslat', saglamAdet: null, zaman: '2026-10-06T09:00:00+00:00' },
@@ -181,7 +181,7 @@ describe('3050 bekletme: emir sayfası', () => {
 
   // 4474: adet değişimi defterde eski ve yeni adet, neden ve kişiyle; okuyan da görür.
   it('kayıt defteri "Adet değişti" satırını zamanına göre gösterir', async () => {
-    sunucuKur(OKUYUCU, {
+    sunucuKur(TERMINALCI, {
       'GET /uretim-emirleri/1': () => ayrinti(PLANLI, {
         bekletmeler: [{ id: 1, olay: 'beklet', neden: 'kalite', not: null, kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-06T09:30:00+00:00' }],
         adetDegisimleri: [{ id: 1, eski: 3, yeni: 5, neden: 'Deneme siparisi artti', kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-06T08:00:00+00:00' }],

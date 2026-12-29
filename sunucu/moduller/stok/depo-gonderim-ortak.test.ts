@@ -62,7 +62,13 @@ export function depoGonderimOrtami() {
   const nokta = (firmaId: number, tur = 'fason') => tek("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ($1, $2, 39.95, 32.75, $3) RETURNING id", [`Deneme Nokta ${String(yeniSayi())}`, tur, firmaId]);
 
   // Kalemi işe çevirir ve günün aracına koyar; planlama ve onay gerçek uçlarla yapılır.
-  const planOku = async (gun: string) => tamam(await istek<GunPlaniCevabi>('yonetici', 'GET', `/sevkiyat/planlar/${gun}`));
+  // MESGUL "biraz sonra yeniden dene" demektir (cekirdek/hata.ts): duraklayan test makinesinde okuma bir kez yinelenir.
+  // Yazma yinelenmez; ikinci MESGUL yine düşer.
+  const planOku = async (gun: string): Promise<GunPlaniCevabi> => {
+    const oku = () => istek<GunPlaniCevabi & { kod?: string }>('yonetici', 'GET', `/sevkiyat/planlar/${gun}`);
+    const ilk = await oku();
+    return tamam(ilk.durum === 503 && ilk.govde.kod === 'MESGUL' ? await oku() : ilk);
+  };
   async function plana(kalemId: number, gun: string, aracId: number | null = arac): Promise<number> {
     const { isIdleri } = tamam(await istek<{ isIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/plana-al', { anahtarlar: [`kalem:${String(kalemId)}`], tarih: gun }));
     assert.equal(isIdleri.length, 1);

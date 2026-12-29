@@ -11,7 +11,7 @@ const satir = (id: number) => ({
   aciklama: '60 adet', durum: 'Gidecek', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }], birak: `fason:${String(id)}`, etiket: null, emir: { id, no: `ORN-UE-${String(id)}`, urun: 'ORN Mil', opNo: 20 },
 });
 const ISLER = islerCevabi.parse({ satirlar: [satir(41), satir(42), satir(43)], sayilar: { mal_kabul: 0, sevk: 0, transfer: 0, istek: 0, teslim: 0, fason: 3, sayim: 0, uyari: 0, uretim: 0, fazla: 0 }, okunamayanlar: [] });
-const BILGI = depoGonderimBilgisi.parse({ tasima: 'biz', secen: null, is: null, araclar: [], maddeler: [] });
+const BILGI = depoGonderimBilgisi.parse({ tasima: 'biz', secen: null, is: null, araclar: [], maddeler: [], teslim: null });
 const secim = (tarih: string) => aracSecimiCevabi.parse({
   tarih, surum: 4, engel: null, soforler: [{ id: 9, ad: 'ORN Şoför', yok: false }],
   araclar: [{ id: 1, ad: 'ORN Uzun Adlı Kapalı Kasa Kamyonet', plaka: 'ORN 0001', durum: 'onayli', engel: null, yeniSefer: false, soforKisiId: 9, cikisSaati: null, sonSoforKisiId: 9,

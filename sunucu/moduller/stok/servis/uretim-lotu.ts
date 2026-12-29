@@ -15,6 +15,7 @@ import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
   BIRLESMIS_LOT, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
+import { artaniSahibininIsineVer, sahibininIsineVer } from './musteri-mali.ts';
 import { artanIstekleriniUzlastir } from './artan-istegi.ts';
 import { dusumDenetle } from './hareket.ts';
 import { kalemAnahtari, yerAdetleri } from '../hatali-pay-kurallar.ts';
@@ -199,6 +200,7 @@ export async function sepetteDogur(
   const recete = await receteDenetimi(db, g.uretimEmriId, satir.malzemeId);
   if (recete !== null && recete.kip !== 'durdur' && g.receteDisiOnay !== true) throw cakisma(recete.metin, { receteDisi: true });
   await serbestDenetle(db, v.malzemeId, v.konumId, v.partiId, null, satir.miktar, 'ayrılamaz', { hedefKonumId: null });
+  await sahibininIsineVer(db, v.malzemeId, g.uretimEmriId);
   await rezerveyiAsmasin(db, v.malzemeId, null, g.uretimEmriId, v.miktar);
   const d = await veristeDogur(db, kisiId, v);
   return { id: d.kart.id, partiId: d.partiId! };
@@ -1127,6 +1129,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
     ?? hedefDevirEngeli(d.lot, { acik: hedefDurum !== undefined && ACIK_DURUMLAR.includes(hedefDurum), urunMalzemeNo: hedef.malzemeNo, rotaRevizyonuId: hedef.kaynakRotaRevizyonId, mamulRevizyonu: hedefRev });
   if (engel !== null) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'uretimEmriId');
   if (!artanVerebilir && (await kapananAileler(db, [d.ham.uretimEmriId])).length > 0) throw yetkiYok(`${d.ham.lotNo}: lot bitmiş işten arttı; Planlama onayı gerekir.`);
+  await artaniSahibininIsineVer(db, d.ham.uretimEmriId, hedefId);
   const ek = sonrakiEk(kok, 'bolme');
   if (!ek.tamam) throw dogrulama(ek.neden, 'uretimEmriId');
   const kaynaklar = d.partiler.flatMap((p) => {

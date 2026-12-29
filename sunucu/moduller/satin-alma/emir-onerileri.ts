@@ -6,7 +6,7 @@ import type { EmirOnerileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kisininMalzemeCizimleri } from '../belge-merkezi/disari.ts';
-import { malzemeOzetleri } from '../malzemeler/disari.ts';
+import { malzemeOzetleri, musterininKartlari } from '../malzemeler/disari.ts';
 import { bilesenIkameleri, emirDurumlari, emirlerinIsEmriIdleri, emrinParcaRevizyonu, isEmriOzetleri, uretimEmriOzeti, ustKayitAtalari } from '../uretim-emirleri/disari.ts';
 import { bekleyenPaylari, emirOnerisi, planinIlkGunu, type AcikAlim, type EmirIhtiyaciGirdisi } from './emir-onerisi-kurallar.ts';
 import { emirAcikMi, ILETILER, onTalepGorur } from './kurallar.ts';
@@ -62,10 +62,13 @@ async function malzemeOnerisi(db: Db, k: Kullanici, emirId: number): Promise<Emi
     acikEmirler: new Set(baglilar.filter((id) => { const d = durumlar.get(id); return d !== undefined && d !== 'bitti' && d !== 'iptal'; })),
   });
   const ozetler = await malzemeOzetleri(db, [...new Set([...istenen, ...oneri.listeDisi.map((x) => x.kartNo)])]);
+  // Müşterinin göndereceği malzeme satın alınmaz; eksiği "Müşteriden beklenen" listesindedir.
+  const musterinin = await musterininKartlari(db, istenen);
+  const beklenen = oneri.malzemeler.filter((x) => musterinin.has(x.malzemeNo) && x.miktar > 0).map((x) => `${ozetler.get(x.malzemeNo)?.kod ?? String(x.malzemeNo)} müşterinin göndereceği malzeme; satın alınmaz.`);
   const stokGorur = okur(k, STOK_OKUMA);
   return {
-    durum: 'hesaplandi', gerekenTarih: await ilkGun(db, emirId), uyarilar: [...kendi.uyarilar], kartsiz: oneri.kartsiz,
-    satirlar: oneri.malzemeler.map(({ malzemeNo, gereken, verilen, stoktan, ...x }) => {
+    durum: 'hesaplandi', gerekenTarih: await ilkGun(db, emirId), uyarilar: [...kendi.uyarilar, ...beklenen], kartsiz: oneri.kartsiz,
+    satirlar: oneri.malzemeler.filter((x) => !musterinin.has(x.malzemeNo)).map(({ malzemeNo, gereken, verilen, stoktan, ...x }) => {
       const m = ozetler.get(malzemeNo);
       return {
         malzeme: { no: malzemeNo, kod: m?.kod ?? String(malzemeNo), ad: m?.ad ?? '' }, birim: m?.birim ?? '', ...x,

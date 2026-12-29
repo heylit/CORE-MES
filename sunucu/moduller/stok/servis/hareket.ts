@@ -27,6 +27,7 @@ import type { RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { gkkRediHaric } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { elleCikisDenetle } from './musteri-mali.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
@@ -94,6 +95,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   if (karantina) throw gecersiz(karantina);
   await sarfEmriDenetle(db, kisiId, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId));
   await elleVerilebilirMi(db, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId), g.cikisNedeni);
+  const baskasinin = await elleCikisDenetle(db, [malzemeId], g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId), g.cikisNedeni);
   const p = await kaynakPartisi(db, malzemeId, konumId, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId), 'partiId', kalite);
   await karantinadakiIadeDenetle(db, konum.tur, p.partiId);
   const sktNotu = await sktGecmisDenetle(db, p.partiId, g.sktOnay === true);
@@ -115,7 +117,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
     }));
     await bakiyeDegistir(db, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite, fark: -binde(miktar) });
     if (kalite === 'serbest') await rezerveDegistir(db, { malzemeId, statuId: null, uretimEmriId: emir, fark: -binde(miktar) });
-    return { hareketIdler: [id], onayliEksi, ...(karar === null ? {} : { uyari: karar.uyari }) };
+    return { hareketIdler: [id], onayliEksi, ...(karar === null && baskasinin === null ? {} : { uyari: [karar?.uyari, baskasinin].filter(Boolean).join(' ') }) };
   });
 }
 // CNC takım stoğu (153 a, 164 b): kurulumda değişen takım ya da kullanılan uç seti kartın serbest bakiyesinden, ilk giren önce

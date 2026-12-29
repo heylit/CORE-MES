@@ -28,6 +28,7 @@ import {
   emirMalzemeIhtiyaci,
   emirNolari,
   emirOzeti,
+  emirlerinIsEmriIdleri,
   emirlerinKatildigi,
   isEmriOzeti,
   kapanisSonuclari,
@@ -45,6 +46,7 @@ import {
   ihtiyacToplami,
   istekListeEngeli,
   kalanSarf,
+  onuMalzemesiz,
   sarfKapanisEngeli,
   stoklanirMi,
   tamamlamaEngeli,
@@ -53,6 +55,7 @@ import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import type { PayNedeni } from '../pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
+import { sahibininEmirleri } from './musteri-mali.ts';
 import { isBitinceAileninEksisiniKapat, kolDonunceEksiyiKapat } from './eksi-kapat.ts';
 import { elleHamBirlestir, elleHamGeriVer, elleHamPaylastir } from './elle-payi.ts';
 import { uretimGirisi } from './giris.ts';
@@ -60,7 +63,7 @@ import { sktBugun } from './ortak.ts';
 import { refakatKartlariniBirlestir } from './refakat.ts';
 import { isinArtanIstekleriniKapat } from './artan-istegi.ts';
 import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './hurda-takasi.ts';
-import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
+import { adimBilgileri, adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
 import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
@@ -275,7 +278,9 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
   let eksik = false;
   for (const x of kalkan) {
     const istenen = binde(x.miktar);
-    const bos = await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen);
+    // Kart bu arada başka müşteriye yazılmış olabilir.
+    const verilebilir = (await sahibininEmirleri(db, x.malzemeId, [olay.uretimEmriId], true)).has(olay.uretimEmriId);
+    const bos = verilebilir ? await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen) : 0n;
     const miktar = bos <= 0n ? 0n : bos < istenen ? bos : istenen;
     const kayit = { malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId };
     await sorgular.rezerveKaydiYaz(db, { ...kayit, tur: 'ayir', miktar: x.miktar, neden: BITIS_GERI_ALINDI_NEDENI });
@@ -355,6 +360,9 @@ export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; ko
     return kalemler;
   };
   let kalemler = await payi(olay.kolEmirId, ilk, await adimdakiAdet(db, ilk, olay.adet));
+  // 5470: kol malzemesiz adımdan başlıyorsa payı, malzemesinin yazılı olduğu adımdan okunur.
+  const malzemeli = kalemler.size === 0 ? await malzemesininAdimi(db, olay.kolEmirId) : null;
+  if (malzemeli !== null) kalemler = await payi(olay.kolEmirId, malzemeli, await adimdakiAdet(db, malzemeli, olay.adet));
   // 5225: önceki adımı bilmeyen kardeş kolun payı, parçanın ayrıldığı adımdan okunur. Kesirli birimde yuvarlama ayrılana yazılır, üstte kalan
   // parçanın payı eksilmez: ikisinin birlikte payından kalanınki düşer.
   const adim = kalemler.size === 0 && olay.ayrildigiIsEmriId !== undefined ? await isEmriOzeti(db, olay.ayrildigiIsEmriId) : null;
@@ -369,6 +377,11 @@ export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; ko
   const nolar = await emirNolari(db, [olay.uretimEmriId, olay.kolEmirId]);
   const neden = `Kola ayrıldı: ${nolar.get(olay.uretimEmriId) ?? olay.uretimEmriId} -> ${nolar.get(olay.kolEmirId) ?? olay.kolEmirId}`;
   for (const k of kalemler.values()) await ayrilaniDevret(db, { ...k, kaynakId: olay.uretimEmriId, hedefId: olay.kolEmirId, neden, payNedeni: olay.hatali === true ? 'hatali' : 'bol', kisiId: olay.kisiId });
+}
+// Önünde yalnız malzemesiz adım olan, malzemesi yazılı ilk adım; böyle adım yoksa null.
+async function malzemesininAdimi(db: Db, uretimEmriId: number): Promise<number | null> {
+  const bilgiler = await adimBilgileri(db, (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? []);
+  return [...bilgiler].filter(([, b]) => b.girdiler.length > 0 && onuMalzemesiz(b)).sort(([, a], [, b]) => a.opNo - b.opNo)[0]?.[0] ?? null;
 }
 // Kaynak emirde o kadar yoksa olan geçer; geçen döner. Sıraya sokan kilit çağırandadır.
 export async function ayrilaniDevret(

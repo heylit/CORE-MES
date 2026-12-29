@@ -41,8 +41,9 @@ describe('5459 tedarik tipi', () => {
     const b = baglam();
     const m = cekirdek(b);
     const eski = kart(b, 'sarf', undefined);
-    for (const t of [undefined, [], ['Satın alma'], ['Satın alma', 'Müşteri malzemesi']]) {
-      const yeni = { ...kart(b, 'sarf', t), id: 'k2' };
+    for (const [t, sahip] of [[undefined], [[]], [['Satın alma']], [['Satın alma', 'Müşteri malzemesi']], [['Müşteri malzemesi'], { sahipId: 7, sahipNedeni: 'ORN neden' }]] as const) {
+      const k = kart(b, 'sarf', t);
+      const yeni = { ...k, id: 'k2', g: { ...(k as { g: object }).g, ...sahip } };
       expect(m.benzerKartlar(yeni as never, [eski] as never)).toMatchObject([{ seviye: 'ayni', neden: 'Aynı kategori ve özellikler' }]);
       expect(m.kartAnahtari(yeni as never)).toBe(m.kartAnahtari(eski as never));
     }

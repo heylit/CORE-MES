@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AdimGecisi, type DonenParca, type GecisAdimi, type GecisHali, type GecisOnculu, type GecisSayimi, type HalAdetleri } from './adim-gecisi-kurallar.ts';
+import { AdimGecisi, type DonenParca, type GecisAdimi, type GecisHali, type GecisOnculu, type GecisSayimi, type HalAdetleri, type SayilanParca } from './adim-gecisi-kurallar.ts';
 
 // 5401: parçanın geçtiği adımların kararları. Adımlar 10, 20, 30 diye numaralıdır; sayaç biçimi [serbest, bekleyen, red].
 const oncul = (id: number, ek: Partial<GecisOnculu> = {}): GecisOnculu => ({ id, oran: 1, cikan: 0, giren: 0, ...ek });
@@ -103,6 +103,13 @@ describe('adımdan geçiş: iki kararın parçası (5401)', () => {
   test('hatalı kaydına geçen ayrılmış parça adımdan çıkar', () => {
     const g = kur(IKI, saglam(10, 5), ayir(10, 7, 2), [satir(10, 'karar_bekliyor', -2, { karar: true, ayirmaId: 7 })], saglam(20, 4));
     assert.equal(hepsi(g, 10, 20), '0,0,0 | 4,0,0', 'kalan 3 sağlam ilerler, dördüncü fazladır');
+  });
+  test('ilk adımın hurdası ham maddeden çıkar: sayılmış parça, bekleyen de sağlam da yerinde kalır (5487)', () => {
+    assert.equal(hepsi(kur(IKI, bekler(10, 1), hurda(10, 1), saglam(10, 18), saglam(20, 19)), 10, 20), '0,0,0 | 18,1,0', 'bekleyen hurdaya gitmiş sayılmaz');
+    assert.equal(hepsi(kur(IKI, saglam(10, 16), hurda(10, 1), bekler(10, 4), saglam(20, 16)), 10, 20), '0,4,0 | 16,0,0', 'sağlamın yerine bekleyen geçmez');
+    assert.equal(hepsi(kur(IKI, bekler(10, 3), hurda(10, 1), bekler(20, 2), karar(20, 2, 'saglam')), 10, 20), '0,1,0 | 0,2,0', 'sonraki adımın onayı önceki kararı kapatmaz');
+    assert.equal(hepsi(kur(IKI, saglam(10, 3), hurda(10, 1), hurda(10, -1)), 10, 20), '3,0,0 | 0,0,0');
+    assert.equal(hepsi(kur(IKI, saglam(10, 3), hurda(10, 1), saglam(10, -1)), 10, 20), '2,0,0 | 0,0,0');
   });
   test('hurda önce gelenden, gelen yoksa adımın saydığından çıkar; sayısı sonradan azaltılınca ikinci kez düşmez', () => {
     assert.equal(hepsi(kur(IKI, saglam(10, 5), saglam(20, 3), hurda(20, 1)), 10, 20), '1,0,0 | 3,0,0');
@@ -315,7 +322,8 @@ class Model {
     }
   }
   hurda(adim: number, kart: number | null, n: number): void {
-    const gelen = adim === this.adimlar[0] ? [] : this.sirala(this.duran(this.onceki(adim)), this.alma(kart)).slice(0, n);
+    if (adim === this.adimlar[0]) return;
+    const gelen = this.sirala(this.duran(this.onceki(adim)), this.alma(kart)).slice(0, n);
     for (const p of gelen) { p.katlar.push({ adim, kart, bekler: null, red: null, birlikte: '' }); p.yer = `hurda${adim}`; }
     for (const p of this.sirala(this.duran(adim), this.alma(kart)).slice(0, n - gelen.length)) p.yer = `kendi${adim}`;
   }
@@ -475,7 +483,7 @@ describe('adımdan geçiş: azaltmada geri dönen parça (5401)', () => {
     assert.deepEqual([son(...once, saglam(10, 1)), son(...once, hurda(20, 1)), son(...once, karar(10, 4, 'red'))], [[], [], []]);
     // Adımda duranların tümü ve son satırdan önceki hesap.
     const g = kur(IKI, ...once, saglam(20, -3), bekler(20, 1));
-    assert.deepEqual([yaz(g.sondakiler(20)), yaz(g.sonSatirsiz().sondakiler(20))], [['1 bekleyen', '2 serbest', '4 bekleyen'], ['2 serbest', '4 bekleyen']]);
+    assert.deepEqual([yaz(g.sayilanlar(20)), yaz(g.sonSatirsiz().sayilanlar(20))], [['1 bekleyen', '2 serbest', '4 bekleyen'], ['2 serbest', '4 bekleyen']]);
   });
   test('kararın parça çıktıktan sonra verilip verilmediği bilinir', () => {
     const gec = (...satirlar: GecisSayimi[][]) => { const { onay, ret } = kur(IKI, ...satirlar).gecKarar; return [onay, ret]; };
@@ -485,7 +493,55 @@ describe('adımdan geçiş: azaltmada geri dönen parça (5401)', () => {
     assert.deepEqual(gec(bekler(10, 4), hurda(20, 1), karar(10, 4, 'saglam')), [true, false], 'hurdaya çıkan da çıkmıştır');
     assert.deepEqual(gec(bekler(10, 4), karar(10, 4, 'saglam'), saglam(20, 3), bekler(20, 1), karar(20, 1, 'red')), [false, false], 'karar parça yerindeyken verildi');
     assert.deepEqual(gec(saglam(10, 1), bekler(10, 1), saglam(20, 1), karar(10, 1, 'saglam')), [true, false], 'geçen, sağlam sanılsa da bekleyen olabilir');
-    assert.deepEqual(gec(bekler(10, 4), hurda(10, 1), karar(10, 3, 'red')), [false, true], 'adımın kendi saydığından hurdaya çıkan');
+    assert.deepEqual(gec(saglam(10, 4), bekler(20, 4), hurda(20, 1), karar(20, 3, 'red')), [false, true], 'adımın kendi saydığından hurdaya çıkan');
+    assert.deepEqual(gec(bekler(10, 4), hurda(10, 1), karar(10, 3, 'red')), [false, false], 'ilk adımın hurdası ham maddedendir');
+  });
+});
+
+describe('adımdan geçiş: adımda sayılmış parçalar (5487)', () => {
+  const UC = duz(10, 20, 30), CATAL: GecisAdimi[] = [{ id: 10, onculler: [] }, { id: 20, onculler: [oncul(10)] }, { id: 30, onculler: [oncul(10)] }, { id: 40, onculler: [oncul(20), oncul(30)] }];
+  const yaz = (l: readonly SayilanParca[]): string => HALLER.map((h) => l.filter((x) => x.hal === h).reduce((t, x) => t + x.adet, 0)).join(',');
+  test('ileri geçmiş ve ileride hurdaya çıkmış olan da sayılır; hâli bu adımdakidir', () => {
+    const once = [saglam(10, 16), bekler(10, 4), saglam(20, 20), bekler(30, 18), hurda(30, 1)], sayilan = (...l: GecisSayimi[][]): string[] => [10, 20, 30].map((a) => yaz(kur(UC, ...once, ...l).sayilanlar(a)));
+    assert.deepEqual(sayilan(), ['16,4,0', '16,4,0', '0,18,0']);
+    assert.deepEqual(sayilan(karar(10, 4, 'red')), ['16,0,4', '16,0,4', '0,16,2']);
+    assert.deepEqual(sayilan(karar(30, 18, 'red')), ['16,4,0', '16,4,0', '0,0,18'], 'sonraki adımın kararı önceki adımın sayımını değiştirmez');
+  });
+  test('kola ayrılan da sayılır; bir adede birden çok ya da yarım parça giren adımda parçanın kendisi sayılır', () => {
+    const iki = (ek: Partial<GecisOnculu>, ...l: GecisSayimi[][]): string => yaz(kur([{ id: 10, onculler: [] }, { id: 20, onculler: [oncul(10, ek)] }], ...l).sayilanlar(10));
+    assert.equal(iki({ cikan: 2 }, saglam(10, 3), bekler(10, 4), saglam(20, 5)), '3,4,0');
+    assert.equal(iki({ oran: 2 }, saglam(10, 3), bekler(10, 1), saglam(20, 2)), '3,1,0');
+    assert.equal(iki({ oran: 0.5 }, saglam(10, 1), bekler(10, 1), saglam(20, 4)), '1,1,0');
+  });
+  test('iki dala giden adımın parçası bir kez sayılır', () => {
+    assert.equal(yaz(kur(CATAL, saglam(10, 3), bekler(10, 1), saglam(20, 4), saglam(30, 2)).sayilanlar(10)), '3,1,0');
+  });
+  test('sonraki adım önceden sayılmışsa son satırın parçası bugünkü hâliyle döner, ilerlemiş olanıyla birlikte', () => {
+    assert.equal(yaz(kur(UC, bekler(10, 4), saglam(30, 3), karar(10, 4, 'red'), saglam(20, 4)).sonSayim(20)), '0,0,4');
+    assert.equal(yaz(kur(UC, saglam(20, 3), bekler(10, 4)).sonSayim(10)), '0,4,0');
+    assert.equal(yaz(kur(UC, saglam(10, 4), bekler(10, 4), saglam(20, 2), saglam(30, 5), saglam(20, 4)).sonSayim(20)), '2,2,0');
+  });
+  test('rastgele sırada adımda sayılmış parça, sayılan adet kadardır; son satırınki satırın adedi kadardır ve hesaba eklediğidir', () => {
+    for (let tohum = 1; tohum <= 400; tohum += 1) {
+      const r = ureteci(tohum), rota = tohum % 4 === 0 ? CATAL : duz(...[10, 20, 30, 40].slice(0, 2 + r(3))), satirlar: GecisSayimi[] = [], yazi: string[] = [];
+      const sayac = new Map(rota.map((a) => [a.id, { saglam: 0, karar_bekliyor: 0, red: 0 }]));
+      for (let i = 0; i < 12; i += 1) {
+        const adim = rota[r(rota.length)]!.id, s = sayac.get(adim)!, tur = r(10), alan = r(2) === 0 ? 'karar_bekliyor' as const : 'saglam' as const, n = 1 + r(5);
+        if (tur < 6) { satirlar.push(satir(adim, alan, n)); s[alan] += n; yazi.push(`${adim}${alan === 'saglam' ? '+' : '?'}${n}`); }
+        else if (tur === 6 && s[alan] >= n) { satirlar.push(satir(adim, alan, -n)); s[alan] -= n; yazi.push(`${adim}${alan === 'saglam' ? '-' : 'x'}${n}`); }
+        else if (tur === 7) { satirlar.push(satir(rota[0]!.id, 'hurda', n)); yazi.push(`10h${n}`); }
+        else if (tur > 7 && s.karar_bekliyor > 0) {
+          const sonuc = tur === 8 ? 'red' as const : 'saglam' as const;
+          satirlar.push(...karar(adim, s.karar_bekliyor, sonuc)); s[sonuc] += s.karar_bekliyor; s.karar_bekliyor = 0; yazi.push(`${adim}:${sonuc}`);
+        } else continue;
+        const g = new AdimGecisi(rota, satirlar), ileti = `tohum ${tohum}: ${yazi.join(' ')}`, adet = (l: readonly SayilanParca[]): number => l.reduce((t, x) => t + x.adet, 0);
+        for (const a of rota) assert.equal(adet(g.sayilanlar(a.id)), Object.values(sayac.get(a.id)!).reduce((x, y) => x + y, 0), `${ileti}; ${a.id}`);
+        if (tur >= 6) continue;
+        assert.equal(adet(g.sonSayim(adim)), n, `${ileti}; son satır`);
+        const say = (l: readonly SayilanParca[]): number[] => HALLER.map((h) => adet(l.filter((x) => x.hal === h))), once = say(g.sonSatirsiz().sayilanlar(adim));
+        assert.deepEqual(say(g.sonSayim(adim)), say(g.sayilanlar(adim)).map((x, h) => x - once[h]!), `${ileti}; son satırın hâlleri`);
+      }
+    }
   });
 });
 

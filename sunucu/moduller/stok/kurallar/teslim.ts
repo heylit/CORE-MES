@@ -16,6 +16,7 @@ import type {
   TeslimDurumu,
 } from '#paylasilan/sozlesme/stok.ts';
 import { sadeMiktar } from '../kabul-asimi-kurallar.ts';
+import { tamAdetSayisi } from './adim-plani.ts';
 import { ISTEK_GECIS_KAYNAKLARI } from './deger.ts';
 import { planaSayilirMi } from './depo.ts';
 import { binde, bindenMetin } from './ortak.ts';
@@ -357,6 +358,22 @@ export function ortakPayiBol(paylar: readonly OrtakPay[], gidecekler: readonly b
 // 5415: haritada çizili olmayan (eski depodan kalan) alan taşımanın hedefi olmaz.
 export const CIZILI_ALAN_DEGIL = 'Bu sevkiyat alanı Fabrika Haritası’nda çizili değil; pencereyi yenileyip çizili bir alan seçin.';
 export const FASON_ALANI: FasonKaynakYerleri = { turler: ['sevkiyat'], istasyonlar: [], konumlar: [] };
+// 5415: gidişin parçayı aldığı sıra, adet olarak; istasyondakini depo gönderirken teslim alır. Depo adına alamayan kişide istasyon en sona kalır.
+// Miktarlar sıradaki kaliteler başınadır (serbest, şartlı). Sırada gidecek adetten fazlası sayılmaz.
+export interface GidisKaynagi { alanda: bigint; istasyonda: bigint; depoda: bigint }
+export function gidisSirasi(kaliteler: readonly GidisKaynagi[], d: { alir: boolean; birim: string; gidecek: number }): { istasyonda: boolean; adet: number }[] {
+  const adimlar = d.alir ? kaliteler.flatMap((k) => [[false, k.alanda], [true, k.istasyonda], [false, k.depoda]] as const)
+    : [...kaliteler.map((k) => [false, k.alanda + k.depoda] as const), ...kaliteler.map((k) => [true, k.istasyonda] as const)];
+  const sira: { istasyonda: boolean; adet: number }[] = [];
+  let [toplam, onceki] = [0n, 0];
+  for (const [istasyonda, miktar] of adimlar) {
+    toplam += miktar;
+    const adet = Math.min(d.gidecek, Number(tamAdetSayisi(toplam, d.birim, 1)));
+    if (adet > onceki) sira.push({ istasyonda, adet: adet - onceki });
+    onceki = Math.max(onceki, adet);
+  }
+  return sira;
+}
 
 // 5031: açık fason adımının gideceği parça müşteriye çıkmaz. gidecek: önceki adımın sağlamından firmaya gitmeyen (stok miktarı, binde). Satırlar
 // adımın partilerinin duran parçasıdır; işin kendi parçası üst işinkinden önce, sonra sıra: önceki adımın yeri, sevkiyat alanı, depo.
@@ -385,10 +402,10 @@ export function fasonaAyir<T extends FasonaAyrilacakSatir>(satirlar: readonly T[
 // sevk edilmez; red parça serbest ve şartlı bitmeden alınmaz. Bunun dışında bakiyeler verilen sırayla (öncelik çağıranda) tüketilir;
 // yolda teslime ayrılan dokunulmaz. Yetmezse eksik; kalite, açık NCR ve fasona gidecek olduğu için alınamayan miktar döner.
 export interface SevkBakiyesi { konumId: number; konumTuru: KonumTuru; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; fasonaAyrilan?: bigint }
-export function sevkKaynaklariSec(
-  bakiyeler: readonly SevkBakiyesi[], istenen: bigint, acikNcrPartileri: ReadonlySet<number> = new Set(),
-): { secim: (SevkBakiyesi & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint; fasonaAyrilan: bigint } {
-  const secim: (SevkBakiyesi & { alinan: bigint })[] = [];
+export function sevkKaynaklariSec<T extends SevkBakiyesi>(
+  bakiyeler: readonly T[], istenen: bigint, acikNcrPartileri: ReadonlySet<number> = new Set(),
+): { secim: (T & { alinan: bigint })[]; eksik: bigint; engelli: bigint; ncrEngelli: bigint; fasonaAyrilan: bigint } {
+  const secim: (T & { alinan: bigint })[] = [];
   let kalan = istenen, engelli = 0n, ncrEngelli = 0n, fasonaAyrilan = 0n;
   const sirali = [...bakiyeler.filter((b) => b.kaliteDurumu !== 'red'), ...bakiyeler.filter((b) => b.kaliteDurumu === 'red')];
   for (const b of sirali) {

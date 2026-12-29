@@ -23,10 +23,12 @@ export function uretimAkisiPaketYayinlari(db: Db, p: UretimAkisiPenceresi): Prom
          WITH ORDINALITY AS e(ek, n)
       WHERE d.yol = $6 AND d.yontem = 'POST'
         AND e.ek->>'olay' = 'paket-yayini' AND jsonb_typeof(e.ek->'isEmriId') = 'number' AND jsonb_typeof(e.ek->'yayinda') = 'boolean'
+        -- Emir kapsamı (5425): ekte emir değil adım yazılıdır.
+        AND ($7::int[] IS NULL OR (e.ek->>'isEmriId')::int = ANY($7::int[]))
         AND d.zaman IS NOT NULL AND ($1::timestamptz IS NULL OR d.zaman >= $1::timestamptz) AND ($2::timestamptz IS NULL OR d.zaman < $2::timestamptz)
         AND ($3::timestamptz IS NULL OR d.zaman < $3::timestamptz OR (d.zaman = $3::timestamptz AND (${KIMLIK}) COLLATE "C" < $4::text))
       ORDER BY d.zaman DESC, (${KIMLIK}) COLLATE "C" DESC
       LIMIT $5`,
-    [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir, PAKET_YAZIM_YOLU],
+    [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir, PAKET_YAZIM_YOLU, p.emir == null ? null : [...p.emir.isEmriIdleri]],
   );
 }

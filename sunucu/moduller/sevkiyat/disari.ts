@@ -5,6 +5,8 @@ import { sevkAramaKaynagi } from './kayit-aramasi.ts';
 import { emirSiparisleri } from './urun-musterisi.ts';
 import * as sorgu from './sorgular.ts';
 
+export { uretimAkisiSevkleri, type SevkAkisSatiri, type SevkAkisTuru } from './uretim-akisi/sorgular.ts';
+
 export type EmirSevkDurumu = Omit<sorgu.SevkDurumuSatiri, 'uretimEmriId'>;
 
 // Biten emrin sevkiyattaki yeri (kart #1338, Akış Süresi okur): bekleme listesine düştüğü an, kaldırıldıysa ne zaman,

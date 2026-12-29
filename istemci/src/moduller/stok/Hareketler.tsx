@@ -11,6 +11,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
 import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { duzeltilenMi, FASON_MALZEMESI_EYLEMI, FasonMalzemesiDuzelt } from './FasonMalzemesiDuzelt.tsx';
 import { stokCsvAlani } from './csv-alani.ts';
 import { CIKIS_NEDENI, HAREKET_KAYNAKLARI, HAREKET_TONU, HAREKET_TURLERI, hareketEtiketi, hareketIsareti, hareketYeri, miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
@@ -82,7 +83,7 @@ function BelgeHucresi({ h }: { h: Hareket }) {
   if (h.hareketFisiNo != null) return <Link className="mono" to={`/stok?bolum=yapilanlar&metin=${encodeURIComponent(h.hareketFisiNo)}`}>{h.hareketFisiNo}</Link>;
   return null;
 }
-function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
+function useYapilanSutunlari(geriAl?: (h: Hareket) => void, malzemeDuzelt?: (h: Hareket) => void): Sutun<Hareket>[] {
   const statuAdi = useStatuAdi();
   return [
     { anahtar: 'is', baslik: 'İş', kirilmaz: true, sabit: 'sol', kartta: true, csv: (h) => YAPILAN_IS[isAdi(h)].ad, hucre: (h) => <>
@@ -101,7 +102,8 @@ function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
     { anahtar: 'not', baslik: 'Not', kes: true, csv: (h) => [hareketStatusu(h, statuAdi), not(h)].filter(Boolean).join(' · ') || null, hucre: (h) => [hareketStatusu(h, statuAdi), not(h)].filter(Boolean).join(' · ') || null },
     { anahtar: 'etiket', baslik: 'Etiket', kirilmaz: true, sabit: 'sag', csv: false, hucre: (h) => (h.partiId === null ? null
       : <EtiketMerkeziDugmesi tur="lot" idler={[h.partiId]} ad={`${lotNo(h)} etiketi`}>{lotNo(h)}</EtiketMerkeziDugmesi>) },
-    ...(geriAl ? [{ anahtar: 'eylem', baslik: 'İşlem', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (h: Hareket) => (h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme simge="rotate" onClick={() => geriAl(h)}>Geri al</Dugme> : null) }] : []),
+    ...(geriAl ? [{ anahtar: 'eylem', baslik: 'İşlem', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (h: Hareket) => (duzeltilenMi(h) ? <Dugme simge={FASON_MALZEMESI_EYLEMI[h.fasonMalzemesi.eylem].simge} aria-label={FASON_MALZEMESI_EYLEMI[h.fasonMalzemesi.eylem].ad} onClick={() => malzemeDuzelt?.(h)}>{FASON_MALZEMESI_EYLEMI[h.fasonMalzemesi.eylem].kisa}</Dugme>
+      : h.tur !== 'geri_alma' && !h.geriAlindi && h.girisKaynagi !== 'mal_kabul' && h.otomatik !== true ? <Dugme simge="rotate" onClick={() => geriAl(h)}>Geri al</Dugme> : null) }] : []),
   ];
 }
 
@@ -179,11 +181,12 @@ export function Hareketler() {
   // Geri alma nedeni denetim kaydına yazılır: açıklama zorunludur (sunucu boş da kabul eder, ekran sorar).
   const [geriAlinan, setGeriAlinan] = useState<Hareket | null>(null);
   const [neden, setNeden] = useState('');
+  const [duzeltilen, setDuzeltilen] = useState<Hareket | null>(null);
   const { komut, onayPenceresi } = useStokKomutu((g: GeriAlGovdesi & { id: number }) => {
     const { id, ...govde } = g;
     return api.post<HareketCevabi>(`/stok/hareketler/${id}/geri-al`, govde);
   }, 'Hareket geri alındı.');
-  const sutunlar = useYapilanSutunlari(geriAlabilir ? (h: Hareket) => { setNeden(''); setGeriAlinan(h); } : undefined);
+  const sutunlar = useYapilanSutunlari(geriAlabilir ? (h: Hareket) => { setNeden(''); setGeriAlinan(h); } : undefined, setDuzeltilen);
   const gorunenler = l.data?.satirlar ?? [];
   const gunBasliklari = new Map((l.data?.satirlar ?? []).map((h) => [gunAnahtari(h.zaman), gunBasligi(h.zaman)] as const));
   return (
@@ -220,6 +223,7 @@ export function Hareketler() {
         <p>{geriAlinan ? `${hareketEtiketi(geriAlinan)} · ${geriAlinan.malzemeAd ?? `Kart ${geriAlinan.malzemeId}`} · ${miktarMetni(geriAlinan.miktar)}` : ''}. Ters hareket yazılır; neden denetim kaydında görünür.</p>
         <Girdi etiket="Neden" value={neden} maxLength={200} required onChange={(e) => setNeden(e.target.value)} {...(neden.trim() ? {} : { ipucu: 'Neden yazılmadan geri alınmaz.' })} />
       </OnayPenceresi>
+      {duzeltilen !== null && duzeltilenMi(duzeltilen) && <FasonMalzemesiDuzelt h={duzeltilen} kapat={() => setDuzeltilen(null)} />}
       {onayPenceresi}
     </section>
   );

@@ -407,6 +407,42 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await malzeme(), { degerler: [96_000, null], eksik: true });
   });
 
+  test('5459: müşterinin malzemesi planda ve gerçekte 0, fiyatsız sayılmaz, karta fiyat yazılmış olsa da; kendi malzememiz değişmez; defterde izi kalır', async () => {
+    const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.545', ad: 'Müşteri malzemeli', siparisId: siparis.id }))).id;
+    const { isEmriId } = await isEmriAc(hedef, { adet: 1 });
+    const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const sh = ortam!.sahip;
+    const [onun, bizim] = [await mamulAc(), await mamulAc()];
+    for (const no of [onun, bizim]) await sh.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 2, 0)', [isEmriId, no]);
+    const { hareket, alis } = await stokFiksturu('PM-545', emir);
+    for (const [no, fiyat] of [[onun, 40], [bizim, 10]] as const) { await alis(no, 10, fiyat, 5); await hareket('cikis', no, 2, 1); }
+    const malzeme = async () => {
+      const c = await vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), hedef, SIMDI));
+      const k = c.kalemler.find((x) => x.kalem === 'malzeme')!;
+      return [k.plan, k.gerceklesen, c.fiyatsizMalzemeler?.length];
+    };
+    const firma = (await sh.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme malzeme sahibi', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const sahibi = (no: number, tedarik: string[]) => sh.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1`, [no, firma, JSON.stringify(tedarik)]);
+    assert.deepEqual(await malzeme(), [100, 100, 0], '2 x 40 + 2 x 10');
+    await sahibi(onun, ['Üretim', 'Müşteri malzemesi']);
+    assert.deepEqual(await malzeme(), [100, 100, 0], 'birlikte seçilen kart bugünkü gibi');
+    await sahibi(onun, ['Müşteri malzemesi']);
+    assert.deepEqual(await malzeme(), [20, 20, 0]);
+    // Fiyatı hiç bilinmeyen müşteri malı da maliyeti bilinmez yapmaz.
+    const fiyatsiz = await mamulAc();
+    await sh.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 1, 0)', [isEmriId, fiyatsiz]);
+    await hareket('cikis', fiyatsiz, 1, 1);
+    assert.deepEqual(await malzeme(), [null, null, 1]);
+    await sahibi(fiyatsiz, ['Müşteri malzemesi']);
+    assert.deepEqual(await malzeme(), [20, 20, 0]);
+    await sh.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - interval '1 hour', bitis = now(), saglam_adet = 1 WHERE id = $1", [isEmriId]);
+    await vt().tx((db) => bitenleriDondur(db, SIMDI));
+    assert.deepEqual(await vt().tek('SELECT plan, gercek, musteri_malzemesi AS m FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]), { plan: { malzeme: 20 }, gercek: { malzeme: 20 }, m: true });
+    await sahibi(onun, ['Üretim']);
+    assert.deepEqual((await malzeme()).slice(0, 2), [20, 20], 'dondurulan kayıt sonradan değişmez');
+  });
+
   test('PM-30 bekleme finansmanı (PM-29): TL faizi yoksa bildirilir; vadesiz siparişte vade eksik; plan tarihi yoksa plan bilinmez, başlamamış işte gerçek 0', async () => {
     // Vade uyarısı yalnız hesaplanan iş varken (PM-44): aynı vadesiz siparişten açılan iş emirli proje.
     const vadesizProje = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${siparis.id}/ac`, { kod: 'PM.30', ad: 'Vadesiz' }));

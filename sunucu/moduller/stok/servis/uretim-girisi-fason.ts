@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
-import { cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { UygulamaHatasi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import { fasonMalzemesiAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -47,13 +48,13 @@ export async function donusYaz(db: Db, k: Kullanici, belge: DonusBelgesi | undef
     baglanir = !('eksik' in t);
     if (!('eksik' in t) && binde(t.miktar) > binde(satir.kalanMiktar)) throw cakisma(donusSiparisAsimi(satir, t.miktar));
   }
-  const c = await malKabulYap(db, k, {
+  const c = await malzemesiSorulan(g.isEmriId, () => malKabulYap(db, k, {
     tur: 'satin_alma',
     satirlar: [{
       malzemeId, miktar: bindenMetin(BigInt(g.saglam) * 1000n), parti: null, ambalaj: null, ...(satir === undefined ? {} : { siparisSatirId: satir.id }),
-      fasonIsi: { isEmriId: g.isEmriId, ...(g.hasarli > 0 ? { hasarAdet: g.hasarli } : {}) },
+      fasonIsi: { isEmriId: g.isEmriId, ...(g.hasarli > 0 ? { hasarAdet: g.hasarli } : {}), ...(g.malzemeler === undefined ? {} : { malzemeler: g.malzemeler }) },
     }],
-  }, () => undefined, { ...belge, donus: { an: g.an } });
+  }, () => undefined, { ...belge, donus: { an: g.an } }));
   return [
     firmaYazildi ? DONUS_FIRMASI_SIPARISTEN : null,
     satir === undefined ? DONUS_SIPARISSIZ : baglanir ? `Dönüş ${donusSiparisi(satir)} siparişine yazılır.` : null, ...(c.uyarilar ?? []),
@@ -61,6 +62,14 @@ export async function donusYaz(db: Db, k: Kullanici, belge: DonusBelgesi | undef
   ].filter((x) => x !== null);
 }
 
+// Mal kabulün malzeme sorusu tabloda kontrol penceresinin seçimi olarak gelir.
+async function malzemesiSorulan<T>(isEmriId: number, is: () => Promise<T>): Promise<T> {
+  try { return await is(); } catch (hata) {
+    const kalem = hata instanceof UygulamaHatasi ? fasonMalzemesiAyrintisi.safeParse(hata.ayrinti).data?.fasonMalzemesi[0] : undefined;
+    if (kalem === undefined) throw hata;
+    throw dogrulama((hata as UygulamaHatasi).message, 'malzemeler', { secim: { tur: 'malzeme', isEmriId, kalem } satisfies UretimGirisiSecimi });
+  }
+}
 // İşe bağlı malzeme alımı da olabilir; mal kabul dönüşü yalnız hizmet satırına bağlar.
 async function hizmetSatirlari(db: Db, isEmriId: number): Promise<Awaited<ReturnType<typeof siparisSatirlari>>> {
   const satirlar = (await siparisSatirlari(db)).filter((x) => x.isEmriId === isEmriId && x.malzemeNo !== null);

@@ -1034,4 +1034,18 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     try { assert.equal((await aday(satir))?.ilerleme, 'Fasonda kayıtlı gönderim var'); } finally { siparisKarsiligiCozucusuKaydet(gonderiminSiparisKarsiligi); }
     assert.equal(await aday(satir), undefined);
   });
+
+  test('5459: müşterinin malzemesi başka kartla dönünce mal kabul söyler; bizim malda ve dönen kart da aynı müşterininse söylemez', async () => {
+    const f = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN Sahip', 'musteri', min(id) FROM kisi RETURNING id");
+    const sahiplen = (no: number) => o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = $1`, [no, f]);
+    const don = async (giden_: 'musteri' | 'bizim', donen: 'musteri' | 'bizim') => {
+      const [ham, kapli] = [await kart({ birim: 'adet' }), await kart({ birim: 'adet' })];
+      const g = await giden({ parca: await parca(10, { malzemeId: ham }) });
+      if (giden_ === 'musteri') await sahiplen(ham);
+      if (donen === 'musteri') await sahiplen(kapli);
+      const c = tamam(await kabulEt([{ malzemeId: kapli, miktar: '10', fason: { malzemeId: ham, konumId: g.fasonKonumId, partiId: g.partiId, miktar: '10' } }]));
+      return ((c as { uyarilar?: string[] }).uyarilar ?? []).filter((u) => u.includes('müşterinin gönderdiği')).length;
+    };
+    assert.deepEqual([await don('musteri', 'bizim'), await don('bizim', 'bizim'), await don('musteri', 'musteri')], [1, 0, 0]);
+  });
 });

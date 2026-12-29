@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type AdimGecisi, isEmriOzetleri, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { type AdimGecisi, isEmriOzetleri, stogaYansiyanlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import {
   baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, type HalHesabi, ilerideRedIletisi, kararDagilimi, KUSKULU_PARCA, kuskuluIletisi, malzemesiniBeklerIletisi, reddiBulunamayanIletisi, serbesttenRedIletileri, stoktaDuran,
 } from '../gecen-karar-kurallar.ts';
@@ -152,6 +152,11 @@ interface GecenKarar {
   // Kararı hesaba işler. kendiHaric: adımda duranı da kendisi çevirir.
   isle: () => Promise<void> | void; kendiHaric?: true;
 }
+// "Stoğa girişi sınırlar"da sayılıp stoğa girmemiş parça: kaybolmuş değildir, stokta aranmaz (5487).
+async function stogaGirmeyen(db: Db, gecis: AdimGecisi, haller: readonly Hal[]): Promise<number> {
+  const adimlar = haller.flatMap((h) => h.adimlar), giren = (await stogaYansiyanlari(db, adimlar)).get(adimlar[0]!);
+  return giren === undefined ? 0 : Math.max(0, ...adimlar.map((id) => gecis.sayilanlar(id).reduce((t, x) => t + x.adet, 0) - giren));
+}
 // Karar J adımının; parçası sonraki adımlarda ve üründe de aranır. Hangi parçanın hangi kararı beklediğini sayım hesabı (gecis), yerini stok bilir.
 async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   const { gecis, uretimEmriId, isEmriId, kisiId } = g, ret = g.karar === 'ret', hedef: KaliteDurumu = ret ? 'red' : 'serbest';
@@ -231,7 +236,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     iletiler.push(...serbesttenRedIletileri({ ...d, urun, teslimler: s.yoldakiler }), ...kuskuluIletisi(d.kuskulu, urun), ...malzemesiniBeklerIletisi(d.malzemesiniBekler, urun));
   }
   if (serbestUrun > 0n) await besledigiEmreAyir(db, kisiId, emir.besledigiEmirId, emir.malzemeNo!, serbestUrun);
-  if (ret) return [...ilerideRedIletisi(ilerideRed), ...iletiler, ...reddiBulunamayanIletisi(dagilim.bulunamayan)];
+  if (ret) return [...ilerideRedIletisi(ilerideRed), ...iletiler, ...reddiBulunamayanIletisi(dagilim.bulunamayan > 0 ? dagilim.bulunamayan - await stogaGirmeyen(db, gecis, haller) : 0)];
   // Bu kararı da bekleyip serbest kalmayan: öteki adımın kararını bekliyor.
   const toplam = (l: typeof once, uyar: (y: (typeof once)[number]) => boolean): number => l.reduce((t, y) => t + (uyar(y) ? y.adet : 0), 0);
   const bekler = (l: typeof once): number => toplam(l, (y) => y.hal === 'bekleyen' && y.bekler.includes(isEmriId)), bekleyen = (l: typeof once): number => toplam(l, (y) => y.hal === 'bekleyen');

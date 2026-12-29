@@ -436,11 +436,12 @@ const yuzdeSemasi = z.number().int().min(0).max(100);
 const sonradanSemasi = z.number().int().positive().optional();
 // hedef: adımın işleyeceği adet (önceki biten adımın kaybı düşülmüş); yapilan: biten adımda kapanış sağlamı, çalışanda canlı sağlam sayacı.
 // dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null.
+// id: iş emri kimliği; dallı rotada OP numarası tekrarlanır. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
 export const emirIlerlemesiSemasi = z.object({
   esas: z.enum(ILERLEME_ESASLARI),
   rota: yuzdeSemasi,
   adimlar: z.array(z.object({
-    opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
+    id: KIMLIK.optional(), opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
     hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi, sonradan: sonradanSemasi,
   })),
 });
@@ -610,7 +611,7 @@ export type MuayeneBelgeBaglaGovdesi = z.input<typeof muayeneBelgeBaglaGovdesi>;
 export type MuayeneBelgeleriCevabi = z.output<typeof muayeneBelgeleriCevabi>;
 // 4000: gidişte istasyondan stoğa taşınamayan adet (istasyonda parça ya da önceki adımın stok konumu yoktu); gönderim yine yazılır, ekran
 // uyarır. İlk adım fason olduğunda (önceki adım yok) null.
-export const fasonHareketiCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), hareketId: KIMLIK, tasinamayan: z.number().int().nonnegative().nullable().optional() });
+export const fasonHareketiCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), hareketId: KIMLIK, tasinamayan: z.number().int().nonnegative().nullable().optional(), uyari: z.string().optional() });
 // 3296-2 a: ayriEmir true ise parti, türünün rotasıyla ayrı emir olarak açıldı (altEmirId o emirdir).
 export const partiBolCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), altEmirId: KIMLIK, ayriEmir: z.boolean() });
 // 4282: açılan alt partiler, rotası farklı olduğu için ayrı açılan emirler; bütün partiler ayrıysa ana emir iptal olur.
