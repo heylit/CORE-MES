@@ -6,9 +6,10 @@ import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 
 // 5564: istasyondan depoya giden bitmiş parça sonraki sayımda ya da kararda istasyona geri yazılmaz; ayrılan partinin bitirdiği de bitmiştir. Emir 10 adettir.
 // ist: istasyona al; raf: sayılmamış dönüşü kabulden rafa; ayır: hatalı ayır; depo: istasyondan depoya. Veriler uydurmadır (ORN-).
-// depo2: ikinci depoya; geri: depodan istasyona; taşı: ilk depodan ikinciye; yol: depoya gönder, teslim alma ('al' alır); bekler: karar bekleyen sayım.
+// depo2: ikinci depoya; geri: depodan istasyona; taşı: ilk depodan ikinciye; yol: depoya gönder, teslim alma ('al' alır); rafyol: aynısı kabuldeki sayılmamış dönüşle;
+// bekler: karar bekleyen sayım.
 type Karar = 'kabul' | 'rework' | 'sartli_kabul';
-type Adim = [ne: 'ist' | 'raf' | 'say' | 'bekler' | 'hurda' | 'ayır' | 'raf2' | 'depo' | 'depo2' | 'geri' | 'taşı' | 'yol', adet: number] | Karar | 'al' | 'onay' | 'ret';
+type Adim = [ne: 'ist' | 'raf' | 'say' | 'bekler' | 'hurda' | 'ayır' | 'raf2' | 'depo' | 'depo2' | 'geri' | 'taşı' | 'yol' | 'rafyol', adet: number] | Karar | 'al' | 'onay' | 'ret';
 const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
   ['kabul, 1 depoya', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['say', 3]]],
   ['yeniden işle, 1 depoya', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'rework', ['depo', 1], ['say', 3]]],
@@ -37,6 +38,9 @@ const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
   ['kabul edilen depoda, ana işte hurda', 6, 2, [['ist', 10], ['ayır', 6], 'kabul', ['depo', 6], ['hurda', 2], ['say', 2]]],
   ['yeniden işlenen depoda, ana işte hurda', 6, 2, [['ist', 10], ['ayır', 6], 'rework', ['depo', 6], ['hurda', 2], ['say', 2]]],
   ['kabul edilen iki depoda, ana işte hurda', 6, 2, [['ist', 6], ['ayır', 6], 'kabul', ['depo', 6], ['taşı', 2], ['hurda', 2], ['say', 2]]],
+  // Sayılmamış dönüş yoldayken sayılır: yerine depodaki bitmiş parça alınmaz, kol bitirmiş olsa da.
+  ['kabul edilen depoda, sayılmamışı yolda', 8, 2, [['ist', 6], ['rafyol', 4], ['ayır', 4], 'kabul', ['depo', 4], ['say', 6], 'al']],
+  ['yeniden işlenen depoda, sayılmamışı yolda', 8, 2, [['ist', 6], ['rafyol', 4], ['ayır', 4], 'rework', ['depo', 4], ['say', 6], 'al']],
   // Rafa kaldırılmış, sayılmamış dönüş alınmaya devam eder.
   ['sayılmamışı rafta', 0, 10, [['ist', 4], ['raf', 6], ['say', 4], ['say', 6]]],
   ['sayılmamışı rafta, bitmişi yanında', 1, 9, [['ist', 4], ['raf', 6], ['say', 4], ['depo', 1], ['say', 6]]],
@@ -71,6 +75,11 @@ for (const lotlu of [false, true]) describe(`depoya alınmış bitmiş parça (�
         case 'ayır': ayrilan.push({ ...await t.hatali(e.id, n), adet: n }); break;
         case 'depo': case 'depo2': await (await t.yolla(e, istasyondan, { konumId: ne === 'depo' ? raf : raf2 }, n))(); break;
         case 'yol': yolda = await t.yolla(e, istasyondan, { konumId: raf }, n); break;
+        case 'rafyol': {
+          const y = (await t.o().sahip.tek<{ konum: number; statu: number | null }>("SELECT konum_id AS konum, statu_id AS statu FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.parti_id = $2 AND k.tur = 'kabul' AND b.miktar > 0", [e.malzeme, e.parti]))!;
+          yolda = await t.yolla(e, y.konum, { konumId: raf }, n, y.statu);
+          break;
+        }
         case 'al': await yolda!(); break;
         case 'geri': await (await t.yolla(e, raf, { istasyonId: (await t.sonIstasyon(e)).istasyon }, n))(); break;
         case 'taşı': await (await t.yolla(e, raf, { konumId: raf2 }, n))(); break;
@@ -98,5 +107,19 @@ for (const lotlu of [false, true]) describe(`depoya alınmış bitmiş parça (�
     await t.kapat(k);
     await t.kapat(e);
     assert.deepEqual(await t.stokta(e), { depo_zemini: 3, istasyon: 7 });
+  });
+  // Kolun bitirdiği üst işin adıyla depoya gider; ana işin karar bekleyen sayımı istasyonda kalan parçayı bekleyene çevirir, yeri aynı kalsa da.
+  test('kabul edilenin bir kısmı depodayken karar bekleyen sayımın hepsi istasyonda bekler', async () => {
+    const e = await t.hazir();
+    await t.istasyona(e, 6);
+    await t.baslat(e);
+    await t.hurda(e, 3);
+    const h = await t.hatali(e.id, 4);
+    await t.karar(h, 'kabul', { adet: 4, beklenenAdet: 4 });
+    await (await t.yolla(e, (await t.sonIstasyon(e)).konum, { konumId: raf }, 1))();
+    await t.o().vt.tx(async (db) => emirSayim(db, await t.kisi('operator'), e.id, sayimGovdesi.parse({ tur: 'saglam', adet: 3 }), { ilkParca: 'gerekmez', kararBekliyor: true }));
+    const bekleyen = await t.o().vt.sorgu<{ tur: string; m: number }>("SELECT k.tur, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.kalite_durumu = 'karar_bekliyor' GROUP BY 1 HAVING sum(b.miktar) <> 0", [e.malzeme]);
+    assert.deepEqual(bekleyen, [{ tur: 'istasyon', m: 3 }]);
+    assert.deepEqual(await t.stokta(e), { depo_zemini: 1, istasyon: 6 });
   });
 });
