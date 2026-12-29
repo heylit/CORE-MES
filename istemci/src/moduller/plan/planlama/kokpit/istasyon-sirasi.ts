@@ -28,6 +28,7 @@ export interface IstasyonIstegi { komut: Extract<TaslakKomutu, { tur: 'istasyon-
 
 // Sıra: önündeki işler listeye girer (yerleri kesinleşir), arkasındakiler kuralla dizilir. Elle sıradaki bir işin önündeki boşluğa girmiş
 // işler listeye alınmaz: alınsaydı sıradaki işi geciktirebilirlerdi. Yer değişmiyorsa null; iş listede zaten o yerdeyse (hazır olmayı bekliyor) 'sirada'.
+// Kişinin sabitlediği iş zaten o yerdeyse de komut gider: sabitleme kalkar (5518).
 export function istasyonaBirak(isler: Isler, siralar: IstasyonSiralari, isId: string, yer: BirakmaYeri): IstasyonIstegi | 'sirada' | null {
   const x = isler[isId];
   if (!x) return null;
@@ -36,14 +37,14 @@ export function istasyonaBirak(isler: Isler, siralar: IstasyonSiralari, isId: st
   if (i < 0 && yer.komsu !== null) return null;
   const konum = i < 0 ? kuyruk.length : yer.komsu !== null && !yer.once ? i + 1 : i;
   const eski = x.m === yer.tezgah ? kuyruk.filter((y) => y.S < x.S).length : null;
-  if (eski === konum) return null;
+  if (eski === konum && !x.kilitli) return null;
   const liste = (siralar.get(yer.tezgah) ?? []).filter((id) => id !== isId), listede = new Set(liste);
   const onde = kuyruk.slice(0, konum), ondeki = new Set(onde.map((y) => y.id));
   const sonListeli = onde.findLastIndex((y) => listede.has(y.id));
   const katilan = onde.slice(sonListeli + 1).filter(oynar).map((y) => y.id);
   const sira = [...liste.filter((id) => ondeki.has(id)), ...katilan, isId, ...liste.filter((id) => !ondeki.has(id))];
   const once = siralar.get(yer.tezgah);
-  if (once?.length === sira.length && once.every((id, k) => id === sira[k])) return 'sirada';
+  if (!x.kilitli && once?.length === sira.length && once.every((id, k) => id === sira[k])) return 'sirada';
   const arada = eski === null ? kuyruk.slice(konum) : kuyruk.slice(Math.min(eski, konum), Math.max(eski, konum));
   return { komut: { tur: 'istasyon-sira', tezgah: yer.tezgah, isId, sira }, isler: [...new Set([x.job, ...arada.map((y) => y.job)])], konum };
 }

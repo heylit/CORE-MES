@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ImlecIpucu, useImlecIzi } from './ImlecIpucu.tsx';
+import { useParmaklaSurukle } from './dokunma.ts';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Dugme, GitBaglantisi, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
@@ -323,6 +324,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const liste = useRef<HTMLDivElement>(null);
   // 4662: tek seçicili Kokpit'te liste pencerenin kalanını doldurur; yalnız tablo gövdesi ya da kanban sütunu kayar, sayfa kaymaz.
   const kok = useRef<HTMLElement>(null);
+  useParmaklaSurukle(kok);
   const bos = satirlar.length === 0;
   // Arama ya da süzgeç hiç emir bırakmasa da bölüm durur: nedenini ve temizleme düğmesini, etki beklerken Uygula ve Vazgeç'i gösterir.
   const gizli = bos && gorunenKartlar === null && !etkide && durum.tur !== 'hata';

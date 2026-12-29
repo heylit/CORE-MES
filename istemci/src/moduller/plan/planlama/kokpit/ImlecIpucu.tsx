@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { parmakta } from './dokunma.ts';
 
 const PAY = 16;
 let son: { x: number; y: number } | null = null;
@@ -22,7 +23,8 @@ export function ImlecIpucu({ olmaz = false, children }: { olmaz?: boolean; child
     if (!el) return;
     // Kenarda imlecin öteki yanına geçer; pencereden taşmaz.
     const sol = x + PAY + el.offsetWidth > window.innerWidth ? x - PAY - el.offsetWidth : x + PAY;
-    const ust = y + PAY + el.offsetHeight > window.innerHeight ? y - PAY - el.offsetHeight : y + PAY;
+    // Parmağın altında kalan kutu okunmaz: dokunmada üstünde durur.
+    const ust = (parmakta() && y > PAY * 2 + el.offsetHeight) || y + PAY + el.offsetHeight > window.innerHeight ? y - PAY * (parmakta() ? 2 : 1) - el.offsetHeight : y + PAY;
     el.style.setProperty('--imlec-x', `${String(Math.max(0, sol))}px`);
     el.style.setProperty('--imlec-y', `${String(Math.max(0, ust))}px`);
     el.setAttribute('data-yerinde', '');
