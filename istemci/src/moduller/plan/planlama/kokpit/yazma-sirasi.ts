@@ -22,9 +22,12 @@ export interface Zamanlayici { simdi: () => number; sonra: (ms: number, f: () =>
 // kartın anahtarı.
 export interface Hareket { komut: TaslakKomutu; ad: string; yer?: BirakmaYeri; emirler?: readonly string[]; katman?: IyimserKatman | null; kart?: string }
 
+// Elle sırayı kaldırmak aynı sıradan yazılır ama iş taşımaz.
+export const tasimaMi = (h: Hareket): boolean => h.komut.tur !== 'istasyon-sira-kaldir';
+
 export type SiraSonu =
   | { tur: 'tamam'; no: number; hareketler: readonly Hareket[] }
-  | { tur: 'red'; no: number; ad: string; neden: string; dusen: number }
+  | { tur: 'red'; no: number; ad: string; tasima: boolean; neden: string; dusen: number }
   | { tur: 'bilinmiyor'; no: number };
 
 export interface SiraDurumu {
@@ -230,7 +233,7 @@ export class YazmaSirasi {
       this.kuyruk = [];
       for (const d of dusen) d.coz(false);
       if (!okundu) { this.durdu = true; this.bekleyenler = []; this.hesaplananlar = []; this.durul(true); this.son = { tur: 'bilinmiyor', no: ++this.no }; if (x.tur !== 'komut' || x.hareket === null) this.bildir(`${x.ne}: ${neden}`); return false; }
-      if (x.tur === 'komut' && x.hareket !== null) this.son = { tur: 'red', no: ++this.no, ad: x.hareket.ad, neden, dusen: dusen.filter((d) => d.tur === 'komut').length };
+      if (x.tur === 'komut' && x.hareket !== null) this.son = { tur: 'red', no: ++this.no, ad: x.hareket.ad, tasima: tasimaMi(x.hareket), neden, dusen: dusen.filter((d) => d.tur === 'komut').length };
       else this.bildir(`${x.ne}: ${neden}`);
       return false;
     }

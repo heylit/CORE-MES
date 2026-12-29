@@ -2565,7 +2565,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
   expect(t.tasinan()[0]).toMatchObject({ tur: 'tasi', isId: 'S1.a2', tezgah: 'M3' });
   await taslakVar(kokpit);
   await expect(s1.locator('[data-elle-ac="S1.a2"]')).toHaveCount(0);
-  await expect(s1.locator('[data-elle-kilit="S1.a2"]')).toContainText('elle · kilitli');
+  await expect(s1.locator('[data-elle-kilit="S1.a2"]')).toContainText('elle · sabit');
   await tasma();
   await cek('2-yerlesti');
   expect(ag.hatalar).toEqual([]);

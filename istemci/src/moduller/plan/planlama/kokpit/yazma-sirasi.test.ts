@@ -111,7 +111,7 @@ describe('YazmaSirasi (5518 hemen taşıma)', () => {
     const p = [k.git(tasi('A', 5)), k.git(tasi('B', 6)), k.git(tasi('C', 7))]; await tik();
     expect(k.isler()).toEqual(['A']);
     expect(k.d().hareketler.map((x) => x.ad)).toEqual(['A']);
-    expect(k.d().son).toMatchObject({ tur: 'red', ad: 'B', neden: 'Makine bu işe uygun değil.', dusen: 1 });
+    expect(k.d().son).toMatchObject({ tur: 'red', ad: 'B', tasima: true, neden: 'Makine bu işe uygun değil.', dusen: 1 });
     await k.hesapBitir();
     expect(await Promise.all(p)).toEqual([true, false, false]);
     expect(k.isler()).toEqual(['A', 'diz']);

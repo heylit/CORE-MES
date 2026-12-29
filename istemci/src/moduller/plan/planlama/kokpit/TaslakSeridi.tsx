@@ -6,7 +6,7 @@ import { sureYaz, type KokpitModeli } from './kurallar.ts';
 import type { SiraSonucu } from './siraya-birakma.ts';
 import type { TaslakYazici } from './taslak.ts';
 import type { TasimaSonucu } from './tasima-sonucu.ts';
-import { SONUC_BILINMIYOR } from './yazma-sirasi.ts';
+import { SONUC_BILINMIYOR, tasimaMi } from './yazma-sirasi.ts';
 
 // 5518 hemen taşıma: tahtanın ve listenin altındaki yeri sabit şerit. Taşımanın saatinin beklendiğini, sonucunu, reddini ve düşen hesabı yazar;
 // yukarıdaki satırlar şerit değişince oynamaz.
@@ -45,7 +45,7 @@ export function TaslakSeridi({ sira, m, zaman, sonuc, yer, uyarilar, kapali, ger
   if (son?.tur === 'bilinmiyor') return <Serit ton="hata" durum="bilinmiyor"><p role="alert"><Simge ad="alert" boyut="k" />{SONUC_BILINMIYOR}</p><Dugme simge="rotate" onClick={yenile}>Yeniden oku</Dugme></Serit>;
   if (son?.tur === 'red') return (
     <Serit ton="hata" durum="red">
-      <p role="alert"><Simge ad="alert" boyut="k" /><span><b>{`${son.ad} eski yerine döndü.`}</b> {son.neden}{son.dusen > 0 ? ` Ardından yaptığınız ${String(son.dusen)} değişiklik de yazılmadı.` : ''}</span></p>
+      <p role="alert"><Simge ad="alert" boyut="k" /><span><b>{son.tasima ? `${son.ad} eski yerine döndü.` : `${son.ad} kaldırılmadı.`}</b> {son.neden}{son.dusen > 0 ? ` Ardından yaptığınız ${String(son.dusen)} değişiklik de yazılmadı.` : ''}</span></p>
       <Dugme onClick={kapat}>Tamam</Dugme>
     </Serit>
   );
@@ -73,7 +73,7 @@ export function TaslakSeridi({ sira, m, zaman, sonuc, yer, uyarilar, kapali, ger
         <p role="status" data-sira-sonucu={yer === null ? undefined : yer.tuttu ? 'tuttu' : 'tutmadi'}>
           <Simge ad={sonuc.gecler.length > 0 ? 'alert' : 'check'} boyut="k" />
           <span>
-            <b>{tek === null ? `${ad} ${son.hareketler.length === 1 ? 'yeni yerinde.' : 'yerleşti. Geri al sonuncuyu alır.'}` : `${ad}: ${tezgah(tek.tezgah)}, ${zaman(tek.S)}.`}</b>
+            <b>{tek === null ? `${ad} ${son.hareketler.length === 1 ? (tasimaMi(son.hareketler[0]!) ? 'yeni yerinde.' : 'kaldırıldı.') : 'yerleşti. Geri al sonuncuyu alır.'}` : `${ad}: ${tezgah(tek.tezgah)}, ${zaman(tek.S)}.`}</b>
             {yer !== null && ` ${yer.tuttu ? `İstenen yerde, ${isAdi(m, yer.komsu)} işinin ${yer.once ? 'önünde' : 'ardında'}.` : `İstenen yer (${isAdi(m, yer.komsu)} işinin ${yer.once ? 'önü' : 'ardı'}) tutmadı: ${yer.neden ?? ''}.`}`}
             {sonuc.degisen > 0 && ` ${String(sonuc.degisen)} işin saati değişti.`}
             {sonuc.gecler.length > 0 && <span className="tc-pyq-ps-gec">{` Geç kalan: ${sonuc.gecler.slice(0, GEC_YAZILAN).map((x) => `${x.no} (${x.once === null ? '' : `önce ${sureYaz(x.once)}, şimdi `}${sureYaz(x.sonra)})`).join(', ')}${sonuc.gecler.length > GEC_YAZILAN ? ` ve ${String(sonuc.gecler.length - GEC_YAZILAN)} emir daha` : ''}.`}</span>}

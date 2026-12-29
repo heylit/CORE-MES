@@ -52,8 +52,15 @@ describe('şerit', () => {
     expect(yazi()).toContain('İstenen yer (ORN-B OP 10 işinin önü) tutmadı: emrin 1. adımını bekliyor.');
     expect(yazi()).toContain('2 işin saati değişti.'); expect(yazi()).toMatch(/Geç kalan: ORN-B \(/);
   });
+  it('elle sırayı kaldırma iş taşımaz: sonucu ve reddi öyle yazılır', () => {
+    const kaldir: Hareket = { komut: { tur: 'istasyon-sira-kaldir', tezgahlar: ['T1'] }, ad: 'CNC-001 elle sırası' };
+    const { rerender } = render(<TaslakSeridi {...oz({ s: { son: { tur: 'tamam', no: 1, hareketler: [kaldir] } }, sonuc: { isler: [], degisen: 0, gecler: [] } })} />);
+    expect(yazi()).toContain('CNC-001 elle sırası kaldırıldı.');
+    rerender(<TaslakSeridi {...oz({ s: { son: { tur: 'red', no: 2, ad: kaldir.ad, tasima: false, neden: 'Olmaz.', dusen: 0 } } })} />);
+    expect(yazi()).toContain('CNC-001 elle sırası kaldırılmadı. Olmaz.');
+  });
   it('ret: eski yerine döndü, neden ve ardından düşenler; Tamam kapatır', () => {
-    const o = oz({ s: { son: { tur: 'red', no: 1, ad: 'ORN-A OP 10', neden: 'Makine uygun değil.', dusen: 2 } } });
+    const o = oz({ s: { son: { tur: 'red', no: 1, ad: 'ORN-A OP 10', tasima: true, neden: 'Makine uygun değil.', dusen: 2 } } });
     render(<TaslakSeridi {...o} />);
     expect(screen.getByRole('alert').textContent).toBe('ORN-A OP 10 eski yerine döndü. Makine uygun değil. Ardından yaptığınız 2 değişiklik de yazılmadı.');
     fireEvent.click(screen.getByRole('button', { name: 'Tamam' })); expect(o.kapat).toHaveBeenCalledTimes(1);
