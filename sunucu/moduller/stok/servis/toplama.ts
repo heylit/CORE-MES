@@ -20,6 +20,7 @@ import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, elleHedefKonumu, ko
 import { emriKapananIstekMi, ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
 import { rezerveyiAsmasin } from './uretim.ts';
 import { LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from '../uretim-lotu-kurallar.ts';
+import { kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { hazirliktaDogur, lotluIstekMi } from './uretim-lotu.ts';
 
 // ---- Toplama (DEP-42 rota, DEP-56 adım toplanınca çıkış) -----------------------------------------------------------------
@@ -88,10 +89,11 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
   const plan: { malzemeId: number; konumId: number; partiId: number | null; miktar: string }[] = [];
   const kalemler: { malzemeId: number; istenen: string; eksik: string }[] = [];
   for (const [malzemeId, miktar] of istenen) {
-    // Hazırlanmış üretim lotlarının partileri toplanmaz (Risk madde 11 notu 2).
+    // Hazırlanmış üretim lotlarının partileri toplanmaz (Risk madde 11 notu 2); kapanmış işin depoda kalanı lotlu isteğe toplanır (5594).
     const tum = (await sorgular.serbestBakiyeler(db, malzemeId)).filter((x) => x.konumId !== hedef);
     const lotPartileri = await sorgular.uretimLotuPartileri(db, tum.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
-    const b = tum.filter((x) => x.partiId === null || !lotPartileri.has(x.partiId));
+    const kapaliIsin = lotlu > 0 ? await kapaliIslerinLotlari(db, tum.map((x) => ({ ...x, malzemeId }))) : () => null;
+    const b = tum.filter((x) => x.partiId === null || !lotPartileri.has(x.partiId) || kapaliIsin({ ...x, malzemeId }) !== null);
     const isler = isteyenler(malzemeId), isaret = await oneriIsaretleri(db, b, isler);
     const isaretle = (x: (typeof b)[number]): ReturnType<typeof isaret> => isler.map((e) => isaret(x, e)).find((y) => y.onerilmez === true) ?? isaret(x, isler[0] ?? null);
     const o = cikisOnerisi(b.map((x) => ({ ...isaretle(x), bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), bindenMetin(miktar), sktBugun());
