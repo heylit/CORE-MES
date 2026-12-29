@@ -3143,7 +3143,7 @@ export const HATALI_REWORK_ADIMI = 'Rework adımında parçanın bir kısmı ayr
 export const KISMI_REWORK_ADIMI = 'Rework adımında ayrılan parça bölünmez; bütün adede tek karar verilir.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 type DurmaAdimi = { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null };
-type DurmaKaydi = { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null };
+type DurmaKaydi = { uretimEmriId: number; hedefEmirId: number; isEmriId: number; kaliteIsEmriId: number; karar: string | null };
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
 // katılacak kolların birleşme adımları; o adıma ya da onun öncüllerinden birine gelen parça varken emir durmaz, yoksa koldaki parça
@@ -3181,7 +3181,9 @@ export function birlesmeBekleyenler<A extends { id: number; sira: number; opNo: 
 function durmaAdimlari(
   adimlar: readonly DurmaAdimi[], kayitlar: readonly DurmaKaydi[], besleyenOplar: readonly number[], parcasizGecilen: readonly number[],
 ): { duran: ReadonlySet<number>; acik: ReadonlySet<number> } {
-  const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
+  // Hatalı adımda sonradan sağlam sayıldıysa sıradaki adımın işleyecek parçası vardır.
+  const saglamli = new Set(adimlar.filter((a) => (a.saglamAdet ?? 0) > 0).map((a) => a.id));
+  const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red') && !saglamli.has(k.isEmriId)).map((k) => k.kaliteIsEmriId));
   for (const id of parcasizGecilen) if (!besleyenOplar.includes(adimlar.find((a) => a.id === id)?.opNo ?? -1)) kok.add(id);
   if (kok.size === 0) return { duran: kok, acik: kok };
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);

@@ -196,7 +196,7 @@ export const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURS
                     OR NOT (EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${emir} AND s.op_no = son.op_no AND s.tur <> 'rework')
                          OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri s ON s.id = ${TEKRARIN_KOKU('h.is_emri_id')}
                                      WHERE h.hedef_emir_id = ${emir} AND h.uretim_emri_id <> ${emir} AND s.op_no = son.op_no)))`;
-const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira)
+const SON_ADIM = (o: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = ${o}.uretim_emri_id AND s.sira > ${o}.sira AND ${HATALI_DISI('s')})
               AND ${KATILDIGI_YERDE_IS_YOK(`${o}.uretim_emri_id`)})`;
 export async function katildigiYerdeIsYok(db: Db, emirId: number): Promise<boolean> {
   return (await db.tek<{ yok: boolean }>(`SELECT ${KATILDIGI_YERDE_IS_YOK('$1::int')} AS yok`, [emirId]))!.yok;
