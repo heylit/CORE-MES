@@ -35,8 +35,8 @@ function Secilen({ s, b, children }: { s: Satir; b: SecimBaglami; children: Reac
 const DOLDURMA: readonly { islem: TopluIslem; baslik: string; simge: MenuOgesi['simge'] & string }[] = [
   { islem: 'benzer', baslik: 'Benzer paketten al', simge: 'layers' }, { islem: 'km', baslik: 'Kalite Merkezi’nden doldur', simge: 'target' }, { islem: 'km-yenile', baslik: 'Kalite Merkezi’nden yenile', simge: 'rotate' },
 ];
-export function SecimCubugu({ ozet: o, yetki, dar, gonder, cek, doldur, bitir }: {
-  ozet: SecimOzeti; yetki: SecimYetkisi; dar: boolean; gonder: (l: readonly number[]) => void; cek: (l: readonly number[]) => void; doldur: (islem: TopluIslem, l: readonly number[]) => void; bitir: () => void;
+export function SecimCubugu({ ozet: o, yetki, dar, suzulen, gonder, cek, doldur, bitir }: {
+  ozet: SecimOzeti; yetki: SecimYetkisi; dar: boolean; suzulen: number; gonder: (l: readonly number[]) => void; cek: (l: readonly number[]) => void; doldur: (islem: TopluIslem, l: readonly number[]) => void; bitir: () => void;
 }) {
   const fazla = o.fazla > 0;
   // Tek birincil işlem görünür: gönderilecek yoksa geri çek; gerisi menüdedir.
@@ -48,7 +48,7 @@ export function SecimCubugu({ ozet: o, yetki, dar, gonder, cek, doldur, bitir }:
   const bitirDugmesi = <Dugme simge="x" aria-label="Seçimi kaldır" title="Seçimi kaldır" onClick={bitir}>{dar ? undefined : 'Seçimi kaldır'}</Dugme>;
   return (
     <div className="tc-up-secim-cubugu" data-dar={dar ? '' : undefined} role="toolbar" aria-label="Seçilen işler">
-      <span role="status">{fazla ? `En çok ${String(AZAMI_TOPLU_IS)} iş; ${String(o.fazla)} işi bırakın` : `${String(o.sayi)} iş seçili`}</span>
+      <span role="status">{fazla ? `En çok ${String(AZAMI_TOPLU_IS)} iş; ${String(o.fazla)} işi bırakın` : `${String(o.sayi)} iş seçili`}{suzulen === 0 ? null : <small>{suzulen} iş süzgeç dışında kaldı, seçimden çıktı</small>}</span>
       {/* Telefonda sayının yanında durur ki gönder düğmesiyle tek satıra sığsın. */}
       {dar ? bitirDugmesi : null}
       {o.gonder.length === 0 ? null : <Dugme tur="birincil" {...(dar ? {} : { simge: 'next' as const })} disabled={fazla} onClick={() => gonder(o.gonder)}>{o.gonder.length} işi gönder</Dugme>}

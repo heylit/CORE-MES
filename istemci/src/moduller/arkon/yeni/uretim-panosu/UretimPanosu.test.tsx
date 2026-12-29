@@ -455,8 +455,15 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(cubugu(b)!).getByRole('button', { name: '3 işi gönder' })).toBeTruthy();
     expect(dugme.disabled).toBe(true);
     fireEvent.change(within(b).getByRole('searchbox'), { target: { value: 'ORN-UE-3' } });
-    expect(await screen.findByText('2 iş süzgeç dışında kaldı, seçimden çıktı')).toBeTruthy();
+    // Çubuk dururken sayının yanında yazar, yeni işaretlemede kalkar; çubuk kalkınca bildirimle söylenir.
+    await waitFor(() => expect(secilenSayi(b)).toBe('1 iş seçili2 iş süzgeç dışında kaldı, seçimden çıktı'));
+    expect(screen.getAllByText('2 iş süzgeç dışında kaldı, seçimden çıktı')).toHaveLength(1);
+    fireEvent.click(sec(tablo, 'Seç: ORN-UE-3 OP 10')[0]!);
+    fireEvent.click(sec(tablo, 'Seç: ORN-UE-3 OP 10')[0]!);
     expect(secilenSayi(b)).toBe('1 iş seçili');
+    fireEvent.change(within(b).getByRole('searchbox'), { target: { value: 'ORN-UE-2' } });
+    expect(await screen.findByText('1 iş süzgeç dışında kaldı, seçimden çıktı')).toBeTruthy();
+    expect(cubugu(b)).toBeNull();
   }, 30000);
 
   it('5560: gönderebilen kişide sayfa gönderme sütunlarıyla açılır; eski seçim sayılmaz, sonraki seçim hatırlanır, bağlantı bu hakkı harcamaz', async () => {
@@ -490,9 +497,9 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(cubuk).getByRole('button', { name: '2 işi gönder' })).toBeTruthy();
     const arama = within(b).getByRole('searchbox');
     fireEvent.change(arama, { target: { value: 'ORN-UE-3' } });
-    await waitFor(() => expect(secilenSayi(b)).toBe('1 iş seçili'));
+    await waitFor(() => expect(secilenSayi(b)).toMatch(/^1 iş seçili/));
     fireEvent.change(arama, { target: { value: '' } });
-    expect(secilenSayi(b)).toBe('1 iş seçili');
+    expect(secilenSayi(b)).toMatch(/^1 iş seçili/);
   }, 30000);
 
   it('4714: seçilen işler gönderme penceresine birlikte gider; vazgeçince bakış, küme, arama ve seçim durur', async () => {

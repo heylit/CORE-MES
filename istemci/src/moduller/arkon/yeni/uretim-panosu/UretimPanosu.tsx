@@ -82,6 +82,7 @@ export function UretimPanosu() {
   const [kutu, kutuYaz] = useState<Kutu | null>(ilk?.kutu ?? null);
   const [degisen, degisenYaz] = useState<ReadonlySet<string>>(ilk?.degisen ?? new Set());
   const [isaretli, isaretliYaz] = useState<ReadonlySet<number>>(ilk?.secim ?? new Set());
+  const [suzulen, suzulenYaz] = useState(0);
   const dar = useDar();
 
   const duz = useMemo((): Satir[] => {
@@ -135,10 +136,15 @@ export function UretimPanosu() {
     // Bitmiş, başlamış ya da başkasının gönderdiği iş sessizce düşer; süzgecin gizlediği söylenir.
     const suzulen = secilir ? secilebilirler(satirlariKur(cevap, dallar(cevap, bakis)), secimYetkisi) : new Map<number, Satir>();
     const cikan = [...isaretli].filter((id) => !secili.has(id) && suzulen.has(id)).length;
-    if (cikan > 0) soyle(`${String(cikan)} iş süzgeç dışında kaldı, seçimden çıktı`, 'bilgi');
+    // Çubuk duruyorsa sayının yanında yazar: bildirim gönder düğmesini örterdi. Telefonda ve çubuk kalkınca bildirimle söylenir.
+    if (cikan > 0 && (dar || secili.size === 0)) soyle(`${String(cikan)} iş süzgeç dışında kaldı, seçimden çıktı`, 'bilgi');
+    else if (cikan > 0) suzulenYaz((o) => o + cikan);
     isaretliYaz(secili);
-  }, [cevap, bakis, secilir, secimYetkisi, isaretli, secili, soyle]);
-  const isaretle = useCallback((isler: readonly number[], acik: boolean) => isaretliYaz((o) => { const y = new Set(o); for (const id of isler) if (acik) y.add(id); else y.delete(id); return y; }), []);
+  }, [cevap, bakis, secilir, secimYetkisi, isaretli, secili, soyle, dar]);
+  const isaretle = useCallback((isler: readonly number[], acik: boolean) => {
+    suzulenYaz(0);
+    isaretliYaz((o) => { const y = new Set(o); for (const id of isler) if (acik) y.add(id); else y.delete(id); return y; });
+  }, []);
   const gosterilen = useMemo(() => (secilir ? secimliSutunlar(sutunlar, { secili, secenek, altlar, yetki: secimYetkisi, isaretle, soyle: (m) => soyle(m, 'bilgi') }) : sutunlar), [secilir, sutunlar, secili, secenek, altlar, secimYetkisi, isaretle, soyle]);
 
   const hal = useRef<{ yer: string; hal: TabloHali } | null>(null);
@@ -156,6 +162,7 @@ export function UretimPanosu() {
     ...(dar && cevap.hedef !== null ? GUNLER.map((g): MenuOgesi => ({ anahtar: g.deger, baslik: `Hedef: ${g.baslik}`, ...(g.deger === gun ? { simge: 'check' } : {}), sec: () => gunYaz(g.deger) })) : []),
   ];
   const duruslar = yetkiVar('down.edit') || acilabilir('planlama');
+  const bakimVar = cevap.bakim !== null || duruslar;
   // Telefonda iki seçim tek düğmededir: ilk kart ekranın üst yarısında başlar.
   const araclar = dar
     ? <div className="tc-up-secim"><Menu etiket="Satırlar ve sütunlar" simge="grid" metin={`${BAKIS[bakis].baslik} · ${KUME_ADI[kume]}${gun === 'yarin' ? ' · Yarın' : ''}`} ogeler={secimler} /></div>
@@ -192,22 +199,26 @@ export function UretimPanosu() {
           arac={{
             sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
             ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }),
+            // Araç satırı tek sıra kalsın: seyrek kullanılan araçlar menüdedir.
+            ...(tv ? {} : { secenekler: [
+              ...(dar && bakimVar ? [{ anahtar: 'bakim', baslik: 'Bakım ve planlı duruşlar', simge: 'wrench' as const, sec: () => pencereYaz({ tur: 'bakim' }) }] : []),
+              ...(dar ? [] : [{ anahtar: 'tv', baslik: 'TV modu', simge: 'expand' as const, sec: tvDegistir }]),
+            ] }),
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
                 {gonderilecekler.length === 0 ? null : (
-                  <Dugme simge="check" aria-label={gonderSec} title={gonderSec} disabled={gonderilecekler.every((id) => secili.has(id))} onClick={() => isaretliYaz((o) => new Set([...o, ...gonderilecekler]))}>
-                    <span className="tc-up-uzun">Gönderilecekleri seç </span>({gonderilecekler.length})
+                  <Dugme simge="check" className="tc-up-gonderilecek" aria-label={gonderSec} title={gonderSec} disabled={gonderilecekler.every((id) => secili.has(id))} onClick={() => isaretle(gonderilecekler, true)}>
+                    <span>Gönderilecek<span className="tc-up-uzun">leri seç</span> ({gonderilecekler.length})</span>
                   </Dugme>
                 )}
-                {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}
-                {dar ? null : <Dugme simge="expand" aria-label="TV modu" title="TV modu" onClick={tvDegistir} />}
+                {bakimVar && !dar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}
               </>
             ),
           }}
           bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
         />
         {secili.size === 0 ? null : (
-          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(new Set())} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
+          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} suzulen={suzulen} bitir={() => isaretle([...secili], false)} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
             cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l), { state: TABLODAN }); }} />
         )}
         {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir.</p>}
