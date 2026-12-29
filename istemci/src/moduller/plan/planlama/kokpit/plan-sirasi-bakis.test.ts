@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KokpitEmri, KokpitIsi, KokpitModeli, KokpitTezgahi } from './kurallar.ts';
 import { isSatirlari } from './is-gorunumu.ts';
-import { FASON_ISTASYON, PLANSIZ_ISTASYON, emirAsamasi, grupSayimi, grupSayisi, istasyonlar, islerEmreGore, kaynaklar, kuyrukSatirlari, type KaynakModeli, type PlanKisisi, siparisAsamasi, siparisSatirlari, tercihCoz } from './plan-sirasi-bakis.ts';
+import { FASON_ISTASYON, PLANSIZ_ISTASYON, emirAsamasi, grupSayimi, grupSayisi, istasyonlar, islerEmreGore, kaynaklar, kaynakGorunumu, type KaynakModeli, type PlanKisisi, siparisAsamasi, siparisSatirlari, tercihCoz } from './plan-sirasi-bakis.ts';
 import { siraSatirlari, siraliKartlar } from './plan-sirasi.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
@@ -173,9 +173,14 @@ describe('makine ve kişi kuyrukları (4766)', () => {
     expect(grupSayimi(kontrol)).toBe('1 makine · 2 kişi · 2 iş');
     expect(grupSayimi(kontrol, false)).toBe('1 makine · 2 kişi');
     expect(grupSayisi(T)).toBe(5);
-    const s = kuyrukSatirlari(l);
-    expect(s[0]).toMatchObject({ baslik: 'Plansız', birakilir: false, yuk: null });
-    expect(s.find((x) => x.tezgah === 'kisi-1-9')).toMatchObject({ grup: 'Çapak', birakilir: true, alt: '08:00–16:00', yukToplam: true });
-    expect(s.find((x) => x.tezgah === 'kisi-2')?.yukToplam).toBe(false);
+    const s = kaynakGorunumu(l);
+    // Plansız satırı yoktur (yerleştirilecekler tepsidedir); işi olmayan makine ve kişi de satırdır.
+    expect(s.sira).toEqual(l.flatMap((x) => x.kaynak?.tezgah ?? []));
+    expect(s.satirlar.get('kisi-1-9')).toEqual({ ad: 'ORN Bir', alt: '08:00–16:00', kisi: true, otekiler: ['kisi-1'], not: expect.stringContaining('Ayrıca: ') as string });
+    expect(s.satirlar.get('kisi-2')?.otekiler).toEqual([]);
+    expect([...s.satirlar.values()].filter((x) => !x.kisi).every((x) => x.otekiler.length === 0)).toBe(true);
+    expect(s.uyarilar.size).toBe(0);
+    const cakisan = kur({ 'A2.10': isi('A2.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 12) });
+    expect([...kaynakGorunumu(cakisan).uyarilar]).toEqual([['A2.10', 'Aynı saatte Çapak işi de onda'], ['C1.10', 'Aynı saatte Kontrol işi de onda']]);
   });
 });

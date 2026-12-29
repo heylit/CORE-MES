@@ -46,11 +46,10 @@ import {
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
 import { GenelBakis } from './GenelBakis.tsx';
-import { KarmaGorunum } from './KarmaGorunum.tsx';
 import { ATAMA_OKUNAMADI, kuyruklar } from './PlanSirasiBakis.tsx';
 import { usePlanKisileri } from './plan-kisileri.ts';
-import { grupSayisi, kuyrukSatirlari } from './plan-sirasi-bakis.ts';
-import type { IsSatiri } from './is-gorunumu.ts';
+import { grupSayisi, kaynakGorunumu } from './plan-sirasi-bakis.ts';
+import { isSatirlari } from './is-gorunumu.ts';
 import { pencereDeposuKur } from './pencereDeposu.ts';
 import { HucrePaneli } from './HucrePaneli.tsx';
 import { ODAK_PAYI, Tahta, type CanliYer, type OkKipi } from './Tahta.tsx';
@@ -228,7 +227,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const gorunumSec = (y: Partial<KokpitGorunumu>): void => { const g = { ...gorunum, ...y }; setGorunum(g); gorunumYaz(g); };
   const ldGorunum: LdGorunum = gorunum.bakis === 'emir' || gorunum.bakis === 'siparis' ? gorunum.bakis : 'tezgah';
   const planKisileri = usePlanKisileri(c, gorunum.bakis === 'kaynak');
-  const satirYap = useCallback((isler: readonly IsSatiri[]) => kuyrukSatirlari(kuyruklar('kaynak', m, isler, planKisileri.kisiler)), [m, planKisileri]);
   const [agacAcik, setAgacAcik] = useState<ReadonlySet<string>>(() => new Set());
   const agacAc = useCallback((id: string): void => { setAgacAcik((o) => { const y = new Set(o); if (y.has(id)) y.delete(id); else y.add(id); return y; }); }, []);
   const [siparisAcik, setSiparisAcik] = useState<ReadonlySet<string>>(() => new Set());
@@ -1024,6 +1022,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const agacNotu = useCallback((e: KokpitEmri) => agacNotlari(m, e, { kol, adimBekle, adimEk, ...(sonDurum ? { sonDurum } : {}) }, zaman), [m, kol, adimBekle, adimEk, sonDurum, zaman]);
   const emirNotu = useCallback((e: KokpitEmri) => emirNotlari(m, e, kol, sonDurum), [m, kol, sonDurum]);
   const listeKartlari = useMemo(() => kartlar.filter((k) => k.emirler.some((e) => gorunenKume.has(e.id))), [kartlar, gorunenKume]);
+  // Uyarı ve sıra bütün işlerden gelir; süzgecin dışında kalan iş tahtada soluktur.
+  const kaynakOz = useMemo(() => (gorunum.bakis === 'kaynak' && gorunum.kip === 'gantt' ? kaynakGorunumu(kuyruklar('kaynak', m, isSatirlari(m, kartlar), planKisileri.kisiler)) : null), [gorunum, m, kartlar, planKisileri]);
   const gorunenKartlar = useMemo(() => (listeKartlari.length === kartlar.length ? null : new Set(listeKartlari.map((k) => k.kok))), [listeKartlari, kartlar]);
   // Sayfada tek birincil düğme (2155-9 a): taslakta değişiklik varken üst çubuktaki Canlıya al; yoksa açık satırın düğmesi. Araç çubuğundaki Canlıya al
   // ikincildir (3529): değişiklik yokken sayfayı tek bir sarı düğmeyle çağırmaz.
@@ -1061,8 +1061,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     <>
       {sonucCubugu}
       {genelSerit()}
+      {gorunen.length === 0 && m.emirler.length > 0 && bosNotu('emir')}
       {panelli(<Tahta
-        hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="T" olcek={olcek} emirler={gorunen} tablo={tezgahTablosu ? tablo : null} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
+        hucreAc={tur ? null : hucreAc} hucreSecili={hucre} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="T" olcek={olcek} emirler={gorunen} tablo={tezgahTablosu ? tablo : null} kaynak={tezgahTablosu ? kaynakOz : null} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
         tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={yazabilir && !tur && !salt ? planaAlDene : null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
         yerlestirme={tur ? null : yerHedefi} yanan={tur ? null : yananTahta} secimiKaldir={gelenYanan ? () => { setGelenYanan(null); } : listedeSecimKalir}
         sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
@@ -1321,7 +1322,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       )}
       {dunAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
       {/* Kendi başlığında sonuç satırı olmayan görünümler (tablo, kanban, matris, 3B, tezgâh listesi) onu üstte gösterir. */}
-      {!klasik && (goz === 'B' || goz === 'M' || gorunum.kip !== 'gantt' || gorunum.bakis === 'kaynak') && sonucCubugu}
+      {!klasik && (goz === 'B' || goz === 'M' || gorunum.kip !== 'gantt') && sonucCubugu}
       {!klasik ? (
         <div className="tc-pyq-govde" data-ozet={ozetKarti !== null ? '' : undefined}>
         <div className="tc-pyq-ana">
@@ -1352,8 +1353,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               kisiler={planKisileri.kisiler} atamaOkunamadi={planKisileri.atamaOkunamadi} bakis={gorunum.bakis} kip={gorunum.kip === 'kanban' ? 'kanban' : 'tablo'} tam={siraTam}
             />
           ) : gorunum.bakis === 'kaynak' ? (
-            <KarmaGorunum tur="tezgah" serit="zaman" satirYap={satirYap} not={planKisileri.atamaOkunamadi ? ATAMA_OKUNAMADI : null}
-              m={m} kartlar={listeKartlari} zaman={zaman} secIs={secIs} sec={sec} tasi={yazabilir && !tur && !salt ? tasiDene : null} />
+            <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Makine ve kişi">
+              {planKisileri.atamaOkunamadi && <p className="tc-pyq-ps-bos" role="status">{ATAMA_OKUNAMADI}</p>}
+              {listeTahtasiYap(true)}
+            </section>
           ) : ldGorunum === 'emir' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
               {sonucCubugu}
