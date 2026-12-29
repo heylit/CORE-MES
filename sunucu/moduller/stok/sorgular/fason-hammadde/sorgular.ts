@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FASON_DONUSU_ONEKI } from '../fason-gkk/sorgular.ts';
 import { HATALI_PAYI_DEGIL_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
-import { EMIRLI_AKIS_SQL, FASON_GIDIS_DUZELTMESI, FASON_GONDERIMI } from '../uretim/sorgular.ts';
+import { EMIRLI_AKIS_SQL, FASON_GIDIS_DUZELTMESI, FASON_GONDERIMI, URETIM_SAYIMI } from '../uretim/sorgular.ts';
 
 // 5464: işlerin fason firmasında duran ham maddesi, malzeme ve iş başına. Kaydı bakiyeden büyük kalmış işinki yerde duranı aşmaz.
 export const firmadakiHamlar = async (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; uretimEmriId: number; miktar: string }[]> => malzemeIdler.length === 0 ? [] : db.sorgu(
@@ -49,3 +49,24 @@ export const fasonDonusundeDusen = async (db: Db, emirler: readonly number[], ma
     WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL AND h.is_emri_id IS NULL
       AND (h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' OR h.aciklama LIKE '${FASON_AKTARIMI} · emir %')
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [[...emirler], malzemeId]))!.miktar;
+
+// İşin ürününün, sayılmayan konumlar dışında durduğu yerler. Kırmızı ve kararını bekleyen parça taşınıp dönemez, gösterilmez.
+export const urununYerleri = (db: Db, malzemeId: number, emirler: readonly number[], haric: readonly number[]): Promise<{ yer: string; miktar: string }[]> => db.sorgu(
+  `SELECT k.kod AS yer, trim_scale(sum(b.miktar))::text AS miktar
+     FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+    WHERE b.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND b.konum_id <> ALL($3::int[]) AND b.miktar > 0 AND b.${KULLANILABILIR_SQL}
+    GROUP BY k.kod ORDER BY k.kod`, [malzemeId, [...emirler], [...haric]]);
+// Emirlerin ürününün işletmeye girişi (üretim girişi, op null), fasondan dönüşü (op dönüşün operasyonu, yazılmamışsa null) ve firmaya gidişi (gidisId fason
+// kaydı). Son operasyonun sayımının yazdığı ürün işini bitirmiştir, gelmez.
+export const urununFasonYolu = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ yon: 'giris' | 'donus' | 'gidis'; op: number | null; gidisId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT x.yon, CASE x.yon WHEN 'donus' THEN substring(h.aciklama FROM '^${FASON_DONUSU_ONEKI}.* · OP ([0-9]+)$')::int END AS op,
+          CASE x.yon WHEN 'gidis' THEN substring(h.aciklama FROM '· gidis ([0-9]+)$')::int END AS "gidisId", sum(h.miktar)::text AS miktar
+     FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+     CROSS JOIN LATERAL (SELECT CASE WHEN h.tur = 'giris' THEN 'giris' WHEN kk.firma_yeri THEN 'donus' ELSE 'gidis' END AS yon) x
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      AND ((h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND NOT hk.firma_yeri AND COALESCE(h.aciklama, '') NOT LIKE '${URETIM_SAYIMI}%')
+        OR (h.tur = 'transfer' AND COALESCE(kk.firma_yeri, false) <> COALESCE(hk.firma_yeri, false)))
+    GROUP BY 1, 2, 3`, [malzemeId, [...emirler]]);
+export const isletmedekiUrun = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+    WHERE b.malzeme_id = $1 AND p.uretim_emri_id = ANY($2::int[]) AND NOT k.firma_yeri AND b.miktar > 0 AND b.${KULLANILABILIR_SQL}`, [malzemeId, [...emirler]]))!.m;

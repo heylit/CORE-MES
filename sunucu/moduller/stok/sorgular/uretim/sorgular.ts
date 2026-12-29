@@ -147,17 +147,18 @@ export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, em
      SELECT karsi AS "konumId", GREATEST(max(yuruyen), 0)::text AS gelen, (GREATEST(max(yuruyen), 0) - sum(m))::text AS giden
        FROM y GROUP BY karsi ORDER BY karsi`, [malzemeId, konumId, emirler]);
 // 5231: emir başına ürünün işletmedeki akışı: elle üretim girişi (girilen) ile firmaya giden ve dönen. eldeki: girilen ve dönenden kalan, usttenAlinan
-// ile birlikte; usttenAlinan: emrin firmaya kendi elindekinden fazla gönderdiği, bölünen işte üst işin parçasıdır.
+// ile birlikte; firmada açılan ürün işletmeye dönüşle girer, girişte sayılmaz. usttenAlinan: emrin firmaya kendi elindekinden fazla gönderdiği, bölünen işte üst işin parçasıdır.
 export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ uretimEmriId: number; girilen: string; eldeki: string; usttenAlinan: string; dondu: boolean }[]> =>
   db.sorgu(
     `WITH h AS (
-       SELECT h.id, h.uretim_emri_id AS emir, h.tur = 'giris' AS giris, CASE WHEN h.tur = 'giris' OR kk.firma_yeri THEN h.miktar ELSE -h.miktar END AS m
+       SELECT h.id, h.uretim_emri_id AS emir, h.tur = 'giris' AS giris, h.miktar,
+              CASE WHEN h.tur = 'giris' AND hk.firma_yeri THEN 0 WHEN h.tur = 'giris' OR kk.firma_yeri THEN h.miktar ELSE -h.miktar END AS m
          FROM stok_hareketi h LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
         WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
           AND ((h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND COALESCE(h.aciklama, '') NOT LIKE '${URETIM_SAYIMI}%')
             OR (h.tur = 'transfer' AND COALESCE(kk.firma_yeri, false) <> COALESCE(hk.firma_yeri, false)))
      ), y AS (SELECT h.*, sum(m) OVER (PARTITION BY emir ORDER BY id) AS yuruyen FROM h)
-     SELECT emir AS "uretimEmriId", COALESCE(sum(m) FILTER (WHERE giris), 0)::text AS girilen, (sum(m) - LEAST(min(yuruyen), 0))::text AS eldeki,
+     SELECT emir AS "uretimEmriId", COALESCE(sum(miktar) FILTER (WHERE giris), 0)::text AS girilen, (sum(m) - LEAST(min(yuruyen), 0))::text AS eldeki,
             (-LEAST(min(yuruyen), 0))::text AS "usttenAlinan", bool_or(NOT giris AND m > 0) AS dondu
        FROM y GROUP BY emir`, [malzemeId, emirler]);
 // 5235: emirlerin ürününün işletmeden fire çıkışları. sayim: hurda sayımınınki; elle: sağlam ya da şartlı parçanın elle çıkışı; diger: reddedilen parçanınki.
