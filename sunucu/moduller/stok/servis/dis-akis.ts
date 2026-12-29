@@ -122,11 +122,12 @@ import {
   urunSevkAdimlari,
   yuvarlamaPayi,
   DONUSTE_DUSULEN, FIRMA_SECILDI, FIRMASIZ_DONUS_TABLODAN, FIRMASIZ_FASON_YERI,
+  SIPARIS_BASKA_LOT,
 } from '../kurallar.ts';
 import type { FasonKaynakYerleri, ReceteGirdisi, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import { NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { baskasininMalindanUyarisi, firmayaVerDenetle } from './musteri-mali.ts';
+import { baskasininMalindanUyarisi, firmayaCikacaklar, firmayaVerDenetle, girdiMaliUyarisi } from './musteri-mali.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
@@ -1401,6 +1402,8 @@ export async function fasonAktar(db: Db, kisiId: number, g: FasonAktarimGovdesi)
     const sonuc = await fasonAktarimiKaydet(db, kisiId, is.uretimEmriId, g.isEmriId, { saglamAdet: g.saglamAdet, hurdaAdet: g.hurdaAdet, hedefFirmaId });
     await fasonAktarimiYansit(db, kisiId, is, is.kaynak!.id, hedefFirmaId, { saglam: g.saglamAdet, hurda: g.hurdaAdet, onceki }, soru);
     const uyarilar = await malzemeyiSor(db, [{ satir: 0, isEmriId: g.isEmriId, adet: g.saglamAdet + g.hurdaAdet, soru }]);
+    const maldan = await girdiMaliUyarisi(db, is.uretimEmriId, g.isEmriId);
+    if (maldan !== null && !uyarilar.includes(maldan)) uyarilar.push(maldan);
     return { ...sonuc, ...(uyarilar.length === 0 ? {} : { uyarilar }) };
   });
 }
@@ -2043,10 +2046,18 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?
   const istenen = yazilanBinde ?? (k.adet === null ? null : sevkAdediBinde(k.adet));
   if (istenen === null) throw gecersiz(`${etiket}: sevk adedi bilinmiyor; stok yazılamaz.`);
   if (istenen === 0n) throw cakisma(`${etiket}: sevk adedi sıfır.`);
-  const hepsi = await fasonPayiyla(db, malzemeId, istenen, () => sorgular.malzemeninSevkBakiyeleri(db, malzemeId));
+  let baskasinin = false;
+  const hepsi = await fasonPayiyla(db, malzemeId, istenen, async () => {
+    const duran = await sorgular.malzemeninSevkBakiyeleri(db, malzemeId);
+    const cikacak = await firmayaCikacaklar(db, duran, k.firmaId);
+    baskasinin = cikacak.length < duran.length;
+    return cikacak;
+  });
   const bekleyen = await acikUrunSevkliEmirler(db, hepsi.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])));
   const bakiyeler = hepsi.filter((b) => b.uretimEmriId === null || !bekleyen.has(b.uretimEmriId));
   const r = sevkKaynaklariSec(bakiyeler, istenen, await acikNcrPartileri(db, bakiyeler));
+  // Başka müşterinin lotu rafta dururken eksiye yazılmaz: kişi o lotu gönderiyor olabilir.
+  if (baskasinin && r.eksik > 0n) throw cakisma(SIPARIS_BASKA_LOT(etiket, `${bindenMetin(istenen)} ${birim}`, `${bindenMetin(istenen - r.eksik)} ${birim}`));
   sevkEksiginiYukle(etiket, istenen, r, birim);
   const { red, eksi, hareketIdler } = await korumali(() => sevkSeciminiYaz(db, kisiId, r.secim, { malzemeId, uretimEmriId: null, hedef: null, aciklama: siparisCikisAciklamasi(k.kalemId, k.satisSiparisSatiriId!) }));
   await siparisAyirmasiniTeslimEt(db, kisiId, k.satisSiparisSatiriId, Number(bindenMetin(istenen)));

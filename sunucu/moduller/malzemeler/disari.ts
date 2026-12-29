@@ -27,7 +27,7 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [malzemeAr
 // 1247 d: satın alma kabulünde giriş kalite kontrolü isteyen kartlar.
 export { gkkGerekenKartlar } from './servis.ts';
 // 5459: bütün miktarı müşterinin olan kartlar; satın alma, maliyet, stok değeri, ayırma ve Logo fişleri aynı kuralı buradan okur.
-export { kartSahibiEngeliCozucusuKaydet as kartSahibiEngeliCozucusu, musteriKartlari, musterininKartlari, type KartSahibiEngeli } from './servis.ts';
+export { birlikteKartlar, kartSahibiEngeliCozucusuKaydet as kartSahibiEngeliCozucusu, kartSahiplikleri, lotSahibiYazicisiKaydet as lotSahibiYazicisi, musteriKartlari, musterininKartlari, type KartSahibiEngeli, type KartSahipligi } from './servis.ts';
 // 2099: Stok Merkezi'nin tür listeleri ve son kullanma takibi. SKT işareti kartın kaydındadır (2099-3 b); kategori süzgeci ve türe özel
 // alanlar yalnız okunur, stok kopyalamaz.
 export { kartAlanDegerleri, kategoriKartlari, sktTakipliKartlar } from './servis.ts';

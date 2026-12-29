@@ -731,6 +731,8 @@ export const mrpIhtiyaciCevabi = z.object({
     serbest: z.number().nullable(),
     // 4889: açık işlerin adıyla fasonda (fasona yolda, dönüşte karantinada) duran miktar; serbestte sayılmaz, net bununla düşer.
     disarida: z.number().nullable(),
+    // 5459: serbest ve dışarıdakinin içinden müşterilerin gönderdiği; yalnız kendi işlerinin ihtiyacını karşılar. Yoksa alan gelmez.
+    musterinin: z.number().positive().optional(),
     acikSiparis: z.number().nullable(),
     net: z.number().nullable(),
     emniyetPayi: z.number().nullable(),

@@ -142,7 +142,7 @@ export async function kardesinHurdasiniGeriVer(db: Db, kisiId: number, uretimEmr
     kalanlar.set(anahtar, kalanlar.get(anahtar)! - m);
     const y = yazim(h, kisiId);
     await geriAl(db, y, h, m);
-    const bos = await kullanilabilirStatu(db, h.malzemeId, null, null, m);
+    const bos = await kullanilabilirStatu(db, h.malzemeId, null, null, m, { icin: y.uretimEmriId });
     const yer = { malzemeId: h.malzemeId, konumId: ham.konumId, partiId: ham.partiId, statuId: null };
     const b = await sorgular.bakiyeKilitle(db, h.malzemeId, ham.konumId, ham.partiId, null, 'serbest');
     const olan = enAz(m, sifirdan(bos), sifirdan(binde(b?.miktar ?? '0')));
