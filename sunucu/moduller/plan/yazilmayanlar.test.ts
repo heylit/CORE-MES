@@ -146,17 +146,22 @@ describe('canlıya alma yazılmayan işleri kökleriyle söyler (5525)', { timeo
     const [op10] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineB) }), yeniAdim({ kaynak: makine(makineA) })], 10) as [number];
     const parti = await partiAc(op10, { istasyon_id: gi, birim_sure_dk: 2, makine_id: gm });
     const ust = await kimlik(op10), { emirNo: partiNo } = await kimlik(parti.rework);
+    // Hiçbir işi yazılmayan emir bu yazımın emri değildir; kısıtlı kullanıcıya numarası da söylenmez.
+    const baska = await kimlik((await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) })], 10))[0]!);
+    await suresiz((await sahip().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [baska.emirId]))!.id);
     const surum = await planla();
     const kisi = (await sahip().tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme planlama2'"))!.id;
     await sahip().sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisi, merkezId]);
     try {
       const l = (await onizle(surum, c.planlama2)).yazilmayanlar!;
+      assert.equal(sade((await onizle(surum)).yazilmayanlar, [baska.emirId]).length, 1);
+      assert.deepEqual(l.filter((x) => x.emirNo === baska.emirNo), []);
       const YETKI = { neden: 'Adımın kaynakları görebildiğiniz kaynaklar dışında.', nedenKodu: 'yetki-disi', hedef: null };
       assert.deepEqual(sade(l, [ust.emirId]), [{ emirNo: ust.emirNo, emirId: ust.emirId, kokOp: null, isEmriId: null, kokTur: null, ...YETKI, bekleyenOplar: [30] }]);
       assert.ok(!JSON.stringify(sade(l, [ust.emirId])).includes(partiNo));
       assert.ok(!JSON.stringify(l).includes('Gizli'));
     } finally { await sahip().sorgu('DELETE FROM kisi_is_merkezi WHERE kisi_id = $1', [kisi]); }
-    await kapat([ust.emirId, parti.altEmirId]);
+    await kapat([ust.emirId, parti.altEmirId, baska.emirId]);
   });
 
   test('K23, K25, K28: 36 rastgele emirde yazılmayan her iş tam bir kez geçer, kök nedeni canlı plandakidir; kökü düzelen satır kalkar', async () => {
