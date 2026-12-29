@@ -122,6 +122,7 @@ import {
   yerCoz,
 } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
+import { ikiMusteriliUyarisi } from './musteri-mali.ts';
 import { rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -360,6 +361,8 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   }
   // İz teslimle aynı işlemdedir (Risk c): teslim yazılıp iz yazılamazsa ikisi birlikte geri döner.
   if (akis !== null) await akisTeslimIziYaz(db, { teslimId: id, ...akis, kisiId: k.id });
+  const urunUyarisi = await ikiMusteriliUyarisi(db, partiId, uretimEmriId);
+  const cevap = async (): Promise<TeslimCevabi> => ({ ...kartliCevap(await teslimOku(db, id), acilan), ...(urunUyarisi === null ? {} : { uyari: urunUyarisi }) });
   if (birak) {
     const t = (await sorgular.teslimBul(db, id, true))!;
     await teslimiKapat(db, k.id, t, bindenMetin(binde(t.miktar)), t.surum, 'miktar');
@@ -371,14 +374,14 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
         kisiler: (await istasyondakiKisiler(db, hedefIstasyonId)).map((x) => x.kisiId), haric: k.id, kaynakKimlik: t.no,
       });
     }
-    return kartliCevap(await teslimOku(db, id), acilan);
+    return cevap();
   }
   // Serbest ara alanda alan taraf yoktur: bırakılan teslim bırakıldığı an alınmış sayılır, transfer gönderimle yazılır (kart #1289).
   if ((await sorgular.konumBul(db, hedef))?.tur === 'ara_alan') {
     const t = (await sorgular.teslimBul(db, id, true))!;
     await teslimiKapat(db, k.id, t, bindenMetin(binde(t.miktar)), t.surum, 'miktar');
   } else await teslimYoldaBildir(db, k.id, id);
-  return kartliCevap(await teslimOku(db, id), acilan);
+  return cevap();
 }
 // Kişinin elle gönderimi. Üretim akışından düzeltme (`akis`) adımın çıktısını taşır, sorulmaz.
 export async function elleGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi): Promise<TeslimCevabi> {

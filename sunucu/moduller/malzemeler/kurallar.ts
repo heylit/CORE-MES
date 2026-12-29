@@ -490,7 +490,7 @@ export function kartinTekSahibi(k: { tedarik: unknown; sahipFirmaId: number | nu
   return yalnizMusteriMalzemesiMi(k.tedarik) ? k.sahipFirmaId : null;
 }
 export const SAHIP_NEDENI_EN_AZ = 5;
-export interface SahipDenetimi { firmaId: number | null; tekSahip: number | null; tekSahipDegisti: boolean; ilkYazim: boolean; neden: string }
+export interface SahipDenetimi { firmaId: number | null; tekSahip: number | null; tekSahipDegisti: boolean; ilkYazim: boolean; neden: string; eskiSahip: number | null; birlikte: boolean }
 // Kartın kendisi ve bekleyen talebin önerdiği kart ayrı ayrı denetlenir: geçersiz sahip onaylayana hiç gitmemeli. Sahibi yazılmadan önce
 // seçilmiş kart (5459 ilk dilim) sahipsiz yeniden kaydedilebilir; yeni seçimde sahip istenir. Taslak eksik kalabilir.
 export function kartSahipDenetimleri(kayitli: Nesne | null, kayit: Nesne, tur: string, durum: string): SahipDenetimi[] | { alan: string; mesaj: string } {
@@ -510,7 +510,7 @@ export function kartSahipDenetimleri(kayitli: Nesne | null, kayit: Nesne, tur: s
     }
     const tekSahip = yalniz ? firmaId : null;
     const neden = typeof g['sahipNedeni'] === 'string' ? g['sahipNedeni'].trim() : '';
-    sonuc.push({ firmaId, tekSahip, tekSahipDegisti: kayitli !== null && tekSahip !== eski, ilkYazim: eskiSahipsiz && tekSahip !== null, neden });
+    sonuc.push({ firmaId, tekSahip, tekSahipDegisti: kayitli !== null && tekSahip !== eski, ilkYazim: eskiSahipsiz && tekSahip !== null, neden, eskiSahip: eski, birlikte: eski !== null && !yalniz && musteriMalzemesiMi(g['tedarik']) });
   }
   return sonuc;
 }

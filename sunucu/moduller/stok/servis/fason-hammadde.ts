@@ -108,7 +108,11 @@ export async function hammaddeyiGonder(db: Db, olay: FasonHareketiOlayi, g: HamG
     if (ret !== null) throw cakisma(olay.sevkKalemiId === null ? ret : `${g.emirNo} OP ${String(g.opNo)}: ${ret}`, { hazirAdet: hazir });
   }
   // Depodan firmaya gidiş işe vermedir. Elle verilmiş malın kime verildiği verilirken denetlendi (5459).
-  for (const k of [...kalemler].sort((a, b) => a.p.malzemeId - b.p.malzemeId)) if (k.gereken(hazir) > k.elleden) await sahibininIsineVer(db, k.p.malzemeId, g.uretimEmriId);
+  for (const k of [...kalemler].sort((a, b) => a.p.malzemeId - b.p.malzemeId)) {
+    if (k.gereken(hazir) <= k.elleden) continue;
+    await sahibininIsineVer(db, k.p.malzemeId, g.uretimEmriId);
+    for (const partiId of new Set(basindanAl(k.satirlar.map((s) => ({ ...s })), k.gereken(hazir) - k.elleden).map((s) => s.partiId))) if (partiId !== null) await sahibininIsineVer(db, k.p.malzemeId, g.uretimEmriId, partiId);
+  }
   const eksikler: { ad: string; miktar: string }[] = [];
   for (const k of kalemler) {
     const y = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, malzemeId: k.p.malzemeId, kisiId: olay.kisiId };
