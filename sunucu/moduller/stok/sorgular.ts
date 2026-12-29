@@ -19,6 +19,7 @@ export * from './sorgular/hatali-farki/sorgular.ts';
 export * from './sorgular/iade/sorgular.ts';
 export * from './sorgular/kabul/sorgular.ts';
 export * from './sorgular/karar-izi/sorgular.ts';
+export * from './sorgular/siparissiz-teslim/sorgular.ts';
 export * from './sorgular/kontrol/sorgular.ts';
 export * from './sorgular/lot-reddi/sorgular.ts';
 export * from './sorgular/lot-sayaclari/sorgular.ts';

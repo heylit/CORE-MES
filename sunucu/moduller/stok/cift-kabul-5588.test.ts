@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
-import type { DepoSevkCevabi, IslerCevabi, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterFarklariCevabi, DepoSevkCevabi, IslerCevabi, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { alimYansit } from '../sevkiyat/disari.ts';
 import { almaIsiOrtami, type Satir } from './alma-isi-ortak.test.ts';
@@ -217,5 +217,51 @@ describe('aynı teslimin iki kez kabulü (5588, gerçek PostgreSQL)', { timeout:
     assert.deepEqual(await idler(), [a.satirId, iki.satirId]);
     tamam(await S(a, 50));
     assert.deepEqual(await idler(), [iki.satirId]);
+  });
+
+  // Listenin satırı: durum, siparişsiz ve siparişten alınan miktar.
+  const teslimler = async (a: Alim) => tamam(await istek<DefterFarklariCevabi>('yonetici', 'GET', '/stok/defter-farklari')).siparissizTeslimler!.filter((t) => t.malzemeId === a.malzeme);
+  const ozet = async (a: Alim) => (await teslimler(a)).map((t) => [t.tur, Number(t.miktar), Number(t.siparistenGelen)]);
+
+  test('T21: iki kez girmiş olabilecek teslim toplam siparişi aşmasa da listede; siparişsiz belge iptal edilince düşer', async () => {
+    const a = await kur(100), eski = await eskiK(a, 50);
+    assert.deepEqual(await ozet(a), [['bagsiz', 50, 0]]);
+    const s = await belge(S(a, 50));
+    const [t] = await teslimler(a);
+    assert.deepEqual([t!.tur, Number(t!.miktar), Number(t!.siparistenGelen), t!.siparisNo, t!.malKabulId, t!.siparisKabulleri.map((k) => k.id)], ['cift', 50, 50, a.no, eski, [s]]);
+    tamam(await duzelt(s, []));
+    assert.deepEqual(await ozet(a), [['bagsiz', 50, 0]], 'siparişten alınan iptal edilince yalnız siparişsiz belge kalır');
+    tamam(await S(a, 50));
+    tamam(await duzelt(eski, []));
+    assert.deepEqual(await ozet(a), []);
+
+    const b = await kur(), azalan = await eskiK(b, 50);
+    tamam(await S(b, 30));
+    tamam(await duzelt(azalan, [{ malzemeId: b.malzeme, miktar: '20', sevkKalemiId: b.kalemId }]));
+    assert.deepEqual(await ozet(b), [['cift', 20, 30]], 'azaltılan belge yeni miktarıyla kalır');
+  });
+
+  test('T22: doğru alınmış siparişler, siparişi iptal olan alım, başka kartın siparişi ve kaleme bağlanmamış mal listede yok', async () => {
+    const dogru = await kur(), iptal = await kur(), baska = await kur();
+    tamam(await S(dogru, 50));
+    await o().sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [iptal.talepId]);
+    tamam(await K(iptal, 50));
+    const iki = await ikinciSatir(baska, 8);
+    tamam(await kabul([baska.satir(50), { ...iki.satir(8), sevkKalemiId: baska.kalemId }]));
+    tamam(await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: dogru.malzeme, miktar: '5' }], miktarOnayi: [{ malzemeId: dogru.malzeme, miktar: '5' }] }));
+    for (const a of [dogru, iptal, baska]) assert.deepEqual(await ozet(a), []);
+  });
+
+  test('T21: siparişin başka kartı bekliyorsa siparişsiz teslim o kart için bağlanmamış sayılmaz', async () => {
+    const a = await kur(), iki = await ikinciSatir(a, 8);
+    tamam(await S(a, 50));
+    const m = Number(iki.satir(1).malzemeId), id = await eskiK({ ...a, malzeme: m }, 8);
+    assert.deepEqual(await ozet({ ...a, malzeme: m }), [['bagsiz', 8, 0]]);
+    tamam(await duzelt(id, []));
+    const c = await kur(), d = await ikinciSatir(c, 8);
+    tamam(await kabul([{ ...d.satir(8), sevkKalemiId: c.kalemId }]));
+    const yabanci = await stokluKart('ticari_mal', 1);
+    await eskiK({ ...c, malzeme: yabanci.no }, 3);
+    assert.deepEqual(await ozet({ ...c, malzeme: yabanci.no }), []);
   });
 });
