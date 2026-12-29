@@ -16,6 +16,7 @@ import { disarida, govdeKur } from './sinir-degerler.ts';
 import { ALIS_ISLEMLERI } from './alis-islemleri.ts';
 import { alisDizisiIslemleri } from './alis-dunyasi.ts';
 import { LOT_ISLEMLERI, lotuSec } from './lot-islemleri.ts';
+import { dunyaIslemleri, dunyaListesi } from './dunyalar.ts';
 import { acilisAdimi, lotDizisiIslemleri, lotTohumununIslemleri, lotUreticisi, ortadaAcilirMi } from './lot-dizisi.ts';
 import { FINANS_ISLEMLERI, oncekiAy } from './finans-islemleri.ts';
 import { finansDizisiIslemleri } from './finans-dunyasi.ts';
@@ -333,6 +334,10 @@ describe('Üretim lotu akışı açık yürüyen diziler (5506)', () => {
   });
   test('bilinen açık (5384, 5479) lotlu dizide çekilmez, üretim dizisinde açık kalır; bütün çekilenler yinelenebilir', () => {
     assert.equal(lotDizisiIslemleri().some((x) => x.ad === 'hurda-erken'), false);
+    // Ayar açık fabrikadaki kesinti ve iki yol da çekmez; kayıtlı dizi (5479) işlemi bulmayı sürdürür.
+    for (const t of TOHUMLAR) assert.equal(dunyaIslemleri('acik', t).some((x) => x.ad === 'hurda-erken'), false);
+    assert.ok(TOHUMLAR.some((t) => dunyaIslemleri('uretim', t).some((x) => x.ad === 'hurda-erken')));
+    assert.ok(dunyaListesi('acik').some((x) => x.ad === 'hurda-erken'));
     assert.ok(TOHUMLAR.some((t) => tohumunIslemleri(t).some((x) => x.ad === 'hurda-erken')));
     const adlar = new Set(lotDizisiIslemleri().map((x) => x.ad));
     for (const t of TOHUMLAR) assert.deepEqual(lotTohumununIslemleri(t).map((x) => x.ad).filter((ad) => !adlar.has(ad)), []);

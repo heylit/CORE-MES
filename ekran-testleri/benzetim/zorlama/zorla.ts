@@ -130,7 +130,7 @@ const kesintiler = (c: Calisma, t: Tur = ESKI_AKIS): Promise<void> => {
   const isler = Array.from({ length: t.kesinti }, (_, i) => c.tohum + i).flatMap((tohum) => KESINTILER.map((tur) => ({ tohum, tur })));
   return deneyler(c, `${t.on}kesinti`, isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
     const sinanan = await c.dunyalar.al(t.fabrika);
-    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, tur: x.tur, tohum }));
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => kesintiKos({ sinanan, kopya: c.kopya, ad: `kesinti_${String(n)}`, tur: x.tur, tohum, islemler: dunyaIslemleri(t.fabrika, tohum) }));
     c.y.deney(`${t.on}kesinti`, `${x.tur} tohum ${String(s.tohum)}`, { ...s, iz: [...s.hazirlik.map((i) => JSON.stringify(i)), JSON.stringify(s.islemler), ...s.siralama] }, islemleri([...s.hazirlik.filter((i) => i.sonuc === 'kabul').map((i) => i.adim), ...s.islemler]));
   });
 };
@@ -166,7 +166,7 @@ const karsiliklar = (c: Calisma, t: Tur = ESKI_AKIS): Promise<void> => {
   const isler = Array.from({ length: t.karsilik }, (_, i) => c.tohum + i).flatMap((tohum) => KARSILASTIRMALAR.map((tur) => ({ tohum, tur })));
   return deneyler(c, `${t.on}iki-yol`, isler, (x) => `${x.tur} tohum ${String(x.tohum)}`, async (x, n) => {
     const sinanan = await c.dunyalar.al(t.fabrika);
-    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => karsilikKos({ sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, tur: x.tur, tohum }));
+    const s = await hazirlananaKadar(x.tohum, c.sonMs, (tohum) => karsilikKos({ sinanan, kopya: c.kopya, ad: `yol_${String(n)}`, tur: x.tur, tohum, islemler: dunyaIslemleri(t.fabrika, tohum) }));
     c.y.deney(`${t.on}iki-yol`, `${x.tur} tohum ${String(s.tohum)}`, s);
   });
 };

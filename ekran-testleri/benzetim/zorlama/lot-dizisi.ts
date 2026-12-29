@@ -8,8 +8,10 @@ import type { Adim, Uretici } from './uretici.ts';
 // Bilinen iki açık (5384, 5479) kapanana dek çekilmez: parçası gelmeden sayılan hurda her dizide aynı ihlali verir ve lotun kendi hatasını örterdi.
 // Ayar kapalı koşan üretim dizilerinde açık kalır.
 const KAPALI: ReadonlySet<string> = new Set(['hurda-erken']);
+// Ayar açık fabrikada tohumdan çekilen her deneme (dizi, kesinti, iki yol) listesini buradan alır; kayıtlı dizi bütün işlemleri kullanır.
+export const acikTohumununIslemleri = (tohum: number): readonly Islem[] => tohumunIslemleri(tohum).filter((x) => !KAPALI.has(x.ad));
 export const lotDizisiIslemleri = (): readonly Islem[] => [...LOT_ISLEMLERI, ...ISLEMLER.filter((x) => !KAPALI.has(x.ad))];
-export const lotTohumununIslemleri = (tohum: number): readonly Islem[] => [...LOT_ISLEMLERI, ...tohumunIslemleri(tohum).filter((x) => !KAPALI.has(x.ad))];
+export const lotTohumununIslemleri = (tohum: number): readonly Islem[] => [...LOT_ISLEMLERI, ...acikTohumununIslemleri(tohum)];
 
 const adim = (islem: string, ...secim: number[]): Adim => ({ islem, secim: [secim[0] ?? 0, secim[1] ?? 0, 0, 0] });
 // Emre veriş biçimi (`VERIS_ORANLARI` sırası): tek lotla tamamı, iki lot, yarısı, hiç. Sonuncusu istasyondaki malzemeyle eski akışta yürür.

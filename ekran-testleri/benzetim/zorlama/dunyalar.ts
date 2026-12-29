@@ -6,7 +6,7 @@ import { ISLEMLER } from './islemler.ts';
 import type { Islem } from './islemler.ts';
 import type { KopyaVt } from './kopya.ts';
 import type { Sinanan } from './kosucu.ts';
-import { lotDizisiIslemleri, lotTohumununIslemleri } from './lot-dizisi.ts';
+import { acikTohumununIslemleri, lotDizisiIslemleri, lotTohumununIslemleri } from './lot-dizisi.ts';
 import { planDizisiIslemleri, planDunyasiAc } from './plan-dunyasi.ts';
 import { sevkDizisiIslemleri, sevkDunyasiAc } from './sevk-dunyasi.ts';
 import { tohumunIslemleri } from './uretici.ts';
@@ -28,7 +28,7 @@ const uretimMi = (ad: DunyaAdi): ad is 'uretim' | 'acik' => ad === 'uretim' || a
 // Yazılmış diziyi yinelerken adımların çözüldüğü liste. Üretim tohumunun kısalttığı liste değil bütünü gerekir: dizi başka tohumdan gelmiştir.
 export const dunyaListesi = (ad: DunyaAdi): readonly Islem[] => (uretimMi(ad) ? ISLEMLER : ad === 'lot' ? lotDizisiIslemleri() : OZEL_DUNYALAR[ad].islemler());
 // Rastgele dizinin çekildiği liste.
-export const dunyaIslemleri = (ad: DunyaAdi, tohum: number): readonly Islem[] => (uretimMi(ad) ? tohumunIslemleri(tohum) : ad === 'lot' ? lotTohumununIslemleri(tohum) : OZEL_DUNYALAR[ad].islemler());
+export const dunyaIslemleri = (ad: DunyaAdi, tohum: number): readonly Islem[] => (ad === 'uretim' ? tohumunIslemleri(tohum) : ad === 'acik' ? acikTohumununIslemleri(tohum) : ad === 'lot' ? lotTohumununIslemleri(tohum) : OZEL_DUNYALAR[ad].islemler());
 
 export interface Dunyalar {
   al(ad: DunyaAdi): Promise<Sinanan>;
