@@ -5,7 +5,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { emirlerinNetSarfi, emirSarfSonAlisTutarlari, emirsizCikisTutari } from './disari.ts';
+import { bizimDegerGruplari, emirlerinNetSarfi, emirSarfSonAlisTutarlari, emirsizCikisTutari } from './disari.ts';
 import { emirsizCikisTutari as tutarKurali } from './kurallar.ts';
 import { aylikStokDegeri, stokDegeriOku } from './servis/pano.ts';
 
@@ -29,15 +29,15 @@ describe('stok emirsiz çıkış tutarı (gerçek PostgreSQL)', () => {
     kartlar.push(no);
     return no;
   }
-  async function hareket(h: { tur: 'giris' | 'cikis' | 'geri_alma' | 'sayim_fazla' | 'sayim_eksik'; kart: number; zaman: string; miktar: number; neden?: string; emir?: number; geriAlinan?: number }): Promise<number> {
+  async function hareket(h: { tur: 'giris' | 'cikis' | 'geri_alma' | 'sayim_fazla' | 'sayim_eksik'; kart: number; zaman: string; miktar: number; neden?: string; emir?: number; geriAlinan?: number; parti?: number }): Promise<number> {
     return (await o().sahip.tek<{ id: number }>(
       `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES (CASE WHEN $1 LIKE 'sayim%' THEN 'sayim' ELSE $1 END, pg_current_xact_id(), $7) RETURNING id),
-         h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, giris_kaynagi, cikis_nedeni, uretim_emri_id, geri_alinan_id, kisi_id, aciklama)
+         h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, giris_kaynagi, cikis_nedeni, uretim_emri_id, geri_alinan_id, kisi_id, aciklama, parti_id, parti_secimi)
                VALUES ($2, $1, $3, CASE WHEN $1 NOT IN ('giris', 'sayim_fazla') THEN $4::int END, CASE WHEN $1 IN ('giris', 'sayim_fazla') THEN $4::int END, $5,
-                       CASE WHEN $1 = 'giris' THEN 'mal_kabul' END, $6, $8, $9, $7, 'Deneme') RETURNING id),
+                       CASE WHEN $1 = 'giris' THEN 'mal_kabul' END, $6, $8, $9, $7, 'Deneme', $10, CASE WHEN $10::bigint IS NOT NULL THEN 'kisi' END) RETURNING id),
          s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
        SELECT id::int FROM h`,
-      [h.tur, h.zaman, h.kart, zemin, h.miktar, h.tur === 'cikis' ? h.neden ?? 'diger' : null, kisi, h.emir ?? null, h.geriAlinan ?? null]))!.id;
+      [h.tur, h.zaman, h.kart, zemin, h.miktar, h.tur === 'cikis' ? h.neden ?? 'diger' : null, kisi, h.emir ?? null, h.geriAlinan ?? null, h.parti ?? null]))!.id;
   }
   // Fiyatlı mal kabul: TRY teklifli sipariş satırı, stok mal kabul satırı ve satın almanın teslim kaydı.
   // Döviz: `kur` teklif günündeki kur, `sabit` siparişin sabit kuru (satın almanın TRY karşılığı önce sabit kuru, sonra teklif kurunu alır).
@@ -229,5 +229,43 @@ describe('stok emirsiz çıkış tutarı (gerçek PostgreSQL)', () => {
     assert.deepEqual([son.deger - once.deger, son.fiyatsiz, son.kart, son.gider - once.gider, son.eksik, son.sarf], [400, ikisi.fiyatsiz, once.kart! + 1, 200, once.eksik, [[onun, '0.00'], [bizim, '300.00']]]);
     assert.deepEqual(son.aylar.map((x, i) => (x - once.aylar[i]!) * 2), ikisi.aylar.map((x, i) => x - once.aylar[i]!), 'her ay yalnız bizim kart kalır');
     assert.ok(son.aylar[0]! > once.aylar[0]!, 'eski ay boş değil');
+  });
+
+  test('5459: birlikte seçilen kartta müşterinin partisi girince ve çıkınca değer, eski aylar, gider ve sarf tutarı değişmez', async () => {
+    const no = await kart();
+    const ay = await ayi(1);
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme parti sahibi', 'musteri', $1) RETURNING id", [kisi]))!.id;
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}') WHERE no = $1`, [no, firma]);
+    const is = (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('EC-MP', 'Deneme', 10, $1, $2) RETURNING id", [ist, kisi]))!.id;
+    const parti = async (sahip: number | null): Promise<number> => {
+      const id = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id::int AS id', [no, `ORN-EC-${String(sahip)}`, kisi]))!.id;
+      if (sahip !== null) await o().sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) VALUES ($1, $2, $3)', [id, sahip, kisi]);
+      return id;
+    };
+    const oku = () => o().vt.tx(async (db) => {
+      const sarf = await emirSarfSonAlisTutarlari(db, [is]);
+      return {
+        deger: (await stokDegeriOku(db, ['finans.oku'], 'son_alis')).stokDegeri, aylar: (await aylikStokDegeri(db, ['finans.oku'], 4, 'son_alis')).aylar.map((x) => x.stokDegeri),
+        gider: await emirsizCikisTutari(db, ay), kg: (await bizimDegerGruplari(db)).filter((x) => x.malzemeId === no).map((x) => [x.grup, Number(x.toplam)]),
+        sarf: sarf.map((x) => [Number(x.miktar), x.tutar, x.ilkZaman]),
+        musteri: sarf.map((x) => Number(x.musteriMiktari ?? 0)),
+      };
+    });
+    const yaz = async (p: number | undefined, kalan: number): Promise<void> => {
+      const ek = p === undefined ? {} : { parti: p };
+      await hareket({ tur: 'cikis', kart: no, zaman: await an(1, 10), miktar: 2, neden: 'fire', ...ek });
+      await hareket({ tur: 'cikis', kart: no, zaman: await an(1, 11), miktar: 3, neden: 'uretime_sarf', emir: is, ...ek });
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, now())', [no, zemin, p ?? null, kalan]);
+    };
+    await alis(no, await an(3, 10), 10, 100);
+    await yaz(await parti(null), 5);
+    const { musteri, ...bizim } = await oku();
+    assert.deepEqual([musteri, bizim.kg, bizim.sarf.map((x) => x.slice(0, 2))], [[0], [['kullanilabilir', 5]], [[3, '300.00']]]);
+    const anin = await parti(firma);
+    await hareket({ tur: 'giris', kart: no, zaman: await an(3, 11), miktar: 60, parti: anin });
+    await yaz(anin, 55);
+    const { musteri: onunki, ...sonra } = await oku();
+    assert.deepEqual(sonra, bizim);
+    assert.deepEqual(onunki, [3], 'işin aldığı müşteri payı ayrı söylenir');
   });
 });

@@ -22,16 +22,20 @@ export function miktarinAdedi(miktar: bigint, adet: number, planMiktari: bigint)
 }
 
 // Adaylardan sırayla en çok istenen kadar; tavan: emrin kullanabileceği üst sınır (başka emre ayrılan dışarıda).
-export interface KaynakAdayi { konumId: number; partiId: number | null; serbest: bigint }
-export function kaynaktanSec<T extends KaynakAdayi>(adaylar: readonly T[], istenen: bigint, tavan: bigint): { secilen: (T & { alinan: bigint })[]; eksik: bigint } {
+// bizden (5459): işin müşterisinin partisi olmayan satırlardan alınabilecek.
+export interface KaynakAdayi { konumId: number; partiId: number | null; serbest: bigint; musterinin?: true }
+export function kaynaktanSec<T extends KaynakAdayi>(adaylar: readonly T[], istenen: bigint, tavan: bigint, bizden: bigint = tavan): { secilen: (T & { alinan: bigint })[]; eksik: bigint } {
   let kalan = istenen < tavan ? istenen : tavan;
+  let bizim = bizden;
   const secilen: (T & { alinan: bigint })[] = [];
   for (const a of adaylar) {
     if (kalan <= 0n) break;
-    const alinan = a.serbest < kalan ? a.serbest : kalan;
+    const sinir = a.musterinin === true || kalan < bizim ? kalan : bizim;
+    const alinan = a.serbest < sinir ? a.serbest : sinir;
     if (alinan <= 0n) continue;
     secilen.push({ ...a, alinan });
     kalan -= alinan;
+    if (a.musterinin !== true) bizim -= alinan;
   }
   const toplam = secilen.reduce((t, x) => t + x.alinan, 0n);
   return { secilen, eksik: istenen > toplam ? istenen - toplam : 0n };

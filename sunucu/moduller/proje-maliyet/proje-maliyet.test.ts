@@ -278,13 +278,13 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
   const stokFiksturu = async (kod: string, emir: number) => {
     const sh = ortam!.sahip;
     const konum = (await sh.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'depo_zemini' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id", [kod]))!.id;
-    const hareket = async (tur: 'giris' | 'cikis', malzeme: number, miktar: number, gunOnce: number): Promise<number> => (await sh.tek<{ id: number }>(
+    const hareket = async (tur: 'giris' | 'cikis', malzeme: number, miktar: number, gunOnce: number, parti: number | null = null): Promise<number> => (await sh.tek<{ id: number }>(
       `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ($1, pg_current_xact_id(), $5) RETURNING id),
-         h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, giris_kaynagi, cikis_nedeni, uretim_emri_id, kisi_id, onayli_eksi, eksi_onay_kaynagi)
+         h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, giris_kaynagi, cikis_nedeni, uretim_emri_id, kisi_id, onayli_eksi, eksi_onay_kaynagi, parti_id, parti_secimi)
                VALUES (now() - make_interval(days => $6), $1, $2, CASE WHEN $1 = 'cikis' THEN $3::int END, CASE WHEN $1 = 'giris' THEN $3::int END, $4,
-                       CASE WHEN $1 = 'giris' THEN 'mal_kabul' END, CASE WHEN $1 = 'cikis' THEN 'uretime_sarf' END, CASE WHEN $1 = 'cikis' THEN $7::int END, $5, $1 = 'cikis', CASE WHEN $1 = 'cikis' THEN 'kisi' END) RETURNING id),
+                       CASE WHEN $1 = 'giris' THEN 'mal_kabul' END, CASE WHEN $1 = 'cikis' THEN 'uretime_sarf' END, CASE WHEN $1 = 'cikis' THEN $7::int END, $5, $1 = 'cikis', CASE WHEN $1 = 'cikis' THEN 'kisi' END, $8::int, CASE WHEN $8::int IS NOT NULL THEN 'kisi' END) RETURNING id),
          s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
-       SELECT id::int FROM h`, [tur, malzeme, konum, miktar, yoneticiId, gunOnce, emir]))!.id;
+       SELECT id::int FROM h`, [tur, malzeme, konum, miktar, yoneticiId, gunOnce, emir, parti]))!.id;
     // Fiyatlı mal kabul (bağ verilmezse emre ve projeye bağlı olmayan): TRY teklifli sipariş satırı, mal kabul satırı ve teslim kaydı.
     const alis = async (malzeme: number, miktar: number, fiyat: number, gunOnce: number, bag: { emir?: number; isEmri?: number; siparis?: { miktar: number; birim: string }; doviz?: { paraBirimi: string; kur: string | null } } = {}): Promise<void> => {
       alisSirasi += 1;
@@ -441,6 +441,29 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(await vt().tek('SELECT plan, gercek, musteri_malzemesi AS m FROM proje_maliyet_malzeme_defteri WHERE uretim_emri_id = $1', [emir]), { plan: { malzeme: 20 }, gercek: { malzeme: 20 }, m: true });
     await sahibi(onun, ['Üretim']);
     assert.deepEqual((await malzeme()).slice(0, 2), [20, 20], 'dondurulan kayıt sonradan değişmez');
+  });
+
+  test('5459: birlikte seçilen kartta müşterinin lotundan harcanan ayrı satırdır ve 0 tutar; kalanı kendi fiyatıyla', async () => {
+    const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.546', ad: 'İki sahipli', siparisId: siparis.id }))).id;
+    const { isEmriId } = await isEmriAc(hedef, { adet: 1 });
+    const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const sh = ortam!.sahip;
+    const [ikili, fiyatsiz] = [await mamulAc(), await mamulAc()];
+    await sh.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 5, 0)', [isEmriId, ikili]);
+    const firma = (await sh.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme lot sahibi', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const lot = async (no: number): Promise<number> => {
+      const id = (await sh.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1::int, 'ORN-PM-' || $1::text, $2) RETURNING id::int AS id", [no, yoneticiId]))!.id;
+      await sh.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) VALUES ($1, $2, $3)', [id, firma, yoneticiId]);
+      return id;
+    };
+    const { hareket, alis } = await stokFiksturu('PM-546', emir);
+    await alis(ikili, 10, 40, 5);
+    await hareket('cikis', ikili, 2, 1);
+    await hareket('cikis', ikili, 3, 1, await lot(ikili));
+    await hareket('cikis', fiyatsiz, 1, 1, await lot(fiyatsiz));
+    const c = await vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), hedef, SIMDI));
+    const k = c.kalemler.find((x) => x.kalem === 'malzeme')!;
+    assert.deepEqual([k.plan, k.gerceklesen, c.fiyatsizMalzemeler?.length], [200, 80, 0], 'plan 5 x 40, gerçek 2 x 40');
   });
 
   test('PM-30 bekleme finansmanı (PM-29): TL faizi yoksa bildirilir; vadesiz siparişte vade eksik; plan tarihi yoksa plan bilinmez, başlamamış işte gerçek 0', async () => {
