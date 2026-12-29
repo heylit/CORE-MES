@@ -29,7 +29,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
   // İşin OP 10'da sayılmış 8 parçası. Adımlar: R4 ret; K4 kabul, K4:1 yalnız ikinci reddin kabulü; Y4 kabul edilmiş lotun yeniden
   // kabulü (5572: önce kalkacak sayılır; açık uygunsuzluk tutuyorsa "tutuyor", kalkacak yoksa "yok" yazılır, kabul yapılmaz); H3 hatalı ayır, dK3 sıradaki hatalının kararı (K kabul,
   // S şartlı, W rework, R red); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden), aK "Kullan", aH "Hurda" ile
-  // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; M3 işi böl, mH3 koldan hatalı ayır, mR3, mK3, mY3 kolun lotunun kararı; B2 başka nedenle kırmızı; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır; U3 son adımda say (U-1 azalt).
+  // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; M3 işi böl, mH3 koldan hatalı ayır, mR3, mK3, mY3 kolun lotunun kararı; B2 başka nedenle kırmızı; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır, Z son ayrılanı başka işin yap; U3 son adımda say (U-1 azalt).
   const kos = async (lotlu: boolean, dizi: string, izle?: Izleyici, sonAdim = false): Promise<Sonuc> => {
     const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0 }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], kolRed: string[] = [], hatalilar: number[] = [];
     if (sonAdim) await t.o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [x.a.id]);
@@ -110,6 +110,12 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
         sonda = true;
         await t.adimaSay(x.a, 30, Number(o.slice(1)));
       } else if (o.startsWith('L')) await t.lotuBol(await t.lot((await satirlar()).sort((a, b) => b.m - a.m)[0]!.parti), n);
+      else if (o === 'Z') {
+        const oteki = await t.kur(lotlu, { a: 8, sayilan: 0, b: 0 });
+        await t.o().sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
+        await t.o().sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $1 WHERE id = $2', [oteki.a.id, (await satirlar()).at(-1)!.parti]);
+        await t.o().sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER');
+      }
       else assert.fail(o);
     };
     for (const o of dizi.split(' ')) {
@@ -247,7 +253,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
     for (const d of [
       ['R4 R4 H3 K4:1', '4/0/4 4'], ['R4 R4 H3 K4:1 dK3', '7/0/1 4'], ['R4 R4 H3 K8:1 dK3', '7/0/1 4', BASKA], ['R4 R4 H2 K4:1 K4:0 dK2', '8/0/0 4,2'], ['R4 R4 H2 K4:0 K4:1 dK2', '8/0/0 4,2'],
       ['R8 H4 H2 dK4 dK2 K2', '8/0/0 2'], ['R8 H4 H2 K2 dK4 dK2', '8/0/0 2'], ['R4 H3 dK3', '4/0/4'], ['R4 H3 R5 K5 dK3', '8/0/0 5'], ['R8 H4 dK4 H2 dK2 K8', '8/0/0 2'],
-      ['R8 L3 K8', '8/0/0 8'], ['L3 R8 K8', '8/0/0 8'], ['L3 R8 H2 K6 dK2', '8/0/0 6'], ['L3 R5 H2 dK2 K3', '8/0/0 3'],
+      ['R8 L3 K8', '8/0/0 8'], ['L3 R8 K8', '8/0/0 8'], ['L3 R8 H2 K6 dK2', '8/0/0 6'], ['L3 R5 H2 dK2 K3', '8/0/0 3'], ['R8 L3 Z K8', '5/0/3 5'],
       ['A2 R8 H2 K6 aK dK2', '4/0/4 0', ACIK], ['B8 H2 dK2', '0/0/8', /lot reddi dışında/], ['B8 H2 dW2', '0/0/8', /lot reddi dışında/],
     ] as const) await olcul(true, d);
     // Kırmızının nedeni lotundadır: kalkan, başka nedenle kırmızı duran öteki lottan alınmaz. İlk satırlar bölünen lotun, sonuncusu yeni lotundur.
