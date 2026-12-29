@@ -78,3 +78,16 @@ CREATE TABLE stok_tutan_baslangic (
   ilk_hareket_id bigint NOT NULL,
   zaman timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+-- Dönüşen çıkışın götürdüğü tutma, giriş hareketi işlenene dek burada bekler (çıkış ve giriş ayrı malzemelerdir, ayrı işlenir).
+CREATE TABLE stok_tutan_tasinan (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  cikis_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
+  giris_hareket_id bigint NOT NULL REFERENCES stok_hareketi (id),
+  miktar numeric(14,3) NOT NULL CONSTRAINT stok_tutan_tasinan_miktar_pozitif CHECK (miktar > 0),
+  cikis_miktari numeric(14,3) NOT NULL CONSTRAINT stok_tutan_tasinan_cikis_pozitif CHECK (cikis_miktari > 0),
+  bilinmiyor boolean NOT NULL DEFAULT false,
+  tutanlar jsonb NOT NULL,
+  islendi boolean NOT NULL DEFAULT false
+);
+CREATE INDEX stok_tutan_tasinan_giris_idx ON stok_tutan_tasinan (giris_hareket_id) WHERE NOT islendi;

@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import type { Db } from '#cekirdek/db.ts';
+import { payTemizliginiDurdur } from '#cekirdek/test-pay.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yoneticiOlustur } from '../kisiler/disari.ts';
+import * as sorgular from './sorgular.ts';
+import { dilimleriIsle, tutmaDonusumunuYaz, tutmaHareketiniYaz, tutmaKapanisiniYaz } from './servis/tutan.ts';
+
+// 5563 3b-1: dilimler hareket defterinden işlenir. Veriler uydurmadır.
+describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let yonetici = 0, kart = 0, urun = 0, konum = 0, ikinci = 0, sira = 0;
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı.');
+    return ortam;
+  };
+  const ekle = async (sql: string, p: readonly unknown[]): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+  const yeniKart = async (): Promise<number> => (await o().sahip.tek<{ no: number }>(
+    `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, 'sarf', 'TT-', $2, 'aktif', $3, $4, $4) RETURNING no`, [`tt-${String(++sira)}`, sira, JSON.stringify({ id: `tt-${String(sira)}`, com: { ad: 'Deneme' } }), yonetici]))!.no;
+  type Uc = { konum: number; kalite: string };
+  const bakiye = async (db: Db, malzeme: number, u: Uc, fark: number): Promise<void> => {
+    const eski = await db.tek<{ id: number; miktar: string }>('SELECT id, miktar FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND parti_id IS NULL AND kalite_durumu = $3 FOR UPDATE', [malzeme, u.konum, u.kalite]);
+    if (eski === null) await db.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris, kalite_durumu) VALUES ($1, $2, $3, now(), $4)', [malzeme, u.konum, fark, u.kalite]);
+    else if (Number(eski.miktar) + fark === 0) await db.sorgu('DELETE FROM stok_bakiye WHERE id = $1', [eski.id]);
+    else await db.sorgu('UPDATE stok_bakiye SET miktar = miktar + $2::numeric WHERE id = $1', [eski.id, fark]);
+  };
+  const hareketYaz = async (db: Db, malzeme: number, miktar: number, kaynak: Uc | null, hedef: Uc | null): Promise<number> => {
+    const id = await sorgular.hareketYaz(db, {
+      tur: kaynak === null ? 'giris' : hedef === null ? 'cikis' : 'transfer', malzemeId: malzeme, partiId: null, partiSecimi: null, kaynakKonumId: kaynak?.konum ?? null, hedefKonumId: hedef?.konum ?? null,
+      miktar: String(miktar), onayliEksi: false, girisKaynagi: kaynak !== null ? null : 'mal_kabul', cikisNedeni: kaynak !== null && hedef === null ? 'diger' : null, uretimEmriId: null, geriAlinanId: null,
+      kisiId: yonetici, aciklama: null, kaynakStatuId: null, hedefStatuId: null, kaynakKaliteDurumu: kaynak?.kalite ?? null, hedefKaliteDurumu: hedef?.kalite ?? null, isEmriId: null,
+    });
+    if (kaynak !== null) await bakiye(db, malzeme, kaynak, -miktar);
+    if (hedef !== null) await bakiye(db, malzeme, hedef, miktar);
+    return id;
+  };
+  const tx = <T>(is: (db: Db) => Promise<T>): Promise<T> => o().vt.tx(is);
+  const hareket = (miktar: number, kaynak: Uc | null, hedef: Uc | null, malzeme = kart): Promise<number> => tx((db) => hareketYaz(db, malzeme, miktar, kaynak, hedef));
+  const tut = (kayit: string, miktar: number, kaynak: Uc, hedef: Uc): Promise<number> => tx(async (db) => {
+    const id = await hareketYaz(db, kart, miktar, kaynak, hedef);
+    assert.equal(await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit, hareketId: id, kisiId: yonetici }), true);
+    return id;
+  });
+  const isle = (malzeme = kart): ReturnType<typeof dilimleriIsle> => tx((db) => dilimleriIsle(db, malzeme));
+  const dilimler = async (malzeme = kart): Promise<string[]> => (await o().sahip.sorgu<{ d: string }>(
+    `SELECT format('%s@%s %s%s [%s]', d.kalite_durumu, CASE d.konum_id WHEN $2 THEN 'bir' ELSE 'iki' END, d.miktar::float8, CASE WHEN d.bilinmiyor THEN ' ?' ELSE '' END,
+            (SELECT string_agg(t.kayit || ':' || COALESCE(t.hukum, 'acik'), ',' ORDER BY t.kayit) FROM stok_tutan_dilim_tutani t WHERE t.dilim_id = d.id)) AS d
+       FROM stok_tutan_dilim d WHERE d.malzeme_id = $1 ORDER BY 1`, [malzeme, konum])).map((x) => x.d);
+  const S = (k: number): Uc => ({ konum: k, kalite: 'serbest' }), R = (k: number): Uc => ({ konum: k, kalite: 'red' });
+
+  before(async () => {
+    ortam = await testVeritabaniKur('stok_tutan_isleme', { elleStok: true });
+    const { sahip, vt } = o();
+    await payTemizliginiDurdur(sahip);
+    yonetici = await vt.tx((db) => yoneticiOlustur(db, { ad: 'Tutan Yazan', kullaniciAdi: 'tutan-isleme', parola: 'dogru-parola-1' }));
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('TT-', 0)");
+    const depo = await ekle("INSERT INTO stok_depo (kod, ad) VALUES ($1, 'Deneme depo') RETURNING id", ['TT']);
+    konum = await ekle("INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, 'TT-01', 'depo_zemini', 'Deneme') RETURNING id", [depo]);
+    ikinci = await ekle("INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ($1, 'TT-02', 'depo_zemini', 'Deneme iki') RETURNING id", [depo]);
+  });
+  beforeEach(async () => { kart = await yeniKart(); urun = await yeniKart(); });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('tutulan parça hiç olmamış malzemede iş yapılmaz; ilk tutmadan önceki hareket işlenmez', async () => {
+    await hareket(10, null, S(konum));
+    assert.deepEqual(await isle(), { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0 });
+    await tut('a', 4, S(konum), R(konum));
+    assert.equal((await isle()).hareket, 1);
+    assert.deepEqual(await dilimler(), ['red@bir 4 [a:acik]']);
+    assert.equal((await isle()).hareket, 0, 'işlenen hareket ikinci kez işlenmez');
+  });
+
+  test('taşıma, ikinci tutan, hurda kapanışı ve bırakma defterden okunur', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    await hareket(3, R(konum), R(ikinci));
+    await tut('b', 2, S(konum), R(konum));
+    await isle();
+    assert.deepEqual(await dilimler(), ['red@bir 1 [a:acik]', 'red@bir 2 [b:acik]', 'red@iki 3 [a:acik]']);
+    // b hurda ile kapanır: parça yerinde ve kırmızı kalır, dilim hükmüyle durur.
+    await tx((db) => tutmaKapanisiniYaz(db, { tur: 'uygunsuzluk', kayit: 'b', hukum: 'birakmayan', kisiId: yonetici }));
+    await isle();
+    assert.deepEqual(await dilimler(), ['red@bir 1 [a:acik]', 'red@bir 2 [b:birakmayan]', 'red@iki 3 [a:acik]']);
+    // a bırakır: iki yerdeki parçası serbest olur.
+    await tut('a', 3, R(ikinci), S(ikinci));
+    await tut('a', 1, R(konum), S(konum));
+    const s = await isle();
+    assert.deepEqual(await dilimler(), ['red@bir 2 [b:birakmayan]']);
+    assert.equal(s.tutmayaniBirakti, 0n);
+  });
+
+  test('geç biten işlemin hareketi kaçmaz: küçük kimlikli hareket sonradan görünür', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    // A işlemi taşımayı yazar ve bekler; B işlemi sonraki hareketi yazıp biter; okuyan B'yi işler; A sonra biter.
+    let birak!: () => void, yazildi!: () => void;
+    const bekle = new Promise<void>((c) => { birak = c; }), hazir = new Promise<void>((c) => { yazildi = c; });
+    const a = tx(async (db) => { await hareketYaz(db, kart, 3, R(konum), R(ikinci)); yazildi(); await bekle; });
+    await hazir;
+    await hareket(1, null, S(ikinci));
+    assert.equal((await isle()).hareket, 2, 'tutma ve sonraki giriş işlenir; bekleyen işlemin hareketi görünmez');
+    assert.deepEqual(await dilimler(), ['red@bir 4 [a:acik]']);
+    birak(); await a;
+    assert.equal((await isle()).hareket, 1);
+    assert.deepEqual(await dilimler(), ['red@bir 1 [a:acik]', 'red@iki 3 [a:acik]']);
+  });
+
+  test('geri alınan işlem kimlikte boşluk bırakır, işleme takılmaz', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    await assert.rejects(tx(async (db) => { await hareketYaz(db, kart, 3, R(konum), R(ikinci)); throw new Error('vazgeçildi'); }));
+    await hareket(2, R(konum), R(ikinci));
+    await isle();
+    assert.deepEqual(await dilimler(), ['red@bir 2 [a:acik]', 'red@iki 2 [a:acik]']);
+  });
+
+  test('dönüşüm: tutulan malzemeden yapılan ürün tutanı taşır', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    await tx(async (db) => {
+      const cikis = await hareketYaz(db, kart, 4, R(konum), null);
+      const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
+      assert.equal(await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' }), true);
+    });
+    await isle();
+    assert.deepEqual(await dilimler(), []);
+    await isle(urun);
+    assert.deepEqual(await dilimler(urun), ['red@iki 2 [a:acik]']);
+  });
+
+  test('olay yazımı hata verirse stok işlemi sürer', async () => {
+    await hareket(10, null, S(konum));
+    const id = await tx(async (db) => {
+      const h = await hareketYaz(db, kart, 4, S(konum), R(konum));
+      assert.equal(await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: ' ', hareketId: h, kisiId: yonetici }), false, 'boş kayıt kimliği kısıta takılır');
+      return h;
+    });
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE id = $1', [id]))!.n, 1);
+  });
+});
