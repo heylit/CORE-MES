@@ -1,7 +1,7 @@
 // Adımı stoğa yazma ve geri alma.
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { KALITE_DURUMLARI, type KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import {
   bolunmeAilesi,
   emrinBirlesmisKollari,
@@ -180,6 +180,13 @@ const planSayilani = (plan: UretimAdimPlani): { akis: 'saglam'; sayilan: bigint 
   (plan.sayim === undefined ? null : { akis: 'saglam', sayilan: plan.sayim.onceki + plan.sayim.adet });
 interface DusulenGirdi { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint; ortulu?: bigint }
 const duranToplami = (t: TeslimsizGirdi | null): bigint => (t?.duran ?? []).reduce((n, a) => n + a.miktar, 0n);
+// Alınan satırlar ile varacakları (çevrildiği hâl, ürünün lotu) yazmadan önce tek kimlik sırasıyla kilitlenir. Karar da işin bütün hâllerini bu sırayla
+// tutar (halleriKilitle); satırlar tek tek kilitlense, aynı parçayı işleyen iki işten birinin kararı ile ötekinin sayımı birbirini beklerdi.
+interface Varis { malzemeId: number; statuId: number | null; partiId: number | null }
+async function satirlariBirlikteKilitle(db: Db, konumId: number, hal: { malzemeId: number; statuId: number | null }, alinan: readonly Omit<DusulenGirdi, 'miktar'>[], varislar: readonly Varis[]): Promise<void> {
+  await siraliKilitle(db, ...alinan.map((a) => ({ malzemeId: hal.malzemeId, statuId: hal.statuId, konumId: a.konumId, partiId: a.partiId, kaliteDurumu: a.kaliteDurumu })),
+    ...varislar.flatMap((v) => KALITE_DURUMLARI.map((kaliteDurumu) => ({ ...v, konumId, kaliteDurumu }))));
+}
 // Artış: girdiler yalnız istasyondan emre sarf edilir, taşınan malzeme adımın statüsüne istasyonda çevrilir; çıktılı
 // ve son adımda çıktı (son adımda emrin ürünü) emir partisiyle istasyona girer. Yetmeyen girdi varsa sayım yazılmaz (kart 3340).
 // Döner: konuma giren son hareket (çıktı girişi ya da statü çevirme); yalnız sarf varsa null.
@@ -225,7 +232,12 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       pay(hedefPay, a.partiId, a.miktar);
       dusulen += a.miktar;
     };
-    for (const a of await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }))) {
+    const alinacak = await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }));
+    if (s.tasinan === true) {
+      const malzemeId = plan.giris?.malzemeId ?? y.malzemeId, urunu = plan.giris === null ? [] : await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, malzemeId, y.uretimEmriId);
+      await satirlariBirlikteKilitle(db, y.konumId, s, alinacak, urunu.map(({ partiId, statuId }) => ({ malzemeId, statuId, partiId })));
+    }
+    for (const a of alinacak) {
       await kilitliYeter(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu }, gorunenMiktar(a));
       await kilitliPayYeter(db, y, s.malzemeId, s.statuId, a);
       await sarfEt(a);
@@ -275,10 +287,9 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       else taban = enKotuKalite(taban, a.kaliteDurumu);
     };
     const secilen = await uretimKaynaklariSec(db, y, c.malzemeId, c.kaynakStatuId, c.miktar, c.tasinan === true, mirasKabulu(db, y, { ...c, statuId: c.kaynakStatuId }));
+    await satirlariBirlikteKilitle(db, y.konumId, { malzemeId: c.malzemeId, statuId: c.kaynakStatuId }, secilen, secilen.map((a) => ({ malzemeId: c.malzemeId, statuId: c.hedefStatuId, partiId: a.partiId })));
     for (const a of [...secilen].sort((x, z) => kaliteSirasi(x.kaliteDurumu, z.kaliteDurumu))) {
-      const anahtar = { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu };
-      await siraliKilitle(db, anahtar);
-      await kilitliYeter(db, anahtar, gorunenMiktar(a));
+      await kilitliYeter(db, { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu }, gorunenMiktar(a));
       await kilitliPayYeter(db, y, c.malzemeId, c.kaynakStatuId, a);
       await cevir(a, kalite);
       kalite = enKotuKalite(kalite, a.kaliteDurumu);

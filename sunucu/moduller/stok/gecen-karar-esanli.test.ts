@@ -7,7 +7,7 @@ import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 
 describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { ac, adimaSay, defter, elleDus, gecir, hurdaSay, kararVer, lotun, o, ortakLot, urunu, yer } = gecenKararOrtami('stok_gecen_karar_esanli');
+  const { ac, adimaSay, defter, elleDus, gecir, hurdaSay, kararVer, lotun, o, ortakLot, statu, urunu, yer } = gecenKararOrtami('stok_gecen_karar_esanli');
 
   // Verilen satır tutulurken işler sırayla başlar ve onu bekler; bırakılınca birlikte sürer. Hiçbiri hata almamalıdır.
   const birlikte = async (tut: (db: Db) => Promise<unknown>, ...isler: (() => Promise<unknown>)[]): Promise<void> => {
@@ -54,6 +54,33 @@ describe('5401 karar ve sayım aynı anda (gerçek PostgreSQL)', { timeout: 240_
     assert.deepEqual([await lotun(a.parti), await lotun(a.parti, 20)], [[0, 1, 1], [0, 3, 3]]);
     await kararVer(b, 10, 'onay');
     assert.deepEqual([await lotun(a.parti), await lotun(a.parti, 20)], [[1, 0, 1], [3, 0, 3]]);
+    await defter();
+  });
+
+  // Karar satırları kimlik sırasıyla tutar. Sayım varacağı satırı beklerken alacağını tutsaydı ikisi birbirini beklerdi. Varacağı satır, alınacaklardan
+  // önce açılmıştır: OP 20'de bir parça sayılmış, sonra yenileri gelmiştir.
+  for (const [ad, adimlar] of [['ara adımın', undefined], ['son adımın', 2]] as const) test(`G18: ${ad} sayımı varacağı satırı beklerken alacağı satırları tutmaz`, async () => {
+    const e = await ac(adimlar === undefined ? {} : { adimlar });
+    await adimaSay(e, 10, 1);
+    await gecir(e, 1);
+    await adimaSay(e, 20, 1);
+    await bekleyenGecir(e);
+    await adimaSay(e, 10, 2);
+    await gecir(e, 2);
+    const satirlar = await o().sahip.sorgu<{ id: number; alinan: boolean }>(
+      'SELECT id, statu_id IS NOT DISTINCT FROM $2 AS alinan FROM stok_bakiye WHERE konum_id = $1 AND miktar <> 0 ORDER BY id', [yer.freze.konum, statu.get(10)]);
+    assert.deepEqual(satirlar.map((x) => x.alinan), [false, true, true]);
+    let sayim: Promise<unknown> = Promise.resolve();
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE id = $1 FOR UPDATE', [satirlar[0]!.id]);
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+      sayim = adimaSay(e, 20, 5);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      const bos = await o().sahip.sorgu('SELECT id FROM stok_bakiye WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE SKIP LOCKED', [satirlar.slice(1).map((x) => x.id)]);
+      assert.equal(bos.length, 2);
+    });
+    await sayim;
+    assert.deepEqual(adimlar === undefined ? await lotun(e.parti, 20) : await urunu(e), [3, 3, 0]);
     await defter();
   });
 
