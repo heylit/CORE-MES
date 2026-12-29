@@ -34,7 +34,7 @@ describe('kim neyi görür', () => {
   const gorunen = (...islemler: string[]) => gorunenBolumler(TAM.bolumler, islemler, ayarEkranlari).flatMap((b) => b.konular.map((k) => k.anahtar));
 
   it.each([
-    [['satin-alma.ayar'], ['teklif-isteme-formu', 'siparis-emri-formu', 'basamaklar']],
+    [['satin-alma.ayar'], ['teklif-isteme-formu', 'siparis-emri-formu', 'talep-kategorileri', 'basamaklar']],
     [['kisiler.rol-yonet'], ['roller', 'kisiler']],
     [['oturum.ortak-cihaz'], ['cihazlar']],
     [['ayarlar.yedek-indir'], ['yedekler']],

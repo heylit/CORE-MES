@@ -52,10 +52,20 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir canlıya alınır
   test('K3: ilk adımı başlamış emirde o adım canlıda aynı yerde kalır, sonrakiler kalkar', async () => {
     const [a, b, d] = await ucEmir();
     await baslat(a.is[0]!);
-    const once = await satir(a.is[0]!);
+    const once = (await satir(a.is[0]!))!;
+    const { baslama } = (await vt().tek<{ baslama: Date }>('SELECT baslama FROM uretim_emirleri_is_emri WHERE id = $1', [a.is[0]!]))!;
     await cikar([a.k]);
     await canliyaAl();
-    assert.deepEqual([await canli(), await satir(a.is[0]!)], [[a.is[0]!, ...b.is, ...d.is], once]);
+    const sonra = (await satir(a.is[0]!))!;
+    // Deneme molada ya da vardiya dışında koşarsa plan yeri ileridedir; planlanandan önce başlayan işin satırı başlama dakikasına çekilir (5468).
+    const erken = once.bas.getTime() - baslama.getTime() > 60_000;
+    const beklenen = erken ? baslama : once.bas;
+    assert.ok(Math.abs(sonra.bas.getTime() - beklenen.getTime()) <= (erken ? 60_000 : 0), `${sonra.bas.toISOString()} / ${beklenen.toISOString()}`);
+    // Vardiya bitmeden başlayan iş kalanını planlanandan önce bitirir: biriken süre kadar öne gelir, süresinden kısa olmaz.
+    const sure = once.bit.getTime() - once.bas.getTime();
+    if (erken) assert.ok(sonra.bit.getTime() <= once.bit.getTime() && sonra.bit.getTime() - sonra.bas.getTime() >= sure, sonra.bit.toISOString());
+    else assert.deepEqual(sonra.bit, once.bit);
+    assert.deepEqual([await canli(), { ...sonra, bas: once.bas, bit: once.bit }], [[a.is[0]!, ...b.is, ...d.is], once]);
   });
 
   test('K5: yetkili kişide canlıdaki kilit de kalkar; yetkisiz kişide canlıda kilitli ya da dondurulmuş aile bütün kalır, adı uyarıda yazar, ötekiler silinir ve kalan fark sayılmaz', async () => {

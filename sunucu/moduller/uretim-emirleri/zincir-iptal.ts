@@ -6,12 +6,13 @@ import type { IptalOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import { emirlerinAcikHazirlikSayisi } from '../projeler/disari.ts';
 import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
+import { EMIR_YOK, ONERI_IPTAL_NEDENI, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
 import type { ZincirDugumu } from './kurallar.ts';
 import { adimliIptal, iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { kapatilabilirTalepler, talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
+import { emirlerinOnerileriniDusur } from './rework-onerisi/bildirim.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
@@ -94,6 +95,7 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   await talepleriKapat(db, kullanici, { emirNo: kok.emirNo, kapananEmirler: [id, ...simdi], talepler });
   for (const e of [...[...altlar].reverse(), kok]) {
     if ((await s.ustIptalYaz(db, e.id, e.surum)) === null) throw eskiSurum();
+    await emirlerinOnerileriniDusur(db, [e.id], kullanici.id, ONERI_IPTAL_NEDENI);
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: kullanici.id });
     // CORE'a devralınan SmartES emrinde açılış tabanı adımı başlatmadan sayım yazmıştır: tek emrin iptalindeki gibi arşive düşer.
     if (e.acilisKaynagi === 'smartes' && await s.uretimIziVarMi(db, e.id)) await s.kapanisAc(db, e.id);

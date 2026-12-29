@@ -5,6 +5,7 @@ import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
 import { KURUL_KIPLERI } from './hatali-kurul-sabitleri.ts';
+import { reworkIsi, reworkOnerisi } from './rework-onerisi.ts';
 import { HATALI_KARARLARI, KALITE_KARARLARI, hataliKaydiSemasi } from './uretim-emirleri.ts';
 
 // Kalite Merkezi değiştirilmeden çerçevede çalışır; kayıtları kendi biçimindedir ve TMI'de yorumlanmaz: olduğu gibi saklanır,
@@ -271,6 +272,8 @@ export const kmHataliKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
   inceleme: kmHataliIncelemeGovdesi.optional(),
+  // 5453: yalnız rework'te; kalitenin planlamaya önerdiği iş.
+  onerilenIs: reworkIsi.optional(),
   // 4877: kararın yazılacağı adet; verilmezse kaydın tamamı. beklenenAdet ekranda görülen adettir, kayıttaki farklıysa hiçbir şey yazılmaz.
   adet: z.number().int().positive('Adet 1 ya da daha büyük olmalı.').max(2147483647).optional(),
   beklenenAdet: z.number().int().positive().max(2147483647).optional(),
@@ -280,6 +283,8 @@ export const kmHataliKararCevabi = z.object({
   kayit: hataliKaydiSemasi, uyari: z.string().nullable(),
   // 4877: Durdur ve Uyar'da karar ve uygunsuzluk kaydı son imzayla yazılır; o zamana dek numara yoktur.
   ncrNo: z.string().nullable(),
+  // 5453: rework planlama onayına düştü; karar ve uygunsuzluk kaydı onayda yazılır.
+  oneri: reworkOnerisi.nullable().optional(),
   kurul: z.object({ id: z.number().int().positive(), bekleyenler: z.array(z.string()) }).nullable(),
   kalan: z.object({ kayitId: z.number().int().positive(), adet: z.number().int().positive() }).nullable().optional(),
 });
@@ -287,6 +292,7 @@ export const kmHataliKararCevabi = z.object({
 export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
 export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });
 const kmBenzerHata = z.object({ kayit: z.number().int(), adet: z.number().int(), sonZaman: zamanSemasi.nullable() });
+const kmSecenek = z.object({ id: z.number().int().positive(), ad: z.string() });
 export const kmHataliIncelemeCevabi = z.object({
   kayit: hataliKaydiSemasi,
   // Aynı lottan kalan sağlamların bugünkü lotu ve adedi; eski akışta ya da adet bilinmezse null (uydurulmaz).
@@ -301,6 +307,9 @@ export const kmHataliIncelemeCevabi = z.object({
     kisiAd: z.string().nullable(), zaman: zamanSemasi,
   })),
   ncrNo: z.string().nullable(),
+  // 5453: kaydın bütün rework önerileri, eskiden yeniye; seçenekler yalnız karar verilmemişken dolar.
+  oneriler: z.array(reworkOnerisi).optional(),
+  reworkSecenekleri: z.object({ sablonlar: z.array(kmSecenek), operasyonlar: z.array(kmSecenek) }).nullable().optional(),
   // 4877: majör ve kritikte imzalar sürerken ne olacağı, karar başına (ayar).
   kurulKipleri: z.record(z.enum(HATALI_KARARLARI), z.enum(KURUL_KIPLERI)),
 });
@@ -369,6 +378,8 @@ export const kmGirisKaydi = z.object({
   partiId: z.number().int(),
   partiEtiketi: z.string().nullable(),
   sertifikaVar: z.boolean(),
+  // 5472: reddedilip kabulü kalkmış parça yeniden girildiyse önceki kabulün bilgisi; yalnız kontrolü verilmemiş satırda. Eski sunucu göndermez.
+  yenidenGiris: z.string().nullable().optional(),
   tedarikciAdi: z.string().nullable(),
   siparisNo: z.string().nullable(),
   miktar: ondalikMetinSemasi,

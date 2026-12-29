@@ -238,16 +238,6 @@ export function pgBinBul(
   return null;
 }
 
-// CI'daki atılacak test sunucusunun ayarları (kontrol.yml): diske yazma beklenmez. Bağlantı sınırı CI'daki gibi yalnız ekran
-// testlerinde yükselir (dört sunucu varsayılan 100'e sığmaz): sınır kilit tablosunu da büyütür, sunucu testleri ve göçler
-// yükseltilmiş sınırla koşsaydı çok nesne kilitleyen göç yazarda geçer, CI'da "out of shared memory" ile düşerdi (5278).
-export function kumeSecenekleri(port: number, kume: string, ekran: boolean, platform: NodeJS.Platform = process.platform): string[] {
-  return [
-    `-p ${String(port)}`, '-c listen_addresses=127.0.0.1', '-c fsync=off', '-c synchronous_commit=off', '-c full_page_writes=off', '-c max_wal_size=4GB',
-    ...(ekran ? ['-c max_connections=300'] : []), ...(platform === 'win32' ? [] : [`-k ${kume}`]),
-  ];
-}
-
 export interface TestAdimi { ad: string; argv: string[] }
 
 // Tip denetimi (3864 a): `npm run tip`'in projeleri, yamanın dokunduğu yere göre. #2561 yerelde --vt ile yeşil, CI'da istemci
@@ -666,7 +656,6 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Kısa yolda dinleyen veritabanı yoktur: port 0'a bağlanmaya çalışan test düşer, yazarın veritabanına gitmez.
     let ortam = denemeOrtami(0);
     let psql: ((vt: string, a: string[]) => void) | null = null;
-    let kumeyiBaslat: ((ekran: boolean) => void) | null = null;
     let ara: AraKaydi | null = null;
     if (!kisa) {
       if (kullanici) chmodSync(gecici, 0o755);
@@ -678,20 +667,12 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       const init = pgKos('initdb', initdbArgumanlari(veri, process.platform, siralama !== null));
       if (init.kod !== 0) throw new Error(`initdb: ${sonSatirlar(init.cikti, 3).join(' | ')}`);
       const port = await bosPort();
-      kumeyiBaslat = (ekran: boolean): void => {
-        if (kumeAcik) {
-          const dur = pgKos('pg_ctl', ['-D', veri, '-m', 'fast', '-w', '-t', '60', 'stop']);
-          if (dur.kod !== 0) throw new Error(`pg_ctl stop: ${sonSatirlar(dur.cikti, 3).join(' | ')}`);
-          kumeAcik = false;
-        }
-        const bas = pgKos('pg_ctl', ['-D', veri, '-l', join(kume, 'sunucu.log'), '-w', '-t', '60', '-o', kumeSecenekleri(port, kume, ekran).join(' '), 'start']);
-        if (bas.kod !== 0) throw new Error(`pg_ctl start: ${sonSatirlar(bas.cikti, 3).join(' | ')}`);
-        kumeAcik = true;
-        // Sınır ölçülüp yazılır: ekran dışındaki adımlar CI'daki sınırla koşmalı, yanlışlıkla genişlerse sonuçta görünsün.
-        const sinir = spawnSync(pgAraci('psql'), ['-X', '-A', '-t', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-c', 'SHOW max_connections'], { encoding: 'utf8', env: denemeOrtami(port) });
-        yaz(`Bağlantı sınırı ${sinir.stdout.trim() || 'okunamadı'} (${ekran ? 'ekran testleri' : 'öteki adımlar'}).`);
-      };
-      kumeyiBaslat(false);
+      // CI'daki atılacak test sunucusunun ayarları (kontrol.yml): diske yazma beklenmez.
+      const secenek = [`-p ${String(port)}`, '-c listen_addresses=127.0.0.1', '-c fsync=off', '-c synchronous_commit=off', '-c full_page_writes=off', "-c max_wal_size=4GB"];
+      if (process.platform !== 'win32') secenek.push(`-k ${kume}`);
+      const bas = pgKos('pg_ctl', ['-D', veri, '-l', join(kume, 'sunucu.log'), '-w', '-t', '60', '-o', secenek.join(' '), 'start']);
+      if (bas.kod !== 0) throw new Error(`pg_ctl start: ${sonSatirlar(bas.cikti, 3).join(' | ')}`);
+      kumeAcik = true;
       ortam = denemeOrtami(port);
       psql = (vt: string, a: string[]): void => {
         const r = spawnSync(pgAraci('psql'), ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', vt, ...a], { encoding: 'utf8', env: ortam });
@@ -784,7 +765,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     }
 
     if (psql) {
-      psql('postgres', ['-c', 'CREATE DATABASE tmiv2 IS_TEMPLATE true']);
+      psql('postgres', ['-c', 'CREATE DATABASE tmiv2']);
       psql('tmiv2', ['-v', 'goc_parola=tmiv2-goc', '-v', 'uygulama_parola=tmiv2-uygulama', '-f', join(agac, 'araclar', 'vt', 'kurulum.sql')]);
       kos('boş veritabanına bütün göçler (npm run goc)', ['node', '--import', './araclar/ortam-yukle-goc.ts', 'sunucu/cekirdek/goc-calistir.ts']);
       // Ekran testleri göçlü asıl veritabanına örnek veriyle koşar; önceki adım kırmızıysa koşmaz (CI'da da ayrı işte, göçten sonra).
@@ -792,7 +773,6 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
       else if (ekranDosyalari.length > 0) {
         const ekranGecici = join(gecici, 'tmp');
         mkdirSync(ekranGecici, { recursive: true });
-        kumeyiBaslat?.(true);
         for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici, ekranTarayicisi));
       }
     }

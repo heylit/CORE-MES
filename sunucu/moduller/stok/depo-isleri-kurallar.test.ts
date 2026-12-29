@@ -161,6 +161,7 @@ test('4746: parçanın yeri: aynı yer toplanır, kalite ve yoldaki hedef ayrı 
   assert.equal(yerMetni([yer({ yolda: '3', hedef: 'ORN-DEPO' })]), 'ORN-IST 1 · ORN-IST › ORN-DEPO 3');
   assert.equal(yerMetni([yer({ yolda: '9', hedef: null })]), 'ORN-IST › Yolda 4', 'yoldaki eldekini aşamaz');
   assert.equal(yerMetni([yer({ miktar: '5', birAdet: 2 })]), 'ORN-IST 2,5');
+  assert.equal(yerMetni([yer({ miktar: '1.75', birAdet: 0.0175 }), yer({ yer: 'ORN-A-01', miktar: '0.438', birAdet: 0.0175 })]), 'ORN-IST 100 · ORN-A-01 25', '5430: çubuğun payı parçaya çevrilir');
   assert.equal(yerMetni([]), YERI_BILINMIYOR);
   // Kabuldeki, başka yerdekiler gidecek adede yetiyorsa fasondan dönmüş parçadır; yetmiyorsa gidecektir.
   const yerler = [{ ...yer({ yer: 'ORN-A-01', miktar: '10', birAdet: 2.5 }), konumTur: 'raf_gozu' }, { ...yer({ yer: 'ORN-KABUL', miktar: '7.5', birAdet: 2.5 }), konumTur: 'kabul' }];
@@ -169,7 +170,7 @@ test('4746: parçanın yeri: aynı yer toplanır, kalite ve yoldaki hedef ayrı 
 
 const HM = { malzemeId: 1, statuId: 10 };
 const depoParcasi = (d: Partial<DepodakiParca> & { ad?: string } = {}): DepodakiParca & { ad?: string } => ({ ...HM, kalite: 'serbest', konumTur: 'kabul', istasyonId: null, miktar: 4000n, yolda: 0n, ...d });
-const rotaAdimi = (opNo: number, d: Partial<ParcaAdimi> = {}): ParcaAdimi => ({ isEmriId: opNo, opNo, ad: `ORN ${String(opNo)}`, istasyonId: opNo, acik: true, girdiler: [{ ...HM, birAdet: 1000n }], fasonaAyrilan: null, ...d });
+const rotaAdimi = (opNo: number, d: Partial<ParcaAdimi> = {}): ParcaAdimi => ({ isEmriId: opNo, opNo, ad: `ORN ${String(opNo)}`, istasyonId: opNo, acik: true, girdiler: [{ ...HM, birAdet: 1 }], fasonaAyrilan: null, ...d });
 test('4746: depodaki parçanın hedefi onu alan ilk açık istasyon adımıdır; gidecek parça, kapalı adım, kendi istasyonu, red ve yoldaki pay iş olmaz', () => {
   const ozet = (p: DepodakiParca[], a: ParcaAdimi[]) => parcaHedefleri(p, a).map((h) => [h.parca.konumTur, h.adim.opNo, h.pay]);
   assert.deepEqual(ozet([depoParcasi()], [rotaAdimi(10, { girdiler: [] }), rotaAdimi(30), rotaAdimi(40)]), [['kabul', 30, 4000n]]);
@@ -195,12 +196,27 @@ test('4746: depodaki parçanın hedefi onu alan ilk açık istasyon adımıdır;
   assert.deepEqual([karardanSonrakiAdim(HM, [fason(1), gkk, rotaAdimi(30)])?.opNo, karardanSonrakiAdim(HM, [gkk])?.opNo, karardanSonrakiAdim(HM, [])], [30, 25, null]);
 });
 test('4746: pay adede çevrilir; tamamı gönderilince artık kalmaz, istenen payı aşmaz', () => {
-  assert.deepEqual([payAdedi(7500n, 2500n), payAdedi(1000n, 334n), payAdedi(400n, 1000n)], [3000n, 3000n, 400n]);
-  const aday = { adet: 3000n, pay: 1000n, birAdet: 334n };
+  assert.deepEqual([payAdedi(7500n, 2.5), payAdedi(1000n, 1 / 3), payAdedi(400n, 1)], [3000n, 3000n, 400n]);
+  const aday = { adet: 3000n, pay: 1000n, birAdet: 1 / 3 };
   assert.deepEqual([adedinMiktari(3000n, aday), adedinMiktari(1000n, aday), adedinMiktari(2999n, aday)], [1000n, 334n, 1000n]);
   // Adet katına denk gelmeyen payın tamamı istenince artık (100) yerde kalmaz; bir eksiği istenince yalnız o kadarı gider.
-  const artikli = { adet: 3000n, pay: 7600n, birAdet: 2500n };
+  const artikli = { adet: 3000n, pay: 7600n, birAdet: 2.5 };
   assert.deepEqual([adedinMiktari(3000n, artikli), adedinMiktari(2000n, artikli)], [7600n, 5000n]);
+  // 5430: 1,75 çubuk 100 parçadır; yuvarlanmış 0,018'e bölünürse 97 çıkardı. Son parça 0,017 durur.
+  const cubuk = { adet: 100_000n, pay: 1750n, birAdet: 0.0175 };
+  assert.deepEqual([payAdedi(1750n, 0.0175), payAdedi(438n, 0.0175), payAdedi(17n, 0.0175), payAdedi(990n, 0.0033)], [100_000n, 25_000n, 1000n, 300_000n]);
+  assert.deepEqual([adedinMiktari(25_000n, cubuk), adedinMiktari(40_000n, cubuk), adedinMiktari(100_000n, cubuk)], [438n, 700n, 1750n]);
+  // 5475: teker teker gönderilince her parçaya miktar yeter, son parça da eksik kalmaz.
+  for (const [birAdet, n] of [[0.0175, 100], [0.0033, 300], [1 / 57, 57], [0.4, 10]] as const) {
+    let pay = BigInt(Math.ceil(n * birAdet * 1000 - 0.001));
+    for (let kalan = n; kalan > 0; kalan -= 1) {
+      const giden = adedinMiktari(1000n, { adet: BigInt(kalan) * 1000n, pay, birAdet });
+      assert.ok(giden > 0n && Math.abs(Number(giden) - birAdet * 1000) <= 2, `${String(birAdet)}: ${String(kalan)} kala ${String(giden)} gitti`);
+      pay -= giden;
+      assert.equal(payAdedi(pay, birAdet), BigInt(kalan - 1) * 1000n);
+    }
+    assert.equal(pay, 0n);
+  }
   assert.equal(parcaHazirlaEngeli(undefined, 1000n), PARCA_ARTIK_YOK);
   assert.equal(parcaHazirlaEngeli({ istasyonId: null, adet: 3000n }, 1000n), PARCA_ISTASYONU_YOK);
   assert.match(parcaHazirlaEngeli({ istasyonId: 1, adet: 3000n }, 4000n) ?? '', /3 adedi var; fazlası gönderilmez/);

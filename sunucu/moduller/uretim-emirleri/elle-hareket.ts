@@ -191,7 +191,8 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const turu = (a: (typeof adimlar)[number]): 'uretim' | 'fason' | 'dis-kontrol' | null =>
     (elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null ? 'uretim'
       : a.durum === 'tamam' ? null : fasonMu(a) ? 'fason' : a.kontrolDisi ? 'dis-kontrol' : null);
-  const uygun = adimlar.filter((a) => turu(a) !== null);
+  const gizli = await s.gizliAdimlar(db, acik.map((e) => e.id));
+  const uygun = adimlar.filter((a) => turu(a) !== null && !gizli.has(a.id));
   const fasonlar = await fasonSayaclari(db, uygun.filter((a) => turu(a) === 'fason').map((a) => ({
     isEmriId: a.id, uretimEmriId: a.uretimEmriId, adet: acik.find((e) => e.id === a.uretimEmriId)!.adet,
   })));

@@ -70,6 +70,10 @@ const ELLE_TANIMLI_TURLER = {
     // 4665: talep onayı talebin sayfasını (/satin-alma/talepler), karar ve sipariş değişikliği onayı Onaylar'ı açar; kök ikisini kapsar.
     baslik: 'Satın alma talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma', varsayilan: { mesaj: false, eposta: true },
   },
+  // Talebin 1. onayı; 2. onayın görevi bu verilince açılır.
+  'satin-alma.planlama-onayi-bekliyor': {
+    baslik: 'Satın alma talebi 1. onay (planlama) bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['satin-alma.planlama-onayi'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true },
+  },
   // 4686: kararı onaylanan talebin siparişi verilecek. Görevdir: sipariş verilince, öneri onaya düşünce ya da talep onaydan çıkınca kapanır.
   'satin-alma.siparis-bekliyor': {
     baslik: 'Onaylanan talep sipariş bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
@@ -102,6 +106,7 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': { baslik: 'Talebin ihtiyaç tarihi yaklaşıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   // 4665: anahtar aynı (kişi tercihleri korunur); anlamı talep onayının süreyi aşması, alıcı onay yetkisi olanlar ve vekilleri.
   'satin-alma.hatirlatma-taslak-bekliyor': { baslik: 'Talep onayı bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.onayla'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
+  'satin-alma.hatirlatma-planlama-onayi': { baslik: 'Talebin 1. onayı bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.planlama-onayi'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-cevapsiz': { baslik: 'Teklif isteği cevapsız', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-teklif-gecerlilik': { baslik: 'Teklifin geçerliliği bitiyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-degerlendirme-bekliyor': { baslik: 'Talep değerlendirmede bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
@@ -347,6 +352,14 @@ const ELLE_TANIMLI_TURLER = {
   'uretim-emirleri.kartsiz-izin-istendi': {
     baslik: 'Kartsız başlatma izni istendi', onem: 'acil', sinif: 'gorev', alanIslemler: ['uretim-emirleri.kartsiz-baslat'], yol: '/adim-durumu',
     varsayilan: { mesaj: false, eposta: false },
+  },
+  // 5453: kalitenin rework kararı planlamanın önüne düştü; onaylanınca, geri verilince ya da geri çekilince kapanır.
+  'uretim-emirleri.rework-onay-bekliyor': {
+    baslik: 'Rework önerisi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['uretim-emirleri.adim-yaz'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 5453: planlama öneriyi geri verdi ya da emir durdu; parça yeniden kalite kararını bekler.
+  'uretim-emirleri.rework-onerisi-dondu': {
+    baslik: 'Rework önerin geri döndü', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/kalite-merkezi/hatali-parcalar', varsayilan: { mesaj: false, eposta: false },
   },
   // 3809: kaynağında muayene seçili fason adımın parçası firmaya gitti. Görevdir: Kalite Merkezi muayeneyi onaylayınca kapanır.
   'uretim-emirleri.kaynakta-muayene-bekliyor': {
@@ -655,7 +668,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'idari-isler.talep-reddedildi', 'idari-isler.arac-talebi-onaylandi', 'idari-isler.arac-talebi-reddedildi', 'ortak-dosyalar.silme-onaylandi',
   'ortak-dosyalar.silme-reddedildi', 'kalite-merkezi.degerlendirme-onaylandi', 'kalite-merkezi.degerlendirme-geri-gonderildi', 'kalite-merkezi.muafiyet-onaylandi',
   'kalite-merkezi.muafiyet-reddedildi', 'kalite-merkezi.kurul-imza-bekliyor', 'kalite-merkezi.kurul-ret-kabulu-bekliyor',
-  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'kalite-merkezi.dof-verildi', 'kalite-merkezi.dof-termini', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
+  'kalite-merkezi.kurul-karari-onaylandi', 'kalite-merkezi.kurul-karari-reddedildi', 'uretim-emirleri.rework-onerisi-dondu', 'kalite-merkezi.dof-verildi', 'kalite-merkezi.dof-termini', 'smartes.devreye-onaylandi', 'smartes.devreye-reddedildi', 'projeler.gorev-geri-gonderildi',
   'degisiklik-yonetimi.talep-onaylandi', 'degisiklik-yonetimi.talep-reddedildi', 'degisiklik-yonetimi.emir-yayinlandi', 'degisiklik-yonetimi.emir-geri-gonderildi',
   'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,

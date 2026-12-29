@@ -11,6 +11,8 @@ export interface EskiKabulSatiri {
   kararAlan: bigint; lotaGiren: bigint;
   // Fasondan kendi lotuna dönen satır: kabulü kalkınca parça lottan çıkmaz, kararıyla firmaya döner (geriVerilecekler).
   kendiLotu: boolean;
+  // Satın alma ya da "diğer" kabulünün stok satırı: yeniden girilince giriş kontrolüne kendisi gider (yeniden-giris.ts).
+  kendiligindenKontrole: boolean;
 }
 interface PartiBilgisi { tedarikciPartiNo?: string | null | undefined; dokumNo?: string | null | undefined; sertifikaNo?: string | null | undefined }
 export interface DogruKabulSatiri { malzemeId: number; miktar: string; konumId: number | null; partiId: number | null; parti: PartiBilgisi | null }
@@ -55,7 +57,10 @@ export function kararliSatirEslemesi(eski: readonly EskiKabulSatiri[], dogru: re
 }
 export const kararliLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Düzeltme aynı lota yazıldı, karar değişmedi.`;
 
-export const bosalanLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Kabul kalkınca bu parça da stoktan çıktı; yeniden girilen kabulde Kalite Merkezi'nde yeniden karar verin.`;
+const YENIDEN_KARAR = "Kalite Merkezi'nde yeniden karar verin";
+// baskaSatirVar: aynı düzeltmede yazılan satır başka karta geçmiş olabilir; giriş kontrolüne yalnız aynı kart kendiliğinden gider.
+export const bosalanLotUyarisi = (e: EskiKabulSatiri, baskaSatirVar: boolean): string => `${kararliLot(e)}. Kabul kalkınca bu parça da stoktan çıktı; ${!e.kendiligindenKontrole ? `yeniden girilen kabulde ${YENIDEN_KARAR}.`
+  : `aynı kartla yeniden girerken irsaliye ya da parti no yazın, Kalite'ye kendiliğinden düşer.${baskaSatirVar ? ` Başka kartla girildiyse ${YENIDEN_KARAR}.` : ''}`}`;
 export const uretimdekiLotUyarisi = (e: EskiKabulSatiri): string => `${kararliLot(e)}. Lot üretime girdiği için bu parça kabulle birlikte stoktan çıkmadı; kararı değişmedi.`;
 export const REDDIN_CIKISI_VAR = (e: EskiKabulSatiri): string => `${kararliLot(e)} ve bir bölümü stoktan çıktı; kabulü kaldırılamaz. Önce bu parçanın çıkışını Stok Merkezi'nde geri alın.`;
 

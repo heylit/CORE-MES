@@ -126,6 +126,7 @@ export function hurdaNedeniAdetleriGetir(db: Db, gun: number): Promise<{ nedenId
 }
 
 // İstasyonda bekleyen ya da süren iş: iş emirli emirde adım, adımsız emirde emrin kendisi (opNo null). Üst kaydın işi partilerindedir.
+// Kalite kararını bekleyen gizli adım da sayılır: karardan sonra iş bu istasyona gelir.
 export interface IstasyonAcikIsi { istasyonId: number; emirNo: string; opNo: number | null; ad: string | null; suruyor: boolean }
 export function istasyonlarinAcikIsleriGetir(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonAcikIsi[]> {
   return db.sorgu(

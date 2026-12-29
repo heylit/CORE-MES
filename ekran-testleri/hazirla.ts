@@ -33,6 +33,8 @@ try {
   } else {
     mkdirSync(CALISMA_KLASORU, { recursive: true, mode: 0o700 });
     writeFileSync(HESAP_DOSYASI, JSON.stringify({ parola }), { mode: 0o600 });
+    // Yalnız ölçüm dalında: turlar üretim lotu akışı açıkken koşar.
+    await vt.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', 'true'::jsonb, min(id) FROM kisi ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger");
     console.log(`Örnek veri yüklendi: ${sonuc.moduller.join(', ')}`);
   }
 } finally {

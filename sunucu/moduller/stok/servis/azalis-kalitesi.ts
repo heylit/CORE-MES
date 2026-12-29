@@ -48,7 +48,7 @@ export async function azalisKalitesi(
   const kolunDurani = [...netler.bekleyen, ...netler.red]
     .filter((n) => n.konumId === y.konumId && n.uretimEmriId !== y.uretimEmriId && g.emirler.includes(n.uretimEmriId)).reduce((t, n) => t + binde(n.net), 0n);
   const p = azalisPayi({
-    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, paylar: g.paylar, yansimayan, parca, netler,
+    sayim, konumId: y.konumId, emirler: g.emirler, duran: g.duran, pay: g.pay, paylar: g.paylar, istenen: g.istenen, yansimayan, parca, netler,
     // Bekleyen sayım azaltılırken sayaç azalmış hâliyle okunur.
     sayilan: { bekleyen: malzemeye(sayi.bekleyen + (sayim === 'karar_bekliyor' ? g.azalis.adet : 0n)), red: malzemeye(sayi.red) },
   });

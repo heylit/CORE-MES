@@ -19,8 +19,8 @@ export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 // 10 parçada 12-24 dk ve ilk parça 25 dk sınırında kesildi (ölçü 27.12; 5308). 12 parçada, uzun dosyalar önce başlasa da en yavaş makinede ikisi
 // de 25 dk'ya dayandı (ölçü 27.12; 5331). 14 parçada ortalama bir günde 16'dan 17,2 dk'ya çıktı, en yavaş makine 24,1 dk sürdü (ölçü 28.12; 5102).
 // Ekran 10 parçada ortalama 14-16 dk sürüyor; aynı testler yavaş makinede %20 uzuyor ve iki koşuda parça 20 dk sınırında kesildi
-// (ölçü 28.12; 5400). Tek koşu ~67 iş açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
-export const PARCA: Readonly<Record<Is, number>> = { sunucu: 16, istemci: 3, ekran: 16, windows: 16 };
+// (ölçü 28.12; 5400). Tek koşu ~63 iş açar; hesabın eşzamanlı iş sınırı aşılırsa parçalar kuyrukta bekler, sayı bu sınırla birlikte düşünülür.
+export const PARCA: Readonly<Record<Is, number>> = { sunucu: 16, istemci: 3, ekran: 12, windows: 16 };
 
 // Bir parçanın yalnız kendisinde koşan ek adımlar (Windows'ta ilk parça: boş veritabanına göçler, işletme betikleri): 2,65 dk
 // (ölçü 27.12; 5308), aynı anda dört dosya koştuğu için dosya süresi olarak dört katı. Bölme bunu ilk parçanın yükünden düşer.

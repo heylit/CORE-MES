@@ -3,6 +3,7 @@ import type { CalismaDurumu, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim
 import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { emirlerinHazirliklari } from './hazirlik.ts';
 import { hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { fasonOzeti } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, baslatilabilirAdimlar, calismaDurumu, fasonMu, grupla } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -35,7 +36,7 @@ export interface TakipAdimOkumasi {
 export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, TakipAdimOkumasi[]>> {
   const idler = [...new Set(emirIdleri)];
   if (idler.length === 0) return new Map();
-  const satirlar = (await s.adimDurumlariGetir(db, idler)).filter((a) => a.durum !== 'iptal');
+  const satirlar = (await gorunenIsEmirleri(db, await s.adimDurumlariGetir(db, idler), (a) => a.emirId)).filter((a) => a.durum !== 'iptal');
   const hareketler = grupla(await s.fasonHareketleriGetir(db, satirlar.filter(fasonMu).map((a) => a.id)), (h) => h.isEmriId);
   const bekletmeler = new Map((await emirBeklemeleri(db, idler)).map((b) => [b.uretimEmriId, b.ad]));
   // Neden adımın kendi duruşundandır: aynı emrin iki adımı birlikte açıkken biri durabilir ya da ikisi farklı nedenle durabilir.

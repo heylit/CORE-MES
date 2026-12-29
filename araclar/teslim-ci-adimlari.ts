@@ -153,10 +153,9 @@ export function ekranAdimlari(dosyalar: readonly string[]): { ad: string; argv: 
 
 // Geçici klasör denemenin içindedir: ekran testleri hesap parolalarını ve oturumları os.tmpdir()/tmiv2-ekran'a yazar
 // (ekran-testleri/yollar.ts); yazarın kendi ekran kurulumu ezilmez, aynı anda koşan iki deneme birbirine karışmaz.
-// Her test kendi veritabanı kopyasında koşar (5278): başka testin kaydına dayanan test yazarın denemesinde düşer, pakette değil.
 // Tarayıcı yolu ekran-tarayicisi.ts seçimidir; null ise Playwright kendi Chromium'unu açar.
 export function ekranOrtami(ortam: NodeJS.ProcessEnv, gecici: string, tarayici: string | null): NodeJS.ProcessEnv {
-  return { ...ortam, CI: '1', TMIV2_EKRAN_YALITIM: '1', TMPDIR: gecici, TMP: gecici, TEMP: gecici, ...(tarayici ? { TMIV2_EKRAN_TARAYICI: tarayici } : {}) };
+  return { ...ortam, CI: '1', TMPDIR: gecici, TMP: gecici, TEMP: gecici, ...(tarayici ? { TMIV2_EKRAN_TARAYICI: tarayici } : {}) };
 }
 
 export const devirMetni = (klasor: string): string => (existsSync(join(klasor, 'DEVIR.md')) ? readFileSync(join(klasor, 'DEVIR.md'), 'utf8') : '');

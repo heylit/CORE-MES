@@ -66,6 +66,72 @@ const RAFTA = kartCevabi([{ yer: 'raf', miktar: '5', statuId: 25, siradaki: SIRA
 const HAMMADDE = kartCevabi([{ yer: 'raf', miktar: '7', siradaki: SIRADAKI.op10 }]);
 
 describe('5417: depocunun malzeme kartı', () => {
+  it('5430: çubuktan kesilmiş parça parçayla yazar, çubuğun kendisi çubukla', async () => {
+    const kesik = kartCevabi([{ yer: 'raf', miktar: '0.875', yolda: '0.4375', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 }]);
+    const { panel } = await ac({ KESIK: kesik, CUBUK: kartCevabi([{ yer: 'raf', miktar: '1.75', siradaki: SIRADAKI.op10 }]) });
+    await okut(panel, 'KESIK');
+    const b = await blok(panel);
+    expect(b.textContent).toContain('25 adet');
+    expect(b.textContent).toContain('Ayrıca 25 adet yolda');
+    expect(b.textContent).not.toContain('0,4');
+    await okut(panel, 'CUBUK');
+    await waitFor(async () => { expect((await blok(panel)).textContent).toContain('1,75 adet'); });
+  });
+  it('5430: çubuktan kesilmiş parçanın hatalısı ve yoldakisi de, düğmesi de parçayla yazar', async () => {
+    const satir = { yer: 'raf', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 } as const;
+    const { panel } = await ac({ KARISIK: kartCevabi([{ ...satir, miktar: '1.313', yolda: '0.438', hatali: '0.175' }]), HATALI: kartCevabi([{ ...satir, miktar: '0.175', hatali: '0.175' }]) });
+    await okut(panel, 'KARISIK');
+    const b = await blok(panel);
+    for (const x of ['40 adet', 'Ayrıca 10 adet hatalı', 'Ayrıca 25 adet yolda']) expect(b.textContent).toContain(x);
+    expect((await within(panel).findByRole('button', { name: /^Teslim et/ })).textContent).toContain('40 adet');
+    await okut(panel, 'HATALI');
+    await waitFor(async () => { expect((await blok(panel)).textContent).toContain('10 adet'); });
+    expect((await blok(panel)).textContent).not.toContain('0,175');
+  });
+  it('5430: kart parçayla yazınca gönderme kutusu da parçadır; sunucuya parçanın stok miktarı gider', async () => {
+    const { panel, istekler } = await ac({ 'RP:1': kartCevabi([{ yer: 'raf', miktar: '1.75', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 }]) }, {
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim({ no: 'TS-1' }) }),
+    });
+    await okut(panel, 'RP:1');
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Teslim et: ORN taşlama/ }));
+    const kutu = await within(panel).findByLabelText<HTMLInputElement>(/^Miktar/);
+    expect(kutu.value).toBe('100');
+    expect(panel.textContent).toContain('ORN hammadde · 100 adet');
+    fireEvent.change(kutu, { target: { value: '1' } });
+    fireEvent.click(within(kutu.closest('form')!).getByRole('button', { name: 'Teslim et' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '0.018' }); });
+  });
+  it('5430: numarasız kartın depodaki parçası ve yoldakisi parçayla yazar', async () => {
+    const satir = { yer: 'raf', statuId: 25, birAdet: 0.0175, siradaki: SIRADAKI.op30 } as const;
+    const c = kartCevabi([{ ...satir, miktar: '1.295' }], { kartSatirlari: [] });
+    const yoldakiler = [{ malzemeId: 3, partiId: 2, statuId: 25, kaliteDurumu: 'serbest' as const, miktar: '0.455', birAdet: 0.0175, kaynak: { konumId: 6, kod: 'ORN-R-1', ad: null, tur: 'oda' as const, istasyonId: null }, hedef: 'ORN taşlama' }];
+    const { panel } = await ac({ 'RP:1': { ...c, depoKarti: { ...c.depoKarti, yoldakiler } }, 'RP:2': { ...c, yerler: [], depoKarti: { ...c.depoKarti, yoldakiler } } });
+    await okut(panel, 'RP:1');
+    const b = await blok(panel);
+    for (const x of ['74 adet', 'Ayrıca 26 adet yolda']) expect(b.textContent).toContain(x);
+    await okut(panel, 'RP:2');
+    await waitFor(async () => { expect((await blok(panel)).textContent).toMatch(/^26 adet/); });
+  });
+  it('5430: gözün etiketi okutulunca listesi de gönderme kutusu da parçayla yazar', async () => {
+    const yer = { konumId: 6, kod: 'ORN-R-1', ad: null, tur: 'oda' as const, istasyonId: null };
+    const { panel } = await ac({
+      'LOC:ORN-R-1': { tur: 'yer', yer, satirlar: [{ malzemeId: 3, kod: 'ORN-H', ad: 'ORN hammadde', partiId: 2, partiEtiketi: 'ORN-LOT-1', statuId: 25, kaliteDurumu: 'serbest', miktar: '1.750', birAdet: 0.0175 }] },
+      'LOC:ORN-T': { tur: 'yer', yer: { konumId: 9, kod: 'ORN-T', ad: 'ORN taşlama', tur: 'istasyon', istasyonId: 2 }, satirlar: [] },
+    });
+    await okut(panel, 'LOC:ORN-R-1');
+    const goz = await within(panel).findByRole('region', { name: 'Göz ORN-R-1' });
+    expect(goz.textContent).toContain('ORN-LOT-1 · 100');
+    fireEvent.click(within(goz).getByRole('button', { name: 'Teslim et' }));
+    await okut(panel, 'LOC:ORN-T');
+    expect((await within(panel).findByLabelText<HTMLInputElement>(/^Miktar/)).value).toBe('100');
+    expect(panel.textContent).not.toContain('1,75');
+  });
+  it('5430: bana gelen çubuktan kesilmiş parça parçayla yazar', async () => {
+    const { panel } = await ac({ 'RP:1': kartCevabi([], { gelenler: [gelen({ miktar: '0.455', birAdet: 0.0175 })] }) });
+    await okut(panel, 'RP:1');
+    expect((await blok(panel)).textContent).toContain('26 adet');
+    expect((await within(panel).findByRole('button', { name: /^Teslim al/ })).textContent).toContain('26 adet');
+  });
   it('kamera yer sorulurken ve "Yeni okut"ta açılır, onayda ve sonuçta açılmaz; her adımın bölümü başa gelir, "Karta dön"de odak sorudadır', async () => {
     const kamera = vi.fn(() => Promise.reject(new Error('kamera yok')));
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: kamera }, configurable: true });

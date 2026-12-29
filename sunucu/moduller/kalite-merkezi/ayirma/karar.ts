@@ -3,8 +3,8 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { KmAyirmaKarariCevabi, KmAyirmaKarariGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
 import { hurdaNedenleriniListele } from '../../durus-nedenleri/disari.ts';
-import { bekleyeniTutanUygunsuzluklar, OLCUM_KARARI, parcaKalitesiniCevir } from '../../stok/disari.ts';
-import { type AyrilanSatiri, ayrilaniHataliKaydet, ayrilanSatirlari, ayrilaniSonuclandir, isEmriOzeti, olcumAyirmasiOkumasi } from '../../uretim-emirleri/disari.ts';
+import { ayrilanOnayiniYansit, bekleyeniTutanUygunsuzluklar, OLCUM_KARARI, parcaKalitesiniCevir } from '../../stok/disari.ts';
+import { adimGecisi, type AyrilanSatiri, ayrilaniHataliKaydet, ayrilanSatirlari, ayrilaniSonuclandir, isEmriOzeti, olcumAyirmasiOkumasi } from '../../uretim-emirleri/disari.ts';
 import { ayrilanNcrAc, uygunsuzlukDurumlari } from '../servis.ts';
 import { AYRILAMADI, ayirmaKarariIhlali, lotlaraGoreKes, lotToplamlari } from './kurallar.ts';
 import { ayirmayiKilitle, hataliYolu, yerindekiParca } from './servis.ts';
@@ -57,16 +57,16 @@ export async function ayirmaKarari(db: Db, kullanici: Kullanici, ayirmaId: numbe
   const secilen = ilkler(lotun, g.adet);
   // Ayrılan satırı olan denemenin işi ve makinesi doludur.
   const { uretimEmriId } = a, isEmriId = a.isEmriId!, makineId = a.makineId!;
-  const kalite = { uretimEmriId, isEmriId, kisiId: kullanici.id, kaynak: 'karar_bekliyor' as const, enCok: g.adet };
+  const kalite = { uretimEmriId, isEmriId, kisiId: kullanici.id, kartlar: kartlar(secilen), enCok: g.adet };
   if (g.karar === 'saglam') {
     const yerinde = topla((await yerindekiParca(db, a, lotun)).kartlar);
-    const cevrilen = await parcaKalitesiniCevir(db, { ...kalite, hedef: 'serbest', kartlar: kartlar(secilen), aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite sağlam dedi` });
+    const cevrilen = await ayrilanOnayiniYansit(db, { ...kalite, ayirmaId, gecis: await adimGecisi(db, uretimEmriId), aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite sağlam dedi` });
     // Yoldaki parçanın kalitesi çevrilemez; sağlam denseydi teslimden sonra kararı soracak yer kalmazdı. Sonraki adımın kullandığı ise açılır.
     const kullanilan = Math.max(0, topla(lotun) - yerinde - cevrilen.yolda);
     if (cevrilen.yolda > 0 && g.adet - topla(cevrilen.kartlar) > kullanilan) throw cakisma(yoldaVar(cevrilen.yolda));
     await ayrilaniSonuclandir(db, { uretimEmriId, isEmriId, ayirmaId, kisiId: kullanici.id, karar: 'saglam', satirlar: secilen });
     await yaz({ karar: 'saglam', adet: g.adet });
-    return { ...cevap, karar: 'saglam', acik: acik - g.adet };
+    return { ...cevap, karar: 'saglam', acik: acik - g.adet, uyari: cevrilen.uyari };
   }
   const neden = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).find((n) => n.kod === g.hurdaNedeniKodu);
   if (neden === undefined) throw dogrulama(NEDEN_YOK, 'hurdaNedeniKodu');
@@ -79,7 +79,7 @@ export async function ayirmaKarari(db: Db, kullanici: Kullanici, ayirmaId: numbe
     await yaz({ karar: 'hatali', adet: g.adet, hataliKaydiId: h.kayitId });
     return { ...cevap, karar: 'hatali', acik: acik - g.adet, uyari: h.uyari, hedefEmir: h.hedefEmir };
   }
-  const parca = await parcaKalitesiniCevir(db, { ...kalite, hedef: 'red', kartlar: kartlar(secilen), aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite reddetti` });
+  const parca = await parcaKalitesiniCevir(db, { ...kalite, kaynak: 'karar_bekliyor', hedef: 'red', aciklama: `${OLCUM_KARARI} (balon ${String(a.balonNo)}): kalite reddetti` });
   // Adet kilitten sonra yeniden okunur; bu arada giden parça reddedilmez.
   if (topla(parca.kartlar) < g.adet) throw cakisma(await yerindeYok(db, uretimEmriId, isEmriId, topla(parca.kartlar)));
   await ayrilaniSonuclandir(db, { uretimEmriId, isEmriId, ayirmaId, kisiId: kullanici.id, karar: 'red', satirlar: lotlaraGoreKes(secilen.map((x) => ({ ...x, gecmis: false })), parca.kartlar).map(({ gecmis: _, ...x }) => x) });

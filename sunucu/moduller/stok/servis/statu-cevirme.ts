@@ -2,6 +2,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { girisinEki, halUzakligi } from '../gecen-karar-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -32,9 +33,14 @@ export async function statuCevir(db: Db, kisiId: number, d: {
 // Giriş hareketi parti ve statüyle seçilir; düşüş bakiyenin bugünkü kalite durumundan yazılır (kalite kararı girişten sonra değişmiş olabilir).
 export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; uretimEmriId: number; partiId: number; statuId: number | null; kaliteDurumu?: KaliteDurumu; miktar: bigint; aciklama: string }): Promise<void> {
   const q = d.kaliteDurumu ?? 'serbest';
-  const secilen: { id: number; miktar: string; partiId: number; ust: boolean }[] = [];
+  const secilen: sorgular.UretimGirisi[] = [];
   let toplam = 0n;
-  for (const h of await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId)) {
+  // 5401: giriş hâllere bölünmüş olabilir. Aynı lotun sayım girişlerinde önce düşen parçanın hâlinde yazılmış olan geri alınır; kararını almış parça
+  // bekler girişlerin ilkindedir, sonrakiler hâlâ bekliyor olabilir.
+  const kararli = (x: sorgular.UretimGirisi): boolean => q !== 'karar_bekliyor' && x.kaliteDurumu === 'karar_bekliyor';
+  const girisler = (await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId))
+    .sort((a, b) => Number(a.ust) - Number(b.ust) || Number(b.sayim) - Number(a.sayim) || halUzakligi(q, a.kaliteDurumu) - halUzakligi(q, b.kaliteDurumu) || (kararli(a) ? a.id - b.id : 0));
+  for (const h of girisler) {
     if (toplam >= d.miktar) break;
     secilen.push(h);
     toplam += binde(h.miktar);
@@ -43,12 +49,12 @@ export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: 
   // Son girişin fazlası yeniden girilir: lotun kendi girişinde bugünkü partisine, bölünmüş lotun üst lot girişinde üst lotun partisine (kalanı oradadır).
   const fazla = toplam - d.miktar;
   const son = secilen.at(-1);
-  const fazlaPartisi = son?.ust === true ? son.partiId : d.partiId;
+  const fazlaPartisi = son?.ust === true ? son.partiId : d.partiId, ek = son?.kaliteDurumu === q ? girisinEki(son.aciklama) : '';
   if (son?.ust === true) await siraliKilitle(db, ...[d.partiId, ...new Set(secilen.map((h) => h.partiId))].map((partiId) => ({ malzemeId: d.malzemeId, konumId: d.konumId, partiId, statuId: d.statuId, kaliteDurumu: q })));
   if (fazla > 0n) {
     await sorgular.hareketYaz(db, hareket({
       tur: 'giris', malzemeId: d.malzemeId, miktar: bindenMetin(fazla), kisiId, partiId: fazlaPartisi, partiSecimi: 'giris', hedefKonumId: d.konumId,
-      hedefStatuId: d.statuId, hedefKaliteDurumu: q, girisKaynagi: 'uretim', uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
+      hedefStatuId: d.statuId, hedefKaliteDurumu: q, girisKaynagi: 'uretim', uretimEmriId: d.uretimEmriId, aciklama: `${d.aciklama.slice(0, 200 - ek.length)}${ek}`,
     }));
     await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: fazlaPartisi, statuId: d.statuId, kaliteDurumu: q, fark: fazla });
   }

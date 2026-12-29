@@ -6,7 +6,7 @@ import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { depoParcalari, parcaIsi, secilenParca, type DepoKartiCevabi, type DepoParcasi, type ParcaIsi } from './depo-karti-kurallar.ts';
 import { fasonDugmesi, fasonDugmeYazisi, type FasonEylemi } from './fason-isi-kurallar.ts';
 import { useFasonIsiPenceresi } from './FasonIsleri.tsx';
-import { birimliMiktar, miktarMetni } from './gorunum.ts';
+import { miktarMetni } from './gorunum.ts';
 import { useKontrol } from './kontrol.tsx';
 import type { OkutHedefi, OkutKaynagi } from './okut-akisi.ts';
 import { KaliteRozeti, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
@@ -33,7 +33,8 @@ export interface DepoAkisi {
 
 const EYLEM_SIMGESI = { al: 'download', 'teslim-et': 'upload', 'depo-isleri': 'building' } as const satisfies Record<Exclude<NonNullable<ParcaIsi['eylem']>['tur'], 'fason'>, SimgeAdi>;
 const yerSimgesi = (p: DepoParcasi): SimgeAdi => (p.gelen ? 'truck' : p.istasyonId !== null ? 'cpu' : p.yerTuru === 'fason' ? 'building' : 'box');
-const miktari = (p: DepoParcasi): string => (p.gelen ? adetMetni(p.gelen.miktar, { ...p.gelen, birim: p.birim ?? undefined }) : birimliMiktar(Number(p.miktar) > 0 ? p.miktar : Number(p.hatali) > 0 ? p.hatali : p.yolda, p.birim));
+const olc = (p: DepoParcasi, miktar: string): string => adetMetni(miktar, { birAdet: p.birAdet, birim: p.birim ?? undefined });
+const miktari = (p: DepoParcasi): string => olc(p, p.gelen || Number(p.miktar) > 0 ? p.miktar : Number(p.hatali) > 0 ? p.hatali : p.yolda);
 
 // 5417 (karar a, 28.12): depocunun okuttuğu kart tek ekrana sığar. Üstte tek blok (kaç, nerede, hangi adım bitti, sırada ne var), altta
 // tek ana düğme; ilerleme, teslim geçmişi ve öteki işlemler kapalı başlar.
@@ -94,7 +95,7 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
   };
   const dugmeMetni = (): { ad: string; alt: string } => {
     if (eylem!.tur === 'fason') return fasonDugmesi(eylem!, p!.konumId);
-    const kac = p!.gelen ? miktari(p!) : birimliMiktar(sepetteki ?? p!.miktar, p!.birim);
+    const kac = p!.gelen ? miktari(p!) : olc(p!, sepetteki ?? p!.miktar);
     if (eylem!.tur === 'al') return { ad: 'Teslim al', alt: kac };
     if (eylem!.tur === 'depo-isleri') return { ad: "Depo işleri'nde aç", alt: `${kac} firmaya oradan gönderilir` };
     return { ad: `Teslim et: ${eylem!.hedef.ad ?? eylem!.hedef.kod}`, alt: kac };
@@ -120,8 +121,8 @@ export function DepoKarti({ c, depo, islemler, uyari = null }: { c: DepoKartiCev
             {p.gelen && <Rozet ton="uyari">Sana yolda</Rozet>}
             {p.yerTuru === 'kabul' && <Rozet ton="uyari">Kabulde, rafa kaldırılmadı</Rozet>}
             <KaliteRozeti durum={p.kaliteDurumu} />
-            {Number(p.miktar) > 0 && Number(p.hatali) > 0 && <Rozet ton="uyari">Ayrıca {birimliMiktar(p.hatali, p.birim)} hatalı</Rozet>}
-            {!p.gelen && (Number(p.miktar) > 0 || Number(p.hatali) > 0) && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {birimliMiktar(p.yolda, p.birim)} yolda</Rozet>}
+            {Number(p.miktar) > 0 && Number(p.hatali) > 0 && <Rozet ton="uyari">Ayrıca {olc(p, p.hatali)} hatalı</Rozet>}
+            {!p.gelen && (Number(p.miktar) > 0 || Number(p.hatali) > 0) && Number(p.yolda) > 0 && <Rozet ton="bilgi">Ayrıca {olc(p, p.yolda)} yolda</Rozet>}
           </div>
           {(secilen.is.sirada !== null || secilen.is.siradaYeri !== null) && (
             <p className="tc-dk-sirada"><Simge ad="next" /><span><small>{p.gelen ? 'Nereye' : 'Sırada'}</small>

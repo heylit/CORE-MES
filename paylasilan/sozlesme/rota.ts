@@ -1168,6 +1168,8 @@ export const hamOnerisiCevabi = z.object({
   // 2138-2: revKodu gösterilen revizyon kodu (modelin kodu, yoksa kartın revizyonu); harf merkezin iç sırasıdır, gösterilmez.
   model: z.object({ belgeAdi: z.string(), harf: z.string(), revKodu: z.string().nullable().optional() }).nullable(),
   payMm: z.number().nullable(),
+  // Önerilerin kesimBoyuMm'sindeki kesme payı; çubuktan çıkan parça sayısında son parçanın kesimi düşmez.
+  kesmeMm: z.number().nullable(),
   oneriler: z.array(hamStokOnerisi).max(HAM_ONERI_SAYISI),
   neden: z.enum(['model-yok', ...HAM_STOK_NEDENLERI]).nullable(),
 });

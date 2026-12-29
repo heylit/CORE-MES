@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmHataliIncelemeCevabi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { reworkGonderDugmesiniKur, type ReworkParcasi } from '../../../../ortak/arayuz/rework-gonder-yuvasi.tsx';
 import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
+import type { ReworkOnerisi } from '#paylasilan/sozlesme/rework-onerisi.ts';
 import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import { yerCumlesi, yerMetni } from './yer.ts';
 import { adsizOlcumVar, incelemeGovdesi, olcumSatirlari } from './ortak.ts';
@@ -24,6 +25,12 @@ const KARARLI: KmHataliSatiri = {
   ...HATALI, id: 9, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0009' }, karar: 'hurda', kararKisi: { id: 2, ad: 'Deneme Kalite' }, kararZamani: '2026-03-03T09:00:00.000Z',
   kararNotu: 'Kurtarılamaz', ncrKimlik: 'ncr-9', inceleniyor: true,
 };
+const ONERI: ReworkOnerisi = {
+  id: 31, hataliKaydiId: 5, surum: 2, durum: 'bekliyor', ciddiyet: 'Minör', not: 'ORN çapak', sartnameId: null, operasyonTipiId: 61, aciklama: null, oneren: { id: 2, ad: 'Deneme Kalite' },
+  onerildi: '2026-03-04T06:00:00.000Z', onayaDustu: '2026-03-04T06:00:00.000Z', kapanis: null,
+};
+const GERI: ReworkOnerisi = { ...ONERI, id: 30, surum: 1, durum: 'geri_verildi', kapanis: { kisi: { id: 4, ad: 'Deneme Planlama' }, zaman: '2026-03-04T05:30:00.000Z', neden: 'ORN makine arızalı' } };
+const SECENEKLER = { operasyonlar: [{ id: 61, ad: 'FRZ Freze' }, { id: 62, ad: 'TES Tesviye' }], sablonlar: [{ id: 71, ad: 'ORN-TKR Deneme tamiri' }] };
 const PAY = { adet: 1, opNo: 10, gelmedi: false, neden: 'terminal kapalıydı', nedenYok: null };
 const YOK_BENZER = { kayit: 0, adet: 0, sonZaman: null };
 const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmHataliIncelemeCevabi => {
@@ -35,7 +42,7 @@ const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmH
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-interface Secenek { liste?: KmHataliSatiri[]; kararlilar?: KmHataliSatiri[]; form?: Partial<Record<number, KmHataliIncelemeCevabi>>; kayitlar?: TestKayitlari; gorunum?: string; incelemeDurumu?: number }
+interface Secenek { liste?: KmHataliSatiri[]; kararlilar?: KmHataliSatiri[]; form?: Partial<Record<number, KmHataliIncelemeCevabi>>; kayitlar?: TestKayitlari; gorunum?: string; incelemeDurumu?: number; oneriCevabi?: () => Response }
 function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
   const s = kmAc(o.gorunum ?? 'hatali-parcalar', k, o.kayitlar ?? {});
   const asil = s.fetch.getMockImplementation();
@@ -46,6 +53,7 @@ function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
     const kararsiz = (x: KmHataliSatiri) => formlar.get(x.id)?.kayit.karar == null;
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, { kayitlar: (o.liste ?? [HATALI, YEDI]).filter(kararsiz) });
     if (yol === '/kalite-merkezi/hatali/kararlilar') return json(200, { kayitlar: o.kararlilar ?? [KARARLI] });
+    if (yol.startsWith('/rework-onerileri/')) { s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) }); return o.oneriCevabi?.() ?? json(200, { oneri: ONERI }); }
     const m = /^\/kalite-merkezi\/hatali\/(\d+)(?:\/(inceleme|karar))?$/.exec(yol);
     const f = m ? formlar.get(Number(m[1])) : undefined;
     if (!m || !f) return asil ? asil(adres, istek) : json(404, {});
@@ -380,6 +388,73 @@ describe('Hatalı parça inceleme formu', () => {
     expect(screen.getByRole('link', { name: /İnceleme formu \(PDF\)/ }).getAttribute('href')).toBe('/api/kalite-merkezi/hatali/9/pdf');
     fireEvent.click(screen.getByRole('button', { name: 'NCR-2026-0009' }));
     await waitFor(() => { expect(kmAdresi()).toContain('/kalite-merkezi/uygunsuzluklar'); });
+  });
+});
+
+describe('5453: rework önerisi', () => {
+  const onerili = (): Secenek => {
+    const k: KmHataliSatiri = { ...HATALI, oneri: ONERI };
+    return { liste: [k, YEDI], form: { 5: formu(k, { oneriler: [GERI, ONERI], reworkSecenekleri: SECENEKLER }) } };
+  };
+  const formdan = async (o: Secenek) => {
+    const s = ac(MUHENDIS, o);
+    fireEvent.click(await screen.findByRole('button', { name: 'Planlama onayında 1' }));
+    fireEvent.click(within(await satir('UE-0007')).getByRole('button', { name: 'Aç' }));
+    await screen.findByText('FRZ Freze');
+    return s;
+  };
+
+  it('planlama onayındaki kayıt karar bekleyenlerden ayrıdır; form salt okunur açılır ve iki öneriyi nedeniyle gösterir', async () => {
+    await formdan(onerili());
+    expect(screen.getByText('Rework önerisi: 2 adet, Minör')).toBeTruthy();
+    expect(screen.getByText('ORN çapak')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'İncelemeyi kaydet' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Karar' })).toBeNull();
+    for (const m of ['Deneme Planlama: rework önerisini geri verdi: ORN makine arızalı', 'Deneme Operatör: 2 adet hatalı ayırdı: Takım kırılması']) expect(screen.getByText(m)).toBeTruthy();
+    expect(screen.getAllByText('Deneme Kalite: rework önerdi')).toHaveLength(2);
+  });
+
+  it('kalite önerisini düzeltir ve geri çeker; geri çekilen kayıt yeniden karar bekler', async () => {
+    const o = onerili();
+    const s = await formdan(o);
+    fireEvent.click(screen.getByRole('button', { name: 'Öneriyi düzelt' }));
+    const p = await screen.findByRole('dialog', { name: 'Rework önerisini düzelt' });
+    expect(within(p).getByLabelText<HTMLTextAreaElement>(/Planlamaya not/).value).toBe('ORN çapak');
+    fireEvent.change(within(p).getByLabelText(/Önerilen operasyon/), { target: { value: '62' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(yazma(s, '/duzelt')).toEqual({ surum: 2, sartnameId: null, operasyonTipiId: 62, aciklama: 'ORN çapak' }); });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Öneriyi geri çek' }));
+    const g = await screen.findByRole('dialog', { name: 'Rework önerisi geri çekilsin mi?' });
+    expect(within(g).getByText('Rework açılmaz. 2 adet yeniden kalite kararı bekler.')).toBeTruthy();
+    s.yaz(5, formu(HATALI, { oneriler: [GERI], reworkSecenekleri: SECENEKLER }));
+    fireEvent.click(within(g).getByRole('button', { name: 'Geri çek' }));
+    expect((await screen.findAllByRole('group', { name: 'Karar' })).length).toBeGreaterThan(0);
+    expect(yazma(s, '/geri-cek')).toEqual({ surum: 2, neden: null });
+  });
+
+  it('planlama bu arada onayladıysa neden pencerede yazar, pencere kapanmaz', async () => {
+    await formdan({ ...onerili(), oneriCevabi: () => json(409, { kod: 'CAKISMA', mesaj: 'ORN öneri kapandı' }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Öneriyi geri çek' }));
+    const g = await screen.findByRole('dialog', { name: 'Rework önerisi geri çekilsin mi?' });
+    fireEvent.click(within(g).getByRole('button', { name: 'Geri çek' }));
+    expect(await within(g).findByText('ORN öneri kapandı')).toBeTruthy();
+  });
+
+  it('geri verilen öneri listede ve formun kararında nedeniyle durur; yeniden öneri işiyle gider', async () => {
+    const k: KmHataliSatiri = { ...HATALI, oneri: GERI };
+    const s = ac(MUHENDIS, { liste: [k], form: { 5: formu(k, { oneriler: [GERI], reworkSecenekleri: SECENEKLER }) } });
+    expect(within(await satir('UE-0007')).getByText('Planlama geri verdi')).toBeTruthy();
+    await formuAc();
+    expect(screen.getByRole('note').textContent).toContain('ORN makine arızalı');
+    kararSec(/^Rework/);
+    sec(/Ciddiyet/, 'Minör');
+    sec(/Rework şablonu/, '71');
+    fireEvent.click(screen.getByRole('button', { name: 'Planlamaya öner' }));
+    const onay = await screen.findByRole('dialog', { name: 'Planlamaya öner' });
+    expect(within(onay).getByText(/2 adet planlamanın onayını bekler/)).toBeTruthy();
+    fireEvent.click(within(onay).getByRole('button', { name: 'Öner' }));
+    await waitFor(() => { expect(yazma(s, '/karar')).toMatchObject({ karar: 'rework', onerilenIs: { sartnameId: 71, operasyonTipiId: null } }); });
   });
 });
 

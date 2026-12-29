@@ -21,9 +21,10 @@ import { yerCumlesi } from './yer.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
+import { BOS_IS, GeriVermeNotu, OnerilenIsAlanlari, OneriEylemleri, onerilenIsMetni } from './ReworkOnerisi.tsx';
 import {
   CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, imzaBekler, incelemeBos, incelemeGovdesi, kararEtkisi,
-  kararIletisi, kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, sokmeUyarisi, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
+  kararIletisi, kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, sokmeUyarisi, makineMetni, olcumSatirlari, onerildiMi, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılan sözleşmeyi yalnız tip olarak ithal eder).
@@ -59,7 +60,7 @@ export function HataliFormu({ id, ...o }: Ortak & { id: number }) {
       </>
     );
   }
-  return <Form key={`${String(tur)}:${String(kayit.data.kayit.karar)}`} c={kayit.data} {...o} yenidenYukle={() => { turYaz((x) => x + 1); }} />;
+  return <Form key={`${String(tur)}:${String(kayit.data.kayit.karar)}:${String(onerildiMi(kayit.data.kayit))}`} c={kayit.data} {...o} yenidenYukle={() => { turYaz((x) => x + 1); }} />;
 }
 
 function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: KmHataliIncelemeCevabi; yenidenYukle: () => void }) {
@@ -75,7 +76,8 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const kurul = kurullar.data?.kurullar.at(-1);
   const [imza, imzaYaz] = useState(false);
   const kurulda = k.karar === null && k.kurul != null;
-  const acik = k.karar === null && !kurulda;
+  const oneri = onerildiMi(k) ? k.oneri! : null;
+  const acik = k.karar === null && !kurulda && oneri === null;
   const son = c.incelemeler.at(-1);
   // Formun dayandığı kaydediş: sunucudaki son kaydediş bundan ileriyse başkası yazmıştır.
   const [temel, temelYaz] = useState(son?.sira ?? 0);
@@ -88,6 +90,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const [karar, kararYaz] = useState<HataliKarari | null>(null);
   const [ciddiyet, ciddiyetYaz] = useState<Ciddiyet | ''>('');
   const [gerekce, gerekceYaz] = useState('');
+  const [onerilen, onerilenYaz] = useState(BOS_IS);
   const [eksikGoster, eksikGosterYaz] = useState(false);
   const [onay, onayYaz] = useState(false);
   const [cikis, cikisYaz] = useState<(() => void) | null>(null);
@@ -147,7 +150,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const kararYazdir = () => {
     if (karar === null || ciddiyet === '') return;
     kararVer.mutate({
-      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), beklenenAdet: k.adet,
+      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), beklenenAdet: k.adet, ...(karar === 'rework' ? { onerilenIs: onerilen } : {}),
       ...(degisti ? { inceleme: { ...govde, beklenenSira: temel } } : {}),
     });
   };
@@ -165,7 +168,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     { ad: `Bu parça, OP ${String(k.isEmri.opNo)}`, b: c.benzer.parcaOperasyon },
     ...(c.benzer.makineNeden === null || k.makine === null ? [] : [{ ad: `${k.makine.kod}, ${k.hurdaNedeni.ad}`, b: c.benzer.makineNeden }]),
   ].filter((x) => x.b.kayit > 0);
-  const izler = gecmis(k, c.incelemeler, c.ncrNo);
+  const izler = gecmis(k, c.incelemeler, c.ncrNo, c.oneriler);
   let sayac = 0;
   const no = () => { sayac += 1; return sayac; };
 
@@ -188,7 +191,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
           {sira !== null && sira.toplam > 1 && (
             <Dugme tur="ikincil" simge="chev-right" disabled={sira.sonraki === null} onClick={() => { if (sira.sonraki) ayril(sira.sonraki); }}>Sıradaki ({sira.no}/{sira.toplam})</Dugme>
           )}
-          {kurulda ? <Rozet ton="bilgi">Kurul imzasında</Rozet> : k.karar === null ? <Rozet ton="uyari">Karar bekliyor</Rozet> : <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet>}
+          {kurulda ? <Rozet ton="bilgi">Kurul imzasında</Rozet> : oneri !== null ? <Rozet ton="bilgi">Planlama onayında</Rozet> : k.karar === null ? <Rozet ton="uyari">Karar bekliyor</Rozet> : <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet>}
         </div>
       </div>
       <div className="tc-km-gkk-kagit">
@@ -267,10 +270,11 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             )}
         </FormBolumu>
 
-        <FormBolumu no={no()} baslik="Kalite kararı" aciklama={acik ? 'Majör ve kritikte kurul imzası toplanır; minörde karar hemen uygulanır.' : undefined}>
+        <FormBolumu no={no()} baslik="Kalite kararı" aciklama={acik ? 'Majör ve kritikte kurul imzası toplanır; minörde karar hemen uygulanır. Rework planlamaya önerilir.' : undefined}>
           {acik
             ? (
               <div className="tc-km-gkk-alanlar">
+                <GeriVermeNotu oneri={k.oneri} />
                 {k.arsivde && <p className="tc-km-gkk-soluk">Emir arşivde; rework verilemez, hurda, red ya da kabul verin.</p>}
                 <GrupluSecim
                   etiket="Karar" secili={karar} sec={(d) => { kararYaz(d); eksikGosterYaz(false); }} gruplar={[{ anahtar: 'karar', baslik: 'Karar', secenekler: kararSecenekleri(k.arsivde) }]}
@@ -284,17 +288,26 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
                       onChange={(e) => { ciddiyetYaz(e.target.value as Ciddiyet | ''); }} secenekler={CIDDIYETLER.map((x) => ({ deger: x, baslik: x }))}
                     />
                   </FormHucre>
-                  {ciddiyet !== '' && <FormHucre genislik="tam"><p className="tc-km-gkk-soluk">{kurulAciklamasi(ciddiyet, kip)}</p></FormHucre>}
+                  {ciddiyet !== '' && <FormHucre genislik="tam"><p className="tc-km-gkk-soluk">{kurulAciklamasi(ciddiyet, kip, karar)}</p></FormHucre>}
+                  {karar === 'rework' && <FormHucre genislik="orta"><OnerilenIsAlanlari secenekler={c.reworkSecenekleri} deger={onerilen} yaz={onerilenYaz} /></FormHucre>}
                   <FormHucre genislik="tam">
                     <CokSatir
-                      etiket={karar === 'sartli_kabul' ? 'Şart' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
+                      etiket={karar === 'sartli_kabul' ? 'Şart' : karar === 'rework' ? 'Planlamaya not' : 'Gerekçe'} value={gerekce} maxLength={500} required={karar === 'sartli_kabul'}
                       hata={eksikGoster && sartEksik ? 'Şartlı kabulde şart yazılır.' : undefined} onChange={(e) => { gerekceYaz(e.target.value); }}
                     />
                   </FormHucre>
                 </FormIzgara>
               </div>
             )
-            : (
+            : oneri !== null ? (
+              <dl className="tc-km-gkk-bilgi">
+                <div><dt>Karar</dt><dd>Rework önerisi: {k.adet} adet, {oneri.ciddiyet}</dd></div>
+                <div><dt>Öneren</dt><dd>{oneri.oneren.ad ?? YOK}, {zamanKisa(oneri.onerildi)}</dd></div>
+                <div className="tc-km-gkk-bilgi-genis"><dt>Önerilen iş</dt><dd>{onerilenIsMetni(oneri, c.reworkSecenekleri)}</dd></div>
+                {(oneri.aciklama ?? oneri.not) !== null && <div className="tc-km-gkk-bilgi-genis"><dt>Planlamaya not</dt><dd>{oneri.aciklama ?? oneri.not}</dd></div>}
+                <div className="tc-km-gkk-bilgi-genis"><dd>Planlama onaylayınca rework açılır; o zamana dek parçalar hatalı kalır.</dd></div>
+              </dl>
+            ) : (
               <dl className="tc-km-gkk-bilgi">
                 <div><dt>Karar</dt><dd>{k.karar !== null ? KARAR_ADI[k.karar] : k.kurul ? `${KARAR_ADI[k.kurul.karar]}: ${String(k.adet)} adet, ${k.kurul.ciddiyet}` : YOK}</dd></div>
                 <div><dt>{kurulda ? 'Yazan' : 'Veren'}</dt><dd>{(kurulda ? kurul?.yazan : k.kararKisi?.ad) ?? YOK}, {zamanKisa(kurulda ? kurul?.zaman : k.kararZamani)}</dd></div>
@@ -305,6 +318,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
                 )}
               </dl>
             )}
+          {oneri !== null && yetki.onayla && <p className="tc-km-kurul-karar"><OneriEylemleri oneri={oneri} adet={k.adet} secenekler={c.reworkSecenekleri} /></p>}
           {kurullar.isError && kurul === undefined && <DurumKutusu durum="hata" mesaj="Kurul bilgisi alınamadı." yenile={() => { void kurullar.refetch(); }} />}
           {kurul && <KurulKutusu kurul={kurul} />}
           {/* Kararı son imza uyguladı: telafi önerisi karar anında değil, bildirimden açılan bu kayıtta durur. */}
@@ -335,16 +349,16 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
         {acik && (
           <FormEylemleri>
             <Dugme tur="ikincil" disabled={bekliyor || baskasiYazdi || !degisti} yukleniyor={kaydet.isPending} onClick={incelemeyiKaydet}>İncelemeyi kaydet</Dugme>
-            <Dugme tur={karar !== null && eksikBirakir(karar) ? 'tehlike' : 'birincil'} simge="check" disabled={bekliyor || baskasiYazdi} onClick={kararaGec}>Kararı yaz</Dugme>
+            <Dugme tur={karar !== null && eksikBirakir(karar) ? 'tehlike' : 'birincil'} simge="check" disabled={bekliyor || baskasiYazdi} onClick={kararaGec}>{karar === 'rework' ? 'Planlamaya öner' : 'Kararı yaz'}</Dugme>
           </FormEylemleri>
         )}
       </div>
       <OnayPenceresi
-        acik={onay} baslik="Kararı yaz" onayMetni="Kararı yaz" tehlikeli={karar !== null && eksikBirakir(karar)} yukleniyor={kararVer.isPending}
+        acik={onay} baslik={karar === 'rework' ? 'Planlamaya öner' : 'Kararı yaz'} onayMetni={karar === 'rework' ? 'Öner' : 'Kararı yaz'} tehlikeli={karar !== null && eksikBirakir(karar)} yukleniyor={kararVer.isPending}
         onayla={kararYazdir} vazgec={() => { onayYaz(false); }}
       >
-        {karar !== null && <p><b>{KARAR_ADI[karar]}</b>: {kararEtkisi(karar, k.adet)} {kararZamani(kurullu, kip)}{degisti ? ' İnceleme de kaydedilir.' : ''}</p>}
-        {ciddiyet !== '' && kurullu && <p>{kurulAciklamasi(ciddiyet, kip)}</p>}
+        {karar !== null && <p><b>{KARAR_ADI[karar]}</b>: {kararEtkisi(karar, k.adet)} {kararZamani(kurullu, kip, karar)}{degisti ? ' İnceleme de kaydedilir.' : ''}</p>}
+        {ciddiyet !== '' && kurullu && <p>{kurulAciklamasi(ciddiyet, kip, karar)}</p>}
         {sayilmayan !== null && <p>{sayilmayanMetni(sayilmayan)}. {sayilmayanNedeni(sayilmayan)}.</p>}
       </OnayPenceresi>
       <OnayPenceresi

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { TEK_KATEGORI, kategoriGeldi } from './kategori-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
 
 // 5441: kod ve ad ayrı alandır. Kodun aynısı tek kartta varsa kart seçilir; benzeri kendiliğinden seçilmez, bulunamayan kod sessiz kalmaz.
@@ -31,6 +32,7 @@ const ac = async (tur: 'Malzeme' | 'Hizmet' = 'Malzeme') => {
         .map((k) => (ara !== '' && (k.kod.toLowerCase() === ara || eski.includes(k.no)) ? { ...k, tamKod: true as const } : k));
       return new Response(JSON.stringify({ malzemeler } satisfies MalzemeSecenekleriCevabi));
     }
+    if (u.pathname.endsWith('/kategori-secenekleri')) return new Response(JSON.stringify(TEK_KATEGORI));
     if (u.pathname.endsWith('/satin-alma-acik-emirler')) return new Response(JSON.stringify({ emirler: [] }));
     if (u.pathname.endsWith('/hizli-ac')) gonderilen.push(JSON.parse(String(istek?.body)));
     return new Response(JSON.stringify({ kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }), { status: 404 });
@@ -40,6 +42,7 @@ const ac = async (tur: 'Malzeme' | 'Hizmet' = 'Malzeme') => {
       <BildirimSaglayici><TalepAc duzenlenen={null} /></BildirimSaglayici>
     </QueryClientProvider></MemoryRouter>,
   );
+  await kategoriGeldi();
   if (tur === 'Hizmet') fireEvent.click(await screen.findByRole('button', { name: 'Hizmet' }));
   return { kutu: await screen.findByRole('combobox', { name: `${tur} kodu` }) as HTMLInputElement, gonderilen };
 };

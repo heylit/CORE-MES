@@ -55,6 +55,15 @@ export const TERMINAL_IS_EMRI = (emir: string) => `(SELECT ie.id FROM uretim_emi
   ORDER BY CASE ie.durum WHEN 'calisiyor' THEN 0 WHEN 'bekliyor' THEN 1 ELSE 2 END, CASE WHEN ie.durum = 'tamam' THEN -ie.sira ELSE ie.sira END
   LIMIT 1)`;
 
+// 5453: kararı verilmemiş hatalı parçanın rework ve tekrar adımı. Satır malzeme payı ve katılma yeri için durur ama iş henüz verilmemiştir;
+// emir, plan, terminal ve listelerde görünmez. Başlamış, sayılmış ya da fasona gitmiş adım her yerde görünür: orada yapılmış iş vardır.
+export const GIZLI_ADIM = (i: string) => `(${i}.durum = 'bekliyor' AND ${i}.baslama IS NULL
+  AND EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi gk WHERE gk.hedef_emir_id = ${i}.uretim_emri_id AND gk.iptal_zamani IS NULL AND gk.karar IS NULL
+    AND (${i}.id = gk.rework_is_emri_id OR ${i}.id = gk.tekrar_is_emri_id
+      OR (gk.uretim_emri_id <> gk.hedef_emir_id AND ${i}.op_no = (SELECT ha.op_no FROM uretim_emirleri_is_emri ha WHERE ha.id = gk.is_emri_id))))
+  AND NOT EXISTS (SELECT 1 FROM uretim_sayimi gs WHERE gs.is_emri_id = ${i}.id)
+  AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi gf WHERE gf.is_emri_id = ${i}.id))`;
+
 // 5439: hatalı parçanın kolu: hatalı kaydı parçayı ayrıldığı emirden bu kola taşımıştır. Planlamanın böldüğü kol değildir.
 export const HATALI_KOLU = (kol: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi hk WHERE hk.hedef_emir_id = ${kol}.id AND hk.uretim_emri_id <> hk.hedef_emir_id AND hk.iptal_zamani IS NULL)`;
 // Bitmemiş her hatalı parça kolundan yukarı, bütün üst emirlere: (kol, kolun üstündeki emir). Hatalı kolun içinde bölünen kol da sayılır.

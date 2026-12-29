@@ -3,7 +3,7 @@ import type { KayitOnayi } from '#paylasilan/kayit-izi.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { FasonParcaHali } from '#paylasilan/sozlesme/fason-parca-hali.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
+import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
@@ -54,10 +54,6 @@ export interface Settings {
   priceAlertPct: number;
   ratesDate: DateStr;
   categories: string[];
-  // 4543 a: talep kategorileri (talep açarken önerilir); eski sunucu göndermezse yok, kayıt listeyi göndermez.
-  talepCategories?: string[];
-  // 4947: genel gider alımının bütçe kalemi talep kategorisinden okunur; boş kalem eşlenmemiş demektir.
-  kategoriKalemleri?: { ad: string; kalem: AlimKalemi | null }[];
   departments: DepartmentSetting[];
   // Bu yılın bütçesinin kaynağı ve birimin eşleneceği İK departmanları (4947); eski sunucu göndermez.
   butceDurumu?: ButceDurumu;

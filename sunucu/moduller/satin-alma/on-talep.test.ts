@@ -13,6 +13,7 @@ import { planIhtiyaciCozucusu, planIhtiyaclariniYaz, planlananGidisCozucusu } fr
 import { planlananGidisCozucusuKaydet } from './servis.ts';
 import { planIhtiyaclariOku } from './sorgular.ts';
 import { ILETILER } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -66,7 +67,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
   };
   const planlar = async () => (await tumu()).onTalepler.filter((x): x is PlanOnTalep => x.kaynak === 'plan');
   const hizmetTalebi = (kalemler: object[], uretimEmriId: number | null = null) => ({
-    id: crypto.randomUUID(), tur: 'hizmet', ihtiyacTarihi: null, aciklama: '', uretimEmriId, kalemler,
+    kategori: 'Kalite', id: crypto.randomUUID(), tur: 'hizmet', ihtiyacTarihi: null, aciklama: '', uretimEmriId, kalemler,
   });
   const fasonKalemi = (ek: object = {}) => ({ ad: 'Deneme ısıl işlem', birim: 'adet', miktar: '12', ...ek });
 
@@ -93,6 +94,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     // 4890: bu dosyada ihtiyaç testin yazdığı listedir; canlı plandan okuma plan/on-talep-stok.test.ts'tedir.
     planIhtiyaciCozucusu(planIhtiyaclariOku);
     ortam = await testVeritabaniKur('satin_alma_on_talep');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -262,7 +264,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.equal(tekrar, ILETILER.planIhtiyaciTekrar);
 
     const talep = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-11-10', aciklama: '', uretimEmriId: null,
+      kategori: 'Kalite', id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-11-10', aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: 'Deneme mil', birim: 'adet', miktar: '4', malzemeNo: parcaNo, uygulananMalzemeNo: null, isEmriId: null }],
     });
     assert.equal(talep.statusCode, 200, talep.body);
@@ -299,7 +301,7 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     // Önceki testin emirsiz açık talebi (4) en erken emirden düşer.
     assert.deepEqual([once.miktar, once.dagilim?.map((d) => [d.emirId, d.miktar, d.gerekenTarih])], [6, [[acikEmir, 2, '2026-11-10'], [digerEmir, 4, '2026-11-12']]]);
     const talep = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-11-12', aciklama: '', uretimEmriId: null,
+      kategori: 'Kalite', id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-11-12', aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: '', birim: '', miktar: '3', malzemeNo: parcaNo, uygulananMalzemeNo: null, isEmriId: null, uretimEmriId: digerEmir }],
     });
     assert.equal(talep.statusCode, 200, talep.body);
@@ -368,5 +370,17 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     } finally {
       planlananGidisCozucusuKaydet(null);
     }
+  });
+
+  test('5450: ihtiyacı üretim adımı çıkardıysa kategori ve proje sorulmaz: rolüne Hizmet kapalı kişi de açar, DOP ile numaralanır, projesiz kalır', async () => {
+    const e = await fasonIsEmri({});
+    const { kategori: _k, ...govde } = hizmetTalebi([fasonKalemi({ isEmriId: e.isEmriId })], e.emirId);
+    const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', govde);
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json<{ no: string; kategori: string; proje: unknown }>();
+    assert.match(t.no, /^DOP-\d{4}-\d{3}$/);
+    assert.deepEqual([t.kategori, t.proje ?? null], ['Hizmet', null]);
+    const secilen = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', { ...hizmetTalebi([fasonKalemi()]), kategori: 'Hizmet' });
+    assert.equal(secilen.statusCode, 403, 'kişinin kendi açtığı talepte kategori rolüne sorulur');
   });
 });

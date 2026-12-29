@@ -15,11 +15,11 @@ const KM_ONAY = ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.ona
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
 const ilk = { uretimEmriId: 3, isEmriId: 11, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Deneme', opNo: 20, adet: 5, kararBekleyenAdet: 1 };
 const hatali = {
-  id: 7, adet: 2, aciklama: null, uretimEmri: { emirNo: 'E-2', parcaNo: 'P-2' }, isEmri: { opNo: 30 }, kisi: { ad: 'Op' },
+  id: 7, karar: null, adet: 2, aciklama: null, uretimEmri: { emirNo: 'E-2', parcaNo: 'P-2' }, isEmri: { opNo: 30 }, kisi: { ad: 'Op' },
   hurdaNedeni: { ad: 'Çapak' }, hedefEmir: { emirNo: 'E-2' },
 };
 
-function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; giris?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[]; kurul?: { id: number; bekleyenler: string[] }; kip?: string } = {}) {
+function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; giris?: unknown[]; tpl?: Record<string, unknown>[]; frm?: Record<string, unknown>[]; kurul?: { id: number; bekleyenler: string[] }; oneri?: unknown; kip?: string } = {}) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const degisiklikler = [...(g.tpl ?? []).map((k) => ['tpl', k] as const), ...(g.frm ?? []).map((k) => ['frm', k] as const)]
     .map(([koleksiyon, { _id, ...govde }], i) => ({ koleksiyon, kimlik: String(_id), govde, surum: i + 1 }));
@@ -29,10 +29,10 @@ function sunucu(islemler: string[], g: { ilk?: unknown[]; hatali?: unknown[]; gi
       yazmalar.push({ yol, govde: typeof istek?.body === 'string' ? JSON.parse(istek.body) : null });
       if (yol.includes('/ilk-parca/')) return json({ adet: 1 });
       if (yol.includes('/giris/')) return json({ kayit: { ncrNo: 'NCR-ORN-1' } });
-      if (/\/hatali\/\d+\/karar$/.test(yol)) return json({ kayit: hatali, uyari: null, ncrNo: g.kurul ? null : 'NCR-ORN-2', kurul: g.kurul ?? null });
+      if (/\/hatali\/\d+\/karar$/.test(yol)) return json({ kayit: hatali, uyari: null, ncrNo: g.kurul || g.oneri ? null : 'NCR-ORN-2', kurul: g.kurul ?? null, oneri: g.oneri });
       return json({ surum: 99, tamam: true });
     }
-    if (/\/hatali\/\d+$/.test(yol)) return g.kip === 'okunamadi' ? json({}, 500) : json({ kurulKipleri: { kabul: g.kip ?? 'uyar' } });
+    if (/\/hatali\/\d+$/.test(yol)) return g.kip === 'okunamadi' ? json({}, 500) : json({ kurulKipleri: { kabul: g.kip ?? 'uyar', rework: g.kip ?? 'uyar' } });
     if (yol === '/oturum') return json({ kullanici: { id: 2, ad: 'Deneme Kalite', islemler } });
     if (yol === '/kalite-merkezi/kimlik') return json({ kisi: { id: 2, ad: 'Deneme Kalite' }, yonetici: false, kisiler: [], onaylayabilir: islemler.includes('kalite-merkezi.onayla') });
     if (yol.startsWith('/kalite-merkezi/degisiklikler')) return json({ surum: degisiklikler.length, degisiklikler });
@@ -160,6 +160,21 @@ describe('kalite terminali sekmeleri', () => {
     fireEvent.click(screen.getByRole('button', { name: /Olduğu gibi kabul · yaz/ }));
     await waitFor(() => expect(soyle).toHaveBeenCalledWith('E-2: 2 adet kabul kararı kurula gönderildi; imza bekleyen: Üretim, Müdür', 'ok'));
     expect(yazmalar[0]!.govde).toMatchObject({ karar: 'kabul', ciddiyet: 'Majör' });
+  });
+
+  it('5453: rework planlamaya önerilir; kurul önce imzalar, öneride bekleyen kayıt kuyruğa gelmez', async () => {
+    const liste: unknown[] = [hatali, { ...hatali, id: 8, uretimEmri: { emirNo: 'E-3', parcaNo: 'P-3' }, oneri: { durum: 'bekliyor' } }];
+    sunucu(KM_ONAY, { hatali: liste, oneri: { durum: 'bekliyor' } });
+    const { soyle } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    expect(screen.queryByText(/E-3/)).toBeNull();
+    fireEvent.click(await screen.findByRole('radio', { name: /Rework.*Planlamaya önerilir/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    expect(await screen.findByText(/son imza Müdür\. Önce kurul imzası, sonra planlama onayı gerekir\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Minör' }));
+    expect(screen.getByText('Tek imza yeter; planlama onaylayınca uygulanır.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Rework · yaz/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith('E-2: 2 adet için rework önerildi, planlama onayını bekliyor', 'ok'));
   });
 
   it('4877: ayar Geç ise terminal kararın hemen uygulanacağını yazar', async () => {

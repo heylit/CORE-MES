@@ -6,6 +6,7 @@ import type { CizimSeciciCevabi, EmirMalzemeOnerisi, EmirOnerileriCevabi, FasonO
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { DOP, kategoriCevabi, URT } from './kategori-test-ortak.ts';
 
 // 5442: emir seçilince kalan ihtiyaç önerilir; kalem kendiliğinden eklenmez. Karar a: hizmet ayrı taleptir, malzeme gönderilince form ona geçer.
 const satir = (no: number, miktar: number, ek: Partial<EmirMalzemeOnerisi> = {}): EmirMalzemeOnerisi => ({
@@ -27,13 +28,15 @@ let gonderilen: HizliAcGovdesi[] = [];
 let acCevabi: () => Response | Promise<Response>;
 let cizimler: CizimSeciciCevabi['oneriler'] = [];
 let baglanan: string[] = [];
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); oneriler = {}; gonderilen = []; cizimler = []; baglanan = []; });
+let kategoriler = kategoriCevabi(URT, DOP);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); oneriler = {}; gonderilen = []; cizimler = []; baglanan = []; kategoriler = kategoriCevabi(URT, DOP); });
 
 const ac = async (ozellikler: Parameters<typeof TalepAc>[0] = {}) => {
   acCevabi = () => new Response(JSON.stringify({ id: `t${String(gonderilen.length)}`, no: `TLP-ORN-${String(gonderilen.length)}`, durum: 'acik' }));
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const u = new URL(adres, 'http://ornek');
     const json = (x: unknown) => new Response(JSON.stringify(x));
+    if (u.pathname.endsWith('/kategori-secenekleri')) return json(kategoriler);
     if (u.pathname.endsWith('/satin-alma-acik-emirler')) return json({ emirler: EMIRLER });
     if (u.pathname.endsWith('/oturum')) return json({ kullanici: { id: 1, ad: 'ORN', islemler: ['sayfa.cizimler', 'satin-alma.talep-ac'] } });
     if (u.pathname.endsWith('/emir-onerileri')) {
@@ -199,10 +202,10 @@ describe('5442 emir önerisi', () => {
     await emirSec(1);
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '4' } });
     await bas('Op 40 · ORN kaplama: hizmet talebi aç');
-    await bas('Hizmet');
-    expect(((await dugme('Malzeme')) as HTMLButtonElement).disabled).toBe(false);
+    await bas('DOP · Hizmet');
+    expect(((await dugme('URT · Üretim')) as HTMLButtonElement).disabled).toBe(false);
     await emirSec(2);
-    await bas('Malzeme');
+    await bas('URT · Üretim');
     expect(miktarlar()).toEqual(['4']);
     expect(screen.getAllByRole('button', { name: 'Kalemin üretim emri' }).map((x) => x.textContent)).toEqual(['ORN-UE-2']);
   });
@@ -230,7 +233,7 @@ describe('5442 emir önerisi', () => {
     expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Kalemler' }));
     expect(bitti).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'DOP · Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect(miktarlar()).toEqual(['12']);
     expect(notlar.at(-1)).toBe('TLP-ORN-1 açıldı; ekrandaki hizmet talebi daha gönderilmedi.');
     acCevabi = () => new Response(JSON.stringify({ id: 'h1', no: 'TLP-ORN-2', durum: 'acik' }));
@@ -249,7 +252,7 @@ describe('5442 emir önerisi', () => {
     await ac();
     await emirSec(1);
     await bas('Op 40 · ORN kaplama: ekle');
-    expect(screen.getByRole('button', { name: 'Hizmet' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'DOP · Hizmet' }).getAttribute('aria-pressed')).toBe('true');
     expect(miktarlar()).toEqual(['12']);
     await bas('ORN-M-3: 60 kg ekle');
     expect(screen.getByText('1 malzeme kalemi sırada bekliyor.')).toBeTruthy();
@@ -264,19 +267,34 @@ describe('5442 emir önerisi', () => {
     await emirSec(1);
     await bas('ORN-M-3: 60 kg ekle');
     await bas('ORN-M-4: 8 kg ekle');
-    await bas('Hizmet');
-    expect(screen.getByText('2 malzeme kalemi sırada bekliyor.').parentElement!.textContent).toContain('Göndermek için talep türünden Malzeme seçin.');
-    await bas('Malzeme');
+    await bas('DOP · Hizmet');
+    expect(screen.getByText('2 malzeme kalemi sırada bekliyor.').parentElement!.textContent).toContain('Göndermek için malzeme kategorisi seçin.');
+    await bas('URT · Üretim');
     expect(miktarlar()).toEqual(['60', '8']);
-    await bas('Hizmet');
+    await bas('DOP · Hizmet');
     await bas('ORN-M-5: 7 kg ekle');
-    expect(screen.getByRole('button', { name: 'Malzeme' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'URT · Üretim' }).getAttribute('aria-pressed')).toBe('true');
     expect(miktarlar()).toEqual(['60', '8', '7']);
     expect(screen.queryByText(/sırada bekliyor\./)).toBeNull();
-    await bas('Hizmet');
+    await bas('DOP · Hizmet');
     await bas('Sıradakini sil');
-    await bas('Malzeme');
+    await bas('URT · Üretim');
     expect(miktarlar()).toEqual(['']);
+  });
+
+  it('5450: hizmet kategorisi açamayan kişide öneriden eklenen hizmet formda kalır; malzemenin ardından kategorisiz gider', async () => {
+    kategoriler = kategoriCevabi(URT);
+    oneriler = { 1: cevap(1, [satir(3, 60)], { hizmet: [adim] }) };
+    await ac();
+    await emirSec(1);
+    await bas('Op 40 · ORN kaplama: ekle');
+    expect(miktarlar()).toEqual(['12']);
+    await bas('ORN-M-3: 60 kg ekle');
+    await gonder();
+    await waitFor(() => { expect(miktarlar()).toEqual(['60']); });
+    await waitFor(() => { expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 4000 });
+    await gonder();
+    await waitFor(() => { expect(gonderilen.map((g) => [g.tur, g.kategori])).toEqual([['hizmet', ''], ['malzeme', 'Üretim']]); });
   });
 
   it('50 kalem sınırında gerçek sayı yazılır, sığmayan satırın düğmesi kapanır; uzun liste kısa açılır', async () => {

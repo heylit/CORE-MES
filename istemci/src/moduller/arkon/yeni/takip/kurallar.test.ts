@@ -3,7 +3,7 @@ import { planMetni, aramayaUyar, eylemAdi, isStatusu, malzemeSozu, malzemeYerler
 import { ornekAdim, ornekIs, ornekMalzeme } from './test-ortak.ts';
 
 const satir = (d: Partial<Parameters<typeof malzemeYerleri>[0][number]>) =>
-  ({ malzemeId: 5, kod: 'ORN-HM', ad: 'Çubuk', birim: 'kg', elde: '0', gelecek: '0', tasinan: false, istek: null, yerler: [], ...d });
+  ({ malzemeId: 5, kod: 'ORN-HM', ad: 'Çubuk', birim: 'kg', birAdet: '2', elde: '0', gelecek: '0', tasinan: false, istek: null, yerler: [], ...d });
 
 describe('iş panosunun ekran kuralları (4705)', () => {
   it('bekleyen işin durumu sütunundan okunur; çalışanınki kendi durumudur', () => {
@@ -36,6 +36,9 @@ describe('iş panosunun ekran kuralları (4705)', () => {
     expect(yer(malzemeYerleri([satir({ elde: '2.5', gelecek: '1' })], null))).toEqual([['elde', 'Elde', '2,5'], ['yolda', 'Yolda', '1']]);
     const parca = satir({ tasinan: true, gelecek: '6', yerler: [{ konum: 'Torna', miktar: '6', buEmrin: true }, { konum: 'Raf', miktar: '9', buEmrin: false }] });
     expect(yer(malzemeYerleri([parca], 10))).toEqual([['baska', 'Torna', '6']]);
+    const cubuktan = { tasinan: true, birim: 'adet', birAdet: '0.0175' };
+    expect(yer(malzemeYerleri([satir({ ...cubuktan, elde: '0.438', gelecek: '1.313', yerler: [{ konum: 'Torna', miktar: '1.313', buEmrin: true }] })], 10)), 'çubuktan kesilen parça').toEqual([['elde', 'Elde', '25'], ['baska', 'Torna', '75']]);
+    expect(yer(malzemeYerleri([satir({ ...cubuktan, tasinan: false, elde: '1.75' })], null)), 'çubuğun kendisi').toEqual([['elde', 'Elde', '1,75']]);
     expect(yer(malzemeYerleri([satir({ tasinan: true })], 10))).toEqual([['yok', 'OP 10 bitince gelir', null]]);
     expect(yer(malzemeYerleri([satir({})], null))).toEqual([['yok', 'Stokta yok', null]]);
     expect(yer(malzemeYerleri([satir({ istek: { id: 1, no: 'ORN-IST-1', durum: 'acik' } })], null))).toEqual([['yok', 'İstendi · ORN-IST-1', null]]);

@@ -15,9 +15,9 @@ test('2721: başlamış açık emir arşive alınır; bitmiş, iptal, eski arşi
 });
 
 test('2721: uyarı cümleleri giriş ile başlar, yarı mamul ile biter; yalnız olan durum yazılır', () => {
-  const bos = arsivUyarilari({ calisan: [], saglam: null, hurda: 0, kararBekleyen: 0, fasondaAdet: 0, hataliAcik: 0, acilmamisTelafi: 0 });
+  const bos = arsivUyarilari({ calisan: [], saglam: null, hurda: 0, kararBekleyen: 0, fasondaAdet: 0, hataliAcik: 0, acilmamisTelafi: 0, reworkOnerisi: 0 });
   assert.deepEqual(bos, [ARSIV_GIRIS, ARSIV_YARI_MAMUL]);
-  const dolu = arsivUyarilari({ calisan: [{ opNo: 20, operator: 'Ali' }, { opNo: null, operator: null }], saglam: { opNo: 20, adet: 4 }, hurda: 1, kararBekleyen: 2, fasondaAdet: 3, hataliAcik: 1, acilmamisTelafi: 5 });
+  const dolu = arsivUyarilari({ calisan: [{ opNo: 20, operator: 'Ali' }, { opNo: null, operator: null }], saglam: { opNo: 20, adet: 4 }, hurda: 1, kararBekleyen: 2, fasondaAdet: 3, hataliAcik: 1, acilmamisTelafi: 5, reworkOnerisi: 0 });
   assert.deepEqual(dolu.slice(1, -1), [
     '5 adet için telafi emri açılmadı; arşive alınca açılamaz.',
     'OP 20 çalışıyor (Ali): iş terminalden hemen düşer.',

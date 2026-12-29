@@ -117,6 +117,8 @@ export const lotlarinGkkSatirlari = (db: Db, partiIdler: readonly number[]): Pro
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
 export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
+// 5472: reddedilip kabulü kalkmış ve yeniden girilmiş satırların (kimliği) önceki kabul bilgisi; öbür satır haritada yoktur.
+export { yenidenGirisMetinleri } from './servis/yeniden-giris.ts';
 // 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
 export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
 export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
@@ -456,6 +458,7 @@ export type { AyrilabilirParca } from './servis.ts';
 export const ayrilanBekleyenPartiMi = (db: Db, partiId: number): Promise<boolean> => servis.ayrilanBekleyenPartiMi(db, partiId);
 export const ayrilabilirParca = (db: Db, g: servis.OlcumAyirmasiIstegi, kalite?: KaliteDurumu): ReturnType<typeof servis.ayrilabilirParca> => servis.ayrilabilirParca(db, g, kalite);
 export const parcaKalitesiniCevir = (db: Db, g: servis.ParcaKalitesiIstegi): ReturnType<typeof servis.parcaKalitesiniCevir> => akistan(db, 'kalite', () => servis.parcaKalitesiniCevir(db, g));
+export const ayrilanOnayiniYansit = (db: Db, g: servis.AyrilanOnayi): ReturnType<typeof servis.ayrilanOnayiniYansit> => akistan(db, 'kalite', () => servis.ayrilanOnayiniYansit(db, g));
 // 5383: adımın kararını bekleyen parçasını tutan uygunsuzluklar (kimlik); salt okur.
 export const bekleyeniTutanUygunsuzluklar = (db: Db, uretimEmriId: number, isEmriId: number): Promise<string[]> => servis.bekleyeniTutanUygunsuzluklar(db, uretimEmriId, isEmriId);
 // Kalite Merkezi'nin yazdığı kararın başlıkları; kırmızı parçanın nedeni açıklamanın bu başlığından tanınır.
@@ -936,6 +939,8 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+// 4698: işlenmiş parçanın stoktaki miktarından adedi (parcaBirimi: bir parça kaç birim).
+export { emirlerinParcaBirimleri, parcaBirimi } from './servis/uretim.ts';
 // 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
 export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';
 

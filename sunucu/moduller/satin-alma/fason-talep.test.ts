@@ -12,6 +12,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -53,7 +54,7 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     ...(govde === undefined ? {} : { payload: govde }),
   });
   const fasonTalebi = (kalemler: object[], ek: object = {}) => ({
-    id: crypto.randomUUID(), tur: 'fason', ihtiyacTarihi: '2026-12-01', aciklama: '', uretimEmriId: null, kalemler, ...ek,
+    kategori: 'Kalite', id: crypto.randomUUID(), tur: 'fason', ihtiyacTarihi: '2026-12-01', aciklama: '', uretimEmriId: null, kalemler, ...ek,
   });
   const partiKalemi = (ek: object = {}) => ({ malzemeNo: hizmetNo, miktar: '5', aciklama: 'Deneme not', uygulananMalzemeNo: parcaNo, partiId: 900001, konumId: 7, ...ek });
   const emirKalemi = (isEmriId: number, ek: object = {}) => ({ ad: 'Deneme ısıl işlem', birim: 'adet', miktar: '12', isEmriId, ...ek });
@@ -87,6 +88,7 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_fason_talep');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -138,7 +140,7 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     assert.equal(r.statusCode, 200, r.body);
     assert.ok((r.json() as { emirler: { id: number }[] }).emirler.some((e) => e.id === emirId));
     const talep = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emirId, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }] });
+      kategori: 'Kalite', id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emirId, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }] });
     assert.equal(talep.statusCode, 200, talep.body);
     assert.match((talep.json() as Talebim).uretimEmriNo ?? '', /^UE-\d+$/);
   });

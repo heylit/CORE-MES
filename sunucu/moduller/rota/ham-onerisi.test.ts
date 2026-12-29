@@ -72,7 +72,7 @@ describe('rota hammadde önerisi 3B analizden (1709)', () => {
   after(async () => { await ortam?.kaldir(); });
 
   test('model yokken ve analiz bitmemişken öneri boş, neden söylenir', async () => {
-    assert.deepEqual(await oneri(mil), { model: null, payMm: null, oneriler: [], neden: 'model-yok' });
+    assert.deepEqual(await oneri(mil), { model: null, payMm: null, kesmeMm: null, oneriler: [], neden: 'model-yok' });
     const m = await modelEkle(mil, 'kup.step');
     const r = await oneri(mil);
     // 2138-2: kodsuz modelde gösterilen revizyon boştur (merkezin harfi değil).
@@ -84,6 +84,7 @@ describe('rota hammadde önerisi 3B analizden (1709)', () => {
     const r = await oneri(mil);
     assert.equal(r.neden, null);
     assert.equal(r.payMm, 0);
+    assert.equal(r.kesmeMm, 3);
     assert.ok(r.oneriler.length > 0 && r.oneriler.length <= HAM_ONERI_SAYISI, JSON.stringify(r.oneriler));
     const hacimler = r.oneriler.map((x) => x.hamHacimMm3);
     assert.deepEqual(hacimler, [...hacimler].sort((x, y) => x - y), 'en az talaş önce');

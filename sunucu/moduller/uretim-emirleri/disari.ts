@@ -76,6 +76,7 @@ import {
   hedefAdimlariGetir,
   hurdaNedeniAdetleriGetir,
   ihtiyaciBitenEmirleriGetir,
+  gizliAdimlar,
   isEmirleriGetir,
   isEmriBul,
   isEmriMakineAdetleriGetir,
@@ -1036,6 +1037,8 @@ export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { i
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
+// Ekrana dökülen hâli: kalite kararı bekleyen rework ve tekrar adımı yoktur (5453).
+export const adimliEmirGorunumu = isEmri.adimliGorunum;
 // 4371 madde 1: dağıtılmamış teslim takviminin ilk satırı, emir kimliğiyle (Kokpit plan sırası işareti). Yetki denetlemez.
 export const dagitilmamisTakvimler = isEmri.dagitilmamisTakvimler;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.
@@ -1129,6 +1132,8 @@ export const emirAdimlari = isEmri.emirAdimlari;
 export type { EmirAdimi, EmirAdimIstasyonu } from './is-emri-servis.ts';
 // Plan, elle sırası olan ama artık planlanmayan iş emrinin silindiğini ya da fasona alındığını buradan anlar.
 export { isEmriVarliklari } from './sorgular.ts';
+// 5453: kalite kararı beklediği için görünmeyen rework ve tekrar adımları; emirAdimlari'nı ekrana döken çağıran bunları çıkarır.
+export { gizliAdimlar } from './sorgular.ts';
 // 1476-E: çok katmanlı emirde iş emrinin düğümü, düğüm malzemesi, rotadaki op numarası (kaynak_op_no) ve emrin patlatması; yetki denetlemez.
 export { isEmriDugumleri } from './sorgular.ts';
 export type { IsEmriDugumu } from './sorgular.ts';
@@ -1383,6 +1388,9 @@ export {
 } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
+// 5401: işin parçalarının geçtiği adımlar ve beklediği kararlar, sayım satırlarından. Stok yerini ve kalitesini bilir, hangi kararı beklediğini bilmez.
+export { adimGecisi } from './adim-gecisi.ts';
+export { AdimGecisi, type DonenParca, type KalanKarar, type SayilanParca, type StoktaDuran, type YerHali } from './adim-gecisi-kurallar.ts';
 // 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok
 // yarısını aynı işlemde kendisi yürütür. Yetkiyi çağıranın ucu denetler.
 export {
@@ -1483,7 +1491,8 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
   const satir = await akisEmriGetir(db, emirId);
   if (satir === null) return null;
   // Sırayla: işlem içindeki tek bağlantıda sorgular eşzamanlı koşamaz.
-  const isEmirleri = await akisIsEmirleriGetir(db, emirId);
+  const gizli = await gizliAdimlar(db, [emirId]);
+  const isEmirleri = (await akisIsEmirleriGetir(db, emirId)).filter((i) => !gizli.has(i.id));
   const { durum, baslama } = adimlardanGorunum({ ...satir, saglamAdet: null }, isEmirleri.map((i) => ({ ...i, saglamAdet: null })));
   return {
     emir: { ...satir, durum, baslama }, isEmirleri, olaylar: await akisOlaylariGetir(db, emirId),
@@ -1698,6 +1707,11 @@ export {
 } from './hatali-parca.ts';
 export { etiketHatalilari, type EtiketHatalisi } from './hatali-etiket-listesi.ts';
 // 4877: kurul imzası. Kurul kalite merkezinindir; bekleyen kayıtlar kablolamayla sorulur, imzası tamamlanmamış karar uygulanmaz.
+// 5453: kalite rework'ü önerir; karar, planlama onaylayınca bu modülde uygulanır. Uygunsuzluk kaydı ve şartname çözücüleri kablolamadadır.
+export { sevkEdilenCozucusuKaydet, type SevkEdilenCozucusu } from './bekleyen-isler/servis.ts';
+export { hataliKaydininOnerileri } from './rework-onerisi/ozet.ts';
+export { imzadakiOneriyiKapat, reworkOnayaDusur, reworkOner, reworkSartnamesiCozucusuKaydet, reworkUygulandiCozucusuKaydet } from './rework-onerisi/servis.ts';
+export type { OneriSatiri as ReworkOnerisiSatiri } from './rework-onerisi/sorgular.ts';
 export { hataliKarariKurulaHazirla, hataliKaydiKilitle, kurulKarariniDenetle, onaylananKarariUygula } from './hatali-parca.ts';
 export { hataliKurulCozucusuKaydet, kurulBekleyenler, kurulReddiCozucusuKaydet, onayliKurulCozucusuKaydet, type HataliKurulBeklemesi } from './hatali-kurul.ts';
 export { emrinTelafileri } from './telafi.ts';

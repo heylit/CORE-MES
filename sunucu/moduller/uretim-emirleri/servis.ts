@@ -34,6 +34,7 @@ import { ayrilanBitisUyarisi, ayrilanKaliteninMetni, grupla, HURDA_SONRASI_AZALT
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { AdimPayHatalilari, IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaKalmadi, PlanPayi } from './kurallar.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, adimHedefleri, birlesmeAdimiBiterMi, emirdenGiren, onculSaglami, kararBeklerkenDenetle, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimiTutanAyirma, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
@@ -50,6 +51,7 @@ import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, adimYenidenAcildiBildir, ayirmayiGeriVer, type AyirmaSonucu, emirBekletmesiDegistiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
+import { adimGecisi } from './adim-gecisi.ts';
 import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import * as sorgular from './sorgular.ts';
@@ -455,7 +457,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const canli = await canliHaritasi(db, satirlar);
   const paralel = await paralelAlanlari(db, satirlar);
   const adimlar = new Map<number, sorgular.IsEmriSatiri[]>();
-  for (const i of await sorgular.isEmirleriGetir(db, satirlar.map((s) => s.id))) adimlar.set(i.uretimEmriId, [...(adimlar.get(i.uretimEmriId) ?? []), i]);
+  for (const i of await gorunenIsEmirleri(db, await sorgular.isEmirleriGetir(db, satirlar.map((s) => s.id)), (x) => x.uretimEmriId)) adimlar.set(i.uretimEmriId, [...(adimlar.get(i.uretimEmriId) ?? []), i]);
   const kapanislar = new Map((await sorgular.kapanisDurumlari(db, satirlar.map((s) => s.id))).map((k) => [k.uretimEmriId, kapanisSonucu(k.durum, k.saglamAdet)]));
   const bekleyenler = new Map((await sorgular.bekleyenHatalilar(db, satirlar.filter((s) => s.durum === 'bitti').map((s) => s.id))).map(({ emirId, ...b }) => [emirId, b]));
   const birlesmeler = new Map((await sorgular.birlesmeHedefleri(db, satirlar.map((s) => s.id))).map((b) => [b.id, { id: b.hedefId, emirNo: b.hedefNo, hurda: b.hurda, ayrilan: ayrilanKol(b) }]));
@@ -920,7 +922,7 @@ export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number
   return sonuc;
 }
 async function ilerlemeGirdileri(db: Db, idler: readonly number[]) {
-  const hepsi = await sorgular.isEmirleriGetir(db, idler);
+  const hepsi = await gorunenIsEmirleri(db, await sorgular.isEmirleriGetir(db, idler), (i) => i.uretimEmriId);
   const adimlar = grupla(hepsi, (i) => i.uretimEmriId);
   // 4619: bekleyen adımın da yazılmış sağlamı sayılır (SmartES tabanı ve geçmiş giriş adımı başlatmadan yazar); sayımsız adım 0 kalır.
   const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal' || d === 'bekliyor';
@@ -1883,26 +1885,24 @@ async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: Kal
     g.satirlar.push({ zaman, adet });
     gruplar.set(anahtar, g);
   }
-  // İş emri başına, refakat partileriyle toplanır: stok kararı partinin kendi bakiyesine uygular.
-  const adimlar = new Map<number | null, Map<number | null, number>>();
-  for (const { grup: g, satirlar } of gruplar.values()) {
-    let grupAdedi = 0;
-    for (const a of kararAnlari(satirlar)) {
-      await sorgular.kararSatirlariEkle(db, id, g, karar === 'onay' ? 'saglam' : 'red', a.zaman, a.adet, an, kisiId);
-      grupAdedi += a.adet;
-    }
-    const partiler = adimlar.get(g.isEmriId) ?? new Map<number | null, number>();
-    partiler.set(g.refakatPartisiId, (partiler.get(g.refakatPartisiId) ?? 0) + grupAdedi);
-    adimlar.set(g.isEmriId, partiler);
-  }
   let toplam = 0;
   const uyarilar: string[] = [];
-  for (const [isEmriId, partiAdetleri] of adimlar) {
+  for (const isEmriId of new Set([...gruplar.values()].map((x) => x.grup.isEmriId))) {
+    // Satırlardan önce: stok, hangi parçanın bu kararı beklediğini karar verilmemiş hâliyle görür. Birkaç adım birlikte kapanırken de sırayla.
+    const gecis = isEmriId === null ? null : await adimGecisi(db, id);
+    // Refakat partileriyle toplanır: stok kararı partinin kendi bakiyesine uygular.
+    const partiAdetleri = new Map<number | null, number>();
+    for (const { grup: g, satirlar } of [...gruplar.values()].filter((x) => x.grup.isEmriId === isEmriId)) {
+      for (const a of kararAnlari(satirlar)) {
+        await sorgular.kararSatirlariEkle(db, id, g, karar === 'onay' ? 'saglam' : 'red', a.zaman, a.adet, an, kisiId);
+        partiAdetleri.set(g.refakatPartisiId, (partiAdetleri.get(g.refakatPartisiId) ?? 0) + a.adet);
+      }
+    }
     const partiler = [...partiAdetleri].filter(([, adet]) => adet !== 0).map(([refakatPartisiId, adet]) => ({ refakatPartisiId, adet }));
     const adet = partiler.reduce((t, p) => t + p.adet, 0);
     if (adet === 0) continue;
     if (karar === 'onay') await sorgular.bitmisSaglamaEkle(db, id, isEmriId, adet);
-    const uyari = await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, partiler });
+    const uyari = await kaliteKarariBildir(db, { uretimEmriId: id, isEmriId, kisiId, karar, partiler, gecis });
     if (uyari !== null) uyarilar.push(uyari);
     toplam += adet;
   }

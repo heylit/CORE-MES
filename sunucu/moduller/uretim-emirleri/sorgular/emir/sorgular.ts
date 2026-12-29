@@ -433,6 +433,17 @@ export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number |
   return satir?.yok ?? false;
 }
 
+// 5401: emrin bütün adım sayımları, kayıt sırasıyla. Hiçbir adımda karar bekleyen (verilmisler: beklemiş olan) ya da kararla reddedilen yoksa boş döner.
+export const gecisSayimlari = (db: Db, emirId: number, verilmisler: boolean): Promise<{
+  isEmriId: number; tur: 'saglam' | 'hurda' | 'karar_bekliyor' | 'red'; adet: number; kart: number | null; karar: boolean; ayirmaId: number | null;
+}[]> => db.sorgu(
+  `SELECT is_emri_id AS "isEmriId", tur, adet, refakat_partisi_id AS kart, karar_zamani IS NOT NULL AS karar, ayirma_id AS "ayirmaId"
+     FROM uretim_sayimi
+    WHERE emir_id = $1 AND is_emri_id IS NOT NULL
+      AND (SELECT COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0) > 0 OR COALESCE(bool_or(tur = 'red' AND duzeltme OR $2 AND tur = 'karar_bekliyor'), false)
+             FROM uretim_sayimi WHERE emir_id = $1 AND is_emri_id IS NOT NULL)
+    ORDER BY id`, [emirId, verilmisler]);
+
 // Karar bekleyen adet iş emri, istasyon, refakat partisi ve makine başına: sayım o anki terminal iş emrine yazılmıştır, sonuç satırı da aynı iş
 // emrine, aynı partiye ve aynı makineye gider (2009 b: reddedilen parça makine payında sayılmasın).
 export interface KararGrubu { isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; makineId: number | null }

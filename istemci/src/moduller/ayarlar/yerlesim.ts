@@ -79,7 +79,8 @@ export const BOLUMLER: readonly Bolum[] = [
     { anahtar: 'malzeme-katalogu', ad: 'Malzeme kataloğu', sozcukler: 'kalite birim özellik logo karşılığı', ekran: 'malzemeler' },
     { anahtar: 'ham-olcu', ad: '3D Atölyesi ölçü önerisi', sozcukler: 'ham malzeme matkap diş işleme payı', ayarlar: ['geometri.ham-payi-mm', 'geometri.dis-matkap-tablosu'] },
   ] },
-  { anahtar: 'satin-alma', ad: 'Satın alma', simge: 'truck', grup: 'İş kuralları', aciklama: 'Hatırlatmalar, termin takibi, kg fiyatı ve onay basamakları.', konular: [
+  { anahtar: 'satin-alma', ad: 'Satın alma', simge: 'truck', grup: 'İş kuralları', aciklama: 'Talep kategorileri ve sorumluları, hatırlatmalar, termin takibi, kg fiyatı ve onay basamakları.', konular: [
+    { anahtar: 'talep-kategorileri', ad: 'Talep kategorileri ve sorumluları', sozcukler: 'ön kod talep no kim açar planlama 1. onay bütçe kalemi yedek satın almacı', ekran: 'talep-kategorileri' },
     { anahtar: 'hatirlatma', ad: 'Hatırlatmalar', sozcukler: 'uyarı bekleyen talep süre', ayarlar: ['taslak-bekliyor', 'degerlendirme-bekliyor', 'ihtiyac-yaklasiyor', 'teklif-gecerlilik'].map((a) => `satin-alma.hatirlatma-${a}`) },
     { anahtar: 'termin', ad: 'Termin ve teslim performansı', sozcukler: 'otd gecikme erken', ayarlar: ['satin-alma.erken-geliyor-gun', 'satin-alma.ihtiyac-kayma-gun', 'satin-alma.teslim-erken-sinir-gun'] },
     { anahtar: 'kg-fiyati', ad: 'Kg fiyatı', sozcukler: 'fiyat sapma eski', ayarlar: ['satin-alma.kg-fiyati-eskime-gun', 'satin-alma.kg-fiyati-sapma-esigi'] },

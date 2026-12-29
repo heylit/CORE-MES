@@ -14,6 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { reworkuOnayla } from '../../test-ortak.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisNcrDurumu } from './disari.ts';
 import { HATALI_NCR_KAYNAGI, HAZIR_OLCU_SINIRI, hazirOlculer, KAYNAK_EMIR_ALANI } from './kurallar.ts';
@@ -122,7 +123,11 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     });
     assert.equal(r.statusCode, 200, r.body);
     const c = kmHataliKararCevabi.parse(r.json());
-    assert.deepEqual([c.kayit.karar, c.kayit.ncrKimlik, c.kayit.kararNotu], ['rework', 'ncr-hp-1', 'sökülüp yeniden işlenir']);
+    assert.deepEqual([c.kayit.karar, c.oneri?.not, c.ncrNo], [null, 'sökülüp yeniden işlenir', null]);
+    const onay = await reworkuOnayla(o().vt, kayitId, (yol, govde) => istek('planlama', 'POST', yol, govde));
+    assert.equal(onay.statusCode, 200, onay.body);
+    const { kayit } = kmHataliIncelemeCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${kayitId}`)).json());
+    assert.deepEqual([kayit.karar, kayit.ncrKimlik, kayit.kararNotu], ['rework', 'ncr-hp-1', 'sökülüp yeniden işlenir']);
     const ncr = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hp-1'));
     assert.deepEqual(
       [ncr?.no, ncr?.kaynak, ncr?.durum, ncr?.mrb, ncr?.miktar, ncr?.emir, ncr?.lot],
@@ -240,6 +245,8 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
       karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Minör', inceleme: { ...BOS, beklenenSira: 3, kokNeden: 'tezgah' },
     });
     assert.equal(r.statusCode, 200, r.body);
+    assert.equal(await isaret('bekleyenler'), true, 'öneri planlama onayına kadar bekleyenlerde kalır');
+    await reworkuOnayla(o().vt, kayitId, (yol, govde) => istek('planlama', 'POST', yol, govde));
     const son = await formu(kayitId);
     assert.deepEqual([son.kayit.karar, son.ncrNo, son.incelemeler.at(-1)?.sira, son.incelemeler.at(-1)?.kokNeden], ['rework', 'NCR-2026-931', 4, 'tezgah']);
     assert.deepEqual([await isaret('bekleyenler'), await isaret('kararlilar')], [undefined, true]);

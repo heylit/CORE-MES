@@ -10,6 +10,9 @@ import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { ALIM_KALEMLERI, SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import type { KisiSecimCevabi, KisiSecimSorgusu } from './kisiler.ts';
+import {
+  acilabilirKategoriSemasi, type eskiKategoriKalemiGovdesi, type KategoriAyarlariCevabi, type kategoriEkleGovdesi, type kategoriKaydetGovdesi,
+} from './satin-alma-kategori.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
 import { TD_DURUMLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
@@ -399,6 +402,8 @@ export const talepOnayiSemasi = z.object({
   dortGozsuz: z.boolean().optional(),
   // 5124: onayın kaldırılması ('kaldirma') ya da onaysız talepte içerik kaydı ('duzenleme'); ikisi de deftere ret satırı olarak girer.
   onayKaldirma: z.enum(['kaldirma', 'duzenleme']).optional(),
+  // 1. onay (planlama): gönderim satırında bekliyor ya da verildi, ret satırında 1. onayda reddedildi. Boş: 1. onay istenmedi.
+  asama: z.enum(['planlama_bekliyor', 'planlama']).optional(),
 });
 export type TalepOnayi = z.output<typeof talepOnayiSemasi>;
 // 5124: onaylanmış talebin onayı gerekçeyle kaldırılır; talep bütün alanlarıyla düzenlenir ve yeniden onaya gider.
@@ -407,7 +412,11 @@ export type OnayiKaldirYazimi = z.output<typeof onayiKaldirGovdesi>;
 // 5124: talep değiştikten sonra firmanın eski fiyatının geçerli olduğu bildirilir; seçilen kalemlerin işareti kalkar.
 export const fiyatGecerliGovdesi = z.object({ kalemIdleri: z.array(uuid).min(1).max(200), ...beklenenSurum });
 export type FiyatGecerliYazimi = z.output<typeof fiyatGecerliGovdesi>;
-export const talepOnayiKararGovdesi = z.object({ sonuc: z.enum(['onay', 'ret']), notlar: metin(1000), ...beklenenSurum });
+const onayKarari = { sonuc: z.enum(['onay', 'ret']), notlar: metin(1000), ...beklenenSurum };
+export const kararOnayiGovdesi = z.object(onayKarari);
+export type KararOnayiYazimi = z.output<typeof kararOnayiGovdesi>;
+// asama: hangi onayın verildiği. Yazılmazsa 2. onaydır; talep 1. onayı bekliyorsa reddedilir (açık kalmış eski sekme).
+export const talepOnayiKararGovdesi = z.object({ ...onayKarari, asama: z.enum(['planlama', 'onay']).optional() });
 // 4441 a madde 7: Teklif Talep Formu "Düzenle" panelindeki kalem bilgisi; boş metin ve boş tarih alanı temizler. Gelmeyen kalem değişmez.
 export const kalemFormBilgileriGovdesi = z.object({
   kalemler: z.array(z.object({ kalemId: uuid, istenenTeslim: tarih.nullable(), aciklama: z.string().trim().max(500, 'Açıklama en çok 500 karakter.') })).min(1).max(200),
@@ -805,6 +814,8 @@ export const talepSemasi = z.object({
   no: z.string(),
   uretimEmriNo: z.string().nullable(),
   proje: projeSecenegiSemasi.nullable().optional(),
+  // Yılın genel projesine yeni kuralla yazılmış talep: bedeli projeye değil genel gidere gider. Eski talepte alan gelmez.
+  genelProje: z.boolean().optional(),
   talepEdenAdi: z.string().nullable(),
   acanKisiId: z.number().int(),
   surum: surumSemasi,
@@ -825,9 +836,11 @@ export const projeSecenekleriCevabi = z.object({
   })),
 });
 export type ProjeSecenekleriCevabi = z.output<typeof projeSecenekleriCevabi>;
-// 4543 a: talep formunun kategori önerileri (satın alma ayarındaki liste); talep açan satın alma ayarlarını okumayabilir.
+// 5450: talep formunun kategorileri; yalnız kişinin açabildikleri. Liste boşsa acilamaNedeni formun yerine yazılır.
 // 5124: birimler talebin bölümü için seçilebilen adlardır (satın alma ayarındaki liste).
-export const talepKategorileriCevabi = z.object({ kategoriler: z.array(z.string()), birimler: z.array(z.string()).optional() });
+export const talepKategorileriCevabi = z.object({
+  kategoriler: z.array(acilabilirKategoriSemasi), acilamaNedeni: z.string().nullable(), birimler: z.array(z.string()).optional(),
+});
 export type TalepKategorileriCevabi = z.output<typeof talepKategorileriCevabi>;
 export const acikEmirlerCevabi = z.object({
   // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
@@ -1316,6 +1329,13 @@ export const hizliAcGovdesi = z.object({
 });
 export const KALEM_KILITLERI = ['fason', 'satis', 'birlesik'] as const;
 export type KalemKilidi = (typeof KALEM_KILITLERI)[number];
+// verildi: acan doğruysa 1. onayı talebi açan kendisi verdi. beklenmedi: 2. onay 1. onay gelmeden gerekçeyle verildi. sirada: önceki onay bekleniyor.
+export const TALEP_ONAY_ADIMI_HALLERI = ['gerekmedi', 'bekliyor', 'sirada', 'verildi', 'beklenmedi', 'ret', 'kaldirildi'] as const;
+export const talepOnayAdimiSemasi = z.object({
+  hal: z.enum(TALEP_ONAY_ADIMI_HALLERI), kisiAdi: z.string().nullable(), zaman: z.string().nullable(), vekaletenAdi: z.string().nullable(), acan: z.boolean(),
+});
+export type TalepOnayAdimi = z.output<typeof talepOnayAdimiSemasi>;
+export type TalepOnayAdimlari = { planlama: TalepOnayAdimi; onay: TalepOnayAdimi };
 // Talep edenin gördüğü: fiyat, teklif, tedarikçi, karar, bütçe, kur yok.
 export const talebimSemasi = z.object({
   id: uuid,
@@ -1339,6 +1359,8 @@ export const talebimSemasi = z.object({
   yenidenOnay: z.object({ kisiAdi: z.string().nullable(), zaman: z.string(), gerekce: z.string().nullable() }).optional(),
   // 5124: sahibi olmadığı hâlde içeriği değiştiren kişi (dört göz açıkken) onaylayamaz; kendiOnaylayamaz ile birlikte gelir, nedeni ayırır.
   degistirenOnaylayamaz: z.boolean().optional(),
+  // Dört göz açıkken 1. onayı veren 2. onayı veremez; kendiOnaylayamaz ile birlikte gelir.
+  planlayanOnaylayamaz: z.boolean().optional(),
   // 5124: "Onayı kaldır" yalnız yetkilide ve onaylı talepte gelir; neden doluysa tuş kapalıdır. fiyatOnayi: fiyat onayı da yeniden alınır.
   onayKaldirma: z.object({ neden: z.string().nullable(), fiyatOnayi: z.boolean() }).optional(),
   // 5124: bütün alanların düzenlenmesi için talebin kendi değerleri; yalnız düzenleyebilen kişiye gelir.
@@ -1352,6 +1374,10 @@ export const talebimSemasi = z.object({
   iz: kayitIziSemasi.optional(),
   // Talebin yürürlükteki onayı; talebi listede gören herkese gider, not taşımaz.
   onaylar: kayitOnaylariSemasi.optional(),
+  // Talebin 1. ve 2. onayının hâli; talebi listede gören herkese gider, not taşımaz. Onaya hiç gönderilmemiş talepte null.
+  onayAdimlari: z.object({ planlama: talepOnayAdimiSemasi, onay: talepOnayAdimiSemasi }).nullable().optional(),
+  // Kategorinin satın alma sorumlusu; atanmamışsa null. Yetki vermez, listeyi süzmek ve kime sorulacağını göstermek içindir.
+  satinAlmaSorumlusu: z.object({ ad: z.string(), benim: z.boolean() }).nullable().optional(),
   uretimEmriNo: z.string().nullable(),
   // 4507 (madde 1): talebin projesi; emirli talepte emrin projesi. Projesizse null; eski sunucu göndermez.
   proje: projeSecenegiSemasi.nullable().optional(),
@@ -1674,6 +1700,10 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
+  'GET /satin-alma-kategorileri': { cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/ekle': { govde: z.input<typeof kategoriEkleGovdesi>; cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/eski-ad': { govde: z.input<typeof eskiKategoriKalemiGovdesi>; cevap: KategoriAyarlariCevabi };
+  'POST /satin-alma-kategorileri/:onKod/kaydet': { govde: z.input<typeof kategoriKaydetGovdesi>; cevap: KategoriAyarlariCevabi };
   'GET /satin-alma-talepleri/emir-onerileri': { sorgu: z.input<typeof emirOnerileriSorgusu>; cevap: EmirOnerileriCevabi };
   'GET /satin-alma-talepleri/talep-eden-ara': { sorgu: KisiSecimSorgusu; cevap: KisiSecimCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
@@ -1711,7 +1741,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/talep-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/onayi-kaldir': { govde: z.input<typeof onayiKaldirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/teklifler/:teklifId/fiyat-gecerli': { govde: z.input<typeof fiyatGecerliGovdesi>; cevap: Talep };
-  'POST /satin-alma-talepleri/:id/karar-onayi': { govde: z.input<typeof talepOnayiKararGovdesi>; cevap: Talep };
+  'POST /satin-alma-talepleri/:id/karar-onayi': { govde: z.input<typeof kararOnayiGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/form-kalemleri': { govde: z.input<typeof kalemFormBilgileriGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/onaya-gonder': { govde: z.input<typeof onayaGonderGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/siparis-degistir': { govde: z.input<typeof siparisDegistirGovdesi>; cevap: Talep };
@@ -1856,6 +1886,8 @@ export type KartAyrintilariCevabi = z.output<typeof kartAyrintilariCevabi>;
 // Ana sayfa pano kartları (kart #489): yetkisi olmayan sayı null gelir, sıfır uydurulmaz.
 export const satinAlmaOzetiCevabi = z.object({
   onayBekleyen: z.number().int().nullable(),
+  // 1. onayı (planlama) bekleyen talepler; yalnız 1. onayı verebilene. Eski sunucu göndermez.
+  planlamaBekleyen: z.number().int().nullable().optional(),
   acikTalep: z.number().int().nullable(),
   teslimBekleyenSatir: z.number().int().nullable(),
   acikSiparis: z.number().int().nullable(),

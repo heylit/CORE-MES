@@ -24,6 +24,8 @@ export interface AzalisHali {
   pay: bigint; yansimayan: bigint;
   // İstasyonda duran parçanın iş başına bütün kalitelerdeki payı; yoksa öteki işin netine olduğu gibi güvenilir.
   paylar?: readonly { uretimEmriId: number; miktar: bigint }[];
+  // Azaltılan miktar; yoksa bilinmiyor.
+  istenen?: bigint;
   // Parça başı miktar. Sayıdan hesaplanan ile stoktaki arasında bunun yarısından az fark yuvarlamadır.
   parca: bigint;
 }
@@ -60,7 +62,9 @@ export function azalisPayi(h: AzalisHali): AzalisPayi {
   const ortak = { kirinti, yolda: h.sayim === 'karar_bekliyor' ? bekleyen.yolda : 0n, bekleyenAyrilan: bekleyen.giden };
   if (h.sayim === 'karar_bekliyor') {
     const otekinden = enAzi(oteki + redden, sifirdan(bekleyen.eksik - h.yansimayan));
-    return { ...ortak, alinabilen: enAzi(h.pay, bekleyen.burada + otekinden), tavanlar: [redTavani, { kapsar: (k) => sinifi(k) !== 'bekleyen', enCok: otekinden }] };
+    // Eksik görünen, bekler hâlde sonraki adımda sayılmış da olabilir (5401): yerinde bekleyen dururken başka kalitedeki parça dönmez.
+    const once = h.istenen === undefined ? otekinden : enAzi(otekinden, sifirdan(h.istenen - bekleyen.burada));
+    return { ...ortak, alinabilen: enAzi(h.pay, bekleyen.burada + otekinden), tavanlar: [redTavani, { kapsar: (k) => sinifi(k) !== 'bekleyen', enCok: once }] };
   }
   const bekleyenden = enAzi(bekleyen.burada, bekleyen.artan);
   return { ...ortak, alinabilen: enAzi(h.pay, oteki + redden + bekleyenden), tavanlar: [redTavani, { kapsar: (k) => sinifi(k) === 'bekleyen', enCok: bekleyenden }] };

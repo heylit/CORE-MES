@@ -192,7 +192,7 @@ describe('işin terminaldeki yeri (5363, gerçek PostgreSQL)', () => {
       const o1 = await matris(otomatik.id);
       assert.equal(o1.length, 4, 'fasonun ardına otomatik kontrol adımı girer');
       assert.deepEqual(o1.map((a) => a.terminal), ['gonderilmedi', null, null, 'gonderilmedi'], 'otomatik kontrol');
-      assert.deepEqual(await terminali(hatali), ['gonderilmedi', null, 'gonderilmedi'], 'kalite kararı ve rework');
+      assert.deepEqual(await terminali(hatali), ['gonderilmedi', null], 'kalite kararı görünür, karar beklerken rework adımı listede yoktur');
       const p = await panodaki();
       const tabloda = (e: { isler: number[] }) => e.isler.map((i) => p.has(i));
       assert.deepEqual(tabloda(rotali), [true, false, false, false, false, true]);

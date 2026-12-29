@@ -20,3 +20,5 @@ export const MUSTERI_KATEGORISI: ProjeKategorisi = 'PRJ';
 export const GENEL_PROJE_EKI = 'GEN';
 export const kategoriAdi = (kod: string): string => PROJE_KATEGORILERI.find((k) => k.kod === kod)?.ad ?? kod;
 export const genelOlurMu = (kod: string): boolean => PROJE_KATEGORILERI.some((k) => k.kod === kod && k.genel);
+// Yıllık genel proje mi (26-URT-GEN): eki kalıpta sayacın yerinde durur, bu yüzden kodun ayrı bir parçasıdır.
+export const genelProjeMi = (p: { kod: string; kategori: string }): boolean => genelOlurMu(p.kategori) && p.kod.split(/[._-]/).includes(GENEL_PROJE_EKI);

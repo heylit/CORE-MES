@@ -52,3 +52,14 @@ export async function yineDeKaydet<C extends { durum: number; govde: unknown }>(
   const uyarilar = (c.govde as { ayrinti?: { uyarilar?: { anahtar: string }[] } } | undefined)?.ayrinti?.uyarilar;
   return uyarilar === undefined ? c : gonder({ ...govde, onaylananUyarilar: uyarilar.map((u) => u.anahtar) });
 }
+
+// Kalitenin rework kararı planlama onayıyla uygulanır (5453). gonder, planlama yetkisi olan kişinin isteğidir; adım yeri boş bırakılır.
+export async function reworkuOnayla<C>(db: Pick<Db, 'tek'>, hataliKaydiId: number, gonder: (yol: string, govde: Record<string, unknown>) => Promise<C>): Promise<C> {
+  const o = await db.tek<{ id: number; surum: number; tip: number }>(
+    `SELECT o.id, o.surum, i.operasyon_tipi_id AS tip FROM uretim_emirleri_rework_onerisi o JOIN uretim_emirleri_hatali_kaydi h ON h.id = o.hatali_kaydi_id
+       JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id WHERE o.hatali_kaydi_id = $1 AND o.durum = 'bekliyor'`, [hataliKaydiId]);
+  if (o === null) throw new Error(`reworkuOnayla: ${String(hataliKaydiId)} için onay bekleyen öneri yok`);
+  return gonder(`/rework-onerileri/${String(o.id)}/onayla`, {
+    surum: o.surum, adim: { ad: 'ORN rework', operasyonTipiId: o.tip, kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null },
+  });
+}
