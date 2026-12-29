@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { bekleyenMalzemeleri, malzemeFarkiMetni, sonAdimDegisimi, statuRevizyonlari, type AdimMalzemesi } from './kurallar.ts';
+import { bekleyenMalzemeleri, kolParcasiAradaKalir, malzemeFarkiMetni, sonAdimDegisimi, statuRevizyonlari, type AdimMalzemesi } from './kurallar.ts';
 
 describe('5540: rota açık emre uygulanınca', () => {
   test('parçası girilmiş adım ilk yazılan revizyonu taşır; girilmemiş adım yeni rotadan okunur; rotada yeri olmayan başlamış adım eskide kalır', () => {
@@ -18,6 +18,14 @@ describe('5540: rota açık emre uygulanınca', () => {
     assert.equal(sonAdimDegisimi([a(30, 0, true, false)], []), null);
     assert.match(sonAdimDegisimi([a(20, 9, false, false), a(30, 3, true, false)], [])!, /^OP 30: 3 parça ürün olarak girdi/);
     assert.match(sonAdimDegisimi([a(20, 3, false, true)], [30, 40])!, /^OP 20: 3 parça sonraki adımı bekliyor, OP 30, OP 40 bu emirden/);
+  });
+
+  test('katılmış kolun parçası bekleyen adımın ardı değişir ya da adım çıkarsa ileti; parça yoksa ve ardı aynıysa boş', () => {
+    const a = (koldan: number, once: number[], sonra: number[] | null) => kolParcasiAradaKalir([{ opNo: 10, koldan: 0, once: [20], sonra: [] }, { opNo: 20, koldan, once, sonra }]);
+    assert.equal(a(3, [30], [30]), null);
+    assert.equal(a(3, [30, 40], [40, 30]), null);
+    assert.equal(a(0, [30], [40]), null);
+    for (const sonra of [[40], [], [30, 40], null]) assert.match(a(3, [30], sonra)!, /^OP 20: katılmış kolun 3 parçası sonraki adımı \(OP 30\) bekliyor/);
   });
 
   const m = (malzemeNo: number, miktar: string): AdimMalzemesi => ({ malzemeNo, miktar });

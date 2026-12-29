@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
-import { ARAYA, AYNI, SURE, rotaUygulaOrtami } from './rota-uygula-ortak.test.ts';
+import { ARAYA, AYNI, SONA, SURE, rotaUygulaOrtami } from './rota-uygula-ortak.test.ts';
 
 // 5540: üretimi başlamış emre yürürlükteki rota uygulanınca sayılmış parça eski revizyonun hâlinde kalır; adım o revizyonu taşır, sonraki
 // adım parçayı orada bulur. Ölçü her dizide aynı: iş biter, eksi satır, ayrılan ve uyarı kalmaz. K numaraları kabul maddeleridir.
 for (const lot of [false, true]) describe(`5540: rota uygulanan emirde parça (lot akışı ${lot ? 'açık' : 'kapalı'}, gerçek PostgreSQL)`, { timeout: 600_000 }, () => {
   const t = rotaUygulaOrtami(hataliElleOrtami(lot ? 'rotauygulalot' : 'rotauygula'));
-  const { adimRevizyonlari, basla, bitir, dagit, denkMi, emirDurumu, guncelle, haller, hataliylaBitir, istek, kalaniSay, kanalSec, karar, kolAyir, kur, makineVer, o, say, sayimYaz, surum, urunStogu } = t;
+  const { adimRevizyonlari, basla, bitir, dagit, denkMi, emirDurumu, guncelle, haller, hataliylaBitir, istek, kalaniSay, kanalSec, karar, kolAyir, kur, makineVer, o, say, sayimYaz, surum, urunStogu, uygula, yeniRota } = t;
   before(async () => { if (lot) await t.lotAkisiAc(t.yonetici()); });
   const bitti = async (k: Dizi, urun = 9): Promise<void> => {
     await denkMi(k);
@@ -65,6 +65,44 @@ for (const lot of [false, true]) describe(`5540: rota uygulanan emirde parça (l
     await say(k.id, 6);
     await kalaniSay(k.id, 9);
     await bitti(k);
+  });
+
+  // Kol OP 20'yi sayıp OP 30'da katılmıştır; ana emrin OP 20'si daha bekler ya da o da bitmiştir.
+  const kolKatildi = async (anaSaydi = false): Promise<Dizi> => {
+    const k = await kur();
+    await say(k.id, 9);
+    await say(await kolAyir(k.id, 2, 3), 3);
+    if (anaSaydi) await say(k.id, 6);
+    return k;
+  };
+  for (const [ad, rota, onceki] of [['süre değişir', SURE, 0], ['OP 20 önüne adım girer', ARAYA, 1], ['sona adım eklenir', SONA, 0]] as const) {
+    for (const kanal of ['ret', 'terminal'] as const) test(`kolu katılmış, adımı bekleyen emir: ${ad} (${kanal === 'ret' ? 'ofis' : 'terminal'}); kolun parçası eski hâlinde bulunur`, async () => {
+      kanalSec(kanal);
+      const k = await kolKatildi();
+      await guncelle(k, rota);
+      assert.equal((await adimRevizyonlari(k.id))[20], 'A');
+      for (let i = 0; i <= onceki; i += 1) await say(k.id, 6);
+      assert.deepEqual(await haller(k.ham), { 'Adım 20/A': 45 });
+      await kalaniSay(k.id, 9);
+      await bitti(k);
+      kanalSec('ret');
+    });
+  }
+  test('kolu katılmış emirde kolun parçasının beklediği sıra değişirse güncelleme reddedilir, hiçbir şey yazılmaz', async () => {
+    const ARADA = [AYNI[0]!, AYNI[1]!, { ad: 'Yeni' }, AYNI[2]!];
+    const SIRA = [AYNI[0]!, AYNI[2]!, AYNI[1]!];
+    for (const [rota, anaSaydi] of [[[AYNI[0]!, AYNI[2]!], false], [[AYNI[0]!, AYNI[1]!], false], [SIRA, false], [ARADA, false], [ARADA, true]] as const) {
+      const k = await kolKatildi(anaSaydi);
+      await yeniRota(k, rota);
+      const adimlar = () => o().sahip.sorgu('SELECT to_jsonb(i) AS i FROM uretim_emirleri_is_emri i WHERE uretim_emri_id = $1 ORDER BY sira', [k.id]);
+      const once = await adimlar(), c = await uygula(k.id);
+      assert.equal(c.durum, 409, JSON.stringify(c.govde));
+      assert.match(c.govde.mesaj!, /^OP 20: katılmış kolun 3 parçası sonraki adımı \(OP 30\) bekliyor/);
+      assert.deepEqual(await adimlar(), once);
+      if (!anaSaydi) await say(k.id, 6);
+      await kalaniSay(k.id, 9);
+      await bitti(k);
+    }
   });
 
   if (lot) test('K5: rota uygulanmış emrin geçiş ve sarf satırları lotu uygulanmamış emirdeki kadar taşır', async () => {

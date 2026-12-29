@@ -118,12 +118,24 @@ export async function degerRevizyonuKoru(db: Db, isEmriIdleri: readonly number[]
   if (isEmriIdleri.length === 0) return;
   await db.sorgu('UPDATE uretim_emirleri_is_emri SET deger_revizyonu_id = $2 WHERE id = ANY($1::int[]) AND deger_revizyonu_id IS NULL', [[...isEmriIdleri], revizyonId]);
 }
-// Stokta adımın hâline girmiş parça: net sağlam sayım; fason adımda sayım yoktur, dönen sağlam.
-export function girilmisParcalar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+// Stokta adımın hâline girmiş parça: net sağlam sayım; fason adımda sayım yoktur, dönen sağlam. Katılmış kolun aynı operasyonda girdiği parça da
+// bu emrindir: kol ileride çalışıp katıldıysa emrin adımı daha beklerken parçası o hâldedir. koldan: katılmış kolun en son girdiği rota adımındaki
+// parçası; sonraki adımı orada bekler.
+export function girilmisParcalar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number; koldan: number }[]> {
   return db.sorgu(
-    `SELECT i.id AS "isEmriId", (COALESCE((SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.is_emri_id = i.id AND s.tur = 'saglam'), 0)
-            + COALESCE((SELECT sum(f.adet) FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id AND f.yon = 'donus'), 0))::float8 AS adet
-       FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])`, [[...isEmriIdleri]]);
+    `WITH RECURSIVE a AS (SELECT id, uretim_emri_id, op_no, operasyon_id FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[])),
+       k AS (SELECT u.uretim_emri_id AS ana_id, e.id FROM (SELECT DISTINCT uretim_emri_id FROM a) u JOIN uretim_emri e ON e.birlestigi_emir_id = u.uretim_emri_id
+             UNION SELECT k.ana_id, e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id),
+       g AS (SELECT i.id, i.uretim_emri_id, i.op_no, i.operasyon_id, i.sira, i.tur,
+                    COALESCE((SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.is_emri_id = i.id AND s.tur = 'saglam'), 0)
+                      + COALESCE((SELECT sum(f.adet) FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id AND f.yon = 'donus'), 0) AS adet
+               FROM uretim_emirleri_is_emri i WHERE i.id IN (SELECT id FROM a) OR i.uretim_emri_id IN (SELECT id FROM k)),
+       kg AS (SELECT k.ana_id, g.op_no, g.operasyon_id, g.adet, g.sira = max(g.sira) OVER (PARTITION BY g.uretim_emri_id) AS son
+                FROM k JOIN g ON g.uretim_emri_id = k.id WHERE g.adet > 0 AND g.tur = 'rota')
+     SELECT a.id AS "isEmriId", (g.adet + COALESCE(sum(kg.adet), 0))::float8 AS adet, COALESCE(sum(kg.adet) FILTER (WHERE kg.son), 0)::float8 AS koldan
+       FROM a JOIN g ON g.id = a.id
+       LEFT JOIN kg ON kg.ana_id = a.uretim_emri_id AND (kg.operasyon_id = a.operasyon_id OR (a.operasyon_id IS NULL AND kg.operasyon_id IS NULL AND kg.op_no = a.op_no))
+      GROUP BY a.id, g.adet`, [[...isEmriIdleri]]);
 }
 
 export function adimNotuEkle(db: Db, g: NotAnahtari & { emirId: number; sira: number; kisiId: number; metin: string; an: string }): Promise<unknown> {

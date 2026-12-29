@@ -1318,6 +1318,16 @@ export function sonAdimDegisimi(
   return `OP ${String(a.opNo)}: ${parca} sonraki adımı bekliyor, ${cikanlar} bu emirden çıkarılamaz. Emri bu rotayla bitirin.`;
 }
 
+// Katılmış kolun parçası, emrin aynı operasyonundan sonraki adımda beklenir. Yeni rota o adımı değiştirirse ya da araya adım koyarsa kolun parçası
+// arada kalır: araya giren adım yalnız emrin kendi parçasını işler, sonraki adım eksik görür. once, sonra: adımın ardındaki op numaraları (sonra
+// null: adım emirden çıktı).
+export function kolParcasiAradaKalir(adimlar: readonly { opNo: number; koldan: number; once: readonly number[]; sonra: readonly number[] | null }[]): string | null {
+  const a = adimlar.find((x) => x.koldan > 0 && (x.sonra === null || x.once.length !== x.sonra.length || x.once.some((o) => !x.sonra!.includes(o))));
+  if (a === undefined) return null;
+  const sonraki = a.once.map((o) => `OP ${String(o)}`).join(', ');
+  return `OP ${String(a.opNo)}: katılmış kolun ${String(a.koldan)} parçası sonraki adımı (${sonraki}) bekliyor; yeni rota bu sırayı değiştiriyor. Emri bu rotayla bitirin.`;
+}
+
 // Rota uygulanınca korunan adımın malzemesi emirdeki gibi kalır; yeni rota aynı malzemeyi başka adıma koyduysa ihtiyaç iki kez sayılır ya da
 // kaybolurdu. Korunan adımların toplamı rotadakinden fazlaysa fazlası bekleyen adımların miktarından rota sırasıyla düşer. Malzeme bekleyen
 // adımdan, onu hiç almamış korunan adıma taşınmışsa bekleyen adımda kalır. Toplam üzerinden sayılır: ikinci uygulamada düşüm yinelenmez.

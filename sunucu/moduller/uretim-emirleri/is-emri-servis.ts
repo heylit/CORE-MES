@@ -254,6 +254,7 @@ import {
   isEmriFarki,
   bekleyenMalzemeleri,
   malzemeFarkiMetni,
+  kolParcasiAradaKalir,
   sonAdimDegisimi,
   statuRevizyonlari,
   type IsEmriPlani,
@@ -1033,7 +1034,14 @@ export async function isEmirleriniYenile(
   if (onde.length > 0) throw cakisma(yeniAdimOndeIletisi(onde));
   await s.kollariKilitle(db, uretimEmriId);
   const korunanIds = mevcut.filter((i) => plan.koru.includes(i.opNo)).map((i) => i.id);
-  const girilen = new Map((await s.girilmisParcalar(db, mevcut.map((i) => i.id))).map((x) => [x.isEmriId, x.adet]));
+  const parcalar = await s.girilmisParcalar(db, mevcut.map((i) => i.id));
+  const girilen = new Map(parcalar.map((x) => [x.isEmriId, x.adet]));
+  const koldan = new Map(parcalar.map((x) => [x.isEmriId, x.koldan]));
+  // Otomatik kontrol adımı güncellemede silinip yeniden konur; sıra onsuz karşılaştırılır.
+  const ardindakiler = (l: readonly IsEmriSatiri[], id: number): IsEmriSatiri[] => {
+    const gorunen = gorunenAdimlar(l, new Set(l.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor').map((i) => i.id)));
+    return gorunen.filter((i) => adimOnculleri(gorunen, i).some((x) => x.adim.id === id));
+  };
   const sonAdimMi = async (): Promise<Map<number, boolean>> => new Map((await s.adimUretimSatirlariGetir(db, korunanIds)).map((x) => [x.isEmriId, x.sonAdim]));
   const sondu = await sonAdimMi();
   const malzemeFarklari = await korunanMalzemesiniDus(db, uretimEmriId, g.isEmirleri, mevcut, plan, new Set([...plan.koru, ...korunan]));
@@ -1091,6 +1099,15 @@ export async function isEmirleriniYenile(
     opNo: i.opNo, girilen: girilen.get(i.id) ?? 0, sondu: sondu.get(i.id) === true, son: son.get(i.id) === true,
   })), plan.sil);
   if (sonAdimIhlali !== null) throw cakisma(sonAdimIhlali);
+  const kolParcali = mevcut.filter((i) => (koldan.get(i.id) ?? 0) > 0 && ardindakiler(hepsi, i.id).some((x) => x.durum !== 'tamam'));
+  if (kolParcali.length > 0) {
+    const yeni = await s.isEmirleriGetir(db, [uretimEmriId]);
+    const arada = kolParcasiAradaKalir(kolParcali.map((i) => ({
+      opNo: i.opNo, koldan: koldan.get(i.id) ?? 0, once: ardindakiler(hepsi, i.id).map((x) => x.opNo),
+      sonra: yeni.some((x) => x.id === i.id) ? ardindakiler(yeni, i.id).map((x) => x.opNo) : null,
+    })));
+    if (arada !== null) throw cakisma(arada);
+  }
   await siradakiIstasyonuYaz(db, uretimEmriId);
   if (degisti) await isEmirleriDegistiBildir(db, { uretimEmriId, kisiId });
   return { degisenler };
