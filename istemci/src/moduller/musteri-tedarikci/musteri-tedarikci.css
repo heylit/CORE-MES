@@ -37,8 +37,11 @@
 .tc-mt-form { display: grid; gap: var(--b-5); min-width: 0; }
 .tc-mt-bolum { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-mt-ikili { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); }
-/* Telefonda firmanın adı ilk kutuda ya da başlıkta durur; alt çubukta yer kaplamaz. */
-@container ozetli-form (max-width: 40rem) { .tc-mt-firma-form .tc-ozf-sonuc { display: none; } }
+/* Telefonda firmanın adı ilk kutuda ya da başlıkta durur, alt çubukta yer kaplamaz; bölüm ipucu tek satırda kalır. */
+@container ozetli-form (max-width: 40rem) {
+  .tc-mt-firma-form .tc-ozf-sonuc { display: none; }
+  .tc-mt-firma-form .tc-ozf-bolme > summary > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .tc-mt-konum-giris { display: grid; gap: var(--b-2) var(--b-4); min-width: 0; }
 @container ozetli-form-ana (min-width: 40rem) { .tc-mt-konum-giris { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tc-mt-karne-toplam { display: inline-flex; align-items: center; gap: var(--b-2); }
