@@ -154,9 +154,15 @@ export function yaz(e: YaziAlani, deger: string): void {
   e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
 }
 
+// Yazan kişinin imleci kutudadır ve bazı ekranlar buna bakarak yeni satıra kaymaz. Asıl odak verilmez: oynatıcının tuşlarını ve telefonun klavyesini
+// örnek ekrana taşırdı. Kutu, Enter'ın işi bitene kadar odaktaymış gibi görünür.
+const ODAK_MS = 400;
 export function enterBas(e: YaziAlani): void {
-  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
-  if (pencere !== null) e.dispatchEvent(new pencere.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  const belge = e.ownerDocument, pencere = belge.defaultView as (Window & typeof globalThis) | null;
+  if (pencere === null) return;
+  Object.defineProperty(belge, 'activeElement', { configurable: true, value: e });
+  setTimeout(() => { Reflect.deleteProperty(belge, 'activeElement'); }, ODAK_MS);
+  e.dispatchEvent(new pencere.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
 }
 
 export function sec(e: HTMLSelectElement, yazi: string): void {

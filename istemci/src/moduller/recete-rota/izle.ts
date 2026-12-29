@@ -70,7 +70,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Dal birleşene kadar kaydedilmez. Birleşeceği karta dokunun.', hedef: { secici: kartI(40) }, eylem: 'dokun', sonuc: [secildi(40)] },
           { metin: 'Akış ve dal sekmesini açın.', hedef: { dugme: 'Akış ve dal' }, eylem: 'dokun', sonuc: [{ secici: 'body', icerir: 'Bu adımda birleşen dallar' }] },
           { metin: 'Birleşen dalı işaretleyin: Dal A.', hedef: { secici: '.tc-rr1-dalsec label' }, eylem: 'dokun', sonuc: [{ secici: '[data-hk]', icerir: 'OP 50' }] },
-          { metin: 'Dal A birleşti ve kendiliğinden kaydedildi. Sıralı işte dala gerek yoktur.', hedef: { secici: '.tc-rr1-hatli' } },
+          { metin: 'Dal A birleşti ve kendiliğinden kaydedildi. Sıralı işte dala gerek yoktur.', hedef: { secici: kartI(50) } },
         ],
         son: [{ secici: '[data-hk]', icerir: 'OP 50' }],
       },
