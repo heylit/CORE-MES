@@ -12,7 +12,7 @@ import {
   uretimEmriOzeti,
   parcayiBirakanEmirler,
 } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, eksikGirdiEngeli, girdiSec, satirBasinaTek } from '../kurallar.ts';
+import { type AileHakki, binde, bindenMetin, eksikGirdiEngeli, girdiSec, satirBasinaTek } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { emirAilesi } from './kol-emri.ts';
@@ -48,18 +48,26 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
   const secilen = await eksikseKilitliSec(db, y, malzemeId, statuId, istenen, async () => {
     const h = await stokHakki(db, malzemeId, statuId, y.uretimEmriId, istenen);
     // Kararı verilen parça bu işindir; lotun öteki partilere ayrılmış kadarı onun hakkını düşürmez.
-    const kararin = y.parcaninAdimi === undefined ? 0n : donenler.reduce((t, x) => t + x.miktar, 0n);
-    const [hak, bizden] = [h.toplam, h.bizden].map((m) => (kararin > m ? kararin : m)) as [bigint, bigint];
+    const kararin = y.parcaninAdimi === undefined ? 0n : donenler.reduce((t, x) => t + x.miktar, 0n), hak = enCok(kararin, h.toplam);
+    const aileninki = async (): Promise<AileHakki | null> => {
+      if (statuId === null) return null;
+      const s = await aileSiniri(db, malzemeId, statuId, y.uretimEmriId);
+      if (kararin === 0n) return donenlerinHakki(db, y, malzemeId, statuId, s, donenler);
+      return s === null ? null : { ...s, serbest: enCok(s.serbest, kararin), toplam: enCok(s.toplam, kararin) };
+    };
     return ortuluyleTamamla(db, y, malzemeId, statuId, istenen, async () => {
-      const adaylar = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri });
+      const gorulen = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen, musteri: h.musteri });
+      // Kararı verilen parçanın satırı öteki partilere ayrılmış kadar eksik görünürse satırın tamamı yeniden okunur.
+      const adaylar = kararin === 0n ? gorulen : gorulen.filter((a) => a.konumId !== y.konumId || binde(a.serbest) >= donenler.filter((x) => donenMi(x, a)).reduce((t, x) => t + x.miktar, 0n));
       const donenden = donenler.length === 0 ? adaylar : donenAdaylar([...await lotsuzDonenler(db, y, malzemeId, statuId, adaylar, donenler), ...await usttenDonenler(db, y, malzemeId, statuId, adaylar, donenler, h.musteri)], y.konumId, donenler);
-      return satirBasinaTek(girdiSec(donenden, istenen, hak, statuId === null ? null : await donenlerinHakki(db, y, malzemeId, statuId, await aileSiniri(db, malzemeId, statuId, y.uretimEmriId), donenler), bizden));
+      return satirBasinaTek(girdiSec(donenden, istenen, hak, await aileninki(), enCok(kararin, h.bizden)));
     }, mirastan, donenler);
   }, varis);
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
   for (const a of secilen) donenlerdenDus(donenler, a, a.miktar);
   return secilen;
 }
+const enCok = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 const donenMi = (x: { partiId: number | null; kaliteDurumu: KaliteDurumu }, a: { partiId: number | null; kaliteDurumu: KaliteDurumu }): boolean => x.partiId === a.partiId && x.kaliteDurumu === a.kaliteDurumu;
 function donenlerdenDus(donenler: readonly DonenParca[], a: { partiId: number | null; kaliteDurumu: KaliteDurumu }, miktar: bigint): void {
   let kalan = miktar;
@@ -76,7 +84,10 @@ async function usttenDonenler(db: Db, y: UretimYazimi, malzemeId: number, statuI
   if (gorunmeyen.length === 0) return [];
   const ustler = (await emirAilesi(db, [y.uretimEmriId])).ustleri(y.uretimEmriId);
   const l = (await sorgular.kartPartiKaynaklari(db, malzemeId, statuId, y.konumId, gorunmeyen)).filter((k) => (k.partiEmriId === null ? y.parcaninAdimi !== undefined : ustler.includes(k.partiEmriId)) && !adaylar.some((a) => a.konumId === k.konumId && donenMi(k, a)));
-  return musteri === undefined ? l : await musteriyeGore(db, l, musteri);
+  if (musteri === undefined) return l;
+  // Kararı verilen parça zaten bu iştedir: lotu bugün başka müşterinin görünse de düşmez.
+  const goruldu = await musteriyeGore(db, l.map((satir) => ({ satir, partiId: satir.partiId, kendi: y.parcaninAdimi !== undefined })), musteri);
+  return goruldu.map(({ satir, musterinin }) => (musterinin === undefined ? satir : { ...satir, musterinin }));
 }
 // 5626: partinin istasyondaki sayılmamış eksisi, firmadan dönen kendi parçasının işlenmesini durdurmaz ve o parçayı kardeşinin saydırmaz: payı
 // firmadan çıkarken bulunmuştur. Eksi, önceki operasyonun sayımıyla kapanır.
