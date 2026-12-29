@@ -60,6 +60,7 @@ export {
   rezerveFisiAc,
   rezerveKaldir,
   rezerveListesi,
+  lotTasimasiniKilitle,
   rezerveyiAsmasin,
   sahipsizStatuluStoklar,
   statuTasi,
