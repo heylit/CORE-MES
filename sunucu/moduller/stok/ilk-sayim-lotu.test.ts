@@ -43,6 +43,11 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
   const ayrilan = async (x: Is): Promise<number> => (await t.sql<{ m: number }>('SELECT COALESCE(sum(miktar), 0)::float8 AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id IS NULL', [x.hm, x.u.is.id]))[0]!.m;
   const akista = async (x: Is): Promise<boolean> => (await t.sql('SELECT 1 FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1', [x.u.is.id])).length === 1;
   const ilkSay = async (x: Is, m = 3): Promise<void> => { await t.basla(x.u); await t.say(x.u, m); };
+  const hurdaSay = async (x: Is, adet: number): Promise<void> => {
+    const operator = await t.kisi('operator'), isEmriId = await t.isEmriNo(x.u.is.id, 10);
+    const neden = (await t.sql<{ id: number }>('SELECT min(id)::int AS id FROM hurda_nedeni WHERE aktif', []))[0]!.id;
+    await t.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => emirSayim(db, operator, x.u.is.id, { tur: 'hurda', adet, hurdaNedeniId: neden }, { isEmriId }))));
+  };
   const sonunaKadar = async (x: Is): Promise<void> => {
     const { id } = await tekKart(x);
     for (const op of [20, 30]) await t.kartlaSay(x.u, id, 6, op);
@@ -136,12 +141,22 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
     assert.deepEqual([(await kartlar(x)).length, (await kartlar(x))[0]], [3, bos]);
     assert.deepEqual(await durus(x), { 'ham lotsuz': -3, 'işlenmiş lotsuz': 3, 'sartli ham': 6 });
   });
+  test('araya giren şartlı malzeme bekleyen lotun adedini kapatmaz', async () => {
+    const x = await kur(), p = await alis(x.hm), sartli = await alis(x.hm, 1);
+    await t.o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'sartli' WHERE parti_id = $1", [sartli]);
+    await t.o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    await t.o().sahip.sorgu("UPDATE stok_hareketi SET hedef_kalite_durumu = 'sartli' WHERE parti_id = $1", [sartli]);
+    await t.o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    await ilkSay(x, 5);
+    await ver(x, p, 2);
+    await ver(x, sartli, 1, { kalite: 'sartli' });
+    await ver(x, p, 3);
+    assert.deepEqual((await kartlar(x)).map((k) => k.adet), [5, 1]);
+  });
   test('ilk giriş hurdaysa da lot doğar ve malzeme aynı lota gelir', async () => {
     const x = await kur(), p = await alis(x.hm);
     await t.basla(x.u);
-    const operator = await t.kisi('operator'), isEmriId = await t.isEmriNo(x.u.is.id, 10);
-    const neden = (await t.sql<{ id: number }>('SELECT min(id)::int AS id FROM hurda_nedeni WHERE aktif', []))[0]!.id;
-    await t.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => emirSayim(db, operator, x.u.is.id, { tur: 'hurda', adet: 1, hurdaNedeniId: neden }, { isEmriId }))));
+    await hurdaSay(x, 1);
     await t.say(x.u, 2);
     await ver(x, p, 6);
     assert.deepEqual([(await tekKart(x)).adet, await durus(x)], [6, { ham: 3, işlenmiş: 2 }]);
@@ -278,5 +293,129 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
     await t.adimaBasla(x.u.is, 10);
     await t.say(x.u, 3);
     assert.deepEqual(await kartlar(x), []);
+  });
+
+  const kapat = (c: { teslim: { id: number; surum: number } }, yol: 'iptal-et' | 'reddet'): Promise<unknown> =>
+    t.olur(t.istek('yonetici', 'POST', `/stok/teslimler/${String(c.teslim.id)}/${yol}`, { surum: c.teslim.surum, ...(yol === 'reddet' ? { neden: 'ORN' } : {}) }));
+  // İşin lotlarının işlenmemiş parçası: depoda ve istasyonda.
+  const lotunHami = async (x: Is): Promise<number[]> => (await t.sql<{ m: number }>(
+    `SELECT COALESCE((SELECT sum(b.miktar) FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.refakat_partisi_id IS NOT NULL AND b.malzeme_id = $1 AND b.statu_id IS NULL AND b.konum_id = k.id), 0)::float8 AS m
+       FROM unnest($2::int[]) WITH ORDINALITY AS k(id, sira) ORDER BY k.sira`, [x.hm, [t.yer.depo.konum, x.u.yer.konum]])).map((y) => y.m);
+  const adetler = async (x: Is): Promise<(number | null)[]> => (await kartlar(x)).map((k) => k.adet);
+  for (const yol of ['iptal-et', 'reddet'] as const) {
+    test(`teslim ${yol}: depoya dönen parça sonraki verişle taşınmaz, eksiyi de kapatmaz`, async () => {
+      const x = await kur(), a = await alis(x.hm, 3), b = await alis(x.hm, 4);
+      await ilkSay(x, 2);
+      await kapat(await t.olur(gonder(x, a, 3)), yol);
+      await ver(x, b, 1);
+      assert.deepEqual([await lotunHami(x), await durus(x), await adetler(x)], [[3, 0], { ham: 3, 'ham lotsuz': -1, 'işlenmiş lotsuz': 1, işlenmiş: 1 }, [3, 1]]);
+      const y = await kur(), c = await alis(y.hm, 1), d = await alis(y.hm, 4);
+      await ilkSay(y, 2);
+      await kapat(await t.olur(gonder(y, c, 1)), yol);
+      await ver(y, d, 4);
+      assert.deepEqual([await lotunHami(y), await adetler(y)], [[1, 2], [1, 4]]);
+    });
+  }
+  test('adedi yazılmış lota sonradan açılan eksi için malzeme eklenmez', async () => {
+    const x = await kur(), a = await alis(x.hm);
+    await ilkSay(x, 2);
+    await ver(x, a, 3);
+    await t.say(x.u, 3);
+    await ver(x, a, 3);
+    assert.deepEqual([await adetler(x), await durus(x)], [[3, 3], { ham: 1, işlenmiş: 5 }]);
+    const y = await kur(), b = await alis(y.hm);
+    await ilkSay(y, 1);
+    const c = await t.olur(gonder(y, b, 3));
+    await t.say(y.u, 4);
+    await al(c, 3);
+    await ver(y, b, 3);
+    assert.deepEqual([await adetler(y), await durus(y)], [[3, 3], { ham: 1, işlenmiş: 5 }]);
+  });
+  test('lot yoldayken gönderilen malzeme yeni numara alınca ilk kartın adedi de yazılır', async () => {
+    const x = await kur(), a = await alis(x.hm);
+    await ilkSay(x, 5);
+    const [bir, iki] = [await t.olur(gonder(x, a, 3)), await t.olur(gonder(x, a, 3))];
+    assert.deepEqual(await adetler(x), [3, 3]);
+    await al(bir, 3);
+    await al(iki, 3);
+    assert.deepEqual([await adetler(x), await durus(x)], [[3, 3], { ham: 1, işlenmiş: 5 }]);
+  });
+  test('eksi sayım azaltılarak kapanınca, azaltılmış sayımın malzemesi gelince ve iş bitince kart adedi yazılır', async () => {
+    const x = await kur(), a = await alis(x.hm);
+    await ilkSay(x);
+    await ver(x, a, 2);
+    assert.deepEqual(await adetler(x), [null]);
+    await t.say(x.u, -1);
+    assert.deepEqual([await adetler(x), await durus(x)], [[2], { işlenmiş: 2 }]);
+    const y = await kur(), b = await alis(y.hm);
+    await ilkSay(y, 5);
+    const c = await t.olur(gonder(y, b, 3));
+    await t.say(y.u, -2);
+    assert.deepEqual(await adetler(y), [null]);
+    await al(c, 3);
+    assert.deepEqual([await adetler(y), await durus(y)], [[3], { işlenmiş: 3 }]);
+    const z = await kur(), d = await alis(z.hm);
+    await ilkSay(z);
+    await ver(z, d, 2);
+    await t.tx((db) => emirBittiYansit(db, { uretimEmriId: z.u.is.id, kisiId: 1 }));
+    assert.deepEqual(await adetler(z), [2]);
+  });
+  test('adedi yazılmış lot yoldayken sayılan parça o lotundur; malzemesi bitmiş lota yeni sayım yazılmaz', async () => {
+    const sayimlar = async (x: Is): Promise<(number | null)[]> =>
+      (await t.sql<{ r: number | null }>('SELECT refakat_partisi_id::int AS r FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [x.u.is.id])).map((y) => y.r);
+    const x = await kur(), a = await alis(x.hm);
+    await ilkSay(x, 1);
+    const c = await t.olur(gonder(x, a, 3));
+    await t.say(x.u, 2);
+    const { id } = await tekKart(x);
+    assert.deepEqual(await sayimlar(x), [id, id]);
+    await al(c, 3);
+    for (const op of [20, 30]) await t.kartlaSay(x.u, id, 3, op);
+    const [urun] = await t.sql<{ p: number }>('SELECT parti_id::int AS p FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [x.u.mamul]);
+    await t.yolla(x.u.mamul, urun!.p, x.u.yer.konum, t.yer.depo.konum, 3, null);
+    await t.say(x.u, 1);
+    await t.say(x.u, 1);
+    assert.deepEqual([(await sayimlar(x)).slice(-2), await durus(x)], [[null, null], { 'ham lotsuz': -2, 'işlenmiş lotsuz': 2, ürün: 3 }]);
+  });
+  test('eksi hurda sayımı azaltılarak kapanınca da kart adedi yazılır', async () => {
+    const x = await kur(), a = await alis(x.hm);
+    await ilkSay(x, 2);
+    await hurdaSay(x, 1);
+    await ver(x, a, 2);
+    assert.deepEqual(await adetler(x), [null]);
+    await hurdaSay(x, -1);
+    assert.deepEqual(await adetler(x), [2]);
+  });
+  // Miktarın gerçeği lot akışına bağlı değildir: aynı dizi akış açıkken de kapalıyken de depoda ve istasyonda aynı stoğu bırakır.
+  test('rastgele say, geri say, ver, teslimi iptal et ya da reddet: yer yer stok akış kapalıyken çıkanla aynıdır', async () => {
+    const dizi = async (tohum: number, acik: boolean): Promise<string[]> => {
+      let z = tohum * 7919, sayilan = 0, verilen = 0;
+      const sec = (n: number): number => { z = (z * 48271) % 2147483647; return z % n; };
+      const x = await kur({ acik }), alislar = [await alis(x.hm, 30), await alis(x.hm, 30)], iz: string[] = [];
+      const say = async (n: number): Promise<void> => {
+        const acikKartlar = (await kartlar(x)).filter((k) => k.durum === 'acik');
+        for (const yaz of [() => t.say(x.u, n), ...acikKartlar.map((k) => () => t.kartlaSay(x.u, k.id, n))]) {
+          try { await yaz(); sayilan += n; return; } catch { /* birden çok lot varsa sayım kart ister: sıradaki kart denenir */ }
+        }
+        iz.push('sayılamadı');
+      };
+      await t.basla(x.u);
+      for (let i = 0; i < 8; i += 1) {
+        const o = i === 0 ? 0 : sec(6), n = 1 + sec(3);
+        if ((o === 0 || o === 5) && sayilan + n <= 6) await say(n);
+        else if (o === 1 && sayilan >= n) await say(-n);
+        else if ((o === 2 || o === 3) && verilen + n <= 6) {
+          const c = await t.olur(gonder(x, alislar[sec(2)]!, n));
+          if (o === 2) { await al(c, n); verilen += n; } else await kapat(c, sec(2) === 0 ? 'reddet' : 'iptal-et');
+        } else continue;
+        await t.defter();
+        const stok = await t.sql<{ s: string }>(
+          `SELECT concat(statu_id IS NULL, ' ', konum_id = $2, ' ', kalite_durumu, ' ', sum(miktar)::float8) AS s FROM stok_bakiye WHERE malzeme_id = $1
+            GROUP BY statu_id IS NULL, konum_id = $2, kalite_durumu HAVING sum(miktar) <> 0 ORDER BY 1`, [x.hm, x.u.yer.konum]);
+        iz.push(`${String(o)}:${String(n)} ${stok.map((y) => y.s).join(' | ')} ayrılan ${String(await ayrilan(x))}`);
+      }
+      return iz;
+    };
+    for (let tohum = 1; tohum <= 12; tohum += 1) assert.deepEqual(await dizi(tohum, true), await dizi(tohum, false), `tohum ${String(tohum)}`);
   });
 });

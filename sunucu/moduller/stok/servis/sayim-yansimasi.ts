@@ -21,7 +21,7 @@ import {
   sayimArtisPlani,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { kapananLotStogunuTasi } from './uretim-lotu.ts';
+import { eksiKapandiysaAdetYaz, kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import { azalaninHurdasiniDus } from './donen-hurda.ts';
@@ -199,6 +199,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId);
       });
       await artanPayiGecir(db, g);
+      await eksiKapandiysaAdetYaz(db, g.uretimEmriId);
     });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, serbestGiren(y.girisler!));
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);

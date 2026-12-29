@@ -61,6 +61,7 @@ import {
 } from '../kurallar.ts';
 import {
   type BolunenLot,
+  eksiKapandiysaAdetYaz,
   hammaddeLotuKarti,
   hazirlikIstekleriniKapat,
   hazirlikIstekleriniKilitle,
@@ -622,7 +623,10 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   const kapanabilir = t.partiId === null ? t.statuId !== null : binde(miktar) < binde(t.miktar);
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   await yoldaykenSayilanBekleyeniKapat(db, kisiId, t, binde(miktar));
-  if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+  if (t.uretimEmriId !== null) {
+    await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+    await eksiKapandiysaAdetYaz(db, t.uretimEmriId);
+  }
   await lotunPaylariniAyir(db, kisiId, [t.partiId]);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
