@@ -32,7 +32,9 @@ test('5588: reddedilen siparişsiz alım düğmeyle siparişine bağlanır, say�
   await ac('/stok/mal-kabul?sevkKalemi=32');
   await expect(page.getByRole('group', { name: /^Kalem \d+$/ })).toHaveCount(1, { timeout: 15_000 });
   await page.getByLabel(/Sayılan miktar/).fill('47');
-  await page.getByRole('button', { name: 'Kabul et' }).click();
+  // Arkadaki iş listesinin satırlarında da aynı adlı düğme olabilir.
+  const kabulEt = page.getByLabel('Mal kabul', { exact: true }).getByRole('button', { name: 'Kabul et' });
+  await kabulEt.click();
   const dugme = page.getByRole('button', { name: 'Sipariş satırlarını doldur' });
   await expect(dugme).toBeInViewport({ ratio: 1 });
   await expect(dugme).toBeFocused();
@@ -42,6 +44,6 @@ test('5588: reddedilen siparişsiz alım düğmeyle siparişine bağlanır, say�
   await expect(dugme).toHaveCount(0);
   await expect(page.getByLabel(/Sayılan miktar/)).toBeFocused();
   await expect(page.getByLabel(/Sayılan miktar/)).toHaveValue('47');
-  await page.getByRole('button', { name: 'Kabul et' }).click();
+  await kabulEt.click();
   await expect.poll(() => miktarlar).toEqual(['47', '47']);
 });
