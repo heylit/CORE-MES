@@ -17,7 +17,7 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
 import { useGenis } from '../genis.ts';
-import { gizliCoz, gizliDegistir, miktarlariYerlestir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
+import { gizliCoz, gizliDegistir, sutunlariYerlestir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { StokMiktari, StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
@@ -285,7 +285,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
   useEffect(() => {
-    const sira = miktarlariYerlestir(duzen.sira);
+    const sira = sutunlariYerlestir(duzen.sira);
     if (sira !== duzen.sira) duzenYaz({ ...duzen, sira });
   }, [duzen, duzenYaz]);
 

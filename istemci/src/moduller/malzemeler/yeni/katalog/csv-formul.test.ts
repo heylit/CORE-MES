@@ -21,6 +21,15 @@ describe('katalog dışa aktarma', () => {
     expect(satir).not.toMatch(/(^|;)=/);
   });
 
+  test('yerlilik kendi sütununda sayıdır; sıfır yazılır, yazılmamış boş kalır', () => {
+    const b = baglam();
+    const kart = (yerlilik?: number) => ({ ...newDraft(b), tur: 'mamul', g: { ad: 'ORN', yerlilik } }) as never;
+    const [bas, ...l] = katalogCsvMetni([kart(62.5), kart(0), kart()], b).split('\r\n').map((s) => s.split(';'));
+    const yer = bas!.indexOf('Yerlilik (%)');
+    expect(l.map((s) => s[yer])).toEqual(['62,5', '0', '']);
+    expect(l.map((s) => s.length)).toEqual([bas!.length, bas!.length, bas!.length]);
+  });
+
   test('birleşme listesinin tarihi tesis günüdür (gece yarısından sonra UTC gününe kaymaz)', () => {
     const m = cekirdek(baglam());
     const t = Date.parse('2026-10-28T22:30:00Z');
