@@ -7,7 +7,7 @@ import {
   emrinBirlesmisKollari,
   uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import type { DonenHaller, UrunGirisi } from '../gecen-karar-kurallar.ts';
+import type { DonenHaller, GirdiKusuru, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
@@ -161,6 +161,8 @@ export interface UretimYazimi {
   uyarilar?: Set<string>;
   // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
   lotsuzDusen?: Set<number>;
+  // 5487: sayılanın, parçası stokta görünmeyen önceki adımlarda bekleyen ve reddedilmiş adedi (bas-operasyon.ts).
+  ondenGelen?: GirdiKusuru | null;
   // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
   girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.

@@ -20,6 +20,7 @@ import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 import { buradakiArtanNotu } from './artan-kapisi.ts';
 import { aileSiniri, emrinDuranEksisi, emrinSatirPayi, emrinStatuPayi } from './rezerv-emri.ts';
 import { hesapKapsaminda } from './adim-okumasi.ts';
+import type { ParcaHali } from './isin-payi.ts';
 import { adimGirdiPayi, adimStatusu } from './adim-plani.ts';
 import { type MirasKabulu, adimHedefi, adimSayilanlari, kabulYok } from './miras.ts';
 import { emrinHakki, kullanilabilirStatu, rezerveDegistir } from './rezerve.ts';
@@ -38,7 +39,7 @@ import {
 } from './uretim-hazirligi.ts';
 import { type DonenParca, STOK_AZALDI, type UretimYazimi, kartOnce } from './yazim-tipleri.ts';
 
-export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, tasinan = false, mirastan: MirasKabulu = kabulYok): Promise<SecilenGirdi[]> {
+export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, tasinan = false, mirastan: MirasKabulu = kabulYok, varis: readonly ParcaHali[] = []): Promise<SecilenGirdi[]> {
   const donenler = y.donenler?.filter((x) => x.malzemeId === malzemeId && x.statuId === statuId) ?? [];
   const secilen = await eksikseKilitliSec(db, y, malzemeId, statuId, istenen, async () => {
     const hak = await kullanilabilirStatu(db, malzemeId, statuId, y.uretimEmriId, istenen);
@@ -46,7 +47,7 @@ export async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: nu
       const adaylar = await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { tekIs: hak < istenen });
       return satirBasinaTek(girdiSec(donenler.length === 0 ? adaylar : donenAdaylar(adaylar, y.konumId, donenler), istenen, hak, statuId === null ? null : await aileSiniri(db, malzemeId, statuId, y.uretimEmriId)));
     }, mirastan, donenler);
-  });
+  }, varis);
   // İki dalın parçası aynı kart ve hâldeyse ikinci dalın sarfı kalanı alır.
   for (const a of secilen) donenlerdenDus(donenler, a, a.miktar);
   return secilen;
@@ -73,13 +74,16 @@ function donenAdaylar(adaylar: readonly DusumAdayi[], konumId: number, donenler:
 }
 // 5059: paylar birkaç okumadan bulunur; aynı satırdan sayan başka iş araya girerse eksik görünen pay gerçekte durur ve haksız eksi yazılırdı.
 // Eksik kalan seçim, istasyonun satırları kilitlenip yeniden yapılır. Yer kilidi bakiyeden önce alınır (eksinin kapanışıyla aynı sıra).
-export async function eksikseKilitliSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>): Promise<SecilenGirdi[]> {
+// varis: önceki adımın parçasının varacağı hâl. Onun eksiği başka yerde duran ya da lotsuz satırdan da tamamlanır; parçanın iki hâldeki bütün satırları,
+// kararın tuttuğu gibi tek kimlik sırasıyla baştan kilitlenir (5487).
+export async function eksikseKilitliSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, sec: () => Promise<SecilenGirdi[]>, varis: readonly ParcaHali[] = []): Promise<SecilenGirdi[]> {
   const secilen = await sec();
   if (secilen.reduce((t, a) => t + a.miktar, 0n) >= istenen) return secilen;
   const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, false, [])).filter((x) => x.konumId === y.konumId);
-  if (satirlar.length === 0) return secilen;
+  if (satirlar.length === 0 && varis.length === 0) return secilen;
   await eksiYerleriniKilitle(db, malzemeId, [{ konumId: y.konumId, statuId }]);
-  await siraliKilitle(db, ...satirlar.map((x) => ({ malzemeId, konumId: x.konumId, partiId: x.partiId, statuId, kaliteDurumu: x.kaliteDurumu })));
+  if (varis.length > 0) await sorgular.parcaSatirlariniKilitle(db, [{ malzemeId, statuId }, ...varis], null);
+  else await siraliKilitle(db, ...satirlar.map((x) => ({ malzemeId, konumId: x.konumId, partiId: x.partiId, statuId, kaliteDurumu: x.kaliteDurumu })));
   return sec();
 }
 async function gorunmeyenPay(db: Db, y: UretimYazimi, yer: { malzemeId: number; konumId: number; statuId: number | null }, emirler: readonly number[], gorunen: bigint, eksik: bigint, mirastan: MirasKabulu = kabulYok): Promise<bigint> {

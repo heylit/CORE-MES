@@ -1,0 +1,75 @@
+// 5487: malzemesiz ilk operasyonun kararını ham maddeye bölen saf kurallar. Miktarlar binde.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { birakilanOnce, type HamSatiri, kararaAyir, kusurunHammaddesi } from './bas-operasyon-kurallar.ts';
+import { oncesiStoksuz, parcasiYok } from './kurallar.ts';
+
+const s = (partiId: number, miktar: number, kaliteDurumu: HamSatiri['kaliteDurumu'] = 'serbest', konumId = 1): HamSatiri => ({ konumId, partiId, kaliteDurumu, miktar: BigInt(miktar) });
+const kisa = (l: readonly (HamSatiri & { karar?: unknown })[]): unknown[] => l.map((x) => [x.partiId, x.kaliteDurumu, Number(x.miktar), ...(x.karar === undefined ? [] : [x.karar])]);
+
+describe('5487 adımın parçası stokta nerede başlar', () => {
+  // [önceki adımlar, onlarda parça var mı, adımın girdisi var mı, öncül (dallı)] -> [parçası yok, öncesi stoksuz]
+  const DURUMLAR: [string, number[], boolean[], boolean, number[] | null, boolean, boolean][] = [
+    ['ilk adım, malzemesi var', [], [], true, null, false, false],
+    ['ilk adım, malzemesi yok', [], [], false, null, true, false],
+    ['ikinci malzemesiz adım', [10], [false], false, null, true, true],
+    ['malzemenin yazılı olduğu ikinci adım', [10], [false], true, null, false, true],
+    ['parça önceki adımdan gelir', [10], [true], false, null, false, false],
+    ['malzemesiz adımın arkasında parça gelir', [10, 20], [false, true], false, null, false, false],
+    ['dallı rotada karar öncüllerdendir', [10], [false], false, [10], false, false],
+  ];
+  for (const [ad, oncekiOpNolari, oncekiParcali, girdili, onculOpNolari, yok, stoksuz] of DURUMLAR) test(ad, () => {
+    const b = { oncekiOpNolari, oncekiParcali, girdiler: girdili ? ['ham'] : [], onculOpNolari };
+    assert.deepEqual([parcasiYok(b), oncesiStoksuz(b)], [yok, stoksuz]);
+  });
+});
+
+describe('5487 kararı ham maddeye bölen kurallar', () => {
+  test('kusurlu parçanın ham maddesi yukarı yuvarlanır; hepsiyse hepsidir, hiçbir zaman miktarı aşmaz', () => {
+    const pay = (bekleyen: bigint, red: bigint, adet: bigint, miktar: bigint) => { const p = kusurunHammaddesi({ bekleyen, red }, adet, miktar); return [p.bekleyen, p.red]; };
+    assert.deepEqual(pay(4000n, 0n, 20_000n, 20_000n), [4000n, 0n]);
+    // Parça başına 0,333 kg; 20 parça 6,660 kg.
+    assert.deepEqual(pay(4000n, 1000n, 20_000n, 6660n), [1332n, 333n]);
+    assert.deepEqual(pay(1000n, 0n, 3000n, 1000n), [334n, 0n]);
+    assert.deepEqual(pay(3000n, 0n, 3000n, 1000n), [1000n, 0n]);
+    assert.deepEqual(pay(5000n, 0n, 3000n, 1000n), [1000n, 0n]);
+    assert.deepEqual([pay(0n, 0n, 3000n, 1000n), pay(1000n, 0n, 0n, 1000n)], [[0n, 0n], [0n, 0n]]);
+  });
+
+  test('sayımı geri alınan parçadan kalan kırmızı ham madde önce alınır; yerine en son seçilen sağlam satır düşer', () => {
+    const secilen = [s(1, 10_000), s(2, 10_000)];
+    const { satirlar, alinan } = birakilanOnce(secilen, [s(1, 4000, 'red')], 4000n);
+    assert.deepEqual([kisa(satirlar), alinan], [[[1, 'serbest', 10_000], [2, 'serbest', 6000], [1, 'red', 4000]], 4000n]);
+    // Seçilen satırlar değişmez.
+    assert.equal(secilen[1]!.miktar, 10_000n);
+  });
+  test('kalan kırmızı istenenden çoksa istenen kadar, seçilenden çoksa seçilen kadar alınır', () => {
+    assert.deepEqual([kisa(birakilanOnce([s(1, 10_000)], [s(1, 9000, 'red')], 4000n).satirlar)], [[[1, 'serbest', 6000], [1, 'red', 4000]]]);
+    const hepsi = birakilanOnce([s(1, 3000)], [s(1, 9000, 'red')], 4000n);
+    assert.deepEqual([kisa(hepsi.satirlar), hepsi.alinan], [[[1, 'red', 3000]], 3000n]);
+  });
+  test('kırmızı satır zaten seçilmişse bir daha eklenmez; başka lotun ya da yerin kırmızısı eklenir', () => {
+    const var_ = birakilanOnce([s(1, 6000), s(1, 4000, 'red')], [s(1, 4000, 'red')], 4000n);
+    assert.deepEqual([kisa(var_.satirlar), var_.alinan], [[[1, 'serbest', 6000], [1, 'red', 4000]], 4000n]);
+    const kismen = birakilanOnce([s(1, 8000), s(1, 1000, 'red')], [s(1, 4000, 'red')], 4000n);
+    assert.deepEqual([kisa(kismen.satirlar), kismen.alinan], [[[1, 'serbest', 5000], [1, 'red', 1000], [1, 'red', 3000]], 4000n]);
+    const fazla = birakilanOnce([s(1, 8000), s(1, 1000, 'red')], [s(1, 3000, 'red')], 5000n);
+    assert.deepEqual([kisa(fazla.satirlar), fazla.alinan], [[[1, 'serbest', 6000], [1, 'red', 1000], [1, 'red', 2000]], 3000n], 'satırda duran kadar');
+    const baska = birakilanOnce([s(1, 6000), s(1, 4000, 'red')], [s(2, 2000, 'red')], 4000n);
+    assert.deepEqual([kisa(baska.satirlar), baska.alinan], [[[1, 'serbest', 4000], [1, 'red', 4000], [2, 'red', 2000]], 2000n]);
+  });
+  test('teslim alınmadan kullanılanın örtülü payı satırdan çok kalmaz', () => {
+    const { satirlar } = birakilanOnce([{ ...s(1, 10_000), ortulu: 9000n }], [s(1, 4000, 'red')], 4000n);
+    assert.deepEqual(satirlar.map((x) => x.ortulu), [6000n, undefined]);
+  });
+
+  test('en iyi satırdan başlayarak önce reddedilen, sonra bekleyen ayrılır; pay satırlar boyunca bir kez dağıtılır', () => {
+    const ayir = kararaAyir({ red: 3000n, bekleyen: 4000n });
+    assert.deepEqual(kisa(ayir(s(1, 5000))), [[1, 'serbest', 3000, 'red'], [1, 'serbest', 2000, 'karar_bekliyor']]);
+    assert.deepEqual(kisa(ayir(s(2, 5000, 'sartli'))), [[2, 'sartli', 3000, null], [2, 'sartli', 2000, 'karar_bekliyor']]);
+    assert.deepEqual(kisa(ayir(s(3, 5000))), [[3, 'serbest', 5000, null]]);
+  });
+  test('pay yoksa satır bölünmez', () => {
+    assert.deepEqual(kisa(kararaAyir({ red: 0n, bekleyen: 0n })(s(1, 5000))), [[1, 'serbest', 5000, null]]);
+  });
+});

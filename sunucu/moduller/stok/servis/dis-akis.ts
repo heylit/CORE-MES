@@ -106,6 +106,7 @@ import {
   karantinaYokIletisi,
   kayipMiktari,
   parcaOncekileri,
+  parcasiYok,
   planPayi,
   sevkAciklamasi,
   sevkAdediBinde,
@@ -205,6 +206,7 @@ export type NumuneTeslimSonucu = { teslim: { id: number; no: string } } | { atla
 const NUMUNE_KUTUSU = 'Kalite numune';
 // miktari: adedin stoktaki karşılığı.
 export interface AdimParcasi { malzemeId: number; statuId: number | null; miktari: (adet: bigint) => bigint }
+// Baştaki malzemesiz operasyonun parçası stokta yoktur, null döner.
 export async function adimParcasiBirimi(db: Db, uretimEmriId: number, isEmriId: number | null): Promise<AdimParcasi | null> {
   const adediKadar = (adet: bigint): bigint => adet;
   const emir = await uretimEmriOzeti(db, uretimEmriId);
@@ -224,7 +226,7 @@ export async function adimParcasiBirimi(db: Db, uretimEmriId: number, isEmriId: 
   if (bilgi.sonAdim) return { malzemeId: malzemeNo, statuId: tasinan === null ? statuId : null, miktari: adediKadar };
   const ara = await cikti(bilgi.opNo);
   if (ara !== null) return { malzemeId: ara, statuId: null, miktari: adediKadar };
-  if (tasinan === null || !stoklanirMi((await malzemeOzeti(db, tasinan.malzemeNo))?.tur ?? '')) return null;
+  if (tasinan === null || parcasiYok(bilgi) || !stoklanirMi((await malzemeOzeti(db, tasinan.malzemeNo))?.tur ?? '')) return null;
   return { malzemeId: tasinan.malzemeNo, statuId, miktari: (adet) => adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
 }
 export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number | null, adet: bigint): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {

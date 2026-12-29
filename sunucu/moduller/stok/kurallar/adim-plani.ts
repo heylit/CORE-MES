@@ -250,6 +250,12 @@ export function onuMalzemesiz(b: ParcaYeri): boolean {
   const onculler = dalliOnculler(b.emirAdimlari).get(b.opNo) ?? [];
   return onculler.length === 1 && !parcaliAdim(b.emirAdimlari, onculler[0]!) && tasimaKaynagi(b.emirAdimlari, b.opNo)?.tur === 'ilk';
 }
+// 5487: parçası henüz stokta olmayan adım: malzemesi yok, parçayı getiren önceki adım da yok (çıktı kartı ayrıca sorulur).
+export const parcasiYok = (b: Parameters<typeof parcaOncekileri>[0] & { girdiler: readonly unknown[]; onculOpNolari: readonly number[] | null }): boolean =>
+  b.onculOpNolari === null && b.girdiler.length === 0 && parcaOncekileri(b).length === 0;
+// Parçanın stokta başladığı adım, önünde malzemesiz adım varken: onların kararı parçaya ilk burada işler.
+export const oncesiStoksuz = (b: Parameters<typeof parcaOncekileri>[0] & { onculOpNolari: readonly number[] | null }): boolean =>
+  b.onculOpNolari === null && b.oncekiOpNolari.length > 0 && parcaOncekileri(b).length === 0;
 // Sayım farkının stoğa planı. Adım taşınan malzemeyi (statü kuralı: ilk adımın ilk girdisi; çıktılı adımdan sonra o adımın çıktısı)
 // üç biçimde işler: ara adımda aynı malzeme kalır, önceki statüden adımın statüsüne çevrilir; çıktılı adımda (adım çıktısı dolu) taşınan
 // düşülür, çıktı kartı girer; son adımda taşınan düşülür, emrin ürünü (ya da adımın çıktısı) girer. Adımın öteki girdileri üretime
