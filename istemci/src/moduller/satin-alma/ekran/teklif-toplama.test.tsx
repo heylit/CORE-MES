@@ -402,10 +402,10 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     kur(talep());
     sayfa();
     fireEvent.click(gir(adSor('ORN Serbest Atölye')));
-    const p = await screen.findByRole('dialog', { name: /ORN Serbest Atölye: yeni teklif/ });
+    const p = await screen.findByRole('dialog', { name: /^Teklif gir ORN Serbest Atölye/ });
     doldur(p, 'ORN-K1: birim fiyat', '7');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
-    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: /yeni teklif/ })).toBeNull(); });
+    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: /^Teklif gir/ })).toBeNull(); });
     const q = S.requests.t1!.quotes.find((x) => x.supplierName === 'ORN Serbest Atölye')!;
     expect([yaz.mock.calls.length, q.supplierId, q.prices]).toEqual([1, '', { k1: 7 }]);
     expect(within(tablo()).getByText(/Kayıtlı değil/)).toBeTruthy();
@@ -421,7 +421,7 @@ describe('kayıtlı olmayan tedarikçi (4532)', () => {
     expect(gir(p).disabled).toBe(true);
     doldur(p, /Tedarikçi adı/, 'ORN Geçici');
     fireEvent.click(gir(p));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: /ORN Geçici: yeni teklif/ })).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /^Teklif gir ORN Geçici/ })).getByRole('button', { name: 'Vazgeç' }));
     islem('ORN Geçici', 'Tedarikçiyi kaldır');
     expect(sutunlari()).toEqual(['ORN Bir işlemleri', 'ORN İki işlemleri']);
     expect(yaz).not.toHaveBeenCalled();

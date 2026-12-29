@@ -124,14 +124,14 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
     await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
     const yeni = page.getByRole('dialog'), fiyatlar = yeni.getByRole('region', { name: 'Birim fiyatlar' }).getByRole('textbox', { name: /birim fiyat$/ });
     await fiyatlar.last().click();
-    await yeni.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await yeni.getByRole('button', { name: /^Kaydet/ }).click();
     await expect(yeni.getByText('Kaydedilecek fiyat yok.')).toBeInViewport({ ratio: 1 });
     await fiyatlar.last().fill('12x');
-    await yeni.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await yeni.getByRole('button', { name: /^Kaydet/ }).click();
     await expect(fiyatlar.last()).toBeFocused();
     await fiyatlar.last().fill('12');
     s.ret = 'surum';
-    await yeni.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await yeni.getByRole('button', { name: /^Kaydet/ }).click();
     await expect(yeni.getByText('Teklif kaydedilemedi.', { exact: false })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     s.ret = null;

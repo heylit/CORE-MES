@@ -65,7 +65,7 @@ describe('3404: PDF tekliften koşullar penceresine', () => {
     expect(p.textContent).toContain('PDF’ten okunan değerler');
     expect(alan(p, 'Nakliye fiyata dahil')!.checked).toBe(false);
     expect(alan(p, 'Nakliye (EUR)')!.value).toMatch(/^45/);
-    expect(alan(p, 'Para birimi')!.value).toBe('EUR');
+    expect(p.querySelector('input[type=radio]:checked')!.parentElement!.textContent).toBe('€ EUR');
     expect([alan(p, 'Termin (gün)')!.value, alan(p, 'Vade (gün)')!.value, alan(p, 'ORN kalem 2')!.value]).toEqual(['28', '60', '']);
     expect(istekler.slice(once).filter((y) => !y.startsWith('GET'))).toEqual([]);
     bas(dugmesi(p, 'Kaydet')!);
