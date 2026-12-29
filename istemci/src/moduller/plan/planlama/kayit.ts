@@ -51,6 +51,8 @@ export interface YaziciGecmisi {
   readonly komut: { ne: string; t: number; once: PlanlamaCalismasi } | null;
   // Önceki yazıcının son veri sürümü: yeniden okunan çalışma bundan (ve komutun artışından) ileriyse veri dışarıdan değişmiştir.
   readonly dataVer: number;
+  // Son adım sunucu komutudur ve devamı (kendiliğinden uygulanan plan) henüz gelmedi: yeniden okunsa da devam aynı adıma girer.
+  readonly devamBekler?: boolean;
 }
 
 export interface DegisiklikSecenegi {
@@ -163,11 +165,12 @@ export class CalismaYazici implements CalismaKomutu {
       for (const g of gecmis.geri) this.#geri.koy(g);
       for (const g of gecmis.ileri) this.#ileri.koy(g);
       const komutAdimi = gecmis.komut ? this.#komutAdimi(gecmis.komut) : false;
+      if (!komutAdimi && gecmis.devamBekler === true) this.#sonKomutAdimi = this.#geri.liste().at(-1) ?? null;
       if (ayar.calisma.dataVer > gecmis.dataVer + (komutAdimi ? 1 : 0)) this.#eskit(komutAdimi ? 1 : 0);
     }
   }
 
-  gecmis = (): YaziciGecmisi => ({ geri: [...this.#geri.liste()], ileri: [...this.#ileri.liste()], komut: this.#komut, dataVer: this.#calisma.dataVer });
+  gecmis = (): YaziciGecmisi => ({ geri: [...this.#geri.liste()], ileri: [...this.#ileri.liste()], komut: this.#komut, dataVer: this.#calisma.dataVer, devamBekler: this.#sonKomutAdimi !== null && this.#sonKomutAdimi === this.#geri.liste().at(-1) });
   // Dışarıdan veri geldi: o ana kadarki adımların kopyası eskidir (son `haric` adım bu veriyle alındı).
   #eskit(haric = 0): void {
     const l = this.#geri.liste();
