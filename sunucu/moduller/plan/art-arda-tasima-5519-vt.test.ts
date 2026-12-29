@@ -128,4 +128,24 @@ describe('plan (gerçek PostgreSQL): art arda taslak taşıması (5519)', () => 
     assert.match(b.body, /Taslak çok büyüdü; bir kısmını uygulayıp yeniden deneyin\./); temiz(b.body, 'hata'); assert.ok(b.body.length < 500);
     await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
   });
+
+  test('K6a: son dizme geri alındıktan sonra yazılan taşımanın ve dizmenin işareti saklanır, sonraki yazmada silinmez', async () => {
+    const { mk, isler } = await hazirla('TC', 4);
+    const isaretler = async (): Promise<boolean[]> => (await durum().ortam!.sahip.sorgu<{ d: boolean }>("SELECT x ? 'dizilmemis' AS d FROM plan_taslagi t, jsonb_array_elements(t.komutlar) WITH ORDINALITY AS e(x, sira) ORDER BY sira")).map((s) => s.d);
+    const yaz = async (isId: string, baslangic: number): Promise<TaslakCevabi> => tamam<TaslakCevabi>(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: await surumu(), komut: { tur: 'tasi', isId, tezgah: mk, baslangic } });
+    await tasiVeDiz(isler[0]!, mk, 48 + 9);
+    await tasiVeDiz(isler[1]!, mk, 72 + 10);
+    await tamam(c.planlama, 'POST', `${TASLAK}/geri-al`, { taslakSurumu: await surumu() });
+    assert.deepEqual(await isaretler(), [false, false, false]);
+    const oz = await onizle(c.planlama, isler[2]!, mk, 96 + 9);
+    const y = await yaz(isler[2]!, 96 + 9);
+    assert.deepEqual(await isaretler(), [false, false, false, true]);
+    const kilit = (t: TaslakCevabi, k: string) => (t.calisma as unknown as { locks: Record<string, { S: number }> }).locks[k]!.S;
+    yakin(kilit(y, isler[2]!), oz.isler.find((i) => i.isId === isler[2])!.S, 'önizleme = kilit');
+    const d = await tasiVeDiz(isler[3]!, mk, 120 + 9);
+    assert.deepEqual(await isaretler(), [false, false, false, true, true, true]);
+    assert.ok(d.taslak!.satirlar.every((s) => s.hata === null));
+    for (const [i, S] of [48 + 9, 72 + 10, 96 + 9, 120 + 9].entries()) yakin(ops(d)[isler[i]!]!.S, S, `iş ${String(i)}`);
+    await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
+  });
 });
