@@ -318,6 +318,21 @@ describe('Projeler', () => {
       expect([deger(/^Ad/), deger(/^Bitiş/)]).toEqual(['ORN kendi adım', '2027-01-01']);
     });
 
+    it('seçilen müşteri, siparişe basıp kaldırınca durur; Enter boş müşteride durur, dolusunu geçer', async () => {
+      const { pencere, bas } = await kur();
+      fireEvent.click(within(pencere).getByRole('radio', { name: /^Müşteri/ }));
+      const musteri = () => within(pencere).getByRole('button', { name: 'Müşteri' });
+      fireEvent.keyDown(within(pencere).getByRole('radio', { name: /^Müşteri/ }), { key: 'Enter' });
+      expect(document.activeElement).toBe(musteri());
+      await aramaliSec(pencere, 'Müşteri', /Başka Müşteri/);
+      expect(musteri().textContent).toContain('Başka Müşteri');
+      fireEvent.keyDown(musteri(), { key: 'Enter' });
+      expect(document.activeElement).toBe(within(pencere).getByLabelText(/^Ad/));
+      bas(/^SIP-2026-0021/);
+      bas(/^SIP-2026-0021/);
+      expect(musteri().textContent).toContain('Başka Müşteri');
+    });
+
     it('yalnız düğmeyle dolan form da kapatırken sorar', async () => {
       const { pencere, bas } = await kur();
       bas(/^SIP-2026-0021/);

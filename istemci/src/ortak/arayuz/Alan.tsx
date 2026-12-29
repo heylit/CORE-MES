@@ -13,6 +13,8 @@ export interface AlanBaglantisi {
   id: string;
   'aria-describedby': string | undefined;
   'aria-invalid': true | undefined;
+  // Düğme olan alan: Enter boşken onda durur, doluyken geçer (form-tuslari).
+  'data-durak'?: 'bos' | 'dolu';
 }
 
 // Etiket, ipucu ve hata tek yerde bağlanır: ekran okuyucu hatayı alanla birlikte okur.

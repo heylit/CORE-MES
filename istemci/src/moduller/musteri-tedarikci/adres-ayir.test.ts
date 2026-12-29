@@ -12,6 +12,10 @@ describe('adresiAyir (5502 T12)', () => {
     ['posta kodu en sonda', 'Örnek Mah. No: 5 Nilüfer/Bursa 16120', ['Örnek Mah. No: 5', 'Nilüfer', 'Bursa', '16120']],
     ['posta kodu yok', 'Örnek Mah. No: 5 Nilüfer/Bursa', ['Örnek Mah. No: 5', 'Nilüfer', 'Bursa', '']],
     ['çok sözcüklü ilçe, posta kodundan sonra', 'Örnek Cad. 1 16500 Mustafa Kemal Paşa/Bursa', ['Örnek Cad. 1', 'Mustafa Kemal Paşa', 'Bursa', '16500']],
+    ['ada numarası beş hane, posta kodu ayrıca yazılı', 'Örnek OSB Ada 12345 Parsel 7 16120 Nilüfer/Bursa', ['Örnek OSB Ada 12345 Parsel 7', 'Nilüfer', 'Bursa', '16120']],
+    ['sonda telefon', 'Örnek Mah. No: 5 16120 Nilüfer/Bursa Tel: 0224 000 00 00', ['Örnek Mah. No: 5 Tel: 0224 000 00 00', 'Nilüfer', 'Bursa', '16120']],
+    ['sonda telefon ve faks', 'Örnek Mah. No: 5 16120 Nilüfer/Bursa Tel: 0224 000 00 00 Faks: (0224) 000 00 01', ['Örnek Mah. No: 5 Tel: 0224 000 00 00 Faks: (0224) 000 00 01', 'Nilüfer', 'Bursa', '16120']],
+    ['sonda ülke kodu', 'Örnek Mah. No: 5 16120 Nilüfer/Bursa TR', ['Örnek Mah. No: 5', 'Nilüfer', 'Bursa', '16120']],
   ])('%s', (_, metin, beklenen) => { expect(parca(metin)).toEqual(beklenen); });
 
   it.each([
@@ -19,6 +23,9 @@ describe('adresiAyir (5502 T12)', () => {
     ['çok sözcüklü ilçenin başı belirsizse adreste kalır', 'Örnek Yolu Mustafa Kemal Paşa/Bursa', ['Örnek Yolu Mustafa Kemal Paşa', '', 'Bursa', '']],
     ['bina numarası posta kodu değildir', 'Örnek Cad. No:12345 Nilüfer/Bursa', ['Örnek Cad. No:12345', 'Nilüfer', 'Bursa', '']],
     ['beş haneli sokak posta kodu değildir', '10023 Sok. No: 5 Çiğli/İzmir', ['10023 Sok. No: 5', 'Çiğli', 'İzmir', '']],
+    ['ada numarası posta kodu değildir', 'Örnek OSB Ada 12345 Parsel 7 Nilüfer/Bursa', ['Örnek OSB Ada 12345 Parsel 7', 'Nilüfer', 'Bursa', '']],
+    ['ilin plakasıyla başlayan ada numarası da posta kodu değildir', 'Örnek OSB Ada 16345 Parsel 7 Nilüfer/Bursa', ['Örnek OSB Ada 16345 Parsel 7', 'Nilüfer', 'Bursa', '']],
+    ['ilin plakasıyla başlamayan beş hane posta kodu değildir', 'Örnek Sitesi 34120 Nilüfer/Bursa', ['Örnek Sitesi 34120', 'Nilüfer', 'Bursa', '']],
     ['telefon posta kodu değildir', 'Örnek Cad. 5 Tel: 0224-12345', ['Örnek Cad. 5 Tel: 0224-12345', '', '', '']],
     ['il adı sonda değilse il değildir', 'Ankara Cad. No: 5 Örnek Mah.', ['Ankara Cad. No: 5 Örnek Mah.', '', '', '']],
     ['tanınmayan il', 'Örnek Str. 5 80331 München', ['Örnek Str. 5 München', '', '', '80331']],

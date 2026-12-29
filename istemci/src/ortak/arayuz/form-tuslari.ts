@@ -1,6 +1,6 @@
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 
-const DURAK = 'input:not([type=radio], [type=checkbox], [type=hidden], :disabled, [readonly]), select:not(:disabled), textarea:not(:disabled, [readonly])';
+const DURAK = 'input:not([type=radio], [type=checkbox], [type=hidden], :disabled, [readonly]), select:not(:disabled), textarea:not(:disabled, [readonly]), button[data-durak=bos]:not(:disabled)';
 
 const odakla = (alan: HTMLElement | undefined | null): boolean => {
   if (!alan) return false;
@@ -24,7 +24,7 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
     if (!kaydet?.disabled) form.requestSubmit();
     return;
   }
-  const ilerleyen = alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && o.key === 'Enter' && !o.shiftKey;
+  const ilerleyen = o.key === 'Enter' && ((alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && !o.shiftKey) || alan.dataset.durak === 'dolu');
   if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement || ilerleyen)) return;
   const ok = o.key === 'ArrowDown' || o.key === 'ArrowUp';
   if (o.key !== 'Enter' && (!ok || o.shiftKey || o.altKey)) return;

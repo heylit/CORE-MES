@@ -716,9 +716,18 @@ describe('Yazma akışları', () => {
     fireEvent.change(within(form).getByLabelText('Posta kodu'), { target: { value: '16140' } });
     fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
     expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '16140']);
+    // Metnin tamamının yerine yenisi yapıştırılınca eski adresin elle yazılan parçası yenisine karışmaz.
+    (metin as HTMLTextAreaElement).select();
+    fireEvent.paste(metin);
+    fireEvent.change(metin, { target: { value: 'Örnek Bulv. No: 9 35100 Bornova/İzmir' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Bulv. No: 9', 'Bornova', 'İzmir', '35100']);
+    fireEvent.change(within(form).getByLabelText('İlçe'), { target: { value: 'Osmangazi' } });
+    fireEvent.change(metin, { target: { value: '' } });
+    fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '34710']);
     fireEvent.keyDown(metin, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
-    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ tur: 'fatura', ad: 'ORN Şube 2', adres: 'Örnek Cad. No: 7', ilce: 'Kadıköy', il: 'İstanbul', postaKodu: '16140', enlem: null, boylam: null, surum: 3 });
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ tur: 'fatura', ad: 'ORN Şube 2', adres: 'Örnek Cad. No: 7', ilce: 'Kadıköy', il: 'İstanbul', postaKodu: '34710', enlem: null, boylam: null, surum: 3 });
   });
 
   it('müşteri sınıfı (265 a) kartta görünür, düzenlemede seçilir ve gövdeyle gider; tedarikçi seçilince alan kalkar, sınıf boş gider', async () => {
