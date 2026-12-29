@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { KapasiteUrunu, PlanAdediCevabi, PlanAdediGovdesi } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
@@ -19,6 +19,8 @@ export function usePlanYazma(u: KapasiteUrunu) {
   const { bildir } = useBildirim();
   const sira = useRef(new Map<string, YazilanAy>());
   const calisiyor = useRef(false);
+  const acik = useRef(true);
+  useEffect(() => { acik.current = true; return () => { acik.current = false; }; }, []);
   const [suruyor, suruyorYaz] = useState(false);
   // Gönderilen ve sırada bekleyen aylar; kutunun karşılaştırdığı son değer budur.
   const [bekleyen, bekleyenYaz] = useState<Aylar>(BOS);
@@ -51,11 +53,18 @@ export function usePlanYazma(u: KapasiteUrunu) {
       }
     } catch (h) {
       const eski = eskiSurumHatasiMi(h), metin = eski ? BASKASI : hataIletisi(h, 'Plan adedi kaydedilemedi.');
+      const uyar = (aylari: readonly string[]) => { hatalarYaz((l) => new Map([...l, ...aylari.map((ay) => [ay, metin] as const)])); };
       const kalan = [...yazilan.keys(), ...siradakiler().keys()];
-      hatalarYaz((l) => new Map([...l, ...kalan.map((ay) => [ay, metin] as const)]));
-      if (kalan.length === 0) bildir('hata', metin);
+      uyar(kalan);
+      // Başka ürüne geçildiyse kutudaki uyarıyı gören yoktur.
+      const haberVer = () => { bildir('hata', acik.current ? metin : `${u.ad}: ${metin}`); };
+      if (kalan.length === 0 || !acik.current) haberVer();
       if (eski) geriYaz(null);
       if (eski || biten.length > 0) await yenile();
+      // Sayılar yenilenirken yazılan ay da gönderilmedi; uyarısız kalırsa kayıtlı sanılır.
+      const sonra = [...siradakiler().keys()];
+      uyar(sonra);
+      if (sonra.length > 0 && !acik.current) haberVer();
     }
     for (const x of biten) x.bitti();
     calisiyor.current = false;

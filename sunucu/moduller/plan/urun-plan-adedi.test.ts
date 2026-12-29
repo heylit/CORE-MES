@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, mock, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
@@ -221,6 +222,37 @@ describe('plan (gerçek PostgreSQL): elle yazılan plan adedi (5548 D2)', () => 
     await yazildi(m, surum, []);
     const tamamdir = await istek(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/iptal`);
     assert.equal(tamamdir.statusCode, 200, tamamdir.body);
+  });
+
+  test('süresi yazılmamış operasyonun adedi planla birlikte taşınır', async () => {
+    const { m, rota } = await urunAc();
+    const e = await emir(rota, 100, 14, (await siparis(m, 100, 14)).satir);
+    await sahip().sorgu('UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [e.isler[0]]);
+    await yazildi(m, null, [{ ay: ay(1), adet: 40, gelen: 0 }, { ay: ay(14), adet: 60, gelen: 100 }]);
+    assert.deepEqual((await urunu(m)).oplar.map((x) => [x.adet[1], x.suresizAdet]), [[0, 40], [40, 0]]);
+  });
+
+  test('adedi ve geleni sıfır olan ay reddedilmez, satır da yazılmaz', async () => {
+    const { m } = await urunAc();
+    await yazildi(m, null, [{ ay: ay(1), adet: 5, gelen: 0 }, { ay: ay(2), adet: 0, gelen: 0 }]);
+    assert.deepEqual(await satirlar(m), [{ ay: ay(1), adet: 5, gelen: 0 }]);
+  });
+
+  test('kullanımdan kalkmış karta plan yazılmaz, var olan plan siparişten gelene döndürülür', async () => {
+    const { m } = await urunAc();
+    const surum = await yazildi(m, null, [{ ay: ay(1), adet: 5, gelen: 0 }]);
+    await sahip().sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'pasif' WHERE no = $1", [m]);
+    const r = await planYaz(m, surum, [{ ay: ay(1), adet: 6, gelen: 0 }]);
+    assert.ok(r.statusCode >= 400 && r.statusCode < 500, r.body);
+    assert.deepEqual(await satirlar(m), [{ ay: ay(1), adet: 5, gelen: 0 }]);
+    await yazildi(m, surum, []);
+  });
+
+  test('aynı istek kimliğiyle yeniden gönderilen plan ikinci kez yazılmaz, ilk cevabı alır', async () => {
+    const { m } = await urunAc();
+    const kimlik = randomUUID(), g = { malzemeNo: m, surum: null, aylar: [{ ay: ay(1), adet: 5, gelen: 0 }] };
+    const ilk = await istek(c.yonetici, 'POST', yaz, g, kimlik), ikinci = await istek(c.yonetici, 'POST', yaz, g, kimlik);
+    assert.deepEqual([ilk.statusCode, ikinci.statusCode, ikinci.json()], [200, 200, ilk.json()], ikinci.body);
   });
 
   test('K14: sorgu sayısı ürün ve elle plan sayısıyla büyümez', async () => {
