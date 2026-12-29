@@ -27,7 +27,7 @@ function kur(talepler: PurchaseRequest[]): void {
   S.me = { id: '7', email: '', name: 'Deneme Vekil' };
   bump();
 }
-const onayMetni = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
+const onayMetni = (r: PurchaseRequest): string => { const { ust, bilgi, olcut } = viewApproval(r); return ust + bilgi + olcut; };
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 const EK = 'Deneme Vekil (vekaleten Deneme Müdür adına)';
 

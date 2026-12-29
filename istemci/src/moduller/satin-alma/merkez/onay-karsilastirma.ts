@@ -167,7 +167,7 @@ export function teklifKartlariHTML(r: PurchaseRequest, ev: Evaluation, secilen: 
 }
 
 /** Onaylayanın dikkat etmesi gerekenler: önce sorunlar, en sonda iyi durum (Arayüz 3466 11). */
-export function onayUyarilari(r: PurchaseRequest, ev: Evaluation, secilen: ReadonlySet<string>, butceYuzde: number | null): string[] {
+export function onayUyarilari(r: PurchaseRequest, ev: Evaluation, secilen: ReadonlySet<string>, butceYuzde: number | null, gecikmeYaz = true): string[] {
   const kotu: string[] = [], iyi: string[] = [];
   const items = (r.items || []).length;
   const oneri = oneriDurumu(r, ev);
@@ -176,7 +176,7 @@ export function onayUyarilari(r: PurchaseRequest, ev: Evaluation, secilen: Reado
   const karardakiler = ev.all.filter((x) => secilen.has(x.q.id));
   for (const x of karardakiler) {
     const kim = karardakiler.length > 1 ? `${esc(supName(x.q))}: ` : "", g = gecikme(r, x), v = validity(x.q);
-    if (g !== null && g > 0) {
+    if (gecikmeYaz && g !== null && g > 0) {
       const digerleri = ev.elig.filter((y) => !secilen.has(y.q.id)).map((y) => gecikme(r, y));
       const hepsiGec = digerleri.length > 0 && digerleri.every((d) => d !== null && d > 0);
       kotu.push(`<span class="flag bad">${simge("alert")} ${kim || "Seçilen teklif "}istenen terminden ${g} gün geç${hepsiGec ? "; yetişen teklif yok" : ""}</span>`);

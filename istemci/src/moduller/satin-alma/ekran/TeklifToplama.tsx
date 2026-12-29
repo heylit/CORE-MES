@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
 import { TALEP_STATU_ADLARI } from '#paylasilan/sozlesme/talep-statu-sabitleri.ts';
+import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { AcilirBolum, Bant, Dugme, KilitliSutunNotu, Girdi, OnayPenceresi, Pencere, Rozet, SayfaBasligi, YETKI_ADI, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
@@ -23,6 +24,7 @@ import { clone, fiyatKilitli, fmtDate, money, norm, todayStr, uid } from '../mer
 import { DosyaHatasi, dosyaYukle } from '../../belge-merkezi/disari.ts';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
 import { EpostaTaslagiPenceresi } from './EpostaTaslagiPenceresi.tsx';
+import { KararBasligi } from './KararBasligi.tsx';
 import { KararOnayi } from './KararOnayi.tsx';
 import { TeklifKarsilastirma, type KarsilastirmaRolu } from './TeklifKarsilastirma.tsx';
 import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
@@ -67,7 +69,7 @@ export function TeklifToplama() {
 
 export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
-  const kilit = fiyatKilitli();
+  const telefon = useTelefon(), kilit = fiyatKilitli();
   // Eylemler (teklif, tedarikçi, karar, sipariş) yalnız satın almada yazana; okuyucu sayfayı izler.
   const satinAlmaYazar = useYetki().var('satin-alma.yaz');
   // 5124: talebin onayı kalkınca (ya da talep onay beklerken) teklif, istek ve seçim durur; kayıtlar okunur.
@@ -143,7 +145,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   };
   const ekleDugmeleri = (yazili: boolean) => tedarikciDegisir && (
     <><Dugme tur={yazili ? 'birincil' : 'ikincil'} simge="user-plus" onClick={() => { ekleYaz(true); }}>Tedarikçi ekle</Dugme>
-      {girilir && <Dugme simge="user" title="Kayıtlı olmayan tedarikçinin teklifini adıyla gir" aria-label="Kayıtsız tedarikçi teklifi gir" onClick={() => { kayitsizSoruYaz(''); }}>{yazili ? 'Kayıtsız tedarikçi teklifi gir' : 'Kayıtsız'}</Dugme>}</>
+      {girilir && (yazili || telefon) && <Dugme simge="user" title="Kayıtlı olmayan tedarikçinin teklifini adıyla gir" aria-label="Kayıtsız tedarikçi teklifi gir" onClick={() => { kayitsizSoruYaz(''); }}>{yazili ? 'Kayıtsız tedarikçi teklifi gir' : 'Kayıtsız'}</Dugme>}</>
   );
   // 4467 D4a: Onayla/Reddet yalnız onay bekleyen kararda ve onay yetkisinde.
   const bekliyor = !iptal && r.status === 'approval' && approvalState(r).state === 'pending';
@@ -155,12 +157,37 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   const rol: KarsilastirmaRolu = kilit ? 'fiyatsiz' : girilir ? 'alici' : 'okur';
   const adim = TOPLAMA_ASAMALARI[asama];
   const kaldirilan = kaldirFirma ? firmalar.find((f) => f.firmaId === kaldirFirma) : undefined;
+  const donus = { etiket: 'Tekliflere dön', yap: ayrintidanDon };
+  const rozetler = <>{satir && <Rozet ton={iptal ? 'pasif' : durdu ? 'uyari' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet>}
+    {!iptal && adim && <Rozet ton="pasif" gorunum="cizgi">{`${String(asama + 1)}/${String(TOPLAMA_ASAMALARI.length)} ${adim}`}</Rozet>}</>;
+  const tabloVar = firmalar.length > 0 && (r.items ?? []).length > 0;
+  // Kalem ve miktar karşılaştırma tablosunda yazar; tablo çizilmeden önce neyin istendiği buradan okunur.
+  const ayrintilar = <>
+    <TalepBilgisi r={r} ilkAcik={firmalar.length === 0} />
+    {siparisler.length > 0 && (
+      <AcilirBolum baslik="Siparişler" sayi={siparisler.length} simge="cart" ilkAcik>
+        <ul className="sa-tt-liste">{siparisler.map((o) => <li key={o.qid}><b>{o.orderNo}</b> · {S.suppliers[o.supplierId]?.name ?? ''} · {o.deliveredDate ? 'Geldi' : `beklenen ${fmtDate(o.expectedDate)}`}</li>)}</ul>
+      </AcilirBolum>
+    )}
+    {(r.iptalEdilenSiparisler ?? []).length > 0 && (
+      <AcilirBolum baslik="İptal edilen siparişler" sayi={(r.iptalEdilenSiparisler ?? []).length} simge="x">
+        <ul className="sa-tt-liste">{(r.iptalEdilenSiparisler ?? []).map((x) => (
+          <li key={`${x.no ?? ''}${x.zaman}`}>
+            <strong>{x.no ?? '-'}</strong> {x.tedarikciAdi}{x.tutar === null ? '' : ` · ${money(Number(x.tutar), x.paraBirimi)}`} · {`${String(x.satirSayisi)} satır`}
+            {' '}<Rozet ton={x.logoIptalDurumu === 'hata' ? 'hata' : x.logoIptalDurumu === 'bekliyor' ? 'uyari' : 'pasif'}>{IPTAL_LOGO_ADI[x.logoIptalDurumu ?? 'yok']}</Rozet>
+            <br /><small>{`${new Date(x.zaman).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${x.kisiAdi ?? ''} · ${x.gerekce}`}</small>
+          </li>
+        ))}</ul>
+      </AcilirBolum>
+    )}
+    <AcilirBolum baslik="Geçmiş" sayi={(r.log ?? []).length} simge="clock">
+      <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
+    </AcilirBolum>
+  </>;
   return (
     <div className="sa-ekran sa-teklif-toplama">
-      <SayfaBasligi baslik={`${r.rfqNo ?? r.no} · ${r.title}`} simge="tag" geri={{ etiket: 'Tekliflere dön', yap: ayrintidanDon }}
-        alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`}
-        ek={<>{satir && <Rozet ton={iptal ? 'pasif' : durdu ? 'uyari' : onaylandi ? 'tamam' : 'bilgi'}>{onaylandi && r.status === 'approval' ? TALEP_STATU_ADLARI.teklif_onaylandi : satir.durumAdi}</Rozet>}
-          {!iptal && adim && <Rozet ton="pasif" gorunum="cizgi">{`${String(asama + 1)}/${String(TOPLAMA_ASAMALARI.length)} ${adim}`}</Rozet>}</>} />
+      {telefon ? <SayfaBasligi baslik={`${r.rfqNo ?? r.no} · ${r.title}`} simge="tag" geri={donus} ek={rozetler}
+        alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`} /> : <KararBasligi r={r} geri={donus} ek={rozetler} />}
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : ((yazar && asama === 5) || asama === 4 || siparisDuzenlenir) && (
         <div className="sa-tt-eylem">
           {siparisDuzenlenir && <Dugme simge="edit" onClick={() => { siparisDuzenleYaz(true); }}>Düzenlemeye aç</Dugme>}
@@ -175,30 +202,11 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       {r.siparisIptalUyarisi && <p className="sa-tt-uyari" role="alert"><Rozet ton="uyari">Logo</Rozet> {r.siparisIptalUyarisi}</p>}
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && <p className="sa-tt-not sa-tt-bos-tablo">Henüz tedarikçi eklenmedi.{ekleDugmeleri(true)}</p>}
-      {firmalar.length > 0 && (r.items ?? []).length > 0 && (onayVerir ? <KararOnayi r={r} firmalar={firmalar} />
-        : <TeklifKarsilastirma r={r} rol={rol} firmalar={firmalar} menuEki={menuEki} ekle={ekleDugmeleri(false)} girilecek={yeniKayitsiz?.anahtar ?? null}
+      {tabloVar && (onayVerir ? <KararOnayi r={r} firmalar={firmalar} ayrintilar={ayrintilar} />
+        : <TeklifKarsilastirma r={r} rol={rol} firmalar={firmalar} menuEki={menuEki} ekle={ekleDugmeleri(false)} ayrintilar={ayrintilar} girilecek={yeniKayitsiz?.anahtar ?? null}
+            tabloEki={girilir && !telefon ? [{ anahtar: 'kayitsiz', baslik: 'Kayıtsız tedarikçi teklifi gir', simge: 'user', sec: () => { kayitsizSoruYaz(''); } }] : []}
             proforma={(q) => <ProformaHucresi key={`${q.id}-${String(ekSurumu)}`} talepId={r.id} teklifId={q.id} />} />)}
-      {/* Kalem ve miktar karşılaştırma tablosunda yazar; tablo çizilmeden önce neyin istendiği buradan okunur. */}
-      <TalepBilgisi r={r} ilkAcik={firmalar.length === 0} />
-      {siparisler.length > 0 && (
-        <AcilirBolum baslik="Siparişler" sayi={siparisler.length} simge="cart" ilkAcik>
-          <ul className="sa-tt-liste">{siparisler.map((o) => <li key={o.qid}><b>{o.orderNo}</b> · {S.suppliers[o.supplierId]?.name ?? ''} · {o.deliveredDate ? 'Geldi' : `beklenen ${fmtDate(o.expectedDate)}`}</li>)}</ul>
-        </AcilirBolum>
-      )}
-      {(r.iptalEdilenSiparisler ?? []).length > 0 && (
-        <AcilirBolum baslik="İptal edilen siparişler" sayi={(r.iptalEdilenSiparisler ?? []).length} simge="x">
-          <ul className="sa-tt-liste">{(r.iptalEdilenSiparisler ?? []).map((x) => (
-            <li key={`${x.no ?? ''}${x.zaman}`}>
-              <strong>{x.no ?? '-'}</strong> {x.tedarikciAdi}{x.tutar === null ? '' : ` · ${money(Number(x.tutar), x.paraBirimi)}`} · {`${String(x.satirSayisi)} satır`}
-              {' '}<Rozet ton={x.logoIptalDurumu === 'hata' ? 'hata' : x.logoIptalDurumu === 'bekliyor' ? 'uyari' : 'pasif'}>{IPTAL_LOGO_ADI[x.logoIptalDurumu ?? 'yok']}</Rozet>
-              <br /><small>{`${new Date(x.zaman).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${x.kisiAdi ?? ''} · ${x.gerekce}`}</small>
-            </li>
-          ))}</ul>
-        </AcilirBolum>
-      )}
-      <AcilirBolum baslik="Geçmiş" sayi={(r.log ?? []).length} simge="clock">
-        <ul className="sa-tt-liste">{[...(r.log ?? [])].reverse().map((l) => <li key={l.id}><small>{new Date(l.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</small> {l.t}</li>)}</ul>
-      </AcilirBolum>
+      {!tabloVar && <section className="tk-ayrinti">{ayrintilar}</section>}
       <input ref={proformaKutusu} type="file" hidden accept="application/pdf,image/*" aria-label="Proforma dosyası" onChange={(e) => { proformaYukle(e.target.files?.[0]); }} />
       {siparisDuzenlenir && <SiparisDuzenlemePenceresi talepId={r.id} acik={siparisDuzenleAcik} kapat={() => { siparisDuzenleYaz(false); }} />}
       <OnayPenceresi acik={duzenleAcik} baslik="Kararı düzenle" onayMetni="Düzenle"

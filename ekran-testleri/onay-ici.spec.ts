@@ -60,10 +60,10 @@ test.describe('4454 onay ici', () => {
 
     await reddet.click();
     if (telefon) await page.getByRole('dialog', { name: 'Kararı geri çevir' }).getByRole('button', { name: 'Hepsini reddet' }).click();
-    await expect(page.getByText('Nedenini yazın.')).toBeVisible();
+    await expect(page.getByText(/^Nedenini yazın/)).toBeVisible();
     if (telefon) await page.keyboard.press('Escape');
-    const on = page.locator('.sa-oi-on-panel');
-    await expect(on.locator('table.sa-oi-bilgi').nth(1)).toContainText('ORN Tedarik A');
+    // Verilecek sipariş telefonda bilgi tablosunda, geniş ekranda kendi tablosundadır.
+    await expect(page.viewportSize()!.width < 768 ? page.locator('.sa-oi-on-panel table.sa-oi-bilgi').nth(1) : page.getByRole('table', { name: 'Onaydan sonra verilecek siparişler' })).toContainText('ORN Tedarik A');
     // Sayfanın sonu yapışık çubuğun altında kalmaz.
     await page.locator('.tc-kabuk-icerik').evaluate((e) => { e.scrollTo(0, e.scrollHeight); });
     const [o, c] = [(await page.locator('.sa-oi-olcut').boundingBox())!, (await cubuk(page).boundingBox())!];

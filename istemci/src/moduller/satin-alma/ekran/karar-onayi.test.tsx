@@ -20,6 +20,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setOna
 const onayda = (ek: Partial<PurchaseRequest> = {}) => ikili({ status: 'approval', award: karar(), ...ek });
 const ac = (r: PurchaseRequest, ayar: object = {}) => { kur(r); S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], ...ayar }; return ciz(() => { const x = S.requests[S.requests['t2'] ? 't2' : 't1']!; return <OnaySayfasi key={x.id} r={x} />; }); };
 const cubuk = () => screen.getByRole('region', { name: 'Onay' });
+const ozet = () => document.querySelector('dl[aria-label="Karar özeti"]')!.textContent;
 const dugme = (ad: string) => within(cubuk()).getByRole('button', { name: ad }) as HTMLButtonElement;
 const notYaz = (metin: string) => { doldur(cubuk(), /Not|not/, metin); };
 const sonYazilan = () => yaz.mock.calls.at(-1)![2] as PurchaseRequest;
@@ -40,12 +41,14 @@ describe('Onay sayfası', () => {
 
   it('5497: vadeli kararda esas tutar ödenecek olandır, vade düşülmüş hâli adıyla ikincildir', () => {
     ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
-    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.000 ₺.*Ödenecek tutar, KDV hariç; peşin değeri 7\.\d{3} ₺/);
+    expect(cubuk().textContent).toContain('2/2 kalem · 8.000 ₺');
+    expect(ozet()).toMatch(/^Ödenecek tutar8\.000 ₺KDV hariç, peşin değeri 7\.\d{3} ₺/);
   });
 
   it('5497: başkasına ödenen masraf ödenecek tutarın içindedir ve yazar', () => {
     ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 1000, k2: 2000 }, { thirdPartyCost: 700 }), teklif('q2', 'f2', { k1: 1200, k2: 1800 })] }));
-    expect(cubuk().textContent).toMatch(/2\/2 kalem · 8\.700 ₺.*KDV hariç; başkasına ödenen 700 ₺ dahil/);
+    expect(cubuk().textContent).toContain('2/2 kalem · 8.700 ₺');
+    expect(ozet()).toMatch(/^Ödenecek tutar8\.700 ₺KDV hariç, nakliye ve masraf 700 ₺ dahil, başkasına ödenen 700 ₺ dahil/);
   });
 
   it('onay: kayıtta oturumun adı ve not yazar', () => {
@@ -60,7 +63,7 @@ describe('Onay sayfası', () => {
     ac(onayda());
     fireEvent.click(dugme('Hepsini reddet'));
     expect(yaz).not.toHaveBeenCalled();
-    expect(within(cubuk()).getByText('Nedenini yazın.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(cubuk()).getByRole('textbox', { name: 'Nedenini yazın (zorunlu not)' }));
     notYaz('ORN vade kısa');
     fireEvent.click(dugme('Hepsini reddet'));
     expect(sonYazilan().status).toBe('eval');

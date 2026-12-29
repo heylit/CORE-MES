@@ -27,6 +27,8 @@ export interface OnayIciGirdisi {
   gelis: string | null;
   /** Son karar "Onaylandı" olarak sayfanın üstünde yazıyor; karar kutusu onu yinelemez. */
   sonOnayUstte?: boolean;
+  /** Başlık ve sipariş tablosu ekranda ayrıca çiziliyorsa ön tablo onların yazdığını yinelemez. */
+  kisa?: boolean;
 }
 
 const tl = (n: number | null, k = 0) => (n === null ? "–" : money(n, "TRY", k));
@@ -46,7 +48,7 @@ function gecmisHTML(r: PurchaseRequest, sonuAtla = false): string {
 }
 
 /** Karşılaştırma tablosunun altındaki bilgi paneli ve kapalı gelen puan tablosu; tablo ve karar çubuğu ortak ekrandadır (KararOnayi). */
-export function onayIciHTML(g: OnayIciGirdisi): string {
+export function onayIciHTML(g: OnayIciGirdisi): { bilgi: string; olcut: string } {
   const { r, ev } = g;
   const tekTeklif = r.award?.mode === "split" ? null : ev.all.find((y) => y.q.id === r.award?.quoteId) ?? null;
   const tedarikciler = r.award?.mode === "split" ? new Set(Object.values(r.award.splits ?? {})).size : 1;
@@ -128,23 +130,26 @@ export function onayIciHTML(g: OnayIciGirdisi): string {
   ].join("");
   const termin = tekTeklif ? teslimGunu(r, tekTeklif) : null;
   // Sipariş verilmeden termin kesin değildir: bugünden teslim süresi kadar sonrası, tahmini diye yazılır.
-  const siparisTermini = !tekTeklif ? "tedarikçiye göre, tabloda" : !termin ? "–"
+  const siparisTermini = !tekTeklif || !termin ? "–"
     : `${fmtDate(termin.gun)}${termin.kesin ? "" : ` <span class="xs muted">tahmini${r.award?.orderDate ? "" : ", bugün sipariş verilirse"}</span>`}${gecikme(r, tekTeklif) === null ? "" : `<div>${istenenFarki(r, tekTeklif)}</div>`}`;
-  const sag = [
+  // Bölünmüş kararda ödeme, termin ve teslim tedarikçiye göredir; sipariş tablosunda yazar.
+  const siparis = g.kisa ? [] : [
     bilgi("Seçilen firma", tekTeklif ? `<b>${esc(supName(tekTeklif.q))}</b>` : `<b>${tedarikciler} tedarikçi</b><div class="xs muted">${esc(firmalar.join(", "))}</div>`),
     bilgi("Sipariş tutarı", `<b class="num">${tl(g.toplamTL)}</b> <span class="xs muted">KDV hariç</span>${Math.round(g.netTL) !== Math.round(g.toplamTL) ? `<div class="xs muted">net bugünkü maliyet ${tl(g.netTL)}</div>` : ""}`),
-    bilgi("Ödeme", tekTeklif ? esc(payText(tekTeklif.q)) : "tedarikçiye göre, tabloda"),
-    bilgi("Sipariş termini", siparisTermini),
-    bilgi("Teslim", tekTeklif ? `${teklifTermini(tekTeklif.q) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}` : "tedarikçiye göre, tabloda"),
+    ...(tekTeklif ? [bilgi("Ödeme", esc(payText(tekTeklif.q))), bilgi("Sipariş termini", siparisTermini), bilgi("Teslim", `${teklifTermini(tekTeklif.q) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}`)] : []),
+  ];
+  const gerekce = r.award?.reason ? esc(r.award.reason) : oneri?.tur === "secilmedi" ? '<span class="sa-oi-uyari">Yazılmamış</span>' : null;
+  const sag = [
+    ...siparis,
     bilgi("Gereken onay", `<b>${esc(g.gerekenOnay)}</b>${g.onaylayanlar ? `<div class="xs muted sa-onaylayan">${esc(g.onaylayanlar)}</div>` : ""}`),
     ...(g.butce?.length ? [bilgi("Bütçe", butceHucresi(g.butce))] : []),
-    bilgi("Gerekçe", r.award?.reason ? esc(r.award.reason) : oneri?.tur === "secilmedi" ? '<span class="sa-oi-uyari">Yazılmamış</span>' : '<span class="muted">–</span>'),
+    ...(g.kisa && (gerekce === null || r.award?.reason) ? [] : [bilgi("Gerekçe", gerekce ?? '<span class="muted">–</span>')]),
   ].join("");
   const onPanel = `<section class="panel sa-oi sa-oi-on-panel"><div class="panel-b stack">
-    <div class="sa-oi-on"><table class="sa-oi-bilgi"><caption class="sr-only">Talep</caption><tbody>${sol}</tbody></table><table class="sa-oi-bilgi"><caption class="sr-only">Sipariş</caption><tbody>${sag}</tbody></table>${karar}</div>
+    <div class="sa-oi-on">${g.kisa ? "" : `<table class="sa-oi-bilgi"><caption class="sr-only">Talep</caption><tbody>${sol}</tbody></table>`}<table class="sa-oi-bilgi"><caption class="sr-only">Sipariş</caption><tbody>${sag}</tbody></table>${karar}</div>
   </div></section>`;
-  const karsPanel = `<details class="adv sa-oi-olcut"><summary>Puan ve ölçüt tablosu (${sutunlar.length} teklif)</summary><section class="panel sa-oi sa-oi-kars-panel"><div class="panel-b stack">${karsTablo}
+  const karsPanel = `<section class="panel sa-oi sa-oi-kars-panel"><div class="panel-b stack">${karsTablo}
     ${disarida.length ? `<p class="xs muted">Değerlendirme dışı: ${disarida.map((x) => esc(supName(x.q)) + (x.q.compliant === false ? " (teknik uygun değil)" : " (fiyat girilmemiş)")).join(", ")}</p>` : ""}
-</div></section></details>`;
-  return onPanel + karsPanel;
+</div></section>`;
+  return { bilgi: onPanel, olcut: g.kisa ? karsPanel : `<details class="adv sa-oi-olcut"><summary>Puan ve ölçüt tablosu (${sutunlar.length} teklif)</summary>${karsPanel}</details>` };
 }

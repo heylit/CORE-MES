@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
-import { YAZAN_OTURUM, acikPencere, bas, dugmesi, ekranliBagla, gonderDugmesi, karsilastirma, onayaGonderBas, reactYaz, secDugmesi, secimCubugu, secimGerekcesi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, gonderDugmesi, karsilastirma, onayaGonderBas, reactYaz, secDugmesi, secimCubugu, secimGerekcesi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 import { talepEkrana } from './tasiyici.ts';
 import { kendiKarariMi, onayaGonderilenleriUnut } from './karar-onayi.ts';
 import { dagilimiTaslagaAktar, firmaninTumunuSec, gerekceyiYaz, gonderim, kalemiSec, onayaGonder, onerilen, onerileriSec, secilemezNedeni, secimiTemizle, seciliTeklif, taslagiBirak, taslak, temizligiGeriAl } from './karar-matrisi.ts';
@@ -176,15 +176,12 @@ describe('kalem kalem gönderme (5448)', () => {
     teklifler: [{ ...t.teklifler[0]!, id: QD }, { ...t.teklifler[1]!, id: QE }].map((q) => ({ ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId === K2) })) });
   const AYRILAN = '00000000-0000-4000-8000-000000000913';
 
-  it('satırdan gönderilen kalem gider; kalanın seçimi ayrılan talebin yeni teklifine çevrilir, bitmeden ikinci istek çıkmaz', async () => {
+  it('tek kalem gönderilince yalnız o gider; kalanın seçimi ayrılan talebin yeni teklifine çevrilir, bitmeden ikinci istek çıkmaz', async () => {
     const l: Istek[] = [], t = talep({ id: '00000000-0000-4000-8000-000000000914' });
-    const { kok, kapat, r } = await ac2(t, l, (yol) => (yol.includes('/parcali-onaya-gonder') ? { kaynak: { ...t, kalemler: [t.kalemler[0]!], durum: 'onayda' }, ayrilan: kopya(t, AYRILAN) } : undefined));
+    const { kapat, r } = await ac2(t, l, (yol) => (yol.includes('/parcali-onaya-gonder') ? { kaynak: { ...t, kalemler: [t.kalemler[0]!], durum: 'onayda' }, ayrilan: kopya(t, AYRILAN) } : undefined));
     kalemiSec(r, K1, QA); kalemiSec(r, K2, QB);
     const once = l.length;
-    await vi.waitFor(() => expect(dugmesi(kok, 'ORN kalem 1: yalnız bunu onaya gönder')?.disabled).toBe(false));
-    bas(dugmesi(kok, 'ORN kalem 1: yalnız bunu onaya gönder')!);
-    expect(acikPencere()!.textContent).toContain('Kalan 1 kalem aynı numaranın ekiyle burada kalır');
-    bas(dugmesi(acikPencere()!, 'Onaya gönder')!);
+    onayaGonder(r, [K1]);
     expect(gonderim(r, [K2]).neden).toBe('Kalemler onaya gönderiliyor.');
     onayaGonder(r, [K2]);
     await vi.waitFor(() => expect(S.requests[AYRILAN]).toBeDefined());
