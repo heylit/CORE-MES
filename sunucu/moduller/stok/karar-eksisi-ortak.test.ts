@@ -20,6 +20,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { depoGozu, depoyaGir, LOT_KOSUSU, lotAkisiAc, lotluVer, lotSayimiKur, lotuSoyle } from './lot-akisi-ortak.test.ts';
 import { hareketYaz } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
@@ -90,7 +91,8 @@ export function kararEksisiOrtami(onek: string) {
 
   async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: object, istekKimligi: string = randomUUID()): Promise<Cevap<T>> {
     const baslik = { cookie: cerezler.get(kim) ?? '', ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: istekKimligi } : {}) };
-    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(govde === undefined ? {} : { payload: govde }) });
+    const yazilan = LOT_KOSUSU ? await lotuSoyle(o().sahip, yol, govde) as object | undefined : govde;
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: baslik, ...(yazilan === undefined ? {} : { payload: yazilan }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : {}) as Cevap<T>['govde'] };
   }
   async function giris(ad: string, rol: string | null): Promise<void> {
@@ -149,6 +151,7 @@ export function kararEksisiOrtami(onek: string) {
       isEmirleri: [adim(1, ist.makine, g.girdisiz === true ? [] : [{ malzemeNo: hm, miktar: g.birim ?? '1' }]), adim(2, freze.makine, g.op20Ham === true ? [{ malzemeNo: hm, miktar: '1' }] : []), adim(3, (g.op30 ?? freze).makine), adim(4, freze.makine)].slice(0, g.adimlar ?? 3),
     }));
     let parti = g.parti;
+    if (LOT_KOSUSU && g.hamYeri === undefined && g.girdisiz !== true && g.parti !== 0) parti = await lotaVer(id, ist, adet * Number(g.birim ?? '1'), parti);
     if (parti === undefined) {
       await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '40', konumId: (g.hamYeri ?? ist).konum }] }));
       parti = await ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]);
@@ -156,6 +159,15 @@ export function kararEksisiOrtami(onek: string) {
     if (g.oncekiIstasyondan !== true) await girisSec(id, ist.konum, (g.op30 ?? freze).konum);
     return { id, ist, parti };
   }
+  // Kapalı akıştaki gibi istasyona 40 girer. Test ortak parti verdiyse her iş gereği kadarını alır; parti başka işin lotu olduysa iş, o partiden
+  // eksilen kadar kendi partisini alır. Toplam iki akışta aynıdır.
+  const lotaVer = async (emir: number, ist: Yer, gereken: number, verilen: number | undefined): Promise<number> => {
+    const sahip = o().sahip, miktar = String(Math.ceil((verilen === undefined ? Math.max(40, gereken) : gereken) * 1000 - 1e-6) / 1000), ver = (parti: number) => lotluVer(sahip, istek, { malzemeId: hm, miktar, emir, istasyonId: ist.id, parti, alan: 'alan' });
+    if (verilen === undefined) return ver(await depoyaGir(sahip, istek, hm, miktar));
+    if (await sahip.tek('SELECT 1 AS id FROM stok_teslim WHERE parti_id = $1 AND statu_id IS NULL LIMIT 1', [verilen]) === null) return ver(verilen);
+    await olur(istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, partiId: verilen, konumId: await depoGozu(sahip), miktar, cikisNedeni: 'diger', aciklama: 'ORN' }));
+    return ver(await depoyaGir(sahip, istek, hm, miktar));
+  };
   const girisSec = (id: number, op10Yeri: number, sonraki: number) => o().sahip.sorgu(
     `INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) SELECT id, CASE op_no WHEN 10 THEN $2::int WHEN 20 THEN $3::int ELSE $4::int END, NULL FROM uretim_emirleri_is_emri
       WHERE uretim_emri_id = $1 AND op_no IN (10, 20, 30, 40) ON CONFLICT DO NOTHING`, [id, op10Yeri, freze.konum, sonraki]);
@@ -327,11 +339,13 @@ export function kararEksisiOrtami(onek: string) {
     adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === urun ? statu.get(g.opNo) ?? null : null));
     adimCiktisiCozucusuKaydet(async () => null);
     await malKabulAlaniCiz(ortam.vt);
+    if (LOT_KOSUSU) await lotAkisiAc(ortam.sahip, kisiler.get('yonetici')!);
     await ortam.sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.uyari-parca-teslim', 'true', $1), ('uretim-emirleri.terminal-malzeme-yok', '"gec"', $1)`, [kisiler.get('yonetici')]);
     await ortam.sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-HN', 'ORN neden', 994)");
     depo = await istasyon('depo');
     kalite = await istasyon('talasli');
   });
+  lotSayimiKur(() => ortam?.sahip);
   after(async () => {
     adimStatusuCozucusuKaydet(async () => null);
     adimCiktisiCozucusuKaydet(async () => null);

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { kararEksisiOrtami, type Emir, type Teslim, type Yer } from './karar-eksisi-ortak.test.ts';
+import { depoGozu, LOT_KOSUSU } from './lot-akisi-ortak.test.ts';
 import { kaynakPaylari } from './servis/rezerv-emri.ts';
 
 // describe içinde bir kez çağrılır; her testten önce yeni hammadde ve freze açar.
@@ -13,7 +14,7 @@ export function kapaliEmirOrtami(onek: string) {
   beforeEach(yeniFreze);
 
   const lotAc = async (konum: number, miktar: number): Promise<number> => {
-    await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yer.hm, miktar: String(miktar), konumId: konum }] }));
+    await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yer.hm, miktar: String(miktar), konumId: LOT_KOSUSU ? await depoGozu(o().sahip) : konum }] }));
     return ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [yer.hm]);
   };
   const durumYaz = (id: number, d: 'iptal' | 'bitti' | 'basladi') => o().sahip.tx(async (db: Db) => {
@@ -42,7 +43,7 @@ export function kapaliEmirOrtami(onek: string) {
     const b = await isAc(bn, ist, l2);
     await almadanSay(a, g.sayilan ?? an);
     await durumYaz(a.id, g.durum ?? 'bitti');
-    return { a, b, ist, l1, l2 };
+    return { a, b, ist, l1: LOT_KOSUSU ? a.parti : l1, l2: LOT_KOSUSU ? b.parti : l2 };
   };
   const yolla = (e: number, miktar: number, partiId: number, kaynak: { istasyonId: number } | { konumId: number }, g: { hedef?: number; emirsiz?: true; op?: 10 | 20 } = {}) =>
     istek<{ teslim: Teslim }>('yonetici', 'POST', '/stok/teslimler/gonder', {

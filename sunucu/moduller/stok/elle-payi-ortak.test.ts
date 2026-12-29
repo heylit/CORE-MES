@@ -15,6 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { LOT_KOSUSU, lotSayimiKur, lotuSoyle } from './lot-akisi-ortak.test.ts';
 
 // 5010: emre elle verilen malzeme, iş bölününce bölünen işin sayımında da kullanılır. Ölçü her dizide aynı: bütün parçalar sayılır, stok sıfıra
 // iner, eksi satır ve ayrılan kalmaz. K numaraları kabul maddeleridir. Veriler uydurmadır.
@@ -25,8 +26,10 @@ export interface Cevap<T = unknown> { durum: number; govde: T }
 export interface DalAdimi { op: number; dal?: string; oncul?: number[]; carpan?: number; ham?: string; ikinci?: string; ayriIstasyon?: boolean }
 export interface Dizi { id: number; ham: number; ikinci: number; konum: number; statuler: number[] }
 // lotlu: canlıdaki gibi "Üretim lotu akışı" açık; malzeme depodan işe verilir ve lot verişte doğar. Kapalı akışta malzeme istasyonda lotsuz durur.
+// Verilmezse koşunun akışıdır (lot-akisi-ortak).
 export interface OrtamSecenegi { lotlu?: boolean }
 export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
+  const lotlu = secenek.lotlu ?? LOT_KOSUSU;
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
@@ -53,7 +56,8 @@ export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
 
   async function istek<T = unknown>(ad: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown, kimlik: string = randomUUID()): Promise<Cevap<T>> {
     const basliklar: Record<string, string> = { cookie: cerezler.get(ad) ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik };
-    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: basliklar, ...(govde === undefined ? {} : { payload: govde as object }) });
+    const yazilan = LOT_KOSUSU && lotlu ? await lotuSoyle(o().sahip, yol, govde) : govde;
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: basliklar, ...(yazilan === undefined ? {} : { payload: yazilan as object }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
 
@@ -148,7 +152,7 @@ export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     if (g.ikinciOp !== undefined) await bilesen(g.ikinciOp, ikinci, '2');
     const depo = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_depo ORDER BY id LIMIT 1'))!.id;
     const konum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) VALUES ($1, $2, 'istasyon', $3) RETURNING id", [depo, `EP-IST-${istasyonId}`, istasyonId]))!.id;
-    const koy = (m: number, miktar: string) => secenek.lotlu === true ? lotluVer(id, m, miktar) : o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
+    const koy = (m: number, miktar: string) => lotlu ? lotluVer(id, m, miktar) : o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
     if (g.stok !== '0') await koy(ham, g.stok ?? '45');
     if (g.ikinciOp !== undefined || g.adimlar?.some((a) => a.ikinci !== undefined)) await koy(ikinci, '18');
     return { id, ham, ikinci, konum, statuler };
@@ -255,11 +259,12 @@ export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('EP-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     hurdaNedeni = (await ortam.sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('EP-H', 'Deneme nedeni', 900) RETURNING id"))!.id;
     await malKabulAlaniCiz(ortam.vt, 'EP-KABUL');
-    if (secenek.lotlu === true) await ortam.sahip.sorgu(
+    if (lotlu) await ortam.sahip.sorgu(
       "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', 'true'::jsonb, $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yoneticiId]);
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     cerezler.set('yonetici', String(giris.headers['set-cookie']).split(';')[0] ?? '');
   });
+  lotSayimiKur(() => ortam?.sahip);
   after(async () => {
     await ortam?.kaldir();
   });

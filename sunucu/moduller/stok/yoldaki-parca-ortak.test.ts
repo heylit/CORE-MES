@@ -20,7 +20,7 @@ const ROTALAR = {
   düz: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30 }],
 } satisfies Record<string, readonly DalAdimi[]>;
 export type YoldaRotasi = keyof typeof ROTALAR;
-const AYAR_AC = 'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3)';
+const AYAR_AC = 'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger';
 const MALZEME_YOK = 'uretim-emirleri.terminal-malzeme-yok';
 type Yer = readonly [eski: number, yeni: number, depo: number];
 // eksik: sonda yeni istasyonda açık kalan eksi (adet). dort: rotada OP 40 da vardır. kol: B, OP 30'da ayrılıp OP 40'ta katılan koldur; adedi budur.

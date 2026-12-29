@@ -23,7 +23,7 @@ export function lotSayaciOrtami(ad: string) {
   const t = hataliElleOrtami(ad), { o, istek } = t;
   let depo = 0;
   before(async () => {
-    await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', 'true'::jsonb, min(id) FROM kisi`);
+    await o().sahip.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', 'true'::jsonb, min(id) FROM kisi ON CONFLICT (anahtar) DO NOTHING`);
     depo = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT min(id), 'LS-DEPO', 'Deneme depo', 'depo_zemini' FROM stok_depo RETURNING id"))!.id;
   });
   const tamam = async <T>(...g: Parameters<typeof istek>): Promise<T> => { const c = await istek<T>(...g); assert.equal(c.durum, 200, JSON.stringify(c.govde)); return c.govde; };
