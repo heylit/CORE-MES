@@ -1,5 +1,5 @@
 // Talep formunun özeti (5502): gönderilmesi gerekenler ve eksik olanın yeri.
-import type { FormOzeti, FormOzetSatiri } from '../../../ortak/arayuz/index.ts';
+import { eksikNotu, type FormOzeti, type FormOzetSatiri } from '../../../ortak/arayuz/index.ts';
 import { gunYaz } from './ortak.ts';
 
 interface Girdiler {
@@ -30,7 +30,5 @@ export function talepOzeti({ baslik, kategori, kategoriEksik, talepBasligi, tari
     { ad: eksikKalem > 0 && kalem > 1 ? `Kalemler (${String(kalem - eksikKalem)}/${String(kalem)} tamam)` : 'Kalemler', deger: eksikKalem > 0 ? null : `${String(kalem)} kalem`, zorunlu: true, git: 'kalemler' },
     ...(cizim === null ? [] : [{ ad: 'Çizim', deger: cizim === 0 ? null : `${String(cizim)} dosya`, git: 'cizim' }]),
   ];
-  // Özet alt çubuktayken liste çizilmez; eksiklerin adı sonucun yanında yazar.
-  const eksikler = satirlar.filter((x) => x.zorunlu === true && x.deger === null).map((x) => x.ad.replace(/ \(.*$/, '').toLocaleLowerCase('tr-TR'));
-  return { baslik, sonuc: `${String(kalem)} kalem`, ...(eksikler.length > 0 ? { not: `${denendi ? 'Gönderilmedi' : 'Eksik'}: ${eksikler.join(', ')}` } : {}), satirlar };
+  return { baslik, sonuc: `${String(kalem)} kalem`, ...eksikNotu(satirlar, denendi), satirlar };
 }

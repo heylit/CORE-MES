@@ -48,7 +48,10 @@ function ciz() {
   istemci.setQueryData(anahtarlar.oturum, null);
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Teklifler /></MemoryRouter></QueryClientProvider>);
 }
-const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçileri ekle' })); };
+const gonder = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: /^Tedarikçileri ekle/ })); };
+// Formun özeti de durum bölgesidir.
+const ozetNotu = (p: HTMLElement) => p.querySelector('.tc-ozf-sonuc > span')?.textContent ?? null;
+const durumYazisi = () => screen.getAllByRole('status').find((x) => x.closest('.tc-ozf-ozet') === null)?.textContent;
 // 4508 D3: tedarikçi adıyla aranıp eklenir; liste body altında açılır. Seçenek: [ad, ikinci satır].
 const ac = (p: HTMLElement) => { fireEvent.click(within(p).getByRole('button', { name: 'Tedarikçi ara' })); return within(screen.getByRole('listbox', { name: 'Tedarikçi ara' })); };
 const secenekleri = (p: HTMLElement) => {
@@ -70,7 +73,20 @@ describe('Yeni RFQ (4418 D8)', () => {
     gonder(p);
     await vi.waitFor(() => { expect(within(p).getByText('Talep seçin.')).toBeTruthy(); });
     expect(within(p).getByText('En az bir tedarikçi seçin.')).toBeTruthy();
+    expect(ozetNotu(p)).toBe('Gönderilmedi: talep, tedarikçi');
+    expect(document.activeElement).toBe(secim);
     expect(kaydet).not.toHaveBeenCalled();
+  });
+
+  it('5502: talep seçili, tedarikçi eksikken gönderimde imleç tedarikçi aramasına gider', async () => {
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
+    const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
+    fireEvent.change(within(p).getByRole('combobox', { name: /Talep/ }), { target: { value: 'a' } });
+    const arama = await within(p).findByRole('button', { name: /Tedarikçi ara/ });
+    gonder(p);
+    await vi.waitFor(() => { expect(document.activeElement).toBe(arama); });
+    expect(ozetNotu(p)).toBe('Gönderilmedi: tedarikçi');
   });
 
   it('talep, tedarikçi ve son gün seçilince istek kaydedilir ve talebin teklif toplama sayfası açılır; geçmiş son gün kabul edilmez', async () => {
@@ -82,7 +98,7 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.change(within(p).getByRole('combobox', { name: /Talep/ }), { target: { value: 'a' } });
     expect(secenekleri(p)).toEqual([['ORN Bir', 'Tedarikçi'], ['ORN İki', 'Tedarikçi']]);
     tedarikciSec(p, 'ORN İki');
-    const son = within(p).getByLabelText(/Son cevap tarihi/);
+    const son = within(p).getByLabelText(/Son cevap tarihi/, { selector: 'input' });
     fireEvent.change(son, { target: { value: addDays(todayStr(), -1) } });
     gonder(p);
     await vi.waitFor(() => { expect(within(p).getByText('Son cevap tarihi bugünden önce olamaz.')).toBeTruthy(); });
@@ -112,6 +128,20 @@ describe('Yeni RFQ (4418 D8)', () => {
     expect(S.requests['a']!.rfqs).toEqual([{ supplierId: 'f1', sentAt: '2026-11-02', dueDate: addDays(todayStr(), 4) }]);
   });
 
+  it('5502: hazır gün düğmesi son günü yazar; başka günde kaç gün kaldığı yazar', async () => {
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
+    const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
+    const son = within(p).getByLabelText(/Son cevap tarihi/, { selector: 'input' }) as HTMLInputElement;
+    fireEvent.click(within(p).getByRole('button', { name: '+2 gün' }));
+    expect(son.value).toBe(addDays(todayStr(), 2));
+    expect(within(p).getByRole('button', { name: '+2 gün' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(son, { target: { value: addDays(todayStr(), 9) } });
+    expect(within(p).getByText(/^9 gün · /)).toBeTruthy();
+    fireEvent.change(son, { target: { value: '' } });
+    expect(ozetNotu(p)).toBe('Eksik: talep, son cevap tarihi, tedarikçi');
+  });
+
   it('yazmayana Yeni RFQ düğmesi yok', () => {
     yetki.yazar = false;
     ciz();
@@ -134,7 +164,7 @@ describe('Tedarikçi ekle (4442)', () => {
     const p = await screen.findByRole('dialog', { name: 'Tedarikçi ekle · RFQ-ORN-B' });
     expect(within(p).queryByRole('combobox', { name: /Talep/ })).toBeNull();
     expect(secenekleri(p)).toEqual([['ORN Üç', 'Önerilen'], ['ORN İki', 'Tedarikçi']]);
-    expect((within(p).getByLabelText(/Son cevap tarihi/) as HTMLInputElement).value).toBe(addDays(todayStr(), 3));
+    expect((within(p).getByLabelText(/Son cevap tarihi/, { selector: 'input' }) as HTMLInputElement).value).toBe(addDays(todayStr(), 3));
     tedarikciSec(p, 'ORN Üç');
     gonder(p);
     await vi.waitFor(() => { expect(kaydet).toHaveBeenCalledWith(S.requests['b'], ['f3'], addDays(todayStr(), 3), { f3: ['k1'] }); });
@@ -219,6 +249,7 @@ describe('Kalem bazlı tedarikçi seçimi (4508)', () => {
     fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K1' }));
     fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN Bir: ORN-K2' }));
     expect(within(p).getByText('Kalem seçin')).toBeTruthy();
+    expect(ozetNotu(p)).toBe('Eksik: kalem seçimi');
     gonder(p);
     await vi.waitFor(() => { expect(within(p).getByText('Her tedarikçi için en az bir kalem seçin.')).toBeTruthy(); });
     expect(kaydet).not.toHaveBeenCalled();
@@ -313,13 +344,13 @@ describe("Logo'da arama (4508 D4)", () => {
     const liste = ac(p);
     expect(screen.queryByText('Logo bağlantısı kapalı.')).toBeNull();
     yaz('ORN B');
-    expect(screen.getByRole('status').textContent).toBe('Logo bağlantısı kapalı.');
+    expect(durumYazisi()).toBe('Logo bağlantısı kapalı.');
     fireEvent.click(liste.getByRole('option', { name: /^ORN Bir/ }));
     expect(within(p).getByRole('row', { name: /ORN Bir/ })).toBeTruthy();
     durum.araniyor = true;
     ac(p);
     yaz('ORN');
-    expect(screen.getByRole('status').textContent).toBe("Logo'da aranıyor…");
+    expect(durumYazisi()).toBe("Logo'da aranıyor…");
   });
 });
 
