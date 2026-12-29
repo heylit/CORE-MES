@@ -570,6 +570,14 @@ export async function adimdaKatilmisKollar(db: Db, isEmriId: number): Promise<nu
   )).map((r) => r.id);
 }
 
+// Emrin katılmış partileri (içlerine katılmış olanlarla) ve emirde katıldıkları adım; elle birleştirilende adım yoktur. Hatalı parçanın kolu parti değildir.
+export const katilmisPartiler = (db: Db, emirId: number): Promise<{ id: number; isEmriId: number | null }[]> => db.sorgu(
+  `WITH RECURSIVE k AS (SELECT e.id, b.id AS is_emri_id FROM uretim_emri e LEFT JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = e.birlestigi_emir_id AND b.op_no = e.birlesme_op_no
+                         WHERE e.birlestigi_emir_id = $1
+                        UNION SELECT e.id, k.is_emri_id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+   SELECT id, is_emri_id AS "isEmriId" FROM k
+    WHERE NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = k.id AND h.uretim_emri_id <> k.id) ORDER BY id`, [emirId]);
+
 export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kolId: number }[]> {
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(

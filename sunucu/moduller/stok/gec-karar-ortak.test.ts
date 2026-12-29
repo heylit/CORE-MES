@@ -20,7 +20,8 @@ export function gecKararOrtami(sema: string, lotlu: boolean) {
     t.uyarilar.splice(0);
     return x;
   };
-  const malzemesizAc = (r: Rota): Promise<Is> => t.isAc(r, '0', false);
+  const miktarlaAc = (r: Rota, miktar: string): Promise<Is> => t.isAc(r, miktar, false);
+  const malzemesizAc = (r: Rota): Promise<Is> => miktarlaAc(r, '0');
   const urun = async (x: Is, beklenen: Urun): Promise<void> => {
     const satirlar = await t.o().sahip.sorgu<{ k: string; m: number }>(
       `SELECT b.kalite_durumu AS k, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN uretim_emri e ON e.malzeme_no = b.malzeme_id WHERE e.id = $1 GROUP BY 1 HAVING sum(b.miktar) <> 0`, [x.id]);
@@ -30,7 +31,7 @@ export function gecKararOrtami(sema: string, lotlu: boolean) {
   };
   const bitti = async (x: Is, beklenen: Urun): Promise<void> => { await urun(x, beklenen); await t.denkMi(x); };
   const say = async (id: number, op: number | undefined, adet: number): Promise<void> => t.say(id, adet, 0, op);
-  return { ...t, isAc, malzemesizAc, urun, bitti, say };
+  return { ...t, isAc, miktarlaAc, malzemesizAc, urun, bitti, say };
 }
 // Kabul edilmiş partinin içinde parça yeniden hatalı ayrılır, ana iş biter, karar sonra gelir.
 export function icIceDenemeleri(sema: string, lotlu: boolean): void {

@@ -122,6 +122,7 @@ import {
   yerCoz,
 } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
+import { lotunPaylariniAyir } from './bolunen-lot.ts';
 import { rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -594,6 +595,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   await yoldaykenSayilanBekleyeniKapat(db, kisiId, t, binde(miktar));
   if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+  await lotunPaylariniAyir(db, kisiId, [t.partiId]);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
 // bölünen teslimde (1229 a) parçalar ayrı alınır, yolda parça kaldıkça istek açık kalır. Hiçbir parça alınmadıysa istek açık kalır
@@ -625,6 +627,7 @@ async function geriDonenTeslim(db: Db, kisiId: number, t: TeslimHam, k: { durum:
   // 5208: parça yoldayken sayılan adımın eksisi, geri dönen lotlu parçayla kapanır. Lotsuz ürün geri dönünce kapanmaz: ürün ilerleyince kapanır (4748).
   if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+  await lotunPaylariniAyir(db, kisiId, [t.partiId]);
 }
 export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimReddetGovdesi): Promise<TeslimCevabi> {
   const t = await yoldakiTeslim(db, id);

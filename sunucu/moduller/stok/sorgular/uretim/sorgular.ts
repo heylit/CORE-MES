@@ -1024,7 +1024,7 @@ export const emrinKonumdakiNeti = (
   db.sorgu(
     `WITH e AS (
        SELECT CASE WHEN a.emir = ANY($1::int[]) THEN NULL ELSE x.birim END AS birim, a.parti_id, a.kalite, sum(a.miktar) AS miktar FROM (
-         SELECT h.uretim_emri_id AS emir, h.parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
+         SELECT h.uretim_emri_id AS emir, COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
           WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.hedef_konum_id = $2 AND h.malzeme_id = $3 AND h.hedef_statu_id IS NOT DISTINCT FROM $4
          UNION ALL
          SELECT h.uretim_emri_id, h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h

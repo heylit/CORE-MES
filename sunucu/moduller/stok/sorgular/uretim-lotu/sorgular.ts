@@ -206,7 +206,7 @@ export const lotKalanAdetleri = async (db: Db, idler: readonly number[]): Promis
        FROM z JOIN stok_refakat_partisi r ON r.id = z.id
        LEFT JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.ata AND (s.tur = 'karantina' OR (s.tur = 'bolme' AND z.ata = z.id))
        LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
-             AND (s.tur = 'bolme' OR (c.durum = 'acik' AND COALESCE(c.kalite_karari, '') NOT IN ('kabul', 'sartli_kabul')))
+             AND c.durum = 'acik' AND (s.tur = 'bolme' OR COALESCE(c.kalite_karari, '') NOT IN ('kabul', 'sartli_kabul'))
       GROUP BY r.id`, [[...idler]])).map((x) => [x.id, x.kalan]));
 // 4694 b: numarası değişen lotun kart adedi: üst lotun doğum adedi eksi bölünüp giden. Hatalılar burada düşmez, zincirden okunur
 // (lotKalanAdetleri): böylece sonradan kabul edilen parça bugünkü lota döner.
@@ -215,7 +215,7 @@ export const numaraDevirAdedi = async (db: Db, ustId: number): Promise<number | 
     `SELECT CASE WHEN bool_or(c.id IS NOT NULL AND c.adet IS NULL) THEN NULL ELSE greatest(r.adet - COALESCE(sum(c.adet), 0), 1)::int END AS adet
        FROM stok_refakat_partisi r
        LEFT JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = r.id AND s.tur = 'bolme'
-       LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
+       LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id AND c.durum = 'acik'
       WHERE r.id = $1 GROUP BY r.id`, [ustId]))?.adet ?? null;
 // 4694: partinin bağlı olduğu üretim lotunun numarası; lot akışı dışındaki partide null.
 export const partininUretimLotNo = async (db: Db, partiId: number): Promise<string | null> =>

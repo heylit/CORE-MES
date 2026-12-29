@@ -136,7 +136,7 @@ function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined
 async function sayimdanDus(
   db: Db, kisiId: number, emirId: number, adim: IsEmriSatiri & { istasyonId: number }, g: HataliKaydi, makineId: number | null, duzeltebilir: boolean,
 ): Promise<string | null> {
-  const lot = await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, g.refakatPartisiId ?? null));
+  const lot = await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, g.refakatPartisiId ?? null, adim.id));
   const [sayac] = await s.adimSayaclariGetir(db, [adim.id]);
   const saglam = Math.max(sayac?.saglam ?? 0, 0);
   const ayrilan = Math.max(sayac?.ayrilan ?? 0, 0);

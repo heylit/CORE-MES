@@ -63,6 +63,7 @@ export { artanDevriGeriAl, artanHedefleri, artaniVer, artanParcalar } from './se
 export { cikistaGoturuleniSor, fasonTasimaOku, fasonuAlanaTasi, fasonuBirak, fasonuGeriCek, fasonuTeslimAl, gonderimdeGoturuleniSor, sayimdaGoturuleniSor, sepeteBirakmaYaz, type TeslimBekleyenBirakma, teslimBekleyenBirakmalar } from './servis/fason-devri.ts';
 export { fasonHareketiniTeslimleYansit } from './servis/fason-gonderim-teslimi.ts';
 export { type AyrilabilirParca, ayrilabilirParca, ayrilanBekleyenPartiMi, bekleyeniTutanUygunsuzluklar, type OlcumAyirmasiIstegi, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './servis/olcum-ayirmasi.ts';
+export { kaliteAkisinda } from './servis/bolunen-lot.ts';
 export { hataliSonrakiYerleri, karantinaKarariVeIlerleme, reworkeGonder } from './servis/karar-sonrasi.ts';
 export { hataliIptalEngeli, hataliPayiniAyir, hataliTeslimleriniKilitle, hataliYerleri, kaliteyeTeslimEt, karantinaAlanlari } from './servis/kaliteye-teslim.ts';
 export { musteriMallari } from './servis/musteri-mali.ts';

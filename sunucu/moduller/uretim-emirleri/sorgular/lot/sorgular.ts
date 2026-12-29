@@ -21,6 +21,11 @@ export const lotSayimlari = (db: Db, isEmriId: number): Promise<LotSayimi[]> =>
        COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND adet > 0 AND karar_zamani IS NOT NULL AND ayirma_id IS NULL), 0)::int AS "kararNakli"
      FROM uretim_sayimi WHERE is_emri_id = $1 GROUP BY refakat_partisi_id ORDER BY refakat_partisi_id`, [isEmriId]);
 
+// Adımda sayım yazılmış kartlar, son sayılan en sonda.
+export const sayilmaSirasi = async (db: Db, isEmriId: number, tur: 'saglam' | 'karar_bekliyor' | 'hurda'): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(`SELECT refakat_partisi_id::int AS id FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = $2 AND adet > 0 AND refakat_partisi_id IS NOT NULL
+     GROUP BY 1 ORDER BY max(id)`, [isEmriId, tur])).map((x) => x.id);
+
 // Kalite kararından önce bekleyenin karttan karta nakli: parçanın üretildiği an ve üreten değişmez, toplam değişmez.
 export const kararNakliEkle = (db: Db, emirId: number, g: KararGrubu, hedefKart: number, uretimAni: string, adet: number, kararAni: string, kararVerenId: number): Promise<unknown> =>
   db.sorgu(`INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, refakat_partisi_id, karar_veren_kisi_id, karar_zamani, makine_id)

@@ -410,8 +410,11 @@ export async function dalParcalariniGeriAl(
 // 4492: emrin onaylı eksi çıkışı, yerinde emrin eksisi hâlâ açıkken önce geri alınır (açık eksi kadar; satırdaki başka işin parçası
 // onu örtmez); kalan bugünkü sırayla. Yerin partisiz satırı okumadan önce kilitlenir (Risk U3).
 export async function eksiOnceCikislariGeriAl(
-  db: Db, y: UretimYazimi, malzemeId: number, cikislar: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
+  db: Db, y: UretimYazimi, malzemeId: number, okunan: sorgular.GeriAlinacakCikis[], miktar: bigint, cikisNedeni: 'uretime_sarf' | 'fire',
 ): Promise<void> {
+  // İşin birden çok lotu aynı adımda sayılmış olabilir (katılan parti): azalan kartın lotundan çıkan parça önce döner.
+  const lotunda = new Set(y.kart?.once ?? []);
+  const cikislar = [...okunan].sort((a, b) => Number(lotunda.has(b.partiId ?? 0)) - Number(lotunda.has(a.partiId ?? 0)));
   const acik = new Map<string, bigint>();
   let aile: Awaited<ReturnType<typeof bolunmeAilesi>> | null = null;
   for (const h of cikislar) {
