@@ -34,7 +34,7 @@ const IC_ICE: [string, [number, string][], number?][] = [
   ['önceki kararı bekleyen parça da sayılmışken 3 şartlı', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, '2'], [40, 'b-2'], [20, 'O'], [40, 'O']], 3],
   ['önceki kararı bekleyen parça da sayılmışken bekleyenin hepsi azalır', [[20, '+6'], [20, '3'], [30, '9'], [40, '+4'], [40, '2'], [40, 'b-4'], [20, 'O'], [40, 'O']]],
 ];
-export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerinde' | 'malzemesiz' | 'ilerleyen' | 'iç içe'): void {
+export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerinde, düz' | 'yerinde, öncüllü' | 'malzemesiz' | 'ilerleyen' | 'iç içe'): void {
   const t = gecKararOrtami(sema, lotlu);
   const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
   const adimi = async (x: Is, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.id, op]))!.id;
@@ -98,10 +98,10 @@ export function sartliOnayDenemeleri(sema: string, lotlu: boolean, bolum: 'yerin
     });
     return;
   }
-  for (const r of bolum === 'yerinde' ? [DUZ, ONCULLU] : [MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
+  for (const r of bolum === 'yerinde, düz' ? [DUZ] : bolum === 'yerinde, öncüllü' ? [ONCULLU] : [MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
     for (const yer of izlenen(r) ? [20, 40] : [40]) for (const [ad, S, dizi] of DIZILER) test(`${r.ad} rota, OP ${String(yer)}: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
   }
-  if (bolum === 'yerinde') return;
+  if (bolum !== 'malzemesiz') return;
   test('rastgele: onay, ret ve azaltma karışık; şart yitmez, çoğalmaz', async () => {
     let z = lotlu ? 5538 : 8355;
     const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
