@@ -8,7 +8,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Kokpit"te emirleri ve plan bitişlerini görün. Henüz tezgâhı ve saati olmayan emir "Plansız" yazar.',
       'Yeni emre yer bulmak için üstteki "Plan" menüsünden (telefonda oynat simgeli düğme) "Plansızları yerleştir"e basın; planda olan işlerin sırası korunur, saatleri kayabilir.',
       'Adet, süre ya da rota değiştiyse aynı menüden "Planı güncelle"ye basın.',
-      'Değişikliği önce yalnız siz görürsünüz. Üstteki "Canlıya al"a basın, neyin değiştiğini okuyun, sonra alttaki "Canlıya al" ile atölyeye gönderin.',
+      'Değişikliği önce yalnız siz görürsünüz. Üstteki "Canlıya al"a basın, neyin değiştiğini okuyun, sonra penceredeki "Canlıya al" ile atölyeye gönderin.',
       'Malzeme eksiğine "Malzeme ve fason"dan, tezgâh yüküne "Kapasite"den, siparişlere "Satış siparişleri"nden bakın.',
     ],
     sinirlar: [
