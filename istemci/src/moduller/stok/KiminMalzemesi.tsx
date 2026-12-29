@@ -49,7 +49,7 @@ export function KiminMalzemesi({ kimin, secim, sec, kapali = false }: { kimin: R
         ))}
         {(musteriOkur || disaridan) && <label><input type="radio" name={ad} checked={baska} onChange={() => sec('baska')} /><span>{karttakiler.length === 0 ? 'Müşterinin' : 'Başka müşterinin'}</span></label>}
       </fieldset>
-      {secim === undefined && karttakiler.length === 1 && secili?.id === karttakiler[0]!.id && <p className="tc-stok-not">Kartta böyle yazıyor</p>}
+      {secim === undefined && karttakiler.length === 1 && secili?.id === karttakiler[0]!.id && <p className="tc-stok-not">Kartta yazılı müşteri işaretli geldi</p>}
       {baska && musteriOkur && <IadeMusterisiSecici deger={disaridan ? { id: secili.id, ad: secili.ad ?? 'Müşteri' } : null} degistir={(m) => sec(m ?? 'baska')} />}
     </>
   );

@@ -45,7 +45,7 @@ import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSa
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
 import { belgeninSahibi, donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
-import { girenSahibiYaz, kabulSahibi, partininSahibi, type SatirSahibi } from './parti-sahibi.ts';
+import { duzeltilenSahip, girenSahibiYaz, kabulSahibi, partininSahibi, type SatirSahibi } from './parti-sahibi.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -222,7 +222,7 @@ async function malKabulSatirlariniYaz(
       const p = s.parti;
       parti = await korumali(() => partiBulVeyaAc(db, { malzemeId, tedarikciPartiNo: p?.tedarikciPartiNo ?? null, dokumNo: p?.dokumNo ?? null, sertifikaNo: p?.sertifikaNo ?? null, uretimEmriId: null, kisiId }, ss?.parcaRevizyonu ?? iade.parcaRevizyonu));
     }
-    if (parti !== null && tur !== 'iade') await girenSahibiYaz(db, kisiId, { partiId: parti, yeni: partiId === undefined, sahip, alan: `${alan}.parti` });
+    if (parti !== null && tur !== 'iade') await girenSahibiYaz(db, kisiId, { partiId: parti, malzemeId, yeni: partiId === undefined, sahip, alan: `${alan}.parti` });
     if (s.sertifika && parti === null) throw dogrulama(SERTIFIKA_PARTISIZ, `${alan}.sertifika`);
     if (sonKullanma !== null && parti === null) throw dogrulama('Son kullanma tarihi lota yazılır; bu satır lot açmıyor.', `${alan}.sonKullanma`);
     if (sonKullanma !== null && parti !== null) {
@@ -446,10 +446,10 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const musteriFirmaId = g.musteriFirmaId !== undefined ? Number(g.musteriFirmaId) : eski.musteriFirmaId;
   if (musteriFirmaId !== null || g.satirlar.some((s) => binde(s.miktar) !== 0n)) await iadeMusterisiniDenetle(db, eski.tur, musteriFirmaId);
   const gkkSatirlari = satirlar.filter((s) => s.gkk).map((s) => s.id);
-  const eskiSahipler = new Set((await sorgular.partiSahipleri(db, satirlar.flatMap((s) => s.partiId ?? []))).values());
+  const belgeninSahibi = eski.tur !== 'diger' ? undefined : await duzeltilenSahip(db, satirlar, new Set(g.satirlar.map((x) => Number(x.malzemeId))));
   const sahibi = await kabulSahibi(db, {
     tur: eski.tur, malzemeIdler: g.satirlar.map((x) => Number(x.malzemeId)), sorulur: false,
-    verilen: g.sahipFirmaId !== undefined ? sahipKimligi(g.sahipFirmaId) : eski.tur === 'diger' && eskiSahipler.size === 1 ? [...eskiSahipler][0] : undefined,
+    verilen: g.sahipFirmaId !== undefined ? sahipKimligi(g.sahipFirmaId) : belgeninSahibi,
   });
   // B-4 (1405 a): satırın kabul ettiği sevkiyat kalemi kabulü geri alır; kalem depoda yeniden bekler, yeni satır ona yeniden bağlanabilir.
   // Kalem stoktan önce kilitlenir (kabulle aynı sıra); eski satırların kapattığı emirsiz dönüşler yeni satırlara yeniden verilir (4731).

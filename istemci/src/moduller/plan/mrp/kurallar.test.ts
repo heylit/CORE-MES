@@ -54,10 +54,10 @@ describe('malzeme ihtiyacı kuralları', () => {
   });
 
   it('4889: fasonda duran miktar notun başındadır; sıfırda ve yetkisizde (null) yazmaz', () => {
-    const revizyon = { yururlukte: 'C', farkli: 0, farkliRevizyonlar: [], bilinmiyor: 2 };
-    expect(serbestNotlari({ disarida: 2.5, revizyon })).toEqual(['Ayrıca fasonda 2,5', 'Rev bilinmiyor 2, sayıldı']);
-    expect(serbestNotlari({ disarida: 0, musterinin: 60, revizyon: null })).toEqual(['60 müşterinin malı, yalnız onun işine']);
-    expect([serbestNotlari({ disarida: 0, revizyon: null }), serbestNotlari({ disarida: null, revizyon: null })]).toEqual([[], []]);
+    const revizyon = { yururlukte: 'C', farkli: 0, farkliRevizyonlar: [], bilinmiyor: 2 }, malzeme = { id: 1, kod: 'ORN-1', ad: 'ORN', tur: 'hammadde' as const, birim: 'kg' };
+    expect(serbestNotlari({ disarida: 2.5, revizyon, malzeme })).toEqual(['Ayrıca fasonda 2,5', 'Rev bilinmiyor 2, sayıldı']);
+    expect(serbestNotlari({ disarida: 0, musterinin: 60, revizyon: null, malzeme })).toEqual(['60 kg müşterinin malı, yalnız onun işine']);
+    expect([serbestNotlari({ disarida: 0, revizyon: null, malzeme }), serbestNotlari({ disarida: null, revizyon: null, malzeme })]).toEqual([[], []]);
   });
 
   it('5221: fasondan dönecek miktar notu birimiyle; sıfırda ve görmeyende (null) yok; özet ayrı sayar, eksik sayısı şişmez', () => {
