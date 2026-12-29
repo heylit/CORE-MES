@@ -53,7 +53,7 @@ export function SatisSekmesi({ malzemeNo }: { malzemeNo: number }) {
   });
   return (
     <>
-      <Kart baslik="Satış siparişleri" simge="list" sag={<GitBaglantisi to="/siparisler">Siparişler'de aç</GitBaglantisi>}>
+      <Kart baslik="Satış siparişleri" simge="list" sag={<GitBaglantisi to="/siparisler">Satış siparişleri'nde aç</GitBaglantisi>}>
         {siparisler.isPending ? <DurumKutusu durum="yukleniyor" />
           : siparisler.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />
           : (

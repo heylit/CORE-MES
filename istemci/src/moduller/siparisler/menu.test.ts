@@ -8,16 +8,22 @@ const OKUYUCU = ['sayfa.siparisler', 'siparisler.oku'];
 const YAZAR = [...OKUYUCU, 'siparisler.yaz'];
 const ONAYLAYAN = [...YAZAR, 'siparisler.onayla'];
 
-describe('Siparişler sayfası ve ikinci menü', () => {
+describe('Satış siparişleri sayfası ve ikinci menü', () => {
   const tanim = IKINCI_MENU_TANIMLARI.find((m) => m.kok === '/siparisler')!;
   const maddeler = menuMaddeleri(tanim);
   const gorunen = (islemler: readonly string[]) =>
     menuMaddeleri(ikinciMenuyuSuz(tanim, islemler) ?? { ...tanim, gruplar: [] }).map((m) => m.anahtar);
 
-  it('sayfa Planlama grubunda sayfa.siparisler işlemiyle kayıtlıdır', () => {
+  it('5552: menüde Planlama ile Stok arasında kendi grubudur, adı Satış siparişleri; işlemi ve adresi değişmez', () => {
     const sayfa = SAYFALAR.find((s) => s.yol === '/siparisler');
     expect(sayfa?.islem).toBe('sayfa.siparisler');
-    expect(sayfa?.grup).toBe('Planlama');
+    expect(sayfa?.baslik).toBe('Satış siparişleri');
+    expect(sayfa?.grup).toBe('Satış siparişleri');
+    expect(tanim.baslik).toBe('Satış siparişleri');
+    expect(SAYFALAR.filter((s) => s.grup === 'Satış siparişleri').map((s) => s.yol)).toEqual(['/siparisler']);
+    const gruplar = [...new Set(SAYFALAR.map((s) => s.grup))];
+    const yer = gruplar.indexOf('Satış siparişleri');
+    expect([gruplar[yer - 1], gruplar[yer + 1]]).toEqual(['Planlama', 'Stok']);
   });
 
   it('her menü maddesinin rotası vardır; ayrıntı, düzenleme ve eski yeni-kayıt yolları menü dışındadır', () => {

@@ -152,7 +152,7 @@ export function IsEmirleri({ veri, yetki, gecis, gecisTamam, git }: EkranOzellik
               secenekler: [{ deger: 'Açık', baslik: 'Açık' }, { deger: 'Kapalı', baslik: 'Kapalı' }, { deger: '', baslik: 'Tümü' }],
             }}
             ac={(e) => { seciliYaz(e._id); }}
-            bos="Açık iş emri ya da sipariş yok. İş emirleri Üretim emirleri'nde, siparişler Satın alma ve Siparişler'de açılır."
+            bos="Açık iş emri ya da sipariş yok. İş emirleri Üretim emirleri'nde, siparişler Satın alma ve Satış siparişleri'nde açılır."
           />
         )}
       {eskiler.length > 0 && (

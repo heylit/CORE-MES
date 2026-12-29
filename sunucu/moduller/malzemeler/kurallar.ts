@@ -1198,7 +1198,7 @@ const OKUYUCU_TABLOLARI: Readonly<Record<string, readonly string[]>> = {
   'Reçete-rota': ['recete_rota_adim_bagi', 'recete_rota_giren_statusu'],
   'Rota': ['rota_tanimi', 'rota_revizyonu', 'rota_op_numarasi', 'rota_patlatma', 'rota_bileseni'],
   'Satın alma': ['satin_alma_talep_kalemi', 'satin_alma_siparis_kart_kopyasi'],
-  'Siparişler': ['siparisler_siparis_satiri', 'siparisler_teklif_satiri'],
+  'Satış siparişleri': ['siparisler_siparis_satiri', 'siparisler_teklif_satiri'],
 };
 
 // Kaydın değiştirdiği stok birimi: karta yazılan ya da bu kayıtla açılan (içeriği değişen) talebin önerdiği. Birimi boş kart birimini

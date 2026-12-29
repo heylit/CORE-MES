@@ -9,7 +9,7 @@ const AN = '2026-06-15T09:00:00.000Z';
 const BILGI: PaketBilgisi = { bilinenUcMu: (a) => ['POST /siparisler/:id/onayla', 'GET /siparisler/:id'].includes(a), kisit: 'siparis_no_benzersiz' };
 const YOK = { ileti: false, not: false };
 const TEMEL: SorunAyrintisi = {
-  id: 7, tur: 'ekran', neden: 'bos-deger', baslik: 'Siparişler ekranında hata: boş değer okundu', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false,
+  id: 7, tur: 'ekran', neden: 'bos-deger', baslik: 'Satış siparişleri ekranında hata: boş değer okundu', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false,
   kez: 14, kisiSayisi: 6, ilkAn: AN, ilkSurum: '2026.06.14-1', sonAn: AN, sonSurum: '2026.06.15-1', gunler: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 9],
   not: null, duzeltmeAn: null, duzeltmeCommit: null, izlenenGun: 0, yokEsik: null, kullanim: null, eylemler: [], surum: 1,
   ornekler: [{

@@ -12,9 +12,9 @@ const sorun = (ek: Partial<SorunAyrintisi> = {}): SorunAyrintisi => ({
 
 describe('sorun metinleri', () => {
   it('tanınan neden cümleye girer; tanınmayan hatada neden yazılmaz, tanınmadığı söylenir', () => {
-    expect(sorunMetni(sorun()).ne).toBe('Siparişler ekranı, beklediği bir bilgi boş geldiği için hata verdi.');
+    expect(sorunMetni(sorun()).ne).toBe('Satış siparişleri ekranı, beklediği bir bilgi boş geldiği için hata verdi.');
     expect(sorunMetni(sorun({ tur: 'sunucu', sayfa: null, uc: 'GET /siparisler' })).ne).toBe('Sunucu bu isteğe, beklediği bir bilgi boş geldiği için hata döndü.');
-    expect(sorunMetni(sorun({ neden: 'beklenmeyen' })).ne).toBe('Siparişler ekranı beklenmeyen bir hata verdi. Nedeni tanınmadı; hata metni aşağıda.');
+    expect(sorunMetni(sorun({ neden: 'beklenmeyen' })).ne).toBe('Satış siparişleri ekranı beklenmeyen bir hata verdi. Nedeni tanınmadı; hata metni aşağıda.');
     expect(sorunMetni(sorun({ sayfa: BILINMEYEN_EKRAN })).ne).toMatch(/^Bilinmeyen bir ekran, /);
     // Sunucunun sonradan ekleyeceği neden kodu da uydurma metin almaz.
     expect(sorunMetni(sorun({ neden: 'yeni-bir-kod' })).ne).toContain('Nedeni tanınmadı');

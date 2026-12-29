@@ -106,7 +106,7 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satış gönderimi',
-    aciklama: 'Açıkken Siparişler\'de onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak Logo\'ya gider. Teklif gönderimi ve teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
+    aciklama: 'Açıkken Satış siparişleri\'nde onaylanan siparişler kabul edilen sürümün teklifinden satış siparişi olarak Logo\'ya gider. Teklif gönderimi ve teklif kapatma ayrı anahtarla açılır. "Logo bağlantısı" da açık olmalı. Kapalıyken "bekliyor" olarak birikir.',
   },
   // 4153 madde 1 b (kullanıcı kararı 02.12.2026): kapalı başlar.
   'logo.satis-teklifi-gonderimi': {
@@ -362,7 +362,7 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: satış siparişi otomatik alma',
-    aciklama: 'Açıkken Logo\'da açılan ve sevk edilebilir yapılan satış siparişleri birkaç dakikada bir CORE\'a taslak olarak alınır (anahtarı açan kişi adına; açıldığı andan sonraki fişler). Firma ve kartı eşleşmeyen sipariş alınmaz, Siparişler\'de "Logo\'dan alınamayanlar" listesinde nedeniyle bekler. Logo\'ya yazılmaz. "Logo bağlantısı" ve "Logo: satış siparişi okuması" da açık olmalı.',
+    aciklama: 'Açıkken Logo\'da açılan ve sevk edilebilir yapılan satış siparişleri birkaç dakikada bir CORE\'a taslak olarak alınır (anahtarı açan kişi adına; açıldığı andan sonraki fişler). Firma ve kartı eşleşmeyen sipariş alınmaz, Satış siparişleri\'nde "Logo\'dan alınamayanlar" listesinde nedeniyle bekler. Logo\'ya yazılmaz. "Logo bağlantısı" ve "Logo: satış siparişi okuması" da açık olmalı.',
   },
   'logo.satis-teklifi-otomatik-alma': {
     modul: 'logo',
