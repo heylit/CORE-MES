@@ -15,6 +15,14 @@ for (const lotlu of [false, true]) describe(`dönen parçada araya giren hurda (
     assert.deepEqual(await t.stokta(e), { ...(istasyon > 0 ? { istasyon } : {}), ...(kabul > 0 ? { kabul } : {}) });
   const bitti = async (e: Emir, saglam: number): Promise<void> => { await t.kapat(e); await yer(e, saglam); };
 
+  // İşin (ya da verilen partisinin) sıradaki operasyonları OP 10'un istasyonuna alınır: parça fasona oradan gönderilmişti.
+  const ilkIstasyona = async (e: Emir, isi = e.id): Promise<{ konum: number; istasyon: number }> => {
+    const ilk = await t.sonIstasyon(e, 10), kod = `DHY${String(isi)}`;
+    const makine = await t.ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [kod, ilk.istasyon]);
+    await t.o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [isi, makine, ilk.istasyon]);
+    await t.o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [isi, ilk.istasyon]);
+    return ilk;
+  };
   test('6 parça istasyondayken 3 sağlam, 1 hurda, 6 sağlam: kabulde parça kalmaz', async () => {
     const e = await kur(6);
     await t.say(e, 3);
@@ -109,14 +117,91 @@ for (const lotlu of [false, true]) describe(`dönen parçada araya giren hurda (
     await bitti(e, 8);
   });
 
-  // Sıradaki operasyonlar OP 10'un istasyonuna alınır: parça fasona oradan gönderilmişti.
-  const ilkIstasyona = async (e: Emir): Promise<{ konum: number; istasyon: number }> => {
-    const ilk = await t.sonIstasyon(e, 10), kod = `DHY${String(e.id)}`;
-    const makine = await t.ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $1, $2) RETURNING id', [kod, ilk.istasyon]);
-    await t.o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [e.id, makine, ilk.istasyon]);
-    await t.o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [e.id, ilk.istasyon]);
-    return ilk;
-  };
+  test('yeniden işlenen parti açıkken ana iş sayılır, partinin bir kısmı hurdadır: ikisi de yerini doğru düşer', async () => {
+    const e = await kur(7);
+    await t.say(e, 2);
+    const h = await t.hatali(e.id, 3);
+    await t.karar(h, 'rework', { beklenenAdet: 3 });
+    const kol = await t.kolBaslat(h.kol, e);
+    await t.hurda(kol, 1);
+    await t.say(e, 3);
+    await t.hurda(kol, 1);
+    await t.say(kol, 1);
+    await t.kapat(kol);
+    await t.kolAdimi(h.kol, e, 1);
+    await t.say(e, 2);
+    await bitti(e, 8);
+  });
+
+  test('yeniden işlenen partiden yeniden ayrılıp hurda olan parça da istasyondan bir kez düşülür', async () => {
+    const e = await kur(6);
+    await t.say(e, 2);
+    const h = await t.hatali(e.id, 3);
+    await t.karar(h, 'rework', { beklenenAdet: 3 });
+    const kol = await t.kolBaslat(h.kol, e);
+    await t.say(kol, 3);
+    await t.kapat(kol);
+    await t.kolBaslat(h.kol, e);
+    await t.say(kol, 1);
+    await t.karar(await t.hatali(kol.id, 2), 'hurda', { adet: 2, beklenenAdet: 2 });
+    await t.kapat(kol);
+    await t.say(e, 5);
+    await bitti(e, 8);
+  });
+
+  test('yeniden işlenen partinin kendi adıyla getirdiği parça ana işin istasyondaki payını azaltmaz', async () => {
+    const e = await kur(4);
+    const h = await t.hatali(e.id, 3);
+    await t.karar(h, 'rework', { beklenenAdet: 3 });
+    const kol = await t.kolBaslat(h.kol, e);
+    await t.istasyona({ ...e, id: h.kol }, 3);
+    await t.hurda(kol, 1);
+    await t.say(kol, 2);
+    await t.kapat(kol);
+    await t.kolAdimi(h.kol, e, 2);
+    await yer(e, 6, 3);
+    await t.say(e, 4);
+    await yer(e, 6, 3);
+    await t.say(e, 3);
+    await bitti(e, 9);
+  });
+
+  test('yeniden işlenen parti getirdiğini sayıp ana işin parçasını hurdaya çıkarır: ana iş o parçayı istasyonda aramaz', async () => {
+    const e = await kur(4);
+    const h = await t.hatali(e.id, 3);
+    await t.karar(h, 'rework', { beklenenAdet: 3 });
+    await t.kolAdimi(h.kol, e, 3);
+    const kol = { ...e, id: h.kol, adet: 0 };
+    await t.istasyona(kol, 2);
+    await t.kolBaslat(h.kol, e);
+    await t.say(kol, 2);
+    await t.hurda(kol, 1);
+    await yer(e, 5, 4);
+    await t.say(e, 5);
+    await yer(e, 7, 2);
+    await t.kapat(kol);
+    await t.say(e, 2);
+    await bitti(e, 9);
+  });
+
+  test('yeniden işlenen partinin başka istasyonda saydığı, ana işin istasyondaki payını azaltmaz', async () => {
+    const e = await kur(4);
+    const h = await t.hatali(e.id, 3);
+    await t.karar(h, 'rework', { beklenenAdet: 3 });
+    await t.kolAdimi(h.kol, e, 3);
+    const kol = { ...e, id: h.kol, adet: 0 }, ilk = await ilkIstasyona(e, h.kol);
+    await t.teslimEt(kol, { istasyonId: ilk.istasyon }, 2);
+    await t.baslat(kol);
+    await t.say(kol, 2);
+    await yer(e, 6, 4);
+    await t.say(e, 5);
+    await yer(e, 7, 3);
+    await t.say(kol, 1);
+    await t.kapat(kol);
+    await t.say(e, 2);
+    await bitti(e, 10);
+  });
+
   test('son operasyon ilk operasyonun istasyonundaysa hurda sayılmamış parçadan, kabuldekinden düşer', async () => {
     const e = await t.hazir();
     await ilkIstasyona(e);
