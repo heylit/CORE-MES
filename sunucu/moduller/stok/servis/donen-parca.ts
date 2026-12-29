@@ -218,10 +218,13 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
     for (const emirId of adiyla) for (const b of await depodakiDonenler(db, d.malzemeId, emirId)) {
       if (kalan === 0n) return miktar;
       if (b.konumId === d.konumId) continue;
-      const bitmis = enAz(giden.get(b.konumId) ?? 0n, biten, b.pay);
-      giden.set(b.konumId, (giden.get(b.konumId) ?? 0n) - bitmis);
+      const oraya = giden.get(b.konumId) ?? 0n;
+      // Kolun oradan aldığı kendi adıyladır; bu adın payından düşülmezse bitmiş parça sayılmamış görünür.
+      const pay = oraya <= 0n ? b.pay : enAz(b.pay, (await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { malzemeId: d.malzemeId, konumId: b.konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu }))).get(emirId) ?? 0n);
+      const bitmis = enAz(oraya, biten, pay);
+      giden.set(b.konumId, oraya - bitmis);
       biten -= bitmis;
-      await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), b.pay - bitmis));
+      await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), pay - bitmis));
     }
   }
   // 5422: kalanı, işin bölünmeden önce üst işin adıyla bu istasyona teslim edilmiş parçasıdır; yerinde sayılır, sayımın hâli işin adıyla yazılır.

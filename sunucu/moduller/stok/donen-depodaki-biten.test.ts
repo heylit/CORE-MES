@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { donenParcaOrtami } from './donen-parca-ortak.test.ts';
 
 // 5564: istasyondan depoya giden bitmiş parça sonraki sayımda ya da kararda istasyona geri yazılmaz; ayrılan partinin bitirdiği de bitmiştir. Emir 10 adettir.
 // ist: istasyona al; raf: sayılmamış dönüşü kabulden rafa; ayır: hatalı ayır; depo: istasyondan depoya. Veriler uydurmadır (ORN-).
-type Adim = [ne: 'ist' | 'raf' | 'say' | 'hurda' | 'ayır' | 'depo', adet: number] | 'kabul' | 'rework' | 'kapat';
+// depo2: ikinci depoya; geri: depodan istasyona; taşı: ilk depodan ikinciye; yol: depoya gönder, teslim alma ('al' alır); bekler: karar bekleyen sayım.
+type Karar = 'kabul' | 'rework' | 'sartli_kabul';
+type Adim = [ne: 'ist' | 'raf' | 'say' | 'bekler' | 'hurda' | 'ayır' | 'raf2' | 'depo' | 'depo2' | 'geri' | 'taşı' | 'yol', adet: number] | Karar | 'al' | 'onay' | 'ret';
 const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
   ['kabul, 1 depoya', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['say', 3]]],
   ['yeniden işle, 1 depoya', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'rework', ['depo', 1], ['say', 3]]],
@@ -17,6 +21,15 @@ const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
   ['sonradan hurda', 1, 5, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['hurda', 1], ['say', 2]]],
   ['azaltıp yeniden sayma', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['say', 3], ['say', -3], ['say', 3]]],
   ['bitmeden önce, hepsi istasyonda', 1, 6, [['ist', 10], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['say', 3]]],
+  ['iki parti ayrılır, ikincisi beklerken depoya', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 2], ['ayır', 2], 'kabul', ['depo', 1], ['say', 3], 'kabul']],
+  ['iki depoya', 2, 5, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['depo2', 1], ['say', 3]]],
+  ['iki depoya, sayılmamışı ikincide', 2, 8, [['ist', 6], ['raf2', 2], ['ayır', 2], 'kabul', ['depo', 1], ['depo2', 1], ['say', 8]]],
+  ['depoya giden oradan başka depoya geçmiş', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['taşı', 1], ['say', 3]]],
+  ['depoya giderken yolda', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['yol', 1], ['say', 3], 'al']],
+  ['depodan geri gelmiş', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'kabul', ['depo', 1], ['geri', 1], ['say', 3], ['depo', 1]]],
+  ['karar bekleyen sayım, onay', 1, 9, [['ist', 6], ['ayır', 2], 'kabul', ['bekler', 3], ['depo', 1], 'onay', ['say', 5]]],
+  ['karar bekleyen sayım, ret', 1, 9, [['ist', 6], ['ayır', 2], 'kabul', ['bekler', 3], ['depo', 1], 'ret', ['say', 5]]],
+  ['şartlı kabul', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'sartli_kabul', ['depo', 1], ['say', 3]]],
   // Rafa kaldırılmış, sayılmamış dönüş alınmaya devam eder.
   ['sayılmamışı rafta', 0, 10, [['ist', 4], ['raf', 6], ['say', 4], ['say', 6]]],
   ['sayılmamışı rafta, bitmişi yanında', 1, 9, [['ist', 4], ['raf', 6], ['say', 4], ['depo', 1], ['say', 6]]],
@@ -24,30 +37,42 @@ const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
 ];
 for (const lotlu of [false, true]) describe(`depoya alınmış bitmiş parça (üretim lotu ${lotlu ? 'açık' : 'kapalı'})`, { timeout: 300_000 }, () => {
   const t = donenParcaOrtami(lotlu ? 'stok_donen_depo_biten_l' : 'stok_donen_depo_biten');
-  let raf = 0;
+  let raf = 0, raf2 = 0;
   before(async () => {
     if (lotlu) await t.o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', 'true'::jsonb, $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [(await t.kisi('yonetici')).id]);
     raf = await t.ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'DBITEN', 'depo_zemini' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id::int AS id");
+    raf2 = await t.ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'DBITEN2', 'depo_zemini' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id::int AS id");
   });
   for (const [ad, depo, istasyon, dizi] of DIZILER) test(ad, async () => {
-    const e = await t.hazir(), iz: string[] = [];
-    let h: { kayit: number; kol: number; adet: number } | null = null, basladi = false;
-    for (const x of [...dizi, 'kapat' as const]) {
+    const e = await t.hazir(), iz: string[] = [], ayrilan: { kayit: number; kol: number; adet: number }[] = [], istasyondan = (await t.sonIstasyon(e)).konum;
+    let basladi = false, yolda: (() => Promise<void>) | null = null;
+    const karar = async (k: Karar): Promise<void> => {
+      const h = ayrilan.shift()!;
+      await t.karar(h, k as 'kabul', k === 'rework' ? { beklenenAdet: h.adet } : { adet: h.adet, beklenenAdet: h.adet });
+      if (k === 'rework') for (let i = 0; i < 2; i += 1) await t.kolAdimi(h.kol, e, h.adet);
+    };
+    for (const x of dizi) {
       const [ne, n] = typeof x === 'string' ? [x, 0] as const : x;
-      if (!basladi && ne !== 'ist' && ne !== 'raf') { basladi = true; await t.baslat(e); }
-      if (ne === 'ist') await t.istasyona(e, n);
-      else if (ne === 'raf') await t.teslimEt(e, { konumId: raf }, n);
-      else if (ne === 'say') await t.say(e, n);
-      else if (ne === 'hurda') await t.hurda(e, n);
-      else if (ne === 'ayır') h = { ...await t.hatali(e.id, n), adet: n };
-      else if (ne === 'depo') await (await t.yolla(e, (await t.sonIstasyon(e)).konum, { konumId: raf }, n))();
-      else if (ne === 'kapat') await t.kapat(e);
-      else {
-        await t.karar(h!, ne, ne === 'kabul' ? { adet: h!.adet, beklenenAdet: h!.adet } : { beklenenAdet: h!.adet });
-        if (ne === 'rework') for (let i = 0; i < 2; i += 1) await t.kolAdimi(h!.kol, e, h!.adet);
+      if (!basladi && !['ist', 'raf', 'raf2'].includes(ne)) { basladi = true; await t.baslat(e); }
+      switch (ne) {
+        case 'ist': await t.istasyona(e, n); break;
+        case 'raf': case 'raf2': await t.teslimEt(e, { konumId: ne === 'raf' ? raf : raf2 }, n); break;
+        case 'say': await t.say(e, n); break;
+        case 'bekler': await t.o().vt.tx(async (db) => emirSayim(db, await t.kisi('operator'), e.id, sayimGovdesi.parse({ tur: 'saglam', adet: n }), { ilkParca: 'gerekmez', kararBekliyor: true })); break;
+        case 'onay': case 'ret': await t.o().vt.tx(async (db) => kararliSayimiSonuclandir(db, (await t.kisi('yonetici')).id, e.id, ne)); break;
+        case 'hurda': await t.hurda(e, n); break;
+        case 'ayır': ayrilan.push({ ...await t.hatali(e.id, n), adet: n }); break;
+        case 'depo': case 'depo2': await (await t.yolla(e, istasyondan, { konumId: ne === 'depo' ? raf : raf2 }, n))(); break;
+        case 'yol': yolda = await t.yolla(e, istasyondan, { konumId: raf }, n); break;
+        case 'al': await yolda!(); break;
+        case 'geri': await (await t.yolla(e, raf, { istasyonId: (await t.sonIstasyon(e)).istasyon }, n))(); break;
+        case 'taşı': await (await t.yolla(e, raf, { konumId: raf2 }, n))(); break;
+        case 'kabul': case 'rework': case 'sartli_kabul': await karar(ne); break;
       }
       iz.push(`${ne}${String(n)} ${JSON.stringify(await t.stokta(e))}`);
     }
+    await t.kapat(e);
+    iz.push(`kapat ${JSON.stringify(await t.stokta(e))}`);
     assert.deepEqual(await t.stokta(e), { ...(depo > 0 ? { depo_zemini: depo } : {}), istasyon }, iz.join(' | '));
   });
 });
