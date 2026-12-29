@@ -139,7 +139,7 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
   test('kablolamadaki gerçek okuyucular: her anahtar bir kart izi modülü; türler adlanır, izleri "diğer"de ikinci kez sayılmaz', async () => {
     const izModulleri = Object.keys(KART_IZI_KAYNAKLARI);
     for (const m of Object.keys(KART_KULLANIMI_OKUYUCULARI)) assert.ok(izModulleri.includes(m), `${m} kart izlerinde yok`);
-    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Satın alma', 'Siparişler', 'Stok', 'Üretim emirleri']);
+    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Satın alma', 'Satış siparişleri', 'Stok', 'Üretim emirleri']);
     const b = malzemelerBaglari().find((x) => x.ad.startsWith('kart kullanımı'));
     assert.equal(b?.eksik, false);
     b?.kur();

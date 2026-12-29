@@ -6,7 +6,7 @@ import { gunFarki } from './tarih.ts';
 
 // Renk takvim.css'te kaynağa göre verilir (data-kaynak); yol kaydın kendi ekranıdır, takvim tarihi değiştirmez (1161 a).
 export const KAYNAK_BILGISI: Readonly<Record<TakvimKaynagi, { ad: string; simge: SimgeAdi; modul: string; yol: (k: TakvimKaydi) => string }>> = {
-  'siparis': { ad: 'Sipariş termini', simge: 'cart', modul: 'Siparişler', yol: (k) => `/siparisler/${k.kimlik}` },
+  'siparis': { ad: 'Sipariş termini', simge: 'cart', modul: 'Satış siparişleri', yol: (k) => `/siparisler/${k.kimlik}` },
   'emir-plan': { ad: 'Emir başlangıcı', simge: 'gantt', modul: 'Üretim Emirleri', yol: (k) => `/uretim-emirleri/${k.kimlik}` },
   'emir-bitis': { ad: 'Emir teslimi', simge: 'flag', modul: 'Üretim Emirleri', yol: (k) => `/uretim-emirleri/${k.kimlik}` },
   'sevk': { ad: 'Sevk', simge: 'truck', modul: 'Sevkiyat', yol: () => '/sevkiyat/tum-isler' },

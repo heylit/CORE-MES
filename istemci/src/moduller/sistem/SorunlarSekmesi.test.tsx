@@ -15,7 +15,7 @@ const AN = new Date(SIMDI - 3_600_000).toISOString();
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 const SATIR: SorunSatiri = {
-  id: 7, tur: 'ekran', neden: 'beklenmeyen', baslik: 'Siparişler ekranında hata: beklenmeyen hata', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false,
+  id: 7, tur: 'ekran', neden: 'beklenmeyen', baslik: 'Satış siparişleri ekranında hata: beklenmeyen hata', sayfa: '/siparisler/:id', uc: null, durum: 'yeni', surumSorusu: false,
   kez: 1200, kisiSayisi: 51, ilkAn: AN, ilkSurum: null, sonAn: AN, sonSurum: '2026.03.04-1', gunler: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 9],
 };
 const AYRINTI: SorunAyrintisi = {
@@ -69,7 +69,7 @@ const dugme = (kap: HTMLElement, ad: string) => within(kap).getByRole('button', 
 describe('Sorunlar listesi', () => {
   it('satır sayıyı, 50 üstü kişiyi ve bilinmeyen sürümü yazar; süzgeç sayılarıyla durur', async () => {
     ac();
-    expect((await screen.findAllByText('Siparişler ekranında hata: beklenmeyen hata')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Satış siparişleri ekranında hata: beklenmeyen hata')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('1.200 kez').length).toBeGreaterThan(0);
     expect(screen.getAllByText('50+ kişi').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Sürüm bilinmiyor').length).toBeGreaterThan(0);

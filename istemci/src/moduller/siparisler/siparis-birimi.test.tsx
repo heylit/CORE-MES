@@ -96,9 +96,9 @@ function ac(adres: string, ekran?: () => React.JSX.Element) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('3996 a: Sistem Ayarları > Siparişler > Sipariş birimleri', () => {
-  it('Modül ayarlarında Siparişler başlığıyla, yalnız ayarlar.yaz işlemiyle görünür', () => {
+  it('Modül ayarlarında Satış siparişleri başlığıyla, yalnız ayarlar.yaz işlemiyle görünür', () => {
     const e = ayarEkranlari.find((a) => a.anahtar === 'siparisler');
-    expect([e?.baslik, e?.islem, e?.bolum]).toEqual(['Siparişler', 'ayarlar.yaz', undefined]);
+    expect([e?.baslik, e?.islem, e?.bolum]).toEqual(['Satış siparişleri', 'ayarlar.yaz', undefined]);
   });
 
   it('birimler karşılığı, kullanımı ve durumuyla listelenir; yeni birim adı, katsayı ve temel birimle eklenir', async () => {

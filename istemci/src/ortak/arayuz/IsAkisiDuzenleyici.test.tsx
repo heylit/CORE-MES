@@ -164,10 +164,10 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
     expect(secici.getAllByRole('button', { pressed: false }).length).toBe(adimAdaylari().length);
     expect(secici.getByText(`${String(adimAdaylari().length)} sayfa ve alt sayfa`)).toBeTruthy();
-    const siparis = within(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' }));
+    const siparis = within(secici.getByRole('list', { name: 'Satış siparişleri ve alt sayfaları' }));
     expect(siparis.getByRole('button', { name: /^Teklifler/ })).toBeTruthy();
     fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
-    expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Siparişler ve alt sayfaları', 'Satın Alma ve alt sayfaları']);
+    expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Satış siparişleri ve alt sayfaları', 'Satın Alma ve alt sayfaları']);
     expect(secici.getAllByText('Teklif', { selector: 'mark' }).length).toBeGreaterThan(0);
     fireEvent.change(secici.getByRole('searchbox', { name: 'Sayfa ara' }), { target: { value: 'ORN-yok' } });
     expect(secici.getByText('Bu adla sayfa yok')).toBeTruthy();

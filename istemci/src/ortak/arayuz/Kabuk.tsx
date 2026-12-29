@@ -134,7 +134,7 @@ const SAYFA_KOMUTSUZ: readonly SayfaKomutu[] = [];
 // Logo da ana sayfaya gider ama düğme olduğu anlaşılmıyor; ana sayfa her menüde ilk maddedir.
 // Simgeli şeritte (tablet, daraltılmış menü) grup başlığının adı görünmez; başlık bu simgeyle çizilir, adı ipucudur.
 const GRUP_SIMGELERI: Readonly<Record<SayfaGrubu, SimgeAdi>> = {
-  'Üretim': 'tool', 'Planlama': 'gantt', 'Stok': 'pallet', 'Satın Alma': 'cart', 'Kalite': 'clipboard-check', 'Tanımlar': 'list', 'Yönetim': 'building',
+  'Üretim': 'tool', 'Planlama': 'gantt', 'Satış siparişleri': 'tag', 'Stok': 'pallet', 'Satın Alma': 'cart', 'Kalite': 'clipboard-check', 'Tanımlar': 'list', 'Yönetim': 'building',
 };
 
 interface BaglantiSayfasi { yol: string; baslik: string; simge: SimgeAdi }

@@ -1,14 +1,15 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Satış tarafı tek sayfada: kök Satış siparişleri (asıl sahip), Teklifler ikinci maddedir (kullanıcı kararı 148).
+// 5552: menüde kendi grubudur (Satın Alma gibi); ad, satın alma siparişleriyle karışmasın diye her yerde tam yazılır.
 // 4423: yeni kayıt formu listenin sayfasında düğmeyle açılır; menüde ayrı madde yoktur.
 export const SIPARISLER_SAYFALARI = [
-  { yol: '/siparisler', islem: 'sayfa.siparisler', baslik: 'Siparişler', simge: 'download', grup: 'Planlama', sira: 45 },
+  { yol: '/siparisler', islem: 'sayfa.siparisler', baslik: 'Satış siparişleri', simge: 'download', grup: 'Satış siparişleri', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
 
 export const SIPARISLER_IKINCI_MENU = {
   kok: '/siparisler',
-  baslik: 'Siparişler',
+  baslik: 'Satış siparişleri',
   simge: 'download',
   gruplar: [
     {

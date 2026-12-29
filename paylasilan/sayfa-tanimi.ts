@@ -1,6 +1,6 @@
 // Menü grupları bu sırayla görünür. Modüller arası tek bilgi budur ve burada durur;
 // sayfa kendi grubunu ve grup içindeki yerini `sayfalar/<modül>.ts` dosyasında söyler.
-export const SAYFA_GRUPLARI = ['Üretim', 'Planlama', 'Stok', 'Satın Alma', 'Kalite', 'Tanımlar', 'Yönetim'] as const;
+export const SAYFA_GRUPLARI = ['Üretim', 'Planlama', 'Satış siparişleri', 'Stok', 'Satın Alma', 'Kalite', 'Tanımlar', 'Yönetim'] as const;
 
 export type SayfaGrubu = (typeof SAYFA_GRUPLARI)[number];
 
