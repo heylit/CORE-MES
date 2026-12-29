@@ -745,7 +745,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const digerTur: TalepTuru = tur === 'malzeme' ? 'hizmet' : 'malzeme';
   // Komutun kimliği başarıya ya da formun değişmesine kadar korunur: ağ kopup elle yeniden gönderilen talep ikinci kez açılmaz (KD-010).
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
-  useEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, kategori, emirId, projeId]);
+  useLayoutEffect(() => { kimlikYaz(yeniIstekKimligi()); }, [tur, kalemler, tarih, aciklama, kategori, emirId, projeId]);
   // Ön talepten gelince form dolar: fasonda hizmet ve emir tekse o emir, planda malzeme; en erken gereken gün
   // plandan gelir, planda olmayanın tarihi boş kalır (4702).
   useEffect(() => {

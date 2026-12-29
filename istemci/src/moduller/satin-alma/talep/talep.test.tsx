@@ -561,6 +561,30 @@ describe('Ana sayfadan talep (#375)', () => {
     await waitFor(() => expect(gonderilenMiktar(cagrilar)).toBe('3'));
     expect(ac().at(-1)!.kimlik).not.toBe(ilk.kimlik);
   }, 15_000);
+
+  it('KD-010: tek kategori ekrana geldiği anda gönderilen talep, ağ kopunca da aynı kimlikle yeniden gider', async () => {
+    const ag = { kopuk: true };
+    const cagrilar = sunucuKur(ag);
+    sar(<TalepAc />);
+    serbestKalem('2');
+    // Gözlemci, kategorinin yazıldığı çizimin hemen ardından ve ertelenen etkilerden önce çalışır.
+    let basildi = false;
+    const gozcu = new MutationObserver(() => {
+      if (basildi || !screen.queryByRole('button', { name: 'KLT · Kalite', pressed: true })) return;
+      basildi = true;
+      screen.getByRole('button', { name: 'Talebi gönder' }).click();
+    });
+    gozcu.observe(document.body, { subtree: true, childList: true, attributes: true });
+    await screen.findByRole('alert', {}, { timeout: 8000 });
+    gozcu.disconnect();
+    const ac = () => cagrilar.filter((c) => c.yol === '/satin-alma-talepleri/hizli-ac');
+    const ilk = ac()[0]!;
+    ag.kopuk = false;
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Talebi gönder' }) as HTMLButtonElement).disabled).toBe(false));
+    await gonderBas();
+    await screen.findByText('ST-2026-042 açıldı; satın almaya düştü.');
+    expect(ac().at(-1)!.kimlik).toBe(ilk.kimlik);
+  }, 15_000);
 });
 
 describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
