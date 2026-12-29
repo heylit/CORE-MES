@@ -21,6 +21,17 @@ export async function ortakIslemKilidiAl(db: Db, ad: string): Promise<void> {
   await db.sorgu(`SELECT pg_advisory_xact_lock_shared(${ANAHTAR})`, [ad]);
 }
 
+// Satırın veritabanının verdiği kimliği, onu veren ifadede kilitlenir (INSERT ... RETURNING): kimliği alan işlem bitene kadar kilit durur.
+// `adSql` tırnaklı metin ya da parametredir; kimlik 31 bite iner.
+const kimlikBiti = (kimlikSql: string): string => `(${kimlikSql} & 2147483647)`;
+export const eklenenKimlikKilidiSql = (adSql: string, kimlikSql: string): string =>
+  `pg_advisory_xact_lock(${semaliKilitAnahtariSql(adSql)}, ${kimlikBiti(kimlikSql)}::int4)`;
+export const eklenenKimlikKilitliSql = (adSql: string, kimlikSql: string): string =>
+  `EXISTS (SELECT 1 FROM pg_locks l
+            WHERE l.locktype = 'advisory' AND l.objsubid = 2 AND l.granted
+              AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND l.classid = ${semaliKilitAnahtariSql(adSql)}::oid AND l.objid = ${kimlikBiti(kimlikSql)}::oid)`;
+
 // Beklemeden yoklar: başka transaction tutuyorsa false.
 export async function islemKilidiDene(db: Db, ad: string, kimlik?: number): Promise<boolean> {
   const r = kimlik === undefined
