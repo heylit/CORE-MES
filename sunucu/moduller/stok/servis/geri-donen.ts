@@ -5,6 +5,7 @@ import { ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
 import { type GeriDonen, type GeriDonenNotu, kararliLotaDondu, netDonenler } from '../geri-donen-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import type { DonenPay } from './hatali-pay.ts';
 
 // 5488: elle geri alınan çıkışın malzemesi çıktığı günkü kalitesiyle döner. Lot arada uygunsuzluğa alındıysa dönen miktarın da o uygunsuzluğa
 // katılması gerekir. Uygunsuzluk Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama kurar.
@@ -47,4 +48,28 @@ export async function geriDoneniAyir(db: Db, kisiId: number, eskiler: readonly (
     return not !== undefined ? [not] : kararli === null ? [] : [{ metin: kararli, serbest: true }];
   });
   return notlar.length === 0 ? cevap : { ...cevap, uyari: notlar.map((n) => n.metin).join(' '), ...(notlar.some((n) => n.serbest) ? { uyariKalir: true as const } : {}) };
+}
+
+// 5504: ayrılmış hatalı parça kararla ya da kaydı geri alınınca lotuna döner; ayrıyken açılan uygunsuzluk onu almamıştır. Kararın sayımından ve rework
+// lotu payını almadan önce çağrılır; çağıran, dönüşten önce lotun kilidini alır. ayrildi: hatalı lotunun açıldığı zaman.
+export const donenPayinLotunuKilitle = async (db: Db, lotIdler: readonly number[]): Promise<void> => {
+  const partiler: number[] = [];
+  for (const id of lotIdler) partiler.push(...(await sorgular.lotPartileri(db, id)).map((p) => p.partiId));
+  await sorgular.uygunsuzlukLotuKilidi(db, partiler);
+};
+// katildi: dönenin hepsi uygunsuzluğa girdi; ilerleyecek serbest parça yok.
+interface DonenPayinNotu { uyari: string | null; katildi: boolean }
+export async function donenPayiAyir(db: Db, kisiId: number, g: { lotNo: string; uretimEmriId: number; ayrildi: string; kararli: boolean; sartliKabul?: boolean }, donen: readonly DonenPay[]): Promise<DonenPayinNotu> {
+  const yok = { uyari: null, katildi: false };
+  if (ayirici === null || donen.length === 0) return yok;
+  const birimler = await malzemeOzetleri(db, [...new Set(donen.map((d) => d.malzemeId))]), satirlar = await sorgular.partilerinSatirlari(db, [...new Set(donen.map((d) => d.partiId))]);
+  const donenler = donen.flatMap((d): GeriDonen[] => {
+    const satir = satirlar.find((s) => s.partiId === d.partiId && s.konumId === d.konumId && s.statuId === d.statuId && s.kalite === d.kalite);
+    const eldeki = satir === undefined ? 0n : binde(satir.miktar) - binde(satir.yolda), miktar = eldeki < d.miktar ? eldeki : d.miktar;
+    if (miktar <= 0n || (d.kalite !== 'serbest' && d.kalite !== 'sartli')) return [];
+    return [{ partiId: d.partiId, lotNo: g.lotNo, birim: birimler.get(d.malzemeId)?.birim ?? '', cikisZamani: g.ayrildi, konumId: d.konumId, statuId: d.statuId, kalite: d.kalite, miktar, uretimEmriId: g.uretimEmriId, ...(g.kararli ? { kararli: true as const } : {}), ...(g.sartliKabul === true ? { sartliKabul: true as const } : {}) }];
+  });
+  if (donenler.length === 0) return yok;
+  const notlar = [...(await ayirici(db, kisiId, donenler)).values()];
+  return { uyari: notlar.map((n) => n.metin).join(' ') || null, katildi: notlar.length > 0 && notlar.every((n) => !n.serbest) };
 }

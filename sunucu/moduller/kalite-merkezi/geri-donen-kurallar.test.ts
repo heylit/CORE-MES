@@ -26,6 +26,11 @@ describe('geriDonenMetni', () => {
     assert.equal(metin({ katilan }), 'Lot ORN-L-1: geri gelen 30 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi.');
     assert.equal(metin({ kalan: [g(5)] }), null);
   });
+  test('ayrılmış hatalı parça "geri gelen" değil "kararı verilen"dir (5504)', () => {
+    const h = (n: number): GeriDonen => ({ ...g(n), kararli: true });
+    assert.equal(metin({ katilan: [{ no: 'ORN-1', donenler: [h(2)] }] }), 'Lot ORN-L-1: kararı verilen 2 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi.');
+    assert.match(metin({ kalan: [h(2)], dolu: ['ORN-1'] })!, /^Lot ORN-L-1: kararı verilen 2 kg serbest girdi;/);
+  });
   test('miktarı dolan kayıt ve kapanmış kayıt: serbest giren miktar ve yapılacak iş söylenir', () => {
     assert.equal(metin({ katilan, kalan: [g(15)], dolu: ['ORN-1'], kapanan: { no: 'ORN-0', karar: 'Hurda' } }),
       'Lot ORN-L-1: geri gelen 30 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi. Kalan 15 kg serbest girdi; kaydın miktarı doldu. Kaliteye haber verin: o da uygunsuzsa kayıttaki miktar artırılsın.');
