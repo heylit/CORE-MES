@@ -68,7 +68,6 @@ export async function dilimleriIsle(db: Db, malzemeId: number): Promise<IslemeOz
         const giris = await sorgular.hareketIslendiMi(db, d.girisHareketId);
         if (giris === null) continue;
         await sorgular.tasinanYaz(db, { cikisHareketId: h.id, girisHareketId: d.girisHareketId, miktar: bindenMetin(pay), cikisMiktari: d.miktar, bilinmiyor: t.bilinmiyor || giris.islendi, tutanlar: t.tutanlar });
-        await sorgular.baslangicYaz(db, giris.malzemeId, d.girisHareketId);
         if (giris.islendi) ozet.gecKalanTasima += 1;
       }
     }

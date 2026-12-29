@@ -47,7 +47,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
   const isle = (malzeme = kart): ReturnType<typeof dilimleriIsle> => tx((db) => dilimleriIsle(db, malzeme));
   const dilimler = async (malzeme = kart): Promise<string[]> => (await o().sahip.sorgu<{ d: string }>(
     `SELECT format('%s@%s %s%s [%s]', d.kalite_durumu, CASE d.konum_id WHEN $2 THEN 'bir' ELSE 'iki' END, d.miktar::float8, CASE WHEN d.bilinmiyor THEN ' ?' ELSE '' END,
-            (SELECT string_agg(t.kayit || ':' || COALESCE(t.hukum, 'acik'), ',' ORDER BY t.kayit) FROM stok_tutan_dilim_tutani t WHERE t.dilim_id = d.id)) AS d
+            (SELECT string_agg((t->>'kayit') || ':' || COALESCE(t->>'hukum', 'acik'), ',' ORDER BY t->>'kayit') FROM jsonb_array_elements(d.tutanlar) t)) AS d
        FROM stok_tutan_dilim d WHERE d.malzeme_id = $1 ORDER BY 1`, [malzeme, konum])).map((x) => x.d);
   const S = (k: number): Uc => ({ konum: k, kalite: 'serbest' }), R = (k: number): Uc => ({ konum: k, kalite: 'red' });
 

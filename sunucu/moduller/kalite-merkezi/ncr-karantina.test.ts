@@ -472,7 +472,7 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
       await o().vt.tx((db) => dilimleriIsle(db, urunNo));
       return (await o().sahip.sorgu<{ d: string }>(
         `SELECT format('%s %s %s [%s]', p.lot_no, d.kalite_durumu, d.miktar::float8,
-                (SELECT string_agg(t.kayit || ':' || COALESCE(t.hukum, 'acik'), ',' ORDER BY t.kayit) FROM stok_tutan_dilim_tutani t WHERE t.dilim_id = d.id)) AS d
+                (SELECT string_agg((t->>'kayit') || ':' || COALESCE(t->>'hukum', 'acik'), ',' ORDER BY t->>'kayit') FROM jsonb_array_elements(d.tutanlar) t)) AS d
            FROM stok_tutan_dilim d JOIN stok_parti p ON p.id = d.parti_id WHERE p.lot_no = ANY($1::text[]) ORDER BY 1`, [[a.lot, b.lot]])).map((x) => x.d);
     };
     assert.deepEqual(await olaylar('ncr_t1'), ['tut']);

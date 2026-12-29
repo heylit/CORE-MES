@@ -47,25 +47,11 @@ CREATE TABLE stok_tutan_dilim (
   miktar numeric(14,3) NOT NULL CONSTRAINT stok_tutan_dilim_miktar_pozitif CHECK (miktar > 0),
   is_emri_id int,
   bilinmiyor boolean NOT NULL DEFAULT false,
+  -- Dilimi tutan kayıtlar: [{tur, kayit, hukum, kaldirildi}]. Kapanan tutan silinmez: hükmü, parçanın sonradan açılıp açılmayacağını söyler.
+  tutanlar jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT stok_tutan_dilim_tutanlar_dizi CHECK (jsonb_typeof(tutanlar) = 'array'),
   olusma timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX stok_tutan_dilim_yer_idx ON stok_tutan_dilim (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu);
-
--- Dilimi tutan kayıtlar. Kapanan tutan silinmez: hükmü, parçanın sonradan açılıp açılmayacağını söyler.
-CREATE TABLE stok_tutan_dilim_tutani (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  dilim_id bigint NOT NULL REFERENCES stok_tutan_dilim (id) ON DELETE CASCADE,
-  tur text NOT NULL CONSTRAINT stok_tutan_dilim_tutani_tur CHECK (tur IN ('hatali', 'ilk_parca', 'uygunsuzluk', 'mal_kabul', 'sartli_fason', 'muhendislik')),
-  kayit text NOT NULL CONSTRAINT stok_tutan_dilim_tutani_kayit_dolu CHECK (btrim(kayit) <> ''),
-  acilis timestamptz NOT NULL DEFAULT clock_timestamp(),
-  kapanis timestamptz,
-  hukum text CONSTRAINT stok_tutan_dilim_tutani_hukum CHECK (hukum IN ('birakan', 'birakmayan', 'yeniden_isle')),
-  -- "Yeniden işle" hükmünü lotun sonraki kaydının bırakması kaldırır.
-  kaldirildi boolean NOT NULL DEFAULT false,
-  CONSTRAINT stok_tutan_dilim_tutani_kapanis_butun CHECK ((kapanis IS NULL) = (hukum IS NULL)),
-  CONSTRAINT stok_tutan_dilim_tutani_tek UNIQUE (dilim_id, tur, kayit)
-);
-CREATE INDEX stok_tutan_dilim_tutani_kayit_idx ON stok_tutan_dilim_tutani (tur, kayit);
 
 -- Dilime işlenmiş hareketler tek tek yazılır: "son işlenen kimlik" geç biten işlemin hareketini kaçırır. Malzemenin kaydı ilk tutmayla başlar;
 -- ondan önceki hareket işlenmez.
@@ -74,12 +60,6 @@ CREATE TABLE stok_tutan_islenen (
   malzeme_id integer NOT NULL,
   zaman timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-CREATE TABLE stok_tutan_baslangic (
-  malzeme_id integer PRIMARY KEY,
-  ilk_hareket_id bigint NOT NULL,
-  zaman timestamptz NOT NULL DEFAULT clock_timestamp()
-);
-
 -- Dönüşen çıkışın götürdüğü tutma, giriş hareketi işlenene dek burada bekler (çıkış ve giriş ayrı malzemelerdir, ayrı işlenir).
 CREATE TABLE stok_tutan_tasinan (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
