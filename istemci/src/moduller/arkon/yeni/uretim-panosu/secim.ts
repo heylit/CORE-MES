@@ -13,6 +13,13 @@ export const gonderilir = (s: Is): boolean => s.is !== null && s.hazirlik !== nu
 // Başlamış iş toplu çekilmez: fark edilmeden operatörün elinden alınmasın.
 export const cekilir = (s: Is): boolean => s.is !== null && baslamadi(s.is) && s.hazirlik?.paket === 'published';
 
+// İş seçildiği andaki amacıyla tutulur: gönderilmek için seçileni bu arada başkası gönderdiyse (ya da çekilmek için seçileni çektiyse) seçim
+// düşer; yoksa çubuktaki "gönder" aynı yerde "geri çek"e dönerdi.
+export type SecimAmaci = 'gonder' | 'cek';
+export const secimAmaci = (s: Is): SecimAmaci => (gonderilir(s) || taslakMi(s) ? 'gonder' : 'cek');
+export const seciliKalanlar = (isaretli: ReadonlyMap<number, SecimAmaci>, l: ReadonlyMap<number, Satir>): Map<number, SecimAmaci> =>
+  new Map([...isaretli].filter(([id, amac]) => { const s = l.get(id); return s !== undefined && (amac === 'cek' ? cekilir(s) : gonderilir(s) || taslakMi(s)); }));
+
 // null: seçilebilir. Seçilemeyen işin kutusuna basınca nedeni yazılır.
 export function secilemezNedeni(s: Is, y: SecimYetkisi): string | null {
   if (s.is === null || s.hazirlik === null) return 'Bu işin hazırlık kaydı yok';

@@ -439,6 +439,46 @@ describe('Üretim tablosu (4714)', () => {
     expect(sec(tablo, 'Seç: ORN-UE-2 OP 10')[0]!.checked).toBe(false);
   }, 30000);
 
+  it('5560: seçiliyken başkasının gönderdiği iş seçimden düşer; "gönder" düğmesi "geri çek"e dönmez, çekmek için seçilen kalır', async () => {
+    const c = secimli();
+    const { b, tablo, istekler } = await ac(c, HAZIRLIK);
+    const { Bus } = (await depoModulu()) as unknown as { Bus: { yerel(m: { type: string }): void } };
+    const okuma = () => istekler.filter((i) => i.yol === '/arkon/uretim-panosu').length;
+    const gitti = async (id: number) => {
+      const n = okuma();
+      (c.hazirlik!.isler.find((h) => h.isEmriId === id)! as { paket: string }).paket = 'published';
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await act(async () => { Bus.yerel({ type: 'progress' }); await vi.advanceTimersByTimeAsync(12_000); });
+      vi.useRealTimers();
+      await waitFor(() => { expect(okuma()).toBeGreaterThan(n); });
+    };
+    const dugme = (ad: RegExp) => within(cubugu(b)!).queryByRole('button', { name: ad });
+    fireEvent.click(within(b).getByRole('button', { name: /Gönderilecekleri seç/ }));
+    expect([secilenSayi(b), dugme(/2 işi gönder/) !== null]).toEqual(['2 iş seçili', true]);
+    await gitti(12);
+    await waitFor(() => { expect(secilenSayi(b)).toBe('1 iş seçili'); });
+    expect([dugme(/1 işi gönder/) !== null, dugme(/geri çek/)]).toEqual([true, null]);
+    await gitti(14);
+    await waitFor(() => { expect(cubugu(b)).toBeNull(); });
+    fireEvent.click(sec(tablo, 'Seç: ORN-UE-1 OP 20')[0]!);
+    await gitti(11);
+    expect([secilenSayi(b), dugme(/1 işi geri çek/) !== null]).toEqual(['1 iş seçili', true]);
+  }, 40000);
+
+  it('5560: "gönderildi" araması payı eksik işi getirmez, "gönderilecek" getirir; hücre "1/2 pay gönderildi" yazar', async () => {
+    const c = secimli();
+    (c.hazirlik!.isler.find((h) => h.isEmriId === 14)! as { gonderim: object }).gonderim = { ...GITMEDI, giden: 1, toplam: 2 };
+    const { b, tablo } = await ac(c, '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=gonderme');
+    const eksik = () => tablo.textContent.includes('1/2 pay gönderildi');
+    expect(eksik()).toBe(true);
+    const ara = (v: string) => { fireEvent.change(within(b).getByRole('searchbox'), { target: { value: v } }); };
+    ara('gönderildi');
+    await waitFor(() => { expect(eksik()).toBe(false); });
+    expect(satirAdlari(tablo).some((x) => x?.includes('OP'))).toBe(true);
+    ara('gönderilecek');
+    await waitFor(() => { expect(eksik()).toBe(true); });
+  }, 30000);
+
   it('5560: "Gönderilecekleri seç" yalnız gönderilebilen işleri seçer; "gönderilecek" süzgeci aynı işleri bırakır', async () => {
     const ilk = await ac(secimli(), '/arkon/uretim?bolum=tablo&sutunlar=gonderme');
     fireEvent.click(within(ilk.b).getByRole('button', { name: 'Gönderilecekleri seç (2)' }));

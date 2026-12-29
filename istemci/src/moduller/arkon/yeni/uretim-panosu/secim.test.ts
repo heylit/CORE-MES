@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cekilir, dalKutusu, gonderilir, secilebilirler, secilemezNedeni, secimOzeti, taslakMi } from './secim.ts';
+import { cekilir, dalKutusu, gonderilir, secilebilirler, secilemezNedeni, seciliKalanlar, secimAmaci, secimOzeti, taslakMi } from './secim.ts';
 import { dallar, satirlar, type Satir } from './kurallar.ts';
 import { ornekCevap } from './ornek.ts';
 
@@ -48,6 +48,16 @@ describe('toplu seçim kuralları (4714)', () => {
     expect(secimOzeti(new Set([12, 13]), secenek, HEPSI)).toEqual({ sayi: 2, gonder: [12], cek: [13], taslak: [12], fazla: 0 });
     expect(secimOzeti(new Set([12]), new Map([[12, s({ istasyonId: null }, { paket: 'draft' })]]), HEPSI)).toMatchObject({ gonder: [], taslak: [12] });
     expect(secimOzeti(new Set([12]), secenek, YALNIZ_DUZENLE)).toMatchObject({ gonder: [], cek: [], taslak: [12] });
+  });
+
+  it('5560: iş seçildiği amaçla kalır; gönderilmek için seçilen terminale gidince, çekilmek için seçilen çekilince düşer', () => {
+    const taslak = s({}, { paket: 'draft' }), terminalde = s({}, { paket: 'published' }), degisti = s({}, { paket: 'published', gonderilecek: 'degisti' });
+    expect([taslak, s({ istasyonId: null }, { paket: 'draft' }), degisti, terminalde].map(secimAmaci)).toEqual(['gonder', 'gonder', 'gonder', 'cek']);
+    const kalir = (once: Satir, simdi: Satir) => seciliKalanlar(new Map([[12, secimAmaci(once)]]), new Map([[12, simdi]])).size === 1;
+    expect([kalir(taslak, taslak), kalir(taslak, terminalde), kalir(degisti, terminalde), kalir(taslak, degisti)]).toEqual([true, false, false, true]);
+    // Bilerek çekilmek için seçilen işin planı bu arada değişse de seçim durur.
+    expect([kalir(terminalde, terminalde), kalir(terminalde, degisti), kalir(terminalde, taslak)]).toEqual([true, true, false]);
+    expect(seciliKalanlar(new Map([[12, 'gonder' as const]]), new Map()).size).toBe(0);
   });
 
   it('200 iş gider, 201. iş fazladır', () => {

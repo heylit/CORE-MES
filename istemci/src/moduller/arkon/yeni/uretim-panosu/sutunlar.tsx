@@ -158,8 +158,9 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
       makinede('oee', 'OEE', (b) => yuzde(b.oee?.oee), undefined, { hizala: 'sag' }),
     ]),
     ...(c.hazirlik === null ? [] : [
+      // Payı eksik iş "gönderildi" diye arayınca çıkmasın diye süzgeçte "pay gitti" geçer.
       iste('gonderme', 'Gönderme', (_i, s) => { const g = gonderme(s); return g === null ? null : [g.metin, ...g.alt].join(', '); }, {
-        kartta: true, suzgecMetni: (s) => { const g = gonderme(s); return g === null ? null : [gonderilir(s) ? 'Gönderilecek' : g.hal === 'gonderildi' ? 'Gönderildi' : '', g.metin, ...g.alt].filter(Boolean).join(' '); },
+        kartta: true, suzgecMetni: (s) => { const g = gonderme(s); return g === null ? null : [gonderilir(s) ? 'Gönderilecek' : g.hal === 'gonderildi' ? 'Gönderildi' : '', g.metin.replace('pay gönderildi', 'pay gitti'), ...g.alt].filter(Boolean).join(' '); },
         hucre: (s) => { const g = gonderme(s); return s.is === null ? BOS : g === null ? YOK : <GondermeHucresi g={g} />; },
       }),
       metin('hazirlik', 'Hazırlık', (s) => hazirlikMetni(c, s)?.metin, {
