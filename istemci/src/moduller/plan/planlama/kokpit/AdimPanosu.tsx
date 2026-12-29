@@ -6,6 +6,7 @@ import { HazirlikAyrintisi, HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
 import { bitisYazisi } from './tablo.ts';
+import { baslikAdi } from './yogunluk.ts';
 
 // 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun altında 3 satırlık küçük kart (kip "kart"; "Ayrıntı" ile sağ kenarda tam içerik, kip "kenar"), telefonda alt sayfa (kip "sayfa":
 // 3 satırla başlar, "Ayrıntı" ile tam içeriğe genişler), sürüklerken sabit köşede (kip "surukle", fareyi tutmaz). Pano bilgidir: düğmeleri yalnız kartı kapatmak, ayrıntıyı açmak ve
@@ -174,7 +175,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <dt>{surukle ? 'Tezgâh (bilgi)' : 'Tezgâh'}</dt>
           <dd>
             {surukle
-              ? <span>{kod(hedef.tezgah)}{hedef.tezgah === x.m ? ' (aynı tezgâh)' : ' (hedef)'}</span>
+              ? <span>{baslikAdi(hedef.tezgah) ?? kod(hedef.tezgah)}{hedef.tezgah === x.m ? ' (aynı tezgâh)' : baslikAdi(hedef.tezgah) === null ? ' (hedef)' : ' (başlık)'}</span>
               : secenek.neden !== null ? <span>{secenek.neden}</span>
                 : secenek.secenekler.length === 0 ? <span>{x.basladi ? 'Süren adım taşınırsa durdurulmuş sayılır' : 'Bugünkü yerinden erken başka yer yok'}</span>
                   : <ul>{secenek.secenekler.map((s) => <li key={s.tezgah} data-pano-tezgah={s.tezgah}>{kod(s.tezgah)} <small>{zaman(s.baslangic)} · {sureYaz(s.kazanc)} erken</small></li>)}</ul>}

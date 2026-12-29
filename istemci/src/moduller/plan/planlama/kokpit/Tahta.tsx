@@ -26,6 +26,7 @@ import {
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import {
+  baslikAdi, baslikKimligi,
   bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, KUME_BOSLUK, KUME_DAR, kumeYazisi, darOrtusu, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, tekSeritYerlesim, istasyonBasligi, istasyonGruplari, type IstasyonSatiri, ufukCizgisi, ufukYazisi,
   type EtiketYeri, type Kademe, type SatirBoyu, type SiparisGrubu, type SiparisOzeti,
   HUCRE_ROZET_EN, hucreAdi, hucreKipi, tezgahGunleri,
@@ -1224,7 +1225,7 @@ export function Tahta(o: TahtaOzellikleri) {
       return istasyonGruplari(tezgahlar.map((t) => ({ id: t.id, grup: t.grupAdi ?? null, fason: t.fason, bos: kaynak === null && (satir.get(t.id)?.isler.length ?? 0) === 0 })), bosAcik).map((x): Satir => {
         if (x.tur === 'tezgah') return satir.get(x.id)!;
         const y = x.idler.flatMap((id) => (yuk.has(id) ? [yuk.get(id)!.yuzde] : []));
-        return { kimlik: `grup:${x.ad}`, bas: x.ad, alt: istasyonBasligi(kaynak === null ? x : { ...x, kisi: x.idler.filter((id) => kaynak.satirlar.get(id)?.kisi).length }, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
+        return { kimlik: baslikKimligi(x.ad), bas: x.ad, alt: istasyonBasligi(kaynak === null ? x : { ...x, kisi: x.idler.filter((id) => kaynak.satirlar.get(id)?.kisi).length }, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
       });
     })()
     : sipAgac ? (o.siparisler ?? []).flatMap((g): Satir[] => {
@@ -1755,7 +1756,7 @@ export function Tahta(o: TahtaOzellikleri) {
                   <span className="tc-pyq-hayalet" data-sira={hedef.sira.once ? 'once' : 'sonra'} data-gecersiz={hedef.sira.ret === null ? undefined : ''} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, OKUNUR_EN); }}>
                     <span>{hedef.sira.ret === null ? hedef.sira.once ? 'önüne' : 'ardına' : 'olmaz'}</span>
                   </span>
-                ) : <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
+                ) : <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={!hedef.gecerli ? `Buraya olmaz: ${baslikAdi(r.kimlik) === null ? 'bu adımı yapmaz' : 'istasyon başlığı'}` : etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
                   <span>{!hedef.gecerli || etkiNe?.gecerli === false ? 'buraya olmaz' : `${zaman(yazilanS).slice(6)} · ${Math.abs(yazilanS - tasinanIs.S) < 0.01 ? 'yerinde' : `${yazilanS > tasinanIs.S ? '+' : '−'}${sureYaz(yazilanS - tasinanIs.S)}`}${etkiNe && Object.keys(etkiNe.kayan).length > 0 ? ` · ${String(Object.keys(etkiNe.kayan).length)} iş kayar` : ''}`}</span>
                   {!hedef.gecerli ? <small className="tc-pyq-hayalet-neden">Bu adımı yapmaz</small> : etkiNe?.gecerli === false && etkiNe.ileti ? <small className="tc-pyq-hayalet-neden">{etkiNe.ileti}</small> : null}
                 </span>
@@ -1866,7 +1867,7 @@ export function Tahta(o: TahtaOzellikleri) {
         const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, zaman);
         const sunucu = etkiNe !== null && etkiNe.gecerli;
         const etki = sunucu ? etkiCumlesi(etkiNe, zaman, m.simdi).replace(/^ · /, '') : tahminCumlesi(tahmin);
-        const neden = !hedef.gecerli ? 'Bu tezgâh adımın uygun tezgâhı değil.' : hedef.sira ? hedef.sira.ret : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
+        const neden = !hedef.gecerli ? (baslikAdi(tezgah) === null ? 'Bu tezgâh adımın uygun tezgâhı değil.' : 'Burası istasyonun başlığı; altındaki tezgâhın satırına bırakın.') : hedef.sira ? hedef.sira.ret : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
         return createPortal(<AdimPanosu kip="surukle" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} hedef={{ tezgah, S: yazilanS, tahmin: oturan ? { ...tahmin, yeniS: oturan.S, yeniC: oturan.C } : tahmin, etki, dogrulandi: sunucu, neden, ...(hedef.sira ? { sira: siraYazisi(hedef.sira, tezgah) } : saateSabit ? { saate: true as const } : {}) }} />, document.body);
       })()}
       {birlesOnay && birlesOnayi && (
