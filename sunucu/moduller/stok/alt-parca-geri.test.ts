@@ -61,7 +61,7 @@ describe('5551 alt parçanın geri yolu (gerçek PostgreSQL)', { timeout: 420_00
       await basla(c.ust);
       await say(c.ust, 4);
       await assert.rejects(altUrunu(c, -3), /altına düşürülemez/);
-      await halde(c, { ...duran(2), islenen: 4, ayrilan: lotlu ? 0 : 2 }, 'ret');
+      await halde(c, { ...duran(2), islenen: 4, ayrilan: 2 }, 'ret');
       await altUrunu(c, -2);
       await halde(c, { islenen: 4, ayrilan: 2 }, '2 azaltıldı');
     });
