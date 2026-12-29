@@ -44,6 +44,8 @@ test.describe('5502 Teklif gir', () => {
     await pencere(page).getByRole('button', { name: `${CUBUK}: genel koşul` }).click();
     await pencere(page).locator('summary').click();
     await pencere(page).getByRole('textbox', { name: 'Tedarikçiye ödenen masraf (EUR)' }).fill('125.450,75');
+    // Tutar rakamın ortasından ikinci satıra bölünmez.
+    expect(await pencere(page).locator('.tk-tg-tutar > b').evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; }))).toEqual([1, 1, 1, 1, 1]);
     expect(await kesilenler(page)).toEqual([]);
     expect(await alanlar(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -93,6 +95,34 @@ test.describe('5502 Teklif gir', () => {
     await expect(page.getByRole('dialog', { name: 'Yazdıklarınız kaydedilmedi' })).toBeVisible();
     await page.getByRole('button', { name: 'Yazmaya dön' }).click();
     await expect(fiyatlar(page).nth(2)).toHaveValue('70');
+  });
+
+  test('firmanın eski teklifi varken de masaüstünde kaydırma yoktur; düğme koşulları doldurur', async ({ page, ac }) => {
+    const liste = talepler(), eski = liste[2] as { teklifler: Record<string, unknown>[] };
+    eski.teklifler.push({ ...eski.teklifler[0]!, id: teklifId(77), firmaId: 14, tedarikciAdi: FIRMA, paraBirimi: 'USD', kur: '45', terminGun: 21, vadeGun: 45 });
+    await acik(page, ac, liste);
+    if (page.viewportSize()!.width === 1280) expect(await alanlar(page).evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+    await pencere(page).getByRole('button', { name: /^Son teklifteki koşullar/ }).click();
+    await expect(pencere(page).getByRole('textbox', { name: 'Termin (gün)', exact: true })).toHaveValue('21');
+    await expect(pencere(page).getByRole('radio', { name: /TRY/ })).toBeChecked();
+    expect(await kesilenler(page)).toEqual([]);
+  });
+
+  test('kayıt reddedilince neden telefonda klavye açık boyda da ekrandadır, form yerinde durur', async ({ page, ac }) => {
+    const s = await acik(page, ac);
+    if (page.viewportSize()!.width < 768) await page.setViewportSize({ width: 360, height: 414 });
+    await fiyatlar(page).first().fill('95');
+    await pencere(page).getByRole('button', { name: `${CUBUK}: genel koşul` }).click();
+    await alanlar(page).evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    s.ret = 'surum';
+    s.gecikme = 400;
+    await kaydet(page).click();
+    await expect(pencere(page).getByRole('heading', { name: 'Birim fiyatlar' })).toBeAttached();
+    const neden = pencere(page).getByText('Teklif kaydedilemedi.', { exact: false });
+    await expect(neden).toBeInViewport({ ratio: 1 });
+    await expect(kaydet(page)).toBeEnabled();
+    await expect(neden).toBeInViewport({ ratio: 1 });
+    await expect(fiyatlar(page).first()).toHaveValue('95');
   });
 
   test('telefonda klavye açıkken yazılan kutu ve Kaydet birlikte görünür', async ({ page, ac }) => {

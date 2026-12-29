@@ -44,12 +44,30 @@ describe('özetli formun tuşları', () => {
     expect(document.activeElement).toBe(kutu('Vade (gün)'));
     tus('Enter');
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Teslimat' }));
-    // Açılır listede Enter tarayıcınındır.
-    expect(tus('Enter')).toBe(true);
-    kutu('Son').focus();
+    tus('Enter');
+    expect(document.activeElement).toBe(kutu('Son'));
     tus('Enter');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(gonder).not.toHaveBeenCalled();
+  });
+
+  it('Shift+Enter geri gider, Alt+Enter hiçbir şey yapmaz; ikisi de tarayıcıya kalmaz', () => {
+    render(<Sonda />);
+    kutu('Fiyat 2').focus();
+    expect(tus('Enter', { shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(kutu('Fiyat 1'));
+    expect([tus('Enter', { shiftKey: true }), tus('Enter', { altKey: true })]).toEqual([false, false]);
+    expect(document.activeElement).toBe(kutu('Fiyat 1'));
+    kutu('Vade (gün)').focus();
+    tus('Enter', { shiftKey: true });
+    expect(document.activeElement).toBe(kutu('Ara'));
+  });
+
+  it('durak olmayan seçim düğmesinden Enter belge sırasındaki alana gider, başa dönmez', () => {
+    render(<Sonda />);
+    screen.getByRole('radio', { name: 'EUR' }).focus();
+    tus('Enter');
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Teslimat' }));
   });
 
   it('ok tuşu sütunda gezer, sütunun ucunda ve sütun dışında tarayıcıya kalır', () => {
