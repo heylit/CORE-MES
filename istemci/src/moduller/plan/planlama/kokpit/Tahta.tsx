@@ -1304,7 +1304,7 @@ export function Tahta(o: TahtaOzellikleri) {
       >
         {x.kilitli && <Simge ad="lock" boyut="k" />}
         {x.pay && <span className="tc-pyq-pay-simge" data-pay-simge="">{bolOn?.taslak.has(x.id) ? <MakasSimgesi /> : <Simge ad="layers" boyut="k" />}</span>}
-        <b>{goz === 'T' ? <KisaNo no={e?.no ?? x.job} /> : kod}</b>
+        <b aria-hidden="true">{goz === 'T' ? <KisaNo no={e?.no ?? x.job} /> : kod}</b>
         <span>{ek}</span>
         {bolOn?.taslak.has(x.id) && <small className="tc-pyq-taslak-rozet" data-taslak-rozet="">taslak</small>}
         {pg && <u className="tc-pyq-plan-isaret" data-plan-gercek={pg.durum} aria-hidden="true" ref={(el) => { el?.style.setProperty('--plan', String(pg.beklenen / pg.adet)); }} />}
@@ -1588,11 +1588,11 @@ export function Tahta(o: TahtaOzellikleri) {
         {eksen}
         {plansiz.length > 0 && (
           <div className="tc-pyq-satir tc-pyq-tepsi">
-            <div className="tc-pyq-bas"><b>Yerleştirilecek</b><small>{plansiz.length} emir{planaAl && goz === 'T' ? ' · sürükleyip tezgâha bırakın' : ''}</small></div>
+            <div className="tc-pyq-bas"><b>Yerleştirilecek</b><small title={planaAl && goz === 'T' ? 'Sürükleyip tezgâha bırakın' : undefined}>{plansiz.length} emir{planaAl && goz === 'T' ? ' · sürükleyip tezgâha bırakın' : ''}</small></div>
             <div className="tc-pyq-alan tc-pyq-fisler" role={tabloKipi ? 'presentation' : undefined}><div>
               {plansiz.map((e) => (
                 <button
-                  type="button" key={e.id} className="tc-pyq-fis" data-fis={e.id} aria-pressed={secEmir === e.id} data-tasinan={tasinan?.fis === e.id ? '' : undefined}
+                  type="button" key={e.id} className="tc-pyq-fis" data-fis={e.id} title={`${e.no} · ${e.urun} · ${e.termin === null ? 'termin yok' : `termin ${zaman(e.termin)}`}`} aria-pressed={secEmir === e.id} data-tasinan={tasinan?.fis === e.id ? '' : undefined}
                   onClick={() => { if (!tasinan) sec(e.id, null); }} onDoubleClick={(ev) => { ev.preventDefault(); tutFis(e.id); }}
                   onPointerDown={(ev) => { if (ev.button > 0 || ev.pointerType === 'touch' || !planaAl || tasinan || goz !== 'T' || uzak) return; basilan.current = { id: FIS + e.id, x: ev.clientX, y: ev.clientY, tut: 0 }; }}
                   onContextMenu={(ev: FareOlayi<HTMLButtonElement>) => {
