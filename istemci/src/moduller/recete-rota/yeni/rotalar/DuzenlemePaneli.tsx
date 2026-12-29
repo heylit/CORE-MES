@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DONUS_KONTROLLERI, DONUS_KONTROLU_ADLARI, FASON_TURLERI, FASON_TURU_ADLARI, KONTROL_BEKLEME_EN_COK_GUN, donusKontroluOku, fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
 import { Dugme, IsaretKutusu, Menu, Simge, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
@@ -239,13 +239,21 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const [ayarYazilan, ayarYazilanYaz] = useState<string | null>(null);
   const istek = r.alanIstegi !== null && r.alanIstegi.adimId === a?.id ? r.alanIstegi.alan : null;
   const sekmeSec = sekme.sec;
+  const gidilecek = useRef<EksikAlani | null>(null);
   const gidildi = r.alanaGidildi;
   useEffect(() => {
     if (istek === null) return;
-    const [kat, secici] = ALAN_YERI[istek];
-    sekmeSec(kat);
+    gidilecek.current = istek;
+    sekmeSec(ALAN_YERI[istek][0]);
     gidildi();
-    // Bölüm bir sonraki çizimde açılır; alan yoksa ya da kapalıysa (yetki yok) imleç bölümün başlığındadır.
+  }, [istek, sekmeSec, gidildi]);
+  // Kutu ancak sekmesi çizilince vardır: imleç sekme açılmadan aranırsa bulunamaz.
+  useEffect(() => {
+    if (gidilecek.current === null) return;
+    const [kat, secici] = ALAN_YERI[gidilecek.current];
+    if (sekme.sekme !== kat) return;
+    gidilecek.current = null;
+    // Alan yoksa ya da kapalıysa (yetki yok) imleç bölümün başlığındadır.
     window.requestAnimationFrame(() => {
       const panel = document.getElementById('tc-rr1-duzen');
       const alan = secici === null ? null : panel?.querySelector<HTMLElement>(secici);
@@ -253,7 +261,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
       hedef?.focus();
       hedef?.scrollIntoView?.({ block: 'center' });
     });
-  }, [istek, sekmeSec, gidildi]);
+  });
   if (!a || !sahip) return <BosPanel r={r} />;
   const kDegisti = kDegisenAdim === a.id;
   const kDegistiYaz = (v: boolean) => { kDegisenAdimYaz(v ? a.id : null); };

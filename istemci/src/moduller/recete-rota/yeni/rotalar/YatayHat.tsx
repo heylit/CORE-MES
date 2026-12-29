@@ -110,7 +110,7 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
       <small className="tc-rr1-hk-ist" title={yerEksigi ? `${yerIpucu}: girmek için dokun` : firmaBos ? 'Rota firmasız onaylanır; firma fasona gönderilmeden önce seçilir. Şimdi seçmek için dokun' : yerIpucu} data-eksik={yerEksigi} data-alan={firmaBos ? 'firma' : undefined}>{yer}</small>
       {!disarida(a) && (
         <small className="tc-rr1-hk-sureler">
-          <span data-alan="hazirlik" title={`Parti başına hazırlık${ayarDk === null ? '' : `, ${sayi(ayarDk)} dk ayar içinde`}; değiştirmek için dokun`}>Hazırlık {a.setup === null ? 'boş' : sayi(a.setup)}</span>
+          <span data-alan="hazirlik" title={`Parti başına hazırlık${ayarDk === null ? '' : `, ${sayi(ayarDk)} dk ayar içinde`}; değiştirmek için dokun`}>Hazırlık {a.setup === null ? 'boş' : `${sayi(a.setup)} dk`}</span>
           <span data-alan="sure" title="Parça başına işlem; değiştirmek için dokun">İşlem {islemSuresiBos(a) || a.proc === null ? 'boş' : `${sayi(a.proc)} dk`}</span>
         </small>
       )}

@@ -701,7 +701,7 @@ export function useRotaDuzeni(
     }
     if (taslaklar.current.has(urunId) || !g) {
       const dallar = dalBekleyen(urunId);
-      if (dallar.length > 0) { bildir('hata', `${acikDalMetni(dallar)}.`); return false; }
+      if (dallar.length > 0) { bildir('hata', `${e === 'gonder' ? 'Onaya gönderilmedi: ' : ''}${acikDalMetni(dallar)}.`); return false; }
       const n = hatalar.current.get(urunId);
       bildir('hata', n ? `Taslak rota modülüne kaydedilemedi: ${n}` : 'Taslak rota modülüne kaydedilemedi; değişiklik henüz gönderilmedi, biraz sonra yeniden dene.');
       return false;
@@ -890,6 +890,8 @@ export function useRotaDuzeni(
     opAdi, malzemeVar,
     // 2685: istasyonun kapasite kaynağı yalnız istasyonda saklanan değerdir; boş istasyon planda makine sayılır (kapasite-insan.md madde 1).
     insanli: (istasyonId: string | null) => istasyonId !== null && veri.ek.kapasiteKaynagi?.[istasyonId] === 'insan',
+    // Birleşmeyi bekleyen dalı olan taslak yalnız ekrandadır; sayfadan çıkınca silinir.
+    dalBekleyenVar: [...taslaklar.current.keys()].some((id) => dalBekleyen(id).length > 0),
     // Taslağın notu (onaya gönderirken yazılır).
     taslakNotu: (id: string) => taslaklar.current.get(id)?.not ?? null,
   };
