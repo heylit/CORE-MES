@@ -154,20 +154,20 @@ describe('Lot takibi sayıları (5512)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
   const SAYILAR: LotSayilari = {
     zaman: '2026-12-29T10:15:00+03:00', acikIs: { toplam: 41, lotAkisinda: 32, eskiAkista: 5 }, bolunmusIs: { toplam: 6, lotAkisinda: 4 },
-    istasyonSatiri: { toplam: 90, uretimLotlu: 50, eskiKartli: 11, iseBagli: 12, alisLotlu: 10, lotsuz: 7 }, eksiSatir: { toplam: 3, lotsuz: 0 }, malKabul: { gun: 30, toplam: 25, lotsuz: 8 },
+    istasyonSatiri: { toplam: 90, uretimLotlu: 50, eskiKartli: 11, iseBagli: 12, alisLotlu: 10, lotsuz: 7 }, eksiSatir: { toplam: 3, lotsuz: 0 }, malKabul: { gun: 30, toplam: 12_230, lotsuz: 8 },
   };
   const goster = (lotSayilari?: LotSayilari) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, lotSayilari }) }); ac('/stok/defter-farklari'); };
 
-  it('beş satırı okunma zamanıyla ve her sayıyı adıyla gösterir; sıfır da yazılır', async () => {
+  it('beş satırı okunma zamanıyla ve her sayıyı adıyla gösterir; sıfır da yazılır, parçalar toplamı tutar', async () => {
     goster(SAYILAR);
     const kart = (await screen.findByText(/^Lot takibi sayıları · 29\.12\.2026 \d\d:15$/)).closest('section')!;
     const satirlar = [...kart.querySelectorAll('.tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.textContent, [...s.querySelectorAll('dd > span > span')].map((x) => x.textContent)]);
     expect(satirlar).toEqual([
-      ['Açık iş', ['Toplam: 41', 'Lot akışında: 32', 'Stok hareketi var, lot akışında değil: 5']],
+      ['Açık iş', ['Toplam: 41', 'Lot akışında: 32', 'Stok hareketi var, lot akışında değil: 5', 'Henüz stok hareketi yok: 4']],
       ['Bölünmüş açık iş', ['Toplam: 6', 'Lot akışında: 4']],
       ['İstasyonda stok satırı', ['Toplam: 90', 'Üretim lotlu: 50', 'Eski kartlı: 11', 'İşe bağlı başka lot: 12', 'Alış lotlu: 10', 'Lotsuz: 7']],
       ['İstasyonda eksi satır', ['Toplam: 3', 'Lotsuz: 0']],
-      ['Son 30 günde mal kabul girişi', ['Toplam: 25', 'Lotsuz: 8']],
+      ['Son 30 günde mal kabul girişi', ['Toplam: 12.230', 'Lotsuz: 8']],
     ]);
     expect(within(kart).queryByRole('button')).toBeNull();
   });
