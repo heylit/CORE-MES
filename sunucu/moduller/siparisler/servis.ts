@@ -834,8 +834,8 @@ export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | nu
 export interface UretilecekKalem {
   siparisSatiriId: number; malzemeNo: number; miktar: number; termin: string | null; projeId: number | null; takvim: { id: number; adet: number; termin: string }[];
 }
-export async function uretilecekKalemler(db: Db): Promise<UretilecekKalem[]> {
-  const kalemler = await sorgular.uretilecekKalemler(db);
+export async function uretilecekKalemler(db: Db, kapananProjeler: readonly number[] | null = null): Promise<UretilecekKalem[]> {
+  const kalemler = await sorgular.uretilecekKalemler(db, kapananProjeler);
   const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   return kalemler.map((k) => ({
     siparisSatiriId: k.id, malzemeNo: k.malzeme_no, miktar: Number(k.miktar), termin: k.termin, projeId: k.proje_id,
