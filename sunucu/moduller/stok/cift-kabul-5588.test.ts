@@ -172,16 +172,23 @@ describe('aynı teslimin iki kez kabulü (5588, gerçek PostgreSQL)', { timeout:
     assert.equal((await o().vt.tx((db) => menuSayaclari(db, k)))['is-kutusu'], c.satirlar.length);
   });
 
-  test('T14, T15, T16: aynı anda iki yoldan kabulde stok bir kat artar; tekrarlanan istek tek belgedir; fazla gelen sorulur', async () => {
+  test('T14, T16: aynı anda iki yoldan kabulde stok bir kat artar; fazla gelen sorulur, onaylanınca kalem kapanır', async () => {
     for (let i = 0; i < 5; i += 1) {
       const a = await kur();
       const [s, k] = await Promise.all([S(a, 50), K(a, 50)]);
       assert.deepEqual([s.durum, k.durum, await stok(a)], [200, 400, 50]);
     }
-    const a = await kur();
+    for (let i = 0; i < 5; i += 1) {
+      const a = await kur();
+      const iki = await Promise.all([S(a, 50), kabul([{ ...a.satir(50), sevkKalemiId: a.kalemId }])]);
+      assert.deepEqual([iki.map((x) => x.durum).sort(), await stok(a)], [[200, 409], 50]);
+    }
+    const a = await kur(), belgeSayisi = await belgeler();
     const fazla = await S(a, 55);
     assert.equal(fazla.durum, 409, JSON.stringify(fazla.govde));
     assert.equal(await stok(a), 0);
+    tamam(await kabul([a.satir(55)], { asimOnayi: [{ siparisSatirId: a.satirId, fazla: '5', tekrar: false }] }));
+    assert.deepEqual([await stok(a), await listede(a), await belgeler()], [55, [], Number(belgeSayisi) + 1], 'onaylanan fazla kalemi de kapatır');
   });
 
   test('Risk E1: satın almanın kendi satırlı fason alımı da siparişsiz kabul edilmez, sipariş satırıyla bir kez alınır', async () => {
@@ -194,6 +201,14 @@ describe('aynı teslimin iki kez kabulü (5588, gerçek PostgreSQL)', { timeout:
     }
     tamam(await kabul([{ ...satir, siparisSatirId: d.siparisSatirId, fasonIsi }]));
     assert.equal(await belgeler(), Number(once[1]) + 1);
+  });
+
+  test('M3: form iki sipariş satırını aynı kaleme bağlayıp tek belgede gönderir; biri eksik gelirse kalan yine siparişinden alınır', async () => {
+    const a = await kur(), iki = await ikinciSatir(a, 8), kalem = { sevkKalemiId: a.kalemId };
+    tamam(await kabul([{ ...a.satir(20), ...kalem }, { ...iki.satir(8), ...kalem }]));
+    assert.deepEqual([await stok(a), await listede(a, [iki.satirId])], [20, [['siparis', 30]]]);
+    tamam(await kabul([{ ...a.satir(30), ...kalem }]));
+    assert.deepEqual([await stok(a), await listede(a, [iki.satirId])], [50, []]);
   });
 
   test('M3: kalemin satırı kabul bekleyen sipariş satırlarını taşır', async () => {
