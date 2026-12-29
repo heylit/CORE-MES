@@ -188,7 +188,7 @@ export function notlar(u: KapasiteUrunu, c: UrunKapasitesiCevabi): Not[] {
   ekle(u.gecikmis > 0, `${sayi(u.gecikmis)} adet geçmiş aylardan kaldı, ilk aya yazıldı.`, false, 'bilgi');
   ekle(u.taslak > 0, `${sayi(u.taslak)} adedin emri henüz taslak.`, false, 'bilgi');
   ekle(u.elleTaslak > 0, `Siparişe bağlı olmayan ${sayi(u.elleTaslak)} adetlik taslak emir sayılmadı.`, false, 'bilgi');
-  ekle(u.sonraki > 0, `${sayi(u.sonraki)} adet ${ayUzun(c.aylar.at(-1)!)} sonrasında.`, false, 'bilgi');
+  ekle(u.sonraki > 0, `${String(c.aylar.length)} aydan sonra ${sayi(u.sonraki)} adet (${ayUzun(c.aylar.at(-1)!)} sonrası).`, false, 'bilgi');
   return l;
 }
 

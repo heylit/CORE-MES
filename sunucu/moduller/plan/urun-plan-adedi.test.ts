@@ -217,6 +217,7 @@ describe('plan (gerçek PostgreSQL): elle yazılan plan adedi (5548 D2)', () => 
     const surum = await yazildi(m, null, [{ ay: ay(1), adet: 40, gelen: 0 }]);
     const ret = await istek(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/iptal`);
     assert.deepEqual([ret.statusCode, ret.json<{ kod: string }>().kod], [409, 'BAGIMLI_KAYIT'], ret.body);
+    assert.match(ret.json<{ mesaj: string }>().mesaj, /Kullanıldığı yerler: 1 aylık plan adedi \(Ürün kapasite planı\)\. Silinemez/);
     await yazildi(m, surum, []);
     const tamamdir = await istek(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/iptal`);
     assert.equal(tamamdir.statusCode, 200, tamamdir.body);

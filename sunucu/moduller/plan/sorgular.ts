@@ -759,13 +759,16 @@ export const emirTahminleri = (db: Db, baslangic: Date): Promise<EmirTahminiSati
       to_json(e.tahmini_bitis) #>> '{}' AS "tahminiBitis", e.termin::text AS termin
     FROM plan_olcumu_emri e JOIN plan_olcumu o ON o.id = e.olcum_id WHERE o.zaman >= $1 ORDER BY o.zaman, o.id, e.uretim_emri_id`, [baslangic]);
 
+export const PLAN_ADEDI_IZI = 'Elle yazılan plan adedi';
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {
   if (kartlar.length === 0) return [];
   return db.sorgu<MalzemeKartiIzi>(
     `WITH k AS (SELECT * FROM unnest($1::int[], $2::text[], $3::text[]) AS k(no, kod, kimlik))
      SELECT k.no, 'Planlama kaydı' AS kayit, 'olasi' AS tur, count(*)::int AS adet, min(t.anahtar)::text AS ornek
-       FROM k JOIN plan_planlama_kaydi t ON jsonb_path_exists(t.deger, $4::jsonpath, jsonb_build_object('no', k.no, 'kod', k.kod, 'kimlik', k.kimlik)) GROUP BY k.no`,
+       FROM k JOIN plan_planlama_kaydi t ON jsonb_path_exists(t.deger, $4::jsonpath, jsonb_build_object('no', k.no, 'kod', k.kod, 'kimlik', k.kimlik)) GROUP BY k.no
+     UNION ALL
+     SELECT k.no, '${PLAN_ADEDI_IZI}', 'kesin', count(*)::int, to_char(min(a.ay), 'YYYY-MM') FROM k JOIN plan_urun_aylik_adet a ON a.malzeme_no = k.no GROUP BY k.no`,
     [...malzemeKartiIzParametreleri(kartlar), MALZEME_KARTI_IZ_YOLU],
   );
 }
@@ -867,6 +870,8 @@ export const urunPlanlari = (db: Db): Promise<UrunPlaniSatiri[]> => db.sorgu(
           coalesce(json_agg(json_build_object('ay', to_char(a.ay, 'YYYY-MM'), 'adet', a.adet, 'gelen', a.gelen_adet) ORDER BY a.ay) FILTER (WHERE a.ay IS NOT NULL), '[]') AS aylar
      FROM plan_urun_plani p LEFT JOIN plan_urun_aylik_adet a USING (malzeme_no)
     GROUP BY p.malzeme_no ORDER BY p.malzeme_no`);
+export const urunPlaniAySayisi = async (db: Db, malzemeNo: number): Promise<number> =>
+  (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM plan_urun_aylik_adet WHERE malzeme_no = $1', [malzemeNo]))?.n ?? 0;
 // Beklenen sürüm yoksa plan ilk kez açılır. Satır dönmezse başkası önce yazmıştır; aynı anda açan iki kişiden ikincisi de buraya düşer.
 export async function urunPlaniSurumle(db: Db, malzemeNo: number, beklenen: number | null, kisiId: number): Promise<number | null> {
   return (await (beklenen === null

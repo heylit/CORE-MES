@@ -8,7 +8,7 @@ import { UrunKapasitesi } from './UrunKapasitesi.tsx';
 import { AYLAR, ayli, cevap, istasyon, op, planli, urun } from './test-veri.ts';
 
 let yazilan: PlanAdediGovdesi[] = [];
-let yazma: () => Response = () => json(200, { surum: 9 });
+let yazma: () => Response | Promise<Response> = () => json(200, { surum: 9 });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 function kur(cevapVer: (yol: string) => Response, adres = '/plan/urun-kapasitesi', islemler: string[] = ['sayfa.recete-rota']): string[] {
   const istekler: string[] = [];
@@ -144,6 +144,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
   // ---------- D2: elle yazılan plan ----------
   const kutu = (ad: string): HTMLInputElement => screen.getByRole('textbox', { name: `${ad} plan adedi` });
   const yaz = (k: HTMLInputElement, deger: string, tus?: string): void => { fireEvent.focus(k); fireEvent.change(k, { target: { value: deger } }); if (tus === undefined) fireEvent.blur(k); else fireEvent.keyDown(k, { key: tus }); };
+  const bitti = () => waitFor(() => { expect(screen.queryByText('Kaydediliyor')).toBeNull(); });
   const uc = urun(1, ayli({ 0: 100, 1: 100 }), [op(10, 1, ayli({ 0: 100, 1: 100 }))]);
 
   it('D2: kutudan çıkınca ürünün bütün planı ve bugünkü geleni gider; değişmediyse, Escape ve geçersiz yazıda istek yoktur', async () => {
@@ -157,7 +158,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect([yazilan, kutu('Ocak 2027').value]).toEqual([[], '10,5']);
     yaz(kutu('Ocak 2027'), '60');
     await waitFor(() => { expect(yazilan).toEqual([{ malzemeNo: 1, surum: null, aylar: [{ ay: '2027-01', adet: 60, gelen: 100 }, { ay: '2027-02', adet: 100, gelen: 100 }] }]); });
-    await waitFor(() => { expect(kutu('Ocak 2027').readOnly).toBe(false); });
+    await bitti();
   });
 
   it('D2 K5: başkası yazdıysa yazılan kutuda kalır, nedeni altında yazar ve kutudan çıkınca kendiliğinden yeniden gönderilmez', async () => {
@@ -166,13 +167,62 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     yazma = () => json(409, { kod: 'CAKISMA', mesaj: 'Kayıt değişti', ayrinti: { neden: 'eski-surum' } });
     yaz(kutu('Ocak 2027'), '60', 'Enter');
     expect((await screen.findByRole('alert')).textContent).toContain('Başkası değiştirdi');
-    await waitFor(() => { expect([istekler.length, kutu('Ocak 2027').readOnly]).toEqual([2, false]); });
+    await waitFor(() => { expect(istekler.length).toBe(2); });
+    await bitti();
     fireEvent.blur(kutu('Ocak 2027'));
     // Gönderim bir sonraki turda çıkar; gitmediği ancak o turdan sonra bilinir.
     await act(() => new Promise((t) => { setTimeout(t, 30); }));
     expect([yazilan.length, yazilan[0]!.surum, kutu('Ocak 2027').value]).toEqual([1, 3, '60']);
     fireEvent.keyDown(kutu('Ocak 2027'), { key: 'Enter' });
     await waitFor(() => { expect(yazilan).toHaveLength(2); });
+  });
+
+  it('D2: kayıt sürerken yazılan aylar yutulmaz; sıraya girer, dönen sürümle tek istekte gider; süren ay yeniden yazılırsa son yazılan kalır', async () => {
+    const dort = urun(1, ayli({ 0: 100, 1: 100, 2: 100, 3: 100 }), [op(10, 1, ayli({ 0: 100, 1: 100, 2: 100, 3: 100 }))]);
+    goster(cevap([dort], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    const acik: (() => void)[] = [];
+    yazma = () => new Promise((t) => { acik.push(() => { t(json(200, { surum: 8 + acik.length })); }); });
+    yaz(kutu('Ocak 2027'), '150');
+    await waitFor(() => { expect(acik).toHaveLength(1); });
+    yaz(kutu('Şubat 2027'), '250'); yaz(kutu('Mart 2027'), '350'); yaz(kutu('Nisan 2027'), '410');
+    // Ocak eski değerine döndürülür: ekrandaki eski sayıya eşit olması "değişmedi" demek değildir.
+    yaz(kutu('Ocak 2027'), '100');
+    yaz(kutu('Şubat 2027'), '999', 'Escape');
+    expect(['Ocak', 'Şubat', 'Mart', 'Nisan'].map((a) => kutu(`${a} 2027`).value)).toEqual(['100', '250', '350', '410']);
+    expect((screen.getByRole('button', { name: 'Kalanı güne göre dağıt' }) as HTMLButtonElement).disabled).toBe(true);
+    acik[0]!();
+    await waitFor(() => { expect(acik).toHaveLength(2); });
+    expect(yazilan.map((g) => [g.surum, g.aylar.map((a) => a.adet)])).toEqual([[null, [150, 100, 100, 100]], [9, [100, 250, 350, 410]]]);
+    acik[1]!();
+    await bitti();
+    expect(yazilan).toHaveLength(2);
+  });
+
+  it('D2: sıradaki aylar reddedilince hepsi kutuda ve nedeniyle kalır; biri kaydolunca ötekinin uyarısı silinmez', async () => {
+    goster(cevap([uc], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    const acik: (() => void)[] = [];
+    yazma = () => new Promise((t) => { acik.push(() => { t(json(409, { kod: 'CAKISMA', mesaj: 'Kayıt değişti', ayrinti: { neden: 'eski-surum' } })); }); });
+    yaz(kutu('Ocak 2027'), '60');
+    await waitFor(() => { expect(acik).toHaveLength(1); });
+    yaz(kutu('Şubat 2027'), '70');
+    acik[0]!();
+    await waitFor(() => { expect(screen.getAllByRole('alert')).toHaveLength(2); });
+    await bitti();
+    expect([yazilan.length, kutu('Ocak 2027').value, kutu('Şubat 2027').value]).toEqual([1, '60', '70']);
+    yazma = () => json(200, { surum: 9 });
+    yaz(kutu('Ocak 2027'), '61');
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+    await bitti();
+    expect([screen.getAllByRole('alert').length, kutu('Şubat 2027').value, yazilan[1]!.aylar[1]!.adet]).toEqual([1, '70', 100]);
+  });
+
+  it('D2: elle yazılan ayın ipucu siparişten geleni söyler; yalnız renkle ayrılmaz', async () => {
+    goster(cevap([planli(uc, { 0: 60, 1: 100 })], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    expect(['Ocak', 'Şubat'].map((a) => kutu(`${a} 2027`).title)).toEqual(['Siparişten gelen 100', '']);
+    expect(document.getElementById(kutu('Ocak 2027').getAttribute('aria-describedby')!)!.textContent).toBe('Siparişten gelen 100');
   });
 
   it('D2 K6, K7: dağıtım toplamı korur; geri al önceki planı kendi dayanağıyla ve dönen sürümle yazar; boş kutu ve "siparişten gelene dön"', async () => {
@@ -187,7 +237,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'geri al' })).toBeNull(); });
     yaz(kutu('Ocak 2027'), '');
     await waitFor(() => { expect(yazilan[2]!.aylar[0]).toEqual({ ay: '2027-01', adet: 100, gelen: 100 }); });
-    await waitFor(() => { expect(kutu('Ocak 2027').readOnly).toBe(false); });
+    await bitti();
     fireEvent.click(screen.getByRole('button', { name: 'Siparişten gelene dön' }));
     await waitFor(() => { expect(yazilan[3]).toEqual({ malzemeNo: 1, surum: 3, aylar: [] }); });
   });

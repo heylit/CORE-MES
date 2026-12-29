@@ -34,7 +34,7 @@ const CEVAP: UrunKapasitesiCevabi = {
   ],
 };
 // Yazılan plan sahte sunucuda durur: sayfa yenilenince de gelir. Yük, yazılan adede göre yeniden kurulur.
-async function kur(page: Page): Promise<{ istekler: string[]; yazilan: PlanAdediGovdesi[] }> {
+async function kur(page: Page, gecikme = 0): Promise<{ istekler: string[]; yazilan: PlanAdediGovdesi[] }> {
   const istekler: string[] = [], yazilan: PlanAdediGovdesi[] = [];
   const yazildiysa = (u: KapasiteUrunu): KapasiteUrunu => {
     const g = yazilan.findLast((x) => x.malzemeNo === u.id);
@@ -48,7 +48,7 @@ async function kur(page: Page): Promise<{ istekler: string[]; yazilan: PlanAdedi
     };
   };
   await page.route('**/api/plan/urun-kapasitesi*', (r) => { istekler.push(new URL(r.request().url()).search); return r.fulfill({ json: { ...CEVAP, urunler: CEVAP.urunler.map(yazildiysa) } }); });
-  await page.route('**/api/plan/urun-kapasitesi/plan-adedi', (r) => { yazilan.push(r.request().postDataJSON() as PlanAdediGovdesi); return r.fulfill({ json: { surum: yazilan.length } }); });
+  await page.route('**/api/plan/urun-kapasitesi/plan-adedi', async (r) => { yazilan.push(r.request().postDataJSON() as PlanAdediGovdesi); await new Promise((t) => { setTimeout(t, gecikme); }); return r.fulfill({ json: { surum: yazilan.length } }); });
   return { istekler, yazilan };
 }
 const tasmaz = async (page: Page) => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
@@ -89,11 +89,30 @@ test('Ürün kapasite planı: plan adedi yazılır, yenilenince durur, dağıtı
   await page.reload();
   await expect(kutu).toHaveValue('100');
   await expect(page.getByRole('rowheader', { name: /Siparişten gelen/ })).toBeVisible();
+  // Denemenin sonucu düğmesinden taşmaz.
+  await expect(page.getByText('Fason hariç kapasite yeter').first()).toBeVisible();
+  const tasan = await page.getByRole('region', { name: 'Ne yaparsam yetişir?' }).getByRole('button').evaluateAll((l) => l.filter((d) => d.scrollWidth > d.clientWidth).length);
+  expect(tasan).toBe(0);
   await page.getByRole('button', { name: 'Kalanı güne göre dağıt' }).click();
   await page.getByRole('button', { name: 'geri al' }).click();
   await expect.poll(() => yazilan.length).toBe(3);
   expect(yazilan[2]!.aylar).toEqual(yazilan[0]!.aylar);
   expect(yazilan[1]!.aylar.reduce((a, b) => a + b.adet, 0)).toBe(PLAN.reduce((a, b) => a + b, 0) - 80);
+  await tasmaz(page);
+});
+
+for (const gecikme of [150, 400]) test(`Ürün kapasite planı: ${String(gecikme)} ms süren kayıtta art arda yazılan dört ay aynen kaydolur; uzun adet kutuda kesilmez`, async ({ page, ac }) => {
+  const { yazilan } = await kur(page, gecikme); await ac('/plan/urun-kapasitesi?urun=1');
+  await page.getByRole('textbox', { name: 'Mart 2099 plan adedi' }).click();
+  for (const n of ['150', '250', '1200', '12500']) { await page.keyboard.type(n, { delay: 90 }); await page.keyboard.press('Tab'); }
+  const kutu = (ay: string) => page.getByRole('textbox', { name: `${ay} 2099 plan adedi` });
+  await expect.poll(() => yazilan.at(-1)!.aylar.slice(0, 5).map((a) => a.adet)).toEqual([150, 250, 1200, 12500, 200]);
+  await expect(page.getByText('Kaydediliyor')).toHaveCount(0);
+  for (const [ay, deger] of [['Mart', '150'], ['Nisan', '250'], ['Mayıs', '1.200'], ['Haziran', '12.500']] as const) {
+    await expect(kutu(ay)).toHaveValue(deger);
+    expect(await kutu(ay).evaluate((k) => k.scrollWidth - k.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await expect(kutu('Mart')).toHaveAttribute('title', 'Siparişten gelen 180');
   await tasmaz(page);
 });
 
