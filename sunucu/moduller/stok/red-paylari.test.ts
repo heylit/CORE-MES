@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { KararNeti } from './kurallar.ts';
-import { KARARINI_BEKLER, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu } from './red-paylari-kurallar.ts';
+import { KARARINI_BEKLER, kirmizidanEksileniDus, type KararYeri, redPaylari, type RedHareketi, type RedUcu, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
 
 // 5383: kırmızı parçanın kaynağı (saf). Hareketler işlem işlem verilir; kimlik sıradan gelir.
 const LOT = 1, OTEKI_LOT = 2, YER = 10, KARANTINA = 11, FIRMA = 12, EMIR = 100, OTEKI_EMIR = 200;
@@ -177,6 +177,13 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
     assert.deepEqual(adimda([ac('A', 5n, 'sartli', OTEKI_EMIR)], [say(bekler, 3n)]), [`A karar_bekliyor ${EMIR} 3`], 'kararı sayan işindir');
     assert.deepEqual(adimda([ac('A', 5n, 'sartli')], [say('Üretim sayımı · emir ORN-1 · OP 10', 3n)]), ['A sartli null 3'], 'karar beklemeyen sayımda önceki hâl değişmez');
     assert.deepEqual(adimda([ret(5n)], [say(bekler, 3n)]), ['ilk_parca null null 3'], 'kararı verilmiş parça yeniden karar beklemez');
+    // 5574: şartlı kabul notu
+    const sartli = `Üretim sayımı · emir ORN-1 · OP 10${SARTLI_KABUL_EDILDI}`;
+    assert.deepEqual(adimda([ac('A', 5n)], [say(sartli, 3n)]), ['A sartli null 3']);
+    assert.deepEqual(adimda([ac('A', 5n)], [say(`${sartli} · düzeltildi`, 3n)]), ['A serbest null 3'], 'not yalnız sonda okunur');
+    assert.deepEqual(adimda([ac('A', 5n)], [{ ...say(sartli, 3n), geriCevirme: true }]), ['A serbest null 3'], 'geri çevirme notu taşımaz');
+    assert.deepEqual(adimda([ac('A', 5n, 'karar_bekliyor')], [say(sartli, 3n)]), [`A karar_bekliyor ${EMIR} 3`], 'bekleyen parça beklemeye devam eder');
+    assert.deepEqual(adimda([ret(5n)], [say(sartli, 3n)]), ['ilk_parca null null 3'], 'reddedilen parça şartlı olmaz');
   });
 
   test('işi yazılmadan alınmış bekleyen, onu sonraki adımda sayan ya da sayısını azaltan işin olur; taşınınca olmaz', () => {

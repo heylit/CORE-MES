@@ -6,7 +6,7 @@ import {
   baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, gecenKusurlu, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
   serbestiAyir, serbesttenRedIletileri, stoktaDuran, stogaGirmeyenAdet, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
 } from './gecen-karar-kurallar.ts';
-import { KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
+import { KALITE_KARARI, KARARINI_BEKLER, SARTLI_KABUL_EDILDI } from './red-paylari-kurallar.ts';
 
 // 5401: bir adımın kararının, sonraki adımlara geçmiş parça da içinde olmak üzere stoktaki hâllere dağıtımı.
 type Satir = ConstructorParameters<typeof AdimGecisi>[1][number];
@@ -207,7 +207,7 @@ describe('5401 ürün girişinin hâllere bölünmesi', () => {
     assert.deepEqual([1, 2, 3, 6].map((n) => kusurluAdet(adet(n), iki)), [1, 2, 3, 5].map(adet));
   });
   test('taşınanın bekleyeni ve kırmızısı ayrı girer, kalan sayımın hâlini alır', () => {
-    const bol = (sayim: 'serbest' | 'karar_bekliyor', taban: 'serbest' | 'sartli' | 'karar_bekliyor' | 'red', bekleyen: number, red: number) =>
+    const bol = (sayim: 'serbest' | 'sartli' | 'karar_bekliyor', taban: 'serbest' | 'sartli' | 'karar_bekliyor' | 'red', bekleyen: number, red: number) =>
       urunGirisleri(adet(5), { sayim, taban, bekleyen: adet(bekleyen), red: adet(red) }).map((g) => [g.kalite, Number(g.miktar) / 1000, g.ek]);
     assert.deepEqual(bol('serbest', 'serbest', 0, 0), [['serbest', 5, '']]);
     assert.deepEqual(bol('serbest', 'serbest', 2, 1), [['serbest', 2, ''], ['karar_bekliyor', 2, ONCEKI_KARARI_BEKLER], ['red', 1, '']]);
@@ -220,6 +220,8 @@ describe('5401 ürün girişinin hâllere bölünmesi', () => {
     assert.deepEqual(bol('serbest', 'red', 2, 1), [['red', 5, '']]);
     // Sayımın kendisi karar bekliyorsa: kendi kararı hepsine işler, kırmızısı baştan kırmızıdır.
     assert.deepEqual(bol('karar_bekliyor', 'karar_bekliyor', 2, 1), [['karar_bekliyor', 4, ''], ['red', 1, KARARINI_BEKLER]]);
+    // 5574: şartlı kabul notu yalnız kırmızı girişte.
+    assert.deepEqual(bol('sartli', 'sartli', 2, 1), [['sartli', 2, ''], ['karar_bekliyor', 2, ONCEKI_KARARI_BEKLER], ['red', 1, SARTLI_KABUL_EDILDI]]);
   });
   test('üst işe yalnız serbest ve şartlı giren ayrılır', () => {
     assert.equal(serbestGiren(urunGirisleri(adet(5), { sayim: 'serbest', taban: 'sartli', bekleyen: adet(2), red: adet(1) })), adet(2));
@@ -236,7 +238,7 @@ describe('5401 ürün girişinin hâllere bölünmesi', () => {
     assert.deepEqual(oncekiKararIletileri(adet(3), { bekleyen: adet(2), red: adet(1) }, adet(4)), ['1 adet önceki adımda reddedildi, kırmızı girdi.', '2 adet reddedilmiş parçanın ham maddesinden sayıldı, kırmızı girdi.']);
   });
   test('girişin sonundaki notlar birbirine ve sayımın kendi beklemesine karışmaz', () => {
-    const sonlar = [KARARINI_BEKLER, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER];
+    const sonlar = [KARARINI_BEKLER, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, SARTLI_KABUL_EDILDI];
     for (const a of sonlar) for (const b of sonlar) assert.equal(`Üretim sayımı · emir ORN${a}`.endsWith(b), a === b);
   });
   test('sayımın yalnız bir kısmı yansıyorsa önce önceki adımda sayılmış olanlar, onların da kusurlusu yansır', () => {
@@ -467,7 +469,7 @@ describe('5401 azaltılan sayımın girdisi bugünkü kararıyla döner', () => 
     assert.equal(sira('red'), 'red, bekleyen şartlı, karar_bekliyor, serbest, sartli');
   });
   test('kalan girişin notu korunur', () => {
-    for (const ek of [ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER]) assert.equal(girisinEki(`Üretim sayımı · emir ORN${ek}`), ek);
+    for (const ek of [ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_KABUL_EDILDI]) assert.equal(girisinEki(`Üretim sayımı · emir ORN${ek}`), ek);
     assert.deepEqual([girisinEki('Üretim sayımı · emir ORN'), girisinEki(null)], ['', '']);
   });
 });
