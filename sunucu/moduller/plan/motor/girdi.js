@@ -308,6 +308,8 @@ function rrCevir(st) {
       const bag = bagOf(s, i).map(([r, t]) => { const e = ((o0 && o0.bag) || []).find(([q]) => q === r); return e ? [r, t, ...e.slice(2)] : [r, t]; });
       if (!o0 || !rrEsit(o0.bag || [], bag)) z.bag = bag;
       if (!o0) z.aile = '';
+      /* 5557: operasyonun revizyonlar arası kimliği; rota değişince çalışmanın elle ayarları bununla eşlenir (rotaCevir) */
+      if (s.operasyonId != null) { if (!o0 || o0.opKimlik !== s.operasyonId) z.opKimlik = s.operasyonId; } else if (o0 && 'opKimlik' in o0) z.opKimlik = undefined;
       /* 5528: aynı operasyonun ürünün yürürlükteki rotasındaki anahtarı (süre öğrenmesi ve "süre değişti" olayı) ve bu revizyondaki numarası (ekranda düğüm adımını bulmak için) */
       if (it.asil) z.opNo = rotaOpNo(s);
       if (it.asil && s.asilSeq != null) z.asilK = (adimAnahtari[it.asil] || {})[s.asilSeq] ?? String(s.asilSeq);
@@ -1078,7 +1080,7 @@ function kaynakBirlestir(D0, kayit, kaynak, bugun) {
      sürümü artırdığı için kaynak değişikliği sayılırsa her "Planı kur"dan sonra plan güncel değil görünür. Karşılaştırmada dışarıda kalır;
      ekran termin yazarken güncel sürümü ister, alan yine yenilenir. B-2500-4: terminsiz satır (saTermin null) ile satırın olmaması motor için
      aynıdır (durum.js tmSaTermin yalnız metni okur); ilk termin satırı açılınca "boş → boş" farkı sayılmaz. */
-  const surumsuz = (a, v) => a === 'siparisler' && bedelsiz && Array.isArray(v) ? v.map(x => { if (!x || typeof x !== 'object') return x; const r = Object.assign({}, x); for (const f of BEDEL_ALANLARI) delete r[f]; return r; }) : a === 'malzemeler' && Array.isArray(v) ? v.map(m => { if (!m || typeof m !== 'object') return m; const { saSurum, ...r } = m; if (r.saTermin == null) delete r.saTermin; if (fiyatsiz) for (const f of FIYAT_ALANLARI) delete r[f]; return r; }) : v;
+  const surumsuz = (a, v) => a === 'urunler' ? kimliksizUrunler(v) : a === 'siparisler' && bedelsiz && Array.isArray(v) ? v.map(x => { if (!x || typeof x !== 'object') return x; const r = Object.assign({}, x); for (const f of BEDEL_ALANLARI) delete r[f]; return r; }) : a === 'malzemeler' && Array.isArray(v) ? v.map(m => { if (!m || typeof m !== 'object') return m; const { saSurum, ...r } = m; if (r.saTermin == null) delete r.saTermin; if (fiyatsiz) for (const f of FIYAT_ALANLARI) delete r[f]; return r; }) : v;
   /* Siparis bedelini goremeyen okuyucuda kaynak bedeli null verir, kayitta ise fiyat goren kisinin yazdigi deger kalir (yazma onu korur):
      karsilastirmada bedel alanlari sayilmazsa her acilis plani "degisti" diye eskitir ve veri surumunu artirir. */
   const bedelsiz = kaynak && kaynak.ek && kaynak.ek.siparisBedeliGizli === true;
@@ -1086,6 +1088,11 @@ function kaynakBirlestir(D0, kayit, kaynak, bugun) {
   const fiyatsiz = kaynak && kaynak.ek && kaynak.ek.malzemeFiyatlari === null;
   const FIYAT_ALANLARI = ['birimFiyat', 'fiyatTahmini', 'kgRef'];
   const BEDEL_ALANLARI = ['gelir', 'cezaOran', 'cezaTavan', 'cezaGun'];
+  /* 5557: ürünü okunamayan siparişin rotası da çalışmadaki kalır; yeni rota kaydına bağlansa ürünü bulunmaz, ayarları sonradan eşlenemezdi */
+  if (okunamayan.has('urunler') && Array.isArray(D.siparisler)) {
+    const eski = new Map((D0k.siparisler || []).map(x => [String(x.id), x]));
+    D.siparisler = D.siparisler.map(x => { const e = eski.get(String(x.id)); return e && e.urun !== x.urun ? rrKopya(e) : x; });
+  }
   const uygun = TMI_KAYNAK_ALANLARI.filter(a => D[a] !== undefined && !okunamayan.has(a) && !rrEsit(D[a], D0k[a]));
   if (donemlerOkunur(kaynak) && !okunamayan.size) uygun.push(...TMI_DONEM_ALANLARI.filter(a => !rrEsit(D[a] ?? null, D0k[a] ?? null)));
   const D0i = D0k.donemler || D0k.dunkuDuzen ? duzenIlerlet(D0k, bugun || duvarSaati(Date.now()).slice(0, 10)) : D0k;
@@ -1573,6 +1580,106 @@ function ekAdimUygula(S, ekler, calisanlar, opOf, cx, now, eski) {
   const bilinen = new Set((Array.isArray(eski) ? eski : []).map(ekAdimKimligi));
   return satirlar.some(e => !bilinen.has(ekAdimKimligi(e)));
 }
+/* ---------- Rota değişince elle ayarlar (5557) ----------
+   Çalışmanın iş anahtarı sipariş.k'dır, k rota sırasından gelir: "Rotayı güncelle"den sonra aynı anahtar başka operasyondur. Kayıttaki rota
+   ile kaynağın verdiği yeni rota operasyon kimliğiyle eşlenir ve anahtar tutan bütün alanlar tek geçişte çevrilir. Kayıt her okumada eski
+   rota ve eski anahtarla birlikte geldiği için sonuç kararlıdır; yazılınca ikisi birlikte yenilenir. */
+/** @param {any} l */
+const kimliksizUrunler = l => Array.isArray(l) ? l.map(u => !u || !Array.isArray(u.rota) ? u : Object.assign({}, u, { rota: u.rota.map((/** @type {any} */ o) => { const { opKimlik, ...x } = o; return x; }) })) : l;
+/* Sipariş -> rotası [{ k, op, ad }]. Bir adımının bile kimliği bilinmeyen ya da kimliği tekrarlayan rota eşlenmez (yok sayılır). */
+/** @param {any} D @returns {Map<string,{k:string,op:string,ad:string}[]>} */
+function siparisRotalari(D) {
+  const rotalar = new Map(((D && D.urunler) || []).map((/** @type {any} */ u) => {
+    const l = (u.rota || []).map((/** @type {any} */ o) => ({ k: String(o.k), op: o.opKimlik == null ? '' : String(o.opKimlik), ad: ((o.opNo != null ? o.opNo : o.k) + ' ' + (o.ad || '')).trim() }));
+    return [String(u.id), l.length && l.every((/** @type {any} */ x) => x.op) && new Set(l.map((/** @type {any} */ x) => x.op)).size === l.length ? l : null];
+  }));
+  const y = new Map();
+  for (const s of (D && D.siparisler) || []) { const l = rotalar.get(String(s.urun)); if (l) y.set(String(s.id), l); }
+  return y;
+}
+/* anahtar -> yeni anahtar, rotadan çıkan operasyonda null. Beklemesinin (engine compile: sipariş.b<k>) anahtarı da taşınır. Kayıttaki rotada
+   olmayan ama yeni rotada olan anahtar da null'dur: önceki rotalardan kalmış kayıt yeni operasyona yapışmasın. */
+/** @param {Map<string,{k:string,op:string,ad:string}[]>} eski @param {Map<string,{k:string,op:string,ad:string}[]>} yeni */
+function rotaHaritasi(eski, yeni) {
+  const harita = new Map(), cikan = new Map();
+  for (const [e, l] of eski) {
+    const y = yeni.get(e); if (!y) continue;
+    const kOf = new Map(y.map(x => [x.op, x.k])), eskiK = new Set(l.map(x => x.k));
+    if (l.length === y.length && l.every(x => kOf.get(x.op) === x.k)) continue;
+    const yaz = (/** @type {string} */ a, /** @type {string|null} */ b) => { harita.set(e + '.' + a, b === null ? null : e + '.' + b); harita.set(e + '.b' + a, b === null ? null : e + '.b' + b); };
+    for (const x of l) { const k = kOf.get(x.op) ?? null; yaz(x.k, k); if (k === null) cikan.set(e + '.' + x.k, { emir: e, ad: x.ad }); }
+    for (const x of y) if (!eskiK.has(x.k)) yaz(x.k, null);
+  }
+  return { harita, cikan };
+}
+/* İş anahtarı tutan alanlar, tek liste. anahtar: nesnenin anahtarları; degerler: nesnenin değerlerindeki listeler. */
+/** @type {Record<string,'anahtar'|'degerler'|'olaylar'>} */
+const IS_ANAHTARLI = { locks: 'anahtar', pref: 'anahtar', elleBol: 'anahtar', gercek: 'anahtar', 'w.adimEk': 'anahtar', 'w.adimBekle': 'anahtar', 'w.durdurulan': 'anahtar', 'w.istSira': 'degerler',
+  'D.fasonTermin': 'anahtar', 'D.fasonRef': 'anahtar', 'D.fasonKarar': 'anahtar', olaylar: 'olaylar' };
+/** @param {any} S @param {Map<string,any>} eski @param {any} emirler @returns {boolean} */
+function rotaCevir(S, eski, emirler) {
+  const { harita, cikan } = rotaHaritasi(eski, siparisRotalari(S.D)); if (!harita.size) return false;
+  const nesneMi = (/** @type {any} */ x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  /* bölünmüş adımın payı (~n) aynı payda kalır */
+  const cev = (/** @type {string} */ id) => { const i = id.indexOf('~'), a = i < 0 ? id : id.slice(0, i); if (!harita.has(a)) return id; const y = harita.get(a); return y === null ? null : y + (i < 0 ? '' : id.slice(i)); };
+  const anahtarCevir = (/** @type {any} */ x) => {
+    if (!nesneMi(x)) return x;
+    return Object.fromEntries(Object.entries(x).flatMap(([id, v]) => { const y = cev(id); return y === null ? [] : [[y, v]]; }));
+  };
+  const listeCevir = (/** @type {any} */ l) => Array.isArray(l) ? l.flatMap(id => { const y = typeof id === 'string' ? cev(id) : id; return y === null ? [] : [y]; }) : l;
+  /** @param {string} yol @param {any} x @returns {any} */
+  const alanCevir = (yol, x) => {
+    const tur = IS_ANAHTARLI[yol];
+    if (tur === 'anahtar') return anahtarCevir(x);
+    if (tur === 'degerler') return nesneMi(x) ? Object.fromEntries(Object.entries(x).flatMap(([m, l]) => { const y = listeCevir(l); return Array.isArray(l) && l.length && !y.length ? [] : [[m, y]]; })) : x;
+    if (tur === 'olaylar') return Array.isArray(x) ? x.flatMap(ev => { if (!ev || ev.tip !== 'sureOp') return [ev]; const id = cev(String(ev.id)); return id === null ? [] : [Object.assign({}, ev, { id })]; }) : x;
+    if ((yol === 'w' || yol === 'D') && nesneMi(x)) return Object.assign({}, x, Object.fromEntries(Object.keys(x).filter(k => IS_ANAHTARLI[yol + '.' + k]).map(k => [k, alanCevir(yol + '.' + k, x[k])])));
+    return x;
+  };
+  /* Kişinin kaldırılan ayarı değişiklik izine yazılır; sunucunun yeniden kurduğu gerçekleşen sayılmaz */
+  const AYAR_ADI = { locks: 'kilidi', pref: 'tezgâh seçimi', elleBol: 'elle bölmesi', 'w.adimEk': 'uzaması', 'w.adimBekle': 'beklemesi', 'w.durdurulan': 'durdurması', 'w.istSira': 'istasyon sırası', 'D.fasonTermin': 'fasondan geliş günü', 'D.fasonKarar': 'fason kararı' };
+  const dusen = new Map();
+  for (const [yol, ad] of Object.entries(AYAR_ADI)) {
+    const x = yol.split('.').reduce((/** @type {any} */ o, k) => (o ? o[k] : undefined), S);
+    for (const id of nesneMi(x) ? (IS_ANAHTARLI[yol] === 'degerler' ? Object.values(x).flat() : Object.keys(x)) : []) {
+      const a = String(id).split('~')[0]; if (!cikan.has(a) || (yol === 'locks' && x[id] && x[id].gecici)) continue;
+      dusen.set(a, (dusen.get(a) || new Set()).add(ad));
+    }
+  }
+  for (const alan of ['locks', 'pref', 'elleBol', 'gercek', 'w', 'olaylar']) if (S[alan] !== undefined) S[alan] = alanCevir(alan, S[alan]);
+  S.D = alanCevir('D', S.D);
+  if (S.plan && nesneMi(S.plan.ops)) {
+    const P = S.plan, bag = (/** @type {any} */ x, /** @type {string} */ k) => { if (nesneMi(x) && typeof x[k] === 'string') { const y = cev(x[k]); if (y === null) delete x[k]; else x[k] = y; } };
+    P.ops = anahtarCevir(P.ops);
+    for (const [id, r] of Object.entries(P.ops)) if (r) { r.id = id; bag(r.why, 'r'); bag(r.pay, 'asil'); }
+    for (const k of ['failNeden', 'bolme']) if (P[k]) P[k] = anahtarCevir(P[k]);
+    for (const n of Object.values(P.failNeden || {})) bag(n, 'oncul');
+    if (Array.isArray(P.fail)) P.fail = listeCevir(P.fail);
+    /* uyarının metni işi anahtarıyla anar; rotası değişen emrin uyarısı yeni planla birlikte yeniden yazılır */
+    if (Array.isArray(P.warn)) P.warn = P.warn.filter((/** @type {any} */ w) => !w || typeof w.id !== 'string' || !harita.has(w.id.split('~')[0]));
+  }
+  /* Bekleyen değişikliğin geri yamaları da eski anahtarlıdır; çevrilmezse reddetmek bütün ayarları eski anahtara döndürür. Yaması bütünüyle
+     çıkan operasyona ait satır reddedilemez (geri null, sayfanın "yalnız uygulanabilir" satırı). */
+  if (Array.isArray(S.bekleyen)) S.bekleyen = S.bekleyen.map((/** @type {any} */ b) => {
+    if (!nesneMi(b)) return b;
+    const y = Object.assign({}, b); if (b.kayan) y.kayan = anahtarCevir(b.kayan);
+    if (Array.isArray(b.geri)) {
+      const l = b.geri.flatMap((/** @type {any} */ g) => {
+        if (!g || !Array.isArray(g.yol)) return [g];
+        const yol = g.yol.join('.');
+        if (g.id != null && IS_ANAHTARLI[yol] === 'anahtar') { const id = cev(String(g.id)); return id === null ? [] : [Object.assign({}, g, { id })]; }
+        return ['once' in g ? Object.assign({}, g, { once: alanCevir(g.id == null ? yol : yol + '.' + g.id, g.once) }) : g];
+      });
+      y.geri = b.geri.length && !l.length ? null : l;
+    }
+    return y;
+  });
+  if (dusen.size) {
+    const noOf = new Map((((emirler && emirler.orders) || [])).map((/** @type {any} */ o) => [String(o.id), o.no])), adOf = new Map((S.D.siparisler || []).map((/** @type {any} */ s) => [String(s.id), s.ad]));
+    S.iz = [...[...dusen].map(([a, adlar]) => { const c = cikan.get(a); return { t: Date.now(), kim: '', rol: '', sayfa: 'Rota', ne: 'Rota güncellendi', ayrinti: `${noOf.get(c.emir) || adOf.get(c.emir) || c.emir} OP ${c.ad} rotadan çıktı; kaldırılan ayarı: ${[...adlar].join(', ')}` }; }), ...(S.iz || [])];
+  }
+  return true;
+}
 /* Çalışmanın açılışı, çerçevenin sırasıyla: kayıttan yükleme (zz31 yukle), kayıt çalışmadan sonra değiştiyse yeniden çeviri (zz27 rrCek,
    ilk çizimde), eski kayıtta 1650 kararlarının taşınması (zz-karar-1650, çizimden sonra), kaynak okuması (zz31 kaynakUygula) ve başlamış adımlar (zz31 calisanUygula);
    st sayfanın stOf'uyla aynı yoldan (durum.js stTamKur). calisma: ortak çalışma kaydı (S), kayit: Reçete ve Rota
@@ -1580,20 +1687,24 @@ function ekAdimUygula(S, ekler, calisanlar, opOf, cx, now, eski) {
 function girdiKur(calisma, kayit, kaynak, bugun) {
   if (!calisma || !calisma.D) return null;
   const S = clone(calisma); tmiTabanKur(S.D, bugun);
+  const kayittakiRota = siparisRotalari(S.D), ilkSurum = S.dataVer;
   const k = kayit && kayit.items ? kayit : null;
   /* veri değişince plan eskir (S.dataVer), çerçevedeki gibi (zz27 rrCek, zz31 kaynakUygula); başlamış adım planı eskitmez. Kayıt okunmuş
      sayılır (rrSavedAt): sayfa çalışmayı yazınca aynı kayıt yeniden çevrilip planı her açılışta yeniden eskitmez. */
   if (k && S.rrSavedAt != null && (k.savedAt || 0) !== S.rrSavedAt) {
     const D = tmiCevir(k, null, S.D, bugun); S.rrSavedAt = k.savedAt || 0;
-    if (!rrEsit(D, S.D)) { S.D = D; S.dataVer = (+S.dataVer || 0) + 1; }
+    const ayni = rrEsit(Object.assign({}, D, { urunler: kimliksizUrunler(D.urunler) }), Object.assign({}, S.D, { urunler: kimliksizUrunler(S.D.urunler) }));
+    if (!ayni) { S.D = D; S.dataVer = (+S.dataVer || 0) + 1; }
   }
   karar1650Goc(S);
   const kn = kaynak && kaynak.durum ? kaynak : null;
   /* biten iş motorun girdisinden düşer, sayfanın stOf'u gibi (zz31): sunucunun iş emri durumu, okunamadıysa kayıttaki kopyası */
   const bitenler = () => tmiBitenler((kn && kn.durum.emirler) || k, S.D, kn ? kn.durum : k);
   const stBitenle = (b = bitenler()) => bitenUygula(stTamKur(S), b);
+  if (kn && kaynakBirlestir(S.D, k, kn, bugun).length) S.dataVer = (+S.dataVer || 0) + 1;
+  /* Adımları aynı içerikte iki operasyon yer değiştirince kaynak farkı görünmez; plan yine de eskir */
+  if (rotaCevir(S, kayittakiRota, kn ? kn.durum.emirler : k) && S.dataVer === ilkSurum) S.dataVer = (+S.dataVer || 0) + 1;
   if (kn) {
-    if (kaynakBirlestir(S.D, k, kn, bugun).length) S.dataVer = (+S.dataVer || 0) + 1;
     if (otoArizaGerekli(S, kn.durum.machines) && otoArizaUygula(S, kn.durum.machines, compile(stBitenle()))) S.dataVer = (+S.dataVer || 0) + 1;
     if (kn.ek && otoBakimUygula(S, kn.ek.bakimlar, parseT(S.D, duvarSaati(Date.now())))) S.dataVer = (+S.dataVer || 0) + 1;
     if (kn.ek && otoBakimUygula(S, kn.ek.planliDuruslar, parseT(S.D, duvarSaati(Date.now())), true)) S.dataVer = (+S.dataVer || 0) + 1;
