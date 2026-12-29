@@ -107,6 +107,19 @@ describe('ayarda zorunlu alan boşken kart sayfası', () => {
     expect(yazilan(l)).toEqual([]);
   });
 
+  test('ayarda işaretli alan yokken yeni kart, ad boşken de bugünkü gibidir: ikinci liste ve taslak düğmesi çıkmaz', async () => {
+    await ac('/malzemeler/yeni?tur=mamul', { kurallar: {} });
+    expect(liste('Eksikler')).toEqual(['TanımZorunlu alanı doldur: Ürün adı.']);
+    expect(screen.queryByRole('region', { name: 'Boş zorunlu alanlar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kataloğa kaydet' })).toBeTruthy();
+  });
+
+  test('hem ad hem ayardaki alan boşken her alan tek listede yazar', async () => {
+    await ac('/malzemeler/yeni?tur=mamul');
+    expect(liste('Eksikler')).toEqual(['TanımZorunlu alanı doldur: Ürün adı.']);
+    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Revizyon, Müşteri ürün kodu.']);
+  });
+
   test('rotadan açılan eksik kart taslak kalınca rotaya dönülmez', async () => {
     const q = new URLSearchParams({ tur: 'yarimamul', ad: 'ORN Mil', donus: '/recete-rota/schema?urun=ORN' });
     const l = await ac(`/malzemeler/yeni?${q.toString()}`, { kurallar: { yarimamul: { zorunlu: { rev: true } } } });
