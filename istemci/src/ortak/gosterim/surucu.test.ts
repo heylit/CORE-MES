@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dugmeAdi, goster, hedefiBul, sec, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, goster, hedefiBul, panoMetni, sec, yapistir, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -106,4 +106,42 @@ it('açılır listeden yazısıyla seçer; ekran değişikliği duyar, beklenti 
   sec(hedefiBul(document, { alan: 'Göz' })[0] as HTMLSelectElement, 'ORN-DEP');
   expect(gelen).toEqual(['31']);
   expect(beklentiTuttuMu(document, { alan: 'Göz', deger: 'ORN-DEP' })).toBe(true);
+});
+
+describe('dosya ekleme ve yapıştırma', () => {
+  // jsdom panoyu ve dosya taşıyıcısını tanımaz.
+  class Tasiyici {
+    readonly files: File[] = [];
+    readonly items = { add: (d: File) => { this.files.push(d); } };
+    private metin = '';
+    setData(_tur: string, m: string) { this.metin = m; }
+    getData() { return this.metin; }
+  }
+  beforeEach(() => {
+    vi.stubGlobal('DataTransfer', Tasiyici);
+    vi.stubGlobal('ClipboardEvent', class extends Event {
+      readonly clipboardData: Tasiyici;
+      constructor(ad: string, o: EventInit & { clipboardData: Tasiyici }) { super(ad, o); this.clipboardData = o.clipboardData; }
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('dosya, dokunulan yerin içindeki girişe adı ve türüyle konur', () => {
+    ciz('<label><span>PDF bırakın</span><input type="file"></label>');
+    const giris = document.querySelector('input')!;
+    Object.defineProperty(giris, 'files', { writable: true, value: [] });
+    const gelen: string[] = [];
+    giris.addEventListener('change', () => { gelen.push(...[...giris.files ?? []].map((d) => `${d.name} ${d.type}`)); });
+    dosyaKoy(document.querySelector('label')!, 'ORN-R-100.pdf');
+    dosyaKoy(document.querySelector('label')!, 'ORN-R-100.step');
+    expect(gelen).toEqual(['ORN-R-100.pdf application/pdf', 'ORN-R-100.step model/step']);
+  });
+
+  it('satırlar Excel kopyası gibi sekme ve satırla yapışır', () => {
+    ciz('<div role="grid"><b>1</b></div>');
+    const gelen: string[] = [];
+    document.body.addEventListener('paste', (o) => { gelen.push((o as ClipboardEvent).clipboardData?.getData('text/plain') ?? ''); });
+    yapistir(document.querySelector('b')!, panoMetni([['Tür', 'Ad'], ['Mamul', 'ORN mil']]));
+    expect(gelen).toEqual(['Tür\tAd\nMamul\tORN mil']);
+  });
 });

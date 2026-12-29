@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, dokun, goster, hedefAdi, hedefiBul, hepsiTuttuMu, sec, yaz, type YaziAlani } from './surucu.ts';
+import { bas, dokun, dosyaKoy, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -79,12 +79,13 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
     };
     const tuttu = (l: readonly Beklenti[]) => { const b = belgesi(); return b?.body != null && hepsiTuttuMu(b, l); };
     // Kısa süre kilitli duran tuş (aria-disabled) beklenir: dokunuş boşa gitmesin.
-    const bul = async (h: Hedef, basilacak: boolean): Promise<HTMLElement> => {
+    const bul = async (h: Hedef, basilacak: boolean, yoksa?: Hedef): Promise<HTMLElement> => {
       let e: HTMLElement | undefined;
       let sayi = 0;
       await olsun(() => {
         const b = belgesi();
-        const l = b === null ? [] : hedefiBul(b, h);
+        const asil = b === null ? [] : hedefiBul(b, h);
+        const l = b !== null && yoksa !== undefined && asil.length === 0 ? hedefiBul(b, yoksa) : asil;
         sayi = l.length;
         e = l[0];
         return sayi === 1 && !(basilacak && e?.getAttribute('aria-disabled') === 'true');
@@ -107,18 +108,23 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
         return;
       }
-      if (a.eylem === 'sec') {
-        const e = await bul(a.hedef, true) as HTMLElement as HTMLSelectElement;
+      if (a.eylem === 'sec' || a.eylem === 'dosya' || a.eylem === 'yapistir') {
+        const e = await bul(a.hedef, true);
         hedef.current = e;
         imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
         if (!hizli) await uyu(BASIS_MS);
         surdur();
-        sec(e, a.deger);
+        if (a.eylem === 'sec') sec(e as HTMLElement as HTMLSelectElement, a.deger);
+        else if (a.eylem === 'dosya') dosyaKoy(e, a.deger);
+        else yapistir(e, panoMetni(a.satirlar));
         await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'seçimden sonra ekran beklenen hâle gelmedi');
         return;
       }
       const pencere = a.hedef.pencere;
+      const belge = belgesi();
+      const once = belge !== null && hedefiBul(belge, a.hedef).length === 0 ? a.yoksa : undefined;
       const hedefler: Hedef[] = [
+        ...(once === undefined ? [] : [once]),
         ...Array.from({ length: a.kez ?? 1 }, () => a.hedef),
         ...(a.sonraki ?? []).map((dugme): Hedef => ({ dugme, tam: true, ...(pencere === undefined ? {} : { pencere }) })),
       ];
@@ -140,6 +146,21 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         }
         await uyu(YOKLAMA_MS);
         surdur();
+      }
+      // Açılan menü seçimden sonra açık kalıyorsa kapatılır: sonraki adımın yerini örtmesin.
+      const menu = once === undefined ? undefined : hedefiBul(belge ?? document, once)[0];
+      if (menu?.getAttribute('aria-expanded') === 'true') { dokun(menu); await uyu(YOKLAMA_MS); surdur(); }
+      const { ardindan } = a;
+      if (ardindan !== undefined) {
+        const araya = () => { const b = belgesi(); return b !== null && hedefiBul(b, ardindan).length === 1; };
+        await olsun(() => tuttu(a.sonuc) || araya(), HEDEF_SINIRI_MS, 'dokunuştan sonra ekran beklenen hâle gelmedi');
+        if (!tuttu(a.sonuc)) {
+          const e = await bul(ardindan, true);
+          hedef.current = e;
+          if (!hizli) await bekle(ARA_DOKUNUS_MS);
+          imlecYaz((x) => ({ ...x, dokunus: x.dokunus + 1 }));
+          dokun(e);
+        }
       }
       await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'dokunuştan sonra ekran beklenen hâle gelmedi');
     };
@@ -164,7 +185,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
             halYaz('kart');
             await bekle(KART_MS);
           }
-          hedef.current = await bul(adim.hedef, false);
+          hedef.current = await bul(adim.hedef, false, 'yoksa' in adim ? adim.yoksa : undefined);
           halYaz('adim');
           ses.cumle(adim.metin);
           const okuma = okumaSuresi(adim), tam = adimSuresi(adim);

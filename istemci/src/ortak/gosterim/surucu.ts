@@ -1,4 +1,5 @@
-import type { Beklenti, Hedef } from './tanim.ts';
+import { ornekDosya } from './ornek-dosya.ts';
+import type { Beklenti, DosyaAdimi, Hedef, YapistirmaAdimi } from './tanim.ts';
 
 // Oynatıcının örnek ekrana bakan ve dokunan eli. Belge gösterim çerçevesinindir.
 
@@ -43,7 +44,7 @@ export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : 'alan' i
 
 export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
   if ('pencere' in b) return [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).length === b.pencere;
-  if ('alan' in b) return alanlar(belge, b.alan).some((e) => ('selectedOptions' in e ? secenek(e.selectedOptions, b.deger) !== undefined : e.value === b.deger));
+  if ('alan' in b) return alanlar(belge, b.alan, b.tam).some((e) => ('selectedOptions' in e ? secenek(e.selectedOptions, b.deger) !== undefined : e.value === b.deger));
   const yazilar = [...belge.querySelectorAll(b.secici)].filter(gorunurMu).map((e) => yaziHali(e.textContent ?? ''));
   return 'metin' in b ? yazilar.includes(b.metin) : yazilar.some((y) => y.includes(b.icerir));
 }
@@ -126,4 +127,25 @@ export function sec(e: HTMLSelectElement, yazi: string): void {
   if (pencere === null || s === undefined) return;
   Object.getOwnPropertyDescriptor(pencere.HTMLSelectElement.prototype, 'value')?.set?.call(e, s.value);
   e.dispatchEvent(new pencere.Event('change', { bubbles: true }));
+}
+
+// Tarayıcı dosya penceresini betiğe açtırmaz: dosya, seçilmiş gibi girişe konur.
+export function dosyaKoy(e: HTMLElement, ad: DosyaAdimi['deger']): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  const giris = e.querySelector<HTMLInputElement>('input[type=file]');
+  if (pencere === null || giris === null) return;
+  const { icerik, tur } = ornekDosya(ad);
+  const secilen = new pencere.DataTransfer();
+  secilen.items.add(new pencere.File([icerik], ad, { type: tur }));
+  giris.files = secilen.files;
+  giris.dispatchEvent(new pencere.Event('change', { bubbles: true }));
+}
+
+export const panoMetni = (satirlar: YapistirmaAdimi['satirlar']): string => satirlar.map((s) => s.join('\t')).join('\n');
+export function yapistir(e: HTMLElement, metin: string): void {
+  const pencere = e.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+  if (pencere === null) return;
+  const pano = new pencere.DataTransfer();
+  pano.setData('text/plain', metin);
+  e.dispatchEvent(new pencere.ClipboardEvent('paste', { clipboardData: pano, bubbles: true, cancelable: true }));
 }
