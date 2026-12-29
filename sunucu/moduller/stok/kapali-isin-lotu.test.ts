@@ -165,6 +165,20 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
     const c = await ver('teslim', a, b, '45');
     assert.equal(c.durum, 200, c.mesaj);
   });
+  test('Kapanmış kolun kendi lotu, ana iş sürerken başkasına verilmez', async () => {
+    const a = await depoda();
+    const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
+    await kabul(a.ham, '60');
+    await teslimAl(await gonder(kol, { kaynak: await goz(), hedef: a.konum, miktar: '45' }), '45');
+    oldu(await gonder(kol, { kaynak: a.konum, hedef: await goz(), miktar: '45', lotSahibi: kol.id }));
+    const b = await bekleyenIs(a.ham);
+    await kapat(kol.id);
+    for (const yol of ['teslim', 'kart', 'istek', 'araba'] as const) assert.notEqual((await ver(yol, kol, b, '45')).durum, 200, yol);
+    assert.deepEqual([await isinkiler(a.ham, kol.id), await isinkiler(a.ham, b.id)], [[45], []]);
+    await kapat(a.id);
+    const c = await ver('teslim', kol, b, '45');
+    assert.equal(c.durum, 200, c.mesaj);
+  });
   test('Y16: müşteri malı, kırmızı ve karar bekleyen lot, yoldaki lot, başka işe ayrılmış malzeme verilmez', async () => {
     const durur = async (ne: string, hazirla: (a: Dizi) => Promise<unknown>, yollar: readonly Yol[], ileti: RegExp): Promise<void> => {
       for (const yol of yollar) {
