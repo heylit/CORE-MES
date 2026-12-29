@@ -59,5 +59,13 @@ export function ayriIlerleyenOrtami<T extends ReturnType<typeof ellePayiOrtami>>
       WHERE b.miktar <> 0 AND b.malzeme_id IN ($1, $2, (SELECT malzeme_no FROM uretim_emri WHERE id = $3)) GROUP BY b.malzeme_id, r.kaynak_adim, b.kalite_durumu, b.miktar < 0`, [k.ham, k.ikinci, k.id]))
     .map((x) => [x.k, x.m]));
   const temiz = async (k: Dizi, urun = 9): Promise<void> => { assert.deepEqual(await stokta(k), { ürün: urun }); };
-  return { ...t, isAc, plan, ayir, adimlari, hedefleri, hepsi, say, ihtiyac, stokta, temiz };
+  // Araya giren operasyonların hedefleri.
+  const ekleri = async (e: number): Promise<number[]> => { const h = await hedefleri(e); return (await adimlari(e)).filter((a) => a.tur !== 'rota').map((a) => h[a.op]!); };
+  // 9'u sayılmış işten 4 parçalık parti ayrılır.
+  const partili = async (rota: DalAdimi[], op: number, katil: number): Promise<{ k: Dizi; kol: number }> => {
+    const k = await isAc(rota);
+    await say(k.id, 9, 10);
+    return { k, kol: await ayir(k.id, op, 4, katil) };
+  };
+  return { ...t, isAc, plan, ayir, adimlari, hedefleri, hepsi, say, ihtiyac, stokta, temiz, ekleri, partili };
 }
