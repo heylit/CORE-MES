@@ -1,10 +1,13 @@
 // 5594: işin kendi kartındaki ham maddesi. Birlikte bölünmüş ve birleşmiş emirler tek iştir (4866).
 import type { Db } from '#cekirdek/db.ts';
 import { bolunmeAileleri, emirDurumlari, emirlerinKatildigi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { binde, korunanMiktar } from '../kurallar.ts';
+import { binde, depodaMi, korunanMiktar } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { kaliteLotuEngeli } from '../uretim-lotu-kurallar.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
+import { depoIstasyonlari } from './rafa.ts';
 import { hamIhtiyaclari } from './verilen.ts';
 
 interface Isler { isi: (emirId: number) => number; uyeler: number[] }
@@ -53,4 +56,31 @@ export async function kendiHamLotuMu(db: Db, g: { malzemeId: number; partiId: nu
   if (sahibi === null) return false;
   const { isi } = await islerinAilesi(db, [sahibi, g.uretimEmriId]);
   return isi(sahibi) === isi(g.uretimEmriId) && (await uretimEmriOzeti(db, sahibi))?.malzemeNo !== g.malzemeId;
+}
+
+// Kapanmış işlerin depoda kalan ham madde lotları: kimse beklemediğinden açık bir işe sorusuz verilir; verilen kısım o işin yeni lotu olur.
+// Bölündüğü işlerden biri sürüyorsa iş kapanmamıştır. Dönen: lotun kapanmış emri.
+export interface KapaliIsinLotu { uretimEmriId: number }
+interface LotSatiri { malzemeId: number; konumId: number; partiId: number | null }
+const acikDurum = (durum: string | undefined): boolean => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durum ?? '');
+export async function kapaliIslerinLotlari(db: Db, satirlar: readonly LotSatiri[]): Promise<(s: LotSatiri) => KapaliIsinLotu | null> {
+  const kartlar = new Map((await sorgular.lotPartilerininKartlari(db, satirlar.flatMap((s) => (s.partiId === null ? [] : [s.partiId]))))
+    .filter((k) => kaliteLotuEngeli(k.lotNo, k.kaliteKarari) === null).map((k) => [k.partiId, k]));
+  if (kartlar.size === 0) return () => null;
+  const { isi, uyeler } = await islerinAilesi(db, [...new Set([...kartlar.values()].map((k) => k.uretimEmriId))]);
+  const durumlar = await emirDurumlari(db, uyeler);
+  const suren = new Set(uyeler.filter((e) => acikDurum(durumlar.get(e))).map(isi));
+  const yerler = await sorgular.teslimUclari(db, [...new Set(satirlar.map((s) => s.konumId))]);
+  const depolar = yerler.some((y) => y.istasyonId !== null) ? await depoIstasyonlari(db) : [];
+  const depo = new Set(yerler.filter((y) => depodaMi({ tur: y.tur, depoIstasyonu: y.istasyonId !== null && depolar.includes(y.istasyonId) })).map((y) => y.konumId));
+  return (s) => {
+    const k = s.partiId === null ? undefined : kartlar.get(s.partiId);
+    return k === undefined || k.malzemeId !== s.malzemeId || !depo.has(s.konumId) || suren.has(isi(k.uretimEmriId)) ? null : { uretimEmriId: k.uretimEmriId };
+  };
+}
+export const acikIsMi = async (db: Db, uretimEmriId: number | null): Promise<boolean> => uretimEmriId !== null && acikDurum((await emirDurumlari(db, [uretimEmriId])).get(uretimEmriId));
+// Verilecek satır, malzemeyi alan işle birlikte: iş açık, malzeme işlenmemiş ve sağlamsa kapanmış işin lotu; değilse null.
+export async function kapaliIsinHamLotu(db: Db, v: LotSatiri & { uretimEmriId: number | null; statuId: number | null; kalite: KaliteDurumu }): Promise<KapaliIsinLotu | null> {
+  if (v.partiId === null || v.statuId !== null || v.kalite !== 'serbest' || !await acikIsMi(db, v.uretimEmriId)) return null;
+  return (await kapaliIslerinLotlari(db, [v]))(v);
 }

@@ -47,6 +47,7 @@ import { hataliyiKoru, hatalisiDusulmus, type HataliDenetimi, type SatirHatalisi
 import { istasyondakiHatalilar, teslimBekleyenHatalilar } from './hatali-parcalar.ts';
 import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { kartSiradakileri, lotunSiradakisi } from './kart-siradaki.ts';
+import { kapaliIsinHamLotu } from './kendi-lotu.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import type { HataliEylem } from '../hatali-koruma-kurallar.ts';
@@ -188,7 +189,14 @@ export async function sepeteEkle(db: Db, k: Kullanici, g: SepetEkleKomutu): Prom
     if (istek.istasyonId === null) throw dogrulama('İstasyonsuz istek kişiye teslim edilir; sepete bağlanmaz.', 'istekId');
     if (g.hedef && !('istasyonId' in g.hedef && g.hedef.istasyonId === istek.istasyonId)) throw dogrulama('İsteğin sepet satırı isteğin istasyonuna gider.', 'hedef');
     // Emre giden lotlu hammaddenin kartı gönderimde kendiliğinden açılır (3337, 4595 a); okutulan kart başka emrinse reddedilir.
-    if (istek.uretimEmriId !== null && refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) throw dogrulama('Malzeme isteği malzeme kartının emrine ait değil.', 'refakatPartisiId');
+    if (istek.uretimEmriId !== null && refakatPartisiId !== null && kartEmriId !== istek.uretimEmriId) {
+      // 5594: kapanmış işin lotu isteğin işine verilir; satır partisiyle durur, kart gönderimde yeni işe doğar.
+      const verilen = await kapaliIsinHamLotu(db, { uretimEmriId: istek.uretimEmriId, malzemeId: g.malzemeId, partiId, statuId: null, kalite: 'serbest', konumId: g.kaynakKonumId! });
+      if (verilen === null) throw dogrulama('Malzeme isteği malzeme kartının emrine ait değil.', 'refakatPartisiId');
+      refakatPartisiId = null;
+      kartEmriId = null;
+      kart = null;
+    }
     const listede = istekListeEngeli(istek);
     if (listede) throw dogrulama(listede, 'istekId');
     await arabayiDenetle(db, istek, kisiId, binde(g.miktar));
@@ -1960,7 +1968,8 @@ async function okutulaniAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi, soru: Bas
   kapsamDisiysaReddet(await kapsamOku(db, k.id), hedefIstasyon.isMerkeziId);
   const partiEmriId = partiId === null ? null : await katildigiEmir(db, (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null);
   const uretimEmriId = g.uretimEmriId === undefined || g.uretimEmriId === null ? partiEmriId : Number(g.uretimEmriId);
-  const engel = okutarakAlmaEngeli({ kalite: 'serbest', partiEmriId, uretimEmriId, kaynakIstasyonId: yer.istasyonId, hedefIstasyonId: hedefIstasyon.id });
+  const verilen = await kapaliIsinHamLotu(db, { uretimEmriId, malzemeId: m.malzemeId, partiId, statuId: g.statuId === null ? null : Number(g.statuId), kalite: 'serbest', konumId: yer.konumId });
+  const engel = okutarakAlmaEngeli({ kalite: 'serbest', partiEmriId: verilen === null ? partiEmriId : null, uretimEmriId, kaynakIstasyonId: yer.istasyonId, hedefIstasyonId: hedefIstasyon.id });
   if (engel) throw dogrulama(engel, 'kod');
   await okutulanSerbest(db, yer.konumId, m);
   const statuId = g.statuId === null ? null : Number(g.statuId);

@@ -74,7 +74,7 @@ import {
 } from './uretim-lotu.ts';
 import { hataliTeslimininKaydi } from '../hatali-pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import type { IstekHam, TeslimHam } from '../sorgular.ts';
+import type { IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
 import { akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { hataliKardesleriKapat, hataliTeslimAl, hataliTeslimiMi, hataliTeslimleriniKilitle } from './kaliteye-teslim.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
@@ -122,6 +122,7 @@ import {
   yerCoz,
 } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
+import { acikIsMi, kapaliIsinHamLotu, kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { lotTasimasiniKilitle, rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -192,6 +193,16 @@ export async function kartsizAlmaEngeli(db: Db, t: { uretimEmriId: number | null
   if (!karar.acikEmirdeZorunlu) return null;
   return (await sorgular.acikRefakatPartisi(db, t.uretimEmriId, t.partiId)) === null ? KARTSIZ_ALMA : null;
 }
+// Okutulan ya da partisi seçilen lot kapanmış işin olup açık işe veriliyorsa gönderilecek parti; değilse null.
+async function verilenLotPartisi(
+  db: Db, kart: RefakatPartisiHam, g: Pick<TeslimGonderGovdesi, 'uretimEmriId' | 'istekId' | 'partiId'> & { malzemeId: number; statuId: number | null; kalite: KaliteDurumu; konumId: number },
+): Promise<number | null> {
+  if (kart.uretimLotNo === null) return null;
+  const uretimEmriId = g.uretimEmriId != null ? Number(g.uretimEmriId) : g.istekId == null ? null : (await sorgular.istekBul(db, Number(g.istekId)))?.uretimEmriId ?? null;
+  const partiId = await sorgular.uretimLotuHmPartisi(db, kart.id, g.malzemeId);
+  if (partiId === null || (g.partiId != null && Number(g.partiId) !== partiId)) return null;
+  return await kapaliIsinHamLotu(db, { uretimEmriId, malzemeId: g.malzemeId, partiId, statuId: g.statuId, kalite: g.kalite, konumId: g.konumId }) === null ? null : partiId;
+}
 // Teslim et: stok yazılmaz, kayıt "yolda" açılır; parça olduğu statü ve partiyle gider. Aynı kaynak kimliği ikinci teslim açmaz.
 // bolunenParca: bölünen teslimin ilkinden sonraki parçası; isteğin yoldaki teslimi o bölmenin önceki parçasıdır, yeni teslimi engellemez.
 // takimhane: Takımhane'nin kendi komutudur; refakat kartı emirdeki parçanın malzemesini izler; takımhane takımı emre bağlı gitse de parça malzemesi değildir, kart açmaz.
@@ -226,7 +237,10 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   // Kart okutulmadan üretim lotunun partisi seçildiyse kart odur (4706): lot bütün gider ya da bölünür, kartsız dağılmaz.
   const kartId = g.refakatPartisiId != null ? Number(g.refakatPartisiId) : takimhane ? null
     : await hammaddeLotuKarti(db, { malzemeId, partiId: g.partiId == null ? null : Number(g.partiId), statuId });
-  const refakat = kartId === null ? null : await sorgular.etkinRefakatPartisiBul(db, kartId);
+  const okunan = kartId === null ? null : await sorgular.etkinRefakatPartisiBul(db, kartId);
+  // 5594: kapanmış işin lotu başka işe verilirken kart o işin değildir; verilen kısım aşağıda yeni işin lotu olarak doğar.
+  const verilenParti = okunan === null || takimhane ? null : await verilenLotPartisi(db, okunan, { ...g, malzemeId, statuId, kalite, konumId: kaynak });
+  const refakat = verilenParti === null ? okunan : null;
   // 4620 D4: üretim lotunun kartıyla parti lotun kendi partisidir; lot satırı kilitlenir, yoldaki lot ikinci kez gitmez.
   let lotPartisi: number | null = null;
   if (refakat?.uretimLotNo != null) {
@@ -236,13 +250,14 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     // görünmediği için yolda denetimi onu durdurmaz, kaynak kimliği durdurur (ikinci çocuk ve ikinci teslim doğmaz).
     const ilk = await sorgular.teslimKaynaktan(db, kaynakKimligi);
     if (ilk) return teslimOku(db, ilk.id);
-  } else if (g.refakatPartisiId != null) {
+  } else if (g.refakatPartisiId != null && verilenParti === null) {
     if (!refakat) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
     const engel = refakatTeslimEngeli(refakat, { malzemeId, partiId: g.partiId == null ? g.partiId : Number(g.partiId), uretimEmriId: g.uretimEmriId == null ? g.uretimEmriId : Number(g.uretimEmriId) });
     if (engel) throw dogrulama(engel, 'refakatPartisiId');
   }
   let partiId: number | null;
   if (refakat) partiId = lotPartisi ?? refakat.partiId;
+  else if (verilenParti !== null) partiId = verilenParti;
   else if (g.partiId !== undefined) partiId = g.partiId === null ? null : Number(g.partiId);
   else {
     const p = partiSec(await sorgular.konumdakiPartiler(db, malzemeId, kaynak, statuId, kalite), undefined);
@@ -308,7 +323,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
   const kartKarari = refakat === null ? kartGerekir({
     uretimEmriId, partiId, statuId, malzemeTuru: (await malzemeOzeti(db, malzemeId))?.tur ?? null, kalite, kapaliEksisine,
     emirDurumu: uretimEmriId === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.durum ?? null,
-    lot: partiId === null ? null : await sorgular.partiBul(db, partiId),
+    lot: partiId === null ? null : await kapaliIsinHamLotu(db, { uretimEmriId, malzemeId, partiId, statuId, kalite, konumId: kaynak }) === null ? await sorgular.partiBul(db, partiId) : { uretimEmriId: null },
   }) : null;
   if (kartKarari?.zorunlu === true && (takimhane || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
   // 4703: kilitten önceki okuma doğru kartı söyler (rezerve reddi "müdür kaldırır" derdi); kesin denetim kilitler alındıktan sonradır.
@@ -433,13 +448,16 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
     teslimler.push((await teslimOku(db, t.id)).teslim);
   }
   if (teslimler.length > 0) return { teslim: teslimler[0]!, ekTeslimler: teslimler.slice(1) };
-  // Emre hazırlanmış lot başka emre gitmez; emrin kendi lotu (reddedilip rafta kalan) yeni lottan önce verilir.
+  // Süren emre hazırlanmış lot başka emre gitmez; emrin kendi lotu (reddedilip rafta kalan) yeni lottan önce verilir.
   const satirlar = await sorgular.konumdakiPartiMiktarlari(db, Number(g.malzemeId), kaynak, statuId, kalite);
   const lotEmirleri = statuId === null ? await sorgular.hammaddeLotEmirleri(db, satirlar.flatMap((x) => (x.partiId === null ? [] : [x.partiId]))) : new Map<number, number>();
   const emirId = g.uretimEmriId == null ? null : Number(g.uretimEmriId);
   const lotEmri = (partiId: number | null): number | undefined => (partiId === null ? undefined : lotEmirleri.get(partiId));
-  const uygun = satirlar.filter((x) => [undefined, emirId].includes(lotEmri(x.partiId)));
-  const adaylar = [...uygun.filter((x) => lotEmri(x.partiId) !== undefined), ...uygun.filter((x) => lotEmri(x.partiId) === undefined)].map((x) => ({ partiId: x.partiId, serbest: binde(x.serbest) }));
+  const satiri = (x: { partiId: number | null }) => ({ malzemeId: Number(g.malzemeId), konumId: kaynak, partiId: x.partiId });
+  const kapaliIsin = lotEmirleri.size > 0 && kalite === 'serbest' && await acikIsMi(db, emirId) ? await kapaliIslerinLotlari(db, satirlar.map(satiri)) : () => null;
+  const kendi = (x: { partiId: number | null }): boolean => lotEmri(x.partiId) !== undefined && lotEmri(x.partiId) === emirId;
+  const uygun = satirlar.filter((x) => lotEmri(x.partiId) === undefined || kendi(x) || kapaliIsin(satiri(x)) !== null);
+  const adaylar = [...uygun.filter(kendi), ...uygun.filter((x) => !kendi(x))].map((x) => ({ partiId: x.partiId, serbest: binde(x.serbest) }));
   const bolme = teslimBolmesi(adaylar, binde(g.miktar));
   if (bolme === null) {
     const toplam = adaylar.reduce((t, x) => t + (x.serbest > 0n ? x.serbest : 0n), 0n);

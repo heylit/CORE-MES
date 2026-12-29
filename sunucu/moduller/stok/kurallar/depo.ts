@@ -37,7 +37,7 @@ export const SERBEST_YERLER: Readonly<Record<KonumTuru, boolean>> = {
 const URETIM_YERI_TURLERI: readonly KonumTuru[] = ['istasyon', 'ara_alan', 'uretim_cikisi', 'kisi'];
 // 5593: ham madde üretim yerinden depoya dönerken serbest toplamda kalır, kimsenin ayrılanından yemez. Tipi depo olan istasyon depodur (4685).
 export interface TasimaUcu { tur: KonumTuru; depoIstasyonu: boolean }
-const depodaMi = (y: TasimaUcu): boolean => y.depoIstasyonu || (SERBEST_YERLER[y.tur] && !URETIM_YERI_TURLERI.includes(y.tur));
+export const depodaMi = (y: TasimaUcu): boolean => y.depoIstasyonu || (SERBEST_YERLER[y.tur] && !URETIM_YERI_TURLERI.includes(y.tur));
 export const depoyaDonerMi = (kaynak: TasimaUcu, hedef: TasimaUcu): boolean => SERBEST_YERLER[kaynak.tur] && !depodaMi(kaynak) && depodaMi(hedef);
 export const serbestYerMi = (konumTur: string): boolean => SERBEST_YERLER[konumTur as KonumTuru];
 // Bakiye satırı serbest sayısına giriyor mu; SERBEST_BAKIYE_SQL ile aynı üç koşul.
