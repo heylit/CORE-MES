@@ -64,5 +64,5 @@ export function EmrinMuayeneleri({ emirId, cerceve }: { emirId: number; cerceve:
   if (!okur) return null;
   if (q.isError) return cerceve(<DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Muayene kararları okunamadı.')} yenile={() => { void q.refetch(); }} />);
   if (q.data === undefined || q.data.muayeneler.length === 0) return null;
-  return cerceve(q.data.muayeneler.map((m) => <section key={m.satir.isEmriId} aria-label={`OP ${String(m.satir.opNo)} muayene kararları`}><h4>OP {m.satir.opNo}</h4><MuayeneKararlari emirId={emirId} m={m} /></section>));
+  return cerceve(q.data.muayeneler.map((m) => <section key={m.satir.isEmriId} className="tc-mb-muayene" aria-label={`OP ${String(m.satir.opNo)} muayene kararları`}><h4>OP {m.satir.opNo}</h4><MuayeneKararlari emirId={emirId} m={m} /></section>));
 }

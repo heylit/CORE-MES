@@ -82,7 +82,7 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
         etiket="İzlenebilirlik" satirlar={satirlar} sutunlar={sutunlar} satirAnahtari={(r) => `${r.kol}:${r.kimlik}`}
         satirSec={(r) => { git(IZ_GORUNUMU[r.kol], { ac: r.kimlik }); }}
         bosMesaj={uretimEmriId > 0
-          ? 'Bu emre bağlı lot, muayene ya da NCR yok. Ölçümler "Ölçüm gir" ile resmin üstünde girilir.'
+          ? 'Bu emre bağlı lot, ölçüm kaydı ya da NCR yok. Ölçümler "Ölçüm gir" ile resmin üstünde girilir.'
           : 'Bu numaraya bağlı lot, muayene veya NCR yok. Kayıtlarda "İş emri / sipariş" alanına bu numarayı yazın.'}
       />
       <EmrinMuayeneleri emirId={uretimEmriId} cerceve={(icerik) => <section aria-label="Kaynağında muayene"><h3 className="tc-km2-bolum">Kaynağında muayene</h3>{icerik}</section>} />

@@ -102,6 +102,10 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
       serbestMiktarlar: partiler.map((p) => ({ partiId: p.partiId, miktar: adet === undefined ? p.redMiktar : String(adet * 5) })),
     })).uyari ?? null;
   }
+  // Kalite kişisinin bu muayenedeki açık görevi.
+  const acikGorev = async (m: number): Promise<number> => (await o().sahip.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM bildirim_kaydi
+      WHERE tekil_anahtar = 'uretim-emirleri.kaynakta-muayene-bekliyor:muayene:' || $1 AND yapildi IS NULL AND kisi_id = (SELECT id FROM kisi WHERE kullanici_adi = 'kalite')`, [m]))!.n;
   const ozet = async (m: number): Promise<[number, number, number]> => { const s = (await ayrinti(m)).satir; return [s.bekleyen, s.kabul, s.red]; };
 
   test('F1: 5 ve 8 olarak giden parçanın kararı kısım kısım verilir; ret firmada kırmızı olur, uygunsuzluğu açılır, dönünce iş 12 ile biter', async () => {
@@ -146,12 +150,13 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     const { x, m } = await hazirla();
     await t.gidis(x, 13);
     tamam(await karar(m, 9, 3));
-    assert.deepEqual(await ozet(m), [1, 9, 3]);
+    assert.deepEqual([await ozet(m), await acikGorev(m)], [[1, 9, 3], 1], 'karar bekleyen parça varken görev açık kalır');
     // 1 parça firmada bozuldu: sağlam girilmeden yazılır.
     tamam(await donus(x, 0, { hasarAdet: 1 }));
     assert.deepEqual(await firmada(x), { red: 3, serbest: 9 }, 'hasar serbestten düşer, ret firmada kalır');
     assert.deepEqual(await ozet(m), [1, 9, 3], 'hasar kabul edilenden düşer, bekleyen durur');
     tamam(await karar(m, 1, 0));
+    assert.equal(await acikGorev(m), 0);
     ret(await donus(x, 5, { retAdet: 4 }), 409, /Firmada ret edilmiş 3 parça var/);
     tamam(await donus(x, 6, { retAdet: 1, hasarAdet: 1 }));
     assert.deepEqual([await firmada(x), (await iceride(x)).red], [{ red: 2, serbest: 3 }, 1]);
@@ -161,6 +166,22 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     await t.istasyonaAl(x);
     await t.say(x.k.id, 8, 0, 40);
     assert.equal(await emir(x), 'bitti');
+  });
+
+  test('F19: kabul edilenin hepsi dönerken yazılan hasar ret edilenden düşer; firmada kırmızı olmayan parça ret diye dönemez', async () => {
+    const { x, m } = await hazirla();
+    await t.gidis(x, 13);
+    tamam(await karar(m, 10, 3));
+    tamam(await donus(x, 12, { retAdet: 2, hasarAdet: 1 }));
+    assert.deepEqual([await firmada(x), (await iceride(x)).red], [{}, 2], 'dönen 10 kabul edilene hasar dokunmaz');
+    const y = await hazirla();
+    await t.gidis(y.x, 13);
+    tamam(await karar(y.m, 11, 2));
+    // Karar durduğu hâlde stoktaki kırmızı kalkmış.
+    await o().sahip.sorgu(`UPDATE stok_bakiye SET kalite_durumu = 'sartli' WHERE kalite_durumu = 'red' AND konum_id IN (SELECT id FROM stok_konum WHERE firma_id = $1)`, [y.x.firma]);
+    const once = await firmada(y.x);
+    ret(await donus(y.x, 13, { retAdet: 2 }), 400, /ret edilen parça firmadaki stokta kırmızı değil/);
+    assert.deepEqual(await firmada(y.x), once);
   });
 
   test('F4: karar geri alınınca ret kırmızıdan çıkar, uygunsuzluk gerekçesiyle kapanır, parça yeniden karar bekler; dönmüş parçanın kararı geri alınmaz', async () => {
@@ -229,6 +250,19 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     await t.istasyonaAl(x);
     await t.say(x.k.id, 13, 0, 40);
     assert.equal(await emir(x), 'bitti');
+  });
+
+  if (lotlu) test('F20: sonraki adımı bitmiş işte uygunsuzluğu kapanan ret, muayenenin sayısını değiştirmez', async () => {
+    const { x, m } = await hazirla();
+    await t.gidis(x, 13);
+    tamam(await karar(m, 11, 2));
+    tamam(await donus(x, 13, { retAdet: 2 }));
+    assert.equal(await t.tamamla(x), 200);
+    await t.istasyonaAl(x);
+    await t.say(x.k.id, 11, 0, 40);
+    assert.equal(await emir(x), 'bitti');
+    await ncrKapat(m, 1, 'Olduğu gibi kullan');
+    assert.deepEqual([await adimlar(x), await emir(x)], ['20:tamam:11 30:tamam:11 40:tamam:11', 'bitti']);
   });
 
   test('F8: ret "hurda" diye kapanınca kırmızı kalır, muayene sayısı değişmez, dönüşü yine yazılır', async () => {

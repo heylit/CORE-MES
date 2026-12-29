@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { kmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { muayeneAyrintisiCevabi } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
+import { emrinMuayeneleriCevabi, muayeneAyrintisiCevabi } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
+import { sevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { acikSiparisSatirlariCevabi, depoSevkCevabi, fasonIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayrintilariAc, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
@@ -28,6 +30,29 @@ const karar = { kararNo: 1, kabul: 5, red: 0, muayeneEden: 'ORN Kişi', kurulus:
 const ayrinti = (id: number) => {
   const s = bekleyenler.muayeneler!.find((x) => x.isEmriId === id)!;
   return muayeneAyrintisiCevabi.parse({ satir: s, kararNo: s.kararSayisi + 1, belgeler: [], kararlar: s.kararSayisi === 0 ? [] : [karar], randevular: s.randevu === null ? [] : [s.randevu], nedenler: [{ kod: 'ORN-H', ad: 'ORN ölçü dışı' }] });
+};
+
+const EMIR = { kimlik: 'ue-9', no: 'ORN-UE-0526', tip: 'İş emri', acik: true, malzemeNo: null, parcaNo: 'ORN-MM-0009', parcaAdi: 'ORN Flanş', miktar: 13, termin: null, firmaId: null, firmaAd: null };
+const SEVK = sevkiyatIsleriCevabi.parse({ satirlar: [{
+  anahtar: 'kalem:1', kaynak: 'urun', yon: 'gidis', asama: 'hazir', durum: 'hazir', kalemId: null, hazirTarihi: null, istenenTarih: null, uretimEmriId: 9, emirNo: 'ORN-UE-0526', isEmriId: null, opNo: null, adim: null,
+  ilerleme: null, siparisNo: 'ORN-SIP-1', malzemeNo: 5, malzemeAd: 'ORN Flanş', adet: '9', birim: 'adet', firmaId: 9, firmaAd: 'ORN Müşteri', noktaId: 3, tasima: null, elleTuru: null, aciklama: null, is: null, depo: null,
+  erken: null, sonYazan: null, bagliAnahtar: null, aractaKaldi: false, olcu: null, belgeNo: null, yer: { noktaId: 3, ad: 'ORN Müşteri', adres: 'ORN Cadde 1' }, kilogram: null, palet: null, paletOrtak: false, saat: null,
+  arac: null, yapilamadi: null,
+}] });
+// Firmada verilmiş iki karar; emirde, Kalite Merkezi'nde ve sevkte aynı bölüm okunur.
+const UZUN_FIRMA = 'ORN Uzun Adlı Isıl İşlem Sanayi ve Ticaret Firması';
+const BELGE = { ozet: 'a'.repeat(64), ad: 'ORN-MUAYENE-RAPORU-2026-000123-imzali.pdf', tur: 'pdf', boyut: 1000, belgeTuru: RAPOR, ekleyenId: 1, zaman: '2026-12-01T08:00:00.000Z' };
+const emrinMuayeneleri = (isEmriId: number) => emrinMuayeneleriCevabi.parse({ muayeneler: [{
+  satir: { ...satir, isEmriId, yer: 'firmada', yerAdi: UZUN_FIRMA, bekleyen: 3, kabul: 9, red: 1, kararSayisi: 1 },
+  kararlar: [{ ...karar, geriAlma: { neden: 'ORN yanlış adet', yazan: 'ORN Kalite', zaman: '2026-12-01T09:00:00.000Z' } }, { ...karar, kararNo: 2, kabul: 9, red: 1, belgeler: [BELGE] }],
+}] });
+const kararlariGor = async (yer: Locator): Promise<void> => {
+  await expect(yer.getByText('9 kabul, 1 ret', { exact: true }).last()).toBeVisible();
+  await expect(yer.getByText('Geri alındı')).toBeVisible();
+  await expect(yer.getByText('3 adet muayene bekliyor.')).toBeVisible();
+  await expect(yer.getByRole('link', { name: new RegExp(BELGE.ad) })).toBeVisible();
+  await yer.evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
+  expect(await yer.evaluate((el) => el.scrollWidth - el.clientWidth), 'bölüm taşmaz').toBeLessThanOrEqual(1);
 };
 
 test.describe('5526 kaynağında muayene', () => {
@@ -98,5 +123,83 @@ test.describe('5526 kaynağında muayene', () => {
     await expect(pencere.getByLabel('Kaynağında muayene')).toBeChecked();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek(page, bilgi, 'operasyon-tipi');
+  });
+
+  for (const yazi of [100, 130]) test(`karar emirde, Kalite Merkezi'nde ve sevkte okunur (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    let muayeneAdimi = 0;
+    await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu(\?|$)/, async (r) => {
+      const c = await r.fetch();
+      const g = await c.json() as { adimlar: { opNo: number; isEmriId: number; muayene?: boolean }[] };
+      const a = g.adimlar.find((x) => x.opNo === 20)!;
+      a.muayene = true;
+      muayeneAdimi = a.isEmriId;
+      await r.fulfill({ response: c, json: g });
+    });
+    await page.route(/\/api\/adimli-emirler\/\d+\/kaynakta-muayeneler$/, (r) => r.fulfill({ json: emrinMuayeneleri(muayeneAdimi || 91) }));
+
+    await ac('/uretim-emirleri');
+    await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
+    await expect(page.getByRole('region', { name: 'Adımlar ve hazırlık' })).toBeVisible();
+    await page.goto(`${page.url().split('?')[0]!}?op=20`);
+    await kararlariGor(page.getByRole('region', { name: 'OP 20 muayene kararları' }).filter({ visible: true }));
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek(page, bilgi, 'emir', yazi);
+
+    await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await page.goto('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).first().click();
+    await kararlariGor(page.getByRole('region', { name: 'Kaynağında muayene', exact: true }));
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek(page, bilgi, 'kalite-emir', yazi);
+
+    await page.route('**/api/sevkiyat/isler-tablosu?*', (r) => r.fulfill({ json: SEVK }));
+    await page.goto('/sevkiyat/tum-isler');
+    await page.getByRole('table', { name: 'Sevkiyat işleri' }).getByRole('button', { name: /^Aç: / }).first().click();
+    await kararlariGor(page.locator('.tc-si-ayrinti section').filter({ has: page.getByRole('heading', { name: 'Kaynağında muayene' }) }));
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek(page, bilgi, 'sevk', yazi);
+  });
+});
+
+test.describe('5526 firmadan dönüş', () => {
+  test.use({ hesap: 'ornek.depo' });
+  for (const yazi of [100, 130]) test(`mal kabulde ret ve hasar ayrı yazılır, bekleyen parça söylenir (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    const yazilan: { satirlar: { miktar: string; fasonIsi: unknown }[] }[] = [];
+    await page.route('**/api/stok/depo-sevk', (r) => r.fulfill({ json: depoSevkCevabi.parse({ satirlar: [{
+      kalemId: 41, is: 'kabul', kaynak: 'fason-donus', uretimEmriId: 9, emirNo: 'ORN-UE-0526', isEmriId: 77, opNo: 10, malzemeId: 921, malzemeAd: 'ORN Flanş', adet: '13', kabulAdet: null,
+      firmaId: 5, firmaAd: UZUN_FIRMA, tasima: 'firma', tetiklendi: '2026-12-22T09:00:00+03:00', erken: false, siparisSatirId: null,
+    }] }) }));
+    await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsleriCevabi.parse({ isler: [{
+      isEmriId: 77, emirNo: 'ORN-UE-0526', opNo: 10, adim: 'Isıl işlem', gonderilen: 13, donen: 0, hurda: 0, donenKart: { malzemeId: 921, kod: 'ORN-MM-0009', ad: 'ORN Flanş', birim: 'adet' }, statulu: true,
+      donusYolu: 'adet-hasar', kontrolModeli: 'karantina', muayene: { kabul: 6, ret: 2, bekleyen: 5 },
+    }] }) }));
+    await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: acikSiparisSatirlariCevabi.parse({ satirlar: [] }) }));
+    await page.route('**/api/stok/mal-kabul', (r) => {
+      yazilan.push(r.request().postDataJSON() as (typeof yazilan)[number]);
+      return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN ret.' } });
+    });
+    await ac('/stok/mal-kabul?sevkKalemi=41');
+    const form = page.getByRole('dialog', { name: 'Mal kabul' });
+    const adet = form.getByRole('textbox', { name: /Dönen adet/ });
+    await expect(adet).toHaveValue('8', { timeout: 15_000 });
+    const ozet = form.getByText('Firmada 6 kabul, 2 ret; 5 parça muayene kararı bekliyor, karar yazılmadan dönemez.');
+    await expect(ozet).toBeVisible();
+    const ret = form.getByRole('textbox', { name: /Ret adedi/ });
+    await expect(ret).toHaveValue('2');
+    const kabul = form.getByRole('button', { name: 'Kabul et', exact: true });
+    await adet.fill('1');
+    await expect(form.getByText('Ret adedi dönen adetten büyük olamaz.')).toBeVisible();
+    await expect(kabul).toBeDisabled();
+    await adet.fill('7');
+    await form.getByRole('textbox', { name: /Hasarlı adet/ }).fill('1');
+    await ozet.evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await cek(page, bilgi, 'mal-kabul', yazi);
+    await kabul.click();
+    await expect.poll(() => yazilan.length).toBe(1);
+    expect(yazilan[0]!.satirlar[0]).toMatchObject({ miktar: '7', fasonIsi: { isEmriId: 77, hasarAdet: 1, retAdet: 2 } });
   });
 });
