@@ -125,6 +125,8 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
   const { bildir } = useBildirim();
   const [acik, acikYaz] = useState<number | null>(null);
   const [taslak, taslakYaz] = useState<KmNumuneKurali[] | null>(null);
+  // Taslağın alındığı planın sürümü; plan arkada yenilenirse taslak yeni sürümle gitmez.
+  const [taslakSurumu, taslakSurumuYaz] = useState<number | null>(null);
   const [gecmis, gecmisYaz] = useState(false);
   const [cakisma, cakismaYaz] = useState(false);
   const [ilkYokOnayi, ilkYokOnayiYaz] = useState(false);
@@ -142,19 +144,24 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
   const rotadaYok = [...veri.numunePlanlari.filter((p) => !bagli.has(p)), ...(veri.bagsizNumunePlanlari ?? [])];
   const kirli = acik !== null && taslak !== null && !kurallarAyni(taslak, planBul(acik)?.kurallar ?? []);
 
+  const taslakAl = (operasyonId: number) => {
+    const plan = planBul(operasyonId);
+    taslakYaz(plan?.kurallar.map((k) => ({ ...k })) ?? []);
+    taslakSurumuYaz(plan?.surum ?? null);
+  };
   const ac = (operasyonId: number) => {
     if (kirli) return;
     gecmisYaz(false); cakismaYaz(false);
     if (acik === operasyonId) { acikYaz(null); taslakYaz(null); return; }
-    acikYaz(operasyonId); taslakYaz(planBul(operasyonId)?.kurallar.map((k) => ({ ...k })) ?? []);
+    acikYaz(operasyonId); taslakAl(operasyonId);
   };
   const acikOp = operasyonlar.find((o) => o.operasyonId === acik);
-  const vazgec = () => { if (acik !== null) taslakYaz(planBul(acik)?.kurallar.map((k) => ({ ...k })) ?? []); cakismaYaz(false); };
+  const vazgec = () => { if (acik !== null) taslakAl(acik); cakismaYaz(false); };
   const kaydet = () => {
     if (acikOp === undefined || taslak === null) return;
     ilkYokOnayiYaz(false);
-    yaz.mutate({ opNo: acikOp.opNo, operasyonId: acikOp.operasyonId, surum: planBul(acikOp.operasyonId)?.surum ?? null, kurallar: taslak }, {
-      onSuccess: ({ plan }) => { taslakYaz(plan.kurallar.map((k) => ({ ...k }))); bildir('tamam', `Op ${String(plan.opNo)} numune planı kaydedildi (sürüm ${String(plan.surum)}).`); },
+    yaz.mutate({ opNo: acikOp.opNo, operasyonId: acikOp.operasyonId, surum: taslakSurumu, kurallar: taslak }, {
+      onSuccess: ({ plan }) => { taslakYaz(plan.kurallar.map((k) => ({ ...k }))); taslakSurumuYaz(plan.surum); bildir('tamam', `Op ${String(plan.opNo)} numune planı kaydedildi (sürüm ${String(plan.surum)}).`); },
       onError: (h) => {
         if (h instanceof ApiHatasi && h.durum === 409) { cakismaYaz(true); return; }
         bildir('hata', hataIletisi(h, 'Numune planı kaydedilemedi.'));

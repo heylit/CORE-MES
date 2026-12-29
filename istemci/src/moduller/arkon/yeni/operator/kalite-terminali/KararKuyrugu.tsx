@@ -41,7 +41,8 @@ export function KararKuyrugu({ kuyruk, soyle }: { kuyruk: KaliteKuyrugu; soyle: 
             <button type="button" className="tc-kt-ok" aria-label="Sonraki kayıt" disabled={sira >= ogeler.length - 1} onClick={() => siraYaz((s) => Math.min(ogeler.length - 1, s + 1))}><Simge ad="chev-right" /></button>
           </div>
           <small className="tc-ay1-soluk">{Math.min(sira, ogeler.length - 1) + 1} / {ogeler.length}</small>
-          <KayitKarari key={`${oge.tur}:${oge.anahtar}`} oge={oge} soyle={soyle} />
+          {/* Form bu arada değiştiyse seçim sıfırlanır: karar ekranda görülen içeriğe verilir. */}
+          <KayitKarari key={`${oge.tur}:${oge.anahtar}:${oge.tur === 'form' ? String(oge.kayit._surum) : ''}`} oge={oge} soyle={soyle} />
         </>
       ) : gelmeyenKaynaklar(kuyruk.kaynaklar).size > 0 ? null : <p className="tc-ay1-soluk">Karar bekleyen kayıt yok.</p>}
     </section>

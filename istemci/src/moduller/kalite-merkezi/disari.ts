@@ -12,7 +12,7 @@ export const studyoParcaYolu = (malzemeNo: number): string => `/kalite-merkezi/r
 export { KaliteFormu, type OlcumYazici, type OlcumYazimi } from './studyo/KaliteFormu.tsx';
 // 2196: kalite istasyonu terminali Bugün kararlarını ve "terminalde doldurulur" işaretli formları buradan alır; uç ve yetki aynıdır.
 export {
-  adimEksigi, bosIcerik, formAdimlari, kararEksigi, KM_CIDDIYETLER, terminalFormEksikleri, terminalFormKaydi, terminalFormSonucu,
+  adimEksigi, formAdimlari, kararEksigi, KM_CIDDIYETLER, terminalFormEksikleri, terminalFormKaydi, terminalFormSonucu,
   useKaliteKarari, useKaliteKuyrugu, useKurulKipleri, useTerminalFormlari,
   type Ciddiyet, type FormAdimi, type FormBaglami, type GerekceliKarar, type GirisBekleyeni, type HataliBekleyeni, type HataliKarari,
   type IlkParcaBekleyeni, type KaliteKarari, type KaliteKuyrugu, type TerminalFormlari, type TerminalFormu,

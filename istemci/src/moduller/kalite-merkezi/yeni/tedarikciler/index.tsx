@@ -9,6 +9,7 @@ import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type KmAdim, type KmAlan, type KmSecenek } from '../AdimliForm.tsx';
 import { trd, YOK } from '../bicim.ts';
 import { Ekler, belgeleri } from '../Ekler.tsx';
@@ -66,7 +67,13 @@ const FIRMA_ANAHTARI = ['kalite-merkezi', 'tedarikci-firmalari'] as const;
 const durumTonu = (d: TdDurumu | null): KmTon => (d === 'onayli' ? 'iyi' : d !== null && TD_SECILEBILIRLIK[d].siparis === 'hayir' ? 'kotu' : 'uyari');
 const durumAdi = (d: TdDurumu | null): string => (d === null ? YOK : TD_DURUM_ADLARI[d]);
 
-function TedarikciFormu({ veri, yetki, kayit, kapat }: { veri: KmVerisi; yetki: KmYetkisi; kayit: Tedarikci | null; kapat: () => void }) {
+// Satır, listenin hesapladığı alanları (risk, not, NCR sayısı) da taşır; form kaydın kendisini açar ki onlar kayda yazılmasın.
+function TedarikciFormu(p: { veri: KmVerisi; yetki: KmYetkisi; kayit: Tedarikci | null; kapat: () => void }) {
+  return <AcikKayit veri={p.veri} kol="sup" acilan={p.kayit}>{(a) => <TedarikciIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function TedarikciIcerigi({ veri, yetki, acik, kapat }: { veri: KmVerisi; yetki: KmYetkisi; acik: AcikKayitDegeri<Tedarikci>; kapat: () => void }) {
+  const { kayit, kimlik } = acik;
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   // Liste onay yetkisiyle açılır (sunucu ucu öyle); açılamazsa alan hiç çıkmaz ve kayıttaki bağ olduğu gibi kalır.
@@ -121,13 +128,14 @@ function TedarikciFormu({ veri, yetki, kayit, kapat }: { veri: KmVerisi; yetki: 
       }}
       onizleme={(d) => <GenelBelge veri={veri} kod="KF-07" ad="Tedarikçi değerlendirme kartı" alanlar={alanlar} d={d} />}
       kaydet={async (d) => {
-        const g = { ...(kayit ?? {}), ...d };
+        const g = { ...(kayit ?? {}), ...d, _id: kimlik };
         if (firmaVar) g.firmaId = firmaKimligi(d.firmaId);
         await komut.kaydet('sup', g as Partial<Tedarikci>);
         bildir('tamam', kayit ? 'Tedarikçi güncellendi' : 'Tedarikçi eklendi');
         kapat();
       }}
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }
@@ -152,7 +160,7 @@ export function Tedarikciler({ veri, yetki, gecis, gecisTamam }: EkranOzellikler
 
   const sil = async (s: Tedarikci) => {
     try {
-      await komut.sil('sup', s._id);
+      await komut.sil('sup', s);
       bildir('tamam', 'Kayıt silindi');
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Kayıt silinemedi.'));

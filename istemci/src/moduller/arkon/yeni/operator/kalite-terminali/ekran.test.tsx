@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import { ArkonBaglamiKaynagi, type ArkonBaglami } from '../../veri/baglam.ts';
 import { KaliteGorunumu } from '../KaliteGorunumu.tsx';
 import type { Is } from '../tipler.ts';
@@ -400,6 +401,56 @@ describe('kalite terminali formu (2196-2 a)', () => {
     fireEvent.click(ozeteGec());
     await screen.findByRole('button', { name: /Onaya gönder/ });
     expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
+  });
+
+  // 5376: taslak masada da açılır; terminal eski kopyayı başkasının yazdığının üstüne yazmaz.
+  const TASLAK = { _id: 'f1', kod: 'KF-40', ad: 'Son kontrol', durum: 'Taslak', dolduran: 'Deneme Kalite', tarih: '2026-12-02', veri: {}, liste: { '0_0': 'Evet' }, listeNot: {} };
+  async function degisenTaslak(masadaki: Record<string, unknown>) {
+    const tpl = [{ _id: 't1', kod: 'KF-40', ad: 'Son kontrol', rev: '01', dsl: '# Yüzey\n? Çapak yok', terminal: true }];
+    const { fetch } = sunucu(KM_ONAY, { tpl, frm: [TASLAK] });
+    const asil = fetch.getMockImplementation()!;
+    const gidenler: { surum: unknown; govde: Record<string, unknown> }[] = [];
+    let degisti = false;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => {
+      if (degisti && a.includes('/degisiklikler')) {
+        const { _id, ...govde } = TASLAK;
+        return json({ surum: 9, degisiklikler: [{ koleksiyon: 'frm', kimlik: _id, govde: { ...govde, ...masadaki }, surum: 9 }] });
+      }
+      if (!a.includes('/kayitlar/frm/')) return asil(a, i);
+      const g = JSON.parse(String(i?.body)) as (typeof gidenler)[number];
+      gidenler.push(g);
+      return g.surum === 9 ? json({ surum: 10 }) : json({ kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } }, 409);
+    });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Formlar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /KF-40 · Son kontrol.*Taslak/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /UD/ }));
+    fireEvent.click(ozeteGec());
+    degisti = true;
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await screen.findByRole('alert');
+    return gidenler;
+  }
+
+  it('taslağı masadan başkası değiştirdiyse yazılmaz, yazılan ekranda durur; "Güncel taslağı aç" ile onunki gelir ve kaydedilir (5376)', async () => {
+    const gidenler = await degisenTaslak({ liste: { '0_0': 'Hayır' }, listeNot: { '0_0': 'ORN masadan' } });
+    fireEvent.click(screen.getByRole('button', { name: /Adımlara dön/ }));
+    expect(screen.getByRole('radio', { name: /UD/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Güncel taslağı aç' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Hayır/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(ozeteGec());
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(gidenler).toHaveLength(2));
+    expect(gidenler.map((g) => g.surum)).toEqual([2, 9]);
+    expect(gidenler[1]!.govde).toMatchObject({ listeNot: { '0_0': 'ORN masadan' } });
+    expect(gidenler[1]!.govde).not.toHaveProperty('_surum');
+  });
+
+  it('taslak masadan onaya gönderildiyse "Güncel taslağı aç" çıkmaz, nedeni yazar (5376)', async () => {
+    await degisenTaslak({ durum: 'Onay bekliyor' });
+    expect(await screen.findByText(/artık açık değil/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Güncel taslağı aç' })).toBeNull();
   });
 
   // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.

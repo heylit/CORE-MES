@@ -1,4 +1,4 @@
-import type { KmKoleksiyonu } from '../tipler.ts';
+import type { KmKayit, KmKoleksiyonu } from '../tipler.ts';
 import type { KmVerisi, KmYedek } from '../veri.ts';
 
 export const YEDEK_BICIMI = 'kalite-merkezi-yedek';
@@ -13,13 +13,14 @@ export function yedekBelgeleri(v: KmVerisi): NonNullable<KmYedek['docs']> {
   const docs: NonNullable<KmYedek['docs']> = {};
   for (const k of YEDEK_KOLLARI) {
     const m: Record<string, Record<string, unknown>> = {};
-    for (const r of v[k] as readonly { _id: string }[]) {
-      const { _id, ...govde } = r;
+    for (const r of v[k] as readonly KmKayit[]) {
+      const { _id, _surum, ...govde } = r;
       m[_id] = govde;
     }
     docs[k] = m;
   }
-  docs.settings = { genel: { ...v.ayarlar } };
+  const { _surum, ...genel } = v.ayarlar;
+  docs.settings = { genel };
   return docs;
 }
 

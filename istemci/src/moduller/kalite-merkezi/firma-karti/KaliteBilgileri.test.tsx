@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { KmKaliteBilgisiCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
+import { acikFormSinavi, cakismaSunucusu } from '../../../ortak/veri/cakisma-test-ortak.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { KaliteBilgileri } from './KaliteBilgileri.tsx';
 import { KALITE_FIRMA_PARCALARI } from './parcalar.ts';
@@ -81,6 +82,20 @@ describe('Firma kartı Kalite bilgileri (4524 D3)', () => {
     kur({ ...DOLU, yazabilir: false });
     await screen.findByText('Kritik');
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
+  });
+
+  acikFormSinavi('kalite bilgisi formu', {
+    ac: async () => {
+      kur(DOLU);
+      const yeni = { ...DOLU, bilgi: { ...DOLU.bilgi!, kaliteIrtibati: 'ORN başka irtibat', surum: 5 } };
+      const d = cakismaSunucusu({ oku: (y) => y === '/kalite-merkezi/firmalar/7/kalite-bilgisi', yeni, yaz: /\/kalite-bilgisi\/kaydet$/, yeniSurum: 5 });
+      fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+      await screen.findByRole('dialog');
+      return d;
+    },
+    yaz: () => { fireEvent.change(screen.getByLabelText('Kritiklik'), { target: { value: 'Standart' } }); },
+    kaydet: () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kaydet' })); },
+    gorur: () => { expect(screen.getByLabelText<HTMLInputElement>('Kalite irtibatı').value).toBe('ORN başka irtibat'); },
   });
 
   it('sekme yalnız Kalite Merkezi okuyana ve tedarikçi/iki yönlü firmaya', () => {

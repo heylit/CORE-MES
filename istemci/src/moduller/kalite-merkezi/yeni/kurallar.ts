@@ -261,8 +261,8 @@ const izKisa = (v: unknown): string => {
   return s.length > 80 ? `${s.slice(0, 77)}…` : s;
 };
 
-// Kişinin yazmadığı alanlar: damga, kimlik ve sunucunun uygunsuzlukta saydığı kırmızı.
-const IZSIZ_ALANLAR: ReadonlySet<string> = new Set(['guncelleme', '_id', 'kirmiziSayilan']);
+// Kişinin yazmadığı alanlar: damga, kimlik, sürüm ve sunucunun uygunsuzlukta saydığı kırmızı.
+const IZSIZ_ALANLAR: ReadonlySet<string> = new Set(['guncelleme', '_id', '_surum', 'kirmiziSayilan']);
 // Değişiklik izinin alan farkı; PIN gösterilmez, en çok 30 alan.
 export function izFarki(once: Record<string, unknown> | null, sonra: Record<string, unknown>): IzDegisikligi[] {
   if (!once) return [];
