@@ -284,6 +284,12 @@ function isinLotu(v: OrnekVeri, no: number, miktar: number, kalite = S): void {
   ekle(v, 'stok_bakiye', { id, malzeme_id: 1, konum_id: 2, parti_id: no, kalite_durumu: kalite, miktar });
 }
 const kopma = (ek: Partial<KopmaSayilari> = {}): Record<string, string> => ({ K24: `üretim lotuyla yürüyen 1 işte: ${kopmaMetni({ ...KOPMA_YOK, ...ek })}` });
+// Tek operasyonlu yan iş: sağlamı sayılmış, stok hareketi yok.
+function yanIs(v: OrnekVeri, id: number, emir_no: string, durum: string, adet: number): void {
+  ekle(v, 'uretim_emri', { id, emir_no, malzeme_no: 2, adet, durum });
+  ekle(v, 'uretim_emirleri_is_emri', { id: id * 10 + 1, uretim_emri_id: id, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false });
+  ekle(v, 'uretim_sayimi', saglam(id * 10 + 1, id, id * 10 + 1, adet));
+}
 export const DURUMLAR: readonly SinavDurumu[] = [
   { ad: 'sağlam veri: bütün kurallar yeşil', boz: () => undefined, cevap: () => undefined, yanan: {} },
   {
@@ -605,7 +611,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
       ekle(v, 'uretim_sayimi', { id: 21, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: 5, duzeltme: false, kaynak: 'gecmis' });
     },
-    yanan: {},
+    yanan: {}, not: { K24: '1 iş kapsam dışı (dallı, eski kayıt ya da aktarım)' },
   },
   {
     ad: 'K5: biten emrin 8 parçası istasyonda serbest duruyor',
@@ -1883,5 +1889,54 @@ export const DURUMLAR: readonly SinavDurumu[] = [
         { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, tur: 'ek', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false });
     },
     yanan: {}, not: { K24: '1 iş hesaplanamadı' },
+  },
+  // Yan iş BNZ-3: tek operasyonlu, ürünü girmemiş ya da farklı yoldan girmiş küçük işler.
+  {
+    ad: 'K24: süren ve bütünüyle iptal edilen iş hesaplanmaz',
+    boz(v) { yanIs(v, 5, 'BNZ-3', 'basladi', 3); yaz(v, 'uretim_emirleri_is_emri', 51, { durum: 'calisiyor' }); yanIs(v, 6, 'BNZ-4', 'iptal', 3); },
+    yanan: {},
+  },
+  {
+    ad: 'K24: ürün statüden kendi kartına dönerek girer; çıkışı girişi geri alır',
+    boz(v) {
+      yanIs(v, 5, 'BNZ-3', 'bitti', 3);
+      const don = (id: number, kaynak_statu_id: number | null, hedef_statu_id: number | null, miktar: number): OrnekSatir => (
+        { id, tur: 'transfer', malzeme_id: 2, parti_id: 2, kaynak_konum_id: 7, hedef_konum_id: 7, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar, onayli_eksi: false, uretim_emri_id: 5 });
+      ekle(v, 'stok_hareketi', don(101, 4, null, 5), don(102, null, 4, 2));
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 2, konum_id: 7, parti_id: 2, kalite_durumu: S, miktar: 3 }, { id: 12, malzeme_id: 2, konum_id: 7, parti_id: 2, statu_id: 4, kalite_durumu: S, miktar: -3 });
+    },
+    yanan: { K1: [b('BNZ-URUN, SEVK, lot L2, statü 4, serbest', '0 ya da fazlası', '-3.000')] },
+  },
+  {
+    ad: 'K24: son adımı dış kontrol olan iş ondan önceki operasyondan okunur',
+    boz(v) { ekle(v, 'uretim_emirleri_is_emri', { id: 14, uretim_emri_id: 1, sira: 4, op_no: 40, operasyon_id: 104, tur: 'rota', durum: 'tamam', fason_firmasiz: false, kontrol_disi: true }); },
+    yanan: {},
+  },
+  {
+    ad: 'K24: çarpanlı, hizmet ve fason dönüşünde reddi olan iş hesaplanmaz',
+    boz(v) {
+      yanIs(v, 5, 'BNZ-3', 'bitti', 3); yaz(v, 'uretim_emri', 5, { parca_carpani: 2 });
+      ekle(v, 'malzeme_katalog_karti', { no: 5, tur: 'hizmet', stok_kodu: 'BNZ-HZM', kayit: { com: { birim: 'adet' } } });
+      yanIs(v, 6, 'BNZ-4', 'bitti', 3); yaz(v, 'uretim_emri', 6, { malzeme_no: 5 });
+      yaz(v, 'stok_hareketi', 14, { miktar: 9 });
+      ekle(v, 'uretim_emri', { id: 7, emir_no: 'BNZ-5', malzeme_no: 2, adet: 3, durum: 'bitti' });
+      yanIs(v, 8, 'BNZ-6', 'bitti', 3);
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 4, kaynak_konum_id: 2, hedef_konum_id: 2, kaynak_kalite_durumu: 'red', hedef_kalite_durumu: 'red', miktar: 1, onayli_eksi: false, uretim_emri_id: 8, aciklama: 'Fason dönüşü · emir BNZ-6 · OP 10' });
+    },
+    yanan: {}, not: { K24: '2 iş hesaplanamadı' },
+  },
+  {
+    ad: 'K24: kalite kararının son operasyondan sonraki adımı işi dışarıda bırakmaz; kolun girişi ana işindir',
+    boz(v) {
+      yaz(v, 'uretim_emirleri_is_emri', 21, { op_no: 35 });
+      yaz(v, 'stok_hareketi', 12, { uretim_emri_id: 3, miktar: 7 });
+      yaz(v, 'stok_hareketi', 13, { miktar: 7 }); yaz(v, 'stok_hareketi', 14, { miktar: 7 });
+    },
+    yanan: { K8: [b('emir BNZ-1, BNZ-URUN', 'sevk kaleminde 9', 'depodan çıkan 7')], K24: [b('emir BNZ-1', 'son operasyonun sağlamı 9', 'ürün kartına giren 7')] },
+  },
+  {
+    ad: 'K24: rotası güncellenmiş işte araya giren adım en büyük numarayı alır; son operasyon sırayla bulunur',
+    boz(v) { for (const id of [12, 33]) yaz(v, 'uretim_emirleri_is_emri', id, { op_no: 50 }); },
+    yanan: {},
   },
 ];
