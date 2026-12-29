@@ -3,10 +3,12 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import type { LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
+import type { LotPayi } from '../red-paylari-kurallar.ts';
+import type { EmirSerbesti, LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { acikUygunsuzlukTutar } from './uygunsuzluk-tutar.ts';
 import { kaliteDegistir } from './hareket.ts';
+import { emrinTutulani, hurdayaAyrilaniDus, tutulaniReddet } from './uygunsuzluktan-red.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
 import { sinirAilesi } from './sinir-ailesi.ts';
 import { adimaGelenParcalar, adimBilgisi, adimParcasininEmirleri, adimStatusu, oncekiSayilan } from './uretim.ts';
@@ -104,15 +106,18 @@ export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<s
   const aile = await sinirAilesi(db, g.uretimEmriId, emirler);
   const aciklama = `${lotAciklamasi(g.lotNo)}emir ${y.emirNo}`;
   return bindenMetin(await korumali(async () => {
-    const adaylar = await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile);
+    const kirmizilariOku = () => sorgular.konumdakiEmirKirmizisi(db, konum, malzemeler, emirler, aile);
+    const adaylar = [...await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile), ...await kirmizilariOku()];
     await siraliKilitle(db, ...adaylar.flatMap((x) => (['serbest', 'red'] as const).map((kaliteDurumu) => ({ ...x, konumId: konum, kaliteDurumu }))));
     // Miktar kilitten sonra okunur: aynı anda gönderilen ya da sayılan parça redde geçmez.
     const kilitli = new Set(adaylar.map(satirAnahtari));
     const dokunulmaz = g.isEmriId === null ? [] : await lotDisiPay(db, y.malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler });
-    const satirlar = lotReddindenDus(await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile), dokunulmaz);
+    const serbestler: (EmirSerbesti & { pay?: LotPayi })[] = await sorgular.konumdakiEmirSerbesti(db, konum, malzemeler, emirler, aile);
+    const satirlar = lotReddindenDus([...serbestler, ...await emrinTutulani(db, konum, await kirmizilariOku(), emirler, serbestler)], dokunulmaz);
     const plan = lotReddiDagit(y.yerler, satirlar.filter((x) => kilitli.has(satirAnahtari(x))));
     for (const x of plan.flatMap((p) => p.alinan)) {
-      await kaliteDegistir(db, g.kisiId, { malzemeId: x.malzemeId, konumId: konum, partiId: x.partiId, statuId: x.statuId, kaynak: 'serbest', hedef: 'red', miktar: x.alinan, uretimEmriId: g.uretimEmriId, aciklama });
+      if (x.pay !== undefined) await tutulaniReddet(db, g.kisiId, x.pay, x.alinan, { malzemeId: x.malzemeId, uretimEmriId: g.uretimEmriId, aciklama });
+      else await kaliteDegistir(db, g.kisiId, { malzemeId: x.malzemeId, konumId: konum, partiId: x.partiId, statuId: x.statuId, kaynak: 'serbest', hedef: 'red', miktar: x.alinan, uretimEmriId: g.uretimEmriId, aciklama });
     }
     return lotReddiAdedi(plan, y.cikti);
   }));
@@ -144,8 +149,9 @@ export const LOT_REDDI_NCR_LOT = 'Lotta açık uygunsuzluk (NCR) var; kabul edil
 // uygunsuzluk yüzünden aranan miktar tamamlanamadı.
 async function redKalksin(
   db: Db, g: { kisiId: number; uretimEmriId: number; konum: number; hedef: 'serbest' | 'sartli'; aciklama: string; payKendi?: number },
-  yerler: readonly Yer[], oku: () => Promise<LotReddiKalani[]>, dokunulmaz: readonly Yer[] = [],
+  yerler: readonly Yer[], kalanlar: () => Promise<LotReddiKalani[]>, dokunulmaz: readonly Yer[] = [],
 ): Promise<{ plan: ReturnType<typeof lotReddiDagit<LotReddiKalani>>; ncr: boolean }> {
+  const oku = async () => hurdayaAyrilaniDus(db, g.konum, await kalanlar());
   const adaylar = await oku();
   if (adaylar.length === 0) return { plan: [], ncr: false };
   const ncr = await acikUygunsuzlukTutar(db, adaylar);
