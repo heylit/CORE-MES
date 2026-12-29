@@ -140,8 +140,9 @@ export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, em
   db.sorgu(
     `WITH h AS (
        SELECT h.id, CASE WHEN h.hedef_konum_id = $2 THEN h.kaynak_konum_id ELSE h.hedef_konum_id END AS karsi, CASE WHEN h.hedef_konum_id = $2 THEN h.miktar ELSE -h.miktar END AS m
-         FROM stok_hareketi h
+         FROM stok_hareketi h JOIN stok_konum hk ON hk.id = h.hedef_konum_id
         WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND $2 IN (h.kaynak_konum_id, h.hedef_konum_id)
+          AND NOT (h.kaynak_konum_id = $2 AND hk.firma_yeri)
           AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
           AND (h.aciklama IS NULL OR (h.aciklama NOT LIKE '%${DONEN_ALINDI}' AND h.aciklama NOT LIKE '%${DONEN_GERI}'))
      ), y AS (SELECT karsi, m, sum(m) OVER (PARTITION BY karsi ORDER BY id) AS yuruyen FROM h)
@@ -163,17 +164,18 @@ export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly numbe
             (-LEAST(min(yuruyen), 0))::text AS "usttenAlinan", bool_or(NOT giris AND m > 0) AS dondu
        FROM y GROUP BY emir`, [malzemeId, emirler]);
 // 5235: emirlerin ürününün işletmeden fire çıkışları. sayim: hurda sayımınınki; elle: sağlam ya da şartlı parçanın elle çıkışı; diger: reddedilen parçanınki.
-// Firmada hasarlı çıkan parça işletmeye dönmemiştir, girmez.
+// Firmada hasarlı çıkan parça işletmeye dönmemiştir, girmez. konumId verilirse yalnız o konumdan çıkanlar.
 export interface UrunFiresi { uretimEmriId: number; isEmriId: number | null; tur: 'sayim' | 'elle' | 'diger'; miktar: string }
-export const urunFireleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<UrunFiresi[]> =>
+export const urunFireleri = (db: Db, malzemeId: number, emirler: readonly number[], konumId: number | null = null): Promise<UrunFiresi[]> =>
   db.sorgu(
     `SELECT h.uretim_emri_id AS "uretimEmriId", h.is_emri_id AS "isEmriId",
             CASE WHEN h.aciklama LIKE '${HURDA_ACIKLAMASI}%' THEN 'sayim' WHEN h.is_emri_id IS NULL AND COALESCE(h.kaynak_kalite_durumu, 'serbest') IN ('serbest', 'sartli') THEN 'elle' ELSE 'diger' END AS tur,
             sum(h.miktar)::text AS miktar
        FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
       WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND NOT k.firma_yeri
+        AND ($3::int IS NULL OR h.kaynak_konum_id = $3)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      GROUP BY 1, 2, 3`, [malzemeId, emirler]);
+      GROUP BY 1, 2, 3`, [malzemeId, emirler, konumId]);
 // 5231: emirlerin sayımının yeni ürün olarak yazdığı, geri alınmamış girişi.
 export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ m: string }>(
   `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
