@@ -82,7 +82,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
         <div className="tc-ozf-dugmeler">
           <Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={suruyor} disabled={kapali} title="Ctrl+Enter de kaydeder">{eksik > 0 ? `${kaydetAdi} (${String(eksik)} eksik)` : kaydetAdi}</Dugme>
           {ekDugme}
-          <Dugme onClick={vazgec}>Vazgeç</Dugme>
+          <Dugme onClick={vazgec} disabled={suruyor}>Vazgeç</Dugme>
         </div>
       </aside>
     </form>
