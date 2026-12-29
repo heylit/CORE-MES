@@ -3,7 +3,7 @@ import type { Adim, Beklenti, GosterimTanimi, Hedef } from '../../ortak/gosterim
 // Rota oluşturma ve onaylama. Adımların sırası rota infografiğiyle aynıdır: önce kısa yol, ayrıntılar ayrı bölümde.
 const URUN: Hedef = { secici: '.tc-rr1-kok .tc-ksecici-dugme' };
 const SECILI_URUN = '.tc-rr1-kok .tc-ksecici-metin', BASLA = '.tc-rr1-sb';
-const HAZIR: Beklenti = { secici: '.tc-rr1-kok', icerir: 'ORN' };
+const HAZIR: Beklenti = { secici: SECILI_URUN, icerir: '-' };
 const kartI = (opNo: number): string => `[data-hk$="-o${String(opNo)}"]`;
 const secildi = (opNo: number): Beklenti => ({ secici: `${kartI(opNo)}[aria-pressed="true"]`, icerir: `OP ${String(opNo)}` });
 const urunAc: Adim = { metin: 'Üstteki ürün kutusuna dokunun.', hedef: URUN, eylem: 'dokun', sonuc: [{ secici: '.tc-rr1-urunsec', icerir: 'ORN kısa kamalı mil' }] };
