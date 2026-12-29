@@ -2,10 +2,12 @@
 // bırakmayan kararla kapanan kaydın parçası, reddedilen lot yeniden sunulup kabul edilince de serbest kalmaz. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { istasyonLotKarari, yenidenSunulanLotuKabulEt } from './disari.ts';
 import type { EtkilenenSecim, EtkilenenSoru } from './etkilenen-cevap-ortak.test.ts';
 import { numuneKarariYansit, numuneTeslimi } from './servis.ts';
-import { LOT_REDDI_HURDA_LOT, LOT_REDDI_NCR_LOT } from './servis/lot-reddi.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
+import { LOT_REDDI_HURDA, LOT_REDDI_HURDA_LOT, LOT_REDDI_NCR_LOT } from './servis/lot-reddi.ts';
 import { BIRAK, type SoyIsi, soyOrtami } from './uygunsuzluk-soy-ortak.test.ts';
 
 const HURDA = 'Hurda', TAMIR = 'Tamir', YENIDEN = 'Yeniden işle', IADE = 'İade';
@@ -120,6 +122,34 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
       await kapandi(k, g, surum, BIRAK);
       // Önce serbest duran reddedilir: 5 serbestin hepsi, uygunsuzluktan 1. Kaydın kalan 2'si döner.
       assert.deepEqual(await stok(x), { ham: [32, 0, 0], islenen: [2, 0, 6] });
+    }
+  });
+  test('uygunsuzluğun tuttuğu parçadan yalnız serbest ayrılan ve yolda olmayan, yalnız bu işin parçası reddedilir', async () => {
+    for (const lotlu of IKI_AYAR) for (const hal of ['bekleyen', 'yolda', 'öteki iş']) {
+      const ad = `${String(lotlu)} ${hal}`, x = await kur(lotlu, hal === 'öteki iş' ? 10 : 0), g = { lot: x.lt.no };
+      if (hal === 'öteki iş') { await t.adimaBasla(x.b, 10); await t.adimaSay(x.b, 10, 5); }
+      if (hal === 'bekleyen') {
+        const kisi = await kisiId();
+        await t.tx((db) => kaliteDegistir(db, kisi, { malzemeId: x.hm, konumId: x.a.ist.konum, partiId: x.ul.parti, statuId: t.statu.get(10)!, kaynak: 'serbest', hedef: 'karar_bekliyor', miktar: 3000n, uretimEmriId: null, aciklama: 'ORN' }));
+      }
+      await ac(kimlik(), g);
+      if (hal === 'yolda') {
+        await t.olur(t.istek('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: x.hm, miktar: '3', statuId: t.statu.get(10), partiId: x.ul.parti, kaliteDurumu: 'red', kaynak: { konumId: x.a.ist.konum }, hedef: { istasyonId: t.yer.depo.id }, uretimEmriId: x.a.id, not: null, kaynakKimligi: `ORN-${ad}` }));
+      }
+      assert.equal(await ret(x, 13), hal === 'öteki iş' ? '8' : '5', ad);
+    }
+  });
+  test('"Hurda" ile kapanan kaydın parçasını hatalı parça kararı da serbest bırakmaz, nedeni söylenir', async () => {
+    for (const lotlu of IKI_AYAR) {
+      const x = await kur(lotlu), k = kimlik(), g = { lot: x.lt.no }, { surum } = await ac(k, g), y = await t.kisi('yonetici');
+      await ret(x, 8);
+      await kapandi(k, g, surum, HURDA);
+      await t.adimaBasla(x.a, 20);
+      const { kayitId } = await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(x.a.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 3, isEmriId: await t.isEmriNo(x.a.id, 20) }));
+      const sonuc = await t.tx((db) => hataliKarariVer(db, y, kayitId, { karar: 'kabul', not: 'ORN not', ncrKimlik: null }));
+      // Lot akışında ayrılan parça kendi lotuna geçer; orada kararın kendi iletisi çıkar.
+      if (lotlu) assert.match(sonuc.uyari ?? '', /ayırt edilemedi/); else assert.equal(sonuc.uyari, LOT_REDDI_HURDA);
+      assert.equal((await islenen(x))[0], 0, String(lotlu));
     }
   });
   test('numune reddi: parçası uygunsuzluktayken de yazılır, kapanışta kırmızı kalır; yoldaki numune bugünkü gibi reddedilir', async () => {
