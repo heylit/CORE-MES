@@ -155,7 +155,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
             metin: 'Logo’daki kodu ya da adı yazın: ORN-LG-100.', hedef: { alan: 'Katalogda ara' }, eylem: 'yaz', deger: 'ORN-LG-100',
             sonuc: [{ secici: LOGO_SATIRI, icerir: 'ORN-LG-100' }],
           },
-          { metin: 'Katalogda yok, Logo’da bulundu.', hedef: { secici: `${LOGO_SATIRI} .tc-mk-logo-kimlik` } },
+          { metin: 'Katalogda yok, Logo’da bulundu.', hedef: { secici: `${LOGO_SATIRI} .tc-mk-logo-bas` } },
           { metin: 'Satırındaki CORE’a al’a dokunun.', hedef: { secici: `${LOGO_SATIRI} .tc-mk-logo-eylemler button` }, eylem: 'dokun', sonuc: [{ pencere: 1 }] },
           { metin: 'CORE türünü seçin: Mamul.', hedef: { alan: 'CORE türü', pencere: true }, eylem: 'sec', deger: 'Mamul', sonuc: [{ alan: 'CORE türü', deger: 'Mamul' }] },
           { metin: 'Stok birimini seçin: adet. Sonradan değişmez.', hedef: { alan: 'Birim', pencere: true }, eylem: 'sec', deger: 'adet', sonuc: [{ pencere: 1 }] },
