@@ -52,7 +52,7 @@ describe('5450 talep kategorisi seçimi', () => {
     expect(screen.queryByRole('button', { name: /·/, pressed: true })).toBeNull();
     expect(turu()).toBe('');
     adiyla('ORN mil');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     expect(yazi()).toBe('Kategori seçin.');
     expect(gonderilen).toEqual([]);
     await bas('URT · Üretim');
@@ -60,7 +60,7 @@ describe('5450 talep kategorisi seçimi', () => {
     await bas('DOP · Hizmet');
     expect([turu(), yazi()]).toEqual(['Hizmet', 'Emrin bir adımı dışarıda yapılır. Sıradaki no DOP-2026-001 · sorumlusu ORN Alıcı']);
     await bas('URT · Üretim');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen.map((g) => [g.kategori, g.tur, g.kalemler[0]!.ad])).toEqual([['Üretim', 'malzeme', 'ORN mil']]); });
   });
 
@@ -70,7 +70,7 @@ describe('5450 talep kategorisi seçimi', () => {
     adiyla('ORN aparat');
     await bas('TKM · Takımhane');
     expect((screen.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('ORN aparat');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen[0]?.kategori).toBe('Takımhane'); });
     cleanup();
     kur(kategoriCevabi(DOP));
@@ -106,7 +106,7 @@ describe('5450 talep kategorisi seçimi', () => {
     expect(turu()).toBe('Hizmet');
     expect(yazi()).toBe('Seçilmezse üretim adımının kategorisiyle açılır.');
     expect(screen.queryByText(/sırada bekliyor/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen.map((g) => [g.tur, g.kategori, g.kalemler[0]!.isEmriId])).toEqual([['hizmet', '', 70]]); });
   });
 

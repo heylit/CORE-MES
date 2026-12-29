@@ -27,6 +27,6 @@ test('5128 talep açarken çizim: kalemlerin başındaki düğme bölüme götü
   await expect(page.getByRole('button', { name: 'ORN bağlantı flanşı.pdf: kaldır' })).toBeVisible();
   // Düğme çubuğu pencerenin dibine oturur; altından formun devamı görünmez.
   const alt = (e: Element) => Math.round(e.getBoundingClientRect().bottom);
-  expect(await page.getByRole('dialog').locator('.tc-feylem').evaluate(alt)).toBeGreaterThanOrEqual(await page.getByRole('dialog').locator('.tc-pencere-govde').evaluate(alt) - 1);
+  expect(await page.getByRole('dialog').getByRole('complementary', { name: 'Özet' }).evaluate(alt)).toBeGreaterThanOrEqual(await page.getByRole('dialog').locator('.tc-pencere-govde').evaluate(alt) - 1);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });

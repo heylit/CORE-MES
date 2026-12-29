@@ -43,7 +43,7 @@ async function ac(dugme: 'Yeni aç' | 'Düzenle aç' | 'Kalkmışı aç') {
   fireEvent.click(screen.getByRole('button', { name: dugme }));
   await screen.findByLabelText(/^Miktar/);
 }
-const form = () => document.querySelector('form.sa-talep');
+const form = () => document.querySelector('.sa-talep form');
 const soru = () => screen.queryByText(/Yaptığınız değişiklikler kaydedilmedi/);
 const miktarYaz = (v: string) => { const g = screen.getByLabelText(/^Miktar/); fireEvent.pointerDown(g); fireEvent.change(g, { target: { value: v } }); };
 const kapatDugmesi = () => screen.getAllByRole('button', { name: /^Kapat$/ })[0]!;
@@ -68,7 +68,7 @@ describe('4921 talep formunun kapanışı', () => {
     miktarYaz('7');
     fireEvent.click(kapatDugmesi());
     expect(soru()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Vazgeç' }).find((x) => x.closest('form') === null)!);
     await waitFor(() => { expect(soru()).toBeNull(); });
     expect((screen.getByLabelText(/^Miktar/) as HTMLInputElement).value).toBe('7');
     fireEvent.click(kapatDugmesi());

@@ -41,7 +41,7 @@ const ac = (taslak: OnTalep[]) => render(
   </MemoryRouter>,
 );
 const gonderilen = async (cagrilar: Cagri[]) => {
-  fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
   await screen.findByText('ST-2026-042 açıldı; satın almaya düştü.');
   return (cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as { kalemler: { malzemeNo: number | null; miktar: string; ihtiyacTarihi?: string }[] }).kalemler;
 };

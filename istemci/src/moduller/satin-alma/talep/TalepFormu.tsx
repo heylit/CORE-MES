@@ -30,7 +30,7 @@ export function useTalepFormu(): { pencere: ReactNode; yeni: (taslak?: readonly 
   const kapatmayiIste = () => { if (kirli.current) { soruNotuYaz(siradakiTalep.current); soruyorYaz(true); } else kapat(); };
   const pencere = (
     <>
-    <Pencere acik={form !== null} kapat={kapatmayiIste} yaziSorusu={false} tur="yan"
+    <Pencere acik={form !== null} kapat={kapatmayiIste} yaziSorusu={false} tur="yan" formlu simge="cart"
       baslik={form?.tur === 'duzenle' ? `${form.talep.no} ${form.kip === 'guncelle' ? 'güncelleme talebi' : 'düzenle'}` : 'Yeni talep'}>
       {form && (form.tur === 'yeni'
         ? <TalepAc taslak={form.taslak} taslakEmri={form.emir} taslakBitti={kapat} vazgecildi={kapatmayiIste} kirliBildir={kirliBildir} />
