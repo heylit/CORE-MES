@@ -1,4 +1,5 @@
 import type { Bulgu } from './kural.ts';
+import { KOPMA_YOK, kopmaMetni, type KopmaSayilari } from './lot-kopmalari.ts';
 import type { OrnekCevaplar, OrnekSatir, OrnekVeri } from './ornek-veri.ts';
 
 // yanan: tam liste. Bir yanlış hareket birden çok kurala dokunabilir (ör. başka emrin parçası istasyonda eksi de bırakır);
@@ -269,6 +270,20 @@ function ikiHareketleDonen(v: OrnekVeri, sayilan: number, ilk: OrnekSatir = {}):
 }
 const b = (yer: string, beklenen: string, gelen: string): Bulgu => ({ yer, beklenen, gelen });
 
+// BNZ-2 (ya da verilen iş) üretim lotu akışındadır. Hareketlerinin hepsi lotludur, bütün sayaçlar sıfırdır.
+const lotluIs = (v: OrnekVeri, emir = 4): void => { v['stok_uretim_lotu_emri'] = [{ uretim_emri_id: emir, zaman: '2026-01-05T08:00:00Z' }]; };
+// BNZ-2'nin kendi üretim lotu, hammaddesi rafta.
+function isinLotu(v: OrnekVeri, no: number, miktar: number, kalite = S): void {
+  const [lot, eksi, id] = [`UL-${String(no)}`, miktar < 0, 100 + no];
+  v['stok_refakat_partisi'] = [...(v['stok_refakat_partisi'] ?? []), { id: no, uretim_emri_id: 4, durum: 'acik', lot_no: lot }];
+  ekle(v, 'stok_parti', { id: no, malzeme_id: 1, lot_no: lot, refakat_partisi_id: no });
+  ekle(v, 'stok_hareketi', {
+    id, malzeme_id: 1, parti_id: no, miktar: Math.abs(miktar), onayli_eksi: false, zaman: '2026-01-05T11:00:00Z',
+    ...(eksi ? { tur: 'cikis', cikis_nedeni: 'fire', kaynak_konum_id: 2, kaynak_kalite_durumu: kalite } : { tur: 'giris', giris_kaynagi: 'acilis', hedef_konum_id: 2, hedef_kalite_durumu: kalite }),
+  });
+  ekle(v, 'stok_bakiye', { id, malzeme_id: 1, konum_id: 2, parti_id: no, kalite_durumu: kalite, miktar });
+}
+const kopma = (ek: Partial<KopmaSayilari> = {}): Record<string, string> => ({ K24: `üretim lotuyla yürüyen 1 işte: ${kopmaMetni({ ...KOPMA_YOK, ...ek })}` });
 export const DURUMLAR: readonly SinavDurumu[] = [
   { ad: 'sağlam veri: bütün kurallar yeşil', boz: () => undefined, cevap: () => undefined, yanan: {} },
   {
@@ -351,7 +366,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   {
     ad: 'K3: OP 30 kendine gelen 9 parçadan 10 sağlam sayıyor',
     boz(v) { yaz(v, 'uretim_sayimi', 7, { adet: 10 }); },
-    yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+    yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')], K24: [b('emir BNZ-1', 'son operasyonun sağlamı 10', 'ürün kartına giren 9')] },
   },
   {
     ad: 'K3: ilk parça kararı verilmiş emir de kapsamdadır; OP 30 9 parçadan 10 sayıyor',
@@ -359,7 +374,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ilkParcaKarari(v);
       yaz(v, 'uretim_sayimi', 7, { adet: 10 });
     },
-    yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+    yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')], K24: [b('emir BNZ-1', 'son operasyonun sağlamı 10', 'ürün kartına giren 9')] },
   },
   {
     ad: 'K14: ilk parça kararı verilmiş, biten emrin malzeme isteği açık kaldı',
@@ -1153,6 +1168,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K3: [b('emir BNZ-1, OP 30', 'kalan 9 (giren 9, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 0')],
       K11: [b('emir BNZ-1', 'her operasyonda sağlam sayım', 'OP 30 kaydı yok')],
+      K24: [b('emir BNZ-1', 'son operasyonun sağlamı 0', 'ürün kartına giren 9')],
     },
   },
   {
@@ -1790,5 +1806,82 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       fisli(v, null, [{ id: 102, kaynak_konum_id: 10, hedef_konum_id: 2, kaynak_kalite_durumu: S, hedef_kalite_durumu: S }]);
     },
     yanan: { K23: [b('BNZ-HAM, HURDA, lot L1, 1', 'izinli geçiş', 'elle: hurdada iken sırada')] },
+  },
+  {
+    ad: 'K24: biten işin 9 ürününden 7 tanesi ürün kartına girdi',
+    boz(v) { for (const id of [12, 13, 14]) yaz(v, 'stok_hareketi', id, { miktar: 7 }); },
+    yanan: { K8: [b('emir BNZ-1, BNZ-URUN', 'sevk kaleminde 9', 'depodan çıkan 7')], K24: [b('emir BNZ-1', 'son operasyonun sağlamı 9', 'ürün kartına giren 7')] },
+  },
+  {
+    ad: 'K24: ürün iki kez girdi; geri alınan giriş sayılmaz',
+    boz(v) {
+      const giris = (id: number): OrnekSatir => ({ id, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 2, parti_id: 2, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 9, onayli_eksi: false, uretim_emri_id: 1 });
+      ekle(v, 'stok_hareketi', giris(101), giris(102), { id: 103, tur: 'geri_alma', malzeme_id: 2, parti_id: 2, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 9, onayli_eksi: false, geri_alinan_id: 102 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 2, konum_id: 7, parti_id: 2, kalite_durumu: S, miktar: 9 });
+    },
+    yanan: { K24: [b('emir BNZ-1', 'son operasyonun sağlamı 9', 'ürün kartına giren 18')] },
+  },
+  {
+    ad: 'K24: lotla yürüyen işin bütün hareketleri lotlu',
+    boz(v) { lotluIs(v); },
+    yanan: {}, not: kopma(),
+  },
+  {
+    ad: 'K24: lotlu işin malzemesi lotsuz taşındı; işin numarası bir kez harekette, bir kez teslimde. Önceki ve geri alınan taşıma sayılmaz',
+    boz(v) {
+      lotluIs(v);
+      const tasima = (id: number, x: OrnekSatir): OrnekSatir => ({
+        id, tur: 'transfer', malzeme_id: 4, kaynak_konum_id: 2, hedef_konum_id: 7, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, miktar: 1, onayli_eksi: false, zaman: '2026-01-05T11:00:00Z', ...x,
+      });
+      ekle(v, 'stok_hareketi', tasima(101, { uretim_emri_id: 4 }), tasima(102, {}), tasima(103, { uretim_emri_id: 4, zaman: '2026-01-05T07:00:00Z' }), tasima(104, { uretim_emri_id: 4 }),
+        tasima(105, { tur: 'geri_alma', kaynak_konum_id: 7, hedef_konum_id: 2, geri_alinan_id: 104 }));
+      ekle(v, 'stok_teslim', { id: 11, no: 'TS-11', malzeme_id: 4, miktar: 1, uretim_emri_id: 4, durum: 'teslim', alinan: 1, hareket_id: 102 });
+      yaz(v, 'stok_bakiye', 4, { miktar: 3 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 4, konum_id: 7, kalite_durumu: S, miktar: 3 });
+    },
+    yanan: {}, not: kopma({ lotsuz: 2 }),
+  },
+  {
+    ad: 'K24: işin bir lotu eksiye düştü, öteki aynı yerde artıda',
+    boz(v) { lotluIs(v); isinLotu(v, 5, 2); isinLotu(v, 6, -2); },
+    yanan: { K1: [b('BNZ-HAM, RAF, lot UL-6, serbest', '0 ya da fazlası', '-2.000')] }, not: kopma({ eksi: 1, yanYana: 1 }),
+  },
+  ...(['basladi', 'iptal'] as const).map((durum): SinavDurumu => ({
+    ad: durum === 'iptal' ? 'K24: işin tek partisi iptal edildi; malzeme kendi lotundadır' : 'K24: iş partiye bölündü, malzemesi üst işin lotunda kaldı',
+    boz(v) { lotluIs(v); isinLotu(v, 5, 2); ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-2/1', malzeme_no: 2, adet: 4, durum, ust_emir_id: 4 }); },
+    yanan: {}, not: kopma(durum === 'iptal' ? {} : { ustLot: 1 }),
+  })),
+  {
+    ad: 'K24: lotlu parça karar bekliyor, tutan kaydı yok',
+    boz(v) { lotluIs(v); isinLotu(v, 5, 2, 'karar_bekliyor'); },
+    yanan: {}, not: kopma({ tutansiz: 1 }),
+  },
+  {
+    ad: 'K24: reworke giden parçanın lotu kararsız, bir kalite lotunun kaydı yok; kararı yazılmış lot sayılmaz',
+    boz(v) {
+      lotluIs(v, 1);
+      const lot = (id: number, x: OrnekSatir): OrnekSatir => ({ id, uretim_emri_id: 1, durum: 'acik', lot_no: `UL-1-K${String(id)}`, ...x });
+      v['stok_refakat_partisi'] = [lot(1, { hatali_kaydi_id: 2 }), lot(2, {}), lot(3, { hatali_kaydi_id: 2, kalite_karari: 'rework' }), lot(4, { lot_no: 'UL-1' })];
+    },
+    yanan: {}, not: kopma({ lotsuzKarar: 2 }),
+  },
+  {
+    ad: 'K24: kartsız sayımda lotu program seçti; başka işin seçimi sayılmaz',
+    boz(v) {
+      lotluIs(v);
+      const iz = (id: number, emir: number): OrnekSatir => ({ id, yontem: 'POST', yol: '/stok/uretim-lotlari/sayim-lotu', govde: { uretimEmriId: emir }, zaman: '2026-01-05T11:00:00Z' });
+      v['denetim_kaydi'] = [iz(1, 4), iz(2, 1)];
+    },
+    yanan: {}, not: kopma({ lotSecilen: 1 }),
+  },
+  {
+    ad: 'K24: rotanın sonuna adım eklenmiş biten iş hesaplanmaz; araya eklenmiş olan hesaplanır',
+    boz(v) {
+      ekle(v, 'uretim_emirleri_is_emri', { id: 14, uretim_emri_id: 1, sira: 4, op_no: 15, tur: 'ek', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false });
+      ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 1, durum: 'bitti' });
+      ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false },
+        { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, tur: 'ek', durum: 'tamam', fason_firmasiz: false, kontrol_disi: false });
+    },
+    yanan: {}, not: { K24: '1 iş hesaplanamadı' },
   },
 ];
