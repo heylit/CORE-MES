@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PlanMotoruIstegi } from './disari.ts';
 import { motorPlaniDenetle } from './motor-sinir.ts';
-import { adayNedeni, coz } from './plan-cozucusu.ts';
+import { coz } from './plan-cozucusu.ts';
 import { hazirlaVeCoz } from './plan-motoru.ts';
 
 // B-2482-32 (2696): sunucu çözücüsü yerleştiremediği işin nedenini motorun failNeden'inden yazar; 'aday' nedeninde (işi yapabilecek tezgâh
@@ -46,22 +46,21 @@ function kaynakKur(o: { adimlar?: unknown[]; makineler?: unknown[]; kisiler?: un
 const istek = (ek: Partial<PlanMotoruIstegi>): PlanMotoruIstegi => ({
   kip: 'yeni', simdi: new Date('2026-10-19T05:00:00Z'), kuyruklar: [], sabitler: [], calisanlar: [], taslakId: 1, ...ek,
 });
-const TORNA = { tur: 'istasyon', id: 10, ad: 'Torna' } as const;
 const neden = (kod: string, metin: string, hedef: unknown = null) => ({ kod, metin, hedef });
+const OLCULEMEDI = neden('bilinmiyor', 'Sunucu motoru yerleştiremedi; nedeni ölçülemedi.');
 
 // 2780: ileti tek ve somut nedendir (kod, tek cümle, düzeltilecek istasyon ya da tezgâh); motorun genel 'zaman' metni yazılmaz.
 describe('sunucu çözücüsünde yerleşmeme nedeni (2696, B-2482-32, 2780)', () => {
-  test('YN-02 aday: istasyonun aktif makinesi yoksa neden odur', async () => {
+  // Adımın kendi eksiğini (makine, kişi, süre) çözücü tahmin etmez; plan modülü ölçüp üstüne yazar (adimKendiNedeni).
+  test('YN-02 aday: istasyonun aktif makinesi yoksa iş yerleşmez, çözücü nedeni ölçemediğini yazar', async () => {
     const r = await coz(kaynakKur({ makineler: [{ ...MAKINE, aktif: false }] }), istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] }));
-    assert.deepEqual(r.yerlesmeyen, ['E-1|10']);
-    assert.deepEqual(r.nedenler['E-1|10'], neden('makine-yok', 'Torna istasyonunda aktif makine yok.', TORNA));
+    assert.deepEqual([r.yerlesmeyen, r.nedenler], [['E-1|10'], { 'E-1|10': OLCULEMEDI }]);
   });
-  test('YN-03 aday: insanlı istasyonda yetkin kişi vardiyasız ya da hiç yoksa ayrı neden; kişiye vardiya verilince yerleşir', async () => {
-    const yok = await coz(kaynakKur({ insanli: ['10'], kisiler: [KISI] }), istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] }));
-    assert.deepEqual(yok.yerlesmeyen, ['E-1|10']);
-    assert.deepEqual(yok.nedenler['E-1|10'], neden('kisi-vardiyasiz', 'Torna istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.', TORNA));
-    const yetkinsiz = await coz(kaynakKur({ insanli: ['10'], kisiler: [] }), istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] }));
-    assert.deepEqual(yetkinsiz.nedenler['E-1|10'], neden('yetkin-kisi-yok', 'Torna insanlı istasyonunda yetkin kişi tanımlı değil.', TORNA));
+  test('YN-03 aday: insanlı istasyonda yetkin kişi vardiyasız ya da hiç yoksa iş yerleşmez; kişiye vardiya verilince yerleşir', async () => {
+    for (const kisiler of [[KISI], []]) {
+      const yok = await coz(kaynakKur({ insanli: ['10'], kisiler }), istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] }));
+      assert.deepEqual([yok.yerlesmeyen, yok.nedenler], [['E-1|10'], { 'E-1|10': OLCULEMEDI }]);
+    }
     const var_ = await coz(kaynakKur({ insanli: ['10'], kisiler: [KISI], kisiVardiyasi: { 7: V } }), istek({}));
     assert.ok(!var_.yerlesmeyen.includes('E-1|10'), JSON.stringify(var_.nedenler));
   });
@@ -101,10 +100,10 @@ describe('sunucu çözücüsünde yerleşmeme nedeni (2696, B-2482-32, 2780)', (
     const r = await coz(k, istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] }));
     assert.deepEqual([r.vardiyasiz, r.nedenler], [['E-1|10'], {}]);
   });
-  test('YN-05 öncül: öncülü yerleşmeyen adım öncülü söyler, öncülün kendisi kendi nedenini', async () => {
+  test('YN-05 öncül: öncülü yerleşmeyen adım öncülü söyler, öncülün kendisi motorun nedenini', async () => {
     const r = await coz(kaynakKur({ adimlar: [adim(10, 30), adim(20, 15)], makineler: [{ ...MAKINE, aktif: false }] }),
       istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10', 'E-1|20'] }] }));
-    assert.deepEqual(r.nedenler, { 'E-1|10': neden('makine-yok', 'Torna istasyonunda aktif makine yok.', TORNA), 'E-1|20': neden('oncul', 'Önceki adım (E-1 OP 10) yerleşmedi.') });
+    assert.deepEqual(r.nedenler, { 'E-1|10': OLCULEMEDI, 'E-1|20': neden('oncul', 'Önceki adım (E-1 OP 10) yerleşmedi.') });
   });
 });
 
@@ -112,46 +111,5 @@ describe('motor nedeni şeması (Mimar N1)', () => {
   test('YN-09: tanınmayan neden kodu planı reddettirmez; yalnız o neden düşer', () => {
     const p = motorPlaniDenetle({ ops: {}, fail: ['S1.10', 'S1.20'], failNeden: { 'S1.10': { kod: 'yeni-kod' }, 'S1.20': { kod: 'oncul', oncul: 'S1.10' } } });
     assert.deepEqual(p.failNeden, { 'S1.10': undefined, 'S1.20': { kod: 'oncul', oncul: 'S1.10' } });
-  });
-});
-
-describe('aday nedeni (saf)', () => {
-  const SURE_BOS = neden('sure-bos', 'Adımın Torna istasyonundaki işlem süresi girilmemiş.', TORNA);
-  const MAKINESIZ = neden('makine-yok', 'Torna istasyonunda aktif makine yok.', TORNA);
-  const YETKINSIZ = neden('yetkin-kisi-yok', 'Torna insanlı istasyonunda yetkin kişi tanımlı değil.', TORNA);
-  const k = (o: Parameters<typeof kaynakKur>[0]) => kaynakKur(o).kaynak;
-  test('YN-01: adımın işlem süresi boş ve süreli alternatifi yoksa neden odur (makine ve kişi denetiminden önce)', () => {
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null)] }), 'E-1|10'), SURE_BOS);
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null)], makineler: [] }), 'E-1|10'), SURE_BOS);
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, '')] }), 'E-1|10'), SURE_BOS);
-  });
-  test('YN-08 (Mimar N2): süre kuralı motorunkiyle aynı; işlem ya da değişim dolu, çevrim boşsa süre nedeni değildir', () => {
-    const makinesiz = { makineler: [] };
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: 30 })], ...makinesiz }), 'E-1|10'), MAKINESIZ);
-    // 5185: istasyonda başka makine olsa da rotada seçili makine pasif ya da yoksa neden odur.
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: 30, machineId: 'yok' })] }), 'E-1|10'), neden('makine-yok', 'Rotada seçili makine pasif ya da Torna istasyonunda değil.', TORNA));
-    assert.deepEqual(adayNedeni(k({ adimlar: [adim(10, null, { proc: null, chg: 5 })], ...makinesiz }), 'E-1|10'), MAKINESIZ);
-    const { proc: _p, ...islemsiz } = adim(10, 30);
-    assert.deepEqual(adayNedeni(k({ adimlar: [islemsiz], ...makinesiz }), 'E-1|10'), MAKINESIZ, 'işlem alanı olmayan eski kayıtta çevrim');
-    const { proc: _q, ...islemsizBos } = adim(10, null);
-    assert.deepEqual(adayNedeni(k({ adimlar: [islemsizBos] }), 'E-1|10'), SURE_BOS);
-  });
-  test('YN-11: pasif istasyon kendi nedenidir (makine ve kişiden önce)', () => {
-    const d = kaynakKur({}).kaynak;
-    (d.durum as { stations: { aktif: boolean }[] }).stations[0]!.aktif = false;
-    assert.deepEqual(adayNedeni(d, 'E-1|10'), neden('istasyon-pasif', 'Torna istasyonu pasif.', TORNA));
-  });
-  test('YN-06: süresi olan alternatif istasyon varsa süre nedeni değildir; adım ya da emir bulunamazsa null', () => {
-    const alt = adim(10, null, { alts: ['11'], altTimes: { 11: { setup: 0, cycle: 5 } } });
-    assert.notDeepEqual(adayNedeni(k({ adimlar: [alt] }), 'E-1|10'), SURE_BOS);
-    assert.equal(adayNedeni(k({}), 'E-9|10'), null);
-    assert.equal(adayNedeni(k({}), 'E-1|99'), null);
-    assert.equal(adayNedeni(null, 'E-1|10'), null);
-  });
-  test('YN-07: aktif makinesi ve süresi olan istasyonda kaynakta neden yok (null; motor ölçüsüne kalır)', () => {
-    assert.equal(adayNedeni(k({}), 'E-1|10'), null);
-    assert.equal(adayNedeni(k({ insanli: ['10'], kisiler: [KISI], kisiVardiyasi: { 7: V } }), 'E-1|10'), null);
-    assert.deepEqual(adayNedeni(k({ insanli: ['10'], kisiler: [{ ...KISI, skills: ['12'] }], kisiVardiyasi: { 7: V } }), 'E-1|10'), YETKINSIZ);
-    assert.deepEqual(adayNedeni(k({ insanli: ['10'], kisiler: [{ ...KISI, active: false }], kisiVardiyasi: { 7: V } }), 'E-1|10'), YETKINSIZ);
   });
 });

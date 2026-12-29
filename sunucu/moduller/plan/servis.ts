@@ -5,7 +5,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type {
   DortSaatAyrintisi,
   CanliYerlesimCevabi, CanliyaAlCevabi, CanliyaAlmaGecmisiCevabi, CanliyaAlOnizlemesiCevabi, KaydirmaOnerisiCevabi, HizliDeneme, MotorFarki, MotorUyarilariCevabi, MotorYerlesimiCevabi, KuyrukYazCevabi, KuyrukYazGovdesi, OnizlemeCevabi, PlanAyari, PlanCanliOzeti, PlanCevabi, PlanKaynagi, BedelAyari, BedelAyariGovdesi, PlanSurumCevabi, SenaryolarCevabi, SiparisCarpaniCevabi, TaslakGirdisi,
-  EkMesaiGovdesi, GeriGonderGovdesi, MotorKuraliGovdesi, OnayaGonderGovdesi, PlanEkMesai, PlanOnayKomutu, PlanlanabilirlikCevabi, RotaPlanlanabilirlikCevabi,
+  EkMesaiGovdesi, GeriGonderGovdesi, MotorKuraliGovdesi, OnayaGonderGovdesi, PlanEkMesai, PlanOnayKomutu, AdimNedenleriCevabi, PlanlanabilirlikCevabi, RotaPlanlanabilirlikCevabi,
 } from '#paylasilan/sozlesme/plan.ts';
 import { CANLI_DEGISTI, DORT_SAAT_RED_NEDENI, KAPALI_SAAT, PLAN_ONAY_KOMUTLARI, SONRADAN_BASLAYAN, type CanliDegistiAyrintisi, type KapaliSaatAyrintisi, type KapaliSaatIsi, type KilitCakismasiAyrintisi, type SonradanBaslayanAyrintisi } from '#paylasilan/sozlesme/plan.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/zaman.ts';
@@ -20,8 +20,9 @@ import { cikmaKarari, cikmayanUyarilari, type CikanIs, type Cikmayan } from './c
 import type { AcikEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
-  emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, ROTADA_YOK, sureBos, surenOncul, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
-  type KontrolOlcusu, type KontrolYuvasi, type PlanlanamamaHedefi, type SurenEksigi, type YerlesmemeNedeni,
+  adimKendiNedeni, emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, isMerkeziKapali, istasyonKisiVardiyasiz, istasyonPasif, istasyonYok, kaynakPasif, kisiMerkezdeKapali, kisiVardiyasiz, kontrolleriKur, makineYok, tezgahTakvimsiz,
+  EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, ROTADA_YOK, sureBos, surenOncul, YETKI_DISI, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
+  type KontrolOlcusu, type KontrolYuvasi, type NedenKaynagi, type NedenSecenegi, type PlanlanamamaHedefi, type SurenEksigi, type YerlesmemeNedeni,
 } from './planlanamama-kurallar.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { numuneAdetleri, type NumuneAdedi } from '../kalite-merkezi/disari.ts';
@@ -79,7 +80,7 @@ const BENZETIM_SAHIBI: Record<string, string> = {
 // verim: makinenin istasyonunun plan ayarı (1 = %100); süre verime bölünür. Kişide 1.
 interface KaynakBilgisi extends PlanKaynagi { isMerkeziId: number | null; verim: number }
 // Taslak emir (ayar "taslak emirleri de planla") planda planlı iş gibi yerleşir; uyarıyla ayrılır.
-type Is = Omit<PlanIsEmri, 'durum'> & { durum: 'planli' | 'basladi' | 'bitti' | 'iptal'; taslakEmir: boolean; urunKodu: string; urunAdi: string; rotaKaynaklari: Kaynak[]; sureDk: number | null; ayarDk: number | null; devirDk: number | null; devirAyarDk: number | null; devirSonDk: number | null; motorOnculleri?: MotorOnculu[]; numune?: PlanNumunesi };
+type Is = Omit<PlanIsEmri, 'durum'> & { durum: 'planli' | 'basladi' | 'bitti' | 'iptal'; taslakEmir: boolean; urunKodu: string; urunAdi: string; rotaKaynaklari: Kaynak[]; rotaYerleri: { kaynak: RotaKaynagi; sureVar: boolean }[]; sureDk: number | null; ayarDk: number | null; devirDk: number | null; devirAyarDk: number | null; devirSonDk: number | null; motorOnculleri?: MotorOnculu[]; numune?: PlanNumunesi };
 interface Baglam {
   simdi: number;
   // Okunduğu an, simdi'ye göre dakika. Canlı yazımda simdi planın kurulduğu ana çekilir (yazimAni); süren işin ileriye sıralanıp
@@ -127,6 +128,7 @@ interface Baglam {
   // istasyonun operatör ihtiyacı (satırı yoksa 1).
   merkezler: Map<number, { kod: string; ad: string; kisiler: { kisiId: number; pay: number }[] }>;
   operator: Map<number, number>;
+  nedenOlcusu: NedenOlcusu;
   // S3: bugün geçerli istasyon yetkinlikleri (kişi -> istasyonlar; yetkinliği tanımlanmamış kişi haritada yoktur) ve makine yetkinlikleri.
   yetkinlik: YetkinlikVerisi;
   // 3612: kişi -> bugünkü istasyonu (en büyük yüzdeli atama); atamasız kişi haritada yoktur.
@@ -149,6 +151,13 @@ interface Baglam {
   kapali: ReadonlySet<string>;
   // 4371 madde 2: iki satırlı teslim takvimi partilere dağıtılmamış emir (üretim emri kimliği) -> ilk teslim satırı.
   takvimIsaretleri: ReadonlyMap<number, { ilkTermin: string; ilkAdet: number }>;
+}
+// 5525: adımın kendi nedeninin ölçüsü. duzenler: bugünkü ve ileri vardiya düzenleri; iş merkezinin haftasında kullanımdaki vardiyaları ve
+// kişinin vardiyası.
+interface NedenOlcusu {
+  istasyonlar: ReadonlyMap<number, { ad: string; isMerkeziId: number; aktif: boolean; insanli: boolean }>;
+  merkezler: ReadonlyMap<number, string>;
+  duzenler: readonly { merkez: ReadonlyMap<number, ReadonlySet<number>>; kisi: ReadonlyMap<number, number> }[];
 }
 // İstasyonun planda açıldığı kaynaklar: aktif makineleri, makinesi yoksa kişileri (1888 b).
 type IstasyonMakineleri = Map<number, Kaynak[]>;
@@ -220,7 +229,22 @@ async function vardiyaOku(db: Db, simdi: number, kaynaklar: Map<string, KaynakBi
   const merkezler = new Map((await isMerkezleri(db, { pasiflerDahil: true })).filter((m) => merkezIdleri.includes(m.id))
     .map((m) => [m.id, { kod: m.kod, ad: m.ad, kisiler: [...(kisiler.get(m.id) ?? new Map())].map(([kisiId, sent]) => ({ kisiId, pay: sent / 10000 })) }]));
   const operator = new Map((await planAyarlari(db)).map((a) => [a.istasyonId, Number(a.operatorIhtiyaci)]));
-  return { takvimler, takvimsizKapali, merkezler, operator };
+  return { takvimler, takvimsizKapali, merkezler, operator, nedenOlcusu: await nedenOlcusuOku(db) };
+}
+async function nedenOlcusuOku(db: Db): Promise<NedenOlcusu> {
+  const liste = await istasyonListesi(db, { pasiflerDahil: true });
+  const kapasite = await kapasiteKaynaklari(db, liste.map((i) => i.id));
+  const { bugunku, ileri } = await planDuzenleri(db);
+  return {
+    istasyonlar: new Map(liste.map((i) => [i.id, { ad: i.ad, isMerkeziId: i.isMerkeziId, aktif: i.aktif, insanli: kapasite.get(i.id) === 'insan' }])),
+    merkezler: new Map((await isMerkezleri(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad])),
+    duzenler: [bugunku, ...ileri].map((d) => {
+      const acik = new Set(d.vardiyalar.filter((v) => v.aktif).map((v) => v.id));
+      const merkez = new Map<number, Set<number>>();
+      for (const m of d.matris) if (acik.has(m.vardiyaId)) merkez.set(m.isMerkeziId, (merkez.get(m.isMerkeziId) ?? new Set()).add(m.vardiyaId));
+      return { merkez, kisi: new Map(d.kisiVardiyalari.map((x) => [x.kisiId, x.vardiyaId])) };
+    }),
+  };
 }
 const takvimleriOku = (db: Db, simdi: number, istekler: readonly TakvimKaynagi[], yalnizDuzen = false) => {
   const baslangic = tesisGunu(simdi);
@@ -362,6 +386,7 @@ async function isKur(
   return {
     ...i, durum, taslakEmir: i.durum === 'taslak', urunKodu: urunler.get(i.malzemeNo)!.kod, urunAdi: urunler.get(i.malzemeNo)!.ad,
     rotaKaynaklari: adim ? await planKaynaklari(db, [...(adimKaynagi ? [adimKaynagi] : []), ...adim.adaylar.map((x) => x.kaynak)], istasyonMakineleri) : [],
+    rotaYerleri: adim ? [...(adimKaynagi ? [{ kaynak: adimKaynagi, sureVar: !adim.fason && adim.birimSureDk !== null }] : []), ...adim.adaylar.map((x) => ({ kaynak: x.kaynak, sureVar: x.birimSureDk !== null }))] : [],
     sureDk: isSuresi(ayar, birim, numuneliAdet(i.adimAdedi ?? i.adet, numune), i.cevrimdeParca), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
     ...(numune === undefined ? {} : { numune }),
   };
@@ -649,7 +674,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     finansmanOraniGun: await bir('finansman', () => planFinansmanOrani(db, tesisGunu(simdi))), kurlar: await bir('kurlar', () => planKurlari(db, tesisGunu(simdi))),
     yetkinlik: await bir('yetkinlik', () => yetkinlikOku(db)),
     kisiIstasyonu: await bir('kisi-istasyonu', async () => new Map((await istasyonKisileri(db)).map((x) => [x.kisiId, x.istasyonId]))), yersiz: await s.yersizBolmeler(db, hedef), istasyonMakineleri,
-    ...yalnizIsler ? { takvimler: new Map(), takvimsizKapali: new Map(), merkezler: new Map(), operator: new Map() }
+    ...yalnizIsler ? { takvimler: new Map(), takvimsizKapali: new Map(), merkezler: new Map(), operator: new Map(), nedenOlcusu: { istasyonlar: new Map(), merkezler: new Map(), duzenler: [] } }
       : await ekMesaiTakvimde(db, hedef, simdi, await bir('vardiya', () => vardiyaOku(db, simdi, okunanKaynaklar))),
     izinli: kullanici ? await bir('izinli', () => kisininIzinliIsMerkezleri(db, kullanici.id)) : [],
     fiyatGorur: kullanici !== null && islemVarMi(kullanici, 'siparisler.fiyat-oku'), katkilar: new Map(), gercek: gerceklesenler(simdi, acik, oranlar), fiili: fiiliKaynaklar(acik),
@@ -1098,14 +1123,65 @@ const ROTA_OKUNAMADI = 'emrin açıldığı rota revizyonu okunamadı; plan ür�
 const CALISIYOR_YERSIZ = 'Sahada çalışıyor; plana girmeden başladı, yayın çalışan işe yer yazmaz.';
 const KISIYE_EK = 'Kişiye verilen ek adım yayınla yerleşmez; makine seçin ya da planda elle yerleştirin.';
 const HENUZ_YAZILMADI = 'Bu plana henüz yazılmadı; planı güncelleyip canlıya alın.';
+// 5525: kendi nedeni yalnız planlanacak, bölünmemiş rota adımında ölçülür; ek adım, süren ve bölünmüş iş kendi cümlesini taşır.
+const nedenKapsaminda = (b: Baglam, i: Is): boolean => planMotoru !== null && i.durum === 'planli' && rotaAdimi(i) && !b.yersiz.has(i.id);
+function kendiNedeni(b: Baglam, i: Is): YerlesmemeNedeni | null {
+  if (!nedenKapsaminda(b, i)) return null;
+  if (hedefsizMi(i)) return hedefYok(i.hedefiSifirlayanOp);
+  if (b.bekleyenEmirler.has(i.uretimEmriId)) return EMIR_BEKLEMEDE;
+  return rotasindaYok(b, i) ? ROTADA_YOK : adimKendiNedeni(nedenSecenekleri(b, i));
+}
+function nedenSecenekleri(b: Baglam, i: Is): NedenSecenegi[] {
+  const o = b.nedenOlcusu;
+  const merkezGorunur = (id: number) => b.izinli.length === 0 || b.izinli.includes(id);
+  const secenek = (yer: RotaKaynagi | null, istasyonId: number | null, sureVar: boolean): NedenSecenegi => {
+    const ist = istasyonId === null ? undefined : o.istasyonlar.get(istasyonId);
+    const istasyon = ist === undefined ? null : hedef('istasyon', istasyonId, ist.ad);
+    const olc = (k: Kaynak): NedenKaynagi[] => {
+      const v = b.kaynaklar.get(kaynakAnahtari(k)), h = hedef(k.tur, k.id, v?.ad);
+      const vardiyasi = (d: NedenOlcusu['duzenler'][number]) => d.kisi.get(k.id);
+      return h === null ? [] : [{
+        hedef: h, aktif: v?.aktif === true, gorunur: izinliMi(b, v ?? null), takvimVar: (b.takvimler.get(kaynakAnahtari(k)) ?? null) !== null,
+        vardiyali: k.tur === 'kisi' && o.duzenler.some((d) => vardiyasi(d) !== undefined),
+        merkezdeAcik: k.tur === 'kisi' && ist !== undefined && o.duzenler.some((d) => { const x = vardiyasi(d); return x !== undefined && d.merkez.get(ist.isMerkeziId)?.has(x) === true; }),
+      }];
+    };
+    const merkezHedefi = ist === undefined ? null : hedef('is-merkezi', ist.isMerkeziId, o.merkezler.get(ist.isMerkeziId));
+    return {
+      istasyon, istasyonAktif: yer?.tur === 'kisi' || ist?.aktif === true, insanli: ist?.insanli === true, sureVar, gorunur: ist === undefined || merkezGorunur(ist.isMerkeziId),
+      merkez: merkezHedefi === null ? null : { hedef: merkezHedefi, acik: o.duzenler.some((d) => (d.merkez.get(merkezHedefi.id)?.size ?? 0) > 0) },
+      secili: yer === null || yer.tur === 'istasyon' ? null : olc({ tur: yer.tur, id: yer.id })[0] ?? null,
+      kaynaklar: istasyonId === null ? [] : (b.istasyonMakineleri.get(istasyonId) ?? []).flatMap(olc),
+    };
+  };
+  const yeri = (k: RotaKaynagi): number | null => (k.tur === 'istasyon' ? k.id : b.kaynaklar.get(`${k.tur}:${String(k.id)}`)?.istasyon?.id ?? null);
+  const [rotaAna, ...alternatifler] = i.rotaYerleri;
+  // Emrin yeri ve süresi önce gelir; süresi boşsa motor rotanınkini okur.
+  const sureVar = i.sureDk !== null || rotaAna?.sureVar === true;
+  const emirYeri: RotaKaynagi | null = i.kaynak ?? (i.istasyonId == null ? rotaAna?.kaynak ?? null : { tur: 'istasyon', id: i.istasyonId });
+  const ana = secenek(emirYeri, i.istasyonId ?? (emirYeri === null ? null : yeri(emirYeri)), sureVar);
+  const rotadaki = rotaAna !== undefined && (rotaAna.kaynak.tur !== emirYeri?.tur || rotaAna.kaynak.id !== emirYeri.id) ? [secenek(rotaAna.kaynak, yeri(rotaAna.kaynak), sureVar)] : [];
+  return [ana, ...rotadaki, ...alternatifler.map((x) => secenek(x.kaynak, yeri(x.kaynak), x.sureVar))];
+}
+// Neden cevaba yalnız buradan çıkar: adımın kendi nedeni motorunkinin yerine geçer; adı geçen kaynaklardan biri kullanıcıya kapalıysa ad yazılmaz.
+function hedefGorunur(b: Baglam, h: PlanlanamamaHedefi): boolean {
+  if (b.izinli.length === 0) return true;
+  const merkez = h.tur === 'is-merkezi' ? h.id : h.tur === 'istasyon' ? b.nedenOlcusu.istasyonlar.get(h.id)?.isMerkeziId : b.kaynaklar.get(kaynakAnahtari({ tur: h.tur, id: h.id }))?.isMerkeziId;
+  return merkez != null && b.izinli.includes(merkez);
+}
+const gorunurNeden = (b: Baglam, n: YerlesmemeNedeni): YerlesmemeNedeni => ([...(n.hedef === null ? [] : [n.hedef]), ...n.anilan ?? []].every((h) => hedefGorunur(b, h)) ? n : YETKI_DISI);
+const yazilacakNeden = (b: Baglam, isId: number, n: YerlesmemeNedeni): YerlesmemeNedeni => {
+  const i = b.isler.get(isId);
+  return gorunurNeden(b, (i === undefined ? null : kendiNedeni(b, i)) ?? n);
+};
 // 981 a-1: sunucu motoru kayıtlıyken öncülü yerleşmeyen adım da yerleşmez (bekler). Sıra: kaynağı kullanımda değil, emrin
 // rotasında yok, önceki adımı yerleşmedi.
 function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): YerlesmemeNedeni {
   if (planMotoru === null) return yerlesmeme('bilinmiyor', 'Yerleştirilmedi.');
   const k = i.kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(i.kaynak));
   if (k !== undefined && !k.aktif) {
-    return k.tur === 'makine' ? yerlesmeme('makine-pasif', `${k.ad} makinesi kullanımda değil.`, hedef('makine', k.id, k.ad))
-      : yerlesmeme('kisi-pasif', `${k.ad} kullanımda değil.`, hedef('kisi', k.id, k.ad));
+    const h = hedef(k.tur, k.id, k.ad);
+    return h === null ? NEDEN_OLCULEMEDI : kaynakPasif(h);
   }
   if (rotasindaYok(b, i)) return ROTADA_YOK;
   // Süresi ya da kaynağı boş süren öncülün planda yazılı yeri varsa ardıl o yere göre dizilir, beklemez.
@@ -1118,6 +1194,17 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
   if ((partiBaglariOf(b).get(i.id) ?? []).some((o) => { const x = b.isler.get(o); return x !== undefined && planlanacak(x) && !yerlesmis.has(o); })) return BAGLI_PARTI;
   if (b.bekleyenEmirler.has(i.uretimEmriId)) return EMIR_BEKLEMEDE;
   return yerlesmeme('bilinmiyor', i.durum === 'basladi' ? CALISIYOR_YERSIZ : (i.tur ?? 'rota') !== 'rota' && i.kaynak?.tur === 'kisi' ? KISIYE_EK : HENUZ_YAZILMADI);
+}
+// Planda yeri olmayan işin, kendi nedeni ölçülmediğinde ya da olmadığında yazılan nedeni.
+function yersizNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): YerlesmemeNedeni {
+  if (hedefsizMi(i)) return hedefYok(i.hedefiSifirlayanOp);
+  const ek = ekAdimNedeni(i);
+  if (ek !== null) return ek;
+  if (i.sureDk === null) return yerlesmeme('sure-bos', 'Süre bilinmiyor.');
+  if (i.kaynak === null && i.rotaKaynaklari.length === 0) return yerlesmeme('istasyon-yok', 'Makine ya da kişi atanmamış.');
+  if (b.yersiz.has(i.id)) return yerlesmeme('bolunmus', 'Bölünmüş; parçalar yerleşmedi, bölme duruyor.');
+  if (vardiyasizTezgahta(b, i)) return i.kaynak?.tur === 'kisi' ? yerlesmeme('kisi-vardiyasiz', KISI_VARDIYASIZ) : yerlesmeme('takvim-yok', VARDIYASIZ);
+  return yerlesmemeNedeni(b, i, yerlesmis);
 }
 // 686 a: rotada olmayan ek adım (rework, tamir, ek) emrin kendi adımıdır; motor onu rotadan tanımaz, süresi ve emrin içindeki komşuları
 // istekle gider. Hazırlık süresi isteğe bağlıdır, boşsa 0'dır (isSuresi). Birim süresi boş ya da metni okunamayan adım gönderilmez: motor
@@ -1401,10 +1488,10 @@ const motorunAdimi = (b: Baglam, i: Is): boolean => rotaAdimi(i) && !rotasindaYo
 const planlanacak = (i: Is) => i.durum === 'planli' || i.durum === 'basladi';
 // 1034: hatalı parçanın kolundaki kalite kararı adımı ve planlamanın doldurmadığı rework adımı süresiz ve kaynaksızdır; plan onları dizmez.
 // B-2482-11: öteki kaynaksız ek adımın tek nedeni EK_ADAYSIZ'dır; aday tezgâhı motor önerisi kurar (ekAdimAdaylari).
-function ekAdimNedeni(i: Is): string | null {
+function ekAdimNedeni(i: Is): YerlesmemeNedeni | null {
   if (i.kaynak !== null || i.rotaKaynaklari.length > 0 || (i.tur ?? 'rota') === 'rota') return null;
-  if (i.tur === 'ek' && i.sureDk === null) return 'Süresiz ve kaynaksız ek adım plana girmez (hatalı parçada kalite kararı; karar verilince kapanır).';
-  return EK_ADAYSIZ.metin;
+  if (i.tur === 'ek' && i.sureDk === null) return yerlesmeme('ek-adaysiz', 'Süresiz ve kaynaksız ek adım plana girmez (hatalı parçada kalite kararı; karar verilince kapanır).');
+  return EK_ADAYSIZ;
 }
 
 // 6c: emrin satırı ve çarpanı, öncelik bedeliyle aynı kaynaktan (196 a, 195 a). Katkı payı bilinmeyen satırda kâr riski işlemez.
@@ -1508,10 +1595,7 @@ function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
     ...(bolunmus(y) ? { parcalar: y.parcalar!.map(parcaIso) } : {}),
   }));
   const yerlesmemis = [...b.isler.values()].filter((i) => !yerlesmis.has(i.id) && planlanacak(i)).map((i) => ({
-    ...isOzeti(i), kaynak: i.kaynak,
-    neden: (hedefsizMi(i) ? hedefYok(i.hedefiSifirlayanOp).metin : null) ?? ekAdimNedeni(i) ?? (i.sureDk === null ? 'Süre bilinmiyor.' : null) ?? (i.kaynak === null && i.rotaKaynaklari.length === 0 ? 'Makine ya da kişi atanmamış.'
-      : b.yersiz.has(i.id) ? 'Bölünmüş; parçalar yerleşmedi, bölme duruyor.' : vardiyasizTezgahta(b, i) ? (i.kaynak?.tur === 'kisi' ? KISI_VARDIYASIZ : VARDIYASIZ)
-      : yerlesmemeNedeni(b, i, yerlesmis).metin),
+    ...isOzeti(i), kaynak: i.kaynak, ...nedenAlanlari(yazilacakNeden(b, i.id, yersizNedeni(b, i, yerlesmis))),
     ...(b.yersiz.has(i.id) ? { bolme: b.yersiz.get(i.id)! } : {}),
   }));
   // Emir satırları (zaman çizelgesi): ilk işin başlangıcı, son işin bitişi, teslime kalan tampon; yerleşmemiş işi olan emir engellidir.
@@ -2553,7 +2637,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         motorFarki = m.fark;
         const motorYerleri = new Map([...m.yer].map(([isId, y]) => [isId, { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis), kaynak: { tur: 'makine' as const, id: m.makine.get(isId)! } }]));
         itilen.push(...makineItilenleri(motorYerleri, (x) => motorYerleri.get(x) ?? yazilmayanYer(x)));
-        yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(x.neden) }; });
+        yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(yazilacakNeden(b, x.isId, x.neden)) }; });
         const bekleyen = m.malzemeBekleyen > 0 ? `; ${m.malzemeBekleyen} iş malzemesi ufukta karşılanmadığı için yerleşmedi` : '';
         const yersiz = m.yerlesmeyen.length > 0 ? `; ${m.yerlesmeyen.length} iş yerleşmedi` : '';
         return kayit(`Reçete ve Rota kuyrukları sunucu motoruyla yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş${bekleyen}${yersiz})`, idler);
@@ -2783,7 +2867,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             await yerYaz(db, b, id, { ...onceki, baslangic: y.baslangic, bitis: y.bitis });
           }
           motorFarki = m.fark;
-          yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(x.neden) }; });
+          yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(yazilacakNeden(b, x.isId, x.neden)) }; });
           for (const q of motorKuyrugu) {
             for (const { isId } of q.isler) {
               const y = m.yer.get(isId);
@@ -2946,32 +3030,6 @@ const BOLUNMUS_IS = yerlesmeme('bolunmus', 'Bölünmüş iş motorla dizilmez; p
 const ELLE_SIRALI_IS = yerlesmeme('elle-sirali', 'Elle sıralı iş motorla dizilmez; planda elle yerleştirin.');
 const MALZEME_BEKLER = yerlesmeme('malzeme', 'Malzemesi planlama ufkunda karşılanmıyor.');
 const EK_ADAYSIZ = yerlesmeme('ek-adaysiz', 'Ek adımın operasyonuna bağlı tezgâh yok ya da süresi yok; kaynak seçin.');
-const YETKI_DISI = yerlesmeme('yetki-disi', 'Adımın kaynakları görebildiğiniz kaynaklar dışında.');
-// 2780: kaynağı ve adayı olmayan işin tek nedeni. Sıra: istasyonu yok; seçili kaynak pasif; adayların hepsi pasif; aday var ama hiçbiri
-// görebildiği kaynak değil (izinliMi); istasyonda hiç kaynak yok (insanlıda yetkin kişi, makinelide makine). Ölçülemezse bilinmiyor.
-function adaysizNedeni(b: Baglam, i: Is, istasyonAdi: ReadonlyMap<number, string>): YerlesmemeNedeni {
-  const bilgi = (k: Kaynak) => b.kaynaklar.get(kaynakAnahtari(k));
-  const ist = i.istasyonId == null ? null : hedef('istasyon', i.istasyonId, istasyonAdi.get(i.istasyonId) ?? null);
-  const secili = i.kaynak === null ? undefined : bilgi(i.kaynak);
-  if (secili !== undefined && !secili.aktif) {
-    return secili.tur === 'makine' ? yerlesmeme('makine-pasif', `${secili.ad} makinesi kullanımda değil.`, hedef('makine', secili.id, secili.ad))
-      : yerlesmeme('kisi-pasif', `${secili.ad} kullanımda değil.`, hedef('kisi', secili.id, secili.ad));
-  }
-  const adaylar = i.rotaKaynaklari.map((k) => ({ k, v: bilgi(k) }));
-  if (i.kaynak === null && adaylar.length === 0) {
-    if (ist === null) return yerlesmeme('istasyon-yok', 'Adıma istasyon ya da kaynak atanmamış.');
-    return (b.istasyonMakineleri.get(ist.id) ?? []).some((k) => k.tur === 'kisi') || adaylar.some((a) => a.k.tur === 'kisi') ? yetkinKisiYok(ist) : makineYok(ist);
-  }
-  const aktif = adaylar.filter((a) => a.v?.aktif === true);
-  if (aktif.length === 0) {
-    const kisili = adaylar.some((a) => a.k.tur === 'kisi');
-    if (ist !== null) return kisili ? yetkinKisiYok(ist) : makineYok(ist);
-    const tek = adaylar.length === 1 ? adaylar[0]!.v : undefined;
-    return tek === undefined ? NEDEN_OLCULEMEDI : yerlesmeme(tek.tur === 'makine' ? 'makine-pasif' : 'kisi-pasif', `${tek.ad} kullanımda değil.`, hedef(tek.tur, tek.id, tek.ad));
-  }
-  if (!aktif.some((a) => izinliMi(b, a.v ?? null))) return YETKI_DISI;
-  return NEDEN_OLCULEMEDI;
-}
 const kaynakHedefi = (b: Baglam, k: Kaynak): PlanlanamamaHedefi | null => {
   const v = b.kaynaklar.get(kaynakAnahtari(k));
   return hedef(k.tur, k.id, v?.ad ?? null);
@@ -2996,10 +3054,7 @@ async function ekAdimAdaylari(db: Db, b: Baglam, idler: readonly number[]): Prom
   return sonuc;
 }
 // 4931: bugün ya da ileri bir dönemde vardiyası olan kişiler; vardiyası sonra başlayan kişiye de o günden sonra iş verilebilir.
-async function vardiyasiOlanKisiler(db: Db): Promise<Set<number>> {
-  const { bugunku, ileri } = await planDuzenleri(db);
-  return new Set([bugunku, ...ileri].flatMap((d) => d.kisiVardiyalari.map((x) => x.kisiId)));
-}
+const vardiyasiOlanKisiler = (b: Baglam): Set<number> => new Set(b.nedenOlcusu.duzenler.flatMap((d) => [...d.kisi.keys()]));
 async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[], korunanYerler: readonly PlanYeri[] = []) {
   const { sabitler, isler, bekleyenYersiz } = motorGirdisi(b, satirlar, new Set(korunanYerler.map((p) => p.isEmriId)));
   const yerli = new Map(satirlar.map((y) => [y.isEmriId, y]));
@@ -3010,12 +3065,12 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
   const kisiAdaylari = new Map<number, number[]>();
   // 1959 a (1969): vardiyalı kişi, kişi vardiyası tanımlı olandır (planlama atölyesiyle aynı tanım, girdi.betik). Takvim ölçütü olamaz:
   // kişinin takvimi ataması yoksa iş merkezine bağlanamaz ve boş döner, yalnız yetkinliği olan kişi (1954 a) hep vardiyasız görünürdü.
-  const vardiyasiOlan = await vardiyasiOlanKisiler(db);
+  const vardiyasiOlan = vardiyasiOlanKisiler(b);
   const ekAdaylari = await ekAdimAdaylari(db, b, isler.filter((i) => !yerli.has(i.id) && !i.parcalar?.length && i.elleSira == null).map((i) => i.id));
   const ekAdayli = new Map<number, number[]>();
   // B-2482-33: 2685 öncesi kayıtta insanlı istasyonun makinesi adımda seçili kalabilir; motor o makineye istasyonun vardiyalı yetkin
   // kişisini ister. Kişi yoksa iş motora gitmez, istasyon adımının iletisiyle yerleşmez.
-  const insanli = new Set([...await kapasiteKaynaklari(db, [...b.istasyonMakineleri.keys()])].filter(([, k]) => k === 'insan').map(([id]) => id));
+  const insanli = new Set([...b.nedenOlcusu.istasyonlar].filter(([, x]) => x.insanli).map(([id]) => id));
   const insanliMakineNedeni = (makineId: number): YerlesmemeNedeni | null => {
     const m = b.kaynaklar.get(kaynakAnahtari({ tur: 'makine', id: makineId }));
     const ist = m?.istasyon;
@@ -3025,9 +3080,6 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     const istasyon = hedef('istasyon', ist.id, ist.ad);
     return istasyon === null ? NEDEN_OLCULEMEDI : insanliMakine(m?.ad ?? `#${String(makineId)}`, istasyon, yetkin.length > 0);
   };
-  // Yerleşmeyen işin nedeni istasyon adını taşır; makinesi olmayan istasyonun adı kaynak listesinde yoktur, bir kez okunur.
-  const istasyonIdleri = [...new Set(isler.flatMap((i) => { const x = b.isler.get(i.id)?.istasyonId; return x == null ? [] : [x]; }))];
-  const istasyonAdi = istasyonIdleri.length === 0 ? new Map<number, string>() : await istasyonAdlari(db, istasyonIdleri);
   for (const i of isler) {
     const y = yerli.get(i.id);
     const makinesi = (k: Kaynak | null | undefined) => (k?.tur === 'makine' && (i.adaylar.length === 0 || i.adaylar.some((a) => ayniKaynak(a, k))) ? k.id : null);
@@ -3049,10 +3101,8 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     if (i.parcalar?.length || i.elleSira != null || (makineId === null && kisiId === null)) {
       if (y) { const { isEmriId, kaynak, baslangic, bitis, parcalar } = yerOf(b, y); yerinde.push({ isEmriId, kaynak, baslangic, bitis, ...(parcalar ? { parcalar } : {}) }); } else {
         const is = b.isler.get(i.id)!;
-        const ist = is.istasyonId == null ? null : hedef('istasyon', is.istasyonId, istasyonAdi.get(is.istasyonId) ?? null);
-        const neden = i.parcalar?.length ? BOLUNMUS_IS : i.elleSira != null ? ELLE_SIRALI_IS
-          : istasyonIsi && adayKisiler.length > 0 ? (ist === null ? yerlesmeme('kisi-vardiyasiz', 'Yetkin kişilerin hiçbirinin vardiyası seçilmemiş.') : istasyonKisiVardiyasiz(ist))
-          : adaysizNedeni(b, is, istasyonAdi);
+        // Aday yalnız görünmeyen kaynaktaysa ya da kısıtlı kullanıcıya hiç kaynak kalmadıysa motor işi görmez.
+        const neden = i.parcalar?.length ? BOLUNMUS_IS : i.elleSira != null ? ELLE_SIRALI_IS : kendiNedeni(b, is) ?? (b.izinli.length > 0 ? YETKI_DISI : NEDEN_OLCULEMEDI);
         yerlesmeyen.push({ isEmriId: i.id, neden });
       }
       continue;
@@ -3085,12 +3135,12 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
     const kisiId = kuyrukKisisi.get(id);
     const k = kisiId === undefined ? b.isler.get(id)?.kaynak : { tur: 'kisi' as const, id: kisiId };
     const takvimsiz = (k?.tur === 'makine' || k?.tur === 'kisi') && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
-    const takvimNedeni = () => (k?.tur === 'kisi' ? yerlesmeme('kisi-vardiyasiz', (kaynakHedefi(b, k) === null ? 'Kişinin vardiyası seçilmemiş.' : `${kaynakHedefi(b, k)!.ad} için vardiya seçilmemiş.`), kaynakHedefi(b, k))
-      : k ? yerlesmeme('takvim-yok', (kaynakHedefi(b, k) === null ? 'Tezgâhın vardiyası tanımsız.' : `${kaynakHedefi(b, k)!.ad} tezgâhının vardiyası tanımsız.`), kaynakHedefi(b, k)) : NEDEN_OLCULEMEDI);
+    const h = k ? kaynakHedefi(b, k) : null;
+    const takvimNedeni = () => (h === null ? NEDEN_OLCULEMEDI : h.tur === 'kisi' ? kisiVardiyasiz(h) : tezgahTakvimsiz([h]));
     yerlesmeyen.push({ isEmriId: id, neden: nedeni.get(id) ?? (takvimsiz ? takvimNedeni() : MALZEME_BEKLER) });
   }
   const yeniden = [...kuyrukKisisi.keys(), ...[...kuyruk.values()].flatMap((l) => l.map((x) => x.isId)), ...ekAdayli.keys()];
-  return { sabitler, yerinde, yerlesimler, yerlesmeyen, yeniden, motorParcaAdetleri };
+  return { sabitler, yerinde, yerlesimler, yerlesmeyen: yerlesmeyen.map((x) => ({ ...x, neden: yazilacakNeden(b, x.isEmriId, x.neden) })), yeniden, motorParcaAdetleri };
 }
 
 // 248 a: korunan işin önüne iş konmaz. Motor sabit işin önündeki boşluğu doldurduğu için makine şimdiden korunan işlerin başına dek
@@ -3335,6 +3385,21 @@ async function planlanabilirlikKur(db: Db, k: Kullanici): Promise<Planlanabilirl
   };
 }
 
+// GET /plan/adim-nedenleri: motor koşmadan, adımların kendi eksiği.
+export function adimNedenleri(db: Db, k: Kullanici): Promise<AdimNedenleriCevabi> {
+  return okumaBellegiyle(db, async () => {
+    const b = await baglamKur(db, k, null);
+    return {
+      adimlar: [...b.isler.values()].flatMap((i) => {
+        const neden = kendiNedeni(b, i);
+        if (neden === null) return [];
+        const kisi = i.kaynak?.tur === 'kisi' || (i.kaynak === null && i.istasyonId != null && b.nedenOlcusu.istasyonlar.get(i.istasyonId)?.insanli === true);
+        return [{ uretimEmriId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, kaynakTuru: kisi ? 'kisi' as const : 'makine' as const, ...nedenAlanlari(gorunurNeden(b, neden)) }];
+      }),
+    };
+  });
+}
+
 // GET /plan/planlanabilirlik/rotalar: yürürlükteki rotası olan ürünlerin bütün adımları, emre bağlı kontroller olmadan. Ölçü planın
 // kaynak okumasındandır (aktif istasyon ve makine, insanlı istasyonun yetkin kişileri, tezgâh takvimi, kişi vardiyası). Fason adım
 // kaynak ve vardiya ölçüsü almaz.
@@ -3346,8 +3411,8 @@ async function rotaPlanlanabilirligiKur(db: Db, k: Kullanici): Promise<RotaPlanl
   const revizyonlar = (await durumRevizyonlari(db)).filter((r) => r.durum === 'yururlukte');
   const urunler = await malzemeOzetleri(db, revizyonlar.map((r) => r.malzemeId));
   const aktifIst = new Set((await aktifIstasyonlar(db)).map((i) => i.id));
-  const insanli = new Set([...await kapasiteKaynaklari(db, [...b.istasyonMakineleri.keys()])].filter(([, x]) => x === 'insan').map(([id]) => id));
-  const vardiyasiOlan = await vardiyasiOlanKisiler(db);
+  const insanli = new Set([...b.nedenOlcusu.istasyonlar].filter(([, x]) => x.insanli).map(([id]) => id));
+  const vardiyasiOlan = vardiyasiOlanKisiler(b);
   const istIdleri = [...new Set(revizyonlar.flatMap((r) => r.adimlar.flatMap((a) => (a.kaynak?.tur === 'istasyon' ? [a.kaynak.id] : []))))];
   const adlar = await istasyonAdlari(db, istIdleri);
   const acikEmir = new Map<number, Set<number>>();
@@ -3374,7 +3439,7 @@ function rotaAdimOlcusu(
   b: Baglam, a: DurumRotaAdimi, istasyon: PlanlanamamaHedefi | null,
   o: { aktifIst: ReadonlySet<number>; insanli: ReadonlySet<number>; vardiyasiOlan: ReadonlySet<number> },
 ): (y: KontrolYuvasi) => KontrolOlcusu {
-  const eksik = (neden: YerlesmemeNedeni): KontrolOlcusu => ({ durum: 'eksik', neden });
+  const eksik = (neden: YerlesmemeNedeni): KontrolOlcusu => ({ durum: 'eksik', neden: gorunurNeden(b, neden) });
   const dolu = (x: Record<(typeof SURE_ALANLARI)[number], unknown>) => SURE_ALANLARI.some((f) => x[f] !== null);
   const k = a.kaynak;
   const bilgi = (x: Kaynak) => b.kaynaklar.get(kaynakAnahtari(x));
@@ -3386,12 +3451,12 @@ function rotaAdimOlcusu(
   const tumu = [...secili, ...a.adaylar.flatMap((x) => ac(x.kaynak))];
   const aktif = tumu.filter((x) => bilgi(x)?.aktif === true);
   const kaynakOlcusu = (): KontrolOlcusu => {
-    if (k === null) return eksik(yerlesmeme('istasyon-yok', 'Adıma istasyon ya da kaynak atanmamış.'));
-    if (istasyon !== null && !o.aktifIst.has(istasyon.id)) return eksik(yerlesmeme('istasyon-pasif', `${istasyon.ad} istasyonu pasif.`, istasyon));
+    if (k === null) return eksik(istasyonYok);
+    if (istasyon !== null && !o.aktifIst.has(istasyon.id)) return eksik(istasyonPasif(istasyon));
     if (aktif.length > 0) return { durum: 'tamam' };
     const tek = tumu.length === 1 ? bilgi(tumu[0]!) : undefined;
     if (tek !== undefined && k.tur !== 'istasyon') {
-      return eksik(yerlesmeme(tek.tur === 'makine' ? 'makine-pasif' : 'kisi-pasif', tek.tur === 'makine' ? `${tek.ad} makinesi kullanımda değil.` : `${tek.ad} kullanımda değil.`, hedef(tek.tur, tek.id, tek.ad)));
+      return eksik(kaynakPasif({ tur: tek.tur, id: tek.id, ad: tek.ad }));
     }
     if (istasyon === null) return { durum: 'olculemedi' };
     return eksik(istInsanli ? yetkinKisiYok(istasyon) : makineYok(istasyon));
@@ -3403,17 +3468,27 @@ function rotaAdimOlcusu(
     if (ko.durum !== 'tamam') return { durum: 'olculemedi' };
     const makineler = aktif.filter((x) => x.tur === 'makine');
     const kisiler = aktif.filter((x) => x.tur === 'kisi');
+    const merkezId = istasyon === null ? undefined : b.nedenOlcusu.istasyonlar.get(istasyon.id)?.isMerkeziId;
+    const merkez = merkezId === undefined ? null : hedef('is-merkezi', merkezId, b.nedenOlcusu.merkezler.get(merkezId));
+    const { duzenler } = b.nedenOlcusu;
+    // Süresi olan alternatif başka merkezde açık olabilir; adaylı adımda merkez kapalı denmez.
+    const merkezKapali = merkez !== null && a.adaylar.length === 0 && !duzenler.some((d) => (d.merkez.get(merkez.id)?.size ?? 0) > 0);
     if (y === 'takvim') {
+      if (merkezKapali) return eksik(isMerkeziKapali(merkez));
       if (makineler.length === 0 || istInsanli) return { durum: 'tamam' };
       if (makineler.some((x) => (b.takvimler.get(kaynakAnahtari(x)) ?? null) !== null)) return { durum: 'tamam' };
-      const m = bilgi(makineler[0]!)!;
-      return eksik(yerlesmeme('takvim-yok', makineler.length === 1 ? `${m.ad} tezgâhının vardiyası tanımsız.` : `Aday tezgâhların hiçbirinin vardiyası tanımlı değil (${makineler.map((x) => bilgi(x)?.ad ?? String(x.id)).join(', ')}).`, hedef('makine', m.id, m.ad)));
+      return eksik(tezgahTakvimsiz(makineler.flatMap((x) => hedef('makine', x.id, bilgi(x)?.ad) ?? [])));
     }
     if (!istInsanli && kisiler.length === 0) return { durum: 'tamam' };
-    const yetkin = istInsanli ? (b.istasyonMakineleri.get(istasyon.id) ?? []).filter((x) => x.tur === 'kisi') : kisiler;
-    if (yetkin.some((x) => o.vardiyasiOlan.has(x.id))) return { durum: 'tamam' };
+    if (merkezKapali) return { durum: 'olculemedi' };
+    const yetkin = (istInsanli ? (b.istasyonMakineleri.get(istasyon.id) ?? []).filter((x) => x.tur === 'kisi') : kisiler).filter((x) => bilgi(x)?.aktif === true);
+    const hedefler = yetkin.flatMap((x) => hedef('kisi', x.id, bilgi(x)?.ad) ?? []);
+    const vardiyali = yetkin.some((x) => o.vardiyasiOlan.has(x.id));
+    if (vardiyali && (merkez === null || a.adaylar.length > 0 || yetkin.some((x) => duzenler.some((d) => { const v = d.kisi.get(x.id); return v !== undefined && d.merkez.get(merkez.id)?.has(v) === true; })))) return { durum: 'tamam' };
     if (istasyon === null) return { durum: 'olculemedi' };
-    return eksik(yetkin.length === 0 ? yetkinKisiYok(istasyon) : istasyonKisiVardiyasiz(istasyon));
+    if (hedefler.length === 0) return eksik(yetkinKisiYok(istasyon));
+    if (hedefler.some((h) => !hedefGorunur(b, h))) return eksik(YETKI_DISI);
+    return eksik(vardiyali ? kisiMerkezdeKapali(merkez!, istasyon, hedefler) : !istInsanli && k?.tur === 'kisi' ? kisiVardiyasiz(hedefler[0]!) : istasyonKisiVardiyasiz(istasyon, hedefler));
   };
 }
 

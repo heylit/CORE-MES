@@ -150,6 +150,6 @@ describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', (
     const m = await o.tamam<MotorYerlesimiCevabi>(o.c.planlama, 'GET', '/plan/motor-yerlesimi');
     assert.equal(m.yerlesimler.some((y) => y.isEmriId === elIsi), false, JSON.stringify(m.yerlesimler.find((y) => y.isEmriId === elIsi)));
     const y = m.yerlesmeyen.find((x) => x.isEmriId === elIsi);
-    assert.deepEqual([y?.neden, y?.nedenKodu, y?.hedef], ['Deneme RT-VS istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.', 'kisi-vardiyasiz', { tur: 'istasyon', id: insanli, ad: 'Deneme RT-VS' }]);
+    assert.deepEqual([y?.neden, y?.nedenKodu, y?.hedef], ['Deneme RT-VS istasyonundaki yetkin kişinin vardiyası seçilmedi.', 'kisi-vardiyasiz', { tur: 'kisi', id: y?.hedef?.id, ad: 'Deneme operator' }]);
   });
 });

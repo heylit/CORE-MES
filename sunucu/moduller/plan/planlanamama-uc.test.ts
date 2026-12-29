@@ -10,13 +10,13 @@ describe('plan (gerçek PostgreSQL): planlanamama nedeni motor yerleşiminde (27
   const yerlesim = () => o.tamam<MotorYerlesimiCevabi>(o.c.planlama, 'GET', '/plan/motor-yerlesimi');
   const nedeni = (m: MotorYerlesimiCevabi, id: number) => { const y = m.yerlesmeyen.find((x) => x.isEmriId === id); return y && { neden: y.neden, kod: y.nedenKodu, hedef: y.hedef }; };
 
-  test('PU-01: vardiyası tanımsız tezgâh: takvim nedeni, tezgâhın adıyla; düzeltme yeri vardiyalar', async () => {
+  test('PU-01: iş merkezinin hiç vardiyası yok: neden merkezin adıyla; düzeltme yeri vardiyalar', async () => {
     const merkez = await o.tamam<{ id: number }>(o.c.yonetici, 'POST', '/is-merkezleri', { kod: 'RT-PU', ad: 'Vardiyasiz merkez', aciklama: null });
     const ist = (await o.tamam<{ id: number }>(o.c.yonetici, 'POST', '/istasyonlar', { kod: 'RT-PUI', ad: 'Deneme PU istasyon', isMerkeziId: merkez.id })).id;
     const makine = (await o.tamam<{ id: number }>(o.c.yonetici, 'POST', '/makineler', { kod: 'RT-PUM', ad: 'Deneme PU makine', istasyonId: ist })).id;
     const [is] = await o.isEmirleriAc([o.yeniAdim({ kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: 0, birimSureDk: 2 })]);
     const n = nedeni(await yerlesim(), is!);
-    assert.deepEqual(n, { neden: 'Deneme PU makine tezgâhının vardiyası tanımsız.', kod: 'takvim-yok', hedef: { tur: 'makine', id: makine, ad: 'Deneme PU makine' } });
+    assert.deepEqual(n, { neden: 'Vardiyasiz merkez iş merkezinde açık vardiya yok.', kod: 'is-merkezi-kapali', hedef: { tur: 'is-merkezi', id: merkez.id, ad: 'Vardiyasiz merkez' } });
     assert.equal(NEDEN_DUZELTME_YERI[n.kod], 'vardiyalar');
   });
 
