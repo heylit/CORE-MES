@@ -154,6 +154,8 @@ describe('1402 B-3: sıra varsayan hesaplar öncül listesiyle', () => {
     // Tekrarın parçaları da hepsi hatalı ayrılırsa zincir uzar.
     const iki = [dal(1, 1, []), dal(5, 2, []), dal(7, 3, []), dal(4, 4, [7])];
     assert.deepEqual(kolAdimlari(iki, 1, 4).map((x) => x.id), [1, 5, 7]);
+    // Öncülü olan adım, önünde ardılsız adım dursa da onun yerini tutmaz.
+    assert.deepEqual(kolAdimlari([dal(3, 1, []), dal(1, 2, []), dal(4, 3, [3]), dal(5, 4, [4])], 2, 4).map((x) => x.id), [1]);
   });
 });
 

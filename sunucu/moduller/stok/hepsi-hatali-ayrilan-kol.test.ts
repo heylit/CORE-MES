@@ -8,9 +8,12 @@ const ROTALAR: readonly Rota[] = [
   { ad: 'düz', malzemesiz: [], adimlar: [{ op: 10, ham: '5' }, { op: 20 }, { op: 30 }] },
   { ad: 'öncüllü', malzemesiz: [], adimlar: [{ op: 10, ham: '5', oncul: [] }, { op: 20, oncul: [10] }, { op: 30, oncul: [20] }] },
 ];
+const DALLI: Rota = { ad: 'dallı', malzemesiz: [], adimlar: [
+  { op: 10, dal: 'A', ham: '5', oncul: [] }, { op: 20, dal: 'A', oncul: [10] }, { op: 30, dal: 'A', oncul: [20] }, { op: 40, dal: 'B', oncul: [], ikinci: '2' }, { op: 50, oncul: [30, 40] },
+] };
 for (const lotlu of [false, true]) describe(`hepsi hatalı ayrılan operasyondan önce ayrılmış parti (üretim lotu ${lotlu ? 'açık' : 'kapalı'})`, { timeout: 300_000 }, () => {
   const t = malzemesizIlkAdimOrtami(lotlu ? 'stok_hepsi_kol_l' : 'stok_hepsi_kol', { lotlu });
-  for (const r of ROTALAR) for (const op of [10, 20]) test(`${r.ad} rota, OP ${String(op)}: tekrar operasyonunda 7 parça sayılır, 6'sı hatalı ayrılabilir`, async () => {
+  for (const [r, op] of [...ROTALAR.flatMap((q) => [10, 20].map((o) => [q, o] as const)), [DALLI, 10] as const]) test(`${r.ad} rota, OP ${String(op)}: tekrar operasyonunda 7 parça sayılır, 6'sı hatalı ayrılabilir`, async () => {
     t.kanalSec('ret');
     const x = await t.isAc(r, '45', false);
     for (const a of r.adimlar.filter((q) => q.op < op)) await t.say(x.id, 9, 0, a.op);
@@ -23,6 +26,6 @@ for (const lotlu of [false, true]) describe(`hepsi hatalı ayrılan operasyondan
     await t.karar(kalan, 'kabul');
     await t.karar(ayrilan, 'kabul');
     await t.kalaniSay(x.id, 9);
-    assert.deepEqual((await t.durum(x) as { kart: string; kalite: string; m: number }[]).filter((s) => s.m !== 0).map((s) => [s.kart, s.kalite, s.m]), [['ürün', 'serbest', 9]]);
+    assert.deepEqual((await t.durum(x) as { kart: string; kalite: string; m: number }[]).filter((s) => s.m !== 0 && s.kart !== 'ikinci').map((s) => [s.kart, s.kalite, s.m]), [['ürün', 'serbest', 9]]);
   });
 });
