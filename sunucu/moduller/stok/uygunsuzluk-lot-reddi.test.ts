@@ -263,8 +263,7 @@ describe('uygunsuzluk ile lot ve numune reddi (gerçek PostgreSQL)', { timeout: 
       await t.adimaBasla(x.a, 20);
       const { kayitId } = await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(x.a.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 3, isEmriId: await t.isEmriNo(x.a.id, 20) }));
       const sonuc = await t.tx((db) => hataliKarariVer(db, y, kayitId, { karar: 'kabul', not: 'ORN not', ncrKimlik: null }));
-      // Lot akışında ayrılan parça kendi lotuna geçer; orada kararın kendi iletisi çıkar.
-      if (lotlu) assert.match(sonuc.uyari ?? '', /ayırt edilemedi/); else assert.equal(sonuc.uyari, LOT_REDDI_HURDA);
+      assert.equal(sonuc.uyari, LOT_REDDI_HURDA, String(lotlu));
       assert.equal((await islenen(x))[0], 0, String(lotlu));
     }
   });
