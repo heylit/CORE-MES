@@ -225,6 +225,8 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
     form.degistir({ ...alinan, ...(iliskidenTur(d) === null ? {} : { musteri: d.musteri, tedarikci: d.tedarikci, fason: d.fason }) });
     logoCariYaz(c);
     dolduruldu?.();
+    // Basılan düğme kalkar; imleç formda kalsın ki Enter ile sürsün. Telefonda klavye kendiliğinden açılmaz.
+    if (!telefon) kok.current?.querySelector<HTMLElement>('[name="vergiNo"]')?.focus();
   };
   const yapistir = useAdresYapistir(d, form.degistir);
   const adresAlani = (alan: keyof AyrilanAdres) => ({ ...form.alan(alan), onChange: (o: { target: { value: string } }) => { yapistir.elleYazildi(alan, o.target.value); form.degistir({ [alan]: o.target.value }); } });
@@ -241,8 +243,24 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
   const adresMetni = [d.adres, d.ilce, d.postaKodu, d.enlem.trim() === '' ? '' : 'konum var'].map((x) => x.trim()).filter((x) => x !== '').join(', ');
   const ticari = [d.vergiDairesi.trim(), d.vadeGunu.trim() === '' ? '' : `${d.vadeGunu.trim()} gün vade`, d.musteri && d.musteriSinifi !== '' ? SINIF_ETIKETI[d.musteriSinifi] : ''].filter((x) => x !== '').join(', ');
   const kodlar = [d.kod.trim(), d.kisaltma.trim()].filter((x) => x !== '').join(', ');
+  // Uzun öneri listesi alttaki kutuları aşağı iter: kayıtlıdan ve Logo'dan en yakın birer öneri açık, ötekiler bir dokunuş ötede durur.
+  const kayitliSatirlari = kayitli.benzer.map((f) => (
+    <div key={`kayitli-${String(f.id)}`}>
+      <span><Rozet ton="uyari">Kayıtlı</Rozet> <strong>{f.ad}</strong> <span className="tc-mt-yok">{[f.kod, f.il, f.aktif ? null : 'pasif'].filter(Boolean).join(', ')}</span></span>
+      {varOlan && (varOlan.uygun?.(f) ?? true) && <Dugme aria-label={`${f.ad}: ${varOlan.etiket}`} onClick={() => { varOlan.yap(f); }}>{varOlan.etiket}</Dugme>}
+    </div>
+  ));
+  const logoSatirlari = logoOnerisi.cariler.map((c) => (
+    <div key={`logo-${String(c.logoKayitNo)}`}>
+      <span><Rozet>Logo</Rozet> <strong>{c.ad ?? c.kod}</strong> <span className="tc-mt-yok">{[c.kod, c.il].filter(Boolean).join(', ')}</span></span>
+      {c.alinamaz !== null ? <span className="tc-mt-yok">{c.alinamaz}</span>
+        : c.eslesme !== null ? <span className="tc-mt-yok">Kayıtlı: {c.eslesme.kod ?? c.eslesme.ad}</span>
+          : <Dugme simge="download" aria-label={`${c.ad ?? c.kod}: Bilgileri al`} onClick={() => { bilgileriAl(c); }}>Bilgileri al</Dugme>}
+    </div>
+  ));
+  const digerSatirlar = [...kayitliSatirlari.slice(1), ...logoSatirlari.slice(1)];
   const satirlar: FormOzetSatiri[] = [
-    { ad: 'Firma adı', deger: d.ad.trim() === '' ? null : 'yazıldı', zorunlu: true, git: 'ad' },
+    { ad: 'Firma adı', deger: d.ad.trim() === '' ? null : 'tamam', zorunlu: true, git: 'ad' },
     { ad: 'İlişki', deger: iliskiler === '' ? null : iliskiler, zorunlu: true, git: 'iliski' },
     { ad: 'Vergi no', deger: bosYap(d.vergiNo), git: 'vergiNo' },
     { ad: 'Telefon', deger: bosYap(d.telefon), git: 'telefon' },
@@ -273,24 +291,17 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
             </fieldset>
             {oneriVar && (
               <div data-tam="" className="tc-mt-oneri" role="group" aria-label="Kayıtlı firma ve Logo önerileri">
-                {kayitli.benzer.map((f) => (
-                  <div key={f.id}>
-                    <span><Rozet ton="uyari">Kayıtlı</Rozet> <strong>{f.ad}</strong> <span className="tc-mt-yok">{[f.kod, f.il, f.aktif ? null : 'pasif'].filter(Boolean).join(', ')}</span></span>
-                    {varOlan && (varOlan.uygun?.(f) ?? true) && <Dugme aria-label={`${f.ad}: ${varOlan.etiket}`} onClick={() => { varOlan.yap(f); }}>{varOlan.etiket}</Dugme>}
-                  </div>
-                ))}
-                {logoOnerisi.cariler.map((c) => (
-                  <div key={c.logoKayitNo}>
-                    <span><Rozet>Logo</Rozet> <strong>{c.ad ?? c.kod}</strong> <span className="tc-mt-yok">{[c.kod, c.il].filter(Boolean).join(', ')}</span></span>
-                    {c.alinamaz !== null ? <span className="tc-mt-yok">{c.alinamaz}</span>
-                      : c.eslesme !== null ? <span className="tc-mt-yok">Kayıtlı: {c.eslesme.kod ?? c.eslesme.ad}</span>
-                        : <Dugme simge="download" aria-label={`${c.ad ?? c.kod}: Bilgileri al`} onClick={() => { bilgileriAl(c); }}>Bilgileri al</Dugme>}
-                  </div>
-                ))}
+                {[...kayitliSatirlari.slice(0, 1), ...logoSatirlari.slice(0, 1)]}
+                {digerSatirlar.length > 0 && (
+                  <details>
+                    <summary>{digerSatirlar.length} öneri daha</summary>
+                    <div>{digerSatirlar}</div>
+                  </details>
+                )}
                 {logoCari !== null && (
                   <div>
                     <span><Rozet ton="bilgi">Logo&apos;dan</Rozet> <span className="mono">{logoCari.kod}</span></span>
-                    <Dugme simge="x" onClick={() => { logoCariYaz(null); form.degistir({ kod: '' }); }}>Logo bağını bırak</Dugme>
+                    <Dugme simge="x" onClick={() => { logoCariYaz(null); form.degistir({ kod: '' }); kok.current?.querySelector<HTMLElement>('[name="ad"]')?.focus(); }}>Logo bağını bırak</Dugme>
                   </div>
                 )}
                 {logoOnerisi.ileti !== null && <p className="tc-mt-yok" role="status">{logoOnerisi.ileti}</p>}
