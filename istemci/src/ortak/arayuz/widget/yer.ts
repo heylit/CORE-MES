@@ -27,7 +27,8 @@ const kayarMi = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 
 // Şerit alt kenarı `alt` olacak biçimde durursa örteceği şeyin üst kenarı; örtmüyorsa null. İki şey örtülmez: sayfanın altına
 // yapışan çubuk ("Kaydet") ve kaymayan bir yerde duran düğme (Hazırlık'ın "İleri"si), çünkü o kaydırılarak kurtarılamaz.
 // Düğmenin ortası açıktaysa basılabilir, sayılmaz; şeritten geniş satırda ise başı da açık olmalı, çünkü adı oradadır.
-function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKayar: boolean): number | null {
+// kenar: düğmenin yalnız kenarı örtülüyorsa da sayılır.
+function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKayar: boolean, kenar = false): number | null {
   let ust: number | null = null;
   const dikey = [0, SERIT_BOY / 2, SERIT_BOY].map((y) => alt - y);
   const yatay = Array.from({ length: Math.ceil(en / ORNEK_ARASI) + 1 }, (_, i) => Math.min(sol + 4 + i * ORNEK_ARASI, sol + en, window.innerWidth - 2));
@@ -41,7 +42,8 @@ function ortulen(icerik: Element, sol: number, en: number, alt: number, sayfaKay
       if (r.height < window.innerHeight / 3) {
         if (altaYapisikMi(el)) ust = Math.min(ust ?? r.top, r.top);
         const orta = r.left + r.width / 2, bakilacak = r.width > en ? [orta, r.left + en / 2] : [orta], y = r.top + r.height / 2;
-        if (el.matches(BASILAN) && bakilacak.some((x) => x >= sol && x <= sol + en) && y <= alt && y >= alt - SERIT_BOY) dugme = Math.min(dugme ?? r.top, r.top);
+        const ortulur = kenar ? r.left < sol + en && r.right > sol && r.top < alt && r.bottom > alt - SERIT_BOY : bakilacak.some((x) => x >= sol && x <= sol + en) && y <= alt && y >= alt - SERIT_BOY;
+        if (el.matches(BASILAN) && ortulur) dugme = Math.min(dugme ?? r.top, r.top);
       }
       kayan ||= kayarMi(el);
     }
@@ -58,7 +60,8 @@ function boslukKayarMi(el: Element): boolean {
 }
 
 // Şeridin örtmeden duracağı alt kenar. Çubuğun üstünde bir sıra düğme daha olabilir; sayfanın ortasına kadar çıkılmaz.
-// bos: orada hiçbir şey örtülmüyor.
+// bos: orada hiçbir şey örtülmüyor. Altta yalnız kenarı örtülen düğme için yukarı çıkılmaz, sayfaya boşluk eklenir; yukarıda bulunan
+// yer ise kenara değse de tutulur, yoksa şerit alttaki düğmenin üstüne geri dönerdi.
 function altKenar(icerik: Element, en: number, sayfaKayar: boolean): { sol: number; alt: number; bos: boolean } {
   const r = icerik.getBoundingClientRect();
   const sol = r.left + PAY;
@@ -66,7 +69,7 @@ function altKenar(icerik: Element, en: number, sayfaKayar: boolean): { sol: numb
   if (typeof document.elementsFromPoint !== 'function') return { sol, alt, bos: true };
   for (let i = 0; ; i++) {
     const ust = ortulen(icerik, sol, en, alt, sayfaKayar);
-    if (ust === null) return { sol, alt, bos: true };
+    if (ust === null) return { sol, alt, bos: i > 0 || ortulen(icerik, sol, en, alt, sayfaKayar, true) === null };
     if (i === 3 || ust - KENAR < window.innerHeight / 2) return { sol, alt, bos: false };
     alt = ust - KENAR;
   }
