@@ -23,7 +23,7 @@ describe('5551 alt parça üst işin sayımında (gerçek PostgreSQL)', { timeou
         await ver(c, 6, { adsiz });
         await basla(c.ust);
         await say(c.ust, 4);
-        await halde(c, { ...(adsiz ? { alt: 2, ayrilan: 2 } : kalan(2)), islenen: 4, ...(lotlu || adsiz ? {} : { ayrilan: 2 }) }, '4 sayıldı');
+        await halde(c, { ...(adsiz ? { alt: 2, ayrilan: 2 } : kalan(2)), islenen: 4, ayrilan: 2 }, '4 sayıldı');
         await say(c.ust, 2);
         await halde(c, { islenen: 6 }, '6 sayıldı');
         await say(c.ust, -2);
@@ -52,7 +52,7 @@ describe('5551 alt parça üst işin sayımında (gerçek PostgreSQL)', { timeou
         await basla(c.ust);
         await say(c.ust, 5);
         // Sepette iş yazılmaz: parça adsız gider.
-        await halde(c, { ...(yol === 'sepet' ? { alt: 1 } : duran(1)), islenen: 5, ayrilan: lotlu && yol === 'doğrudan' ? 0 : 1 }, yol);
+        await halde(c, { ...(yol === 'sepet' ? { alt: 1 } : duran(1)), islenen: 5, ayrilan: 1 }, yol);
       }
     });
     test(`Teslim al listesi ve hazırlık sorusu sayımla aynı adedi söyler (${akis})`, async () => {

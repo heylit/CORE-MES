@@ -3,7 +3,6 @@ import { besleyenIsler, emirleriStoktanOnceKilitle, emrinBirlesmisKollari } from
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { besleyeninPartisiMi } from './girdi-kaynaklari.ts';
-import { besledigiEmreAyir } from './rezerve.ts';
 import { devirSoyu, lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
 
 // 5551: işi besleyen alt işin parçası. Verişte üst işin lotuna geçer (verisLotDogurur); iş adı yazılmadan gelmişse sayımda geçer.
@@ -47,7 +46,6 @@ export async function verileniGeriAl(db: Db, kisiId: number, g: { uretimEmriId: 
     const hareketId = await lotaDevret(db, kisiId, { malzemeId: g.malzemeId, konumId: g.konumId, kaynakParti: x.hedefPartiId, hedefParti: x.partiId, miktar, uretimEmriId: x.hedefEmirId, aciklama: 'Alt parçanın sayısı azaltıldı' });
     const altLot = (await sorgular.partiLotlari(db, [x.hedefPartiId])).get(x.hedefPartiId);
     if (altLot !== undefined) await devirSoyu(db, kisiId, { ustParti: x.partiId, altLot, miktar: `-${miktar}`, hareketId });
-    await besledigiEmreAyir(db, kisiId, x.hedefEmirId, g.malzemeId, al);
     ustte.set(x.hedefPartiId, ustte.get(x.hedefPartiId)! - al);
     eksik -= al;
     if (eksik <= 0n) return;

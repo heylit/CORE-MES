@@ -120,7 +120,7 @@ export async function emrinHazirlananLotuVar(db: Db, uretimEmriId: number): Prom
 }
 
 // Biten hazırlıkta doğum: her (adım, emir) parçası bir üretim lotu; HM aynı konumda kaynak lottan lotun kendi partisine devredilir (T2,
-// Risk A yolu) ve emrin rezervesi o kadar azalır (hazırlanmış lot ihtiyacı bir kez karşılar). Lotsuz adımda lot kaynak lotsuz doğar,
+// Risk A yolu); emrin rezervesi sayıma kadar durur. Lotsuz adımda lot kaynak lotsuz doğar,
 // devir yazılmaz (lotsuz kaynak devredilmez; lot bekleyen kart gibi sonra bağlanır). Aynı adım + emirle ikinci doğum yok (T3).
 export interface DoganLot { id: number; lotNo: string; uretimEmriId: number; malzemeId: number; miktar: string; lotPartisi: number | null }
 export async function hazirliktaDogur(db: Db, kisiId: number, g: { konumId: number; adimlar: LotAdimi[]; istekler: LotIstegi[] }): Promise<DoganLot[]> {
@@ -131,9 +131,10 @@ export async function hazirliktaDogur(db: Db, kisiId: number, g: { konumId: numb
   }
   return dogan;
 }
-// Doğumun kendisi: lot satırı, lotun partisi, aynı konumda devir, rezerve düşümü. adimId hazırlıkta çift doğum anahtarıdır; verişte null.
-// sayimda: parça henüz devredilmemiştir; ayrılanı, sayılan kadar sayımın kendisi düşer.
-async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konumId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint; sayimda?: true }): Promise<DoganLot> {
+// Doğumun kendisi: lot satırı, lotun partisi, aynı konumda devir. adimId hazırlıkta çift doğum anahtarıdır; verişte null.
+// Ayrılan burada düşmez: lotun parçası stok toplamında durur, sayım onu düşünce ayrılanı da düşer. Verişte düşseydi işin elindeki malzeme
+// öteki işlere boşta görünür, sayım aynı miktarı ikinci kez düşerdi.
+async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konumId: number; malzemeId: number; partiId: number | null; uretimEmriId: number; miktar: bigint }): Promise<DoganLot> {
   const e = await uretimEmriOzeti(db, p.uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   const miktar = bindenMetin(p.miktar);
@@ -157,7 +158,6 @@ async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konu
     if (hamLotu === null) await devirSoyu(db, kisiId, { ustParti: p.partiId, altLot: id, miktar, hareketId: devir });
   }
   if (hamLotu !== null) await sorgular.soyYaz(db, { ustId: hamLotu.id, altId: id, tur: 'devir', miktar, kisiId });
-  if (p.sayimda !== true) await rezerveDegistir(db, { malzemeId: p.malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, fark: -p.miktar });
   return { id, lotNo, uretimEmriId: p.uretimEmriId, malzemeId: p.malzemeId, miktar, lotPartisi };
 }
 // Başka üretim lotunun parçası (alt işin ürünü) devrolunca iki lot tüketimle bağlanır; geri dönen eksi yazılır.
@@ -923,7 +923,7 @@ async function altParcaninLotu(db: Db, g: SayimLotuIstegi, konumId: number, malz
   if (await oku() === 0n) return null;
   await sorgular.emirLotKilidi(db, g.uretimEmriId);
   const miktar = await oku();
-  return miktar === 0n ? null : lotDogur(db, g.kisiId, { adimId: null, konumId, malzemeId, partiId: null, uretimEmriId: g.uretimEmriId, miktar, sayimda: true });
+  return miktar === 0n ? null : lotDogur(db, g.kisiId, { adimId: null, konumId, malzemeId, partiId: null, uretimEmriId: g.uretimEmriId, miktar });
 }
 export const altParcaLotuAcildi = (no: string): string => `Alt parça için malzeme kartı ${no} açıldı; Etiket Merkezi'nden basın.`;
 async function sayimLotuSecimi(db: Db, g: SayimLotuIstegi): Promise<SayimLotu> {
