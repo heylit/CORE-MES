@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { EKSI_KAPANDI } from '../../kurallar.ts';
 
 // 5515: yazılım hatasından etkilenmiş olabilecek işler. Üretim emirlerinin satırları sahibinden dizi olarak gelir (v_emir, v_adim, v_sayim);
 // stok kendi tablolarını onlarla birleştirir. Bir çağrı bir iş grubudur, okuma sınırını geçmez.
@@ -309,3 +310,76 @@ export const girmeyenUrunler = (db: Db, isler: readonly { id: number; malzemeNo:
      FROM kalan k JOIN v_is i ON i.id = k.emir JOIN stok_konum y ON y.id = k.konum_id
     WHERE k.miktar > 0 AND k.malzeme_id IS DISTINCT FROM i.malzeme_no GROUP BY i.id, i.son_saglam, i.malzeme_no, k.malzeme_id ORDER BY i.id`,
   [isler.map((x) => x.id), isler.map((x) => x.malzemeNo), isler.map((x) => x.sonSaglam)]);
+
+// Eksik alınan ham madde teslimin yerinde kalan parçası işin eksisine sayılıp stoktan düşülmüş (5576). Kapanış, teslimin kendi kaynağından, o yerde numara
+// almış lottan çekilendir. Lot ya da üst lotu oraya başka yerden de geldiyse düşüm doğru olabilir: gelen, çekilenin hepsine yetiyorsa satır yoktur, yetmiyorsa
+// miktar bilinmez. Metin eşlemesi teslim numarasıyladır. Sonra o yerde o malzemede sayım farkı yazıldıysa satır düşer.
+export interface EksikTeslim { emirId: number; malzemeId: number; lot: string; teslimler: string[]; yer: string; hedef: string; miktar: string | null; orada: string }
+export const eksikTeslimdenDusenler = (db: Db): Promise<EksikTeslim[]> => db.sorgu<EksikTeslim>(
+  `WITH RECURSIVE kapanis AS MATERIALIZED (
+     SELECT h.id, h.miktar, h.malzeme_id, h.parti_id, h.kaynak_konum_id, h.hedef_konum_id, h.uretim_emri_id AS emir, t.no
+       FROM stok_hareketi h JOIN stok_teslim t ON t.no = split_part(h.aciklama, ' ', 2) AND t.durum = 'teslim' AND t.statu_id IS NULL
+                                              AND t.malzeme_id = h.malzeme_id AND t.parti_id = h.parti_id AND t.kaynak_konum_id = h.kaynak_konum_id
+      WHERE h.tur = 'transfer' AND h.aciklama LIKE 'Teslim % ${EKSI_KAPANDI}%' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL AND h.hedef_parti_id IS NULL
+        AND h.hedef_konum_id <> h.kaynak_konum_id AND h.uretim_emri_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+        AND EXISTS (SELECT 1 FROM stok_hareketi n JOIN stok_parti p ON p.id = n.hedef_parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+                     WHERE n.hedef_parti_id = h.parti_id AND n.tur = 'transfer' AND r.lot_no IS NOT NULL AND n.hedef_statu_id IS NULL
+                       AND n.kaynak_konum_id = h.kaynak_konum_id AND n.hedef_konum_id = h.kaynak_konum_id AND n.id < h.id)
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi s WHERE s.malzeme_id = h.malzeme_id AND s.id > h.id AND s.tur IN ('sayim_fazla', 'sayim_eksik')
+                           AND COALESCE(s.kaynak_konum_id, s.hedef_konum_id) = h.kaynak_konum_id AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = s.id))
+   ), ata AS (
+     SELECT DISTINCT k.parti_id, k.parti_id AS ata_id, k.malzeme_id, k.kaynak_konum_id FROM kapanis k
+     UNION
+     SELECT a.parti_id, n.parti_id, a.malzeme_id, a.kaynak_konum_id
+       FROM ata a JOIN stok_hareketi n ON n.hedef_parti_id = a.ata_id AND n.tur = 'transfer' AND n.hedef_statu_id IS NULL AND n.kaynak_konum_id = a.kaynak_konum_id AND n.hedef_konum_id = a.kaynak_konum_id
+       JOIN stok_parti p ON p.id = n.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL
+   ), payli AS (
+     SELECT k.*, sum(k.miktar) OVER (PARTITION BY k.parti_id, k.malzeme_id, k.kaynak_konum_id ORDER BY k.id) AS cekilen,
+            (SELECT COALESCE(sum(n.miktar), 0) FROM ata a JOIN stok_hareketi n ON COALESCE(n.hedef_parti_id, n.parti_id) = a.ata_id
+              WHERE a.parti_id = k.parti_id AND a.malzeme_id = k.malzeme_id AND a.kaynak_konum_id = k.kaynak_konum_id AND n.malzeme_id = k.malzeme_id AND n.hedef_konum_id = k.kaynak_konum_id
+                AND n.hedef_statu_id IS NULL AND n.kaynak_konum_id IS DISTINCT FROM k.kaynak_konum_id AND n.tur <> 'geri_alma' AND n.id < k.id
+                AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = n.id)) AS gelen
+       FROM kapanis k)
+   SELECT y.emir AS "emirId", y.malzeme_id AS "malzemeId", r.lot_no AS lot, array_agg(DISTINCT y.no ORDER BY y.no) AS teslimler, kk.kod AS yer, min(hk.kod) AS hedef,
+          CASE WHEN bool_and(y.gelen = 0) THEN sum(y.miktar)::text END AS miktar,
+          (SELECT COALESCE(sum(b.miktar), 0)::text FROM stok_bakiye b WHERE b.malzeme_id = y.malzeme_id AND b.parti_id = y.parti_id AND b.konum_id = y.kaynak_konum_id AND b.statu_id IS NULL) AS orada
+     FROM payli y JOIN stok_parti p ON p.id = y.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+     JOIN stok_konum kk ON kk.id = y.kaynak_konum_id JOIN stok_konum hk ON hk.id = y.hedef_konum_id
+    WHERE y.cekilen > y.gelen GROUP BY y.emir, y.malzeme_id, y.parti_id, r.lot_no, y.kaynak_konum_id, kk.kod ORDER BY y.emir, r.lot_no, kk.kod`);
+
+// İşin istasyondan geri döndürdüğü ham madde yerinde dururken aynı alıştan teslim alınmış, işin eksisi dönenden değil gelenden kapanmış ya da açık kalmış
+// (5586). Hareketler sırasıyla gelir, ne kadarının dönenden kapanması gerektiğini kurallar bulur (donenKapanmayan). alis: lotların doğduğu alış lotu.
+export interface DonusHareketi { tur: 'don' | 'al' | 'kapat' | 'cik' | 'eksi' | 'azalt' | 'sayim'; miktar: string; gonderim: string | null; sira: string; no: string | null }
+export interface DonusAkisi { emirId: number; malzemeId: number; yer: string; hedef: string; lotlar: string[]; orada: string; hareketler: DonusHareketi[] }
+export const donusAkislari = (db: Db): Promise<DonusAkisi[]> => db.sorgu<DonusAkisi>(
+  `WITH donen AS MATERIALIZED (
+     SELECT d.uretim_emri_id AS emir, d.malzeme_id AS malzeme, d.hedef_konum_id AS yer, d.kaynak_konum_id AS ist, r.parti_id AS alis, min(d.id) AS ilk
+       FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_hareketi d ON d.parti_id = p.id AND d.tur = 'transfer' AND d.uretim_emri_id = r.uretim_emri_id
+      WHERE r.lot_no IS NOT NULL AND r.parti_id IS NOT NULL AND d.kaynak_konum_id <> d.hedef_konum_id AND d.kaynak_statu_id IS NULL AND d.hedef_statu_id IS NULL AND d.aciklama LIKE 'Teslim %'
+        AND EXISTS (SELECT 1 FROM stok_hareketi e WHERE e.uretim_emri_id = d.uretim_emri_id AND e.malzeme_id = d.malzeme_id AND e.parti_id IS NULL AND e.onayli_eksi AND e.kaynak_konum_id = d.kaynak_konum_id AND e.kaynak_statu_id IS NULL)
+      GROUP BY 1, 2, 3, 4, 5
+   ), duran AS MATERIALIZED (
+     SELECT d.*, l.lotlar, l.miktar FROM donen d JOIN LATERAL (
+       SELECT array_agg(r.lot_no ORDER BY r.lot_no) AS lotlar, sum(b.miktar) AS miktar FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_bakiye b ON b.parti_id = p.id
+        WHERE r.parti_id = d.alis AND r.uretim_emri_id = d.emir AND r.lot_no IS NOT NULL AND b.malzeme_id = d.malzeme AND b.konum_id = d.yer AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' AND b.miktar > 0) l ON l.miktar > 0
+   ), h AS (
+     SELECT d.emir, d.malzeme, d.yer, d.ist, d.alis, h.id, h.miktar,
+            CASE WHEN h.parti_id IS NULL THEN CASE WHEN h.kaynak_konum_id = d.ist AND h.kaynak_statu_id IS NULL AND h.onayli_eksi AND (h.hedef_statu_id IS NOT NULL OR h.cikis_nedeni IN ('uretime_sarf', 'fire')) THEN 'eksi'
+                                                   WHEN h.hedef_konum_id = d.ist AND h.hedef_statu_id IS NULL AND (h.kaynak_statu_id IS NOT NULL OR h.tur = 'geri_alma') AND NOT kapanis THEN 'azalt' END
+                 WHEN lot.alis IS DISTINCT FROM d.alis OR h.kaynak_statu_id IS NOT NULL THEN NULL
+                 WHEN h.kaynak_konum_id = d.ist AND h.hedef_konum_id = d.yer AND h.hedef_statu_id IS NULL THEN 'don'
+                 WHEN h.kaynak_konum_id = d.yer AND h.hedef_konum_id = d.ist THEN CASE WHEN kapanis THEN 'kapat' ELSE 'al' END
+                 WHEN h.kaynak_konum_id = d.yer AND h.hedef_konum_id IS DISTINCT FROM d.yer THEN 'cik' END AS tur, split_part(h.aciklama, ' ', 2) AS no
+       FROM duran d JOIN stok_hareketi h ON h.uretim_emri_id = d.emir AND h.malzeme_id = d.malzeme CROSS JOIN LATERAL (SELECT COALESCE(h.aciklama LIKE '%${EKSI_KAPANDI}%', false) AS kapanis) k
+       LEFT JOIN LATERAL (SELECT COALESCE(r.parti_id, p.id) AS alis FROM stok_parti p LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL WHERE p.id = h.parti_id) lot ON true
+      WHERE h.parti_id IS NULL OR NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+     UNION ALL
+     SELECT d.emir, d.malzeme, d.yer, d.ist, d.alis, s.id, s.miktar, 'sayim', NULL FROM duran d JOIN stok_hareketi s ON s.malzeme_id = d.malzeme AND s.tur IN ('sayim_fazla', 'sayim_eksik') AND s.id > d.ilk
+        AND COALESCE(s.kaynak_konum_id, s.hedef_konum_id) = d.yer AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = s.id)
+   )
+   SELECT d.emir AS "emirId", d.malzeme AS "malzemeId", k.kod AS yer, i.kod AS hedef, d.lotlar, d.miktar::text AS orada,
+          (SELECT json_agg(json_build_object('tur', h.tur, 'miktar', h.miktar::text, 'sira', h.id::text, 'no', CASE WHEN h.tur = 'al' THEN h.no END,
+                    'gonderim', CASE WHEN h.tur = 'al' THEN (SELECT (SELECT max(o.id) FROM h o WHERE o.emir = d.emir AND o.malzeme = d.malzeme AND o.id < h.id AND (SELECT z.zaman FROM stok_hareketi z WHERE z.id = o.id) <= t.gonderim)::text FROM stok_teslim t WHERE t.hareket_id = h.id) END) ORDER BY h.id)
+             FROM h WHERE h.tur IS NOT NULL AND (h.emir, h.malzeme, h.yer, h.ist, h.alis) = (d.emir, d.malzeme, d.yer, d.ist, d.alis)) AS hareketler
+     FROM duran d JOIN stok_konum k ON k.id = d.yer JOIN stok_konum i ON i.id = d.ist ORDER BY d.emir, k.kod, i.kod, d.alis`);

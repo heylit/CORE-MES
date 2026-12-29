@@ -12,13 +12,15 @@ const is = (ek: Partial<BakilacakIs>): BakilacakIs => ({
   anahtar: 'x', neden: 'karismis', once: true, emirId: 501, emirNo: 'ORN-IS-1', opNo: 10, miktar: '3.00', birim: null, malzemeId: null, sevkEdildi: false, elde: true, ayrinti: ['OP 10 sonrasında serbest görünen 16, kırmızı 1; üründe kırmızı 0'], ...ek,
 });
 const LISTE: BakilacakIslerCevabi = {
-  zaman: '2026-12-29T02:10:00+03:00', guncel: true, satirSayisi: 5,
+  zaman: '2026-12-29T02:10:00+03:00', guncel: true, satirSayisi: 7,
   satirlar: [
     is({ anahtar: 'a' }),
     is({ anahtar: 'b', neden: 'gecmis', emirId: 502, emirNo: 'ORN-IS-2', sevkEdildi: true, elde: false, miktar: '2', ayrinti: ['2 ret, 0 sağlam sayılmış', 'Sevk edildi: 2 adet, lot ORN-LT-1, son sevk 22.12.2026'] }),
     is({ anahtar: 'c', neden: 'gecmis', emirId: 503, emirNo: 'ORN-IS-3', sevkEdildi: true, elde: true, miktar: '4', ayrinti: [] }),
     is({ anahtar: 'd', neden: 'alis-lotu', emirId: 504, emirNo: 'ORN-IS-4', opNo: null, miktar: '12.500', birim: 'kg', malzemeId: 921, ayrinti: ['Üretim lotu ORN-UL-1'] }),
     is({ anahtar: 'e', neden: 'girmeyen', once: false, emirId: 505, emirNo: 'ORN-IS-5', opNo: null, miktar: null, ayrinti: ['Sayılan bilinmiyor, ürüne giren 0'] }),
+    is({ anahtar: 'f', neden: 'eksik-teslim', once: false, emirId: 506, emirNo: 'ORN-IS-6', opNo: null, miktar: null, birim: 'kg', malzemeId: 921, ayrinti: ['Lot ORN-UL-2, malzemenin durduğu yer ORN-A1 (stokta 0 görünüyor), gittiği sanılan yer ORN-IST', 'fark kendiliğinden yazılmaz, yerinde sayılır'] }),
+    is({ anahtar: 'g', neden: 'donen-malzeme', once: false, emirId: 507, emirNo: 'ORN-IS-7', opNo: null, miktar: '3.000', birim: 'adet', malzemeId: 921, ayrinti: ['Teslim ORN-TS-1'] }),
   ],
 };
 const goster = (liste: () => Response) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, DEFTER), 'GET /stok/bakilacak-isler': liste }); ac('/stok/defter-farklari'); };
@@ -34,13 +36,15 @@ describe('Bakılacak işler kartı (5515)', () => {
     expect(screen.getByText(`Bakılacak işler · ${zamanMetni(LISTE.zaman!)}`)).toBeTruthy();
     expect(screen.getByText(/Kesin sonuç değildir: önce parçaya bakın/)).toBeTruthy();
     expect(within(tablo).getByRole('link', { name: 'ORN-IS-1' }).getAttribute('href')).toBe('/uretim-emirleri/501');
-    const [a, b, c, d, e] = satirlar(tablo);
+    const [a, b, c, d, e, f, g] = satirlar(tablo);
     for (const x of ['OP 10', '3 adet', 'Reddedilen parça serbest görünüyor', 'serbest görünen 16', 'Yapılacak: Sonraki sayımları 0 yapın', 'Önce bakın']) expect(a).toContain(x);
     expect(b).toContain('Yapılacak: Sevk edileni kalite değerlendirsin.');
     expect(b).not.toContain('uygunsuzluk açın');
     expect(c).toContain('Yapılacak: Parçanın durduğu lot için uygunsuzluk açın. Sevk edileni kalite değerlendirsin.');
     for (const x of ['Ham malzeme', '12,5 kg', 'parça no ham malzemenin kodu, miktar boş']) expect(d).toContain(x);
     for (const x of ['Son operasyon', 'Bilinmiyor', 'Bekleyebilir']) expect(e).toContain(x);
+    for (const x of ['Ham malzeme', 'Bilinmiyor', 'Bekleyebilir', 'Yerinde kalan ham malzeme stoktan düşülmüş', "Sayım düzeltme ve onaylar'dan önce malzemenin durduğu yeri, sonra gittiği sanılan yeri", 'yerinde sayılır']) expect(f).toContain(x);
+    for (const x of ['Ham malzeme', '3 adet', 'Geri dönen ham malzeme işin eksisini kapatmamış', 'sonra eksinin olduğu yeri sayın', 'Teslim ORN-TS-1']) expect(g).toContain(x);
     expect(screen.queryByText('Bakılacak iş yok.')).toBeNull();
   });
 
@@ -55,7 +59,7 @@ describe('Bakılacak işler kartı (5515)', () => {
 
   it('kesilmiş listede kaç satırın göründüğünü söyler', async () => {
     goster(() => json(200, { ...LISTE, satirSayisi: 612 }));
-    expect(await screen.findByText('612 satırın ilk 5 tanesi görünüyor.')).toBeTruthy();
+    expect(await screen.findByText('612 satırın ilk 7 tanesi görünüyor.')).toBeTruthy();
   });
 
   it.each([
