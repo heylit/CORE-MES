@@ -24,7 +24,7 @@ aile AS (
   -- İşlerin, işlem görmüş parçaya dokunan hareketleri. op: hareketi yazan sayımın operasyonu (chr(183): orta nokta).
   SELECT a.kok, h.id, h.zaman, h.tur, h.malzeme_id AS malzeme, h.parti_id AS parti, h.hedef_parti_id, h.kaynak_konum_id, h.hedef_konum_id, h.kaynak_statu_id, h.hedef_statu_id,
          COALESCE(h.kaynak_kalite_durumu, 'serbest') AS kaynak_kalite, COALESCE(h.hedef_kalite_durumu, 'serbest') AS hedef_kalite, h.miktar, h.onayli_eksi, h.cikis_nedeni, h.geri_alinan_id,
-         substring(h.aciklama FROM chr(183) || ' OP ([0-9]+)')::int AS op
+         substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})')::int AS op
     FROM stok_hareketi h JOIN aile a ON a.emir = h.uretim_emri_id WHERE h.kaynak_statu_id IS NOT NULL OR h.hedef_statu_id IS NOT NULL
 ), adim AS (
   -- Bir hâli hangi operasyonun sayımı yazar: geri alınan sayım onu sonraki operasyonun adıyla da yazar, bu yüzden en küçüğü.
@@ -101,7 +101,7 @@ aile AS (
    WHERE i.tur IN ('rota', 'ek') GROUP BY 1, 2, 3
 ), giris AS (
   -- Sayımın stokta yazdığı hâl hangi adımındır: adım numarası sayım hareketinin açıklamasındadır (chr(183): orta nokta).
-  SELECT a.kok, h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, max(substring(h.aciklama FROM chr(183) || ' OP ([0-9]+)')::int) AS op_no,
+  SELECT a.kok, h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, max(substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})')::int) AS op_no,
          sum(h.miktar) AS giren
     FROM stok_hareketi h JOIN aile a ON a.emir = h.uretim_emri_id
    WHERE h.aciklama ~ (chr(183) || ' OP [0-9]+') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
@@ -128,7 +128,7 @@ aile AS (
     SELECT a.kok, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, h.miktar AS m, NULL::int AS op
       FROM stok_hareketi h JOIN aile a ON a.emir = h.uretim_emri_id WHERE h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT NULL
     UNION ALL
-    SELECT a.kok, h.malzeme_id, h.kaynak_statu_id, -h.miktar, CASE WHEN h.onayli_eksi THEN substring(h.aciklama FROM chr(183) || ' OP ([0-9]+)')::int END
+    SELECT a.kok, h.malzeme_id, h.kaynak_statu_id, -h.miktar, CASE WHEN h.onayli_eksi THEN substring(h.aciklama FROM chr(183) || ' OP ([0-9]{1,6})')::int END
       FROM stok_hareketi h JOIN aile a ON a.emir = h.uretim_emri_id WHERE h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NOT NULL) x
    GROUP BY 1, 2, 3
 ), atlanan AS (

@@ -183,8 +183,8 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
   test('kabul 1, 4 (5509): ürüne girmeyen parça; satır yanlış yazılan partinindir, sonraki sayım düşürür', async () => {
     await yeniFreze();
     const e = await emirAc(20), konumId = yer.freze.konum, malzemeId = yer.hm, kisiId = (await kisi('yonetici')).id;
-    const yanlis = (partiId: number | null, uretimEmriId: number, miktar: number) => tx(async (db) => {
-      await hareketYaz(db, hareket({ tur: 'transfer', aciklama: 'ORN', malzemeId, partiId, partiSecimi: partiId === null ? null : 'kisi', miktar: String(miktar), kisiId, uretimEmriId,
+    const yanlis = (partiId: number | null, uretimEmriId: number, miktar: number, aciklama = 'ORN') => tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'transfer', aciklama, malzemeId, partiId, partiSecimi: partiId === null ? null : 'kisi', miktar: String(miktar), kisiId, uretimEmriId,
         kaynakKonumId: konumId, kaynakStatuId: statu.get(20)!, kaynakKaliteDurumu: 'serbest', hedefKonumId: konumId, hedefStatuId: null, hedefKaliteDurumu: 'serbest' }));
       await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId: statu.get(20)!, kaliteDurumu: 'serbest', fark: BigInt(miktar) * -1000n });
       await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId: null, kaliteDurumu: 'serbest', fark: BigInt(miktar) * 1000n });
@@ -198,7 +198,8 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
     assert.deepEqual(await liste(e.id), []);
 
     const b = await emirAc(20);
-    await yanlis(null, b.id, 10);
+    // Açıklamadaki uzun sayı operasyon numarası değildir; bütün gecenin hesabını düşürmez.
+    await yanlis(null, b.id, 10, 'ORN · OP 99999999999');
     assert.deepEqual((await liste(b.id)).map((x) => x.neden), ['girmeyen']);
     await tx(async (db) => {
       await hareketYaz(db, hareket({ tur: 'sayim_eksik', aciklama: 'ORN sayım', malzemeId, miktar: '4', kisiId, kaynakKonumId: konumId, kaynakKaliteDurumu: 'serbest' }));
