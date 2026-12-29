@@ -1112,7 +1112,9 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   const kayitli = new Map((await s.kalemTerminEmirleriOku(db, [id])).map((x) => [x.kalemId, x]));
   const kilitliler = tam ? await kilitliKalemler(db, eski, baglar) : [];
   if (tam) {
-    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler);
+    const fasonlar = new Set(kilitliler.flatMap((x) => (x.kilit === 'fason' ? [x.id] : [])));
+    const fasonKartlari = await malzemeOzetleri(db, [...new Set(g.kalemler.flatMap((x) => (x.id !== null && fasonlar.has(x.id) && x.malzemeNo !== null ? [x.malzemeNo] : [])))]);
+    const kilitRed = kilitliKalemReddi(kilitliler, g.kalemler, new Map([...fasonKartlari].map(([no, x]) => [no, x.birim ?? ''])));
     if (kilitRed !== null) throw dogrulama(kilitRed.ileti, `kalemler.${String(kilitRed.sira)}`);
     await uygulananlariDenetle(db, eski, g.kalemler);
   }

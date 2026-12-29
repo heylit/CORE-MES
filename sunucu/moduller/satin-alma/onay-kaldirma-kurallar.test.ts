@@ -121,12 +121,25 @@ test('bağlı kalem: miktar, parça ve satışta kart kilitli; açıklama serbes
   [null, 'fason', 'fason', 'satis', 'birlesik', null]);
   const e: KilitliKalem = { id: 'a', ad: 'ORN a', malzemeNo: 5, birim: 'adet', miktar: '4', uygulananNo: 7, kilit: 'satis', kartKilitli: true };
   const g = (ek: object) => [{ id: 'a', malzemeNo: 5, ad: '', birim: '', miktar: '4.0', aciklama: 'ORN', uygulananMalzemeNo: 7, ...ek }] as never;
-  assert.equal(kilitliKalemReddi([e], g({})), null);
-  assert.equal(kilitliKalemReddi([e], g({ miktar: '5' }))?.ileti, ILETILER.baglantiliKalem('ORN a', ILETILER.kilitSatis));
-  assert.equal(kilitliKalemReddi([e], g({ uygulananMalzemeNo: null }))?.sira, 0);
-  assert.equal(kilitliKalemReddi([e], g({ malzemeNo: 6 }))?.sira, 0);
-  assert.equal(kilitliKalemReddi([{ ...e, kartKilitli: false }], g({ malzemeNo: 6 })), null);
-  assert.equal(kilitliKalemReddi([{ ...e, kilit: null }], g({ malzemeNo: 6, miktar: '9' })), null);
+  assert.equal(kilitliKalemReddi([e], g({}), new Map()), null);
+  assert.equal(kilitliKalemReddi([e], g({ miktar: '5' }), new Map())?.ileti, ILETILER.baglantiliKalem('ORN a', ILETILER.kilitSatis));
+  assert.equal(kilitliKalemReddi([e], g({ uygulananMalzemeNo: null }), new Map())?.sira, 0);
+  assert.equal(kilitliKalemReddi([e], g({ malzemeNo: 6 }), new Map())?.sira, 0);
+  assert.equal(kilitliKalemReddi([{ ...e, kartKilitli: false }], g({ malzemeNo: 6 }), new Map()), null);
+  assert.equal(kilitliKalemReddi([{ ...e, kilit: null }], g({ malzemeNo: 6, miktar: '9' }), new Map()), null);
+});
+
+test('5591: fason kalemde adet kilitlidir; başka birimle alınan hizmet kartında miktar yazılır, parça yine kilitlidir', () => {
+  const e: KilitliKalem = { id: 'a', ad: 'ORN a', malzemeNo: 5, birim: 'adet', miktar: '8', uygulananNo: 7, kilit: 'fason', kartKilitli: false };
+  const g = (ek: object) => [{ id: 'a', malzemeNo: 5, ad: '', birim: '', miktar: '8', aciklama: '', uygulananMalzemeNo: 7, ...ek }] as never;
+  const birimler = new Map([[6, 'saat'], [9, 'Adet']]);
+  const gecer = (eski: KilitliKalem, ek: object) => kilitliKalemReddi([eski], g(ek), birimler) === null;
+  const saatlik: KilitliKalem = { ...e, malzemeNo: 6, birim: 'saat', miktar: '3' };
+  assert.deepEqual([
+    gecer(e, { miktar: '3' }), gecer(e, { malzemeNo: 9, miktar: '3' }), gecer(e, { malzemeNo: 6, miktar: '3' }), gecer(e, { malzemeNo: 6, miktar: '3', uygulananMalzemeNo: null }),
+    gecer(saatlik, { malzemeNo: 6, miktar: '4' }), gecer(saatlik, { malzemeNo: 9 }), gecer({ ...saatlik, kilit: 'birlesik' }, { malzemeNo: 6, miktar: '4' }),
+    gecer({ ...e, malzemeNo: null }, { malzemeNo: null, ad: 'ORN a', birim: 'adet', miktar: '3' }),
+  ], [false, false, true, false, true, true, false, false]);
 });
 
 test('çizim: onaylı talepte siparişe kadar kapalı, siparişten sonra ve ayar kapalıyken serbest; onay beklerken eklenmez, kaldırılmaz', () => {

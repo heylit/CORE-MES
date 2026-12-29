@@ -26,11 +26,11 @@ const talep = (ek: Partial<Talebim> = {}, duzenleme: Partial<NonNullable<Talebim
 const FASON = { id: K2, ad: 'ORN kaplama', miktar: '12', birim: 'adet', kartBekliyor: true, uygulanan: 'ORN flanş', uygulananMalzemeNo: 9, uygulananKod: 'ORN-9', uygulananAd: 'ORN flanş', fasonAdim: 'ORN-UE-0040 · Op 30', kilit: 'fason', uretimEmriId: 40, uretimEmriNo: 'ORN-UE-0040' };
 
 interface Govde { [k: string]: unknown; kalemler: Record<string, unknown>[] }
-function kur(duzenlenen: Talebim) {
+function kur(duzenlenen: Talebim, kartlar: typeof KARTLAR = KARTLAR) {
   const gonderilen: Govde[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
-    if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
+    if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, kartlar);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, PROJELER);
     if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { ...TEK_KATEGORI, birimler: ['Bakım', 'Kalite'] });
@@ -105,7 +105,7 @@ describe('5124 bütün alanları düzenleme', () => {
 
   it('fason kalemde miktar, malzeme ve emir kilitli, nedeni satırda yazar; hizmet kartı seçilebilir, serbest kalem açıktır', async () => {
     const serbest = { id: K1, ad: 'ORN taşlama', miktar: '2', birim: 'adet', kartBekliyor: true, uygulanan: null, fasonAdim: null };
-    const gonderilen = kur(talep({ kalemler: [FASON, serbest] } as unknown as Partial<Talebim>, { tur: 'hizmet' }));
+    const gonderilen = kur(talep({ kalemler: [FASON, serbest] } as unknown as Partial<Talebim>, { tur: 'hizmet' }), { ...KARTLAR, malzemeler: [{ ...KARTLAR.malzemeler[0]!, birim: 'adet' }] });
     expect(screen.getByText('Miktar ve uygulanacak malzeme üretim emrinden gelir.')).toBeTruthy();
     const miktarlar = screen.getAllByLabelText(/^Miktar/) as HTMLInputElement[];
     expect(miktarlar.map((m) => m.disabled)).toEqual([true, false]);
@@ -118,6 +118,23 @@ describe('5124 bütün alanları düzenleme', () => {
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ id: K2, malzemeNo: 8, miktar: '12', uygulananMalzemeNo: 9, uretimEmriId: 40 });
     expect(gonderilen[0]!.kalemler[1]).toMatchObject({ id: K1, malzemeNo: null, ad: 'ORN taşlama' });
+  });
+
+  it('5591: kayıtlı fason kalemin kartı saatle alınırsa miktar boşalır ve açılır; kayıtta saatse yazılabilir', async () => {
+    const saatlik = { ...KARTLAR, malzemeler: [{ ...KARTLAR.malzemeler[0]!, no: 19, kod: 'ORN-HZ-19', ad: 'ORN saatlik işlem', birim: 'saat' }] };
+    const gonderilen = kur(talep({ kalemler: [FASON] } as unknown as Partial<Talebim>, { tur: 'hizmet' }), saatlik);
+    const miktar = () => screen.getByLabelText<HTMLInputElement>(/^Miktar/);
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Hizmet' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ORN saatlik işlem/ }));
+    expect([miktar().value, miktar().disabled]).toEqual(['', false]);
+    expect(screen.getByText('Uygulanacak malzeme üretim emrinden gelir.')).toBeTruthy();
+    fireEvent.change(miktar(), { target: { value: '3' } });
+    bas('Kaydet');
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]!.kalemler[0]).toMatchObject({ id: K2, malzemeNo: 19, miktar: '3', uygulananMalzemeNo: 9 });
+    cleanup();
+    kur(talep({ kalemler: [{ ...FASON, ad: 'ORN saatlik işlem', malzemeNo: 19, birim: 'saat', miktar: '3', kartBekliyor: false }] } as unknown as Partial<Talebim>, { tur: 'hizmet' }), saatlik);
+    expect([miktar().value, miktar().disabled]).toEqual(['3', false]);
   });
 
   it('açık listede olmayan emir numarasıyla seçili gelir ve projesi kayıttan okunur', async () => {

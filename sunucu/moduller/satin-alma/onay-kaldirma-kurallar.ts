@@ -133,13 +133,19 @@ export function satinAlmayiUydur(
 // satışta kart siparişinki, kaynakta her şey kaynağındır. Fason kalemin hizmet kartı değişir (partinin belgesi karta bağlı olduğundan orada değişmez).
 export const KILIT_NEDENLERI: Readonly<Record<KalemKilidi, string>> = { fason: ILETILER.kilitFason, satis: ILETILER.kilitSatis, birlesik: ILETILER.kilitBirlesik };
 export interface KilitliKalem { id: string; ad: string; malzemeNo: number | null; birim: string; miktar: string | null; uygulananNo: number | null; kilit: KalemKilidi | null; kartKilitli: boolean }
-export function kilitliKalemReddi(eski: readonly KilitliKalem[], gelen: TalebimiDuzenleYazimi['kalemler']): { ileti: string; sira: number } | null {
+// 5591: fasonun kilitli miktarı parça adedidir. Hizmet kartı başka birimle alınıyorsa (saat, kg) o miktarı emir bilmez, talepte yazılır.
+const adetMi = (birim: string): boolean => birim.trim().toLocaleLowerCase('tr-TR') === 'adet';
+export function kilitliKalemReddi(
+  eski: readonly KilitliKalem[], gelen: TalebimiDuzenleYazimi['kalemler'], kartBirimi: ReadonlyMap<number, string>,
+): { ileti: string; sira: number } | null {
   const once = new Map(eski.map((x) => [x.id, x]));
   for (const [sira, g] of gelen.entries()) {
     const e = g.id === null ? undefined : once.get(g.id);
     if (e === undefined || e.kilit === null) continue;
     const kartDegisti = g.malzemeNo !== e.malzemeNo || (g.malzemeNo === null && (g.ad !== e.ad || g.birim !== e.birim));
-    if (!miktarAyni(g.miktar, e.miktar) || g.uygulananMalzemeNo !== e.uygulananNo || (e.kartKilitli && kartDegisti)) {
+    const birim = !kartDegisti ? e.birim : g.malzemeNo === null ? g.birim : kartBirimi.get(g.malzemeNo) ?? e.birim;
+    const miktarKilitli = e.kilit !== 'fason' || (adetMi(e.birim) && adetMi(birim));
+    if ((miktarKilitli && !miktarAyni(g.miktar, e.miktar)) || g.uygulananMalzemeNo !== e.uygulananNo || (e.kartKilitli && kartDegisti)) {
       return { ileti: ILETILER.baglantiliKalem(e.ad, KILIT_NEDENLERI[e.kilit]), sira };
     }
   }
