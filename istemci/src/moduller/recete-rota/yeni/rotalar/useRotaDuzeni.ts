@@ -613,6 +613,7 @@ export function useRotaDuzeni(
   // Sekme değişince gösterilen revizyon ve geri alma geçmişi o rotanındır. Yerelde kaydedilmemiş değişiklik varken sekme değişmez.
   const rotaSec = (id: string, rotaId: string | null): boolean => {
     if (aktifRota(id) === rotaId) return true;
+    if (dalBekleyen(id).length > 0) { bildir('hata', `${acikDalMetni(dalBekleyen(id))}. Rotayı değiştirmeden önce dalı birleştirin ya da değişikliği bırakın.`); return false; }
     if (taslaklar.current.has(id)) { bildir('hata', 'Değişiklik henüz kaydediliyor; birkaç saniye sonra rotayı değiştir.'); return false; }
     const yazilmayan = yazilmayanNedeni(id);
     if (yazilmayan !== null) { bildir('hata', `${yazilmayan}; rotayı değiştirmeden önce düzelt, yeniden uygula ya da bırak.`); return false; }
@@ -682,6 +683,9 @@ export function useRotaDuzeni(
     const g = revId === null ? acikRevizyon(rs) : rs.find((r) => r.id === revId) ?? null;
     if (e === 'sil' && !g) { ciz(); return true; }
     const neden = EKSIK_ILETISI[e];
+    // Sunucudaki rota dal açılmadan öncekidir; eksikler ona bakılarak söylenirse ekranda dolu olan alan boş denir.
+    const dallar = dalBekleyen(urunId);
+    if (dallar.length > 0) { bildir('hata', `${e === 'gonder' ? 'Onaya gönderilmedi: ' : ''}${acikDalMetni(dallar)}.`); return false; }
     if (neden) {
       const ss = g?.data.steps ?? adimlar(urunId);
       const eksik = islemSuresiEksik(ss);
@@ -700,8 +704,6 @@ export function useRotaDuzeni(
       }
     }
     if (taslaklar.current.has(urunId) || !g) {
-      const dallar = dalBekleyen(urunId);
-      if (dallar.length > 0) { bildir('hata', `${e === 'gonder' ? 'Onaya gönderilmedi: ' : ''}${acikDalMetni(dallar)}.`); return false; }
       const n = hatalar.current.get(urunId);
       bildir('hata', n ? `Taslak rota modülüne kaydedilemedi: ${n}` : 'Taslak rota modülüne kaydedilemedi; değişiklik henüz gönderilmedi, biraz sonra yeniden dene.');
       return false;
