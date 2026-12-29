@@ -128,6 +128,27 @@ test.describe('5502 sipariş formu', () => {
     }
   });
 
+  // 5575: menü açıkken dar masaüstünde on sütun tek satıra sığmıyordu; ad, açıklama ve karşılama kutuları birbirinin üstüne biniyordu.
+  test('dar masaüstünde sipariş ve teklif kaleminin kutuları üst üste binmez, daralmaz (5575)', async ({ page, ac }) => {
+    test.skip(page.viewportSize()!.width !== 1280, 'masaüstü boyları');
+    const id = await taslak(page, 2);
+    for (const yol of [`/siparisler/${String(id)}/duzenle`, '/siparisler/teklifler?yeni=1']) {
+      await ac(yol);
+      await expect(miktar(page, 1)).toBeVisible();
+      for (const width of [900, 1024, 1100, 1180, 1240, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const kusur = await page.locator('.tc-kt-kalem').first().evaluate((k) => {
+          const l = [...k.querySelectorAll<HTMLElement>('input, select, .tc-kt-eylem button, .tc-kt-satir > [data-sutun="tutar"] > span')].map((e) => ({ ad: e.getAttribute('aria-label') ?? e.className, kutu: e.matches('input, select'), r: e.getBoundingClientRect() }));
+          const dar = l.filter((e) => e.kutu && e.r.width < 64).map((e) => `dar: ${e.ad}`);
+          const binen = l.flatMap((a, i) => l.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `biner: ${a.ad} / ${b.ad}`));
+          return [...dar, ...binen];
+        });
+        expect(kusur, `${yol} ${String(width)}`).toEqual([]);
+        expect((await tasmaOlc(page)).belge, `${yol} ${String(width)}`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
   test('telefonda uzun kaydet adında tutar bölünmez, düğme en çok iki satırdır, bölüm özeti harf harf kırılmaz', async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width !== 360, 'telefon boyları');
     const id = await taslak(page, 2);
