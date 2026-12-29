@@ -30,6 +30,13 @@ const DIZILER: [ad: string, depo: number, istasyon: number, dizi: Adim[]][] = [
   ['karar bekleyen sayım, onay', 1, 9, [['ist', 6], ['ayır', 2], 'kabul', ['bekler', 3], ['depo', 1], 'onay', ['say', 5]]],
   ['karar bekleyen sayım, ret', 1, 9, [['ist', 6], ['ayır', 2], 'kabul', ['bekler', 3], ['depo', 1], 'ret', ['say', 5]]],
   ['şartlı kabul', 1, 6, [['ist', 6], ['hurda', 3], ['ayır', 4], 'sartli_kabul', ['depo', 1], ['say', 3]]],
+  ['iki parti, depodakinin hepsi başka depoya', 3, 7, [['ist', 6], ['ayır', 4], ['ayır', 2], 'kabul', ['depo', 3], ['taşı', 3], 'kabul', ['say', 4]]],
+  ['iki parti yeniden işle, depodakinin hepsi başka depoya', 3, 7, [['ist', 6], ['ayır', 4], ['ayır', 2], 'rework', ['depo', 3], ['taşı', 3], 'rework', ['say', 4]]],
+  ['depodakinin biri başka depoya, sonra ana iş sayar', 7, 3, [['ist', 6], ['say', 7], ['depo', 7], ['taşı', 1], ['say', 3]]],
+  // Sonradan çıkan hurda istasyonda duran sayılmamıştandır, depodaki bitmişten düşmez.
+  ['kabul edilen depoda, ana işte hurda', 6, 2, [['ist', 10], ['ayır', 6], 'kabul', ['depo', 6], ['hurda', 2], ['say', 2]]],
+  ['yeniden işlenen depoda, ana işte hurda', 6, 2, [['ist', 10], ['ayır', 6], 'rework', ['depo', 6], ['hurda', 2], ['say', 2]]],
+  ['kabul edilen iki depoda, ana işte hurda', 6, 2, [['ist', 6], ['ayır', 6], 'kabul', ['depo', 6], ['taşı', 2], ['hurda', 2], ['say', 2]]],
   // Rafa kaldırılmış, sayılmamış dönüş alınmaya devam eder.
   ['sayılmamışı rafta', 0, 10, [['ist', 4], ['raf', 6], ['say', 4], ['say', 6]]],
   ['sayılmamışı rafta, bitmişi yanında', 1, 9, [['ist', 4], ['raf', 6], ['say', 4], ['depo', 1], ['say', 6]]],
@@ -74,5 +81,22 @@ for (const lotlu of [false, true]) describe(`depoya alınmış bitmiş parça (�
     await t.kapat(e);
     iz.push(`kapat ${JSON.stringify(await t.stokta(e))}`);
     assert.deepEqual(await t.stokta(e), { ...(depo > 0 ? { depo_zemini: depo } : {}), istasyon }, iz.join(' | '));
+  });
+  test('ayrılan partinin sayımı depodakinden aza inip yeniden artar', async () => {
+    const e = await t.hazir();
+    await t.istasyona(e, 10);
+    await t.baslat(e);
+    const h = await t.hatali(e.id, 4);
+    await t.karar(h, 'rework', { beklenenAdet: 4 });
+    await t.kolAdimi(h.kol, e, 4);
+    const k = await t.kolBaslat(h.kol, e);
+    await t.say(k, 4);
+    await (await t.yolla(e, (await t.sonIstasyon(e)).konum, { konumId: raf }, 3))();
+    await t.say(k, -2);
+    await t.say(k, 2);
+    await t.say(e, 6);
+    await t.kapat(k);
+    await t.kapat(e);
+    assert.deepEqual(await t.stokta(e), { depo_zemini: 3, istasyon: 7 });
   });
 });
