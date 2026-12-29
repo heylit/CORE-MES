@@ -461,15 +461,12 @@ export async function iletiEkle(db: Db, kaynak: string, govde: unknown): Promise
   );
 }
 
-// Aralıkta kimliğini almış ama bu okumada henüz görünmeyen en küçük ileti; yoksa null. Okuma tek görüntüyle koşar: görüntüden sonra
-// kesinleşenin kilidi kalkmıştır ama satırı görünmez, o yüzden görüntüde süren işlemlerden biri kesinleştiyse de ileti yolda sayılır.
-// CASE sırayı sabitler: kilit, işlem kesinleştikten sonra kalkar.
+// Aralıkta kimliğini almış ama işlemi süren en küçük ileti; yoksa null. Kilit satır görünür olduktan sonra kalkar: kilidi kalkmış kimliğin
+// satırını, bundan sonra alınan görüntü görür. Bu yüzden iletiler bundan sonra ve ayrı görüntüyle okunur (uç `txDisi`).
 export async function bekleyenIleti(db: Db, son: number, tavan: number): Promise<number | null> {
   const satir = await db.tek<{ id: number | null }>(
     `SELECT min(k.id)::float8 AS id FROM generate_series($1::bigint + 1, $2::bigint) AS k(id)
-      WHERE NOT EXISTS (SELECT 1 FROM arkon_ileti i WHERE i.id = k.id)
-        AND CASE WHEN ${eklenenKimlikKilitliSql(ILETI_KILIDI, 'k.id')} THEN true
-                 ELSE EXISTS (SELECT 1 FROM pg_snapshot_xip(pg_current_snapshot()) AS x(no) WHERE pg_xact_status(x.no) = 'committed') END`,
+      WHERE NOT EXISTS (SELECT 1 FROM arkon_ileti i WHERE i.id = k.id) AND ${eklenenKimlikKilitliSql(ILETI_KILIDI, 'k.id')}`,
     [son, tavan],
   );
   return satir?.id ?? null;
