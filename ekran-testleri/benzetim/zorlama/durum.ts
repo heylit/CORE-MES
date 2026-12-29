@@ -44,7 +44,8 @@ export interface Durum {
   konumlar: { id: number; tur: string; istasyonId: number | null }[];
   yoldakiler: Teslim[];
   teslimAlinanlar: Teslim[];
-  hatalilar: { id: number; emirId: number; adet: number }[];
+  // oneri: planlamanın onayını bekleyen rework önerisi.
+  hatalilar: { id: number; emirId: number; adet: number; oneri: { id: number; surum: number } | null }[];
   hareketler: { id: number }[];
   sayimlar: { id: number; emirId: number; adet: number; tur: string }[];
   sayimFarklari: { id: number; surum: number }[];
@@ -131,7 +132,8 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
     konumlar: await oku(`SELECT id, tur, istasyon_id AS "istasyonId" FROM stok_konum WHERE aktif AND (istasyon_id IN (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id IN ${EMIR}) OR tur IN ('kabul', 'depo_zemini', 'ara_alan', 'sevkiyat')) ORDER BY id`),
     yoldakiler: await oku(`SELECT id, surum, miktar::float8 AS miktar, uretim_emri_id AS "uretimEmriId" FROM stok_teslim WHERE malzeme_id IN ${KART} AND durum = 'yolda' ORDER BY id`),
     teslimAlinanlar: await oku(`SELECT id, surum, miktar::float8 AS miktar, uretim_emri_id AS "uretimEmriId" FROM stok_teslim WHERE malzeme_id IN ${KART} AND durum = 'teslim' ORDER BY id DESC LIMIT 6`),
-    hatalilar: await oku(`SELECT id, uretim_emri_id AS "emirId", adet FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id IN ${EMIR} AND karar IS NULL AND iptal_zamani IS NULL ORDER BY id`),
+    hatalilar: await oku(`SELECT id, uretim_emri_id AS "emirId", adet, (SELECT json_build_object('id', o.id, 'surum', o.surum) FROM uretim_emirleri_rework_onerisi o WHERE o.hatali_kaydi_id = uretim_emirleri_hatali_kaydi.id AND o.durum = 'bekliyor') AS oneri
+      FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id IN ${EMIR} AND karar IS NULL AND iptal_zamani IS NULL ORDER BY id`),
     hareketler: await oku(`SELECT h.id::int AS id FROM stok_hareketi h WHERE h.malzeme_id IN ${KART} AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id DESC LIMIT 8`),
     sayimlar: await oku(`SELECT id, emir_id AS "emirId", adet, tur FROM uretim_sayimi WHERE emir_id IN ${EMIR} AND adet > 0 ORDER BY id DESC LIMIT 8`),
     sayimFarklari: await oku(`SELECT id::int AS id, surum FROM stok_sayim_farki WHERE malzeme_id IN ${KART} AND durum = 'bekliyor' ORDER BY id`),

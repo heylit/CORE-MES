@@ -193,8 +193,9 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
 // çevrilen önce). kalan: önceki hâli bilinmeyen.
 type IstasyonHali = { partiId: number; statuId: number | null; kalite: KaliteDurumu };
 type SayimYeri = Pick<DonenSayimi, 'malzemeId' | 'konumId' | 'emirler'>;
-const istasyondaBekleyen = async (db: Db, d: SayimYeri, hal: IstasyonHali): Promise<CevirmeKaynagi[]> =>
-  bekleyenCevirmeler((await sorgular.istasyondakiCevirmeler(db, { malzemeId: d.malzemeId, konumId: d.konumId, emirler: d.emirler, ...hal })).map((h) => ({ ...h, miktar: binde(h.miktar) })), hal.statuId);
+const istasyondaCevrilen = async (db: Db, d: SayimYeri, hal: IstasyonHali): Promise<(CevirmeKaynagi & { ileri: boolean })[]> =>
+  (await sorgular.istasyondakiCevirmeler(db, { malzemeId: d.malzemeId, konumId: d.konumId, emirler: d.emirler, ...hal })).map((h) => ({ ...h, miktar: binde(h.miktar) }));
+const istasyondaBekleyen = async (db: Db, d: SayimYeri, hal: IstasyonHali): Promise<CevirmeKaynagi[]> => bekleyenCevirmeler(await istasyondaCevrilen(db, d, hal), hal.statuId);
 export async function oncekiHaller(
   db: Db, d: SayimYeri, hal: IstasyonHali, miktar: bigint, uyan: (statuId: number | null) => boolean,
 ): Promise<{ haller: Pick<CevirmeKaynagi, 'statuId' | 'kalite' | 'miktar'>[]; kalan: bigint }> {
@@ -206,6 +207,31 @@ export async function oncekiHaller(
     kalan -= m;
   }
   return { haller, kalan };
+}
+
+// 5401: önceki adımın kararını beklerken sayılan parça şartlı geldiyse o adımın onayıyla yine şartlıdır. miktar: karara bağlanan; karar en eskiyi çözer.
+export async function sartliSayilan(db: Db, d: SayimYeri, { partiId, statuId }: Omit<IstasyonHali, 'kalite'>, miktar: bigint): Promise<bigint> {
+  let kalan = miktar, sartli = 0n;
+  for (const x of (await istasyondaBekleyen(db, d, { partiId, statuId, kalite: 'karar_bekliyor' })).reverse()) {
+    const m = enAz(x.miktar, kalan);
+    kalan -= m;
+    if (x.statuId === statuId && x.kalite === 'sartli') sartli += m;
+  }
+  return sartli;
+}
+// 5401: kararını beklerken sayılıp sonra reddedilmiş dönen parça yerinde yine bekler olur; sayımdan önceki hâlini bekleyenin kaydı bilir. Çevrilen döner.
+export async function reddiSayildigiHaleCevir(db: Db, kisiId: number, d: DonenSayimi, miktar: bigint): Promise<bigint> {
+  let kalan = miktar;
+  for (const b of await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, ['red'])) {
+    const hal = { partiId: b.partiId!, statuId: d.statuId, kalite: 'karar_bekliyor' as const }, cevrilen = await istasyondaCevrilen(db, d, hal);
+    const bekleyen = (l: typeof cevrilen): bigint => bekleyenCevirmeler(l, d.statuId).reduce((t, x) => t + x.miktar, 0n);
+    const istenen = enAz(kalan, binde(b.miktar) - binde(b.ayrilan));
+    const donebilen = istenen <= 0n ? 0n : bekleyen([...cevrilen, { ileri: true, alinan: false, statuId: d.statuId, kalite: 'red', miktar: istenen }]) - bekleyen(cevrilen);
+    if (donebilen <= 0n) continue;
+    await statuCevir(db, kisiId, { ...d, partiId: hal.partiId, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: 'red', hedefKalite: 'karar_bekliyor', miktar: donebilen });
+    kalan -= donebilen;
+  }
+  return miktar - kalan;
 }
 
 // 3888 a: son adım sayımı geri alınınca (eksi fark) başka yerden alınan fason dönüşü önce alındığı yere geri taşınır: istasyonda adımın statüsü ve

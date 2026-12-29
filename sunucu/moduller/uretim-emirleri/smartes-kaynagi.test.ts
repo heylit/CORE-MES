@@ -8,6 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { arsivOnizleme } from './arsiv.ts';
 import { acikSmartesAdimlari, emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim, smartesKaynakliEmirler, smartesYonetilenEmirler } from './disari.ts';
+import { isAcmaDurumu } from './is-acma/servis.ts';
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { adimliAyrinti, adimliIptal, bekleyeniSil, fasonBaglami, fasonFirmasiniSiparisIptalindeBosalt, fasonFirmasiniSiparistenYaz } from './is-emri-servis.ts';
@@ -85,6 +86,12 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     await assert.rejects(vt().sorgu('UPDATE uretim_emri SET besledigi_emir_id = $2 WHERE id = $1', [core, id]), KILIT, 'besleme');
     await vt().tx((db) => smartesYazariyla(db, () => db.sorgu('UPDATE uretim_emri SET adet = 9 WHERE id = $1', [id])));
     assert.equal((await vt().tek<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [id]))?.adet, 9);
+  });
+
+  test('5453: SmartES emrinde rework ve ek adım açılmaz, nedeni yazar', async () => {
+    const { id } = await smartesEmri();
+    const d = await vt().tx((db) => isAcmaDurumu(db, id, true));
+    assert.deepEqual([d.rework.yol, d.rework.engel, d.ekAdim], ['yok', SMARTES_EMRI_ILETISI, { yol: 'yok', engel: SMARTES_EMRI_ILETISI }]);
   });
 
   test('kaynak hiç değişmez: SmartES emri CORE olamaz, CORE emri SmartES olamaz (senkronda da)', async () => {

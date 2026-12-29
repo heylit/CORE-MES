@@ -24,7 +24,7 @@ import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, ist
 import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '../projeler/disari.ts';
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
-  emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
+  type EmirAdimi, emirAdimlari, emirNolari, gizliAdimlar, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
   araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, toplamEmirleriniKilitle, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, KAYIT_ANI_ILERI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
@@ -1129,8 +1129,15 @@ async function bagRozetleri(db: Db, isEmriIdleri: readonly number[], kapatilan: 
 const elleGitmez = (a: { planDisi: boolean; rotasiz: boolean }, g: s.GidenSatiri | null | undefined, b: BekletmeHali): boolean =>
   a.planDisi || (a.rotasiz && (g == null || (g.durum === 'kapandi' && b.iz?.kapatti == null)));
 
+// 5453: kalite kararı bekleyen rework ve tekrar adımı gösterilmez; SmartES'te izi olan adım, kapanışı izlensin diye görünür kalır.
+async function gorunenAdimlar(db: Db, adimlar: readonly EmirAdimi[]): Promise<EmirAdimi[]> {
+  const gizli = await gizliAdimlar(db, [...new Set(adimlar.map((a) => a.uretimEmriId))]);
+  const izli = new Set((await s.gidenSatirlari(db, [...gizli])).map((g) => g.isEmriId));
+  return adimlar.filter((a) => !gizli.has(a.isEmriId) || izli.has(a.isEmriId));
+}
+
 export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istemci: SmartesIstemcisi | null): Promise<SmartesEmirDurumlariCevabi> {
-  const adimlar = await emirAdimlari(db, emirIdleri);
+  const adimlar = await gorunenAdimlar(db, await emirAdimlari(db, emirIdleri));
   // 4619: SmartES'ten alınan emir gönderimde atlanır; giden kaydı aranmaz. Adım aynadaki bağla (SmartES iş emri no ipucunda) SmartES'ten
   // sayılır, bağsız adım CORE'da sayılır; emrin toplamı "SmartES'ten". Liste, başlık ve adım satırı bu tek cevabı okur.
   const smartesten = await smartesKaynakliEmirler(db, [...new Set(emirIdleri)]);
@@ -1220,10 +1227,11 @@ export async function gidenEmirleri(db: Db, q: { sayfa: number; sayfaBoyu?: numb
   const sirali = [...gruplar.entries()].sort((a, b) => Number(b[1].sorunlu) - Number(a[1].sorunlu) || b[1].son - a[1].son || b[0] - a[0]);
   const sayfa = Math.max(1, q.sayfa);
   const secilen = sirali.slice((sayfa - 1) * boy, sayfa * boy);
-  const adimlar = await emirAdimlari(db, secilen.map(([id]) => id));
+  const butun = await emirAdimlari(db, secilen.map(([id]) => id));
+  const adimlar = await gorunenAdimlar(db, butun);
   const adimOzetleri = await isEmriOzetleri(db, adimlar.map((a) => a.isEmriId));
   const gidenler = new Map((await s.gidenAyrintilari(db, adimlar.map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
-  const numaralar = turIciNumaralar(adimlar);
+  const numaralar = turIciNumaralar(butun);
   const cozucu = await istasyonEslemesiCozucu(db);
   const istasyonKodlari = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.kod]));
   const tipler = new Map((await operasyonTipleri(db, { pasiflerDahil: true })).map((x) => [x.id, x.kod]));

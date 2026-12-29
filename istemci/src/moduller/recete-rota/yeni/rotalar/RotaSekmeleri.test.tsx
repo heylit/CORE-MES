@@ -101,6 +101,7 @@ describe('Rota sekmeleri (3247 a)', () => {
     const turler = within(bolge).getByRole('group', { name: 'Yeni rotanın emir türü' });
     expect((within(turler).getByRole('button', { name: 'Seri' }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(turler).getByRole('button', { name: 'FAI (var)' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(turler).queryByRole('button', { name: 'Rework' })).toBeNull();
     expect((within(bolge).getByRole('button', { name: 'Rotayı aç' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(turler).getByRole('button', { name: 'Numune' }));
     expect(within(bolge).getByText('Numune emirleri, bu rota yürürlüğe girene kadar Standart rotayla açılmaya devam eder.')).toBeTruthy();
@@ -228,6 +229,24 @@ describe('Rota sekmeleri (3247 a)', () => {
     await within(g).findByRole('button', { name: /^ORN Ana hat/ });
     expect(istekler.find((i) => i.yol === '/rota/urunler/11/rotalar/1/ad')?.govde).toEqual({ ad: 'ORN Ana hat', surum: 1 });
     expect(istekler.some((i) => i.yol.endsWith('/turler'))).toBe(false);
+  });
+
+  it('5453: "Rework" yalnız eskiden bağlı olduğu rotada görünür ve kaldırılabilir; başka rotaya bağlanmaz', async () => {
+    const istekler = kur(YONETICI, [rota(1, 'Seri', true), rota(2, 'Eski rota', false, ['rework', 'numune']), rota(4, 'Türsüz rota', false, [])]);
+    rrAc('/recete-rota/schema');
+    const g = await sekmeler();
+    const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
+    const turler = async (ad: RegExp) => {
+      fireEvent.click(await within(g).findByRole('button', { name: ad }));
+      menudenSec(bolge, 'Rotanın adı ve emir türleri');
+      return within(bolge).findByRole('group', { name: 'Bu rotayı kullanan emir türleri' });
+    };
+    expect(within(await turler(/^Türsüz rota/)).queryByRole('checkbox', { name: 'Rework' })).toBeNull();
+    const eski = within(await turler(/^Eski rota/)).getByRole('checkbox', { name: 'Rework' }) as HTMLInputElement;
+    expect(eski.checked).toBe(true);
+    fireEvent.click(eski);
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/rota/urunler/11/rotalar/2/turler')?.govde).toEqual({ emirTurleri: ['numune'], surum: 1 }); });
   });
 
   it('15.11\'den kalan türsüz rotada "Rotanın adı ve emir türleri" türleri yazar; başka rotadan taşınan tür kaydetmeden önce yazılır', async () => {

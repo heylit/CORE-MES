@@ -483,10 +483,11 @@ export async function aractaSonucVarMi(db: Db, planId: number, aracIdleri: reado
   return (await db.tek<{ var: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM sevkiyat_plan_duragi WHERE plan_id = $1 AND arac_id = ANY($2::int[]) AND ${SON_SEFER('sevkiyat_plan_duragi')} AND sonuc IS NOT NULL) AS "var"`, [planId, aracIdleri]))!.var;
 }
-// Araçlardaki işlerin, onaydan sonra depodan çıkmış ya da depoya kabul edilmiş kalemi. Kalemler kilitlenir: onay kalkarken aynı anda depo çıkışı yazılamaz.
+// Araçlardaki işlerin, onaydan sonra depodan çıkmış kalemi; gelen mal onayı tutmaz (alma-isi.ts işini kapatır). Bütün kalemler kilitlenir: onay
+// kalkarken aynı anda depo çıkışı ya da kabul yazılamaz.
 export async function onaydanSonraDepoIsiVarMi(db: Db, planId: number, aracIdleri: readonly number[]): Promise<boolean> {
   const l = await db.sorgu<{ sonra: boolean }>(
-    `SELECT b.depo_zamani IS NOT NULL AND b.depo_zamani >= (
+    `SELECT b.yon = 'gidis' AND b.depo_zamani IS NOT NULL AND b.depo_zamani >= (
               SELECT min(COALESCE(p.onaylandi, pa.onaylandi)) FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id JOIN sevkiyat_plan_araci pa ON ${DURAGIN_ARACI}
                WHERE d.plan_id = $1 AND d.arac_id = ANY($2::int[]) AND ${SON_SEFER('d')} AND d.is_id = b.is_id) AS sonra
        FROM sevkiyat_bekleyen b

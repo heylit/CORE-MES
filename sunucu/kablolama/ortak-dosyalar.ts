@@ -35,7 +35,7 @@ const okur = (k: Kullanici, islemler: readonly Islem[]): boolean => islemler.som
 const yol = (...p: (string | number)[]): string => `/${p.map(String).join('/')}`;
 async function emirAyrintisiOku(db: Db, id: number) {
   try {
-    return await uretimEmirleri.adimliEmirAyrintisi(db, id);
+    return await uretimEmirleri.adimliEmirGorunumu(db, id);
   } catch (h) {
     if (h instanceof UygulamaHatasi && h.durum === 404) return null;
     throw h;

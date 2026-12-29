@@ -252,14 +252,13 @@ async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
     { karar, not: null, ncrKimlik: randomUUID(), ciddiyet: 'Minör' }));
   await kararVer(await ayir(1), 'hurda');
   const ikinci = await ayir(2);
-  await kararVer(ikinci, 'rework');
+  const oneri = alan(await kararVer(ikinci, 'rework'), 'oneri');
   const kolId = sayi(ikinci, 'hedefEmir', 'id');
-  const bos = await emirOku(b, kolId, ana.parti);
-  const rw = bos.isEmirleri.find((i) => i.tur === 'rework');
   const tip = sayi(liste(gerek(await b.bekle(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler', 200)), 'operasyonTipleri').find((t) => alan(t, 'kod') === 'FRZ'), 'id');
-  gerek(await b.bekle(PLANLAMA, 'rework adımını yaz', 'POST', `/api/adimli-emirler/${String(kolId)}/is-emirleri/${String(rw?.id)}/rework-adimi`, 200,
-    { ad: 'İz giderme', operasyonTipiId: tip, kaynak: { tur: 'makine', id: freze?.makineId }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, surum: bos.surum }));
+  gerek(await b.bekle(PLANLAMA, 'rework önerisini onayla', 'POST', `/api/rework-onerileri/${String(sayi(oneri, 'id'))}/onayla`, 200,
+    { surum: sayi(oneri, 'surum'), adim: { ad: 'İz giderme', operasyonTipiId: tip, kaynak: { tur: 'makine', id: freze?.makineId }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null }, sartnameler: [] }));
   const kol = await emirOku(b, kolId, ana.parti);
+  const rw = kol.isEmirleri.find((i) => i.tur === 'rework');
   await hazirligiYayinla(b, kol);
   gerek(await arkonKaydi(b, 'ana OP 20 bitir', 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }));
   await sayIsEmri(b, kol.id, rw?.id ?? 0, 'rework', 2, machine);

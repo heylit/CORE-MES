@@ -434,7 +434,8 @@ describe('plan (gerçek PostgreSQL): Kokpit ile canlı aynı planı gösterir', 
       for (let n = 0; n < 12; n += 1) await isEmirleriAc([ic(), fason(6)], 10, gun(5));
       const cok = await say();
       assert.equal(cok, bir);
-      assert.ok(bir - fasonsuz <= 8, `fasonsuz ${String(fasonsuz)}, bir ${String(bir)}`);
+      // Fason yolunun kendi okumaları; karar bekleyen gizli adımlar emir sonunda bir kez daha okunur (5453).
+      assert.ok(bir - fasonsuz <= 9, `fasonsuz ${String(fasonsuz)}, bir ${String(bir)}`);
     });
   });
 

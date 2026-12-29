@@ -184,6 +184,13 @@ export async function akistan<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Pro
   await sorgular.akisAyarla(db, '');
   return sonuc;
 }
+// Akışın içinde başka akışın hareketi yazılır; dıştaki akış sonra sürer.
+export async function icAkista<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Promise<T> {
+  const distaki = await sorgular.akisOku(db);
+  const sonuc = await akistan(db, akis, yaz);
+  await sorgular.akisAyarla(db, distaki);
+  return sonuc;
+}
 
 interface BakiyeDegisimi {
   malzemeId: number; konumId: number; partiId: number | null; statuId?: number | null; kaliteDurumu?: KaliteDurumu; fark: bigint; ilkGiris?: string | null;

@@ -1,10 +1,9 @@
 import { type Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { elleHamPaylastir } from './elle-payi.ts';
+import { elleHamPaylastir, tamBolunenler } from './elle-payi.ts';
 import { isPayiniDevret } from './pay.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
@@ -39,19 +38,18 @@ export async function emirDagitildiYansit(
   const anada = await anadaKalanlar(db, olay.ustKayit, olay.partiler[0]);
   for (const m of malzemeler) await sorgular.rezerveKilidi(db, m);
   const ayrilanlar = (await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).filter((r) => !anada(r));
-  const birimler = await malzemeOzetleri(db, malzemeler);
+  const tamMi = await tamBolunenler(db, [olay.uretimEmriId, ...olay.partiler.map((p) => p.emirId)], malzemeler);
   const nolar = await emirNolari(db, [olay.uretimEmriId]);
   const neden = `Partilere dağıtıldı: ${nolar.get(olay.uretimEmriId) ?? String(olay.uretimEmriId)}`;
   const agirliklar = olay.partiler.map((p) => p.adet);
   for (const r of ayrilanlar) {
-    const tamSayi = birimler.get(r.malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet';
     const toplam = binde(r.miktar);
     const anahtar = { malzemeId: r.malzemeId, statuId: r.statuId };
     if (binde(await sorgular.rezerveAzalt(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, miktar: r.miktar })) !== toplam) throw cakisma(DAGITIM_REZERVE_DEGISTI);
     await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId: olay.kisiId });
     // 5010: elle verileni olan hammaddede parti, elle payından kalanı stoktan bekler; ayrılan da ona göre bölünür (toplam ihtiyacı aşmaz).
     const beklenen = r.statuId === null ? stokPaylari.get(r.malzemeId)?.map(Number) : undefined;
-    for (const [i, pay] of rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamSayi).entries()) {
+    for (const [i, pay] of rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamMi(r.malzemeId)).entries()) {
       if (pay <= 0n) continue;
       const emirId = olay.partiler[i]!.emirId;
       await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: emirId, miktar: bindenMetin(pay) });

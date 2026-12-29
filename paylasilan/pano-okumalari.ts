@@ -40,6 +40,7 @@ export const PANO_OKUMALARI: Readonly<Record<string, PanoOkumasi>> = {
   'plan-doluluk-olcu': { goren: ['plan.oku', 'plan.yaz'], uclar: ['GET /plan'] },
   'satin-alma-is': { goren: ['satin-alma.yaz'], uclar: ['GET /satin-alma/ozet'] },
   'satin-alma-onay-is': { goren: ['satin-alma.onayla'], uclar: ['GET /satin-alma/ozet'] },
+  'satin-alma-planlama-onayi-is': { goren: ['satin-alma.planlama-onayi'], uclar: ['GET /satin-alma/ozet'] },
   'satin-alma-mal-kabul-is': { goren: ['stok.giris'], uclar: ['GET /satin-alma/ozet'] },
   'satin-alma-mal-kabul-olcu': { goren: ['stok.giris'], uclar: ['GET /satin-alma/ozet'] },
   'satin-alma-akis-grafik': { goren: ['satin-alma.oku', 'satin-alma.yaz'], uclar: ['GET /satin-alma/ozet'] },

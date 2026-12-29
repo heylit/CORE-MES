@@ -90,7 +90,6 @@ import {
   birimTopla,
   birlestirmeEksikDal,
   kotuParcaGitmez,
-  bulunamayanKararIletisi,
   dalYolu,
   fasonDonusParcaGitmedi,
   gidisiGeriAlinmis,
@@ -105,9 +104,6 @@ import {
   gidisLotKalanlari,
   kaliteSirasi,
   karantinaYokIletisi,
-  kararPayi,
-  kararinTeslimleri,
-  kararsizYolda,
   kayipMiktari,
   planPayi,
   sevkAciklamasi,
@@ -118,13 +114,11 @@ import {
   tasinanAdet,
   uretimGirisiKesirEngeli,
   urunSevkAdimlari,
-  uygunsuzluktaKararIletisi,
-  yoldaKararsizIletisi,
   yuvarlamaPayi,
   FIRMA_SECILDI, FIRMASIZ_DONUS_TABLODAN, FIRMASIZ_FASON_YERI,
 } from '../kurallar.ts';
 import type { FasonKaynakYerleri, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
-import { ILK_PARCA_RETI, KALITE_KARARI, NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
+import { NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
@@ -171,7 +165,6 @@ import {
 } from './emirsiz-fason.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
-import { kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
 import { adimRotaYerleri, birakilanYerler } from './rota-yeri.ts';
 import { istasyonKonumuBul } from './teslim.ts';
@@ -186,7 +179,6 @@ import {
   adimTasinani,
   adimlariHazirla,
   dalliTasima,
-  kartOnce,
   rezerveDegistir,
   statuTasi,
   teslimiKapat,
@@ -205,13 +197,16 @@ import {
 export interface NumuneTeslimi { uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; adet: number; kaynakKimligi: string; hedefIstasyonId?: number | null }
 export type NumuneTeslimSonucu = { teslim: { id: number; no: string } } | { atlandi: string };
 const NUMUNE_KUTUSU = 'Kalite numune';
-export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number | null, adet: bigint): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {
+// miktari: adedin stoktaki karşılığı.
+export interface AdimParcasi { malzemeId: number; statuId: number | null; miktari: (adet: bigint) => bigint }
+export async function adimParcasiBirimi(db: Db, uretimEmriId: number, isEmriId: number | null): Promise<AdimParcasi | null> {
+  const adediKadar = (adet: bigint): bigint => adet;
   const emir = await uretimEmriOzeti(db, uretimEmriId);
   if (!emir || emir.malzemeNo === null) return null;
   const malzemeNo = emir.malzemeNo;
   const urun = await malzemeOzeti(db, malzemeNo);
   if (!urun || (urun.tur !== 'mamul' && urun.tur !== 'yarimamul')) return null;
-  if (isEmriId === null) return { malzemeId: malzemeNo, statuId: null, miktar: adet };
+  if (isEmriId === null) return { malzemeId: malzemeNo, statuId: null, miktari: adediKadar };
   const bilgi = await adimBilgisi(db, isEmriId);
   if (bilgi === null) return null;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId });
@@ -220,86 +215,15 @@ export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number
   const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
   const tasinan = dalli === null ? siradan : dalli.tasinan;
   // Taşınansız rotada son adımın ürünü adım statüsüyle girer (uretimSayimiYansit'in eski yolu); taşınanlıda statüsüz.
-  if (bilgi.sonAdim) return { malzemeId: malzemeNo, statuId: tasinan === null ? statuId : null, miktar: adet };
+  if (bilgi.sonAdim) return { malzemeId: malzemeNo, statuId: tasinan === null ? statuId : null, miktari: adediKadar };
   const ara = await cikti(bilgi.opNo);
-  if (ara !== null) return { malzemeId: ara, statuId: null, miktar: adet };
+  if (ara !== null) return { malzemeId: ara, statuId: null, miktari: adediKadar };
   if (tasinan === null || !stoklanirMi((await malzemeOzeti(db, tasinan.malzemeNo))?.tur ?? '')) return null;
-  return { malzemeId: tasinan.malzemeNo, statuId, miktar: adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
+  return { malzemeId: tasinan.malzemeNo, statuId, miktari: (adet) => adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
 }
-// ---- Kalite kararı (131 b, 136 a) ----------------------------------------------------------------------------------------------
-// İlk parça kararı adımın karar bekleyen parçasını her konumda serbest (onay) ya da red (ret) yapar; red parça uyarıyla akışta kalır (135).
-// Miktar önce kendi lotunun kartından, sonra kartsız sayılandan, sonra ötekilerden düşer.
-function kartlardanDus(kalanlar: { kart: { partiler: number[] } | undefined; kalan: bigint }[], partiId: number | null, miktar: bigint): void {
-  const sira = (k: { kart: { partiler: number[] } | undefined }): number => (partiId !== null && k.kart?.partiler.includes(partiId) === true ? 0 : k.kart === undefined ? 1 : 2);
-  let dusulecek = miktar;
-  for (const k of [...kalanlar].sort((a, b) => sira(a) - sira(b))) {
-    const d = k.kalan < dusulecek ? k.kalan : dusulecek;
-    k.kalan -= d;
-    dusulecek -= d;
-  }
-}
-// Adımın parçası numunedeki gibi bulunur; yalnız işin kendi payı çevrilir (kararPayi), emrin partisi önce, sonra en eski giriş. Yoldaki teslime
-// ayrılan değişmez, bulunan kadarı çevrilir.
-export interface KaliteKarariYansimasi { uretimEmriId: number; isEmriId: number | null; kisiId: number; karar: 'onay' | 'ret'; adet: string; partiler: readonly { refakatPartisiId: number | null; adet: string }[] }
-export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Promise<{ uyari: string | null }> {
-  const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, binde(g.adet));
-  if (parca === null || parca.miktar <= 0n) return { uyari: null };
-  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
-  const hedef: KaliteDurumu = g.karar === 'onay' ? 'serbest' : 'red';
-  return korumali(async () => {
-    // Teslim, bakiyeden önce kilitlenir (teslim alma da öyle).
-    const teslimler = await sorgular.kararBekleyenTeslimler(db, parca.malzemeId, parca.statuId);
-    // 5383: parçanın uygunsuzluktaki payı satırlar kilitliyken okunur; açılış ve kapanış aynı satırları bekler.
-    await sorgular.parcaSatirlariniKilitle(db, [parca], null);
-    const isleyici = await kararIsleyicisi(db, {
-      kisiId: g.kisiId, malzemeId: parca.malzemeId, statuId: parca.statuId, uretimEmriId: g.uretimEmriId, emirNo: emir?.emirNo ?? String(g.uretimEmriId), hedef,
-      aciklama: g.karar === 'onay' ? `${KALITE_KARARI}: onay` : ILK_PARCA_RETI,
-    });
-    // Karar, sayımın kartının partisine önce uygulanır; kart artık geçersizse de karar düşmez (sayım zaten yazılmıştı).
-    const kalanlar: { kart: { id: number; partiler: number[] } | undefined; kalan: bigint }[] = [];
-    for (const p of g.partiler) {
-      const kalan = (await adimParcasi(db, g.uretimEmriId, g.isEmriId, binde(p.adet)))?.miktar ?? 0n;
-      const kart = p.refakatPartisiId === null ? undefined : { id: p.refakatPartisiId, partiler: await sorgular.refakatStokPartileri(db, await sorgular.refakatSoyu(db, p.refakatPartisiId)) };
-      if (kalan > 0n) kalanlar.push({ kart, kalan });
-    }
-    // Kart başına yuvarlama ya da eksiye düzeltilmiş kart, kartların toplamını adımın kararından ayırabilir; stok adımın kararı kadar çevrilir.
-    const kartlarinFarki = kalanlar.reduce((x, k) => x + k.kalan, 0n) - parca.miktar;
-    if (kartlarinFarki > 0n) kartlardanDus(kalanlar, null, kartlarinFarki);
-    else if (kalanlar[0] !== undefined) kalanlar[0].kalan -= kartlarinFarki;
-    const cevrilen = new Set<number>();
-    if (teslimler.length > 0) {
-      // Teslim adımın toplam kararına göre seçilir: iki kartın parçasını birlikte taşıyan teslim kartların hiçbirine tek başına sığmaz.
-      const kartlar = { id: 0, partiler: kalanlar.flatMap((k) => k.kart?.partiler ?? []) };
-      const { satirlar, netler } = await isleyici.oku();
-      for (const t of kararinTeslimleri(kartOnce(teslimler, kartlar), kartOnce(satirlar, kartlar), netler, g.uretimEmriId, parca.miktar)) {
-        // Önce teslim: yolda sayılan miktar satırın eski kalitesinden düşülmezse bakiye çevrilemez.
-        await sorgular.teslimKalitesiYaz(db, t.id, hedef);
-        await isleyici.cevir({ konumId: t.konumId, partiId: t.partiId }, binde(t.miktar));
-        kartlardanDus(kalanlar, t.partiId, binde(t.miktar));
-        cevrilen.add(t.id);
-      }
-    }
-    for (const k of kalanlar.filter((x) => x.kalan > 0n)) {
-      const { satirlar, netler, tasimalar } = await isleyici.oku();
-      for (const a of kararPayi(kartOnce(satirlar, k.kart), netler, tasimalar, g.uretimEmriId, k.kalan)) {
-        await isleyici.cevir(a, a.alinan);
-        k.kalan -= a.alinan;
-      }
-    }
-    const kalan = kalanlar.reduce((x, k) => x + k.kalan, 0n);
-    const yoldaKalan = kararsizYolda(teslimler.filter((t) => !cevrilen.has(t.id)), g.uretimEmriId, kalan);
-    // Miktar stok biriminde (kilo, boy) olabilir; kişiye parça sayısı söylenir.
-    const adedi = (miktar: bigint): string | null => {
-      if (miktar <= 0n) return null;
-      const adet = (miktar * binde(g.adet) * 2n + parca.miktar * 1000n) / (parca.miktar * 2000n);
-      return String(adet < 1n ? 1n : adet);
-    };
-    const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(isleyici.uygunsuzlukVar ? kalan - yoldaKalan : 0n);
-    const iletiler = [
-      uygunsuzlukta === null ? [] : uygunsuzluktaKararIletisi(g.karar, uygunsuzlukta), yolda === null ? [] : yoldaKararsizIletisi(yolda), bulunamayan === null ? [] : bulunamayanKararIletisi(bulunamayan),
-    ].flat();
-    return { uyari: iletiler.length === 0 ? null : iletiler.join(' ') };
-  });
+export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number | null, adet: bigint): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {
+  const b = await adimParcasiBirimi(db, uretimEmriId, isEmriId);
+  return b === null ? null : { malzemeId: b.malzemeId, statuId: b.statuId, miktar: b.miktari(adet) };
 }
 async function numuneKutusu(db: Db): Promise<{ id: number; tur: string } | { atlandi: string }> {
   const ad = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');

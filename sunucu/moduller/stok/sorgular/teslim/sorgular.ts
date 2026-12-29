@@ -387,11 +387,11 @@ export const yoldakiGirdiler = (db: Db, istasyonIdleri: readonly number[]): Prom
        FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id LEFT JOIN stok_parti p ON p.id = t.parti_id
       WHERE t.durum = 'yolda' AND t.kalite_durumu = 'serbest' AND COALESCE(t.uretim_emri_id, p.uretim_emri_id) IS NOT NULL AND h.istasyon_id = ANY($1::int[])
       GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[...istasyonIdleri]]);
-// statulu: parça rota statüsüyle çıkmış (işlenmiş); statüsüz satır istasyona verilip işlenmeden dönen girdi de olabilir.
-export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statulu: boolean };
+// statuId: parça rota statüsüyle çıkmış (işlenmiş); statüsüz (null) satır istasyona verilip işlenmeden dönen girdi de olabilir.
+export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statuId: number | null };
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<IstasyondanCikanTeslim[]> =>
   db.sorgu(
-    `SELECT k.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id IS NOT NULL AS statulu,
+    `SELECT k.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id AS "statuId",
             sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END)::text AS miktar, count(*)::int AS sayi
        FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id
       WHERE t.durum IN ('yolda', 'teslim') AND t.uretim_emri_id = ANY($1::int[]) AND k.istasyon_id IS NOT NULL AND ${HATALI_TESLIMI_DEGIL_SQL('t')}
@@ -412,16 +412,23 @@ export const etiketTeslimleri = (db: Db, baslangic: string, fasonNotu: string): 
       WHERE ((t.durum = 'yolda' AND h.tur IN ('istasyon', 'raf_gozu', 'kabul', 'depo_zemini')) OR (t.durum = 'teslim' AND h.tur = 'sevkiyat' AND strpos(COALESCE(t.aciklama, ''), $2) > 0)) AND t.gonderim >= $1::timestamptz AND NOT ${KARTLA_GIDER} AND ${HATALI_TESLIMI_DEGIL_SQL('t')}
         AND t.miktar > COALESCE((SELECT sum(b.miktar) FROM stok_uretim_etiketi_teslim b WHERE b.teslim_id = t.id), 0)
       ORDER BY t.gonderim, t.id`, [baslangic, fasonNotu]);
-// Kalite kararını yolda bekleyen teslimler, kararla kapanış çakışmasın diye kilitli. Sahibi: teslimin işi; yazılmamışsa lotu üreten iş.
+// Kalite kararını yolda bekleyen teslimler; karar yazarken, kapanışla çakışmasın diye kilitli. Sahibi: teslimin işi; yazılmamışsa lotu üreten iş.
 export const kararBekleyenTeslimler = (
-  db: Db, malzemeId: number, statuId: number | null,
+  db: Db, malzemeId: number, statuId: number | null, { kilitle } = { kilitle: true },
 ): Promise<{ id: number; konumId: number; partiId: number | null; miktar: string; sahibi: number | null }[]> =>
   db.sorgu(
     `SELECT t.id, t.kaynak_konum_id AS "konumId", t.parti_id AS "partiId", t.miktar::text AS miktar,
             COALESCE(t.uretim_emri_id, (SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = t.parti_id)) AS sahibi
        FROM stok_teslim t
       WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2 AND t.kalite_durumu = 'karar_bekliyor'
-      ORDER BY t.id FOR UPDATE`, [malzemeId, statuId]);
+      ORDER BY t.id${kilitle ? ' FOR UPDATE' : ''}`, [malzemeId, statuId]);
+// Parçanın serbestken yola çıkmış bölümü (kararı sonradan verilen parça durdurulsun diye numarasıyla). Sahibi yukarıdaki gibi.
+export const serbestYoldaki = (db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number): Promise<{ no: string; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT t.no, t.miktar::text AS miktar FROM stok_teslim t
+      WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2 AND t.kalite_durumu IN ('serbest', 'sartli')
+        AND COALESCE(t.uretim_emri_id, (SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = t.parti_id)) = $3
+      ORDER BY t.id`, [malzemeId, statuId, uretimEmriId]);
 // Sürüm artar: teslimi eski kalitesiyle gören alıcı yenilemeden kapatamaz.
 export const teslimKalitesiYaz = (db: Db, id: number, kalite: KaliteDurumu): Promise<unknown> =>
   db.sorgu("UPDATE stok_teslim SET kalite_durumu = $2, surum = surum + 1 WHERE id = $1 AND durum = 'yolda'", [id, kalite]);

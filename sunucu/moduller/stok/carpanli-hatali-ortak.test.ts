@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { bitmisAdimHedefleri, planlanacakIsEmirleri } from '../uretim-emirleri/disari.ts';
+import { acikAdimKalanlari, bitmisAdimHedefleri, planlanacakIsEmirleri } from '../uretim-emirleri/disari.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami, type Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 
@@ -30,21 +30,28 @@ export function carpanliHataliOrtami(ad: string) {
   };
   const adet = async (e: number): Promise<number> => (await o().sahip.tek<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [e]))!.adet;
   // Planın ve terminalin okuduğu hedef; biten adımda aynı kuralın sonucu.
+  const adimi = async (e: number, op: number): Promise<number> =>
+    (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]))!.id;
   const hedef = async (e: number, op: number): Promise<number | undefined> => {
-    const ie = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]))!.id;
+    const ie = await adimi(e, op);
     return tx(async (db) => (await planlanacakIsEmirleri(db)).find((i) => i.id === ie)?.adimAdedi ?? (await bitmisAdimHedefleri(db, [e])).get(ie));
+  };
+  // Malzeme hesabının okuduğu kalan: plan ve terminalde görünmeyen adımı da bilir.
+  const kalan = async (e: number, op: number): Promise<number | undefined> => {
+    const ie = await adimi(e, op);
+    return (await tx((db) => acikAdimKalanlari(db, [e]))).get(ie)?.kalan;
   };
   const hedefler = (e: number, ...oplar: number[]) => Promise.all(oplar.map((op) => hedef(e, op)));
   const reworkBitir = async (h: Ayrilan, n: number): Promise<void> => { await say(h.kol, n); await say(h.kol, n); };
   const kararVer = async (h: Ayrilan, k: Karar, n: number): Promise<void> => { await karar(h, k); if (k === 'rework') await reworkBitir(h, n); };
-  return { ...t, bitti, adet, hedef, hedefler, kararVer };
+  return { ...t, bitti, adet, hedef, kalan, hedefler, reworkBitir, kararVer };
 }
 
 // Her karar kendi dosyasında koşar.
 export function kararTestleri(k: Karar): void {
   describe(`5069 çarpanlı dal adımında hatalı parça, ${k} (gerçek PostgreSQL)`, () => {
     const t = carpanliHataliOrtami(`stok_carpanli_${k}`);
-    const { kanalSec, kur, dagit, hataliylaBitir, kararVer, say, stok, toplam, bitti, adet, hedef, hedefler } = t;
+    const { kanalSec, kur, dagit, hataliylaBitir, karar, reworkBitir, kararVer, kalan, say, stok, toplam, bitti, adet, hedef, hedefler } = t;
     before(() => { kanalSec('ret'); });
     for (const n of [1, 3, 9, 10, 26]) test(`27 parçanın ${String(n)} tanesi hatalı, ${k}`, async () => {
       const x = await kur({ adimlar: rota(3), stok: n % 3 === 0 ? '45' : '45.01' });
@@ -53,8 +60,13 @@ export function kararTestleri(k: Karar): void {
       assert.equal(await adet(x.id), 9);
       const sag = Math.floor((27 - n) / 3);
       assert.deepEqual(await hedefler(x.id, 10, 20, 40, 60), [27 - n, 27 - n, 9, sag], 'kararı bekleyen parça gelecek sayılmaz');
-      assert.equal(await hedef(h.kol, 10), n, 'kolun hedefi parçadır');
-      await kararVer(h, k, n);
+      assert.equal(await hedef(h.kol, 10), undefined, 'karar beklerken planda ve terminalde görünmez');
+      assert.equal(await kalan(h.kol, 10), n, 'görünmezken de kolun hedefi parçadır');
+      await karar(h, k);
+      if (k === 'rework') {
+        assert.equal(await hedef(h.kol, 10), n, 'onaylanınca hedefiyle görünür');
+        await reworkBitir(h, n);
+      }
       assert.equal(await adet(x.id), 9);
       const gelen = HURDA[k] ? 27 - n : 27, mamul = Math.floor(gelen / 3);
       assert.deepEqual(await hedefler(x.id, 10, 20, 40, 60), [27 - n, gelen, 9, mamul]);

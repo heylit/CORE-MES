@@ -132,6 +132,19 @@ function yoldaykenSayilan(v: OrnekVeri, emir: number, zaman: string, hareket: Or
   yaz(v, 'stok_bakiye', 4, { miktar: 4 });
   ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 4, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 2, onayli_eksi: false, uretim_emri_id: emir, zaman, ...hareket });
 }
+// 5490: lotsuz yarı mamulde BNZ-2'nin rafa gelmiş 6 parçasının `yolda` kadarı geri yoldadır; `sayan` iş o satırdan `sayilan` parçayı sayar, `onayli` kadarını "eksik" uyarısını geçerek.
+function gelmedenSayilan(v: OrnekVeri, p: { sayan: number; sayilan: number; onayli: number; yolda: number; bakiye?: number }): void {
+  // Rotası örnekte olmayan yarı mamul: operasyon dengesi (K3) bu parçalara bakmaz.
+  ekle(v, 'recete_rota_statu', { id: 5, operasyon_id: 301 });
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 10, durum: 'basladi' });
+  yaz(v, 'stok_teslim', 4, { malzeme_id: 1, statu_id: 5, miktar: p.yolda, uretim_emri_id: 4, istek_id: null, gonderim: '2026-01-07T08:00:00Z' });
+  yaz(v, 'stok_malzeme_istegi', 4, { durum: 'acik' });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, hedef_konum_id: 2, hedef_statu_id: 5, hedef_kalite_durumu: S, miktar: 6, onayli_eksi: false, uretim_emri_id: 4, zaman: '2026-01-07T07:00:00Z' });
+  for (const [id, miktar, onayli_eksi] of [[102, p.sayilan - p.onayli, false], [103, p.onayli, true]] as const) {
+    if (miktar > 0) ekle(v, 'stok_hareketi', { id, tur: 'cikis', cikis_nedeni: 'fire', malzeme_id: 1, kaynak_konum_id: 2, kaynak_statu_id: 5, kaynak_kalite_durumu: S, miktar, onayli_eksi, uretim_emri_id: p.sayan, zaman: '2026-01-07T09:00:00Z' });
+  }
+  ekle(v, 'stok_bakiye', { id: 21, malzeme_id: 1, konum_id: 2, statu_id: 5, kalite_durumu: S, miktar: p.bakiye ?? 6 - p.sayilan });
+}
 // 3 parçalık yeni emir: OP 10 hammaddeyi harcar, parçalar OP 20'yi bekler. isler: emrin ve kollarının iş emirleri; [id, emir, op, operasyon, tür]; en sonraki operasyon başlamamıştır.
 function ucluEmir(v: OrnekVeri, kollar: readonly number[], isler: readonly [number, number, number, number | null, string][]): void {
   ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 3, durum: 'basladi' },
@@ -1478,6 +1491,44 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 4, zaman: '2026-01-07T09:00:00Z' });
     },
     yanan: { K22: [b('BNZ-HAM, RAF, lot L1', 'yoldaki 10 yerinde durur', '7.5')] },
+  },
+  {
+    ad: 'lotsuz parça yoldayken başka iş, parçası gelmeden 2 sini uyarıyı geçerek aynı satırdan saydı; gelince kapanır, ihlal değildir (5490)',
+    boz(v) { gelmedenSayilan(v, { sayan: 5, sayilan: 2, onayli: 2, yolda: 6 }); },
+    yanan: {},
+  },
+  {
+    ad: 'iş 1 parçası geri yoldayken 8 saydı, 2 si uyarı geçilerek; satırın eksisini K1 söyler, yoldaki parça için ayrıca ihlal yoktur (5490)',
+    boz(v) { gelmedenSayilan(v, { sayan: 4, sayilan: 8, onayli: 2, yolda: 1 }); },
+    yanan: { K1: [b('BNZ-HAM, RAF, statü 5, serbest', '0 ya da fazlası', '-2.000')] },
+  },
+  {
+    ad: 'K22: yoldaki yarı mamulden başka iş 2 saydı, uyarı geçilmedi',
+    boz(v) { gelmedenSayilan(v, { sayan: 5, sayilan: 2, onayli: 0, yolda: 6 }); },
+    yanan: { K22: [b('BNZ-HAM, RAF, statü 5', 'yoldaki 6 yerinde durur', '4')] },
+  },
+  {
+    ad: 'K22: başka iş 2 saydı, uyarı yalnız 1 i için geçildi',
+    boz(v) { gelmedenSayilan(v, { sayan: 5, sayilan: 2, onayli: 1, yolda: 6 }); },
+    yanan: { K22: [b('BNZ-HAM, RAF, statü 5', 'yoldaki 6, parçası gelmeden sayılan 1 dışında yerinde durur', '4')] },
+  },
+  {
+    ad: 'K22: başka iş parçası gelmeden 2 saydı, satırdan 3 eksildi',
+    boz(v) { gelmedenSayilan(v, { sayan: 5, sayilan: 2, onayli: 2, yolda: 6, bakiye: 3 }); },
+    yanan: { K2: [b('BNZ-HAM, RAF, statü 5, serbest', 'hareketlerin toplamı 4.000', 'bakiye 3.000')], K22: [b('BNZ-HAM, RAF, statü 5', 'yoldaki 6, parçası gelmeden sayılan 2 dışında yerinde durur', '3')] },
+  },
+  {
+    ad: 'K22: iş 1 parçası geri yoldayken uyarı geçilmeden 8 saydı',
+    boz(v) { gelmedenSayilan(v, { sayan: 4, sayilan: 8, onayli: 0, yolda: 1 }); },
+    yanan: { K1: [b('BNZ-HAM, RAF, statü 5, serbest', '0 ya da fazlası', '-2.000')], K22: [b('BNZ-HAM, RAF, statü 5', 'yoldaki 1, yoldayken sayılan 1 dışında yerinde durur', '-2')] },
+  },
+  {
+    ad: 'K22: başka işin uyarıyı geçerek saydığı 2 geri alındı, satır yine 2 eksik',
+    boz(v) {
+      gelmedenSayilan(v, { sayan: 5, sayilan: 2, onayli: 2, yolda: 6 });
+      ekle(v, 'stok_hareketi', { id: 104, tur: 'geri_alma', geri_alinan_id: 103, malzeme_id: 1, hedef_konum_id: 2, hedef_statu_id: 5, hedef_kalite_durumu: S, miktar: 2, onayli_eksi: false, uretim_emri_id: 5, zaman: '2026-01-07T10:00:00Z' });
+    },
+    yanan: { K2: [b('BNZ-HAM, RAF, statü 5, serbest', 'hareketlerin toplamı 6.000', 'bakiye 4.000')], K22: [b('BNZ-HAM, RAF, statü 5', 'yoldaki 6 yerinde durur', '4')] },
   },
   {
     ad: 'K22: işlere ayrılan hammadde eldekinden fazla',

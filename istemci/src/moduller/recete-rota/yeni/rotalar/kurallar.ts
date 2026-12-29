@@ -1042,14 +1042,38 @@ export const dugumAdedi = (d: Pick<OnizlemeDugumu, 'kokBasina'>, miktar: number)
 type HamOneri = HamOnerisiCevabi['oneriler'][number];
 const yuvarla = (x: number, basamak: number): number => Math.round(x * 10 ** basamak) / 10 ** basamak;
 
-// 1 ürün için önerilen kartın miktarı, kartın biriminde (1727 a): kg ham hacim x yoğunluk; m ve mm kesim boyu; adet 1. Başka birimde,
-// yoğunluk ya da kesim boyu bilinmiyorsa null: sayı uydurulmaz, kullanıcı yazar.
-export function hamOneriMiktari(o: Pick<HamOneri, 'hamHacimMm3' | 'yogunluk' | 'kesimBoyuMm'>, birim: string | null): number | null {
+// Kartın bir adedinden kesilen ürün sayısı, stok kontrolünün hesabıyla aynı: kesim boyunda kesme payı vardır, son parçadan sonra kesim
+// yapılmaz. Blok ve disk tek parçadır. Levhada yerleşim bilinmediği için null.
+export function kartaDusenParca(o: Pick<HamOneri, 'form' | 'olcu' | 'kesimBoyuMm'> & { kesmeMm: number | null }): number | null {
+  switch (o.form) {
+    case 'blok':
+    case 'disk': return 1;
+    case 'levha': return null;
+    case 'cubuk':
+    case 'altigen':
+    case 'lama':
+    case 'boru': {
+      const boy = o.olcu['l'];
+      if (boy === undefined || o.kesimBoyuMm === null || o.kesimBoyuMm <= 0) return null;
+      const n = Math.floor((boy + (o.kesmeMm ?? 0)) / o.kesimBoyuMm + 1e-9);
+      return n >= 1 ? n : null;
+    }
+  }
+}
+
+// 1 ürün için önerilen kartın miktarı, kartın biriminde: kg ham hacim x yoğunluk; m ve mm kesim boyu (1727 a); adet kartın payı (5430).
+// Pay aşağı yuvarlanır: yukarı yuvarlansa bir çubuğun son parçasına malzeme yetmez görünür. Başka birimde ya da ölçü bilinmiyorsa null:
+// sayı uydurulmaz, kullanıcı yazar.
+export function hamOneriMiktari(o: Pick<HamOneri, 'hamHacimMm3' | 'yogunluk' | 'form' | 'olcu' | 'kesimBoyuMm'> & { kesmeMm: number | null }, birim: string | null): number | null {
   switch ((birim ?? '').trim().toLocaleLowerCase('tr')) {
     case 'kg': return o.yogunluk === null || o.hamHacimMm3 <= 0 ? null : yuvarla((o.hamHacimMm3 / 1000) * o.yogunluk / 1000, 3);
     case 'm': return o.kesimBoyuMm === null ? null : yuvarla(o.kesimBoyuMm / 1000, 4);
     case 'mm': return o.kesimBoyuMm;
-    case 'adet': return 1;
+    case 'adet': {
+      const n = kartaDusenParca(o);
+      const pay = n === null ? 0 : Math.floor(10_000 / n) / 10_000;
+      return pay > 0 ? pay : null;
+    }
     default: return null;
   }
 }

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
 import type { SmartesGonderCevabi, SmartesGonderimHali, SmartesGonderimOnizlemesi } from '#paylasilan/sozlesme/smartes-elle-gonderim.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
-import { type EmirAdimi, emirAdimlari, emirNolari, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
+import { type EmirAdimi, emirAdimlari, emirNolari, gizliAdimlar, isEmriOzetleri, smartesKaynakliEmirler } from '../../uretim-emirleri/disari.ts';
 import type { SmartesIstemcisi } from '../istemci.ts';
 import { ESLESMEMIS_ILETISI, eskiBicimOzetMi, gonderimDurduMu, smartesIsEmriNo, SURE_AYARI, PROJE_AYARI } from '../kurallar.ts';
 import { baglantiDurumu, farkGunu, type GidecekAday, gidecekIsEmirleri, gonderimDegeri } from '../servis.ts';
@@ -18,6 +18,7 @@ import { acikIstekler, denemeyiSifirla, istekYaz } from './sorgular.ts';
 
 type Adim = SmartesGonderimOnizlemesi['adimlar'][number];
 const ALINMIS = 'SmartES\'ten alınan emir SmartES\'e gönderilmez';
+const KARAR_BEKLER = 'Parçanın kalite kararı bekleniyor';
 
 export function gitmezNedeni(a: EmirAdimi): string {
   if (a.emirDurumu === 'taslak') return 'Emir plana alınmadı';
@@ -54,7 +55,8 @@ function adimHali(a: EmirAdimi, aday: GidecekAday | undefined, g: GidenSatiri | 
 async function adimHalleri(db: Db, emirIdleri: readonly number[], simdi: Date): Promise<(Adim & { emirId: number })[]> {
   const smartesten = await smartesKaynakliEmirler(db, emirIdleri);
   const emirler = new Set(emirIdleri.filter((id) => !smartesten.has(id)));
-  const adimlar = await emirAdimlari(db, [...emirler]);
+  const gizli = await gizliAdimlar(db, [...emirler]);
+  const adimlar = (await emirAdimlari(db, [...emirler])).filter((a) => !gizli.has(a.isEmriId));
   const bugun = smartesTarihi(simdi).slice(0, 10);
   const elle = elleMi(await sistemAyariOku(db, GONDERIM_KIPI_AYARI));
   const sureAcik = (await sistemAyariOku(db, SURE_AYARI)) === true;
@@ -96,12 +98,13 @@ export async function gonderimIste(db: Db, kisiId: number, isEmirleri: readonly 
   const secilen = await isEmriOzetleri(db, [...new Set(isEmirleri)]);
   if (secilen.size === 0) throw bulunamadi('İş emri bulunamadı.');
   const haller = new Map((await adimHalleri(db, [...new Set([...secilen.values()].map((o) => o.uretimEmriId))], simdi)).map((a) => [a.isEmriId, a]));
+  const smartesten = await smartesKaynakliEmirler(db, [...new Set([...secilen.values()].map((o) => o.uretimEmriId))]);
   const uygunlar: number[] = [];
   const atlanan: SmartesGonderCevabi['atlanan'] = [];
   for (const [id, o] of secilen) {
     const a = haller.get(id);
     if (a !== undefined && adimGidebilirMi(a.hal)) uygunlar.push(id);
-    else atlanan.push({ isEmriId: id, opNo: o.opNo, emirNo: o.emirNo, neden: a === undefined ? ALINMIS : a.hal === 'guncel' ? 'Gönderilecek değişiklik yok' : a.neden ?? 'Gönderilmez' });
+    else atlanan.push({ isEmriId: id, opNo: o.opNo, emirNo: o.emirNo, neden: a === undefined ? (smartesten.has(o.uretimEmriId) ? ALINMIS : KARAR_BEKLER) : a.hal === 'guncel' ? 'Gönderilecek değişiklik yok' : a.neden ?? 'Gönderilmez' });
   }
   if (uygunlar.length === 0) throw cakisma(`${atlanan[0]!.emirNo} OP ${String(atlanan[0]!.opNo)}: ${atlanan[0]!.neden}.`);
   await istekYaz(db, uygunlar, kisiId);

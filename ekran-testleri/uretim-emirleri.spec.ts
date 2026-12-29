@@ -179,8 +179,11 @@ test.describe('yönetici', () => {
     const ekle = panel.getByRole('button', { name: 'Buraya adım ekle' });
     if (await ekle.count() > 0) {
       await ekle.first().click();
-      await expect(panel.getByRole('group', { name: 'Ek operasyon' })).toBeVisible();
-      await panel.getByRole('group', { name: 'Ek operasyon' }).getByRole('button', { name: /Vazgeç|Kapat/ }).first().click();
+      const pencere = page.getByRole('dialog', { name: 'Ek adım ekle' });
+      await expect(pencere.getByLabel(/^Operasyon/)).toBeVisible();
+      await expect(page).toHaveURL(/islem=ek&yer=\d+/);
+      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      await expect(pencere).toHaveCount(0);
     }
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar, 'açıp kapatmak yazmaz').toEqual([]);

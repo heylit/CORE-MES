@@ -272,6 +272,9 @@
 .tc-rr1-depb:disabled { cursor: default; }
 .tc-rr1-qt { display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-rr1-qtr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--b-2); align-items: end; }
+/* Miktar ve kartın kaç parça verdiği uzun yazıdır; dar panelde kod ezilmesin diye kod kendi satırında durur. */
+.tc-rr1-oneriler > .tc-rr1-qtr { grid-template-columns: minmax(0, 1fr) auto; }
+.tc-rr1-oneriler .tc-rr1-qtn { grid-column: 1 / -1; flex-wrap: wrap; white-space: normal; }
 .tc-rr1-qtr .tc-rr1-alan > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tc-rr1-qtn {
   display: flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); min-width: 0; font: inherit; font-size: var(--yazi-s); text-align: left;
@@ -976,3 +979,14 @@ label.tc-rr1-ua-adim { cursor: pointer; }
 .tc-rr1-rt-etkin { color: var(--ink); }
 .tc-rr1-hk[data-yazilmayan] { outline: var(--cizgi) solid var(--stop); outline-offset: var(--pay-ince); }
 @media (max-width: 1023px) { .tc-rr1-rt-uzun { display: none; } }
+
+/* Panel tablonun yanında dar durur: malzeme kendi satırına çıkar, miktar ve fire altında kalan genişliği paylaşır. Ölçü pencereye değil panele bakar. */
+.tc-rr1-kalemler { container: rr1-kalemler / inline-size; }
+@container rr1-kalemler (max-width: 40rem) {
+  .tc-rr1-kalemler > .tc-rr1-qtbas { display: none; }
+  .tc-rr1-kalemler > .tc-rr1-qtr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .tc-rr1-kalemler .tc-rr1-qtn { grid-column: 1 / -1; flex-wrap: wrap; white-space: normal; }
+  .tc-rr1-kalemler .tc-rr1-ib { grid-column: 3; }
+  .tc-rr1-kalemler .tc-rr1-alan-ic { display: flex; min-width: 0; }
+  .tc-rr1-kalemler .tc-rr1-alan-ic .tc-rr1-sayi { flex: 1; width: 0; min-width: 0; }
+}

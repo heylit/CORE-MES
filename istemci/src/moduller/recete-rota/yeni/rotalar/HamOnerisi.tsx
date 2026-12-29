@@ -4,7 +4,7 @@ import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { yerlesikKaliteYogunlugu } from '../../../malzemeler/disari.ts';
 import { miktar, sayi } from '../bicim.ts';
 import { useHamOnerisi } from '../veri.ts';
-import { hamGirdisiVar, hamOneriMiktari, onerilebilirKartlar, turKisa, type Adim, type Malzeme } from './kurallar.ts';
+import { hamGirdisiVar, hamOneriMiktari, kartaDusenParca, onerilebilirKartlar, turKisa, type Adim, type Malzeme } from './kurallar.ts';
 
 const NEDEN: Partial<Record<NonNullable<HamOnerisiCevabi['neden']>, string>> = {
   'analiz-yok': '3B modelin analizi henüz yok; hammadde önerisi analizden sonra gelir.',
@@ -46,18 +46,19 @@ export function HamOnerisi({ urunId, adimlar, malzeme, ekle }: Ozellikler) {
     return neden ? <p className="tc-rr1-ipucu">{neden}</p> : null;
   }
   return (
-    <div className="tc-rr1-qt" role="group" aria-label="Önerilen hammadde">
+    <div className="tc-rr1-qt tc-rr1-oneriler" role="group" aria-label="Önerilen hammadde">
       <p className="tc-rr1-ipucu">Önerilen hammadde: {data.model.belgeAdi}{data.model.revKodu ? ` (Rev ${data.model.revKodu})` : ''} 3B analizinden, en az talaş önce.</p>
       {kartlar.map(({ oneri, kart }) => {
         const yogunluk = oneri.yogunluk ?? yerlesik?.get(`${oneri.aile ?? ''}|${oneri.kaliteKodu ?? ''}`) ?? null;
-        const n = hamOneriMiktari({ ...oneri, yogunluk }, kart.unit);
+        const n = hamOneriMiktari({ ...oneri, yogunluk, kesmeMm: data.kesmeMm }, kart.unit);
+        const parca = n !== null && n < 1 && kart.unit?.trim().toLocaleLowerCase('tr') === 'adet' ? kartaDusenParca({ ...oneri, kesmeMm: data.kesmeMm }) : null;
         return (
           <div key={kart.id} className="tc-rr1-qtr">
             <span className="tc-rr1-qtn">
               <span className={`tc-rr1-slot tc-rr1-slot-${kart.type}`}>{turKisa(kart.type)}</span>
               <b>{kart.code}</b> <small>{FORM_ADI[oneri.form]} {olcuMetni(oneri.olcu)}</small>
             </span>
-            <small>{n === null ? 'Miktar: siz yazın' : miktar(n, kart.unit)}</small>
+            <small>{n === null ? 'Miktar: siz yazın' : miktar(n, kart.unit)}{parca !== null && ` · 1 adetten ${String(parca)} parça`}</small>
             <Dugme simge="plus" aria-label={`${kart.code} önerisini giren olarak ekle`} onClick={() => { ekle(kart, n ?? 0); }}>Ekle</Dugme>
           </div>
         );

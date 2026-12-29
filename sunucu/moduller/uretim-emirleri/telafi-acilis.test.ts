@@ -122,6 +122,27 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
+  test('5453: vazgeçilen adedin telafisi yine de açılırsa sonraki hurda örtülmez; emir-ac yetkisi olmayan telafi satırı görmez', async () => {
+    const k = await kaynakEmir();
+    const eksik = async () => (await tamam<{ isler: { tur: string; adet: number; emir: { id: number } }[] }>(c.yazan, 'GET', '/adimli-emirler/bekleyen-isler')).isler.filter((i) => i.emir.id === k).map((i) => [i.tur, i.adet]);
+    await sayim(k, 'hurda', 5);
+    assert.deepEqual(await eksik(), [['telafi', 5]]);
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-gerekmiyor`, { adet: 5, neden: 'ORN stoktan' });
+    assert.deepEqual(await eksik(), []);
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 3, teslim: null });
+    assert.deepEqual(await eksik(), []);
+    await sayim(k, 'hurda', 2);
+    assert.deepEqual(await eksik(), [['telafi', 2]]);
+    const rol = (await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_adim', 'Deneme adım') RETURNING id"))!;
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.uretim-emirleri'), ($1, 'uretim-emirleri.adim-yaz')", [rol.id]);
+    await o().vt.tx(async (db) => {
+      const kisi = await yoneticiOlustur(db, { ad: 'Deneme Adım', kullaniciAdi: 'adimci', parola: PAROLA });
+      await rolAta(db, yoneticiId, kisi, rol.id);
+      await rolAl(db, yoneticiId, kisi, (await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'"))!.id);
+    });
+    assert.deepEqual((await tamam<{ isler: unknown[] }>(await giris('adimci'), 'GET', '/adimli-emirler/bekleyen-isler')).isler, []);
+  });
+
   test('UE-TF-1: 3 hurda + 2 red kararı (kararsız ve rework sayılmaz) önerilen 5; açılan emir telafi, kaynağa bağlı, rota, teslim ve öncelik devralınır; ikinci açılışta önerilen 0', async () => {
     const k = await kaynakEmir(3);
     await hatali(k, 3, 'hurda');

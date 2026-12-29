@@ -367,6 +367,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
             <Bilgi ad="Sertifika no" deger={a.sertifikaNo} mono />
             <div><dt>Sertifika</dt><dd>{k.sertifikaVar ? <Rozet ton="tamam">Eklenmiş</Rozet> : <Rozet ton="uyari">Eklenmemiş</Rozet>}</dd></div>
           </dl>
+          {k.yenidenGiris && <Bant ton="uyari" rol="status">{k.yenidenGiris}</Bant>}
           {k.iadeBilgisi && <IadeBilgisi b={k.iadeBilgisi} birim={birim} />}
           <div className="tc-km-gkk-acilirlar">
             <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} iade={k.iade === true} />

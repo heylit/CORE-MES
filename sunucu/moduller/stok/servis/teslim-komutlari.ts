@@ -100,6 +100,7 @@ import {
   refakatPartileriCevir,
   tekLotIzi,
 } from './refakat.ts';
+import { yoldaykenSayilanBekleyeniKapat } from './isin-payi.ts';
 import { kapaliIsFazlaAlmaz, kapaliIseHamGider } from './kapali-is.ts';
 import {
   emirSecimiIste,
@@ -590,6 +591,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   // 5208: eksik alınan lotlu teslimin kaynakta kalanı boşta kalır.
   const kapanabilir = t.partiId === null ? t.statuId !== null : binde(miktar) < binde(t.miktar);
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
+  await yoldaykenSayilanBekleyeniKapat(db, kisiId, t, binde(miktar));
   if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;

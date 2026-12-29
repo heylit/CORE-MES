@@ -42,6 +42,20 @@ describe('4421 SAT-V6: Tüm onaylar satırları yüklenmiş taleplerden türer',
     ]);
   });
 
+  it('1. onay ayrı satırdır; 2. onayın göndereni talebi gönderendir, süresi 1. onaydan başlar; 1. onay reti ve beklenen onay ayrılır', () => {
+    const d = (id: number, tur: string, kisiId: number, ek: object = {}) =>
+      ({ id, tur, kisiId, kisiAdi: `ORN ${String(kisiId)}`, vekaletenAdi: null, notlar: '', zaman: new Date(T0 + id * SAAT).toISOString(), ...ek });
+    const oku = (l: object[], status = 'reqApproval') => onayGecmisi([talep({ status, talepOnaylari: l as unknown as PurchaseRequest['talepOnaylari'] } as Partial<PurchaseRequest>)], ortam())
+      .map((x) => [x.anahtar, x.sira, x.durum, x.gonderenAdi, x.gonderim === null ? null : (x.gonderim - T0) / SAAT, x.kararVerenAdi, x.kendi ?? false]);
+    const gonder = d(1, 'gonder', 5, { asama: 'planlama_bekliyor' });
+    const planlama = d(4, 'gonder', 6, { asama: 'planlama' });
+    expect(oku([gonder])).toEqual([['tb:t1', 'planlama', 'bekliyor', 'ORN 5', 1, null, false]]);
+    expect(oku([gonder, planlama])).toEqual([['tb:t1', 'onay', 'bekliyor', 'ORN 5', 4, null, false], ['t:4', 'planlama', 'onaylandi', 'ORN 5', 1, 'ORN 6', false]]);
+    expect(oku([gonder, planlama, d(9, 'onay', 7)], 'draft')).toEqual([['t:9', 'onay', 'onaylandi', 'ORN 5', 4, 'ORN 7', false], ['t:4', 'planlama', 'onaylandi', 'ORN 5', 1, 'ORN 6', false]]);
+    expect(oku([gonder, d(2, 'ret', 6, { asama: 'planlama' })])).toEqual([['t:2', 'planlama', 'reddedildi', 'ORN 5', 1, 'ORN 6', false]]);
+    expect(oku([d(1, 'gonder', 6, { asama: 'planlama_bekliyor' }), planlama]).at(-1)).toEqual(['t:4', 'planlama', 'onaylandi', 'ORN 6', 1, 'ORN 6', true]);
+  });
+
   it('5124: onayı kaldırma ret sayılmaz, onaysız düzenleme satır üretmez', () => {
     const d = (id: number, tur: string, ek: object = {}) => ({ id, tur, kisiId: 5, kisiAdi: 'ORN Alıcı', vekaletenAdi: null, notlar: 'ORN', zaman: new Date(T0 + id * SAAT).toISOString(), ...ek });
     const r = talep({ status: 'reqApproval', talepOnaylari: [d(1, 'gonder'), d(2, 'onay'), d(3, 'ret', { onayKaldirma: 'kaldirma' }), d(4, 'ret', { onayKaldirma: 'duzenleme' })] as unknown as PurchaseRequest['talepOnaylari'] });

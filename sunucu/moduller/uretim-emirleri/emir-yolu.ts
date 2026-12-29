@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { fasonOzeti } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
 
@@ -21,7 +22,7 @@ export async function emirYoluEmirleri(db: Db, emirIdleri: readonly number[]): P
   const tekil = [...new Set(emirIdleri)];
   if (tekil.length === 0) return [];
   const emirler = (await s.ustEmirlerBul(db, tekil)).filter((e) => !e.ustKayit);
-  const adimlar = (await s.isEmirleriGetir(db, emirler.map((e) => e.id))).filter((i) => i.durum !== 'iptal');
+  const adimlar = (await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId)).filter((i) => i.durum !== 'iptal');
   const sayaclar = new Map((await s.adimSayaclariGetir(db, adimlar.map((i) => i.id))).map((x) => [x.isEmriId, x]));
   const fasonlar = adimlar.filter((i) => i.fasonFirmaId !== null || i.fasonFirmasiz).map((i) => i.id);
   const hareketler = await s.fasonHareketleriGetir(db, fasonlar);

@@ -5,7 +5,7 @@ import type { KucukResimlerCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts'
 import type { BitenEmirlerCevabi, Emir, EmirAyrintiCevabi, EmirlerCevabi, IzlemeEmri, ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EksikEmirlerCevabi, SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
-import { UretimEmirleri } from './UretimEmirleri.tsx';
+import { UretimEmirleri, type EmirAcmaYuvasi } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 import { yazilamayanCsv } from './YazilamayanSayim.tsx';
 
@@ -135,8 +135,10 @@ describe('UretimEmirleri liste', () => {
     expect(await screen.findByText('Sunucu meşgul.')).toBeTruthy();
   });
 
-  it('3039: "Yeni üretim emri" yalnız açabilene görünür ve pencereyi açar; ?yeni=1 pencereyi ürünle açar; ?ara= listeyi süzer', async () => {
-    const pencere = (yeni: { urun: string | null } | null) => (yeni ? <p>Pencere açık: {yeni.urun ?? 'ürün yok'}</p> : null);
+  it('3039, 5453: "Yeni üretim emri" yalnız açabilene görünür ve pencereyi açar; açamayan "Emre iş ekle"yi görür; ?yeni=1 pencereyi ürünle açar; ?ara= listeyi süzer', async () => {
+    const yuva = (acabilir: boolean): EmirAcmaYuvasi => ({
+      acabilir, ustDugmeler: <p>Excel düğmesi</p>, sar: (i) => i, isAcma: {}, yeniEmir: (y) => <p>Pencere açık: {y.urun ?? 'ürün yok'}</p>,
+    });
     sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI, BITMIS])) });
     ac(ekran, '/uretim-emirleri?ara=EM-3');
     expect(await screen.findByText('EM-3')).toBeTruthy();
@@ -144,7 +146,7 @@ describe('UretimEmirleri liste', () => {
     expect(screen.queryByRole('button', { name: 'Yeni üretim emri' })).toBeNull();
     cleanup();
     sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])) });
-    const Acan = () => <UretimEmirleri emirAcma={{ acabilir: true, ciz: pencere }} />;
+    const Acan = () => <UretimEmirleri emirAcma={yuva(true)} />;
     ac([{ yol: '/uretim-emirleri', ekran: Acan }], '/uretim-emirleri');
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni üretim emri' }));
     expect(screen.getByText('Pencere açık: ürün yok')).toBeTruthy();
@@ -154,11 +156,21 @@ describe('UretimEmirleri liste', () => {
     expect(await screen.findByText('Pencere açık: 11')).toBeTruthy();
     cleanup();
     sunucuKur(YAZAR, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])) });
-    const Acamayan = () => <UretimEmirleri emirAcma={{ acabilir: false, ciz: pencere }} />;
+    const Acamayan = () => <UretimEmirleri emirAcma={yuva(false)} />;
     ac([{ yol: '/uretim-emirleri', ekran: Acamayan }], '/uretim-emirleri?yeni=1');
     await screen.findByText('EM-1');
     expect(screen.queryByText(/Pencere açık/)).toBeNull();
+    expect(screen.queryByText('Excel düğmesi')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yeni üretim emri' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Emre iş ekle' }));
+    const isler = within(await screen.findByRole('dialog', { name: 'Emre iş ekle' }));
+    expect(isler.queryByRole('button', { name: /^Yeni emir/ })).toBeNull();
+    expect(isler.getByRole('button', { name: /^Telafi/ })).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])) });
+    ac([{ yol: '/uretim-emirleri', ekran: Acamayan }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    expect(screen.queryByRole('button', { name: 'Emre iş ekle' })).toBeNull();
   });
 });
 

@@ -70,7 +70,10 @@ export function sayimAzalisPlani(
   donusumler: readonly { partiId: number; oncekiStatuId: number | null; miktar: string }[], kalite: KaliteDurumu = 'serbest', tavanlar: readonly KaliteTavani[] = [],
 ): SayimYansimaPlani | null {
   const adimdaki = bakiyeler.filter((b) => b.statuId === hedefStatuId);
-  adimdaki.sort((a, b) => Number((b.kaliteDurumu ?? 'serbest') === kalite) - Number((a.kaliteDurumu ?? 'serbest') === kalite));
+  // Sonra beklemeyen, bekleyen, kırmızı: bekleyen ve reddedilmiş parça sayılmış kalır (5401). Bekler bulunmayan bekleyen önce kırmızıda aranır: uygunsuzluğa alınmıştır.
+  const sira: readonly KaliteDurumu[] = kalite === 'karar_bekliyor' ? [kalite, 'red'] : [kalite, 'serbest', 'sartli', 'karar_bekliyor', 'red'];
+  const uzaklik = (b: IstasyonEmirBakiyesi): number => { const i = sira.indexOf(b.kaliteDurumu ?? 'serbest'); return i < 0 ? sira.length : i; };
+  adimdaki.sort((a, b) => uzaklik(a) - uzaklik(b));
   const tavan = kaliteTavanlariyla(tavanlar);
   const geri = new Map(donusumler.map((d) => [`${d.partiId}:${String(d.oncekiStatuId)}`, binde(d.miktar)]));
   const plan: SayimYansimaPlani = { donusumler: [], giris: 0n, geriAlinacaklar: [] };

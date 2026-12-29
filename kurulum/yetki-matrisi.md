@@ -747,8 +747,9 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `mudur` | Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.talep-ac` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.on-talep` |
 | `genel_mudur` | Genel Müdür | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` `satin-alma.planlama-onayi` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.ayar` `satin-alma.fatura-bagla` `satin-alma.oku` `satin-alma.fiyat-oku` `satin-alma.onayla` `satin-alma.oneri-gonder` `satin-alma.talep-ac` `satin-alma.yaz` `satin-alma.on-talep` |
+| `takimhane_operatoru` | Takımhane Operatörü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `uretim_muduru` | Üretim Müdürü | `sayfa.taleplerim` | `satin-alma.talep-ac` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.satin-alma` `sayfa.taleplerim` | `satin-alma.oku` `satin-alma.talep-ac` `satin-alma.on-talep` |
 | `kalite` | Kalite | `sayfa.taleplerim` `sayfa.tedarikci-degerlendirme` | `satin-alma.talep-ac` |
@@ -984,7 +985,8 @@ Tabloda hiçbir rolde geçmeyen kayıtlı işlem de yalnız yöneticidedir.
 - Firma kartı finans rakamlarından ayrı açılır ve Müşteriler ve Tedarikçiler sayfasındadır (kart #1164): satın alma ve planlama firma kartını okur ve yazar, rakam görmez (`finans.oku` yok);
   depo firma kartını yalnız okur ve finans sayfası almaz.
 - Satın alma talebini satın almacı yürütür, tedarikçi ve ayarları yazar; onay (`satin-alma.onayla` `satin-alma.oneri-gonder`) yalnız müdür ve Satın Alma Müdürü'ndedir (2177-1), muhasebe yalnız okur.
-  Talep açmayı (`satin-alma.talep-ac`) üretimdeki roller, İnsan Kaynakları ve İdari İşler de alır (ana sayfa kartı); operatör almaz.
+  Talep açmayı (`satin-alma.talep-ac`) üretimdeki roller, İnsan Kaynakları, İdari İşler ve Takımhane Operatörü de alır (ana sayfa kartı); operatör almaz.
+  Talebin 1. onayını (`satin-alma.planlama-onayi`) yalnız Planlama Müdürü verir.
   Talep açan her rol Planlama altındaki Taleplerim sayfasını (`sayfa.taleplerim`) da görür.
 - Sevkiyat (kart #598): planlama iş ve plan yazar; depo ve Sevkiyat rolü ayrıca planı onaylar, nokta ve araç tanımlar; Sevkiyat rolü
   depo ile eş olarak stok sayfasını da açar; öbür roller sevkiyatı okur.

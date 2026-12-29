@@ -3,7 +3,7 @@ import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.
 import type { GunluBaslama } from '../../elle-hareket-kurallar.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
-import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, PARCA_EMRI, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
 import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
@@ -330,7 +330,7 @@ export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeI
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
             e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam')
+      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam') AND NOT ${GIZLI_ADIM('i')}
       ORDER BY e.id, i.sira`,
     [projeId],
   );

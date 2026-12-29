@@ -31,13 +31,13 @@ import {
   eksilenAdet,
   hurdaDahaCok,
   hurdaliIhtiyac,
+  hurdayaGiden,
   hurdayiCevir,
   mirasEksigi,
   mirasEksigiUyarisi,
   mirastanCekilecek,
   tasinanMahsubu,
   tekSeferdekiMiktar,
-  yuvarlamaPayi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleSarfi, firesizIhtiyac } from './elle-payi.ts';
@@ -364,17 +364,23 @@ async function oncedenHurda(db: Db, b: AdimBilgisi, kollar: readonly number[]): 
   };
   return oncekilerde(b.opNo, []);
 }
+// Emirlerin bir adımı. Rework'teyken bölünen partide hatalı adım yoktur, yerinde tekrar adımının kopyası durur (5139). İkisi de olan işte asıl adım okunur.
+async function emirlerinAdimi(db: Db, emirler: readonly number[], opNo: number): Promise<[number, AdimBilgisi][]> {
+  const adimlar = [...await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())].filter(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
+  const asli = new Set(adimlar.filter(([, b]) => b.opNo === opNo).map(([, b]) => b.uretimEmriId));
+  return adimlar.filter(([, b]) => b.opNo === opNo || !asli.has(b.uretimEmriId));
+}
+const oncekiAdimlar = async (db: Db, emirler: readonly number[], opNo: number): Promise<number[]> =>
+  [...await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())].filter(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) < opNo).map(([id]) => id);
+const parcayiAlanKollar = async (db: Db, emirId: number, isEmriId: number): Promise<number[]> =>
+  [...new Set([...(await parcayiUsttenAlanKollar(db, emirId, false)).map((k) => k.emirId), ...await adimdaKatilmisKollar(db, isEmriId)])];
 // Emirlerin bir adımda yapacağı adet (binde; önceki adımlarda hurda olan düşülür), emir başına; o adımı olmayan ve bütünüyle dağıtılmış emir girmez.
 export async function adimHedefleri(db: Db, emirler: readonly number[], opNo: number): Promise<{ uretimEmriId: number; isEmriId: number; adet: bigint; hurdalar: OncekiHurda[] }[]> {
   const hedefler: { uretimEmriId: number; isEmriId: number; adet: bigint; hurdalar: OncekiHurda[] }[] = [];
-  // Rework'teyken bölünen partide hatalı adım yoktur, yerinde tekrar adımının kopyası durur (5139). İkisi de olan işte asıl adım okunur.
-  const adimlar = [...await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())].filter(([, b]) => !b.zincirDisi && (b.yerineOpNo ?? b.opNo) === opNo);
-  const asli = new Set(adimlar.filter(([, b]) => b.opNo === opNo).map(([, b]) => b.uretimEmriId));
-  for (const [id, b] of adimlar) {
-    if (b.opNo !== opNo && asli.has(b.uretimEmriId)) continue;
+  for (const [id, b] of await emirlerinAdimi(db, emirler, opNo)) {
     const emir = await uretimEmriOzeti(db, b.uretimEmriId);
     if (emir === null || emir.ustKayit) continue;
-    const kollar = [...new Set([...(await parcayiUsttenAlanKollar(db, b.uretimEmriId, false)).map((k) => k.emirId), ...await adimdaKatilmisKollar(db, id)])];
+    const kollar = await parcayiAlanKollar(db, b.uretimEmriId, id);
     const durumlar = await emirDurumlari(db, kollar);
     const kapali = kollar.filter((k) => !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(k) ?? ''));
     const hurdalar = await oncedenHurda(db, b, kollar);
@@ -388,9 +394,21 @@ export async function adimHedefleri(db: Db, emirler: readonly number[], opNo: nu
   }
   return hedefler;
 }
+// 5443: hurdası yazıldıktan sonra bütünüyle dağıtılan işin önceki hurdası. Partiler yalnız sağlamı alır; hurda onların adedinde yoktur ama ailenin
+// malzemesinden ayrı yuvarlanıp düşmüştür. Hedefi olan emrin hurdası kendi hedefindedir, buraya girmez.
+async function dagitilanlarinHurdasi(db: Db, aile: readonly number[], opNo: number, hedefliler: ReadonlySet<number>): Promise<OncekiHurda[]> {
+  const hurdalar: OncekiHurda[] = [];
+  for (const [id, b] of await emirlerinAdimi(db, aile, opNo)) {
+    if (hedefliler.has(b.uretimEmriId)) continue;
+    hurdalar.push(...await oncedenHurda(db, b, (await parcayiAlanKollar(db, b.uretimEmriId, id)).filter((k) => !hedefliler.has(k))));
+  }
+  return hurdalar;
+}
 // Ailenin bu adıma yetecek malzemesi: bu sayım dahil çektikleri (elle verilenin hepsi çekilmiş sayılır), bu hâlde başka işe ayrılmamış kalan ve
 // önceki hâllerde ona ayrılı duran (öteki partiler geride ya da firmada olabilir; fasona gidişte yuvarlanan birkaç gram da önceki hâlde kalır).
-async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKalem): Promise<{ cekilen: bigint; toplam: bigint }> {
+// islenen: hammaddesi sayılmamış olan dışında kalan, yani parçaya dönmüş olan; elle verileni olan işte ayrılamaz: null.
+// Önceki adımın bu hâlden aldığı hurda (oncekiler) bu adıma yetmez: hammaddesi eksik hurda, eksiğini sayılmış parçadan alır.
+async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKalem, oncekiler: readonly number[]): Promise<{ cekilen: bigint; toplam: bigint; islenen: bigint | null }> {
   const akis = await sorgular.emrinHavuzAkisi(db, aile, k.malzemeId);
   const gecen = (kaynak: number | null, hedef: number | null): bigint => akis.reduce((t, a) => (a.tur === 'transfer' && a.kaynakStatuId === kaynak && a.hedefStatuId === hedef ? t + binde(a.miktar) : t), 0n);
   // Hurdada ve sarfta hedef hâl bilinmez: bu hâlden net çıkış olan hâller sonrakidir.
@@ -398,17 +416,32 @@ async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKa
     : akis.flatMap((a) => (a.tur === 'transfer' && a.kaynakStatuId === k.statuId && a.hedefStatuId !== null && gecen(k.statuId, a.hedefStatuId) > gecen(a.hedefStatuId, k.statuId) ? [a.hedefStatuId] : [])));
   let toplam = akis.reduce((t, a) => (a.elle || (a.tur === 'cikis' && a.kaynakStatuId === k.statuId) ? t + binde(a.miktar) : t), 0n);
   for (const hal of sonrakiler) toplam += gecen(k.statuId, hal) - gecen(hal, k.statuId);
+  if (k.statuId !== null) toplam -= binde(await sorgular.adimlarinHaldenHurdasi(db, oncekiler, k.malzemeId, k.statuId));
   const cekilen = toplam;
+  let hamda = 0n;
   const haller = new Set([k.statuId]);
   for (const hal of haller) {
     let ayrili = 0n, eldeki = binde(await sorgular.statuToplami(db, k.malzemeId, hal));
     for (const [emir, m] of await acikRezerveler(db, k.malzemeId, hal)) if (aile.includes(emir)) ayrili += m; else eldeki -= m;
-    toplam += hal === k.statuId || eldeki < ayrili ? eldeki : ayrili;
+    const olan = hal === k.statuId || eldeki < ayrili ? eldeki : ayrili;
+    toplam += olan;
+    if (hal === null) hamda = olan;
     for (const a of akis) if (a.tur === 'transfer' && a.hedefStatuId === hal && a.kaynakStatuId !== null && !sonrakiler.has(a.kaynakStatuId)) haller.add(a.kaynakStatuId);
   }
-  return { cekilen, toplam };
+  return { cekilen, toplam, islenen: akis.some((a) => a.elle) ? null : toplam - hamda };
 }
-interface YuvarlananKalem { malzemeId: number; statuId: number | null; hedefStatuId: number | null; birim?: string | undefined }
+// Ailenin bu malzemeyle işlemeye başladığı adet (binde): hammaddesini harcayan adımın sayılanı. Yalnız malzemenin tek adımda girdiği, dalsız ve
+// çarpansız rotada bilinir; ötekilerde null.
+async function islenmeyeBaslanan(db: Db, aile: readonly number[], adim: AdimBilgisi, malzemeId: number): Promise<bigint | null> {
+  if (adim.emirAdimlari.some((a) => (a.adetCarpani ?? 1) !== 1 || (a.onculOpNolari?.length ?? 0) > 1)) return null;
+  const bilgiler = [...(await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, aile)).values()].flat())).values()];
+  const giris = new Set(bilgiler.filter((b) => !b.zincirDisi && b.girdiler.some((g) => g.malzemeNo === malzemeId)).map((b) => b.yerineOpNo ?? b.opNo));
+  const [opNo] = giris;
+  if (giris.size !== 1 || opNo === undefined) return null;
+  return [...(await adimSayilanlari(db, aile, opNo)).values()].reduce((t, s) => t + s.saglam + s.hurda, 0n);
+}
+// tasinan: önceki adımlardan gelen parça; statüsü olmayabilir.
+interface YuvarlananKalem { malzemeId: number; statuId: number | null; hedefStatuId: number | null; birim?: string | undefined; tasinan?: true | undefined }
 // 5072: eksik, işlerin ve hurdanın ayrı ayrı yuvarlanmasından doğuyorsa sayım durmaz, eksiye ve uyarıya da yazılmaz: olan kadar düşülür.
 // bu: yazılan sayım. Satırından okunmaz: kararın hurdası henüz yazılmamıştır, sınırlı yansımada satır stoğa yansıyandan büyüktür.
 export async function yuvarlamaDisi(
@@ -428,14 +461,26 @@ export async function yuvarlamaDisi(
   }
   // Pay ailenindir, her işe baştan verilmez: çekilenlerin toplamı sayılanın tek seferdeki ihtiyacından az olamaz.
   const sayilan = [...sayilanlar.values()].flatMap((s) => [s.saglam, s.hurda]);
-  const { cekilen, toplam } = await aileninMalzemesi(db, aile, kalem);
+  const { cekilen, toplam, islenen } = await aileninMalzemesi(db, aile, kalem, await oncekiAdimlar(db, aile, opNo));
   if (eksik <= bolunmePayi(birim, sayilan) && cekilen >= tekSeferdekiMiktar(birim, sayilan.reduce((t, a) => t + a, 0n))) return 0n;
   // Tek seferde yuvarlanmış parça sonradan bölünen işlere paylaşılmış olabilir (fasona ayrı ayrı giden partiler): eksik ilk işin sayımında da çıkar.
   // Aile eksiğin gerçeğini burada görmezse sonraki partiler fasona gidemez: malzemesi planın tek seferdeki ihtiyacını karşılamalıdır.
   // Ayrılan partilere aşağı yuvarlanarak bölünür: bir binde kardeşte fazla durabilir. Önceki adımın hurdası da ayrı yuvarlanıp düşülmüştür.
+  // İki istasyona azar azar gönderilen parçanın bir bindesi de öteki istasyonda kalabilir; biriken kayma bir parçayı bulursa eksik gerçektir.
   const hedefler = await adimHedefleri(db, aile, opNo);
-  const plan = hurdaliIhtiyac(birim, hedefler);
-  const bolme = hedefler.length > 1 ? yuvarlamaPayi(birim, 1) : 0n;
+  // Bu adımda ilk kez harcanan malzemeden önceki hurdaya bir şey gitmemiştir.
+  const parca = kalem.tasinan === true || kalem.statuId !== null;
+  const dagitilan = parca ? await dagitilanlarinHurdasi(db, aile, opNo, new Set(hedefler.map((h) => h.uretimEmriId))) : [];
+  const isler = [
+    ...hedefler.map((h) => ({ adet: h.adet, hurda: sayilanlar.get(h.isEmriId)?.hurda ?? 0n, hurdalar: parca ? h.hurdalar : [] })), { adet: 0n, hurdalar: dagitilan },
+  ];
+  const plan = hurdaliIhtiyac(birim, isler);
+  const kayan = tekSeferdekiMiktar(birim, sayilan.reduce((t, a) => t + a, 0n)) - cekilen;
+  const bolme = hedefler.length > 1 || (kalem.statuId !== null && kayan < tekSeferdekiMiktar(birim, 1000n)) ? 1n : 0n;
   const sayimda = bolunmePayi(birim, sayilan);
-  return eksik <= (plan.pay > sayimda ? plan.pay : sayimda) + bolme && toplam >= plan.gereken ? 0n : eksik;
+  if (eksik > (plan.pay > sayimda ? plan.pay : sayimda) + bolme) return eksik;
+  if (toplam >= plan.gereken) return 0n;
+  // Bir parti öne geçince ötekilerin hammaddesi boşta ya da henüz gelmemiş olabilir: işlenmeye başlamış adedin malzemesi tamsa eksik yoktur.
+  const baslanan = kalem.statuId === null || islenen === null ? null : await islenmeyeBaslanan(db, aile, adim, kalem.malzemeId);
+  return baslanan !== null && islenen !== null && islenen >= tekSeferdekiMiktar(birim, baslanan) - hurdayaGiden(birim, isler.flatMap((i) => i.hurdalar)) ? 0n : eksik;
 }

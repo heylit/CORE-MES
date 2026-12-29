@@ -2,8 +2,9 @@
 // (kilit sırası: plan, iş, emir, kalem, stok); böyle bir iş yoksa plan kilidi alınmaz.
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
+import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { acikIsiKilitle, ayirmaEngeli, istenAyir, type KilitliIs } from './is-ayirma.ts';
-import { ALMA_ISI_DEGISTI, almaIsiKapanmadi, almaIsiOnayli } from './kurallar.ts';
+import { ALMA_ISI_DEGISTI, almaIsiKapanmadi, almaIsiOnayli, gelmisAlmaIsi, malGeldiMi } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 import { gelenKabulleri } from './tum-isler.ts';
 
@@ -27,7 +28,7 @@ export async function almaIsleriniKapat(db: Db, kilit: AlmaKilidi, s: AlmaSuzgec
   if (kalemler.some((k) => k.isId !== null && !kilit.has(k.isId))) throw cakisma(ALMA_ISI_DEGISTI);
   const kabuller = await gelenKabulleri(db, kalemler), uyarilar: string[] = [];
   for (const k of kalemler) {
-    if (k.isId === null || !(k.depoZamani !== null || kabuller.get(k.id)?.tamam === true)) continue;
+    if (k.isId === null || !malGeldiMi(k.depoZamani, kabuller.get(k.id))) continue;
     const kilitli = kilit.get(k.isId)!;
     if (kilitli.is.durum === 'yolda') {
       const a = (await sorgu.islerinAyrintilari(db, [k.isId]))[0];
@@ -38,4 +39,22 @@ export async function almaIsleriniKapat(db: Db, kilit: AlmaKilidi, s: AlmaSuzgec
     if (engel === null) await istenAyir(db, k.id, kilitli); else uyarilar.push(almaIsiKapanmadi(engel));
   }
   return uyarilar;
+}
+// 5477: araçtan ya da sonuçtan dönen işin malı araç beklenmeden gelmişse iş yeniden planlanmaz, kapanır; yoksa araç gelmiş malı almaya giderdi.
+// İşler çağıranda planıyla kilitlidir ve yolda değildir. kapanan: iptal edilen işler.
+export async function gelmisAlmaIsleriniKapat(db: Db, isler: readonly KilitliIs[]): Promise<{ kapanan: Set<number>; uyarilar: string[] }> {
+  const kilit = new Map(isler.map((x) => [x.is.id, x]));
+  const gelis = (await sorgu.islerinKalemleri(db, [...kilit.keys()])).filter((k) => k.yon === 'gelis').map((k) => k.id);
+  const kalemler = await sorgu.kalemleriKilitle(db, gelis), kabuller = await gelenKabulleri(db, kalemler);
+  const gelen = kalemler.filter((k) => k.isId !== null && malGeldiMi(k.depoZamani, kabuller.get(k.id)));
+  const adlar = await firmaAdlari(db, [...new Set(gelen.flatMap((k) => (k.firmaId === null ? [] : [k.firmaId])))]);
+  const kapanan = new Set<number>(), uyarilar = new Set<string>();
+  for (const k of gelen) {
+    const kilitli = kilit.get(k.isId!)!, engel = await ayirmaEngeli(db, kilitli.is);
+    if (engel !== null) { uyarilar.add(almaIsiKapanmadi(engel)); continue; }
+    await istenAyir(db, k.id, kilitli);
+    kapanan.add(kilitli.is.id);
+    uyarilar.add(gelmisAlmaIsi(k.firmaId === null ? null : adlar.get(k.firmaId) ?? null));
+  }
+  return { kapanan, uyarilar: [...uyarilar] };
 }

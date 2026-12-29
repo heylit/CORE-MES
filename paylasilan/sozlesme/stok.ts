@@ -1656,6 +1656,8 @@ export const refakatKartSatiri = z.object({
   siradaki: kartSiradaki.optional(),
   // Yoldaki miktarın gittiği yerler.
   yoldaHedefler: z.array(z.string()).optional(),
+  // teslim.birAdet ile aynı; yalnız okutma cevabında gelir.
+  birAdet: z.number().positive().optional(),
 });
 export type RefakatKartSatiri = z.output<typeof refakatKartSatiri>;
 export const refakatKartSatirlariCevabi = z.object({ refakat: refakatPartisi, satirlar: z.array(refakatKartSatiri) });
@@ -2191,7 +2193,7 @@ export const yerdekiStokCevabi = z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
     // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
-    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(),
+    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(), birAdet: z.number().positive().optional(),
     // 5427: satırdaki hatalı pay, ayrıldığı istasyon başına; miktarın dışındadır ve yalnız o istasyona gönderilir. Kendi istasyonunda gelmez.
     hatali: z.array(z.object({ istasyonId: z.number().int(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
   })),
@@ -2217,7 +2219,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     // tur ve partinin emri (kart #95): panel Teslim et'te mamul ve yarı mamulü sevke, emri fasona yönlendirir; stok okuması gerektirmez.
     malzeme: z.object({ id: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), tur: z.enum(MALZEME_TURLERI).optional() }),
     parti: z.object({ id: z.number().int(), etiket: z.string(), uretimEmriId: z.number().int().nullable().optional() }).nullable(),
-    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi, siradaki: kartSiradaki.optional() })),
+    yerler: z.array(okutYeri.extend({ partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi, siradaki: kartSiradaki.optional(), birAdet: z.number().positive().optional() })),
     // Soru 93 a: kapsam dışı istasyonlardaki serbest miktar; buradan teslim gönderilmez, Malzeme iste ile istenir ya da okutarak alınır.
     digerIstasyonlar: z.array(z.object({ istasyonId: z.number().int(), kod: z.string(), ad: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // Refakat kartı okutulduysa (kart #123): kartın partisi ve kişinin alabileceği, o kartla yoldaki teslimler (Soru 118 a).
@@ -2232,7 +2234,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     depoKarti: z.object({
       atanmis: z.boolean(), emirDurumu: emirDurumu.nullable(), engel: z.string().nullable(),
       yoldakiler: z.array(z.object({
-        malzemeId: z.number().int(), partiId: z.number().int().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi, kaynak: okutYeri, hedef: z.string().nullable(),
+        malzemeId: z.number().int(), partiId: z.number().int().nullable(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi, kaynak: okutYeri, hedef: z.string().nullable(), birAdet: z.number().positive().optional(),
       })).optional(),
     }).optional(),
     // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
@@ -2443,7 +2445,7 @@ export const isMalzemeleriCevabi = z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
       birim: z.string().nullable(),
-      // birAdet: bir adet için; gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
+      // birAdet: bir adet için, yuvarlanmamış (0,0175 çubuk); gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
       // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
       emreVerilen: ondalikMetinSemasi.optional(),

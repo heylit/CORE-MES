@@ -57,15 +57,15 @@ export function uygunsuzlukKarariOrtami(onek: string) {
     const op = await kisi('operator');
     await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet }), { kararBekliyor: true })));
   };
-  // İki adım aynı anda sürerken verilen adıma başlama ve sayım.
+  // İki adım aynı anda sürerken verilen adıma başlama ve sayım; sayımda operatöre dönen uyarı.
   const adimaBasla = async (e: Emir, opNo: number): Promise<void> => {
     const op = await kisi('operator'), isEmriId = await isEmriNo(e.id, opNo);
     await tx((db) => emirBaslat(db, op, e.id, undefined, undefined, isEmriId));
   };
-  const adimaSay = async (e: Emir, opNo: number, adet: number, kararBekliyor = false): Promise<void> => {
+  const adimaSay = async (e: Emir, opNo: number, adet: number, kararBekliyor = false): Promise<string | null> => {
     const op = await kisi('operator'), isEmriId = await isEmriNo(e.id, opNo);
-    await tx((db) => operatorTerminaliyle(db, () =>
-      emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet }), kararBekliyor ? { kararBekliyor, isEmriId } : { ilkParca: 'gerekmez', isEmriId })));
+    return (await tx((db) => operatorTerminaliyle(db, () =>
+      emirSayim(db, op, e.id, sayimGovdesi.parse({ tur: 'saglam', adet }), kararBekliyor ? { kararBekliyor, isEmriId } : { ilkParca: 'gerekmez', isEmriId })))).uyari;
   };
   const ilkParca = (e: Emir, karar: 'onay' | 'ret', isEmriId?: number) =>
     olur(istek<{ adet: number; uyari?: string }>('yonetici', 'POST', `/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar, gerekce: 'ORN gerekçe', ...(isEmriId === undefined ? {} : { isEmriId }) }));

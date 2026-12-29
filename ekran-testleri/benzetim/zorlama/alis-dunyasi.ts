@@ -45,9 +45,9 @@ async function siparisVer(c: Cagir, a: { hammaddeNo: number; tedarikciler: reado
   const yol = `/api/satin-alma-talepleri/${id}`;
   const oku = async (h: Hesap): Promise<Talep> => talepBul(await c(h, 'GET', '/api/satin-alma-acilis'), id);
   const kg = (parca: number): string => String(parca * PARCA_BASI);
-  await c(DEPO, 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', ihtiyacTarihi: null, aciklama: a.no,
+  await c(DEPO, 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: a.no,
     kalemler: [{ malzemeNo: a.hammaddeNo, ad: '', birim: '', miktar: kg(a.paylar.reduce((t, x) => t + x, 0)), aciklama: '' }] });
-  await c(MUDUR, 'POST', `${yol}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku(MUDUR)).surum });
+  await c(MUDUR, 'POST', `${yol}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: (await oku(MUDUR)).surum });
   const acilis = await c(SATIN_ALMA, 'GET', '/api/satin-alma-acilis');
   const talep = talepBul(acilis, id);
   const teklifler = a.paylar.map((_, i) => ({ ...teklifKur(talep, a.tedarikciler[i] as Tedarikci, rastgeleUret(TOHUM), a.bugun), id: randomUUID() }));

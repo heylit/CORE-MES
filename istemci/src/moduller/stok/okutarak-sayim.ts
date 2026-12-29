@@ -29,8 +29,12 @@ export function okutulanSatirlar(sistem: SayilacakGoz, malzemeId: number, partiI
   return [...okutulan, ...sistem.satirlar.filter((s) => !gorulen.has(yiginAnahtari(s)) && okutulan.some((o) => karisirMi(o, s)))];
 }
 
+// Adetle izlenen çubuğun artanı ya da çubuktan kesilmiş parça çubuğun payı kadar durur (0,25 adet): okutma bir çubuk saymaz, miktar elle yazılır.
+const butunDegil = (sistem: SayilacakGoz, acilan: readonly SayimYigini[]): boolean =>
+  acilan.some((a) => sistem.satirlar.some((s) => yiginAnahtari(s) === yiginAnahtari(a) && !Number.isInteger(Number(s.miktar))));
+
 function satirlariEkle(goz: SayilanGoz, acilan: readonly SayimYigini[], bilgi: Pick<SayimSatiri, 'malzemeAd' | 'partiEtiketi' | 'birim'>): { goz: SayilanGoz; satir: SayimSatiri } {
-  const elle = acilan.length > 1 || !adetMi(bilgi.birim);
+  const elle = acilan.length > 1 || !adetMi(bilgi.birim) || butunDegil(goz.sistem, acilan);
   let satirlar = goz.satirlar;
   for (const a of acilan) {
     const k = yiginAnahtari(a);
@@ -87,7 +91,8 @@ export function okutmaUygula(d: SayimDurumu, kod: string, c: KodCozCevabi, aktar
   const ad = satir.malzemeAd ?? `Kart ${satir.malzemeId}`;
   const yer = `Göz ${goz.kod}${partiEtiketi ? ` · parti ${partiEtiketi}` : ''}${firmada ? ' · işlem görmüş ya da kararı bekleyen parçayı katma' : ''}`;
   if (acilan.length > 1) return { durum, acilan, sonuc: sonuc('uyari', `${ad}: ${acilan.length} durumu ayrı yaz`, `${yer} · etiket parçanın durumunu söylemez; her satıra sayılanı, yoksa 0 yaz.`) };
-  return { durum, acilan, sonuc: satir.elle ? sonuc('uyari', `${ad}: miktarı yaz`, `${yer} · ${satir.birim ?? 'birimsiz'} birimde okutma sayılmaz.`) : sonuc('tamam', `${ad}: ${satir.miktar} ${satir.birim ?? ''}`.trim(), yer) };
+  const neden = adetMi(satir.birim) ? 'bütün olmayan var; çubuğun payını yaz (yarım çubuk 0,5).' : `${satir.birim ?? 'birimsiz'} birimde okutma sayılmaz.`;
+  return { durum, acilan, sonuc: satir.elle ? sonuc('uyari', `${ad}: miktarı yaz`, `${yer} · ${neden}`) : sonuc('tamam', `${ad}: ${satir.miktar} ${satir.birim ?? ''}`.trim(), yer) };
 }
 // Stok sayılırken değiştiyse göz bırakılır; etiketi yeniden okutulunca güncel satırlarla açılır.
 export const gozuBirak = (d: SayimDurumu, konumId: number): SayimDurumu => ({ gozler: d.gozler.filter((g) => g.konumId !== konumId), acik: d.acik === konumId ? null : d.acik });

@@ -96,3 +96,25 @@ test('tablo her genişlikte sığar; sabit sütunda uzun ad hücrede kalır, bü
   await page.keyboard.press('Escape');
   await expect(page.getByRole('toolbar', { name: 'Rota', exact: true })).toBeVisible();
 });
+
+test('5465: tablonun yanındaki panelde girenin kodu ve adı okunur, miktar ve fire kesilmez', async ({ page, ac }) => {
+  await page.route(/\/api\/rota\/(urunler|revizyonlar)\//, (y) => (y.request().method() === 'POST' ? undefined : y.continue()));
+  // Tablet genişliğinde kısa kod geniş düzende de sığar; düzeni uzun kod ve ad ölçer.
+  await page.route('**/api/plan/planlama-kaynagi', async (y) => {
+    const c = await y.fetch();
+    const d = await c.json() as { items: { type: string; code: string; name: string }[] };
+    for (const x of d.items) if (x.type === 'ham') { x.code += '-ORNEK-UZUN-KOD-304L-10X1'; x.name += ' soğuk çekilmiş, uzun adlı örnek'; }
+    await y.fulfill({ response: c, json: d });
+  });
+  await ac('/recete-rota/schema');
+  const t = await tabloyuAc(page);
+  await (await hucre(t, 1, 'Operasyon')).click();
+  await page.getByRole('button', { name: 'Seçili adımın ayrıntısı' }).click();
+  await page.getByRole('tab', { name: /^Malzeme/ }).click();
+  const satir = page.locator('.tc-rr1-girenler > .tc-rr1-qtr:not(.tc-rr1-qtbas)').first();
+  await expect(satir).toContainText('ORNEK-UZUN-KOD-304L-10X1');
+  const kesilen = await satir.evaluate((e) => [...e.querySelectorAll<HTMLElement>('button, b, small, input')].filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0).map((x) => x.textContent || x.getAttribute('aria-label')));
+  expect(kesilen).toEqual([]);
+  const [ad, miktar] = [await kutu(satir.locator('.tc-rr1-qtn')), await kutu(satir.locator('.tc-rr1-alan-ic').first())];
+  expect(ad.x + ad.width <= miktar.x + 1 || ad.y + ad.height <= miktar.y + 1).toBe(true);
+});

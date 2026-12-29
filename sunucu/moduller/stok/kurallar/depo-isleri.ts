@@ -20,6 +20,7 @@ import {
 } from '#paylasilan/sozlesme/stok.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { sadeMiktar } from '../kabul-asimi-kurallar.ts';
+import { parcaSayisi } from './adim-plani.ts';
 import { binde, bindenMetin } from './ortak.ts';
 import { kismiMetni } from './yardimci.ts';
 
@@ -125,7 +126,7 @@ export function parcaYerleri(l: readonly ParcaYeri[]): { yer: string; adet: numb
   return konumlariTopla(l.flatMap((p) => {
     const yolda = binde(p.yolda) < binde(p.miktar) ? binde(p.yolda) : binde(p.miktar);
     const ek = YER_KALITESI[p.kalite] ?? '';
-    const adet = (m: bigint): number => Math.round(Number(m) / (p.birAdet ?? 1)) / 1000;
+    const adet = (m: bigint): number => parcaSayisi(m, p.birAdet ?? 1);
     return [
       { yer: `${p.yer}${ek}`, adet: adet(binde(p.miktar) - yolda) },
       { yer: `${p.yer} › ${p.hedef ?? 'Yolda'}${ek}`, adet: adet(yolda) },
@@ -138,7 +139,7 @@ export const yerMetni = (l: readonly ParcaYeri[]): string =>
 // yetmiyorsa gidecektir; depocu dönmüş parçayı yeniden göndermesin.
 export function gidecekYerleri<T extends ParcaYeri & { konumTur: string }>(l: readonly T[], gidecek: number): T[] {
   const disarida = l.filter((p) => p.konumTur !== 'kabul');
-  const adet = disarida.reduce((t, p) => t + Number(p.miktar) / (p.birAdet ?? 1), 0);
+  const adet = disarida.reduce((t, p) => t + parcaSayisi(binde(p.miktar), p.birAdet ?? 1), 0);
   return adet + 0.001 >= gidecek ? disarida : [...l];
 }
 // 5416: satırın neyi, kimden beklediği. Çıkmamış gidişin araç beklemesi sevkiyattan gelir (aracBeklemesi).
@@ -485,8 +486,8 @@ const PARCANIN_DEPO_YERLERI: readonly KonumTuru[] = [...RAFA_HEDEF_TURLERI, 'kab
 export const parcaDepodaMi = (konumTur: KonumTuru, depoIstasyonunda: boolean): boolean => PARCANIN_DEPO_YERLERI.includes(konumTur) || (konumTur === 'istasyon' && depoIstasyonunda);
 export interface ParcaAdimi {
   isEmriId: number; opNo: number; ad: string; istasyonId: number | null; acik: boolean;
-  // Adımın önceki adımdan aldığı parçalar ve bir adet için stoktaki miktarı (binde).
-  girdiler: readonly { malzemeId: number; statuId: number | null; birAdet: bigint }[];
+  // Adımın önceki adımdan aldığı parçalar ve bir adet için stoktaki miktarı (birParca).
+  girdiler: readonly { malzemeId: number; statuId: number | null; birAdet: number }[];
   // Fason adımda: gidecek ve gidişi yazılıp depodan çıkmamış adet; istasyon adımında null.
   fasonaAyrilan: number | null;
 }
@@ -494,17 +495,17 @@ export interface DepodakiParca { malzemeId: number; statuId: number | null; kali
 // Emrin depodaki parçalarının sıradaki istasyon adımı ve gönderilebilecek payı. Fasona gidecek parça burada iş olmaz ("Fasona gönder"
 // satırıdır). Fason parçanın statüsünü değiştirmediyse dönen ile gidecek aynı görünür: gidecek kadarı ayrılır, artan sıradaki adımındır;
 // kabul alanındaki parça dönen sayılır, ayrılan önce öteki yerlerden düşer. Zaten adımın istasyonunda duran parça iş değildir.
-export function parcaHedefleri<P extends DepodakiParca, A extends ParcaAdimi>(parcalar: readonly P[], adimlar: readonly A[]): { parca: P; adim: A; birAdet: bigint; pay: bigint }[] {
+export function parcaHedefleri<P extends DepodakiParca, A extends ParcaAdimi>(parcalar: readonly P[], adimlar: readonly A[]): { parca: P; adim: A; birAdet: number; pay: bigint }[] {
   const anahtar = (x: { malzemeId: number; statuId: number | null }): string => `${String(x.malzemeId)}:${String(x.statuId)}`;
   const gruplar = new Map<string, P[]>();
   for (const p of parcalar) {
     if (p.kalite !== 'serbest' && p.kalite !== 'sartli') continue;
     gruplar.set(anahtar(p), [...(gruplar.get(anahtar(p)) ?? []), p]);
   }
-  const sonuc: { parca: P; adim: A; birAdet: bigint; pay: bigint }[] = [];
+  const sonuc: { parca: P; adim: A; birAdet: number; pay: bigint }[] = [];
   for (const [k, l] of gruplar) {
     let ayrilan = 0n;
-    let hedef: { adim: A; birAdet: bigint } | null = null;
+    let hedef: { adim: A; birAdet: number } | null = null;
     // İstasyonu olmayan adım (fason dönüşünün giriş kalite kontrolü) yalnız ardından aynı parçayı alan istasyon adımı yoksa hedeftir.
     for (const adim of adimlar) {
       const girdi = adim.acik ? adim.girdiler.find((g) => anahtar(g) === k) : undefined;
@@ -515,7 +516,7 @@ export function parcaHedefleri<P extends DepodakiParca, A extends ParcaAdimi>(pa
         continue;
       }
       hedef = null;
-      ayrilan += BigInt(Math.max(0, adim.fasonaAyrilan)) * girdi.birAdet;
+      ayrilan += parcaMiktari(BigInt(Math.max(0, adim.fasonaAyrilan)) * 1000n, girdi.birAdet);
     }
     if (hedef === null) continue;
     for (const parca of [...l].sort((a, b) => Number(a.konumTur === 'kabul') - Number(b.konumTur === 'kabul'))) {
@@ -566,16 +567,22 @@ export function parcaHazirlaEngeli(aday: { istasyonId: number | null; adet: bigi
   if (aday.istasyonId === null) return PARCA_ISTASYONU_YOK;
   return istenen > aday.adet ? `Emrin burada gönderilebilecek ${bindenMetin(aday.adet)} adedi var; fazlası gönderilmez.` : null;
 }
+// Adedin (binde) stoktaki miktarı, yukarı yuvarlanır; çıkarılan pay kayan noktalı çarpmanın artığıdır.
+const parcaMiktari = (adet: bigint, birAdet: number): bigint => BigInt(Math.ceil(Number(adet) * birAdet - 0.001));
 // Emrin payı kaç parça: stoktaki miktar yukarı yuvarlandığı için (kg, metre) en yakın tam adet; bir adetten azsa olduğu gibi.
-export function payAdedi(pay: bigint, birAdet: bigint): bigint {
-  const adet = (pay * 1000n + birAdet / 2n) / birAdet;
+export function payAdedi(pay: bigint, birAdet: number): bigint {
+  const adet = BigInt(Math.round(Number(pay) / birAdet));
   const tam = ((adet + 500n) / 1000n) * 1000n;
   return tam === 0n ? adet : tam;
 }
 // İstenen adedin stoktaki miktarı; tamamı isteniyorsa payın kendisi (yuvarlama artığı yerde kalmaz), hiçbir durumda payı aşmaz.
-export function adedinMiktari(istenen: bigint, aday: { adet: bigint; pay: bigint; birAdet: bigint }): bigint {
-  const miktar = (istenen * aday.birAdet) / 1000n;
-  return istenen === aday.adet || miktar > aday.pay ? aday.pay : miktar;
+// Pay tam parçaysa geride kalanın miktarı aşağı yuvarlanıp fark gider: her gönderme ayrı yuvarlansaydı son parçalara miktar yetmezdi.
+export function adedinMiktari(istenen: bigint, aday: { adet: bigint; pay: bigint; birAdet: number }): bigint {
+  if (istenen === aday.adet) return aday.pay;
+  const tamParca = aday.adet % 1000n === 0n && Math.abs(Number(aday.pay) - Number(aday.adet) * aday.birAdet) <= 1.1;
+  const kalan = BigInt(Math.floor(Number(aday.adet - istenen) * aday.birAdet + 0.001));
+  const miktar = tamParca && istenen < aday.adet && kalan < aday.pay ? aday.pay - kalan : parcaMiktari(istenen, aday.birAdet);
+  return miktar > aday.pay ? aday.pay : miktar;
 }
 // Aynı yerdeki lotun "Rafa yerleştir" satırı, tamamı düğmeli parça satırlarındaysa düşer (düğmesi o satırlardadır); artan varsa kalır.
 export function rafaSatirlariniSadelestir<T extends Pick<IsSatiri, 'anahtar' | 'miktar'> & { parcaMiktari?: bigint }>(l: readonly T[]): T[] {

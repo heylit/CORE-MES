@@ -61,7 +61,6 @@
 .tc-at-kalem { padding-inline: var(--b-2); }
 
 .tc-at-ekle-dugme { width: 100%; justify-content: flex-start; border-style: dashed; }
-.tc-at-ekle-panel { padding: var(--b-2) 0; }
 
 /* Ortak ızgaranın hücresi tek satırdır; ayrıntının metni kırılır. */
 .tc-at-acilim { container: tc-at / inline-size; white-space: normal; }

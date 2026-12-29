@@ -143,7 +143,7 @@ export type EpostaSonucu = (typeof EPOSTA_SONUCLARI)[number];
 // onay uygulamada, girişle ve kişinin kendi yetkisiyle verilir (adres onay vermez, iletilen e-posta yetki taşımaz).
 // Ret, onaycının ekranında ret düğmesi olan türde vardır (sipariş, iskonto ve termin onayında onaycı reddetmez).
 export const EPOSTA_ONAY_TURLERI: Readonly<Partial<Record<BildirimTuru, { reddet: boolean }>>> = {
-  'satin-alma.talep-onay-bekliyor': { reddet: true }, 'malzemeler.kart-onay-bekliyor': { reddet: true }, 'ik.izin-onay-bekliyor': { reddet: true },
+  'satin-alma.planlama-onayi-bekliyor': { reddet: true }, 'satin-alma.talep-onay-bekliyor': { reddet: true }, 'malzemeler.kart-onay-bekliyor': { reddet: true }, 'ik.izin-onay-bekliyor': { reddet: true },
   'siparisler.onay-bekliyor': { reddet: false }, 'siparisler.iskonto-onay-bekliyor': { reddet: false }, 'siparisler.termin-onay-bekliyor': { reddet: false },
 };
 export const turOnayi = (tur: string): { reddet: boolean } | null => EPOSTA_ONAY_TURLERI[tur as BildirimTuru] ?? null;

@@ -6,6 +6,7 @@ import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, Talebim } from '#payl
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 5124: talebin bütün alanlarını düzenleyen form. Kişi, kart ve emir uydurmadır (ORN-).
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -32,7 +33,7 @@ function kur(duzenlenen: Talebim) {
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, PROJELER);
-    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Malzeme'], birimler: ['Bakım', 'Kalite'] });
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { ...TEK_KATEGORI, birimler: ['Bakım', 'Kalite'] });
     if (yol.startsWith('/satin-alma-talepleri/talep-eden-ara')) return json(200, { sonuclar: [{ id: 6, kod: '', ad: 'ORN Öteki', aktif: true, ust: null }], dahaVar: false });
     if (yol === '/oturum') return json(200, { kullanici: { id: 7, ad: 'ORN Alıcı', islemler: ['satin-alma.yaz'] } });
     if (yol.includes('/cizimler')) return json(200, { cizimler: [], kaldirilanlar: [] });
