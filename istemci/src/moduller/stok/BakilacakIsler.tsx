@@ -9,12 +9,12 @@ import { hataMetni } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
-const AYIR = 'Reddedileni ayırın, sonraki sayımları 0 yapıp yeniden girin.';
+const AYIR = 'Sonraki sayımları 0 yapın, kırmızıya dönen parçayı ayırın, sayımları yeniden girin.';
 const NEDENLER: Readonly<Record<BakilacakIsNedeni, { ne: string; yap: string }>> = {
   karismis: { ne: 'Reddedilen parça serbest görünüyor', yap: AYIR },
   hurda: { ne: 'Hurda, reddedilen parçadan düşülmüş', yap: AYIR },
-  gecmis: { ne: 'Reddedilen parça ilerlemiş', yap: 'Ürün lotu için uygunsuzluk açın.' },
-  erken: { ne: 'Parça kararı verilmeden ilerlemiş', yap: 'Önce bu operasyonun kararını verin. Karar ret ise ürün lotu için uygunsuzluk açın.' },
+  gecmis: { ne: 'Reddedilen parça ilerlemiş', yap: 'Parçanın durduğu lot için uygunsuzluk açın.' },
+  erken: { ne: 'Parça kararı verilmeden ilerlemiş', yap: 'Önce bu operasyonun kararını verin. Karar ret ise parçanın durduğu lot için uygunsuzluk açın.' },
   'alis-lotu': { ne: 'Alış lotunun uygunsuzluğu üretim lotuna işlememiş', yap: 'Üretim lotu için ayrıca uygunsuzluk açın: parça no ham malzemenin kodu, miktar boş.' },
   kararda: { ne: 'Önceki operasyonu reddedilmiş, karar bekliyor', yap: 'Bu operasyon için de ret verin.' },
   takili: { ne: 'Parça karar bekler durumda takılı', yap: 'Sevk edilemez, düzeltme bekliyor.' },
@@ -29,10 +29,11 @@ const isAdi = (s: BakilacakIs): string => s.emirNo ?? 'İşi bilinmiyor';
 const opAdi = (s: BakilacakIs): string => (s.opNo !== null ? `OP ${String(s.opNo)}` : s.neden === 'alis-lotu' ? 'Ham malzeme' : 'Son operasyon');
 const adet = (s: BakilacakIs): string => (s.miktar === null ? 'Bilinmiyor' : birimliMiktar(s.miktar, s.birim ?? 'adet'));
 
+const oncelik = (s: BakilacakIs): string => (s.once ? 'Önce bakın' : 'Bekleyebilir');
 const SUTUNLAR: Sutun<BakilacakIs>[] = [
   {
-    anahtar: 'is', baslik: 'İş', sabit: 'sol', mono: true, kartta: true, csv: (s) => `${isAdi(s)} ${opAdi(s)}`,
-    hucre: (s) => <div>{s.emirId === null ? isAdi(s) : <Link to={`/uretim-emirleri/${String(s.emirId)}`}>{isAdi(s)}</Link>}<small className="tc-stok-karsi-alt">{opAdi(s)}</small></div>,
+    anahtar: 'is', baslik: 'İş', sabit: 'sol', mono: true, kartta: true, csv: (s) => `${isAdi(s)} ${opAdi(s)}, ${oncelik(s)}`,
+    hucre: (s) => <div>{s.emirId === null ? isAdi(s) : <Link to={`/uretim-emirleri/${String(s.emirId)}`}>{isAdi(s)}</Link>}<small className="tc-stok-karsi-alt">{opAdi(s)}</small><Rozet ton={s.once ? 'hata' : 'uyari'}>{oncelik(s)}</Rozet></div>,
   },
   { anahtar: 'adet', baslik: 'En çok', hizala: 'sag', kartta: true, csv: adet, hucre: (s) => <strong>{adet(s)}</strong> },
   {
@@ -45,7 +46,6 @@ const SUTUNLAR: Sutun<BakilacakIs>[] = [
       </div>
     ),
   },
-  { anahtar: 'oncelik', baslik: 'Öncelik', kartta: true, csv: (s) => (s.once ? 'Önce bakın' : 'Bekleyebilir'), hucre: (s) => <Rozet ton={s.once ? 'hata' : 'uyari'}>{s.once ? 'Önce bakın' : 'Bekleyebilir'}</Rozet> },
 ];
 
 type Suzgec = 'hepsi' | 'once' | 'sevk';
@@ -59,20 +59,22 @@ export function BakilacakIsler() {
   const cevap = useBakilacakIsler();
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   if (cevap.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (cevap.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(cevap.error)} yenile={() => void cevap.refetch()} />;
+  if (cevap.isError) return <Kart baslik="Bakılacak işler"><DurumKutusu durum="hata" mesaj={`Bakılacak işler listesi alınamadı. ${hataMetni(cevap.error)}`} yenile={() => void cevap.refetch()} /></Kart>;
   const { zaman, guncel, satirSayisi, satirlar } = cevap.data;
+  if (zaman === null) return <Kart baslik="Bakılacak işler · henüz hesaplanmadı"><DurumKutusu durum="bos" mesaj="Henüz hesaplanmadı. Liste gece hesaplanır." /></Kart>;
   const etkin = SUZGECLER.find((g) => g.deger === suzgec) ?? SUZGECLER[0]!;
   return (
-    <Kart baslik={`Bakılacak işler · ${zaman === null ? 'henüz hesaplanmadı' : zamanMetni(zaman)}`}>
-      {zaman !== null && !guncel && <Rozet ton="uyari">Son gecenin hesabı yapılamadı, liste eski</Rozet>}
-      <p className="tc-stok-not tc-stok-karsi-aciklama">Bir program hatasından etkilenmiş olabilecek işler. Kesin sonuç değildir: önce parçaya bakın. Listede olmayan iş sağlam demek değildir. Liste her gece yenilenir; düzelen işlerin çoğu düşer, sevk edilmiş parçanın satırı kalır.</p>
+    <Kart baslik={`Bakılacak işler · ${zamanMetni(zaman)}`}>
+      {!guncel && <Rozet ton="uyari">Son gecenin hesabı yapılamadı, liste eski</Rozet>}
+      <p className="tc-stok-not tc-stok-karsi-aciklama">Bir program hatasından etkilenmiş olabilecek işler. Kesin sonuç değildir: önce parçaya bakın. Listede olmayan iş sağlam demek değildir.</p>
       {satirSayisi > satirlar.length && <p className="tc-stok-not">{`${String(satirSayisi)} satırın ilk ${String(satirlar.length)} tanesi görünüyor.`}</p>}
       <StokIzgarasi anahtar="stok:bakilacak-isler" etiket="Bakılacak işler" sutunlar={SUTUNLAR} satirlar={satirlar.filter(etkin.uyar)} satirAnahtari={(s) => s.anahtar} kip="kayit"
-        bosMesaj={zaman === null ? 'Henüz hesaplanmadı. Liste gece hesaplanır.' : !guncel ? 'Son gecenin hesabı yapılamadı. Önceki hesapta satır yoktu.' : satirlar.length > 0 ? 'Bu süzgeçte iş yok.' : 'Bakılacak iş yok.'}
+        bosMesaj={!guncel ? 'Son gecenin hesabı yapılamadı. Önceki hesapta satır yoktu.' : satirlar.length > 0 ? 'Bu süzgeçte iş yok.' : 'Bakılacak iş yok.'}
         gorunumler={{
           hazir: SUZGECLER.map((g) => ({ ad: g.ad, deger: g.deger, etkin: g.deger === suzgec, sayi: satirlar.filter(g.uyar).length })),
           simdiki: () => suzgec, uygula: (d) => { suzgecYaz(SUZGECLER.find((g) => g.deger === d)?.deger ?? 'hepsi'); },
         }} />
+      {satirlar.length > 0 && <p className="tc-stok-not">Liste her gece yenilenir; düzelen işlerin çoğu düşer, sevk edilmiş parçanın satırı kalır.</p>}
     </Kart>
   );
 }

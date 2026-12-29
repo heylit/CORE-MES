@@ -35,10 +35,10 @@ describe('Bakılacak işler kartı (5515)', () => {
     expect(screen.getByText(/Kesin sonuç değildir: önce parçaya bakın/)).toBeTruthy();
     expect(within(tablo).getByRole('link', { name: 'ORN-IS-1' }).getAttribute('href')).toBe('/uretim-emirleri/501');
     const [a, b, c, d, e] = satirlar(tablo);
-    for (const x of ['OP 10', '3 adet', 'Reddedilen parça serbest görünüyor', 'serbest görünen 16', 'Yapılacak: Reddedileni ayırın', 'Önce bakın']) expect(a).toContain(x);
+    for (const x of ['OP 10', '3 adet', 'Reddedilen parça serbest görünüyor', 'serbest görünen 16', 'Yapılacak: Sonraki sayımları 0 yapın', 'Önce bakın']) expect(a).toContain(x);
     expect(b).toContain('Yapılacak: Sevk edileni kalite değerlendirsin.');
     expect(b).not.toContain('uygunsuzluk açın');
-    expect(c).toContain('Yapılacak: Ürün lotu için uygunsuzluk açın. Sevk edileni kalite değerlendirsin.');
+    expect(c).toContain('Yapılacak: Parçanın durduğu lot için uygunsuzluk açın. Sevk edileni kalite değerlendirsin.');
     for (const x of ['Ham malzeme', '12,5 kg', 'parça no ham malzemenin kodu, miktar boş']) expect(d).toContain(x);
     for (const x of ['Son operasyon', 'Bilinmiyor', 'Bekleyebilir']) expect(e).toContain(x);
     expect(screen.queryByText('Bakılacak iş yok.')).toBeNull();
@@ -66,6 +66,11 @@ describe('Bakılacak işler kartı (5515)', () => {
     expect(await screen.findByText(baslik)).toBeTruthy();
     expect(screen.getByText(bos)).toBeTruthy();
     expect(screen.queryByText('Bakılacak iş yok.')).toBeNull();
+  });
+
+  it('liste alınamazsa neyin alınamadığını kendi kartında söyler', async () => {
+    goster(() => json(500, { hata: 'Sunucu hatası' }));
+    expect((await screen.findByText(/^Bakılacak işler listesi alınamadı\./)).closest('section')!.textContent).toContain('Bakılacak işler');
   });
 
   it('hesap tamam ve satır yoksa "Bakılacak iş yok" yazar', async () => {
