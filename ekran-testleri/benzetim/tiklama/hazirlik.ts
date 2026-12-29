@@ -80,7 +80,10 @@ export async function planlamaKaydiAc(i: Istemci, bugun: string): Promise<void> 
   if (c.durum !== 200 && c.durum !== 409) throw new HazirlikHatasi(`planlama çalışması açılmadı: ${String(c.durum)}`);
 }
 
-export async function kartAc({ i, r }: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
+interface OnaydakiKart { kimlik: string; kod: string; ad: string; onayla(kim: Hesap): Promise<{ durum: number; govde: unknown }> }
+
+// Açan kartı onaya gönderir; onaylayacak kişi ayrıca seçilir.
+export async function onayaGonder({ i, r }: Kurulum, tur: KartTuru, acan: Hesap = PLANLAMA): Promise<OnaydakiKart> {
   const kimlik = r.kod('kart').toLowerCase();
   const ad = r.kod({ mamul: 'parca', yarimamul: 'yari', hammadde: 'cubuk' }[tur]);
   const yol = `/malzeme-katalogu-kartlari/${kimlik}/kaydet`;
@@ -95,10 +98,17 @@ export async function kartAc({ i, r }: Kurulum, tur: KartTuru): Promise<{ no: nu
     const kayit = g['kayit'] as Kayit;
     return { ...g, kayit: { ...kayit, com: { ...(kayit['com'] as Kayit), birim: 'kg' } }, ozet: { ...(g['ozet'] as Kayit), gkk_gerekli: false } };
   };
-  const taslak = await i.yaz(PLANLAMA, yol, govde({ mamul: 'MM-BNZ-00001', yarimamul: 'YM-BNZ-00001', hammadde: 'HM-BNZ-00001' }[tur], 'taslak', null));
+  const taslak = await i.yaz(acan, yol, govde({ mamul: 'MM-BNZ-00001', yarimamul: 'YM-BNZ-00001', hammadde: 'HM-BNZ-00001' }[tur], 'taslak', null));
   const kod = String(alan(taslak, 'stok_kodu'));
-  const onayda = await i.yaz(PLANLAMA, yol, govde(kod, 'onayda', sayi(taslak, 'surum')));
-  await i.yaz(KALITE, yol, govde(kod, 'aktif', sayi(onayda, 'surum')));
+  const onayda = await i.yaz(acan, yol, govde(kod, 'onayda', sayi(taslak, 'surum')));
+  return { kimlik, kod, ad, onayla: (kim) => i.dene(kim, yol, govde(kod, 'aktif', sayi(onayda, 'surum'))) };
+}
+
+export async function kartAc(k: Kurulum, tur: KartTuru): Promise<{ no: number; kod: string; ad: string }> {
+  const { i } = k;
+  const { kod, ad, onayla } = await onayaGonder(k, tur);
+  const c = await onayla(KALITE);
+  if (c.durum !== 200) throw new HazirlikHatasi(`kart onaylanmadı: ${String(c.durum)} ${String(alan(c.govde, 'mesaj'))}`);
   const bulunan = liste(await i.oku(PLANLAMA, `/malzemeler/secim-ara?q=${encodeURIComponent(kod)}`), 'sonuclar').find((s) => alan(s, 'kod') === kod);
   return { no: sayi(bulunan, 'id'), kod, ad };
 }
