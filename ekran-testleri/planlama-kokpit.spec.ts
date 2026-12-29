@@ -2918,6 +2918,8 @@ test('Kokpit 3532: Planı güncelle sonrası sonuç çubuğu, hayalet ve ileri/g
   await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: ortak, surum: 1 }));
   await page.route('**/api/plan/taslagim', (r) => json(r, { taslak: null, calisma: ortak, surum: 1 }));
   await page.route('**/api/plan/planlama-kayitlari/yaz', (r) => { surum += 1; return json(r, { kayit: { anahtar: 'ORN-calisma', bicim: 'json', deger: null, surum } }); });
+  // Sonuç yazılmadan önce ortak kaydın sürümüne bakılır (5562).
+  await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum }));
   await page.route('**/api/plan/planlama-degerlendirmesi', (r) => json(r, { is: IS }));
   await page.route(`**/api/plan/planlama-degerlendirmesi/${IS}`, (r) => json(r, {
     durum: 'bitti', cevap: { calismaSurumu: surum, dataVer: 4, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: YENI } },
