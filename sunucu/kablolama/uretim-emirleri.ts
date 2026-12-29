@@ -95,6 +95,11 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('biten emir yeniden açıldı -> stok ayırmayı geri verir', uretimEmirleri.ayirmayiGeriVerenKaydet, stok.ayirmayiGeriVer),
+    // 5526: kaynağında muayenenin açık randevusu işle birlikte taşınır ya da kapanır.
+    bag('emir iptal -> muayene randevusu', uretimEmirleri.emirIptalDinle, uretimEmirleri.iptalleRandevu),
+    bag('emir birleşti -> muayene randevusu', uretimEmirleri.emirBirlestiDinle, uretimEmirleri.birlesmeyleRandevu),
+    bag('emir bölündü -> muayene randevusu', uretimEmirleri.emirBolunduDinle, uretimEmirleri.bolunmeyleRandevu),
+    bag('emir partilere dağıtıldı -> muayene randevusu', uretimEmirleri.emirDagitildiDinle, uretimEmirleri.dagitimlaRandevu),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.

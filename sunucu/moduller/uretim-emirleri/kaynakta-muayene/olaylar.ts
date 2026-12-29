@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { emirBirlestiDinle, emirBolunduDinle, emirDagitildiDinle, emirIptalDinle } from '../emir-olaylari.ts';
+import type { EmirBirlestiOlayi, EmirBolunduOlayi, EmirDagitildiOlayi, EmirIptalOlayi } from '../emir-olaylari.ts';
 import * as s from '../sorgular.ts';
 import { RANDEVU_EMIR_IPTAL, RANDEVU_IS_KATILDI } from './kurallar.ts';
 import * as q from './sorgular.ts';
@@ -25,8 +25,8 @@ async function randevulariKapat(db: Db, emirId: number, neden: string, kisiId: n
   for (const { r } of await acikRandevular(db, emirId)) await q.randevuYaz(db, { ...r, sira: r.sira + 1, hal: 'iptal', aciklama: neden, kisiId });
 }
 
-emirDagitildiDinle((db, olay) => randevulariKopyala(db, olay.uretimEmriId, olay.partiler.map((p) => p.emirId), olay.kisiId));
+export const dagitimlaRandevu = (db: Db, olay: EmirDagitildiOlayi): Promise<void> => randevulariKopyala(db, olay.uretimEmriId, olay.partiler.map((p) => p.emirId), olay.kisiId);
 // Hatalı parçanın kolu yeniden işlenir, aynı randevuya yetişeceği bilinmez: randevusu ayrıca yazılır.
-emirBolunduDinle(async (db, olay) => { if (olay.hatali !== true) await randevulariKopyala(db, olay.uretimEmriId, [olay.kolEmirId], olay.kisiId); });
-emirBirlestiDinle((db, olay) => randevulariKapat(db, olay.uretimEmriId, RANDEVU_IS_KATILDI, olay.kisiId));
-emirIptalDinle((db, olay) => randevulariKapat(db, olay.uretimEmriId, RANDEVU_EMIR_IPTAL, olay.kisiId));
+export const bolunmeyleRandevu = async (db: Db, olay: EmirBolunduOlayi): Promise<void> => { if (olay.hatali !== true) await randevulariKopyala(db, olay.uretimEmriId, [olay.kolEmirId], olay.kisiId); };
+export const birlesmeyleRandevu = (db: Db, olay: EmirBirlestiOlayi): Promise<void> => randevulariKapat(db, olay.uretimEmriId, RANDEVU_IS_KATILDI, olay.kisiId);
+export const iptalleRandevu = (db: Db, olay: EmirIptalOlayi): Promise<void> => randevulariKapat(db, olay.uretimEmriId, RANDEVU_EMIR_IPTAL, olay.kisiId);

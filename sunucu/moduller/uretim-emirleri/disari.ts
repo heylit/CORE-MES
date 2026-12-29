@@ -40,7 +40,6 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
-import './kaynakta-muayene/olaylar.ts';
 export { birlesmeyleSonuclandi, iptalleSonuclandi } from './is-olayi-bildirimi.ts';
 import {
   type CalisilanMakine,
@@ -1279,6 +1278,8 @@ export {
 export { acikMuayeneListesi } from './kaynakta-muayene/servis.ts';
 // 5526: firmada ret edilen parçanın stok ve uygunsuzluk yolu (kablolama) ile uygunsuzluğu kapanınca muayeneye dönüşü.
 export { firmadaRetCozucusuKaydet, type FirmadaRetIslemi } from './kaynakta-muayene/ret-cozucusu.ts';
+// 5526: işin bölünmesi, dağıtılması, birleşmesi ve iptali açık randevuyu taşır ya da kapatır (kablolama).
+export { birlesmeyleRandevu, bolunmeyleRandevu, dagitimlaRandevu, iptalleRandevu } from './kaynakta-muayene/olaylar.ts';
 export { firmadakiMuayeneler, muayeneninFasonAdimi, muayeneRetiSerbest } from './kaynakta-muayene/firmada.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;
