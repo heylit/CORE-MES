@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Rozet } from '../../../../../ortak/arayuz/index.ts';
 import { VERI_NOTU } from '../../motor/ortak.tsx';
-import type { PlanlamaCalismasi, RotaAdimi } from '../../tipler.ts';
+import { asilUrunu, gercekUrunler, type PlanlamaCalismasi, type RotaAdimi } from '../../tipler.ts';
 import { adimEkleri, bagTuru } from './kurallar.ts';
 import { kaynakAdlariKur } from '../../kaynak-kodu.tsx';
 import { SahipDugmesi, SahipNotu, VeriKarti, VeriTablosu, sayiYazi } from './ortak.tsx';
@@ -12,15 +12,16 @@ import { SahipDugmesi, SahipNotu, VeriKarti, VeriTablosu, sayiYazi } from './ort
 export function Rotalar({ c }: { c: PlanlamaCalismasi }) {
   const D = c.D; const ad = kaynakAdlariKur(D);
   const [sec, secYaz] = useState<string | null>(null);
-  const u = D.urunler.find((x) => x.id === sec) ?? D.urunler[0] ?? null;
+  const urunler = gercekUrunler(D), asil = asilUrunu(D);
+  const u = urunler.find((x) => x.id === sec) ?? urunler[0] ?? null;
   const fasonAd = (id: string) => (D.fasoncular ?? []).find((f) => f.id === id)?.ad ?? id;
   const rota: RotaAdimi[] = u?.rota ?? [];
-  const kul = u ? D.siparisler.filter((s) => s.urun === u.id).length : 0;
+  const kul = u ? D.siparisler.filter((s) => asil(s.urun) === u.id).length : 0;
   return (
     <div className="tc-pyi-yan">
       <VeriKarti baslik="Ürünler" sag={<SahipDugmesi ad="Yeni ürün" simge="plus" />}>
         <div className="tc-pyi-urunler">
-          {D.urunler.map((x) => (
+          {urunler.map((x) => (
             <button key={x.id} type="button" className="tc-pyi-urun" aria-current={x.id === u?.id} onClick={() => { secYaz(x.id); }}>
               <span><b className="mono">{x.id}</b><br /><span className="tc-pyi-k">{x.ad}</span></span>
               <span className="tc-pyi-sayi">{x.rota?.length ?? 0}</span>

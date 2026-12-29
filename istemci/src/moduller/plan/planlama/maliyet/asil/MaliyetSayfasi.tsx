@@ -14,7 +14,7 @@ import {
   tezUcretYaz, ucretYaz, vadeBasYaz, type Yaz,
 } from '../yazmalar.ts';
 import { Alan, AltNot, AsilKart, Not, SayiGir, Segment } from './girdi.tsx';
-import { planDisi } from '../../tipler.ts';
+import { gercekUrunler, planDisi } from '../../tipler.ts';
 import type { EmirNo } from '../../ortak/emir-no.ts';
 
 // Maliyet kartları (zu-yan-sayfalar sMaliyetler, ymBeklemeKart; zv-termin "Bu planın bütün maliyeti"; zz6 genel gider ve mesai bedeli
@@ -322,7 +322,7 @@ function BeklemeKarti({ c, kapali, y }: { c: PlanlamaCalismasi; kapali: boolean;
         <table className="tc-tablo">
           <thead><tr><th>Ürün</th><th className="tc-pyk-num">Net parça kg</th></tr></thead>
           <tbody>
-            {D.urunler.map((u) => (
+            {gercekUrunler(D).map((u) => (
               <tr key={u.id}>
                 <td><b className="tc-pyk-mono">{u.id}</b><AltNot>{u.ad ?? ''}</AltNot></td>
                 <td className="tc-pyk-num"><SayiGir deger={sayiOf(u.netKg)} ad={`${u.id} Net parça kg`} kapali={kapali} yaz={(v) => y((z) => netKgYaz(z, D, u.id, v))} /></td>

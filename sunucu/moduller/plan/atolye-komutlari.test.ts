@@ -174,6 +174,12 @@ describe('atölye komutlarının kuralı', () => {
       [{ tip: 'eksik', gun: 1, vardiya: 'V9', grup: 'TOR', n: 1 }, 'olay.vardiya'], [{ tip: 'eksik', gun: 1, vardiya: 'V1', grup: 'FRZ', n: 1 }, 'olay.grup'],
       [{ tip: 'fason', f: 'F9', gun: 2 }, 'olay.f'],
     ] as const) assert.deepEqual((hata(olayEkle(planli(), o, KISI)) as { alan: string }).alan, alan);
+    // 5528: eski rotalı emrin kaydı ürün değildir; acil iş onunla açılmaz.
+    const c5528 = planli(), D5528 = (c5528 as unknown as { D: { urunler: { id: string }[] } }).D, u = D5528.urunler[0]!;
+    const eskili = { ...c5528, D: { ...D5528, urunler: [...D5528.urunler, { ...u, id: `${u.id}~7`, asil: u.id }] } } as typeof c5528;
+    const acil = (urun: string) => olayEkle(eskili, { tip: 'acil', urun, adet: 5, termin: '2026-10-25' }, KISI);
+    assert.ok('deger' in acil(u.id));
+    assert.equal((hata(acil(`${u.id}~7`)) as { alan: string }).alan, 'olay.urun');
   });
 
   test('ek mesai (2053): satır eklenir, bekleyen yalnız o tezgâhtaki siparişleri işaretler; aynı satır değişiklik değildir; geçmiş gün ve bilinmeyen kayıt reddedilir', () => {

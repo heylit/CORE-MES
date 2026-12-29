@@ -428,7 +428,7 @@ function compile(st){olcekKur(st.w);
       if(!o.fason)for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar)c.push(tezgahta(t));
       const elleAday=verilen&&!ep?butunu.filter(t=>!adaylar.includes(t)).map(tezgahta):[];
       if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
-      const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
+      const lr=(st.ogren||{})[u.asil?u.asil+' '+o.asilK:j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
       const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
@@ -1671,7 +1671,10 @@ function applyEvent(st,ev){
   if(ev.tip==='malzeme'){st.saGecik=st.saGecik||{};st.saGecik[ev.kod]=(st.saGecik[ev.kod]||0)+(+ev.gun)*24;return {label:`${ev.kod} satın alması ${ev.gun} gün gecikti`,kind:'malzeme',kod:ev.kod};}
   if(ev.tip==='eksik'){const gun=typeof ev.gun==='number'?ev.gun:Math.floor(parseT(D,ev.gun)/24);st.eksik.push({gun,vardiya:ev.vardiya,grup:ev.grup,n:+ev.n});
     return {label:`${fmtDT(D,gun*24).slice(0,9)} ${ev.vardiya}: ${ev.n} ${ev.grup==='ayar'?'ayarcı':ev.grup+' personeli'} eksik`,kind:'eksik',gun,vardiya:ev.vardiya,grup:ev.grup};}
-  if(ev.tip==='sure'){st.sapma=st.sapma||{};let n=0;for(const j of D.siparisler)if(j.urun===ev.urun){const id=j.id+'.'+ev.k;if(!(st.plan&&st.plan.ops[id]&&st.plan.ops[id].S<st.now)){st.sapma[id]=+ev.oran;n++;}}
+  if(ev.tip==='sure'){st.sapma=st.sapma||{};let n=0;
+    /* 5528: eski revizyondan açılmış emirde olay aynı operasyonun adımınadır; operasyon o rotada yoksa emre dokunmaz */
+    const kOf=new Map(D.urunler.flatMap(u=>{const k=u.id===ev.urun?ev.k:u.asil===ev.urun?((u.rota||[]).find(o=>o.asilK===ev.k)||{}).k:null;return k==null?[]:[[u.id,k]];}));
+    for(const j of D.siparisler)if(kOf.has(j.urun)){const id=j.id+'.'+kOf.get(j.urun);if(!(st.plan&&st.plan.ops[id]&&st.plan.ops[id].S<st.now)){st.sapma[id]=+ev.oran;n++;}}
     return {label:`${ev.urun} ${ev.k} süresi ×${ev.oran} (${n} sipariş)`,kind:'sure'};}
   if(ev.tip==='sureOp'){st.sapma=st.sapma||{};st.sapma[ev.id]=+ev.oran;return {label:`${ev.id} süresi ×${ev.oran}`,kind:'sure',jobs:[ev.id.split('.').slice(0,-1).join('.')]};}
   /* 4381 a: dönüş süresi adımındır; olay firmanın her dönüşüne gecikme ekler (ekGun). Firma kaydı yerinde değişmez: olay her kurulumda yeniden uygulanır */

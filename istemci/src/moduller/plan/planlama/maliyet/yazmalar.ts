@@ -116,11 +116,12 @@ export function erkenSevkYaz(yaz: Yaz, D: PlanVerisi, id: string, v: boolean): b
     x.D = { ...x.D, siparisler: x.D.siparisler.map((z) => (z.id === id ? { ...z, erkenSevk: v } : z)) };
   });
 }
+// Ağırlık ürünündür: ürünün eski rotalı emirlerinin kaydına da yazılır, hesap o kaydı okur.
 export function netKgYaz(yaz: Yaz, D: PlanVerisi, id: string, v: number | null): boolean {
   const u = D.urunler.find((z) => z.id === id);
   if (!u) return false;
   return yaz('Ürün bekleme bilgisi', `${id} netKg: ${yok(u.netKg)} → ${yok(v)}`, (x) => {
-    x.D = { ...x.D, urunler: x.D.urunler.map((z) => { if (z.id !== id) return z; const y: Nesne = { ...z }; if (v === null) delete y.netKg; else y.netKg = v; return y as typeof z; }) };
+    x.D = { ...x.D, urunler: x.D.urunler.map((z) => { if ((z.asil ?? z.id) !== id) return z; const y: Nesne = { ...z }; if (v === null) delete y.netKg; else y.netKg = v; return y as typeof z; }) };
   }, MS);
 }
 

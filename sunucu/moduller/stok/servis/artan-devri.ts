@@ -4,7 +4,7 @@ import type { ArtanHedefleriCevabi, ArtanParcalarCevabi, ArtanVerCevabi, ArtanVe
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  acikEmirKimlikleri, adimliEmirAyrintisi, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzeti, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
+  acikEmirKimlikleri, lotBirlesmesiIcinEmirleriKilitle, uretimEmriOzetleri, ustleriyleStoktanOnceKilitle,
 } from '../../uretim-emirleri/disari.ts';
 import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
@@ -12,13 +12,13 @@ import * as sorgular from '../sorgular.ts';
 import { artanIstekleriniUzlastir, devirIsleri, satirEngeli } from './artan-istegi.ts';
 import { artanDokumuOku, dokumunEksileri } from './artan-defteri.ts';
 import { verilecekArtanlar } from './artan-kapisi.ts';
+import { rotasindaMi } from './beklenen-hal.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { artaniSahibininIsineVer } from './musteri-mali.ts';
 import { emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
 import { artanPayiniDevret } from './pay.ts';
 import { emrinStatuPayi } from './rezerv-emri.ts';
-import { adimStatusu } from './uretim.ts';
 import { lotuEmreBagla } from './uretim-lotu.ts';
 
 const SON_DEVIR_SAYISI = 20;
@@ -55,18 +55,6 @@ export async function artanHedefleri(db: Db, eskiEmirId: number): Promise<ArtanH
 
 const ayrilani = async (db: Db, y: { malzemeId: number; statuId: number }, emir: number): Promise<bigint> =>
   (await sorgular.rezerveler(db, [y.malzemeId])).filter((r) => r.statuId === y.statuId && r.uretimEmriId === emir).reduce((t, r) => t + binde(r.miktar), 0n);
-async function rotasindaMi(db: Db, emir: number, malzemeNo: number, statuId: number): Promise<boolean> {
-  if (adimStatusu === null) return false;
-  const oplar = (await adimliEmirAyrintisi(db, emir)).isEmirleri.map((i) => i.opNo);
-  for (const opNo of oplar) if ((await adimStatusu(db, { malzemeNo, opNo, uretimEmriId: emir })) === statuId) return true;
-  // Kol ilk adımında, geldiği işin bir önceki operasyonundan çıkan parçayı bekler; o operasyon kolun kendi rotasında yoktur.
-  for (let ust = (await uretimEmriOzeti(db, emir))?.ustEmirId ?? null; ust !== null; ust = (await uretimEmriOzeti(db, ust))?.ustEmirId ?? null) {
-    const oncekiler = (await adimliEmirAyrintisi(db, ust)).isEmirleri.map((i) => i.opNo).filter((opNo) => opNo < Math.min(...oplar));
-    if (oncekiler.length > 0) return (await adimStatusu(db, { malzemeNo, opNo: Math.max(...oncekiler), uretimEmriId: ust })) === statuId;
-  }
-  return false;
-}
-
 async function isinPayi(db: Db, y: { malzemeId: number; statuId: number }, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> {
   const p = await emrinStatuPayi(db, y.malzemeId, y.statuId, uretimEmriId);
   const defterde = dokumunEksileri(await artanDokumuOku(db, [y.malzemeId]))({ ...y, uretimEmriId });

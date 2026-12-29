@@ -33,11 +33,14 @@ export function fasonaGiden(c: PlanlamaCalismasi, emirler: KaynakEmirleri | null
       rota.forEach((a, i) => { if (emirler.opStatus[`${s.id}|root|${String(i + 1)}`] === 'calisiyor') y.add(`${s.id}.${a.k}`); });
       continue;
     }
-    // Alt düğümün adımı ürününün rotasında op numarasıyla bulunur; plandaki rota aynı sıradadır (girdi.js rotaAdimlari).
+    // Alt düğümün adımı ürününün rotasında op numarasıyla bulunur; plandaki rota aynı sıradadır (girdi.js rotaAdimlari). Eski rotalı emrin
+    // kaydında (asil) numara adımın kendisindedir: ürünün okunan rotası başka revizyondur (5528).
     const d = emir.get(s.id.split('-Y')[0] ?? '')?.dugumler?.find((x) => x.dugum === s['dugum']);
     const adimlar = [...(rotalar?.[d?.itemId ?? '']?.steps ?? [])].sort((p, q) => p.seq - q.seq);
+    const eski = urun.get(s.urun)?.asil !== undefined;
+    const adimi = (no: number) => (eski ? rota.find((a) => a.opNo === no) : rota[adimlar.findIndex((t) => ((t.opNo ?? 0) > 0 ? t.opNo : t.seq) === no)]);
     for (const x of d?.adimlar ?? []) {
-      const k = x.durum === 'calisiyor' ? rota[adimlar.findIndex((t) => ((t.opNo ?? 0) > 0 ? t.opNo : t.seq) === x.kaynakOpNo)]?.k : undefined;
+      const k = x.durum === 'calisiyor' ? adimi(x.kaynakOpNo)?.k : undefined;
       if (k !== undefined) y.add(`${s.id}.${k}`);
     }
   }
