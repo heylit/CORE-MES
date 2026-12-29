@@ -4,7 +4,7 @@ import { hedefMotorAyari } from './motor-ayari.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
 import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
-import { hedef, istasyonKisiVardiyasiz, surenOncul, istasyonPasif, makineYok, seciliMakineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
+import { hedef, surenOncul, NEDEN_OLCULEMEDI, ROTADA_YOK, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 import { cozumHazirligi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
 import { hazirlaVeCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
 import { hesapSuresiMs } from './hesap-suresi.ts';
@@ -109,7 +109,7 @@ export async function coz(
       });
       if (parcalar.length !== paylar.length) {
         yerlesmeyen.push(anahtar);
-        nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman, vardiyasizSuren);
+        nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), zaman, vardiyasizSuren);
         continue;
       }
       parcaliYerlesimler.push({ anahtar, parcalar });
@@ -120,7 +120,7 @@ export async function coz(
     if (basarisiz.has(id) && gelmeyen.has(id.slice(0, id.lastIndexOf('.')))) { malzemeBekleyen.push(anahtar); continue; }
     if (r === undefined || basarisiz.has(id) || !(Number.isInteger(makineId) || Number.isInteger(kisiId)) || !Number.isFinite(r.S) || !Number.isFinite(r.C)) {
       yerlesmeyen.push(anahtar);
-      nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman, vardiyasizSuren);
+      nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), zaman, vardiyasizSuren);
       continue;
     }
     const yer = { anahtar, baslangic: planAni(g.baslangic, r.S), bitis: planAni(g.baslangic, r.C) };
@@ -170,26 +170,22 @@ export function sanalAdimAdetleriyle<K extends { durum: unknown; ek: unknown } |
 const KISI_TEZGAHI = 'kisi-';
 const kisiIdOf = (m: string): number | null => (m.startsWith(KISI_TEZGAHI) ? kisiTezgahiCoz(m)?.kisiId ?? NaN : null);
 type KisiYerlesimi = NonNullable<Awaited<ReturnType<PlanMotoruCozucusu>>['kisiYerlesimleri']>[number];
-// Motorda karşılığı olmayan kuyruk işi: adım emrin rotasında yok, emir ya da ürünü okunamadı.
-const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım emrin rotasında ya da emirlerde bulunamadı.');
 // Öncülü yerleşmeyen iş bekler (981 a-1): öncül kuyrukta yerleşmedi ya da motorda tezgâhı yok (pasif makine, kişi kaynağı).
-// Kaynakta adayı boşaltan sebep (adayNedeni) önce gelir: kuyruğun tezgâhı adaylara eklendiğinden pasif makinedeki iş motorda 'aday'
-// değil 'zaman' çıkar, gerçek sebep yine kaynaktadır. 2780: 'zaman' aday tezgâhların ölçüsüyle tek nedene iner (zamanNedeni).
+// 2780: 'zaman' aday tezgâhların ölçüsüyle tek nedene iner (zamanNedeni). Adımın kendi eksiğini (süre, kaynak, vardiya) plan modülü ölçer
+// ve bu nedenin üstüne yazar (adimKendiNedeni).
 function yerlesmemeNedeniOf(
   g: { oncul: Record<string, string[]>; kimlik: Record<string, string> }, id: string, yerlesti: (p: string) => boolean,
-  neden: MotorNedeni | undefined, kaynak: AdayKaynagi | null, zaman: (id: string) => ZamanOlcumu | null, vardiyasizSuren: ReadonlySet<string>,
+  neden: MotorNedeni | undefined, zaman: (id: string) => ZamanOlcumu | null, vardiyasizSuren: ReadonlySet<string>,
 ): YerlesmemeNedeni {
   const p = (g.oncul[id] ?? []).find((x) => !yerlesti(x));
   if (p === undefined) {
-    const ayrinti = neden?.kod !== 'oncul' && g.kimlik[id] !== undefined ? adayNedeni(kaynak, g.kimlik[id]) : null;
-    if (ayrinti !== null) return ayrinti;
     if (neden?.kod === 'aday') return yerlesmemeNedeni('bilinmiyor', 'Sunucu motoru adım için aday tezgâh bulamadı; nedeni ölçülemedi.');
     const z = neden?.kod === 'oncul' ? null : zaman(id);
     return z === null ? NEDEN_OLCULEMEDI : zamanNedeni(z);
   }
   const a = g.kimlik[p];
   if (a !== undefined && vardiyasizSuren.has(p)) return surenOncul(a.replace('|', ' OP '));
-  return yerlesmemeNedeni('oncul', a === undefined ? 'Önceki adım yerleşmedi.' : `Önceki adım (${a.replace('|', ' OP ')}) yerleşmedi.`);
+  return a === undefined ? yerlesmemeNedeni('oncul', 'Önceki adım yerleşmedi.') : { ...yerlesmemeNedeni('oncul', `Önceki adım (${a.replace('|', ' OP ')}) yerleşmedi.`), onculAnahtari: a };
 }
 
 type MotorNedeni = NonNullable<MotorPlani['failNeden']>[string];
@@ -205,45 +201,4 @@ function zamanOlcumu(plan: Pick<MotorPlani, 'fail' | 'olcu' | 'buyumeKesildi'>):
     const adaylar: ZamanAdayi[] = x.adaylar.map((a) => ({ makine: hedef('makine', a.m, a.ad), acikSaat: a.acikSaat, sureSaat: a.sureSaat, personelYok: a.personelYok, kisi: a.kisi, blok: a.blok, ayarci: a.ayarci }));
     return [String(ham), { ufukGun: x.ufukGun, malzemeHazirSaat: x.malzemeHazirSaat, adaylar, takvimSinirda: o.sinirda, buyumeKesildi: plan.buyumeKesildi === true }];
   }));
-}
-
-// Kaynak okumasının (planlama sayfasının çerçeve biçimi) adayı belirleyen alanları; motor/girdi.js rrCevir ve rrKaynagiCevir aynı alanları okur.
-export interface AdayKaynagi { durum: unknown; ek: unknown }
-interface KaynakAdimi { opNo?: unknown; stationId?: unknown; machineId?: unknown; fasonId?: unknown; proc?: unknown; chg?: unknown; cycle?: unknown; alts?: unknown; altTimes?: unknown }
-const bosSure = (x: unknown): boolean => x === null || x === undefined || x === '' || !Number.isFinite(Number(x));
-// B-2482-32: motorun 'aday' nedeni ("işi yapabilecek tezgâh ya da fasoncu yok") için kaynaktaki sebep. Sıra: adımın işlem süresi boş (1737 c:
-// süresiz aday plana girmez), insanlı istasyonda vardiyası olan yetkin kişi yok (1952), istasyonun aktif makinesi yok. Adım ya da emir
-// kaynakta bulunamazsa ya da üçü de değilse null: motorun genel metni yazılır.
-export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): YerlesmemeNedeni | null {
-  const d = (kaynak?.durum ?? null) as {
-    routes?: Record<string, { steps?: KaynakAdimi[] }>; stations?: { id: string; name?: string; code?: string; aktif?: boolean }[];
-    machines?: { id?: string; stationId: string; aktif?: boolean }[]; people?: { id: string; active?: boolean; skills?: string[] }[];
-    emirler?: { orders?: { no: string; itemId: string }[] };
-  } | null;
-  const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string>; donemler?: { kisiVardiyasi?: Record<string, string> }[] } | null } | null;
-  const ayrac = anahtar.lastIndexOf('|');
-  const no = anahtar.slice(0, ayrac), opNo = Number(anahtar.slice(ayrac + 1));
-  const emir = d?.emirler?.orders?.find((o) => o.no === no);
-  const adim = emir === undefined ? undefined : (d?.routes?.[emir.itemId]?.steps ?? []).find((s) => Number(s.opNo) === opNo);
-  if (adim === undefined || typeof adim.stationId !== 'string' || adim.stationId === '') return null;
-  const altSure = (g: string): unknown => ((adim.altTimes ?? {}) as Record<string, { cycle?: unknown } | undefined>)[g]?.cycle;
-  const alternatifler = Array.isArray(adim.alts) ? (adim.alts as string[]).filter((g) => !bosSure(altSure(g))) : [];
-  // Ana istasyonun süresi motor/girdi.js rrCevir'in kuralıdır (2701): işlem ya da değişim süresi; işlem alanı olmayan kayıtta çevrim.
-  const anaSureli = !bosSure(adim.proc) || !bosSure(adim.chg) || (adim.proc === undefined && !bosSure(adim.cycle));
-  const istasyon = d?.stations?.find((x) => x.id === adim.stationId);
-  const ist = hedef('istasyon', adim.stationId, istasyon?.name ?? istasyon?.code ?? adim.stationId);
-  if (!anaSureli && alternatifler.length === 0) return sureBos(ist);
-  if (istasyon !== undefined && istasyon.aktif === false && ist !== null) return istasyonPasif(ist);
-  const insanli = new Set((ek?.insanliIstasyonlar ?? []).map(String));
-  if (insanli.has(adim.stationId)) {
-    // 4931: vardiyası ileri dönemde başlayan kişi de adaydır.
-    const vardiyalar = [ek?.takvim, ...(ek?.takvim?.donemler ?? [])].map((y) => y?.kisiVardiyasi ?? {});
-    const yetkin = (d?.people ?? []).filter((k) => k.active !== false && (k.skills ?? []).map(String).includes(adim.stationId as string));
-    if (yetkin.some((k) => vardiyalar.some((v) => !!v[k.id]))) return null;
-    if (ist === null) return null;
-    return yetkin.length === 0 ? yetkinKisiYok(ist) : istasyonKisiVardiyasiz(ist);
-  }
-  const makineVar = istasyon !== undefined && (d?.machines ?? []).some((m) => m.stationId === adim.stationId && m.aktif !== false);
-  if (makineVar && ist !== null && typeof adim.machineId === 'string' && !(d?.machines ?? []).some((m) => m.id === adim.machineId && m.aktif !== false)) return seciliMakineYok(ist);
-  return makineVar || ist === null ? null : makineYok(ist);
 }

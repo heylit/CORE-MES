@@ -6,7 +6,7 @@ import {
   motorAyariGovdesi, motorAyarlariCevabi, motorKuraliGovdesi, planCevabi, planSistemAyariGovdesi, planSistemAyariParametresi, planSistemAyariSatiri, planSistemAyarlariCevabi, planSorgusu, planSurumCevabi,
   senaryoBilgiGovdesi, senaryoGovdesi, senaryoParametresi, senaryoSurumGovdesi, senaryolarCevabi, siparisCarpaniCevabi, siparisParametresi,
   siralaGovdesi, taslakGovdesi, grupSaatMaliyetleriCevabi, mesaiMaliyetiCevabi, mesaiMaliyetiSorgusu, mesaiSaatDegerleriCevabi, mesaiSaatDegerleriSorgusu, mesaiGrupSirasiCevabi, mesaiGrupSirasiSorgusu, tasiGovdesi, PLAN_ONAY_KOMUTLARI, mrpIhtiyaciCevabi, planSagligiCevabi, veriSagligiCevabi,
-  yerlestirGovdesi, planlanabilirlikCevabi, rotaPlanlanabilirlikCevabi,
+  yerlestirGovdesi, adimNedenleriCevabi, planlanabilirlikCevabi, rotaPlanlanabilirlikCevabi,
   zamanindaCevabi,
 } from '#paylasilan/sozlesme/plan.ts';
 import {
@@ -231,6 +231,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/plan/planlama-kaynagi', yetki: KAYNAK_OKUR, cevap: durumCevabi, isle: ({ db, kullanici }) => planlama.planlamaKaynagi(db, kullanici) }),
   // 2779: planlanamayan emirler (Plan > Veri sağlığı bölümü, 4109 B); kaynak okuyan ya da planlamayı okuyan görür, hiçbir şey yazılmaz.
   uc({ yontem: 'GET', yol: '/plan/planlanabilirlik', yetki: PLANLANABILIRLIK_OKUR, cevap: planlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.planlanabilirlik(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/plan/adim-nedenleri', yetki: PLANLANABILIRLIK_OKUR, cevap: adimNedenleriCevabi, isle: ({ db, kullanici }) => servis.adimNedenleri(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/plan/planlanabilirlik/rotalar', yetki: PLANLANABILIRLIK_OKUR, cevap: rotaPlanlanabilirlikCevabi, isle: ({ db, kullanici }) => servis.rotaPlanlanabilirligi(db, kullanici) }),
   // Plan kapasitesi (kart #1324): izin, fazla mesai ve atama payı; köprü kaynak okumasında ister.
   uc({ yontem: 'GET', yol: '/plan/planlama-kapasitesi', yetki: KAYNAK_OKUR, cevap: kapasiteCevabi, isle: ({ db, kullanici }) => planlama.kapasite(db, kullanici) }),
