@@ -1363,6 +1363,11 @@ export function acikKabulKayitlari(db: Db, malKabulSatiriIdler: readonly number[
       WHERE mal_kabul_satiri_id = ANY($1::bigint[]) AND geri_alindi IS NULL ORDER BY bekleyen_id, id FOR UPDATE`, [[...malKabulSatiriIdler]],
   );
 }
+// 5588 D2: malzeme alımı kalemlerinin duran mal kabulleri; hangisinin siparişsiz olduğunu stok bilir.
+export const alimKabulKayitlari = (db: Db): Promise<{ satirId: number; talepId: string; firmaId: number | null; siparisSatiriId: number | null }[]> => db.sorgu(
+  `SELECT x.mal_kabul_satiri_id::int AS "satirId", b.talep_id AS "talepId", b.firma_id AS "firmaId", b.siparis_satiri_id AS "siparisSatiriId"
+     FROM sevkiyat_kabul x JOIN sevkiyat_bekleyen b ON b.id = x.bekleyen_id
+    WHERE x.geri_alindi IS NULL AND x.mal_kabul_satiri_id IS NOT NULL AND b.kaynak = 'alim' AND b.is_emri_id IS NULL AND b.talep_id IS NOT NULL ORDER BY x.id`);
 export function kabulKaydiGeriAl(db: Db, id: number, kisiId: number): Promise<unknown> {
   return db.sorgu('UPDATE sevkiyat_kabul SET geri_alindi = now(), geri_alan_kisi_id = $2 WHERE id = $1 AND geri_alindi IS NULL', [id, kisiId]);
 }

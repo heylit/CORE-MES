@@ -17,7 +17,7 @@ import { adimliEmirListesi, donenParcaHali, donmemisParcaHali, emirDurumlari, em
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, deposuzMu, emirIlerlemesi, fasonAdayiHazir, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
-  kalanSevk, sevkKalanlari, urunKalemiFarki, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, alimKabulEngeli, type AlimKalemi, type KalemsizKabul, type SevkKalani,
+  kalanSevk, sevkKalanlari, urunKalemiFarki, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, alimKabulEngeli, type AlimKabulSatiri, type AlimKalemi, type KalemsizKabul, type SevkKalani,
 } from './kurallar.ts';
 import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
 import { gonderimleKapsanan, gonderimleKapsananAlimlar } from './emirsiz-fason.ts';
@@ -697,6 +697,15 @@ export async function alimKabulDenetimi(db: Db, id: number, siparisSatiriId: num
 // Mal kabul satırlarının duran kabulleri: kalem ve adet. Düzeltme, geri almadan önce okur.
 export const satirlarinKabulleri = async (db: Db, malKabulSatiriIdler: readonly number[]): Promise<{ bekleyenId: number; adet: string }[]> =>
   (malKabulSatiriIdler.length === 0 ? [] : sorgu.acikKabulKayitlari(db, malKabulSatiriIdler));
+// 5588 D2: alım kalemlerinin duran kabulleri, kalemin sipariş satırlarıyla. secim: çağıranın ilgilendiği mal kabul satırları.
+export async function alimKabulleriniOku(db: Db, secim: (satirIdler: number[]) => Promise<ReadonlySet<number>>): Promise<{ satirId: number; siparisSatirlari: AlimKabulSatiri[] }[]> {
+  const hepsi = await sorgu.alimKabulKayitlari(db);
+  if (hepsi.length === 0) return [];
+  const secili = await secim(hepsi.map((x) => x.satirId)), kayitlar = hepsi.filter((x) => secili.has(x.satirId));
+  if (kayitlar.length === 0) return [];
+  const satirlar = await alimSatirKalanlari(db, varolan(kayitlar.map((x) => x.talepId)));
+  return kayitlar.map((x) => ({ satirId: x.satirId, siparisSatirlari: alimSatirlari(x, satirlar) as AlimKabulSatiri[] }));
+}
 export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> => sorgu.urunKalemininEmri(db, id);
 export const siparisKalemininMalzemesi = (db: Db, id: number): ReturnType<typeof sorgu.siparisKalemininMalzemesi> => sorgu.siparisKalemininMalzemesi(db, id);
 export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null> => sorgu.hareketsizFasonAdimi(db, id);
