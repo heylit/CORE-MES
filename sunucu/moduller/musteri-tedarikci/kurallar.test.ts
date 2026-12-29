@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { ADRES_SINIRI, FIRMA_ARAMA_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import {
   adresSiniriHatasi, aramaSiniri, defterFarki, durumGecisiHatasi, firmaAramaSonucu, firmaKaydiHatasi, agirlikSurumHatasi, bilesenPuani, ellePuani, karneDonemi, karneHesapla, karneSinifiBul,
-  fasonTuruHatasi, karneYazmaHatasi, koordinatHatasi, logoKilidiIhlali, musteriSinifiTuru, turKapsami, vergiNoHatasi, zamanindaMi,
+  fasonTuruHatasi, hataliParcaOrani, karneYazmaHatasi, koordinatHatasi, logoKilidiIhlali, musteriSinifiTuru, turKapsami, vergiNoHatasi, zamanindaMi,
 } from './kurallar.ts';
 import type { KarneAgirliklari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { AynaAdayi, KarneSayilari } from './kurallar.ts';
@@ -297,4 +297,12 @@ test('4935 MUS-1: benzer firma yalnız çekirdeği aynı olandır; yalnız nokta
   const kayitlar = [{ id: 1, ad: 'ORN Döküm A.Ş.' }, { id: 2, ad: 'ORN Dökümhane' }, { id: 3, ad: '...' }];
   assert.deepEqual(benzerFirmalar('orn dokum', kayitlar).map((f) => f.id), [1]);
   assert.deepEqual(benzerFirmalar('--', kayitlar), []);
+});
+
+test('5579: hatalı parça oranı lotların toplam adedinden milyonda hesaplanır; gelen parça yoksa sıfır değil boştur', () => {
+  assert.equal(hataliParcaOrani([]), null);
+  assert.equal(hataliParcaOrani([{ gelen: 0, hatali: 0 }]), null);
+  assert.deepEqual(hataliParcaOrani([{ gelen: 10, hatali: 0 }]), { lot: 1, gelen: 10, hatali: 0, milyonda: 0 });
+  assert.deepEqual(hataliParcaOrani([{ gelen: 10, hatali: 5 }, { gelen: 990, hatali: 0 }]), { lot: 2, gelen: 1000, hatali: 5, milyonda: 5000 }, 'lot oranlarının ortalaması değil');
+  assert.equal(hataliParcaOrani([{ gelen: 3, hatali: 1 }])?.milyonda, 333_333);
 });

@@ -4,6 +4,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { adetBirimiMi } from '#paylasilan/fazla-miktari.ts';
 import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
@@ -58,7 +59,7 @@ import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, muste
 import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
@@ -1270,6 +1271,21 @@ async function girisKarnesiniYaz(db: Db, id: number, siparisSatirId: number | nu
   const lot = girisKarneKarari(kararlar.find((k) => k.asama === 'gkk') ?? null, kararlar.find((k) => k.asama === 'karar') ?? null);
   if (lot === null) return;
   await karneOlayiYaz(db, { kaynak: 'kalite-merkezi', anahtar: GIRIS_KARNE_ANAHTARI(id), firmaId: sp.firmaId, zaman: lot.zaman, tur: 'lot', karar: lot.karar });
+}
+
+// 5579: karne lot olaylarının gelen ve hatalı adedi; yalnız adetle sayılan malzemede (kilo ve metrede parça oranı anlamsızdır). Anahtarı
+// tanınmayan ya da giriş kontrolü bulunmayan lot haritada yoktur. Yetki denetlemez: çağıran modül kendi ucunda denetler.
+export async function girisLotAdetleri(db: Db, anahtarlar: readonly string[]): Promise<Map<string, { gelen: number; hatali: number }>> {
+  const idler = [...new Set(anahtarlar.flatMap((a) => girisKarneSatiri(a) ?? []))];
+  if (idler.length === 0) return new Map();
+  const malzemeNo = new Map((await girisKontroluSatirlari(db, idler)).map((s) => [s.malKabulSatirId, s.malzemeId]));
+  const malzemeler = await malzemeOzetleri(db, [...new Set(malzemeNo.values())]);
+  return new Map((await sorgular.girisKararlari(db, idler)).flatMap((g) => {
+    const birim = malzemeler.get(malzemeNo.get(g.malKabulSatirId) ?? -1)?.birim ?? null;
+    if (g.asama !== 'gkk' || birim === null || !adetBirimiMi(birim)) return [];
+    const hatali = Number(g.hataliMiktar ?? '0');
+    return [[GIRIS_KARNE_ANAHTARI(g.malKabulSatirId), { gelen: Number(g.kabulMiktar ?? '0') + hatali, hatali }] as const];
+  }));
 }
 
 export const girisAciklamasi = (k: KmGirisKaydi, ek: string, not: string | null): string => `${ek}: ${k.malKabulNo}${not === null ? '' : `. ${not}`}`;
