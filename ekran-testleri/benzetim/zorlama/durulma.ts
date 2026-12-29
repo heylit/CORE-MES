@@ -49,14 +49,20 @@ const gonder = (b: Bakiye, miktar: number, hedefId: number, emirId: number | nul
 
 // Çıkan parçanın gideceği yer: aynı statüde eksi varsa orası, yoksa sahibi olan emrin bir sonraki adımının istasyonu. Kolun kendi sonraki adımı
 // yoksa üst emrinki alınır; başka emrin düzeltme adımına giden parça sayılacağı yerden uzaklaşır.
-// Fasoncudaki ve yoldaki parça buradan çekilmez: o, fason dönüşüyle gelir.
+// Fasoncudaki ve yoldaki parça buradan çekilmez: o, fason dönüşüyle gelir. Dönüp kabulde bekleyen parça sayımdan önce sahibinin istasyonuna gider;
+// eksi satır beklenseydi başka işin lotsuz parçası onu örter, parça kabulde kalırdı. Başka işe ayrılmışsa sahibinin adıyla gönderilemez, kalır.
 const CEKILMEYEN: ReadonlySet<string> = new Set(['fason', 'yolda', 'karantina', 'hurda']);
+function kabuldenGider(d: Durum, b: Bakiye, emirId: number | null): boolean {
+  if (emirId === null) return false;
+  const topla = (l: readonly { malzemeId: number; statuId: number | null; miktar: number }[]): number => l.reduce((t, x) => t + (x.malzemeId === b.malzemeId && x.statuId === b.statuId ? x.miktar : 0), 0);
+  return topla(d.bakiyeler) > topla(d.rezerveler.filter((r) => r.emirId !== emirId));
+}
 export function hedefKonum(d: Durum, b: Bakiye, emirId: number | null = b.sahipler[0]?.emirId ?? null): number | null {
   if (CEKILMEYEN.has(b.konumTur)) return null;
   const eksi = d.bakiyeler.find((x) => x.miktar < 0 && x.malzemeId === b.malzemeId && x.statuId === b.statuId && x.kalite === b.kalite && x.konumTur === 'istasyon');
   if (eksi !== undefined) return eksi.konumId === b.konumId ? null : eksi.konumId;
   const op = d.statuler.find((s) => s.id === b.statuId)?.opNo;
-  if (op === undefined || b.konumTur !== 'istasyon') return null;
+  if (op === undefined || (b.konumTur !== 'istasyon' && !(b.konumTur === 'kabul' && kabuldenGider(d, b, emirId)))) return null;
   const adimi = (emirler: readonly Emir[]): Is | undefined => emirler.flatMap((e) => e.isler).filter((i) => i.opNo > op && i.istasyonId !== null).sort((x, y) => x.opNo - y.opNo)[0];
   const sahibi = d.emirler.find((e) => e.id === emirId);
   const sonraki = adimi(sahibi === undefined ? [] : [sahibi]) ?? adimi(d.emirler.filter((e) => e.id === sahibi?.ustId)) ?? adimi(d.emirler);
