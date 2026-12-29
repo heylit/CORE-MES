@@ -328,6 +328,8 @@ function LotKarti({ is: o, sonuc, bekler, izinli, sayim, ver }: {
   const [not, notYaz] = useState('');
   const kayitli = lotKarariOku(sonuc);
   const sunum = yenidenSunumOku(o.pkg, kayitli);
+  // 5572: kabul anındaki uyarı, bugünkü hâl biliniyorsa yazılmaz: uygunsuzluk o günden beri kapanmış olabilir. Hâli gösteren düğmeyi yalnız yetkili görür.
+  const uyariEskidi = sunum?.kabulden !== undefined && (izinli || sunum.kabulden.engel === null);
   // 4816: yeniden karar, düğmeye basıldığı andaki ret ve adet içindir: adet değişirse alanlar kapanır, numuneye yeni adetle bakılır.
   const [acilan, acilanYaz] = useState<{ onceki: string; N: number } | null>(null);
   const yeniden = acilan !== null && sunum !== null && acilan.onceki === sunum.onceki && acilan.N === sunum.N ? sunum : null;
@@ -366,7 +368,7 @@ function LotKarti({ is: o, sonuc, bekler, izinli, sayim, ver }: {
       )}
       {oncekiLotKararlari(sonuc).map((k) => <KararKaydi key={k.at} k={k} />)}
       {kayitli?.kayit ? <KararKaydi k={kayitli} /> : null}
-      {kayitli?.kayit?.uyari ? <div className="tc-ay1-not" role="status"><Simge ad="alert" boyut="k" /><span>{kayitli.kayit.uyari}</span></div> : null}
+      {kayitli?.kayit?.uyari && !uyariEskidi ? <div className="tc-ay1-not" role="status"><Simge ad="alert" boyut="k" /><span>{kayitli.kayit.uyari}</span></div> : null}
       {izinli && !bekler && (kayitli?.kayit?.karar === 'Ret' || sunum !== null) && yeniden === null && o.state !== 'done' ? (
         <YenidenKarar sunum={sunum} yolda={sayim?.ayrilanYolda === true} degisti={acilan !== null && sunum !== null && acilan.onceki === sunum.onceki} ac={yenidenAc} />
       ) : null}
