@@ -124,6 +124,8 @@ export interface TahtaOzellikleri {
   // 5518: Makine ve kişi (Tezgâh gözünde). Verilince satırlar bu sırayla makineler ve kişilerdir, işi olmayan da açıktır; kişi satırında vardiyası ve
   // bütün istasyonlarının yükü, çakışan işinde uyarısı yazar.
   kaynak?: KaynakGorunumu | null;
+  // Dar ekranda özet kapalıysa seçili işin kartındaki düğme açar.
+  ozetAc?: (() => void) | null;
   // Gantt dilim 1 (T1): motorun ufkunun sonu (saat). Tahtanın içindeyse kesik çizgi ve "Plan ufku" yazısı, ötesi taralı.
   ufukSonu?: number | null;
   // Dilim 2 (T3): Hafta ve üstünde dar yan yana işler "N iş" kümesidir; basınca o aralık Gün ölçeğinde açılır. Verilmezse küme basılmaz.
@@ -806,7 +808,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const tus = (ev: KeyboardEvent): void => {
       if (ev.key !== 'Escape' || secIs === null || tasinan || menu || birles || birlesOnay || balon || onay || yazimda()) return;
       const odak = document.activeElement;
-      if (odak && odak !== document.body && !odak.closest('.tc-pyq-tahta, .tc-pyq-pano, [data-adim-satiri]')) return;
+      if (odak && odak !== document.body && !odak.closest('.tc-pyq-tahta, .tc-pyq-pano, .tc-pyq-ozet-pano, [data-adim-satiri]')) return;
       if (kartAcik || kenar) {
         ev.stopPropagation();
         const kartta = odak !== null && odak.closest('.tc-pyq-pano') !== null;
@@ -1319,7 +1321,10 @@ export function Tahta(o: TahtaOzellikleri) {
   const kademeCubugu = (r: Satir) => {
     const g = r.siparis, e = r.emirKaydi;
     const aralik = g ? r.spOzet?.aralik ?? null : e ? emirAraligi(e, m.isler) : null;
-    if (!aralik) return r.siparis ? <span className="tc-pyq-agac-bos" data-agac-bos>planda yeri yok</span> : null;
+    if (!aralik) return r.siparis ? (sipAgac
+      // Çubuğu olmayan siparişin özeti (Planla oradadır) buradan, klavyeyle de açılır.
+      ? <button type="button" className="tc-pyq-agac-bos" data-agac-bos aria-label={`Sipariş ${r.siparis.no}: planda yeri yok, özetini aç`} aria-pressed={sipAgac.secili === r.siparis.kok} onClick={() => { sipAgac.sec(r.siparis!.kok); }}>planda yeri yok</button>
+      : <span className="tc-pyq-agac-bos" data-agac-bos>planda yeri yok</span>) : null;
     const sayim = bitenAdim(g ? g.emirler : e ? [e] : [], m.isler);
     // 4233 D1: tek kısaltma kuralı; sipariş numarası da tablodaki gibi kuyruğuyla yazılır, tamamı ipucundadır.
     const kod = emirKuyrugu(g ? g.no : e?.no ?? r.kimlik), ek = g ? r.alt : sayim ? `${String(sayim.biten)}/${String(sayim.toplam)} adım` : '';
@@ -1735,7 +1740,7 @@ export function Tahta(o: TahtaOzellikleri) {
             return createPortal(<AdimPanosu key="kenar" kip="kenar" {...ortak} bolAc={bolAc} birlestirAc={birlestirAc ? (id) => { setPanoKapali(x.id); setKenar(false); birlestirAc(id); } : null} kapat={() => { setKenar(false); setPanoKapali(x.id); }} />, document.body);
           }
           if (panoKapali === x.id) return null;
-          return createPortal(<AdimPanosu key="kart" kip="kart" {...ortak} bolAc={bolAc} kapat={() => { setPanoKapali(x.id); }} ayrintiAc={() => { setKenar(true); }} yerlestir={(el) => { if (el) { panoOge.current = { el, id: x.id }; kartYerlestir(el, x.id); if (klavyeAcildi.current) { klavyeAcildi.current = false; el.focus({ preventScroll: true }); } } else panoOge.current = null; }} />, document.body);
+          return createPortal(<AdimPanosu key="kart" kip="kart" {...ortak} bolAc={bolAc} kapat={() => { setPanoKapali(x.id); }} ayrintiAc={() => { setKenar(true); }} ozetAc={o.ozetAc ?? undefined} yerlestir={(el) => { if (el) { panoOge.current = { el, id: x.id }; kartYerlestir(el, x.id); if (klavyeAcildi.current) { klavyeAcildi.current = false; el.focus({ preventScroll: true }); } } else panoOge.current = null; }} />, document.body);
         })()}
         {ipucu && !kartAcik && !tasinan && !menu && createPortal(<div className="tc-pyq-bar-ipucu" role="tooltip" ref={(el) => { if (el) ipucuYerlestir(el, ipucu); }}>{ipucu.yazi}</div>, document.body)}
         {menu && (

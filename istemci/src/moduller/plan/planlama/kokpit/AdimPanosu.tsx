@@ -20,6 +20,8 @@ export interface AdimPanosuOzellikleri {
   kapat?: () => void;
   // Kartta "Ayrıntı": tam içeriği sağ kenarda açar (telefon sayfasında sayfa yerinde genişler, bu düğme gerekmez).
   ayrintiAc?: (() => void) | undefined;
+  // 5518: dar ekranda kart durdukça özetin kapalı başlığı görünmez, özet karttan açılır (geniş ekranda düğme çizilmez).
+  ozetAc?: (() => void) | undefined;
   // 3681: bölünmüş adımın payları bölme penceresinden yönetilir; yetkili kişide (bol verilmişse) pano o pencereyi açan düğmeyi taşır (dokunmatikte sağ tık yoktur).
   bolAc?: ((adimId: string) => void) | null;
   // 3751: telefonda (sağ tık ve sürükleme yok) pay kartından birleştirme alt sayfası açılır; verilmezse düğme yok.
@@ -34,7 +36,7 @@ const gunsuz = (z: string): string => z.replace(/ \p{L}{2,4} (?=\d)/u, ' ');
 // 3681: pano kısa kalsın (1280x800'de çubuğun üstüne binmesin); kalan paylar bölme penceresinde.
 const PANO_PAY = 2;
 
-export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
+export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc, ozetAc, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
   // Telefon sayfası küçük başlar; "Ayrıntı" bugünkü boya genişletir (Birleştir ve Bölmeyi yönet orada). Adım değişince Kokpit `key` ile sıfırlar.
   const [genis, setGenis] = useState(false);
   const sayfa = useRef<HTMLElement | null>(null), bosluk = useRef<HTMLDivElement | null>(null);
@@ -107,6 +109,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
             {hz && <HazirlikCipi hz={hz} kimlik={x.id} ac={ayrintiAc || dokunma ? () => { if (dokunma) setGenis(true); else ayrintiAc?.(); } : null} />}
             {bolme && bolAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-bol-kart={x.id} onClick={() => { bolAc(adimKimligi(x)); }}><Simge ad="layers" boyut="k" />Böl</button>}
             {(ayrintiAc || dokunma) && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-pano-ayrinti={x.id} onClick={() => { if (dokunma) setGenis(true); else ayrintiAc?.(); }}><Simge ad="list" boyut="k" />Ayrıntı</button>}
+            {ozetAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz tc-pyq-pano-ozet" aria-label="Özeti aç" onClick={ozetAc}>Özet</button>}
           </div>
         </aside>
         {dokunma && <div ref={bosluk} className="tc-pyq-sayfa-bosluk" aria-hidden="true" />}
