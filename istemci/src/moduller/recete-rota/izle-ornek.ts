@@ -155,6 +155,7 @@ const revizyon = (id: string, itemId: string, status: Revizyon['status'], steps:
   id, itemId, no: 'A', status, surum: 1, note: '', created: Date.now(), approvedAt: status === 'yururlukte' ? Date.now() : null, geriGondermeNedeni: null, rotaId: id, rotaStandart: true, data: { base: null, steps },
 });
 const kamali = () => revizyon('100', KAMALI_MIL, 'yururlukte', kamaliAdimlari(KAMALI_MIL));
+const milTaslagi = () => revizyon('101', MIL, 'taslak', milAdimlari(MIL).map((a) => ({ ...a, ins: [] })));
 const mil = () => revizyon('101', MIL, 'onay', milAdimlari(MIL));
 const kisaMil = () => {
   const adimlar = kamaliAdimlari(KISA_MIL);
@@ -162,6 +163,6 @@ const kisaMil = () => {
 };
 
 export const ornekler: Readonly<Record<string, OrnekKur>> = {
-  'rota-olusturma': (bolum) => rota(PLANLAMACI, [kamali(), ...(bolum > 0 ? [mil()] : []), ...(bolum > 1 ? [kisaMil()] : [])], [KAMALI_MIL, MIL, KISA_MIL][bolum] ?? KAMALI_MIL),
+  'rota-olusturma': (bolum) => rota(PLANLAMACI, [kamali(), ...(bolum === 1 ? [milTaslagi()] : bolum > 1 ? [mil()] : []), ...(bolum > 2 ? [kisaMil()] : [])], [KAMALI_MIL, MIL, MIL, KISA_MIL][bolum] ?? KAMALI_MIL),
   'rota-onaylama': () => rota(ONAYLAYAN, [kamali(), mil()], KAMALI_MIL),
 };

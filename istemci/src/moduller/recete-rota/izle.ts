@@ -14,6 +14,7 @@ const operasyon = (metin: string, deger: string, opNo: number, ad: string): Adim
 });
 const REV = 'select.tc-rr1-revsec';
 
+// Kutuya yazılacak söz satır sonunda bölünmesin diye cümlelerde \u00a0 ile yazılır.
 export const gosterimler: readonly GosterimTanimi[] = [
   {
     ad: 'rota-olusturma',
@@ -25,15 +26,21 @@ export const gosterimler: readonly GosterimTanimi[] = [
     hazir: [HAZIR],
     bolumler: [
       {
-        baslik: 'Kısa yol: ürün, operasyon, ham madde, onay',
+        baslik: 'Kısa yol: ürün ve operasyonlar',
         adimlar: [
           urunAc,
           { metin: 'Ürünün adını ya da kodunu yazın: 00011.', hedef: { alan: 'Gösterilen ürün ara' }, eylem: 'yaz', deger: '00011', sonuc: [{ secici: '.tc-rr1-urunsec-satir:first-child', icerir: 'ORN mil' }] },
           { metin: 'Listede ürüne dokunun. Rota ekranı açılır.', hedef: { secici: '.tc-rr1-urunsec-satir:first-child' }, eylem: 'dokun', sonuc: [{ secici: SECILI_URUN, icerir: 'ORN mil' }, { secici: BASLA, icerir: 'rotası yok' }] },
-          operasyon('Operasyonu yazıp Enter’a basın: TRN 30 6. Hazırlık 30, bir parçanın işlemi 6 dakika.', 'TRN 30 6', 10, 'Torna'),
-          operasyon('Sıradakini aynı kutuya yazıp Enter’a basın: FRZ 20 4.', 'FRZ 20 4', 20, 'Freze'),
-          operasyon('Dışarıda yapılana fason ve gün yazın: ISI fason 5. Firma gerekmez.', 'ISI fason 5', 30, 'Isıl işlem'),
-          operasyon('Son operasyonu yazın: BM 10 2.', 'BM 10 2', 40, 'Boyutsal muayene'),
+          operasyon('Operasyonu yazıp Enter’a basın: TRN\u00a030\u00a06. Hazırlık 30, bir parçanın işlemi 6 dakika.', 'TRN 30 6', 10, 'Torna'),
+          operasyon('Sıradakini aynı kutuya yazıp Enter’a basın: FRZ\u00a020\u00a04.', 'FRZ 20 4', 20, 'Freze'),
+          operasyon('Dışarıda yapılana fason ve gün yazın: ISI\u00a0fason\u00a05. Firma gerekmez.', 'ISI fason 5', 30, 'Isıl işlem'),
+          operasyon('Son operasyonu yazın: BM\u00a010\u00a02.', 'BM 10 2', 40, 'Boyutsal muayene'),
+        ],
+        son: [{ secici: SECILI_URUN, icerir: 'ORN mil' }, { secici: kartI(40), icerir: 'Boyutsal muayene' }],
+      },
+      {
+        baslik: 'Kısa yol: süreler, ham madde, onay',
+        adimlar: [
           { metin: 'Operasyonlar bitti. Süreleri görmek için ilk karta dokunun.', hedef: { secici: kartI(10) }, eylem: 'dokun', sonuc: [secildi(10)] },
           { metin: 'Hazırlık süresi burada: iş başına bir kez, dakika.', hedef: { alan: 'Hazırlık / parti', tam: true } },
           { metin: 'İşlem süresi burada: bir parça için dakika. Yanlışsa düzeltin.', hedef: { alan: 'İşlem / adet', tam: true } },
@@ -68,7 +75,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
           { metin: 'Dalın ayrılacağı karta dokunun.', hedef: { secici: kartI(10) }, eylem: 'dokun', sonuc: [secildi(10)] },
           { metin: 'Operasyon kutusunun yanındaki Nereye eklensin düğmesine dokunun.', hedef: { dugme: 'Nereye eklensin' }, eylem: 'dokun', sonuc: [{ secici: 'body', icerir: 'OP 10 ardından yeni dal ayır' }] },
           { metin: 'OP 10 ardından yeni dal ayır’ı seçin.', hedef: { dugme: 'OP 10 ardından yeni dal ayır' }, eylem: 'dokun', sonuc: [{ secici: '.tc-rr1-opk-yer', icerir: 'Dal A' }] },
-          { metin: 'Dalın operasyonunu yazıp Enter’a basın: LMK 5 1.', hedef: { alan: 'Operasyon ekle', tam: true }, eylem: 'yaz', deger: 'LMK 5 1', enter: true, sonuc: [{ secici: '[data-hk]', icerir: 'Lazer markalama' }] },
+          { metin: 'Dalın operasyonunu yazıp Enter’a basın: LMK\u00a05\u00a01.', hedef: { alan: 'Operasyon ekle', tam: true }, eylem: 'yaz', deger: 'LMK 5 1', enter: true, sonuc: [{ secici: '[data-hk]', icerir: 'Lazer markalama' }] },
           { metin: 'Dal birleşene kadar kaydedilmez. Birleşeceği karta dokunun.', hedef: { secici: kartI(40) }, eylem: 'dokun', sonuc: [secildi(40)] },
           { metin: 'Akış ve dal sekmesini açın.', hedef: { dugme: 'Akış ve dal' }, eylem: 'dokun', sonuc: [{ secici: 'body', icerir: 'Bu adımda birleşen dallar' }] },
           { metin: 'Birleşen dalı işaretleyin: Dal A.', hedef: { secici: '.tc-rr1-dalsec label' }, eylem: 'dokun', sonuc: [{ secici: '[data-hk]', icerir: 'OP 50' }] },
