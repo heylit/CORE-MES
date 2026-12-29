@@ -71,9 +71,14 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     await ac();
     sec(dosya('ORN-10 Rev C.pdf'), dosya('ORN-20 Rev D.pdf'));
     for (const [ad, kod] of [['ORN-10 Rev C.pdf', 'ORN-KOD-1'], ['ORN-20 Rev D.pdf', 'ORN-KOD-2']]) fireEvent.click(satir(ad!).getByRole('button', { name: `${kod!} kartına bağla` }));
+    expect(satir('ORN-20 Rev D.pdf').getByRole('button', { name: /kartı/ })).toBe(document.activeElement);
     expect(satir('ORN-10 Rev C.pdf').getByText('ORN-10 · Rev C')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'ORN-20 Rev D.pdf resim no ve revizyonunu düzenle' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^Revizyon/ }), { target: { value: 'A' } });
+    expect(document.activeElement).toBe(satir('ORN-20 Rev D.pdf').getByRole('textbox', { name: /^Teknik resim no/ }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ORN-20 Rev D.pdf resim no ve revizyonunu düzenle' }));
+    expect(satir('ORN-20 Rev D.pdf').getByText('ORN-20 · Rev A')).toBeTruthy();
     yukle(2);
     await waitFor(() => { expect(gidenler().map((x) => [x.no, x.antetRev])).toEqual([[101, 'C'], [102, 'A']]); });
   });
@@ -83,7 +88,7 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     await ac();
     sec(dosya('ORN-10.pdf'), dosya('ORN-20.pdf'), dosya('ORN-30.pdf'));
     yukle(3);
-    expect(await screen.findByText('1 dosya hazır, 2 dosya gitti.')).toBeTruthy();
+    expect(await screen.findByText('1 dosya gönderilemedi, 2 dosya gitti.')).toBeTruthy();
     expect(satir('ORN-20.pdf').getByText('Dosya okunamadı.')).toBeTruthy();
     sahne.engel = null;
     yukle(1);
@@ -95,12 +100,52 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     sahne.belgeler.set(101, [{ id: 9, tur: 'teknik-resim', revizyonlar: [{ id: 4, durum: 'yayinda', ozet: await sha256(new TextEncoder().encode('ayni')) }] }]);
     await ac();
     sec(dosya('ORN-10.pdf', 'ayni'), dosya('ORN-30.step'));
-    expect(await satir('ORN-10.pdf').findByText('Kartta zaten bir teknik resim var; bu dosya ikinci belge olur.')).toBeTruthy();
+    expect(await satir('ORN-10.pdf').findByText('Kartta zaten bir teknik resim var; dosya farklıysa ikinci belge olur.')).toBeTruthy();
     expect(satir('ORN-30.step').queryByText(/zaten bir/)).toBeNull();
     yukle(2);
     expect(await screen.findByText('2 dosya gitti.')).toBeTruthy();
     expect(satir('ORN-10.pdf').getByText('Bu dosya kartta zaten vardı.')).toBeTruthy();
     expect(gidenler().map((x) => [x.no, x.acilis])).toEqual([[103, false]]);
+  });
+
+  test('açılış işareti taslak kartın yalnız o türdeki ilk dosyasına konur', async () => {
+    sahne.belgeler.set(101, [{ id: 9, tur: '3b-model', revizyonlar: [{ id: 4, durum: 'taslak', ozet: 'baska' }] }]);
+    await ac();
+    sec(dosya('ORN-10.pdf'), dosya('ORN-10.step'));
+    yukle(2);
+    await waitFor(() => { expect(gidenler().map((x) => [x.tur, x.acilis])).toEqual([['teknik-resim', true], ['3b-model', false]]); });
+  });
+
+  test('aynı içerik öteki türde ise yine gider; yürürlükten kalkmış olanı rozet söyler', async () => {
+    const ozet = await sha256(new TextEncoder().encode('ayni'));
+    sahne.belgeler.set(101, [{ id: 9, tur: '3b-model', revizyonlar: [{ id: 4, durum: 'yayinda', ozet }] }]);
+    sahne.belgeler.set(102, [{ id: 8, tur: 'teknik-resim', revizyonlar: [{ id: 3, durum: 'eski', ozet }] }]);
+    await ac();
+    sec(dosya('ORN-10.pdf', 'ayni'), dosya('ORN-20.pdf', 'ayni'));
+    yukle(2);
+    expect(await screen.findByText('2 dosya gitti.')).toBeTruthy();
+    expect(satir('ORN-20.pdf').getByText('Yürürlükte değil')).toBeTruthy();
+    expect(gidenler().map((x) => x.no)).toEqual([101]);
+  });
+
+  test('bağlantı üst üste iki kez koparsa sıra durur; arada giden dosya sayacı sıfırlar', async () => {
+    const kopan = new Set(['ORN-10.pdf', 'ORN-20.pdf', 'ORN-20.step']);
+    sahne.engel = (ad) => { if (kopan.has(ad)) throw new TypeError('ağ'); };
+    await ac();
+    sec(dosya('ORN-10.pdf'), dosya('ORN-10.step'), dosya('ORN-20.pdf'), dosya('ORN-20.step'), dosya('ORN-30.pdf'));
+    yukle(5);
+    expect(await screen.findByText(/Kalan dosyalar gönderilmedi\.$/)).toBeTruthy();
+    expect(gidenler().map((x) => x.ad)).toEqual(['ORN-10.step']);
+    expect(satir('ORN-20.step').getByText('Gönderilemedi')).toBeTruthy();
+    expect(satir('ORN-30.pdf').getByText('Bekliyor')).toBeTruthy();
+  });
+
+  test('sunucunun onay istediği dosya karttan eklenir', async () => {
+    sahne.engel = () => { throw new ApiHatasi(409, { kod: 'ONAY_GEREKLI', mesaj: 'Resim zaten yayında.' }); };
+    await ac();
+    sec(dosya('ORN-10.pdf'));
+    yukle(1);
+    expect(await screen.findByText('Resim zaten yayında. Bu dosyayı kartın kendi sayfasından ekle.')).toBeTruthy();
   });
 
   test('yetki ya da oturum sorunu sırayı durdurur', async () => {
@@ -119,6 +164,7 @@ describe('toplu eklenen kartlara STEP ve PDF', () => {
     sec(dosya('ORN-10.pdf'), dosya('ORN-20.pdf'));
     yukle(2);
     fireEvent.click(await screen.findByRole('button', { name: 'Durdur' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Durduruluyor' }).disabled).toBe(true);
     fireEvent.click(screen.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
     expect(screen.getByRole('alert').textContent).toContain('Yükleme sürüyor.');
     expect(kapat).not.toHaveBeenCalled();
