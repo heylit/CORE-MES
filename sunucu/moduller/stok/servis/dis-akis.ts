@@ -31,6 +31,7 @@ import {
   hareketsizFasonAdimi,
   kalemlerinSatirlariniKilitle,
   ortakIrsaliyeUyarisi,
+  siparisKalemininMalzemesi,
   urunKalemininEmri,
 } from '../../sevkiyat/disari.ts';
 import type {
@@ -131,6 +132,7 @@ import { baskasininArtani } from './artan-kapisi.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
 import { anaDepo, karantinaEksigiNedeni } from './depo.ts';
 import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import {
@@ -2036,33 +2038,48 @@ async function siparisDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?
   return { hareketIdler, uyarilar, ...yazilanMetni };
 }
 
+// Ürün ya da satış siparişi kaleminin geri alınmamış çıkışları (en yeniden) ve geri almanın açıklaması; başka kalemde null.
+async function kaleminCikislari(db: Db, kalemId: number): Promise<{ hareketler: sorgular.HareketHam[]; geri: string } | null> {
+  const geri = `Depo çıkışı geri alındı · kalem ${String(kalemId)}`;
+  const hareketleri = async (idler: readonly number[]): Promise<sorgular.HareketHam[]> => {
+    const l: sorgular.HareketHam[] = [];
+    for (const id of idler) { const h = await sorgular.hareketBul(db, id); if (h !== null) l.push(h); }
+    return l;
+  };
+  const emirId = await urunKalemininEmri(db, kalemId), emir = emirId === null ? undefined : await uretimEmriOzeti(db, emirId);
+  if (emir) return { hareketler: await hareketleri(await sorgular.geriAlinmamisSevkHareketleri(db, emir.id, depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI)), geri: `${geri} · emir ${emir.emirNo}` };
+  const k = await siparisKalemininMalzemesi(db, kalemId);
+  if (k === null) return null;
+  const idler = await sorgular.geriAlinmamisEmirsizSevkHareketleri(db, k.malzemeNo, siparisCikisAciklamasi(kalemId, k.satirId), RED_EKI);
+  return { hareketler: await hareketleri(idler), geri: `${geri} · satış siparişi satırı ${String(k.satirId)}` };
+}
+
 // Depo çıkışının geri alınması (teslim geri almanın yerine): ürün hareketleri ters çevrilir, fason parçası Yolda'ya döner (gidiş kaydı
 // emirde kalır; yeniden çıkışta fasona geçer). Kalem yeniden depoda bekler.
 export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: number): Promise<DepoCikisCevabi> {
+  // 5495: çıkan lotun emirleri de satış satırından ve kalemden önce kilitlenir; gönderim önce bütün emirleri alır.
+  const once = (await kaleminCikislari(db, kalemId))?.hareketler ?? [];
+  await geriDonenLotuKilitle(db, once);
   await urunEmriniKilitle(db, kalemId);
   await kalemlerinSatirlariniKilitle(db, [kalemId]);
   const k = await depoCikisiniGeriAl(db, kalemId);
   // Soru 186 a, 4720: fatura kaleme (firma aldıysa) ya da işine bağlıdır. Kalem kilitliyken, stoktan önce bakılır: aynı anda kesilen fatura görülür.
   const faturali = faturaliSevkEngeli(await acikSevkFaturaNolari(db, { isId: k.isId, kalemId }));
   if (faturali) throw cakisma(faturali);
-  const hareketIdler: number[] = [];
-  if (k.kaynak === 'urun' && k.uretimEmriId !== null) {
-    const emir = await uretimEmriOzeti(db, k.uretimEmriId);
-    if (emir) {
-      const geri = `Depo çıkışı geri alındı · kalem ${String(kalemId)} · emir ${emir.emirNo}`;
-      for (const id of await sorgular.geriAlinmamisSevkHareketleri(db, emir.id, depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI)) hareketIdler.push(await tersCevir(db, kisiId, id, false, geri));
-    }
+  const hareketIdler: number[] = [], uyarilar: string[] = [];
+  const cikis = await kaleminCikislari(db, kalemId);
+  if (cikis !== null) {
+    // Çıkış, kalemin kilidi beklenirken yazılmış olabilir.
+    if (cikis.hareketler.some((h) => !once.some((o) => o.id === h.id))) await geriDonenLotuKilitle(db, cikis.hareketler);
+    for (const h of cikis.hareketler) hareketIdler.push(await tersCevir(db, kisiId, h.id, false, cikis.geri));
+    const { uyari } = await geriDoneniAyir(db, kisiId, cikis.hareketler, { hareketIdler, onayliEksi: false });
+    if (uyari !== undefined) uyarilar.push(uyari);
+    if (k.kaynak === 'siparis' && k.satisSiparisSatiriId !== null && hareketIdler.length > 0) await siparisAyirmaTesliminiGeriAl(db, kisiId, k.satisSiparisSatiriId);
   } else if (k.emirsizFason) hareketIdler.push(...await emirsizFasonCikisiniGeriAl(db, kisiId, k));
   else if (k.kaynak === 'fason' && k.fasonHareketId !== null) {
     await fasonGidisiniTasi(db, kisiId, k.fasonHareketId, false, 'Depo çıkışı geri alındı');
-  } else if (k.kaynak === 'siparis' && k.malzemeNo !== null && k.satisSiparisSatiriId !== null) {
-    const aciklama = siparisCikisAciklamasi(kalemId, k.satisSiparisSatiriId);
-    const geri = `Depo çıkışı geri alındı · kalem ${String(kalemId)} · satış siparişi satırı ${String(k.satisSiparisSatiriId)}`;
-    const idler = await sorgular.geriAlinmamisEmirsizSevkHareketleri(db, k.malzemeNo, aciklama, RED_EKI);
-    for (const id of idler) hareketIdler.push(await tersCevir(db, kisiId, id, false, geri));
-    if (idler.length > 0) await siparisAyirmaTesliminiGeriAl(db, kisiId, k.satisSiparisSatiriId);
   }
-  const uyarilar = await ortakIrsaliyeUyarisi(db, k.isId);
+  uyarilar.push(...await ortakIrsaliyeUyarisi(db, k.isId));
   return { kalemId, hareketIdler, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
 }
 

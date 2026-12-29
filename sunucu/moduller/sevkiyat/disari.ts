@@ -110,7 +110,7 @@ export type { SiparisSevki } from './servis.ts';
 // Depo son çıkışı ve kabulü (960, 962 a): stok listeyi okur, komutunu kendi işlemiyle aynı transaction'da yazar.
 // 4819: çıkış satış satırını kalemden önce kilitler (kilit sırası: emir, satış satırı, kalem, stok).
 export { kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
-export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from './tum-isler.ts';
+export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, siparisKalemininMalzemesi, urunKalemininEmri } from './tum-isler.ts';
 // 4726: emir bitmeden çıkıp bütün adediyle yazılmış eski ürün kalemleri (stok, Eski kayıtlar) okunur ve çıkan adede indirilir.
 export { cikmisKalemleriDuzelt, cikmisUrunKalemleri, urunKalemleriniKilitle } from './tum-isler.ts';
 export type { EmirUrunKalemi } from './sorgular.ts';
