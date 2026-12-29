@@ -144,3 +144,24 @@ export function yerToplamlari(dilimler: readonly Dilim[]): { yer: DilimYeri; mik
   }
   return sonuc;
 }
+
+// Bir sayımda tutulan kalitede düşülen girdinin hangi ürün girişine dönüştüğü. Girdi önce kendi kalitesindeki girişe, yoksa serbest olmayan
+// girişlere, o da yoksa bütün girişlere miktarlarıyla orantılı bölünür; kalan binde son girişe yazılır. Dönen miktarlar çıkışın birimindedir.
+export interface DonusenCikis { hareketId: number; miktar: bigint; kalite: string }
+export interface DonusumGirisi { hareketId: number; miktar: bigint; kalite: string }
+export function donusumEslestir(cikislar: readonly DonusenCikis[], girisler: readonly DonusumGirisi[]): { cikisHareketId: number; girisHareketId: number; miktar: bigint }[] {
+  const sonuc: { cikisHareketId: number; girisHareketId: number; miktar: bigint }[] = [];
+  for (const c of cikislar) {
+    if (c.miktar <= 0n) continue;
+    const ayni = girisler.filter((g) => g.kalite === c.kalite && g.miktar > 0n), tutulan = girisler.filter((g) => g.kalite !== 'serbest' && g.miktar > 0n);
+    const hedefler = ayni.length > 0 ? ayni : tutulan.length > 0 ? tutulan : girisler.filter((g) => g.miktar > 0n);
+    const toplam = hedefler.reduce((t, g) => t + g.miktar, 0n);
+    let kalan = c.miktar;
+    for (const [i, g] of hedefler.entries()) {
+      const pay = i === hedefler.length - 1 ? kalan : c.miktar * g.miktar / toplam;
+      if (pay > 0n) sonuc.push({ cikisHareketId: c.hareketId, girisHareketId: g.hareketId, miktar: pay });
+      kalan -= pay;
+    }
+  }
+  return sonuc;
+}

@@ -110,4 +110,14 @@ describe('5401 ara adımı sayılmadan ilerlemiş parça (gerçek PostgreSQL)', 
       assert.deepEqual([await b.op10(), await b.op20()], [[0, 4, 0], YOK]);
     });
   });
+
+  // 5563 (gölge): yukarıdaki sayımlarda bekleyen ya da kırmızı düşülen girdi, aynı işin ürün girişine dönüşüm satırıyla bağlanmıştır.
+  test('5563 tutulan girdinin sarfı ürün girişine dönüşüm satırıyla bağlanır', async () => {
+    const [d] = await tx((db) => db.sorgu<{ n: number; bozuk: number }>(
+      `SELECT count(*)::int AS n,
+              (count(*) FILTER (WHERE c.kaynak_kalite_durumu = 'serbest' OR c.cikis_nedeni <> 'uretime_sarf' OR g.giris_kaynagi <> 'uretim' OR c.uretim_emri_id IS DISTINCT FROM g.uretim_emri_id))::int AS bozuk
+         FROM stok_tutan_donusum x JOIN stok_hareketi c ON c.id = x.cikis_hareket_id JOIN stok_hareketi g ON g.id = x.giris_hareket_id`));
+    assert.ok(d!.n > 0, 'en az bir dönüşüm satırı yazılmış olmalı');
+    assert.equal(d!.bozuk, 0);
+  });
 });

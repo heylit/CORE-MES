@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilabilir, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type Tutan, type TutanHareketi, type TutmaOlayi } from './tutan-kurallar.ts';
+import { acilabilir, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
 
 // 5563: sayılar uydurmadır; binde bir birimle (bigint) çalışılır.
 const yer = (kalite: string, konumId = 1, statuId: number | null = null): DilimYeri => ({ malzemeId: 7, konumId, partiId: 3, statuId, kaliteDurumu: kalite });
@@ -104,5 +104,15 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     const s = hareketiIsle(b, h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 2000n, olaylar: [birak('a')] }), 50);
     assert.equal(s.tutmayaniBirakti, 2000n);
     assert.deepEqual(ozet(s.dilimler), ['serbest@1 2000 [b:acik]'], 'açık tutanı olan parça serbest yerde görünür: gece farkı');
+  });
+
+  test('sayımda tutulan girdi kendi kalitesindeki ürün girişine, yoksa tutulan, o da yoksa bütün girişlere bağlanır', () => {
+    const girisler = [{ hareketId: 10, miktar: 6000n, kalite: 'serbest' }, { hareketId: 11, miktar: 3000n, kalite: 'red' }, { hareketId: 12, miktar: 1000n, kalite: 'karar_bekliyor' }];
+    assert.deepEqual(donusumEslestir([{ hareketId: 1, miktar: 4000n, kalite: 'red' }], girisler), [{ cikisHareketId: 1, girisHareketId: 11, miktar: 4000n }]);
+    assert.deepEqual(donusumEslestir([{ hareketId: 2, miktar: 4000n, kalite: 'sartli' }], girisler),
+      [{ cikisHareketId: 2, girisHareketId: 11, miktar: 3000n }, { cikisHareketId: 2, girisHareketId: 12, miktar: 1000n }]);
+    assert.deepEqual(donusumEslestir([{ hareketId: 3, miktar: 1000n, kalite: 'red' }], [{ hareketId: 10, miktar: 3000n, kalite: 'serbest' }, { hareketId: 13, miktar: 3000n, kalite: 'serbest' }]),
+      [{ cikisHareketId: 3, girisHareketId: 10, miktar: 500n }, { cikisHareketId: 3, girisHareketId: 13, miktar: 500n }]);
+    assert.deepEqual(donusumEslestir([{ hareketId: 4, miktar: 1000n, kalite: 'red' }], []), []);
   });
 });

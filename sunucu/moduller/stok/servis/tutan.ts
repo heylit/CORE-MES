@@ -1,7 +1,7 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
-import { hareketiIsle, kapanisiIsle, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru } from '../tutan-kurallar.ts';
+import { donusumEslestir, type DonusenCikis, type DonusumGirisi, hareketiIsle, kapanisiIsle, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru } from '../tutan-kurallar.ts';
 // Bakiye sorguları bu dosyayı çağırmaz; modülün sorgu girişinden alınsaydı döngü olurdu (pay.ts ile aynı neden).
 import * as sorgular from '../sorgular/tutan/sorgular.ts';
 
@@ -21,6 +21,13 @@ export const tutmaKapanisiniYaz = (db: Db, o: { tur: TutanTuru; kayit: string; h
   golgede(db, () => sorgular.kapanisOlayiYaz(db, o));
 export const tutmaDonusumunuYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string }): Promise<boolean> =>
   golgede(db, () => sorgular.donusumYaz(db, d));
+
+// Sayımın tutulan girdileri ürün girişlerine bağlanır. Tek kayıt noktasında yazılır: biri yazılamazsa hiçbiri yazılmaz, sayım sürer.
+export const sayimDonusumleriniYaz = (db: Db, cikislar: readonly DonusenCikis[], girisler: readonly DonusumGirisi[]): Promise<boolean> => {
+  const satirlar = donusumEslestir(cikislar, girisler);
+  if (satirlar.length === 0) return Promise.resolve(true);
+  return golgede(db, async () => { for (const d of satirlar) await sorgular.donusumYaz(db, { cikisHareketId: d.cikisHareketId, girisHareketId: d.girisHareketId, miktar: bindenMetin(d.miktar) }); });
+};
 
 export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number }
 const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0 };

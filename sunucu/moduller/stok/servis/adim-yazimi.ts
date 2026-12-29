@@ -86,6 +86,8 @@ import {
   sarfiGeriAl,
   statuTasi,
 } from './rezerve.ts';
+import { sayimDonusumleriniYaz } from './tutan.ts';
+import type { DonusenCikis, DonusumGirisi } from '../tutan-kurallar.ts';
 import { uretimGirisiniDus } from './statu-cevirme.ts';
 import type { GirdiKaynagi } from './uretim-hazirligi.ts';
 import {
@@ -214,6 +216,8 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   const tasinanPayi: SarfPayi = new Map();
   const cevirmePayi: SarfPayi = new Map();
   const pay = (m: SarfPayi, partiId: number | null, miktar: bigint) => { m.set(partiId, (m.get(partiId) ?? 0n) + miktar); };
+  // 5563 (gölge): tutulan kalitede düşülen girdinin sarf hareketleri; ürün girişine dönüşüm satırıyla bağlanır.
+  const tutulanCikislar: DonusenCikis[] = [];
   const tasinanKalemler = plan.sarflar.filter((s) => s.tasinan === true).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, miktar: s.miktar }));
   if (plan.cevirme?.tasinan === true) tasinanKalemler.push({ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar });
   await ustPayiniGecir(db, kolunAdimi(y), tasinanKalemler);
@@ -251,6 +255,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         aciklama: y.aciklama,
       }));
       await tuketimSoyu(db, y, a.partiId, a.miktar, sarfId);
+      if (a.kaliteDurumu !== 'serbest') tutulanCikislar.push({ hareketId: sarfId, miktar: a.miktar, kalite: a.kaliteDurumu });
       if (a.partiId === null && s.statuId !== null) y.lotsuzDusen?.add(s.malzemeId);
       await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
@@ -360,14 +365,17 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     const partiId = await uretimPartisi(db, { malzemeId, uretimEmriId: y.uretimEmriId, refakatPartisiId: hedef.id, kisiId: y.kisiId });
     const statuId = plan.giris.statuId ?? null;
     const aciklama = hedef.not === null ? y.aciklama : `${y.aciklama} · ${hedef.not}`, girisler = urunGirisleri(plan.giris.miktar, { sayim: y.kalite ?? 'serbest', taban: kalite, bekleyen: kusur.bekleyen, red: kusur.red + kirmizidan });
+    const yazilanGirisler: DonusumGirisi[] = [];
     for (const g of girisler) {
       const id = await sorgular.hareketYaz(db, hareket({
         tur: 'giris', malzemeId, miktar: bindenMetin(g.miktar), kisiId: y.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: y.konumId, hedefStatuId: statuId,
         hedefKaliteDurumu: g.kalite, girisKaynagi: 'uretim', uretimEmriId: y.uretimEmriId, aciklama: `${aciklama.slice(0, 200 - g.ek.length)}${g.ek}`,
       }));
       giren = g === girisler[0] ? id : giren;
+      yazilanGirisler.push({ hareketId: id, miktar: g.miktar, kalite: g.kalite });
       await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId, statuId, kaliteDurumu: g.kalite, fark: g.miktar });
     }
+    await sayimDonusumleriniYaz(db, tutulanCikislar, yazilanGirisler);
     y.girisler?.push(...girisler);
     // Statüye giren ürün ve ara adımın çıktı kartı (3320 a), statüye çevrilen parça gibi emre ayrılır: sonraki adım onu kendi rezervesinden
     // alır, ara parça başka emre ya da sevke gitmez.
