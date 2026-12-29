@@ -37,6 +37,16 @@ describe('5533 aynı sayımda serbest, şartlı, bekleyen ve kırmızı parça (
     }
     await denge();
   });
+  test('5563 (gölge) şartlı ve bekleyen girdi ürüne yalnız kendi adediyle bağlanır, sağlam parçaya yayılmaz', async () => {
+    for (const ilkParca of [false, true]) {
+      const e = await dokuz();
+      await adimaSay(e, 20, 9, ilkParca);
+      const satirlar = await o().vt.sorgu<{ c: string; adet: number }>(
+        `SELECT c.kaynak_kalite_durumu AS c, sum(x.urun_miktari)::float AS adet FROM stok_tutan_donusum x JOIN stok_hareketi c ON c.id = x.cikis_hareket_id
+          WHERE c.uretim_emri_id = $1 GROUP BY 1 ORDER BY 1`, [e.id]);
+      assert.deepEqual(satirlar.map((x) => [x.c, x.adet]), [['karar_bekliyor', 2], ['sartli', 2]], ilkParca ? 'ilk parça bekler' : 'düz sayım');
+    }
+  });
   test('son operasyon da ilk parça isterse: şartlı onayla şartlı kalır, kararını bekleyen önceki kararını bekler', async () => {
     const e = await dokuz();
     await adimaSay(e, 20, 9, true);
