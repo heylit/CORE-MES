@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { NEDEN_DUZELTME_YERI, PLANLANAMAMA_NEDENLERI } from '#paylasilan/sozlesme/planlanamama-sabitleri.ts';
-import { adimKendiNedeni, hedefsizMi, hedefYok, hedef, zamanNedeni, type NedenKaynagi, type NedenSecenegi, type ZamanAdayi } from './planlanamama-kurallar.ts';
+import { adimKendiNedeni, adsizNeden, hedefsizMi, hedefYok, hedef, zamanNedeni, type NedenKaynagi, type NedenSecenegi, type ZamanAdayi } from './planlanamama-kurallar.ts';
 
 // 2780: motorun 'zaman' nedeni (aday var, ufukta yer yok) aday tezgâhların ölçüsüyle tek nedene iner. Veriler uydurmadır.
 const T1 = { tur: 'makine', id: 101, ad: 'Torna 1' } as const;
@@ -61,6 +61,17 @@ describe('zaman nedeni (saf, 2780)', () => {
 });
 
 // 5525: adımın kendi nedeni; önceki adımın beklediğinden ve motorun yer aramasından önce gelir.
+describe('deftere yazılan neden (saf, 5525)', () => {
+  test('kaynak, kişi ya da merkez adı taşıyan neden adsız yazılır; adsız neden olduğu gibi kalır', () => {
+    const ad = 'Gizli ad', h = { tur: 'makine' as const, id: 1, ad };
+    for (const kod of PLANLANAMAMA_NEDENLERI) {
+      assert.ok(!adsizNeden({ kod, metin: `${ad} yok.`, hedef: h }).includes(ad), kod);
+      assert.ok(!adsizNeden({ kod, metin: `${ad} yok.`, hedef: null, anilan: [h] }).includes(ad), kod);
+      assert.equal(adsizNeden({ kod, metin: 'Olduğu gibi.', hedef: null }), 'Olduğu gibi.');
+    }
+  });
+});
+
 describe('adımın kendi nedeni (saf, 5525)', () => {
   const TORNA = { tur: 'istasyon', id: 10, ad: 'Torna' } as const, MERKEZ = { tur: 'is-merkezi', id: 1, ad: 'Talaşlı' } as const;
   const makine = (id: number, ek: Partial<NedenKaynagi> = {}): NedenKaynagi => ({ hedef: { tur: 'makine', id, ad: `T${String(id)}` }, aktif: true, gorunur: true, takvimVar: true, vardiyali: false, merkezdeAcik: false, ...ek });

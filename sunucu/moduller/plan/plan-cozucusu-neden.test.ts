@@ -103,7 +103,7 @@ describe('sunucu çözücüsünde yerleşmeme nedeni (2696, B-2482-32, 2780)', (
   test('YN-05 öncül: öncülü yerleşmeyen adım öncülü söyler, öncülün kendisi motorun nedenini', async () => {
     const r = await coz(kaynakKur({ adimlar: [adim(10, 30), adim(20, 15)], makineler: [{ ...MAKINE, aktif: false }] }),
       istek({ kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10', 'E-1|20'] }] }));
-    assert.deepEqual(r.nedenler, { 'E-1|10': OLCULEMEDI, 'E-1|20': neden('oncul', 'Önceki adım (E-1 OP 10) yerleşmedi.') });
+    assert.deepEqual(r.nedenler, { 'E-1|10': OLCULEMEDI, 'E-1|20': { ...neden('oncul', 'Önceki adım (E-1 OP 10) yerleşmedi.'), onculAnahtari: 'E-1|10' } });
   });
 });
 

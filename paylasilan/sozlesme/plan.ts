@@ -432,6 +432,13 @@ export const motorFarki = z.array(z.object({
 // 3793: önizlemedeki saati öncülün sunucudaki sınırından önce olduğu için öncülün arkasına itilen paylar; onizleme Kokpit'in saati, yeni yazılan saat.
 // parca: bölünmüş işin payı; bölünmemiş iş (kişi tezgâhı) için null.
 export const itilenPay = z.object({ emirNo: z.string(), opNo: z.number().int(), parca: z.number().int().nullable(), onizleme: zaman, yeni: zaman });
+// 5525: canlıya yazılmayan işler, emir ve kök başına tek satır. Kök yerleşmesini kendi nedeni engelleyen adımdır; bekleyenOplar satırın emrinde
+// onu bekleyen adımlardır. kokEmirNo: kök başka emirdeyse o emir (kullanıcının göremediği iş merkezindeyse alan yok). Emirde karşılığı olmayan
+// Kokpit işinde (is-emri-yok) isEmriId, emirId ve kokTur null; emri de bilinmiyorsa emirNo ve kokOp da null.
+export const yazilmayanSatiri = z.object({
+  emirNo: z.string().nullable(), emirId: z.number().int().nullable(), kokOp: z.number().int().nullable(), isEmriId: KIMLIK.nullable(),
+  kokEmirNo: z.string().optional(), kokTur: z.string().nullable(), ...planlanamama, bekleyenOplar: z.array(z.number().int()),
+});
 export const kuyrukYazCevabi = z.object({
   taslak: KIMLIK, canli: z.boolean(),
   // Yazılan iş sayısı; atlanan: başlamış ya da bitmiş, kilitli ya da dondurulmuş iş (plan modülünün durumu geçerlidir).
@@ -545,6 +552,8 @@ export const canliyaAlOnizlemesiCevabi = z.object({
   }).optional(),
   // 3803 N2, N3: taslak yazımının uyarıları (gönderme sonucunda da çıkar); planlamacı canlıya almadan görür. Yoksa alan yok.
   uyarilar: z.array(z.string()).optional(),
+  // 5525: yazılmayan işler, kökleriyle; uyarilar'daki yazılmayan iş satırlarının yerine okunur. Hepsi yazılıyorsa alan yok.
+  yazilmayanlar: z.array(yazilmayanSatiri).optional(),
   // 4857: başlama saati geçmiş, başlamamış iş sayısı ve en eskisi; varken plan gönderilmez, önce güncellenir. Taslak önizlemesinde alan yok.
   planEskidi: z.object({ adet: z.number().int(), baslangic: zaman, dakika: z.number().int() }).nullable().optional(),
 });

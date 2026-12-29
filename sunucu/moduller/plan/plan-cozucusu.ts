@@ -185,7 +185,7 @@ function yerlesmemeNedeniOf(
   }
   const a = g.kimlik[p];
   if (a !== undefined && vardiyasizSuren.has(p)) return surenOncul(a.replace('|', ' OP '));
-  return yerlesmemeNedeni('oncul', a === undefined ? 'Önceki adım yerleşmedi.' : `Önceki adım (${a.replace('|', ' OP ')}) yerleşmedi.`);
+  return a === undefined ? yerlesmemeNedeni('oncul', 'Önceki adım yerleşmedi.') : { ...yerlesmemeNedeni('oncul', `Önceki adım (${a.replace('|', ' OP ')}) yerleşmedi.`), onculAnahtari: a };
 }
 
 type MotorNedeni = NonNullable<MotorPlani['failNeden']>[string];

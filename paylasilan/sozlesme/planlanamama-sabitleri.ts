@@ -10,6 +10,8 @@ export const PLANLANAMAMA_NEDENLERI = [
   'hedef-yok',
   // 5525: iş merkezinin bugünkü ve ileri tarihli haftalık düzenlerinin hiçbirinde açık vardiya yok.
   'is-merkezi-kapali',
+  // 5525: Kokpit planındaki işin emirde planlanacak karşılığı yok (kapanmış ya da rotadan çıkmış); yalnız canlıya alma listesinde.
+  'is-emri-yok',
 ] as const;
 export type PlanlanamamaNedeni = (typeof PLANLANAMAMA_NEDENLERI)[number];
 // Nedenin düzeltildiği sayfa. Sunucu sayfa adresi bilmez; istemci yeri kendi sayfa adresine çevirir. null: düzeltme planın kendisinde
@@ -21,7 +23,7 @@ export const NEDEN_DUZELTME_YERI = {
   'kisi-pasif': 'kaynaklar', 'yetkin-kisi-yok': 'kaynaklar', 'kisi-vardiyasiz': 'vardiya-personel', 'takvim-yok': 'vardiyalar',
   'insanli-makine': 'urun-rotalar', malzeme: 'stok', oncul: null, ufuk: 'plan-ayarlari', 'rotada-yok': 'urun-rotalar', bolunmus: 'plan',
   'elle-sirali': 'plan', 'ek-adaysiz': 'plan', 'bagli-parti': null, 'yetki-disi': null, bilinmiyor: null, 'emir-beklemede': null, 'hedef-yok': null,
-  'is-merkezi-kapali': 'vardiyalar',
+  'is-merkezi-kapali': 'vardiyalar', 'is-emri-yok': null,
 } as const satisfies Record<PlanlanamamaNedeni, DuzeltmeYeri | null>;
 export const KONTROL_DURUMLARI = ['tamam', 'eksik', 'olculemedi'] as const;
 export type KontrolDurumu = (typeof KONTROL_DURUMLARI)[number];

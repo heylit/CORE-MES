@@ -3,8 +3,9 @@ import type { PlanlanamamaNedeni } from '#paylasilan/sozlesme/plan.ts';
 // 2780: yerleşmeyen işin tek ve somut nedeni. Metin tek cümledir, tek kaynak ya da istasyon adı taşır; "ya da" ile birden çok olasılık
 // yazılmaz. Ölçülemeyen neden "bilinmiyor"dur, tahmin yazılmaz. Planlanabilirlik sayfası (2779) aynı kodları okur.
 export interface PlanlanamamaHedefi { tur: 'istasyon' | 'makine' | 'kisi' | 'is-merkezi'; id: number; ad: string }
+// onculAnahtari: motorun beklediği öncül (motorun iş anahtarı); başka emrin adımı da olabilir.
 // anilan: metinde hedeften başka adı geçen kaynaklar; biri kullanıcıya kapalıysa neden yazılmaz.
-export interface YerlesmemeNedeni { kod: PlanlanamamaNedeni; metin: string; hedef: PlanlanamamaHedefi | null; anilan?: readonly PlanlanamamaHedefi[] }
+export interface YerlesmemeNedeni { kod: PlanlanamamaNedeni; metin: string; hedef: PlanlanamamaHedefi | null; anilan?: readonly PlanlanamamaHedefi[]; onculAnahtari?: string }
 
 export const yerlesmemeNedeni = (kod: PlanlanamamaNedeni, metin: string, hedef: PlanlanamamaHedefi | null = null): YerlesmemeNedeni => ({ kod, metin, hedef });
 
@@ -37,6 +38,21 @@ const SUREN_EKSIGI: Record<SurenEksigi, string> = {
 export const surenOncul = (adim: string, eksik: SurenEksigi = 'makine') =>
   yerlesmemeNedeni('oncul', `Önceki adım (${adim}) ${SUREN_EKSIGI[eksik]} sürüyor; bitişi bilinmediği için bekliyor.`);
 export const YETKI_DISI = yerlesmemeNedeni('yetki-disi', 'Adımın kaynakları görebildiğiniz kaynaklar dışında.');
+// 686 a: kaynağı seçilmemiş ek adım; cümle eksik olanı söyler.
+export const ekAdimSuresiz = yerlesmemeNedeni('ek-adaysiz', 'Ek adımın işlem süresi girilmemiş.');
+export const ekAdimTezgahsiz = yerlesmemeNedeni('ek-adaysiz', 'Ek adımın operasyonuna bağlı, kullanımda olan tezgâh yok; kaynak seçin.');
+export const ekAdimKaynaksiz = yerlesmemeNedeni('ek-adaysiz', 'Ek adımın kaynağı seçilmedi; kaynak seçin.');
+export const PLANDA_YERSIZ = yerlesmemeNedeni('bilinmiyor', 'Kokpit planında yeri yok.');
+export const PLANDAN_CIKTI = yerlesmemeNedeni('bilinmiyor', 'Plandan çıkarıldı.');
+export const IS_EMRI_YOK = yerlesmemeNedeni('is-emri-yok', 'Emirde planlanacak iş emri yok.');
+// Herkesin okuduğu kayda (plan defteri) kaynak, kişi ve iş merkezi adı yazılmaz: okuyanın yetkisi yazandan dar olabilir.
+const ADSIZ: Partial<Record<PlanlanamamaNedeni, string>> = {
+  'sure-bos': 'Adımın işlem süresi girilmemiş.', 'istasyon-pasif': 'Adımın istasyonu pasif.', 'makine-yok': 'Adımın istasyonunda aktif makine yok.',
+  'makine-pasif': 'Adımın makinesi kullanımda değil.', 'kisi-pasif': 'Adımın kişisi kullanımda değil.', 'yetkin-kisi-yok': 'Adımın istasyonunda yetkin kişi tanımlı değil.',
+  'kisi-vardiyasiz': 'Adımın yetkin kişisinin vardiyası çalışmaya yetmiyor.', 'takvim-yok': 'Adımın tezgâhının vardiyası yetmiyor.', 'is-merkezi-kapali': 'Adımın iş merkezinde açık vardiya yok.',
+  ufuk: 'Adımın tezgâhlarında ufukta yer yok.',
+};
+export const adsizNeden = (n: YerlesmemeNedeni): string => (n.hedef === null && (n.anilan ?? []).length === 0 ? n.metin : ADSIZ[n.kod] ?? 'Adımın kaynağı uygun değil.');
 export const istasyonYok = yerlesmemeNedeni('istasyon-yok', 'Adıma istasyon ya da kaynak atanmamış.');
 export const kaynakPasif = (k: PlanlanamamaHedefi) => (k.tur === 'makine'
   ? yerlesmemeNedeni('makine-pasif', `${k.ad} makinesi kullanımda değil.`, k) : yerlesmemeNedeni('kisi-pasif', `${k.ad} kullanımda değil.`, k));
