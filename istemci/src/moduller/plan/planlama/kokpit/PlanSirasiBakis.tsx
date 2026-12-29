@@ -116,6 +116,14 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
     const h = tasima.hedef(el.getAttribute('data-kanban-kart') ?? '');
     return h ? { h, el } : null;
   };
+  // Bırakma çizgisi kartların arasındadır; aralığa, başlığa ya da son kartın altına bırakılan kart o sütunun en yakın kartına bırakılmış sayılır.
+  const yakinOf = (ev: DragEvent): { h: SiraHedefi; el: Element } | null => {
+    if (!tasima || sutunOf(ev) !== kaynakSutun.current) return null;
+    const uzaklik = (el: Element): number => { const r = el.getBoundingClientRect(); return Math.max(r.top - ev.clientY, ev.clientY - r.bottom, 0); };
+    const el = [...((ev.target as Element).closest('[data-sutun]')?.querySelectorAll('[data-kanban-kart]') ?? [])].reduce<Element | null>((a, b) => (a === null || uzaklik(b) < uzaklik(a) ? b : a), null);
+    const h = tasima.hedef(el?.getAttribute('data-kanban-kart') ?? '');
+    return el && h ? { h, el } : null;
+  };
   const olaylar = tasima ? {
     onDragStart: (ev: DragEvent) => {
       const el = (ev.target as Element).closest?.('[data-kanban-kart]');
@@ -127,13 +135,13 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
     },
     onDragEnd: () => { kaynakSutun.current = null; setUzerinde(null); tasima.s.bitir(); },
     onDragOver: (ev: DragEvent) => {
-      const k = kartOf(ev);
+      const k = kartOf(ev) ?? yakinOf(ev);
       if (!k) { const y = sutunOf(ev); const ol = y !== null && y !== kaynakSutun.current && tasima.sutuna?.kabul(y) === true; if (ol) ev.preventDefault(); setUzerinde(ol ? y : null); return; }
       setUzerinde(null);
       const r = k.el.getBoundingClientRect();
       if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault();
     },
-    onDrop: (ev: DragEvent) => { const k = kartOf(ev); setUzerinde(null); if (!k) { const y = sutunOf(ev); if (y !== null && tasima.sutuna?.kabul(y)) { ev.preventDefault(); kaynakSutun.current = null; tasima.sutuna.birak(y); } return; } ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
+    onDrop: (ev: DragEvent) => { const k = kartOf(ev) ?? yakinOf(ev); setUzerinde(null); if (!k) { const y = sutunOf(ev); if (y !== null && tasima.sutuna?.kabul(y)) { ev.preventDefault(); kaynakSutun.current = null; tasima.sutuna.birak(y); } return; } ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
   } : {};
   const sutun = (s: Sutunu) => (
     <section key={s.anahtar} className="tc-pyq-psb-sutun" role="listitem" aria-label={`${s.ad}: ${String(s.kartlar.length)}`} data-asama={s.asama} data-sutun={s.anahtar} data-uzerinde={uzerinde === s.anahtar ? '' : undefined}>
