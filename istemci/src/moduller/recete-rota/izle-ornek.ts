@@ -69,7 +69,7 @@ function adimlariOku(urun: string, g: KaydetGovdesi['adimlar']): RotaAdimi[] {
 const SABIT: Readonly<Record<string, unknown>> = {
   '/rota/sablonlar': { sablonlar: [] },
   '/rota/talimat-sablonlari': { sablonlar: [] },
-  '/rota/sartnameler': { sartnameler: [] },
+  '/rota/sartnameler': { kategoriler: [], standartlar: [], sartnameler: [] },
   '/rota/olcu-aleti-turleri': { turler: [] },
   '/recete-rota/kayitlar': { kayitlar: [] },
   '/is-merkezleri': { isMerkezleri: [] },
