@@ -48,8 +48,9 @@ const balonKusuru = (page: Page): Promise<string | null> => page.evaluate(() => 
       const r = e.getBoundingClientRect();
       return yakin(c.left + r.left * oran, isik.left + 8) && yakin(c.top + r.top * oran, isik.top + 8) && yakin(r.width * oran, isik.width - 16) && yakin(r.height * oran, isik.height - 16);
     });
+    // Kısa telefonda yer yetmezse uzun hedefin yalnız başı görünür.
     if (hedef !== undefined) {
-      const h = hedef.getBoundingClientRect(), ust = belge.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2);
+      const h = hedef.getBoundingClientRect(), ust = belge.elementFromPoint(h.x + h.width / 2, h.y + Math.min(h.height / 2, 24));
       if (h.height <= belge.documentElement.clientHeight && ust !== null && !hedef.contains(ust) && !ust.contains(hedef)) return `hedefin üstünde başka şey var (${ust.className}): ${metin}`;
     }
     for (let kutu = hedef?.parentElement ?? null; hedef !== undefined && kutu !== null; kutu = kutu.parentElement) {

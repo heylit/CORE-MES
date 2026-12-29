@@ -108,6 +108,11 @@ function usteAl(e: HTMLElement): void {
   e.style.scrollMarginTop = onceki;
 }
 
+// Kaymayan sayfada bildirim hedefin üstünde kalır: kişinin yapacağı gibi çarpısından kapatılır.
+export function bildirimiKapat(e: HTMLElement): void {
+  ortenOge(e)?.closest('.tc-bildirim:not(.tc-bildirim-hata)')?.querySelector<HTMLElement>('.tc-bildirim-kapat')?.click();
+}
+
 // Ekranın ya da kendi kaydırma kutusunun dışında kalan, yapışık bir kutunun altında duran hedef ortaya kaydırılır.
 export function goster(e: HTMLElement): void {
   const k = e.getBoundingClientRect();
@@ -122,6 +127,7 @@ export function goster(e: HTMLElement): void {
     }
   }
   if (yarimMi(e)) e.scrollIntoView({ block: 'center', inline: 'nearest' });
+  bildirimiKapat(e);
 }
 
 // Dokunuş gerçek parmak gibi gelir: ekran basma, bırakma ve tıklamayı ayrı ayrı dinler.
