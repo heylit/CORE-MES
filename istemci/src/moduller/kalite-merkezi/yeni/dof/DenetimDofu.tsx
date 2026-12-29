@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { denetimDofuEksikleri, dofunDenetimNosu } from '#paylasilan/denetim-dofu.ts';
 import { Bant, CokSatir, Dugme, Pencere, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useAcilisKaydi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { trd } from '../bicim.ts';
 import { Ekler, belgeleri } from '../Ekler.tsx';
@@ -36,18 +37,21 @@ const ekVarMi = (veri: Pick<KmVerisi, 'belge'>, c: Pick<Dof, '_id'>): boolean =>
 export const kapanisEksikleri = (veri: Pick<KmVerisi, 'belge'>, c: Dof): string[] => denetimDofuEksikleri(c, ekVarMi(veri, c));
 
 // Kapatan neyi kapattığını tek pencerede görür; eksik varken kapatma düğmesi yoktur.
-export function DofKapat({ veri, yetki, c, rapor, kapat }: { veri: KmVerisi; yetki: KmYetkisi; c: Dof; rapor: () => void; kapat: () => void }) {
+export function DofKapat({ veri, yetki, c: canli, rapor, kapat }: { veri: KmVerisi; yetki: KmYetkisi; c: Dof; rapor: () => void; kapat: () => void }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const [not, notYaz] = useState('');
   const [suruyor, suruyorYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
+  // Kapatan, pencerede gördüğü kaydı kapatır. Reddedilince pencere güncel kayda geçer; ikinci onay onu görerek verilir.
+  const { kayit: c, yeni, al } = useAcilisKaydi(canli, { surumu: (x) => x._surum });
+  if (hata !== null && !suruyor && yeni !== null) al(yeni);
   const eksikler = kapanisEksikleri(veri, c);
   const gonder = async () => {
     suruyorYaz(true);
     hataYaz(null);
     try {
-      await komut.denetimDofuKapat(c._id, not.trim() === '' ? null : not.trim());
+      await komut.denetimDofuKapat(c, not.trim() === '' ? null : not.trim());
       bildir('tamam', `${c.no ?? 'DÖF'} kapatıldı`);
       kapat();
     } catch (e) {

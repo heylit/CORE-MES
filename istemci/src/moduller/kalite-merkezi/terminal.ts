@@ -225,7 +225,9 @@ export interface TerminalFormlari {
   formlar: readonly TerminalFormu[];
   // Bu kişinin taslakları (kayıt Kalite Merkezi'nde; terminalde de, masada da açılır).
   taslaklar: readonly FormKaydi[];
-  kaydet: (f: TerminalFormu, ic: FormIcerigi, b: FormBaglami, durum: 'Taslak' | 'Onay bekliyor', onceki?: FormKaydi | null) => Promise<{ kimlik: string }>;
+  // Yeni formun kaydı açılışta adlanır: cevap kaybolup yeniden gönderilince ikinci kayıt açılmaz.
+  yeniKayit: () => FormKaydi;
+  kaydet: (f: TerminalFormu, ic: FormIcerigi, b: FormBaglami, durum: 'Taslak' | 'Onay bekliyor', onceki: FormKaydi) => Promise<{ kimlik: string }>;
 }
 
 export function useTerminalFormlari(): TerminalFormlari {
@@ -242,6 +244,7 @@ export function useTerminalFormlari(): TerminalFormlari {
     dolduran,
     formlar,
     taslaklar,
+    yeniKayit: () => ({ _id: yeniKimlik('frm') }),
     kaydet: (f, ic, b, durum, onceki) => komut.kaydet('frm', terminalFormKaydi(f, ic, b, durum, onceki)),
   };
 }

@@ -6,6 +6,7 @@ import type { KmKaliteBilgisi, KmKaliteBilgisiCevabi, KmKaliteBilgisiGovdesi } f
 import {
   BilgiListesi, CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, FormPenceresi, Girdi, IsaretKutusu, Secim, useBildirim,
 } from '../../../ortak/arayuz/index.ts';
+import { useAcilisFormu } from '../../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -28,6 +29,12 @@ const formVerisi = (b: KmKaliteBilgisi | null): FormVerisi => ({
 const bosNull = (v: string): string | null => (v.trim() === '' ? null : v.trim());
 
 function DuzenlePenceresi({ firmaId, bilgi, kapat }: { firmaId: number; bilgi: KmKaliteBilgisi | null; kapat: () => void }) {
+  // Zarf boş olmaz: bilgi ilk kez girilirken başkası girdiyse de "Kaydı yenile" çıkar.
+  const f = useAcilisFormu({ bilgi }, { surumu: (z) => z.bilgi?.surum ?? null });
+  return <DuzenleFormu key={f.anahtar} firmaId={firmaId} bilgi={f.kayit.bilgi} yenile={f.yenile} kapat={kapat} />;
+}
+
+function DuzenleFormu({ firmaId, bilgi, yenile, kapat }: { firmaId: number; bilgi: KmKaliteBilgisi | null; yenile: (() => void) | undefined; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [sertifikalar, sertifikalarYaz] = useState<string[]>(bilgi?.sertifikalar ?? []);
@@ -51,7 +58,7 @@ function DuzenlePenceresi({ firmaId, bilgi, kapat }: { firmaId: number; bilgi: K
   const ilkSert = bilgi?.sertifikalar ?? [];
   const sertDegisti = ilkSert.length !== sertifikalar.length || ilkSert.some((s) => !sertifikalar.includes(s));
   return (
-    <FormPenceresi acik kapat={kapat} baslik="Kalite bilgilerini düzenle" form={form} {...(sertDegisti ? { kirli: true } : {})}>
+    <FormPenceresi acik kapat={kapat} baslik="Kalite bilgilerini düzenle" form={form} {...(yenile ? { yenile } : {})} {...(sertDegisti ? { kirli: true } : {})}>
       <FormIzgara>
         <FormHucre genislik="yarim"><Secim etiket="Kritiklik" bosSecenek="Seçilmedi" secenekler={KRITIKLIK.map((k) => ({ deger: k, baslik: k }))} {...form.alan('kritiklik')} /></FormHucre>
         <FormHucre genislik="yarim">

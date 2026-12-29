@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import { Rozet, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan } from '../AdimliForm.tsx';
 import { AQL_DEGERLERI, DURDURULDU, lotAnahtari, SEVIYELER, SIKI, YUZDE_YUZ } from '../aql.ts';
 import { Ekler } from '../Ekler.tsx';
 import { bugun } from '../kurallar.ts';
 import type { Lot } from '../tipler.ts';
-import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
+import { siradakiNo, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import {
   aqlMetni, bulunanlar, lotEksikleri, lotKayitEngeli, lotSikiligi, lotTopla, planHucreleri, sikilikTonu, varsayilanAql, type LotDegeri,
@@ -76,13 +76,21 @@ function Karsilastirma({ veri, d, kayit }: { veri: KmVerisi; d: LotDegeri; kayit
   );
 }
 
-export function LotFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
+interface Ozellikler {
   veri: KmVerisi; yetki: KmYetkisi; kayit: Lot | null; on?: Partial<Lot>; kapat: () => void; retOldu: (d: LotDegeri) => void;
-}) {
+}
+
+export function LotFormu(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="lot" acilan={p.kayit}>{(a) => <LotIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function LotIcerigi({ veri, yetki, acik, on, kapat, retOldu }: Omit<Ozellikler, 'kayit'> & { acik: AcikKayitDegeri<Lot> }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [kimlik] = useState(() => kayit?._id ?? yeniKimlik('lot'));
+  const { kayit, kimlik } = acik;
   const A = alanlar(veri);
+  // Cevabı kaybolan ilk kayıt akışla gelmiş olabilir; yeni lot kendi sonucunu sıkılık geçmişinde saymaz.
+  const lotlar = veri.lot.filter((x) => x._id !== kimlik);
   const v = varsayilanAql(veri.ayarlar);
   const ilk: LotDegeri = kayit ?? { no: siradakiNo(veri.lot, 'LOT'), tarih: bugun(), seviye: v.seviye, kr: v.kr, mj: v.mj, mn: v.mn, ...on };
   return (
@@ -110,7 +118,7 @@ export function LotFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
           ),
         },
       ]}
-      topla={(d) => lotTopla(veri.lot, lot(d), kayit)}
+      topla={(d) => lotTopla(lotlar, lot(d), kayit)}
       denetle={(d) => lotEksikleri(lot(d))}
       sonuc={(h) => {
         const d = lot(h);
@@ -119,15 +127,16 @@ export function LotFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
       onizleme={(d) => <LotBelgesi veri={veri} l={lot(d)} />}
       kaydet={async (h) => {
         const ham = lot(h);
-        const engel = lotKayitEngeli(veri.lot, ham, kayit);
+        const engel = lotKayitEngeli(lotlar, ham, kayit);
         if (engel) { bildir('hata', engel); return; }
-        const d = lotTopla(veri.lot, ham, kayit);
+        const d = lotTopla(lotlar, ham, kayit);
         await komut.kaydet('lot', { ...(kayit ?? {}), ...d, _id: kimlik, anahtar: lotAnahtari(d.parcaNo, d.tedarikci) });
         kapat();
         if (d.karar === 'Ret' && !kayit) retOldu(d);
         else bildir('tamam', `Lot kaydedildi: ${d.karar ?? ''}`);
       }}
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }

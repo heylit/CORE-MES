@@ -16,11 +16,11 @@ describe('KmDeposu', () => {
     ] });
     d.hatirla('ncr', 'a', { govde: { no: 'eski' }, surum: 1 });
     expect(d.govde('ncr', 'a')).toEqual({ no: 'NCR-1' });
-    expect(d.beklenen('ncr', 'a')).toBe(3);
+    expect([d.gorulen('ncr', 'a', 3), d.gorulen('ncr', 'yeni', 3)]).toEqual([3, null]);
     d.cihazlariKoy({ cihazlar: [{ kimlik: 'c1', govde: { ad: 'Kumpas' } }] });
     expect(d.goruntu('K').dev).toEqual([{ ad: 'Kumpas', _id: 'c1' }]);
     d.hatirla('ncr', 'a', { govde: null, surum: 4 });
-    expect(d.beklenen('ncr', 'a')).toBeNull();
+    expect(d.govde('ncr', 'a')).toBeNull();
     expect(d.goruntu('K').ncr).toEqual([]);
   });
 });

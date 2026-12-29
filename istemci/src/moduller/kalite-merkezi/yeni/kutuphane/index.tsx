@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Dugme, SayfaBasligi, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { AcikKayit } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan } from '../AdimliForm.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import type { Bayrak } from '../tipler.ts';
-import { useKmKomutu, yeniKimlik } from '../veri.ts';
+import { useKmKomutu } from '../veri.ts';
 import { TEKNIK_KUTUPHANE } from './teklib.ts';
 import './kutuphane.css';
 
@@ -29,16 +30,15 @@ export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
   const bayraklar: readonly Bayrak[] = veri.bayrak;
   const silebilir = yetki.silebilir('bayrak');
 
-  const kaydet = async (d: FormVerisi) => {
-    const onceki = form !== null && form !== 'yeni' ? form : null;
-    await komut.kaydet('bayrak', { ...(onceki ?? {}), ...d, _id: onceki?._id ?? yeniKimlik('bayrak') });
+  const kaydet = async (kayit: Bayrak | null, kimlik: string, d: FormVerisi) => {
+    await komut.kaydet('bayrak', { ...(kayit ?? {}), ...d, _id: kimlik });
     formYaz(null);
     bildir('tamam', 'Bayrak kaydedildi');
   };
   const sil = async (b: Bayrak) => {
     siliniyorYaz(b._id);
     try {
-      await komut.sil('bayrak', b._id);
+      await komut.sil('bayrak', b);
       bildir('tamam', 'Kayıt silindi');
     } catch (h) {
       bildir('hata', hataIletisi(h, 'Kayıt silinemedi.'));
@@ -105,14 +105,15 @@ export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
         Kaynak: ASME Y14.5, ISO 1101/1660/286. Kritiklik bayraklarının evrensel bir anlamı yoktur; firma veya müşteri standardına göre tanımlanır.
       </p>
       {form !== null && (
-        <AdimliForm
+        <AcikKayit veri={veri} kol="bayrak" acilan={form === 'yeni' ? null : form}>{(a) => <AdimliForm
           baslik={form === 'yeni' ? 'Bayrak tanımla' : 'Bayrağı düzenle'}
           alanlar={BAYRAK_ALANLARI}
           adimlar={[{ baslik: form === 'yeni' ? 'Bayrak tanımla' : 'Bayrağı düzenle', alanlar: BAYRAK_ALANLARI.map((a) => a.k) }]}
-          ilk={form === 'yeni' ? null : form}
-          kaydet={kaydet}
+          ilk={a.kayit}
+          kaydet={(d) => kaydet(a.kayit, a.kimlik, d)}
           kapat={() => { formYaz(null); }}
-        />
+          yenile={a.yenile}
+        />}</AcikKayit>
       )}
     </div>
   );

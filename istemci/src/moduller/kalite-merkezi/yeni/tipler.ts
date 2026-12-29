@@ -6,6 +6,8 @@ export type KmKoleksiyonu = Exclude<KaliteMerkeziKoleksiyonu, 'kullanici' | 'set
 
 export interface KmKayit {
   _id: string;
+  // Kaydın kişinin gördüğü sürümü; yazarken beklenen sürüm olarak gider, gövdeye girmez. Ekranın yeni açtığı kayıtta yoktur.
+  _surum?: number | undefined;
   guncelleme?: string;
   arsiv?: boolean;
   [alan: string]: unknown;
@@ -128,6 +130,7 @@ export interface Bayrak extends KmKayit {
 
 // `settings/genel`: firma başlığı, form yürürlüğü ve varsayılan AQL. `settings/maturity` yalnız korunur (ekranı yok).
 export interface KmAyarlari {
+  _surum?: number | undefined;
   firma?: string; adres?: string; onaylayan?: string; yururluk?: string; rev?: string;
   seviye?: string; kritik?: string; major?: string; minor?: string;
   // Terimler ekranındaki "Ekranlarda gizle" (uygulamadaki terimKapali).

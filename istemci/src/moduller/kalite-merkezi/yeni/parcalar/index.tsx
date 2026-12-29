@@ -60,7 +60,7 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
 
   const formu = form !== null && (
     <ParcaFormu
-      parca={form === 'yeni' ? null : form} kart={form === 'yeni' ? null : kartOf(form) ?? null} rol={yetki.rol}
+      veri={veri} parca={form === 'yeni' ? null : form} kart={form === 'yeni' ? null : kartOf(form) ?? null} rol={yetki.rol}
       kapat={() => { formYaz(null); }}
       kaydedildi={(parcaNo) => { formYaz(null); seciliYaz(parcaAnahtari(parcaNo)); }}
     />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmNumuneKurali, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 import { ilkParcaAcik, ilkParcaKarari, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, VARSAYILAN_AQL, zamanYaz } from './numune-plani.ts';
@@ -90,6 +90,23 @@ describe('Numune planı düzenleyicisi (3689-2, A)', () => {
     await waitFor(() => { expect(within(p).getByText(/başka biri tarafından değiştirildi/)).toBeTruthy(); });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(s.yazmalar.find((y) => y.yol.endsWith('/numune-planlari/10'))?.govde).toMatchObject({ surum: 2, kurallar: [{ ne: 'ilk', kapi: false }] });
+  });
+
+  it('5376: plan düzenlenirken başkası değiştirir, ekran arkada yenilenir; kayıt düzenlemeye başlanan sürümle gider ve başkasının planı ezilmez', async () => {
+    const plan = parca();
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek({ cakisma: (y) => y.endsWith('/numune-planlari/10') }, plan));
+    const p = await opAc(/Op 10/);
+    fireEvent.click(within(p).getByLabelText('Kalite kararına kadar sayım kilitli (kapı)'));
+    plan.numunePlanlari = [{ opNo: 10, surum: 3, kurallar: [ILK, { ...ILK, kimlik: 'k2', ne: 'son', kapi: false }] }];
+    await act(async () => { await s.istemci.invalidateQueries(); });
+    fireEvent.click(within(p).getByRole('button', { name: /^Geçmiş/ }));
+    expect(within(p).getByRole('button', { name: 'Geçmişi gizle' })).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(within(p).getByText(/başka biri tarafından değiştirildi/)).toBeTruthy(); });
+    expect(s.yazmalar.filter((y) => y.yol.endsWith('/numune-planlari/10')).map((y) => (y.govde as { surum: number }).surum)).toEqual([2]);
+    fireEvent.click(within(p).getByRole('button', { name: 'Güncelini yükle' }));
+    fireEvent.click(within(p).getByRole('button', { name: /Op 10/ }));
+    expect(within(p).getAllByLabelText(/kural ne zaman/)).toHaveLength(2);
   });
 
   it('4999: plan operasyonla bulunur ve operasyonla yazılır; numarasını başka operasyona bırakan plan ayrı ve salt okunur görünür', async () => {
