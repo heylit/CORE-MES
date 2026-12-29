@@ -136,9 +136,54 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-kf-gez .tc-dugme { min-block-size: var(--isaret-yogun); font-size: var(--yazi-xs); }
 .tk-kf-gez .tc-dugme:last-child { flex-direction: row-reverse; }
 .tk-kf-alanlar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); align-items: start; }
+.tk-kf-alanlar > * { min-inline-size: 0; }
 .tk-kf-alanlar > [data-tam] { grid-column: 1 / -1; }
-.tk-kf-sira { display: grid; gap: var(--b-1); }
-.tk-kf-fiyatlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--menu-sabit) * .85), 1fr)); gap: var(--b-2) var(--b-3); align-items: end; }
+.tk-kf-iki { display: grid; gap: var(--b-4); }
+.tk-kf-sira { display: grid; gap: var(--b-1); align-content: start; }
+/* Kutu genişliği içeriğine göredir: gün, sayı ve tarih dar, seçim orta, yalnız not uzundur; artan yer boş kalır.
+   Ölçü yazıdan gelir: büyük yazıda tarih kutusunda kesilmez. */
+.tk-kf { --kf-gun: calc(var(--yazi-m) * 7.2); --kf-sayi: calc(var(--yazi-m) * 9.4); --kf-secim: calc(var(--yazi-m) * 14.3); }
+.tk-kf-teklif h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-2); margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
+.tk-kf-teklif h3 small { font-weight: 400; }
+.tk-kf-sirali { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--b-3); }
+.tk-kf-sirali > .tc-alan { inline-size: var(--kf-gun); }
+.tk-kf-sirali > .tc-alan:has(> [type="date"]) { inline-size: var(--kf-sayi); }
+.tk-kf-sirali > :is([data-orta], .tc-alan:not(:first-child):has(> select)) { inline-size: var(--kf-secim); }
+.tk-kf-sirali > .tc-isaret { align-self: flex-start; margin-block-start: calc(1lh + var(--b-1)); }
+.tk-kf-sirali > [data-metin] { flex: 1 1 var(--kf-secim); max-inline-size: calc(var(--kf-secim) * 2); }
+.tk-kf-tablo { inline-size: 100%; border-collapse: collapse; }
+.tk-kf-tablo :is(th, td) { padding: var(--b-1) var(--b-3) var(--b-1) 0; text-align: start; vertical-align: top; }
+.tk-kf-tablo :is(th, td):last-child { padding-inline-end: 0; }
+.tk-kf-tablo thead th { border-block-end: var(--cizgi-ince) solid var(--edge); font-size: var(--yazi-s); color: var(--muted); }
+.tk-kf-tablo tbody th, .tk-kf-tablo td[data-miktar], .tk-kf-tablo td.tk-not { padding-block-start: var(--b-3); font-size: var(--yazi-s); }
+.tk-kf-tablo tbody th { overflow-wrap: anywhere; }
+.tk-kf-tablo td[data-miktar] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-kf-tablo input { text-align: end; font-variant-numeric: tabular-nums; }
+.tk-kf-diger > summary { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma-yogun); cursor: pointer; list-style: none; font-size: var(--yazi-s); }
+.tk-kf-diger > summary::-webkit-details-marker { display: none; }
+.tk-kf-diger[open] > summary { margin-block-end: var(--b-2); }
+.tk-kf-diger[open] > summary > .tc-simge { transform: rotate(90deg); }
+.tk-kf-diger small[data-dolu] { color: var(--ink); font-weight: 600; }
+.tk-kf-toplam { display: grid; margin: 0 auto 0 0; font-variant-numeric: tabular-nums; }
+.tk-kf-toplam b { font-size: var(--yazi-l); }
+.tk-kf-toplam small { color: var(--muted); font-size: var(--yazi-xs); }
+@media (min-width: 768px) {
+  .tk-kf-tablo td > .tc-alan > .tc-alan-etiket { display: none; }
+  .tk-kf-tablo td:nth-child(3) { inline-size: var(--kf-sayi); }
+  .tk-kf-tablo td:is(:nth-child(4), :nth-child(5)) { inline-size: var(--kf-gun); }
+  .tk-kf-tablo td:nth-child(6) { inline-size: var(--kf-secim); }
+}
+@media (min-width: 768px) and (max-width: 1023px) { .tk-kf-tablo { --kf-gun: calc(var(--yazi-m) * 6.4); --kf-sayi: calc(var(--yazi-m) * 7.8); --kf-secim: calc(var(--yazi-m) * 9.4); } }
+@media (max-width: 767px) {
+  .tk-kf-tablo :is(tbody, tr, th, td) { display: block; padding: 0; }
+  .tk-kf-tablo thead { display: none; }
+  .tk-kf-tablo tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); padding-block: var(--b-3); border-block-end: var(--cizgi-ince) solid var(--edge); }
+  .tk-kf-tablo tr > td.tk-not { grid-column: 1 / -1; }
+  .tk-kf-tablo td[data-miktar] { justify-self: end; }
+  .tk-kf-sirali { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tk-kf-sirali > :is(.tc-alan, [data-orta], .tc-alan:has(> [type="date"]), .tc-alan:not(:first-child):has(> select)) { inline-size: auto; }
+  .tk-kf-sirali > [data-metin] { grid-column: 1 / -1; max-inline-size: none; }
+}
 .tk-toplu-firma :is(select, input).tc-alan-kutu { inline-size: auto; max-inline-size: var(--kart-baslik-enaz); min-block-size: var(--isaret-yogun); padding-block: 0; }
 .tk-kf-sira h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); }
 .tk-kf-sira ul { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
@@ -146,6 +191,14 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 .tk-kf-sira li > span { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tk-kf-sira li[data-bu] { font-weight: 700; }
 .tk-kf-sira meter { inline-size: 100%; }
+/* Fiyat yazan kişi formu kaydırmadan görsün: pencere yana genişler, alanlar dörtlü sıraya, öteki teklifler sağa geçer. Uzun firma adı satırı uzatmaz. */
+@media (min-width: 768px) {
+  .tc-pencere:has(.tk-kf-kalem) { max-width: var(--pencere-buyuk); }
+  .tk-kf-kalem .tk-kf-alanlar { grid-template-columns: repeat(4, minmax(0, var(--kf-secim))); }
+  .tk-kf-kalem .tk-kf-alanlar > .tc-alan:not(:first-child):has(> select) { grid-column: span 2; }
+  .tk-kf-kalem :is(.tk-kf-kutular small:not([data-uyari]), .tk-kf-sira li > span > span) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 1024px) { .tk-kf-iki:has(> .tk-kf-sira) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-5); } .tk-kf-iki > .tk-kf-sira li { grid-template-columns: minmax(0, 1.8fr) minmax(0, .6fr) auto; gap: var(--b-2); } }
 @media (pointer: coarse) { .tk-gorunum > button, .tk-suz > button { min-block-size: var(--dokunma); } .tk-sec { inline-size: var(--dokunma); } }
 @media (max-width: 1023px) { .tk-firma > :is(b, small:not([data-uyari])) { white-space: normal; } }
 /* Telefonda iki kaydet düğmesi yan yana durur. Klavye açıkken yapışık başlık ve alt bölüm formu örtmesin: pencere bütünüyle kayar.
@@ -153,6 +206,8 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 @media (max-width: 767px) {
   .tc-pencere:has(.tk-kf) > .tc-pencere-alt { flex-wrap: nowrap; }
   .tc-pencere:has(.tk-kf) > .tc-pencere-alt > .tc-dugme { flex: 1 1 0; min-inline-size: 0; padding-inline: var(--b-1); }
+  .tc-pencere:has(.tk-kf-teklif) > .tc-pencere-alt { flex-wrap: wrap; }
+  .tc-pencere:has(.tk-kf-teklif) > .tc-pencere-alt > .tk-kf-toplam { flex: 1 0 100%; }
   .tc-pencere:has(.tk-kf) { display: block; overflow-y: auto; }
   .tc-pencere:has(.tk-kf) > .tc-pencere-govde { overflow: visible; }
   .tc-pencere:has(.tk-kf) > .tc-pencere-tutamak { margin-inline: auto; }
