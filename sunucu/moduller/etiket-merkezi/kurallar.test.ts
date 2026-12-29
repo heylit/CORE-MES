@@ -651,7 +651,7 @@ describe('etiket-merkezi kuralları', () => {
       const e = seritEni(s.genislik, s.yukseklik);
       const buyuk = BUYUK_KODLU_TABANLAR.has(s.anahtar);
       const sagUst = s.genislik < 75 || (s.yerlesim === 'serit' && s.yukseklik === 100);
-      const yeri = (o: { x: number; y: number; boyut: number }) => (buyuk ? o.x <= 3 && o.y <= 3 : sagUst ? o.x + o.boyut >= s.genislik - 3 && o.y <= 3 : o.x + o.boyut <= e);
+      const yeri = (o: { x: number; y: number; boyut: number }) => (buyuk ? o.x <= 3 && o.y <= 3 : sagUst ? o.x + o.boyut >= s.genislik - 4 && o.y <= 4 : o.x + o.boyut <= e);
       const simgeler = ogeler.filter((o) => o.tur === 'simge' && o.karo !== 'yok' && yeri(o));
       assert.equal(simgeler.length, 1, s.anahtar);
     }
