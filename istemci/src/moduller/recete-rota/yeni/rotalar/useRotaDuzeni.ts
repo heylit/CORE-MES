@@ -124,6 +124,8 @@ export function useRotaDuzeni(
   const gecmisler = useRef<Gecmisler>(new Map());
   // Geri alma geçmişinin dayandığı kayıtlı adımlar: bu ekranın son okuduğu ya da yazdığı.
   const gecmisTabani = useRef(new Map<string, readonly Adim[]>());
+  // Cevabı gelmeyen son kaydın içeriği: sunucuda o duruyorsa yazan bu ekrandır.
+  const cevapsizKayit = useRef(new Map<string, Pick<Taban, 'adimlar' | 'not'>>());
   // Son kaydı başkasının değişikliğiyle çakışan ürünler.
   const cakisanlar = useRef(new Set<string>());
   const islemSayaci = useRef(0);
@@ -350,6 +352,7 @@ export function useRotaDuzeni(
   // Yerel değişiklik başkasının kaydettiğinin üstüne yazılmaz: bırakılır, tabloya yazılan yeniden uygulanmak üzere listeye geçer.
   const cakismayiIsle = (id: string, t: Taslak, acikId: string | null, metin: string) => {
     cakisanlar.current.add(id);
+    cevapsizKayit.current.delete(id);
     sonucuCiz(() => {
       // Geri alınmış yazma düşen sayılmaz.
       const duran = new Set(gecmisler.current.get(id)?.u.map((x) => x.islem));
@@ -404,8 +407,10 @@ export function useRotaDuzeni(
       return;
     }
     // Sunucudaki, bu ekranın yazacağıyla aynıysa silinecek iş yoktur (cevabı kaybolan kayıt böyle okunur).
-    const degismis = (taban: Taban, r: Revizyon) => (r.note.trim() !== taban.not.trim() && r.note.trim() !== t.not.trim())
-      || (!ayniAdimlar(taban.adimlar, r.data.steps, opBul) && !ayniAdimlar(t.adimlar, r.data.steps, opBul));
+    const cevapsiz = cevapsizKayit.current.get(id);
+    const kendiYazdigi = (r: Revizyon) => cevapsiz !== undefined && r.note.trim() === cevapsiz.not.trim() && ayniAdimlar(cevapsiz.adimlar, r.data.steps, opBul);
+    const degismis = (taban: Taban, r: Revizyon) => !kendiYazdigi(r) && ((r.note.trim() !== taban.not.trim() && r.note.trim() !== t.not.trim())
+      || (!ayniAdimlar(taban.adimlar, r.data.steps, opBul) && !ayniAdimlar(t.adimlar, r.data.steps, opBul)));
     if (acik && t.taban && acik.surum !== t.taban.surum && degismis(t.taban, acik)) {
       cakismayiIsle(id, t, acik.id, 'Değişikliğin kaydedilmedi.');
       return;
@@ -448,7 +453,9 @@ export function useRotaDuzeni(
       } else {
         revId = acik.id; surum = acik.surum; opNolar = acik.data.steps.map((x) => x.opNo);
       }
+      cevapsizKayit.current.set(id, { adimlar: t.adimlar, not: t.not });
       const k = await gonder('rota-kaydet', { revizyonId: Number(revId), surum, aciklama: t.not.trim() || null, adimlar: kaydetGovdesi(t.adimlar, opNolar, opBul) });
+      cevapsizKayit.current.delete(id);
       sonucuCiz(() => {
         const acilan = acilanlar.current.get(revId);
         if (acilan?.surum != null) acilan.surum = revSonucu(k.sonuc).surum;
@@ -797,6 +804,8 @@ export function useRotaDuzeni(
       const c = await gonder('rota-taslak-ac', { urunId: Number(urunId), kaynak: { tur: 'revizyon', revizyonId: Number(kaynak.id) }, ...rotaGovdesi(urunId) });
       const s = revSonucu(c.sonuc);
       const no = revler(urunId, durumRef.current).find((r) => r.id === s.id)?.no ?? '';
+      // Kişi içeriği bilerek değiştirdi: önceki adımlar bu taslağa ait değildir.
+      gecmisiSil(gecmisler.current, urunId);
       revSecimi.current.delete(urunId);
       bildir('tamam', `Rev ${kaynak.no} içeriğiyle Rev ${no} taslağı açıldı.`);
     } catch (x) {
