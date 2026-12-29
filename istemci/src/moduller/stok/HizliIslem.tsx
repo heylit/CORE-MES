@@ -10,6 +10,7 @@ import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { CikisFormu, TasimaFormu } from './MalzemeAyrinti.tsx';
 import { hataMetni, useIslem } from './ortak.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 
 export type HizliIslemTuru = 'tasima' | 'cikis' | 'sepet';
 
@@ -43,7 +44,7 @@ function GozSecimi({ ad, bakiyeler, sec, kapat }: { ad: string; bakiyeler: Bakiy
     <Pencere acik kapat={kapat} baslik={`Hangi gözden? ${ad}`} tur="yan">
       <ul className="tc-stok-satirlar">
         {bakiyeler.map((b) => (
-          <li key={b.id}><Dugme tur="ikincil" onClick={() => sec(b)}><span className="tc-stok-mono">{b.konumKod}</span> · {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · ${b.partiEtiketi}` : ''}</Dugme></li>
+          <li key={b.id}><Dugme tur="ikincil" onClick={() => sec(b)}><span className="tc-stok-mono">{b.konumKod}</span> · {miktarMetni(b.miktar)}{b.partiEtiketi ? ` · ${b.partiEtiketi}` : ''} <MusteriMali {...b} /></Dugme></li>
         ))}
       </ul>
     </Pencere>
