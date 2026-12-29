@@ -75,6 +75,7 @@ import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaI
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
 import { IS_BITTI, OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { deftereYaz, kapanisiYaz } from './tutan-defteri.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
 const dosyaTutamak = dosyaTutamagi(KM_MODULU);
@@ -319,6 +320,7 @@ async function kayitYaz(
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
   const ayrilanlar = plan === null ? [] : await karantinayaAl(db, kullanici.id, kimlik, govde, plan);
   const kapandi = koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && kapanmisKayitMi(koleksiyon, govde) && !kapanmisKayitMi(koleksiyon, onceki);
+  if (kapandi) await kapanisiYaz(db, kimlik, govde, kullanici.id);
   const uyari = kapandi && (serbestBirakmaIstegi(koleksiyon, onceki, govde) || (istemciden && await yenidenIsleneniSorarMi(db, kimlik, govde)))
     ? await karantinadanSerbestBirak(db, kullanici.id, kimlik, govde, karantinaHedefKonumId, serbestMiktarlar)
     : kapandi ? await birakilmamisUyarisi(db, kimlik, govde) : null;
@@ -374,7 +376,7 @@ const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haric
 export const karantinaSahipleri = async (db: Db, stokHareketIdleri: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean }>> =>
   new Map((await sorgular.karantinaSahipleri(db, stokHareketIdleri)).map((x) => [x.hareketId, { kimlik: x.ncrKimlik, birakmaz: !serbestBirakanNcrMi(x.ncrKimlik, x.govde, '') && (x.govde === null || !yenidenIsleMi(x.govde)) }]));
 export const karantinaDefterineYaz = (db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> =>
-  sorgular.karantinaYaz(db, ncrKimlik, stokHareketiId, kisiId);
+  deftereYaz(db, ncrKimlik, stokHareketiId, kisiId);
 
 // Kilit numaradan önce alınır: NCR formundan o anda elle yazılan numara da görülür ve atlanır.
 export async function yeniNcrNo(db: Db): Promise<string> {
@@ -446,7 +448,7 @@ async function karantinayaAl(db: Db, kisiId: number, kimlik: string, govde: Govd
       satirlar: ayrilacak.filter(({ aday }) => aday.partiId === partiId && aday.uretimEmriId === emir).map(({ aday, miktar }) => ({ konumId: aday.konumId, statuId: aday.statuId, kaliteDurumu: aday.kalite, miktar: bindeMetni(miktar) })),
     });
     for (const d of degisen) {
-      await sorgular.karantinaYaz(db, kimlik, d.hareketId, kisiId);
+      await deftereYaz(db, kimlik, d.hareketId, kisiId);
       yazilan.push(d.hareketId);
     }
   }
@@ -543,7 +545,7 @@ async function karantinadanSerbestBirak(
     const { partiId } = lot;
     const birakilan = birakmaDagilimi(lot, istenen.get(partiId) ?? 0n, kimlik);
     const yazilan = await uygunsuzluktanBirak(db, kisiId, hedefKonumId, birakilan.map((b) => ({ ...b, aciklama: birakmaAciklamasi(karar, lot, birakilan, b) })));
-    for (const y of yazilan) await sorgular.karantinaYaz(db, y.sahip ?? kimlik, y.hareketId, kisiId);
+    for (const y of yazilan) await deftereYaz(db, y.sahip ?? kimlik, y.hareketId, kisiId);
     hepsiBirakilan.push(...birakilan);
     for (const u of kapanisUyarilari(lot, adi, birakilan)) uyarilar.add(u);
     if (lot.birakilan.length === 0) continue;
@@ -1474,7 +1476,7 @@ export async function ayrilanNcrAc(
   const no = await yeniNcrNo(db);
   const govde = ayrilanNcrGovdesi({ ...g, emir: emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' } }, no, kullanici.ad, tesisGunu(Date.now()));
   await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.kimlik, govde, null, false, null, [], g.uretimEmriId, false);
-  for (const id of g.hareketIdler) await sorgular.karantinaYaz(db, g.kimlik, id, kullanici.id);
+  for (const id of g.hareketIdler) await deftereYaz(db, g.kimlik, id, kullanici.id);
   return { kimlik: g.kimlik, no };
 }
 

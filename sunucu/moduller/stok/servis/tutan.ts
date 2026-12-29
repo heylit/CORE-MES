@@ -1,4 +1,5 @@
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
+import { islemKilidiDene } from '#cekirdek/kilit.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { hareketiIsle, kapanisiIsle, type Dilim, type DilimYeri, type Hukum, type TutanHareketi, type TutanTuru } from '../tutan-kurallar.ts';
 // Bakiye sorguları bu dosyayı çağırmaz; modülün sorgu girişinden alınsaydı döngü olurdu (pay.ts ile aynı neden).
@@ -26,7 +27,7 @@ const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBi
 
 // Malzemenin işlenmemiş hareketlerini dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 export async function dilimleriIsle(db: Db, malzemeId: number): Promise<IslemeOzeti> {
-  if (!(await sorgular.malzemeyiDene(db, malzemeId))) return { ...BOS, atlandi: true };
+  if (!(await islemKilidiDene(db, 'stok_tutan', malzemeId))) return { ...BOS, atlandi: true };
   const ilk = await sorgular.baslangic(db, malzemeId);
   if (ilk === null) return BOS;
   const hareketler = await sorgular.islenmemisHareketler(db, malzemeId, ilk);

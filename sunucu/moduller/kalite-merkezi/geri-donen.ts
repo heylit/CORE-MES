@@ -5,6 +5,7 @@ import { geriDonenMetni, katilanlar } from './geri-donen-kurallar.ts';
 import { ayrilacakMiktar, bindeMetni, ncrKarantinaMiktari, serbestBirakanMrb, UYGUNSUZLUK_KAPALI } from './kurallar.ts';
 import { iadeKarariBekleyenPartiler, lotundaSayilan, metinAlani, ncrNo, ncrPartileri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { deftereYaz } from './tutan-defteri.ts';
 import { uretimParcalari } from './uretimdeki-parca.ts';
 
 // 5488: elle geri alınan çıkışın malzemesi, lotuna ya da işine uyan açık uygunsuzluğa katılır: kırmızı olur ve kaydın defterine yazılır, kapanışta öteki
@@ -33,7 +34,7 @@ async function kaydaKat(db: Db, kisiId: number, kayit: { kimlik: string; govde: 
       partiId: d.partiId, hedef: 'red', aciklama: `Uygunsuzluk ${ncrNo(kayit.kimlik, kayit.govde)} karantinası`, uretimEmriId: (d.statuId === null ? null : d.uretimEmriId) ?? uretimEmriId,
       satirlar: [{ konumId: d.konumId, statuId: d.statuId, kaliteDurumu: d.kalite, miktar: bindeMetni(d.miktar) }],
     });
-    for (const y of yazilan) await sorgular.karantinaYaz(db, kayit.kimlik, y.hareketId, kisiId);
+    for (const y of yazilan) await deftereYaz(db, kayit.kimlik, y.hareketId, kisiId);
   }
 }
 

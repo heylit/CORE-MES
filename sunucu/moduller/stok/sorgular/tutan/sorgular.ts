@@ -25,9 +25,6 @@ export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: 
   'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar) VALUES ($1, $2, $3) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
   [d.cikisHareketId, d.girisHareketId, d.miktar]);
 
-// İşlemi malzeme başına sıraya koyar; beklemez. Alınamadıysa bu tur atlanır.
-export const malzemeyiDene = async (db: Db, malzemeId: number): Promise<boolean> =>
-  (await db.tek<{ a: boolean }>("SELECT pg_try_advisory_xact_lock(hashtext('stok_tutan'), $1) AS a", [malzemeId]))!.a;
 // Kaydın başladığı hareket: ilk tutmanın ya da dönüşümle gelen ilk girişin hareketi. Yoksa malzemede tutulan parça hiç olmamıştır.
 export async function baslangic(db: Db, malzemeId: number): Promise<number | null> {
   const b = await db.tek<{ id: string | null }>(

@@ -20,7 +20,7 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
   const yeniKart = async (): Promise<number> => (await o().sahip.tek<{ no: number }>(
     `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
      VALUES ($1, 'sarf', 'TT-', $2, 'aktif', $3, $4, $4) RETURNING no`, [`tt-${String(++sira)}`, sira, JSON.stringify({ id: `tt-${String(sira)}`, com: { ad: 'Deneme' } }), yonetici]))!.no;
-  type Uc = { konum: number; kalite: string };
+  type Uc = { konum: number; kalite: 'serbest' | 'red' };
   const bakiye = async (db: Db, malzeme: number, u: Uc, fark: number): Promise<void> => {
     const eski = await db.tek<{ id: number; miktar: string }>('SELECT id, miktar FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND parti_id IS NULL AND kalite_durumu = $3 FOR UPDATE', [malzeme, u.konum, u.kalite]);
     if (eski === null) await db.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris, kalite_durumu) VALUES ($1, $2, $3, now(), $4)', [malzeme, u.konum, fark, u.kalite]);
