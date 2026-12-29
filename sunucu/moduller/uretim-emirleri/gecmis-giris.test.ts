@@ -182,6 +182,24 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     assert.equal(son.isEmirleri[2]?.saglamAdet, 118);
   });
 
+  test('5453: geçmiş giriş geri alınınca vazgeçilen hurda da düşer, sonraki hurda listede görünür', async () => {
+    const { id } = await emirAc();
+    const kalan = async () => ((await istek<{ isler: { emir: { id: number }; adet: number; telafi: { vazgecilen: number } | null }[] }>('planlama', 'GET', '/adimli-emirler/bekleyen-isler')).govde).isler
+      .filter((i) => i.emir.id === id).map((i) => [i.adet, i.telafi?.vazgecilen]);
+    const girdi = async () => { const r = await gir(id, girisGovdesi((await ayrinti(id)).surum)); assert.equal(r.durum, 200, JSON.stringify(r.govde)); };
+    await girdi();
+    assert.deepEqual(await kalan(), [[2, 0]]);
+    const v = await istek('planlama', 'POST', `/adimli-emirler/${id}/telafi-gerekmiyor`, { adet: 2, neden: 'ORN stoktan verildi' });
+    assert.equal(v.durum, 200, JSON.stringify(v.govde));
+    assert.deepEqual(await kalan(), []);
+    const g = await geriAl(id, (await ayrinti(id)).surum);
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual(await kalan(), []);
+    const r = await gir(id, girisGovdesi((await ayrinti(id)).surum, { adimlar: [{ opNo: 20, baslama: null, bitis: null, saglam: 118, hurda: 2, hurdaNedeniId: nedenId, operatorId: null }] }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(await kalan(), [[2, 0]]);
+  });
+
   test('4924 D3: Geçmiş girişin başlaması günüyle bilinir; geri alınınca emir yeniden başlamamıştır', async () => {
     const { id } = await emirAc();
     const gunlu = () => tx(async (db) => { const k = (await emirAkisKaydi(db, id))!; return [k.emir.baslama !== null, k.baslamaGunlu]; });
