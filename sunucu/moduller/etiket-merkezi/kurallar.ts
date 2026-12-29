@@ -283,8 +283,10 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   const yer = kodAltiYeri(s, o);
   // Şerit (kart 3562): kod şeridin ortasındadır; kimlik kalın, en az 1,8 mm ve şerit eninde ortalanır (elle yazılacak yedek satır).
   const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !BUYUK_KODLU_TABANLAR.has(s.taban ?? s.anahtar))) && o.alan === 'qr';
-  const seritGenisligi = serit ? 2 * (o.x + o.boyut / 2) - SERIT_YAN_PAY : o.boyut;
-  if (serit) return seritKodu(s, o, qr, yer, seritGenisligi);
+  // Çerçeveli etikette kimlik kodun sol kenarından başlar ve şerit içinde biter; ortalanan uzun kimliğin ilk harfini çerçeve örter.
+  const cerceveli = s.ogeler.some((c) => c.tur === 'kutu' && c.x === 0 && c.y === 0 && c.genislik === s.genislik && c.yukseklik === s.yukseklik);
+  const seritGenisligi = !serit ? o.boyut : 2 * (o.x + o.boyut / 2) - (cerceveli ? o.x + 1 : SERIT_YAN_PAY);
+  if (serit) return seritKodu(s, o, qr, yer, seritGenisligi, cerceveli ? o.x : 0);
   const istenen = serit ? (o.boyut >= 20 ? 2 : 1.8) : Math.min(KOD_ALTI_EN_BUYUK_YAZI, Math.max(KOD_ALTI_EN_KUCUK_YAZI, Math.round(o.boyut * KOD_ALTI_YAZI_ORANI * 10) / 10));
   const disari = yer >= KOD_ALTI_EN_KUCUK_YAZI;
   const yazi = disari ? Math.min(istenen, Math.floor(yer * 10) / 10) : istenen;
@@ -306,7 +308,7 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
 // sığana kadar SERIT_KOD_EN_KUCUK'e iner, yetmezse ayıraçtan ikinci satıra geçer; yer yetmezse karekod o kadar küçülür. Genişlik
 // orantılı harf tablosuyla ölçülür: yazıcının yerleşik yazısı eşit aralıklı değildir ve tablo her harfi en az 0,6 sayar.
 const yuvarla2 = (v: number): number => Math.round(v * 100) / 100;
-function seritKodu(s: Sablon, o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYerlesimi, yer: number, genislik: number): OnizlemeOgesi[] {
+function seritKodu(s: Sablon, o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYerlesimi, yer: number, genislik: number, enSol: number): OnizlemeOgesi[] {
   const ozet = cm1Coz(qr.veri);
   const kod = okunurKod(ozet === null ? qr.veri : kimlikKodu(ozet));
   const baslikH = seritKodBasligiVar(s.genislik) ? SERIT_KOD_BASLIGI * SATIR_ARALIGI + 0.1 : 0;
@@ -319,7 +321,7 @@ function seritKodu(s: Sablon, o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYer
   const orta = o.x + o.boyut / 2;
   const satir = (metni: string, y: number, boy: number, mono: boolean): OnizlemeOgesi => {
     const w = Math.ceil(Math.min(genislik, metinGenisligi(metni, boy, true)) * 100) / 100;
-    return { tur: 'metin', x: Math.max(0, yuvarla2(orta - w / 2)), y: yuvarla2(y), genislik: w, yaziMm: boy, kalin: true, satirlar: [metni], ...(mono ? { mono: true } : {}) };
+    return { tur: 'metin', x: Math.max(enSol, yuvarla2(orta - w / 2)), y: yuvarla2(y), genislik: w, yaziMm: boy, kalin: true, satirlar: [metni], ...(mono ? { mono: true } : {}) };
   };
   let y = o.y + boyut + KOD_ALTI_ARALIK;
   const ogeler: OnizlemeOgesi[] = [kare];

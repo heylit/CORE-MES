@@ -78,6 +78,7 @@ import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaI
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
 import { IS_BITTI, OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { deftereYaz, kapanisiYaz } from './tutan-defteri.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
 const dosyaTutamak = dosyaTutamagi(KM_MODULU);
@@ -325,6 +326,8 @@ async function kayitYaz(
   const uyari = kapandi && (serbestBirakmaIstegi(koleksiyon, onceki, govde) || (istemciden && await yenidenIsleneniSorarMi(db, kimlik, govde)))
     ? await karantinadanSerbestBirak(db, kullanici.id, kimlik, govde, karantinaHedefKonumId, serbestMiktarlar)
     : kapandi ? await birakilmamisUyarisi(db, kimlik, govde) : null;
+  // Bırakma hareketlerinden sonra yazılır: kapanış deftere, bıraktığı parçanın ardından girer.
+  if (kapandi) await kapanisiYaz(db, kimlik, govde, kullanici.id);
   if (uyari !== null) return { surum, uyari };
   const soylenir = istemciden && koleksiyon === UYGUNSUZLUK_KOLEKSIYONU ? ayirmaSoylenir(onceki, govde) : null;
   return { surum, ...(soylenir === null ? null : await ayirmaIletisiOku(db, kimlik, govde, soylenir === 'ilk', ayrilanlar)) };
@@ -382,7 +385,7 @@ export async function lotUygunsuzluklari(db: Db): Promise<{ no: string; lot: str
   return kayitlar.map(({ kimlik, ...k }) => ({ ...k, hareketler: defter.filter((d) => d.ncrKimlik === kimlik).map((d) => d.hareketId) }));
 }
 export const karantinaDefterineYaz = (db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> =>
-  sorgular.karantinaYaz(db, ncrKimlik, stokHareketiId, kisiId);
+  deftereYaz(db, ncrKimlik, stokHareketiId, kisiId);
 
 // Kilit numaradan önce alınır: NCR formundan o anda elle yazılan numara da görülür ve atlanır.
 export async function yeniNcrNo(db: Db): Promise<string> {
@@ -454,7 +457,7 @@ async function karantinayaAl(db: Db, kisiId: number, kimlik: string, govde: Govd
       satirlar: ayrilacak.filter(({ aday }) => aday.partiId === partiId && aday.uretimEmriId === emir).map(({ aday, miktar }) => ({ konumId: aday.konumId, statuId: aday.statuId, kaliteDurumu: aday.kalite, miktar: bindeMetni(miktar) })),
     });
     for (const d of degisen) {
-      await sorgular.karantinaYaz(db, kimlik, d.hareketId, kisiId);
+      await deftereYaz(db, kimlik, d.hareketId, kisiId);
       yazilan.push(d.hareketId);
     }
   }
@@ -551,7 +554,7 @@ async function karantinadanSerbestBirak(
     const { partiId } = lot;
     const birakilan = birakmaDagilimi(lot, istenen.get(partiId) ?? 0n, kimlik);
     const yazilan = await uygunsuzluktanBirak(db, kisiId, hedefKonumId, birakilan.map((b) => ({ ...b, aciklama: birakmaAciklamasi(karar, lot, birakilan, b) })));
-    for (const y of yazilan) await sorgular.karantinaYaz(db, y.sahip ?? kimlik, y.hareketId, kisiId);
+    for (const y of yazilan) await deftereYaz(db, y.sahip ?? kimlik, y.hareketId, kisiId);
     hepsiBirakilan.push(...birakilan);
     for (const u of kapanisUyarilari(lot, adi, birakilan)) uyarilar.add(u);
     if (lot.birakilan.length === 0) continue;
@@ -1488,7 +1491,7 @@ async function stoktanNcrAc(
   const no = await yeniNcrNo(db);
   const govde = govdesi(emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' }, no, kullanici.ad, tesisGunu(Date.now()));
   await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.kimlik, govde, null, false, null, [], g.uretimEmriId, false);
-  for (const id of g.hareketIdler) await sorgular.karantinaYaz(db, g.kimlik, id, kullanici.id);
+  for (const id of g.hareketIdler) await deftereYaz(db, g.kimlik, id, kullanici.id);
   return { kimlik: g.kimlik, no };
 }
 
@@ -1517,7 +1520,7 @@ export async function firmadaMuayeneReti(db: Db, kullanici: Kullanici, g: Firmad
     : await firmadakiRediBirak(db, kullanici.id, { isEmriId: fasonIsEmriId, hareketIdler: await sorgular.karantinaHareketleri(db, kimlik), yalnizLotsuz: false, aciklama: mrbGerekce.slice(0, 200) });
   if (kalan > 0n) throw cakisma(ILETILER.muayeneRetiFirmadaYok);
   // Deftere yazılmazsa bırakılan parça aynı lottaki başka uygunsuzluğunki sayılır.
-  for (const b of birakilan) await sorgular.karantinaYaz(db, kimlik, b.hareketId, kullanici.id);
+  for (const b of birakilan) await deftereYaz(db, kimlik, b.hareketId, kullanici.id);
   // Bu kayıt açık olduğu için bekleyen, kararı verilmiş başka ret de şimdi serbest kalır; adedini kişinin yazması gereken parça muayene ekranından sorulamaz.
   const { partiler } = await karantinaPartileri(db, kimlik);
   if (partiler.some((p) => p.onerilen !== undefined || p.sayimdaBulunan !== null)) throw cakisma(ILETILER.muayeneRetiSorulur);

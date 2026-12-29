@@ -122,7 +122,7 @@ export type KontrolYuvasi = 'rota' | 'sure' | 'kaynak' | 'yetki' | 'takvim' | 'k
 export type KontrolOlcusu = { durum: 'tamam' } | { durum: 'olculemedi' } | { durum: 'eksik'; neden: YerlesmemeNedeni };
 export interface AdimKontrolu { kod: PlanlanamamaNedeni; durum: 'tamam' | 'eksik' | 'olculemedi'; metin: string; hedef: PlanlanamamaHedefi | null; yaklasik: boolean }
 const YUVALAR: Record<KontrolYuvasi, { kod: PlanlanamamaNedeni; tamam: string; kapsar: readonly PlanlanamamaNedeni[] }> = {
-  rota: { kod: 'rotada-yok', tamam: 'Adım ürünün yürürlükteki rotasında.', kapsar: ['rotada-yok'] },
+  rota: { kod: 'rotada-yok', tamam: 'Adım emrin rotasında.', kapsar: ['rotada-yok'] },
   sure: { kod: 'sure-bos', tamam: 'İşlem süresi girilmiş.', kapsar: ['sure-bos'] },
   kaynak: {
     kod: 'makine-yok', tamam: 'Adımın aktif makinesi ya da yetkin kişisi var.',
@@ -158,7 +158,7 @@ export function kontrolleriKur(yuvalar: readonly KontrolYuvasi[], olc: (y: Kontr
 const TANI_GECTI: Partial<Record<KontrolYuvasi, readonly KontrolYuvasi[]>> = {
   yetki: ['kaynak'], takvim: ['kaynak'], kisi: ['kaynak'], malzeme: ['kaynak'], ufuk: ['kaynak', 'takvim', 'kisi', 'malzeme'],
 };
-export const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım ürünün yürürlükteki rotasında yok; emir eski rota revizyonundan açıldı.');
+export const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım emrin rotasında yok.');
 export function emirAdimKontrolleri(n: YerlesmemeNedeni, a: { rotadaVar: boolean; sureVar: boolean; istasyon: PlanlanamamaHedefi | null }) {
   const e = yuvasi(n.kod);
   return kontrolleriKur(EMIR_YUVALARI, (y) => {

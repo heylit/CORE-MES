@@ -193,6 +193,9 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     tamam(await geriAl(m, 2));
     const n = await ncr(m, 2);
     assert.deepEqual([n?.govde.durum, n?.govde.mrbGerekce], ['Kapalı', 'Muayene kararı geri alındı: ORN yanlış adet']);
+    // Uygunsuzluğun defterindeki her hareket (ret ve geri alma) stoğun tutma kaydında da vardır (5563).
+    assert.deepEqual(await o().sahip.tek(`SELECT count(*)::int AS defter, count(t.id)::int AS tutma FROM kalite_merkezi_karantina k
+      LEFT JOIN stok_tutan_olayi t ON t.hareket_id = k.stok_hareketi_id AND t.kayit = k.ncr_kimlik AND t.olay <> 'kapanis' WHERE k.ncr_kimlik = $1`, [`ncr-muayene-${m}-2`]), { defter: 2, tutma: 2 });
     assert.deepEqual([await firmada(x), await ozet(m), await acikGorev(m)], [{ serbest: 13 }, [8, 5, 0], 1], 'geri alınan karar görevi yeniden açar');
     tamam(await geriAl(m, 1));
     assert.deepEqual([await adimlar(x), await ozet(m)], ['20:calisiyor:- 30:bekliyor:- 40:bekliyor:-', [13, 0, 0]]);

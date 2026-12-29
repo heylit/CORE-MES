@@ -425,8 +425,8 @@ export function listeYaz(t: PlanlamaCalismasi, tur: ListeTuru, kayit: Record<str
 // Silme engeli (silKontrol): aparat rotada kullanılıyorsa, tedarikçiye satın alma bağlıysa silinmez.
 export function silmeEngeli(D: PlanVerisi, tur: ListeTuru, id: string): string | null {
   if (tur === 'aparat') {
-    const u = D.urunler.filter((x) => (x.rota ?? []).some((o) => o.aparat === id));
-    return u.length ? `${u.map((z) => z.id).join(', ')} rotasında kullanılıyor.` : null;
+    const u = [...new Set(D.urunler.filter((x) => (x.rota ?? []).some((o) => o.aparat === id)).map((x) => x.asil ?? x.id))];
+    return u.length ? `${u.join(', ')} rotasında kullanılıyor.` : null;
   }
   return satinalmalar(D).some((p) => p.tedarikci === id) ? 'Bu tedarikçiye bağlı satın alma var.' : null;
 }

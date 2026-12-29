@@ -211,6 +211,63 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     assert.equal((await app.inject({ method: 'GET', url: `/api/satin-alma-dis-operasyonlar/${dieId}` })).statusCode, 401);
   });
 
+  // 5589: bağ elle yazılmaz; talep, teklif, karar, onay ve sipariş ürünün kendi uçlarından geçer.
+  test('5589, 3257 a: talepten verilen fason siparişinin numarası ve teslim tarihi Dış operasyonlarda görünür; gecikme siparişin tarihinden sayılır', async () => {
+    const s = ortam!.sahip;
+    const { isEmriId } = await fasonIsEmri();
+    const baska = (await fasonIsEmri()).isEmriId;
+    const dis = async (id = isEmriId) => ((await istek(cerezOkur, 'GET', '/satin-alma-dis-operasyonlar')).json() as DisOperasyonlarCevabi).operasyonlar.find((x) => x.isEmriId === id)!;
+    const gorunen = async (id = isEmriId) => { const x = await dis(id); return [x.siparis?.no ?? null, x.termin, x.gecikmeGun, x.gecikmeSonDonus, x.gecikmeAgirlikli]; };
+    const tamam = <T>(r: { statusCode: number; body: string; json: () => unknown }): T => { assert.equal(r.statusCode, 200, r.body); return r.json() as T; };
+    const oku = async (id: string) => tamam<AcilisCevabi>(await istek(cerezYonetici, 'GET', '/satin-alma-acilis')).talepler.find((x) => x.id === id)!;
+    const kaydet = async (cerez: string, id: string, ek: object) => {
+      const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...govde } = await oku(id);
+      return tamam<Talep>(await istek(cerez, 'POST', `/satin-alma-talepleri/${id}/kaydet`, { ...govde, ...ek }));
+    };
+    const gun = async (fark: number) => (await s.tek<{ g: string }>("SELECT to_char(current_date + $1::int, 'YYYY-MM-DD') AS g", [fark]))!.g;
+    const { cerez: cerezMudur } = await kisiKur('mudur5589', ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.talep-ac', 'satin-alma.onayla']);
+    await s.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) VALUES ($1, 'onayli', 'elle', 'Deneme', $2) ON CONFLICT DO NOTHING", [firmaId, yoneticiId]);
+    await s.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [firmaId]);
+
+    const talep = tamam<Talebim>(await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', fasonTalebi([emirKalemi(isEmriId, { malzemeNo: hizmetNo, uygulananMalzemeNo: parcaNo })])));
+    assert.deepEqual(await gorunen(), [null, null, null, null, null], 'siparişi yok');
+    const kalemId = (await oku(talep.id)).kalemler[0]!.id;
+    const teklifId = crypto.randomUUID();
+    await kaydet(cerezYonetici, talep.id, { durum: 'degerlendirme', teklifler: [{
+      id: teklifId, firmaId, tedarikciAdi: 'Deneme Fason A', teklifTarihi: await gun(-20), gecerlilik: null, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0',
+      nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null, teknikUygun: true,
+      notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId, birimFiyat: '10' }],
+    }] });
+    await kaydet(cerezYonetici, talep.id, { durum: 'onayda', karar: {
+      mod: 'tek', teklifId, bolunme: [], gerekce: 'Deneme gerekçe', kararVerenKisiId: yoneticiId, kararTarihi: await gun(-15), ogrenilenler: '', sabitKurlar: [], siparisler: [],
+    } });
+    const onayli = await kaydet(cerezMudur, talep.id, { onaylar: [{ id: crypto.randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    const verilen = tamam<Talep>(await istek(cerezYonetici, 'POST', `/satin-alma-talepleri/${talep.id}/siparis-ver`, {
+      siparisler: [{ teklifId, siparisNo: '', siparisTarihi: await gun(-10), beklenenTeslim: await gun(-3), teslimYeri: '', tedarikciNotu: '', icNot: '', tedarikciGerekcesi: 'Deneme gerekçe' }],
+      paylar: [{ kalemId, teklifId, miktar: '12', birimFiyat: '10', beklenenTeslim: null, notlar: '' }], gerekce: 'Deneme gerekçe', surum: onayli.surum,
+    }));
+    assert.equal(verilen.durum, 'siparis_verildi');
+    const satir = (await s.tek<{ id: number; isEmriId: number | null; no: string }>(
+      `SELECT x.id, x.is_emri_id AS "isEmriId", coalesce(p.no, p.siparis_no) AS no FROM satin_alma_siparis_satiri x
+         JOIN satin_alma_siparis p ON p.talep_id = x.talep_id AND p.teklif_id = x.teklif_id WHERE x.talep_id = $1`, [talep.id]))!;
+    assert.equal(satir.isEmriId, null, 'ürün bağı sipariş satırına yazmaz; okuma kalemden bulmalıdır');
+    assert.deepEqual(await gorunen(), [satir.no, await gun(-3), 3, 3, 3]);
+    assert.equal((await dis()).siparisSatirId, satir.id);
+    assert.deepEqual(await gorunen(baska), [null, null, null, null, null], 'başka emrin adımına sızmaz');
+
+    // Adımın termin günü (4) gidişten sayılır; siparişte tarih varken siparişinki kalır.
+    for (const id of [isEmriId, baska]) await s.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, zaman, kisi_id) VALUES ($1, 'gidis', 12, now() - interval '9 days', $2)", [id, yoneticiId]);
+    assert.deepEqual((await gorunen()).slice(0, 3), [satir.no, await gun(-3), 3]);
+    assert.deepEqual((await gorunen(baska)).slice(0, 3), [null, await gun(-5), 5]);
+    await s.sorgu('UPDATE satin_alma_siparis_satiri SET beklenen_teslim = $2 WHERE id = $1', [satir.id, await gun(2)]);
+    assert.deepEqual((await gorunen()).slice(0, 3), [satir.no, await gun(2), 0], 'satırın kendi tarihi başlığınkinin önündedir');
+    await s.sorgu('UPDATE satin_alma_siparis_satiri SET beklenen_teslim = NULL WHERE id = $1', [satir.id]);
+    await s.sorgu('UPDATE satin_alma_siparis SET beklenen_teslim = NULL WHERE talep_id = $1', [talep.id]);
+    assert.deepEqual((await gorunen()).slice(0, 3), [satir.no, await gun(-5), 5], 'tarihsiz siparişte adımın termini');
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [talep.id]);
+    assert.equal((await gorunen())[0], null, 'iptal talebin siparişi gösterilmez');
+  });
+
   test('Mimar p2 notu: taslakta silinen fason iş emri belgesini götürür; talep kalemi kalır, bağları boşalır', async () => {
     const { isEmriId } = await fasonIsEmri();
     const r = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', fasonTalebi([emirKalemi(isEmriId)]));

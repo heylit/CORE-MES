@@ -5,8 +5,8 @@ import { OGRENME_SINIRI, ogrenilenSureler, ogrenmeSatirlari, type OgrenilenSure,
 import { planSapmalari } from './sapma.ts';
 
 // 1714 (1684 b): son pencerede biten adımların gerçek / planlı süre oranı (plan sapması), motorun anahtarıyla. Motorun ürünü emrin
-// malzemesidir; adımı ürünün yürürlükteki rotasındaki sırasıdır (girdi.betik rrCevir: k = sıra), çünkü motor yürürlükteki rotayla dizer
-// (983 b). Yürürlükteki rotada artık olmayan adım ve çok katmanlı emrin alt düğüm adımı öğrenilmez. Okumalar sunucunun içindendir; sonuç
+// malzemesidir; adımı ürünün yürürlükteki rotasındaki sırasıdır (girdi.betik rrCevir: k = sıra), eski revizyondan açılmış
+// emrin adımı öğrenileni aynı operasyonun adımından alır (5528, engine.js). Yürürlükteki rotada artık olmayan adım ve çok katmanlı emrin alt düğüm adımı öğrenilmez. Okumalar sunucunun içindendir; sonuç
 // kimseye ham dönmez, motorun tamponuna ve plan sağlığına gider.
 export async function sureOrnekleri(db: Db, simdi: number = Date.now()): Promise<SureOrnegi[]> {
   const bas = new Date(simdi - OGRENME_SINIRI.pencereGun * 86_400_000).toISOString();

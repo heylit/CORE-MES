@@ -255,7 +255,7 @@ function stTamKur(S, ek = [], gevset = true, o = {}) {
   st.ggP = 0; if (S.param.tezgahTL === false) st.w.tezgahEski = true; st.w.matKarma = st.w.mat === 'karma'; if (st.w.matKarma) st.w.mat = 'sert';
   if (st.wipP) { const e = {}; for (const s of st.D.siparisler) if (s.erkenSevk) e[s.id] = 1; st.wipP.erken = e; }
   { const A = ylAyar(S.D); const h = A.hedef;
-    if (h && h.hedef && h.hedef.length) { const isler = {}; for (const s of st.D.siparisler) { const f = h.aile[s.urun]; if (f) isler[s.id] = [f, +s.adet || 0]; } st.yHedef = { hedef: h.hedef, isler }; } }
+    if (h && h.hedef && h.hedef.length) { const isler = {}, asil = new Map(st.D.urunler.map(u => [u.id, u.asil || u.id])); for (const s of st.D.siparisler) { const f = h.aile[asil.get(s.urun) || s.urun]; if (f) isler[s.id] = [f, +s.adet || 0]; } st.yHedef = { hedef: h.hedef, isler }; } }
   mtStUygula(st);
   st.ayariOneAl = (S.param || {}).ayariOneAl === 'acik';
   return simdiUygula(st, S);

@@ -40,7 +40,7 @@ export function KategoriSecimi({ sorgu, deger, sec, tur, kayitli, duzenleme, tur
     : [`${k.aciklama === '' ? k.ad : k.aciklama}.`, duzenleme ? (deger === (kayitli ?? '') ? null : 'Talep no değişmez.')
       : [k.siradakiNo === null ? null : `Sıradaki no ${k.siradakiNo}`, k.sorumlu === null ? 'sorumlusu yok, bütün satın alma görür' : `sorumlusu ${k.sorumlu}`].filter(Boolean).join(' · ')].filter(Boolean).join(' ');
   return (
-    <FormHucre genislik="tam">
+    <FormHucre genislik="tam" git="kategori">
       <div className="sa-talep-tur-alan sa-talep-kategori" id="talep-kategori" tabIndex={-1} data-hatali={hatali || undefined}>
         <span className="tc-alan-etiket">Kategori <span className="tc-alan-zorunlu" aria-hidden="true">*</span></span>
         {(liste.length > 0 || disarida !== null) && (

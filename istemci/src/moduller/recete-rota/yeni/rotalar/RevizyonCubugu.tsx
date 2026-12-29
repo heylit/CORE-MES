@@ -127,13 +127,13 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const gonderir = yetki.rotaGonder && durumu === 'taslak';
   const gonder = () => { void eylem('gonder', O, duzen.taslakNotu(urunId) ?? V?.note ?? ''); };
   const onaylaSor = (x: Revizyon) => {
-    setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Açık emirler yeni revizyonla planlanır; revizyon sabitlenmiş emirler etkilenmez.',
+    setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Yeni açılan emirler bu revizyonla açılır. Açık emirler açıldıkları revizyonla planlanır; yeni revizyona emrin "Rotayı güncelle" düğmesiyle geçer.',
       istasyonsuz: istasyonsuzMetni(x.data.steps, duzen.opAdi), onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', x) });
   };
   const yalnizOnayla = (x: Revizyon) => {
     const istasyonsuz = istasyonsuzMetni(x.data.steps, duzen.opAdi);
     if (istasyonsuz === null) { void eylem('yalnizOnayla', x); return; }
-    setOnay({ baslik: `Rev ${x.no} onaylansın mı?`, metin: 'Yürürlüğe alınmaz; plan yürürlükteki revizyonla sürer.', istasyonsuz, onayMetni: 'Yalnızca onayla', yap: () => eylem('yalnizOnayla', x) });
+    setOnay({ baslik: `Rev ${x.no} onaylansın mı?`, metin: 'Yürürlüğe alınmaz; yeni emirler yürürlükteki revizyonla açılır.', istasyonsuz, onayMetni: 'Yalnızca onayla', yap: () => eylem('yalnizOnayla', x) });
   };
   const silSor = (id: string, rev: Revizyon | null) => {
     setOnay({ baslik: 'Taslak silinsin mi?', metin: `${h.malzeme.get(id)?.code ?? ''} ${rev ? `Rev ${rev.no}` : 'yeni'} taslağı silinir; yürürlükteki rota kalır.`,
@@ -169,7 +169,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => { onaylaSor(V); }}>Onayla</Dugme>
   ) : onaylayabilir && V?.status === 'onayli' ? (
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => {
-      setOnay({ baslik: `Rev ${V.no} yürürlüğe alınsın mı?`, metin: 'Plan ve Kanban bu revizyonla hesaplanır; önceki revizyon "Onaylı" olarak durur.',
+      setOnay({ baslik: `Rev ${V.no} yürürlüğe alınsın mı?`, metin: 'Yeni açılan emirler bu revizyonla açılır, açık emirler açıldıkları revizyonla planlanır; önceki revizyon "Onaylı" olarak durur.',
         istasyonsuz: istasyonsuzMetni(V.data.steps, duzen.opAdi), onayMetni: 'Yürürlüğe al', yap: () => eylem('yururlugeAl', V) });
     }}>Yürürlüğe al</Dugme>
   ) : null;

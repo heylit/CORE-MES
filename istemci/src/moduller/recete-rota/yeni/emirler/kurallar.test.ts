@@ -5,7 +5,7 @@ import { planMetni } from './gorunum.ts';
 import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
   adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
-  emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, musteridenMi, talepKapsadiMi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, seritNo, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
+  emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, eksikKalani, emirTalepTaslagi, musteridenMi, talepAcikMi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, seritNo, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
 // Uydurma veri: bir mamul (üç adımlı rota), bir yarı mamul (tek adımlı rota), bir hammadde ve bir hurda kartı.
@@ -443,26 +443,62 @@ describe('emirTalepTaslagi ve talepGunu', () => {
     satinAlma: asama === null ? null : { asama, no: asama === 'on_talep' || asama === 'musteriden' ? null : 'ORN-1', talepDurumu: null, termin: null },
   });
 
+  const taslak = (l: ReturnType<typeof eksik>[], gun: string | null) => emirTalepTaslagi('MM-ORN-1', l.map((satir) => ({ satir, kalan: eksikKalani(satir, 'sorulmadi') })), gun);
+
   it('istenmemiş ve ön talepteki kalem gelir; talebi ya da siparişi olan atlanır', () => {
-    const t = emirTalepTaslagi('MM-ORN-1', [eksik(1, 'HM-A', null), eksik(2, 'HM-B', 'talep'), eksik(3, 'HM-C', 'siparis'), eksik(4, 'HM-D', 'on_talep')], '2030-01-05');
+    const t = taslak([eksik(1, 'HM-A', null), eksik(2, 'HM-B', 'talep'), eksik(3, 'HM-C', 'siparis'), eksik(4, 'HM-D', 'on_talep')], '2030-01-05');
     expect(t.map((x) => x.malzeme.kod)).toEqual(['HM-A', 'HM-D']);
     expect(t[0]).toMatchObject({ kaynak: 'plan', miktar: 4, birim: 'adet', gerekenTarih: '2030-01-05', emirler: ['MM-ORN-1'] });
   });
 
   it('5459: müşterinin göndereceği malzeme talep taslağına girmez, eksik kalır', () => {
     const musteriden = eksik(5, 'HM-E', 'musteriden');
-    expect(emirTalepTaslagi('MM-ORN-1', [musteriden, eksik(1, 'HM-A', null)], '2030-01-05').map((x) => x.malzeme.kod)).toEqual(['HM-A']);
-    expect([talepKapsadiMi(musteriden), musteridenMi(musteriden), musteridenMi(eksik(1, 'HM-A', null))]).toEqual([false, true, false]);
+    expect(taslak([musteriden, eksik(1, 'HM-A', null)], '2030-01-05').map((x) => x.malzeme.kod)).toEqual(['HM-A']);
+    expect([talepAcikMi(musteriden), musteridenMi(musteriden), musteridenMi(eksik(1, 'HM-A', null))]).toEqual([false, true, false]);
   });
 
   it('alınacağı sıfır olan kalem gelmez', () => {
-    expect(emirTalepTaslagi('MM-ORN-1', [{ ...eksik(1, 'HM-A', null), alinacak: '0' }], '2030-01-05')).toEqual([]);
+    expect(taslak([{ ...eksik(1, 'HM-A', null), alinacak: '0' }], '2030-01-05')).toEqual([]);
   });
 
   it('4702: gün planın ilk başlangıcının yerel günüdür; emir planda değilse boştur ve kalem yine gelir', () => {
     expect(talepGunu(new Date(2030, 0, 3, 7, 30).toISOString())).toBe('2030-01-03');
     expect(talepGunu(null)).toBeNull();
-    expect(emirTalepTaslagi('MM-ORN-1', [eksik(1, 'HM-A', null)], talepGunu(null)).map((x) => [x.malzeme.kod, x.gerekenTarih])).toEqual([['HM-A', null]]);
+    expect(taslak([eksik(1, 'HM-A', null)], talepGunu(null)).map((x) => [x.malzeme.kod, x.gerekenTarih])).toEqual([['HM-A', null]]);
+  });
+
+  // 5442: kalan satın almanın önerisinden okunur; ikinci hesap yapılmaz.
+  describe('eksikKalani', () => {
+    const satir = (miktar: number, ek: object = {}) => ({ malzeme: { no: 1, kod: 'HM-A', ad: '' }, miktar, birim: 'adet', acik: [], baskaEmir: 0, anaIs: 0, bagsiz: 0, baskaBirim: [], ...ek });
+    const oneri = (...satirlar: ReturnType<typeof satir>[]) => ({ durum: 'hesaplandi' as const, gerekenTarih: null, uyarilar: [], listeDisi: [], kartsiz: 0, satirlar });
+    const acik = [{ tur: 'talep' as const, no: 'ORN-1', miktar: 3 }];
+    const talepli = eksik(1, 'HM-A', 'talep');
+
+    it('kısmi talepte kalan, tam talepte kapsandı; taslağa kalan girer', () => {
+      const kalan = eksikKalani(talepli, oneri(satir(1, { acik })));
+      expect(kalan).toEqual({ tur: 'kalan', miktar: 1, istenen: 3 });
+      expect(emirTalepTaslagi('MM-ORN-1', [{ satir: talepli, kalan }], null).map((x) => x.miktar)).toEqual([1]);
+      expect(eksikKalani(talepli, oneri(satir(0, { acik })))).toEqual({ tur: 'kapsandi', neden: 'talep ORN-1' });
+    });
+
+    it('sütunu görmeyende neden öneriden yazar', () => {
+      const e = eksik(1, 'HM-A', null);
+      const neden = (ek: object) => eksikKalani(e, oneri(satir(0, ek)));
+      expect([neden({ acik: [{ tur: 'kalite', no: 'ORN-S1', miktar: 4 }] }), neden({ baskaEmir: 4 }), neden({ anaIs: 4 }), neden({})].map((x) => x.tur === 'kapsandi' && x.neden))
+        .toEqual(['girişte kalite kararı bekliyor ORN-S1', 'başka emre bağlı alım', 'ana işe bağlı alım', 'alınacağı kalmadı']);
+    });
+
+    it('kalan bilinmiyorsa miktar uydurulmaz: okunamayan, hesaplanamayan ve başka birimle istenmiş', () => {
+      const belirsiz = [eksikKalani(talepli, 'okunamadi'), eksikKalani(talepli, { durum: 'hesaplanamadi' }), eksikKalani(talepli, oneri(satir(4, { baskaBirim: [{ miktar: 1, birim: 'kg' }] })))];
+      expect(belirsiz.map((x) => x.tur)).toEqual(['belirsiz', 'belirsiz', 'belirsiz']);
+      expect(emirTalepTaslagi('MM-ORN-1', belirsiz.map((kalan) => ({ satir: talepli, kalan })), null)).toEqual([]);
+      expect(eksikKalani(eksik(1, 'HM-A', null), 'okunamadi')).toEqual({ tur: 'kalan', miktar: 4, istenen: 0 });
+    });
+
+    it('müşterinin göndereceği kart alınmaz', () => {
+      expect(eksikKalani(eksik(1, 'HM-A', 'musteriden'), oneri(satir(4))).tur).toBe('alinmaz');
+      expect(eksikKalani(eksik(1, 'HM-A', null), oneri()).tur).toBe('alinmaz');
+    });
   });
 });
 

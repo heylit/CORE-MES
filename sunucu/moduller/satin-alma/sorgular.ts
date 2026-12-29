@@ -2660,14 +2660,18 @@ export function siparisFasonFirmalari(db: Db, talepId: string): Promise<{ isEmri
       ORDER BY 1, 2`,
     [talepId]);
 }
-export function fasonSiparisSatirlari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; id: number; siparisId: number; siparisNo: string }[]> {
+// İş emri bağını ürün akışı talep kalemine yazar, sipariş satırına yazmaz; ikisi de sayılır.
+export function fasonSiparisSatirlari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; id: number; siparisId: number; siparisNo: string; termin: string | null }[]> {
   if (isEmriIdleri.length === 0) return Promise.resolve([]);
-  return db.sorgu<{ isEmriId: number; id: number; siparisId: number; siparisNo: string }>(
-    `SELECT DISTINCT ON (s.is_emri_id) s.is_emri_id AS "isEmriId", s.id, p.id AS "siparisId", coalesce(p.no, p.siparis_no) AS "siparisNo"
+  return db.sorgu<{ isEmriId: number; id: number; siparisId: number; siparisNo: string; termin: string | null }>(
+    `SELECT DISTINCT ON (coalesce(s.is_emri_id, k.is_emri_id)) coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", s.id, p.id AS "siparisId", coalesce(p.no, p.siparis_no) AS "siparisNo",
+        to_char(CASE WHEN coalesce(m.toplam, 0) < s.miktar THEN ${SIPARIS_SATIRI_GELISI} ELSE ${SIPARIS_SATIRI_TERMINI} END, 'YYYY-MM-DD') AS termin
        FROM satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id AND t.durum <> 'iptal'
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
-      WHERE s.is_emri_id = ANY($1::int[])
-      ORDER BY s.is_emri_id, coalesce((SELECT sum(m.miktar) FROM satin_alma_teslim m WHERE m.siparis_satiri_id = s.id), 0) < s.miktar DESC, s.id DESC`,
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE coalesce(s.is_emri_id, k.is_emri_id) = ANY($1::int[])
+      ORDER BY coalesce(s.is_emri_id, k.is_emri_id), coalesce(m.toplam, 0) < s.miktar DESC, s.id DESC`,
     [isEmriIdleri]);
 }
 

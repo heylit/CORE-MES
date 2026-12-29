@@ -55,7 +55,7 @@ function basariMetni(e: RevEylemi, kod: string, no: string): string {
   switch (e) {
     case 'gonder': return `${kod} Rev ${no} onaya gönderildi.`;
     case 'geriGonder': return `${kod} Rev ${no} taslağa döndü.`;
-    case 'onayla': return `${kod} Rev ${no} yürürlüğe girdi. Plan ve Kanban bu revizyonla hesaplanıyor.`;
+    case 'onayla': return `${kod} Rev ${no} yürürlüğe girdi. Yeni açılan emirler bu revizyonla açılır.`;
     case 'yalnizOnayla': return `Rev ${no} onaylandı (yürürlüğe alınmadı). Emirlere sabitleyebilir ya da istediğinde yürürlüğe alabilirsin.`;
     case 'yururlugeAl': return `${kod} Rev ${no} yürürlüğe alındı. Önceki revizyon "Onaylı" olarak duruyor; istediğinde ona geri geçebilirsin.`;
     case 'sil': return 'Taslak revizyon silindi; yürürlükteki rota gösteriliyor.';

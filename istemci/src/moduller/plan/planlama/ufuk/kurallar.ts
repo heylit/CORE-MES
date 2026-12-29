@@ -1,5 +1,5 @@
 import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
-import { fasonAdimGunu, siparisRotasi, sureAdedi, type ExtraAlanlar, type Fasoncu, type Personel, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { asilUrunu, fasonAdimGunu, gercekUrunler, siparisRotasi, sureAdedi, type ExtraAlanlar, type Fasoncu, type Personel, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
 import { kaynakSayisi } from '../maliyet/kurallar.ts';
 import type { IsiKademe } from '../ortak/isi/kurallar.ts';
@@ -164,8 +164,9 @@ export function gunlukSaatler(W: readonly Pencere[], gunSayisi: number): number[
 // ---------- talep hızı (zz9 talepHizi): kapanmış ve açık siparişlerin giriş tarihinden, son 52 hafta ----------
 export interface TalepHizi { hafta: number; hiz: Record<string, number> | null; dusuk: boolean }
 export function talepHizi(D: PlanVerisi, z: Zaman, now: number): TalepHizi {
+  const asil = asilUrunu(D);
   const l = [...diziOku<Siparis>(D.kapananSiparisler), ...D.siparisler]
-    .map((s) => ({ urun: s.urun, q: n(s.adet), t: saatOku(z, s.siparisTarihi) }))
+    .map((s) => ({ urun: asil(s.urun), q: n(s.adet), t: saatOku(z, s.siparisTarihi) }))
     .filter((x): x is { urun: string; q: number; t: number } => x.t !== null && x.t <= now && x.t > now - 52 * 168);
   const hafta = l.length ? Math.min(52, (now - Math.min(...l.map((x) => x.t))) / 168) : 0;
   if (!l.length) return { hafta, hiz: null, dusuk: true };
@@ -217,7 +218,7 @@ export function urunAileleri(D: PlanVerisi): { urunAile: Record<string, string>;
   const tezOf = Object.fromEntries(D.tezgahlar.map((t) => [t.id, t]));
   const urunAile: Record<string, string> = {};
   const urunSaat: Record<string, Record<string, number>> = {};
-  for (const u of D.urunler) {
+  for (const u of gercekUrunler(D)) {
     const say: Record<string, number> = {};
     const h: Record<string, number> = {};
     for (const o of u.rota ?? []) {
@@ -237,6 +238,7 @@ export function urunAileleri(D: PlanVerisi): { urunAile: Record<string, string>;
     urunAile[u.id] = b ? b[0] : u.id;
     urunSaat[u.id] = h;
   }
+  for (const u of D.urunler) if (u.asil !== undefined) urunAile[u.id] = urunAile[u.asil] ?? u.asil;
   return { urunAile, urunSaat };
 }
 
@@ -288,11 +290,12 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
   }
   // Aile birim saati: aile ürünlerinin sipariş adedi ağırlıklı ortalaması; ayar ortalama parti adedine bölünür.
   const saat: Record<string, Record<string, number>> = {};
+  const asil = asilUrunu(D);
   const gruplar = new Set<string>();
   for (const f of aileler) {
     let w = 0; const h: Record<string, number> = {};
-    for (const u of D.urunler.filter((x) => urunAile[x.id] === f)) {
-      const sp = D.siparisler.filter((s) => s.urun === u.id);
+    for (const u of gercekUrunler(D).filter((x) => urunAile[x.id] === f)) {
+      const sp = D.siparisler.filter((s) => asil(s.urun) === u.id);
       const q = toplam(sp.map((s) => s.adet)) || 1;
       const parti = sp.length ? q / sp.length : 20;
       const us = urunSaat[u.id] ?? {};
@@ -598,28 +601,29 @@ export interface UfukOngorusu { urun: string; ay: UfukAyi; tah: number; fir: num
 // Ürün ve ay başına öngörü (Yıllık plan ayarından); aynı ürün ve aydaki sipariş tahmini tüketir.
 export function ufukOngorusu(D: PlanVerisi, z: Zaman, aylar: readonly UfukAyi[], now: number, gec: TalepHizi, A: YillikAyar): UfukOngorusu[] {
   const out: UfukOngorusu[] = [];
+  const urunler = gercekUrunler(D), asil = asilUrunu(D);
   const sip = D.siparisler.map((s) => ({ s, t: saatOku(z, s.termin) })).filter((x): x is { s: Siparis; t: number } => x.t !== null);
   if (A.tahmin !== 'elle' && !gec.hiz) return out;
   const hiz = gec.hiz ?? {};
   let aile: Record<string, string> = {}; const pay: Record<string, number> = {};
   if (A.tahmin === 'elle') {
     aile = urunAileleri(D).urunAile;
-    for (const u of D.urunler) pay[u.id] = toplam(D.siparisler.filter((s) => s.urun === u.id).map((s) => n(s.adet)));
+    for (const u of urunler) pay[u.id] = toplam(D.siparisler.filter((s) => asil(s.urun) === u.id).map((s) => n(s.adet)));
     const fTop: Record<string, number> = {};
-    for (const u of D.urunler) { const f = aile[u.id] ?? ''; fTop[f] = (fTop[f] ?? 0) + (pay[u.id] ?? 0); }
-    for (const u of D.urunler) {
-      const f = aile[u.id] ?? ''; const say = D.urunler.filter((x) => aile[x.id] === f).length;
+    for (const u of urunler) { const f = aile[u.id] ?? ''; fTop[f] = (fTop[f] ?? 0) + (pay[u.id] ?? 0); }
+    for (const u of urunler) {
+      const f = aile[u.id] ?? ''; const say = urunler.filter((x) => aile[x.id] === f).length;
       pay[u.id] = (fTop[f] ?? 0) > 0 ? (pay[u.id] ?? 0) / (fTop[f] ?? 1) : 1 / Math.max(1, say);
     }
   }
-  for (const u of D.urunler) for (const ay of aylar) {
+  for (const u of urunler) for (const ay of aylar) {
     let tah = 0; const gunAy = (ay.b - ay.a) / 24;
     if (A.tahmin === 'elle') {
       const m = A.elle[aile[u.id] ?? '']?.[ay.k];
       if (m === undefined || m === null) continue;
       tah = m * (pay[u.id] ?? 0) * ay.kesir;
     } else tah = (hiz[u.id] ?? 0) * gunAy / 7 * Math.pow(1 + (A.buyume || 0) / 100, ((ay.a + ay.b) / 2 - now) / 24 / 365);
-    const fir = toplam(sip.filter((x) => x.s.urun === u.id && x.t >= ay.a && x.t < ay.b).map((x) => n(x.s.adet)));
+    const fir = toplam(sip.filter((x) => asil(x.s.urun) === u.id && x.t >= ay.a && x.t < ay.b).map((x) => n(x.s.adet)));
     const net = Math.round(Math.max(0, tah - fir));
     if (net > 0) out.push({ urun: u.id, ay, tah, fir, net, due: ay.b - 7 });
   }
@@ -766,8 +770,9 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
     for (const x of r.adim) if (!x.fas && x.g) ekle(x.g, 'ongoru', x.a, x.b, x.h, { j: `Öngörü ${u.id} ${o.ay.ad}`, adim: x.o.k, ad: x.o.ad ?? '' });
   }
   // Malzeme: ürün başına birim miktar en son siparişten.
+  const asil = asilUrunu(D);
   const birimMal: Record<string, { kod: string; miktar: number }[]> = {};
-  for (const s of D.siparisler) if ((s.malzeme ?? []).length) birimMal[s.urun] = s.malzeme ?? [];
+  for (const s of D.siparisler) if ((s.malzeme ?? []).length) birimMal[asil(s.urun)] = s.malzeme ?? [];
   const olay: MalzemeOlayi[] = [];
   for (const s of D.siparisler) {
     const t = planli.has(s.id) ? ilk[s.id] ?? null : null;

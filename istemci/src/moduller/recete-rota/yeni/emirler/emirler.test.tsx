@@ -2,6 +2,7 @@ import { PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { EmirOnerileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { zaman } from '../bicim.ts';
 import { emirSayfasiAc, json, KAPI, OKUYAN, ornekDurum, rrAc, sunucuKur, yeniEmirAc, YONETICI, type Istek, EMIR_LISTESI } from '../test-ortak.tsx';
 import { durumAdi } from './kurallar.ts';
@@ -187,7 +188,9 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findAllByText('05.11.2026');
-    fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
+    const dugme = await within(b).findByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' });
+    await waitFor(() => { expect(dugme.disabled).toBe(false); });
+    fireEvent.click(dugme);
     expect(await screen.findByText('Taslak HM-0001 100 2026-11-04 UE-0001')).toBeTruthy();
   });
 
@@ -1162,7 +1165,9 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
-    fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
+    const dugme = await within(b).findByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' });
+    await waitFor(() => { expect(dugme.disabled).toBe(false); });
+    fireEvent.click(dugme);
     expect(await screen.findByText('Gidilen adres: /taleplerim?bolum=yeni')).toBeTruthy();
     expect(screen.getByText(`Taslak emri ${String(ornekDurum().emirler!.orders[0]!.kayitNo)}`)).toBeTruthy();
     // 4702: plan bilgisi yokken gereken gün boştur; emrin teslimi ya da bugün yazılmaz.
@@ -1178,8 +1183,22 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
   };
   const talepAcan = { ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac' as const] };
 
+  // 5442: talebi açılmış kalemin kalanı satın almanın emir önerisinden gelir; bir kısmı istenmiş malzeme tamamı istenmiş sayılmaz.
+  type Oneri = Extract<EmirOnerileriCevabi['malzeme'], { durum: 'hesaplandi' }>['satirlar'][number];
+  const onerilen = (no: number, kalan: number, ek: Partial<Oneri> = {}): Oneri => ({
+    malzeme: { no, kod: `HM-${String(no)}`, ad: 'Örnek' }, miktar: kalan, birim: 'adet', acik: [], baskaEmir: 0, anaIs: 0, bagsiz: 0, baskaBirim: [], ...ek,
+  });
+  const oneriCevabi = (...satirlar: Oneri[]) => () => json(200, {
+    emirId: 61, emirNo: 'UE-0001', hizmet: null, sabitCizim: null,
+    malzeme: { durum: 'hesaplandi', gerekenTarih: null, uyarilar: [], listeDisi: [], kartsiz: 0, satirlar },
+  } satisfies EmirOnerileriCevabi);
+  const kismi = (ihtiyac: () => Response, oneri: () => Response) => sunucuKur(talepAcan, {
+    durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': ihtiyac, 'GET /satin-alma-talepleri/emir-onerileri': oneri },
+  });
+  const talep30 = [{ tur: 'talep' as const, no: 'SA-0001', miktar: 30 }];
+
   it('her eksik kalemin talebi açıksa banner "Talep açıldı" der ve düğme çıkmaz (izinli)', async () => {
-    sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(true) } });
+    kismi(talepliCevap(true), oneriCevabi(onerilen(12, 0), onerilen(13, 0)));
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/Talep açıldı: HM-0001 talep SA-0001, HM-0002 talep SA-0002/);
@@ -1207,7 +1226,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
   });
 
   it('kısmen kapsanmışta düğme kalır ve taslağa yalnız talebi olmayan kalem gelir (izinli)', async () => {
-    sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(false) } });
+    kismi(talepliCevap(false), oneriCevabi(onerilen(12, 0), onerilen(13, 50)));
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/1 kalem için talep açıldı/);
@@ -1225,12 +1244,83 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     expect(within(b).queryByText(/Talep açıldı/)).toBeNull();
   });
 
+  it('5442: bir kısmı istenmiş malzemenin kalanı yazar ve taslağa yalnız kalan gelir', async () => {
+    kismi(talepliCevap(true), oneriCevabi(onerilen(12, 70, { acik: talep30 }), onerilen(13, 0, { acik: [{ tur: 'talep', no: 'SA-0002', miktar: 50 }] })));
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    expect((await within(b).findByText(/HM-0001 100 adet \(istenen 30 adet, kalan 70 adet\)/)).textContent).toContain('1 kalem için talep açıldı');
+    fireEvent.click(within(b).getByRole('button', { name: 'Satın alma talebi aç' }));
+    expect(await screen.findByText(/^Taslak HM-0001 70 /)).toBeTruthy();
+    expect(screen.queryByText(/^Taslak HM-0002/)).toBeNull();
+  });
+
+  it('5442: kalan sıfırsa düğme çıkmaz; satın alma sütununu görmeyen de istenmişi ikinci kez istemez', async () => {
+    kismi(talepliCevap(true, false), oneriCevabi(onerilen(12, 0, { acik: talep30 }), onerilen(13, 0, { baskaEmir: 50 })));
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    await within(b).findByText(/Yeni talep gerekmiyor: HM-0001 talep SA-0001, HM-0002 başka emre bağlı alım/);
+    expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
+  });
+
+  it('5442: kalan okunamazsa ya da başka birimle istenmişse miktar uydurulmaz; talep formu yine açılır', async () => {
+    for (const oneri of [() => json(500, { kod: 'HATA', mesaj: 'ORN' }), oneriCevabi(onerilen(12, 100, { baskaBirim: [{ miktar: 3, birim: 'kg' }] }), onerilen(13, 0))]) {
+      kismi(talepliCevap(true), oneri);
+      rrAc(EMIR_LISTESI);
+      const b = await emirAc();
+      await within(b).findByText(/HM-0001 100 adet \(kalanı belli değil\)/);
+      fireEvent.click(within(b).getByRole('button', { name: 'Satın alma talebi aç' }));
+      expect(await screen.findByText('Gidilen adres: /taleplerim?bolum=yeni')).toBeTruthy();
+      expect(screen.getByText(/^Taslak emri /)).toBeTruthy();
+      expect(screen.queryByText(/^Taslak HM-/)).toBeNull();
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('5442: kalan okunurken düğme bekler', async () => {
+    kismi(talepliCevap(false), (() => new Promise<Response>(() => undefined)) as unknown as () => Response);
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    expect((await within(b).findByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' })).disabled).toBe(true);
+  });
+
+  it('5442: talep açıp emre dönünce eski kalan görünse de yenisi gelene dek düğme kapalıdır', async () => {
+    let coz: ((r: Response) => void) | null = null;
+    let sayi = 0;
+    const ilk = oneriCevabi(onerilen(12, 70, { acik: talep30 }), onerilen(13, 0));
+    kismi(talepliCevap(true), (() => { sayi += 1; return sayi === 1 ? ilk() : new Promise<Response>((r) => { coz = r; }); }) as unknown as () => Response);
+    rrAc(EMIR_LISTESI);
+    const dugme = (b: HTMLElement) => within(b).queryByRole<HTMLButtonElement>('button', { name: 'Satın alma talebi aç' });
+    const b = await emirAc();
+    await within(b).findByText(/kalan 70 adet/);
+    await waitFor(() => { expect(dugme(b)?.disabled).toBe(false); });
+    // Satır kapanınca ayrıntı kalkar, yeniden açılınca önbellekten gelir.
+    fireEvent.click(within(b).getByRole('button', { name: /UE-0001/ }));
+    await waitFor(() => { expect(within(b).queryByText(/kalan 70 adet/)).toBeNull(); });
+    const c = await emirAc();
+    await within(c).findByText(/kalan 70 adet/);
+    await waitFor(() => { expect(coz).not.toBeNull(); });
+    expect(dugme(c)?.disabled).toBe(true);
+    coz!(oneriCevabi(onerilen(12, 0, { acik: [{ tur: 'talep', no: 'SA-0001', miktar: 100 }] }), onerilen(13, 0))());
+    await within(c).findByText(/Talep açıldı: HM-0001/);
+    expect(dugme(c)).toBeNull();
+  });
+
+  it('5442: satın alma sütununu görmeyen kişide de müşterinin göndereceği kart böyle yazar, düğme çıkmaz', async () => {
+    kismi(() => { const a = satir('100', { satinAlma: null }); return json(200, { stokGorunur: true, satinAlmaGorunur: false, emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [a], yanUrun: [], eksikler: [a], uyarilar: [] }] }); }, oneriCevabi());
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    await within(b).findByText(/1 kalem eksik: HM-0001 100 adet \(müşteriden beklenen\)/);
+    expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
+  });
+
   it('talep açma yetkisi olmayan düğmeyi görmez (reddedilen)', async () => {
-    sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
+    const istekler = sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
     rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/1 kalem eksik/);
     expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
+    expect(istekler.some((x) => x.yol === '/satin-alma-talepleri/emir-onerileri'), 'yetkisiz sorulmaz').toBe(false);
   });
 
   it('okuma reddedilirse ileti çıkar, tablo uydurulmaz', async () => {
