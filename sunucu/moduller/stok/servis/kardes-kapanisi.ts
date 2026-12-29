@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { bolunmeAileleri, emirAdimlari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, lotlaEksiyiKapat } from './eksi-kapat.ts';
 import { siraliKilitle } from './ortak.ts';
 import { isPayiniDevret } from './pay.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
@@ -28,6 +28,7 @@ export async function kardesEksisiniKapat(db: Db, g: { uretimEmriId: number; isE
   if (ben === undefined || aile.length < 2) return;
   const opNo = (await emirAdimlari(db, [g.uretimEmriId])).find((a) => a.isEmriId === g.isEmriId)?.opNo;
   if (opNo === undefined) return;
+  await kendiParcasiylaKapat(db, g.kisiId, (await uyesi(db, ben, opNo)).uye, await adiminGirdileri(db, ben.id, g.isEmriId));
   for (const kokId of [ben.id, ...(ben.ustId === null || ben.ayrildigiEmirId !== null ? [] : [ben.ustId])]) {
     const partiler = aile.filter((x) => x.ustId === kokId && x.ayrildigiEmirId === null).map((x) => x.id);
     if (partiler.length === 0) continue;
@@ -37,28 +38,45 @@ export async function kardesEksisiniKapat(db: Db, g: { uretimEmriId: number; isE
     if (uyeler !== null) await eksileriKapat(db, g.kisiId, uyeler);
   }
 }
-// Operasyonu bitirmemiş üye varsa null. Partilere dağıtılan iş artık üretmez, operasyonları beklenmez.
-async function sonuncuysaUyeler(db: Db, isler: readonly { id: number; ustKayit: boolean; iptal: boolean }[], opNo: number): Promise<Uye[] | null> {
+// Lotu iki istasyona bölünmüş işin saydığı parça öteki istasyonda duruyor yazar: operasyon bitince orada kalan, işin kendi eksisidir.
+async function kendiParcasiylaKapat(db: Db, kisiId: number, u: Uye, girdiler: readonly Girdi[]): Promise<void> {
+  for (const g of girdiler) {
+    if (u.bekler(g)) continue;
+    if ((await sorgular.emirlerinAcikEksileri(db, { emirler: u.birim, ...g, teslimId: null })).length === 0) continue;
+    for (const f of await fazlalar(db, [u], g, null)) await lotlaEksiyiKapat(db, kisiId, { ...g, uretimEmriId: u.id, partiId: f.partiId, konumId: f.konumId });
+  }
+}
+type AileIsi = { id: number; ustKayit: boolean; iptal: boolean };
+// Partilere dağıtılan iş artık üretmez, operasyonları beklenmez.
+async function uyesi(db: Db, { id, ustKayit, iptal }: AileIsi, opNo: number): Promise<{ uye: Uye; suruyor: boolean }> {
+  const acik = ustKayit || iptal ? [] : (await emirAdimlari(db, [id])).filter((a) => a.durum !== 'iptal');
+  const adim = acik.find((a) => a.opNo === opNo);
+  const beklenen: Girdi[] = [];
+  for (const a of acik) if (a.durum !== 'tamam') beklenen.push(...await adiminGirdileri(db, id, a.isEmriId));
+  return {
+    suruyor: adim !== undefined && adim.durum !== 'tamam',
+    uye: { id, birim: [id, ...await emrinBirlesmisKollari(db, id)], isEmriId: adim?.isEmriId ?? null, bekler: (g) => beklenen.some((b) => ayni(b, g)) },
+  };
+}
+// Operasyonu bitirmemiş üye varsa null.
+async function sonuncuysaUyeler(db: Db, isler: readonly AileIsi[], opNo: number): Promise<Uye[] | null> {
   const uyeler: Uye[] = [];
-  for (const { id, ustKayit, iptal } of isler) {
-    const acik = ustKayit || iptal ? [] : (await emirAdimlari(db, [id])).filter((a) => a.durum !== 'iptal');
-    const adim = acik.find((a) => a.opNo === opNo);
-    if (adim !== undefined && adim.durum !== 'tamam') return null;
-    const beklenen: Girdi[] = [];
-    for (const a of acik) if (a.durum !== 'tamam') beklenen.push(...await adiminGirdileri(db, id, a.isEmriId));
-    uyeler.push({ id, birim: [id, ...await emrinBirlesmisKollari(db, id)], isEmriId: adim?.isEmriId ?? null, bekler: (g) => beklenen.some((b) => ayni(b, g)) });
+  for (const x of isler) {
+    const { uye, suruyor } = await uyesi(db, x, opNo);
+    if (suruyor) return null;
+    uyeler.push(uye);
   }
   return uyeler;
 }
 
-async function fazlalar(db: Db, uyeler: readonly Uye[], g: Girdi, konumlar: ReadonlySet<number>): Promise<Fazla[]> {
+async function fazlalar(db: Db, uyeler: readonly Uye[], g: Girdi, konumlar: ReadonlySet<number> | null): Promise<Fazla[]> {
   const sonuc: Fazla[] = [];
   for (const u of uyeler) {
     if (u.bekler(g)) continue;
     for (const lotId of await sorgular.islerinAcikLotlari(db, u.birim)) for (const p of await sorgular.lotPartileri(db, lotId)) {
       if (p.malzemeId !== g.malzemeId) continue;
       for (const b of await sorgular.lotBakiyeleri(db, p.partiId)) {
-        if (b.statuId !== g.statuId || b.kaliteDurumu !== 'serbest' || !konumlar.has(b.konumId)) continue;
+        if (b.statuId !== g.statuId || b.kaliteDurumu !== 'serbest' || konumlar?.has(b.konumId) === false) continue;
         const miktar = binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, g.malzemeId, b.konumId, p.partiId, g.statuId, 'serbest'));
         if (miktar > 0n) sonuc.push({ ...g, uyeId: u.id, lotId, partiId: p.partiId, konumId: b.konumId, miktar });
       }

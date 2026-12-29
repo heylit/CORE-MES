@@ -11,6 +11,7 @@ import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { sonrakiEk } from '../uretim-lotu-kurallar.ts';
 import { tamBolunenler } from './elle-payi.ts';
+import { lotlaEksiyiKapat } from './eksi-kapat.ts';
 import { akistan, karariCikanlariAl, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, adimStatusu, degismeyenParca, ustPayiniGecir } from './uretim.ts';
 import { lotaDevret, lotKilitle, lotPartisiSagla, lotuBol } from './uretim-lotu.ts';
@@ -152,6 +153,7 @@ export async function partiPaylariniAyir(db: Db, g: { uretimEmriId: number; kisi
   }
   const bosta = bolunebilenler(await lotSatirlari(db, g.uretimEmriId)).filter((x) => x.statuId === null || !suren.has(x.statuId));
   const tam = await tamBolunenler(db, [g.uretimEmriId, ...partiler.map((p) => p.emirId)], [...new Set(bosta.map((x) => x.malzemeId))]);
+  const alanlar: { emirId: number; satir: Satir }[] = [];
   for (const a of new Set(bosta.map(anahtar))) {
     const halin = bosta.filter((x) => anahtar(x) === a);
     const paylar = partiPaylari(halin.reduce((t, x) => t + x.bosta, 0n), partiler.map((p) => ({ kalan: kalan(p, a), adet: p.adet })), { hepsi, tam: tam(halin[0]!.malzemeId) });
@@ -164,7 +166,14 @@ export async function partiPaylariniAyir(db: Db, g: { uretimEmriId: number; kisi
         if (!await lotaGecir(db, g.kisiId, x, p.emirId, n, bekleyen)) continue;
         x.bosta -= n;
         pay -= n;
+        if (g.bolme !== true && x.kalite === 'serbest') alanlar.push({ emirId: p.emirId, satir: x });
       }
+    }
+  }
+  for (const { emirId, satir: x } of alanlar) {
+    const lotId = await sorgular.lottanDoganLot(db, x.lotId, emirId);
+    for (const p of lotId === null ? [] : await sorgular.lotPartileri(db, lotId)) {
+      if (p.malzemeId === x.malzemeId) await lotlaEksiyiKapat(db, g.kisiId, { uretimEmriId: emirId, malzemeId: x.malzemeId, statuId: x.statuId, partiId: p.partiId, konumId: x.konumId });
     }
   }
   if (g.bolme !== true) for (const p of partiler) if (p.soyu.length > 1) await partiPaylariniAyir(db, { uretimEmriId: p.emirId, kisiId: g.kisiId });
@@ -179,6 +188,14 @@ async function surenCiktilar(db: Db, uretimEmriId: number): Promise<Set<number>>
     if (s !== null) sonuc.add(s);
   }
   return sonuc;
+}
+
+// Parçasını kendi lotuyla alacak partiler: teslim alınan parça eksilerini işin lotuyla kapatmaz, yoksa çıktıları işin lotunda kalırdı. Ana işin
+// süren operasyonunun parçası partinin lotuna daha geçmez, eksi eskisi gibi kapanır.
+export async function lotuylaAlacaklar(db: Db, t: { uretimEmriId: number | null; statuId: number | null }): Promise<Set<number>> {
+  if (t.uretimEmriId === null || !await sorgular.emirLotAkisinda(db, t.uretimEmriId)) return new Set();
+  if (t.statuId !== null && (await surenCiktilar(db, t.uretimEmriId)).has(t.statuId)) return new Set();
+  return new Set((await payAlacaklar(db, t.uretimEmriId)).map((p) => p.emirId));
 }
 
 // Partiden dönen parça geldiği lota girer; boşalan lotun kartı kapanır. Yoldaki ya da hazırlıktaki parçası olan lot yerinde kalır: teslimi o

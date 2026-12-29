@@ -484,6 +484,22 @@ export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriI
     kapanmadi(hata);
   }
 }
+// 5500: partinin lotu payını aldı; parça gelmeden sayılmışsa eksisi kendi lotuyla kapanır, eksi başka istasyonda da olabilir.
+export async function lotlaEksiyiKapat(db: Db, kisiId: number, g: { uretimEmriId: number; malzemeId: number; statuId: number | null; partiId: number; konumId: number }): Promise<void> {
+  if (!EKSI_KAPANAN_YERLER.includes((await sorgular.konumBul(db, g.konumId))?.tur ?? '')) return;
+  const aile = await emrinAilesi(db, g.uretimEmriId), birim = emrinBirimi(aile, g.uretimEmriId);
+  const gelen: Gelen = { id: null, no: null, malzemeId: g.malzemeId, statuId: g.statuId, partiId: g.partiId, uretimEmriId: g.uretimEmriId, kaynakKonumId: g.konumId, hedefKonumId: g.konumId };
+  const isler: EksiKapanisi = [];
+  for (const uye of birim.uyeler) {
+    const e = await emrinEksisi(db, gelen, uye, birim, aile);
+    if (e.eksiler.length > 0) isler.push(e);
+  }
+  if (isler.length === 0) return;
+  for (const e of isler) await etiketleriKilitle(db, g.malzemeId, e.kaynaklar);
+  await eksiYerleriniKilitle(db, g.malzemeId, isler.flatMap((x) => x.eksiler.map((e) => ({ konumId: e.konumId, statuId: g.statuId }))));
+  await siraliKilitle(db, ...eksiKapanisiKilitleri(gelen, isler), { malzemeId: g.malzemeId, konumId: g.konumId, partiId: g.partiId, statuId: g.statuId, kaliteDurumu: 'serbest' });
+  await eksiyiKapat(db, kisiId, gelen, 0n, isler);
+}
 // 4940: kolun parçası üstüne dönünce (katıldı, iptal oldu) eksinin yerinde artık emrin kendi parçası durur; kapanmazsa lotsuz eksi sonraki emrin
 // parçasını içinde kaybeder.
 export async function kolDonunceEksiyiKapat(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {

@@ -122,7 +122,7 @@ import {
   yerCoz,
 } from './teslim.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
-import { lotunPaylariniAyir } from './bolunen-lot.ts';
+import { lotunPaylariniAyir, lotuylaAlacaklar } from './bolunen-lot.ts';
 import { rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -583,7 +583,8 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       guncelle: () => sorgular.teslimKapat(db, id, surum, { durum: 'teslim', alinan: miktar, redNedeni: null, hareketId, kisiId }),
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
-    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi);
+    const lotuyla = eksi === null ? new Set<number>() : await lotuylaAlacaklar(db, t);
+    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)));
     // Hedefe yalnız alınan girmiştir; sayılanın fazlası kaynakta işin kendi eksisi kalır, gelecek parçasıyla kapanır.
     if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan < binde(miktar) ? sayilan : binde(miktar));
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
