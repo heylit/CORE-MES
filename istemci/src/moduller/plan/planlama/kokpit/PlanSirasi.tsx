@@ -5,9 +5,10 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import { Dugme, GitBaglantisi, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
-import { EtkiBolumu, useEtki } from './etki.tsx';
+import type { TasimaGorunumu } from './iyimser.ts';
+import type { Hareket } from './yazma-sirasi.ts';
 import { isSatirlari } from './is-gorunumu.ts';
-import { gecKalanlar, istasyonSiralari, istasyonSirasiniKaldir, istasyonaBirak, komsuIs, rotayaUyar, type BirakmaYeri } from './istasyon-sirasi.ts';
+import { istasyonSiralari, istasyonSirasiniKaldir, istasyonaBirak, komsuIs, rotayaUyar, type BirakmaYeri } from './istasyon-sirasi.ts';
 import { ATAMA_OKUNAMADI, PlanSirasiBakis, type AsamayaTasima, type BakisSurukleme, type IstasyonTasimasi, type SiraHedefi } from './PlanSirasiBakis.tsx';
 import { SIRA_ASAMA_ADI, SIRA_BAKISLARI, SIRA_KIPLERI, TERCIH_ANAHTARI, islerEmreGore, tercihCoz, type PlanKisisi, type SiraBakisi, type SiraKipi, type SiraTercihi } from './plan-sirasi-bakis.ts';
 import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
@@ -18,7 +19,7 @@ import { kalanBoyYaz, useKalanBoy } from './kalan-boy.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
   YON_YAZISI, basaAl, elleSira, emirBaslangici, elleSirayiKaldir, emirTasi, kartTasi, planYonuYazisi, satirYonu, secimEmirleri, secimKartlari, secimOzeti,
-  ortadanKisalt, siraDegeri, birakYazisi, siraIpucu, siraKomutu, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari, type EmirBilgisi, type SiraIstegi, type SiraSatiri, type TakvimIsareti,
+  ortadanKisalt, siraDegeri, birakYazisi, siraKomutu, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari, type EmirBilgisi, type SiraIstegi, type SiraSatiri, type TakvimIsareti,
 } from './plan-sirasi.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { TaslakYazici } from './taslak.ts';
@@ -31,12 +32,10 @@ import './plan-sirasi.css';
 const IZ_BEKLEME_MS = 300;
 const IZ_SURESI_MS = 60_000;
 const SIRA_ANAHTARI = 'coremes.kokpit-plan-sirasi';
-// Etkide adıyla yazılan geç emir sayısı; kalanı sayıyla.
-const GEC_YAZILAN = 3;
 
 // Plan sırası listesi (4211, karar 1 A, 2 a): Kokpit'in Emirler görünümünde sipariş ve emir satırları. Her satır ayrı seçilir (seçim çubuğu:
 // Yerleştir, Baştan kur, Yön, Sırada başa al); her satırın yönü görünür; sıra tutamakla sürüklenir, klavyede ve telefonda ↑ ↓ ya da sıra no ile
-// değişir. Sıra kesindir (termin ve öncelik kuralının önüne geçer); taslağa yazılır, etkisi Uygula'dan önce yazar, Geri al ile döner.
+// değişir. Sıra kesindir (termin ve öncelik kuralının önüne geçer); hemen taslağa yazılır, sonucu alttaki şeritte yazar, Geri al ile döner.
 export interface PlanSirasiOzellikleri {
   c: PlanlamaCalismasi;
   m: Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'acik' | 'simdi'> & Partial<Pick<KokpitModeli, 'bas' | 'bugun' | 'durus' | 'emirler'>>;
@@ -77,8 +76,13 @@ export interface PlanSirasiOzellikleri {
   kisiler?: readonly PlanKisisi[];
   atamaOkunamadi?: boolean;
   kip?: SiraKipi;
-  // Etki hesaplanırken ya da Uygula beklerken true: Kokpit bakış ve kip düğmelerini kapatır. Sayfadan kalkarken false.
-  etkiBildir?: ((bekliyor: boolean) => void) | null;
+  // Okla bekletilen taşıma dışındaki görünüm: art arda basış tek komut olur ve ona göre kurulur; verilmezse c ve m.
+  taban?: TasimaGorunumu & { c: PlanlamaCalismasi };
+  // Taşımanın şeridi (sonuç, bekleme, ret); varsa alttaki şeridin yerine geçer.
+  serit?: ReactNode;
+  // Başkasının değişikliği seçim bekliyor: taşıma kapalıdır, nedenini şerit yazar.
+  kapali?: boolean;
+  okBasili?: () => boolean;
   // Arama ya da süzgeç hiç emir bırakmazsa yazının yanındaki düğme.
   suzgeciTemizle?: (() => void) | null;
   // Siparişler bakışında listelenmeyen siparişsiz emirlere geçiş (Emirler bakışı).
@@ -114,7 +118,7 @@ const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu' | 'layers'
 const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, suzgeciTemizle = null, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null, gosterilen = null }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, suzgeciTemizle = null, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, taban, serit = null, kapali = false, okBasili, emirlereGec = null, gosterilen = null }: PlanSirasiOzellikleri) {
   useImlecIzi();
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
@@ -123,24 +127,20 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const tumSatirSayisi = useMemo(() => siraSatirlari(sk, m.isler).length, [sk, m.isler]);
   const emirSayisi = useMemo(() => new Set(satirlar.flatMap((x) => x.emirler.map((e) => e.id))).size, [satirlar]);
   const P = useMemo(() => sk.filter((s) => s.planli), [sk]);
-  const { durum, dene, uygula, vazgec } = useEtki({ c, taslak, sonuc: () => undefined });
-  const [ipucu, setIpucu] = useState('');
   const [tutulan, setTutulan] = useState<Tutulan | null>(null);
   const [birak, setBirak] = useState<Birak | null>(null);
   const [menu, setMenu] = useState<'yerlestir' | 'yon' | null>(null);
   const [siraNo, setSiraNo] = useState<{ anahtar: string; kart: string; deger: string } | null>(null);
   const yaziyor = useRef(false);
-  // 4233 D2: liste varsayılan katlıdır (Gantt'a yer kalır); kişinin son seçimi saklanır. Seçim ya da etki sürerken açık kalır.
+  // 4233 D2: liste varsayılan katlıdır (Gantt'a yer kalır); kişinin son seçimi saklanır. Seçim sürerken açık kalır.
   const [acik0, setAcik0] = useState<boolean>(() => { try { return localStorage.getItem(SIRA_ANAHTARI) === 'acik'; } catch { return false; } });
   const acSec = (a: boolean): void => { setAcik0(a); try { localStorage.setItem(SIRA_ANAHTARI, a ? 'acik' : 'kapali'); } catch { /* saklanamazsa yalnız bu oturumda */ } };
-  const etkide = durum.tur === 'hesap' || durum.tur === 'etki';
-  useEffect(() => { etkiBildir?.(etkide); return () => { etkiBildir?.(false); }; }, [etkide, etkiBildir]);
-  const siraKapali = !yazabilir || taslak === null || mesgul || etkide || c.plan === null;
+  const siraKapali = !yazabilir || taslak === null || kapali || c.plan === null;
   // Sütun sıralaması açıkken sıra değişmez; aşağıda ızgaradan sonra eklenir (hücreler çizimde okur).
   let siraNedeni = c.plan === null ? 'Henüz plan yok; önce planı kurun.' : null;
   let tasinabilir = !siraKapali;
   const disaridan = bakis !== undefined && kip !== undefined;
-  const acik = disaridan || acik0 || secim.size > 0 || etkide || tam;
+  const acik = disaridan || acik0 || secim.size > 0 || tam;
   // 4568: bakış (Emirler, Siparişler, İstasyonlar) ve kip (Tablo, Kanban); bu tarayıcıda hatırlanır.
   const [tercih0, setTercih] = useState<SiraTercihi>(() => { try { return tercihCoz(localStorage.getItem(TERCIH_ANAHTARI)); } catch { return tercihCoz(null); } });
   const tercih: SiraTercihi = disaridan ? { bakis, kip } : tercih0;
@@ -156,18 +156,41 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     return () => { window.removeEventListener('keydown', tus); };
   }, [tam, tamSec, menu, siraNo]);
 
-  const uygulaSira = (x: SiraIstegi | null, yazi: string): void => {
+  // Okla ve telefondaki düğmelerle art arda taşıma tek komuttur: komut, bekleyen taşıma sayılmadan kurulur.
+  const tIsler = taban?.m.isler ?? m.isler, tC = taban?.c ?? c;
+  const skTaban = useMemo(() => (tIsler === m.isler && tC === c ? sk : siraliKartlar(kartlar, tIsler, elleSira(tC))), [tIsler, tC, m.isler, c, sk, kartlar]);
+  const odakta = useRef<string | null>(null);
+  const uygulaSira = (x: SiraIstegi | null, ad: string, emirler: readonly string[], kart?: string): void => {
     if (x === null || !tasinabilir) return;
-    setIpucu(yazi);
-    void dene(siraKomutu(x), x.isler);
+    void taslak?.tasi({ komut: siraKomutu(x), ad, emirler, kart });
   };
+  const bekletSira = (x: SiraIstegi | null, ad: string, emirler: readonly string[], anahtar: string): void => {
+    if (!tasinabilir) return;
+    odakta.current = anahtar;
+    const l: Hareket[] = x === null ? [] : [{ komut: siraKomutu(x), ad, emirler, kart: anahtar }];
+    taslak?.beklet(`sira:${anahtar}`, l, okBasili);
+  };
+  // Kart yeni yerine geçince tarayıcı odağı bırakır; ok tuşu aynı kartta sürsün.
+  useLayoutEffect(() => {
+    const k = odakta.current;
+    if (k === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
+    const y = [...(kok.current?.querySelectorAll<HTMLElement>('[data-kanban-kart], tr[data-ps-satir], tr[data-satir]') ?? [])].find((x) => [x.dataset['kanbanKart'], x.dataset['psSatir'], x.dataset['satir']].includes(k));
+    (y?.matches('tr') ? y.querySelector<HTMLElement>('.tc-pyq-ps-tut') : y)?.focus({ preventScroll: true });
+  });
   const kartKonumu = (kart: string): number => P.findIndex((s) => s.k.kok === kart);
   const kartinPlanlilari = (kart: string): string[] => (P.find((s) => s.k.kok === kart)?.emirler ?? []).filter((e) => emirBaslangici(e, m.isler) !== null).map((e) => e.id);
   const emirKonumu = (kart: string, emir: string): number => kartinPlanlilari(kart).indexOf(emir);
-  const kartaTasi = (kart: string, hedef: number): void => { uygulaSira(kartTasi(sk, m.isler, kart, hedef), siraIpucu(sk, kart, hedef)); };
-  const emreTasi = (kart: string, emir: string, hedef: number): void => {
+  const kartAdi = (kart: string): string => { const s = P.find((y) => y.k.kok === kart); return s?.k.siparis?.no ?? s?.emirler[0]?.no ?? kart; };
+  const kartEmirleri = (kart: string): string[] => (P.find((s) => s.k.kok === kart)?.emirler ?? []).map((e) => e.id);
+  // okla: basılan satırın anahtarı (bekletilir); yoksa taşıma hemen yazılır.
+  const kartaTasi = (kart: string, hedef: number, okla?: string): void => {
+    if (okla === undefined) { uygulaSira(kartTasi(sk, m.isler, kart, hedef), kartAdi(kart), kartEmirleri(kart), kart); return; }
+    const yerinde = skTaban !== sk && skTaban.filter((s) => s.planli).findIndex((s) => s.k.kok === kart) === hedef;
+    bekletSira(yerinde ? null : kartTasi(skTaban, tIsler, kart, hedef), kartAdi(kart), kartEmirleri(kart), okla);
+  };
+  const emreTasi = (kart: string, emir: string, hedef: number, okla?: string): void => {
     const no = P.find((s) => s.k.kok === kart)?.emirler.find((e) => e.id === emir)?.no ?? emir;
-    uygulaSira(emirTasi(sk, m.isler, emir, hedef), `${no} siparişinin içinde ${String(hedef + 1)}. sıraya geçer.`);
+    if (okla === undefined) uygulaSira(emirTasi(sk, m.isler, emir, hedef), no, [emir], kart); else bekletSira(emirTasi(skTaban, tIsler, emir, hedef), no, [emir], okla);
   };
   // 4361 b: emir satırı siparişinin içinde bir sıra kayar; siparişin ilk (son) emri yukarı (aşağı) giderse bütün sipariş bir sıra kayar.
   // Süzgeç açıkken adım görünen komşuya göredir: kişi neyin önüne geçtiğini görür, görünmeyenlerin kendi aralarındaki sırası değişmez.
@@ -184,11 +207,11 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const kaydirH = (h: SiraHedefi, adim: -1 | 1): void => {
     if (h.sira === null) return;
     const e = emirKomsusu(h, adim);
-    if (h.emir !== null && e !== null) { emreTasi(h.kart, h.emir, e); return; }
+    if (h.emir !== null && e !== null) { emreTasi(h.kart, h.emir, e, h.anahtar); return; }
     const k = kartKomsusu(h, adim);
     // Uçtaki kartta ok, yerini elle sıra olarak kesinleştirir; süzgeçliyken görünen uç gerçek uç olmayabilir, bir şey yapılmaz.
-    if (k !== null) kartaTasi(h.kart, k);
-    else if (gorunenSatirlar.length === tumSatirSayisi) kartaTasi(h.kart, kartKonumu(h.kart) + adim);
+    if (k !== null) kartaTasi(h.kart, k, h.anahtar);
+    else if (gorunenSatirlar.length === tumSatirSayisi) kartaTasi(h.kart, Math.max(0, Math.min(P.length - 1, kartKonumu(h.kart) + adim)), h.anahtar);
   };
   const kaydir = (s: SiraSatiri, adim: -1 | 1): void => { kaydirH(hedefOf(s), adim); };
   const tuslaH = (ev: KeyboardEvent, h: SiraHedefi): void => {
@@ -268,18 +291,23 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     } finally { yaziyor.current = false; }
     if (yazilan > 0) bildir(`${String(yazilan)} emrin yönü ${YON_YAZISI[yon].toLocaleLowerCase('tr-TR')} oldu${terminsiz > 0 ? `; termini olmayan ${String(terminsiz)} emir ileri kaldı` : ''}. Geri al ile alınır.`);
   };
-  // 4662 D3, 4818: İstasyonlar ile Makine ve kişi bakışında iş elle sıraya konur: saat kilitlenmez, etkisi Uygula'dan önce yazar. Kuyruk plandaki
+  // 4662 D3, 4818: İstasyonlar ile Makine ve kişi bakışında iş elle sıraya konur: saat kilitlenmez, hemen taslağa yazılır. Kuyruk plandaki
   // bütün işlerden kurulur; Kokpit süzgeci bu yüzden engel değildir. Taslak yokken ya da yazamayan kişide kapalı.
   const adimEmri = useMemo(() => new Map(kartlar.flatMap((k) => k.emirler.flatMap((e) => e.adimlar.map((a) => [a.id, { e, adaylar: a.adaylar }] as const)))), [kartlar]);
   const tumEmirler = useMemo(() => m.emirler ?? kartlar.flatMap((k) => k.emirler), [m.emirler, kartlar]);
   const elleSiralar = useMemo(() => istasyonSiralari(c), [c]);
   const kaynakKodu = (id: string): string => m.tezgahlar.find((t) => t.id === id)?.kod ?? id;
-  const istasyonaKoy = (isId: string, yer: BirakmaYeri): void => {
-    const x = istasyonaBirak(m.isler, elleSiralar, isId, yer), e = adimEmri.get(isId)?.e;
+  const isYazisi = (isId: string): string => { const e = adimEmri.get(isId)?.e; return e ? `${e.no} ${String(e.adimlar.findIndex((a) => a.id === isId) + 1)}. adımı` : isId; };
+  const istasyonaKoy = (isId: string, yer: BirakmaYeri, okla = false): void => {
+    const x = istasyonaBirak(okla ? tIsler : m.isler, okla ? istasyonSiralari(tC) : elleSiralar, isId, yer);
+    if (okla) {
+      odakta.current = isId;
+      taslak?.beklet(`is:${isId}`, x === null || x === 'sirada' ? [] : [{ komut: x.komut, ad: isYazisi(isId), yer, kart: isId }], okBasili);
+      return;
+    }
     if (x === null) return;
     if (x === 'sirada') { bildir('İş elle sırada zaten bu yerde; hazır olunca başlar.'); return; }
-    setIpucu(`${e ? `${e.no} ${String(e.adimlar.findIndex((a) => a.id === isId) + 1)}. adımı` : isId}, ${kaynakKodu(yer.tezgah)} sırasında ${String(x.konum + 1)}. olur. Sırası kalır, saati plana göre kayar.`);
-    void dene(x.komut, x.isler);
+    void taslak?.tasi({ komut: x.komut, ad: isYazisi(isId), yer, kart: isId });
   };
   const istasyonTasima: IstasyonTasimasi | null = siraKapali ? null : {
     adaylar: (isId) => adimEmri.get(isId)?.adaylar ?? [],
@@ -293,11 +321,9 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     kaldir: (tezgahlar) => {
       const x = istasyonSirasiniKaldir(m.isler, elleSiralar, tezgahlar);
       if (x === null) return;
-      setIpucu(`${tezgahlar.map(kaynakKodu).join(', ')}: elle sıra kalkar, işler kuralla dizilir.`);
-      void dene(x.komut, x.isler);
+      void taslak?.tasi({ komut: x.komut, ad: `${tezgahlar.map(kaynakKodu).join(', ')} elle sırası` });
     },
   };
-  const gecler = durum.tur === 'etki' && (tercih.bakis === 'istasyon' || tercih.bakis === 'kaynak') ? gecKalanlar(tumEmirler, durum.e.plan) : [];
   // Emir kanbanında Plansız ile Sırada arası: plansız emir ilk boş yere yerleşir, başlamamış emir plandan çıkar. Öteki aşamalar sahadan gelir.
   const asamaya: AsamayaTasima = {
     olmaz: (emir, nereden, nereye) => {
@@ -324,8 +350,8 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const kok = useRef<HTMLElement>(null);
   useParmaklaSurukle(kok);
   const bos = satirlar.length === 0;
-  // Arama ya da süzgeç hiç emir bırakmasa da bölüm durur: nedenini ve temizleme düğmesini, etki beklerken Uygula ve Vazgeç'i gösterir.
-  const gizli = bos && gorunenKartlar === null && !etkide && durum.tur !== 'hata';
+  // Arama ya da süzgeç hiç emir bırakmasa da bölüm durur: nedenini ve temizleme düğmesini, taşımanın şeridini gösterir.
+  const gizli = bos && gorunenKartlar === null && serit === null;
   useKalanBoy(kok, disaridan && !gizli);
   const yayinEmirleri = useContext(YayinIsaretleri);
   const satirHaritasi = useMemo(() => new Map(satirlar.map((x) => [x.anahtar, x])), [satirlar]);
@@ -420,7 +446,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
       csv: (s) => { const a = siradakiAdim(s); return a === null ? '' : kaynakMetni(a); }, hucre: (s) => {
         const a = siradakiAdim(s);
         if (a === null) return null;
-        return <KaynakSecici a={a} cok={s.emirler[0]!.adimlar.length > 1} sec={tasi ? (k) => { kaynakSec(m, s.emirler[0]!, a, k, kaynakTasi); } : null} kilitli={taslak === null || mesgul} />;
+        return <KaynakSecici a={a} cok={s.emirler[0]!.adimlar.length > 1} sec={tasi ? (k) => { kaynakSec(m, s.emirler[0]!, a, k, kaynakTasi); } : null} kilitli={taslak === null || kapali} />;
       } },
     { anahtar: 'siparis', sirala: true, baslik: 'Sipariş', bossaGizle: true, kartta: true, csv: (s) => s.siparis?.no ?? '', hucre: (s) => (s.siparis === null || (s.siparis.no === null && s.siparis.musteri === null) ? null : (
       <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono">{s.siparis.no ?? '—'}</b>{s.siparis.musteri !== null && <small title={s.siparis.musteri}>{s.siparis.musteri}</small>}</span>
@@ -536,12 +562,12 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   }, [satirHaritasi, mesgul, bildir]);
 
   // 4662: tablo kipinde ipucu ve "Elle sırayı kaldır" tablonun kendi araç satırına girer (ayrı başlık satırı kalmaz).
-  const ipucuYazisi = <small>{tercih.bakis === 'kaynak' ? `${istasyonTasima ? (telefon ? 'İşi Taşı menüsüyle taşıyın.' : 'İşi sürükleyin ya da Taşı menüsünü kullanın; boş makineye ve kişiye de bırakılır. Verdiğiniz sıra kalır, saat plana göre kayar.') : 'Kuyruklar plan başlangıcına göre.'}${atamaOkunamadi ? ` ${ATAMA_OKUNAMADI}` : ''}` : tercih.bakis === 'istasyon' ? (istasyonTasima ? `${telefon ? 'İşi Taşı menüsüyle' : 'İşi sürükleyin (klavyede ↑ ↓) ya da Taşı menüsüyle'} taşıyın: verdiğiniz sıra kalır, saat plana göre kayar; başka makineye bırakınca makinesi de kalır. Başlamış, kilitli ve fason iş taşınmaz.` : 'İstasyon kuyrukları plan başlangıcına göre.') : tercih.kip === 'kanban' ? `${tasinabilir ? (telefon ? 'Sırayı Tablo\'da ↑ ↓ ile değiştirin; aşama sahadan gelir.' : `Kartı sürükleyin (klavyede ↑ ↓).${tercih.bakis === 'emir' ? ' Plansız\'dan Sırada\'ya bırakınca plana girer, geri bırakınca plandan çıkar.' : ''} Üretim, fason ve bitiş sahadan gelir.`) : siraNedeni ?? (yazabilir ? 'Aşama sahadan gelir.' : 'Aşama sahadan gelir; sırayı yalnız planı yazabilen kişi değiştirir.')}${tercih.bakis === 'emir' && yazabilir ? ' Karta basınca emir seçilir.' : ''}` : siraNedeni ?? (yazabilir ? (tercih.bakis === 'siparis' ? 'Siparişi tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.' : 'Tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.') : 'Planı yalnız yazabilen kişi değiştirir.')}</small>;
+  const ipucuYazisi = <small>{tercih.bakis === 'kaynak' ? `${istasyonTasima ? (telefon ? 'İşi Taşı menüsüyle taşıyın.' : 'İşi sürükleyin ya da Taşı menüsünü kullanın; boş makineye ve kişiye de bırakılır. Verdiğiniz sıra kalır, saat plana göre kayar.') : 'Kuyruklar plan başlangıcına göre.'}${atamaOkunamadi ? ` ${ATAMA_OKUNAMADI}` : ''}` : tercih.bakis === 'istasyon' ? (istasyonTasima ? `${telefon ? 'İşi Taşı menüsüyle' : 'İşi sürükleyin (klavyede ↑ ↓) ya da Taşı menüsüyle'} taşıyın: verdiğiniz sıra kalır, saat plana göre kayar; başka makineye bırakınca makinesi de kalır. Başlamış, kilitli ve fason iş taşınmaz.` : 'İstasyon kuyrukları plan başlangıcına göre.') : tercih.kip === 'kanban' ? `${tasinabilir ? (telefon ? 'Sırayı Tablo\'da ↑ ↓ ile değiştirin; aşama sahadan gelir.' : `Kartı sürükleyin (klavyede ↑ ↓).${tercih.bakis === 'emir' ? ' Plansız\'dan Sırada\'ya bırakınca plana girer, geri bırakınca plandan çıkar.' : ''} Üretim, fason ve bitiş sahadan gelir.`) : siraNedeni ?? (yazabilir ? 'Aşama sahadan gelir.' : 'Aşama sahadan gelir; sırayı yalnız planı yazabilen kişi değiştirir.')}${tercih.bakis === 'emir' && yazabilir ? ' Karta basınca emir seçilir.' : ''}` : siraNedeni ?? (yazabilir ? `${telefon ? '↑ ↓ ile taşıyın.' : tercih.bakis === 'siparis' ? 'Siparişi tutamakla sürükleyin ya da ↑ ↓.' : 'Tutamakla sürükleyin ya da ↑ ↓.'} Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.` : 'Planı yalnız yazabilen kişi değiştirir.')}</small>;
   const kaldirDugmesi = yazabilir && elle.length > 0 ? (
-          <button type="button" className="tc-pyq-kucuk" disabled={!tasinabilir} onClick={() => { uygulaSira(elleSirayiKaldir(sk, m.isler), 'Elle sıra kalkar; emirler kuralla dizilir.'); }}>Elle sırayı kaldır</button>
+          <button type="button" className="tc-pyq-kucuk" disabled={!tasinabilir} onClick={() => { uygulaSira(elleSirayiKaldir(sk, m.isler), 'Elle sıra', []); }}>Elle sırayı kaldır</button>
   ) : null;
   const siparissizSayisi = tercih.bakis === 'siparis' ? satirlar.filter((x) => x.siparis === null).reduce((t, x) => t + x.emirler.length, 0) : 0;
-  const etkiAcik = etkide || durum.tur === 'hata', secimAcik = secim.size > 0 && yazabilir;
+  const secimAcik = secim.size > 0 && yazabilir;
   if (gizli) return null;
   return (
     <section className="tc-pyq-ps" ref={kok} aria-label="Plan sırası" data-ps-dolu={disaridan ? '' : undefined} data-ps-arac-ust={emirTablosu && disaridan ? '' : undefined} data-ps-tam={tam ? '' : undefined} data-ps-bakis={tercih.bakis} data-ps-kip={tercih.kip}>
@@ -588,10 +614,11 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
           arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi', satirlar: gorunen } }}
           bosMesaj="Sütun süzgeciyle eşleşen emir yok" bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
-          ayrinti={(s) => (emirOf(s) === null ? null : <AdimTablosu e={emirOf(s)!} m={m} zaman={zaman} yazabilir={yazabilir} kilitli={taslak === null || mesgul} tasi={tasi ? kaynakTasi : null} bolAc={bolAc} bolAcik={bolAcik} />)} />
+          ayrinti={(s) => (emirOf(s) === null ? null : <AdimTablosu e={emirOf(s)!} m={m} zaman={zaman} yazabilir={yazabilir} kilitli={taslak === null || kapali} tasi={tasi ? kaynakTasi : null} bolAc={bolAc} bolAcik={bolAcik} />)} />
       </div>}
-      {/* Yeri sabit alt şerit: etki, seçim ya da yol tarifi. Üstteki liste ve tahta bu şerit değişince kaymaz. */}
-      <div className="tc-pyq-ps-serit" data-ps-serit={etkiAcik ? 'etki' : secimAcik ? 'secim' : 'bilgi'}>
+      {/* Yeri sabit alt şerit: taşımanın sonucu, seçim ya da yol tarifi. Üstteki liste ve tahta bu şerit değişince kaymaz. */}
+      {serit}
+      {(serit === null || secimAcik) && <div className="tc-pyq-ps-serit" data-ps-serit={secimAcik ? 'secim' : 'bilgi'}>
         {secimAcik && (
           <div className="tc-pyq-ps-secim" role="toolbar" aria-label="Seçilenler">
             <b>{secimOzeti(satirlar, secim)}</b>
@@ -626,20 +653,12 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
             <button type="button" className="tc-pyq-kucuk" data-ps-cikar="" disabled={!cikar || seciliCikan.length === 0 || mesgul} title={seciliCikan.length === 0 ? CIKARILAMAZ : CIKAR_NOTU}
               onClick={() => { setMenu(null); cikar?.yap(seciliCikan); secimYaz(new Set()); }}><Simge ad="minus" boyut="k" />Plandan çıkar</button>
             <button type="button" className="tc-pyq-kucuk" data-ps-basa="" disabled={!tasinabilir} title={siraNedeni ?? undefined}
-              onClick={() => { uygulaSira(basaAl(sk, m.isler, new Set(kartSecimi)), `${String(kartSecimi.length)} sipariş sırada başa geçer.`); }}>Sırada başa al</button>
+              onClick={() => { uygulaSira(basaAl(sk, m.isler, new Set(kartSecimi)), kartSecimi.length === 1 ? kartAdi(kartSecimi[0]!) : `${String(kartSecimi.length)} sipariş`, kartSecimi.flatMap(kartEmirleri)); }}>Sırada başa al</button>
             <button type="button" className="tc-pyq-kucuk" onClick={() => { setMenu(null); secimYaz(new Set()); }}>Seçimi bırak</button>
             </div>
           </div>
         )}
-        {etkiAcik && (
-          <div className="tc-pyq-ps-etki" role="status">
-            <p><b>{ipucu}</b>{durum.tur === 'hesap' && <small>Etkisi hesaplanıyor</small>}</p>
-            {durum.tur === 'hata' && <p className="tc-pyq-ayar-hata" role="alert">{durum.ileti}</p>}
-            {gecler.length > 0 && <p className="tc-pyq-ps-gec"><Simge ad="alert" boyut="k" />{`Bu sırayla geç kalır: ${gecler.slice(0, GEC_YAZILAN).map((x) => `${x.no} (${sureYaz(x.saat)})`).join(', ')}${gecler.length > GEC_YAZILAN ? ` ve ${String(gecler.length - GEC_YAZILAN)} emir daha` : ''}`}</p>}
-            {durum.tur === 'etki' && <EtkiBolumu ad="Sıranın etkisi" e={durum.e} uygula={() => { void uygula(durum.e); }} vazgec={() => { void vazgec(); }} />}
-          </div>
-        )}
-        {!etkiAcik && !secimAcik && (
+        {!secimAcik && (
           <>
             {siraNedeni !== null ? <small data-ps-neden="">{siraNedeni}</small> : ipucuYazisi}
             {siparissizSayisi > 0 && (
@@ -651,7 +670,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
             {kaldirDugmesi}
           </>
         )}
-      </div>
+      </div>}
       </div>)}
     </section>
   );

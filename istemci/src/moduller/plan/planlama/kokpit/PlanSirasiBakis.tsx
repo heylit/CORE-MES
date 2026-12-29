@@ -66,11 +66,12 @@ export interface BakisSurukleme {
   disari?: () => void;
 }
 export interface AsamayaTasima { olmaz: (emir: string, nereden: SiraAsamasi, nereye: SiraAsamasi) => string | null; birak: (emir: string, nereye: SiraAsamasi) => void }
-// İstasyonda taşıma: işin tezgâhtaki yeri yazılır, saati kilitlenmez (4818; önce etkisi, sonra taslak, Geri al).
+// İstasyonda taşıma: işin tezgâhtaki yeri yazılır, saati kilitlenmez (4818; hemen taslağa yazılır, Geri al ile döner).
 export interface IstasyonTasimasi {
   // Adımın yapılabileceği makineler ya da kişiler (tezgâh kimliği).
   adaylar: (isId: string) => readonly string[];
-  birak: (isId: string, yer: BirakmaYeri) => void;
+  // okla: ok tuşu; art arda basış tek taşımadır.
+  birak: (isId: string, yer: BirakmaYeri, okla?: boolean) => void;
   // Yer rotaya uyuyor mu (aynı emrin öncülünün önüne bırakılmaz).
   uyar: (isId: string, yer: BirakmaYeri) => boolean;
   // Aynı makinede yer değiştirebilen öndeki (-1) ya da arkadaki (1) iş.
@@ -424,7 +425,7 @@ function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | nu
     const yer = { tezgah: x.tezgah, komsu: k, once: adim < 0 };
     return t.uyar(x.isId, yer) ? yer : null;
   };
-  const kaydir = (x: IstasyonIsi, adim: -1 | 1): void => { const yer = komsuYeri(x, adim); if (yer) t.birak(x.isId, yer); };
+  const kaydir = (x: IstasyonIsi, adim: -1 | 1): void => { const yer = komsuYeri(x, adim); if (yer) t.birak(x.isId, yer, true); };
   const birakmaYeri = (x: IstasyonIsi, y: IstasyonIsi, once: boolean): BirakmaYeri | null => {
     if (x.anahtar === y.anahtar || y.tezgah === null || y.S === null || !t.adaylar(x.isId).includes(y.tezgah)) return null;
     const yer = { tezgah: y.tezgah, komsu: y.isId, once };
@@ -501,7 +502,7 @@ const ElleKaldir = ({ o, s }: { o: BakisOzellikleri; s: Istasyon }) => {
 };
 // Kilitli iş taşınmaz; nedeni ve çözümü taşıma yerinde yazar.
 const kilitNotuVar = (x: IstasyonIsi): boolean => x.kilitli && (x.asama === 'sirada' || x.asama === 'yakin') && x.pay === null;
-const KILIT_NOTU = 'Kilitli; taşımak için Baştan kur\'da "Kilitli işleri de diz"';
+const KILIT_NOTU = 'Sabit; taşımak için özette "Sabitlemeyi çöz"';
 const KilitNotu = () => <small className="tc-pyq-psb-kilit">{KILIT_NOTU}</small>;
 
 const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: IstasyonSuruklemesi | null, kisa: (no: string) => string) => {

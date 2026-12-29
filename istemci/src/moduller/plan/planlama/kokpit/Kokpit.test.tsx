@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
-import { api } from '../../../../ortak/veri/api.ts';
+import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { PLANLAMA_ISLEMI } from '../../planlama-menusu.ts';
 import { ACILIS_OLCEGI, BOS_SECIM, type PlanlamaEkranOzellikleri, type PlanlamaSecimi } from '../gorunumler.ts';
 import { bekleyenListesi, type CalismaKomutu } from '../kayit.ts';
@@ -25,7 +25,7 @@ import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
 import { onayAcIste } from './istek.ts';
 import * as gonder from '../motor/atolye/gonder.ts';
-import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
+import { etkiCumlesi, gecikenler } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import { GORUNUM_ANAHTARI } from './kokpit-gorunum.ts';
 import { bakisSec, digerMenusu } from './kokpit-test-gorunum.ts';
@@ -236,6 +236,24 @@ describe('Kokpit', () => {
     return { post };
   }
 
+  // 5518: taşıma hemen yazılır. komut verilirse cevabı o belirler (bekletme, ret). Yazılan taşımalar komutlar()'dadır.
+  interface Tasi { tur: string; isId: string; tezgah: string; baslangic: number }
+  function tasimaSunucusu(komut: ((k: Tasi) => Promise<unknown>) | null = null) {
+    const l: unknown[] = [], gelen: Tasi[] = [];
+    // Yazılınca görünüm dizilmiş sayılır: hesap istenmez. Yazılmadan önceki görünüm ortak çalışmadır.
+    const dizili = () => { const c = gorunum(); return { ...taslakCevabi(l), calisma: { ...c, plan: { ...c.plan!, dataVer: c.dataVer } } }; };
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/taslagim' ? { ...dizili(), ...(l.length === 0 ? { calisma: null } : {}) } : null) as never));
+    vi.spyOn(api, 'post').mockImplementation((async (yol: string, g: { komut: Tasi }) => {
+      if (yol !== '/plan/taslagim/komut') return dizili();
+      gelen.push(g.komut);
+      const c = await komut?.(g.komut);
+      l.push(satir(g.komut as never, ''));
+      return c ?? dizili();
+    }) as never);
+    return { komutlar: () => gelen, okundu: () => waitFor(() => { expect(vi.mocked(api.get).mock.calls.some((c) => c[0] === '/plan/taslagim')).toBe(true); }) };
+  }
+  const serit = () => document.querySelector<HTMLElement>('[data-tasima]');
+
   // 3317 a (2. adım): satır taslakta uygulandıysa (görünümün bekleyenlerinde yok) listede durmaz; toplu düğme ortak planı sayar, not farkı söyler.
   it('taslakta uygulanan veri değişikliği listeden düşer; not toplu düğmenin ortak plandaki sayısını ve taslaktaki satırı söyler', async () => {
     const b = (id: string, isler: string[]): BekleyenDegisiklik => ({ id, ne: `Değişti ${id}`, ayrinti: '', kim: 'Deneme Kisi', t: 1, isler, geri: [] });
@@ -284,7 +302,7 @@ describe('Kokpit', () => {
     expect(ileri.querySelector('.tc-pyq-rozet')?.textContent).toBe('1');
     await waitFor(() => { expect(ileri.hasAttribute('disabled')).toBe(false); });
     post.mockClear();
-    // Yazma sürerken (meşgul) ikinci Ctrl+Y aynı değişikliği yeniden yazmaz (Test T2).
+    // Yazma sürerken ikinci Ctrl+Y aynı değişikliği yeniden yazmaz (Test T2).
     const asil = post.getMockImplementation()!;
     let birak = (): void => undefined;
     post.mockImplementation(((yol: string, ...r: unknown[]) => (yol === '/plan/taslagim/komut'
@@ -292,7 +310,7 @@ describe('Kokpit', () => {
       : (asil as (...x: unknown[]) => unknown)(yol, ...r))) as never);
     fireEvent.keyDown(document, { key: 'y', ctrlKey: true });
     await waitFor(() => { expect(post.mock.calls[0]?.slice(0, 2)).toEqual(['/plan/taslagim/komut', { taslakSurumu: 11, komut: TASI }]); });
-    await waitFor(() => { expect(ileri.hasAttribute('disabled')).toBe(true); });
+    await waitFor(() => { expect(ileri.isConnected).toBe(false); });
     fireEvent.keyDown(document, { key: 'y', ctrlKey: true });
     expect(post.mock.calls.filter((c) => c[0] === '/plan/taslagim/komut')).toHaveLength(1);
     birak();
@@ -1550,10 +1568,11 @@ describe('Kokpit', () => {
     return () => { (window as { PointerEvent?: unknown }).PointerEvent = eski; };
   };
 
-  it('iş basılıp sürüklenir: imleç kıpırdayınca tutulur, bırakınca taşıma önizlemesi sorulur; kıpırdamadan bırakmak yalnız seçer (3365)', async () => {
+  it('iş basılıp sürüklenir: imleç kıpırdayınca tutulur, bırakınca taşıma yazılır; kıpırdamadan bırakmak yalnız seçer (3365)', async () => {
     const geriKur = imlecOlayiKur();
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
-    ac();
+    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
+    const { komutlar, okundu } = tasimaSunucusu();
+    ac(); await okundu();
     const is = document.querySelector<HTMLElement>('[data-is="3.10"]');
     if (!is) throw new Error('iş yok');
     const satir = is.closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
@@ -1570,9 +1589,8 @@ describe('Kokpit', () => {
     expect(document.querySelector('.tc-pyq-tahta [data-tasinan]')?.getAttribute('data-is')).toBe('3.10');
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
     expect(screen.queryByText(/Bırakın/)).toBeNull();
-    await waitFor(() => { expect(oz).toHaveBeenCalledWith(expect.objectContaining({ isId: '3.10' })); });
+    await waitFor(() => { expect(komutlar().map((k) => [k.tur, k.isId])).toEqual([['tasi', '3.10']]); });
     // Dokunmatikte basmak sürükleme başlatmaz (sayfa kayar).
-    oz.mockClear();
     fireEvent.pointerDown(is, { button: 0, pointerType: 'touch', clientX: 0, clientY: 0 });
     fireEvent.pointerMove(satir, { pointerType: 'touch', clientX: 400, clientY: 0 });
     expect(screen.queryByText(/Bırakın/)).toBeNull();
@@ -1580,26 +1598,36 @@ describe('Kokpit', () => {
     geriKur();
   });
 
-  it('yazma sürerken gelen taşıma reddedilmez, sıraya girer ve "1 taşıma sırada" görünür; art arda ok tuşu tek taşımaya birleşir, hedef iki adım kayar (3365)', async () => {
-    let ilkBitir: (() => void) | null = null;
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation(() => new Promise((r) => {
-      const cevap = { calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] };
-      if (ilkBitir === null) ilkBitir = () => { r(cevap); }; else r(cevap);
-    }));
-    ac({ secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(1); });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(screen.getByText('1 taşıma sırada')).toBeTruthy();
-    expect(oz).toHaveBeenCalledTimes(1);
-    ilkBitir!();
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(2); });
-    expect(screen.queryByText(/taşıma sırada/)).toBeNull();
-    const [ilk, ikinci] = oz.mock.calls.map((c) => c[0]);
+  it('yazma sürerken gelen taşıma reddedilmez, ardından yazılır; art arda ok tuşu tek taşımadır, iş hemen yeni yerinde ve hedef iki adım kayar (3365, 5518)', async () => {
+    let ilkBitir: () => void = () => undefined;
+    const { komutlar, okundu } = tasimaSunucusu((k) => (komutlar().length === 1 && k.isId === '3.10' ? new Promise((t) => { ilkBitir = () => { t(undefined); }; }) : Promise.resolve(undefined)));
+    ac({ secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } }); await okundu();
+    const x = () => document.querySelector<HTMLElement>('.tc-pyq-tahta [data-is="3.10"]')!.style.getPropertyValue('--x');
+    const x0 = x(), bas = (): void => { fireEvent.keyDown(document, { key: 'ArrowRight' }); fireEvent.keyUp(document, { key: 'ArrowRight' }); };
+    bas();
+    expect(x()).not.toBe(x0);
+    expect(komutlar()).toHaveLength(0);
+    await waitFor(() => { expect(komutlar()).toHaveLength(1); }, { timeout: 3000 });
+    bas(); bas();
+    expect(serit()?.textContent).toContain('2 taşıma: Saatler hesaplanıyor');
+    await new Promise((t) => setTimeout(t, 1000));
+    expect(komutlar()).toHaveLength(1);
+    ilkBitir();
+    await waitFor(() => { expect(komutlar()).toHaveLength(2); });
+    const [ilk, ikinci] = komutlar();
     expect(ikinci).toMatchObject({ isId: '3.10', tezgah: ilk!.tezgah });
     expect(ikinci!.baslangic - ilk!.baslangic).toBeCloseTo(1, 5);
-    expect(screen.queryByText(/Önceki taşıma yazılıyor/)).toBeNull();
+  });
+
+  it('ok tuşuyla ilk yerine dönen iş hiçbir şey yazmaz (5518)', async () => {
+    const { komutlar, okundu } = tasimaSunucusu();
+    ac({ secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } }); await okundu();
+    fireEvent.keyDown(document, { key: 'ArrowRight' }); fireEvent.keyUp(document, { key: 'ArrowRight' });
+    expect(serit()).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'ArrowLeft' }); fireEvent.keyUp(document, { key: 'ArrowLeft' });
+    expect(serit()).toBeNull();
+    await new Promise((t) => setTimeout(t, 1000));
+    expect(komutlar()).toEqual([]);
   });
 
   it('4233 D3 (3365 a değişti): kısa iş yalnız yanında yer varsa okunur genişliğe açılır; yer yoksa gerçek eninde kalır; satır tek şerit; fason satırı şeritlenmez', () => {
@@ -1661,6 +1689,7 @@ describe('Kokpit', () => {
     const ops = structuredClone((c.plan as unknown as { ops: Record<string, Op> }).ops);
     const a = ops['3.10']!, b = ops['3.20']!;
     Object.assign(b, { m: a.m, S: a.C + 1, C: a.C + 1 + (b.C - b.S), Su: a.C + 1, lot1: a.C + 1 });
+    const { komutlar } = tasimaSunucusu(() => new Promise(() => undefined));
     // 3808: adım seçili olduğundan küçük kart açıktır; sürükleme başlayınca kapanır (sürükleme panosu yerini alır) ve vazgeçince geri gelmez.
     ac({ calisma: { ...c, plan: { ...c.plan, ops } } as typeof c, secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } });
     gunOlcegi();
@@ -1700,234 +1729,107 @@ describe('Kokpit', () => {
     await waitFor(() => { expect(is(komsu!).style.getPropertyValue('--x')).toBe(x0); });
     expect(is(komsu!).hasAttribute('data-kaydi')).toBe(false);
     expect(is(komsu!).hasAttribute('data-gecikir')).toBe(false);
-    // 3531 b: bırakınca taşıma hemen yazılmaz; önizleme yerinde durur, Vazgeç bırakır, Uygula yazar.
-    const surukle = (): void => {
-      fireEvent.pointerDown(is(tasinanId), { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
-      fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
-      fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 60, clientY: 0 });
-    };
-    surukle();
-    await waitFor(() => { expect(is(komsu!).hasAttribute('data-kaydi')).toBe(true); });
+    // 5518: bırakınca onay sorulmaz; gösterilen yer yazılır, itilen iş de saati gelene kadar gösterilen yerinde durur.
+    fireEvent.pointerDown(is(tasinanId), { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
+    fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 60, clientY: 0 });
+    await waitFor(() => { expect(is(komsu).hasAttribute('data-kaydi')).toBe(true); });
+    const sorulan = oz.mock.calls.length, gosterilen = oz.mock.calls.at(-1)![0];
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    const onayGrubu = screen.getByRole('group', { name: 'Taşımayı onayla' });
-    expect(onayGrubu.textContent).toContain('gecikir');
-    // 3605: onay, tahtanın içinde değil gövdede sabit durur; tahtanın altında boşluk kalır.
-    expect(onayGrubu.parentElement).toBe(document.body);
-    expect(onayGrubu.classList.contains('tc-pyq-alt-panel')).toBe(true);
-    expect(document.querySelector('.tc-pyq-alt-bosluk')).not.toBeNull();
-    expect(onayGrubu.textContent).toMatch(/^\S+ · .+, .+ \(\d.* (erken|geç)\)/);
-    expect(is(komsu!).hasAttribute('data-kaydi')).toBe(true);
-    // Onay beklerken imleç hedefi değiştirmez.
-    const sorulan = oz.mock.calls.length;
-    fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 300, clientY: 0 });
-    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.queryByRole('button', { name: 'Uygula' })).toBeNull();
+    expect(serit()?.textContent).toContain('Saatler hesaplanıyor');
+    expect(is(komsu).style.getPropertyValue('--x')).not.toBe(x0);
+    await waitFor(() => { expect(komutlar()).toEqual([{ tur: 'tasi', isId: tasinanId, tezgah: gosterilen.tezgah, baslangic: gosterilen.baslangic }]); });
     expect(oz.mock.calls.length).toBe(sorulan);
-    fireEvent.click(within(onayGrubu).getByRole('button', { name: 'Vazgeç' }));
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    await waitFor(() => { expect(is(komsu!).style.getPropertyValue('--x')).toBe(x0); });
-    expect(oz.mock.calls.length).toBe(sorulan);
-    // Esc de onay çubuğunu kapatır, yazmaz ve itilen işi yerine döndürür.
-    surukle();
-    fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    expect(screen.getByRole('group', { name: 'Taşımayı onayla' })).toBeTruthy();
-    const escOncesi = oz.mock.calls.length;
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    await waitFor(() => { expect(is(komsu!).style.getPropertyValue('--x')).toBe(x0); });
-    expect(oz.mock.calls.length).toBe(escOncesi);
-    surukle();
-    fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    const once = oz.mock.calls.length;
-    const gosterilen = oz.mock.calls.at(-1)?.[0];
-    // Gösterilen yer işin eski saati değildir; Uygula eski yere yazsaydı aşağıdaki eşitlik tutmazdı.
-    expect(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent).toMatch(/\((\d.*) (erken|geç)\)/);
-    fireEvent.click(within(screen.getByRole('group', { name: 'Taşımayı onayla' })).getByRole('button', { name: 'Uygula' }));
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    // 3664: Uygula, sürüklerken alınan önizlemeyi kullanır; aynı yer sunucuya bir kez daha sorulmaz. Önizleme gösterilen tezgâh ve saattir.
-    await new Promise((r) => setTimeout(r, 100));
-    expect(oz.mock.calls.length).toBe(once);
-    expect(gosterilen).toMatchObject({ isId: tasinanId });
     oz.mockRestore();
     geriKur();
   });
 
-  // Komut isteği bırakılana kadar bekler; bırakılınca bu ve sonraki (tekrar korumalı gönderimin yeniden denemeleri) istekler reddedilir.
-  interface KomutBekletici { reddet: () => void; birakildi: boolean; bekleyenler: (() => void)[] }
-  const bekletici = (): KomutBekletici => {
-    const k: KomutBekletici = { birakildi: false, bekleyenler: [], reddet: () => { k.birakildi = true; k.bekleyenler.forEach((f) => { f(); }); } };
-    return k;
-  };
-  const komutBeklet = (k: KomutBekletici): Promise<never> => new Promise<never>((_, r) => {
-    const red = (): void => { r(new Error('sunucu yazamadı')); };
-    if (k.birakildi) red(); else k.bekleyenler.push(red);
-  });
-
-  it('3664: Uygula işi önizlemedeki yerinde hemen çizer; sunucu yazamazsa eski yerine döner ve bildirir, yer sunucuya bir kez sorulur', async () => {
-    const geriKur = imlecOlayiKur();
-    const { oz, is, x0 } = onayKur();
-    const grup = await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    await waitFor(() => { expect(oz.mock.calls.length).toBeGreaterThan(0); });
-    const once = oz.mock.calls.length;
-    const bekleyen = bekletici();
-    vi.spyOn(api, 'post').mockImplementation(((yol: string) => (yol === '/plan/taslagim/komut' ? komutBeklet(bekleyen) : Promise.resolve(null))) as never);
-    fireEvent.click(within(grup).getByRole('button', { name: 'Uygula' }));
-    // Komut sunucuda sürerken iş yeni yerindedir.
-    await waitFor(() => { expect(is('3.10').style.getPropertyValue('--x')).not.toBe(x0); }, { timeout: 4000 });
-    expect(oz.mock.calls.length).toBe(once);
-    await waitFor(() => { expect(vi.mocked(api.post).mock.calls.some((c) => c[0] === '/plan/taslagim/komut')).toBe(true); }, { timeout: 4000 });
-    bekleyen.reddet();
-    await waitFor(() => { expect(is('3.10').style.getPropertyValue('--x')).toBe(x0); }, { timeout: 4000 });
-    expect(await screen.findByText('Taşıma kaydedilemedi; iş eski yerine döndü.')).toBeTruthy();
-    vi.mocked(api.post).mockRestore();
-    geriKur();
-  });
-
-  it.each([[true], [false]])('3664: bayat plan %s: "Tüm plan yeniden diziliyor" notu yalnız bayatta çıkar, katman kalkana kadar sayfada kalır, sonra silinir', async (bayat) => {
-    const geriKur = imlecOlayiKur();
-    const { is, x0 } = onayKur(bayat);
-    const grup = await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    const b2 = bekletici();
-    const birak = (): void => { b2.reddet(); };
-    vi.spyOn(api, 'post').mockImplementation(((yol: string) => (yol === '/plan/taslagim/komut' ? komutBeklet(b2) : Promise.resolve(null))) as never);
-    fireEvent.click(within(grup).getByRole('button', { name: 'Uygula' }));
-    await waitFor(() => { expect(is('3.10').style.getPropertyValue('--x')).not.toBe(x0); }, { timeout: 4000 });
-    const not = () => screen.queryAllByRole('status').some((e) => e.textContent === TUM_PLAN_NOTU);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(not()).toBe(bayat);
-    await waitFor(() => { expect(vi.mocked(api.post).mock.calls.some((c) => c[0] === '/plan/taslagim/komut')).toBe(true); }, { timeout: 4000 });
-    birak();
-    await waitFor(() => { expect(is('3.10').style.getPropertyValue('--x')).toBe(x0); }, { timeout: 4000 });
-    expect(not()).toBe(false);
-    vi.mocked(api.post).mockRestore();
-    geriKur();
-  });
-
-  it('3664: sunucu yazınca katman kalkar ve iş zıplamaz; yeni yer sunucunun cevabından gelir', async () => {
-    const geriKur = imlecOlayiKur();
-    const { oz, is, ops, x0 } = onayKur(false);
-    const grup = await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    await waitFor(() => { expect(oz.mock.calls.length).toBeGreaterThan(0); });
-    const g = oz.mock.results.at(-1)!.value as Promise<{ isler: { S: number; C: number }[] }>;
-    const yer = (await g).isler[0]!;
-    const taban = ornekCalisma();
-    const op = (taban.plan as unknown as { ops: Record<string, Record<string, unknown>> }).ops['3.10']!;
-    const sunucuCevabi = { taslak: { surum: 11, tabanSurum: 4, satirlar: [satir(TASI, 'ORN taşıma')] }, surum: 4,
-      calisma: { ...gorunum(), plan: { ...taban.plan!, dataVer: taban.dataVer, ops: { ...ops, '3.10': { ...op, S: yer.S, C: yer.C } } } } };
-    vi.spyOn(api, 'get').mockImplementation(() => Promise.resolve(null as never));
-    vi.spyOn(api, 'post').mockImplementation((() => Promise.resolve(sunucuCevabi)) as never);
-    fireEvent.click(within(grup).getByRole('button', { name: 'Uygula' }));
-    await waitFor(() => { expect(is('3.10').style.getPropertyValue('--x')).not.toBe(x0); }, { timeout: 4000 });
-    const yeniX = is('3.10').style.getPropertyValue('--x');
-    // Katman kalkana kadar (taşıma tamamlandığını gösteren bildirim) ve sonrasında iş aynı yerdedir.
-    await screen.findByText(/İş taşındı/);
-    await new Promise((r) => setTimeout(r, 100));
-    expect(is('3.10').style.getPropertyValue('--x')).toBe(yeniX);
-    vi.mocked(api.post).mockRestore();
-    geriKur();
-  });
-
-  // Onay çubuğu testleri: 3.20, 3.10'un ardından aynı tezgâhta; 3.10 sürüklenip bırakılır, çubuk açılır.
-  const onayKur = (bayat: boolean | null = null, cevap: ((g: { baslangic: number }) => Promise<{ gecerli: boolean; ileti: string | null; S: number }>) | null = null) => {
+  // 3.10 sürüklenip bırakılır; önizleme gelmeden de taşıma yazılır.
+  const birakKur = (bayat = false, oncesi: () => void = () => undefined) => {
     const c = ornekCalisma();
-    if (bayat !== null && c.plan) c.plan = { ...c.plan, dataVer: bayat ? c.dataVer - 1 : c.dataVer };
-    type Op = { S: number; C: number; m: string; Su: number; lot1: number };
-    const ops = structuredClone((c.plan as unknown as { ops: Record<string, Op> }).ops);
-    const a = ops['3.10']!, b = ops['3.20']!;
-    Object.assign(b, { m: a.m, S: a.C + 1, C: a.C + 1 + (b.C - b.S), Su: a.C + 1, lot1: a.C + 1 });
-    const sec = vi.fn();
-    const ciz = (o: Record<string, Op>, yaz = true) => (
-      <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici><Yuvali>
-        <Kokpit depo={DEPO} calisma={{ ...c, plan: { ...c.plan, ops: o } } as typeof c} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, ...(yaz ? ['plan.yaz'] : [])])}
-          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={sec} />
-      </Yuvali></BildirimSaglayici></MemoryRouter>
-    );
-    const r = render(ciz(ops));
+    if (c.plan) c.plan = { ...c.plan, dataVer: bayat ? c.dataVer - 1 : c.dataVer };
+    ac({ calisma: c });
     gunOlcegi();
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation(async (g) => {
-      const { gecerli, ileti, S } = await (cevap?.(g) ?? { gecerli: true, ileti: null, S: g.baslangic });
-      return { calismaSurumu: 1, gecerli, ileti, isler: [{ isId: g.isId, tezgah: g.tezgah, S, C: S + 1, eskiTezgah: g.tezgah, eskiS: 0, tur: 'tasinan' as const }] };
-    });
+    vi.spyOn(gonder, 'isTasiOnizle').mockImplementation(() => new Promise(() => undefined));
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
+    const x0 = is('3.10').style.getPropertyValue('--x'), alan = is('3.10').closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
+    oncesi();
+    const surukle = (id: string, x: number): void => {
+      fireEvent.pointerDown(is(id), { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
+      fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: x, clientY: 0 });
+      fireEvent.pointerUp(document, { pointerType: 'mouse' });
+    };
+    return { is, x0, surukle };
+  };
+
+  it('5518: bırakılan iş hemen yeni yerinde, saati "…" yazar; sunucu reddederse eski yerine döner, nedeni ve ardından düşen taşıma şeritte kalır', async () => {
+    const geriKur = imlecOlayiKur();
+    let reddet: () => void = () => undefined;
+    const { komutlar, okundu } = tasimaSunucusu(() => new Promise((_, r) => { reddet = () => { r(new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Makine uygun değil.' })); }; }));
+    const { is, x0, surukle } = birakKur(); await okundu();
+    surukle('3.10', 60);
+    const x1 = is('3.10').style.getPropertyValue('--x');
+    expect(x1).not.toBe(x0);
+    expect(is('3.10').getAttribute('title') ?? is('3.10').getAttribute('aria-label')).toContain('…');
+    // Yazma sürerken ikinci taşıma beklemez.
+    surukle('3.10', 600);
+    expect(is('3.10').style.getPropertyValue('--x')).not.toBe(x1);
+    expect(serit()?.textContent).toContain('2 taşıma: Saatler hesaplanıyor');
+    await waitFor(() => { expect(komutlar()).toHaveLength(1); });
+    reddet();
+    await waitFor(() => { expect(serit()?.dataset['tasima']).toBe('red'); });
+    expect(serit()?.textContent).toMatch(/eski yerine döndü\. Makine uygun değil\. Ardından yaptığınız 1 değişiklik de yazılmadı\./);
+    expect(is('3.10').style.getPropertyValue('--x')).toBe(x0);
+    expect(komutlar()).toHaveLength(1);
+    geriKur();
+  });
+
+  it.each([[true], [false]])('3664: bayat plan %s: "Tüm plan yeniden diziliyor" notu yalnız bayatta çıkar, taşıma sürdükçe kalır', async (bayat) => {
+    const geriKur = imlecOlayiKur();
+    let bitir: () => void = () => undefined;
+    const { komutlar, okundu } = tasimaSunucusu(() => new Promise((t) => { bitir = () => { t(undefined); }; }));
+    const { surukle } = birakKur(bayat); await okundu();
+    // Taslak okunana kadar ve okununca aynı görünümdür: bayatlık ortak çalışmadan gelir.
+    surukle('3.10', 60);
+    const not = () => screen.queryAllByRole('status').some((e) => e.textContent === TUM_PLAN_NOTU);
+    await waitFor(() => { expect(komutlar()).toHaveLength(1); });
+    expect(not()).toBe(bayat);
+    bitir();
+    await waitFor(() => { expect(serit()?.dataset['tasima']).toBe('sonuc'); });
+    expect(not()).toBe(false);
+    geriKur();
+  });
+
+  it('5518: saati hesaplanınca şerit yeni yeri ve saati yazar; Geri al taşımayı geri alır, sonraki taşıma sonucu siler', async () => {
+    const geriKur = imlecOlayiKur();
+    const { okundu } = tasimaSunucusu();
+    const { surukle } = birakKur(); await okundu();
+    surukle('3.10', 60);
+    await waitFor(() => { expect(serit()?.dataset['tasima']).toBe('sonuc'); });
+    expect(serit()?.textContent).toMatch(/OP 10: .+, .*\d\d:\d\d\./);
+    expect(document.querySelector('.tc-pyq-tahta [data-is="3.10"]')?.hasAttribute('data-tasindi')).toBe(true);
+    fireEvent.click(within(serit()!).getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(vi.mocked(api.post).mock.calls.some((c) => c[0] === '/plan/taslagim/geri-al')).toBe(true); });
+    expect(serit()).toBeNull();
+    geriKur();
+  });
+
+  it('5518: önizlemesi geçersiz gelen yere bırakmak yazmaz, nedeni bildirilir', async () => {
+    const geriKur = imlecOlayiKur();
+    const { komutlar, okundu } = tasimaSunucusu();
+    const { is, x0 } = birakKur(); await okundu();
+    vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
     const alan = is('3.10').closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
-    // Taşınmadan önceki yer: sürükleme başlayınca iş hayalet yerinde de çizilebilir, geri dönüş bu yere bakılır.
-    const x0 = is('3.10').style.getPropertyValue('--x');
     fireEvent.pointerDown(is('3.10'), { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
     fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
     fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 60, clientY: 0 });
+    await waitFor(() => { expect(document.body.textContent).toContain('Örnek: yer dolu'); });
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    return { r, ciz, ops, oz, is, sec, x0 };
-  };
-
-  it('5519 K12: onay, önizleme gelene kadar bırakılan saati, gelince sunucunun oturttuğu saati yazar; geçersiz yerde bırakılan saat kalır', async () => {
-    const dk = (): number => { const [, h, d] = /(\d\d):(\d\d)/.exec(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent)!; return Number(h) * 60 + Number(d); };
-    for (const gecerli of [true, false]) {
-      const geriKur = imlecOlayiKur();
-      let birak: () => void = () => undefined;
-      const kapi = new Promise<void>((t) => { birak = t; });
-      const { oz } = onayKur(null, async (g) => { await kapi; return { gecerli, ileti: gecerli ? null : 'Bu yere olmaz.', S: g.baslangic + 1.5 }; });
-      await screen.findByRole('group', { name: 'Taşımayı onayla' });
-      await waitFor(() => { expect(oz.mock.calls.length).toBeGreaterThan(0); });
-      const once = dk();
-      birak();
-      const uygula = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Uygula' });
-      if (gecerli) await waitFor(() => { expect(dk()).toBe((once + 90) % 1440); });
-      else { await waitFor(() => { expect(uygula().disabled).toBe(true); }); expect(dk()).toBe(once); }
-      geriKur(); cleanup();
-    }
-  });
-
-  it('onay açıkken başka işe çift tıklamak bekleyen taşımayı değiştirmez; Uygula ilk işi sorar (3531-1)', async () => {
-    const geriKur = imlecOlayiKur();
-    const { oz, is } = onayKur();
-    const grup = await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    await waitFor(() => { expect(oz.mock.calls.length).toBeGreaterThan(0); });
-    const metin = grup.textContent;
-    const gosterilen = oz.mock.calls.at(-1)?.[0];
-    fireEvent.doubleClick(is('3.20'));
-    expect(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent).toBe(metin);
-    expect(is('3.20').hasAttribute('data-tasinan')).toBe(false);
-    const n = oz.mock.calls.length;
-    // Uygula'nın yazması bu testin içinde biter; yoksa gecikmeli komut sonraki testin post casusuna düşer (rastgele sıra).
-    const post = vi.spyOn(api, 'post').mockImplementation((() => Promise.resolve(null)) as never);
-    fireEvent.click(within(screen.getByRole('group', { name: 'Taşımayı onayla' })).getByRole('button', { name: 'Uygula' }));
-    await new Promise((r) => setTimeout(r, 100));
-    expect(oz.mock.calls.length).toBe(n);
-    expect(gosterilen).toMatchObject({ isId: '3.10' });
-    await waitFor(() => { expect(post.mock.calls.some((c) => c[0] === '/plan/taslagim/komut' && (c[1] as { komut: { isId: string } }).komut.isId === '3.10')).toBe(true); }, { timeout: 4000 });
-    geriKur();
-  });
-
-  it('onay açıkken iş plandan düşerse taşıma bırakılır, uyarı çıkar, tahta açılır; iş geri gelince çubuk açılmaz (3531-1)', async () => {
-    const geriKur = imlecOlayiKur();
-    const { r, ciz, ops, is, sec } = onayKur();
-    await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    const dusuk = structuredClone(ops);
-    delete (dusuk as Record<string, unknown>)['3.10'];
-    r.rerender(ciz(dusuk));
-    expect(await screen.findByText('İş planda yok; taşıma iptal edildi')).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    expect(document.querySelector('.tc-pyq-tahta')?.hasAttribute('data-tasima')).toBe(false);
-    sec.mockClear();
-    fireEvent.click(is('3.20'));
-    expect(sec).toHaveBeenCalledWith({ siparis: '3', adim: '3.20' });
-    r.rerender(ciz(ops));
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    geriKur();
-  });
-
-  it('onay açıkken taşıma yetkisi kalkarsa taşıma bırakılır, uyarı çıkar, Uygula yazmaz (3531-1)', async () => {
-    const geriKur = imlecOlayiKur();
-    const { r, ciz, ops, oz } = onayKur();
-    await screen.findByRole('group', { name: 'Taşımayı onayla' });
-    const n = oz.mock.calls.length;
-    r.rerender(ciz(ops, false));
-    expect(await screen.findByText('Taşıma şu an yapılamıyor; iptal edildi')).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    expect(document.querySelector('.tc-pyq-tahta')?.hasAttribute('data-tasima')).toBe(false);
-    r.rerender(ciz(ops));
-    expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-    await new Promise((res) => setTimeout(res, 250));
-    expect(oz.mock.calls.length).toBe(n);
+    await new Promise((t) => setTimeout(t, 100));
+    expect(komutlar()).toEqual([]);
+    expect(is('3.10').style.getPropertyValue('--x')).toBe(x0);
     geriKur();
   });
 
@@ -1949,9 +1851,6 @@ describe('Kokpit', () => {
     expect(etkiCumlesi({ kayan: { a: 1, b: 2, c: -1 }, geciken: g }, zaman, 8)).toBe(' · 2 iş arkaya kayar · 1 iş öne çekilir · ORN-1 termini 12:00, gecikir');
     const uc = { isler: new Set(['a']), emirler: [{ no: 'ORN-1', termin: 12 }, { no: 'ORN-2', termin: 30 }, { no: 'ORN-3', termin: 40 }] };
     expect(etkiCumlesi({ kayan: {}, geciken: uc }, zaman, 8)).toBe(' · ORN-1 termini 12:00, gecikir; ORN-2 termini Cmt 06:00, gecikir; +1 emir daha gecikir');
-    expect(onayCumlesi('S1', 'T-01', 'Sal 06:00', -2)).toBe('S1 · T-01, Sal 06:00 (2 sa erken)');
-    expect(onayCumlesi('S1', 'F-01', 'Sal 09:15', 1.25)).toBe('S1 · F-01, Sal 09:15 (1 sa 15 dk geç)');
-    expect(onayCumlesi('S1', 'T-01', 'Sal 06:00', 0)).toBe('S1 · T-01, Sal 06:00 (aynı saat)');
     expect(etkiCumlesi({ kayan: {}, geciken: { isler: new Set(), emirler: [] } }, zaman, 8)).toBe('');
     expect(etkiCumlesi(null, zaman, 8)).toBe('');
   });
@@ -1978,26 +1877,26 @@ describe('Kokpit', () => {
   });
 
   it('Ctrl ya da Shift ile tıklanan işler birlikte seçilir; ok tuşu hepsini aynı süre kaydırır, geç başlayan önce gider; düz tıklama kümeyi bırakır (3365)', async () => {
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
-    acSecimli();
+    vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
+    const { komutlar, okundu } = tasimaSunucusu();
+    acSecimli(); await okundu();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     fireEvent.click(is('3.10'));
     expect(is('3.10').getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(is('2.40'), { ctrlKey: true });
     expect(['3.10', '2.40'].every((id) => is(id).hasAttribute('data-coklu'))).toBe(true);
     expect(screen.getByText('2 iş seçili · birlikte kayar')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(2); });
-    const c = oz.mock.calls.map((x) => x[0]);
+    fireEvent.keyDown(document, { key: 'ArrowRight' }); fireEvent.keyUp(document, { key: 'ArrowRight' });
+    await waitFor(() => { expect(komutlar()).toHaveLength(2); }, { timeout: 3000 });
+    const c = komutlar();
     expect(c.map((x) => x.isId)).toEqual(['2.40', '3.10']);
     // Başlamamış işler yarım saat kayar (çeyrek saate oturur), tezgâhları değişmez.
     expect(c[0]).toMatchObject({ tezgah: '5' });
     expect(c[1]).toMatchObject({ tezgah: '1' });
     // ↑ ↓ çoklu seçimde tezgâh değiştirmez.
-    oz.mockClear();
     fireEvent.keyDown(document, { key: 'ArrowDown' });
     expect(await screen.findByText('Çoklu seçimde tezgâh değişmez; tek iş seçin.')).toBeTruthy();
-    expect(oz).not.toHaveBeenCalled();
+    expect(komutlar()).toHaveLength(2);
     // Shift ile tıklamak kümeden çıkarır; tek iş kalınca küme yazısı kalkar.
     fireEvent.click(is('2.40'), { shiftKey: true });
     expect(is('2.40').hasAttribute('data-coklu')).toBe(false);
@@ -2011,8 +1910,9 @@ describe('Kokpit', () => {
 
   it('çoklu seçimin bir işi sürüklenip bırakılınca hepsi aynı süre kayar (3365)', async () => {
     const geriKur = imlecOlayiKur();
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
-    acSecimli();
+    vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
+    const { komutlar, okundu } = tasimaSunucusu();
+    acSecimli(); await okundu();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     fireEvent.click(is('3.10'));
     fireEvent.click(is('2.40'), { ctrlKey: true });
@@ -2022,8 +1922,8 @@ describe('Kokpit', () => {
     fireEvent.pointerMove(satir, { pointerType: 'mouse', clientX: 400, clientY: 0 });
     expect(screen.getByText(/seçili 2 iş aynı süre kayar/)).toBeTruthy();
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(2); });
-    const c = Object.fromEntries(oz.mock.calls.map((x) => [x[0].isId, x[0]]));
+    await waitFor(() => { expect(komutlar()).toHaveLength(2); }, { timeout: 3000 });
+    const c = Object.fromEntries(komutlar().map((x) => [x.isId, x]));
     const S = (id: string) => (ornekCalisma().plan as unknown as { ops: Record<string, { S: number }> }).ops[id]!.S;
     const d1 = c['3.10']!.baslangic - S('3.10'), d2 = c['2.40']!.baslangic - S('2.40');
     expect(Math.abs(d1)).toBeGreaterThan(0.25);
@@ -2035,46 +1935,43 @@ describe('Kokpit', () => {
   // Test T3, T4, T6: kümede süren iş kaymaz; Shift+ok dört saat kaydırır; küme dışı iş bırakılınca yalnız o taşınır.
   it('kümede süren iş atlanır, Shift+ok kümeyi dört saat kaydırır; küme dışı iş sürüklenince yalnız o taşınır (3365)', async () => {
     const geriKur = imlecOlayiKur();
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
-    acSecimli();
+    vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
+    const { komutlar, okundu } = tasimaSunucusu();
+    acSecimli(); await okundu();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     const S = (id: string) => (ornekCalisma().plan as unknown as { ops: Record<string, { S: number }> }).ops[id]!.S;
     fireEvent.click(is('3.10'));
     fireEvent.click(is('2.20'), { ctrlKey: true });
     fireEvent.click(is('2.40'), { ctrlKey: true });
     expect(screen.getByText('3 iş seçili · birlikte kayar')).toBeTruthy();
-    fireEvent.keyDown(document, { key: 'ArrowRight', shiftKey: true });
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(2); });
+    fireEvent.keyDown(document, { key: 'ArrowRight', shiftKey: true }); fireEvent.keyUp(document, { key: 'ArrowRight' });
+    await waitFor(() => { expect(komutlar()).toHaveLength(2); }, { timeout: 3000 });
     expect(await screen.findByText('1 iş kaymadı (süren, biten ya da fason); ötekiler kaydı. Süren işi tek başına taşıyın.')).toBeTruthy();
-    const c = Object.fromEntries(oz.mock.calls.map((x) => [x[0].isId, x[0]]));
+    const c = Object.fromEntries(komutlar().map((x) => [x.isId, x]));
     expect(Object.keys(c).sort()).toEqual(['2.40', '3.10']);
     for (const id of ['2.40', '3.10']) expect(Math.abs(c[id]!.baslangic - S(id) - 4)).toBeLessThanOrEqual(0.25);
     // Küme dışındaki iş sürüklenip bırakılınca yalnız o taşınır; küme kaymaz.
-    await new Promise((r) => setTimeout(r, 0));
-    oz.mockClear();
     const alan = is('3.20').closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
     fireEvent.pointerDown(is('3.20'), { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
     fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
     fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 400, clientY: 0 });
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
-    await waitFor(() => { expect(oz).toHaveBeenCalled(); });
+    await waitFor(() => { expect(komutlar()).toHaveLength(3); });
     await new Promise((r) => setTimeout(r, 250));
-    expect(oz.mock.calls.map((x) => x[0].isId)).toEqual(['3.20']);
+    expect(komutlar().slice(2).map((x) => x.isId)).toEqual(['3.20']);
     geriKur();
   });
 
-  // Çoklu kaydırmada "taslağa yazıldı" bildirimi iş başına değil, küme için tek satırdır (ayrı ayrı çıksa tahtayı örter).
-  it('çoklu kaydırma bittiğinde tek bildirim çıkar (3365)', async () => {
-    taslakSunucusu([]);
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: true, ileti: null, isler: [] });
-    acSecimli();
+  it('çoklu kaydırmanın sonucu tek satırdır (3365)', async () => {
+    const { komutlar, okundu } = tasimaSunucusu();
+    acSecimli(); await okundu();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     fireEvent.click(is('3.10'));
     fireEvent.click(is('2.40'), { ctrlKey: true });
-    fireEvent.keyDown(document, { key: 'ArrowRight' });
-    expect(await screen.findByText('2 iş birlikte taşındı; Geri al her birini ayrı alır.', undefined, { timeout: 4000 })).toBeTruthy();
-    expect(oz).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText('İş taşındı; Geri al ile alınır.')).toBeNull();
+    fireEvent.keyDown(document, { key: 'ArrowRight' }); fireEvent.keyUp(document, { key: 'ArrowRight' });
+    await waitFor(() => { expect(serit()?.textContent).toContain('2 taşıma yerleşti.'); }, { timeout: 3000 });
+    expect(komutlar()).toHaveLength(2);
+    expect(document.querySelectorAll('[data-tasima]')).toHaveLength(1);
   });
 
   // Test T5: sığdır kümenin bütününü kapsar, yalnız seçili işi değil.
@@ -2922,12 +2819,17 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     expect(screen.getByRole('region', { name: 'Siparişler' })).toBeTruthy();
   });
 
-  it('ağaçta taşıma: alt satırdaki çubuk kendi satırında bırakılınca aynı tezgâhla önizlenir; başka emrin satırına bırakılınca sorulmaz', async () => {
+  it('ağaçta taşıma: alt satırdaki çubuk kendi satırında bırakılınca aynı tezgâhla taşınır; başka emrin satırına bırakılınca taşınmaz', async () => {
     const eski = (window as { PointerEvent?: unknown }).PointerEvent;
     class Imlec extends MouseEvent { pointerType: string; constructor(t: string, i: PointerEventInit = {}) { super(t, i); this.pointerType = i.pointerType ?? 'mouse'; } }
     (window as { PointerEvent?: unknown }).PointerEvent = Imlec;
-    const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue({ calismaSurumu: 1, gecerli: false, ileti: 'Örnek: yer dolu', isler: [] });
+    vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
+    const cevap = { taslak: null, calisma: ornekCalisma(), surum: 4 };
+    const get = vi.spyOn(api, 'get').mockImplementation(((yol: string) => Promise.resolve(yol === '/plan/taslagim' ? cevap : null)) as never);
+    const post = vi.spyOn(api, 'post').mockResolvedValue(cevap as never);
+    const komutlar = () => post.mock.calls.filter((c) => c[0] === '/plan/taslagim/komut').map((c) => (c[1] as { komut: unknown }).komut);
     acListe();
+    await waitFor(() => { expect(get).toHaveBeenCalledWith('/plan/taslagim'); });
     const bolum = screen.getByRole('region', { name: 'Emirler' });
     const ac = [...bolum.querySelectorAll<HTMLButtonElement>('button[data-agac]')].find((b) => b.closest('[data-satir]')!.querySelectorAll('[data-is]').length > 0)!;
     const id = ac.getAttribute('data-agac')!;
@@ -2947,14 +2849,14 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     const baska = [...bolum.querySelectorAll<HTMLElement>('[data-satir]')].find((r) => r.dataset.satir !== id && !r.dataset.satir!.startsWith(`${id}>`) && !r.hasAttribute('data-agac-adim'))!;
     surukle(baska.querySelector<HTMLElement>('.tc-pyq-alan')!);
     await new Promise((r) => setTimeout(r, 50));
-    expect(oz).not.toHaveBeenCalled();
+    expect(komutlar()).toEqual([]);
     // Hayalet emir satırına değil, adımın kendi alt satırına çizilir.
     surukle(adimSatiri.querySelector<HTMLElement>('.tc-pyq-alan')!, () => {
       expect(adimSatiri.querySelector('.tc-pyq-hayalet')).not.toBeNull();
       expect(bolum.querySelector(`[data-satir="${id}"] .tc-pyq-hayalet`)).toBeNull();
     });
-    await waitFor(() => { expect(oz).toHaveBeenCalledTimes(1); });
-    expect(oz.mock.calls[0]![0]).toMatchObject({ isId, tezgah });
+    await waitFor(() => { expect(komutlar()).toHaveLength(1); });
+    expect(komutlar()[0]).toMatchObject({ isId, tezgah });
     (window as { PointerEvent?: unknown }).PointerEvent = eski;
   });
 });

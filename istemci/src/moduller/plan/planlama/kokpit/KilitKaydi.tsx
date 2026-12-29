@@ -3,8 +3,8 @@ import type { KokpitModeli } from './kurallar.ts';
 
 // 3793-2 (madde 7, a): tahtada bırakılıp kilitlenen adım yerinde kalan işle (sahada süren, kilitli, başlamış ya da donuk) üst üste gelince Kokpit
 // onu o işin arkasına koyar (elle taşıma 3414-3, motor 3538 b). Bu sessiz kalmasın: neyle çakıştığı ve yeni saati söylenir. Karar planlamacınındır:
-// Tamam (böyle kalsın), Kilidi kaldır (yalnız bu emrin elle kilitleri kalkar, yeniden dizilir) ya da Geri al (taşımadan önceki hâl).
-export interface KilitKaydi { isId: string; engel: string; S: number; neden: 'sahada süren' | 'kilitli' | 'yerinde kalan' }
+// Tamam (böyle kalsın), Sabitlemeyi çöz (yalnız bu emrin sabitlemeleri kalkar, yeniden dizilir) ya da Geri al (taşımadan önceki hâl).
+export interface KilitKaydi { isId: string; engel: string; S: number; neden: 'sahada süren' | 'sabit' | 'yerinde kalan' }
 const E = 1 / 60;
 export function kilitKaydi(m: Pick<KokpitModeli, 'isler'>, isId: string, istenen: number): KilitKaydi | null {
   const r = m.isler[isId];
@@ -14,13 +14,7 @@ export function kilitKaydi(m: Pick<KokpitModeli, 'isler'>, isId: string, istenen
     .filter((o) => o.id !== isId && o.m === r.m && (o.basladi || o.kilitli) && Number.isFinite(o.S) && Number.isFinite(o.C) && o.S < istenen + sure - E && o.C > istenen + E && o.C <= r.S + E)
     .sort((a, b) => b.C - a.C)[0];
   if (!e) return null;
-  return { isId, engel: e.id, S: r.S, neden: e.basladi && !e.bitti ? 'sahada süren' : e.kilitli ? 'kilitli' : 'yerinde kalan' };
-}
-// Satır yalnız taşıma taslağın son değişikliğiyken gösterilir: sonraki bir değişiklik (başka taşıma, geri alma) ya da süren bir iş
-// (tur, meşgul) yer bilgisini eskitir.
-export interface SonTasima { isId: string; istenen: number; onceki: number }
-export function gorunenKilitKaydi(m: Pick<KokpitModeli, 'isler'>, son: SonTasima | null, adimSayisi: number, mesgul: boolean): KilitKaydi | null {
-  return son !== null && adimSayisi === son.onceki + 1 && !mesgul ? kilitKaydi(m, son.isId, son.istenen) : null;
+  return { isId, engel: e.id, S: r.S, neden: e.basladi && !e.bitti ? 'sahada süren' : e.kilitli ? 'sabit' : 'yerinde kalan' };
 }
 export function isAdi(m: Pick<KokpitModeli, 'isler' | 'emirler'>, id: string): string {
   const i = m.isler[id];
@@ -36,10 +30,10 @@ export function KilitKaydiSatiri({ k, m, zaman, tamam, kilidiKaldir, geriAl }: {
   const tezgah = m.tezgahlar.find((t) => t.id === m.isler[k.isId]?.m)?.kod ?? m.isler[k.isId]?.m ?? '';
   const ad = isAdi(m, k.isId), engel = isAdi(m, k.engel);
   return (
-    <div className="tc-pyq-ipucu tc-pyq-tasima-onayi tc-pyq-guncelleme" role="status">
-      <span><Simge ad="lock" boyut="k" />{`${ad} bırakılan saatte ${tezgah} üzerinde ${k.neden} ${engel} ile üst üste geliyordu; onun bitişine, ${zaman(k.S)} saatine alındı ve orada kilitli. Canlıya almada aynı saatte kalır.`}</span>
+    <div className="tc-pyq-ps-serit tc-pyq-tasima-seridi" data-ps-serit="tasima" data-ton="uyari" role="status">
+      <p><Simge ad="lock" boyut="k" />{`${ad} bırakılan saatte ${tezgah} üzerinde ${k.neden} ${engel} ile üst üste geliyordu; onun bitişine, ${zaman(k.S)} saatine alındı ve orada sabitlendi. Canlıya almada aynı saatte kalır.`}</p>
       <Dugme tur="birincil" onClick={tamam}>Tamam</Dugme>
-      {kilidiKaldir !== null && <Dugme simge="rotate" onClick={kilidiKaldir} title={`Yalnız ${m.emirler.find((e) => e.id === m.isler[k.isId]?.job)?.no ?? ad} yeniden dizilir ve yalnız onun elle kilitleri kalkar; Geri al ile döner.`}>Kilidi kaldır</Dugme>}
+      {kilidiKaldir !== null && <Dugme simge="rotate" onClick={kilidiKaldir} title={`Yalnız ${m.emirler.find((e) => e.id === m.isler[k.isId]?.job)?.no ?? ad} yeniden dizilir ve yalnız onun sabitlemeleri kalkar; Geri al ile döner.`}>Sabitlemeyi çöz</Dugme>}
       {geriAl !== null && <Dugme simge="back" onClick={geriAl}>Geri al</Dugme>}
     </div>
   );

@@ -11,7 +11,6 @@
 
 /* --- üst çubuk --- */
 .tc-pyq-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
-.tc-pyq-sirada { display: inline-flex; align-items: center; min-height: var(--dokunma); padding: 0 var(--b-2); color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
 .tc-pyq-yakin { width: calc(var(--dokunma) * 2.5); min-height: var(--dokunma); margin: 0 var(--b-1); accent-color: var(--ink); cursor: pointer; }
 .tc-pyq-yakin:disabled { cursor: default; opacity: var(--saydam-45); }
 .tc-pyq-seg, .tc-pyq-suzgec, .tc-pyq-gi { display: inline-flex; gap: var(--pay-ince); padding: var(--pay-ince); border-radius: var(--yari-2); background: var(--panel2); }
@@ -1681,3 +1680,6 @@ button.tc-pyq-agac-bos:focus-visible { outline: var(--cizgi) solid var(--ink); o
   .tc-pyq-ust-sade .tc-pyq-ara { flex-basis: calc(var(--b-6) * 3); min-width: calc(var(--b-6) * 3); }
   .tc-pyq .tc-pyq-ust-sade > .tc-pyq-geri-dugme > span:not(.tc-pyq-rozet) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+
+/* 5518: taşınan iş yeni yerinde bir süre çerçevelidir. */
+[data-tasindi] { outline: var(--cizgi-kalin) solid var(--run); outline-offset: calc(var(--cizgi-kalin) * -1); }
