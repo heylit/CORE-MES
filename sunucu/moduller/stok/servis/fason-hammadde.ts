@@ -12,6 +12,7 @@ import { adimBilgisi } from './adim-plani.ts';
 import type { YariParca } from './dis-akis.ts';
 import { birimi, type ElleStogu, elleHavuzunuOnceKilitle, elleSarfi, elleyiStogaGecir, fasonaElleVerilen, sayimIhtiyaci } from './elle-payi.ts';
 import { basindanAl, dusulecekSatirlar, firmadakiHam, firmayaTasi } from './fason-malzemesi.ts';
+import { sahibininIsineVer } from './musteri-mali.ts';
 import { korumali } from './ortak.ts';
 import { acikRezerveler } from './rezerve.ts';
 
@@ -105,6 +106,8 @@ export async function hammaddeyiGonder(db: Db, olay: FasonHareketiOlayi, g: HamG
     const ret = kotuMalzemeGitmez({ ad: ad(k.p.malzemeId), adet: g.adet, hazir, red: kotu.red.adet, bekleyen: kotu.bekleyen.adet });
     if (ret !== null) throw cakisma(olay.sevkKalemiId === null ? ret : `${g.emirNo} OP ${String(g.opNo)}: ${ret}`, { hazirAdet: hazir });
   }
+  // Depodan firmaya gidiş işe vermedir. Elle verilmiş malın kime verildiği verilirken denetlendi (5459).
+  for (const k of [...kalemler].sort((a, b) => a.p.malzemeId - b.p.malzemeId)) if (k.gereken(hazir) > k.elleden) await sahibininIsineVer(db, k.p.malzemeId, g.uretimEmriId);
   const eksikler: { ad: string; miktar: string }[] = [];
   for (const k of kalemler) {
     const y = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, malzemeId: k.p.malzemeId, kisiId: olay.kisiId };
