@@ -29,7 +29,7 @@
 .tc-grafik-isaret.tc-grafik-ikinci { background: var(--grafik-2); }
 
 /* Akış: adımlar sığdığı kadar yan yana, telefonda alt alta; ok bir sonraki adımın başındadır. */
-.tc-akis { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-akis-dizisi { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .tc-akis-adim { flex: 1 1 calc(var(--pano-kart-enaz) / 2); display: flex; align-items: stretch; gap: var(--b-1); min-width: 0; }
 .tc-akis-ok { display: grid; place-items: center; color: var(--faint); }
 .tc-akis-kutu {

@@ -1,6 +1,6 @@
 /* 2196: kalite istasyonu terminali. Eldivenle kullanılır: her hedef en az var(--dokunma); karar ve yanıt düğmeleri iki-üç katı.
    Ölçü ve renk tasarım değişkenindendir; 360 genişlikte tek sütun. */
-.tc-kt { display: grid; gap: var(--b-3); min-width: 0; container-type: inline-size; }
+.tc-kt-ekran { display: grid; gap: var(--b-3); min-width: 0; container-type: inline-size; }
 .tc-kt-bosluk { flex: 1 1 auto; }
 .tc-kt-baslik-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-kt-alan { display: grid; gap: var(--b-2); min-width: 0; }

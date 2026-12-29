@@ -29,14 +29,14 @@ export default function SahneIzleyici({ sahne, veri, adimlar, ilkSira }: {
         </Suspense>
         <div className="tc-mt-ust-yazi"><b>{`Adım ${String(i + 1)} / ${String(adimlar.length)}`}</b>{adimlar[i] ? ` · ${adimlar[i].baslik}` : ''}</div>
       </div>
-      <p className="tc-mt-not">{hareket && hareket.parcalar.length > 0 ? `${String(hareket.parcalar.length)} parça · ${hareket.yon} yönünden girer` : 'Bu adımda parça hareketi yok.'}</p>
-      <div className="tc-mt-alt">
+      <p className="tc-montaj-not">{hareket && hareket.parcalar.length > 0 ? `${String(hareket.parcalar.length)} parça · ${hareket.yon} yönünden girer` : 'Bu adımda parça hareketi yok.'}</p>
+      <div className="tc-montaj-alt">
         <Dugme simge="chev-left" disabled={i <= 0} onClick={() => { git(i - 1); }}>Önceki</Dugme>
         <Dugme simge={oynuyor ? 'pause' : 'play'} onClick={() => { oynuyorYaz(!oynuyor); }}>{oynuyor ? 'Durdur' : 'Oynat'}</Dugme>
         <Dugme simge="rotate" onClick={() => { yenidenYaz((n) => n + 1); oynuyorYaz(true); }}>Yeniden</Dugme>
         <Dugme simge="chev-right" disabled={i >= adimlar.length - 1} onClick={() => { git(i + 1); }}>Sonraki</Dugme>
       </div>
-      <p className="tc-mt-not tc-mt-ipucu"><Simge ad="cube" boyut="k" />Parmakla sürükle: döndür · iki parmak: yakınlaş</p>
+      <p className="tc-montaj-not tc-mt-ipucu"><Simge ad="cube" boyut="k" />Parmakla sürükle: döndür · iki parmak: yakınlaş</p>
     </div>
   );
 }

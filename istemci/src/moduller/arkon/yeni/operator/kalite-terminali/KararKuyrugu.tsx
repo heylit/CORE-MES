@@ -25,7 +25,7 @@ export function KararKuyrugu({ kuyruk, soyle }: { kuyruk: KaliteKuyrugu; soyle: 
 
   if (kuyruk.yukleniyor) return <p className="tc-ay1-soluk">Kalite kararları yükleniyor…</p>;
   return (
-    <section className="tc-kt" aria-label="Karar kuyruğu">
+    <section className="tc-kt-ekran" aria-label="Karar kuyruğu">
       <div className="tc-kt-serit" role="tablist" aria-label="Karar türü">
         {KUYRUK_TURLERI.map((k) => (
           <button key={k.tur} type="button" role="tab" className="tc-kt-serit-tus" aria-selected={acik === k.tur} disabled={(kuyrukSayisi(kuyruk, k.tur) ?? 0) === 0}

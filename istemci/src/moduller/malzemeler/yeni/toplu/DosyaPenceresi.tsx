@@ -142,7 +142,7 @@ function DosyaSatiri({ x, kart, oneri, kilitli, secenekler, sec, elleYaz, kaldir
         {kilitli ? <span>{kart === null ? 'Kart seçilmedi' : `${kart.kod} ${kart.ad}`}</span> : <AramaliSecim etiket={`${ad} kartı`} secenekler={secenekler} deger={x.kart ?? ''} bos="Kart seç" sec={sec} />}
         {hedef !== null && !duzenleniyor && <small className="mono">{hedefMetni(hedef)}</small>}
         {dosyasiVar && <small className="tc-mt-dosya-neden">{`Kartta zaten bir ${TUR_SOZU[x.tur]} var; dosya farklıysa ikinci belge olur.`}</small>}
-        {x.kart === null && x.neden !== null && <small className="tc-mt-dosya-neden">{x.neden}{oneri && !kilitli && <button type="button" className="tc-mt-bag" onClick={() => { odak.current = '.tc-mt-dosya-kart button'; sec(oneri.kimlik); }}>{`${oneri.kod} kartına bağla`}</button>}</small>}
+        {x.kart === null && x.neden !== null && <small className="tc-mt-dosya-neden">{x.neden}{oneri && !kilitli && <button type="button" className="tc-toplu-ekle-bag" onClick={() => { odak.current = '.tc-mt-dosya-kart button'; sec(oneri.kimlik); }}>{`${oneri.kod} kartına bağla`}</button>}</small>}
         {x.ileti !== null && <small className="tc-mt-dosya-neden" role={x.durum === 'hata' ? 'alert' : undefined}>{x.ileti}</small>}
       </div>
       <span className="tc-mt-dosya-durum">

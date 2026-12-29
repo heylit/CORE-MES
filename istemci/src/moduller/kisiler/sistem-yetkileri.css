@@ -1,5 +1,5 @@
-.tc-sy { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
-.tc-sy-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-sistem-yetkileri { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-sistem-yetkileri-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-sy-arac { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-sy-arac > .tc-alan { min-width: 0; }
 .tc-sy-duzenle { margin-left: auto; }
