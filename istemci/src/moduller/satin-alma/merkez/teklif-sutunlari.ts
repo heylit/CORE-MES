@@ -9,7 +9,8 @@ import { addDays, dayDiff, fmtDate, norm, todayStr } from './util.ts';
 
 // Karşılaştırma tablosunun sütunu bir tekliftir: aynı firmanın iki para birimindeki teklifi iki sütundur, teklifi beklenen firma boş sütundur.
 export interface TeklifSutunu { anahtar: string; firmaId: string; ad: string; /** Başlıkta duran ad: şirket türü düşer, uzun unvan kısalır. */ kisa: string; sira: number; q: Quote | null; f: FirmaSatiri }
-const teklifleri = (r: PurchaseRequest, firmaId: string): Quote[] => (r.quotes ?? []).filter((q) => q.source !== 'siparis' && teklifFirmasi(q) === firmaId);
+/** Firmanın bu talepteki teklifleri, giriliş sırasıyla. */
+export const teklifleri = (r: PurchaseRequest, firmaId: string): Quote[] => (r.quotes ?? []).filter((q) => q.source !== 'siparis' && teklifFirmasi(q) === firmaId);
 export function teklifSutunlari(r: PurchaseRequest, firmalar: readonly FirmaSatiri[]): TeklifSutunu[] {
   return firmalar.flatMap((f): TeklifSutunu[] => {
     const l = teklifleri(r, f.firmaId);

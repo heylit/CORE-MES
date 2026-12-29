@@ -94,7 +94,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     decidedAt: k.kararTarihi,
     approvals: t.onaylar.map((o): Approval => ({
       id: o.id, at: ms(o.zaman), by: kullaniciEkle(o.kisiId, o.kisiAdi), name: o.kisiAdi ?? '', decision: o.sonuc === 'onay' ? 'approved' : 'rejected', note: o.notlar, vekaleten: o.vekaletenAdi ?? null,
-      ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce } } : {}),
+      ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce,
+        ...(o.oneri.kosullar ? { kosullar: Object.fromEntries(o.oneri.kosullar.map((x) => [x.kalemId, { birim: Number(x.birimFiyat), para: x.paraBirimi, masraf: Number(x.masraf), vade: x.vadeGun, avans: Number(x.avansYuzdesi) }])) } : {}) } } : {}),
     })),
     lessons: k.ogrenilenler,
     ...(k.oneriler?.length ? { suggested: Object.fromEntries(k.oneriler.map((o) => [o.kalemId, o.teklifId])) } : {}),
@@ -298,7 +299,8 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
     // Onay ve geçmiş yalnız eklenir: kişi ve zaman sunucunun.
     onaylar: (a?.approvals ?? []).map((o) => ({
       id: o.id, zaman: '', kisiId: null, kisiAdi: null, sonuc: o.decision === 'approved' ? 'onay' : 'ret', dortGozsuz: false, notlar: o.note ?? '',
-      ...(o.oneri ? { oneri: { atama: Object.entries(o.oneri.atama).map(([kalemId, teklifId]) => ({ kalemId, teklifId })), gerekce: o.oneri.gerekce } } : {}),
+      ...(o.oneri ? { oneri: { atama: Object.entries(o.oneri.atama).map(([kalemId, teklifId]) => ({ kalemId, teklifId })), gerekce: o.oneri.gerekce,
+        ...(o.oneri.kosullar ? { kosullar: Object.entries(o.oneri.kosullar).map(([kalemId, k]) => ({ kalemId, birimFiyat: ond(k.birim), paraBirimi: k.para, masraf: ond(k.masraf), vadeGun: k.vade, avansYuzdesi: ond(k.avans) })) } : {}) } } : {}),
     })),
     hareketler: (r.log ?? []).map((h) => ({ id: h.id, zaman: '', kisiId: null, kisiAdi: null, metin: h.t })),
     senaryolar: (r.scenarios ?? []).map((s) => ({
