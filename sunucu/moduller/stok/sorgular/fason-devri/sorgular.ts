@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { FASON_GONDERIMI } from '../uretim/sorgular.ts';
 
 // 5415: fasona gidecek parçanın bırakılması. Satır anahtarı konum, malzeme, statü ve partidir; kalite girmez, çünkü kararı bekleyen parça
 // yerinden oynamamıştır.
@@ -62,6 +63,17 @@ export const devirSatirIslemleri = (db: Db, satirlar: readonly DevirSatiri[]): P
 export const devirSatirBakiyeleri = (db: Db, satirlar: readonly DevirSatiri[]): Promise<{ satir: string; miktar: string }[]> => (satirlar.length === 0 ? Promise.resolve([]) : db.sorgu(
   `SELECT ${SATIR('b.konum_id', 'b.malzeme_id', 'b.statu_id', 'b.parti_id')} AS satir, sum(b.miktar)::text AS miktar FROM stok_bakiye b
     WHERE (b.konum_id, b.malzeme_id) IN (SELECT * FROM unnest($1::int[], $2::int[])) AND b.miktar <> 0 GROUP BY 1`, [satirlar.map((x) => x.konumId), satirlar.map((x) => x.malzemeId)]));
+
+// Fason gidişinin istasyonlardan aldığı parça, satır başına. Taşıma açıklamasındaki gidiş kimliğinden tanınır (fasonGidisLotlari ile aynı bağ).
+// eksi: satırın gidişten sonraki eksisi; sayılmadan gönderilen (4560) parça istasyonda hiç görünmemiştir.
+export interface GidenIstasyonSatiri { konumId: number; istasyonId: number; malzemeId: number; statuId: number | null; partiId: number | null; miktar: string; eksi: string }
+export const gidisinIstasyonSatirlari = (db: Db, g: { uretimEmriId: number; hareketId: number }): Promise<GidenIstasyonSatiri[]> => db.sorgu(
+  `SELECT h.kaynak_konum_id AS "konumId", k.istasyon_id AS "istasyonId", h.malzeme_id AS "malzemeId", h.kaynak_statu_id AS "statuId", h.parti_id::int AS "partiId", sum(h.miktar)::text AS miktar,
+          (SELECT COALESCE(-sum(b.miktar), 0)::text FROM stok_bakiye b WHERE b.konum_id = h.kaynak_konum_id AND b.malzeme_id = h.malzeme_id AND b.miktar < 0
+              AND b.statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND b.parti_id IS NOT DISTINCT FROM h.parti_id) AS eksi
+     FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id AND k.istasyon_id IS NOT NULL
+    WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.aciklama LIKE '${FASON_GONDERIMI}%· gidis ' || $2::text
+    GROUP BY h.kaynak_konum_id, k.istasyon_id, h.malzeme_id, h.kaynak_statu_id, h.parti_id ORDER BY 1, 3, 4, 5`, [g.uretimEmriId, String(g.hareketId)]);
 
 const SON_HAREKET = '(SELECT coalesce(max(h.id), 0) FROM stok_hareketi h)';
 export type FasonDevriYeni = Omit<FasonDevriHam, 'id' | 'no' | 'hareketSirasi' | 'islem' | 'satir' | 'an' | 'zaman'> & { sira: number };

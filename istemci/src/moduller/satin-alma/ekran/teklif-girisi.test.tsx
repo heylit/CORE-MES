@@ -33,6 +33,7 @@ const dugme = (ad: string, kok = pencere()) => within(kok).getByRole('button', {
 const tikla = async (b: HTMLElement) => { await act(async () => { fireEvent.click(b); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); }); };
 const alan = (ad: string | RegExp, kok = pencere()) => within(kok).getByRole('textbox', { name: ad }) as HTMLInputElement;
 const teklifi = (id: string) => S.requests.t1!.quotes.find((q) => q.id === id)!;
+const teklifiSon = () => S.requests.t1!.quotes.at(-1)!;
 const yazildi = () => yaz.mock.calls.length;
 
 describe('kalem formu', () => {
@@ -48,6 +49,16 @@ describe('kalem formu', () => {
     expect(q).toMatchObject({ supplierId: 'f1', currency: 'TRY', prices: { k1: 12.5 }, leadDays: 7, payDays: 30, lineTerms: { k1: { disc: 10 } } });
     expect(S.requests.t1!.status).toBe('eval');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('5497: tutar kutusu vadeli kalemde ödenecek tutarı yazar, peşin değer yanındadır; kur yokken nedeni kurdur', () => {
+    ac(bos(), { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } } });
+    kutuAc('ORN-K1', 'ORN Bir');
+    doldur(pencere(), /^Birim fiyat/, '1000');
+    doldur(pencere(), /^Vade/, '60');
+    expect(pencere().textContent).toMatch(/Bu teklifte tutar2\.000 ₺KDV hariç; peşin değeri 1\.\d{3} ₺/);
+    fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
+    expect(pencere().textContent).toMatch(/Bu teklifte tutar–kur yazınca hesaplanır/);
   });
 
   it('kuru bilinmeyen dövizde kur yazılmadan kaydedilmez; yazılınca kaydedilir', async () => {
@@ -128,12 +139,91 @@ describe('teklif koşulları penceresi', () => {
     ac(bos());
     islem('ORN Bir', 'Teklif gir');
     expect(pencere().textContent).toContain('ORN Bir: yeni teklif');
-    doldur(pencere(), 'ORN-K1', '10');
-    doldur(pencere(), 'ORN-K2', '20');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    doldur(pencere(), 'ORN-K2: birim fiyat', '20');
     doldur(pencere(), 'Genel iskonto %', '5');
     doldur(pencere(), 'Avans %', '30');
     await tikla(dugme('Kaydet'));
     expect(S.requests.t1!.quotes).toMatchObject([{ supplierId: 'f1', prices: { k1: 10, k2: 20 }, discountPct: 5, advancePct: 30 }]);
+  });
+
+  it('5497: satırdaki termin, vade ve teslimat yalnız o kalemindir, boş satır genel koşulu alır', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    doldur(pencere(), 'ORN-K1: termin (gün)', '7');
+    doldur(pencere(), 'ORN-K2: birim fiyat', '20');
+    doldur(pencere(), 'Termin (gün)', '15');
+    doldur(pencere(), 'Vade (gün)', '30');
+    expect(alan('ORN-K2: termin (gün)').placeholder).toBe('genel: 15');
+    expect(pencere().textContent).toContain('80 ₺2/2 kalem · KDV hariç · peşin değeri');
+    await tikla(dugme('Kaydet'));
+    const q = S.requests.t1!.quotes[0]!;
+    expect([q.leadDays, q.payDays, q.lineTerms!.k1!.lead, q.lineTerms!.k2!.lead, q.lineTerms!.k1!.pay]).toEqual([15, 30, 7, null, null]);
+  });
+
+  it('5497: toplam çizilemezken gerçek nedeni yazar: fiyat, hatalı kutu ya da kur', () => {
+    ac(bos(), { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } } });
+    islem('ORN Bir', 'Teklif gir');
+    const durum = () => pencere().querySelector('.tk-kf-toplam')!.textContent;
+    expect(durum()).toBe('–fiyat yazınca hesaplanır');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    expect(durum()).toMatch(/^20 ₺1\/2 kalem/);
+    doldur(pencere(), 'Genel iskonto %', 'yüz');
+    expect(durum()).toBe('–hatalı kutu düzelince hesaplanır');
+    doldur(pencere(), 'Genel iskonto %', '');
+    fireEvent.change(within(pencere()).getByRole('combobox', { name: 'Para birimi' }), { target: { value: 'EUR' } });
+    expect(durum()).toBe('–kur yazınca hesaplanır');
+    doldur(pencere(), 'Teklif günü kuru (1 EUR)', '50');
+    expect(durum()).toMatch(/^1\.000 ₺/);
+  });
+
+  it('5497: genel koşul boşsa ilk satırın koşulu öteki kalemlere geçmez', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    doldur(pencere(), 'ORN-K1: vade (gün)', '60');
+    doldur(pencere(), 'ORN-K2: birim fiyat', '20');
+    await tikla(dugme('Kaydet'));
+    expect(teklifiSon()).toMatchObject({ payDays: 0, leadDays: null, lineTerms: { k1: { pay: 60 }, k2: { pay: null } } });
+  });
+
+  it('5497: imleç ilk fiyatta açılır; Enter alttaki fiyata, son fiyattan Kaydet düğmesine geçer', () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    expect(document.activeElement).toBe(alan('ORN-K1: birim fiyat'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(document.activeElement).toBe(alan('ORN-K2: birim fiyat'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(document.activeElement).toBe(dugme('Kaydet'));
+    expect(yazildi()).toBe(0);
+  });
+
+  it('5497: fiyatsız satıra yazılan koşul sessizce düşmez', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    doldur(pencere(), 'ORN-K2: vade (gün)', '30');
+    await tikla(dugme('Kaydet'));
+    expect(yazildi()).toBe(0);
+    expect(document.activeElement).toBe(alan('ORN-K2: birim fiyat'));
+    expect(within(pencere()).getByText('Birim fiyat yazın.')).toBeTruthy();
+  });
+
+  it('5497: kapalı "Diğer koşullar" tutarı etkileyen değeri yazar; içindeki hatalı kutu bölümü açar', async () => {
+    ac(bos());
+    islem('ORN Bir', 'Teklif gir');
+    const diger = () => pencere().querySelector('details')!;
+    expect([diger().open, diger().querySelector('summary')!.textContent]).toEqual([false, 'Diğer koşullaravans, iskonto, nakliye, masraf, garanti, not']);
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    doldur(pencere(), 'Genel iskonto %', '5');
+    fireEvent.click(within(pencere()).getByRole('checkbox', { name: 'Nakliye fiyata dahil' }));
+    doldur(pencere(), 'Nakliye (TRY)', '40');
+    expect(diger().querySelector('summary')!.textContent).toBe('Diğer koşullarİskonto %5 · Nakliye 40 TRY');
+    doldur(pencere(), 'Avans %', '3x');
+    await tikla(dugme('Kaydet'));
+    expect([yazildi(), diger().open]).toEqual([0, true]);
+    expect(document.activeElement).toBe(alan('Avans %'));
   });
 
   it('fiyatsız teklif kaydedilmez, pencere nedeniyle açık kalır', async () => {
@@ -188,8 +278,8 @@ describe('teklif koşulları penceresi', () => {
   it('4508: istenmeyen kalemin fiyat kutusu yoktur, istenmediği yazar', () => {
     ac(talep({ items: [K1, K2], rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01', items: ['k1'] }] as PurchaseRequest['rfqs'] }));
     islem('ORN Bir', 'Teklif gir');
-    expect(alan('ORN-K1')).toBeTruthy();
-    expect(within(pencere()).queryByRole('textbox', { name: 'ORN-K2' })).toBeNull();
+    expect(alan('ORN-K1: birim fiyat')).toBeTruthy();
+    expect(within(pencere()).queryByRole('textbox', { name: /^ORN-K2/ })).toBeNull();
     expect(within(pencere()).getByText('ORN-K2: bu tedarikçiden istenmedi')).toBeTruthy();
   });
 });

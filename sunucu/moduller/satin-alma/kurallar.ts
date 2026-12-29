@@ -2553,7 +2553,7 @@ export function birimFiyati(kgFiyati: string | null, stokBirimi: string | null, 
 // teslimin fiyatı, o da yoksa bilinmiyor (null). Hepsi stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
 // Finans maliyeti TL değilse bugünün kuruyla çevrilir; kuru yoksa kullanılamaz sayılır. Sıfır maliyet girilmiş fiyattır ("bedava").
 // Son alış siparişin kendi kuruyla TL'dir (ödenen bedel); eski olabileceği için teslim günü yanında döner.
-export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | null; alisGunu?: string }
+export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | 'son-alis' | 'musteri' | null; alisGunu?: string }
 export function gecerliBirimFiyat(
   finans: { birimMaliyet: string; paraBirimi: string } | undefined, kurlar: ReadonlyMap<string, string>, kgBirimFiyati: string | null,
   sonAlis?: { tryBirimFiyat: string | null; gun: string },
@@ -3206,11 +3206,12 @@ export function tedarikAsamasi(s: { talepDurumu: string; miktar: string | null; 
 
 // 3175: emrin malzemesinin satın alma durumu, emrin ihtiyaç tablosu için. Malzeme başına tek satır, en ileri aşama: açık sipariş, yoksa açık
 // talep, yoksa ön talep (plan ihtiyacı bu emri anıyor). Birden çok sipariş varsa en erken termini olan; tarihsiz en sonda. Saf.
-export type EmirSatinAlmaAsamasi = 'on_talep' | 'talep' | 'siparis';
+export type EmirSatinAlmaAsamasi = 'musteriden' | 'on_talep' | 'talep' | 'siparis';
 export interface EmirSatinAlmaDurumu { malzemeNo: number; asama: EmirSatinAlmaAsamasi; no: string | null; talepDurumu: GorunenTalepDurumu | null; termin: string | null }
 export function emirSatinAlmaDurumlari(
   kalemler: readonly { malzemeNo: number | null; talepNo: string; talepDurumu: string; siparisNo: string | null; beklenenTeslim: string | null; miktar: string | null; teslim: string; kapali: boolean }[],
   onTalepMalzemeleri: readonly number[],
+  musteridenBeklenen: readonly number[] = [],
 ): Map<number, EmirSatinAlmaDurumu> {
   const sonuc = new Map<number, EmirSatinAlmaDurumu>();
   const sira = (d: EmirSatinAlmaDurumu): number => (d.asama === 'siparis' ? 2 : d.asama === 'talep' ? 1 : 0);
@@ -3229,7 +3230,9 @@ export function emirSatinAlmaDurumlari(
     const var_ = sonuc.get(k.malzemeNo);
     if (var_ === undefined || once(d, var_)) sonuc.set(k.malzemeNo, d);
   }
-  for (const no of onTalepMalzemeleri) if (!sonuc.has(no)) sonuc.set(no, { malzemeNo: no, asama: 'on_talep', no: null, talepDurumu: null, termin: null });
+  for (const [asama, nolar] of [['on_talep', onTalepMalzemeleri], ['musteriden', musteridenBeklenen]] as const) {
+    for (const no of nolar) if (!sonuc.has(no)) sonuc.set(no, { malzemeNo: no, asama, no: null, talepDurumu: null, termin: null });
+  }
   return sonuc;
 }
 

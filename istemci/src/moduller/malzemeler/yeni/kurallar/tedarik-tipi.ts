@@ -1,6 +1,8 @@
 // Kartın tedarik tipi (`g.tedarik`): malzemenin hangi yollarla geldiği, birden çoğu birlikte seçilebilir (5459). Seçeneklerin tek yeri burasıdır.
 // Önceden tek metin saklanıyordu; eski kart yeniden kaydedilmeden metin olarak kalır ve tek seçim gibi okunur.
-export const MUSTERI_MALZEMESI = 'Müşteri malzemesi';
+import { MUSTERI_MALZEMESI, musteriMalzemesiMi, tedarikSecimi, yalnizMusteriMalzemesiMi } from '#paylasilan/tedarik-tipi.ts';
+
+export { MUSTERI_MALZEMESI, musteriMalzemesiMi, tedarikSecimi, yalnizMusteriMalzemesiMi };
 const DISARIDAN = ['Satın alma', MUSTERI_MALZEMESI] as const;
 const URETILEN = ['Üretim', 'Fason üretim', ...DISARIDAN] as const;
 
@@ -8,11 +10,6 @@ const URETILEN = ['Üretim', 'Fason üretim', ...DISARIDAN] as const;
 export function tedarikTipleri(tur: string | null | undefined): readonly string[] {
   if (tur === 'yarimamul' || tur === 'mamul') return URETILEN;
   return tur === 'hammadde' || tur === 'sarf' ? DISARIDAN : [];
-}
-
-export function tedarikSecimi(deger: unknown): string[] {
-  const l: unknown[] = Array.isArray(deger) ? deger : [deger];
-  return l.filter((x): x is string => typeof x === 'string' && x.trim() !== '');
 }
 
 // Listede olmayan kayıtlı değer de seçenek olarak görünür; görünmezse kişi kaldıramaz.

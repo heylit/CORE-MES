@@ -75,7 +75,7 @@ export function finansBaglari(): Bag[] {
           const digerleri = await malzemeler.malzemeOzetleri(db, maliyetliIdler.filter((a) => !aktifIdler.has(a)));
           const maliyetli = new Set(maliyetliIdler);
           const birimFiyatlar = await malzemeBirimFiyatlari(db, [...aktifIdler].filter((a) => !rotali.has(a) && !maliyetli.has(a)));
-          const fiyatlar = new Map([...birimFiyatlar].flatMap(([id, f]) => (f.tryBirimFiyati === null || f.kaynak === null || f.kaynak === 'finans' ? []
+          const fiyatlar = new Map([...birimFiyatlar].flatMap(([id, f]) => (f.tryBirimFiyati === null || f.kaynak === null || f.kaynak === 'finans' || f.kaynak === 'musteri' ? []
             : [[id, { birimFiyat: f.tryBirimFiyati, kaynak: f.kaynak, alisGunu: f.alisGunu ?? null }] as const])));
           return { aktifler: kartlar.map(kart), kesildi, rotali, fiyatlar, digerleri: new Map([...digerleri].map(([id, k]) => [id, kart(k)])) };
         } : undefined),

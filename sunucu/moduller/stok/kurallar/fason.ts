@@ -13,7 +13,7 @@ export const FASONA_ELLE_KAPALI = "Fasona gidecek parçayı Depo işleri'nden g�
 export const elleHedefEngeli = (tur: KonumTuru): string | null => (tur === 'fason' ? FASONA_ELLE_KAPALI : null);
 export const EMIRSIZ_FASON_KAYNAK = 'Parça zaten firmanın konumunda; çıkacağı depo yerini seçin.';
 export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; kalite kararını bekleyin.';
-export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';
+export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim emirlerinin Kayıtlar sayfasından gönderin.';
 export const EMIRSIZ_FASON_NCR = 'Bu partinin açık uygunsuzluk (NCR) kaydı var; fasona çıkamaz.';
 export const EMIRSIZ_FASON_BAKIYE_YOK = 'fasona çıkamaz';
 // Gönderme penceresinin yerleri: çıkışta reddedilecek yer hiç önerilmez. ayrilmamis: malzemenin başka işe ayrılmamış toplamı.
@@ -71,6 +71,18 @@ export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılama
 // elleOlur: işin parçası hammaddenin işlenmiş hâliyse eksik malzemeyi işe vermek dönüşü açar; ilk adımı fason olan ve dallı işte açmaz.
 export const fasonDonusParcaGitmedi = (elleOlur: boolean): string =>
   `Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmada bu işin parçası yok.${elleOlur ? ' İşin hammaddesi eksik verildiyse Stok Merkezi\'nde "Üretime sarf" nedeniyle bu işe verin, dönüşü yeniden yazın.' : ''} Parça başka bir konumdaysa firmanın Yolda konumuna taşıyıp dönüşü yeniden yazın.`;
+// Dallı işte dönen parça bir dalındır, son operasyon ürünü yine açar: elle girilen ürün dönüşten sonra işe verilmezse stok iki kez sayılır (5480).
+export const dalliMalzemesizDonus = (d: { eksik: bigint; hedef: string }): string =>
+  `Dallı ya da öncülü yazılı bu işte bu operasyona kadar malzeme yazılı değil, bu yüzden parçası firmada görünmüyor. Stok Merkezi'nde "Üretim girişi" ile ${bindenMetin(d.eksik)} adet ürünü bu iş için ${d.hedef} konumuna girin ve dönüşü yeniden yazın. `
+  + 'Dönen ürünü hemen "Üretime sarf" nedeniyle bu işe verin; verilmezse son operasyon aynı ürünü ikinci kez açar.';
+// Malzemesi yazılmamış işin ürünü stoğa girilmiş ama firmada değil: dönüş onu ikinci kez açmaz (5480).
+// fazla: yerdeki parçadan en az bu kadarı firmaya dönerse dönüş emrin adedini aşmadan yazılır.
+export const urunuZatenGirilmis = (d: { giren: bigint; eksik: bigint; fazla: bigint; yerler: readonly { yer: string; miktar: string }[]; hedef: string }): string => {
+  const duran = d.yerler.reduce((t, y) => t + binde(y.miktar), 0n);
+  return duran <= 0n
+    ? `Bu işin ${bindenMetin(d.giren)} adet ürünü stoğa zaten girilmiş ve fabrikada duran kalmamış; bu dönüş ${bindenMetin(d.eksik)} adet daha açardı. Stok Merkezi'nde işin üretim girişlerini kontrol edin.`
+    : `Bu işin ürünü stoğa girilmiş ama firmada görünmüyor: ${d.yerler.map((y) => `${y.yer} (${y.miktar} adet)`).join(', ')}. ${bindenMetin(duran < d.fazla ? duran : d.fazla)} adedini Stok Merkezi'nden ${d.hedef} konumuna taşıyın, sonra dönüşü yeniden yazın.`;
+};
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;

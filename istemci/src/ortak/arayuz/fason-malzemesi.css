@@ -1,0 +1,17 @@
+.tc-fason-malzemesi { display: grid; gap: var(--b-3); margin: var(--b-3) 0; padding: 0; list-style: none; min-width: 0; }
+.tc-fason-malzemesi > li { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-fason-malzemesi p, .tc-fason-malzemesi-not, .tc-fason-malzemesi-eksik { margin: 0; overflow-wrap: anywhere; }
+.tc-fason-malzemesi-not { color: var(--muted); }
+:is(.tc-fason-malzemesi-not, .tc-bant) + .tc-fason-malzemesi-not { margin-block-start: var(--b-2); }
+.tc-fason-malzemesi fieldset { display: grid; gap: var(--b-2); min-inline-size: 0; margin: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+/* Uzun malzeme adı çerçeveye binmesin: başlık kutunun içinde durur. */
+.tc-fason-malzemesi legend { float: inline-start; inline-size: 100%; padding: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tc-fason-malzemesi label { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); cursor: pointer; }
+.tc-fason-malzemesi label > span { display: grid; min-width: 0; }
+.tc-fason-malzemesi small { color: var(--muted); }
+.tc-fason-malzemesi-yerler { display: grid; gap: var(--b-1); margin: 0; padding: 0 0 0 var(--b-5); list-style: none; }
+.tc-fason-malzemesi-yerler li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-3); }
+.tc-fason-malzemesi-yerler span { min-width: 0; overflow-wrap: anywhere; }
+.tc-fason-malzemesi-yerler strong { font-variant-numeric: tabular-nums; }
+.tc-fason-malzemesi-eksik { padding-inline-start: var(--b-5); color: var(--stop); }
+.tc-pencere-alt > .tc-fason-malzemesi-neden { flex: 1 0 100%; margin: 0; text-align: end; }

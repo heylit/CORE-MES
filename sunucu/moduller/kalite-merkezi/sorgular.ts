@@ -231,6 +231,13 @@ export function acikNcrAnahtarlari(db: Db, haricNcr: string, kapali: string): Pr
   );
 }
 
+// 5488: lotu ya da iş emri yazılı açık uygunsuzluklar, önce açılan önce.
+export const acikNcrKayitlari = (db: Db, kapali: string): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> => db.sorgu(
+  `SELECT b.kimlik, b.govde FROM kalite_merkezi_belge b
+    WHERE b.koleksiyon = 'ncr' AND b.govde IS NOT NULL AND btrim(coalesce(b.govde->>'durum', '')) <> $1
+      AND (nullif(btrim(b.govde->>'lot'), '') IS NOT NULL OR nullif(btrim(b.govde->>'emir'), '') IS NOT NULL)
+    ORDER BY COALESCE((SELECT min(g.yazildi) FROM kalite_merkezi_belge_gecmisi g WHERE g.koleksiyon = b.koleksiyon AND g.kimlik = b.kimlik), b.degisti), b.kimlik`, [kapali]);
+
 // 5398: uygunsuzlukların kapandığı an, mikrosaniye; açık duran son hâlinin değiştiği andır (arşivleme gibi sonraki yazma onu oynatmaz). Açılırken
 // kapalı yazılmış kaydın geçmişi yoktur, dönmez.
 export const kapanisAnlari = (db: Db, kimlikler: readonly string[], kapali: string): Promise<{ kimlik: string; an: string }[]> => db.sorgu(

@@ -375,7 +375,7 @@ export function gStokOzeti(d: TurTaslagi): Nesne {
 export function gSablonOzet(t: TurTaslagi): string {
     const tt = TURLER[t.tur] || {} as Partial<Tur>;
     const k = turKat(t);
-    const bits = [tt.ad, k ? k.ad : '', ...Object.entries(t.g || {}).map(([kk, v]) => [kk, kk === 'tedarik' ? tedarikSecimi(v).join(' + ') : v] as const).filter(([kk, v]) => v && kk !== 'kat' && !Array.isArray(v)).map(([, v]) => v).slice(0, 4)];
+    const bits = [tt.ad, k ? k.ad : '', ...Object.entries(t.g || {}).map(([kk, v]) => [kk, kk === 'tedarik' ? tedarikSecimi(v).join(' + ') : v] as const).filter(([kk, v]) => v && kk !== 'kat' && kk !== 'sahipId' && kk !== 'sahipNedeni' && !Array.isArray(v)).map(([, v]) => v).slice(0, 4)];
     const s = bits.filter(Boolean).join(', ');
     return s.length > 110 ? s.slice(0, 108) + '…' : s;
 }

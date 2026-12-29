@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { Canli, Emir, EmirAyrintiCevabi, EmirAdimi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, ac, json, sunucuKur } from './test-ortak.tsx';
 import { bekleyenHataliMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { asamaSirasi } from './EmirAyrintisi.tsx';
 import { adimAdedi } from './gorunum.ts';
@@ -34,8 +34,8 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
     esas: 'adim', rota: 0, adimlar: [{ opNo: 10, ad: 'Tornalama', dal: null, durum, hedef: 10, yapilan: 4, yuzde: 40 }],
   });
 
-  async function ayrintiAc(emir: IzlemeEmri, ek: Partial<EmirAyrintiCevabi> = {}) {
-    sunucuKur(OKUYUCU, { [`GET /uretim-emirleri/${emir.id}`]: () => ayrinti(emir, ek) });
+  async function ayrintiAc(emir: IzlemeEmri, ek: Partial<EmirAyrintiCevabi> = {}, kisi = OKUYUCU) {
+    sunucuKur(kisi, { [`GET /uretim-emirleri/${emir.id}`]: () => ayrinti(emir, ek) });
     ac(ekran, `/uretim-emirleri/${emir.id}`);
     await screen.findByRole('heading', { name: emir.emirNo });
   }
@@ -134,7 +134,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
         k(5, 'durdur', { durusNedeni: { id: 2, ad: 'Takım kırıldı' } }),
         k(6, 'bitir', { saglamAdet: 9 }),
       ],
-    });
+    }, TERMINALCI);
     // 3039: kayıt defteri "Kayıtlar" sekmesindedir.
     fireEvent.click(screen.getByRole('tab', { name: 'Kayıtlar' }));
     const defter = within(screen.getByRole('table', { name: 'Kayıt defteri' }));

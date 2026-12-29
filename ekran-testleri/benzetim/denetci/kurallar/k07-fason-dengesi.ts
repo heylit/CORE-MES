@@ -10,7 +10,7 @@ import { kural } from '../kural.ts';
 export default kural({
   no: 'K7', ad: 'Fasonda gönderilen = dönen + firmada hurda + kayıp + firmada kalan', an: 'her-adim', dayanak: '4757',
   async kos(vt) {
-    const satirlar = await vt.sorgu<{ emir: string; op: number; gonderilen: number; donen: number; hurda: number; beklenen: string; firmada: string; parcasiz: number }>(`
+    const satirlar = await vt.sorgu<{ emir: string; op: number; gonderilen: number; donen: number; hurda: number; beklenen: string; firmada: string; parcasiz: number; malzeme: string | null }>(`
       WITH RECURSIVE ${AILE}, ${AYAK},
       is_kaydi AS (
         SELECT f.is_emri_id, sum(f.adet) FILTER (WHERE f.yon = 'gidis') AS gonderilen, COALESCE(sum(f.adet) FILTER (WHERE f.yon = 'donus'), 0) AS donen,
@@ -25,15 +25,26 @@ export default kural({
         FROM is_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id
         WHERE a.ana_id NOT IN (SELECT ana_id FROM aktarimli) GROUP BY 1
       ),
+      -- op: malzemenin işe girdiği operasyon; kendi kartı (ürün) bütün malzemelerin yerine geçer, op'u yoktur.
       parca_basi AS (
-        SELECT a.ana_id, b.malzeme_no, max(b.miktar) AS miktar FROM uretim_emirleri_is_emri_bileseni b
+        SELECT a.ana_id, b.malzeme_no, max(b.miktar) AS miktar, min(i.op_no) AS op FROM uretim_emirleri_is_emri_bileseni b
           JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id GROUP BY 1, 2
         UNION
-        SELECT a.ana_id, e.malzeme_no, 1 FROM uretim_emri e JOIN aile a ON a.emir_id = e.id WHERE e.malzeme_no IS NOT NULL
+        SELECT a.ana_id, e.malzeme_no, 1, NULL FROM uretim_emri e JOIN aile a ON a.emir_id = e.id WHERE e.malzeme_no IS NOT NULL
       ),
       firmada AS (
-        SELECT f.ana_id, sum(y.miktar / p.miktar) AS adet FROM ayak y JOIN stok_konum k ON k.id = y.konum_id AND k.tur IN ('fason', 'yolda')
-          JOIN aile f ON f.emir_id = y.uretim_emri_id JOIN parca_basi p ON p.ana_id = f.ana_id AND p.malzeme_no = y.malzeme_id GROUP BY 1
+        SELECT f.ana_id, p.malzeme_no, p.op, sum(y.miktar / p.miktar) AS adet FROM ayak y JOIN stok_konum k ON k.id = y.konum_id AND k.tur IN ('fason', 'yolda')
+          JOIN aile f ON f.emir_id = y.uretim_emri_id JOIN parca_basi p ON p.ana_id = f.ana_id AND p.malzeme_no = y.malzeme_id GROUP BY 1, 2, 3
+      ),
+      -- Bir parça bütün malzemeleriyle gider: her malzeme kendi başına gönderilen adedi verir, malzemeler birbirine eklenmez.
+      malzeme_adedi AS (
+        SELECT m.ana_id, m.malzeme_no, m.op, m.adet + COALESCE((SELECT sum(u.adet) FROM firmada u WHERE u.ana_id = m.ana_id AND u.op IS NULL), 0) AS adet,
+          COALESCE((SELECT sum(k.gonderilen - k.donen - k.hurda) FROM is_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id
+            WHERE a.ana_id = m.ana_id AND i.op_no >= m.op), 0) AS beklenen
+        FROM firmada m WHERE m.op IS NOT NULL
+        UNION ALL
+        SELECT u.ana_id, u.malzeme_no, u.op, u.adet, x.gonderilen - x.donen - x.hurda FROM firmada u JOIN emirde x ON x.ana_id = u.ana_id
+        WHERE u.op IS NULL AND NOT EXISTS (SELECT FROM firmada m WHERE m.ana_id = u.ana_id AND m.op IS NOT NULL)
       ),
       gidis_kaydi AS (
         SELECT f.id, f.zaman, a.ana_id, i.uretim_emri_id, f.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = f.id), 0) AS adet,
@@ -72,23 +83,25 @@ export default kural({
           WHERE r.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id) GROUP BY 1, 2, 3, 4) p
       ),
       parcasiz AS (
-        SELECT g.ana_id, sum(greatest(0, g.adet - greatest(0, floor(COALESCE((SELECT sum(b.miktar / p.miktar) FROM (
-          SELECT y.malzeme_id, y.miktar FROM yerinde y WHERE y.id = g.id UNION ALL SELECT x.malzeme_id, -x.miktar FROM ayrilmis x WHERE x.id = g.id) b
-          JOIN parca_basi p ON p.ana_id = g.ana_id AND p.malzeme_no = b.malzeme_id), 0))))) AS adet
+        SELECT g.ana_id, sum(greatest(0, g.adet - greatest(0, floor(COALESCE((SELECT COALESCE(min(m.adet) FILTER (WHERE NOT m.urun), 0) + COALESCE(sum(m.adet) FILTER (WHERE m.urun), 0) FROM (
+          SELECT p.malzeme_no, p.op IS NULL AS urun, sum(b.miktar / p.miktar) AS adet FROM (
+            SELECT y.malzeme_id, y.miktar FROM yerinde y WHERE y.id = g.id UNION ALL SELECT x.malzeme_id, -x.miktar FROM ayrilmis x WHERE x.id = g.id) b
+            JOIN parca_basi p ON p.ana_id = g.ana_id AND p.malzeme_no = b.malzeme_id GROUP BY 1, 2) m), 0))))) AS adet
         FROM gidis g WHERE g.adet > 0 AND EXISTS (SELECT FROM giden_statu s WHERE s.id = g.id) GROUP BY 1
       )
       SELECT (SELECT e.emir_no FROM uretim_emri e WHERE e.id = x.ana_id) AS emir, x.op, x.gonderilen::int AS gonderilen, x.donen::int AS donen, x.hurda::int AS hurda,
-        (x.gonderilen - x.donen - x.hurda)::text AS beklenen, round(COALESCE(s.adet, 0), 3)::float8::text AS firmada, COALESCE(z.adet, 0)::int AS parcasiz
-      FROM emirde x LEFT JOIN firmada s ON s.ana_id = x.ana_id LEFT JOIN parcasiz z ON z.ana_id = x.ana_id ORDER BY 1`);
+        COALESCE(m.beklenen, x.gonderilen - x.donen - x.hurda)::text AS beklenen, round(COALESCE(m.adet, 0), 3)::float8::text AS firmada, COALESCE(z.adet, 0)::int AS parcasiz,
+        CASE WHEN count(*) OVER (PARTITION BY x.ana_id) > 1 THEN (SELECT COALESCE(c.stok_kodu, c.no::text) FROM malzeme_katalog_karti c WHERE c.no = m.malzeme_no) END AS malzeme
+      FROM emirde x LEFT JOIN malzeme_adedi m ON m.ana_id = x.ana_id LEFT JOIN parcasiz z ON z.ana_id = x.ana_id ORDER BY 1, m.malzeme_no`);
     const uyar = (s: (typeof satirlar)[number]): boolean => Number(s.firmada) <= Number(s.beklenen) && Number(s.firmada) >= Math.max(0, Number(s.beklenen) - s.parcasiz);
     const eksik = satirlar.filter((s) => uyar(s) && Number(s.firmada) !== Number(s.beklenen));
     return {
-      denetlenen: satirlar.length, birim: 'fasonlu emir',
+      denetlenen: new Set(satirlar.map((s) => s.emir)).size, birim: 'fasonlu emir',
       bulgular: satirlar.filter((s) => !uyar(s)).map((s) => ({
-        yer: `emir ${s.emir}, OP ${String(s.op)}`,
+        yer: `emir ${s.emir}, OP ${String(s.op)}${s.malzeme === null ? '' : `, ${s.malzeme}`}`,
         beklenen: `firmada ${s.beklenen} adet (gönderilen ${String(s.gonderilen)}, dönen ${String(s.donen)}, hurda ${String(s.hurda)})`, gelen: `${s.firmada} adet`,
       })),
-      notlar: eksik.length === 0 ? [] : [`${String(eksik.length)} emirde fasona gönderilen adet kadar parça yerinde yoktu; giden parça eksik, kayıt duruyor`],
+      notlar: eksik.length === 0 ? [] : [`${String(new Set(eksik.map((s) => s.emir)).size)} emirde fasona gönderilen adet kadar parça yerinde yoktu; giden parça eksik, kayıt duruyor`],
     };
   },
 });

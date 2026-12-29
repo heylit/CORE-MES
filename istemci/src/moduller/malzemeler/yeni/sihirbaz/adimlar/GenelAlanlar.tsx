@@ -32,7 +32,7 @@ export function GenelBaslangic() {
     if (d.g.kat !== k) {
       // Hizmetin adı ve yönü gruptan bağımsızdır; önden dolu gelen ya da yazılmış değer grup seçilince silinmez.
       const { ad, yon } = d.g;
-      y.g = { kat: k, ...(d.g.tedarik ? { tedarik: d.g.tedarik } : {}), ...(d.tur === 'hizmet' ? { ...(ad ? { ad } : {}), ...(yon ? { yon } : {}) } : {}) };
+      y.g = { kat: k, ...(d.g.tedarik ? { tedarik: d.g.tedarik } : {}), ...(d.g.sahipId ? { sahipId: d.g.sahipId } : {}), ...(d.tur === 'hizmet' ? { ...(ad ? { ad } : {}), ...(yon ? { yon } : {}) } : {}) };
       const c = S.DB_KAT[k];
       if (d.tur === 'demirbas' && c) {
         Object.assign(y.g, {

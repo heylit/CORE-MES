@@ -6,6 +6,7 @@ import { projeyeBagliDosyaVarMi } from '../moduller/ortak-dosyalar/disari.ts';
 import { projedeMaliyetKaydiVarMi } from '../moduller/proje-maliyet/disari.ts';
 import { onRotaOzeti, parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
 import { projeyeBagliSatinAlmaVarMi } from '../moduller/satin-alma/disari.ts';
+import * as stok from '../moduller/stok/disari.ts';
 import { aksiyonuGoreveEsitle, projeyeBagliToplantiVarMi } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -31,6 +32,7 @@ const projeBagi = async (db: Db, projeId: number) => (
 // `projeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function projelerBaglari(): Bag[] {
   return [
+    bag('işe ayrılmış müşteri malı -> projenin müşterisi', projeler.musteriDegisimiKorumasiKaydet, stok.musterisiDegisirken),
     bag('emir, satın alma, maliyet, dosya ve toplantı bağı -> teklif projesi arşivi', projeler.projeBagCozucusuKaydet, projeBagi),
     // 3396 Risk K-A: biten, iptal edilen ya da silinen emrin açık hazırlık görevi kademe döngüsünde iptal olur.
     bag('emir durumu -> projeler hazırlık kademesi', projeler.kapaliEmirCozucusuKaydet, uretimEmirleri.hazirligiKapananEmirler),

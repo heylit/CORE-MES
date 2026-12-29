@@ -3,7 +3,7 @@ import { AcilirBolum, Bant, CokSatir, Dugme, FormBolumu, IsaretKutusu, Menu, Pen
 import { useTelefon } from '../../../ortak/arayuz/telefon.ts';
 import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { digerParcalar } from '../merkez/aile.ts';
-import { evaluate, hedefKuru, hedefKurYokNedeni, itemCost, kiyaslanamaz, kurVar, matOf, oncekiAlislar, planCost, supName, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
+import { evaluate, hedefKuru, hedefKurYokNedeni, itemCost, kiyaslanamaz, kurVar, matOf, odenecekNotlari, oncekiAlislar, planCost, supName, type EvalRow, type PriceEntry } from '../merkez/calc.ts';
 import { parcaAdi, parcaMetni } from '../merkez/kalem-bagi.ts';
 import { bolmeKapaliNedeni, bolPenceresi, bolunemezNedeni } from '../merkez/kalem-kalem.ts';
 import {
@@ -153,11 +153,12 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, pro
   const teki = (it: RequestItem) => (
     <Dugme disabled={bekler || !secim[it.id] || (ayrilmaz !== null && items.length > 1)} title={ayrilmaz !== null && items.length > 1 ? ayrilmaz : secim[it.id] ? 'Yalnız bu kalemi onaya gönder' : 'Önce tedarikçi seçin'} aria-label={`${it.name}: yalnız bunu onaya gönder`} onClick={() => { sorulanYaz([it.id]); }}>Gönder</Dugme>
   );
+  const odenecekAciklamasi = (p: Parameters<typeof odenecekNotlari>[0], masrafli: boolean) => ['Ödenecek tutar, KDV hariç', ...(masrafli ? ['nakliye ve ek masraf dahil'] : []), ...odenecekNotlari(p, (tl) => hedefTutar(tl, hedef))].join('; ');
   const secilen = (x: EvalRow | undefined) => {
     const y = grubu(x);
-    return y ? <span className="tk-secilen" title={y.extras > 0.5 ? 'Nakliye ve ek masraf dahil' : undefined}><b>{hedefTutar(y.goods + y.extras, hedef)}</b><small>{`${String(y.items.length)} kalem`}</small>{y.late ? <small data-uyari="">{`${String(y.late)} g geç`}</small> : null}</span> : <span className="tk-yok">–</span>;
+    return y ? <span className="tk-secilen" title={odenecekAciklamasi({ ...y, total: y.goods + y.extras }, y.extras > 0.5)}><b>{hedefTutar(y.odenecek, hedef)}</b><small>{`${String(y.items.length)} kalem`}</small>{y.late ? <small data-uyari="">{`${String(y.late)} g geç`}</small> : null}</span> : <span className="tk-yok">–</span>;
   };
-  const tamami = (x: EvalRow | undefined) => (!x ? '–' : !kurVar(r, x.q) ? 'kur yok' : x.c.covered === items.length ? hedefTutar(x.c.pvTRY, hedef) : `${String(x.c.covered)}/${String(items.length)} kalem`);
+  const tamami = (x: EvalRow | undefined) => (!x ? '–' : !kurVar(r, x.q) ? 'kur yok' : x.c.covered === items.length ? <span title={odenecekAciklamasi({ odenecek: x.c.totalTRY, total: x.c.pvTRY, baskasina: x.c.third * x.c.rate }, x.c.ship + x.c.other > 0)}>{hedefTutar(x.c.totalTRY, hedef)}</span> : `${String(x.c.covered)}/${String(items.length)} kalem`);
   // Telefonda kalemin teklifleri ucuzdan pahalıya dizilir.
   const ucuzdan = (it: RequestItem) => { const u = (s: TeklifSutunu) => { const x = satiri(s); return x ? itemCost(x, it) ?? Infinity : Infinity; }; return [...sutunlar].sort((a, b) => u(a) - u(b)); };
   const satirlar: Satir[] = [{ tur: 'firma' }, ...items.map((it): Satir => ({ tur: 'kalem', it })), ...(fiyatGorur ? [{ tur: 'secilen' } as const] : []),
@@ -241,11 +242,12 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, pro
       {telefon && <AcilirBolum baslik="Tedarikçiler" sayi={sutunlar.length} simge="truck" ilkAcik={sutunlar.every((s) => s.q === null)}>{tedarikciSeridi}</AcilirBolum>}
       {g && !tablo && (
         <section className="tk-cubuk" aria-label="Seçim ve onay">
-          <div><b>{seciliIdler.length ? `${String(seciliIdler.length)}/${String(items.length)} kalem · ${money(g.tutar, 'TRY', 0)}` : 'Kalemlere tedarikçi seçin'}</b>
-            <small>{!seciliIdler.length ? telefon ? '' : 'Kutunun sağındaki daireye basın; öneri kendiliğinden seçilmez.' : [plan.groups.length > 1 ? `${String(plan.groups.length)} tedarikçi, ${String(plan.groups.length)} ayrı sipariş` : '1 sipariş', g.onaylayan ? `${g.onaylayan} onaylar` : ''].filter(Boolean).join(' · ')}</small>
+          <div><b>{seciliIdler.length ? `${String(seciliIdler.length)}/${String(items.length)} kalem · ${money(g.odenecek, 'TRY', 0)}` : 'Kalemlere tedarikçi seçin'}</b>
+            <small>{!seciliIdler.length ? telefon ? '' : 'Kutunun sağındaki daireye basın; öneri kendiliğinden seçilmez.' : [plan.groups.length > 1 ? `${String(plan.groups.length)} tedarikçi, ${String(plan.groups.length)} ayrı sipariş` : '1 sipariş', g.onaylayan ? `${g.onaylayan} onaylar` : '', 'KDV hariç', ...odenecekNotlari(g.plan)].filter(Boolean).join(' · ')}</small>
             {g.neden !== null && seciliIdler.length > 0 && <small data-uyari="" role="status">{g.neden}</small>}
+            {g.gerekceIster && <small>Öneri, vadesi de sayılan peşin değere göre karşılaştırılır.</small>}
             {kalkan.map((k) => <small key={k} data-uyari="" role="status">{k}</small>)}</div>
-          {g.gerekceIster && <input className="tc-alan-kutu tk-gerekce" aria-label="Gerekçe" maxLength={2000} placeholder="Gerekçe (zorunlu: öneriden pahalı)" value={g.gerekce} onChange={(e) => { gerekceYaz(e.target.value); }} />}
+          {g.gerekceIster && <input className="tc-alan-kutu tk-gerekce" aria-label="Gerekçe" maxLength={2000} placeholder="Gerekçe (zorunlu: peşin değeri öneriden yüksek)" value={g.gerekce} onChange={(e) => { gerekceYaz(e.target.value); }} />}
           <Dugme tur="birincil" simge="upload" disabled={g.neden !== null || !gerekceli(g)} title={g.neden ?? undefined} onClick={() => { sorulanYaz(seciliIdler); }}>
             {items.length === 1 ? 'Onaya gönder' : seciliIdler.length === items.length ? telefon ? 'Hepsini gönder' : 'Hepsini onaya gönder' : `Onaya gönder${seciliIdler.length ? ` (${String(seciliIdler.length)})` : ''}`}</Dugme>
         </section>
@@ -268,12 +270,12 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, pro
       </Pencere>
       <Pencere acik={s0 !== null} kapat={() => { sorulanYaz(null); }} baslik="Onaya gönder" yaziSorusu={false} alt={<><Dugme disabled={bekler} onClick={() => { sorulanYaz(null); }}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="upload" yukleniyor={bekler} disabled={s0 === null || s0.neden !== null || !gerekceli(s0)} onClick={gonder}>Onaya gönder</Dugme></>}>
-        {s0 && <FormBolumu baslik={`${String(s0.secilen.length)} kalem, ${money(s0.tutar, 'TRY', 0)}`}>
-          <ul className="tk-liste">{s0.plan.groups.map((x) => <li key={x.x.q.id}><b>{supName(x.x.q)}</b><span>{`${String(x.items.length)} kalem · ${money(x.goods + x.extras, 'TRY', 0)}`}</span></li>)}</ul>
+        {s0 && <FormBolumu baslik={`${String(s0.secilen.length)} kalem, ${money(s0.odenecek, 'TRY', 0)}`} aciklama={['Ödenecek tutar, KDV hariç', ...odenecekNotlari(s0.plan)].join('; ')}>
+          <ul className="tk-liste">{s0.plan.groups.map((x) => <li key={x.x.q.id}><b>{supName(x.x.q)}</b><span>{`${String(x.items.length)} kalem · ${money(x.odenecek, 'TRY', 0)}`}</span></li>)}</ul>
           {s0.neden !== null && !bekler && <Bant ton="uyari">{s0.neden}</Bant>}
           {s0.onaylayan && <p className="tk-not">{`${s0.onaylayan} onaylar.`}{s0.plan.groups.length > 1 ? ' Onaydan sonra her tedarikçiye ayrı sipariş verilir.' : ''}</p>}
           {s0.kalan.length > 0 && (s0.neden === null || bekler) && <Bant ton="bilgi">{`Kalan ${String(s0.kalan.length)} kalem aynı numaranın ekiyle burada kalır, sonra gönderirsiniz.`}</Bant>}
-          {s0.gerekceIster && <CokSatir etiket="Gerekçe (öneriden pahalı)" required rows={2} maxLength={2000} value={s0.gerekce} onChange={(e) => { gerekceYaz(e.target.value); }} />}
+          {s0.gerekceIster && <CokSatir etiket="Gerekçe (peşin değeri öneriden yüksek)" required rows={2} maxLength={2000} value={s0.gerekce} onChange={(e) => { gerekceYaz(e.target.value); }} />}
         </FormBolumu>}
       </Pencere>
     </div>

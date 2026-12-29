@@ -383,4 +383,31 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     const secilen = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', { ...hizmetTalebi([fasonKalemi()]), kategori: 'Hizmet' });
     assert.equal(secilen.statusCode, 403, 'kişinin kendi açtığı talepte kategori rolüne sorulur');
   });
+
+  test('5459: planın istediği müşteri malzemesi ön talep değil "müşteriden beklenen"dir; ihtiyaç bitince düşer; birlikte seçilen kart ön talep kalır', async () => {
+    const musteri = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const kartNo = (await ortam!.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('ot-kart-mm', 'hammadde', 'HM-SAT-', 90001, 'aktif', '{"id": "ot-kart-mm", "com": {"ad": "Deneme çubuk", "birim": "adet"}}', $1, $1) RETURNING no`, [yoneticiId]))!.no;
+    const sec = (tedarik: string[]) => ortam!.sahip.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1`, [kartNo, musteri, JSON.stringify(tedarik)]);
+    const yaz = (miktar: number) => ortam!.vt.tx((db) => planIhtiyaclariniYaz(db, miktar === 0 ? [] : [{ malzemeNo: kartNo, miktar, gerekenTarih: '2026-11-10', emirler: ['E-7'], stokBilinmiyor: false }]));
+    const oku = async () => { const c = await tumu(); return { on: c.onTalepler.flatMap((x) => (x.kaynak === 'plan' ? [[x.malzeme.kod, x.miktar]] : [])), beklenen: c.musteridenBeklenenler?.map((x) => [x.malzeme.no, x.musteriAdi, x.miktar, x.gerekenTarih, x.isler]) }; };
+    await sec(['Müşteri malzemesi']);
+    await yaz(10);
+    assert.deepEqual(await oku(), { on: [], beklenen: [[kartNo, 'Deneme Müşteri', 10, '2026-11-10', ['E-7']]] });
+    const yoksay = await istek(cerezTalep, 'POST', '/satin-alma-on-talepleri/yoksay', { kaynak: 'plan', malzemeNo: kartNo, neden: 'Stoktan' });
+    assert.equal((yoksay.json() as { mesaj: string }).mesaj, ILETILER.planOnTalepYok, 'satın alınmayan ihtiyaç yoksayılmaz');
+    await yaz(3);
+    assert.deepEqual((await oku()).beklenen?.map((x) => x[2]), [3], 'stok geldikçe azalır');
+    await sec(['Satın alma', 'Müşteri malzemesi']);
+    const birlikte = await oku();
+    assert.deepEqual([birlikte.on.map((x) => x[1]), birlikte.beklenen], [[3], []]);
+    await yaz(0);
+    assert.deepEqual(await oku(), { on: [], beklenen: [] });
+    await sec(['Müşteri malzemesi']);
+    await yaz(5);
+    assert.equal((await istek(cerezYalnizTalep, 'GET', '/satin-alma-on-talepleri')).statusCode, 403, 'ön talep yetkisi olmayan görmez');
+    await yaz(0);
+  });
 });

@@ -20,7 +20,7 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
   let arac2 = 0;
   before(async () => {
     ({ arac2 } = degerler());
-    await rol('aracci', ['sayfa.stok', 'stok.oku', 'stok.cikis', 'sevkiyat.plan-yaz', 'sevkiyat.onayla']);
+    await rol('aracci', ['sayfa.stok', 'stok.oku', 'stok.cikis', 'stok.transfer', 'sevkiyat.plan-yaz', 'sevkiyat.onayla']);
   });
   const yeniSofor = () => tek('INSERT INTO kisi (ad) VALUES ($1) RETURNING id', [`Deneme Şoför ${String(yeniSayi())}`]);
   const aracla = async (g: Istek, ad = 'aracci') => istek<AraclaGonderimCevabi & Ret>(ad, 'POST', '/stok/depo-gonderim/aracla', {
@@ -261,7 +261,7 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     const y = await fasonYuku(5);
     const [gun, sofor] = [yeniGun(), await yeniSofor()];
     const temel = ['sayfa.stok', 'stok.oku'];
-    for (const [ad, islemler] of [['plansiz', ['stok.cikis', 'sevkiyat.onayla']], ['onaysiz', ['stok.cikis', 'sevkiyat.plan-yaz']], ['cikissiz', ['sevkiyat.plan-yaz', 'sevkiyat.onayla']]] as const) await rol(ad, [...temel, ...islemler]);
+    for (const [ad, islemler] of [['plansiz', ['stok.cikis', 'sevkiyat.onayla']], ['onaysiz', ['stok.cikis', 'stok.transfer', 'sevkiyat.plan-yaz']], ['cikissiz', ['sevkiyat.plan-yaz', 'sevkiyat.onayla']]] as const) await rol(ad, [...temel, ...islemler]);
     const once = await tamIz();
     const g = { tarih: gun, aracId: arac2, soforKisiId: sofor, satirlar: [yeniSatir(y, 5)] };
     for (const ad of ['plansiz', 'onaysiz', 'cikisci', 'cikissiz']) assert.equal((await aracla(g, ad)).durum, 403, ad);
@@ -271,6 +271,17 @@ describe('depodan araçla gönderim (gerçek PostgreSQL)', () => {
     const z = await fasonYuku(2);
     tamam(await gonder({ birak: z.birak, adet: 2 }, 'onaysiz'));
     assert.deepEqual([await y.giden(), await z.giden()], [5, 2]);
+  });
+
+  test('5415: teslim almayan kişi istasyondaki parçayı araçla gönderemez: satırı nedeniyle söylenir, hiçbir şey yazılmaz; öteki satır tek başına gider', async () => {
+    await rol('teslimsiz', ['sayfa.stok', 'stok.oku', 'stok.cikis', 'sevkiyat.plan-yaz', 'sevkiyat.onayla']);
+    const [y, u] = [await fasonYuku(5), await urunYuku(2)], [gun, kendi, sofor] = [yeniGun(), await yeniArac(), await yeniSofor()];
+    const g = { tarih: gun, aracId: kendi, soforKisiId: sofor }, once = await tamIz();
+    const c = await aracla({ ...g, satirlar: [yeniSatir(u, 2), yeniSatir(y, 5)] }, 'teslimsiz');
+    assert.deepEqual([c.durum, c.govde.ayrinti], [409, { satirlar: [{ sira: 1, neden: 'Bu 5 parçayı önce depo teslim almalı.' }], arac: null }]);
+    assert.deepEqual(await tamIz(), once);
+    tamam(await aracla({ ...g, satirlar: [yeniSatir(u, 2)] }, 'teslimsiz'));
+    assert.deepEqual([await u.giden(), await y.giden()], [2, 0]);
   });
 
   test('günün onayı bütün araçlara birlikte verilmişse pencere engeli yazar ve komut hiçbir şey yazmaz; bırakmanın uyarısı gönderene ulaşır', async () => {

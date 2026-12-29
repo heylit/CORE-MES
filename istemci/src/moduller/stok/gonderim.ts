@@ -26,6 +26,55 @@ const istenAyrilir = (b: Bilgi, s: GonderimSecimi): boolean => b.is !== null && 
 export const gonderimEngeli = (b: Bilgi, s: GonderimSecimi): string | null =>
   s.tasima === null ? 'Önce kimin götürdüğünü seçin.' : istenAyrilir(b, s) ? b.is!.firmaEngeli : null;
 
+// 5415: yazılan adedin istasyondan alınacak kısmı; depo onu aynı gönderimde teslim alır. Sırayı sunucu verir. cikacak null: gidecek adedi sunucu
+// yazar, sıradakinin hepsi sayılır.
+export function istasyondanAlinacak(b: Pick<DepoGonderimBilgisi, 'teslim'>, cikacak: number | null): number {
+  return Math.max(0, ...(b.teslim?.siralar ?? []).map((sira) => {
+    let [kalan, istasyondan] = [cikacak ?? Infinity, 0];
+    for (const y of sira) {
+      const alinan = Math.min(kalan, y.adet);
+      if (y.istasyonda) istasyondan += alinan;
+      kalan -= alinan;
+    }
+    return istasyondan;
+  }));
+}
+// Teslim almadan gidebilecek en çok adet: her sırada istasyondakinden önce gelenler.
+const teslimsizGiden = (b: Pick<DepoGonderimBilgisi, 'teslim'>): number => Math.min(...(b.teslim?.siralar ?? []).map((sira) => {
+  const ilk = sira.findIndex((y) => y.istasyonda && y.adet > 0);
+  return sira.slice(0, ilk < 0 ? sira.length : ilk).reduce((t, y) => t + y.adet, 0);
+}));
+export function teslimEngeli(b: Pick<DepoGonderimBilgisi, 'teslim'>, alinacak: number): string | null {
+  if (alinacak === 0 || b.teslim?.alir !== false) return null;
+  const giden = teslimsizGiden(b);
+  return giden > 0 ? `Şimdi en çok ${String(giden)} adet gönderebilirsiniz; kalan ${String(alinacak)} parçayı önce depo teslim almalı.`
+    : `Bu ${String(alinacak)} parçayı önce depo teslim almalı. Teslim alma yetkiniz yok.`;
+}
+
+// 5464: ilk operasyonu fason olan işte yazılan adetle firmaya geçecek malzeme ve alınacağı yerler. Sunucu gönderilebilecek adedin hepsini
+// sırasıyla verir; azaltılan adet baştan alır.
+export interface GidecekMalzeme { malzemeId: number; ad: string | null; birim: string | null; miktar: number; yerler: { yer: string | null; parti: string | null; miktar: number }[]; kirmizi: number; bekleyen: number; yok: number }
+const binde = (m: string): number => Math.round(Number(m) * 1000);
+export function gidecekMalzemeler(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, cikacak: number | null): GidecekMalzeme[] {
+  return (b.malzemeler ?? []).map((m) => {
+    const miktar = Math.ceil(binde(m.miktar) * Math.min(cikacak ?? m.adet, m.adet) / m.adet);
+    let kalan = miktar;
+    const yerler = m.yerler.flatMap((y) => {
+      const alinan = Math.min(kalan, binde(y.miktar));
+      kalan -= alinan;
+      return alinan > 0 ? [{ yer: y.yer, parti: y.parti, miktar: alinan / 1000 }] : [];
+    });
+    const kirmizi = Math.min(kalan, binde(m.kirmizi)), bekleyen = Math.min(kalan - kirmizi, binde(m.bekleyen));
+    return { malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, miktar: miktar / 1000, yerler, kirmizi: kirmizi / 1000, bekleyen: bekleyen / 1000, yok: (kalan - kirmizi - bekleyen) / 1000 };
+  });
+}
+// Adedi belirleyen malzemenin eksiği kırmızı ya da kararını bekleyen malzemeyse sunucu gönderimi yazmaz; gidebilecek adet. Yazacaksa null.
+export function enCokGidecek(b: Pick<DepoGonderimBilgisi, 'malzemeler'>, cikacak: number | null): number | null {
+  const m = b.malzemeler ?? [];
+  const adet = cikacak ?? m[0]?.adet ?? 0, hazir = Math.min(...m.map((x) => x.yeten));
+  return m.length > 0 && hazir < adet && m.some((x) => x.yeten === hazir && binde(x.kirmizi) + binde(x.bekleyen) > 0) ? hazir : null;
+}
+
 // kalan: yazılan adetten sonra kalemde kalan, birimiyle; hepsi çıkıyorsa null.
 export function gonderimUyarilari(b: Bilgi, s: GonderimSecimi, kalan: string | null): string[] {
   const is = b.is;

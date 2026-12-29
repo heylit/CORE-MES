@@ -87,7 +87,7 @@ export async function gonderimiHazirla(db: Db, yazan: Yazan, kilit: KilitliIs | 
 export const cikisAraciniYaz = (db: Db, kalemId: number, a: CikisAraci): Promise<unknown> => sorgu.cikisAraciYaz(db, kalemId, a.aracId, a.soforKisiId);
 
 // Pencerenin ön bilgisi. Bırakılmamış gidişte seçim yoktur.
-export async function gonderimBilgisi(db: Db, h: GonderimHedefi): Promise<Omit<DepoGonderimBilgisi, 'maddeler'>> {
+export async function gonderimBilgisi(db: Db, h: GonderimHedefi): Promise<Omit<DepoGonderimBilgisi, 'maddeler' | 'teslim'>> {
   const araclar = (await aciklariOku(db)).filter((x) => x.durumlar.get(x.arac.id)?.engel == null).map(({ arac }) => ({ id: arac.id, ad: arac.ad, plaka: arac.plaka }));
   const bos = { tasima: null, secen: null, is: null, araclar };
   if (h.kalemId === null) return bos;

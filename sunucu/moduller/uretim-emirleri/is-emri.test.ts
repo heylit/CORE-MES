@@ -371,9 +371,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.ok(g1.govde.emir.surum > gidisOncesi.govde.emir.surum, 'ilk fason gidişi emrin sürümünü artırır');
     assert.equal((await fason('fason-gidis', { adet: 5 }, tekrar)).govde.hareketId, g1.govde.hareketId, 'aynı istek kimliği ikinci kez yazmaz');
     // Sevkiyat Tüm işler (960): depo çıkışı gidişi yetkisiz iç çağrıyla yazar; kurallar elle gidişle aynı, olay sevk kalemini taşır.
-    const depoGidisi = (adet: number) => (db: Db) => fasonGidisYaz(db, yoneticiId, { uretimEmriId: id, isEmriId: ie2, adet, sevkKalemiId: 4242 });
+    const depoGidisi = (adet: number) => (db: Db) => fasonGidisYaz(db, yoneticiId, { uretimEmriId: id, isEmriId: ie2, adet, sevkKalemiId: 4242, depoTeslimAlir: true });
     await assert.rejects(o().vt.tx(depoGidisi(5)), { message: FASON_GIDIS_ASIMI }, 'elle giden 5 düşülür, 4 kaldı');
-    await assert.rejects(o().vt.tx((db) => fasonGidisYaz(db, yoneticiId, { uretimEmriId: id, isEmriId: ie3, adet: 1, sevkKalemiId: 4242 })), UygulamaHatasi, 'fason olmayan iş emri');
+    await assert.rejects(o().vt.tx((db) => fasonGidisYaz(db, yoneticiId, { uretimEmriId: id, isEmriId: ie3, adet: 1, sevkKalemiId: 4242, depoTeslimAlir: true })), UygulamaHatasi, 'fason olmayan iş emri');
     // Çağıranın transaction'ı düşerse gidiş de yazılmaz.
     await assert.rejects(o().vt.tx(async (db) => { await depoGidisi(4)(db); throw new Error('depo çıkışı düştü'); }), { message: 'depo çıkışı düştü' });
     assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 5, donen: 0, hurda: 0 });

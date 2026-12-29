@@ -113,6 +113,16 @@ describe('Malzeme fişleri', () => {
     expect(screen.queryByRole('button', { name: /gönder/i })).toBeNull();
   });
 
+  it("5459: müşterinin malı olan satır Logo'ya gitmediğini söyler; öteki satırın açıklaması değişmez", async () => {
+    const d = ayrinti(FIS);
+    sunucuKur(OKUYUCU, { 'GET /stok/malzeme-fisleri/7': () => json(200, { ...d, satirlar: [{ ...d.satirlar[0]!, aciklama: 'ORN not', musteriMali: true }, { ...d.satirlar[1]!, aciklama: 'ORN öteki not' }] } satisfies MalzemeFisiAyrintiCevabi) });
+    ac('/stok/malzeme-fisleri/7');
+    const isaret = await screen.findAllByText("Müşterinin malı, Logo'ya gitmez");
+    expect(isaret).toHaveLength(1);
+    expect(isaret[0]!.closest('tr')!.textContent).toContain('HM-001');
+    expect(screen.getByText('ORN öteki not')).toBeTruthy();
+  });
+
   it('hatalı fişte Yeniden gönder onayla sürümü gönderir', async () => {
     const istekler = sunucuKur(GONDEREN, {
       'GET /stok/malzeme-fisleri/7': () => json(200, ayrinti({ ...FIS, gonderilebilir: true, logo: logo({ durum: 'hata', neden: 'Logo reddetti' }) })),

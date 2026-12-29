@@ -191,7 +191,8 @@ const kapanmamis = (kapali: string) => (onceki: Deger, yeni: Deger): boolean => 
 const FORM_SERBEST: readonly Deger[] = [undefined, 'Taslak', 'Onay bekliyor'];
 // MRB kararı da karardır (195 a, B18): kararsız hâl ("Karar bekliyor" ya da boş) kaydı dolduranındır, karar onay ucundan girer.
 // Değer serbest metin kalır: eski kayıtlar kısa adla ("Tamir") durur ve KM-K90 kararı baş eşleşmeyle okur.
-const MRB_KARARSIZ: readonly Deger[] = [undefined, null, '', 'Karar bekliyor'];
+export const MRB_KARARI_BEKLIYOR = 'Karar bekliyor';
+const MRB_KARARSIZ: readonly Deger[] = [undefined, null, '', MRB_KARARI_BEKLIYOR];
 // 4024 a (M2): VIR taslağı yazma işlemiyle yürür; müşteriye gönderme ve müşteri dönüşünü işleme onay işlemidir (yeni işlem yok).
 const VIR_TASLAK: readonly Deger[] = [undefined, null, '', KM_VIR_TASLAK];
 const BOS: readonly Deger[] = [undefined, null, ''];

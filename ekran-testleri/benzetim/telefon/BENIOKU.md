@@ -14,6 +14,8 @@ klasöründedir; yeni kusurda çıkış 1'dir ve ekran görüntüsü `ekler/`ded
 - Kısa: 360 dik telefon ve 1024 yan tablette dört günlük iş (sayım, mal kabul, malzeme isteği, onay).
 - Uzun: bunlara ek olarak yedi rolün sayfaları, beş ekran boyunda (`sayfalar.ts`). Düzenleme sayfaları yalnız tablette ölçülür.
 - Kırmızı: yana taşma, üst üste düğme, alanın üstünde asılı sabit düğme, kaydırmadan görünmeyen parça sayısı ya da İyi +1.
+- Widget şeridi içeriğin üstünde yüzer: altındaki öğe sayfası ya da kendi kabı kaydırılınca da çıkmıyorsa kırmızıdır, çıkıyorsa sayısıyla sarıdır.
+  Yalnız açılışta şeridin altında olan öğeye bakılır.
 - Denenmedi: sayfa açılmadı (yetki yok, adres yok, hata kutusu, boş). Geçti sayılmaz, çıkış 1'dir.
 - Tur görmez: kendi kabında yana kayan tablo; kaydırma bilerek konmuş olabilir.
 - Sarı: 40 pikselden küçük dokunma hedefi ya da işi bitiren dokunuş `taban.ts`'e göre arttı.

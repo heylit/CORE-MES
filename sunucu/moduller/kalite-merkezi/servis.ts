@@ -330,8 +330,8 @@ async function kayitYaz(
 
 // NCR'nin lotu ya da emrinin stoktaki partileri. Bulunamayan emir numarası yok sayılır (lot varsa lotla aranır). KM-11 a (kart 1848):
 // NCR'nin parça nosu Malzemeler'de bir karta denk geliyorsa yalnız o malzemenin partileri; parça no boş ya da kartsızsa süzülmez.
-type NcrAnahtari = { lotNo: string | null; emirNo: string | null; parcaNo?: string | null };
-async function ncrPartileri(db: Db, anahtar: NcrAnahtari): Promise<{ partiler: number[]; uretimEmriId: number | null }> {
+export type NcrAnahtari = { lotNo: string | null; emirNo: string | null; parcaNo?: string | null };
+export async function ncrPartileri(db: Db, anahtar: NcrAnahtari): Promise<{ partiler: number[]; uretimEmriId: number | null }> {
   const uretimEmriId = anahtar.emirNo === null ? undefined : (await emirIdleri(db, [anahtar.emirNo])).get(anahtar.emirNo);
   const lotNo = anahtar.lotNo ?? undefined;
   if (uretimEmriId === undefined && lotNo === undefined) return { partiler: [], uretimEmriId: null };
@@ -431,7 +431,7 @@ async function ayirmaPlani(
   return { ...bos, secilen: sonuc.secilen, sayilan: sayilanaEkle(sayilan, sonuc.secilen, await sonStokHareketi(db)) };
 }
 // Kaydın lotu değişince eski lotta saydığı düşer. Kayıtta hâlâ o lot yazıyorsa parça no uymasa da durur: kırmızı parça sahibinin kapanışında bırakılmamalıdır.
-async function lotundaSayilan(db: Db, sayilan: readonly SayilanKirmizi[], partiler: readonly number[], lotNo: string | null): Promise<SayilanKirmizi[]> {
+export async function lotundaSayilan(db: Db, sayilan: readonly SayilanKirmizi[], partiler: readonly number[], lotNo: string | null): Promise<SayilanKirmizi[]> {
   const disarida = [...new Set(sayilan.map((x) => x.partiId))].filter((p) => !partiler.includes(p));
   const lotlar = disarida.length === 0 || lotNo === null ? [] : await partileriBul(db, { lotNo });
   return sayilan.filter((x) => partiler.includes(x.partiId) || lotlar.includes(x.partiId));
@@ -779,7 +779,7 @@ export async function karantinaPartileri(db: Db, kimlik: string): Promise<KmKara
   return { partiler: sorulacakLotlar(lotlar, adi) };
 }
 
-const metinAlani = (d: unknown): string | null => (typeof d === 'string' && d.trim() !== '' ? d.trim() : null);
+export const metinAlani = (d: unknown): string | null => (typeof d === 'string' && d.trim() !== '' ? d.trim() : null);
 
 // Beklenen sürüm null ise silinecek kayıt yok sayılır: kayıt doluysa (başkası arada açtıysa) 409, değilse akış değişmez.
 export async function sil(

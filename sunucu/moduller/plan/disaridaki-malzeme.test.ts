@@ -166,6 +166,9 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     await tasi(ham, raf, fason, 10, a);
     assert.equal((await mrp(ham)).net, 10, 'B işinin 10\'u alınır');
     assert.deepEqual((await alim(ham, [a, b], 20)).slice(1), [10, 10, 10]);
+    // Gönderim firmadakini işe ayırır (5464); ihtiyaç iki kez karşılanmış ya da açılmış sayılmaz.
+    await sahip().sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 10)', [ham, a]);
+    assert.deepEqual((await alim(ham, [a, b], 20)).slice(1), [10, 10, 10]);
     await ilkAdimi(null);
     assert.equal((await mrp(ham)).net, 20, 'kaynağı seçilmemiş iş');
   });

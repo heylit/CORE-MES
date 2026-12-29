@@ -78,10 +78,14 @@ export { kayitAramaKaynaklari } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 4248 G3: Üretim akışının Kalite satırları (ilk parça kararı, numune isteği ve kararı); emir ve adım kimlikle. Yetkiyi çağıranın ucu denetler.
 export { uretimAkisiKaliteKayitlari, type KaliteAkisSatiri, type KaliteAkisTuru } from './uretim-akisi/sorgular.ts';
+// 5425: uygunsuzluğun açılışı, kararı ve kapanışı; emre bağı yoksa emirId null. Yetkiyi çağıranın ucu denetler.
+export { uretimAkisiUygunsuzluklari, type UygunsuzlukAkisSatiri } from './uretim-akisi/oku.ts';
 // 3148: mal kabul satırlarının GKK özeti (GKK no, zaman, kabul/hatalı miktar, karar, NCR no, not); GKK'sız satır haritada yok. Yetki denetlemez.
 export { girisDurumlari, girisOzetleri } from './servis.ts';
 // 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
 export { iadeKarariBekleyenPartiler } from './servis.ts';
+// 5488: elle geri alınan çıkışla dönen malzeme lotunun açık uygunsuzluğuna katılır; stok çağırır (bağ kablolamada), aynı işlemde.
+export { geriDoneniAyir } from './geri-donen.ts';
 export { acikSikayetler, musteriIadesiYansit, sikayetBaglari } from './iade-sikayeti.ts';
 // 5411: değişiklik emrinin stok kararı bağlı uygunsuzluğu buradan açar ve bugünkü etkisini okur (bağ kablolamada). Yetkiyi kararın ucu denetler.
 export { degisiklikKarariniIsle, degisiklikStokEtkileri } from './degisiklik-uygunsuzlugu.ts';

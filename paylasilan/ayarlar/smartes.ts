@@ -109,7 +109,7 @@ export const SMARTES_AYARLARI = {
     enCok: 2_147_483_647,
     ondalik: 0,
     baslik: 'Eşlenmemiş SmartES kullanıcısı için kişi',
-    aciklama: 'SmartES kullanıcısı CORE\'da kimseye eşlenmemişse, satırda kullanıcı yoksa ya da eşlendiği kişi pasifse sayım ve hareket bu kişiyle yazılır; SmartES kullanıcısının adı kayıtta ve Üretim akışında görünür. Seçilmezse böyle kayıtlar eşleme yapılana kadar bekler. Sonradan eşleme yapmak yazılmış kayıtları değiştirmez.',
+    aciklama: 'SmartES kullanıcısı CORE\'da kimseye eşlenmemişse, satırda kullanıcı yoksa ya da eşlendiği kişi pasifse sayım ve hareket bu kişiyle yazılır; SmartES kullanıcısının adı kayıtta ve üretim emirlerinin Kayıtlar sayfasında görünür. Seçilmezse böyle kayıtlar eşleme yapılana kadar bekler. Sonradan eşleme yapmak yazılmış kayıtları değiştirmez.',
   },
   // 3445 a: zamanlanmış okumaların sıklığı (SmartES sayfası); varsayılanlar bugünkü aralıklardır.
   'smartes.is-emri-durumu-sikligi': {

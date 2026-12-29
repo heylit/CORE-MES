@@ -9,7 +9,7 @@ import type {
   DevreyeFisiTuru, DevreyeLogoFisi, LogoFisBilgisi, MalzemeFisiAyrintiCevabi, MalzemeFisiGonderGovdesi, MalzemeFisiListeSatiri, MalzemeFisiOzeti, MalzemeFisiSatiri, MalzemeFisiTuru, MalzemeFisleriListesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { malzemeOzetleri } from '../malzemeler/disari.ts';
+import { malzemeOzetleri, musterininKartlari } from '../malzemeler/disari.ts';
 import { emirHurdalari, emirNolari } from '../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, fisNoKimligi, malzemeFisiGonderilebilir, malzemeFisiNo } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -33,7 +33,9 @@ export const BILINMIYOR: LogoFisBilgisi = {
   denemeSayisi: 0, ardisikHata: 0,
 };
 
-export interface FisSatiri { malzemeId: number; stokKodu: string | null; malzemeAd: string | null; birim: string | null; miktar: string; aciklama: string | null; kaynakAmbarNo: number | null; hedefAmbarNo: number | null }
+export interface FisSatiri { malzemeId: number; stokKodu: string | null; malzemeAd: string | null; birim: string | null; miktar: string; aciklama: string | null; kaynakAmbarNo: number | null; hedefAmbarNo: number | null; musteriMali?: true }
+// Müşterinin malı bizim stoğumuz değildir: fişte görünür, Logo'ya gitmez (5459).
+const logoSatirlari = (l: readonly FisSatiri[] | undefined): FisSatiri[] => (l ?? []).filter((x) => x.musteriMali !== true);
 
 // Fişlerin net satırları; üretimden girişe emrin mamul hurdası eklenir. Kartı bulunamayan satır kodsuz kalır (Logo onu reddeder, düşmez).
 type FisKimligi = Pick<MalzemeFisiHam, 'id' | 'uretimEmriId'> & { tur: MalzemeFisiTuru | DevreyeFisiTuru };
@@ -44,18 +46,20 @@ export async function fisSatirlariOku(db: Db, fisler: readonly FisKimligi[]): Pr
   const girisler = fisler.filter((f) => f.tur === 'uretim_girisi' && f.uretimEmriId !== null);
   const hurdalar = (await emirHurdalari(db, girisler.map((f) => f.uretimEmriId!))).filter((h) => h.hurdaAdet !== 0);
   const kartlar = await malzemeOzetleri(db, [...ham.map((x) => x.malzemeId), ...hurdalar.map((h) => h.malzemeId)]);
+  const musterinin = await musterininKartlari(db, [...kartlar.keys()]);
+  const sahipli = (no: number) => (musterinin.has(no) ? { musteriMali: true as const } : {});
   for (const x of ham) {
     const k = kartlar.get(x.malzemeId);
     sonuc.get(x.fisId)?.push({
       malzemeId: x.malzemeId, stokKodu: k?.kod ?? null, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null, miktar: bindenMetin(binde(x.miktar)), aciklama: null,
-      kaynakAmbarNo: x.kaynakAmbarNo, hedefAmbarNo: x.hedefAmbarNo,
+      kaynakAmbarNo: x.kaynakAmbarNo, hedefAmbarNo: x.hedefAmbarNo, ...sahipli(x.malzemeId),
     });
   }
   for (const f of girisler) {
     for (const h of hurdalar.filter((x) => x.uretimEmriId === f.uretimEmriId)) {
       sonuc.get(f.id)?.push({
         malzemeId: h.malzemeId, stokKodu: h.stokKodu, malzemeAd: kartlar.get(h.malzemeId)?.ad ?? null, birim: h.birim, miktar: String(h.hurdaAdet), aciklama: HURDA_SATIRI,
-        kaynakAmbarNo: null, hedefAmbarNo: null,
+        kaynakAmbarNo: null, hedefAmbarNo: null, ...sahipli(h.malzemeId),
       });
     }
   }
@@ -65,7 +69,7 @@ export async function fisSatirlariOku(db: Db, fisler: readonly FisKimligi[]): Pr
 async function logoDurumlari(db: Db, fisler: readonly MalzemeFisiHam[], satirlar: Map<number, FisSatiri[]>): Promise<Map<number, LogoFisBilgisi>> {
   if (logoDurumu === null || fisler.length === 0) return new Map();
   return logoDurumu(db, fisler.map((f) => ({
-    id: f.id, tur: f.tur, uretimEmriId: f.uretimEmriId, degisiklik: f.degisiklik, gonderimIstegi: f.gonderimIstegi, satirVar: (satirlar.get(f.id)?.length ?? 0) > 0,
+    id: f.id, tur: f.tur, uretimEmriId: f.uretimEmriId, degisiklik: f.degisiklik, gonderimIstegi: f.gonderimIstegi, satirVar: logoSatirlari(satirlar.get(f.id)).length > 0,
   })));
 }
 
@@ -79,7 +83,7 @@ async function ozetler(db: Db, fisler: readonly MalzemeFisiHam[]): Promise<{ oze
     const satirSayisi = satirlar.get(f.id)?.length ?? 0;
     return {
       id: f.id, no: malzemeFisiNo(f), tur: f.tur, acilis: f.acilis, uretimEmriId: f.uretimEmriId, emirNo, satirSayisi, gonderimIstegi: f.gonderimIstegi,
-      logo: l, gonderilebilir: malzemeFisiGonderilebilir(l, satirSayisi > 0), surum: f.surum,
+      logo: l, gonderilebilir: malzemeFisiGonderilebilir(l, logoSatirlari(satirlar.get(f.id)).length > 0), surum: f.surum,
     };
   });
   return { ozet, satirlar };
@@ -231,7 +235,7 @@ export async function logoFisleri(db: Db, fisler: readonly (Omit<MalzemeFisiHam,
     return [f.id, {
       id: f.id, tur: f.tur, no: malzemeFisiNo(f), uretimEmriId: f.uretimEmriId, emirNo: f.uretimEmriId === null ? null : (nolar.get(f.uretimEmriId) ?? null),
       tarih: tesisGunu(an), saat: saatBicimi.format(an), degisiklik: f.degisiklik, gonderimIstegi: f.gonderimIstegi,
-      satirlar: (satirlar.get(f.id) ?? []).map(({ stokKodu, birim, miktar, aciklama, kaynakAmbarNo, hedefAmbarNo }) => ({ stokKodu, birim, miktar, aciklama, kaynakAmbarNo, hedefAmbarNo })),
+      satirlar: logoSatirlari(satirlar.get(f.id)).map(({ stokKodu, birim, miktar, aciklama, kaynakAmbarNo, hedefAmbarNo }) => ({ stokKodu, birim, miktar, aciklama, kaynakAmbarNo, hedefAmbarNo })),
     }];
   }));
 }

@@ -7,6 +7,7 @@ import { basDeseni } from '#paylasilan/kayit-aramasi.ts';
 import { KONUM_TURLERI } from '#paylasilan/sozlesme/stok.ts';
 import type { KaliteDurumu, KonumlarListesi, KonumTuru, MalKabulBelgeTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { S, etkinAmbarSql, icinde } from '../ortak/sorgular.ts';
+import { GERI_KONAN, SONRADAN_DUSULEN } from '../../kurallar.ts';
 import type { KareKonumu } from '../../kurallar.ts';
 
 // ---- Satır tipleri ----------------------------------------------------------------------------------------------
@@ -69,6 +70,19 @@ export const depoKimligi = async (db: Db, kod: string): Promise<number | null> =
   (await db.tek<{ id: number }>('SELECT id FROM stok_depo WHERE kod = $1', [kod]))?.id ?? null;
 export const depoVarMi = async (db: Db, id: number): Promise<boolean> =>
   (await db.tek<{ v: number }>('SELECT 1 AS v FROM stok_depo WHERE id = $1 AND aktif', [id])) !== null;
+
+export const hareketinIsEmri = async (db: Db, id: number): Promise<number | null> =>
+  (await db.tek<{ id: number | null }>('SELECT is_emri_id AS id FROM stok_hareketi WHERE id = $1', [id]))?.id ?? null;
+// 5464: dönüşteki malzeme cevabının geri alınmamış düzeltmeleri, düzelttikleri harekete göre (bağ açıklamanın sonundaki "· hareket <kimlik>").
+export const fasonMalzemeDuzeltmeleri = (db: Db, idler: readonly number[]): Promise<{ hareketId: number; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT a.id AS "hareketId", sum(h.miktar)::text AS miktar
+       FROM stok_hareketi a JOIN stok_hareketi h ON h.malzeme_id = a.malzeme_id AND h.id > a.id
+      WHERE a.id = ANY($1::bigint[]) AND h.tur IN ('cikis', 'giris') AND (starts_with(h.aciklama, $2) OR starts_with(h.aciklama, $3)) AND h.aciklama LIKE '%· hareket ' || a.id::text
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY a.id`,
+    [[...idler], SONRADAN_DUSULEN, GERI_KONAN],
+  );
 
 const KONUM_SECIMI = `SELECT k.id, k.kod, k.tur, k.ad, k.depo_id AS "depoId", d.kod AS "depoKod", k.raf_id AS "rafId", k.bolme_no AS "bolmeNo",
   k.kat_no AS "katNo", ${zamanMetni('k.son_sayim')} AS "sonSayim", k.aktif, k.surum, k.atolye_goz_id AS "haritaGozId", k.atolye_alan_id AS "haritaAlanId",

@@ -196,9 +196,9 @@ export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () 
   const c = await sonCevap(ne, sayfa, ilk);
   const metin = await c.text().catch(() => '');
   if (c.status() === 404) throw new EskimisSenaryo(`"${ne}": ${new URL(c.url()).pathname} yok (404)`);
-  if (!c.ok()) throw new SayiHatasi(ne, 'kabul edilir', `${String(c.status())}: ${mesaj(metin)}`);
   let govde: unknown = null;
   try { govde = JSON.parse(metin); } catch { /* boş gövde */ }
+  if (!c.ok() && !soruyaDonen(govde)) throw new SayiHatasi(ne, 'kabul edilir', `${String(c.status())}: ${mesaj(metin)}`);
   // Terminal kaydının reddi 200 ile döner (arkon/kayitlar).
   const red = (govde as { reddedilen?: unknown } | null)?.reddedilen;
   if (Array.isArray(red) && red.length > 0 && !red.every(soruyaDonen)) throw new SayiHatasi(ne, 'kabul edilir', `reddedildi: ${JSON.stringify(red).slice(0, 300)}`);

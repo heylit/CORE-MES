@@ -259,7 +259,7 @@ describe('stok: elle verilen malzemeyle üretilip fasona giden iş (gerçek Post
     assert.deepEqual([await firmada(x), await elleKalan(x)], [[], 0]);
     assert.deepEqual((await stokOzeti(x)).map((s) => s.slice(2)), kontrol === 'eski' ? [['karar_bekliyor', 45]] : []);
   });
-  test('K7: ilk adımı fason işte elle verilen çevrilmez; ileti elle vermeyi önermez (bugünkü)', async () => {
+  test('K7: ilk adımı fason işte elle verilen gönderimle firmaya geçer (5464); başka kartla dönüş reddedilir, ileti elle vermeyi önermez', async () => {
     const x = await isKur({ fasonOp: 10 });
     await verildi(x.k, '10');
     await gidis(x, 9);
@@ -267,7 +267,7 @@ describe('stok: elle verilen malzemeyle üretilip fasona giden iş (gerçek Post
     const c = await donus(x, 9, { malzemeId });
     assert.equal(c.durum, 400);
     assert.doesNotMatch(c.govde.mesaj ?? '', /Üretime sarf/);
-    assert.deepEqual([await elleKalan(x), await t.istasyonda(x)], [10, [[null, 35]]]);
+    assert.deepEqual([await elleKalan(x), await t.istasyonda(x), await firmada(x)], [0, [], [[null, 45]]]);
   });
 
   test('K12: sevkiyat teslimi ve geri alınması dokuz parçayı taşır', async () => {

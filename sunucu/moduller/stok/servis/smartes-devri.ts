@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { istasyonGetir } from '../../istasyonlar/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { type FasonOnuDurumu, type FasonOnuIstegi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { adetMiktari, binde, bindenMetin, tasinanAdet } from '../kurallar.ts';
+import { adetMiktari, binde, bindenMetin, parcaOncekileri, tasinanAdet } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type YariParca, fasonYariParcasi } from './dis-akis.ts';
 import { bakiyeDegistir, hareket, korumali, uretimPartisi } from './ortak.ts';
@@ -31,7 +31,7 @@ async function hesapla(db: Db, g: FasonOnuIstegi): Promise<{ durum: FasonOnuDuru
   // Pasif istasyonun stok konumu hiç açılmamışsa giriş yazılamaz.
   if (g.istasyonId === null || istasyon === null || (!istasyon.aktif && (await sorgular.istasyonKonumu(db, g.istasyonId)) === null)) return yalniz({ tur: 'kurulamaz', neden: DEVIR_ISTASYONSUZ });
   // Okumada statü satırı henüz açılmamışsa o statüde elle yazılmış parça da yoktur; statüsüz stok onun yerine sayılmaz.
-  const oncekiOp = bilgi.oncekiOpNolari.at(-1);
+  const oncekiOp = parcaOncekileri(bilgi).at(-1);
   const acilmamis = parca.statuId === null && !parca.emirPartisi && oncekiOp !== undefined && tasinanStatusu !== null
     && (await tasinanStatusu(db, { malzemeNo: urunNo, opNo: oncekiOp, uretimEmriId: g.uretimEmriId })) === 'acilmamis';
   const elle = acilmamis ? { emirli: '0', emirsiz: '0' } : await sorgular.elleStatuNeti(db, { malzemeId: parca.malzemeId, statuId: parca.statuId, uretimEmriId: g.uretimEmriId, acilma: g.acilma });

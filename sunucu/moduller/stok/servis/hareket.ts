@@ -27,6 +27,7 @@ import type { RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { gkkRediHaric } from '../uygunsuzluk-kapanisi-kurallar.ts';
+import { elleCikisDenetle } from './musteri-mali.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
@@ -38,6 +39,7 @@ import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kararAlaniKoru, serbestOlmayaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanKimligi } from './teslim.ts';
@@ -94,6 +96,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   if (karantina) throw gecersiz(karantina);
   await sarfEmriDenetle(db, kisiId, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId));
   await elleVerilebilirMi(db, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId), g.cikisNedeni);
+  const baskasinin = await elleCikisDenetle(db, [malzemeId], g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId), g.cikisNedeni);
   const p = await kaynakPartisi(db, malzemeId, konumId, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId), 'partiId', kalite);
   await karantinadakiIadeDenetle(db, konum.tur, p.partiId);
   const sktNotu = await sktGecmisDenetle(db, p.partiId, g.sktOnay === true);
@@ -115,7 +118,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
     }));
     await bakiyeDegistir(db, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite, fark: -binde(miktar) });
     if (kalite === 'serbest') await rezerveDegistir(db, { malzemeId, statuId: null, uretimEmriId: emir, fark: -binde(miktar) });
-    return { hareketIdler: [id], onayliEksi, ...(karar === null ? {} : { uyari: karar.uyari }) };
+    return { hareketIdler: [id], onayliEksi, ...(karar === null && baskasinin === null ? {} : { uyari: [karar?.uyari, baskasinin].filter(Boolean).join(' ') }) };
   });
 }
 // CNC takım stoğu (153 a, 164 b): kurulumda değişen takım ya da kullanılan uç seti kartın serbest bakiyesinden, ilk giren önce
@@ -722,12 +725,13 @@ export async function geriAlinandaYoldakiniKoru(db: Db, hareketler: readonly Har
 }
 export async function geriAl(db: Db, kisiId: number, hareketId: number, g: { eksiOnay?: boolean | undefined; aciklama?: string | null | undefined }): Promise<HareketCevabi> {
   const eski = await sorgular.hareketBul(db, hareketId);
+  await geriDonenLotuKilitle(db, [eski]);
   const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], async () => {
     if (eski !== null) await geriAlinandaYoldakiniKoru(db, [eski], 'stok-merkezi');
     return tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi');
   });
   const h = await sorgular.hareketBul(db, id);
-  return { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false };
+  return geriDoneniAyir(db, kisiId, [eski], { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false });
 }
 // Toplu geri alma (ilk sistemdeki "İşlemi geri al"): uç tek işlemdedir; biri reddedilirse hiçbiri yazılmaz. Yeniden eskiye geri
 // alınır: önce yapılan hareket sonra geri alınırsa (taşıma, ardından o konumdan çıkış) ara bakiye eksiye düşmez.
@@ -737,6 +741,7 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
   const yazilan: number[] = [];
   const hareketler: NonNullable<Awaited<ReturnType<typeof sorgular.hareketBul>>>[] = [];
   for (const id of idler) { const h = await sorgular.hareketBul(db, id); if (h) hareketler.push(h); }
+  await geriDonenLotuKilitle(db, hareketler);
   await elleGeriAlmayla(db, kisiId, hareketler, async () => {
     await siraliKilitle(db, ...hareketler.flatMap((h) => [
       { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
@@ -748,5 +753,5 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
   // İşlem tek bağlantıdadır: sorgular sırayla gider (pg aynı istemcide eşzamanlı sorguyu reddedecek).
   let onayliEksi = false;
   for (const id of yazilan) if ((await sorgular.hareketBul(db, id))?.onayliEksi === true) { onayliEksi = true; break; }
-  return { hareketIdler: yazilan, onayliEksi };
+  return geriDoneniAyir(db, kisiId, hareketler, { hareketIdler: yazilan, onayliEksi });
 }

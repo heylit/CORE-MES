@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import type { OnTalep, Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { OnTalep, OnTalepleriCevabi, Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 import { SiparislerSayfasi, TaleplerSayfasi, TekliflerSayfasi } from '../SatinAlma.tsx';
@@ -56,6 +56,7 @@ const BOS_SUREC = (t: Talebim): TalepSureci => ({ talepId: t.id, satinAlmaGorur:
 
 interface Cagri { yol: string; govde: unknown }
 let liste: Talebim[] = [];
+let beklenen: Pick<OnTalepleriCevabi, 'musteridenBeklenenler'> = {};
 let surec: (t: Talebim) => TalepSureci = BOS_SUREC;
 // 4665 D3: talebin süreci tutulunca sayfa "yükleniyor" kalır; bırakılınca cevap gelir.
 let surecBekle: Promise<void> | null = null;
@@ -69,7 +70,7 @@ function sunucuKur(): Cagri[] {
     if (s) { if (surecBekle) await surecBekle; return json(200, surec(liste.find((t) => t.id === s[1])!)); }
     const k = /^\/satin-alma-talepleri\/([^/]+)\/talep-onayi$/.exec(yol);
     if (k) return json(200, liste.find((t) => t.id === k[1])!);
-    if (yol === '/satin-alma-on-talepleri') return json(200, { onTalepler: [PLAN], yoksayilanlar: [] });
+    if (yol === '/satin-alma-on-talepleri') return json(200, { onTalepler: [PLAN], yoksayilanlar: [], ...beklenen });
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, { malzemeler: [] });
     if (yol === '/satin-alma-talepleri/birlestir') return json(200, talep(99));
@@ -103,7 +104,7 @@ const talebiAc = async (no: string) => {
 };
 const bolum = (ad: RegExp) => fireEvent.click(screen.getByRole('tab', { name: ad }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; surec = BOS_SUREC; surecBekle = null; merkez.yazar = null; merkez.bagli = null; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); liste = []; beklenen = {}; surec = BOS_SUREC; surecBekle = null; merkez.yazar = null; merkez.bagli = null; });
 
 describe('4532 Genel teklif formu sütunu', () => {
   it('4551 a: satın almacı talep satırından firmasız formu düzenleme paneliyle açar, PDF alır (Genel- adıyla); iptal talepte yok; sunucu iletisi bildirilir', async () => {
@@ -1028,5 +1029,50 @@ describe('4665 D3 talebin sayfasında talep onayı', () => {
     await acikBekle(within(b).getByRole('button', { name: 'Onayla' }));
     expect((within(b).getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(false);
     expect(within(b).queryByRole('status')).toBeNull();
+  });
+});
+
+describe('5459 müşteriden beklenen malzeme', () => {
+  const TABLO = { name: 'Müşteriden beklenen malzemeler' };
+  it('"Ön talep" süzgecinde ayrı tabloda, kimden ve hangi iş için beklendiğiyle durur; başka durumda görünmez', async () => {
+    beklenen = { musteridenBeklenenler: [
+      { malzeme: { no: 8, kod: 'ORN-HM-8', ad: 'ORN çubuk' }, musteriAdi: 'ORN Müşteri', miktar: 12, birim: 'adet', gerekenTarih: '2026-11-10', isler: ['UE-000031'] },
+      { malzeme: { no: 9, kod: 'ORN-HM-9', ad: 'ORN lama' }, musteriAdi: null, miktar: 3, birim: 'kg', gerekenTarih: null, isler: ['UE-000032', 'UE-000033'] }] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    durumSec(/^Ön talep/);
+    const tablo = await screen.findByRole('table', TABLO);
+    expect(screen.getByText('Müşteriden beklenen (2)')).toBeTruthy();
+    const [, a, b] = within(tablo).getAllByRole('row');
+    for (const m of ['ORN-HM-8', 'ORN Müşteri', '12 adet', '10.11.2026', 'UE-000031']) expect(a!.textContent).toContain(m);
+    expect(b!.textContent).toContain('UE-000032, UE-000033');
+    durumSec(/^Hepsi/);
+    await waitFor(() => expect(screen.queryByRole('table', TABLO)).toBeNull());
+  });
+  it('kendi süzgeci vardır, sayısı "Ön talep"e eklenmez; arama tabloyu süzer, başka süzgeçte arayan oraya gönderilir', async () => {
+    beklenen = { musteridenBeklenenler: [
+      { malzeme: { no: 8, kod: 'ORN-HM-8', ad: 'ORN çubuk' }, musteriAdi: 'ORN Müşteri', miktar: 12, birim: 'adet', gerekenTarih: null, isler: ['UE-000031'] },
+      { malzeme: { no: 9, kod: 'ORN-HM-9', ad: 'ORN lama' }, musteriAdi: 'ORN Öteki', miktar: 3, birim: 'kg', gerekenTarih: null, isler: [] }] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    const cip = await screen.findByRole('button', { name: /^Müşteriden beklenen/ });
+    expect(cip.textContent).toContain('2');
+    const ara = () => screen.getByPlaceholderText(/^Talep, proje, kalem/);
+    fireEvent.change(ara(), { target: { value: 'orn-hm-9' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Müşteriden beklenende 1 tane var' }));
+    const tablo = await screen.findByRole('table', TABLO);
+    expect(within(tablo).getAllByRole('row')).toHaveLength(2);
+    expect(tablo.textContent).toContain('ORN-HM-9');
+    fireEvent.change(ara(), { target: { value: 'bulunmaz' } });
+    expect(await screen.findByText('Bu aramaya uyan malzeme yok.')).toBeTruthy();
+    fireEvent.change(ara(), { target: { value: '' } });
+    await waitFor(() => expect(within(screen.getByRole('table', TABLO)).getAllByRole('row')).toHaveLength(3));
+  });
+  it('beklenen yoksa tablo çizilmez', async () => {
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    durumSec(/^Ön talep/);
+    await screen.findByText('HM-00007 · Deneme rulman');
+    expect(screen.queryByText(/Müşteriden beklenen/)).toBeNull();
   });
 });

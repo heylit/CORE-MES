@@ -241,7 +241,7 @@ export const SMARTES_URETIMI = 'Bu makinede üretim SmartES’ten gelir; başlat
 // bugünkü kural). Komutun gelen kaynağı: SmartES aktarımı, terminal ya da Üretim akışındaki elle giriş.
 export type SayimKanali = 'terminal' | 'smartes' | 'elle';
 export interface EtkinUretimKaynagi { kaynak: 'terminal' | 'smartes' | 'ikisi' | 'yok'; elle: boolean }
-export const TERMINAL_KAYNAK = 'Bu makinede terminal üretim kaynağı değil; giriş Üretim akışından elle yapılır (İstasyonlar > Üretim kaynağı).';
+export const TERMINAL_KAYNAK = 'Bu makinede terminal üretim kaynağı değil; giriş Kayıtlar sayfasından elle yapılır (İstasyonlar > Üretim kaynağı).';
 export const ELLE_KAYNAK = 'Bu makinede elle giriş kapalı (İstasyonlar > Üretim kaynağı).';
 const KANAL_ADI: Record<SayimKanali, string> = { terminal: 'terminal', smartes: 'SmartES', elle: 'elle giriş' };
 export const sahipReddiMetni = (sahip: SayimKanali): string =>
@@ -2451,6 +2451,47 @@ export function kararAnlari(satirlar: readonly { zaman: string; adet: number }[]
   return anlar.filter((a) => a.adet !== 0);
 }
 
+// 5425: karar bekleyen sayımın kararı verilmemiş ve sonradan azaltılmış adedi, sayım kimliğiyle. Satırlar yazılış sırasıyla ve karar
+// satırlarıyla verilir. Azaltma önce sayanın, makinenin ve kartın kendi sayımından, kalanı adımın son sayılanından düşer: adımın
+// toplamı hep satırların toplamıdır.
+export interface BekleyenSayimSatiri {
+  id: number; emirId: number; isEmriId: number | null; istasyonId: number; kisiId: number; makineId: number | null; refakatPartisiId: number | null;
+  ayirmaId: number | null; adet: number; karar: boolean;
+}
+export function bekleyenDurumlari(satirlar: readonly BekleyenSayimSatiri[]): Map<number, { bekleyen: number; azaltilan: number }> {
+  const gecerli: BekleyenSayimSatiri[] = [];
+  for (const s of satirlar) {
+    // Karttan karta taşıma parçayı ve anını değiştirmez: art arda yazılan eksi ve artı birlikte düşer.
+    const tasinan = s.karar && s.adet > 0 ? gecerli.findLastIndex((x) => x.karar && x.adet === -s.adet && x.emirId === s.emirId && x.isEmriId === s.isEmriId) : -1;
+    if (tasinan >= 0) gecerli.splice(tasinan, 1);
+    else gecerli.push(s);
+  }
+  const bekleyen = sayimKalanlari(gecerli);
+  const kararsiz = sayimKalanlari(gecerli.filter((s) => !s.karar));
+  return new Map(gecerli.filter((s) => s.adet > 0 && !s.karar)
+    .map((s) => [s.id, { bekleyen: bekleyen.get(s.id) ?? 0, azaltilan: s.adet - (kararsiz.get(s.id) ?? 0) }]));
+}
+function sayimGruplari(satirlar: readonly BekleyenSayimSatiri[], alanlar: (s: BekleyenSayimSatiri) => readonly (number | null)[]): BekleyenSayimSatiri[][] {
+  const gruplar = new Map<string, BekleyenSayimSatiri[]>();
+  for (const s of satirlar) {
+    const anahtar = alanlar(s).join('/');
+    const grup = gruplar.get(anahtar);
+    if (grup === undefined) gruplar.set(anahtar, [s]);
+    else grup.push(s);
+  }
+  return [...gruplar.values()];
+}
+function sayimKalanlari(satirlar: readonly BekleyenSayimSatiri[]): Map<number, number> {
+  const kalan = new Map<number, number>();
+  for (const adim of sayimGruplari(satirlar, (s) => [s.emirId, s.isEmriId, s.ayirmaId])) {
+    const kendi = sayimGruplari(adim, (s) => [s.istasyonId, s.kisiId, s.makineId, s.refakatPartisiId])
+      .flatMap((g) => kararAnlari(g.map((s) => ({ zaman: String(s.id), adet: s.adet }))));
+    const sirali = kendi.sort((a, b) => Number(a.adet < 0) - Number(b.adet < 0) || Number(a.zaman) - Number(b.zaman));
+    for (const a of kararAnlari(sirali)) if (a.adet > 0) kalan.set(Number(a.zaman), a.adet);
+  }
+  return kalan;
+}
+
 /* ---------------- paralel adım (kart 639; 626 a, 647 a, 649 a, 654 a) ---------------- */
 
 export const ADIM_SECILMELI = 'Bu emirde birden çok adım açık; işlemi hangi adımda yaptığınızı seçin.';
@@ -2841,6 +2882,7 @@ export const KATILIM_TEK_ACIK_IS_EMIRSIZ = 'uretim_emirleri_katilim_is_emirsiz_t
 // 1248 a ile her öncül ayrı denetlenir. oncekiSaglam: öncülün şu ana kadarki sağlamı (bitmişse kapanışı); sayı verilirse her öncüle aynısı.
 // 2768 (2756 b): sıra dışı başlatma bir öncül başına bir kayıttır; uyarı cümlesi ve kayıt aynı koşuldan çıkar. gelen: öncülden bu adıma
 // gelen (hazır) adet, sayilan: öncülün sayılan sağlamı. Bekleyen öncül bitmemişse, akışlı öncülde devir adedi gelmemişse kayıt vardır.
+// Kola ayrılan adet öncülde sayılandan çoksa adıma daha parça gelmemiştir: hazır adet sıfırdır, başlatma bu yüzden durmaz.
 export interface SiraDisiBaslatma<T> { onceki: T; tur: OnculTuru; devirAdedi: number | null; gelen: number; sayilan: number }
 export function siraDisiBaslatmalar<T extends ParalelAdim>(adimlar: readonly T[], adim: T, oncekiSaglam: number | ((oncul: T) => number)): SiraDisiBaslatma<T>[] {
   return adimOnculleri(adimlar, adim).flatMap(({ adim: onceki, tur, devirAdedi }) => {
@@ -2848,7 +2890,7 @@ export function siraDisiBaslatmalar<T extends ParalelAdim>(adimlar: readonly T[]
     const sayilan = typeof oncekiSaglam === 'number' ? oncekiSaglam : oncekiSaglam(onceki);
     const gelen = onculdenGelen(sayilan, onceki, adim);
     if (tur === 'akisli' && gelen >= (devirAdedi ?? 0)) return [];
-    return [{ onceki, tur, devirAdedi, gelen, sayilan }];
+    return [{ onceki, tur, devirAdedi, gelen: Math.max(0, gelen), sayilan }];
   });
 }
 export function siraDisiBaslatmaUyarisi<T extends ParalelAdim>(adimlar: readonly T[], adim: T, oncekiSaglam: number | ((oncul: T) => number)): string | null {
@@ -3570,7 +3612,7 @@ export function emirIlerlemesi(
   })();
   return {
     esas, rota,
-    adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
+    adimlar: satirlar.map((x) => ({ id: x.a.id, opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde, ...(sonradan.has(x.a.opNo) ? { sonradan: sonradan.get(x.a.opNo)! } : {}) })),
   };
 }
 // 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.
@@ -4166,3 +4208,10 @@ export function hurdaTabaniIhlali(
   }
   return null;
 }
+
+// ---- Müşterinin malı (5459) ----
+// Müşterinin gönderdiği malzeme yalnız onun işinde kullanılır: iş tek müşteriye gitmeli ve o müşteri malın sahibi olmalıdır. Siparişsiz
+// stok işinin ve birden çok müşteriye giden işin sahibi yoktur.
+export const sahibininIsiMi = (sahip: number, isMusterileri: readonly number[]): boolean => isMusterileri.length === 1 && isMusterileri[0] === sahip;
+export const girdiMusteriMaliUyarisi = (kodlar: readonly string[], musteriSayisi: number): string => `${kodlar.join(', ')} müşterinin gönderdiği malzeme; bu işe verilemez, çünkü ${
+  musteriSayisi === 0 ? 'işin müşterisi yok' : musteriSayisi > 1 ? 'iş birden çok müşteriye gidiyor' : 'iş başka müşterinin'}.`;

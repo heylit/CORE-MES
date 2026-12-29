@@ -118,7 +118,7 @@ const tasima: Is = async (k, a) => {
   const otuz = await tasi('30 kg\'ı B\'ye taşı', m.konumId, b, '30');
   const on = await tasi('10 kg\'ı yanlışlıkla C\'ye taşı', m.konumId, c, '10');
   await k.denk(DEPO, 'taşınan yer değiştirir, toplam aynı', { a: 60, b: 30, c: 10, d: 0, toplam: 100 }, await dagilim());
-  await k.red(MUDUR, 'elle taşımayı "başka yere" almayı dene', `/stok/hareketler/${String(on)}/baska-yere`, { hedef: { konumId: d }, gerekce: 'BNZ-YER', kaynakKimligi: randomUUID() }, /Yalnız Üretim akışından/);
+  await k.red(MUDUR, 'elle taşımayı "başka yere" almayı dene', `/stok/hareketler/${String(on)}/baska-yere`, { hedef: { konumId: d }, gerekce: 'BNZ-YER', kaynakKimligi: randomUUID() }, /Yalnız Kayıtlar sayfasından/);
   await k.red(DEPO, 'depocuyla geri almayı dene', geriAl(on), {}, /yetki/i);
   await k.iste(MUDUR, 'yanlış taşımayı geri al', 'POST', geriAl(on), {});
   await tasi('10 kg\'ı doğru yere, D\'ye taşı', m.konumId, d, '10');

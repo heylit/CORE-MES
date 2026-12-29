@@ -48,6 +48,7 @@ import {
   stoklanirMi,
   yerindeKalan,
 } from '../kurallar.ts';
+import { sahibininIsineVer } from './musteri-mali.ts';
 import { verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
@@ -346,6 +347,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   const is = liste.isler.find((x) => x.uretimEmriId === uretimEmriId && x.opNo === g.opNo);
   const m = is?.malzemeler.find((x) => x.malzemeId === malzemeId);
   if (!is || !m) throw dogrulama('Bu istasyonda bu işin böyle bir malzemesi yok.', 'malzemeId');
+  if (!m.tasinan) await sahibininIsineVer(db, malzemeId, uretimEmriId);
   const { miktar: eksik, yoldaKarsiliyor } = istenecekGirdi(m);
   if (eksik === 0n) throw dogrulama(isMalzemesiYeterli(is.kalanAdet, m.emreVerilen !== undefined, yoldaKarsiliyor), 'malzemeId');
   const kaynakKonumId = g.kaynakKonumId === null ? null : Number(g.kaynakKonumId);

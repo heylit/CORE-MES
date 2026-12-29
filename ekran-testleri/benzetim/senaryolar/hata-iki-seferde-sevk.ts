@@ -23,7 +23,7 @@ export default senaryo({
     await a.hurda(op10, 1, await a.hurdaNedeni());
     await a.ilkParca(e, op10);
     await a.bitir(op10);
-    await a.teslimAl(OPERATOR, await a.parcaGonder(e, op10, op20, 9));
+    await a.teslimAl(OPERATOR, ...await a.parcaGonder(e, op10, op20, 9));
     await a.tamamla(e, op20, 9);
 
     const faturalar: number[] = [];

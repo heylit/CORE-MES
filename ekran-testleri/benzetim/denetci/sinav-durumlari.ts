@@ -203,6 +203,18 @@ function fasonaGiden(v: OrnekVeri, sayilan: number, giden: number, tasinan: numb
   if (sayilan > tasinan) ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 3, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: (sayilan - tasinan) * 2.5 });
   yaz(v, 'stok_bakiye', 3, { miktar: 2.5 + tasinan * 2.5 });
 }
+// fasonaGiden'in işine tornada ikinci hammadde de girer (parça başına 1 kg) ve parçayla birlikte gider; ikiGiden, o malzemeden firmaya geçen adet.
+function ikiMalzemeli(v: OrnekVeri, ikiGiden: number, sayilan = 3): void {
+  fasonaGiden(v, sayilan, 3, sayilan);
+  ekle(v, 'malzeme_katalog_karti', { no: 9, tur: 'hammadde', stok_kodu: 'HM-9', kayit: 'aktif' });
+  ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 4, is_emri_id: 51, malzeme_no: 9, miktar: 1 });
+  const ortak = { malzeme_id: 9, kaynak_kalite_durumu: S, hedef_kalite_durumu: S, onayli_eksi: false };
+  ekle(v, 'stok_hareketi', { ...ortak, id: 111, tur: 'giris', hedef_konum_id: 2, miktar: sayilan, kaynak_kalite_durumu: null, zaman: ONCE },
+    { ...ortak, id: 112, tur: 'transfer', kaynak_konum_id: 2, hedef_konum_id: 3, hedef_statu_id: 3, miktar: sayilan, uretim_emri_id: 5, zaman: ONCE },
+    { ...ortak, id: 113, tur: 'transfer', kaynak_konum_id: 3, hedef_konum_id: 6, kaynak_statu_id: 3, hedef_statu_id: 3, miktar: ikiGiden, uretim_emri_id: 5, zaman: TASIMA_ANI, aciklama: 'Fason gönderimi · gidis 3' });
+  ekle(v, 'stok_bakiye', { id: 21, malzeme_id: 9, konum_id: 6, statu_id: 3, kalite_durumu: S, miktar: ikiGiden });
+  if (ikiGiden < sayilan) ekle(v, 'stok_bakiye', { id: 22, malzeme_id: 9, konum_id: 3, statu_id: 3, kalite_durumu: S, miktar: sayilan - ikiGiden });
+}
 // Frezede lotsuz şartlı duran parça lotuna kavuşur: lotsuz tornanın eksisine döner, aynı miktar L1'den aynı yere yazılır. donen: dönen hareketin farkı.
 function lotunaKavusan(v: OrnekVeri, donen: OrnekSatir = {}): void {
   const ortak = { tur: 'transfer', malzeme_id: 1, miktar: 2.5, onayli_eksi: false };
@@ -864,6 +876,31 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_bakiye', 11, { konum_id: 2 });
     },
     yanan: { K7: [b('emir BNZ-3, OP 20', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '1 adet')] },
+  },
+  {
+    ad: 'K7: parça iki hammaddeden, ikisi de gitti; adet malzeme başına sayılır, toplanmaz (5464 B3)',
+    boz(v) { ikiMalzemeli(v, 3); },
+    yanan: {},
+  },
+  {
+    ad: 'K7: parça iki hammaddeden, ikincisinin 1 adedi yerinde kaldı',
+    boz(v) { ikiMalzemeli(v, 2); },
+    yanan: { K7: [b('emir BNZ-3, OP 20, HM-9', 'firmada 3 adet (gönderilen 3, dönen 0, hurda 0)', '2 adet')] },
+  },
+  {
+    ad: 'K7: parça iki hammaddeden, yerinde 1 parça vardı, 3 yazıldı 1 gitti; yerindeki de malzeme başına sayılır',
+    boz(v) { ikiMalzemeli(v, 1, 1); },
+    yanan: {},
+  },
+  {
+    ad: 'K7: ikinci hammadde işe fasondan sonra girer; firmada aranmaz',
+    boz(v) {
+      fasonaGiden(v, 3, 3, 3);
+      ekle(v, 'malzeme_katalog_karti', { no: 9, tur: 'hammadde', stok_kodu: 'HM-9', kayit: 'aktif' });
+      ekle(v, 'uretim_emirleri_is_emri', { id: 53, uretim_emri_id: 5, sira: 3, op_no: 30, operasyon_id: 203, tur: 'rota', durum: 'bekliyor', fason_firmasiz: false, kontrol_disi: false, istasyon_id: 3 });
+      ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 4, is_emri_id: 53, malzeme_no: 9, miktar: 1 });
+    },
+    yanan: {},
   },
   {
     ad: 'K7: 3 parça yerindeydi, 3 yazıldı 1 gitti (4757)',

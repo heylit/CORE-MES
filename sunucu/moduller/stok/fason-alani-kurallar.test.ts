@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AlanGecisi, alandakiNotlular, fasonuKalkan, type OrtakPay, ortakPayiBol } from './kurallar.ts';
+import { type AlanGecisi, alandakiNotlular, fasonuKalkan, type GidisKaynagi, gidisSirasi, type OrtakPay, ortakPayiBol } from './kurallar.ts';
 
 // 5415: sevkiyat alanında fason için duran, adımı kalkmış parça. Alanlar 1 ve 2; null alan dışıdır.
 const gecis = (nereden: number | null, nereye: number | null, miktar: number, ek: Partial<AlanGecisi> = {}): AlanGecisi =>
@@ -65,4 +65,12 @@ test('ortak lotta aile adedine göre bölüşür: eksik kalan öteki işin artan
   assert.deepEqual(bol([pay(0, 7000)], [3000]), [[[1, 5, 3000]]], 'öteki iş kalktı: 4 sahipsiz');
   assert.deepEqual(bol([pay(0, 7000), pay(1, 7000)], [7000, 7000]), [[[1, 5, 7000]], []], 'aynı satır iki kez yazılmaz');
   assert.deepEqual(bol([pay(0, 2000), pay(0, 5000, { konumId: 2 })], [4000]), [[[1, 5, 2000], [2, 5, 2000]]], 'öndeki alan önce');
+});
+test('gidişin sırası: depocuda kalite önce, alamayan kişide deponun elindeki önce; gidecek adetten fazlası sayılmaz', () => {
+  const k = (alanda: number, istasyonda: number, depoda: number): GidisKaynagi => ({ alanda: BigInt(alanda) * 500n, istasyonda: BigInt(istasyonda) * 500n, depoda: BigInt(depoda) * 500n });
+  const sira = (l: GidisKaynagi[], alir: boolean, gidecek = 99) => gidisSirasi(l, { alir, birim: '0.5', gidecek }).map((x) => [x.istasyonda ? 'istasyon' : 'depo', x.adet]);
+  const l = [k(1, 2, 3), k(4, 5, 6)];
+  assert.deepEqual(sira(l, true), [['depo', 1], ['istasyon', 2], ['depo', 3], ['depo', 4], ['istasyon', 5], ['depo', 6]]);
+  assert.deepEqual(sira(l, false), [['depo', 4], ['depo', 10], ['istasyon', 2], ['istasyon', 5]]);
+  assert.deepEqual([sira(l, true, 2), sira(l, false, 14), sira([k(0, 0, 0)], true)], [[['depo', 1], ['istasyon', 1]], [['depo', 4], ['depo', 10]], []]);
 });

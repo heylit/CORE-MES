@@ -49,8 +49,8 @@ function dusurmeYolu(y: SayimDusmesi): string {
   if (y.yer === 'kalite') return `${kapanis}Sayım hatalı parça kararıyla yazıldı; önce Kalite Merkezi'nde düzeltilir`;
   if (y.yer === 'smartes') return `${kapanis}Önce ${ustenAsagi(y.dusurulecekOplar).replace(/^önce /, '')} sayımı SmartES'te düşürülür`;
   if (y.yer === 'gecmis') return `${kapanis}Sayım geçmiş girişle yazıldı; önce o giriş geri alınır`;
-  if (y.yer === 'terminal') return `${kapanis}Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile${kimler}`;
-  return `${kapanis}Üretim akışında "Düzelt" ile ${ustenAsagi(y.dusurulecekOplar)} sayımını düşürün${kimler}`;
+  if (y.yer === 'terminal') return `${kapanis}Önce sayımı düşürün: terminalden ya da Kayıtlar sayfasında "Düzelt" ile${kimler}`;
+  return `${kapanis}Kayıtlar sayfasında "Düzelt" ile ${ustenAsagi(y.dusurulecekOplar)} sayımını düşürün${kimler}`;
 }
 // 5280: alınmadan sayılan parça, teslim alınırken sayıldığı yere lotuyla döner; gittiği yerde hiç durmadığı için teslim, sayım düşse de bütün
 // miktarıyla geri alınmaz.

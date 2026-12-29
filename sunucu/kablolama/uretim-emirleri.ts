@@ -41,6 +41,7 @@ const kopmaEngelleri = async (db: Db, g: { uretimEmriId: number; isEmriIdleri: r
 // `uretim-emirleri` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function uretimEmirleriBaglari(): Bag[] {
   return [
+    bag('işe ayrılmış müşteri malı -> emrin müşterisi', uretimEmirleri.musteriDegisimiKorumasiKaydet, stok.musterisiDegisirken),
     bag('emir açıldı -> stok', uretimEmirleri.emirAcildiDinle, stok.emirAcildiYansit),
     bag('sağlam sayım -> stok', uretimEmirleri.saglamSayimDinle, stok.uretimSayimiYansitUyarili),
     bag('hatalı markalama hurdası -> üretim emirleri sayım düzeltmesi', uretimEmirleri.hurdaTabaniCozucusuKaydet, hataliMarkaHurdalari),

@@ -482,6 +482,23 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
   });
   const secilenLotlar = async (): Promise<(string | undefined)[]> => within(await screen.findByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem').map((x) => /ORN-LOT-B\d+/.exec(x.textContent ?? '')?.[0]);
 
+  it('5459: müşterinin malını bekleyen iş yoksa neden yalnız o müşterinin işine verildiğini söyler; bizim malımızda söylemez', async () => {
+    const pencereAc = async (mallar: { malzemeId: number; musteri: string | null }[]) => {
+      uvKur(uvCevabi({ emirler: [] }), undefined, { 'GET /stok/musteri-mallari': () => json(200, { mallar }) });
+      ac('/stok');
+      await screen.findByText('ORN-LOT-1');
+      fireEvent.click(within(tablo()).getByRole('button', { name: 'Üretime ver' }));
+      return screen.findByRole('dialog', { name: 'Üretime ver: ORN Çubuk' });
+    };
+    const p = await pencereAc([{ malzemeId: 3, musteri: 'ORN Müşteri' }]);
+    expect(await within(p).findByText(/yalnız o müşterinin işine verilir/)).toBeTruthy();
+    expect(within(p).getByText('Müşterinin malı: ORN Müşteri')).toBeTruthy();
+    cleanup();
+    const q = await pencereAc([]);
+    expect(await within(q).findByText(/^Bu malzemeyi ilk adımında bekleyen açık emir yok/)).toBeTruthy();
+    expect(within(q).queryByText(/Müşterinin/)).toBeNull();
+  });
+
   it('4682: Üretime ver satırda ikinci düğmedir; pencere emirleri sırayla, nedenleriyle gösterir; açık isteği olan emir teslim penceresini o lotla açar', async () => {
     const istekler = uvKur();
     ac('/stok');

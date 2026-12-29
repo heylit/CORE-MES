@@ -6,6 +6,7 @@ import type { Yontem } from './istemci.ts';
 import type { Bakiye, Durum, Emir, Is } from './durum.ts';
 import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
 import { FINANS_ISLEMLERI } from './finans-islemleri.ts';
+import { LOT_ISLEMLERI } from './lot-islemleri.ts';
 import { PLAN_ISLEMLERI } from './plan-islemleri.ts';
 import { adetSec, eleman, kat, metin } from './secim.ts';
 import type { Secim } from './secim.ts';
@@ -50,7 +51,7 @@ export const miktarSec = (ust: number, n: number): number => Math.min(ust, adetS
 
 // 'gizli': bitirme aşaması tek işe yönelirken öteki emirler hesaba girer ama seçilmez (`bitir.ts`).
 const acik = (e: Emir): boolean => e.durum !== 'iptal' && e.durum !== 'gizli';
-const isler = (d: Durum, suz: (i: Is, e: Emir) => boolean): { e: Emir; i: Is }[] => d.emirler.filter(acik).flatMap((e) => e.isler.filter((i) => suz(i, e)).map((i) => ({ e, i })));
+export const isler = (d: Durum, suz: (i: Is, e: Emir) => boolean): { e: Emir; i: Is }[] => d.emirler.filter(acik).flatMap((e) => e.isler.filter((i) => suz(i, e)).map((i) => ({ e, i })));
 // Aynı parçanın bir sonraki adımının koştuğu istasyonlar.
 const sonrakiIstasyonlar = (d: Durum, istasyonId: number | null): number[] =>
   [...new Set(isler(d, (i) => i.istasyonId === istasyonId).map(({ e, i }) => sonraki(e, i)?.istasyonId).filter((x): x is number => typeof x === 'number'))];
@@ -76,7 +77,7 @@ const adimdaIslenen = (d: Durum, e: Emir, i: Is): number =>
 // Birleşen kolun adımda işlediği parça, birleştiği emrin adedindendir.
 const birleseninIsledigi = (d: Durum, e: Emir, i: Is): number =>
   d.emirler.filter((k) => k.birlestigiId === e.id).flatMap((k) => k.isler).filter((x) => x.opNo === i.opNo).reduce((t, x) => t + (x.fasonFirmaId === null ? x.islenen : x.saglam), 0);
-const kalan = (d: Durum, e: Emir, i: Is): number => Math.min(isAdedi(d, e, i) - i.islenen - birleseninIsledigi(d, e, i), oncekindenCikan(d, e, i) - adimdaIslenen(d, e, i));
+export const kalan = (d: Durum, e: Emir, i: Is): number => Math.min(isAdedi(d, e, i) - i.islenen - birleseninIsledigi(d, e, i), oncekindenCikan(d, e, i) - adimdaIslenen(d, e, i));
 // Önceki istasyonda bu emrin ya da üst emrinin bıraktığı, başkasına ayrılmamış parça. Parçası olmayan gönderim kuralla geçer ve stok taşımaz (4757); denetçi onu hatadan ayıramaz,
 // bu yüzden dizi yalnız parçası olan gönderimi yapar.
 const gonderilebilir = (d: Durum, e: Emir, i: Is): number => {
@@ -106,10 +107,10 @@ export function sayilmadanBiten(d: Durum): Map<string, number> {
 const calisan = (d: Durum) => isler(d, (i) => i.durum === 'calisiyor' && i.fasonFirmaId === null);
 const istasyondaki = (d: Durum): Bakiye[] => d.bakiyeler.filter((b) => b.istasyonId !== null && b.statuId !== null && b.miktar - b.yolda > 0);
 
-const arkon = (tur: 'events' | 'counts', satir: Record<string, unknown>): Istek => ({
+export const arkon = (tur: 'events' | 'counts', satir: Record<string, unknown>): Istek => ({
   hesap: OPERATOR, yontem: 'POST', yol: `/api/arkon/kayitlar/${tur}/ekle`, govde: { satirlar: [satir], kaynak: 'y1' },
 });
-const paket = (i: Is): string => `tmi-ie-${metin(i.id)}`;
+export const paket = (i: Is): string => `tmi-ie-${metin(i.id)}`;
 const EVENTS = 'POST /arkon/kayitlar/:tur/ekle';
 
 // Elle işlem rezervi, statüyü ya da yeri akış dışında değiştirir: eksi kalması ve emirsiz kalan parçanın kullanılması beklenir.
@@ -577,7 +578,7 @@ export const adimIstegi = (b: Baglam, a: { islem: string; secim: Secim }, isleml
 };
 
 export const islemBul = (ad: string): Islem => {
-  const i = [ISLEMLER, SEVK_ISLEMLERI, ALIS_ISLEMLERI, PLAN_ISLEMLERI, FINANS_ISLEMLERI, DEPO_ISLEMLERI].flatMap((l) => l.filter((x) => x.ad === ad))[0];
+  const i = [ISLEMLER, SEVK_ISLEMLERI, ALIS_ISLEMLERI, PLAN_ISLEMLERI, FINANS_ISLEMLERI, DEPO_ISLEMLERI, LOT_ISLEMLERI].flatMap((l) => l.filter((x) => x.ad === ad))[0];
   if (i === undefined) throw new Error(`Bilinmeyen işlem: ${ad}`);
   return i;
 };

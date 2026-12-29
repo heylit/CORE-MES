@@ -236,6 +236,12 @@ describe('Malzemeler ikame ve alternatifler', () => {
     // 3463-1b: plan ve stok grubu bu okumayla alır; grupta olmayan kart haritada yoktur.
     const gruplar = await vt().tx((db) => esdegerGruplari(db, [a, lama]));
     assert.deepEqual([...gruplar], [[a, [a, b, c].sort((x, y) => x - y)]]);
+    // 5459: müşterinin malı ortak stoğa katılmaz; kendi ihtiyacı da grubun stoğuyla kapanmaz.
+    const musteri = (await vt().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'Deneme malzeme sahibi', 'musteri', min(id) FROM kisi RETURNING id"))!.id;
+    const sahibi = (firma: number | null) => vt().sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', '{"tedarik": ["Müşteri malzemesi"]}') WHERE no = $1`, [c, firma]);
+    await sahibi(musteri);
+    assert.deepEqual([...(await vt().tx((db) => esdegerGruplari(db, [a, c])))], [[a, [a, b].sort((x, y) => x - y)]]);
+    await sahibi(null);
     // İptal kart grupta sayılmaz; tek üye kalan grup hiç dönmez (durum sonra geri konur).
     const durumYaz = (nolar: number[], d: string) => vt().tx((db) => db.sorgu('UPDATE malzeme_katalog_karti SET onay_durumu = $2 WHERE no = ANY($1::int[])', [nolar, d]));
     const eski = (await vt().tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [c]))!.d;

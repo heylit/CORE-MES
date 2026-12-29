@@ -5,6 +5,7 @@ import {
   adimYerleri, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
   smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, stokDuzeltmesi, sureDakika, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
+import { BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, SmartesSayimAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
 } from './uretim-akisi-kurallar.ts';
@@ -13,12 +14,12 @@ const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti'
 const kaynak = (ek: Partial<AkisKaynagi>): AkisKaynagi => ({
   id: 'k1', tur: 'saglam', zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: { no: 'ORN-P1', ad: 'ORN parça' },
   adim: { id: 3, opNo: 10, ad: 'Torna' }, makine: { id: 5, ad: 'ORN-CNC' }, istasyon: { id: 4, ad: 'ORN-İst' }, ureten: { id: 9, ad: 'ORN-Kişi' },
-  adet: 5, kaynak: 'terminal', baslangic: null, nedenAdi: null, ret: null, ...ek,
+  adet: 5, kaynak: 'terminal', nedenAdi: null, ret: null, ...ek,
 });
 
-test('çalışma satırı: bitişte başlangıç, bitiş, süre ve sağlam; başlatmada yalnız başlangıç', () => {
-  const s = akisSatiri(kaynak({ tur: 'bitir', baslangic: '2026-12-01T08:00:00.000Z' }), ILETILER);
-  assert.deepEqual([s.islem, s.asama, s.baslangic, s.bitis, s.sureDk, s.saglam, s.hurda, s.sonuc], ['Çalışma', 'uretim', '2026-12-01T08:00:00.000Z', '2026-12-01T10:00:00.000Z', 120, 5, null, 'yazildi']);
+test('çalışma satırı: bitişte bitiş ve sağlam (başlangıç ve süre sonradan yazılır, 5425); başlatmada yalnız başlangıç', () => {
+  const s = akisSatiri(kaynak({ tur: 'bitir' }), ILETILER);
+  assert.deepEqual([s.islem, s.asama, s.baslangic, s.bitis, s.sureDk, s.saglam, s.hurda, s.sonuc], ['Çalışma', 'uretim', null, '2026-12-01T10:00:00.000Z', null, 5, null, 'yazildi']);
   const b = akisSatiri(kaynak({ tur: 'baslat', adet: null }), ILETILER);
   assert.deepEqual([b.islem, b.baslangic, b.bitis, b.sureDk, b.saglam], ['Başlatıldı', '2026-12-01T10:00:00.000Z', null, null, null]);
 });
@@ -42,7 +43,7 @@ test('4401 D1: nötrlenen sağlam ve hurda satırı eski adediyle Geri alındı,
 });
 
 test('4695: geri alınan bitişin çalışma satırı Geri alındı, neden "Bitiş geri alındı"; adet kalır, başka türde işaret yok sayılır', () => {
-  const s = akisSatiri(kaynak({ tur: 'bitir', baslangic: '2026-12-01T08:00:00.000Z', bitisGeriAlindi: true }), ILETILER);
+  const s = akisSatiri(kaynak({ tur: 'bitir', bitisGeriAlindi: true }), ILETILER);
   assert.deepEqual([s.sonuc, s.saglam, s.neden], ['geri_alindi', 5, 'Bitiş geri alındı']);
   assert.equal(akisSatiri(kaynak({ tur: 'bitir', bitisGeriAlindi: false }), ILETILER).sonuc, 'yazildi');
   assert.equal(akisSatiri(kaynak({ tur: 'saglam', bitisGeriAlindi: true }), ILETILER).sonuc, 'yazildi');
@@ -90,9 +91,22 @@ test('4276: süren adımın duraklatma, devam ve sayım satırları adımın ba�
   }
   assert.equal(akisSatiri(kaynak({ tur: 'saglam', adimBaslama: null }), ILETILER).baslangic, null, 'bitmiş adımda boş');
   assert.equal(akisSatiri(kaynak({ tur: 'baslat', adimBaslama: bas }), ILETILER).baslangic, '2026-12-01T10:00:00.000Z', 'başlatma kendi anı');
-  assert.equal(akisSatiri(kaynak({ tur: 'bitir', baslangic: '2026-12-01T08:00:00.000Z', adimBaslama: bas }), ILETILER).baslangic, '2026-12-01T08:00:00.000Z');
+  assert.equal(akisSatiri(kaynak({ tur: 'bitir', adimBaslama: bas }), ILETILER).baslangic, null, 'bitirme süren işin başlangıcını almaz');
   assert.equal(akisSatiri(kaynak({ saatsiz: true }), ILETILER).saatsiz, true);
   assert.equal('saatsiz' in akisSatiri(kaynak({ saatsiz: false }), ILETILER), false, 'saatli satırda alan yok');
+});
+
+test('5425 karar bekleyen sayım: adet yalnız Neden\'de, sayı sütunları boş; kararı gelince Yazıldı', () => {
+  const s = (bekleyen: number) => akisSatiri(kaynak({ tur: 'karar_bekliyor', adet: 10, bekleyen }), ILETILER);
+  assert.deepEqual([s(10).islem, s(10).asama, s(10).saglam, s(10).hurda, s(10).neden, s(10).sonuc], ['Karar bekliyor', 'uretim', null, null, '10 adet', 'bekliyor']);
+  assert.deepEqual([s(4).neden, s(4).sonuc], ['10 adet, 4 adedi bekliyor', 'bekliyor']);
+  assert.deepEqual([s(0).islem, s(0).neden, s(0).sonuc], ['Karar bekleyen sayım', '10 adet, kararı verildi', 'yazildi']);
+  const a = (bekleyen: number, azaltilan: number) => akisSatiri(kaynak({ tur: 'karar_bekliyor', adet: 10, bekleyen, azaltilan }), ILETILER);
+  assert.deepEqual([a(6, 4).islem, a(6, 4).neden, a(6, 4).sonuc], ['Karar bekliyor', '10 adet, 4 adedi azaltıldı, 6 adedi bekliyor', 'bekliyor']);
+  assert.deepEqual([a(0, 4).neden, a(0, 4).sonuc], ['10 adet, 4 adedi azaltıldı, kararı verildi', 'yazildi']);
+  assert.deepEqual([a(0, 10).islem, a(0, 10).neden, a(0, 10).sonuc], ['Karar bekleyen sayım', '10 adet, tamamı azaltıldı', 'yazildi']);
+  const d = akisSatiri(kaynak({ tur: 'bekleyen_azaltma', adet: -4 }), ILETILER);
+  assert.deepEqual([d.islem, d.asama, d.neden, d.saglam, d.hurda, d.sonuc], ['Bekleyen sayım azaltıldı', 'uretim', '4 adet', null, null, 'yazildi']);
 });
 
 test('süre: eksik ya da ters uçta null, dakika aşağı yuvarlanır', () => {
@@ -234,6 +248,10 @@ test('4248 G1: aşama satırı; madde adı ekrandaki adla, bilinmeyen madde kodu
   assert.equal(asamaAkisSatiri(k({ madde: 'talimat-okundu' })).neden, 'Talimat okundu');
   assert.equal(asamaAkisSatiri(k({ madde: 'ORN-yeni' })).neden, 'ORN-yeni');
   assert.equal(asamaAkisSatiri(k({ tur: 'kapanis_muaf', madde: 'ncr', gerekce: 'ORN' })).neden, 'Açık uygunsuzluk (NCR) yok · ORN');
+  const bekletme = asamaAkisSatiri(k({ tur: 'emir_bekletildi', madde: 'musteri', gerekce: 'ORN not' }));
+  assert.deepEqual([bekletme.asama, bekletme.islem, bekletme.neden], ['emir', 'Emir bekletildi', `${BEKLEME_NEDENI_ADLARI.musteri} · ORN not`]);
+  const adet = asamaAkisSatiri(k({ tur: 'emir_adedi', adet: 12, hurda: 10, gerekce: 'ORN' }));
+  assert.deepEqual([adet.islem, adet.neden, adet.saglam, adet.hurda], ['Emir adedi değişti', '10 → 12 adet · ORN', null, null], 'adet sayı sütununa girmez');
   const gidis = asamaAkisSatiri(k({ tur: 'fason_gidis', adet: 4 }));
   assert.deepEqual([gidis.asama, gidis.cikan, gidis.nereye?.tur, gidis.nereye?.ad, gidis.nereye?.firmaId, gidis.nereden], ['fason', 4, 'fason', 'Fason firması', null, null]);
   const donus = asamaAkisSatiri(k({ tur: 'fason_donus', adet: 4, hurda: 0, firma: { id: 7, ad: 'ORN Firma' } }));

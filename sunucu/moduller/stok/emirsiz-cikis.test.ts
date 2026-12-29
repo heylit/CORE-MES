@@ -7,6 +7,7 @@ import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirlerinNetSarfi, emirSarfSonAlisTutarlari, emirsizCikisTutari } from './disari.ts';
 import { emirsizCikisTutari as tutarKurali } from './kurallar.ts';
+import { aylikStokDegeri, stokDegeriOku } from './servis/pano.ts';
 
 // 2623 a, 2594 b: finansın genel gider "diğer" bileşenine giden emirsiz stok çıkışı. Hareketler ve satın alma fiyatı tablo sahibiyle
 // yazılır (defter eşitliği ve satın alma akışı kendi testlerinde); burada seçim, ay sınırı, geri alma ve çıkış anındaki son alış sınanır.
@@ -193,5 +194,40 @@ describe('stok emirsiz çıkış tutarı (gerçek PostgreSQL)', () => {
     const [s3] = await o().vt.tx((db) => emirSarfSonAlisTutarlari(db, [e3]));
     assert.equal(Date.parse(s3!.ilkZaman!), Date.parse(await an(8, 13)));
     assert.deepEqual(await o().vt.tx((db) => emirSarfSonAlisTutarlari(db, [])), []);
+  });
+
+  test('5459: müşterinin malı stok değerinde, eski aylarda, genel giderde ve sarf tutarında yok; birlikte seçilince var', async () => {
+    const [onun, bizim] = [await kart(), await kart()];
+    const ay = await ayi(1);
+    const yeniEmir = (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('EC-MM', 'Deneme', 10, $1, $2) RETURNING id", [ist, kisi]))!.id;
+    const oku = () => o().vt.tx(async (db) => {
+      const d = await stokDegeriOku(db, ['finans.oku'], 'son_alis');
+      return {
+        deger: Number(d.stokDegeri ?? 0), hurda: Number(d.ayri.hurda ?? 0), fiyatsiz: d.fiyatsizKart, kart: d.musteriKarti,
+        aylar: (await aylikStokDegeri(db, ['finans.oku'], 4, 'son_alis')).aylar.map((x) => Number(x.stokDegeri ?? 0)),
+        gider: (await emirsizCikisTutari(db, ay)).tutar, eksik: (await emirsizCikisTutari(db, ay)).eksik.length,
+        sarf: (await emirSarfSonAlisTutarlari(db, [yeniEmir])).map((x) => [x.malzemeId, x.tutar]),
+      };
+    });
+    const once = await oku();
+    const hurda = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ((SELECT depo_id FROM stok_konum WHERE id = $1), 'EC-H', 'hurda', 'Hurda') RETURNING id", [zemin]))!.id;
+    for (const no of [onun, bizim]) {
+      await alis(no, await an(3, 10), 10, 100);
+      await hareket({ tur: 'cikis', kart: no, zaman: await an(1, 10), miktar: 2, neden: 'fire' });
+      await hareket({ tur: 'cikis', kart: no, zaman: await an(1, 11), miktar: 3, neden: 'uretime_sarf', emir: yeniEmir });
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, 4, now()), ($1, $3, 1, now())', [no, zemin, hurda]);
+    }
+    const ikisi = await oku();
+    assert.deepEqual([ikisi.deger - once.deger, ikisi.gider - once.gider, ikisi.sarf], [800, 400, [[onun, '300.00'], [bizim, '300.00']]]);
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme malzeme sahibi', 'musteri', $1) RETURNING id", [kisi]))!.id;
+    const sahibi = (tedarik: string[]) => o().sahip.sorgu(
+      `UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', jsonb_build_object('tedarik', $3::jsonb)) WHERE no = $1`, [onun, firma, JSON.stringify(tedarik)]);
+    await sahibi(['Satın alma', 'Müşteri malzemesi']);
+    assert.deepEqual(await oku(), ikisi, 'kartta bizim malımız da durabiliyorsa değer değişmez');
+    await sahibi(['Müşteri malzemesi']);
+    const son = await oku();
+    assert.deepEqual([son.deger - once.deger, son.fiyatsiz, son.kart, son.gider - once.gider, son.eksik, son.sarf], [400, ikisi.fiyatsiz, once.kart! + 1, 200, once.eksik, [[onun, '0.00'], [bizim, '300.00']]]);
+    assert.deepEqual(son.aylar.map((x, i) => (x - once.aylar[i]!) * 2), ikisi.aylar.map((x, i) => x - once.aylar[i]!), 'her ay yalnız bizim kart kalır');
+    assert.ok(son.aylar[0]! > once.aylar[0]!, 'eski ay boş değil');
   });
 });

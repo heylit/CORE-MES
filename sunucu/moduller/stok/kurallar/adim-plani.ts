@@ -229,6 +229,33 @@ export function adimKalanIhtiyaci(
   return sonuc;
 }
 
+// 5470: parçayı bu adıma getiren önceki adımlar. Parça malzemesinin yazılı olduğu ya da çıktı kartı olan ilk adımda başlar; onun önündeki adım
+// parçayı taşımaz.
+export function parcaOncekileri(b: { oncekiOpNolari: readonly number[]; oncekiParcali: readonly boolean[] }): number[] {
+  const bas = b.oncekiParcali.indexOf(true);
+  return bas < 0 ? [] : b.oncekiOpNolari.slice(bas);
+}
+// Adımda çıkan hurdanın çektiği girdi: parçanın başladığı adımın ilk girdisi; onun önündeki malzemesiz adımda işin (dallı işte dalın) taşınan
+// malzemesi. Parça önceki adımdan geldiyse hurda malzeme çekmez, parçayı düşer.
+export function hurdaninGirdisi(b: ParcaYeri & { girdiler: readonly ReceteGirdisi[]; tasinan: ReceteGirdisi | null; zincirDisi: boolean }): ReceteGirdisi | null {
+  const k = b.onculOpNolari === null || b.zincirDisi ? null : tasimaKaynagi(b.emirAdimlari, b.opNo);
+  if (k !== null) return k.tur === 'ilk' ? k.girdi ?? ondekiHurdaGirdisi(b.emirAdimlari, b.opNo) : null;
+  if (parcaOncekileri(b).length > 0) return null;
+  return b.girdiler[0] ?? (b.onculOpNolari === null && !b.zincirDisi ? b.tasinan : null);
+}
+type ParcaYeri = Parameters<typeof parcaOncekileri>[0] & { opNo: number; onculOpNolari: readonly number[] | null; emirAdimlari: readonly ZincirAdimi[] };
+// Parça bu adımda başlıyor ve önünde (dallı işte dalında) yalnız malzemesiz adım var.
+export function onuMalzemesiz(b: ParcaYeri): boolean {
+  if (b.onculOpNolari === null) return b.oncekiOpNolari.length > 0 && parcaOncekileri(b).length === 0;
+  const onculler = dalliOnculler(b.emirAdimlari).get(b.opNo) ?? [];
+  return onculler.length === 1 && !parcaliAdim(b.emirAdimlari, onculler[0]!) && tasimaKaynagi(b.emirAdimlari, b.opNo)?.tur === 'ilk';
+}
+// 5487: parçası henüz stokta olmayan adım: malzemesi yok, parçayı getiren önceki adım da yok (çıktı kartı ayrıca sorulur).
+export const parcasiYok = (b: Parameters<typeof parcaOncekileri>[0] & { girdiler: readonly unknown[]; onculOpNolari: readonly number[] | null }): boolean =>
+  b.onculOpNolari === null && b.girdiler.length === 0 && parcaOncekileri(b).length === 0;
+// Parçanın stokta başladığı adım, önünde malzemesiz adım varken: onların kararı parçaya ilk burada işler.
+export const oncesiStoksuz = (b: Parameters<typeof parcaOncekileri>[0] & { onculOpNolari: readonly number[] | null }): boolean =>
+  b.onculOpNolari === null && b.oncekiOpNolari.length > 0 && parcaOncekileri(b).length === 0;
 // Sayım farkının stoğa planı. Adım taşınan malzemeyi (statü kuralı: ilk adımın ilk girdisi; çıktılı adımdan sonra o adımın çıktısı)
 // üç biçimde işler: ara adımda aynı malzeme kalır, önceki statüden adımın statüsüne çevrilir; çıktılı adımda (adım çıktısı dolu) taşınan
 // düşülür, çıktı kartı girer; son adımda taşınan düşülür, emrin ürünü (ya da adımın çıktısı) girer. Adımın öteki girdileri üretime
@@ -281,6 +308,13 @@ export function uretimAdimPlani(g: {
   return { sarflar, cevirme, giris };
 }
 
+// Parçanın başladığı adımda ham maddesi: çevrilen ya da, ürün veya çıktı kartı giriyorsa, ilk girdi (statü kuralı). Ötekiler yan malzemedir.
+export function parcaninHammaddesi({ sarflar, cevirme, giris }: UretimAdimPlani): { malzemeId: number; miktar: bigint } | undefined {
+  if (cevirme !== null) return cevirme.kaynakStatuId === null && cevirme.tasinan !== true ? cevirme : undefined;
+  const ilk = giris === null ? undefined : sarflar[0];
+  return ilk?.statuId === null && ilk.tasinan !== true ? ilk : undefined;
+}
+
 // 2522 a: emre elle sarf edilen taşınan malzeme statü zincirinin dışında kalır. Zincirin her taşınan hareketinden (çevirme, statüden sarf)
 // elle verilenin, adımın birikimli miktarı ihtiyacı (elle verilen düşülmüş) aştığı kadarı düşülür; elle verilen emrin sonuna sayılır
 // (elleSarfMahsubu ile aynı). Hammadde bir kez düşer; zincirde eksi oluşmaz.
@@ -301,6 +335,10 @@ export function tasinanMahsubu(g: { istenen: bigint; elle: bigint; oncekiTasinan
 export interface ZincirAdimi {
   opNo: number; dal: string | null; adetCarpani?: number | null; onculOpNolari: readonly number[] | null; girdiler: readonly ReceteGirdisi[];
   dugum?: string | null; miras?: number;
+  // Önünde malzeme olmayan malzemesiz adımın çıktı kartı var (adimBilgisi yazar): parça orada başlar.
+  ciktili?: boolean;
+  // Dal başında kalan hatalı adımın yerine geçen tekrar adımı: sonraki adımlar ona bağlıdır.
+  tekrari?: number;
 }
 // 5019: bölünen işte parçanın üst emirden gelişi. ust: parçayı üst emir üretti; o iş bölmeden önce eski kuralla sayılmış ya da parçası elle
 // verilenle karşılanmış olabilir, stokta bulunan kadarı alınır. zincir: parçayı bu emrin adımı üst emrin parçasından ilerletti; onda
@@ -406,9 +444,31 @@ export function tasimaKaynagi(zincir: readonly ZincirAdimi[], opNo: number): Tas
   if (liste.length > 1 || altParcadan) return { tur: 'birlesme', opNolari: liste };
   const oncul = liste[0]!;
   const dalDegisti = (a: ZincirAdimi) => a.dal !== (zincir.find((x) => x.opNo === oncul)?.dal ?? null) && a.girdiler.length > 0;
-  if (dalDegisti(adim)) return { tur: 'ilk', girdi: ilkGirdi(adim) };
+  // Öncül parça taşımıyorsa (malzemesiz dal başı) parça burada başlar.
+  if (dalDegisti(adim) || !parcaliAdim(zincir, oncul)) return { tur: 'ilk', girdi: ilkGirdi(adim) };
   const devralan = zincir.find((a) => onculler.get(a.opNo)?.length === 1 && onculler.get(a.opNo)![0] === oncul && !dalDegisti(a));
   return devralan?.opNo === opNo ? { tur: 'oncul', opNo: oncul } : { tur: 'yok' };
+}
+// Adımdan sonra elde bir parça var mı: malzemesi ya da çıktı kartı olan adımda başlar, birleşmede ürün doğar. Üst işin adımı zincirde girdisiyle durur.
+export function parcaliAdim(zincir: readonly ZincirAdimi[], opNo: number): boolean {
+  const a = zincir.find((x) => x.opNo === opNo);
+  if (a === undefined || a.girdiler.length > 0 || a.ciktili === true) return true;
+  const k = tasimaKaynagi(zincir, opNo);
+  return k?.tur === 'birlesme' || (k?.tur === 'oncul' && parcaliAdim(zincir, k.opNo));
+}
+// Malzemesiz dal başında bozulan parçanın malzemesi: dalda parçanın başladığı operasyonun ilk girdisi, bu adımın adediyle. Dal ayrılıyor ya da
+// malzeme girmeden birleşiyorsa hangi malzeme olduğu bilinmez.
+export function ondekiHurdaGirdisi(zincir: readonly ZincirAdimi[], opNo: number): ReceteGirdisi | null {
+  if (parcaliAdim(zincir, opNo)) return null;
+  for (let op = opNo; ;) {
+    const tekrari = zincir.find((x) => x.opNo === op)?.tekrari;
+    if (tekrari !== undefined) { op = tekrari; continue; }
+    const sonrakiler = zincir.filter((a) => a.onculOpNolari?.includes(op));
+    const a = sonrakiler.length === 1 ? sonrakiler[0]! : undefined, k = a === undefined ? null : tasimaKaynagi(zincir, a.opNo);
+    if (a === undefined || k?.tur !== 'ilk') return null;
+    if (k.girdi !== null) return { malzemeNo: k.girdi.malzemeNo, ...oranliGirdi(k.girdi, gelenOrani(a, zincir.find((x) => x.opNo === opNo)!)) };
+    op = a.opNo;
+  }
 }
 // Dallı emirde sayımın planı (1348 a). Gelenler öncüllerden bu adıma gelen parçalardır (birer adet için miktar). Tek öncülden devam eden
 // parça ara adımda adımın statüsüne çevrilir; birleştirmede gelen her parça tüketilir ve ara adımda emrin ürünü adımın statüsüne girer.

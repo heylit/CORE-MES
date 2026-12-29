@@ -244,8 +244,9 @@ export function kararEksisiOrtami(onek: string) {
     await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
     return ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
   };
-  const fasondanDondu = async (kol: number, adet: number, malzemeId = hm): Promise<Cevap> => istek('yonetici', 'POST', '/stok/mal-kabul', {
-    tur: 'satin_alma', satirlar: [{ malzemeId, miktar: String(adet), siparisSatirId: await donusSiparisi(), fasonIsi: { isEmriId: await isEmriNo(kol, 20) } }],
+  // malzemeler: fason operasyonun ham maddesi için dönüş penceresinin sorduğu satırların cevabı.
+  const fasondanDondu = async (kol: number, adet: number, malzemeId = hm, malzemeler?: readonly object[]): Promise<Cevap> => istek('yonetici', 'POST', '/stok/mal-kabul', {
+    tur: 'satin_alma', satirlar: [{ malzemeId, miktar: String(adet), siparisSatirId: await donusSiparisi(), fasonIsi: { isEmriId: await isEmriNo(kol, 20), ...(malzemeler === undefined ? {} : { malzemeler }) } }],
   });
   const dondu = async (kol: number, adet: number): Promise<void> => { await olur(fasondanDondu(kol, adet)); };
   const girisKarari = async (kol: number, k: Partial<Record<'serbest' | 'sartli' | 'red', number>>): Promise<void> => {

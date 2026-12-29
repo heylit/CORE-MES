@@ -2,6 +2,7 @@ import { Dugme, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import type { FoySatiri, KuralBaglami } from '../kurallar/index.ts';
 import { KartKesiti } from '../olcu-modeli/OlcuModeli.tsx';
+import { KiminMalzemesi } from '../ortak/musteri-mali.tsx';
 import { TurluKod } from '../ortak/TurKunyesi.tsx';
 import type { StokMiktarlari } from '../stok-miktari.tsx';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
@@ -51,7 +52,10 @@ export function YanOzet({ kart, b, stok, yazabilir, kapat, ac, duzenle, kopyala 
         {yazabilir && !K.pasifKilitli(x, b) && <Dugme simge="edit" onClick={duzenle}>Düzenle</Dugme>}
       </div>
       <KartKesiti x={x} b={b} />
-      <dl>{ozetSatirlari(x, b).map((s) => <div key={s.ad}><dt>{s.ad}</dt><dd>{s.deger}</dd></div>)}</dl>
+      <dl>
+        <KiminMalzemesi x={x} satir={(ad, deger) => <div><dt>{ad}</dt><dd>{deger}</dd></div>} />
+        {ozetSatirlari(x, b).map((s) => <div key={s.ad}><dt>{s.ad}</dt><dd>{s.deger}</dd></div>)}
+      </dl>
     </aside>
   );
 }

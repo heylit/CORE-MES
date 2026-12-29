@@ -49,11 +49,12 @@ const satirKosulu = (g: Genel, y: KalemYazimi): LineTerms => {
 };
 /**
  * Yazılan kalemler taslağa işlenir; yazılmayan kalem ve teklifin geneli olduğu gibi kalır. Tek istisna fiyatı hiç olmayan tekliftir: ilk
- * yazılan kalemin koşulu genel değer olur, sonraki kalemler onu miras alır. Fiyatı silinen kalemin basamağı, alternatifi ve koşulu da düşer.
+ * yazılan kalemin koşulu genel değer olur, sonraki kalemler onu miras alır (`genelAyri`: genel koşul kendi kutusunda yazıldıysa olmaz).
+ * Fiyatı silinen kalemin basamağı, alternatifi ve koşulu da düşer.
  */
-export function kalemleriYaz(c: TopluSutun, items: readonly Pick<RequestItem, 'id'>[], yazilan: Readonly<Record<string, KalemYazimi>>): TopluSutun {
+export function kalemleriYaz(c: TopluSutun, items: readonly Pick<RequestItem, 'id'>[], yazilan: Readonly<Record<string, KalemYazimi>>, genelAyri = false): TopluSutun {
   const n: TopluSutun = { ...c, prices: { ...c.prices }, lineTerms: { ...c.lineTerms }, ...(c.tiers ? { tiers: { ...c.tiers } } : {}), ...(c.minQty ? { minQty: { ...c.minQty } } : {}), ...(c.alternatives ? { alternatives: { ...c.alternatives } } : {}) };
-  const ilk = Object.keys(c.prices).length === 0 ? items.map((it) => yazilan[it.id]).find((y) => y !== undefined && parseNum(y.fiyat) !== null) : undefined;
+  const ilk = !genelAyri && Object.keys(c.prices).length === 0 ? items.map((it) => yazilan[it.id]).find((y) => y !== undefined && parseNum(y.fiyat) !== null) : undefined;
   if (ilk) Object.assign(n, genelle(n, ilk));
   for (const it of items) {
     const y = yazilan[it.id];
