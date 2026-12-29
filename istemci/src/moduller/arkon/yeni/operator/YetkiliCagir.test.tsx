@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { KartsizIzin } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { baslatmaKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -44,7 +44,8 @@ describe('3771 a: kartı olmayan operatör yetkiliyi çağırır', () => {
     render(<KartlaBaslat is="ORN-UE-5" kartlar={[]} yetkili={false} kartla={() => {}} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} cagri={{ emirId: 5, isEmriId: null }} izinle={izinle} />);
     expect((await screen.findByRole('status')).textContent).toContain('Ornek Mudur izin verdi');
     expect(get).toHaveBeenCalledWith('/uretim-emirleri/5/kartsiz-izin');
-    expect(izinle).toHaveBeenCalledWith(31);
+    // Yazı ekrana gelince iş hemen başlamış sayılmaz: başlatma, çizimden sonraki etkide çağrılır.
+    await waitFor(() => { expect(izinle).toHaveBeenCalledWith(31); });
     expect(post).not.toHaveBeenCalled();
   });
 
