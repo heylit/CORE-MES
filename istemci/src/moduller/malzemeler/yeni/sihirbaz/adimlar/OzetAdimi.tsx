@@ -125,9 +125,12 @@ function Sigmayanlar() {
 }
 
 // Onaylı kartta yazanın değişikliği talep olarak bekler, kart değişmez; bant bunu "kaydedildi" diye söylemez.
-function kayitMetni(talep: boolean, durum: ReturnType<typeof K.onayDurum>): string {
+function kayitMetni(talep: boolean, durum: ReturnType<typeof K.onayDurum>, eksik: readonly { ad: string }[], b: K.KuralBaglami): string {
   if (talep) return 'Değişiklik talebi onaya gönderildi; kart onaylanana kadar mevcut hâliyle kullanımda.';
-  if (durum === 'taslak') return 'Taslak olarak kaydedildi; onaya gönderilmedi.';
+  if (durum === 'taslak') {
+    const doldur = eksik.length > 0 ? ` ${b.genel.onayAkisi ? 'Onaya göndermek' : 'Aktifleştirmek'} için doldur: ${eksik.map((e) => e.ad).join(', ')}.` : '';
+    return `Taslak olarak kaydedildi; onaya gönderilmedi.${doldur}`;
+  }
   return durum === 'onayda' ? 'Kataloğa kaydedildi; onaya gönderildi.' : 'Kataloğa kaydedildi.';
 }
 
@@ -141,7 +144,7 @@ export function OzetAdimi() {
   const g = K.grade(d, b);
   return (
     <>
-      {kaydedildi && <KayitBandi metin={kayitMetni(d.talepGonderildi !== undefined, K.onayDurum(d, b))} />}
+      {kaydedildi && <KayitBandi metin={kayitMetni(d.talepGonderildi !== undefined, K.onayDurum(d, b), K.onayEksikleri(d, b), b)} />}
       {/* Yeni kartın no'su kayıtla doğar: resim, PDF ve 3B model kayıttan hemen sonra buradan eklenir. */}
       {kaydedildi && <ResimAlani tur={d.tur} no={kartlar.find((k) => k.kimlik === d.id)?.no} />}
       {!yetki.yaz && !tekSayfa && <p className="tc-my-hata">Bu katalogda değişiklik yapma iznin yok.</p>}

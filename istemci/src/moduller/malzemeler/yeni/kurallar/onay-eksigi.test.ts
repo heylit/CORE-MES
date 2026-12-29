@@ -17,7 +17,7 @@ describe('ayarda zorunlu işaretlenen alan', () => {
   test('bölümü ve kaydı durdurmaz, onay eksiği olarak bölümüyle döner; boşluk dolu sayılmaz, sıfır doludur', () => {
     const d = kart(b, 'mamul', { ad: 'ORN pompa' });
     expect([stepOk(1, d, b), canGo(d, 2, b)]).toEqual([true, true]);
-    expect(onayEksikleri(d, b)).toEqual([{ no: 1, ad: 'Revizyon' }, { no: 1, ad: 'Müşteri ürün kodu' }]);
+    expect(onayEksikleri(d, b)).toEqual([{ no: 1, ad: 'Revizyon' }, { no: 1, ad: 'Müşteri parça no' }]);
     expect(onayEksikleri(kart(b, 'mamul', { ad: 'ORN pompa', rev: 0, musteri: 'ORN-1' }), b)).toEqual([]);
     expect(onayEksikleri(kart(b, 'mamul', { ad: 'ORN pompa', rev: '  ', musteri: 'ORN-1' }), b)).toEqual([{ no: 1, ad: 'Revizyon' }]);
   });

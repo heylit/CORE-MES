@@ -208,7 +208,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
       // Taslak kalan kart rotaya ya da talebe bağlanmaz: eksik burada tamamlanınca dönülür.
       secimYaz({ sonKayit: c.id, sonKod: taslakKalir ? null : c.kod });
       if (D.fam && D.grade) sonaKoy(D.fam, K.clsKeyFor(D, b), D.grade);
-      if (taslakKalir) bildir(`${c.kod} taslak olarak kaydedildi. ${b.genel.onayAkisi ? 'Onaya göndermek' : 'Aktifleştirmek'} için doldur: ${eksikAdlari(onayEksigi)}.`, 'uyari');
+      if (taslakKalir) bildir(`${c.kod} taslak olarak kaydedildi.`, 'uyari');
       else if (!rotayaDonulur) bildir(`${c.kod} kaydedildi${K.onayDurum(item, b) === 'onayda' ? '; onaya gönderildi' : ''}.`, 'tamam');
       if (kaynak) await receteRotaIste(c.id, kaynak);
       if (bag) await revizyonBagla(c.id, bag, String(item.g.rev ?? '').trim());
