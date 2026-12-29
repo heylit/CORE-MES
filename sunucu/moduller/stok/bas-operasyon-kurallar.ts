@@ -15,7 +15,8 @@ export const kusurunHammaddesi = (kusur: GirdiKusuru, adet: bigint, miktar: bigi
 };
 
 // İşin, sayımı azaltılınca ham maddede kırmızı bıraktığı parça (birakilan) yeniden sayılınca önce o alınır: aynı ret iki kez kırmızı yazmaz.
-// Döner: seçilen satırlar ve içindeki geri bırakılan. Yerine alınan, en son seçilen sağlam satırdan düşer.
+// Döner: seçilen satırlar ve içindeki geri bırakılan. Yerine alınan seçilenden düşer, toplam değişmez: önce işin bırakmadığı kırmızıdan, sonra en son seçilen
+// sağlam satırdan.
 export function birakilanOnce<S extends HamSatiri>(secilen: readonly S[], birakilan: readonly S[], istenen: bigint): { satirlar: S[]; alinan: bigint } {
   const hedef = enAz(istenen, topla(secilen)), ek: S[] = [];
   let alinan = 0n;
@@ -28,11 +29,16 @@ export function birakilanOnce<S extends HamSatiri>(secilen: readonly S[], biraki
     alinan += miktar;
     dusecek += miktar;
   }
-  const kalan = [...secilen].reverse().map((s) => {
-    const dusen = s.kaliteDurumu === 'red' ? 0n : enAz(dusecek, s.miktar), miktar = s.miktar - dusen;
-    dusecek -= dusen;
+  const sondan = [...secilen].reverse(), dusen = new Map<S, bigint>();
+  for (const s of [...sondan.filter((x) => x.kaliteDurumu === 'red'), ...sondan.filter((x) => x.kaliteDurumu !== 'red')]) {
+    const miktar = enAz(dusecek, s.miktar - enAz(s.miktar, topla(birakilan.filter((b) => ayniSatir(s, b)))));
+    dusen.set(s, miktar);
+    dusecek -= miktar;
+  }
+  const kalan = secilen.map((s) => {
+    const miktar = s.miktar - dusen.get(s)!;
     return { ...s, miktar, ...(s.ortulu === undefined ? {} : { ortulu: enAz(s.ortulu, miktar) }) };
-  }).reverse().filter((s) => s.miktar > 0n);
+  }).filter((s) => s.miktar > 0n);
   return { satirlar: [...kalan, ...ek], alinan };
 }
 

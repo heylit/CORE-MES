@@ -89,5 +89,10 @@ export function basOperasyonOrtami(onek: string) {
     const govde = { cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: t.yer.hm, konumId: t.yer.freze.konum, partiId: e.parti, miktar: String((await halde(null))[0]! - kalan) };
     await t.olur(t.istek('yonetici', 'POST', '/stok/cikis', govde));
   };
-  return { ...t, ac, halde, ham, hamHali, hamKalsin, op20, yurut };
+  // İstasyonda duran, uygunsuz bulunmuş başka lot.
+  const kirmiziLot = async (miktar: number): Promise<void> => {
+    const partiId = await malKabul(t.yer.freze.konum, String(miktar)), { id } = await t.kisi('yonetici');
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'red', aciklama: 'ORN karar' }));
+  };
+  return { ...t, ac, halde, ham, hamHali, hamKalsin, kirmiziLot, op20, yurut };
 }

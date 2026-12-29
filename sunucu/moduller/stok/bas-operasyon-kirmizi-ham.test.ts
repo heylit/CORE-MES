@@ -12,7 +12,7 @@ const GECMIS = ['4 adet sonraki adıma geçmişti; orada kırmızıya alındı.'
 
 describe('5487 reddedilen parçanın bıraktığı kırmızı ham madde (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
   const t = basOperasyonOrtami('stok_basop_kir');
-  const { ac, defter, ham, hamHali, hamKalsin, op20, urunu, yurut } = t;
+  const { ac, defter, ham, hamHali, hamKalsin, kirmiziLot, op20, urunu, yurut } = t;
   const parca = (is: BasIsi, e: Emir): Promise<number[]> => (is.adimlar === 2 ? urunu(e) : op20());
 
   test('K13h: bırakılan kırmızı alınırken ham maddesi yetmezse eksiden sayılan da kararıyla girer; reddedilen ve bekleyen serbest kalmaz', async () => {
@@ -70,6 +70,22 @@ describe('5487 reddedilen parçanın bıraktığı kırmızı ham madde (gerçek
       await yurut(e, dizi);
       assert.deepEqual([await parca(is, e), await ham()], [beklenen, sonHam], ad);
       if (karar !== null) { await yurut(e, karar); assert.deepEqual(await parca(is, e), sonra, ad); }
+    }
+    await defter();
+  });
+
+  test('K13l: istasyonda uygunsuz başka bir lot da dururken geri alınan ret yeniden sayılınca ham madde bir kez harcanır; işin bıraktığı alınır, öteki lot durur', async () => {
+    for (const is of ISLER) for (const [kalan, once, sonra, beklenen, sonHam] of [
+      [4, '', '10?4 10ret 20+4 20-4 20+4', [0, 0, 4], [0, 0, 10]],
+      [0, '10?4 10ret 20+4 20-4', '20+4', [0, 0, 4], [-4, 0, 10]],
+      [2, '10?4 10ret 20+4 20-4', '20+4', [0, 0, 4], [-2, 0, 10]],
+    ] as const) {
+      const e = await ac(is);
+      await hamKalsin(e, kalan);
+      if (once !== '') await yurut(e, once);
+      await kirmiziLot(10);
+      await yurut(e, sonra);
+      assert.deepEqual([await parca(is, e), await ham()], [beklenen, sonHam], `${JSON.stringify(is)}, ham ${String(kalan)}: ${once} | ${sonra}`);
     }
     await defter();
   });

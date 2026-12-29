@@ -72,7 +72,30 @@ describe('5487 kararı ham maddeye bölen kurallar', () => {
     const fazla = birakilanOnce([s(1, 8000), s(1, 1000, 'red')], [s(1, 3000, 'red')], 5000n);
     assert.deepEqual([kisa(fazla.satirlar), fazla.alinan], [[[1, 'serbest', 6000], [1, 'red', 1000], [1, 'red', 2000]], 3000n], 'satırda duran kadar');
     const baska = birakilanOnce([s(1, 6000), s(1, 4000, 'red')], [s(2, 2000, 'red')], 4000n);
-    assert.deepEqual([kisa(baska.satirlar), baska.alinan], [[[1, 'serbest', 4000], [1, 'red', 4000], [2, 'red', 2000]], 2000n]);
+    assert.deepEqual([kisa(baska.satirlar), baska.alinan], [[[1, 'serbest', 6000], [1, 'red', 2000], [2, 'red', 2000]], 2000n]);
+  });
+  test('yerine alınan önce işin bırakmadığı kırmızıdan düşer, seçilme sırası ne olursa olsun; yetmezse sağlamdan', () => {
+    for (const secilen of [[s(1, 4000), s(2, 4000, 'red')], [s(2, 4000, 'red'), s(1, 4000)]]) {
+      assert.deepEqual(kisa(birakilanOnce(secilen, [s(1, 3000, 'red')], 3000n).satirlar).sort(), [[1, 'red', 3000], [1, 'serbest', 4000], [2, 'red', 1000]]);
+      assert.deepEqual(kisa(birakilanOnce(secilen, [s(1, 6000, 'red')], 6000n).satirlar).sort(), [[1, 'red', 6000], [1, 'serbest', 2000]]);
+    }
+    // Hepsi başkasının kırmızısı: yerine işin bıraktığı geçer, ikisi birden alınmaz.
+    assert.deepEqual(kisa(birakilanOnce([s(2, 4000, 'red')], [s(1, 4000, 'red')], 4000n).satirlar), [[1, 'red', 4000]]);
+    // Aynı satırda işin bıraktığından fazlası lotun kendi kırmızısıdır, o da verilir.
+    assert.deepEqual(kisa(birakilanOnce([s(1, 5000, 'red')], [s(1, 2000, 'red'), s(3, 1000, 'red')], 3000n).satirlar), [[1, 'red', 4000], [3, 'red', 1000]]);
+  });
+  test('seçilenin toplamı hiçbir durumda değişmez; işin bıraktığı, istenen ve duran kadar alınır', () => {
+    const N = [0, 1, 2, 3];
+    for (const saglam of N) for (const kendi of N) for (const baskasi of N) for (const birakilan of N) for (const istenen of [1, 2, 4, 9]) for (const ters of [false, true]) {
+      const secilen = [s(1, saglam), s(1, kendi, 'red'), s(2, baskasi, 'red')].filter((x) => x.miktar > 0n);
+      if (ters) secilen.reverse();
+      const toplam = saglam + kendi + baskasi, { satirlar, alinan } = birakilanOnce(secilen, birakilan === 0 ? [] : [s(1, birakilan, 'red')], BigInt(istenen));
+      const ad = JSON.stringify({ saglam, kendi, baskasi, birakilan, istenen, ters }), adet = (parti: number, kalite: string): number => satirlar.reduce((t, x) => (x.partiId === parti && x.kaliteDurumu === kalite ? t + Number(x.miktar) : t), 0);
+      assert.equal(satirlar.reduce((t, x) => t + Number(x.miktar), 0), toplam, ad);
+      assert.equal(Number(alinan), Math.min(istenen, toplam, birakilan), ad);
+      // Sağlamdan ancak verilecek başka kırmızı kalmayınca düşer.
+      if (adet(1, 'serbest') < saglam) assert.equal(adet(1, 'red') + adet(2, 'red'), Math.max(Math.min(kendi, birakilan), Number(alinan)), ad);
+    }
   });
   test('teslim alınmadan kullanılanın örtülü payı satırdan çok kalmaz', () => {
     const { satirlar } = birakilanOnce([{ ...s(1, 10_000), ortulu: 9000n }], [s(1, 4000, 'red')], 4000n);
