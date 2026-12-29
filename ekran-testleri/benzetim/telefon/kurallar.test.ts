@@ -5,13 +5,18 @@ import type { Taban } from './kurallar.ts';
 import { SAYFALAR, olculecekSayfalar } from './sayfalar.ts';
 
 const bos: Taban = { kusurlar: [], kucuk: {}, dokunus: {} };
-const temiz = { tasma: 0, ustUste: [], asili: [], kucuk: 0 };
+const temiz = { tasma: 0, ustUste: [], asili: [], seritAltinda: 0, kucuk: 0 };
 
 test('taşma, üst üste düğme, asılı düğme ve kaydırmadan görünmeyen sayaç ayrı ayrı kırmızıdır; bir piksel yuvarlama taşma sayılmaz', () => {
   assert.deepEqual(sayfaKusurlari('dik-360 /stok', { ...temiz, tasma: 1 }), []);
-  const b = sayfaKusurlari('yan-740 say', { tasma: 12, ustUste: ['Saat / Mesaj'], asili: ['Kabul et'], kucuk: 3 }, ['iyi parça sayısı']);
+  const b = sayfaKusurlari('yan-740 say', { tasma: 12, ustUste: ['Saat / Mesaj'], asili: ['Kabul et'], seritAltinda: 0, kucuk: 3 }, ['iyi parça sayısı']);
   assert.deepEqual(b.map((x) => x.anahtar), ['tasma|yan-740 say', 'ust-uste|yan-740 say|Saat / Mesaj', 'asili|yan-740 say|Kabul et', 'gorunmez|yan-740 say|iyi parça sayısı']);
   assert.ok(b.every((x) => x.tur === 'kirmizi'));
+});
+
+test('widget şeridinin altındaki öğe kaydırınca açılıyorsa sayısıyla sarı, açılmıyorsa kırmızıdır', () => {
+  assert.deepEqual(sayfaKusurlari('a', { ...temiz, seritAltinda: 3 }), [{ anahtar: 'serit|a', tur: 'sari', ileti: 'widget şeridi 3 öğenin üstünde, kaydırınca açılıyor' }]);
+  assert.deepEqual(sayfaKusurlari('a', { ...temiz, asili: ['Widget şeridi > Miktar'], seritAltinda: 1 }).map((x) => x.tur), ['kirmizi', 'sari']);
 });
 
 test('küçük hedef ve dokunuş sayısı yalnız tabandan artınca ve yalnız sarı bildirilir', () => {
