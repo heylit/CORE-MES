@@ -10,21 +10,26 @@ import { CIZIMSIZ_GITTI, IS_DURUMU_ADI, type IsDurumu } from '../hazirlik/kurall
 import { maddeSekmesi, type PaketSekmesi } from '../hazirlik/HazirlikOzeti.ts';
 import { KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
 import { baslamadi, bolunmezSure, dikkatAcikMi, dikkatKapali, dikkatMetni, EYLEM_ADI, gecenSure, hazirlikMetni, isinDurumu, oranDisi, planliDurusu, sapmaMetni, satirEylemi, ustBilgisi, yapilanDegeri, yapilanYok, yuzde, type Bakis, type Eylem, type EylemYetkisi, type Gun, type HedefSayisi, type Kutu, type Satir, type Ton, type Ust, type YerBilgisi } from './kurallar.ts';
+import { gonderilir } from './secim.ts';
 
 // 4714: tablonun sütunları. Her bilgi tek sütundur; kapalı bölümün sütunu diziye girmez (aramada ve CSV'de de yoktur). Makine bilgisi başlık
 // satırında yazılır, süzgeç ve CSV iş satırında da makinenin değerini okur.
-export type Kume = 'ozet' | 'plan' | 'hazirlik' | 'sapma' | 'bakim' | 'hepsi';
-export const KUME_ADI: Readonly<Record<Kume, string>> = { ozet: 'Özet', plan: 'Plan', hazirlik: 'Hazırlık', sapma: 'Hedef ve sapma', bakim: 'Bakım', hepsi: 'Bütün sütunlar' };
+export type Kume = 'gonderme' | 'ozet' | 'plan' | 'hazirlik' | 'sapma' | 'bakim' | 'hepsi';
+export const KUME_ADI: Readonly<Record<Kume, string>> = { gonderme: 'İş ve gönderme', ozet: 'Özet', plan: 'Plan', hazirlik: 'Hazırlık', sapma: 'Hedef ve sapma', bakim: 'Bakım', hepsi: 'Bütün sütunlar' };
 const KUME: Readonly<Record<Exclude<Kume, 'hepsi'>, readonly string[]>> = {
+  gonderme: ['ad', 'gonderme', 'durum', 'parca', 'makinesi', 'istasyon', 'kisi', 'termin', 'adet', 'islem'],
   ozet: ['ad', 'durum', 'dikkat', 'parca', 'hedef', 'yapilan', 'fark', 'hazirlik', 'islem'],
   plan: ['ad', 'durum', 'acil', 'parcaNo', 'parca', 'op', 'istasyon', 'kisi', 'baslar', 'biter', 'termin', 'adet', 'hatali', 'vardiya', 'durus', 'islem'],
-  hazirlik: ['ad', 'durum', 'isDurumu', 'acikNot', 'madde', 'kontrolPlani', 'ilkParca', 'paket', 'islem'],
+  hazirlik: ['ad', 'durum', 'isDurumu', 'gonderme', 'acikNot', 'madde', 'kontrolPlani', 'ilkParca', 'paket', 'islem'],
   sapma: ['ad', 'durum', 'sure', 'neden', 'hedef', 'yapilan', 'fark', 'bugunHatali', 'oee', 'sapma', 'olay', 'islem'],
   bakim: ['ad', 'durum', 'sure', 'neden', 'cagri', 'ariza', 'bakim', 'durus', 'oee', 'islem'],
 };
-export const kumeler = (c: UretimPanosuCevabi): Kume[] => (Object.keys(KUME_ADI) as Kume[]).filter((k) => (k === 'hazirlik' ? c.hazirlik !== null : k === 'bakim' ? c.bakim !== null : k === 'sapma' ? c.sapma !== null || c.hedef !== null : true));
+export const kumeler = (c: UretimPanosuCevabi): Kume[] => (Object.keys(KUME_ADI) as Kume[]).filter((k) => (k === 'hazirlik' || k === 'gonderme' ? c.hazirlik !== null : k === 'bakim' ? c.bakim !== null : k === 'sapma' ? c.sapma !== null || c.hedef !== null : true));
+// Uzun ad bu kümede sütunu itmez, alt satıra iner: gönderme ve iş bilgisi yana kaydırmadan okunsun.
+const KIRILAN = new Set(['ad', 'parca', 'makinesi', 'istasyon', 'kisi']);
 export const kumeSutunlari = (l: readonly Sutun<Satir>[], kume: Kume): Sutun<Satir>[] =>
-  (kume === 'hepsi' ? l.filter((s) => s.anahtar !== 'dikkat' && s.anahtar !== 'hazirlik') : KUME[kume].flatMap((k) => l.filter((s) => s.anahtar === k || (k === 'madde' && s.anahtar.startsWith('madde-')))));
+  (kume === 'hepsi' ? l.filter((s) => s.anahtar !== 'dikkat' && s.anahtar !== 'hazirlik') : KUME[kume].flatMap((k) => l.filter((s) => s.anahtar === k || (k === 'madde' && s.anahtar.startsWith('madde-')))))
+    .map((s) => (kume === 'gonderme' && KIRILAN.has(s.anahtar) ? { ...s, kirilmaz: false, hucre: (x: Satir) => <span className="tc-up-kir">{s.hucre(x)}</span> } : s));
 
 export const DURUM: Readonly<Record<string, { ad: string; ton: RozetTonu }>> = {
   ariza: { ad: 'Arıza', ton: 'hata' }, calisiyor: { ad: 'Çalışıyor', ton: 'tamam' }, 'planli-durus': { ad: 'Planlı duruş', ton: 'bilgi' }, bakim: { ad: 'Bakımda', ton: 'hata' },
@@ -114,6 +119,8 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
     iste('parcaNo', 'Parça no', (i) => i.parcaNo),
     metin('parca', 'Parça', (s) => calisanIs(s)?.parcaAd, { kartta: true, kirilmaz: false }),
     iste('op', 'Operasyon', (i) => i.opAd), iste('istasyon', 'İstasyon', (i) => i.istasyon),
+    // Makine görünümünde makine, işin üstündeki başlık satırıdır.
+    ...(bakis === 'makine' ? [] : [iste('makinesi', 'Makine', (_i, s) => makineAdlari(c, s))]),
     metin('kisi', 'Operatör', (s) => (s.is?.kisiler ?? s.ust.makine?.kisiler ?? []).map((k) => k.ad).join(', ') || null),
     iste('baslar', 'Başlar', (i) => gunSaat(i.baslar), { suzgecMetni: (s) => gunSaat(s.is?.baslar ?? null) }), iste('biter', 'Biter', (i) => gunSaat(i.biter)),
     iste('termin', 'Termin', (i) => (i.termin === null ? null : tarihMetni(i.termin)), {
@@ -151,6 +158,11 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
       makinede('oee', 'OEE', (b) => yuzde(b.oee?.oee), undefined, { hizala: 'sag' }),
     ]),
     ...(c.hazirlik === null ? [] : [
+      // Payı eksik iş "gönderildi" diye arayınca çıkmasın diye süzgeçte "pay gitti" geçer.
+      iste('gonderme', 'Gönderme', (_i, s) => { const g = gonderme(s); return g === null ? null : [g.metin, ...g.alt].join(', '); }, {
+        kartta: true, suzgecMetni: (s) => { const g = gonderme(s); return g === null ? null : [gonderilir(s) ? 'Gönderilecek' : g.hal === 'gonderildi' ? 'Gönderildi' : '', g.metin.replace('pay gönderildi', 'pay gitti'), ...g.alt].filter(Boolean).join(' '); },
+        hucre: (s) => { const g = gonderme(s); return s.is === null ? BOS : g === null ? YOK : <GondermeHucresi g={g} />; },
+      }),
       metin('hazirlik', 'Hazırlık', (s) => hazirlikMetni(c, s)?.metin, {
         kartta: true,
         hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null || s.hazirlik.gerekli === 0 ? <Hal ton={h.ton}>{h.metin}</Hal>
@@ -229,3 +241,35 @@ const hazirlikAlti = (c: UretimPanosuCevabi, s: Satir, d: IsDurumu): string | nu
 export const satirAdi = (s: Pick<Satir, 'is' | 'ust'>): string => (s.is === null ? s.ust.kod : `${s.is.emirNo} OP ${String(s.is.opNo)}`);
 const MADDE_SIRASI = Object.keys(HAZIRLIK_MADDE_BILGISI);
 export const makineAdlari = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string | null => (s.is?.makineler ?? []).map((id) => c.makineler.find((m) => m.id === id)?.kod).filter(Boolean).join(', ') || null;
+
+// 5560: iş terminale gitti mi. Metin hâli, alt satır anın yanındaki kişiyi ya da bilinen eksiği yazar. Pencerenin nedeni tahmin edilmez:
+// burada bilinen eksik yoksa yalnız "Gönderilmedi" yazar.
+export interface Gonderme { hal: 'gonderildi' | 'gonderilecek' | 'acik' | 'yok'; metin: string; alt: string[] }
+export function gonderme(s: Pick<Satir, 'is' | 'hazirlik'>): Gonderme | null {
+  const h = s.hazirlik, g = h?.gonderim;
+  if (s.is === null || h === null || g === undefined) return null;
+  if (s.is.durum === 'tamam' || h.paket === 'done') return { hal: 'yok', metin: 'Bitti', alt: [] };
+  if (h.terminaleGitmez === true) return { hal: 'yok', metin: 'Terminale gitmez', alt: [] };
+  const an = gunSaat(g.an), son = an === null ? [] : [`son gönderim ${an}`];
+  const acik = g.gonderilmedenAcik ? ['göndermeden de açık'] : [];
+  if (g.giden > 0 && g.giden < g.toplam) return { hal: 'gonderilecek', metin: `${String(g.giden)}/${String(g.toplam)} pay gönderildi`, alt: [...(h.gonderilecek === null ? [] : ['giden pay değişti']), ...acik] };
+  if (g.giden > 0) return h.gonderilecek !== null ? { hal: 'gonderilecek', metin: h.gonderilecek === 'degisti' ? 'Değişti' : 'Çizimsiz gitti', alt: son } : { hal: 'gonderildi', metin: an ?? 'Gönderildi', alt: g.kisi === null ? [] : [g.kisi] };
+  if (g.gonderilmedenAcik) return { hal: 'acik', metin: 'Göndermeden açık', alt: [] };
+  if (s.is.istasyonId === null) return { hal: 'yok', metin: 'İstasyon bekliyor', alt: [] };
+  return { hal: 'gonderilecek', metin: 'Gönderilmedi', alt: [
+    // Kaydı olmayan ya da bölünmüş paketin planı burada bilinmez.
+    ...(h.paket === null || g.toplam > 1 ? [] : h.kontrolPlani === null ? ['Kontrol planı yok'] : h.kontrolPlani === 'bagsiz' ? ['Kalite Merkezi’ne bağlı değil'] : []),
+    ...(h.planlanmadi ? ['Canlı planda değil'] : []), ...(h.eksik > 0 ? [`${String(h.eksik)} hazırlık eksiği`] : []),
+  ] };
+}
+const GONDERME_TONU = { gonderildi: 'run', gonderilecek: 'hold', acik: 'idle', yok: 'idle' } as const;
+const GONDERMEDEN_ACIK = 'Paketi gönderilmedi ama operatör başlatabilir: yayını elle onaylandı ya da gönderilmiş operasyona sonradan geldi.';
+function GondermeHucresi({ g }: { g: Gonderme }) {
+  const ek = g.alt.length > 1 ? ` +${String(g.alt.length - 1)}` : '';
+  return (
+    <span className="tc-up-gonderme" title={g.hal === 'acik' ? GONDERMEDEN_ACIK : g.alt.length > 1 ? g.alt.join(' · ') : undefined}>
+      {g.hal === 'yok' ? <span className="tc-up-yetki">{g.metin}</span> : <Hal ton={GONDERME_TONU[g.hal]}>{g.metin}</Hal>}
+      {g.alt.length === 0 ? null : <small>{g.alt[0]}{ek}</small>}
+    </span>
+  );
+}

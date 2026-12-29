@@ -16,7 +16,7 @@ export default kural({
       WITH RECURSIVE ${AILE}, ${AYAK}, ${OPERASYON}, ${HARCAMA},
       sirali AS (
         SELECT s.*, lag(s.saglam) OVER w AS giren, lag(s.operasyon_id) OVER w AS onceki_operasyon, first_value(s.op_no) OVER w AS ilk_op
-        FROM op_sayi s WHERE NOT s.kontrol_disi WINDOW w AS (PARTITION BY s.ana_id ORDER BY s.op_no)
+        FROM op_sayi s WHERE NOT s.kontrol_disi WINDOW w AS (PARTITION BY s.ana_id ORDER BY s.sira)
       ),
       birim AS (
         SELECT r.ana_id, r.op_no, b.malzeme_no, max(b.miktar) AS miktar, count(*) OVER (PARTITION BY r.ana_id, r.op_no) AS cesit
@@ -33,7 +33,7 @@ export default kural({
           SELECT c.cikti_malzeme_id AS kart, r.operasyon_id = s.onceki_operasyon AS yeni,
             (SELECT count(*) FROM rota_adimi a2 JOIN rota_adim_ciktisi c2 ON c2.adim_id = a2.id WHERE a2.revizyon_id = a.revizyon_id AND c2.cikti_malzeme_id = c.cikti_malzeme_id) AS adim
           FROM rota_isi r JOIN uretim_emri e ON e.id = r.ana_id JOIN rota_adimi a ON a.revizyon_id = e.kaynak_rota_revizyonu_id AND a.operasyon_id = r.operasyon_id JOIN rota_adim_ciktisi c ON c.adim_id = a.id
-          WHERE r.ana_id = s.ana_id AND r.anada AND r.op_no < s.op_no AND c.cikti_malzeme_id IS NOT NULL ORDER BY r.op_no DESC LIMIT 1) k ON true
+          WHERE r.ana_id = s.ana_id AND r.anada AND r.sira < s.sira AND c.cikti_malzeme_id IS NOT NULL ORDER BY r.sira DESC LIMIT 1) k ON true
         CROSS JOIN LATERAL (SELECT COALESCE(k.kart, b.malzeme_no) AS no, CASE WHEN k.kart IS NULL THEN b.miktar ELSE 1 END AS birim) m
       WHERE s.giren IS NOT NULL ORDER BY 1, 2`);
     const islenen = (s: (typeof satirlar)[number]): number => s.saglam + s.hurda + s.bekleyen + s.red + s.rework;

@@ -20,7 +20,9 @@ const kaynak = (tur: 'makine' | 'kisi', id: number, isler: KaynakHedefi['isler']
   tur, id, kod: tur === 'makine' ? `ORN-M${String(id)}` : `ORN-${String(id)}`, ad: tur === 'makine' ? `ORN Makine ${String(id)}` : 'ORN Kişi A', istasyon: null, isMerkeziId: 1, vardiya: '08:00–17:00', vardiyaDk: 510,
   planlanan: isler.reduce((t, i) => t + (i.planlanan ?? 0), 0), kesin: null, yapilan: isler.reduce((t, i) => t + i.yapilan, 0), planaGore: null, doluluk: null, makineler: [], isler, neden: null, ...o,
 });
+const GONDEREN = { an: '2026-12-20T06:30:00.000Z', kisi: 'ORN Gönderen' };
 const hazir = (isEmriId: number, o: Partial<HazirlikBolumu['isler'][number]>): HazirlikBolumu['isler'][number] => ({
+  gonderim: { toplam: 1, gonderilmedenAcik: false, ...(o.paket === undefined || o.paket === 'published' ? { giden: 1, ...GONDEREN } : { giden: 0, an: null, kisi: null }) },
   isEmriId, maddeler: [{ madde: 'malzeme', hal: 'tamam' }, { madde: 'cnc', hal: 'gerekmez' }], eksik: 0, uyari: 0, tamam: 1, gerekli: 1, paket: 'published', gonderilecek: null, uyariylaGitti: false, eksikleGitti: false, acikNot: 0, planlanmadi: false, kontrolPlani: 'bagli', ilkParca: null, ...o,
 });
 const durum = (makineId: number, d: NonNullable<UretimPanosuCevabi['makine']>['durumlar'][number]['durum'], o: Partial<NonNullable<UretimPanosuCevabi['makine']>['durumlar'][number]> = {}) =>

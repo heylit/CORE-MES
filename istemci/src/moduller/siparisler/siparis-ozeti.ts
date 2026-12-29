@@ -104,16 +104,3 @@ export function teklifOzeti(kalemler: readonly TeklifKalemi[], iskontoOrani: str
     kdvDahil: iskonto === null || kdv === null ? null : metne(net + kdvKurusu(net, kdv)),
   };
 }
-
-// Doğrulama hatalarını özetteki eksik listesine çevirir: kalem hataları "Kalem 2: ..." diye, aynı ileti bir kez.
-export function eksikListesi(hatalar: Readonly<Record<string, string | undefined>>, alanAdi: (alan: string) => string | null): string[] {
-  const liste: string[] = [];
-  for (const [alan, ileti] of Object.entries(hatalar)) {
-    if (ileti === undefined) continue;
-    const kalem = /^satirlar\.(\d+)\./.exec(alan);
-    const ad = kalem === null ? alanAdi(alan) : `Kalem ${String(Number(kalem[1]) + 1)}`;
-    const satir = ad === null ? ileti : `${ad}: ${ileti}`;
-    if (!liste.includes(satir)) liste.push(satir);
-  }
-  return liste;
-}

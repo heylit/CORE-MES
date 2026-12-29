@@ -6,7 +6,7 @@
 export type Hedef =
   | { dugme: string; tam?: true; pencere?: true }
   | { secici: string; pencere?: true }
-  // Yazı alanı, ekrandaki etiketinin başıyla; `tam`: adı aynı sözle başlayan başka alan varken etiketin bütünü.
+  // Yazı alanı ya da açılır liste, ekrandaki etiketinin başıyla; `tam`: adı aynı sözle başlayan başka alan varken etiketin bütünü.
   | { alan: string; tam?: true; pencere?: true };
 
 export type Beklenti =
@@ -14,8 +14,8 @@ export type Beklenti =
   | { pencere: number }
   // Görünür öğenin bütün yazısı.
   | { secici: string; metin: string }
-  // Yazı alanının içindeki değer.
-  | { alan: string; deger: string }
+  // Yazı alanının içindeki değer; açılır listede seçili seçeneğin yazısının başı.
+  | { alan: string; tam?: true; deger: string }
   // Görünür öğenin yazısında geçen söz.
   | { secici: string; icerir: string };
 
@@ -38,10 +38,33 @@ export interface DokunmaAdimi extends OrtakAdim {
   kez?: number;
   // Aynı pencerede sırayla dokunulan sonraki düğmeler (rakam tuşları).
   sonraki?: readonly string[];
+  // Dar ekranda menünün içine giren düğme: hedef görünmüyorsa önce bu düğmeye dokunulur.
+  yoksa?: Extract<Hedef, { dugme: string }>;
+  // Geniş ekranda araya giren düğme: dokunuştan sonra görünürse ona da dokunulur; dar ekran sonuca doğrudan gelir.
+  ardindan?: Extract<Hedef, { dugme: string }>;
+  sonuc: readonly [Beklenti, ...Beklenti[]];
+}
+// Açılır listeden seçme: `deger` seçeneğin ekrandaki yazısının başıdır.
+export interface SecmeAdimi extends OrtakAdim {
+  eylem: 'sec';
+  hedef: Extract<Hedef, { alan: string }>;
+  deger: string;
+  sonuc: readonly [Beklenti, ...Beklenti[]];
+}
+// Dosya ekleme: hedef, kişinin dosya seçmek için dokunduğu yerdir (dosya girişi onun içindedir). Dosyanın içi örnektir (ornek-dosya.ts).
+export interface DosyaAdimi extends OrtakAdim {
+  eylem: 'dosya';
+  deger: `${string}.${'pdf' | 'step'}`;
+  sonuc: readonly [Beklenti, ...Beklenti[]];
+}
+// Tabloya yapıştırma: `satirlar` Excel'den kopyalanan hücrelerdir.
+export interface YapistirmaAdimi extends OrtakAdim {
+  eylem: 'yapistir';
+  satirlar: readonly (readonly string[])[];
   sonuc: readonly [Beklenti, ...Beklenti[]];
 }
 export interface OkumaAdimi extends OrtakAdim { eylem?: undefined }
-export type Adim = OkumaAdimi | DokunmaAdimi | YazmaAdimi;
+export type Adim = OkumaAdimi | DokunmaAdimi | YazmaAdimi | SecmeAdimi | DosyaAdimi | YapistirmaAdimi;
 
 export interface Bolum {
   baslik: string;
