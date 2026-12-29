@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { artikPayi, gonderilecek, kapatabilen } from './durulma.ts';
+import { artikPayi, gonderilecek, hedefKonum, kapatabilen } from './durulma.ts';
 import type { Bakiye, Durum, Emir } from './durum.ts';
 
 const emir = (id: number, durum: string, ustId: number | null = null): Emir => ({ id, no: `E${String(id)}`, adet: 10, durum, surum: 1, ustId, birlestigiId: null, isler: [] });
@@ -32,6 +32,20 @@ describe('Dizi kapatılırken', () => {
   test('biten emrin hedefte eksisi yoksa miktar kısılmaz; kararı sunucu verir', () => {
     const kaynak = satir(5, 7, 5, { sahipler: [{ emirId: 1, miktar: 5 }] });
     assert.equal(gonderilecek(durum(kaynak), kaynak, { emirId: 1, miktar: 5 }, 6), 5);
+  });
+
+  test('fasondan dönüp kabulde bekleyen parça sahibinin sıradaki istasyonuna gider; sahipsizi kabulde kalır, fasoncudaki çekilmez', () => {
+    const parca = (konumTur: string, sahipler: Bakiye['sahipler'] = [{ emirId: 1, miktar: 2.5 }]): Bakiye => satir(1, 8, 2.5, { konumTur, istasyonId: null, sahipler });
+    const taslama = { id: 11, opNo: 30, istasyonId: 60 } as Emir['isler'][number];
+    // İstasyondaki lotsuz parça başka işindir; işin eksisini örtse de eksi satır görünmez.
+    const d: Durum = { ...durum(parca('kabul'), satir(6, null, 2.5, { sahipler: [{ emirId: 3, miktar: 2.5 }] })), emirler: [{ ...emir(1, 'basladi'), isler: [taslama] }, emir(3, 'basladi')],
+      konumlar: [{ id: 6, tur: 'istasyon', istasyonId: 60 }], statuler: [{ id: 100, opNo: 20 } as Durum['statuler'][number]] };
+    assert.equal(hedefKonum(d, parca('kabul')), 6);
+    assert.equal(hedefKonum(d, parca('kabul', [])), null);
+    const ayrilan = (emirId: number, miktar: number): Durum => ({ ...d, rezerveler: [{ malzemeId: 1, statuId: 100, emirId, miktar }] });
+    assert.equal(hedefKonum(ayrilan(2, 5), parca('kabul')), null, 'hepsi başka işe ayrılmış');
+    assert.equal(hedefKonum(ayrilan(1, 5), parca('kabul')), 6, 'kendi ayırması engel değildir');
+    assert.equal(hedefKonum(d, parca('fason')), null);
   });
 
   test('yandaki parça yalnız borçlu ailenin ya da kimsenin değilse eksiyi kapatabilir', () => {
