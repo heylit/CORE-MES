@@ -423,7 +423,7 @@ test.describe('rota oluşturma ve onaylama', () => {
     expect(adimlar[0]!.bilesenler.map((b) => [b.malzeme.id, Number(b.miktar)])).toEqual([[cubuk.no, 3.3]]);
     // Dal birleşince taslak kendiliğinden kaydolur.
     await expect.poll(async () => (await i.oku('ornek.planlama', `/rota/revizyonlar/${String((await rotaRevizyonu(i, kisa.no)).id)}`) as RotaAyrintisi).adimlar.map((a) => [a.operasyonTipi.kod, a.dal]))
-      .toEqual([['TRN', null], ['ISI', null], ['CPK', null], ['LMK', 'A'], ['BM', null]]);
+      .toEqual([['TRN', null], ['LMK', 'A'], ['ISI', null], ['CPK', null], ['BM', null]]);
     await i.kapat();
     expect(ag.hatalar).toEqual([]);
   });
@@ -438,7 +438,7 @@ test.describe('rota oluşturma ve onaylama', () => {
       const [urun, cubuk] = [await kartAc(kurulum, 'mamul'), await kartAc(kurulum, 'hammadde')];
       await milRotasi(kurulum, urun.no, cubuk.no, tesis, 'onayda');
       await ac('/recete-rota');
-      await gosterimiYap(page, uyarla(rotaGosterimleri[1]!, [['MM-ORN-00011', urun.kod], ['00011', urun.kod]]));
+      await gosterimiYap(page, uyarla(rotaGosterimleri[1]!, [['MM-ORN-00011', urun.kod], ['00011', urun.kod], ['ORN kısa kamalı mil', urun.ad]]));
       expect(await rotaRevizyonu(i, urun.no)).toMatchObject({ harf: 'A', durum: 'yururlukte' });
       await i.kapat();
       expect(ag.hatalar).toEqual([]);
