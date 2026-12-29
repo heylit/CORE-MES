@@ -104,8 +104,8 @@ export function altParcaOrtami(onek: string) {
   const akisaAl = async (u: UstIs): Promise<unknown> => t.o().sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [u.is.id, (await t.kisi('yonetici')).id]);
   const basla = async (u: UstIs): Promise<void> => { for (const op of [10, 20, 30]) await t.adimaBasla(u.is, op); };
   const say = (u: UstIs, adet: number, op = 10): Promise<string | null> => t.adimaSay(u.is, op, adet);
-  const kartlaSay = async (u: UstIs, kart: number, adet: number): Promise<void> => {
-    const operator = await t.kisi('operator'), isEmriId = await t.isEmriNo(u.is.id, 10);
+  const kartlaSay = async (u: UstIs, kart: number, adet: number, op = 10): Promise<void> => {
+    const operator = await t.kisi('operator'), isEmriId = await t.isEmriNo(u.is.id, op);
     await t.tx((db) => operatorTerminaliyle(db, () => emirSayim(db, operator, u.is.id, sayimGovdesi.parse({ tur: 'saglam', adet, refakatPartisiId: kart }), { ilkParca: 'gerekmez', isEmriId })));
   };
   const elleVer = async (c: Cift, partiId: number, miktar: number): Promise<void> => {

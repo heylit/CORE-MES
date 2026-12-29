@@ -138,13 +138,13 @@ export async function gelenTeslimSayisi(db: Db, k: Kullanici): Promise<number> {
 // Emre giden malzeme kartla gider (615-2 a, 633 b). Bu yol kartı kendisi açar: emir ve lotun açık kartı yoksa kart açılır (lotsuzda
 // istisna kartı), kâğıt Etiket Merkezi bekleyenlerine düşer; kartsız gönderim engeli (3337) `teslimGonder`dedir, kartsız alma engeli
 // `kartsizAlmaEngeli`dedir. Kart çoğunlukla hazırlıkta lot seçilince açılmıştır. Açılan kart döner (yalnız kimlik ve etiket): gönderen kullanıcıya söylenir; var olan kart dönmez.
-export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; malzemeId: number; kapaliEksisine?: boolean }): Promise<AcilanKart | null> {
+export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: number | null; partiId: number | null; malzemeId: number; statuId?: number | null; kalite?: KaliteDurumu; kapaliEksisine?: boolean }): Promise<AcilanKart | null> {
   if (t.uretimEmriId === null) return null;
   const emir = await uretimEmriOzeti(db, t.uretimEmriId);
   const lot = t.partiId === null ? null : await sorgular.partiBul(db, t.partiId);
   const { tur } = kartGerekir({ ...t, statuId: null, malzemeTuru: null, kalite: 'serbest', emirDurumu: emir?.durum ?? null, lot });
   if (tur === null) return null;
-  if (await numarasizKartAcilmaz(db, { uretimEmriId: t.uretimEmriId, partiId: t.partiId, malzemeId: t.malzemeId })) return null;
+  if (await numarasizKartAcilmaz(db, { ...t, uretimEmriId: t.uretimEmriId })) return null;
   const malzemeId = tur === 'lot' ? lot!.malzemeId : t.malzemeId;
   // 4494 D2: emrin bu malzemedeki lotu tekse lot uydurulmadan bilinir: lotsuz teslim kartı o lotla açar, lot bekleyen kart o lota bağlanır.
   const istisna = await sorgular.acikIstisnaKarti(db, t.uretimEmriId, malzemeId);
@@ -364,7 +364,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
       partiId = d.partiId;
       acilan = d.kart;
       dogdu = true;
-    } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId, kapaliEksisine });
+    } else if (!refakat && !takimhane) acilan = await emreKartiSagla(db, k.id, { uretimEmriId, partiId, malzemeId, statuId, kalite, kapaliEksisine });
     // Risk 4595 not 1: null "kart zaten açık" da olabilir; zorunlu kart gerçekten yoksa teslim geri döner.
     if (kartKarari?.zorunlu === true && acilan === null && await sorgular.acikRefakatPartisi(db, uretimEmriId!, partiId!) === null) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
     return teslimYaz(db, {

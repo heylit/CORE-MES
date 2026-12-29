@@ -511,3 +511,5 @@ Karar: kullanıcı, 26.10.2026 (614 1a, 3a; okuma teyitli).
 | STK-5551e Alt işe yalnız kendi verdiği, yola çıkmamış ve serbest parça döner; satın alınmış parça ile alt işin hammaddesi karışmaz, ara operasyonun azalması üst işe dokunmaz | V `alt-parca-sinir.test.ts` | – |
 | STK-5551f Üst işin lotundaki alt parça, türü mamul olsa da başka işe verilemez | V `alt-parca-sinir.test.ts` "mamul türündeki" | – |
 | STK-5568 İşe verilen ham malzemenin ayrılanı verişte ve hazırlıkta düşmez, sayılınca sayılan kadar düşer; lot akışı açıkken de kapalıykenki gibidir. İşin elindeki malzeme yeni işe ayrılmaz | V `verilen-ayrilan.test.ts`; `uretim-lotu-veris.test.ts` F14 | – |
+| STK-5473 Lot akışındaki işe verilen şartlı malzeme de üretim lotu doğurur; parça üründe de şartlı kalır | V `sartli-veris-lotu.test.ts`, `sartli-veris-yollari.test.ts` | – |
+| STK-5473a Kararı bekleyen ve reddedilmiş malzeme bu işe verilmez, ileti nedenini söyler ve iz kalmaz | V `sartli-veris-lotu.test.ts` "ileti nedenini"; `sartli-veris-yollari.test.ts` "iz bırakmaz" | – |
