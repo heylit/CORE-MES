@@ -159,7 +159,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
           canli={(
             <>
               {uretilen && <UrunKimligi x={x} />}
-              <EksikBilgi eksik={eksik} taslak={durum === 'taslak'} tamamla={yazar ? tamamla : null} />
+              <EksikBilgi eksik={eksik} taslak={durum === 'taslak'} onayAkisi={b.genel.onayAkisi} tamamla={yazar ? tamamla : null} />
               {!hizmet && <GenelBolumleri g={g} satilan={uretilen || x.tur === 'ticari_mal'} resimNo={metin(x.g['resim'])} revizyon={metin(x.g['rev'])} />}
             </>
           )}
