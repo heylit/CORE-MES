@@ -26,6 +26,7 @@ import type { TopluSutun } from '../merkez/toplu-teklif.ts';
 import { eylemCalistir, go } from '../merkez/ui.ts';
 import { fmtDate, money, numIn, todayStr } from '../merkez/util.ts';
 import { merkezAbone, merkezSurumu, PRESETS } from '../merkez/views.ts';
+import { useDarTablo } from './dar-ekran.ts';
 import { GidenHucre, hedefTutar, TeklifHucresi, type HedefPara } from './TeklifHucresi.tsx';
 import { OzetSeridi, SiparisListesi } from './KararOzeti.tsx';
 import { TeklifKalemFormu } from './TeklifKalemFormu.tsx';
@@ -91,7 +92,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   girilecek?: string | null;
 }) {
   useSyncExternalStore(merkezAbone, merkezSurumu);
-  const telefon = useTelefon(), alici = rol === 'alici', fiyatGorur = rol !== 'fiyatsiz', set = settings(), items = r.items ?? [];
+  const telefon = useTelefon(), alici = rol === 'alici', fiyatGorur = rol !== 'fiyatsiz', birlesik = useDarTablo() && !telefon && fiyatGorur, set = settings(), items = r.items ?? [];
   const [, ciz] = useReducer((n: number) => n + 1, 0);
   const [form, formYaz] = useState<{ sutun: string; kalem: string } | null>(null);
   const [kosul, kosulYaz] = useState<{ sutun: string; okunan: TopluSutun | null } | null>(null);
@@ -177,7 +178,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const kalemAdi = (it: RequestItem, p?: PurchaseRequest) => (
     <span className="tk-kalem">
       {onay && !p && <IsaretKutusu etiket="" aria-label={`${it.name}: onayla`} checked={!onay.disarida.has(it.id)} onChange={() => { onay.degistir(it.id); }} />}
-      <span><b title={it.name}>{it.name}</b><small>{`${numIn(it.qty)} ${it.unit}${it.karsilik ? ` (${it.karsilik})` : ''}`}{!p && !telefon && sutunlar.length > SIGAN && secilenAdi(it) && <span className="tk-secilen-ad">{` · ${secilenAdi(it)}`}</span>}{p && <> · <button type="button" className="tk-bag" aria-label={`${p.no} talebini aç`} onClick={() => { eylemCalistir('open', { id: p.id }); }}>{p.no}</button></>}</small>{it.parca && <small title={parcaMetni(it) ?? undefined}>{parcaAdi(it.parca)}</small>}</span>
+      <span><b title={it.name}>{it.name}</b><small>{`${numIn(it.qty)} ${it.unit}${it.karsilik ? ` (${it.karsilik})` : ''}`}{!p && !telefon && sutunlar.length > SIGAN && secilenAdi(it) && <span className="tk-secilen-ad">{` · ${secilenAdi(it)}`}</span>}{p && <> · <button type="button" className="tk-bag" aria-label={`${p.no} talebini aç`} onClick={() => { eylemCalistir('open', { id: p.id }); }}>{p.no}</button></>}</small>{it.parca && <small title={parcaMetni(it) ?? undefined}>{parcaAdi(it.parca)}</small>}{birlesik && !p && sonAlis(it)}</span>
     </span>
   );
   const teki = (it: RequestItem) => (
@@ -197,8 +198,8 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const gideni = (p: PurchaseRequest) => gidenler.find((d) => d.p.id === p.id)!;
   const tabloSutunlari: Sutun<Satir>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (s) => (s.tur === 'kalem' ? kalemAdi(s.it) : s.tur === 'giden' ? kalemAdi(s.it, s.p) : s.tur === 'gidenler' ? <b>{`Ayrı giden kalemler (${String(gidenler.reduce((t, d) => t + d.p.items.length, 0))})`}</b>
-      : s.tur === 'firma' ? <b>Kalem</b> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
-    ...(fiyatGorur ? [{ anahtar: 'son', baslik: 'Son alış', hucre: (s: Satir) => (s.tur === 'kalem' ? sonAlis(s.it) : s.tur === 'firma' ? <b>Son alış</b> : BOS) }] : []),
+      : s.tur === 'firma' ? <span className="tk-kalem-baslik"><b>Kalem</b>{birlesik && <b>Son alış</b>}</span> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
+    ...(fiyatGorur && !birlesik ? [{ anahtar: 'son', baslik: 'Son alış', hucre: (s: Satir) => (s.tur === 'kalem' ? sonAlis(s.it) : s.tur === 'firma' ? <b>Son alış</b> : BOS) }] : []),
     ...sutunlar.map((t): Sutun<Satir> => ({
       anahtar: `t-${t.anahtar}`, baslik: t.ad,
       hucre: (s) => (s.tur === 'kalem' ? hucre(s.it, t) : s.tur === 'giden' ? gidenHucre(s.it, gideni(s.p), t) : s.tur === 'gidenler' ? BOS : s.tur === 'firma' ? firmaKutusu(t) : secilen(satiri(t))),
@@ -262,7 +263,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const gerekcesi = gerekce !== '' && <p className="tk-not tk-gerekce" data-kisa={uzunGerekce && !gerekceAcik ? '' : undefined}><span><b>{gerekceyiAyir(gerekce).onaylayanlar.length === 0 ? 'Satın almanın gerekçesi:' : 'Gerekçe:'}</b> {gerekce}</span>
     {uzunGerekce && <button type="button" className="tk-bag" aria-expanded={gerekceAcik} onClick={() => { gerekceAcikYaz(!gerekceAcik); }}>{gerekceAcik ? 'Kısalt' : 'Tamamını oku'}</button>}</p>;
   return (
-    <div className="tk" ref={kok} tabIndex={-1} data-rol={rol} data-gorunum={gorunum} data-oneriyor={kipte ? '' : undefined}>
+    <div className="tk" ref={kok} tabIndex={-1} data-rol={rol} data-gorunum={gorunum} data-birlesik={birlesik ? '' : undefined} data-oneriyor={kipte ? '' : undefined}>
       {karsiOneri && <div className="tk-donus"><Bant ton="uyari" baslik={!karsi.length ? `${karsiOneri.ad} gerekçesiyle geri gönderdi` : alinacak.length ? `${karsiOneri.ad} ${String(karsi.length)} kalemde başka teklif seçti` : `${karsiOneri.ad} önerisi seçildi`}
         eylem={<>{alinacak.length > 0 && <Dugme tur="birincil" simge="check" onClick={() => { topluSec(r, karsiOneri.atama); }}>Seçimlerini al</Dugme>}<Dugme onClick={() => { kok.current?.focus({ preventScroll: true }); onaylayaninOnerisiniGizle(karsiOneri.id); }}>Kapat</Dugme></>}>
         <UzunSoz metin={karsiOneri.gerekce} />{' '}{[alinacak.length ? `Sizin seçiminiz değişmedi; tek tek almak için “${karsiOneri.ad} seçti” yazan teklifin dairesine basın.` : '', karsiOneri.dusen.length ? `İşaretlenemeyen öneri: ${karsiOneri.dusen.join('; ')}.` : ''].filter(Boolean).join(' ')}</Bant></div>}

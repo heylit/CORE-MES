@@ -100,7 +100,9 @@ export function kademeSec(taban: number, basamaklar: readonly PriceTier[] | unde
   for (const t of basamaklar ?? []) if (isNum(t.min) && isNum(t.price) && miktar >= t.min && (tier === undefined || t.min > tier)) { unit = t.price; tier = t.min; }
   return tier === undefined ? { unit } : { unit, tier };
 }
-const kalemIskontosu = (q: Quote | undefined, kalemId: string): number => 1 - clamp((q?.lineTerms?.[kalemId]?.disc ?? 0) / 100, 0, 1);
+/** Kalemin kendi iskontosu yüzde; yoksa 0. */
+export const satirIskontosu = (q: Pick<Quote, 'lineTerms'> | undefined, kalemId: string): number => q?.lineTerms?.[kalemId]?.disc ?? 0;
+const kalemIskontosu = (q: Quote | undefined, kalemId: string): number => 1 - clamp(satirIskontosu(q, kalemId) / 100, 0, 1);
 /** Sipariş penceresindeki payın hesabı: birim fiyat payın miktarının kademesinden, miktar teklifin en az miktarından az olmaz (sipariş
  *  kaydıyla aynı). Kademesi ve en az miktarı olmayan payda girilen fiyat ve miktarın kendisidir. net: kalemin kendi iskontosu düşülmüş birim. */
 export function payHesabi(q: Quote | undefined, kalemId: string, miktar: number | null, fiyat: number | null): { birim: number; net: number; miktar: number; kademe?: number } | null {
@@ -169,6 +171,8 @@ export function quoteCalc(req: PurchaseRequest, q: Quote, set: Settings = settin
 
 /** Tek teklif ve toplu giriş aynı iletiyi gösterir: döviz teklifi kursuz kaydedilmez (SA3 a). */
 export const KUR_ILETISI = "Teklif günündeki kuru girin.";
+/** Finansın o günkü kuru ekranda bilinmiyorken boş kutunun ne olacağı. */
+export const KUR_IPUCU = "Boşsa o günün kuru finanstan alınır; finansta yoksa yazmanız istenir.";
 /** Finansın güncel kuru yalnız kur gününün teklifine önerilir; başka günün teklifinde kur boşsa sunucu o günün kurunu finanstan alır
  *  ya da kuru ister (SA3 a: o günün kuru saklanır). */
 export function otomatikKur(c: Currency, tarih: string, set: Settings): number | null {

@@ -61,9 +61,11 @@ test('yetersiz veride puan ve sınıf null taşınır, sıfır uydurulmaz', () =
       gruplar: { kalite: null, teslim: null, elle: null }, hesapSurumu: 2,
       puan: null, sinif: null, yetersizVeri: true,
     },
+    hataliParca: null,
     yillikKarneler: [],
     hizmetPuanlari: [],
   });
   assert.equal(cevap.karne.puan, null);
+  assert.equal(cevap.hataliParca, null, '5579: adetle gelen kontrollü lot yoksa oran null');
   assert.equal(karneCevabi.shape.karne.shape.puan.safeParse(101).success, false);
 });
