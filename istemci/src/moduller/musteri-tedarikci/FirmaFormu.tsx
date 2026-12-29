@@ -9,6 +9,7 @@ import {
   type VarOlanSecimi,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { kisaFirmaAdi } from '../../ortak/veri/firma-adi.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
 import type { AyrilanAdres } from './adres-ayir.ts';
@@ -253,7 +254,7 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
     <div ref={kok} className="tc-mt-firma-form">
       <OzetliForm
         gonder={() => { kaydet(false); }} vazgec={vazgec} suruyor={form.gonderiliyor} hataNo={form.hataNo}
-        ozet={{ baslik: firma === null ? 'Yeni firma' : firma.kod ?? 'Firma', sonuc: d.ad.trim() === '' ? 'Adsız firma' : d.ad, satirlar }}
+        ozet={{ baslik: firma === null ? 'Yeni firma' : firma.kod ?? 'Firma', sonuc: d.ad.trim() === '' ? 'Adsız firma' : kisaFirmaAdi(d.ad), satirlar }}
         ekDugme={artArda && firma === null && !telefon ? <Dugme simge="plus" disabled={form.gonderiliyor} onClick={() => { kaydet(true); }}>Kaydet, yenisini aç</Dugme> : undefined}
       >
         <KayitHatasi ileti={form.genelHata === null ? null : form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata} />
@@ -319,7 +320,7 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
         </FormBolmesi>
         <FormBolmesi baslik="Ticari bilgiler" dolu={ticari !== ''} ozet={ticari || `vergi dairesi, vade, para birimi (${d.paraBirimi})`} {...bolme('ticari', 'vergiDairesi', 'paraBirimi', 'vadeGunu', 'ulkeKodu', 'musteriSinifi')}>
           <div className="tc-ozf-alanlar">
-            <div><Girdi etiket="Vergi dairesi" autoComplete="off" {...form.alan('vergiDairesi')} /></div>
+            <div data-tam={d.musteri ? undefined : ''}><Girdi etiket="Vergi dairesi" autoComplete="off" {...form.alan('vergiDairesi')} /></div>
             {d.musteri && (
               <div>
                 <Secim etiket="Müşteri sınıfı" ipucu="Plan sırasını etkilemez; plana yalnız üretim emrinin önceliği girer." secenekler={SINIF_SECENEKLERI} bosSecenek="Sınıfsız"
