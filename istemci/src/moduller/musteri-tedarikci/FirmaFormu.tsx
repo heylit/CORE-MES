@@ -1,23 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   BenzerFirma, Firma, FirmaCevabi, FirmaEkleGovdesi, FirmaGuncelleGovdesi, FirmaListesiCevabi, FirmaSatiri, LogoCariAramaCevabi, LogoCariSatiri, LogodanFirmaAlGovdesi, MusteriSinifi,
   SiniflandirmaCevabi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import {
-  AcilirBolum, Dugme, FormHucre, FormIzgara, Girdi, IsaretKutusu, Pencere, Rozet, Secim, useBenzerFirmaOnayi, useBildirim, useTelefon, type BenzerFirmaSonucu, type VarOlanSecimi,
+  Dugme, FormBolmesi, FormKarti, Girdi, IsaretKutusu, KayitHatasi, OzetliForm, Pencere, Rozet, Secim, useBenzerFirmaOnayi, useBildirim, useTelefon, type BenzerFirmaSonucu, type FormOzetSatiri,
+  type VarOlanSecimi,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
+import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
+import type { AyrilanAdres } from './adres-ayir.ts';
+import { useAdresYapistir } from './adres-yapistir.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { KonumGirisi } from './KonumGirisi.tsx';
 import { iliskiDegistir, iliskidenTur, iliskisi, type EksikAlan, type Iliski } from './firma-suzgeci.ts';
 import { SINIF_ETIKETI, SINIF_SECENEKLERI, adSade, sinifMi } from './gorunum.ts';
 import { koordinatiDenetle } from './koordinat.ts';
 import { SiniflandirmaAlanlari, siniflandirmaDegisti, siniflandirmaGovdesi, siniflandirmaSecimi, type SiniflandirmaSecimi } from './Siniflandirma.tsx';
-import { useSiniflandirmaSecenekleri } from './siniflandirma.ts';
+import { FAALIYET_ADLARI, useSiniflandirmaSecenekleri } from './siniflandirma.ts';
 import { ESKI_SURUM_ILETISI, cevabiYaz, eskiyseYenile, useKorumaliEkleme } from './yazma.ts';
 
 interface Degerler extends Iliski, SiniflandirmaSecimi {
@@ -118,8 +120,8 @@ interface Ozellikler {
   // Aynı adlı firma sorulduğunda var olanı kullanma yolu; verilmezse yalnız gösterilir.
   varOlan?: VarOlan | undefined;
   artArda?: boolean;
-  // Pencerenin alt şeridi: düğmeler oraya çizilir ki uzun formda hep görünsünler.
-  altYeri: HTMLElement | null;
+  // Form düğmeyle dolduruldu: pencere kapanırken sorsun.
+  dolduruldu?: () => void;
 }
 
 const oneriDegerleri = (o: LogoCariSatiri['oneri']): Partial<Degerler> => ({
@@ -128,14 +130,14 @@ const oneriDegerleri = (o: LogoCariSatiri['oneri']): Partial<Degerler> => ({
 });
 const SINIF_ALANLARI = ['faaliyetTurleri', 'kategoriler', 'sektorler'] as const;
 
-// Yeni firma ve düzenleme aynı formdur: üstte her gün gereken alanlar, kalanı kapalı bölümlerde. Kart düzenlemeyi kendi penceresinde açar.
-export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd = '', odak = [], vazgec, kaydedildi, logodan, varOlan, artArda = false, altYeri }: Ozellikler) {
+// Yeni firma ve düzenleme aynı formdur: üstte her gün gereken alanlar, kalanı kapalı bölümlerde. Kart düzenlemeyi kendi penceresinde açar; pencere `formlu`dur.
+export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd = '', odak = [], vazgec, kaydedildi, logodan, varOlan, artArda = false, dolduruldu }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const telefon = useTelefon();
   const ekle = useKorumaliEkleme();
   const benzer = useBenzerFirmaOnayi(varOlan);
-  const kok = useRef<HTMLFormElement>(null);
+  const kok = useRef<HTMLDivElement>(null);
   const yeniden = useRef(false);
   // Form açıldığındaki sürüm: sonradan yenilenen kart, başkasının değişikliğini görmeden ezmesin.
   // Kart ile sınıflandırma iki istekten gelir; arada kaydedildiyse eski olanın sürümü gider ve sunucu çakışmayı görür.
@@ -203,12 +205,8 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
   });
   const kaydet = (tekrar: boolean) => { yeniden.current = tekrar; form.gonder(); };
 
-  // Hatalı alan kapalı bölümdeyse bölüm önce açılır; odak (useHataOdagi) ancak görünen alana gider.
-  useLayoutEffect(() => {
-    if (form.hataNo === 0) return;
-    for (const a of kok.current?.querySelectorAll('[aria-invalid="true"]') ?? []) a.closest('details')?.setAttribute('open', '');
-  }, [form.hataNo]);
-  useHataOdagi(form.hataNo, kok);
+  const [acik, acikYaz] = useState<Readonly<Record<string, boolean>>>({ is: odak.includes('faaliyetTurleri'), adres: odak.includes('adres'), kod: logodan !== undefined });
+  const bolme = (ad: string, ...alanlar: string[]) => ({ acik: acik[ad] === true || alanlar.some((a) => form.hata(a) !== undefined), acikYaz: (x: boolean) => { acikYaz((o) => ({ ...o, [ad]: x })); } });
   // Form karttaki Düzenle'yle, Tamamla'yla ya da "yenisini aç" ile gelince imleç doğrudan yazılacak alandadır.
   useEffect(() => { (kok.current?.querySelector<HTMLElement>(`[name="${odak[0] ?? 'ad'}"]`) ?? kok.current?.querySelector<HTMLElement>('[name="ad"]'))?.focus(); }, []);
 
@@ -225,33 +223,55 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
     sonOneri.current = oneri;
     form.degistir({ ...alinan, ...(iliskidenTur(d) === null ? {} : { musteri: d.musteri, tedarikci: d.tedarikci, fason: d.fason }) });
     logoCariYaz(c);
+    dolduruldu?.();
   };
+  const yapistir = useAdresYapistir(d, form.degistir);
+  const adresAlani = (alan: keyof AyrilanAdres) => ({ ...form.alan(alan), onChange: (o: { target: { value: string } }) => { yapistir.elleYazildi(alan, o.target.value); form.degistir({ [alan]: o.target.value }); } });
   const oneriVar = firma === null && (kayitli.benzer.length > 0 || logoCari !== null || logoOnerisi.cariler.length > 0 || logoOnerisi.ileti !== null);
   const iliskiHatasi = form.hata('musteri');
   const sinifKaybi = firma?.musteriSinifi != null && !d.musteri && d.tedarikci ? firma.musteriSinifi : null;
 
+  const yer = [d.ilce.trim(), d.il.trim()].filter((x) => x !== '').join(' / ');
+  const iliskiler = [d.musteri && 'Müşteri', d.tedarikci && 'Tedarikçi', d.fason && 'Fason'].filter((x) => x !== false).join(', ');
+  const kategoriSayisi = Object.keys(d.kategoriler).length;
+  const isler = [
+    ...d.faaliyetTurleri.map((t) => FAALIYET_ADLARI[t]), kategoriSayisi > 0 && `${String(kategoriSayisi)} kategori`, d.sektorler.length > 0 && `${String(d.sektorler.length)} sektör`,
+  ].filter((x) => x !== false).join(', ');
+  const adresMetni = [d.adres, d.ilce, d.postaKodu, d.enlem.trim() === '' ? '' : 'konum var'].map((x) => x.trim()).filter((x) => x !== '').join(', ');
+  const ticari = [d.vergiDairesi.trim(), d.vadeGunu.trim() === '' ? '' : `${d.vadeGunu.trim()} gün vade`, d.musteri && d.musteriSinifi !== '' ? SINIF_ETIKETI[d.musteriSinifi] : ''].filter((x) => x !== '').join(', ');
+  const kodlar = [d.kod.trim(), d.kisaltma.trim()].filter((x) => x !== '').join(', ');
+  const satirlar: FormOzetSatiri[] = [
+    { ad: 'Firma adı', deger: d.ad.trim() === '' ? null : 'yazıldı', zorunlu: true, git: 'ad' },
+    { ad: 'İlişki', deger: iliskiler === '' ? null : iliskiler, zorunlu: true, git: 'iliski' },
+    { ad: 'Vergi no', deger: bosYap(d.vergiNo), git: 'vergiNo' },
+    { ad: 'Telefon', deger: bosYap(d.telefon), git: 'telefon' },
+    { ad: 'İlçe / il', deger: yer === '' ? null : yer, git: 'il' },
+    { ad: d.tedarikci ? 'Ne yapar' : 'Sektör', deger: isler === '' ? null : isler, git: 'is' },
+  ];
+
   return (
-    <>
-      <form ref={kok} className="tc-mt-form" noValidate onSubmit={(o) => { o.preventDefault(); kaydet(false); }}>
-        {form.genelHata !== null && <p className="tc-mt-hata" role="alert">{form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata}</p>}
-        <FormIzgara>
-          <FormHucre genislik="yarim">
-            <Girdi etiket="Firma adı" required autoComplete="off" {...form.alan('ad')}
-              ipucu={kayitli.ayniAd.length > 0 ? `Bu adla kayıtlı firma var: ${kayitli.ayniAd.map((f) => f.kod ?? f.ad).join(', ')}` : firma === null ? 'Yazdıkça kayıtlı firmalar ve Logo carileri aranır.' : undefined} />
-          </FormHucre>
-          <FormHucre genislik="yarim">
-            <fieldset className="tc-mt-iliski">
+    <div ref={kok} className="tc-mt-firma-form">
+      <OzetliForm
+        gonder={() => { kaydet(false); }} vazgec={vazgec} suruyor={form.gonderiliyor} hataNo={form.hataNo}
+        ozet={{ baslik: firma === null ? 'Yeni firma' : firma.kod ?? 'Firma', sonuc: d.ad.trim() === '' ? 'Adsız firma' : d.ad, satirlar }}
+        ekDugme={artArda && firma === null && !telefon ? <Dugme simge="plus" disabled={form.gonderiliyor} onClick={() => { kaydet(true); }}>Kaydet, yenisini aç</Dugme> : undefined}
+      >
+        <KayitHatasi ileti={form.genelHata === null ? null : form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata} />
+        <FormKarti simge="building" baslik="Firma bilgileri">
+          <div className="tc-ozf-alanlar">
+            <div data-git="ad">
+              <Girdi etiket="Firma adı" required autoComplete="off" placeholder={firma === null ? "Kayıtlılarda ve Logo'da da aranır" : undefined} {...form.alan('ad')} ipucu={kayitli.ayniAd.length > 0 ? `Bu adla kayıtlı firma var: ${kayitli.ayniAd.map((f) => f.kod ?? f.ad).join(', ')}` : undefined} />
+            </div>
+            <fieldset className="tc-mt-iliski" data-git="iliski">
               <legend>Bizimle ilişkisi<span className="tc-alan-zorunlu" aria-hidden="true"> *</span></legend>
-              <IsaretKutusu etiket="Müşteri" name="musteri" aria-invalid={iliskiHatasi !== undefined || undefined} checked={d.musteri} onChange={iliskiYaz('musteri')} />
+              <IsaretKutusu etiket="Müşteri" name="musteri" data-durak={iliskiler === '' ? 'bos' : undefined} aria-invalid={iliskiHatasi !== undefined || undefined} checked={d.musteri} onChange={iliskiYaz('musteri')} />
               <IsaretKutusu etiket="Tedarikçi" checked={d.tedarikci} onChange={iliskiYaz('tedarikci')} />
               <IsaretKutusu etiket="Fason" checked={d.fason} onChange={iliskiYaz('fason')} />
               {iliskiHatasi !== undefined && <p role="alert" className="tc-mt-hata">{iliskiHatasi}</p>}
               {sinifKaybi !== null && <p role="status" className="tc-mt-iliski-not">Müşteri işareti kalktı: kaydedince müşteri sınıfı ({SINIF_ETIKETI[sinifKaybi]}) silinir.</p>}
             </fieldset>
-          </FormHucre>
-          {oneriVar && (
-            <FormHucre genislik="tam">
-              <div className="tc-mt-oneri" role="group" aria-label="Kayıtlı firma ve Logo önerileri">
+            {oneriVar && (
+              <div data-tam="" className="tc-mt-oneri" role="group" aria-label="Kayıtlı firma ve Logo önerileri">
                 {kayitli.benzer.map((f) => (
                   <div key={f.id}>
                     <span><Rozet ton="uyari">Kayıtlı</Rozet> <strong>{f.ad}</strong> <span className="tc-mt-yok">{[f.kod, f.il, f.aktif ? null : 'pasif'].filter(Boolean).join(', ')}</span></span>
@@ -274,66 +294,58 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
                 )}
                 {logoOnerisi.ileti !== null && <p className="tc-mt-yok" role="status">{logoOnerisi.ileti}</p>}
               </div>
-            </FormHucre>
-          )}
-          <FormHucre genislik="kisa"><Girdi etiket="Vergi no" autoComplete="off" {...form.alan('vergiNo')} /></FormHucre>
-          <FormHucre genislik="kisa"><Girdi etiket="Telefon" type="tel" autoComplete="off" {...form.alan('telefon')} /></FormHucre>
-          <FormHucre genislik="kisa"><Girdi etiket="E-posta" type="email" autoComplete="off" {...form.alan('ePosta')} /></FormHucre>
-          <FormHucre genislik="kisa"><Girdi etiket="İl" autoComplete="off" {...form.alan('il')} /></FormHucre>
-        </FormIzgara>
-        <div className="tc-mt-bolumler">
-          <AcilirBolum baslik={d.tedarikci ? 'Ne yapar, ne satar' : 'Sektör'} simge="tool" ilkAcik={odak.includes('faaliyetTurleri')}>
+            )}
+            <div data-yarim="" data-git="vergiNo"><Girdi etiket="Vergi no" autoComplete="off" {...form.alan('vergiNo')} /></div>
+            <div data-yarim="" data-git="telefon"><Girdi etiket="Telefon" type="tel" autoComplete="off" {...form.alan('telefon')} /></div>
+            <div><Girdi etiket="E-posta" type="email" autoComplete="off" {...form.alan('ePosta')} /></div>
+            <div data-git="il"><Girdi etiket="İl" autoComplete="off" {...adresAlani('il')} /></div>
+          </div>
+        </FormKarti>
+        <FormBolmesi baslik={d.tedarikci ? 'Ne yapar, ne satar' : 'Sektör'} dolu={isler !== ''} ozet={isler || (d.tedarikci ? 'faaliyet türü, sektör, kategori' : 'müşterinin sektörü')} {...bolme('is', ...SINIF_ALANLARI)}>
+          <div data-git="is">
             {firma !== null && sinif === null
               ? <p className="tc-mt-yok">Kayıtlı sınıflandırma okunamadı; bu kayıtta değişmez.</p>
               : <SiniflandirmaAlanlari secim={d} yaz={(y) => { form.degistir(y); }} mevcut={sinif} tedarikci={d.tedarikci} hata={(a) => form.hata(SINIF_ALANLARI.find((x) => x === a) ?? a)} />}
-          </AcilirBolum>
-          <AcilirBolum baslik="Adres ve konum" simge="pin" ilkAcik={odak.includes('adres')}>
-            <FormIzgara>
-              <FormHucre genislik="tam"><Girdi etiket="Adres" autoComplete="off" {...form.alan('adres')} /></FormHucre>
-              <FormHucre genislik="yarim"><Girdi etiket="İlçe" autoComplete="off" {...form.alan('ilce')} /></FormHucre>
-              <FormHucre genislik="yarim"><Girdi etiket="Posta kodu" autoComplete="off" {...form.alan('postaKodu')} /></FormHucre>
-              <FormHucre genislik="tam">
-                <KonumGirisi enlem={d.enlem} boylam={d.boylam} degistir={form.degistir} enlemHata={form.hata('enlem')} boylamHata={form.hata('boylam')} />
-              </FormHucre>
-            </FormIzgara>
-          </AcilirBolum>
-          <AcilirBolum baslik="Ticari bilgiler" simge="file">
-            <FormIzgara>
-              <FormHucre genislik="kisa"><Girdi etiket="Vergi dairesi" autoComplete="off" {...form.alan('vergiDairesi')} /></FormHucre>
-              <FormHucre genislik="kisa"><Girdi etiket="Para birimi" maxLength={3} autoComplete="off" {...form.alan('paraBirimi')} /></FormHucre>
-              <FormHucre genislik="kisa"><Girdi etiket="Vade günü" inputMode="numeric" autoComplete="off" {...form.alan('vadeGunu')} /></FormHucre>
-              <FormHucre genislik="kisa"><Girdi etiket="Ülke kodu" maxLength={2} autoComplete="off" {...form.alan('ulkeKodu')} /></FormHucre>
-              {d.musteri && (
-                <FormHucre genislik="yarim">
-                  <Secim etiket="Müşteri sınıfı" ipucu="Plan sırasını etkilemez; plana yalnız üretim emrinin önceliği girer." secenekler={SINIF_SECENEKLERI} bosSecenek="Sınıfsız"
-                    value={d.musteriSinifi} onChange={(o) => { const s = o.target.value; form.degistir({ musteriSinifi: sinifMi(s) ? s : '' }); }} />
-                </FormHucre>
-              )}
-            </FormIzgara>
-          </AcilirBolum>
-          <AcilirBolum baslik="Kod ve kısaltma" simge="edit" ilkAcik={logodan !== undefined}>
-            <FormIzgara>
-              <FormHucre genislik="yarim">
-                <Girdi etiket="Kod" autoComplete="off" readOnly={logoCari !== null}
-                  ipucu={logoCari !== null ? 'Logo cari kodu; değiştirilemez.' : firma === null ? 'Boş bırakılırsa kayıtta otomatik verilir.' : undefined} {...form.alan('kod')} />
-              </FormHucre>
-              <FormHucre genislik="yarim">
-                <Girdi etiket="Kısaltma" autoComplete="off" maxLength={5} ipucu={kisaltmaIpucu(firma?.kisaltma ?? null, firma === null, d.kisaltma)} {...form.alan('kisaltma')}
-                  onChange={(o) => { form.degistir({ kisaltma: o.target.value.toLocaleUpperCase('tr').replaceAll('İ', 'I') }); }} />
-              </FormHucre>
-            </FormIzgara>
-          </AcilirBolum>
-        </div>
-        <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
-      </form>
-      {altYeri !== null && createPortal(
-        <>
-          <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>
-          {artArda && firma === null && !telefon && <Dugme simge="plus" disabled={form.gonderiliyor} onClick={() => { kaydet(true); }}>Kaydet, yenisini aç</Dugme>}
-          <Dugme tur="birincil" simge="check" yukleniyor={form.gonderiliyor} onClick={() => { kaydet(false); }}>Kaydet</Dugme>
-        </>, altYeri)}
+          </div>
+        </FormBolmesi>
+        <FormBolmesi baslik="Adres ve konum" dolu={adresMetni !== ''} ozet={adresMetni || (firma === null ? 'adresi tek parça yapıştırın' : 'adres, ilçe, posta kodu, konum')} {...bolme('adres', 'adres', 'ilce', 'postaKodu', 'enlem', 'boylam')}>
+          {firma === null && yapistir.kutu()}
+          <div className="tc-ozf-alanlar">
+            <div data-tam=""><Girdi etiket="Adres" autoComplete="off" {...adresAlani('adres')} /></div>
+            <div data-yarim=""><Girdi etiket="İlçe" autoComplete="off" {...adresAlani('ilce')} /></div>
+            <div data-yarim=""><Girdi etiket="Posta kodu" autoComplete="off" {...adresAlani('postaKodu')} /></div>
+          </div>
+          <KonumGirisi enlem={d.enlem} boylam={d.boylam} degistir={form.degistir} enlemHata={form.hata('enlem')} boylamHata={form.hata('boylam')} />
+        </FormBolmesi>
+        <FormBolmesi baslik="Ticari bilgiler" dolu={ticari !== ''} ozet={ticari || `vergi dairesi, vade, para birimi (${d.paraBirimi})`} {...bolme('ticari', 'vergiDairesi', 'paraBirimi', 'vadeGunu', 'ulkeKodu', 'musteriSinifi')}>
+          <div className="tc-ozf-alanlar">
+            <div><Girdi etiket="Vergi dairesi" autoComplete="off" {...form.alan('vergiDairesi')} /></div>
+            {d.musteri && (
+              <div>
+                <Secim etiket="Müşteri sınıfı" ipucu="Plan sırasını etkilemez; plana yalnız üretim emrinin önceliği girer." secenekler={SINIF_SECENEKLERI} bosSecenek="Sınıfsız"
+                  value={d.musteriSinifi} onChange={(o) => { const s = o.target.value; form.degistir({ musteriSinifi: sinifMi(s) ? s : '' }); }} />
+              </div>
+            )}
+            <div data-ucte=""><Girdi etiket="Vade günü" inputMode="numeric" autoComplete="off" {...form.alan('vadeGunu')} /></div>
+            <div data-ucte=""><Girdi etiket="Para birimi" maxLength={3} autoComplete="off" {...form.alan('paraBirimi')} /></div>
+            <div data-ucte=""><Girdi etiket="Ülke kodu" maxLength={2} autoComplete="off" {...form.alan('ulkeKodu')} /></div>
+          </div>
+        </FormBolmesi>
+        <FormBolmesi baslik="Kod ve kısaltma" dolu={kodlar !== ''} ozet={kodlar || 'boş bırakılırsa kendiliğinden verilir'} {...bolme('kod', 'kod', 'kisaltma')}>
+          <div className="tc-ozf-alanlar">
+            <div>
+              <Girdi etiket="Kod" autoComplete="off" readOnly={logoCari !== null}
+                ipucu={logoCari !== null ? 'Logo cari kodu; değiştirilemez.' : firma === null ? 'Boş bırakılırsa kayıtta otomatik verilir.' : undefined} {...form.alan('kod')} />
+            </div>
+            <div>
+              <Girdi etiket="Kısaltma" autoComplete="off" maxLength={5} ipucu={kisaltmaIpucu(firma?.kisaltma ?? null, firma === null, d.kisaltma)} {...form.alan('kisaltma')}
+                onChange={(o) => { form.degistir({ kisaltma: o.target.value.toLocaleUpperCase('tr').replaceAll('İ', 'I') }); }} />
+            </div>
+          </div>
+        </FormBolmesi>
+      </OzetliForm>
       {benzer.pencere}
-    </>
+    </div>
   );
 }
 
@@ -341,13 +353,13 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
 export function FirmaFormu({ kapat, baslik = 'Yeni firma', varsayilan = YOK, ilkAd = '', kaydedildi, ...geri }: Pick<Ozellikler, 'varsayilan' | 'ilkAd' | 'logodan' | 'varOlan' | 'artArda'> & {
   kapat: () => void; baslik?: string; kaydedildi: (firma: Firma) => void;
 }) {
-  const [altYeri, altYeriYaz] = useState<HTMLElement | null>(null);
   // "Kaydet, yenisini aç" formu baştan kurar: alanlar boşalır, istek kimliği yenilenir, ilişki seçimi kalır.
   const [tur, turYaz] = useState({ no: 0, iliski: varsayilan });
+  const [doldu, dolduYaz] = useState(false);
   return (
-    <Pencere acik tur="yan" kapat={kapat} baslik={baslik} alt={<span ref={altYeriYaz} className="tc-mt-alt" />}>
-      <FirmaFormGovdesi key={tur.no} {...geri} {...(tur.no > 0 ? { logodan: undefined } : {})} firma={null} varsayilan={tur.iliski} ilkAd={tur.no === 0 ? ilkAd : ''} vazgec={kapat} altYeri={altYeri}
-        kaydedildi={(f, yeniden) => { if (yeniden) turYaz((t) => ({ no: t.no + 1, iliski: iliskisi(f) })); else kaydedildi(f); }} />
+    <Pencere acik tur="yan" formlu simge="building" kapat={kapat} baslik={baslik} degisti={doldu}>
+      <FirmaFormGovdesi key={tur.no} {...geri} {...(tur.no > 0 ? { logodan: undefined } : {})} firma={null} varsayilan={tur.iliski} ilkAd={tur.no === 0 ? ilkAd : ''} vazgec={kapat} dolduruldu={() => { dolduYaz(true); }}
+        kaydedildi={(f, yeniden) => { if (yeniden) { dolduYaz(false); turYaz((t) => ({ no: t.no + 1, iliski: iliskisi(f) })); } else kaydedildi(f); }} />
     </Pencere>
   );
 }

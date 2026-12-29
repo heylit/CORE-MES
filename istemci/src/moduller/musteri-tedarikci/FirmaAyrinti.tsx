@@ -77,7 +77,6 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
   const [acik, acikYaz] = useState<Acik | null>(null);
   const [bolum, bolumYaz] = useState<string>('kart');
   const [form, formYaz] = useState<readonly EksikAlan[] | null>(null);
-  const [altYeri, altYeriYaz] = useState<HTMLElement | null>(null);
   const govde = useRef<HTMLDivElement>(null);
   // Okla ya da genel aramayla öteki firmaya geçince pencere aynı kalır; açık form ve soru yeni firmaya taşınmaz (5295).
   const [oncekiId, oncekiIdYaz] = useState(id);
@@ -206,8 +205,10 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
         tur="yan"
         kapat={kapat}
         yaziSorusu={formAcik}
+        formlu={formAcik}
+        simge={formAcik ? 'building' : undefined}
         baslik={firma === undefined ? 'Firma' : formAcik ? `Düzenle: ${firma.ad}` : firma.ad}
-        alt={formAcik ? <span ref={altYeriYaz} className="tc-mt-alt" /> : (
+        alt={formAcik ? undefined : (
           <>
             {sira && (
               <span className="tc-mt-gez">
@@ -221,14 +222,14 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
           </>
         )}
       >
-        <div ref={govde} className="tc-mt-kart">
+        <div ref={govde} className="tc-mt-kart" data-form={formAcik ? '' : undefined}>
           {ayrinti.isPending && <DurumKutusu durum="yukleniyor" />}
           {ayrinti.isError && (
             <DurumKutusu durum="hata" mesaj={hataIletisi(ayrinti.error, 'Firma alınamadı')} yenile={() => { void ayrinti.refetch(); }} />
           )}
           {firma && formAcik && (
             <DuzenlemeFormu key={firma.id} firma={firma} okunuyor={ayrinti.isFetching || sinif.isFetching} sinif={sinif.isError ? null : sinif.data ?? null} odak={form}
-              altYeri={altYeri} bitti={() => { formYaz(null); }} />
+              bitti={() => { formYaz(null); }} />
           )}
           {firma && !formAcik && (
             <div className="tc-mt-kimlik">
@@ -347,11 +348,11 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
 }
 
 // Form, kart ve sınıflandırma aynı sürümle okununca bir kez kurulur; sonradan yenilenen kart yazılanı ezmez, çakışmayı sunucu söyler.
-function DuzenlemeFormu({ firma, sinif, okunuyor, odak, altYeri, bitti }: {
-  firma: Firma; sinif: SiniflandirmaCevabi | null; okunuyor: boolean; odak: readonly EksikAlan[]; altYeri: HTMLElement | null; bitti: () => void;
+function DuzenlemeFormu({ firma, sinif, okunuyor, odak, bitti }: {
+  firma: Firma; sinif: SiniflandirmaCevabi | null; okunuyor: boolean; odak: readonly EksikAlan[]; bitti: () => void;
 }) {
   const [ilk, ilkYaz] = useState<{ firma: Firma; sinif: SiniflandirmaCevabi | null } | null>(null);
   if (ilk === null && !okunuyor) ilkYaz({ firma, sinif });
   if (ilk === null) return <DurumKutusu durum="yukleniyor" />;
-  return <FirmaFormGovdesi firma={ilk.firma} sinif={ilk.sinif} odak={odak} altYeri={altYeri} vazgec={bitti} kaydedildi={bitti} />;
+  return <FirmaFormGovdesi firma={ilk.firma} sinif={ilk.sinif} odak={odak} vazgec={bitti} kaydedildi={bitti} />;
 }
