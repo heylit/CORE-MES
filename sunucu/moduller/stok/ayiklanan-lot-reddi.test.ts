@@ -151,6 +151,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
     if (urun !== undefined) assert.equal(r.urun, urun, ad);
     const kirmizili = r.uyarilar.filter((u) => /red/.test(u)).join(' ');
     if (uyari === undefined) assert.equal(kirmizili, '', ad); else assert.match(kirmizili, uyari, ad);
+    if (uyari === ACIK) assert.doesNotMatch(r.uyarilar.join(' '), /ayırt edilemedi/, `nedeni yazılan parça için ikinci uyarı yazılmaz: ${ad}`);
   };
   const HURDA = /serbest bırakmayan bir kararla kapanmış/, ACIK = /açık uygunsuzluk/, BASKA = /başka nedenle red/;
   const IKISINDE: Record<string, readonly (readonly [string, string, RegExp?])[]> = {
