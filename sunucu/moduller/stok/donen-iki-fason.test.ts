@@ -175,6 +175,24 @@ for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin par
     assert.deepEqual(await dizi(await ikinciden('rota'), 50), son ?? await dizi(await t.hazir(), 30));
   });
 
+  // 5564 ile birlikte: ikinci turda ayrılan partinin bitirdiği depoya (oradan başka depoya) gidince geri alınmaz; ilk turda aynı raftan geçmiş olmak bunu değiştirmez.
+  for (const ilkTurRafta of [false, true]) test(`ikinci turda bitip depoya giden parça orada kalır${ilkTurRafta ? '; ilk turda aynı raftan geçmiş' : ''}`, async () => {
+    const e = await is('rota'), r = await raf(), r2 = await raf(), konum = (await t.sonIstasyon(e, 30)).konum;
+    await adimlar(e, 30, [['ist', 10], ['say', 10]]);
+    if (ilkTurRafta) await (await t.yolla(e, konum, { konumId: r }, 10))();
+    await gitDon(e, 40, 10, 'rota');
+    assert.deepEqual(await t.stokta(e), { kabul: 10 });
+    await t.istasyona(e, 6, 50);
+    await t.baslat(e);
+    await t.hurda(e, 3);
+    await t.karar(await t.hatali(e.id, 4), 'kabul');
+    await (await t.yolla(e, konum, { konumId: r }, 2))();
+    await (await t.yolla(e, r, { konumId: r2 }, 1))();
+    await t.say(e, 3);
+    await t.kapat(e);
+    assert.deepEqual(await t.stokta(e), { istasyon: 5, depo_zemini: 2 });
+  });
+
   test('K14: azaltma, istasyona ilk gelişin altına iner', async () => {
     const e = await ikinciden('rota');
     assert.deepEqual(await adimlar(e, 50, [['ist', 4], ['say', 9], ['say', -8], ['say', 9]]), [{ istasyon: 4, kabul: 6 }, { istasyon: 9, kabul: 1 }, { istasyon: 4, kabul: 6 }, ist(10)]);
