@@ -8,7 +8,9 @@ const kartI = (opNo: number): string => `[data-hk$="-o${String(opNo)}"]`;
 const secildi = (opNo: number): Beklenti => ({ secici: `${kartI(opNo)}[aria-pressed="true"]`, icerir: `OP ${String(opNo)}` });
 const urunAc: Adim = { metin: 'Üstteki ürün kutusuna dokunun.', hedef: URUN, eylem: 'dokun', sonuc: [{ secici: '.tc-rr1-urunsec', icerir: 'ORN kısa kamalı mil' }] };
 const operasyon = (metin: string, deger: string, opNo: number, ad: string): Adim => ({
-  metin, hedef: { alan: 'Operasyon ekle', tam: true }, eylem: 'yaz', deger, enter: true, sonuc: [{ secici: kartI(opNo), icerir: ad }],
+  metin, hedef: { alan: 'Operasyon ekle', tam: true }, eylem: 'yaz', deger, enter: true,
+  // Kart önce hatta görünür, OP numarasını kaydedilince alır.
+  sonuc: [{ secici: '[data-hk]', icerir: ad }, { secici: kartI(opNo), icerir: ad }],
 });
 const REV = 'select.tc-rr1-revsec';
 
@@ -90,7 +92,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
         adimlar: [
           urunAc,
           { metin: 'Onay bekleyen ürünü yazıp Enter’a basın: 00011.', hedef: { alan: 'Gösterilen ürün ara' }, eylem: 'yaz', deger: '00011', enter: true, sonuc: [{ alan: 'MM-ORN-00011 rotası: gösterilen revizyon', deger: 'Rev A · onay bekliyor' }] },
-          { metin: 'Operasyonlara, sürelere ve ham maddeye bakın.', hedef: { secici: '.tc-rr1-hatli' } },
+          { metin: 'Operasyonlara, sürelere ve ham maddeye bakın.', hedef: { secici: '.tc-rr1-hat' } },
           { metin: 'Yanlışsa üç noktadan Düzeltmeye geri gönder’i seçip nedenini yazın.', hedef: { dugme: 'Rota işlemleri' } },
           { metin: 'Doğruysa Onayla’ya dokunun.', hedef: { dugme: 'Onayla', tam: true }, eylem: 'dokun', sonuc: [{ pencere: 1 }] },
           { metin: 'Onayla ve yürürlüğe al’a dokunun.', hedef: { dugme: 'Onayla ve yürürlüğe al', tam: true, pencere: true }, eylem: 'dokun', sonuc: [{ pencere: 0 }, { alan: 'MM-ORN-00011 rotası: gösterilen revizyon', deger: 'Rev A · yürürlükte' }] },

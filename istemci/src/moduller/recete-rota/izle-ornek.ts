@@ -1,3 +1,4 @@
+import type { MotorAyarlariCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { KaydetGovdesi, RevizyonAyrintisi, UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -66,6 +67,10 @@ function adimlariOku(urun: string, g: KaydetGovdesi['adimlar']): RotaAdimi[] {
   }));
 }
 
+const MOTOR: MotorAyarlariCevabi = {
+  guncel: { surumId: null, degerler: { amac: 'sirali', eksikStok: 'varsay', kural: 'atcs', ogrenme: 'kapali', acilPay: 0.05, bolmeKip: 'otomatik', bolmeMaks: 3, fasonGun: 7 }, yazan: null, zaman: null },
+  taslak: null,
+};
 const SABIT: Readonly<Record<string, unknown>> = {
   '/rota/sablonlar': { sablonlar: [] },
   '/rota/talimat-sablonlari': { sablonlar: [] },
@@ -78,6 +83,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/makine-durumlari': { durumlar: [] },
   '/vardiya-takvimi': { vardiyalar: [], matris: [], gunler: [], isMerkezleri: [], kisiVardiyalari: [], kadro: [], bugun: '2026-01-01', vardiyaGunleri: [], departmanVardiyalari: [], varsayilanVardiyaId: null },
   '/plan/motor-yerlesimi': { hesaplanma: '2026-01-01T08:00:00.000Z', ayar: { kural: 'oncelik', yon: 'ileri', tamponGun: 0 }, yerlesimler: [], yerlesmeyen: [], ekranYerlesimi: {}, uyarilar: [], emirler: [] },
+  '/plan/motor-ayarlari': MOTOR,
   '/plan/satin-alma-eki': { acikSiparisler: [], tedarikTerminleri: [], malzemeFiyatlari: null },
   '/plan/planlama-kapasitesi': { baslangic: '2026-01-01', isMerkezleri: [], istasyonlar: [], kisiler: [] },
   '/bildirimler/ortada': { satirlar: [] },

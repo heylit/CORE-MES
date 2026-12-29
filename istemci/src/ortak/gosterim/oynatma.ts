@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, bildirimiKapat, dokun, dosyaKoy, enterBas, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
+import { bas, bildirimiKapat, dokun, dosyaKoy, enterBas, goster, gozdenCikti, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, sonucYeri, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -78,6 +78,11 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
       return c?.dataset['tur'] === String(kosu) ? c.contentDocument : null;
     };
     const tuttu = (l: readonly Beklenti[]) => { const b = belgesi(); return b?.body != null && hepsiTuttuMu(b, l); };
+    // Işık boş yerde kalmasın: Enter'dan sonra kutu gözden çıktıysa eklenen kaydı gösterir.
+    const sonucaBak = (l: readonly Beklenti[]) => {
+      const b = belgesi();
+      if (b !== null && hedef.current !== null && gozdenCikti(hedef.current)) hedef.current = sonucYeri(b, l) ?? hedef.current;
+    };
     // Kısa süre kilitli duran tuş (aria-disabled) beklenir: dokunuş boşa gitmesin.
     const bul = async (h: Hedef, basilacak: boolean, yoksa?: Hedef): Promise<HTMLElement> => {
       let e: HTMLElement | undefined;
@@ -109,7 +114,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           if (!hizli) await bekle(ARA_DOKUNUS_MS);
           enterBas(e);
         }
-        await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
+        await olsun(() => { if (a.enter === true) sonucaBak(a.sonuc); return tuttu(a.sonuc); }, HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
         return;
       }
       if (a.eylem === 'sec' || a.eylem === 'dosya' || a.eylem === 'yapistir') {
@@ -201,7 +206,11 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           });
           await sozBitsin();
           await yap(adim, false);
-          await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS, () => { if (hedef.current !== null) bildirimiKapat(hedef.current); });
+          await bekle(adim.eylem === undefined ? okuma * (1 - ONCE_PAYI) : SONRA_MS, () => {
+            if (hedef.current === null) return;
+            if (adim.eylem === 'yaz' && adim.enter === true) sonucaBak(adim.sonuc);
+            bildirimiKapat(hedef.current);
+          });
           await sozBitsin();
           oranYaz(1);
         }

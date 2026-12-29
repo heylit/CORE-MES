@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, enterBas, goster, hedefiBul, panoMetni, sec, yapistir, yaz } from './surucu.ts';
+import { beklentiTuttuMu, dokun, dosyaKoy, dugmeAdi, enterBas, goster, gozdenCikti, hedefiBul, panoMetni, sec, sonucYeri, yapistir, yaz } from './surucu.ts';
 
 // jsdom öğeleri ölçmez: görünür sayılanın kutusu vardır, `hidden` olanın yoktur.
 beforeEach(() => {
@@ -194,4 +194,20 @@ it('Enter basılırken ekran kutuyu odakta sayar; asıl odak yerinde kalır', ()
   expect(gorulen).toEqual([kutu]);
   expect(document.activeElement).toBe(dugme);
   vi.useRealTimers();
+});
+
+it('Enter sonrası kutu gözden çıkarsa eklenen kaydın yeri bulunur', () => {
+  ciz('<input><button data-hk="o10">OP 10 Torna</button><button data-hk="o20">OP 20 Freze</button>');
+  const kutu = document.querySelector('input')!;
+  const yer = (top: number) => { kutu.getBoundingClientRect = () => ({ x: 0, y: top, left: 0, top, right: 100, bottom: top + 30, width: 100, height: 30 }) as DOMRect; };
+  document.elementFromPoint = () => kutu;
+  yer(200);
+  expect(gozdenCikti(kutu)).toBe(false);
+  yer(-27);
+  expect(gozdenCikti(kutu)).toBe(true);
+  yer(200);
+  document.elementFromPoint = () => document.querySelector('[data-hk]');
+  expect(gozdenCikti(kutu)).toBe(true);
+  expect(sonucYeri(document, [{ pencere: 0 }, { secici: '[data-hk]', icerir: 'Freze' }])).toBe(document.querySelector('[data-hk="o20"]'));
+  expect(sonucYeri(document, [{ secici: '[data-hk]', icerir: 'Lazer' }])).toBeNull();
 });
