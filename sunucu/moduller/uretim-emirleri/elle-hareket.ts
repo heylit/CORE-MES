@@ -8,10 +8,10 @@ import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/di
 import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_SURE_ESKIDE, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_MUAYENE, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_SURE_ESKIDE, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali, type ElleZamanlari,
 } from './elle-hareket-kurallar.ts';
-import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
+import { grupla, adimTuketimi, adimUretenleri, bizdeMuayeneMi, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, kararBeklerkenDenetle, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
@@ -90,7 +90,7 @@ export async function elleHareketYaz(
   const hepsi = await s.isEmirleriGetir(db, [id]);
   const adim = hepsi.find((a) => a.id === g.isEmriId);
   if (adim === undefined) throw bulunamadi(IS_EMRI_YOK);
-  const adimIhlali = elleAdimIhlali({ durum: adim.durum, fason: fasonMu(adim), istasyonId: adim.istasyonId });
+  const adimIhlali = elleAdimIhlali({ durum: adim.durum, fason: fasonMu(adim), istasyonId: adim.istasyonId, muayene: bizdeMuayeneMi(adim) });
   if (adimIhlali !== null) throw cakisma(adimIhlali);
   if (adim.istasyonId !== null) await servis.kapsaminda(db, kullanici.id, adim.istasyonId);
   const { zaman, ureten } = await elleGirdiDenetle(db, g);
@@ -189,8 +189,8 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
   // 4394 D3: fason ve dış kontrol adımı da listelenir (bitmemişse); satırda sayılmaz, işi gösterilir. Elle giriş komutu onlarda 409 kalır.
   const turu = (a: (typeof adimlar)[number]): 'uretim' | 'fason' | 'dis-kontrol' | null =>
-    (elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null ? 'uretim'
-      : a.durum === 'tamam' ? null : fasonMu(a) ? 'fason' : a.kontrolDisi ? 'dis-kontrol' : null);
+    (elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId, muayene: bizdeMuayeneMi(a) }) === null ? 'uretim'
+      : a.durum === 'tamam' ? null : fasonMu(a) ? 'fason' : a.kontrolDisi || bizdeMuayeneMi(a) ? 'dis-kontrol' : null);
   const gizli = await s.gizliAdimlar(db, acik.map((e) => e.id));
   const uygun = adimlar.filter((a) => turu(a) !== null && !gizli.has(a.id));
   const fasonlar = await fasonSayaclari(db, uygun.filter((a) => turu(a) === 'fason').map((a) => ({
@@ -236,7 +236,7 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
       operatorIdleri: (a.istasyonId === null ? undefined : istasyonOperatorleri.get(a.istasyonId)) ?? adimUretenleri(operatorler, null, () => true),
-      ...adetler.get(a.id)!, tur: turu(a)!, fason: fasonlar.get(a.id) ?? null, fasonFirma: fasonFirmasi(a),
+      ...adetler.get(a.id)!, tur: turu(a)!, ...(bizdeMuayeneMi(a) ? { muayene: true as const } : {}), fason: fasonlar.get(a.id) ?? null, fasonFirma: fasonFirmasi(a),
     }));
     const satir = siparisli === null || e.siparisSatiriId == null ? undefined : siparisli.get(e.siparisSatiriId);
     const siparis = satir === undefined ? null : { no: satir.siparisNo, satirNo: satir.sira, adet: satir.miktar };
@@ -258,7 +258,9 @@ async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, ki
   if (e === null) throw bulunamadi(EMIR_YOK);
   const kapanis = await s.kapanisBul(db, sayim.emirId);
   const kapanisKilitli = kapanis?.durum === 'tamam';
-  const engel = elleDuzeltmeIhlali(sayim, e, telafi) ?? (kapanisKilitli ? KAPANIS_KILITLI : null);
+  // 5526: muayenede sayılan adet karardır; düzeltmesi kararı geri almaktır.
+  const adim = sayim.isEmriId === null ? null : await s.isEmriBul(db, sayim.isEmriId);
+  const engel = elleDuzeltmeIhlali(sayim, e, telafi) ?? (adim !== null && bizdeMuayeneMi(adim) ? DUZELT_MUAYENE : null) ?? (kapanisKilitli ? KAPANIS_KILITLI : null);
   const yetki = elleDuzeltmeYetkiIhlali(sayim.kaynak, islemVarMi(kullanici, 'uretim-emirleri.sayim-duzelt'));
   const son = await sayimSonDuzeltmesi(db, sayim.id);
   const etkin = son ?? { adet: sayim.adet, hurdaNedeniId: sayim.hurdaNedeniId };

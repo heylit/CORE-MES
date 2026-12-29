@@ -53,8 +53,8 @@ export function TalimatIsareti({ k }: { k: TalimatKaynagi | null }) {
 
 const tarih = (z: string): string => new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function AdimTalimati({ urunId, opNo, revizyonId, tipId = null, fason = false }: {
-  urunId: number; opNo: number | null; revizyonId: number | null; tipId?: number | null; fason?: boolean;
+export function AdimTalimati({ urunId, opNo, revizyonId, tipId = null, fason = false, muayene = false }: {
+  urunId: number; opNo: number | null; revizyonId: number | null; tipId?: number | null; fason?: boolean; muayene?: boolean;
 }) {
   const talimat = useTalimatlar(urunId, opNo, revizyonId);
   const sablonlar = useSablonlar();
@@ -64,7 +64,8 @@ export function AdimTalimati({ urunId, opNo, revizyonId, tipId = null, fason = f
   const atolye = useYetki().var('sayfa.geometri');
   const [acik, setAcik] = useState(false);
   const [studyo, setStudyo] = useState(false);
-  const sablon = fason ? null : emreGelenSablonu(sablonlar.data?.sablonlar ?? [], tipId);
+  const terminalsiz = fason || muayene;
+  const sablon = terminalsiz ? null : emreGelenSablonu(sablonlar.data?.sablonlar ?? [], tipId);
   const ayrinti = useSablon(sablon?.id ?? null);
   if (opNo === null) {
     return (
@@ -91,12 +92,12 @@ export function AdimTalimati({ urunId, opNo, revizyonId, tipId = null, fason = f
       {talimat.isPending && <p className="tc-rr1-ipucu">Talimat okunuyor…</p>}
       {talimat.isError && <p className="tc-rr1-hata" role="alert">{hataIletisi(talimat.error, 'Talimat okunamadı.')}</p>}
       {sablondan && <SablondanTalimat sablon={sablon} adimlar={ayrinti.data?.sablon.adimlar ?? null} hata={ayrinti.isError} />}
-      {talimat.isSuccess && !son && !sablon && !fason && sablonlar.isSuccess && (
+      {talimat.isSuccess && !son && !sablon && !terminalsiz && sablonlar.isSuccess && (
         <p className="tc-rr1-warnbox" data-parca="talimat-yok">
           <Simge ad="alert" boyut="k" /><span>Talimat yok: bu parçanın talimatı da operasyon tipinin emre gelen şablonu da yok. Operatör terminalde boş Talimatlar listesi görür.</span>
         </p>
       )}
-      {talimat.isSuccess && !son && fason && <p className="tc-rr1-ipucu">Fason adım terminale gitmez; talimat gerekmez.</p>}
+      {talimat.isSuccess && !son && terminalsiz && <p className="tc-rr1-ipucu">{muayene ? 'Kaynağında muayene terminale gitmez; talimat gerekmez.' : 'Fason adım terminale gitmez; talimat gerekmez.'}</p>}
       {sablonlar.isError && !son && <p className="tc-rr1-hata" role="alert">{hataIletisi(sablonlar.error, 'Talimat şablonları okunamadı.')}</p>}
       {son && <AdimOzeti adimlar={son.adimlar} />}
       {son && <p className="tc-rr1-ipucu">{`${son.yazan.ad ?? 'Bilinmeyen kişi'} yayınladı · ${tarih(son.yazma)}`}</p>}

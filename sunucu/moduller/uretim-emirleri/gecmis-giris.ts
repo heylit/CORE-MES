@@ -12,7 +12,7 @@ import {
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
 import { gecmisGirisKarariniDenetle } from './karar-bekleyen.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
-import { EMIR_YOK, UST_KAYIT_ISLEM, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
+import { EMIR_YOK, UST_KAYIT_ISLEM, bizdeMuayeneMi, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
@@ -40,7 +40,7 @@ async function emirDurumu(db: Db, e: UstEmirSatiri): Promise<{ emir: GecmisEmir;
     emir: { durum: e.durum, arsiv: e.arsiv, ustEmirId: e.ustEmirId, acikKolVar },
     adimlar,
     durumlar: adimlar.map((a) => ({
-      opNo: a.opNo, sira: a.sira, durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId, dalli: a.onculler !== null,
+      opNo: a.opNo, sira: a.sira, durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId, dalli: a.onculler !== null, muayene: bizdeMuayeneMi(a),
     })),
   };
 }

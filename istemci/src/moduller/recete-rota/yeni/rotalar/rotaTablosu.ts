@@ -3,7 +3,7 @@ import {
 } from './bekleyen.ts';
 import {
   adimAdi, adimBirlesen, adimDali, birlesenYaz, ciktiAdaylari, ciktiEngeli, ciktiYaz, DAL_HARFLERI, dalaGecir, dalYaz, disKontroleCevir, disKontrolMu, fasonaCevir, fasonMu, hizliAdim,
-  hizliCozumle, icerideMi, istasyonYaz, kontrolOperasyonuMu, operasyonYaz, sirali, sureYaz, topluSil, yeniAdim, yenidenNumarala, type Adim, type Operasyon,
+  hizliCozumle, icerideMi, istasyonYaz, kontrolOperasyonuMu, muayeneOperasyonuMu, muayeneYeriYaz, operasyonYaz, sirali, sureYaz, topluSil, yeniAdim, yenidenNumarala, type Adim, type Operasyon,
 } from './kurallar.ts';
 import { hizliHata } from './hizliYazi.ts';
 import { dalHarfleri, kalemListesi, kalemMetni, malzemeCoz, opCoz, opMetni, sayiMetni, sayiYazisi, yerCoz, yerMetni, type Cozum, type SayiSutunu, type TabloKatalogu } from './tabloCozum.ts';
@@ -93,10 +93,12 @@ function yerYaz(a: Adim, metin: string, o: AlanOrtami): AlanSonucu {
   if ('neden' in s) return { hata: s.neden };
   const yer = s.deger;
   if (yer.tur === 'firma' || yer.tur === 'fason') return { adim: fasonaCevir(a, yer.tur === 'firma' ? yer.id : null, op, true) };
-  if (yer.tur === 'disKontrol') return disKontrolMu(a) ? { adim: a } : kontrolOperasyonuMu(op) ? { adim: disKontroleCevir(a, op, true) } : { hata: 'Dış kontrol yalnız kontrol operasyonunda seçilir' };
-  if (icerideMi(a)) return { adim: istasyonYaz(a, yer.id) };
+  if (yer.tur === 'firmada') return muayeneOperasyonuMu(op) ? { adim: muayeneYeriYaz(a, op, 'firmada') } : { hata: 'Firmada muayene yalnız kaynağında muayene operasyonunda seçilir' };
+  if (yer.tur === 'disKontrol') return disKontrolMu(a) ? { adim: a } : kontrolOperasyonuMu(op) || muayeneOperasyonuMu(op) ? { adim: disKontroleCevir(a, op, true) } : { hata: 'Dış kontrol yalnız kontrol operasyonunda seçilir' };
+  const bizde = (x: Adim): Adim => (muayeneOperasyonuMu(op) ? muayeneYeriYaz(x, op, 'bizde') : x);
+  if (icerideMi(a)) return { adim: istasyonYaz(bizde(a), yer.id) };
   if (!o.bicim.elle) return { hata: `${fasonMu(a) ? 'Adım fasonda' : 'Adım dış kontrolde'}; içeri almak için istasyonu hücreye elle yaz` };
-  return { adim: istasyonYaz(fasonMu(a) ? fasonaCevir(a, null, op, false) : disKontroleCevir(a, op, false), yer.id) };
+  return { adim: istasyonYaz(bizde(fasonMu(a) ? fasonaCevir(a, null, op, false) : disKontroleCevir(a, op, false)), yer.id) };
 }
 
 function sayiYaz(a: Adim, sutun: SayiSutunu, metin: string): AlanSonucu {
@@ -186,7 +188,8 @@ function adimSatiri(ilk: Adim, eski: SatirBekleyenleri, yazi: { hucreler: Metinl
     if (metin === undefined || sutun === 'op') continue;
     delete bekleyen[sutun];
     // Hücrede duran metin yeniden yazılınca adımın yazılmamış alanları (taşımadığı dal, hazırlık bölümü) doldurulmaz: boşuna taslak açılmaz.
-    if (metin === adimMetni(o.k, a, sutun)) continue;
+    // 5526: yeri seçilmemiş muayenede aynı istasyonu yeniden yazmak "Bizde" demektir.
+    if (metin === adimMetni(o.k, a, sutun) && !(sutun === 'yer' && metin !== '' && muayeneOperasyonuMu(o.k.op.get(a.opId)) && (a.muayene?.yer ?? null) === null)) continue;
     const s = alanYaz(a, sutun, metin.trim(), o);
     if ('adim' in s) a = s.adim;
     else if ('hata' in s) bekleyen[sutun] = { metin, neden: s.hata, hatali: true };

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Girdi, IsaretKutusu, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
-import { disKontrolMu, fasonMu, sirali, type Adim } from './kurallar.ts';
+import { disKontrolAdi, disKontrolMu, fasonMu, kucuk, sirali, type Adim } from './kurallar.ts';
 import { AdimOzetSatiri } from './AdimOzeti.tsx';
 import { OpCipi, OpSeridi, sablonSeridi, type SeritOgesi } from './OpSeridi.tsx';
 import { fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
@@ -147,7 +147,7 @@ function UrunAdimlari({ k, kod }: { k: KaynakSecimi; kod: string }) {
   const { h } = duzen;
   const isaretle = (a: Adim, ac: boolean) => { const y = new Set(k.cikan); if (ac) y.delete(a.id); else y.add(a.id); k.setCikan(y); };
   const yer = (a: Adim): string => {
-    if (disKontrolMu(a)) return 'dış kontrol';
+    if (disKontrolMu(a)) return kucuk(disKontrolAdi(a));
     if (fasonMu(a)) return `dış üretim: ${fasonAdi(duzen.durum.fasonFirms, a.fasonId)}`;
     const ist = a.stationId === null ? null : h.istasyon.get(a.stationId);
     return ist ? `${ist.code} ${ist.name}` : 'istasyon yok';

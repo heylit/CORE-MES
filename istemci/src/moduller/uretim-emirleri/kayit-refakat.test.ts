@@ -46,6 +46,13 @@ describe('kayitAsamalari', () => {
     expect([l[0]!.bit, l[1]!.suruyor, l[1]!.bit]).toEqual([z('08:00'), true, null]);
   });
 
+  it('5526: firmadaki kaynağında muayenenin sayımı yoktur, adedini kararı yazar; kararı olmayan muayenede adet boştur', () => {
+    const karar = satir(z('09:00'), 'kalite', 'Kaynağında muayene kararı', 30, { id: 'mk7', neden: '9 kabul, 1 ret' });
+    const r = [rota(30, 30, 'tamam', { yapilan: 9 })];
+    expect(kayitAsamalari([karar], r)[0]).toMatchObject({ kod: 'OP30', saglam: 9 });
+    expect(kayitAsamalari([{ ...karar, id: 'mr30-1', islem: 'Muayene randevusu' }], r)[0]!.saglam).toBeNull();
+  });
+
   it('dallı rotada OP numarası aynı olan iki operasyon iş emri kimliğiyle ayrılır', () => {
     const adim = (id: number) => ({ adim: { id, opNo: 10, ad: 'ORN Torna' } });
     const l = kayitAsamalari([sayim(z('06:00'), 0, adim(101)), sayim(z('06:30'), 0, adim(102)), sayim(z('07:00'), 0, adim(101))],

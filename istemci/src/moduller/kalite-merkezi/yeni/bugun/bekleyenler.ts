@@ -6,6 +6,8 @@ import type { KmKurullarCevabi } from '#paylasilan/sozlesme/kalite-merkezi-kurul
 import type { KmCevapBekleyenlerCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import type { KmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { satirIsMi } from '#paylasilan/kaynakta-muayene.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { useCerceveSayacYazici } from '../../../../ortak/rota/cerceve-sayaclari.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { HATALI_ANAHTARI, kararBekler } from '../hatali/ortak.ts';
@@ -54,6 +56,8 @@ export const isKalemleri = (k: IsKaynaklari) => ({
   gkk: k.giris?.kayitlar ?? [],
   fason: k.giris?.fason ?? [],
   kaynakta: k.giris?.kaynakta ?? [],
+  // 5526: haftalar sonraki muayene iş değildir; haber günü ya da randevusu gelen ve kararımızı bekleyen satır sayılır.
+  muayeneler: (k.giris?.muayeneler ?? []).filter((m) => satirIsMi(m, tesisGunu(Date.now()))),
   aletler: k.aletler?.etkiler ?? [],
   // Başkasının cevaplayacağı ölçü iş listesinde yer tutmaz.
   cevaplar: (k.cevaplar?.olcumler ?? []).filter((x) => x.cevaplayabilir),

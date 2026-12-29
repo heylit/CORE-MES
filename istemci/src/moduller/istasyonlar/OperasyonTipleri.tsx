@@ -35,6 +35,7 @@ const SUTUNLAR: Sutun<Satir>[] = [
   { anahtar: 'hazirlik', baslik: 'Hazırlık dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanAyarDk), hucre: (r) => sureMetni(r.t.varsayilanAyarDk) },
   { anahtar: 'birim', baslik: 'Birim dk', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => sure(r.t.varsayilanBirimDk), hucre: (r) => sureMetni(r.t.varsayilanBirimDk) },
   { anahtar: 'istasyon', baslik: 'Varsayılan istasyon', hucre: (r) => r.istasyon },
+  { anahtar: 'muayene', baslik: 'Kaynağında muayene', csv: (r) => (r.t.kaynaktaMuayene === true ? 'Evet' : ''), hucre: (r) => (r.t.kaynaktaMuayene === true ? 'Evet' : null) },
   { anahtar: 'belge', baslik: 'Zorunlu belgeler', csv: (r) => (r.t.zorunluBelgeler ?? []).join(', '), hucre: (r) => kisaListe(r.t.zorunluBelgeler ?? []) },
   { anahtar: 'kullanim', baslik: 'Rotada kullanım', hizala: 'sag', kirilmaz: true, siraDegeri: (r) => r.kullanim, csv: (r) => r.kullanim ?? 'Bilinmiyor',
     hucre: (r) => (r.kullanim === null ? 'Bilinmiyor' : `${String(r.kullanim)} adım`) },

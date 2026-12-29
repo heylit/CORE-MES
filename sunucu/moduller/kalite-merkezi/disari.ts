@@ -3,6 +3,8 @@ import * as servis from './servis.ts';
 
 // Başka modüller (yönetici paneli) kalite özetini buradan alır. Çağıranın db'sini kullanır, yetki denetlemez (denetim çağıran modülün ucundadır).
 export { ozet } from './servis.ts';
+// 5526: firmadaki kaynağında muayenenin reti (kablolama).
+export { firmadaMuayeneReti } from './servis.ts';
 // İlk parça kararı (229 a): Arkon numune kararı buradan verir; yetkiyi Arkon'un ucu denetler.
 export { ilkParcaKarari } from './servis.ts';
 // 4901: bekleyenin ilk parça mı periyodik numune kararını mı beklediğini terminal modülü söyler (kablolama).

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-kontrol.ts';
+import type { MuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { turunRotasiSec, type TurunRotasi, type TurunRotasiAdayi } from './kurallar.ts';
 import type {
@@ -459,6 +460,8 @@ export interface AdimSatiri {
   // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün). Yalnız fason adımda dolu.
   donusKontrolu: DonusKontrolu | null;
   kontrolBeklemeGun: number | null;
+  // 5526: kaynağında muayene tanımı; boş: tanım girilmedi ya da adım muayene değil.
+  muayene: MuayeneTanimi | null;
   // 4366 a: adımdan sonraki, adetten bağımsız bekleme (dk); boş = yok.
   beklemeDk: string | null;
   // Hazırlık süresi (ayarSuresiDk) hazırlık ile ayarın toplamıdır; ayar süresi yalnız ayar işaretliyken vardır (1310 a).
@@ -509,7 +512,10 @@ export async function iceriklerOku(db: Db, revizyonIdleri: readonly number[]): P
             bagimlilik, devir_adedi AS "devirAdedi",
             fire_payi_yuzde AS "firePayiYuzde", makine_kullanimi AS "makineKullanimi", en_kucuk_parca AS "enKucukParca", cevrimde_parca AS "cevrimdeParca", giris_konum_id AS "girisKonumId", cikis_konum_id AS "cikisKonumId",
             yeniden_ayar AS "yenidenAyar", ilk_parca AS "ilkParca", kontrol_turu AS "kontrolTuru", muayene_suresi_saat AS "muayeneSuresiSaat", hazirlik_dk AS "hazirlikDk", ayar, ayar_dk AS "ayarDk",
-            kontrol_disi AS "kontrolDisi", fason_turu AS "fasonTuru", donus_kontrolu AS "donusKontrolu", kontrol_bekleme_gun AS "kontrolBeklemeGun", bekleme_dk AS "beklemeDk", d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
+            kontrol_disi AS "kontrolDisi", fason_turu AS "fasonTuru", donus_kontrolu AS "donusKontrolu", kontrol_bekleme_gun AS "kontrolBeklemeGun", bekleme_dk AS "beklemeDk",
+            CASE WHEN muayene_yeri IS NULL AND muayene_yapan IS NULL AND muayene_haber_gun IS NULL AND muayene_belgeleri IS NULL THEN NULL
+                 ELSE json_build_object('yer', muayene_yeri, 'yapan', muayene_yapan, 'haberGun', muayene_haber_gun, 'belgeler', coalesce(to_json(muayene_belgeleri), '[]'::json)) END AS muayene,
+            d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
             c.cikti_malzeme_id AS "ciktiMalzemeId", c.adim_id IS NOT NULL AS "ciktiYazili"
        FROM rota_adimi LEFT JOIN rota_adim_dali d ON d.adim_id = rota_adimi.id LEFT JOIN rota_adim_ciktisi c ON c.adim_id = rota_adimi.id
       WHERE revizyon_id = ANY($1::int[]) ORDER BY revizyon_id, sira`,
@@ -611,6 +617,7 @@ export interface AdimYazimi {
   fasonTuru?: FasonTuru | null;
   donusKontrolu?: DonusKontrolu | null;
   kontrolBeklemeGun?: number | null;
+  muayene?: MuayeneTanimi | null;
   beklemeDk?: number | string | null;
   hazirlikDk: number | string | null;
   ayar: boolean;
@@ -632,13 +639,15 @@ export async function adimYaz(db: Db, revizyonId: number, malzemeId: number, a: 
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad, makine_id, kisi_id, fason_firma_id, ayar_suresi_dk,
                              birim_sure_dk, termin_gun, bagimlilik, devir_adedi, fire_payi_yuzde, makine_kullanimi, en_kucuk_parca, yeniden_ayar,
-                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, giris_konum_id, cikis_konum_id, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37) RETURNING id`,
+                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, giris_konum_id, cikis_konum_id, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun,
+                             muayene_yeri, muayene_yapan, muayene_haber_gun, muayene_belgeleri)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41::text[]) RETURNING id`,
     [revizyonId, malzemeId, a.opNo, a.sira, a.operasyonTipiId, a.ad, makineSutunu(a.kaynak), kisiSutunu(a.kaynak), fasonSutunu(a.kaynak),
       a.ayarSuresiDk, a.birimSureDk, a.terminGun, a.bagimlilik, a.devirAdedi, a.firePayiYuzde, a.makineKullanimi, a.enKucukParca, a.yenidenAyar,
       a.islemSuresiDk, a.degisimSuresiDk, istasyonSutunu(a.kaynak), a.ilkParca, a.hazirlikDk, a.ayar, a.ayarDk, firmasizSutunu(a.kaynak), a.operasyonId, a.kontrolTuru, a.muayeneSuresiSaat, a.cevrimdeParca, a.girisKonumId ?? null, a.cikisKonumId ?? null,
       a.kontrolDisi ?? false, a.kaynak?.tur === 'fason' ? a.fasonTuru ?? null : null, a.beklemeDk ?? null,
-      a.kaynak?.tur === 'fason' ? a.donusKontrolu ?? null : null, a.kaynak?.tur === 'fason' ? a.kontrolBeklemeGun ?? null : null],
+      a.kaynak?.tur === 'fason' ? a.donusKontrolu ?? null : null, a.kaynak?.tur === 'fason' ? a.kontrolBeklemeGun ?? null : null,
+      a.muayene?.yer ?? null, a.muayene?.yapan ?? null, a.muayene?.haberGun ?? null, a.muayene == null || a.muayene.belgeler.length === 0 ? null : a.muayene.belgeler],
   );
   const adimId = satir!.id;
   if (a.adaylar.length) {

@@ -65,6 +65,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('ilk parça onayı -> kalite merkezi sınır dışı ölçüm ayırması', uretimEmirleri.kaliteKarariDinle, kaliteMerkezi.ilkParcaOnayiniAyir),
     bag('sayılan parça sınır dışı ölçüm aralığında mı -> kalite merkezi', uretimEmirleri.olcumAyirmasiCozucusuKaydet, kaliteMerkezi.sayimiTutanAyirma),
     bag('hatalı kaydını ayrılan parçanın kararı mı açtı -> kalite merkezi', uretimEmirleri.ayirmaKaydiCozucusuKaydet, kaliteMerkezi.kaydiActiMi),
+    // 5526: firmadaki muayenenin reti firmadaki stokta kırmızı olur ve uygunsuzluğu açılır.
+    bag('firmadaki muayenenin reti -> kalite merkezi', uretimEmirleri.firmadaRetCozucusuKaydet, kaliteMerkezi.firmadaMuayeneReti),
     // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır (hatalı kaydıyla aynı işlemde).
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),

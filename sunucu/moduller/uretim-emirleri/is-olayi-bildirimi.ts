@@ -3,10 +3,11 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
 import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
-import { fasonOzeti, kymTipiId } from './is-emri-servis.ts';
-import { disKontrolArdili, fasonMu, muayeneAdimiMi, muayeneBekleyeni, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
+import { kymTipiId } from './is-emri-servis.ts';
+import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
 import { tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
+import { firmaMuayeneHesabi } from './kaynakta-muayene/hesap.ts';
 import * as s from './sorgular.ts';
 
 // 3596: gerçekleşen iş olayları Bildirim Merkezi'ne. Olaylar varsayılan kapalıdır (3478-2 a); açılınca bitiren kişi kendisi almaz.
@@ -83,8 +84,7 @@ async function fasonunMuayenesi(db: Db, isEmriId: number): Promise<{ fason: s.Is
     : fason.kontrolTuru === 'kaynakta' ? adimlar.filter((a) => a.sira > fason.sira && otomatikMuayeneMi(a)).sort((a, b) => a.sira - b.sira)[0] : undefined;
   const emir = await s.ustEmirBul(db, fason.uretimEmriId);
   if (muayene === undefined || emir === null) return null;
-  const red = (await s.muayeneRedleri(db, [muayene.id])).get(muayene.id) ?? 0;
-  return { fason, muayene, bekleyen: muayeneBekleyeni(muayene, red, fasonOzeti(await s.fasonHareketleriGetir(db, [fason.id]))), emirNo: emir.emirNo };
+  return { fason, muayene, bekleyen: (await firmaMuayeneHesabi(db, muayene, fason.id)).bekleyen, emirNo: emir.emirNo };
 }
 const muayeneGoreviYaz = (db: Db, g: { fason: s.IsEmriSatiri; muayene: s.IsEmriSatiri; emirNo: string }, metin: string, haric: number): Promise<number> => bildirimGonder(db, {
   tur: MUAYENE_GOREVI, kayitNo: g.emirNo, baslik: `Kaynağında muayene: ${g.emirNo} · OP ${String(g.fason.opNo)}`.slice(0, 200), metin, haric, kaynakKimlik: kaynaktaMuayeneKaynagi(g.muayene.id),

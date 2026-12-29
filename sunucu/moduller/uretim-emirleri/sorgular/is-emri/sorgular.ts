@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-kontrol.ts';
+import type { TamMuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
@@ -42,6 +43,8 @@ export interface IsEmriSatiri {
   donusKontrolu: DonusKontrolu | null;
   kontrolBeklemeGun: number | null;
   gkkKabulAdet: number | null;
+  // 5526: rotadan kopyalanan kaynağında muayene tanımı; dolu adım yeni düzendedir.
+  muayene: TamMuayeneTanimi | null;
   tur: 'rota' | 'rework' | 'tamir' | 'ek';
   ekAciklama: string | null;
   durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
@@ -61,7 +64,8 @@ const IS_EMRI = `i.id, i.uretim_emri_id AS "uretimEmriId", i.sira, i.op_no AS "o
   i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.istasyon_id AS "istasyonId",
   i.ayar_suresi_dk::text AS "ayarSuresiDk", i.birim_sure_dk::text AS "birimSureDk", i.termin_gun AS "terminGun", i.bagimlilik,
   i.devir_adedi AS "devirAdedi", i.fire_payi_yuzde::text AS "firePayiYuzde", i.makine_kullanimi AS "makineKullanimi",
-  i.en_kucuk_parca AS "enKucukParca", i.cevrimde_parca AS "cevrimdeParca", i.bekleme_dk::text AS "beklemeDk", i.yeniden_ayar AS "yenidenAyar", i.talimat_surumu AS "talimatSurumu", i.kontrol_turu AS "kontrolTuru", i.muayene_suresi_saat::text AS "muayeneSuresiSaat", i.kontrol_disi AS "kontrolDisi", i.fason_turu AS "fasonTuru", i.donus_kontrolu AS "donusKontrolu", i.kontrol_bekleme_gun AS "kontrolBeklemeGun", i.gkk_kabul_adet AS "gkkKabulAdet", i.tur, i.ek_aciklama AS "ekAciklama", i.durum,
+  i.en_kucuk_parca AS "enKucukParca", i.cevrimde_parca AS "cevrimdeParca", i.bekleme_dk::text AS "beklemeDk", i.yeniden_ayar AS "yenidenAyar", i.talimat_surumu AS "talimatSurumu", i.kontrol_turu AS "kontrolTuru", i.muayene_suresi_saat::text AS "muayeneSuresiSaat", i.kontrol_disi AS "kontrolDisi", i.fason_turu AS "fasonTuru", i.donus_kontrolu AS "donusKontrolu", i.kontrol_bekleme_gun AS "kontrolBeklemeGun", i.gkk_kabul_adet AS "gkkKabulAdet",
+  CASE WHEN i.muayene_yeri IS NULL THEN NULL ELSE json_build_object('yer', i.muayene_yeri, 'yapan', i.muayene_yapan, 'haberGun', i.muayene_haber_gun, 'belgeler', coalesce(to_json(i.muayene_belgeleri), '[]'::json)) END AS muayene, i.tur, i.ek_aciklama AS "ekAciklama", i.durum,
   ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis, i.saglam_adet AS "saglamAdet", i.surum, ${DAL_VE_ONCUL}`;
 
 export function isEmirleriGetir(db: Db, emirIdleri: readonly number[]): Promise<IsEmriSatiri[]> {
@@ -218,6 +222,7 @@ export interface IsEmriYazisi {
   fasonTuru?: FasonTuru | null;
   donusKontrolu?: DonusKontrolu | null;
   kontrolBeklemeGun?: number | null;
+  muayene?: TamMuayeneTanimi | null;
   // Yalnız eklemede: verilmezse rota adımıdır. Güncelleme türü değiştirmez.
   tur?: 'rota' | 'rework' | 'tamir' | 'ek';
   ekAciklama?: string | null;
@@ -232,15 +237,18 @@ const IS_EMRI_DEGERLERI = (y: IsEmriYazisi) => [
   y.bagimlilik, y.devirAdedi, y.firePayiYuzde, y.makineKullanimi, y.enKucukParca, y.yenidenAyar, y.talimatSurumu, y.fasonFirmasiz ?? false,
 ];
 
+const MUAYENE_DEGERLERI = (m: TamMuayeneTanimi | null | undefined) => [m?.yer ?? null, m?.yapan ?? null, m?.haberGun ?? null, m == null || m.belgeler.length === 0 ? null : m.belgeler];
+
 export async function isEmriEkle(db: Db, emirId: number, y: IsEmriYazisi): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, makine_id, kisi_id, fason_firma_id, istasyon_id,
        ayar_suresi_dk, birim_sure_dk, termin_gun, bagimlilik, devir_adedi, fire_payi_yuzde, makine_kullanimi, en_kucuk_parca, yeniden_ayar,
-       talimat_surumu, fason_firmasiz, tur, ek_aciklama, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26::numeric, $27, $28, $29, $30, $31, $32, $33::numeric, $34, $35) RETURNING id`,
+       talimat_surumu, fason_firmasiz, tur, ek_aciklama, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, kontrol_disi, fason_turu, bekleme_dk, donus_kontrolu, kontrol_bekleme_gun,
+       muayene_yeri, muayene_yapan, muayene_haber_gun, muayene_belgeleri)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26::numeric, $27, $28, $29, $30, $31, $32, $33::numeric, $34, $35, $36, $37, $38, $39::text[]) RETURNING id`,
     [emirId, ...IS_EMRI_DEGERLERI(y), y.tur ?? 'rota', y.ekAciklama ?? null,
       y.dugum?.ad ?? null, y.dugum?.malzemeNo ?? null, y.dugum?.kaynakOpNo ?? null, y.dugum?.birimCarpani ?? null, y.operasyonId ?? null, y.kontrolTuru ?? 'gkk', y.muayeneSuresiSaat ?? null, y.cevrimdeParca ?? 1, y.kontrolDisi ?? false, y.fasonTuru ?? null, y.beklemeDk ?? null,
-      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null],
+      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null, ...MUAYENE_DEGERLERI(y.muayene)],
   );
   if (satir === null) throw new Error('İş emri eklenemedi.');
   return satir.id;
@@ -285,10 +293,11 @@ export async function bekleyenIsEmriniGuncelle(db: Db, id: number, y: IsEmriYazi
             birim_sure_dk = $11, termin_gun = $12, bagimlilik = $13, devir_adedi = $14, fire_payi_yuzde = $15, makine_kullanimi = $16,
             en_kucuk_parca = $17, yeniden_ayar = $18, talimat_surumu = $19, fason_firmasiz = $20 AND fason_firma_id IS NULL,
             operasyon_id = coalesce($21, operasyon_id), kontrol_turu = $22, muayene_suresi_saat = $23, cevrimde_parca = $24, kontrol_disi = $25, fason_turu = $26, bekleme_dk = $27::numeric,
-            donus_kontrolu = $28, kontrol_bekleme_gun = $29, surum = surum + 1
+            donus_kontrolu = $28, kontrol_bekleme_gun = $29,
+            muayene_yeri = $30, muayene_yapan = $31, muayene_haber_gun = $32, muayene_belgeleri = $33::text[], surum = surum + 1
       WHERE id = $1 AND durum = 'bekliyor'`,
     [id, ...IS_EMRI_DEGERLERI(y), y.operasyonId ?? null, y.kontrolTuru ?? 'gkk', y.muayeneSuresiSaat ?? null, y.cevrimdeParca ?? 1, y.kontrolDisi ?? false, y.fasonTuru ?? null, y.beklemeDk ?? null,
-      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null],
+      y.donusKontrolu ?? null, y.kontrolBeklemeGun ?? null, ...MUAYENE_DEGERLERI(y.muayene)],
   );
   await db.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [id]);
   await db.sorgu('DELETE FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1', [id]);
@@ -619,10 +628,12 @@ export interface FasonHareketiSatiri {
   gerekce: string | null;
   // 5382: firması seçilmeden yazıldı.
   firmasiz: boolean;
+  // 5526: dönenin içinde muayenede ret edilmiş adet; ayrılmadan yazılan dönüşte null.
+  retAdet: number | null;
 }
 
 const FASON = `f.id, 'hareket' AS kaynak, f.is_emri_id AS "isEmriId", f.yon, f.adet, f.hurda_adet AS "hurdaAdet", f.kisi_id AS "kisiId", ${ISO('f.zaman')} AS zaman,
-  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz`;
+  f.ters_hareket_id AS "tersHareketId", f.gerekce, f.firmasiz, f.ret_adet AS "retAdet"`;
 // 4410: ilk gidiş adayı: ters satır değil ve tamamı ters edilmemiş gidiş.
 const CANLI_GIDIS = (f: string): string => `${f}.yon = 'gidis' AND ${f}.ters_hareket_id IS NULL
   AND ${f}.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = ${f}.id), 0) > 0`;
@@ -634,7 +645,7 @@ export function fasonHareketleriGetir(db: Db, isEmriIdleri: readonly number[]): 
     `SELECT ${FASON} FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = ANY($1::int[])
      UNION ALL
      SELECT a.id AS id, 'aktarim' AS kaynak, a.is_emri_id AS "isEmriId", 'donus' AS yon, a.saglam_adet AS adet, a.hurda_adet AS "hurdaAdet", a.kisi_id AS "kisiId", ${ISO('a.zaman')} AS zaman,
-            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz
+            NULL::int AS "tersHareketId", NULL::text AS gerekce, false AS firmasiz, NULL::int AS "retAdet"
        FROM uretim_emirleri_fason_aktarimi a WHERE a.is_emri_id = ANY($1::int[])
      ORDER BY "isEmriId", zaman, kaynak, id`,
     [[...isEmriIdleri]],
@@ -744,12 +755,12 @@ export function fasonHareketiBul(db: Db, id: number): Promise<FasonHareketiSatir
 }
 
 export async function fasonHareketiEkle(
-  db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string },
+  db: Db, g: { isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; kisiId: number; an: string; tersHareketId?: number; gerekce?: string; retAdet?: number | null },
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, firmasiz)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
-    [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null],
+    `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman, ters_hareket_id, gerekce, ret_adet, firmasiz)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9, (SELECT i.fason_firmasiz FROM uretim_emirleri_is_emri i WHERE i.id = $1)) RETURNING id`,
+    [g.isEmriId, g.yon, g.adet, g.hurdaAdet, g.kisiId, g.an, g.tersHareketId ?? null, g.gerekce ?? null, g.retAdet ?? null],
   );
   if (satir === null) throw new Error('Fason hareketi eklenemedi.');
   return satir.id;
