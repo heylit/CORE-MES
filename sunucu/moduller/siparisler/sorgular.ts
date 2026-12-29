@@ -302,12 +302,16 @@ export const satinAlinacakKalemler = (db: Db): Promise<SatinAlinacakKalemSatiri[
 
 // 5548: onaylı, arşivsiz siparişin üretilecek kalemleri (ürün kapasite planı). Termin ve proje kalemin, yoksa siparişin.
 export interface UretilecekKalemSatiri { id: number; malzeme_no: number; miktar: string; termin: string | null; proje_id: number | null }
-export function uretilecekKalemler(db: Db): Promise<UretilecekKalemSatiri[]> {
+// kapananProjeler verilirse açık kalemler yerine o projelerin kapanmış (ya da arşivlenmiş) siparişlerinin kalemleri okunur.
+export function uretilecekKalemler(db: Db, kapananProjeler: readonly number[] | null): Promise<UretilecekKalemSatiri[]> {
   return db.sorgu<UretilecekKalemSatiri>(
     `SELECT k.id, k.malzeme_no, k.miktar::text AS miktar, to_char(coalesce(k.termin, s.termin), 'YYYY-MM-DD') AS termin, coalesce(k.proje_id, s.proje_id) AS proje_id
        FROM siparisler_siparis_satiri k JOIN siparisler_siparis s ON s.id = k.siparis_id
-      WHERE s.durum = 'onayli' AND s.arsiv_an IS NULL AND k.karsilama = 'uret' AND k.malzeme_no IS NOT NULL
+      WHERE k.karsilama = 'uret' AND k.malzeme_no IS NOT NULL
+        AND CASE WHEN $1::int[] IS NULL THEN s.durum = 'onayli' AND s.arsiv_an IS NULL
+                 ELSE coalesce(k.proje_id, s.proje_id) = ANY($1::int[]) AND (s.durum = 'kapandi' OR (s.durum = 'onayli' AND s.arsiv_an IS NOT NULL)) END
       ORDER BY coalesce(k.termin, s.termin), k.id`,
+    [kapananProjeler],
   );
 }
 

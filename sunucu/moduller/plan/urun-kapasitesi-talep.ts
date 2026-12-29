@@ -8,13 +8,13 @@ import { siparisDepoCikislari } from '../sevkiyat/disari.ts';
 import { uretilecekKalemler, type UretilecekKalem } from '../siparisler/disari.ts';
 import { malzemeStokDurumlari } from '../stok/disari.ts';
 import {
-  acikAdimKalanlari, emirlerinDugumleri, emirlerinProjeleri, emirSonlari, rotasizIsEmirleri, siparisSatirlarininEmirTakvimleri, siparisSatirlarininGelirEmirleri,
+  acikAdimKalanlari, emirlerinDugumleri, emirlerinProjeleri, emirSonlari, projelerinBagsizBitmisEmirleri, rotasizIsEmirleri, siparisSatirlarininEmirTakvimleri, siparisSatirlarininGelirEmirleri,
   siparisSatirlarininGelirTelafileri, type PlanIsEmri,
 } from '../uretim-emirleri/disari.ts';
 import { planNumunesi, type PlanNumunesi } from './kurallar.ts';
 import { aqlNumuneleri, planlanacakIsler } from './servis.ts';
 import {
-  acilmamisTeslimler, ayYeri, fireliAdet, hazirlikKaldi, islenecekAdet, teslimleriDus, urunKarsiligi, yukDakikasi, type AcilmamisTeslim, type hizOrani,
+  acilmamisTeslimler, ayYeri, emrinKarsiladigi, fireliAdet, hazirlikKaldi, islenecekAdet, teslimleriDus, urunKarsiligi, yukDakikasi, type AcilmamisTeslim, type hizOrani,
 } from './urun-kapasitesi-kurallar.ts';
 
 export interface Yetkiler { siparis: boolean; emir: boolean; istasyon: boolean; kisi: boolean; rota: boolean; malzeme: boolean; stok: boolean; oee: boolean }
@@ -54,7 +54,11 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
   const acilmamis = new Map<number, { satirId: number; teslimler: AcilmamisTeslim[]; taslak: number }[]>();
 
   async function kalemleriOku(projeler: ReadonlyMap<number, number>, projeEmirleri: readonly PlanIsEmri[]): Promise<void> {
-    const kalemler = await uretilecekKalemler(db);
+    const acikKalemler = await uretilecekKalemler(db);
+    const bitmisler = await projelerinBagsizBitmisEmirleri(db, [...new Set(acikKalemler.flatMap((k) => (k.projeId === null ? [] : [k.projeId])))]);
+    // Biten bağsız emir önce projenin kapanmış siparişini karşılamış sayılır; yoksa eski üretim yeni siparişin talebini gizlerdi.
+    const kapanan = bitmisler.length === 0 ? [] : await uretilecekKalemler(db, [...new Set(bitmisler.map((e) => e.projeId))]);
+    const kalemler = [...kapanan, ...acikKalemler];
     const idler = kalemler.map((k) => k.siparisSatiriId);
     const emirler = await siparisSatirlarininGelirEmirleri(db, idler);
     const telafiler = await siparisSatirlarininGelirTelafileri(db, idler);
@@ -68,7 +72,11 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
       emirler: (emirler.get(k.siparisSatiriId) ?? []).map((e) => ({ ...e, takvimId: takvimler.get(e.emirId) ?? null })),
     })]));
     // Projeye bağlı, kalemi boş emir projenin aynı üründeki kalemini karşılar; yoksa aynı parça iki kez sayılırdı.
-    const projeAdedi = new Map<string, number>();
+    const projeAdedi = new Map<string, number>(), bitmisAdedi = new Map<string, number>();
+    for (const e of bitmisler) {
+      const a = `${String(e.projeId)}|${String(e.malzemeNo)}`;
+      bitmisAdedi.set(a, (bitmisAdedi.get(a) ?? 0) + emrinKarsiladigi({ ...e, takvimId: null }, e.telafiler));
+    }
     for (const e of new Map(projeEmirleri.map((i) => [i.uretimEmriId, i])).values()) {
       const proje = projeler.get(e.uretimEmriId);
       if (proje === undefined || e.emirTuru === 'telafi' || e.emirTuru === 'rework') continue;
@@ -76,11 +84,11 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
       projeAdedi.set(a, (projeAdedi.get(a) ?? 0) + e.adet);
     }
     const kalemAnahtari = (k: UretilecekKalem): string => `${String(k.projeId)}|${String(k.malzemeNo)}`;
-    for (const [a, adet] of projeAdedi) {
-      teslimleriDus(kalemler.filter((k) => kalemAnahtari(k) === a).flatMap((k) => acik.get(k.siparisSatiriId)!.teslimler)
-        .sort((x, y) => (x.termin ?? '9999').localeCompare(y.termin ?? '9999')), adet);
-    }
-    for (const k of kalemler) {
+    const teslimleri = (l: readonly UretilecekKalem[], a: string): AcilmamisTeslim[] => l.filter((k) => kalemAnahtari(k) === a)
+      .flatMap((k) => acik.get(k.siparisSatiriId)!.teslimler).sort((x, y) => (x.termin ?? '9999').localeCompare(y.termin ?? '9999'));
+    for (const [a, adet] of bitmisAdedi) teslimleriDus([...teslimleri(kapanan, a), ...teslimleri(acikKalemler, a)], adet);
+    for (const [a, adet] of projeAdedi) teslimleriDus(teslimleri(acikKalemler, a), adet);
+    for (const k of acikKalemler) {
       const a = acik.get(k.siparisSatiriId)!;
       const teslimler = a.teslimler.filter((t) => t.adet > 0);
       if (teslimler.length === 0) continue;
