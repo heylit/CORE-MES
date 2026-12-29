@@ -60,8 +60,9 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
     if (hataNo > 0) for (const a of kok.current?.querySelectorAll('[aria-invalid="true"]') ?? []) a.closest('details')?.setAttribute('open', '');
   }, [hataNo]);
   useHataOdagi(hataNo, kok);
+  // Başka formun içinden açılan pencerede gönderim React ağacından dıştaki forma da kabarırdı.
   return (
-    <form ref={kok} className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
+    <form ref={kok} className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
       <div className="tc-ozf-ana">{children}</div>
       <aside className="tc-ozf-ozet" aria-label="Özet">
         <div className="tc-ozf-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span>{ozet.not}</span>}</div>
