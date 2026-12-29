@@ -41,6 +41,7 @@ function Ayrinti({ o, r, i, c, aylar, talep, paylas }: { o: KapasiteOperasyonu; 
       <IcSatir ad="Bu ürünün istediği saat" aylar={aylar} hucre={(t) => saat(o.yukDk[t]!)} toplam={toplam((t) => o.yukDk[t]! / 60)} />
       <IcSatir ad="Bu ürüne düşen saat" aylar={aylar} hucre={(t) => <>{saat(r.dusenDk[t]!)}{r.paylasildi[t] && <small>bölündü</small>}</>} toplam={toplam((t) => r.dusenDk[t]! / 60)} />
       {paylasilan && <tr className="tc-ykp-ic tc-ykp-not"><td colSpan={aylar.length + 2}><span>“Bölündü” yazan ayda istasyon bütün ürünlere yetmiyor; saat, ürünlerin istediği saatle orantılı paylaştırıldı.</span></td></tr>}
+      {siralar.some((t) => Math.round(r.onceden[t]!) > 0) && <IcSatir ad="Önceki boş aylarda yapılan adet" aylar={aylar} hucre={(t) => sayi(r.onceden[t]!)} toplam={toplam((t) => r.onceden[t]!)} />}
       <IcSatir ad="Günde yapılabilecek adet" aylar={aylar} hucre={yaz(gunluk)} />
       {[1, 2, 3].map((v) => (
         <IcSatir key={v} ad={`Ayda, günde ${String(v)} vardiyayla (${String(v * 8)} saat)`} aylar={aylar} hucre={yaz(vardiyali(v))} toplam={toplam(vardiyali(v))}
@@ -74,7 +75,7 @@ function OpSatiri({ o, r, i, c, aylar, talep, dar, paylas, es, acik, ac }: {
         {aylar.map(({ ay, sira: t }) => {
           const x = t === null ? null : r.yapilabilir[t] ?? null;
           if (t === null || x === null) return <td key={ay}>{YOK}</td>;
-          const plan = talep[t]!, fark = x - plan;
+          const plan = talep[t]!, fark = x + r.onceden[t]! - plan;
           return <td key={ay} data-ton={Math.round(fark) < 0 ? 'hata' : plan > 0 && fark < plan * DAR_PAY ? 'uyari' : undefined}><b>{sayi(x)}</b><small>{farkYaz(fark)}</small></td>;
         })}
         <td><b>{adetler.every((x) => x === null) ? YOK : sayi(topla(adetler))}</b></td>
@@ -100,6 +101,7 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
   }, [u.id, ilk]);
   const ac = (a: string): void => { acikYaz((s) => { const y = new Set(s); if (!y.delete(a)) y.add(a); return y; }); };
   const gorunen = (l: readonly number[]): number => topla(aylar.map((a) => (a.sira === null ? 0 : l[a.sira] ?? 0)));
+  const onceden = aylar.some((a) => a.sira !== null && Math.round(r.onceden[a.sira]!) > 0);
   const gunler = new Map(c.istasyonlar.map((i) => [i.id, i]));
   const satirlar = u.oplar.map((o, x) => ({ o, r: r.oplar[x]! }));
   const satir = ({ o, r: s }: (typeof satirlar)[number]): ReactNode => (
@@ -112,7 +114,7 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
     <section className="tc-ykp-bolum" aria-label="Rota ve aylar">
       <div className="tc-ykp-ust">
         <h2>Rota ve aylar</h2>
-        <span className="tc-yp-soluk">Büyük sayı o ay yapılabilecek adet, altındaki plana göre fark. Kırmızı yetmez, sarıda pay yüzde 10’dan az.</span>
+        <span className="tc-yp-soluk">Büyük sayı o ay yapılabilecek adet, altındaki plana göre fark (önceden yapılan sayılır). Kırmızı yetmez, sarıda pay yüzde 10’dan az.</span>
         {acilir.length > 0 && <div className="tc-ykp-sag"><Dugme simge="list" onClick={() => { acikYaz(hepsi ? new Set() : new Set(acilir.map((o) => o.anahtar))); }}>{hepsi ? 'Ayrıntıyı kapat' : 'Bütün ayrıntıyı aç'}</Dugme></div>}
       </div>
       <div className="tc-ykp-kap" ref={kap} tabIndex={0} role="group" aria-label="Rota ve aylar tablosu">
@@ -127,8 +129,15 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
             {rotada.map(satir)}
             {disinda.length > 0 && <tr className="tc-ykp-ara"><th scope="rowgroup" colSpan={aylar.length + 2}><span>Bugünkü rotada olmayan işler</span></th></tr>}
             {disinda.map(satir)}
+            {onceden && (
+              <tr className="tc-ykp-alt">
+                <th scope="row"><b>Önceden yapılan</b><small>Bu ayın işinden, önceki boş aylarda</small></th>
+                {aylar.map((a) => <td key={a.ay}>{a.sira === null ? YOK : sayi(r.onceden[a.sira]!)}</td>)}
+                <td><b>{sayi(gorunen(r.onceden))}</b></td>
+              </tr>
+            )}
             <tr className="tc-ykp-alt">
-              <th scope="row"><b>Çıkabilecek adet</b><small>{eksik ? 'En çok bu kadar; sonuç eksik' : 'Rotanın en dar yeri kadar'}</small></th>
+              <th scope="row"><b>Çıkabilecek adet</b><small>{eksik ? 'En çok bu kadar; sonuç eksik' : onceden ? 'En dar yer kadar, önceden yapılan dahil' : 'Rotanın en dar yeri kadar'}</small></th>
               {aylar.map((a) => <td key={a.ay}>{a.sira === null ? YOK : sayi(r.karsilanan[a.sira]!)}</td>)}
               <td><b>{sayi(gorunen(r.karsilanan))}</b></td>
             </tr>

@@ -65,6 +65,25 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(within(screen.getByRole('region', { name: 'Sonuç' })).getByText('ORN-1')).toBeTruthy();
   });
 
+  it('geri kaldığı kesin ürün sonucu eksik olsa da listededir; kesin olan yoksa sonucu eksik ürün sayısı yazar', async () => {
+    const adet = ayli({ 0: 220 });
+    goster(cevap([urun(1, adet, [op(10, 1, adet)], { terminsiz: 5 })], [istasyon({ id: 1 })]));
+    expect(within(await screen.findByRole('group', { name: 'Yetişmeyen ürünler' })).getByRole('button', { name: /ORN-1.*Geriden gelir, sonuç eksik/ })).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    goster(cevap([urun(1, ayli({ 0: 10 }), [op(10, 1, ayli({ 0: 10 }))], { terminsiz: 5 })], [istasyon({ id: 1 })]));
+    expect(await screen.findByText('1 ürünün sonucu eksik; geri kaldığı kesin olan yok.')).toBeTruthy();
+  });
+
+  it('önceki boş ayda yapılan iş kendi satırında yazar; öne üretme kapanınca satır kalkar', async () => {
+    const adet = ayli({ 1: 250 });
+    goster(cevap([urun(1, adet, [op(10, 1, adet)])], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Rota ve aylar' });
+    const sut = (ad: RegExp) => within(satiri(ad)).getAllByRole('cell')[1]!.textContent;
+    expect([sut(/OP 10/), sut(/^Önceden yapılan/), sut(/^Çıkabilecek adet/), sut(/Birikmiş açık/)]).toEqual(['100−50', '100', '200', '−50']);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Boş ayda öne üret/ }));
+    expect(screen.queryByRole('rowheader', { name: /^Önceden yapılan/ })).toBeNull();
+  });
+
   it('K18: geçmiş ayda plan ve sonuç yazılmaz, "geçti" yazar', async () => {
     goster({ ...iki, ilkAy: '2026-11' });
     await screen.findByRole('region', { name: 'Rota ve aylar' });
@@ -93,7 +112,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(screen.getByText(/Gerçekleşen için tezgâh verimliliğini/)).toBeTruthy();
   });
 
-  it('boş veride tablo çizilmez; hata iletisi yeniden denenir; dokuz geri kalan üründe ilk sekizi görünür', async () => {
+  it('boş veride tablo çizilmez; hata iletisi yeniden denenir; dokuz geri kalan üründe ilk üçü görünür', async () => {
     goster(cevap([], []));
     expect(await screen.findByText('Açık sipariş ve üretim emri yok')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
@@ -105,7 +124,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     cleanup(); vi.unstubAllGlobals();
     goster(cevap(Array.from({ length: 9 }, (_, i) => urun(i + 1, ayli({ 0: 2000 + i }), [op(10, 1, ayli({ 0: 2000 + i }))])), [istasyon({ id: 1 })], { aylar: AYLAR }));
     const g = await screen.findByRole('group', { name: 'Yetişmeyen ürünler' });
-    expect(within(g).getAllByRole('button')).toHaveLength(9);
+    expect(within(g).getAllByRole('button')).toHaveLength(4);
     fireEvent.click(within(g).getByRole('button', { name: 'Tümünü göster (9)' }));
     expect(within(g).getAllByRole('button')).toHaveLength(10);
   });

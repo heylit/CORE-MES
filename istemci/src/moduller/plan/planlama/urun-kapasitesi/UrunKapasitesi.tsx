@@ -16,7 +16,7 @@ import './urun-kapasitesi.css';
 
 // Ürün kapasite planı (5548): ürünün bütün rotası on iki ay boyunca yetişiyor mu. Yalnız okur; sayılar sunucudan, sonuç ortak hesaptan gelir.
 export const URUN_KAPASITESI_YOLU = '/plan/urun-kapasitesi';
-const COK_ACIK = 8;
+const COK_ACIK = 3;
 type Etkinlik = 'hedef' | 'gerceklesen';
 
 export function UrunKapasitesi() {
@@ -58,7 +58,8 @@ function Govde({ c, ayar, paylasYaz, oneUretYaz, etkinlik, urun, adres }: {
   const ilkAy = ilkAyOku(c.ilkAy, c.buAy);
   const aylar = gosterilenAylar(ilkAy, c.buAy);
   const u = sirali.find((x) => String(x.id) === urun) ?? sirali[0];
-  const yetismeyen = sirali.filter((x) => ['eksik', 'gec'].includes(sonuclar.get(x.id)!.durum));
+  const yetismeyen = sirali.filter((x) => sonuclar.get(x.id)!.ilkAcik !== null);
+  const eksikSonuc = sirali.filter((x) => sonuclar.get(x.id)!.durum === 'bilinmiyor').length;
   const kay = (n: number): void => { const y = kaydir(ilkAy, c.buAy, n); adres({ ilkAy: y === c.buAy ? null : y }); };
   const uc = (n: number): boolean => kaydir(ilkAy, c.buAy, n) === ilkAy;
   return (
@@ -82,7 +83,7 @@ function Govde({ c, ayar, paylasYaz, oneUretYaz, etkinlik, urun, adres }: {
             <AramaliSecim etiket="Ürün" genis deger={String(u.id)} sec={(d) => { adres({ urun: d }); }}
               secenekler={sirali.map((x) => ({ deger: String(x.id), baslik: urunAdi(x), alt: [x.kod === null ? null : x.ad, ozet(sonuclar.get(x.id)!).metin].filter((y) => y !== null).join(', ') }))} />
             <div className="tc-ykp-cipler" role="group" aria-label="Yetişmeyen ürünler">
-              {yetismeyen.length === 0 && <span className="tc-yp-soluk">Geri kalan ürün görünmüyor.</span>}
+              {yetismeyen.length === 0 && <span className="tc-yp-soluk">{eksikSonuc > 0 ? `${String(eksikSonuc)} ürünün sonucu eksik; geri kaldığı kesin olan yok.` : 'Geri kalan ürün yok.'}</span>}
               {(hepsi ? yetismeyen : yetismeyen.slice(0, COK_ACIK)).map((x) => { const o = ozet(sonuclar.get(x.id)!); return (
                 <button key={x.id} type="button" aria-pressed={x === u} title={x.ad ?? undefined} onClick={() => { adres({ urun: String(x.id) }); }}><b>{urunAdi(x)}</b><Hal ton={o.ton}>{o.metin}</Hal></button>
               ); })}
@@ -100,7 +101,7 @@ function NotListesi({ l, u }: { l: readonly Not[]; u: KapasiteUrunu }) {
   if (l.length === 0) return null;
   return (
     <ul className="tc-ykp-notlar" aria-label="Notlar">
-      {l.map((n) => <li key={n.metin} data-ton={n.ton}><Simge ad={n.ton === 'uyari' ? 'alert' : 'help'} boyut="k" /><span>{n.metin}{n.rota === true && rotaGorur && <> <Link to={`/recete-rota/schema?urun=${String(u.id)}`}>Rotayı aç</Link></>}</span></li>)}
+      {l.map((n) => <li key={n.metin} data-ton={n.ton}>{n.ton === 'uyari' && <Simge ad="alert" boyut="k" />}<span>{n.metin}{n.rota === true && rotaGorur && <> <Link to={`/recete-rota/schema?urun=${String(u.id)}`}>Rotayı aç</Link></>}</span></li>)}
     </ul>
   );
 }
@@ -110,6 +111,7 @@ function UrunGorunumu({ u, r, c, aylar, ayar }: { u: KapasiteUrunu; r: UrunSonuc
   const l = notlar(u, c), eksik = l.some((n) => n.ton === 'uyari');
   const ad = (id: number): string => c.istasyonlar.find((i) => i.id === id)?.ad ?? '';
   const adlar = (idler: readonly number[]): string => idler.map(ad).join(', ');
+  const gorunen = (x: readonly number[]): string => sayi(topla(aylar.map((a) => (a.sira === null ? 0 : x[a.sira]))));
   const talep = talebi(u), ton = ozet(r).ton;
   return (
     <>
@@ -126,7 +128,7 @@ function UrunGorunumu({ u, r, c, aylar, ayar }: { u: KapasiteUrunu; r: UrunSonuc
           )}
         </div>
         <dl>
-          <div><dt>Emirde</dt><dd>{sayi(topla(u.emirli))}</dd></div><div><dt>Emri açılmamış</dt><dd>{sayi(topla(u.acilmamis))}</dd></div>
+          <div><dt>Görünen aylarda emirde</dt><dd>{gorunen(u.emirli)}</dd></div><div><dt>Görünen aylarda emri açılmamış</dt><dd>{gorunen(u.acilmamis)}</dd></div>
           {u.serbestStok !== null && <div><dt>Serbest stok</dt><dd>{sayi(u.serbestStok)}</dd></div>}
         </dl>
       </section>
@@ -141,6 +143,7 @@ function UrunGorunumu({ u, r, c, aylar, ayar }: { u: KapasiteUrunu; r: UrunSonuc
           <li>Dolan istasyonun saati, ürünlerin istediği saatle orantılı bölünür; teslim önceliği hesapta yok.</li>
           <li>{c.varsayilanOran ? 'Hedef etkinlik girilmemiş, varsayılan' : 'Hedef etkinlik'} %{sayi(c.kullanilabilirlik * 100)}; hazırlık süresi ayrıca eklenir.</li>
           <li>Vardiya satırları tek ürünün en çok adedidir; hazırlık ve öteki ürünler düşülmez.</li>
+          <li>Süren işte hurdaya ayrılan adet, iş kapanınca yeniden üretilecek görünür.</li>
           {u.serbestStok !== null && <li>Serbest stok plan adedinden düşülmez.</li>}
         </ul>
       </section>
