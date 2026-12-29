@@ -33,8 +33,7 @@ for (const lotlu of [true, false]) describe(`5533 şartlı parça ve malzeme, lo
     for (const op of [10, 20, 30]) await t.say(x.id, op, 9);
     await t.urun(x, { sartli: 9 });
   });
-  // Akış kapalıyken şartlı parçanın hurdası serbest satırdan düşer; o satır ayrı işin konusudur.
-  if (lotlu) test('şartlı kabul edilmiş parça yeniden hatalı ayrılıp hurdaya çıkarsa üründe şartlı kalmaz', async () => {
+  test('şartlı kabul edilmiş parça yeniden hatalı ayrılıp hurdaya çıkarsa üründe şartlı kalmaz', async () => {
     const x = await t.isAc(UC, 'terminal');
     const [a] = await t.hataliylaBitir(x.id, 7, 2);
     await t.say(x.id, 20, 7);

@@ -466,7 +466,7 @@ export async function emreDusenKaynaklar(
 export const emreDusenHammadde = async (db: Db, istenen: readonly { malzemeId: number; emirler: readonly number[]; kaynaklar: readonly GirdiKaynagi[] }[]): Promise<GirdiKaynagi[][]> =>
   emreDusenKaynaklar(db, istenen.map((x) => ({ ...x, statuId: null })));
 // 4980: kol kendi adıyla aldığı lotu üst emrinkinden önce bitirir, yoksa ikisi birbirinin lotunu harcar. Hâlâ üstün adıyla duran payı üstünkiyle
-// aynı sıradadır (4719: önce eski lot).
+// aynı sıradadır (4719: önce eski lot). Şartlı payı ayrıldığı partiden bilinir (5549): üstünün serbest parçasından önce gider.
 export async function alisSirasiyla(db: Db, malzemeId: number, statuId: number | null, emir: number, dusen: readonly DusenKaynak[]): Promise<DusenKaynak[]> {
   const sirala = (l: readonly DusenKaynak[]): DusenKaynak[] => [...l].sort((a, b) => a.sira - b.sira);
   if (!dusen.some((x) => x.sira === 1)) return sirala(dusen);
@@ -474,7 +474,7 @@ export async function alisSirasiyla(db: Db, malzemeId: number, statuId: number |
   for (const konumId of new Set(dusen.filter((x) => x.sira === 0).map((x) => x.konumId))) {
     for (const n of await sorgular.emrinKonumdakiNeti(db, [emir], [], konumId, malzemeId, statuId)) kendiAdiyla.add(`${String(konumId)}:${String(n.partiId)}`);
   }
-  return sirala(dusen.map((x) => (x.sira === 0 && x.partiEmriId === null && !kendiAdiyla.has(`${String(x.konumId)}:${String(x.partiId)}`) ? { ...x, sira: 1 } : x)));
+  return sirala(dusen.map((x) => (x.sira === 0 && x.partiEmriId === null && x.kaliteDurumu !== 'sartli' && !kendiAdiyla.has(`${String(x.konumId)}:${String(x.partiId)}`) ? { ...x, sira: 1 } : x)));
 }
 // Verilen satırlardan emrin alabileceği: parti başına kendi payı ve hiçbir emre ayrılmamış kalan ayrı ayrı (4758: fason taşıması).
 export interface AlinabilirPay { partiId: number | null; sira: number; miktar: bigint }
