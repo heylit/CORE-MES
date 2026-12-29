@@ -17,14 +17,15 @@ export async function ondenGelenKusur(db: Db, bilgi: AdimBilgisi, plan: UretimAd
   return kusur.bekleyen + kusur.red > 0n ? kusur : null;
 }
 
-// Çevrilecek ham maddenin satırları ve her satırdan çevrilenin kararı. miktar: sayılan adedin hepsinin ham maddesi, elle verilen içinde.
+// Sayılanın ham madde satırları ve her satırdan çevrilenin kararı. miktar: sayılan adedin hepsinin ham maddesi, elle verilen içinde. alinan: satırların
+// içinde, işin kırmızı bıraktığı.
 export async function kararliHammadde(
   db: Db, y: UretimYazimi, c: { malzemeId: number; miktar: bigint }, adet: bigint, secilen: readonly SecilenGirdi[],
-): Promise<{ satirlar: SecilenGirdi[]; ayir: <T extends { miktar: bigint }>(satir: T) => (T & { karar: OndekiKarar | null })[] }> {
-  if (y.ondenGelen == null) return { satirlar: [...secilen], ayir: kararaAyir({ bekleyen: 0n, red: 0n }) };
+): Promise<{ satirlar: SecilenGirdi[]; alinan: bigint; ayir: <T extends { miktar: bigint }>(satir: T) => (T & { karar: OndekiKarar | null })[] }> {
+  if (y.ondenGelen == null) return { satirlar: [...secilen], alinan: 0n, ayir: kararaAyir({ bekleyen: 0n, red: 0n }) };
   const pay = kusurunHammaddesi(y.ondenGelen, adet, c.miktar);
   const { satirlar, alinan } = pay.red <= 0n ? { satirlar: [...secilen], alinan: 0n } : birakilanOnce(secilen, await kirmiziBirakilan(db, y, c.malzemeId), pay.red);
-  return { satirlar, ayir: kararaAyir({ ...pay, red: pay.red - alinan }) };
+  return { satirlar, alinan, ayir: kararaAyir({ ...pay, red: pay.red - alinan }) };
 }
 // İşin istasyonda kırmızı bıraktığı, hâlâ orada duran ham madde. Katılan kolunki alınmaz: o, kolun reddidir.
 async function kirmiziBirakilan(db: Db, y: UretimYazimi, malzemeId: number): Promise<SecilenGirdi[]> {

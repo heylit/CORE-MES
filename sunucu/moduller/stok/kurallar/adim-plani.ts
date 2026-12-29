@@ -308,6 +308,13 @@ export function uretimAdimPlani(g: {
   return { sarflar, cevirme, giris };
 }
 
+// Parçanın başladığı adımda ham maddesi: çevrilen ya da, ürün veya çıktı kartı giriyorsa, ilk girdi (statü kuralı). Ötekiler yan malzemedir.
+export function parcaninHammaddesi({ sarflar, cevirme, giris }: UretimAdimPlani): { malzemeId: number; miktar: bigint } | undefined {
+  if (cevirme !== null) return cevirme.kaynakStatuId === null && cevirme.tasinan !== true ? cevirme : undefined;
+  const ilk = giris === null ? undefined : sarflar[0];
+  return ilk?.statuId === null && ilk.tasinan !== true ? ilk : undefined;
+}
+
 // 2522 a: emre elle sarf edilen taşınan malzeme statü zincirinin dışında kalır. Zincirin her taşınan hareketinden (çevirme, statüden sarf)
 // elle verilenin, adımın birikimli miktarı ihtiyacı (elle verilen düşülmüş) aştığı kadarı düşülür; elle verilen emrin sonuna sayılır
 // (elleSarfMahsubu ile aynı). Hammadde bir kez düşer; zincirde eksi oluşmaz.

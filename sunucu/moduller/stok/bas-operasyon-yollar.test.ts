@@ -197,6 +197,58 @@ describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı, ötek
     assert.deepEqual([await op20(), await kirmizi(yer.freze.konum), await kirmizi(yer.depo.konum)], [[16, 0, 4], 3, 5]);
     await defter();
   });
+  test('K13f: bırakılan kırmızının bir kısmı stoktan çıkmışsa yalnız duranı, aynı sayımda bekleyen de varsa yine önce o alınır', async () => {
+    const a = await ac();
+    await yurut(a, `${ON_ALTI_DORT} 20+20 10ret 20-20`);
+    await olur(istek('yonetici', 'POST', '/stok/cikis', { cikisNedeni: 'numune', aciklama: 'ORN', malzemeId: yer.hm, konumId: yer.freze.konum, partiId: a.parti, kaliteDurumu: 'red', miktar: '3' }));
+    await yurut(a, '20+20 30+20');
+    assert.deepEqual([await urunu(a), await ham()], [[16, 0, 4], [17, 0, 0]]);
+    const b = await ac();
+    await yurut(b, '10?4 20+4 10ret 20-4 10?3 20+7');
+    assert.deepEqual([await op20(), await ham()], [[0, 3, 4], [33, 0, 0]]);
+    await yurut(b, '30+7 10ret');
+    assert.deepEqual([await urunu(b), await ham()], [[0, 0, 7], [33, 0, 0]]);
+    await defter();
+  });
+
+  // Ham maddesi son operasyonda olan iş.
+  test('K13g: sayım azaltılınca yalnız parçanın ham maddesi kırmızı döner; yan malzeme, elle verilen ham madde, çıktı kartı', async () => {
+    const yan = await t.kart('hammadde'), yanDurum = async (): Promise<unknown> =>
+      o().vt.sorgu('SELECT kalite_durumu AS q, sum(miktar)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 GROUP BY 1 ORDER BY 1', [yan]);
+    const a = await ac({ adimlar: 2 });
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 2 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [a.id, yan]);
+    await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: yan, miktar: '70', konumId: yer.freze.konum }] }));
+    for (const tur of [1, 2]) {
+      await yurut(a, tur === 1 ? `${ON_ALTI_DORT} 20+20 10ret` : '20+20');
+      assert.deepEqual([await urunu(a), await ham(), await yanDurum()], [[16, 0, 4], [20, 0, 0], [{ q: 'serbest', m: 30 }]], String(tur));
+      await yurut(a, '20-20');
+      assert.deepEqual([await urunu(a), await ham(), await yanDurum()], [[0, 0, 0], [36, 0, 4], [{ q: 'serbest', m: 70 }]], String(tur));
+    }
+    // Yan malzeme kırmızıysa bütün ürün kırmızı girer; ham maddesi kırmızı dönen yine yalnız reddedilmiş parçalarınkidir.
+    const { id } = await t.kisi('yonetici'), partiId = await t.ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [yan]);
+    await tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef: 'red', aciklama: 'ORN' }));
+    await yurut(a, '20+20');
+    assert.deepEqual([await urunu(a), await ham()], [[0, 0, 20], [20, 0, 0]]);
+    await yurut(a, '20-20');
+    assert.deepEqual([await urunu(a), await ham()], [[0, 0, 0], [36, 0, 4]]);
+    const b = await ac({ adimlar: 2 });
+    await olur(istek('yonetici', 'POST', '/stok/cikis', { malzemeId: yer.hm, konumId: yer.freze.konum, partiId: b.parti, miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: b.id }));
+    await yurut(b, '10+31 10?4 20+35 10ret 20-35');
+    assert.deepEqual([await urunu(b), await ham()], [[0, 0, 0], [26, 0, 4]], 'reddedilen bütün parça olarak döner');
+    await yurut(b, '20+35');
+    assert.deepEqual([await urunu(b), await ham()], [[31, 0, 4], [5, 0, 0]]);
+    const ara = await t.kart('hammadde');
+    adimCiktisiCozucusuKaydet(async (_db, g) => (g.opNo === 20 ? ara : null));
+    try {
+      const c = await ac();
+      await yurut(c, `${ON_ALTI_DORT} 20+20 10ret 20-20`);
+      assert.deepEqual(await ham(), [36, 0, 4]);
+      await yurut(c, '20+20 30+20');
+      assert.deepEqual([await urunu(c), await ham()], [[16, 0, 4], [20, 0, 0]]);
+    } finally { adimCiktisiCozucusuKaydet(async () => null); }
+    await defter();
+  });
+
   test('K35: katılan kolun kırmızı bıraktığı ham madde, ana işin reddinin yerine alınmaz', async () => {
     const e = await ac({ baslat: 0 }), kol = { ...e, id: await t.kolAyir(e.id, 4, 30, 1) };
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 20', [kol.id, await t.makineEkle(yer.freze.id)]);

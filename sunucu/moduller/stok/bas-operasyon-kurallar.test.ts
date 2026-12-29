@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { birakilanOnce, type HamSatiri, kararaAyir, kusurunHammaddesi } from './bas-operasyon-kurallar.ts';
-import { oncesiStoksuz, parcasiYok } from './kurallar.ts';
+import { oncesiStoksuz, parcaninHammaddesi, parcasiYok } from './kurallar.ts';
 
 const s = (partiId: number, miktar: number, kaliteDurumu: HamSatiri['kaliteDurumu'] = 'serbest', konumId = 1): HamSatiri => ({ konumId, partiId, kaliteDurumu, miktar: BigInt(miktar) });
 const kisa = (l: readonly (HamSatiri & { karar?: unknown })[]): unknown[] => l.map((x) => [x.partiId, x.kaliteDurumu, Number(x.miktar), ...(x.karar === undefined ? [] : [x.karar])]);
@@ -22,6 +22,22 @@ describe('5487 adımın parçası stokta nerede başlar', () => {
     const b = { oncekiOpNolari, oncekiParcali, girdiler: girdili ? ['ham'] : [], onculOpNolari };
     assert.deepEqual([parcasiYok(b), oncesiStoksuz(b)], [yok, stoksuz]);
   });
+});
+
+describe('5487 parçanın ham maddesi, planın hangi kalemi', () => {
+  type Plan = Parameters<typeof parcaninHammaddesi>[0];
+  const sarf = (malzemeId: number, ek: Partial<Plan['sarflar'][number]> = {}): Plan['sarflar'][number] => ({ malzemeId, statuId: null, miktar: 1n, ...ek });
+  const giris = { malzemeId: null, miktar: 1n }, cevirme = { malzemeId: 7, kaynakStatuId: null, hedefStatuId: 3, miktar: 1n };
+  const DURUMLAR: [string, Plan, number | undefined][] = [
+    ['ürün girerken ilk girdi; ötekiler yan malzeme', { sarflar: [sarf(1), sarf(2)], cevirme: null, giris }, 1],
+    ['ara adımda çevrilen; bütün sarflar yan malzeme', { sarflar: [sarf(2)], cevirme, giris: null }, 7],
+    ['önceki adımdan gelen parça ham madde değil', { sarflar: [sarf(1, { statuId: 3, tasinan: true }), sarf(2)], cevirme: null, giris }, undefined],
+    ['çıktı kartlı adımdan gelen, statüsüz parça da', { sarflar: [sarf(1, { tasinan: true })], cevirme: null, giris }, undefined],
+    ['önceki adımın parçasını çeviren', { sarflar: [], cevirme: { ...cevirme, kaynakStatuId: 2, tasinan: true }, giris: null }, undefined],
+    ['girdisi olmayan adım', { sarflar: [], cevirme: null, giris }, undefined],
+    ['parçası ilerlemeyen adımın yan malzemesi', { sarflar: [sarf(2)], cevirme: null, giris: null }, undefined],
+  ];
+  for (const [ad, plan, beklenen] of DURUMLAR) test(ad, () => { assert.equal(parcaninHammaddesi(plan)?.malzemeId, beklenen); });
 });
 
 describe('5487 kararı ham maddeye bölen kurallar', () => {

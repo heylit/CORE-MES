@@ -145,14 +145,30 @@ describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı (gerç
     assert.deepEqual(await yurut(c, '10ret'), []);
     await yurut(c, '20+20');
     assert.deepEqual([await op20(), await ham()], [[16, 0, 4], [20, 0, 0]], 'c: ret, yeniden 20');
-    for (const kalan of [40, 20]) for (const yeniden of ['20+20', '20+16 20+4', '20+4 20+16']) {
-      const e = await ac();
+    await defter();
+  });
+
+  test('K13d, K13g: sayım azaltılınca reddedilen parça ham maddeye kırmızı döner, yeniden sayılınca önce o alınır; ham maddesi son operasyonda olan işte de', async () => {
+    for (const adimlar of [undefined, 2] as const) for (const sira of ['20+20 10ret', '10ret 20+20']) for (const [kalan, yeniden] of [[40, '20+20'], [20, '20+16 20+4'], [18, '20+20'], [40, '20+4 20+16']] as const) {
+      const e = await ac(adimlar === undefined ? {} : { adimlar }), ad = `${String(adimlar)} adım, ham ${String(kalan)}, ${sira}, ${yeniden}`;
+      const parca = async (): Promise<number[]> => (adimlar === undefined ? op20() : urunu(e));
       if (kalan < 40) await t.hamKalsin(e, kalan);
-      await yurut(e, `${ON_ALTI_DORT} 20+20 10ret 20-20`);
-      assert.deepEqual(await ham(), [kalan - 4, 0, 4], 'd: reddedilen ham maddeye kırmızı döner');
-      await yurut(e, `${yeniden} 30+20`);
-      assert.deepEqual([await op20(), await urunu(e), await ham()], [[0, 0, 0], [16, 0, 4], [kalan - 20, 0, 0]], `d: ham ${String(kalan)}, ${yeniden}`);
+      await yurut(e, `${ON_ALTI_DORT} ${sira} 20-16`);
+      assert.deepEqual([await parca(), await ham()], [[0, 0, 4], [kalan - 4, 0, 0]], `${ad}: önce sağlam azalır`);
+      await yurut(e, '20-4');
+      assert.deepEqual([await parca(), await ham()], [[0, 0, 0], [kalan - 4, 0, 4]], `${ad}: reddedilen kırmızı döner`);
+      await yurut(e, yeniden);
+      assert.deepEqual([await parca(), await ham()], [[16, 0, 4], [kalan - 20, 0, 0]], `${ad}: yeniden sayım`);
+      await yurut(e, '20-7');
+      assert.deepEqual([await parca(), await ham()], [[9, 0, 4], [kalan - 13, 0, 0]], `${ad}: sağlamın azalması yeniden sayılmış kırmızıyı döndürmez`);
+      if (adimlar === 2) continue;
+      await yurut(e, '20+7 30+20');
+      assert.deepEqual([await op20(), await urunu(e), await ham()], [[0, 0, 0], [16, 0, 4], [kalan - 20, 0, 0]], `${ad}: ürün`);
     }
+    // Kararı beklenen parçanın ham maddesi alındığı gibi döner.
+    const b = await ac({ adimlar: 2 });
+    await yurut(b, `${ON_ALTI_DORT} 20+20 20-20`);
+    assert.deepEqual([await urunu(b), await ham()], [[0, 0, 0], [40, 0, 0]], 'bekleyen');
     await defter();
   });
 

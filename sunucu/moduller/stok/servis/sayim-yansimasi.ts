@@ -16,6 +16,8 @@ import {
   binde,
   bindenMetin,
   gkkBekleyenDonusEngeli,
+  oncesiStoksuz,
+  parcaninHammaddesi,
   sayimArtisPlani,
   sayimAzalisPlani,
 } from '../kurallar.ts';
@@ -144,7 +146,8 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         await sayilincaGidisEksisiniKapat(db, z, { kisiId: g.kisiId, urunNo: malzemeId, konumId, aciklama });
         return;
       }
-      const azaltmaDonusu = await azaltmadaDonenler(db, g), donen = azaltmaDonusu === undefined ? {} : { azaltmaDonusu };
+      const ham = bilgi !== null && parca === undefined && oncesiStoksuz(bilgi) ? parcaninHammaddesi(plan) : undefined;
+      const azaltmaDonusu = await azaltmadaDonenler(db, g, ham && { malzemeId: ham.malzemeId, adet: -fark, miktar: ham.miktar }), donen = azaltmaDonusu === undefined ? {} : { azaltmaDonusu };
       await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => {
         const hurda: HurdaYansimasi = { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, istasyonId: g.istasyonId, kisiId: g.kisiId, fark: '0' };
         // Hatalı parçanın döndüğü adımda hurdanın yeri toplamdan bulunmuştur (reworkHurdalariniYerlestir); ikinci kez taşınmaz.

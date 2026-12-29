@@ -31,9 +31,10 @@ import {
   mirasGeriPayi,
   mirasGirmeyeni,
   mirastanCekilecek,
+  parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
-import { beklerDonenler, type DonenKalite, kusurluAdet, ONCEKI_KARARI_BEKLER, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { beklerDonenler, type DonenKalite, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -233,6 +234,8 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     const istenen = s.miktar - await mahsup(s);
     if (istenen <= 0n) continue;
     const kusurlu = { karar_bekliyor: 0n, red: 0n };
+    // İşin geri bıraktığı kırmızı ham madde, sayımın zaten reddedilmiş parçasınındır (5487): ötekilerin kalitesini düşürmez.
+    let birakilan = 0n;
     const hedefPay = s.tasinan === true || plan.oncekiTasinanlar?.has(s.malzemeId) === true ? tasinanPayi : sarfPayi;
     let dusulen = 0n;
     const sarfEt = async (a: DusulenGirdi): Promise<void> => {
@@ -246,13 +249,16 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
       if (plan.giris !== null && s.tasinan === true && (a.kaliteDurumu === 'karar_bekliyor' || a.kaliteDurumu === 'red')) kusurlu[a.kaliteDurumu] += a.miktar;
+      else if (a.kaliteDurumu === 'red' && a.miktar <= birakilan) birakilan -= a.miktar;
       else kalite = enKotuKalite(kalite, a.kaliteDurumu);
       pay(hedefPay, a.partiId, a.miktar);
       dusulen += a.miktar;
     };
     const urun = s.tasinan !== true || plan.giris === null ? null : { malzemeId: plan.giris.malzemeId ?? y.malzemeId, statuId: plan.giris.statuId ?? null };
-    const alinacak = verilen(s.malzemeId, istenen)
+    const secilen = verilen(s.malzemeId, istenen)
       ?? await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }), urun === null ? [] : [urun]);
+    const { satirlar: alinacak, alinan } = s === parcaninHammaddesi(plan) ? await kararliHammadde(db, y, s, plan.giris?.miktar ?? s.miktar, secilen) : { satirlar: secilen, alinan: 0n };
+    birakilan = alinan;
     if (s.tasinan === true) {
       const urunu = urun === null ? [] : await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, urun.malzemeId, y.uretimEmriId);
       await satirlariBirlikteKilitle(db, y.konumId, s, alinacak, urunu.map(({ partiId, statuId }) => ({ malzemeId: urun!.malzemeId, statuId, partiId })));
@@ -309,13 +315,16 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     const secilen = verilen(c.malzemeId, c.miktar) ?? await uretimKaynaklariSec(
       db, y, c.malzemeId, c.kaynakStatuId, c.miktar, c.tasinan === true, mirasKabulu(db, y, { ...c, statuId: c.kaynakStatuId }), c.tasinan === true ? [{ malzemeId: c.malzemeId, statuId: c.hedefStatuId }] : [],
     );
-    const { satirlar, ayir } = await kararliHammadde(db, y, tam, plan.sayim?.adet ?? tam.miktar, secilen);
+    const { satirlar, alinan, ayir } = await kararliHammadde(db, y, tam, plan.sayim?.adet ?? tam.miktar, secilen);
+    let birakilan = alinan;
     await satirlariBirlikteKilitle(db, y.konumId, { malzemeId: c.malzemeId, statuId: c.kaynakStatuId }, satirlar, satirlar.map((a) => ({ malzemeId: c.malzemeId, statuId: c.hedefStatuId, partiId: a.partiId })));
     for (const a of satirlar.sort((x, z) => kaliteSirasi(x.kaliteDurumu, z.kaliteDurumu))) {
       await kilitliYeter(db, { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu }, gorunenMiktar(a));
       await kilitliPayYeter(db, y, c.malzemeId, c.kaynakStatuId, a);
       for (const { karar, ...p } of ayir(a)) await cevir(p, kalite, karar);
-      kalite = enKotuKalite(kalite, a.kaliteDurumu);
+      // İşin geri bıraktığı kırmızı, reddedilmiş parçasınındır: istasyonda yetmeyip eksiden çevrilenlerin kalitesini düşürmez.
+      if (a.kaliteDurumu === 'red' && a.miktar <= birakilan) birakilan -= a.miktar;
+      else kalite = enKotuKalite(kalite, a.kaliteDurumu);
     }
     // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve terminalde
     // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
@@ -447,7 +456,7 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
   for (const a of donenler) y.azaltmaDonusu?.alindi(a.kaliteDurumu, a.miktar);
   const kusurlu = donenler.some((a) => a.kaliteDurumu === 'karar_bekliyor' || a.kaliteDurumu === 'red');
   const donenHali = kusurlu ? y.donenHali?.({ malzemeId: c.malzemeId, statuId: c.kaynakStatuId }) ?? null : null, fazla = kusurlu ? y.azaltmaDonusu?.fazla() ?? null : null;
-  const bekleyenler = donenHali === null ? null : beklerDonenler(donenler.reduce((t, a) => t + a.miktar, 0n), donenHali);
+  const cevrilecek = donenler.reduce((t, a) => t + a.miktar, 0n), bekleyenler = donenHali === null ? null : beklerDonenler(cevrilecek, donenHali), kirmizilar = donenHali === null ? null : kirmiziDonenler(cevrilecek, donenHali);
   for (const a of donenler) {
     const eksiden = a.partiId === null ? enAzi(a.miktar, eksiKalan) : 0n;
     eksiKalan -= eksiden;
@@ -462,7 +471,7 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
     const kapatan = h === null || fazla === null ? 0n : enAzi(eksiden, fazla[h]);
     if (h !== null && fazla !== null) fazla[h] -= kapatan;
     // Adımda bekleyen parça bu adımın kararını da öncekininkini de bekliyor olabilir; önceki adıma hangisinin bekler döneceğini hesap söyler.
-    const kalan = serbestiAyir(yazilan, kapatan), kaliteler: DonenKalite[] = [{ kalite: 'serbest', miktar: kapatan }, ...(h === 'bekleyen' && bekleyenler !== null ? bekleyenler(kalan) : kalan)];
+    const kalan = serbestiAyir(yazilan, kapatan), kaliteler: DonenKalite[] = [{ kalite: 'serbest', miktar: kapatan }, ...(h === 'bekleyen' && bekleyenler !== null ? bekleyenler(kalan) : h === 'red' && kirmizilar !== null ? kirmizilar(kalan) : kalan)];
     for (const k of kaliteler.filter((x) => x.miktar > 0n)) {
       const yazilanKalite = k.onaylanan === true ? 'karar_bekliyor' : k.kalite;
       await statuTasi(db, y.kisiId, {

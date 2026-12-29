@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AdimGecisi, type SayilanParca } from '../uretim-emirleri/disari.ts';
 import {
-  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, girisinEki, halUzakligi, ilerideRedIletisi, kararDagilimi, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, serbestGiren,
+  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, girisinEki, halUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, serbestGiren,
   serbestiAyir, serbesttenRedIletileri, stoktaDuran, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
 } from './gecen-karar-kurallar.ts';
 import { KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
@@ -335,6 +335,35 @@ describe('5401 azaltılan sayımın girdisi bugünkü kararıyla döner', () => 
     assert.deepEqual(bol(3, haller(3, 2, 1)), [1.5, 1, 0.5]);
     // 7 parçadan 100 kg, 3'ü bekler: yuvarlama farkı eksik dönmüş saymaz.
     assert.deepEqual(bol(99.998, { ...haller(4, 3, 0), miktar: adet(100) }), [57.142, 42.856, 0]);
+  });
+  describe('5487 dönen, parçanın ham maddesiyken', () => {
+    const ham = (serbest: number, red: number, ek: Partial<DonenHaller> = {}): DonenHaller => ({ ...haller(serbest, 0, red), ham: true, ...ek });
+    const cevir = (miktar: number, h: DonenHaller, ...satirlar: [KaliteDurumu, number][][]) => {
+      const f = kirmiziDonenler(adet(miktar), h);
+      return satirlar.map((l) => f(l.map(([kalite, n]) => ({ kalite, miktar: adet(n) }))).map((x) => `${x.kalite} ${String(Number(x.miktar) / 1000)}`));
+    };
+    test('reddedilmiş parçanınki sağlam çıkmış olsa da kırmızı döner; önce kırmızı çıkandan', () => {
+      assert.deepEqual(don([cikis('serbest', 20)], 20, ham(16, 4)), [['serbest', 20, 'serbest 16', 'red 4']]);
+      assert.deepEqual(don([cikis('red', 3), cikis('serbest', 17)], 5, ham(1, 4)), [['red', 3, 'red 3'], ['serbest', 2, 'serbest 1', 'red 1']]);
+      assert.deepEqual(don([cikis('serbest', 20)], 20, haller(16, 0, 4)), [['serbest', 20, 'serbest 20']], 'ham madde değilse yazıldığı gibi');
+    });
+    test('sağlam parçanınki yeniden sayılmış kırmızıdan değil sağlam çıkandan döner', () => {
+      assert.deepEqual(don([cikis('red', 4), cikis('serbest', 16)], 7, ham(7, 0)), [['serbest', 7, 'serbest 7']]);
+    });
+    test('bir bölümü elle verilenden karşılanmışsa reddedilen bütün parça olarak döner', () => {
+      assert.deepEqual(don([cikis('serbest', 25)], 25, ham(31, 4, { miktar: adet(35) })), [['serbest', 25, 'serbest 21', 'red 4']]);
+    });
+    test('sağlam ham maddeden doğrudan kırmızı çevrilmiş parça, reddedildiği kadar kırmızı döner', () => {
+      assert.deepEqual(cevir(20, ham(16, 4), [['serbest', 4]]), [['red 4']]);
+      assert.deepEqual(cevir(20, ham(16, 4), [['serbest', 20]]), [['red 4', 'serbest 16']], 'yan malzemesi yüzünden hepsi kırmızı girmiş');
+      assert.deepEqual(cevir(7, ham(0, 7), [['serbest', 3], ['red', 4]]), [['red 3', 'red 4']]);
+      assert.deepEqual(cevir(8, ham(4, 4), [['sartli', 3]], [['serbest', 5]]), [['red 3'], ['red 1', 'serbest 4']], 'birden çok satır');
+      assert.deepEqual(cevir(7, ham(4, 3), [['red', 4], ['serbest', 3]]), [['red 4', 'red 3']], 'ham maddesi baştan kırmızı olan, reddedilenin yerine sayılmaz');
+      assert.deepEqual([cevir(20, ham(20, 0), [['serbest', 4]]), cevir(20, haller(16, 0, 4), [['serbest', 4]])], [[['serbest 4']], [['serbest 4']]]);
+    });
+    test('yuvarlanan miktarın kırıntısı ayrı satır olmaz', () => {
+      assert.deepEqual(cevir(6.66, ham(16, 4), [['serbest', 1.334]]), [['red 1.334']]);
+    });
   });
   describe('adımda bekleyen parça önceki adıma dönerken', () => {
     type Yazilan = [KaliteDurumu, number];
