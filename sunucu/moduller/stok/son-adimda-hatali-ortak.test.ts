@@ -90,6 +90,27 @@ export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean): void {
       await t.say(x.id, 30, adet);
       await t.bitti(x, { serbest: adet });
     });
+    // Düz rotada ilk kayıt karar almışsa aynı operasyonda yeni parça ayrılamaz (sonraki adım başlamıştır).
+    for (const [ilk, iki, once] of [['hurda', 'kabul', true], ['kabul', 'kabul', true], ['hurda', 'rework', true], ['hurda', 'kabul', false], ['kabul', 'sartli_kabul', false], ['rework', 'rework', false]] as const) if (r === ONCULLU || !once) {
+      test(`${r.ad} rota: ilk gelenlerin hepsi (${ilk}), sonra gelenlerin ikisi (${iki}) hatalı, ilk karar ${once ? 'önce' : 'sonra'}: hepsi mamule girer`, async () => {
+        const x = await t.isAc(r, once || iki === 'rework' ? 'ret' : 'terminal');
+        await t.say(x.id, 10, 9);
+        const h = await hepsiHatali(x.id, 3);
+        if (once) await karar(h.kayit, ilk);
+        await arttir(x.id, 20, 6);
+        const son = await adimi(x.id, 30);
+        await geriAc(x.id, son);
+        const kol = await ayir(x.id, son, 2);
+        assert.equal(kol.kolAcildi, true);
+        await yaz(x.id, son, 4);
+        await kapat(x.id, son);
+        if (!once) await karar(h.kayit, ilk);
+        await karar(kol.kayit, iki);
+        if (iki === 'rework') await ekleriSay(kol.kol, 2);
+        if (ilk === 'rework') await ekleriSay(x.id, 3);
+        await t.bitti(x, iki === 'sartli_kabul' ? { serbest: 7, sartli: 2 } : { serbest: ilk === 'hurda' ? 6 : 9 });
+      });
+    }
     test(`${r.ad} rota: son operasyonun sayımı azaltılır ve yeniden artırılır, mamul aynı adetle gider gelir`, async () => {
       const x = await t.isAc(r, 'ret');
       await t.say(x.id, 10, 9);
