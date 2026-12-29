@@ -33,6 +33,7 @@ export const SERBEST_YERLER: Readonly<Record<KonumTuru, boolean>> = {
   raf_gozu: true, kabul: true, depo_zemini: true, palet: true, oda: true, cam_oda: true, bolge: true, istasyon: true, ara_alan: true, uretim_cikisi: true, kisi: true,
   hurda: false, karantina: false, sevkiyat: false, yolda: false, fason: false, bileme_bekler: false, bilemede: false,
 };
+export const serbestYerMi = (konumTur: string): boolean => SERBEST_YERLER[konumTur as KonumTuru];
 // Bakiye satırı serbest sayısına giriyor mu; SERBEST_BAKIYE_SQL ile aynı üç koşul.
 export const serbestteMi = (b: { statuId: number | null; kaliteDurumu: KaliteDurumu; konumTur: string }): boolean =>
   b.statuId === null && (KULLANILABILIR_KALITE as readonly KaliteDurumu[]).includes(b.kaliteDurumu) && SERBEST_YERLER[b.konumTur as KonumTuru];
