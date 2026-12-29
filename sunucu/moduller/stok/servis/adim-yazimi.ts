@@ -31,9 +31,11 @@ import {
   mirasGeriPayi,
   mirasGirmeyeni,
   mirastanCekilecek,
+  parcaninHammaddesi,
   sayimAzalisPlani,
 } from '../kurallar.ts';
 import { beklerDonenler, type DonenKalite, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
+import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
 import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -45,7 +47,7 @@ import { bakiyeDegistir, hareket, siraliKilitle, uretimPartisi } from './ortak.t
 import { azalanGirisSatirlari, azalisKalitesi } from './azalis-kalitesi.ts';
 import { geriCevirmePaylari } from './geri-cevirme-payi.ts';
 import { ustPayiniGecir } from './emir-kapanisi.ts';
-import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
+import { oncekiKararUyarilari, uygunsuzMalzemeUyarilari } from './girdi-uyarisi.ts';
 import { kararliHammadde } from './bas-operasyon.ts';
 import { type TeslimsizGirdi, teslimsizGirdi } from './isin-payi.ts';
 import {
@@ -101,6 +103,7 @@ import {
   girisKarti,
   kilitliYeter,
   kolunAdimi,
+  soylenenPartiler,
 } from './yazim-tipleri.ts';
 
 // Plandaki bir kalemin elle verilenden karşılanan (azalışta geri verilmeyecek) kısmı: zincir hesabı (elle-payi.ts), yoksa elle-sayimi.ts.
@@ -238,6 +241,11 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   };
   // Reddedilmediği hâlde kırmızı ham maddeden sayılan adet.
   let kirmizidan = 0n;
+  // Kişinin söylemediği sağlam lottan düşülen ham maddeler.
+  const soylenen = soylenenPartiler(y.kart), soylenmeden: number[] = [];
+  const hamdanAl = (malzemeId: number, alinan: readonly DusulenGirdi[]): void => {
+    if (alinan.some((a) => kullanilabilirMi(a.kaliteDurumu) && !soylenen.okutulan.includes(a.partiId ?? 0) && !soylenen.baslatilan.includes(a.partiId ?? 0))) soylenmeden.push(malzemeId);
+  };
   for (const s of plan.sarflar) {
     const istenen = s.miktar - await mahsup(s);
     if (istenen <= 0n) continue;
@@ -265,7 +273,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       ?? await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }), urun === null ? [] : [urun]);
     const ham = await kararliHammadde(db, y, plan, s, plan.giris?.miktar ?? s.miktar, secilen), alinacak = ham.satirlar;
     birakilan = ham.birakilan;
-    if (s.tasinan === true) {
+    if (s.tasinan === true || alinacak.length > 1) {
       const urunu = urun === null ? [] : await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, urun.malzemeId, y.uretimEmriId);
       await satirlariBirlikteKilitle(db, y.konumId, s, alinacak, urunu.map(({ partiId, statuId }) => ({ malzemeId: urun!.malzemeId, statuId, partiId })));
     }
@@ -274,6 +282,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       await kilitliPayYeter(db, y, s.malzemeId, s.statuId, a);
       await sarfEt(a);
     }
+    if (s.statuId === null && s.tasinan !== true) hamdanAl(s.malzemeId, alinacak);
     // Kart 3340: istasyonda yetmeyen hammadde ya da önceki adımın parçası eksiye düşülmez; sayım yazılmaz. Elle girişte Uyarıyla
     // geç'te statüsüz hammadde eksiye düşer (4275 D2c).
     if (dusulen < istenen) {
@@ -332,6 +341,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       for (const { karar, ...p } of ayir(a)) await cevir(p, kalite, karar);
       birakilan = kaliteyeIsle(a, birakilan);
     }
+    if (c.kaynakStatuId === null && c.tasinan !== true) hamdanAl(c.malzemeId, satirlar);
     // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) ve terminalde
     // Uyarır'da (4390) hammadde ya da önceki adımın parçası, bütün adaylar (öncülün istasyonu dahil) düşüldükten sonra kalan kadar,
     // istasyonda kendi statüsünde partisiz eksiden çevrilir.
@@ -374,7 +384,11 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     // alır, ara parça başka emre ya da sevke gitmez.
     if (araGiris(plan.giris)) await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: plan.giris.miktar });
   }
-  if (y.uyarilar !== undefined) for (const u of await oncekiKararUyarilari(db, plan.giris?.miktar ?? plan.sayim?.adet ?? 0n, kusur, kirmizidan)) y.uyarilar.add(u);
+  if (y.uyarilar !== undefined) {
+    const uyarilar = await oncekiKararUyarilari(db, plan.giris?.miktar ?? plan.sayim?.adet ?? 0n, kusur, kirmizidan);
+    const lottan = await uygunsuzMalzemeUyarilari(db, { uretimEmriId: y.uretimEmriId, konumId: y.konumId, malzemeler: soylenmeden, parcaninMalzemesi: parcaninHammaddesi(plan)?.malzemeId ?? null });
+    for (const u of [...uyarilar, ...lottan]) y.uyarilar.add(u);
+  }
   return giren;
 }
 

@@ -17,7 +17,10 @@ import {
   stoklanirMi,
 } from '../kurallar.ts';
 import { type GirdiKusuru, oncekiKararIletileri } from '../gecen-karar-kurallar.ts';
+import { uygunsuzMalzemeIletisi } from '../alis-sirasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { hurdaLotuMu, karantinaLotuMu } from '../uretim-lotu-kurallar.ts';
+import { lotAdlari } from './baslatma-karti.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
 import {
@@ -65,6 +68,19 @@ async function kaliteUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number
 // Sayılan parça önceki adımın kararını bekliyor, orada reddedilmiş (5401) ya da reddedilmiş bir parçanın ham maddesinden sayılmış (5487); hepsi binde.
 export const oncekiKararUyarilari = async (db: Db, adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): Promise<string[]> =>
   (kusur.bekleyen + kusur.red + kirmizidan > 0n && await operatorUyarisiAcik(db, 'istasyonda-red') ? oncekiKararIletileri(adet, kusur, kirmizidan) : []);
+// Sayan söylemeden sağlam lottan düşülen ham maddelerin (malzemeler), işe verilmiş uygunsuz lotu istasyonda duruyorsa. Hatalı parçanın lotu ham madde değildir.
+export async function uygunsuzMalzemeUyarilari(db: Db, g: { uretimEmriId: number; konumId: number; malzemeler: readonly number[]; parcaninMalzemesi: number | null }): Promise<string[]> {
+  if (g.malzemeler.length === 0 || !(await operatorUyarisiAcik(db, 'uygunsuz-malzeme'))) return [];
+  const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
+  const kartlar = (await sorgular.uygunsuzMalzemeliKartlar(db, { emirler, konumId: g.konumId, malzemeIdler: g.malzemeler }))
+    .filter((k) => k.uretimLotNo === null || (!karantinaLotuMu(k.uretimLotNo) && !hurdaLotuMu(k.uretimLotNo)));
+  const iletiler: string[] = [];
+  for (const malzemeId of new Set(kartlar.map((k) => k.malzemeId))) {
+    const buradaki = kartlar.filter((k) => k.malzemeId === malzemeId), adlar = await lotAdlari(db, buradaki);
+    iletiler.push(uygunsuzMalzemeIletisi(buradaki.map((k, i) => ({ ad: adlar[i]!, red: k.red, bekleyen: k.bekleyen })), malzemeId === g.parcaninMalzemesi));
+  }
+  return iletiler;
+}
 // Adımın bir adetlik girdisi istasyondan beklenmiyor: elle verilen karşılıyor.
 export const birAdetElleVerildi = (bilgi: AdimBilgisi, malzemeId: number, v: ElleVerilen | undefined): boolean => {
   const birAdet = bilgi.girdiler.filter((x) => x.malzemeNo === malzemeId).reduce((t, x) => t + adetMiktari(1000n, x.miktar), 0n);

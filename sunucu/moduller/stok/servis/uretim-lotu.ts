@@ -816,7 +816,8 @@ export async function bugunkuLot(db: Db, uretimEmriId: number, refakatPartisiId:
 }
 export interface SayimLotuIstegi { emir: SayimEmri; istasyonId: number; uretimEmriId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: ((adaylar: readonly number[]) => Promise<number | null>) | undefined }
 // yeten: eksi sayımda lot sorulamıyorsa adaylardan en eski yeteni (sayımı çağıran bilir). Hiçbiri yetmezse en eski lot seçilir, sayım durmaz.
-export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPartisiId: number | null; uyari: string | null; yetmedi?: true }> {
+// sistemden: lotu sayan söylemedi, burada bulundu.
+export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }> {
   const emir = g.emir;
   const kartId = g.refakatPartisiId === null ? null : await bugunkuLot(db, g.uretimEmriId, g.refakatPartisiId);
   const ayni = { refakatPartisiId: kartId, uyari: null };
@@ -841,7 +842,7 @@ export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPa
   // 4706: yan malzemenin birden çok lotu sayımı durdurmaz; başlatmada seçilen lot önce düşer (baslatmaPartileri).
   const secilecek = tasinanlar.length > 0 ? tasinanlar : hepsi;
   const { belirsiz } = lotlariSec(secilecek, null);
-  if (belirsiz.length === 0) return { refakatPartisiId: secilecek[0]!.id, uyari: null };
+  if (belirsiz.length === 0) return { refakatPartisiId: secilecek[0]!.id, uyari: null, sistemden: true };
   const adaylar = hepsi.filter((a) => belirsiz.some((b) => b.id === a.id));
   if (g.operator) throw dogrulama(sayimLotuSec(adaylar.map((a) => a.lotNo)), 'refakatPartisiId');
   const yeten = g.yeten === undefined ? null : await g.yeten(adaylar.map((a) => a.id));
@@ -850,7 +851,7 @@ export async function sayimLotu(db: Db, g: SayimLotuIstegi): Promise<{ refakatPa
     kisiId: g.kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/sayim-lotu', parametre: {}, modul: 'stok',
     govde: { uretimEmriId: g.uretimEmriId, istasyonId: g.istasyonId, secilen: ilk.lotNo, adaylar: adaylar.map((a) => a.lotNo), neden: yeten === null ? 'kartsız sayım, en eski lot' : 'kartsız eksi sayım, en eski yeten lot' },
   });
-  return { refakatPartisiId: ilk.id, uyari: yeten === null ? sayimLotuKendiliginden(ilk.lotNo) : sayimLotuYeten(ilk.lotNo), ...(g.yeten !== undefined && yeten === null ? { yetmedi: true as const } : {}) };
+  return { refakatPartisiId: ilk.id, uyari: yeten === null ? sayimLotuKendiliginden(ilk.lotNo) : sayimLotuYeten(ilk.lotNo), sistemden: true, ...(g.yeten !== undefined && yeten === null ? { yetmedi: true as const } : {}) };
 }
 
 // Hazırlanan istek (D2 'hazirlandi'), listenin o emre o malzemede doğurduğu lotların hiçbiri hazırlık konumunda kalmayınca 'teslim' olur

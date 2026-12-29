@@ -9,15 +9,15 @@ import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { ekKoyucu } from './malzemesiz-ilk-adim-ortak.test.ts';
 
-export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir; lotlu?: true }
+export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir; lotlu?: true; ayri?: true }
 
 // describe içinde bir kez çağrılır.
 export function basOperasyonOrtami(onek: string) {
   const t = gecenKararOrtami(onek);
   // adimdan 30: OP 20'nin de malzemesi yok, ham madde OP 30'da (iş dört adımlı). ek: eş işin başına, hiçbir operasyonu başlamadan, ekrandan OP 5 eklenir. fason: OP 20 bu firmanındır,
   // gidiş ve dönüşle ilerler. baslat: bundan sonraki operasyonları deneme kendisi başlatır.
-  // ortak: ham maddesi bu işin lotundan gelen, aynı istasyonda ikinci iş. lotlu: "Üretim lotu akışı" açık; ham madde depodan işe teslimle verilir, üretim
-  // lotu o anda doğar ve iş o lotla yürür.
+  // ortak: aynı istasyonda ikinci iş; ham maddesi bu işin lotundandır (lot akışında kendi lotu). lotlu: "Üretim lotu akışı" açık; ham madde depodan işe teslimle verilir, üretim
+  // lotu o anda doğar ve iş o lotla yürür. ayri: OP 10 başka istasyondadır; sonraki operasyon parçayı teslim almadan, önceki istasyondan sayar.
   const malKabul = async (konumId: number, miktar: string): Promise<number> => {
     await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: t.yer.hm, miktar, konumId }] }));
     return (await t.o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [t.yer.hm]))!.id;
@@ -33,11 +33,11 @@ export function basOperasyonOrtami(onek: string) {
   };
   const ac = async (g: BasIsi = {}): Promise<Emir> => {
     if (g.ortak === undefined) await t.yeniFreze();
-    const { id, konum } = t.yer.freze, ist = { id, konum, makine: await t.makineEkle(id) };
-    const { es, izlenmeyen, adimdan, ek, fason, ortak, lotlu, baslat = fason === undefined ? Infinity : 10, ...oteki } = g, malzemesiz = es === undefined && ek === undefined ? { girdisiz: true as const, ...(adimdan === undefined && izlenmeyen === undefined ? { op20Ham: true as const } : {}) } : {};
+    const { id, konum } = t.yer.freze, ist = g.ayri === true ? await t.istasyon('talasli') : { id, konum, makine: await t.makineEkle(id) };
+    const { es, izlenmeyen, adimdan, ek, fason, ortak, lotlu, ayri, baslat = fason === undefined ? Infinity : 10, ...oteki } = g, malzemesiz = es === undefined && ek === undefined ? { girdisiz: true as const, ...(adimdan === undefined && izlenmeyen === undefined ? { op20Ham: true as const } : {}) } : {};
     if (lotlu === true) await t.ayarla('stok.uretim-lotu-akisi', true);
-    const parti = ortak?.parti ?? (lotlu === true ? await malKabul(t.yer.depo.konum, '40') : undefined);
-    const e = await t.emirAc(35, { ist, hamYeri: ist, ...(parti === undefined ? {} : { parti }), ...oteki, ...malzemesiz, ...(adimdan === undefined ? {} : { adimlar: 4 as const }) });
+    const parti = lotlu === true ? await malKabul(t.yer.depo.konum, '40') : ortak?.parti;
+    const e = await t.emirAc(35, { ist, hamYeri: ist, ...(ayri === true ? { oncekiIstasyondan: true as const } : {}), ...(parti === undefined ? {} : { parti }), ...oteki, ...malzemesiz, ...(adimdan === undefined ? {} : { adimlar: 4 as const }) });
     if (adimdan !== undefined && es === undefined) {
       await t.o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $3', [e.id, t.yer.hm, adimdan]);
     }

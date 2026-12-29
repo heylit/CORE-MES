@@ -231,7 +231,7 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 // eksi: eksi sayımın adımı ve adedi; lot sorulamayan kanalda en eski YETEN lot seçilir.
 export async function sayiminLotu(
   db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null, eksi?: { isEmriId: number | null; tur: SayimTuru; fark: number },
-): Promise<{ refakatPartisiId: number | null; uyari: string | null; yetmedi?: true }> {
+): Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }> {
   const c = sayimLotuBagli();
   if (c === null) return { refakatPartisiId, uyari: null };
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
@@ -1592,11 +1592,11 @@ export async function emirBitir(
   const an = await komutAni(db, id);
   const makineId = fark === 0 ? null : await sayimMakinesiSec(db, adimId, kisiId, null);
   const eksi = { isEmriId: adimId, tur: 'saglam' as const, fark };
-  const lot = fark === 0 ? { refakatPartisiId, uyari: null } : await sayiminLotu(db, id, istasyonId, kisiId, refakatPartisiId, eksi);
+  const lot: Awaited<ReturnType<typeof sayiminLotu>> = fark === 0 ? { refakatPartisiId, uyari: null } : await sayiminLotu(db, id, istasyonId, kisiId, refakatPartisiId, eksi);
   // Bitiren kişi adedi elle verir: hiçbir lot yetmiyorsa lotlar tek tek düzeltilir.
   await eksiSayimSiniri(db, id, refakatPartisiId, { refakatPartisiId: lot.refakatPartisiId }, eksi);
   uyarilar.push(lot.uyari);
-  if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, lot.refakatPartisiId, adimId, makineId);
+  if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, lot.refakatPartisiId, adimId, makineId, lot.sistemden);
   // Sınır dışı ölçümü açık adımda eklenen adet sağlama değil ayrılana yazılır; kapanış yazılmış sağlamdır.
   const kapanis = fark > 0 ? (await sayaclar(db, id, adimId)).saglam : mevcut + fark;
   await sorgular.kayitEkle(db, id, kisiId, istasyonId, 'bitir', kapanis, an, adimId);
@@ -1715,7 +1715,7 @@ async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi
 // Sağlam sayım satırı yazılır, sonra aynı işlemde dinleyicilere bildirilir (kart #1289; stok girişi). Dinleyicilerin uyarısı döner.
 async function saglamYaz(
   db: Db, emir: { id: number }, kisiId: number, istasyonId: number, adet: number, duzeltme: boolean, an: string, kararBekliyor = false,
-  refakatPartisiId: number | null = null, adimId: number | null = null, makineId: number | null = null,
+  refakatPartisiId: number | null = null, adimId: number | null = null, makineId: number | null = null, kartSistemden = false,
 ): Promise<string | null> {
   // İlk parça kararı da bekleniyorsa sayım onundur; onaydan sonra Kalite Merkezi sınır dışı aralığa düşeni yeniden ayırır.
   const ayirmaId = kararBekliyor || adet < 0 ? null : await sayimiTutanAyirma(db, { isEmriId: adimId, makineId, an });
@@ -1725,7 +1725,7 @@ async function saglamYaz(
     kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
   });
   return saglamSayimiBildir(db, {
-    uretimEmriId: emir.id, isEmriId, istasyonId, kisiId, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', refakatPartisiId,
+    uretimEmriId: emir.id, isEmriId, istasyonId, kisiId, fark: adet, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', refakatPartisiId, ...(kartSistemden ? { kartSistemden } : {}),
   });
 }
 
@@ -1777,7 +1777,8 @@ export type IlkParcaGereksinimi = 'gerekli' | 'gerekmez';
 // ilkParca (744 a): adımın ilk parça isteyip istemediğini çağıran bilir (rota seçimi, iş türü). "gerekli" adımın ilk parçası o
 // adımın sağlamıyla, "gerekmez" adım kilitsiz sayılır; verilmezse eski davranış: emrin ilk sağlamı.
 // payMakineleri (5438): sayım bölünmüş işin payındansa payın aday makineleri (payinCalistigiMakine).
-type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi; payMakineleri?: readonly number[] };
+// kartSistemden (5511): gövdedeki kartı sayan okutmadı, terminal istasyonda kendisi buldu.
+type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId?: number; ilkParca?: IlkParcaGereksinimi; payMakineleri?: readonly number[]; kartSistemden?: boolean };
 // 4657 (kart madde 5, Risk k1-k2): eksi sağlam (terminal, SmartES, elle) öncülün sağlamını fasona gidenin altına indiremez. Ölçüm emir
 // kilidi altında, gidişle aynı kilit.
 export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
@@ -1810,6 +1811,7 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
   const eksi = { isEmriId: adimId, tur: govde.tur === 'hurda' ? 'hurda' as const : kararBekliyor ? 'karar_bekliyor' as const : 'saglam' as const, fark: govde.adet };
   const lot = await sayiminLotu(db, id, istasyonId, kisiId, govde.refakatPartisiId ?? null, eksi);
   const refakatPartisiId = lot.refakatPartisiId;
+  const kartSistemden = lot.sistemden === true || secenek.kartSistemden === true;
   let hurdaNedeniId: number | null = null;
   let asimUyarisi: string | null = null;
   if (govde.tur === 'hurda' && govde.adet < 0) {
@@ -1847,14 +1849,14 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
   const makineId = await sayimMakinesiSec(db, adimId, kisiId, govde.makineId ?? null, govde.makineId == null ? payMakinesi : null);
   let uyari: string | null = null;
   if (govde.tur === 'saglam') {
-    uyari = await saglamYaz(db, emir, kisiId, istasyonId, govde.adet, govde.adet < 0, await komutAni(db, id), kararBekliyor, refakatPartisiId, adimId, makineId);
+    uyari = await saglamYaz(db, emir, kisiId, istasyonId, govde.adet, govde.adet < 0, await komutAni(db, id), kararBekliyor, refakatPartisiId, adimId, makineId, kartSistemden);
   } else {
     if (hurdaNedeniId === null) throw dogrulama(HURDA_NEDENI_YOK, 'hurdaNedeniId');
     const { isEmriId } = await sorgular.sayimEkle(db, {
       emirId: id, kisiId, istasyonId, tur: 'hurda', adet: govde.adet, hurdaNedeniId, duzeltme: govde.adet < 0, an: await komutAni(db, id), refakatPartisiId, isEmriId: adimId, makineId,
       kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
     });
-    uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId });
+    uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId, ...(kartSistemden ? { kartSistemden } : {}) });
   }
   if (govde.adet > 0) await calismaSahibiOl(db, emir, adim, kisiId);
   return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(lot.uyari, asimUyarisi, uyari) };

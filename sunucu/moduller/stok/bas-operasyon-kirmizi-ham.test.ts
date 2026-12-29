@@ -113,6 +113,18 @@ describe('5487 reddedilen parçanın bıraktığı kırmızı ham madde (gerçek
     await defter();
   });
 
+  test('K14: işin bıraktığı kırmızıyı başka iş harcadıysa, aynı lotun sonradan uygunsuz bulunan ham maddesi onun yerine geçmez, lotun kararını taşır', async () => {
+    const a = await ac({ adimlar: 2 }), b = await ac({ adimlar: 2, ortak: a });
+    await hamKalsin(a, 24);
+    await yurut(a, BIRAKAN);
+    await yurut(b, '10+24 20+24 20-8');
+    assert.deepEqual([await urunu(b), await ham()], [[12, 0, 4], [8, 0, 0]]);
+    await hamHali(a, 'red', 4);
+    await yurut(b, '20+8');
+    assert.deepEqual([await urunu(b), await ham()], [[12, 0, 12], [0, 0, 0]]);
+    await defter();
+  });
+
   // Üretim lotunda ham madde de işin lotundadır: ürün, ham maddenin kartı dışında kalandır.
   const cikan = async (e: Emir): Promise<number[]> => {
     const l = await t.o().vt.sorgu<{ q: string; m: number }>(

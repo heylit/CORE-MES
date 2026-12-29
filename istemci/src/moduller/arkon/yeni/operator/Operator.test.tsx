@@ -1801,6 +1801,14 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     });
     return istekler;
   };
+  const birSay = async (istekler: Istek[]) => {
+    const sayimlar = () => istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: Record<string, unknown>[] }).satirlar ?? []);
+    await tusAcilsin();
+    fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
+    await waitFor(() => { expect(sayimlar()).toHaveLength(1); }, { timeout: 10000 });
+    const { kind, delta, refakatPartisiId, kartSistemden } = sayimlar()[0]!;
+    return { kind, delta, refakatPartisiId, kartSistemden };
+  };
 
   it('okutulan refakat kartı işi o kartla açar, başlatmaz (1062)', async () => {
     const istekler = kur();
@@ -1826,7 +1834,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
-  it('4595 a: malzemesi bu istasyonda teslim alınmış işte Başlat etiket sormaz, o kayıtla başlar', async () => {
+  it('4595 a, 5511: malzemesi bu istasyonda teslim alınmış işte Başlat etiket sormaz, o kayıtla başlar; sayım kartı terminalin bulduğunu söyler', async () => {
     const istekler = kur(true);
     arkonAc('/uretim-terminali');
     const d = await ekran();
@@ -1835,8 +1843,9 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await new Promise((r) => setTimeout(r, 300));
     await isiBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
-    expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
+    expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4, kartSistemden: true });
     expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
+    expect(await birSay(istekler)).toEqual({ kind: 'good', delta: 1, refakatPartisiId: 4, kartSistemden: true });
   }, 40000);
 
   it('3337-2 a: kartla açılmış iş Başlat\'ta kart sormaz, kartıyla başlar; malzemesi burada olmayan işte pencere yalnız bu işin kayıtlarını yazar', async () => {
@@ -1858,6 +1867,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
     expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
+    expect(await birSay(istekler)).toEqual({ kind: 'good', delta: 1, refakatPartisiId: 4, kartSistemden: undefined });
   }, 40000);
 
   it('4675: Başlat penceresinde kamera açıkken okutma arkadaki pencereye gitmez; kamera kapanınca aynı okutma işi başlatır', async () => {

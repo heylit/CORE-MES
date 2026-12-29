@@ -1974,10 +1974,10 @@ export type YansimaKomutu =
   | { komut: 'durdur'; nedenKodu: string; makineKodu: string | null; hazirlik: boolean }
   | { komut: 'bitir' }
   // kararBekliyor: adetin ilk parça kararı beklenirken sayılan kısmı (131 b); TMI'de sağlama değil karar bekleyene yazılır.
-  // refakatPartisiId: terminalde açık refakat kartı (kart #156); yoksa null ve kartı stok sayımdan bulur.
-  | { komut: 'saglam'; adet: number; kararBekliyor: number; refakatPartisiId: number | null }
+  // refakatPartisiId: terminalde açık refakat kartı (kart #156); yoksa null ve kartı stok sayımdan bulur. kartSistemden (5511): kartı kişi okutmadı.
+  | { komut: 'saglam'; adet: number; kararBekliyor: number; refakatPartisiId: number | null; kartSistemden?: true }
   // Eksi hurda düzeltmedir (kart #1194): nedeni verilmezse TMI son hurdanın nedenini yazar.
-  | { komut: 'hurda'; adet: number; nedenKodu: string | null; refakatPartisiId: number | null };
+  | { komut: 'hurda'; adet: number; nedenKodu: string | null; refakatPartisiId: number | null; kartSistemden?: true };
 
 export interface YansimaKarari {
   // `tmi-ue` paketinde emir; `tmi-ie` paketinde null, emir iş emrinden çözülür (servis.ts `kararinEmri`).
@@ -2076,17 +2076,18 @@ function kimlikAlani(satir: Readonly<Record<string, unknown>>, alan: string): nu
 function sayimKomutu(satir: Readonly<Record<string, unknown>>): { komut: YansimaKomutu } | { neden: string } {
   const delta = satir['delta'];
   const refakatPartisiId = sayimKarti(satir);
+  const kart = { refakatPartisiId, ...(refakatPartisiId !== null && satir[KART_SISTEMDEN_ALANI] === true ? { kartSistemden: true as const } : {}) };
   if (typeof delta !== 'number' || !Number.isSafeInteger(delta)) return { neden: 'Sayım farkı tam sayı değil.' };
   if (delta === 0) return { neden: SIFIR_SAYIM };
   if (satir['kind'] === 'good') {
     const bekleyen = satir[KARAR_BEKLIYOR_ALANI];
     const kararBekliyor = typeof bekleyen === 'number' && Number.isSafeInteger(bekleyen) && delta > 0 ? Math.min(Math.max(bekleyen, 0), delta) : 0;
-    return { komut: { komut: 'saglam', adet: delta, kararBekliyor, refakatPartisiId } };
+    return { komut: { komut: 'saglam', adet: delta, kararBekliyor, ...kart } };
   }
   if (satir['kind'] !== 'scrap') return { neden: 'Sayım türü tanınmıyor.' };
   const kod = kodMetni(satir['reason']);
-  if (delta < 0) return { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, refakatPartisiId } };
-  return kod === null ? { neden: 'Hurda nedeni yok: CORE nedensiz hurda kabul etmez.' } : { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, refakatPartisiId } };
+  if (delta < 0) return { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, ...kart } };
+  return kod === null ? { neden: 'Hurda nedeni yok: CORE nedensiz hurda kabul etmez.' } : { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, ...kart } };
 }
 
 // Elle bölünmüş iş (kart #1572): parça kendi adedinden fazla sağlam sayamaz (düzeltme ve hurda serbest). Parça plandan kalktıysa sayım alınmaz.

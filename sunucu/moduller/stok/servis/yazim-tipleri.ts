@@ -34,7 +34,13 @@ export const kararOpu = (parca: ParcaninAdimi | undefined, opNo: number | undefi
 // once (4753): numaralı lotta yalnız lotun kendi partileri öne alınır. Lotun ayrıldığı mal kabul lotunun istasyondaki kalanı lotun değildir; öne
 // alınırsa emrin kendi parçası dururken o harcanır. Düşerse yine kartın sayılır (partiler), yeni kart açılmaz.
 // yalniz: geri alınan parça yalnız kartın partilerinden düşer (toplamı azaltma: kişi hangi lotun azalacağını görerek onaylar).
-export interface SayimKarti { id: number | null; partiler: readonly number[]; once?: readonly number[]; baslatma?: readonly number[]; ustLotu?: true; yalniz?: true }
+// sistemden: kartı kişi okutmadı, istasyonda sistem buldu; sonradan reddedilirse sağlamın önüne geçmez (5511). baslatmadaOkutulan: baslatma'dan kişinin
+// okuttukları. Kimin seçtiği bilinmeyen kart okutulmuş sayılır: kırmızısı kırmızı girer, serbest girmez.
+export interface SayimKarti {
+  id: number | null; partiler: readonly number[]; once?: readonly number[]; sistemden?: true; baslatma?: readonly number[]; baslatmadaOkutulan?: readonly number[]; ustLotu?: true; yalniz?: true;
+}
+export const soylenenPartiler = (kart: SayimKarti | undefined): { okutulan: readonly number[]; baslatilan: readonly number[] } =>
+  ({ okutulan: kart === undefined || kart.sistemden === true ? [] : kart.once ?? kart.partiler, baslatilan: kart?.baslatmadaOkutulan ?? [] });
 export async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number | null | undefined, kaliteKarariLotu = false, artis = false): Promise<SayimKarti> {
   if (refakatPartisiId === null || refakatPartisiId === undefined) return { id: null, partiler: [] };
   const kendi = await sorgular.refakatPartisiBul(db, refakatPartisiId);
@@ -123,6 +129,7 @@ export const geriAlmaAdaylari = <T extends { partiId: number | null }>(l: readon
 // Parçanın HM'sinin arandığı statüler: önceki adımdan gelen statü, serbest, adım statüsü (ilk adımda önceki statü yoktur).
 export interface HurdaSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; hurdaNedeniId: number; fark: string; refakatPartisiId?: number | null;
+  kartSistemden?: true;
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
   // Rework ve tekrar adımında orada olmayan parçanın hurdası (5334): kabul edilmiş parçadan düşer, düşülen miktar döner.

@@ -22,6 +22,8 @@ export interface SaglamSayimOlayi {
   kaliteDurumu: 'serbest' | 'karar_bekliyor' | 'sartli';
   // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
   refakatPartisiId: number | null;
+  // 5511: partiyi sayan kişi okutmadı; terminal ya da stok istasyonda kendisi buldu.
+  kartSistemden?: true;
   // 4514 b: "Stoğa girişi sınırlar"da ya da sınıra girmiş emirde stoğun yazacağı fark ve adımın bu olaydan önce stoğa yansıyanı (ondalık
   // metin). Yoksa stok fark ve sayımdan okuduğu öncekiyle yazar (bugünkü yol). Sayım dışı dinleyiciler (takım ömrü) bunları okumaz.
   stokFarki?: string;
@@ -123,6 +125,7 @@ export interface HurdaSayimOlayi {
   fark: string;
   // Sayılan parçanın refakat partisi (kart #125); kartsız sayımda null. Geçerliliğini dinleyen stok denetler.
   refakatPartisiId: number | null;
+  kartSistemden?: true;
   // 4620 D7c: yalnız kalite kararının iç yolu verir; kolda üst emrin lot kartı geçer (hurdanın hammaddesi hatalı parçanın lotundan).
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
@@ -207,7 +210,7 @@ export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Prom
 export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null }
 export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
 export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null> }) =>
-  Promise<{ refakatPartisiId: number | null; uyari: string | null; yetmedi?: true }>;
+  Promise<{ refakatPartisiId: number | null; uyari: string | null; sistemden?: true; yetmedi?: true }>;
 let sayimEmriCozucusu: SayimEmriCozucusu | null = null;
 let sayimLotuCozucusu: SayimLotuCozucusu | null = null;
 export function sayimEmriCozucusuKaydet(c: SayimEmriCozucusu | null): void { sayimEmriCozucusu = c; }
