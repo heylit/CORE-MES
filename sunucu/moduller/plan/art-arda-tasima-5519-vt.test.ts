@@ -180,4 +180,36 @@ describe('plan (gerçek PostgreSQL): art arda taslak taşıması (5519)', () => 
     assert.deepEqual(b.taslak!.satirlar, e1.taslak!.satirlar); assert.ok(bekleyen(b) > 0);
     await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
   });
+
+  test('5518 D1b: beklemeden yazılan on karışık değişiklik ve arada Geri al düşmez; tek hesap hepsini dizer, elle sıra ve son taşıma tutar', async () => {
+    const { mk, isler } = await hazirla('TE', 5);
+    const [a, b, d, e, f] = isler as [string, string, string, string, string];
+    const bekleyen = (t: TaslakCevabi): number => ((t.calisma as unknown as { bekleyen?: unknown[] }).bekleyen ?? []).length;
+    const tasi = (isId: string, baslangic: number) => ({ tur: 'tasi', isId, tezgah: mk, baslangic });
+    const sirala = (isId: string, sira: string[]) => ({ tur: 'istasyon-sira', tezgah: mk, isId, sira });
+    const adimlar: (Record<string, unknown> | 'geri')[] = [
+      tasi(a, 48 + 9), sirala(d, [d, b]), tasi(e, 72 + 9), 'geri', sirala(f, [d, f, b]), tasi(e, 96 + 9),
+      { tur: 'istasyon-sira-kaldir', tezgahlar: [mk] }, sirala(f, [f, b, d]), tasi(a, 48 + 10), 'geri', tasi(a, 48 + 11), sirala(b, [f, d, b]),
+    ];
+    let son: TaslakCevabi | null = null, n = 0;
+    for (const [i, x] of adimlar.entries()) {
+      const r = x === 'geri' ? await istek(c.planlama, 'POST', `${TASLAK}/geri-al`, { taslakSurumu: await surumu() }) : await istek(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: await surumu(), komut: x });
+      assert.equal(r.statusCode, 200, `${String(i)}: ${r.body}`); temiz(r.body, String(i));
+      son = r.json<TaslakCevabi>(); n += x === 'geri' ? -1 : 1;
+      assert.equal(son.taslak!.satirlar.length, n, `${String(i)}: satır sayısı`);
+      assert.ok(son.taslak!.satirlar.every((q) => q.hata === null), JSON.stringify(son.taslak!.satirlar));
+      assert.ok(bekleyen(son) > 0, `${String(i)}: dizilmeyi bekler`);
+    }
+    const taslakSurumu = son!.taslak!.surum;
+    const { is } = await tamam<{ is: string }>(c.planlama, 'POST', `${TASLAK}/degerlendirme`, { taslakSurumu, istek: { tur: 'plan-uygula', isler: ['*'] } });
+    await bekle(is);
+    const g = await tamam<TaslakCevabi>(c.planlama, 'POST', `${TASLAK}/diz`, { taslakSurumu, is });
+    assert.equal(bekleyen(g), 0); assert.ok(g.taslak!.satirlar.every((q) => q.hata === null));
+    const o = ops(g);
+    assert.equal(Object.keys(o).filter((k) => isler.includes(k)).length, 5, 'hiçbir iş düşmedi');
+    yakin(o[a]!.S, 48 + 11, 'son taşıma'); yakin(o[e]!.S, 96 + 9, 'geri alınandan sonraki taşıma');
+    assert.ok(o[f]!.S < o[d]!.S && o[d]!.S < o[b]!.S, `elle sıra: ${JSON.stringify([o[f], o[d], o[b]])}`);
+    assert.deepEqual(ops(await tamam<TaslakCevabi>(c.planlama, 'GET', TASLAK)), o, 'yenileyince aynı');
+    await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
+  });
 });
