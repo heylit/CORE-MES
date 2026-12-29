@@ -84,18 +84,31 @@ describe('ürün kapasite planı kuralları (5548, saf)', () => {
     assert.deepEqual([r.takvimDk, r.gun, r.takvimsiz], [[30, 30], [1, 0], 0]);
     assert.deepEqual(istasyonAylari([[{ takvim: iki, parca }]], [0.5], aylar, sinir - SA / 4).takvimDk, [7.5, 15], 'geçmiş dakika sayılmaz, kişi payı çarpılır');
     const bos = takvim([], [], false);
-    assert.deepEqual(istasyonAylari([[{ takvim: bos, parca }]], [1], aylar, parca.bas), { gun: [null, null], takvimDk: [null, null], takvimsiz: 1 });
+    assert.deepEqual(istasyonAylari([[{ takvim: bos, parca }]], [1], aylar, parca.bas), { gun: [null, null], takvimDk: [null, null], tezgahGun: [null, null], bosCumartesi: [null, null], takvimsiz: 1 });
     assert.deepEqual(istasyonAylari([[{ takvim: bos, parca }], [{ takvim: iki, parca }]], [1, 1], aylar, parca.bas).takvimsiz, 1);
     assert.deepEqual(istasyonAylari([[{ takvim: null, parca }]], [1], aylar, parca.bas).takvimDk, [null, null]);
   });
 
+  test('D2 K12: tezgâh-gün tezgâhların günlerinin toplamıdır; boş Cumartesi tatil, izin, geçmiş ve çalışılan Cumartesiyi saymaz', () => {
+    const aylar = ayPencereleri('2027-01', 1);
+    const parca = { bas: tesisGunBasi('2027-01-01'), bit: tesisGunBasi('2027-02-01') };
+    // Ocak 2027 Cumartesileri: 2, 9, 16, 23, 30.
+    const gun = (tarih: string, dakika: number, ek: object = {}) => ({ tarih, dakika, kapali: null, ...ek });
+    const takvim = (gunler: unknown[]) => [{ takvim: { araliklar: [], gunler, vardiyaTanimli: true } as unknown as KaynakTakvimi, parca }];
+    const a = takvim([gun('2027-01-02', 0), gun('2027-01-04', 480), gun('2027-01-05', 480), gun('2027-01-09', 0), gun('2027-01-10', 0), gun('2027-01-16', 0, { kapali: { tur: 'tatil', ad: null } }), gun('2027-01-23', 480), gun('2027-01-30', 0)]);
+    const b = takvim([gun('2027-01-04', 480), gun('2027-01-09', 0, { izinli: true }), gun('2027-01-30', 0)]);
+    const r = istasyonAylari([a, b], [1, 0.5], aylar, tesisGunBasi('2027-01-02') + SA);
+    assert.deepEqual([r.gun, r.tezgahGun, r.bosCumartesi], [[3], [3.5], [2.5]]);
+  });
+
   test('K6: gerçekleşen hız performans x kalitedir; hiç iş yapmamış ya da süresiz sağlamı olan istasyonda hedef ve "yetersiz"', () => {
-    assert.deepEqual(hizOrani(0.9, { performans: 0.95, kalite: 0.95, suresizSaglam: 0 }, false), { oran: 0.9, olcum: null });
-    assert.deepEqual(hizOrani(0.9, { performans: 0.9, kalite: 1, suresizSaglam: 0 }, true), { oran: 0.9, olcum: 'olculdu' });
-    assert.deepEqual(hizOrani(0.8, { performans: null, kalite: null, suresizSaglam: 0 }, true), { oran: 0.8, olcum: 'yetersiz' });
-    assert.deepEqual(hizOrani(0.8, { performans: 0, kalite: 1, suresizSaglam: 0 }, true), { oran: 0.8, olcum: 'yetersiz' });
-    assert.deepEqual(hizOrani(0.8, { performans: 0.5, kalite: 1, suresizSaglam: 3 }, true), { oran: 0.8, olcum: 'yetersiz' });
-    assert.deepEqual(hizOrani(0.8, undefined, true), { oran: 0.8, olcum: 'kapsam-disi' });
+    const olcu = { performans: 0.9, kalite: 1, suresizSaglam: 0, calismaDk: 6000 };
+    assert.deepEqual(hizOrani(0.9, olcu, false), { oran: 0.9, olcum: null, olcumSaat: null });
+    assert.deepEqual(hizOrani(0.8, olcu, true), { oran: 0.9, olcum: 'olculdu', olcumSaat: 100 });
+    for (const x of [{ performans: null, kalite: null }, { performans: 0 }, { performans: 0.5, suresizSaglam: 3 }]) assert.deepEqual(hizOrani(0.8, { ...olcu, ...x }, true), { oran: 0.8, olcum: 'yetersiz', olcumSaat: 100 });
+    assert.deepEqual(hizOrani(0.8, undefined, true), { oran: 0.8, olcum: 'kapsam-disi', olcumSaat: null });
+    // K15 (D2): 40 saatin altındaki ölçü hız sayılmaz; tam 40 saat sayılır.
+    assert.deepEqual([39, 40, 41].map((s) => hizOrani(0.8, { ...olcu, calismaDk: s * 60 }, true)), [{ oran: 0.8, olcum: 'yetersiz', olcumSaat: 39 }, { oran: 0.9, olcum: 'olculdu', olcumSaat: 40 }, { oran: 0.9, olcum: 'olculdu', olcumSaat: 41 }]);
   });
 
   test('kullanılabilirlik ortak kayıttan yalnız oran olarak okunur; yoksa ya da bozuksa varsayılan 85', () => {

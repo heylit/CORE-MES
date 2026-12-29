@@ -857,3 +857,28 @@ export const canliyaAlinanlarSonra = (db: Db, an: string): Promise<CanliyaAlinan
 export const defterSonra = async (db: Db, an: string, olaylar: readonly string[], sinir: number): Promise<DefterOkumasi[]> =>
   (await db.sorgu<DefterOkumasi>(`SELECT id::int AS id, olay, bekleyen_id AS "bekleyenId", ne, ayrinti, isler, gerekce, kisi_id AS "kisiId", zaman
               FROM plan_degisiklik_defteri WHERE zaman > $1::timestamptz AND olay = ANY($2::text[]) ORDER BY id DESC LIMIT $3`, [an, [...olaylar], sinir])).reverse();
+
+/* ---------------- 5548: elle yazılan aylık plan adedi ---------------- */
+
+export interface UrunPlaniSatiri { malzemeNo: number; surum: number; yazan: number; yazildi: string; aylar: { ay: string; adet: number; gelen: number }[] }
+// Ay satırı olmayan plan da döner: sürümü sonraki yazmanın beklediğidir.
+export const urunPlanlari = (db: Db): Promise<UrunPlaniSatiri[]> => db.sorgu(
+  `SELECT p.malzeme_no AS "malzemeNo", p.surum, p.yazan_kisi_id AS yazan, to_json(p.yazildi) #>> '{}' AS yazildi,
+          coalesce(json_agg(json_build_object('ay', to_char(a.ay, 'YYYY-MM'), 'adet', a.adet, 'gelen', a.gelen_adet) ORDER BY a.ay) FILTER (WHERE a.ay IS NOT NULL), '[]') AS aylar
+     FROM plan_urun_plani p LEFT JOIN plan_urun_aylik_adet a USING (malzeme_no)
+    GROUP BY p.malzeme_no ORDER BY p.malzeme_no`);
+// Beklenen sürüm yoksa plan ilk kez açılır. Satır dönmezse başkası önce yazmıştır; aynı anda açan iki kişiden ikincisi de buraya düşer.
+export async function urunPlaniSurumle(db: Db, malzemeNo: number, beklenen: number | null, kisiId: number): Promise<number | null> {
+  return (await (beklenen === null
+    ? db.tek<{ surum: number }>('INSERT INTO plan_urun_plani (malzeme_no, yazan_kisi_id) VALUES ($1, $2) ON CONFLICT (malzeme_no) DO NOTHING RETURNING surum', [malzemeNo, kisiId])
+    : db.tek<{ surum: number }>('UPDATE plan_urun_plani SET surum = surum + 1, yazan_kisi_id = $3, yazildi = now() WHERE malzeme_no = $1 AND surum = $2 RETURNING surum', [malzemeNo, beklenen, kisiId])
+  ))?.surum ?? null;
+}
+export async function urunPlaniAylariniYaz(db: Db, malzemeNo: number, aylar: readonly { ay: string; adet: number; gelen: number }[]): Promise<void> {
+  await db.sorgu('DELETE FROM plan_urun_aylik_adet WHERE malzeme_no = $1', [malzemeNo]);
+  if (aylar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO plan_urun_aylik_adet (malzeme_no, ay, adet, gelen_adet)
+     SELECT $1, (x.ay || '-01')::date, x.adet, x.gelen FROM unnest($2::text[], $3::numeric[], $4::numeric[]) AS x (ay, adet, gelen)`,
+    [malzemeNo, aylar.map((a) => a.ay), aylar.map((a) => a.adet), aylar.map((a) => a.gelen)]);
+}

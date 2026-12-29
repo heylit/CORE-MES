@@ -214,3 +214,167 @@ export const aydanSonra = (ay: string, n: number): string => {
   const s = aySirasi(ay) + n;
   return `${String(Math.floor(s / 12)).padStart(4, '0')}-${String((s % 12) + 1).padStart(2, '0')}`;
 };
+
+// ---------- elle yazılan plan (5548 D2) ----------
+// Ay sırası -> adet; sıra bu aydan sayılır, geçmiş ay eksidir.
+export type AyAdedi = ReadonlyMap<number, number>;
+// Plan adedinin hangi teslim ayının siparişi için olduğu.
+export interface PlanBagi { teslim: number; plan: number; adet: number }
+export interface YerlesenPlan {
+  baglar: PlanBagi[];
+  // Siparişi aşan yazılmış adet, planlandığı ayda.
+  tahmin: Map<number, number>;
+  // Plan yazıldıktan sonra o teslim ayına eklenen sipariş (yeni sipariş ya da termin değişikliği).
+  eklenen: Map<number, number>;
+  // Geçerli plan adedi: bağlı adetler ve tahmin.
+  ay: Map<number, number>;
+}
+const arttir = (m: Map<number, number>, k: number, n: number): void => { m.set(k, (m.get(k) ?? 0) + n); };
+// Geçmiş ayın adedi, siparişteki gecikmiş adet gibi, bu aya girer.
+export function buAyaKatla(m: AyAdedi): Map<number, number> {
+  const s = new Map<number, number>();
+  for (const [k, n] of m) if (n > PAY) arttir(s, Math.max(0, k), n);
+  return s;
+}
+const sirayla = (m: AyAdedi): { ay: number; adet: number }[] => [...m].map(([ay, adet]) => ({ ay, adet })).sort((a, b) => a.ay - b.ay);
+
+// Yazılan plan bir kez okunmaz: üretim, iptal, yeni sipariş ve termin değişimi plana, ait olduğu teslim ayından işlenir. Ay ay hesap yetmez:
+// başka aya kaydırılan adet üretilince planı düşmez, kaydırılan aya gelen yeni sipariş de tahmin sanılıp gizlenirdi.
+export function planiYerlestir(yazilan: AyAdedi, yazarkenGelen: AyAdedi, simdiGelen: AyAdedi): YerlesenPlan {
+  const plan = sirayla(buAyaKatla(yazilan)), g0 = buAyaKatla(yazarkenGelen), g1 = buAyaKatla(simdiGelen);
+  const teslimler = sirayla(g0);
+  let baglar: PlanBagi[] = [];
+  // Önce zamanında yapılabilenler eşlenir, sonra artan sipariş artan plana: geç kalan adet en az çıkar, yeniden kaydetmek onu büyütmez.
+  for (const zamaninda of [true, false]) {
+    for (const t of teslimler) {
+      for (const p of plan) {
+        if (zamaninda && p.ay > t.ay) break;
+        const n = Math.min(t.adet, p.adet);
+        if (n <= PAY) continue;
+        baglar.push({ teslim: t.ay, plan: p.ay, adet: n });
+        t.adet -= n;
+        p.adet -= n;
+      }
+    }
+  }
+  const tahmin = new Map(plan.filter((p) => p.adet > PAY).map((p) => [p.ay, p.adet]));
+  const eklenen = new Map<number, number>();
+  for (const teslim of [...new Set([...g0.keys(), ...g1.keys()])].sort((a, b) => a - b)) {
+    let fark = (g1.get(teslim) ?? 0) - (g0.get(teslim) ?? 0);
+    for (const b of baglar.filter((x) => x.teslim === teslim).sort((x, y) => x.plan - y.plan)) {
+      if (fark >= -PAY) break;
+      const n = Math.min(b.adet, -fark);
+      b.adet -= n;
+      fark += n;
+    }
+    if (fark <= PAY) continue;
+    eklenen.set(teslim, fark);
+    for (const [ay, adet] of [...tahmin].sort((a, b) => a[0] - b[0])) {
+      const n = Math.min(adet, fark);
+      if (n <= PAY) continue;
+      baglar.push({ teslim, plan: ay, adet: n });
+      tahmin.set(ay, adet - n);
+      fark -= n;
+    }
+    if (fark > PAY) baglar.push({ teslim, plan: teslim, adet: fark });
+  }
+  baglar = baglar.filter((b) => b.adet > PAY);
+  for (const [ay, adet] of tahmin) if (adet <= PAY) tahmin.delete(ay);
+  const ay = new Map<number, number>();
+  for (const b of baglar) arttir(ay, b.plan, b.adet);
+  for (const [k, n] of tahmin) arttir(ay, k, n);
+  return { baglar, tahmin, eklenen, ay };
+}
+
+// Tam sayı adedi ağırlıklara böler; yuvarlama artığı en büyük kesirli paylara gider, toplam aynı kalır. Kesirli artık son paya eklenir.
+export function agirliklaDagit(toplam: number, agirliklar: readonly number[]): number[] {
+  const hepsi = topla(agirliklar);
+  if (hepsi <= 0 || toplam <= 0) return agirliklar.map(() => 0);
+  const tam = Math.floor(toplam + PAY);
+  const pay = agirliklar.map((a) => (tam * a) / hepsi);
+  const sonuc = pay.map((x) => Math.floor(x + PAY));
+  const sira = pay.map((x, i) => ({ i, kesir: x - sonuc[i]! })).filter((x) => agirliklar[x.i]! > 0).sort((a, b) => b.kesir - a.kesir || a.i - b.i);
+  for (let n = tam - topla(sonuc), k = 0; n > 0; n -= 1, k += 1) sonuc[sira[k % sira.length]!.i]! += 1;
+  const artik = toplam - tam;
+  if (artik > PAY) sonuc[agirliklar.findLastIndex((a) => a > 0)]! += artik;
+  return sonuc;
+}
+
+// ---------- denemeler (5548 D2): yalnız ekranda, hiçbir kayda dokunmaz ----------
+export interface DenemeIstasyonu extends HesapIstasyonu {
+  // Ay başına: etkinlik uygulanmamış dakika, tezgâhların çalıştığı günlerin toplamı ve çalışmadıkları Cumartesilerin toplamı (tezgâh-gün).
+  takvimDk: readonly (number | null)[];
+  tezgahGun: readonly (number | null)[];
+  bosCumartesi: readonly (number | null)[];
+  // Takvimi bilinen tezgâh ya da kişi.
+  bilinenKaynak: number;
+}
+export interface Deneme { vardiya?: boolean; cumartesi?: boolean; tezgah?: boolean; fason?: boolean }
+export const FASON_PAYI = 0.25;
+const TAM_GUN_DK = 1440;
+const bilinen = (l: readonly (number | null)[]): number => l.reduce<number>((a, b) => a + (b ?? 0), 0);
+
+// İstasyonun bir tezgâh-gününde bugünkü ortalama dakikası; çalıştığı gün yoksa null.
+export const gunlukDk = (i: DenemeIstasyonu): number | null => { const g = bilinen(i.tezgahGun); return g > 0 ? bilinen(i.takvimDk) / g : null; };
+export type DenemeEngeli = 'uc-vardiya' | 'bos-cumartesi-yok' | 'kaynak-yok' | 'is-yok' | 'bilinmiyor';
+export function denemeEngeli(i: DenemeIstasyonu, tur: keyof Deneme, isVar: boolean): DenemeEngeli | null {
+  if (tur === 'fason') return isVar ? null : 'is-yok';
+  const g = gunlukDk(i);
+  if (g === null || !biliniyorMu(i)) return 'bilinmiyor';
+  if (tur === 'vardiya') return g + VARDIYA_DK > TAM_GUN_DK + PAY ? 'uc-vardiya' : null;
+  if (tur === 'cumartesi') return bilinen(i.bosCumartesi) > 0 ? null : 'bos-cumartesi-yok';
+  return i.bilinenKaynak > 0 ? null : 'kaynak-yok';
+}
+
+// (dakika + 480 x tezgâh-gün) x (tezgâh-gün + boş Cumartesi) / tezgâh-gün x (n + 1) / n; etkinlik oranı değişmez.
+export function denenenIstasyon(i: DenemeIstasyonu, d: Deneme): DenemeIstasyonu {
+  const kapasiteDk = i.kapasiteDk.map((k, t) => {
+    const dk = i.takvimDk[t], g = i.tezgahGun[t], c = i.bosCumartesi[t];
+    if (k === null || dk == null || g == null || c == null) return k;
+    // Bu ayda çalışılacak gün kalmamış, yalnız Cumartesi kalmış olabilir; o gün istasyonun ortalama günü kadardır.
+    const gunluk = (g > 0 ? dk / g : gunlukDk(i) ?? 0) + (d.vardiya === true ? VARDIYA_DK : 0);
+    const yeni = gunluk * (g + (d.cumartesi === true ? c : 0)) * (d.tezgah === true && i.bilinenKaynak > 0 ? (i.bilinenKaynak + 1) / i.bilinenKaynak : 1);
+    const oran = dk > 0 ? k / dk : etkinligi(i);
+    return yeni * oran;
+  });
+  return { ...i, kapasiteDk };
+}
+const etkinligi = (i: DenemeIstasyonu): number => { const dk = bilinen(i.takvimDk); return dk > 0 ? bilinen(i.kapasiteDk) / dk : 0; };
+
+// Denenen istasyonların süresi ve seçili ürünün fasona verilen payı uygulanmış hesap girdisi.
+export function denemeUygula(
+  urunler: readonly HesapUrunu[], istasyonlar: readonly DenemeIstasyonu[], urunId: number, denemeler: ReadonlyMap<number, Deneme>,
+): { urunler: readonly HesapUrunu[]; istasyonlar: readonly DenemeIstasyonu[] } {
+  if (denemeler.size === 0) return { urunler, istasyonlar };
+  const kalan = (o: HesapOperasyonu): number => (!o.fason && o.istasyonId !== null && denemeler.get(o.istasyonId)?.fason === true ? 1 - FASON_PAYI : 1);
+  return {
+    istasyonlar: istasyonlar.map((i) => { const d = denemeler.get(i.id); return d === undefined ? i : denenenIstasyon(i, d); }),
+    urunler: urunler.map((u) => (u.id !== urunId ? u : { ...u, oplar: u.oplar.map((o) => { const k = kalan(o); return k === 1 ? o : { ...o, adet: o.adet.map((x) => x * k), yukDk: o.yukDk.map((x) => x * k) }; }) })),
+  };
+}
+
+// İstasyonun ürüne her ay yettiği en uzun parça süresi (operasyonun bugünkü birim dakikasına oranı). Süre 0 iken de yetmiyorsa null, bugünkü
+// süreyle yetiyorsa 1. Hazırlık kısalmaz.
+export function yetenSureOrani(
+  urunler: readonly HesapUrunu[], istasyon: HesapIstasyonu, ay: number, ayar: HesapAyari, urunId: number, op: number,
+): number | null {
+  if (!biliniyorMu(istasyon)) return null;
+  const burada = (ayar.paylas ? urunler : urunler.filter((u) => u.id === urunId))
+    .map((u) => ({ ...u, sira: u.oplar.map((_, x) => x).filter((x) => u.oplar[x]!.istasyonId === istasyon.id && !u.oplar[x]!.fason) })).filter((u) => u.sira.length > 0);
+  const yeter = (oran: number): boolean => {
+    const l = burada.map((u): HesapUrunu => ({
+      ...u, oplar: u.sira.map((x) => {
+        const o = u.oplar[x]!;
+        if (u.id !== urunId || x !== op || o.birimDk === null) return o;
+        const isleme = (t: number): number => Math.min(o.yukDk[t]!, o.adet[t]! * o.birimDk!);
+        return { ...o, yukDk: o.yukDk.map((y, t) => y - isleme(t) * (1 - oran)), birimDk: o.birimDk * oran };
+      }),
+    }));
+    return urunKapasiteSonuclari(l, [istasyon], ay, ayar).get(urunId)?.enAcik === 0;
+  };
+  if (yeter(1)) return 1;
+  if (!yeter(0)) return null;
+  let alt = 0, ust = 1;
+  for (let n = 0; n < 14; n += 1) { const o = (alt + ust) / 2; if (yeter(o)) alt = o; else ust = o; }
+  return alt;
+}
