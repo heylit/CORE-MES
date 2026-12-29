@@ -211,6 +211,28 @@ export const kabulEdilenKaliteAdimlari = (db: Db, emirIdleri: readonly number[])
       WHERE hedef_emir_id = ANY($1::int[]) AND karar IN ('kabul', 'sartli_kabul') AND iptal_zamani IS NULL`,
     [[...emirIdleri]]);
 
+// 5536: adımın hatalı parçasını yeniden işleyen adım (emirde tekrar adımı, kolda aynı OP) ise parçanın ayrıldığı adım, değilse kendisi.
+export const parcaninAyrildigiAdim = async (db: Db, isEmriId: number): Promise<{ emirId: number; isEmriId: number }> => (await db.tek<{ emirId: number; isEmriId: number }>(
+  `WITH RECURSIVE z(emir_id, id, op_no, derinlik) AS (
+     SELECT uretim_emri_id, id, op_no, 0 FROM uretim_emirleri_is_emri WHERE id = $1
+     UNION ALL SELECT a.uretim_emri_id, a.id, a.op_no, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.hedef_emir_id = z.emir_id AND h.iptal_zamani IS NULL
+       JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id WHERE h.tekrar_is_emri_id = z.id OR (h.uretim_emri_id <> h.hedef_emir_id AND a.op_no = z.op_no))
+   SELECT emir_id AS "emirId", id AS "isEmriId" FROM z ORDER BY derinlik DESC, id LIMIT 1`, [isEmriId]))!;
+// Emirlerin parçasına verilen adımdan önce verilmiş şartlı kabul, adetle.
+export const oncekiSartliKabuller = async (db: Db, emirIdleri: readonly number[], opNo: number): Promise<number> => (await db.tek<{ adet: number }>(
+  `SELECT COALESCE(sum(h.adet), 0)::int AS adet FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+    WHERE h.hedef_emir_id = ANY($1::int[]) AND h.karar = 'sartli_kabul' AND h.iptal_zamani IS NULL AND i.op_no < $2`, [[...emirIdleri], opNo]))!.adet;
+// Adıma girip ondan ürün olarak çıkmayacak adet (hurda, kararla hurda ve ret; yeniden işlenenlerinki içinde) ve adımdan hatalı ayrılanların emirleri.
+export const adimdanCikan = async (db: Db, isEmriId: number): Promise<{ adet: number; emirler: number[] }> => (await db.tek<{ adet: number; emirler: number[] }>(
+  `WITH RECURSIVE z(id) AS (
+     SELECT $1::int UNION SELECT COALESCE(h.tekrar_is_emri_id, a.id) FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.is_emri_id = z.id AND h.iptal_zamani IS NULL
+       JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+       LEFT JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = h.hedef_emir_id AND h.hedef_emir_id <> h.uretim_emri_id AND a.op_no = i.op_no),
+   k AS (SELECT h.* FROM uretim_emirleri_hatali_kaydi h JOIN z ON z.id = h.is_emri_id WHERE h.iptal_zamani IS NULL)
+   SELECT (COALESCE((SELECT sum(u.adet) FROM uretim_sayimi u JOIN z ON z.id = u.is_emri_id WHERE u.tur = 'hurda'), 0)
+         + COALESCE((SELECT sum(k.adet) FROM k WHERE k.karar IN ('hurda', 'red')), 0))::int AS adet,
+          ARRAY(SELECT DISTINCT k.hedef_emir_id FROM k) AS emirler`, [isEmriId]))!;
+
 // 4722: hatalı parça kolunda hatalı adımın tekrarı. Parça o adımın malzemesinden yapılmıştır ve elde durur: adıma depodan yeniden malzeme
 // verilmez. Kolun sonraki adımları kendi malzemesini ister.
 export function hataliKolTekrarlari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; opNo: number }[]> {

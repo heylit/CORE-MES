@@ -179,6 +179,8 @@ export interface UretimYazimi {
   // Azaltmada geri dönen parçanın bugünkü kararı; karar beklerken ilerlemiş parça geri alınırken okunur. Verilmezse parça yazıldığı gibi döner.
   donenHali?: DonenHali;
   azaltmaDonusu?: AzaltmaDonusu;
+  // 5533: ürünü azaltılan sayımın geri alınan çıkışından şartlı dönecek kadarı; null: çıkış sırası geçerlidir.
+  sartliDonen?: (malzemeId: number, cikislar: readonly sorgular.GeriAlinacakCikis[], miktar: bigint) => Promise<bigint | null>;
   // Fason dönüşü: dönen parça firmada gerçek stoktur (5020), elle verilenden mahsup edilmez.
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
