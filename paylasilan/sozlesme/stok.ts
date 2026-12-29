@@ -2942,6 +2942,16 @@ export const parcaSahibiKarsilastirmasi = z.object({
   hatalar: z.array(z.object({ malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), neden: z.enum(PARCA_SAHIBI_HATALARI) })), hataSayisi: z.number().int(),
 });
 export type ParcaSahibiKarsilastirmasi = z.output<typeof parcaSahibiKarsilastirmasi>;
+// 5512: stok kayıtlarının ne kadarı lota bağlı. İstasyon satırının sınıfları birbirini dışlar. eskiKartli: numarasız eski
+// refakat kartının parçası. eskiAkista: stok hareketi olup lot akışına girmemiş iş.
+const lotSayisi = z.number().int();
+export const lotSayilari = z.object({
+  zaman: zamanSemasi,
+  acikIs: z.object({ toplam: lotSayisi, lotAkisinda: lotSayisi, eskiAkista: lotSayisi }), bolunmusIs: z.object({ toplam: lotSayisi, lotAkisinda: lotSayisi }),
+  istasyonSatiri: z.object({ toplam: lotSayisi, uretimLotlu: lotSayisi, eskiKartli: lotSayisi, iseBagli: lotSayisi, alisLotlu: lotSayisi, lotsuz: lotSayisi }), eksiSatir: z.object({ toplam: lotSayisi, lotsuz: lotSayisi }),
+  malKabul: z.object({ gun: lotSayisi, toplam: lotSayisi, lotsuz: lotSayisi }),
+});
+export type LotSayilari = z.output<typeof lotSayilari>;
 export const defterFarklariCevabi = z.object({
   kararIzleri: z.array(kararIzi),
   // null: ayar kapalı (stok.parca-sahibi).
@@ -2952,6 +2962,8 @@ export const defterFarklariCevabi = z.object({
   farklar: z.array(defterFarki),
   // Bakiyesi olan stok satırı; sıfırsa denetlenecek kayıt yoktur.
   stokSatiri: z.number().int(),
+  // Yalnız sayfanın okumasında dolar; elle istenen denetim hesaplamaz.
+  lotSayilari: lotSayilari.optional(),
 });
 // Elle istenen karşılaştırma (5110 D4). `kostu` false: az önce yapılmış karşılaştırmanın sonucu, yenisi yazılmadı.
 export const defterDenetimiCevabi = defterFarklariCevabi.extend({ kostu: z.boolean() });

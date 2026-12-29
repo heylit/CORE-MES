@@ -95,6 +95,7 @@
 .tc-stok-buyuk-miktar { font-size: var(--yazi-xl); }
 .tc-stok-arac { max-inline-size: 32rem; }
 .tc-stok-etiketler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-stok-lot-sayilari { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); }
 .tc-stok-etiket { display: inline-flex; align-items: center; gap: var(--b-1); font-family: var(--font-mono); font-size: var(--yazi-xs); padding: 0 var(--b-2); border: thin solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
 .tc-stok-kat { display: inline-block; inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-1); margin-inline-end: var(--b-1); }
 .tc-stok-kat-1 { background: var(--stop); }
