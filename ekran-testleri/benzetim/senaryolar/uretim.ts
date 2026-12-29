@@ -1,4 +1,6 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { lotAkisiOku } from '../ayar.ts';
+import { lotlaKayit, sorulanLot } from '../lot-akisi.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
@@ -193,7 +195,10 @@ async function planlamaKaydi(b: SenaryoBaglami): Promise<boolean> {
 export async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts', satir: Kayit): Promise<boolean> {
   const yol = `/api/arkon/kayitlar/${tur}/ekle`;
   return b.adim(OPERATOR, ad, async () => {
-    const c = await b.rol(OPERATOR).istek('POST', yol, { satirlar: [satir], kaynak: 'y1' });
+    const gonder = (x: Kayit): Promise<Cevap> => b.rol(OPERATOR).istek('POST', yol, { satirlar: [x], kaynak: 'y1' });
+    let c = await gonder(satir);
+    const lot = lotAkisiOku() ? await sorulanLot(String(alan(c.govde, 'reddedilen', 0, 'ileti') ?? ''), 0, async (y) => (await b.rol(DEPO).istek('GET', y)).govde) : null;
+    if (lot !== null) c = await gonder(lotlaKayit(satir, lot));
     const ortak = { yontem: 'POST', yol, beklenen: '200, reddedilen boş', gelen: String(c.durum) };
     const red = alan(c.govde, 'reddedilen');
     if (c.durum !== 200) return { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };

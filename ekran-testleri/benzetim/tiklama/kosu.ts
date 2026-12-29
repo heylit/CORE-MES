@@ -6,6 +6,7 @@ import { robotAyariOku } from '../ayar.ts';
 import { denetciAc } from '../denetci/denetci.ts';
 import { denetle } from '../denetci/robot-adimi.ts';
 import { KosuKaydi } from '../kayit.ts';
+import { LOTLU_KOSU, LOT_AYARI_YOLU, lotSatiriYaz, lotSayisi, sayilanIsler } from '../lot-akisi.ts';
 import { altTohum, rastgeleUret } from '../tohum.ts';
 import { planlamaKaydiAc, tesisGunu, tesisKur, yetkinlikVer } from './hazirlik.ts';
 import { istemciAc } from './istemci.ts';
@@ -26,11 +27,12 @@ export function taban(): string | null {
 
 export const TUR_SURESI = 20 * 60_000;
 
-// Bir tur tek test ve tek kayıttır; senaryolar kendi tesisleriyle aynı anda koşar.
-export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwright, browser }: { playwright: PlaywrightWorkerArgs['playwright']; browser: Browser }): Promise<void> {
+// Bir tur tek test ve tek kayıttır; senaryolar kendi tesisleriyle aynı anda koşar. `lotSenaryolari` yalnız TMIV2_ROBOT_LOT_AKISI=1 iken katılır.
+export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwright, browser, lotSenaryolari = [] }: { playwright: PlaywrightWorkerArgs['playwright']; browser: Browser; lotSenaryolari?: readonly TiklamaSenaryosu[] }): Promise<void> {
   const ayar = robotAyariOku(process.env, DEPO_KOKU);
-  const secilen = senaryoSec(senaryolar, process.env['TMIV2_ROBOT_SENARYO']);
-  const kosuId = `tiklama-${new Date().toISOString().replace(/[:.]/g, '-')}-t${String(ayar.tohum)}`;
+  const { lotAkisi } = ayar;
+  const secilen = senaryoSec(lotAkisi ? [...lotSenaryolari, ...senaryolar] : senaryolar, process.env['TMIV2_ROBOT_SENARYO']);
+  const kosuId = `${lotAkisi ? LOTLU_KOSU : ''}tiklama-${new Date().toISOString().replace(/[:.]/g, '-')}-t${String(ayar.tohum)}`;
   const kayit = new KosuKaydi({
     kok: ayar.sonucKlasoru, kosuId, taban: taban(), tohum: ayar.tohum, gunSayisi: 1, roller: ['tiklama'], senaryolar: secilen.map((s) => s.ad), model: { kip: 'kapali', ustSinir: 0 },
   });
@@ -42,6 +44,8 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
   const denetci = await denetciAc(process.env);
   try {
     const bugun = tesisGunu();
+    if (lotAkisi) await i.yaz('ornek.yonetici', LOT_AYARI_YOLU, { deger: true });
+    const eskiler = new Set((await sayilanIsler(denetci.vt)).map((x) => x.id));
     // Yetkinlik bütün olarak yazıldığından tesislerin hepsi önce kurulur.
     const kurulumlar = [];
     for (const senaryo of secilen) {
@@ -49,7 +53,7 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
       // Numara iki hane yazılır: Z2'nin 005'i ile Z20'nin 05'i aynı kodu (Z2005) verirdi.
       const ad = senaryo.ad.replace('Ö', 'O').replace(/\d+$/, (n) => n.padStart(2, '0'));
       const r = rastgeleUret(altTohum(ayar.tohum, 1, senaryo.ad));
-      const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d{5}$/, (n) => ad + n.slice(ad.length)) }, bugun };
+      const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d{5}$/, (n) => ad + n.slice(ad.length)) }, bugun, lotAkisi };
       const tesisler = [];
       for (let n = 0; n < senaryo.tesis; n += 1) tesisler.push(await tesisKur(kurulum));
       kurulumlar.push({ senaryo, kurulum, tesisler });
@@ -64,6 +68,7 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     }));
     denenmedi = denenmeyenler.reduce((a, b) => a + b, 0);
     await denetle({ kayit, denetci, gun: 1, an: 'her-adim' });
+    if (lotAkisi) lotSatiriYaz(kayit, { gun: 1, rol: 'tiklama', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
     kayit.bitir('bitti');
   } catch (h) {
     kayit.bitir('durdu', h instanceof Error ? h.message : String(h));

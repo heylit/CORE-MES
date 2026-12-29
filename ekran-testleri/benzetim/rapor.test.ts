@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { KosuKaydi } from './kayit.ts';
+import { lotSatiriYaz } from './lot-akisi.ts';
 import { klasordenKapsama, klasordenRapor, sonKosular } from './rapor.ts';
 import type { Sonuc } from './sozlesme.ts';
 
@@ -31,6 +32,19 @@ describe('koşu raporu', () => {
     assert.equal(karar(kosu('g', ['gecti', 'ara-sira', 'baglanmamis'])), 'gecti');
     assert.equal(karar(kosu('d', ['gecti', 'dustu', 'denenmedi'])), 'kaldi');
     assert.equal(karar(kosu('n', ['gecti', 'denenmedi'])), 'denenmedi');
+  });
+
+  it('lotla yürüyen iş sayısı raporun başında ayrı satırdır; hiçbiri yürümediyse koşu geçti sayılmaz', () => {
+    const lotlu = (ad: string, sayi: readonly [number, number]): ReturnType<typeof klasordenRapor> => {
+      const k = kosu(ad, ['gecti'], undefined, null);
+      lotSatiriYaz(k, { gun: 1, rol: 'r', ne: 'iş', sayi });
+      k.bitir('bitti');
+      return klasordenRapor(k.klasor, { bosKuralSerbest: true });
+    };
+    const var_ = lotlu('lot-v', [8, 11]), yok = lotlu('lot-y', [0, 11]);
+    assert.deepEqual([var_.karar, yok.karar], ['gecti', 'denenmedi']);
+    assert.match(var_.metin, /^Üretim lotuyla yürüyen: 11 iş içinde 8\.$/m);
+    assert.match(yok.metin, /^Üretim lotuyla yürüyen: 11 iş içinde 0\.$/m);
   });
 
   it('yarıda öldürülen koşu tamamlanmadı yazılır, bitmeyen senaryo adıyla görünür', () => {
