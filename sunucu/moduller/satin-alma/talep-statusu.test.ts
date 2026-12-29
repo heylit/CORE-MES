@@ -26,7 +26,7 @@ test('saklanan durumdan gelen statüler: onay bekliyor, satın almada, teklifte,
   const kilitli = (zaman: string): Girdi => ({ ...t('onayda'), karar: { kurKilidi: '2026-12-20T12:00:00.000Z', siparisler: [] }, onaylar: [onay('onay', zaman)] });
   assert.equal(talepStatusu(kilitli('2026-12-20T11:00:00.000Z')), 'secim_onayinda');
   assert.equal(talepStatusu(kilitli('2026-12-20T13:00:00.000Z')), 'teklif_onaylandi');
-  assert.equal(TALEP_STATU_ADLARI.onay_bekliyor, 'Talep onayı bekliyor');
+  assert.equal(TALEP_STATU_ADLARI.onay_bekliyor, '2. onay bekliyor');
   assert.equal(TALEP_STATU_ADLARI.secim_onayinda, 'Teklif onayında');
   assert.equal(TALEP_STATU_ADLARI.teklif_onaylandi, 'Teklif onaylandı');
   assert.equal(talepStatusu(t('iptal', [kalem('k1', '10')], [siparis([satir('k1', '10', '10')], 'tamam')])), 'iptal');
@@ -84,8 +84,18 @@ test('4582: birleştirilmiş kaynak talep statüsünü birleşik talebin durumu 
   assert.equal(tamTalepStatusu(kaynak, birlesikOnayda(['onay', 'ret'])), 'secim_onayinda');
 });
 
-test('statü listesi ve adları: on iki statü (4642: Teklif onaylandı, 5124: Onayı kaldırıldı), her birinin Türkçe adı var', () => {
-  assert.equal(TALEP_STATULERI.length, 12);
+test('1. onayı bekleyen ve 1. onayda reddedilen talep planlamadadır; 1. onay verilince 2. onayı bekler', () => {
+  const defter = (...l: ['gonder' | 'ret', ('planlama_bekliyor' | 'planlama')?][]): Girdi => ({
+    ...t('talep_onayda'), talepOnaylari: l.map(([tur, asama], i) => ({ id: i + 1, tur, kisiId: 1, kisiAdi: null, zaman: '2026-12-01T08:00:00.000Z', notlar: '', vekaletenAdi: null, ...(asama === undefined ? {} : { asama }) })),
+  } as Girdi);
+  assert.equal(talepStatusu(defter(['gonder', 'planlama_bekliyor'])), 'planlama_onayinda');
+  assert.equal(talepStatusu(defter(['gonder', 'planlama_bekliyor'], ['ret', 'planlama'])), 'planlama_onayinda');
+  assert.equal(talepStatusu(defter(['gonder', 'planlama_bekliyor'], ['gonder', 'planlama'])), 'onay_bekliyor');
+  assert.equal(talepStatusu(defter(['gonder'])), 'onay_bekliyor');
+});
+
+test('statü listesi ve adları: on üç statü (4642: Teklif onaylandı, 5124: Onayı kaldırıldı, 1. onay bekliyor), her birinin Türkçe adı var', () => {
+  assert.equal(TALEP_STATULERI.length, 13);
   for (const s of TALEP_STATULERI) assert.ok(TALEP_STATU_ADLARI[s].length > 0, s);
   assert.equal(TALEP_STATU_ADLARI.on_talep, 'Ön talep');
   assert.equal(TALEP_STATU_ADLARI.kismi_sipariste, 'Kısmi siparişte');

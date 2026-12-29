@@ -13,6 +13,7 @@ import { dondurulmusUyum, teklifAdayi, zarfDegerlendir } from '../malzemeler/dis
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER, alternatifIzi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 const alt = (ek: Partial<TeklifAlternatifi> = {}): TeklifAlternatifi => ({ kalite: null, durum: null, yuzey: null, olcu: {}, ...ek });
@@ -100,6 +101,7 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_teklif_alternatif_karti');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -140,7 +142,7 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
   const karar = (teklifId: string) => ({ mod: 'tek', teklifId, bolunme: [], gerekce: '', kararVerenKisiId: 1, kararTarihi: '2026-11-23', ogrenilenler: '', sabitKurlar: [], siparisler: [] });
   // Talep eden AK-1 ve AK-2'yi işaretler; AK-3 işaretsiz.
   async function tekliflik(): Promise<Talep> {
-    const t = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4', alternatifKartlari: [ak[0], ak[1]] }] })).json() as Talebim;
+    const t = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4', alternatifKartlari: [ak[0], ak[1]] }] })).json() as Talebim;
     const sa = ((await get(c.sa, '/satin-alma-acilis')).json() as AcilisCevabi).talepler.find((x) => x.id === t.id)!;
     const r = await kaydet({ ...govde(sa), durum: 'degerlendirme' });
     assert.equal(r.statusCode, 200, r.body);

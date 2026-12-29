@@ -17,7 +17,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { siparisAnlikPuanlari, siparisLogoSonucu, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl } from './disari.ts';
 import { degerlendirilmisSiparisVar, siparisiLogodanIsaretle } from './sorgular.ts';
-import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4509 D2: sipariş değerlendirmesi uçları (gerçek PostgreSQL): bekliyor koşulları, puan, düzeltme ve sürüm, retler, yetki, Geçmiş, anlık puan.
 const PAROLA = 'dogru-parola-1';
@@ -67,7 +67,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   // Satın almanın verdiği tek sipariş: K1 10 adet, K2 4 adet; termin uzak (öneri saate bağlı kalmasın).
   async function siparisli(): Promise<{ t: Talep; id: number; satirlar: number[] }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN değerlendirme talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2099-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN değerlendirme talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2099-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -117,6 +117,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_degerlendirme');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -258,7 +259,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   // Bölünmüş karar: K1 B'den, K2 A'dan; iki sipariş kayıtla verilir (onaylı karar, siparisler kaydet ile).
   async function bolunmus(): Promise<{ t: Talep; a: string; b: string }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN bölünmüş talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2099-12-30', notlar: '', durum: 'degerlendirme',
+      id: randomUUID(), baslik: 'ORN bölünmüş talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2099-12-30', notlar: '', durum: 'degerlendirme',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;

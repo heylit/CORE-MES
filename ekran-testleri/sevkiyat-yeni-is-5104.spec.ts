@@ -64,8 +64,11 @@ test('yeri belli olmayan iş satırında "Yerini işaretle" durur; araç verme d
   await ac('/sevkiyat/tum-isler');
   const tablo = page.getByRole('table', { name: 'Sevkiyat işleri' });
   const dugme = tablo.getByRole('button', { name: 'Yerini işaretle' });
-  await dugme.scrollIntoViewIfNeeded();
-  await expect(dugme).toBeInViewport({ ratio: 1 });
+  // Tablonun üstündeki bölümler kendi cevabıyla dolar ve satırı aşağı iter: kaydırma da ölçümle birlikte yinelenir.
+  await expect(async () => {
+    await dugme.scrollIntoViewIfNeeded();
+    await expect(dugme).toBeInViewport({ ratio: 1, timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await expect(tablo.getByRole('button', { name: 'Araca ver', exact: true })).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });

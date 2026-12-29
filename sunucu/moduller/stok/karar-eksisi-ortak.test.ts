@@ -38,13 +38,13 @@ export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number,
   try { await sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [partiId, uretimEmriId]); } finally { await sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
 }
 
-// Serbest parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
-export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number): Promise<void> {
+// Parça satırdan işin adı yazılmadan eksilir: işin kaydı ile yerdeki parçası ayrılır.
+export async function isizCikar(vt: TestVeritabani['vt'], x: { malzemeId: number; konumId: number; partiId: number; statuId: number }, adet: number, kisiId: number, kaliteDurumu: KaliteDurumu = 'serbest'): Promise<void> {
   await vt.tx(async (db) => {
     await hareketYaz(db, hareket({
-      tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: 'serbest',
+      tur: 'cikis', cikisNedeni: 'diger', aciklama: 'ORN', malzemeId: x.malzemeId, partiId: x.partiId, partiSecimi: 'kisi', miktar: String(adet), kisiId, kaynakKonumId: x.konumId, kaynakStatuId: x.statuId, kaynakKaliteDurumu: kaliteDurumu,
     }));
-    await bakiyeDegistir(db, { ...x, kaliteDurumu: 'serbest', fark: BigInt(adet) * -1000n });
+    await bakiyeDegistir(db, { ...x, kaliteDurumu, fark: BigInt(adet) * -1000n });
   });
 }
 
@@ -229,7 +229,8 @@ export function kararEksisiOrtami(onek: string) {
     const g = await olur(istek<{ tasinamayan: number | null }>('yonetici', 'POST', `/adimli-emirler/${String(kol)}/is-emirleri/${String(await isEmriNo(kol, 20))}/fason-gidis`, { adet }));
     assert.equal(g.tasinamayan, 0);
   };
-  const fasondanDondu = async (kol: number, adet: number): Promise<Cevap> => {
+  // Dönüşün hizmet siparişi satırı.
+  const donusSiparisi = async (): Promise<number> => {
     const n = (sira += 1);
     const sh = o().sahip;
     const hizmet = await ekle(`INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
@@ -241,9 +242,11 @@ export function kararEksisiOrtami(onek: string) {
     await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
     await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
     await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
-    const siparisSatirId = await ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
-    return istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: String(adet), siparisSatirId, fasonIsi: { isEmriId: await isEmriNo(kol, 20) } }] });
+    return ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
   };
+  const fasondanDondu = async (kol: number, adet: number, malzemeId = hm): Promise<Cevap> => istek('yonetici', 'POST', '/stok/mal-kabul', {
+    tur: 'satin_alma', satirlar: [{ malzemeId, miktar: String(adet), siparisSatirId: await donusSiparisi(), fasonIsi: { isEmriId: await isEmriNo(kol, 20) } }],
+  });
   const dondu = async (kol: number, adet: number): Promise<void> => { await olur(fasondanDondu(kol, adet)); };
   const girisKarari = async (kol: number, k: Partial<Record<'serbest' | 'sartli' | 'red', number>>): Promise<void> => {
     await olur(istek('yonetici', 'POST', `/kalite-merkezi/giris/fason/${String(await isEmriNo(kol, 20))}/karar`, { serbest: 0, sartli: 0, red: 0, not: null, ...k }));

@@ -23,7 +23,7 @@ import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
+import { acikEmirler, emirAdimlari, emirNolari, gizliAdimlar, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
   sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
@@ -320,7 +320,9 @@ async function acikEmirSecimi(db: Db, emirId: number): Promise<EmirSecimi> {
 // Emrin adımları sırasıyla; istasyonu markalama tipinde olan adım işaretlidir (ekran varsayılan olarak yalnız onları gösterir).
 export async function emirOperasyonlari(db: Db, emirId: number): Promise<OperasyonlarCevabi> {
   if ((await uretimEmriOzeti(db, emirId)) === null) throw bulunamadi('Üretim emri bulunamadı.');
-  const adimlar = await emirAdimlari(db, [emirId]);
+  // 5453: kalite kararı bekleyen rework ve tekrar adımı seçilemez.
+  const gizli = await gizliAdimlar(db, [emirId]);
+  const adimlar = (await emirAdimlari(db, [emirId])).filter((a) => !gizli.has(a.isEmriId));
   const istasyon = new Map((await istasyonListesi(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
   return {
     operasyonlar: adimlar.map((a) => {

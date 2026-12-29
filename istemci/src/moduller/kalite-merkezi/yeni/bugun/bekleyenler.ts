@@ -8,7 +8,7 @@ import type { KmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-ol
 import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { useCerceveSayacYazici } from '../../../../ortak/rota/cerceve-sayaclari.ts';
 import { api } from '../../../../ortak/veri/api.ts';
-import { HATALI_ANAHTARI } from '../hatali/ortak.ts';
+import { HATALI_ANAHTARI, kararBekler } from '../hatali/ortak.ts';
 import { useKurullar } from '../kurul/KurulPaneli.tsx';
 import { KOK_YOL } from '../sekmeler.ts';
 import type { KmVerisi } from '../veri.ts';
@@ -50,7 +50,7 @@ export const isKalemleri = (k: IsKaynaklari) => ({
   ilkParcalar: k.ilkParca?.emirler ?? [],
   // 4877: ölçüm bekleyen numune, onu ölçecek kişinin de işidir; satır okuma yetkisiyle gelir.
   olcumler: gosterilenOlcumIsleri(k.olcumler?.isler ?? [], k.ilkParca?.emirler ?? []),
-  hatalilar: (k.hatali?.kayitlar ?? []).filter((x) => x.kurul == null),
+  hatalilar: (k.hatali?.kayitlar ?? []).filter(kararBekler),
   gkk: k.giris?.kayitlar ?? [],
   fason: k.giris?.fason ?? [],
   kaynakta: k.giris?.kaynakta ?? [],

@@ -159,6 +159,35 @@ describe('lotuna kavuşan parça hâl değiştirmez', () => {
   });
 });
 
+// 5401: teslim alınmadan ya da önceki adımda sayılmadan ilerlemiş parça, geldiği yerin lotsuz satırını eksiye düşürür.
+describe('eksiyi kapatan parça serbest kalmaz', () => {
+  const eksiye = (id: number, m: number) => hareket(id, u(FREZE, 'serbest', lotsuz), u(FREZE, 'karar_bekliyor', { ...lotsuz, statuId: 2 }), { ...terminal, m });
+  const reddedilen = (id: number, m: number) => hareket(id, u(FREZE, 'karar_bekliyor', { ...lotsuz, statuId: 2 }), u(FREZE, 'red', { ...lotsuz, statuId: 2 }), { akis: 'kalite', m });
+  const donen = (id: number, m: number, g: Yazilan = {}) => hareket(id, u(FREZE, 'red', { ...lotsuz, statuId: 2 }), u(FREZE, 'serbest', lotsuz), { ...terminal, m, ...g });
+  test('kırmızı parça açık eksi kadar döner; aşan, eksisi olmayan ve başka malzemenin eksisine dönen listelenir', () => {
+    assert.deepEqual(listelenen([eksiye(1, 3), reddedilen(2, 3), donen(3, 2)]), []);
+    assert.deepEqual(listelenen([eksiye(1, 3), reddedilen(2, 3), donen(3, 2), donen(4, 2)]), [[4, 'terminal', 1]]);
+    assert.deepEqual(listelenen([hareket(1, null, u(FREZE, 'serbest', lotsuz), { m: 3, islemKimligi: null }), eksiye(2, 3), reddedilen(3, 3), donen(4, 2)]), [[4, 'terminal', 2]], 'açılış stoğu eksiyi örter');
+    assert.deepEqual(listelenen([eksiye(1, 3), reddedilen(2, 3), donen(3, 2, { malzemeId: 101 })]), [[3, 'terminal', 2]]);
+    const yerden = (konumId: number, hedef: number) => hareket(3, u(konumId, 'red', { ...lotsuz, statuId: 2 }), u(hedef, 'serbest', lotsuz), { ...terminal, m: 2 });
+    assert.deepEqual(listelenen([eksiye(1, 3), reddedilen(2, 3), yerden(FREZE, RAF)]), [[3, 'terminal', 2]], 'eksinin olmadığı yere');
+    assert.deepEqual(listelenen([eksiye(1, 3), yerden(YOLDA, FREZE)]), [[3, 'terminal', 2]], 'yeri de izinsiz değişen');
+  });
+  test('gelen bekleyen parça aynı işlemde eksinin yerine geçerse listelenmez; geçmeyen kadarı listelenir', () => {
+    const ayni = { islemKimligi: 'k' };
+    const gelen = (g: Yazilan = {}) => hareket(2, u(FREZE, 'karar_bekliyor'), u(FREZE), { ...ayni, m: 2, ...g });
+    const kavusan = (m: number, g: Yazilan = {}) => [
+      hareket(3, u(FREZE, 'karar_bekliyor', { ...lotsuz, statuId: 2 }), u(FREZE, 'serbest', lotsuz), { ...ayni, m, ...g }), hareket(4, u(FREZE), u(FREZE, 'karar_bekliyor', { statuId: 2 }), { ...ayni, m, ...g }),
+    ];
+    assert.deepEqual(listelenen([eksiye(1, 2), gelen(), ...kavusan(2)]), []);
+    assert.deepEqual(listelenen([eksiye(1, 2), gelen(), ...kavusan(1)]), [[2, 'elle', 1]]);
+    assert.deepEqual(listelenen([eksiye(1, 2), gelen({ islemKimligi: 'b' }), ...kavusan(2)]), [[2, 'elle', 2]]);
+    assert.deepEqual(listelenen([gelen()]), [[2, 'elle', 2]]);
+    assert.deepEqual(listelenen([eksiye(1, 2), gelen(), ...kavusan(2), { ...gelen(), id: 5 }]), [[5, 'elle', 2]], 'kapanan eksi bir kez sayılır');
+    assert.deepEqual(listelenen([eksiye(1, 2), { ...gelen(), kaynak: u(FREZE, 'red'), hedef: u(FREZE, 'karar_bekliyor') }, ...kavusan(2)]), [[2, 'elle', 2]], 'eksi serbesttir, bekler olan onu kapatmaz');
+  });
+});
+
 describe('hatalıya ayrılan parça ayrıldığı kaliteye döner', () => {
   const ayir = (id: number, kalite: GecisUcu['kalite'], m = 1) => hareket(id, u(FREZE, kalite), u(FREZE, 'karar_bekliyor', hatali), { ...terminal, m });
   const don = (id: number, kalite: GecisUcu['kalite'], m = 1, g: Partial<GecisUcu> = {}, konum = FREZE) => hareket(id, u(konum, 'karar_bekliyor', { ...hatali, ...g }), u(FREZE, kalite), { ...terminal, m });

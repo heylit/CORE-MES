@@ -34,6 +34,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'kalite-merkezi.dof-verildi',
   // 5415: sevkiyat alanını haritada çizmek iş görevidir, onay değil; alan çizilince kapanır.
   'stok.sevkiyat-alani-cizili-degil',
+  // 5453: planlama öneriyi adımını doldurarak açar; satırı Üretim Emirleri'nin Bekleyen işler listesindedir.
+  'uretim-emirleri.rework-onay-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
@@ -79,6 +81,7 @@ export const kendiSatiriAlirMi = (tur: string, gonderen: number | null | undefin
 // bekleyen sayısı içindir. 'yasak': modül gönderenin kararını hiç kabul etmez; ayar anahtarı: dört göz ayarı açıkken yasak.
 type KendiOnayi = 'serbest' | 'yasak' | AyarAnahtari;
 export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
+  'satin-alma.planlama-onayi-bekliyor': 'satin-alma.dort-goz',
   'satin-alma.talep-onay-bekliyor': 'satin-alma.dort-goz',
   'malzemeler.kart-onay-bekliyor': 'malzemeler.dort-goz',
   'malzemeler.degisiklik-talebi-bekliyor': 'malzemeler.dort-goz',

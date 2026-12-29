@@ -39,6 +39,24 @@ describe('stok: üretime girmiş lotun kabulü kalkar, üretimdeki parçanın ka
     await kalir(e);
     await olur(karar(a.id, { karar: 'hatali', adet: 3, hurdaNedeniKodu: 'ORN-HN' }));
   });
+  test('kabulü kalkan lotun parçası yeniden girilince Kalite bekler; ileti eski lottakini söyler, onun kararı değişmez', async () => {
+    const e = await baslayan();
+    await o().sahip.sorgu('ALTER TABLE stok_mal_kabul DISABLE TRIGGER stok_mal_kabul_degismez');
+    await o().sahip.sorgu("UPDATE stok_mal_kabul SET irsaliye_no = 'ORN-IRS-U' WHERE id = (SELECT mal_kabul_id FROM stok_mal_kabul_satiri WHERE parti_id = $1)", [e.parti]);
+    await o().sahip.sorgu('ALTER TABLE stok_mal_kabul ENABLE TRIGGER stok_mal_kabul_degismez');
+    const { m } = (await o().sahip.tek<{ m: number }>('SELECT malzeme_id AS m FROM stok_parti WHERE id = $1', [e.parti]))!;
+    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-KRN-U', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
+    await say(e.id, 8);
+    await dogru(await olc(e, false));
+    await iptal(e);
+    const once = await stok(e);
+    const r = await olur(istek<C & { belge: { id: number } }>('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', irsaliyeNo: 'ORN-IRS-U', satirlar: [{ malzemeId: m, miktar: '40' }] }));
+    assert.match(r.uyarilar!.join(), /ile 40 adet girmişti; 8 adet reddedilmiş/);
+    const { metin } = (await o().sahip.tek<{ metin: string }>("SELECT metin FROM bildirim_kaydi WHERE tur = 'stok.gkk-bekliyor' ORDER BY id DESC LIMIT 1"))!;
+    assert.match(metin, /Eski lotta \(\S+\) 8 adet hâlâ duruyor/);
+    assert.deepEqual(await o().sahip.sorgu('SELECT b.kalite_durumu AS q, b.miktar::float8 AS m FROM stok_bakiye b JOIN stok_mal_kabul_satiri s ON s.parti_id = b.parti_id WHERE s.mal_kabul_id = $1 AND b.miktar <> 0', [r.belge.id]), [{ q: 'karar_bekliyor', m: 40 }]);
+    assert.equal(await stok(e), once);
+  });
   test('ayrılanın bir bölümüne hatalı denmişse o da kalır', async () => {
     const e = await baslayan();
     await say(e.id, 8);

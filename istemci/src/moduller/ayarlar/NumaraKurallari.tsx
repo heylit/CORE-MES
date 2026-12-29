@@ -16,7 +16,7 @@ type NumaraAyari = Extract<Ayar, { tur: 'numara' }>;
 type NumaraSayaci = NumaraSayaclariCevabi['numaralar'][number];
 
 // Önizlemedeki belge alanı değerleri yer tutucudur; gerçek değeri numarayı isteyen modül verir.
-const ORNEK_ALANLAR: Readonly<Record<string, string>> = { FIRMA: 'FRM', PROJE: 'PRJ', PARCA: 'PRC', TUR: 'HM', ONEK: 'ORN' };
+const ORNEK_ALANLAR: Readonly<Record<string, string>> = { FIRMA: 'FRM', PROJE: 'PRJ', PARCA: 'PRC', TUR: 'HM', ONEK: 'ORN', ONKOD: 'URT' };
 
 const ornekAlanlari = (alanlar: readonly string[], firmaKodu: string | null): Record<string, string> =>
   Object.fromEntries(alanlar.map((a) => [a, a === 'FIRMA' && firmaKodu !== null ? firmaKodu : (ORNEK_ALANLAR[a] ?? a)]));

@@ -34,13 +34,13 @@ test('fiyat onayı ve sipariş fiyat artışı aynı pencereden onaylanır; sat�
   try {
     const { malzemeler } = await (await sa.get('/api/satin-alma-malzeme-secenekleri?tur=malzeme')).json() as { malzemeler: { no: number }[] };
     const { id } = await yaz<{ id: string }>(sa, '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '100', aciklama: '' }],
+      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', aciklama: 'ORN deneme', uretimEmriId: null, kalemler: [{ malzemeNo: malzemeler[0]!.no, ad: '', birim: '', miktar: '100', aciklama: '' }],
     });
     const oku = async (): Promise<{ t: Talep; a: AcilisCevabi }> => {
       const a = await (await sa.get('/api/satin-alma-acilis')).json() as AcilisCevabi;
       return { t: a.talepler.find((x) => x.id === id)!, a };
     };
-    await yaz(page.request, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).t.surum });
+    await yaz(page.request, `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: (await oku()).t.surum });
     const { t, a } = await oku();
     const firmalar = [await tedarikci(sa), await tedarikci(sa)];
     const kalemId = t.kalemler[0]!.id;

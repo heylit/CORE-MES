@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-kontrol.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
-import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 export interface IsEmriSatiri {
@@ -100,6 +100,13 @@ export function isEmriVarliklari(db: Db, idler: readonly number[]): Promise<{ id
   );
 }
 
+// Verilen emirlerin karar beklediği için görünmeyen adımları (GIZLI_ADIM).
+export async function gizliAdimlar(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>(`SELECT i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND ${GIZLI_ADIM('i')}`, [[...new Set(emirIdleri)]]);
+  return new Set(l.map((x) => x.id));
+}
+
 // CNC kurulum için: açık (planlı ya da başlamış) emirlerin bitmemiş iş emirleri; istasyon süzgecini çağıran yapar.
 export interface AcikIsEmri {
   id: number;
@@ -117,7 +124,7 @@ export interface AcikIsEmri {
 const ACIK_IS_EMRI = `SELECT i.id, e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.adet,
          i.op_no AS "opNo", i.ad, i.durum, i.istasyon_id AS "istasyonId"
     FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-   WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor')`;
+   WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor') AND NOT ${GIZLI_ADIM('i')}`;
 
 export function acikIsEmirleri(db: Db): Promise<AcikIsEmri[]> {
   return db.sorgu<AcikIsEmri>(`${ACIK_IS_EMRI} ORDER BY e.id, i.sira`);
@@ -156,7 +163,7 @@ export function planlanacakIsEmirleriGetir(db: Db, taslakDahil: boolean): Promis
               'baslamis', EXISTS (SELECT 1 FROM uretim_emirleri_is_emri b WHERE b.uretim_emri_id = e.id AND b.durum <> 'bekliyor')) AS emir
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
-        AND i.durum <> 'tamam' AND i.fason_firma_id IS NULL AND NOT i.fason_firmasiz
+        AND i.durum <> 'tamam' AND i.fason_firma_id IS NULL AND NOT i.fason_firmasiz AND NOT ${GIZLI_ADIM('i')}
       ORDER BY e.id, i.sira`,
     [taslakDahil],
   );
@@ -173,7 +180,7 @@ export function disIsliEmirler(db: Db, taslakDahil: boolean): Promise<DisIsliEmi
       WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND e.kaynak_rota_revizyonu_id IS NOT NULL
         AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
         AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum NOT IN ('tamam', 'iptal')
-                       AND (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz OR i.kontrol_disi))
+                       AND (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz OR i.kontrol_disi) AND NOT ${GIZLI_ADIM('i')})
       ORDER BY e.id`,
     [taslakDahil],
   );
@@ -636,7 +643,7 @@ export async function fasonAktarimiEkle(db: Db, isEmriId: number, hedefFirmaId: 
 // (tesis, İstanbul) yapılır. Toplam yalnız o yönde hareket varsa doludur. Plan tarihi emirde tutulmaz; satın alma canlı plandan alır.
 // Dönüşler gün sırasıyla (gün, adet, hurda): satın almanın adet ağırlıklı gecikmesi için. Üst kaydın (4282) bekleyen adımları hiç
 // çalışmaz, iş partilerdedir (4391).
-const ACIK_FASON_ADIMI = "(i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit";
+const ACIK_FASON_ADIMI = `(i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit AND NOT ${GIZLI_ADIM('i')}`;
 export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
   return db.sorgu<FasonIsEmri>(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_ad AS urun, i.op_no AS "opNo", i.ad AS adim, i.fason_firma_id AS "firmaId",

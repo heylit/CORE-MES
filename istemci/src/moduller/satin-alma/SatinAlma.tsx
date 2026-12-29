@@ -77,11 +77,13 @@ export function SiparislerSayfasi() {
 export function OnaylarSayfasi() {
   const { data: kullanici } = useOturum();
   if (!kullanici) return null;
-  if (!kullanici.islemler.includes('satin-alma.onayla')) return <Navigate to="/satin-alma" replace />;
+  const onaylar = kullanici.islemler.includes('satin-alma.onayla');
+  if (!onaylar && !kullanici.islemler.includes('satin-alma.planlama-onayi')) return <Navigate to="/satin-alma" replace />;
   // 4436: Onaylar tek tablodur (bekleyen ve verilmiş, satırdan karar) ve Vekaletler; adresteki talep onayın ayrıntısını açar.
   return (
     <BolumluSayfa etiket="Onaylar" bolumler={[
-      { anahtar: 'onaylar', baslik: 'Onaylar', simge: 'check', ekran: () => <OnayTablosuYaDaAyrinti /> },
+      // 1. onayı veren (planlama) kararını talebin sayfasında verir; burada yalnız vekaletini tanımlar.
+      { anahtar: 'onaylar', baslik: 'Onaylar', simge: 'check', gorur: onaylar, ekran: () => <OnayTablosuYaDaAyrinti /> },
       { anahtar: 'vekalet', baslik: 'Vekaletler', simge: 'users', ekran: () => <Vekaletler /> },
     ]} />
   );

@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimGecisi } from './adim-gecisi-kurallar.ts';
 import type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
 
 // 4694: hatalı parçayı işleyen adım; hurda, kabul ve şartlı kabul kararı verir. Sayım kalite adımınındır ama parça o adımın yerinde ve
@@ -162,6 +163,8 @@ export interface KaliteKarariOlayi {
   // Adedin refakat partilerine dağılımı (kart #125), toplamı adettir; kartsız sayımda kimlik null. Geçerliliğini dinleyen stok denetler.
   // Tek olaydadır: birden çok partinin parçasını birlikte taşıyan teslim ancak toplam karara sığar.
   partiler: readonly KararPartisi[];
+  // 5401: işin parçalarının geçtiği adımlar, bu karar yazılmadan önceki hâliyle; kararı beklerken sonraki adıma geçmiş parça da bulunsun diye.
+  gecis: AdimGecisi | null;
 }
 export interface KararPartisi { refakatPartisiId: number | null; adet: string }
 

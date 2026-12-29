@@ -396,7 +396,7 @@ export class Atolye {
       { karar, ncrKimlik: this.kod('ncr').toLowerCase(), ciddiyet: 'Minör', not: null });
   }
 
-  // Rework kararının açtığı iki adım planlamadan tezgâh ister: rework'ün kendisi ve hatalı operasyonun tekrarı. Parça kola ayrıldıysa
+  // Kalitenin rework'ü öneridir; planlama adımı yazarak onaylar, sonra hatalı operasyonun tekrarına da tezgâh verir. Parça kola ayrıldıysa
   // adımlar kolun emrindedir; dönen emir adımların durduğu emirdir.
   async reworkPlanla(e: Emir, kayitId: number, ist: Istasyon): Promise<{ emir: Emir; rework: IsEmri; tekrar: IsEmri }> {
     const kayit = liste(await this.oku(PLANLAMA, `/api/hatali-parcalar?emirId=${String(e.id)}`), 'kayitlar').find((x) => alan(x, 'id') === kayitId);
@@ -404,13 +404,13 @@ export class Atolye {
     const yol = `/api/adimli-emirler/${String(emirId)}`;
     const oku = async (): Promise<unknown> => this.tamam(PLANLAMA, 'rework adımlarını oku', 'GET', yol);
     const adimlar = (g: unknown): unknown[] => liste(g, 'emir', 'isEmirleri').slice().sort((x, y) => sayi(x, 'sira') - sayi(y, 'sira'));
+    const kaynak = { tur: 'makine', id: ist.makineId };
+    const tip = sayi(liste(await this.oku(PLANLAMA, '/api/rota/secenekler'), 'operasyonTipleri').find((x) => alan(x, 'kod') === 'FRZ'), 'id');
+    await this.tamam(PLANLAMA, 'rework önerisini onayla', 'POST', `/api/rework-onerileri/${String(sayi(kayit, 'oneri', 'id'))}/onayla`,
+      { surum: sayi(kayit, 'oneri', 'surum'), adim: { ad: 'Rework', operasyonTipiId: tip, kaynak, ayarSuresiDk: '10', birimSureDk: '1', terminGun: null, aciklama: null }, sartnameler: [] });
     const once = await oku();
     const sira = adimlar(once).findIndex((x) => alan(x, 'id') === reworkId);
     const tekrar = adimlar(once)[sira + 1];
-    const kaynak = { tur: 'makine', id: ist.makineId };
-    const tip = sayi(liste(await this.oku(PLANLAMA, '/api/rota/secenekler'), 'operasyonTipleri').find((x) => alan(x, 'kod') === 'FRZ'), 'id');
-    await this.tamam(PLANLAMA, 'rework adımını planla', 'POST', `${yol}/is-emirleri/${String(reworkId)}/rework-adimi`,
-      { ad: 'Rework', operasyonTipiId: tip, kaynak, ayarSuresiDk: '10', birimSureDk: '1', terminGun: null, aciklama: null, surum: sayi(once, 'emir', 'surum') });
     await this.tamam(PLANLAMA, 'tekrar adımına tezgâh ver', 'POST', `${yol}/adim-kaynagi`, { opNo: sayi(tekrar, 'opNo'), kaynak, surum: sayi(await oku(), 'emir', 'surum') });
     const isler = [{ id: reworkId, opNo: sayi(adimlar(once)[sira], 'opNo'), ist }, { id: sayi(tekrar, 'id'), opNo: sayi(tekrar, 'opNo'), ist }] as const;
     await this.yayinla(isler);

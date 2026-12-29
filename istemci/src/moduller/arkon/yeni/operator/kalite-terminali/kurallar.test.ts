@@ -32,6 +32,13 @@ describe('karar kuyruğu', () => {
     expect(g.filter((s) => s.tehlikeli).map((s) => s.deger)).toEqual(['sartli_kabul', 'red']);
   });
 
+  it('5453: planlamanın geri verdiği rework önerisinin nedeni özetin altında yazar', () => {
+    const kayit = (oneri: unknown) => ({ uretimEmri: { emirNo: 'E-1', parcaNo: 'P-1' }, isEmri: { opNo: 20 }, hedefEmir: { emirNo: 'E-1/1' }, hurdaNedeni: { ad: 'Ölçü dışı' }, kisi: { ad: null }, adet: 2, aciklama: null, oneri });
+    const ozet = (oneri: unknown) => ogeOzeti({ tur: 'hatali', anahtar: 'h', kayit: kayit(oneri) } as unknown as Parameters<typeof ogeOzeti>[0]).kapsam;
+    expect(ozet({ durum: 'geri_verildi', kapanis: { neden: 'Ölçü yazılmamış' } })).toBe('Planlama rework önerisini geri verdi: Ölçü yazılmamış');
+    expect([ozet({ durum: 'geri_cekildi', kapanis: { neden: 'x' } }), ozet(null), ozet(undefined)]).toEqual([undefined, undefined, undefined]);
+  });
+
   it('4892: müşteri iadesinde red ve geri gönderme terminalde yoktur; yalnız yeniden işlenen adedi kalan iade kuyruğa girmez', () => {
     const iade = (bekleyen: string, yenidenIslenen: string): GirisBekleyeni => ({ ...giris('karar_bekliyor'), iade: true, iadeKarari: { bekleyen, yenidenIslenen, ozet: null, satirlar: [] } });
     const s = kararSecenekleri({ tur: 'giris', anahtar: 'g', kayit: iade('3', '0') });

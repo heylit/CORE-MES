@@ -628,7 +628,7 @@ export const arsivdeFasonDonusuAcik = (durum: EmirDurumu, eskiArsiv: boolean, ka
   durum === 'iptal' && !eskiArsiv && kapanisVar;
 // Önizlemenin cümleleri: ekran yalnız bunları yazar.
 export function arsivUyarilari(d: {
-  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number; acilmamisTelafi: number;
+  calisan: readonly { opNo: number | null; operator: string | null }[]; saglam: { opNo: number; adet: number } | null; hurda: number; kararBekleyen: number; fasondaAdet: number; hataliAcik: number; acilmamisTelafi: number; reworkOnerisi: number;
 }): string[] {
   const l = [ARSIV_GIRIS];
   if (d.acilmamisTelafi > 0) l.push(`${String(d.acilmamisTelafi)} adet için telafi emri açılmadı; arşive alınca açılamaz.`);
@@ -638,6 +638,7 @@ export function arsivUyarilari(d: {
   }
   if (d.kararBekleyen > 0) l.push(`${String(d.kararBekleyen)} parça kalite kararı bekliyor; karar arşivde de verilir.`);
   if (d.hataliAcik > 0) l.push(ARSIV_HATALI_ACIK(d.hataliAcik));
+  if (d.reworkOnerisi > 0) l.push(`${String(d.reworkOnerisi)} rework önerisi düşecek; parça kalite kararına döner.`);
   if (d.fasondaAdet > 0) l.push(ARSIV_FASONDA);
   l.push(ARSIV_YARI_MAMUL);
   return l;
@@ -686,6 +687,8 @@ export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotay
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
 export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açılmaz. Eksiği için SmartES\'te emir açın ya da emri CORE\'a devralın.';
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
+export const TELAFI_EKSIK_DEGISTI = 'Eksik adet bu sırada değişti; pencereyi kapatıp yeniden bakın.';
+export const TELAFI_VAZGECIS_ACILDI = 'Vazgeçilen adedin telafi emri açıldı.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
   `Adet önerilenden (${String(onerilen)}) fazla: hurda ve redle eksik kalandan çok. Onaylayıp yeniden gönderin.`;
@@ -695,6 +698,19 @@ export const telafiFazlasi = (x: { hurda: number; red: number; bitti: boolean; h
   (x.bitti ? Math.max(0, x.hurda + x.red - Math.max(0, x.hedef - x.saglam)) : 0);
 export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number; fazla: number }): number =>
   Math.max(0, x.hurda + x.red - x.fazla - x.onceki);
+// "Telafi gerekmiyor" denen adet listeden düşer; yeni hurda onun üstüne eklenir ve yeniden görünür.
+export const telafiKalani = (onerilen: number, vazgecilen: number): number => Math.max(0, onerilen - vazgecilen);
+// Vazgeçilenin telafisi yine de açılırsa o adet artık vazgeçilmiş değildir; kalmasa sonraki hurdayı örterdi.
+export const vazgecistenDusen = (acilan: number, onerilen: number, vazgecilen: number): number =>
+  Math.min(Math.max(0, vazgecilen), Math.max(0, acilan - telafiKalani(onerilen, vazgecilen)));
+export const telafiBekler = (k: { siparis: string; miktar: number; sevk: number }): boolean => k.siparis === 'onayli' && k.sevk < k.miktar;
+
+// Bekleyen işlerin sırası: emri bitmiş ve müşterisi bekleyen, geciken, eski.
+interface BekleyenIsOzu { emir: { bitti: boolean }; musteriTermini: string | null; gecikti: boolean; bekliyor: string }
+export function bekleyenIsSirasi(a: BekleyenIsOzu, b: BekleyenIsOzu): number {
+  const once = (x: BekleyenIsOzu): number => Number(x.emir.bitti && x.musteriTermini !== null) * 2 + Number(x.gecikti);
+  return once(b) - once(a) || Date.parse(a.bekliyor) - Date.parse(b.bekliyor);
+}
 // Dağıtılmış ana emir yalnız kendi hurdasının (dağıtımdan önce çıkan) kaynağıdır; kendi eksiği yoksa telafi partilerdedir.
 export function telafiEngeli(
   e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; smartesYonetiyor?: boolean; ustKayit?: boolean }, onerilen: number,
@@ -2485,6 +2501,21 @@ export function adimOnculleri<T extends OnculluAdim>(adimlar: readonly T[], adim
   });
 }
 
+// 5453: ekranın gördüğü adımlar. Görünmeyen adımı bekleyen adım, onun öncülünü bekliyor görünür; yalnız çıkarılsa öncülsüz (dal başı) sanılırdı.
+export function gorunenAdimlar<T extends OnculluAdim>(adimlar: readonly T[], gizli: ReadonlySet<number>): T[] {
+  if (!adimlar.some((a) => gizli.has(a.id))) return [...adimlar];
+  const kimlik = new Map(adimlar.map((a) => [a.id, a]));
+  const yerine = (o: AdimOnculu): AdimOnculu[] => {
+    const a = gizli.has(o.id) ? kimlik.get(o.id) : undefined;
+    return a === undefined ? [o] : adimOnculleri(adimlar, a).flatMap((x) => yerine({ ...o, id: x.adim.id }));
+  };
+  return adimlar.filter((a) => !gizli.has(a.id)).map((a) => {
+    if (!a.onculler?.some((o) => gizli.has(o.id))) return a;
+    const onculler = [...new Map(a.onculler.flatMap(yerine).map((o) => [o.id, o])).values()];
+    return { ...a, onculler };
+  });
+}
+
 // 4852: verilen adımı doğrudan ya da arada başka adımla bekleyen adımların hepsi.
 export function adimArdillari<T extends OnculluAdim>(adimlar: readonly T[], adimId: number): number[] {
   const gelen = new Set([adimId]);
@@ -3140,6 +3171,14 @@ export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
 export const HATALI_INCELEME_KARARLI = 'Bu kaydın kararı verilmiş; inceleme yazılamaz. Formu yenileyin.';
 export const HATALI_TESLIM_KARARLI = 'Bu kaydın kararı verilmiş; kaliteye teslim edilmez.';
 export const HATALI_KURULDA = 'Kararı kurul imzasında; imzalar bitene ya da karar geri çekilene dek değişmez.';
+export const HATALI_ONERIDE = 'Rework önerisi planlama onayını bekliyor. Önce rework önerisini geri çekin.';
+export const ONERI_YOK = 'Rework önerisi bulunamadı.';
+export const ONERI_KAPANDI = 'Bu rework önerisi artık beklemiyor; pencereyi kapatıp listeye bakın.';
+export const ONERI_DEGISTI = 'Öneri değişti; yeni hâlini görmek için pencereyi kapatıp yeniden açın.';
+export const ONERI_ARSIV_NEDENI = 'Emir arşivlendi.';
+export const ONERI_IPTAL_NEDENI = 'Emir iptal edildi.';
+// Onay, geri verme ve geri çekme ekranda görülen, hâlâ bekleyen öneriye yazılır.
+export const oneriIhlali = (o: { durum: string; surum: number }, gorulenSurum: number): string | null => (o.durum !== 'bekliyor' ? ONERI_KAPANDI : o.surum !== gorulenSurum ? ONERI_DEGISTI : null);
 export const HATALI_KURUL_ONAYSIZ = 'Karar, kurul imzaları tamamlanmadan uygulanamaz.';
 export const HATALI_KARAR_VERILMIS = 'Bu hatalı parçanın kalite kararı verilmiş.';
 export const HATALI_KALITE_BASLAMIS = 'Kalite adımı başka yoldan başlamış ya da kalkmış; karar yazılamaz.';
@@ -3185,6 +3224,7 @@ export const hataliKararNotuIhlali = (karar: string, not: string | null): string
   karar === 'sartli_kabul' && (not === null || not.trim() === '') ? SARTLI_KABUL_NOTSUZ : null;
 export const REWORK_KARARSIZ = 'Rework adımı yalnız kalite rework kararı verdikten sonra seçilir.';
 export const REWORK_BASLAMIS = 'Rework adımı başlamış ya da bitmiş; değiştirilemez.';
+export const REWORK_ONCEDEN_BASLAMIS = 'Rework adımı kalite kararından önce başlamış; burada yazdığınız iş adıma işlenmedi.';
 
 // Kalite kararı adımının tipi: görsel muayene, yoksa ilk aktif kalite tipi (VARSAYIM: karar formu ölçüm değil, ayırma kararıdır).
 export const KALITE_KARARI_TIPI = 'GM';

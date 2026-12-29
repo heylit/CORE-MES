@@ -5,7 +5,7 @@ import { FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { kisaNeden, tekCumleMi } from "../../../ortak/arayuz/kisa-neden.ts";
 import { S, V, memo, nameOf, settings, teklifToplamaMi, type Page } from "./store.ts";
-import { talepOnayiHali } from "./talep-onayi.ts";
+import { planlamaBekliyorMu, talepOnayiHali } from "./talep-onayi.ts";
 import { teklifTermini,
   awardTotals, budgetUse, evaluate, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
   pazarlikToplami, spendLines, supName, supplierStats, validity, fiyatUyarisi, type EvalRow, type PriceEntry,
@@ -368,7 +368,7 @@ export function ilerlemeNoktalari(r: PurchaseRequest): string {
 /** İşin kimde beklediği; biten ya da iptal talepte null. */
 function kimde(r: PurchaseRequest): string | null {
   const hal = talepOnayiHali(r);
-  if (hal) return hal === "reddedildi" ? "Talep sahibi" : "Onaylayan (talep onayı)";
+  if (hal) return hal === "reddedildi" ? "Talep sahibi" : planlamaBekliyorMu(r) ? "Planlama Müdürü (1. onay)" : "Onaylayan (2. onay)";
   const i = adimSirasi(r);
   if (i < 0 || i > SON_ADIM) return null;
   if (i === 4) { const tt = awardTotals(r); const req = tt ? requiredApprover(tt.totalTRY) : null; return req?.role || "Onaylayan"; }

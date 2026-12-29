@@ -12,6 +12,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { birimKarsiligi, birimFiyati, kalemKarsiligi, parcaKarsiligi, stokBirimiBasinaKg } from './kurallar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -99,6 +100,7 @@ describe('SAT-78 (2871): Taleplerim ve kart seçeneklerinde kg karşılığı (g
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_birim_karsiligi');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.yonetici = await giris('yonetici');
@@ -113,7 +115,7 @@ describe('SAT-78 (2871): Taleplerim ve kart seçeneklerinde kg karşılığı (g
     assert.equal(secenek.statusCode, 200, secenek.body);
     const s = (secenek.json() as MalzemeSecenekleriCevabi).malzemeler.find((x) => x.no === agirlikli);
     assert.deepEqual([s?.stokBirimi, s?.birimKg], ['adet', 2.5]);
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: agirlikli, miktar: '4' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: agirlikli, miktar: '4' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     const liste = (await get(c.talep, '/satin-alma-taleplerim')).json() as TaleplerimCevabi;
     assert.deepEqual(liste.talepler[0]?.kalemler.map((k) => k.karsilik), [{ miktar: '10', birim: 'kg' }]);
@@ -123,7 +125,7 @@ describe('SAT-78 (2871): Taleplerim ve kart seçeneklerinde kg karşılığı (g
   test('yasak: ağırlığı bilinmeyen kartta ve kartsız kalemde karşılık boştur', async () => {
     const agirliksiz = await kartAc(2, 'Deneme levha', 'adet', null);
     const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), kalemler: [{ malzemeNo: agirliksiz, miktar: '3' }, { ad: 'Deneme kartsız', birim: 'adet', miktar: '2' }],
+      kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: agirliksiz, miktar: '3' }, { ad: 'Deneme kartsız', birim: 'adet', miktar: '2' }],
     });
     assert.equal(acilan.statusCode, 200, acilan.body);
     assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.karsilik), [null, null]);
@@ -133,7 +135,7 @@ describe('SAT-78 (2871): Taleplerim ve kart seçeneklerinde kg karşılığı (g
     const cubuk = await kartAc(3, 'Deneme kg çubuk', 'kg', 2.5);
     const s = ((await get(c.talep, '/satin-alma-malzeme-secenekleri?ara=HM-BKA-00003')).json() as MalzemeSecenekleriCevabi).malzemeler.find((x) => x.no === cubuk);
     assert.deepEqual([s?.stokBirimi, s?.birimKg, s?.hammadde], ['kg', 2.5, true]);
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: cubuk, miktar: '10' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: cubuk, miktar: '10' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     const talep = acilan.json() as TaleplerimCevabi['talepler'][number];
     assert.deepEqual(talep.kalemler.map((k) => k.karsilik), [{ miktar: '4', birim: 'adet' }]);
@@ -145,7 +147,7 @@ describe('SAT-78 (2871): Taleplerim ve kart seçeneklerinde kg karşılığı (g
 
   test('3100 yasak: kg stoklu kartta parça ağırlığı yoksa adet karşılığı yoktur (uydurulmaz)', async () => {
     const levha = await kartAc(4, 'Deneme kg levha', 'kg', null);
-    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: levha, miktar: '10' }] });
+    const acilan = await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: levha, miktar: '10' }] });
     assert.equal(acilan.statusCode, 200, acilan.body);
     assert.deepEqual((acilan.json() as TaleplerimCevabi['talepler'][number]).kalemler.map((k) => k.karsilik), [null]);
   });

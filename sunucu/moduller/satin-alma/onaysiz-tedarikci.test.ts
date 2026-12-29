@@ -15,6 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER, siparisSecimIzi } from './kurallar.ts';
 import { ONAYLI_TEKLIF_ILETILERI } from './onayli-teklif-kurallar.ts';
 import { TD_DURUMLARI } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçiye sipariş gerekçeyle verilir; gerekçe değişmez kayıttır.
 const PAROLA = 'dogru-parola-1';
@@ -72,7 +73,7 @@ describe('satin-alma onaylı olmayan tedarikçi 4921 (gerçek PostgreSQL)', () =
   // Satın almanın karar verdiği, müdürün onayladığı talep: K1 10 adet, K2 4 adet; A 10 ve 5 TL, B 12 ve 5 TL; karar A (toplam 120 TL).
   async function onayli(): Promise<{ t: Talep; k1: string; k2: string; a: string; b: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN sipariş talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -101,6 +102,7 @@ describe('satin-alma onaylı olmayan tedarikçi 4921 (gerçek PostgreSQL)', () =
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onaysiz_ted');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

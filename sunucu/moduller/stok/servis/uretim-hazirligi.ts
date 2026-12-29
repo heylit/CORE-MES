@@ -227,12 +227,35 @@ export const beklenenTasinanlar = async (db: Db, malzemeNo: number, bilgi: AdimB
 // `birAdet` kadardır. Adımın çıktı kartı ve emrin ürünü bir parça için birdir. Çok adım tek okumada çözülür, bitmiş adım da sayılır.
 // opNo: parçanın son bitirdiği adım (4746, Adetlerin yeri).
 export interface ParcaBirimi { malzemeId: number; statuId: number | null; birAdet: number; opNo: number | null }
+// Bölünen işin partisi ve kolu yalnız kalan adımları taşır; önceki adımın parçası üst emirde bitmiştir, bir parçanın miktarı orada yazar.
+// En yakın üst önce gelir; başka ürünün üst emri (montaj) sayılmaz.
+async function ayniUrunUstleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, number[]>> {
+  const emirler = new Map<number, { malzemeNo: number | null; ustEmirId: number | null }>();
+  for (let okunacak = [...new Set(uretimEmriIdleri)]; okunacak.length > 0;) {
+    for (const [id, e] of await emirMalzemeleri(db, okunacak)) emirler.set(id, e);
+    okunacak = [...new Set(okunacak.flatMap((id) => emirler.get(id)?.ustEmirId ?? []))].filter((id) => !emirler.has(id));
+  }
+  return new Map(uretimEmriIdleri.map((id) => {
+    const ustler: number[] = [];
+    for (let e = emirler.get(id); e !== undefined && e.ustEmirId !== null; e = emirler.get(e.ustEmirId)) {
+      if (emirler.get(e.ustEmirId)?.malzemeNo !== e.malzemeNo) break;
+      ustler.push(e.ustEmirId);
+    }
+    return [id, ustler];
+  }));
+}
 export async function emirlerinParcaBirimleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, ParcaBirimi[]>> {
-  const isEmirleri = await emirlerinIsEmriIdleri(db, uretimEmriIdleri);
+  const ustler = await ayniUrunUstleri(db, uretimEmriIdleri);
+  const hepsi = [...new Set([...uretimEmriIdleri, ...[...ustler.values()].flat()])];
+  const isEmirleri = await emirlerinIsEmriIdleri(db, hepsi);
   await adimlariHazirla(db, [...isEmirleri.values()].flat());
-  const l = new Map<number, ParcaBirimi[]>();
-  for (const id of uretimEmriIdleri) l.set(id, await emrinParcaBirimleri(db, id, isEmirleri.get(id) ?? []));
-  return l;
+  const kendi = new Map<number, ParcaBirimi[]>();
+  for (const id of hepsi) kendi.set(id, await emrinParcaBirimleri(db, id, isEmirleri.get(id) ?? []));
+  return new Map(uretimEmriIdleri.map((id) => {
+    const l = [...kendi.get(id)!];
+    for (const b of (ustler.get(id) ?? []).flatMap((ust) => kendi.get(ust)!)) if (parcaBirimi(b, l) === undefined) l.push(b);
+    return [id, l];
+  }));
 }
 export function parcaBirimi(x: { malzemeId: number; statuId: number | null }, birimler: readonly ParcaBirimi[]): number | undefined {
   return birimler.find((y) => y.malzemeId === x.malzemeId && y.statuId === x.statuId)?.birAdet;

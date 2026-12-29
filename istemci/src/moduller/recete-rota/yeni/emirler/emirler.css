@@ -4,6 +4,8 @@
 .tc-rr3 h4 small { color: var(--muted); font-weight: 400; }
 .tc-rr3-ipucu { max-width: 72ch; margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-rr3-arac, .tc-rr3-satir { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); min-width: 0; }
+/* Hata ya da ipucu yazısı alanın altına eklenir; kutular yan yana aynı hizada kalsın. */
+.tc-rr3-satir:has(> .tc-alan > .tc-alan-alt):not(:has(> .tc-dugme)) { align-items: flex-start; }
 .tc-rr3-secici { display: flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
 .tc-rr3-secici small { color: var(--muted); }
 /* Emir süzgeci: eski ekranın bölümlü çubuğu (497/2 a); geniş ekranda tek satır, darda gruplar alt alta iner. */

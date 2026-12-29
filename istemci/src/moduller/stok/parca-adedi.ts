@@ -28,11 +28,16 @@ export const kutuAdi = (on: string, x: Olcu): string => (x.birAdet === undefined
 // Kutuya binlik ayırıcısız yazılır ("2.000" değil "2000"); stokMiktari geri çevirir.
 export const adetGirdisi = (miktar: string, x: Olcu): string => adetSayisi(miktar, x).replace(/\./g, '');
 // Kutudaki adedin stok miktarı. Satırın tamamı yazılıysa satırın miktarı aynen gider: yuvarlama artığı yerinde kalmaz.
+// Bir kısmı yazılıysa geride kalan parçaların miktarı aşağı yuvarlanıp fark gider: her gönderme ayrı yuvarlansaydı son parçalara miktar yetmezdi.
 export function stokMiktari(girdi: string, tamami: string, x: Olcu): string {
   const { birAdet } = x;
   const adet = miktarGirdisi(girdi);
   if (birAdet === undefined || !(Number(adet) > 0)) return adet;
   if (girdi === adetGirdisi(tamami, x)) return tamami;
   const miktar = Math.ceil(Number(adet) * birAdet * 1000 - 0.001) / 1000;
-  return (Number(adet) < parcaSayisi(tamami, birAdet) ? Math.min(miktar, Number(tamami)) : miktar).toFixed(3);
+  const duran = parcaSayisi(tamami, birAdet);
+  if (Number(adet) >= duran) return miktar.toFixed(3);
+  const kalan = Math.floor((duran - Number(adet)) * birAdet * 1000 + 0.001) / 1000;
+  const tamParca = Number.isInteger(duran) && Math.abs(Number(tamami) - duran * birAdet) <= 0.0011 && kalan < Number(tamami);
+  return (tamParca ? Number(tamami) - kalan : Math.min(miktar, Number(tamami))).toFixed(3);
 }

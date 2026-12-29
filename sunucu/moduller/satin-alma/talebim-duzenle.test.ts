@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER, talebimDuzenlenirMi, talebimKalemReddi } from './kurallar.ts';
 import { uclar } from './uclar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -60,7 +61,7 @@ describe('SAT-79 (2871-1 a): POST /satin-alma-talepleri/:id/talebimi-duzenle (ge
   let kartNo = 0;
   async function talepAc(cerez = c.talep): Promise<Talebim> {
     const r = await post(cerez, '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), aciklama: 'Deneme not', kalemler: [{ malzemeNo: kartNo, miktar: '4' }, { ad: 'Deneme eldiven', birim: 'çift', miktar: '2' }],
+      kategori: 'Kalite', id: randomUUID(), aciklama: 'Deneme not', kalemler: [{ malzemeNo: kartNo, miktar: '4' }, { ad: 'Deneme eldiven', birim: 'çift', miktar: '2' }],
     });
     assert.equal(r.statusCode, 200, r.body);
     return r.json() as Talebim;
@@ -73,6 +74,7 @@ describe('SAT-79 (2871-1 a): POST /satin-alma-talepleri/:id/talebimi-duzenle (ge
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_talebim_duzenle');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

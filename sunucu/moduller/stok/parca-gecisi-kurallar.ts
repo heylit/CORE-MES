@@ -148,6 +148,23 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
     return true;
   };
 
+  // Lotsuz serbest satırın eksisi, gelmeden ya da önceki adımda sayılmadan ilerlemiş parçadır. Eksiyi kapatan parça serbest kalmaz: onun yerini alır.
+  // İşlem başına, hareket sırasıyla: kapanan eksi kadarı iyileşme sayılmaz (5401).
+  const lotsuz = new Map<string, bigint>();
+  const kapanan = new Map<string, bigint>();
+  const kapananAdi = (h: GecisHareketi, u: GecisUcu): string => [h.islemKimligi, h.malzemeId, u.statuId].join('|');
+  for (const h of [...hareketler].sort((x, y) => x.id - y.id)) for (const [u, m] of [[h.kaynak, -h.miktar], [h.hedef, h.miktar]] as const) {
+    if (u === null || u.partiId !== null || u.kalite !== 'serbest') continue;
+    const satir = [h.malzemeId, u.konumId, u.statuId].join('|'), once = lotsuz.get(satir) ?? 0n;
+    lotsuz.set(satir, once + m);
+    if (m > 0n && once < 0n) kapanan.set(kapananAdi(h, u), (kapanan.get(kapananAdi(h, u)) ?? 0n) + enKucuk(-once, m));
+  }
+  const eksiyiKapatti = (h: GecisHareketi, fazla: bigint): bigint => {
+    const ad = kapananAdi(h, h.hedef!), m = h.hedef!.kalite === 'serbest' ? enKucuk(kapanan.get(ad) ?? 0n, fazla) : 0n;
+    if (m > 0n) kapanan.set(ad, (kapanan.get(ad) ?? 0n) - m);
+    return fazla - m;
+  };
+
   // Sayım azalınca parça, ileri giderken bırakıldığı hâle döner (STK-U7).
   const ileri = new Map<string, { h: GecisHareketi; kalan: bigint }[]>();
   const halAdi = (u: GecisUcu): string => `${String(u.statuId)}|${u.kalite}`;
@@ -230,7 +247,10 @@ export function parcaGecisleri(hareketler: readonly GecisHareketi[], b: GecisBil
       }
     } else if (h.tur === 'transfer') {
       if (fazla > 0n && lotunaKavustu(h)) fazla = 0n;
-      else if (fazla > 0n && islem === 'terminal') fazla = geriCevir(h);
+      else if (fazla > 0n) {
+        if (islem === 'terminal') fazla = geriCevir(h);
+        if (yerIzinli(islem, eski, yeni)) fazla = eksiyiKapatti(h, fazla);
+      }
       else if (islem === 'terminal') kovayaKoy(ileri, cevirmeAdi(h, h.kaynak!, h.hedef!), { h, kalan: h.miktar });
     }
     const sayimUcu = okunan.tur === 'sayim_fazla' ? h.hedef ?? h.kaynak : null;

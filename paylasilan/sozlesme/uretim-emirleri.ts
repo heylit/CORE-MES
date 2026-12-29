@@ -12,6 +12,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { reworkOnerisi } from './rework-onerisi.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
 import { type GondermeAyari, gondermeMaddesiMi } from './gonderme-kurallari.ts';
 import type { OperatorUyariAyari } from './operator-uyarilari.ts';
@@ -1573,6 +1574,8 @@ export const hataliKaydiSemasi = z.object({
   ilkAdet: z.number().int().positive().nullable().optional(),
   // 4877: kararı yazılmış, uygulanması kurul imzasını bekleyen kayıt (karar boştur). Sahibi kalite merkezidir; beklemeyende null.
   kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
+  // 5453: kararsız kaydın son rework önerisi: planlama onayını bekleyen ya da neden yazılarak geri dönen. Önerisi olmayanda null.
+  oneri: reworkOnerisi.nullable().optional(),
   // 5349: kararı bekleyen parçanın yeri; lotsuz işte ve yeri bilinmeyende null.
   yer: hataliYeri.nullable().optional(),
   // 5349: kararı verilmiş parçanın sonraki yeri; hurdada ve bilinmeyende null.

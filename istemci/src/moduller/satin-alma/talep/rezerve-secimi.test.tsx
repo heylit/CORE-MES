@@ -6,6 +6,7 @@ import type { AcikEmirlerCevabi, OnTalep, Talebim } from '#paylasilan/sozlesme/s
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { listedenSec } from './secim-test-ortak.ts';
 import { TalepAc } from './TalepAc.tsx';
+import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 4680: emre bağlı kalemde "Emre rezerve et" işaretli gelir ve kaldırılabilir. Veri uydurmadır.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -27,6 +28,7 @@ function kur(ozellik: Parameters<typeof TalepAc>[0]): { kalemler: Kalem[] }[] {
   const gonderilen: { kalemler: Kalem[] }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol.endsWith('/hizli-ac') || yol.endsWith('/talebimi-duzenle')) { gonderilen.push(JSON.parse(String(istek?.body)) as { kalemler: Kalem[] }); return json(200, talep([], null)); }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -67,10 +69,10 @@ describe('4680: talepte Emre rezerve et', () => {
     expect((await gonder(g, 'Talebi gönder'))[0]).not.toHaveProperty('emreRezerve');
   });
 
-  it('hizmet talebinde işaret yoktur', () => {
+  it('hizmet talebinde işaret yoktur', async () => {
     kur({});
     expect(screen.getByLabelText('Emre rezerve et')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
     expect(screen.queryByLabelText('Emre rezerve et')).toBeNull();
   });
 

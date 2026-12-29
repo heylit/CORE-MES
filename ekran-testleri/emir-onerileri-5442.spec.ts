@@ -48,7 +48,7 @@ test('5442: emrin ihtiyacı eklenir, hizmet sırada bekler, malzeme gönderilinc
   await page.getByRole('button', { name: 'Vazgeç' }).last().click();
   await form.getByRole('button', { name: 'Talebi gönder' }).click();
   await expect(form.getByText('ORN-TLP-21 açıldı; satın almaya düştü.', { exact: true })).toBeInViewport();
-  await expect(form.getByRole('button', { name: 'Hizmet', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(form.getByRole('button', { name: 'DOP · Hizmet', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // Çift basışın ikincisi hizmet talebini göndermez: düğme geçişten sonra kısa süre kapalıdır.
   await expect(form.getByRole('button', { name: 'Talebi gönder' })).toBeDisabled();
   expect(gonderilen).toHaveLength(1);

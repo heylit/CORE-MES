@@ -19,6 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER, siparisReddi } from './kurallar.ts';
 import { uclar } from './uclar.ts';
+import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 const GOC_KLASORU = fileURLToPath(new URL('../../gocler/', import.meta.url));
@@ -97,7 +98,7 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
   const tamam = <T>(r: { statusCode: number; body: string; json: () => unknown }): T => { assert.equal(r.statusCode, 200, r.body); return r.json() as T; };
   const liste = async (cerez: string, kapsam?: 'hepsi' | 'benim') => app.inject({ method: 'GET', url: `/api/satin-alma-taleplerim?sinir=200${kapsam ? `&kapsam=${kapsam}` : ''}`, headers: { cookie: cerez } });
   const yeniTalep = () => ({
-    id: randomUUID(), baslik: 'Deneme talep', birim: null, talepEdenKisiId: null, oncelik: 'acil', ihtiyacTarihi: '2026-10-30', notlar: 'Deneme talep notu',
+    id: randomUUID(), baslik: 'Deneme talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'acil', ihtiyacTarihi: '2026-10-30', notlar: 'Deneme talep notu',
     durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [{ id: randomUUID(), katalogId: null, ad: 'Deneme rulman', ozellik: '', miktar: '10', birim: 'adet', kategori: '' }],
     teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
   });
@@ -125,6 +126,7 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_talep_sureci');
+    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -143,7 +145,7 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
     firmaA = await firma('Deneme Tedarik A');
     firmaB = await firma('Deneme Tedarik B');
     const r = await app.inject({ method: 'POST', url: '/api/satin-alma-talepleri/hizli-ac', headers: { cookie: c.talep, 'istek-kimligi': randomUUID() },
-      payload: { id: randomUUID(), aciklama: 'Deneme not', kalemler: [{ ad: 'Deneme eldiven', birim: 'çift', miktar: '2' }] } });
+      payload: { kategori: 'Kalite', id: randomUUID(), aciklama: 'Deneme not', kalemler: [{ ad: 'Deneme eldiven', birim: 'çift', miktar: '2' }] } });
     assert.equal(r.statusCode, 200, r.body);
     talepId = (r.json() as Talebim).id;
   });

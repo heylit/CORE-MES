@@ -4,8 +4,10 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { ArsivOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { EMIR_YOK, acikEmirIhlali, arsivFirmasizFasonda, arsivIhlali, arsivUyarilari } from './kurallar.ts';
+import { ONERI_ARSIV_NEDENI, EMIR_YOK, acikEmirIhlali, arsivFirmasizFasonda, arsivIhlali, arsivUyarilari } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
+import { emirlerinOnerileriniDusur } from './rework-onerisi/bildirim.ts';
+import { bekleyenOneriSayisi } from './rework-onerisi/sorgular.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
@@ -44,7 +46,7 @@ async function ustEmir(db: Db, id: number, kilit: boolean): Promise<UstEmirSatir
 
 export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCevabi> {
   const e = await ustEmir(db, id, false);
-  const { adimlar, fasonda, fasondaAdet, hataliAcik, engel } = await arsivDurumu(db, e, false);
+  const { adimlar, fasonda, fasondaAdet, hataliAcik, hataliKollari, engel } = await arsivDurumu(db, e, false);
   const calismalar = await acikCalismalar(db, id);
   const adlar = await kisiAdlari(db, calismalar.flatMap((c) => c.kisiIdleri));
   const calisan = calismalar.map((c) => {
@@ -58,7 +60,7 @@ export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCe
   const fasondakiler = fasonda.map((f) => ({ opNo: f.opNo, adet: f.adet }));
   return {
     surum: e.surum, calisan, saglam: saglam?.adet ?? null, hurda, kararBekleyen, fasonda: fasondakiler, hataliAcik, engel,
-    uyarilar: arsivUyarilari({ calisan: calisan.map((c) => ({ opNo: c.opNo, operator: c.operator })), saglam, hurda, kararBekleyen, fasondaAdet, hataliAcik, acilmamisTelafi: await acilmamisTelafi(db, id) }),
+    uyarilar: arsivUyarilari({ calisan: calisan.map((c) => ({ opNo: c.opNo, operator: c.operator })), saglam, hurda, kararBekleyen, fasondaAdet, hataliAcik, acilmamisTelafi: await acilmamisTelafi(db, id), reworkOnerisi: await bekleyenOneriSayisi(db, [id, ...hataliKollari]) }),
   };
 }
 
@@ -94,6 +96,7 @@ export async function arsivle(db: Db, kullanici: Pick<Kullanici, 'id'>, e: UstEm
     if (kol === null || (await s.ustIptalYaz(db, kolId, kol.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: kolId, kisiId: kullanici.id });
   }
+  await emirlerinOnerileriniDusur(db, [id, ...hataliKollari], kullanici.id, ONERI_ARSIV_NEDENI);
   await iptalKolunAdediniDus(db, e);
   if (kapanis) await s.kapanisAc(db, id);
   await ustKaydiKapat(db, id);

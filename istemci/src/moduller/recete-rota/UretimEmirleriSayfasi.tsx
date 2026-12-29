@@ -13,6 +13,7 @@ const EmirAlani = lazy(async () => ({ default: (await parcalar()).EmirAlani }));
 const YeniEmirAlani = lazy(async () => ({ default: (await parcalar()).YeniEmirAlani }));
 const EkAdimAlani = lazy(async () => ({ default: (await parcalar()).EkAdimAlani }));
 const ReworkDoldurma = lazy(async () => ({ default: (await parcalar()).ReworkDoldurma }));
+const ReworkOnerisi = lazy(async () => ({ default: (await parcalar()).ReworkOnerisi }));
 const EmirExcelDugmesi = lazy(async () => ({ default: (await parcalar()).EmirExcelDugmesi }));
 const EmirParcasi = lazy(async () => ({ default: (await parcalar()).EmirParcasi }));
 
@@ -26,6 +27,7 @@ function useIsAcmaYuvalari(oku: boolean): IsAcmaYuvalari {
   return useMemo(() => (oku ? {
     ekAdim: (g) => <EkAdimAlani {...g} />,
     reworkDoldur: (g) => <ReworkDoldurma {...g} />,
+    reworkOnayla: (g) => <ReworkOnerisi {...g} />,
     yenile: () => { void parcalar().then((m) => m.emirOkumasiniYenile(istemci)); },
   } : YUVASIZ), [oku, istemci]);
 }

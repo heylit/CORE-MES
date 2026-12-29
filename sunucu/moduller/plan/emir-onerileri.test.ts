@@ -27,7 +27,7 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
   const satir = async (emir: number, ham: number) => (await hesap(emir)).satirlar.find((x) => x.malzeme.no === ham)!;
   const miktar = async (emir: number, ham: number): Promise<number> => (await satir(emir, ham)).miktar;
   const talepAc = (ham: number | null, adet: string, emir: number | null) => tamam<Talebim>(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
-    id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emir,
+    id: randomUUID(), tur: 'malzeme', kategori: 'Üretim', ihtiyacTarihi: null, aciklama: '', uretimEmriId: emir,
     kalemler: [{ ad: ham === null ? 'ORN kartsız' : '', birim: ham === null ? 'adet' : '', miktar: adet, malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
   });
   const giris = (ham: number, adet: string, siparisSatirId?: number) => tamam<{ belge: { id: number; no: string } }>(c.yonetici, 'POST', '/stok/mal-kabul', siparisSatirId === undefined

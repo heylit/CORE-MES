@@ -15,6 +15,7 @@ import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
 import { denemeIsaretliKimlikler } from '../ayarlar/disari.ts';
 import { istasyonAdlari, makineGetir, makineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { emirlerinHazirliklari, hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
@@ -159,7 +160,7 @@ async function sistemHesabi(db: Db, emirId: number, durum: string): Promise<Sist
 // Bütün emirler için tek okuma: sorgu sayısı emir sayısıyla büyümez. İstenen her emir haritadadır.
 async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: string }[]): Promise<Map<number, SistemHesabi>> {
   const idler = emirler.map((e) => e.id);
-  const satirlar = grupla(await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId);
+  const satirlar = grupla(await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId), (i) => i.uretimEmriId);
   const adimlar = new Map(idler.map((id) => [id, [...(satirlar.get(id) ?? [])].sort((a, b) => a.sira - b.sira)]));
   const calisma = new Map((await s.adimDurumlariGetir(db, idler)).map((a) => [a.id, a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null]));
   const fason = new Map((await s.fasondakiAdetler(db, idler)).map((h) => [h.isEmriId, h.adet]));

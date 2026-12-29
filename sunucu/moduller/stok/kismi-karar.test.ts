@@ -15,7 +15,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz, reworkuOnayla } from '../../test-ortak.ts';
 
 // 4877 D2b: kararı bekleyen hatalı partinin bir kısmına karar. Ölçü, operatörün aynı parçaları baştan ayrı ayrı girmiş olmasıdır: referans
 // test içinde gerçekten koşar, sayı elle yazılmaz.
@@ -173,6 +173,9 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
   async function kararVer(kayit: number, karar: HataliKarari, ek: Pick<Partial<KmHataliKararGovdesi>, 'adet' | 'beklenenAdet' | 'inceleme'> = {}): Promise<KmHataliKararCevabi> {
     const c = await kararIste(kayit, karar, ek);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    if (karar !== 'rework') return c.govde;
+    const p = await reworkuOnayla(o().vt, c.govde.kayit.id, (yol, govde) => istek('planlama_proje', 'POST', yol, govde));
+    assert.equal(p.durum, 200, JSON.stringify(p.govde));
     return c.govde;
   }
   const kayitlar = (e: number) => o().vt.sorgu<{ id: number; adet: number; karar: string | null; bolunen: number | null; ilk: number | null; hedef: number }>(
@@ -226,7 +229,7 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
           const x = await calisan(yol);
           const bes = await hatali(x, 5);
           const c = await kararVer(bes, ilk, { adet: 2, beklenenAdet: 5 });
-          assert.deepEqual([c.kayit.adet, c.kayit.karar, c.kayit.bolunenKayitId, c.kalan], [2, ilk, bes, { kayitId: bes, adet: 3 }]);
+          assert.deepEqual([c.kayit.adet, c.kayit.karar ?? c.oneri?.durum, c.kayit.bolunenKayitId, c.kalan], [2, ilk === 'rework' ? 'bekliyor' : ilk, bes, { kayitId: bes, adet: 3 }]);
           assert.deepEqual(sade(await sonuc(x)), sade(ara), `${ilk}, 3 adet bekler`);
           await kararVer(bes, sonra, { beklenenAdet: 3 });
           const olan = await sonuc(x);

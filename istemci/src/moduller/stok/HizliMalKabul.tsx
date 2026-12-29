@@ -76,7 +76,7 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
   const [siparis, setSiparis] = useState(siparisSatirId === undefined ? '' : String(siparisSatirId));
   const [getirenSecimi, setGetirenSecimi] = useState<GetirenSecimi | null>(null);
   const ad = malzeme.ad ?? malzeme.kod;
-  const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then((c) => { bitti(c.belge.id, kopyaSayisi(sayi), c.belge.no, c.uyarilar ?? []); return c; }), `Mal kabul edildi: ${ad}`, undefined, undefined, true);
+  const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then((c) => { bitti(c.belge.id, kopyaSayisi(sayi), c.belge.no, c.uyarilar ?? []); return c; }), `Mal kabul edildi: ${ad}`, undefined, undefined, () => true);
   // Çift tık tek istek ve tek bildirim (STK-7).
   const kilitli = useGonderimKilidi();
   const giris = (): BekleyenGiris => ({ malzemeId: malzeme.id, ad, miktar, parti, ambalaj, ambalajSayisi: sayi, siparisSatirId: siparis === SIPARISSIZ ? null : Number(siparis), ...(siparisMiktari ? { siparisMiktari } : {}), getiren: gecerliGetiren(getirenSecimi, oneri) });

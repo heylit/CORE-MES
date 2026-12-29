@@ -208,14 +208,21 @@ describe('emir seçerek iş açma okumaları (gerçek PostgreSQL)', () => {
     await tx((db) => hataliKarariVer(db, yonetici, h.govde.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
     for (const id of [e.id, h.govde.hedefEmir.id]) {
       const [kayit] = (await durumu(id)).rework.kayitlar;
-      assert.deepEqual([kayit?.karar, kayit?.adimDolu, kayit?.hedefEmir.id], ['rework', false, h.govde.hedefEmir.id]);
+      assert.deepEqual([kayit?.karar, kayit?.adimDolu, kayit?.yazilanIs, kayit?.hedefEmir.id], ['rework', false, null, h.govde.hedefEmir.id]);
     }
     const [kayit] = (await durumu(e.id)).rework.kayitlar;
-    const doldur = await istek('planlama_proje', 'POST', `/adimli-emirler/${kayit!.hedefEmir.id}/is-emirleri/${kayit!.reworkIsEmriId}/rework-adimi`, {
-      ad: 'Takım izi giderme', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: await makine() }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, surum: kayit!.hedefEmir.surum,
-    });
-    assert.equal(doldur.durum, 200, JSON.stringify(doldur.govde));
-    assert.equal((await durumu(e.id)).rework.kayitlar[0]?.adimDolu, true);
+    const doldur = async (kaynak: { tur: 'makine'; id: number } | null) => {
+      const c = await istek('planlama_proje', 'POST', `/adimli-emirler/${kayit!.hedefEmir.id}/is-emirleri/${kayit!.reworkIsEmriId}/rework-adimi`, {
+        ad: 'Takım izi giderme', operasyonTipiId: tipId, kaynak, ayarSuresiDk: '5', birimSureDk: '2.5', terminGun: null, aciklama: 'ORN çapak', surum: (await durumu(e.id)).rework.kayitlar[0]!.hedefEmir.surum,
+      });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return (await durumu(e.id)).rework.kayitlar[0];
+    };
+    const makinesiz = await doldur(null);
+    assert.equal(makinesiz?.adimDolu, false, 'makinesi seçilmeyen adım plana girmez');
+    const { ayarSuresiDk, birimSureDk, ...yazilan } = makinesiz!.yazilanIs!;
+    assert.deepEqual([yazilan, Number(ayarSuresiDk), Number(birimSureDk)], [{ ad: 'Takım izi giderme', operasyonTipiId: tipId, aciklama: 'ORN çapak' }, 5, 2.5]);
+    assert.equal((await doldur({ tur: 'makine', id: await makine() }))?.adimDolu, true);
   });
 
   test('hurda kararı verilen kayıt listeden kalkar', async () => {

@@ -11,6 +11,7 @@ import {
   hedefYerleri, hazirlikGerekmezleri, hazirlikGorevleri, hazirlikGorevleriAc, hazirlikIsEmriEklendi, hazirlikSablonlari, projeGetir, projeninHazirlikGorevleri, projeSecenekleri,
 } from '../projeler/disari.ts';
 import type { HazirlikHedefleri, HazirlikMaddeBilgisi, HazirlikPlani } from '../projeler/disari.ts';
+import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { hazirliklar } from './hazirlik.ts';
 import { gerekmezYazarMi } from './hazirlik-gerekmez.ts';
 import { hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
@@ -118,7 +119,7 @@ export async function hazirlikMatrisi(db: Db, kullanici: Kullanici, projeId: num
   const emirler = [...projeninEmirleri.reverse(), ...(await s.ustEmirlerBul(db, disaridan)).filter(gorunur)];
   const emirIdleri = new Set(emirler.map((e) => e.id));
   const gorevler = tumGorevler.filter((g) => emirIdleri.has(g.emriId));
-  const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
+  const isEmirleri = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
   const tanimlar = await hazirlikMaddeTanimlari(db);
   // 3642: işaretle iptal olan görev listede yoktur; işaretli madde sütunda ve hücrede görünsün diye kullanılan sayılır.
   const gerekmezler = await hazirlikGerekmezleri(db, emirler.map((e) => e.id));
@@ -159,7 +160,7 @@ export async function hazirlikMatrisi(db: Db, kullanici: Kullanici, projeId: num
 // 4391: üst kayıt (4282) hedef olmaz; projeye bağlı partileri hedeftir.
 export async function projeninHazirlikHedefleri(db: Db, projeId: number): Promise<HazirlikHedefleri> {
   const emirler = (await s.ustEmirler(db, false, projeId)).reverse().filter((e) => !e.ustKayit && acikEmirIhlali(e.durum, e.arsiv) === null);
-  const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
+  const isEmirleri = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
   return {
     maddeler: await acikMaddeler(db),
     hedefler: emirler.map((e) => ({
@@ -174,7 +175,7 @@ export async function hazirlikDagit(db: Db, kullanici: Kullanici, g: HazirlikDag
   if (proje === null) throw bulunamadi(PROJE_YOK);
   if (proje.durum !== 'aktif') throw dogrulama('Kapalı projede görev dağıtılmaz.', 'projeId');
   const emirler = (await s.ustEmirler(db, false, g.projeId)).reverse().filter((e) => !e.ustKayit && acikEmirIhlali(e.durum, e.arsiv) === null);
-  const isEmirleri = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
+  const isEmirleri = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirler.map((e) => e.id)), (i) => i.uretimEmriId);
   const maddeler = await acikMaddeler(db);
   const plan: HazirlikPlani[] = [];
   let eklenen = 0;

@@ -19,6 +19,10 @@ export const isAcmaAramaCevabi = z.object({ emirler: z.array(emirSatiri), dahaVa
 export const IS_ACMA_YOLLARI = ['form', 'parti', 'uygunsuzluk', 'yok'] as const;
 const acilis = { yol: z.enum(IS_ACMA_YOLLARI), engel: z.string().nullable() };
 
+const yazilanReworkIsi = z.object({
+  ad: z.string(), operasyonTipiId: KIMLIK.nullable(), ayarSuresiDk: z.string().nullable(), birimSureDk: z.string().nullable(), aciklama: z.string().nullable(),
+});
+
 export const isAcmaCevabi = z.object({
   emir: emirSatiri.extend({ surum: z.number().int() }),
   partiler: z.array(emirSatiri.pick({ id: true, emirNo: true, adet: true, durum: true })),
@@ -32,6 +36,10 @@ export const isAcmaCevabi = z.object({
       id: KIMLIK, adet: z.number().int().positive(), opNo: z.number().int(), opAd: z.string(), neden: z.string(), karar: z.enum(HATALI_KARARLARI).nullable(),
       hedefEmir: z.object({ id: KIMLIK, emirNo: z.string(), surum: z.number().int() }),
       reworkIsEmriId: KIMLIK.nullable(), adimDolu: z.boolean(),
+      // Planlamanın rework adımına yazdığı iş; adım el değmemiş duruyorsa null. adimDolu değilse makinesi ya da firması seçilmemiştir.
+      yazilanIs: yazilanReworkIsi.nullable(),
+      // Kalitenin açık rework önerisi: kurul imzasında ya da planlama onayında; önerisiz kayıtta null.
+      oneri: z.enum(['imzada', 'bekliyor']).nullable(),
     })),
   }),
   ekAdim: z.object(acilis),
@@ -39,4 +47,5 @@ export const isAcmaCevabi = z.object({
 export type IsAcmaEmri = z.output<typeof emirSatiri>;
 export type IsAcmaAramaCevabi = z.output<typeof isAcmaAramaCevabi>;
 export type IsAcmaCevabi = z.output<typeof isAcmaCevabi>;
+export type YazilanReworkIsi = z.output<typeof yazilanReworkIsi>;
 export type IsAcmaYolu = (typeof IS_ACMA_YOLLARI)[number];

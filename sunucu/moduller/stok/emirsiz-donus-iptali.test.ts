@@ -297,7 +297,7 @@ describe('emirsiz fason dönüşünün iptali ve düzeltmesi (gerçek PostgreSQL
     await karar({ ...g, partiId: yeni }, 'serbest', 'red', 1);
     const c = tamam(await duzelt(belge));
     assert.equal(await stok(g), 'firma serbest 6');
-    assert.match(c.uyarilar?.join() ?? '', /Kabul kalkınca bu parça da stoktan çıktı/);
+    assert.match(c.uyarilar?.join() ?? '', /Kabul kalkınca bu parça da stoktan çıktı; yeniden girilen kabulde Kalite Merkezi'nde yeniden karar verin/);
   });
 
   test('kararın sahibi değişmez, firmadan vazgeçilince parça kararıyla depoya döner; taşımalar elle geri alınmaz', async (t) => {
