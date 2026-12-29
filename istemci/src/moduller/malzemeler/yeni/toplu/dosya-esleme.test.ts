@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'vitest';
+import { dosyaninHedefi, dosyayiEsle, esleyerekEkle, siraliDosyalar, type DosyaKarti } from './dosya-esleme.ts';
+
+const kart = (kimlik: string, resimNo: string | null, rev: string | null = null, kod = `MM-${kimlik}`): DosyaKarti => ({ kimlik, no: 1, kod, ad: 'ORN', resimNo, rev, yeni: true });
+const dosya = (ad: string) => ({ anahtar: ad, dosya: new File(['x'], ad), tur: ad.endsWith('.pdf') ? 'teknik-resim' as const : '3b-model' as const });
+const sonuc = (ad: string, l: DosyaKarti[]) => { const e = dosyayiEsle(ad, l); return [e.kart, e.neden, e.oneri]; };
+
+describe('dosya adından kart', () => {
+  test('harf büyüklüğü, Türkçe harf ve ayraç türü önemsizdir', () => {
+    const l = [kart('a', 'ORN-MİL 10', 'B')];
+    for (const ad of ['orn_mil_10.pdf', 'ORN-MIL-10 Rev B.step', 'orn mil 10_b.PDF', 'ORN.MİL.10-REVB kapak.stp', 'ön ORN-mıl-10 R0B.pdf'.replace(' R0B', '')]) expect(dosyayiEsle(ad, l).kart, ad).toBe('a');
+  });
+
+  test('ORN-10 ile ORN-100 karışmaz; ORN-100 tabloda yokken de ORN-10\'a bağlanmaz', () => {
+    const [on, yuz] = [kart('on', 'ORN-10'), kart('yuz', 'ORN-100')];
+    expect([dosyayiEsle('ORN-100.pdf', [on, yuz]).kart, dosyayiEsle('ORN-10.pdf', [on, yuz]).kart]).toEqual(['yuz', 'on']);
+    expect(sonuc('ORN-100.pdf', [on])).toEqual([null, 'Adından kart bulunamadı', null]);
+    expect(sonuc('ORN-10A.pdf', [on])).toEqual([null, 'Adından kart bulunamadı', null]);
+  });
+
+  test('uzun numara kısa olanı yener; tabloda olmayan alt numara kendiliğinden bağlanmaz', () => {
+    const l = [kart('ust', 'ORN-10'), kart('alt', 'ORN-10-200')];
+    expect(dosyayiEsle('ORN-10-200.pdf', l).kart).toBe('alt');
+    expect(sonuc('ORN-10-300.pdf', l)).toEqual([null, 'Adında başka bir numara daha var', 'ust']);
+  });
+
+  test('revizyonu farklı ya da kartta olmayan dosya kişiye kalır; baştaki sıfır fark sayılmaz', () => {
+    const l = [kart('b', 'ORN-1000', 'B'), kart('iki', 'ORN-2000', '02'), kart('yok', 'ORN-3000')];
+    expect(sonuc('ORN-1000_RevC.pdf', l)).toEqual([null, 'Dosyada Rev C, kartta Rev B', 'b']);
+    expect(dosyayiEsle('ORN-2000 R2.pdf', l).kart).toBe('iki');
+    expect(sonuc('ORN-3000 rev a.pdf', l)).toEqual([null, 'Dosyada Rev A, kartta revizyon yok', 'yok']);
+  });
+
+  test('aynı resim no iki karttaysa bağlanmaz; resim no yoksa malzeme kodu denenir', () => {
+    const l = [kart('a', 'ORN-1000'), kart('b', 'ORN-1000'), kart('c', null, null, 'MM-ORN-00007')];
+    expect(sonuc('ORN-1000.pdf', l)).toEqual([null, '2 karta uyuyor', null]);
+    expect(dosyayiEsle('MM-ORN-00007.step', l).kart).toBe('c');
+    expect(dosyayiEsle('.pdf', [kart('d', '-')]).kart).toBeNull();
+  });
+
+  test('yalnız ayracı farklı ad önerilir, bağlanmaz', () => {
+    expect(sonuc('ORN100.pdf', [kart('a', 'ORN-1-00')])).toEqual([null, 'Adı benziyor, ayraçları farklı', 'a']);
+  });
+
+  test('yüz kart, yüz PDF, yüz STEP: her dosya kendi kartına', () => {
+    const l = Array.from({ length: 100 }, (_, i) => kart(`k${String(i)}`, `ORN-${String(i)}`, 'A'));
+    const d = esleyerekEkle([], l.flatMap((_k, i) => [dosya(`ORN-${String(i)}_A.pdf`), dosya(`orn ${String(i)}.step`)]), l);
+    expect(d.map((x) => x.kart)).toEqual(l.flatMap((k) => [k.kimlik, k.kimlik]));
+  });
+});
+
+describe('dosya listesi', () => {
+  test('aynı karta aynı türden ikinci dosya bağlanmaz, öteki tür bağlanır; aynı dosya iki kez eklenmez', () => {
+    const k = [kart('a', 'ORN-1000')];
+    const l = esleyerekEkle(esleyerekEkle([], [dosya('ORN-1000.pdf')], k), [dosya('ORN-1000.pdf'), dosya('ORN-1000 kapak.pdf'), dosya('ORN-1000.step')], k);
+    expect(l.map((x) => [x.dosya.name, x.kart, x.neden])).toEqual([
+      ['ORN-1000.pdf', 'a', null], ['ORN-1000 kapak.pdf', null, 'Bu karta zaten bir teknik resim seçili'], ['ORN-1000.step', 'a', null],
+    ]);
+    expect(siraliDosyalar(l).map((x) => x.dosya.name)[0]).toBe('ORN-1000 kapak.pdf');
+  });
+
+  test('hedef: elle yazılan, yoksa dosyadaki farklı revizyon, yoksa kartınki', () => {
+    const k = kart('a', 'ORN-1000', '02');
+    expect([dosyaninHedefi(k, null, null).rev, dosyaninHedefi(k, '2', null).rev, dosyaninHedefi(k, 'C', null).rev]).toEqual(['02', '02', 'C']);
+    expect(dosyaninHedefi(k, 'C', { resimNo: ' ORN-9 ', rev: '' })).toEqual({ resimNo: 'ORN-9', rev: null });
+  });
+});
