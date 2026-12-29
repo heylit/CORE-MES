@@ -33,6 +33,13 @@ export const ticariAdimiNo = (d: Taslak, b: KuralBaglami, adimlar: readonly Sihi
 
 export interface Eksik { no: number; metin: string }
 
+// Ayarda zorunlu işaretlenen boş alanlar, bölüm başına tek satır.
+export function onayEksikSatirlari(d: Taslak, b: KuralBaglami): Eksik[] {
+  const m = new Map<number, string[]>();
+  for (const x of K.onayEksikleri(d, b)) m.set(x.no, [...(m.get(x.no) ?? []), x.ad]);
+  return [...m].map(([no, adlar]) => ({ no, metin: `Boş: ${adlar.join(', ')}.` }));
+}
+
 // Kaydet'in durduğu yerler, bölüm sırasıyla (kaydet.ts ile aynı sınır: hammaddede ilk üç bölüm, varyantta ilk iki, öteki türlerde özete kadar).
 export function kartEksikleri(d: Taslak, b: KuralBaglami, son: number, metin: (i: number) => string | null): Eksik[] {
   const sinir = K.isGen(d, b) ? son : 3;

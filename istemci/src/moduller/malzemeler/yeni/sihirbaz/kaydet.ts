@@ -29,6 +29,11 @@ export function odakla(id: string, kaydir = false, icinde?: string): void {
   }, 80);
 }
 
+const eksikAdlari = (l: readonly { ad: string }[]): string => l.map((x) => x.ad).join(', ');
+// Ayarda zorunlu işaretlenen alan boşsa yeni kart ve taslak onaya gitmez, taslak kaydolur; aktif ve pasif kartın düzenlenmesi durmaz.
+export const eksikleTaslakMi = (d: Taslak, kayitli: KartKaydi | null, b: K.KuralBaglami): boolean =>
+  (kayitli === null || K.onayDurum(kayitli, b) === 'taslak') && K.onayEksikleri(d, b).length > 0;
+
 export interface Kaydetme { calistir: () => Promise<void>; suruyor: boolean; ilerleme: string | null }
 
 // Prototipte `saveItem` ve `saveVariants`. Denetim sırası ve iletiler prototipteki gibidir; son söz sunucunundur
@@ -102,6 +107,14 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
       }
     }
     if (sahibiSor()) return;
+    const onayEksigi = K.onayEksikleri(D, b);
+    const kayitli = D.id ? kartlar.find((x) => x.kimlik === D.id)?.kayit ?? null : null;
+    // Onaydaki kart ancak onaydan geri çekilerek taslak olur; eksikle kaydedilirse sunucu geri çevirir.
+    if (onayEksigi[0] && kayitli && K.onayDurum(kayitli, b) === 'onayda') {
+      bildir(`Kart onayda; kaydetmek için önce doldur: ${eksikAdlari(onayEksigi)}.`);
+      adimaGec(onayEksigi[0].no);
+      return;
+    }
     const dupAyni = D.id ? [] : K.benzerKartlar(D, undefined, b).filter((r) => r.seviye === 'ayni');
     if (dupAyni.length && D._dupOk && !String(D._dupNeden ?? '').trim()) {
       bildir('Mükerrer kaydetmek için gerekçe yaz.');
@@ -147,7 +160,7 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
     item.updatedAt = Date.now();
     delete item.vmode;
     delete item.vsel;
-    const onceki = D.id ? kartlar.find((x) => x.kimlik === D.id)?.kayit ?? null : null;
+    const onceki = kayitli;
     item = K.kodlariSabitle(item, b);
 
     if (onceki && b.genel.onayAkisi && K.onayDurum(onceki, b) === 'aktif') {
@@ -172,7 +185,9 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
       return;
     }
 
-    item = K.onayAta(K.withRev(item, onceki, b), onceki, b);
+    item = K.withRev(item, onceki, b);
+    const taslakKalir = eksikleTaslakMi(D, onceki, b);
+    item = taslakKalir ? { ...item, onay: onceki?.onay ? kopyala(onceki.onay) : { durum: 'taslak' } } : K.onayAta(item, onceki, b);
     if (item._dupOk && dupAyni.length) {
       item.mukerrerOnay = {
         by: b.kisi.id, byAd: b.kisi.ad, t: Date.now(), kartlar: dupAyni.map((r) => r.x.com.kod), neden: String(item._dupNeden ?? '').trim(),
@@ -190,9 +205,11 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
         d.onay = item.onay;
         delete d._dupOk;
       });
-      secimYaz({ sonKayit: c.id, sonKod: c.kod });
+      // Taslak kalan kart rotaya ya da talebe bağlanmaz: eksik burada tamamlanınca dönülür.
+      secimYaz({ sonKayit: c.id, sonKod: taslakKalir ? null : c.kod });
       if (D.fam && D.grade) sonaKoy(D.fam, K.clsKeyFor(D, b), D.grade);
-      if (!rotayaDonulur) bildir(`${c.kod} kaydedildi${K.onayDurum(item, b) === 'onayda' ? '; onaya gönderildi' : ''}.`, 'tamam');
+      if (taslakKalir) bildir(`${c.kod} taslak olarak kaydedildi. ${b.genel.onayAkisi ? 'Onaya göndermek' : 'Aktifleştirmek'} için doldur: ${eksikAdlari(onayEksigi)}.`, 'uyari');
+      else if (!rotayaDonulur) bildir(`${c.kod} kaydedildi${K.onayDurum(item, b) === 'onayda' ? '; onaya gönderildi' : ''}.`, 'tamam');
       if (kaynak) await receteRotaIste(c.id, kaynak);
       if (bag) await revizyonBagla(c.id, bag, String(item.g.rev ?? '').trim());
     } catch (e) {
