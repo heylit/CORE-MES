@@ -211,6 +211,12 @@ test.describe('F1 kayıtlar ve firmalar', () => {
     await expect(suzgec).toBeVisible({ timeout: 15_000 });
     await expect(ekran.getByLabel('Kayıtlarda ara')).toBeVisible();
     await expect(ekran.getByRole('button', { name: "Excel'e aktar" })).toBeVisible();
+    // 5584: tutar ve durum tablette yana kaydırmadan okunur; veri yoksa tablo da yoktur.
+    const tablo = ekran.getByRole('table', { name: 'Kayıtlar' });
+    if ((page.viewportSize()?.width ?? 0) >= 768 && await tablo.isVisible()) {
+      const [durum, kap] = await tablo.evaluate((t) => [t.querySelectorAll('th')[3]!.getBoundingClientRect().right, t.parentElement!.getBoundingClientRect().right]);
+      expect(durum).toBeLessThanOrEqual(kap!);
+    }
     await suzgec.getByRole('button', { name: /^Geciken/ }).click();
     await expect(suzgec.getByRole('button', { name: /^Geciken/ })).toHaveAttribute('aria-pressed', 'true');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

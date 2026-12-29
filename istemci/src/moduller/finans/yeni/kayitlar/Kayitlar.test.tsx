@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const YONETEN: Kullanici = { ...YAZAN, id: 9, islemler: [...YAZAN.islemler, 'finans.iptal'] as Kullanici['islemler'] };
 const ADRES = '/finans/kayitlar';
 // Belge 2 (Hammadde) mahsupla kapanan parça ve açık kalan olarak iki satırdır; açık kalan (gecikmiş) alınır.
-const hammaddeSatiri = async () => (await screen.findAllByRole('row', { name: /Hammadde.*gecikti/ }))[0]!;
+const hammaddeSatiri = async () => (await screen.findAllByRole('row', { name: /gecikti.*Hammadde/ }))[0]!;
 
 describe('Kayıtlar', () => {
   it('kayıtlar ay ay listelenir; süzgeç ve arama satırları daraltır', async () => {
@@ -23,9 +23,11 @@ describe('Kayıtlar', () => {
     expect(screen.getByRole('button', { name: /Excel'e aktar/ })).toBeTruthy();
     // 4947: numara kendi sütununda; açıklaması olmayan belgede açıklama sütununda yinelenmez.
     expect(screen.getByRole('columnheader', { name: 'Fatura no' })).toBeTruthy();
-    const s1 = screen.getAllByRole('row').filter((r) => (r as HTMLTableRowElement).cells[2]?.textContent === 'S-1');
+    // 5584: tablette yalnız ilk sütunlar kaydırmadan görünür.
+    expect(screen.getAllByRole('columnheader').slice(0, 4).map((b) => b.textContent)).toEqual(['Tarih', 'Cari', 'Tutar (KDV dahil)', 'Durum']);
+    const s1 = screen.getAllByRole('row').filter((r) => (r as HTMLTableRowElement).cells[4]?.textContent === 'S-1');
     expect(s1.length).toBeGreaterThan(0);
-    for (const r of s1) expect((r as HTMLTableRowElement).cells[3]?.textContent).toBe('');
+    for (const r of s1) expect((r as HTMLTableRowElement).cells[5]?.textContent).toBe('');
     const suzgec = screen.getByRole('group', { name: 'Kayıt süzgeci' });
     fireEvent.click(within(suzgec).getByRole('button', { name: /^Satışlar/ }));
     await waitFor(() => expect(screen.queryAllByRole('row', { name: /Hammadde/ })).toHaveLength(0));
@@ -48,7 +50,7 @@ describe('Kayıtlar', () => {
     expect(within(son(await hammaddeSatiri())).getByText('Örnek Belgeci')).toBeTruthy();
     expect(screen.getAllByRole('columnheader').at(-1)?.textContent).toBe('Açan / düzenleyen');
     expect(screen.getAllByText('Örnek Ödemeci').length).toBeGreaterThan(0);
-    const izsiz = screen.getAllByRole('row').find((r) => (r as HTMLTableRowElement).cells[2]?.textContent === 'S-1')!;
+    const izsiz = screen.getAllByRole('row').find((r) => (r as HTMLTableRowElement).cells[4]?.textContent === 'S-1')!;
     expect(son(izsiz).textContent).toBe('—');
   });
 
@@ -240,7 +242,7 @@ describe('Kaydı düzenle açıkken belgeyi başkası düzeltir', () => {
       cevap: () => ({ belge: { ...ham.belgeler[1], surum: 3 } }),
     });
     finansAc('/finans/kayitlar');
-    fireEvent.click((await screen.findAllByRole('row', { name: /Hammadde.*gecikti/ }))[0]!);
+    fireEvent.click((await screen.findAllByRole('row', { name: /gecikti.*Hammadde/ }))[0]!);
     const p = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
     fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Benim notum' } });
     return { d, p, kaydet: () => { fireEvent.click(within(p).getByRole('button', { name: 'Değişiklikleri kaydet' })); } };
