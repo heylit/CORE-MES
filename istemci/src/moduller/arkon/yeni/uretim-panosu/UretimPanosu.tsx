@@ -10,7 +10,7 @@ import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslamadi, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
 import { haliSakla, saklananHal, type TabloHali } from './donus.ts';
 import { useHazirlikGorunumleri } from './gorunumler.tsx';
-import { gonderilir, secilebilirler, secimOzeti } from './secim.ts';
+import { gonderilir, secilebilirler, seciliKalanlar, secimAmaci, secimOzeti, type SecimAmaci } from './secim.ts';
 import { SecimCubugu, secimliSutunlar } from './Secim.tsx';
 import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, SapmaPenceresi, topluAdresi, useGeriCek } from './pencereler.tsx';
 import { KUME_ADI, kumeler, kumeSutunlari, seritTonu, sutunlariKur, type Kume } from './sutunlar.tsx';
@@ -81,7 +81,7 @@ export function UretimPanosu() {
   const kume = acikKumeler.includes(istenenKume) && !(tv && istenenKume === 'gonderme') ? istenenKume : 'ozet';
   const [kutu, kutuYaz] = useState<Kutu | null>(ilk?.kutu ?? null);
   const [degisen, degisenYaz] = useState<ReadonlySet<string>>(ilk?.degisen ?? new Set());
-  const [isaretli, isaretliYaz] = useState<ReadonlySet<number>>(ilk?.secim ?? new Set());
+  const [isaretli, isaretliYaz] = useState<ReadonlyMap<number, SecimAmaci>>(ilk?.secim ?? new Map());
   const [suzulen, suzulenYaz] = useState(0);
   const dar = useDar();
 
@@ -93,7 +93,7 @@ export function UretimPanosu() {
   const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | { tur: 'sapma' } | null>(null);
   const tazele = usePaketEkranlariniTazele();
   const topluCekiliyor = useRef(false);
-  const geriCek = useGeriCek((cekildi) => { if (cekildi && topluCekiliyor.current) isaretliYaz(new Set()); tazele(); });
+  const geriCek = useGeriCek((cekildi) => { if (cekildi && topluCekiliyor.current) isaretliYaz(new Map()); tazele(); });
   const yetki = useMemo(() => ({ hazirlik: acilabilir('hazirlik') && !saltOkunur, gonder: gonderir, bakim: yetkiVar('maint.work') && !saltOkunur }), [acilabilir, gonderir, yetkiVar, saltOkunur]);
   const yap = useRef<(e: Eylem, s: Satir) => void>(() => undefined);
   yap.current = (e, s) => {
@@ -128,23 +128,28 @@ export function UretimPanosu() {
   const secimYetkisi = useMemo(() => ({ gonder: yetki.hazirlik && yetki.gonder, duzenle: yetki.hazirlik && yetkiVar('pkg.edit') }), [yetki, yetkiVar]);
   const secilir = (secimYetkisi.gonder || secimYetkisi.duzenle) && !tv && cevap?.hazirlik != null;
   const secenek = useMemo(() => (secilir ? secilebilirler(izgara.satirlar, secimYetkisi) : new Map<number, Satir>()), [secilir, izgara.satirlar, secimYetkisi]);
-  const secili = useMemo(() => new Set([...isaretli].filter((id) => secenek.has(id))), [isaretli, secenek]);
+  const kalan = useMemo(() => seciliKalanlar(isaretli, secenek), [isaretli, secenek]);
+  const secili = useMemo(() => new Set(kalan.keys()), [kalan]);
   const gonderilecekler = useMemo(() => (secimYetkisi.gonder ? [...secenek].flatMap(([id, s]) => (gonderilir(s) ? [id] : [])) : []), [secenek, secimYetkisi]);
   const gonderSec = `Gönderilecekleri seç (${String(gonderilecekler.length)})`;
   useEffect(() => {
-    if (cevap === null || secili.size === isaretli.size) return;
-    // Bitmiş, başlamış ya da başkasının gönderdiği iş sessizce düşer; süzgecin gizlediği söylenir.
+    if (cevap === null || kalan.size === isaretli.size) return;
+    // Bitmiş, başlamış ya da bu arada başkasının gönderdiği (çektiği) iş sessizce düşer; süzgecin gizlediği söylenir.
     const suzulen = secilir ? secilebilirler(satirlariKur(cevap, dallar(cevap, bakis)), secimYetkisi) : new Map<number, Satir>();
-    const cikan = [...isaretli].filter((id) => !secili.has(id) && suzulen.has(id)).length;
+    const cikan = seciliKalanlar(isaretli, suzulen).size - kalan.size;
     // Çubuk duruyorsa sayının yanında yazar: bildirim gönder düğmesini örterdi. Telefonda ve çubuk kalkınca bildirimle söylenir.
-    if (cikan > 0 && (dar || secili.size === 0)) soyle(`${String(cikan)} iş süzgeç dışında kaldı, seçimden çıktı`, 'bilgi');
+    if (cikan > 0 && (dar || kalan.size === 0)) soyle(`${String(cikan)} iş süzgeç dışında kaldı, seçimden çıktı`, 'bilgi');
     else if (cikan > 0) suzulenYaz((o) => o + cikan);
-    isaretliYaz(secili);
-  }, [cevap, bakis, secilir, secimYetkisi, isaretli, secili, soyle, dar]);
+    isaretliYaz(kalan);
+  }, [cevap, bakis, secilir, secimYetkisi, isaretli, kalan, soyle, dar]);
   const isaretle = useCallback((isler: readonly number[], acik: boolean) => {
     suzulenYaz(0);
-    isaretliYaz((o) => { const y = new Set(o); for (const id of isler) if (acik) y.add(id); else y.delete(id); return y; });
-  }, []);
+    isaretliYaz((o) => {
+      const y = new Map(o);
+      for (const id of isler) { const s = secenek.get(id); if (acik && s !== undefined) y.set(id, secimAmaci(s)); else y.delete(id); }
+      return y;
+    });
+  }, [secenek]);
   const gosterilen = useMemo(() => (secilir ? secimliSutunlar(sutunlar, { secili, secenek, altlar, yetki: secimYetkisi, isaretle, soyle: (m) => soyle(m, 'bilgi') }) : sutunlar), [secilir, sutunlar, secili, secenek, altlar, secimYetkisi, isaretle, soyle]);
 
   const hal = useRef<{ yer: string; hal: TabloHali } | null>(null);
