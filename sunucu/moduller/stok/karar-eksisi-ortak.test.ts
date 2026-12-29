@@ -114,7 +114,7 @@ export function kararEksisiOrtami(onek: string) {
     yuklenen.set(ad, k);
     return k;
   };
-  const kart = async (tur: 'hammadde' | 'mamul'): Promise<number> => {
+  const kart = async (tur: 'hammadde' | 'mamul' | 'yarimamul'): Promise<number> => {
     sira += 1;
     return (await o().sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)

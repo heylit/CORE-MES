@@ -27,8 +27,8 @@ export function altParcaOrtami(onek: string) {
   before(() => { adimStatusuCozucusuKaydet(async (_db, g) => statuler.get(g.malzemeNo)?.get(g.opNo) ?? null); });
   const sql = <T extends object>(s: string, p: readonly unknown[]): Promise<T[]> => t.o().vt.sorgu<T>(s, [...p]);
   // Girdisi ilk operasyonda olan yeni ürünün işi; ürün her çağrıda yenidir, denemeler birbirinin stoğunu görmez.
-  const ustAc = async (girdi: number, adet: number, g: { birim?: string; opler?: number; yer?: Yer; mamul?: number } = {}): Promise<UstIs> => {
-    const yer = g.yer ?? await t.istasyon('talasli'), mamul = g.mamul ?? await t.kart('mamul'), opler = [10, 20, 30].slice(0, g.opler ?? 3), planlamaci: Kullanici = await t.kisi('planlama_proje');
+  const ustAc = async (girdi: number, adet: number, g: { birim?: string; opler?: number; yer?: Yer; mamul?: number; tur?: 'mamul' | 'yarimamul' } = {}): Promise<UstIs> => {
+    const yer = g.yer ?? await t.istasyon('talasli'), mamul = g.mamul ?? await t.kart(g.tur ?? 'mamul'), opler = [10, 20, 30].slice(0, g.opler ?? 3), planlamaci: Kullanici = await t.kisi('planlama_proje');
     const tip = await t.ekle("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'KE-TIP'"), sahip = t.o().sahip;
     const rev = g.mamul !== undefined ? await t.ekle('SELECT id FROM rota_revizyonu WHERE malzeme_id = $1', [mamul]) : await t.ekle("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [mamul, planlamaci.id]);
     if (g.mamul === undefined) statuler.set(mamul, new Map());
@@ -47,8 +47,8 @@ export function altParcaOrtami(onek: string) {
     return { is: { id, ist: yer, parti: 0 }, mamul, yer };
   };
   const bagla = (alt: Emir, ust: UstIs): Promise<unknown> => t.o().sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [alt.id, ust.is.id]);
-  const altAc = async (adet = 35, girdi?: number, mamul?: number, baslat = true): Promise<Emir> => {
-    const hm = girdi ?? await t.kart('hammadde'), { is } = await ustAc(hm, adet, { opler: 2, ...(mamul === undefined ? {} : { mamul }) });
+  const altAc = async (adet = 35, girdi?: number, mamul?: number, baslat = true, tur: 'mamul' | 'yarimamul' = 'mamul'): Promise<Emir> => {
+    const hm = girdi ?? await t.kart('hammadde'), { is } = await ustAc(hm, adet, { opler: 2, tur, ...(mamul === undefined ? {} : { mamul }) });
     if (girdi === undefined) await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '40', konumId: is.ist.konum }] }));
     if (baslat) for (const op of [10, 20]) await t.adimaBasla(is, op);
     return is;
@@ -69,9 +69,9 @@ export function altParcaOrtami(onek: string) {
   // partiler: alt iş bu partilere dağıtılmıştır, her partisi kendi adedini bitirir.
   // ayniYer: üst iş alt işin istasyonundadır.
   // Alt iş `uretilen` adedi bitirir, parça üst işe ayrılır. bagsiz: alt iş hiçbir işi beslemez.
-  const kur = async (lotlu: boolean, g: { adet?: number; uretilen?: number; birim?: string; opler?: number; bagsiz?: true; ayniYer?: true; partiler?: number[] } = {}): Promise<Cift> => {
+  const kur = async (lotlu: boolean, g: { adet?: number; uretilen?: number; birim?: string; opler?: number; bagsiz?: true; ayniYer?: true; partiler?: number[]; altTur?: 'yarimamul' } = {}): Promise<Cift> => {
     await t.ayarla('stok.uretim-lotu-akisi', lotlu ? true : null);
-    const adet = g.adet ?? 6, is = await altAc(g.partiler === undefined ? 35 : adet, undefined, undefined, g.partiler === undefined);
+    const adet = g.adet ?? 6, is = await altAc(g.partiler === undefined ? 35 : adet, undefined, undefined, g.partiler === undefined, g.altTur);
     const ust = await ustAc(await urunuNe(is), adet, { ...g, ...(g.ayniYer === true ? { yer: is.ist } : {}) });
     if (g.bagsiz === undefined) await bagla(is, ust);
     if (g.partiler === undefined) {
