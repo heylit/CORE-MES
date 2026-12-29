@@ -13,15 +13,15 @@ import { kendiUretimLotlari, urununParcalari } from './etkilenen-parca-kurallar.
 export interface UretimParcalari { lotlar: number[]; emirler: number[]; satirlar: UretimdekiAday[] }
 const HIC: UretimParcalari = { lotlar: [], emirler: [], satirlar: [] };
 
-// lotun: kaydın zaten bütünüyle uyan lotları. kendi: kaydın ayırdığı ve saydığı.
+// lotun: kaydın zaten bütünüyle uyan lotları. kendi: kaydın ayırdığı ve saydığı. doganlar: yazılı lottan doğmuş üretim lotları.
 export async function uretimParcalari(
   db: Db, a: { lotNo: string | null; emirNo: string | null; parcaNo: string | null }, uretimEmriId: number | null, lotun: readonly number[],
-  kendi: readonly { partiId: number; uretimEmriId?: number | null }[],
+  kendi: readonly { partiId: number; uretimEmriId?: number | null }[], doganlar: readonly number[] = [],
 ): Promise<UretimParcalari> {
   if (a.emirNo !== null && uretimEmriId === null) return HIC;
   const malzemeNo = a.parcaNo === null ? null : await malzemeNoKoddan(db, a.parcaNo);
   if (uretimEmriId === null && (a.lotNo === null || malzemeNo === null)) return HIC;
-  const lotlar = a.lotNo === null ? null : (await partileriBul(db, { lotNo: a.lotNo })).filter((p) => !lotun.includes(p));
+  const lotlar = a.lotNo === null ? null : [...new Set([...await partileriBul(db, { lotNo: a.lotNo }), ...doganlar])].filter((p) => !lotun.includes(p));
   if (lotlar?.length === 0) return HIC;
   const emirler = uretimEmriId === null ? await lotlardanIsleyenEmirler(db, lotlar ?? []) : [uretimEmriId];
   if (emirler.length === 0) return HIC;

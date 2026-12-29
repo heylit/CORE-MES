@@ -1,4 +1,4 @@
-import { donenMetni, girdigiHal, type GeriDonen, type GeriDonenNotu } from '../stok/disari.ts';
+import { donenMetni, gelisi, girdigiHal, type GeriDonen, type GeriDonenNotu } from '../stok/disari.ts';
 
 // 5488: elle geri alınan çıkışla lota dönen malzeme uygunsuzluğa nasıl katılır, kişiye ne söylenir (saf hesap).
 
@@ -26,9 +26,9 @@ export interface LotunGeriDoneni {
 }
 // serbest: malzeme başka işe verilebilir durumda girdi, kişiyi uyaran yalnız bu metindir.
 export function geriDonenMetni(l: LotunGeriDoneni): GeriDonenNotu | null {
-  const cumleler = l.katilan.map((k) => `geri gelen ${donenMetni(k.donenler)} ${k.no} uygunsuzluğuna katıldı, kırmızı girdi.`);
+  const cumleler = l.katilan.map((k) => `${gelisi(k.donenler)} ${donenMetni(k.donenler)} ${k.no} uygunsuzluğuna katıldı, kırmızı girdi.`);
   if (l.kalan.length > 0) {
-    const giren = `${l.katilan.length > 0 ? 'kalan' : 'geri gelen'} ${donenMetni(l.kalan)} ${girdigiHal(l.kalan)} girdi`;
+    const giren = `${l.katilan.length > 0 ? 'kalan' : gelisi(l.kalan)} ${donenMetni(l.kalan)} ${girdigiHal(l.kalan)} girdi`;
     const soylenmemis = l.dolu.filter((no) => !l.katilan.some((k) => k.no === no));
     if (l.dolu.length > 0) cumleler.push(`${giren}; ${soylenmemis.length === 0 ? 'kaydın' : `açık uygunsuzluğun (${soylenmemis.join(', ')})`} miktarı doldu. Kaliteye haber verin: o da uygunsuzsa kayıttaki miktar artırılsın.`);
     else if (l.kapanan !== null) cumleler.push(`${giren}; lot ${l.kapanan.no} uygunsuzluğunda "${l.kapanan.karar}" kararı aldı. Kaliteye haber verin: o da uygunsuzsa yeni uygunsuzluk açılsın.`);

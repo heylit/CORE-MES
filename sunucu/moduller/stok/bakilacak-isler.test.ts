@@ -180,8 +180,10 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
       const uretim = await ekle('SELECT parti_id::int AS id FROM stok_teslim WHERE id = $1', [g.teslim.id]);
       assert.deepEqual(await liste(e.id), []);
       const kod = (await o().vt.tek<{ k: string }>("SELECT onek || lpad(sira_no::text, 5, '0') AS k FROM malzeme_katalog_karti WHERE no = $1", [yer.hm]))!.k;
-      // Lotun hepsi işe verilmişse alış lotuyla yazılan uygunsuzluk hiçbir parçayı ayırmaz.
+      // Düzeltme kurulmadan önceki hâl: kayıt yazılırken lottan doğan üretim lotu aranmamıştı, parça serbest kaldı.
       await t.yaz('orn-alis', { lot: await t.lotNo(alis), emir: '', parcaNo: kod });
+      assert.deepEqual(await liste(e.id), [], 'alış lotunun kaydı üretim lotunu da ayırır');
+      await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'serbest' WHERE parti_id = $1 AND kalite_durumu = 'red' AND miktar > 0", [uretim]);
       const [s] = await liste(e.id);
       assert.deepEqual([ozet([s!]), s!.birim, s!.elde], [[['alis-lotu', null, 20]], 'adet', true]);
       assert.deepEqual(s!.ayrinti, [`Üretim lotu ${await t.lotNo(uretim)}`, `Alış lotu ${await t.lotNo(alis)}, uygunsuzluk orn-alis`]);
