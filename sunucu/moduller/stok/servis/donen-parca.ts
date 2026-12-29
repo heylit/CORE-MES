@@ -103,19 +103,27 @@ async function yerindeSayilan(db: Db, d: DonenSayimi): Promise<bigint> {
   const alinan = (await sorgular.alinmisDonenler(db, d.malzemeId, d.emirler)).reduce((t, x) => t + binde(x.miktar), 0n);
   return art(d.onceki - alinan - binde(await sorgular.sayimGirisleri(db, d.malzemeId, d.emirler)));
 }
+// Ailenin, işin kendisi ve ona katılmış kollar dışında, son operasyonu bu istasyonda olan üyeleri.
+async function buradaSayanlar(db: Db, d: DonenSayimi, havuz: DonenHavuzu): Promise<DonenUyesi[]> {
+  const otekiler = havuz.uyeler.filter((u) => !d.emirler.includes(u.id));
+  const istasyonlar = await isEmriOzetleri(db, otekiler.flatMap((u) => (u.sonIsEmriId === null ? [] : [u.sonIsEmriId])));
+  const sonuc: DonenUyesi[] = [];
+  for (const u of otekiler) {
+    const istasyonId = u.sonIsEmriId === null ? null : istasyonlar.get(u.sonIsEmriId)?.istasyonId ?? null;
+    if (istasyonId !== null && await sorgular.istasyonKonumu(db, istasyonId) === d.konumId) sonuc.push(u);
+  }
+  return sonuc;
+}
 // 5534: işin bu istasyona getirdiği parçadan artık sayılamayacak olan: yerinde sayılan ile oradan hurdaya ya da fireye çıkan. İşten ayrılan ama ona
 // katılmamış kolun kendi getirdiğinden fazla harcadığı da işin parçasıdır.
-async function istasyondaHarcanan(db: Db, d: DonenSayimi, havuz: DonenHavuzu): Promise<bigint> {
+async function istasyondaHarcanan(db: Db, d: DonenSayimi, havuz: DonenHavuzu, buradakiler: readonly DonenUyesi[]): Promise<bigint> {
   const cikan = await sorgular.urunFireleri(db, d.malzemeId, havuz.uyeler.map((u) => u.id), d.konumId);
   const cikani = (emirler: readonly number[]): bigint => cikan.filter((f) => emirler.includes(f.uretimEmriId)).reduce((t, f) => t + binde(f.miktar), 0n);
   const kollari = havuz.uyeler.filter((u) => !d.emirler.includes(u.id));
-  const istasyonlar = await isEmriOzetleri(db, kollari.flatMap((u) => (u.sonIsEmriId === null ? [] : [u.sonIsEmriId])));
   const kollarin = async (ustler: readonly number[]): Promise<bigint> => {
     let toplam = 0n;
     for (const u of kollari.filter((k) => ustler.includes(havuz.aile.ustleri(k.id)[0] ?? 0))) {
-      const istasyonId = u.sonIsEmriId === null ? null : istasyonlar.get(u.sonIsEmriId)?.istasyonId ?? null;
-      const burada = istasyonId !== null && await sorgular.istasyonKonumu(db, istasyonId) === d.konumId;
-      const sayilan = burada ? await yerindeSayilan(db, { ...d, emirler: [u.id], onceki: u.saglam }) : 0n;
+      const sayilan = buradakiler.includes(u) ? await yerindeSayilan(db, { ...d, emirler: [u.id], onceki: u.saglam }) : 0n;
       const gelen = (await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, [u.id])).reduce((t, g) => t + binde(g.gelen), 0n);
       toplam += art(sayilan + cikani([u.id]) + await kollarin([u.id]) - gelen);
     }
@@ -154,12 +162,18 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
   const ustler = (await emirAilesi(db, d.emirler)).ustleri(d.uretimEmriId);
   const soy = duran === null ? d.emirler : [...d.emirler, ...ustler];
   const gelenler = await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler);
-  let istasyondaki = havuz === null ? 0n : art(gelenler.reduce((t, g) => t + binde(g.gelen), 0n) - await istasyondaHarcanan(db, d, havuz) - cevrilen);
+  const buradakiler = havuz === null ? [] : await buradaSayanlar(db, d, havuz), otekilerin = buradakiler.reduce((t, u) => t + u.saglam, 0n);
+  // 5564: buradan giden, sayılıp bitmiş parçadır; işin saydığından fazlası, aynı parçayı kullanan kolun (ya da üst işin) bitirdiğidir.
+  const gideni = gelenler.reduce((t, g) => t + binde(g.giden), 0n);
+  let baskasininGideni = enAz(art(gideni - d.onceki), otekilerin);
+  let istasyondaki = havuz === null ? 0n : art(gelenler.reduce((t, g) => t + binde(g.gelen), 0n) - await istasyondaHarcanan(db, d, havuz, buradakiler) - cevrilen);
   if (istasyondaki > 0n) {
     const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, d.emirler, [], d.konumId, d.malzemeId, d.statuId)).map((n) => [`${String(n.partiId)}|${n.kaliteDurumu}`, binde(n.miktar)]));
     for (const b of (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, FASON_KALITELERI)).filter(lotlari(soy))) {
-      const al = enAz(kalan, istasyondaki, binde(b.miktar) - binde(b.ayrilan), emrinki.get(`${String(b.partiId)}|${b.kaliteDurumu}`) ?? 0n);
+      const kendi = art(emrinki.get(`${String(b.partiId)}|${b.kaliteDurumu}`) ?? 0n);
+      const al = enAz(kalan, istasyondaki, binde(b.miktar) - binde(b.ayrilan), kendi + baskasininGideni);
       if (al <= 0n) continue;
+      baskasininGideni -= art(al - kendi);
       const hedefKalite = enKotuKalite(d.kalite, b.kaliteDurumu);
       if (hedefKalite !== b.kaliteDurumu) {
         await statuCevir(db, kisiId, { ...d, partiId: b.partiId!, kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKalite: b.kaliteDurumu, hedefKalite, miktar: al });
@@ -194,16 +208,20 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
     await kabuldenAl(d.emirler);
     return miktar - kalan;
   }
-  // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan oraya giden, sayılıp bitmiş parçadır; bir daha alınmaz.
-  const biten = new Map(gelenler.map((g) => [g.konumId, enAz(binde(g.giden), d.onceki)]));
+  // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan oraya giden, sayılıp bitmiş parçadır; bir daha alınmaz. Sınır, ailenin burada
+  // saydığıdır ve gidilen yerlerin hepsine bir kez yeter.
+  let biten = d.onceki + otekilerin;
   for (const adiyla of [d.emirler, ...ustler.map((u) => [u])]) {
     if (kalan === 0n) return miktar;
     await kabuldenAl(adiyla);
+    const giden = new Map((adiyla === d.emirler ? gelenler : await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, adiyla)).map((g) => [g.konumId, binde(g.giden)]));
     for (const emirId of adiyla) for (const b of await depodakiDonenler(db, d.malzemeId, emirId)) {
       if (kalan === 0n) return miktar;
       if (b.konumId === d.konumId) continue;
-      const bitmis = d.emirler.includes(emirId) ? biten.get(b.konumId) ?? 0n : 0n;
-      await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), art(b.pay - bitmis)));
+      const bitmis = enAz(giden.get(b.konumId) ?? 0n, biten, b.pay);
+      giden.set(b.konumId, (giden.get(b.konumId) ?? 0n) - bitmis);
+      biten -= bitmis;
+      await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), b.pay - bitmis));
     }
   }
   // 5422: kalanı, işin bölünmeden önce üst işin adıyla bu istasyona teslim edilmiş parçasıdır; yerinde sayılır, sayımın hâli işin adıyla yazılır.
