@@ -830,6 +830,18 @@ export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | nu
     ...emirsizKalem(k), karsilama: k.karsilama, takvim: (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
   }));
 }
+// 5548: ürün kapasite planının sipariş talebi: üretilecek kalemler ve teslim takvimleri. Emir ve sevk düşülmez, çağıran düşer. Yetki denetlemez.
+export interface UretilecekKalem {
+  siparisSatiriId: number; malzemeNo: number; miktar: number; termin: string | null; projeId: number | null; takvim: { id: number; adet: number; termin: string }[];
+}
+export async function uretilecekKalemler(db: Db): Promise<UretilecekKalem[]> {
+  const kalemler = await sorgular.uretilecekKalemler(db);
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
+  return kalemler.map((k) => ({
+    siparisSatiriId: k.id, malzemeNo: k.malzeme_no, miktar: Number(k.miktar), termin: k.termin, projeId: k.proje_id,
+    takvim: (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: Number(t.adet), termin: t.termin })),
+  }));
+}
 // 4323 D4a: takvim satırının kalemi (sevkiyat "takvim:<satır>" adayını açarken); satır yoksa null.
 export const takvimSatirininKalemi = sorgular.takvimSatirininKalemi;
 export const kalemTakviminiKilitle = sorgular.kalemTakviminiKilitle;

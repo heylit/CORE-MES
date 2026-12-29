@@ -19,6 +19,7 @@ import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { takimOmurleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { planAnaliziCevabi } from '#paylasilan/sozlesme/plan-analiz.ts';
 import { dunkuPlanCevabi, dunkuPlanSorgusu } from '#paylasilan/sozlesme/plan-dunle.ts';
+import { urunKapasitesiCevabi, urunKapasitesiSorgusu } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
 import { emirParametresi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   atolyeKomutuCevabi, ekMesaiEkleGovdesi, isleriKaydirGovdesi, isTasiGovdesi, isTasiOnizlemeSorgusu, isTasiOnizlemesiCevabi, olayEkleGovdesi, planaAlGovdesi, planaAlOnizlemeSorgusu,
@@ -44,6 +45,7 @@ import { zamanindaOlcusu } from './olcu.ts';
 import { planSagligi } from './plan-sagligi.ts';
 import { projePlani } from './proje-plani.ts';
 import * as servis from './servis.ts';
+import { urunKapasitesi } from './urun-kapasitesi.ts';
 import { veriSagligi } from './veri-sagligi.ts';
 import { yillikCozBaslat, yillikCozDurumu } from './yillik-cozucu.ts';
 
@@ -100,6 +102,9 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/plan/plan-sagligi', yetki: PLANLAMA_OKUR, cevap: planSagligiCevabi, isle: ({ db, kullanici }) => planSagligi(db, kullanici) }),
   // 2151: planlama analizi; plan sağlığıyla aynı okuyucu (yeni işlem açılmaz).
   uc({ yontem: 'GET', yol: '/plan/analiz', yetki: PLANLAMA_OKUR, cevap: planAnaliziCevabi, isle: ({ db }) => planAnalizi(db) }),
+  // 5548: ürün kapasite planı; yalnız okur. Kaynak yetkilerini servis sorar, görülemeyen kaynak adıyla döner.
+  uc({ yontem: 'GET', yol: '/plan/urun-kapasitesi', yetki: PLANLAMA_OKUR, sorgu: urunKapasitesiSorgusu, cevap: urunKapasitesiCevabi,
+    isle: ({ db, kullanici, sorgu }) => urunKapasitesi(db, kullanici, sorgu) }),
   // 1472 M1 (1522 a): açık emirlerin brüt ve net malzeme ihtiyacı; yalnız okur, yeni işlem açılmaz. Planlama sayfalarını gören okur;
   // stok ve satın alma miktarı okuyanın kendi yetkisiyle (1545 a).
   uc({ yontem: 'GET', yol: '/plan/mrp-ihtiyaci', yetki: PLANLAMA_OKUR, cevap: mrpIhtiyaciCevabi, isle: ({ db, kullanici }) => mrpIhtiyaci(db, kullanici) }),

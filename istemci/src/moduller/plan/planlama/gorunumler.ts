@@ -17,7 +17,7 @@ const MENU_DISI = [{ anahtar: 'plan', baslik: 'Motor tahtası', simge: 'gantt' }
 type MenuGorunumu = MenuMaddesi['anahtar'] | (typeof MENU_DISI)[number]['anahtar'];
 const MADDELER: readonly MenuMaddesi[] = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly MenuMaddesi[] => g.maddeler);
 // Yeni düzenin sayfaları (5121): menüdeki alt maddeleri tek sayfanın görünümleridir (`?bakis=takvim`, `?liste=fason`, `?yer=motor`).
-const YENI_SAYFALAR = ['siparisler', 'malzeme', 'kapasite', 'ayarlar'] as const satisfies readonly MenuMaddesi['anahtar'][];
+const YENI_SAYFALAR = ['siparisler', 'malzeme', 'kapasite', 'urun-kapasitesi', 'ayarlar'] as const satisfies readonly MenuMaddesi['anahtar'][];
 export type YeniSayfa = (typeof YENI_SAYFALAR)[number];
 export const yeniSayfaMi = (x: string): x is YeniSayfa => (YENI_SAYFALAR as readonly string[]).includes(x);
 type AyarBolumu = Extract<MenuMaddesi, { anahtar: 'ayarlar' }>['bolumler'][number]['yol'];
@@ -147,6 +147,7 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   siparisler: { parca: 'P2', bilesen: parca(() => import('./satis/index.tsx'), 'SatisSiparisleriSayfasi') },
   malzeme: { parca: 'P4', bilesen: parca(() => import('./tedarik/MalzemeVeFason.tsx'), 'MalzemeVeFason') },
   kapasite: { parca: 'P5', bilesen: parca(() => import('./kapasite/Kapasite.tsx'), 'Kapasite') },
+  'urun-kapasitesi': { parca: 'P5', bilesen: parca(() => import('./urun-kapasitesi/UrunKapasitesi.tsx'), 'UrunKapasitesi') },
   ayarlar: { parca: 'P8', bilesen: parca(() => import('./ayarlar/index.tsx'), 'AyarlarVeRaporlar') },
 };
 
