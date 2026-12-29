@@ -65,14 +65,14 @@ function yarimMi(e: HTMLElement): boolean {
 
 // Işığın çerçevesi hedeften bu kadar taşar.
 const PAY = 8;
+function ustteki(kosul: (p: HTMLElement) => boolean, p: Element | null): HTMLElement | null {
+  for (let x = p as HTMLElement | null; x !== null; x = x.parentElement) if (kosul(x)) return x;
+  return null;
+}
 // Dar ekranda ortaya kayan hedefin solu tablonun yapışık sütununun altında kalabilir: tablo o kadar geri kaydırılır.
 function yapisikSutundanCikar(e: HTMLElement): void {
   const pencere = e.ownerDocument.defaultView, k = e.getBoundingClientRect();
   if (pencere === null) return;
-  const ustteki = (kosul: (p: HTMLElement) => boolean, p: Element | null): HTMLElement | null => {
-    for (let x = p as HTMLElement | null; x !== null; x = x.parentElement) if (kosul(x)) return x;
-    return null;
-  };
   const yapisik = ustteki((p) => pencere.getComputedStyle(p).position === 'sticky', e.ownerDocument.elementFromPoint(k.left + 6, k.y + k.height / 2));
   if (yapisik === null || yapisik.contains(e)) return;
   const tasan = yapisik.getBoundingClientRect().right - k.left;
@@ -80,19 +80,46 @@ function yapisikSutundanCikar(e: HTMLElement): void {
   if (tasan > 0 && kutu !== null) kutu.scrollLeft -= tasan + PAY;
 }
 
+// Hedefin dört kenarından birini örten öğe.
+function ortenOge(e: HTMLElement): Element | null {
+  const k = e.getBoundingClientRect(), [ortaX, ortaY] = [k.x + k.width / 2, k.y + k.height / 2];
+  for (const [x, y] of [[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const) {
+    const ust = e.ownerDocument.elementFromPoint(x, y);
+    if (ust !== null && !e.contains(ust) && !ust.contains(e)) return ust;
+  }
+  return null;
+}
+
+// Hedefi üst yapışık şeridin hemen altına alır: kısa telefonda bildirim ekranın ortasında durur, ortaya kaydırmak hedefi onun altına koyar.
+function usteAl(e: HTMLElement): void {
+  e.scrollIntoView({ block: 'start', inline: 'center' });
+  const k = e.getBoundingClientRect(), x = k.x + k.width / 2;
+  let alt = 0;
+  for (let y = 1; y < k.bottom; y = alt + 1) {
+    const ust = e.ownerDocument.elementFromPoint(x, y);
+    if (ust === null || e.contains(ust)) break;
+    const yapisik = ustteki((p) => /^(sticky|fixed)$/.test(getComputedStyle(p).position), ust);
+    if (yapisik === null || yapisik.contains(e)) break;
+    alt = yapisik.getBoundingClientRect().bottom;
+  }
+  const onceki = e.style.scrollMarginTop;
+  e.style.scrollMarginTop = `${String(Math.max(0, alt - k.top) + PAY)}px`;
+  e.scrollIntoView({ block: 'start', inline: 'center' });
+  e.style.scrollMarginTop = onceki;
+}
+
 // Ekranın ya da kendi kaydırma kutusunun dışında kalan, yapışık bir kutunun altında duran hedef ortaya kaydırılır.
 export function goster(e: HTMLElement): void {
   const k = e.getBoundingClientRect();
   const ekran = e.ownerDocument.defaultView;
-  const [ortaX, ortaY] = [k.x + k.width / 2, k.y + k.height / 2];
   const disarida = ekran !== null && (k.top < 0 || k.left < 0 || k.bottom > ekran.innerHeight || k.right > ekran.innerWidth);
-  const ortulu = disarida || ([[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const).some(([x, y]) => {
-    const ust = e.ownerDocument.elementFromPoint(x, y);
-    return ust !== null && !e.contains(ust) && !ust.contains(e);
-  });
-  if (ortulu) {
+  if (disarida || ortenOge(e) !== null) {
     e.scrollIntoView({ block: 'center', inline: 'center' });
     yapisikSutundanCikar(e);
+    if (ekran !== null && k.height < ekran.innerHeight && ortenOge(e) !== null) {
+      usteAl(e);
+      yapisikSutundanCikar(e);
+    }
   }
   if (yarimMi(e)) e.scrollIntoView({ block: 'center', inline: 'nearest' });
 }

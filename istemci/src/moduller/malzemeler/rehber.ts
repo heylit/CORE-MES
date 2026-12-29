@@ -10,7 +10,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Kart açılınca üstteki sayılar stoğu, işlere ayrılanı ve geleni gösterir; sayıya basınca ayrıntısı açılır.',
       '"Stok ve ihtiyaç" sekmesindeki "Gidecek", malzemenin verileceği açık işleri ve toplam eksiği gösterir.',
       'Kart hiçbir yerde yoksa "Yeni malzeme"ye basın; bilgileri kontrol edip kaydedin, kart onaya gider. Onay ayarı kapalıysa onaya gitmeden aktif olur.',
-      'Mamulde teknik resim no, revizyon, müşteri ürün kodu ve yerlilik oranını yazın; STEP ve PDF\'i "Çizimler"den ekleyin. Dosya eklenemezse kart yine kaydedilir, dosyayı sonra karttan eklersiniz.',
+      'Mamulde teknik resim no, revizyon, müşteri parça no ve yerlilik oranını yazın; STEP ve PDF\'i "Çizimler"den ekleyin. Dosya eklenemezse kart yine kaydedilir, dosyayı sonra karttan eklersiniz.',
       'Çok malzeme için "Toplu ekle"yi açın, Excel satırlarını tabloya yapıştırın; "Taslağa kaydet", sonra "Onaya gönder".',
       'Değişiklik için "Düzenle"; tekrar açılmış kart için "Birleştir", kullanılmayan kart için üç nokta menüsünden "Pasife al".',
       'Ayrıntılı anlatım "Ayarlar"daki "Kılavuz" sekmesindedir.',

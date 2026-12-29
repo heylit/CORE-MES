@@ -313,9 +313,11 @@ test.describe('toplu malzeme açma', () => {
   test('toplu açma gösteriminin adımları asıl sunucuda aynı sonucu verir', async ({ page, ac, ag, playwright }) => {
     test.setTimeout(120_000);
     const i = istemciAc(playwright);
-    const r = rastgeleUret(randomInt(1_000_000)), acilanlar = await acilanKartlar(i), l = randomInt(1000, 6000);
+    const r = rastgeleUret(randomInt(1_000_000)), acilanlar = await acilanKartlar(i);
+    // Yakın ölçüde kart varsa satır "Aynısı" sayılır: çap hazır listede ve hammadde denemesinde olmayan aralıktandır.
+    const d = randomInt(410, 990), l = randomInt(1000, 6000);
     const [flans, burc, resim1, resim2, m1, m2] = ['flans', 'burc', 'resim', 'resim', 'musteri', 'musteri'].map((x) => r.kod(x)) as [string, string, string, string, string, string];
-    const tanim = uyarla(malzemeGosterimleri[2]!, [['ORN flanş', flans], ['ORN burç', burc], ['ORN-R-201', resim1], ['ORN-R-202', resim2], ['ORN-M-21', m1], ['ORN-M-22', m2], ['Ø50x3000', `Ø50x${String(l)}`]]);
+    const tanim = uyarla(malzemeGosterimleri[2]!, [['ORN flanş', flans], ['ORN burç', burc], ['ORN-R-201', resim1], ['ORN-R-202', resim2], ['ORN-M-21', m1], ['ORN-M-22', m2], ['Ø50x3000', `Ø${String(d)}x${String(l)}`]]);
     const kaydedilen: string[] = [];
     page.on('request', (x) => { if (x.method() === 'POST' && x.url().endsWith('/kaydet')) kaydedilen.push((x.postDataJSON() as KartSatiri).kayit.onay.durum); });
     await ac(tanim.yol);
@@ -324,7 +326,7 @@ test.describe('toplu malzeme açma', () => {
     await i.kapat();
     expect(kaydedilen).toEqual(['taslak', 'taslak', 'taslak']);
     const mamuller = [{ ad: flans, resim: resim1, rev: 'A', musteri: m1, yerlilik: 100 }, { ad: burc, resim: resim2, rev: 'B', musteri: m2, yerlilik: 100 }].sort((a, b) => a.resim.localeCompare(b.resim));
-    expect(kartlar).toMatchObject([...mamuller.map((g) => ({ tur: 'mamul', g, onay: { durum: 'onayda' } })), { tur: 'hammadde', grade: '6082', dims: { d: 50, l }, onay: { durum: 'onayda' } }]);
+    expect(kartlar).toMatchObject([...mamuller.map((g) => ({ tur: 'mamul', g, onay: { durum: 'onayda' } })), { tur: 'hammadde', grade: '6082', dims: { d, l }, onay: { durum: 'onayda' } }]);
     expect(new Set(kartlar.map((k) => k.com.kod)).size).toBe(3);
     expect(ag.hatalar).toEqual([]);
   });

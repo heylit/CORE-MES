@@ -48,6 +48,10 @@ const balonKusuru = (page: Page): Promise<string | null> => page.evaluate(() => 
       const r = e.getBoundingClientRect();
       return yakin(c.left + r.left * oran, isik.left + 8) && yakin(c.top + r.top * oran, isik.top + 8) && yakin(r.width * oran, isik.width - 16) && yakin(r.height * oran, isik.height - 16);
     });
+    if (hedef !== undefined) {
+      const h = hedef.getBoundingClientRect(), ust = belge.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2);
+      if (h.height <= belge.documentElement.clientHeight && ust !== null && !hedef.contains(ust) && !ust.contains(hedef)) return `hedefin üstünde başka şey var (${ust.className}): ${metin}`;
+    }
     for (let kutu = hedef?.parentElement ?? null; hedef !== undefined && kutu !== null; kutu = kutu.parentElement) {
       const h = hedef.getBoundingClientRect(), r = kutu.getBoundingClientRect();
       if (/^(auto|scroll)$/.test(getComputedStyle(kutu).overflowY) && h.height <= r.height && (h.top < r.top - 2 || h.bottom > r.bottom + 2)) return `hedef kutusunda yarım: ${metin}`;
@@ -88,9 +92,13 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
   });
 
   for (const buyuk of [false, true]) {
-    test(`oynatıcı baştan sona yürür, balon hiçbir düğmeyi örtmez${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac, ag }) => {
+    test(`oynatıcı baştan sona yürür, balon hiçbir düğmeyi örtmez${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
       test.setTimeout(120_000);
-      if (buyuk) await yazi130(page);
+      if (buyuk) {
+        await yazi130(page);
+        // En dar yer: kısa telefonda büyük yazı. Kaydet çubuğu ve bildirim burada ekranın yarısını tutar.
+        if (bilgi.project.name === 'g360') await page.setViewportSize({ width: 360, height: 640 });
+      }
       // Örnek ekranın istasyonu kişininkiyle aynı adı taşıyabilir: asıl depoya yazması değerden değil, yazmanın kendisinden anlaşılır.
       await page.addInitScript(() => {
         if (window === window.top) return;
@@ -100,8 +108,16 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       // Saat elle sarılır: iki dakikalık gösterim saniyelerde biter.
       await page.clock.install();
       await ac(tanim.yol);
-      const depo = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+      const depo = () => page.evaluate(() => Object.entries(localStorage).map((k) => k.join(': ')).sort());
       await yerlesti?.(page);
+      // Sayfanın açılışta kendi yazdığı kayıtlar yüklü makinede geç gelir: depo bir saniye değişmeyince okunur.
+      let onceki = await depo();
+      await expect(async () => {
+        await page.waitForTimeout(1000);
+        const simdi = await depo(), ayni = simdi.join() === onceki.join();
+        onceki = simdi;
+        expect(ayni).toBe(true);
+      }).toPass({ timeout: 20_000, intervals: [0] });
       // Saat durur, yalnız sarınca ilerler. Akarken sarılırsa sayfanın ve örnek ekranın saatleri ayrışır: yavaş makinede basılı tutma, ekranın
       // saatinde süresi dolmadan bitiyordu. Gösterim açılmadan durdurulur, sonradan açılan çerçeve de duran saatle başlar.
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
@@ -144,7 +160,7 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       expect([...metinler, tanim.bitis].filter((m) => !okunanlar.has(m))).toEqual([]);
       await expect(oynatici(page, tanim).getByText(tanim.bitis).first()).toBeVisible();
       // Kişinin cihazındaki kayıt ve sunucu gösterimden habersizdir.
-      expect(await depo()).toBe(once);
+      expect(await depo()).toEqual(once);
       expect(await page.locator('html').getAttribute('data-ornek-yazdi')).toBeNull();
       expect(ag.yazmalar.filter((y) => !/\/(oturum\/nabiz|saglik\/)/.test(y))).toEqual([]);
     });

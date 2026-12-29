@@ -89,13 +89,36 @@ it('ortaya kaydırılan hedefin solu yapışık sütunun altında kalırsa tablo
   });
   Object.defineProperties(tablo, { scrollWidth: { value: 600 }, clientWidth: { value: 328 }, scrollLeft: { value: 100, writable: true } });
   Element.prototype.scrollIntoView = () => undefined;
-  let ustte: Element | null = tablo.querySelector('b');
-  document.elementFromPoint = () => ustte;
+  // Tablo kayınca sütunun altından çıkar.
+  document.elementFromPoint = () => (tablo.scrollLeft > 71 ? tablo.querySelector('b') : fiyat);
   goster(fiyat);
   expect(tablo.scrollLeft).toBe(71);
-  ustte = fiyat;
   goster(fiyat);
   expect(tablo.scrollLeft).toBe(71);
+});
+
+it('ortada bildirimin altında kalan hedef üst yapışık şeridin hemen altına alınır; açıktaysa yerinde durur', () => {
+  ciz('<header style="position: sticky">Üst</header><button>Kataloğu aç</button><p style="position: fixed">Kaydedildi</p>');
+  const ustSerit = document.querySelector('header')!, dugme = document.querySelector('button')!, bildirim = document.querySelector('p')!;
+  let tepe = 0;
+  vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: Element) {
+    return this === ustSerit ? new DOMRect(0, 0, 360, 60) : this === bildirim ? new DOMRect(0, 200, 360, 100) : new DOMRect(0, tepe, 120, 40);
+  });
+  const kaydirmalar: string[] = [];
+  Element.prototype.scrollIntoView = function kaydir(this: HTMLElement, s) {
+    const yer = (s as ScrollIntoViewOptions).block ?? '';
+    kaydirmalar.push(yer);
+    tepe = yer === 'center' ? 230 : parseFloat(this.style.scrollMarginTop) || 0;
+  };
+  document.elementFromPoint = (_x, y) => (y < 60 ? ustSerit : y >= 200 && y < 300 ? bildirim : y >= tepe && y <= tepe + 40 ? dugme : document.body);
+  tepe = 700;
+  Object.defineProperty(window, 'innerHeight', { value: 640, configurable: true });
+  goster(dugme);
+  expect(tepe).toBe(68);
+  expect(dugme.style.scrollMarginTop).toBe('');
+  const kez = kaydirmalar.length;
+  goster(dugme);
+  expect(kaydirmalar).toHaveLength(kez);
 });
 
 it('açılır listeden yazısıyla seçer; ekran değişikliği duyar, beklenti seçili yazıya bakar', () => {
