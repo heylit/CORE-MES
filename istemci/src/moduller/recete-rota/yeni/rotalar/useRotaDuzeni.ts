@@ -8,7 +8,7 @@ import { anahtarlar as sartnameAnahtarlari } from '../sartnameler/veri.ts';
 import { anahtarlar, RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
-  acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
+  acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, muayeneOperasyonuMu, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yenidenNumarala, yururlukteki,
   type Adim, type IsMerkezi, type Istasyon, type Makine, type Malzeme, type Operasyon, type Revizyon, type SartnameKaynagi,
 } from './kurallar.ts';
 import { BOS_BEKLEYEN, bekleyenBos, bekleyenSayisi, bekleyeniCevir, bekleyeniOnar, gecerliBekleyen, type Bekleyen } from './bekleyen.ts';
@@ -153,6 +153,7 @@ export function useRotaDuzeni(
   }, []);
 
   const opAdi = (id: string): string | null => h.op.get(id)?.name ?? null;
+  const muayeneTipi = (id: string): boolean => muayeneOperasyonuMu(h.op.get(id));
   const malzemeVar = (id: string): boolean => h.malzeme.has(id);
   const aktifRota = (id: string): string | null => rotaSecimi.current.get(id) ?? null;
   const revler = (id: string, durum: RrDurumu = d): Revizyon[] => revizyonlari(durum.routeRevs, id, aktifRota(id));
@@ -687,7 +688,7 @@ export function useRotaDuzeni(
         bildir('hata', `OP ${String(eksik.seq)}${ad ? ` ${ad}` : ''}: işlem süresi girilmeli. Hazırlık ve değişim 0 olabilir.`);
         return false;
       }
-      const gc = rotaEksikleri(ss, malzemeVar, opAdi);
+      const gc = rotaEksikleri(ss, malzemeVar, opAdi, muayeneTipi);
       const ilk = gc[0];
       if (ilk) {
         adimaGit(urunId, ilk.adimId);
@@ -881,7 +882,7 @@ export function useRotaDuzeni(
     aktifRota, rotaSec,
     // Sekmedeki rotanın revizyonları (null: Standart); sekme özeti ve yeni rotanın kaynağı için.
     rotaRevleri: (id: string, rotaId: string | null) => revizyonlari(d.routeRevs, id, rotaId),
-    opAdi, malzemeVar,
+    opAdi, malzemeVar, muayeneTipi,
     // 2685: istasyonun kapasite kaynağı yalnız istasyonda saklanan değerdir; boş istasyon planda makine sayılır (kapasite-insan.md madde 1).
     insanli: (istasyonId: string | null) => istasyonId !== null && veri.ek.kapasiteKaynagi?.[istasyonId] === 'insan',
     // Taslağın notu (onaya gönderirken yazılır).

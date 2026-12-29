@@ -1,7 +1,8 @@
 import { sade, sayiCoz } from '../../../../ortak/arayuz/index.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import { FIRMADA_MUAYENE_ADI } from '#paylasilan/kaynakta-muayene.ts';
 import { sayi } from '../bicim.ts';
-import { disKontrolMu, fasonMu, girdiOlur, kucuk, type Adim, type Istasyon, type Malzeme, type Operasyon } from './kurallar.ts';
+import { disKontrolAdi, disKontrolMu, fasonMu, girdiOlur, kucuk, type Adim, type Istasyon, type Malzeme, type Operasyon } from './kurallar.ts';
 import { SURE_EN_COK, TERMIN_EN_COK_GUN } from './ortak.tsx';
 
 // Tabloya yazılan ya da yapıştırılan metnin kataloga ve sayıya çevrilmesi. Belirsiz olan yazılmaz, nedeni söylenir; en yakını seçilmez.
@@ -37,7 +38,7 @@ function esle<T>(d: Dizin<T>, metin: string): Cozum<T> {
   return { neden: `Böyle ${d.tur} yok`, yok: true };
 }
 
-export type Yer = { tur: 'istasyon'; id: string } | { tur: 'firma'; id: string } | { tur: 'fason' } | { tur: 'disKontrol' };
+export type Yer = { tur: 'istasyon'; id: string } | { tur: 'firma'; id: string } | { tur: 'fason' } | { tur: 'disKontrol' } | { tur: 'firmada' };
 export interface TabloKatalogu {
   op: ReadonlyMap<string, Operasyon>;
   istasyon: ReadonlyMap<string, Istasyon>;
@@ -79,6 +80,7 @@ export const DIS_KONTROL_METNI = 'Dış kontrol';
 export function yerCoz(k: TabloKatalogu, metin: string): Cozum<Yer> {
   if (sade(metin) === sade(FASON_METNI)) return { deger: { tur: 'fason' } };
   if (sade(metin) === sade(DIS_KONTROL_METNI)) return { deger: { tur: 'disKontrol' } };
+  if (sade(metin) === sade(FIRMADA_MUAYENE_ADI)) return { deger: { tur: 'firmada' } };
   return esle(k.yerDizini, metin);
 }
 export function malzemeCoz(k: TabloKatalogu, metin: string, urunId: string, giren: boolean): Cozum<Malzeme> {
@@ -97,7 +99,7 @@ export const opMetni = (k: TabloKatalogu, id: string): string => {
 const yerAdi = (k: TabloKatalogu, yer: Extract<Yer, { id: string }>, kod: string | null, ad: string): string =>
   [kod, ad].find((x) => { const s = x ? esle(k.yerDizini, x) : null; return s !== null && 'deger' in s && 'id' in s.deger && s.deger.tur === yer.tur && s.deger.id === yer.id; }) ?? kod ?? ad;
 export function yerMetni(k: TabloKatalogu, a: Adim): string {
-  if (disKontrolMu(a)) return DIS_KONTROL_METNI;
+  if (disKontrolMu(a)) return disKontrolAdi(a);
   if (fasonMu(a)) { const f = a.fasonId === null ? undefined : k.firma.get(a.fasonId); return f ? yerAdi(k, { tur: 'firma', id: f.id }, f.code, f.name) : FASON_METNI; }
   const i = a.stationId === null ? undefined : k.istasyon.get(a.stationId);
   return i ? yerAdi(k, { tur: 'istasyon', id: i.id }, i.code, i.name) : '';

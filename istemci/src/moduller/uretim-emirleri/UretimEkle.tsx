@@ -53,7 +53,7 @@ const yeniTaslak = (on: Partial<GirisTaslagi>): Taslak => ({ d: { ...BOS_TASLAK,
 
 const LISTEDE_YOK = 'Listede yok; listeden seçin';
 const makineBasligi = (m: { kod: string; ad: string }) => (m.ad === m.kod ? m.kod : `${m.kod} ${m.ad}`);
-const turEki = (a: ElleAdimi) => (a.tur === 'fason' ? ' · fason' : a.tur === 'dis-kontrol' ? ' · dış kontrol' : '');
+const turEki = (a: ElleAdimi) => (a.tur === 'fason' ? ' · fason' : a.muayene === true ? ' · kaynağında muayene' : a.tur === 'dis-kontrol' ? ' · dış kontrol' : '');
 
 export function UretimEkle({ on, kapat }: { on: Partial<GirisTaslagi>; kapat: () => void }) {
   const [t, setT] = useState<Taslak>(() => yeniTaslak(on));

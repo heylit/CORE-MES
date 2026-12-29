@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { terminaldeMuayeneyiReddet } from './muayene-kapsami.ts';
 import { hataliKaydiEngeli } from './smartes-kaynagi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
@@ -21,7 +22,7 @@ import type { EklenenAdim } from './is-emri-servis.ts';
 import type { KararOncesiIslem } from './kurallar.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, HATALI_ONERIDE, ONERI_YOK, oneriIhlali, ayrilanKaliteninMetni, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK, HATALI_KURULDA,
-  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, hataliPayIletisi, hataliPayi, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_REWORK_ADIMI, HATALI_SAYILMAMIS, HATALI_TESLIM_KARARLI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, kokOpNolari, kolOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
+  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, hataliPayIletisi, hataliPayi, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_REWORK_ADIMI, HATALI_SAYILMAMIS, HATALI_TESLIM_KARARLI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, bizdeMuayeneMi, fasonMu, kokOpNolari, kolOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
   gorulenAdetIhlali, KISMI_ADET, KISMI_BEKLENEN, KISMI_REWORK_ADIMI, kismiKararIhlali, kismiKolKaynagi, sayilmayanBol, hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kararBekleyenAdimlar, kararOncesiIslemIhlali, KURULDAKI_KARARI_GERI_CEK, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { kurulBekleyenler, kurulOnayiniDenetle, kurulReddetti, type HataliKurulBeklemesi } from './hatali-kurul.ts';
@@ -123,7 +124,7 @@ function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined
     if (adim === undefined) throw bulunamadi(IS_EMRI_YOK);
     return adim;
   }
-  const calisan = hepsi.filter((i) => i.durum === 'calisiyor' && !fasonMu(i));
+  const calisan = hepsi.filter((i) => i.durum === 'calisiyor' && !fasonMu(i) && !bizdeMuayeneMi(i));
   if (calisan.length > 1) throw cakisma(ADIM_SECILMELI);
   if (calisan[0] === undefined) throw cakisma(ADIM_ACIK_DEGIL);
   return calisan[0];
@@ -211,6 +212,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const adim = hataliAdim(hepsi, g.isEmriId);
+  terminaldeMuayeneyiReddet(db, adim);
   if (fasonMu(adim)) throw cakisma(TERMINAL_FASON);
   if (adim.istasyonId === null) throw cakisma(ISTASYONSUZ_ADIM);
   const { makineId } = ayrilandan ?? await hataliYeri(db, kisiId, adim, g.payNo ?? null);
@@ -778,12 +780,12 @@ export async function hataliAdimToplamlari(db: Db, emirIdleri: readonly number[]
 // yolu: kolun adedi üst emre döner, kol iptal olur (adımları bekler hâlde kalır), kayıt iptal işaretlenir, -K lotu iptal olur; hepsi tek
 // işlemde. Genel emir iptal olayı kullanılmaz (stok emri kapanmış sayıp serbest bırakırdı); yalnız plan bayat işareti için iş emirleri
 // değişti olayı. Kilit sırası hataliKaydet ve hataliKarariVer ile aynı: üst emir -> kol -> kayıt.
-async function iptalDurumu(db: Db, kisiId: number, kayit: HataliKaydiSatiri, an: string) {
+async function iptalDurumu(db: Db, kisiId: number, kayit: HataliKaydiSatiri, an: string, karariyla = false) {
   const ust = await s.ustEmirBul(db, kayit.uretimEmriId);
   const kol = kayit.hedefEmirId === kayit.uretimEmriId ? null : await s.ustEmirBul(db, kayit.hedefEmirId);
   const hataliAdim = await s.isEmriBul(db, kayit.isEmriId);
   const engel = hataliIptalIhlali({
-    kayit, kisiId, sonKayitId: await s.sonHataliKaydi(db, kayit.isEmriId, kisiId), an,
+    kayit, karariyla, kisiId, sonKayitId: await s.sonHataliKaydi(db, kayit.isEmriId, kisiId), an,
     ust: ust === null ? null : { durum: ust.durum, arsiv: ust.arsiv, ustEmirId: ust.ustEmirId }, hataliAdimDurumu: hataliAdim?.durum ?? null,
     kol: kol === null ? null : { durum: kol.durum, arsiv: kol.arsiv, ustEmirId: kol.ustEmirId },
     kolAdimlari: kol === null ? [] : await s.isEmirleriGetir(db, [kol.id]), koldaIz: kol === null ? false : await s.koldaIzVar(db, kol.id),
@@ -805,8 +807,9 @@ export async function hataliIptalAdayi(db: Db, kisiId: number, emirId: number, i
   };
 }
 
+// karariyla (5526): muayene kararının geri alınması kaydı da kaldırır; kararı yazan kişi, süre ve sıra aranmaz.
 export async function hataliKaydiIptal(
-  db: Db, kisiId: number, emirId: number, kayitId: number, denetimEki: (satirlar: readonly DenetimSecimi[]) => void = () => undefined,
+  db: Db, kisiId: number, emirId: number, kayitId: number, denetimEki: (satirlar: readonly DenetimSecimi[]) => void = () => undefined, karariyla = false,
 ): Promise<HataliIptalCevabi> {
   const ilk = await s.hataliKaydiBul(db, kayitId);
   if (ilk === null || ilk.uretimEmriId !== emirId) throw bulunamadi(HATALI_KAYIT_YOK);
@@ -817,7 +820,7 @@ export async function hataliKaydiIptal(
   if (kayit === null) throw bulunamadi(HATALI_KAYIT_YOK);
   const an = await s.anAl(db);
   // Kilitler alındı; durum kilit altında yeniden okunur (Risk D6 koşul 4).
-  const { ust, kol, engel } = await iptalDurumu(db, kisiId, kayit, an);
+  const { ust, kol, engel } = await iptalDurumu(db, kisiId, kayit, an, karariyla);
   if (engel !== null || ust === null || kol === null) throw cakisma(engel ?? HATALI_IPTAL_KALITEDEN);
   if ((await s.adetYaz(db, ust.id, kol.parcaEmirId === ust.id ? ust.adet : ust.adet + kol.adet, ust.surum)) === null) throw eskiSurum();
   if ((await s.hataliKoluIptalYaz(db, kol.id, kol.surum)) === null) throw eskiSurum();

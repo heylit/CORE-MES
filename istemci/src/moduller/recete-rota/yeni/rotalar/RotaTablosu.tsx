@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import {
   Dugme, HucreTablosu, Menu, OnayPenceresi, Simge, type HucreHali, type HucreOnerisi, type HucreTabloKolu, type HucreTabloSutunu, type SatirIstegi, type TabloMesaji, type YazmaOlayi,
 } from '../../../../ortak/arayuz/index.ts';
+import { FIRMADA_MUAYENE_ADI, MUAYENE_YAPAN_BOS, MUAYENE_YERI_BOS } from '#paylasilan/kaynakta-muayene.ts';
 import { sayi } from '../bicim.ts';
 import { doluSatir } from './bekleyen.ts';
 import {
-  acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, REV_DURUMU, terminBos,
-  topluTasi, turKisa, type Adim, type Dugum,
+  acikRevizyon, adimAdi, adimCarpani, adimSuresi, catalFarki, ciktiAdaylari, ciktiEngeli, dalHatasi, disKontrolMu, fasonMu, icerideMi, islemSuresiBos, istasyonBos, kontrolOperasyonuMu, muayeneOperasyonuMu, REV_DURUMU, terminBos,
+  topluTasi, turKisa, type Adim, type Dugum, type Operasyon,
 } from './kurallar.ts';
 import { tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
 import { KayitHatasiEylemleri } from './RevizyonCubugu.tsx';
@@ -26,6 +27,7 @@ import { YenidenUygula } from './YenidenUygula.tsx';
 // Rota tablosu: ürünün ve alt parçalarının bütün adımları tek tabloda, Excel gibi toplu yazılır. Tablonun hareketi satır yazılarına çevrilir (`tabloOlayi`),
 // anlaşılan değer taslağa girer, anlaşılmayan hücrede bekler (`rotaTablosu`); kayıt ve geri alma `useRotaDuzeni`nindir.
 
+const disKontrolOnerisi = (op: Operasyon | undefined): string[] => (muayeneOperasyonuMu(op) ? [FIRMADA_MUAYENE_ADI] : kontrolOperasyonuMu(op) ? [DIS_KONTROL_METNI] : []);
 export interface TabloIstegi { satir: string; sutun: string }
 type Istek = { tur: 'olay'; olay: YazmaOlayi } | { tur: 'satir'; istek: SatirIstegi; satirlar: string[] };
 interface ParcaIsi { id: string; sonuc: ParcaSonucu }
@@ -182,6 +184,10 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
     if (t.tur !== 'adim') return null;
     const a = t.adim;
     if (sutun === 'dal' || sutun === 'birlesen') { const d = dalHatalari.get(t.urunId); return d?.adimId === a.id ? { tur: 'hata', neden: d.ileti } : null; }
+    if (sutun === 'yer' && muayeneOperasyonuMu(h.op.get(a.opId))) {
+      if ((a.muayene?.yer ?? null) === null) return { tur: 'eksik', neden: `${MUAYENE_YERI_BOS} "${FIRMADA_MUAYENE_ADI}" yaz ya da adımın ayrıntısında seç.` };
+      if ((a.muayene?.yapan ?? null) === null) return { tur: 'eksik', neden: `${MUAYENE_YAPAN_BOS} Adımın ayrıntısında seçilir.` };
+    }
     if (sutun === 'yer') return istasyonBos(a) ? { tur: 'eksik', neden: 'İstasyon yazılmamış.' } : fasonMu(a) && !a.fasonId ? { tur: 'eksik', neden: 'Fason firma yazılmamış.' } : null;
     if (sutun === 'isl') return islemSuresiBos(a) ? { tur: 'eksik', neden: 'İşlem süresi yazılmamış.' } : null;
     return sutun === 'gun' && terminBos(a) ? { tur: 'eksik', neden: 'Fason termini yazılmamış.' } : null;
@@ -196,7 +202,7 @@ export function RotaTablosu({ r, kok, urunler, sorunlar, istek, istekYaz, buyuk,
   };
   const oneriler = (t: TabloSatiri, sutun: string): readonly HucreOnerisi[] => {
     if (sutun === 'op') return opOnerileri;
-    if (sutun === 'yer') return [...yerOnerileri.ic, ...(t.tur === 'adim' && kontrolOperasyonuMu(h.op.get(t.adim.opId)) ? [{ metin: DIS_KONTROL_METNI, ad: DIS_KONTROL_METNI }] : []), ...yerOnerileri.fason];
+    if (sutun === 'yer') return [...yerOnerileri.ic, ...(t.tur !== 'adim' ? [] : disKontrolOnerisi(h.op.get(t.adim.opId))).map((x) => ({ metin: x, ad: x })), ...yerOnerileri.fason];
     if (sutun === 'giren') return girenOnerileri;
     if (sutun !== 'cikti' || t.tur !== 'adim') return [];
     return ciktiAdaylari(kartOnerileri, '', t.urunId, parcaBul(t.urunId)!.hal.adimlar, t.adim.id).filter((m) => ciktiEngeli(m, k.rotali) === null).map((m) => ({ metin: m.code, ad: m.code, ek: m.name }));

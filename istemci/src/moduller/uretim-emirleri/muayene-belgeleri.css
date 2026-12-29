@@ -1,2 +1,8 @@
 /* 3708: belge bağlantısı dokunmatikte parmak boyunda (Arayüz). */
 .tc-mb-bag { display: inline-flex; align-items: center; min-block-size: var(--dokunma); }
+/* 5526: karara bağlı belgeler; ad solda, yükleme düğmesi sağda, dosyalar altta. */
+.tc-mb-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
+.tc-mb-liste > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-mb-ad { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-mb-dosya { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); min-inline-size: 0; }
+.tc-mb-dosya a { overflow-wrap: anywhere; }

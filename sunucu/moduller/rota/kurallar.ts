@@ -1,4 +1,5 @@
 import { KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { BIZDE_MUAYENE_ISTASYONSUZ, FIRMADA_MUAYENE_YERI, MUAYENE_YAPAN_BOS, MUAYENE_YERI_BOS, type MuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import { ON_ROTA_KONTROL_DIS_TURLERI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { YENI_ADIM_VARSAYILANI } from '#paylasilan/sozlesme/rota.ts';
 import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonAdimDegeri, SablonSahneHareketi, SartnameKapsami, SartnameKopyasi, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
@@ -193,14 +194,14 @@ export interface TaslakAdimi {
 // 4298 (Risk r1): dış kontrol adımı fason dönüşünün kararıyla (GKK) ya da kaynağında muayene onayıyla (KYM) kapanır; ikisi de adımın tek
 // öncülü olan fason adımını bulur. Öncülü fason olmayan ya da birden çok öncüllü dış kontrol hiçbir karar yolunda bulunmaz, kapanmaz.
 export const DIS_KONTROL_ONCUL_ILETISI = 'Dış kontrol adımı yalnız fason adımının hemen ardında olur (tek öncülü fason).';
-type OnculAdimi = Pick<TaslakAdimi, 'kaynak' | 'kontrolDisi' | 'bagimlilik' | 'devirAdedi'> & { dal?: string | null; birlesen?: readonly string[] };
+type OnculAdimi = Pick<TaslakAdimi, 'kaynak' | 'kontrolDisi' | 'bagimlilik' | 'devirAdedi'> & { dal?: string | null; birlesen?: readonly string[]; muayene?: MuayeneTanimi | null };
 export function disKontrolOnculIhlali(adimlar: readonly OnculAdimi[]): { alan: string; ileti: string } | null {
   const dalli = oncullerCikar(adimlar.map((a, i) => ({ opNo: i, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, dal: a.dal ?? null, birlesen: a.birlesen ?? [] })));
   for (const [i, a] of adimlar.entries()) {
     if (a.kontrolDisi !== true) continue;
     const onculler = dalli[i]?.map((o) => o.opNo) ?? (i > 0 && a.bagimlilik !== 'bagimsiz' ? [i - 1] : []);
     const oncul = onculler.length === 1 ? adimlar[onculler[0]!] : undefined;
-    if (oncul?.kaynak?.tur !== 'fason') return { alan: `adimlar.${String(i)}.kontrolDisi`, ileti: DIS_KONTROL_ONCUL_ILETISI };
+    if (oncul?.kaynak?.tur !== 'fason') return { alan: `adimlar.${String(i)}.kontrolDisi`, ileti: a.muayene?.yer === 'firmada' ? FIRMADA_MUAYENE_YERI : DIS_KONTROL_ONCUL_ILETISI };
   }
   return null;
 }
@@ -301,6 +302,9 @@ export interface HazirlikAdimi {
   fason: boolean;
   // 4298: dış kontrol adımı süresizdir; günü fason gibi isteğe bağlıdır.
   kontrolDisi?: boolean;
+  // 5526: yalnız kaynağında muayene işaretli tipte verilir; yeri ve yapanı seçilmeden rota onaya gitmez.
+  muayene?: MuayeneTanimi | null;
+  istasyonsuz?: boolean;
   makineKullanimi: MakineKullanimi;
   ayarSuresiDk: number | null;
   birimSureDk: number | null;
@@ -349,6 +353,11 @@ function adimHatalari(a: HazirlikAdimi): string[] {
   // RT-69 onayda yeniden: kural gelmeden kaydedilmiş taslak da onaya gidemez.
   if (a.fason && (a.adaylarAktif.length > 0 || a.makineKullanimi !== 'tek')) h.push(`OP ${a.opNo}: fason adımda aday kaynak ve paralel bölme olmaz.`);
   if (a.adaylarAktif.includes(false)) h.push(`OP ${a.opNo}: aday kaynaklardan biri kullanımda değil.`);
+  if (a.muayene !== undefined) {
+    if ((a.muayene?.yer ?? null) === null) h.push(`OP ${a.opNo}: ${MUAYENE_YERI_BOS}`);
+    if ((a.muayene?.yapan ?? null) === null) h.push(`OP ${a.opNo}: ${MUAYENE_YAPAN_BOS}`);
+    if (a.muayene?.yer === 'bizde' && a.istasyonsuz === true) h.push(`OP ${a.opNo}: ${BIZDE_MUAYENE_ISTASYONSUZ}`);
+  }
   // Fason adımın termini isteğe bağlıdır: boşsa plan süreyi satın almadaki geçmiş teslimattan ya da varsayılandan alır.
   if (a.fason || a.kontrolDisi === true) return h;
   if (a.birimSureDk === null) h.push(`OP ${a.opNo}: işlem süresi girilmeli; hazırlık ve değişim 0 olabilir.`);

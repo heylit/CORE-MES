@@ -98,7 +98,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   };
   const { satirlar: fark, durum: farkDurumu } = gosterilenAcik || (V && A && V.id !== A.id) ? farkOku(urunId) : { satirlar: [], durum: 'tam' as const };
   const taslaklar = agac.filter((x) => acikRevizyon(duzen.revler(x)) !== null || duzen.taslakVar(x));
-  const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi);
+  const eksikler = rotaEksikleri(adimlar, duzen.malzemeVar, duzen.opAdi, duzen.muayeneTipi);
   const ac = (p: Panel) => {
     setPanel(panel === p ? null : p);
     if (p === 'gonder') setNot(duzen.taslakNotu(urunId) ?? V?.note ?? '');

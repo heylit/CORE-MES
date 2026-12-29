@@ -243,16 +243,17 @@ export interface CalisanIsEmriSatiri {
   opNo: number;
   ad: string;
   makineId: number | null;
+  bizdeMuayene: boolean;
 }
 
-// Emir başına en çok bir iş emri çalışır (tek çalışan kuralı); yine de sıraca ilki alınır.
+// Emir başına en çok bir iş emri çalışır (tek çalışan kuralı); yine de sıraca ilki alınır. Kararı bekleyen muayene (5526) çalışan iş değildir, sona kalır.
 export function calisanIsEmirleriGetir(db: Db, emirIdleri: readonly number[]): Promise<CalisanIsEmriSatiri[]> {
   return db.sorgu<CalisanIsEmriSatiri>(
     // Makine işin terminalde başlatıldığı kullanımdandır, planlı makine yalnız yedektir: Fabrika Haritası çalışan işi bu makinede
     // gösterir ve planlı makine boş ya da farklı olabilir. Açık kullanım önce (planlı makine onlardan biriyse o, yoksa ilk açılan);
     // duraklatma ve duruş kullanımı kapatır, iş o makinede kalır: açık yoksa son kapanan.
     `SELECT DISTINCT ON (i.uretim_emri_id) i.uretim_emri_id AS "emirId", i.id, i.op_no AS "opNo", i.ad,
-            COALESCE(k.makine_id, i.makine_id) AS "makineId"
+            COALESCE(k.makine_id, i.makine_id) AS "makineId", COALESCE(i.muayene_yeri = 'bizde', false) AS "bizdeMuayene"
        FROM uretim_emirleri_is_emri i
        LEFT JOIN LATERAL (
          SELECT m.makine_id FROM uretim_emirleri_makine_kullanimi m
@@ -261,7 +262,7 @@ export function calisanIsEmirleriGetir(db: Db, emirIdleri: readonly number[]): P
                    CASE WHEN m.bitis IS NULL THEN m.baslama END, m.baslama DESC, m.id DESC LIMIT 1
        ) k ON true
       WHERE i.uretim_emri_id = ANY($1::int[]) AND i.durum = 'calisiyor'
-      ORDER BY i.uretim_emri_id, i.sira`,
+      ORDER BY i.uretim_emri_id, "bizdeMuayene", i.sira`,
     [[...emirIdleri]],
   );
 }

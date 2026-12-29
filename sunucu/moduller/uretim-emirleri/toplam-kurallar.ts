@@ -1,3 +1,4 @@
+import { BIZDE_MUAYENE_TERMINALDE } from '#paylasilan/kaynakta-muayene.ts';
 import type { FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import type { ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { GirisBagi } from './uretim-girisi-okumasi.ts';
@@ -13,9 +14,10 @@ export const TOPLAM_KONTROL = 'Kontrol operasyonunun adedi kalite kararıyla yaz
 export const TOPLAM_ISTASYONSUZ = 'İstasyonu atanmamış operasyona üretim girilmez; önce operasyonun kaynağını seçin.';
 export const TOPLAM_KOL = 'Bölünmüş emrin kolu; adedi buradan değiştirilmez.';
 export const TOPLAM_DAL = 'Dallı rotada adet buradan değiştirilmez.';
-export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; bitmis: boolean }): string | null {
+export function toplamKilidi(a: { fason: boolean; kontrol: boolean; muayene?: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; bitmis: boolean }): string | null {
   if (a.kol) return TOPLAM_KOL;
   if (!a.fason && a.kontrol) return TOPLAM_KONTROL;
+  if (a.muayene === true) return BIZDE_MUAYENE_TERMINALDE;
   if (a.bag === 'dal') return TOPLAM_DAL;
   if (a.fason) return a.bitmis ? TOPLAM_FASON_BITTI : null;
   return a.istasyonId === null ? TOPLAM_ISTASYONSUZ : null;

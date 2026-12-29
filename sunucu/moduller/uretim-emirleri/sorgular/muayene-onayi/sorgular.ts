@@ -11,7 +11,8 @@ export function muayeneOnayiYaz(db: Db, o: { isEmriId: number; saglam: number; r
 export async function muayeneRedleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
   if (isEmriIdleri.length === 0) return new Map();
   const r = await db.sorgu<{ id: number; red: number }>(
-    'SELECT is_emri_id AS id, sum(red)::int AS red FROM uretim_emirleri_muayene_onayi WHERE is_emri_id = ANY($1::int[]) GROUP BY is_emri_id', [[...isEmriIdleri]]);
+    `SELECT is_emri_id AS id, sum(o.red)::int AS red FROM uretim_emirleri_muayene_onayi o
+      WHERE o.is_emri_id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_muayene_geri_alma g WHERE g.onay_id = o.id) GROUP BY o.is_emri_id`, [[...isEmriIdleri]]);
   return new Map(r.map((x) => [x.id, x.red]));
 }
 

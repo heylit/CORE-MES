@@ -10,7 +10,7 @@ import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { acikFasonSaglami, adimaGiren, emirdenGiren, fasonaGidenleKoru, fasonBaglami, fasonOzeti, fasonTamamla, kararBeklerkenDenetle, oncekiAdim } from './is-emri-servis.ts';
 import { katilacakKollar } from './katilacak-kollar.ts';
 import {
-  adimTuketimi, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, fasonAcigi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kolBekleyenFason, kontrolAdimiMi, UST_KAYIT_ISLEM,
+  adimTuketimi, bizdeMuayeneMi, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, fasonAcigi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kolBekleyenFason, kontrolAdimiMi, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { elleEngelIzleri, elleEngelleriyle } from './kural-gecisi.ts';
 import * as servis from './servis.ts';
@@ -77,7 +77,7 @@ async function degisenler(db: Db, kullanici: Kullanici, emirId: number, istenen:
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const smartesli = await smartesBagliAdimIdleri(db, [emirId]);
   const kilitli = (a: Adim): string | null => toplamKilidi({
-    fason: fasonMu(a), kontrol: kontrolAdimiMi(a), istasyonId: a.istasyonId, bag: adimBagi(hepsi, a), kol: e.birlesmeOpNo !== null,
+    fason: fasonMu(a), kontrol: kontrolAdimiMi(a), muayene: bizdeMuayeneMi(a), istasyonId: a.istasyonId, bag: adimBagi(hepsi, a), kol: e.birlesmeOpNo !== null,
     bitmis: a.durum === 'tamam',
   });
   const kilitler: Kilitler = new Map(hepsi.map((a) => [a.opNo, kilitli(a) ?? (a.durum === 'tamam' && !smartesli.has(a.id) && !islemVarMi(kullanici, 'terminal.uret') ? TERMINAL_URETIM_YOK : null)]));

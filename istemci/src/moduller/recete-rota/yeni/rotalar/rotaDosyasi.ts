@@ -155,7 +155,8 @@ export function dosyadaOlmayanlar(l: readonly Adim[], d: Pick<RrDurumu, 'machine
     ...(biri((a) => a.kisiId !== null) ? ['adımı yapan kişi'] : []),
     ...(biri((a) => a.outs.length > 0) ? ['yan ürün'] : []),
     ...(biri((a) => (a.ciktiId ?? null) !== null) ? ['ara çıktı'] : []),
-    ...(biri((a) => a.kontrolDisi === true) ? ['dış kontrol'] : []),
+    ...(biri((a) => a.kontrolDisi === true && a.muayene == null) ? ['dış kontrol'] : []),
+    ...(biri((a) => a.muayene != null) ? ['kaynağında muayene seçimleri'] : []),
     ...(biri((a) => (a.ilkParca ?? 'yok') !== 'yok' || (fasonMu(a) && ((a.donusKontrolu ?? null) !== null || (a.kontrolBeklemeGun ?? null) !== null || (a.kontrolTuru ?? 'gkk') !== 'gkk'))) ? ['kontrol seçimleri'] : []),
     ...(biri((a) => a.split === 'bol' || !a.resetup) ? ['makine kullanımı'] : []),
   ];

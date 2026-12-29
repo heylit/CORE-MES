@@ -1,0 +1,126 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { MuayeneAyrintisi, MuayeneKararSatiri, MuayeneSatiri, MuayeneYapilanSatiri } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { kmAc, MUHENDIS } from '../../test-ortak.tsx';
+
+// 5526: kaynağında muayenenin randevusu ve kararı. Kayıtlar ve adlar sentetiktir.
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+const BUGUN = tesisGunu(Date.now()); // saat-serbest: ekran da aynı gerçek günü okur
+const gun = (ek: number): string => tesisGunu(Date.now() + ek * 86_400_000); // saat-serbest: ekran da aynı gerçek günü okur
+const SATIR: MuayeneSatiri = {
+  isEmriId: 91, uretimEmriId: 9, emirNo: 'ORN-UE-0009', opNo: 20, parcaNo: 'ORN-P-09', parcaAd: 'Deneme flanş', yer: 'bizde', yerAdi: 'Deneme istasyonu', yapan: 'musteri', istenen: ['Muayene raporu'],
+  toplam: 13, bekleyen: 8, kabul: 5, red: 0, kararSayisi: 1, bitti: false, bekletildi: false, planlanan: gun(5), haberTarihi: gun(-2), randevu: null,
+};
+const ILK: MuayeneKararSatiri = { kararNo: 1, kabul: 5, red: 0, muayeneEden: 'Deneme Kişi', kurulus: 'Deneme Kuruluş', muayeneTarihi: BUGUN, aciklama: null, yazan: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z', geriAlma: null, belgeler: [] };
+const RANDEVU = { sira: 1, hal: 'acik' as const, cagri: gun(-3), an: `${BUGUN}T09:00:00.000Z`, gelecek: 'Deneme Kuruluş', aciklama: null, yazan: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' };
+const belge = { ozet: 'a'.repeat(64), dosyaAdi: 'rapor.pdf', boyut: 1000, tur: 'application/pdf', belgeTuru: 'Muayene raporu', yukleyen: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' };
+
+function ac(satir: Partial<MuayeneSatiri> = {}, ek: Partial<MuayeneAyrintisi> = {}, cevap: (yol: string) => Response | null = () => null) {
+  const m: MuayeneSatiri = { ...SATIR, ...satir };
+  const ayrinti: MuayeneAyrintisi = { satir: m, kararNo: 2, belgeler: [], kararlar: [ILK], randevular: m.randevu === null ? [] : [m.randevu], nedenler: [{ kod: 'ORN-H', ad: 'Ölçü dışı' }], ...ek };
+  const yapilan: MuayeneYapilanSatiri = { ...ILK, isEmriId: 91, uretimEmriId: 9, emirNo: m.emirNo, opNo: 20, parcaNo: m.parcaNo, parcaAd: m.parcaAd } as unknown as MuayeneYapilanSatiri;
+  const s = kmAc('giris-kontrolu', MUHENDIS, {}, { uc: (yontem, yol, govde) => {
+    if (yontem === 'POST' && yol.startsWith('/kaynakta-muayeneler/')) {
+      s.yazmalar.push({ yol, govde });
+      return cevap(yol) ?? json(200, { ayrinti: { ...ayrinti, satir: { ...m, bekleyen: 0 } }, uyari: null });
+    }
+    if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [], kaynakta: [], muayeneler: [m] });
+    if (yol.startsWith('/kalite-merkezi/giris/kayitlar?')) return json(200, { kayitlar: [], fason: [], sinirda: false });
+    if (yol.startsWith('/kaynakta-muayeneler/yapilan')) return json(200, { satirlar: [yapilan], sinirda: false });
+    if (yol === '/kaynakta-muayeneler/91') return json(200, ayrinti);
+    return null;
+  } });
+  return s;
+}
+const liste = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Kaynağında muayene/ }));
+  return within(await screen.findByRole('table', { name: 'Kaynağında muayene' }));
+};
+const yaz = (etiket: string, value: string) => { fireEvent.change(screen.getByLabelText(etiket), { target: { value } }); };
+const dugme = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+describe('5526 kaynağında muayene', () => {
+  it('listede bekleyen, yeri, yapanı, planı ve durumu yazar; sıradaki iş randevudur', async () => {
+    ac();
+    const t = await liste();
+    for (const metin of ['8 adet', 'toplam 13', 'Bizde, Deneme istasyonu', 'Müşteri', 'Haber günü geldi']) expect(t.getByText(metin)).toBeTruthy();
+    expect(t.getByRole('button', { name: 'Randevu yaz' })).toBeTruthy();
+    cleanup();
+    ac({ planlanan: null, haberTarihi: null, bekletildi: true });
+    const u = await liste();
+    expect(u.getByText('Planda yeri yok')).toBeTruthy();
+    expect(u.getByText('Bekletildi')).toBeTruthy();
+  });
+
+  it('randevu: boş alan yazılmaz ve nedeni söylenir; dolu randevu okunan sırayla tesis saatinden gider', async () => {
+    const s = ac();
+    fireEvent.click((await liste()).getByRole('button', { name: 'Randevu yaz' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Randevuyu kaydet' }));
+    expect(await screen.findByText('Kimin geleceğini yazın.')).toBeTruthy();
+    expect(screen.getByText('Günü seçin.')).toBeTruthy();
+    expect(s.yazmalar).toEqual([]);
+    yaz('Randevu günü', gun(3)); yaz('Saat', '10:30'); yaz('Gelecek kişi ya da kuruluş', 'Deneme Kuruluş');
+    fireEvent.click(dugme('Randevuyu kaydet'));
+    await waitFor(() => { expect(s.yazmalar).toHaveLength(1); });
+    expect(s.yazmalar[0]).toEqual({ yol: '/kaynakta-muayeneler/91/randevu', govde: { sonSira: 0, cagri: BUGUN, an: `${gun(3)}T07:30:00.000Z`, gelecek: 'Deneme Kuruluş', aciklama: null } });
+  });
+
+  it('karar: belge eksikken kabul kapalı, yalnız ret açık; retin nedeni istenir', async () => {
+    const s = ac({ randevu: RANDEVU });
+    fireEvent.click((await liste()).getByRole('button', { name: 'Karar ver' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tamamı kabul (8)' }));
+    yaz('Muayene eden kişi', 'Deneme Kişi');
+    expect((screen.getByLabelText<HTMLInputElement>('Kuruluş')).value).toBe('Deneme Kuruluş');
+    expect(dugme('Kararı yaz').disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toMatch(/Muayene raporu/);
+    yaz('Kabul', ''); yaz('Ret', '8');
+    expect(dugme('Kararı yaz').disabled).toBe(true);
+    yaz('Ret nedeni', 'ORN-H');
+    await waitFor(() => { expect(dugme('Kararı yaz').disabled).toBe(false); });
+    fireEvent.click(dugme('Kararı yaz'));
+    await waitFor(() => { expect(s.yazmalar).toHaveLength(1); });
+    expect(s.yazmalar[0]).toEqual({ yol: '/kaynakta-muayeneler/91/karar', govde: {
+      bekleyen: 8, kararNo: 2, kabul: 0, red: 8, muayeneEden: 'Deneme Kişi', kurulus: 'Deneme Kuruluş', muayeneTarihi: BUGUN, hurdaNedeniKodu: 'ORN-H', aciklama: null,
+    } });
+  });
+
+  it('karar: kısmi kabul kalanı söyler; bekleyeni aşan yazılmaz; sunucunun reddi pencerede kalır', async () => {
+    const s = ac({ randevu: RANDEVU }, { belgeler: [belge] as unknown as MuayeneAyrintisi['belgeler'] }, () => json(409, { kod: 'CAKISMA', mesaj: 'Bu arada başka karar yazıldı.' }));
+    fireEvent.click((await liste()).getByRole('button', { name: 'Karar ver' }));
+    await screen.findByRole('button', { name: 'Tamamı kabul (8)' });
+    yaz('Muayene eden kişi', 'Deneme Kişi'); yaz('Kabul', '9');
+    expect(dugme('Kararı yaz').disabled).toBe(true);
+    yaz('Kabul', '6');
+    expect(screen.getByRole('status').textContent).toBe('6 adet sonraki adıma geçer, 2 adet muayene bekler.');
+    await waitFor(() => { expect(dugme('Kararı yaz').disabled).toBe(false); });
+    fireEvent.click(dugme('Kararı yaz'));
+    expect(await screen.findByText('Bu arada başka karar yazıldı.')).toBeTruthy();
+    expect(s.yazmalar).toHaveLength(1);
+    expect(screen.getByLabelText<HTMLInputElement>('Kabul').value).toBe('6');
+  });
+
+  it('önceki karar nedeniyle geri alınır; bizim kalitede randevu istenmeden karar açılır ve kişi oturumdan gelir', async () => {
+    const s = ac({ yapan: 'kalite' });
+    fireEvent.click((await liste()).getByRole('button', { name: 'Karar ver' }));
+    expect((await screen.findByLabelText<HTMLInputElement>('Muayene eden kişi')).value).toBe('Deneme Mühendis');
+    fireEvent.click(dugme('1. kararı geri al'));
+    const soru = within(await screen.findByRole('dialog', { name: 'Karar geri alınsın mı?' }));
+    fireEvent.click(soru.getByRole('button', { name: 'Kararı geri al' }));
+    expect(await soru.findByText('Nedenini yazın.')).toBeTruthy();
+    fireEvent.change(soru.getByLabelText('Neden'), { target: { value: 'Yanlış adet' } });
+    fireEvent.click(soru.getByRole('button', { name: 'Kararı geri al' }));
+    await waitFor(() => { expect(s.yazmalar).toEqual([{ yol: '/kaynakta-muayeneler/91/kararlar/1/geri-al', govde: { neden: 'Yanlış adet' } }]); });
+  });
+
+  it('verilen karar Yapılan görünümünde ayrı tabloda durur', async () => {
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
+    const t = within(await screen.findByRole('table', { name: 'Kaynağında muayene kararları' }));
+    expect(t.getByText('5 kabul')).toBeTruthy();
+    expect(t.getByText('Deneme Kişi')).toBeTruthy();
+    expect(screen.getByText(/GKK'sı yok; kaynağında muayene kararları aşağıda/)).toBeTruthy();
+  });
+});

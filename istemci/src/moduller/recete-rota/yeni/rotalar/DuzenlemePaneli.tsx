@@ -8,9 +8,10 @@ import {
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalDegistir, dalEtiketi, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
-  beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
+  beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontrolAdi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme, type EksikAlani,
 } from './kurallar.ts';
+import { MuayeneYeri } from './MuayeneYeri.tsx';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
 import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
@@ -34,6 +35,7 @@ const sahipEtiketi = (sahip: { code: string; type: string }, ek = ''): string | 
 
 // Eksiğin düzeltildiği bölüm ve alan.
 const ALAN_YERI: Readonly<Record<EksikAlani, readonly [KatAnahtari, string | null]>> = {
+  muayeneYeri: ['op', '[data-parca="muayene-yeri"] button'], muayeneYapan: ['op', 'select[aria-label="Muayeneyi kim yapar"]'],
   giren: ['mz', 'input[aria-label="Giren malzeme"]'], dal: ['ak', 'select[aria-label="Bu adımın dalı"]'], ayar: ['op', 'input[aria-label="Ayar / parti"]'],
   sure: ['op', 'input[aria-label^="İşlem / "]'], istasyon: ['op', 'select[aria-label="İstasyon"]'], firma: ['op', 'select[aria-label="Fason firma"]'],
   termin: ['op', 'input[aria-label="Termin (gün)"]'], talimat: ['bg', null],
@@ -200,7 +202,8 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
           {donus === 'gkk'
             ? 'Dönüş karantinaya girer; Kalite Merkezi GKK kararı verir, sonraki adıma yalnız kabul edilen geçer. Ayrı GKK operasyonu eklemeyin. '
             : 'Dönüş yalnız adet ve hasar kontrolüyle serbest girer. '}
-          Firmada muayene gerekiyorsa muayene operasyonunu Fason seçip türünü &quot;Dış muayene&quot; yapın.
+          Parça muayene için bir firmaya gönderilecekse muayene operasyonunu Fason seçip türünü &quot;Dış muayene&quot; yapın. Muayene eden kişi
+          bu firmaya gidecekse fasonun ardına &quot;Kaynağında muayene&quot; operasyonu ekleyip &quot;Firmada&quot; seçin.
         </p>
       )}
       {disKontrol && (
@@ -263,13 +266,14 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const fason = fasonMu(a);
   // 4298: dış kontrol adımı da atölye dışındadır: istasyon, makine, süre ve paralel bölme alanları çıkmaz.
   const disarida = fason || disKontrolMu(a);
+  const muayene = dz.muayeneTipi(a.opId);
   const birim = sahip.unit ?? '';
   const k = adetBirimiMi(birim) ? cevrimdeParca(a) : 1;
   const yaz = (f: (x: Adim) => Adim, metin: string) => { dz.degistir(s.urunId, (l) => adimGuncelle(l, a.id, f), metin); };
-  const eksikTum = rotaEksikleri(liste, dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id);
+  const eksikTum = rotaEksikleri(liste, dz.malzemeVar, dz.opAdi, dz.muayeneTipi).find((x) => x.adimId === a.id);
   const ayarYaziliyor = ayarYazilan === a.id && a.ayarli === true && a.ayarDk == null;
   const eksik = ayarYaziliyor && eksikTum
-    ? rotaEksikleri(liste.map((x) => (x.id === a.id ? { ...x, ayarli: false } : x)), dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id)
+    ? rotaEksikleri(liste.map((x) => (x.id === a.id ? { ...x, ayarli: false } : x)), dz.malzemeVar, dz.opAdi, dz.muayeneTipi).find((x) => x.adimId === a.id)
     : eksikTum;
   const istasyonlar = [...h.istasyon.values()].filter((x) => x.aktif || x.id === a.stationId);
   const makineler = h.makineler(a.stationId).filter((x) => x.status === 'aktif' || x.id === a.machineId);
@@ -335,7 +339,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   ];
   const fasonFirma = fason && a.fasonId ? (dz.durum.fasonFirms ?? []).find((f) => f.id === a.fasonId) : undefined;
   const yer = fason ? `Fason${fasonFirma ? ` · ${fasonFirma.code ?? fasonFirma.name}` : ' · firma seçilmedi'}${a.terminGun ? ` · termin ${String(a.terminGun)} gün` : ''}`
-    : disarida ? `Dış kontrol${a.terminGun ? ` · bekleme ${String(a.terminGun)} gün` : ''}`
+    : disarida ? `${disKontrolAdi(a)}${a.terminGun ? ` · bekleme ${String(a.terminGun)} gün` : ''}`
       : `İç üretim · ${ist ? ist.code : 'istasyon seçilmedi'}`;
   const ozetOp = [op?.name ?? 'Operasyon seçilmedi', yer, ...(disarida ? [] : sureParcalari)].join(' · ');
   const ozetMz = [`${String(a.ins.length)} giren`, ...(son ? [] : [`çıktı ${ciktiKarti?.code ?? 'statülü'}`]),
@@ -432,7 +436,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
             Yer anahtarı ızgaranın ilk hücresidir, iç/fason değişince yerinde kalır (odak kaybolmaz); fasonda tam satırdır.
             Değişim, çevrimde parça, bekleme ve giriş/çıkış yeri "Daha fazla" altındadır; değeri olan varsa açık gelir. */}
         <div className="tc-rr1-ayr" data-parca="ayrinti">
-          <div className={`tc-rr1-yerkip${disarida ? ' tc-rr1-yerkip-genis' : ''}`}><UretimYeri r={r} s={s} a={a} duzen={duzen} /></div>
+          <div className={`tc-rr1-yerkip${disarida || muayene ? ' tc-rr1-yerkip-genis' : ''}`}>{muayene ? <MuayeneYeri r={r} s={s} a={a} duzen={duzen} /> : <UretimYeri r={r} s={s} a={a} duzen={duzen} />}</div>
           {!disarida && (
             <>
               {dz.insanli(a.stationId) ? (

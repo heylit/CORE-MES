@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { MUAYENE_YAPAN_ADLARI } from '#paylasilan/kaynakta-muayene.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 import {
   alinamayanKaynaklar, Dugme, DurumKutusu, EksikKaynaklar, gelmeyenKaynaklar, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type EkranKaynagi, type RozetTonu, type Sutun,
@@ -16,6 +17,8 @@ import type { FormKaydi } from '../tipler.ts';
 import { FasonKarari } from '../giris/FasonKarari.tsx';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
 import { KaynaktaMuayene } from '../giris/KaynaktaMuayene.tsx';
+import { MuayenePenceresi } from '../giris/muayene/MuayenePenceresi.tsx';
+import { MuayeneDurumRozeti, bugun as bugunGunu, isAdi, randevuMetni, siradakiIs, yerMetni } from '../giris/muayene/satirlar.tsx';
 import { miktarMetni } from '../giris/ortak.ts';
 import { AYIRMALAR_ANAHTARI, ayirmaBasligi, AyirmaKarariPaneli, useAyirmalar } from './AyirmaKarari.tsx';
 import { kalanMetni, NEDEN_METNI } from './ayirma-metni.ts';
@@ -212,6 +215,14 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kisi: null, tarih: trd(m.ilkGidis), gun: gunFarki(m.ilkGidis), gunEtiketi: `${String(gunFarki(m.ilkGidis))} gün bekliyor`,
       islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`kaynakta:${String(m.muayeneIsEmriId)}`); }}>Muayene</Dugme></span>,
       panel: (a) => <KaynaktaMuayene satir={m} {...a} />,
+    })),
+    ...kalemler.muayeneler.map((m): BugunSatiri => ({
+      anahtar: `muayene:${String(m.isEmriId)}`, oncelik: 1, kategori: 'gkk', altTur: 'Kaynağında muayene', baslik: `${m.emirNo} · Op ${String(m.opNo)}`, uyari: <MuayeneDurumRozeti m={m} />,
+      ayrinti: [yerMetni(m), MUAYENE_YAPAN_ADLARI[m.yapan], m.randevu?.an && `Randevu ${randevuMetni(m.randevu.an)}`].filter(Boolean).join(' · '),
+      kayit: m.emirNo, parca: `${m.parcaNo} ${m.parcaAd}`.trim(), lot: null, miktar: `${String(m.bekleyen)} adet`,
+      kisi: m.randevu?.gelecek ?? null, tarih: m.haberTarihi === null ? null : trd(m.haberTarihi), gun: null, gunEtiketi: null,
+      islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`muayene:${String(m.isEmriId)}`); }}>{isAdi(m, bugunGunu())}</Dugme></span>,
+      panel: (a) => <MuayenePenceresi isEmriId={m.isEmriId} ilk={siradakiIs(m, bugunGunu())} {...a} />,
     })),
     ...kalemler.aletler.map((e): BugunSatiri => ({
       anahtar: `alet:${String(e.kayitId)}`, oncelik: 1, kategori: 'kalibrasyon', altTur: 'Uygunsuz alet', baslik: aletMetni(e),

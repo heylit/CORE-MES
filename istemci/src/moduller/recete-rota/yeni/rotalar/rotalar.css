@@ -260,6 +260,9 @@
 .tc-rr1-alan-ic { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-rr1-alan-ic small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-rr1-depsel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-1); }
+/* 5526: kaynağında muayenede istenen belgeler. */
+.tc-rr1-mua-belgeler { border: 0; padding: 0; margin: 0; display: grid; gap: var(--b-1); }
+.tc-rr1-mua-belgeler legend { padding: 0; font-size: var(--yazi-s); color: var(--muted); }
 .tc-rr1-depsel-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tc-rr1-depb {
   display: flex; flex-direction: column; justify-content: center; gap: var(--kayma); text-align: left; font: inherit; font-size: var(--yazi-s);

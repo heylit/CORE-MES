@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { IstasyonlarCevabi, OperasyonGrubu, OperasyonTipiGovdesi, SurumluOperasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { KONTROL_TIPI_KODU } from '#paylasilan/fason-kontrol.ts';
 import { CokSatir, Girdi, IsaretKutusu, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -22,6 +23,7 @@ export function OperasyonTipiFormu({ kayit, kullanim, kapat }: { kayit: SurumluO
   const [birimDk, birimDkYaz] = useState(kayit?.varsayilanBirimDk ?? '');
   const [istasyonId, istasyonIdYaz] = useState(kayit?.varsayilanIstasyonId == null ? '' : String(kayit.varsayilanIstasyonId));
   const [belgeler, belgelerYaz] = useState((kayit?.zorunluBelgeler ?? []).join('\n'));
+  const [muayene, muayeneYaz] = useState(kayit?.kaynaktaMuayene ?? false);
   const { kaydet, hata, mesgul } = useKayitIslemleri('/operasyon-tipleri', kapat);
   const istasyonlar = useQuery({
     queryKey: anahtarlar.istasyonlar,
@@ -32,6 +34,8 @@ export function OperasyonTipiFormu({ kayit, kullanim, kapat }: { kayit: SurumluO
     .map((i) => ({ deger: String(i.id), baslik: `${i.kod} - ${i.ad}${i.aktif ? '' : ' (pasif)'}` }));
   // 3708: zorunlu belgeler yalnız kalite tipinde (kaynağında muayene) anlamlıdır; başka grupta alan yalnız değer varsa görünür, gönderilmeyen değer sunucuda değişmez.
   const belgeAlani = grup === 'KAL' || (kayit?.zorunluBelgeler ?? []).length > 0;
+  // 5526: işaret yalnız kalite grubunda konur; giriş kontrolünün (GKK) kendi düzeni vardır.
+  const muayeneAlani = (grup === 'KAL' && kod.trim().toLocaleUpperCase('tr-TR') !== KONTROL_TIPI_KODU.gkk) || kayit?.kaynaktaMuayene === true;
   // Satır başına bir ad; sunucunun sınırı (10 ad, ad başına 60 harf) yazarken alanın altında gösterilir ve kayıt gönderilmez.
   const belgeAdlari = [...new Set(belgeler.split('\n').map((b) => b.trim()).filter((b) => b !== ''))];
   const belgeHatasi = !belgeAlani ? undefined
@@ -45,6 +49,7 @@ export function OperasyonTipiFormu({ kayit, kullanim, kapat }: { kayit: SurumluO
     varsayilanBirimDk: birimDk.trim() === '' ? null : birimDk.trim().replace(',', '.'),
     varsayilanIstasyonId: istasyonId === '' ? null : Number(istasyonId),
     ...(belgeAlani ? { zorunluBelgeler: belgeAdlari } : {}),
+    ...(muayeneAlani ? { kaynaktaMuayene: muayene } : {}),
   };
   // Kod yalnız değiştirilince gönderilir: gönderilmeyen kod sunucuda aynı kalır, kullanılmış tipte kilide takılmaz.
   const kodDegisti = kayit !== null && kod.trim().toLocaleUpperCase('tr-TR') !== kayit.kod;
@@ -87,6 +92,16 @@ export function OperasyonTipiFormu({ kayit, kullanim, kapat }: { kayit: SurumluO
         onChange={(o) => istasyonIdYaz(o.target.value)}
       />
       <IsaretKutusu etiket="Aktif" checked={aktif} onChange={(o) => aktifYaz(o.target.checked)} />
+      {muayeneAlani && (
+        <div className="tc-form-tam">
+          <IsaretKutusu etiket="Kaynağında muayene" checked={muayene} onChange={(o) => muayeneYaz(o.target.checked)} />
+          <p className="tc-ist-ipucu">
+            Rotadaki adımında nerede (bizde ya da firmada) ve kimin (müşteri, kontrol kuruluşu, bizim kalite) muayene edeceği seçilir; karar Kalite Merkezi&apos;nde verilir.
+            {muayene && kayit?.kaynaktaMuayene !== true && kullanim !== null && kullanim > 0
+              && ` Bu tipi kullanan ${String(kullanim)} rota adımı var; Nerede ve Kim yapar seçilmeden yeni düzen çalışmaz.`}
+          </p>
+        </div>
+      )}
       {belgeAlani && (
         <div className="tc-form-tam">
           <CokSatir

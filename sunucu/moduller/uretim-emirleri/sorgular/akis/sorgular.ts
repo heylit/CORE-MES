@@ -53,10 +53,11 @@ export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBasl
   );
 }
 
+// 5526: bizdeki muayenenin süresi bilinmez; ilk kararından son kararına kadar geçen gün işleme çubuğu olarak çizilmez.
 export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriSatiri[]> {
   return db.sorgu<AkisIsEmriSatiri>(
     `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.termin_gun AS "terminGun",
-            i.durum, ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
+            i.durum, ${NULLU_ISO("CASE WHEN i.muayene_yeri = 'bizde' THEN NULL ELSE i.baslama END")} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSuresiDk", i.bagimlilik, i.devir_adedi AS "devirAdedi"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
     [emirId],
@@ -466,6 +467,8 @@ export interface AdimDurumSatiri {
   partili: boolean;  onculler: AdimOnculu[] | null; adetCarpani: number | null;
   // 4366 a: adımdan sonraki bekleme (ardıl başlatılabilir listesinde bekleme bitişi için).
   bitis: string | null; beklemeDk: string | null;
+  // 5526: bizdeki kaynağında muayene; kararı bekler, iki karar arasında açık iş sayılmaz.
+  bizdeMuayene: boolean;
 }
 
 // Emirlerin bütün adımları, sayaçları ve son olaylarıyla tek sorguda (liste okuması sorgu sayısını adım sayısıyla büyütmez).
@@ -478,7 +481,7 @@ export function adimDurumlariGetir(db: Db, emirIdleri: readonly number[]): Promi
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde",
             (SELECT o.olay FROM uretim_olayi o WHERE o.is_emri_id = i.id AND o.olay <> 'ayar' ORDER BY o.id DESC LIMIT 1) AS "sonOlay",
             (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS partili, ${DAL_VE_ONCUL},
-            ${NULLU_ISO('i.bitis')} AS bitis, i.bekleme_dk::text AS "beklemeDk"
+            ${NULLU_ISO('i.bitis')} AS bitis, i.bekleme_dk::text AS "beklemeDk", COALESCE(i.muayene_yeri = 'bizde', false) AS "bizdeMuayene"
        FROM uretim_emirleri_is_emri i
        JOIN uretim_emri e ON e.id = i.uretim_emri_id
        LEFT JOIN LATERAL (

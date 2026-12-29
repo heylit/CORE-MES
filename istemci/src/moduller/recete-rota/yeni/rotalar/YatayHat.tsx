@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import {
-  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonBos, kolaEkle,
+  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolAdi, disKontrolMu, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonBos, kolaEkle,
   seritteYerlestir, sirali, sonrakiBagimlilik, statuNo, terminBos, turKisa, yeniAdim, type Adim, type Dugum, type EksikAlani, type Malzeme,
 } from './kurallar.ts';
 import { SURUKLE_TURU, surukleAdim, surukleCoz } from './surukle.ts';
@@ -78,7 +78,7 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
   const fason = fasonMu(a);
   const miktar = d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar;
   const dk = sureGirdisi(r, d)(a).dk;
-  const yer = fason ? (a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'Fason firma seçilmedi') : disKontrolMu(a) ? 'Dış kontrol' : ist ? ist.name : 'İstasyon seçilmedi';
+  const yer = fason ? (a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'Fason firma seçilmedi') : disKontrolMu(a) ? disKontrolAdi(a) : ist ? ist.name : 'İstasyon seçilmedi';
   const yerIpucu = ist && !disarida(a) ? `${ist.code} ${ist.name}` : yer;
   // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
   const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;

@@ -1,4 +1,5 @@
 import { sartnameDegerleriMetni } from '#paylasilan/sartname-degeri.ts';
+import { FIRMADA_MUAYENE_ADI, FIRMADA_MUAYENE_YERI, MUAYENE_TANIMI_YOK, muayeneTanimiMetni, type MuayeneTanimi, type MuayeneYeri } from '#paylasilan/kaynakta-muayene.ts';
 import { FASON_TURU_ADLARI, KONTROL_IKI_KEZ, KONTROL_TIPI_KODU, donusKontroluOku, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { dalDenetle, dalliMi, oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { DurumMalzemesi, DurumRotaAdimi, DurumRotaRevizyonu } from '#paylasilan/sozlesme/recete-rota.ts';
@@ -100,6 +101,12 @@ export const fasonMu = (a: Pick<Adim, 'fasonId' | 'fason' | 'stationId' | 'machi
 // 4298: dış kontrol adımı (GKK ya da kaynağında muayene tipinde): kaynağı ve süresi yoktur, terminGun beklemesidir.
 export const disKontrolMu = (a: Pick<Adim, 'kontrolDisi'>): boolean => a.kontrolDisi === true;
 export const kontrolOperasyonuMu = (op: Pick<Operasyon, 'group' | 'code'> | undefined): boolean => !!op && kontrolTipiMi({ grup: op.group ?? null, kod: op.code });
+// 5526: kaynağında muayene işaretli operasyon: adımında nerede, kimin muayene edeceği ve istenen belgeler seçilir.
+export const muayeneOperasyonuMu = (op: Pick<Operasyon, 'kaynaktaMuayene'> | undefined): boolean => op?.kaynaktaMuayene === true;
+export const muayeneTanimi = (a: Pick<Adim, 'muayene'>, op: Pick<Operasyon, 'belgeler'> | undefined): MuayeneTanimi =>
+  a.muayene ?? { ...MUAYENE_TANIMI_YOK, belgeler: [...(op?.belgeler ?? [])] };
+// Atölye dışındaki kontrol adımının adı; tanımı seçilmemiş eski adım "Dış kontrol"dür.
+export const disKontrolAdi = (a: Pick<Adim, 'muayene'>): string => (a.muayene?.yer === 'firmada' ? FIRMADA_MUAYENE_ADI : 'Dış kontrol');
 // 4477: fasonun dönüşü GKK ise (boş = GKK) ve sıradaki adım GKK operasyonuysa kontrol iki kez yapılır; uyarı metni, yoksa null.
 export function ikiKezKontrolUyarisi(adimlar: readonly Adim[], a: Adim, op: (id: string) => Pick<Operasyon, 'group' | 'code'> | undefined): string | null {
   if (!fasonMu(a) || donusKontroluOku(a.donusKontrolu) !== 'gkk') return null;
@@ -342,21 +349,32 @@ export const girenTekrarIletisi = (kod: string): string => `${kod} bu adımda za
 
 export interface RotaEksigi { adimId: string; metin: string }
 // Eksiğin düzeltildiği alan: seçilince imleç oraya gider.
-export type EksikAlani = 'giren' | 'dal' | 'ayar' | 'sure' | 'istasyon' | 'firma' | 'termin' | 'talimat';
+export type EksikAlani = 'muayeneYeri' | 'muayeneYapan' | 'giren' | 'dal' | 'ayar' | 'sure' | 'istasyon' | 'firma' | 'termin' | 'talimat';
 export interface AdimEksigi extends RotaEksigi { alan: EksikAlani }
 export const adimBasligi = (s: Adim, opAdi: (opId: string) => string | null): string => { const ad = opAdi(s.opId); return `OP ${String(statuNo(s))}${ad ? ` ${ad}` : ''}`; };
 // Terminal adımda neyi tüketip neyi üreteceğini rotadan okur: ilk adımda ve bağımsız adımda en az bir giren zorunludur. Eksik rota onaya
 // gidemez, onaylanamaz, yürürlüğe alınamaz; taslak kaydı sürer.
-export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null): RotaEksigi[] {
+export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null,
+  muayeneTipi: (opId: string) => boolean = () => false): RotaEksigi[] {
   const ss = sirali(adimlar);
-  const zorunlu = zorunluEksikler(ss, malzemeVar);
+  const zorunlu = zorunluEksikler(ss, malzemeVar, muayeneTipi);
   return ss.flatMap((s, i) => {
     const m = zorunlu[i] ?? [];
     return m.length ? [{ adimId: s.id, metin: `${adimBasligi(s, opAdi)}: ${m.map((x) => x.metin).join(', ')}` }] : [];
   });
 }
 // Adım sırasıyla (`sirali` liste) onayı durduran eksikler.
-function zorunluEksikler(ss: readonly Adim[], malzemeVar: (id: string) => boolean): { alan: EksikAlani; metin: string }[][] {
+// 5526: sunucunun onay denetiminin aynısı (rota/kurallar.ts adimHatalari, disKontrolOnculIhlali).
+function muayeneEksikleri(s: Adim, once: readonly Adim[]): { alan: EksikAlani; metin: string }[] {
+  const yer = s.muayene?.yer ?? null;
+  return [
+    ...(yer === null ? [{ alan: 'muayeneYeri' as const, metin: 'nerede muayene edileceği seçilmeli' }] : []),
+    ...(yer === 'firmada' && !(once.length === 1 && fasonMu(once[0]!)) ? [{ alan: 'muayeneYeri' as const, metin: kucuk(FIRMADA_MUAYENE_YERI).replace(/\.$/, '') }] : []),
+    ...((s.muayene?.yapan ?? null) === null ? [{ alan: 'muayeneYapan' as const, metin: 'muayeneyi kimin yapacağı seçilmeli' }] : []),
+    ...(yer === 'bizde' && istasyonBos(s) ? [{ alan: 'istasyon' as const, metin: 'bizdeki muayenenin istasyonu seçilmeli' }] : []),
+  ];
+}
+function zorunluEksikler(ss: readonly Adim[], malzemeVar: (id: string) => boolean, muayeneTipi: (opId: string) => boolean): { alan: EksikAlani; metin: string }[][] {
   const onculler = adimOnculleri(ss);
   const dal = dalDenetle(ss.map((a) => ({ dal: adimDali(a), birlesen: adimBirlesen(a) })));
   const dalAdimi = dal ? ss[Number(/^adimlar\.(\d+)/.exec(dal.alan)?.[1] ?? ss.length - 1)] : undefined;
@@ -370,6 +388,7 @@ function zorunluEksikler(ss: readonly Adim[], malzemeVar: (id: string) => boolea
     else if (!o && s.dep === 'bagimsiz' && s.ins.length === 0) giren('önceki adımı beklemediği için giren seçilmeli');
     if (dal && dalAdimi === s) m.push({ alan: 'dal', metin: dal.ileti.replace(/\.$/, '') });
     if (!fasonMu(s) && !disKontrolMu(s) && s.ayarli === true && s.ayarDk == null) m.push({ alan: 'ayar', metin: 'ayar işaretli; ayar süresi girilmeli' });
+    if (muayeneTipi(s.opId)) m.push(...muayeneEksikleri(s, o ?? (i > 0 && s.dep !== 'bagimsiz' ? ss.slice(i - 1, i) : [])));
     return m;
   });
 }
@@ -382,15 +401,15 @@ export const islemSuresiEksik = (adimlar: readonly Adim[]): Adim | null => siral
 // alandır, seçilince o alana gidilir. Firma, termin ve talimat kaydı, onayı ve emir açılışını durdurmaz (2874). Talimat bilgisi yalnız
 // okununca verilir (`talimatYok`); talimat satırları sondadır, öndeki eksikleri gizlemez.
 export function rotaSorunlari(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null,
-  talimatYok: (a: Adim) => boolean = () => false): AdimEksigi[] {
+  talimatYok: (a: Adim) => boolean = () => false, muayeneTipi: (opId: string) => boolean = () => false): AdimEksigi[] {
   const ss = sirali(adimlar);
-  const zorunlu = zorunluEksikler(ss, malzemeVar);
+  const zorunlu = zorunluEksikler(ss, malzemeVar, muayeneTipi);
   const satir = (a: Adim, alan: EksikAlani, metin: string): AdimEksigi => ({ adimId: a.id, alan, metin: `${adimBasligi(a, opAdi)}: ${metin}` });
   return [
     ...ss.flatMap((a, i) => [
       ...(zorunlu[i] ?? []).map((x) => satir(a, x.alan, x.metin)),
       ...(islemSuresiBos(a) ? [satir(a, 'sure', 'işlem süresi yok')] : []),
-      ...(istasyonBos(a) ? [satir(a, 'istasyon', 'istasyon yok')] : []),
+      ...(istasyonBos(a) && !(zorunlu[i] ?? []).some((x) => x.alan === 'istasyon') ? [satir(a, 'istasyon', 'istasyon yok')] : []),
       ...(fasonMu(a) && !a.fasonId ? [satir(a, 'firma', 'fason firma seçilmedi')] : []),
       ...(terminBos(a) ? [satir(a, 'termin', 'fason termini girilmedi')] : []),
     ]),
@@ -520,6 +539,7 @@ export function yeniAdim(op: Operasyon | undefined, id: string): Adim {
     id, seq: 0, opNo: null, opId: op?.id ?? '', name: op?.name ?? '', stationId: op?.stationId ?? null, machineId: null, kisiId: null, fasonId: null,
     terminGun: null, setup: op ? op.setup : 15, proc: op ? proc : 2, chg: null, cycle: op ? cevrimToplami(proc, null) : 2,
     dep: 'bagimli', depQty: 1, rejectPct: 0, split: 'tek', minLot: null, resetup: true, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null, alts: [], altTimes: {}, digerAdaylar: [], ins: [], outs: [],
+    ...(muayeneOperasyonuMu(op) ? { muayene: muayeneTanimi({}, op) } : {}),
   };
 }
 // Adım `sonraId`den sonra (null: başa) eklenir; sıra yeniden 10, 20...
@@ -629,22 +649,34 @@ export function operasyonYaz(a: Adim, op: Operasyon | undefined): Adim {
   if (!op) return { ...a, opId: '' };
   const proc = sureSayisi(op.cycle);
   // 4298: dış kontrolde operasyon yine kontrol tipiyse adım dış kalır; başka tipe geçince iç üretime döner.
-  if (disKontrolMu(a)) return kontrolOperasyonuMu(op) ? { ...a, opId: op.id, name: op.name } : operasyonYaz(disKontroleCevir(a, op, false), op);
-  const b: Adim = { ...a, opId: op.id, name: op.name, setup: op.setup, ...toplamdanBolum(op.setup), proc, chg: null, cycle: cevrimToplami(proc, null) };
+  // 5526: muayene tanımı yalnız işaretli operasyonda kalır; istenen belgeler yeni tipten gelir. Firmadaki muayene işaretsiz tipe geçince içeri döner.
+  const m = muayeneOperasyonuMu(op) ? { muayene: { ...muayeneTanimi(a, op), belgeler: [...(op.belgeler ?? [])] } } : a.muayene == null ? {} : { muayene: null };
+  if (disKontrolMu(a)) {
+    return muayeneOperasyonuMu(op) || (kontrolOperasyonuMu(op) && a.muayene?.yer !== 'firmada') ? { ...a, opId: op.id, name: op.name, ...m } : operasyonYaz(disKontroleCevir(a, op, false), op);
+  }
+  const b: Adim = { ...a, ...m, opId: op.id, name: op.name, setup: op.setup, ...toplamdanBolum(op.setup), proc, chg: null, cycle: cevrimToplami(proc, null) };
   return fasonMu(a) ? b : istasyonYaz(b, op.stationId);
 }
 // 4298: dış kontrol (GKK ya da kaynağında muayene) atölyede yapılmaz: istasyon, makine, aday ve süre yoktur; bekleme gün olarak girilir.
 // Kapatılınca adım iç üretime, operasyonun istasyonuna ve katalog süresine döner.
+const yersiz = (a: Adim): Pick<Adim, 'muayene'> => (a.muayene?.yer == null ? {} : { muayene: { ...a.muayene, yer: null } });
 export function disKontroleCevir(a: Adim, op: Operasyon | undefined, acik: boolean): Adim {
   if (acik) {
     return {
       ...a, machineId: null, stationId: null, kisiId: null, fasonId: null, fason: false, kontrolDisi: true, alts: [], altTimes: {}, digerAdaylar: [], split: 'tek', minLot: null,
       setup: null, proc: null, chg: null, cycle: null, hazirlik: null, ayarli: false, ayarDk: null, girisYeriId: null, cikisYeriId: null,
       ...(a.cevrimdeParca === undefined ? {} : { cevrimdeParca: 1 }),
+      ...(muayeneOperasyonuMu(op) ? { muayene: { ...muayeneTanimi(a, op), yer: 'firmada' as const } } : {}),
     };
   }
-  const b: Adim = { ...a, kontrolDisi: false, terminGun: null };
+  const b: Adim = { ...a, kontrolDisi: false, terminGun: null, ...yersiz(a) };
   return op ? katalogaDon(b, op) : b;
+}
+// 5526: muayenenin yeri. Firmada olan istasyonsuzdur ve gün beklemesidir; bizde olan istasyonda yapılır.
+export function muayeneYeriYaz(a: Adim, op: Operasyon | undefined, yer: MuayeneYeri): Adim {
+  if (yer === 'firmada') return { ...disKontroleCevir(fasonMu(a) ? fasonaCevir(a, null, op) : a, op, true), terminGun: disKontrolMu(a) ? a.terminGun : null };
+  const b = disKontrolMu(a) ? disKontroleCevir(a, op, false) : fasonMu(a) ? fasonaCevir(a, null, op) : a;
+  return { ...b, muayene: { ...muayeneTanimi(b, op), yer } };
 }
 export const katalogaDon = (a: Adim, op: Operasyon): Adim => {
   const proc = sureSayisi(op.cycle);
@@ -662,7 +694,7 @@ export function fasonaCevir(a: Adim, firmaId: string | null, op: Operasyon | und
     return {
       ...a, machineId: null, stationId: null, kisiId: null, alts: [], altTimes: {}, digerAdaylar: [], split: 'tek', minLot: null, fasonId: firmaId, fason: true,
       fasonTuru: a.fasonTuru ?? fasonTuruVarsayilani(op ? { grup: op.group ?? null } : undefined),
-      ...(a.kontrolDisi === undefined ? {} : { kontrolDisi: false }),
+      ...(a.kontrolDisi === undefined ? {} : { kontrolDisi: false }), ...yersiz(a),
       // Fasonda tezgâh çevrimi yoktur; sunucuya 1 gider. Değer burada görünür biçimde 1'e döner, geri alınabilir.
       ...(a.cevrimdeParca === undefined ? {} : { cevrimdeParca: 1 }),
     };
@@ -795,6 +827,7 @@ export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari
     if (J(o.outs) !== J(s.outs)) ch.push('yan ürünler değişti');
     if (fasonMu(o) !== fasonMu(s)) ch.push(`üretim yeri ${fasonMu(o) ? 'dış üretim' : 'iç üretim'} → ${fasonMu(s) ? 'dış üretim' : 'iç üretim'}`);
     else if (fasonMu(s) && o.fasonId !== s.fasonId) ch.push(!s.fasonId ? 'fason firma kaldırıldı' : o.fasonId ? 'fason firma değişti' : 'fason firma seçildi');
+    if (muayeneTanimiMetni(o.muayene) !== muayeneTanimiMetni(s.muayene)) ch.push(`kaynağında muayene ${muayeneTanimiMetni(o.muayene) ?? 'seçilmedi'} → ${muayeneTanimiMetni(s.muayene) ?? 'seçilmedi'}`);
     if (adimDali(o) !== adimDali(s)) ch.push(`dal ${adimDali(o) ?? 'ana hat'} → ${adimDali(s) ?? 'ana hat'}`);
     if ((o.ciktiId ?? null) !== (s.ciktiId ?? null)) ch.push(`çıktı ${o.ciktiId ? ad.malzeme(o.ciktiId) : 'statülü'} → ${s.ciktiId ? ad.malzeme(s.ciktiId) : 'statülü'}`);
     if ((o.girisYeriId ?? null) !== (s.girisYeriId ?? null)) ch.push(s.girisYeriId ? 'giriş yeri seçildi' : 'giriş yeri varsayılan');
@@ -911,6 +944,11 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       birimSureDk: null,
       terminGun: fason ? s.terminGun : null,
       ...(s.kontrolDisi === undefined ? {} : { kontrolDisi: disKontrol }),
+      // 5526: tanım yalnız işaretli operasyonda gider; adımın bugünkü yerine uymayan seçim boş gider, yeniden seçilir.
+      ...(s.muayene === undefined ? {} : {
+        muayene: s.muayene === null || !muayeneOperasyonuMu(op) ? null
+          : { ...s.muayene, yer: (s.muayene.yer === 'firmada') === disKontrol && kaynak?.tur !== 'fason' ? s.muayene.yer : null },
+      }),
       // 4360: tür yalnız fasonda gider; seçilmemişse operasyon grubundan varsayılan yazılır ki kayıtlı adım ekranda gördüğüyle aynı olsun.
       fasonTuru: kaynak?.tur === 'fason' ? s.fasonTuru ?? fasonTuruVarsayilani({ grup: op.group ?? null }) : null,
       // 4477: taşımayan yerel taslakta gönderilmez (sunucu korur). Yalnız fasonda; "yalnız adet ve hasar"da bekleme yoktur.

@@ -40,7 +40,7 @@ import {
   benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, sonStokHareketi, urunuBekleyenIsler, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliKaydininOnerileri, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
+  acikEmirler, acikMuayeneListesi, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliKaydi, hataliKaydininOnerileri, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -1032,11 +1032,11 @@ async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): 
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) ---------------------------------------------------------------------------------
 // Kartı GKK isteyen satın alma ve "diğer" lotu ile her müşteri iadesi (4892) karantinaya karar bekliyor girer. Liste: GKK'sı verilmemiş lotlar ve hatalı miktarı kalite kararını
 // bekleyenler. Emre bağlı lotun GKK'sı terminalde verilecek (1251 a, D5); o gelene kadar bu listede durur.
-export async function girisBekleyenListesi(db: Db): Promise<KmGirisBekleyenCevabi> {
+export async function girisBekleyenListesi(db: Db, kisiId: number): Promise<KmGirisBekleyenCevabi> {
   const idler = [...new Set([...(await girisKontroluSatirlari(db, null)).map((s) => s.malKabulSatirId), ...(await sorgular.kararBekleyenGirisler(db))])];
   return {
     kayitlar: (await girisKayitlari(db, idler)).filter((k) => k.durum !== 'kapandi'),
-    fason: await fasonGkkBekleyenleri(db), kaynakta: await kaynaktaMuayeneBekleyenleri(db),
+    fason: await fasonGkkBekleyenleri(db), kaynakta: await kaynaktaMuayeneBekleyenleri(db), muayeneler: await acikMuayeneListesi(db, kisiId),
   };
 }
 

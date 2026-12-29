@@ -5,6 +5,7 @@ import {
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari, type HataliSayilmayan,
 } from './kural-gecisi-sabitleri.ts';
 import { DONUS_KONTROLLERI, FASON_TURLERI } from '../fason-kontrol.ts';
+import { muayeneTanimiSemasi } from './muayene-tanimi.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI } from '../islemler.ts';
 import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
@@ -1013,6 +1014,8 @@ export const isEmriSemasi = z.object({
   // 4477: rotadan kopyalanan dönüş kontrolü (boş = GKK) ve kontrol beklemesi (gün); 'karantina' emirde GKK kararının kabul toplamı. İsteğe bağlı.
   donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
   kontrolBeklemeGun: z.number().int().nullable().optional(),
+  // 5526: rotadan kopyalanan kaynağında muayene tanımı; yoksa adım eski düzendedir. İsteğe bağlı: sunucu her zaman yazar.
+  muayene: muayeneTanimiSemasi.nullable().optional(),
   gkkKabulAdet: z.number().int().nullable().optional(),
   // 4477: fasonun dönüşü karantinaya girer ve GKK kararıyla ilerler ('karantina' emir, dış kontrol ardılı yok). İsteğe bağlı: sunucu her zaman yazar.
   karantinaGkk: z.boolean().optional(),
