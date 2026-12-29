@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { kirliAdlar } from '../../../../ortak/rota/kaydedilmemis-is.ts';
 import { acikDallar } from './kurallar.ts';
 import { tabloAc, tabloHucresi, tabloSatiri } from './test-tablo.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
@@ -40,6 +41,7 @@ describe('5561: birleşeceği operasyon seçilmemiş dal', () => {
     const { k, bolge } = await kur();
     await dalAc(bolge);
     expect(await within(bolge).findByText(/Dal A birleşeceği operasyonu bekliyor/)).toBeTruthy();
+    expect(kirliAdlar()).toEqual(['Birleşeceği operasyon seçilmemiş dal']);
     await gecikme();
     expect(k.yazilan).toEqual([]);
     expect(within(bolge).queryByText(/kaydedilemedi/)).toBeNull();
@@ -48,6 +50,7 @@ describe('5561: birleşeceği operasyon seçilmemiş dal', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Kolları burada birleştir (Dal A)' }));
     await waitFor(() => { expect(k.yazilan.at(-1)?.adimlar.map((a) => [a.dal, a.birlesen.join('')])).toEqual([[null, ''], ['A', ''], [null, 'A']]); }, BEKLE);
     await waitFor(() => { expect(within(bolge).queryByText(/birleşeceği operasyonu bekliyor/)).toBeNull(); }, BEKLE);
+    expect(kirliAdlar()).toEqual([]);
   }, 30000);
 
   it('onaya gönderilince gitmez ve dalı söyler; "Değişikliği bırak" kayıtlı rotaya döner', async () => {
@@ -55,7 +58,7 @@ describe('5561: birleşeceği operasyon seçilmemiş dal', () => {
     await dalAc(bolge);
     await within(bolge).findByText(/Dal A birleşeceği operasyonu bekliyor/);
     fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder' }));
-    await waitFor(() => { expect(screen.getAllByText(/Dal A birleşeceği operasyonu bekliyor/).length).toBeGreaterThan(1); }, BEKLE);
+    await waitFor(() => { expect(screen.getByText(/Onaya gönderilmedi: Dal A birleşeceği operasyonu bekliyor/)).toBeTruthy(); }, BEKLE);
     expect(k.yazilan).toEqual([]);
     expect(within(bolge).queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
     fireEvent.click(within(bolge).getByRole('button', { name: 'Değişikliği bırak' }));
@@ -162,7 +165,7 @@ describe('5561: hazırlık ve işlem kartta ayrı yazar', () => {
   it('ikisi adıyla okunur; dokunulan süre kendi kutusunu açar', async () => {
     const { bolge } = await kur([adimOrnegi({ setup: 12, proc: 3.5 }), sonraki(20, { proc: null })]);
     const kart = await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });
-    fireEvent.click(within(kart).getByText('Hazırlık 12'));
+    fireEvent.click(within(kart).getByText('Hazırlık 12 dk'));
     await waitFor(() => { expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Hazırlık \/ /); }, BEKLE);
     fireEvent.click(within(kart).getByText('İşlem 3,5 dk'));
     await waitFor(() => { expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^İşlem \/ /); }, BEKLE);

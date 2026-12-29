@@ -110,7 +110,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     const yersiz = e === 'gonder' ? istasyonsuzMetni(adimlar, duzen.opAdi) : null;
     if (!(await duzen.revEylemi(e, urunId, rev?.id ?? null, n))) return;
     setPanel(null);
-    if (yersiz !== null) bildir('uyari', `${yersiz} ${ISTASYONSUZ_SONUCU}`);
+    if (yersiz !== null) bildir('uyari', `${yersiz} Emir açılır ama istasyonsuz operasyon plana yerleşmez, terminale gönderilemez.`);
   };
   const durumu = V ? V.status : taslak ? 'taslak' : null;
   const onaylayabilir = yetki.rotaOnayla;
@@ -217,7 +217,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
     }] : []),
     ...(dalBekleyen.length > 0 && !kayitHatasi ? [{
       anahtar: 'dal', ton: 'bilgi' as const,
-      metin: <>{acikDalMetni(dalBekleyen)}. O zamana kadar yalnız bu ekranda durur. Birleşeceği operasyonu açın, Akış ve dal sekmesinde dalı işaretleyin.<KayitHatasiEylemleri duzen={duzen} urunId={urunId} denenir={false} /></>,
+      metin: <>{acikDalMetni(dalBekleyen)}. Sayfadan çıkarsanız bu değişiklikler silinir. Birleşeceği operasyonu açın, Akış sekmesinde dalı işaretleyin.<KayitHatasiEylemleri duzen={duzen} urunId={urunId} denenir={false} /></>,
     }] : []),
     ...(kayitHatasi ? [{ anahtar: 'kayit', ton: 'hata' as const, metin: <>Son değişiklik kaydedilemedi: {kayitHatasi}<KayitHatasiEylemleri duzen={duzen} urunId={urunId} /></> }] : []),
     ...(V?.status === 'taslak' && V.geriGondermeNedeni

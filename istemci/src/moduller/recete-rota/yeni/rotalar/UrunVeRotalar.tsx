@@ -169,6 +169,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const emirde = tabloda && takim === 'emir' && yururlukteRevizyon !== null;
   const yazilmayanVar = agac.some((id) => duzen.yazilmayanNedeni(id) !== null);
   useAyrilmaUyarisi('Rota tablosunda yazılmayan hücreler', yazilmayanVar);
+  useAyrilmaUyarisi('Birleşeceği operasyon seçilmemiş dal', duzen.dalBekleyenVar);
   // Emir takımı yazılmaz: gidilecek hücre Giriş takımındadır.
   const istekYaz = (x: TabloIstegi) => { if (emirde) takimSec('giris', false); setTabloIstegi(x); };
   const tabloHucresineGit = (x: TabloIstegi) => { tercih('gorunum', 'rota-tablosu', setGorunum); istekYaz(x); };
