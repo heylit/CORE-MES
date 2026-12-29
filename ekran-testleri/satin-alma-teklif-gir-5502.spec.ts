@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 import { tedarikciIslemi } from './teklif-ekrani.ts';
-import { sunucuKur, TALEP_ID, talepler, teklifId } from './satin-alma-karsilastirma-5448.veri.ts';
+import { sunucuKur, TALEP_ID, talepler, teklifId, zorTalepler } from './satin-alma-karsilastirma-5448.veri.ts';
 
 // 5502: ortak özetli form, ilk ekranı "Teklif gir". Cevaplar sentetiktir (ORN-).
 const YOL = `/satin-alma/teklifler?talep=${TALEP_ID}`;
 const FIRMA = 'ORN Rulman Ltd.', CUBUK = 'ORN 1.2379 Ø40 çubuk';
-const pencere = (page: Page) => page.getByRole('dialog', { name: `Teklif gir ${FIRMA}` });
+const pencere = (page: Page) => page.getByRole('dialog', { name: /^Teklif gir/ });
 const fiyatlar = (page: Page) => pencere(page).getByRole('textbox', { name: /: birim fiyat$/ });
 const kaydet = (page: Page) => pencere(page).getByRole('button', { name: /^Kaydet/ });
 const alanlar = (page: Page) => pencere(page).locator('.tc-of-ana');
@@ -47,6 +47,19 @@ test.describe('5502 Teklif gir', () => {
     expect(await kesilenler(page)).toEqual([]);
     expect(await alanlar(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+
+  test('yirmi kalem ve uzun adlar: talep numarası, bütün satırlar ve Kaydet okunur', async ({ page, ac }) => {
+    const uzun = 'ORN Uluslararası Alaşım Pazarlama Ltd. Şti.';
+    await sunucuKur(page, zorTalepler().map((t) => (t.id === TALEP_ID ? { ...t, kalemler: (t.kalemler as unknown[]).slice(0, 20), teklifler: (t.teklifler as { id: string }[]).filter((q) => q.id !== teklifId(3)).map((q) => ({ ...q, fiyatlar: (q as unknown as { fiyatlar: { kalemId: string }[] }).fiyatlar.filter((f) => (t.kalemler as { id: string }[]).slice(0, 20).some((k) => k.id === f.kalemId)) })) } : t)));
+    await ac(YOL);
+    await tedarikciIslemi(page, uzun, 'Teklif gir');
+    await expect(fiyatlar(page)).toHaveCount(20);
+    await fiyatlar(page).last().fill('1.234.567,89');
+    await expect(fiyatlar(page).last()).toBeInViewport({ ratio: 1 });
+    await expect(kaydet(page)).toBeInViewport({ ratio: 1 });
+    expect(await kesilenler(page)).toEqual([]);
+    expect(await pencere(page).locator('.tc-pencere-altbaslik').evaluate((e) => [e.textContent, e.scrollWidth <= e.clientWidth])).toEqual([`${uzun} · ST-ORN-0303`, true]);
   });
 
   test('yalnız klavyeyle: fiyatlar, termin, vade ve Ctrl+Enter; giden kayıt yazılanla aynıdır', async ({ page, ac }) => {
