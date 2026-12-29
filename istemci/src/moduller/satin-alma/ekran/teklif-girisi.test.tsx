@@ -314,6 +314,8 @@ describe('5502: Teklif gir düzeni', () => {
     doldur(pencere(), 'ORN-K1: birim fiyat', '10');
     expect(satir('ORN-K1').querySelector('[data-yon]')!.textContent).toBe('+%25');
     expect([satir('ORN-K1').querySelector('[data-yon]')!.getAttribute('data-yon'), ozet('Son alışa göre')]).toEqual(['artis', 'Son alışa göre+%25']);
+    doldur(pencere(), 'ORN-K1: birim fiyat', '7,5');
+    expect(ozet('Son alışa göre')).toBe('Son alışa göre−%6,3');
     doldur(pencere(), 'ORN-K2: birim fiyat', '5');
     expect(ozet('Son alışa göre')).toBe('Son alışa göre–');
     doldur(pencere(), 'ORN-K1: birim fiyat', '800');

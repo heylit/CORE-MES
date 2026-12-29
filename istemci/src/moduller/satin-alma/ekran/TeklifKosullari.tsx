@@ -26,7 +26,7 @@ const TERMINLER = ['7', '15', '30', '45'].map((x) => ({ deger: x, ad: x }));
 const VADELER = [{ deger: '0', ad: 'Peşin' }, ...['30', '60', '90'].map((x) => ({ deger: x, ad: x }))];
 // Dar ekranda kutunun yanına sığan en uzun tutar yazısı ("999.999,99 €"); uzunu kendi satırına iner.
 const UZUN_TUTAR = 12;
-const yuzde = (n: number): string => `${n > 0 ? '+' : ''}%${n.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+const yuzde = (n: number): string => `${yonu(n) === 'ayni' ? '' : n > 0 ? '+' : '−'}%${Math.abs(n).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
 const yonu = (n: number): 'artis' | 'azalis' | 'ayni' => (Math.abs(n) < 0.05 ? 'ayni' : n > 0 ? 'artis' : 'azalis');
 
 /**
