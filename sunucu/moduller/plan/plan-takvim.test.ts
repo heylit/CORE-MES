@@ -150,7 +150,7 @@ describe('plan (gerçek PostgreSQL): personel, vardiya ve takvim', () => {
     try {
       const p = await taslaktaOner();
       assert.equal(p.yerlesimler.find((x) => x.isEmriId === i0), undefined, 'vardiyasız merkezin işi yerleşmez');
-      assert.equal(p.yerlesmemis.find((x) => x.isEmriId === i0)?.neden, 'Tezgâhın vardiyası tanımsız.');
+      assert.equal(p.yerlesmemis.find((x) => x.isEmriId === i0)?.neden, 'Vardiyasız merkez iş merkezinde açık vardiya yok.');
       assert.ok(p.uyarilar.some((u) => /vardiya takvimi yok; işleri yerleşmedi/.test(u)), JSON.stringify(p.uyarilar));
       const y = yer(p, i1!);
       assert.ok(Date.parse(y.baslangic) < tesisGunBasi(yarin), 'tatilden önceki gün başlar');

@@ -93,6 +93,8 @@ export const planEkMesai = z.object({
   asanHaftalar: z.array(z.object({ hafta: tarih, saat: z.number() })),
   asildi: z.boolean(),
 });
+// Hedef: nedenin bağlı olduğu istasyon, makine, kişi ya da iş merkezi (kimliği kendi tablosundandır); neden bir kaynağa bağlı değilse null.
+export const planlanamamaHedefi = z.object({ tur: z.enum(['istasyon', 'makine', 'kisi', 'is-merkezi']), id: KIMLIK, ad: z.string() });
 export const planCevabi = z.object({
   surum: z.number().int(),
   simdi: zaman,
@@ -104,7 +106,7 @@ export const planCevabi = z.object({
   kaynaklar: z.array(planKaynagi),
   yerlesimler: z.array(planYerlesimi),
   yerlesmemis: z.array(z.object({
-    ...isOzeti, kaynak: kaynakGirdisi.nullable(), neden: z.string(),
+    ...isOzeti, kaynak: kaynakGirdisi.nullable(), neden: z.string(), nedenKodu: z.enum(PLANLANAMAMA_NEDENLERI).optional(), hedef: planlanamamaHedefi.nullable().optional(),
     // Bölünmüş ama motorun yerleştiremediği iş (kart #1572): bölme planlamacı kaldırana dek durur.
     bolme: z.array(z.object({ no: z.number().int().positive(), adet: z.number().int().positive() })).optional(),
   })),
@@ -182,8 +184,6 @@ export const projePlaniCevabi = z.object({
 export { DUZELTME_YERLERI, KONTROL_DURUMLARI, NEDEN_DUZELTME_YERI, PLANLANAMAMA_NEDENLERI } from './planlanamama-sabitleri.ts';
 export type { DuzeltmeYeri, KontrolDurumu, PlanlanamamaNedeni } from './planlanamama-sabitleri.ts';
 export const duzeltmeYeri = z.enum(DUZELTME_YERLERI);
-// Hedef: nedenin bağlı olduğu istasyon, makine ya da kişi (kimliği kendi tablosundandır); neden bir kaynağa bağlı değilse null.
-export const planlanamamaHedefi = z.object({ tur: z.enum(['istasyon', 'makine', 'kisi']), id: KIMLIK, ad: z.string() });
 // Yerleşmeyen işin neden alanları: motor yerleşimi, kuyruk yazma ve planlanabilirlik (2779) cevapları aynı parçayı kullanır.
 export const planlanamama = { neden: z.string(), nedenKodu: z.enum(PLANLANAMAMA_NEDENLERI), hedef: planlanamamaHedefi.nullable() };
 // 2779: planlanabilirlik sayfası. Adımın kontrolleri sırayla döner; kök, ilk 'eksik' kontrolün kodudur (ileti de ondan yazılır).
@@ -205,6 +205,12 @@ export const planlanabilirlikCevabi = z.object({
     adimlar: z.array(planlanabilirlikAdimi),
   })),
 });
+// GET /plan/adim-nedenleri: kendi eksiği (süre, istasyon, kaynak, vardiya) yüzünden plana giremeyen açık adımlar. Motor çalışmaz; önceki
+// adım, malzeme ya da dolu tezgâh yüzünden bekleyen adım burada yoktur. kaynakTuru: adımı kişi mi makine mi yapar.
+export const adimNedenleriCevabi = z.object({
+  adimlar: z.array(z.object({ uretimEmriId: KIMLIK, emirNo: z.string(), opNo: z.number().int(), kaynakTuru: z.enum(['kisi', 'makine']), ...planlanamama })),
+});
+export type AdimNedenleriCevabi = z.infer<typeof adimNedenleriCevabi>;
 // GET /plan/planlanabilirlik/rotalar: yürürlükteki rotası olan ürünlerin bütün adımları, emre bağlı kontroller olmadan.
 export const rotaPlanlanabilirlikCevabi = z.object({
   urunler: z.array(z.object({ urunId: KIMLIK, urunKodu: z.string(), urunAdi: z.string(), acikEmir: z.number().int(), adimlar: z.array(planlanabilirlikAdimi) })),
@@ -426,6 +432,13 @@ export const motorFarki = z.array(z.object({
 // 3793: önizlemedeki saati öncülün sunucudaki sınırından önce olduğu için öncülün arkasına itilen paylar; onizleme Kokpit'in saati, yeni yazılan saat.
 // parca: bölünmüş işin payı; bölünmemiş iş (kişi tezgâhı) için null.
 export const itilenPay = z.object({ emirNo: z.string(), opNo: z.number().int(), parca: z.number().int().nullable(), onizleme: zaman, yeni: zaman });
+// 5525: canlıya yazılmayan işler, emir ve kök başına tek satır. Kök yerleşmesini kendi nedeni engelleyen adımdır; bekleyenOplar satırın emrinde
+// onu bekleyen adımlardır. kokEmirNo: kök başka emirdeyse o emir (kullanıcının göremediği iş merkezindeyse alan yok). Emirde karşılığı olmayan
+// Kokpit işinde (is-emri-yok) isEmriId, emirId ve kokTur null; emri de bilinmiyorsa emirNo ve kokOp da null.
+export const yazilmayanSatiri = z.object({
+  emirNo: z.string().nullable(), emirId: z.number().int().nullable(), kokOp: z.number().int().nullable(), isEmriId: KIMLIK.nullable(),
+  kokEmirNo: z.string().optional(), kokTur: z.string().nullable(), ...planlanamama, bekleyenOplar: z.array(z.number().int()),
+});
 export const kuyrukYazCevabi = z.object({
   taslak: KIMLIK, canli: z.boolean(),
   // Yazılan iş sayısı; atlanan: başlamış ya da bitmiş, kilitli ya da dondurulmuş iş (plan modülünün durumu geçerlidir).
@@ -539,6 +552,8 @@ export const canliyaAlOnizlemesiCevabi = z.object({
   }).optional(),
   // 3803 N2, N3: taslak yazımının uyarıları (gönderme sonucunda da çıkar); planlamacı canlıya almadan görür. Yoksa alan yok.
   uyarilar: z.array(z.string()).optional(),
+  // 5525: yazılmayan işler, kökleriyle; uyarilar'daki yazılmayan iş satırlarının yerine okunur. Hepsi yazılıyorsa alan yok.
+  yazilmayanlar: z.array(yazilmayanSatiri).optional(),
   // 4857: başlama saati geçmiş, başlamamış iş sayısı ve en eskisi; varken plan gönderilmez, önce güncellenir. Taslak önizlemesinde alan yok.
   planEskidi: z.object({ adet: z.number().int(), baslangic: zaman, dakika: z.number().int() }).nullable().optional(),
 });

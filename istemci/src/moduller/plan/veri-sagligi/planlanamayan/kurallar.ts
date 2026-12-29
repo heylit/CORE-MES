@@ -34,6 +34,8 @@ export const KONTROL_ADLARI: Readonly<Record<PlanlanamamaNedeni, string>> = {
   'yetki-disi': 'Kaynak yetkinizde',
   'emir-beklemede': 'Emir bekletilmemiş',
   'hedef-yok': 'Adımın hedef adedi',
+  'is-merkezi-kapali': 'İş merkezinin açık vardiyası',
+  'is-emri-yok': 'Adımın iş emri',
   bilinmiyor: 'Diğer',
 };
 
@@ -60,6 +62,8 @@ export const NEDEN_ADLARI: Readonly<Record<PlanlanamamaNedeni, string>> = {
   'yetki-disi': 'Yetki dışı kaynak',
   'emir-beklemede': 'Emir beklemede',
   'hedef-yok': 'İşlenecek parça yok',
+  'is-merkezi-kapali': 'İş merkezinde vardiya yok',
+  'is-emri-yok': 'İş emri yok',
   bilinmiyor: 'Neden ölçülemedi',
 };
 

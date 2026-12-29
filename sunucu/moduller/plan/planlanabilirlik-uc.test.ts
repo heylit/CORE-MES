@@ -81,10 +81,10 @@ describe('plan (gerçek PostgreSQL): planlanabilirlik uçları (2779)', () => {
     assert.ok(u, JSON.stringify(r.urunler.map((x) => x.urunId)));
     assert.equal(u.acikEmir, 0);
     const [a1, a2] = u.adimlar;
-    assert.deepEqual(kodlar(a1!.kontroller), ['sure-bos:tamam', 'makine-yok:tamam', 'takvim-yok:eksik', 'kisi-vardiyasiz:tamam']);
-    assert.equal(a1!.kok, 'takvim-yok');
-    assert.deepEqual(a1!.kontroller[2]!.hedef, { tur: 'makine', id: makine, ad: 'Deneme PBR makine' });
-    assert.equal(a1!.kontroller[2]!.metin, 'Deneme PBR makine tezgâhının vardiyası tanımsız.');
+    assert.deepEqual(kodlar(a1!.kontroller), ['sure-bos:tamam', 'makine-yok:tamam', 'is-merkezi-kapali:eksik', 'kisi-vardiyasiz:tamam']);
+    assert.equal(a1!.kok, 'is-merkezi-kapali');
+    assert.deepEqual(a1!.kontroller[2]!.hedef, { tur: 'is-merkezi', id: merkez.id, ad: 'Vardiyasiz merkez PB' });
+    assert.equal(a1!.kontroller[2]!.metin, 'Vardiyasiz merkez PB iş merkezinde açık vardiya yok.');
     assert.equal(a2!.kok, null, JSON.stringify(a2));
     assert.ok(a2!.kontroller.every((k) => k.durum === 'tamam'));
     assert.ok(u.adimlar.every((a) => a.bekledigiOp === null && a.kontroller.every((k) => !['rotada-yok', 'malzeme', 'ufuk', 'oncul', 'yetki-disi'].includes(k.kod))));

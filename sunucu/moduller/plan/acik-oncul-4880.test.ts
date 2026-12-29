@@ -226,13 +226,18 @@ describe('4880: açık öncül bitmiş sayılmaz (gerçek PostgreSQL)', () => {
     const [baslayan] = await isEmirleriAc([yeniAdim()], 10) as [number];
     const [oteki] = await isEmirleriAc([yeniAdim()], 10) as [number];
     const [, ardil] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: makineB } }), yeniAdim()], 10) as [number, number];
-    for (const [id, saatSonra] of [[baslayan, 30], [oteki, 45], [ardil, 80]] as const) {
+    const [suresiz] = await isEmirleriAc([yeniAdim()], 10) as [number];
+    for (const [id, saatSonra] of [[baslayan, 30], [oteki, 45], [suresiz, 60], [ardil, 80]] as const) {
       await sahip().sorgu(`INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, kilitli, dondurulmus, elle_sira, elle_istasyon_id, elle_kaynak, yazan_kisi_id)
         VALUES ($1, $2, NULL, now() + make_interval(hours => $4), now() + make_interval(hours => $4 + 1), false, false, NULL, NULL, false, $3)`, [id, makineA, yoneticiId, saatSonra]);
     }
     const { r, p } = await kuyrukYaz(makineA, [oteki, baslayan]);
     assert.ok(yeri(p, ardil), 'yazılmayan ardılın yeri taslakta durur');
     await baslat(baslayan);
+    await sahip().sorgu('ALTER TABLE rota_adimi DISABLE TRIGGER USER');
+    await sahip().sorgu(`WITH i AS (UPDATE uretim_emirleri_is_emri SET birim_sure_dk = NULL WHERE id = $1 RETURNING uretim_emri_id, op_no)
+      UPDATE rota_adimi a SET birim_sure_dk = NULL FROM i, uretim_emri e WHERE e.id = i.uretim_emri_id AND a.revizyon_id = e.kaynak_rota_revizyonu_id AND a.op_no = i.op_no`, [suresiz]);
+    await sahip().sorgu('ALTER TABLE rota_adimi ENABLE TRIGGER USER');
     const { senaryolar } = await tamam<SenaryolarCevabi>(c.planlama, 'POST', `/plan/senaryolar/${String(r.taslak)}/onaya-gonder`, { surum: p.taslak!.surum });
     await tamam(c.mudur, 'POST', `/plan/senaryolar/${String(r.taslak)}/canliya-al`,
       { surum: senaryolar.find((x) => x.id === r.taslak)!.surum, cakismalariKabul: true, baslayanlar: 'sabitle', dortSaatGerekcesi: 'Deneme gerekçesi' });
@@ -242,7 +247,11 @@ describe('4880: açık öncül bitmiş sayılmaz (gerçek PostgreSQL)', () => {
     assert.equal(nedeni(canli, ardil), 'Önceki adım (OP 10) yerleşmedi.');
     const defter = await sahip().sorgu<{ ozet: string }>('SELECT ozet FROM plan_senaryo_degisikligi WHERE senaryo_id = $1 ORDER BY id', [r.taslak]);
     const emirNo = yeri(p, ardil)!.emirNo;
-    assert.equal(defter.at(-1)!.ozet, `Canlıya alırken yeri kalktı: ${emirNo} OP 20. Önceki adım (${emirNo} OP 10) yerleşmedi.`);
+    // 5525: defteri herkes okur; plandaki neden istasyonu adıyla söylerken deftere adsız yazılır.
+    assert.match(nedeni(canli, suresiz) ?? '', /istasyonundaki işlem süresi girilmemiş/);
+    assert.deepEqual(defter.map((d) => d.ozet).filter((x) => x.includes('yeri kalktı')).toSorted(), [
+      `Canlıya alırken yeri kalktı: ${emirNo} OP 20. Önceki adım (${emirNo} OP 10) yerleşmedi.`, `Canlıya alırken yeri kalktı: ${yeri(p, suresiz)!.emirNo} OP 10. Adımın işlem süresi girilmemiş.`,
+    ].toSorted());
   });
 
   test('yeri olmayan ve yazımda gelmeyen öncülün ardılı bekler; öncülün yeri varsa bitişinden sonra başlar', async () => {

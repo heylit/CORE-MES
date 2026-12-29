@@ -121,6 +121,10 @@ describe('plan şeridi: durum', () => {
     expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar)
       .toEqual(['1 adım yerleşmedi (K OP 10): ORN-GKK istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.']);
   });
+  it('5525: iş merkezi kapalı olduğu için yerleşmeyen adım da motorun cümlesiyle uyarı olur', () => {
+    const motor = yerlesmeyenli([{ emirNo: 'K', opNo: 10, neden: 'ORN-MERKEZ iş merkezinde açık vardiya yok.', nedenKodu: 'is-merkezi-kapali' }]);
+    expect(seritDurumu(c, { 'A|10': yer(1, '08:00') }, null, motor).uyarilar).toEqual(['1 adım yerleşmedi (K OP 10): ORN-MERKEZ iş merkezinde açık vardiya yok.']);
+  });
   it('4476: kişi adımı başka kişideyse fark metni kişiyi de söyler', () => {
     const k = canli([], { sonCanliyaAlma: { zaman: '2026-10-24T09:30:00.000Z', kisi: 'Deneme 1' }, kisiKuyruklari: [{ kisiId: 7, isler: [is('K|10')] }] });
     expect(seritDurumu(k, { 'K|10': kisiYer(8, '08:00') }, null, yerlesmeyenli([])))

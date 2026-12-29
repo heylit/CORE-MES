@@ -403,7 +403,7 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     const p = await plan();
     assert.deepEqual([op20, oteki, rework, tekrar, op30].map((x) => yerli(p, x)), [true, true, false, false, false]);
     const neden = (id: number) => p.yerlesmemis.find((x) => x.isEmriId === id)?.neden;
-    assert.equal(neden(rework), makineli ? 'Süre bilinmiyor.' : 'Ek adımın operasyonuna bağlı tezgâh yok ya da süresi yok; kaynak seçin.');
+    assert.equal(neden(rework), makineli ? 'Süre bilinmiyor.' : 'Ek adımın işlem süresi girilmemiş.');
     for (const x of [op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
   });
 
