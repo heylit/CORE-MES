@@ -6,14 +6,17 @@ export interface Olcum {
   tasma: number;
   // Aynı katmanda üst üste binen iki düğme: "ad x ad".
   ustUste: string[];
-  // Kabının dibine oturmadan içeriğin üstünde asılı duran sabit düğme ve altında kalan alan: "düğme > alan".
+  // Kabının dibine oturmadan içeriğin üstünde asılı duran sabit düğme ve altında kalan alan: "düğme > alan". Widget şeridi bilerek
+  // yüzer; onda yalnız kaydırınca da altından çıkmayan alan yazılır.
   asili: string[];
+  // Açılışta widget şeridinin altında olup kaydırınca çıkan öğe sayısı.
+  seritAltinda: number;
   // Dokunma hedefi 40 pikselden dar ya da alçak olan, görünen öğe sayısı.
   kucuk: number;
 }
 
 export function olc(sayfa: Page): Promise<Olcum> {
-  return sayfa.evaluate(() => {
+  return sayfa.evaluate(async () => {
     const EN_AZ = 40;
     const SECICI = 'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], summary';
     const kutu = (e: Element): DOMRect => e.getBoundingClientRect();
@@ -71,14 +74,42 @@ export function olc(sayfa: Page): Promise<Olcum> {
       }
     });
 
+    // Şerit yerini kaydırmadan 250 ms sonra yeniden bulur; ondan önce bakılırsa eski yer ölçülür.
+    const dinsin = () => new Promise((c) => { setTimeout(c, 400); });
+    // Öğe, kendi tablosu dahil bütün kayan kaplarıyla ortaya getirilir. Sona yakın öğe ortaya gelemez: sayfa sonunda şeride yer
+    // bırakılmamışsa altında kalır. Ölçüm sayfayı bulduğu yerde bırakır.
+    const kaydirincaDaOrtulu = async (e: Element, serit: Element): Promise<boolean> => {
+      const kaplar: [Element, number, number][] = [];
+      for (let k = e.parentElement; k !== null; k = k.parentElement) kaplar.push([k, k.scrollLeft, k.scrollTop]);
+      e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await dinsin();
+      const ortulu = !e.isConnected || kesisim(kutu(e), kutu(serit));
+      for (const [k, x, y] of kaplar) k.scrollTo({ left: x, top: y, behavior: 'instant' });
+      await dinsin();
+      return ortulu;
+    };
     const asili: string[] = [];
+    const bakilanSerit = new Set<Element>();
+    let seritAltinda = 0;
     const dip = kok === document.body ? kutu(document.querySelector('.tc-kabuk-alt') ?? document.body) : null;
     for (const d of ogeler.filter((e) => e.matches('button, .tc-dugme'))) {
       const kap = sabitKap(d);
       if (kap === null) continue;
       const alt = dip !== null && dip.height > 0 && dip.top > innerHeight / 2 ? dip.top : Math.min(innerHeight, kutu(kok).bottom);
       if (alt - kutu(kap).bottom <= 4 || kutu(kap).height > innerHeight / 2) continue;
-      const alan = ogeler.find((e) => !kap.contains(e) && sabitKap(e) !== kap && !kap.contains(e) && kesisim(kutu(e), kutu(kap)));
+      const altinda = ogeler.filter((e) => !kap.contains(e) && sabitKap(e) !== kap && kesisim(kutu(e), kutu(kap)));
+      if (kap.matches('.tc-wg-serit')) {
+        // Şeridin düğmeleri birlikte durur: altındaki bir kez aranır.
+        if (!bakilanSerit.has(kap)) {
+          bakilanSerit.add(kap);
+          for (const e of altinda) {
+            if (await kaydirincaDaOrtulu(e, kap)) asili.push(`Widget şeridi > ${ad(e)}`);
+            else seritAltinda += 1;
+          }
+        }
+        continue;
+      }
+      const alan = altinda[0];
       if (alan !== undefined) asili.push(`${ad(d)} > ${ad(alan)}`);
     }
 
@@ -87,7 +118,7 @@ export function olc(sayfa: Page): Promise<Olcum> {
       const r = kutu(hedef);
       return Math.min(r.width, r.height) < EN_AZ && vurulan(e);
     }).length;
-    return { tasma, ustUste: [...new Set(ustUste)], asili: [...new Set(asili)], kucuk };
+    return { tasma, ustUste: [...new Set(ustUste)], asili: [...new Set(asili)], seritAltinda, kucuk };
   });
 }
 
