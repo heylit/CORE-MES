@@ -73,7 +73,7 @@ describe('beş bölüm', () => {
 
   it('H2: kişi menüde göremediği görünümün sekmesini görmez; Ayarlar yalnız yöneticide', () => {
     const adlar = (k: TestKullanicisi, ayar: boolean, g: Parameters<typeof bolumSekmeleri>[0]) =>
-      bolumSekmeleri(g, (i) => k.kullanici.islemler.includes(i), ayar).map((s) => s.baslik);
+      bolumSekmeleri(g, (i) => k.kullanici.islemler.includes(i), ayar, false).map((s) => s.baslik);
     expect(adlar(MUHENDIS, false, 'bugun')).toEqual(ISLER);
     expect(adlar(MUAYENECI, false, 'bugun')).toEqual(['Kalite işleri', 'Lot kabul (AQL)', 'Muayeneler']);
     expect(adlar(OKUYAN, false, 'biten-muayeneler')).toEqual(KAYITLAR);

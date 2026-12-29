@@ -42,3 +42,27 @@ export const karsilastirilacakKokler = (db: Db, gun: number): Promise<{ id: numb
       WHERE e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR COALESCE(e.bitis, e.iptal) >= now() - make_interval(days => $1))
      UNION SELECT e.id, e.ust_emir_id FROM u JOIN uretim_emri e ON e.id = u.ust)
    SELECT id FROM u WHERE ust IS NULL ORDER BY id`, [gun]);
+
+// 5515: etkilenmiş olabilecek işlerin gece hesabı bütün işlere bakar, biten iş de içindedir.
+export const butunKokler = async (db: Db): Promise<number[]> => (await db.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE ust_emir_id IS NULL ORDER BY id')).map((k) => k.id);
+// Verilen köklerin aileleri: emir, adım ve sayım satırları sütun sütun dizi olarak; okuyan modül kendi sorgusunda tablo gibi kullanır. isler: emrin ürün
+// kartı ve hatalı parçaya ait olmayan son operasyonunun sağlam adedi.
+type Hucre = number | string | null;
+export interface AileSayimKayitlari { emirler: Hucre[][]; adimlar: Hucre[][]; sayimlar: Hucre[][]; isler: { id: number; emirNo: string; malzemeNo: number | null; sonSaglam: number | null }[] }
+const sutunlar = (satirlar: readonly object[], adlar: readonly string[]): Hucre[][] => adlar.map((ad) => satirlar.map((s) => (s as Record<string, Hucre>)[ad] ?? null));
+export async function aileSayimKayitlari(db: Db, kokIdler: readonly number[]): Promise<AileSayimKayitlari> {
+  const isler = await db.sorgu<{ id: number; ust: number | null; emirNo: string; malzemeNo: number | null; birlestigi: number | null; sonSaglam: number | null }>(
+    `WITH RECURSIVE a(id) AS (SELECT unnest($1::int[]) UNION ALL SELECT e.id FROM a JOIN uretim_emri e ON e.ust_emir_id = a.id)
+     SELECT e.id, e.ust_emir_id AS ust, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.birlestigi_emir_id AS birlestigi,
+            (SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id
+                AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)) ORDER BY i.sira DESC LIMIT 1) AS "sonSaglam"
+       FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...kokIdler]]);
+  const idler = isler.map((e) => e.id);
+  const adimlar = await db.sorgu<{ id: number }>('SELECT id, uretim_emri_id AS emir, op_no AS op, sira, dugum, tur FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) ORDER BY id', [idler]);
+  const sayimlar = await db.sorgu<{ emir: number }>(
+    'SELECT is_emri_id AS adim, emir_id AS emir, tur, adet, zaman::text AS zaman, karar_zamani::text AS karar FROM uretim_sayimi WHERE emir_id = ANY($1::int[]) ORDER BY id', [idler]);
+  return {
+    isler, emirler: sutunlar(isler, ['id', 'ust', 'emirNo', 'malzemeNo', 'birlestigi']), adimlar: sutunlar(adimlar, ['id', 'emir', 'op', 'sira', 'dugum', 'tur']),
+    sayimlar: sutunlar(sayimlar, ['adim', 'emir', 'tur', 'adet', 'zaman', 'karar']),
+  };
+}

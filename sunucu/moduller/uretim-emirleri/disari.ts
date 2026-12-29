@@ -1947,5 +1947,8 @@ export {
   type AileEmri,
   type AileHatalisi,
   aileKayitlariGetir as aileKayitlari,
+  aileSayimKayitlari,
+  type AileSayimKayitlari,
+  butunKokler,
   karsilastirilacakKokler,
 } from './sorgular/aile/sorgular.ts';

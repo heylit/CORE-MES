@@ -26,6 +26,7 @@ import { ResimVeModellerSayaci } from '../studyo/index.tsx';
 import { ResimVeModellerSayfasi } from '../studyo/ResimListesi.tsx';
 import { OlcumAnalizi } from './spc/index.tsx';
 import { Tedarikciler, TedarikcilerSayaci } from './tedarikciler/index.tsx';
+import { BakilacakIslerYuvasi } from '../../../ortak/arayuz/bakilacak-isler-yuvasi.tsx';
 import { Terimler, TerimlerSayaci } from './terimler/index.tsx';
 import type { KmGecis, KmGorunum } from './tipler.ts';
 import type { KmVerisi } from './veri.ts';
@@ -62,8 +63,8 @@ export interface KmGorunumTanimi {
   sayac: KmSayaci;
   // Görünüm üst eylem satırını kendi çizer (ustEylem alır).
   kendiUstu?: true;
-  // Sekmesi yalnız bu kişide (`ayar`) ya da yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) çizilir.
-  sekme?: 'ayar' | 'acikken';
+  // Sekmesi yalnız bu kişide (`ayar`), yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) ya da yalnız içinde iş varken (`bakilacak`) çizilir.
+  sekme?: 'ayar' | 'acikken' | 'bakilacak';
 }
 
 // Başlık sekmenin adıdır; hangi bölümde ve hangi sırada olduğu ikinci menüdedir (paylasilan/sayfalar/kalite-merkezi.ts).
@@ -71,6 +72,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'bugun', baslik: 'Kalite işleri', ekran: Bugun, sayac: BugunSayaci },
   { anahtar: 'giris-kontrolu', baslik: 'Giriş kontrolü (GKK)', ekran: GirisKontrolu, sayac: GirisKontroluSayaci },
   { anahtar: 'hatali-parcalar', baslik: 'Hatalı parçalar', ekran: HataliParcalar, sayac: HataliParcalarSayaci },
+  { anahtar: 'bakilacak-isler', baslik: 'Bakılacak işler', ekran: BakilacakIslerYuvasi, sayac: null, sekme: 'bakilacak' },
   { anahtar: 'lot-kabul', baslik: 'Lot kabul (AQL)', ekran: LotKabul, sayac: LotKabulSayaci },
   { anahtar: 'muayeneler', baslik: 'Muayeneler', ekran: BekleyenMuayeneler, sayac: MuayenelerSayaci },
   { anahtar: 'parcalar', baslik: 'Parçalar', ekran: Parcalar, sayac: ParcalarSayaci },
@@ -102,11 +104,11 @@ export const KALIBRASYON_YOLU = '/kalibrasyon';
 export const gorunumTanimi = (g: string | undefined): KmGorunumTanimi | undefined => GORUNUMLER.find((x) => x.anahtar === (g ?? 'bugun'));
 
 // Açık görünümün bölümündeki sekmeler, menüdeki sırayla. Kişi menüde göremediği görünümün sekmesini de görmez.
-export function bolumSekmeleri(acik: KmGorunum, gorur: (islem: Islem) => boolean, ayar: boolean): readonly KmGorunumTanimi[] {
+export function bolumSekmeleri(acik: KmGorunum, gorur: (islem: Islem) => boolean, ayar: boolean, bakilacakIsVar: boolean): readonly KmGorunumTanimi[] {
   const grup = KALITE_MERKEZI_IKINCI_MENU.gruplar.find((g) => g.maddeler.some((m) => m.yol === gorunumYolu(acik)));
   return (grup?.maddeler ?? []).flatMap((m): readonly KmGorunumTanimi[] => {
     const t = GORUNUMLER.find((x) => gorunumYolu(x.anahtar) === m.yol);
     if (t === undefined || !gorur(m.islem)) return [];
-    return t.sekme === undefined || t.anahtar === acik || (t.sekme === 'ayar' && ayar) ? [t] : [];
+    return t.sekme === undefined || t.anahtar === acik || (t.sekme === 'ayar' && ayar) || (t.sekme === 'bakilacak' && bakilacakIsVar) ? [t] : [];
   });
 }

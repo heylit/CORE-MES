@@ -72,6 +72,8 @@ export { acikKaydinKirmizisi } from './servis.ts';
 // Karantina defteri (5383): stok kırmızı parçayı hangi uygunsuzluğun aldığını buradan okur; uygunsuzluk sürerken verilen kararın hareketlerini
 // aynı uygunsuzlukla buraya yazar (bağı kablolama kurar). Yetkiyi kararın ucu denetler.
 export { karantinaDefterineYaz, karantinaSahipleri } from './servis.ts';
+// 5515: lot numarasıyla yazılmış uygunsuzluklar ve bırakan kararın ayırmış olduğu hareketler (bağı kablolama kurar). Yetki denetlemez.
+export { lotUygunsuzluklari } from './servis.ts';
 // Ctrl K kayıt kaynakları (1238): çekirdeğin genel araması NCR ve karar bekleyen hatalı parçayı buradan bulur (ad kuralıyla, kayıt satırı
 // yok). Yetkiyi çekirdek kaynağın `yetki` alanıyla denetler; sonuç kaydı açar, yazma ekrandadır.
 export { kayitAramaKaynaklari } from './servis.ts';

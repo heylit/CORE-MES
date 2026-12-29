@@ -18,6 +18,7 @@ export function stokBaglari(): Bag[] {
     bag('karantina defteri -> stok, kırmızı parçanın uygunsuzluğu (5383)', stok.karantinaSahibiCozucusu, kaliteMerkezi.karantinaSahipleri),
     bag('uygunsuzluk sürerken verilen karar -> karantina defteri (5383)', stok.karantinaDefteriYazicisi, kaliteMerkezi.karantinaDefterineYaz),
     bag('elle geri alınan çıkışın malzemesi -> lotun açık uygunsuzluğu (5488)', stok.geriDonenAyiricisi, kaliteMerkezi.geriDoneniAyir),
+    bag('lot numarasıyla yazılmış uygunsuzluklar -> stok bakılacak işler (5515)', stok.lotUygunsuzluklariCozucusu, kaliteMerkezi.lotUygunsuzluklari),
     bag('müşteri iadesi -> kalite uygunsuzluğu (4892)', stok.musteriIadesiDinle, kaliteMerkezi.musteriIadesiYansit),
     bag('açık müşteri şikâyetleri -> stok iade kabulü (4892)', stok.acikSikayetCozucusu, kaliteMerkezi.acikSikayetler),
     bag('iadenin bağlandığı şikâyet -> stok mal kabul ayrıntısı (4892)', stok.iadeSikayetBagiCozucusu, kaliteMerkezi.sikayetBaglari),
