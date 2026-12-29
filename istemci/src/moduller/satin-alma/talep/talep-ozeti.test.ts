@@ -19,7 +19,7 @@ describe('talepOzeti', () => {
   it('eksikleri adıyla sayar; gönderim denendiyse gönderilmediğini de söyler', () => {
     const eksik = { ...g, kategori: '', kategoriEksik: true, talepBasligi: ' ', proje: { ad: null, eksik: true, kaynak: null }, kalem: 3, eksikKalem: 2 };
     expect(talepOzeti(eksik).not).toBe('Eksik: kategori, başlık, proje, kalemler');
-    expect(talepOzeti({ ...eksik, denendi: true }).not).toBe('Gönderilmedi. Eksik: kategori, başlık, proje, kalemler');
+    expect(talepOzeti({ ...eksik, denendi: true }).not).toBe('Gönderilmedi: kategori, başlık, proje, kalemler');
     expect(satir(talepOzeti(eksik), 'kalemler')).toMatchObject({ ad: 'Kalemler (1/3 tamam)', deger: null });
   });
 

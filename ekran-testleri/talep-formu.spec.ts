@@ -15,7 +15,7 @@ test.describe('4088 Yeni talep formu', () => {
     await expect(gonder).toBeVisible({ timeout: 15_000 });
     await gonder.click();
     const cubuk = page.getByRole('complementary', { name: 'Özet' });
-    await expect(cubuk.getByText('Gönderilmedi. Eksik: kategori, kalemler')).toBeInViewport({ ratio: 1 });
+    await expect(cubuk.getByText('Gönderilmedi: kategori, proje, kalemler')).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: 'URT · Üretim' })).toBeFocused();
     await expect(page.getByText('Miktarı girin.', { exact: true })).toBeVisible();
     expect((await cubuk.boundingBox())?.height ?? 999).toBeLessThanOrEqual(genislik < 768 ? 160 : 90);

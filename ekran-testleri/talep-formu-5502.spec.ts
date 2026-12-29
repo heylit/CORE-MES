@@ -15,9 +15,9 @@ const kalemEkle = async (page: Page, n: number) => { for (let i = 0; i < n; i++)
 
 test('gönder açılışta ve formun sonunda ekrandadır; özet kalemleri ve eksikleri söyler', async ({ page, ag, ac }) => {
   await formAc(page, ac);
-  const gonder = pencere(page).getByRole('button', { name: 'Talebi gönder (2 eksik)' });
+  const gonder = pencere(page).getByRole('button', { name: 'Talebi gönder (3 eksik)' });
   await expect(gonder).toBeInViewport({ ratio: 1 });
-  await expect(ozet(page).getByText('Eksik: kategori, kalemler', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(ozet(page).getByText('Eksik: kategori, proje, kalemler', { exact: true })).toBeInViewport({ ratio: 1 });
   await pencere(page).getByRole('button', { name: 'URT · Üretim' }).click();
   await kalemEkle(page, 4);
   await expect(ozet(page).getByText('5 kalem', { exact: true })).toBeVisible();
@@ -67,5 +67,22 @@ test('üç düğmeli düzenlemede alt çubuk ekranın dörtte birini geçmez, d�
   expect((await p.getByRole('complementary', { name: 'Özet' }).boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.25);
   expect((await p.getByRole('button', { name: 'Kaydet ve yeniden onaya gönder' }).boundingBox())!.height).toBeLessThanOrEqual(80);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.yazmalar).toEqual([]);
+});
+
+// Hizmette yedi sütun yan yanadır: dar pencerede miktarın hanesi kesilirse başka sayı okunur.
+test('hizmet kaleminde beş haneli miktar dar pencerede de tam okunur, üretim emri kutusu ezilmez', async ({ page, ag, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'boylar testin içinde');
+  await formAc(page, ac);
+  await pencere(page).getByRole('button', { name: 'DOP · Hizmet' }).click();
+  const miktar = pencere(page).getByRole('textbox', { name: /^Miktar/ });
+  await miktar.fill('12500');
+  for (const w of [985, 1024, 1100, 1280]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await expect(pencere(page).locator('.tc-kt-baslik')).toBeVisible();
+    await expect.poll(() => miktar.evaluate((e) => e.scrollWidth - e.clientWidth), { message: String(w) }).toBeLessThanOrEqual(0);
+    // Boş emir seçimi en çok iki satırdır; sözcük ortasından kırılmaz.
+    expect((await pencere(page).getByRole('button', { name: 'Kalemin üretim emri' }).boundingBox())!.height, String(w)).toBeLessThanOrEqual(64);
+  }
   expect(ag.yazmalar).toEqual([]);
 });

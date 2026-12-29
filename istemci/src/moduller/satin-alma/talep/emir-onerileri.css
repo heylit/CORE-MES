@@ -1,8 +1,5 @@
 /* 5442: seçilen emrin ihtiyaçları. Dört sütun: tür, ad, miktar, eylem; dar ekranda tür üstte, miktar ve eylem adın altında. */
 .sa-emir-oneri { container: sa-emir-oneri / inline-size; }
-.sa-emir-oneri-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
-.sa-emir-oneri-ust > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); font-size: var(--yazi-l); font-weight: 800; }
-.sa-emir-oneri-ust .sa-talep-not { font-size: var(--yazi-s); font-weight: 400; }
 .sa-emir-oneri ul { margin: 0; padding: 0; list-style: none; }
 .sa-emir-oneri p { margin: 0; }
 .sa-emir-oneri-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); font-size: var(--yazi-s); }

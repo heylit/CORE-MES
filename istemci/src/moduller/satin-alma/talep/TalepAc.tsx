@@ -892,7 +892,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const emirProjesi = bagliEmir?.proje ?? (bagliEmir === undefined && kayitliEmir ? duzenlenen?.proje ?? null : null);
   const genelProje = duzenlenen === null ? seciliKategori?.genelProje ?? null : null;
   // Emirli talebin projesi emirdedir; üretim adımından ve satıştan gelen ihtiyacı projesizlik durdurmaz (sunucu da böyle karar verir).
-  const projeEksik = duzenlenen === null && !kategoriEksik && !bagli && projeEmri === '' && projeId === '' && genelProje === null;
+  const projeEksik = duzenlenen === null && !bagli && projeEmri === '' && projeId === '' && genelProje === null;
   const kalemEmirleri = new Set(kalemler.map((x) => x.emirId));
   const yeniCizim = duzenlenen === null || guncelleme;
   const oneriBaglari: OneriBaglari = {

@@ -142,7 +142,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     const gonderilen = kur();
     expect(miktar().getAttribute('aria-invalid')).toBeNull();
     await gonderBas();
-    expect(ozetNotu()).toBe('Gönderilmedi. Eksik: kalemler');
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
     expect(miktar().getAttribute('aria-invalid')).toBe('true');
     expect(within(miktar().closest('.tc-kt-hucre')!).getByText('Miktarı girin.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Malzeme' }));
@@ -154,7 +154,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     await gonderBas();
     fireEvent.change(miktar(), { target: { value: '3' } });
     expect(miktar().getAttribute('aria-invalid')).toBeNull();
-    expect(ozetNotu()).toBe('Gönderilmedi. Eksik: kalemler');
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
     serbestDoldur('3');
     await waitFor(() => expect(ozetNotu()).toBeNull());
     expect(screen.getByRole('button', { name: 'Talebi gönder' })).toBeTruthy();
@@ -183,7 +183,7 @@ describe('4088 Yeni talep formu düzeni', () => {
   it('başarılı gönderimden sonra boş formda hata ve özet görünmez', async () => {
     const gonderilen = kur({ basarili: true });
     await gonderBas();
-    expect(ozetNotu()).toBe('Gönderilmedi. Eksik: kalemler');
+    expect(ozetNotu()).toBe('Gönderilmedi: kalemler');
     serbestDoldur('2');
     await gonderBas();
     await waitFor(() => expect(gonderilen).toHaveLength(1));

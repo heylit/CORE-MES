@@ -32,5 +32,5 @@ export function talepOzeti({ baslik, kategori, kategoriEksik, talepBasligi, tari
   ];
   // Özet alt çubuktayken liste çizilmez; eksiklerin adı sonucun yanında yazar.
   const eksikler = satirlar.filter((x) => x.zorunlu === true && x.deger === null).map((x) => x.ad.replace(/ \(.*$/, '').toLocaleLowerCase('tr-TR'));
-  return { baslik, sonuc: `${String(kalem)} kalem`, ...(eksikler.length > 0 ? { not: `${denendi ? 'Gönderilmedi. ' : ''}Eksik: ${eksikler.join(', ')}` } : {}), satirlar };
+  return { baslik, sonuc: `${String(kalem)} kalem`, ...(eksikler.length > 0 ? { not: `${denendi ? 'Gönderilmedi' : 'Eksik'}: ${eksikler.join(', ')}` } : {}), satirlar };
 }
