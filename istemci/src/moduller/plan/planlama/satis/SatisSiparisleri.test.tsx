@@ -15,6 +15,12 @@ import { bag, calismaDegeri, calismaKur, emir, termin, type Is } from './test-ve
 vi.mock('../kokpitte.ts', async (gercek) => { const m = await gercek<typeof kokpitteModulu>(); return { ...m, kokpitteGoster: vi.fn(m.kokpitteGoster) }; });
 const verilenEmir = () => vi.mocked(kokpitteGoster).mock.calls.at(-1)?.[1];
 const BEKLE = { timeout: 10000 };
+// Pencere ayrı parçadan gelir; tuşları ancak odağı aldıktan sonra dinler. Odaktan önce basılan Esc kaybolur.
+const pencereHazir = async (ad: string): Promise<HTMLElement> => {
+  const d = await screen.findByRole('dialog', { name: ad }, BEKLE);
+  await waitFor(() => { expect(d.contains(document.activeElement)).toBe(true); }, BEKLE);
+  return d;
+};
 const TAM: Kullanici = { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri', 'sayfa.siparisler', 'siparisler.oku'] as Islem[] };
 // Satış fiyatını da gören yönetici.
 const PARA: Kullanici = { ...TAM, islemler: [...TAM.islemler, 'siparisler.fiyat-oku'] as Islem[] };
@@ -265,7 +271,7 @@ describe('Satış siparişleri', () => {
     fireEvent.click(within(satirlar()[0]!).getByRole('button', { name: 'ORN-SS-7' }));
     const grup = screen.getByRole('group', { name: 'Gecikmeyi azalt' });
     fireEvent.click(within(grup).getByRole('button', { name: 'Partiye bölmeyi dene' }));
-    const bol = await screen.findByRole('dialog', { name: 'ORN-10: partiye böl' }, BEKLE);
+    const bol = await pencereHazir('ORN-10: partiye böl');
     expect(within(bol).queryByLabelText('İş emri')).toBeNull(); expect(within(bol).getAllByLabelText(/parti adedi$/)).toHaveLength(2);
     fireEvent.keyDown(bol, { key: 'Escape' });
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'ORN-10: partiye böl' })).toBeNull(); }, BEKLE);
@@ -281,7 +287,7 @@ describe('Satış siparişleri', () => {
     kur(PARA, kaynak(), ISLER, PARALI); ac('/plan/siparisler'); await sayfa();
     for (const [madde, icerik] of [['Plan seçenekleri', (d: HTMLElement) => within(d).getByRole('heading', { name: 'Termin uzatma önerisi' })], ['Bitiş günleri nasıl değişti', (d: HTMLElement) => within(d).getByText(/^Henüz plan değişikliği yok/)]] as const) {
       fireEvent.click(screen.getByRole('button', { name: 'Diğer işlemler' })); fireEvent.click(screen.getByRole('menuitem', { name: madde }));
-      const d = await screen.findByRole('dialog', { name: madde }, BEKLE);
+      const d = await pencereHazir(madde);
       expect(icerik(d)).toBeTruthy();
       // İş emri kimliğiyle değil numarasıyla seçilir.
       if (madde === 'Plan seçenekleri') expect([...within(d).getByRole<HTMLSelectElement>('combobox', { name: 'Teklif iş emri' }).options].map((x) => x.text)).toContain('ORN-10');
