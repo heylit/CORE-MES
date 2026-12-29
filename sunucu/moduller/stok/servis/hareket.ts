@@ -39,6 +39,7 @@ import { islenmisParcaNedeni } from './islenmis-parca.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kararAlaniKoru, serbestOlmayaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanKimligi } from './teslim.ts';
@@ -724,12 +725,13 @@ export async function geriAlinandaYoldakiniKoru(db: Db, hareketler: readonly Har
 }
 export async function geriAl(db: Db, kisiId: number, hareketId: number, g: { eksiOnay?: boolean | undefined; aciklama?: string | null | undefined }): Promise<HareketCevabi> {
   const eski = await sorgular.hareketBul(db, hareketId);
+  await geriDonenLotuKilitle(db, [eski]);
   const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], async () => {
     if (eski !== null) await geriAlinandaYoldakiniKoru(db, [eski], 'stok-merkezi');
     return tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, 'stok-merkezi');
   });
   const h = await sorgular.hareketBul(db, id);
-  return { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false };
+  return geriDoneniAyir(db, kisiId, [eski], { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false });
 }
 // Toplu geri alma (ilk sistemdeki "İşlemi geri al"): uç tek işlemdedir; biri reddedilirse hiçbiri yazılmaz. Yeniden eskiye geri
 // alınır: önce yapılan hareket sonra geri alınırsa (taşıma, ardından o konumdan çıkış) ara bakiye eksiye düşmez.
@@ -739,6 +741,7 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
   const yazilan: number[] = [];
   const hareketler: NonNullable<Awaited<ReturnType<typeof sorgular.hareketBul>>>[] = [];
   for (const id of idler) { const h = await sorgular.hareketBul(db, id); if (h) hareketler.push(h); }
+  await geriDonenLotuKilitle(db, hareketler);
   await elleGeriAlmayla(db, kisiId, hareketler, async () => {
     await siraliKilitle(db, ...hareketler.flatMap((h) => [
       { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
@@ -750,5 +753,5 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
   // İşlem tek bağlantıdadır: sorgular sırayla gider (pg aynı istemcide eşzamanlı sorguyu reddedecek).
   let onayliEksi = false;
   for (const id of yazilan) if ((await sorgular.hareketBul(db, id))?.onayliEksi === true) { onayliEksi = true; break; }
-  return { hareketIdler: yazilan, onayliEksi };
+  return geriDoneniAyir(db, kisiId, hareketler, { hareketIdler: yazilan, onayliEksi });
 }

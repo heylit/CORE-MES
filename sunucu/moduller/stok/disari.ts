@@ -535,6 +535,9 @@ export const acikKaydinKirmizisiCozucusu = (c: servis.AcikKaydinKirmizisiCozucus
 // hareketleri oraya yazılır. Bağı kablolama kurar.
 export const karantinaSahibiCozucusu = (c: servis.KarantinaSahibiCozucusu | null): void => servis.karantinaSahibiCozucusuKaydet(c);
 export const karantinaDefteriYazicisi = (y: servis.KarantinaDefteriYazicisi | null): void => servis.karantinaDefteriYazicisiKaydet(y);
+// 5488: elle geri alınan çıkışla dönen malzeme, lotunun açık uygunsuzluğuna burada katılır (bağ kablolamada).
+export const geriDonenAyiricisi = (a: servis.GeriDonenAyirici | null): void => servis.geriDonenAyiriciKaydet(a);
+export { donenMetni, girdigiHal, type GeriDonen } from './geri-donen-kurallar.ts';
 // 4592: Depo işleri "Rafa yerleştir" satırının GKK açıklaması Kalite Merkezi'nin özetinden (kablolamadaki bağ).
 export const rafaGkkOzetiCozucusu = (cozucu: servis.RafaGkkOzetiCozucusu | null): void => servis.rafaGkkOzetiCozucusuKaydet(cozucu);
 // Ters yöndeki haberlerin karşılığı: uretim-emirleri ve sevkiyat stoğu ithal edemez; bağı sunucu/kablolama.ts kurar. Olay komutla

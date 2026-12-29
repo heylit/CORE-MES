@@ -5,6 +5,7 @@ import { KAPANIS_KILITLI, isEmriOzetleri, kapanisSonuclari } from '../../uretim-
 import { SERBEST_YERLER, binde, bindenMetin, malzemeDuzeltmesi, malzemeDuzeltmesiAciklamasi, sonradanDusmeMetni, type MalzemeDuzeltmesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonMalzemesiniSor, malzemeSorusu, malzemeyiSec } from './fason-malzemesi.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { bakiyeDegistir, emirNoHaritasi, hareket, kilitliOlan, korumali, siraliKilitle } from './ortak.ts';
 
 // 5464: ilk operasyonu fason olan işin dönüşünde yanlış verilen malzeme cevabı iş bittikten sonra da düzeltilir. Dönüşün kendi hareketleri
@@ -18,6 +19,7 @@ export async function fasonMalzemesiDuzelt(db: Db, kisiId: number, hareketId: nu
   return korumali(async () => {
     const ilk = await sorgular.hareketBul(db, hareketId);
     if (ilk === null) throw bulunamadi('Hareket bulunamadı.');
+    if (malzemeDuzeltmesi(ilk) === 'geri_koy') await geriDonenLotuKilitle(db, [dusen(ilk)]);
     // Aynı satırın iki düzeltmesi malzemenin kilidinde sıraya girer; kalan ondan sonra okunur.
     await sorgular.rezerveKilidi(db, ilk.malzemeId);
     const h = (await sorgular.hareketBul(db, hareketId))!;
@@ -30,10 +32,13 @@ export async function fasonMalzemesiDuzelt(db: Db, kisiId: number, hareketId: nu
     const opNo = isEmriId === null ? null : (await isEmriOzetleri(db, [isEmriId])).get(isEmriId)?.opNo ?? null;
     const is = { uretimEmriId: h.uretimEmriId, isEmriId, emirNo: (await emirNoHaritasi(db, [h.uretimEmriId])).get(h.uretimEmriId) ?? '', opNo };
     const aciklama = malzemeDuzeltmesiAciklamasi(eylem, is.emirNo, opNo, h.id);
-    const hareketIdler = eylem === 'dus' ? await dus(db, kisiId, { ...is, malzemeId: h.malzemeId, miktar: kalan, aciklama }, g) : [await geriKoy(db, kisiId, h, { ...is, miktar: kalan, aciklama }, g.konumId)];
-    return { hareketIdler, onayliEksi: false };
+    if (eylem === 'dus') return { hareketIdler: await dus(db, kisiId, { ...is, malzemeId: h.malzemeId, miktar: kalan, aciklama }, g), onayliEksi: false };
+    return geriDoneniAyir(db, kisiId, [dusen(h)], { hareketIdler: [await geriKoy(db, kisiId, h, { ...is, miktar: kalan, aciklama }, g.konumId)], onayliEksi: false });
   });
 }
+
+// Dönüş, düşülen malzemeyi ürünün satırına çeviren tek harekettir; malzeme yönünden lottan çıkıştır.
+const dusen = (h: sorgular.HareketHam): sorgular.HareketHam => ({ ...h, hedefKonumId: null });
 
 interface Is { uretimEmriId: number; isEmriId: number | null; emirNo: string; opNo: number | null; miktar: bigint; aciklama: string }
 async function dus(db: Db, kisiId: number, d: Is & { malzemeId: number }, g: FasonMalzemesiDuzeltGovdesi): Promise<number[]> {

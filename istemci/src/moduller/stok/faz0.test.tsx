@@ -40,6 +40,25 @@ describe('Hareketler', () => {
     await vi.waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ aciklama: 'Yanlış göz seçildi' }));
   });
 
+  it('geri dönen malzeme uygunsuzluğa katıldıysa sunucunun uyarısı söylenir; uyarı yoksa çıkmaz', async () => {
+    const UYARI = 'Lot uygunsuzlukta (ORN-NCR-1); geri gelen 45 kg kırmızı girdi.';
+    for (const uyari of [UYARI, undefined]) {
+      sunucuKur(MUDUR, {
+        'GET /stok/hareketler': () => json(200, sayfa([HAREKET])),
+        'GET /uretim-emirleri': () => json(200, { emirler: [] }),
+        'POST /stok/hareketler/41/geri-al': () => json(200, { hareketIdler: [42], onayliEksi: false, ...(uyari === undefined ? {} : { uyari }) }),
+      });
+      ac('/stok/hareketler');
+      fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/Neden/), { target: { value: 'Yanlış iş' } });
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
+      expect(await screen.findByText('Hareket geri alındı.')).toBeTruthy();
+      expect(screen.queryAllByText(UYARI)).toHaveLength(uyari === undefined ? 0 : 1);
+      cleanup();
+    }
+  });
+
   it('gün ve emir süzgeci sunucuya an ve emir kimliği olarak gider; bitiş günü dahildir', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/hareketler': () => json(200, sayfa([HAREKET])),
