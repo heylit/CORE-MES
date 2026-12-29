@@ -12,6 +12,7 @@ import { geriAlinmazKapanislar } from './servis/geri-alma-engeli.ts';
 import { teslimRotasi } from './servis/teslim-rotasi.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
+import { uretimGirdiKaynaklari, uretimGirdiKaynaklariToplu } from './servis/girdi-kaynaklari.ts';
 import * as s from './sorgular/uretim-akisi/sorgular.ts';
 import { uretimAkisiStokKayitlari } from './sorgular/uretim-akisi/sorgular.ts';
 import type { AkisBaslatmaAnahtari, KartAkisKaynakSatiri, StokAkisKaynakSatiri, StokAkisKonumu } from './sorgular/uretim-akisi/sorgular.ts';
@@ -155,7 +156,7 @@ export async function adimYerOzetleri(db: Db, adimlar: readonly AdimAnahtari[]):
     return neredenler.get(a.isEmriId) !== null || g === null || konumId === null ? [] : [{ a, g, konumId }];
   });
   const kollar = await emirlerinBirlesmisKollari(db, [...new Set(aranan.map((x) => x.a.uretimEmriId))]);
-  const kaynaklar = await sorgular.uretimGirdiKaynaklariToplu(db, aranan.map(({ a, g, konumId }) => (
+  const kaynaklar = await uretimGirdiKaynaklariToplu(db, aranan.map(({ a, g, konumId }) => (
     { malzemeId: g.malzemeId, statuId: g.statuId, uretimEmriId: a.uretimEmriId, kollar: kollar.get(a.uretimEmriId) ?? [], istasyonKonumId: konumId })), 0, false, true);
   // 4866: başka emir için getirilen hammadde bu adımın yeri değildir.
   const ham = aranan.flatMap(({ a, g }, i) => (g.statuId === null ? [{ i, malzemeId: g.malzemeId, emirler: [a.uretimEmriId, ...(kollar.get(a.uretimEmriId) ?? [])], kaynaklar: kaynaklar[i]! }] : []));
@@ -195,14 +196,14 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
   const istasyonKonumId = a.istasyonId === null ? null : (await istasyonKonumlariOku(db, [a.istasyonId])).get(a.istasyonId) ?? null;
   // 4337: üste birleşmiş kolun partisi de bu emrin girdisidir (4335 D2 sarfıyla aynı küme).
   const kollar = await emrinBirlesmisKollari(db, a.uretimEmriId);
-  let satirlar = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, istasyonKonumId ?? 0, a.uretimEmriId, true, true, kollar);
+  let satirlar = await uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, istasyonKonumId ?? 0, a.uretimEmriId, true, true, kollar);
   // 4248 R: adımın giriş yeri (rota) önde; yer istasyon değilse kalite bekleyen ve red de okunur (istasyondaki gibi), serbest satırı yinelenmez.
   // 4338: seçilmemiş giriş önceki adımın istasyonudur; tüketim önce adımın istasyonundan olduğu için liste de onu öne alır.
   const rota = (await adimRotaYerleri(db, [a])).get(a.isEmriId), onculde = rota?.oncekiIstasyonKonumlari ?? [];
   const giris = rota === undefined || onculde.includes(rota.girisKonumId ?? -1) ? null : rota.girisKonumId;
   if (giris !== null && giris !== istasyonKonumId) {
     satirlar = [...satirlar.filter((x) => x.konumId !== giris),
-      ...(await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, giris, a.uretimEmriId, false, true, kollar)).filter((x) => x.konumId === giris)];
+      ...(await uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, giris, a.uretimEmriId, false, true, kollar)).filter((x) => x.konumId === giris)];
   }
   // 4866: istasyonda başka emir için duran hammadde bu emrin alabileceği yer değildir.
   if (g.statuId === null) satirlar = (await servis.emreDusenHammadde(db, [{ malzemeId: g.malzemeId, emirler: [a.uretimEmriId, ...kollar], kaynaklar: satirlar }]))[0]!;

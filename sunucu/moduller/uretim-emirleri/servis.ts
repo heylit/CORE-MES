@@ -243,6 +243,7 @@ export async function sayiminLotu(
   return c.lot(db, {
     emir, uretimEmriId: emirId, isEmriId: adimId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db),
     ...(eksi === undefined || isEmriId === null ? {} : { yeten: (adaylar) => yetenLot(db, { uretimEmriId: emirId, isEmriId, tur: eksi.tur, fark: eksi.fark }, adaylar) }),
+    ...(eksi === undefined || eksi.isEmriId === null || eksi.fark <= 0 ? {} : { artan: { isEmriId: eksi.isEmriId } }),
   });
 }
 // Sayılan adımda ya da onun öncüllerinde emre katılmış partiler: parçaları bu adıma ancak o zaman gelir.

@@ -131,6 +131,7 @@ import {
 import type { FasonKaynakYerleri, ReceteGirdisi, SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import { NUMUNE_REDDI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { uretimGirdiKaynaklari } from './girdi-kaynaklari.ts';
 import { baskasininMalindanUyarisi, firmayaCikacaklar, firmayaVerDenetle, girdiMaliUyarisi } from './musteri-mali.ts';
 import { ilerleyinceEksiyiKapat, ustunArtani } from './eksi-kapat.ts';
 import { baskasininArtani } from './artan-kapisi.ts';
@@ -266,7 +267,7 @@ export async function numuneTeslimi(db: Db, g: NumuneTeslimi): Promise<NumuneTes
     // Başka bitmiş işin artanı onaysız numune olmaz (4985); ayrılan kilidi altında okunur, aynı anda verilen onayla çakışmaz.
     await sorgular.rezerveKilidi(db, parca.malzemeId);
     const artan = await baskasininArtani(db, parca.malzemeId, parca.statuId, g.uretimEmriId);
-    const yer = (await sorgular.uretimGirdiKaynaklari(db, parca.malzemeId, parca.statuId, kaynak, g.uretimEmriId))
+    const yer = (await uretimGirdiKaynaklari(db, parca.malzemeId, parca.statuId, kaynak, g.uretimEmriId))
       .find((x) => x.konumId === kaynak && binde(x.serbest) - artan({ ...x, kaliteDurumu: 'serbest' }) >= parca.miktar);
     if (!yer) return null;
     const emir = await uretimEmriOzeti(db, g.uretimEmriId);
