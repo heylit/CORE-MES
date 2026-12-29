@@ -198,7 +198,7 @@ describe('Lot takibinin koptuğu yerler (5522)', () => {
     const satir = Object.fromEntries([...k.querySelectorAll('.tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.firstChild!.textContent, [...s.querySelectorAll('dd > span > span')].map((x) => x.textContent)]));
     expect(satir).toEqual({
       'Lotsuz yazılan stok hareketi': ['Hareket: 45', 'İş: 23'], 'Eksiye düşmüş lot': ['Satır: 2', expect.stringMatching(/^En eskisi: 01\.12\.2026/)], 'Aynı yerde hem artı hem eksi': ['Yer: 1'],
-      'Bölünen işte üst işin lotunda duran': ['Satır: 3', 'Hammadde: 1', 'İşlenmiş parça: 2'], 'Lotu programın seçtiği sayım': ['Sayım: 12', 'Son bir günde: 1', 'Arasından seçilen en çok lot: 3'],
+      'Bölünen işte üst işin lotunda duran': ['Satır: 3', 'Hammadde: 1', 'İşlenmiş parça: 2'], 'Lotu programın seçtiği sayım': ['Sayım: 12', 'Son bir günde: 1', 'En çok kaç lot arasından seçildi: 3'],
       'Lota yazılmamış kalite kararı': ['Karar verilmiş, lot bekliyor: 0', 'Lot hatalı kaydına bağlı değil: 0'], 'Karar bekleyen ya da reddedilen, kaydı lota bağlı olmayan': ['Satır: 7', 'Lotsuz: 1', 'Lotlu: 6'],
       'SmartES’ten yazılamamış sayım': ['Bekleyen: 3', 'İş kapalı: 2', 'Başka neden: 1'], 'Ürün stoğu sayımla tutmayan biten iş': ['İş: 2', 'Eksik giren: 1', 'Fazla giren: 0', 'Şartlısı serbest giren: 1'],
       'Biten işte sayılmadan kalan parça': ['Adet: 6', 'İş: 4'], 'Şartlı adedi tutmayan, hata denemeyen iş': ['Şartlısı fazla: 1', 'Sonradan hurda ya da eksik sayılmış olabilir: 0', 'Karar, malzeme girmeden verilmiş: 0'],
@@ -208,10 +208,11 @@ describe('Lot takibinin koptuğu yerler (5522)', () => {
     expect(within(k).getAllByRole('link', { name: 'ORN-LS-1', hidden: true })[0]!.getAttribute('href')).toBe('/uretim-emirleri/900');
     expect(within(k).queryByRole('button')).toBeNull();
   });
-  it('SmartES bağlantısı kapalıysa sıfır değil kapalı yazar; eski hesap eski olduğunu söyler', async () => {
-    goster({ zaman: '2026-12-28T02:15:00+03:00', guncel: false, sayaclar: { ...SAYACLAR, yazilamayan: null } });
+  it('SmartES bağlantısı kapalıysa sıfır değil kapalı yazar; eski hesap eski olduğunu söyler; toplamı sıfır olan satırda kırılım yazmaz', async () => {
+    goster({ zaman: '2026-12-28T02:15:00+03:00', guncel: false, sayaclar: { ...SAYACLAR, yazilamayan: null, ustLot: { ...sayac(0), hammadde: 0, islenmis: 0 } } });
     const k = await kart();
     expect(within(k).getByText('SmartES kapalı')).toBeTruthy();
+    expect(within(k).getByText('Bölünen işte üst işin lotunda duran').closest('.tc-bilgi-satir')!.querySelector('dd')!.textContent).toBe('Satır: 0');
     expect(within(k).getByText('Son gecenin hesabı yapılamadı, sayılar eski')).toBeTruthy();
   });
   it.each([
