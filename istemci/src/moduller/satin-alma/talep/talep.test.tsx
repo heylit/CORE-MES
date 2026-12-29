@@ -649,7 +649,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
     expect([miktar().value, miktar().getAttribute('aria-label')]).toEqual(['', 'Miktar (saat)']);
     expect(form.getByText(/^Emirde 12 adet\. Bu kart saat ile alınır: miktarı saat olarak yazın\./)).toBeTruthy();
-    fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac'), 'miktar yazılmadan gitmez').toBe(false);
     fireEvent.click(form.getByRole('button', { name: 'Kalem 1: kartı değiştir' }));
     expect(miktar().value).toBe('12');
@@ -657,7 +657,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
     fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
     fireEvent.change(miktar(), { target: { value: '2,5' } });
-    fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => expect(cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')?.govde).toMatchObject({ kalemler: [{ malzemeNo: 11, miktar: '2.5', isEmriId: 501 }] }));
   });
 
@@ -674,7 +674,7 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     fireEvent.focus(form.getByRole('combobox', { name: 'Hizmet' }));
     fireEvent.click(await screen.findByRole('option', { name: /Deneme kaplama/ }));
     expect(miktar().value).toBe('');
-    fireEvent.click(form.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(form.getByRole('button', { name: /^Talebi gönder/ }));
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
   });
 
