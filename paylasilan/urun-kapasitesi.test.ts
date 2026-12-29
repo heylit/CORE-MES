@@ -49,6 +49,9 @@ describe('ürün kapasite planı hesabı (5548, saf)', () => {
   test('yarım parçanın altındaki açık sayılmaz; geri kaldığı kesin ürün sonucu eksik olsa da öne sıralanır', () => {
     const u = coz([urun(1, [100.4], [op(7, [100.4], 60)])], [ist(7, [100])], 1).get(1)!;
     assert.deepEqual([u.durum, u.sonAcik, u.ilkAcik], ['yetisir', 0, null]);
+    // Eşiğin altındaki artık sonraki ayda eksi adet yazdırmaz.
+    const e = coz([urun(1, [100.4, 0.3], [op(7, [100.4, 0.3], 60)])], [ist(7, [100, 0])], 2).get(1)!;
+    assert.deepEqual([e.acik[0], Math.round(e.acik[1]!), e.karsilanan[1]], [0, 1, 0]);
     const b = (durum: UrunSonucu['durum'], enAcik: number) => ({ durum, sonAcik: 0, enAcik }) as UrunSonucu;
     assert.deepEqual([b('bilinmiyor', 0), b('gec', 3), b('bilinmiyor', 9)].sort(urunSirasi).map((x) => x.enAcik), [9, 3, 0]);
   });

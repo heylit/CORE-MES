@@ -45,15 +45,40 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     // Açık adım kümesi Kokpit'inkidir; taslak yalnız adıyla söylenir.
     const acik = isler.filter((i) => i.durum !== 'taslak');
     const projeEmirleri = acik.filter((i) => i.siparisSatiriId == null);
-    if (yetki.siparis) await kalemleriOku(await emirlerinProjeleri(db, projeEmirleri.map((i) => i.uretimEmriId)), projeEmirleri);
+    const kalanIs = await kalanIsiOku(acik);
+    if (yetki.siparis) await kalemleriOku(await emirlerinProjeleri(db, projeEmirleri.map((i) => i.uretimEmriId)), projeEmirleri, kalanIs);
     await rotalariOku([...new Set([...acilmamis.keys(), ...(yetki.emir ? acik.map((i) => i.malzemeNo) : [])])]);
-    if (yetki.emir) await emirleriOku(acik, isler.filter((i) => i.durum === 'taslak' && i.siparisSatiriId == null));
+    if (yetki.emir) await emirleriOku(acik, kalanIs, isler.filter((i) => i.durum === 'taslak' && i.siparisSatiriId == null));
     if (yetki.siparis) await acilmamisiYaz();
   }
 
   const acilmamis = new Map<number, { satirId: number; teslimler: AcilmamisTeslim[]; taslak: number }[]>();
 
-  async function kalemleriOku(projeler: ReadonlyMap<number, number>, projeEmirleri: readonly PlanIsEmri[]): Promise<void> {
+  // Açık emirlerin adım adım ve bütün olarak kalan işi (ürün adedi).
+  async function kalanIsiOku(acik: readonly PlanIsEmri[]) {
+    const sonlar = await emirSonlari(db);
+    const emirler = new Map<number, PlanIsEmri[]>();
+    for (const i of acik) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i]);
+    const idler = [...new Set([...emirler.keys(), ...sonlar.map((s) => s.uretimEmriId)])];
+    const kalanlar = await acikAdimKalanlari(db, idler);
+    const dugumler = await emirlerinDugumleri(db, idler);
+    const adim = (i: PlanIsEmri) => {
+      const adimAdedi = i.adimAdedi ?? i.adet;
+      const kalan = Math.max(0, kalanlar.get(i.id)?.kalan ?? adimAdedi);
+      const dugum = dugumler.get(i.uretimEmriId)?.get(i.opNo);
+      return { adimAdedi, kalan, dugum, karsilik: urunKarsiligi({ kalan, adimAdedi, adet: i.adet, carpan: Number(dugum?.birimCarpani ?? 1) || 1 }) };
+    };
+    const emir = (id: number) => {
+      const adimlar = emirler.get(id) ?? [];
+      const sonu = sonlar.filter((s) => s.uretimEmriId === id);
+      const adet = Math.max(0, ...sonu.map((s) => Math.min(s.adet, kalanlar.get(s.isEmriId)?.kalan ?? s.adet)), ...adimlar.map((i) => adim(i).karsilik));
+      return { adimlar, bas: adimlar[0] ?? sonu[0]!, adet };
+    };
+    return { idler, adim, emir };
+  }
+  type KalanIs = Awaited<ReturnType<typeof kalanIsiOku>>;
+
+  async function kalemleriOku(projeler: ReadonlyMap<number, number>, projeEmirleri: readonly PlanIsEmri[], kalanIs: KalanIs): Promise<void> {
     const acikKalemler = await uretilecekKalemler(db);
     const bitmisler = await projelerinBagsizBitmisEmirleri(db, [...new Set(acikKalemler.flatMap((k) => (k.projeId === null ? [] : [k.projeId])))]);
     // Biten bağsız emir önce projenin kapanmış siparişini karşılamış sayılır; yoksa eski üretim yeni siparişin talebini gizlerdi.
@@ -72,7 +97,7 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
       emirler: (emirler.get(k.siparisSatiriId) ?? []).map((e) => ({ ...e, takvimId: takvimler.get(e.emirId) ?? null })),
     })]));
     // Projeye bağlı, kalemi boş emir projenin aynı üründeki kalemini karşılar; yoksa aynı parça iki kez sayılırdı.
-    const projeAdedi = new Map<string, number>(), bitmisAdedi = new Map<string, number>();
+    const projeAdedi = new Map<string, number>(), uretilenAdet = new Map<string, number>(), bitmisAdedi = new Map<string, number>();
     for (const e of bitmisler) {
       const a = `${String(e.projeId)}|${String(e.malzemeNo)}`;
       bitmisAdedi.set(a, (bitmisAdedi.get(a) ?? 0) + emrinKarsiladigi({ ...e, takvimId: null }, e.telafiler));
@@ -82,12 +107,24 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
       if (proje === undefined || e.emirTuru === 'telafi' || e.emirTuru === 'rework') continue;
       const a = `${String(proje)}|${String(e.malzemeNo)}`;
       projeAdedi.set(a, (projeAdedi.get(a) ?? 0) + e.adet);
+      uretilenAdet.set(a, (uretilenAdet.get(a) ?? 0) + Math.max(0, e.adet - kalanIs.emir(e.uretimEmriId).adet));
     }
     const kalemAnahtari = (k: UretilecekKalem): string => `${String(k.projeId)}|${String(k.malzemeNo)}`;
     const teslimleri = (l: readonly UretilecekKalem[], a: string): AcilmamisTeslim[] => l.filter((k) => kalemAnahtari(k) === a)
       .flatMap((k) => acik.get(k.siparisSatiriId)!.teslimler).sort((x, y) => (x.termin ?? '9999').localeCompare(y.termin ?? '9999'));
-    for (const [a, adet] of bitmisAdedi) teslimleriDus([...teslimleri(kapanan, a), ...teslimleri(acikKalemler, a)], adet);
-    for (const [a, adet] of projeAdedi) teslimleriDus(teslimleri(acikKalemler, a), adet);
+    // Kalemden depodan çıkan adet kalemden zaten düştü; projenin ürettiğinden çıkmış sayılır ve bir de emirden düşülmez. Üretilmemiş adet sevk edilmiş olamaz.
+    const cikan = new Map<string, number>();
+    for (const k of kalemler) {
+      const adet = Math.min(k.miktar, (sevkler.get(k.siparisSatiriId) ?? []).reduce((t, x) => t + x.adet, 0));
+      if (adet > 0) cikan.set(kalemAnahtari(k), (cikan.get(kalemAnahtari(k)) ?? 0) + adet);
+    }
+    const cikandanAl = (a: string, enCok: number): number => {
+      const n = Math.min(cikan.get(a) ?? 0, enCok);
+      cikan.set(a, (cikan.get(a) ?? 0) - n);
+      return n;
+    };
+    for (const [a, adet] of bitmisAdedi) teslimleriDus([...teslimleri(kapanan, a), ...teslimleri(acikKalemler, a)], adet - cikandanAl(a, adet));
+    for (const [a, adet] of projeAdedi) teslimleriDus(teslimleri(acikKalemler, a), adet - cikandanAl(a, uretilenAdet.get(a) ?? 0));
     for (const k of acikKalemler) {
       const a = acik.get(k.siparisSatiriId)!;
       const teslimler = a.teslimler.filter((t) => t.adet > 0);
@@ -166,27 +203,13 @@ export async function urunTalebi(db: Db, { yetki, yerler, oranlar, aySayisi, buA
     }
   }
 
-  async function emirleriOku(acik: readonly PlanIsEmri[], elleTaslaklar: readonly PlanIsEmri[]): Promise<void> {
-    const sonlar = await emirSonlari(db);
-    const emirler = new Map<number, PlanIsEmri[]>();
-    for (const i of acik) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i]);
-    const idler = [...new Set([...emirler.keys(), ...sonlar.map((s) => s.uretimEmriId)])];
-    const kalanlar = await acikAdimKalanlari(db, idler);
-    const dugumler = await emirlerinDugumleri(db, idler);
+  async function emirleriOku(acik: readonly PlanIsEmri[], kalanIs: KalanIs, elleTaslaklar: readonly PlanIsEmri[]): Promise<void> {
     const numuneler = new Map([...await aqlNumuneleri(db, acik)].map(([id, x]) => [id, planNumunesi(x.n, x.N, x.basamaklar)] as const));
-    for (const id of idler) {
-      const adimlar = emirler.get(id) ?? [];
-      const emrinSonu = sonlar.filter((s) => s.uretimEmriId === id);
-      const bas = adimlar[0] ?? emrinSonu[0]!;
+    for (const id of kalanIs.idler) {
+      const { adimlar, bas, adet } = kalanIs.emir(id);
       const u = urunAc(bas.malzemeNo);
-      let adet = 0;
-      for (const s of emrinSonu) adet = Math.max(adet, Math.min(s.adet, kalanlar.get(s.isEmriId)?.kalan ?? s.adet));
       const yukler = adimlar.map((i): YeniYuk => {
-        const adimAdedi = i.adimAdedi ?? i.adet;
-        const kalan = Math.max(0, kalanlar.get(i.id)?.kalan ?? adimAdedi);
-        const dugum = dugumler.get(id)?.get(i.opNo);
-        const karsilik = urunKarsiligi({ kalan, adimAdedi, adet: i.adet, carpan: Number(dugum?.birimCarpani ?? 1) || 1 });
-        adet = Math.max(adet, karsilik);
+        const { adimAdedi, kalan, dugum, karsilik } = kalanIs.adim(i);
         const istasyonId = istasyonu(i.istasyonId ?? null, i.kaynak);
         const op = emirOpu(u, i, istasyonId, dugum !== undefined && dugum.malzemeNo !== i.malzemeNo);
         const sure = { ayarDk: sayi(i.ayarSuresiDk), dkAdet: sayi(i.birimSureDk), cevrimdeParca: i.cevrimdeParca ?? 1, hizOrani: oranlar(istasyonId).oran };

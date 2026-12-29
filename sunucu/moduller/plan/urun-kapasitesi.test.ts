@@ -292,6 +292,36 @@ describe('plan (gerçek PostgreSQL): ürün kapasite planı (5548)', () => {
     assert.deepEqual(talep(await urunu(m)), [0, 40], 'eski üretim kapanan siparişindir');
   });
 
+  test('projenin bağsız emrinden üretilip kalemden sevk edilen adet iki kez düşmez; üretilmemiş adet emirden çıkmış sayılmaz', async () => {
+    const m = await mamulAc();
+    const rota = await yururlugeAlinmisRota(m, iki());
+    const projeAc = async (kod: string) => (await sahip().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ($1, 'ORN proje', $2) RETURNING id", [kod, yoneticiId]))!.id;
+    const cik = (satir: number, urunNo: number, adet: number) => sahip().sorgu(
+      `INSERT INTO sevkiyat_bekleyen (kaynak, yon, satis_siparis_satiri_id, firma_id, malzeme_no, adet, serbest_zamani, tasima, depo_zamani, depo_kisi_id)
+       VALUES ('siparis', 'gidis', $1, $2, $3, $4, now(), 'biz', now(), $5)`, [satir, firmaId, urunNo, adet, yoneticiId]);
+    const proje = await projeAc('ORN.PROJE4');
+    const s = await siparisAc([{ malzemeNo: m, miktar: 200 }], gunu(1), 'onayli', proje);
+    const e = await emirAc(rota, 100, gunu(1), null, proje);
+    await emriKapat(e.emir, 'bitti', 100);
+    assert.deepEqual(talep(await urunu(m)), [0, 100]);
+    await cik(s.satirlar[0]!, m, 100);
+    assert.deepEqual(talep(await urunu(m)), [0, 100], 'biten emrin sevk edilen adedi');
+    await cik(s.satirlar[0]!, m, 30);
+    assert.deepEqual(talep(await urunu(m)), [0, 70], 'emrin ürettiğinden fazlası eski stoktan çıkmıştır');
+
+    const m2 = await mamulAc();
+    const rota2 = await yururlugeAlinmisRota(m2, iki());
+    const proje2 = await projeAc('ORN.PROJE5');
+    const s2 = await siparisAc([{ malzemeNo: m2, miktar: 200 }], gunu(1), 'onayli', proje2);
+    const a = await emirAc(rota2, 100, gunu(1), null, proje2);
+    await cik(s2.satirlar[0]!, m2, 40);
+    assert.deepEqual(talep(await urunu(m2)), [100, 60], 'açık emir üretmeden çıkan stoktandır');
+    await sahip().sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [a.emir]);
+    await say(a.emir, a.isler[0]!, istasyonA, 'saglam', 40);
+    await say(a.emir, a.isler[1]!, istasyonB, 'saglam', 40);
+    assert.deepEqual(talep(await urunu(m2)), [60, 100], 'açık emrin üretip sevk edilen adedi');
+  });
+
   test('projeye bağlı telafi emri kalemi ikinci kez karşılamaz', async () => {
     const m = await mamulAc();
     const rota = await yururlugeAlinmisRota(m, iki());
