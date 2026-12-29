@@ -106,6 +106,21 @@ test.describe('5502 Yeni proje', () => {
     await sigar(page);
   });
 
+  test('hazır siparişler geç gelince kategori yerinden kaymaz', async ({ page, ac }) => {
+    let birak: () => void = () => {};
+    const bekle = new Promise<void>((r) => { birak = r; });
+    await projeAc(page, async (yol) => {
+      await page.route(/siparis-secenekleri\?bagsiz=1/, async (r) => { await bekle; await r.fulfill({ json: { siparisler: SIPARISLER.map((s) => ({ ...s, firmaAd: 'Örnek Makina Ltd. Şti.' })) } }); });
+      await ac(yol);
+      const kutu = pencere(page).getByRole(page.viewportSize()!.width < 768 ? 'combobox' : 'radiogroup', { name: /^Kategori/ });
+      await expect(pencere(page).getByRole('group', { name: 'Siparişler geliyor' })).toHaveCount(1);
+      const once = (await kutu.boundingBox())!.y;
+      birak();
+      await expect(siparis(page, 'SP-ORN-0091')).toBeVisible();
+      expect(Math.abs((await kutu.boundingBox())!.y - once)).toBeLessThanOrEqual(2);
+    });
+  });
+
   test('klavye açık telefonda her kutu ve Kaydet ekranda kalır', async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width !== 360, 'telefon boyları');
     await projeAc(page, ac);

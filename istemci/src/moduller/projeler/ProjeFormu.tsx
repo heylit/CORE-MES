@@ -96,7 +96,7 @@ function ProjeAlanlari({ proje, kapat, acildi, yenile }: ProjeFormuOzellikleri &
     if (bitis === '' || bitis === siparis?.termin) bitisYaz(s?.termin ?? '');
     oneriYaz(yeniAd);
     siparisYaz(s);
-    if (s !== null) { kategoriYaz(MUSTERI_KATEGORISI); genelYaz(false); firmaYaz(null); }
+    if (s !== null) { kategoriYaz(MUSTERI_KATEGORISI); genelYaz(false); }
     hataSil('kategori', 'firma', 'ad');
   };
   const kategoriSec = (k: ProjeKategorisi | '') => {
@@ -170,7 +170,7 @@ function ProjeAlanlari({ proje, kapat, acildi, yenile }: ProjeFormuOzellikleri &
   };
 
   const siparisli = siparis === null ? false : 'siparişten';
-  const musteriAdi = siparis?.firmaAd ?? firma?.ad ?? null;
+  const musteriAdi = siparis === null ? firma?.ad ?? null : siparis.firmaAd;
   const satirlar: FormOzetSatiri[] = [
     ...(yeni ? [{ ad: 'Kategori', deger: kategori === '' ? null : kategoriAdi(kategori), zorunlu: true, varsayilan: siparisli, git: 'kategori' }] : []),
     ...(!yeni || musteriIsi ? [{ ad: 'Müşteri', deger: musteriAdi === null ? null : kisaFirmaAdi(musteriAdi), zorunlu: yeni, varsayilan: siparisli, git: 'musteri' }] : []),

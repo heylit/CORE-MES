@@ -95,7 +95,7 @@ export function AdresFormu({ firmaId, firmaAd, kartSurumu, adres, kapat }: Ozell
   const d = form.degerler, yeni = adres === null;
   const [yapistirilan, yapistirilanYaz] = useState('');
   const [oneri, oneriYaz] = useState('');
-  // Elle yazılan kutunun üstüne metinden ayrılan değer yazılmaz.
+  // Elle yazılan kutunun üstüne metinden ayrılan değer yazılmaz; metin boşalınca ya da tamamının yerine yenisi yapıştırılınca bütün kutular yenisinden dolar.
   const [elle, elleYaz] = useState<ReadonlySet<string>>(new Set());
   const [konumAcik, konumAcikYaz] = useState(false);
   const degis = (yama: Partial<Degerler>) => {
@@ -107,6 +107,7 @@ export function AdresFormu({ firmaId, firmaAd, kartSurumu, adres, kapat }: Ozell
   const elYaz = (alan: keyof AyrilanAdres) => ({ ...form.alan(alan), onChange: (o: { target: { value: string } }) => { elleYaz((e) => new Set([...e, alan])); degis({ [alan]: o.target.value }); } });
   const metniAyir = (m: string) => {
     yapistirilanYaz(m);
+    if (m.trim() === '') elleYaz(new Set());
     degis(Object.fromEntries(Object.entries(adresiAyir(m)).filter(([a]) => !elle.has(a))));
   };
   const yer = [d.ilce.trim(), d.il.trim()].filter((x) => x !== '').join(' / ');
@@ -130,7 +131,7 @@ export function AdresFormu({ firmaId, firmaAd, kartSurumu, adres, kapat }: Ozell
         <FormKarti simge="pin" baslik="Adres bilgileri" not={yeni ? 'Yapıştırın; il, ilçe ve posta kodu ayrılır.' : undefined}>
           {yeni && (
             <div className="tc-ozf-yapistir">
-              <CokSatir etiket="Adresin tamamı" rows={2} autoFocus data-enter-ilerler="" placeholder="E-postadan ya da belgeden yapıştırın" value={yapistirilan} onChange={(o) => { metniAyir(o.target.value); }} />
+              <CokSatir etiket="Adresin tamamı" rows={2} autoFocus data-enter-ilerler="" placeholder="E-postadan ya da belgeden yapıştırın" value={yapistirilan} onPaste={(o) => { const k = o.currentTarget; if (k.value !== '' && k.selectionStart === 0 && k.selectionEnd === k.value.length) elleYaz(new Set()); }} onChange={(o) => { metniAyir(o.target.value); }} />
             </div>
           )}
           <div className="tc-ozf-alanlar">

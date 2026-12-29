@@ -50,6 +50,8 @@ export function SiparisSecimi({ secili, sec }: { secili: SiparisSecenegi | null;
   const hazir = [...(bagsiz.data?.siparisler ?? [])].sort((x, y) => (x.termin ?? '9').localeCompare(y.termin ?? '9')).slice(0, HAZIR_SIPARIS);
   return (
     <div className="tc-prj-siparisler">
+      {/* Yerleri baştan ayrılır: cevap gelince form kayıp Kategori'ye basan siparişe basmasın. */}
+      {bagsiz.isPending && <div role="group" aria-label="Siparişler geliyor" aria-busy="true">{Array.from({ length: HAZIR_SIPARIS }, (_, i) => <button key={i} type="button" disabled><Simge ad="box" /><span><b>…</b><small>…</small></span></button>)}</div>}
       {hazir.length > 0 && (
         <div role="group" aria-label="Projesi açılmamış siparişler">
           {hazir.map((s) => (
