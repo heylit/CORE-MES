@@ -95,7 +95,6 @@ export class EmirSayfasi {
     const s = this.sayfa;
     const gonder = new RegExp(`^${String(oplar.length)} işi gönder$`);
     await sayfaAc(s, '/arkon/uretim?bolum=tablo&sutunlar=hazirlik');
-    await tikla('Toplu seç', dugme(s, 'Toplu seç'), 30_000);
     for (const op of oplar) await tikla(`Op ${String(op)} seçimi`, s.getByRole('checkbox', { name: `Seç: ${emirNo} OP ${String(op)}`, exact: true }), 30_000);
     await tikla('Seçilenleri gönder', dugme(s.getByRole('toolbar', { name: 'Seçilen işler' }), gonder));
     const p = await bekleGorunsun('Terminale gönder penceresi', s.getByRole('dialog', { name: /^Terminale gönder/ }), 30_000);

@@ -31,7 +31,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Kontrol planı"nda ölçüleri onaylayın, "Adım ekle" ile operasyon adımı ekleyin.',
       '"Gönderim öncesi kontrol"den geçin, "Önizle", sonra "Terminale gönder".',
       'Hazır işi paketi açmadan göndermek için Tablo\'da işin satırındaki "Gönder"e basın; başlamamış iş aynı yerdeki "Geri çek" ile terminalden alınır.',
-      'Birden çok iş için Tablo\'da sütunlardan "Hazırlık"ı seçin, "Toplu seç"e basın, işleri işaretleyin, alttaki çubuktan gönderin ya da geri çekin.',
+      'Birden çok iş için Tablo\'da satır başındaki kutuları işaretleyin ya da "Gönderilecekleri seç"e basın; alttaki çubuktan gönderin ya da geri çekin.',
     ],
     sinirlar: [
       'Yeni paket yalnız üretim emri açılınca oluşur.',

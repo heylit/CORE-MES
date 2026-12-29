@@ -98,6 +98,10 @@ export const hazirlikBolumu = z.object({
     terminaleGitmez: z.boolean().optional(),
     // Terminaldeki sürüm eskidir: paket gönderildikten sonra değişti ya da malzemenin çizimi olmadan gitti. Bölünmüş işte paylardan biri yeter.
     gonderilecek: z.enum(['degisti', 'cizimsiz']).nullable(),
+    // Terminalin açtığı paketlerden (bölünmüş işte canlı paylar) kaçı gönderildi. an ve kisi son gönderimindir; yalnız hepsi gönderilmişse
+    // doludur, eski kayıtta kişi bilinmeyebilir. gonderilmedenAcik: gönderilmemiş paketi de terminalde açılır (yayını elle onaylı, ya da
+    // gönderilmiş operasyona sonradan gelen parça).
+    gonderim: z.object({ giden: sayi, toplam: sayi, an: zamanSemasi.nullable(), kisi: z.string().nullable(), gonderilmedenAcik: z.boolean() }).optional(),
     // Terminaldeki son sürüm, tamamlanmamış maddeyle uyarı verilerek gönderildi.
     uyariylaGitti: z.boolean(),
     // Terminaldeki son sürüm, gerekçe istenen eksikle gönderildi.

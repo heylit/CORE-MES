@@ -19,7 +19,7 @@ export function secilemezNedeni(s: Is, y: SecimYetkisi): string | null {
   if ((y.gonder && (gonderilir(s) || cekilir(s))) || (y.duzenle && taslakMi(s))) return null;
   if (bittiMi(s)) return 'İş bitti';
   if (taslakMi(s)) return s.is.istasyonId === null ? KAYNAK_BEKLIYOR : terminalsiz(s) ? 'Bu iş terminale gönderilmez' : 'Paketi henüz gönderilmedi';
-  return baslamadi(s.is) ? 'İş terminalde; geri çekme yetkiniz yok' : 'Başlamış iş tek tek geri çekilir';
+  return baslamadi(s.is) ? 'İş terminalde; geri çekme yetkiniz yok' : 'Başlamış iş toplu çekilmez; işin Hazırlık sayfasından geri çekilir';
 }
 
 // Bölünmüş ya da iki kişide görünen iş bir kez sayılır.

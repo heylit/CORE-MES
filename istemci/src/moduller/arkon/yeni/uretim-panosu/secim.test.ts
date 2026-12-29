@@ -35,7 +35,7 @@ describe('toplu seçim kuralları (4714)', () => {
     expect(secilemezNedeni(s({ durum: 'tamam' }, { paket: 'done' }), HEPSI)).toBe('İş bitti');
     expect(secilemezNedeni(s({ istasyonId: null }, { paket: null, maddeler: [{ madde: 'yayin', hal: 'gerekmez' }] }), YALNIZ_GONDER)).toBe('Planlamada kaynak bekliyor');
     expect(secilemezNedeni(s({}, { paket: 'draft', terminaleGitmez: true }), YALNIZ_GONDER)).toBe('Bu iş terminale gönderilmez');
-    expect(secilemezNedeni(s({ durum: 'calisiyor' }, { paket: 'published' }), HEPSI)).toBe('Başlamış iş tek tek geri çekilir');
+    expect(secilemezNedeni(s({ durum: 'calisiyor' }, { paket: 'published' }), HEPSI)).toBe('Başlamış iş toplu çekilmez; işin Hazırlık sayfasından geri çekilir');
     expect(secilemezNedeni(s({}, { paket: 'published' }), YALNIZ_DUZENLE)).toBe('İş terminalde; geri çekme yetkiniz yok');
     expect(secilemezNedeni(s({ durum: 'durdu', hazirlikDurdu: true }, { paket: 'published' }), YALNIZ_DUZENLE)).toBe('İş terminalde; geri çekme yetkiniz yok');
   });

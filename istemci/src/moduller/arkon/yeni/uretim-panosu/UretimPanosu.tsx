@@ -10,7 +10,7 @@ import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslamadi, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
 import { haliSakla, saklananHal, type TabloHali } from './donus.ts';
 import { useHazirlikGorunumleri } from './gorunumler.tsx';
-import { secilebilirler, secimOzeti } from './secim.ts';
+import { gonderilir, secilebilirler, secimOzeti } from './secim.ts';
 import { SecimCubugu, secimliSutunlar } from './Secim.tsx';
 import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, SapmaPenceresi, topluAdresi, useGeriCek } from './pencereler.tsx';
 import { KUME_ADI, kumeler, kumeSutunlari, seritTonu, sutunlariKur, type Kume } from './sutunlar.tsx';
@@ -25,18 +25,20 @@ const BAKIS: Readonly<Record<Bakis, { baslik: string; simge: SimgeAdi }>> = { ma
 
 // Seçim adreste durur (bağlantı aynı görünümü açar) ve bu cihazda hatırlanır. Art arda iki seçimde ikincisi, adres daha çizilmeden
 // birincisinin üstüne yazılır: son yazılan adres burada tutulur, yoksa ilk seçim kaybolur.
-function useGorunum(): { bakis: Bakis; kume: Kume; yaz: (ad: 'satirlar' | 'sutunlar', v: string) => void } {
+const KUMELER = Object.keys(KUME_ADI) as Kume[];
+function useGorunum(gonderir: boolean): { bakis: Bakis; kume: Kume; yaz: (ad: 'satirlar' | 'sutunlar', v: string) => void } {
   const [arama, aramaYaz] = useSearchParams();
   const [son, sonYaz] = useYerelSecim<Record<string, string>>('uretimTablo', {});
   const adres = useRef({ arama, son });
   useEffect(() => { adres.current = { arama, son }; }, [arama, son]);
+  // 5560: gönderebilen kişide açılış gönderme kümesidir. Eski `sutunlar` seçimi o kişide sayılmaz; bundan sonraki seçim `acilis` adıyla hatırlanır.
   const oku = <T extends string>(ad: string, gecerli: readonly T[], ilk: T): T => gecerli.find((x) => x === arama.get(ad)) ?? gecerli.find((x) => x === son[ad]) ?? ilk;
   return {
-    bakis: oku('satirlar', BAKISLAR, 'makine'), kume: oku('sutunlar', Object.keys(KUME_ADI) as Kume[], 'ozet'),
+    bakis: oku('satirlar', BAKISLAR, 'makine'), kume: KUMELER.find((k) => k === arama.get('sutunlar')) ?? KUMELER.find((k) => k === son['acilis']) ?? (gonderir ? 'gonderme' : KUMELER.find((k) => k === son['sutunlar']) ?? 'ozet'),
     yaz: (ad, v) => {
       const y = new URLSearchParams(adres.current.arama);
       y.set(ad, v);
-      adres.current = { arama: y, son: { ...adres.current.son, [ad]: v } };
+      adres.current = { arama: y, son: { ...adres.current.son, [ad === 'sutunlar' ? 'acilis' : ad]: v } };
       sonYaz(adres.current.son);
       aramaYaz(y, { replace: true });
     },
@@ -67,18 +69,19 @@ export function UretimPanosu() {
   const yarin = useYarininHedefi(gun === 'yarin', veri.data?.tarih ?? tesisGunu(Date.now()));
   const simdi = useSimdi(30_000);
   const [wc] = useTesisSecimi('uretimWc');
-  const { bakis, kume: istenenKume, yaz } = useGorunum();
+  const gonderir = yetkiVar('pkg.publish') && !saltOkunur;
+  const { bakis, kume: istenenKume, yaz } = useGorunum(gonderir && acilabilir('hazirlik'));
   const cevap = useMemo(() => {
     if (veri.data === undefined) return null;
     const c = gun === 'yarin' ? yarinaCevir(veri.data, yarin.data?.kaynaklar ?? []) : veri.data;
     return tesiseGore(c, wc === '' ? null : (kod) => istasyonBul(ayarlar.tesis, kod).wc === wc);
   }, [veri.data, gun, yarin.data, wc, ayarlar.tesis]);
   const acikKumeler = useMemo(() => (cevap === null ? [] : kumeler(cevap)), [cevap]);
-  const kume = acikKumeler.includes(istenenKume) ? istenenKume : 'ozet';
+  // TV makine durumunu gösterir; gönderme sütunları uzaktan izlenen ekran için değildir.
+  const kume = acikKumeler.includes(istenenKume) && !(tv && istenenKume === 'gonderme') ? istenenKume : 'ozet';
   const [kutu, kutuYaz] = useState<Kutu | null>(ilk?.kutu ?? null);
   const [degisen, degisenYaz] = useState<ReadonlySet<string>>(ilk?.degisen ?? new Set());
-  // null: toplu seçim kapalı.
-  const [isaretli, isaretliYaz] = useState<ReadonlySet<number> | null>(ilk?.secim ?? null);
+  const [isaretli, isaretliYaz] = useState<ReadonlySet<number>>(ilk?.secim ?? new Set());
   const dar = useDar();
 
   const duz = useMemo((): Satir[] => {
@@ -89,8 +92,7 @@ export function UretimPanosu() {
   const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | { tur: 'sapma' } | null>(null);
   const tazele = usePaketEkranlariniTazele();
   const topluCekiliyor = useRef(false);
-  const geriCek = useGeriCek((cekildi) => { if (cekildi && topluCekiliyor.current) isaretliYaz(null); tazele(); });
-  const gonderir = yetkiVar('pkg.publish') && !saltOkunur;
+  const geriCek = useGeriCek((cekildi) => { if (cekildi && topluCekiliyor.current) isaretliYaz(new Set()); tazele(); });
   const yetki = useMemo(() => ({ hazirlik: acilabilir('hazirlik') && !saltOkunur, gonder: gonderir, bakim: yetkiVar('maint.work') && !saltOkunur }), [acilabilir, gonderir, yetkiVar, saltOkunur]);
   const yap = useRef<(e: Eylem, s: Satir) => void>(() => undefined);
   yap.current = (e, s) => {
@@ -121,18 +123,23 @@ export function UretimPanosu() {
     return { ustler: [...g.values()].map((d) => baslikSatiri(d.ust)), altlar: new Map([...g].map(([k, d]) => [k, d.isler])) };
   }, [izgara.satirlar]);
 
-  // Seçim yalnız Hazırlık kümesindedir. Süzgeçle gizlenen ya da artık seçilemeyen iş seçili kalmaz.
+  // 5560: kutular her kümede açıktır. Süzgeçle gizlenen ya da artık seçilemeyen iş seçili kalmaz.
   const secimYetkisi = useMemo(() => ({ gonder: yetki.hazirlik && yetki.gonder, duzenle: yetki.hazirlik && yetkiVar('pkg.edit') }), [yetki, yetkiVar]);
-  const secilir = kume === 'hazirlik' && !tv;
+  const secilir = (secimYetkisi.gonder || secimYetkisi.duzenle) && !tv && cevap?.hazirlik != null;
   const secenek = useMemo(() => (secilir ? secilebilirler(izgara.satirlar, secimYetkisi) : new Map<number, Satir>()), [secilir, izgara.satirlar, secimYetkisi]);
-  const secili = useMemo(() => new Set([...(isaretli ?? [])].filter((id) => secenek.has(id))), [isaretli, secenek]);
-  const secimAcik = secilir && isaretli !== null;
+  const secili = useMemo(() => new Set([...isaretli].filter((id) => secenek.has(id))), [isaretli, secenek]);
+  const gonderilecekler = useMemo(() => (secimYetkisi.gonder ? [...secenek].flatMap(([id, s]) => (gonderilir(s) ? [id] : [])) : []), [secenek, secimYetkisi]);
+  const gonderSec = `Gönderilecekleri seç (${String(gonderilecekler.length)})`;
   useEffect(() => {
-    if (isaretli === null || cevap === null) return;
-    if (!secilir) isaretliYaz(null); else if (secili.size !== isaretli.size) isaretliYaz(secili);
-  }, [cevap, secilir, isaretli, secili]);
+    if (cevap === null || secili.size === isaretli.size) return;
+    // Bitmiş, başlamış ya da başkasının gönderdiği iş sessizce düşer; süzgecin gizlediği söylenir.
+    const suzulen = secilir ? secilebilirler(satirlariKur(cevap, dallar(cevap, bakis)), secimYetkisi) : new Map<number, Satir>();
+    const cikan = [...isaretli].filter((id) => !secili.has(id) && suzulen.has(id)).length;
+    if (cikan > 0) soyle(`${String(cikan)} iş süzgeç dışında kaldı, seçimden çıktı`, 'bilgi');
+    isaretliYaz(secili);
+  }, [cevap, bakis, secilir, secimYetkisi, isaretli, secili, soyle]);
   const isaretle = useCallback((isler: readonly number[], acik: boolean) => isaretliYaz((o) => { const y = new Set(o); for (const id of isler) if (acik) y.add(id); else y.delete(id); return y; }), []);
-  const gosterilen = useMemo(() => (secimAcik ? secimliSutunlar(sutunlar, { secili, secenek, altlar, yetki: secimYetkisi, isaretle, soyle: (m) => soyle(m, 'bilgi') }) : sutunlar), [secimAcik, sutunlar, secili, secenek, altlar, secimYetkisi, isaretle, soyle]);
+  const gosterilen = useMemo(() => (secilir ? secimliSutunlar(sutunlar, { secili, secenek, altlar, yetki: secimYetkisi, isaretle, soyle: (m) => soyle(m, 'bilgi') }) : sutunlar), [secilir, sutunlar, secili, secenek, altlar, secimYetkisi, isaretle, soyle]);
 
   const hal = useRef<{ yer: string; hal: TabloHali } | null>(null);
   hal.current = { yer, hal: { suzgec: izgara.izgara.suzgec!.degerler, siralama: izgara.siralama, arama: izgara.arama?.deger ?? '', kutu, gun, degisen, secim: isaretli } };
@@ -184,9 +191,14 @@ export function UretimPanosu() {
           serit={seritTonu} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
           arac={{
             sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
-            ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }), ...(secilir && (secimAcik || secenek.size > 0) ? { topluSec: () => isaretliYaz(secimAcik ? null : new Set()), topluSecYeri: 'arac' as const, topluSecAcik: secimAcik } : {}),
+            ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }),
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
+                {gonderilecekler.length === 0 ? null : (
+                  <Dugme simge="check" aria-label={gonderSec} title={gonderSec} disabled={gonderilecekler.every((id) => secili.has(id))} onClick={() => isaretliYaz((o) => new Set([...o, ...gonderilecekler]))}>
+                    <span className="tc-up-uzun">Gönderilecekleri seç </span>({gonderilecekler.length})
+                  </Dugme>
+                )}
                 {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}
                 {dar ? null : <Dugme simge="expand" aria-label="TV modu" title="TV modu" onClick={tvDegistir} />}
               </>
@@ -194,8 +206,8 @@ export function UretimPanosu() {
           }}
           bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
         />
-        {!secimAcik ? null : (
-          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(null)} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
+        {secili.size === 0 ? null : (
+          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(new Set())} gonder={(l) => { void gezin(gonderAdresi(l), { state: TABLODAN }); }}
             cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l), { state: TABLODAN }); }} />
         )}
         {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir.</p>}
@@ -214,6 +226,7 @@ const dalSatiri = (l: readonly Satir[], anahtar: string): Satir | undefined => {
 const hazirlikSirasi = (s: Satir): number | null => (s.hazirlik === null ? null : -s.hazirlik.eksik * 100 - s.hazirlik.uyari);
 // Ekranda metin olan sütunların sıra değeri.
 const SIRA: Readonly<Record<string, (s: Satir) => string | number | null>> = {
+  gonderme: (s) => s.hazirlik?.gonderim?.an ?? null,
   baslar: (s) => s.is?.baslar ?? null, biter: (s) => s.is?.biter ?? null, termin: (s) => s.is?.termin ?? null, adet: (s) => (s.is === null ? null : s.is.adet - s.is.biten),
   sure: (s) => (s.ust.durum?.beri == null ? null : -Date.parse(s.ust.durum.beri)), hazirlik: hazirlikSirasi, isDurumu: hazirlikSirasi, sapma: (s) => s.sapma?.dakika ?? null,
   yapilan: (s) => s.hedef?.yapilan ?? null,

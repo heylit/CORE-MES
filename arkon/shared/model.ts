@@ -55,7 +55,7 @@ export interface Step { id: string; t: string; d?: string; r?: number; on?: numb
 export interface SampleRule { when: 'first' | 'every' | 'time' | 'shift' | 'last'; n?: number; who: ('q' | 'op')[]; items: 'all' | 'crit' | number[]; gate?: boolean }
 /** 4212: eksikle gönderim: aşılan maddeler ve gerekçe; an (`eksikleAt`) sunucuda damgalanır */
 export interface EksikleGonderim { m: string[]; g: string }
-export interface PublishHistory { v: number; rev: string; at: Ms; by: string; /** eski gönderimde kalite onayını veren */ ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms; /** 4471: Uyarır satırıyla aşılan eksik madde adları; sunucu yazar */ uyari?: { m: string[] } }
+export interface PublishHistory { v: number; rev: string; at: Ms; by: string; /** eski gönderimde kalite onayını veren */ ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms; /** 5560: gönderimin sunucudaki anı; sunucu yazar */ gonderimAt?: Ms; /** 4471: Uyarır satırıyla aşılan eksik madde adları; sunucu yazar */ uyari?: { m: string[] } }
 export interface Pkg {
   id: Id; no: string; opType: OpType; st: Record<string, any>; partNo: string; part: string; /** emrin projesinin adı (CORE yazar; projesizde ve Arkon paketinde boş) */ proje?: string; rev: string; op: string;
   /** istasyon kodu (eski adıyla "machine") */ machine: Id; /** belirli makine */ mc?: Id;
