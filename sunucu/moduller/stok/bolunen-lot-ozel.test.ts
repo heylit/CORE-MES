@@ -68,6 +68,17 @@ describe('5500: bölünen lotun özel hâlleri', { timeout: 280_000 }, () => {
   });
 
   // Kolun payı bir kez ayrılır: sonradan gelen malzeme kalanındır.
+  test('partinin iki lotu varken elde kalan ana iş kartı geçmez: hangi lotun sayıldığı seçilmez, sayım yazılmaz', async () => {
+    const x = await t.isAcMiktarla(DUZ, '20');
+    await t.lotluVer(x.id, x.ham, '25');
+    const ana = await t.s().sorgu<{ id: number }>('SELECT id::int FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL ORDER BY id', [x.id]);
+    const [p1] = await t.dagitOlcusuz(x.id, [5, 4]) as [number, number];
+    const kendi = await t.s().sorgu<{ id: number }>('SELECT id::int FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL ORDER BY id', [p1]);
+    assert.equal(kendi.length, 2);
+    await assert.rejects(t.kartlaBasla(p1, 10, ana[0]!.id), /Bu kart üst partinin/);
+    await t.kartlaSay(p1, 1, kendi[0]!.id);
+  });
+
   test('kol hamını işledikten sonra ana işin kalan malzemesi gelir: kol fazladan pay almaz', async () => {
     const x = await t.isAcMiktarla(DUZ, '25');
     t.adla(x.id, 'ana');

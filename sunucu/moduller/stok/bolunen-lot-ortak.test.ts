@@ -86,9 +86,9 @@ export function bolunenLotOrtami(sema: string) {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
   // İşin parçası başka istasyona gönderilir; alınana kadar yoldadır. Kalan operasyonlar o istasyonda yapılır.
-  const gonder = async (x: Is, miktar: number, emirler: readonly number[], g: { statuId?: number | null } = {}) => {
+  const gonder = async (x: Is, miktar: number, emirler: readonly number[], g: { statuId?: number | null; lotunIsi?: number } = {}) => {
     const b = (await s().tek<{ statu: number | null; parti: number; konum: number }>(
-      'SELECT statu_id::int AS statu, parti_id::int AS parti, konum_id::int AS konum FROM stok_bakiye WHERE malzeme_id = $1 AND miktar >= $2 AND ($3::int IS NULL OR statu_id = $3) ORDER BY id LIMIT 1', [x.ham, miktar * 5, g.statuId ?? null]))!;
+      'SELECT statu_id::int AS statu, parti_id::int AS parti, konum_id::int AS konum FROM stok_bakiye WHERE malzeme_id = $1 AND miktar >= $2 AND ($3::int IS NULL OR statu_id = $3) AND ($4::int IS NULL OR parti_id IN (SELECT p.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = $4)) ORDER BY id LIMIT 1', [x.ham, miktar * 5, g.statuId ?? null, g.lotunIsi ?? null]))!;
     const kod = `BL-${randomUUID().slice(0, 6).toUpperCase()}`;
     const istasyon = (await s().tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, tip) SELECT $1, $1, min(id), 'talasli' FROM is_merkezi RETURNING id", [kod]))!.id;
     await s().sorgu("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT min(id), $1, 'istasyon', $2 FROM stok_depo", [kod, istasyon]);

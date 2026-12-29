@@ -128,7 +128,7 @@ describe('5500: bölünen işin lotu da bölünür', { timeout: 280_000 }, () =>
     const x = await t.isAc(r, 'terminal');
     await t.say(x, x.id, 10, 9);
     const kol = await t.kolAyir(x, x.id, 2, 4, 40);
-    const g = await t.gonder(x, 4, [kol]);
+    const g = await t.gonder(x, 4, [kol], { lotunIsi: kol });
     await t.olay(x, nasil, () => (nasil === 'iptal edilir' ? t.iptal(kol) : t.geriKat(x.id, kol)));
     await t.olay(x, 'alma', () => g.al());
     assert.deepEqual(await t.tablo(x), { 'ana OP10': 9 });
