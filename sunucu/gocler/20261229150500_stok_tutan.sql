@@ -38,7 +38,8 @@ CREATE TRIGGER stok_tutan_donusum_bosaltilmaz BEFORE TRUNCATE ON stok_tutan_donu
 -- (yalnız a, a ve b, yalnız b). bilinmiyor: dilim deftere yetişemedi ya da hesap tutmadı; okuyan bu dilime güvenmez.
 CREATE TABLE stok_tutan_dilim (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  malzeme_id integer NOT NULL REFERENCES malzeme_katalog_karti (no),
+  -- Karta bağ kurulmaz: dilim hareket defterinden türer, kartı zaten hareket tutar; ikinci bağ kartın kullanım yerlerine yeni bir ad eklerdi.
+  malzeme_id integer NOT NULL,
   konum_id int NOT NULL REFERENCES stok_konum,
   parti_id bigint REFERENCES stok_parti (id),
   statu_id int REFERENCES recete_rota_statu (id),
@@ -74,7 +75,7 @@ CREATE TABLE stok_tutan_islenen (
   zaman timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE TABLE stok_tutan_baslangic (
-  malzeme_id integer PRIMARY KEY REFERENCES malzeme_katalog_karti (no),
+  malzeme_id integer PRIMARY KEY,
   ilk_hareket_id bigint NOT NULL,
   zaman timestamptz NOT NULL DEFAULT clock_timestamp()
 );
