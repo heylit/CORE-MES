@@ -8,7 +8,7 @@ export const TEZGAH_SINIRI_EN_COK = 20;
 export const MERKEZSIZ = 'İş merkezi atanmamış';
 export const VARDIYA_SECILMEDI = 'Vardiya seçilmedi';
 // Plan insanlı istasyonun işini yalnız vardiyası seçilmiş kişiye verir (1959 a). Rotada adıma adıyla yazılmış kişi bunun dışındadır.
-export const VARDIYASIZ_UYARISI = `${VARDIYA_SECILMEDI}, istasyon işlerine aday olmaz`;
+export const VARDIYASIZ_SONUCU = 'İstasyon işlerine aday olmaz';
 export const kisiAnahtari = (id: number): string => `kisi:${String(id)}`;
 
 export type Yetkinlik = NonNullable<TesisVerisi['yetkinlikler']>[number];
@@ -58,7 +58,7 @@ export function kisiSatirlari(v: TesisVerisi): KisiSatiri[] {
       makineler: (kayit?.makineIdleri ?? []).map(makineKodu), ayarlar: ayar.map((a) => makineKodu(a.makineId)),
     };
     const uyarilar = [
-      k.atamalar.length === 0 && 'Atanmamış', vardiyaEksik && VARDIYASIZ_UYARISI, yetkinlik?.istasyonlar.length === 0 && 'Yetkinliği yok',
+      k.atamalar.length === 0 && 'Atanmamış', vardiyaEksik && VARDIYA_SECILMEDI, yetkinlik?.istasyonlar.length === 0 && 'Yetkinliği yok',
       yetkinlik !== null && yetkinlik.dolanlar.length > 0 && `Süresi doldu: ${yetkinlik.dolanlar.join(', ')}`,
     ].filter((x) => x !== false);
     return {

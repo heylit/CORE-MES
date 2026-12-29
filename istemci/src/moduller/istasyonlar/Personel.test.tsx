@@ -32,7 +32,7 @@ const TAKVIM = {
   bugun: '2026-10-13',
 } satisfies TakvimCevabi;
 const ek = { ...kisitlar, '/vardiya-takvimi': TAKVIM };
-const VARDIYASIZ = 'Vardiya seçilmedi, istasyon işlerine aday olmaz';
+const VARDIYASIZ = 'Vardiya seçilmedi', VARDIYASIZ_SONUCU = 'İstasyon işlerine aday olmaz';
 const VARDIYACI: Kullanici = { id: 3, ad: 'Deneme Vardiyacı', islemler: ['sayfa.istasyonlar', 'vardiya.yaz'] };
 const ac = async (kullanici = YONETICI, veri: Record<string, unknown> = ek, sorgu = '') => {
   const cagrilar = sunucuKur(kullanici, veri);
@@ -112,14 +112,14 @@ describe('kişiler tablosu', () => {
       expect(hucre('kisi:8', 'uyari').textContent).toBe(VARDIYASIZ);
       const kart = within(await screen.findByRole('dialog', { name: 'Deneme Bir' }));
       expect(kart.getByLabelText<HTMLSelectElement>('Deneme Bir vardiyası').selectedOptions[0]?.textContent).toBe('Vardiya seçilmedi');
-      expect(kart.getByText(VARDIYASIZ)).toBeTruthy();
+      expect(kart.getByText(VARDIYASIZ_SONUCU)).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/Bütün vardiyalar|Her vardiyada/);
     }
     cleanup();
     await ac(YONETICI, { ...veri, '/kisi-secenekleri': { kisiler: [{ id: 5, ad: 'Deneme Usta', aktif: true }, { id: 8, ad: 'Deneme Bir', aktif: false }] } }, '?kisi=8');
     await satirBul('kisi:8');
     expect(hucre('kisi:8', 'uyari').textContent).not.toContain('Vardiya');
-    expect(within(await screen.findByRole('dialog', { name: 'Deneme Bir' })).queryByText(VARDIYASIZ)).toBeNull();
+    expect(within(await screen.findByRole('dialog', { name: 'Deneme Bir' })).queryByText(VARDIYASIZ_SONUCU)).toBeNull();
   });
 
   it('okunamayan veri "Alınamadı" yazar, süzgeç sıfır uydurmaz; atamalar okunamazsa tablo yerine ileti', async () => {

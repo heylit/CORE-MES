@@ -12,7 +12,7 @@ import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { DUZEY_SECENEKLERI, duzeyMetni } from './duzey.ts';
 import { SatirHatasi, SecimHucresi } from './Hucreler.tsx';
 import { CikarOnayi } from './KisiPaneli.tsx';
-import { TEZGAH_SINIRI_EN_COK, VARDIYA_SECILMEDI, VARDIYASIZ_UYARISI, kisiAnahtari } from './kisiSatirlari.ts';
+import { TEZGAH_SINIRI_EN_COK, VARDIYA_SECILMEDI, VARDIYASIZ_SONUCU, kisiAnahtari } from './kisiSatirlari.ts';
 import { istasyonSecenekleri, yuzdeMetni, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
 import { TAKVIM_ANAHTARI, type TesisVerisi, type TesisYaz } from './tesisVerisi.ts';
 
@@ -130,7 +130,7 @@ export function KisiKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabil
               </select>
             </label>
           )}
-          {v.takvim && vardiya === null && k.aktif && <Rozet ton="uyari">{VARDIYASIZ_UYARISI}</Rozet>}
+          {v.takvim && vardiya === null && k.aktif && <Rozet ton="uyari">{VARDIYASIZ_SONUCU}</Rozet>}
         </div>
         <div className="tc-ist-kisi-satir">
           <span className="tc-ist-kisi-etiket">Atama</span>
