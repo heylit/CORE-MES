@@ -312,6 +312,24 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     assert.deepEqual(await durumu(k), ['iptal', true]);
   });
 
+  // SmartES'in yönettiği emirde hatalı ayrılmaz; kapanışın karar bekleyende takılıp sürdüğü, kayıt senkronun işaretiyle yazılarak ölçülür.
+  test('5489: kararı bekleyen hatalı parçası olan emir kapanmaz, günlükte nedeni yazar; karardan sonraki turda kapanır', async () => {
+    const k = await kur(2);
+    const neden = (await sahip().tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('KP-HN', 'ORN neden', 997) RETURNING id"))!.id;
+    const senkronla = (sql: string, p: readonly unknown[]) => vt().tx(async (db) => { await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', 'evet', true)"); await db.sorgu(sql, [...p]); });
+    await senkronla(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id)
+       VALUES ($1, $2, $1, $2, $3, $4, 2, $5)`, [k.emirId, k.adimlar[0], k.adimlar[1], neden, yoneticiId]);
+    await isaretle(k, 'pasif');
+    await oku();
+    assert.deepEqual(await durumu(k), ['planli', false]);
+    const ileti = `SmartES'te kapanan emir CORE'da kapanmadı (emir ${String(k.emirId)}): Bu partinin 2 parçası kalite kararı bekliyor; önce Kalite Merkezi'nde karar verin ya da ayırmayı geri alın.`;
+    assert.equal(await gunluk(ileti), 1);
+    await senkronla("UPDATE uretim_emirleri_hatali_kaydi SET karar = 'hurda', karar_zamani = now(), karar_kisi_id = $2, rework_is_emri_id = NULL WHERE uretim_emri_id = $1", [k.emirId, yoneticiId]);
+    await oku();
+    assert.deepEqual(await durumu(k), ['iptal', false]);
+  });
+
   test('yazılmamış hareket kendiliğinden kapanışı bekletir, düğmeyi durdurmaz; kapanınca nedeniyle kapanır, yeniden denenmez, stok yazmaz', async () => {
     const k = await kur();
     await baslat(k);

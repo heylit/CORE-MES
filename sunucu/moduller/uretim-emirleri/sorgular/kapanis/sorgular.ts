@@ -107,6 +107,11 @@ export const adimiKapaliHatalilar = (db: Db, emirId: number): Promise<AdimiKapal
      FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
     WHERE h.hedef_emir_id = $1 AND h.karar IS DISTINCT FROM 'rework' AND h.iptal_zamani IS NULL ORDER BY h.id`, [emirId]);
 
+// 5489: verilen emirlerin taşıdığı, kararı yazılmamış hatalı kayıtlar.
+export const kararsizHatalilar = (db: Db, emirIdleri: readonly number[]): Promise<{ id: number; hedefEmirId: number; adet: number }[]> => db.sorgu(
+  `SELECT id, hedef_emir_id AS "hedefEmirId", adet FROM uretim_emirleri_hatali_kaydi
+    WHERE hedef_emir_id = ANY($1::int[]) AND karar IS NULL AND iptal_zamani IS NULL ORDER BY id`, [[...emirIdleri]]);
+
 // 5346: iptal edilmemiş hatalı kayıtlarının girdisini hesaplamak için gerekenler; çok kaydı tek seferde verir. girdiIsEmriId: parçanın
 // malzemesini sayacak adım; rework adımı malzeme düşmez, orada bulunan hatalının malzemesi yeniden işleneceği adımındır.
 export interface HataliGirdiKaydi { id: number; uretimEmriId: number; isEmriId: number; girdiIsEmriId: number; adet: number; sayilmayanAdet: number | null; karar: string | null }

@@ -572,6 +572,22 @@ export function adimliIptalIhlali(durum: EmirDurumu, arsiv: boolean, baslamisIsE
   return acikKolVar ? ADIMLI_IPTAL_KOLLU : null;
 }
 
+// 5489: kararı verilmemiş hatalı parçası olan emir iptal edilmez; iptal emre karar yazılamaz, ayrılan parça ne işe döner ne stoktan düşer.
+// Metin parçanın neyi beklediğini söyler: bekleyen öneri ya da imza varken doğrudan karar verilemez.
+export interface KararBekleyen { karar: number; oneri: number; imza: number }
+export function kararBekleyenIptalIhlali(b: KararBekleyen | undefined): string | null {
+  if (b === undefined) return null;
+  return [
+    ...(b.karar > 0 ? [`Bu partinin ${String(b.karar)} parçası kalite kararı bekliyor; önce Kalite Merkezi'nde karar verin ya da ayırmayı geri alın.`] : []),
+    ...(b.oneri > 0 ? [`Bu partinin ${String(b.oneri)} parçası için rework önerisi planlama onayını bekliyor; önce onaylansın ya da öneri geri çekilsin.`] : []),
+    ...(b.imza > 0 ? [`Bu partinin ${String(b.imza)} parçasının kararı kurul imzasında; önce imzalansın ya da karar geri çekilsin.`] : []),
+  ].join(' ') || null;
+}
+const bekleyenKararOzeti = (b: KararBekleyen): string => [
+  ...(b.karar > 0 ? [`${String(b.karar)} parça kalite kararı`] : []), ...(b.oneri > 0 ? [`${String(b.oneri)} parça rework onayı`] : []),
+  ...(b.imza > 0 ? [`${String(b.imza)} parça kurul imzası`] : []),
+].join(', ');
+
 // 4677: SmartES emrinin iş kaynağı SmartES'tir: satırları orada kapanmadan CORE'da iptal edilmez, arşive alınmaz. Yazılmamış sayım kapanan
 // emre yazılamazdı; önce yazılır ya da reddedilir.
 export const SMARTES_ACIK_ILETISI = "Önce SmartES'te iş emrini pasife alın ya da silin; sonraki okumada CORE'da kapanır.";
@@ -585,14 +601,18 @@ export function smartesKapanisIhlali(d: { kapali: boolean; bekleyenSayim: number
 // 3576: alt emirleriyle tek seferde iptal. Ağaçtaki her açık düğüm (kök ve bütün alt emirler) bugünkü iptal kuralından geçer, açık kol
 // engel sayılmaz (hepsi birlikte iptal olur); biri geçmezse hiçbiri iptal olmaz. Ret metni başlamış alt emirlerin tamamını adlandırır.
 export const ZINCIR_LISTE_DEGISTI = 'Alt emir listesi değişti; pencereyi yenileyip yeniden deneyin.';
-export interface ZincirDugumu { id: number; emirNo: string; durum: EmirDurumu; arsiv: boolean; baslamis: boolean }
+export interface ZincirDugumu { id: number; emirNo: string; durum: EmirDurumu; arsiv: boolean; baslamis: boolean; kararBekleyen?: KararBekleyen | undefined }
 export function zincirIptalIhlali(kok: ZincirDugumu, altlar: readonly ZincirDugumu[]): string | null {
-  const kokIhlali = adimliIptalIhlali(kok.durum, kok.arsiv, kok.baslamis, false);
+  const kokIhlali = adimliIptalIhlali(kok.durum, kok.arsiv, kok.baslamis, false)
+    ?? kararBekleyenIptalIhlali(kok.kararBekleyen);
   if (kokIhlali !== null) return kokIhlali;
-  const engeller = altlar.filter((a) => adimliIptalIhlali(a.durum, a.arsiv, a.baslamis, false) !== null);
-  if (engeller.length === 0) return null;
-  return `${String(engeller.length)} alt emir başlamış: ${engeller.map((a) => a.emirNo).join(', ')}. `
-    + 'Her birini bitirin ya da emir ayrıntısında "Diğer > Durdur ve arşive al" ile arşive alın, sonra yeniden deneyin. Başlamış alt emir üst emre geri katılamaz.';
+  const baslayan = altlar.filter((a) => adimliIptalIhlali(a.durum, a.arsiv, a.baslamis, false) !== null);
+  const bekleyen = altlar.flatMap((a) => (a.kararBekleyen === undefined || baslayan.includes(a) ? [] : [`${a.emirNo} (${bekleyenKararOzeti(a.kararBekleyen)})`]));
+  return [
+    ...(baslayan.length === 0 ? [] : [`${String(baslayan.length)} alt emir başlamış: ${baslayan.map((a) => a.emirNo).join(', ')}. `
+      + 'Her birini bitirin ya da emir ayrıntısında "Diğer > Durdur ve arşive al" ile arşive alın, sonra yeniden deneyin. Başlamış alt emir üst emre geri katılamaz.']),
+    ...(bekleyen.length === 0 ? [] : [`${String(bekleyen.length)} alt emirde hatalı parça sonuç bekliyor: ${bekleyen.join(', ')}. Önce kararı tamamlansın, sonra yeniden deneyin.`]),
+  ].join(' ') || null;
 }
 // Pencerede görülen liste ile sunucudaki açık ağaç aynı kümedir (sıra önemsiz); kullanıcının görmediği alt emir iptal edilmez.
 export const zincirListesiAyni = (gorulen: readonly number[], sunucu: readonly number[]): boolean =>
@@ -3230,7 +3250,6 @@ export const ONERI_YOK = 'Rework önerisi bulunamadı.';
 export const ONERI_KAPANDI = 'Bu rework önerisi artık beklemiyor; pencereyi kapatıp listeye bakın.';
 export const ONERI_DEGISTI = 'Öneri değişti; yeni hâlini görmek için pencereyi kapatıp yeniden açın.';
 export const ONERI_ARSIV_NEDENI = 'Emir arşivlendi.';
-export const ONERI_IPTAL_NEDENI = 'Emir iptal edildi.';
 // Onay, geri verme ve geri çekme ekranda görülen, hâlâ bekleyen öneriye yazılır.
 export const oneriIhlali = (o: { durum: string; surum: number }, gorulenSurum: number): string | null => (o.durum !== 'bekliyor' ? ONERI_KAPANDI : o.surum !== gorulenSurum ? ONERI_DEGISTI : null);
 export const HATALI_KURUL_ONAYSIZ = 'Karar, kurul imzaları tamamlanmadan uygulanamaz.';

@@ -180,6 +180,7 @@ import {
   kararBekleyenAdimlar,
   type KararBeklerkenEylem,
   adimliIptalIhlali,
+  kararBekleyenIptalIhlali,
   adimliOzetSay,
   aktarimIhlali,
   arsivdeFasonDonusuAcik,
@@ -328,7 +329,6 @@ import {
   ustKaydinOzeti,
   vazgecilenMamul,
   yeniAdimOndeIletisi,
-  ONERI_IPTAL_NEDENI,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
 import {
@@ -363,10 +363,10 @@ import { acikFasonSiparisleri, ustDonusBaglariniDenetle } from './birlestirme-ba
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { emirBeklemeleri, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
 import { acilanEmriHaberVer } from './emir-acildi-bildirimi.ts';
-import { emirlerinOnerileriniDusur } from './rework-onerisi/bildirim.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
+import { kararBekleyenler } from './iptal-karar-engeli.ts';
 import { talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
 import {
@@ -1457,12 +1457,11 @@ export async function adimliIptal(db: Db, kullanici: Kullanici, id: number, suru
   if (engel !== null) throw cakisma(engel);
   const baslamis = (await s.isEmirleriGetir(db, [id])).some((i) => i.durum !== 'bekliyor');
   const acikKol = (await s.altPartilerGetir(db, [id])).some((k) => k.ustEmirId === id && acikEmirIhlali(k.durum, false) === null);
-  const ihlal = adimliIptalIhlali(e.durum, e.arsiv, baslamis, acikKol);
+  const ihlal = adimliIptalIhlali(e.durum, e.arsiv, baslamis, acikKol) ?? kararBekleyenIptalIhlali((await kararBekleyenler(db, [id])).get(id));
   if (ihlal !== null) throw cakisma(ihlal);
   await talepleriKapat(db, kullanici, { emirNo: e.emirNo, kapananEmirler: [id], talepler });
   const yaz = async (): Promise<void> => {
     await s.ustIptalYaz(db, id, e.surum);
-    await emirlerinOnerileriniDusur(db, [id], kisiId, ONERI_IPTAL_NEDENI);
     await emirIptalBildir(db, { uretimEmriId: id, kisiId });
   };
   if (e.acilisKaynagi === 'smartes') {
