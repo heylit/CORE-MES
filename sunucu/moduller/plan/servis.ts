@@ -2963,8 +2963,10 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
 // Vardiyası seçilmemiş kişinin kuyruğundaki işler ve bu yazımda onları bekleyen işler (emirdeki ardıllar, bağlı partiler), nedenleriyle.
 function vardiyasizKisiIsleri(b: Baglam, isler: readonly { is: Is; kaynak: Kaynak }[]): Map<number, YerlesmemeNedeni> {
   const sonuc = new Map<number, YerlesmemeNedeni>();
+  // Motorun ölçüsü. Kişinin kendi takvimi ölçü olamaz: vardiyası olan ama iş merkezi kapalı ya da istasyonu olmayan kişide de boştur.
+  const vardiyasiOlan = vardiyasiOlanKisiler(b);
   for (const { is, kaynak } of isler) {
-    if (kaynak.tur !== 'kisi' || (b.takvimler.get(kaynakAnahtari(kaynak)) ?? null) !== null) continue;
+    if (kaynak.tur !== 'kisi' || vardiyasiOlan.has(kaynak.id)) continue;
     const h = kaynakHedefi(b, kaynak);
     sonuc.set(is.id, hedefsizMi(is) ? hedefYok(is.hedefiSifirlayanOp) : h === null ? NEDEN_OLCULEMEDI : kisiVardiyasiz(h));
   }

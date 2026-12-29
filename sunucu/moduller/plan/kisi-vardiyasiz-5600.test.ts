@@ -129,6 +129,21 @@ describe('vardiyası seçilmemiş kişinin işi (5600)', { timeout: 280_000 }, (
     assert.equal(cevap.atlanan, 0);
   });
 
+  // Bu kişilerin kendi takvimi boştur (iş merkezleri kapalı), vardiyaları seçilidir.
+  test('vardiyası olan kişi vardiyasız sayılmaz: kapalı merkeze atanmış kişinin el istasyonundaki işi yazılır; çalışma zamanı yoksa yazım bugünkü gibi topluca reddedilir', async () => {
+    const { el, t } = await kur();
+    const kapali = await w.istasyon((await w.merkez(false)).id, true), atanmis = await w.kisi([el.id], 'merkezde'), kapalida = await w.kisi([kapali.id], 'merkezde');
+    await w.sahip().sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, CURRENT_DATE, 100)', [kapali.id, atanmis.id]);
+    const a = await w.is(kisi(atanmis.id)), b = await w.is(kisi(kapalida.id)), saglam = await w.is(makine(t.id));
+    await w.sahip().sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2 WHERE id = $1', [a, el.id]);
+    const { cevap, p } = await yaz([[kisi(atanmis.id), [[a]]], [makine(t.id), [[saglam]]]]);
+    assert.deepEqual([yerleri(p, a, saglam), cevap.yerlesmeyen], [[kisi(atanmis.id), makine(t.id)], undefined]);
+    const r = await o.istek(o.c.planlama, 'POST', '/plan/kuyruklari-yaz', { taslak: { id: p.taslak!.id, surum: p.taslak!.surum }, kuyruklar: await kuyruklar([[kisi(kapalida.id), [[b]]], [makine(t.id), [[saglam]]]]) });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.match(r.body, /sığmıyor/);
+    assert.deepEqual(yerleri(await o.planOku(p.taslak!.id), a, saglam), [kisi(atanmis.id), makine(t.id)], 'red taslaktaki yerleri değiştirmez');
+  });
+
   test('vardiyası ileri tarihte başlayan kişi vardiyasız sayılmaz: iş o günden sonra önerilir, yazımda da yerleşir', async () => {
     const { yok } = await kur();
     const a = await w.is(kisi(yok.id)), ilkGun = tesisGunu(ileriAn(3, 12));
