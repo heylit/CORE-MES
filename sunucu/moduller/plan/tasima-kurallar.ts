@@ -41,6 +41,8 @@ export type TasimaSonucu = { gecerli: true; ileti: string | null; isler: TasimaS
 
 const E = 1e-6;
 const ADIM = 0.25;
+// Geri çekmenin deneyebileceği yer sayısı; aşılırsa öncül çekilemez sayılır. Hesap sunucunun tek iş parçacığında koşar: uzarsa bütün istekler bekler.
+const CEKME_SINIRI = 200_000;
 const red = (ileti: string): TasimaSonucu => ({ gecerli: false, ileti, isler: [] });
 
 export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: number): TasimaSonucu {
@@ -94,15 +96,63 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   // Başka siparişin adımı: OP numarası tek başına taşınan siparişin adımı sanılır, tahtada bulunacağı yerle söylenir.
   const baskaOp = (id: string): string => { const i = g.isler.get(id)!; return `${op(id)}, ${g.tezgahAdi(i.m)}, ${g.saatMetni(i.S)}`; };
   const alt = Math.max(g.simdi, g.donuk);
+  // Geri çekilirken bakılan dolu yer: carpan ile aynı soru, tezgâhın işleri bir kez ayrılır.
+  const kaynakIsleri = new Map<string, TasimaIsi[]>();
+  for (const i of g.isler.values()) if (!i.fas) { const k = tekIsKaynagi(i.m), l = kaynakIsleri.get(k); if (l === undefined) kaynakIsleri.set(k, [i]); else l.push(i); }
+  const doluMu = (m: string, id: string, y: TasimaYeri): boolean => {
+    const k = tekIsKaynagi(m), carpar = (a: TasimaYeri): boolean => a.S < y.C - E && a.C > y.S + E;
+    for (const i of kaynakIsleri.get(k) ?? []) if (i.id !== id && !yeni.has(i.id) && carpar(i)) return true;
+    for (const [j, a] of yeni) if (j !== id && !g.isler.get(j)!.fas && tekIsKaynagi(a.m) === k && carpar(a)) return true;
+    return false;
+  };
+  // İşin kendisi ve bütün öncülleri: hangi tezgâhlarda dururlar, aralarında örtülü bağ var mı.
+  const soylar = new Map<string, { isler: Set<string>; kaynaklar: Set<string>; ortulu: boolean }>();
+  const soy = (id: string) => {
+    let y = soylar.get(id);
+    if (y === undefined) {
+      y = { isler: new Set([id]), kaynaklar: new Set(), ortulu: false };
+      for (const i of y.isler) {
+        y.kaynaklar.add(tekIsKaynagi(g.isler.get(i)!.m));
+        for (const [p, ty] of g.onculler.get(i) ?? []) { y.isler.add(p); y.ortulu ||= ty === 'o'; }
+      }
+      soylar.set(id, y);
+    }
+    return y;
+  };
+  // Çekilen işlerin en geç bitişi: bekleyen bağda sonHazir; örtülü bağda iş sonHazir'dan sonra da sürebilir, en geç o an başlamıştır.
+  const enGecBitis = (id: string, ty: BagTuru, sonHazir: number): number => {
+    const s = soy(id);
+    if (!s.ortulu && ty !== 'o') return sonHazir;
+    let c = sonHazir;
+    for (const i of s.isler) { const q = g.isler.get(i)!; if (!q.sabit && !q.fas) c = Math.max(c, g.yer(i, q.m, sonHazir)?.C ?? c); }
+    return c;
+  };
+  // Geri çekmenin sonucunu değiştirebilecek yeni yerler. Çekilenlerin en geç bitişinden sonra başlayan işin nerede durduğu fark etmez,
+  // yalnız eski yerini boşalttığı bilinir.
+  const cekmeHali = (id: string, ty: BagTuru, sonHazir: number): string => {
+    const s = soy(id), son = enGecBitis(id, ty, sonHazir), l: string[] = [];
+    for (const [j, a] of yeni) {
+      if (!s.isler.has(j) && !s.kaynaklar.has(tekIsKaynagi(a.m)) && !s.kaynaklar.has(tekIsKaynagi(g.isler.get(j)!.m))) continue;
+      l.push(s.isler.has(j) || a.S < son ? `${j}@${a.m}:${String(a.S)}:${String(a.C)}:${String(a.lot1)}` : `${j}@${a.m}`);
+    }
+    return l.join('|');
+  };
+  // Çekilemeyen öncül, aynı hâlde daha erkene de çekilemez: denenecek yerler öncekilerin içindedir (adım aralığı aynı kalmak şartıyla).
+  // Bu tutulmazsa her ardıl denemesi bütün öncülleri baştan dener, süre operasyon sayısıyla katlanır (5535).
+  const cekilemeyen = new Map<string, { bas: number; sonHazir: number }>();
+  let deneme = 0;
   // Geri çekme: öncül, ardılının başlangıcına yetişecek en geç boş yere çekilir; kendi öncülleri de gerekirse çekilir. Yer yoksa null.
   const cek = (id: string, ty: BagTuru, sonHazir: number, derinlik: number): boolean => {
     const i = g.isler.get(id)!;
     if (i.sabit || i.fas || derinlik > 50) return false;
     const hazirOf = (y: TasimaYeri) => (ty === 'o' ? y.lot1 : y.C) + g.tasimaSaat;
-    for (let t = Math.min(i.S, sonHazir); t >= alt - E; t -= ADIM) {
+    const bas = Math.min(i.S, sonHazir), anahtar = `${id}|${ty}|${String(bas % ADIM)}|${cekmeHali(id, ty, sonHazir)}`, olmaz = cekilemeyen.get(anahtar);
+    if (olmaz !== undefined && bas <= olmaz.bas && sonHazir <= olmaz.sonHazir) return false;
+    for (let t = bas; t >= alt - E; t -= ADIM) {
+      if (++deneme > CEKME_SINIRI) return false;
       const y = g.yer(id, i.m, Math.max(t, alt));
       if (y === null) continue;
-      if (hazirOf(y) > sonHazir + E || carpan(i.m, id, y) !== undefined) continue;
+      if (hazirOf(y) > sonHazir + E || doluMu(i.m, id, y)) continue;
       // Başarısız denemenin öncüllerde bıraktığı izler de geri alınır.
       const once = new Map(yeni);
       yeni.set(id, { ...y, m: i.m, tur: 'cekilen' });
@@ -110,6 +160,7 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
       yeni.clear();
       for (const [k, v] of once) yeni.set(k, v);
     }
+    if (olmaz === undefined || (bas >= olmaz.bas && sonHazir >= olmaz.sonHazir)) cekilemeyen.set(anahtar, { bas, sonHazir });
     return false;
   };
 
