@@ -255,7 +255,7 @@ async function uygulanacak(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi:
 export async function taslakUygulanirsa(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number): Promise<TaslakSecimi | { durum: 'hazir'; calisma: Record<string, unknown> }> {
   const { k, c } = await uygulanacak(db, kullanici, g, simdi, false);
   if (k.durum === 'secim') return k;
-  kilitKaldirmaDenetimi(kullanici, c.calisma, k.deger);
+  await kilitKaldirmaDenetimi(db, kullanici, c.calisma, k.deger);
   return { durum: 'hazir', calisma: k.deger as Record<string, unknown> };
 }
 
