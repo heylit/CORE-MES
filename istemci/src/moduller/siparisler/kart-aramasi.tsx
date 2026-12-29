@@ -82,6 +82,8 @@ export function useKartAramasi({ metin, aranmaz, kart, sec, yururluktekiniSec }:
   const kartiSec = (m: MalzemeSecenegi) => {
     const secilen = kartSecimi(m);
     son.current.sec(secilen);
+    // Yürürlükteki kart form yeniden çizilmeden de gelebilir; seçim o ana kadar eski kart sayılmasın.
+    son.current.kart = secilen;
     if (!yururluktekiniSec) return;
     void yururluktekiSecenek(m, (a) => istemci.fetchQuery({ queryKey: anahtarlar.malzemeArama(a), queryFn: () => secenekleriAl(a) }))
       .then((y) => { if (y !== null && son.current.kart?.no === secilen.no) son.current.sec(kartSecimi(y), secilen); })

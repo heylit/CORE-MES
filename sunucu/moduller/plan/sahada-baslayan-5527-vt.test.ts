@@ -148,6 +148,23 @@ describe('plan (gerçek PostgreSQL): taslakta taşıma varken sahada başlayan i
     }
   });
 
+  test('5569: plandan çıkarılıp yeniden plana alınan iş terminalde başlar, başkası başka emrin yönünü değiştirir: satır hata vermez, iş planda kalır, Uygula geçer', async () => {
+    const { isler, z, w } = await hazirla(), op = await operator();
+    const komut = async (k: unknown): Promise<unknown> => tamam(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: (await taslagim()).taslak!.surum, komut: k });
+    await komut({ tur: 'plandan-cikar', emirler: [String(z.emir)] });
+    await komut({ tur: 'plana-al', emirId: String(z.emir), tezgah: makineB(), baslangic: 96 });
+    await diz(); assert.ok((await oku()).satirlar.every((s) => s.hata === null));
+    await vt().tx((db) => emirBaslat(db, op, z.emir));
+    const o = await calismaOku(), iz = (o.calisma as unknown as { iz?: unknown[] }).iz ?? [];
+    await calismaKaydet({ ...o.calisma, iz: [{ t: Date.now(), kim: 'Deneme planlama2', sayfa: 'Kokpit', ne: 'Yön değişti', ayrinti: '' }, ...iz], w: { ...(o.calisma['w'] as object), yonEmir: { [isler[4]!.k.split('.')[0]!]: 'geri' } } } as unknown as typeof o.calisma, o.surum, c.planlama2);
+    await diz(); const g = await oku();
+    assert.ok(g.satirlar.every((s) => s.hata === null), JSON.stringify(g.satirlar.map((s) => s.hata)));
+    assert.ok(g.satirlar.some((s) => /sahada başladı \(.+\); plana alırken seçilen yer kullanılmadı/.test(s.uyari ?? '')), JSON.stringify(g.satirlar.map((s) => s.uyari)));
+    assert.equal(g.v.plan.ops[z.k]!.act, 1); assert.equal(g.v.locks[w.k]!.S, 72);
+    const u = await tamam<TaslakUygulaCevabi>(c.planlama, 'POST', `${TASLAK}/uygula`, { taslakSurumu: g.t.taslak!.surum });
+    assert.equal(u.durum, 'uygulandi', JSON.stringify(u).slice(0, 600));
+  });
+
   test('taşınan işi başkası da taşımış, biri sahada başlamış: çatışma sorulur, "benim" seçilince taşımalar durur; sonra taşınan iş başlayınca da', async () => {
     const { y, w, z } = await hazirla(), op = await operator();
     await vt().tx((db) => emirBaslat(db, op, z.emir));

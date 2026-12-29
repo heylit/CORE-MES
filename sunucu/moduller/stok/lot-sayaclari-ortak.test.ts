@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
+import { kopmalariOku } from '../../../ekran-testleri/benzetim/denetci/lot-kopmalari.ts';
+import { URUN_GIRISI } from '../../../ekran-testleri/benzetim/denetci/kurallar/k24-urun-girisi.ts';
 import type { DalAdimi, Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 import { lotSayaclariniHesapla, type LotSayaciSonucu } from './lot-sayaclari.ts';
@@ -44,7 +46,23 @@ export function lotSayaciOrtami(ad: string) {
     await ver(x, null);
     return x;
   };
-  const hesapla = (...idler: number[]): Promise<LotSayaciSonucu> => o().vt.okumaTx((db) => lotSayaclariniHesapla(db, idler));
+  // Deneme turlarının denetçisi aynı kaydı kendi sorgusuyla sayar; ikisi her durumda aynı sayıyı verir.
+  const hesapla = async (...idler: number[]): Promise<LotSayaciSonucu> => {
+    const s = await o().vt.okumaTx((db) => lotSayaclariniHesapla(db, idler));
+    const { is, sayilar } = await o().vt.okumaTx((db) => kopmalariOku(db, { yalniz: idler }));
+    // Canlı hesap izin son 30 gününe bakar, denetçi hepsine.
+    const eskiIz = (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi WHERE yol = '/stok/uretim-lotlari/sayim-lotu' AND zaman < now() - interval '30 days' AND (govde->>'uretimEmriId')::int = ANY($1::int[])", [idler]))!.n;
+    assert.deepEqual({ is, ...sayilar, lotSecilen: sayilar.lotSecilen - eskiIz }, {
+      is: s.bakilan, lotsuz: s.lotsuz.sayi, eksi: s.eksi.sayi, yanYana: s.yanYana.sayi, ustLot: s.ustLot.sayi, lotSecilen: s.lotSecilen.sayi, lotsuzKarar: s.lotsuzKarar.sayi, tutansiz: s.tutansiz.sayi,
+    });
+    if (s.biten > 0 && s.hesaplanamayan.sayi === 0) {
+      const nolar = new Set((await o().sahip.sorgu<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = ANY($1::int[])', [idler])).map((e) => e.no));
+      const l = (await o().vt.okumaTx((db) => db.sorgu<{ emir: string; saglam: number; giren: string; disarida: boolean }>(URUN_GIRISI))).filter((x) => nolar.has(x.emir) && !x.disarida);
+      const say = (uyar: (fark: number) => boolean): number => l.filter((x) => uyar(Number(x.giren) - x.saglam)).length;
+      assert.deepEqual([say((f) => f < 0), say((f) => f > 0)], [s.tutmayan.eksik, s.tutmayan.fazla]);
+    }
+    return s;
+  };
   return { ...t, lotluIs, lotsuzIs, hesapla, sayaclar: async (...idler: number[]) => ozet(await hesapla(...idler)) };
 }
 

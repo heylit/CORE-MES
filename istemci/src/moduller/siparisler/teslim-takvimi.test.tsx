@@ -77,7 +77,7 @@ describe('4323 D1: sipariş kaleminde teslim takvimi', () => {
     fireEvent.change(b.getByLabelText(/^Teslim 1 adet/), { target: { value: '30' } });
     fireEvent.change(b.getByLabelText(/^Teslim 2 adet/), { target: { value: '50' } });
     fireEvent.change(b.getByLabelText(/^Teslim 2 termin/), { target: { value: '2027-01-25' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Teslim takviminin toplamı kalem miktarına eşit olmalı.')).toBeTruthy();
     expect(yazmalar).toHaveLength(0);
     fireEvent.change(b.getByLabelText(/^Teslim 2 adet/), { target: { value: '60' } });
@@ -96,7 +96,7 @@ describe('4323 D1: sipariş kaleminde teslim takvimi', () => {
     const dugme = await screen.findByRole('button', { name: /^Kalem 1 ayrıntı: teslim takvimi/ });
     expect(dugme.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByLabelText('Kalem 1 teslim takvimi')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Teslim takviminin toplamı kalem miktarına eşit olmalı.')).toBeTruthy();
     expect(screen.getByLabelText('Kalem 1 teslim takvimi')).toBeTruthy();
     expect(yazmalar).toHaveLength(0);

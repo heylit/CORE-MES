@@ -8,7 +8,7 @@ import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
 import type { TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
 import { adimDurumu } from './is-takibi-kurallar.ts';
-import { acilanPaketler, araliklariBirlestir, kesisimDakika } from './kurallar.ts';
+import { acilanPaketler, araliklariBirlestir, kesisimDakika, terminaldeMi } from './kurallar.ts';
 
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
 const kapi = (k: { islem: string; veya: readonly string[] }): readonly string[] => [k.islem, ...k.veya];
@@ -194,6 +194,28 @@ export function isPaketDurumu(butun: PaketKaydi | null, paylar: ReadonlyMap<numb
   if (acilan.every((d) => d === null)) return oku(butun);
   if (acilan.every((d) => d === acilan[0])) return acilan[0]!;
   return acilan.every((d) => d === 'published' || d === 'done') ? 'published' : 'draft';
+}
+
+// 5560: son gönderimin anı ve kişisi. Geri çekilen pakette alanlar durur ama iş terminalde değildir: yalnız gönderilmiş durumda okunur. Geçmişin
+// son satırı bu sürümün değilse kişi bilinmez. Sunucu damgası olmayan eski gönderimde paketin kendi yayın anı okunur.
+interface GonderimKaydi extends PaketKaydi { surum: unknown; yayinAni: unknown; sonGonderim: unknown }
+type GonderimOzeti = NonNullable<IsHazirligi['gonderim']>;
+const gecerliAn = (d: unknown): number | null => (typeof d === 'number' && Number.isFinite(d) && Math.abs(d) <= 8.64e15 ? d : null);
+function sonGonderimi(p: GonderimKaydi): { an: number | null; kisi: string | null } {
+  const satir = p.sonGonderim !== null && typeof p.sonGonderim === 'object' ? p.sonGonderim as Record<string, unknown> : {};
+  const buSurum = typeof p.surum === 'number' && satir['v'] === p.surum;
+  const kisi = buSurum && typeof satir['by'] === 'string' ? satir['by'].trim() : '';
+  return { an: (buSurum ? gecerliAn(satir['gonderimAt']) : null) ?? gecerliAn(p.yayinAni), kisi: kisi === '' ? null : kisi };
+}
+const gonderildiMi = (p: PaketKaydi | null): boolean => p?.durum === 'published' || p?.durum === 'done';
+export function gonderimOzeti(butun: GonderimKaydi | null, paylar: ReadonlyMap<number, GonderimKaydi>, canliPayNolari: readonly number[], yayiniOnayli: boolean): GonderimOzeti {
+  const acilan = acilanPaketler(butun, paylar, canliPayNolari);
+  const giden = acilan.filter((p) => p !== null && gonderildiMi(p));
+  const son = giden.length < acilan.length ? null : giden.map((p) => sonGonderimi(p!)).reduce((a, b) => ((b.an ?? -Infinity) > (a.an ?? -Infinity) ? b : a));
+  return {
+    giden: giden.length, toplam: acilan.length, an: son === null || son.an === null ? null : new Date(son.an).toISOString(), kisi: son?.kisi ?? null,
+    gonderilmedenAcik: acilan.some((p) => !gonderildiMi(p) && terminaldeMi([p], yayiniOnayli)),
+  };
 }
 
 export interface SiralananIs { isEmriId: number; durum: PanoIsi['durum']; baslar: string | null; termin: string | null; emirNo: string; opNo: number }

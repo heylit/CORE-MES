@@ -8,7 +8,7 @@ import { Simge } from './Simge.tsx';
 import './ozetli-form.css';
 
 // Özetli form (kart 5502): solda konu konu alanlar, sağda sonuç, eksikler ve kaydetme düğmesi. Özet formla birlikte kaymaz; dar
-// kapta alt çubuğa iner ve yalnız sonuç ile düğmeler kalır. `<Pencere formlu>` içinde durur.
+// kapta alt çubuğa iner ve yalnız sonuç ile düğmeler kalır. `<Pencere formlu>` içinde ya da `sayfada` ile sayfanın kendisinde durur.
 
 export interface FormOzetSatiri {
   ad: string;
@@ -30,7 +30,7 @@ const satirDurumu = (x: FormOzetSatiri): string => (x.yon !== undefined ? 'bilgi
 // Alan kapalı bölümdeyse bölüm açılır; kapalı bölümdeki kutu odak almaz.
 const gitAlana = (alan: HTMLElement | null | undefined): void => { alan?.closest('details')?.setAttribute('open', ''); alan?.focus(); };
 
-export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, onPaste, children }: {
+export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, sayfada = false, onPaste, children }: {
   ozet: FormOzeti;
   gonder: () => void;
   vazgec: () => void;
@@ -42,6 +42,8 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   ekDugme?: ReactNode;
   // Her başarısız denemede artar: ilk hatalı kutuya gidilir.
   hataNo?: number;
+  // Form pencerede değil sayfadadır: sayfa kayar, özet yerinde durur. Kalem tablosuna yer kalsın diye özet yalnız geniş ekranda yandadır.
+  sayfada?: boolean;
   onPaste?: ClipboardEventHandler<HTMLFormElement>;
   children: ReactNode;
 }) {
@@ -61,7 +63,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   }, [hataNo]);
   useHataOdagi(hataNo, kok);
   // Başka formun içinden açılan pencerede gönderim React ağacından dıştaki forma da kabarırdı.
-  return (
+  const form = (
     <form ref={kok} className="tc-ozf" noValidate onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
       <div className="tc-ozf-ana">{children}</div>
       <aside className="tc-ozf-ozet" aria-label="Özet">
@@ -87,6 +89,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
       </aside>
     </form>
   );
+  return sayfada ? <div className="tc-ozf-sayfa">{form}</div> : form;
 }
 
 /** Formun bir konusu. `eylem`: konuyu tek dokunuşla dolduran düğme; başlığın sağında, telefonda altındadır. */

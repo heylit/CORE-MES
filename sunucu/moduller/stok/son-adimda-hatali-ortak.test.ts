@@ -8,8 +8,10 @@ import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
 // sağlam parça yine rotanın son operasyonunda mamul olur. Veriler uydurmadır.
 const uc = (r: Rota): Rota => ({ ...r, adimlar: r.adimlar.slice(0, 3) });
 const DUZ = uc(DORT), ONCULLU = uc(DORT_ONCULLU);
+// Öncüllü rotanın denemeleri iki dosyaya bölünür; böylece her dosya süre sınırının içinde kalır.
+export type SonAdimKumesi = 'duz' | 'onculu-karar' | 'onculu-kalan';
 type Karar = 'kabul' | 'sartli_kabul' | 'rework' | 'hurda' | 'red';
-export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean): void {
+export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean, kume: SonAdimKumesi): void {
   const t = gecKararOrtami(sema, lotlu);
   const adimi = async (e: number, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]))!.id;
   const kim = () => t.kim('operator');
@@ -52,7 +54,7 @@ export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean): void {
   const urunu = async (x: Is): Promise<Record<string, number>> => Object.fromEntries((await t.o().sahip.sorgu<{ k: string; m: number }>(
     'SELECT b.kalite_durumu AS k, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN uretim_emri e ON e.malzeme_no = b.malzeme_id WHERE e.id = $1 GROUP BY 1 HAVING sum(b.miktar) <> 0', [x.id])).map((s) => [s.k, s.m]));
 
-  for (const r of [DUZ, ONCULLU]) {
+  for (const r of kume === 'duz' ? [DUZ] : kume === 'onculu-karar' ? [ONCULLU] : []) {
     for (const [k, urun, kalan] of [['hurda', { serbest: 6 }, 0], ['red', { serbest: 6 }, 15], ['kabul', { serbest: 9 }, 0], ['sartli_kabul', { serbest: 6, sartli: 3 }, 0], ['rework', { serbest: 6 }, 15]] as const) for (const once of [true, false]) {
       test(`${r.ad} rota: ${k}, karar ${once ? 'kalanlar sayılmadan' : 'kalanlar sayılınca'}: sayılan sağlam mamule girer`, async () => {
         const x = await t.isAc(r, once ? 'ret' : 'terminal');
@@ -80,6 +82,8 @@ export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean): void {
       });
       await t.bitti(x, urun);
     });
+  }
+  for (const r of kume === 'duz' ? [DUZ] : kume === 'onculu-kalan' ? [ONCULLU] : []) {
     for (const [k, adet] of [['kabul', 9], ['hurda', 6]] as const) test(`${r.ad} rota: ara operasyonda hepsi hatalı, ${k}: o operasyon mamul yazmaz`, async () => {
       const x = await t.isAc(r, 'terminal');
       const h = await hepsiHatali(x.id, 3, [10, 20]);
@@ -123,6 +127,7 @@ export function sonAdimdaHataliDenemeleri(sema: string, lotlu: boolean): void {
       await t.bitti(x, { serbest: 6 });
     });
   }
+  if (kume !== 'onculu-kalan') return;
   test('partilere dağıtılmış iş: partinin son operasyonunda hepsi hatalı', async () => {
     const x = await t.isAc(DUZ, 'terminal');
     const [a, b] = await t.dagit(x.id, [5, 4]) as [number, number];

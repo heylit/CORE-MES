@@ -364,14 +364,14 @@
   .tc-sp-form-yogun .tc-fbolum-baslik { font-size: var(--yazi-m); }
   .tc-sp-form-yogun .tc-alan-etiket { font-size: var(--yazi-xs); }
   .tc-sp-form-yogun .tc-alan-kutu { min-height: var(--dokunma-yogun); font-size: var(--yazi-s); }
-  .tc-sp-form-yogun .tc-spf-birim { min-height: var(--dokunma-yogun); }
+  .tc-sp-form-yogun :is(.tc-spf-birim, .tc-ozf-hazir) { min-height: var(--dokunma-yogun); }
   .tc-sp-form-yogun .tc-alan-alt { font-size: var(--yazi-xs); }
   .tc-sp-form-yogun .tc-fizgara { gap: var(--b-2) var(--b-3); }
   .tc-sp-form-yogun .tc-sp-secili, .tc-sp-form-yogun .tc-sp-karsilik { font-size: var(--yazi-xs); }
 }
 /* Geniş ekranda müşteri, konu, istenen tarih ve para birimi tek satırda: kısa hücre 12 sütunun ikisini alır. */
 @media (min-width: 1100px) {
-  .tc-sp-form-yogun .tc-fhucre-kisa { grid-column: span 2; }
+  .tc-sp-form-yogun .tc-fizgara:not(.tc-fizgara-esit) > .tc-fhucre-kisa { grid-column: span 2; }
 }
 .tc-sp-kosullar { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 6)), 1fr)); gap: var(--b-2) var(--b-3); }
 .tc-sp-kosul-not { grid-column: span 2; min-width: 0; }

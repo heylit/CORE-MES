@@ -33,7 +33,7 @@ Aynı veritabanında ikinci koşuya başka tohum verin: aynı tohum aynı kodlar
 
 Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2_ROBOT_TOHUM`, `TMIV2_ROBOT_GUN` (varsayılan 22),
 `TMIV2_ROBOT_ESZAMANLI` (aynı anda iş, varsayılan 4), `TMIV2_ROBOT_SENARYO` (virgüllü ad süzgeci),
-`TMIV2_ROBOT_LOT_AKISI` (`1`: robot ve tıklama turları "Üretim lotu akışı" ayarını açıp koşar; rapor lotla yürüyen iş sayısını yazar),
+`TMIV2_ROBOT_LOT_AKISI` (`1`: robot ve tıklama turları "Üretim lotu akışı" ayarını açıp koşar; rapor lotla yürüyen iş sayısını ve lotun kaybolduğu yerleri yazar),
 `TMIV2_ROBOT_MODEL` (`kapali` | `claude-kod` | `api`), `TMIV2_ROBOT_MODEL_UST_SINIR`, `TMIV2_ROBOT_MODEL_ADI`,
 `TMIV2_ROBOT_MODEL_ANAHTARI` (yalnız `api`), `TMIV2_ROBOT_CLAUDE_KOMUTU` (varsayılan `claude`).
 

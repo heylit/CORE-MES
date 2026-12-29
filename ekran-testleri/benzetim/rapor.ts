@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { haritaUclari } from './harita-uclari.ts';
 import { kapsamaHesapla, kapsamaTablosu } from './kapsama.ts';
 import { bosKuralMi } from './denetci/robot-adimi.ts';
-import { lotSayilari } from './lot-akisi.ts';
+import { kopmaSatiri, lotSayilari } from './lot-akisi.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
 import { kapsamSatiri, ozetSatiri, ozetleriBirlestir, turKapsami, turOzeti } from './tur-ozeti.ts';
@@ -68,11 +68,13 @@ export function raporYaz(ozet: KosuOzeti, adimlar: readonly AdimSatiri[], { bosK
   const s = ozet.sayac;
   const yarim = Object.entries(ozet.ilerleme).filter(([, i]) => i.biten < i.beklenen);
   const lot = lotSayilari(adimlar);
+  const kopma = kopmaSatiri(adimlar);
   const lotMetni = lot === null ? '' : ([[lot.dizi, 'dizi'], [lot.is, 'iş']] as const).flatMap(([x, ne]) => (x === null ? [] : [`${String(x[1])} ${ne} içinde ${String(x[0])}`])).join(', ');
   const metin = [
     `## Test robotu: ${KARAR_ADI[karar]}`, '',
     `Sürüm ${ozet.taban ?? 'bilinmiyor'}, tohum ${String(ozet.tohum)}, gün ${String(ozet.gun)}/${String(ozet.gunSayisi)}, koşu ${ozet.kosuId}.`,
     ...(lot === null ? [] : ['', `Üretim lotuyla yürüyen: ${lotMetni}.`]),
+    ...(kopma === null ? [] : ['', `Lotun kaybolduğu yerler: ${kopma.metin}.`]),
     ...(ozet.ileti === null ? [] : ['', `Durma nedeni: ${hucre(ozet.ileti)}`]), '',
     '| Geçti | Düştü | Ara sıra | Denenmedi | Bağlanmamış |', '| --- | --- | --- | --- | --- |',
     `| ${String(s.gecti)} | ${String(s.dustu)} | ${String(s['ara-sira'])} | ${String(s.denenmedi)} | ${String(s.baglanmamis)} |`,
