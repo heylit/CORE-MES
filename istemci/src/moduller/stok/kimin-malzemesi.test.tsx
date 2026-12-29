@@ -116,6 +116,27 @@ describe('5459 kimin malzemesi: mal kabul formu ve düzeltme', () => {
     await waitFor(() => expect(screen.queryByText('Kimin malzemesi?')).toBeNull());
   }, 10000);
 
+  // 5588 ile birleşen yol: siparişten beklenen mal her zaman bizimdir, "Diğer"de seçilen müşteri siparişe taşınmaz.
+  it('"Diğer"de müşteri seçiliyken reddedilen alım siparişinden doldurulunca soru kalkar, müşteri gönderilmez', async () => {
+    const govde = { tur: 'diger' as const, irsaliye: '', sahip: A, satirlar: [{ ...bosSatir(), kart: '901', miktar: '5', sevkKalemiId: '32' }] };
+    const siparis = { id: 41, siparisNo: 'ORN-SIP-41', talepNo: 'ORN-TLP-41', tedarikciAdi: 'ORN Tedarikçi', malzemeId: 901, malzemeTur: 'hammadde', kalemAdi: 'ORN çubuk', miktar: '7', kalanMiktar: '7', birim: 'adet', beklenenTeslim: null, isEmriId: null, uygulananMalzeme: null };
+    const istekler = sunucuKur(OKUYAN, { ...ORTAK, 'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [siparis] }), 'GET /stok/kimin-malzemesi': () => json(200, { sorulanlar: [soru(901, A)] }),
+      'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }), 'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { govde, surum: 3, guncellendi: '2026-12-29T09:41:00+03:00' } } satisfies MalKabulTaslagiCevabi),
+      'POST /stok/mal-kabul-taslagi/kaydet': () => json(200, { surum: 4, guncellendi: '2026-12-29T09:45:00+03:00' }),
+      'POST /stok/mal-kabul': () => json(400, { kod: 'DOGRULAMA', mesaj: 'Sipariş satırından kabul edin.', ayrinti: { alan: 'satirlar.0.sevkKalemiId', siparisSatirIdleri: [41] } }) });
+    ac('/stok/mal-kabul');
+    await devam();
+    await waitFor(() => expect(radyo('ORN Müşteri A').checked).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sipariş satırlarını doldur' }));
+    await waitFor(() => expect(screen.queryByText('Kimin malzemesi?')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(gidenler(istekler)).toHaveLength(2));
+    const [ilk, son] = gidenler(istekler);
+    expect(ilk).toMatchObject({ tur: 'diger', sahipFirmaId: 71 });
+    expect(son).toMatchObject({ tur: 'satin_alma', satirlar: [{ siparisSatirId: 41, sevkKalemiId: 32, miktar: '5' }] });
+    expect('sahipFirmaId' in son!).toBe(false);
+  });
   it('belgede sahip yazar; düzeltmede dokunulmazsa gönderilmez, değişirse gönderilir', async () => {
     const satirlar: MalKabulAyrintiCevabi['satirlar'] = [{ sira: 1, malzemeId: 901, malzemeAd: 'ORN çubuk', sayilanMiktar: '10.000', partiId: null, partiEtiketi: null, partiBelgeleri: [], konumKod: 'KABUL', hedefKonum: null, hareketId: 31, siparisSatirId: null,
       fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false }];
