@@ -1397,6 +1397,10 @@ export async function hareketsizFasonAdimi(db: Db, id: number): Promise<number |
 export async function urunKalemininEmri(db: Db, id: number): Promise<number | null> {
   return (await db.tek<{ emirId: number | null }>(`SELECT uretim_emri_id AS "emirId" FROM sevkiyat_bekleyen WHERE id = $1 AND kaynak = 'urun'`, [id]))?.emirId ?? null;
 }
+// Satış siparişi kaleminin malzemesi ve satırı; başka kalemde null.
+export const siparisKalemininMalzemesi = (db: Db, id: number): Promise<{ malzemeNo: number; satirId: number } | null> =>
+  db.tek(`SELECT malzeme_no AS "malzemeNo", satis_siparis_satiri_id AS "satirId" FROM sevkiyat_bekleyen
+           WHERE id = $1 AND kaynak = 'siparis' AND malzeme_no IS NOT NULL AND satis_siparis_satiri_id IS NOT NULL`, [id]);
 // 4410 (Risk k2): gidişin fason kalemleri, satır kilitli; çıkmış (depodan çıkmış ya da işi yola çıkmış) kalem işaretli döner.
 export function gidisKalemleriKilitle(db: Db, hareketId: number): Promise<{ id: number; cikmis: boolean }[]> {
   return db.sorgu(

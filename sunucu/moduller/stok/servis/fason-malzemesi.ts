@@ -10,6 +10,7 @@ import * as sorgular from '../sorgular.ts';
 import { bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, kilitliOlan, siraliKilitle, sktBugun } from './ortak.ts';
 import { kullanilabilirStatu } from './rezerve.ts';
 import { emreDusenKaynaklar } from './uretim-hazirligi.ts';
+import { ustMalzemesi } from './ust-malzemesi.ts';
 
 // 5464: ilk operasyonu fason olan işin ham maddesi gönderimle firmaya taşınmamışsa dönüşte stoktan düşer. Neyin, nereden düşeceği kişiye
 // sorulur (stoktan zaten düşülmüş olabilir); bulunmayan ya da zaten düşülmüş malzemenin dönüşü de yazılır, açıklamasıyla ayırt edilir.
@@ -29,7 +30,10 @@ export async function dusulecekSatirlar(db: Db, g: Istek & { yalnizOku?: true })
   const bakiyeler = await sorgular.hammaddeBakiyeleri(db, g.malzemeId);
   const lotEmirleri = await sorgular.hammaddeLotEmirleri(db, bakiyeler.flatMap((b) => (b.partiId === null ? [] : [b.partiId])));
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
-  const uygun = bakiyeler.filter((b) => b.partiId === null || !lotEmirleri.has(b.partiId) || emirler.includes(lotEmirleri.get(b.partiId)!));
+  const ust = await ustMalzemesi(db, g.malzemeId, g.uretimEmriId);
+  // Ana işin sevkiyat alanında bekleyeni onun gönderimi içindir.
+  const ustten = (b: { uretimEmriId: number | null; konumTur: string }): boolean => b.uretimEmriId !== null && b.konumTur !== 'sevkiyat' && ust.ustler.includes(b.uretimEmriId);
+  const uygun = bakiyeler.filter((b) => b.partiId === null || !lotEmirleri.has(b.partiId) || emirler.includes(lotEmirleri.get(b.partiId)!) || ustten(b));
   const nolar = await emirNoHaritasi(db, uygun.map((b) => b.uretimEmriId));
   const paylar = (await emreDusenKaynaklar(db, [{
     malzemeId: g.malzemeId, statuId: null, emirler,
@@ -37,12 +41,12 @@ export async function dusulecekSatirlar(db: Db, g: Istek & { yalnizOku?: true })
   }]))[0]!;
   const adaylar = paylar.flatMap((p) => {
     const b = uygun.find((x) => x.konumId === p.konumId && x.partiId === p.partiId && x.kaliteDurumu === p.kaliteDurumu)!;
-    return binde(p.serbest) <= 0n || (b.uretimEmriId !== null && !emirler.includes(b.uretimEmriId)) ? [] : [{
+    return binde(p.serbest) <= 0n || (b.uretimEmriId !== null && !emirler.includes(b.uretimEmriId) && !ustten(b)) ? [] : [{
       konumId: b.konumId, konumKod: b.konumKod, konumTur: b.konumTur, partiId: b.partiId, kaliteDurumu: b.kaliteDurumu, ilkGiris: b.ilkGiris, sonKullanma: b.sonKullanma, bakiyeId: b.id,
-      parti: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)), kendi: p.sira < 2, serbest: binde(p.serbest),
+      parti: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)), kendi: p.sira < 2 || ustten(b), ...(ustten(b) ? { ustten: true } : {}), serbest: binde(p.serbest),
     }];
   });
-  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar), sktBugun());
+  return fasonMalzemeSirasi(adaylar, g.miktar, await kullanilabilirStatu(db, g.malzemeId, null, g.uretimEmriId, g.miktar), sktBugun(), ust.fazla.iyi);
 }
 
 // Düşecek satırlar ve bulunmayan kısım. Cevap yoksa ya da kişinin gördüğü satırlar değiştiyse soru listeye yazılır; çağıran soruyu işlemin

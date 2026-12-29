@@ -13,6 +13,7 @@ import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { kararAlaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
+import { geriDonenLotuKilitle, geriDoneniAyir } from './geri-donen.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
 import { dusumDenetle, geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
@@ -122,7 +123,8 @@ async function dogrusunuYaz(db: Db, kisiId: number, h: HareketHam, isEmriId: num
 
 export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
   const b = await hareketBaglami(db, hareketId);
-  return elleGeriAlmayla(db, k.id, b.isEmriId === null ? [b.h] : [], () => baglamiDuzelt(db, k, b, g));
+  await geriDonenLotuKilitle(db, [b.h]);
+  return geriDoneniAyir(db, k.id, [b.h], await elleGeriAlmayla(db, k.id, b.isEmriId === null ? [b.h] : [], () => baglamiDuzelt(db, k, b, g)));
 }
 async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriId }: Baglam, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
   eylemDenetle(bilgi, g.eylem);

@@ -4,7 +4,7 @@ import { durumOku } from './durum.ts';
 import type { Durum, Emir, Is } from './durum.ts';
 import { hazirlikEksik } from './hazirlik.ts';
 import { islemBul } from './islemler.ts';
-import type { Istek } from './islemler.ts';
+import type { Islem, Istek } from './islemler.ts';
 import type { KopyaVt } from './kopya.ts';
 import { gonder, ortamAc } from './kosucu.ts';
 import type { Ihlal, Ortam, Sinanan } from './kosucu.ts';
@@ -100,9 +100,9 @@ const HAZIRLAYAN: Partial<Record<Karsilastirma, string>> = { 'iki-sirayla-teslim
 
 interface Kosmadi { neden: string; hazirlik: boolean }
 // Kayıt bulunana kadar dizi uzar; iki yol aynı tohumla, ayrı temiz kopyalarda aynı noktaya gelir.
-async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: keyof Yollar, iz: string[]): Promise<{ ozet: Record<string, string> } | Kosmadi> {
+async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number; islemler: readonly Islem[] }, yol: keyof Yollar, iz: string[]): Promise<{ ozet: Record<string, string> } | Kosmadi> {
   const r = rastgeleUret(a.tohum ^ 0x2c1b3c6d);
-  const uretici = ureticiAc(a.tohum);
+  const uretici = ureticiAc(a.tohum, a.islemler);
   const bugun = tesisGunu(Date.now());
   let sira = 0;
   const kimlik = (ad: string): string => `bnz-${ad}-${String(sira += 1)}`;
@@ -132,7 +132,7 @@ async function yoluKos(o: Ortam, a: { tur: Karsilastirma; tohum: number }, yol: 
   return yol === 'ilk' ? { neden: 'uygun kayıt oluşmadı', hazirlik: true } : { neden: 'birinci yolun kaydı ikinci yolda oluşmadı', hazirlik: false };
 }
 
-export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: Karsilastirma; tohum: number }): Promise<KarsilikSonucu> {
+export async function karsilikKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: Karsilastirma; tohum: number; islemler: readonly Islem[] }): Promise<KarsilikSonucu> {
   const bas = Date.now();
   const s: KarsilikSonucu = { tur: a.tur, tohum: a.tohum, ihlaller: [], iz: [], denenmedi: null, hazirlikEksik: false, sureMs: 0 };
   const sonuc: Record<string, string>[] = [];

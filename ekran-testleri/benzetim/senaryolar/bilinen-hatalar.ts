@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { lotAkisiOku } from '../ayar.ts';
+import { cikanPaylar } from '../lot-akisi.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, rotaTaslagiAc, sayi, yetkinlikBirlesimi } from './uretim.ts';
@@ -154,6 +156,17 @@ async function sayIsEmri(b: SenaryoBaglami, emirId: number, isEmriId: number, op
 }
 
 interface Teslim { id: number; surum: number; miktar: string }
+// Üretim lotu akışında işin parçası depodaki lotla değil kendi lotlarıyla durur: istasyondan çıkan her lot ayrı teslimdir.
+async function parcayiGonder(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet: number, statuId: number, kaynak: Istasyon | undefined, hedef: Istasyon | undefined): Promise<Teslim[]> {
+  const yer = { istasyonId: kaynak?.id };
+  if (!lotAkisiOku()) return [await gonder(b, h, e, ad, adet, statuId, yer, hedef, OPERATOR)];
+  const s = gerek(await b.bekle(OPERATOR, 'istasyon sepetini oku', 'GET', `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(kaynak?.id)}&uretimEmriId=${String(e.id)}`, 200));
+  const teslimler: Teslim[] = [];
+  for (const p of cikanPaylar(liste(s, 'cikan'), adet * PARCA_BASI)) {
+    teslimler.push(await gonder(b, h, { ...e, id: p.uretimEmriId ?? e.id, parti: p.partiId ?? e.parti }, ad, p.miktar / PARCA_BASI, p.statuId, yer, hedef, OPERATOR));
+  }
+  return teslimler;
+}
 async function gonder(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet: number, statuId: number | null, kaynak: object, hedef: Istasyon | undefined, gonderen: Hesap): Promise<Teslim> {
   const miktar = String(adet * PARCA_BASI);
   const t = gerek(await b.bekle(gonderen, `${ad}: teslim et`, 'POST', '/api/stok/teslimler/gonder', 200, {
@@ -162,8 +175,9 @@ async function gonder(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet:
   return { id: sayi(t, 'teslim', 'id'), surum: sayi(t, 'teslim', 'surum'), miktar };
 }
 // Alan, gönderenden ayrı kişidir: 4748'den önceki sürümler de aynı akışı baştan sona yürütebilsin.
-const teslimAl = async (b: SenaryoBaglami, ad: string, t: Teslim): Promise<unknown> =>
-  gerek(await b.bekle(MUDUR, `${ad}: teslim al`, 'POST', `/api/stok/teslimler/${String(t.id)}/teslim-al`, 200, { surum: t.surum, alinan: t.miktar }));
+const teslimAl = async (b: SenaryoBaglami, ad: string, ...teslimler: Teslim[]): Promise<void> => {
+  for (const t of teslimler) gerek(await b.bekle(MUDUR, `${ad}: teslim al`, 'POST', `/api/stok/teslimler/${String(t.id)}/teslim-al`, 200, { surum: t.surum, alinan: t.miktar }));
+};
 async function teslimEt(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, adet: number, statuId: number | null, kaynak: object, hedef: Istasyon | undefined, s: { gonderen?: Hesap } = {}): Promise<void> {
   await teslimAl(b, ad, await gonder(b, h, e, ad, adet, statuId, kaynak, hedef, s.gonderen ?? OPERATOR));
 }
@@ -184,10 +198,10 @@ async function teslimAlmadanSay(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   await say(b, h, a, 'A', 10, 3);
   await say(b, h, c, 'B', 10, 2);
   const statu = await cikanStatu(b, h, a);
-  const yolda = await gonder(b, h, a, 'A 3 adet', 3, statu, { istasyonId: torna?.id }, freze, OPERATOR);
+  const yolda = await parcayiGonder(b, h, a, 'A 3 adet', 3, statu, torna, freze);
   await say(b, h, a, 'A', 20, 3);
-  await teslimAl(b, 'A 3 adet', yolda);
-  await teslimEt(b, h, c, 'B 2 adet', 2, statu, { istasyonId: torna?.id }, freze);
+  await teslimAl(b, 'A 3 adet', ...yolda);
+  await teslimAl(b, 'B 2 adet', ...await parcayiGonder(b, h, c, 'B 2 adet', 2, statu, torna, freze));
   await say(b, h, c, 'B', 20, 2);
 }
 
@@ -201,7 +215,7 @@ async function koluAyir(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   const kol = await emirOku(b, taslak.id, ana.parti);
   await hazirligiYayinla(b, kol);
   await say(b, h, ana, 'ana', 10, 10);
-  await teslimEt(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), { istasyonId: torna?.id }, freze);
+  await teslimAl(b, 'ana 10 adet', ...await parcayiGonder(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), torna, freze));
   await say(b, h, kol, 'kol', 20, 4);
   await say(b, h, ana, 'ana', 20, 6);
 }
@@ -238,7 +252,7 @@ async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   const [torna, freze, son] = h.istasyonlar;
   const ana = await emirAc(b, h, 'ana', 10);
   await say(b, h, ana, 'ana', 10, 10);
-  await teslimEt(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), { istasyonId: torna?.id }, freze);
+  await teslimAl(b, 'ana 10 adet', ...await parcayiGonder(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), torna, freze));
   const machine = freze?.kod;
   const pkgId = `tmi-ie-${String(ie(ana, 20))}`;
   gerek(await arkonKaydi(b, 'ana OP 20 başlat', 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }));
@@ -263,7 +277,7 @@ async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   gerek(await arkonKaydi(b, 'ana OP 20 bitir', 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }));
   await sayIsEmri(b, kol.id, rw?.id ?? 0, 'rework', 2, machine);
   await say(b, h, kol, 'tekrar', 20, 2);
-  await teslimEt(b, h, ana, 'ana 9 adet', 9, await cikanStatu(b, h, ana, 1), { istasyonId: freze?.id }, son);
+  await teslimAl(b, 'ana 9 adet', ...await parcayiGonder(b, h, ana, 'ana 9 adet', 9, await cikanStatu(b, h, ana, 1), freze, son));
   await say(b, h, ana, 'ana', 30, 9);
 }
 
@@ -286,7 +300,7 @@ async function yapVeGeriAl(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   const akisin = hareketler.find((x) => alan(x, 'uretimEmriId') === emir.id && String(alan(x, 'aciklama')).startsWith('Üretim sayımı'));
   const once = await stokHali(b, h, 'taşımadan önce');
   const tasima = gerek(await b.bekle(DEPO, 'ikinci lotu istasyona taşı', 'POST', '/api/stok/tasima', 200,
-    { malzemeId: h.hammadde, kaynakKonumId: lot.konumId, partiId: lot.partiId, hedefKonumId: sayi(bakiyeler.find((x) => alan(x, 'partiId') === emir.parti), 'konumId'), miktar: '5' }));
+    { malzemeId: h.hammadde, kaynakKonumId: lot.konumId, partiId: lot.partiId, hedefKonumId: sayi(bakiyeler.find((x) => alan(x, 'konumKod') === `IST-${String(h.istasyonlar[0]?.id)}`), 'konumId'), miktar: '5' }));
   gerek(await b.adim(DEPO, 'taşıma stoğu değiştirdi', async () => {
     const simdi = await stokHali(b, h, 'taşımadan sonra');
     return { beklenen: 'farklı', gelen: simdi === once ? 'aynı' : 'farklı', ...(simdi === once ? { sonuc: 'dustu' as const } : {}) };

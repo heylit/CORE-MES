@@ -166,15 +166,17 @@ describe('5464 yanlış cevabın düzeltilmesi (Yapılanlar)', () => {
     expect(screen.queryByRole('button', { name: 'Stoktan düş' })).toBeNull();
   });
 
+  const UYARI = 'Lot uygunsuzlukta (ORN-NCR-1); geri gelen 20 kg kırmızı girdi.';
   it('geri koyma: yer seçilmezse düştüğü yere, seçilirse oraya konur; yetkisi olmayan düğmeyi görmez', async () => {
     const h = H({ tur: 'transfer', girisKaynagi: null, kaynakKonumKod: 'ORN-A1', fasonMalzemesi: { eylem: 'geri_koy', kalan: '20.0000' } });
-    const istekler = sunucuKur(MUDUR, { ...liste(h), [`POST ${YOL}`]: () => json(200, { hareketIdler: [9], onayliEksi: false }) });
+    const istekler = sunucuKur(MUDUR, { ...liste(h), [`POST ${YOL}`]: () => json(200, { hareketIdler: [9], onayliEksi: false, uyari: UYARI }) });
     ac('/stok/hareketler');
     fireEvent.click(await screen.findByRole('button', { name: 'Malzemeyi geri koy' }));
     const p = within(await screen.findByRole('dialog', { name: 'Malzemeyi geri koy' }));
     expect([p.getByText(/20 kg/) !== null, p.getByText('Boş bırakılırsa düştüğü yere konur: ORN-A1.') !== null]).toEqual([true, true]);
     fireEvent.click(p.getByRole('button', { name: 'Geri koy' }));
     expect(await screen.findByText('Malzeme geri kondu.')).toBeTruthy();
+    expect(screen.getByText(UYARI)).toBeTruthy();
     expect(gonderilen(istekler, YOL)).toEqual([{}]);
     cleanup();
     sunucuKur(OKUYUCU, liste(h));

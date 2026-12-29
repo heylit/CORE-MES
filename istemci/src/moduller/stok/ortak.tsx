@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { FasonFazlasiKalemi, FasonMalzemeKalemi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar, Teslim } from '#paylasilan/sozlesme/stok.ts';
+import type { FasonFazlasiKalemi, FasonMalzemeKalemi, HareketCevabi, KabulAsimi, KaliteDurumu, MalKabulCevabi, MalKabulGovdesi, OlagandisiMiktar, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -151,6 +151,13 @@ const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin
 const KABUL_UYARISI_MS = 15_000;
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
+// Hareket yazıldı ama kişinin bilmesi gereken bir sonucu var (kararı bekleyen parça düştü, geri dönen parça uygunsuzluğa katıldı).
+// Kalan uyarı başka yerde okunmaz: kişi kapatana kadar (bir gün) durur.
+const KALAN_UYARI_MS = 86_400_000;
+export const hareketUyarisi = (cevap: unknown): { metin: string; sure: number } | null => {
+  const c = cevap as Partial<HareketCevabi> | null | undefined;
+  return Array.isArray(c?.hareketIdler) && c.uyari !== undefined ? { metin: c.uyari, sure: c.uyariKalir === true ? KALAN_UYARI_MS : KABUL_UYARISI_MS } : null;
+};
 // Sonuç satırının yanında durur: kişinin birine haber vermesi gerekebilir, bildirim gibi kendiliğinden kapanmaz.
 export function KabulUyarilari({ uyarilar }: { uyarilar: readonly string[] }) {
   return uyarilar.map((u) => <p key={u} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{u}</p>);
@@ -191,6 +198,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       const fazla = fasonFazlasiSonucu((cevap as Partial<MalKabulCevabi> | null | undefined)?.fasonFazlalari);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
       if (!uyariEkranda()) for (const u of kabulUyarilari(cevap)) bildir('uyari', u, { sure: KABUL_UYARISI_MS });
+      const hareketNotu = hareketUyarisi(cevap);
+      if (hareketNotu !== null) bildir('uyari', hareketNotu.metin, { sure: hareketNotu.sure });
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },

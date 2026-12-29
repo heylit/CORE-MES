@@ -19,7 +19,7 @@ export default senaryo({
     await a.malzemeVer(e, await a.malzemeGelsin(p.hammaddeNo, 4));
     const [op10, op20, op30] = e.isler as [IsEmri, IsEmri, IsEmri];
     await a.tamamla(e, op10, 4);
-    const t = await a.parcaGonder(e, op10, op20, 4);
+    const [t] = await a.parcaGonder(e, op10, op20, 4);
 
     await a.ret(OPERATOR, 'yoldaki etiket okutulur', 'GET', baslatmaKarti(t.no, e, op20), undefined, 400, /henüz teslim alınmadı/);
     await a.teslimAl(OPERATOR, t);

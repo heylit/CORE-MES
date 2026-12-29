@@ -19,6 +19,7 @@ Zorlama rastgele iş dizilerini, yarıda kesilen ve aynı anda gelen komutları 
 `node ekran-testleri/benzetim/zorlama/zorla.ts dizi <tohum>`. Her diziyi veritabanının kopyasında koşar; yerelde `TMIV2_ROBOT_VT_KURUCU_PAROLASI` ister.
 Sevk dizileri işi bitmiş fabrikadan başlar, sevk sürerken siparişi değiştirir; yinelemesi `dizi sevk-<tohum>`.
 Alış dizileri malı beklenen siparişlerle başlar: eksik ve fazla gelen mal, giriş kontrolü, ret ve iade; yinelemesi `dizi alis-<tohum>`.
+Lotlu diziler üretimi "Üretim lotu akışı" açıkken yürütür, malzemeyi önce depodan verir: `node ekran-testleri/benzetim/zorlama/zorla.ts lot`; yinelemesi `dizi lot-<tohum>`. Aynı komut önce kesinti ve iki yol denemelerini malzemesi işe verilmiş, ayarı açık fabrikada koşar.
 Aynı veritabanı kümesinde aynı anda tek zorlama koşusu olur: kopyaların adı sabittir, ikinci koşu birincininkini siler.
 
 Plan karşılaştırması 24 rastgele planı Kokpit'te ve canlıda dizip saatlerini karşılaştırır: `node ekran-testleri/benzetim/plan-esitligi.ts [plan no]`.
@@ -32,6 +33,7 @@ Aynı veritabanında ikinci koşuya başka tohum verin: aynı tohum aynı kodlar
 
 Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2_ROBOT_TOHUM`, `TMIV2_ROBOT_GUN` (varsayılan 22),
 `TMIV2_ROBOT_ESZAMANLI` (aynı anda iş, varsayılan 4), `TMIV2_ROBOT_SENARYO` (virgüllü ad süzgeci),
+`TMIV2_ROBOT_LOT_AKISI` (`1`: robot ve tıklama turları "Üretim lotu akışı" ayarını açıp koşar; rapor lotla yürüyen iş sayısını yazar),
 `TMIV2_ROBOT_MODEL` (`kapali` | `claude-kod` | `api`), `TMIV2_ROBOT_MODEL_UST_SINIR`, `TMIV2_ROBOT_MODEL_ADI`,
 `TMIV2_ROBOT_MODEL_ANAHTARI` (yalnız `api`), `TMIV2_ROBOT_CLAUDE_KOMUTU` (varsayılan `claude`).
 

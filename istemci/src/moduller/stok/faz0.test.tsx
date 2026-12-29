@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { Hareket, MalzemeStokSatiri, PanelCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import { DEPOCU, MUDUR, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
@@ -38,6 +38,47 @@ describe('Hareketler', () => {
     fireEvent.change(within(pencere).getByLabelText(/Neden/), { target: { value: ' Yanlış göz seçildi ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
     await vi.waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ aciklama: 'Yanlış göz seçildi' }));
+  });
+
+  it('geri dönen malzeme uygunsuzluğa katıldıysa sunucunun uyarısı söylenir; uyarı yoksa çıkmaz', async () => {
+    const UYARI = 'Lot uygunsuzlukta (ORN-NCR-1); geri gelen 45 kg kırmızı girdi.';
+    for (const uyari of [UYARI, undefined]) {
+      sunucuKur(MUDUR, {
+        'GET /stok/hareketler': () => json(200, sayfa([HAREKET])),
+        'GET /uretim-emirleri': () => json(200, { emirler: [] }),
+        'POST /stok/hareketler/41/geri-al': () => json(200, { hareketIdler: [42], onayliEksi: false, ...(uyari === undefined ? {} : { uyari }) }),
+      });
+      ac('/stok/hareketler');
+      fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/Neden/), { target: { value: 'Yanlış iş' } });
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
+      expect(await screen.findByText('Hareket geri alındı.')).toBeTruthy();
+      expect(screen.queryAllByText(UYARI)).toHaveLength(uyari === undefined ? 0 : 1);
+      cleanup();
+    }
+  });
+
+  it('serbest giren malzemenin uyarısı kişi kapatana kadar durur, ötekiler 15 saniyede kalkar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      for (const kalir of [true, false]) {
+        sunucuKur(MUDUR, {
+          'GET /stok/hareketler': () => json(200, sayfa([HAREKET])),
+          'GET /uretim-emirleri': () => json(200, { emirler: [] }),
+          'POST /stok/hareketler/41/geri-al': () => json(200, { hareketIdler: [42], onayliEksi: false, uyari: 'ORN not', ...(kalir ? { uyariKalir: true } : {}) }),
+        });
+        ac('/stok/hareketler');
+        fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
+        const pencere = await screen.findByRole('dialog');
+        fireEvent.change(within(pencere).getByLabelText(/Neden/), { target: { value: 'Yanlış iş' } });
+        fireEvent.click(within(pencere).getByRole('button', { name: 'Geri al' }));
+        await screen.findByText('ORN not');
+        await act(() => vi.advanceTimersByTimeAsync(16_000));
+        expect(screen.queryAllByText('ORN not')).toHaveLength(kalir ? 1 : 0);
+        cleanup();
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it('gün ve emir süzgeci sunucuya an ve emir kimliği olarak gider; bitiş günü dahildir', async () => {

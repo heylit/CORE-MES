@@ -52,7 +52,8 @@ export interface Durum {
   rezerveler: { malzemeId: number; statuId: number | null; emirId: number; miktar: number }[];
   // Statü, parçayı o adımdan çıkmış sayar.
   statuler: { id: number; opNo: number }[];
-  kartlar: { id: number; surum: number; emirId: number }[];
+  // lotlu: üretim lotunun kartı; eski akışta emrin malzeme kartıdır.
+  kartlar: { id: number; surum: number; emirId: number; lotlu: boolean }[];
   bekleyenler: { id: number; emirId: number | null; isId: number | null; serbest: boolean; depoda: boolean; adet: number; satisSatiriId: number | null }[];
   sevkler: { id: number; durum: string; tetikli: boolean }[];
   fasonGidisleri: { id: number; emirId: number; isEmriId: number; adet: number }[];
@@ -139,7 +140,7 @@ export async function durumOku(vt: DenetciVt): Promise<Durum> {
     sayimFarklari: await oku(`SELECT id::int AS id, surum FROM stok_sayim_farki WHERE malzeme_id IN ${KART} AND durum = 'bekliyor' ORDER BY id`),
     rezerveler: await oku(`SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", uretim_emri_id AS "emirId", miktar::float8 AS miktar FROM stok_rezerve WHERE malzeme_id IN ${KART} AND miktar > 0 ORDER BY id`),
     statuler: await oku(`SELECT s.id, substring(s.kaynak_adim FROM '[0-9]+$')::int AS "opNo" FROM recete_rota_statu s JOIN rota_revizyonu r ON r.id = s.rota_revizyonu_id WHERE r.malzeme_id IN ${KART} ORDER BY s.id`),
-    kartlar: await oku(`SELECT id, surum, uretim_emri_id AS "emirId" FROM stok_refakat_partisi WHERE uretim_emri_id IN ${EMIR} AND iptal_zamani IS NULL AND birlesme_zamani IS NULL ORDER BY id`),
+    kartlar: await oku(`SELECT id, surum, uretim_emri_id AS "emirId", lot_no IS NOT NULL AS lotlu FROM stok_refakat_partisi WHERE uretim_emri_id IN ${EMIR} AND iptal_zamani IS NULL AND birlesme_zamani IS NULL ORDER BY id`),
     bekleyenler: await oku(`SELECT id, uretim_emri_id AS "emirId", is_id AS "isId", serbest_zamani IS NOT NULL AS serbest, depo_zamani IS NOT NULL AS depoda, COALESCE(adet, 0)::float8 AS adet,
       COALESCE(satis_siparis_satiri_id, (SELECT e.siparis_satiri_id FROM uretim_emri e WHERE e.id = uretim_emri_id)) AS "satisSatiriId" FROM sevkiyat_bekleyen WHERE malzeme_no IN ${KART} AND kaldirildi IS NULL ORDER BY id`),
     sevkler: await oku(`SELECT DISTINCT i.id, i.durum, i.tetiklendi IS NOT NULL AS tetikli FROM sevkiyat_isi i JOIN sevkiyat_bekleyen b ON b.is_id = i.id WHERE b.malzeme_no IN ${KART} AND i.iptal_edildi IS NULL ORDER BY i.id`),

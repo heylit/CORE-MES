@@ -84,6 +84,8 @@ export { uretimAkisiUygunsuzluklari, type UygunsuzlukAkisSatiri } from './uretim
 export { girisDurumlari, girisOzetleri } from './servis.ts';
 // 4892: müşteri iadesinin kabulü uygunsuzluğu açar, düzeltmesi kapatır; stok çağırır (bağ kablolamada), aynı işlemde.
 export { iadeKarariBekleyenPartiler } from './servis.ts';
+// 5488: elle geri alınan çıkışla dönen malzeme lotunun açık uygunsuzluğuna katılır; stok çağırır (bağ kablolamada), aynı işlemde.
+export { geriDoneniAyir } from './geri-donen.ts';
 export { acikSikayetler, musteriIadesiYansit, sikayetBaglari } from './iade-sikayeti.ts';
 // 5411: değişiklik emrinin stok kararı bağlı uygunsuzluğu buradan açar ve bugünkü etkisini okur (bağ kablolamada). Yetkiyi kararın ucu denetler.
 export { degisiklikKarariniIsle, degisiklikStokEtkileri } from './degisiklik-uygunsuzlugu.ts';
