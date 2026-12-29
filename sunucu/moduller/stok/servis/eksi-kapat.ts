@@ -176,10 +176,14 @@ export const eksiKapanisiKilitleri = (t: Gelen, k: EksiKapanisi | null): Anahtar
   ...x.kaynaklar.flatMap((y) => (y.dal === null ? y.urunler.filter(donusYeriMi) : [...y.urunler, ...y.cikislar])).flatMap((u) => x.eksiler.flatMap((e) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: e.konumId, partiId, statuId: u.statuId, kaliteDurumu: 'serbest' as const })))),
 ]);
 
-export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigint, kapanis: EksiKapanisi): Promise<void> {
+export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigint, kapanis: EksiKapanisi, kardesler: readonly number[] = []): Promise<void> {
   // 5000: kapanmış emrin parçası yalnız eksisi için gelir ve bir daha sayılmaz: eksiyi gelenin kendisi kapatır, kaynakta artan yerinde kalır.
   const bitmis = alinan > 0n && !(ACIK_EMIR_DURUMLARI as readonly string[]).includes((await emirDurumlari(db, [t.uretimEmriId!])).get(t.uretimEmriId!) ?? '');
-  const kalan = { alinan, kaynakta: bitmis ? 0n : await kaynaktaKalan(db, t) };
+  const kaynaktaki = bitmis ? [] : await kaynaktaKalan(db, t, kardesler);
+  for (const x of kaynaktaki) if (x.partiId !== t.partiId) await lotlaKapat(db, kisiId, { ...t, partiId: x.partiId }, { alinan: 0n, kaynakta: x.miktar }, kapanis);
+  await lotlaKapat(db, kisiId, t, { alinan, kaynakta: kaynaktaki.find((x) => x.partiId === t.partiId)?.miktar ?? 0n }, kapanis);
+}
+async function lotlaKapat(db: Db, kisiId: number, t: Gelen, kalan: { alinan: bigint; kaynakta: bigint }, kapanis: EksiKapanisi): Promise<void> {
   const aciklar = new Map<number, bigint>();
   const otekiEksiler = new Map<string, bigint>();
   const dallar: Dallar = new Map();
@@ -238,7 +242,7 @@ function kilitliKalan(kilitli: EmirEksisi, simdi: EmirEksisi): EmirEksisi {
 }
 
 // Emirlerin (tek birim) yerdeki lot satırlarına kendi bıraktığı parça, lot başına; ailenin öteki birimlerinin sonradan aldığı düşülmüş.
-async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; numaraHaric?: boolean }, aile: Aile): Promise<Map<number, bigint>> {
+async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null }, aile: Aile): Promise<Map<number, bigint>> {
   const KENDI = 0;
   const birimi = (emirId: number): number => (y.emirler.includes(emirId) ? KENDI : aile.find((x) => x.emirId === emirId)?.birimId ?? emirId);
   const lotlar = new Map<number, SatirHareketi[]>();
@@ -254,8 +258,15 @@ async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konum
   }
   return sonuc;
 }
-// Lot satırında öteki açık emirlerin kendi bıraktığı; her bölünme ailesi kendi içinde okunur.
-async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: number; statuId: number | null; partiId: number; emirler: readonly number[] }): Promise<bigint> {
+// Aynı alıştan doğan lotların yerdeki işlenmemiş malzemesine emirlerin (tek birim) kendi bıraktığı. Lotun yerinde numara alması ya da bölünmesi
+// payı değiştirmez.
+async function gruptaBirakilan(db: Db, y: { emirler: readonly number[]; konumId: number; malzemeId: number }, grup: readonly number[], aile: Aile): Promise<bigint> {
+  const birimi = (emirId: number): number => (y.emirler.includes(emirId) ? 0 : aile.find((x) => x.emirId === emirId)?.birimId ?? emirId);
+  const hareketler = await sorgular.lotSatiriHareketleri(db, { ...y, statuId: null, grup, emirler: [...new Set([...y.emirler, ...aile.map((x) => x.emirId)])] });
+  return birimlerinBiraktigi(hareketler.map((h) => ({ ...h, birim: birimi(h.uretimEmriId), miktar: binde(h.miktar) }))).get(0) ?? 0n;
+}
+// Lot satırlarında (grup) öteki açık emirlerin kendi bıraktığı; her bölünme ailesi kendi içinde okunur.
+async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: number; statuId: number | null; partiler: readonly number[]; emirler: readonly number[] }): Promise<bigint> {
   const satirdakiler = (await sorgular.lotSatirininEmirleri(db, y)).filter((e) => !y.emirler.includes(e));
   if (satirdakiler.length === 0) return 0n;
   const aile = await emirAilesi(db, satirdakiler);
@@ -269,7 +280,7 @@ async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: num
   const okunan = hepsi.filter((e) => acikKokler.has(koku(e)));
   if (okunan.length === 0) return 0n;
   const aileler = new Map<number, SatirHareketi[]>();
-  for (const h of await sorgular.lotSatiriHareketleri(db, { ...y, emirler: okunan })) {
+  for (const h of await sorgular.lotSatiriHareketleri(db, { konumId: y.konumId, malzemeId: y.malzemeId, statuId: y.statuId, grup: y.partiler, emirler: okunan })) {
     const l = aileler.get(koku(h.uretimEmriId)) ?? [];
     l.push({ ...h, birim: birimi(h.uretimEmriId), miktar: binde(h.miktar) });
     aileler.set(koku(h.uretimEmriId), l);
@@ -277,20 +288,44 @@ async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: num
   const kendi = new Set(y.emirler.map(birimi));
   return [...aileler.values()].flatMap((l) => [...birimlerinBiraktigi(l)]).reduce((t, [birim, m]) => (acikMi(birim) && !kendi.has(birim) && !y.emirler.includes(birim) ? t + m : t), 0n);
 }
-// Kaynakta duran, emrin (ona katılmış kollarla) oraya bıraktığı parça. Başkasının parçası emrin eksisini kapatmaz: emrinki oradan emirsiz
-// çıkmışsa aynı satırda kalan, öteki açık emrindir. Gönderilirken orada üretim lotu numarası almış hammadde de bırakılmış sayılmaz: eksik alınan
-// teslimin kalanı fiziksel olarak oradadır. Eksinin kendi yerinde duran lotta (teslim yoksa) numara, bölünen işin partisine geçen paydır: sayılır.
-async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
-  const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId);
-  if (b === null) return 0n;
-  const serbest = binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId, 'serbest'));
+// Kaynakta duran, emrin (ona katılmış kollarla) oraya bıraktığı parça; hangi lottan alınacağıyla. Başkasının parçası emrin eksisini kapatmaz:
+// emrinki oradan emirsiz çıkmışsa aynı satırda kalan, öteki açık emrindir. İşlenmemiş malzeme alışından tanınır: geri dönen lot depoda
+// bölünse de, yenisi gitse de bırakılan aynıdır; gönderilirken numara almış, eksik alındığı için duran malzeme ise bırakılmış değildir.
+// Eksinin kendi yerinde duran lotta (teslim yoksa) numara ve bölünme, bölünen işin partisine geçen paydır: yalnız o lotun hareketleri okunur, sayılır.
+// Önce ötekiler (kardesler): dönen malzeme onlarda durur, gönderilen lotta kalan en son alınır.
+async function kaynaktaKalan(db: Db, t: Gelen, kardesler: readonly number[]): Promise<{ partiId: number; miktar: bigint }[]> {
+  if (t.partiId === null) return [];
+  const duran = async (partiId: number): Promise<bigint> => {
+    const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.kaynakKonumId, partiId, t.statuId);
+    return b === null ? 0n : binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.kaynakKonumId, partiId, t.statuId, 'serbest'));
+  };
+  const alinacak: { partiId: number; miktar: bigint }[] = [];
+  for (const partiId of [...kardesler, t.partiId]) alinacak.push({ partiId, miktar: await duran(partiId) });
+  if (alinacak.every((x) => x.miktar <= 0n)) return [];
   const aile = await emrinAilesi(db, t.uretimEmriId!);
   const emirler = [...new Set([t.uretimEmriId!, ...emrinBirimi(aile, t.uretimEmriId!).uyeler])];
-  const net = t.partiId === null ? 0n : (await lotlarinBirakilani(db, { ...t, konumId: t.kaynakKonumId, emirler, numaraHaric: t.id !== null && t.statuId === null }, aile)).get(t.partiId) ?? 0n;
-  if (net <= 0n) return 0n;
-  const bos = serbest - await otekilerinBirakilani(db, { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, statuId: t.statuId, partiId: t.partiId!, emirler });
-  const enAz = bos < net ? bos : net;
-  return enAz > 0n ? enAz : 0n;
+  const yer = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, statuId: t.statuId, emirler };
+  const alisla = t.statuId === null && t.id !== null;
+  const partiler = alisla ? (await sorgular.ayniAlistanLotlar(db, t.malzemeId, t.partiId)).map((x) => x.partiId) : [t.partiId];
+  const net = alisla ? await gruptaBirakilan(db, yer, partiler, aile) : (await lotlarinBirakilani(db, yer, aile)).get(t.partiId) ?? 0n;
+  if (net <= 0n) return [];
+  let toplam = 0n;
+  for (const p of partiler) toplam += alinacak.find((x) => x.partiId === p)?.miktar ?? await duran(p);
+  const bos = toplam - await otekilerinBirakilani(db, { ...yer, partiler });
+  let kalan = bos < net ? bos : net;
+  return alinacak.flatMap((x) => {
+    const miktar = x.miktar < kalan ? x.miktar : kalan;
+    if (miktar <= 0n) return [];
+    kalan -= miktar;
+    return [{ partiId: x.partiId, miktar }];
+  });
+}
+// Eksiyi, gönderilen lotla birlikte kapatabilecek lotlar: aynı alıştan doğmuş, işin (katılmış kollarla) kendi numaralı lotları.
+export async function kardesLotlar(db: Db, t: Gelen): Promise<number[]> {
+  if (t.partiId === null || t.statuId !== null || t.uretimEmriId === null) return [];
+  const { uyeler } = emrinBirimi(await emrinAilesi(db, t.uretimEmriId), t.uretimEmriId);
+  const isin = new Set([t.uretimEmriId, ...uyeler]);
+  return (await sorgular.ayniAlistanLotlar(db, t.malzemeId, t.partiId)).filter((x) => x.partiId !== t.partiId && x.emirId !== null && isin.has(x.emirId)).map((x) => x.partiId);
 }
 
 type Yer = { konumId: number; miktar: bigint };

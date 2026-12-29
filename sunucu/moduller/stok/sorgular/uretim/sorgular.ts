@@ -1061,10 +1061,10 @@ export const emrinKonumdakiNeti = (
     [emirler, konumId, malzemeId, statuId, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // 5218: emirlerin tek yerdeki serbest lot satırlarına giren (artı) ve çıkan (eksi) hareketleri, olduğu sırayla. Teslim çıktığı yerde gönderildiği andadır:
 // yoldayken de alındıktan sonra da aynı sırada okunur; vardığı yerde alındığı andadır. partiId verilmezse bütün lotlar. karsi: aynı yerde hâl ya da kalite değiştiren hareketin öteki satırı;
-// lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. numaraHaric: malzemenin yerinde numara alması (lotun doğumu ve bölünmesi)
-// giriş sayılmaz: işin oraya bıraktığı parça değildir.
+// lot değiştiren hareket iki lotta ayrı ayrı çıkış ve giriştir. grup: aynı alıştan doğan lotlar tek satır gibi
+// okunur; malzemenin bunlar arasında yerinde numara değiştirmesi (lotun doğumu ve bölünmesi) ne giriş ne çıkıştır.
 export const lotSatiriHareketleri = (
-  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; numaraHaric?: boolean },
+  db: Db, a: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; partiId?: number; grup?: readonly number[] },
 ): Promise<{ partiId: number; id: string | null; uretimEmriId: number; miktar: string; geriAlma: boolean; geriAlinan: string | null; karsi: string | null }[]> =>
   db.sorgu(
     `WITH y AS MATERIALIZED (
@@ -1072,13 +1072,13 @@ export const lotSatiriHareketleri = (
          FROM stok_teslim t WHERE t.durum = 'teslim' AND t.uretim_emri_id = ANY($1::int[]) AND t.kaynak_konum_id = $2 AND t.malzeme_id = $3),
      h AS (
        SELECT h.* FROM stok_hareketi h
-        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $3 AND h.parti_id IS NOT NULL AND ($5::int IS NULL OR $5::int IN (h.parti_id, h.hedef_parti_id)) AND (h.kaynak_konum_id = $2 OR h.hedef_konum_id = $2)),
+        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $3 AND h.parti_id IS NOT NULL AND ($5::int IS NULL OR $5::int IN (h.parti_id, h.hedef_parti_id)) AND ($6::int[] IS NULL OR h.parti_id = ANY($6::int[]) OR h.hedef_parti_id = ANY($6::int[]))
+          AND NOT ($6::int[] IS NOT NULL AND h.kaynak_konum_id = h.hedef_konum_id AND h.parti_id = ANY($6::int[]) AND h.hedef_parti_id = ANY($6::int[]) AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id
+                   AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = COALESCE(h.hedef_kalite_durumu, 'serbest')) AND (h.kaynak_konum_id = $2 OR h.hedef_konum_id = $2)),
      a AS (
        SELECT COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, h.id, h.id::numeric AS sira, h.uretim_emri_id, h.miktar, h.tur, h.geri_alinan_id,
               CASE WHEN h.kaynak_konum_id = $2 AND h.hedef_parti_id IS NULL THEN concat(h.kaynak_statu_id, ':', COALESCE(h.kaynak_kalite_durumu, 'serbest')) END AS karsi
          FROM h WHERE h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest'
-          AND NOT ($6::boolean AND h.tur = 'transfer' AND h.kaynak_konum_id = $2 AND h.hedef_parti_id <> h.parti_id AND EXISTS (
-                SELECT 1 FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = h.hedef_parti_id AND r.lot_no IS NOT NULL))
        UNION ALL
        SELECT h.parti_id, h.id, COALESCE(y.sira, h.id), h.uretim_emri_id, -h.miktar, h.tur, h.geri_alinan_id,
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_parti_id IS NULL THEN concat(h.hedef_statu_id, ':', COALESCE(h.hedef_kalite_durumu, 'serbest')) END
@@ -1091,12 +1091,20 @@ export const lotSatiriHareketleri = (
        SELECT d.parti, NULL, d.id, d.emir, d.m, 'transfer', NULL, NULL FROM ${ARTAN_DEVRI_AKISI_SQL} d
         WHERE d.emir = ANY($1::int[]) AND d.konum = $2 AND d.malzeme = $3 AND d.statu = $4::int AND d.kalite = 'serbest' AND d.parti IS NOT NULL AND ($5::int IS NULL OR d.parti = $5::int))
      SELECT a.parti_id AS "partiId", a.id::text AS id, a.uretim_emri_id AS "uretimEmriId", a.miktar::text AS miktar, a.tur = 'geri_alma' AS "geriAlma", a.geri_alinan_id::text AS "geriAlinan", a.karsi
-       FROM a WHERE $5::int IS NULL OR a.parti_id = $5::int ORDER BY a.parti_id, a.sira, a.id, a.miktar DESC`, [[...a.emirler], a.konumId, a.malzemeId, a.statuId, a.partiId ?? null, a.numaraHaric === true]);
+       FROM a WHERE ($5::int IS NULL OR a.parti_id = $5::int) AND ($6::int[] IS NULL OR a.parti_id = ANY($6::int[])) ORDER BY CASE WHEN $6::int[] IS NULL THEN a.parti_id END, a.sira, a.id, a.miktar DESC`, [[...a.emirler], a.konumId, a.malzemeId, a.statuId, a.partiId ?? null, a.grup === undefined ? null : [...a.grup]]);
+// Partinin alış lotundan doğmuş bütün lotlar, alış lotuyla birlikte; emirId numaralı lotun işidir.
+export const ayniAlistanLotlar = (db: Db, malzemeId: number, partiId: number): Promise<{ partiId: number; emirId: number | null }[]> =>
+  db.sorgu(
+    `WITH alis AS (SELECT COALESCE((SELECT r.parti_id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL WHERE p.id = $2), $2)::int AS id)
+     SELECT a.id AS "partiId", NULL::int AS "emirId" FROM alis a
+     UNION SELECT $2::int, r.uretim_emri_id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL WHERE p.id = $2
+     UNION SELECT p.id::int, r.uretim_emri_id FROM alis a JOIN stok_refakat_partisi r ON r.parti_id = a.id AND r.lot_no IS NOT NULL JOIN stok_parti p ON p.refakat_partisi_id = r.id AND p.malzeme_id = $1
+     ORDER BY 1`, [malzemeId, partiId]);
 // Tek lot satırında (her hâl ve kalitede) hareketi ya da yola çıkan parçası olan emirler.
-export const lotSatirininEmirleri = async (db: Db, a: { konumId: number; malzemeId: number; partiId: number }): Promise<number[]> =>
+export const lotSatirininEmirleri = async (db: Db, a: { konumId: number; malzemeId: number; partiler: readonly number[] }): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
-    `SELECT h.uretim_emri_id AS id FROM stok_hareketi h WHERE (h.parti_id = $3 OR h.hedef_parti_id = $3) AND h.malzeme_id = $2 AND h.uretim_emri_id IS NOT NULL AND (h.kaynak_konum_id = $1 OR h.hedef_konum_id = $1)
-     UNION SELECT d.emir FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.konum = $1 AND d.malzeme = $2 AND d.parti = $3 ORDER BY id`, [a.konumId, a.malzemeId, a.partiId])).map((x) => x.id);
+    `SELECT h.uretim_emri_id AS id FROM stok_hareketi h WHERE (h.parti_id = ANY($3::int[]) OR h.hedef_parti_id = ANY($3::int[])) AND h.malzeme_id = $2 AND h.uretim_emri_id IS NOT NULL AND (h.kaynak_konum_id = $1 OR h.hedef_konum_id = $1)
+     UNION SELECT d.emir FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.konum = $1 AND d.malzeme = $2 AND d.parti = ANY($3::int[]) ORDER BY id`, [a.konumId, a.malzemeId, [...a.partiler]])).map((x) => x.id);
 // Sayım düşünce geri çevrilecek parçanın eski kalitesi (1214 O-1): emrin bu istasyonda kaynak statüden adım statüsüne çevirdiği hareketler
 // (en yenisi önce) ve o kaliteden geri çevrilen toplam. Geri çevirme en yenisinden düştüğü için önceki geri çevirmeler en yenilerden düşülür.
 export async function emrinStatuCevirmeleri(

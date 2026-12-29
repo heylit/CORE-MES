@@ -85,7 +85,7 @@ import { sayimdanSonraHurdayiDus } from './hurda-takasi.ts';
 import {
   alinandanYerineKoy,
   eksiKapanisiHazirla,
-  eksiKapanisiKilitleri,
+  eksiKapanisiKilitleri, kardesLotlar,
   eksiyiKapat,
   ilerleyinceEksiyiKapat,
   teslimdenAlanKollariKilitle,
@@ -583,7 +583,10 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     const fazlaNotu = istek === null ? null : istenenFazlaNotu(istek.miktar, miktar);
     const q = t.kaliteDurumu;
     const eksi = await eksiKapanisiHazirla(db, t, alanlar, async (kol) => (await adimGirdiPayi(db, kol.adimEmriId, kol.isEmriId, 1) ?? []).some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId));
-    await siraliKilitle(db, ...eksiKapanisiKilitleri(t, eksi), { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q },
+    const kardesler = eksi === null ? [] : await kardesLotlar(db, t);
+    await siraliKilitle(db, ...[t.partiId, ...kardesler].flatMap((partiId) => [
+      ...eksiKapanisiKilitleri({ ...t, partiId }, eksi), { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId, statuId: t.statuId, kaliteDurumu: q },
+    ]),
       { malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q });
     // 4580: itiraz iadesi alınınca hedef satırın etiketli payı geri açılır; eşzamanlı etiket basımı payı eksik okumasın diye satır kilitlenir.
     if (t.uretimEmriId !== null && t.kaynakKimligi.startsWith('itiraz:')) {
@@ -612,7 +615,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
     const lotuyla = eksi === null ? new Set<number>() : await lotuylaAlacaklar(db, t);
-    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)));
+    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)), kardesler);
     // Hedefe yalnız alınan girmiştir; sayılanın fazlası kaynakta işin kendi eksisi kalır, gelecek parçasıyla kapanır.
     if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan < binde(miktar) ? sayilan : binde(miktar));
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
