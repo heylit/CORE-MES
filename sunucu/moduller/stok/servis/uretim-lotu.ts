@@ -13,7 +13,7 @@ import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec } fr
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam, RefakatPartisiHam } from '../sorgular.ts';
 import {
-  BIRLESMIS_LOT, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
+  BIRLESMIS_LOT, hataliLotAdaylari, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { artaniSahibininIsineVer, sahibininIsineVer } from './musteri-mali.ts';
 import { artanIstekleriniUzlastir } from './artan-istegi.ts';
@@ -285,7 +285,7 @@ export async function lotuKilitle(db: Db, partiId: number | null): Promise<{ id:
 // kilitlemiş olmalıdır; bölme çağıranın işlemindedir (teslim açılamazsa bölme de geri döner, yetim çocuk kalmaz).
 type LotOzeti = { id: number; lotNo: string };
 export interface BolunenLot { id: number; lotNo: string; partiId: number; miktar: string }
-export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }): Promise<BolunenLot> {
+export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }, uretimEmriId: number = ust.uretimEmriId): Promise<BolunenLot> {
   if (ust.uretimLotNo === null) throw dogrulama('Yalnız numaralı üretim lotu bölünür.', 'refakatPartisiId');
   if (ust.durum === 'iptal') throw dogrulama(iptalKartIletisi(ust), 'refakatPartisiId');
   const kokId = (await sorgular.lotunKoku(db, ust.id)) ?? ust.id;
@@ -296,9 +296,9 @@ export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s:
   await sorgular.kokSayaclariYaz(db, kokId, ek.sayaclar);
   const lotNo = lotNoEkli(kok.lotNo, ek.ek);
   const miktar = bindenMetin(s.miktar);
-  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await ayrilanAdet(db, ust, { malzemeId: s.malzemeId, statuId: s.statuId, miktar }), uretimEmriId: ust.uretimEmriId });
-  const partiId = await sorgular.lotPartisiAc(db, { malzemeId: s.malzemeId, uretimEmriId: ust.uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, s.malzemeId) });
-  await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId: ust.uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
+  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await ayrilanAdet(db, ust, { malzemeId: s.malzemeId, statuId: s.statuId, miktar }), uretimEmriId });
+  const partiId = await sorgular.lotPartisiAc(db, { malzemeId: s.malzemeId, uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, s.malzemeId) });
+  await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
   await sorgular.soyYaz(db, { ustId: ust.id, altId: id, tur: 'bolme', miktar, kisiId });
   return { id, lotNo, partiId, miktar };
 }
@@ -389,11 +389,13 @@ export async function karantinaAyir(db: Db, g: KarantinaIstegi): Promise<{ lot: 
     const konumId = await sorgular.istasyonKonumu(db, g.istasyonId);
     const emirler = g.ustEmirId === null ? [g.uretimEmriId] : [g.uretimEmriId, g.ustEmirId];
     const konumdakiler = konumId === null ? [] : await sorgular.konumdakiEmirLotlari(db, emirler, konumId);
-    const adaylar = new Map<number, string>();
-    for (const id of new Set([...g.adimKartlari, ...konumdakiler])) {
+    const bulunan = new Map<number, HataliLotAdayi>();
+    for (const [id, sayildi] of [...konumdakiler.map((k) => [k, false] as const), ...g.adimKartlari.map((k) => [k, true] as const)]) {
       const r = await sorgular.etkinRefakatPartisiBul(db, id);
-      if (r !== null && r.uretimLotNo !== null && r.durum === 'acik' && emirdenMi(r) && !karantinaLotuMu(r.uretimLotNo) && !hurdaLotuMu(r.uretimLotNo)) adaylar.set(r.id, r.uretimLotNo);
+      if (r === null || r.uretimLotNo === null || r.durum !== 'acik' || !emirdenMi(r) || karantinaLotuMu(r.uretimLotNo) || hurdaLotuMu(r.uretimLotNo)) continue;
+      bulunan.set(r.id, { lotNo: r.uretimLotNo, kendi: r.uretimEmriId === g.uretimEmriId, sayildi });
     }
+    const adaylar = hataliLotAdaylari(bulunan);
     if (adaylar.size === 0) return yok;
     if (adaylar.size > 1) {
       if (g.lotSorulur !== true) return { ...yok, uyari: KARANTINA_KART_SEC };
