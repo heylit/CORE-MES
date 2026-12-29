@@ -38,6 +38,16 @@ describe('saati hesaplanmamış taşıma yeni yerinde çizilir (5518)', () => {
     expect(sira(hareketleriUygula(UC, [birak('D.10', 'T1', 'A.10', true), birak('C.10', 'T1', 'D.10', true)]).m, 'T1')).toEqual(['C.10', 'D.10', 'A.10', 'B.10']);
     expect(sira(hareketleriUygula(UC, [tasi('D.10', 'T1', 30), birak('A.10', 'T1', 'D.10', false)]).m, 'T1')).toEqual(['B.10', 'C.10', 'D.10', 'A.10']);
   });
+  test('üstüne gelinen işler sıralarını koruyup arkaya kayar, çubuklar üst üste binmez; yeri sabit iş oynamaz ve atlanır', () => {
+    const y = (m: KokpitModeli) => Object.values(m.isler).filter((x) => x.m === 'T1').sort((a, b) => a.S - b.S).map((x) => [x.id, Math.round(x.S * 100) / 100, Math.round(x.C * 100) / 100]);
+    const g = hareketleriUygula(UC, [birak('D.10', 'T1', 'B.10', true)]);
+    expect(y(g.m)).toEqual([['A.10', 8, 10], ['D.10', 10, 13], ['B.10', 13, 17], ['C.10', 17, 19]]);
+    expect(['B.10', 'C.10'].every((id) => g.saatsiz.has(g.m.isler[id]!.S))).toBe(true);
+    const sabit = model(is('A.10', 'T1', 8, 10), is('B.10', 'T1', 10, 14), is('K.10', 'T1', 14, 16, { kilitli: true }), is('D.10', 'T2', 8, 11));
+    expect(y(hareketleriUygula(sabit, [birak('D.10', 'T1', 'B.10', true)]).m)).toEqual([['A.10', 8, 10], ['D.10', 10, 13], ['K.10', 14, 16], ['B.10', 16, 20]]);
+    // Boşluğa sığan iş kimseyi itmez.
+    expect(y(hareketleriUygula(UC, [tasi('D.10', 'T1', 20)]).m).slice(0, 3)).toEqual([['A.10', 8, 10], ['B.10', 10, 14], ['C.10', 14, 16]]);
+  });
   test('emir sırasında o emrin başlamamış işleri saatsizdir', () => {
     const m0 = model(is('A.10', 'T1', 1, 2, { basladi: true }), is('A.20', 'T1', 3, 4), is('B.10', 'T1', 5, 6));
     const { m, saatsiz } = hareketleriUygula(m0, [{ komut: { tur: 'sira', sira: ['A'], isler: ['A'] }, ad: 'A', emirler: ['A'] }]);

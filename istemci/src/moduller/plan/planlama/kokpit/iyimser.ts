@@ -16,6 +16,7 @@ export function iyimserKatman(isler: readonly { isId: string; tezgah: string; S:
 export const SAATSIZ = '…';
 export interface TasimaGorunumu { m: KokpitModeli; saatsiz: ReadonlySet<number> }
 const PAY = 1e-6;
+const E = 1 / 3600;
 export function hareketleriUygula(m0: KokpitModeli, l: readonly Hareket[]): TasimaGorunumu {
   if (l.length === 0) return { m: m0, saatsiz: new Set() };
   const isler: Record<string, KokpitIsi> = { ...m0.isler }, oynayan = new Set<string>();
@@ -25,11 +26,11 @@ export function hareketleriUygula(m0: KokpitModeli, l: readonly Hareket[]): Tasi
     if (k.tur === 'tasi') {
       for (const [id, y] of Object.entries(h.katman ?? {})) { const x = isler[id]; if (x) { isler[id] = { ...x, m: y.tezgah, S: y.S, C: y.C }; oynayan.add(id); } }
       const x = isler[k.isId];
-      if (x) { if (h.katman?.[k.isId] === undefined) isler[k.isId] = { ...x, m: k.tezgah, S: k.baslangic, C: k.baslangic + (x.C - x.S), kilitli: true }; oynayan.add(k.isId); }
+      if (x) { if (h.katman?.[k.isId] === undefined) isler[k.isId] = { ...x, m: k.tezgah, S: k.baslangic, C: k.baslangic + (x.C - x.S), kilitli: true }; oynayan.add(k.isId); if (h.katman?.[k.isId] === undefined && !x.fason) ardinaKaydir(isler, k.isId, oynayan); }
     }
     if (k.tur === 'istasyon-sira' && h.yer !== undefined) {
       const x = isler[k.isId];
-      if (x) { isler[k.isId] = siradakiYeri(isler, x, h.yer); oynayan.add(k.isId); }
+      if (x) { isler[k.isId] = siradakiYeri(isler, x, h.yer); oynayan.add(k.isId); ardinaKaydir(isler, k.isId, oynayan); }
     }
   }
   const saatsiz = new Set<number>();
@@ -44,11 +45,21 @@ export function hareketleriUygula(m0: KokpitModeli, l: readonly Hareket[]): Tasi
 function siradakiYeri(isler: Readonly<Record<string, KokpitIsi>>, x: KokpitIsi, yer: NonNullable<Hareket['yer']>): KokpitIsi {
   const l = Object.values(isler).filter((y) => y.m === yer.tezgah && y.id !== x.id && y.bitti !== true).sort((a, b) => a.S - b.S);
   const i = yer.komsu === null ? l.findIndex((y) => y.S >= yer.baslangic - 1e-9) : l.findIndex((y) => y.id === yer.komsu) + (yer.once ? 0 : 1);
-  const onceki = i < 0 ? l.at(-1) : l[i - 1], sonraki = i < 0 ? undefined : l[i];
-  const istenen = yer.komsu === null ? yer.baslangic : onceki === undefined ? sonraki?.S ?? x.S : yer.once && sonraki ? sonraki.S : onceki.C;
-  // İki komşunun başlangıçları arasında kalır: kuyruk başlangıç saatiyle dizilir.
-  const alt = onceki?.S ?? -Infinity, ust = sonraki?.S ?? Infinity, S = istenen > alt && istenen < ust ? istenen : sonraki === undefined ? alt + 0.01 : onceki === undefined ? ust - 0.01 : (alt + ust) / 2;
+  const onceki = i < 0 ? l.at(-1) : l[i - 1], sonraki = i < 0 ? undefined : l[i], istenen = yer.komsu === null ? yer.baslangic : yer.once ? sonraki?.S ?? x.S : onceki?.C ?? x.S;
+  const S = Math.max(istenen, onceki?.C ?? -Infinity);
   return { ...x, m: yer.tezgah, S, C: S + (x.C - x.S), kilitli: false };
+}
+// Taşınan işin üstüne geldiği işler sıralarını koruyup arkasına kayar: çubuklar üst üste binip satırı büyütmez. Yeri sabit iş oynamaz.
+function ardinaKaydir(isler: Record<string, KokpitIsi>, id: string, oynayan: Set<string>): void {
+  const x = isler[id]!, ayni = Object.values(isler).filter((y) => y.m === x.m && y.id !== id && y.bitti !== true && !y.fason).sort((a, b) => a.S - b.S);
+  const sabit = ayni.filter((y) => y.basladi || y.kilitli);
+  let an = x.C;
+  for (const y of ayni.filter((z) => !z.basladi && !z.kilitli && z.C > x.S + E)) {
+    if (y.S >= an - E) break;
+    const sure = y.C - y.S;
+    for (const s of sabit) if (s.S < an + sure - E && s.C > an + E) an = s.C;
+    isler[y.id] = { ...y, S: an, C: an + sure }; oynayan.add(y.id); an += sure;
+  }
 }
 // Elle sıraların bekleyen hâli: yazılmamış komut, sunucunun cevabı gelmeden sıra listelerinde görünür.
 export function calismayaUygula(c: PlanlamaCalismasi, l: readonly Hareket[]): PlanlamaCalismasi {

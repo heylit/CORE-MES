@@ -62,6 +62,7 @@ async function sunucu(page: Page) {
     return json(r, cevap());
   });
   await page.route('**/api/plan/taslagim/diz', (r) => { s.satirlar.push({ komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 0, hata: null }); s.surum += 1; return json(r, cevap()); });
+  await page.route('**/api/plan/taslagim/geri-al', (r) => { s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/degerlendirme', (r) => json(r, { is: '00000000-0000-4000-8000-0000000003a1' }));
   await page.route('**/api/plan/planlama-degerlendirmesi/*', (r) => json(r, {
     durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: calisma(bolme()).plan } },
@@ -97,10 +98,6 @@ for (const buyukYazi of [false, true]) {
       expect(r.sol).toBeGreaterThanOrEqual(r.tSol);
       expect(r.sag).toBeLessThanOrEqual(r.tSag);
       expect(r.alt).toBeLessThanOrEqual(r.tAlt);
-    };
-    const menudenAyri2 = async (k: ReturnType<Page['locator']>) => {
-      const menu = await page.getByRole('navigation', { name: 'Ana menü' }).boundingBox(), kb = await k.boundingBox();
-      if (menu && kb && menu.width > 0) expect(kb.x).toBeGreaterThanOrEqual(menu.x + menu.width);
     };
     const menudenAyri = async () => {
       const menu = await page.getByRole('navigation', { name: 'Ana menü' }).boundingBox(), k = await onay.boundingBox();
@@ -222,8 +219,7 @@ for (const buyukYazi of [false, true]) {
     await tasma();
     await cek('5-uygulandi');
 
-    // 3791: pay kendi satırında başka saate sürüklenip bırakılınca birleşme değil taşıma onayı açılır (Uygula taslağa tasi yazar).
-    const tasimaOnayi = page.getByRole('group', { name: 'Taşımayı onayla' });
+    // 3791: pay kendi satırında başka saate sürüklenip bırakılınca birleşme değil taşıma yazılır; Geri al alır.
     const p2 = bolum.locator(`.tc-pyq-is[data-is="${ADIM}~2"]`);
     // Bildirim bildirimi çubuğun üstünü örter: kapanması beklenir.
     await expect(page.locator('.tc-bildirim')).toHaveCount(0, { timeout: 20_000 });
@@ -237,15 +233,15 @@ for (const buyukYazi of [false, true]) {
     await cek('6-pay-surukle');
     await page.mouse.up();
     await expect(onay).toHaveCount(0);
-    await expect(tasimaOnayi).toBeVisible();
-    await expect(tasimaOnayi.locator('[data-onay-tur="tasi"]')).toHaveText('Taşı');
-    await menudenAyri2(tasimaOnayi);
-    await cek('7-pay-tasima-onayi');
-    await tasimaOnayi.getByRole('button', { name: 'Vazgeç' }).click();
-    await expect(tasimaOnayi).toHaveCount(0);
-    expect(s.komutlar).toHaveLength(1);
+    await expect.poll(() => s.komutlar.at(-1)).toMatchObject({ tur: 'tasi', isId: `${ADIM}~2`, tezgah: 'M2' });
+    expect(s.komutlar).toHaveLength(2);
+    const serit = page.locator('[data-tasima="sonuc"]');
+    await expect(serit).toBeVisible();
+    await cek('7-pay-tasindi');
+    await serit.getByRole('button', { name: 'Geri al' }).click();
+    await expect(serit).toHaveCount(0);
 
-    // Tezgâhlar görünümü: pay başka tezgâh satırına sürüklenir; taşıma onayı açılır, Uygula tasi komutunu yazar.
+    // Tezgâhlar görünümü: pay başka tezgâh satırına sürüklenir; tasi komutu yazılır.
     await bakisSec(kokpit, 'İstasyonlar');
     const tz = kokpit.getByRole('region', { name: 'Tezgâhlar' });
     const t2 = tz.locator(`.tc-pyq-is[data-is="${ADIM}~2"]`);
@@ -265,10 +261,6 @@ for (const buyukYazi of [false, true]) {
     await page.mouse.move(kt.x + kt.width / 2 + 10, ht.y + ht.height / 2, { steps: 8 });
     await cek('8-tezgah-surukle');
     await page.mouse.up();
-    await expect(tasimaOnayi).toBeVisible();
-    await expect(tasimaOnayi).toContainText('ORN-T3');
-    await cek('9-tezgah-tasima-onayi');
-    await tasimaOnayi.getByRole('button', { name: 'Uygula' }).click();
     await expect.poll(() => s.komutlar.at(-1)).toMatchObject({ tur: 'tasi', isId: `${ADIM}~2`, tezgah: 'M3' });
     await tasma();
 

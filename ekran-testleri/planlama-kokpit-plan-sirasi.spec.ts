@@ -4,7 +4,7 @@ import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts'
 import { bakisSec, digerMenusu, kipSec } from './kokpit-gorunum.ts';
 
 // Kart 4211: Kokpit Emirler görünümünde Plan sırası listesi. Emirler sıra numarasıyla gelir (4361: sipariş satırı yok, sipariş bir sütun); ↑ ↓ (telefonda),
-// tutamakta ok tuşu ve sürükle-bırak (geniş ekranda) elle sıra komutunu taslağa yazar, etkisi Uygula'dan önce görünür, Uygula planı dizer.
+// tutamakta ok tuşu ve sürükle-bırak (geniş ekranda) elle sıra komutunu hemen taslağa yazar ve planı dizer; sonucunu alttaki şerit yazar.
 // Çalışma, kaynak ve taslak ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz. Sayfa hiçbir adımda yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -91,7 +91,9 @@ async function sunucu(page: Page, s1Termin?: string, s3Siparisi = false) {
     return tasinmis({ 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 } });
   };
   const gorunum = (dizili?: boolean) => calisma(ops(dizili), { ...(sira() === null ? {} : { sira: sira() }), ...(Object.keys(istSira()).length === 0 ? {} : { istSira: istSira() }), ...(Object.keys(cikarilan()).length === 0 ? {} : { cikarilan: cikarilan() }) }, s1Termin);
-  const cevap = () => (s.satirlar.length === 0 ? { taslak: null, calisma: gorunum(), surum: 1 } : { taslak: { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: gorunum(), surum: 1 });
+  // Elle sıra planı dizilene kadar eskitir: ardından dizme istenir.
+  const bekler = () => ['sira', 'istasyon-sira', 'istasyon-sira-kaldir'].includes(s.satirlar.at(-1)?.komut.tur ?? '');
+  const cevap = () => (s.satirlar.length === 0 ? { taslak: null, calisma: gorunum(), surum: 1 } : { taslak: { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: { ...gorunum(), ...(bekler() ? { dataVer: 4 } : {}) }, surum: 1 });
   await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynak(s3Siparisi)));
   await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
   await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
@@ -114,7 +116,7 @@ async function sunucu(page: Page, s1Termin?: string, s3Siparisi = false) {
 }
 
 for (const buyukYazi of [false, true]) {
-  test(`Kokpit 4211: Plan sırası listesi; ↑ ↓, ok tuşu ve sürükle-bırak elle sıra yazar, etkisi Uygula'dan önce görünür${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
+  test(`Kokpit 4211: Plan sırası listesi; ↑ ↓, ok tuşu ve sürükle-bırak elle sırayı hemen yazar, sonucunu şerit söyler${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje = bilgi.project.name;
     if (buyukYazi && proje !== 'g360') return;
     test.setTimeout(90_000);
@@ -196,18 +198,16 @@ for (const buyukYazi of [false, true]) {
       await liste.evaluate((l) => { for (const e of [l, ...l.querySelectorAll<HTMLElement>('*')]) if (e.scrollTop > 0) e.scrollTop = 0; });
       await tut.dragTo(liste.locator('[data-ps-satir="e:S1"]'), { targetPosition: { x: 40, y: 4 } });
     }
-    // Komut dizmeden yazılır (yalnız hedefe kadarki önek elle sıraya girer); etki Uygula'dan önce görünür.
+    // Komut hemen yazılır (yalnız hedefe kadarki önek elle sıraya girer), plan dizilir, onay sorulmaz.
     await expect.poll(() => s.komutlar).toEqual([{ tur: 'sira', sira: ['S3', 'S1', 'S2'], isler: ['S1', 'S2', 'S3'] }]);
-    const etki = liste.getByRole('region', { name: 'Sıranın etkisi' });
-    await expect(etki).toBeVisible();
-    expect(s.dizme).toBe(0);
-    // Arayüz 4211 D4: etki düğmeleri dokunma ölçüsünde.
-    for (const ad of ['Uygula', 'Vazgeç']) expect((await etki.getByRole('button', { name: ad }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await etki.scrollIntoViewIfNeeded();
+    const serit = liste.locator('[data-tasima="sonuc"]');
+    await expect(serit).toContainText('ORN-EM-103 yeni yerinde.');
+    await expect(liste.getByRole('button', { name: 'Uygula' })).toHaveCount(0);
+    expect(s.dizme).toBe(1);
+    // Arayüz 4211 D4: şeridin düğmeleri dokunma ölçüsünde.
+    for (const ad of ['Geri al', 'Tamam']) expect((await serit.getByRole('button', { name: ad }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await tasma();
-    await cek('2-etki');
-    await etki.getByRole('button', { name: 'Uygula' }).click();
-    await expect.poll(() => s.dizme).toBe(1);
+    await cek('2-serit');
     await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-no')).toHaveText('1');
     await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-elle')).toBeVisible();
     await expect(liste.locator('[data-ps-satir="e:S1"] .tc-pyq-ps-no')).toHaveText(/^2\.\d$/);
@@ -242,7 +242,7 @@ test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazıl�
   await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
   await expect(kokpit.locator('[data-yayin-kapisi] > button').first()).toHaveClass(/tc-dugme-birincil/);
   await expect(makine).toHaveValue('M2');
-  await kokpit.getByRole('button', { name: /^Geri al/ }).click();
+  await kokpit.getByRole('button', { name: /^Geri al/ }).first().click();
   await expect(makine).toHaveValue('M1');
   expect(ag.hatalar).toEqual([]);
 });
@@ -389,7 +389,8 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   await expect.poll(() => s.komutlar).toEqual(beklenen);
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4662-d2-siparis-kanban-${proje}.png` });
-  await liste.getByRole('region', { name: 'Sıranın etkisi' }).getByRole('button', { name: 'Vazgeç' }).click();
+  await liste.locator('[data-tasima="sonuc"]').getByRole('button', { name: 'Geri al' }).click();
+  await expect(liste.locator('[data-tasima]')).toHaveCount(0);
 
   // Emirler · Kanban: aynı kural (S3 kartı siparişin ilk emrinin üstüne).
   s.komutlar.length = 0;
@@ -398,7 +399,8 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   await tasi(liste.locator('[data-kanban-kart="e:S3"]'), liste.locator('[data-kanban-kart="e:S1"]'));
   await expect.poll(() => s.komutlar).toEqual(beklenen);
   await tasma();
-  await liste.getByRole('region', { name: 'Sıranın etkisi' }).getByRole('button', { name: 'Vazgeç' }).click();
+  await liste.locator('[data-tasima="sonuc"]').getByRole('button', { name: 'Geri al' }).click();
+  await expect(liste.locator('[data-tasima]')).toHaveCount(0);
 
   // Siparişler · Tablo: tutamakta ↑ (telefonda tablo ↑ düğmesi).
   s.komutlar.length = 0;
@@ -412,7 +414,7 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 5520: sürüklerken bırakma ipucu kartları kaydırmaz, çizginin göründüğü yere bırakılan kart boşa gitmez; etki ve "Elle sırayı
+// Kart 5520: sürüklerken bırakma ipucu kartları kaydırmaz, çizginin göründüğü yere bırakılan kart boşa gitmez; taşımanın sonucu ve "Elle sırayı
 // kaldır" alttaki şerittedir, sütunlara binmez (5518).
 test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya her noktadan bırakılır; alttaki şerit sütunlara binmez', async ({ page, ac, ag }, bilgi) => {
   const proje = bilgi.project.name;
@@ -425,7 +427,7 @@ test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya he
   const karsilama = page.getByRole('button', { name: 'Başlayalım' });
   if (await karsilama.isVisible()) await karsilama.click();
   const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
-  const etki = liste.getByRole('region', { name: 'Sıranın etkisi' });
+  const etki = liste.locator('[data-tasima="sonuc"]');
   await bakisSec(kokpit, 'Siparişler');
   await kipSec(kokpit, 'Kanban');
   const sirada = liste.locator('.tc-pyq-psb-sutun[data-asama="sirada"]');
@@ -452,8 +454,8 @@ test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya he
       await page.mouse.up();
       await expect.poll(() => s.komutlar).toEqual(beklenen);
       await expect(ipucu).toHaveCount(0);
-      await etki.getByRole('button', { name: 'Vazgeç' }).click();
-      await expect(etki).toHaveCount(0);
+      await etki.getByRole('button', { name: 'Geri al' }).click();
+      await expect(liste.locator('[data-tasima]')).toHaveCount(0);
     }
   }
 
@@ -476,8 +478,7 @@ test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya he
     await bakisSec(kokpit, 'Siparişler');
   }
 
-  // Etki ve "Elle sırayı kaldır" sütunların altındaki şerittedir: açılınca tahta aşağı kaymaz, şerit sütunlara binmez.
-  // Etki beklerken kartlar tutulmaz (data-kanban-kart yok); yer kartın kendisinden okunur.
+  // Taşımanın şeridi ve "Elle sırayı kaldır" sütunların altındadır: açılınca tahta aşağı kaymaz, şerit sütunlara binmez.
   const serit = liste.locator('[data-ps-serit]'), ustteki = sirada.locator('.tc-pyq-psb-kart').first(), once = await yer(ustteki);
   const ustuste = async (ad: string) => {
     const sutun = await yer(sirada), alt = await yer(serit);
@@ -486,21 +487,21 @@ test('Kokpit 5520: kanbanda sürüklerken kartlar yerinde kalır, ilk sıraya he
   if (proje === 'g360') await son.press('ArrowUp');
   else await son.dragTo(ilk, { targetPosition: { x: 20, y: 4 } });
   await expect(etki).toBeVisible();
-  if (proje !== 'g360') expect((await yer(ustteki)).y, 'etki açılınca tahta kaymaz').toBe(once.y);
-  await ustuste('etki açıkken');
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-etki-${proje}.png` });
-  await etki.getByRole('button', { name: 'Uygula' }).click();
+  if (proje !== 'g360') expect((await yer(ustteki)).y, 'şerit açılınca tahta kaymaz').toBe(once.y);
+  await ustuste('taşımanın şeridi açıkken');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-serit-${proje}.png` });
+  await etki.getByRole('button', { name: 'Tamam' }).click();
   await expect(etki).toHaveCount(0);
   await expect(serit.getByRole('button', { name: 'Elle sırayı kaldır', exact: true })).toBeVisible();
-  await ustuste('Uygula sonrası');
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-uygula-${proje}.png` });
+  await ustuste('şerit kapanınca');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5520-tamam-${proje}.png` });
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 4662 D3, 4818: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) istasyon sırası yazılır: etkisi Uygula'dan önce görünür, iş
+// Kart 4662 D3, 4818: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) istasyon sırası hemen yazılır, sonucunu şerit söyler; iş
 // işaretlenir ve kilitlenmez, yeniden taşınır; "Elle sırayı kaldır" sırayı kurala bırakır.
-test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; etki, işaret, kaldırma; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; sonuç şeridi, işaret, kaldırma; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const proje = bilgi.project.name;
   test.setTimeout(90_000);
   const s = await sunucu(page, '2026-10-19 18:00');
@@ -514,10 +515,10 @@ test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; e
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
   await bakisSec(kokpit, 'İstasyonlar');
   await kipSec(kokpit, 'Kanban');
-  const etki = liste.getByRole('region', { name: 'Sıranın etkisi' }), isaret = liste.getByText('Elle sırada').or(liste.getByRole('img', { name: 'Elle sırada' }));
+  const etki = liste.locator('[data-tasima="sonuc"]'), isaret = liste.getByText('Elle sırada').or(liste.getByRole('img', { name: 'Elle sırada' }));
   const kartlar = async () => liste.locator('.tc-pyq-psb-sutun[data-sutun="t:M1"] .tc-pyq-psb-kart-ust .tc-pyq-mono').allTextContents();
 
-  // Kanban: S3, S1'in önüne (telefonda Taşı menüsünde Öne al). Vazgeç eski sırayı geri getirir.
+  // Kanban: S3, S1'in önüne (telefonda Taşı menüsünde Öne al). Geri al eski sırayı geri getirir.
   const s3 = liste.locator('[data-kanban-kart="S3.a1"]');
   await expect(s3).toBeVisible();
   const oneAl = async () => {
@@ -528,15 +529,16 @@ test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; e
   await oneAl();
   await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira', tezgah: 'M1', isId: 'S3.a1', sira: ['S3.a1'] }]);
   await expect(etki).toBeVisible();
-  await expect(liste.getByText(/^Bu sırayla geç kalır: ORN-EM-101 /)).toBeVisible();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-etki-${proje}.png` });
+  await expect(etki).toContainText(/Geç kalan: ORN-EM-101 \(/);
+  await expect(etki).toHaveAttribute('data-ton', 'uyari');
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-serit-${proje}.png` });
   await tasma();
-  await etki.getByRole('button', { name: 'Vazgeç' }).click();
+  await etki.getByRole('button', { name: 'Geri al' }).click();
   await expect(isaret).toHaveCount(0);
   expect((await kartlar())[0]).toMatch(/EM-101$/);
 
   await oneAl();
-  await etki.getByRole('button', { name: 'Uygula' }).click();
+  await etki.getByRole('button', { name: 'Tamam' }).click();
   await expect(etki).toHaveCount(0);
   await expect(isaret).toHaveCount(1);
   expect((await kartlar())[0]).toMatch(/EM-103$/);
@@ -553,7 +555,9 @@ test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; e
   s.komutlar.length = 0;
   await liste.locator('tr[data-satir="S3.a1"]').getByRole('combobox', { name: /ORN-EM-103 1\. adımı taşı/ }).selectOption({ label: 'ORN-T2 makinesine' });
   await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['istasyon-sira', 'S3.a1', 'M2']]);
-  await etki.getByRole('button', { name: 'Vazgeç' }).click();
+  await etki.getByRole('button', { name: 'Geri al' }).click();
+  await expect(liste.locator('[data-tasima]')).toHaveCount(0);
+  await expect(isaret).toHaveCount(1);
   s.komutlar.length = 0;
   await liste.getByRole('button', { name: /elle sırayı kaldır/ }).first().click();
   await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira-kaldir', tezgahlar: ['M1'] }]);

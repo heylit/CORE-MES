@@ -26,6 +26,7 @@ const orta = async (l: Locator, ox = 0.5, oy = 0.5): Promise<Nokta> => { const b
 
 test('Kokpit 5518 dokunma: tabloda ve kanbanda iş tutamağından parmakla sürüklenir; gövdeden dokunma, ikinci parmak, kesilme ve dışarı bırakma yazmaz, sonra sürükleme yine çalışır', async ({ page, ac, ag }, bilgi) => {
   const s = await sunucu(page);
+  const serit = page.locator('[data-tasima]');
   if (bilgi.project.name === 'g360') {
     // Telefonda tutamak yok; ↑ ↓ durur.
     await page.clock.setSystemTime(new Date('2026-10-19T10:00:00+03:00'));
@@ -65,7 +66,8 @@ test('Kokpit 5518 dokunma: tabloda ve kanbanda iş tutamağından parmakla sür�
   await p.bas(await orta(tutamak(3))); await p.git(await orta(satirlar.nth(1), 0.3, 0.2)); await p.kaldir();
   await expect.poll(() => s.komutlar.map((k) => k.tur)).toEqual(['sira']);
   await expect(kokpit.locator('[data-tutulan]')).toHaveCount(0);
-  await kokpit.getByRole('button', { name: 'Vazgeç' }).first().click();
+  await serit.getByRole('button', { name: 'Geri al' }).click();
+  await expect.poll(() => s.satirlar.length).toBe(0);
 
   // Kanban: istasyon kuyruğunda kart tutamağından.
   await bakisSec(kokpit, 'İstasyonlar'); await kipSec(kokpit, 'Kanban');
@@ -88,10 +90,10 @@ test('Kokpit 5518 dokunma: tabloda ve kanbanda iş tutamağından parmakla sür�
 test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili olmayan kaydırır; kesilme, ikinci parmak ve dışarı bırakma yazmaz; kenarda tahta kayar', async ({ page, ac, ag }, bilgi) => {
   test.skip(bilgi.project.name === 'g360', '360: tahta yok');
   const s = await sunucu(page), { tahta } = await ac5518(page, ac), p = await parmakKur(page);
-  const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`), hayalet = tahta.locator('.tc-pyq-hayalet[data-sira]'), onay = page.getByRole('group', { name: 'Taşımayı onayla' });
+  const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`), hayalet = tahta.locator('.tc-pyq-hayalet[data-sira]'), serit = page.locator('[data-tasima]');
   // Seçili olmayan: taşınmaz.
   await p.bas(await orta(cubuk('D.a1'))); await p.git(await orta(cubuk('B.a1'), 0.25)); await p.kaldir();
-  await expect(onay).toHaveCount(0);
+  await expect(serit).toHaveCount(0);
   await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
   // Kayan sayfada ilk dokunuş yalnız kaymayı durdurur.
   await page.waitForTimeout(600);
@@ -106,11 +108,11 @@ test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili
     await p[son]();
     await expect(hayalet).toHaveCount(0);
     if (son === 'ikinci') await p.kaldir();
-    await expect(onay).toHaveCount(0);
+    await expect(serit).toHaveCount(0);
   }
   await surukle();
   await p.git({ x: 300, y: 20 }); await p.kaldir();
-  await expect(onay).toHaveCount(0);
+  await expect(serit).toHaveCount(0);
   await expect(hayalet).toHaveCount(0);
 
   await surukle();
@@ -118,8 +120,6 @@ test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili
   await expect(page.locator('.tc-pyq-menu')).toHaveCount(0);
   if (process.env['TMIV2_EKRAN_GORUNTU']) await page.screenshot({ path: `${process.env['TMIV2_EKRAN_GORUNTU']}/5518-parmak-gantt-${bilgi.project.name}.png` });
   await p.kaldir();
-  expect(s.komutlar).toEqual([]);
-  await onay.getByRole('button', { name: 'Uygula' }).tap();
   await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira', tezgah: 'M1', isId: 'D.a1', sira: ['A.a1', 'D.a1'] }]);
   await expect(page.locator('[data-sira-sonucu]')).toBeVisible();
 
@@ -136,7 +136,7 @@ test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili
   await page.mouse.move(x.x, x.y); await page.mouse.down(); await page.mouse.move(y.x, y.y, { steps: 8 });
   await expect(hayalet).toBeVisible();
   await page.mouse.up();
-  await expect(onay).toBeVisible();
+  await expect.poll(() => s.komutlar).toHaveLength(2);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });

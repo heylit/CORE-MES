@@ -14,11 +14,11 @@ export const ILK: Record<string, Is> = {
 const CANLI = { 'K.a1': { m: 'M2', S: 20 } };
 const EMIR = ['A', 'B', 'C', 'D', 'E', 'K'];
 const plan = (ops: Record<string, Is>) => ({ dataVer: 3, ops, warn: [], ozet: { wT: 0, T: 0, late: 0 }, J: Object.fromEntries(EMIR.map((j) => [j, { C: Math.max(...Object.values(ops).filter((o) => o.job === j).map((o) => o.C)), T: 0 }])) });
-const calisma = (h: Hal) => ({
+const calisma = (h: Hal, termin: Record<string, string> = {}) => ({
   surum: 2, dataVer: 3, w: { dondurma: 0 }, locks: h.locks, down: [], ekMesai: [],
   D: {
     meta: { baslangic: '2026-10-19' },
-    siparisler: EMIR.map((id) => ({ id, urun: 'U1', adet: 6, termin: '2026-10-23 17:00' })),
+    siparisler: EMIR.map((id) => ({ id, urun: 'U1', adet: 6, termin: termin[id] ?? '2026-10-23 17:00' })),
     urunler: [{ id: 'U1', ad: 'ORN-Deneme burc', rota: [{ k: 'a1', ad: 'Torna', tezgahlar: [{ id: 'M1', cevrim: 60 }, { id: 'M2', cevrim: 60 }] }] }],
     tezgahlar: [{ id: 'M1', kod: 'ORN-T1', ad: 'Deneme torna 1' }, { id: 'M2', kod: 'ORN-T2', ad: 'Deneme torna 2' }],
     vardiyalar: [{ id: '1', bas: '00:00', bit: '23:59', molalar: [] }],
@@ -48,26 +48,34 @@ export function oynat(l: readonly Komut[]): Hal {
   return h;
 }
 const DEGER = '00000000-0000-4000-8000-000000005518';
-export async function sunucu(page: Page) {
-  const s = { surum: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], onizleme: 0 };
-  const hal = () => oynat(s.satirlar.map((x) => x.komut));
-  const cevap = () => ({ taslak: s.satirlar.length === 0 ? null : { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: calisma(hal()), surum: 1, ortakKilitli: Object.keys(CANLI).filter((x) => hal().locks[x] !== undefined) });
+// dizmeli: yazılan komut planı hesap gelene kadar eskitir (gerçek sunucu gibi saatler ancak dizince değişir). komut ve hesap: isteği cevaplayan
+// ya da bekleten kanca; true dönerse istek orada bitmiştir.
+type Kanca<T> = ((x: T, r: Route) => Promise<boolean> | boolean) | null;
+export async function sunucu(page: Page, dizmeli = false) {
+  const s = {
+    surum: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null; uyari?: string }[], komutlar: [] as Komut[], onizleme: 0, hesap: 0,
+    komutKancasi: null as Kanca<Komut>, hesapKancasi: null as Kanca<number>, termin: {} as Record<string, string>,
+  };
+  const dizilen = () => { const i = s.satirlar.findLastIndex((x) => x.komut.tur === 'diz'); return dizmeli ? s.satirlar.slice(0, i + 1) : s.satirlar; };
+  const hal = () => oynat(dizilen().map((x) => x.komut)), tam = () => oynat(s.satirlar.map((x) => x.komut));
+  const bayat = () => dizmeli && s.satirlar.length > 0 && s.satirlar.at(-1)!.komut.tur !== 'diz';
+  const cevap = () => ({ taslak: s.satirlar.length === 0 ? null : { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: { ...calisma({ ops: hal().ops, locks: tam().locks }, s.termin), ...(bayat() ? { dataVer: 4 } : {}) }, surum: 1, ortakKilitli: Object.keys(CANLI).filter((x) => hal().locks[x] !== undefined) });
   const yaz = (komut: Komut, ne: string) => { s.satirlar.push({ komut, ne, t: 0, hata: null }); s.surum += 1; };
   await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
   await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
-  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma({ ops: ILK, locks: CANLI }), surum: 1 }));
+  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma({ ops: ILK, locks: CANLI }, s.termin), surum: 1 }));
   await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
     s.onizleme += 1;
     const q = new URL(r.request().url()).searchParams, id = q.get('isId') ?? '', S = Number(q.get('baslangic')), x = hal().ops[id]!;
     return json(r, { calismaSurumu: 1, gecerli: true, ileti: null, isler: [{ isId: id, tezgah: q.get('tezgah'), S, C: S + (x.C - x.S), eskiTezgah: x.m, eskiS: x.S, tur: 'tasinan' }] });
   });
   await page.route('**/api/plan/taslagim', (r) => json(r, cevap()));
-  await page.route('**/api/plan/taslagim/komut', (r) => { const k = (r.request().postDataJSON() as { komut: Komut }).komut; s.komutlar.push(k); yaz(k, `${k.tur} ${String(k['isId'] ?? '')}`); return json(r, cevap()); });
-  await page.route('**/api/plan/taslagim/geri-al', (r) => { while (s.satirlar.at(-1)?.komut.tur === 'diz') s.satirlar.pop(); s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
+  await page.route('**/api/plan/taslagim/komut', async (r) => { const k = (r.request().postDataJSON() as { komut: Komut }).komut; s.komutlar.push(k); if (await s.komutKancasi?.(k, r)) return; yaz(k, `${k.tur} ${String(k['isId'] ?? '')}`); return json(r, cevap()); });
+  await page.route('**/api/plan/taslagim/geri-al', (r) => { if (!dizmeli) while (s.satirlar.at(-1)?.komut.tur === 'diz') s.satirlar.pop(); s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/diz', (r) => { yaz({ tur: 'diz', isler: ['*'] }, 'Plan yeniden dizildi'); return json(r, cevap()); });
-  await page.route('**/api/plan/taslagim/degerlendirme', (r) => json(r, { is: DEGER }));
-  await page.route(`**/api/plan/planlama-degerlendirmesi/${DEGER}`, (r) => json(r, { durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 10, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: plan(hal().ops) } } }));
-  return s;
+  await page.route('**/api/plan/taslagim/degerlendirme', async (r) => { s.hesap += 1; if (await s.hesapKancasi?.(s.hesap, r)) return; await json(r, { is: DEGER }); });
+  await page.route(`**/api/plan/planlama-degerlendirmesi/${DEGER}`, (r) => json(r, { durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 10, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: plan(tam().ops) } } }));
+  return Object.assign(s, { yaz, cevap });
 }
 export async function ac5518(page: Page, ac: (yol: string) => Promise<unknown>): Promise<{ kokpit: Locator; tahta: Locator }> {
   await page.clock.setSystemTime(new Date('2026-10-19T10:00:00+03:00'));
