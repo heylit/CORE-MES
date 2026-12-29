@@ -39,6 +39,7 @@
 .tc-ozf-bolme > summary > small[data-dolu] { color: var(--ink); font-weight: 600; }
 .tc-ozf-bolme[open] { padding-block-end: var(--b-3); }
 .tc-ozf-bolme[open] > summary { margin-block-end: var(--b-2); }
+.tc-ozf-bolme > :not(summary) + * { margin-block-start: var(--b-2); }
 .tc-ozf-bolme[open] > summary > .tc-simge { transform: rotate(90deg); }
 
 /* Hazır değerli kutu ve parçalı seçim */
@@ -110,7 +111,8 @@
   .tc-ozf-sonuc > b { font-size: var(--yazi-l); }
   .tc-ozf-dugmeler { flex: 0 1 22rem; grid-template-columns: auto minmax(0, 1fr); position: static; margin: 0; padding: 0; }
   .tc-ozf-dugmeler > .tc-dugme-birincil { order: 2; min-block-size: 2.75rem; }
-  .tc-ozf-dugmeler:has(> :nth-child(3)) { flex-basis: 32rem; grid-template-columns: auto auto minmax(0, 1fr); }
+  .tc-ozf-dugmeler:has(> :nth-child(3)) { flex-basis: 29rem; grid-template-columns: auto auto minmax(0, 1fr); }
+  .tc-ozf-sonuc:has(~ .tc-ozf-dugmeler > :nth-child(3)) { flex-basis: 10rem; }
 }
 @container ozetli-form (max-width: 40rem) {
   .tc-ozf-ana { padding: var(--b-2); }
