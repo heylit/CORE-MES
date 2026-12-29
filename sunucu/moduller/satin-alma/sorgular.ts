@@ -1286,17 +1286,25 @@ export const siparisVerilisleriOku = (db: Db, idler: readonly number[]): Promise
     WHERE s.id = ANY($1::int[]) AND t.durum = 'siparis_verildi'`, [[...idler]]);
 
 // 4769: taleplerin bütün sipariş satırlarının teslim kalanı; Logo'da kapatılan sipariş mal beklemez, kalanı sıfırdır.
-export interface AlimSatirKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
+// 5588: durum alım kaleminin siparişsiz kabulünü denetler. bekler: mal bekleniyor; alindi: hepsi geldi; kapandi: bir kısmı geldi, kalanı
+// kapatıldı; bos: hiç gelmedi ve beklenmiyor (iptal ya da mal gelmeden kapatılan sipariş).
+export type AlimSatirDurumu = 'bekler' | 'alindi' | 'kapandi' | 'bos';
+export interface AlimSatirKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string; siparisNo: string; durum: AlimSatirDurumu }
 export function alimSatirKalanlari(db: Db, talepIdler: readonly string[]): Promise<AlimSatirKalani[]> {
   return db.sorgu<AlimSatirKalani>(
     `SELECT s.id, s.talep_id AS "talepId", q.firma_id AS "firmaId", (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason,
-            (CASE WHEN p.logo_kapatma_durumu IS NOT NULL THEN 0
-              ELSE greatest(s.miktar - coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0), 0) END)::text AS kalan
+            (CASE WHEN p.logo_kapatma_durumu IS NOT NULL THEN 0 ELSE greatest(s.miktar - coalesce(m.toplam, 0), 0) END)::text AS kalan,
+            coalesce(nullif(p.no, ''), nullif(p.siparis_no, ''), t.no) AS "siparisNo",
+            CASE WHEN t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar THEN 'bekler'
+              WHEN coalesce(m.toplam, 0) <= 0 THEN 'bos' WHEN p.logo_kapatma_durumu IS NOT NULL THEN 'kapandi' ELSE 'alindi' END AS durum
        FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_talep t ON t.id = s.talep_id
        JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
        JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
-      WHERE s.talep_id = ANY($1::uuid[])`,
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE s.talep_id = ANY($1::uuid[])
+      ORDER BY k.sira, s.id`,
     [talepIdler],
   );
 }

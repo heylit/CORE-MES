@@ -629,6 +629,19 @@ export function alimKabulleri(kalemler: readonly AlimKalemi[], satirlar: readonl
   }
   return sonuc;
 }
+// 5588: sipariş satırı olan malzeme alımı siparişsiz kabul edilmez; edilse sipariş beklemeye devam eder ve aynı mal ikinci kez alınır.
+// Satırı okunamayan ya da mal hiç gelmeden kapanan siparişin alımında karşılaştıracak satır yoktur, kabul geçer.
+export type AlimKabulSatiri = AlimSatiriKalani & { siparisNo: string; durum: 'bekler' | 'alindi' | 'kapandi' | 'bos' };
+export const ALIM_BASKA_SIPARIS = 'Bu sipariş satırı kalemin siparişinden değil.';
+export function alimKabulEngeli(k: Pick<AlimKalemi, 'talepId' | 'firmaId' | 'siparisSatiriId'>, satirlar: readonly AlimKabulSatiri[], siparisSatiriId: number | null): string | null {
+  const kendi = alimSatirlari(k, satirlar) as AlimKabulSatiri[];
+  if (siparisSatiriId !== null) return kendi.length === 0 || kendi.some((s) => s.id === siparisSatiriId) ? null : ALIM_BASKA_SIPARIS;
+  const nolar = (d: AlimKabulSatiri['durum']): string => [...new Set(kendi.filter((s) => s.durum === d).map((s) => s.siparisNo))].join(', ');
+  const bekleyen = nolar('bekler'), kapanan = nolar('kapandi'), alinan = nolar('alindi');
+  if (bekleyen !== '') return `Bu mal ${bekleyen} siparişiyle bekleniyor. Sipariş satırından kabul edin.`;
+  if (kapanan !== '') return `${kapanan} siparişinin kalanı kapatıldı. Gelen mal için satın almaya haber verin.`;
+  return alinan === '' ? null : `${alinan} siparişinin malı alındı. Fazla geldiyse sipariş satırından kabul edin.`;
+}
 // Depoda işi kalmayan dönüş tamamlanmıştır; aracı henüz yola çıkmamış iş planda görünür kalır (sevkiyat iptal eder).
 export const kabulluAsama = (asama: TumIsAsamasi, iste: boolean, tamam: boolean): TumIsAsamasi => (tamam && (!iste || asama === 'depoda') ? 'tamamlandi' : asama);
 
