@@ -181,12 +181,17 @@ export async function belgeSil(db: Db, depo: ArkonDeposu, kimlik: string): Promi
 }
 
 // Son lot kararı ret olan paketler ve ret kaydının numarası (4816).
-export async function sonLotRetleri(db: Db, kimlikler: readonly string[]): Promise<Map<string, string>> {
+// 5572: retten sonra kabul edilmiş lot da döner; kabulde redler, lotun son karardan önceki kararlarının kayıtlarıdır (rette null).
+export interface SonLotKarari { no: string; redler: string[] | null }
+export async function yenidenSunulabilirLotlar(db: Db, kimlikler: readonly string[]): Promise<Map<string, SonLotKarari>> {
   if (kimlikler.length === 0) return new Map();
-  const satirlar = await db.sorgu<{ kimlik: string; no: string }>(
-    `SELECT kimlik, govde #>> '{lotKarari,kayit,no}' AS no FROM arkon_belge
-      WHERE depo = 'results' AND kimlik = ANY($1::text[]) AND govde #>> '{lotKarari,kayit,karar}' = 'Ret'`, [kimlikler]);
-  return new Map(satirlar.map((x) => [x.kimlik, x.no]));
+  const satirlar = await db.sorgu<SonLotKarari & { kimlik: string }>(
+    `SELECT kimlik, govde #>> '{lotKarari,kayit,no}' AS no,
+            CASE WHEN govde #>> '{lotKarari,kayit,karar}' = 'Kabul' THEN ARRAY(SELECT x #>> '{kayit,no}' FROM jsonb_array_elements(govde->'oncekiLotKararlari') x WHERE x #>> '{kayit,no}' IS NOT NULL) END AS redler
+       FROM arkon_belge
+      WHERE depo = 'results' AND kimlik = ANY($1::text[]) AND (govde #>> '{lotKarari,kayit,karar}' = 'Ret'
+         OR (govde #>> '{lotKarari,kayit,karar}' = 'Kabul' AND jsonb_typeof(govde->'oncekiLotKararlari') = 'array'))`, [kimlikler]);
+  return new Map(satirlar.map(({ kimlik, no, redler }) => [kimlik, { no, redler }]));
 }
 
 // Sonucu "bitti" yazılmış ama son kabul edilen olayı bitirme olmayan paketler (reddedilen bitirme kayda hiç girmez ya da reddedilmiş kalır).

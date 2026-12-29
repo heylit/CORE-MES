@@ -24,11 +24,11 @@ const is = (ek: Partial<Is> = {}): Is => ({
   pkg: { id: 'tmi-ie-2', tmi: { aql: { n: 13, ac: 1, re: 2 } } }, ...ek,
 } as unknown as Is);
 
-function kur(g: { istekler?: unknown[]; sonuc?: unknown; izinli?: boolean; olcebilir?: boolean; o?: Is; okut?: () => void; sayim?: KaliteSayimi } = {}) {
+function kur(g: { istekler?: unknown[]; sonuc?: unknown; izinli?: boolean; olcebilir?: boolean; o?: Is; okut?: () => void; sayim?: KaliteSayimi; paket?: () => unknown } = {}) {
   const put = vi.fn(async () => {});
   const send = vi.fn();
   const depo = {
-    DB: { all: vi.fn(async () => g.istekler ?? []), get: vi.fn(async () => g.sonuc), put },
+    DB: { all: vi.fn(async () => g.istekler ?? []), get: vi.fn(async (d: string) => (d === 'pkgs' ? (g.paket === undefined ? g.o?.pkg : g.paket()) : g.sonuc)), put },
     Bus: { on: () => () => {}, send },
   };
   const baglam = { depo, kisi: { name: 'Kalite K' } } as unknown as ArkonBaglami;
@@ -197,6 +197,41 @@ describe('4816: reddedilen lotun yeniden kararı', () => {
     kur({ sonuc: ret({ lotKarari: { ...kayit('LOT-1'), karar: 'kabul', kayit: { no: 'LOT-1', karar: 'Kabul' } } }), o: sunulan(38) });
     expect(await screen.findByText(/Lot kabul edildi · LOT-1/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
+  });
+
+  // 5572: kabul edilmiş lotun parçası stokta kırmızı kaldıysa düğmeyi ve nedenini sunucunun hesabı belirler; uyarısız eski kabulde de.
+  it('kabulden sonra kırmızı kalan parça varsa lot yeniden karara girer; uygunsuzluk tutuyorsa düğme kapalıdır, nedeni yazar', async () => {
+    const kabulEdilen = () => ret({ oncekiLotKararlari: [kayit('LOT-1')], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, at: 3, by: 'K', N: 38, yeniden: 'LOT-1', kayit: { no: 'LOT-2', karar: 'Kabul', serbest: '0' } } });
+    const kalan = (kabulden: object | undefined, onceki = 'LOT-2') => is({ pkg: { id: 'tmi-ie-2', tmi: { aql: null, yenidenSunum: { onceki, N: 38, aql: { n: 8, ac: 0, re: 1 }, kabulden } } } as unknown as Is['pkg'] });
+    const YENIDEN = /^Yeniden karar ver$/;
+    kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 0, engel: 'Lotta açık uygunsuzluk (NCR) var; kapanınca karar yeniden verilebilir.' }) });
+    expect((await screen.findByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Lotta açık uygunsuzluk (NCR) var; kapanınca karar yeniden verilebilir.')).toBeTruthy();
+    cleanup();
+    const { put } = kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 5, engel: null }) });
+    const dugmesi = await screen.findByRole('button', { name: YENIDEN });
+    expect(screen.getByText('Kabul edilen lotun 5 parçası stokta red duruyor; yeniden kabul edilince serbest kalır.')).toBeTruthy();
+    fireEvent.click(dugmesi);
+    expect(screen.queryByText('Retten sonra kusurlu parça ayrılmadı.')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Bulunan Majör kusurlu'), { target: { value: '0' } });
+    fireEvent.click(lotDugmesi('Kabul'));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('results', expect.objectContaining({ lotKarari: expect.objectContaining({ karar: 'kabul', yeniden: 'LOT-2', N: 38 }) })));
+    cleanup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let paket = kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }).pkg;
+      kur({ sonuc: kabulEdilen(), o: kalan({ kalkacak: 0, engel: 'Açık uygunsuzluk var.' }), paket: () => paket });
+      expect((await screen.findByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(true);
+      paket = kalan({ kalkacak: 38, engel: null }).pkg;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect((screen.getByRole('button', { name: YENIDEN }) as HTMLButtonElement).disabled).toBe(false));
+    } finally { vi.useRealTimers(); }
+    for (const o of [kalan(undefined), kalan({ kalkacak: 5, engel: null }, 'LOT-1'), is({})]) {
+      cleanup();
+      kur({ sonuc: kabulEdilen(), o });
+      expect(await screen.findByText(/Lot kabul edildi · LOT-2/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: YENIDEN })).toBeNull();
+    }
   });
 
   it('önceki kararlar sırayla görünür; kabulde kalan uyarı yazar; bekleyen kararda düğme yoktur', async () => {
