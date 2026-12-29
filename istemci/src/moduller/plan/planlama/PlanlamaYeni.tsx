@@ -12,10 +12,11 @@ import {
   ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, eskiEkranAdresi, gorunumAdresi, gorunumOku, menuGorunumu, eskiEkranYonlendirmesi, yeniSayfaMi, PlanSeridi,
   OlayAcBaglami, OlayPenceresi, TAHTA, type DonemOlcegi, type PlanlamaAltEkrani, type PlanlamaGorunumu, type PlanlamaOlcegi, type PlanlamaSecimi, type PlanOlayTuru,
 } from './gorunumler.ts';
-import { CalismaYazici } from './kayit.ts';
+import { CalismaYazici, CATISMA } from './kayit.ts';
 import { KaynakAdlariBaglami, kaynakAdlariKur } from './kaynak-kodu.tsx';
 import { kaynakSatiri } from './ortak/degisiklik-seridi/kurallar.ts';
-import { DuzenleyenSeridi, useDuzenleyen } from './ortak/duzenleyen-seridi/DuzenleyenSeridi.tsx';
+import { DuzenleyenSeridi, duzenleyenOku, useDuzenleyen } from './ortak/duzenleyen-seridi/DuzenleyenSeridi.tsx';
+import { cakismaMetni } from './ortak/duzenleyen-seridi/kurallar.ts';
 import { SeritYuvasi, type SeritYuvaBaglari, type SeritYuvalari } from './motor/ust/yuva.ts';
 import { usePlanlamaDeposu } from './veri.ts';
 import { yetkiKur } from './yetki.ts';
@@ -78,7 +79,10 @@ function PlanlamaEkrani() {
       calisma: durum.depo.calisma, surum: durum.depo.calismaSurumu, kim: kullanici.ad,
       sayfa: () => GORUNUM_KAYITLARI.find((k) => k.anahtar === sonGorunum.deger)?.baslik ?? '',
       yaz: (g: PlanlamaYazGovdesi) => api.post<YazCevabi>('/plan/planlama-kayitlari/yaz', g),
-      uyar: (ileti) => { bildir('hata', ileti); },
+      uyar: (ileti) => {
+        if (ileti !== CATISMA) { bildir('hata', ileti); return; }
+        void duzenleyenOku().then((d) => { bildir('hata', cakismaMetni(d, kullanici.id) ?? ileti); });
+      },
       catismadaYenile: tazele,
       bildir: (ileti, geriAl) => { bildir('tamam', ileti, geriAl ? { eylem: { etiket: 'Geri al', yap: geriAl } } : undefined); },
     });
