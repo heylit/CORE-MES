@@ -66,12 +66,12 @@ describe('4715: kapalı bölüm değerini başlığında yazar', () => {
 });
 
 describe('4715: bölüm açma ve kart özeti', () => {
-  test('öteki türlerde üçüncü bölümden sonraki zorunlu alan da eksikler listesinde ve Kaydet satırındadır', async () => {
+  test('öteki türlerde üçüncü bölümden sonraki zorunlu alan da listededir; Kaydet satırı kartın taslak kalacağını söyler', async () => {
     await kartiAc(genel('yarimamul', { ad: 'ORN flanş', tip: 'Tornalanmış parça' }), { kurallar: { yarimamul: { zorunlu: { tol: true } } } });
     bolumAc(/Özet ve kayıt/);
-    const eksikler = within(ozet().getByRole('region', { name: 'Eksikler' }));
-    expect(eksikler.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Ölçü ve kaliteZorunlu alanı doldur: Genel tolerans.']);
-    expect(document.querySelector('.tc-my-tek-durum')?.textContent).toBe('Zorunlu alanı doldur: Genel tolerans.');
+    const eksikler = within(ozet().getByRole('region', { name: 'Boş zorunlu alanlar' }));
+    expect(eksikler.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Ölçü ve kaliteBoş: Genel tolerans.']);
+    expect(document.querySelector('.tc-my-tek-durum')?.textContent).toBe('Boş zorunlu alan var; kart taslak kalır.');
     fireEvent.click(eksikler.getByRole('button', { name: 'Ölçü ve kalite' }));
     expect(baslik(/Ölçü ve kalite/).getAttribute('aria-expanded')).toBe('true');
   });

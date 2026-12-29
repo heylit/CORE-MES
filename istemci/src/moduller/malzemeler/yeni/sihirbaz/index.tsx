@@ -19,14 +19,14 @@ import { CizimRafi, useCizimYukleme } from './CizimRafi.tsx';
 import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
 import { SAHIP_EKSIGI, sahibiEksikMi } from '../ortak/musteri-mali.tsx';
-import { kartEksikleri, ticariAdimiNo } from './bolum-degeri.ts';
+import { kartEksikleri, onayEksikSatirlari, ticariAdimiNo } from './bolum-degeri.ts';
 import { TEK_SAYFA } from './duzen.ts';
 import { TekSayfa } from './TekSayfa.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { hizmetKartiIstegi, kartAcildiDuyur } from '../../../satin-alma/disari.ts';
 import { baslangicTaslagi, duzenlemeTaslagi, hizmetOnDolgu, metindenAcilis, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
-import { odakla, useKaydet } from './kaydet.ts';
+import { odakla, eksikleTaslakMi, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
   ALTERNATIF, ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri,
@@ -261,9 +261,13 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   };
 
   const varyantSayisi = K.variantList(d, b).filter((v) => !K.dimsErr(v, b)).length;
-  const kaydetMetni = ortak ? 'Ortak kartı kaydet' : alternatif ? 'Alternatifi kaydet' : d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
+  const kayitli = d.id ? kartlar.find((x) => x.kimlik === d.id)?.kayit ?? null : null;
+  const onaydaMi = kayitli !== null && K.onayDurum(kayitli, b) === 'onayda';
+  const taslakKalir = eksikleTaslakMi(d, kayitli, b);
+  const onayEksikleri = onayEksikSatirlari(d, b);
+  const kaydetMetni = ortak ? 'Ortak kartı kaydet' : alternatif ? 'Alternatifi kaydet' : taslakKalir ? 'Taslak olarak kaydet' : d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
   const eksik = alternatif ? (etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif)) : etkinAdim === son ? null : eksikMetni(etkinAdim, d, b);
-  const eksikler = [...kartEksikleri(d, b, son, (i) => eksikMetni(i, d, b)), ...(sahibiEksikMi(d, kartlar) ? [{ no: ticariAdimiNo(d, b, adimlar), metin: SAHIP_EKSIGI }] : [])]
+  const eksikler = [...kartEksikleri(d, b, son, (i) => eksikMetni(i, d, b)), ...(onaydaMi ? onayEksikleri : []), ...(sahibiEksikMi(d, kartlar) ? [{ no: ticariAdimiNo(d, b, adimlar), metin: SAHIP_EKSIGI }] : [])]
     .sort((x, y) => x.no - y.no);
   const orta = ortak ? alternatif.ad.trim() || 'Yeni ortak kart' : alternatif ? `${alternatif.anaKod} alternatifi` : ortaSatir(d, b);
   const SD = adimlar[etkinAdim];
@@ -301,7 +305,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
         </header>
         {tek ? (
           <TekSayfa
-            adimlar={adimlar} acik={acikBolum} eksikler={eksikler} baslik={orta}
+            adimlar={adimlar} acik={acikBolum} eksikler={eksikler} onayEksikleri={onaydaMi ? [] : onayEksikleri} taslakKalir={taslakKalir} baslik={orta}
             ac={adimaGit} basliga={(i) => { if (i === acikBolum) kapaliYaz(i); else adimaGit(i); }} sonraki={ileri}
             kaydet={() => { void kaydet.calistir(); }} kaydetMetni={kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni} suruyor={kaydet.suruyor}
           />

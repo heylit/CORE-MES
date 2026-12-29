@@ -151,7 +151,7 @@ export function TurKurallari({ d }: { d: Duzen }) {
         {alanlar.length ? (
           <>
             <Tablo etiket={`${turAdi(t)} zorunlu alanları`} sutunlar={zorunluSutunlari} satirlar={alanlar} satirAnahtari={(a) => a.k} />
-            <p className="tc-ma-yardim">Zorunlu alan boşken kartın o adımı tamamlanmaz; Excel şablonunda da zorunlu görünür. Ad alanı her zaman zorunludur.</p>
+            <p className="tc-ma-yardim">Zorunlu alan boşken kart taslak olarak kaydedilir, onaya gönderilemez; aktif kartın düzenlenmesini durdurmaz. Excel şablonunda da zorunlu görünür. Ad alanı her zaman zorunludur.</p>
           </>
         ) : (
           <p className="tc-ma-yardim">Bu türün alanları {t === 'hammadde' ? 'aile, form ve ölçü adımlarından gelir' : 'kategoriye göre değişir'}; zorunlulukları türün kendi ayarlarındadır.</p>

@@ -127,6 +127,7 @@ function Sigmayanlar() {
 // Onaylı kartta yazanın değişikliği talep olarak bekler, kart değişmez; bant bunu "kaydedildi" diye söylemez.
 function kayitMetni(talep: boolean, durum: ReturnType<typeof K.onayDurum>): string {
   if (talep) return 'Değişiklik talebi onaya gönderildi; kart onaylanana kadar mevcut hâliyle kullanımda.';
+  if (durum === 'taslak') return 'Taslak olarak kaydedildi; onaya gönderilmedi.';
   return durum === 'onayda' ? 'Kataloğa kaydedildi; onaya gönderildi.' : 'Kataloğa kaydedildi.';
 }
 
@@ -163,7 +164,7 @@ export function OzetAdimi() {
             ))}
           </ul>
         </Uyari>
-      ) : (
+      ) : K.onayEksikleri(d, b).length === 0 && (
         <Tamam>{genel ? 'Kart eksiksiz görünüyor.' : `Form, ölçü ve işlem seçimleri ${g?.ad ?? ''} ile uyumlu.`}</Tamam>
       )}
       <AciklamaKutusu />

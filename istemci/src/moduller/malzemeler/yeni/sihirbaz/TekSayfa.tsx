@@ -21,6 +21,9 @@ export interface TekSayfaOzellikleri {
   basliga: (i: number) => void;
   sonraki: () => void;
   eksikler: readonly Eksik[];
+  // Ayarda zorunlu işaretlenen boş alanlar: kaydı durdurmaz, onayı durdurur.
+  onayEksikleri: readonly Eksik[];
+  taslakKalir: boolean;
   baslik: string | null;
   kaydet: () => void;
   kaydetMetni: string;
@@ -31,7 +34,7 @@ export interface TekSayfaOzellikleri {
 // başlığında yazar; kart özeti, eksikler ve Kaydet her bölümde görünür.
 export function TekSayfa(o: TekSayfaOzellikleri) {
   const { taslak: d, b } = useSihirbaz();
-  const { adimlar, acik, eksikler } = o;
+  const { adimlar, acik, eksikler, onayEksikleri } = o;
   const son = adimlar.length - 1;
   const basladi = K.stepOk(0, d, b) || (acik ?? 0) > 0 || !!d.id;
   const kok = useRef<HTMLDivElement>(null);
@@ -53,7 +56,7 @@ export function TekSayfa(o: TekSayfaOzellikleri) {
         <KategoriUyarisi />
         {gorunen.map((a) => (
           <Bolum
-            key={a.ad} adim={a} acik={a.no === acik} deger={bolumDegeri(d, b, a, son)} eksik={eksikler.find((e) => e.no === a.no)?.metin}
+            key={a.ad} adim={a} acik={a.no === acik} deger={bolumDegeri(d, b, a, son)} eksik={[...eksikler, ...onayEksikleri].find((e) => e.no === a.no)?.metin}
             bas={() => { o.basliga(a.no); }}
             sonraki={basladi && a.no < son ? o.sonraki : undefined}
           />
@@ -66,27 +69,38 @@ export function TekSayfa(o: TekSayfaOzellikleri) {
             <KartOzeti baslik={o.baslik} cizim={acik !== FORM && acik !== son} />
             <MukerrerKutusu />
             <UyumNotu ac={o.ac} />
-            {eksikler.length > 0 && (
-              <section className="tc-my-tek-eksik" aria-label="Eksikler">
-                <h3>Kaydetmek için gerekenler</h3>
-                <ul>
-                  {eksikler.map((e) => (
-                    <li key={e.no}>
-                      {adimlar[e.no]?.gidilir ? <BagDugmesi tikla={() => { o.ac(e.no); }}>{adimlar[e.no]?.ad}</BagDugmesi> : <span className="tc-my-tek-sirada">{adimlar[e.no]?.ad}</span>}
-                      <span>{adimlar[e.no]?.gidilir ? e.metin : 'Üstteki bölüm tamamlanınca açılır.'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            <EksikListesi ad="Eksikler" baslik="Kaydetmek için gerekenler" eksikler={eksikler} adimlar={adimlar} ac={o.ac} />
+            <EksikListesi
+              ad="Boş zorunlu alanlar" eksikler={onayEksikleri} adimlar={adimlar} ac={o.ac}
+              baslik={!o.taslakKalir ? 'Boş zorunlu alanlar' : b.genel.onayAkisi ? 'Onaya göndermek için gerekenler' : 'Aktifleştirmek için gerekenler'}
+            />
           </aside>
           <div className="tc-my-tek-kaydet" role="group" aria-label="Kayıt">
-            <span className="tc-my-tek-durum" aria-live="polite">{eksikler[0]?.metin ?? 'Zorunlu bölümler tamam.'}</span>
+            <span className="tc-my-tek-durum" aria-live="polite">{eksikler[0]?.metin ?? (o.taslakKalir ? 'Boş zorunlu alan var; kart taslak kalır.' : onayEksikleri.length > 0 ? 'Boş zorunlu alan var; kaydı durdurmaz.' : 'Zorunlu bölümler tamam.')}</span>
             <Dugme tur="birincil" simge="check" onClick={o.kaydet} yukleniyor={o.suruyor}>{o.kaydetMetni}</Dugme>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+function EksikListesi({ ad, baslik, eksikler, adimlar, ac }: {
+  ad: string; baslik: string; eksikler: readonly Eksik[]; adimlar: readonly SihirbazAdimi[]; ac: (i: number) => void;
+}) {
+  if (eksikler.length === 0) return null;
+  return (
+    <section className="tc-my-tek-eksik" aria-label={ad}>
+      <h3>{baslik}</h3>
+      <ul>
+        {eksikler.map((e) => (
+          <li key={`${String(e.no)}|${e.metin}`}>
+            {adimlar[e.no]?.gidilir ? <BagDugmesi tikla={() => { ac(e.no); }}>{adimlar[e.no]?.ad}</BagDugmesi> : <span className="tc-my-tek-sirada">{adimlar[e.no]?.ad}</span>}
+            <span>{adimlar[e.no]?.gidilir ? e.metin : 'Üstteki bölüm tamamlanınca açılır.'}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

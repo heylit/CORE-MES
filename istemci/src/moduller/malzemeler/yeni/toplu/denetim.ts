@@ -50,7 +50,7 @@ export class Denetim {
     const bitir = (taban: Sonuc): Bakilan => ({ anahtar, taban, kayit: null, katalogdaAyni: [], cift: new Map() });
     const sorunlu = (x: NonNullable<typeof c.sorun>, ek: Partial<Sonuc> = {}) => bitir({ ...ortak, ...ek, tur: x.hata ? 'hata' : 'eksik', kisa: x.kisa, neden: x.neden, hucre: x.hucre });
     if (c.sorun) return sorunlu(c.sorun);
-    const plan = K.xlPlan([{ tur: c.tur, sayfa: '', satir: 1, r: c.r }], [], b)[0] as unknown as PlanSatiri;
+    const plan = K.xlPlan([{ tur: c.tur, sayfa: '', satir: 1, r: c.r }], [], b, true)[0] as unknown as PlanSatiri;
     const sorun = kuralSorunu(c, s, plan.hatalar, b);
     if (sorun || !plan.kayit) return sorunlu(sorun ?? { hata: true, hucre: 'metin', kisa: 'Hatalı', neden: 'Satır okunamadı' });
     if (c.yerlilik !== null) plan.kayit.g = { ...plan.kayit.g, yerlilik: c.yerlilik };
