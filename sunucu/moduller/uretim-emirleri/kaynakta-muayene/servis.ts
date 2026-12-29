@@ -15,6 +15,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { hazirlikTamamlandiBildir, isEmirleriDegistiBildir } from '../emir-olaylari.ts';
 import { hataliKaydet, hataliKaydiIptal } from '../hatali-parca.ts';
 import { adimHedefleri, BELGE_SINIRI, belgeTutamagi, muayeneBekleyeniOku } from '../is-emri-servis.ts';
+import { muayeneGoreviniAc } from '../is-olayi-bildirimi.ts';
 import { muayeneninFasonu } from '../kontrol-adimi.ts';
 import { acikEmirIhlali, adetOnculleri, BASLAMAMIS_EMIR, EMIR_YOK, IS_EMRI_YOK, ISTASYONSUZ_ADIM, UST_KAYIT_ISLEM, uyarilariBirlestir } from '../kurallar.ts';
 import { muayeneKarariyla } from '../muayene-kapsami.ts';
@@ -265,6 +266,7 @@ export async function muayeneKarariniGeriAl(db: Db, kullanici: Kullanici, isEmri
   if (adim.muayene.yer === 'firmada') {
     await q.geriAlmaYaz(db, { onayId: karar.id, neden, kisiId, an: await s.anAl(db) });
     await firmadaGeriAl(db, kullanici, hepsi, adim, karar, neden);
+    await muayeneGoreviniAc(db, firmadakiFason(hepsi, adim).id);
     await isEmirleriDegistiBildir(db, { uretimEmriId: emir.id, kisiId });
     return { ayrinti: await muayeneAyrintisi(db, kullanici, isEmriId), uyari: null };
   }

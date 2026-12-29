@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { MuayeneKarari } from '#paylasilan/sozlesme/kaynakta-muayene.ts';
 import { bildirimKapat } from '../../bildirim/disari.ts';
 import { siradakiIstasyonuYaz } from '../is-emri-servis.ts';
-import { kaynaktaMuayeneKaynagi } from '../is-olayi-bildirimi.ts';
+import { kaynaktaMuayeneKaynagi, muayeneGoreviniAc } from '../is-olayi-bildirimi.ts';
 import { kontrolAdiminiBitir, muayeneninFasonu } from '../kontrol-adimi.ts';
 import { acikEmirIhlali, adetOnculleri, muayeneOnaySonucu } from '../kurallar.ts';
 import { stokUzlastir } from '../sayim-olayi.ts';
@@ -92,7 +92,11 @@ export async function muayeneRetiSerbest(db: Db, kisiId: number, g: { muayeneIsE
   const an = await s.anAl(db);
   const yeniden = g.yenidenIslendi ? g.firmada : 0;
   const kabul = g.adet - yeniden;
-  if (yeniden > 0) await s.muayeneSerbestYaz(db, { onayId: karar.id, tur: 'yeniden', adet: yeniden, firmada: yeniden, kisiId, an });
+  if (yeniden > 0) {
+    await s.muayeneSerbestYaz(db, { onayId: karar.id, tur: 'yeniden', adet: yeniden, firmada: yeniden, kisiId, an });
+    const fasonId = await muayeneninFasonAdimi(db, g.muayeneIsEmriId);
+    if (fasonId !== null) await muayeneGoreviniAc(db, fasonId);
+  }
   if (kabul === 0) return;
   const emir = await s.ustEmirBul(db, adim.uretimEmriId);
   const hepsi = await s.isEmirleriGetir(db, [adim.uretimEmriId]);
@@ -100,5 +104,5 @@ export async function muayeneRetiSerbest(db: Db, kisiId: number, g: { muayeneIsE
     || hepsi.some((i) => i.durum === 'tamam' && adetOnculleri(hepsi, i).some((o) => o.id === adim.id));
   if (kapali && g.firmada === yeniden) return;
   await s.muayeneSerbestYaz(db, { onayId: karar.id, tur: 'kabul', adet: kabul, firmada: g.firmada - yeniden, kisiId, an });
-  await saglamiDegistir(db, kisiId, adim, kabul);
+  if (!kapali) await saglamiDegistir(db, kisiId, adim, kabul);
 }
