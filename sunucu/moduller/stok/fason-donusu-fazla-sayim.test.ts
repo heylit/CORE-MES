@@ -130,7 +130,7 @@ describe('fason dönüşü, işin içerideki kısmı fazla sayılmışken (gerç
     assert.deepEqual(await donusYeri(), [['kabul', 10, 'serbest', 'lotsuz', -eksi], ['kabul', 20, 'serbest', 'lotsuz', 2]]);
     await denge();
   });
-  test('fason adımının yan malzemesi dönen parça değildir: kabulde başka işin eksisinin örttüğü kendi payından düşer', async () => {
+  test('fason adımının yan malzemesi dönen parça değildir: kabulde bir kısmını başka işin eksisi örterken sorulan yerlerden bir kez düşer', async () => {
     const { kol } = await kur({ op20Ham: true });
     const y = await emirAc(4);
     await kabuleDonsun(kol);
@@ -143,8 +143,17 @@ describe('fason dönüşü, işin içerideki kısmı fazla sayılmışken (gerç
       await bakiyeDegistir(db, { ...ham, konumId, fark: 2000n });
     });
     await eksiYaz(konumId, null, y.id, 1);
-    await dondu(kol, 2);
-    assert.deepEqual(await donusYeri(), [['kabul', 20, 'serbest', 'lotlu', 2], ['kabul', null, 'serbest', 'lotsuz', -1]]);
+    const hamToplami = async (): Promise<number> => (await o().vt.tek<{ m: number }>('SELECT sum(miktar)::float8 AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL', [yer.hm]))!.m;
+    const once = await hamToplami();
+    const c = await fasondanDondu(kol, 2);
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    type Yer = { konumId: number; partiId: number | null; kaliteDurumu: string; miktar: string };
+    const [m] = (c.govde as unknown as { ayrinti: { fasonMalzemesi: { malzemeler: { malzemeId: number; gereken: string; eksik: string; satirlar: Yer[] }[] }[] } }).ayrinti.fasonMalzemesi[0]!.malzemeler;
+    assert.deepEqual([m!.gereken, m!.eksik], ['2', '0']);
+    const satirlar = m!.satirlar.map((x) => ({ konumId: x.konumId, partiId: x.partiId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar }));
+    await olur(fasondanDondu(kol, 2, yer.hm, [{ malzemeId: m!.malzemeId, karar: 'dussun', satirlar }]));
+    assert.deepEqual((await donusYeri()).filter((x) => x[1] !== null), [['kabul', 20, 'serbest', 'lotlu', 2]]);
+    assert.equal(await hamToplami(), once - 2);
     await denge();
   });
   for (const fazla of [0, 1]) test(`kontrolsüz dönüş, dönenin birinin ayırması kaldırılmış, fazla sayım ${String(fazla)}: dönüş yazılmaz, olmayan parçayla tamamlanmaz`, async () => {

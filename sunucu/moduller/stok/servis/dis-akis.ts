@@ -1210,7 +1210,8 @@ export async function fasonIsindenDonus(
   for (const x of tasinanlar) p = tasinanlaYaz(p, x.p, x.t.tasinan, hareketSayisi);
   // 3919: emre eklenen fason adımı parçayı çevirmez (statüsü önceki adımınki); dönüş yalnız taşımadır, parça statüsüyle girer.
   if (p.giris === null && p.cevirme === null && p.sarflar.length === 0 && sonTasima.t.sonHareketId !== null) return tasima();
-  const hazir = plan.yari.hammadde !== true ? null : await hammaddeGirdileri(db, p, sonTasima, { uretimEmriId: is.uretimEmriId, isEmriId: d.isEmriId, kisiId, emirNo: is.emirNo, opNo: is.opNo, konumId: d.konumId, urunNo: plan.urun, soru, konumlar, sonu: sonuncu, hareket: hareketSayisi });
+  // 5517: sonraki operasyonun kendi malzemesi dönüş yerinde aranmaz, ilk operasyondaki gibi seçilen satırlardan düşer.
+  const hazir = plan.yari.hammadde !== true && !p.sarflar.some(kendiMalzemesi) ? null : await hammaddeGirdileri(db, p, sonTasima, { uretimEmriId: is.uretimEmriId, isEmriId: d.isEmriId, kisiId, emirNo: is.emirNo, opNo: is.opNo, konumId: d.konumId, urunNo: plan.urun, soru, konumlar, sonu: sonuncu, hareket: hareketSayisi });
   if (hazir !== null) p = hazir.plan;
   const girdiler = hazir === null ? {} : { girdiSatirlari: hazir.satirlar };
   const hareketId = await uretimAdiminiYaz(db, {
@@ -1228,17 +1229,25 @@ async function digerleriniDus(
     await yariParcayiDus(db, kisiId, p, { ...d, miktar: firmadanCikan({ gereken: kayipMiktari(d.adet, p.birim), firmada, sonu: d.sonu, birim: p.birim, hareket: d.hareket }) });
   }
 }
+// Fason operasyonunda yazılı malzeme; önceki operasyonun parçası değil.
+const kendiMalzemesi = (x: UretimAdimPlani['sarflar'][number]): boolean => x.tasinan !== true && x.statuId === null;
 // 5464: ilk operasyonun girdileri. Taşınan ham madde firmadan dönen lotlardan düşer. Öteki malzemeler önce firmada duran lotlarından, gönderimle
 // taşınmamış kısmı elle verilenden, kalanı seçilen satırlardan.
 async function hammaddeGirdileri(
   db: Db, plan: UretimAdimPlani, donen: { p: YariParca; t: YariTasima }, d: { uretimEmriId: number; isEmriId: number; kisiId: number; emirNo: string; opNo: number; konumId: number; urunNo: number; soru: MalzemeSorusu; konumlar: number[]; sonu: boolean; hareket: number },
 ): Promise<{ plan: UretimAdimPlani; satirlar: Map<number, GirdiSatiri[]> }> {
-  const satirlar = new Map<number, GirdiSatiri[]>([[donen.p.malzemeId, donen.t.lotlar.map((l) => ({ ...l, konumId: d.konumId }))]]);
+  // Sonraki operasyonda dönen parça ham madde değildir, satırını yazım bulur.
+  const ilk = donen.p.hammadde === true;
+  const satirlar = new Map<number, GirdiSatiri[]>(ilk ? [[donen.p.malzemeId, donen.t.lotlar.map((l) => ({ ...l, konumId: d.konumId }))]] : []);
   const s = plan.sayim;
   const elleden = elleMahsubu(db, d.uretimEmriId, d.urunNo, s === undefined ? null : { uretimEmriId: s.uretimEmriId, opNo: s.opNo, saglam: s.onceki + s.adet }, 'ileri');
-  let tasinanYazildi = plan.cevirme !== null;
+  let tasinanYazildi = !ilk || plan.cevirme !== null;
   const sarflar: UretimAdimPlani['sarflar'] = [];
   for (const x of plan.sarflar) {
+    if (!ilk && !kendiMalzemesi(x)) {
+      sarflar.push(x);
+      continue;
+    }
     if (!tasinanYazildi && x.malzemeId === donen.p.malzemeId) {
       tasinanYazildi = true;
       sarflar.push({ ...x, miktar: donen.t.tasinan });
@@ -1246,7 +1255,8 @@ async function hammaddeGirdileri(
     }
     const y = { uretimEmriId: d.uretimEmriId, isEmriId: d.isEmriId, malzemeId: x.malzemeId, kisiId: d.kisiId, emirNo: d.emirNo, opNo: d.opNo };
     const birim = x.birim ?? '1';
-    const duran = (await firmadakiYariSatirlari(db, d.konumlar, { malzemeId: x.malzemeId, statuId: null, emirPartisi: false }, d))
+    // Aynı kartın firmada duranı, orada henüz işlenmemiş ilk operasyonun ham maddesidir; sonraki operasyon onu alırsa ilkinin dönüşü eksik kalır.
+    const duran = (!ilk && x.malzemeId === donen.p.malzemeId ? [] : await firmadakiYariSatirlari(db, d.konumlar, { malzemeId: x.malzemeId, statuId: null, emirPartisi: false }, d))
       .filter((b) => b.kaliteDurumu === 'serbest' || b.kaliteDurumu === 'sartli').map((b) => ({ konumId: b.konumId, konum: '', partiId: b.partiId, parti: null, kaliteDurumu: b.kaliteDurumu, miktar: binde(b.pay) }));
     const firmadan = basindanAl(duran, firmadanCikan({ gereken: x.miktar, firmada: duran.reduce((t, b) => t + b.miktar, 0n), sonu: d.sonu, birim, hareket: d.hareket }));
     const giden = firmadan.reduce((t, b) => t + b.miktar, 0n);
@@ -1258,7 +1268,7 @@ async function hammaddeGirdileri(
     satirlar.set(x.malzemeId, [...(satirlar.get(x.malzemeId) ?? []), ...yazilan]);
     if (miktar > 0n) sarflar.push({ ...x, miktar });
   }
-  return { plan: { ...plan, sarflar, cevirme: plan.cevirme === null ? null : { ...plan.cevirme, miktar: donen.t.tasinan } }, satirlar };
+  return { plan: { ...plan, sarflar, cevirme: !ilk || plan.cevirme === null ? plan.cevirme : { ...plan.cevirme, miktar: donen.t.tasinan } }, satirlar };
 }
 // Dönen parça taşındığı miktarla çevrilir ya da sarf edilir: planın adetten hesapladığı miktar taşınandan yuvarlama payı kadar ayrılabilir.
 function tasinanlaYaz(plan: UretimAdimPlani, yari: YariParca, tasinan: bigint, hareket: number): UretimAdimPlani {

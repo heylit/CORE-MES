@@ -178,11 +178,12 @@ export async function kararKabulleri(db: Db, y: UretimYazimi, plan: UretimAdimPl
   }
   return { kullanilan, borc };
 }
-// Yazımla verilen girdi satırlarından sırayla alır; malzemenin satırı verilmemişse null, kaynak stokta aranır.
+// Yazımla verilen ham madde satırlarından sırayla alır; malzemenin satırı verilmemişse null, kaynak stokta aranır.
 type SecilenGirdiler = Awaited<ReturnType<typeof uretimKaynaklariSec>>;
-function verilenGirdiler(y: UretimYazimi): (malzemeId: number, istenen: bigint) => SecilenGirdiler | null {
+function verilenGirdiler(y: UretimYazimi): (malzemeId: number, statuId: number | null, istenen: bigint) => SecilenGirdiler | null {
   const kalanlar = new Map([...(y.girdiSatirlari ?? [])].map(([no, l]) => [no, l.map((x) => ({ ...x }))]));
-  return (malzemeId, istenen) => {
+  return (malzemeId, statuId, istenen) => {
+    if (statuId !== null) return null;
     let kalan = istenen;
     return kalanlar.get(malzemeId)?.flatMap((x) => {
       const miktar = x.miktar < kalan ? x.miktar : kalan;
@@ -219,7 +220,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   await ustPayiniGecir(db, kolunAdimi(y), tasinanKalemler);
   const verilen = verilenGirdiler(y);
   const planinMahsubu = planMahsubu(db, y, plan, z, 'ileri');
-  const mahsup: typeof planinMahsubu = async (x) => (y.girdiSatirlari?.has(x.malzemeId) === true ? 0n : planinMahsubu(x));
+  const mahsup: typeof planinMahsubu = async (x) => (x.statuId === null && y.girdiSatirlari?.has(x.malzemeId) === true ? 0n : planinMahsubu(x));
   // Teslim alınmadan sayılan önceki adım parçası (5401).
   const teslimsiz = (s: { malzemeId: number; statuId: number | null; miktar: bigint }, eksik: bigint, dusulen: { bekleyen: bigint; red: bigint }): Promise<TeslimsizGirdi | null> => teslimsizGirdi(db, {
     uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, hal: { malzemeId: s.malzemeId, statuId: s.statuId }, eksik, kalem: { adet: plan.sayim?.adet ?? s.miktar, miktar: s.miktar }, dusulen, tekGirdi: tasinanKalemler.length === 1,
@@ -260,7 +261,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       dusulen += a.miktar;
     };
     const urun = s.tasinan !== true || plan.giris === null ? null : { malzemeId: plan.giris.malzemeId ?? y.malzemeId, statuId: plan.giris.statuId ?? null };
-    const secilen = verilen(s.malzemeId, istenen)
+    const secilen = verilen(s.malzemeId, s.statuId, istenen)
       ?? await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, s.tasinan === true, mirasKabulu(db, y, { ...s, hedefStatuId: null }), urun === null ? [] : [urun]);
     const ham = await kararliHammadde(db, y, plan, s, plan.giris?.miktar ?? s.miktar, secilen), alinacak = ham.satirlar;
     birakilan = ham.birakilan;
@@ -318,7 +319,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       else if (a.kaliteDurumu === 'red') dusulen.red += a.miktar;
       else taban = enKotuKalite(taban, a.kaliteDurumu);
     };
-    const secilen = verilen(c.malzemeId, c.miktar) ?? await uretimKaynaklariSec(
+    const secilen = verilen(c.malzemeId, c.kaynakStatuId, c.miktar) ?? await uretimKaynaklariSec(
       db, y, c.malzemeId, c.kaynakStatuId, c.miktar, c.tasinan === true, mirasKabulu(db, y, { ...c, statuId: c.kaynakStatuId }), c.tasinan === true ? [{ malzemeId: c.malzemeId, statuId: c.hedefStatuId }] : [],
     );
     const sayilan = plan.sayim?.adet ?? tam.miktar, ham = await kararliHammadde(db, y, plan, tam, sayilan, secilen), { satirlar, ayir } = ham;

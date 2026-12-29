@@ -6,7 +6,7 @@ import { fasonOrtami } from './elle-payi-fason-ortak.test.ts';
 // 5459: fason dönüşü operasyonun malzemesini düşürür; mal başka müşterininse dönüş yine yazılır ve söylenir. Veriler uydurmadır (ORN-).
 describe('stok: fason dönüşünde müşterinin malı (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
   const t = fasonOrtami('stok_musteri_mali_fason');
-  const { o, verildi, say, isKur, gidis, donus, donen } = t;
+  const { o, verildi, say, isKur, gidis, donen } = t;
   let sira = 0;
   const firma = async (): Promise<number> => (await o().sahip.tek<{ id: number }>(
     "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${String(sira += 1)}`, t.yonetici()]))!.id;
@@ -23,8 +23,7 @@ describe('stok: fason dönüşünde müşterinin malı (gerçek PostgreSQL)', { 
     await say(x.k.id, 9);
     assert.equal(await gidis(x, 9), 0);
     await o().sahip.sorgu("UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE kod LIKE '%KABUL' LIMIT 1) WHERE malzeme_id = $1", [x.k.ikinci]);
-    const c = await donus(x, 9);
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const c = await t.donusCevaplandi(x, 9);
     assert.equal(await donen(x), 9);
     const uyarilar = ((c.govde as unknown as MalKabulCevabi).uyarilar ?? []).filter((u) => /müşterinin/.test(u));
     assert.equal(uyarilar.length, kimin === 'başka müşterinin' ? 1 : 0, uyarilar.join(' | '));

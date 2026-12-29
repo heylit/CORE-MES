@@ -63,6 +63,22 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.equal(await donen(x) - once, adet, 'yazılan adet kadar döner');
   };
+  // Operasyonun kendi malzemesi stoktaysa nereden düşeceği sorulur (5517): soru hepsini bulur, gösterdiği satırlar onaylanır.
+  const donusCevaplandi = async (x: FasonIsi, adet: number): Promise<Cevap<{ mesaj?: string }>> => {
+    type Malzeme = { malzemeId: number; eksik: string; satirlar: { konumId: number; partiId: number | null; kaliteDurumu: string; miktar: string }[] };
+    const soru = await donus(x, adet) as Cevap<{ ayrinti?: { fasonMalzemesi?: { malzemeler: Malzeme[] }[] } }>;
+    assert.equal(soru.durum, 409, JSON.stringify(soru.govde));
+    const sorulan = soru.govde.ayrinti?.fasonMalzemesi?.[0]?.malzemeler ?? [];
+    assert.deepEqual(sorulan.map((m) => m.eksik), ['0'], JSON.stringify(soru.govde));
+    const malzemeler = sorulan.map((m) => ({
+      malzemeId: m.malzemeId, karar: 'dussun', satirlar: m.satirlar.map(({ konumId, partiId, kaliteDurumu, miktar }) => ({ konumId, partiId, kaliteDurumu, miktar })),
+    }));
+    const once = await donen(x);
+    const c = await donus(x, adet, { fasonIsi: { isEmriId: x.isEmriId, malzemeler } });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await donen(x) - once, adet, 'yazılan adet kadar döner');
+    return c;
+  };
   const tamamla = async (x: FasonIsi): Promise<number> => {
     const c = await istek('yonetici', 'POST', `/adimli-emirler/${await emri(x.isEmriId)}/is-emirleri/${x.isEmriId}/fason-tamamla`);
     return c.durum;
@@ -162,5 +178,5 @@ export function fasonOrtami(ad: string, secenek: OrtamSecenegi = {}) {
     const c = await istek('yonetici', 'POST', `/kalite-merkezi/kaynakta-muayene/${m}/onay`, { saglam, red });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
-  return { ...t, kanaliAyarla, fasonFirmasi: firmaAc, isKur, adimi, gidisYaz, gidis, eskiGidis, donus, donusYazildi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, partiAc, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
+  return { ...t, kanaliAyarla, fasonFirmasi: firmaAc, isKur, adimi, gidisYaz, gidis, eskiGidis, donus, donusYazildi, donusCevaplandi, donen, tamamla, gidisDuzelt, firmada, istasyonda, stokOzeti, firmadakiLotlar, elleSatirlari, elleKalan, sarf, gidisHareketleri, istasyonaAl, sonaErdir, lotKoy, lottanVer, uretimLotuKoy, lotaSay, geriAlinmisGibi, partiAc, firmaAc, karantinaAc, fasonKarari, muayeneOnayla };
 }
