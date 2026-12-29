@@ -67,6 +67,39 @@ test.describe('karar yetkisi olmayan operatör', () => {
   }
 });
 
+// 5572: kabul edilmiş ama parçası stokta kırmızı kalmış lotun düğmesi ve nedeni kartın kutusunda kalır; uygunsuzluk tutuyorsa düğme kapalıdır.
+test.describe('kabul edilen lotun yeniden kararı', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  const ESKI = 'Lotta açık uygunsuzluk (NCR) var; kabul edilen parça stokta red kaldı. Uygunsuzluk kapanınca kararı yeniden verin.';
+  const ENGEL = 'Lotta açık uygunsuzluk (NCR) var; kapanınca karar yeniden verilebilir.', KALAN = 'Kabul edilen lotun 5 parçası stokta red duruyor; yeniden kabul edilince serbest kalır.';
+  const karar = (n: number, ne: 'ret' | 'kabul') => ({ karar: ne, bulunan: { Kritik: 0, Majör: ne === 'ret' ? 2 : 0, Minör: 0 }, at: n, by: 'ORN Kaliteci', N: 26, ...(n === 1 ? {} : { yeniden: 'LOT-ORN-1' }),
+    kayit: { no: `LOT-ORN-${String(n)}`, karar: ne === 'ret' ? 'Ret' : 'Kabul', serbest: '0', ...(ne === 'ret' ? { redde: '30', adet: 30 } : { uyari: ESKI }) } });
+  for (const [en, boy] of [[1280, 1000], [768, 1024], [360, 780]] as const) for (const engel of [null, ENGEL]) {
+    test(`${String(en)}: ${engel === null ? 'kalan adedi yazar, düğme alanları açar' : 'uygunsuzluk açıkken düğme kapalı'}`, async ({ page, ac }, bilgi) => {
+      await page.setViewportSize({ width: en, height: boy });
+      await baslat(page, bilgi, ac, {
+        tmi: { aql: { n: 13, ac: 0, re: 1 }, yenidenSunum: { onceki: 'LOT-ORN-2', N: 26, aql: { n: 8, ac: 0, re: 1 }, kabulden: { kalkacak: engel === null ? 5 : 0, engel } } },
+        sonuc: { lotKarari: karar(2, 'kabul'), oncekiLotKararlari: [karar(1, 'ret')] },
+      });
+      const lot = page.getByRole('region', { name: 'Lot kararı' }), dugme = lot.getByRole('button', { name: 'Yeniden karar ver', exact: true });
+      await expect(lot.getByText(engel ?? KALAN)).toBeVisible();
+      await expect(lot.getByText(ESKI)).toHaveCount(0);
+      const tasma = () => lot.evaluate((k) => {
+        const kutu = k.getBoundingClientRect();
+        return [...k.querySelectorAll('*')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.left < kutu.left - 1 || r.right > kutu.right + 1); }).map((x) => x.className || x.tagName);
+      });
+      expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await tasma()).toEqual([]);
+      if (engel !== null) { await expect(dugme).toBeDisabled(); return; }
+      await dugme.click();
+      await expect(lot.getByText('Yeniden sunulan lot 26 parça')).toBeVisible();
+      expect(await tasma()).toEqual([]);
+      await lot.getByLabel('Bulunan Majör kusurlu').fill('0');
+      await expect(lot.getByRole('button', { name: 'Kabul' })).toBeEnabled();
+    });
+  }
+});
+
 // 4816: reddedilen lotun önceki kararları, uzun gerekçe ve yeniden karar alanları kartın kutusunda kalır; dokunma hedefleri 44 px'ten küçük değildir.
 test.describe('reddedilen lotun yeniden kararı', () => {
   test.use({ hesap: 'ornek.kalite' });
