@@ -15,14 +15,15 @@ const sirala = (l: YayinSatiri[]): YayinSatiri[] => l.sort((a, b) => a.emirNo.lo
 type Yer = NonNullable<NonNullable<NonNullable<CanliFarkiCevabi>['isler'][number]['eski']>>;
 
 // canli: tezgâh adları için okunan canlı plan; henüz gelmediyse yalnız saat yazılır.
-export function farkSatirlari(f: CanliFarkiCevabi | undefined, canli: PlanCevabi | null): YayinSatiri[] {
-  const yer = (y: Yer | null | undefined): YayinYeri | null => (y == null ? null : { ad: canli === null ? null : kaynakAdi(canli, y.kaynak), baslangic: y.baslangic });
+// kisiYeri: işin Kokpit'teki kişi tezgâhının adı.
+export function farkSatirlari(f: CanliFarkiCevabi | undefined, canli: PlanCevabi | null, kisiYeri: (k: string | null) => string | null = () => null): YayinSatiri[] {
+  const yer = (y: Yer | null | undefined, ad: string | null = null): YayinYeri | null => (y == null ? null : { ad: ad ?? (canli === null ? null : kaynakAdi(canli, y.kaynak)), baslangic: y.baslangic });
   // Bölünmüş işin iki parçası da değişmişse iş bir kez yazılır.
   return sirala([...new Map((f?.isler ?? []).map((x) => [x.anahtar, x])).values()].map((x) => {
     const i = x.anahtar.lastIndexOf('|');
     return {
       anahtar: x.anahtar, emirNo: x.anahtar.slice(0, i), opNo: Number(x.anahtar.slice(i + 1)), k: x.k,
-      tur: x.tur === 'yeni' ? 'yeni' : x.tur === 'eksik' ? 'cikti' : x.tur === 'saat' ? 'saat' : 'degisti', eski: yer(x.eski), yeni: yer(x.yeni),
+      tur: x.tur === 'yeni' ? 'yeni' : x.tur === 'eksik' ? 'cikti' : x.tur === 'saat' ? 'saat' : 'degisti', eski: yer(x.eski), yeni: yer(x.yeni, x.yeni?.kaynak.tur === 'kisi' ? kisiYeri(x.k) : null),
     };
   }));
 }

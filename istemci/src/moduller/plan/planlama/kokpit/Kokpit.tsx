@@ -767,6 +767,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
   const yayin = useYayin(o, taslak, onayAcik);
   const yayinKilidi = tur ? 'Tur bitince açılır.' : ayarEtkisi ? 'Önce ayarı planlayın ya da vazgeçin.' : salt ? 'Bölme uygulanınca ya da vazgeçilince açılır.' : null;
+  const [yayinYaziliyor, setYayinYaziliyor] = useState(false);
   const [yayinEmirleri, setYayinEmirleri] = useState<ReadonlySet<string> | null>(null);
   const emirNoRef = useRef(m.emirler);
   emirNoRef.current = m.emirler;
@@ -1150,7 +1151,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Kapı iki düzende de aynıdır; şeridi açar ve kapatır.
   const kapi = (yazabilir || canliyaAlir) && (
     <span className="tc-pyq-gonder" ref={kapiYeri}>
-      <YayinKapisi canliyaAlir={canliyaAlir} acik={onayAcik} kilit={yayinKilidi} fark={yayin.fark} taslak={taslak} bekleyen={ortakBekleyen.length} onayda={yayin.onayda} bas={() => { yayinAcKapa(!onayAcik); }} />
+      <YayinKapisi canliyaAlir={canliyaAlir} acik={onayAcik} kilit={yayinKilidi} fark={yayin.fark} taslak={taslak} bekleyen={ortakBekleyen.length} onayda={yayin.onayda} yaziliyor={yayinYaziliyor} bas={() => { yayinAcKapa(!onayAcik); }} />
     </span>
   );
   return (
@@ -1310,7 +1311,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       {onayAcik && (yazabilir || canliyaAlir) && (
         <YayinSeridi
           o={o} c={c} p={p} malzeme={malzeme.satirlar} taslak={taslak} fark={yayin.fark} sen={yayin.sen} senYaz={yayin.senYaz} kilit={yayinKilidi}
-          ustteGuncelle={yetki.planYaz && ortakCalisma !== null && ortakCalisma.plan !== null && !planGuncel(ortakCalisma)} goster={yayinGoster} yak={yayinYak} kapat={yayinKapat}
+          ustteGuncelle={yetki.planYaz && ortakCalisma !== null && ortakCalisma.plan !== null && !planGuncel(ortakCalisma)} goster={yayinGoster} yak={yayinYak} yaziliyorYaz={setYayinYaziliyor} kapat={yayinKapat}
         />
       )}
       {klasik && yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} />}

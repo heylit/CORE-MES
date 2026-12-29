@@ -430,16 +430,17 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
   await tasma();
   await kapi(kokpit).click();
   const serit = serit4838(kokpit);
-  await expect(serit.getByRole('region', { name: 'Canlıya göre değişenler' }).getByRole('listitem').first()).toBeVisible();
+  await expect(serit.getByRole('heading', { name: /iş değişiyor$/ })).toBeVisible();
+  await expect(serit.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('listitem').first()).toBeVisible();
   expect(t.s.canliyaAlinan).toEqual([]);
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-serit-${bilgi.project.name}.png` });
   await serit.getByRole('button', { name: 'Canlıya al', exact: true }).click();
-  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByText('Plan canlıda', { exact: true })).toBeVisible();
   await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
   // Çalışma ve fark arkadan yeniden okunurken düğme geri gelmez.
   await page.waitForTimeout(3500);
-  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByText('Plan canlıda', { exact: true })).toBeVisible();
   await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
   expect(t.s.canliyaAlinan).toHaveLength(1);
   expect(t.s.canliyaAlinan[0]).toMatchObject({ calismaSurumu: 1, planSurumu: 3, taslak: { surum: expect.any(Number) as unknown } });
@@ -525,10 +526,9 @@ test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plans�
   await expect(kokpit.locator('.tc-pyq-ust')).toBeVisible();
   await expect(serit).toBeVisible();
   await expect(kokpit.getByRole('tab')).toHaveCount(0);
-  const degisen = yayin.getByRole('region', { name: 'Canlıya göre değişenler' });
-  await expect(degisen.getByRole('listitem')).toHaveCount(2);
-  await expect(yayin.getByRole('region', { name: 'Sonuç ve kontrol' })).toBeVisible();
-  await expect(yayin.getByRole('heading', { name: 'Geçmiş' })).toBeVisible();
+  await expect(yayin.getByRole('heading', { name: '2 iş değişiyor' })).toBeVisible();
+  await expect(yayin.locator('.ypn-liste > li')).toHaveCount(2);
+  await expect(yayin.getByRole('button', { name: 'Geçmiş' })).toBeVisible();
   await expect(yayin.getByRole('button', { name: 'Canlıya al', exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-planim-${bilgi.project.name}.png`, fullPage: true });
@@ -548,8 +548,8 @@ test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plans�
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden kontrol listesine yazılır, zorunlu gerekçe
-// alanı açılır ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan aynı şeritte açılır. Veriler uydurmadır.
+// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden karar düğmesinin altında yazar, zorunlu
+// gerekçe alanı açılır ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan aynı şeritte açılır. Veriler uydurmadır.
 test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur, yazılınca komut gerekçeyle gider; onay bekleyen plan aynı şeritte; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await temizOnizleme(page);
   const c = calisma({ ...ILK }, {});
@@ -576,7 +576,7 @@ test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur,
   await expect(alan).toBeVisible();
   await expect(alan).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(yayin.locator('.tc-pym-pa-kontrol li[data-d="uyari"]').filter({ hasText: '4 saatten kısa sürede başlayacak' })).toBeVisible();
+  await expect(yayin.locator('.ypn-gerekce').getByText('4 saatten kısa sürede başlayacak', { exact: false })).toBeVisible();
   await expect(yayin.getByText('Gerekçe yazınca açılır.')).toBeVisible();
   await expect(canliyaAl).toBeDisabled();
   await expect(yayin.getByRole('button', { name: 'Onaya gönder' })).toBeDisabled();

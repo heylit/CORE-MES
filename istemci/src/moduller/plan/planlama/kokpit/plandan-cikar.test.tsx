@@ -103,7 +103,7 @@ describe('çıkarılan emrin hâli', () => {
   });
 
   it('canlıya alma kontrolü çıkarılan varken "bütün işler" yerine "öteki bütün işler" yazar', () => {
-    const yazi = (cikan: number) => paCalismaKontrol(true, 0, true, 0, 0, '', 0, cikan).map((k) => k[1]);
+    const yazi = (cikan: number) => paCalismaKontrol(true, 0, true, 0, 0, '', cikan).map((k) => k[1]);
     expect(yazi(0)).toContain('Bütün işler yerleşti');
     expect(yazi(1)).toContain('Öteki bütün işler yerleşti');
   });
