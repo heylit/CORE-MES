@@ -2679,8 +2679,15 @@ export function kolAdimlari<T extends { id?: number; sira: number; onculler?: re
   const bas = aralik[0];
   if (birlesmeSira === null || bas === undefined || bas.sira !== adimSira || bas.onculler == null) return aralik;
   const ulasilan = new Set([bas.id]);
-  for (const i of aralik) if (adetOnculleri(adimlar, i).some((o) => ulasilan.has(o.id))) ulasilan.add(i.id);
+  for (const i of aralik) if ([...adetOnculleri(adimlar, i), ...tekrarlanan(adimlar, i)].some((o) => ulasilan.has(o.id))) ulasilan.add(i.id);
   return aralik.filter((i) => ulasilan.has(i.id));
+}
+// 5537: parçaların hepsi hatalı ayrılınca adımın ardılı tekrar zincirine bağlanır, zincirin başı öncülsüzdür. Hemen önünde ardılsız kalmış adım varsa onun
+// yerini tutar; öteki dalın başı değildir.
+function tekrarlanan<T extends { id?: number; sira: number; onculler?: readonly { id: number }[] | null }>(adimlar: readonly T[], bas: T): T[] {
+  if (bas.onculler?.length !== 0) return [];
+  const onceki = adimlar.filter((a) => a.sira < bas.sira).sort((a, b) => b.sira - a.sira)[0];
+  return onceki === undefined || adimlar.some((a) => a.onculler?.some((o) => o.id === onceki.id) === true) ? [] : [onceki];
 }
 
 // Adımın adet aldığı öncüller (B-3): öncül listeli adımda listesi (dal başında boş), listesi olmayan (1248 öncesi) adımda sırası bir küçük

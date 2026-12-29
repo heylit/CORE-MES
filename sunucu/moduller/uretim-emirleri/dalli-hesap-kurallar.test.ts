@@ -145,6 +145,16 @@ describe('1402 B-3: sıra varsayan hesaplar öncül listesiyle', () => {
     const eski = [dal(1, 1, null), dal(2, 2, null), dal(3, 3, null)];
     assert.deepEqual(kolAdimlari(eski, 1, 3).map((x) => x.id), [1, 2]);
   });
+
+  test('5537 kolAdimlari: hepsi hatalı ayrılan adımın tekrar zinciri onun yerini tutar, öteki dalın adımı tutmaz', () => {
+    // 1 hatalı, 5 ve 6 tekrarı; 3 öteki dal; 4 birleşme.
+    const a = [dal(1, 1, []), dal(5, 2, []), dal(6, 3, [5]), dal(3, 4, []), dal(4, 5, [3, 6])];
+    assert.deepEqual(kolAdimlari(a, 1, 5).map((x) => x.id), [1, 5, 6]);
+    assert.deepEqual(kolAdimlari(a, 4, 5).map((x) => x.id), [3]);
+    // Tekrarın parçaları da hepsi hatalı ayrılırsa zincir uzar.
+    const iki = [dal(1, 1, []), dal(5, 2, []), dal(7, 3, []), dal(4, 4, [7])];
+    assert.deepEqual(kolAdimlari(iki, 1, 4).map((x) => x.id), [1, 5, 7]);
+  });
 });
 
 describe('5164: dalın içinden ayrılan kol parça sayar', () => {
