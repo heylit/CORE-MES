@@ -253,8 +253,8 @@ export function emirAdimKontrolleri(n: YerlesmemeNedeni, a: { rotadaVar: boolean
   return kontrolleriKur(EMIR_YUVALARI, (y) => {
     if (y === e) return { durum: 'eksik', neden: n };
     if (y === 'rota') return a.rotadaVar ? { durum: 'tamam' } : { durum: 'eksik', neden: ROTADA_YOK };
-    // Boş süre istasyonu adıyla söyler; istasyon kullanıcıya kapalıysa ne adı ne eksiği yazılır.
-    if (y === 'sure' && !a.sureVar && a.istasyonGorunur === false) return { durum: 'olculemedi' };
+    // Boş süre istasyonu adıyla söyler; istasyon ya da adımın kaynağı kullanıcıya kapalıysa ne adı ne eksiği yazılır.
+    if (y === 'sure' && !a.sureVar && (a.istasyonGorunur === false || n.kod === 'yetki-disi')) return { durum: 'olculemedi' };
     if (y === 'sure') return a.sureVar ? { durum: 'tamam' } : { durum: 'eksik', neden: sureBos(a.istasyon) };
     return e !== null && TANI_GECTI[e]?.includes(y) ? { durum: 'tamam' } : { durum: 'olculemedi' };
   }, e === null ? n : null);

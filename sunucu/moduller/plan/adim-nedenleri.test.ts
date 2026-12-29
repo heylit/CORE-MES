@@ -139,6 +139,9 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
     const gizliEl: { id: number; ad: string }[] = [];
     const isler = [await w.is({ tur: 'istasyon', id: gi.id }), await w.is({ tur: 'makine', id: gt.id }), await w.is({ tur: 'istasyon', id: ge.id }), await w.is({ tur: 'makine', id: gp.id }), await w.is({ tur: 'istasyon', id: gi.id })];
     await w.suresiz(isler.at(-1)!);
+    // İstasyonu olmayan, görünmeyen kişiye verilmiş süresiz adım.
+    isler.push(await w.is({ tur: 'kisi', id: gk.id }));
+    await w.suresiz(isler.at(-1)!);
     // Rotalar okuması: görünen istasyonun takvimsiz tezgâhının yanında görünmeyen aday; görünmeyen istasyonun görünen yerde çalışan kişisi.
     const bos = await w.merkez(false), bi = await w.istasyon(bos.id); await w.makine(bi.id);
     await w.is({ tur: 'istasyon', id: bi.id }, { adaylar: [{ kaynak: { tur: 'istasyon', id: gi.id }, ayarSuresiDk: 0, birimSureDk: 2 }] });
@@ -170,7 +173,7 @@ describe('adımın kendi nedeni dört yerde aynı (5525)', { timeout: 280_000 },
 
   // K16: rastgele atölyelerde kendi nedeni olan adımı motor yerleştirmez, yerleştirdiği adımın kendi nedeni yoktur. Tek istisna adıyla
   // yazılmış, çalışacak yeri ya da vardiyası olmayan kişi ve kişinin yaptığı süresiz adımdır: motor onlara yer önerir, canlı plan kabul etmez (K10).
-  for (const tohum of [20_261_229, 60_607]) test(`T19 (${String(tohum)}): 40 rastgele atölye: neden ile motorun yerleştirmesi çelişmez, dört okuma aynı nedeni verir; kısıtlı kullanıcı kapalı merkezin adını görmez`, async () => {
+  for (const tohum of [20_261_229, 60_607, 808]) test(`T19 (${String(tohum)}): 40 rastgele atölye: neden ile motorun yerleştirmesi çelişmez, dört okuma aynı nedeni verir; kısıtlı kullanıcı kapalı merkezin adını görmez`, async () => {
     let x = tohum;
     const rast = (n: number) => { x = (x * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((x / 2_147_483_648) * n); };
     const sec = <T>(...l: T[]): T => l[rast(l.length)]!;
