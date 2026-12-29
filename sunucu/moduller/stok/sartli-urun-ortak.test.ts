@@ -40,10 +40,12 @@ function araclar(t: Ortam) {
   };
   return { urunu, olc, geriAc, sifirla, sartliGelsin };
 }
-export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean): void {
+export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean, rota: 'düz' | 'öncüllü'): void {
   const t = gecKararOrtami(sema, lotlu), isAc = (r: Rota, kanal: 'ret' | 'terminal') => (izli ? t.isAc(r, kanal) : t.malzemesizAc(r)), { urunu, olc, geriAc, sifirla, sartliGelsin } = araclar(t);
+  // Rotalar ayrı dosyalarda koşar; böylece her dosya süre sınırının içinde kalır.
+  const rotalar = rota === 'düz' ? [izli ? DUZ : MALZEMESIZ] : [izli ? ONCULLU : MALZEMESIZ_ONCULLU];
   const ayrik = (n: number) => ({ serbest: 9 - n, sartli: n });
-  for (const r of izli ? [DUZ, ONCULLU] : [MALZEMESIZ, MALZEMESIZ_ONCULLU]) for (const [kanal, n, yer] of [['terminal', 1, 10], ['ret', 2, 30]] as const) {
+  for (const r of rotalar) for (const [kanal, n, yer] of [['terminal', 1, 10], ['ret', 2, 30]] as const) {
     const ad = `${r.ad} rota, ${kanal === 'ret' ? 'terminal dışı' : 'terminal'}, OP ${String(yer)}'da ${String(n)} şartlı`;
     for (const [duzen, sayimlar] of [['tek sayım', [8]], ['tek tek', [1, 1, 1, 1, 1, 1, 1, 1]], ['5 + 4', [4, 4]]] as const) test(`${ad}, son operasyonda ${duzen}: ürünün yalnız o kadarı şartlı`, async () => {
       const x = await isAc(r, kanal);
@@ -103,7 +105,7 @@ export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean
       if (k === 'rework' || k === 'kabul') await olc(x, n);
     });
   }
-  for (const r of izli ? [DUZ, ONCULLU] : [MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
+  for (const r of rotalar) {
     test(`${r.ad} rota: şartlı kabul iki operasyonda verilir, iş bitince verilen karar da ürüne şartlı girer`, async () => {
       const x = await isAc(r, 'terminal');
       const [a] = await t.hataliylaBitir(x.id, 8, 1);
@@ -139,7 +141,7 @@ export function sartliUrunDenemeleri(sema: string, lotlu: boolean, izli: boolean
       else await t.bitti(x, { serbest: 7, sartli: 2 });
     });
   }
-  if (izli) for (const [ad, dallar, sartli] of [['tek dalda', [10], 1], ['iki dalda', [10, 25], 2]] as const) test(`dallı rota, ${ad} 1 şartlı: ${String(sartli)} ürün şartlı`, async () => {
+  if (izli && rota === 'düz') for (const [ad, dallar, sartli] of [['tek dalda', [10], 1], ['iki dalda', [10, 25], 2]] as const) test(`dallı rota, ${ad} 1 şartlı: ${String(sartli)} ürün şartlı`, async () => {
     const x = await isAc(DALLI, 'terminal');
     for (const op of [10, 25] as const) {
       if (!dallar.some((d) => d === op)) { await t.say(x.id, op, 9); continue; }
