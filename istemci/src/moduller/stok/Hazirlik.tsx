@@ -21,7 +21,7 @@ import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
-import { MusteriMali } from './MusteriMali.tsx';
+import { kiminSutunu, MusteriMali, useMalinSahibi } from './MusteriMali.tsx';
 import { hataMetni, kaliteAdi, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { kaliteGovdesi, teslimeUygun } from './sepet-kalitesi.ts';
 import { useKartBildirimi } from './kart-bildirimi.tsx';
@@ -507,7 +507,7 @@ function SiradakiAdim({ id, t, gecmis, ustKomut }: { id: number; t: ToplamaAyrin
       <div className="tc-stok-form">
         <div className="tc-stok-adim">
           <strong className="tc-stok-adim-konum tc-stok-mono">{sira.konumKod}</strong>
-          <div><strong>{sira.malzemeAd ?? `Kart ${sira.malzemeId}`}</strong> <MusteriMali malzemeId={sira.malzemeId} /><p className="tc-stok-not">{sira.partiEtiketi ?? 'Parti bilinmiyor'}</p></div>
+          <div><strong>{sira.malzemeAd ?? `Kart ${sira.malzemeId}`}</strong> <MusteriMali malzemeId={sira.malzemeId} partiId={sira.partiId} /><p className="tc-stok-not">{sira.partiEtiketi ?? 'Parti bilinmiyor'}</p></div>
           <strong className="tc-stok-buyuk-miktar">{miktarMetni(sira.miktar)}</strong>
         </div>
         <p className="tc-stok-bilgi" role="status" aria-label="Okutma denetimi"><DenetimRozeti ad="Göz" d={denetim.goz} /><DenetimRozeti ad="Lot" d={denetim.lot} /></p>
@@ -527,6 +527,7 @@ function SiradakiAdim({ id, t, gecmis, ustKomut }: { id: number; t: ToplamaAyrin
 }
 
 function ListeAyrintisi({ id }: { id: number }) {
+  const sahibi = useMalinSahibi();
   const yetkili = useIslem('stok.toplama');
   const kartBas = useMalzemeKartiBasimi();
   const { bildir } = useBildirim();
@@ -566,6 +567,7 @@ function ListeAyrintisi({ id }: { id: number }) {
             { anahtar: 'k', baslik: 'Konum', mono: true, hucre: (a) => <Link to={`/stok/konumlar/${a.konumId}`}>{a.konumKod}</Link> },
             { anahtar: 'm', baslik: 'Malzeme', kes: true, hucre: (a) => a.malzemeAd ?? `Kart ${a.malzemeId}` },
             { anahtar: 'p', baslik: 'Parti', kes: true, hucre: (a) => a.partiEtiketi ?? '—' },
+            ...kiminSutunu(adimlar, sahibi),
             { anahtar: 'q', baslik: 'Miktar', hizala: 'sag', hucre: (a) => <strong>{a.toplanan !== null && a.toplanan !== a.miktar ? `${miktarMetni(a.toplanan)} / ` : ''}{miktarMetni(a.miktar)}</strong> },
             { anahtar: 'd', baslik: '', hucre: (a) => (a.toplandi ? <Rozet ton="tamam">Toplandı</Rozet> : a.id === sira?.id ? <Rozet ton="bilgi">Sırada</Rozet> : <span />) },
           ]} />
