@@ -564,7 +564,7 @@ test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; e
 
 test('Kokpit 5388: seçilen emir plandan çıkar, "Plandan çıkarıldı" yazar, Plan menüsü seçim çubuğunun üstünde açılır, Geri al getirir; taşma yok', async ({ page, ac }) => {
   await page.addInitScript(() => { try { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); } catch { /* yok */ } });
-  const s = await sunucu(page);
+  const s = await sunucu(page, undefined, true);
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
   const kokpit = page.locator('.tc-pyq');
@@ -574,7 +574,7 @@ test('Kokpit 5388: seçilen emir plandan çıkar, "Plandan çıkarıldı" yazar,
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
   await bakisSec(kokpit, 'Emirler');
   await kipSec(kokpit, 'Tablo');
-  const liste = kokpit.getByRole('region', { name: 'Plan sırası' }), satir = liste.locator('[data-ps-satir="k:S3"]');
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' }), satir = liste.locator('[data-ps-satir="e:S3"]');
   await liste.getByRole('checkbox', { name: 'ORN-EM-103 seç' }).click();
   const dugme = liste.getByRole('toolbar', { name: 'Seçilenler' }).getByRole('button', { name: 'Plandan çıkar' });
   await dugme.scrollIntoViewIfNeeded();
@@ -611,23 +611,19 @@ test('Kokpit 5388: seçilen emir plandan çıkar, "Plandan çıkarıldı" yazar,
   await kokpit.getByRole('button', { name: /^Geri al/ }).first().click();
   await expect(satir).not.toContainText('Plandan çıkarıldı');
 
-  // Siparişler görünümü: iki düğme yan yana durur, uzun rozet kendi sütununda kalır.
+  // Siparişler Gantt'ı: özetteki düğme siparişin emirlerini çıkarır; rozet özetin başlığına sığar.
   await bakisSec(kokpit, 'Siparişler');
   await kipSec(kokpit, 'Gantt');
-  const kart = kokpit.locator('.tc-pyq-ld-kart', { has: page.locator('[data-kart="S3"]') });
-  await kart.locator('[data-kart] button').click();
-  const cikar = kart.getByRole('button', { name: 'Plandan çıkar' }), planla = kart.locator('.tc-pyq-ld-eylem').getByRole('button', { name: 'Planla' });
+  await kokpit.locator(ekran.width < 768 ? '[data-liste-satir="S3"] > button' : '[data-satir="sp:sp:902"] .tc-pyq-tablo-satir [data-sutun="fark"]').click();
+  const ozet = kokpit.locator('[data-ozet-kart="sp:902"]'), cikar = ozet.getByRole('button', { name: 'Plandan çıkar' });
+  await expect(ozet.locator('.tc-pyq-ld-eylem').getByRole('button', { name: 'Planla' })).toBeVisible();
   await cikar.scrollIntoViewIfNeeded();
-  expect(Math.abs((await cikar.boundingBox())!.y - (await planla.boundingBox())!.y)).toBeLessThanOrEqual(1);
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/5388-siparis-once-${ekran.width}.png` });
   await cikar.click();
-  const rozet = kart.locator('[data-kart]').getByText('Plandan çıkarıldı', { exact: true });
+  const rozet = ozet.locator('.tc-pyq-ozet-bas').getByText('Plandan çıkarıldı', { exact: true });
   await expect(rozet).toBeVisible();
-  expect(await rozet.evaluate((r) => {
-    const hucre = r.closest('[role="cell"]')!.getBoundingClientRect();
-    return Math.max(0, Math.ceil(r.getBoundingClientRect().right - hucre.right));
-  })).toBe(0);
+  expect(await rozet.evaluate((r) => Math.max(0, Math.ceil(r.getBoundingClientRect().right - r.closest('header')!.getBoundingClientRect().right)))).toBe(0);
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/5388-siparis-sonra-${ekran.width}.png` });
 });

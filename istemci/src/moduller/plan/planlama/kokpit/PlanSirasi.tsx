@@ -78,6 +78,8 @@ export interface PlanSirasiOzellikleri {
   kip?: SiraKipi;
   // Etki hesaplanırken ya da Uygula beklerken true: Kokpit bakış ve kip düğmelerini kapatır. Sayfadan kalkarken false.
   etkiBildir?: ((bekliyor: boolean) => void) | null;
+  // Arama ya da süzgeç hiç emir bırakmazsa yazının yanındaki düğme.
+  suzgeciTemizle?: (() => void) | null;
   // Siparişler bakışında listelenmeyen siparişsiz emirlere geçiş (Emirler bakışı).
   emirlereGec?: (() => void) | null;
 }
@@ -97,7 +99,7 @@ const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu' | 'layers'
 const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, suzgeciTemizle = null, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null }: PlanSirasiOzellikleri) {
   useImlecIzi();
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
@@ -185,14 +187,16 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   // 4662 D2: aynı kural kanbanlarda ve sipariş tablosunda da geçer (hedef satırın kartı ve varsa emri).
   const uygunMu = (h: SiraHedefi): boolean => tutulan !== null && tutulan.sira !== null && h.sira !== null;
   const icinde = (t: Tutulan, h: SiraHedefi): boolean => t.emir !== null && h.emir !== null && h.kart === t.kart;
-  const ustundeH = (h: SiraHedefi, once: boolean): boolean => {
-    if (!uygunMu(h)) { setBirak(null); return false; }
+  const ustundeH = (h0: SiraHedefi, once: boolean, kardesler: readonly SiraHedefi[] = []): boolean => {
+    if (!uygunMu(h0)) { setBirak(null); return false; }
+    // Başka siparişin emirleri arasına girilmez: çizgi, tutulanın gerçekten geçeceği yerdedir (siparişin ilk emrinin üstü, son emrinin altı).
+    const ayni = icinde(tutulan!, h0) || h0.kart === tutulan!.kart ? [] : kardesler.filter((x) => x.kart === h0.kart && x.sira !== null), h = (once ? ayni[0] : ayni.at(-1)) ?? h0;
     if (birak?.anahtar !== h.anahtar || birak.once !== once) setBirak({ anahtar: h.anahtar, once });
     return true;
   };
   const ustunde = (ev: DragEvent, s: SiraSatiri): void => {
     const r = ((ev.target as Element).closest?.('tr[data-satir]') ?? ev.currentTarget).getBoundingClientRect();
-    if (ustundeH(hedefOf(s), ev.clientY < r.top + r.height / 2)) ev.preventDefault();
+    if (ustundeH(hedefOf(s), ev.clientY < r.top + r.height / 2, gorunenSatirlar.map(hedefOf))) ev.preventDefault();
   };
   const birakildiH = (h: SiraHedefi): void => {
     const t = tutulan, b = birak;
@@ -304,8 +308,8 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   // 4662: tek seçicili Kokpit'te liste pencerenin kalanını doldurur; yalnız tablo gövdesi ya da kanban sütunu kayar, sayfa kaymaz.
   const kok = useRef<HTMLElement>(null);
   const bos = satirlar.length === 0;
-  // Etki beklerken arama hiç emir bırakmasa da şerit durur: Uygula ve Vazgeç oradadır.
-  const gizli = bos && !etkide && durum.tur !== 'hata';
+  // Arama ya da süzgeç hiç emir bırakmasa da bölüm durur: nedenini ve temizleme düğmesini, etki beklerken Uygula ve Vazgeç'i gösterir.
+  const gizli = bos && gorunenKartlar === null && !etkide && durum.tur !== 'hata';
   useKalanBoy(kok, disaridan && !gizli);
   const yayinEmirleri = useContext(YayinIsaretleri);
   const satirHaritasi = useMemo(() => new Map(satirlar.map((x) => [x.anahtar, x])), [satirlar]);
@@ -527,16 +531,21 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
       </header>}
       {acik && (<div className="tc-pyq-ps-icerik" id="tc-pyq-ps-icerik">
       {birakIpucu !== null && <ImlecIpucu>{birakIpucu}</ImlecIpucu>}
-      {!emirTablosu && (
+      {bos && (
+        <p className="tc-pyq-ps-bos" role="status">Arama ya da süzgeçle eşleşen emir yok.
+          {suzgeciTemizle && <button type="button" className="tc-pyq-kucuk" onClick={suzgeciTemizle}><Simge ad="x" boyut="k" />Aramayı ve süzgeci temizle</button>}
+        </p>
+      )}
+      {!emirTablosu && !bos && (
         <PlanSirasiBakis bakis={tercih.bakis} kip={tercih.kip} m={m} sk={sk} satirlar={satirlar} isler={isler} islerEmre={islerEmre} zaman={zaman}
           secim={secim} secKapa={yazabilir ? secKapa : null} malzeme={malzeme}
           siparisTasi={tasinabilir ? (kart, komsu) => { kartaTasi(kart, kartKonumu(komsu)); } : null} asamaya={asamaya} surukleme={surukleme()} istasyonTasima={istasyonTasima} elleSiralar={elleSiralar} kisiler={kisiler} bilgiler={bilgiler} />
       )}
-      {emirTablosu && <div className="tc-pyq-ps-liste" ref={liste} onDragOver={(ev) => { const x = satirOf(ev); if (x) ustunde(ev, x); }} onDrop={(ev) => { const x = satirOf(ev); if (x) birakildi(ev, x); }}>
+      {emirTablosu && !bos && <div className="tc-pyq-ps-liste" ref={liste} onDragOver={(ev) => { const x = satirOf(ev); if (x) ustunde(ev, x); }} onDrop={(ev) => { const x = satirOf(ev); if (x) birakildi(ev, x); }}>
         <Tablo etiket="Plan sırası" kip="kayit" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
           arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi', satirlar: gorunen } }}
-          bosMesaj={bos ? 'Arama ya da süzgeçle eşleşen emir yok' : 'Sütun süzgeciyle eşleşen emir yok'} bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+          bosMesaj="Sütun süzgeciyle eşleşen emir yok" bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
           ayrinti={(s) => (emirOf(s) === null ? null : <AdimTablosu e={emirOf(s)!} m={m} zaman={zaman} yazabilir={yazabilir} kilitli={taslak === null || mesgul} tasi={tasi ? kaynakTasi : null} bolAc={bolAc} bolAcik={bolAcik} />)} />
       </div>}
       {/* Yeri sabit alt şerit: etki, seçim ya da yol tarifi. Üstteki liste ve tahta bu şerit değişince kaymaz. */}

@@ -57,8 +57,9 @@ export interface BakisSurukleme {
   hedefler: (h: ReadonlyMap<string, SiraHedefi>) => void;
   basla: (h: SiraHedefi) => void;
   bitir: () => void;
-  // Hedef kabul edilirse true (bırakma yeri gösterilir).
-  ustunde: (h: SiraHedefi, once: boolean) => boolean;
+  // Hedef kabul edilirse true (bırakma yeri gösterilir). kardesler: aynı listede görünen kartlar; başka siparişin üstünde çizgi onun ilk
+  // görünen kartının üstüne ya da son görünen kartının altına çizilir.
+  ustunde: (h: SiraHedefi, once: boolean, kardesler?: readonly SiraHedefi[]) => boolean;
   birakildi: (h: SiraHedefi) => void;
   tus: (ev: KeyboardEvent, h: SiraHedefi) => void;
   // İmleç geçerli bir kartın üstünden ayrıldı: bırakma çizgisi ve ipucu kalkar.
@@ -136,16 +137,17 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
     const h = tasima.hedef(el.getAttribute('data-kanban-kart') ?? '');
     return h ? { h, el } : null;
   };
+  // Kaydırılmış sütunda başlığın arkasında ya da altta gizli duran karta bırakılmış sayılmaz; kişi görmediği yere bırakmaz.
+  const gorunenKartlar = (sutunu: Element | null): Element[] => {
+    const liste = sutunu?.querySelector('.tc-pyq-psb-kartlar')?.getBoundingClientRect(), tum = [...(sutunu?.querySelectorAll('[data-kanban-kart]') ?? [])];
+    const gorunen = liste ? tum.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > liste.top && r.top < liste.bottom; }) : [];
+    return gorunen.length > 0 ? gorunen : tum;
+  };
   // Bırakma çizgisi kartların arasındadır; aralığa, başlığa ya da son kartın altına bırakılan kart o sütunun en yakın kartına bırakılmış sayılır.
   const yakinOf = (ev: DragEvent): { h: SiraHedefi; el: Element } | null => {
     if (!tasima || sutunOf(ev) !== kaynakSutun.current) return null;
     const uzaklik = (el: Element): number => { const r = el.getBoundingClientRect(); return Math.max(r.top - ev.clientY, ev.clientY - r.bottom, 0); };
-    const sutunu = (ev.target as Element).closest('[data-sutun]');
-    // Kaydırılmış sütunda başlığın arkasında ya da altta gizli duran karta bırakılmış sayılmaz; kişi görmediği yere bırakmaz.
-    const liste = sutunu?.querySelector('.tc-pyq-psb-kartlar')?.getBoundingClientRect();
-    const tum = [...(sutunu?.querySelectorAll('[data-kanban-kart]') ?? [])];
-    const gorunen = liste ? tum.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > liste.top && r.top < liste.bottom; }) : [];
-    const el = (gorunen.length > 0 ? gorunen : tum).reduce<Element | null>((a, b) => (a === null || uzaklik(b) < uzaklik(a) ? b : a), null);
+    const el = gorunenKartlar((ev.target as Element).closest('[data-sutun]')).reduce<Element | null>((a, b) => (a === null || uzaklik(b) < uzaklik(a) ? b : a), null);
     const h = tasima.hedef(el?.getAttribute('data-kanban-kart') ?? '');
     return el && h ? { h, el } : null;
   };
@@ -170,7 +172,8 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
       }
       setUzerinde(null); setYazi(null);
       const r = k.el.getBoundingClientRect();
-      if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault();
+      const kardesler = gorunenKartlar(k.el.closest('[data-sutun]')).flatMap((x) => tasima.hedef(x.getAttribute('data-kanban-kart') ?? '') ?? []);
+      if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2, kardesler)) ev.preventDefault();
     },
     onDrop: (ev: DragEvent) => { const k = kartOf(ev) ?? yakinOf(ev); setUzerinde(null); setYazi(null); if (!k) { const y = sutunOf(ev); if (y !== null && tasima.sutuna?.kabul(y)) { ev.preventDefault(); kaynakSutun.current = null; tasima.sutuna.birak(y); } return; } ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
   } : {};
