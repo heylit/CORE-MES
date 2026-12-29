@@ -13,7 +13,7 @@ import { eskiFiyat, secilemezAlternatif, secilemezSatir } from "./alternatif.ts"
 import { PRESETS, render } from "./views.ts";
 import { eylemCalistir, openModal, toast } from "./ui.ts";
 import { tabSim } from "./sim.ts";
-import { acikOneri, gerekceyiAyir, gerekceyiKur, kosulKotulesti, oneriKosulu, type AcikOneri } from "./onay-onerisi.ts";
+import { acikOneri, gerekceyiAyir, gerekceyiKur, kosulKotulesti, oneriKosulu, satirKalemiAnlatir, type AcikOneri } from "./onay-onerisi.ts";
 import { digerParcaTutari, kararAtamasi } from "./talep-ailesi.ts";
 import { teklifFirmasi } from "./teklif-listesi.ts";
 
@@ -160,6 +160,8 @@ export interface Gonderim {
   gerekceIster: boolean;
   /** Satın almacının kendi sözü; dönen kararın gerekçesi yalnız anlattığı seçim duruyorsa. */
   gerekce: string;
+  /** Önceki turlarda alınan, seçimi hâlâ duran önerilerin satırları: yeni önerinin altında kayda yeniden girer. */
+  oncekiOneriler: string[];
   /** Alınan onaylayan önerisi: gerekçesi kayda onun adıyla girer. */
   alinan: { oneri: AcikOneri; kalemler: RequestItem[] } | null;
   onaylayan: string | null;
@@ -168,14 +170,14 @@ export interface Gonderim {
 }
 /**
  * Alınan önerinin gerekçesi onaylayanındır: gönderilen, dönen kararın alınan önerilerle birlikte toplamını aşmıyorsa satın almacıya sorulmaz.
- * Öneriden sonra pahalanan teklifte ve hiç öneri alınmadıysa olağan kural geçer. Dönen kararın gerekçesi yoksa dokunulmayan kalemin ölçüsü sistemin önerisidir.
+ * Öneriden sonra pahalanan teklifte ve hiç öneri alınmadıysa olağan kural geçer. Dokunulmayan kalemin gerekçesi giden kayıtta yazmayacaksa ölçüsü sistemin önerisidir.
  */
-function onerininGerekcesiYeter(r: PurchaseRequest, ev: Evaluation, secilen: RequestItem[], atama: Atama, tutar: number, alinan: Gonderim["alinan"]): boolean {
-  const o = alinan?.oneri, gecen = alinan?.kalemler.filter((it) => !kosulKotulesti(o!.kosullar[it.id] ?? null, oneriKosulu(ev.all.find((x) => x.q.id === atama[it.id]), it.id, it.qty))) ?? [];
+function onerininGerekcesiYeter(r: PurchaseRequest, ev: Evaluation, secilen: RequestItem[], atama: Atama, tutar: number, g: Pick<Gonderim, "alinan" | "gerekce" | "oncekiOneriler">): boolean {
+  const o = g.alinan?.oneri, gecen = g.alinan?.kalemler.filter((it) => !kosulKotulesti(o!.kosullar[it.id] ?? null, oneriKosulu(ev.all.find((x) => x.q.id === atama[it.id]), it.id, it.qty))) ?? [];
   if (!o || !gecen.length) return false;
-  const donen = o.kendi && r.award?.reason?.trim() ? kararAtamasi(r) : {}, sistem = onerilen(r), olcu: Atama = {};
+  const donen = o.kendi && r.award ? kararAtamasi(r) : {}, yazar = (it: RequestItem) => g.gerekce.trim() !== "" || g.oncekiOneriler.some((s) => satirKalemiAnlatir(s, it.name)), sistem = onerilen(r), olcu: Atama = {};
   for (const it of secilen) {
-    const q = gecen.includes(it) ? atama[it.id] : donen[it.id] && teklifEngeli(r, it.id, donen[it.id]!) === null ? donen[it.id] : sistem[it.id];
+    const q = gecen.includes(it) ? atama[it.id] : donen[it.id] && yazar(it) && teklifEngeli(r, it.id, donen[it.id]!) === null ? donen[it.id] : sistem[it.id];
     if (!q) return false;
     olcu[it.id] = q;
   }
@@ -187,6 +189,11 @@ function kendiGerekcesi(r: PurchaseRequest, secilen: RequestItem[], atama: Atama
   if (t.gerekceElle || !r.award) return t.gerekce;
   const farkli = Object.keys(karar).filter((id) => oneri && oneri[id] !== karar[id]), anlattigi = farkli.length ? farkli : Object.keys(karar);
   return secilen.some((it) => anlattigi.includes(it.id) && atama[it.id] === karar[it.id]) ? t.gerekce : "";
+}
+/** Dönen karardaki "… önerdi" satırlarından, anlattığı kalemin seçimi hâlâ duranlar. */
+function duranOneriler(r: PurchaseRequest, secilen: RequestItem[], atama: Atama): string[] {
+  const karar = r.award ? kararAtamasi(r) : {}, duran = secilen.filter((it) => atama[it.id] === karar[it.id]);
+  return gerekceyiAyir(r.award?.reason ?? "").onaylayanlar.filter((s) => duran.some((it) => satirKalemiAnlatir(s, it.name)));
 }
 function gerekceGerekir(r: PurchaseRequest, ev: Evaluation, secilen: RequestItem[], atama: Atama, tutar: number): boolean {
   const oneri = onerilen(r);
@@ -206,9 +213,10 @@ export function gonderim(r: PurchaseRequest, kalemIdleri?: readonly string[]): G
   // Onaydaki karar kısmen değil, onaylayanın eliyle bölünür; satın alma onu önce düzenlemeye açar.
   const ayrilmaz = !kalan.length ? null : r.status === "approval" ? "Onaydaki kararın kalemleri ayrı gönderilmez; önce Düzenle ile değerlendirmeye alın." : ayrilamazNedeni(r);
   const o = secilen.length ? acikOneri(r) : null, kalemler = o ? secilen.filter((it) => o.teklifler[it.id] === atama[it.id]) : [], alinan = o && kalemler.length ? { oneri: o, kalemler } : null;
+  const soz = { gerekce: kendiGerekcesi(r, secilen, atama), oncekiOneriler: duranOneriler(r, secilen, atama), alinan };
   return {
-    secilen, kalan, plan, teklifler: [...new Set(Object.values(atama))], tutar, odenecek: plan.odenecek, gerekce: kendiGerekcesi(r, secilen, atama), alinan,
-    gerekceIster: secilen.length > 0 && gerekceGerekir(r, ev, secilen, atama, tutar) && !onerininGerekcesiYeter(r, ev, secilen, atama, tutar, alinan),
+    secilen, kalan, plan, teklifler: [...new Set(Object.values(atama))], tutar, odenecek: plan.odenecek, ...soz,
+    gerekceIster: secilen.length > 0 && gerekceGerekir(r, ev, secilen, atama, tutar) && !onerininGerekcesiYeter(r, ev, secilen, atama, tutar, soz),
     onaylayan: secilen.length ? requiredApprover(plan.odenecek + kalanEnAz + digerParcaTutari(r))?.role ?? null : null,
     neden: gonderiliyor(r) ? "Kalemler onaya gönderiliyor." : !secilen.length ? "Kalemlere tedarikçi seçin." : ayrilmaz,
   };
@@ -219,7 +227,7 @@ function karari(r: PurchaseRequest, g: Gonderim): Award {
   return {
     mode: tek ? "single" : "split", quoteId: tek ? g.teklifler[0]! : null, ...(tek ? {} : { splits: atama }),
     suggested: Object.fromEntries(g.secilen.flatMap((it) => (oneri[it.id] ? [[it.id, oneri[it.id]!]] : []))),
-    reason: g.alinan ? gerekceyiKur(g.alinan.oneri, g.alinan.kalemler.map((it) => it.name), (taslak(r).gerekceElle ? "" : eski.by) || S.me?.name || "", g.gerekce) : g.gerekce.trim(), by: eski.by || S.me?.name || "", decidedAt: eski.decidedAt || todayStr(), approvals: [],
+    reason: g.alinan ? gerekceyiKur(g.alinan.oneri, g.alinan.kalemler.map((it) => it.name), (taslak(r).gerekceElle ? "" : eski.by) || S.me?.name || "", g.gerekce, g.oncekiOneriler) : g.gerekce.trim(), by: eski.by || S.me?.name || "", decidedAt: eski.decidedAt || todayStr(), approvals: [],
     ...(eski.fx ? { fx: eski.fx } : {}),
   };
 }

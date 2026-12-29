@@ -178,8 +178,37 @@ describe('kayda giden gerekçe', () => {
   it('sonraki turda önceki "önerdi" satırı kutuya gelmez, ad ön eki soyulur', () => {
     const r = kur(donen({}, { mode: 'split', quoteId: null, splits: { k1: 'qc', k2: 'qb' }, reason: 'ORN Onaylayan önerdi (ORN k1): ORN termin\nORN Alıcı: ORN stokta: hazır', approvals: [] }));
     expect(taslak(r).gerekce).toBe('ORN stokta: hazır');
-    expect(gerekceyiAyir('ORN Onaylayan, vekaleten ORN Müdür önerdi (ORN k1): x')).toEqual({ onaylayanin: 'ORN Onaylayan, vekaleten ORN Müdür önerdi (ORN k1): x', kendi: '' });
-    expect(gerekceyiAyir('Tek satır: kendi sözü')).toEqual({ onaylayanin: null, kendi: 'Tek satır: kendi sözü' });
+    expect(gerekceyiAyir('ORN Onaylayan, vekaleten ORN Müdür önerdi (ORN k1): x')).toEqual({ onaylayanlar: ['ORN Onaylayan, vekaleten ORN Müdür önerdi (ORN k1): x'], kendi: '' });
+    expect(gerekceyiAyir('Tek satır: kendi sözü')).toEqual({ onaylayanlar: [], kendi: 'Tek satır: kendi sözü' });
+    expect(gerekceyiAyir('ORN A önerdi (k1): x\nORN B önerdi (k2): y\nORN Alıcı: ORN C önerdi (sözle)')).toEqual({ onaylayanlar: ['ORN A önerdi (k1): x', 'ORN B önerdi (k2): y'], kendi: 'ORN C önerdi (sözle)' });
+  });
+  // İlk turda k1 için C önerilip alındı; karar bu kez k2 için B önerisiyle döndü.
+  const ikinciTur = (reason: string, ek: Partial<PurchaseRequest> = {}) => talep({ log: [hareket(50, GONDERILDI), hareket(150, GONDERILDI)], ...ek,
+    award: karar([ret(talep(), { k1: 'qc' }), ret(talep(), { k2: 'qb' }, { id: 'o2', at: 200, name: 'ORN Müdür' })], { mode: 'split', quoteId: null, splits: { k1: 'qc', k2: 'qa' }, reason }) });
+  const ILK = 'ORN Onaylayan önerdi (ORN k1): ORN termin', IKINCI = 'ORN Müdür önerdi (ORN k2): ORN termin';
+  it('ikinci turda da öneri alınınca, seçimi duran ilk önerinin satırı yenisinin altında kalır', () => {
+    const r = kur(ikinciTur(ILK));
+    sec(r, 'qc', 'qb');
+    expect(gonderim(r).gerekceIster).toBe(false);
+    expect(gonder(r)).toBe(`${IKINCI}\n${ILK}`);
+    const r2 = kur(ikinciTur(`${ILK}\nORN Alıcı: ORN stokta`));
+    sec(r2, 'qc', 'qb');
+    expect(gonder(r2)).toBe(`${IKINCI}\n${ILK}\nORN Alıcı: ORN stokta`);
+  });
+  it('ilk önerinin seçimi bırakıldıysa satırı gitmez; satır duran pahalı kalemi anlatmıyorsa gerekçe istenir', () => {
+    const r = kur(ikinciTur(ILK));
+    sec(r, 'qa', 'qb');
+    expect(gonder(r)).toBe(IKINCI);
+    const r2 = kur(ikinciTur('ORN Onaylayan önerdi (ORN eski ad): ORN termin'));
+    sec(r2, 'qc', 'qb');
+    expect(gonderim(r2).gerekceIster).toBe(true);
+    expect(gonder(r2)).toBeUndefined();
+  });
+  it('(m) önceki satırlar uzunsa kısalır; satın almacının sözü ve 2.000 sınırı korunur', () => {
+    const metin = gerekceyiKur({ ad: 'ORN Onaylayan', gerekce: 'a'.repeat(500) }, ['ORN k1'], 'ORN Alıcı', 'c'.repeat(600), [`ORN Müdür önerdi (ORN k2): ${'b'.repeat(900)}`, `ORN Şef önerdi (ORN k3): ${'d'.repeat(900)}`]);
+    expect(metin.length).toBeLessThanOrEqual(2000);
+    expect(gerekceyiAyir(metin).onaylayanlar.map((s) => s.slice(0, 24))).toEqual(['ORN Onaylayan önerdi (OR', 'ORN Müdür önerdi (ORN k2', 'ORN Şef önerdi (ORN k3):']);
+    expect(gerekceyiAyir(metin).kendi).toBe('c'.repeat(600));
   });
   it('(m) uzun cümle ve çok kalem 2.000 harfi aşmaz; satır sonları birleşir', () => {
     const uzun = gerekceyiKur({ ad: 'ORN Onaylayan', gerekce: 'a\nb '.repeat(500) }, Array.from({ length: 80 }, (_, i) => `ORN uzun kalem adı ${String(i)}`), 'ORN Alıcı', 'c'.repeat(2000));
