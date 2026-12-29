@@ -22,12 +22,13 @@ import { ParcaRevizyonuUyarisi, ParcaRevRozeti } from './ParcaRevizyonu.tsx';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import {
   acikMi, adimDugumu, adimDurumu, altDugumAdimlari, adimPlani, canliAdimPlani, durumAdi, durumGosterimi, emirAdimlari, emirAraligi, ilerleme, planOzeti, planSirasi, plandaMi, rotaFarki, sureMetni, sureOzetiNedenleri, type AdimSureOzeti,
-  ONCELIK_ADI, emirTalepTaslagi, musteridenMi, talepKapsadiMi, talepGunu, yeniOpNo, yururluktekiRevizyon, anaRotaMetni, anaRotasi, bolmeTurRotasi, tekRotaMetni, type AdimPlani, type EmirAdimi, type Emir,
+  ONCELIK_ADI, eksikKalani, emirTalepTaslagi, musteridenMi, talepAcikMi, talepGunu, yeniOpNo, yururluktekiRevizyon, anaRotaMetni, anaRotasi, bolmeTurRotasi, tekRotaMetni, type AdimPlani, type EmirAdimi, type Emir,
   dagitimHedefi, ustKayitOzeti,
 } from './kurallar.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { IhtiyacSatinAlma, MalzemeIhtiyaciCevabi, MalzemeIhtiyaciSatiri } from '#paylasilan/sozlesme/recete-rota.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import type { EmirOnerileriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AdimliEmirCevabi, TakvimPartileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planMetni, tamponRozeti, turAdi, type TamponRozeti } from './gorunum.ts';
 import { seriRotasiNotu } from './kurallar.ts';
@@ -53,9 +54,6 @@ function satinAlmaHucresi(e: MalzemeIhtiyaciSatiri): ReactNode {
   if (s.asama === 'talep') return <Rozet ton="bilgi" gorunum="cizgi">Talep {s.no}{s.talepDurumu ? ` · ${TALEP_DURUMU[s.talepDurumu]}` : ''}</Rozet>;
   return <Rozet ton="tamam" gorunum="cizgi">Sipariş {s.no ?? ''}{s.termin ? ` · geliş ${tarih(s.termin)}` : ''}</Rozet>;
 }
-
-// Banner için kısa metin: "Talep SA-1" ya da "Sipariş SP-1".
-const satinAlmaHucreMetni = (e: MalzemeIhtiyaciSatiri): string => `${e.satinAlma?.asama === 'siparis' ? 'sipariş' : 'talep'} ${e.satinAlma?.no ?? ''}`.trim();
 
 interface Ozellikler {
   durum: RrDurumu;
@@ -595,6 +593,13 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     queryFn: () => api.get<MalzemeIhtiyaciCevabi>(`/recete-rota/malzeme-ihtiyaci?emir=${String(o.kayitNo)}`),
   });
   const R = ihtiyac.data?.emirler.find((e) => e.emirId === o.kayitNo) ?? null;
+  // Eksiğin açık talep ve siparişten kalanı (5442): talep formundaki öneriyle aynı sayı. Yalnız talep açabilen sorar, uç da o yetkiyi ister.
+  const kalanSorulur = malzemeGoster && yetki.talepAc && (R?.eksikler.length ?? 0) > 0;
+  const oneri = useQuery({
+    queryKey: [...RR_ANAHTARI, 'emir-onerileri', o.kayitNo, o.surum] as const,
+    enabled: kalanSorulur, refetchOnMount: 'always', retry: false,
+    queryFn: () => api.get<EmirOnerileriCevabi>(`/satin-alma-talepleri/emir-onerileri?emir=${String(o.kayitNo)}`),
+  });
   const plan = planOzeti(d, d.planYerlesim, o, d.planCanli);
   const { ilk, son } = emirAraligi(o, adimlar.length);
   const opStatus = d.emirler?.opStatus ?? {};
@@ -716,26 +721,37 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     <section className="tc-rr3-plan" aria-label={`${o.no} planı`}>
       {adimGoster && ipuclari.length > 0 && <ul className="tc-rr3-mesajlar">{ipuclari.map((t) => <li key={t}>{t}</li>)}</ul>}
       {malzemeGoster && R && R.eksikler.length > 0 && (() => {
-        // Her eksik kalemin talebi ya da siparişi açıksa banner bilgidir, düğme yoktur; kısmen kapsanmışta düğme kalır (taslak yalnız kapsanmayanı taşır).
-        const kalan = R.eksikler.filter((e) => !talepKapsadiMi(e));
-        if (kalan.length === 0) {
+        const okunan = !kalanSorulur ? 'sorulmadi' as const : oneri.isError || oneri.data === undefined ? 'okunamadi' as const : oneri.data.malzeme;
+        const eksikler = R.eksikler.map((satir) => ({ satir, kalan: eksikKalani(satir, okunan) }));
+        const kapsanan = eksikler.flatMap((x) => (x.kalan.tur === 'kapsandi' ? [{ ...x, neden: x.kalan.neden }] : []));
+        // Bütün eksik karşılandıysa kutu bilgidir, düğme yoktur.
+        if (kapsanan.length === eksikler.length) {
+          const talepli = R.eksikler.every(talepAcikMi);
           return (
             <div className="tc-rr3-uyari-kutu" role="status">
               <Simge ad="box" />
-              <span>Talep açıldı: {R.eksikler.map((e) => `${kod(e)} ${satinAlmaHucreMetni(e)}`).join(', ')}. Durum Satın alma sütunundadır.</span>
+              <span>{talepli ? 'Talep açıldı' : 'Yeni talep gerekmiyor'}: {kapsanan.map((x) => `${kod(x.satir)} ${x.neden}`).join(', ')}.{ihtiyac.data?.satinAlmaGorunur ? ' Durum Satın alma sütunundadır.' : ''}</span>
             </div>
           );
         }
+        const okunuyor = kalanSorulur && oneri.isFetching;
+        const ek = ({ satir: e, kalan }: (typeof eksikler)[number]): string => {
+          if (musteridenMi(e)) return ' (müşteriden beklenen)';
+          if (okunuyor && oneri.data === undefined) return '';
+          if (kalan.tur === 'belirsiz') return ' (kalanı belli değil)';
+          if (kalan.tur !== 'kalan' || kalan.miktar === Number(e.alinacak)) return '';
+          return ` (${kalan.istenen > 0 ? `istenen ${miktar(kalan.istenen, e.birim)}, ` : ''}kalan ${miktar(kalan.miktar, e.birim)})`;
+        };
         return (
           <div className="tc-rr3-uyari-kutu" role="status">
             <Simge ad="box" />
             <span>
-              {R.eksikler.length} kalem eksik: {R.eksikler.map((e) => `${kod(e)} ${miktar(Number(e.alinacak), e.birim)}${musteridenMi(e) ? ' (müşteriden beklenen)' : ''}`).join(', ')}.
-              {kalan.length < R.eksikler.length ? ` ${R.eksikler.length - kalan.length} kalem için talep açıldı.` : ''}
+              {R.eksikler.length} kalem eksik: {eksikler.map((x) => `${kod(x.satir)} ${miktar(Number(x.satir.alinacak), x.satir.birim)}${ek(x)}`).join(', ')}.
+              {kapsanan.length > 0 ? ` ${String(kapsanan.length)} kalem için ${kapsanan.every((x) => talepAcikMi(x.satir)) ? 'talep açıldı' : 'yeni talep gerekmiyor'}.` : ''}
               {' '}Stok, plan sırasında önceki emirlere ayrıldıktan sonra kalan miktara göre hesaplanır.
             </span>
-            {yetki.talepAc && kalan.some((e) => !musteridenMi(e)) && <Dugme simge="cart" onClick={() => {
-              void yonlen(TALEP_YOLU, { state: { taslak: emirTalepTaslagi(o.no, R.eksikler, talepGunu(plan.tur === 'plan' ? plan.ilk : null)), uretimEmriId: o.kayitNo } });
+            {yetki.talepAc && eksikler.some((x) => x.kalan.tur === 'kalan' || x.kalan.tur === 'belirsiz') && <Dugme simge="cart" yukleniyor={okunuyor} onClick={() => {
+              void yonlen(TALEP_YOLU, { state: { taslak: emirTalepTaslagi(o.no, eksikler, talepGunu(plan.tur === 'plan' ? plan.ilk : null)), uretimEmriId: o.kayitNo } });
             }}>Satın alma talebi aç</Dugme>}
           </div>
         );
