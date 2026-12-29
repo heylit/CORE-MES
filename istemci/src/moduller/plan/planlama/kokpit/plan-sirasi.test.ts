@@ -117,11 +117,11 @@ describe('plan sırası: taşıma komutu', () => {
 
   it('ipucu yeni sırayı ve yeniden dizilecekleri söyler', () => {
     expect(siraIpucu(sk(), 'sp:2', 0)).toBe('ORN-SP-2 1. sıraya geçer; aradaki 2 sipariş yeniden dizilir. Başlamış ve kilitli iş yerinde kalır.');
-    expect(siraIpucu(sk(), 'C1', 0)).toBe('ORN-UE-C1 1. sırada kesinleşir.');
+    expect(siraIpucu(sk(), 'C1', 0)).toBe('ORN-UE-C1 yeri aynı, 1. sırada sabit kalır.');
   });
   it('imleç yazısı kısadır: yeni sıra ve siparişle birlikte giden emir sayısı', () => {
     expect([birakYazisi(sk(), 'sp:1', 2), birakYazisi(sk(), 'sp:2', 0), birakYazisi(sk(), 'C1', 0), birakYazisi(sk(['C1']), 'C1', 0), birakYazisi(sk(), 'YOK', 0)])
-      .toEqual(['3. sıraya geçer, siparişin 2 emri birlikte', '1. sıraya geçer', '1. sırada kesinleşir', 'Yeri değişmez', '']);
+      .toEqual(['3. sıraya geçer, siparişin 2 emri birlikte', '1. sıraya geçer', 'Yeri aynı, 1. sırada sabit kalır', 'Yeri değişmez', '']);
   });
 });
 

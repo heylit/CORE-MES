@@ -23,6 +23,25 @@ test('bölünmüş iş: parçalardan biri o tezgâhtaysa tezgâhı değişmiş s
   assert.deepEqual(turler(yerFarki([is('A~0', 'm1', 1, 'A'), is('A~1', 'm3', 1, 'A')], e)), ['A~1:tezgah']);
 });
 
+const SAAT = 3_600_000;
+test('başka işin arkasına taşınan iş sayılır; yeri ve saati değişmeyen iş, sıra eşit uzunlukta olsa da sayılmaz', () => {
+  const m1 = (saat: number) => [{ kaynak: 'm1', an: saat * SAAT }];
+  assert.deepEqual(turler(yerFarki([is('Y', 'm1', 10 * SAAT), is('X', 'm1', 20 * SAAT)], eski({ X: m1(0), Y: m1(10) }))), ['X:sira']);
+  // Öndeki iki iş birden arkaya geçince yerinde kalan tek iş değil, geçen ikisi sayılır; yarım saatten az kayan iş de yerindedir.
+  assert.deepEqual(turler(yerFarki([is('Y', 'm1', 10.4 * SAAT), is('A', 'm1', 20 * SAAT), is('B', 'm1', 25 * SAAT)], eski({ A: m1(0), B: m1(5), Y: m1(10) }))), ['A:sira', 'B:sira']);
+});
+
+test('yüzlerce rastgele taşımada taşınmayan iş hiç sayılmaz, taşınan en çok bir kez sayılır', () => {
+  let t = 7;
+  const r = (n: number) => { t = (t * 48_271) % 2_147_483_647; return t % n; };
+  for (let d = 0; d < 500; d++) {
+    const n = 2 + r(8), k = `I${String(r(n))}`;
+    const e = eski(Object.fromEntries(Array.from({ length: n }, (_, i) => [`I${String(i)}`, [{ kaynak: 'm1', an: i * 10 * SAAT }]])));
+    const y = turler(yerFarki(Array.from({ length: n }, (_, i) => is(`I${String(i)}`, 'm1', (`I${String(i)}` === k ? r(n) * 10 + 5 : i * 10) * SAAT)), e));
+    assert.ok(y.length === 0 || (y.length === 1 && y[0] === `${k}:sira`), `${String(d)}: ${k} taşındı, ${y.join(', ')} sayıldı`);
+  }
+});
+
 test('saat: ötekilerde yarım saat, elle yerleştirilende bir dakika aranır; geçmişteki saat şimdiye çekilir', () => {
   const dk = 60_000;
   assert.deepEqual([saatFarkli(0, 29 * dk, 0, false), saatFarkli(0, 30 * dk, 0, false), saatFarkli(0, 30_000, 0, true), saatFarkli(0, dk, 0, true)], [false, true, false, true]);

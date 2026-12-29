@@ -60,11 +60,13 @@ for (const buyuk of [false, true]) {
     if (buyuk) await yazi130(page);
     const serit = await seritAc(page, ac);
     const kart = serit.getByRole('status', { name: "Kokpit'ten ayrılan saatler" });
-    const ozet = serit.locator('.ypn-ozet > li');
-    await expect(ozet.nth(1)).toContainText('Canlıda 1 emir gecikir');
-    await expect(ozet.nth(2)).toContainText('Canlıda 1 emir artık gecikmez');
+    // Gecikecek emir açıkta yazar; ayrılan saatler özetteki sayıya basınca Ayrıntı'da açılır.
+    await expect(serit.getByRole('region', { name: 'Yeni geciken emirler' })).toContainText('Canlıda 1 emir gecikir');
+    await expect(kart).toBeHidden();
+    await serit.getByRole('button', { name: '7 iş canlıda ayrı saatte' }).click();
+    await expect(serit.getByText('Canlıda 1 emir artık gecikmez')).toBeVisible();
     await expect(kart.getByRole('listitem')).toHaveCount(5);
-    await ozet.first().evaluate((x) => { x.scrollIntoView({ block: 'start' }); });
+    await kart.evaluate((x) => { x.scrollIntoView({ block: 'start' }); });
     const ad = `/tmp/tmiv2-ekran/5184-${bilgi.project.name}${buyuk ? '-130' : ''}`;
     await page.screenshot({ path: `${ad}-saat-farki.png` });
     await kart.getByRole('button', { name: '2 tane daha' }).click();

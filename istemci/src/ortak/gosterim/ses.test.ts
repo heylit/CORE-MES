@@ -147,6 +147,7 @@ describe('ses dosyaları', () => {
     expect(okunus('İyi +1’e bir kez dokunun.')).toBe('İyi artı 1’e bir kez dokunun.');
     expect(okunus('Sağ üstteki çarpıya (Kapat) dokunun.')).toBe('Sağ üstteki çarpıya Kapat’a dokunun.');
     expect(okunus('Yeni talep’e dokunun (artı simgeli düğme).')).toBe('Yeni talep’e dokunun, artı simgeli düğme.');
+    expect(okunus('Yazın: TRN 30 6, BM 10 2, ISI fason 5.')).toBe('Yazın: te re ne 30 6, be me 10 2, ısı fason 5.');
     expect(okunus('Malzemeyi tek satırda yazın: 6082 T6 Ø70x3000.')).toBe('Malzemeyi tek satırda yazın: 6082 T6 çap 70, boy 3000.');
     expect(cumleler.map(okunus).filter((m) => /Ø|[^\p{L}\p{N} .,:;?’-]/u.test(m))).toEqual([]);
   });

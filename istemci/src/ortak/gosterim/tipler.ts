@@ -31,6 +31,8 @@ export interface YazmaAdimi extends OrtakAdim {
   hedef: Extract<Hedef, { alan: string }>;
   // Alandaki eski yazının yerine geçer.
   deger: string;
+  // Yazdıktan sonra Enter'a basılır.
+  enter?: true;
   sonuc: readonly [Beklenti, ...Beklenti[]];
 }
 export interface DokunmaAdimi extends OrtakAdim {

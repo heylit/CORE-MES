@@ -192,7 +192,12 @@ test('Kokpit 4344: adım kartı tahtanın alt kenarında şerittir, seçili çub
     if (Math.abs((o.p?.y ?? 0) + (o.p?.height ?? 0) - (o.alan.alt - 8)) > 2) return `alt kenarda değil ${JSON.stringify([o.p, o.alan])}`;
     return 'tamam';
   }, { timeout: 5_000 }).toBe('tamam');
-  if (bilgi.project.name === 'g1280') expect((await kartYeri(page, 'S1.a2')).serit).toBe(true);
+  // Özet tahtanın yanındayken 1280'de saat alanı daralır ve kart üç satırdır; geniş ekranda şerittir.
+  if (bilgi.project.name === 'g1280') {
+    await page.setViewportSize({ width: 1600, height: 800 });
+    await expect.poll(async () => { const o = await kartYeri(page, 'S1.a2'); return [o.serit, o.orter.some(Boolean)]; }).toEqual([true, false]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   if (klasor) await page.screenshot({ path: `${klasor}/4344-kart-alt-${bilgi.project.name}.png` });
 

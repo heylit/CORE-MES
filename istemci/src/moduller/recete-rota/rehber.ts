@@ -5,8 +5,8 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/recete-rota',
     ozet: 'Ürün reçetelerini, rotaları, süreleri ve kaynakları tanımlar; üretim emirlerini açar ve planlar.',
     nasil: [
-      '"Ürün ve rotalar"da "+ Yeni rota" ile ürünü seçin; adımları "+ Adım ekle" ile ekleyin. Ürün ve malzeme kartı Malzeme Kataloğu\'nda açılır.',
-      'Değişiklik için "Taslak aç", sonra "Onaya gönder"; "Onayla" ile yürürlüğe girer.',
+      'Rota açmak için üstteki kutudan ürünü seçin, operasyonu süresiyle yazıp Enter\'a basın: "TRN 30 6" (30 dk hazırlık, parça başına 6 dk). Dışarıda yapılan: "ISI fason 5" (5 gün); firma belli değilse boş kalır.',
+      'İlk operasyonun kartında "+ Giren" ile ham maddeyi ekleyin, "Onaya gönder"e dokunun. Başka bir yetkili "Onayla" der; rota yürürlüğe girer.',
       '"Üretim emri oluştur" ile emir açın; "Plana al" ile planlayıp "Kanban"da izleyin.',
     ],
     sinirlar: [

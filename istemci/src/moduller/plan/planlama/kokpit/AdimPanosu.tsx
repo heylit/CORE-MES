@@ -20,6 +20,8 @@ export interface AdimPanosuOzellikleri {
   kapat?: () => void;
   // Kartta "Ayrıntı": tam içeriği sağ kenarda açar (telefon sayfasında sayfa yerinde genişler, bu düğme gerekmez).
   ayrintiAc?: (() => void) | undefined;
+  // 5518: dar ekranda kart durdukça özetin kapalı başlığı görünmez, özet karttan açılır (geniş ekranda düğme çizilmez).
+  ozetAc?: (() => void) | undefined;
   // 3681: bölünmüş adımın payları bölme penceresinden yönetilir; yetkili kişide (bol verilmişse) pano o pencereyi açan düğmeyi taşır (dokunmatikte sağ tık yoktur).
   bolAc?: ((adimId: string) => void) | null;
   // 3751: telefonda (sağ tık ve sürükleme yok) pay kartından birleştirme alt sayfası açılır; verilmezse düğme yok.
@@ -34,7 +36,7 @@ const gunsuz = (z: string): string => z.replace(/ \p{L}{2,4} (?=\d)/u, ' ');
 // 3681: pano kısa kalsın (1280x800'de çubuğun üstüne binmesin); kalan paylar bölme penceresinde.
 const PANO_PAY = 2;
 
-export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
+export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc, ozetAc, yerlestir, bolAc = null, birlestirAc = null }: AdimPanosuOzellikleri) {
   // Telefon sayfası küçük başlar; "Ayrıntı" bugünkü boya genişletir (Birleştir ve Bölmeyi yönet orada). Adım değişince Kokpit `key` ile sıfırlar.
   const [genis, setGenis] = useState(false);
   const sayfa = useRef<HTMLElement | null>(null), bosluk = useRef<HTMLDivElement | null>(null);
@@ -86,14 +88,14 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           className="tc-pyq-pano" data-kip={kip} data-kart="" aria-label={`${adi} bilgisi`} ref={ref} tabIndex={-1}
         >
           <div className="tc-pyq-pano-sat" data-pano="baslik">
-            <b>{adi} · {e.no}</b>
+            <b title={`${adi} · ${e.no}`}>{adi} · {e.no}</b>
             {komsu.pay !== null && <span className="tc-pyq-pano-pay" data-pano="termin" data-d={e.durum}>{komsu.pay < -0.01 ? `termin ${sureYaz(-komsu.pay)} aşılıyor` : `payı ${sureYaz(komsu.pay)}`}</span>}
             {kapat && <button type="button" className="tc-pyq-simge-dugme tc-pyq-pano-dg" aria-label="Adım bilgisini kapat" onClick={kapat}><Simge ad="x" boyut="k" /></button>}
           </div>
           <div className="tc-pyq-pano-sat" data-pano="zaman">
             <Simge ad="clock" boyut="k" />
             <span>{gunsuz(zaman(x.S))} – {bitisYazisi(zaman, x.S, x.C)}</span>
-            <small>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
+            <small title={`${sureYaz(x.C - x.S)} · ${kod(x.m)} · ${String(e.adet)} adet`}>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
           </div>
           {aqlY && (
             <div className="tc-pyq-pano-sat" data-pano="aql-kart">
@@ -107,6 +109,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
             {hz && <HazirlikCipi hz={hz} kimlik={x.id} ac={ayrintiAc || dokunma ? () => { if (dokunma) setGenis(true); else ayrintiAc?.(); } : null} />}
             {bolme && bolAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-bol-kart={x.id} onClick={() => { bolAc(adimKimligi(x)); }}><Simge ad="layers" boyut="k" />Böl</button>}
             {(ayrintiAc || dokunma) && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-pano-ayrinti={x.id} onClick={() => { if (dokunma) setGenis(true); else ayrintiAc?.(); }}><Simge ad="list" boyut="k" />Ayrıntı</button>}
+            {ozetAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz tc-pyq-pano-ozet" aria-label="Özeti aç" onClick={ozetAc}>Özet</button>}
           </div>
         </aside>
         {dokunma && <div ref={bosluk} className="tc-pyq-sayfa-bosluk" aria-hidden="true" />}

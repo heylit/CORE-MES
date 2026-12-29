@@ -13,7 +13,8 @@
 .tc-py-ds-kim, .tc-py-ds-ayrinti, .tc-py-ds-not { color: var(--muted); overflow-wrap: anywhere; }
 /* 1395 a: çalışma kaydı yokken yazabilene açma düğmesi; görünüm alanının üstünde tek satır. */
 .tc-py-calisma-yok { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); padding: var(--b-2) var(--b-5); border-bottom: 1px solid var(--edge); color: var(--muted); font-size: var(--yazi-s); }
-.tc-py-gorunum { min-height: 0; min-width: 0; overflow: auto; }
+/* Gizli (mutlak yerleşimli) yazılar burada tutulmazsa dış sayfayı uzatır, kaydırınca çizelge ekranın dışına çıkar. */
+.tc-py-gorunum { position: relative; min-height: 0; min-width: 0; overflow: auto; }
 .tc-py-durum { padding: var(--b-5); }
 .tc-py-yer { padding: var(--b-5); }
 /* Sade sayfalar (P2-P6) eskide kabuk içeriğinin dolgusu içinde dururdu (tc-kabuk-icerik: 24px, dar ekranda 16px); motor ve atölye tam genişliktir. */

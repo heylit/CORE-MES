@@ -25,5 +25,9 @@ it('üstteki bant kalkınca ya da gelince liste yeniden çizilmeden pencerenin k
   ust = 700;
   kap.prepend(bant);
   await waitFor(() => { expect(boy()).toBe('320px'); });
+  // Sayfa listenin başını geçince boy pencereyi aşmaz.
+  ust = -400;
+  bant.remove();
+  await waitFor(() => { expect(boy()).toBe('788px'); });
   vi.unstubAllGlobals();
 });

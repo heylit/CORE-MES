@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AtolyeKomutuCevabi, AtolyeOlayi, EkMesaiEkleGovdesi, IsleriKaydirGovdesi, IsTasiGovdesi, IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import { useBildirim } from '../../../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
-import { tekrarKorumaliGonder } from '../../../../../ortak/veri/istek-kimligi.ts';
+import { tekrarKorumaliGonder, yenidenDenenebilirMi } from '../../../../../ortak/veri/istek-kimligi.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
@@ -27,7 +27,8 @@ export type GonderHedefi = 'onay' | 'canli';
 // Gönderme hiçbir şey yazılmadan durdu ve ekran ne yapacağını bilir: 'gerekce' 4 saat kuralı (990 a), 'canli-degisti' liste okunduktan sonra
 // canlı plan ilerledi (2311 S1), 'eski' ortak plan ya da taslak ilerledi: kişi yeni listeyi görmeden gönderemez. 'kapali-saat' (4931) vardiya
 // düzenine göre kapalı saate düşen iş var; işler `kapaliSaat`tadır, kişi görüp kabul edebilir.
-export type GonderEngeli = 'gerekce' | 'canli-degisti' | 'eski' | 'kapali-saat';
+// 'bilinmiyor': cevap gelmedi; yazılıp yazılmadığını ekran bilmez, "alınamadı" demez.
+export type GonderEngeli = 'gerekce' | 'canli-degisti' | 'eski' | 'kapali-saat' | 'bilinmiyor';
 export class GonderHatasi extends Error {
   readonly engel: GonderEngeli | null;
   readonly kapaliSaat: readonly KapaliSaatIsi[];
@@ -91,6 +92,7 @@ export async function calismayiGonder(a: {
       const simdi = await api.get<PlanSurumCevabi>('/plan/surum').then((v) => v.planSurumu, () => null);
       throw simdi !== null && simdi !== planSurumu ? new GonderHatasi(`${bas}: liste okunduktan sonra canlı plan değişti.`, 'canli-degisti') : new GonderHatasi(ESKI_LISTE, 'eski');
     }
+    if (yenidenDenenebilirMi(h)) throw new GonderHatasi(await cevapsizIletisi(a.hedef, planSurumu), 'bilinmiyor');
     throw new GonderHatasi(`${bas}: ${sebep(h)}`);
   }
   if ('durum' in g) return { tur: 'secim' };
@@ -98,6 +100,14 @@ export async function calismayiGonder(a: {
     tur: 'gonderildi',
     sonuc: { taslak: g.taslak.id, ad: a.ad, yazilan: g.yazilan, atlanan: g.atlanan, yazilamaz: g.yazilamaz, ekMesaiAtlanan: g.ekMesai?.atlanan ?? 0, senaryolar: g.senaryolar, ...(g.uyarilar?.length ? { uyarilar: g.uyarilar } : {}) },
   };
+}
+// Cevapsız istek sunucuda uygulanmış olabilir: canlı sürüm okunur ve kişiye yalnız bilinen söylenir.
+async function cevapsizIletisi(hedef: GonderHedefi, gorulenSurum: number): Promise<string> {
+  if (hedef === 'onay') return 'Sunucudan cevap gelmedi; planın onaya gidip gitmediği bilinmiyor. Onay bekleyen planlara bakıp yeniden deneyin.';
+  const surum = await api.get<PlanSurumCevabi>('/plan/surum').then((v) => v.planSurumu, () => null);
+  if (surum === null) return 'Sunucudan cevap gelmedi; planın canlıya alınıp alınmadığı bilinmiyor. Bağlantı gelince Geçmiş\'teki son sürüme bakın.';
+  return surum > gorulenSurum ? `Sunucudan cevap gelmedi ama canlı plan artık sürüm ${String(surum)}. Planınız alınmış olabilir; yeniden basmadan Geçmiş'e bakın.`
+    : `Sunucudan cevap gelmedi. Canlı plan hâlâ sürüm ${String(surum)}; birkaç saniye sonra yeniden deneyin.`;
 }
 export const ESKI_LISTE = 'Plan siz bakarken değişti, hiçbir şey gönderilmedi. Liste yenilendi; değişenlere bakıp yeniden gönderin.';
 

@@ -237,7 +237,7 @@ function kilitliKalan(kilitli: EmirEksisi, simdi: EmirEksisi): EmirEksisi {
 }
 
 // Emirlerin (tek birim) yerdeki lot satırlarına kendi bıraktığı parça, lot başına; ailenin öteki birimlerinin sonradan aldığı düşülmüş.
-async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null }, aile: Aile): Promise<Map<number, bigint>> {
+async function lotlarinBirakilani(db: Db, y: { emirler: readonly number[]; konumId: number; malzemeId: number; statuId: number | null; numaraHaric?: boolean }, aile: Aile): Promise<Map<number, bigint>> {
   const KENDI = 0;
   const birimi = (emirId: number): number => (y.emirler.includes(emirId) ? KENDI : aile.find((x) => x.emirId === emirId)?.birimId ?? emirId);
   const lotlar = new Map<number, SatirHareketi[]>();
@@ -277,14 +277,15 @@ async function otekilerinBirakilani(db: Db, y: { konumId: number; malzemeId: num
   return [...aileler.values()].flatMap((l) => [...birimlerinBiraktigi(l)]).reduce((t, [birim, m]) => (acikMi(birim) && !kendi.has(birim) && !y.emirler.includes(birim) ? t + m : t), 0n);
 }
 // Kaynakta duran, emrin (ona katılmış kollarla) oraya bıraktığı parça. Başkasının parçası emrin eksisini kapatmaz: emrinki oradan emirsiz
-// çıkmışsa aynı satırda kalan, öteki açık emrindir.
+// çıkmışsa aynı satırda kalan, öteki açık emrindir. Gönderilirken orada üretim lotu numarası almış hammadde de bırakılmış sayılmaz: eksik alınan
+// teslimin kalanı fiziksel olarak oradadır.
 async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
   const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId);
   if (b === null) return 0n;
   const serbest = binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId, 'serbest'));
   const aile = await emrinAilesi(db, t.uretimEmriId!);
   const emirler = [...new Set([t.uretimEmriId!, ...emrinBirimi(aile, t.uretimEmriId!).uyeler])];
-  const net = t.partiId === null ? 0n : (await lotlarinBirakilani(db, { ...t, konumId: t.kaynakKonumId, emirler }, aile)).get(t.partiId) ?? 0n;
+  const net = t.partiId === null ? 0n : (await lotlarinBirakilani(db, { ...t, konumId: t.kaynakKonumId, emirler, numaraHaric: t.statuId === null }, aile)).get(t.partiId) ?? 0n;
   if (net <= 0n) return 0n;
   const bos = serbest - await otekilerinBirakilani(db, { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, statuId: t.statuId, partiId: t.partiId!, emirler });
   const enAz = bos < net ? bos : net;

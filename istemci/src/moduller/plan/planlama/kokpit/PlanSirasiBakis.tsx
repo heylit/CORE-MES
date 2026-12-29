@@ -57,8 +57,9 @@ export interface BakisSurukleme {
   hedefler: (h: ReadonlyMap<string, SiraHedefi>) => void;
   basla: (h: SiraHedefi) => void;
   bitir: () => void;
-  // Hedef kabul edilirse true (bırakma yeri gösterilir).
-  ustunde: (h: SiraHedefi, once: boolean) => boolean;
+  // Hedef kabul edilirse true (bırakma yeri gösterilir). kardesler: aynı listede görünen kartlar; başka siparişin üstünde çizgi onun ilk
+  // görünen kartının üstüne ya da son görünen kartının altına çizilir.
+  ustunde: (h: SiraHedefi, once: boolean, kardesler?: readonly SiraHedefi[]) => boolean;
   birakildi: (h: SiraHedefi) => void;
   tus: (ev: KeyboardEvent, h: SiraHedefi) => void;
   // İmleç geçerli bir kartın üstünden ayrıldı: bırakma çizgisi ve ipucu kalkar.
@@ -104,10 +105,12 @@ const SiparisRozetleri = ({ s, hep = false }: { s: SiparisSatiri; hep?: boolean 
   const plansiz = plansizYazisi(s);
   return <>{(s.durum !== 'plansiz' || plansiz === null) && <DurumRozeti d={s.durum} gecikme={s.gecikme} hep={hep && plansiz === null} />}{plansiz !== null && <Rozet ton="uyari" gorunum="cizgi">{plansiz}</Rozet>}</>;
 };
-// Siparişin emirleri tek bakışta: emir başına bir nokta, rengi aşaması; geç emir kırmızı. Ekran okuyucu ve ipucu yazıyla okur.
+// Siparişin emirleri tek bakışta: emir başına bir nokta, biçimi ve rengi aşaması; geç emir kırmızı. Ekran okuyucu ve ipucu yazıyla okur.
+// Çok emirli siparişte kalanı sayıyla yazar (geç varsa kırmızı): noktalar kartı ve tabloyu genişletmez.
+const EN_COK_NOKTA = 8;
 const EmirNoktalari = ({ s }: { s: SiparisSatiri }) => {
-  const yazi = s.emirAsamalari.map((x) => `${ortadanKisalt(x.no)} ${SIRA_ASAMA_ADI[x.asama]}${x.gec ? ', geç' : ''}`).join('\n');
-  return <span className="tc-pyq-psb-noktalar" role="img" aria-label={yazi} title={yazi}>{s.emirAsamalari.map((x) => <i key={x.no} data-asama={x.asama} data-gec={x.gec ? '' : undefined} />)}</span>;
+  const yazi = s.emirAsamalari.map((x) => `${ortadanKisalt(x.no)} ${SIRA_ASAMA_ADI[x.asama]}${x.gec ? ', geç' : ''}`).join('\n'), kalan = s.emirAsamalari.slice(EN_COK_NOKTA);
+  return <span className="tc-pyq-psb-noktalar" role="img" aria-label={yazi} title={yazi}>{s.emirAsamalari.slice(0, EN_COK_NOKTA).map((x) => <i key={x.no} data-asama={x.asama} data-gec={x.gec ? '' : undefined} />)}{kalan.length > 0 && <b data-gec={kalan.some((x) => x.gec) ? '' : undefined}>{`+${String(kalan.length)}`}</b>}</span>;
 };
 
 export function PlanSirasiBakis(o: BakisOzellikleri) {
@@ -136,16 +139,17 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
     const h = tasima.hedef(el.getAttribute('data-kanban-kart') ?? '');
     return h ? { h, el } : null;
   };
+  // Kaydırılmış sütunda başlığın arkasında ya da altta gizli duran karta bırakılmış sayılmaz; kişi görmediği yere bırakmaz.
+  const gorunenKartlar = (sutunu: Element | null): Element[] => {
+    const liste = sutunu?.querySelector('.tc-pyq-psb-kartlar')?.getBoundingClientRect(), tum = [...(sutunu?.querySelectorAll('[data-kanban-kart]') ?? [])];
+    const gorunen = liste ? tum.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > liste.top && r.top < liste.bottom; }) : [];
+    return gorunen.length > 0 ? gorunen : tum;
+  };
   // Bırakma çizgisi kartların arasındadır; aralığa, başlığa ya da son kartın altına bırakılan kart o sütunun en yakın kartına bırakılmış sayılır.
   const yakinOf = (ev: DragEvent): { h: SiraHedefi; el: Element } | null => {
     if (!tasima || sutunOf(ev) !== kaynakSutun.current) return null;
     const uzaklik = (el: Element): number => { const r = el.getBoundingClientRect(); return Math.max(r.top - ev.clientY, ev.clientY - r.bottom, 0); };
-    const sutunu = (ev.target as Element).closest('[data-sutun]');
-    // Kaydırılmış sütunda başlığın arkasında ya da altta gizli duran karta bırakılmış sayılmaz; kişi görmediği yere bırakmaz.
-    const liste = sutunu?.querySelector('.tc-pyq-psb-kartlar')?.getBoundingClientRect();
-    const tum = [...(sutunu?.querySelectorAll('[data-kanban-kart]') ?? [])];
-    const gorunen = liste ? tum.filter((x) => { const r = x.getBoundingClientRect(); return r.bottom > liste.top && r.top < liste.bottom; }) : [];
-    const el = (gorunen.length > 0 ? gorunen : tum).reduce<Element | null>((a, b) => (a === null || uzaklik(b) < uzaklik(a) ? b : a), null);
+    const el = gorunenKartlar((ev.target as Element).closest('[data-sutun]')).reduce<Element | null>((a, b) => (a === null || uzaklik(b) < uzaklik(a) ? b : a), null);
     const h = tasima.hedef(el?.getAttribute('data-kanban-kart') ?? '');
     return el && h ? { h, el } : null;
   };
@@ -170,7 +174,8 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
       }
       setUzerinde(null); setYazi(null);
       const r = k.el.getBoundingClientRect();
-      if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault();
+      const kardesler = gorunenKartlar(k.el.closest('[data-sutun]')).flatMap((x) => tasima.hedef(x.getAttribute('data-kanban-kart') ?? '') ?? []);
+      if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2, kardesler)) ev.preventDefault();
     },
     onDrop: (ev: DragEvent) => { const k = kartOf(ev) ?? yakinOf(ev); setUzerinde(null); setYazi(null); if (!k) { const y = sutunOf(ev); if (y !== null && tasima.sutuna?.kabul(y)) { ev.preventDefault(); kaynakSutun.current = null; tasima.sutuna.birak(y); } return; } ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
   } : {};
@@ -202,7 +207,7 @@ function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etik
 
 // Taşınır kart sürüklenir ve odaktayken ↑ ↓ ile bir sıra kayar; sırası olmayan (plansız) kart yalnız sürüklenir.
 interface KartTasimasi { h: SiraHedefi; s: BakisSurukleme }
-function Kart({ secili, sec, etiket, ipucu, d, tasi = null, children }: { secili: boolean; sec: (() => void) | null; etiket: string; ipucu: string; d: EmirDurumu; tasi?: KartTasimasi | null; children: ReactNode }) {
+function Kart({ k, secili, sec, etiket, ipucu, d, tasi = null, children }: { k: string; secili: boolean; sec: (() => void) | null; etiket: string; ipucu: string; d: EmirDurumu; tasi?: KartTasimasi | null; children: ReactNode }) {
   const sirali = tasi !== null && tasi.h.sira !== null;
   const surukle = tasi ? {
     draggable: true, 'data-kanban-kart': tasi.h.anahtar,
@@ -213,8 +218,8 @@ function Kart({ secili, sec, etiket, ipucu, d, tasi = null, children }: { secili
   const title = `${ipucu}${tasi ? `\n${sirali ? 'Sürükleyin ya da ↑ ↓' : 'Sırada sütununa sürükleyince plana girer'}` : ''}`;
   const yon = sirali ? '; sırası yukarı ve aşağı okla değişir' : '';
   return sec ? (
-    <button type="button" className="tc-pyq-psb-kart" data-d={d} data-secili={secili ? '' : undefined} aria-pressed={secili} aria-label={`${etiket}; ${secili ? 'seçimden çıkar' : 'seç'}${yon}`} title={title} onClick={sec} {...surukle}>{children}</button>
-  ) : <article className="tc-pyq-psb-kart" data-d={d} aria-label={`${etiket}${yon}`} title={title} tabIndex={tasi ? 0 : undefined} {...surukle}>{children}</article>;
+    <button type="button" className="tc-pyq-psb-kart" data-kart={k} data-d={d} data-secili={secili ? '' : undefined} aria-pressed={secili} aria-label={`${etiket}; ${secili ? 'seçimden çıkar' : 'seç'}${yon}`} title={title} onClick={sec} {...surukle}>{children}</button>
+  ) : <article className="tc-pyq-psb-kart" data-kart={k} data-d={d} aria-label={`${etiket}${yon}`} title={title} tabIndex={tasi ? 0 : undefined} {...surukle}>{children}</article>;
 }
 // Kartın iki satırı: üstte sıra, kısa no, ad ve işaretler; altta tek satır bilgi. Geniş sütunda ikisi yan yana durur (plan-sirasi.css).
 const KartUstu = ({ sira, no, ad, children }: { sira: string | number | null; no: string; ad: string | null; children?: ReactNode }) => (
@@ -243,7 +248,7 @@ function EmirKanbani({ o }: { o: BakisOzellikleri }) {
       // Süren işte başlangıç geçmiştir; yalnız makinesi yazar.
       const bas = siradaki && siradaki.S !== null && siradaki.asama !== 'uretimde' ? tarihSaat(o.zaman, siradaki.S) : null;
       kova.get(a)!.push(
-        <Kart key={s.anahtar} secili={o.secim.has(s.anahtar)} sec={o.secKapa ? () => { o.secKapa?.(s.anahtar); } : null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum} tasi={tasi}
+        <Kart key={s.anahtar} k={s.anahtar} secili={o.secim.has(s.anahtar)} sec={o.secKapa ? () => { o.secKapa?.(s.anahtar); } : null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum} tasi={tasi}
           ipucu={birlestir([s.no, birlestir([s.bilgi.kod, s.bilgi.ad], ' '), siradaki ? birlestir([`${String(siradaki.adimNo)}. ${siradaki.adimAd}`, makine]) : null, `Termin ${s.termin === null ? 'yok' : o.zaman(s.termin)}`], '\n')}>
           <KartUstu sira={s.sira} no={kisa(s.no)} ad={s.bilgi.ad ?? s.bilgi.kod}>
             <MalzemeIsareti l={o.malzeme?.[e.id]} />
@@ -288,7 +293,7 @@ function SiparisKanbani({ o }: { o: BakisOzellikleri }) {
   const sutunlar = SIPARIS_ASAMALARI.map((a): Sutunu => ({
     anahtar: a, ad: SIPARIS_ASAMA_ADI[a], asama: a,
     kartlar: satirlar.filter((s) => s.asama === a).map((s) => (
-      <Kart key={s.anahtar} secili={false} sec={null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum}
+      <Kart key={s.anahtar} k={s.anahtar} secili={false} sec={null} etiket={`${s.sira ?? '—'}. ${s.no}`} d={s.durum}
         ipucu={birlestir([s.no, s.musteri, `Termin ${s.termin === null ? 'yok' : o.zaman(s.termin)}`, s.bitis !== null && `Biter ${o.zaman(s.bitis)}`, `${s.adet.toLocaleString('tr-TR')} adet`], '\n')}
         tasi={o.surukleme && s.sira !== null && SIRALI_ASAMA.has(a) ? { h: siparisHedefi(s), s: o.surukleme } : null}>
         <KartUstu sira={s.sira} no={kisa(s.no)} ad={s.musteri}>
@@ -298,7 +303,11 @@ function SiparisKanbani({ o }: { o: BakisOzellikleri }) {
       </Kart>
     )),
   }));
-  const tasima = o.surukleme ? { s: o.surukleme, hedef: (k: string) => hedefler.get(k) ?? null } : null;
+  const tasima: KanbanTasima | null = o.surukleme ? {
+    s: o.surukleme, hedef: (k) => hedefler.get(k) ?? null,
+    // Siparişin aşaması emirlerinden gelir: başka sütuna bırakılmaz, imlecin yanında nedeni yazar.
+    sutuna: { kabul: () => false, birak: () => undefined, yazi: (a) => `${SIPARIS_ASAMA_ADI[a as keyof typeof SIPARIS_ASAMA_ADI]} aşaması sahadan gelir; sürükleyerek geçilmez.` },
+  } : null;
   return <Kanban etiket="Siparişler kanbanı" sutunlar={sutunlar} bos="Sipariş yok" tasima={tasima} />;
 }
 
@@ -331,10 +340,11 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
         <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b><small title={s.musteri ?? undefined}>{s.musteri ?? ''}</small></span>
       </span>
     ) },
+    // Gecikme her genişlikte kaydırmadan görünsün diye Durum siparişin yanındadır.
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => birlestir([(s.durum !== 'plansiz' || s.plansiz === 0) && durumYazisi(s.durum, s.gecikme), plansizYazisi(s)]), hucre: (s) => <span className="tc-pyq-psb-durum"><SiparisRozetleri s={s} hep /></span> },
     { anahtar: 'emir', baslik: 'Emir', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.emirSayisi, hucre: (s) => <span className="tc-pyq-psb-emir-say"><EmirNoktalari s={s} />{s.emirSayisi}</span> },
     { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, csv: (s) => s.adet, hucre: (s) => s.adet.toLocaleString('tr-TR') },
     { anahtar: 'termin', baslik: 'Termin', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : o.zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : gunYazisi(o.zaman, s.termin)) },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (s) => birlestir([(s.durum !== 'plansiz' || s.plansiz === 0) && durumYazisi(s.durum, s.gecikme), plansizYazisi(s)]), hucre: (s) => <span className="tc-pyq-psb-durum"><SiparisRozetleri s={s} hep /></span> },
     { anahtar: 'bitis', baslik: 'Plan bitiş', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.bitis === null ? '' : o.zaman(s.bitis)), hucre: (s) => (s.bitis === null ? '—' : gunYazisi(o.zaman, s.bitis)) },
     { anahtar: 'asama', baslik: 'Aşama', sirala: true, kartta: true, csv: (s) => SIPARIS_ASAMA_ADI[s.asama], hucre: (s) => <AsamaCipi a={s.asama} ad={SIPARIS_ASAMA_ADI[s.asama]} /> },
     { anahtar: 'oklar', baslik: '', csv: false, sabit: 'sag', hucre: (s) => {
@@ -496,7 +506,7 @@ const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: Is
   const tasi = ss && ss.tasinir(x) ? { h: istasyonHedefi(x), s: ss.s } : null;
   const adim = `${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}`;
   return (
-    <Kart key={x.anahtar} secili={false} sec={null} etiket={`${x.kuyruk === null ? '' : `${String(x.kuyruk)}. `}${x.emirNo} ${String(x.adimNo)}. adım ${x.adimAd}`} d={x.emirDurumu} tasi={tasi} ipucu={birlestir([x.emirNo, x.urun, adim, ss && kilitNotuVar(x) && KILIT_NOTU], '\n')}>
+    <Kart key={x.anahtar} k={x.anahtar} secili={false} sec={null} etiket={`${x.kuyruk === null ? '' : `${String(x.kuyruk)}. `}${x.emirNo} ${String(x.adimNo)}. adım ${x.adimAd}`} d={x.emirDurumu} tasi={tasi} ipucu={birlestir([x.emirNo, x.urun, adim, ss && kilitNotuVar(x) && KILIT_NOTU], '\n')}>
       <KartUstu sira={x.kuyruk} no={kisa(x.emirNo)} ad={adim}>
         {elleMi(o, x) && <span className="tc-pyq-psb-isaret" role="img" aria-label="Elle sırada" title={ELLE_NOTU}><Simge ad="pin" boyut="k" /></span>}
         {x.kilitli && <Simge ad="lock" boyut="k" />}
