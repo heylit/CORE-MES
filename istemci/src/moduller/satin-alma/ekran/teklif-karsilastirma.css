@@ -172,68 +172,6 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tc-pencere:has(.tk-kf) > .tc-pencere-govde { overflow: visible; }
   .tc-pencere:has(.tk-kf) > .tc-pencere-tutamak { margin-inline: auto; }
 }
-/* Teklif gir (ortak özetli form): kalem satırı tek sıradır, kendi koşulu altında açılır. Ölçü kabın yazıya göre genişliğinden gelir. */
-.tk-tg-kalemler { display: grid; margin: 0; padding: 0; list-style: none; }
-.tk-tg-kalemler > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) 9.5rem 9.5rem 9rem; align-items: center; gap: var(--b-1) var(--b-3); padding-block: var(--b-1); border-block-start: var(--cizgi-ince) solid var(--edge); }
-.tk-tg-kalemler > li > i { display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--panel2); color: var(--muted); font-size: var(--yazi-s); font-style: normal; font-weight: 700; }
-.tk-tg-kalemler > li[data-dolu] > i { background: var(--run); color: var(--on-sig); }
-.tk-tg-ad { display: grid; min-inline-size: 0; }
-.tk-tg-ad > b { overflow-wrap: anywhere; }
-.tk-tg-ad > small { color: var(--muted); font-size: var(--yazi-s); }
-.tk-tg-ad > small[data-uyari] { color: var(--hold); font-weight: 600; }
-.tk-tg-fiyat .tc-alan-etiket { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tk-tg-fiyat .tc-alan-kutu { min-block-size: max(2.5rem, var(--alan-boy)); font-size: var(--yazi-l); font-weight: 700; }
-.tk-tg-tutar { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; font-variant-numeric: tabular-nums; }
-.tk-tg-tutar b { overflow-wrap: anywhere; text-align: end; }
-.tk-tg-tutar > .tc-ozf-fark { font-size: var(--yazi-s); }
-.tk-tg-ac { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--b-1); min-block-size: max(2.25rem, var(--alan-boy)); padding-inline: var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); font: inherit; font-size: var(--yazi-s); white-space: nowrap; cursor: pointer; }
-.tk-tg-ac:hover { background: var(--panel2); color: var(--ink); }
-.tk-tg-ac[data-dolu] { color: var(--hazard-ink); font-weight: 600; }
-.tk-tg-ac[aria-expanded="true"] > .tc-simge { transform: rotate(180deg); }
-.tk-tg-kendi { grid-column: 2 / -1; display: grid; grid-template-columns: 9rem 9rem minmax(0, 20rem); align-items: start; gap: var(--b-3); padding: var(--b-3); border-radius: var(--yari-1); background: var(--panel2); }
-.tk-tg-kosullar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--b-3) var(--b-5); }
-.tk-tg-kosullar > * { min-inline-size: 0; }
-.tk-tg-tarihler { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr)); align-items: start; gap: var(--b-3); }
-.tk-tg-diger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: var(--b-3); }
-.tk-tg-diger > [data-tam] { grid-column: 1 / -1; }
-@container ozetli-form-ana (max-width: 52rem) { .tk-tg-diger { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* Orta kap (tablet, büyük yazı): satır yine tek sıradır, yalnız düğmenin adı kısalır. */
-@container ozetli-form-ana (max-width: 50rem) {
-  .tk-tg-kosullar { gap: var(--b-3); }
-  .tk-tg-kalemler > li { grid-template-columns: 1.75rem minmax(0, 1fr) 8.75rem 8rem 4.75rem; gap: var(--b-1) var(--b-2); }
-  .tk-tg-kalemler > li[data-uzun] > .tk-tg-tutar > b { font-size: var(--yazi-s); }
-  .tk-tg-uzun { display: none; }
-  .tk-tg-ac > span::first-letter { text-transform: uppercase; }
-  .tk-tg-kendi { grid-template-columns: 7.5rem 7.5rem minmax(0, 1fr); }
-}
-/* Büyük yazılı tablet: tutar koşul düğmesinin altına iner, satır yine fiyat kutusu boyundadır. */
-@container ozetli-form-ana (max-width: 38rem) {
-  .tk-tg-kalemler > li { grid-template-columns: minmax(0, 1fr) 6.25rem 9rem; }
-  .tk-tg-kalemler > li > i { display: none; }
-  .tk-tg-kalemler > li > .tk-tg-ad { grid-area: 1 / 1 / 3; }
-  .tk-tg-kalemler > li > .tk-tg-ac { grid-area: 1 / 2; min-block-size: 0; padding-inline: 0; }
-  .tk-tg-kalemler > li > .tk-tg-tutar { grid-area: 2 / 2; font-size: var(--yazi-s); }
-  .tk-tg-kalemler > li > .tk-tg-fiyat { grid-area: 1 / 3 / 3; }
-  .tk-tg-kalemler > li > .tk-tg-kendi { grid-column: 1 / -1; }
-  .tk-tg-kalemler > li[data-uzun] > .tk-tg-tutar { grid-area: 3 / 1 / 4 / -1; }
-}
-/* Dar kap (telefon): ad üstte tek satır, altında koşul düğmesi, tutar ve fiyat kutusu. */
-@container ozetli-form-ana (max-width: 30rem) {
-  .tk-tg-kosullar { grid-template-columns: minmax(0, 1fr); }
-  .tk-tg-kalemler > li { grid-template-columns: auto minmax(0, 1fr) 9rem; }
-  .tk-tg-kalemler > li > .tk-tg-ad { grid-area: 1 / 1 / 2 / -1; }
-  .tk-tg-kalemler > li > .tk-tg-ac { grid-area: 2 / 1; min-block-size: max(2.25rem, var(--alan-boy)); padding-inline: 0 var(--b-1); }
-  .tk-tg-kalemler > li > .tk-tg-fiyat { grid-area: 2 / 3; }
-  .tk-tg-kendi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tk-tg-kendi > :last-child { grid-column: 1 / -1; }
-}
-/* Telefonda büyük yazı: tutar kutunun yanına sığmaz, yazılınca altında durur. */
-@container ozetli-form-ana (max-width: 19rem) {
-  .tk-tg-kalemler > li > .tk-tg-tutar { grid-area: 3 / 1 / 4 / -1; }
-  .tk-tg-kalemler > li:not([data-dolu]) > .tk-tg-tutar { display: none; }
-  .tk-tg-diger { grid-template-columns: minmax(0, 1fr); }
-}
-@container ozetli-form-ana (max-width: 15rem) { .tk-tg-kendi { grid-template-columns: minmax(0, 1fr); } }
 /* Karar sayfasında satırlar ve karar düğmeleri aynı ekrana sığsın: liste araması ve sekmeleri listededir, dönüş düğmesi oraya götürür. */
 @media (min-width: 768px) {
   .mainwrap:has(.sa-onay-sayfasi > .tk) .topbar, .sa-bolumlu:has(.sa-onay-sayfasi > .tk) > .tc-sekmeler { display: none; }
@@ -353,3 +291,65 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 }
 @media (min-width: 768px) and (max-width: 1023px) { .tk-ozet { grid-template-columns: 1fr 1fr; } .tk-ozet > div:nth-child(3) { border-inline-start: 0; } }
 @media (min-width: 768px) and (pointer: coarse) { .tk-kutu[data-genis] > .tk-sec { inline-size: var(--dokunma); block-size: var(--dokunma); } }
+/* Teklif gir (ortak özetli form): kalem satırı tek sıradır, kendi koşulu altında açılır. Ölçü kabın yazıya göre genişliğinden gelir. */
+.tk-tg-kalemler { display: grid; margin: 0; padding: 0; list-style: none; }
+.tk-tg-kalemler > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) 9.5rem 9.5rem 9rem; align-items: center; gap: var(--b-1) var(--b-3); padding-block: var(--b-1); border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tk-tg-kalemler > li > i { display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--panel2); color: var(--muted); font-size: var(--yazi-s); font-style: normal; font-weight: 700; }
+.tk-tg-kalemler > li[data-dolu] > i { background: var(--run); color: var(--on-sig); }
+.tk-tg-ad { display: grid; min-inline-size: 0; }
+.tk-tg-ad > b { overflow-wrap: anywhere; }
+.tk-tg-ad > small { color: var(--muted); font-size: var(--yazi-s); }
+.tk-tg-ad > small[data-uyari] { color: var(--hold); font-weight: 600; }
+.tk-tg-fiyat .tc-alan-etiket { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tk-tg-fiyat .tc-alan-kutu { min-block-size: max(2.5rem, var(--alan-boy)); font-size: var(--yazi-l); font-weight: 700; }
+.tk-tg-tutar { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; font-variant-numeric: tabular-nums; }
+.tk-tg-tutar b { overflow-wrap: anywhere; text-align: end; }
+.tk-tg-tutar > .tc-ozf-fark { font-size: var(--yazi-s); }
+.tk-tg-ac { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--b-1); min-block-size: max(2.25rem, var(--alan-boy)); padding-inline: var(--b-2); border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); font: inherit; font-size: var(--yazi-s); white-space: nowrap; cursor: pointer; }
+.tk-tg-ac:hover { background: var(--panel2); color: var(--ink); }
+.tk-tg-ac[data-dolu] { color: var(--hazard-ink); font-weight: 600; }
+.tk-tg-ac[aria-expanded="true"] > .tc-simge { transform: rotate(180deg); }
+.tk-tg-kendi { grid-column: 2 / -1; display: grid; grid-template-columns: 9rem 9rem minmax(0, 20rem); align-items: start; gap: var(--b-3); padding: var(--b-3); border-radius: var(--yari-1); background: var(--panel2); }
+.tk-tg-kosullar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--b-3) var(--b-5); }
+.tk-tg-kosullar > * { min-inline-size: 0; }
+.tk-tg-tarihler { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr)); align-items: start; gap: var(--b-3); }
+.tk-tg-diger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: var(--b-3); }
+.tk-tg-diger > [data-tam] { grid-column: 1 / -1; }
+@container ozetli-form-ana (max-width: 52rem) { .tk-tg-diger { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Orta kap (tablet, büyük yazı): satır yine tek sıradır, yalnız düğmenin adı kısalır. */
+@container ozetli-form-ana (max-width: 50rem) {
+  .tk-tg-kosullar { gap: var(--b-3); }
+  .tk-tg-kalemler > li { grid-template-columns: 1.75rem minmax(0, 1fr) 8.75rem 8rem 4.75rem; gap: var(--b-1) var(--b-2); }
+  .tk-tg-kalemler > li[data-uzun] > .tk-tg-tutar > b { font-size: var(--yazi-s); }
+  .tk-tg-uzun { display: none; }
+  .tk-tg-ac > span::first-letter { text-transform: uppercase; }
+  .tk-tg-kendi { grid-template-columns: 7.5rem 7.5rem minmax(0, 1fr); }
+}
+/* Büyük yazılı tablet: tutar koşul düğmesinin altına iner, satır yine fiyat kutusu boyundadır. */
+@container ozetli-form-ana (max-width: 38rem) {
+  .tk-tg-kalemler > li { grid-template-columns: minmax(0, 1fr) 6.25rem 9rem; }
+  .tk-tg-kalemler > li > i { display: none; }
+  .tk-tg-kalemler > li > .tk-tg-ad { grid-area: 1 / 1 / 3; }
+  .tk-tg-kalemler > li > .tk-tg-ac { grid-area: 1 / 2; min-block-size: 0; padding-inline: 0; }
+  .tk-tg-kalemler > li > .tk-tg-tutar { grid-area: 2 / 2; font-size: var(--yazi-s); }
+  .tk-tg-kalemler > li > .tk-tg-fiyat { grid-area: 1 / 3 / 3; }
+  .tk-tg-kalemler > li > .tk-tg-kendi { grid-column: 1 / -1; }
+  .tk-tg-kalemler > li[data-uzun] > .tk-tg-tutar { grid-area: 3 / 1 / 4 / -1; }
+}
+/* Dar kap (telefon): ad üstte tek satır, altında koşul düğmesi, tutar ve fiyat kutusu. */
+@container ozetli-form-ana (max-width: 30rem) {
+  .tk-tg-kosullar { grid-template-columns: minmax(0, 1fr); }
+  .tk-tg-kalemler > li { grid-template-columns: auto minmax(0, 1fr) 9rem; }
+  .tk-tg-kalemler > li > .tk-tg-ad { grid-area: 1 / 1 / 2 / -1; }
+  .tk-tg-kalemler > li > .tk-tg-ac { grid-area: 2 / 1; min-block-size: max(2.25rem, var(--alan-boy)); padding-inline: 0 var(--b-1); }
+  .tk-tg-kalemler > li > .tk-tg-fiyat { grid-area: 2 / 3; }
+  .tk-tg-kendi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tk-tg-kendi > :last-child { grid-column: 1 / -1; }
+}
+/* Telefonda büyük yazı: tutar kutunun yanına sığmaz, yazılınca altında durur. */
+@container ozetli-form-ana (max-width: 19rem) {
+  .tk-tg-kalemler > li > .tk-tg-tutar { grid-area: 3 / 1 / 4 / -1; }
+  .tk-tg-kalemler > li:not([data-dolu]) > .tk-tg-tutar { display: none; }
+  .tk-tg-diger { grid-template-columns: minmax(0, 1fr); }
+}
+@container ozetli-form-ana (max-width: 15rem) { .tk-tg-kendi { grid-template-columns: minmax(0, 1fr); } }
