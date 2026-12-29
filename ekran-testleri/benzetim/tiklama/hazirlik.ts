@@ -150,6 +150,25 @@ export async function parcaKur(k: Kurulum, t: Tesis, { op10Karti = false } = {})
   return { mamulNo: mamul.no, mamulKod: mamul.kod, mamulAd: mamul.ad, hammaddeNo: hammadde.no, hammaddeKod: hammadde.kod, hammaddeAd: hammadde.ad, revizyonId };
 }
 
+// Fason ve istasyonu yazılmamış adımı olan rota (5555): OP 10 torna, OP 20 fason, OP 30 çapak alma, OP 40 son kontrol. Onaysız kalabilir.
+export async function milRotasi({ i, r }: Kurulum, mamulNo: number, hammaddeNo: number, t: Tesis, son: 'onayda' | 'yururlukte' = 'yururlukte'): Promise<void> {
+  const secenek = await i.oku(PLANLAMA, '/rota/secenekler');
+  const adim = (tipKodu: string, kaynak: Kayit | null, ek: Kayit = {}): Kayit => ({
+    opNo: null, operasyonTipiId: sayi(liste(secenek, 'operasyonTipleri').find((x) => alan(x, 'kod') === tipKodu), 'id'), ad: tipKodu, kaynak, ayarSuresiDk: 10, birimSureDk: 2,
+    bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true, adaylar: [], bilesenler: [], yanUrunler: [], ...ek,
+  });
+  const yol = `/rota/revizyonlar/${String(await taslakAc(i, mamulNo))}`;
+  const kayit = await i.yaz(PLANLAMA, `${yol}/kaydet`, {
+    surum: sayi(await i.oku(PLANLAMA, yol), 'revizyon', 'surum'), aciklama: r.kod('rota'),
+    adimlar: [
+      adim('TRN', { tur: 'makine', id: t.torna.makineId }, { bilesenler: [{ malzemeId: hammaddeNo, miktar: PARCA_BASI_KG, fireYuzde: 0 }] }), adim('ISI', { tur: 'fason', id: null }, { ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }),
+      adim('CPK', null), adim('BM', { tur: 'makine', id: t.kontrol.makineId }),
+    ],
+  });
+  const gonder = await i.yaz(PLANLAMA, `${yol}/onaya-gonder`, { surum: sayi(kayit, 'surum') });
+  if (son === 'yururlukte') await i.yaz(MUDUR, `${yol}/onayla`, { surum: sayi(gonder, 'surum'), yururlugeAl: true });
+}
+
 export async function firmaAc({ i, r }: Kurulum, tur: 'musteri' | 'tedarikci' | 'fason'): Promise<{ id: number; ad: string }> {
   const ad = r.kod('firma');
   return { id: sayi(await i.yaz(PLANLAMA, '/musteri-tedarikci/firmalar/ekle', { ad, tur: tur === 'musteri' ? 'musteri' : 'tedarikci', ...(tur === 'fason' ? { fason: true } : {}) }), 'firma', 'id'), ad };

@@ -42,11 +42,11 @@ export function hedefiBul(belge: Document, h: Hedef): HTMLElement[] {
 
 export const hedefAdi = (h: Hedef): string => ('dugme' in h ? h.dugme : 'alan' in h ? h.alan : h.secici);
 
+const beklentiYazida = (yazi: string, b: { metin: string } | { icerir: string }): boolean => ('metin' in b ? yazi === b.metin : yazi.includes(b.icerir));
 export function beklentiTuttuMu(belge: Document, b: Beklenti): boolean {
   if ('pencere' in b) return [...belge.querySelectorAll('[role="dialog"]')].filter(gorunurMu).length === b.pencere;
   if ('alan' in b) return alanlar(belge, b.alan, b.tam).some((e) => ('selectedOptions' in e ? secenek(e.selectedOptions, b.deger) !== undefined : e.value === b.deger));
-  const yazilar = [...belge.querySelectorAll(b.secici)].filter(gorunurMu).map((e) => yaziHali(e.textContent ?? ''));
-  return 'metin' in b ? yazilar.includes(b.metin) : yazilar.some((y) => y.includes(b.icerir));
+  return [...belge.querySelectorAll(b.secici)].filter(gorunurMu).some((e) => beklentiYazida(yaziHali(e.textContent ?? ''), b));
 }
 export const hepsiTuttuMu = (belge: Document, l: readonly Beklenti[]): boolean => l.every((b) => beklentiTuttuMu(belge, b));
 
@@ -86,6 +86,21 @@ function ortenOge(e: HTMLElement): Element | null {
   for (const [x, y] of [[ortaX, k.top + 1], [ortaX, k.bottom - 1], [k.left + 6, ortaY], [k.right - 6, ortaY]] as const) {
     const ust = e.ownerDocument.elementFromPoint(x, y);
     if (ust !== null && !e.contains(ust) && !ust.contains(e)) return ust;
+  }
+  return null;
+}
+
+// Enter'la eklenen kayıt görünsün diye ekran kendisi kayar ve yazılan kutu dar ekranda gözden çıkar.
+export function gozdenCikti(e: HTMLElement): boolean {
+  const k = e.getBoundingClientRect(), boy = e.ownerDocument.defaultView?.innerHeight ?? 0;
+  return !e.isConnected || k.top < 0 || k.bottom > boy || ortenOge(e) !== null;
+}
+// Beklenen sonucun ekrandaki yeri: sözün göründüğü ilk öğe.
+export function sonucYeri(belge: Document, l: readonly Beklenti[]): HTMLElement | null {
+  for (const b of l) {
+    if (!('secici' in b)) continue;
+    const e = [...belge.querySelectorAll<HTMLElement>(b.secici)].find((x) => gorunurMu(x) && beklentiYazida(yaziHali(x.textContent ?? ''), b));
+    if (e !== undefined) return e;
   }
   return null;
 }
@@ -152,6 +167,17 @@ export function yaz(e: YaziAlani, deger: string): void {
   const tur = e.tagName === 'TEXTAREA' ? pencere.HTMLTextAreaElement : pencere.HTMLInputElement;
   Object.getOwnPropertyDescriptor(tur.prototype, 'value')?.set?.call(e, deger);
   e.dispatchEvent(new pencere.Event('input', { bubbles: true }));
+}
+
+// Yazan kişinin imleci kutudadır ve bazı ekranlar buna bakarak yeni satıra kaymaz. Asıl odak verilmez: oynatıcının tuşlarını ve telefonun klavyesini
+// örnek ekrana taşırdı. Kutu, Enter'ın işi bitene kadar odaktaymış gibi görünür.
+const ODAK_MS = 400;
+export function enterBas(e: YaziAlani): void {
+  const belge = e.ownerDocument, pencere = belge.defaultView as (Window & typeof globalThis) | null;
+  if (pencere === null) return;
+  Object.defineProperty(belge, 'activeElement', { configurable: true, value: e });
+  setTimeout(() => { Reflect.deleteProperty(belge, 'activeElement'); }, ODAK_MS);
+  e.dispatchEvent(new pencere.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
 }
 
 export function sec(e: HTMLSelectElement, yazi: string): void {
