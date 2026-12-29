@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import * as gonder from '../motor/atolye/gonder.ts';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
-import { ListeDuzeni, satirBirincilIster } from './ListeDuzeni.tsx';
+import { SiparisOzeti, satirBirincilIster } from './SiparisOzeti.tsx';
 import { eksikNedeni, modelKur } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
@@ -17,10 +17,10 @@ function kur(ek: { w?: Record<string, unknown>; gercek?: Record<string, unknown>
   return { m, p, kartlar: siraKartlari(m) };
 }
 const zaman = (t: number): string => `01.01 ${String(Math.round(t))}`;
-function ciz(x: ReturnType<typeof kur>, acik: string | null, ek: Partial<Parameters<typeof ListeDuzeni>[0]> = {}) {
-  const ac = vi.fn(), planla = vi.fn(), yenidenPlanla = vi.fn();
-  render(<ListeDuzeni m={x.m} p={x.p} kartlar={x.kartlar} acik={acik} ac={ac} zaman={zaman} mesgul={false} planla={planla} yenidenPlanla={yenidenPlanla} hamle={null} surum={4} tahta={<div data-test-tahta="" />} satirBirincil adimSec={vi.fn()} seciliIs={null} {...ek} />);
-  return { ac, planla, yenidenPlanla };
+function ciz(x: ReturnType<typeof kur>, kok: string, ek: Partial<Parameters<typeof SiparisOzeti>[0]> = {}) {
+  const kapat = vi.fn(), planla = vi.fn(), yenidenPlanla = vi.fn();
+  render(<SiparisOzeti m={x.m} p={x.p} kart={x.kartlar.find((k) => k.kok === kok)!} kapat={kapat} zaman={zaman} mesgul={false} planla={planla} yenidenPlanla={yenidenPlanla} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} {...ek} />);
+  return { kapat, planla, yenidenPlanla };
 }
 
 // Yarım planlı emir: ORN-3'ün son adımı planın dışında kalmış.
@@ -33,9 +33,22 @@ function yarimKur(neden: Record<string, unknown>) {
   return { m, p, kartlar: siraKartlari(m), eksik };
 }
 
+describe('özette En öne al (5518)', () => {
+  it('sırada zaten ilkse kapalıdır ve nedenini yazar; değilse basınca bir kez çalışır', () => {
+    const x = kur(), yap = vi.fn();
+    ciz(x, '3', { enOne: { zaten: true, yap } });
+    const d = (): HTMLButtonElement => screen.getByRole('button', { name: 'En öne al' });
+    expect([d().disabled, d().title]).toEqual([true, 'Sırada zaten ilk']);
+    cleanup();
+    ciz(x, '3', { enOne: { zaten: false, yap } });
+    fireEvent.click(d());
+    expect(yap).toHaveBeenCalledTimes(1);
+  });
+});
+
 // 3488 a, c: yerleşmeyen adım elle yerleştirilir ya da bölünür. Önizleme uydurmadır: adım verilen saatte başlar, 5 saat sürer.
 describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
-  function elleKur(ek: Partial<Parameters<typeof ListeDuzeni>[0]> = {}) {
+  function elleKur(ek: Partial<Parameters<typeof SiparisOzeti>[0]> = {}) {
     const x = yarimKur({ kod: 'zaman' });
     const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation((g) => Promise.resolve({
       calismaSurumu: 4, gecerli: true, ileti: null, isler: [{ isId: g.isId, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 5, eskiTezgah: g.tezgah, eskiS: g.baslangic, tur: 'tasinan' as const }],
@@ -138,12 +151,12 @@ describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
 });
 
 describe('yarım planlı emir', () => {
-  it('satır "N / M planda" der; açık satır kaç adımın eksik olduğunu ve nedenini yazar; Planla eksik adımlar için çağrılır', () => {
+  it('başlık "N / M planda" der; özet kaç adımın eksik olduğunu ve nedenini yazar; Planla eksik adımlar için çağrılır', () => {
     const x = yarimKur({ kod: 'aday' });
     const k = x.kartlar.find((y) => y.kok === '3');
     expect(k?.durum).toBe('plansiz');
     const { planla, yenidenPlanla } = ciz(x, '3');
-    expect(document.querySelector('[data-kart="3"]')?.textContent).toContain(`${String(k?.yerlesen)} / ${String(k?.adim)} planda`);
+    expect(document.querySelector('[data-ozet-kart="3"] .tc-pyq-ozet-bas')?.textContent).toContain(`${String(k?.yerlesen)} / ${String(k?.adim)} planda`);
     const durum = document.querySelector('[data-kismi]');
     expect(durum?.querySelector('b')?.textContent).toBe(`1 adımın planda yeri yok; ${String(k?.yerlesen)} adım planda.`);
     expect(screen.queryByText('Planda yeri yok.')).toBeNull();
@@ -175,40 +188,34 @@ describe('yarım planlı emir', () => {
   });
 });
 
-describe('Kokpit liste düzeni (3414 b)', () => {
-  it('her sipariş tek satırdır: durumu ve tek düğmesi; düğme satırı açar, açık satırda Kapat yazar', () => {
+describe('Kokpit sipariş özeti (5518)', () => {
+  it('başlıkta numara, durum, ürün, termin ve bitiş yazar; kapatma düğmesi seçimi bırakır', () => {
     const x = kur();
-    const { ac } = ciz(x, null);
-    const satirlar = [...document.querySelectorAll<HTMLElement>('.tc-pyq-ld-satir')];
-    expect(satirlar.map((s) => s.dataset.kart).sort()).toEqual(['2', '3']);
-    const gec = satirlar.find((s) => s.dataset.kart === '2') as HTMLElement;
-    expect(gec.textContent).toContain('ORN-2');
-    expect(gec.textContent).toMatch(/ geç/);
-    fireEvent.click(within(gec).getByRole('button', { name: 'Düzelt' }));
-    expect(ac).toHaveBeenCalledWith('2');
-    expect(document.querySelector('.tc-pyq-ld-ayrinti')).toBeNull();
+    const { kapat } = ciz(x, '2');
+    const ozet = screen.getByRole('complementary', { name: 'ORN-2 özeti' });
+    const bas = ozet.querySelector('.tc-pyq-ozet-bas') as HTMLElement;
+    expect(bas.querySelector('b')?.textContent).toBe('ORN-2');
+    expect(bas.textContent).toMatch(/ geç/);
+    expect([...ozet.querySelectorAll('.tc-pyq-ozet-bilgi dt')].map((d) => d.textContent)).toEqual(['Ürün', 'Termin', 'Bitiş']);
+    expect([...ozet.querySelectorAll('.tc-pyq-ozet-bilgi dd')].every((d) => d.textContent !== '')).toBe(true);
+    fireEvent.click(within(ozet).getByRole('button', { name: 'Özeti kapat' }));
+    expect(kapat).toHaveBeenCalledTimes(1);
   });
 
-  it('açık satır sonucu ve nedenini, adımları ve tahtayı gösterir; Planla yeniden dizmeyi çağırır', () => {
+  it('sonucu, nedenini ve adımları gösterir; Planla yeniden dizmeyi çağırır', () => {
     const x = kur();
-    const { ac, yenidenPlanla } = ciz(x, '2');
+    const { yenidenPlanla } = ciz(x, '2');
     const durum = screen.getByRole('status');
     expect(durum.querySelector('b')?.textContent).not.toBe('');
     expect(durum.textContent).toContain('Neden:');
     const adimlar = within(screen.getByRole('list', { name: 'Adımlar' })).getAllByRole('listitem');
     expect(adimlar.length).toBe(x.m.emirler.find((e) => e.id === '2')?.adimlar.length);
-    expect(document.querySelector('[data-test-tahta]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Planla' }));
     expect(yenidenPlanla).toHaveBeenCalledWith(x.kartlar.find((k) => k.kok === '2'));
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
-    expect(ac).toHaveBeenCalledWith(null);
   });
 
-  it('sayfada tek birincil düğme (2155-9 a): satır düğmeleri ikincildir; açık satırın düğmesi yalnız sayfa izin verince birincildir', () => {
+  it('sayfada tek birincil düğme (2155-9 a): özetin düğmesi yalnız sayfa izin verince birincildir', () => {
     const x = kur();
-    ciz(x, null);
-    expect(document.querySelectorAll('.tc-dugme-birincil').length).toBe(0);
-    cleanup();
     ciz(x, '2', { hamle: vi.fn() });
     expect([...document.querySelectorAll('.tc-dugme-birincil')].map((b) => b.textContent)).toEqual(['Seçenekleri göster']);
     cleanup();
@@ -233,7 +240,7 @@ describe('Kokpit liste düzeni (3414 b)', () => {
     expect(screen.queryByRole('button', { name: 'Planla' })).toBeNull();
   });
 
-  it('yazamayan kişide satır açılır, plan değiştiren düğme çıkmaz', () => {
+  it('yazamayan kişide özet açılır, plan değiştiren düğme çıkmaz', () => {
     ciz(kur(), '2', { planla: null, yenidenPlanla: null });
     expect(screen.queryByRole('button', { name: 'Planla' })).toBeNull();
     expect(screen.getByRole('list', { name: 'Adımlar' })).toBeTruthy();
@@ -321,11 +328,6 @@ describe('Kokpit liste düzeni (3414 b)', () => {
     expect(document.querySelector(`[data-adim-sorun="${y.eksik}"]`)).toBeNull();
     expect(document.querySelectorAll('[data-adim-sorun]').length).toBeGreaterThan(0);
   });
-
-  it('süzgeçle eşleşen sipariş yoksa bunu söyler', () => {
-    ciz({ ...kur(), kartlar: [] }, null);
-    expect(screen.getByText('Bu süzgeçle eşleşen sipariş ya da emir yok.')).toBeTruthy();
-  });
 });
 
 // 3483: partinin plandaki kimliği kendi emir kimliğidir; kökünü numarası söyler ("<kök no>/<n>"). Burada 3, 2'nin 1. partisidir.
@@ -338,7 +340,7 @@ describe('partiye bölünen emir (3483)', () => {
     expect(kartlar.map((k) => k.kok)).toEqual(['2']);
     expect(kartlar[0]?.emirler.map((e) => e.no)).toEqual(['ORN-2', 'ORN-2/1']);
     ciz({ m, p, kartlar }, '2');
-    expect(document.querySelector('[data-kart="2"]')?.textContent).toContain('1 emir, 1 parti');
+    expect(document.querySelector('[data-ozet-kart="2"] .tc-pyq-ozet-bilgi')?.textContent).toContain('1 emir, 1 parti');
     const obekler = [...document.querySelectorAll<HTMLElement>('.tc-pyq-ld-emir')];
     expect(obekler.map((o) => o.querySelector('.tc-pyq-ld-emir-bas b')?.textContent)).toEqual(['ORN-2', 'ORN-2/1']);
     // Adım satırı emir no taşımaz; emir başlıktadır.
@@ -349,7 +351,7 @@ describe('partiye bölünen emir (3483)', () => {
   // 3523: adım ortasından bölünen partinin bağı partinin öbeğinde, bekleme üst emrin katılma adımında yazar.
   it('adım ortasından bölünen partinin notu öbeğinde, üst emrin katılma adımında bekleme yazar; not verilmezse ve başlamış adımda yoktur', () => {
     const c = ornekCalisma(), p = planOku(c), m = partili(c, p), kartlar = siraKartlari(m);
-    const { unmount } = render(<ListeDuzeni m={m} p={p} kartlar={kartlar} acik="2" ac={vi.fn()} zaman={zaman} mesgul={false} planla={null} yenidenPlanla={null} hamle={null} surum={4} tahta={null} satirBirincil adimSec={vi.fn()} seciliIs={null} />);
+    const { unmount } = render(<SiparisOzeti m={m} p={p} kart={kartlar.find((k) => k.kok === '2')!} kapat={vi.fn()} zaman={zaman} mesgul={false} planla={null} yenidenPlanla={null} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} />);
     expect(document.querySelector('[data-emir-kol], [data-adim-parti]')).toBeNull();
     unmount();
     // 2.20 süren iştir; 2.40 başlamamıştır.
@@ -399,18 +401,18 @@ describe('partiye bölünen emir (3483)', () => {
     const x = kur(), sinir = 9000;
     const m = { ...x.m, durusSonu: sinir, emirler: x.m.emirler.map((e) => (e.id === '2' ? { ...e, bitis: sinir + 100 } : e)) };
     ciz({ m, p: x.p, kartlar: siraKartlari(m) }, '2');
-    expect(document.querySelector('.tc-pyq-ld-kart[data-acik] [data-durus-okunmadi] + .tc-pyq-ld-adimlar')).not.toBeNull();
+    expect(document.querySelector('.tc-pyq-ozet-pano [data-durus-okunmadi] + .tc-pyq-ld-adimlar')).not.toBeNull();
     expect(document.querySelectorAll('[data-durus-okunmadi]')).toHaveLength(1);
     cleanup();
     // Partinin notu da varsa sıra aynıdır: önce emrin notu, sonra partinin notu, sonra adımlar.
     ciz({ m, p: x.p, kartlar: siraKartlari(m) }, '2', { kol: { emir: { 2: 'Parti notu.' }, adim: {} } });
-    expect(document.querySelector('.tc-pyq-ld-kart[data-acik] [data-durus-okunmadi] + [data-emir-kol] + .tc-pyq-ld-adimlar')).not.toBeNull();
+    expect(document.querySelector('.tc-pyq-ozet-pano [data-durus-okunmadi] + [data-emir-kol] + .tc-pyq-ld-adimlar')).not.toBeNull();
   });
 
   it('tek emirli satırda da partinin notu adımların üstünde durur', () => {
     const x = kur();
     ciz(x, '2', { kol: { emir: { 2: 'Not.' }, adim: {} } });
-    expect(document.querySelector('.tc-pyq-ld-kart[data-acik] [data-emir-kol] + .tc-pyq-ld-adimlar')).not.toBeNull();
+    expect(document.querySelector('.tc-pyq-ozet-pano [data-emir-kol] + .tc-pyq-ld-adimlar')).not.toBeNull();
     expect(document.querySelector('[data-emir-kol]')?.textContent).toBe('Not.');
   });
 
@@ -444,9 +446,9 @@ describe('Planla düğmesinin geri bildirimi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Planla' }));
     expect(planla).toHaveBeenCalled();
     cleanup();
-    const ac = vi.fn();
-    const { rerender } = render(<ListeDuzeni m={x.m} p={x.p} kartlar={x.kartlar} acik="3" ac={ac} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={null} hamle={null} surum={4} tahta={null} satirBirincil adimSec={vi.fn()} seciliIs={null} />);
-    const o = (mesgul: boolean) => <ListeDuzeni m={x.m} p={x.p} kartlar={x.kartlar} acik="3" ac={ac} zaman={zaman} mesgul={mesgul} planla={vi.fn()} yenidenPlanla={null} hamle={null} surum={4} tahta={null} satirBirincil adimSec={vi.fn()} seciliIs={null} />;
+    const kapat = vi.fn(), kart = x.kartlar.find((k) => k.kok === '3')!;
+    const { rerender } = render(<SiparisOzeti m={x.m} p={x.p} kart={kart} kapat={kapat} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={null} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} />);
+    const o = (mesgul: boolean) => <SiparisOzeti m={x.m} p={x.p} kart={kart} kapat={kapat} zaman={zaman} mesgul={mesgul} planla={vi.fn()} yenidenPlanla={null} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} />;
     fireEvent.click(screen.getByRole('button', { name: 'Planla' }));
     rerender(o(true));
     const d = screen.getByRole('button', { name: 'Planlanıyor' });

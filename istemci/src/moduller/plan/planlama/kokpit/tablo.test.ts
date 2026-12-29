@@ -182,6 +182,16 @@ describe('ölçülecek satırların seçimi (3570)', () => {
     const l = [satir({ emir: 'ORN-1' }), satir({ emir: 'ORN-22' })];
     expect(olcuAdaylari(l, 3)).toEqual(l);
   });
+  it('5518: künyenin iki satırı ayrı sayılır, gizli etiket sayılmaz; uzun vardiya yazısı kodu geniş makineyi elemez', () => {
+    const kunye = (kod: string, durum: string, yuk: string): HTMLElement => {
+      const s = satir({ tezgah: '', yuk: '' }), [k, y] = [...s.querySelectorAll('.tc-pyq-h')];
+      k!.innerHTML = `<span class="tc-pyq-tezgah-kunye"><b>${kod}</b><span>${durum}</span></span>`; y!.innerHTML = yuk;
+      return s;
+    };
+    const bos = '<span class="tc-pyq-bos"><span>—</span><span class="tc-gizli-etiket">Yük hesaplanamıyor</span></span>';
+    const kisi = Array.from({ length: 4 }, () => kunye('ORN Bir', '08:00–16:00', bos)), makine = kunye('ORN-CNC-T1234', 'Boşta', '<span>%38</span>');
+    expect(olcuAdaylari([...kisi, makine], 1)).toEqual([makine]);
+  });
   it('3660: adım satırlarında yalnız verilen sütunlar sayılır; uzun adım adı satırı seçtirmez', () => {
     const l = Array.from({ length: 6 }, (_, i) => satir({ emir: i === 0 ? '9. Çok uzun bir adım adı burada' : '1. Adım', ilerleme: i === 4 ? 'Bekliyor' : 'Bitti' }));
     expect(olcuAdaylari(l, 1, new Set(['ilerleme']))).toEqual([l[4]]);

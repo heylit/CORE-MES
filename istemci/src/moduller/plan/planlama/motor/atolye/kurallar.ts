@@ -633,14 +633,12 @@ export function yerlesmeyenAyrintisi(
 }
 
 export const PLAN_GUNCEL = 'Plan güncel veriyle kuruldu';
-// Kişi tezgâhına yerleşen iş motorda yerleşmiştir ama canlı planın makine kuyruğuna yazılmaz (B-2500-2); "Bütün işler yerleşti" denmez.
-export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', kisiTezgah = 0, cikarilan = 0): KontrolMaddesi[] {
+export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', cikarilan = 0): KontrolMaddesi[] {
   const eksik = [...(yerlesmeyen ? [`${yerlesmeyen} iş`] : []), ...(planDisi ? [`${planDisi} sipariş`] : [])];
   const L: (KontrolMaddesi | null)[] = [
     guncel ? ['ok', PLAN_GUNCEL]
       : ['red', bekleyen > 0 ? `${String(bekleyen)} bekleyen değişiklik var; aşağıda uygulayın ya da reddedin` : 'Veri plandan sonra değişti; önce planı yeniden çözün'],
-    eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : kisiTezgah ? null : ['ok', cikarilan > 0 ? 'Öteki bütün işler yerleşti' : 'Bütün işler yerleşti'],
-    kisiTezgah ? ['uyari', `${String(kisiTezgah)} iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz`] : null,
+    eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : ['ok', cikarilan > 0 ? 'Öteki bütün işler yerleşti' : 'Bütün işler yerleşti'],
   ];
   const K = L.filter((k): k is KontrolMaddesi => k !== null);
   if (!farkli) K.push(['uyari', 'Canlı plandan farkı yok']);

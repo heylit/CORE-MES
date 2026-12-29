@@ -222,6 +222,26 @@
   .tc-spk .tc-kt-satir > .tc-kt-hucre:not(:has(.tc-alan)) { min-height: var(--dokunma-yogun); }
   .tc-spk .tc-kt-satir > .tc-kt-no { min-height: var(--dokunma-yogun); }
 }
+/* Açıklamalı kalem (sipariş, teklif) bu enlerde tek satıra sığmaz: kutular üst üste biner. Kod, ad ve açıklama üst satırda, kalanı altta;
+   başlık her kutunun üstünde yazar. Üst sınır, bütün sütunların tabanlarının toplamıdır. */
+@container tc-kt (min-width: 720px) and (max-width: 959px) {
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) { flex-wrap: wrap; gap: var(--b-1) var(--b-2); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']).tc-kt-baslik { display: none; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama'])::after { content: ''; order: 2; flex: 0 0 100%; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > [data-sutun] { order: 3; flex: 1 1 0; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > [data-sutun='tutar'] { flex: 0 0 calc(var(--b-6) * 3.25); min-width: max-content; display: grid; justify-items: end; align-content: start; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) :is(.tc-sp-kalem-tutar, .tc-spf-tutar) { line-height: var(--dokunma-yogun); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > .tc-kt-hucre[data-baslik]::before {
+    content: attr(data-baslik); display: block; margin-bottom: var(--b-1);
+    font-size: var(--yazi-xs); font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > :is([data-sutun='kod'], .tc-kt-genis, [data-sutun='aciklama']) { order: 0; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > :is(.tc-kt-no, .tc-kt-eylem) { margin-block-start: calc(var(--yazi-xs) * 1.5 + var(--b-1)); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > .tc-kt-eylem { order: 1; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > :is(.tc-kt-genis, [data-sutun='aciklama']) { flex: 2 1 0; }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > [data-sutun='termin'] { flex: 0 0 calc(var(--b-6) * 3.75); }
+  .tc-spk .tc-kt-satir:has(> [data-sutun='aciklama']) > [data-sutun='miktar'] { flex: 1.5 1 0; margin-inline-start: calc(var(--b-5) + var(--b-2)); }
+}
 /* Dar kapta kalem kartı kısa kalır: sıra, kod ve düğmeler ilk satırda; orta genişlikte kalan alanlar dörtlü dizilir. */
 @container tc-kt (max-width: 719px) {
   .tc-spk .tc-kt-satir > .tc-kt-sag { text-align: start; }

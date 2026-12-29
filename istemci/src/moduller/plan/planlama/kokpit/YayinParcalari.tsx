@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KapaliSaatIsi } from '#paylasilan/sozlesme/plan.ts';
 import type { TaslakCatismasi } from '#paylasilan/sozlesme/planlama.ts';
-import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunSaat } from '../motor/atolye/canli-onizleme.ts';
 import { baskasiVarMi, degisenOzeti, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
 
@@ -9,28 +9,60 @@ export const NOT_EN_COK = 500;
 const ILK_SATIR = 8;
 export const yerYazisi = (y: YayinYeri): string => (y.ad === null ? gunSaat(y.baslangic) : `${y.ad} ${gunSaat(y.baslangic)}`);
 
-// Değişen işler: eski yer ve yeni yer. Satıra basınca Kokpit o işi gösterir.
-export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSatiri[]; gosterilen: string | null; goster: (x: YayinSatiri) => void; bos: string }) {
+// Bir işin eski ve yeni yeri. Satıra basınca Kokpit o işi gösterir. ilk: canlı plan yok, eski yer hiç olmadı. rozet yalnız geciken işte yazar.
+export function IsSatirlari({ l, gosterilen, goster, en, ilk = false, gec }: {
+  l: readonly YayinSatiri[]; gosterilen: string | null; goster: (x: YayinSatiri) => void; en: number; ilk?: boolean; gec?: (x: YayinSatiri) => string | null;
+}) {
   const [tumu, setTumu] = useState(false);
+  return (
+    <>
+      <ul className="ypn-liste">
+        {(tumu ? l : l.slice(0, en)).map((x) => {
+          const rozet = gec?.(x) ?? null;
+          return (
+            <li key={x.anahtar} data-tur={x.tur}>
+              <button type="button" title="Planda göster" aria-current={gosterilen === x.anahtar || undefined} onClick={() => { goster(x); }}>
+                <b className="mono">{x.emirNo}</b> <span>{`OP ${String(x.opNo)}`}</span>
+                <small>
+                  {x.tur === 'yeni' ? <>{ilk ? 'İlk kez: ' : 'Yeni yerleşti: '}<b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></>
+                    : x.tur === 'cikti' ? <>{'Plandan çıktı: '}{x.eski === null ? '—' : yerYazisi(x.eski)}</>
+                      : <><s>{x.eski === null ? '—' : yerYazisi(x.eski)}</s><span className="ypn-yeni-yer"><Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">yeni yeri</span><b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></span></>}
+                </small>
+                {rozet !== null && <Rozet ton="hata" gorunum="cizgi">{rozet}</Rozet>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!tumu && l.length > en && <button type="button" className="ypn-bag" onClick={() => { setTumu(true); }}>{`${String(l.length - en)} tane daha`}</button>}
+    </>
+  );
+}
+export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSatiri[]; gosterilen: string | null; goster: (x: YayinSatiri) => void; bos: string }) {
   if (l.length === 0) return <p className="ypn-sessiz">{bos}</p>;
   return (
     <>
       <p className="ypn-sessiz">{degisenOzeti(l)}</p>
-      <ul className="ypn-liste">
-        {(tumu ? l : l.slice(0, ILK_SATIR)).map((x) => (
-          <li key={x.anahtar} data-tur={x.tur}>
-            <button type="button" title="Planda göster" aria-current={gosterilen === x.anahtar || undefined} onClick={() => { goster(x); }}>
-              <b className="mono">{x.emirNo}</b> <span>{`OP ${String(x.opNo)}`}</span>
-              <small>
-                {x.tur === 'yeni' ? <>{'Yeni yerleşti: '}<b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></>
-                  : x.tur === 'cikti' ? <>{'Plandan çıktı: '}{x.eski === null ? '—' : yerYazisi(x.eski)}</>
-                    : <><s>{x.eski === null ? '—' : yerYazisi(x.eski)}</s><Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">yeni yeri</span><b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></>}
-              </small>
-            </button>
+      <IsSatirlari l={l} gosterilen={gosterilen} goster={goster} en={ILK_SATIR} />
+    </>
+  );
+}
+
+// Bakılacak ya da çözülecek tek iş: ne oldu, neden, yapılacak iş.
+export interface BakilacakIs { anahtar: string; ne: string; neden?: string; engel?: true; dugme?: ReactNode }
+const ILK_BAKILACAK = 5;
+export function BakilacakIsler({ l, en = ILK_BAKILACAK }: { l: readonly BakilacakIs[]; en?: number }) {
+  const [tumu, setTumu] = useState(false);
+  return (
+    <>
+      <ul className="ypn-bakilacak">
+        {(tumu ? l : l.slice(0, en)).map((x) => (
+          <li key={x.anahtar} data-engel={x.engel}>
+            <div {...(x.engel ? { role: 'alert' } : {})}><Simge ad="alert" boyut="k" /><span><b>{x.ne}</b>{x.neden !== undefined && <small>{x.neden}</small>}</span>{x.dugme}</div>
           </li>
         ))}
       </ul>
-      {!tumu && l.length > ILK_SATIR && <button type="button" className="ypn-bag" onClick={() => { setTumu(true); }}>{`${String(l.length - ILK_SATIR)} tane daha`}</button>}
+      {!tumu && l.length > en && <button type="button" className="ypn-bag" onClick={() => { setTumu(true); }}>{`${String(l.length - en)} tane daha`}</button>}
     </>
   );
 }
@@ -62,7 +94,7 @@ export function KapaliSaatUyarisi({ isler, odakla = false, children }: { isler: 
   );
 }
 // Karar düğmesinin üstünde: telefonda liste ekranın dışında kalır.
-export const KapaliSaatSayisi = ({ adet }: { adet: number }) => <p className="ypn-kapali-sayi"><Simge ad="clock" boyut="k" />{`${String(adet)} iş kapalı saate düşüyor; liste yukarıda.`}</p>;
+export const KapaliSaatSayisi = ({ adet, yer = 'yukarıda' }: { adet: number; yer?: 'yukarıda' | 'aşağıda' }) => <p className="ypn-kapali-sayi"><Simge ad="clock" boyut="k" />{`${String(adet)} iş kapalı saate düşüyor; liste ${yer}.`}</p>;
 export const KAPALI_SAAT_SONUCU = 'Yine de canlıya alırsanız saatler aynen yayınlanır ve işler onay kaydına yazılır.';
 
 export function MetinAlani({ etiket, deger, yaz, zorunlu, odakla = false }: { etiket: string; deger: string; yaz: (v: string) => void; zorunlu: boolean; odakla?: boolean }) {

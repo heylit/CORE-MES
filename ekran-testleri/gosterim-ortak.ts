@@ -55,6 +55,7 @@ export async function adimiYap(k: Kok, a: Adim): Promise<void> {
     await e.click({ timeout: BASMA_SINIRI_MS });
     await e.fill('');
     await e.pressSequentially(a.deger);
+    if (a.enter === true) await e.press('Enter');
     await beklentiler(k, a.sonuc, `"${a.metin}" adımının sonucu`);
     return;
   }

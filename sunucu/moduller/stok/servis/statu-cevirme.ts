@@ -2,7 +2,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { girisinEki, halUzakligi } from '../gecen-karar-kurallar.ts';
+import { girisinEki, girisUzakligi, ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../gecen-karar-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -31,15 +31,23 @@ export async function statuCevir(db: Db, kisiId: number, d: {
 // Sayım azalışı üretim girişinden düşülür: en son girişler bütün olarak geri alınır, fazlası yeniden girilir. Böylece emrin girilen
 // üretimi (tamamlamadaki "girilen") ve hareket defteri tutarlı kalır; çıkış nedeni uydurulmaz.
 // Giriş hareketi parti ve statüyle seçilir; düşüş bakiyenin bugünkü kalite durumundan yazılır (kalite kararı girişten sonra değişmiş olabilir).
-export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; uretimEmriId: number; partiId: number; statuId: number | null; kaliteDurumu?: KaliteDurumu; miktar: bigint; aciklama: string }): Promise<void> {
+export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; uretimEmriId: number; partiId: number; statuId: number | null; kaliteDurumu?: KaliteDurumu; miktar: bigint; aciklama: string; sartliGelen?: 'önce' | 'sonda' }): Promise<void> {
   const q = d.kaliteDurumu ?? 'serbest';
   const secilen: sorgular.UretimGirisi[] = [];
   let toplam = 0n;
   // 5401: giriş hâllere bölünmüş olabilir. Aynı lotun sayım girişlerinde önce düşen parçanın hâlinde yazılmış olan geri alınır; kararını almış parça
   // bekler girişlerin ilkindedir, sonrakiler hâlâ bekliyor olabilir.
   const kararli = (x: sorgular.UretimGirisi): boolean => q !== 'karar_bekliyor' && x.kaliteDurumu === 'karar_bekliyor';
+  const sartliGeldi = (x: sorgular.UretimGirisi): boolean => x.aciklama?.includes(SARTLI_GELDI) === true;
+  // Karar bekleyende şartlı gelenin yeri. 'önce' düşecek olan, önceki adımın kararını beklemeyendir.
+  const sirasi = (x: sorgular.UretimGirisi): number => {
+    if (q !== 'karar_bekliyor' || d.sartliGelen === undefined) return 0;
+    if (d.sartliGelen === 'sonda') return sartliGeldi(x) ? 0.5 : 0;
+    return !sartliGeldi(x) ? 0.5 : x.aciklama?.includes(ONCEKI_KARARI_BEKLER) === true ? 0.25 : 0;
+  };
+  const uzaklik = (x: sorgular.UretimGirisi): number => girisUzakligi(q, x.kaliteDurumu, sartliGeldi(x)) + sirasi(x);
   const girisler = (await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId))
-    .sort((a, b) => Number(a.ust) - Number(b.ust) || Number(b.sayim) - Number(a.sayim) || halUzakligi(q, a.kaliteDurumu) - halUzakligi(q, b.kaliteDurumu) || (kararli(a) ? a.id - b.id : 0));
+    .sort((a, b) => Number(a.ust) - Number(b.ust) || Number(b.sayim) - Number(a.sayim) || uzaklik(a) - uzaklik(b) || (kararli(a) ? a.id - b.id : 0));
   for (const h of girisler) {
     if (toplam >= d.miktar) break;
     secilen.push(h);

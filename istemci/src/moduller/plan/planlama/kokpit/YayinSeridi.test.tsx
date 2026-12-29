@@ -115,27 +115,56 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     expect(post.mock.calls.every((x) => x[0] === ONIZLEME)).toBe(true);
     const d = await acikDugme();
     fireEvent.click(d); fireEvent.click(d);
-    expect(await within(serit()).findByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeTruthy();
+    expect(await within(serit()).findByText('Plan canlıda')).toBeTruthy();
     expect(govdeler(post)).toHaveLength(1);
     expect(govdeler(post)[0]).toMatchObject({ calismaSurumu: 4, planSurumu: 3, dortSaatGerekcesi: null, not: null });
     expect(within(serit()).queryByRole('button', { name: 'Canlıya al' })).toBeNull();
     expect(within(serit()).queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
-    expect(within(serit()).getByText(/^Plan canlıda: 5 iş/)).toBeTruthy();
-    expect(kapi().textContent).toBe('Canlı · sürüm 4');
+    expect(within(serit()).getByText(/^(\d+ iş değişti · )?atölyede toplam 5 iş · Sürüm 4 · \d\d:\d\d$/)).toBeTruthy();
+    // Sonuç yalnız pencerede yazar; bildirim çıkmaz.
+    expect(screen.getAllByText(/Plan canlıda/)).toHaveLength(1);
+    await waitFor(() => { expect(kapi().textContent).toBe('Canlı · sürüm 4'); });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('4837: canlıya alınınca liste yenilenene kadar düğme kapalıdır', async () => {
+  it('5518: pencereyi ve sonucu açan çift tıklamanın ikinci basışı sayılmaz: iki düğme de ilk yarım saniyede kapalıdır', async () => {
+    const { post } = sunucu();
+    ac(); await waitFor(() => { expect(kapi().textContent).toBe('Canlıya al · 1'); });
+    // Yarım saniyelik bekletme elde tutulur: denetim bittiği hâlde düğmenin kapalı kaldığı ancak böyle görünür.
+    const asil = window.setTimeout.bind(window), tutulan: (() => void)[] = [];
+    const saat = vi.spyOn(window, 'setTimeout').mockImplementation(((f: () => void, ms?: number) => (ms === 500 ? tutulan.push(f) : asil(f, ms))) as never);
+    seritAc();
+    await waitFor(() => { expect(post.mock.calls.some((x) => x[0] === ONIZLEME)).toBe(true); });
+    await act(async () => { await new Promise((r) => { asil(r, 300); }); });
+    expect((await kararDugmesi()).disabled).toBe(true);
+    expect(tutulan.length).toBeGreaterThan(0);
+    saat.mockRestore();
+    act(() => { for (const f of tutulan) f(); });
+    const d = await kararDugmesi();
+    expect(d.disabled).toBe(false);
+    fireEvent.click(d);
+    await within(serit()).findByText('Plan canlıda');
+    expect(within(serit()).getByRole<HTMLButtonElement>('button', { name: 'Tamam' }).disabled).toBe(true);
+    await acikDugme('Tamam');
+    expect(govdeler(post)).toHaveLength(1);
+  });
+
+  it('4837, 5518: canlıya alınınca liste yenilenirken alma öncesi liste ve düğme çizilmez; sonuç durur', async () => {
     let coz: (v: unknown) => void = () => undefined;
     let alindi = false;
     const { post } = sunucu({ fark: () => (alindi ? new Promise((r) => { coz = r; }) : farkKur()), ek: { [CANLI]: () => { alindi = true; return TAMAM; } } });
     ac(); seritAc();
     fireEvent.click(await acikDugme());
-    await within(serit()).findByText(/^Plan canlıda: 5 iş/);
-    expect((await kararDugmesi()).disabled).toBe(true);
-    expect(within(serit()).getByText('Liste yenilenince açılır.')).toBeTruthy();
-    coz(YAYINDA);
-    expect(await within(serit()).findByText(/^Bu plan canlıda/)).toBeTruthy();
+    await within(serit()).findByText('Plan canlıda');
+    const yalnizSonuc = (): void => {
+      expect(within(serit()).queryByRole('button', { name: 'Canlıya al' })).toBeNull();
+      expect(within(serit()).queryAllByText(/Kontrol ediliyor|yenileniyor|eski olabilir|iş değişiyor/).filter((x) => x.closest('[hidden]') === null)).toEqual([]);
+      expect(within(serit()).getByText('Plan canlıda')).toBeTruthy();
+    };
+    yalnizSonuc();
+    act(() => { coz(YAYINDA); });
+    await waitFor(() => { expect(kapi().textContent).toBe('Canlı · sürüm 4'); });
+    yalnizSonuc();
     expect(govdeler(post)).toHaveLength(1);
   });
 
@@ -148,7 +177,6 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     fireEvent.click(kapi());
     okuma = 'bekle';
     seritAc();
-    expect(within(serit()).getByRole('region', { name: 'Canlıya göre değişenler' }).getAttribute('aria-busy')).toBe('true');
     expect(within(serit()).getByText(/^Bu plan canlıda/)).toBeTruthy();
     expect(within(serit()).queryByRole('button', { name: 'Canlıya al' })).toBeNull();
     await waitFor(() => { expect(coz).not.toBeNull(); });
@@ -171,7 +199,7 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     sunucu({ fark: () => ({ ...YAYINDA, planSurumu: 3, yayinda: false }) });
     ac();
     const s = seritAc();
-    expect(await s.findByText(/Yeri değişen iş yok; yalnız kilit, ek mesai ya da plan ayarı farklı\./)).toBeTruthy();
+    expect(await s.findByText('İşlerin yeri değişmiyor; kilit, ek mesai ya da plan ayarı farklı.')).toBeTruthy();
     expect((await acikDugme()).disabled).toBe(false);
   });
 
@@ -193,13 +221,17 @@ describe('canlıya alma şeridi: kişinin planı', () => {
   });
 
   it('canlıya alınınca 4 saat gerekçesi kapanır; sonraki gönderime taşınmaz', async () => {
-    const { post } = sunucu({ ret: [DORT_SAAT] });
+    let surum = 3;
+    const ret = [DORT_SAAT];
+    const { post } = sunucu({ fark: () => farkKur({ planSurumu: surum }), ek: { [CANLI]: () => { const r = ret.shift(); if (r) throw r; surum = 4; return TAMAM; } } });
     ac(); const s = seritAc();
     fireEvent.click(await acikDugme());
     fireEvent.change(await s.findByRole('textbox', { name: /^Gerekçe/ }), { target: { value: 'Acil sevkiyat' } });
     fireEvent.click(await acikDugme());
-    await s.findByText(/^Plan canlıda: 5 iş/);
-    expect(s.queryByRole('textbox')).toBeNull();
+    await s.findByText('Plan canlıda');
+    fireEvent.click(await acikDugme('Tamam'));
+    seritAc();
+    expect(within(serit()).queryByRole('textbox')).toBeNull();
     fireEvent.click(await acikDugme());
     await waitFor(() => { expect(govdeler(post)).toHaveLength(3); });
     expect(govdeler(post)[2]).toMatchObject({ dortSaatGerekcesi: null, not: null });
@@ -220,7 +252,7 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     expect(u.getAllByRole('listitem')[0]!.textContent).toBe('ORN-E-1OP 10ORN-T126.10 Pzt 17:00 → 18:30');
     // Önerilen yol ana düğmedir; karar düğmesinin üstünde sayı yazar.
     expect((await acikDugme('Yine de canlıya al')).className).not.toContain('tc-dugme-birincil');
-    expect(within(serit()).getByText('10 iş kapalı saate düşüyor; liste yukarıda.')).toBeTruthy();
+    expect(within(serit()).getByText('10 iş kapalı saate düşüyor; liste aşağıda.')).toBeTruthy();
     fireEvent.click(u.getByRole('button', { name: '6 tane daha' }));
     expect(u.getAllByRole('listitem')).toHaveLength(10);
     fireEvent.click(await acikDugme('Yine de canlıya al'));
@@ -271,20 +303,24 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     sunucu({ ret: [new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Kendi gönderdiğiniz planı canlıya alamazsınız.' })] });
     ac(); const s = seritAc();
     fireEvent.click(await acikDugme());
-    expect((await s.findByText(/Kendi gönderdiğiniz planı canlıya alamazsınız/)).getAttribute('role')).toBe('alert');
+    expect((await s.findByText(/Kendi gönderdiğiniz planı canlıya alamazsınız/)).closest('[role="alert"]')).not.toBeNull();
   });
 
-  it('9 değişiklikte ilk 8 satır ve "1 tane daha"; türler ayrı yazılır; satıra basınca iş Kokpit\'te seçilir, şerit açık kalır', async () => {
+  it('değişenler gruplarına ayrılır, başlık toplamdır; grupta ilk 8 satır ve "1 tane daha"; satıra basınca iş Kokpit\'te seçilir, şerit açık kalır', async () => {
     const c = guncelCalisma();
     const no = c.D.siparisler.find((x) => x.id === '3')!['no'] as string | undefined ?? '3';
     const l = [{ ...IS, anahtar: `${no}|10`, k: '3.10' }, { ...IS, anahtar: 'ORN-Z-1|10', tur: 'yeni', eski: undefined }, { ...IS, anahtar: 'ORN-Z-2|10', tur: 'eksik', yeni: undefined },
-      ...Array.from({ length: 6 }, (_, i) => ({ ...IS, anahtar: `ORN-Z-${String(i + 3)}|10` }))];
+      ...Array.from({ length: 8 }, (_, i) => ({ ...IS, anahtar: `ORN-Z-${String(i + 3)}|10` }))];
     sunucu({ fark: () => farkKur({ isler: l }) });
     const sec = vi.fn();
     ac({ sec }); const s = seritAc();
-    await waitFor(() => { expect(satirlar()).toHaveLength(8); });
+    expect(await s.findByRole('heading', { name: '11 iş değişiyor' })).toBeTruthy();
+    // Taslak yokken taşınmayanlar açık gelir: 8 + 1 yeni + 1 çıkan.
+    expect(s.getByText('Sizin taşımadığınız 11 iş').closest('details')!.open).toBe(true);
+    expect(s.getAllByRole('heading', { level: 4 }).map((x) => x.textContent).slice(0, 3)).toEqual(['Daha geç başlayan 9', 'Yeni yerleşen 1', 'Plandan çıkan 1']);
+    expect(satirlar()).toHaveLength(10);
     fireEvent.click(s.getByRole('button', { name: '1 tane daha' }));
-    expect(satirlar()).toHaveLength(9);
+    expect(satirlar()).toHaveLength(11);
     await waitFor(() => { expect(satirlar().join('\n')).toMatch(/ORN-Z-1 OP 10Yeni yerleşti: ORN-T2 /); });
     expect(satirlar().join('\n')).toMatch(/ORN-Z-2 OP 10Plandan çıktı: ORN-T1 /);
     fireEvent.click([...document.querySelectorAll<HTMLElement>('.ypn-liste button')].find((x) => x.textContent?.startsWith(no) === true)!);
@@ -323,12 +359,112 @@ describe('canlıya alma şeridi: kişinin planı', () => {
   });
 });
 
+describe('canlıya alma penceresi: okunamayan kontrol temiz sayılmaz (5518)', () => {
+  const bakilacak = async (yazi: string | RegExp): Promise<HTMLElement> => {
+    const x = await within(serit()).findByText(yazi, undefined, { timeout: 5000 });
+    expect(x.closest('section')?.getAttribute('aria-label')).toBe('Bakmanız gerekenler');
+    return x;
+  };
+
+  it('canlıdaki plan okunamadıysa yazar; okunduysa yazmaz', async () => {
+    const { get } = sunucu(), asil = get.getMockImplementation()!;
+    get.mockImplementation(((yol: string) => (yol === '/plan' ? Promise.reject(new Error('yok')) : asil(yol))) as never);
+    ac(); seritAc();
+    await bakilacak('Canlıdaki plan okunamadı');
+    cleanup(); vi.restoreAllMocks();
+    sunucu(); ac(); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Canlıdaki plan okunamadı')).toBeNull();
+  });
+
+  it('planda malzeme kaydı yoksa malzeme durumunun okunamadığını yazar; varsa yazmaz', async () => {
+    sunucu();
+    const plan = { ...guncelCalisma().plan!, mal: undefined };
+    ac({ calisma: { ...guncelCalisma(), plan } as ReturnType<typeof ornekCalisma> }); seritAc();
+    await bakilacak('Malzeme durumu okunamadı');
+    cleanup();
+    ac({ calisma: { ...guncelCalisma(), plan: { ...plan, mal: {} } } as ReturnType<typeof ornekCalisma> }); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Malzeme durumu okunamadı')).toBeNull();
+  });
+
+  it('kontrol ekrandakinden başka kısıtlarla yapıldıysa yazar; aynıysa yazmaz', async () => {
+    sunucu({ onizleme: () => ({ ...DENETIM, kapali: ['malzeme'] }) });
+    ac({ calisma: { ...guncelCalisma(), kapali: [] } }); seritAc();
+    await bakilacak('Kaydedilmemiş kısıt değişikliği var');
+    cleanup();
+    ac({ calisma: { ...guncelCalisma(), kapali: ['malzeme'] } }); seritAc();
+    await acikDugme();
+    expect(within(serit()).queryByText('Kaydedilmemiş kısıt değişikliği var')).toBeNull();
+  });
+
+  it('plandan çıkarılan emrin canlıda kilitli işi yerinde kalır, adıyla yazar', async () => {
+    sunucu({ fark: () => farkKur({ cikarilan: { isler: [], kilitli: ['ORN-E-9', 'ORN-E-8'] } }) });
+    ac(); seritAc();
+    await bakilacak('Canlıda yerinde kalır: ORN-E-9, ORN-E-8');
+  });
+
+  it('yalnız emir çıkaran almada sonuç plan canlıdadır, çıkan emri ve geçmeyen ek vardiyayı yazar', async () => {
+    const c = guncelCalisma(), id = c.D.siparisler[0]!.id;
+    sunucu({
+      fark: () => farkKur({ isler: [{ ...IS, tur: 'eksik', yeni: null }], cikarilan: { isler: [IS.anahtar], kilitli: [] } }),
+      ek: { [CANLI]: () => ({ ...TAMAM, yazilan: 0, ekMesai: { yazilan: 0, atlanan: 2 } }) },
+    });
+    ac({ calisma: { ...c, w: { ...c.w, cikarilan: { [id]: 'disarida' } } } as ReturnType<typeof ornekCalisma> }); seritAc();
+    fireEvent.click(await acikDugme());
+    expect(await within(serit()).findByText('Plan canlıda')).toBeTruthy();
+    expect(within(serit()).getByRole('status').textContent).toContain('1 emir canlıdan çıktı');
+    expect(within(serit()).getByText('2 ek vardiya canlıya geçmedi')).toBeTruthy();
+  });
+
+  it('kişiye geçen işin yeni yeri Kokpit\'teki kişi tezgâhının adıyla yazar; canlıda işi olmayan kişinin adı orada yoktur', async () => {
+    const c = guncelCalisma(), [k, op] = Object.entries(c.plan!.ops as Record<string, { m: string }>)[0]!, eski = op.m;
+    const calisma = {
+      ...c, D: { ...c.D, tezgahlar: [...c.D.tezgahlar, { ...c.D.tezgahlar.find((t) => t.id === eski)!, id: 'kisi-7', kod: 'ORN Usta' }] },
+      plan: { ...c.plan!, ops: { ...(c.plan!.ops as Record<string, unknown>), [k]: { ...op, m: 'kisi-7' } } },
+    } as ReturnType<typeof ornekCalisma>;
+    sunucu({ fark: () => farkKur({ isler: [{ ...IS, k, yeni: { ...IS.yeni, kaynak: { tur: 'kisi', id: 7 } } }] }) });
+    ac({ calisma }); seritAc();
+    await waitFor(() => { expect(satirlar()).toEqual(['ORN-E-1 OP 10ORN-T1 21.10 Çar 08:00yeni yeriORN Usta 21.10 Çar 10:30']); });
+  });
+});
+
 describe('canlıya alma şeridi: kişinin taslağı', () => {
   const satir = (ne: string, ek: Record<string, unknown> = {}) => ({ komut: { tur: 'tasi', isId: '3.10', tezgah: 'T2', baslangic: 40 }, ne, t: 1, hata: null, ...ek });
   const DIZ = { komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 1, hata: null as string | null };
   const taslakCevabi = (l: unknown[]) => ({ taslak: l.length === 0 ? null : { surum: 12, tabanSurum: 4, satirlar: l }, calisma: { ...guncelCalisma(), bekleyen: [] }, surum: 4 });
   const TASLAKLI = { ...GONDERME, taslakSurumu: 12, komut: 1 };
   const CATISMA = { anahtar: 'is:3', ad: 'ORN-E-3', komutlar: ['OP 10 taşındı'], kaynaklar: [{ sinif: 'diger', kim: 'Deneme B', zaman: null, ne: 'Taşındı', ayrinti: 'OP 10' }] };
+
+  it('5518: taşınan iş ayrı ve açıkta durur; alınırken pencere kapanmaz; çıkmayan iş sonuçta emir başına yazar', async () => {
+    let coz: (v: unknown) => void = () => undefined;
+    const kapat = () => within(serit()).getByRole<HTMLButtonElement>('button', { name: 'Kapat' });
+    const { post } = sunucu({
+      taslak: () => taslakCevabi([{ ...satir('3.10 → T2'), komut: { tur: 'tasi', isId: '3.10', tezgah: 'T2', baslangic: 5 } }]),
+      fark: () => farkKur({ gonderme: TASLAKLI, isler: [IS, { ...IS, anahtar: 'ORN-E-3|10', k: '3.10' }] }),
+      ek: { [CANLI]: () => new Promise((r) => { coz = r; }) },
+    });
+    ac(); const s = seritAc();
+    expect(within(await s.findByRole('region', { name: 'Taşıdıklarınız' })).getByRole('listitem').textContent).toContain('ORN-E-3');
+    expect(s.getByText('Sizin taşımadığınız 1 iş')).toBeTruthy();
+    const d = await acikDugme();
+    // Basılı tutulan Enter karar değildir; tek basış karardır.
+    expect(fireEvent.keyDown(d, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(d, { key: 'Enter' })).toBe(true);
+    fireEvent.click(d);
+    expect(await s.findByText('2 iş atölyeye yazılıyor')).toBeTruthy();
+    expect(kapat().disabled).toBe(true);
+    expect(kapi().disabled).toBe(true);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(s.getByText('2 iş atölyeye yazılıyor')).toBeTruthy();
+    act(() => { coz({ ...TAMAM, yazilamaz: ['ORN-E-7|10', 'ORN-E-7|20', 'ORN-E-8|10'] }); });
+    const cikmayan = within(await s.findByRole('region', { name: 'Çıkmayanlar' }));
+    expect(cikmayan.getByRole('heading').textContent).toBe('Çıkmayan 3 iş');
+    expect(cikmayan.getAllByRole('listitem').map((x) => x.querySelector('b')?.textContent)).toEqual(['ORN-E-7 OP 10, 20 çıkmadı', 'ORN-E-8 OP 10 çıkmadı']);
+    expect(kapat().disabled).toBe(false);
+    expect(kapi().disabled).toBe(false);
+    expect(govdeler(post)).toHaveLength(1);
+  });
 
   it('taslak ortak plana ayrıca yazılmaz: sürümü kararla birlikte gider', async () => {
     const { post } = sunucu({ taslak: () => taslakCevabi([satir('3.10 → T2'), DIZ]), fark: () => farkKur({ gonderme: TASLAKLI }) });
@@ -364,7 +500,7 @@ describe('canlıya alma şeridi: kişinin taslağı', () => {
     const uyari = 'ORN-E-3 OP 10 sahada başladı (ORN-T2, Çar 08:00); bu taşımanın hükmü kalmadı.';
     sunucu({ taslak: () => taslakCevabi([satir('3.10 → T2', { uyari }), DIZ]), fark: () => farkKur({ gonderme: TASLAKLI }) });
     ac(); const s = seritAc();
-    expect((await s.findByText(uyari)).closest('[role="status"]')).toBeTruthy();
+    expect((await s.findByText(uyari)).closest('section')?.getAttribute('aria-label')).toBe('Bakmanız gerekenler');
     expect(s.queryByText(/Artık geçerli değil/)).toBeNull();
     await waitFor(async () => { expect((await kararDugmesi()).disabled).toBe(false); });
   });
@@ -430,11 +566,15 @@ describe('canlıya alma şeridi: onay bekleyen plan ve geçmiş', () => {
     const { post } = sunucu({ ek: { [ONAY]: () => ({ ...TAMAM, senaryolar: liste(3, [benimki]) }) }, planlar: { 12: ONAY_PLANI } });
     ac(); const s = seritAc();
     fireEvent.click(await acikDugme('Onaya gönder'));
-    fireEvent.click(await s.findByRole('button', { name: /^Onaya gönderdiğiniz plan/ }));
+    expect(await s.findByText('Plan onaya gönderildi')).toBeTruthy();
+    expect(s.getByText('Onaylanana kadar atölye eski planı görür.')).toBeTruthy();
+    fireEvent.click(await acikDugme('Tamam'));
+    seritAc();
+    fireEvent.click(await within(serit()).findByRole('button', { name: /^Onaya gönderdiğiniz plan/ }));
     expect(govdeler(post, ONAY)).toHaveLength(1);
-    expect(s.getByRole('button', { name: 'Onaydan çek' })).toBeTruthy();
-    expect(s.getByText('Değişiklikleriniz ortak planda; onaydan çekerseniz taslağınıza dönmez.')).toBeTruthy();
-    expect(s.queryByRole('button', { name: /canlıya al/i })).toBeNull();
+    expect(within(serit()).getByRole('button', { name: 'Onaydan çek' })).toBeTruthy();
+    expect(within(serit()).getByText('Değişiklikleriniz ortak planda; onaydan çekerseniz taslağınıza dönmez.')).toBeTruthy();
+    expect(within(serit()).queryByRole('button', { name: /canlıya al/i })).toBeNull();
   });
 
   it('kapı bekleyen sayısını yazar; değişenler iki planın yerleşiminden kurulur (çeyrek saat altı kayma sayılmaz); onay şeritten verilir', async () => {
@@ -502,15 +642,22 @@ describe('canlıya alma şeridi: onay bekleyen plan ve geçmiş', () => {
     const eski = (id: number, ad: string, gonderme: string) => senaryo({ id, ad, durum: 'canliya_alindi', acilma: gonderme, onay: { gonderen: 'ORN-Planlamaci', gonderme, not: null } });
     sunucu({ planlar: { 21: ONAY_PLANI, 20: CANLI_PLANI } });
     ac({ senaryolar: liste(3, [eski(21, 'ORN-ikinci', '2026-10-20T09:00:00Z'), eski(20, 'ORN-ilk', '2026-10-19T09:00:00Z')]) }); const s = seritAc();
+    fireEvent.click(s.getByRole('button', { name: 'Not ekle' }));
+    fireEvent.change(s.getByRole('textbox'), { target: { value: 'ORN not' } });
+    fireEvent.click(s.getByRole('button', { name: 'Geçmiş' }));
+    expect(s.queryByRole('textbox')).toBeNull();
     const gecmis = within(s.getByRole('region', { name: 'Geçmiş' }));
     fireEvent.click(gecmis.getByRole('button', { name: /^Sürüm 3/ }));
     await waitFor(() => { expect(satirlar()).toHaveLength(3); });
     expect(s.queryByRole('button', { name: /canlıya al|onaya gönder|çalışmaya aç/i })).toBeNull();
-    fireEvent.click(s.getByRole('button', { name: 'Planıma dön' }));
+    fireEvent.click(s.getByRole('button', { name: 'Geçmişe dön' }));
     fireEvent.click(within(s.getByRole('region', { name: 'Geçmiş' })).getByRole('button', { name: /^ORN-ilk/ }));
     expect(await s.findByText('Önceki sürüm yok; değişenler yazılamaz.')).toBeTruthy();
-    // Başlıktaki bağlantı kişinin planına döner ve odağı geçmişe götürür.
-    fireEvent.click(s.getByRole('button', { name: 'Geçmiş' }));
-    await waitFor(() => { expect(document.activeElement).toBe(s.getByRole('region', { name: 'Geçmiş' })); });
+    // Esc bir önceki görünüme döner; yazılan not silinmez.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(s.getByRole('region', { name: 'Geçmiş' })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(s.queryByRole('region', { name: 'Geçmiş' })).toBeNull();
+    expect(s.getByRole<HTMLTextAreaElement>('textbox').value).toBe('ORN not');
   });
 });

@@ -4,6 +4,12 @@ import { inisGorunumu, pencereOlcegi } from './yogunluk.ts';
 import { ODAK_PAYI } from './Tahta.tsx';
 import { SIGDIRMA_ENI, TEKER_ORANI } from './kokpit-sabitleri.ts';
 
+// Görünen saat alanı: tahtanın genişliği eksi yapışık ad sütunu ve odağın sol payı.
+function saatAlani(): number {
+  const k = document.querySelector<HTMLElement>('.tc-pyq-tahta'), ad = k?.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
+  const en = (k?.clientWidth ?? 0) - ad - ODAK_PAYI;
+  return en > 0 ? en : SIGDIRMA_ENI;
+}
 // Kokpit tahtasının ölçeği: ölçek, odak saati ve sürekli yakınlaştırmanın saat eni; kademe inişi, pencere sığdırma, yakınlaştırma ve
 // Ctrl + tekerlek. bas planın ilk saatidir (yakınlaşırken ortadaki saat yerinde kalsın), kok tekerleğin dinlendiği sayfa kökü.
 export function useKokpitOlcegi(bas: number, kok: RefObject<HTMLDivElement | null>) {
@@ -12,11 +18,12 @@ export function useKokpitOlcegi(bas: number, kok: RefObject<HTMLDivElement | nul
   // Sürekli yakınlaştırma (3365): null ise ölçeğin sabit saat enidir.
   const [saatEni, setSaatEni] = useState<number | null>(null);
   const olcekSec = useCallback((x: KokpitOlcegi, saat: number | null = null) => { setOlcek(x); setOdak(saat); setSaatEni(null); }, []);
+  // İnilen emir seçilince özet tahtanın yanında açılıp yer kaplar: yerleşimden sonra alan değiştiyse aralık yeni ene bir kez daha sığdırılır.
   const inisSigdir = useCallback((a: { S: number; C: number }) => {
-    const k = document.querySelector<HTMLElement>('.tc-pyq-tahta'), ad = k?.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
-    const gorunen = (k?.clientWidth ?? 0) - ad - ODAK_PAYI;
-    const r = inisGorunumu(a, gorunen > 0 ? gorunen : SIGDIRMA_ENI);
-    setOlcek(r.olcek); setSaatEni(r.saatEni); setOdak(r.odak);
+    const yaz = (en: number): void => { const r = inisGorunumu(a, en); setOlcek(r.olcek); setSaatEni(r.saatEni); setOdak(r.odak); };
+    const once = saatAlani();
+    yaz(once);
+    requestAnimationFrame(() => { const en = saatAlani(); if (Math.abs(en - once) >= 1) yaz(en); });
   }, []);
   // Pencere kenarı: aralık görünen ene sığar, başı yerinde kalır (tahta odağı kaydırır: sol kenar = odak - pay).
   const pencereGenislet = useCallback((S: number, C: number) => {
