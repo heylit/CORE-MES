@@ -65,7 +65,7 @@ export function YayinSonu({ r, gosterilen, goster, kapat }: { r: YayinSonucu; go
           <span>
             <b>{baslik}</b>
             <small>{!canli ? 'Onaylanana kadar atölye eski planı görür.'
-              : [g.yazilan > 0 ? `${String(g.yazilan)} iş atölyede` : r.cikanEmir > 0 ? `${String(r.cikanEmir)} emir canlıdan çıktı` : null, r.surum === null ? null : `Sürüm ${String(r.surum)}`, gunSaat(r.an).slice(-5)].filter((x) => x !== null).join(' · ')}</small>
+              : [...(r.gonderilen.length > 0 ? [`${String(r.gonderilen.length)} iş değişti`] : []), g.yazilan > 0 ? `atölyede toplam ${String(g.yazilan)} iş` : r.cikanEmir > 0 ? `${String(r.cikanEmir)} emir canlıdan çıktı` : null, r.surum === null ? null : `Sürüm ${String(r.surum)}`, gunSaat(r.an).slice(-5)].filter((x) => x !== null).join(' · ')}</small>
           </span>
         </div>
         <Dugme tur="birincil" disabled={ilkAn} onClick={kapat}>Tamam</Dugme>
@@ -107,6 +107,9 @@ export function CanliyaAl({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, 
   const [ayrintiAcik, setAyrintiAcik] = useState(false);
   const diger = useRef<HTMLDetailsElement>(null), ayrinti = useRef<HTMLDetailsElement>(null);
   const gonderiliyor = useRef(false);
+  // Ret gelince basılan düğme bir an kapalıdır, odak sayfaya düşer; klavyeyle çalışan ret satırından sürdürür.
+  const retYeri = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (gidiyor === null && (hata !== null || canliUyarisi !== null) && (document.activeElement === null || document.activeElement === document.body)) retYeri.current?.focus({ preventScroll: true }); }, [gidiyor, hata, canliUyarisi]);
   const g = fark.cevap?.gonderme;
   const planSurumu = fark.cevap?.planSurumu ?? null;
   const taslagim = taslak?.cevap?.taslak ?? null;
@@ -307,8 +310,8 @@ export function CanliyaAl({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, 
           )}
         </div>
       </div>
-      {hata !== null && <p className="ypn-hata" role="alert"><Simge ad="alert" boyut="k" /><span>{hata}</span></p>}
-      {canliUyarisi !== null && <p className="ypn-uyari" role="alert"><Simge ad="alert" boyut="k" /><span>{canliUyarisi}</span></p>}
+      {hata !== null && <p ref={retYeri} tabIndex={-1} className="ypn-hata" role="alert"><Simge ad="alert" boyut="k" /><span>{hata}</span></p>}
+      {canliUyarisi !== null && <p ref={hata === null ? retYeri : undefined} tabIndex={-1} className="ypn-uyari" role="alert"><Simge ad="alert" boyut="k" /><span>{canliUyarisi}</span></p>}
       {gerekceIster !== null && (
         <div className="ypn-gerekce">
           <p className="ypn-uyari"><Simge ad="alert" boyut="k" /><span>{gerekceIster}</span></p>

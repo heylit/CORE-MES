@@ -4,7 +4,7 @@
 .ypn-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-2) var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge2); }
 .ypn-bas h2 { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--yazi-l); }
 .ypn-govde > * { flex: none; }
-.ypn:focus, .ypn-gecmis:focus { outline: none; }
+.ypn:focus, .ypn-gecmis:focus, .ypn-hata:focus, .ypn-uyari:focus { outline: none; }
 .ypn-canli svg { color: var(--done); }
 .ypn-simge { display: grid; place-items: center; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); border: 0; border-radius: var(--yari-1); background: transparent; color: var(--ink); cursor: pointer; }
 .ypn-govde { display: flex; flex-direction: column; gap: var(--b-4); padding: var(--b-3); min-width: 0; }
@@ -74,9 +74,9 @@
 .ypn-baslik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3) var(--b-5); }
 .ypn-baslik > :first-child { flex: 1 1 260px; min-width: 0; }
 .ypn .ypn-ozet h3 { margin: 0; color: var(--ink); font-size: var(--yazi-l); }
-.ypn-ozet p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-3); margin: 0; color: var(--muted); } .ypn-ozet b { color: var(--ink); }
+.ypn-ozet p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-3); margin: 0; color: var(--muted); } @container ypn-tek (max-width: 700px) { .ypn-baslik > .ypn-ozet { flex-basis: 100%; } } .ypn-ozet b { color: var(--ink); }
 .ypn-tek .ypn-karar { position: static; align-self: center; justify-items: end; gap: var(--b-1); max-inline-size: 100%; padding: 0; border: 0; } .ypn-karar > small { color: var(--stop); font-size: var(--yazi-s); font-weight: 600; } .ypn-karar > small[data-bekler] { color: var(--muted); }
-.ypn-tek .ypn-dugmeler .tc-dugme-birincil { flex: 0 1 auto; }
+.ypn-tek .ypn-dugmeler .tc-dugme-birincil { flex: 0 1 auto; } .ypn-tek .ypn-kapali-sayi { justify-self: start; }
 .ypn-tek .ypn-sonuc > span { display: grid; } .ypn-tek .ypn-sonuc b { font-size: var(--yazi-l); } .ypn-sonuc small { color: var(--muted); font-size: var(--yazi-s); font-weight: 400; }
 .ypn h3 > small { font-size: var(--yazi-s); font-weight: 400; }
 .ypn h4 { margin: var(--b-2) 0 0; color: var(--muted); font-size: var(--yazi-s); font-weight: 600; }

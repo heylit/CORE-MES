@@ -13,7 +13,7 @@ import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { malzemeKisaNotu, malzemeNotu, type EmirMalzemeleri } from './malzeme.ts';
 import { SUREN_TASIMA, cikarilma, plansizAdi, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
-import { useKalanBoy } from './kalan-boy.ts';
+import { kalanBoyYaz, useKalanBoy } from './kalan-boy.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
   YON_YAZISI, basaAl, elleSira, emirBaslangici, elleSirayiKaldir, emirTasi, kartTasi, planYonuYazisi, satirYonu, secimEmirleri, secimKartlari, secimOzeti,
@@ -82,7 +82,10 @@ export interface PlanSirasiOzellikleri {
   suzgeciTemizle?: (() => void) | null;
   // Siparişler bakışında listelenmeyen siparişsiz emirlere geçiş (Emirler bakışı).
   emirlereGec?: (() => void) | null;
+  // Canlıya al penceresinde basılan iş: satırı ya da kartı görünür yere gelir ve çerçevelenir. Her basış yeni nesnedir.
+  gosterilen?: GosterilenIs | null;
 }
+export interface GosterilenIs { emir: string; no: string; isId: string | null }
 
 const TON: Record<EmirDurumu, RozetTonu> = { gec: 'hata', risk: 'uyari', plansiz: 'uyari', iyi: 'tamam' };
 const durumYazisi = (s: Pick<SiraSatiri, 'durum' | 'gecikme' | 'emirler'>): string => (s.durum === 'gec' ? (s.gecikme !== null && s.gecikme > 0 ? `${sureYaz(s.gecikme)} geç` : 'Geç')
@@ -92,6 +95,17 @@ const kisaDurum = (s: Pick<SiraSatiri, 'durum' | 'gecikme' | 'emirler'>): string
 
 const turAdi = (t: string | null): string => (t === null ? '' : (EMIR_TURU_ADLARI as Record<string, string>)[t] ?? t);
 
+// Kendi kaydırılan listede (tablo, kanban sütunu) satır listenin ortasına gelir, sayfa yalnız liste ekranın dışındaysa oynar; telefonda
+// liste sayfayla kaydığı için kartın başı yapışık satırın altına oturur.
+function gorunurYap(el: HTMLElement, kok: HTMLElement | null): void {
+  let kap = el.parentElement;
+  while (kap !== null && kap !== kok && !(kap.scrollHeight > kap.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(kap).overflowY))) kap = kap.parentElement;
+  if (kap === null || kap === kok) { el.scrollIntoView?.({ block: el.offsetHeight > window.innerHeight / 3 ? 'start' : 'nearest', inline: 'nearest' }); return; }
+  const k = kap.getBoundingClientRect(), r = el.getBoundingClientRect();
+  kap.scrollTop += r.top - k.top - (kap.clientHeight - r.height) / 2;
+  const y = el.getBoundingClientRect();
+  if (y.top < 0 || y.bottom > window.innerHeight) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
 type Tutulan = SiraHedefi;
 // Emir satırının sürükleme hedefi: çok emirli kartın alt satırında emir dolu (kartının içinde yer değiştirir), öteki satırlarda null.
 const hedefOf = (s: SiraSatiri): SiraHedefi => ({ anahtar: s.anahtar, kart: s.kart, emir: s.alt ? s.emirler[0]!.id : null, sira: s.sira });
@@ -99,7 +113,7 @@ const BAKIS_SIMGE: Readonly<Record<SiraBakisi, 'list' | 'box' | 'cpu' | 'layers'
 const KIP_SIMGE: Readonly<Record<SiraKipi, 'grid' | 'kanban'>> = { tablo: 'grid', kanban: 'kanban' };
 type Birak = { anahtar: string; once: boolean };
 
-export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, suzgeciTemizle = null, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null }: PlanSirasiOzellikleri) {
+export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = null, zaman, taslak, yazabilir, mesgul, secim, secimYaz, yerlestir, bastanKur, suzgeciTemizle = null, cikar = null, bildir, tasi = null, bolAc = null, bolAcik = null, tam = false, tamSec = null, bakis, kip, kisiler, atamaOkunamadi = false, etkiBildir = null, emirlereGec = null, gosterilen = null }: PlanSirasiOzellikleri) {
   useImlecIzi();
   const elle = useMemo(() => elleSira(c), [c]);
   const telefon = useTelefon();
@@ -317,6 +331,32 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     const tr = (ev.target as Element).closest?.('tr[data-satir]');
     return tr ? satirHaritasi.get(tr.getAttribute('data-satir') ?? '') ?? null : null;
   };
+  // Satır ve kart ortak tablonun ya da kanbanın kendi anahtarıyla bulunur; listede yoksa (süzgeç, seçili istasyon) nedeni yazılır.
+  const gosterilenBul = (g: GosterilenIs): HTMLElement | null => {
+    const kart = satirlar.find((x) => x.emirler.some((e) => e.id === g.emir))?.kart, isler0 = islerEmre.get(g.emir) ?? [];
+    const adaylar = tercih.bakis === 'siparis' ? [`s:${kart ?? ''}`] : tercih.bakis === 'emir' ? [`e:${g.emir}`, `k:${kart ?? ''}`]
+      : g.isId !== null ? [g.isId] : isler0.map((x) => x.anahtar);
+    for (const k of adaylar) { const el = kok.current?.querySelector<HTMLElement>(`tr[data-satir="${CSS.escape(k)}"], [data-kart="${CSS.escape(k)}"]`); if (el) return el; }
+    return null;
+  };
+  const gosterilenRef = useRef(gosterilenBul);
+  gosterilenRef.current = gosterilenBul;
+  useLayoutEffect(() => {
+    const el = gosterilen === null ? null : gosterilenBul(gosterilen);
+    for (const x of kok.current?.querySelectorAll('[data-gosterilen]') ?? []) if (x !== el) x.removeAttribute('data-gosterilen');
+    el?.setAttribute('data-gosterilen', '');
+  });
+  // Aynı basışta pencere ince satıra iner ve bilgi kartı açılır, listenin boyu değişir: yerleşim oturunca kaydırılır.
+  useEffect(() => {
+    if (gosterilen === null) return undefined;
+    const cerceve = requestAnimationFrame(() => {
+      const el = gosterilenRef.current(gosterilen);
+      const siparissiz = tercih.bakis === 'siparis' && satirlar.some((x) => x.siparis === null && x.emirler.some((e) => e.id === gosterilen.emir));
+      if (el === null) bildir(siparissiz ? `${gosterilen.no} siparişe bağlı değil; Emirler görünümünde durur.` : `${gosterilen.no} bu listede görünmüyor; aramayı ve süzgeci temizleyin ya da Gantt'a geçin.`);
+      else { if (disaridan) kalanBoyYaz(kok.current); gorunurYap(el, kok.current); }
+    });
+    return () => { cancelAnimationFrame(cerceve); };
+  }, [gosterilen]);
   useLayoutEffect(() => {
     const kap = liste.current;
     if (!kap) return;

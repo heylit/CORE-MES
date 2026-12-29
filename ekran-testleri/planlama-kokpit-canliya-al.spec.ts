@@ -134,7 +134,7 @@ for (const buyuk of [false, true]) {
     await resim('alindi');
     // Fark 3 sn sonra okunur; pencere sonuçta kalır.
     await page.waitForTimeout(3_800);
-    await expect(pencere.getByText(/^24 iş atölyede · Sürüm 4 · 07:0\d$/)).toBeVisible();
+    await expect(pencere.getByText(new RegExp(`^${String(DEGISEN.filter((x) => !YAZILAMAZ.includes(x.anahtar)).length)} iş değişti · atölyede toplam 24 iş · Sürüm 4 · 07:0\\d$`))).toBeVisible();
     await expect(pencere.getByRole('region', { name: 'Çıkmayanlar' }).getByRole('listitem')).toHaveCount(2);
     const gorulen = await page.evaluate(() => (window as unknown as { gorulen: string[] }).gorulen);
     const ilk = gorulen.findIndex((x) => x.includes('Plan canlıda'));
@@ -180,6 +180,8 @@ for (const [durum, metin] of [['yazildi', 'canlı plan artık sürüm 4'], ['yaz
     await expect(uyari).toContainText(metin, { timeout: 20_000 });
     await expect(pencere).not.toContainText('alınamadı');
     await expect(pencere.getByRole('button', { name: 'Kapat' })).toBeEnabled();
+    // Basılan düğme kapanıp açılırken odak sayfaya düşmez; klavye ret satırından sürer.
+    await expect(uyari).toBeFocused();
   });
 }
 
@@ -194,6 +196,53 @@ test('Kokpit 5518: 500 değişen işte pencere hızlı açılır, uzun gruplar 8
   await pencere.getByText(`Sizin taşımadığınız ${String(498 + DEGISEN.length)} iş`).click();
   const grup = pencere.getByRole('region', { name: 'Daha geç başlayan' });
   await expect(grup.getByRole('listitem')).toHaveCount(8);
+});
+
+test('Kokpit 5518: "Planda göster" Tablo ve Kanban\'da da işi ekrana getirir; dar ekranda özet pencerenin düğmelerini örtmez', async ({ page, ac }, bilgi) => {
+  test.setTimeout(90_000);
+  await sunucu(page);
+  await page.route('**/api/plan/planlama-kaynagi', async (r) => {
+    const y = await r.fetch(), v = await y.json() as Record<string, unknown>;
+    const emirler = v['emirler'] as Record<string, unknown>;
+    const orders = Array.from({ length: EMIR }, (_, i) => ({
+      id: `S${String(i)}`, kayitNo: i + 1, no: no(i), itemId: '1', qty: 6, start: null, due: null, priority: 3, note: null, rev: null, parcaRev: null, parcaRevId: null, status: 'serbest', created: 0, doneAt: null,
+      tur: 'seri', parentId: null, kol: null, birlestigiId: null, surum: 1,
+    }));
+    return r.fulfill({ response: y, json: { ...v, emirler: { ...emirler, orders }, siparisBaglari: Object.fromEntries(Array.from({ length: EMIR }, (_, i) => [`S${String(i)}`, { siparis: String(900 + i), no: `ORN-SP-${String(900 + i)}`, musteri: null, kalem: 1 }])) } });
+  });
+  const { kapi, pencere } = await kokpitAc(page, ac);
+  const kokpit = page.locator('.tc-pyq'), geri = page.getByRole('button', { name: 'Listeye dön' }), isaretli = kokpit.locator('[data-gosterilen]');
+  for (const [bakis, yazi] of [['emir', String(100 + 11)], ['siparis', 'SP-911']] as const) for (const kip of ['tablo', 'kanban']) {
+    await kokpit.locator(`[data-kg-bakis="${bakis}"]`).click();
+    await kokpit.locator(`[data-kg-kip="${kip}"]`).click();
+    await kapi.click();
+    await pencere.locator('summary').filter({ hasText: 'Sizin taşımadığınız' }).click();
+    await pencere.getByRole('button', { name: /tane daha/ }).first().click();
+    await pencere.locator('.ypn-liste').getByRole('button').filter({ hasText: `${no(11)} OP 10` }).click();
+    await expect(isaretli).toHaveCount(1);
+    await expect(isaretli).toContainText(yazi);
+    // Satır genişse yatayda taşar; numarasının durduğu yer başka bir şeyin altında değildir. Telefonda uzun kartın bir bölümü görünür.
+    if (bilgi.project.name === 'g360') await expect(isaretli).toBeInViewport({ ratio: 0.3 });
+    else await expect.poll(() => isaretli.evaluate((x, aranan) => {
+      const yer = [...x.querySelectorAll('b, button, span')].find((y) => y.textContent?.includes(aranan) === true) ?? x, k = yer.getBoundingClientRect();
+      return x.contains(document.elementFromPoint(k.left + Math.min(k.width / 2, 20), k.top + Math.min(k.height / 2, 12)));
+    }, yazi)).toBe(true);
+    await expect(geri).toBeInViewport();
+    if (kip === 'tablo') await page.screenshot({ path: `/tmp/tmiv2-ekran/5518-goster-${bakis}-${bilgi.project.name}.png` });
+    await geri.click();
+    await expect(isaretli).toHaveCount(0);
+    await pencere.getByRole('button', { name: 'Kapat' }).click();
+  }
+  if (bilgi.project.name === 'g360') return;
+  await kokpit.locator('[data-kg-kip="gantt"]').click();
+  await kapi.click();
+  await pencere.getByRole('region', { name: 'Taşıdıklarınız' }).getByRole('button').first().click();
+  await expect(kokpit.locator('[data-ozet-kart]')).toBeAttached();
+  await geri.click();
+  const canliyaAl = pencere.getByRole('button', { name: 'Canlıya al', exact: true });
+  await expect(canliyaAl).toBeEnabled();
+  await canliyaAl.click({ trial: true });
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/5518-goster-don-${bilgi.project.name}.png` });
 });
 
 test('Kokpit 5518: satıra basınca iş tahtada seçilir ve listeye dönülür; Geçmiş ve Geri yazılan notu silmez', async ({ page, ac }) => {

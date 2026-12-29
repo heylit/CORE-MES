@@ -1206,7 +1206,7 @@ describe('Kokpit', () => {
     expect(kart.querySelector('[data-pano="ilerleme-yazi"]')?.textContent).toMatch(/Başlamadı|Sürüyor|Bitti/);
     // Durum ("zamanında" ve benzeri) kartta yoktur; çubuk ipucundadır.
     expect(kart.textContent).not.toMatch(/zamanında|Seçili/);
-    expect([...kart.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Adım bilgisini kapat', 'Ayrıntı']);
+    expect([...kart.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Adım bilgisini kapat', 'Ayrıntı', 'Özeti aç']);
     // Telefon sayfası da küçük başlar (görünürlüğü CSS'tir: 768 altında).
     expect(document.querySelector('.tc-pyq-pano[data-kip="sayfa"][data-kart]')).not.toBeNull();
     fireEvent.click(kart.querySelector<HTMLElement>('button[aria-label="Adım bilgisini kapat"]')!);

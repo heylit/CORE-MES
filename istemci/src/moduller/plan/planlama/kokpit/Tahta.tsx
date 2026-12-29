@@ -40,7 +40,7 @@ import {
   ADIM_DURUMU_ADI, KAYNAK_SUTUNLARI, SUTUN_ADI, SU_AN_ADI, TEZGAH_SUTUNLARI, adimDurumu, aralikYazisi, bitisYazisi, bolmeEni, farkOlustur, ilerleme, olcumBirlestir, olcuSablonu, sablon, suAn, sutunToplamEni, tarihSaat, tezgahToplamEni,
   type AdimDurumu, type SutunKimligi, type SutunOlcumu,
 } from './tablo.ts';
-import type { KaynakGorunumu } from './plan-sirasi-bakis.ts';
+import { sonrakiYukSirasi, yukeGore, type KaynakGorunumu, type YukSirasi } from './plan-sirasi-bakis.ts';
 
 // Kokpit tahtası: tezgâh ya da emir başına bir satır, satırda saat eksenli işler. İş bir düğmedir; yeri CSS değişkeniyle verilir
 // (satır içi stil yok), bu yüzden plan değişince işler yeni yerine akarak gider. Taşıma (3365): fareyle basılıp sürüklenir, bırakılan yer sonuçtur;
@@ -235,6 +235,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const yanan = o.yanan ?? null, secimiKaldir = o.secimiKaldir, onizle = o.onizle ?? null, okKipi = o.okKipi ?? 'is';
   const bol = o.bol ?? null;
   const kaynak = goz === 'T' ? o.kaynak ?? null : null;
+  const [yukSirasi, setYukSirasi] = useState<YukSirasi>(null);
   const birlestir = o.birlestir ?? null;
   const sorunBildir = goz === 'T' ? o.sorunBildir ?? null : null;
   const gelen = o.gelen ?? null, eskiYer = once ? null : o.eskiYer ?? null, bolOn = once ? null : o.bolOnizleme ?? null;
@@ -1070,7 +1071,9 @@ export function Tahta(o: TahtaOzellikleri) {
         ? (
           <div className="tc-pyq-bas" data-tablo="">
             <div className="tc-pyq-tablo-satir" role="row" id={`${tabloKimligi}-b`}>
-              {kolonlar.map((k) => <div key={k.id} className="tc-pyq-h" role="columnheader" data-sutun={k.id} data-sayi={k.sayi ? '' : undefined}>{(sipAgac || kad === 'siparis') && k.id === 'emir' ? 'Sipariş' : kad === 'siparis' && k.id === 'urun' ? 'Emirler' : kad === 'siparis' && k.id === 'fark' ? 'En kötü fark' : k.ad}</div>)}
+              {kolonlar.map((k) => <div key={k.id} className="tc-pyq-h" role="columnheader" data-sutun={k.id} data-sayi={k.sayi ? '' : undefined} aria-sort={kaynak !== null && k.id === 'yuk' ? (yukSirasi === 'cok' ? 'descending' : yukSirasi === 'az' ? 'ascending' : 'none') : undefined}>{kaynak !== null && k.id === 'yuk'
+                ? <button type="button" className="tc-pyq-h-sirala" data-yon={yukSirasi ?? undefined} title="Önümüzdeki 7 günün yüküne göre sırala; istasyonların sırası değişmez" onClick={() => { setYukSirasi(sonrakiYukSirasi(yukSirasi)); }}>{k.ad}{yukSirasi !== null && <Simge ad={yukSirasi === 'cok' ? 'down' : 'up'} boyut="k" />}</button>
+                : (sipAgac || kad === 'siparis') && k.id === 'emir' ? 'Sipariş' : kad === 'siparis' && k.id === 'urun' ? 'Emirler' : kad === 'siparis' && k.id === 'fark' ? 'En kötü fark' : k.ad}</div>)}
             </div>
             <Ayrac tablo={tablo} erisilir deger={Math.round(tablo.en ?? dogalEn)} />
           </div>
@@ -1157,7 +1160,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const agac = goz !== 'T' ? o.agac ?? null : null;
   const satirlar0: Satir[] = goz === 'T'
     ? (() => {
-      const tezgahlar = kaynak === null ? m.tezgahlar : kaynak.sira.flatMap((id) => m.tezgahlar.find((t) => t.id === id) ?? []);
+      const tezgahlar = kaynak === null ? m.tezgahlar : yukeGore(kaynak, yukSirasi).flatMap((id) => m.tezgahlar.find((t) => t.id === id) ?? []);
       const l = tezgahlar.map((t): Satir => ({ kimlik: t.id, bas: kaynak?.satirlar.get(t.id)?.ad ?? t.kod, alt: kaynak?.satirlar.get(t.id)?.alt ?? t.ad, ...(suAndakiDurus(m, t.id) ? { durus: durusYazisi(suAndakiDurus(m, t.id)!, zaman) } : {}), isler: Object.values(m.isler).filter((x) => satirKimligi(x) === t.id) }));
       const satir = new Map(l.map((r) => [r.kimlik, r]));
       return istasyonGruplari(tezgahlar.map((t) => ({ id: t.id, grup: t.grupAdi ?? null, fason: t.fason, bos: kaynak === null && (satir.get(t.id)?.isler.length ?? 0) === 0 })), bosAcik).map((x): Satir => {

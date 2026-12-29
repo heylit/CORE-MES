@@ -1101,6 +1101,8 @@ button.tc-pyq-agac-bos:focus-visible { outline: var(--cizgi) solid var(--ink); o
 .tc-pyq-h > span, .tc-pyq-h > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tc-pyq-h-veri { font-family: var(--font-mono); font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
 .tc-pyq-eksen .tc-pyq-h { min-height: var(--dokunma-yogun); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; letter-spacing: var(--harf-aralik-02); }
+.tc-pyq-h-sirala { display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma-yogun); padding-inline: var(--b-1); border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.tc-pyq-h-sirala:hover, .tc-pyq-h-sirala[data-yon] { color: var(--ink); }
 .tc-pyq-h .tc-pyq-agac-ac { min-width: 0; }
 .tc-pyq-h .tc-pyq-agac-ac b { font-family: var(--font-mono); font-weight: 500; }
 .tc-pyq-h .tc-pyq-sorun { margin: 0; padding: 0; }

@@ -176,7 +176,7 @@ describe('makine ve kişi kuyrukları (4766)', () => {
     const s = kaynakGorunumu(l);
     // Plansız satırı yoktur (yerleştirilecekler tepsidedir); işi olmayan makine ve kişi de satırdır.
     expect(s.sira).toEqual(l.flatMap((x) => x.kaynak?.tezgah ?? []));
-    expect(s.satirlar.get('kisi-1-9')).toEqual({ ad: 'ORN Bir', alt: '08:00–16:00', kisi: true, otekiler: ['kisi-1'], not: expect.stringContaining('Ayrıca: ') as string });
+    expect(s.satirlar.get('kisi-1-9')).toMatchObject({ grup: 'Çapak', sayi: 1, suan: null, ad: 'ORN Bir', alt: '08:00–16:00', kisi: true, otekiler: ['kisi-1'], not: expect.stringContaining('Ayrıca: ') as string });
     expect(s.satirlar.get('kisi-2')?.otekiler).toEqual([]);
     expect([...s.satirlar.values()].filter((x) => !x.kisi).every((x) => x.otekiler.length === 0)).toBe(true);
     expect(s.uyarilar.size).toBe(0);

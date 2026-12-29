@@ -1130,3 +1130,44 @@ describe('PlanSirasi 4766 makine ve kişi', () => {
     expect(screen.queryByText(/okunamadı/)).toBeNull();
   });
 });
+
+// 5518: Canlıya al penceresindeki "Planda göster" Tablo ve Kanban'da da işi görünür yere getirir ve çerçeveler.
+describe('PlanSirasi gösterilen iş (5518)', () => {
+  const kaydir = vi.fn();
+  beforeEach(() => { kaydir.mockClear(); vi.stubGlobal('CSS', { escape: (x: string) => x }); vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { f(0); return 1; }); Element.prototype.scrollIntoView = function (this: Element) { kaydir(this.getAttribute('data-satir') ?? this.getAttribute('data-kart')); }; });
+  afterEach(() => { vi.unstubAllGlobals(); Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); });
+  const isaretli = (): (string | null)[] => [...document.querySelectorAll('[data-gosterilen]')].map((x) => x.getAttribute('data-satir') ?? x.getAttribute('data-kart'));
+  const A = { emir: 'A2', no: 'ORN-UE-A2', isId: 'A2.10' };
+
+  it.each([
+    ['emir', 'tablo', 'e:A2'], ['emir', 'kanban', 'e:A2'], ['siparis', 'tablo', 's:sp:1'], ['siparis', 'kanban', 's:sp:1'],
+    ['istasyon', 'tablo', 'A2.10'], ['istasyon', 'kanban', 'A2.10'], ['kaynak', 'tablo', 'A2.10'], ['kaynak', 'kanban', 'A2.10'],
+  ] as const)('%s %s: satır ya da kart kaydırılır ve işaretlenir; başka işe geçince işaret taşınır, bırakınca kalkar', (bakis, kip, anahtar) => {
+    const { r, o, bildir } = kur({ bakis, kip });
+    expect(isaretli()).toEqual([]);
+    r.rerender(<PlanSirasi {...o} gosterilen={A} />);
+    expect(isaretli()).toEqual([anahtar]);
+    expect(kaydir.mock.calls).toEqual([[anahtar]]);
+    // Aynı iş gösterilirken sayfa yeniden çizilince kaydırma yinelenmez.
+    r.rerender(<PlanSirasi {...o} gosterilen={A} mesgul />);
+    expect(kaydir).toHaveBeenCalledTimes(1);
+    r.rerender(<PlanSirasi {...o} gosterilen={{ emir: 'B1', no: 'ORN-UE-B1', isId: null }} />);
+    expect(isaretli()).toHaveLength(1);
+    expect(isaretli()).not.toEqual([anahtar]);
+    r.rerender(<PlanSirasi {...o} gosterilen={null} />);
+    expect(isaretli()).toEqual([]);
+    expect(bildir).not.toHaveBeenCalled();
+  });
+
+  it('süzgeçte görünmeyen iş kaydırılmaz, nedeni yazar', () => {
+    const { r, o, bildir } = kur({ bakis: 'emir', kip: 'tablo', gorunenKartlar: new Set(['C1']) });
+    r.rerender(<PlanSirasi {...o} gosterilen={A} />);
+    expect(isaretli()).toEqual([]);
+    expect(kaydir).not.toHaveBeenCalled();
+    expect(bildir).toHaveBeenCalledWith('ORN-UE-A2 bu listede görünmüyor; aramayı ve süzgeci temizleyin ya da Gantt\'a geçin.');
+    cleanup();
+    const b = kur({ bakis: 'siparis', kip: 'kanban' });
+    b.r.rerender(<PlanSirasi {...b.o} gosterilen={{ emir: 'C1', no: 'ORN-UE-C1', isId: null }} />);
+    expect(b.bildir).toHaveBeenCalledWith('ORN-UE-C1 siparişe bağlı değil; Emirler görünümünde durur.');
+  });
+});

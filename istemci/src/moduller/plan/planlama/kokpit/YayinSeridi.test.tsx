@@ -120,7 +120,7 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     expect(govdeler(post)[0]).toMatchObject({ calismaSurumu: 4, planSurumu: 3, dortSaatGerekcesi: null, not: null });
     expect(within(serit()).queryByRole('button', { name: 'Canlıya al' })).toBeNull();
     expect(within(serit()).queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
-    expect(within(serit()).getByText(/^5 iş atölyede · Sürüm 4 · \d\d:\d\d$/)).toBeTruthy();
+    expect(within(serit()).getByText(/^(\d+ iş değişti · )?atölyede toplam 5 iş · Sürüm 4 · \d\d:\d\d$/)).toBeTruthy();
     // Sonuç yalnız pencerede yazar; bildirim çıkmaz.
     expect(screen.getAllByText(/Plan canlıda/)).toHaveLength(1);
     await waitFor(() => { expect(kapi().textContent).toBe('Canlı · sürüm 4'); });
