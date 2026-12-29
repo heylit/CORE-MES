@@ -1439,7 +1439,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         ) : null}
       </div>
       )}
-      {yuva.satir && createPortal(<DegisiklikOzeti l={degisiklikListesi} acik={degisiklikAcik} ac={setDegisiklikAcik} etkilenen={tur || tahtasiz(goz) ? null : { say: gelen.isler.size, yanik: gelenYanan?.tumu === true, yak: gelenTumu }} />, yuva.satir)}
+      {yuva.satir && createPortal(<DegisiklikOzeti l={degisiklikListesi} acik={degisiklikAcik} ac={setDegisiklikAcik} taslakBayat={tOzet.bayat} etkilenen={tur || tahtasiz(goz) ? null : { say: gelen.isler.size, yanik: gelenYanan?.tumu === true, yak: gelenTumu }} />, yuva.satir)}
       {yuva.alt && degisiklikAcik && degisiklikListesi.length > 0 && createPortal(
         <Degisiklikler
           l={degisiklikListesi} goster={degisiklikGoster} suzgec={degisiklikSuzgeci} suzgecKoy={setDegisiklikSuzgeci}

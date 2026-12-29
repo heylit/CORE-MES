@@ -11,6 +11,7 @@ import { ekMesaiEkle, isleriKaydir as kuralIsleriKaydir, isTasi, olayEkle, plana
 import { planaAlmaHesabi } from './plana-al.ts';
 import { PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
+import { kisininCalismasi } from './taslak.ts';
 import { tasimaHesabi, tasimaHesaplayici } from './tasima.ts';
 
 // Planlama atölyesinin elle düzenleme komutları (1982 a). Akış: yetki (plan.yaz, uçta ve burada), okunan sürüm kayıtlı sürümle aynı mı,
@@ -48,9 +49,10 @@ export function isleriKaydir(db: Db, kullanici: Kullanici, g: IsleriKaydirGovdes
 }
 
 // 2790: taşımanın önizlemesi; komutla aynı denetim ve hesap, yazma yok. Sayfa sürükleme sırasında çağırır; yetki komutunkiyle aynı.
+// Kokpit'te kişi taslağının görünümünü taşır: önizleme de oradan hesaplanır (5519).
 export async function isTasiOnizlemesi(db: Db, kullanici: Kullanici, g: IsTasiOnizlemeSorgusu, simdi: number = Date.now()): Promise<IsTasiOnizlemesiCevabi> {
   planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
-  const c = await planlamaCalismasi(db, kullanici, simdi);
+  const c = await kisininCalismasi(db, kullanici, simdi);
   const d = tasimaDenetimi(c.calisma, g, simdi);
   if ('hata' in d) return { calismaSurumu: c.surum, gecerli: false, ileti: d.hata.ileti, isler: [] };
   const { gecerli, ileti, isler } = tasimaHesabi(d.deger, d.simdi, g);
@@ -67,7 +69,7 @@ export function emriPlanaAl(db: Db, kullanici: Kullanici, g: PlanaAlGovdesi, sim
 // göre yer göstermek yanıltır.
 export async function planaAlOnizlemesi(db: Db, kullanici: Kullanici, g: PlanaAlOnizlemeSorgusu, simdi: number = Date.now()): Promise<PlanaAlOnizlemesiCevabi> {
   planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
-  const c = await planlamaCalismasi(db, kullanici, simdi);
+  const c = await kisininCalismasi(db, kullanici, simdi);
   const red = (ileti: string): PlanaAlOnizlemesiCevabi => ({ calismaSurumu: c.surum, gecerli: false, ileti, isler: [], bitis: null });
   if (c.surum !== g.calismaSurumu) return red('Plan bu sırada değişti; sayfayı yenileyin.');
   const { calismaSurumu: _, ...al } = g;
