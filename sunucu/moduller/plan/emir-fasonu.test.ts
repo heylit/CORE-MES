@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // 988 a: emirde sonradan fasona alınan adım sunucu motorunda rotadaki fason adım gibi döner (CA-2): sonraki adım önceki iç adımın
-// bitişinden emrin termin günü kadar sonra başlar. Rotanın geri kalanı yürürlükteki rotadandır (983 b).
+// bitişinden emrin termin günü kadar sonra başlar. Rotanın geri kalanı emrin açıldığı rotadandır (5528).
 describe('plan (gerçek PostgreSQL): emirde fasona alınan adım (988 a)', () => {
   const o = planTestOrtami();
   test('ardıl adım termin günü kadar bekler; fason adım kuyruğa girmez', async () => {

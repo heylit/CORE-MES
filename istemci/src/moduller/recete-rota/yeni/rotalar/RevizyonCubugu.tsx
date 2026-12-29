@@ -122,7 +122,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const gonderir = yetki.rotaGonder && durumu === 'taslak';
   const gonder = () => { void eylem('gonder', O, duzen.taslakNotu(urunId) ?? V?.note ?? ''); };
   const onaylaSor = (x: Revizyon) => {
-    setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Açık emirler yeni revizyonla planlanır; revizyon sabitlenmiş emirler etkilenmez.',
+    setOnay({ baslik: `Rev ${x.no} onaylanıp yürürlüğe alınsın mı?`, metin: 'Yeni açılan emirler bu revizyonla açılır. Açık emirler açıldıkları revizyonla planlanır; yeni revizyona emrin "Rotayı güncelle" düğmesiyle geçer.',
       onayMetni: 'Onayla ve yürürlüğe al', yap: () => eylem('onayla', x) });
   };
   const silSor = (id: string, rev: Revizyon | null) => {

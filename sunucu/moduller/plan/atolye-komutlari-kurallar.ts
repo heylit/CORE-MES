@@ -266,7 +266,8 @@ function olayDenetimi(D: Nesne, o: AtolyeOlayi, simdi: number): KomutSonucu | nu
       if (!kimligiVar(D.tezgahlar, 'id', o.m)) return dogrulama('Tezgâh çalışmada yok.', 'olay.m');
       if (o.bas + o.saat < simdi) return dogrulama('Arıza geçmişte bitiyor; planı etkilemez.', 'olay.bas');
       return null;
-    case 'acil': return kimligiVar(D.urunler, 'id', o.urun) ? null : dogrulama('Ürün çalışmada yok.', 'olay.urun');
+    // 5528: eski rotalı emrin kaydı (asil) ürün değildir; yeni iş ürünün yürürlükteki rotasıyla açılır.
+    case 'acil': return dizi(D.urunler).some((u) => nesne(u) && String(u.id) === o.urun && u.asil === undefined) ? null : dogrulama('Ürün çalışmada yok.', 'olay.urun');
     case 'malzeme': return kimligiVar(D.malzemeler, 'kod', o.kod) ? null : dogrulama('Malzeme çalışmada yok.', 'olay.kod');
     case 'eksik': {
       if (!duzenleri(D).some((y) => kimligiVar(y.vardiyalar, 'id', o.vardiya))) return dogrulama('Vardiya çalışmada yok.', 'olay.vardiya');

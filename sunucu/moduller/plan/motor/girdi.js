@@ -257,6 +257,8 @@ function rrCevir(st) {
     const a = it.plan || null; const y = {};
     if (!a || a.id !== it.id) y.id = it.id;
     if (!a || a.ad !== it.name) y.ad = it.name;
+    /* 5528: eski revizyondan açılmış emrin rota kaydı; asil ürünün kendisidir (emir-rotasi-kurallar.ts) */
+    if (it.asil) y.asil = it.asil;
     const r = st.routes && st.routes[it.id];
     const steps = r ? (r.steps || []).slice().sort((p, q) => p.seq - q.seq) : [];
     const kHarita = {};
@@ -306,6 +308,9 @@ function rrCevir(st) {
       const bag = bagOf(s, i).map(([r, t]) => { const e = ((o0 && o0.bag) || []).find(([q]) => q === r); return e ? [r, t, ...e.slice(2)] : [r, t]; });
       if (!o0 || !rrEsit(o0.bag || [], bag)) z.bag = bag;
       if (!o0) z.aile = '';
+      /* 5528: aynı operasyonun ürünün yürürlükteki rotasındaki anahtarı (süre öğrenmesi ve "süre değişti" olayı) ve bu revizyondaki numarası (ekranda düğüm adımını bulmak için) */
+      if (it.asil) z.opNo = rotaOpNo(s);
+      if (it.asil && s.asilSeq != null) z.asilK = (adimAnahtari[it.asil] || {})[s.asilSeq] ?? String(s.asilSeq);
       return rrKur(o0, z);
     });
     adimAnahtari[it.id] = Object.fromEntries(steps.map((s, i) => [s.seq, rota[i].k]));
@@ -370,7 +375,7 @@ function rrCevir(st) {
       if (!a || !rrEsit(a.malzeme || [], mal)) y.malzeme = mal; }
     return rrKur(a, y);
   });
-  /* 1476-D: alt düğüm ürününün yürürlükteki rotasıyla dizilir (983 b: emir eski revizyondan açıldıysa rotada olmayan adımı yerleşmez).
+  /* 1476-D: alt düğüm emrin patlatmasında donmuş rotasıyla dizilir (5528; kaydı emir-rotasi-kurallar.ts bağlar).
      Adedi kök adedi x kök başına adet; termini yoktur, motor tüketen üst adımın başlangıcından geriye kurar. Tüketen adım bulunamazsa
      bağ uydurulmaz, düğüm emrin terminiyle bağımsız iş olur. Ürünü, rotası ya da çarpanı okunamayan düğüm plana girmez (adımları yerleşmez).
      Gelir ve ceza yalnız kök emrindir. dugumBiten: düğümün biten adımları (tmiBitenler); dugumBekleKalan: bitenlerin kalan beklemesi (4375 a). */
@@ -418,7 +423,7 @@ function rrCevir(st) {
     for (const s of siparisler) { if (fark[String(s.id)]) s.adimYeri = fark[String(s.id)]; else delete s.adimYeri; }
   }
   /* 4498 D2: 4309 alt emri (ayrı açılan parça emri) çıktısını tüketen adıma düğümdeki montaj bağıyla bağlanır: termini yoktur, tüketen
-     adımın başlangıcından geriye kurulur (mtStUygula). Tüketen emir planda yoksa, adım tüketen ürünün yürürlükteki rotasında bulunamazsa
+     adımın başlangıcından geriye kurulur (mtStUygula). Tüketen emir planda yoksa, adım tüketenin rotasında bulunamazsa
      ya da birim geçersizse bağ uydurulmaz, emir kendi terminiyle bağımsız kalır. Biten alt emir beklenecek iş taşımaz; iptal ya da biten emir bağlanmaz. */
   for (const o of st.orders || []) {
     const s = siparisler.find(x => String(x.id) === String(o.id)); if (!s) continue;
@@ -813,19 +818,28 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
   const k = rrKopya(kayit && kayit.items ? kayit : TMI_BOS_KAYIT);
   const d = durum || {};
   const urun0 = id => ((D0 && D0.urunler) || []).find(u => String(u.id) === id) || null;
+  /* 5528: eski rotalı emrin kaydı (asil) motor ayarını (ağırlık, aile, aparat) her okumada ürünün kendisinden alır: ayar yalnız ürüne yazılır.
+     Adımın ayarı aynı operasyonun adımındandır; anahtarı ve bağları kaydın kendi rotasına çevrilir. */
+  const asilOf = new Map((Array.isArray(d.items) ? d.items : []).flatMap(s => (s.asil ? [[s.id, s.asil]] : [])));
+  const kayittaki = (id, s) => ((((kayit && kayit.routes) || {})[id] || {}).steps || []).find(s) || null;
+  const asilAdimAyari = (id, adimlar, s) => {
+    const seq = s.asilSeq; if (seq == null) return undefined;
+    const u = urun0(id), p = (u && (u.rota || []).find((x, j) => rrSeq(x, j) === seq)) || (kayittaki(id, x => x.seq === seq) || {}).plan; if (!p) return undefined;
+    const bag = (p.bag || []).flatMap(([q, ...e]) => { const t = adimlar.find(x => x.asilSeq != null && String(x.asilSeq) === String(q)); return t ? [[String(t.seq), ...e]] : []; });
+    return Object.assign({}, p, { k: String(s.seq) }, p.bag ? { bag } : {});
+  };
   const maliyet = id => { const g = d.maliyet && d.maliyet.malzeme && d.maliyet.malzeme[id]; return g && g.paraBirimi === 'TRY' ? Number(g.birimMaliyet) : null; };
   if (Array.isArray(d.items)) {
     const eski = new Map((k.items || []).map(x => [String(x.id), x]));
     k.items = d.items.map(s => {
-      const o = eski.get(s.id) || {};
-      const plan = urun0(s.id) || o.plan;
-      return Object.assign({}, o, { id: s.id, code: s.code, name: s.name, type: s.type, unit: s.unit || '', cost: maliyet(s.id), stock: s.stock == null ? null : s.stock, disarida: s.disarida }, plan ? { plan } : {});
+      const kendi = s.asil || s.id, o = eski.get(kendi) || {};
+      const plan = urun0(kendi) || o.plan;
+      return Object.assign({}, o, s.asil ? { asil: s.asil } : {}, { id: s.id, code: s.code, name: s.name, type: s.type, unit: s.unit || '', cost: maliyet(kendi), stock: s.stock == null ? null : s.stock, disarida: s.disarida }, plan ? { plan } : {});
     });
   }
   if (Array.isArray(d.opdefs)) k.opdefs = d.opdefs.map(s => ({ id: s.id, code: s.code, name: s.name }));
   if (d.routes && Array.isArray(d.routeRevs)) {
     k.routes = Object.assign({}, k.routes || {});
-    const eskiAdim = (id, s) => ((((kayit && kayit.routes) || {})[id] || {}).steps || []).find(x => x.id === s.id) || null;
     for (const id of new Set(d.routeRevs.map(r => r.itemId))) {
       const r = d.routes[id]; if (!r) { delete k.routes[id]; continue; }
       const u = urun0(id);
@@ -833,7 +847,8 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
         /* çerçevenin süre kuralı (sureNormalle): çevrim işlem + değişim; işlem yoksa birim süre */
         const sayi = v => typeof v === 'number' && isFinite(v) && v >= 0 ? v : null;
         const proc = s.proc === undefined ? (sayi(s.cycle) || 0) : sayi(s.proc), chg = s.proc === undefined ? null : sayi(s.chg);
-        const plan = (u && (u.rota || []).find((x, j) => rrSeq(x, j) === s.seq)) || (eskiAdim(id, s) || {}).plan;
+        const plan = asilOf.has(id) ? asilAdimAyari(asilOf.get(id), r.steps || [], s)
+          : (u && (u.rota || []).find((x, j) => rrSeq(x, j) === s.seq)) || (kayittaki(id, x => x.id === s.id) || {}).plan;
         return Object.assign({}, s, { proc, chg, cycle: (proc || 0) + (chg || 0), depQty: s.depQty > 0 ? s.depQty : 1, minLot: s.minLot || 0, alts: (s.alts || []).slice(), altTimes: Object.assign({}, s.altTimes || {}), ins: (s.ins || []).map(x => ({ itemId: x.itemId, qty: x.qty })) }, plan ? { plan } : {});
       });
       k.routes[id] = { base: (k.routes[id] && k.routes[id].base) || 1, steps };

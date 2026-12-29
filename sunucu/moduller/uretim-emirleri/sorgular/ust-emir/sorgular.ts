@@ -236,6 +236,11 @@ export function zincirDugumleriGetir(db: Db, emirIdleri: readonly number[]): Pro
   );
 }
 
+// 5528: emrinPatlatmasi'nın toplu biçimi; bölünen iş patlatmayı kendi satırında taşır. Tek katmanlı emir listede yoktur.
+export function emirlerinPatlatmalari(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; patlatmaId: number }[]> {
+  return db.sorgu('SELECT id AS "emirId", patlatma_id AS "patlatmaId" FROM uretim_emri WHERE id = ANY($1::int[]) AND patlatma_id IS NOT NULL', [[...new Set(emirIdleri)]]);
+}
+
 // 1476: emrin açıldığı patlamış rota; tek katmanlı emirde null.
 export async function emrinPatlatmasi(db: Db, emirId: number): Promise<number | null> {
   return (await db.tek<{ p: number | null }>('SELECT patlatma_id AS p FROM uretim_emri WHERE id = $1', [emirId]))?.p ?? null;

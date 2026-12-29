@@ -5,7 +5,7 @@ import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { KaynakAdlari } from '../../kaynak-kodu.tsx';
 import { gercekFasoncular } from '../../kaynak-kodu.tsx';
 import { gununVardiyalari } from '../../tezgah-takvimi.ts';
-import type { PlanlamaCalismasi } from '../../tipler.ts';
+import { gercekUrunler, type PlanlamaCalismasi } from '../../tipler.ts';
 import { useAtolyeKomutlari, useOtomatikUygula } from '../atolye/gonder.ts';
 import { saatOku, simdiSaati } from '../kurallar.ts';
 import '../motor.css';
@@ -24,7 +24,7 @@ interface FormOzellikleri { c: PlanlamaCalismasi; ad: KaynakAdlari; ekle: (o: At
 
 export function OlayFormu({ c, ad, ekle, kapat, on }: FormOzellikleri) {
   const D = c.D;
-  const tezgahlar = D.tezgahlar; const urunler = D.urunler; const malzemeler = D.malzemeler ?? []; const fasoncular = gercekFasoncular(D.fasoncular);
+  const tezgahlar = D.tezgahlar; const urunler = gercekUrunler(D); const malzemeler = D.malzemeler ?? []; const fasoncular = gercekFasoncular(D.fasoncular);
   const vardiyalari = (gun: number | null) => gununVardiyalari(D, gun ?? Math.floor(simdiSaati(c, Date.now()) / 24)).flatMap((v) => (typeof v.id === 'string' ? [{ id: v.id, ad: typeof v.ad === 'string' ? v.ad : v.id }] : []));
   const gruplar = [...new Set(tezgahlar.map((t) => (typeof t.grup === 'string' ? t.grup : '')).filter(Boolean))];
   const [tur, setTur] = useState<OlayTuru>(on ?? 'ariza');

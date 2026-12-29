@@ -20,7 +20,7 @@ import { cikmaKarari, cikmayanUyarilari, type CikanIs, type Cikmayan } from './c
 import type { AcikEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
-  emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, surenOncul, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
+  emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, ROTADA_YOK, sureBos, surenOncul, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
   type KontrolOlcusu, type KontrolYuvasi, type PlanlanamamaHedefi, type SurenEksigi, type YerlesmemeNedeni,
 } from './planlanamama-kurallar.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -28,13 +28,13 @@ import { numuneAdetleri, type NumuneAdedi } from '../kalite-merkezi/disari.ts';
 import { firmaAra } from '../musteri-tedarikci/disari.ts';
 import { siparisinProjeleri, siparistenProjeAc } from '../projeler/disari.ts';
 import { DURUM_ANAHTARI } from '../recete-rota/disari.ts';
-import { acikRevizyonSayisi, durumRevizyonlari, emreKopyala, girdisiEksikRevizyonlar, revizyonGetir, revizyonlar as rotaRevizyonlari, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
-import type { DurumRotaAdimi } from '../rota/disari.ts';
+import { acikRevizyonSayisi, durumRevizyonlari, emreKopyala, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlar as rotaRevizyonlari, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import type { DurumRotaAdimi, PatlatmaDugumu } from '../rota/disari.ts';
 import { fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disari.ts';
 import { siparisKilitliAyrinti, siparisSatiriOzetleri, taslakSiparisAc } from '../siparisler/disari.ts';
 import { dusukStokSayisi } from '../stok/disari.ts';
 import {
-  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriZamanlari, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
+  adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, dagitilmamisTakvimler, emirlerinDugumleri, emirlerinIsEmriIdleri, emirlerinPatlatmalari, emirOnceligiYaz, isEmriKaynagiYaz, isEmriZamanlari, smartesYonetilenEmirler, isEmriVarliklari, makineYetkinlikIhlali,
   emirSonlari, emirSonuDonusu, payYerleriDegisirken, planlanacakIsEmirleri, rotadanAdimAdetleri, toplamEmirleriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gunYaz, isMerkeziKisiPaylari, planDuzenleri, takvimAnahtari, takvimGunleri, type TakvimKaynagi } from '../vardiya/disari.ts';
@@ -92,10 +92,10 @@ interface Baglam {
   isler: Map<number, Is>;
   // #1372: girensiz adımlı rotadan açılmış emir yerleşmez; emir no -> neden.
   rotaEksik: Map<string, string>;
-  // 983 b: sunucu motoru emri ürünün yürürlükteki rotasıyla dizer. Eski revizyondan açılmış emir -> yürürlükteki rotanın OP numaraları.
-  eskiRota: Map<number, ReadonlySet<string>>;
-  // 3250-2: motor emrin adımını ürünün yürürlükteki rotasının numarasıyla tanır; numarası emirdekinden ayrışan iş -> motordaki numarası
-  // (operasyon kimliğiyle bulunur). Yürürlükteki rotada olmayan iş eksi kimliğini alır: motor bulamaz, 'rotada-yok' yerleşmez.
+  // 5528: emri açıldığı rota revizyonu okunamayan emirler; motor onları ürünün yürürlükteki rotasıyla dizer.
+  rotasiOkunamayan: Set<number>;
+  // 3250-2, 5528: motor emrin adımını emrin kendi revizyonundaki numarayla tanır; numarası emirdekinden ayrışan iş -> motordaki numarası
+  // (operasyon kimliğiyle bulunur). O revizyonda olmayan iş eksi kimliğini alır: motor bulamaz, 'rotada-yok' yerleşmez.
   motorNo: Map<number, number>;
   kaynaklar: Map<string, KaynakBilgisi>;
   izinli: number[];
@@ -314,9 +314,14 @@ async function planKaynaklari(db: Db, kaynaklar: readonly RotaKaynagi[], istasyo
   return sonuc;
 }
 const isEmriKaynagi = (k: RotaKaynagi | null): PlanIsEmri['kaynak'] => (k === null || k.tur === 'istasyon' ? null : { tur: k.tur, id: k.id });
-// Emir başına düğümler ve düğüm ürünlerinin yürürlükteki revizyonu (yürürlükte rotası olmayan ürün null).
-interface DugumOnbellek { emirler: Map<number, Map<number, AdimDugumu>>; yururlukte: Map<number, number | null> }
-const dugumOnbellegi = (): DugumOnbellek => ({ emirler: new Map(), yururlukte: new Map() });
+// Emir başına düğümler ve düğümün patlatmada donmuş revizyonu (düğüm yolu -> revizyon).
+interface DugumOnbellek { emirler: Map<number, Map<number, AdimDugumu>>; revizyonlar: Map<number, ReadonlyMap<string, PatlatmaDugumu>> }
+const dugumOnbellegi = (): DugumOnbellek => ({ emirler: new Map(), revizyonlar: new Map() });
+export async function dugumRevizyonlari(db: Db, emirIdleri: readonly number[]): Promise<DugumOnbellek['revizyonlar']> {
+  const patlatmalar = await emirlerinPatlatmalari(db, emirIdleri);
+  const dugumler = await patlatmaDugumleri(db, [...patlatmalar.values()]);
+  return new Map([...patlatmalar].flatMap(([emirId, p]) => { const d = dugumler.get(p); return d === undefined ? [] : [[emirId, d] as const]; }));
+}
 async function dugumleriDoldur(db: Db, dugumler: DugumOnbellek, emirIdleri: readonly number[]): Promise<void> {
   const eksik = [...new Set(emirIdleri)].filter((id) => !dugumler.emirler.has(id));
   if (eksik.length > 0) for (const [id, d] of await emirlerinDugumleri(db, eksik)) dugumler.emirler.set(id, d);
@@ -326,22 +331,18 @@ async function isRotalariniDoldur(db: Db, isler: readonly PlanIsEmri[], rotalar:
   await rotalariDoldur(db, rotalar, isler.map((i) => i.kaynakRotaRevizyonId));
   const rotasiz = isler.filter((i) => i.uretimEmriId > 0 && !(rotalar.get(i.kaynakRotaRevizyonId)?.adimlar ?? []).some((a) => rotaAdimiMi(a, i)));
   await dugumleriDoldur(db, dugumler, rotasiz.map((i) => i.uretimEmriId));
-  const urunler = new Set(rotasiz.flatMap((i) => {
-    const no = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo)?.malzemeNo;
-    return no === undefined || no === i.malzemeNo || dugumler.yururlukte.has(no) ? [] : [no];
-  }));
-  if (urunler.size === 0) return;
-  const yururlukte = await yururluktekiRevizyonIdleri(db, [...urunler]);
-  for (const no of urunler) dugumler.yururlukte.set(no, yururlukte.get(no) ?? null);
-  await rotalariDoldur(db, rotalar, [...yururlukte.values()]);
+  const katmanli = [...new Set(rotasiz.map((i) => i.uretimEmriId))].filter((id) => (dugumler.emirler.get(id)?.size ?? 0) > 0 && !dugumler.revizyonlar.has(id));
+  if (katmanli.length === 0) return;
+  for (const [id, d] of await dugumRevizyonlari(db, katmanli)) dugumler.revizyonlar.set(id, d);
+  await rotalariDoldur(db, rotalar, katmanli.flatMap((id) => [...dugumler.revizyonlar.get(id)?.values() ?? []].map((d) => d.revizyonId)));
 }
-// Çok katmanlı emrin alt düğüm adımı (RR-7) kök rotada yoktur (emirde 1010, rotada 10): adımı, düğüm ürününün yürürlükteki rotasında
-// kaynak op numarasıyla bulunur. Bulunmazsa rota adımı yok sayılır (kaynaksız kalır).
+// Çok katmanlı emrin alt düğüm adımı (RR-7) kök rotada yoktur (emirde 1010, rotada 10): adımı, düğümün patlatmada donmuş
+// revizyonunda bulunur (kimliksiz iş emrinde kaynak op numarasıyla). Bulunmazsa rota adımı yok sayılır (kaynaksız kalır).
 function dugumAdimi(i: PlanIsEmri, rotalar: RotaOnbellek, dugumler: DugumOnbellek) {
   const d = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo);
   if (d === undefined || d.malzemeNo === i.malzemeNo) return undefined;
-  const r = dugumler.yururlukte.get(d.malzemeNo) ?? null;
-  return r === null ? undefined : rotalar.get(r)?.adimlar.find((a) => (i.operasyonId == null ? a.opNo === d.kaynakOpNo : a.operasyonId === i.operasyonId));
+  const r = dugumler.revizyonlar.get(i.uretimEmriId)?.get(d.dugum)?.revizyonId;
+  return r === undefined ? undefined : rotalar.get(r)?.adimlar.find((a) => (i.operasyonId == null ? a.opNo === d.kaynakOpNo : a.operasyonId === i.operasyonId));
 }
 async function isKur(
   db: Db, i: PlanIsEmri, rotalar: RotaOnbellek, urunler: Map<number, { kod: string; ad: string }>, istasyonMakineleri: IstasyonMakineleri,
@@ -643,7 +644,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     else isler.set(i.id, await isKur(db, adimDurumuyla(i), rotalar, urunler, istasyonMakineleri, dugumler, kapali, oranlar.get(i.id)));
   }
   const b: Baglam = {
-    simdi, okumaDk: ((ortak?.okumaAni ?? simdi) - simdi) / DK, gun0, hedef, ayar, isler, rotaEksik, eskiRota: new Map(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari,
+    simdi, okumaDk: ((ortak?.okumaAni ?? simdi) - simdi) / DK, gun0, hedef, ayar, isler, rotaEksik, rotasiOkunamayan: new Set(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari,
     disSon: { sonlar, kayitlar: sonlar.length === 0 ? new Map() : await donusKayitlari(db, hedef), fasonGun }, bedelAyari: await s.bedelAyariOku(db, hedef),
     finansmanOraniGun: await bir('finansman', () => planFinansmanOrani(db, tesisGunu(simdi))), kurlar: await bir('kurlar', () => planKurlari(db, tesisGunu(simdi))),
     yetkinlik: await bir('yetkinlik', () => yetkinlikOku(db)),
@@ -683,8 +684,8 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     if (d.tur === 'acil_emir') for (const i of await denemeIsleri(db, d, rotalar, urunler, istasyonMakineleri, fasonGun)) isler.set(i.id, i);
   }
   devirleriKur(isler);
-  b.eskiRota = await eskiRotaliEmirler(db, isler, rotalar, ortak);
-  b.motorNo = await motorNumaralari(db, isler, rotalar, b.eskiRota, ortak);
+  b.motorNo = await motorNumaralari(db, isler, rotalar, dugumler);
+  if (planMotoru !== null) for (const i of isler.values()) if (i.uretimEmriId > 0 && !rotalar.get(i.kaynakRotaRevizyonId)?.adimlar.length) b.rotasiOkunamayan.add(i.uretimEmriId);
   return b;
 }
 
@@ -695,61 +696,34 @@ type MotorNoIsleri = ReadonlyMap<number, Pick<PlanIsEmri, 'id' | 'tur' | 'operas
 export async function motorNumaralariOku(db: Db, isler: readonly PlanIsEmri[]): Promise<ReadonlyMap<number, number>> {
   if (isler.length === 0) return new Map();
   const harita: MotorNoIsleri = new Map(isler.map((i) => [i.id, i]));
-  const rotalar: RotaOnbellek = new Map();
-  return motorNumaralari(db, harita, rotalar, await eskiRotaliEmirler(db, harita, rotalar));
+  return motorNumaralari(db, harita, new Map(), dugumOnbellegi());
 }
 
-// Açık emir numarasını korur (3250 b); motor ise emri ürünün yürürlükteki rotasıyla, rotanın numarasıyla dizer. Rota adımı (tek katman)
-// kimlikle bulunur; bulunamayan adım eski revizyondan açılmış emirde (983 b) rotada yoktur, çok katmanlı emrin düğüm adımı numarasıyla kalır.
-async function motorNumaralari(
-  db: Db, isler: MotorNoIsleri, rotalar: RotaOnbellek, eskiRota: Baglam['eskiRota'], ortak?: BaglamOrtak,
-): Promise<Baglam['motorNo']> {
+// Açık emir numarasını korur (3250 b); motor ise emri açıldığı revizyonun güncel numarasıyla dizer (5528; op numaraları yeniden dizilmiş
+// olabilir). Adım kimlikle, kimliksiz eski iş emrinde numarayla bulunur. O revizyonda olmayan adım ("Rotayı güncelle"den kalan) motorda
+// yoktur; çok katmanlı emrin düğüm adımı numarasıyla kalır.
+async function motorNumaralari(db: Db, isler: MotorNoIsleri, rotalar: RotaOnbellek, dugumler: DugumOnbellek): Promise<Baglam['motorNo']> {
   const h: Baglam['motorNo'] = new Map();
   if (planMotoru === null) return h;
-  const rotali = [...isler.values()].filter((i) => (i.tur ?? 'rota') === 'rota' && i.operasyonId != null);
-  const nolar = [...new Set(rotali.map((i) => i.malzemeNo))];
-  if (nolar.length === 0) return h;
-  const yururlukte = await ortakOku(ortak, `yururlukte:${[...nolar].sort((a, c) => a - c).join(',')}`, () => yururluktekiRevizyonIdleri(db, nolar));
-  await rotalariDoldur(db, rotalar, [...yururlukte.values()]);
-  const dugumler = dugumOnbellegi();
-  await dugumleriDoldur(db, dugumler, rotali.filter((i) => i.uretimEmriId > 0 && eskiRota.has(i.uretimEmriId)).map((i) => i.uretimEmriId));
+  const rotali = [...isler.values()].filter((i) => (i.tur ?? 'rota') === 'rota');
+  await rotalariDoldur(db, rotalar, rotali.map((i) => i.kaynakRotaRevizyonId));
+  const olmayan: typeof rotali = [];
   for (const i of rotali) {
-    const r = yururlukte.get(i.malzemeNo);
-    if (r === undefined) continue;
-    const a = rotalar.get(r)?.adimlar.find((x) => x.operasyonId === i.operasyonId);
-    if (a !== undefined) { if (a.opNo !== i.opNo) h.set(i.id, a.opNo); continue; }
-    if (!eskiRota.has(i.uretimEmriId) || i.uretimEmriId <= 0) continue;
+    const adimlar = rotalar.get(i.kaynakRotaRevizyonId)?.adimlar ?? [];
+    const a = adimlar.find((x) => rotaAdimiMi(x, i));
+    if (a !== undefined) { if (a.opNo !== i.opNo) h.set(i.id, a.opNo); } else if (adimlar.length > 0 && i.uretimEmriId > 0) olmayan.push(i);
+  }
+  await dugumleriDoldur(db, dugumler, olmayan.map((i) => i.uretimEmriId));
+  for (const i of olmayan) {
     const d = dugumler.emirler.get(i.uretimEmriId)?.get(i.opNo);
     if (d === undefined || d.malzemeNo === i.malzemeNo) h.set(i.id, -i.id);
   }
   return h;
 }
 
-// Yürürlükteki rotanın adımları kimlikle ('k') ve numarayla ('n'); emrin adımı kimliği varsa kimlikle aranır (3250-2: numara yeniden dizilmiş
-// olabilir), kimliksiz eski iş emrinde numarayla. Emir eski revizyondan açılmadıysa undefined.
-const rotadakiAnahtarlar = (adimlar: readonly { opNo: number; operasyonId: number }[]): ReadonlySet<string> =>
-  new Set(adimlar.flatMap((a) => [`k${String(a.operasyonId)}`, `n${String(a.opNo)}`]));
-const eskiRotadaVar = (b: Baglam, i: { uretimEmriId: number; opNo: number; operasyonId?: number | null }): boolean | undefined =>
-  b.eskiRota.get(i.uretimEmriId)?.has(i.operasyonId == null ? `n${String(i.opNo)}` : `k${String(i.operasyonId)}`);
+const rotasindaYok = (b: Baglam, i: { id: number }): boolean => b.motorNo.get(i.id) === -i.id;
 const rotaAdimiMi = (a: { opNo: number; operasyonId: number }, i: { opNo: number; operasyonId?: number | null }): boolean =>
   (i.operasyonId == null ? a.opNo === i.opNo : a.operasyonId === i.operasyonId);
-
-async function eskiRotaliEmirler(db: Db, isler: MotorNoIsleri, rotalar: RotaOnbellek, ortak?: BaglamOrtak): Promise<Baglam['eskiRota']> {
-  const h: Baglam['eskiRota'] = new Map();
-  if (planMotoru === null) return h;
-  const nolar = [...new Set([...isler.values()].map((i) => i.malzemeNo))];
-  const yururlukte = await ortakOku(ortak, `yururlukte:${[...nolar].sort((a, c) => a - c).join(',')}`, () => yururluktekiRevizyonIdleri(db, nolar));
-  await rotalariDoldur(db, rotalar, [...isler.values()].flatMap((i) => {
-    const r = yururlukte.get(i.malzemeNo);
-    return r === undefined || r === i.kaynakRotaRevizyonId ? [] : [r];
-  }));
-  for (const i of isler.values()) {
-    const r = yururlukte.get(i.malzemeNo);
-    if (r === undefined || r === i.kaynakRotaRevizyonId || h.has(i.uretimEmriId)) continue;
-    h.set(i.uretimEmriId, rotadakiAnahtarlar(rotalar.get(r)?.adimlar ?? []));
-  }
-  return h;
-}
 
 // 4367: AQL lot kuralı olan kalite adımlarının numunesi (Kalite Merkezi numuneAdetleri). Yalnız KAL grubundaki operasyon tipinde, kuralı
 // olan opta; anahtar iş emri kimliği. Kuralsız adım haritada yoktur, süresi bugünkü hesaptır. Sıkılık parçanın (ürün kodu) lot geçmişindendir.
@@ -887,7 +861,7 @@ function bekleyenAdimlar(
 // 4741, 4744: emirdeki açık ek adımlar (rework, tamir, ek), makinesi ve süresi yazılmışsa. Kokpit onları tezgâhın dolu saati olarak görür, yayın da
 // yazar. Planda elle seçilmiş kaynak emirdekinin önündedir. Kaynağı boş, kişi, pasif ya da kapsam dışı olan ve emri bekleyen gelmez: yazılması
 // bütün yazımı reddettirecek ya da yer alamayacaktır, nedenini plan listesi söyler. yazilir false: yayın yerine dokunmaz (sahada çalışan,
-// kilitli, dondurulmuş ya da bölünmüş).
+// kilitli, dondurulmuş ya da bölünmüş). Rotası güncellenen emirde yeni revizyonda olmayan süren adım da bunlar gibidir (motorunAdimi).
 export async function acikEkAdimlar(db: Db, k: Kullanici): Promise<AcikEkAdim[]> {
   const b = await baglamKur(db, k, null, undefined, true);
   const canli = new Map((await s.yerlesimler(db, null)).map((y) => [y.isEmriId, y]));
@@ -896,9 +870,9 @@ export async function acikEkAdimlar(db: Db, k: Kullanici): Promise<AcikEkAdim[]>
   const baglar = partiBaglariOf(b);
   const onculIdleri = (i: Is) => [...icOnculler(b.isler, i).map((o) => o.is.id), ...(baglar.get(i.id) ?? [])];
   return isler.flatMap((i) => {
-    if ((i.tur ?? 'rota') === 'rota') return [];
+    if (motorunAdimi(b, i) || (rotaAdimi(i) && i.durum !== 'basladi')) return [];
     const yer = canli.get(i.id);
-    const kaynak = yer?.elleKaynak ? yer.kaynak : i.kaynak;
+    const kaynak = rotaAdimi(i) ? surenKaynagi(b, i) : yer?.elleKaynak ? yer.kaynak : i.kaynak;
     const v = kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(kaynak));
     if (kaynak?.tur !== 'makine' || i.sureDk === null || hedefsizMi(i) || v === undefined || !v.aktif || !izinliMi(b, v) || b.bekleyenEmirler.has(i.uretimEmriId)) return [];
     const kilitli = yer !== undefined && (yer.kilitli || yer.dondurulmus || (yer.parcalar?.length ?? 0) > 1);
@@ -977,7 +951,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   // 4880: motor süren işi yalnız makinedeki rota adımında tanır. Kişide ya da rotada olmayan adımda süren iş, plan ekranının gösterdiği
   // aralıkla sabit gider: ardılı bitişini bekler, kaynağı dolu kalır. Bitişi bilinmeyenin ardılı yerleşmez (bekleyenAdimlar).
   const isOf = new Map([...b.isler.values()].map((i) => [anahtarOf(i.id)!, i]));
-  const sabitSuren = new Map(surenler.flatMap((c) => { const i = isOf.get(c.anahtar); return i !== undefined && !yeniden.has(i.id) && !kisiye.has(i.id) && (c.makineId === null || !rotaAdimi(i)) ? [[c.anahtar, i] as const] : []; }));
+  const sabitSuren = new Map(surenler.flatMap((c) => { const i = isOf.get(c.anahtar); return i !== undefined && !yeniden.has(i.id) && !kisiye.has(i.id) && (c.makineId === null || !motorunAdimi(b, i)) ? [[c.anahtar, i] as const] : []; }));
   const calisanlar = surenler.filter((c) => !sabitSuren.has(c.anahtar));
   const calisan = new Set(surenler.map((c) => c.anahtar));
   const sabitParcalar = yerlesimler.flatMap((y) => {
@@ -1002,7 +976,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   }));
   // Sabit duran ek adım da gider: motor onu rotadan bilmez, bilmezse ardılı onun bitişini beklemez (4880).
   const emirleri = new Set([...hepsi, ...adayli.keys()].map((id) => b.isler.get(id)!.uretimEmriId));
-  const sabitEkler = [...new Set(sabitParcalar.map((x) => isOf.get(x.anahtar)))].flatMap((i) => (i !== undefined && !rotaAdimi(i) && emirleri.has(i.uretimEmriId) ? [i.id] : []));
+  const sabitEkler = [...new Set(sabitParcalar.map((x) => isOf.get(x.anahtar)))].flatMap((i) => (i !== undefined && !motorunAdimi(b, i) && emirleri.has(i.uretimEmriId) ? [i.id] : []));
   const ekAdimlar = ekAdimlari(b, [...hepsi, ...adayli.keys(), ...sabitEkler], anahtarOf, adayli);
   // 1202: fason dönüşünü bekleyen adım (bağımsız değilse; motorsuz yoldaki enErken gibi).
   const fasonBekleme = hepsi.flatMap((id) => {
@@ -1120,14 +1094,12 @@ type MotorParcasi = { no: number; adet: number; kaynak: Kaynak; baslangic: Date;
 // 168 b: sunucu motoru kayıtlıyken vardiyası tanımsız tezgâhın işi yerleşmez (motor sürekli çalışma varsaymaz).
 const VARDIYASIZ = 'Tezgâhın vardiyası tanımsız.';
 const KISI_VARDIYASIZ = 'Kişinin vardiyası seçilmemiş.';
-// 983 b (geçici; 1609 a ile emir açıldığı revizyonla planlanacak): sunucu motoru emri bugün yürürlükteki rotayla dizer, emir eski revizyondan
-// açıldıysa adımlar emirdekinden farklı olabilir. 1567 a: istasyon ve süre, adım rotadaki sırasında eşleşirse emirdendir.
-const ESKI_ROTA = 'emir eski rota revizyonundan açıldı; plan ürünün yürürlükteki rotasının adımlarıyla kuruldu, istasyon ve süreler emirdendir.';
+const ROTA_OKUNAMADI = 'emrin açıldığı rota revizyonu okunamadı; plan ürünün yürürlükteki rotasının adımlarıyla kuruldu.';
 const CALISIYOR_YERSIZ = 'Sahada çalışıyor; plana girmeden başladı, yayın çalışan işe yer yazmaz.';
 const KISIYE_EK = 'Kişiye verilen ek adım yayınla yerleşmez; makine seçin ya da planda elle yerleştirin.';
 const HENUZ_YAZILMADI = 'Bu plana henüz yazılmadı; planı güncelleyip canlıya alın.';
-// 981 a-1: sunucu motoru kayıtlıyken öncülü yerleşmeyen adım da yerleşmez (bekler). Sıra: kaynağı kullanımda değil, yürürlükteki
-// rotada yok (983 b), önceki adımı yerleşmedi.
+// 981 a-1: sunucu motoru kayıtlıyken öncülü yerleşmeyen adım da yerleşmez (bekler). Sıra: kaynağı kullanımda değil, emrin
+// rotasında yok, önceki adımı yerleşmedi.
 function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): YerlesmemeNedeni {
   if (planMotoru === null) return yerlesmeme('bilinmiyor', 'Yerleştirilmedi.');
   const k = i.kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(i.kaynak));
@@ -1135,7 +1107,7 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
     return k.tur === 'makine' ? yerlesmeme('makine-pasif', `${k.ad} makinesi kullanımda değil.`, hedef('makine', k.id, k.ad))
       : yerlesmeme('kisi-pasif', `${k.ad} kullanımda değil.`, hedef('kisi', k.id, k.ad));
   }
-  if (eskiRotadaVar(b, i) === false) return yerlesmeme('rotada-yok', 'Adım ürünün yürürlükteki rotasında yok; emir eski rota revizyonundan açıldı.');
+  if (rotasindaYok(b, i)) return ROTADA_YOK;
   // Süresi ya da kaynağı boş süren öncülün planda yazılı yeri varsa ardıl o yere göre dizilir, beklemez.
   for (const { is } of icOnculler(b.isler, i)) {
     const eksik = surenEksigi(b, is);
@@ -1155,7 +1127,7 @@ function ekAdimlari(
 ): NonNullable<PlanMotoruIstegi['ekAdimlar']> {
   const sayi = (x: string | null) => (x === null || x.trim() === '' || !Number.isFinite(Number(x)) ? null : Number(x));
   const emri = (e: number) => [...b.isler.values()].filter((x) => x.uretimEmriId === e).sort((x, y) => x.sira - y.sira);
-  return idler.map((id) => b.isler.get(id)!).filter((i) => (i.tur ?? 'rota') !== 'rota').sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira)
+  return idler.map((id) => b.isler.get(id)!).filter((i) => !motorunAdimi(b, i)).sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira)
     .flatMap((i) => {
       const ayarDk = i.ayarSuresiDk === null ? 0 : sayi(i.ayarSuresiDk), birimDk = sayi(i.birimSureDk);
       if (ayarDk === null || birimDk === null) return [];
@@ -1424,6 +1396,8 @@ function ilkTeslimGecikmesi(b: Baglam, is: Is, y: Yer): string | null {
 }
 
 const rotaAdimi = (i: Is) => (i.tur ?? 'rota') === 'rota';
+// 5528: "Rotayı güncelle"den kalan süren adım emrin yeni revizyonunda yoktur; motor onu ek adım gibi rotasız tanır.
+const motorunAdimi = (b: Baglam, i: Is): boolean => rotaAdimi(i) && !rotasindaYok(b, i);
 const planlanacak = (i: Is) => i.durum === 'planli' || i.durum === 'basladi';
 // 1034: hatalı parçanın kolundaki kalite kararı adımı ve planlamanın doldurmadığı rework adımı süresiz ve kaynaksızdır; plan onları dizmez.
 // B-2482-11: öteki kaynaksız ek adımın tek nedeni EK_ADAYSIZ'dır; aday tezgâhı motor önerisi kurar (ekAdimAdaylari).
@@ -1587,7 +1561,7 @@ function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
     ...yerlesimler.flatMap((y) => y.uyarilar.map((u) => `${y.emirNo} OP ${y.opNo}: ${u}`)),
     ...yerlesmemis.map((y) => `${y.emirNo} OP ${y.opNo}: yerleşmedi; ${y.neden.toLocaleLowerCase('tr-TR')}`),
     ...[...b.rotaEksik].map(([emirNo, neden]) => `${emirNo}: plana alınmadı. ${neden}.`),
-    ...emirSatirlari.filter((e) => b.eskiRota.has(e.uretimEmriId)).map((e) => `${e.emirNo}: ${ESKI_ROTA}`),
+    ...emirSatirlari.filter((e) => b.rotasiOkunamayan.has(e.uretimEmriId)).map((e) => `${e.emirNo}: ${ROTA_OKUNAMADI}`),
   ];
   return { yerler, yerlesimler, yerlesmemis, emirler: emirSatirlari, istasyonYuku, personelYuku: personelVerisi(b, yerler), uyarilar: uyari };
 }
@@ -3348,7 +3322,7 @@ async function planlanabilirlikKur(db: Db, k: Kullanici): Promise<Planlanabilirl
         adimlar: [...l].sort((x, y) => x.opNo - y.opNo).map((i) => {
           const istasyon = i.istasyonId == null ? null : hedef('istasyon', i.istasyonId, adlar.get(i.istasyonId) ?? null);
           const { kok, kontroller } = emirAdimKontrolleri(nedenler.get(i.id)!, {
-            rotadaVar: eskiRotadaVar(b, i) !== false, sureVar: i.sureDk !== null, istasyon,
+            rotadaVar: !rotasindaYok(b, i), sureVar: i.sureDk !== null, istasyon,
           });
           const kokAdim = kok === 'oncul' || kok === 'bagli-parti' ? bekledigi(i) : null;
           return {

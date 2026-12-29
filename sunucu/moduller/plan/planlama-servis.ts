@@ -43,7 +43,8 @@ import {
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
-import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, acikEkAdimlar, TAKVIM_GUN, tutarAdedi, type PlanGenelGideri } from './servis.ts';
+import { dugumAnahtari, emirRotalariniAyir } from './emir-rotasi-kurallar.ts';
+import { aqlNumuneleri, calisanAdimlar, canliOzeti, dugumRevizyonlari, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, acikEkAdimlar, TAKVIM_GUN, tutarAdedi, type PlanGenelGideri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { teklifDenemesi, type DenemeSonucu, type TeklifTaslagi } from './teklif-denemesi.ts';
 
@@ -300,6 +301,13 @@ export async function kapasite(db: Db, kullanici: Kullanici, simdi = Date.now())
 // yetkisiyle kaynak okuması. kaynakOku takvim eki taşımaz; ekleyen çağırandır (planlamaGirdisi, teklifDene: 1769 a).
 const PLANLAMA_SURUMU = 2;
 
+// Çok katmanlı açık emirlerin düğüm revizyonları (emirRotalariniAyir); düğümlü emir yoksa okuma yapılmaz.
+async function dugumRevizyonHaritasi(db: Db, emirler: NonNullable<DurumCevabi['emirler']>['orders']): Promise<Map<string, number>> {
+  const katmanli = emirler.filter((o) => o.dugumler !== undefined && o.status !== 'tamam' && o.status !== 'iptal').map((o) => o.kayitNo);
+  if (katmanli.length === 0) return new Map();
+  return new Map([...await dugumRevizyonlari(db, katmanli)].flatMap(([id, l]) => [...l].map(([dugum, x]) => [dugumAnahtari(String(id), dugum), x.revizyonId] as const)));
+}
+
 export function kaynakOku(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi> {
   return okumaBellegiyle(db, () => kaynakOkuKur(db, kullanici));
 }
@@ -366,16 +374,16 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
   // 4744: emre sonradan eklenen adım (rework, tamir, ek) rotada yoktur; girdi.js onu tezgâhın dolu saati ve ardılının beklemesi yapar. Bağlam okuması
   // pahalı olduğundan yalnız ek adım varsa. Emri ya da makineyi okuyamayanda null: çalışmadaki satırlara dokunulmaz.
   const ekAdimlar = !emirOkur || !yetkiliMi(kullanici, ISTASYON_OKUMA) ? null
-    : acik.some((i) => (i.tur ?? 'rota') !== 'rota')
-      ? (await acikEkAdimlar(db, kullanici)).map(({ kaynak, yazilir: _, ...e }) => ({ ...e, m: String(kaynak.id), onculler: e.onculler.map((a) => esle.get(a) ?? a), ardillar: e.ardillar.map((a) => esle.get(a) ?? a) }))
+    : acik.some((i) => (i.tur ?? 'rota') !== 'rota' || motorNo.get(i.id) === -i.id)
+      ? (await acikEkAdimlar(db, kullanici)).map(({ kaynak, yazilir: _, ...e }) => ({ ...e, anahtar: esle.get(e.anahtar) ?? e.anahtar, m: String(kaynak.id), onculler: e.onculler.map((a) => esle.get(a) ?? a), ardillar: e.ardillar.map((a) => esle.get(a) ?? a) }))
       : [];
   const malzemeKalan = await motorMalzemeKalani(db, (d.emirler?.orders ?? []).filter((e) => e.status !== 'tamam' && e.status !== 'iptal').map((e) => e.kayitNo));
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
     // Ekrana giden okuma (planlamaKaynagi) emrin numarasını korur; yalnız motora giden kopya rotanın numarasına çevrilir.
-    durum: { ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
+    durum: emirRotalariniAyir({ ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
       ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }),
-      ...(d.emirler == null ? {} : { emirler: { ...d.emirler, malzemeKalan } }) },
+      ...(d.emirler == null ? {} : { emirler: { ...d.emirler, malzemeKalan } }) }, await dugumRevizyonHaritasi(db, d.emirler?.orders ?? [])),
     ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, ekAdimlar },
   };
 }

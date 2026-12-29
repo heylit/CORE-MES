@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriRotaBaglari, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, type UretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, isEmriRotaBaglari, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, type UretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -29,7 +29,7 @@ import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, KOPYA_OKUNAMADI, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
   istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, oncekiRotaAdimi, type EmirAdimiRotada, type EmirAdimininBagi, type RevizyonAdimlari, sunucuRevizyonlariyla, planAlanlariniKoru,
-  bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi, type AdimBagiSatiri,
+  bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, rotadakiYerleriYaz, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi, type AdimBagiSatiri,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
 import { statuAdimi, surectekiMalzeme, type Surec } from './surec-kurallar.ts';
@@ -162,6 +162,17 @@ async function fasonTahminiEkle(db: Db, emirler: EmirKaydi[]): Promise<EmirKaydi
   return emirler.map((e) => ({ ...e, isEmirleri: e.isEmirleri.map((i) => (tahmin.has(i) ? { ...i, tahminGun: tahmin.get(i)! } : i)) }));
 }
 
+// 5528: adımın yeri emrin kendi revizyonundan, okuyanın rota yetkisine bakmadan; kişiye yalnız yer sayısı gider, aynı emir herkeste aynı
+// adımı gösterir.
+async function yerleriEkle(db: Db, emirler: EmirKaydi[]): Promise<EmirKaydi[]> {
+  const rotali = emirler.filter((e) => e.kaynakRotaRevizyonId !== null);
+  if (rotali.length === 0) return emirler;
+  return rotadakiYerleriYaz(
+    emirler, await revizyonlarinOperasyonKimlikleri(db, [...new Set(rotali.map((e) => e.kaynakRotaRevizyonId!))]),
+    await isEmriOperasyonKimlikleri(db, rotali.flatMap((e) => e.isEmirleri.flatMap((i) => (i.id === undefined ? [] : [i.id])))),
+  );
+}
+
 // 3330 a: bitmemiş fason adımın açık siparişindeki firma tarihi (tek okuma; bitmemiş fason adım yoksa sorgu yok).
 async function fasonSiparisEkle(db: Db, emirler: EmirKaydi[], noGorunur: boolean): Promise<EmirKaydi[]> {
   const idler = fasonSiparisiSorulacaklar(emirler);
@@ -285,7 +296,7 @@ export async function durumVeEmirler(
   const rotaRevizyonlari = rotaOkur ? await rotaRevizyonlariEskiCiktiyla(db) : [];
   const fasonFirmalari = rotaOkur ? await firmaAra(db, { metin: '', sinir: FASON_ARAMA_SINIRI, fason: true }) : null;
   const adimYerleri = rotaOkur ? await turdekiAktifKonumlar(db, ADIM_YERI_TURLERI) : null;
-  const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await emirDilimi(db, emirSecimi)), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
+  const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await yerleriEkle(db, await emirDilimi(db, emirSecimi))), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
   const bitenIdler = (emirDilimleri ?? []).filter((e) => e.durum === 'bitti').map((e) => e.id);
   const kapanislar = await kapanisSonuclari(db, bitenIdler), bekleyenler = await bekleyenHatalilar(db, bitenIdler);
   const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true })) : null;
@@ -338,7 +349,7 @@ export async function statuluKarsilastirmaKaynagi(db: Db, kullanici: Kullanici):
   const revizyonlar = await durumRevizyonlari(db, null, true);
   const statuler = (await sorgular.statuler(db)).map((x) => ({ id: x.id, ad: x.ad, adim: statuAdimi(revizyonlar, x.kaynakAdim) }));
   if (!yetkiliMi(kullanici, EMIR_OKUMA)) return { statuler, surec: null };
-  const kayitlar: EmirKaydi[] = await emirDilimi(db);
+  const kayitlar = await yerleriEkle(db, await emirDilimi(db));
   const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db));
   const tasinanlar = await emirlerinTasinanGirdisi(db, kayitlar.filter((e) => e.durum === 'planli' || e.durum === 'basladi').map((e) => e.id));
   return { statuler, surec: surectekiMalzeme({ kayitlar, tasinanlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };

@@ -2,7 +2,7 @@ import type { BekleyenKarari, PlanlamaYazGovdesi } from '#paylasilan/sozlesme/pl
 import type { YazCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { GeriAlYigini, PLAN_GERI_ALMA, VERI_GERI_ALMA } from './durum.ts';
-import type { BekleyenDegisiklik, GeriYama, PlanlamaCalismasi } from './tipler.ts';
+import { asilUrunu, type BekleyenDegisiklik, type GeriYama, type PlanlamaCalismasi } from './tipler.ts';
 import { PLANLAMA_ANAHTARI } from './veri.ts';
 
 // Planlama çalışmasının tek yazma kapısı (221 c: tercih, ağırlık ve karar alanları `:planlama` kaydında). Yalnız bu anahtara yazar;
@@ -470,10 +470,11 @@ export function etkilenenIsler(o: PlanlamaCalismasi, y: PlanlamaCalismasi, yamal
     return m.every((x) => x !== null) ? m as string[] : null;
   };
   const aY = o as unknown as Record<string, unknown>, bY = y as unknown as Record<string, unknown>;
+  const asil = asilUrunu(y.D);
   for (const g of yamalar) {
     const [k, d] = g.yol;
     if (k === 'D' && d === 'siparisler' && g.id) sonuc.add(g.id);
-    else if (k === 'D' && d === 'urunler' && g.id) for (const s of [...o.D.siparisler, ...y.D.siparisler]) { if (s.urun === g.id) sonuc.add(s.id); }
+    else if (k === 'D' && d === 'urunler' && g.id) for (const s of [...o.D.siparisler, ...y.D.siparisler]) { if (s.urun === g.id || asil(s.urun) === g.id) sonuc.add(s.id); }
     else if (k === 'D' && d === 'tezgahlar' && g.id) tezgahta(g.id);
     else if (k === 'locks' && g.id) { const r = isler.find((x) => x.id === g.id); if (!r) return ['*']; sonuc.add(r.job); }
     else if ((k === 'down' || k === 'ekMesai') && d === undefined) { const m = tezgahlar(aY[k], bY[k]); if (m === null) return ['*']; m.forEach(tezgahta); }
