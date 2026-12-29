@@ -484,7 +484,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
 
   it('5459: müşterinin malını bekleyen iş yoksa neden yalnız o müşterinin işine verildiğini söyler; bizim malımızda söylemez', async () => {
     const pencereAc = async (mallar: { malzemeId: number; musteri: string | null }[]) => {
-      uvKur(uvCevabi({ emirler: [] }), undefined, { 'GET /stok/musteri-mallari': () => json(200, { mallar }) });
+      uvKur(uvCevabi({ emirler: [] }), undefined, { 'GET /stok/musteri-mallari': () => json(200, { mallar, partiler: [] }) });
       ac('/stok');
       await screen.findByText('ORN-LOT-1');
       fireEvent.click(within(tablo()).getByRole('button', { name: 'Üretime ver' }));

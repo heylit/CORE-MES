@@ -56,6 +56,7 @@ describe('malzeme ihtiyacı kuralları', () => {
   it('4889: fasonda duran miktar notun başındadır; sıfırda ve yetkisizde (null) yazmaz', () => {
     const revizyon = { yururlukte: 'C', farkli: 0, farkliRevizyonlar: [], bilinmiyor: 2 };
     expect(serbestNotlari({ disarida: 2.5, revizyon })).toEqual(['Ayrıca fasonda 2,5', 'Rev bilinmiyor 2, sayıldı']);
+    expect(serbestNotlari({ disarida: 0, musterinin: 60, revizyon: null })).toEqual(['60 müşterinin malı, yalnız onun işine']);
     expect([serbestNotlari({ disarida: 0, revizyon: null }), serbestNotlari({ disarida: null, revizyon: null })]).toEqual([[], []]);
   });
 
