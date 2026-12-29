@@ -615,6 +615,7 @@ async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): P
 }
 
 // 4694-1 a: kabul edilen parça hatalı adımı geçmiş sayılır; kolda ondan sonraki rota adımları (birleşme ileri kaydıysa) yapılacak iştir.
+// Rota dışındakiler (kalite, rework, ek) hatalı parça için eklenmiştir, kabul edilen parçaya kalmaz.
 function kolunKalanAdimlari(adimlar: readonly IsEmriSatiri[], hataliOpNo: number): IsEmriSatiri[] {
   const tekrarSirasi = adimlar.find((i) => i.opNo === hataliOpNo)?.sira;
   return tekrarSirasi === undefined ? [] : adimlar.filter((i) => i.tur === 'rota' && i.sira > tekrarSirasi);
