@@ -263,6 +263,20 @@ export const emirlerinYerdekiNetleri = (db: Db, malzemeId: number, konumId: numb
   db.sorgu(
     `SELECT a.parti::int AS "partiId", a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.konum = $2 AND a.emir = ANY($3::int[]) AND a.parti IS NOT NULL GROUP BY 1, 2 HAVING sum(a.m) <> 0 ORDER BY 1, 2`, [[malzemeId], konumId, emirler]);
+// 5487: işlerin yerde kırmızı bıraktığı ham madde, parti başına: sayımı azaltılan işin reddedilmiş parçasından döner. Yerinde kırmızıya alınanın yalnız
+// parçanın kararıyla alınanı sayılır (basliklar); emri yazılı olsa da lotun kendi kararı (uygunsuzluk, lot reddi) ve kırmızı taşınan düşülür.
+export const islerinKirmiziBiraktigi = (db: Db, malzemeId: number, konumId: number, basliklar: readonly string[]): Promise<{ partiId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT n.parti::int AS "partiId", sum(n.m)::text AS miktar
+       FROM (SELECT x.emir, x.parti, sum(x.m) AS m
+               FROM (SELECT a.emir, a.parti, a.m FROM (${EMIRLI_AKIS_SQL}) a WHERE a.konum = $2 AND a.statu IS NULL AND a.kalite = 'red'
+                     UNION ALL
+                     SELECT h.uretim_emri_id, COALESCE(h.hedef_parti_id, h.parti_id), -h.miktar FROM stok_hareketi h
+                      WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id IS NOT NULL AND h.tur = 'transfer' AND h.hedef_konum_id = $2
+                        AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL AND h.hedef_kalite_durumu = 'red'
+                        AND (h.kaynak_konum_id <> h.hedef_konum_id OR NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS b(baslik) WHERE starts_with(h.aciklama, b.baslik)))) x
+              GROUP BY 1, 2 HAVING sum(x.m) > 0) n
+      GROUP BY n.parti`, [[malzemeId], konumId, [...basliklar]]);
 // 4866: malzemelerin istasyonlarda duran hâlsiz satırları, kalite kalite (yoldaki düşülmüş), ilk giren önce.
 export const istasyonHamSatirlari = (
   db: Db, malzemeIdler: readonly number[],

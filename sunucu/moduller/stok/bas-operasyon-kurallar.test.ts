@@ -1,7 +1,7 @@
 // 5487: malzemesiz ilk operasyonun kararını ham maddeye bölen saf kurallar. Miktarlar binde.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { birakilanOnce, type HamSatiri, kararaAyir, kusurunHammaddesi } from './bas-operasyon-kurallar.ts';
+import { birakilanOnce, type HamSatiri, kararaAyir, kusurunHammaddesi, saglamaDusen } from './bas-operasyon-kurallar.ts';
 import { oncesiStoksuz, parcaninHammaddesi, parcasiYok } from './kurallar.ts';
 
 const s = (partiId: number, miktar: number, kaliteDurumu: HamSatiri['kaliteDurumu'] = 'serbest', konumId = 1): HamSatiri => ({ konumId, partiId, kaliteDurumu, miktar: BigInt(miktar) });
@@ -85,7 +85,30 @@ describe('5487 kararı ham maddeye bölen kurallar', () => {
     assert.deepEqual(kisa(ayir(s(2, 5000, 'sartli'))), [[2, 'sartli', 3000, null], [2, 'sartli', 2000, 'karar_bekliyor']]);
     assert.deepEqual(kisa(ayir(s(3, 5000))), [[3, 'serbest', 5000, null]]);
   });
+  test('kırmızı satır kararı üstlenmez; pay arkasından gelen satıra ve eksiye kalır', () => {
+    const ayir = kararaAyir({ red: 3000n, bekleyen: 4000n });
+    assert.deepEqual(kisa(ayir(s(1, 1000))), [[1, 'serbest', 1000, 'red']]);
+    assert.deepEqual(kisa(ayir(s(1, 5000, 'red'))), [[1, 'red', 5000, null]]);
+    assert.deepEqual(kisa(ayir({ konumId: 1, partiId: null, miktar: 7000n } as unknown as HamSatiri)).map((x) => (x as unknown[]).slice(2)), [[1000, null], [2000, 'red'], [4000, 'karar_bekliyor']]);
+  });
   test('pay yoksa satır bölünmez', () => {
     assert.deepEqual(kisa(kararaAyir({ red: 0n, bekleyen: 0n })(s(1, 5000))), [[1, 'serbest', 5000, null]]);
   });
+});
+
+describe('5487 sağlam sayılana düşen kırmızı ham madde', () => {
+  const b = (partiId: number | null, miktar: number): { partiId: number | null; miktar: bigint } => ({ partiId, miktar: BigInt(miktar) });
+  const lotsuz: HamSatiri = { konumId: 1, partiId: null, kaliteDurumu: 'red', miktar: 2000n };
+  const DURUMLAR: [string, HamSatiri[], ReturnType<typeof b>[], number, number][] = [
+    ['işlerin bıraktığından seçilen kadar', [s(1, 10_000), s(1, 1000, 'red')], [b(1, 4000)], 0, 1000],
+    ['lotun kendi kalite kararıyla kırmızı olanı sayılmaz', [s(1, 6000, 'red')], [b(1, 4000)], 0, 4000],
+    ['iş kırmızı bırakmadıysa sıfır', [s(1, 6000, 'red')], [], 0, 0],
+    ['reddedilenin yerine alınan dışındadır', [s(1, 6000, 'red')], [b(1, 6000)], 4000, 2000],
+    ['hepsi reddedilenin yerineyse sıfır', [s(1, 4000, 'red')], [b(1, 6000)], 4000, 0],
+    ['başka lotun bıraktığı bu satırlara yazılmaz', [s(1, 4000, 'red')], [b(2, 4000)], 0, 0],
+    ['lot lot toplanır; lotsuz satır kendi payıyla', [s(1, 4000, 'red'), s(2, 3000, 'red'), lotsuz], [b(1, 1000), b(2, 9000), b(null, 2000)], 0, 6000],
+    ['bir lotun iki yerdeki kırmızısı birlikte sayılır', [s(1, 2000, 'red'), s(1, 2000, 'red', 2)], [b(1, 3000)], 0, 3000],
+    ['serbest ve bekleyen satır sayılmaz', [s(1, 4000), s(1, 4000, 'karar_bekliyor')], [b(1, 4000)], 0, 0],
+  ];
+  for (const [ad, satirlar, birakilan, alinan, beklenen] of DURUMLAR) test(ad, () => { assert.equal(saglamaDusen(satirlar, birakilan, BigInt(alinan)), BigInt(beklenen)); });
 });

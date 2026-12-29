@@ -36,10 +36,19 @@ export function birakilanOnce<S extends HamSatiri>(secilen: readonly S[], biraki
   return { satirlar: [...kalan, ...ek], alinan };
 }
 
-// Satırlar en iyi kaliteden başlayarak gelir; reddedilen, sonra bekleyen onlardan ayrılır: serbest kalan en az olur.
-export function kararaAyir(pay: GirdiKusuru): <S extends { miktar: bigint }>(satir: S) => (S & { karar: OndekiKarar | null })[] {
+// Sağlam sayılana düşen, işlerin kırmızı bıraktığı ham madde (birakilan: istasyonda, parti başına, bütün işlerin): sağlamı yetmeyince ya da başka işe
+// ayrılmışsa kırmızısı seçilir. Reddedilenin yerine alınan (alinan) dışındadır. Yalnız kendi adedi kadar ürünü kırmızı yapar.
+export function saglamaDusen(satirlar: readonly HamSatiri[], birakilan: readonly { partiId: number | null; miktar: bigint }[], alinan: bigint): bigint {
+  const secilen = birakilan.reduce((t, b) => t + enAz(b.miktar, topla(satirlar.filter((s) => s.kaliteDurumu === 'red' && s.partiId === b.partiId))), 0n);
+  return secilen > alinan ? secilen - alinan : 0n;
+}
+
+// Satırlar en iyi kaliteden başlayarak gelir; reddedilen, sonra bekleyen onlardan ayrılır: serbest kalan en az olur. Kırmızı satır zaten kırmızıdır,
+// kararı üstlenmez: üstlenirse arkasından eksiyle gelen o kadar fazla serbest olur.
+export function kararaAyir(pay: GirdiKusuru): <S extends { miktar: bigint; kaliteDurumu?: KaliteDurumu }>(satir: S) => (S & { karar: OndekiKarar | null })[] {
   const kalan = { red: pay.red, karar_bekliyor: pay.bekleyen };
   return (satir) => {
+    if (satir.kaliteDurumu === 'red') return [{ ...satir, karar: null }];
     let duran = satir.miktar;
     const parcalar = (['red', 'karar_bekliyor'] as const).map((karar) => {
       const miktar = enAz(duran, kalan[karar]);

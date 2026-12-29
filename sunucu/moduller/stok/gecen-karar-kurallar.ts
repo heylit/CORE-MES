@@ -136,12 +136,13 @@ export const baskaKarariBeklerIletisi = (adet: number, opNolari: readonly number
 
 // Sayılanın önceki adımda karar bekleyen ve reddedilmiş parçadan çıkan kadarı, binde.
 export interface GirdiKusuru { bekleyen: bigint; red: bigint }
-// Sayana; adet: sayılan (binde).
-export function oncekiKararIletileri(adet: bigint, kusur: GirdiKusuru): string[] {
-  const red = enAzi(adet, kusur.red), bekleyen = enAzi(adet - red, kusur.bekleyen);
+// Sayana; adet: sayılan (binde). kirmizidan: reddedilmediği hâlde reddedilmiş bir parçanın ham maddesinden sayılan.
+export function oncekiKararIletileri(adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): string[] {
+  const red = enAzi(adet, kusur.red), hamdan = enAzi(adet - red, kirmizidan), bekleyen = enAzi(adet - red - hamdan, kusur.bekleyen);
   return [
     ...varsa(Number(bekleyen) / 1000, (n) => `${n} önceki adımın kararını bekliyor.`),
     ...varsa(Number(red) / 1000, (n) => `${n} önceki adımda reddedildi, kırmızı girdi.`),
+    ...varsa(Number(hamdan) / 1000, (n) => `${n} reddedilmiş parçanın ham maddesinden sayıldı, kırmızı girdi.`),
   ];
 }
 

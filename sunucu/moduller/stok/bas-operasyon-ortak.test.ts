@@ -2,24 +2,42 @@
 // işin rotasında ham madde yoktur, stokta yalnız ürünü görünür.
 // Operasyonlar aynı istasyonda, ayrı makinelerde sürer: parça taşınmadan sayılır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { partiKaliteDurumuYap } from './disari.ts';
 import { gecenKararOrtami } from './gecen-karar-ortak.test.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { ekKoyucu } from './malzemesiz-ilk-adim-ortak.test.ts';
 
-export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir }
+export interface BasIsi { es?: true; izlenmeyen?: true; ek?: true; adimlar?: 2 | 4; birim?: string; adimdan?: 30; fason?: number; baslat?: number; ortak?: Emir; lotlu?: true }
 
 // describe içinde bir kez çağrılır.
 export function basOperasyonOrtami(onek: string) {
   const t = gecenKararOrtami(onek);
   // adimdan 30: OP 20'nin de malzemesi yok, ham madde OP 30'da (iş dört adımlı). ek: eş işin başına, hiçbir operasyonu başlamadan, ekrandan OP 5 eklenir. fason: OP 20 bu firmanındır,
   // gidiş ve dönüşle ilerler. baslat: bundan sonraki operasyonları deneme kendisi başlatır.
-  // ortak: ham maddesi bu işin lotundan gelen, aynı istasyonda ikinci iş.
+  // ortak: ham maddesi bu işin lotundan gelen, aynı istasyonda ikinci iş. lotlu: "Üretim lotu akışı" açık; ham madde depodan işe teslimle verilir, üretim
+  // lotu o anda doğar ve iş o lotla yürür.
+  const malKabul = async (konumId: number, miktar: string): Promise<number> => {
+    await t.olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: t.yer.hm, miktar, konumId }] }));
+    return (await t.o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [t.yer.hm]))!.id;
+  };
+  const lotaVer = async (e: Emir, miktar: string): Promise<number> => {
+    const { teslim } = await t.olur(t.istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: t.yer.hm, miktar, statuId: null, partiId: e.parti, kaynak: { konumId: t.yer.depo.konum }, hedef: { istasyonId: e.ist.id }, uretimEmriId: e.id, not: null, kaynakKimligi: randomUUID(),
+    }));
+    await t.olur(t.istek('alan', 'POST', `/stok/teslimler/${String(teslim.id)}/teslim-al`, { surum: teslim.surum, alinan: miktar }));
+    const l = await t.o().vt.sorgu<{ id: number }>('SELECT p.id::int FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = $1 AND r.lot_no IS NOT NULL AND p.malzeme_id = $2', [e.id, t.yer.hm]);
+    assert.equal(l.length, 1, 'üretim lotu doğmadı');
+    return l[0]!.id;
+  };
   const ac = async (g: BasIsi = {}): Promise<Emir> => {
     if (g.ortak === undefined) await t.yeniFreze();
     const { id, konum } = t.yer.freze, ist = { id, konum, makine: await t.makineEkle(id) };
-    const { es, izlenmeyen, adimdan, ek, fason, ortak, baslat = fason === undefined ? Infinity : 10, ...oteki } = g, malzemesiz = es === undefined && ek === undefined ? { girdisiz: true as const, ...(adimdan === undefined && izlenmeyen === undefined ? { op20Ham: true as const } : {}) } : {};
-    const e = await t.emirAc(35, { ist, hamYeri: ist, ...(ortak === undefined ? {} : { parti: ortak.parti }), ...oteki, ...malzemesiz, ...(adimdan === undefined ? {} : { adimlar: 4 as const }) });
+    const { es, izlenmeyen, adimdan, ek, fason, ortak, lotlu, baslat = fason === undefined ? Infinity : 10, ...oteki } = g, malzemesiz = es === undefined && ek === undefined ? { girdisiz: true as const, ...(adimdan === undefined && izlenmeyen === undefined ? { op20Ham: true as const } : {}) } : {};
+    if (lotlu === true) await t.ayarla('stok.uretim-lotu-akisi', true);
+    const parti = ortak?.parti ?? (lotlu === true ? await malKabul(t.yer.depo.konum, '40') : undefined);
+    const e = await t.emirAc(35, { ist, hamYeri: ist, ...(parti === undefined ? {} : { parti }), ...oteki, ...malzemesiz, ...(adimdan === undefined ? {} : { adimlar: 4 as const }) });
     if (adimdan !== undefined && es === undefined) {
       await t.o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $3', [e.id, t.yer.hm, adimdan]);
     }
@@ -27,6 +45,7 @@ export function basOperasyonOrtami(onek: string) {
       'UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL, fason_firma_id = $2, termin_gun = 5, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE uretim_emri_id = $1 AND op_no = 20', [e.id, fason]);
     if (ek === true) await ekKoyucu({ o: t.o, istek: t.istek, surum: t.surumu } as unknown as Parameters<typeof ekKoyucu>[0])(e.id);
     const oplar = (await t.o().vt.sorgu<{ op: number }>('SELECT op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id])).map((x) => x.op);
+    if (lotlu === true) e.parti = await lotaVer(e, '40');
     for (const op of oplar) {
       if (op > 20 || op < 10 || (op === 20 && ortak !== undefined)) await t.o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $3 WHERE uretim_emri_id = $1 AND op_no = $2', [e.id, op, await t.makineEkle(id)]);
       if (op <= baslat) await t.adimaBasla(e, op);
@@ -61,9 +80,9 @@ export function basOperasyonOrtami(onek: string) {
   const op20 = async (): Promise<number[]> => uclu(await halde(20));
   const ham = async (): Promise<number[]> => uclu(await halde(null));
   // Ham madde lotunun kalite kararı (giriş kontrolü, şartlı kabul); miktar verilmezse hepsi.
-  const hamHali = async (e: Emir, hedef: 'sartli' | 'karar_bekliyor' | 'red', miktar?: number): Promise<void> => {
+  const hamHali = async (e: Emir, hedef: 'sartli' | 'karar_bekliyor' | 'red', miktar?: number, uretimEmriId?: number): Promise<void> => {
     const { id } = await t.kisi('yonetici');
-    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef, aciklama: 'ORN karar', ...(miktar === undefined ? {} : { enCok: String(miktar) }) }));
+    await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef, aciklama: 'ORN karar', uretimEmriId, ...(miktar === undefined ? {} : { enCok: String(miktar) }) }));
   };
   // Ham maddenin serbest kalanı istasyonda `kalan` olsun: fazlası depodan elle çıkarılır.
   const hamKalsin = async (e: Emir, kalan: number): Promise<void> => {

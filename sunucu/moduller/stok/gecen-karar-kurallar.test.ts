@@ -221,6 +221,11 @@ describe('5401 ürün girişinin hâllere bölünmesi', () => {
     assert.deepEqual(oncekiKararIletileri(adet(5), { bekleyen: adet(2), red: adet(1) }), ['2 adet önceki adımın kararını bekliyor.', '1 adet önceki adımda reddedildi, kırmızı girdi.']);
     assert.deepEqual(oncekiKararIletileri(adet(3), { bekleyen: adet(2), red: adet(2) }), ['1 adet önceki adımın kararını bekliyor.', '2 adet önceki adımda reddedildi, kırmızı girdi.']);
     assert.deepEqual(oncekiKararIletileri(adet(5), { bekleyen: 0n, red: 0n }), []);
+    // Reddedilmediği hâlde kırmızı ham maddeden sayılan ayrı söylenir; reddedilenden sonra, bekleyenden önce sığdırılır.
+    assert.deepEqual(oncekiKararIletileri(adet(5), { bekleyen: adet(2), red: adet(1) }, adet(1)), [
+      '2 adet önceki adımın kararını bekliyor.', '1 adet önceki adımda reddedildi, kırmızı girdi.', '1 adet reddedilmiş parçanın ham maddesinden sayıldı, kırmızı girdi.',
+    ]);
+    assert.deepEqual(oncekiKararIletileri(adet(3), { bekleyen: adet(2), red: adet(1) }, adet(4)), ['1 adet önceki adımda reddedildi, kırmızı girdi.', '2 adet reddedilmiş parçanın ham maddesinden sayıldı, kırmızı girdi.']);
   });
   test('girişin sonundaki notlar birbirine ve sayımın kendi beklemesine karışmaz', () => {
     const sonlar = [KARARINI_BEKLER, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER];

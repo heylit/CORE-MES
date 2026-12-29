@@ -62,9 +62,9 @@ async function kaliteUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number
   ];
   return parcalar.length === 0 || !(await operatorUyarisiAcik(db, 'istasyonda-red')) ? null : `Bu istasyonda ${parcalar.join(' ve ')} parça var; bu parçadan yapılan ürün de aynı durumu alır. Kalite kararını bekleyin.`;
 }
-// Sayılan parça önceki adımın kararını bekliyor ya da orada reddedilmiş (5401); adet, kusur: binde.
-export const oncekiKararUyarilari = async (db: Db, adet: bigint, kusur: GirdiKusuru): Promise<string[]> =>
-  (kusur.bekleyen + kusur.red > 0n && await operatorUyarisiAcik(db, 'istasyonda-red') ? oncekiKararIletileri(adet, kusur) : []);
+// Sayılan parça önceki adımın kararını bekliyor, orada reddedilmiş (5401) ya da reddedilmiş bir parçanın ham maddesinden sayılmış (5487); hepsi binde.
+export const oncekiKararUyarilari = async (db: Db, adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): Promise<string[]> =>
+  (kusur.bekleyen + kusur.red + kirmizidan > 0n && await operatorUyarisiAcik(db, 'istasyonda-red') ? oncekiKararIletileri(adet, kusur, kirmizidan) : []);
 // Adımın bir adetlik girdisi istasyondan beklenmiyor: elle verilen karşılıyor.
 export const birAdetElleVerildi = (bilgi: AdimBilgisi, malzemeId: number, v: ElleVerilen | undefined): boolean => {
   const birAdet = bilgi.girdiler.filter((x) => x.malzemeNo === malzemeId).reduce((t, x) => t + adetMiktari(1000n, x.miktar), 0n);
