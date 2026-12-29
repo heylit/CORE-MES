@@ -36,6 +36,7 @@ import {
   rezerveSecimi,
   rezerveSiniri,
   sahipsizStatuluHesapla,
+  teslimAdimiBul,
 } from '../kurallar.ts';
 import { DONEN_PARCA_ONAYI, DONEN_PARCA_RETI, type DonenCikis, donenMiktari, donenPaylari } from '../gecen-karar-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -56,6 +57,7 @@ import {
   yerdekiPayiniAsmasin,
 } from './rezerv-emri.ts';
 import { adimStatusu } from './adim-plani.ts';
+import { teslimRotasi } from './teslim-rotasi.ts';
 import { type UretimYazimi, cikisToplami } from './yazim-tipleri.ts';
 
 // Statüdeki malzeme statüye geçiren emre ayrılır (rezerve). Ayrılan konumdan bağımsızdır; yalnız açık emrinki sayılır: emir kapanınca
@@ -100,11 +102,14 @@ export async function emrinHakki(db: Db, malzemeId: number, statuId: number, ure
   return hak > sinir ? hak : sinir;
 }
 type TasinanSatir = KaynakSatiri & { hedefKonumId: number };
-async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number }): Promise<boolean> {
+// Depo istasyonunda adım da işlenebilir (4685): işin orada bitmemiş adımı varsa malzeme depoya dönmüyor, o işe veriliyordur.
+async function depoyaDoner(db: Db, t: { konumId: number; hedefKonumId: number }, uretimEmriId: number | null): Promise<boolean> {
   const uclar = await sorgular.teslimUclari(db, [t.konumId, t.hedefKonumId]);
   const depolar = uclar.some((u) => u.istasyonId !== null) ? await depoIstasyonlari(db) : [];
   const [kaynak, hedef] = [t.konumId, t.hedefKonumId].map((id) => uclar.find((u) => u.konumId === id)).map((u) => u && { tur: u.tur, depoIstasyonu: u.istasyonId !== null && depolar.includes(u.istasyonId) });
-  return kaynak !== undefined && hedef !== undefined && depoyaDonerMi(kaynak, hedef);
+  if (kaynak === undefined || hedef === undefined || !depoyaDonerMi(kaynak, hedef)) return false;
+  const istasyonId = hedef.depoIstasyonu ? uclar.find((u) => u.konumId === t.hedefKonumId)!.istasyonId : null;
+  return istasyonId === null || uretimEmriId === null || teslimAdimiBul(await teslimRotasi(db, uretimEmriId, false), null, istasyonId) === null;
 }
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
@@ -126,7 +131,7 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
     return;
   }
   // 5593: depoya dönen ham madde işe verilmiyordur; başka işin ayrılanı da müşteri malı kuralı da onu yanlış yerde tutmaz.
-  if (g.yerDegistirir && statuId === null && await depoyaDoner(db, g.yerDegistirir)) return;
+  if (g.yerDegistirir && statuId === null && await depoyaDoner(db, g.yerDegistirir, uretimEmriId)) return;
   if (g.yerDegistirir && statuId === null && uretimEmriId !== null) await sahibininIsineVer(db, malzemeId, uretimEmriId);
   const satir = g.yerDegistirir ?? g.alinan;
   if (satir && statuId !== null && uretimEmriId !== null) {

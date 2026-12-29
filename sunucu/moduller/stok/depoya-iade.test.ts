@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import type { KonumTuru, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KonumTuru, MalzemeIstegiCevabi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 import { depoyaDonerMi, SERBEST_YERLER } from './kurallar.ts';
@@ -75,13 +75,17 @@ function yollar(t: Ortam) {
     assert.equal(sonuc[1]!.eksi, 0);
     return sonuc[1]!.stok;
   };
+  const musteriMaliYap = async (i: Is): Promise<void> => {
+    const firma = (await s().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${randomUUID().slice(0, 6)}`, t.kim('yonetici').id]))!.id;
+    await s().sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Müşteri malzemesi"]}'::jsonb) WHERE no = $1`, [i.a.ham, firma]);
+  };
   const duran = (yer: string, m: number, kalite = 'serbest') => ({ yer, ham: true, kalite, m });
-  return { s, yerAc, istasyonu, partisi, durum, gonder, oldu, ayrilmisDer, teslime, kur, ikiz, duran };
+  return { s, yerAc, istasyonu, partisi, durum, gonder, oldu, ayrilmisDer, teslime, kur, ikiz, duran, musteriMaliYap };
 }
 
 for (const lotlu of [true, false]) describe(`stok: ham madde depoya döner, lot akışı ${lotlu ? 'açık' : 'kapalı (K14)'} (gerçek PostgreSQL)`, { timeout: 300_000 }, () => {
   const t = hataliElleOrtami(`stok_depoya_iade_${lotlu ? 'lotlu' : 'lotsuz'}`, { lotlu });
-  const { yerAc, durum, gonder, oldu, ayrilmisDer, teslime, kur, ikiz, duran, s, istasyonu, partisi } = yollar(t);
+  const { yerAc, durum, gonder, oldu, ayrilmisDer, teslime, kur, ikiz, duran, musteriMaliYap, s, istasyonu, partisi } = yollar(t);
   before(() => t.kisiEkle('depocu', 'depo'));
 
   test('K1, K4, K5, K6: bırakılan, bir kısmı, işten artan ve işi yazılmadan', async () => {
@@ -131,6 +135,35 @@ for (const lotlu of [true, false]) describe(`stok: ham madde depoya döner, lot 
     oldu(await gonder(j, { hedef: depoIst }));
     ayrilmisDer(await gonder(j, { kaynak: depoIst, hedef: j.a.konum }));
   });
+  test('K23: tipi depo olan istasyonda adımı olan işe verme iade değildir: ayrılmış ya da başka müşterinin malı o işe geçmez', async () => {
+    for (const musterinin of [false, true]) for (const yol of ['gonder', 'istek', 'okut']) {
+      const i = await kur(!musterinin);
+      const c = await t.kur({ stok: '0' });
+      const istasyonId = await istasyonu(c.konum), kaynakIstasyonId = await istasyonu(i.a.konum), partiId = await partisi(i.a.ham, i.a.konum);
+      await s().sorgu("UPDATE istasyon SET tip = 'depo' WHERE id = $1", [istasyonId]);
+      if (musterinin) await musteriMaliYap(i);
+      const once = await durum(i);
+      let cevap: Cevap;
+      if (yol === 'gonder') cevap = await gonder(i, { hedef: c.konum, is: c.id });
+      else if (yol === 'okut') {
+        const kod = partiId === null ? `MLZ:${i.a.ham}` : `LOT:${(await s().tek<{ n: string }>('SELECT lot_no AS n FROM stok_parti WHERE id = $1', [partiId]))!.n}`;
+        const yerKodu = (await s().tek<{ k: string }>('SELECT kod AS k FROM stok_konum WHERE id = $1', [i.a.konum]))!.k;
+        cevap = await t.istek<Cevap['govde']>('yonetici', 'POST', '/stok/teslim-kutusu/okutarak-al', { kod, yerKodu, istasyonId, partiId, statuId: null, miktar: '45', uretimEmriId: c.id, kaynakKimligi: randomUUID() });
+      } else {
+        const ac = await t.istek<MalzemeIstegiCevabi & { mesaj?: string }>('yonetici', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: i.a.ham, miktar: '45', istasyonId, kaynakIstasyonId, uretimEmriId: c.id, not: null, kaynakKimligi: randomUUID() });
+        cevap = ac.durum !== 200 ? { durum: ac.durum, govde: { mesaj: ac.govde.mesaj } as Cevap['govde'] }
+          : await t.istek<Cevap['govde']>('depocu', 'POST', `/stok/malzeme-istekleri/${ac.govde.istek.id}/kabul-et`, { surum: ac.govde.istek.surum, miktar: '45', partiId, statuId: null, kaynakKimligi: randomUUID() });
+      }
+      const ne = `${yol} ${musterinin ? 'müşteri malı' : 'ayrılmış'}: ${JSON.stringify(cevap.govde)}`;
+      // Lot akışında kart başka işin olduğu için daha önce durur.
+      if (lotlu) assert.ok([400, 409].includes(cevap.durum), ne);
+      else if (musterinin) assert.deepEqual([cevap.durum, /müşteri/iu.test(cevap.govde.mesaj ?? '')], [409, true], ne);
+      else assert.deepEqual([cevap.durum, /ayrılmamış 0 var/u.test(cevap.govde.mesaj ?? '')], [400, true], ne);
+      assert.deepEqual(await durum(i), once, ne);
+      // Aynı yere, orada adımı olmayan kendi işinin adıyla dönen ise iadedir.
+      if (yol === 'gonder') oldu(await gonder(i, { hedef: c.konum }));
+    }
+  });
   test('K10: işlenmiş parça depoya bugünkü kuralla gider', async () => {
     const i = await kur(true, '45', true);
     await t.say(i.a.id, 9);
@@ -160,8 +193,7 @@ for (const lotlu of [true, false]) describe(`stok: ham madde depoya döner, lot 
   });
   test('K13: başka müşterinin malı yanlış istasyondan döner, o işe yeniden verilmez', async () => {
     const i = await kur(false);
-    const firma = (await s().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${randomUUID().slice(0, 6)}`, t.kim('yonetici').id]))!.id;
-    await s().sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Müşteri malzemesi"]}'::jsonb) WHERE no = $1`, [i.a.ham, firma]);
+    await musteriMaliYap(i);
     const baska = await gonder(i, { hedef: (await t.kur({ stok: '0' })).konum });
     assert.equal(baska.durum, 409, JSON.stringify(baska.govde));
     oldu(await gonder(i));
