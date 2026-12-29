@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 5502 dördüncü dilim: yeni sipariş, düzenleme ve yeni sürüm ortak özetli formda, sayfanın içinde. Veri örnek kartlardan ve ORN-.
-const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10); // saat-serbest: sunucu ve tarayıcı aynı günü kullanır, hazır termin bugünden sayılır
 const kaydet = (page: Page) => page.locator('.tc-ozf button[type=submit]');
 const miktar = (page: Page, n: number) => page.getByLabel(new RegExp(`^Kalem ${String(n)} miktar`));
 const boyla = async (page: Page) => { const w = page.viewportSize()!.width; await page.setViewportSize(w === 1280 ? { width: 1280, height: 800 } : w === 768 ? { width: 768, height: 1024 } : { width: 360, height: 740 }); };
