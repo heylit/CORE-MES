@@ -316,6 +316,24 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
       assert.deepEqual([await lotunHami(y), await adetler(y)], [[1, 2], [1, 4]]);
     });
   }
+  for (const yol of ['iptal-et', 'reddet'] as const) {
+    test(`parçası sayılmış lota eklenen malzemenin teslimi (${yol}) kapanınca dönen kısım yeniden gönderilir ve kendi kartını alır`, async () => {
+      const x = await kur(), a = await alis(x.hm);
+      await ilkSay(x);
+      await ver(x, a, 1);
+      await kapat(await t.olur(gonder(x, a, 5)), yol);
+      const k = await tekKart(x);
+      assert.deepEqual(await lotunHami(x), [5, 0]);
+      const parti = (await t.sql<{ p: number }>('SELECT id::int AS p FROM stok_parti WHERE refakat_partisi_id = $1', [k.id]))[0]!.p;
+      await ver(x, parti, 5);
+      const [ana, donen] = await kartlar(x);
+      assert.deepEqual([donen!.no, donen!.adet], [`${ana!.no!}-A`, 5]);
+      assert.deepEqual([(await kartlar(x)).length, await durus(x), await ayrilan(x)], [2, { ham: 3, işlenmiş: 3 }, 3]);
+      await t.kartlaSay(x.u, donen!.id, 3);
+      for (const op of [20, 30]) { await t.kartlaSay(x.u, ana!.id, 1, op); await t.kartlaSay(x.u, donen!.id, 5, op); }
+      assert.deepEqual([await durus(x), await ayrilan(x)], [{ ürün: 6 }, 0]);
+    });
+  }
   test('adedi yazılmış lota sonradan açılan eksi için malzeme eklenmez', async () => {
     const x = await kur(), a = await alis(x.hm);
     await ilkSay(x, 2);
