@@ -937,8 +937,8 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const [adres, setAdres] = useSearchParams();
   // 2890: iki sekme; seçim adreste durur. Teslim alamayan kişi formu görmez, doğrudan yapılanları görür.
   // 4560 D3: üçüncü sekme yalnız sipariş bağı bekleyen fason dönüşü varken (ya da sekme açıkken) görünür; sayı etikette.
-  const bekleyenSayisi = useSiparisBagiBekleyenSayisi(yazabilir && siparisSatirId === undefined);
-  const sekme: MalKabulSekmesi = yazabilir && adres.get('sekme') === 'bekleyen' && siparisSatirId === undefined ? 'bekleyen'
+  const bekleyenSayisi = useSiparisBagiBekleyenSayisi(yazabilir);
+  const sekme: MalKabulSekmesi = yazabilir && adres.get('sekme') === 'bekleyen' ? 'bekleyen'
     : yazabilir && adres.get('sekme') !== 'yapilanlar' ? 'kabul' : 'yapilanlar';
   const sekmeSec = (s: MalKabulSekmesi) => setAdres((o) => { const y = new URLSearchParams(o); if (s === 'kabul') y.delete('sekme'); else y.set('sekme', s); return y; }, { replace: true });
   const emirId = Number(adres.get('emir'));
