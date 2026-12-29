@@ -145,9 +145,9 @@ export function gStepOk(i: number, d: TurTaslagi = D, taslak = false): boolean {
     return bosZorunlular(d, turAdimlari(d)[i - 1], taslak).length === 0;
 }
 export function gEksik(i: number, d: TurTaslagi = D, taslak = false): string { return bosZorunlular(d, turAdimlari(d)[i - 1], taslak)[0]?.ad ?? ''; }
-// Kartı onaya göndermeden önce doldurulacak alanlar, adımlarıyla.
+// Kaydı değil yalnız onayı durduran boş alanlar, adımlarıyla. Alanın kendi zorunluluğu burada sayılmaz: onu kayıt arar, onayda sunucu aramaz.
 export function onayEksikleri(d: TurTaslagi = D): { no: number; ad: string }[] {
-    return isGen(d) ? turAdimlari(d).flatMap((st, i) => bosZorunlular(d, st, false).map(a => ({ no: i + 1, ad: a.ad }))) : [];
+    return isGen(d) ? turAdimlari(d).flatMap((st, i) => bosZorunlular(d, st, false).filter(a => !a.gerekli).map(a => ({ no: i + 1, ad: a.ad }))) : [];
 }
 export function bomSatirlari__0(d: TurTaslagi, derin = 0): BomSatiri[] {
     return (d.bom || []).map(r => {
