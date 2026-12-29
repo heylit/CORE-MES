@@ -27,6 +27,8 @@ export function useKartIslemleri(b: KuralBaglami) {
 
   const onayIslemi = async (x: KartKaydi, islem: OnayIslemi, neden?: string) => {
     if (islem === 'onayla' && !K.onayYetkili(x, b)) { bildir('hata', 'Bu kartı onaylama yetkin yok.'); return; }
+    const eksik = islem === 'gonder' ? K.onayEksikleri(x, b) : [];
+    if (eksik.length > 0) { bildir('hata', `${b.genel.onayAkisi ? 'Onaya göndermek' : 'Aktifleştirmek'} için doldur: ${eksik.map((e) => e.ad).join(', ')}.`); return; }
     const it = K.onayUygula(x, islem, neden ?? '', b);
     if (await yaz(it)) bildir('tamam', `${it.com.kod}: ${ONAY[K.onayDurum(it, b)].ad}.`);
   };
