@@ -1,4 +1,5 @@
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { Koku } from './aile-payi-kurallar.ts';
 import { binde, bindenMetin, kararPayi, type KararNeti, type KararSatiri, type KararTasimasi } from './kurallar.ts';
 import { ayniLot, type LotPayi, type LotYeri } from './red-paylari-kurallar.ts';
 
@@ -60,18 +61,18 @@ export type KaliteliNet = KararNeti & { kalite: KaliteDurumu };
 const orada = (netler: readonly KararNeti[], yer: LotYeri, is: number): bigint => netler.reduce((t, n) => (n.uretimEmriId === is && ayniLot(n, yer) ? t + binde(n.net) : t), 0n);
 
 // Payları işlerin hakkına böler. Önce işin adıyla alınmış pay; sonra işi yazılmadan alınmış olup durduğu yerde işin neti bulunan; sonra lotu o işin
-// olan ya da lotunda işin neti bulunan. is: payın karşıladığı iş; payın kendi işi (uretimEmriId) değişmez. kirinti: parça başına yuvarlamadan doğan
-// fark; payın o kadarı ayrı bırakılmaz.
+// olan ya da lotunda işin neti bulunan. is: payın karşıladığı iş; payın kendi işi (uretimEmriId) değişmez, koku ile karşılaştırılır. kirinti: parça
+// başına yuvarlamadan doğan fark; payın o kadarı ayrı bırakılmaz.
 export function islereBol<P extends LotPayi>(
   paylar: readonly P[], haklar: ReadonlyMap<number, bigint>, netler: readonly KararNeti[], lotunIsi: ReadonlyMap<number, number | null>,
-  kirinti = 0n,
+  kirinti = 0n, koku: Koku = (is) => is,
 ): { verilen: (P & { is: number })[]; kalan: P[] } {
   const hak = new Map(haklar);
   const kalan = paylar.map((p) => ({ ...p }));
   const verilen: (P & { is: number })[] = [];
   const netiVar = (is: number, uyar: (n: KararNeti) => boolean): boolean => netler.some((n) => n.uretimEmriId === is && binde(n.net) > 0n && uyar(n));
   const sira: ((p: P, is: number) => boolean)[] = [
-    (p, is) => p.uretimEmriId === is,
+    (p, is) => p.uretimEmriId !== null && koku(p.uretimEmriId) === is,
     (p, is) => p.uretimEmriId === null && netiVar(is, (n) => ayniLot(n, p)),
     (p, is) => lotunIsi.get(p.partiId) === is || netiVar(is, (n) => n.partiId === p.partiId),
   ];

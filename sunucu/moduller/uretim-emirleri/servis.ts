@@ -796,7 +796,9 @@ export async function emirleriListele(db: Db, durum: EmirDurumu | undefined): Pr
 
 // 4471 D3: karar bekleyen parçası olan bitmiş ya da arşivlenmiş emirler (Kalite Merkezi ilk parça bekleyenleri).
 export async function kararBekleyenBitmisEmirler(db: Db): Promise<Emir[]> {
-  return emirlereCevir(db, (await sorgular.kararBekleyenBitmisEmirleriGetir(db)).filter((e) => !e.ustKayit));
+  const satirlar = (await sorgular.kararBekleyenBitmisEmirleriGetir(db)).filter((e) => !e.ustKayit), sonuc: EmirSatiri[] = [];
+  for (const e of satirlar) sonuc.push(e.istasyonId === null ? { ...e, istasyonId: await sorgular.sonSayanIstasyon(db, e.id) } : e);
+  return emirlereCevir(db, sonuc);
 }
 
 // Salt okunur liste: istasyonsuz emirler yalnız istenirse gelir; Atölye, Stok ve Arkon'un açık emir okuması istasyonlu kalır.
@@ -1877,7 +1879,7 @@ export async function kararliSayimiSonuclandir(
 }
 async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number; uyari?: string }> {
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
-  if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
+  if (await sorgular.kapanmisMi(db, id)) throw cakisma(KAPANIS_KILITLI);
   const an = await sorgular.anAl(db);
   await kararBekleyeniLotlaraDagit(db, id, isEmriId, an, kisiId);
   const gruplar = new Map<string, { grup: KararGrubu; satirlar: { zaman: string; adet: number }[] }>();
@@ -1908,7 +1910,7 @@ async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: Kal
     if (uyari !== null) uyarilar.push(uyari);
     toplam += adet;
   }
-  return { ...(await emirdenCevap(db, id)), adet: toplam, ...(uyarilar.length === 0 ? {} : { uyari: uyarilar.join(' ') }) };
+  return { ...(await emirdenCevap(db, id, await sorgular.sonSayanIstasyon(db, id))), adet: toplam, ...(uyarilar.length === 0 ? {} : { uyari: uyarilar.join(' ') }) };
 }
 
 export async function kararSayaclari(db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> {
@@ -1968,8 +1970,8 @@ export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<sorg
 
 // 4901: kararın okuyacağı bekleyen adımlar, emir kilitlendikten sonra: aynı emirde ikinci karar ya da ölçüm araya girmez.
 export async function kararBekleyenAdimlariKilitle(db: Db, id: number, isEmriId: number | null = null): Promise<AdimKararSayaci[]> {
-  if ((await sorgular.emirKilitle(db, id)) === null) throw bulunamadi(EMIR_YOK);
-  if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
+  if (!(await sorgular.hesabiKilitle(db, id))) throw bulunamadi(EMIR_YOK);
+  if (await sorgular.kapanmisMi(db, id)) throw cakisma(KAPANIS_KILITLI);
   return ((await adimKararSayaclari(db, [id])).get(id) ?? []).filter((a) => a.kararBekliyor > a.ayrilan && (isEmriId === null || a.isEmriId === isEmriId));
 }
 

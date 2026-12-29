@@ -1,8 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { cekmeSirasi } from '../aile-payi-kurallar.ts';
 import { binde, type KararNeti, type KararTasimasi } from '../kurallar.ts';
 import { ayniLot, KARAR_ICIN_ALINDI, type KararYeri, kirmizidanEksileniDus, type LotPayi, type LotYeri, type RedHareketi, type RedSonucu, type RedUcu, type RedYeri, UYGUNSUZLUK_SURUYOR, uygunsuzluksuzHal } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { girisiAyri, hesaplariylaOku, isleriyle, type PaySahibi } from './aile-payi.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { type OkunanRedler, soyluPaylar } from './kirmizi-soyu.ts';
 
@@ -60,9 +62,9 @@ export async function bekleyenPaylar(db: Db, { malzemeId, statuId }: Parca): Pro
     paylar.filter((p) => p.tur === 'uygunsuzluk' && p.onceki === 'karar_bekliyor' && p.statuId === statuId).map((p) => ({ ...p, partiId })));
 }
 export interface BekleyenHal { satirlar: KararYeri[]; netler: KararNeti[]; tasimalar: KararTasimasi[] }
-// Parçanın bekleyen bölümü, uygunsuzluk hiç açılmamış gibi. Emrin kendi lotu önce gelir.
-export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, paylar: readonly LotPayi[], uretimEmriId: number | null): Promise<BekleyenHal> {
-  const satirlar = await sorgular.kaliteBakiyeleri(db, malzemeId, statuId, paylar.length > 0 ? ['karar_bekliyor', 'red'] : ['karar_bekliyor'], uretimEmriId);
+// Parçanın bekleyen bölümü, uygunsuzluk hiç açılmamış gibi. İşin kendi lotu önce gelir; null: netler olduğu gibi, işlerin kendi adıyla.
+export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, paylar: readonly LotPayi[], sahip: PaySahibi | null): Promise<BekleyenHal> {
+  const satirlar = await sorgular.kaliteBakiyeleri(db, malzemeId, statuId, paylar.length > 0 ? ['karar_bekliyor', 'red'] : ['karar_bekliyor'], sahip?.is ?? null);
   const tasimalar: KararTasimasi[] = await sorgular.kaliteTasimalari(db, malzemeId, statuId, 'karar_bekliyor');
   // Açılışı işsiz yazılmış payın neti eski yerinde kalır; kırmızıyken taşındıysa parça işin adı yazılmadan taşınmış gibi izlenir.
   if (paylar.some((p) => p.uretimEmriId === null)) {
@@ -71,7 +73,8 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
   const netler = await sorgular.kaliteNetleri(db, malzemeId, statuId, 'karar_bekliyor');
   const hal = uygunsuzluksuzHal(satirlar, netler, paylar);
   const kirmizi = paylar.some((p) => p.uretimEmriId === null) ? await sorgular.kaliteNetleri(db, malzemeId, statuId, 'red') : [];
-  return { ...hal, netler: kirmizidanEksileniDus(hal, kirmizi), tasimalar };
+  const okunan = { ...hal, netler: kirmizidanEksileniDus(hal, kirmizi), tasimalar };
+  return sahip === null ? okunan : hesaplariylaOku(sahip, okunan);
 }
 
 // Hareketin sahibi uygunsuzluk olarak kalır; defterde yoksa parça kapanışta bırakılamaz.
@@ -94,9 +97,9 @@ export async function sahipleriyle<H extends { id: number }>(db: Db, hareketler:
 // Karar işlenirken stokta bekler görünmesi gereken parça uygunsuzluktaysa önce oradan çekilir, karar bugünkü yoluyla yazılır, serbest kalan aynı
 // uygunsuzluğa geri verilir. Üçü aynı işlemdedir: parça hiçbir an kullanıma açılmaz, sonuç kararın uygunsuzluktan önce verilmesiyle aynıdır.
 export interface KararIsleyici {
-  oku(): Promise<BekleyenHal>;
+  oku(kimin: PaySahibi): Promise<BekleyenHal>;
   // Yerin gerçekten bekleyenini aşan kadarı uygunsuzluktan çekilir. bekleyen verilmezse (yoldaki teslim) çekilmez. hedef verilmezse kararınkidir.
-  cevir(yer: LotYeri & { bekleyen?: bigint; hedef?: KaliteDurumu }, miktar: bigint): Promise<number>;
+  cevir(yer: LotYeri & { bekleyen?: bigint; hedef?: KaliteDurumu }, miktar: bigint): Promise<void>;
   // Parçanın uygunsuzlukta duran bekleyeni var mıydı; karara bağlanan miktar.
   uygunsuzlukVar: boolean;
   uygunsuzluktan: () => bigint;
@@ -104,20 +107,21 @@ export interface KararIsleyici {
   sahipleri(yerler: readonly LotYeri[]): string[];
 }
 export async function kararIsleyicisi(db: Db, g: Parca & {
-  kisiId: number; uretimEmriId: number; emirNo: string; hedef: KaliteDurumu;
+  kisiId: number; sahip: PaySahibi; emirNo: string; hedef: KaliteDurumu;
   // Emir numarası sona eklenir.
   aciklama: string;
+  // Karantinada giriş kontrolünü bekleyen fason dönüşleri; karar onlara işlemez.
+  donusler?: readonly (LotYeri & { uretimEmriId: number })[];
 }): Promise<KararIsleyici> {
-  const { malzemeId, statuId, uretimEmriId } = g;
+  const { malzemeId, statuId, donusler = [] } = g, sahip = girisiAyri(g.sahip, donusler);
   const paylar = await bekleyenPaylar(db, g);
   const emirEki = ` · emir ${g.emirNo}`;
   let uygunsuzluktan = 0n;
 
   const cek = async (yer: LotYeri, miktar: bigint): Promise<{ pay: LotPayi; miktar: bigint }[]> => {
-    const sira = (p: LotPayi): number => (p.uretimEmriId === uretimEmriId ? 0 : p.uretimEmriId === null ? 1 : 2);
     const cekilen: { pay: LotPayi; miktar: bigint }[] = [];
     let kalan = miktar;
-    for (const pay of paylar.filter((p) => ayniLot(p, yer)).sort((a, b) => sira(a) - sira(b))) {
+    for (const pay of cekmeSirasi(sahip.uyeler, paylar.filter((p) => ayniLot(p, yer)))) {
       const m = kalan < pay.miktar ? kalan : pay.miktar;
       if (m <= 0n) continue;
       await uygunsuzluktanCek(db, g.kisiId, malzemeId, pay, m, 'karar_bekliyor', emirEki);
@@ -128,18 +132,16 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
     return cekilen;
   };
   return {
-    oku: () => uygunsuzluksuzOku(db, g, paylar, uretimEmriId), uygunsuzlukVar: paylar.length > 0, uygunsuzluktan: () => uygunsuzluktan,
+    oku: (kimin) => uygunsuzluksuzOku(db, g, paylar, girisiAyri(kimin, donusler)), uygunsuzlukVar: paylar.length > 0, uygunsuzluktan: () => uygunsuzluktan,
     sahipleri: (yerler) => [...new Set(paylar.filter((p) => yerler.some((y) => ayniLot(p, y))).map((p) => p.sahip!))],
     cevir: async ({ konumId, partiId, bekleyen, hedef = g.hedef }, miktar) => {
       const cekilen = bekleyen === undefined ? [] : await cek({ konumId, partiId }, miktar - bekleyen);
-      const id = await kaliteDegistir(db, g.kisiId, {
-        malzemeId, statuId, konumId, partiId, kaynak: 'karar_bekliyor', hedef, miktar, uretimEmriId, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0,
-      });
+      const yer = { malzemeId, statuId, konumId, partiId }, kaynak = 'karar_bekliyor';
+      for (const x of await isleriyle(db, sahip, { ...yer, kalite: kaynak }, miktar)) await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0 });
       for (const c of cekilen) {
         uygunsuzluktan += c.miktar;
         if (hedef !== 'red') await payiYaz(db, g.kisiId, malzemeId, c.pay, hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);
       }
-      return id;
     },
   };
 }

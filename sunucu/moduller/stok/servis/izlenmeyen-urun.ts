@@ -14,7 +14,7 @@ const adetten = (n: number): bigint => BigInt(n) * 1000n;
 export async function urunHalleri(
   db: Db, g: { uretimEmriId: number; isEmriId: number; kalite: KaliteDurumu; fark: bigint; sinir: { once: bigint; sayimli: boolean } | null },
 ): Promise<{ girisler: UrunGirisi[]; kusur: GirdiKusuru }> {
-  const gecis = await adimGecisi(db, g.uretimEmriId);
+  const gecis = await adimGecisi(db, g.uretimEmriId, { sayimda: true });
   if (gecis === null) return { girisler: [{ kalite: g.kalite, miktar: g.fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };
   const yansiyan = (h: AdimGecisi, n: bigint) => yansiyanKusurlu(h.sayilanlar(g.isEmriId), Number(n) / 1000);
   const once = g.sinir === null ? { bekleyen: 0, red: 0 } : yansiyan(g.sinir.sayimli ? gecis.sonSatirsiz() : gecis, g.sinir.once);
@@ -39,7 +39,7 @@ export async function sartlisiniAyir(db: Db, d: DonenSayimi, isEmriId: number, g
 
 // Azaltılan sayımın fasondan dönmüş parçası hâl hâl geri taşınır: bekler ya da kırmızı sayılmış olan da sayımdan önceki yerine ve kalitesine döner.
 export async function donenleriGeriTasi(db: Db, g: { isEmriId: number; kisiId: number }, d: DonenSayimi, azalan: bigint): Promise<{ geri: bigint; havuzda: boolean }> {
-  const sayilan = (await adimGecisi(db, d.uretimEmriId, { verilmisler: true }))?.sonSayim(g.isEmriId) ?? [], { bekleyen, red } = yansiyanKusurlu(sayilan, Number(azalan) / 1000);
+  const sayilan = (await adimGecisi(db, d.uretimEmriId, { verilmisler: true, sayimda: true }))?.sonSayim(g.isEmriId) ?? [], { bekleyen, red } = yansiyanKusurlu(sayilan, Number(azalan) / 1000);
   if (bekleyen + red === 0) return donenParcayiGeriTasi(db, g.kisiId, d, azalan);
   // Dönmüş parçadan önce sayımın yeni girişleri düşer (donenParcayiGeriTasi); o pay hâllere bir kez dağıtılır.
   const havuzda = await donenHavuzu(db, d) !== null, girisler = havuzda ? binde(await sorgular.sayimGirisleri(db, d.malzemeId, d.emirler)) : 0n;
