@@ -49,7 +49,7 @@ import * as sorgular from '../sorgular.ts';
 import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
-import { islerinAilesi, kendiHamLotuMu, korunanHam } from './kendi-lotu.ts';
+import { islerinAilesi, kapaliIsinHamLotu, kendiHamLotuMu, korunanHam } from './kendi-lotu.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { depoIstasyonlari } from './rafa.ts';
@@ -201,11 +201,13 @@ async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: num
   const baskalari = ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => ({ ...a, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null }));
   return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
 }
-// Ayrılanı düşecek işler, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
+// Ayrılanı düşecek işler ya da lotu verilen kapanmış iş, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
 // kilitler. Kilitten sonra rezerveyiAsmasin yeniden okur.
 export async function lotTasimasiniKilitle(db: Db, t: LotTasimasi): Promise<void> {
   const { uretimEmriId } = t;
   if (uretimEmriId === null || t.statuId !== null || t.partiId === null) return;
+  const verilen = await kapaliIsinHamLotu(db, t);
+  if (verilen !== null) return emirleriStoktanOnceKilitle(db, [uretimEmriId, verilen.uretimEmriId]);
   if (await kullanilabilirStatu(db, t.malzemeId, null, uretimEmriId, t.miktar) >= t.miktar || !await kendiHamLotuMu(db, { ...t, uretimEmriId })) return;
   const dusecekler = await karsiliksizAyirmalar(db, { ...t, uretimEmriId });
   if (dusecekler.length > 0) await emirleriStoktanOnceKilitle(db, [uretimEmriId, ...dusecekler.map((d) => d.uretimEmriId)]);
