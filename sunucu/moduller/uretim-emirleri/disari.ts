@@ -1796,6 +1796,13 @@ export async function isEmriOperasyonKimlikleri(db: Db, isEmriIdleri: readonly n
   return new Map((await isEmriOperasyonlariOku(db, tekil)).map((r) => [r.isEmriId, r.operasyonId]));
 }
 
+// Statü çözümü için adımın rota bağı: operasyon kimliği, sayılmış parçasının revizyonu (boş: emrin revizyonu) ve emirdeki sırası.
+export async function isEmriRotaBaglari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { operasyonId: number | null; statuRevizyonId: number | null; sira: number }>> {
+  const tekil = [...new Set(isEmriIdleri)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await isEmriOperasyonlariOku(db, tekil)).map(({ isEmriId, ...bag }) => [isEmriId, bag]));
+}
+
 // 3272: sipariş onayında proje ve emir. Olay dinleyicileri ve çözücü kaydı kablolama.ts'tedir; rota bekleyen emirleri rota modülü okur.
 export {
   dokunulmamisEmirIdleri,

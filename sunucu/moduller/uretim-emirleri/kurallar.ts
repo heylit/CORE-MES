@@ -1285,6 +1285,86 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
 export const yeniAdimOndeIletisi = (oplar: readonly number[]): string =>
   `${oplar.map((o) => `OP ${String(o)}`).join(', ')} başlamış ya da bitmiş adımların önüne düşüyor; emre eklenmedi. Bu emirde adım ancak başlamamış adımların arasına ya da sona eklenebilir.`;
 
+// Statü rota revizyonunundur: rota emre yeniden uygulanınca parçası girilmiş adım, parçasının durduğu eski revizyonu taşır (ilk yazılan kalır).
+// Parçası girilmemiş adım yeni rotanın hâlinden okunur; yeni rotada yeri olmayan başlamış adımın hâli yalnız eski revizyondadır.
+export function statuRevizyonlari(
+  adimlar: readonly { id: number; baslamis: boolean; rotadaVar: boolean; girilen: number; statuRevizyonId: number | null }[], eskiRevizyonId: number,
+): { id: number; revizyonId: number | null }[] {
+  return adimlar.map((a) => ({
+    id: a.id, revizyonId: a.girilen > 0 || (a.baslamis && !a.rotadaVar) ? a.statuRevizyonId ?? eskiRevizyonId : null,
+  }));
+}
+
+// Son adımın parçası stoğa ürün olarak girer, ara adımınki sonraki adımı bekler. Parçası girilmiş adım rota uygulanınca son adım olur ya da son
+// olmaktan çıkarsa parçanın yarısı ürün, yarısı ara parça kalırdı.
+export function sonAdimDegisimi(
+  adimlar: readonly { opNo: number; girilen: number; sondu: boolean; son: boolean }[], cikan: readonly number[],
+): string | null {
+  const a = adimlar.find((x) => x.girilen > 0 && x.sondu !== x.son);
+  if (a === undefined) return null;
+  const parca = `${String(a.girilen)} parça`;
+  if (a.sondu) return `OP ${String(a.opNo)}: ${parca} ürün olarak girdi, sonuna adım eklenemez. Emri bu rotayla bitirin.`;
+  const cikanlar = cikan.length === 0 ? 'sonraki adım' : cikan.map((o) => `OP ${String(o)}`).join(', ');
+  return `OP ${String(a.opNo)}: ${parca} sonraki adımı bekliyor, ${cikanlar} bu emirden çıkarılamaz. Emri bu rotayla bitirin.`;
+}
+
+// Rota uygulanınca korunan adımın malzemesi emirdeki gibi kalır; yeni rota aynı malzemeyi başka adıma koyduysa ihtiyaç iki kez sayılır ya da
+// kaybolurdu. Korunan adımların toplamı rotadakinden fazlaysa fazlası bekleyen adımların miktarından rota sırasıyla düşer. Malzeme bekleyen
+// adımdan, onu hiç almamış korunan adıma taşınmışsa bekleyen adımda kalır. Toplam üzerinden sayılır: ikinci uygulamada düşüm yinelenmez.
+export interface AdimMalzemesi { malzemeNo: number; miktar: string; fireYuzde?: string | undefined }
+export interface MalzemeFarki { opNo: number; malzemeNo: number; korunanOpNolari: number[]; rotadaki: number; istenen: number }
+const MIKTAR_BASAMAGI = 4;
+const yuvarla = (n: number): number => Number(n.toFixed(MIKTAR_BASAMAGI));
+export function bekleyenMalzemeleri(
+  korunan: readonly { opNo: number; emirde: readonly AdimMalzemesi[]; rotada: readonly AdimMalzemesi[] }[],
+  bekleyen: readonly { opNo: number; emirde: readonly AdimMalzemesi[]; rotada: readonly AdimMalzemesi[] }[],
+  kalkan: readonly AdimMalzemesi[],
+): { malzemeler: Map<number, AdimMalzemesi[]>; farklar: MalzemeFarki[] } {
+  const miktar = (l: readonly AdimMalzemesi[], no: number): number => l.reduce((t, m) => t + (m.malzemeNo === no ? Number(m.miktar) : 0), 0);
+  const malzemeler = new Map(bekleyen.map((a) => [a.opNo, a.rotada.map((m) => ({ ...m }))]));
+  const farklar: MalzemeFarki[] = [];
+  const yaz = (a: { opNo: number; emirde: readonly AdimMalzemesi[] }, no: number, istenen: number, korunanOpNolari: number[]): void => {
+    const l = malzemeler.get(a.opNo)!;
+    const rotadaki = miktar(l, no);
+    const satir = l.find((m) => m.malzemeNo === no) ?? a.emirde.find((m) => m.malzemeNo === no) ?? { malzemeNo: no, miktar: '0' };
+    malzemeler.set(a.opNo, [...l.filter((m) => m.malzemeNo !== no), ...(istenen > 0 ? [{ ...satir, miktar: String(istenen) }] : [])]);
+    farklar.push({ opNo: a.opNo, malzemeNo: no, korunanOpNolari, rotadaki, istenen });
+  };
+  for (const no of new Set([...korunan.flatMap((a) => [...a.emirde, ...a.rotada]), ...kalkan].map((m) => m.malzemeNo))) {
+    const fark = yuvarla(korunan.reduce((t, a) => t + miktar(a.emirde, no) - miktar(a.rotada, no), 0));
+    if (fark > 0) {
+      const girdigi = korunan.filter((a) => miktar(a.emirde, no) > miktar(a.rotada, no)).map((a) => a.opNo);
+      let kalan = fark;
+      for (const a of bekleyen) {
+        const rotadaki = miktar(a.rotada, no);
+        const dusen = Math.min(kalan, rotadaki);
+        if (dusen <= 0) continue;
+        yaz(a, no, yuvarla(rotadaki - dusen), girdigi);
+        kalan = yuvarla(kalan - dusen);
+      }
+    } else if (fark < 0) {
+      const alan = korunan.filter((a) => miktar(a.emirde, no) === 0 && miktar(a.rotada, no) > 0);
+      const azalan = (a: { emirde: readonly AdimMalzemesi[]; rotada: readonly AdimMalzemesi[] }): number => Math.max(0, miktar(a.emirde, no) - miktar(a.rotada, no));
+      let kalan = Math.min(-fark, alan.reduce((t, a) => t + miktar(a.rotada, no), 0));
+      for (const [n, a] of bekleyen.entries()) {
+        // Malzemenin durduğu adım rotadan kalktıysa ihtiyaç ilk bekleyen adıma geçer.
+        const geri = yuvarla(Math.min(kalan, azalan(a) + (n === 0 ? miktar(kalkan, no) : 0)));
+        if (geri <= 0) continue;
+        yaz(a, no, yuvarla(miktar(a.rotada, no) + geri), alan.map((x) => x.opNo));
+        kalan = yuvarla(kalan - geri);
+      }
+    }
+  }
+  return { malzemeler, farklar };
+}
+export function malzemeFarkiMetni(f: MalzemeFarki, malzeme: string): string {
+  const oplar = f.korunanOpNolari.map((o) => `OP ${String(o)}`).join(', ');
+  const sayi = (n: number): string => String(n).replace('.', ',');
+  return f.istenen < f.rotadaki
+    ? `OP ${String(f.opNo)}: ${malzeme} ${oplar} adımında girdi, ${sayi(f.rotadaki)} yerine ${sayi(f.istenen)} istenir`
+    : `OP ${String(f.opNo)}: ${malzeme} bu adımda istenir (${sayi(f.istenen)}), rotada ${oplar} adımında ama o adım başlamıştı`;
+}
+
 // Emrin malzeme ihtiyacı (brüt): bileşenin iş emrindeki adım miktarı x bir adet miktarı x (1 + bileşen firesi). Adım miktarı emir adedidir,
 // o adımın ve ardıllarının (adımın çıktısını tüketen adımlar, zincirle) fire paylarıyla büyür: adet / Π(1 - pay); birden çok ardıl yolunda en
 // büyüğü. Dallı rotada bir dalın firesi paralel dalı büyütmez. Bileşen miktarı mamul başınadır; dal çarpanı malzemeyi çarpmaz (1333 a).

@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { Hareket } from '#paylasilan/sozlesme/stok.ts';
 import { ANAHTAR_BICIMI, durumEmirlerSemasi } from '#paylasilan/sozlesme/recete-rota.ts';
 import {
-  beslemeleriCevir, degerBicimeUyarMi, dugumleriCevir, emirAdiminiRotayaCevir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
+  beslemeleriCevir, degerBicimeUyarMi, dugumleriCevir, emirAdiminiRotayaCevir, oncekiRotaAdimi, kayitMaliyetiniKoru, kayitMaliyetiniSuz, emirleriCevir, hareketleriCevir, isMerkeziCevir, istasyonCevir, kisiCevir, makineCevir, malzemeCevir, metindenSayi, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir,
   rotaAramaSonuclari, rotasizAdimlariCevir, surumUyarMi, tatilTarihleri, vardiyaCevir,
 } from './kurallar.ts';
 import type { EmirKaydi } from './kurallar.ts';
@@ -339,33 +339,50 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
 // 4481: emrin OP numarası rotanınkinden farklıyken adım operasyon kimliğiyle bulunur.
 describe('emirAdiminiRotayaCevir (4481)', () => {
   const rota = [{ opNo: 10, operasyonId: 558 }, { opNo: 20, operasyonId: 560 }];
+  const cevir = (emir: { opNo: number; operasyonId: number | null }[], opNo: number) =>
+    emirAdiminiRotayaCevir(emir.map((e) => ({ ...e, revizyonId: 7 })), new Map([[7, rota]]), opNo);
   test('emrin OP 20 frezelemesi rotanın OP 10\'udur; numara aynı olsa da OP 30 tesviye rotanın OP 20\'sidir', () => {
     const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 30, operasyonId: 560 }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 20), { tur: 'rota', opNo: 10 });
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 30), { tur: 'rota', opNo: 20 });
+    assert.deepEqual(cevir(emir, 20), { tur: 'rota', opNo: 10, revizyonId: 7 });
+    assert.deepEqual(cevir(emir, 30), { tur: 'rota', opNo: 20, revizyonId: 7 });
   });
   test('kimliği olmayan eski iş emri aynı numaralı rota adımına düşer', () => {
     const emir = [{ opNo: 10, operasyonId: null }, { opNo: 20, operasyonId: null }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 20), { tur: 'rota', opNo: 20 });
+    assert.deepEqual(cevir(emir, 20), { tur: 'rota', opNo: 20, revizyonId: 7 });
   });
   test('kimliksiz adımın numarası emirde kimlikli başka adımın rota numarasıysa o adım sayılmaz; önceki eşleşen adım döner', () => {
     const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 10, operasyonId: null }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 10), { tur: 'onceki', opNo: 10 });
+    assert.deepEqual(cevir(emir, 10), { tur: 'onceki', opNo: 10, revizyonId: 7 });
   });
   test('emre eklenen (rotada olmayan) adım emirde ondan önceki en yakın eşleşen adımın rota numarasını önceki olarak alır', () => {
     const emir = [{ opNo: 20, operasyonId: 558 }, { opNo: 25, operasyonId: null }, { opNo: 30, operasyonId: 560 }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 25), { tur: 'onceki', opNo: 10 });
+    assert.deepEqual(cevir(emir, 25), { tur: 'onceki', opNo: 10, revizyonId: 7 });
   });
   test('rotada olmayan adım en yakın önceki eşleşen adımı alır, ilkini değil', () => {
     const emir = [{ opNo: 10, operasyonId: 558 }, { opNo: 20, operasyonId: 560 }, { opNo: 30, operasyonId: null }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 30), { tur: 'onceki', opNo: 20 });
+    assert.deepEqual(cevir(emir, 30), { tur: 'onceki', opNo: 20, revizyonId: 7 });
   });
   test('rotadan kalkmış kimlikli adım: numarası rotada olsa da başka operasyonun numarasına düşmez', () => {
     const emir = [{ opNo: 10, operasyonId: 999 }, { opNo: 20, operasyonId: 558 }];
-    assert.deepEqual(emirAdiminiRotayaCevir(emir, rota, 10), { tur: 'onceki', opNo: null });
+    assert.deepEqual(cevir(emir, 10), { tur: 'onceki', opNo: null, revizyonId: null });
   });
   test('emirde olmayan adım null döner: çağıran numarayla okur', () => {
-    assert.equal(emirAdiminiRotayaCevir([{ opNo: 20, operasyonId: 558 }], rota, 40), null);
+    assert.equal(cevir([{ opNo: 20, operasyonId: 558 }], 40), null);
+  });
+  // 5540: rota uygulanmadan önce sayılmış adım eski revizyondadır; ondan sonra gelen, rotada olmayan adım da parçayı orada bulur.
+  test('her adım kendi revizyonunda aranır ve o revizyon döner', () => {
+    const yeni = [{ opNo: 10, operasyonId: 560 }, { opNo: 20, operasyonId: 561 }];
+    const rotalar = new Map([[7, rota], [8, yeni]]);
+    const emir = [
+      { opNo: 10, operasyonId: 558, revizyonId: 7 }, { opNo: 15, operasyonId: null, revizyonId: 8 },
+      { opNo: 20, operasyonId: 560, revizyonId: 8 }, { opNo: 30, operasyonId: 561, revizyonId: 8 },
+    ];
+    assert.deepEqual([10, 15, 20, 30].map((op) => emirAdiminiRotayaCevir(emir, rotalar, op)), [
+      { tur: 'rota', opNo: 10, revizyonId: 7 }, { tur: 'onceki', opNo: 10, revizyonId: 7 },
+      { tur: 'rota', opNo: 10, revizyonId: 8 }, { tur: 'rota', opNo: 20, revizyonId: 8 },
+    ]);
+    assert.deepEqual(oncekiRotaAdimi(emir, rotalar, 1), { tur: 'onceki', opNo: 10, revizyonId: 7 });
+    assert.deepEqual(oncekiRotaAdimi(emir, rotalar, 0), { tur: 'onceki', opNo: null, revizyonId: null });
   });
 });
 

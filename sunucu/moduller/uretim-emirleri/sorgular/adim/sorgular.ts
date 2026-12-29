@@ -102,8 +102,22 @@ export function notAnahtari(db: Db, isEmriId: number): Promise<(NotAnahtari & { 
 }
 
 // İş emrinin rota operasyonunun gizli kimliği (3250 b): rotadan gelmeyen ya da kimliği eşleşmemiş adımda null.
-export function isEmriOperasyonlari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; operasyonId: number | null }[]> {
-  return db.sorgu('SELECT id AS "isEmriId", operasyon_id AS "operasyonId" FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[])', [[...isEmriIdleri]]);
+// statuRevizyonId: rota emre yeniden uygulanmadan önce sayılmış parçanın revizyonu; boşsa emrin revizyonudur.
+export function isEmriOperasyonlari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; operasyonId: number | null; statuRevizyonId: number | null; sira: number }[]> {
+  return db.sorgu(
+    'SELECT id AS "isEmriId", operasyon_id AS "operasyonId", statu_revizyonu_id AS "statuRevizyonId", sira FROM uretim_emirleri_is_emri WHERE id = ANY($1::int[])',
+    [[...isEmriIdleri]]);
+}
+export async function statuRevizyonuYaz(db: Db, isEmriIdleri: readonly number[], revizyonId: number | null): Promise<void> {
+  if (isEmriIdleri.length === 0) return;
+  await db.sorgu('UPDATE uretim_emirleri_is_emri SET statu_revizyonu_id = $2 WHERE id = ANY($1::int[]) AND statu_revizyonu_id IS DISTINCT FROM $2', [[...isEmriIdleri], revizyonId]);
+}
+// Stokta adımın hâline girmiş parça: net sağlam sayım; fason adımda sayım yoktur, dönen sağlam.
+export function girilmisParcalar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+  return db.sorgu(
+    `SELECT i.id AS "isEmriId", (COALESCE((SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.is_emri_id = i.id AND s.tur = 'saglam'), 0)
+            + COALESCE((SELECT sum(f.adet) FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id AND f.yon = 'donus'), 0))::float8 AS adet
+       FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])`, [[...isEmriIdleri]]);
 }
 
 export function adimNotuEkle(db: Db, g: NotAnahtari & { emirId: number; sira: number; kisiId: number; metin: string; an: string }): Promise<unknown> {
