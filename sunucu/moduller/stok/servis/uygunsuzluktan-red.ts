@@ -49,8 +49,11 @@ export async function tutulaniReddet(db: Db, kisiId: number, pay: LotPayi, mikta
 export type KalkanSatir = LotReddiKalani & { pay?: LotPayi };
 // 5571: kapanmış hurda ret dışında da ayrılmış olabilir. İkisi tek listede durur, stoktan çıkan ondan bir kez düşer: ayrı düşülseydi aynı çıkış iki hurdayı da
 // eksiltir, hurda serbest kalırdı. Taşınanın hurda olduğu bilinmez, düşülmez.
+// 5573: aynı kökten bölünmüş lotların listeleri soyun ilk partisi adına toplanır, hesap bir kez yapılır. Numara değişimi çıkış değildir; hatalıya ayrılan da
+// çıkmamıştır, kararını bekler. Kalkabilen, satırların kendi hurdasından ve başka nedenle kırmızısından artana sırayla yazılır.
 export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: readonly LotReddiSatiri[]): Promise<{ birakilabilir: KalkanSatir[]; cekili: KalkanSatir[]; hurda: boolean; bekleyenLotlar: ReadonlySet<number> }> {
-  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))];
+  const soyu = new Map(satirlar.flatMap((s) => s.soyPartileri.map((p) => [p, s.soyPartileri[0]!] as const)));
+  const partiler = [...soyu.keys()], soy = (partiId: number): number => soyu.get(partiId) ?? partiId;
   const oku = async (l: Promise<ReddeCekilen[]>) => (await sahipleriyle(db, await l)).map((x) => ({ ...x, miktar: binde(x.miktar), hareketId: x.id }));
   const redHareketleri = partiler.length === 0 ? [] : await sahipleriyle(db, await sorgular.partilerinRedHareketleri(db, partiler));
   const kapanmisin = (giren: boolean) => redHareketleri.filter((h) => h.birakmaz && (giren
@@ -62,25 +65,53 @@ export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: rea
   const sayilan = (await kapaliKaydinSaydigi(db, partiler)).filter((x) => x.konumId === konumId).map((x) => ({ ...x, hareketId: x.sayildi }));
   const izlenen = ayrilan.length > 0 || cekilen.length > 0 || sayilan.length > 0;
   const donen = !izlenen ? [] : await oku(sorgular.uygunsuzlugaDonenler(db, konumId, partiler));
-  const cikanlar = !izlenen ? [] : (await sorgular.kirmizidanCikanlar(db, konumId, partiler)).map((x) => ({ ...x, miktar: binde(x.miktar) }));
+  const cikanlar = !izlenen ? [] : (await sorgular.kirmizidanCikanlar(db, konumId, partiler)).filter((x) => !x.hataliya && (x.hedefPartiId === null || soy(x.hedefPartiId) !== soy(x.partiId)))
+    .map((x) => ({ ...x, miktar: binde(x.miktar) }));
   const duran = !sayilan.some((x) => x.sahip !== null) ? [] : [...await lotlarinRedPaylari(db, partiler)].flatMap(([partiId, { paylar }]) =>
     paylar.flatMap((p) => (p.tur === 'uygunsuzluk' && p.sahip !== null && p.konumId === konumId ? [{ ...p, sahip: p.sahip, partiId }] : [])));
-  const hurdalik = [...ayrilan, ...cekilen.filter((x) => x.birakmaz), ...sayilan.filter((x) => x.sahip === null), ...oteKaydinSaydigi(sayilan, cekilen.filter((x) => !x.acik && !x.birakmaz), donen, duran)];
   const acikten = cekilen.filter((x) => x.acik);
   const acikLotlar = [...new Set(acikten.map((x) => x.partiId))];
   const ayrilanlar = acikLotlar.length === 0 ? [] : redHareketleri.filter((h) => h.hedefKalite === 'red' && !kararinHareketiMi(h.aciklama));
-  const bekleyenLotlar = new Set(ayrilanlar.flatMap((h) => { const lot = h.hedefPartiId ?? h.kaynakPartiId; return lot !== null && acikten.some((x) => x.partiId === lot && x.sahip === h.sahip) ? [lot] : []; }));
-  const sonuc: Awaited<ReturnType<typeof uygunsuzlukTutanlar>> = { birakilabilir: [], cekili: [], hurda: false, bekleyenLotlar };
+  const bekleyenSoylar = new Set(ayrilanlar.flatMap((h) => { const lot = h.hedefPartiId ?? h.kaynakPartiId; return lot !== null && acikten.some((x) => soy(x.partiId) === soy(lot) && x.sahip === h.sahip) ? [soy(lot)] : []; }));
+  const adina = <T extends { partiId: number }>(l: readonly T[], kim: (partiId: number) => number): T[] => l.map((x) => ({ ...x, partiId: kim(x.partiId) }));
+  // kim: hesabın adına yapıldığı parti; soyun toplamında ilk partisi, satırın kendisinde kendisi.
+  const hesap = (kim: (partiId: number) => number) => {
+    const sayilanlar = adina(sayilan, kim), cekilenler = adina(cekilen, kim), donenler = adina(donen, kim), ayrilanHurda = adina(ayrilan, kim), alinanlar = adina(alinan, kim), cikan = adina(cikanlar, kim);
+    const hurdalik = [...ayrilanHurda, ...cekilenler.filter((x) => x.birakmaz), ...sayilanlar.filter((x) => x.sahip === null),
+      ...oteKaydinSaydigi(sayilanlar, cekilenler.filter((x) => !x.acik && !x.birakmaz), donenler, adina(duran, kim))];
+    return (s: { reddin: string; duran: string; baska: string }, yer: { partiId: number; statuId: number | null } | null) => {
+      if (yer === null) return { hurda: 0n, kalan: kalkabilen(s, 0n, 0n), paylar: [] };
+      const hurda = duranHurda(hurdalik, [...cikan.filter((x) => x.stoktan), ...alinanlar, ...donenler.filter((x) => x.birakmaz)], yer);
+      const kalan = kalkabilen(s, buYerin(ayrilanHurda, yer) - buYerin(alinanlar, yer), hurda);
+      const acik = duranHurda(cekilenler.filter((x) => x.acik), [...cikan, ...donenler.filter((x) => x.acik)], yer);
+      return { hurda, kalan, paylar: geriVerilecekPaylar(cekilenler.filter((x) => x.acik), donenler.filter((x) => x.acik), yer, acik < kalan ? acik : kalan) };
+    };
+  };
+  const soyunHesabi = hesap(soy), satirinHesabi = hesap((p) => p);
+  const sonuc: Awaited<ReturnType<typeof uygunsuzlukTutanlar>> = { birakilabilir: [], cekili: [], hurda: false, bekleyenLotlar: new Set(partiler.filter((p) => bekleyenSoylar.has(soy(p)))) };
+  const gruplar = new Map<string, LotReddiSatiri[]>();
   for (const s of satirlar) {
-    const yer = s.partiId === null ? null : { partiId: s.partiId, statuId: s.statuId }, satir = { malzemeId: s.malzemeId, partiId: s.partiId, statuId: s.statuId };
-    const hurda = yer === null ? 0n : duranHurda(hurdalik, [...cikanlar.filter((x) => x.stoktan), ...alinan, ...donen.filter((x) => x.birakmaz)], yer);
-    const kalan = yer === null ? kalkabilen(s, 0n, 0n) : kalkabilen(s, buYerin(ayrilan, yer) - buYerin(alinan, yer), hurda);
-    const acik = yer === null ? 0n : duranHurda(acikten, [...cikanlar, ...donen.filter((x) => x.acik)], yer);
-    const paylar = yer === null ? [] : geriVerilecekPaylar(acikten, donen.filter((x) => x.acik), yer, acik < kalan ? acik : kalan);
-    const serbest = kalan - paylar.reduce((t, p) => t + p.miktar, 0n);
+    const anahtar = [s.malzemeId, s.partiId === null ? null : soy(s.partiId), s.statuId].join(':');
+    gruplar.set(anahtar, [...gruplar.get(anahtar) ?? [], s]);
+  }
+  for (const grup of gruplar.values()) {
+    const ilk = grup[0]!, { hurda, kalan, paylar } = soyunHesabi(ilk, ilk.partiId === null ? null : { partiId: soy(ilk.partiId), statuId: ilk.statuId });
     if (hurda > 0n) sonuc.hurda = true;
-    if (serbest > 0n) sonuc.birakilabilir.push({ ...satir, miktar: bindenMetin(serbest) });
-    sonuc.cekili.push(...paylar.map((p) => ({ ...satir, miktar: bindenMetin(p.miktar), pay: { ...p, tur: 'uygunsuzluk' as const, onceki: 'serbest' as const, neden: null, konumId } })));
+    const yerler = grup.map((s) => ({ s, bos: grup.length === 1 ? kalan : satirinHesabi({ reddin: s.satirDurani, duran: s.satirDurani, baska: s.satirBaskasi }, s.partiId === null ? null : { partiId: s.partiId, statuId: s.statuId }).kalan }));
+    const yaz = (miktar: bigint, ekle: (satir: Omit<LotReddiKalani, 'miktar'>, m: bigint) => void): void => {
+      let artan = miktar;
+      for (const y of yerler) {
+        const m = y.bos < artan ? y.bos : artan;
+        if (m <= 0n) continue;
+        y.bos -= m;
+        artan -= m;
+        ekle({ malzemeId: y.s.malzemeId, partiId: y.s.partiId, statuId: y.s.statuId }, m);
+      }
+    };
+    yaz(kalan - paylar.reduce((t, p) => t + p.miktar, 0n), (satir, m) => sonuc.birakilabilir.push({ ...satir, miktar: bindenMetin(m) }));
+    for (const p of paylar) {
+      yaz(p.miktar, (satir, m) => sonuc.cekili.push({ ...satir, miktar: bindenMetin(m), pay: { ...p, partiId: satir.partiId!, miktar: m, tur: 'uygunsuzluk', onceki: 'serbest', neden: null, konumId } }));
+    }
   }
   return sonuc;
 }

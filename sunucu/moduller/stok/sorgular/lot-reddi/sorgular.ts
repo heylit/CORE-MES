@@ -4,6 +4,11 @@ import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 export { LOT_REDDI, LOT_REDDI_KALKTI };
 
+// Partinin lotu hatalı ayrılan parçanındır (bölünmüşü de).
+const HATALI_LOTU = (parti: string): string =>
+  `COALESCE((SELECT hr.hatali_kaydi_id IS NOT NULL OR EXISTS (SELECT 1 FROM stok_refakat_partisi y WHERE y.bolunen_refakat_partisi_id = hr.id)
+     FROM stok_parti hp JOIN stok_refakat_partisi hr ON hr.id = hp.refakat_partisi_id WHERE hp.id = ${parti}), false)`;
+
 // Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (emirlerin ilkinin kendi lotu önce, sonra en eski giriş). Emrin partisindeki parça bakiyenin kendisidir;
 // emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını
 // aşmaz; başka emrin partisi girmez. aile: emrinKonumdakiNeti'ndeki gibi, kardeş kolun fazladan aldığı düşülür.
@@ -29,13 +34,13 @@ export const konumdakiEmirSerbesti = (
         WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
           AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.kendi DESC, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // 5383: emirlerin parçasının durduğu ya da geldiği kırmızı satırlar. net: emirlerin satırdaki serbest neti; parça kırmızıya emir yazılmadan çevrildiyse düşmez.
-export interface EmirKirmizisi { malzemeId: number; partiId: number; statuId: number | null; emrinLotu: boolean; net: string }
+export interface EmirKirmizisi { malzemeId: number; partiId: number; statuId: number | null; emrinLotu: boolean; hatalinin: boolean; net: string }
 export const konumdakiEmirKirmizisi = (
   db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[],
 ): Promise<EmirKirmizisi[]> =>
   db.sorgu(
     `${EMRIN_NETI}
-     SELECT b.malzeme_id AS "malzemeId", b.parti_id::int AS "partiId", b.statu_id AS "statuId", p.uretim_emri_id IS NOT NULL AS "emrinLotu", COALESCE(n.m, 0)::text AS net
+     SELECT b.malzeme_id AS "malzemeId", b.parti_id::int AS "partiId", b.statu_id AS "statuId", p.uretim_emri_id IS NOT NULL AS "emrinLotu", ${HATALI_LOTU('b.parti_id')} AS hatalinin, COALESCE(n.m, 0)::text AS net
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
        LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti = b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
       WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0
@@ -53,10 +58,13 @@ export const uygunsuzlugaDonenler = (db: Db, konumId: number, partiIdler: readon
       WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.hedef_kalite_durumu = 'red' AND starts_with(h.aciklama, $3) ORDER BY h.id`,
     [konumId, partiIdler, RET_KALKINCA_VERILDI]);
 // 5383: konumun kırmızı satırından başka yere, başka lota ya da stoktan (stoktan) çıkan parça; geri alınmış çıkış sayılmaz.
-export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean }
+// hedefPartiId: aynı yerde ve operasyonda geçtiği öteki lot; hatalı ayrılanın lotuysa hataliya. Başka yere gittiyse null.
+export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string; stoktan: boolean; hedefPartiId: number | null; hataliya: boolean }
 export const kirmizidanCikanlar = (db: Db, konumId: number, partiIdler: readonly number[]): Promise<KirmizidanCikan[]> =>
   db.sorgu(
-    `SELECT h.id::int AS "hareketId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text, h.hedef_konum_id IS NULL AS stoktan FROM stok_hareketi h
+    `SELECT h.id::int AS "hareketId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text, h.hedef_konum_id IS NULL AS stoktan,
+            CASE WHEN h.hedef_konum_id = $1 AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id THEN h.hedef_parti_id END::int AS "hedefPartiId",
+            h.hedef_parti_id <> h.parti_id AND ${HATALI_LOTU('h.hedef_parti_id')} AS hataliya FROM stok_hareketi h
       WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.kaynak_kalite_durumu = 'red'
         AND (h.hedef_konum_id IS DISTINCT FROM $1 OR COALESCE(h.hedef_parti_id, h.parti_id) <> h.parti_id)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [konumId, partiIdler]);
@@ -87,39 +95,55 @@ export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly n
 // Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
 // kısmı düşülür. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce
 // o düşülür; çıkışı geri alınan red yeni red sayılmaz. redler: yalnız açıklaması bu başlıklardan biriyle başlayan retlerin kızarttığı kadar (4816); verilmezse bütün lot retleri.
-// reddin: retlerin hâlâ red duran kısmının üst sınırı. duran: satırda yoldaki teslime ayrılmamış red. baska: başka nedenle red giren net miktar.
+// 5573: soy, aynı kök lottan bölünmüş ve emirlerin olan partilerdir. Numara değişince ret hareketi eski lotta kalır; reddin, duran ve baska bu yüzden soyun
+// aynı operasyondaki bütün satırlarınındır. Hatalı ayrılanın lotu soyda değildir: gidişi de dönüşü de ne ret ne başka nedendir.
+// reddin: retlerin hâlâ red duran kısmının üst sınırı. duran: yoldaki teslime ayrılmamış red. baska: başka nedenle red giren net miktar. satirDurani,
+// satirBaskasi: yalnız bu satırınki. soyPartileri: soyun bugün boş olanları da.
 export interface LotReddiKalani { malzemeId: number; partiId: number | null; statuId: number | null; miktar: string }
-export interface LotReddiSatiri { malzemeId: number; partiId: number | null; statuId: number | null; reddin: string; duran: string; baska: string }
+export interface LotReddiSatiri { malzemeId: number; partiId: number | null; statuId: number | null; reddin: string; duran: string; baska: string; satirDurani: string; satirBaskasi: string; soyPartileri: number[] }
 export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], redler: readonly string[] | null = null): Promise<LotReddiSatiri[]> =>
   db.sorgu(
     `WITH akis AS (
        SELECT a.malzeme, a.parti, a.statu, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
         WHERE a.konum = $2 AND a.kalite = 'red' AND a.emir = ANY($3::int[]) GROUP BY 1, 2, 3),
+     soylar AS (
+       SELECT p.id AS parti, min(p.id) OVER (PARTITION BY p.malzeme_id, COALESCE(r.kok_refakat_partisi_id, r.id)) AS soy
+         FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+        WHERE p.malzeme_id = ANY($1::int[]) AND p.uretim_emri_id = ANY($3::int[]) AND NOT ${HATALI_LOTU('p.id')}),
      h AS (
-       SELECT h.malzeme_id AS malzeme, h.parti_id AS parti, h.uretim_emri_id AS emir, h.miktar,
+       SELECT h.malzeme_id AS malzeme, h.parti_id AS parti, COALESCE(s.soy, h.parti_id) AS soy, h.uretim_emri_id AS emir, h.miktar,
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN h.hedef_statu_id ELSE h.kaynak_statu_id END AS statu,
               CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN 1 ELSE -1 END AS yon,
               (h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) AS yerinde,
               COALESCE(h.aciklama LIKE '${LOT_REDDI}%', false) AS lot,
               EXISTS (SELECT 1 FROM unnest($4::text[]) AS r(baslik) WHERE starts_with(h.aciklama, r.baslik)) AS bu_ret
-         FROM stok_hareketi h
+         FROM stok_hareketi h LEFT JOIN soylar s ON s.parti = h.parti_id
         WHERE h.malzeme_id = ANY($1::int[]) AND ((h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red') OR (h.kaynak_konum_id = $2 AND h.kaynak_kalite_durumu = 'red'))
           AND NOT (h.hedef_konum_id IS NOT DISTINCT FROM h.kaynak_konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id
                    AND h.hedef_kalite_durumu IS NOT DISTINCT FROM h.kaynak_kalite_durumu)
+          AND NOT (h.hedef_parti_id IS DISTINCT FROM h.parti_id AND h.hedef_parti_id IS NOT NULL AND ${HATALI_LOTU('h.hedef_parti_id')})
           AND NOT (h.hedef_konum_id IS NOT DISTINCT FROM $2 AND h.hedef_kalite_durumu = 'red'
                    AND EXISTS (SELECT 1 FROM stok_hareketi c WHERE c.id = h.geri_alinan_id AND c.kaynak_konum_id = $2 AND c.kaynak_kalite_durumu = 'red' AND c.hedef_konum_id IS DISTINCT FROM $2))),
      t AS (
-       SELECT malzeme, parti, statu, COALESCE(sum(yon * miktar) FILTER (WHERE lot AND emir = ANY($3::int[])), 0) AS lot,
+       SELECT malzeme, soy, statu, COALESCE(sum(yon * miktar) FILTER (WHERE lot AND emir = ANY($3::int[])), 0) AS lot,
               CASE WHEN $4::text[] IS NOT NULL THEN COALESCE(sum(miktar) FILTER (WHERE bu_ret AND yon > 0), 0) END AS bu_ret,
               COALESCE(sum(yon * miktar) FILTER (WHERE NOT lot AND (yon > 0 OR yerinde)), 0) AS baska
-         FROM h GROUP BY 1, 2, 3)
-     SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.reddin::text AS reddin, x.duran::text AS duran, x.baska::text AS baska FROM (
-       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id, t.baska,
-              LEAST(t.lot, t.bu_ret, CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) ELSE b.miktar END) AS reddin,
+         FROM h GROUP BY 1, 2, 3),
+     satir AS (
+       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id, COALESCE(s.soy, b.parti_id) AS soy,
+              CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) ELSE b.miktar END AS emrin,
               b.miktar - COALESCE((SELECT sum(y.miktar) FROM stok_teslim y WHERE y.durum = 'yolda' AND y.kaynak_konum_id = b.konum_id AND y.malzeme_id = b.malzeme_id
-                                                    AND y.parti_id IS NOT DISTINCT FROM b.parti_id AND y.statu_id IS NOT DISTINCT FROM b.statu_id AND y.kalite_durumu = 'red'), 0) AS duran
-         FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
-         JOIN t ON t.malzeme = b.malzeme_id AND t.parti IS NOT DISTINCT FROM b.parti_id AND t.statu IS NOT DISTINCT FROM b.statu_id
+                                                    AND y.parti_id IS NOT DISTINCT FROM b.parti_id AND y.statu_id IS NOT DISTINCT FROM b.statu_id AND y.kalite_durumu = 'red'), 0) AS duran,
+              COALESCE((SELECT sum(h.yon * h.miktar) FROM h WHERE h.malzeme = b.malzeme_id AND h.parti IS NOT DISTINCT FROM b.parti_id AND h.statu IS NOT DISTINCT FROM b.statu_id
+                                                              AND NOT h.lot AND (h.yon > 0 OR h.yerinde)), 0) AS baska
+         FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id LEFT JOIN soylar s ON s.parti = b.parti_id
          LEFT JOIN akis a ON a.malzeme = b.malzeme_id AND a.parti IS NOT DISTINCT FROM b.parti_id AND a.statu IS NOT DISTINCT FROM b.statu_id
-        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0) x
-      WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler]);
+        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0),
+     x AS (
+       SELECT s.*, t.baska AS soy_baska, LEAST(t.lot, t.bu_ret, sum(s.emrin) OVER w) AS reddin, sum(GREATEST(s.duran, 0)) OVER w AS soy_duran
+         FROM satir s JOIN t ON t.malzeme = s.malzeme_id AND t.soy IS NOT DISTINCT FROM s.soy AND t.statu IS NOT DISTINCT FROM s.statu_id
+       WINDOW w AS (PARTITION BY s.malzeme_id, s.soy, s.statu_id))
+     SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.reddin::text AS reddin, x.soy_duran::text AS duran, x.soy_baska::text AS baska,
+            x.duran::text AS "satirDurani", x.baska::text AS "satirBaskasi",
+            ARRAY(SELECT s.parti::int FROM soylar s WHERE s.soy = x.soy UNION SELECT x.parti_id::int WHERE x.parti_id IS NOT NULL ORDER BY 1) AS "soyPartileri"
+       FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler]);

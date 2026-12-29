@@ -4,8 +4,10 @@ import { adimdaAyrilanHatalilar, emriStoktanOnceKilitle, kollarVeAltlari, uretim
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type LotPayi, RET_KALKINCA_VERILDI } from '../red-paylari-kurallar.ts';
+import type { PayKalemi } from '../hatali-pay-kurallar.ts';
 import type { EmirSerbesti, LotReddiSatiri } from '../sorgular/lot-reddi/sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
+import { lotlarinGeldigi } from './lot-soyu.ts';
 import { acikUygunsuzlukTutar } from './uygunsuzluk-tutar.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { emrinTutulani, type KalkanSatir, tutulaniReddet, uygunsuzlukTutanlar } from './uygunsuzluktan-red.ts';
@@ -142,26 +144,30 @@ export async function yenidenSunulanLotuKabulEt(db: Db, g: YenidenKabul): Promis
   const ayrilanlar = g.isEmriId === null ? [] : await ayrilanHatalilar(db, y.malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler });
   const r = await redKalksin(db, { kisiId: g.kisiId, uretimEmriId: g.uretimEmriId, konum, hedef: 'serbest', aciklama: `${sorgular.LOT_REDDI_KALKTI} · yeniden sunulan lot ${g.lotNo} · emir ${y.emirNo}` },
     y.yerler, oku, ayrilanlar.flatMap((a) => a.yerler.map((x) => ({ ...x, miktar: x.red }))));
-  return { serbest: bindenMetin(lotReddiAdedi(r.plan, y.cikti)), uyari: r.ncr ? LOT_REDDI_NCR_LOT : r.hurda ? LOT_REDDI_HURDA_LOT : null };
+  // Ayıklanıp kararını bekleyen kırmızı da kabulün dışındadır, eksik sayılmaz.
+  const kirmizi = r.eksik && !r.ncr && !r.hurda && (r.kirmizi || (await sorgular.konumdakiEmirKirmizisi(db, konum, malzemeler, emirler, [])).some((x) => x.emrinLotu && !x.hatalinin && !r.reddi.has(satirAnahtari(x))));
+  return { serbest: bindenMetin(lotReddiAdedi(r.plan, y.cikti)), uyari: r.ncr ? LOT_REDDI_NCR_LOT : r.hurda ? LOT_REDDI_HURDA_LOT : kirmizi ? LOT_REDDI_BASKA_LOT : null };
 }
 export const LOT_REDDI_NCR_LOT = 'Lotta açık uygunsuzluk (NCR) var; kabul edilen parça stokta red kaldı.';
+export const LOT_REDDI_BASKA_LOT = 'Lotun bir kısmı başka nedenle red; o parça kabule rağmen stokta red kaldı.';
 export const LOT_REDDI_HURDA_LOT = 'Lotun uygunsuzluğu (NCR) parçayı serbest bırakmayan bir kararla kapanmış; o kayıttaki parça stokta red kaldı.';
 
 // Lot reddiyle red olmuş parça satırlardan sırayla kararın kalitesine geçer. dokunulmaz: red kalacak pay (ayrılan hatalılar). ncr: açık
 // uygunsuzluk yüzünden aranan miktar serbest kalamadı; hurda: bırakmayan kararla kapanmış uygunsuzluk yüzünden. Reddedilirken açık uygunsuzluktan
 // çekilmiş parçanın reddi kalkar, parça kararın hâliyle uygunsuzluğa döner (kapanışı bırakabilsin diye); kırmızı kalır, serbest sayılmaz.
 async function redKalksin(
-  db: Db, g: { kisiId: number; uretimEmriId: number; konum: number; hedef: 'serbest' | 'sartli'; aciklama: string; payKendi?: number },
+  db: Db, g: { kisiId: number; uretimEmriId: number; konum: number; hedef: 'serbest' | 'sartli'; aciklama: string; payKendi?: number; partiler?: ReadonlySet<number> },
   yerler: readonly Yer[], kalanlar: () => Promise<LotReddiSatiri[]>, dokunulmaz: readonly Yer[] = [],
-): Promise<{ plan: ReturnType<typeof lotReddiDagit<KalkanSatir>>; ncr: boolean; hurda: boolean }> {
+): Promise<{ plan: ReturnType<typeof lotReddiDagit<KalkanSatir>>; ncr: boolean; hurda: boolean; eksik: boolean; kirmizi: boolean; reddi: ReadonlySet<string> }> {
   const adaylar = await kalanlar();
-  if (adaylar.length === 0) return { plan: [], ncr: false, hurda: false };
+  if (adaylar.length === 0) return { plan: [], ncr: false, hurda: false, eksik: yerler.length > 0, kirmizi: false, reddi: new Set() };
   const kilitli = new Set(adaylar.map(satirAnahtari));
   return korumali(async () => {
     await siraliKilitle(db, ...adaylar.flatMap((x) => (['red', g.hedef] as const).map((kaliteDurumu) => ({ ...x, konumId: g.konum, kaliteDurumu }))));
-    const ncr = await acikUygunsuzlukTutar(db, adaylar);
+    const ncr = await tutulanLotlar(db, adaylar);
     const { birakilabilir, cekili, hurda, bekleyenLotlar } = await uygunsuzlukTutanlar(db, g.konum, await kalanlar());
-    const satirlar = [...birakilabilir.filter((x) => x.partiId === null || !(ncr.has(x.partiId) || bekleyenLotlar.has(x.partiId))), ...cekili].filter((x) => kilitli.has(satirAnahtari(x)));
+    const satirlar = [...birakilabilir.filter((x) => x.partiId === null || !(ncr.has(x.partiId) || bekleyenLotlar.has(x.partiId))), ...cekili]
+      .filter((x) => kilitli.has(satirAnahtari(x)) && (g.partiler === undefined || (x.partiId !== null && g.partiler.has(x.partiId))));
     const plan = lotReddiDagit(yerler, lotReddindenDus(satirlar, dokunulmaz));
     for (const x of plan.flatMap((p) => p.alinan)) {
       await kaliteDegistir(db, g.kisiId, {
@@ -172,28 +178,40 @@ async function redKalksin(
     }
     const serbest = plan.map((p) => ({ ...p, alinan: p.alinan.filter((x) => x.pay === undefined) }));
     const eksik = serbest.some(({ yer, alinan }) => alinan.reduce((t, x) => t + x.alinan, 0n) < yer.miktar);
-    return { plan: serbest, ncr: eksik && (ncr.size > 0 || cekili.length > 0), hurda: eksik && hurda };
+    return { plan: serbest, ncr: eksik && (ncr.size > 0 || cekili.length > 0), hurda: eksik && hurda, eksik, kirmizi: topla(adaylar.map((x) => binde(x.satirDurani))) > topla([...serbest.flatMap((p) => p.alinan.map((x) => x.alinan)), ...dokunulmaz.map((x) => x.miktar)]), reddi: kilitli };
   });
 }
+// 5573: açık uygunsuzluk parçayı eski lot numarasındayken saymış olabilir; o lottan gelen lot da tutulur.
+async function tutulanLotlar(db: Db, satirlar: readonly { partiId: number | null }[]): Promise<ReadonlySet<number>> {
+  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))], gelinen = await lotlarinGeldigi(db, partiler);
+  const tutulan = await acikUygunsuzlukTutar(db, [...satirlar, ...gelinen]);
+  return new Set(partiler.filter((p) => tutulan.has(p) || gelinen.some((x) => x.sorulan === p && tutulan.has(x.partiId))));
+}
+const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
 const satirAnahtari = (x: { malzemeId: number; partiId: number | null; statuId: number | null }): string => [x.malzemeId, x.partiId, x.statuId].join(':');
 
 // 4823: hatalı ayrılan parçanın kabul, şartlı kabul ya da rework kararı o parçanın lot reddinin yerine geçer: parça karar anında red kalitesinden
 // kararın kalitesine döner, sayım bugünkü kuralla işler. Yalnız ayrılmadan önce bu emrin lot reddiyle red olmuş ve kalkmamış miktarı kadar; başka nedenle red ve
-// açık uygunsuzluğu olan parça red kalır. Döner: uygunsuzluk yüzünden red kalan varsa uyarısı.
+// açık uygunsuzluğu olan parça red kalır. Döner: uygunsuzluk yüzünden red kalan varsa uyarısı; kalkti: parçanın hepsi.
 export const LOT_REDDI_NCR = 'Parçanın lotunda açık uygunsuzluk (NCR) var; kalite kararına rağmen stokta red kaldı.';
+export const LOT_REDDI_BASKA = 'Parça lot reddi dışında bir nedenle red; kalite kararına rağmen stokta red kaldı.';
 export const LOT_REDDI_HURDA = 'Parçanın lotundaki uygunsuzluk (NCR) serbest bırakmayan bir kararla kapanmış; kalite kararına rağmen stokta red kaldı.';
 export async function lotReddiniKaldir(
-  db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number | null; kisiId: number; hataliKaydiId: number; hedef: 'serbest' | 'sartli' },
-): Promise<string | null> {
+  db: Db, g: { uretimEmriId: number; isEmriId: number; istasyonId: number | null; kisiId: number; hataliKaydiId: number; hedef: 'serbest' | 'sartli'; donen: readonly PayKalemi[] },
+): Promise<{ uyari: string | null; kalkti: boolean }> {
+  const yok = { uyari: null, kalkti: false };
   const konum = g.istasyonId === null ? null : await sorgular.istasyonKonumu(db, g.istasyonId);
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
-  if (konum === null || emir === null || emir.malzemeNo === null) return null;
+  if (konum === null || emir === null || emir.malzemeNo === null) return yok;
   const emirler = [g.uretimEmriId, ...await adimParcasininEmirleri(db, g.uretimEmriId, g.isEmriId)];
-  const kayit = (await ayrilanHatalilar(db, emir.malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler })).find((x) => x.kayitId === g.hataliKaydiId);
+  // Payı kendi lotuna geçmiş parça az önce lotuna döndü (donen); sınırı lotun reddidir.
+  const donen = g.donen.filter((d) => d.kalite === 'red' && d.konumId === konum);
+  const kayit = g.donen.length > 0 ? { hedefEmirId: undefined, yerler: donen.map((d) => ({ malzemeId: d.malzemeId, statuler: [d.statuId], adet: d.miktar, miktar: d.miktar, red: d.miktar })) }
+    : (await ayrilanHatalilar(db, emir.malzemeNo, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, konum, emirler })).find((x) => x.kayitId === g.hataliKaydiId);
   const yerler: Yer[] = (kayit?.yerler ?? []).filter((y) => y.red > 0n).map((y) => ({ ...y, miktar: y.red }));
-  if (kayit === undefined || yerler.length === 0) return null;
+  if (kayit === undefined || yerler.length === 0) return yok;
   const malzemeler = [...new Set(yerler.map((y) => y.malzemeId))];
-  const { ncr, hurda } = await redKalksin(db, { ...g, konum, payKendi: kayit.hedefEmirId, aciklama: `${sorgular.LOT_REDDI_KALKTI} · hatalı parça kararı · emir ${emir.emirNo}` }, yerler,
+  const { ncr, hurda, eksik } = await redKalksin(db, { ...g, konum, ...(kayit.hedefEmirId === undefined ? {} : { payKendi: kayit.hedefEmirId }), ...(donen.length === 0 ? {} : { partiler: new Set(donen.map((d) => d.partiId)) }), aciklama: `${sorgular.LOT_REDDI_KALKTI} · hatalı parça kararı · emir ${emir.emirNo}` }, yerler,
     () => sorgular.lotReddiKalanlari(db, konum, malzemeler, emirler));
-  return ncr ? LOT_REDDI_NCR : hurda ? LOT_REDDI_HURDA : null;
+  return { uyari: ncr ? LOT_REDDI_NCR : hurda ? LOT_REDDI_HURDA : eksik && donen.length > 0 ? LOT_REDDI_BASKA : null, kalkti: !eksik };
 }

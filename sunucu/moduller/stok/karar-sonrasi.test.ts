@@ -3,13 +3,14 @@ import { describe, test } from 'node:test';
 import type { HataliSonrakiYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import { hataliGonderCevabi, type HataliGonderCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { hataliLotOrtami, kaliteOrtami, type Hata, type Ist, type Kurulum, type Lot } from './hatali-lot-ortak.test.ts';
+import { istasyonLotKarari, yenidenSunulanLotuKabulEt } from './disari.ts';
 import { sayimLotuSoyu } from './servis.ts';
 
 // 5349 dilim 3: karar parçayı ilerletir. Parça karardan sonra da durduğu yerdedir; sıradaki istasyona teslim oradan açılır.
 describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', () => {
   const ortam = hataliLotOrtami('stok_karar_sonrasi');
   const { basla, bitir, bugunku, defterTutar, dusen, ekle, gonderIste, hatali, istek, kapsamda, karar, kaynakYaz, lotStogu, o, say, stok, tamam, tasi, teslim, kur } = ortam;
-  const { al, hataliKur, kaliteye } = kaliteOrtami(ortam);
+  const { al, hataliKur, kaliteIstasyonu, kaliteye, karantinaAlani } = kaliteOrtami(ortam);
 
   interface T { id: number; no: string; surum: number; miktar: string; lotNo: string; kaynak: number; hedef: number; isEmriId: number | null; durum: string }
   const kararTeslimleri = (kayit: number): Promise<T[]> => o().vt.sorgu<T>(
@@ -60,6 +61,26 @@ describe('stok: kalite kararından sonra parça ilerler (gerçek PostgreSQL)', (
         await defterTutar(x);
       });
     }
+  }
+
+  for (const kalitede of [false, true]) {
+    test(`5573: reddedilen lottan ayrılan parça ${kalitede ? 'kalitedeyken' : 'istasyondayken'} kabul edilir: reddi kalkar, sıradaki istasyona yola çıkar; kalan dokuz yeniden kabulle serbesttir`, async () => {
+      await kaliteIstasyonu(1);
+      const alanlar = await karantinaAlani(1), x = await kur({ statulu: true }), kisi = await ekle('SELECT min(id)::int AS id FROM kisi');
+      const lotun = { uretimEmriId: x.e, isEmriId: await isEmri(x, 10), istasyonId: x.ist[0]!.id, kisiId: kisi };
+      await o().vt.tx((db) => istasyonLotKarari(db, { ...lotun, adet: '10', karar: 'ret', lotNo: 'ORN-R' }));
+      assert.equal(await stok(x), 'A/hm1/-/red=10');
+      await basla(x.e, x.lot.id);
+      const h = await hatali(x.e, 1, x.lot);
+      if (kalitede) await al((await kaliteye(h.kayit)).teslimler[0]!);
+      const c = await karar(h.kayit, 'kabul'), [t] = await kararTeslimleri(h.kayit);
+      assert.deepEqual([t?.kaynak, t?.hedef, t?.miktar], [kalitede ? alanlar[0] : x.ist[0]!.konum, x.ist[1]!.konum, '1'], c.uyari ?? '');
+      assert.equal(c.uyari, `lot ${t!.lotNo} kartı basılsın`);
+      const k = await o().vt.tx((db) => yenidenSunulanLotuKabulEt(db, { ...lotun, adet: '9', lotNo: 'ORN-Y', redler: ['ORN-R'] }));
+      assert.deepEqual(k, { serbest: '9', uyari: null });
+      assert.equal(await stok(x), kalitede ? 'A/hm1/-/serbest=9 karantina/hm1/10/serbest=1' : 'A/hm1/-/serbest=9 A/hm1/10/serbest=1');
+      await defterTutar(x);
+    });
   }
 
   test('istasyondayken kabul: teslim istasyondan açılır, kalan dokuz parça lotunda sayılır', async () => {
