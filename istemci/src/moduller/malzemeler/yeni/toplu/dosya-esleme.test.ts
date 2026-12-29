@@ -46,7 +46,7 @@ describe('dosya adından kart', () => {
     expect(dosyayiEsle('1000 kapak kopya.pdf', l).kart).toBe('a');
     // Firmanın her dosyaya koyduğu kısa önek yüz dosyayı tek tek sordurmaz; yön sözü önde de sorulur.
     expect(dosyayiEsle('ORN-1000.pdf', l).kart).toBe('a');
-    expect(sonuc('SOL 1000.pdf', l)).toEqual([null, 'Adında "SOL" eki var', 'a']);
+    for (const yon of ['SOL', 'LH', 'L', 'R']) expect(sonuc(`${yon} 1000.pdf`, l), yon).toEqual([null, `Adında "${yon}" eki var`, 'a']);
   });
 
   test('aynı resim no iki karttaysa bağlanmaz; resim no yoksa malzeme kodu denenir', () => {

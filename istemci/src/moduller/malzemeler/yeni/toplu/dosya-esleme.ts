@@ -21,7 +21,7 @@ function yeri(parcalar: readonly string[], aranan: readonly string[]): number {
 
 const ACIK_REV = /^(?:REV|REVIZYON|R|VER|VERSIYON|V)$/;
 const BITISIK_REV = /^(?:(?:REV|VER)([A-Z]?\d{1,3}|[A-Z]{1,2})|[RV](\d{1,3}))$/;
-const YON = /^(?:LH|RH|SOL|SAG)$/;
+const YON = /^(?:LH?|RH?|SOL|SAG)$/;
 const REV_KODU = /^(?:[A-Z]{0,2}\d{1,3}|[A-Z]{1,2})$/;
 
 // Adın resim no dışında kalan parçaları: "Rev B", "RevB", "R2", "V2" nerede yazarsa yazsın revizyondur; tek başına kısa kod
