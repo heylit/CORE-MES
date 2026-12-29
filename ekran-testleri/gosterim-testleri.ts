@@ -113,7 +113,8 @@ export function gosterimTestleri(tanim: GosterimTanimi, yerlesti?: (page: Page) 
       const cevapsizlar = new Set<string>();
       await expect(async () => {
         for (let n = 0; n < 4; n += 1) {
-          await page.clock.runFor(250);
+          // Sayfanın ve örnek ekranın saatleri ayrı sarılır, bir adım kadar ayrışır: basılı tutma, ekranın saatinde süresi dolmadan bitmesin.
+          await page.clock.runFor(await page.locator('.tc-gst-imlec[data-tut]').count() > 0 ? 50 : 250);
           // Pencere açılır ya da içi dolarken düğme kayar, balon sonraki karede ona uyar. Saat elle sarıldığından kare de yalnız sarınca gelir:
           // ekran çizimini bitirsin diye arada gerçek süre de verilir. Kusur bunca kareden sonra da duruyorsa sayılır.
           let kusur = await balonKusuru(page);
