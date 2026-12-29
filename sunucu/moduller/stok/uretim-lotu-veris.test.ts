@@ -432,7 +432,7 @@ describe('stok: üretim lotu verişte doğar (gerçek PostgreSQL)', () => {
     assert.equal(yer.kalite, 'karar_bekliyor');
     const once = await teslimler(s.e);
     const c2 = await gonder(s, '2', { partiId: bekleyen.partiId, kaynak: { konumId: yer.konumId }, kaliteDurumu: 'karar_bekliyor' });
-    assert.deepEqual([c2.durum, c2.govde.mesaj], [400, LOT_AKISI_ESKI_YOL], JSON.stringify(c2.govde));
+    assert.deepEqual([c2.durum, c2.govde.mesaj], [400, 'Kararı bekleyen malzeme bu işe verilemez; önce kalite kararı verilsin.'], JSON.stringify(c2.govde));
     assert.deepEqual([(await kartlar(s.e)).length, await teslimler(s.e), await bakiye(s.h, yer.konumId, bekleyen.partiId)], [1, once, 6]);
   });
 
