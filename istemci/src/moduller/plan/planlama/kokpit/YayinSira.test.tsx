@@ -71,6 +71,7 @@ function sayfayiAc(kapali: string[] = [], islemler: string[] = ['plan.kilitle'],
   fireEvent.click(screen.getByRole('button', { name: /^Canlıya al/ }));
   return { geriAl, yenile, komut };
 }
+const acikSayfaDugmesi = () => waitFor(async () => { expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false); }, { timeout: 5000 });
 const sayfaDugmesi = () => screen.findByRole('button', { name: 'Canlıya al' }, { timeout: 5000 });
 
 describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () => {
@@ -117,7 +118,7 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     sunucu(veri());
     sayfayiAc();
     expect(await screen.findByText('Sıraya aykırı adım yok.', {}, { timeout: 5000 })).toBeTruthy();
-    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
+    await acikSayfaDugmesi();
   });
 
   it('4821: kayan adımlar bilgi olarak yazılır, iş istemez ve göndermeyi kapatmaz; ilk 5 ve "N tane daha", bölünmüş adım bir kez sayılır', async () => {
@@ -128,7 +129,7 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     expect(within(metin).getAllByRole('listitem')).toHaveLength(5);
     fireEvent.click(within(metin).getByRole('button', { name: '2 tane daha' }));
     expect(within(metin).getAllByRole('listitem')).toHaveLength(7);
-    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
+    await acikSayfaDugmesi();
   });
 
   it('5184: canlıda ayrılan saatler ilk 5 ve "N tane daha", termin durumu değişen emirler hepsiyle yazılır; gönderme açık kalır', async () => {
@@ -142,8 +143,10 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     } }));
     sayfayiAc();
     const kart = await screen.findByRole('status', { name: "Kokpit'ten ayrılan saatler" }, { timeout: 5000 });
-    const [sayi, geciken, kurtulan] = [...document.querySelectorAll<HTMLElement>('.ypn-ozet > li')];
-    expect(sayi!.textContent).toMatch(/^Kokpit'te geciken sipariş \d/);
+    const [geciken, kurtulan] = [...document.querySelectorAll<HTMLElement>('.ypn-hukumler > li')];
+    // Geciken emir açıkta, artık gecikmeyen ve ayrılan saatler Ayrıntı'dadır; ayrılanların sayısı özettedir.
+    expect(document.querySelector('.ypn-ozet')!.textContent).toMatch(/^1 iş değişiyorGeciken sipariş \d.*7 iş canlıda ayrı saatte$/);
+    expect([geciken!.closest('details'), kurtulan!.closest('details') === null, kart.closest('details') === null]).toEqual([null, false, false]);
     expect([geciken!.dataset['d'], kurtulan!.dataset['d']]).toEqual(['uyari', undefined]);
     expect(geciken!.textContent).toMatch(/^Canlıda 1 emir gecikirORN-E-1: canlıda .+ biter, Kokpit'te .+ \(termin 21\.10\)$/);
     expect(kurtulan!.textContent).toMatch(/^Canlıda 1 emir artık gecikmezORN-E-2: /);
@@ -153,7 +156,7 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     expect(within(kart).getByText(/^ORN-E-1 OP 20: 21\.10 Çar \d\d:00-\d\d:00, canlıda 22\.10 Per \d\d:30-\d\d:30$/)).toBeTruthy();
     fireEvent.click(within(kart).getByRole('button', { name: '2 tane daha' }));
     expect(within(kart).getAllByRole('listitem')).toHaveLength(7);
-    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
+    await acikSayfaDugmesi();
   });
 
   it('önizleme alınamazsa gönderme kapalıdır, nedeni yazar; Yeniden dene yeniden sorar', async () => {
@@ -174,7 +177,7 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
     const post = vi.spyOn(api, 'post').mockImplementation(((yol: string) => (yol === ONIZLEME ? new Promise((r) => { bitir = r as never; }) : Promise.reject(new Error('x')))) as never);
     sayfayiAc();
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(true);
-    expect(await screen.findByText('Sıra denetimi bitince açılır.')).toBeTruthy();
+    expect(await screen.findByText('Kontrol ediliyor.')).toBeTruthy();
     await waitFor(() => { expect(post.mock.calls.some((x) => x[0] === ONIZLEME)).toBe(true); });
     bitir(veri());
     await waitFor(async () => { expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false); });
@@ -315,7 +318,7 @@ describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () =>
   it('plan güncel değilken denetim istenmez; sonsuz "yapılıyor" yerine nedeni ve çıkışı yazar', async () => {
     const post = sunucu(veri());
     sayfayiAc([], ['plan.kilitle'], false);
-    expect(await screen.findByText(/Plan güncel değil; sıra denetimi plan güncellenince yapılır/, {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText('Bekleyen değişiklikleri uygulayın ya da reddedin.', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText(/Sıra denetimi yapılıyor/)).toBeNull();
     expect(post.mock.calls.filter((x) => x[0] === ONIZLEME)).toHaveLength(0);
   });
@@ -522,8 +525,9 @@ describe('canlıya al: kilit yerinde kalan işle çakışınca iki çare (3793-2
     const u = ['ORN-E-1 OP 10 terminalde durdurulmayı bekliyor: canlıda eski yerinde kalır, operatör durdurunca kalan adet yeni yerine geçer.', 'Parça ve kişi tezgâhı yerleri üç yazımda oturmadı.'];
     sunucu(veri({ uyarilar: u }));
     sayfayiAc([], ['plan.kilitle'], true, { kayit: KAYIT });
-    const kutu = await screen.findByRole('status', { name: 'Yazım uyarıları' }, { timeout: 5000 });
-    expect(within(kutu).getAllByRole('listitem').map((x) => x.textContent)).toEqual(u);
+    const kutu = (await screen.findByText(u[0]!, {}, { timeout: 5000 })).closest('section')!;
+    expect(kutu.getAttribute('aria-label')).toBe('Bakmanız gerekenler');
+    expect(within(kutu).getAllByRole('listitem').map((x) => x.textContent)).toEqual(expect.arrayContaining(u));
   });
 
   it('3805: ayrıntısız 409 (yalnız ileti) çare kartı açmaz; ileti ve Yeniden dene kalır', async () => {

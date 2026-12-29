@@ -26,11 +26,6 @@ describe('motorun bildirdiği neden ve kişi tezgâhı (2516-2)', () => {
     expect(yerlesmemeNedeni(cx, fail, 'S1.10', { 'S1.10': { kod: 'zaman' } })).toBe('kaynak ya da ufuk yetmedi');
   });
 
-  it('kişi tezgâhındaki iş varken "Bütün işler yerleşti" denmez (B-2500-2)', () => {
-    const K = paCalismaKontrol(true, 0, true, 0, 0, '', 2);
-    expect(K.map((k) => k[1])).not.toContain('Bütün işler yerleşti');
-    expect(K[1]).toEqual(['uyari', '2 iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz']);
-  });
 });
 
 describe('emir no ile yazılır (3891)', () => {

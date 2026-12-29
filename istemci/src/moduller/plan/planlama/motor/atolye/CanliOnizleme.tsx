@@ -9,8 +9,8 @@ import { kisitAdi, saatYaz, simdiSaati, type OkunanPlan } from '../kurallar.ts';
 import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaSaati, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, hukumSatiri, onizlemeVerisi, saatFarkiSatiri, type SaatFarki, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
 import { gonderHataIletisi } from './gonder.ts';
 
-// 3669: canlıya alma şeridinde gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
-// de öyle). Uyarı kartı: sunucunun yazacağı yerleşimde sıraya aykırı adım varsa gönderilmeden önce söyler; kilitli adım için kaydırma önerir
+// 3669: canlıya alma penceresinde gönderme öncesi parçalar. Kapalı kısıt satırı: plan o kısıtları saymadan çözülür (canlıya çıkacak saatler de
+// öyle); sayısı pencerenin özetinde, adları Ayrıntı'dadır. Uyarı kartı: sunucunun yazacağı yerleşimde sıraya aykırı adım varsa gönderilmeden önce söyler; kilitli adım için kaydırma önerir
 // (Kokpit'in taşıma komutuyla, Geri al ile döner). Saatlerin yanında hangisinin Kokpit, hangisinin canlıya alınınca olacak saat olduğu yazılır.
 // Kişinin taslağı varken kilit düzeltmeleri de taslağa yazılır: ortak plan karar düğmesine kadar değişmez (4838).
 export interface TaslakKilitleri {
@@ -83,7 +83,7 @@ export function KomsuKilitler({ komsular, D, emirNo }: { komsular: ReturnType<ty
 }
 
 // 4821: kayan adım bilgi olarak yazılır, iş istemez.
-function ItilenAdimlar({ itilen }: { itilen: readonly ItilenPay[] }) {
+export function ItilenAdimlar({ itilen }: { itilen: readonly ItilenPay[] }) {
   const [hepsi, setHepsi] = useState(false);
   if (itilen.length === 0) return null;
   const adimSayisi = new Set(itilen.map((x) => `${x.emirNo}|${String(x.opNo)}`)).size;
@@ -98,19 +98,17 @@ function ItilenAdimlar({ itilen }: { itilen: readonly ItilenPay[] }) {
 
 // 5184: iki plan ayrı saat gösterecekse planlamacı canlıya almadan görür. Termin durumu değişen emir özet listesinde, Kokpit'in geciken
 // sayısının hemen altındadır: gecikecek olan uyarı, artık gecikmeyen bilgi tonunda. Saati ayrılan işler denetim bölümünde okunur.
-export function TerminHukumleri({ durum }: { durum: OnizlemeDurumu }) {
+export function TerminHukumleri({ durum, gecikir }: { durum: OnizlemeDurumu; gecikir: boolean }) {
   const emirler = onizlemeVerisi(durum)?.saatFarki?.emirler ?? [];
-  return [true, false].map((gecikir) => {
-    const l = emirler.filter((x) => x.gecikir === gecikir);
-    return l.length === 0 ? null : (
-      <li key={String(gecikir)} {...(gecikir ? { 'data-d': 'uyari' } : {})}>
-        <Simge ad={gecikir ? 'alert' : 'check'} boyut="k" />
-        <div>{`Canlıda ${String(l.length)} emir ${gecikir ? 'gecikir' : 'artık gecikmez'}`}<ul className="ypn-hukum">{l.map((x) => <li key={x.emirNo}>{hukumSatiri(x)}</li>)}</ul></div>
-      </li>
-    );
-  });
+  const l = emirler.filter((x) => x.gecikir === gecikir);
+  return l.length === 0 ? null : (
+    <li {...(gecikir ? { 'data-d': 'uyari' } : {})}>
+      <Simge ad={gecikir ? 'alert' : 'check'} boyut="k" />
+      <div>{`Canlıda ${String(l.length)} emir ${gecikir ? 'gecikir' : 'artık gecikmez'}`}<ul className="ypn-hukum">{l.map((x) => <li key={x.emirNo}>{hukumSatiri(x)}</li>)}</ul></div>
+    </li>
+  );
 }
-function SaatFarkiKarti({ isler }: { isler: SaatFarki['isler'] }) {
+export function SaatFarkiKarti({ isler }: { isler: SaatFarki['isler'] }) {
   const [hepsi, setHepsi] = useState(false);
   if (isler.length === 0) return null;
   return (
@@ -264,36 +262,20 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true, tasla
     if (taslak !== null) { if (await taslak.geriAl(kaydirilan?.adimlar.length ?? 0)) { setKaydirilan(null); setKomsuSabit(null); } return; }
     if (komut?.geriAl()) { setKaydirilan(null); setKomsuSabit(null); bildir('tamam', 'Kaydırma geri alındı.'); } else bildir('hata', 'Geri alınamadı; plan bu arada değişti.');
   };
-  // Plan veriden eskiyse denetim istenmez (etkin değil): sonsuz "yapılıyor" yerine nedeni ve çıkışı söylenir (v2 "eski" durumu).
-  if (!etkin) {
-    return (
-      <section className="tc-pym-pa-bolum tc-pym-pa-onizleme" aria-label="Sıra denetimi">
-        <KapaliKisitSatiri c={c} sunucu={null} />
-        <p className="tc-pym-pa-kucuk" role="status"><Simge ad="alert" boyut="k" />{" Plan güncel değil; sıra denetimi plan güncellenince yapılır."}</p>
-      </section>
-    );
-  }
+  // Plan veriden eskiyse denetim istenmez; nedeni ve çıkışı pencerenin engel satırındadır.
+  if (!etkin) return null;
   const ihlaller = veri?.ihlaller ?? [];
   const gorunen = hepsi ? ihlaller : ihlaller.slice(0, ILK_IHLAL);
+  // Sorun yoksa hiçbir şey çizilmez; kontrolün sürdüğünü karar düğmesinin yanı söyler.
+  if (durum.tur !== 'hata' && ihlaller.length === 0 && kaydirilan === null) return null;
   return (
     <section className="tc-pym-pa-bolum tc-pym-pa-onizleme" aria-label="Sıra denetimi" aria-busy={eski}>
-      <KapaliKisitSatiri c={c} sunucu={veri?.kapali ?? null} />
       {durum.tur === 'hata' && durum.kilit !== null && <KilitCakismasiKarti key={durum.ileti} o={o} c={c} x={durum.kilit} emirNo={emirNo} taslak={taslak} />}
       {durum.tur === 'hata' && durum.kilit === null && (
         <p className="tc-pym-pa-kucuk" role="status">
           <Simge ad="alert" boyut="k" />{` Sıra denetimi alınamadı: ${durum.ileti}. Düğmeler denetim yapılana kadar kapalı. `}
           <button type="button" className="tc-dugme tc-pym-kucuk" onClick={yenidenDene}><Simge ad="rotate" boyut="k" />Yeniden dene</button>
         </p>
-      )}
-      {durum.tur === 'yukleniyor' && <p className="tc-pym-pa-kucuk" role="status">{veri === null ? 'Sıra denetimi yapılıyor…' : 'Sıra denetimi yenileniyor; aşağıdaki sonuç eski olabilir.'}</p>}
-      {veri !== null && ihlaller.length === 0 && durum.tur === 'hazir' && <p className="tc-pym-pa-kucuk" role="status"><Simge ad="check" boyut="k" />{' Sıraya aykırı adım yok.'}</p>}
-      <ItilenAdimlar itilen={veri?.itilen ?? []} />
-      <SaatFarkiKarti isler={veri?.saatFarki?.isler ?? []} />
-      {(veri?.uyarilar?.length ?? 0) > 0 && (
-        <div className="tc-pym-pa-kucuk" role="status" aria-label="Yazım uyarıları">
-          <Simge ad="alert" boyut="k" />{' Canlıya alınırken:'}
-          <ul className="tc-pym-pa-oneri">{veri!.uyarilar!.map((u) => <li key={u}>{u}</li>)}</ul>
-        </div>
       )}
       {ihlaller.length > 0 && p !== null && (
         <div className="tc-pym-pa-ihlal-kart" role="group" aria-label="Sıraya aykırı adımlar">
