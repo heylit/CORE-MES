@@ -107,6 +107,12 @@ describe('iş panosu (4705)', () => {
     expect(screen.getByTestId('adres').textContent).toBe('/uretim-terminali?is=41');
   });
 
+  it('süzgeç seçiliyken karttaki tek düğme o işin eylemidir', () => {
+    ac([ornekIs({ isEmriId: 41, sutun: 'simdi', durum: 'calisiyor', eylemler: ['gec', 'teslim-et'], verilecek: 6 })]);
+    fireEvent.click(kutu(/Teslim et/));
+    expect(within(screen.getByRole('article')).getAllByRole('button')[1]!.textContent).toBe('Teslim et: 6');
+  });
+
   it('T14: "Malzeme iste" var olan isteme panelini bu istasyon, girdi ve eksik adetle açar', () => {
     const istenecek = { malzemeId: 90, kod: 'ORN-HM', ad: 'Çubuk', birim: 'kg', birAdet: '0.5', adet: 4 };
     ac([ornekIs({ isEmriId: 5, istasyonId: 8, sutun: 'malzeme', eylemler: ['iste'], malzeme: ornekMalzeme({ elde: 6, eksik: 4, istenecek }) })]);

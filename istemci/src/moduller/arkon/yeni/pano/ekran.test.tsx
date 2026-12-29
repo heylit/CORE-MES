@@ -268,6 +268,12 @@ describe('A3 sayfaları', () => {
     bas(); fireEvent.pointerMove(kart, { pointerType: 'touch', clientX: 103, clientY: 102 });
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' }, { timeout: 2000 });
     expect(within(p).getByRole('combobox', { name: /Hedef/ })).toBeTruthy();
+    // Parmağı kaldırınca gelen tıklama ayrıntıyı açmaz; sonraki dokunuş açar.
+    fireEvent.pointerUp(kart, { pointerType: 'touch' });
+    fireEvent.click(within(kart).getByRole('button', { name: /ayrıntısı/ }));
+    expect(screen.queryByRole('dialog', { name: 'E-10' })).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await kartAc(m1, 'E-10');
   }, 30000);
 
   it('Sıra sürükleme: taşınan kart soluk, hedef kartta giriş çizgisi; kartın kendi üstünde çizgi yok, bırakınca ikisi de kalkar', async () => {
@@ -440,8 +446,12 @@ describe('A3 sayfaları', () => {
     const kart = within(m1).getByRole('article', { name: 'E-10' });
     fireEvent.keyDown(kart, { key: 'ArrowDown' });
     expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(false);
+    const okuma = () => istekler.filter((i) => i.yol === '/arkon/is-takibi').length;
+    const once = okuma();
     fireEvent.keyDown(kart, { key: 'ArrowDown', altKey: true });
     await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ istasyon: 'S1' }); });
+    // Sıra yazılınca işlerin durumu da yeniden okunur.
+    await vi.waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
     const b = await bolum('Üretim');
     await sutunSec(b, 'Durum');
     expect(b.querySelectorAll('.tc-ip-kart[draggable]')).toHaveLength(0);
@@ -545,6 +555,33 @@ describe('A3 sayfaları', () => {
     istekler.length = 0;
     fireEvent.click(within(await kartAc(s1, 'E-30')).getByRole('button', { name: 'Aşağı' }));
     await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ yeni: [1, 2, 4, 3, 5].map((n) => `tmi-ie-${String(n)}`) }); });
+  }, 30000);
+
+  it('sütun başı ve kart işaretleri: gecikecek iş, planlı duruş, istasyonu tanımsız iş; tamamlanan iş istenince görünür; Kişi\'de makinedeki iş söylenir', async () => {
+    const gun = 24 * 3600e3, simdi = Date.now();
+    const paket = (id: string, no: string, ek: object = {}) => ({ kimlik: id, surum: 1, govde: { ...belgeler.pkgs[0]!.govde, id, no, ...ek } });
+    sunucuKur(YONETICI, { belgeler: {
+      kv: belgeler.kv, downs: [{ kimlik: 'd1', surum: 1, govde: { id: 'd1', title: 'Deneme', reason: 'D-07', scope: 'st', target: 'S2', from: simdi - gun, to: simdi + gun, rep: 'none' } }],
+      pkgs: [paket('a', 'E-1', { due: '2020-01-01' }), paket('b', 'E-2', { due: '2099-01-01' }), paket('c', 'E-3', { machine: 'KAPALI' }), paket('d', 'E-4')],
+      results: [{ kimlik: 'd', surum: 1, govde: { id: 'd', state: 'done', good: 10, scrap: 0 } }],
+    } });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    const sutun = (ad: string) => within(b).getByRole('region', { name: ad });
+    await within(b).findByRole('article', { name: 'E-1' }, { timeout: 10000 });
+    expect(within(within(sutun('Sütun S1')).getByRole('article', { name: 'E-1' })).getByRole('button', { name: /gecikecek/ })).toBeTruthy();
+    expect(within(sutun('Sütun S1')).queryAllByRole('button', { name: /gecikecek/ })).toHaveLength(1);
+    expect(adlar(sutun('Sütun Atanmamış'))).toEqual(['E-3']);
+    expect(within(sutun('Sütun S2')).getByText('Planlı duruşta')).toBeTruthy();
+    expect(within(sutun('Sütun S1')).queryByText('Planlı duruşta')).toBeNull();
+    expect(adlar(b)).not.toContain('E-4');
+    menudenSec(b, 'Diğer', /Tamamlananları göster/);
+    expect(adlar(sutun('Sütun S1'))).toContain('E-4');
+    menudenSec(b, 'Diğer', /Tamamlananları gizle/);
+    expect(adlar(b)).not.toContain('E-4');
+    await sutunSec(b, 'Kişi');
+    fireEvent.click(within(b).getByRole('button', { name: 'Makine sütunlarını aç' }));
+    expect(within(b).getByRole('region', { name: 'İş panosu' }).getAttribute('data-dizilim')).toBe('makine');
   }, 30000);
 
   // Üretim, Raporlar ve Hazırlık sekmeleri ortak şeritte bant çizmez (4487 D4, D6); bant Çizim stüdyosunda ve TV modunda kalır.
