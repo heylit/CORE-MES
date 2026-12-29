@@ -6,7 +6,9 @@ import { kendiLotuYollari } from './kendi-lotu-ortak.test.ts';
 import { ayirmadanDus, korunanMiktar } from './kurallar.ts';
 import { ayirmayiGeriVer } from './servis/emir-kapanisi.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { bekleyenlereDagit, emirAcildiYansit, rezerveyiAsmasin } from './servis/rezerve.ts';
+import { hareketYaz } from './sorgular.ts';
 
 // 5594: işin kendi kartındaki ham maddesi başka işe söz verilmez ve o işe her zaman verilir. Y numaraları kabul maddeleridir. Veriler uydurmadır.
 
@@ -24,7 +26,7 @@ describe('stok: işin kendi lotunun korunması, saf kural', () => {
 
 describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
   const t = hataliElleOrtami('stok_kendi_lotu', { lotlu: true });
-  const { s, goz, kabul, bekle, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, iade, alir, teslimAl, depoda, neden, eksi } = kendiLotuYollari(t);
+  const { s, goz, gonder, kabul, bekle, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, iade, alir, teslimAl, depoda, neden, eksi } = kendiLotuYollari(t);
   before(() => t.kisiEkle('depocu', 'depo'));
 
   test('Y1: iş için hazırlanan malzeme bekleyen başka işe ayrılmaz, iş onu alır', async () => {
@@ -35,6 +37,9 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1', [a.ham, (await s().tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' LIMIT 1"))!.id]);
     await dagit(a.ham);
     assert.deepEqual(await ayrilan(a.ham, a.id, b.id), [0, 0]);
+    const kabulYeri = (await s().tek<{ k: number }>('SELECT konum_id AS k FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0', [a.ham]))!.k;
+    await teslimAl(await gonder(a, { kaynak: kabulYeri, hedef: a.konum, miktar: '45', lotSahibi: a.id }), '45');
+    assert.deepEqual([await ayrilan(a.ham, b.id), await t.toplam(a.ham)], [[0], 45]);
   });
   test('Y4, Y2: depoya dönen lot korunur; yeni gelen iki işe de öncelik ne olursa olsun yeter', async () => {
     for (const oncelikA of [1, 4]) {
@@ -67,8 +72,12 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     const a = await depoda();
     const b = await bekleyenIs(a.ham);
     await yanlisAyir(a.ham, b.id, 45);
-    oldu(await alir(a, '20'));
-    assert.deepEqual(await ayrilan(a.ham, b.id), [25]);
+    for (const [miktar, kalan] of [['20', 25], ['20', 5], ['5', 0]] as const) {
+      await teslimAl(await alir(a, miktar), miktar);
+      assert.deepEqual(await ayrilan(a.ham, b.id), [kalan], miktar);
+    }
+    for (let n = 0; n < 3; n += 1) await t.say(a.id, 9);
+    assert.deepEqual([await ayrilan(a.ham, b.id), await eksi(a.ham)], [[0], 0]);
     const c = await depoda();
     const d = await bekleyenIs(c.ham);
     await kabul(c.ham, '30');
@@ -76,6 +85,18 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     await yanlisAyir(c.ham, d.id, 45);
     oldu(await alir(c, '45'));
     assert.deepEqual(await ayrilan(c.ham, d.id), [30]);
+  });
+  test('Y3: iki iş lotunu aynı anda alınca üçüncünün karşılıksız ayrılanı bütünüyle düşer', async () => {
+    for (let tur = 0; tur < 10; tur += 1) {
+      const a = await depoda();
+      const c = await bekleyenIs(a.ham);
+      await t.lotluVer(c.id, a.ham, '45');
+      const b = await bekleyenIs(a.ham, 10);
+      await yanlisAyir(a.ham, b.id, 90);
+      await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1 AND miktar > 0', [a.ham, await goz()]);
+      for (const x of await Promise.all([alir(a, '45'), alir(c, '45'), ...(tur % 2 === 0 ? [] : [dagit(a.ham)])])) if (x) oldu(x);
+      assert.deepEqual([await ayrilan(a.ham, b.id), await eksi(a.ham)], [[0], 0], `tur ${tur}`);
+    }
   });
   test('S3: birden çok işte önce en son ayrılacak olanınki düşer; kapanmış işe dokunulmaz', async () => {
     const a = await depoda();
@@ -97,6 +118,31 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     oldu(await alir(a, '45'));
     assert.deepEqual(await ayrilan(a.ham, b.id, oteki.id), [45, 0]);
   });
+  test('Y3c: ayrılanı firmadaki malzemesi karşılıyorsa düşmez, yanlış ayrılan düşer', async () => {
+    const a = await depoda();
+    const oteki = await bekleyenIs(a.ham, 5, 1), b = await bekleyenIs(a.ham, 5, 4);
+    await t.lotluVer(b.id, a.ham, '45');
+    const firmada = (await s().tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, ad, tur, firmasiz_fason) SELECT min(id), $1, 'ORN', 'fason', true FROM stok_depo RETURNING id", [`KF-${randomUUID().slice(0, 6).toUpperCase()}`]))!.id;
+    const partiId = (await partisi(a.ham, b.konum, b.id))!;
+    await t.tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'transfer', malzemeId: a.ham, miktar: '45', kisiId: t.yonetici(), partiId, partiSecimi: 'kisi', kaynakKonumId: b.konum, hedefKonumId: firmada, uretimEmriId: b.id, aciklama: 'ORN' }));
+      for (const [konumId, fark] of [[b.konum, -45_000n], [firmada, 45_000n]] as const) await bakiyeDegistir(db, { malzemeId: a.ham, konumId, partiId, statuId: null, kaliteDurumu: 'serbest', fark });
+    });
+    await s().sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [a.ham]);
+    await yanlisAyir(a.ham, b.id, 45);
+    await yanlisAyir(a.ham, oteki.id, 10);
+    oldu(await alir(a, '45'));
+    assert.deepEqual(await ayrilan(a.ham, b.id, oteki.id), [45, 0]);
+  });
+  test('Y3d: istasyondaki eksi toplamı düşürse de serbest miktar yetiyorsa karşılığı duran ayırma düşmez', async () => {
+    const a = await depoda();
+    const b = await bekleyenIs(a.ham);
+    await kabul(a.ham, '45');
+    assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
+    await s().sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', -10, now())", [a.ham, (await t.kur({ stok: '0' })).konum]);
+    oldu(await alir(a, '20'));
+    assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
+  });
   test('Y3d: başka işin eksisi toplamı düşürse de düşen, taşınandan çok değildir', async () => {
     const a = await depoda();
     const b = await bekleyenIs(a.ham, 10);
@@ -115,6 +161,24 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
       await dagit(a.ham);
       assert.deepEqual([await ayrilan(a.ham, b.id), await eksi(a.ham)], [[45], 0], `tur ${tur}`);
     }
+  });
+  test('Y3e: iş lotunu alırken ayırması düşen iş sayar; 20 turda veritabanı hiç kilitlenmez', async () => {
+    const kilitlenme = async (): Promise<number> => (await s().tek<{ n: number }>('SELECT deadlocks::int AS n FROM pg_stat_database WHERE datname = current_database()'))!.n;
+    const once = await kilitlenme();
+    for (let tur = 0; tur < 20; tur += 1) {
+      const a = await depoda();
+      const b = await bekleyenIs(a.ham);
+      await s().sorgu('DELETE FROM uretim_emirleri_is_emri_bileseni WHERE malzeme_no <> $2 AND is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [b.id, a.ham]);
+      await t.lotluVer(b.id, a.ham, '45');
+      await t.basla(b.id);
+      await s().sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [a.ham]);
+      await yanlisAyir(a.ham, b.id, 45);
+      const [x] = await Promise.all([alir(a, '45'), t.sayimYaz(b.id, 3), dagit(a.ham)]);
+      oldu(x);
+      assert.equal(await eksi(a.ham), 0, `tur ${tur}`);
+    }
+    await new Promise((bitti) => { setTimeout(bitti, 1500); });
+    assert.equal(await kilitlenme(), once);
   });
   test('Y5: ihtiyaçtan artan dönen kısım başka işe ayrılabilir', async () => {
     const a = await t.kur({ stok: '50' });
