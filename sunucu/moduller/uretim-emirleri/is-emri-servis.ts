@@ -252,6 +252,11 @@ import {
   isEmirleriIhlali,
   isEmriDuzenlemeIhlali,
   isEmriFarki,
+  bekleyenMalzemeleri,
+  malzemeFarkiMetni,
+  sonAdimDegisimi,
+  statuRevizyonlari,
+  type IsEmriPlani,
   isEmriKilitleri,
   kalemProjesiFarkiUyarisi,
   kalemTermini,
@@ -887,6 +892,27 @@ export function istasyondaParcaOkuyucusuKaydet(o: IstasyondaParcaOkuyucusu | nul
   return onceki;
 }
 
+// Bekleyen adımların rotadan gelen malzemesini korunan adımların emirdeki malzemesine göre düzeltir (bekleyenMalzemeleri); listeyi yerinde
+// değiştirir, "değişenler" satırlarını döner. İkame edilmiş malzeme rotadaki asıl kartıyla sayılır.
+async function korunanMalzemesiniDus(
+  db: Db, uretimEmriId: number, rota: IsEmriGirdisi[], mevcut: readonly IsEmriSatiri[], plan: IsEmriPlani, korunan: ReadonlySet<number>,
+): Promise<string[]> {
+  const asil = new Map((await s.bilesenIkameleri(db, [uretimEmriId])).map((k) => [k.alternatifMalzemeNo, k.anaMalzemeNo]));
+  const emirde = grupla(
+    (await s.bilesenleriGetir(db, mevcut.map((i) => i.id))).map((b) => ({ ...b, malzemeNo: asil.get(b.malzemeNo) ?? b.malzemeNo })), (b) => b.isEmriId);
+  const idler = new Map(mevcut.map((i) => [i.opNo, i.id]));
+  const adim = (opNo: number) => ({ opNo, emirde: emirde.get(idler.get(opNo) ?? 0) ?? [], rotada: rota.find((r) => r.opNo === opNo)?.bilesenler ?? [] });
+  const { malzemeler, farklar } = bekleyenMalzemeleri(
+    [...korunan].map(adim), rota.filter((r) => !korunan.has(r.opNo)).map((r) => adim(r.opNo)), plan.sil.flatMap((op) => adim(op).emirde));
+  if (farklar.length === 0) return [];
+  for (const op of new Set(farklar.map((f) => f.opNo))) {
+    const n = rota.findIndex((x) => x.opNo === op);
+    rota[n] = { ...rota[n]!, bilesenler: malzemeler.get(op)!.map((m) => ({ malzemeNo: m.malzemeNo, miktar: m.miktar, ...(m.fireYuzde === undefined ? {} : { fireYuzde: m.fireYuzde }) })) };
+  }
+  const adlar = await malzemeOzetleri(db, farklar.map((f) => f.malzemeNo));
+  return farklar.map((f) => malzemeFarkiMetni(f, adlar.get(f.malzemeNo)?.kod ?? `#${String(f.malzemeNo)}`));
+}
+
 // UE-02 "emirlere uygula": rotanın yeni hâli güvenli kipte uygulanır. Başlamış ya da bitmiş iş emri korunur.
 // surum: çağıranın kararını verdiği emrin sürümü; satır kilidi alındıktan sonra denetlenir, arada değişen emir yenilenmez.
 export async function isEmirleriniYenile(
@@ -902,9 +928,9 @@ export async function isEmirleriniYenile(
   const tipler = await tipKimlikleri(db);
   const hepsi = await s.isEmirleriGetir(db, [uretimEmriId]);
   // 3250 b: açık emir numarasını korur; rota adımları operasyon kimliğiyle emrin numarasına çevrilir (yeni adım emrin en büyüğü + 10).
-  const kimlikleri = new Map((await s.isEmriOperasyonlari(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x.operasyonId]));
+  const baglar = new Map((await s.isEmriOperasyonlari(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
   const g = { ...girdi, isEmirleri: rotayiEmreCevir(
-    hepsi.filter((i) => i.tur === 'rota').map((i) => ({ opNo: i.opNo, operasyonId: kimlikleri.get(i.id) ?? null })), girdi.isEmirleri) };
+    hepsi.filter((i) => i.tur === 'rota').map((i) => ({ opNo: i.opNo, operasyonId: baglar.get(i.id)?.operasyonId ?? null })), girdi.isEmirleri) };
   const bekleyenGkk = hepsi.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor');
   const mevcut = hepsi.filter((i) => !bekleyenGkk.includes(i));
   // Kola konmuş rework, tamir ya da ek adım rotada yoktur; güvenli kip onu "rotada yok" diye silerdi. Böyle kol olduğu gibi kalır.
@@ -937,6 +963,11 @@ export async function isEmirleriniYenile(
   const onde = oneDusenYeniAdimlar(plan, g.isEmirleri);
   if (onde.length > 0) throw cakisma(yeniAdimOndeIletisi(onde));
   await s.kollariKilitle(db, uretimEmriId);
+  const korunanIds = mevcut.filter((i) => plan.koru.includes(i.opNo)).map((i) => i.id);
+  const girilen = new Map((await s.girilmisParcalar(db, mevcut.map((i) => i.id))).map((x) => [x.isEmriId, x.adet]));
+  const sonAdimMi = async (): Promise<Map<number, boolean>> => new Map((await s.adimUretimSatirlariGetir(db, korunanIds)).map((x) => [x.isEmriId, x.sonAdim]));
+  const sondu = await sonAdimMi();
+  const malzemeFarklari = await korunanMalzemesiniDus(db, uretimEmriId, g.isEmirleri, mevcut, plan, new Set([...plan.koru, ...korunan]));
   for (const i of bekleyenGkk) await bekleyeniSil(db, i.id);
   const rotada = new Map(g.isEmirleri.map((i) => [i.opNo, i]));
   const kimlik = new Map(mevcut.map((i) => [i.opNo, i.id]));
@@ -973,9 +1004,22 @@ export async function isEmirleriniYenile(
   for (const op of parcaliOp) degisenler.push(`OP ${String(op)}: parça istasyonda, dış kontrole çevrilmedi`);
   for (const op of onculsuz) degisenler.push(`OP ${String(op)}: öncülü fason değil, dış kontrol ${plan.ekle.includes(op) ? 'eklenmedi' : 'olarak yazılmadı'}`);
   await onculleriKopyala(db, g.isEmirleri, new Map((await s.isEmirleriGetir(db, [uretimEmriId])).map((i) => [i.opNo, i.id])));
+  degisenler.push(...malzemeFarklari);
+  if (e.kaynakRotaRevizyonId !== null) {
+    const kalan = mevcut.filter((i) => !plan.sil.includes(i.opNo));
+    const yazilan = statuRevizyonlari(kalan.map((i) => ({
+      id: i.id, baslamis: i.durum !== 'bekliyor', rotadaVar: rotada.has(i.opNo), girilen: girilen.get(i.id) ?? 0, statuRevizyonId: baglar.get(i.id)?.statuRevizyonId ?? null,
+    })), e.kaynakRotaRevizyonId);
+    for (const r of new Set(yazilan.map((x) => x.revizyonId))) await s.statuRevizyonuYaz(db, yazilan.filter((x) => x.revizyonId === r).map((x) => x.id), r);
+  }
   await s.emirKaynakRevizyonuYaz(db, uretimEmriId, g.kaynakRotaRevizyonId);
   await kolYerleriniTasi(db, uretimEmriId, hepsi);
   await otomatikGkkKoy(db, kisiId, uretimEmriId);
+  const son = await sonAdimMi();
+  const ihlal = sonAdimDegisimi(mevcut.filter((i) => sondu.has(i.id)).map((i) => ({
+    opNo: i.opNo, girilen: girilen.get(i.id) ?? 0, sondu: sondu.get(i.id) === true, son: son.get(i.id) === true,
+  })), plan.sil);
+  if (ihlal !== null) throw cakisma(ihlal);
   await siradakiIstasyonuYaz(db, uretimEmriId);
   if (degisti) await isEmirleriDegistiBildir(db, { uretimEmriId, kisiId });
   return { degisenler };
@@ -2684,7 +2728,7 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
   // adımı malzemeyi de taşırsa iki kez çekilir.
   const asillar = new Map((await s.tekrarlarinAsillari(db, idler.slice(0, 1))).map((a) => [a.isEmriId, a.asilId]));
   const asilId = (id: number): number => asillar.get(id) ?? id;
-  const kimlikler = new Map((await s.isEmriOperasyonlari(db, idler.map(asilId))).map((x) => [x.isEmriId, x.operasyonId]));
+  const baglar = new Map((await s.isEmriOperasyonlari(db, idler.map(asilId))).map((x) => [x.isEmriId, x]));
   const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler.map(asilId)), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
   // 4304: çok katmanlı emirde kopya adım düğümünü taşır; tek katmanlıda harita boştur.
@@ -2693,7 +2737,7 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
     const d = dugumler.get(i.id);
     const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
     const kopyaKaynagi = n === 0 ? ilkKaynak : 'atama';
-    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, kopyaKaynagi, ilkSira + n), dugum, operasyonId: kimlikler.get(asilId(i.id)) ?? null });
+    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, kopyaKaynagi, ilkSira + n), dugum, operasyonId: baglar.get(asilId(i.id))?.operasyonId ?? null, statuRevizyonId: baglar.get(asilId(i.id))?.statuRevizyonId ?? null });
     for (const a of adaylar.filter((x) => x.isEmriId === i.id && (kopyaKaynagi !== 'istasyon' || x.makineId === null))) await s.adayEkle(db, yeni, a);
     for (const b of bilesenler.filter((x) => x.isEmriId === asilId(i.id))) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
@@ -4439,6 +4483,8 @@ export interface UretimEmriOzeti {
   saglamAdet: number | null;
   // Bölünmüş partide (kol) üst emir; stok kolun refakat kartını üst emrin kartından açar (kart #126).
   ustEmirId: number | null;
+  // Kolun üst emirden ayrıldığı adımın sırası; kol değilse null.
+  bolunmeSira: number | null;
   // 4309 D2: kesilen alt parça emrinin beslediği emir; stok üretimden girişi önce ona ayırır. Bağsız emirde null.
   besledigiEmirId: number | null;
   // Bitmemiş ilk iş emri; iş emirsiz ya da bitmiş emirde null.
@@ -4486,7 +4532,7 @@ function emrinOzeti(e: s.UstEmirSatiri, kendi: readonly IsEmriSatiri[]): UretimE
   return {
     id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, durum: gorunenDurum(e.durum, kendi.some((i) => i.durum !== 'bekliyor')),
     arsiv: e.arsiv, oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, saglamAdet: e.saglamAdet, siradakiIsEmriId: siradakiIsEmri(kendi)?.id ?? null,
-    kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, siparisSatiriId: e.siparisSatiriId, ustEmirId: e.ustEmirId, besledigiEmirId: e.besledigiEmirId,
+    kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, siparisSatiriId: e.siparisSatiriId, ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, besledigiEmirId: e.besledigiEmirId,
     parcaRevizyonKodu: e.parcaRevizyonKodu, kontrolModeli: e.kontrolModeli, ustKayit: e.ustKayit,
   };
 }

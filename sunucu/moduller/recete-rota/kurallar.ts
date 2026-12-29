@@ -1078,24 +1078,33 @@ export function rotadaOlmayanAdiminOncesi(belge: unknown, malzemeNo: number, opN
 // iş emrinin operasyon kimliğiyle bulunur. Kimliği olmayan adım aynı numaralı rota adımıdır, o numara emirde kimlikli başka bir adımın değilse
 // (rotayiEmreCevir ile aynı eşleme). Rotada karşılığı olmayan adımda (emre eklenen fason, GKK; rotadan kalkmış başlamış adım) emirde ondan
 // önceki en yakın eşleşen adımın rota numarası 'onceki' olarak döner, yoksa null. Adım emirde yoksa null: çağıran numarayla okur.
-export type EmirAdimiRotada = { tur: 'rota'; opNo: number } | { tur: 'onceki'; opNo: number | null };
-export function emirAdiminiRotayaCevir(
-  emir: readonly { opNo: number; operasyonId: number | null }[], rota: readonly { opNo: number; operasyonId: number | null }[], opNo: number,
-): EmirAdimiRotada | null {
+// Her adım kendi revizyonunda aranır: rota emre yeniden uygulanınca sayılmış parça eski revizyonun hâlinde kalır (statuRevizyonlari). Dönen
+// revizyon, bulunan adımın revizyonudur.
+export type EmirAdimiRotada = { tur: 'rota'; opNo: number; revizyonId: number } | { tur: 'onceki'; opNo: number; revizyonId: number } | { tur: 'onceki'; opNo: null; revizyonId: null };
+export interface EmirAdimininBagi { opNo: number; operasyonId: number | null; revizyonId: number | null }
+export type RevizyonAdimlari = ReadonlyMap<number, readonly { opNo: number; operasyonId: number | null }[]>;
+type RotaYeri = { opNo: number; revizyonId: number };
+function rotadakiYeri(emir: readonly EmirAdimininBagi[], rotalar: RevizyonAdimlari, e: EmirAdimininBagi): RotaYeri | null {
+  const rota = e.revizyonId === null ? undefined : rotalar.get(e.revizyonId);
+  if (rota === undefined) return null;
+  const kimlikle = (id: number): number | undefined => rota.find((r) => r.operasyonId === id)?.opNo;
+  const opNo = e.operasyonId !== null ? kimlikle(e.operasyonId)
+    : rota.some((r) => r.opNo === e.opNo) && !emir.some((x) => x.operasyonId !== null && kimlikle(x.operasyonId) === e.opNo) ? e.opNo : undefined;
+  return opNo === undefined ? null : { opNo, revizyonId: e.revizyonId! };
+}
+// Emirde verilen adıma kadarki (kendisi hariç) en yakın rota adımı.
+export function oncekiRotaAdimi(emir: readonly EmirAdimininBagi[], rotalar: RevizyonAdimlari, adimSayisi: number): EmirAdimiRotada {
+  for (let j = adimSayisi - 1; j >= 0; j -= 1) {
+    const y = rotadakiYeri(emir, rotalar, emir[j]!);
+    if (y !== null) return { tur: 'onceki', ...y };
+  }
+  return { tur: 'onceki', opNo: null, revizyonId: null };
+}
+export function emirAdiminiRotayaCevir(emir: readonly EmirAdimininBagi[], rotalar: RevizyonAdimlari, opNo: number): EmirAdimiRotada | null {
   const i = emir.findIndex((e) => e.opNo === opNo);
   if (i < 0) return null;
-  const kimlikle = new Map(rota.flatMap((r) => (r.operasyonId === null ? [] : [[r.operasyonId, r.opNo] as const])));
-  const rotaNolari = new Set(rota.map((r) => r.opNo));
-  const alinan = new Set(emir.flatMap((e) => (e.operasyonId === null ? [] : [kimlikle.get(e.operasyonId)].filter((x) => x !== undefined))));
-  const coz = (e: { opNo: number; operasyonId: number | null }): number | null => (e.operasyonId !== null
-    ? kimlikle.get(e.operasyonId) ?? null : rotaNolari.has(e.opNo) && !alinan.has(e.opNo) ? e.opNo : null);
-  const kendi = coz(emir[i]!);
-  if (kendi !== null) return { tur: 'rota', opNo: kendi };
-  for (let j = i - 1; j >= 0; j -= 1) {
-    const o = coz(emir[j]!);
-    if (o !== null) return { tur: 'onceki', opNo: o };
-  }
-  return { tur: 'onceki', opNo: null };
+  const kendi = rotadakiYeri(emir, rotalar, emir[i]!);
+  return kendi !== null ? { tur: 'rota', ...kendi } : oncekiRotaAdimi(emir, rotalar, i);
 }
 
 function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIstasyonu: ReadonlyMap<number, number>, seqOf: ReadonlyMap<number, number>): DurumRotaAdimiCikti {

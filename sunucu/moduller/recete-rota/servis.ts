@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriRotaBaglari, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, type UretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -28,7 +28,7 @@ import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinD
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, KOPYA_OKUNAMADI, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
-  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, type EmirAdimiRotada, sunucuRevizyonlariyla, planAlanlariniKoru,
+  istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, oncekiRotaAdimi, type EmirAdimiRotada, type EmirAdimininBagi, type RevizyonAdimlari, sunucuRevizyonlariyla, planAlanlariniKoru,
   bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi, type AdimBagiSatiri,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
@@ -556,14 +556,14 @@ const emirOzeti = async (db: Db, uretimEmriId: number | null | undefined) =>
   (uretimEmriId === undefined || uretimEmriId === null ? null : islemdeBirKez(db, emirOzetiAnahtari(uretimEmriId), () => uretimEmriOzeti(db, uretimEmriId)));
 
 const emirdekiAdimlarAnahtari = (uretimEmriId: number) => `emirdeki-adimlar:${String(uretimEmriId)}`;
-interface EmirdekiAdim { isEmriId: number; opNo: number; operasyonId: number | null }
+interface EmirdekiAdim { isEmriId: number; opNo: number; operasyonId: number | null; statuRevizyonId: number | null; sira: number }
 const emirdekiAdimlar = (db: Db, uretimEmriId: number): Promise<EmirdekiAdim[]> =>
   islemdeBirKez(db, emirdekiAdimlarAnahtari(uretimEmriId), async () => (await emirlerdekiAdimlar(db, [uretimEmriId])).get(uretimEmriId) ?? []);
 async function emirlerdekiAdimlar(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, EmirdekiAdim[]>> {
   const sonuc = new Map(uretimEmriIdleri.map((id) => [id, [] as EmirdekiAdim[]]));
   const adimlar = (await emirAdimlari(db, [...uretimEmriIdleri])).filter((a) => sonuc.has(a.uretimEmriId));
-  const kimlikler = await isEmriOperasyonKimlikleri(db, adimlar.map((a) => a.isEmriId));
-  for (const a of adimlar) sonuc.get(a.uretimEmriId)!.push({ isEmriId: a.isEmriId, opNo: a.opNo, operasyonId: kimlikler.get(a.isEmriId) ?? null });
+  const baglar = await isEmriRotaBaglari(db, adimlar.map((a) => a.isEmriId));
+  for (const a of adimlar) sonuc.get(a.uretimEmriId)!.push({ isEmriId: a.isEmriId, opNo: a.opNo, ...(baglar.get(a.isEmriId) ?? { operasyonId: null, statuRevizyonId: null, sira: 0 }) });
   return sonuc;
 }
 
@@ -585,16 +585,30 @@ async function statuKimligi(db: Db, kaynakAdim: string, revizyonId: number | nul
 // statüsünü ayrı sorar ve sorgu sayısı emir sayısıyla büyür. İşlem ya da kapsam belleğini doldurur; bellek yoksa bir şey yapmaz.
 export async function sayimCozumunuHazirla(db: Db, uretimEmriIdleri: readonly number[]): Promise<void> {
   const bellek = await islemBellegi(db);
-  const yeni = [...new Set(uretimEmriIdleri)].filter((id) => bellek !== null && !bellek.has(emirOzetiAnahtari(id)));
-  if (bellek === null || yeni.length === 0) return;
-  const ozetler = await uretimEmriOzetleri(db, yeni);
-  const adimlar = await emirlerdekiAdimlar(db, yeni);
-  for (const id of yeni) {
-    bellek.set(emirOzetiAnahtari(id), Promise.resolve(ozetler.get(id) ?? null));
-    bellek.set(emirdekiAdimlarAnahtari(id), Promise.resolve(adimlar.get(id) ?? []));
+  if (bellek === null) return;
+  const okunmayan = (idler: readonly number[]): number[] => [...new Set(idler)].filter((id) => !bellek.has(emirOzetiAnahtari(id)));
+  const ozetler = new Map<number, UretimEmriOzeti>();
+  const adimlar = new Map<number, EmirdekiAdim[]>();
+  // Kolun önceki adımı üst emirdedir (emirAdimiRotada): üst emirler de aynı okumaya girer.
+  for (let yeni = okunmayan(uretimEmriIdleri); yeni.length > 0;) {
+    const okunan = await uretimEmriOzetleri(db, yeni);
+    const kendi = await emirlerdekiAdimlar(db, yeni);
+    for (const id of yeni) {
+      const ozet = okunan.get(id);
+      if (ozet !== undefined) ozetler.set(id, ozet);
+      adimlar.set(id, kendi.get(id) ?? []);
+      bellek.set(emirOzetiAnahtari(id), Promise.resolve(ozet ?? null));
+      bellek.set(emirdekiAdimlarAnahtari(id), Promise.resolve(kendi.get(id) ?? []));
+    }
+    yeni = okunmayan([...okunan.values()].flatMap((e) => (e.ustEmirId === null ? [] : [e.ustEmirId])));
   }
+  if (adimlar.size === 0) return;
   // Sayılacak ürün ve revizyonlar: emrin ürünü açıldığı revizyonla, çok katmanlı emrin alt parçaları patlatmada donmuş revizyonla (sayimRevizyonu).
-  const urunler = [...ozetler.values()].flatMap((e) => (e.malzemeNo === null ? [] : [{ malzemeNo: e.malzemeNo, revizyonId: e.kaynakRotaRevizyonId }]));
+  // Rota yeniden uygulanmış emirde sayılmış adımın hâli önceki revizyondadır.
+  const urunler = [...ozetler.values()].flatMap((e) => (e.malzemeNo === null ? [] : [
+    { malzemeNo: e.malzemeNo, revizyonId: e.kaynakRotaRevizyonId },
+    ...[...new Set((adimlar.get(e.id) ?? []).flatMap((a) => (a.statuRevizyonId === null ? [] : [a.statuRevizyonId])))].map((revizyonId) => ({ malzemeNo: e.malzemeNo!, revizyonId })),
+  ]));
   const emirOf = new Map([...adimlar].flatMap(([id, l]) => l.map((a) => [a.isEmriId, id] as const)));
   const altlar = [...(await isEmriDugumleri(db, [...emirOf.keys()])).values()].flatMap((d) => {
     const emirId = emirOf.get(d.isEmriId)!;
@@ -666,13 +680,26 @@ export async function opNumaralariDizildiYansit(db: Db, olay: OpNumaralariDizild
   await sorgular.revizyonBaglariniDiz(db, olay.revizyonId, olay.esle);
 }
 
+// Adımın hâlinin okunacağı belge ve revizyon: emrin revizyonu, adım başka revizyonda sayıldıysa o. Ürünün belgesi yoksa emrin adımları okunmaz
+// (iş listesi emir başına sorar).
+async function adimBelgesi(
+  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined },
+): Promise<{ belge: unknown; rotada: EmirAdimiRotada | null; revizyon: number | null } | null> {
+  const emrin = await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId);
+  const emrinBelgesi = await sayimDurumu(db, g.malzemeNo, emrin);
+  if (emrinBelgesi === null) return null;
+  const rotada = await emirAdimiRotada(db, g);
+  const revizyon = rotada?.revizyonId ?? emrin;
+  const belge = revizyon === emrin ? emrinBelgesi : await sayimDurumu(db, g.malzemeNo, revizyon);
+  return belge === null ? null : { belge, rotada, revizyon };
+}
+
 export async function adimStatusu(db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }): Promise<number | null | 'acilmamis'> {
-  const emirRevizyonu = await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId);
-  const belge = await sayimDurumu(db, g.malzemeNo, emirRevizyonu);
-  if (belge === null) return null;
+  const adim = await adimBelgesi(db, g);
+  if (adim === null) return null;
+  const { belge, rotada, revizyon: emirRevizyonu } = adim;
   const turetilen = statuleriTuret(belge);
   const statulu = (op: number | null): op is number => op !== null && turetilen.some((x) => x.kaynakAdim === adimKimligi(g.malzemeNo, op));
-  const rotada = await emirAdimiRotada(db, g, emirRevizyonu);
   const emirli = g.uretimEmriId !== undefined && g.uretimEmriId !== null;
   const aday = rotada !== null ? rotada.opNo : statulu(g.opNo) ? g.opNo : emirli ? rotadaOlmayanAdiminOncesi(belge, g.malzemeNo, g.opNo) : null;
   if (!statulu(aday)) return null;
@@ -688,28 +715,38 @@ export async function adimStatusu(db: Db, g: { malzemeNo: number; opNo: number; 
 // 4481: emirli çözümde emrin OP numarası emrin revizyonundaki rota numarasına çevrilir (emirAdiminiRotayaCevir); statü, çıktı kartı, önceki
 // adım ve fason bu tek çeviriden geçer. Yalnız kökte ve tek katmanlı emirde: çok katmanlı emrin alt düğümünde stok rotadaki numarayı (kaynak OP)
 // verir. Emir yoksa, rotasızsa ya da adım emirde yoksa null: numara olduğu gibi okunur.
-// 5103: rotada olmayan adımdan (rework, tekrar) bölünen partide önceki rota adımı üst emirdedir; adım orada aynı numarayla aranır.
+// Kolda olmayan adım (kolun parçasının geldiği önceki adım) ve 5103: rotada olmayan adımdan (rework, tekrar) bölünen partinin önceki rota adımı
+// üst emirdedir; adım orada aynı numarayla aranır. Üstte de yoksa adım kolun kendi ek adımıdır: parça, kolun ayrıldığı adımdan önceki rota
+// adımının hâlindedir.
 async function emirAdimiRotada(
-  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }, revizyon: number | null,
+  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined },
 ): Promise<EmirAdimiRotada | null> {
-  if (g.uretimEmriId === undefined || g.uretimEmriId === null || revizyon === null) return null;
-  const emir = await emirOzeti(db, g.uretimEmriId);
-  if (emir === null || emir.malzemeNo !== g.malzemeNo) return null;
-  const rota = [...(await rotadakiAdimlar(db, revizyon))].map(([opNo, operasyonId]) => ({ opNo, operasyonId }));
-  let sonuc = emirAdiminiRotayaCevir(await emirdekiAdimlar(db, emir.id), rota, g.opNo);
-  for (let ust = await emirOzeti(db, emir.ustEmirId); sonuc?.tur === 'onceki' && sonuc.opNo === null && ust !== null; ust = await emirOzeti(db, ust.ustEmirId)) {
-    sonuc = emirAdiminiRotayaCevir(await emirdekiAdimlar(db, ust.id), rota, g.opNo) ?? sonuc;
+  let sonuc: EmirAdimiRotada | null = null;
+  let sinir: number | null = null;
+  for (let emir = await emirOzeti(db, g.uretimEmriId); emir !== null; emir = await emirOzeti(db, emir.ustEmirId)) {
+    if (emir.malzemeNo !== g.malzemeNo) return sonuc;
+    const { adimlar, rotalar } = await emirinRotaBaglari(db, emir);
+    if (rotalar.size === 0) return sonuc;
+    const ayrilma = sinir;
+    const bulunan = emirAdiminiRotayaCevir(adimlar, rotalar, g.opNo);
+    sonuc = bulunan ?? (sonuc === null || ayrilma === null ? sonuc : oncekiRotaAdimi(adimlar, rotalar, adimlar.filter((a) => a.sira < ayrilma).length));
+    if (sonuc !== null && sonuc.opNo !== null) return sonuc;
+    sinir = emir.bolunmeSira;
   }
   return sonuc;
+}
+async function emirinRotaBaglari(db: Db, emir: UretimEmriOzeti): Promise<{ adimlar: (EmirdekiAdim & EmirAdimininBagi)[]; rotalar: RevizyonAdimlari }> {
+  const adimlar = (await emirdekiAdimlar(db, emir.id)).map((a) => ({ ...a, revizyonId: a.statuRevizyonId ?? emir.kaynakRotaRevizyonId }));
+  const rotalar = new Map<number, { opNo: number; operasyonId: number }[]>();
+  for (const id of new Set([...adimlar.map((a) => a.revizyonId), emir.kaynakRotaRevizyonId])) {
+    if (id !== null) rotalar.set(id, [...(await rotadakiAdimlar(db, id))].map(([opNo, operasyonId]) => ({ opNo, operasyonId })));
+  }
+  return { adimlar, rotalar };
 }
 
 // 4481: emrin adımının rotadaki numarası (numune planı gibi rota numarasıyla yazan okuyucular için); çeviri sayımla aynıdır. Rotada olmayan
 // adımda tur 'onceki'dir. Emirsiz, rotasız ya da emirde olmayan adımda null. Yetki denetlemez.
-export async function emirAdimininRotaNumarasi(
-  db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId: number },
-): Promise<EmirAdimiRotada | null> {
-  return emirAdimiRotada(db, g, await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId));
-}
+export const emirAdimininRotaNumarasi = (db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId: number }): Promise<EmirAdimiRotada | null> => emirAdimiRotada(db, g);
 
 // Patlamış rota önizlemesinde ara adımların çıktısı (2610 a): adımStatusu ve adimCiktisi ile aynı belge ve kural, ama yazmaz (GET okur; statü
 // satırı yoksa açılmaz, statu null). Çıktı kartlı adımda stok kartın statüsüz stoğudur (kullanılabilir plana sayılandır); statülü adımda
@@ -749,10 +786,9 @@ export async function adimAraHalleri(
 // (kart #1214): emir verilirse emrin açıldığı revizyonun bağı (alt düğümde patlatmadaki), verilmezse (ya da emir rotasızsa) yürürlükteki;
 // ikisi ayrı revizyondan okunursa revizyon sonrası açık emirde çıktı yeni, statü eski rotadan gelir.
 export async function adimCiktisi(db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined }): Promise<number | null> {
-  const revizyon = await sayimRevizyonu(db, g.malzemeNo, g.uretimEmriId);
-  const belge = await sayimDurumu(db, g.malzemeNo, revizyon);
-  if (belge === null) return null;
-  const rotada = await emirAdimiRotada(db, g, revizyon);
+  const adim = await adimBelgesi(db, g);
+  if (adim === null) return null;
+  const { belge, rotada } = adim;
   const opNo = rotada === null ? g.opNo : rotada.tur === 'rota' ? rotada.opNo : null;
   return opNo === null ? null : adimCiktisiBul(belge, g.malzemeNo, opNo);
 }
