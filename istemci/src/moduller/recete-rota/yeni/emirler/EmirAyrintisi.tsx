@@ -736,7 +736,8 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
         }
         const okunuyor = kalanSorulur && oneri.isFetching;
         const ek = ({ satir: e, kalan }: (typeof eksikler)[number]): string => {
-          if (musteridenMi(e)) return ' (müşteriden beklenen)';
+          // Satın alma sütununu görmeyen kişide aşama gelmez; kartın alınmayacağını öneri söyler.
+          if (musteridenMi(e) || kalan.tur === 'alinmaz') return ' (müşteriden beklenen)';
           if (okunuyor && oneri.data === undefined) return '';
           if (kalan.tur === 'belirsiz') return ' (kalanı belli değil)';
           if (kalan.tur !== 'kalan' || kalan.miktar === Number(e.alinacak)) return '';
