@@ -36,10 +36,17 @@ export function Alan({ etiket, ipucu, hata, zorunlu, children }: AlanOzellikleri
   );
 }
 
-export function Girdi({ etiket, ipucu, hata, className, ...geri }: AlanOzellikleri & InputHTMLAttributes<HTMLInputElement>) {
+// `birim` kutunun içinde sağda durur; görünen etikette yazmadığı için kutunun adına eklenir.
+export function Girdi({ etiket, ipucu, hata, className, birim, ...geri }: AlanOzellikleri & { birim?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const sinif = ['tc-alan-kutu', className].filter(Boolean).join(' ');
   return (
     <Alan etiket={etiket} ipucu={ipucu} hata={hata} zorunlu={geri.required}>
-      {(b) => <input {...geri} {...b} className={['tc-alan-kutu', className].filter(Boolean).join(' ')} />}
+      {(b) => (birim === undefined ? <input {...geri} {...b} className={sinif} /> : (
+        <span className="tc-alan-birimli">
+          <input aria-label={birim === '%' ? `${etiket} %` : `${etiket} (${birim})`} {...geri} {...b} className={sinif} />
+          <span className="tc-alan-birim" aria-hidden="true">{birim}</span>
+        </span>
+      ))}
     </Alan>
   );
 }
