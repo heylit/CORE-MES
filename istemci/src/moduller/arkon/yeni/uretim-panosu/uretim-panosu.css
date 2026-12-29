@@ -26,12 +26,13 @@
   .tc-up-ozet { --tam: 2; }
   /* Arama ile tablo menüsü aynı satırda durur; yazı büyüyüp sığmayınca menü alta iner. */
   .tc-up .tc-tablo-arac > .tc-up-secim { flex-basis: 100%; }
+  .tc-up-uzun, .tc-up-gonderilecek > svg { display: none; }
   .tc-up .tc-tablo-arac > .tc-tablo-arama { flex: 1 1 calc(var(--b-6) * 3); inline-size: auto; }
 }
 .tc-up-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-up-kume { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-up-kume select { inline-size: auto; }
-/* Bu genişlikte araçlar tek satıra sığsın: düğmenin adı ipucunda, sayısı üstünde; seçimin adı yalnız ekran okuyucuda. */
+/* Bu genişlikte araçlar tek satıra sığsın: düğmenin tam adı ipucunda; seçimin adı yalnız ekran okuyucuda. */
 @media (min-width: 1024px) and (max-width: 1439px) {
   .tc-up-uzun { display: none; }
   .tc-up-kume { position: relative; }
@@ -82,6 +83,7 @@
   border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid);
 }
 .tc-up-secim-cubugu > span { margin-inline-end: auto; font-weight: 700; }
+.tc-up-secim-cubugu > span > small { display: block; color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 /* Telefonda sayı, bitirme, gönderme ve menü tek satıra sığar. */
 .tc-up-secim-cubugu[data-dar] { gap: var(--b-1); }
 .tc-up-secim-cubugu[data-dar] > span + .tc-dugme { inline-size: var(--dokunma); padding-inline: 0; }
