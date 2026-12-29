@@ -131,6 +131,8 @@ describe('Onay sayfası', () => {
     it('kayıt reddedilirse kip, seçimler ve gerekçe ekranda durur; kabul edilince kapanır (E5)', async () => {
       const sonuc = vi.spyOn(transport, 'yazimSonucu').mockResolvedValue(false), r = onayda();
       ac(r);
+      fireEvent.click(within(tablo()).getByRole('checkbox', { name: 'ORN-K2: onayla' }));
+      doldur(cubuk(), /^Not/, 'ORN sonra');
       basla();
       fireEvent.click(daire('ORN-K1', 'ORN İki'));
       doldur(oneriCubugu(), /Gerekçe/, 'ORN termin');
@@ -142,6 +144,14 @@ describe('Onay sayfası', () => {
       talepYenilendi({ ...r });
       expect(basili('ORN-K1')).toEqual(['ORN-K1: ORN İki seç, Sizin seçiminiz']);
       expect((within(oneriCubugu()).getByRole('textbox') as HTMLTextAreaElement).value).toBe('ORN termin');
+      // Vazgeçince kipten önce kaldırılan işaret ve not da durur; odak karar çubuğundadır.
+      fireEvent.click(oneriDugmesi('Vazgeç'));
+      expect(cubuk().textContent).toContain('1/2 kalem');
+      expect((within(cubuk()).getByRole('textbox') as HTMLTextAreaElement).value).toBe('ORN sonra');
+      expect(document.activeElement).toBe(cubuk());
+      basla();
+      fireEvent.click(daire('ORN-K1', 'ORN İki'));
+      doldur(oneriCubugu(), /Gerekçe/, 'ORN termin');
       sonuc.mockResolvedValue(true);
       fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
       await act(async () => { await Promise.resolve(); });

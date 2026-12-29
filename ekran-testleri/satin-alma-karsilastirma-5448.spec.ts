@@ -377,6 +377,16 @@ test.describe('5448 karşılaştırma: onaylayan', () => {
     expect(await tamSatir(page)).toBeGreaterThanOrEqual(4);
   });
 
+  test('5498: satın almanın gerekçesi uzunken de onay düğmesi ilk ekranda bütünüyle görünür', async ({ page, ac }) => {
+    const [ana, ...oteki] = talepler({ onayda: true });
+    await sunucuKur(page, [{ ...ana!, karar: { ...(ana!.karar as object), gerekce: `ORN hızlı teslim ediyor. ${'Kesim payı küçük, '.repeat(24)}son söz.` } }, ...oteki]);
+    await ac(`/satin-alma/onaylar?talep=${TALEP_ID}`);
+    const dugme = page.getByRole('region', { name: 'Onay', exact: true }).getByRole('button', { name: 'Hepsini onayla' });
+    await expect(dugme).toBeVisible({ timeout: 15_000 });
+    // Alt menü ya da başka bir şerit düğmenin alt kenarını örtmez.
+    await expect.poll(() => dugme.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.bottom - 2)); })).toBe(true);
+  });
+
   test('5498: bütçe, masraf ve uzun gerekçe birlikte yazarken de 4 kalem görünür; gerekçe açılır; klavyeyle gidilen kutu çubuğun altında kalmaz', async ({ page, ac }) => {
     test.skip(!genisMi(page), 'Tablo telefonda yoktur');
     await page.setViewportSize({ width: 1280, height: 800 });

@@ -19,15 +19,18 @@ import { TeklifKarsilastirma } from './TeklifKarsilastirma.tsx';
 /** Onay bekleyen kararın tablosu ve karar çubuğu: hepsi, bir kısmı ya da hiçbiri. İşareti kalkan kalem notla satın almaya döner, ötekiler onaylanır. */
 export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseRequest; firmalar: readonly FirmaSatiri[]; ayrintilar?: ReactNode; uyarilar?: ReactNode }) {
   const telefon = useTelefon();
-  const [isaretsiz, isaretsizYaz] = useState<ReadonlySet<string>>(new Set());
-  const [not, notYaz] = useState('');
+  // Öneri kipi: onaylayan tabloda başka teklif seçer. Kayıt reddedilirse sayfa yeniden çizilir; seçimler, gerekçe ve kipten önceki onay işaretleri oradan geri gelir.
+  const [giden] = useState(() => (GIDEN_ONERI.x?.talepId === r.id ? GIDEN_ONERI.x : null));
+  const [isaretsiz, isaretsizYaz] = useState<ReadonlySet<string>>(giden?.isaretsiz ?? new Set());
+  const [not, notYaz] = useState(giden?.not ?? '');
   const [notHatasi, notHatasiYaz] = useState(false);
-  const notYeri = useRef<HTMLDivElement>(null);
+  const notYeri = useRef<HTMLDivElement>(null), onayCubugu = useRef<HTMLElement>(null), vazgecildi = useRef(false);
+  // Basılan düğme kiple birlikte kalkar; klavye odağı sayfanın başına düşmesin.
+  useEffect(() => { if (vazgecildi.current) { vazgecildi.current = false; onayCubugu.current?.focus({ preventScroll: true }); } });
   const [notPenceresi, notPenceresiYaz] = useState(false);
   const [kendiSorusu, kendiSorusuYaz] = useState(false);
   const [suruyor, suruyorYaz] = useState(false);
-  // Öneri kipi: onaylayan tabloda başka teklif seçer. Kayıt reddedilirse sayfa yeniden çizilir; seçimler ve gerekçe oradan geri gelir.
-  const [oneri, oneriYaz] = useState<{ atama: Atama; gerekce: string } | null>(() => (GIDEN_ONERI.x?.talepId === r.id ? GIDEN_ONERI.x : null));
+  const [oneri, oneriYaz] = useState<{ atama: Atama; gerekce: string } | null>(giden);
   const [gerekceHatasi, gerekceHatasiYaz] = useState(false), [gerekcePenceresi, gerekcePenceresiYaz] = useState(false);
   useEffect(() => { if (GIDEN_ONERI.x?.talepId === r.id) GIDEN_ONERI.x = null; }, [r.id]);
   const secilen = kararAtamasi(r), farklar: Atama = Object.fromEntries(Object.entries(oneri?.atama ?? {}).filter(([id, q]) => secilen[id] !== undefined && secilen[id] !== q && teklifEngeli(r, id, q) === null)), farkSayisi = Object.keys(farklar).length;
@@ -60,9 +63,9 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
     if (!oneri || !farkSayisi) return;
     if (!oneri.gerekce.trim()) { gerekceHatasiYaz(true); if (telefon) gerekcePenceresiYaz(true); else notYeri.current?.querySelector('textarea')?.focus(); return; }
     suruyorYaz(true);
-    void oneriyleGeriGonder(r, farklar, oneri.gerekce).then((oldu) => { suruyorYaz(false); if (oldu) kiptenCik(); });
+    void oneriyleGeriGonder(r, farklar, oneri.gerekce, { isaretsiz, not }).then((oldu) => { suruyorYaz(false); if (oldu) kiptenCik(); });
   };
-  const notAdi = kismi ? 'Dönen kalemler için not (zorunlu)' : 'Not (ret için zorunlu)', notDegisti = (metin: string) => { notYaz(metin); notHatasiYaz(false); };
+  const notAdi = kismi ? 'Not (dönenler için zorunlu)' : 'Not (ret için zorunlu)', notDegisti = (metin: string) => { notYaz(metin); notHatasiYaz(false); };
   // Çubukta hata kutunun adında yazar: çubuk büyüyüp tabloyu örtmesin.
   const notKutusu = telefon ? <CokSatir etiket={notAdi} rows={3} maxLength={500} value={not} hata={notHatasi ? 'Nedenini yazın.' : undefined} onChange={(e) => { notDegisti(e.target.value); }} />
     : <CokSatir etiket={notHatasi ? 'Nedenini yazın (zorunlu not)' : notAdi} rows={1} maxLength={500} value={not} aria-invalid={notHatasi || undefined} data-onay-eylemi="reddet" onChange={(e) => { notDegisti(e.target.value); }} />;
@@ -78,14 +81,14 @@ export function KararOnayi({ r, firmalar, ayrintilar, uyarilar }: { r: PurchaseR
       <div role="status"><b>{farkSayisi ? `${String(farkSayisi)} kalemde başka teklif seçtiniz` : 'Henüz başka teklif seçmediniz'}</b>
         <small>{farkSayisi ? <>Önerinizle <span className="tk-bolunmez">{money(onerilenTutar, 'TRY', 0)}</span>, satın almanın seçimiyle <span className="tk-bolunmez">{money(satinAlmaTutari, 'TRY', 0)}</span></> : 'Karar değişmez; seçiminiz ve gerekçeniz satın almaya gider.'}</small></div>
       {!telefon && <div className="tk-not-kutusu" ref={notYeri} data-hata={gerekceHatasi ? '' : undefined}>{gerekceKutusu}</div>}
-      <Dugme disabled={suruyor} onClick={kiptenCik}>Vazgeç</Dugme>{geriGonderDugmesi}
+      <Dugme disabled={suruyor} onClick={() => { kiptenCik(); vazgecildi.current = true; }}>Vazgeç</Dugme>{geriGonderDugmesi}
     </section>);
   const onayMetni = kismi ? `${String(onaylanan.length)} kalemi onayla` : r.items.length > 1 ? 'Hepsini onayla' : 'Onayla';
   return (
     <>
       <TeklifKarsilastirma r={r} rol="onaylayan" firmalar={firmalar} ayrintilar={ayrintilar} uyarilar={uyarilar} oneriKipi={oneri ? { atama: farklar, sec: oneriSec } : undefined} onay={!oneri && bolunur && !baskasiBekler ? { disarida: isaretsiz, degistir: (id) => { const y = new Set(isaretsiz); if (!y.delete(id)) y.add(id); isaretsizYaz(y); } } : undefined}
         cubuk={oneriCubugu ??
-          <section className="tk-cubuk" aria-label="Onay">
+          <section className="tk-cubuk" ref={onayCubugu} tabIndex={-1} aria-label="Onay">
             <div><b title={tutarNotu}>{`${String(onaylanan.length)}/${String(r.items.length)} kalem · `}<span className="tk-bolunmez">{money(tutar, 'TRY', 0)}</span></b>{telefon && <small>{tutarNotu}</small>}
               {(telefon || engel === null || kismi) && <small>{baskasiBekler ? BASKA_ONAY_BEKLENIYOR : kismi ? `${String(donen.length)} kalem satın almaya döner; ötekiler siparişe geçer.` : bolunur ? 'İşareti kalkan kalem notunuzla satın almaya döner.' : 'Karar onayınızı bekliyor.'}</small>}
               {telefon && masrafUyarilari(r).map((m) => <small key={m} data-uyari="">{m}</small>)}

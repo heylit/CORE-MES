@@ -68,6 +68,8 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
   if (sapma !== null) notlar.unshift({ ad: 'Fiyatı kontrol edin', aciklama: sapma });
   const gecerli = basamakFiyati(q, it.id, it.qty ?? 0)?.unit ?? fiyat;
   const farkYazisi = fark !== null && Math.abs(fark) >= 0.5 && <small className="tk-fark" title="Son alışa göre" data-artis={fark > 0 ? '' : undefined}>{yuzdeMetni(fark)}</small>, birim = money(gecerli, q.currency);
+  // Yüz milyonluk tutar ile yüzde yan yana sığmaz; yüzde kutunun altına iner.
+  const tasar = !adli && kurlu && farkYazisi !== false && fark !== null && hedefTutar(odenecekTutar(x, it) ?? 0, hedef).length + yuzdeMetni(fark).length > 16;
   const govde = <>{ad}
     <span className="tk-ust"><b>{birim}</b>{adli && farkYazisi}</span>
     {kurlu ? <Tutar x={x} it={it} hedef={hedef} /> : <small className="tk-tutar">kur yok</small>}
@@ -78,7 +80,7 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
   const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
   const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${eski ? ', satın almanın seçimi' : ''}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
   return (
-    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 10 ? '' : undefined}>
+    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 10 ? '' : undefined} data-tasar={tasar ? '' : undefined}>
       {ac ? <button type="button" className="tk-hucre" title="Teklifi aç" aria-label={`${okunan}, teklifi aç`} onClick={ac}>{govde}</button> : <span className="tk-hucre" aria-label={okunan} role="group">{govde}</span>}
       {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? birakma ?? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
         aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}`} onClick={sec}>{adli && oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>

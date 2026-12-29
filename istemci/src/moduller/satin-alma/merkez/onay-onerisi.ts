@@ -92,7 +92,7 @@ export function gerekceyiKur(o: Pick<AcikOneri, "ad" | "gerekce">, kalemler: rea
 }
 
 /* ---------------- onaylayanın seçimi ---------------- */
-export interface OneriTaslagi { talepId: string; /** Yalnız satın almanınkinden farklı kalemler. */ atama: Record<string, string>; gerekce: string }
+export interface OneriTaslagi { talepId: string; /** Yalnız satın almanınkinden farklı kalemler. */ atama: Record<string, string>; gerekce: string; /** Kipe girmeden önce kaldırılan onay işaretleri ve yazılan not. */ isaretsiz: ReadonlySet<string>; not: string }
 /** Cevabı beklenen ya da reddedilen gönderim: sayfa bu sırada yeniden çizilse de seçimler ve gerekçe kaybolmaz. */
 export const GIDEN_ONERI: { x: OneriTaslagi | null } = { x: null };
 export const kosullariTopla = (r: PurchaseRequest, all: readonly EvalRow[], atama: Record<string, string>): Record<string, OneriKosulu> => Object.fromEntries(Object.entries(atama).flatMap(([id, q]) => {
