@@ -85,10 +85,10 @@ export function EslePenceresi({ adimlar, kapat }: PencereGirdisi) {
         </Dugme>
       </>
     )}>
-      <div className="tc-si">
+      <div className="tc-smartes-ic">
         <AdimSecimi adimlar={adimlar} secili={isEmriId} sec={adimSec} kilitli={komut.isPending} />
-        {c !== undefined && <p className="tc-si-adim">OP {c.opNo} {c.ad}: stok {c.stokNo}, {sayi(c.adet)} adet. SmartES'e bir şey yazılmaz.</p>}
-        <form className="tc-si-ara" onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); seciliYaz(null); if (metin.trim() === ara) void sorgu.refetch(); else araYaz(metin.trim()); }}>
+        {c !== undefined && <p className="tc-smartes-not">OP {c.opNo} {c.ad}: stok {c.stokNo}, {sayi(c.adet)} adet. SmartES'e bir şey yazılmaz.</p>}
+        <form className="tc-smartes-ara" onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); seciliYaz(null); if (metin.trim() === ara) void sorgu.refetch(); else araYaz(metin.trim()); }}>
           <AramaKutusu etiket="SmartES stok kodu ya da iş emri no" deger={metin} degistir={yazilanYaz} />
           <Dugme type="submit" simge="search" yukleniyor={sorgu.isFetching}>Ara</Dugme>
         </form>
@@ -165,7 +165,7 @@ export function BagKoparPenceresi({ adimlar, kapat }: PencereGirdisi) {
         <Dugme tur="tehlike" simge="x" yukleniyor={komut.isPending} disabled={baglar.length === 0} onClick={kopar}>{baglar.length === 0 ? 'Adım seçin' : `Bağı kopar (${String(baglar.length)} adım)`}</Dugme>
       </>
     )}>
-      <div className="tc-si" ref={govde}>
+      <div className="tc-smartes-ic" ref={govde}>
         <Bant ton="uyari" rol="note">Yalnız CORE'daki bağ kalkar; CORE'a yazılmış adetler kalır. O işin sonraki sayımları bu emre yazılmaz, bekleyen yazılmamış adetler de yazılmaz. İş yeniden eşlenirse bu adetler "Üretim sayılarını göster" penceresinden alınır.</Bant>
         <Tablo etiket="Bağlı adımlar" sutunlar={koparSutunlari(secilen, cevir)} satirlar={satirlar} satirAnahtari={(a) => a.isEmriId} />
         <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} ipucu="SmartES'teki iş açık kalır."

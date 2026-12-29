@@ -34,7 +34,7 @@ async function sahte(page: Page): Promise<{ eslenen: unknown[]; koparilan: unkno
 }
 
 // Pencere gövdesi kendi içinde kayar; yana taşması belge ölçüsünde görünmez.
-const yanaTasma = (pencere: Locator) => pencere.evaluate((p) => Math.max(...[p, ...p.querySelectorAll('.tc-si, .tc-si > *')].map((x) => x.getBoundingClientRect().right)) - p.getBoundingClientRect().right);
+const yanaTasma = (pencere: Locator) => pencere.evaluate((p) => Math.max(...[p, ...p.querySelectorAll('.tc-smartes-ic, .tc-smartes-ic > *')].map((x) => x.getBoundingClientRect().right)) - p.getBoundingClientRect().right);
 
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
