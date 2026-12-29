@@ -22,8 +22,8 @@ export function karantinaDefteriYazicisiKaydet(y: KarantinaDefteriYazicisi | nul
 
 // kullanilabilir: yoldaki teslime ayrılan düşülmüş.
 export interface RedSatiri extends RedYeri { karantina: boolean; kullanilabilir: bigint; ayrilan: bigint }
-// birakmayan: bırakmayan kararla (Hurda gibi) kapanmış uygunsuzluklar.
-export interface LotunRedi extends RedSonucu { satirlar: RedSatiri[]; birakmayan?: ReadonlySet<string> }
+// birakmayan: bırakmayan kararla (Hurda gibi) kapanmış uygunsuzluklar; birakan: ötekiler, açık olanlar ikisinde de yoktur.
+export interface LotunRedi extends RedSonucu { satirlar: RedSatiri[]; birakmayan?: ReadonlySet<string>; birakan?: ReadonlySet<string> }
 async function redHareketleriniOku(db: Db, partiIdler: readonly number[]): Promise<OkunanRedler> {
   const ham = await sorgular.partilerinRedHareketleri(db, partiIdler);
   const tasimalar = ham.filter((h) => h.tur === 'transfer').map((h) => h.id);
@@ -31,6 +31,7 @@ async function redHareketleriniOku(db: Db, partiIdler: readonly number[]): Promi
   const uc = (partiId: number | null, konumId: number | null, statuId: number | null, kalite: KaliteDurumu): RedUcu | null => (konumId === null ? null : { partiId, konumId, statuId, kalite });
   return {
     birakmayan: new Set([...sahipler.values()].filter((u) => u.birakmaz).map((u) => u.kimlik)),
+    birakan: [...sahipler.values()].filter((u) => !u.birakmaz && u.acik !== true).map((u) => u.kimlik),
     hareketler: ham.map((h): RedHareketi => ({
       id: h.id, islem: h.islem, tur: h.tur, miktar: binde(h.miktar), uretimEmriId: h.uretimEmriId, aciklama: h.aciklama, uretimGirisi: h.uretimGirisi, geriCevirme: h.geriCevirme,
       geriAlinanId: h.geriAlinanId, donenCikisId: h.donenCikisId, sahip: sahipler.get(h.id)?.kimlik ?? null, sartliDonen: h.sartliDonen, zaman: BigInt(h.zaman),
@@ -44,13 +45,14 @@ export async function lotlarinRedPaylari(db: Db, partiIdler: readonly number[]):
   const bakiyeler = await sorgular.partilerinRedBakiyeleri(db, idler);
   const satirlar = new Map(idler.map((partiId) => [partiId, bakiyeler.filter((b) => b.partiId === partiId)
     .map((b): RedSatiri => ({ konumId: b.konumId, statuId: b.statuId, karantina: b.karantina, kullanilabilir: binde(b.kullanilabilir), ayrilan: binde(b.ayrilan) }))]));
-  const birakmayan = new Set<string>();
+  const birakmayan = new Set<string>(), birakan = new Set<string>();
   const paylar = await soyluPaylar(db, new Map([...satirlar].map(([p, l]) => [p, l.map((x) => ({ ...x, miktar: x.kullanilabilir + x.ayrilan }))])), async (l) => {
     const okunan = await redHareketleriniOku(db, l);
     for (const kimlik of okunan.birakmayan) birakmayan.add(kimlik);
+    for (const kimlik of okunan.birakan) birakan.add(kimlik);
     return okunan;
   });
-  return new Map(idler.map((partiId) => [partiId, { ...paylar.get(partiId)!, satirlar: satirlar.get(partiId)!, birakmayan }]));
+  return new Map(idler.map((partiId) => [partiId, { ...paylar.get(partiId)!, satirlar: satirlar.get(partiId)!, birakmayan, birakan }]));
 }
 
 export type Parca = { malzemeId: number; statuId: number | null };

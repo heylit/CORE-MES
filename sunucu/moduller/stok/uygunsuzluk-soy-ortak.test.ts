@@ -66,13 +66,13 @@ export function soyOrtami(onek: string) {
     assert.equal(c.durum, 200, c.metin);
     return { ...c, surum: c.surum! };
   };
-  // Sorulan her lottan kırmızının hepsi bırakılır.
-  const kapat = async (kimlik: string, alanlar: Alanlar, surum: number, mrb: string): Promise<KapanisCevabi> => {
+  // Sorulan her lottan kırmızının hepsi bırakılır; bırakılan verilmişse o.
+  const kapat = async (kimlik: string, alanlar: Alanlar, surum: number, mrb: string, birakilan?: string): Promise<KapanisCevabi> => {
     const yaz = (ek: object) => t.istek<Ham>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
       govde: { no: kimlik, lot: '', emir: '', parcaNo: '', ...alanlar, durum: 'Kapalı', mrb, mrbGerekce: 'ORN gerekçe', kokNeden: 'ORN', duzeltici: 'ORN', sorumlu: 'ORN' }, surum, ...ek });
     let c = await yaz({});
     const soru = (c.govde.hata?.ayrinti ?? c.govde.ayrinti)?.karantinaPartileri ?? null;
-    if (soru !== null) c = await yaz({ serbestMiktarlar: soru.map((x) => ({ partiId: x.partiId, miktar: x.redMiktar })) });
+    if (soru !== null) c = await yaz({ serbestMiktarlar: soru.map((x) => ({ partiId: x.partiId, miktar: birakilan ?? x.redMiktar })) });
     return { durum: c.durum, metin: c.govde.uyari ?? c.govde.hata?.mesaj ?? c.govde.mesaj ?? '', soru };
   };
   const kapandi = async (...x: Parameters<typeof kapat>): Promise<KapanisCevabi> => { const c = await kapat(...x); assert.equal(c.durum, 200, c.metin); return c; };
