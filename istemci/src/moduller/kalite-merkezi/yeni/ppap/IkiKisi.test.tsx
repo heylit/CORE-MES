@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { PpapDosyaCevabi, PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { MUHENDIS, kmAc } from '../test-ortak.tsx';
+import { YAYIN_DEGISTI_ILETISI } from './OgeIcerigi.tsx';
 import { YAZILAN_DURUR_ILETISI, YENILE_ILETISI } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 
 // Aynı dosyada iki kişi: ikinci kaydeden, ilkinin yazdığını görmeden silmez; kendi yazdığı da uyarısız kaybolmaz. Veri uydurmadır.
@@ -187,5 +188,27 @@ describe('PPAP dosyasında iki kişi', () => {
     al();
     await waitFor(() => expect(giden.map((g) => g.sonuc)).toEqual([409, 409]));
     expect(s.yayin).toBe(1);
+  });
+
+  test('kontrol planı yayını: retten sonra tablo günceli gösterir, kişi sayfayı yenilemeye gönderilmez; yeniden seçince geçer', async () => {
+    const { s, giden, baskasi, ogeyiAc } = await ac();
+    ogeyiAc(7);
+    await screen.findByRole('table', { name: 'Kontrol planı yayınları' });
+    baskasi.yayin(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Pakete al' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(YAYIN_DEGISTI_ILETISI));
+    expect(s.yayin).toBe(2);
+    expect(screen.getByText('Pakete girecek')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Pakete al' }));
+    await waitFor(() => expect(giden.map((g) => [g.govde['kayitlar'], g.sonuc])).toEqual([[[2], 409], [[3], 200]]));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  test('öğe: kaydedilmeden başka öğe açılınca yazılan ona taşınmaz', async () => {
+    const { ogeyiAc } = await ac();
+    ogeyiAc(4);
+    fireEvent.change(await screen.findByLabelText('Açıklama ve kanıt'), { target: { value: 'ORN- dördüncünün notu' } });
+    ogeyiAc(5);
+    await waitFor(() => expect(deger(screen.getByLabelText('Açıklama ve kanıt'))).toBe(''));
   });
 });

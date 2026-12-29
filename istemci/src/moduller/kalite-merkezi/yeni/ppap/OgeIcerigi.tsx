@@ -3,6 +3,7 @@ import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-study
 import { EMIR_DURUM_ADLARI, SINIF_ADLARI, TALEP_DURUM_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 import { useAcilisParcasi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/veri/dosya-aktarimi.ts';
@@ -258,9 +259,14 @@ function useSecimYaz(dosyaId: number, oge: number) {
   return { yaz, mesgul: m.isPending };
 }
 
+// Form yoktur, yazılan kaybolmaz: tablo kendiliğinden yenilenir, sayfayı yenilemek gerekmez.
+export const YAYIN_DEGISTI_ILETISI = 'Dosya bu arada değişti; tabloda günceli görünüyor. Gerekiyorsa yayını yeniden seçin.';
+
 // Öğe 7: seçim yoksa son yayın pakete girer (saklanmaz); seçimden sonra yayınlanan revizyon seçimi değiştirmez, uyarıyla gösterilir.
 function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kontrol-plani'>; dosyaId: number; surum: number; yazilir: boolean }) {
   const { yaz, mesgul } = useSecimYaz(dosyaId, 7);
+  const [hata, hataYaz] = useState<ReddedilenDeneme | null>(null);
+  const al = (revizyon: number) => { hataYaz(null); return yaz([revizyon], surum, (ileti) => hataYaz({ ileti, surum })); };
   const son = i.yayinlar[0]?.revizyon ?? null;
   const pakette = i.seciliRevizyon ?? son;
   const sutunlar: Sutun<Yayin>[] = [
@@ -271,7 +277,7 @@ function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kont
     {
       anahtar: 'paket', baslik: 'Pakette', kirilmaz: true, kartta: true, csv: (y) => (y.revizyon === pakette ? 'Pakete girecek' : ''),
       hucre: (y) => (y.revizyon !== pakette
-        ? (yazilir ? <Dugme simge="check" disabled={mesgul} onClick={() => void yaz([y.revizyon], surum)}>Pakete al</Dugme> : '')
+        ? (yazilir ? <Dugme simge="check" disabled={mesgul} onClick={() => void al(y.revizyon)}>Pakete al</Dugme> : '')
         : i.seciliRevizyon === null ? <Rozet ton="bilgi" gorunum="cizgi">Son yayın (seçilmedi)</Rozet> : <Rozet ton="tamam">Pakete girecek</Rozet>),
     },
   ];
@@ -281,6 +287,7 @@ function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kont
         <p className="km-ppap-uyari" role="status">Daha yeni yayın var (Rev {son}). Pakete girecek yayın değişmedi; gerekiyorsa yeni yayını alın.</p>
       )}
       {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <KayitHatasi ileti={hata !== null && hata.surum !== surum ? YAYIN_DEGISTI_ILETISI : hata?.ileti ?? null} />
       <Tablo<Yayin> etiket="Kontrol planı yayınları" sutunlar={sutunlar} satirlar={i.yayinlar} satirAnahtari={(y) => y.revizyon}
         serit={(y) => (y.revizyon === pakette ? 'tamam' : null)} bosMesaj="Yayınlanmış kontrol planı yok." />
       {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
