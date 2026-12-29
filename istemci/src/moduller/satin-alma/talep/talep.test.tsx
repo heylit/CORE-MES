@@ -567,7 +567,10 @@ describe('Ana sayfadan talep (#375)', () => {
     const cagrilar = sunucuKur(ag);
     sar(<TalepAc />);
     serbestKalem('2');
-    // Gözlemci, kategorinin yazıldığı çizimin hemen ardından ve ertelenen etkilerden önce çalışır.
+    // Saat her okumada 6 ms ilerler: React çizim ile ertelenen etkiler arasında yavaş makinedeki gibi ara verir,
+    // gözlemci de her makinede o arada, etkilerden önce basar.
+    let an = performance.now();
+    const saat = vi.spyOn(performance, 'now').mockImplementation(() => (an += 6));
     let basildi = false;
     const gozcu = new MutationObserver(() => {
       if (basildi || !screen.queryByRole('button', { name: 'KLT · Kalite', pressed: true })) return;
@@ -577,6 +580,7 @@ describe('Ana sayfadan talep (#375)', () => {
     gozcu.observe(document.body, { subtree: true, childList: true, attributes: true });
     await screen.findByRole('alert', {}, { timeout: 8000 });
     gozcu.disconnect();
+    saat.mockRestore();
     const ac = () => cagrilar.filter((c) => c.yol === '/satin-alma-talepleri/hizli-ac');
     const ilk = ac()[0]!;
     ag.kopuk = false;
