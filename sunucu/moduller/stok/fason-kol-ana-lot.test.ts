@@ -90,6 +90,27 @@ describe('ana işin üretim lotunda fasona giden kol: dönüş yazılır', () =>
     await t.donusYazildi(kol, 2);
     assert.deepEqual(await lotlar(x), [[x.k.id, 'giris', 20, 'karar_bekliyor', 2], [x.k.id, 'istasyon', 10, 'serbest', 7]]);
   });
+  // Bölünen işin operasyonu bütünüyle fasona alınır.
+  const fasonaAl = async (x: Is, emir: number, op: number): Promise<Is> => {
+    const c = await istek('yonetici', 'POST', `/adimli-emirler/${emir}/uretim-yeri`, { opNo: op, yer: 'fason', firmaId: x.firma, terminGun: null, surum: await t.surum(emir) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return { ...x, isEmriId: await t.adimi(emir, op), k: { ...x.k, id: emir } };
+  };
+  for (const [ad, bol] of [['partilere dağıtılan', async (x: Is) => (await t.dagit(x.k.id, [5, 4]))[1]!], ['ikiye bölünen', (x: Is) => t.kolAyir(x.k.id, 2, 4)]] as const) test(`${ad} işin operasyonu bütünüyle fasonda: dönüş yazılır, öteki parça yerinde kalır`, async () => {
+    const x = await kur(), p = await fasonaAl(x, await bol(x), 20);
+    assert.equal(await t.gidis(p, 4), 0);
+    await t.donusYazildi(p, 4);
+    assert.deepEqual(await lotlar(x), [[x.k.id, 'giris', 20, 'karar_bekliyor', 4], [x.k.id, 'istasyon', 10, 'serbest', 5]]);
+  });
+  test('partinin son operasyonu fasonda: ürün döner, parça ana işin lotundan düşer', async () => {
+    const x = await kur();
+    await t.lotaSay(x, x.lot, 9);
+    const [, b] = await t.dagit(x.k.id, [5, 4]) as [number, number];
+    const p = await fasonaAl(x, b, 30), urun = (await o().sahip.tek<{ m: number }>('SELECT malzeme_no AS m FROM uretim_emri WHERE id = $1', [b]))!.m;
+    assert.equal(await t.gidis(p, 4), 0);
+    await t.donusYazildi(p, 4, { malzemeId: urun });
+    assert.deepEqual([await lotlar(x), await t.toplam(urun)], [[[x.k.id, 'istasyon', 20, 'serbest', 5]], 4]);
+  });
   test('dönen parça kontrol istemiyorsa serbest girer; gidişi düzeltmeden önce yazılmış iş aynı yoldan kapanır', async () => {
     const x = await kur('rota'), kol = await kismiFason(x, 4);
     await t.gidis(kol, 4);
