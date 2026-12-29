@@ -44,6 +44,9 @@ describe('dosya adından kart', () => {
     for (const ad of ['20-1000', 'ORN-55-1000']) expect(sonuc(`${ad}.pdf`, l), ad).toEqual([null, 'Adında başka bir numara daha var', 'a']);
     for (const ek of ['LH', 'SOL', 'SAĞ', 'AB']) expect(sonuc(`1000-${ek}.pdf`, l), ek).toEqual([null, `Adında "${ek.replace('Ğ', 'G')}" eki var`, 'a']);
     expect(dosyayiEsle('1000 kapak kopya.pdf', l).kart).toBe('a');
+    // Firmanın her dosyaya koyduğu kısa önek yüz dosyayı tek tek sordurmaz; yön sözü önde de sorulur.
+    expect(dosyayiEsle('ORN-1000.pdf', l).kart).toBe('a');
+    for (const yon of ['SOL', 'LH', 'L', 'R']) expect(sonuc(`${yon} 1000.pdf`, l), yon).toEqual([null, `Adında "${yon}" eki var`, 'a']);
   });
 
   test('aynı resim no iki karttaysa bağlanmaz; resim no yoksa malzeme kodu denenir', () => {
