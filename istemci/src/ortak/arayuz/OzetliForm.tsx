@@ -27,6 +27,12 @@ export interface FormOzeti { baslik: string; sonuc: string; not?: string; ek?: R
 
 const satirDurumu = (x: FormOzetSatiri): string => (x.yon !== undefined ? 'bilgi' : x.deger === null ? (x.zorunlu ? 'eksik' : 'bos') : x.varsayilan ? 'varsayilan' : 'tamam');
 
+/** `altta` özetinde satırlar çizilmez: eksiklerin adı sonucun yanında yazar. Satır adının ayraç içi (sayaç, birim) yazılmaz. */
+export function eksikNotu(satirlar: readonly FormOzetSatiri[], denendi: boolean): { not?: string } {
+  const eksikler = satirlar.filter((x) => satirDurumu(x) === 'eksik').map((x) => x.ad.replace(/ \(.*$/, '').toLocaleLowerCase('tr-TR'));
+  return eksikler.length === 0 ? {} : { not: `${denendi ? 'Gönderilmedi' : 'Eksik'}: ${eksikler.join(', ')}` };
+}
+
 // Alan kapalı bölümdeyse bölüm açılır; kapalı bölümdeki kutu odak almaz.
 const gitAlana = (alan: HTMLElement | null | undefined): void => { alan?.closest('details')?.setAttribute('open', ''); alan?.focus(); };
 
@@ -116,10 +122,11 @@ export function FormBolmesi({ baslik, ozet, dolu, acik, acikYaz, children }: { b
 }
 
 /** Kutu ve yanında sık değerleri. Sekme durağı yalnız kutudur: düğme aynı kutuyu tek dokunuşla doldurur, klavyede yazmak daha kısadır. */
-export function HizliGirdi({ etiket, tarih = false, birim, deger, yaz, hazir, hata, ipucu, okunur = false }: {
+export function HizliGirdi({ etiket, tarih = false, zorunlu = false, birim, deger, yaz, hazir, hata, ipucu, okunur = false }: {
   etiket: string;
   // Değer GGGG-AA-GG tarihidir.
   tarih?: boolean;
+  zorunlu?: boolean;
   birim?: string;
   deger: string;
   yaz: (metin: string) => void;
@@ -128,7 +135,7 @@ export function HizliGirdi({ etiket, tarih = false, birim, deger, yaz, hazir, ha
   ipucu?: string;
   okunur?: boolean;
 }) {
-  const kutu = <Girdi etiket={etiket} birim={birim} type={tarih ? 'date' : undefined} inputMode={tarih ? undefined : 'decimal'} autoComplete="off" value={deger} readOnly={okunur} hata={hata} ipucu={ipucu} onChange={(o) => { yaz(o.target.value); }} />;
+  const kutu = <Girdi etiket={etiket} required={zorunlu} birim={birim} type={tarih ? 'date' : undefined} inputMode={tarih ? undefined : 'decimal'} autoComplete="off" value={deger} readOnly={okunur} hata={hata} ipucu={ipucu} onChange={(o) => { yaz(o.target.value); }} />;
   if (hazir.length === 0) return kutu;
   return (
     <div className="tc-ozf-hizli" data-tarih={tarih ? '' : undefined}>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI, type HataGovdesi } from '#paylasilan/hata.ts';
@@ -10,6 +10,8 @@ import { FormPenceresi } from './FormPenceresi.tsx';
 import { YENILE_ILETISI } from './KayitHatasi.tsx';
 
 interface Deger { ad: string }
+// Aynı davranış iki düzende de sınanır (5502).
+let ozetliMi = false;
 
 function Sonda({ kaydet, kapat = vi.fn(), yenile }: { kaydet: (d: Deger) => Promise<unknown>; kapat?: () => void; yenile?: () => void }) {
   const [acik, acikYaz] = useState(true);
@@ -17,7 +19,8 @@ function Sonda({ kaydet, kapat = vi.fn(), yenile }: { kaydet: (d: Deger) => Prom
   return (
     <>
       <p>{acik ? 'açık' : 'kapalı'}</p>
-      <FormPenceresi acik={acik} kapat={() => { kapat(); acikYaz(false); }} baslik="Gider" form={form} yenile={yenile}>
+      <FormPenceresi acik={acik} kapat={() => { kapat(); acikYaz(false); }} baslik="Gider" form={form} yenile={yenile}
+        {...(ozetliMi ? { ozetli: { simge: 'box' as const, sonuc: 'ORN sonuç', satirlar: [{ ad: 'Ad', deger: form.degerler.ad === '' ? null : form.degerler.ad, zorunlu: true }] } } : {})}>
         <Girdi etiket="Ad" {...form.alan('ad')} />
       </FormPenceresi>
     </>
@@ -28,7 +31,10 @@ const ad = () => screen.getByLabelText('Ad') as HTMLInputElement;
 
 afterEach(cleanup);
 
-describe('FormPenceresi', () => {
+describe.each([['düz', false], ['özetli', true]] as const)('FormPenceresi (%s)', (_ad, ozetli) => {
+  beforeEach(() => { ozetliMi = ozetli; });
+  afterEach(() => { ozetliMi = false; });
+
   it('yan pencerede açılır; Kaydet formu gönderir ve başarıda ekran kapatır', async () => {
     const kaydet = vi.fn(async () => ({}));
     render(<Sonda kaydet={kaydet} />);
@@ -63,6 +69,15 @@ describe('FormPenceresi', () => {
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Gider' }), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydetmeden çık' }));
     expect(kapat).toHaveBeenCalledOnce();
+  });
+
+  it('kaydedilmemiş değişiklik varken formun Vazgeç düğmesi de sorar', () => {
+    const kapat = vi.fn();
+    render(<Sonda kaydet={vi.fn()} kapat={kapat} />);
+    fireEvent.change(ad(), { target: { value: 'Elektrik' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(kapat).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).toBeTruthy();
   });
 
   it('sürüm çakışmasında sunucu iletisini ve Kaydı yenile düğmesini gösterir', async () => {

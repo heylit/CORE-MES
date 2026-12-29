@@ -87,7 +87,8 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(tarih().value).toBe(bugunden(2));
     expect(dugmesi(pencere()!, '+2 gün')!.getAttribute('aria-pressed')).toBe('true');
     expect(dugmesi(pencere()!, '+3 gün')!.getAttribute('aria-pressed')).toBe('false');
-    expect(pencere()!.textContent).toMatch(/2 gün · \d\d\.\d\d\.\d{4}/);
+    // Gün sayısı düğmede yazar; altında yinelenmez.
+    expect(pencere()!.textContent).not.toMatch(/2 gün · /);
     tedarikciSec(pencere()!, 'ORN- Postasız Tedarikçi');
     tedarikciSec(pencere()!, 'ORN- Postalı Tedarikçi');
     bas(dugmesi(pencere()!, 'Tedarikçileri ekle')!);
