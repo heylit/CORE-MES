@@ -3,4 +3,6 @@
 .tc-sif-ad { display: grid; gap: var(--b-1); min-width: 0; }
 .tc-sif-baslik { display: flex; align-items: center; flex-wrap: wrap; gap: var(--b-2); margin: 0; font-size: var(--yazi-l); font-weight: 700; }
 .tc-sif-alt { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+/* Özetli formun kartları kendi çerçevesini taşır. */
+.tc-sif:has(.tc-ozf-sayfa) { padding: 0; background: none; border: 0; }
 @media (max-width: 599px) { .tc-sif { padding: var(--b-3); } }

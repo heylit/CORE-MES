@@ -133,6 +133,34 @@
   .tc-ozf-parcali > div { flex-wrap: wrap; }
   .tc-ozf-dugmeler { flex: 1 1 100%; }
 }
+/* Sayfadaki form: sayfa kayar, özet görünür yerde durur. Kalem tablosu yarı genişlikte karta dönüp formu uzatırdı; özet bu yüzden
+   penceredekinden daha geniş kapta yana geçer. */
+.tc-ozf-sayfa { container: ozetli-form / inline-size; min-inline-size: 0; }
+.tc-ozf-sayfa > .tc-ozf { grid-template-rows: auto; align-items: start; gap: var(--b-4); }
+.tc-ozf-sayfa .tc-ozf-ana { padding: 0; overflow: visible; background: none; }
+.tc-ozf-sayfa .tc-ozf-ozet { position: sticky; inset-block-start: 0; max-block-size: calc(100dvh - 12rem); border: 1px solid var(--edge2); border-radius: var(--yari-2); }
+@container ozetli-form (max-width: 76rem) {
+  .tc-ozf-sayfa > .tc-ozf { grid-template-columns: minmax(0, 1fr); gap: var(--b-2); }
+  .tc-ozf-sayfa .tc-ozf-ozet { inset-block: auto 0; z-index: 2; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4); padding: var(--b-2) var(--b-3); overflow: visible; }
+  .tc-ozf-sayfa :is(.tc-ozf-ozet > ul, .tc-ozf-sonuc > small) { display: none; }
+  .tc-ozf-sayfa .tc-ozf-sonuc { display: flex; flex: 1 1 10rem; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-3); padding: 0; background: none; }
+  .tc-ozf-sayfa .tc-ozf-sonuc > b { font-size: var(--yazi-l); }
+  .tc-ozf-sayfa .tc-ozf-dugmeler { flex: 0 1 29rem; grid-template-columns: auto auto minmax(0, 1fr); position: static; margin: 0; padding: 0; }
+  .tc-ozf-sayfa .tc-ozf-dugmeler > .tc-dugme-birincil { order: 2; }
+}
+/* Izgaradaki kısa kutular (tarih, gün, oran) telefonda yan yana kalır. */
+@container tc-fizgara (min-width: 17rem) and (max-width: 559px) {
+  .tc-ozf :is(.tc-fhucre-kisa, .tc-fhucre-orta) { grid-column: span 6; }
+  .tc-ozf .tc-fizgara-esit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-ozf .tc-fizgara-esit > .tc-fhucre-kisa { grid-column: auto; }
+}
+@container ozetli-form (max-width: 53rem) { .tc-ozf-sayfa .tc-ozf-dugmeler { flex-grow: 1; } }
+/* Telefonda üç düğme yan yana sığmaz; sayfadan çıkış zaten formun üstündedir. */
+@container ozetli-form (max-width: 40rem) {
+  .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(3)) { flex: 1 1 100%; grid-template-columns: auto minmax(0, 1fr); }
+  .tc-ozf-sayfa .tc-ozf-dugmeler > :nth-child(3) { display: none; }
+  .tc-ozf-sayfa .tc-ozf-dugmeler > .tc-dugme-birincil { font-size: var(--yazi-m); }
+}
 /* Büyük yazılı telefonda yarım satıra tarih sığmaz. */
 @container ozetli-form (max-width: 19rem) {
   .tc-ozf-alanlar > :has(> [data-tarih]) { grid-column: 1 / -1; }
@@ -152,4 +180,7 @@
   .tc-ozf-ozet { flex-wrap: nowrap; }
   .tc-ozf-sonuc { flex: 1 1 auto; }
   .tc-ozf-dugmeler { flex: 0 1 auto; grid-template-columns: auto; }
+  .tc-ozf-sayfa .tc-ozf-ozet { flex-wrap: nowrap; }
+  .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(3)) { flex: 0 1 auto; grid-template-columns: auto; }
+  .tc-ozf-sayfa .tc-ozf-dugmeler > :not(.tc-dugme-birincil) { display: none; }
 }

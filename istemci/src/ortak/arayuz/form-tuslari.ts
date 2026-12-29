@@ -27,7 +27,10 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
   }
   const ilerleyen = o.key === 'Enter' && ((alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && !o.shiftKey) || alan.dataset.durak === 'dolu');
   if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement || ilerleyen)) return;
-  const ok = o.key === 'ArrowDown' || o.key === 'ArrowUp';
+  // Kutunun kendisi ya da içinde durduğu tablo tuşu kullandıysa (aramada seçim, kalemden kaleme geçiş) form karışmaz.
+  if (o.defaultPrevented) return;
+  // Tarih kutusunda ok tuşu günü değiştirir.
+  const ok = (o.key === 'ArrowDown' || o.key === 'ArrowUp') && !(alan instanceof HTMLInputElement && alan.type === 'date');
   if (o.key !== 'Enter' && (!ok || o.shiftKey || o.altKey)) return;
   // Hangi tuşla birlikte basılırsa basılsın Enter tarayıcının kendi gönderimini başlatmaz.
   if (!ok) o.preventDefault();

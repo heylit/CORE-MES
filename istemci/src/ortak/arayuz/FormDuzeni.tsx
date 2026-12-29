@@ -36,8 +36,9 @@ export function FormIzgara({ esit = false, children }: { esit?: boolean; childre
   return <div className="tc-fizgara-kap"><div className={esit ? 'tc-fizgara tc-fizgara-esit' : 'tc-fizgara'}>{children}</div></div>;
 }
 
-export function FormHucre({ genislik, children }: { genislik: FormGenisligi; children: ReactNode }) {
-  return <div className={`tc-fhucre tc-fhucre-${genislik}`}>{children}</div>;
+// `git`: özetli formda özet satırının götürdüğü yer.
+export function FormHucre({ genislik, git, children }: { genislik: FormGenisligi; git?: string; children: ReactNode }) {
+  return <div className={`tc-fhucre tc-fhucre-${genislik}`} data-git={git}>{children}</div>;
 }
 
 export function ZorunluNotu() {
