@@ -118,4 +118,18 @@ describe('4515 D5 müşteri araması Logo + Al', () => {
     expect(screen.queryByRole('option', { name: /120\.ORN\.01/ })).toBeNull();
     expect(yollar.some((y) => y.includes('logo-cari'))).toBe(false);
   });
+
+  it('5502: Logo\'dan açılan firma formunun Kaydet\'i arkadaki formu göndermez', async () => {
+    sunucu({ firmalar: [], logo: { durum: 'tamam', ileti: null, cariler: [YENI] } });
+    const dis = vi.fn((e: { preventDefault: () => void }) => { e.preventDefault(); });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, { id: 3, ad: 'ORN', islemler: ['siparisler.yaz', 'musteri-tedarikci.yaz'] });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><form onSubmit={dis}><Deneme secildi={() => undefined} logodanAl /></form></BildirimSaglayici></QueryClientProvider>);
+    yaz('ORN');
+    fireEvent.click(await screen.findByRole('option', { name: /120\.ORN\.01/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(await within(pencere).findByRole('button', { name: /Kaydet/ }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(dis.mock.calls.length).toBe(0);
+  });
 });
