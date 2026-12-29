@@ -2,7 +2,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { girisinEki, halUzakligi } from '../gecen-karar-kurallar.ts';
+import { girisinEki, girisUzakligi, SARTLI_GELDI } from '../gecen-karar-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -38,8 +38,9 @@ export async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: 
   // 5401: giriş hâllere bölünmüş olabilir. Aynı lotun sayım girişlerinde önce düşen parçanın hâlinde yazılmış olan geri alınır; kararını almış parça
   // bekler girişlerin ilkindedir, sonrakiler hâlâ bekliyor olabilir.
   const kararli = (x: sorgular.UretimGirisi): boolean => q !== 'karar_bekliyor' && x.kaliteDurumu === 'karar_bekliyor';
+  const uzaklik = (x: sorgular.UretimGirisi): number => girisUzakligi(q, x.kaliteDurumu, x.aciklama?.includes(SARTLI_GELDI) === true);
   const girisler = (await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId))
-    .sort((a, b) => Number(a.ust) - Number(b.ust) || Number(b.sayim) - Number(a.sayim) || halUzakligi(q, a.kaliteDurumu) - halUzakligi(q, b.kaliteDurumu) || (kararli(a) ? a.id - b.id : 0));
+    .sort((a, b) => Number(a.ust) - Number(b.ust) || Number(b.sayim) - Number(a.sayim) || uzaklik(a) - uzaklik(b) || (kararli(a) ? a.id - b.id : 0));
   for (const h of girisler) {
     if (toplam >= d.miktar) break;
     secilen.push(h);

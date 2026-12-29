@@ -425,10 +425,17 @@ export async function eksiOnceCikislariGeriAl(
   // Risk U4: eksi adımında bölünen çıkışın yeniden yazılan kalanı son adımda (bugünkü sıranın arkasında) geri alınabilir kalır.
   const adimlar = eksiOnceGeriAlimi(cikislar, acik, miktar, hedef?.serbest ?? miktar);
   const yeniler: sorgular.GeriAlinacakCikis[] = [], gelen = { bekleyen: 0n, red: 0n };
+  // 5533: dönen parça, üründen düşenin kalitesiyle dönsün diye şartlı ve şartsız çıkıştan ayrı ayrı alınır.
+  const sartli = cikislar.some((h) => h.kaliteDurumu === 'sartli') ? await y.sartliDonen?.(malzemeId, cikislar, miktar) ?? null : null;
   for (const [i, a] of adimlar.entries()) {
     const son = i === adimlar.length - 1, satirlar = son ? [...a.cikislar, ...yeniler] : a.cikislar;
-    if (haller === null || !son) { yeniler.push(...await cikislariGeriAl(db, y, malzemeId, satirlar, a.miktar, cikisNedeni)); continue; }
-    const donenler = donenPaylari(satirlar, miktar, haller, miktar - a.miktar);
+    if (haller === null || !son) {
+      const sartlidan = son && sartli !== null ? (sartli < a.miktar ? sartli : a.miktar) : 0n;
+      if (sartlidan > 0n) await cikislariGeriAl(db, y, malzemeId, satirlar.filter((h) => h.kaliteDurumu === 'sartli'), sartlidan, cikisNedeni);
+      yeniler.push(...await cikislariGeriAl(db, y, malzemeId, son && sartli !== null ? satirlar.filter((h) => h.kaliteDurumu !== 'sartli') : satirlar, a.miktar - sartlidan, cikisNedeni));
+      continue;
+    }
+    const donenler = donenPaylari(satirlar, miktar, haller, miktar - a.miktar, sartli);
     await bugunkuHaliyleGeriAl(db, y, malzemeId, donenler, cikisNedeni);
     for (const p of donenler.flatMap((x) => x.paylar)) if (p.kalite === 'red') gelen.red += p.miktar; else if (p.kalite === 'karar_bekliyor') gelen.bekleyen += p.miktar;
   }

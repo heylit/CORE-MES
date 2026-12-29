@@ -35,7 +35,7 @@ import {
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
 import { azaltmadaDonenler } from './donen-girdi.ts';
-import { donenleriGeriTasi, urunHalleri } from './izlenmeyen-urun.ts';
+import { donenleriGeriTasi, sartlisiniAyir, urunHalleri } from './izlenmeyen-urun.ts';
 import { geriDonenAyirmayiSinirla } from './verilen.ts';
 import { elleZinciri, sayilincaGidisEksisiniKapat } from './elle-payi.ts';
 import { bakiyeDegistir, hareket, korumali, uretimPartisi } from './ortak.ts';
@@ -217,9 +217,10 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     await donenAilesiniKilitle(db, emirler);
     if (g.isEmriId !== null) donen.onceki += await otekiSonAdimlarinSaglami(db, g.uretimEmriId, parca?.isEmriId ?? g.isEmriId);
   }
-  const { girisler, kusur } = fark > 0n && g.isEmriId !== null && bilgi?.sonAdim === true && parca === undefined
+  const { girisler: hallere, kusur } = fark > 0n && g.isEmriId !== null && bilgi?.sonAdim === true && parca === undefined
     ? await urunHalleri(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir })
     : { girisler: [{ kalite, miktar: fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };
+  const girisler = fark > 0n && gecilen !== null && bilgi?.sonAdim === true ? await sartlisiniAyir(db, donen, parca?.isEmriId ?? gecilen.id, hallere) : hallere;
   const azaldi = fark < 0n && bilgi?.sonAdim === true && parca === undefined;
   const kendiGirisi = async (): Promise<bigint> => (azaldi ? binde(await sorgular.sayimGirisleri(db, malzemeId, emirler)) : 0n);
   const oncekiGiris = await kendiGirisi();

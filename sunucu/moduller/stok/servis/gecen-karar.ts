@@ -7,6 +7,7 @@ import {
 import { binde, bulunamayanKararIletisi, kararPayi, kararinTeslimleri, kararsizYolda, uygunsuzluktaKararIletisi, yoldaKararsizIletisi } from '../kurallar.ts';
 import { ILK_PARCA_RETI, KALITE_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { bekleyenSartli } from './bekleyen-sarti.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { sartliSayilan } from './donen-parca.ts';
 import { disaridanGirenler, type Hal, halleriKilitle, type HalStogu, isinHalleri, karantinasiz, karantinayiOku, stoktaOku, type YoldakiBekleyen } from './isin-halleri.ts';
@@ -46,27 +47,35 @@ function kartlardanDus(kalanlar: readonly KartKalani[], partiId: number | null, 
 }
 
 // Bir hâlin bekleyeninden kartların kalanı kadar karara bağlanır; yalnız işin kendi payı çevrilir (kararPayi), emrin partisi önce, sonra en eski
-// giriş. Bulunamayan kartlarda kalır; bütün olarak sığmayan teslim çevrilmez, döner.
+// giriş. Bulunamayan kartlarda kalır; bütün olarak sığmayan teslim çevrilmez, döner. sartli: bekleyenin önceki operasyonda şartlı kabul edilmiş
+// kadarı; onay yalnız kendi adımınındır, o şartı kaldırmaz (5538).
 async function kararaBagla(
-  db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], uretimEmriId: number,
+  db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], uretimEmriId: number, sartli = 0n,
 ): Promise<YoldakiBekleyen[]> {
   const cevrilen = new Set<number>();
+  let sartliKalan = hedef === 'serbest' ? sartli : 0n;
   if (teslimler.length > 0) {
     // Teslim adımın toplam kararına göre seçilir: iki kartın parçasını birlikte taşıyan teslim kartların hiçbirine tek başına sığmaz.
     const kartlar = { id: 0, partiler: kalanlar.flatMap((k) => k.kart?.partiler ?? []) };
     const { satirlar, netler } = await isleyici.oku();
     for (const t of kararinTeslimleri(kartOnce(teslimler, kartlar), kartOnce(satirlar, kartlar), netler, uretimEmriId, topla(kalanlar, (k) => k.kalan))) {
       // Önce teslim: yolda sayılan miktar satırın eski kalitesinden düşülmezse bakiye çevrilemez.
-      await sorgular.teslimKalitesiYaz(db, t.id, hedef);
-      await isleyici.cevir({ konumId: t.konumId, partiId: t.partiId }, binde(t.miktar));
-      kartlardanDus(kalanlar, t.partiId, binde(t.miktar));
+      // Teslimin kalitesi tektir: şartlı parça geri kalan yerlere sığmıyorsa teslim bütünüyle şartlıdır.
+      const miktar = binde(t.miktar), sonucu = sartliKalan > 0n && (sartliKalan >= miktar || sartliKalan > topla(kalanlar, (k) => k.kalan) - miktar) ? 'sartli' : hedef;
+      await sorgular.teslimKalitesiYaz(db, t.id, sonucu);
+      await isleyici.cevir({ konumId: t.konumId, partiId: t.partiId, hedef: sonucu }, miktar);
+      if (sonucu !== hedef) sartliKalan -= enAzi(sartliKalan, miktar);
+      kartlardanDus(kalanlar, t.partiId, miktar);
       cevrilen.add(t.id);
     }
   }
   for (const k of kalanlar.filter((x) => x.kalan > 0n)) {
     const { satirlar, netler, tasimalar } = await isleyici.oku();
     for (const a of kararPayi(kartOnce(satirlar, k.kart), netler, tasimalar, uretimEmriId, k.kalan)) {
-      await isleyici.cevir(a, a.alinan);
+      const sartlisi = enAzi(a.alinan, sartliKalan);
+      if (sartlisi > 0n) await isleyici.cevir({ ...a, hedef: 'sartli' }, sartlisi);
+      if (a.alinan > sartlisi) await isleyici.cevir(sartlisi === 0n ? a : { ...a, bekleyen: a.bekleyen > sartlisi ? a.bekleyen - sartlisi : 0n }, a.alinan - sartlisi);
+      sartliKalan -= sartlisi;
       k.kalan -= a.alinan;
     }
   }
@@ -126,7 +135,7 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
   const kartlarinFarki = topla(kalanlar, (k) => k.kalan) - parca.miktar;
   if (kartlarinFarki > 0n) kartlardanDus(kalanlar, null, kartlarinFarki);
   else if (kalanlar[0] !== undefined) kalanlar[0].kalan -= kartlarinFarki;
-  const cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler, kalanlar, g.uretimEmriId);
+  const cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler, kalanlar, g.uretimEmriId, g.karar === 'onay' ? await bekleyenSartli(db, parca, g.uretimEmriId) : 0n);
   const kalan = topla(kalanlar, (k) => k.kalan);
   const yoldaKalan = kararsizYolda(cevrilmeyen, g.uretimEmriId, kalan);
   // Miktar stok biriminde (kilo, boy) olabilir; kişiye parça sayısı söylenir.
@@ -173,7 +182,8 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     });
     // Önceki adımın onayı, fason dönüşünün ve sonraki adımda giren malzemenin şartını kaldırmaz.
     const cevir: KararIsleyici['cevir'] = async (yer, miktar) => {
-      if (sonuc !== 'serbest' || h.kendi || yer.bekleyen === undefined) return i.cevir(yer, miktar);
+      if (yer.hedef === 'sartli') sartliKalan.set(h, (sartliKalan.get(h) ?? 0n) - enAzi(sartliKalan.get(h) ?? 0n, miktar));
+      if (sonuc !== 'serbest' || yer.hedef === 'sartli' || h.kendi || yer.bekleyen === undefined) return i.cevir(yer, miktar);
       const donen = yer.partiId === null ? 0n
         : await sartliSayilan(db, { malzemeId: h.malzemeId, konumId: yer.konumId, emirler: [uretimEmriId] }, { partiId: yer.partiId, statuId: h.statuId }, enAzi(miktar, yer.bekleyen));
       const kalan = sartliKalan.get(h) ?? 0n, malzemesi = enAzi(miktar, kalan), sartli = donen > malzemesi ? donen : malzemesi;
@@ -221,12 +231,12 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     const kalanlar: KartKalani[] = [];
     for (const k of d.kararlar) kalanlar.push({ kart: await kartiOku(db, k.kart), kalan: miktari(k.adet) });
     if (!ret && d.serbeste > 0) kalanlar.push({ kart: undefined, kalan: miktari(d.serbeste) });
-    const istenen = topla(kalanlar, (k) => k.kalan), cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler.get(h)!, kalanlar, uretimEmriId);
+    const istenen = topla(kalanlar, (k) => k.kalan), cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler.get(h)!, kalanlar, uretimEmriId, ret ? 0n : await bekleyenSartli(db, h, uretimEmriId));
     const kalan = topla(kalanlar, (k) => k.kalan), yoldaKalan = kararsizYolda(cevrilmeyen, uretimEmriId, kalan);
     if (urun && !ret) serbestUrun += istenen - kalan - isleyici.uygunsuzluktan();
     if (ret && !h.kendi) ilerideRed += adedi(istenen - kalan);
     for (const [adet, sonuc, aciklama] of [[ret ? d.serbeste : 0, 'serbest', BEKLEMEYEN_PARCA], [d.kuskulu, 'red', KUSKULU_PARCA]] as const) {
-      if (adet > 0) await kararaBagla(db, await isleyiciAc(h, sonuc, aciklama), sonuc, cevrilmeyen, [{ kart: undefined, kalan: miktari(adet) }], uretimEmriId);
+      if (adet > 0) await kararaBagla(db, await isleyiciAc(h, sonuc, aciklama), sonuc, cevrilmeyen, [{ kart: undefined, kalan: miktari(adet) }], uretimEmriId, sonuc === 'serbest' ? await bekleyenSartli(db, h, uretimEmriId) : 0n);
     }
     if (d.serbestten > 0) await serbestteniCevir(db, h, 'red', { kisiId, uretimEmriId, miktar: h.miktari(BigInt(Math.round(d.serbestten * 1000))), aciklama: `${g.neden} · emir ${emir.emirNo}${h.kendi || opNo === undefined ? '' : ` · OP ${String(opNo)}`}` });
     const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = isleyici.uygunsuzlukVar ? adedi(kalan - yoldaKalan) : 0;

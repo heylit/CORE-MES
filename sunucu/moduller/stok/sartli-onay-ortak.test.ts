@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { emirBaslat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
+import { DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
+import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
+import { MALZEMESIZ, MALZEMESIZ_ONCULLU } from './sartli-urun-ortak.test.ts';
+
+// 5538: ilk parça onayı yalnız kendi operasyonunundur; önceki operasyonda verilen şartlı kabulü kaldırmaz. Adımlar: +n ilk parça isteyen sayım, n istemeyen,
+// -n Düzelt, b-n bekleyenden Düzelt, O onay, R ret, > sonraki operasyona geç (öncekinin kararı verilmeden), O< bir önceki, O<< iki önceki operasyonun onayı.
+// Ölçü her adımda: şartlı ile bekleyen ve reddedilen, şartlı kabul edilenden az değildir; şartlı ondan çok değildir. Veriler uydurmadır.
+const DIZILER: [string, number, string[]][] = [
+  ['onay', 2, ['+1', 'O', '8']], ['ret', 2, ['+1', 'R', '8']], ['onaydan sonra azaltma', 2, ['+1', 'O', '-1', '9']], ['onaydan önce azaltma', 2, ['+1', 'b-1', '+1', 'O', '8']],
+  ['ilk sayım 3 adet', 2, ['+3', 'O', '6']], ['ilk sayım 3 adet, biri azalır', 2, ['+3', 'b-1', 'O', '7']], ['ilk sayım 3 adet, onaydan sonra hepsi azalır', 2, ['+3', 'O', '-3', '9']],
+  ['hepsi şartlı', 9, ['+1', 'O', '8']], ['hepsi şartlı, hepsi ilk sayımda', 9, ['+9', 'O']], ['bekleyenin üstüne sayım', 2, ['+1', '8', 'O']],
+];
+const ILERLEYENLER: [string, number, string[]][] = [
+  ['parça ilerledikten sonra onay', 2, ['+1', '8', '>', '9', 'O<']], ['parça ürün olduktan sonra onay', 2, ['+3', '6', '>', '9', '>', '9', 'O<<']],
+  ['parça ilerledikten sonra ret', 2, ['+1', '8', '>', '9', 'R<']], ['iki operasyonda ilk parça', 2, ['+1', 'O', '8', '>', '+1', 'O', '8']],
+];
+export function sartliOnayDenemeleri(sema: string, lotlu: boolean): void {
+  const t = gecKararOrtami(sema, lotlu);
+  const izlenen = (r: Rota): boolean => r === DUZ || r === ONCULLU;
+  const adimi = async (x: Is, op: number): Promise<number> => (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.id, op]))!.id;
+  const oku = async (x: Is): Promise<Record<string, number>> => {
+    const l = await t.durum(x) as { kart: string; kalite: string; m: number }[], sonuc: Record<string, number> = { serbest: 0, sartli: 0, karar_bekliyor: 0, red: 0 };
+    assert.deepEqual(l.filter((s) => s.m < 0), []);
+    for (const s of l) sonuc[s.kalite]! += s.kart === 'ürün' ? s.m : s.m / 5;
+    return sonuc;
+  };
+  // S parça, operasyondan bir önce şartlı kabul edilir; 9 parça operasyona gelir.
+  const gelsin = async (r: Rota, S: number, yer: number): Promise<Is> => {
+    const x = await (izlenen(r) ? t.isAc(r, lotlu ? 'terminal' : 'ret') : t.malzemesizAc(r));
+    for (const op of [10, 20, 30].filter((o) => o < yer - 10)) await t.say(x.id, op, 9);
+    const [h] = S === 9 ? [await t.hataliylaKolsuz(x.id, 8)] : await t.hataliylaBitir(x.id, 9 - S, S);
+    if (S === 9) await t.karar(await t.hatali(x.id, 1), 'sartli_kabul');
+    await t.karar(h!, 'sartli_kabul');
+    return x;
+  };
+  const yurut = async (x: Is, S: number, yer: number, dizi: readonly string[]): Promise<void> => {
+    let op = yer, onceki = S;
+    const ac = async (): Promise<void> => { await t.makineVer(x.id); const ie = await adimi(x, op); await t.tx((db) => emirBaslat(db, t.kim('operator'), x.id, undefined, undefined, ie)); };
+    await ac();
+    for (const [i, a] of dizi.entries()) {
+      const ie = await adimi(x, op);
+      if (/^[OR]/.test(a)) {
+        const oncesi = a.startsWith('R') && izlenen(x.rota) ? await oku(x) : null, isEmriId = await adimi(x, op - 10 * (a.length - 1));
+        await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), x.id, a.startsWith('O') ? 'onay' : 'ret', isEmriId));
+        // Reddedilenin kaçının şartlı olduğunu, bekleyenden önce görünen şartlı söyler. Parçası stokta görünmeyen işte sağlam önce sayılır, reddedilen odur.
+        if (oncesi !== null) onceki = oncesi['sartli']!;
+      } else if (a === '>') { op += 10; await ac(); }
+      else {
+        await t.tx((db) => emirSayim(db, t.kim('operator'), x.id, { tur: 'saglam', adet: Number(a.replace('b', '')) } as never,
+          { isEmriId: ie, ...(a.startsWith('b') ? { kararBekliyor: true } : {}), ilkParca: a.startsWith('+') ? 'gerekli' : 'gerekmez' }));
+      }
+      const s = await oku(x), ne = `${String(i + 1)}. adım (${a}) ${JSON.stringify(s)}`;
+      if (izlenen(x.rota)) assert.ok(s['sartli']! <= onceki && s['sartli']! + s['karar_bekliyor']! >= onceki, ne);
+      else assert.ok(s['sartli']! <= onceki, ne);
+    }
+    const son = await oku(x);
+    assert.equal(son['karar_bekliyor'], 0);
+    assert.equal(son['sartli'], onceki, JSON.stringify(son));
+    assert.equal(son['serbest']! + son['sartli']! + son['red']!, 9);
+  };
+  for (const r of [DUZ, ONCULLU, MALZEMESIZ, MALZEMESIZ_ONCULLU]) {
+    for (const yer of izlenen(r) ? [20, 40] : [40]) for (const [ad, S, dizi] of DIZILER) test(`${r.ad} rota, OP ${String(yer)}: ${ad}`, async () => { await yurut(await gelsin(r, S, yer), S, yer, dizi); });
+    if (izlenen(r)) for (const [ad, S, dizi] of ILERLEYENLER) test(`${r.ad} rota: ${ad}`, async () => { await yurut(await gelsin(r, S, 20), S, 20, dizi); });
+  }
+  test('rastgele: onay, ret ve azaltma karışık; şart yitmez, çoğalmaz', async () => {
+    let z = lotlu ? 5538 : 8355;
+    const zar = (n: number): number => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return Math.floor((z / 2 ** 32) * n); };
+    for (let k = 0; k < 8; k += 1) {
+      const r = [DUZ, ONCULLU][k % 2]!, S = 1 + zar(4), yer = [20, 40][zar(2)]!, dizi: string[] = [];
+      let sayilan = 0, bekleyen = 0;
+      for (let i = 0; i < 6; i += 1) {
+        const kalan = 9 - sayilan - bekleyen, sec = zar(4);
+        if (bekleyen > 0 && sec === 0) { const n = 1 + zar(bekleyen); dizi.push(`b-${String(n)}`); bekleyen -= n; }
+        else if (bekleyen > 0 && sec === 1) { dizi.push('O'); sayilan += bekleyen; bekleyen = 0; }
+        else if (sayilan > 0 && bekleyen === 0 && sec === 2) { const n = 1 + zar(sayilan); dizi.push(`-${String(n)}`); sayilan -= n; }
+        else if (kalan > 0) { const n = 1 + zar(kalan), ilk = sayilan + bekleyen === 0; dizi.push(`${ilk ? '+' : ''}${String(n)}`); if (ilk) bekleyen = n; else sayilan += n; }
+      }
+      if (bekleyen > 0) dizi.push('O');
+      if (9 - sayilan - bekleyen > 0) dizi.push(String(9 - sayilan - bekleyen));
+      try { await yurut(await gelsin(r, S, yer), S, yer, dizi); } catch (h) { throw new Error(`${r.ad}, OP ${String(yer)}, ${String(S)} şartlı, ${dizi.join(' ')}: ${(h as Error).message}`); }
+    }
+  });
+}
