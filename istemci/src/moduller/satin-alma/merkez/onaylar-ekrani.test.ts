@@ -30,7 +30,7 @@ function kur(talepler: PurchaseRequest[]): void {
   bump();
 }
 /** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
+const onayHTML = (r: PurchaseRequest): string => { const { ust, bilgi, olcut } = viewApproval(r); return ust + bilgi + olcut; };
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 const bekleyenler = (k: HTMLElement) => [...k.querySelectorAll('.sa-oy-liste .no')].map((e) => e.textContent);
 

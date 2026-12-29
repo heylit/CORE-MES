@@ -27,6 +27,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/bildirimler/ortada': { satirlar: [] },
   '/stok/sepet': { satirlar: [] },
   '/stok/teslim-kutusu/sayac': { gelen: 0 },
+  '/stok/bakilacak-isler': { zaman: null, guncel: true, satirSayisi: 0, satirlar: [] },
 };
 
 const kaliteKarari: OrnekKur = (bolum) => {

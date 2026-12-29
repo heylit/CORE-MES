@@ -417,6 +417,7 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
             {oz.bozuk.map((b, i) => (
               <p key={`${String(i)}-${b.ne}`} className="ypn-hata" role="alert"><Simge ad="alert" boyut="k" /><span>{`Artık geçerli değil: ${b.ne} (${b.hata}). Geri al ile geri alın ya da değişiklikleri silin.`}</span></p>
             ))}
+            {oz.uyarilar.map((u) => <p key={u} className="ypn-uyari" role="status" data-taslak-uyarisi=""><Simge ad="alert" boyut="k" /><span>{u}</span></p>)}
             {(oz.bayat || (taslakVar && !guncel)) && oz.bozuk.length === 0 && !mesgul && taslak !== null && (
               <p className="ypn-hata" role="alert"><Simge ad="alert" boyut="k" /><span>
                 {ustteGuncelle ? 'Plan bu arada değişti. Önce üstteki Planı güncelle; sonra değişiklikleriniz yeni plana göre dizilir. ' : 'Plan bu arada değişti; değişiklikleriniz yeni plana göre yeniden dizilir. '}

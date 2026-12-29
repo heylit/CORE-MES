@@ -51,11 +51,15 @@ const eskiTeklifli = (t: Record<string, unknown>) => ({ ...t, teklifler: (t.tekl
 const hepsi = (l: Kalem[]) => l.map((k, i): [number, Kalem] => [i + 1, k]);
 
 /** Bir kalemi önceden onaya gitmiş (ekli numaralı) talep; `onayda` verilirse bu talebin kararı da onaydadır. */
-export function talepler(durum: { onayda?: boolean } = {}): Record<string, unknown>[] {
+export function talepler(durum: { onayda?: boolean; /** Onaylayan 1. ve 5. kalemde ORN Takım Sanayi'yi önererek döndürdü. */ donen?: boolean } = {}): Record<string, unknown>[] {
   const karar = (atama: [number, number][]) => ({ mod: 'bolunmus', teklifId: null, bolunme: atama.map(([k, f]) => ({ kalemId: kalemId(k), teklifId: teklifId(f) })), gerekce: '', kararVerenKisiId: 90, kararVerenAdi: 'ORN Alıcı', kararTarihi: '2026-12-15', ogrenilenler: '', sabitKurlar: [], siparisler: [], oneriler: atama.map(([k, f]) => ({ kalemId: kalemId(k), teklifId: teklifId(f) })) });
   return [
     talep(TALEP_ID, 'ST-ORN-0302', durum.onayda ? 'onayda' : 'degerlendirme', hepsi(KALEMLER).slice(0, 5), FIRMALAR, {
-      ayrilma: { ayrildigi: null, ayrilanlar: [{ id: PARCA_ID, no: 'ST-ORN-0302-2', kalemSayisi: 1 }] }, ...(durum.onayda ? { karar: karar([[1, 1], [2, 2], [3, 1], [4, 1], [5, 1]]) } : {}),
+      ayrilma: { ayrildigi: null, ayrilanlar: [{ id: PARCA_ID, no: 'ST-ORN-0302-2', kalemSayisi: 1 }] }, ...(durum.onayda || durum.donen ? { karar: { ...karar([[1, 1], [2, 2], [3, 1], [4, 1], [5, 1]]), ...(durum.donen ? { gerekce: 'ORN tek seferde geliyor' } : {}) } } : {}),
+      ...(durum.donen ? { onaylar: [{ id: kimlik(5, 1), zaman: '2026-12-15T09:00:00.000Z', kisiId: 3, kisiAdi: 'ORN Onaylayan', sonuc: 'ret', dortGozsuz: false, notlar: 'ORN beş günde geliyor', oneri: {
+        atama: [1, 5].map((i) => ({ kalemId: kalemId(i), teklifId: teklifId(2) })), gerekce: 'ORN beş günde geliyor',
+        kosullar: [[1, '98.5'], [5, '61']].map(([i, birimFiyat]) => ({ kalemId: kalemId(i as number), birimFiyat, paraBirimi: 'TRY', masraf: '0', vadeGun: 0, avansYuzdesi: '0' })),
+      } }] } : {}),
     }),
     talep(PARCA_ID, 'ST-ORN-0302-2', 'onayda', hepsi(KALEMLER).slice(5), FIRMALAR, { ayrilma: { ayrildigi: { id: TALEP_ID, no: 'ST-ORN-0302' }, ayrilanlar: [] }, karar: karar([[6, 2]]) }),
     eskiTeklifli(eski(KALEMLER, FIRMALAR[0]!)),
@@ -90,7 +94,9 @@ export async function sunucuKur(page: Page, liste: Talep[] = talepler(), ayar: R
     if (s.ret === 'kopma') { await r.abort(); return; }
     if (s.ret === 'surum' || govde.surum !== surum) { await r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Kayıt değişmiş', ayrinti: { neden: 'eski-surum' } } }); return; }
     if (yol === 'kaydet') {
-      const yeni = { ...eski, ...govde, surum: surum + 1 };
+      // Onay ve hareketin zamanı sunucunundur; istemci boş gönderir.
+      const zamanli = (l: unknown) => (l as { zaman: string; kisiAdi: string | null }[]).map((x) => (x.zaman === '' ? { ...x, zaman: new Date().toISOString(), kisiAdi: x.kisiAdi ?? 'ORN Onaylayan' } : x));
+      const yeni = { ...eski, ...govde, onaylar: zamanli(govde.onaylar), hareketler: zamanli(govde.hareketler), surum: surum + 1 };
       s.talepler = s.talepler.map((t) => (t.id === TALEP_ID ? yeni : t));
       await r.fulfill({ json: yeni });
       return;
@@ -99,8 +105,10 @@ export async function sunucuKur(page: Page, liste: Talep[] = talepler(), ayar: R
       ...eski, ...ek, id, kalemler: kalemler.filter((k) => alinan(k.id)),
       teklifler: (eski.teklifler as { fiyatlar: { kalemId: string }[] }[]).map((q) => ({ ...q, ...(id === TALEP_ID ? {} : { id: crypto.randomUUID() }), fiyatlar: q.fiyatlar.filter((f) => alinan(f.kalemId)) })),
     });
-    const kaynak = parca(TALEP_ID, { durum: 'onayda', karar: { ...(govde.karar as object), siparisler: [], sabitKurlar: [], kararVerenAdi: 'ORN Alıcı' }, surum: surum + 1 }, (x) => !kalan.has(x));
-    const ayrilan = parca(govde.ayrilanTalepId as string, { no: 'ST-ORN-0302-3', surum: 1, ayrilma: { ayrildigi: { id: TALEP_ID, no: 'ST-ORN-0302' }, ayrilanlar: [] } }, (x) => kalan.has(x));
+    // Tek işlem: ayıran gönderimin hareketi ile parçanın açılışı aynı andadır; onay kaydı ana talepte kalır.
+    const an = new Date().toISOString(), hareket = { id: crypto.randomUUID(), zaman: an, kisiId: 2, kisiAdi: 'ORN Alıcı', metin: `Kalan ${String(kalan.size)} kalem ayrıldı; ${String(kalemler.length - kalan.size)} kalem onaya gönderildi.` };
+    const kaynak = parca(TALEP_ID, { durum: 'onayda', hareketler: [...(eski.hareketler as unknown[]), hareket], karar: { ...(govde.karar as object), siparisler: [], sabitKurlar: [], kararVerenAdi: 'ORN Alıcı' }, surum: surum + 1 }, (x) => !kalan.has(x));
+    const ayrilan = parca(govde.ayrilanTalepId as string, { no: 'ST-ORN-0302-3', surum: 1, karar: null, onaylar: [], hareketler: [], olusturma: an, ayrilma: { ayrildigi: { id: TALEP_ID, no: 'ST-ORN-0302' }, ayrilanlar: [] } }, (x) => kalan.has(x));
     s.talepler = [...s.talepler.map((t) => (t.id === TALEP_ID ? kaynak : t)), ayrilan];
     await r.fulfill({ json: { kaynak, ayrilan } });
   });

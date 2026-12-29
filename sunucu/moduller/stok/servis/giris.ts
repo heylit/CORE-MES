@@ -44,6 +44,7 @@ import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } fr
 import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
+import { malzemesizIsleriKilitle } from './malzemesiz-fason.ts';
 import { donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
@@ -58,7 +59,9 @@ async function malKabulSatirlariniYaz(
   const kisiId = k.id;
   if (tur === 'iade') await iadeSevkleriniKilitle(db, satirlar);
   // Fason dönüşü emri kilitler: birden çok işin dönüşü tek belgedeyse emirler satır sırasıyla değil, baştan kimlik sırasıyla kilitlenir.
-  await fasonEmirleriniKilitle(db, satirlar.flatMap((s) => (s.fasonIsi === undefined ? [] : [Number(s.fasonIsi.isEmriId)])));
+  const fasonIsleri = satirlar.flatMap((s) => (s.fasonIsi === undefined ? [] : [Number(s.fasonIsi.isEmriId)]));
+  await malzemesizIsleriKilitle(db, fasonIsleri);
+  await fasonEmirleriniKilitle(db, fasonIsleri);
   // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
   // konum seçilmiş olsa da. Satırsız düzeltme (belgeyi iptal) istemez.
   const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;

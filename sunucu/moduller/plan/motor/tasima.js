@@ -36,3 +36,11 @@ function sunucuTasimaTakvimi(S, now) {
   const ad = Object.fromEntries((cx.D.tezgahlar || []).map(x => [String(x.id), String(x.ad || x.id)]));
   return { donuk: now + (+st.w.dondurma || 0), ufuk: HDAYS * 24, tasimaSaat: +cx.A.tasimaSaat || 0, onculler, opNo, emirler, yer, saatMetni: t => fmtDT(cx.D, t), tezgahAdi: m => ad[m] || m };
 }
+
+/* 5527: dizilen plana sahadaki işlerin bugünkü hâli. S: plan ve gercek alanları dizmenin gördüğü, gerisi bugünkü çalışma; y: sahada çalışan
+   adımlar. Kayıtlı plan okunurken koşan işlevin (girdi.js calisanBirlestir) aynısıdır: taslağı önce uygulayıp sonra işi başlatmakla önce
+   başlatıp sonra uygulamak aynı planı verir. */
+function sunucuSahaBindir(S, y) {
+  calisanBirlestir(S, y, compile(stTamKur(S)));
+  return { plan: S.plan, gercek: S.gercek };
+}

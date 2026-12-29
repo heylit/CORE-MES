@@ -1,4 +1,4 @@
-import { adimPaylari, bugunBasi, fasonMu, type Cikarilma, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { adimPaylari, bugunBasi, fasonAdimiMi, fasonMu, type Cikarilma, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import { suAn, type SuAn } from './tablo.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
@@ -52,8 +52,7 @@ export function isSatirlari(m: Model, kartlar: readonly SiraKarti[]): IsSatiri[]
           adimNo: i + 1, adimAd: a.ad, termin: e.termin, emirDurumu: e.durum, ...(e.cikarildi === undefined ? {} : { cikarildi: e.cikarildi }),
         };
         if (paylar.length === 0) {
-          const fason = a.adaylar.length > 0 && a.adaylar.every(fasonMu);
-          l.push({ ...ortak, anahtar: a.id, isId: a.id, sayilan: null, tezgah: null, tezgahAdi: null, S: null, C: null, asama: 'plansiz', kilitli: false, fason, pay: null });
+          l.push({ ...ortak, anahtar: a.id, isId: a.id, sayilan: null, tezgah: null, tezgahAdi: null, S: null, C: null, asama: 'plansiz', kilitli: false, fason: fasonAdimiMi(a), pay: null });
           return;
         }
         for (const x of paylar) {

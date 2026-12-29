@@ -13,10 +13,11 @@ export function kopyala<T>(o: T): T {
 }
 
 // Aile değişince taslak yeniden kurulur; aileden bağımsız ticari alanlar korunur. ERP kodu kartı Logo'daki kayda bağlar;
-// düşerse kayıtla birlikte silinir.
-export function aileDegisinceTicari(eski: Taslak['com'], bos: Taslak['com']): Taslak['com'] {
+// düşerse kayıtla birlikte silinir. Kayıtlı kartın stok birimi de kalır (5430): aile ya da form varsayılanı kg'lı kartı adede çeviremez.
+export function aileDegisinceTicari(eski: Taslak['com'], bos: Taslak['com'], kayitli: boolean): Taslak['com'] {
   const com: Taslak['com'] = { ...bos, ted: eski.ted, tedId: eski.tedId, not: eski.not };
   if (eski.eskiKod !== undefined) com.eskiKod = eski.eskiKod;
+  if (kayitli) com.birim = eski.birim;
   return com;
 }
 

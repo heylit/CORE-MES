@@ -22,12 +22,13 @@ describe('ayrı ilerleyen kolun sonraki adımlarının malzemesi: fason, yarış
       const kolda = { ...x, isEmriId: await f.adimi(kol, 30) };
       await kalanlariSay(kol, 5, 2);
       assert.equal(await f.gidis(kolda, 5), 0);
-      // Fason adımının girdisi dönüşte mal kabul yerinden düşer.
+      // Fason adımının girdisi dönüşte sorulan yerden düşer; elle verilen sorulmaz.
       if (nasil === 'ayrili') await o().sahip.sorgu("UPDATE stok_bakiye SET konum_id = (SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1) WHERE malzeme_id = $1", [x.k.ikinci]);
-      await f.donusYazildi(kolda, 5);
+      const don = nasil === 'ayrili' ? f.donusCevaplandi : f.donusYazildi;
+      await don(kolda, 5);
       await kalanlariSay(x.k.id, 4, 2);
       assert.equal(await f.gidis(x, 4), 0);
-      await f.donusYazildi(x, 4);
+      await don(x, 4);
       assert.equal(await toplam(x.k.ikinci), 0, JSON.stringify(await stok(x.k.ikinci)));
     }
   });

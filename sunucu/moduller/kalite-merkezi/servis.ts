@@ -373,6 +373,11 @@ const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haric
 // "Yeniden işle" ile kapanan da bırakabilir: Hurda gibi sayılırsa aynı lotun açık kaydının parçasını üstüne alır.
 export const karantinaSahipleri = async (db: Db, stokHareketIdleri: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean }>> =>
   new Map((await sorgular.karantinaSahipleri(db, stokHareketIdleri)).map((x) => [x.hareketId, { kimlik: x.ncrKimlik, birakmaz: !serbestBirakanNcrMi(x.ncrKimlik, x.govde, '') && (x.govde === null || !yenidenIsleMi(x.govde)) }]));
+export async function lotUygunsuzluklari(db: Db): Promise<{ no: string; lot: string; birakti: boolean; hareketler: number[] }[]> {
+  const kayitlar = (await sorgular.lotluUygunsuzluklar(db)).map(({ durum, mrb, ...k }) => ({ ...k, birakti: durum === UYGUNSUZLUK_KAPALI && serbestBirakanMrb({ mrb }) !== null }));
+  const defter = await sorgular.karantinaDefterleri(db, kayitlar.filter((k) => k.birakti).map((k) => k.kimlik));
+  return kayitlar.map(({ kimlik, ...k }) => ({ ...k, hareketler: defter.filter((d) => d.ncrKimlik === kimlik).map((d) => d.hareketId) }));
+}
 export const karantinaDefterineYaz = (db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> =>
   sorgular.karantinaYaz(db, ncrKimlik, stokHareketiId, kisiId);
 

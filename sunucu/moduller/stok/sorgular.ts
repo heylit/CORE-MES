@@ -3,6 +3,7 @@
 // Ad listesi tutulmaz: her alan bütünüyle açılır, yeni sorgu bu dosyaya dokunmaz (5155).
 export * from './sorgular/acilis/sorgular.ts';
 export * from './sorgular/artan/sorgular.ts';
+export * from './sorgular/bakilacak-isler/sorgular.ts';
 export * from './sorgular/bakiye/sorgular.ts';
 export * from './sorgular/baslangic/sorgular.ts';
 export * from './sorgular/depo/sorgular.ts';

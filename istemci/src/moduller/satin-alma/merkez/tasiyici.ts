@@ -94,7 +94,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     decidedAt: k.kararTarihi,
     approvals: t.onaylar.map((o): Approval => ({
       id: o.id, at: ms(o.zaman), by: kullaniciEkle(o.kisiId, o.kisiAdi), name: o.kisiAdi ?? '', decision: o.sonuc === 'onay' ? 'approved' : 'rejected', note: o.notlar, vekaleten: o.vekaletenAdi ?? null,
-      ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce } } : {}),
+      ...(o.oneri ? { oneri: { atama: Object.fromEntries(o.oneri.atama.map((x) => [x.kalemId, x.teklifId])), gerekce: o.oneri.gerekce,
+        ...(o.oneri.kosullar ? { kosullar: Object.fromEntries(o.oneri.kosullar.map((x) => [x.kalemId, { birim: Number(x.birimFiyat), para: x.paraBirimi, masraf: Number(x.masraf), vade: x.vadeGun, avans: Number(x.avansYuzdesi) }])) } : {}) } } : {}),
     })),
     lessons: k.ogrenilenler,
     ...(k.oneriler?.length ? { suggested: Object.fromEntries(k.oneriler.map((o) => [o.kalemId, o.teklifId])) } : {}),
@@ -298,7 +299,8 @@ export function talepSunucuya(r: PurchaseRequest): TalepGovdesi {
     // Onay ve geçmiş yalnız eklenir: kişi ve zaman sunucunun.
     onaylar: (a?.approvals ?? []).map((o) => ({
       id: o.id, zaman: '', kisiId: null, kisiAdi: null, sonuc: o.decision === 'approved' ? 'onay' : 'ret', dortGozsuz: false, notlar: o.note ?? '',
-      ...(o.oneri ? { oneri: { atama: Object.entries(o.oneri.atama).map(([kalemId, teklifId]) => ({ kalemId, teklifId })), gerekce: o.oneri.gerekce } } : {}),
+      ...(o.oneri ? { oneri: { atama: Object.entries(o.oneri.atama).map(([kalemId, teklifId]) => ({ kalemId, teklifId })), gerekce: o.oneri.gerekce,
+        ...(o.oneri.kosullar ? { kosullar: Object.entries(o.oneri.kosullar).map(([kalemId, k]) => ({ kalemId, birimFiyat: ond(k.birim), paraBirimi: k.para, masraf: ond(k.masraf), vadeGun: k.vade, avansYuzdesi: ond(k.avans) })) } : {}) } } : {}),
     })),
     hareketler: (r.log ?? []).map((h) => ({ id: h.id, zaman: '', kisiId: null, kisiAdi: null, metin: h.t })),
     senaryolar: (r.scenarios ?? []).map((s) => ({
@@ -425,6 +427,8 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       : await uc.post('/satin-alma-talepleri/:id/kaydet', { parametre: { id }, govde: { ...g, surum: sun.surum }, ...sure });
     applyLocal('requests', id, talepEkrana(t));
     onayButcesiYenile();
+    // Sunucu ilk kez kullanılan para birimini listeye bu kayıtta ekler; Finans'taki kuru ve faizi yeniden okununca gelir.
+    if (t.teklifler.some((q) => S.settings && !(q.paraBirimi in S.settings.currencies))) void ayarlariYenile();
     return;
   }
   if (coll === 'materials') {
@@ -484,6 +488,15 @@ async function onayButcesiOku(): Promise<void> {
 // Bir alımın kararı ya da siparişi öteki bekleyenlerin kalanını değiştirir.
 const onayButcesiYenile = (): void => { if (ONAY_BUTCESI.veri !== null) void onayButcesiOku().then(() => { S.ver++; scheduleRender(); }); };
 
+// Yalnız ayarlar tazelenir: süren kayıtların talepleri ellenmez. Okunamazsa sonraki yenileme getirir.
+async function ayarlariYenile(): Promise<void> {
+  try {
+    const { ayarlar } = await uc.get('/satin-alma-acilis', sure);
+    if ([...Q.keys()].some((k) => k.startsWith('settings:'))) return;
+    S.settings = ayarEkrana(ayarlar); S.ver++;
+    scheduleRender();
+  } catch { /* eldeki ayar kalır: bilinmeyen faiz boş sayılır */ }
+}
 async function yukle(): Promise<void> {
   const a: AcilisCevabi = await uc.get('/satin-alma-acilis', sure);
   talepSunucu.clear(); sunucudaki.suppliers.clear(); sunucudaki.materials.clear();

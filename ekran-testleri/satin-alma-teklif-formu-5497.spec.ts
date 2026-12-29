@@ -3,7 +3,7 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 import { tedarikciIslemi } from './teklif-ekrani.ts';
 import { sunucuKur, TALEP_ID, talepler, teklifId, zorTalepler } from './satin-alma-karsilastirma-5448.veri.ts';
 
-// 5497: fiyat girilen iki form kaydırmadan görünür, kutular içeriği kadar geniştir; onay sayfasında geri düğmesi kesilmez. Cevaplar sentetiktir (ORN-).
+// 5497: kalem formu kaydırmadan görünür, iki formda kutular içeriği kadar geniştir (Teklif gir'in düzeni 5502'dedir); onay sayfasında geri düğmesi kesilmez. Cevaplar sentetiktir (ORN-).
 const YOL = `/satin-alma/teklifler?talep=${TALEP_ID}`;
 const pencere = (page: Page) => page.getByRole('dialog');
 const govdeTasmasi = (page: Page) => pencere(page).locator('.tc-pencere-govde').evaluate((g) => g.scrollHeight - g.clientHeight);
@@ -13,19 +13,15 @@ const fiyatlar = (page: Page) => pencere(page).getByRole('textbox', { name: /: b
 test.describe('5497 fiyat formları', () => {
   test.use({ hesap: 'ornek.satinalma' });
 
-  for (const [w, h] of [[1664, 928], [1280, 800]] as const) test(`${String(w)}x${String(h)}: kalem formu ve teklif penceresi kaymaz, sayı kutuları dardır`, async ({ page, ac }) => {
+  for (const [w, h] of [[1664, 928], [1280, 800]] as const) test(`${String(w)}x${String(h)}: kalem formu kaymaz, iki formda sayı kutuları dardır`, async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width !== 1280, 'Ölçüyü deneme kendi koyar');
     await page.setViewportSize({ width: w, height: h });
     await sunucuKur(page);
     await ac(YOL);
     await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
     await expect(fiyatlar(page)).toHaveCount(5);
-    expect(await govdeTasmasi(page)).toBeLessThanOrEqual(0);
-    for (const ad of ['Vade (gün)', 'Termin (gün)']) expect(await en(pencere(page).getByRole('textbox', { name: ad, exact: true }))).toBeLessThan(130);
+    for (const ad of ['Vade (gün)', 'Termin (gün)']) expect(await en(pencere(page).getByRole('textbox', { name: ad, exact: true }))).toBeLessThan(170);
     expect(await en(fiyatlar(page).first())).toBeLessThan(170);
-    // Genel koşullar tek satırdadır.
-    const [ilk, son] = [pencere(page).getByRole('combobox', { name: 'Para birimi' }), pencere(page).getByLabel('Geçerlilik')];
-    expect(Math.abs((await ilk.boundingBox())!.y - (await son.boundingBox())!.y)).toBeLessThan(2);
     await pencere(page).getByRole('button', { name: 'Vazgeç' }).click();
 
     // En kalabalık hâl: altı teklif, uzun firma ve malzeme adı.
@@ -47,6 +43,7 @@ test.describe('5497 fiyat formları', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('250');
     await expect(fiyatlar(page).nth(1)).toHaveValue('250');
+    await pencere(page).getByRole('button', { name: 'ORN 1.2379 Ø40 çubuk: genel koşul' }).click();
     await pencere(page).getByRole('textbox', { name: 'ORN 1.2379 Ø40 çubuk: vade (gün)' }).fill('60');
     await pencere(page).getByRole('textbox', { name: 'Vade (gün)', exact: true }).fill('30');
     // 120 × 90 + 85 × 250 = 32.050: ödenecek tutar yazarken görünür.
@@ -70,7 +67,7 @@ test.describe('5497 fiyat formları', () => {
     await ac(YOL);
     await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
     await fiyatlar(page).first().fill('90');
-    await pencere(page).getByRole('combobox', { name: 'Para birimi' }).selectOption('EUR');
+    await pencere(page).getByRole('radio', { name: /EUR/ }).check();
     await pencere(page).getByRole('textbox', { name: /^Teklif günü kuru/ }).fill('40');
     const diger = pencere(page).locator('summary', { hasText: 'Diğer koşullar' }), iskonto = pencere(page).getByRole('textbox', { name: 'Genel iskonto %' });
     await diger.click();
@@ -90,6 +87,7 @@ test.describe('5497 fiyat formları', () => {
     await tedarikciIslemi(page, 'ORN Rulman Ltd.', 'Teklif gir');
     const [a, b] = [(await fiyatlar(page).first().boundingBox())!, (await fiyatlar(page).nth(1).boundingBox())!];
     expect(b.y).toBeGreaterThan(a.y + a.height);
+    await pencere(page).getByRole('button', { name: 'ORN 1.2379 Ø40 çubuk: genel koşul' }).click();
     const vade = (await pencere(page).getByRole('textbox', { name: 'ORN 1.2379 Ø40 çubuk: vade (gün)' }).boundingBox())!;
     expect(vade.y).toBeGreaterThan(a.y + a.height);
     expect(vade.x + vade.width).toBeLessThanOrEqual(page.viewportSize()!.width);

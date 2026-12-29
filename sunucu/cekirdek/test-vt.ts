@@ -96,9 +96,16 @@ function sahipHavuzuAc(ayar: GocAyari, secenek: VeritabaniSecenegi): Veritabani 
   return veritabaniAc({ pg: { ...ayar.pg, ...ayar.goc } }, secenek);
 }
 
+// PostgreSQL daha uzun adı hata vermeden keser: sondaki zaman ve rastgele bölüm düşer, iki dosya aynı ada yazar ya da temizlik
+// süren koşunun veritabanını artık sayıp siler (57P01). Uzun ön ek bu yüzden açılışta durur.
+const AD_SINIRI = 63;
+
 // Oluşturulma zamanı ada gömülür: yarıda kesilen koşunun artığını canlı koşudan ayıran tek bilgi budur.
 export function testSemaAdi(onek: string, simdiMs: number = Date.now()): string {
-  return `t_${onek}_${Math.floor(simdiMs / 1000)}_${randomBytes(6).toString('hex')}`;
+  const ad = `t_${onek}_${Math.floor(simdiMs / 1000)}_${randomBytes(6).toString('hex')}`;
+  const fazla = Buffer.byteLength(ad) - AD_SINIRI;
+  if (fazla > 0) throw new Error(`Test veritabanı ön eki ${String(fazla)} harf uzun: "${onek}" (en çok ${String(Buffer.byteLength(onek) - fazla)}).`);
+  return ad;
 }
 
 function artikMi(ad: string, simdiSn: number): boolean {

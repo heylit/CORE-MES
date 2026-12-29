@@ -221,6 +221,8 @@ export interface Quote {
   source?: "siparis";
 }
 
+/** Önerilen teklifin kalemdeki koşulu, teklifin para biriminde: iskonto sonrası birim fiyat, teklifin nakliye ve masrafı, vade günü, avans yüzdesi. */
+export interface OneriKosulu { birim: number; para: Currency; masraf: number; vade: number; avans: number }
 export interface Approval {
   id: string;
   at: number;
@@ -229,7 +231,7 @@ export interface Approval {
   decision: ApprovalDecision;
   note: string;
   /** 3696: onaylayanın karşı önerisi (kalem kimliği -> teklif kimliği); yalnız ret kaydında, kararı değiştirmez. */
-  oneri?: { atama: Record<string, string>; gerekce: string };
+  oneri?: { atama: Record<string, string>; gerekce: string; /** Önerilen teklifin o günkü koşulu; eski kayıtta yoktur. */ kosullar?: Record<string, OneriKosulu> };
   /** 4421: karar vekaletle verildiyse vekaleti verenin adı. */
   vekaleten?: string | null;
 }

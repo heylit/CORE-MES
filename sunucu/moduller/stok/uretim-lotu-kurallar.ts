@@ -49,6 +49,13 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
   if (hurdaLotuMu(lotNo)) return 'hurda';
   return reworkLotuMu(lotNo) ? 'rework' : null;
 }
+// Kartsız girilen hatalı parçanın lot adayları. Kolun kendi lotu varken üst işin aynı istasyonda duran ama bu adımda sayılmamış lotu aday
+// değildir: kolun parçası kendi lotundadır, sorulsa kişi yalnız onu seçebilirdi.
+export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean }
+export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>): Map<number, string> {
+  const kendiVar = [...bulunan.values()].some((l) => l.kendi);
+  return new Map([...bulunan].filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+}
 // 4752: hatalı ya da hurda lotuyla iş başlatılmaz, sayım girilmez; stok taşımaz, girdi sağlam lottan düşerdi. Kabul edilen parçanın
 // etiketi hatalı lotunda kalır, parça geçerlidir.
 export const HATALI_LOTLA_CALISILMAZ = (durum: string): string =>

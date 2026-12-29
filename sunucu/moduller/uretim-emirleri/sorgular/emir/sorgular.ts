@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
-import type { BitenEmirlerSorgusu, EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ACIK_EMIR_DURUMLARI, type BitenEmirlerSorgusu, type EmirDurumu, type EmirKaydi, type KayitOlayi, type SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { ARAMA, AYIRMA_SATIRI, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
@@ -78,6 +78,10 @@ export function emirleriGetir(db: Db, durum: EmirDurumu | null, yalnizIstasyonlu
     [durum, yalnizIstasyonlu, hepsi],
   );
 }
+
+// Açık (planlı ya da başlamış, arşivde olmayan) emirler ve üst işleri. Bütün satır okunmaz: yalnız sayılacaklar içindir.
+export const acikEmirUstleri = (db: Db): Promise<{ id: number; ustEmirId: number | null }[]> => db.sorgu(
+  `SELECT e.id, e.ust_emir_id AS "ustEmirId" FROM uretim_emri e WHERE e.durum = ANY($1::text[]) AND NOT e.arsiv`, [[...ACIK_EMIR_DURUMLARI]]);
 
 // Son `gun` günde kapanan (biten ya da iptal) emirler, en yeni üstte. Sınır sunucu saatine göredir; kapanış anı
 // olmayan kapalı emir gelmez. Fabrika Haritası açık emirleri ayrıca okur; bütün geçmiş her yoklamada taşınmaz (karar 1613 a).

@@ -120,11 +120,19 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
     return y;
   };
   // Çekilen işlerin en geç bitişi: bekleyen bağda sonHazir; örtülü bağda iş sonHazir'dan sonra da sürebilir, en geç o an başlamıştır.
+  let deneme = 0;
+  const bitisler = new Map<string, number>();
   const enGecBitis = (id: string, ty: BagTuru, sonHazir: number): number => {
     const s = soy(id);
     if (!s.ortulu && ty !== 'o') return sonHazir;
     let c = sonHazir;
-    for (const i of s.isler) { const q = g.isler.get(i)!; if (!q.sabit && !q.fas) c = Math.max(c, g.yer(i, q.m, sonHazir)?.C ?? c); }
+    for (const i of s.isler) {
+      const q = g.isler.get(i)!; if (q.sabit || q.fas) continue;
+      const k = `${i}|${String(sonHazir)}`;
+      let b = bitisler.get(k);
+      if (b === undefined) { deneme++; b = g.yer(i, q.m, sonHazir)?.C ?? sonHazir; bitisler.set(k, b); }
+      c = Math.max(c, b);
+    }
     return c;
   };
   // Geri çekmenin sonucunu değiştirebilecek yeni yerler. Çekilenlerin en geç bitişinden sonra başlayan işin nerede durduğu fark etmez,
@@ -140,7 +148,6 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
   // Çekilemeyen öncül, aynı hâlde daha erkene de çekilemez: denenecek yerler öncekilerin içindedir (adım aralığı aynı kalmak şartıyla).
   // Bu tutulmazsa her ardıl denemesi bütün öncülleri baştan dener, süre operasyon sayısıyla katlanır (5535).
   const cekilemeyen = new Map<string, { bas: number; sonHazir: number }>();
-  let deneme = 0;
   // Geri çekme: öncül, ardılının başlangıcına yetişecek en geç boş yere çekilir; kendi öncülleri de gerekirse çekilir. Yer yoksa null.
   const cek = (id: string, ty: BagTuru, sonHazir: number, derinlik: number): boolean => {
     const i = g.isler.get(id)!;

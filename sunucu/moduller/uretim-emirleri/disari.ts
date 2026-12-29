@@ -1879,6 +1879,7 @@ export {
 // 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
 // 4851 D7: emirUretimIzleri, reddedilen SmartES hareketinin ne zaman yeniden denenmeye değer olduğunu söyler.
 export {
+  acikEmirUstleri,
   adimCalismaSahibi,
   adimCalismaSahipleri,
   elleSaglamToplamlari,
@@ -1946,5 +1947,8 @@ export {
   type AileEmri,
   type AileHatalisi,
   aileKayitlariGetir as aileKayitlari,
+  aileSayimKayitlari,
+  type AileSayimKayitlari,
+  butunKokler,
   karsilastirilacakKokler,
 } from './sorgular/aile/sorgular.ts';

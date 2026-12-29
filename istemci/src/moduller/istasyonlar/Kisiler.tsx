@@ -6,7 +6,7 @@ import { DurumKutusu, Pencere, Rozet, sayiCoz, Secim, useBildirim, type DuzenSut
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { hata, kimligi, kimlikDegeri, kullanilabilir, LISTEDEN, type HucreKomutSonucu } from './hucreKurallari.ts';
 import { kisaListe } from './kisaListe.tsx';
-import { BUTUN_VARDIYALAR, kisiAnahtari, kisiSatirlari, TEZGAH_SINIRI_EN_COK, type KisiSatiri } from './kisiSatirlari.ts';
+import { kisiAnahtari, kisiSatirlari, TEZGAH_SINIRI_EN_COK, VARDIYA_SECILMEDI, type KisiSatiri } from './kisiSatirlari.ts';
 import { KisiKarti } from './KisiKarti.tsx';
 import { ModulTablosu, useAdresSuzgeci, type TabloCipi } from './ModulTablosu.tsx';
 import { TAKVIM_ANAHTARI, type TesisVerisi, type TesisYaz } from './tesisVerisi.ts';
@@ -17,7 +17,7 @@ export interface KisiYetkisi { ata: boolean; yetkinlik: boolean; kisit: boolean;
 
 const IK_YENI_KISI = '/ik/personel?yeni=1';
 const ALINAMADI = 'Alınamadı';
-const HEPSI = 'hepsi';
+const SECILMEDI = 'secilmedi';
 type Vardiya = TakvimCevabi['vardiyalar'][number];
 const vardiyaBasligi = (x: Vardiya) => `${x.ad} ${x.baslangic}-${x.bitis}`;
 
@@ -47,7 +47,7 @@ const SUTUNLAR: Sutun<KisiSatiri>[] = [
 ];
 
 function oku(r: KisiSatiri, sutun: string): string {
-  if (sutun === 'vardiya') return r.vardiyaId == null ? HEPSI : kimlikDegeri(r.vardiyaId);
+  if (sutun === 'vardiya') return r.vardiyaId == null ? SECILMEDI : kimlikDegeri(r.vardiyaId);
   return r.yetkinlik?.kayit?.enCok == null ? '' : String(r.yetkinlik.kayit.enCok);
 }
 
@@ -61,7 +61,7 @@ function hucreKomutu(r: KisiSatiri, sutun: string, ham: string, vardiyalar: read
   }
   const gonder = (vardiyaId: number | null): HucreKomutSonucu | null => (vardiyaId === r.vardiyaId ? null
     : { tur: 'gonder', yol: `/kisi-vardiyalari/${String(r.k.id)}/belirle`, govde: { vardiyaId }, islendi: takvimGeldi });
-  if (deger === '' || deger === HEPSI) return gonder(null);
+  if (deger === '' || deger === SECILMEDI) return gonder(null);
   const vardiya = vardiyalar.find((x) => x.id === kimligi(deger));
   if (!vardiya) return hata(LISTEDEN);
   return vardiya.aktif ? gonder(vardiya.id) : hata('Pasif vardiya seçilemez.');
@@ -93,7 +93,7 @@ export function Kisiler({ v, y, yetki }: { v: TesisVerisi; y: TesisYaz; yetki: K
   const { yaz, iletiler } = useHucreYazma({ y, kayitlar, adi: (r) => r.k.ad, komut: (r, sutun, deger) => hucreKomutu(r, sutun, deger, vardiyalar, takvimGeldi) });
   const duzenSutunlari = useMemo((): DuzenSutunu[] => [
     { anahtar: 'vardiya', baslik: 'Vardiya', tur: 'secim', acilir: true,
-      secenekler: [{ deger: HEPSI, baslik: BUTUN_VARDIYALAR }, ...kullanilabilir(vardiyalar, new Set(satirlar.map((r) => r.vardiyaId ?? null)), vardiyaBasligi)] },
+      secenekler: [{ deger: SECILMEDI, baslik: VARDIYA_SECILMEDI }, ...kullanilabilir(vardiyalar, new Set(satirlar.map((r) => r.vardiyaId ?? null)), vardiyaBasligi)] },
     { anahtar: 'encok', baslik: 'En çok tezgâh', tur: 'sayi' },
   ], [vardiyalar, satirlar]);
   if (v.istasyonKisileri === null || v.makineKisileri === null || v.ekipUyeleri === null) {
@@ -122,7 +122,7 @@ export function Kisiler({ v, y, yetki }: { v: TesisVerisi; y: TesisYaz; yetki: K
           ...iletiler.filter((i) => !acik || !i.anahtar.startsWith(`${kisiAnahtari(acik.k.id)}:`)),
         ]}
         cipler={[
-          cip('', 'Hepsi', () => true), cip('atanmamis', 'Atanmamış', (r) => r.k.atamalar.length === 0), cip('vardiyasiz', 'Vardiya seçilmemiş', (r) => r.vardiyaEksik, v.takvim !== null),
+          cip('', 'Hepsi', () => true), cip('atanmamis', 'Atanmamış', (r) => r.k.atamalar.length === 0), cip('vardiyasiz', VARDIYA_SECILMEDI, (r) => r.vardiyaEksik, v.takvim !== null),
           cip('yetkinliksiz', 'Yetkinliği yok', (r) => r.yetkinlik?.istasyonlar.length === 0, yetkinlikOkundu), cip('dolan', 'Süresi dolan', (r) => (r.yetkinlik?.dolanlar.length ?? 0) > 0, yetkinlikOkundu),
         ]}
         gruplar={[{ anahtar: 'merkez', baslik: 'İş merkezi', yol: (r) => [r.merkez] }, { anahtar: 'vardiya', baslik: 'Vardiya', yol: (r) => [r.vardiya ?? ALINAMADI] }]} varsayilanGrup="merkez"
@@ -137,16 +137,16 @@ export function Kisiler({ v, y, yetki }: { v: TesisVerisi; y: TesisYaz; yetki: K
       {acik && (
         <Pencere acik tur="yan" baslik={acik.k.ad} kapat={() => { kisiAc(null); }}>
           <KisiKarti key={acik.k.id} k={acik.k} v={v} y={y} yazabilir={yetki.ata} yetkinlikYazabilir={yetki.yetkinlik} kisitYazabilir={yetki.kisit} kendisi={acik.k.id === yetki.benId}
-            vardiyaYazabilir={yetki.vardiya} cokVardiyali={acik.cokVardiyali} />
+            vardiyaYazabilir={yetki.vardiya} />
         </Pencere>
       )}
       {topluIdler && (
         <TopluPencere baslik={`${String(topluIdler.length)} kişiye vardiya ver`} onay="Vardiyayı uygula" kapali={topluVardiya === ''} mesgul={toplu.isPending} kapat={() => { topluIdlerYaz(null); }}
           ret={toplu.isError ? `${hataIletisi(toplu.error, 'Vardiya kaydedilemedi.')}${redAdlari.length > 0 ? ` Kapsamınız dışında: ${redAdlari.join(', ')}.` : ''}` : null}
-          uygula={() => { toplu.mutate({ kisiIdleri: topluIdler, vardiyaId: topluVardiya === HEPSI ? null : Number(topluVardiya) }); }}>
+          uygula={() => { toplu.mutate({ kisiIdleri: topluIdler, vardiyaId: topluVardiya === SECILMEDI ? null : Number(topluVardiya) }); }}>
           <p>{satirlar.filter((r) => topluIdler.includes(r.k.id)).map((r) => r.k.ad).join(', ')}</p>
           <Secim etiket="Vardiya" bosSecenek="Seçiniz" value={topluVardiya} onChange={(o) => { topluVardiyaYaz(o.target.value); }}
-            secenekler={[...vardiyalar.filter((x) => x.aktif).map((x) => ({ deger: String(x.id), baslik: vardiyaBasligi(x) })), { deger: HEPSI, baslik: `${BUTUN_VARDIYALAR} (seçimi kaldır)` }]} />
+            secenekler={[...vardiyalar.filter((x) => x.aktif).map((x) => ({ deger: String(x.id), baslik: vardiyaBasligi(x) })), { deger: SECILMEDI, baslik: `${VARDIYA_SECILMEDI} (seçimi kaldır)` }]} />
         </TopluPencere>
       )}
     </>

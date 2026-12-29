@@ -15,6 +15,11 @@
 .tc-alan-hatali .tc-alan-kutu { border-color: var(--stop); }
 .tc-alan-hatali .tc-alan-alt { color: var(--stop); font-weight: 700; }
 
+/* Birim kutunun içinde sağdadır; yazılan sayı altına girmez. */
+.tc-alan-birimli { position: relative; display: block; min-width: 0; }
+.tc-alan-birimli > .tc-alan-kutu { padding-inline-end: calc(var(--b-4) + 2.1em); }
+.tc-alan-birim { position: absolute; inset-block: 0; inset-inline-end: var(--b-3); display: grid; place-items: center end; color: var(--muted); font-size: var(--yazi-s); pointer-events: none; }
+
 .tc-isaret { display: inline-flex; align-items: center; gap: var(--b-3); min-height: var(--isaret-boy); cursor: pointer; }
 .tc-isaret input { width: var(--isaret-kutu); height: var(--isaret-kutu); flex: none; accent-color: var(--hazard); }
 .tc-isaret:has(input:disabled) { opacity: .5; cursor: not-allowed; }

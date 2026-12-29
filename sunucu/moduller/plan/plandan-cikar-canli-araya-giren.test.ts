@@ -15,15 +15,20 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir ve araya giren de
     await onizle();
     // Plandaki çeyrek saatinde başlayan işin yeri değişmez, taslak bayatlamaz; yeri kesin değişsin diye başlama bir saat öncedir.
     await baslat(a.is[0]!, '1 hour');
-    // Kişinin taslağındaki plan başlamayla bayatlar; ortak plandan canlıya alma başlayan işi yerinde bırakır.
-    const red = await istek(c.planlama, 'POST', CANLIYA, govde(g));
-    assert.deepEqual([red.statusCode, (await canli()).length], [409, 6], red.body.slice(0, 300));
-    await diz();
-    await tamam(c.planlama, 'POST', '/plan/taslagim/uygula', { taslakSurumu: (await taslagim()).taslak!.surum });
-    const k = await calismaOku(), { [`${a.k}.10`]: _, ...ops } = k.calisma.plan!.ops;
-    const y = await yayinla({ calismaSurumu: await calismaKaydet({ ...k.calisma, plan: { ...k.calisma.plan!, ops } } as typeof k.calisma, k.surum) });
-    assert.ok(y.uyarilar!.some((x) => x.includes('bu arada başlayan') && x.includes(`${a.no} OP 10`)), JSON.stringify(y.uyarilar));
+    // 5527: başlama kişinin taslağını bayatlatmaz; çıkarma yayınlanır, başlayan iş yerinde kalır.
+    const y0 = await tamam<CalismaGonderCevabi>(c.planlama, 'POST', CANLIYA, govde(g));
+    assert.ok(y0.uyarilar!.some((x) => x.includes('bu arada başlayan') && x.includes(`${a.no} OP 10`)), JSON.stringify(y0.uyarilar));
     assert.deepEqual(await canli(), [a.is[0]!, ...d.is]);
+
+    // Aynısı taslak ortak plana uygulandıktan sonra, başlayan işin yeri ortak planda da yokken.
+    const [a2, b2, d2] = await ucEmir();
+    await cikar([a2.k, b2.k]);
+    await baslat(a2.is[0]!, '1 hour');
+    await tamam(c.planlama, 'POST', '/plan/taslagim/uygula', { taslakSurumu: (await taslagim()).taslak!.surum });
+    const k = await calismaOku(), { [`${a2.k}.10`]: _, ...ops } = k.calisma.plan!.ops;
+    const y = await yayinla({ calismaSurumu: await calismaKaydet({ ...k.calisma, plan: { ...k.calisma.plan!, ops } } as typeof k.calisma, k.surum) });
+    assert.ok(y.uyarilar!.some((x) => x.includes('bu arada başlayan') && x.includes(`${a2.no} OP 10`)), JSON.stringify(y.uyarilar));
+    assert.deepEqual(await canli(), [a2.is[0]!, ...d2.is]);
 
     const [e, f, h] = await ucEmir();
     await cikar([e.k, f.k]);

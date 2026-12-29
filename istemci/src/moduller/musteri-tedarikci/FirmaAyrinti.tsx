@@ -316,7 +316,7 @@ export function FirmaAyrinti({ id, yeniAcildi = false, sira, kapat }: Ozellikler
         <LogoBaglaPenceresi id={firma.id} kapat={kapatAcik} />
       )}
       {yazabilir && firma && acik?.tur === 'adres' && (
-        <AdresFormu firmaId={firma.id} kartSurumu={firma.surum} adres={acik.adres} kapat={kapatAcik} />
+        <AdresFormu firmaId={firma.id} firmaAd={firma.ad} kartSurumu={firma.surum} adres={acik.adres} kapat={kapatAcik} />
       )}
       <OnayPenceresi
         acik={acik?.tur === 'kaldir'}

@@ -42,6 +42,7 @@ export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unkn
 export const BOS_LISTELER: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/hatali/bekleyenler': { kayitlar: [] }, '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/olcum-isleri': { isler: [] }, '/kalite-merkezi/alet-etkileri': { etkiler: [] }, '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
+  '/stok/bakilacak-isler': { zaman: '2026-03-04T02:10:00+03:00', guncel: true, satirSayisi: 0, satirlar: [] },
   '/kalite-merkezi/kurullar': { kurullar: [] }, '/kalite-merkezi/ayirmalar': { ayirmalar: [] },
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });

@@ -15,9 +15,10 @@ import {
 } from '../uretim-girisi-kurallar.ts';
 import { fasonDonenKartlari, siradakiDonusMiktari, gidisHedefi } from './dis-akis.ts';
 import { almaSuzgeci, fasonTeslimi, malKabulNosuAl, malKabulYap } from './giris.ts';
+import { malzemesizIsleriKilitle } from './malzemesiz-fason.ts';
 
 // 4770 D3: tabloda yazılan fason dönüşü mal kabulle girer. Belge no sayacı ve malı almaya gidecek sevkiyat işi mal kabuldeki gibi emirlerden önce
-// kilitlenir; ters sıra iki kaydı birbirine kilitlerdi.
+// kilitlenir; ters sıra iki kaydı birbirine kilitlerdi. Malzemesiz işin ailesi de öyle.
 export interface DonusBelgesi { no: string; almaKilidi: AlmaKilidi }
 export async function donusBelgeleri(db: Db, g: UretimGirisiKontrolGirdisi): Promise<Map<number, DonusBelgesi>> {
   const artan = g.operasyonlar.filter((o) => [o.saglam, o.hurda].some((t) => t !== undefined && t.yeni > (t.eski ?? 0))).map((o) => o.isEmriId);
@@ -26,6 +27,7 @@ export async function donusBelgeleri(db: Db, g: UretimGirisiKontrolGirdisi): Pro
   if (donenler.length === 0) return belgeler;
   const almaKilidi = await almaIsleriniKilitle(db, await almaSuzgeci(db, donenler.map((id) => ({ fasonIsi: { isEmriId: id } }))));
   for (const id of donenler) belgeler.set(id, { no: await malKabulNosuAl(db), almaKilidi });
+  await malzemesizIsleriKilitle(db, donenler);
   return belgeler;
 }
 

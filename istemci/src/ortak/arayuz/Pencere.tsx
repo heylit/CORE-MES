@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dugme } from './Dugme.tsx';
+import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { Simge } from './Simge.tsx';
 import { useKatman } from './katman.ts';
 import { useYaziIzi } from './yazi-izi.ts';
@@ -22,9 +23,17 @@ interface Ozellikler {
   // çubuğun işidir.
   ust?: ReactNode;
   alt?: ReactNode;
+  // Başlığın altındaki ikinci satır: kaydın kime ya da neye ait olduğu.
+  altBaslik?: ReactNode;
+  // Başlığın solunda formun konusu.
+  simge?: SimgeAdi;
+  // İçerik özetli formdur (OzetliForm): başlık kuşak rengindedir, form gövdeyi kenardan kenara kaplar ve kendi içinde kayar.
+  formlu?: boolean;
   // Yazılıp kaydedilmeyen bir şey varken Esc, çarpı, perde, çekme ve tarayıcının Geri'si önce sorar; Üretim Terminali'nde sormaz.
   // Pencerenin kendi "Vazgeç" düğmesi açık karardır, sormaz. false: çağıran kendi sorusunu soruyor ya da yazılan kapanınca kaybolmuyor.
   yaziSorusu?: boolean;
+  // Düğmeyle ya da toplu yapıştırmayla dolan alan yazı sayılmaz; değişikliği çağıran bildirir, çıkışta aynı soru sorulur.
+  degisti?: boolean;
   children: ReactNode;
 }
 
@@ -38,17 +47,17 @@ const CIKIS_EN_COK_MS = 600;
 
 interface Cekis { y0: number; t0: number; dy: number; kimlik: number }
 
-export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', genis = false, ust, alt, yaziSorusu = true, children }: Ozellikler) {
+export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', genis = false, ust, alt, altBaslik, simge, formlu = false, yaziSorusu = true, degisti = false, children }: Ozellikler) {
   const [soruyor, soruyorYaz] = useState(false);
   const kapatRef = useRef<() => void>(kapatmayiBitir);
   const kapat = () => { kapatRef.current(); };
   const kutu = useKatman<HTMLDivElement>(acik, kapat);
   const iz = useYaziIzi(kutu, acik, yaziSorusu);
-  kapatRef.current = () => { if (iz.bak()) soruyorYaz(true); else kapatmayiBitir(); };
-  useAyrilmaUyarisi(baslik, acik && iz.yazildi);
+  kapatRef.current = () => { if (iz.bak() || degisti) soruyorYaz(true); else kapatmayiBitir(); };
+  useAyrilmaUyarisi(baslik, acik && (iz.yazildi || degisti));
   // Soru açıkken süren kayıt biterse sorulacak bir şey kalmaz.
-  if (soruyor && (!acik || !iz.yazildi)) soruyorYaz(false);
-  const baslikKimlik = useId();
+  if (soruyor && (!acik || !(iz.yazildi || degisti))) soruyorYaz(false);
+  const baslikKimlik = useId(), altBaslikKimlik = `${baslikKimlik}-alt`;
   // Kapanırken içerik son açık hâliyle kalır; çağıran veriyi hemen boşaltsa da çıkış yarım pencere göstermez.
   const son = useRef({ children, ust, alt });
   if (acik) son.current = { children, ust, alt };
@@ -103,7 +112,7 @@ export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', gen
     const hiz = c.dy / Math.max(1, o.timeStamp - c.t0);
     // Kapanışta kayma çekilen yerde kalır; çıkış animasyonu oradan aşağı devam eder.
     if (!iptal && (c.dy > CEKME_ESIGI_PX || (c.dy > 24 && hiz > CEKME_HIZI_PX_MS))) {
-      if (iz.bak()) el.style.setProperty('--pencere-cek', '0px');
+      if (iz.bak() || degisti) el.style.setProperty('--pencere-cek', '0px');
       kapat();
     } else el.style.setProperty('--pencere-cek', '0px');
   };
@@ -116,10 +125,10 @@ export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', gen
     >
       <div
         ref={kutu}
-        className={`tc-pencere tc-pencere-${tur}${genis && tur === 'yan' ? ' tc-pencere-genis' : ''}`}
+        className={`tc-pencere tc-pencere-${tur}${genis && tur === 'yan' ? ' tc-pencere-genis' : ''}${formlu ? ' tc-pencere-formlu' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={gorunen.ust === undefined ? baslikKimlik : undefined}
+        aria-labelledby={gorunen.ust !== undefined ? undefined : altBaslik === undefined ? baslikKimlik : `${baslikKimlik} ${altBaslikKimlik}`}
         aria-label={gorunen.ust === undefined ? undefined : baslik}
         tabIndex={-1}
         onPointerDown={cekBasla}
@@ -131,7 +140,10 @@ export function Pencere({ acik, kapat: kapatmayiBitir, baslik, tur = 'orta', gen
         {gorunen.ust === undefined
           ? (
             <header className="tc-pencere-ust">
-              <h2 id={baslikKimlik} className="tc-pencere-baslik">{baslik}</h2>
+              {simge && <span className="tc-pencere-simge"><Simge ad={simge} /></span>}
+              {altBaslik === undefined
+                ? <h2 id={baslikKimlik} className="tc-pencere-baslik">{baslik}</h2>
+                : <div className="tc-pencere-ad"><h2 id={baslikKimlik} className="tc-pencere-baslik">{baslik}</h2><p id={altBaslikKimlik} className="tc-pencere-altbaslik">{altBaslik}</p></div>}
               <button type="button" className="tc-pencere-kapat" onClick={kapat} aria-label="Kapat">
                 <Simge ad="x" />
               </button>

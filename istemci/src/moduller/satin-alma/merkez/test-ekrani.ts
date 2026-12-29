@@ -102,7 +102,7 @@ export const sekme = (kok: ParentNode, anahtar: string): HTMLElement | null => {
 // 4442: talep sayfasının Teklif adımı ortak teklif tablosudur (React); yazma düğmeleri oturumdaki yetkiye bağlıdır.
 export const YAZAN_OTURUM = { id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } as unknown as Kullanici;
 /** React kutusuna yazar: değer kutunun kendi ayarlayıcısıyla değil prototipinkiyle konur ki React değişikliği görsün. */
-export function reactYaz(el: HTMLInputElement | HTMLSelectElement, deger: string): void {
+export function reactYaz(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, deger: string): void {
   const ayarla = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, 'value')?.set;
   act(() => {
     ayarla?.call(el, deger);
@@ -151,7 +151,7 @@ export const alan = <T extends HTMLElement = HTMLInputElement>(kok: ParentNode, 
 };
 /** Seçim çubuğu, gerekçesi ve gönderme düğmesi. */
 export const secimCubugu = (kok: ParentNode) => kok.querySelector<HTMLElement>('.tk-cubuk[aria-label="Seçim ve onay"]');
-export const secimGerekcesi = (kok: ParentNode) => secimCubugu(kok)?.querySelector<HTMLInputElement>('[aria-label="Gerekçe"]') ?? null;
+export const secimGerekcesi = (kok: ParentNode) => secimCubugu(kok)?.querySelector<HTMLTextAreaElement>('.tk-not-kutusu textarea') ?? null;
 export const gonderDugmesi = (kok: ParentNode) => secimCubugu(kok)?.querySelector<HTMLButtonElement>('.tc-dugme-birincil') ?? null;
 /** Çubuktan gönderir ve pencereyi onaylar. */
 export function onayaGonderBas(kok: ParentNode): void { bas(gonderDugmesi(kok)!); bas(dugmesi(acikPencere()!, 'Onaya gönder')!); }

@@ -12,7 +12,7 @@ import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { DUZEY_SECENEKLERI, duzeyMetni } from './duzey.ts';
 import { SatirHatasi, SecimHucresi } from './Hucreler.tsx';
 import { CikarOnayi } from './KisiPaneli.tsx';
-import { TEZGAH_SINIRI_EN_COK, kisiAnahtari } from './kisiSatirlari.ts';
+import { TEZGAH_SINIRI_EN_COK, VARDIYA_SECILMEDI, VARDIYASIZ_SONUCU, kisiAnahtari } from './kisiSatirlari.ts';
 import { istasyonSecenekleri, yuzdeMetni, type KisiAtamasi, type KisiOzeti } from './tesis.ts';
 import { TAKVIM_ANAHTARI, type TesisVerisi, type TesisYaz } from './tesisVerisi.ts';
 
@@ -24,9 +24,8 @@ const ATAMA_YOLU: Record<AtamaTuru, (id: number) => string> = {
 
 // yazabilir kişi atamasını, yetkinlikYazabilir yetkinliği düzenler (3165 a: iki ayrı eylem).
 // Adı pencerenin başlığındadır; kart onu yinelemez.
-export function KisiKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir, kendisi, vardiyaYazabilir, cokVardiyali }: {
+export function KisiKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir, kendisi, vardiyaYazabilir }: {
   k: KisiOzeti; v: TesisVerisi; y: TesisYaz; yazabilir: boolean; yetkinlikYazabilir: boolean; kisitYazabilir: boolean; kendisi: boolean; vardiyaYazabilir: boolean;
-  cokVardiyali: boolean;
 }) {
   const istemci = useQueryClient();
   // Kişinin vardiyası vardiya modülünün ucudur; cevap takvimin tamamıdır ve iki ekranın ortak anahtarına yazılır.
@@ -126,13 +125,12 @@ export function KisiKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabil
               <span>Vardiya</span>
               <select className="tc-alan-kutu tc-ist-hucre" aria-label={`${k.ad} vardiyası`} value={vardiya ?? ''} disabled={!vardiyaYazabilir || vy.isPending}
                 onChange={(o) => vy.mutate(o.target.value ? Number(o.target.value) : null)}>
-                <option value="">Bütün vardiyalar</option>
+                <option value="">{VARDIYA_SECILMEDI}</option>
                 {vardiyalar.filter((x) => x.aktif || x.id === vardiya).map((x) => <option key={x.id} value={x.id}>{x.ad} {x.baslangic}-{x.bitis}</option>)}
               </select>
             </label>
           )}
-          {/* 1950: vardiyası seçilmeyen kişi iş merkezinin her açık vardiyasında sayılır; birden çok vardiyada bu çoğu zaman bir eksikliktir. */}
-          {v.takvim && vardiya === null && cokVardiyali && <Rozet ton="uyari">Her vardiyada sayılıyor, vardiya seçin</Rozet>}
+          {v.takvim && vardiya === null && k.aktif && <Rozet ton="uyari">{VARDIYASIZ_SONUCU}</Rozet>}
         </div>
         <div className="tc-ist-kisi-satir">
           <span className="tc-ist-kisi-etiket">Atama</span>

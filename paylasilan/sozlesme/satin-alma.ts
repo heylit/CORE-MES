@@ -380,6 +380,10 @@ export const kararSemasi = z.object({
 export const onayOnerisiSemasi = z.object({
   atama: z.array(z.object({ kalemId: uuid, teklifId: uuid })).min(1).max(500),
   gerekce: metin(2000),
+  // Önerilen teklifin o günkü koşulu, teklifin para biriminde: sonradan pahalanan teklifte onaylayanın gerekçesi geçmez. Eski kayıtta yoktur.
+  kosullar: z.array(z.object({
+    kalemId: uuid, birimFiyat: ondalikMetinSemasi, paraBirimi: z.enum(PARA_BIRIMLERI), masraf: ondalikMetinSemasi, vadeGun: z.number().int().min(0).max(3650), avansYuzdesi: ondalikMetinSemasi,
+  })).max(500).optional(),
 });
 export const onaySemasi = z.object({
   id: uuid,

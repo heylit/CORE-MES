@@ -519,14 +519,21 @@ export function planlamaAcilisi(db: Db, kullanici: Kullanici, simdi: number = Da
   });
 }
 
+// Sahada biten adımların ve bütün adımları biten emirlerin kimliği: motorun girdisinden düşerler, çalışmada dururlar (5527).
+function bitenIsler(g: { S: Record<string, unknown>; st: unknown }): ReadonlySet<string> {
+  const emirler = (x: unknown) => (x as { D?: { siparisler?: { id: string; iptal?: boolean }[] } }).D?.siparisler ?? [];
+  const kalan = new Set(emirler(g.st).map((s) => s.id));
+  return new Set([...Object.keys((g.st as { bitti?: Record<string, unknown> }).bitti ?? {}), ...emirler(g.S).filter((s) => s.iptal !== true && !kalan.has(s.id)).map((s) => s.id)]);
+}
+
 // 3664: çalışmayı ve değerlendirmenin girdisini tek okumadan verir; girdi okuması Reçete ve Rota, kaynak ve takvim okumalarını içerir
 // (yüzlerce ms), Kokpit'te bir hamlenin her adımında yeniden okunması Uygula'dan sonraki beklemenin çoğuydu.
-export async function planlamaCalismasiVeGirdisi(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<{ cevap: PlanlamaCalismasiCevabi; okunan: { surum: number | null; girdi: PlanCozumKaynagi | null } }> {
+export async function planlamaCalismasiVeGirdisi(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<{ cevap: PlanlamaCalismasiCevabi; okunan: { surum: number | null; girdi: PlanCozumKaynagi | null }; biten: ReadonlySet<string> }> {
   const k = await planlamaGirdisiOkumasi(db, kullanici);
   const okunan = { surum: k.surum, girdi: k.girdi };
-  if (k.girdi === null) return { cevap: { calisma: null, surum: k.surum }, okunan };
+  if (k.girdi === null) return { cevap: { calisma: null, surum: k.surum }, okunan, biten: new Set() };
   const g = planGirdisi({ ...k.girdi, bugun: tesisGunu(simdi) }, simdi);
-  if (g === null) return { cevap: { calisma: null, surum: k.surum }, okunan };
+  if (g === null) return { cevap: { calisma: null, surum: k.surum }, okunan, biten: new Set() };
   // Birleşme kayıtta olmayan planTL'yi düşürebilir; sayfanın gördüğü ve geri yazdığı da aynı amacı taşır (yazıp okuma eşit kalır).
   // Motor ayarı, ölçek ve finansman oranı girdi kurulurken aynı istekte okundu; oran gününe bağlıdır, gün başkaysa yeniden okunur.
   const { degerler, olcek, finansman, genelGider } = k.okunan!;
@@ -541,7 +548,7 @@ export async function planlamaCalismasiVeGirdisi(db: Db, kullanici: Kullanici, s
       calisma: maliyetsizCalisma(calisma, gorunum(kullanici)) as PlanlamaCalismasiCevabi['calisma'],
       surum: k.surum, kaynakDegisikligi: g.kaynakDegisikligi ?? null,
     },
-    okunan,
+    okunan, biten: bitenIsler(g),
   };
 }
 

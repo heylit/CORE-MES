@@ -6,6 +6,7 @@ import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
 import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
+import { useBakilacakIsVar } from '../../../ortak/arayuz/bakilacak-isler-yuvasi.tsx';
 import { bolumSekmeleri, gorunumTanimi, gorunumYolu, type KmGecis, type KmGorunum } from './sekmeler.ts';
 import { YENI_KAYIT } from './tipler.ts';
 import { ArsivGorunumuSaglayici } from './ArsivGorunumu.tsx';
@@ -49,6 +50,9 @@ function Icerik() {
   const islem = useYetki();
   const [atolye, atolyeYaz] = useState(() => kmTercihi().shop === true);
   const tanim = gorunumTanimi(gorunum);
+  // Liste yalnız sekmesinin durabileceği bölümde okunur; öteki bölümler stoka istek atmaz.
+  const bakilacakBolumu = tanim !== undefined && bolumSekmeleri(tanim.anahtar, islem.var, yetki.ayar, true).some((s) => s.sekme === 'bakilacak');
+  const bakilacak = useBakilacakIsVar(yetki.hazir && yetki.oku && bakilacakBolumu);
 
   const git = (g: KmGorunum, gecis?: KmGecis) => { void gitAdres(gorunumYolu(g), { state: gecis ?? null }); };
   const gecis = useMemo(() => (konum.state as KmGecis | null) ?? adrestenGecis(konum.search), [konum.state, konum.search]);
@@ -80,7 +84,7 @@ function Icerik() {
   };
 
   // Resim ve modeller (3907): çizim sayfayı kaplar; sekmeler, Büyük yazı ve Yeni görünümün kendi araç şeridindedir, ayrı satır çizilmez.
-  const acilan = bolumSekmeleri(tanim.anahtar, islem.var, yetki.ayar);
+  const acilan = bolumSekmeleri(tanim.anahtar, islem.var, yetki.ayar, bakilacak.isVar);
   const sekmeler = acilan.length > 1
     ? <Sekmeler etiket="Bölümün sayfaları" secili={tanim.anahtar} sec={(g) => { git(g); }} sekmeler={acilan} />
     : null;
@@ -96,6 +100,7 @@ function Icerik() {
           </div>
         </div>
       )}
+      {bakilacak.alinamadi && tanim.sekme !== 'bakilacak' && <DurumKutusu durum="hata" mesaj="Bakılacak işler listesi alınamadı." />}
       <div className="tc-km-govde">
         <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} />
       </div>

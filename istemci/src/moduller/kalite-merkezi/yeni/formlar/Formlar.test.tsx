@@ -274,7 +274,8 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     const stok = await goruntule();
     expect(await stok.findByText(ileti)).toBeTruthy();
     expect(stok.queryByRole('listitem')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Stokta şimdi' }).textContent).not.toMatch(/SERBEST|RED|38/);
+    // Okunma saati sayı aramasına girmez: dakika 38 olunca adet sanılıyordu.
+    expect(screen.getByRole('region', { name: 'Stokta şimdi' }).textContent?.replace(/Okundu: [\d. :]+/, '')).not.toMatch(/SERBEST|RED|38/);
     expect(stok.queryByRole('button') !== null).toBe(durum === 500);
   });
 

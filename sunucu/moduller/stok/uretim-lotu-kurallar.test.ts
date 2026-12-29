@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, bolunenSayildiMi, calisilanLotEngeli, HATALI_LOTLA_CALISILMAZ, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, islenmisLotMetni, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, bolunenSayildiMi, calisilanLotEngeli, hataliLotAdaylari, HATALI_LOTLA_CALISILMAZ, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, islenmisLotMetni, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -343,4 +343,13 @@ test('4919 bölünen parça adımda sayıldı mı: işlenmiş çıktı evet, ön
   assert.deepEqual([sayildi(20), sayildi(10), sayildi(30)], [true, false, false]);
   assert.equal(sayildi(20, true), null, 'işlenmemiş malzeme çıktıyla aynı hâlde');
   assert.equal(sayildi(20, false, [{ ...onceki, statuId: 20 }, buAdim]), null, 'önceki adımın çıktısı da aynı hâlde');
+});
+
+test('hatalı parçanın lot adayları: partinin kendi lotu varken üst işin yalnız sayılmış lotu aday kalır', () => {
+  const l = (lotNo: string, kendi: boolean, sayildi = false) => ({ lotNo, kendi, sayildi });
+  const adaylar = (...x: ReturnType<typeof l>[]) => [...hataliLotAdaylari(new Map(x.map((y, i) => [i + 1, y]))).values()];
+  assert.deepEqual(adaylar(l('ORN-A', false), l('ORN-B', true)), ['ORN-B']);
+  assert.deepEqual(adaylar(l('ORN-A', false, true), l('ORN-B', true)), ['ORN-A', 'ORN-B']);
+  assert.deepEqual(adaylar(l('ORN-A', false), l('ORN-C', false)), ['ORN-A', 'ORN-C']);
+  assert.deepEqual(adaylar(l('ORN-B', true), l('ORN-D', true)), ['ORN-B', 'ORN-D']);
 });

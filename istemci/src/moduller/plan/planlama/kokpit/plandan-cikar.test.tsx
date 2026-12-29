@@ -160,7 +160,7 @@ describe('çıkarma sonucu iletisi', () => {
 describe('Plandan çıkar düğmesi', () => {
   function sirasi(cikar: Parameters<typeof PlanSirasi>[0]['cikar'], secim: readonly string[]) {
     const x = kur(calisma()), secimYaz = vi.fn();
-    render(<PlanSirasi c={x.c} m={x.m} kartlar={x.kartlar} suzgecli={false} zaman={zaman} taslak={sahteTaslak(1).t} yazabilir mesgul={false} secim={new Set(secim)} secimYaz={secimYaz} yerlestir={vi.fn()} bastanKur={vi.fn()} bildir={vi.fn()} cikar={cikar} />);
+    render(<PlanSirasi c={x.c} m={x.m} kartlar={x.kartlar} zaman={zaman} taslak={sahteTaslak(1).t} yazabilir mesgul={false} secim={new Set(secim)} secimYaz={secimYaz} yerlestir={vi.fn()} bastanKur={vi.fn()} bildir={vi.fn()} cikar={cikar} />);
     return { secimYaz, dugme: document.querySelector<HTMLButtonElement>('[data-ps-cikar]') };
   }
 

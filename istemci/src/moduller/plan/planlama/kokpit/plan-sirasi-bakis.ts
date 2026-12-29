@@ -42,13 +42,15 @@ export function emirAsamasi(durum: EmirDurumu, isler: readonly Pick<IsSatiri, 'a
   return 'sirada';
 }
 const AGIR: Readonly<Record<SiraAsamasi, number>> = { bitti: 0, sirada: 1, fason: 2, uretimde: 3, plansiz: 4 };
-// Siparişin aşaması emirlerinin en geride olanıdır: bir emri plansızsa Plansız; hepsi bitmişse Bitti; biri üretimdeyse Üretimde.
-export function siparisAsamasi(l: readonly SiraAsamasi[]): SiraAsamasi {
-  if (l.length === 0) return 'sirada';
-  if (l.includes('plansiz')) return 'plansiz';
-  if (l.every((a) => a === 'bitti')) return 'bitti';
-  return l.reduce<SiraAsamasi>((d, a) => (a !== 'bitti' && AGIR[a] > AGIR[d] ? a : d), 'sirada');
+const enIleri = (l: readonly SiraAsamasi[]): SiraAsamasi => (l.length > 0 && l.every((a) => a === 'bitti') ? 'bitti' : l.reduce<SiraAsamasi>((d, a) => (a !== 'bitti' && AGIR[a] > AGIR[d] ? a : d), 'sirada'));
+// Siparişin aşaması plandaki emirlerinden gelir: biri üretimdeyse Üretimde, hepsi bitmişse Bitti. Plansız emri aşamayı değiştirmez (kartta
+// sayıyla yazar); yalnız bitmiş ve plansız emri kalan sipariş bitmiş sayılmaz. Hepsi plansızsa başlamamıştır.
+export function siparisAsamasi(l: readonly SiraAsamasi[]): Exclude<SiraAsamasi, 'plansiz'> {
+  const a = enIleri(l.filter((x) => x !== 'plansiz'));
+  return a === 'plansiz' || (a === 'bitti' && l.includes('plansiz')) ? 'sirada' : a;
 }
+export const SIPARIS_ASAMALARI = ['sirada', 'uretimde', 'fason', 'bitti'] as const;
+export const SIPARIS_ASAMA_ADI: Readonly<Record<(typeof SIPARIS_ASAMALARI)[number], string>> = { sirada: 'Başlamadı', uretimde: 'Üretimde', fason: 'Fasonda', bitti: 'Bitti' };
 
 export const islerEmreGore = (isler: readonly IsSatiri[]): Map<string, IsSatiri[]> => {
   const k = new Map<string, IsSatiri[]>();
@@ -58,7 +60,7 @@ export const islerEmreGore = (isler: readonly IsSatiri[]): Map<string, IsSatiri[
 
 // Emir satırının aşaması (kanban): satırın tek emri; çok emirli satırda (siparişsiz kart) emirlerinin aşaması.
 export function satirAsamasi(s: Pick<SiraSatiri, 'emirler'>, isler: ReadonlyMap<string, readonly IsSatiri[]>): SiraAsamasi {
-  return siparisAsamasi(s.emirler.map((e) => emirAsamasi(e.durum, isler.get(e.id) ?? [])));
+  return enIleri(s.emirler.map((e) => emirAsamasi(e.durum, isler.get(e.id) ?? [])));
 }
 
 // Sipariş satırı: kart başına bir satır (siparişsiz emir kendi satırı). Sıra, Plan sırasındaki kart sırasıdır.
@@ -69,7 +71,9 @@ export interface SiparisSatiri {
   emirSayisi: number; adet: number;
   termin: number | null; bitis: number | null;
   durum: EmirDurumu; gecikme: number | null;
-  asama: SiraAsamasi;
+  asama: (typeof SIPARIS_ASAMALARI)[number];
+  // Emirlerinin aşaması, Plan sırasındaki sırayla (karttaki noktalar); plansiz: planda yeri olmayan emir sayısı.
+  emirAsamalari: { no: string; asama: SiraAsamasi; gec: boolean }[]; plansiz: number;
   // Emir satırları (açılınca), Plan sırasındaki sırayla.
   satirlar: SiraSatiri[];
 }
@@ -86,12 +90,13 @@ export function siparisSatirlari(sk: readonly SiraliKart[], satirlar: readonly S
     const durum = emirler.reduce<EmirDurumu>((d, e) => (DURUM_AGIR[e.durum] > DURUM_AGIR[d] ? e.durum : d), 'iyi');
     const gecikme = enGec(emirler.map((e) => (e.gecikme !== null && e.gecikme > 0 ? e.gecikme : null)));
     const siparissiz = k.k.siparis === null;
+    const emirAsamalari = emirler.map((e) => ({ no: e.no, asama: emirAsamasi(e.durum, isler.get(e.id) ?? []), gec: e.durum === 'gec' }));
     return {
       anahtar: `s:${k.k.kok}`, kart: k.k.kok, sira: k.planli ? String(++n) : null, elle: k.elle,
       no: siparissiz ? emirler[0]?.no ?? k.k.kok : k.k.siparis?.no ?? '—', musteri: k.k.siparis?.musteri ?? null, siparissiz,
       emirSayisi: emirler.length, adet: emirler.reduce((t, e) => t + e.adet, 0),
       termin: enErken(emirler.map((e) => e.termin)), bitis: enGec(emirler.map((e) => e.bitis)), durum, gecikme,
-      asama: siparisAsamasi(emirler.map((e) => emirAsamasi(e.durum, isler.get(e.id) ?? []))),
+      asama: siparisAsamasi(emirAsamalari.map((x) => x.asama)), emirAsamalari, plansiz: emirAsamalari.filter((x) => x.asama === 'plansiz').length,
       satirlar: kartin.get(k.k.kok) ?? [],
     };
   });

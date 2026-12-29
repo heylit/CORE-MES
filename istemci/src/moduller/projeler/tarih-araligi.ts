@@ -16,6 +16,11 @@ export function ayEkle(t: string, ay: number): string {
   d.setUTCMonth(d.getUTCMonth() + ay);
   return d.toISOString().slice(0, 10);
 }
+// Ayın aynı günü; o ayda yoksa ayın son günü (31 Ocak'tan bir ay sonra 28 Şubat).
+export function ayOtesi(t: string, ay: number): string {
+  const son = gunEkle(ayEkle(t, ay + 1), -1), gun = `${ayEkle(t, ay).slice(0, 8)}${t.slice(8)}`;
+  return gun < son ? gun : son;
+}
 export const ayBasligi = (t: string): string => `${AY_ADLARI[Number(t.slice(5, 7)) - 1] ?? ''} ${t.slice(0, 4)}`;
 
 // Ay ızgarası her zaman 6 hafta (42 gün): ay değişince takvimin yüksekliği oynamaz, form zıplamaz.

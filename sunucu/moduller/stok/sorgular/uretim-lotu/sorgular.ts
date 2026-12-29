@@ -499,3 +499,28 @@ export const emrinLotAdedi = async (db: Db, uretimEmriId: number): Promise<numbe
      WHERE r.uretim_emri_id = $1 AND r.lot_no IS NOT NULL AND r.durum <> 'iptal'
        AND (r.kok_refakat_partisi_id IS NULL OR EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu s WHERE s.alt_refakat_partisi_id = r.id AND s.tur = 'devir'))`,
   [uretimEmriId]))!.n;
+
+// 5512: açık işlerin ve stok satırlarının ne kadarı lota bağlı. eskiAkista: stok hareketi olup lot akışına girmemiş iş.
+export interface IslerinLotSayilari { toplam: number; lotAkisinda: number; eskiAkista: number; bolunmus: number; bolunmusLotlu: number }
+export const islerinLotSayilari = async (db: Db, isler: readonly { id: number; ustEmirId: number | null }[]): Promise<IslerinLotSayilari> => (await db.tek<IslerinLotSayilari>(
+  `SELECT count(*)::int AS toplam, (count(*) FILTER (WHERE x.lotlu))::int AS "lotAkisinda", (count(*) FILTER (WHERE x.hareketli AND NOT x.lotlu))::int AS "eskiAkista",
+          (count(*) FILTER (WHERE x.bolunmus))::int AS bolunmus, (count(*) FILTER (WHERE x.bolunmus AND x.lotlu))::int AS "bolunmusLotlu"
+     FROM (SELECT i.bolunmus, EXISTS (SELECT 1 FROM stok_uretim_lotu_emri l WHERE l.uretim_emri_id = i.id) AS lotlu,
+                  EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.uretim_emri_id = i.id) AS hareketli
+             FROM unnest($1::int[], $2::boolean[]) AS i (id, bolunmus)) x`, [isler.map((i) => i.id), isler.map((i) => i.ustEmirId !== null)]))!;
+export interface StoktakiLotSayilari {
+  zaman: string; toplam: number; uretimLotlu: number; eskiKartli: number; iseBagli: number; alisLotlu: number; lotsuz: number;
+  istasyonEksi: number; istasyonEksiLotsuz: number; kabul: number; kabulLotsuz: number;
+}
+export const stoktakiLotSayilari = async (db: Db, kabulGunu: number): Promise<StoktakiLotSayilari> => (await db.tek<StoktakiLotSayilari>(
+  `SELECT ${zamanMetni('now()')} AS zaman, s.*, g.*
+     FROM (SELECT count(*)::int AS toplam, (count(*) FILTER (WHERE r.lot_no IS NOT NULL))::int AS "uretimLotlu",
+                  (count(*) FILTER (WHERE r.id IS NOT NULL AND r.lot_no IS NULL))::int AS "eskiKartli",
+                  (count(*) FILTER (WHERE p.refakat_partisi_id IS NULL AND p.uretim_emri_id IS NOT NULL))::int AS "iseBagli",
+                  (count(*) FILTER (WHERE b.parti_id IS NOT NULL AND p.refakat_partisi_id IS NULL AND p.uretim_emri_id IS NULL))::int AS "alisLotlu",
+                  (count(*) FILTER (WHERE b.parti_id IS NULL))::int AS lotsuz, (count(*) FILTER (WHERE b.miktar < 0))::int AS "istasyonEksi",
+                  (count(*) FILTER (WHERE b.miktar < 0 AND b.parti_id IS NULL))::int AS "istasyonEksiLotsuz"
+             FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+                  LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE k.tur = 'istasyon') s
+     CROSS JOIN (SELECT count(*)::int AS kabul, (count(*) FILTER (WHERE COALESCE(h.hedef_parti_id, h.parti_id) IS NULL))::int AS "kabulLotsuz"
+             FROM stok_hareketi h WHERE h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul' AND h.zaman > now() - make_interval(days => $1)) g`, [kabulGunu]))!;
