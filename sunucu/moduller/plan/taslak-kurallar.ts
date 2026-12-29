@@ -25,7 +25,10 @@ type Nesne = Record<string, unknown>;
 // Fark taşıyan satırda onceki.imza, dizme imzasının özetidir (boyut).
 // saha (5527): dizme hesaplanırken sahadaki işlerin hâli; sonradan değişenler plan yazılırken ortak plandan alınır. Yalnız planla birlikte durur.
 // kilit (3538 b): dizmenin kilidini kaydırdığı işler (kilitKaydi); plan düşünce de kalır, sonraki dizmenin imzası kaymış kilitle hesaplandı.
-export interface DizKomutu { tur: 'diz'; isler: string[]; plan: Nesne | null; onceki: { imza: string; n: number; dataVer: number }; kilit?: KilitKaydi; gorulen?: GorulenFark; saha?: DizSahasi }
+// yedek (5518 D1b): planı düşen son dizmenin planı, Geri al onu aynen döndürsün diye. gorulen'den plan kurulmaz: gecikme özeti ve uyarılar
+// orada yok. En çok bir dizme taşır; bütün imza ve saha planla birlikte durur, kilit satırda zaten kalır.
+export interface DizYedegi { plan: Nesne; onceki: DizKomutu['onceki']; saha?: DizSahasi }
+export interface DizKomutu { tur: 'diz'; isler: string[]; plan: Nesne | null; onceki: { imza: string; n: number; dataVer: number }; kilit?: KilitKaydi; gorulen?: GorulenFark; saha?: DizSahasi; yedek?: DizYedegi }
 export type SatirKomutu = TaslakKomutu | DizKomutu;
 const nesne = (x: unknown): x is Nesne => typeof x === 'object' && x !== null && !Array.isArray(x);
 const kopya = <T>(x: T): T => structuredClone(x);
@@ -1097,7 +1100,7 @@ function hesapDurumu(deger: Nesne, hesap: KomutHesabi, isId: string, simdi: numb
       return { hata: `${isAdi(deger, x.isId)}: ${neden}.` };
     }
     const fason = nesne(opsOf(deger)[x.isId]) && Boolean((opsOf(deger)[x.isId] as Nesne).fas);
-    // Sonraki bir satır bu kilidi kaldırdı ya da başka tezgâha yazdıysa (elle bölme) yer artık bu satırın değildir.
+    // Sonraki bir satır bu kilidi kaldırdı ya da başka tezgâha yazdıysa (elle bölme, sıraya alma) yer artık bu satırın değildir.
     const yazili = nesne(deger.locks) ? deger.locks[x.isId] : undefined;
     if (!nesne(yazili) || String(yazili.m) !== x.tezgah) continue;
     if (!fason && !sahada(x.isId) && t.yer(x.isId, x.tezgah, x.S) === null) return { hata: `${isAdi(deger, x.isId)}: ${t.tezgahAdi(x.tezgah)} artık kullanımda değil ya da bu adıma uygun değil.` };
@@ -1266,16 +1269,34 @@ const kapsananlar = (deger: unknown, isler: readonly string[]): string[] => bekl
 const bekleyensiz = (deger: unknown, idler: readonly string[]): unknown =>
   (idler.length === 0 || !nesne(deger) ? deger : { ...deger, bekleyen: bekleyenler(deger).filter((b) => !(nesne(b) && typeof b.id === 'string' && idler.includes(b.id))) });
 
-// Yalnız son dizme planı taşır (boyut). Yeni dizmeden önceki satırlar: geçerli dizmenin planı düşer, yerine farkı kalır; bayatın farkı yazılmaz.
+export function yedeksiz<T extends { komut: SatirKomutu }>(l: readonly T[]): T[] {
+  return l.map((s) => {
+    if (s.komut.tur !== 'diz' || s.komut.yedek === undefined) return s;
+    const { yedek: _, ...komut } = s.komut;
+    return { ...s, komut };
+  });
+}
+// Geri al sonrası sondaki satır yedeği duran dizmeyse planı geri konur. Geçerliliğini oynat söyler: hesaplandığı yer değiştiyse yedek konmaz,
+// plan bugünkü gibi eksik kalır ve yeniden dizilir.
+export function yedegiKoy(c: unknown, l: TaslakSatiri[], kisi: KomutKisisi, h: TaslakHesaplari, biten?: ReadonlySet<string>): TaslakSatiri[] {
+  const s = l.at(-1);
+  if (s?.komut.tur !== 'diz' || s.komut.plan !== null || s.komut.yedek === undefined) return l;
+  const { yedek, gorulen: _, ...kalan } = s.komut;
+  const y = [...l.slice(0, -1), { ...s, komut: { ...kalan, ...yedek } }];
+  return oynat(c, y, kisi, h, biten).hatalar.at(-1) === null ? y : l;
+}
+
+// Yalnız son dizme planı taşır (boyut). Yeni dizmeden önceki satırlar: geçerli dizmenin planı yedeğe düşer, yerine farkı kalır; bayatın farkı ve
+// yedeği yazılmaz, daha eski yedek düşer.
 export function planiDusur(c: unknown, l: readonly TaslakSatiri[], kisi: KomutKisisi, h: TaslakHesaplari): TaslakSatiri[] {
-  return l.map((s, i) => {
+  return yedeksiz(l).map((s, i) => {
     const k = s.komut;
     if (k.tur !== 'diz' || k.plan === null) return s;
     const o = oynat(c, l.slice(0, i), kisi, h), imzasi = dizImzasi(o.deger, s.taban === undefined ? c : null);
-    const { gorulen: _, saha: _s, ...sade } = k;
+    const { gorulen: _, saha, ...sade } = k;
     if (k.onceki.n !== i || k.onceki.imza !== imzasi || (s.taban !== undefined && yerFarki(s.taban, tabanOf(c)).length > 0)) return { ...s, komut: { ...sade, plan: null } };
     const gorulen = gorulenFarki(gorunenPlan(s.dizilmemis ? gorulenOf(c) : o.gorulen ?? gorulenOf(o.deger), s.taban ?? null, c), gorulenOf({ plan: k.plan }));
-    return { ...s, komut: { ...sade, plan: null, onceki: { ...k.onceki, imza: ozet(imzasi) }, gorulen } };
+    return { ...s, komut: { ...sade, plan: null, onceki: { ...k.onceki, imza: ozet(imzasi) }, gorulen, yedek: { plan: k.plan, onceki: k.onceki, ...(saha === undefined ? {} : { saha }) } } };
   });
 }
 
