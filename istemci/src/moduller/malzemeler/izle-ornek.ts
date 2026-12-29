@@ -42,6 +42,9 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/bildirimler/ortada': { satirlar: [] },
 };
 
+// Eklenen dosyanın kendi özeti dönmez: boş örnek dosyadan küçük resim üretmeye kalkıp uyarı vermesin.
+const OZET = '0'.repeat(64);
+
 const katalog = (kisi: Ornek['kisi'], acilis: { ekler?: readonly Kayit[]; logoAcik?: boolean } = {}): Ornek => {
   let no = 0;
   const satir = (kayit: Kayit): Satir => {
@@ -89,7 +92,7 @@ const katalog = (kisi: Ornek['kisi'], acilis: { ekler?: readonly Kayit[]; logoAc
     belgeler.set(malzemeNo, [...onceki, {
       id, ad: b.ad, tur: b.tur, resimNo: b.resimNo ?? null, surum: 1, kapak: false,
       revizyonlar: [{
-        id, sira: 1, harf: b.antetRev ?? 'A', durum: 'yayinda', ozet: b.ozet, dosyaAdi: b.dosyaAdi, dosyaTuru: b.tur === 'teknik-resim' ? 'pdf' : 'step', boyut: 200, not: null, yukleyenAd: kisi.ad, yuklendi: an(),
+        id, sira: 1, harf: b.antetRev ?? 'A', durum: 'yayinda', ozet: OZET, dosyaAdi: b.dosyaAdi, dosyaTuru: b.tur === 'teknik-resim' ? 'pdf' : 'step', boyut: 200, not: null, yukleyenAd: kisi.ad, yuklendi: an(),
         yayinlayanAd: kisi.ad, yayinlandi: an(), onizlemeKareSayisi: 0, antetRev: b.antetRev ?? null, revKodu: b.antetRev ?? 'A',
       }],
     }]);

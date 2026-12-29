@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Seslendirici } from './ses.ts';
-import { bas, dokun, dosyaKoy, ekranDisindaMi, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
+import { bas, dokun, dosyaKoy, goster, hedefAdi, hedefiBul, hepsiTuttuMu, panoMetni, sec, yapistir, yaz, type YaziAlani } from './surucu.ts';
 import { KART_MS, TUS_MS, TUTMA_MS, adimSuresi, okumaSuresi, type Adim, type Beklenti, type GosterimTanimi, type Hedef } from './tanim.ts';
 
 export const HIZLAR = [1, 1.5, 0.75] as const;
@@ -192,8 +192,8 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           const okuma = okumaSuresi(adim), tam = adimSuresi(adim);
           await bekle(okuma * ONCE_PAYI, (g) => {
             oranYaz(Math.min(ONCE_PAYI, g / tam));
-            // Önceki dokunuşla açılan yer kendisi yumuşak kayar ve hedefi ekranın dışına götürebilir.
-            if (ekranDisindaMi(yeri)) goster(yeri);
+            // Önceki dokunuşla açılan yer yumuşak kayarak hedefi ekrandan çıkarabilir, geç gelen bildirim üstünü örtebilir.
+            goster(yeri);
           });
           await sozBitsin();
           await yap(adim, false);
