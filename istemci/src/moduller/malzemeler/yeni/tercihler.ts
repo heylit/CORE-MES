@@ -71,13 +71,14 @@ const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 // 4350: katalogda varsayılan gizli sütunlar; "Sütun düzenini sıfırla" bunlara döner.
 // 4520 a: varsayılan görünen Kod, Malzeme adı, Onay, Kalite, Form, Ölçü; 1280'de menü açıkken yatay kaymadan sığar.
 export const VARSAYILAN_GIZLI: readonly string[] = [
-  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form', 'depoda',
+  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form', 'depoda', 'yerlilik',
 ];
 // Kayıtlı tercih yalnız gizlenenleri yazar; tercih kaydedildikten sonra eklenen sütunun adı orada geçmez ve kendiliğinden açılırdı. Kişinin
 // açtığı böyle sütun `+anahtar` ile saklanır, işareti olmayan kapalı kalır. "Boşta" yalnız "Elde" (`stok`) gizliyken böyledir.
 const SONRADAN: readonly { anahtar: string; ilkGizli: (l: readonly string[]) => boolean }[] = [
   { anahtar: 'bosta', ilkGizli: (l) => l.includes('stok') },
   { anahtar: 'depoda', ilkGizli: () => true },
+  { anahtar: 'yerlilik', ilkGizli: () => true },
 ];
 const isareti = (anahtar: string): string => `+${anahtar}`;
 export function gizliCoz(l: readonly string[]): string[] {

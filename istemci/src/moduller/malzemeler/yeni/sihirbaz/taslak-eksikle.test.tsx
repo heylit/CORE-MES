@@ -42,19 +42,19 @@ describe('ayarda zorunlu alan boşken kart sayfası', () => {
     yaz(/^Ürün adı/, 'ORN pompa');
     expect(screen.queryByRole('region', { name: 'Eksikler' })).toBeNull();
     expect(screen.getByText('Onaya göndermek için gerekenler')).toBeTruthy();
-    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Revizyon, Müşteri ürün kodu.']);
+    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Revizyon, Müşteri parça no.']);
     kaydet('Taslak olarak kaydet');
-    expect(await screen.findByText('ORN-KOD-7 taslak olarak kaydedildi. Onaya göndermek için doldur: Revizyon, Müşteri ürün kodu.')).toBeTruthy();
+    expect(await screen.findByText('ORN-KOD-7 taslak olarak kaydedildi.')).toBeTruthy();
     expect(yazilan(l).map((k) => k.onay.durum)).toEqual(['taslak']);
     expect(screen.queryByText('Kart eksiksiz görünüyor.')).toBeNull();
-    expect(screen.getByText('Taslak olarak kaydedildi; onaya gönderilmedi.')).toBeTruthy();
+    expect(screen.getByText('Taslak olarak kaydedildi; onaya gönderilmedi. Onaya göndermek için doldur: Revizyon, Müşteri parça no.')).toBeTruthy();
   });
 
   test('alanlar dolunca kayıt bugünkü gibi onaya gider', async () => {
     const l = await ac('/malzemeler/yeni?kart=mdz1', { kayit: genel({ ad: 'ORN pompa', rev: 'A' }, 'taslak') });
     bolumAc(/Tanım/);
-    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Müşteri ürün kodu.']);
-    yaz(/^Müşteri ürün kodu/, 'ORN-MUS-1');
+    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Müşteri parça no.']);
+    yaz(/^Müşteri parça no/, 'ORN-MUS-1');
     expect(screen.queryByRole('region', { name: 'Boş zorunlu alanlar' })).toBeNull();
     kaydet('Değişiklikleri kaydet');
     await waitFor(() => { expect(yazilan(l).map((k) => k.onay.durum)).toEqual(['onayda']); });
@@ -83,9 +83,9 @@ describe('ayarda zorunlu alan boşken kart sayfası', () => {
   test('onaydaki kart eksikle kaydedilmez, istek gitmez', async () => {
     const l = await ac('/malzemeler/yeni?kart=mdz1', { kayit: genel({ ad: 'ORN pompa', rev: 'A' }, 'onayda') });
     bolumAc(/Özet ve kayıt/);
-    expect(liste('Eksikler')).toEqual(['TanımBoş: Müşteri ürün kodu.']);
+    expect(liste('Eksikler')).toEqual(['TanımBoş: Müşteri parça no.']);
     kaydet('Değişiklikleri kaydet');
-    expect(await screen.findByText('Kart onayda; kaydetmek için önce doldur: Müşteri ürün kodu.')).toBeTruthy();
+    expect(await screen.findByText('Kart onayda; kaydetmek için önce doldur: Müşteri parça no.')).toBeTruthy();
     expect(yazilan(l)).toEqual([]);
   });
 
@@ -117,7 +117,7 @@ describe('ayarda zorunlu alan boşken kart sayfası', () => {
   test('hem ad hem ayardaki alan boşken her alan tek listede yazar', async () => {
     await ac('/malzemeler/yeni?tur=mamul');
     expect(liste('Eksikler')).toEqual(['TanımZorunlu alanı doldur: Ürün adı.']);
-    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Revizyon, Müşteri ürün kodu.']);
+    expect(liste('Boş zorunlu alanlar')).toEqual(['TanımBoş: Revizyon, Müşteri parça no.']);
   });
 
   test('rotadan açılan eksik kart taslak kalınca rotaya dönülmez', async () => {
@@ -140,7 +140,7 @@ describe('ayarda zorunlu alan boşken onaya gönderme', () => {
     });
     yeniEkranAc('/malzemeler/kart/mdz1');
     fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder' }));
-    expect(await screen.findByText('Onaya göndermek için doldur: Revizyon, Müşteri ürün kodu.')).toBeTruthy();
+    expect(await screen.findByText('Onaya göndermek için doldur: Revizyon, Müşteri parça no.')).toBeTruthy();
     expect(l.filter((x) => x.yontem === 'POST')).toEqual([]);
   });
 });
