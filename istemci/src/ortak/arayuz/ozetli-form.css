@@ -117,7 +117,6 @@
   .tc-ozf-kart { padding: var(--b-3); }
   .tc-ozf-rozet { display: none; }
   .tc-ozf-bolme { padding-inline: var(--b-3); }
-  .tc-ozf-bolme > summary > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tc-ozf-eylem, .tc-ozf-doldur { inline-size: 100%; margin: 0; }
   .tc-ozf-doldur small { display: block; margin: 0; }
   .tc-ozf-hizli, .tc-ozf-hizli[data-tarih] { grid-template-columns: minmax(0, 1fr); }

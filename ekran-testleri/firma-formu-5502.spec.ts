@@ -12,6 +12,7 @@ const formAc = async (page: Page, ac: (yol: string) => Promise<unknown>) => {
   await ac('/musteri-tedarikci?yeni=1');
   await expect(pencere(page).getByLabel(/^Firma adı/)).toBeFocused();
 };
+// Adlar "Örnek" ile başlar: listede örnek firmalardan sonra gelir, onları ilk sayfadan itmez.
 const firmaAc = async (page: Page, ad: string) => {
   const c = await page.request.post(`${ADRES}/api/musteri-tedarikci/firmalar/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: { ad, tur: 'musteri', benzerOnay: true } });
   expect(c.status(), await c.text()).toBe(200);
@@ -26,7 +27,7 @@ test.describe('5502 Yeni firma', () => {
 
   test('elle yaz, adresi yapıştır, Ctrl+Enter: kayıt yazılanla gider, kartı açılır', async ({ page, ac }) => {
     await formAc(page, ac);
-    const ad = `ORN Form ${randomUUID().slice(0, 8)}`;
+    const ad = `Örnek Form ${randomUUID().slice(0, 8)}`;
     await page.keyboard.insertText(ad);
     await expect(kaydet(pencere(page))).toHaveText('Kaydet (1 eksik)');
     await page.keyboard.press('Enter');
@@ -81,7 +82,7 @@ test.describe('5502 Yeni firma', () => {
 
   test('düzenleme aynı düzendedir: özet satırı bölümü açar, Vazgeç karta döner, kayıt sürümle gider', async ({ page, ac }) => {
     await boyla(page);
-    const ad = `ORN Düzen ${randomUUID().slice(0, 8)}`;
+    const ad = `Örnek Düzen ${randomUUID().slice(0, 8)}`;
     await ac(`/musteri-tedarikci?firma=${String(await firmaAc(page, ad))}`);
     await page.locator('[data-duzenle]').click();
     await expect(page.getByRole('dialog', { name: `Düzenle: ${ad}` })).toBeVisible();

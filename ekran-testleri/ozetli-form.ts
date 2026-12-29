@@ -6,7 +6,7 @@ export const alanlar = (pencere: Locator) => pencere.locator('.tc-ozf-ana');
 export const kaydet = (pencere: Locator) => pencere.getByRole('button', { name: /^Kaydet(?!,)/ });
 export const kayma = (pencere: Locator) => alanlar(pencere).evaluate((e) => e.scrollHeight - e.clientHeight);
 // Kutusuna ya da ekrana sığmayan yazı: pencere kendi içinde kırptığı için belge ölçüsü bunu göstermez.
-// Uzun ad ve sokak adresi tek satırlık kutuda kayar: `data-kayan` onları ayırır. Kapalı bölümün boş ipucu telefonda bilerek kısalır.
+// Uzun ad ve sokak adresi tek satırlık kutuda kayar: `data-kayan` onları ayırır. Bölümün boş ipucu telefonda bilerek kısalır (firma formu).
 const kesilenler = (pencere: Locator) => pencere.evaluate((p) => [...p.querySelectorAll<HTMLElement>('input:not([type=radio], [data-kayan]), button, label, b, small:not(summary > small:not([data-dolu])), em, span, h2, h3, p')].filter((e) => {
   const k = e.getBoundingClientRect();
   return k.width > 1 && ((e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') || k.right > window.innerWidth + 1);
