@@ -57,6 +57,19 @@ describe('adımın kendi nedeni: sıra ve kapsam (5525)', { timeout: 280_000 }, 
     assert.deepEqual(n(elIsi), dortYerde(kapaliNedeni(kapali)));
   });
 
+  test('K14: rota yeniden numaralandıysa adım Kokpit planındaki numarasını da taşır; rotada olmayan adımda o numara boştur', async () => {
+    const m = await w.merkez(false), i = await w.istasyon(m.id); await w.makine(i.id);
+    const [ayni, ayrisan, rotasiz] = [await w.is({ tur: 'istasyon', id: i.id }), await w.is({ tur: 'istasyon', id: i.id }), await w.is({ tur: 'istasyon', id: i.id })];
+    const kimlik = (await w.sahip().tek<{ k: number }>('SELECT operasyon_id AS k FROM uretim_emirleri_is_emri WHERE id = $1', [ayrisan]))!.k;
+    await sql('UPDATE uretim_emirleri_is_emri SET op_no = 77 WHERE id = ANY ($1)', [[ayrisan, rotasiz]]);
+    // Tetikleyici numarayla birlikte kimliği de değiştirir; gerçek hâlde kimlik kalır.
+    await sql('UPDATE uretim_emirleri_is_emri SET operasyon_id = $2 WHERE id = $1', [ayrisan, kimlik]);
+    await sql('UPDATE uretim_emirleri_is_emri SET operasyon_id = NULL WHERE id = $1', [rotasiz]);
+    const { adimlar } = await o.tamam<AdimNedenleriCevabi>(o.c.planlama, 'GET', '/plan/adim-nedenleri');
+    const numara = async (id: number) => { const { e } = (await w.sahip().tek<{ e: number }>('SELECT uretim_emri_id AS e FROM uretim_emirleri_is_emri WHERE id = $1', [id]))!; const a = adimlar.find((x) => x.uretimEmriId === e)!; return [a.opNo, a.motorOpNo]; };
+    assert.deepEqual([await numara(ayni), await numara(ayrisan), await numara(rotasiz)], [[10, 10], [77, 10], [77, null]]);
+  });
+
   test('T15: insanlı istasyonda makinesi seçili adım, makineyi adıyla ve istasyondaki kişi eksiğini söyler', async () => {
     const m = await w.merkez(true);
     const kur = async (kisili: boolean) => {

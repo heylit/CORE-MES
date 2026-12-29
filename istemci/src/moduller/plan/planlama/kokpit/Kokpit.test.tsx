@@ -836,6 +836,21 @@ describe('Kokpit', () => {
     expect(document.querySelector('.tc-pyq-ust .tc-pyq-engel-dugme')).toBeNull();
   });
 
+  it('5525: yerleşmeyen adımın nedeni sunucudan okunur, Engeller panelinde düzeltme yeriyle yazar', async () => {
+    const c = structuredClone(ornekCalisma()), plan = c.plan as unknown as { ops: Record<string, unknown>; fail: string[]; failNeden: Record<string, unknown> };
+    delete plan.ops['2.40']; plan.fail = ['2.40']; plan.failNeden = { '2.40': { kod: 'aday' } };
+    const urun = c.D.siparisler.find((s) => s.id === '2')!.urun, steps = c.D.urunler.find((u) => u.id === urun)!.rota!.map((a, i) => ({ seq: i + 1, opNo: (i + 1) * 10 }));
+    const durum = { emirler: { orders: [{ id: '2', no: 'ORN-2', itemId: urun, status: 'acik' }], opStatus: {} }, routes: { [urun]: { steps } } };
+    const get = vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/adim-nedenleri' ? { adimlar: [
+      { uretimEmriId: 2, emirNo: 'ORN-2', opNo: 40, motorOpNo: 40, kaynakTuru: 'kisi', neden: 'ORN kişisinin vardiyası seçilmedi.', nedenKodu: 'kisi-vardiyasiz', hedef: { tur: 'kisi', id: 9, ad: 'ORN' } }] } : null) as never));
+    ac({ calisma: c, depo: { ...DEPO, durum } as unknown as PlanlamaDeposu });
+    await waitFor(() => { expect(get).toHaveBeenCalledWith('/plan/adim-nedenleri'); });
+    fireEvent.click(document.querySelector<HTMLElement>('.tc-pyq-ust .tc-pyq-engel-dugme')!);
+    const panel = screen.getByRole('complementary', { name: 'Engeller' });
+    expect(await within(panel).findByText('ORN kişisinin vardiyası seçilmedi.')).toBeTruthy();
+    expect(within(panel).getByRole('region', { name: 'Vardiya yok' }).textContent).toContain('Kişiye iş merkezinde açık bir vardiya seçin.');
+  });
+
   // 3457-1 A: Engeller düğmesi engel varken durur, sayısını taşır; panel açılır, Duruş ve mesai onu kapatır, kapat düğmesi kapatır.
   it('Engeller düğmesi paneli açar ve kapatır; Duruş ve mesai açılınca Engeller kapanır', () => {
     ac();

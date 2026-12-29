@@ -502,8 +502,10 @@ const EKSIK_NEDENI = {
   aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri bulunamadı',
   ayarci: 'bu istasyonun açık saatlerinde ayarcı yok', cikarildi: 'emir plandan çıkarıldı; Yerleştir ile geri konur',
 } as const;
-export function eksikNedeni(p: Pick<OkunanPlan, 'fail' | 'failNeden'> | null, id: string): string {
-  const n = p?.failNeden?.[id];
+// Sunucu adımın kendi eksiğini ölçtüyse cümle onunkidir (sonraki yazıya bağlanır, noktasız).
+export function eksikNedeni(p: Pick<OkunanPlan, 'fail' | 'failNeden'> | null, id: string, nedenler?: ReadonlyMap<string, { neden: string }>): string {
+  const n = p?.failNeden?.[id], kendi = nedenler?.get(id);
+  if (kendi !== undefined && n?.kod !== 'cikarildi') return kendi.neden.replace(/\.$/, '');
   if (n?.tani) return zamanTanisiYazisi(n.tani);
   if (n?.ufukDisi) return 'önceki adım planlama süresinin dışına taşıyor; o bitmeden başlayamaz. Önceki adımın nedenine bakın.';
   if (n) return EKSIK_NEDENI[n.kod];

@@ -4,6 +4,7 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import { SUREN_TASIMA, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { MemoryRouter } from 'react-router-dom';
 import { HazirlikBaglami } from './hazirlik.ts';
+import { AdimNedenleriSaglayici, type AdimNedenleri } from './adim-nedenleri.ts';
 import { PlanSirasi, TakvimCipi, type PlanSirasiOzellikleri } from './PlanSirasi.tsx';
 import { kartTasi, siraliKartlar, type EmirBilgisi } from './plan-sirasi.ts';
 import { sahteTaslak } from './taslak-test-yardim.ts';
@@ -32,14 +33,14 @@ const calisma = (w: Record<string, unknown> = {}, plan: unknown = { ozet: { wT: 
 beforeEach(() => { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.removeItem('coremes.kokpit-plan-sirasi'); });
 
-function kur(ek: Partial<PlanSirasiOzellikleri> = {}, c = calisma()) {
+function kur(ek: Partial<PlanSirasiOzellikleri> = {}, c = calisma(), nedenler: AdimNedenleri = new Map()) {
   const { t, yazilan } = sahteTaslak(1, { wT: 20, late: 0, n: 4 });
   const secimYaz = vi.fn(), yerlestir = vi.fn(), bastanKur = vi.fn(), bildir = vi.fn();
   const o: PlanSirasiOzellikleri = {
     c, m: { isler: ISLER, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: KARTLAR, zaman: (x) => `t${String(x)}`, taslak: t, yazabilir: true, mesgul: false,
     secim: new Set(), secimYaz, yerlestir, bastanKur, bildir, ...ek,
   };
-  const r = render(<PlanSirasi {...o} />);
+  const r = render(<PlanSirasi {...o} />, { wrapper: ({ children }) => <AdimNedenleriSaglayici.Provider value={{ nedenler, acabilir: () => true }}>{children}</AdimNedenleriSaglayici.Provider> });
   return { t, yazilan, secimYaz, yerlestir, bastanKur, bildir, r, o };
 }
 const satir = (anahtar: string): HTMLElement => document.querySelector(`[data-ps-satir="${anahtar}"]`)!;
@@ -222,9 +223,9 @@ const BOLUNMUS = {
   'E1.10': isAdimi('E1.10', 'T1', 8, 11, { pay: { no: 1, n: 2, asil: 'E1.10', adet: 22 } }),
   'E1.10~2': isAdimi('E1.10~2', 'T2', 12, 15, { adim: 'E1.10', pay: { no: 2, n: 2, asil: 'E1.10', adet: 22 } }),
 };
-function kurAdim(ek: Partial<PlanSirasiOzellikleri> = {}, isler: Record<string, KokpitIsi> = ADIM_ISLERI) {
+function kurAdim(ek: Partial<PlanSirasiOzellikleri> = {}, isler: Record<string, KokpitIsi> = ADIM_ISLERI, nedenler: AdimNedenleri = new Map()) {
   const tasi = vi.fn(), bolAc = vi.fn();
-  const k = kur({ m: { isler, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null), kart('F1', [F1], null)], tasi, bolAc, ...ek });
+  const k = kur({ m: { isler, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, kartlar: [kart('E1', [E1], null), kart('F1', [F1], null)], tasi, bolAc, ...ek }, calisma(), nedenler);
   ac('k:E1');
   return { ...k, tasi, bolAc };
 }
@@ -293,6 +294,16 @@ describe('PlanSirasi adımları (4288)', () => {
     const kaynak = (id: string) => adimSatiri(id).querySelector('[data-sutun="kaynak"]')?.textContent;
     expect([kaynak('E1.20'), kaynak('E1.30')]).toEqual(['Uygun kaynak yok', 'Fason']);
     expect(within(adimSatiri('E1.20')).queryAllByRole('combobox')).toEqual([]);
+  });
+
+  it('5525: sunucunun nedeni kaynak hücresinde cümlesiyle yazar; yeri olan adımda neden yazılmaz', () => {
+    const { 'E1.20': _iki, ...isler } = ADIM_ISLERI;
+    const n = { uretimEmriId: 1, emirNo: 'ORN-UE-E1', opNo: 20, motorOpNo: 20, kaynakTuru: 'kisi', neden: 'ORN istasyonundaki yetkin kişinin vardiyası seçilmedi.', nedenKodu: 'kisi-vardiyasiz', hedef: null } as const;
+    const e = { ...E1, durum: 'plansiz' as const, adimlar: E1.adimlar.map((a) => (a.id === 'E1.20' ? { ...a, adaylar: [] } : a)) };
+    kurAdim({ kartlar: [kart('E1', [e], null)] }, isler, new Map([['E1.20', n], ['E1.10', n]]));
+    const kaynak = (id: string) => adimSatiri(id).querySelector('[data-sutun="kaynak"]')?.textContent;
+    expect(kaynak('E1.20')).toBe(`Uygun kişi yok${n.neden}`);
+    expect(kaynak('E1.10')).not.toContain(n.neden);
   });
 
   it('T9 plansız emirde adımlar görünür, seçiciler kapalı', () => {

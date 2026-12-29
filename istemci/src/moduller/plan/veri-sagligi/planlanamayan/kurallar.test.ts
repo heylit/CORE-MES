@@ -68,6 +68,9 @@ describe('planlanamayan emir kuralları (2779, 4109)', () => {
     expect(adres('sure-bos')).toBe('/recete-rota/sureler');
     expect(adres('istasyon-yok')).toBe('/recete-rota/schema?kayit=11');
     expect(gecis('kisi-vardiyasiz')).toMatchObject({ yol: '/vardiya/personel', islem: 'sayfa.vardiya' });
+    expect(gecis('kisi-vardiyasiz', { tur: 'kisi', id: 12, ad: 'ORN' })).toMatchObject({ yol: '/istasyonlar/personel?kisi=12', islem: 'sayfa.istasyonlar', baslik: 'Kişi kartı' });
+    expect(gecis('kisi-vardiyasiz', { tur: 'istasyon', id: 7, ad: 'ORN' })).toMatchObject({ yol: '/istasyonlar/personel' });
+    expect(gecis('yetkin-kisi-yok')).toMatchObject({ yol: '/istasyonlar/yetkinlik' });
     expect(gecis('makine-yok')).toMatchObject({ yol: '/istasyonlar', islem: 'sayfa.istasyonlar' });
     expect(gecis('ufuk')).toMatchObject({ yol: '/plan/ayarlar?yer=motor' });
     expect(gecis('oncul')).toBeNull();

@@ -283,7 +283,7 @@ function VardiyaBolumu({ p }: { p: Personel }) {
       <>
         <Tanimlar satirlar={[
           { etiket: 'İş merkezi', deger: `${w.isMerkezi.kod} ${w.isMerkezi.ad}` },
-          { etiket: 'Vardiya', deger: w.secili ?? 'Seçili vardiya yok: iş merkezinin bütün vardiyalarında' },
+          { etiket: 'Vardiya', deger: w.secili ?? 'Vardiya seçilmedi' },
         ]}
         />
         <Tablo

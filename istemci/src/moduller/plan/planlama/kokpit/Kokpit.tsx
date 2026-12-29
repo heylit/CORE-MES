@@ -68,6 +68,7 @@ import { YayinKapisi, YayinSeridi } from './YayinSeridi.tsx';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { adimSayimlari } from './pano.ts';
 import { gerideOzeti } from './plan-gercek.ts';
+import { ADIM_NEDENLERI_ISLEMI, AdimNedenleriSaglayici, useAdimNedeniOkumasi } from './adim-nedenleri.ts';
 import { HazirlikBaglami, hazirliksizOzeti, useHazirlikOzeti } from './hazirlik.ts';
 import { DISARIDA_NOTU, cikarilabilirler, cikarilanSayisi, cikarmaIletisi, disaridaKalanlar } from './plandan-cikar.ts';
 import { EmirAdimlari, SiraSeridi, type GeriOzeti, type PlanlaDurumu, type PlanlaIstegi, type YerlestirmeHedefi } from './Yerlestirme.tsx';
@@ -312,7 +313,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
 
   const say = useMemo(() => sayim(m.emirler), [m]);
   const ufukSonu = ufukGunu() * 24;
-  const engelGruplari = useMemo(() => engeller(p, m, cx, ufukSonu, zaman), [p, m, cx, ufukSonu, zaman]);
+  const nedenler = useAdimNedeniOkumasi(m, c.D, o.depo.durum, yetki.islemVar(ADIM_NEDENLERI_ISLEMI));
+  const nedenBaglami = useMemo(() => ({ nedenler, acabilir: yetki.islemVar }), [nedenler, yetki.islemVar]);
+  const engelGruplari = useMemo(() => engeller(p, m, cx, ufukSonu, zaman, nedenler), [p, m, cx, ufukSonu, zaman, nedenler]);
   const engelOzet = useMemo(() => engelOzeti(p, engelGruplari), [p, engelGruplari]);
   const engelAc = (): void => { if (!engelAcik) sec(null, null); setAyarAcik(false); setAyarYon(null); setKapasiteAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(!engelAcik); };
   const plansizlar = useMemo(() => m.emirler.filter((e) => e.durum === 'plansiz' && e.cikarildi === undefined).map((e) => e.id), [m]);
@@ -1179,6 +1182,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   return (
     <EmirKisaSaglayici value={emirKisa}>
     <HazirlikBaglami.Provider value={hazirlikBaglami}>
+    <AdimNedenleriSaglayici.Provider value={nedenBaglami}>
     <YayinIsaretleri.Provider value={onayAcik ? yayinEmirleri : null}>
     <div className="tc-pyq" data-bol-onizleme={salt ? '' : undefined} data-satir-boyu={satirBoyu} data-goz={goz} data-duzen={klasik ? 'klasik' : 'liste'} data-tam={siraTam ? '' : undefined} ref={kok}>
       {!klasik && (
@@ -1561,6 +1565,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       >{onay?.ileti}</OnayPenceresi>
     </div>
     </YayinIsaretleri.Provider>
+    </AdimNedenleriSaglayici.Provider>
     </HazirlikBaglami.Provider>
     </EmirKisaSaglayici>
   );

@@ -155,10 +155,15 @@ const GECISLER: Readonly<Record<DuzeltmeYeri, Gecis>> = {
   'plan-ayarlari': { yol: '/plan/ayarlar?yer=motor', islem: 'plan.planlama-oku', baslik: 'Motor ayarları', urunlu: false },
   plan: { yol: '/plan', islem: 'plan.planlama-oku', baslik: 'Planlama Kokpiti', urunlu: false },
 };
-export function gecis(kod: PlanlanamamaNedeni): Gecis | null {
+// Hedefi kişi olan nedenin yeri kişinin kartı, istasyonun kişileri olanınki Personel, yetkin kişi eksiğininki Yetkinlik sayfasıdır.
+const personel = (kisi?: number): Gecis => ({ yol: `/istasyonlar/personel${kisi === undefined ? '' : `?kisi=${String(kisi)}`}`, islem: 'sayfa.istasyonlar', baslik: kisi === undefined ? 'Personel' : 'Kişi kartı', urunlu: false });
+export function gecis(kod: PlanlanamamaNedeni, hedef: Kontrol['hedef'] = null): Gecis | null {
+  if (hedef?.tur === 'kisi') return personel(hedef.id);
+  if (kod === 'kisi-vardiyasiz' && hedef?.tur === 'istasyon') return personel();
+  if (kod === 'yetkin-kisi-yok') return { yol: '/istasyonlar/yetkinlik', islem: 'sayfa.istasyonlar', baslik: 'Yetkinlik', urunlu: false };
   const yer: DuzeltmeYeri | null = NEDEN_DUZELTME_YERI[kod];
   return yer === null ? null : GECISLER[yer];
 }
 
 // Düğmenin gittiği adres: ürünlü geçişte ürün seçili açılır.
-export const gecisAdresi = (g: Gecis, urunId: number): string => (g.urunlu ? `${g.yol}?kayit=${String(urunId)}` : g.yol);
+export const gecisAdresi = (g: Gecis, urunId: number | null): string => (g.urunlu && urunId !== null ? `${g.yol}?kayit=${String(urunId)}` : g.yol);

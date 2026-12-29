@@ -11,6 +11,7 @@ import { kartSonucu } from './yol.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { CIKAR_NOTU } from './plandan-cikar.ts';
 import { useEmirKisa } from '../ortak/emir-no.ts';
+import { useAdimNedenleri } from './adim-nedenleri.ts';
 
 // Sağdaki sabit özet (5518): seçilen siparişin (siparişsizse emrin) sonucu (bitiş, termin, geçse neden), yapılabilecekler ve adımları.
 // Gantt'ın yanında durur; dar ekranda üstüne açılır.
@@ -81,6 +82,7 @@ const durumYazisi = (k: SiraKarti): string => {
 
 export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
   const emirKuyrugu = useEmirKisa();
+  const { nedenler } = useAdimNedenleri();
   // Elle yerleştirilen adım (3488 a); başka karta geçince ya da başka iş seçilince düşer.
   const [elle, setElle] = useState<string | null>(null);
   useEffect(() => { setElle(null); }, [k.kok]);
@@ -167,7 +169,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                 const govde = (
                   <>
                     <span>{String(i + 1)}. {a.ad}</span>
-                    <small data-yeri-yok={x ? undefined : a.id}>{x ? `${paylar.length > 1 ? paylar.map((y) => `${payYazisi(y, true) ?? ''} ${kod(y.m)}`).join(' + ') : x.fason ? 'Fason' : kod(x.m)} · ${zaman(Math.min(...paylar.map((y) => y.S)))} → ${zaman(Math.max(...paylar.map((y) => y.C))).slice(6)}${x.ufukDisi ? ` · ufuk sonrasında ${sureYaz(x.ufukDisi)} çalışma` : ''}` : `yeri yok: ${eksikNedeni(p, a.id)}`}</small>
+                    <small data-yeri-yok={x ? undefined : a.id}>{x ? `${paylar.length > 1 ? paylar.map((y) => `${payYazisi(y, true) ?? ''} ${kod(y.m)}`).join(' + ') : x.fason ? 'Fason' : kod(x.m)} · ${zaman(Math.min(...paylar.map((y) => y.S)))} → ${zaman(Math.max(...paylar.map((y) => y.C))).slice(6)}${x.ufukDisi ? ` · ufuk sonrasında ${sureYaz(x.ufukDisi)} çalışma` : ''}` : `yeri yok: ${eksikNedeni(p, a.id, nedenler)}`}</small>
                     {paylar.length > 1 && <small data-pay-ozet={a.id}><Simge ad="layers" boyut="k" />{paylar.map((y) => `${payYazisi(y) ?? ''}${y.pay?.sayilan !== undefined ? ` · sayılan ${String(y.pay.sayilan)}` : ''}`).join(' · ')}</small>}
                     {m.bolme?.[a.id] && <small data-bolme-neden={a.id}>Kayıtlı bölme uygulanamadı: {m.bolme[a.id]!.metin}</small>}
                     {x?.kilitli && <small className="tc-pyq-ld-kilit" data-elle-kilit={a.id}><Simge ad="lock" boyut="k" />elle · kilitli</small>}
