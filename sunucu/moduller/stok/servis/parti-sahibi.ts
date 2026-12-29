@@ -4,7 +4,7 @@ import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { kartSahiplikleri, malzemeOzetleri, musteriKartlari, type KartSahipligi } from '../../malzemeler/disari.ts';
 import { firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { emirlerinMusterileri, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
-import { binde, KART_BASKA_SAHIPLI, KART_MUSTERI_MALZEMESI_DEGIL, KIMIN_MALZEMESI_SECIN, LOT_SAHIBI_FARKLI, LOT_SAHIBI_GIRISE_UYMAZ, SAHIP_YALNIZ_DIGER, partiOnerisi } from '../kurallar.ts';
+import { BELGEDE_FARKLI_SAHIP, binde, KART_BASKA_SAHIPLI, KART_MUSTERI_MALZEMESI_DEGIL, KIMIN_MALZEMESI_SECIN, LOT_SAHIBI_FARKLI, LOT_SAHIBI_GIRISE_UYMAZ, SAHIP_YALNIZ_DIGER, partiOnerisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 export const partininSahibi = async (db: Db, partiId: number | null): Promise<number | null> => partiId === null ? null : (await sorgular.partiSahipleri(db, [partiId])).get(partiId) ?? null;
@@ -56,10 +56,22 @@ export async function kabulSahibi(db: Db, g: { tur: string; malzemeIdler: readon
   if (baska !== undefined) throw dogrulama(KART_BASKA_SAHIPLI(await kod(baska)), 'sahipFirmaId');
   return (malzemeId) => (kartlar.get(malzemeId)?.tekSahip === null ? sahip : null);
 }
+// Düzeltilen belgenin sahibi. Bütün miktarı müşterinin olan kartta sahibi kart söyler, sayılmaz. Belgede kalan kartların lotları farklı sahiplerdeyse
+// (kartın seçimi sonradan değişmiştir) tek sahip birini yanlış yazar.
+export async function duzeltilenSahip(db: Db, satirlar: readonly { malzemeId: number; partiId: number | null }[], kalan: ReadonlySet<number>): Promise<number | undefined> {
+  if (kalan.size === 0) return undefined;
+  const [kartlar, lotlar] = [await kartSahiplikleri(db, satirlar.map((s) => s.malzemeId)), await sorgular.partiSahipleri(db, satirlar.flatMap((s) => s.partiId ?? []))];
+  const lotta = satirlar.filter((s) => (kartlar.get(s.malzemeId)?.tekSahip ?? null) === null), kalanlar = lotta.filter((s) => kalan.has(s.malzemeId));
+  const sahipler = new Set((kalanlar.length > 0 ? kalanlar : lotta).map((s) => (s.partiId === null ? null : lotlar.get(s.partiId) ?? null)));
+  if (sahipler.size > 1) throw dogrulama(BELGEDE_FARKLI_SAHIP, 'satirlar');
+  return [...sahipler][0] ?? undefined;
+}
 // Yeni açılan parti sahibini alır; var olan partiye yalnız sahibi aynı olan miktar girer.
-export async function girenSahibiYaz(db: Db, kisiId: number, g: { partiId: number; yeni: boolean; sahip: number | null; alan: string }): Promise<void> {
+export async function girenSahibiYaz(db: Db, kisiId: number, g: { partiId: number; malzemeId: number; yeni: boolean; sahip: number | null; alan: string }): Promise<void> {
   if (g.yeni) { if (g.sahip !== null) await sorgular.partiSahibiYaz(db, g.partiId, g.sahip, kisiId); return; }
-  if (await partininSahibi(db, g.partiId) === g.sahip) return;
+  const lotun = await partininSahibi(db, g.partiId);
+  // Bütün miktarı müşterinin olan kartta girişin sahibini kart söyler; lotta yazılı olan aynı müşteriyse giriş onundur.
+  if (lotun === g.sahip || g.sahip === null && lotun === (await kartSahiplikleri(db, [g.malzemeId])).get(g.malzemeId)?.tekSahip) return;
   throw dogrulama(LOT_SAHIBI_GIRISE_UYMAZ((await sorgular.partiBul(db, g.partiId))?.lotNo ?? String(g.partiId)), g.alan);
 }
 
