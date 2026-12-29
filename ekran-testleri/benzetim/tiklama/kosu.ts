@@ -4,9 +4,10 @@ import { expect } from '@playwright/test';
 import type { Browser, PlaywrightWorkerArgs } from '@playwright/test';
 import { robotAyariOku } from '../ayar.ts';
 import { denetciAc } from '../denetci/denetci.ts';
+import { kopmalariOku } from '../denetci/lot-kopmalari.ts';
 import { denetle } from '../denetci/robot-adimi.ts';
 import { KosuKaydi } from '../kayit.ts';
-import { LOTLU_KOSU, LOT_AYARI_YOLU, lotSatiriYaz, lotSayisi, sayilanIsler } from '../lot-akisi.ts';
+import { LOTLU_KOSU, LOT_AYARI_YOLU, kopmaSatiriYaz, lotSatiriYaz, lotSayisi, sayilanIsler } from '../lot-akisi.ts';
 import { altTohum, rastgeleUret } from '../tohum.ts';
 import { planlamaKaydiAc, tesisGunu, tesisKur, yetkinlikVer } from './hazirlik.ts';
 import { istemciAc } from './istemci.ts';
@@ -68,7 +69,10 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     }));
     denenmedi = denenmeyenler.reduce((a, b) => a + b, 0);
     await denetle({ kayit, denetci, gun: 1, an: 'her-adim' });
-    if (lotAkisi) lotSatiriYaz(kayit, { gun: 1, rol: 'tiklama', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
+    if (lotAkisi) {
+      lotSatiriYaz(kayit, { gun: 1, rol: 'tiklama', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
+      kopmaSatiriYaz(kayit, { gun: 1, rol: 'tiklama', sayilar: (await kopmalariOku(denetci.vt, { haricler: [...eskiler] })).sayilar });
+    }
     kayit.bitir('bitti');
   } catch (h) {
     kayit.bitir('durdu', h instanceof Error ? h.message : String(h));
