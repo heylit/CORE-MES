@@ -99,7 +99,7 @@ describe('stok: karar bekleyen dönen parça gönderilmişken sayım azaltılır
     await say(b, -2, true);
     await karar(a, 'ret');
     await karar(b, 'onay');
-    assert.deepEqual(await hal(ust), { 'istasyon red': 8, 'oda serbest': 2 });
+    assert.deepEqual(await hal(ust), { 'istasyon red': 8, 'oda sartli': 2 });
     await denge();
   });
   test('şartlı ve serbest parçadan karışık sayılıp bir kısmı gönderilen: yalnız istasyonda kalan kadarı azalır', async () => {

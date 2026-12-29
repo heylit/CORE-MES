@@ -10,6 +10,8 @@ import { ILK_PARCA_RETI, KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-ku
 export const ONCEKI_KARARI_BEKLER = ' · önceki adımın kararını bekler';
 // Yan malzemesi bekler olduğu için bekler giren ürün: adımların kararı onu serbest bırakmaz.
 export const MALZEMENIN_KARARINI_BEKLER = ' · malzemenin kararını bekler';
+// Karar bekler giren ürünün önceki operasyonda şartlı kabul edilmiş kadarı: onay onu serbest değil şartlı bırakır (5538).
+export const SARTLI_GELDI = ' · şartlı kabul edilmiş';
 // Rette, hiçbir kararı beklemediği hâlde bekler duran parçanın serbest bırakılması. "Kalite kararı: ret" ile başlamaz: işlenmiş ret sayılmasın.
 export const BEKLEMEYEN_PARCA = 'Kalite kararı: beklemeyen parça serbest';
 // Reddedilenin o mu, başka yerde duran mı olduğu sayımlardan bilinmeyen parçanın kırmızıya alınması. Fazladan kırmızıdır, işlenmiş ret sayılmaz.
@@ -135,7 +137,8 @@ export const baskaKarariBeklerIletisi = (adet: number, opNolari: readonly number
   varsa(adet, (n) => `${n} başka adımın kararını da bekliyor (${[...opNolari].sort((a, b) => a - b).map((x) => `OP ${String(x)}`).join(', ')}); o karar verilince serbest olur.`);
 
 // Sayılanın önceki adımda karar bekleyen ve reddedilmiş parçadan çıkan kadarı, binde.
-export interface GirdiKusuru { bekleyen: bigint; red: bigint }
+// sartli: şartlı kabul edilmiş kadarı; o da ürüne ayrı girer, sayımın sağlamını şartlı yapmaz (5533).
+export interface GirdiKusuru { bekleyen: bigint; red: bigint; sartli?: bigint }
 // Sayana; adet: sayılan (binde). kirmizidan: reddedilmediği hâlde reddedilmiş bir parçanın ham maddesinden sayılan.
 export function oncekiKararIletileri(adet: bigint, kusur: GirdiKusuru, kirmizidan = 0n): string[] {
   const red = enAzi(adet, kusur.red), hamdan = enAzi(adet - red, kirmizidan), bekleyen = enAzi(adet - red - hamdan, kusur.bekleyen);
@@ -158,17 +161,80 @@ export function kusurluAdet(kusurlu: bigint, kalem: { giris: bigint; miktar: big
   return sayilan <= 0n ? 0n : enAzi(kalem.giris, (sayilan * bolen + bolunen - 1n) / bolunen * 1000n);
 }
 // Ürün (ya da adımın çıktı kartı) girişinin hâllere bölünmesi. taban: sayımın kendi kalitesi, yan malzeme ve şartlı parçanın en kötüsü; ürünün kalanına
-// geçer. bekleyen, red: taşınan parçanın o hâldeki bölümünden çıkan. ek: girişin açıklamasının sonu.
+// geçer. bekleyen, red, sartli: taşınan parçanın o hâldeki bölümünden çıkan; bekleyenSartli: bekleyenin şartlı kabul edilmiş kadarı. ek: girişin
+// açıklamasının sonu.
 export interface UrunGirisi { kalite: KaliteDurumu; miktar: bigint; ek: string }
-export function urunGirisleri(giris: bigint, g: { sayim: KaliteDurumu; taban: KaliteDurumu; bekleyen: bigint; red: bigint }): UrunGirisi[] {
+export function urunGirisleri(giris: bigint, g: { sayim: KaliteDurumu; taban: KaliteDurumu; bekleyen: bigint; red: bigint; sartli?: bigint; bekleyenSartli?: bigint }): UrunGirisi[] {
   const kendi = g.sayim === 'karar_bekliyor', bekler = g.taban === 'karar_bekliyor';
   const red = g.taban === 'red' ? giris : enAzi(giris, g.red), bekleyen = enAzi(giris - red, g.bekleyen);
+  const kalan = giris - red - (bekler ? 0n : bekleyen), sartli = g.taban === 'serbest' || kendi ? enAzi(kalan, (g.sartli ?? 0n) + (kendi ? g.bekleyenSartli ?? 0n : 0n)) : 0n;
+  const onceki = bekler ? 0n : bekleyen, oncekiSartli = enAzi(onceki, g.bekleyenSartli ?? 0n);
   const girisler: UrunGirisi[] = [
-    { kalite: g.taban, miktar: giris - red - (bekler ? 0n : bekleyen), ek: bekler && !kendi ? MALZEMENIN_KARARINI_BEKLER : '' },
-    { kalite: 'karar_bekliyor', miktar: bekler ? 0n : bekleyen, ek: ONCEKI_KARARI_BEKLER },
+    { kalite: g.taban, miktar: kalan - sartli, ek: bekler && !kendi ? MALZEMENIN_KARARINI_BEKLER : '' },
+    { kalite: kendi ? 'karar_bekliyor' : 'sartli', miktar: sartli, ek: kendi ? SARTLI_GELDI : '' },
+    { kalite: 'karar_bekliyor', miktar: onceki - oncekiSartli, ek: ONCEKI_KARARI_BEKLER },
+    { kalite: 'karar_bekliyor', miktar: oncekiSartli, ek: `${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}` },
     { kalite: 'red', miktar: red, ek: kendi ? KARARINI_BEKLER : '' },
   ];
   return girisler.filter((x) => x.miktar > 0n);
+}
+// Sayımı azaltılan üründen dönen parçanın şartlı kadarı, kalemin miktarıyla (5533). cekilen: kalemin duran çıkışı, sartli şartlı, bekleyen karar bekler
+// yazılmış olanı; urun: azaltmadan sonra kalan ürün girişi, sartliUrun onun şartlısı. Kalan üründe görünen şartlı parça kadarı çıkmış kalır, artanı döner.
+// sartliGelen: azaltmadan önce ürünün, kararını beklerken çıkmış şartlı parçadan gelen adedi; çıkışı bekler yazıldığından onu yalnız ürün bilir.
+// Dönen: bekleyenden, şartlının bekler çıkmış olanı; bekler dönen önce odur.
+export interface SartliDonus { miktar: bigint; bekleyenden: bigint }
+type SartliKalem = { giris: bigint; miktar: bigint; oran?: GelenOrani | undefined };
+export function sartliDonen(
+  donen: bigint, g: { cekilen: bigint; sartli: bigint; bekleyen: bigint; urun: bigint; sartliUrun: bigint; sartliGelen: bigint }, kalem: SartliKalem,
+): SartliDonus {
+  const yok = { miktar: 0n, bekleyenden: 0n };
+  if (donen <= 0n || kalem.giris <= 0n) return yok;
+  const { pay, payda } = kalem.oran !== undefined && kalem.oran.pay > kalem.oran.payda ? kalem.oran : { pay: 1, payda: 1 };
+  const parcasi = (urun: bigint): bigint => urun * kalem.miktar * BigInt(payda) / (kalem.giris * BigInt(pay));
+  const bekleyenden = enAzi(g.bekleyen, parcasi(g.sartliGelen)), cikan = g.sartli + bekleyenden;
+  if (cikan <= 0n) return yok;
+  const kalir = g.sartliUrun >= g.urun && g.urun > 0n ? cikan : parcasi(g.sartliUrun);
+  const enAz = donen - (g.cekilen - cikan), istenen = cikan - kalir;
+  // Yuvarlamadan artan kırıntı ayrı satır olmaz.
+  return { miktar: enAzi(enAzi(donen, cikan), istenen > enAz ? (istenen + 5n >= cikan ? cikan : istenen) : enAz > 0n ? enAz : 0n), bekleyenden };
+}
+// 5536: parçası stokta görünmeyen işte ürüne şartlı girecek adet, binde. Hangi parçanın sayıldığı bilinmez: sağlam önce sayılır, şartlı gelen kalan
+// sayılmamış parçanın artık karşılayamadığı kadar ürüne geçer. urun: sayımdan önce ürüne giren, sartliUrun onun şartlısı.
+export function sartliGiren(fark: bigint, gelen: { sartli: number; giren: number | null }, urun: bigint, sartliUrun: bigint): bigint {
+  const sayilmamis = gelen.giren === null ? 0n : BigInt(gelen.giren) * 1000n - urun - fark;
+  const eksik = BigInt(gelen.sartli) * 1000n - (sayilmamis > 0n ? sayilmamis : 0n) - sartliUrun;
+  return eksik > 0n ? enAzi(fark, eksik) : 0n;
+}
+// 5538: karar bekleyen parçanın önceki operasyonda şartlı kabul edilmiş kadarı, hâl hâl. Hareketler eskiden yeniye. Bekleyenden bir bölümü çıkarken sağlamı
+// önce çıkmış, dönerken şartlısı önce dönmüş sayılır: hangi parça olduğu bilinmeyince şart yitmez.
+type BekleyenUcu = { statuId: number | null; kalite: KaliteDurumu } | null;
+// sartliGeldi: ürünün şartlı gelmiş girişi ya da onun geri alınması. giris: yeni üretilen ürün, bekleyenden çıkıp dönen değil.
+export interface BekleyenHareketi { nereden: BekleyenUcu; nereye: BekleyenUcu; miktar: bigint; sartliGeldi: boolean; giris: boolean }
+export function bekleyendekiSartli(hareketler: readonly BekleyenHareketi[]): Map<number | null, bigint> {
+  const kaplar = new Map<string, { toplam: bigint; sartli: bigint }>(), kap = (ad: string) => kaplar.get(ad) ?? kaplar.set(ad, { toplam: 0n, sartli: 0n }).get(ad)!;
+  const cikar = (ad: string, miktar: bigint, sartliOnce: boolean): bigint => {
+    const k = kap(ad), saglam = k.toplam - k.sartli, sartli = enAzi(k.sartli, sartliOnce ? miktar : miktar > saglam ? miktar - saglam : 0n);
+    k.toplam -= enAzi(k.toplam, miktar);
+    k.sartli -= sartli;
+    return sartli;
+  };
+  const koy = (ad: string, miktar: bigint, sartli: bigint): void => { const k = kap(ad); k.toplam += miktar; k.sartli += sartli; };
+  const bekler = (u: BekleyenUcu): boolean => u?.kalite === 'karar_bekliyor';
+  // Bekleyenin çıkıp geri dönebildiği yer: kırmızı ya da düşülmüş.
+  const disi = (u: BekleyenUcu, statuId: number | null): string => `${u === null ? 'düşülen' : u.kalite} ${String(statuId)}`;
+  for (const { nereden, nereye, miktar, sartliGeldi, giris } of hareketler) {
+    if (bekler(nereden) && bekler(nereye)) {
+      if (nereden!.statuId !== nereye!.statuId) koy(String(nereye!.statuId), miktar, cikar(String(nereden!.statuId), miktar, false));
+    } else if (bekler(nereden)) {
+      const ad = String(nereden!.statuId);
+      if (nereye?.kalite === 'serbest') { const k = kap(ad); k.toplam -= enAzi(k.toplam, miktar); k.sartli = enAzi(k.sartli, k.toplam); }
+      else koy(disi(nereye, nereden!.statuId), miktar, cikar(ad, miktar, sartliGeldi || nereye?.kalite === 'sartli'));
+    } else if (bekler(nereye)) {
+      const gelen = nereden?.kalite === 'sartli' || sartliGeldi ? miktar : giris || nereden?.kalite === 'serbest' ? 0n : cikar(disi(nereden, nereye!.statuId), miktar, true);
+      koy(String(nereye!.statuId), miktar, gelen);
+    }
+  }
+  return new Map([...kaplar].flatMap(([ad, k]) => (/^(null|\d+)$/.test(ad) && k.sartli > 0n ? [[ad === 'null' ? null : Number(ad), k.sartli] as const] : [])));
 }
 export const serbestGiren = (girisler: readonly UrunGirisi[]): bigint => girisler.reduce((t, x) => (x.kalite === 'serbest' || x.kalite === 'sartli' ? t + x.miktar : t), 0n);
 
@@ -216,9 +282,16 @@ export function teslimsizPay<T extends { kaliteDurumu: 'karar_bekliyor' | 'red';
 // Parça sonraki adıma önceki adımın kararını beklerken geçmiş, karar o oradayken verilmiş olabilir: azaltmada yazıldığı hâle değil bugünkü kararına döner.
 type ParcaHali = HesaptakiParca['hal'];
 const kalitesininHali = (k: KaliteDurumu): ParcaHali => (k === 'karar_bekliyor' ? 'bekleyen' : k === 'red' ? 'red' : 'serbest');
-// Azalan parça önce kendi hâlinde yazılmış satırdan, yetmezse sırayla ötekilerden alınır.
+// Dönen parça önce kendi hâlinde çıkmış olandan, yetmezse sırayla ötekilerden alınır.
 const HAL_SIRASI: Readonly<Record<ParcaHali, readonly ParcaHali[]>> = { serbest: ['serbest', 'bekleyen', 'red'], bekleyen: ['bekleyen', 'serbest', 'red'], red: ['red', 'bekleyen', 'serbest'] };
-export const halUzakligi = (aranan: KaliteDurumu, yazilan: KaliteDurumu): number => HAL_SIRASI[kalitesininHali(aranan)].indexOf(kalitesininHali(yazilan));
+// Azalan ürün önce kendi kalitesiyle yazılmış satırdan alınır. Yetmezse kararını beklerken yazılmış, sonra karara bağlanmış satırdan: şartlısı şartlı gelmiş
+// (sartliGeldi), sağlamı öyle gelmemiş olandan. Serbest ile şartlı girişin yeri ancak en sonda değişir; yoksa kalan girişlerin şartlısı stoktakini tutmaz.
+const GIRIS_SIRASI: Readonly<Record<KaliteDurumu, readonly KaliteDurumu[]>> = {
+  serbest: ['serbest', 'karar_bekliyor', 'sartli', 'red'], sartli: ['sartli', 'karar_bekliyor', 'serbest', 'red'],
+  karar_bekliyor: ['karar_bekliyor', 'serbest', 'sartli', 'red'], red: ['red', 'karar_bekliyor', 'serbest', 'sartli'],
+};
+export const girisUzakligi = (aranan: KaliteDurumu, yazilan: KaliteDurumu, sartliGeldi: boolean): number =>
+  GIRIS_SIRASI[aranan].indexOf(yazilan) * 2 + Number(yazilan === 'karar_bekliyor' && (aranan === 'serbest' || aranan === 'sartli') && sartliGeldi !== (aranan === 'sartli'));
 
 // Önceki adıma dönen parçaların oradaki bugünkü hâli, adetle. miktar: hepsinin miktarı. gec: beklerken ilerlemiş parça, o ilerideyken verilmiş kararla
 // bugün serbest, kırmızı olabilir mi. Malzemesinin kararını da bekliyor olabilecek parça serbest sayılmaz.
@@ -280,22 +353,33 @@ export function serbestiAyir(yazilan: readonly KaliteMiktari[], serbest: bigint)
 }
 // Dönen miktarın çıkışlara ve hâllere dağılımı. Karar beklerken çıkmış olan dönenin hâlini alır (sonradan öyle bir karar verilmemişse malzemesinin
 // kararını bekliyordur, öyle döner); serbest, şartlı ya da kırmızı çıkmış olan çıktığı gibi döner. eksiden: serbest dönenin, teslim alınmadan sayıldığı
-// için eksiden dönen (yerinden hiç çıkmamış) bölümü.
-export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: string }>(cikislar: readonly T[], istenen: bigint, haller: DonenHaller, eksiden = 0n): DonenCikis<T>[] {
+// için eksiden dönen (yerinden hiç çıkmamış) bölümü. sartli: dönenin şartlı kadarı; önce şartlı
+// çıkmıştan alınır. Verilmezse çıkış sırası geçerlidir.
+export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: string }>(cikislar: readonly T[], istenen: bigint, haller: DonenHaller, eksiden = 0n, sartli: SartliDonus | null = null): DonenCikis<T>[] {
   if (donenAdet(haller) <= 0 || istenen <= 0n) return [];
   const hedef = donenMiktari(istenen, haller);
   hedef.serbest -= eksiden;
   const sonuc = cikislar.map((cikis): DonenCikis<T> & { kalan: bigint } => ({ cikis, miktar: 0n, paylar: [], kalan: binde(cikis.miktar) }));
+  const siraliSonuc = sartli === null ? sonuc : [...sonuc].sort((a, b) => Number(b.cikis.kaliteDurumu === 'sartli') - Number(a.cikis.kaliteDurumu === 'sartli'));
+  // Bekler dönen önce şartlı sayılır; serbest dönenin şartlısı ondan kalandır.
+  let sartliKalan = sartli === null ? 0n : sartli.miktar - enAzi(sartli.miktar, enAzi(sartli.bekleyenden, hedef.bekleyen));
   for (const h of ['serbest', 'bekleyen', 'red'] as const) {
-    for (const yazilan of HAL_SIRASI[h]) for (const x of sonuc) {
-      const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(hedef[h], x.kalan) : 0n;
+    for (const yazilan of HAL_SIRASI[h]) for (const x of h === 'serbest' ? siraliSonuc : sonuc) {
+      const sinirli = sartli !== null && x.cikis.kaliteDurumu === 'sartli';
+      const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(hedef[h], sinirli ? enAzi(sartliKalan, x.kalan) : x.kalan) : 0n;
       if (m <= 0n) continue;
       const kararli = (haller.ham === true && h === 'red') || (yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h]);
-      const kalite = kararli ? h : x.cikis.kaliteDurumu, ayni = x.paylar.find((p) => p.kalite === kalite);
-      if (ayni === undefined) x.paylar.push({ kalite, miktar: m }); else ayni.miktar += m;
+      // Kararını beklerken çıkan şartlı parça onaydan sonra şartlı döner.
+      const sartliya = kararli && h === 'serbest' ? enAzi(m, sartliKalan) : 0n;
+      sartliKalan -= sartliya;
+      for (const p of [{ kalite: 'sartli' as const, miktar: sartliya }, { kalite: kararli ? h : x.cikis.kaliteDurumu, miktar: m - sartliya }]) {
+        const ayni = x.paylar.find((y) => y.kalite === p.kalite);
+        if (ayni !== undefined) ayni.miktar += p.miktar; else if (p.miktar > 0n) x.paylar.push(p);
+      }
       x.miktar += m;
       x.kalan -= m;
       hedef[h] -= m;
+      if (sinirli) sartliKalan -= m;
     }
   }
   // Parçanın miktarı yuvarlanmışsa iki hâlin sınırı bir çıkışın içinde kalabilir: kırıntı o çıkışın büyük payınındır.
@@ -307,4 +391,4 @@ export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: str
 }
 // Bütün olarak geri alınan girişin fazlası yeniden girerken neyi beklediğini korur.
 export const girisinEki = (aciklama: string | null): string =>
-  [ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER].find((ek) => aciklama?.endsWith(ek) === true) ?? '';
+  [`${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, ONCEKI_KARARI_BEKLER, MALZEMENIN_KARARINI_BEKLER, KARARINI_BEKLER, SARTLI_GELDI].find((ek) => aciklama?.endsWith(ek) === true) ?? '';

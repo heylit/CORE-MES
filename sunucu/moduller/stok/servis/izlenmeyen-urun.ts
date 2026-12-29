@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { type AdimGecisi, adimGecisi } from '../../uretim-emirleri/disari.ts';
-import { type GirdiKusuru, type UrunGirisi, urunGirisleri, yansiyanKusurlu } from '../gecen-karar-kurallar.ts';
+import { type AdimGecisi, adimGecisi, sonAdimaSartliGelen } from '../../uretim-emirleri/disari.ts';
+import { type GirdiKusuru, SARTLI_GELDI, sartliGiren, type UrunGirisi, urunGirisleri, yansiyanKusurlu } from '../gecen-karar-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type DonenSayimi, donenHavuzu, donenParcayiGeriTasi, reddiSayildigiHaleCevir } from './donen-parca.ts';
@@ -23,6 +23,18 @@ export async function urunHalleri(
   // Kendi kararını bekleyen sayımın hepsi bekler; önceki adımı bekleyen kadarı ayrılmaz.
   const kusur = { bekleyen: g.kalite === 'karar_bekliyor' ? 0n : artan('bekleyen'), red: artan('red') };
   return { girisler: urunGirisleri(g.fark, { sayim: g.kalite, taban: g.kalite, ...kusur }).reverse(), kusur };
+}
+
+// 5536: ürünün sağlam girecek ya da kendi kararını bekleyecek kadarından, önceki adımlarda şartlı kabul edilmiş parçaya düşeni ayrı girer. Fasondan dönmüş parça kendi kalitesiyle
+// sayılır (3871), burada bölünmez. isEmriId: parçanın geçtiği son adım.
+export async function sartlisiniAyir(db: Db, d: DonenSayimi, isEmriId: number, girisler: readonly UrunGirisi[]): Promise<UrunGirisi[]> {
+  const ayrilan = girisler.find((x) => x.kalite === 'serbest' || (d.kalite === 'karar_bekliyor' && x.kalite === 'karar_bekliyor')), gelen = ayrilan === undefined ? null : await sonAdimaSartliGelen(db, isEmriId);
+  if (ayrilan === undefined || gelen === null || await donenHavuzu(db, d) !== null) return [...girisler];
+  const urun = await sorgular.sayimGirisKaliteleri(db, d.malzemeId, [...new Set([...gelen.emirler, ...d.emirler])]);
+  const fark = girisler.reduce((t, x) => t + x.miktar, 0n);
+  const sartli = enAzi(ayrilan.miktar, sartliGiren(fark, gelen, binde(urun.toplam), binde(urun.sartli)));
+  const sartlisi: UrunGirisi = ayrilan.kalite === 'serbest' ? { kalite: 'sartli', miktar: sartli, ek: '' } : { kalite: 'karar_bekliyor', miktar: sartli, ek: SARTLI_GELDI };
+  return girisler.flatMap((x) => (x !== ayrilan ? [x] : [sartlisi, { ...x, miktar: x.miktar - sartli }].filter((y) => y.miktar > 0n)));
 }
 
 // Azaltılan sayımın fasondan dönmüş parçası hâl hâl geri taşınır: bekler ya da kırmızı sayılmış olan da sayımdan önceki yerine ve kalitesine döner.

@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type EmirAilesi, emirAilesi, paylaraBol } from './kol-emri.ts';
-import { emirlerinIsEmriIdleri, emirlerinKatildigi, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirlerinIsEmriIdleri, emirlerinKatildigi, isEmriOzetleri, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { bekleyenCevirmeler, binde, bindenMetin, type CevirmeKaynagi, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
@@ -103,6 +103,26 @@ async function yerindeSayilan(db: Db, d: DonenSayimi): Promise<bigint> {
   const alinan = (await sorgular.alinmisDonenler(db, d.malzemeId, d.emirler)).reduce((t, x) => t + binde(x.miktar), 0n);
   return art(d.onceki - alinan - binde(await sorgular.sayimGirisleri(db, d.malzemeId, d.emirler)));
 }
+// 5534: işin bu istasyona getirdiği parçadan artık sayılamayacak olan: yerinde sayılan ile oradan hurdaya ya da fireye çıkan. İşten ayrılan ama ona
+// katılmamış kolun kendi getirdiğinden fazla harcadığı da işin parçasıdır.
+async function istasyondaHarcanan(db: Db, d: DonenSayimi, havuz: DonenHavuzu): Promise<bigint> {
+  const cikan = await sorgular.urunFireleri(db, d.malzemeId, havuz.uyeler.map((u) => u.id), d.konumId);
+  const cikani = (emirler: readonly number[]): bigint => cikan.filter((f) => emirler.includes(f.uretimEmriId)).reduce((t, f) => t + binde(f.miktar), 0n);
+  const kollari = havuz.uyeler.filter((u) => !d.emirler.includes(u.id));
+  const istasyonlar = await isEmriOzetleri(db, kollari.flatMap((u) => (u.sonIsEmriId === null ? [] : [u.sonIsEmriId])));
+  const kollarin = async (ustler: readonly number[]): Promise<bigint> => {
+    let toplam = 0n;
+    for (const u of kollari.filter((k) => ustler.includes(havuz.aile.ustleri(k.id)[0] ?? 0))) {
+      const istasyonId = u.sonIsEmriId === null ? null : istasyonlar.get(u.sonIsEmriId)?.istasyonId ?? null;
+      const burada = istasyonId !== null && await sorgular.istasyonKonumu(db, istasyonId) === d.konumId;
+      const sayilan = burada ? await yerindeSayilan(db, { ...d, emirler: [u.id], onceki: u.saglam }) : 0n;
+      const gelen = (await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, [u.id])).reduce((t, g) => t + binde(g.gelen), 0n);
+      toplam += art(sayilan + cikani([u.id]) + await kollarin([u.id]) - gelen);
+    }
+    return toplam;
+  };
+  return await yerindeSayilan(db, d) + cikani(d.emirler) + await kollarin(d.emirler);
+}
 // Parçanın lotu işin ya da (bölünen işte) üst işlerinindir.
 export const lotlari = (soy: readonly number[]) => (b: { partiEmriId: number | null }): boolean => b.partiEmriId !== null && soy.includes(b.partiEmriId);
 
@@ -128,13 +148,13 @@ export async function depodakiDonenler(db: Db, malzemeId: number, emirId: number
 
 // Alınan döner. cevrilen: bu sayımın istasyonda başka statüden çevirdiği kadarı.
 export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, giris: bigint, cevrilen: bigint): Promise<bigint> {
-  const duran = await sayilmamis(db, d);
+  const havuz = await donenHavuzu(db, d), duran = havuz?.sayilmamis ?? null;
   const miktar = duran === null ? giris : enAz(giris, art(duran - cevrilen));
   let kalan = miktar;
   const ustler = (await emirAilesi(db, d.emirler)).ustleri(d.uretimEmriId);
   const soy = duran === null ? d.emirler : [...d.emirler, ...ustler];
   const gelenler = await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler);
-  let istasyondaki = duran === null ? 0n : art(gelenler.reduce((t, g) => t + binde(g.gelen), 0n) - await yerindeSayilan(db, d) - cevrilen);
+  let istasyondaki = havuz === null ? 0n : art(gelenler.reduce((t, g) => t + binde(g.gelen), 0n) - await istasyondaHarcanan(db, d, havuz) - cevrilen);
   if (istasyondaki > 0n) {
     const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, d.emirler, [], d.konumId, d.malzemeId, d.statuId)).map((n) => [`${String(n.partiId)}|${n.kaliteDurumu}`, binde(n.miktar)]));
     for (const b of (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, FASON_KALITELERI)).filter(lotlari(soy))) {

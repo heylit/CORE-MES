@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
+import { ONCEKI_KARARI_BEKLER, SARTLI_GELDI } from '../../gecen-karar-kurallar.ts';
 import { EKSI_KAPANDI, MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type AlanGecisi, type FasonKaynakYerleri, type HamOlayi, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, HATALI_PAYI_DEGIL_SQL, HATALI_PAYI_SQL, HATALI_TESLIMI_DEGIL_SQL, KULLANILABILIR_SQL, TAKIM_YERI_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
@@ -139,8 +140,9 @@ export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, em
   db.sorgu(
     `WITH h AS (
        SELECT h.id, CASE WHEN h.hedef_konum_id = $2 THEN h.kaynak_konum_id ELSE h.hedef_konum_id END AS karsi, CASE WHEN h.hedef_konum_id = $2 THEN h.miktar ELSE -h.miktar END AS m
-         FROM stok_hareketi h
+         FROM stok_hareketi h JOIN stok_konum hk ON hk.id = h.hedef_konum_id
         WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND $2 IN (h.kaynak_konum_id, h.hedef_konum_id)
+          AND NOT (h.kaynak_konum_id = $2 AND hk.firma_yeri)
           AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
           AND (h.aciklama IS NULL OR (h.aciklama NOT LIKE '%${DONEN_ALINDI}' AND h.aciklama NOT LIKE '%${DONEN_GERI}'))
      ), y AS (SELECT karsi, m, sum(m) OVER (PARTITION BY karsi ORDER BY id) AS yuruyen FROM h)
@@ -162,22 +164,41 @@ export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly numbe
             (-LEAST(min(yuruyen), 0))::text AS "usttenAlinan", bool_or(NOT giris AND m > 0) AS dondu
        FROM y GROUP BY emir`, [malzemeId, emirler]);
 // 5235: emirlerin ürününün işletmeden fire çıkışları. sayim: hurda sayımınınki; elle: sağlam ya da şartlı parçanın elle çıkışı; diger: reddedilen parçanınki.
-// Firmada hasarlı çıkan parça işletmeye dönmemiştir, girmez.
+// Firmada hasarlı çıkan parça işletmeye dönmemiştir, girmez. konumId verilirse yalnız o konumdan çıkanlar.
 export interface UrunFiresi { uretimEmriId: number; isEmriId: number | null; tur: 'sayim' | 'elle' | 'diger'; miktar: string }
-export const urunFireleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<UrunFiresi[]> =>
+export const urunFireleri = (db: Db, malzemeId: number, emirler: readonly number[], konumId: number | null = null): Promise<UrunFiresi[]> =>
   db.sorgu(
     `SELECT h.uretim_emri_id AS "uretimEmriId", h.is_emri_id AS "isEmriId",
             CASE WHEN h.aciklama LIKE '${HURDA_ACIKLAMASI}%' THEN 'sayim' WHEN h.is_emri_id IS NULL AND COALESCE(h.kaynak_kalite_durumu, 'serbest') IN ('serbest', 'sartli') THEN 'elle' ELSE 'diger' END AS tur,
             sum(h.miktar)::text AS miktar
        FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
       WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND NOT k.firma_yeri
+        AND ($3::int IS NULL OR h.kaynak_konum_id = $3)
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      GROUP BY 1, 2, 3`, [malzemeId, emirler]);
+      GROUP BY 1, 2, 3`, [malzemeId, emirler, konumId]);
 // 5231: emirlerin sayımının yeni ürün olarak yazdığı, geri alınmamış girişi.
 export const sayimGirisleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<string> => (await db.tek<{ m: string }>(
   `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
     WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
       AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler]))!.m;
+// 5533: aynı girişlerin toplamı ve şartlı kabul edilmiş parçadan gelen kadarı; kararını beklerken girmiş olan dahil. bekleyenden: önceki adımın kararını
+// bekleyen parçadan şartlı gelen, kendiBekleyen: sayımının kendisi karar beklerken şartlı gelen.
+export interface GirisKaliteleri { toplam: string; sartli: string; bekleyenden: string; kendiBekleyen: string }
+export const sayimGirisKaliteleri = async (db: Db, malzemeId: number, emirler: readonly number[]): Promise<GirisKaliteleri> => (await db.tek<GirisKaliteleri>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS toplam, COALESCE(sum(h.miktar) FILTER (WHERE h.hedef_kalite_durumu = 'sartli' OR h.aciklama LIKE $3), 0)::text AS sartli,
+          COALESCE(sum(h.miktar) FILTER (WHERE h.aciklama LIKE $4), 0)::text AS bekleyenden, COALESCE(sum(h.miktar) FILTER (WHERE h.aciklama LIKE $5), 0)::text AS "kendiBekleyen" FROM stok_hareketi h
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.aciklama LIKE '${URETIM_SAYIMI}%'
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [malzemeId, emirler, `%${SARTLI_GELDI}%`, `%${SARTLI_GELDI}${ONCEKI_KARARI_BEKLER}`, `%${SARTLI_GELDI}`]))!;
+// 5538: işin, kararını bekleyen parçaya giren ve ondan çıkan hareketleri, eskiden yeniye.
+export const bekleyenHareketleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{
+  nStatu: number | null; nKalite: KaliteDurumu | null; hStatu: number | null; hKalite: KaliteDurumu | null; miktar: string; sartliGeldi: boolean; giris: boolean;
+}[]> => db.sorgu(
+  `SELECT h.kaynak_statu_id AS "nStatu", CASE WHEN h.kaynak_konum_id IS NOT NULL THEN COALESCE(h.kaynak_kalite_durumu, 'serbest') END AS "nKalite",
+          h.hedef_statu_id AS "hStatu", CASE WHEN h.hedef_konum_id IS NOT NULL THEN COALESCE(h.hedef_kalite_durumu, 'serbest') END AS "hKalite", h.miktar::text AS miktar,
+          h.tur = 'giris' AS giris, (h.tur = 'giris' AND h.aciklama LIKE $3) OR COALESCE(g.tur = 'giris' AND g.aciklama LIKE $3, false) AS "sartliGeldi"
+     FROM stok_hareketi h LEFT JOIN stok_hareketi g ON g.id = h.geri_alinan_id
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($2::int[]) AND 'karar_bekliyor' IN (h.kaynak_kalite_durumu, h.hedef_kalite_durumu)
+    ORDER BY h.id`, [malzemeId, emirler, `%${SARTLI_GELDI}%`]);
 // 5255: aynı girişler satır satır, son yazılan önce.
 export interface SayimGirisi { id: number; uretimEmriId: number; miktar: string; konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; aciklama: string }
 export const sayimGirisSatirlari = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<SayimGirisi[]> => db.sorgu(
