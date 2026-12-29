@@ -12,11 +12,11 @@ test('sorunlar: ekranda düşen hata listeye girer, açılır, "Düzeltildi" ile
   await page.evaluate((ad) => { setTimeout(() => { throw new Error(`ORN ${ad} düştü`); }, 0); }, iz);
 
   // Aynı başlıkta aynı anda koşan başka genişliğin satırı da olabilir: kendi satırı özgün hata metniyle bulunana dek liste yenilenir.
-  const satirlar = page.getByText('Siparişler ekranında hata: beklenmeyen hata').locator('visible=true');
-  const pencere = page.getByRole('dialog', { name: /Siparişler ekranında hata/ });
+  const satirlar = page.getByText('Satış siparişleri ekranında hata: beklenmeyen hata').locator('visible=true');
+  const pencere = page.getByRole('dialog', { name: /Satış siparişleri ekranında hata/ });
   await expect(async () => {
     await ac('/sistem/sorunlar');
-    await page.getByPlaceholder('Ekran, uç ya da hata ara').fill('Siparişler ekranında');
+    await page.getByPlaceholder('Ekran, uç ya da hata ara').fill('Satış siparişleri ekranında');
     await expect(satirlar.first()).toBeVisible({ timeout: 2_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     for (let i = 0; i < await satirlar.count(); i += 1) {

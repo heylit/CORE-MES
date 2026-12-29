@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import {
-  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonBos, kolaEkle,
-  seritteYerlestir, sirali, sonrakiBagimlilik, statuNo, terminBos, turKisa, yeniAdim, type Adim, type Dugum, type EksikAlani, type Malzeme,
+  operasyonKodu, adimAdi, adimCarpani, adimDali, bagimlilikYaz, dalBilgileri, dalEtiketi, dalYerlesimi, disKontrolMu, fasonMu, fasonTuruAdi, hazirlikBolumu, islemSuresiBos, istasyonBos, kolaEkle,
+  seritteYerlestir, sirali, sonrakiBagimlilik, statuNo, turKisa, yeniAdim, type Adim, type Dugum, type EksikAlani, type Malzeme,
 } from './kurallar.ts';
 import { SURUKLE_TURU, surukleAdim, surukleCoz } from './surukle.ts';
 import { yeniKimlik } from './useRotaDuzeni.ts';
@@ -12,7 +12,7 @@ import { SablonSecici } from './SablonSecici.tsx';
 import { KalemPenceresi, type KalemTuru } from './KalemPenceresi.tsx';
 import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
 import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
-import { adimTuru, gunMetni, SureSeridi, sureGirdisi, sureMetni, type YmSatiri } from './SureSeridi.tsx';
+import { adimTuru, gunBos, gunIpucu, gunMetni, SureSeridi, sureGirdisi, sureMetni, type YmSatiri } from './SureSeridi.tsx';
 import { ANA_HAT, disarida, hatYerlesimi, zamanCizelgesi } from './yatayHat.ts';
 
 // 3248: yatay hat. Rota soldan sağa akar; ana hat üst şeritte, her dal kendi şeridindedir. Dal ayrıldığı adımın ardından iner,
@@ -78,18 +78,22 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
   const fason = fasonMu(a);
   const miktar = d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar;
   const dk = sureGirdisi(r, d)(a).dk;
-  const yer = fason ? (a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'Fason firma seçilmedi') : disKontrolMu(a) ? 'Dış kontrol' : ist ? ist.name : 'İstasyon seçilmedi';
+  const yer = fason ? (a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'Firma sonra seçilir') : disKontrolMu(a) ? 'Dış kontrol' : ist ? ist.name : 'İstasyon seçilmedi';
   const yerIpucu = ist && !disarida(a) ? `${ist.code} ${ist.name}` : yer;
   // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
-  const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;
+  const yerEksigi: EksikAlani | undefined = istasyonBos(a) ? 'istasyon' : undefined;
+  const firmaBos = fason && !a.fasonId;
+  // Tablodaki "Hazırlık dk" ile aynı sayı: ayar içindedir.
+  const { ayarDk } = hazirlikBolumu(a);
   const yazilmayan = Object.keys(r.duzen.bekleyen(d.id).hucreler).some((x) => x.startsWith(`${a.id}|`));
-  const sureEksigi: EksikAlani | undefined = terminBos(a) ? 'termin' : islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
+  const sureEksigi: EksikAlani | undefined = islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
   return (
     <button
       type="button" data-hk={a.id}
       className={`tc-rr1-hk${secili ? ' tc-rr1-secili' : ''}`} data-tur={adimTuru(a)} {...(yazilmayan ? { 'data-yazilmayan': '' } : {})}
       onClick={(e) => {
-        const alan = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik]')?.dataset.eksik as EksikAlani | undefined;
+        const y = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik], [data-alan]')?.dataset;
+        const alan = (y?.eksik ?? y?.alan) as EksikAlani | undefined;
         if (alan) r.eksigeGit(d.id, a.id, alan);
         else r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar });
       }}
@@ -103,10 +107,16 @@ function HatKarti({ r, d, a, secili, suruk, talimat }: {
         <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}</span>
       </span>
       <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon seç'}</b>
-      <small className="tc-rr1-hk-ist" title={yerEksigi ? `${yerIpucu}: girmek için dokun` : yerIpucu} data-eksik={yerEksigi}>{yer}</small>
+      <small className="tc-rr1-hk-ist" title={yerEksigi ? `${yerIpucu}: girmek için dokun` : firmaBos ? 'Rota firmasız onaylanır; firma fasona gönderilmeden önce seçilir. Şimdi seçmek için dokun' : yerIpucu} data-eksik={yerEksigi} data-alan={firmaBos ? 'firma' : undefined}>{yer}</small>
+      {!disarida(a) && (
+        <small className="tc-rr1-hk-sureler">
+          <span data-alan="hazirlik" title={`Parti başına hazırlık${ayarDk === null ? '' : `, ${sayi(ayarDk)} dk ayar içinde`}; değiştirmek için dokun`}>Hazırlık {a.setup === null ? 'boş' : `${sayi(a.setup)} dk`}</span>
+          <span data-alan="sure" title="Parça başına işlem; değiştirmek için dokun">İşlem {islemSuresiBos(a) || a.proc === null ? 'boş' : `${sayi(a.proc)} dk`}</span>
+        </small>
+      )}
       <span className="tc-rr1-hk-alt">
-        <strong className="tc-rr1-hk-sure" data-eksik={sureEksigi} title={sureEksigi ? 'Girmek için dokun' : a.rejectPct > 0 ? `Fire payı %${sayi(a.rejectPct)}` : undefined}>
-          {disarida(a) ? (terminBos(a) ? 'Termin yok' : gunMetni(a)) : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? sureMetni(dk) : 'Süre yok: istasyon yok'}
+        <strong className="tc-rr1-hk-sure" data-eksik={sureEksigi} data-alan={gunBos(a) ? 'termin' : undefined} title={gunBos(a) ? `${gunIpucu(r.fasonGunu)}. Yazmak için dokun` : sureEksigi ? (islemSuresiBos(a) ? 'Girmek için dokun' : 'İstasyon seçilince hesaplanır') : a.rejectPct > 0 ? `Fire payı %${sayi(a.rejectPct)}` : undefined}>
+          {disarida(a) ? gunMetni(a, r.fasonGunu) : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? sureMetni(dk) : 'Süre bekliyor'}
         </strong>
         {fason && <span className="tc-rr1-hk-fason">{fasonTuruAdi(a, op)}</span>}
         <TalimatIsareti k={talimat} />
@@ -270,7 +280,7 @@ export function YatayHat({ r, kok, adet, adetYaz }: { r: RotaEkrani; kok: Dugum;
                         <div key={x.id} className="tc-rr1-hk tc-rr1-hk-ym" data-tur={adimTuru(x)} {...(j === n - 1 ? { 'data-ymkaynak': b.alt.nid } : {})}>
                           <span className="tc-rr1-hk-bar"><span className="tc-rr1-abbr">{operasyonKodu(b.alt.adimlar.map((y) => y.a), x, op) ?? '???'}</span><span className="tc-rr1-oseq">OP {statuNo(x)}</span></span>
                           <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon'}</b>
-                          <small className="tc-rr1-hk-sure">{disarida(x) ? gunMetni(x) : dk !== null ? sureMetni(dk) : 'Süre yok'}</small>
+                          <small className="tc-rr1-hk-sure">{disarida(x) ? gunMetni(x, r.fasonGunu) : dk !== null ? sureMetni(dk) : 'Süre yok'}</small>
                         </div>
                       );
                     })}

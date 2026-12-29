@@ -1974,10 +1974,10 @@ export type YansimaKomutu =
   | { komut: 'durdur'; nedenKodu: string; makineKodu: string | null; hazirlik: boolean }
   | { komut: 'bitir' }
   // kararBekliyor: adetin ilk parça kararı beklenirken sayılan kısmı (131 b); TMI'de sağlama değil karar bekleyene yazılır.
-  // refakatPartisiId: terminalde açık refakat kartı (kart #156); yoksa null ve kartı stok sayımdan bulur.
-  | { komut: 'saglam'; adet: number; kararBekliyor: number; refakatPartisiId: number | null }
+  // refakatPartisiId: terminalde açık refakat kartı (kart #156); yoksa null ve kartı stok sayımdan bulur. kartSistemden (5511): kartı kişi okutmadı.
+  | { komut: 'saglam'; adet: number; kararBekliyor: number; refakatPartisiId: number | null; kartSistemden?: true }
   // Eksi hurda düzeltmedir (kart #1194): nedeni verilmezse TMI son hurdanın nedenini yazar.
-  | { komut: 'hurda'; adet: number; nedenKodu: string | null; refakatPartisiId: number | null };
+  | { komut: 'hurda'; adet: number; nedenKodu: string | null; refakatPartisiId: number | null; kartSistemden?: true };
 
 export interface YansimaKarari {
   // `tmi-ue` paketinde emir; `tmi-ie` paketinde null, emir iş emrinden çözülür (servis.ts `kararinEmri`).
@@ -2076,17 +2076,18 @@ function kimlikAlani(satir: Readonly<Record<string, unknown>>, alan: string): nu
 function sayimKomutu(satir: Readonly<Record<string, unknown>>): { komut: YansimaKomutu } | { neden: string } {
   const delta = satir['delta'];
   const refakatPartisiId = sayimKarti(satir);
+  const kart = { refakatPartisiId, ...(refakatPartisiId !== null && satir[KART_SISTEMDEN_ALANI] === true ? { kartSistemden: true as const } : {}) };
   if (typeof delta !== 'number' || !Number.isSafeInteger(delta)) return { neden: 'Sayım farkı tam sayı değil.' };
   if (delta === 0) return { neden: SIFIR_SAYIM };
   if (satir['kind'] === 'good') {
     const bekleyen = satir[KARAR_BEKLIYOR_ALANI];
     const kararBekliyor = typeof bekleyen === 'number' && Number.isSafeInteger(bekleyen) && delta > 0 ? Math.min(Math.max(bekleyen, 0), delta) : 0;
-    return { komut: { komut: 'saglam', adet: delta, kararBekliyor, refakatPartisiId } };
+    return { komut: { komut: 'saglam', adet: delta, kararBekliyor, ...kart } };
   }
   if (satir['kind'] !== 'scrap') return { neden: 'Sayım türü tanınmıyor.' };
   const kod = kodMetni(satir['reason']);
-  if (delta < 0) return { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, refakatPartisiId } };
-  return kod === null ? { neden: 'Hurda nedeni yok: CORE nedensiz hurda kabul etmez.' } : { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, refakatPartisiId } };
+  if (delta < 0) return { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, ...kart } };
+  return kod === null ? { neden: 'Hurda nedeni yok: CORE nedensiz hurda kabul etmez.' } : { komut: { komut: 'hurda', adet: delta, nedenKodu: kod, ...kart } };
 }
 
 // Elle bölünmüş iş (kart #1572): parça kendi adedinden fazla sağlam sayamaz (düzeltme ve hurda serbest). Parça plandan kalktıysa sayım alınmaz.
@@ -2679,6 +2680,26 @@ export function planYokDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknow
       if (satir['planYok'] !== true) return _istemci === undefined && _istemciEksik === undefined && !('eksikleAt' in eksik) ? satir : { ...oz, ...eksik };
       const kayitli = alanOku(eski, 'planYok') === true ? alanOku(eski, 'planYokAt') : undefined;
       return { ...oz, ...eksik, planYokAt: typeof kayitli === 'number' ? kayitli : simdi };
+    }),
+  };
+}
+
+// 5560: gönderimin anı sunucudan damgalanır (`gonderimAt`). Yalnız bu yazımın eklediği satıra yazılır: önceki belgede olan satır kayıtlı
+// damgasıyla kalır, damgasız eski satır damgasız kalır (yoksa eski gönderimler ilk kayıtta bugünün saatini alırdı). İstemcinin yazdığı sayılmaz.
+export function gonderimDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknown, simdi: number): unknown {
+  const gecmis = alanOku(govde, 'history');
+  if (depo !== 'pkgs' || !kayitMi(govde) || !Array.isArray(gecmis)) return govde;
+  const eskiler = alanOku(onceki, 'history');
+  const eskiListe = Array.isArray(eskiler) ? eskiler : [];
+  const yayin = yeniYayinMi(depo, govde, onceki);
+  return {
+    ...govde,
+    history: gecmis.map((satir) => {
+      if (!kayitMi(satir)) return satir;
+      const { gonderimAt: _istemci, ...oz } = satir;
+      const eski = eskiListe.find((e) => kanonik(alanOku(e, 'v')) === kanonik(satir['v']) && kanonik(alanOku(e, 'at')) === kanonik(satir['at']));
+      const an = eski !== undefined ? alanOku(eski, 'gonderimAt') : yayin && kanonik(satir['v']) === kanonik(govde['version']) ? simdi : undefined;
+      return typeof an === 'number' ? { ...oz, gonderimAt: an } : _istemci === undefined ? satir : oz;
     }),
   };
 }

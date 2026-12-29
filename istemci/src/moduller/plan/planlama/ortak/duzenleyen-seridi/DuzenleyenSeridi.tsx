@@ -4,6 +4,8 @@ import { Dugme, Simge } from '../../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../../ortak/veri/api.ts';
 import { duzenleyen, duzenleyenMetni, SORMA_MS, type Duzenleyen } from './kurallar.ts';
 
+export const duzenleyenOku = (): Promise<DuzenleyenCevabi | null> => api.get<DuzenleyenCevabi>('/plan/planlama-calismasi/duzenleyen').then((c) => c, () => null);
+
 // Sayfa açıkken ve görünürken çalışmayı son yazanı sorar. Okunamazsa şerit gizli kalır: uyarı yardımcıdır, yazmayı sürüm denetimi korur.
 export function useDuzenleyen(benId: number | null, benimSurum: () => number | null): Duzenleyen | null {
   const [d, setD] = useState<Duzenleyen | null>(null);

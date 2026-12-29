@@ -89,8 +89,8 @@ describe('5401 kararların sırası, izlenen rota (gerçek PostgreSQL)', () => {
     assert.deepEqual([await lotun(e.parti), await lotun(e.parti, 20), await urunu(e)], [[0, 0, 2], [3, 0, 0], [0, 0, 2]]);
     await denge();
   });
-  test('G29: aynı adımın ikinci kararı yalnız sonradan sayılan parçayı çözer; eski kırmızı önce ilerlemiştir', async () => {
-    // Giriş yeri seçilmemiştir: OP 20 parçayı önceki istasyondan alır; orada eski kırmızı yeni bekleyenden önce gider.
+  test('G29: aynı adımın ikinci kararı yalnız sonradan sayılan parçayı çözer; reddedilen parça bekleyen varken ilerlemez', async () => {
+    // Giriş yeri seçilmemiştir: OP 20 parçayı önceki istasyondan alır; orada yeni bekleyen, daha eski kırmızıdan önce gider.
     const e = await ac({ oncekiIstasyondan: true });
     await adimaSay(e, 10, 4, true);
     await adimaSay(e, 20, 3);
@@ -98,9 +98,9 @@ describe('5401 kararların sırası, izlenen rota (gerçek PostgreSQL)', () => {
     assert.deepEqual(await halleri(e), [[0, 0, 1], [0, 0, 3]]);
     await adimaSay(e, 10, 5, true);
     await adimaSay(e, 20, 4);
-    assert.deepEqual(await halleri(e), [[0, 2, 0], [0, 3, 4]]);
+    assert.deepEqual(await halleri(e), [[0, 1, 1], [0, 4, 3]]);
     await kararVer(e, 10, 'onay');
-    assert.deepEqual(await halleri(e), [[2, 0, 0], [3, 0, 4]]);
+    assert.deepEqual(await halleri(e), [[1, 0, 1], [4, 0, 3]]);
     await denge();
   });
   test('G37: onaylı parça yerinde kalıp bekleyen teslim edilmişse OP 10 kararı ilerideki parçayı bulur', async () => {

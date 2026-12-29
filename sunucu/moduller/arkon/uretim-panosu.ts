@@ -20,9 +20,10 @@ import { kmPlaniBagli } from './km-plan-ceviri.ts';
 import { okuyabilirMi, tarihEkle } from './kurallar.ts';
 import { belgeler, ilkParcaIsteyenler, kayitlar, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { yayiniOnayliIsler } from './terminal-hali.ts';
 import { sahaOkumasi, type SahaOkumasi } from './uretim-panosu-saha.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, makineDikkati, panoIsHali, plansizDurusTopla, sapmaBolumuKur,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, gonderimOzeti, hazirlikSay, isDikkati, isPaketDurumu, isSirasi, istasyonDikkati, makineDikkati, panoIsHali, plansizDurusTopla, sapmaBolumuKur,
   siradakiPlanliDurus,
   type PanoBolumu, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
@@ -172,12 +173,16 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   const kaliteAdimlari = await kararBekleyenKaliteAdimlari(db, [...emirler.keys()]);
   const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: (i.istasyonId === null ? undefined : istasyonById.get(i.istasyonId))?.tip ?? null })));
   const kararlar = await adimIlkParcaKararlari(db, idler);
+  const onaylilar = await yayiniOnayliIsler(db, idler);
   return {
     isler: isler.map((i) => {
       const paket = paketler.get(i.id);
+      const paylar = new Map(kayitli.flatMap((p) => (p.isEmriId === i.id && p.parcaNo !== null ? [[p.parcaNo, p] as const] : [])));
+      const canli = (parcalar.get(i.id) ?? []).map((p) => p.no);
       return {
         isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), ...(kaliteAdimlari.has(i.id) ? { terminaleGitmez: true } : {}),
-        paket: isPaketDurumu(paket ?? null, new Map(kayitli.flatMap((p) => (p.isEmriId === i.id && p.parcaNo !== null ? [[p.parcaNo, p] as const] : []))), (parcalar.get(i.id) ?? []).map((p) => p.no)),
+        paket: isPaketDurumu(paket ?? null, paylar, canli),
+        gonderim: gonderimOzeti(paket ?? null, paylar, canli, onaylilar.has(i.id)),
         gonderilecek: degisen.has(i.id) ? 'degisti' : cizimsiz.has(i.id) ? 'cizimsiz' : null, uyariylaGitti: uyariyla.has(i.id),
         eksikleGitti: eksikle.has(i.id), acikNot: notlar.get(i.id) ?? 0, planlanmadi: i.kaynakRotaRevizyonId !== null && !plan.has(i.id),
         kontrolPlani: !Array.isArray(paket?.plan) || paket.plan.length === 0 ? null : kmPlaniBagli(paket.plan) ? 'bagli' : 'bagsiz',

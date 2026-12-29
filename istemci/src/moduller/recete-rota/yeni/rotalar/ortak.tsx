@@ -33,6 +33,8 @@ export interface RotaEkrani {
   kokSec: (urunId: string) => void;
   // İş merkezinin ortalama günlük net saati (vardiya takviminden; okunamazsa 8).
   gunSaati: (wcId: string | null) => number;
+  // Termini boş dış adımda planın saydığı gün; okunamazsa null.
+  fasonGunu: number | null;
   // Operasyon kutusuna gider; eklenecek yer seçimden gelir (seçili adımın ardı ya da adimEkle seçiminin sonraId'si).
   paletAc: () => void;
   // Şablon ya da üründen adım ekleme penceresini açar.

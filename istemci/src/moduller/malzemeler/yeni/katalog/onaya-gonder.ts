@@ -41,7 +41,13 @@ export function useOnayaGonder(b: KuralBaglami) {
           sonuclar.push(...(await tekrarKorumaliGonder((d) => api.post<KatalogOnayaGonderCevabi>('/malzeme-katalogu-kartlari/onaya-gonder', govde, d), { zamanAsimiMs: ZAMAN_ASIMI_MS })).kartlar);
         } catch (e) { hata = kayitHatasi(e).ileti; }
       }
-      return { giden: sonuclar.filter((x) => x.gonderildi).length, gitmeyen: sonuclar.filter((x) => !x.gonderildi), hata };
+      // Sunucu alanın anahtarını yazar ("rev"); kullanıcı ekrandaki adını görür.
+      const adli = (x: Sonuc): Sonuc => {
+        const kart = kartlar.find((k) => k.kimlik === x.kimlik);
+        const eksik = kart && x.neden?.startsWith('Zorunlu alan boş') ? K.onayEksikleri(kart.kayit, b) : [];
+        return eksik.length > 0 ? { ...x, neden: `Zorunlu alan boş: ${eksik.map((e) => e.ad).join(', ')}.` } : x;
+      };
+      return { giden: sonuclar.filter((x) => x.gonderildi).length, gitmeyen: sonuclar.filter((x) => !x.gonderildi).map(adli), hata };
     },
     onSettled: () => istemci.invalidateQueries({ queryKey: [...MALZEMELER_YENI, 'kartlar'] }),
   });

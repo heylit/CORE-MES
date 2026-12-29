@@ -1128,9 +1128,12 @@ describe('Onaylı siparişin yeni sürümü (SIP-40, 3427-4 a)', () => {
     const fiyat = screen.getByLabelText(/^Kalem 1 birim fiyat/) as HTMLInputElement;
     expect(fiyat.disabled).toBe(false);
     fireEvent.change(fiyat, { target: { value: '13' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni sürümü kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yeni sürümü kaydet/ }));
     expect(await screen.findByText('Neden değiştiğini yazın (en az 3 harf).')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
+    fiyat.focus();
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByText('Değişiklik nedeni'));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Neden değişti/));
     fireEvent.change(screen.getByLabelText(/^Neden değişti/), { target: { value: 'Deneme fiyat farki' } });
     fireEvent.click(screen.getByRole('button', { name: 'Yeni sürümü kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
@@ -1490,7 +1493,7 @@ describe('4423 yeni kayıt listenin sayfasında', () => {
     fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
     expect(screen.getByRole('region', { name: 'Yeni satış siparişi' })).toBeTruthy();
     expect(arama()).toBe('?yeni=1');
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni satış siparişi: kapat' }));
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByRole('button', { name: 'Vazgeç' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).getByRole('button', { name: 'Kaydetmeden çık' }));
     expect(await screen.findByRole('heading', { name: 'Satış siparişleri' })).toBeTruthy();
     expect(arama()).toBe('');
@@ -1662,10 +1665,10 @@ describe('Yeni satış siparişi', () => {
     ac('/siparisler/yeni');
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Sipariş tarihi/), { target: { value: '2026-11-14' } });
-    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     expect((screen.getByLabelText(/^Termin( \*)?$/) as HTMLInputElement).value).toBe('2026-12-29');
     fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2027-01-13' } });
-    expect((screen.getByLabelText(/^Termin \(gün\)/) as HTMLInputElement).value).toBe('60');
+    expect((screen.getByLabelText('Termin süresi (gün)') as HTMLInputElement).value).toBe('60');
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect((screen.getByLabelText(/^Kalem 1 termin/) as HTMLInputElement).value).toBe('2027-01-13');
@@ -1680,7 +1683,7 @@ describe('Yeni satış siparişi', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '100' } });
     expect(screen.queryByRole('button', { name: 'Parti ekle' })).toBeNull();
@@ -1698,7 +1701,7 @@ describe('Yeni satış siparişi', () => {
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/ekle' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '7' } });
     const yol = screen.getByLabelText(/^Kalem 1 karşılama/) as HTMLSelectElement;
@@ -1721,7 +1724,7 @@ describe('Yeni satış siparişi', () => {
     });
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec('Deneme Rulman');
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '7' } });
     const yol = screen.getByLabelText(/^Kalem 1 karşılama/) as HTMLSelectElement;
@@ -1770,7 +1773,7 @@ describe('Yeni satış siparişi', () => {
     await screen.findByText('Düzenle: SS-2026-0005');
     const termin = screen.getByLabelText<HTMLInputElement>(/^Termin/, { selector: 'input[type="date"]' });
     expect(termin.value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Termin zorunlu.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(termin, { target: { value: '2026-11-20' } });
@@ -1800,7 +1803,7 @@ describe('Yeni satış siparişi', () => {
     await screen.findByText('Düzenle: SS-2026-0005');
     ayrintiAc();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Miktar eski partilerle tutmuyor; "Partileri kaldır" ile kalemi tek seri emre çevirin.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Partileri kaldır' }));
@@ -1848,7 +1851,7 @@ describe('Yeni satış siparişi', () => {
   it('boş zorunlu alanlar istemcide yakalanır; istek gitmez', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/yeni');
-    fireEvent.click(await screen.findByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findByText('Firma seçin.')).toBeTruthy();
     expect(screen.getByText('Malzeme kartı seçin.')).toBeTruthy();
     expect(screen.getByText('Termin zorunlu.')).toBeTruthy();
@@ -1917,11 +1920,11 @@ describe('Yeni satış siparişi', () => {
     // E-9: plan sırası vadeyi henüz okumaz; ipucu bunu söyler, yalnız proje maliyeti kullanır.
     expect(screen.getByTitle('Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz.')).toBeTruthy();
     fireEvent.change(vade, { target: { value: '30,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     expect(await screen.findByText('Ödeme vadesi tam gün olmalı.')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(0);
     fireEvent.change(vade, { target: { value: '90' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ odemeVadesiGun: 90 });
   });
@@ -3586,43 +3589,83 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
   });
 });
 
-describe('Sipariş formu tek akış ve özet (3903 E)', () => {
-  it('form tek akış: bölüm düğmesi ve aç/kapa yok; bölümler sırayla, kalem satır içinde tutarıyla; özet en altta', async () => {
+describe('Sipariş formu ve özeti (3903 E, 5502)', () => {
+  it('bölümler sırayla, kalem satır içinde tutarıyla; özet tutarı, KDV\'yi ve yazılanları gösterir', async () => {
     sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/5' ? json(200, AYRINTI_TASLAK) : undefined));
     ac('/siparisler/5/duzenle');
     await screen.findByText('Düzenle: SS-2026-0005');
-    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
+    const kutu = screen.getByRole('complementary', { name: 'Özet' });
+    const ozet = within(kutu);
     expect(await ozet.findByText('1.500,00 TRY')).toBeTruthy();
-    expect(ozet.getByText('Eksik alan yok.')).toBeTruthy();
+    expect(ozet.getByText('250,00 TRY')).toBeTruthy();
+    expect(kutu.querySelectorAll('[data-durum="eksik"]')).toHaveLength(0);
+    expect(ozet.getByRole('button', { name: 'Kaydet' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Sipariş bölümleri' })).toBeNull();
     expect(screen.queryByRole('button', { name: /ayrıntısını (aç|kapat)/ })).toBeNull();
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby')).filter((x) => x?.startsWith('siparis-'))).toEqual(['siparis-musteri', 'siparis-kalemler', 'siparis-sozlesme', 'siparis-ozet']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Sipariş bilgileri', 'Kalemler']);
+    expect(screen.getByText('Sözleşme ve ödeme').closest('details')?.open).toBe(true);
     const kalem = within(screen.getByRole('listitem', { name: 'Kalem 1' }));
     expect(kalem.getByLabelText('Kalem 1 tutar').textContent).toBe('1.250,00');
     expect(kalem.getByLabelText(/^Kalem 1 miktar/)).toBeTruthy();
     expect(kalem.getByLabelText(/^Kalem 1 karşılama/)).toBeTruthy();
   });
 
-  it('yeni siparişte eksikler özette listelenir; PDF indir formdaki değerlerle taslak PDF ister', async () => {
+  it('yeni siparişte eksikler özette ve düğmede yazar, satıra basınca alana gidilir; PDF indir formdaki değerlerle taslak PDF ister', async () => {
     pdf.indir.mockClear();
     const istekler = sunucuKur(FIYATCI);
     ac('/siparisler/yeni');
     await oturumCozuldu(istekler);
-    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
-    expect(ozet.getByText('Müşteri: Firma seçin.')).toBeTruthy();
-    expect(ozet.getByText('Kalem 1: Malzeme kartı seçin.')).toBeTruthy();
+    const kutu = screen.getByRole('complementary', { name: 'Özet' });
+    expect([...kutu.querySelectorAll('[data-durum="eksik"] span')].map((x) => x.textContent)).toEqual(['Müşteri', 'Termin', 'Kalemler']);
+    expect(within(kutu).getByRole('button', { name: 'Taslak aç (3 eksik)' })).toBeTruthy();
+    const alanlar = [['Müşteri', /^Müşteri( \*)?$/], ['Termin', /^Termin( \*)?$/], ['Kalemler', /^Kalem 1 malzeme kodu/]] as const;
+    for (const [satir, alan] of alanlar) {
+      fireEvent.click(within(kutu).getByText(satir));
+      expect(document.activeElement, satir).toBe(screen.getByLabelText(alan));
+    }
     expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
     expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: null, firma: null, fiyatGorur: true, kalemler: [{ ad: 'Kart seçilmedi' }] });
   });
 
+  it('özette yazmayan alan hatalıysa düğmede sayılır, satırı o alana götürür', async () => {
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const kutu = within(screen.getByRole('complementary', { name: 'Özet' }));
+    const alanlar = [['Sipariş tarihi', /^Sipariş tarihi/, ''], ['Ödeme vadesi', /^Ödeme vadesi/, 'abc'], ['Gecikme cezası', /^Gecikme cezası/, '1.234'], ['Ceza tavanı', /^Ceza tavanı/, '1.234']] as const;
+    for (const [i, [satir, alan, value]] of alanlar.entries()) {
+      expect(kutu.queryByText(satir)).toBeNull();
+      fireEvent.change(screen.getByLabelText(alan), { target: { value } });
+      expect(kutu.getByRole('button', { name: `Taslak aç (${String(4 + i)} eksik)` })).toBeTruthy();
+      fireEvent.click(kutu.getByText(satir));
+      expect(document.activeElement, satir).toBe(screen.getByLabelText(alan));
+    }
+  });
+
+  it('telefonda "Sözleşme ve ödeme" kapalı başlar, özeti yazılanı söyler; özet satırı bölümü açar', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const istekler = sunucuKur(FIYATCI);
+    ac('/siparisler/yeni');
+    await oturumCozuldu(istekler);
+    const bolum = screen.getByText('Sözleşme ve ödeme').closest('details')!;
+    expect(bolum.open).toBe(false);
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Özet' })).getByText('Ödeme'));
+    expect(bolum.open).toBe(true);
+    expect(bolum.contains(document.activeElement)).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Gecikme cezası/), { target: { value: '0,5' } });
+    fireEvent.change(screen.getByLabelText(/^Ödeme vadesi/), { target: { value: '60' } });
+    expect(bolum.querySelector('summary')!.textContent).toContain('ceza günde %0,5 · vade 60 gün');
+  });
+
   it('fiyat yetkisi olmayan özette tutar görmez', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/yeni');
     await oturumCozuldu(istekler);
-    const ozet = within(screen.getByRole('region', { name: 'Özet' }));
+    const ozet = within(screen.getByRole('complementary', { name: 'Özet' }));
     expect(ozet.queryByText('Genel toplam')).toBeNull();
+    expect(ozet.queryByText(/TRY|fiyatsız|KDV/)).toBeNull();
     pdf.indir.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }));
     await waitFor(() => { expect(pdf.indir).toHaveBeenCalledTimes(1); });
@@ -3886,7 +3929,7 @@ describe('4423 D3 sipariş formu düzeni', () => {
   it('Sözleşme ve ödeme: ceza, tavan, vade, ödeme çeşidi ve yöntemi tek eşit ızgarada; açıklama ayrı', async () => {
     sunucuKur(FIYATCI);
     ac('/siparisler/yeni');
-    const bolum = await screen.findByRole('region', { name: /^Sözleşme ve ödeme/ });
+    const bolum = (await screen.findByText('Sözleşme ve ödeme')).closest('details')!;
     const izgara = within(bolum).getByLabelText(/^Gecikme cezası/).closest('.tc-fizgara-esit');
     expect(izgara).not.toBeNull();
     for (const ad of [/^Ceza tavanı/, /^Ödeme vadesi/, /^Ödeme çeşidi/, /^Ödeme yöntemi/]) expect(within(bolum).getByLabelText(ad).closest('.tc-fizgara-esit')).toBe(izgara);
@@ -3910,9 +3953,9 @@ describe('4423 D3 sipariş formu düzeni', () => {
     const istekler = sunucuKur(FIYATCI);
     ac('/siparisler/yeni');
     await musteriSec();
-    fireEvent.change(screen.getByLabelText(/^Termin \(gün\)/), { target: { value: '45' } });
+    fireEvent.change(screen.getByLabelText('Termin süresi (gün)'), { target: { value: '45' } });
     await kartSec();
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findByText('Miktar zorunlu.')).toBeTruthy();
     const miktar = screen.getByLabelText(/^Kalem 1 miktar/);
     await waitFor(() => { expect(document.activeElement).toBe(miktar); });

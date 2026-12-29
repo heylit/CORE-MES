@@ -239,7 +239,10 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   const onceki = sirali.filter((i) => i.sira < adim.sira).at(-1) ?? null;
   const sonraki = sirali.find((i) => i.sira > adim.sira) ?? null;
   // Kol, hatalı adımın ardılında (onu öncül alan ilk adım) katılır; dallı rotada sıradaki adım başka dalın adımı olabilir (B-3).
-  const ardil = sirali.find((i) => i.sira > adim.sira && adetOnculleri(sirali, i).some((o) => o.id === adim.id)) ?? null;
+  // Öncüllü rotada önceki hatalı kayıtların kalite, rework ve tekrar adımları kola kopyalanmaz; öncülü onlar olan adım hatalı adıma bağlanır.
+  const kopyalanan = adim.onculler === null ? sirali : kismiKolKaynagi(sirali, await kararAdimIdleri(db, emirId, adim.id));
+  const koldaki = kopyalanan.find((i) => i.id === adim.id)!;
+  const ardil = kopyalanan.find((i) => i.sira > koldaki.sira && adetOnculleri(kopyalanan, i).some((o) => o.id === adim.id)) ?? null;
   const yol = hataliYolu(durum, adim.sira, g.adet);
   let hedefEmirId = emirId;
   let idler: number[];
@@ -249,7 +252,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     const oplar = kolOpNolari(onceki?.opNo ?? 0, adim.opNo, await doluOpNolari(db, e, hepsi));
     if (oplar === null) throw cakisma(HATALI_OP_YERI);
     // Hatalı adım bir kolun son adımıysa kolda katılacak adım yoktur: yeni kol kardeş açılır ve kolun katılacağı yerde üst emre katılır.
-    hedefEmirId = await kilitliEmriBol(db, kisiId, e, { adimSira: adim.sira, adet: g.adet, birlesmeOpNo: ardil?.opNo ?? null, ilkKaynak: 'istasyon', kardes: ardil === null && e.birlesmeOpNo !== null, hatali: true });
+    hedefEmirId = await kilitliEmriBol(db, kisiId, e, { adimSira: adim.sira, adet: g.adet, birlesmeOpNo: ardil?.opNo ?? null, ilkKaynak: 'istasyon', kardes: ardil === null && e.birlesmeOpNo !== null, hatali: true, kopyalanan: { adimlar: kopyalanan, adimSira: koldaki.sira } });
     idler = await adimlariKoy(db, kisiId, hedefEmirId, null, [{ ...kalite, opNo: oplar[0]! }, { ...rework, opNo: oplar[1]! }]);
     await siradakiIstasyonuYaz(db, hedefEmirId);
   } else {

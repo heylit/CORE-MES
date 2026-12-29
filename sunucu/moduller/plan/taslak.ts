@@ -11,7 +11,7 @@ import { planaAlmaHesabi } from './plana-al.ts';
 import { gorunum as okuyanGorunumu, kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenliMi, eksenOf, hesaplayan, imza, kilitKaydi, komutAdi, komutUygula, oynat, planiDusur, sahaOf, sahasiz, secimeGore, tabanlariAc, tabanlariKapat, tabanOf, tazele, uygulaKarari, veriYenilemesiMi,
+  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenliMi, eksenOf, HESAP_KURALI, hesaplayan, imza, kilitKaydi, komutAdi, komutUygula, oynat, planiDusur, sahaOf, sahasiz, secimeGore, tabanlariAc, tabanlariKapat, tabanOf, tazele, uygulaKarari, veriYenilemesiMi,
   type AraDegisiklik, type AraYazma, type DizKomutu, type DizSahasi, type GorulenFark, type KayitliSatir, type KilitKaydi, type KomutHesabi, type SatirKomutu, type SatirTabani, type TabanFarki, type TaslakHesaplari, type TaslakImzasi, type TaslakSatiri as Satir,
 } from './taslak-kurallar.ts';
 import { tasimaHesabi } from './tasima.ts';
@@ -58,8 +58,8 @@ const metinMi = (y: unknown): boolean => typeof y === 'string';
 const sahaMi = (x: unknown): x is DizSahasi => nesneMi(x) && nesneMi(x.gercek) && nesneMi(x.ops) && Object.values(x.ops).every(metinMi);
 const tabanMi = (x: unknown): x is TabanFarki => nesneMi(x) && (x.yer === undefined || (nesneMi(x.yer) && Object.values(x.yer).every((y) => y === null || metinMi(y))))
   && (x.ozet === undefined || metinMi(x.ozet)) && (x.suren === undefined || (Array.isArray(x.suren) && x.suren.every(metinMi)));
-// Bozuk hesap okunmaz: komut yeniden hesaplanır.
-const hesapMi = (x: unknown): x is KomutHesabi => nesneMi(x) && (x.tur === 'tasi' || (x.tur === 'plana-al' && Array.isArray(x.kilit))) && Array.isArray(x.isler) && nesneMi(x.veri) && Object.values(x.veri).every(metinMi)
+// Bozuk ya da eski kuralla yapılmış hesap okunmaz: komut yeniden hesaplanır.
+const hesapMi = (x: unknown): x is KomutHesabi => nesneMi(x) && x.kural === HESAP_KURALI && (x.tur === 'tasi' || (x.tur === 'plana-al' && Array.isArray(x.kilit))) && Array.isArray(x.isler) && nesneMi(x.veri) && Object.values(x.veri).every(metinMi)
   && x.isler.every((y) => nesneMi(y) && metinMi(y.isId) && metinMi(y.tezgah) && typeof y.S === 'number') && (x.ileti === null || metinMi(x.ileti)) && (x.bolme === undefined || nesneMi(x.bolme));
 const satirlar = (t: sorgular.TaslakSatiri | null): Satir[] => tabanlariAc(kayitliSatirlar(t?.komutlar), (t?.tabanImzasi as TaslakImzasi | undefined)?.yer ?? {});
 function kayitliSatirlar(x: unknown): KayitliSatir[] {

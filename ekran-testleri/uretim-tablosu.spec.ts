@@ -42,11 +42,9 @@ test('yetkili kişi satırda sıradaki adımı görür; satır penceresi açıl�
 });
 
 const HAZIRLIK = '&satirlar=makine&sutunlar=hazirlik';
-const topluSec = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('button', { name: 'Toplu seç' });
 
 test('toplu seçim: dalın kutusu işlerini seçer, çubuk alt menüyü örtmez ve telefonda tek satırdır, seçmek yazmaz', async ({ page, ac, ag }) => {
   const t = await tablo(page, ac, HAZIRLIK);
-  await topluSec(page).click();
   await t.getByRole('checkbox', { name: 'ORN-M1: görünen işleri seç' }).check();
   const cubuk = page.getByRole('toolbar', { name: 'Seçilen işler' });
   await expect(cubuk.getByRole('status')).toHaveText('2 iş seçili');
@@ -54,8 +52,21 @@ test('toplu seçim: dalın kutusu işlerini seçer, çubuk alt menüyü örtmez 
   const ustler = await cubuk.getByRole('button').evaluateAll((l) => new Set(l.map((e) => { const k = e.getBoundingClientRect(); return Math.round(k.top + k.height / 2); })).size);
   expect(ustler, 'düğmeler tek satırda').toBe(1);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  await cubuk.getByRole('button', { name: 'Seçimi bitir' }).click();
+  await cubuk.getByRole('button', { name: 'Seçimi kaldır' }).click();
   await expect(cubuk).toHaveCount(0);
+  expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
+});
+
+test('5560: gönderebilen kişide sayfa gönderme bilgisi ve kutularla açılır; sütun yana kaydırmadan görünür, seçmek yazmaz', async ({ page, ac, ag }) => {
+  const t = await tablo(page, ac);
+  const sutun = t.getByRole('columnheader', { name: /^Gönderme/ });
+  if ((page.viewportSize()?.width ?? 0) >= 768) await expect(sutun).toBeInViewport({ ratio: 1 });
+  await expect(t.getByText('Gönderilmedi').first()).toBeVisible();
+  await expect(t.getByText('ORN Gönderen').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Gönderilecekleri seç (1)' }).click();
+  await expect(t.getByRole('checkbox', { name: 'Seç: ORN-UE-2 OP 10' })).toBeChecked();
+  await expect(page.getByRole('toolbar', { name: 'Seçilen işler' }).getByRole('button', { name: '1 işi gönder' })).toBeInViewport({ ratio: 1 });
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
 });
 
@@ -70,8 +81,9 @@ test.describe('yetkisiz', () => {
     await expect(pencere).toBeVisible();
     await expect(pencere.getByRole('button', { name: ISLEM })).toHaveCount(0);
   });
-  test('hazırlık yetkisi olmayan kişide toplu seçim yok', async ({ page, ac }) => {
-    await tablo(page, ac, HAZIRLIK);
-    await expect(page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('button', { name: 'Toplu seç', includeHidden: true })).toHaveCount(0);
+  test('hazırlık yetkisi olmayan kişide seçim kutusu yok', async ({ page, ac }) => {
+    const t = await tablo(page, ac, HAZIRLIK);
+    await expect(t.getByRole('checkbox', { includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Gönderilecekleri seç/, includeHidden: true })).toHaveCount(0);
   });
 });

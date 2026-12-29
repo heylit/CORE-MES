@@ -248,7 +248,7 @@ export function xlSatir(x: Taslak, tur: TurAdi): XlSatirVerisi {
     });
     return r;
 }
-export function xlSatirdanKart(tur: TurAdi, r: XlSatirVerisi, mevcut: Taslak | null): XlKartSonucu {
+export function xlSatirdanKart(tur: TurAdi, r: XlSatirVerisi, mevcut: Taslak | null, taslak = false): XlKartSonucu {
     const hata: string[] = [], uyari: string[] = [];
     const kol = xlKolonlar(tur);
     const d: Taslak = mevcut ? clone(mevcut) : { ...newDraft(), tur: tur === 'hammadde' ? 'hammadde' : tur };
@@ -488,8 +488,8 @@ export function xlSatirdanKart(tur: TurAdi, r: XlSatirVerisi, mevcut: Taslak | n
     if (tur !== 'hammadde' && !hata.length) {
         const n = turAdimlari(d).length;
         for (let i = 0; i <= n; i++)
-            if (!gStepOk(i, d)) {
-                const e = i === 0 ? 'Kategori seçilmemiş.' : `Eksik zorunlu alan: ${gEksik(i, d)}`;
+            if (!gStepOk(i, d, taslak)) {
+                const e = i === 0 ? 'Kategori seçilmemiş.' : `Eksik zorunlu alan: ${gEksik(i, d, taslak)}`;
                 if (!hata.includes(e))
                     hata.push(e);
             }
@@ -624,6 +624,8 @@ export function xlOrnek(tur: TurAdi): XlSatirVerisi {
 }
 // Sayfa adından satırlara; her satır hücre değerlerinin dizisidir, ilk satır başlıktır.
 export type XlSayfalar = Sozluk<unknown[][] | undefined>;
+// Önceki sürümün Excel ve katalog dökümünde kullandığı başlıklar okunmaya devam eder.
+const ESKI_BASLIK: Sozluk<string> = { [_nm('Müşteri ürün kodu')]: 'g.musteri', [_nm('Müşteri kodu')]: 'g.musteri', [_nm('Müşteri parça kodu')]: 'g.musteri' };
 export function xlSatirlariOku(sayfalar: XlSayfalar): XlOkunanSatir[] {
     const out: XlOkunanSatir[] = [];
     // XL_SAYFA'nın anahtarları malzeme türleridir.
@@ -640,7 +642,9 @@ export function xlSatirlariOku(sayfalar: XlSayfalar): XlOkunanSatir[] {
             const l = kol.filter(x => _nm(tem(x.baslik)) === t);
             if (l.length === 1)
                 k = l[0];
-        } if (!k) {
+        } if (!k && ESKI_BASLIK[t])
+            k = kol.find(x => x.id === ESKI_BASLIK[t]);
+        if (!k) {
             const l = kol.filter(x => _nm(tem(x.baslik)).startsWith(t));
             if (l.length === 1)
                 k = l[0];
@@ -658,7 +662,8 @@ export function xlSatirlariOku(sayfalar: XlSayfalar): XlOkunanSatir[] {
     }
     return out;
 }
-export function xlPlan(satirlar: readonly XlOkunanSatir[], katalog?: readonly Taslak[] | null): XlPlanSatiri[] {
+// `taslak`: satır onaya gönderilmeden taslak açılacaksa ayarda işaretlenen boş alan satırı durdurmaz.
+export function xlPlan(satirlar: readonly XlOkunanSatir[], katalog?: readonly Taslak[] | null, taslak = false): XlPlanSatiri[] {
     katalog = katalog || _katalog();
     const plan: XlPlanSatiri[] = [];
     const kodlar: string[] = [];
@@ -692,7 +697,7 @@ export function xlPlan(satirlar: readonly XlOkunanSatir[], katalog?: readonly Ta
             plan.push(p);
             return;
         }
-        const res = xlSatirdanKart(s.tur, s.r, p.islem === 'guncelle' ? es : null);
+        const res = xlSatirdanKart(s.tur, s.r, p.islem === 'guncelle' ? es : null, taslak);
         p.hatalar.push(...res.hatalar);
         p.uyarilar.push(...res.uyarilar);
         p.kayit = res.kayit;

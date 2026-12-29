@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { DegerlendirmeCevabi, DegerlendirmeIstegi } from '#paylasilan/sozlesme/planlama.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { bekleyenler, bekleyenListesi, type CalismaKomutu } from '../kayit.ts';
 import { kilitKaydiniAl, type BekleyenDegisiklik, type CozulmusPlan, type PlanlamaCalismasi } from '../tipler.ts';
-import { degerlendirmeHatasi, degerlendirmeIste } from '../siparis/degerlendirme.ts';
+import { duzenleyenOku } from '../ortak/duzenleyen-seridi/DuzenleyenSeridi.tsx';
+import { CALISMA_DEGISTI, degerlendirmeHatasi, degerlendirmeIste } from '../siparis/degerlendirme.ts';
 
 // Planı kur (576, eski e-coz coz 'sifir'): motor sunucuda koşar (288 a, ADR 0018), plan değerlendirme ucunun `plan-kur` turuyla; ekran
 // sonucu kendi yazma yoluyla çalışmaya alır (geri alınabilir). Kayıtlı planı iyileştirme ve öne alma önizlemelidir (2129-1 b, hamle/).
@@ -73,7 +74,7 @@ export function uygulananiAl(t: PlanlamaCalismasi, plan: Record<string, unknown>
   return true;
 }
 // `liste` atölyenin gördüğü listedir (kayit.ts bekleyenListesi), `idler` seçilenler.
-export async function planUygula(a: PlanKurmaAyari & { liste: readonly BekleyenDegisiklik[]; idler: readonly string[]; komutunDevami?: boolean }): Promise<string | null> {
+export async function planUygula(a: PlanKurmaAyari & { liste: readonly BekleyenDegisiklik[]; idler: readonly string[]; komutunDevami?: boolean; surumOku?: () => Promise<number | null> }): Promise<string | null> {
   if (suruyor) return null;
   const secilen = a.liste.filter((e) => a.idler.includes(e.id));
   if (secilen.length === 0) return UYGULANACAK_YOK;
@@ -85,12 +86,19 @@ export async function planUygula(a: PlanKurmaAyari & { liste: readonly BekleyenD
     if (surum === null) return KAYDEDILEMEDI;
     const cv = await (a.iste ?? degerlendirmeIste)(surum, { tur: 'plan-uygula', isler });
     if (cv.sonuc.tur !== 'plan-uygula') return VERI_DEGISTI;
+    // Hesap sürerken ortak kayıt ilerlediyse sonuç yazılamaz: çalışmaya alınmadan önce bakılır ki ekranda işlenmiş gibi görünüp düşmesin.
+    const guncel = await a.surumOku?.() ?? null;
+    if (guncel !== null && guncel !== surum) return CALISMA_DEGISTI;
     const { plan } = cv.sonuc;
     let alindi = false;
     const n = secilen.length;
     a.komut.degistir(n > 1 ? `${String(n)} bekleyen değişiklik uygulandı` : 'Bekleyen değişiklik uygulandı',
       (t) => (alindi = uygulananiAl(t, plan, cv.dataVer, secilen.map((e) => e.id), a.kim, (a.simdi ?? Date.now)())), { ayrinti: isler.includes('*') ? 'Bütün işler' : isler.join(', '), planKoru: true, ...(a.komutunDevami ? { komutunDevami: true } : {}) });
-    if (alindi) a.komut.uygulananlariBildir?.(secilen.map((e) => e.id));
+    if (alindi) {
+      a.komut.uygulananlariBildir?.(secilen.map((e) => e.id));
+      // Olağan bekleme (2 sn) başka bir yazmanın araya girmesine yer açardı.
+      if (a.surumOku) void a.komut.kaydet();
+    }
     return alindi ? null : VERI_DEGISTI;
   } catch (h) {
     return degerlendirmeHatasi(h).metin;
@@ -130,20 +138,63 @@ export function useBekleyenKarari(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'y
 // Onay sekmesindeki satırdı). Uygula sunucuda yalnız etkilenen işleri yeniden dizer; elle kararlar korunur. Plan güncelse ya da kişi
 // yazamıyorsa null.
 // `komutunDevami`: sunucu komutundan sonra kendiliğinden uygulama; komutla tek geri alma adımıdır.
+// `not`: hata olmayan bilgi. İşlenecek bir şey kalmadıysa buraya yazılır (tamam verilseydi çağıran bunu geri alınabilir bir güncelleme
+// sayardı); başarıyı söylemeyen çağıranda yeniden okunduğu da buraya yazılır.
 export interface BekleyenUygulayici { uygula: (komutunDevami?: boolean) => void; suruyor: boolean; say: number }
-export function useBekleyenUygula(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'yetki' | 'calisma' | 'depo'>, uyar: (ileti: string) => void, tamam?: (ileti: string) => void): BekleyenUygulayici | null {
+export const YENIDEN_OKUNDU = 'Sayfa açıkken emir ya da plan değişmişti; plan önce yeniden okundu.';
+export const ISLENECEK_KALMADI = 'Sayfa açıkken plan değişmişti; yeniden okundu, işlenecek değişiklik kalmamış.';
+export const YENIDEN_OKUMA_MS = 30_000;
+// 5562: hesap, sayfanın okuduğu veri eskidiği için alınmadıysa kişi sayfayı elle yenilemek zorunda kalmaz. Kaydedilmemiş değişiklik varken
+// kendiliğinden yenilenmez: ezilecek ya da kaybolacak bir şey olabilir.
+export function kendiYenilenir(ileti: string, komut: Pick<CalismaKomutu, 'bekleyenVar' | 'kayipsizDurdu'>): boolean {
+  if (ileti === KAYDEDILEMEDI) return komut.kayipsizDurdu === true;
+  return (ileti === VERI_DEGISTI || ileti === CALISMA_DEGISTI) && komut.bekleyenVar !== true;
+}
+const surumOku = (): Promise<number | null> => duzenleyenOku().then((c) => c?.surum ?? null);
+export function useBekleyenUygula(o: Pick<PlanlamaEkranOzellikleri, 'komut' | 'yetki' | 'calisma' | 'depo'> & Partial<Pick<PlanlamaEkranOzellikleri, 'yenile'>>, uyar: (ileti: string) => void, tamam?: (ileti: string) => void, not?: (ileti: string) => void): BekleyenUygulayici | null {
   const s = useSyncExternalStore(abone, () => suruyor);
-  const { komut, calisma } = o; const kim = o.depo.ben?.kisi.ad ?? '';
+  const { komut, calisma, yenile } = o; const kim = o.depo.ben?.kisi.ad ?? '';
   const liste = useMemo(() => (calisma && calisma.plan !== null && calisma.plan.dataVer !== calisma.dataVer ? bekleyenListesi(calisma) : []), [calisma]);
-  const uygula = useCallback((komutunDevami?: boolean) => {
-    if (!komut || liste.length === 0) return;
+  // Yeniden okunmayı bekleyen tek yineleme: yeni okuma yeni yazıcı kurar, hesap onunla bir kez daha istenir.
+  const yineleme = useRef<{ komut: CalismaKomutu; devam: boolean; ileti: string } | null>(null);
+  const [okunuyor, setOkunuyor] = useState(false);
+  const calistir = useCallback((devam: boolean, yinelenen: boolean) => {
+    if (!komut) return;
     // Bitince sonuç söylenir: düğme çalışırken döner, biter bitmez kişi neyin işlendiğini görür. Zaten süren uygulama ikinci kez söylenmez.
     const calisti = !suruyor, n = liste.length;
-    void planUygula({ komut, kim, liste, idler: liste.map((e) => e.id), ...(komutunDevami === true ? { komutunDevami: true } : {}) }).then((h) => {
-      if (h) uyar(h); else if (calisti) tamam?.(n > 1 ? `${String(n)} veri değişikliği plana işlendi.` : 'Veri değişikliği plana işlendi.');
+    void planUygula({ komut, kim, liste, idler: liste.map((e) => e.id), surumOku, ...(devam ? { komutunDevami: true } : {}) }).then((h) => {
+      if (h !== null) {
+        if (yinelenen || !yenile || !kendiYenilenir(h, komut)) { uyar(h); return; }
+        yineleme.current = { komut, devam, ileti: h };
+        setOkunuyor(true);
+        yenile();
+        return;
+      }
+      if (!calisti) return;
+      const ileti = n > 1 ? `${String(n)} veri değişikliği plana işlendi.` : 'Veri değişikliği plana işlendi.';
+      if (yinelenen) (tamam ?? not ?? uyar)(`${ileti} ${YENIDEN_OKUNDU}`); else tamam?.(ileti);
     });
-  }, [komut, kim, liste, uyar, tamam]);
-  return komut && calisma && o.yetki.planYaz && liste.length > 0 ? { uygula, suruyor: s, say: liste.length } : null;
+  }, [komut, kim, liste, yenile, uyar, tamam, not]);
+  useEffect(() => {
+    const b = yineleme.current;
+    if (b === null || !komut || komut === b.komut) return undefined;
+    // Başka sayfa satırı yeni yazıcıya bu etkiden sonra eklenir (PlanlamaYeni); hesap onu da kapsasın diye bir tur beklenir.
+    const z = setTimeout(() => {
+      yineleme.current = null; setOkunuyor(false);
+      if (liste.length === 0) (not ?? uyar)(ISLENECEK_KALMADI); else calistir(b.devam, true);
+    }, 0);
+    return () => { clearTimeout(z); };
+  }, [komut, liste, calistir, uyar, not]);
+  // Yeniden okuma sessizdir, düşerse haber vermez: düğme dönmede kalmasın.
+  useEffect(() => {
+    if (!okunuyor) return undefined;
+    const z = setTimeout(() => { const b = yineleme.current; yineleme.current = null; setOkunuyor(false); if (b) uyar(b.ileti); }, YENIDEN_OKUMA_MS);
+    return () => { clearTimeout(z); };
+  }, [okunuyor, uyar]);
+  const uygula = useCallback((komutunDevami?: boolean) => {
+    if (liste.length > 0 && yineleme.current === null) calistir(komutunDevami === true, false);
+  }, [liste, calistir]);
+  return komut && calisma && o.yetki.planYaz && liste.length > 0 ? { uygula, suruyor: s || okunuyor, say: liste.length } : null;
 }
 
 // Testler için: modüldeki durumu boşaltır.

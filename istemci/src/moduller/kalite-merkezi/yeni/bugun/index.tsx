@@ -208,7 +208,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     ...kalemler.kaynakta.map((m): BugunSatiri => ({
       anahtar: `kaynakta:${String(m.muayeneIsEmriId)}`, oncelik: 2, kategori: 'gkk', altTur: 'Kaynağında muayene', baslik: `${m.emirNo} · Op ${String(m.opNo)}`,
       ayrinti: [m.firmaAdi, m.eksik.length ? `${String(m.eksik.length)} belge eksik` : null].filter(Boolean).join(' · ') || null,
-      kayit: m.emirNo, parca: `${m.parcaNo} ${m.parcaAd}`.trim(), lot: null, miktar: `${String(m.gonderilen)} adet`,
+      kayit: m.emirNo, parca: `${m.parcaNo} ${m.parcaAd}`.trim(), lot: null, miktar: `${String(m.bekleyen)} adet`,
       kisi: null, tarih: trd(m.ilkGidis), gun: gunFarki(m.ilkGidis), gunEtiketi: `${String(gunFarki(m.ilkGidis))} gün bekliyor`,
       islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`kaynakta:${String(m.muayeneIsEmriId)}`); }}>Muayene</Dugme></span>,
       panel: (a) => <KaynaktaMuayene satir={m} {...a} />,

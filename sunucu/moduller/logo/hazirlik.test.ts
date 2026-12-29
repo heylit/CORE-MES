@@ -89,10 +89,10 @@ describe('LOGO bekleme nedenleri', () => {
     assert.doesNotMatch(BEKLEME_NEDENLERI.kapali, /kartlar birikiyor/);
     assert.match(BEKLEME_NEDENLERI.kapali, /okuma yapılmaz/);
   });
-  test('satış gönderimi ayarı kaynağı Siparişler olarak anlatır, kapalı portalı anmaz', () => {
+  test('satış gönderimi ayarı kaynağı Satış siparişleri olarak anlatır, kapalı portalı anmaz', () => {
     const aciklama = LOGO_AYARLARI['logo.satis-gonderimi'].aciklama;
     assert.doesNotMatch(aciklama, /portal/i);
-    assert.match(aciklama, /Siparişler/);
+    assert.match(aciklama, /Satış siparişleri/);
   });
 });
 

@@ -87,7 +87,7 @@ describe('4715 Katalog: tür sekmeleri', () => {
     expect(basliklar()).toContain('Durum');
     expect(within(tablo()).getAllByText(/Islah|\+QT/)).toHaveLength(1);
     fireEvent.click(sekme(/^Mamul/));
-    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'Elde', 'Boşta', 'Açan / düzenleyen', 'Onay', 'Onaylayan']);
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri parça no', 'Elde', 'Boşta', 'Açan / düzenleyen', 'Onay', 'Onaylayan']);
     cleanup();
     await ac(OKUYAN);
     fireEvent.click(sekme(/^Hammadde/));

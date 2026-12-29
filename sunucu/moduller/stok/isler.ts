@@ -1,6 +1,7 @@
 import { isTanimi } from '#cekirdek/zamanlayici.ts';
 import { bakilacakIslerIsi } from './bakilacak-isler.ts';
 import { geceIsKarsilastirmasi } from './gece-karsilastirma.ts';
+import { lotSayaclariIsi } from './lot-sayaclari.ts';
 import { parcaSahibiIsi } from './pay-gece.ts';
 import { sevkiyatAlaniUyarisi } from './servis/sevkiyat-alani-uyarisi.ts';
 import { bolumDeposuIsi, geceDefterKarsilastirmasi, rafKodGecisiIsi, suresiDolanTeslimleriIptal, donenlerinEksisiniKapat } from './servis.ts';
@@ -21,6 +22,8 @@ export const isler = [
   isTanimi({ ad: 'stok-is-karsilastirma', aralikMs: 300_000, ilkGecikmeMs: 120_000, txDisi: (vt) => geceIsKarsilastirmasi(vt) }),
   // 5515: gece günü başına bir kez; sonuç bellektedir.
   isTanimi({ ad: 'stok-bakilacak-isler', aralikMs: 300_000, ilkGecikmeMs: 180_000, txDisi: (vt) => bakilacakIslerIsi(vt) }),
+  // 5522: gece günü başına bir kez; sonuç bellektedir.
+  isTanimi({ ad: 'stok-lot-sayaclari', aralikMs: 300_000, ilkGecikmeMs: 240_000, txDisi: (vt) => lotSayaclariIsi(vt) }),
   // 5247: durum satırı ayardan kurulur, gece karşılaştırılır, kaydı kapalı malzemeler açılır.
   isTanimi({ ad: 'stok-parca-sahibi', aralikMs: 300_000, ilkGecikmeMs: 30_000, txDisi: (vt, gunluk) => parcaSahibiIsi(vt, gunluk) }),
 ];

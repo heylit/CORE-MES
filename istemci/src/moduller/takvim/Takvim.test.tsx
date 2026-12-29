@@ -79,7 +79,7 @@ describe('Takvim ekranı', () => {
     fireEvent.click(within(await screen.findByRole('group', { name: 'Özet' })).getByText('Bugün'));
     fireEvent.click(screen.getByText('Sipariş S-1'));
     const pencere = await screen.findByRole('dialog', { name: 'Sipariş S-1' });
-    expect(within(pencere).getByText('Siparişler ekranında aç')).toBeTruthy();
+    expect(within(pencere).getByText('Satış siparişleri ekranında aç')).toBeTruthy();
     expect(within(pencere).getByText(/Takvim tarihi değiştirmez/)).toBeTruthy();
   });
 

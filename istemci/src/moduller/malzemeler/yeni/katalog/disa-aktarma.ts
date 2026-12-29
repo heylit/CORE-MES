@@ -6,7 +6,7 @@ import { ONAY, PROPS, TURLER } from '../sabitler/index.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KartKaydi } from '../tipler.ts';
-import { kategoriAdi } from './kategori.ts';
+import { kategoriAdi, yerlilikOrani } from './kategori.ts';
 import { esdegerSirala, standartTercihi } from '../standart-adlari.ts';
 
 type Hucre = string | number | null | undefined;
@@ -28,7 +28,7 @@ export function katalogCsvMetni(kayitlar: readonly KartKaydi[], b: KuralBaglami)
   const props = PROPS as readonly { k: string; ad: string; u?: string }[];
   const bas = ['Tür', 'Kod', 'Ad', 'Aile', 'Sınıf', 'Kalite', 'Standart', 'Eşdeğerler', 'Form', 'Ölçüler', 'Tolerans', 'Birim ağırlık (kg)', 'kg/m', 'kg/m²',
     'Durum ve işlem', 'Tedarikçi', 'Stok birimi', 'Sertifikalar', 'Notlar', 'Ayrıntılar', ...props.map(propBasligi),
-    'Onay durumu', 'Teknik kod', 'Açıklama 1', 'Açıklama 2', 'Açıklama 3'];
+    'Onay durumu', 'Teknik kod', 'Açıklama 1', 'Açıklama 2', 'Açıklama 3', 'Yerlilik (%)'];
   const yer = (ad: string) => bas.indexOf(ad);
   const satirlar = kayitlar.map((x) => {
     const r: Hucre[] = new Array<Hucre>(bas.length).fill('');
@@ -55,12 +55,13 @@ export function katalogCsvMetni(kayitlar: readonly KartKaydi[], b: KuralBaglami)
         (com.sertifika ?? []).join(', '), com.not, '', ...props.map((p) => (ozellikler.has(p.k) ? sayi(K.val(p.k, x, b)) : ''))];
       sirali.forEach((v, i) => { r[i] = v; });
     }
-    const son = bas.length - 5;
+    const son = yer('Onay durumu');
     r[son] = ONAY[K.onayDurum(x, b)].ad;
     r[son + 1] = (typeof com.tkod === 'string' && com.tkod) || K.teknikKod(x, b);
     r[son + 2] = K.finalAc(x, 0, b);
     r[son + 3] = K.finalAc(x, 1, b);
     r[son + 4] = K.finalAc(x, 2, b);
+    r[son + 5] = sayi(yerlilikOrani(x));
     return r;
   });
   return `﻿${[bas, ...satirlar].map((r) => r.map(csvHucresi).join(';')).join('\r\n')}`;

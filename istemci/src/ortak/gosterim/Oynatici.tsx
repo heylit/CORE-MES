@@ -91,7 +91,7 @@ export function Oynatici({ tanim, bolum: ilkBolum, cihazProfili, tarif, kapat, i
   const h = olcu.hedef;
   const yeri = etkin && h !== null ? balonYeri({
     ekran: { en: olcu.en, boy: olcu.boy }, balonBoy: olcu.balonBoy, hedef: h, bak: olcu.bak,
-    capa: adim.eylem !== undefined && adim.eylem !== 'yaz' && adim.sonraki !== undefined ? olcu.bak[0] : undefined,
+    capa: 'sonraki' in adim && adim.sonraki !== undefined ? olcu.bak[0] : undefined,
   }) : null;
   const gecen = adimSuresi(adim) * o.oran + bolum.adimlar.slice(0, yer.adim).reduce((t, a) => t + adimSuresi(a), 0);
   const okunan = o.hal === 'adim' ? adim.metin : o.hal === 'kart' ? `Bölüm ${String(yer.bolum + 1)}: ${bolum.baslik}` : o.hal === 'bitti' ? tanim.bitis : o.hal === 'hata' ? 'Gösterim burada durdu.' : '';

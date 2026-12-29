@@ -132,6 +132,7 @@ describe('5487 sağlam sayılana düşen kırmızı ham madde', () => {
     ['lot lot toplanır; lotsuz satır kendi payıyla', [s(1, 4000, 'red'), s(2, 3000, 'red'), lotsuz], [b(1, 1000), b(2, 9000), b(null, 2000)], 0, 6000],
     ['bir lotun iki yerdeki kırmızısı birlikte sayılır', [s(1, 2000, 'red'), s(1, 2000, 'red', 2)], [b(1, 3000)], 0, 3000],
     ['serbest ve bekleyen satır sayılmaz', [s(1, 4000), s(1, 4000, 'karar_bekliyor')], [b(1, 4000)], 0, 0],
+    ['işlerin bıraktığından çok harcanmış lot ötekinin payını azaltmaz', [s(1, 2000, 'red'), s(2, 3000, 'red')], [b(1, -5000), b(2, 3000)], 0, 3000],
   ];
   for (const [ad, satirlar, birakilan, alinan, beklenen] of DURUMLAR) test(ad, () => { assert.equal(saglamaDusen(satirlar, birakilan, BigInt(alinan)), BigInt(beklenen)); });
 });

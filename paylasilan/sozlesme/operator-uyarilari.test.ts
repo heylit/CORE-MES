@@ -16,5 +16,5 @@ test('4672: operatör uyarısı ayarı tanımlı, boolean, kurulumu sabitle ayn�
   }
   const tanimli = Object.keys(AYAR_TANIMLARI).filter((a) => a.startsWith('uretim-emirleri.uyari-'));
   assert.deepEqual(tanimli.sort(), OPERATOR_UYARILARI.map(operatorUyariAyari).sort(), 'listede olmayan uyarı ayarı yok');
-  assert.deepEqual(OPERATOR_UYARILARI.filter((u) => OPERATOR_UYARISI_KURULUMU[u]), ['baslatma-malzeme-eksik', 'sira-disi-baslatma', 'eksi-bakiye', 'sayim-bekliyor']);
+  assert.deepEqual(OPERATOR_UYARILARI.filter((u) => OPERATOR_UYARISI_KURULUMU[u]), ['baslatma-malzeme-eksik', 'sira-disi-baslatma', 'eksi-bakiye', 'sayim-bekliyor', 'uygunsuz-malzeme']);
 });

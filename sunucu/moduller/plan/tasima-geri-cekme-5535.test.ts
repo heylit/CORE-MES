@@ -55,16 +55,16 @@ function rastgeleAtolye(tohum: number) {
   const tasimalar = ardil.length === 0 ? [] : Array.from({ length: 6 }, () => { const x = ardil[tam(ardil.length)]!; return { id: x.id, m: x.m, S: Math.max(simdi, x.S - tam(40 * payda) / payda) }; });
   return { g, tasimalar };
 }
-// Çekilemeyen öncülün akılda tutulmasından önceki hesabın sonuçları (atölye başına altı taşıma).
+// Aynı kural, çekilemeyen öncül akılda tutulmadan (atölye başına altı taşıma); kural değişince (5543) akılda tutma kapatılıp yeniden üretilir.
 const BELLEKSIZ: Record<string, string> = {
   8038: '608bcff0 f08e1138 584ee3a5 f741abc0 f08e1138 2e2a7be6',
   8039: 'cb94a264 bdb822c7 3262d1f3 cb94a264 92eb937e 488cceb1',
   8044: '34b986d8 a0b33a72 db973e11 34b986d8 fd5c1381 fd5c1381',
-  8068: '970b7a41 dde4d49e 18d34a22 c4a53691 877a788d ae5ad060',
-  8103: 'b52afbd7 43f290c4 15991b46 10fdceb3 3b3c5ad5 879a7274',
-  8107: '1fe73aa9 1fe73aa9 6b0ab25d ac06229f 565b2c3a 0f8bdbad',
+  8068: '970b7a41 dde4d49e 18d34a22 644d603b 877a788d ae5ad060',
+  8103: 'b52afbd7 43f290c4 15991b46 10fdceb3 3b3c5ad5 bf98c95f',
+  8107: '8aeaa112 8aeaa112 6b0ab25d ac06229f 565b2c3a 0f8bdbad',
   8119: '22ceb6e1 cf48bc32 8d0358fd 78441957 29a5be3b eced0d95',
-  8124: 'e493cc50 e7099042 491a81c6 0de9ad48 070408e0 77ea9329',
+  8124: 'e493cc50 e7099042 491a81c6 8afa9013 070408e0 77ea9329',
   8143: '932416ce 76d3ae30 b80a8210 8a8a445e dd56966f 4a4e2a00',
   8161: 'e63433f6 b2d97cb3 4bfc47a6 190da6b1 56991dd0 99458337',
   8202: '70e35b07 bce1228a 17bb08e5 bce1228a 5aa36032 bce1228a',
@@ -76,11 +76,11 @@ const BELLEKSIZ: Record<string, string> = {
   8303: '0f8853f7 2f0bbd73 eb00910c 1f4fb4e1 1f4fb4e1 8babb26f',
   8340: 'af7c51b0 afe62461 3d8e6a7b 664c44f1 934d56cb 664c44f1',
   8348: '6b46d929 3cbd9f6d aa50023e 125415a9 3cbd9f6d 8c1a0e70',
-  8378: '2b6953f5 750274df baa50cbe f4c382b2 90bc9b61 a64d8682',
+  8378: '2b6953f5 750274df baa50cbe f4c382b2 90bc9b61 b372069a',
   8380: 'ac6281d8 62f2daa7 581c131a 8b103158 0f58426c f8c05523',
   8383: 'fead1ceb a273d400 3033fcce c648c2f8 2a86cd72 a0451c1c',
   8391: '470f18a0 16b94f77 4cc2662a 470f18a0 06e76b21 1c9643e2',
-  8396: '67463555 dd61aad6 aeafbf5f 7e55cbb9 dafc72cd 24734e83',
+  8396: '67463555 b4888fc1 aeafbf5f 97d81b76 dafc72cd f09799a5',
 };
 const ozet = (s: TasimaSonucu) => createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 8);
 

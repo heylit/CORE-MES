@@ -17,6 +17,13 @@ export function duzenleyen(c: DuzenleyenCevabi | null, benId: number, benimSurum
   return { kisi: c.kisi ?? 'Başka bir kişi', zaman, eski: benimSurum !== null && c.surum !== null && c.surum !== benimSurum };
 }
 
+// Kayıt çakışınca kimin yazdığını söyler: kişinin kendi öteki sekmesi "başka bir kişi" diye anılmaz.
+export function cakismaMetni(c: DuzenleyenCevabi | null, benId: number): string | null {
+  if (c === null || c.kisiId === null) return null;
+  const kim = c.kisiId === benId ? 'sizin başka bir işleminizle (öteki sekme ya da cihaz)' : `${c.kisi ?? 'başka bir kişi'} tarafından`;
+  return `Planlama çalışması ${kim} değiştirildi; bu sayfada son kayıttan sonra yaptığınız değişiklikler kaydedilmedi. Sayfayı yenileyin.`;
+}
+
 // Tesis saati (4379): tarayıcının saat dilimi başka olsa da son değişiklik atölyenin saatiyle yazılır.
 const saat = (t: number): string => tesisSaati(t).slice(11);
 export function duzenleyenMetni(d: Duzenleyen): string {

@@ -403,7 +403,8 @@ export function canGo(d: KartKaydi, i: Parameters<Cekirdek['canGo']>[0], b: Kura
 export function isGen(d: Parameters<Cekirdek['isGen']>[0], b: KuralBaglami): ReturnType<Cekirdek['isGen']> { return cekirdek(b).isGen(d); }
 export function turAdimlari(d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['turAdimlari']> { return taslakla(b, d, (m, d) => m.turAdimlari(d)); }
 export function gStepOk(i: Parameters<Cekirdek['gStepOk']>[0], d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['gStepOk']> { return taslakla(b, d, (m, d) => m.gStepOk(i, d)); }
-export function gEksik(i: Parameters<Cekirdek['gEksik']>[0], d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['gEksik']> { return taslakla(b, d, (m, d) => m.gEksik(i, d)); }
+export function gEksik(i: Parameters<Cekirdek['gEksik']>[0], d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['gEksik']> { return taslakla(b, d, (m, d) => m.gEksik(i, d, true)); }
+export function onayEksikleri(d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['onayEksikleri']> { return taslakla(b, d, (m, d) => m.onayEksikleri(d)); }
 export function gAlanGorunur(d: Parameters<Cekirdek['gAlanGorunur']>[0], a: Parameters<Cekirdek['gAlanGorunur']>[1], b: KuralBaglami): ReturnType<Cekirdek['gAlanGorunur']> { return cekirdek(b).gAlanGorunur(d, a); }
 export function gAlanDegeri(d: Parameters<Cekirdek['gAlanDegeri']>[0], a: Parameters<Cekirdek['gAlanDegeri']>[1], b: KuralBaglami): ReturnType<Cekirdek['gAlanDegeri']> { return cekirdek(b).gAlanDegeri(d, a); }
 export function alanZorunlu(d: Parameters<Cekirdek['alanZorunlu']>[0], a: Parameters<Cekirdek['alanZorunlu']>[1], b: KuralBaglami): ReturnType<Cekirdek['alanZorunlu']> { return cekirdek(b).alanZorunlu(d, a); }
@@ -479,7 +480,7 @@ export function hzCesitAdi(d: Parameters<Cekirdek['hzCesitAdi']>[0], b: KuralBag
 export function stokOzeti(x: Parameters<Cekirdek['stokOzeti']>[0], b: KuralBaglami): ReturnType<Cekirdek['stokOzeti']> { return cekirdek(b).stokOzeti(x); }
 export function xlCalismaKitabi<K>(d: KartKaydi, ExcelJS: { Workbook: new () => K }, p1: Parameters<Cekirdek['xlCalismaKitabi']>[1], b: KuralBaglami): K { return taslakla(b, d, (m, d) => m.xlCalismaKitabi(ExcelJS, p1)); }
 export function xlSatirlariOku(sayfalar: Parameters<Cekirdek['xlSatirlariOku']>[0], b: KuralBaglami): ReturnType<Cekirdek['xlSatirlariOku']> { return cekirdek(b).xlSatirlariOku(sayfalar); }
-export function xlPlan(satirlar: Parameters<Cekirdek['xlPlan']>[0], katalog: Parameters<Cekirdek['xlPlan']>[1], b: KuralBaglami): ReturnType<Cekirdek['xlPlan']> { return cekirdek(b).xlPlan(satirlar, katalog); }
+export function xlPlan(satirlar: Parameters<Cekirdek['xlPlan']>[0], katalog: Parameters<Cekirdek['xlPlan']>[1], b: KuralBaglami, taslak = false): ReturnType<Cekirdek['xlPlan']> { return cekirdek(b).xlPlan(satirlar, katalog, taslak); }
 export function siradakiKod(d: KartKaydi, ekstra: Parameters<Cekirdek['siradakiKod']>[1], b: KuralBaglami): ReturnType<Cekirdek['siradakiKod']> { return taslakla(b, d, (m, d) => m.siradakiKod(d, ekstra)); }
 export function specData(d: Parameters<Cekirdek['specData']>[0], b: KuralBaglami): ReturnType<Cekirdek['specData']> { return cekirdek(b).specData(d); }
 export function curSteps(d: KartKaydi, b: KuralBaglami): ReturnType<Cekirdek['curSteps']> { return taslakla(b, d, (m, d) => m.curSteps()); }

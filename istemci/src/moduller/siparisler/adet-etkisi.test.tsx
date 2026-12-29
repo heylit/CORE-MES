@@ -75,7 +75,7 @@ function kur(s: SiparisAyrintisi, cevap: (g: SiparisRevizyonGovdesi, kacinci: nu
 }
 const alan = (ad: RegExp) => screen.getByLabelText(ad) as HTMLInputElement;
 const yaz = (ad: RegExp, value: string) => fireEvent.change(alan(ad), { target: { value } });
-const kaydet = () => fireEvent.click(screen.getByRole('button', { name: 'Yeni sürümü kaydet' }));
+const kaydet = () => fireEvent.click(screen.getByRole('button', { name: /^Yeni sürümü kaydet/ }));
 async function ac() {
   await screen.findByRole('heading', { name: 'Yeni sürüm: SS-2026-0005' });
   yaz(/^Neden değişti/, 'Deneme adet artisi');
@@ -114,7 +114,7 @@ describe('4895: onaylı siparişte adet değişikliği', () => {
     expect([alan(/^Kalem 1 miktar/).value, alan(/^Neden değişti/).value]).toEqual(['30', 'Deneme adet artisi']);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(yazmalar).toHaveLength(1);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Yeni sürümü kaydet' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Yeni sürümü kaydet/ }) as HTMLButtonElement).disabled).toBe(false));
     kaydet();
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(yazmalar[1]).not.toHaveProperty('adetOnayi');

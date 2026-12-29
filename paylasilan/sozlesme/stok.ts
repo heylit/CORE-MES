@@ -2952,6 +2952,33 @@ export const lotSayilari = z.object({
   malKabul: z.object({ gun: lotSayisi, toplam: lotSayisi, lotsuz: lotSayisi }),
 });
 export type LotSayilari = z.output<typeof lotSayilari>;
+// 5522: üretim lotunun kaç kez kaybolduğu ve stok kuralının kaç kez bozulduğu; gece, lot akışına girmiş işlerde sayılır. Hata listesi değildir.
+// sayi sayacın kendi birimidir (hareket, satır, sayım, iş ya da adet), is iş sayısı, isler o işlerin en çok LOT_SAYACI_IS_SINIRI tanesi.
+export const LOT_SAYACI_IS_SINIRI = 20;
+export const LOTSUZ_HAREKET_NEDENLERI = ['hammadde', 'islenmis', 'kartsiz-sayim', 'eksiden', 'elle', 'oteki'] as const;
+export type LotsuzHareketNedeni = typeof LOTSUZ_HAREKET_NEDENLERI[number];
+export const URUN_HESABI_ENGELLERI = ['malzemesiz', 'alt-parca', 'carpanli', 'sinirli-sayim', 'fason-red', 'adim-yok', 'son-adim-belirsiz', 'stoklanmaz'] as const;
+export type UrunHesabiEngeli = typeof URUN_HESABI_ENGELLERI[number];
+const lotSayaci = z.object({ sayi: lotSayisi, is: lotSayisi, isler: z.array(z.object({ emirId: z.number().int(), emirNo: z.string() })) });
+export type LotSayaci = z.output<typeof lotSayaci>;
+export const lotSayaclari = z.object({
+  // zaman ve guncel isStokKarsilastirmasi'ndaki gibidir; hesap yokken sayaclar null'dır, sıfır değildir.
+  zaman: zamanSemasi.nullable(), guncel: z.boolean(),
+  sayaclar: z.object({
+    bakilan: lotSayisi, gun: lotSayisi,
+    // nedenler: işin ilk lotsuz hareketinin nedeni, iş başına bir. otekiler: 'oteki' sayılan işlerin en sık açıklama başlıkları.
+    lotsuz: lotSayaci.extend({ nedenler: z.array(z.object({ neden: z.enum(LOTSUZ_HAREKET_NEDENLERI), is: lotSayisi, hareket: lotSayisi })), otekiler: z.array(z.object({ baslik: z.string(), is: lotSayisi })), otekiCok: z.boolean() }),
+    eksi: lotSayaci.extend({ enEski: zamanSemasi.nullable() }), yanYana: lotSayaci, ustLot: lotSayaci.extend({ hammadde: lotSayisi, islenmis: lotSayisi }),
+    lotSecilen: lotSayaci.extend({ sonGun: lotSayisi, enCokAday: lotSayisi }), lotsuzKarar: lotSayaci.extend({ kararsizLot: lotSayisi, kayitsizLot: lotSayisi }),
+    tutansiz: lotSayaci.extend({ lotsuz: lotSayisi, lotlu: lotSayisi }),
+    // null: SmartES bağlantısı kapalı.
+    yazilamayan: lotSayaci.extend({ nedenler: z.array(z.object({ neden: z.string(), sayi: lotSayisi })) }).nullable(),
+    biten: lotSayisi, tutmayan: lotSayaci.extend({ eksik: lotSayisi, fazla: lotSayisi, sartliEksik: lotSayisi }), kalan: lotSayaci,
+    belirsiz: lotSayaci.extend({ sartliFazla: lotSayisi, sartliDusmus: lotSayisi, malzemesiz: lotSayisi }),
+    hesaplanamayan: lotSayaci.extend({ nedenler: z.array(z.object({ neden: z.enum(URUN_HESABI_ENGELLERI), is: lotSayisi })) }),
+  }).nullable(),
+});
+export type LotSayaclari = z.output<typeof lotSayaclari>;
 // 5515: yazılım hatasından etkilenmiş olabilecek işler; gece hesaplanır, kesin sonuç değildir. miktar en çok adettir, birim doluysa stok birimiyledir.
 // once: beklemeden bakılacak. elde: parçanın sevk edilmemiş kısmı var. zaman null: henüz hesaplanmadı; guncel false: son gecenin hesabı yapılamadı, liste zaman'ınkidir.
 export const BAKILACAK_IS_NEDENLERI = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'kararda', 'takili', 'girmeyen'] as const;
@@ -2975,6 +3002,8 @@ export const defterFarklariCevabi = z.object({
   stokSatiri: z.number().int(),
   // Yalnız sayfanın okumasında dolar; elle istenen denetim hesaplamaz.
   lotSayilari: lotSayilari.optional(),
+  // null: ayar kapalı (stok.gece-is-karsilastirmasi).
+  lotSayaclari: lotSayaclari.nullable().optional(),
 });
 // Elle istenen karşılaştırma (5110 D4). `kostu` false: az önce yapılmış karşılaştırmanın sonucu, yenisi yazılmadı.
 export const defterDenetimiCevabi = defterFarklariCevabi.extend({ kostu: z.boolean() });

@@ -19,7 +19,7 @@ const KARAR_EN_COK = 400;
 // Ret gerekçesinin en çok uzunluğu (sözleşmenin DEFTER_GEREKCESI_EN_COK'u; istemci paylasilan'dan değer ithal etmez).
 export const GEREKCE_EN_COK = 500;
 
-export const CATISMA = 'Planlama çalışması başka bir kişi tarafından değiştirildi; son kayıttan sonraki değişiklikleriniz kaydedilmedi. Sayfayı yenileyin.';
+export const CATISMA = 'Planlama çalışması siz bu sayfadayken başka bir işlemle değişti; son kayıttan sonraki değişiklikleriniz kaydedilmedi. Sayfayı yenileyin.';
 export const BUYUK = 'Planlama çalışması 1 MB sınırını aştı ve sunucuya yazılamadı.';
 export const OTURUM = 'Oturumunuz kapandı ya da yazma yetkiniz kalmadı; son değişiklikleriniz kaydedilmedi. Sayfayı yenileyip yeniden giriş yapın.';
 export const PLAN_YETKI = 'Plan yazma yetkiniz yok; son değişikliğiniz kaydedilmedi.';
@@ -51,6 +51,8 @@ export interface YaziciGecmisi {
   readonly komut: { ne: string; t: number; once: PlanlamaCalismasi } | null;
   // Önceki yazıcının son veri sürümü: yeniden okunan çalışma bundan (ve komutun artışından) ileriyse veri dışarıdan değişmiştir.
   readonly dataVer: number;
+  // Son adım sunucu komutudur ve devamı (kendiliğinden uygulanan plan) henüz gelmedi: yeniden okunsa da devam aynı adıma girer.
+  readonly devamBekler?: boolean;
 }
 
 export interface DegisiklikSecenegi {
@@ -91,6 +93,10 @@ export interface CalismaKomutu {
   // Sunucu komutu başlarken çağrılır; sayfa yeniden okununca komut geri alma adımı olur. Komut düşerse komutDustu.
   komutBasladi?: (ne: string) => void;
   komutDustu?: () => void;
+  // Sunucuya gitmemiş ya da yolda olan değişiklik var mı; varken sayfa kendiliğinden yeniden okunmaz.
+  readonly bekleyenVar?: boolean;
+  // Yazma sürüm çakışmasıyla durdu, ama kişinin kaydedilmemiş değişikliği yoktu (yalnız sayfanın kendi satırları): yeniden okumakla kayıp olmaz.
+  readonly kayipsizDurdu?: boolean;
 }
 
 export interface YaziciAyari {
@@ -140,6 +146,7 @@ export class CalismaYazici implements CalismaKomutu {
   #yolda: Promise<void> | null = null;
   #sirada = false;
   #durdu = false;
+  #kayipsizDurdu = false;
   readonly #yenileVar: boolean;
   #buyukUyarildi = false;
   // Çalışmadan düşen bekleyenlerin kararı; yazmayla gider, sunucu deftere yazar. Çakışmada değişiklikle birlikte düşer.
@@ -158,11 +165,12 @@ export class CalismaYazici implements CalismaKomutu {
       for (const g of gecmis.geri) this.#geri.koy(g);
       for (const g of gecmis.ileri) this.#ileri.koy(g);
       const komutAdimi = gecmis.komut ? this.#komutAdimi(gecmis.komut) : false;
+      if (!komutAdimi && gecmis.devamBekler === true) this.#sonKomutAdimi = this.#geri.liste().at(-1) ?? null;
       if (ayar.calisma.dataVer > gecmis.dataVer + (komutAdimi ? 1 : 0)) this.#eskit(komutAdimi ? 1 : 0);
     }
   }
 
-  gecmis = (): YaziciGecmisi => ({ geri: [...this.#geri.liste()], ileri: [...this.#ileri.liste()], komut: this.#komut, dataVer: this.#calisma.dataVer });
+  gecmis = (): YaziciGecmisi => ({ geri: [...this.#geri.liste()], ileri: [...this.#ileri.liste()], komut: this.#komut, dataVer: this.#calisma.dataVer, devamBekler: this.#sonKomutAdimi !== null && this.#sonKomutAdimi === this.#geri.liste().at(-1) });
   // Dışarıdan veri geldi: o ana kadarki adımların kopyası eskidir (son `haric` adım bu veriyle alındı).
   #eskit(haric = 0): void {
     const l = this.#geri.liste();
@@ -191,6 +199,7 @@ export class CalismaYazici implements CalismaKomutu {
   get surum(): number | null { return this.#surum; }
   // Sürüm çatışmasından sonra yazma durur: başkasının yazdığının üstüne yazılmaz, ekran yenilenmelidir.
   get durdu(): boolean { return this.#durdu; }
+  get kayipsizDurdu(): boolean { return this.#kayipsizDurdu; }
   get kayitli(): PlanlamaCalismasi { return this.#kayitli; }
   // Sunucuya gitmemiş ya da yolda olan değişiklik var mı (sayfadan çıkarken uyarı için).
   get bekleyenVar(): boolean { return this.#kirli || this.#yolda !== null; }
@@ -383,7 +392,7 @@ export class CalismaYazici implements CalismaKomutu {
         if (durum === 409) birak();
         // Yalnız sessiz değişiklik çatıştıysa ve ardından da yalnız sessiz değişiklik geldiyse hata gösterilmez: bunlar bırakılır, sayfa yeniden okur.
         if (durum === 409 && sessiz && this.#yalnizSessiz) {
-          this.#durdu = true;
+          this.#durdu = true; this.#kayipsizDurdu = true;
           if (this.#yenileVar) this.#a.catismadaYenile();
           return;
         }

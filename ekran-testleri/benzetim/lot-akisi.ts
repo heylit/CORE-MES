@@ -1,4 +1,5 @@
 import type { DenetciVt } from './denetci/kural.ts';
+import { KOPMALAR, kopmaMetni, type KopmaSayilari } from './denetci/lot-kopmalari.ts';
 import type { KosuKaydi } from './kayit.ts';
 import { alan, liste, sayi } from './senaryolar/uretim.ts';
 import type { AdimSatiri } from './sozlesme.ts';
@@ -58,6 +59,22 @@ export function lotSatiriYaz(kayit: Pick<KosuKaydi, 'adim'>, a: { gun: number; r
     gun: a.gun, rol: a.rol, senaryo: LOT_SENARYOSU, adim: `üretim lotuyla yürüyen ${a.ne}`, tur: 'degismez', sonuc: lotlu > 0 ? 'gecti' : 'denenmedi', sureMs: 0, yontem: null, yol: null,
     beklenen: 'en az 1', gelen: `${String(lotlu)} / ${String(toplam)} ${a.ne}`, ileti: lotlu > 0 ? null : `hiçbir ${a.ne} üretim lotu akışına girmedi`, ek: [],
   });
+}
+
+// Lotun kaybolduğu yerler (5522) sayıdır, hata değildir: satır turu düşürmez. ret: sunucunun reddettiği terminal kaydı; yalnız isteği tutan zorlama turunda bilinir.
+const KOPMA_ADIMI = 'lotun kaybolduğu yerler';
+const RET = 'reddedilen terminal kaydı';
+export function kopmaSatiriYaz(kayit: Pick<KosuKaydi, 'adim'>, a: { gun: number; rol: string; sayilar: KopmaSayilari; ret?: number }): void {
+  kayit.adim({
+    gun: a.gun, rol: a.rol, senaryo: LOT_SENARYOSU, adim: KOPMA_ADIMI, tur: 'degismez', sonuc: 'gecti', sureMs: 0, yontem: null, yol: null,
+    beklenen: null, gelen: [kopmaMetni(a.sayilar), ...(a.ret === undefined ? [] : [`${RET} ${String(a.ret)}`])].join(', '), ileti: null, ek: [],
+  });
+}
+export function kopmaSatiri(adimlar: readonly Pick<AdimSatiri, 'senaryo' | 'adim' | 'gelen'>[]): { metin: string; sayilar: Record<string, number> } | null {
+  const metin = adimlar.findLast((a) => a.senaryo === LOT_SENARYOSU && a.adim === KOPMA_ADIMI)?.gelen ?? null;
+  if (metin === null) return null;
+  const adlar = [...Object.entries(KOPMALAR), ['ret', RET] as const];
+  return { metin, sayilar: Object.fromEntries(metin.split(', ').flatMap((x) => adlar.filter(([, ad]) => x.startsWith(`${ad} `)).map(([k, ad]) => [k, Number(x.slice(ad.length))]))) };
 }
 
 // Raporun ve özetin okuduğu sayı; satır birden çok kez yazıldıysa (robotun günleri) sonuncusu geçerlidir.

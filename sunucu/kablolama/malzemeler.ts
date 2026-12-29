@@ -44,7 +44,7 @@ function kartKullanimiTopla(okuyucular: Readonly<Record<string, KartKullanimiOku
 
 export const KART_IZI_KAYNAKLARI = {
   'Değişiklik yönetimi': degisiklikKartIzleri, 'Finans': finansKartIzleri, 'İstasyonlar': istasyonKartIzleri, 'Markalama': markalamaKartIzleri,
-  'Plan': planKartIzleri, 'Satın alma': satinAlmaKartIzleri, 'Rota': rotaKartIzleri, 'Siparişler': siparisKartIzleri,
+  'Plan': planKartIzleri, 'Satın alma': satinAlmaKartIzleri, 'Rota': rotaKartIzleri, 'Satış siparişleri': siparisKartIzleri,
   'CNC kurulum': cncKurulum.malzemeKartiIzleri, 'Kalite merkezi': kaliteMerkezi.malzemeKartiIzleri, 'Logo': logo.malzemeKartiIzleri,
   'Reçete-rota': receteRota.malzemeKartiIzleri, 'Sevkiyat': sevkiyat.malzemeKartiIzleri, 'Stok': stok.malzemeKartiIzleri,
   'Üretim emirleri': uretimEmirleri.malzemeKartiIzleri,
@@ -52,7 +52,7 @@ export const KART_IZI_KAYNAKLARI = {
 // Anahtarlar kart izlerindeki modül adlarıdır (testle denetlenir): okuyucunun kapsamadığı izler o adla "diğer kayıtlar"a girer.
 export const KART_KULLANIMI_OKUYUCULARI = {
   'Rota': rotaKartKullanimi, 'Reçete-rota': receteRota.malzemeKartiKullanimi, 'Üretim emirleri': uretimEmirleri.malzemeKartiKullanimi,
-  'Stok': stok.malzemeKartiKullanimi, 'Satın alma': satinAlmaKartKullanimi, 'Siparişler': siparisKartKullanimi,
+  'Stok': stok.malzemeKartiKullanimi, 'Satın alma': satinAlmaKartKullanimi, 'Satış siparişleri': siparisKartKullanimi,
 };
 
 // `malzemeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.

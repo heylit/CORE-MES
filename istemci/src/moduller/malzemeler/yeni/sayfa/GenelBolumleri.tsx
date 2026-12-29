@@ -6,10 +6,12 @@ import { Bant, Dugme, GitBaglantisi, Rozet } from '../../../../ortak/arayuz/inde
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../../../cizimler/disari.ts';
+import { musteriKodu, resimNo as resimNoOf, resimRevizyonu, yerlilikMetni } from '../katalog/kategori.ts';
+import type { KartKaydi } from '../tipler.ts';
 import type { SayfaSekmesi } from './MalzemeSayfasi.tsx';
 import { AlisFiyatlari } from './IzBolumleri.tsx';
 import { GENEL_SIPARIS, useAcikSiparisOkumasi, useEmirOkumasi, useIzOkumasi, useRotaOkumasi, useStokOkumasi } from './okumalar.ts';
-import { birimli, gelecekOzeti, iseAyrilanlar, neredeOzeti, sayi, uretimdekiler, type EksikAlan } from './sayilar.ts';
+import { birimli, gelecekOzeti, iseAyrilanlar, neredeOzeti, sayi, uretimdekiler, type EksikOzeti } from './sayilar.ts';
 
 // Kart sayfasının canlı bölümlerinin ortak girdisi: hangi kart, hangi bilgi görünür, sekmelerin adresi.
 export interface KartGorunumu {
@@ -273,18 +275,30 @@ function Cizim({ g, resimNo, revizyon }: { g: KartGorunumu; resimNo: string; rev
   return (
     <Bolum baslik="Çizim" sag={<GitBaglantisi to={g.yol('dosyalar')}>Dosyalar</GitBaglantisi>}>
       {resim ? <Link className="tc-ms-cizim" to={g.yol('dosyalar')} aria-label="Çizimi aç"><KucukResimKutusu resim={resim} ad={resimNo || g.kod} boy="buyuk" /></Link> : <Not>Yayında çizim yok.</Not>}
-      <p className="tc-ms-rozetler">{resimNo ? <span className="tc-ms-mono">{resimNo}</span> : <span className="tc-ms-not">Teknik resim no yok</span>}{revizyon && <Rozet>{`Rev ${revizyon}`}</Rozet>}</p>
+      {/* Mamul ve yarı mamulde resim no ile revizyon sayfanın üstünde yazar. */}
+      {!g.uretilen && <p className="tc-ms-rozetler">{resimNo ? <span className="tc-ms-mono">{resimNo}</span> : <span className="tc-ms-not">Teknik resim no yok</span>}{revizyon && <Rozet>{`Rev ${revizyon}`}</Rozet>}</p>}
     </Bolum>
   );
 }
 
-// Boş kalan önemli alanlar tek satırda; onayı engellemez.
-export function EksikBilgi({ eksik, tamamla }: { eksik: readonly EksikAlan[]; tamamla: (() => void) | null }) {
-  if (eksik.length === 0) return null;
+export function UrunKimligi({ x }: { x: KartKaydi }) {
+  const alanlar: [string, string | null][] = [['Teknik resim no', resimNoOf(x)], ['Revizyon', resimRevizyonu(x)], ['Müşteri parça no', musteriKodu(x)], ['Yerlilik', yerlilikMetni(x)]];
+  return (
+    <dl className="tc-ms-urun-kimligi" aria-label="Ürün kimliği">
+      {alanlar.map(([ad, deger]) => <div key={ad}><dt>{ad}</dt><dd data-bos={deger === null ? '' : undefined}>{deger ?? 'Yazılmamış'}</dd></div>)}
+    </dl>
+  );
+}
+
+// Boş kalan önemli alanlar tek satırda. Taslakta onayı durduranlar ayrı söylenir; aktif kartta hiçbiri iş durdurmaz.
+export function EksikBilgi({ eksik, taslak, onayAkisi, tamamla }: { eksik: EksikOzeti; taslak: boolean; onayAkisi: boolean; tamamla: (() => void) | null }) {
+  if (eksik.ilk === null) return null;
+  const cumle = (bas: string, l: readonly string[]) => (l.length > 0 ? [`${bas}: ${l.join(', ')}.`] : []);
+  const metin = taslak ? [...cumle(onayAkisi ? 'Onay için gerekli' : 'Aktifleştirmek için gerekli', eksik.zorunlu), ...cumle('Eksik bilgi', eksik.onerilen)] : cumle('Eksik bilgi', [...eksik.zorunlu, ...eksik.onerilen]);
   return (
     <Bant ton="uyari" rol="note">
       <span className="tc-ms-eksik">
-        <span>{`Eksik bilgi: ${eksik.map((e) => e.ad).join(', ')}.`}</span>
+        <span>{metin.join(' ')}</span>
         {tamamla && <Dugme simge="edit" onClick={tamamla}>Tamamla</Dugme>}
       </span>
     </Bant>

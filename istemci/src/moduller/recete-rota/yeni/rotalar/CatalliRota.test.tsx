@@ -20,9 +20,16 @@ const bolumAc = async () => {
 // Açık taslak (Rev B) düzenlenir; kayıt gövdesi yakalanır.
 const kur = (adimlar = [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] }), adimOrnegi({ id: 'o30', seq: 30, opNo: 30, ins: [] })]) => {
   const k: { govde: Govde | null } = { govde: null };
+  const taslak = revizyonOrnegi('72', 'B', 'taslak', 4, adimlar);
   sunucuKur(YONETICI, {
-    durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'taslak', 4, adimlar)]),
-    yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => { k.govde = g as Govde; return json(200, { id: 72, durum: 'taslak', surum: 5 }); } },
+    durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), taslak]),
+    yazmalar: { 'POST /rota/revizyonlar/72/kaydet': (g) => {
+      const govde = g as Govde;
+      k.govde = govde;
+      // Adım sayısı aynıysa yazılan dal sonraki okumada gelir; gerçek sunucu da birleşmeyen dalı geri vermez.
+      if (govde.adimlar.length === adimlar.length) taslak.data.steps = adimlar.map((a, i) => ({ ...a, dal: govde.adimlar[i]?.dal ?? null, birlesen: govde.adimlar[i]?.birlesen ?? [] }));
+      return json(200, { id: 72, durum: 'taslak', surum: 5 });
+    } },
   });
   return k;
 };
@@ -48,8 +55,13 @@ describe('2542 çatallı rota: izinli', () => {
     // F: kayıt gitmeden (800 ms) hatta açık kol uyarısı, ayrıntıda çatal etiketi görünür.
     expect(within(bolge).getByText('Birleşmiyor')).toBeTruthy();
     expect(within(bolge).getByText('Dal A: OP 20 ardından başlar, birleşmiyor.')).toBeTruthy();
+    // Birleşeceği adım seçilene kadar kayıt beklenir (5561).
+    const son = await adimSec(bolge, 40);
+    const sonAkis = within(son).getByRole('tab', { name: /^Akış ve dal/ });
+    if (sonAkis.getAttribute('aria-selected') === 'false') fireEvent.click(sonAkis);
+    fireEvent.click(within(son).getByRole('button', { name: 'Kolları burada birleştir (Dal A)' }));
     await waitFor(() => { expect(k.govde).not.toBeNull(); }, BEKLE);
-    expect(dallar(k.govde)).toEqual([[10, null, ''], [20, null, ''], [null, 'A', ''], [30, null, '']]);
+    expect(dallar(k.govde)).toEqual([[10, null, ''], [20, null, ''], [null, 'A', ''], [30, null, 'A']]);
   }, 30000);
 
   it('B ve D: "Kolları burada birleştir" açık kolların hepsini işaretler; kol çarpanı dalın bütün adımlarına yazılır, etiket çatal ve birleşmeyi söyler', async () => {

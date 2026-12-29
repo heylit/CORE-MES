@@ -64,11 +64,13 @@ export function useIleti(f: (m: Ileti) => void): void {
 }
 
 // Bir deponun bütün belgeleri; başka ekranda ya da cihazda değişince tazelenir (pano-planlama.ts useDocs).
-// `hazir` ilk okuma bitince true olur; okunamayan depo boş liste verir.
-export function useBelgeler<T>(depoAdi: string, ekDinle?: readonly string[]): { liste: T[]; yenile: () => void; hazir: boolean } {
+// `hazir` ilk okuma bitince true olur; hiç okunamayan depo boş liste verir. `hata` son okumanın düştüğünü söyler, eldeki liste kalır.
+export function useBelgeler<T>(depoAdi: string, ekDinle?: readonly string[]): { liste: T[]; yenile: () => void; oku: () => Promise<void>; hazir: boolean; hata: boolean } {
   const { depo } = useArkon();
   const [liste, listeYaz] = useState<T[] | null>(null);
-  const yenile = useCallback(() => { depo.DB.all(depoAdi).then((l) => listeYaz(l as T[]), () => listeYaz([])); }, [depo, depoAdi]);
+  const [hata, hataYaz] = useState(false);
+  const oku = useCallback(() => depo.DB.all(depoAdi).then((l) => { listeYaz(l as T[]); hataYaz(false); }, () => { listeYaz((eski) => eski ?? []); hataYaz(true); }), [depo, depoAdi]);
+  const yenile = useCallback(() => { void oku(); }, [oku]);
   const dinlenen = ekDinle?.join('\u0000') ?? '';
   useEffect(() => {
     yenile();
@@ -77,7 +79,7 @@ export function useBelgeler<T>(depoAdi: string, ekDinle?: readonly string[]): { 
       if (m.type === depoAdi || (m.store === depoAdi && (m.type === '$db' || m.type === '$merged')) || ek.includes(m.type)) setTimeout(yenile, 150);
     });
   }, [depo, depoAdi, dinlenen, yenile]);
-  return { liste: liste ?? [], yenile, hazir: liste !== null };
+  return { liste: liste ?? [], yenile, oku, hazir: liste !== null, hata };
 }
 
 // Belge yazılır ve öteki ekranlara duyurulur (putDoc, delDoc).

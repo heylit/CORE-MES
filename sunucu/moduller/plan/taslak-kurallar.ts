@@ -941,7 +941,9 @@ export const DIZ_ESKI_VERI = 'dizmeden sonra veri değişti, plan güncel sayıl
 // yer: ortak plandaki yerler. ozet: imzanın gerisi (kilit, ayar, kapasite...). suren: o an sahada olan işler.
 export interface SatirTabani { yer: Readonly<Record<string, string>>; ozet: string; suren: readonly string[] }
 // veri: hesaptaki işlerin süre, adet, tezgâh ve takvim verisinin özeti; değişen verinin hesabı kullanılmaz (Risk 5527-1).
-export type KomutHesabi = { veri: Record<string, string> } & (
+// kural: hesabı yapan yerleştirme kuralının sürümü (HESAP_KURALI); eski kuralla bulunmuş yer saklandığı gibi kullanılmaz, yeniden hesaplanır.
+export const HESAP_KURALI = 2;
+export type KomutHesabi = { veri: Record<string, string>; kural: number } & (
   | { tur: 'tasi'; isler: TasimaSatiri[]; ileti: string | null; bolme?: PayBolmesi; durdur?: true }
   | { tur: 'plana-al'; isler: PlanaAlSatiri[]; ileti: string | null; kilit: string[] });
 // gercek: sunucunun çalışıyor dediği adımlar. ops: ortak planda başlamış görünen işlerin yeri, bitişi ve sayımı.
@@ -1036,10 +1038,51 @@ function sahayiIsle(deger: unknown, saha: DizSahasi, c: unknown, h: TaslakHesapl
   return { ...y, ...h.saha({ ...y, gercek: gorulen }, calisanlar) };
 }
 
+// Sahada başlamış işin yeri; taslakta durdurulup kalanı taşınan iş başlamış sayılmaz.
+function sahadakiYer(deger: Nesne, isId: string): Nesne | null {
+  const r = opsOf(deger)[isId], a = sunucuGercegi(deger)[isId], w = nesne(deger.w) ? deger.w : {};
+  const basladi = nesne(a) || (nesne(r) && Boolean(r.act) && !(nesne(w.durdurulan) && w.durdurulan[isId]));
+  return basladi ? (nesne(r) ? r : a as Nesne) : null;
+}
+const baslamisTasima = (deger: Nesne, isId: string, y: Nesne, t: ReturnType<TaslakHesaplari['takvim']>): string => `${isAdi(deger, isId)} sahada başladı (${t.tezgahAdi(String(y.m))}, ${t.saatMetni(Number(y.S))}); bu taşımanın hükmü kalmadı.`;
+const bitmisTasima = (deger: Nesne, isId: string): string => `${isAdi(deger, isId)} sahada bitti; bu değişikliğin hükmü kalmadı.`;
+function hukmuKalmadi(deger: unknown, isId: string, simdi: number, h: TaslakHesaplari, biten: ReadonlySet<string>): string | null {
+  if (!nesne(deger)) return null;
+  if (biten.has(isId) || biten.has(emirOf(isId))) return bitmisTasima(deger, isId);
+  const y = sahadakiYer(deger, isId);
+  return y === null ? null : baslamisTasima(deger, isId, y, h.takvim(deger, simdi));
+}
+
+function emrinIsleri(deger: Nesne, emirId: string): string[] {
+  const D = nesne(deger.D) ? deger.D : {};
+  const bul = (l: unknown, id: unknown): Nesne | undefined => (Array.isArray(l) ? l : []).find((x): x is Nesne => nesne(x) && String(x.id) === String(id));
+  const s = bul(D.siparisler, emirId), rota = s === undefined ? undefined : bul(D.urunler, s.urun)?.rota;
+  return (Array.isArray(rota) ? rota : []).filter(nesne).map((x) => `${emirId}.${String(x.k)}`);
+}
+
+// Plana alma yazıldıktan sonra sahada başlayan ya da biten operasyon varsa seçilen yerin hükmü kalmaz. Emir yine planda kalır: önündeki
+// "plandan çıkar" satırı kalkmasa sonraki dizme emrin kalan operasyonlarını plandan düşürürdü.
+function plandaBirak(deger: unknown, emirId: string, hesap: KomutHesabi | undefined, simdi: number, h: TaslakHesaplari, biten: ReadonlySet<string>, kisi: KomutKisisi): { deger: Nesne; uyari: string } | null {
+  if (!nesne(deger) || hesap?.tur !== 'plana-al') return null;
+  const bitti = (id: string): boolean => biten.has(id) || biten.has(emirId);
+  const ilk = hesap.isler.find((x) => bitti(x.isId) || sahadakiYer(deger, x.isId) !== null);
+  if (ilk === undefined) return null;
+  // Hesap fasonda ya da ufukta durur, arkasındaki operasyonları taşımaz: emrin bitip bitmediği rotasından okunur.
+  if (hesap.isler.every((x) => bitti(x.isId)) && emrinIsleri(deger, emirId).every(bitti)) return { deger, uyari: bitmisTasima(deger, ilk.isId) };
+  const y = sahadakiYer(deger, ilk.isId), t = h.takvim(deger, simdi);
+  const olay = y === null ? 'sahada bitti' : `sahada başladı (${t.tezgahAdi(String(y.m))}, ${t.saatMetni(Number(y.S))})`;
+  const geriKonan = geriKoy(deger, [emirId]), yeni = structuredClone(deger);
+  if (geriKonan !== null) yeni.w = geriKonan.w;
+  return {
+    deger: isle(deger, yeni, { ne: 'Emir planda bırakıldı', ayrinti: emirId, isler: [emirId], geri: geriKonan === null ? [] : [geriKonan.geri] }, kisi),
+    uyari: `${isAdi(deger, ilk.isId)} ${olay}; plana alırken seçilen yer kullanılmadı, kalan operasyonların yerini plan bulur.`,
+  };
+}
+
 // Saklanan hesap o günkü denetimin sonucudur; bu arada geçersiz kaldıysa satır nedenini söyler. Yeri yine yazılır: taslağın öteki satırları
 // kımıldamaz, Uygula hatalı satırı adıyla reddeder. Sahadaki iş durdurulamaz: başladıysa, bittiyse ya da saati geçtiyse uyarıdır.
 function hesapDurumu(deger: Nesne, hesap: KomutHesabi, isId: string, simdi: number, t: ReturnType<TaslakHesaplari['takvim']>, biten: ReadonlySet<string>): { hata?: string; uyari?: string } {
-  if (biten.has(isId) || biten.has(emirOf(isId))) return { uyari: `${isAdi(deger, isId)} sahada bitti; bu değişikliğin hükmü kalmadı.` };
+  if (biten.has(isId) || biten.has(emirOf(isId))) return { uyari: bitmisTasima(deger, isId) };
   const kilitlenen = hesap.tur === 'tasi' ? hesap.isler.filter((x) => x.tur !== 'kayan') : hesap.isler.filter((x) => hesap.kilit.includes(x.isId));
   const D = nesne(deger.D) ? deger.D : {}, emirler = Array.isArray(D.siparisler) ? D.siparisler : [];
   const sahada = (id: string): boolean => { const o = opsOf(deger)[id]; return nesne(sunucuGercegi(deger)[id]) || (nesne(o) && Boolean(o.act)); };
@@ -1053,12 +1096,8 @@ function hesapDurumu(deger: Nesne, hesap: KomutHesabi, isId: string, simdi: numb
     const fason = nesne(opsOf(deger)[x.isId]) && Boolean((opsOf(deger)[x.isId] as Nesne).fas);
     if (!fason && !sahada(x.isId) && t.yer(x.isId, x.tezgah, x.S) === null) return { hata: `${isAdi(deger, x.isId)}: ${t.tezgahAdi(x.tezgah)} artık kullanımda değil ya da bu adıma uygun değil.` };
   }
-  const r = opsOf(deger)[isId], a = sunucuGercegi(deger)[isId], w = nesne(deger.w) ? deger.w : {};
-  const basladi = nesne(a) || (nesne(r) && Boolean(r.act) && !(nesne(w.durdurulan) && w.durdurulan[isId]));
-  if (basladi && hesap.tur === 'tasi') {
-    const y = nesne(r) ? r : a as Nesne;
-    return { uyari: `${isAdi(deger, isId)} sahada başladı (${t.tezgahAdi(String(y.m))}, ${t.saatMetni(Number(y.S))}); bu taşımanın hükmü kalmadı.` };
-  }
+  const sahadaki = sahadakiYer(deger, isId), basladi = sahadaki !== null;
+  if (sahadaki !== null && hesap.tur === 'tasi') return { uyari: baslamisTasima(deger, isId, sahadaki, t) };
   const kilit = nesne(deger.locks) ? deger.locks[isId] : undefined;
   if (!basladi && nesne(kilit) && typeof kilit.S === 'number' && kilit.S < simdi - 1e-9) return { uyari: `${isAdi(deger, isId)}: verdiğiniz saat geçti, iş şu an çalışmıyor; plan onu bu saatte gösterir.` };
   return {};
@@ -1105,10 +1144,20 @@ export function oynat(c: unknown, l: readonly OynananSatir[], kisi: KomutKisisi,
     if (eksenliMi(k) && s.eksen !== undefined && s.eksen !== eksen) return EKSEN_DEGISTI;
     let hesap = taban === null || !saglam || s.hesap === undefined || !veriTutar(deger, s.hesap) ? undefined : s.hesap;
     if (hesap !== undefined) kayitli.push(i);
+    // Sahada başlamış ya da bitmiş işin taşıması saklanan hesabı kullanılamasa da hata değildir: bir şey yazmaz, hükmünün kalmadığı söylenir.
+    const hukumsuz = (): string | null => {
+      uyarilar[i] = k.tur === 'tasi' ? hukmuKalmadi(deger, k.isId, nesne(deger) ? simdiSaati(deger, kisi.t) ?? 0 : 0, h, biten) : null;
+      if (uyarilar[i] !== null) saglam = false;
+      return uyarilar[i];
+    };
+    // Taşıma yazıldıktan sonra başlayan iş yeniden hesaplanmaz: hesap onu, kişinin istemediği hâlde, durdurup kalanını taşırdı.
+    if (hesap === undefined && k.tur === 'tasi' && s.taban?.suren.includes(k.isId) === false && hukumsuz() !== null) return null;
+    const birakilan = hesap === undefined && k.tur === 'plana-al' ? plandaBirak(deger, k.emirId, s.hesap, nesne(deger) ? simdiSaati(deger, kisi.t) ?? 0 : 0, h, biten, kisi) : null;
+    if (birakilan !== null) { deger = birakilan.deger; uyarilar[i] = birakilan.uyari; saglam = false; return null; }
     const r = gorulendeUygula(deger, gorunenPlan(gorunen ?? gorulenOf(deger), taban, c), taban, k, kisi, hesaplayan(h, (x) => { hesap = x; }), s.bitis0, true, hesap);
     if ('hata' in r) hesap = undefined;
     if (!ayniHesap(hesap, s.hesap)) saglam = false;
-    if ('hata' in r) return r.hata.ileti;
+    if ('hata' in r) return hukumsuz() === null ? r.hata.ileti : null;
     hesaplar[i] = hesap;
     deger = r.deger;
     if (r.uyari !== undefined) uyarilar[i] = r.uyari;
@@ -1137,16 +1186,17 @@ export const hesaplayan = (h: TaslakHesaplari, al: (x: KomutHesabi) => void): Ta
   ...h,
   tasima: (d, simdi, g) => {
     const s = h.tasima(d, simdi, g), r = opsOf(d)[g.isId];
-    if (s.gecerli) al({ tur: 'tasi', veri: veriOzetleri(d, s.isler), isler: s.isler, ileti: s.ileti, ...(s.bolme === undefined ? {} : { bolme: s.bolme }), ...(nesne(r) && surenIs(r) ? { durdur: true as const } : {}) });
+    if (s.gecerli) al({ tur: 'tasi', kural: HESAP_KURALI, veri: veriOzetleri(d, s.isler), isler: s.isler, ileti: s.ileti, ...(s.bolme === undefined ? {} : { bolme: s.bolme }), ...(nesne(r) && surenIs(r) ? { durdur: true as const } : {}) });
     return s;
   },
-  planaAlma: (d, simdi, g) => { const s = h.planaAlma(d, simdi, g); if (s.gecerli) al({ tur: 'plana-al', veri: veriOzetleri(d, s.isler), isler: s.isler, ileti: s.ileti, kilit: s.kilit }); return s; },
+  planaAlma: (d, simdi, g) => { const s = h.planaAlma(d, simdi, g); if (s.gecerli) al({ tur: 'plana-al', kural: HESAP_KURALI, veri: veriOzetleri(d, s.isler), isler: s.isler, ileti: s.ileti, kilit: s.kilit }); return s; },
 });
-// Yeniden hesaplanan satır, kişi o hâli görüp devam edince (yeni komut, dizme, seçim) bugünkü ortak plana göre saklanır.
+// Yeniden hesaplanan satır, kişi o hâli görüp devam edince (yeni komut, dizme, seçim) bugünkü ortak plana göre saklanır. Hükmü kalmamış taşıma
+// ve plana alma olduğu gibi durur: işin sonradan başladığı eski tabanından ve hesabından bilinir.
 export function tazele<T extends TaslakSatiri>(c: unknown, l: readonly T[], o: Oynatma): T[] {
   const taban = tabanOf(c), eksen = eksenOf(c);
   return l.map((s, i) => {
-    if (s.komut.tur === 'diz' || (o.ayni[i] && ayniHesap(o.hesaplar[i], s.hesap)) || o.hatalar[i] !== null) return s;
+    if (s.komut.tur === 'diz' || (o.ayni[i] && ayniHesap(o.hesaplar[i], s.hesap)) || o.hatalar[i] !== null || ((s.komut.tur === 'tasi' || s.komut.tur === 'plana-al') && o.hesaplar[i] === undefined)) return s;
     const { hesap: _, ...kalan } = s, hesap = o.hesaplar[i];
     return { ...kalan, taban, ...(eksenliMi(s.komut) ? { eksen } : {}), ...(hesap === undefined ? {} : { hesap }) } as T;
   });

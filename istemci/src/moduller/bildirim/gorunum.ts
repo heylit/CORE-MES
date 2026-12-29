@@ -7,7 +7,7 @@ export const SAYAC_YOKLAMA_MS = 30_000;
 // Kaynak modülün ekrandaki adı ve simgesi; bilinmeyen modül zil simgesiyle, kendi adıyla görünür.
 const MODUL: Record<string, { ad: string; simge: SimgeAdi }> = {
   'satin-alma': { ad: 'Satın alma', simge: 'tag' },
-  siparisler: { ad: 'Siparişler', simge: 'list' },
+  siparisler: { ad: 'Satış siparişleri', simge: 'list' },
   ik: { ad: 'İK', simge: 'user' },
   istasyonlar: { ad: 'İstasyonlar', simge: 'cpu' },
   stok: { ad: 'Stok', simge: 'box' },

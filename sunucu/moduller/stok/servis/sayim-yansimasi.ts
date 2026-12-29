@@ -26,10 +26,11 @@ import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import { azalaninHurdasiniDus } from './donen-hurda.ts';
 import {
-  type DonenSayimi,
   donenAilesiniKilitle,
   donenParcayiAl,
+  type DonenSayimi,
   oncekiHaller,
+  otekiSonAdimlarinSaglami,
 } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { oncekiKararUyarilari } from './girdi-uyarisi.ts';
@@ -81,6 +82,7 @@ import {
 export interface UretimSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; fark: string; kaliteDurumu?: KaliteDurumu;
   refakatPartisiId?: number | null;
+  kartSistemden?: true;
   // 4514 b: uretim-emirleri adımın stoğa yansıyanını sınırladıysa yazılacak fark ve adımın bu olaydan önce yansıyanı (adet). Varsa fark
   // ve sayımdan okunan önceki yerine bunlar kullanılır: (a) adım planının tamamı (sarf, çevirme, giriş) ve (b) yeni giriş aynı miktarı alır.
   stokFarki?: string; stokOncesi?: string;
@@ -100,8 +102,9 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const sayilan = binde(g.fark) === 0n
     ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId).catch(() => sayimKarti(db, g.uretimEmriId, null))
     : await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, binde(g.fark) > 0n);
+  const baslatma = g.isEmriId === null ? [] : await sorgular.baslatmaPartileri(db, g.isEmriId);
   const kart: SayimKarti = {
-    ...sayilan, ...(g.isEmriId === null ? {} : { baslatma: await sorgular.baslatmaPartileri(db, g.isEmriId) }),
+    ...sayilan, baslatma: baslatma.map((p) => p.id), baslatmadaOkutulan: baslatma.filter((p) => p.okutuldu).map((p) => p.id), ...(g.kartSistemden === true ? { sistemden: true as const } : {}),
     ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
   };
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
@@ -212,7 +215,10 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   // 4335: üste birleşmiş kolun dönüşü (kolun partisinde) üstün son adımında alınır; geri alma ve azalış onu da görür.
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
   const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
-  if (bilgi?.sonAdim === true) await donenAilesiniKilitle(db, emirler);
+  if (bilgi?.sonAdim === true) {
+    await donenAilesiniKilitle(db, emirler);
+    if (g.isEmriId !== null) donen.onceki += await otekiSonAdimlarinSaglami(db, g.uretimEmriId, parca?.isEmriId ?? g.isEmriId);
+  }
   const { girisler, kusur } = fark > 0n && g.isEmriId !== null && bilgi?.sonAdim === true && parca === undefined
     ? await urunHalleri(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kalite, fark, sinir })
     : { girisler: [{ kalite, miktar: fark, ek: '' }], kusur: { bekleyen: 0n, red: 0n } };

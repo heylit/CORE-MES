@@ -5,7 +5,7 @@ import type { KartKaydi, KatalogKarti } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
 import {
-  dogrusalAgirlik, erpKodu, formMetni, grupSayilari, grupYolu, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo, resimRevizyonu, tabloSirasi,
+  dogrusalAgirlik, erpKodu, formMetni, grupSayilari, grupYolu, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo, resimRevizyonu, tabloSirasi, yerlilikMetni,
 } from './kategori.ts';
 
 const kart = (kimlik: string, kayit: Record<string, unknown>, t = 0): KatalogKarti =>
@@ -69,6 +69,13 @@ describe('4350 katalog sütun değerleri', () => {
     const bos = ymR('y2', { resim: '  ', rev: '' }, ' ').kayit;
     expect([resimNo(bos), resimRevizyonu(bos), musteriKodu(bos), erpKodu(bos)]).toEqual([null, null, null, null]);
     expect(resimNo(hm('a', 'metal').kayit)).toBeNull();
+    expect(resimRevizyonu(ymR('y3', { rev: 0 }).kayit)).toBe('0');
+  });
+
+  it('yerlilik "%80" yazılır, sıfır "%0"dır; sütun sayıyla sıralanır, yazılmamış artan sırada sondadır', () => {
+    const l = [ymR('bos', {}), ymR('yuz', { yerlilik: 100 }), ymR('sifir', { yerlilik: 0 }), ymR('kesir', { yerlilik: 9.5 }), ymR('seksen', { yerlilik: 80 })];
+    expect(l.map((k) => yerlilikMetni(k.kayit))).toEqual([null, '%100', '%0', '%9,5', '%80']);
+    expect(tabloSirasi(l, b, 'yok', { alan: 'yerlilik', yon: 'artan' }).map((k) => k.kimlik)).toEqual(['sifir', 'kesir', 'seksen', 'yuz', 'bos']);
   });
 
   it('kalite ile sınıf, form ile ölçü ayrı değerlerdir; çubukta metre ağırlığı, sarfta boş', () => {

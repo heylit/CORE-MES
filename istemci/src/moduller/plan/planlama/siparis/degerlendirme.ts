@@ -73,10 +73,11 @@ export async function degerlendirmeBekle(is: string, u: DegerlendirmeUcu = UC, s
   throw new ApiHatasi(503, { kod: 'MESGUL', mesaj: 'Sunucu hesabın sonucunu vermedi.' });
 }
 
+export const CALISMA_DEGISTI = 'Çalışma hesap sırasında değişti ya da plan yok. Sayfayı yenileyip yeniden deneyin.';
 export function degerlendirmeHatasi(h: unknown): { metin: string; yenile: boolean } {
   if (h instanceof KayitHatasi) return { metin: KAYDEDILEMEDI, yenile: true };
   if (h instanceof ApiHatasi) {
-    if (h.durum === 409) return { metin: 'Çalışma hesap sırasında değişti ya da plan yok. Sayfayı yenileyip yeniden deneyin.', yenile: true };
+    if (h.durum === 409) return { metin: CALISMA_DEGISTI, yenile: true };
     if (h.durum === 403) return { metin: 'Bu hesabı görme yetkiniz yok.', yenile: false };
     if (h.durum === 404) return { metin: 'Sipariş çalışmada bulunamadı.', yenile: true };
     // 4299 a: süre doldu ve kuyruk dolu iletileri ne yapılacağını söyler.

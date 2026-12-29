@@ -1,6 +1,6 @@
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 
-const DURAK = 'input:not([type=radio], [type=checkbox], [type=hidden], :disabled, [readonly]), select:not(:disabled), textarea:not(:disabled, [readonly]), button[data-durak=bos]:not(:disabled)';
+const DURAK = 'input:not([type=radio], [type=checkbox], [type=hidden], :disabled, [readonly]), select:not(:disabled), textarea:not(:disabled, [readonly]), :is(button, input[type=checkbox])[data-durak=bos]:not(:disabled)';
 
 const odakla = (alan: HTMLElement | undefined | null): boolean => {
   if (!alan) return false;
@@ -12,6 +12,7 @@ const odakla = (alan: HTMLElement | undefined | null): boolean => {
 /**
  * Formun tuşları. Enter yarım form kaydetmez, sıradaki alana geçer, Shift+Enter öncekine döner; son alandan sonra kaydetme düğmesine gelir. Ctrl+Enter her yerden kaydeder.
  * Çok satırlı kutuda Enter satır açar; `data-enter-ilerler` taşıyan yapıştırma kutusunda ilerletir, satırı Shift+Enter açar.
+ * Boş duran zorunlu işaret takımının ilk kutusu `data-durak="bos"` taşır; Enter onu atlamaz.
  * `data-sutun` taşıyan kaptaki kutular bir sütundur: Enter ve ok tuşları sütunda gezer, sütunun sonunda Enter `data-sutun-sonrasi` kabına geçer.
  */
 export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
@@ -26,7 +27,10 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
   }
   const ilerleyen = o.key === 'Enter' && ((alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && !o.shiftKey) || alan.dataset.durak === 'dolu');
   if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement || ilerleyen)) return;
-  const ok = o.key === 'ArrowDown' || o.key === 'ArrowUp';
+  // Kutunun kendisi ya da içinde durduğu tablo tuşu kullandıysa (aramada seçim, kalemden kaleme geçiş) form karışmaz; Shift+Enter hep geri götürür.
+  if (o.defaultPrevented && !(o.key === 'Enter' && o.shiftKey)) return;
+  // Tarih kutusunda ok tuşu günü değiştirir.
+  const ok = (o.key === 'ArrowDown' || o.key === 'ArrowUp') && !(alan instanceof HTMLInputElement && alan.type === 'date');
   if (o.key !== 'Enter' && (!ok || o.shiftKey || o.altKey)) return;
   // Hangi tuşla birlikte basılırsa basılsın Enter tarayıcının kendi gönderimini başlatmaz.
   if (!ok) o.preventDefault();

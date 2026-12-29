@@ -16,6 +16,23 @@ const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 7, ad: 'Deneme Kalit
 const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 8, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
 const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && /\/(yaz|sil)$/.test(i.yol));
+// Tek tahta (5559): sıra ve yer işlemleri kartın ayrıntısındadır.
+const kartAc = async (kap: HTMLElement, ad: string) => {
+  fireEvent.click(within(await within(kap).findByRole('article', { name: ad }, { timeout: 10000 })).getByRole('button', { name: new RegExp(`^${ad} ayrıntısı`) }));
+  return screen.findByRole('dialog', { name: ad.replace(' OP ', ' · OP ') });
+};
+const kapat = async (p: HTMLElement) => {
+  fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
+  await waitFor(() => { expect(p.isConnected).toBe(false); });
+};
+const menudenSec = (b: HTMLElement, menu: string, oge: RegExp) => {
+  fireEvent.click(within(b).getByRole('button', { name: menu }));
+  fireEvent.click(screen.getByRole('menuitem', { name: oge }));
+};
+const sutunSec = async (b: HTMLElement, ad: string) => {
+  fireEvent.click(within(await within(b).findByRole('group', { name: 'Sütunlar' }, { timeout: 10000 })).getByRole('button', { name: ad }));
+};
+const SIRA_DUGMELERI = /En başa|Yukarı|Aşağı|Başka yere ver/;
 const bekle = () => new Promise((r) => { setTimeout(r, 400); });
 
 const TESIS = { wcs: [{ id: 'W1', name: 'Talaşlı' }], sts: [{ id: 'S1', name: 'Torna', wc: 'W1', t: 'cnc', tmi: 7 }, { id: 'S2', name: 'Freze', wc: 'W1', t: 'cnc', tmi: 8 }], mcs: [] };
@@ -36,29 +53,32 @@ describe('A3 sayfaları', () => {
     let istekler = sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
     let b = await bolum('Üretim');
-    expect(await within(b).findByText('E-1', { exact: false }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).getAllByRole('button', { name: /aşağı|yukarı|Taşı/i }).length).toBeGreaterThan(0);
-    fireEvent.click(within(b).getByRole('button', { name: /Planlı duruşlar/ }));
-    expect(await within(b).findByRole('button', { name: /Planlı duruş ekle/ })).toBeTruthy();
+    let p = await kartAc(b, 'E-1');
+    expect(within(p).getAllByRole('button', { name: SIRA_DUGMELERI }).length).toBeGreaterThan(0);
+    await kapat(p);
+    menudenSec(b, 'Diğer', /Planlı duruşlar/);
+    p = await screen.findByRole('dialog', { name: 'Planlı duruşlar' });
+    expect(await within(p).findByRole('button', { name: /Planlı duruş ekle/ })).toBeTruthy();
     await bekle();
     expect(yazmalar(istekler)).toEqual([]);
     cleanup();
-    // Seçili bölüm cihazda saklanır (eski planTab); ikinci kişi İş emirleri'nden başlasın.
-    window.localStorage.clear();
 
     istekler = sunucuKur(HAZIRLIK, { belgeler });
     arkonAc('/arkon/planlama');
     b = await bolum('Üretim');
-    expect(await within(b).findByText('E-1', { exact: false }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
-    fireEvent.click(within(b).getByRole('button', { name: /Planlı duruşlar/ }));
+    p = await kartAc(b, 'E-1');
+    expect(within(p).queryAllByRole('button', { name: SIRA_DUGMELERI })).toEqual([]);
+    expect(within(b).getByRole('article', { name: 'E-1' }).getAttribute('draggable')).toBeNull();
+    await kapat(p);
+    menudenSec(b, 'Diğer', /Planlı duruşlar/);
+    p = await screen.findByRole('dialog', { name: 'Planlı duruşlar' });
     await bekle();
-    expect(within(b).queryByRole('button', { name: /Planlı duruş ekle/ })).toBeNull();
+    expect(within(p).queryByRole('button', { name: /Planlı duruş ekle/ })).toBeNull();
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
   // 4807: cihazın bağı kişinin istasyonuna çevrilmez; telefonda en üstte bağ değil, kişinin çalıştığı istasyon durur.
-  it('Plan Kuyruğu telefonda kişinin açılan istasyonunu en üste koyar', async () => {
+  it('Sıra telefonda kişinin açılan istasyonunu en üste koyar', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     try {
       // İstasyon yönetimi varsayılan amirde vardır (bağ önce gelir); yetki tablosundan kaldırılınca kişinin istasyonu.
@@ -67,8 +87,8 @@ describe('A3 sayfaları', () => {
         sunucuKur({ ...AMIR, istasyon: 'S2' }, { belgeler: { ...belgeler, kv: [...kv] } });
         window.localStorage.setItem('arkon:station', JSON.stringify('S1'));
         arkonAc('/arkon/planlama');
-        await within(await bolum('Üretim')).findByText('E-1', { exact: false }, { timeout: 10000 });
-        await waitFor(() => { expect(document.querySelector('.tc-ay3-seritler')?.textContent).toMatch(new RegExp(`^${ilk}`)); });
+        await within(await bolum('Üretim')).findByRole('article', { name: 'E-1' }, { timeout: 10000 });
+        await waitFor(() => { expect(document.querySelector('.tc-ip-tahta')?.textContent).toMatch(new RegExp(`^${ilk}`)); });
         cleanup();
       }
     } finally { Reflect.deleteProperty(window, 'innerWidth'); }
@@ -84,14 +104,16 @@ describe('A3 sayfaları', () => {
     const istekler = sunucuKur(SIRALAYAN, { belgeler: { ...belgeler, pkgs: [tp(1, 1, 2), tp(2, 2, 1)] } });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
-    expect(await within(s1).findByText('Planda 2. · öne alındı')).toBeTruthy();
-    expect(within(s1).getByText('Planda 1. · geri alındı')).toBeTruthy();
-    expect(within(s1).getByText('Planla 2 fark: 2 iş sırası farklı')).toBeTruthy();
-    expect(within(s1).getByRole('button', { name: /Plan sırasına dön/ })).toBeTruthy();
-    expect(within(s1).queryByRole('button', { name: /Plana öner/ })).toBeNull();
-    expect(within(s1).queryByRole('combobox', { name: 'İstasyona taşı' })).toBeNull();
-    fireEvent.click(within(s1).getAllByRole('button', { name: 'Aşağı' })[0]!);
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    expect(await within(s1).findByTitle('Planda 2. · öne alındı')).toBeTruthy();
+    expect(within(s1).getByTitle('Planda 1. · geri alındı')).toBeTruthy();
+    expect(within(s1).getByTitle('Planla 2 fark: 2 iş sırası farklı').textContent).toBe('Planla 2 fark');
+    fireEvent.click(within(s1).getByRole('button', { name: 'S1 sırası' }));
+    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Plan sırasına dön']);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    const p = await kartAc(s1, 'E-20');
+    expect(within(p).queryByRole('combobox', { name: 'İstasyona taşı' })).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Aşağı' }));
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde)
       .toMatchObject({ istasyon: 'S1', onceki: ['tmi-ie-2', 'tmi-ie-1'], yeni: ['tmi-ie-1', 'tmi-ie-2'] });
@@ -99,7 +121,7 @@ describe('A3 sayfaları', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
-  it('Sıra (kart 3784): Makine görünümünde makine şeritleri; iş neden seçilerek aynı istasyonun başka makinesine verilir, atanmış işte iz ve Plana dön', async () => {
+  it('Sıra (kart 3784): Makine dizilişinde makine sütunları; iş neden seçilerek aynı istasyonun başka makinesine verilir, atanmış işte iz ve Plana dön', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }] };
     // Sürüm 3: aynı kimlikli paketi önceki deneme sürüm 1 ile okudu; depo belgeyi sürüme göre önbellekte tutar.
     const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 3, govde: {
@@ -114,13 +136,16 @@ describe('A3 sayfaları', () => {
     });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
-    const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
-    const m2 = within(b).getByRole('region', { name: 'Şerit M2' });
-    expect(await within(m2).findByText('Hazırlık verdi: M2 (plan: M1)')).toBeTruthy();
-    expect(within(m2).getByRole('button', { name: 'Plana dön' })).toBeTruthy();
-    expect(within(m1).getByText('Planda kilitli')).toBeTruthy();
-    fireEvent.click(await within(m1).findByRole('button', { name: 'Başka yere ver' }));
+    await sutunSec(b, 'Makine');
+    const m1 = await within(b).findByRole('region', { name: 'Sütun M1' }, { timeout: 10000 });
+    const m2 = within(b).getByRole('region', { name: 'Sütun M2' });
+    expect(await within(m2).findByTitle('Hazırlık verdi: M2')).toBeTruthy();
+    const atanmis = await kartAc(m2, 'E-20');
+    expect(within(atanmis).getByText('Hazırlık verdi: M2 (plan: M1)')).toBeTruthy();
+    expect(within(atanmis).getByRole('button', { name: 'Plana dön' })).toBeTruthy();
+    await kapat(atanmis);
+    expect(within(m1).getByTitle('Planda kilitli')).toBeTruthy();
+    fireEvent.click(within(await kartAc(m1, 'E-10')).getByRole('button', { name: 'Başka yere ver' }));
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
     expect(within(p).getByText(/Plan değişmez;/)).toBeTruthy();
     expect(within(p).getByText(/Plan bu işi kilitli tutuyor/)).toBeTruthy();
@@ -137,7 +162,7 @@ describe('A3 sayfaları', () => {
 
   // 3784 Test1: sürükle-bırak ve telefonda uzun bas. Aynı şeritte bırakmak sıradır (kuyruk ucu), başka şeritte pencere açar; atanmış işi
   // planın makinesine bırakmak neden sormadan "Plana dön" onayıdır. Uzun bas parmak titremesinde (10 px'e kadar) iptal olmaz.
-  const sahaKur = (genislik?: number) => {
+  const sahaKur = (genislik?: number, bitmis = false) => {
     if (genislik) vi.stubGlobal('innerWidth', genislik);
     const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }, { id: 'F1', name: 'Freze 1', st: 'S2' }] };
     const tp = (id: number, mc: string, saha?: object) => ({ kimlik: `tmi-ie-${id}`, surum: 4, govde: {
@@ -147,7 +172,8 @@ describe('A3 sayfaları', () => {
     const saha = { tur: 'makine', id: 6, hedef: 'M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-10-25T08:00:00Z', plan: 'M1' };
     const ATAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala', 'arkon.kuyruk-ata'] } };
     const istekler = sunucuKur(ATAYAN, {
-      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 4, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(3, 'M1'), tp(2, 'M2', saha)] },
+      belgeler: { ...belgeler, kv: [{ kimlik: 'plant', surum: 4, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [tp(1, 'M1'), tp(3, 'M1'), tp(2, 'M2', saha), ...(bitmis ? [tp(4, 'M1')] : [])],
+        ...(bitmis ? { results: [{ kimlik: 'tmi-ie-4', surum: 1, govde: { id: 'tmi-ie-4', state: 'done', good: 4, scrap: 0 } }] } : {}) },
       uclar: { 'POST /arkon/saha-atamasi/ver': { duraklatildi: false }, 'POST /arkon/saha-atamasi/plana-don': { duraklatildi: false }, 'POST /arkon/kuyruk-sira/sirala': { surum: 1 } },
     });
     arkonAc('/arkon/planlama');
@@ -155,10 +181,10 @@ describe('A3 sayfaları', () => {
   };
   const makineGorunumu = async () => {
     const b = await bolum('Üretim');
-    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
-    const m1 = await within(b).findByRole('region', { name: 'Şerit M1' }, { timeout: 10000 });
-    await within(m1).findByLabelText('E-30 Parça 3');
-    return { m1, m2: within(b).getByRole('region', { name: 'Şerit M2' }) };
+    await sutunSec(b, 'Makine');
+    const m1 = await within(b).findByRole('region', { name: 'Sütun M1' }, { timeout: 10000 });
+    await within(m1).findByRole('article', { name: 'E-30' });
+    return { m1, m2: within(b).getByRole('region', { name: 'Sütun M2' }) };
   };
   const surukle = (kart: HTMLElement, hedef: HTMLElement, id: string) => {
     const dataTransfer = { setData: () => undefined, getData: () => id };
@@ -171,15 +197,15 @@ describe('A3 sayfaları', () => {
   it('Sıra (kart 3784): başka şeride sürükleyince neden penceresi, aynı şeritte sıra, atanmışı plana bırakınca Plana dön onayı', async () => {
     const istekler = sahaKur();
     const { m1, m2 } = await makineGorunumu();
-    surukle(within(m1).getByLabelText('E-10 Parça 1'), m2, 'tmi-ie-1');
+    surukle(within(m1).getByRole('article', { name: 'E-10' }), m2, 'tmi-ie-1');
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
     expect(within(p).getByText('M2')).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    surukle(within(m1).getByLabelText('E-30 Parça 3'), within(m1).getByLabelText('E-10 Parça 1'), 'tmi-ie-3');
+    surukle(within(m1).getByRole('article', { name: 'E-30' }), within(m1).getByRole('article', { name: 'E-10' }), 'tmi-ie-3');
     await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(true); });
     expect(screen.queryByRole('dialog')).toBeNull();
-    surukle(within(m2).getByLabelText('E-20 Parça 2'), m1, 'tmi-ie-2');
+    surukle(within(m2).getByRole('article', { name: 'E-20' }), m1, 'tmi-ie-2');
     const don = await screen.findByRole('dialog', { name: 'Plana dön' });
     fireEvent.click(within(don).getByRole('button', { name: 'Plana dön' }));
     await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/saha-atamasi/plana-don')?.govde).toMatchObject({ isEmriId: 2 }); });
@@ -189,8 +215,8 @@ describe('A3 sayfaları', () => {
   it('Sıra (kart 3784): başka istasyonun makinesine bırakınca pencere onay satırını gösterir, istek onayla gider', async () => {
     const istekler = sahaKur();
     const { m1 } = await makineGorunumu();
-    const f1 = within(await bolum('Üretim')).getByRole('region', { name: 'Şerit F1' });
-    surukle(within(m1).getByLabelText('E-10 Parça 1'), f1, 'tmi-ie-1');
+    const f1 = within(await bolum('Üretim')).getByRole('region', { name: 'Sütun F1' });
+    surukle(within(m1).getByRole('article', { name: 'E-10' }), f1, 'tmi-ie-1');
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' });
     expect(within(p).getByText(/Hedef makine başka istasyonda \(S2; plan S1\)/)).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: 'Operatör yok' }));
@@ -212,9 +238,9 @@ describe('A3 sayfaları', () => {
     });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    fireEvent.click(within(await within(b).findByRole('group', { name: 'Kuyruk türü' }, { timeout: 10000 })).getByRole('button', { name: 'Makine' }));
-    const m2 = await within(b).findByRole('region', { name: 'Şerit M2' }, { timeout: 10000 });
-    fireEvent.click(await within(m2).findByRole('button', { name: 'Başka yere ver' }));
+    await sutunSec(b, 'Makine');
+    const m2 = await within(b).findByRole('region', { name: 'Sütun M2' }, { timeout: 10000 });
+    fireEvent.click(within(await kartAc(m2, 'E-70 parça 2')).getByRole('button', { name: 'Başka yere ver' }));
     const p = await screen.findByRole('dialog', { name: 'E-70 başka yere ver' });
     fireEvent.change(within(p).getByRole('combobox', { name: /Hedef/ }), { target: { value: 'M3' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Aparat ya da malzeme orada' }));
@@ -233,7 +259,7 @@ describe('A3 sayfaları', () => {
     }
     sahaKur(360);
     const { m1 } = await makineGorunumu();
-    const kart = within(m1).getByLabelText('E-10 Parça 1');
+    const kart = within(m1).getByRole('article', { name: 'E-10' });
     const bas = (x = 100, y = 100) => fireEvent.pointerDown(kart, { pointerType: 'touch', clientX: x, clientY: y });
     const bekleMs = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
     bas(); await bekleMs(150); fireEvent.pointerUp(kart, { pointerType: 'touch' }); await bekleMs(600);
@@ -243,15 +269,21 @@ describe('A3 sayfaları', () => {
     bas(); fireEvent.pointerMove(kart, { pointerType: 'touch', clientX: 103, clientY: 102 });
     const p = await screen.findByRole('dialog', { name: 'E-10 başka yere ver' }, { timeout: 2000 });
     expect(within(p).getByRole('combobox', { name: /Hedef/ })).toBeTruthy();
+    // Parmağı kaldırınca gelen tıklama ayrıntıyı açmaz; sonraki dokunuş açar.
+    fireEvent.pointerUp(kart, { pointerType: 'touch' });
+    fireEvent.click(within(kart).getByRole('button', { name: /ayrıntısı/ }));
+    expect(screen.queryByRole('dialog', { name: 'E-10' })).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await kartAc(m1, 'E-10');
   }, 30000);
 
   it('Sıra sürükleme: taşınan kart soluk, hedef kartta giriş çizgisi; kartın kendi üstünde çizgi yok, bırakınca ikisi de kalkar', async () => {
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
-    const k1 = await within(s1).findByLabelText('E-1 Parça A');
-    const k2 = within(s1).getByLabelText('E-2 Parça B');
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    const k1 = await within(s1).findByRole('article', { name: 'E-1' });
+    const k2 = within(s1).getByRole('article', { name: 'E-2' });
     const dataTransfer = { setData: () => undefined, getData: () => 'p1' };
     fireEvent.dragStart(k1, { dataTransfer });
     await waitFor(() => { expect(k1.hasAttribute('data-suruklenen')).toBe(true); });
@@ -265,7 +297,7 @@ describe('A3 sayfaları', () => {
     expect(k2.hasAttribute('data-uzerinde')).toBe(false);
   }, 20000);
 
-  it('Planla karşılaştır (638 b): anahtar açıkken şeritte solda canlı plan sırası salt okunur, sağda kuyruk; farklı sıradaki iş vurgulu', async () => {
+  it('Planla karşılaştır (638 b): açıkken her kart plandaki yerini ve saatini yazar; kapalıyken yalnız sırası farklı iş işaretlidir', async () => {
     const tp = (id: number, plan: number, kuyruk: number) => ({ kimlik: `tmi-ie-${id}`, surum: 1, govde: {
       id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
       tmi: { isEmriId: id, plan: { canli: true, sira: plan, eslesiyor: true, kaynak: { tur: 'makine', id: 5 } },
@@ -275,25 +307,19 @@ describe('A3 sayfaları', () => {
     const istekler = sunucuKur(SIRALAYAN, { belgeler: { ...belgeler, pkgs: [tp(1, 1, 2), tp(2, 2, 1), tp(3, 3, 3)] } });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
-    expect(within(s1).queryByRole('group', { name: 'Canlı plan S1' })).toBeNull();
-    // 892 a: kapalıyken kartta yalnız planla farkı olan işin tek çipi; planla aynı iş ve plan saatleri ayrıntıdadır.
-    expect(await within(s1).findByText('Planda 2. · öne alındı')).toBeTruthy();
-    expect(within(s1).queryByText('Planla aynı · 3.')).toBeNull();
-    expect(within(s1).queryAllByText(/^Planda .* – /)).toEqual([]);
-    fireEvent.click(within(b).getByRole('checkbox', { name: 'Planla karşılaştır' }));
-    const plan = await within(s1).findByRole('group', { name: 'Canlı plan S1' });
-    expect(within(within(s1).getByRole('group', { name: 'Kuyruk S1' })).getByText('Planla aynı · 3.')).toBeTruthy();
-    expect(within(s1).getAllByText(/^Planda .* – /).length).toBe(3);
-    const satirlar = plan.querySelectorAll('.tc-ay3-plan-satir');
-    expect([...satirlar].map((x) => x.getAttribute('aria-label'))).toEqual(['E-10 Planda 1. · geri alındı', 'E-20 Planda 2. · öne alındı', 'E-30 Planla aynı · 3.']);
-    expect([...satirlar].map((x) => x.getAttribute('data-fark'))).toEqual(['farkli', 'farkli', null]);
-    expect(within(plan).queryAllByRole('button')).toEqual([]);
-    const kuyruk = within(s1).getByRole('group', { name: 'Kuyruk S1' });
-    expect([...kuyruk.querySelectorAll('.tc-ay3-kart')].map((x) => x.getAttribute('data-kayma'))).toEqual(['tmi-ie-2', 'tmi-ie-1', 'tmi-ie-3']);
-    expect(within(kuyruk).getAllByRole('button', { name: 'Aşağı' }).length).toBe(3);
-    fireEvent.click(within(b).getByRole('checkbox', { name: 'Planla karşılaştır' }));
-    await waitFor(() => { expect(within(s1).queryByRole('group', { name: 'Canlı plan S1' })).toBeNull(); });
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    const kart = (no: string) => within(s1).getByRole('article', { name: no });
+    await within(s1).findByRole('article', { name: 'E-20' }, { timeout: 10000 });
+    // 892 a: kapalıyken yalnız planla farkı olan iş işaretlidir; planla aynı iş ve plan saatleri ayrıntıdadır.
+    expect(within(kart('E-20')).getByTitle('Planda 2. · öne alındı').textContent).toBe('2.');
+    expect(within(kart('E-10')).getByTitle('Planda 1. · geri alındı').textContent).toBe('1.');
+    expect(within(kart('E-30')).queryByTitle(/Plan/)).toBeNull();
+    expect(within(s1).queryAllByText(/^Planda \d/)).toEqual([]);
+    menudenSec(b, 'Diğer', /Planla karşılaştır/);
+    expect(['E-20', 'E-10', 'E-30'].map((no) => within(kart(no)).getByText(/^Planda \d\. · /).textContent.slice(0, 9))).toEqual(['Planda 2.', 'Planda 1.', 'Planda 3.']);
+    expect([...s1.querySelectorAll('.tc-ip-kart')].map((x) => x.getAttribute('data-kayma'))).toEqual(['tmi-ie-2', 'tmi-ie-1', 'tmi-ie-3']);
+    menudenSec(b, 'Diğer', /Plandaki yeri gizle/);
+    expect(within(s1).queryAllByText(/^Planda \d/)).toEqual([]);
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
@@ -309,15 +335,15 @@ describe('A3 sayfaları', () => {
     sunucuKur(YONETICI, { belgeler: { ...belgeler, pkgs } });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    const s1 = await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 });
-    await within(s1).findByLabelText('E-1 Parça A');
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    await within(s1).findByRole('article', { name: 'E-1' });
     pkgs[0]!.govde.seq = 30;
-    fireEvent.click(within(s1).getAllByRole('button', { name: 'Aşağı' })[0]!);
+    fireEvent.click(within(await kartAc(s1, 'E-1')).getByRole('button', { name: 'Aşağı' }));
     await waitFor(() => {
-      expect([...s1.querySelectorAll('.tc-ay3-kart')].map((x) => x.getAttribute('data-kayma'))).toEqual(['p2', 'p1']);
+      expect([...s1.querySelectorAll('.tc-ip-kart')].map((x) => x.getAttribute('data-kayma'))).toEqual(['p2', 'p1']);
     }, { timeout: 10000 });
-    const k1 = within(s1).getByLabelText('E-1 Parça A');
-    const k2 = within(s1).getByLabelText('E-2 Parça B');
+    const k1 = within(s1).getByRole('article', { name: 'E-1' });
+    const k2 = within(s1).getByRole('article', { name: 'E-2' });
     expect(k1.style.getPropertyValue('--kayma-y')).toBe('-100px');
     expect(k2.style.getPropertyValue('--kayma-y')).toBe('100px');
   }, 30000);
@@ -328,69 +354,255 @@ describe('A3 sayfaları', () => {
     arkonAc('/kuyruk');
     const b = await bolum('Üretim');
     expect(await within(b).findByRole('article', { name: 'ORN-UE-1 OP 20' }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).queryByRole('region', { name: /^Şerit / })).toBeNull();
-    expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
+    expect(within(b).queryByRole('region', { name: /^Sütun / })).toBeNull();
+    expect(within(b).queryByRole('group', { name: 'Sütunlar' })).toBeNull();
+    expect(within(await kartAc(b, 'ORN-UE-1 OP 20')).queryAllByRole('button', { name: SIRA_DUGMELERI })).toEqual([]);
     expect(yazmalar(istekler)).toEqual([]);
   }, 20000);
 
-  it('T12: planlama yetkisi olan düzenlenen Sıra\'yı görür; İş panosu ayrı sekmedir ve bütün işlerle açılır', async () => {
-    sunucuKur(YONETICI, { belgeler: ikiMerkezli, uclar: { 'GET /arkon/is-takibi': ornekCevap([1, 2].map((n) => ornekIs({ isEmriId: n, istasyon: n === 1 ? 'S1' : 'S9', benim: false, istasyonum: false, malzeme: null }))) } });
+  it('T12: planlama yetkisi olan sıra sütunlarını bütün işlerle görür; Durum\'a geçince aynı tahtada durum sütunları; iş merkezi ikisini de süzer', async () => {
+    sunucuKur(YONETICI, { belgeler: ikiMerkezli, uclar: { 'GET /arkon/is-takibi': ornekCevap([1, 2].map((n) => ornekIs({ isEmriId: n, istasyon: n === 1 ? 'S1' : 'S2', benim: false, istasyonum: false, malzeme: null }))) } });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    const bos = await within(b).findByRole('region', { name: 'Şerit S2' }, { timeout: 10000 });
-    // 4221: şeritler paketlerden önce çizilir; dosyanın ilk testinde (soğuk yükleme) paketler gelmeden S1 de boş görünüyordu.
-    await within(b).findByText('E-1', { exact: false }, { timeout: 10000 });
-    expect(bos.querySelector('.tc-ay3-serit-bas > b')?.textContent).toBe('S2');
-    expect(within(bos).getByText('İş emri sürükle').classList.contains('tc-ay3-serit-bos')).toBe(true);
-    expect(within(b).getByRole('region', { name: 'Şerit S1' }).querySelector('.tc-ay3-serit-bos')).toBeNull();
-    expect(within(b).queryByRole('button', { name: 'İş panosu' })).toBeNull();
-    fireEvent.click(within(b).getByRole('tab', { name: 'İş panosu' }));
-    expect(await within(b).findByRole('article', { name: 'ORN-UE-1 OP 20' }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).getByRole('button', { name: 'Tümü 2' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(within(within(b).getByRole('group', { name: 'İş merkezi' })).getByRole('button', { name: 'Talaşlı' }));
-    expect(within(b).getByRole('button', { name: 'Tümü 1' })).toBeTruthy();
-    expect(within(b).queryByRole('region', { name: /^Şerit / })).toBeNull();
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    // Paketi okunmamış iş de sütunundadır.
+    expect(within(s1).getAllByRole('article').map((x) => x.getAttribute('aria-label'))).toEqual(['E-1', 'E-2', 'ORN-UE-1 OP 20']);
+    expect(within(b).getByRole('button', { name: 'Tümü 4' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(b).queryByRole('tab', { name: /Sıra/ })).toBeNull();
+    await sutunSec(b, 'Durum');
+    expect(within(within(b).getByRole('region', { name: 'Başlayabilir' })).getAllByRole('article')).toHaveLength(2);
+    expect(within(b).queryByRole('region', { name: /^Sütun / })).toBeNull();
+    expect(within(b).getByText(/2 iş yalnız istasyon sırasında/)).toBeTruthy();
+    fireEvent.click(within(within(b).getByRole('group', { name: 'İş merkezi' })).getByRole('button', { name: 'Montaj' }));
+    expect(within(b).getByRole('button', { name: 'Tümü 0' })).toBeTruthy();
+    expect(within(b).getByText('Açık iş yok.')).toBeTruthy();
   }, 20000);
 
-  // Görünüm seçimi cihazda saklıdır; eskiden "İş panosu" görünümünde bırakılmış cihaz boş ekranla açılmaz.
-  it('Sıra: cihazda saklı eski "İş panosu" görünümü İş emirleri\'ne düşer', async () => {
+  // Seçim cihazda saklıdır: eski sayfanın seçimi tahtayı bozmaz; Sıra'nın adresi sıra sütunlarını açar, cihazdaki Durum seçimi kalır.
+  it('Sıra: eski görünüm seçimi yok sayılır; Durum seçili cihazda Sıra adresi istasyon sütunlarını açar, İş panosu adresi Durum\'u', async () => {
+    // Seçim ekrandan yapılır; sonraki açılışta cihazdan okunur.
+    sunucuKur(YONETICI, { belgeler });
+    arkonAc('/arkon/planlama');
+    await sutunSec(await bolum('Üretim'), 'Durum');
+    cleanup();
     localStorage.setItem('arkon:planTab', JSON.stringify('board'));
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
-    const b = await bolum('Üretim');
-    expect(await within(b).findByRole('region', { name: 'Şerit S1' }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).getByRole('button', { name: /İş emirleri/ }).getAttribute('aria-pressed')).toBe('true');
-  }, 20000);
+    expect(await within(await bolum('Üretim')).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 })).toBeTruthy();
+    expect(localStorage.getItem('arkon:planKaynak')).toBe('"durum"');
+    cleanup();
+    sunucuKur(YONETICI, { belgeler, uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1 })]) } });
+    arkonAc('/arkon/uretim?bolum=is-panosu');
+    expect(await within(await bolum('Üretim')).findByRole('region', { name: 'Başlayabilir' }, { timeout: 10000 })).toBeTruthy();
+    cleanup();
+    localStorage.setItem('arkon:planKaynak', JSON.stringify('bilinmeyen'));
+    sunucuKur(YONETICI, { belgeler });
+    arkonAc('/arkon/uretim?bolum=is-panosu');
+    expect(await within(await bolum('Üretim')).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 })).toBeTruthy();
+  }, 30000);
 
-  it('Sıra telefonda (618e): görünüm seçenekleri "Görünüm" düğmesinin altında, istasyonun şeridi en üstte; genişte seçenekler açıktır', async () => {
-    vi.stubGlobal('innerWidth', 360);
+  it.each([[360, ['Sütun S2', 'Sütun S1']], [1280, ['Sütun S1', 'Sütun S2']]] as const)('Sıra %i genişlikte: telefonda kişinin istasyonu en üstte, genişte tesis sırası; seçenekler menüde', async (en, beklenen) => {
+    vi.stubGlobal('innerWidth', en);
     localStorage.setItem('arkon:station', JSON.stringify('S2'));
-    try {
-      sunucuKur(YONETICI, { belgeler });
-      arkonAc('/arkon/planlama');
-      const b = await bolum('Üretim');
-      const gorunum = await within(b).findByRole('button', { name: 'Görünüm' }, { timeout: 10000 });
-      expect(within(b).queryByRole('checkbox', { name: 'Tamamlananları göster' })).toBeNull();
-      fireEvent.click(gorunum);
-      expect(gorunum.getAttribute('aria-expanded')).toBe('true');
-      expect(within(b).getByRole('checkbox', { name: 'Tamamlananları göster' })).toBeTruthy();
-      const seritler = await within(b).findAllByRole('region', { name: /^Şerit / });
-      expect(seritler.map((s) => s.getAttribute('aria-label'))).toEqual(['Şerit S2', 'Şerit S1']);
-    } finally {
-      vi.unstubAllGlobals();
-      localStorage.clear();
-    }
-  }, 20000);
-
-  it('Sıra genişte: "Görünüm" düğmesi yok, seçenekler ve şerit sırası olduğu gibi', async () => {
     sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
-    expect(await within(b).findByRole('checkbox', { name: 'Tamamlananları göster' }, { timeout: 10000 })).toBeTruthy();
-    expect(within(b).queryByRole('button', { name: 'Görünüm' })).toBeNull();
-    const seritler = await within(b).findAllByRole('region', { name: /^Şerit / });
-    expect(seritler.map((s) => s.getAttribute('aria-label'))).toEqual(['Şerit S1', 'Şerit S2']);
+    const sutunlar = await within(b).findAllByRole('region', { name: /^Sütun / }, { timeout: 10000 });
+    expect(sutunlar.map((s) => s.getAttribute('aria-label'))).toEqual(beklenen);
+    fireEvent.click(within(b).getByRole('button', { name: 'Diğer' }));
+    expect(screen.getAllByRole('menuitem').map((x) => x.textContent)).toEqual(['Planla karşılaştır', 'Tamamlananları göster', 'Planlı duruşlar']);
   }, 20000);
+
+  // İki veri ayrı okunur (5559): biri düşerse öteki çizilir ve hangisinin okunamadığı yazar; "iş yok" denmez.
+  it('iş takibi okunamazsa istasyon sırası çizilir ve söylenir; paketler okunamazsa işler takipten çizilir', async () => {
+    const asil = () => globalThis.fetch;
+    const dusur = (yol: RegExp) => {
+      const gercek = asil();
+      vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => (yol.test(adres)
+        ? new Response(JSON.stringify({ hata: { kod: 'sunucu', mesaj: 'Deneme hatası' } }), { status: 500, headers: { 'Content-Type': 'application/json' } }) : gercek(adres, ayar))));
+    };
+    const TAKIP = { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1 })]) };
+    sunucuKur(YONETICI, { belgeler, uclar: TAKIP });
+    dusur(/\/arkon\/is-takibi/);
+    arkonAc('/arkon/planlama');
+    let b = await bolum('Üretim');
+    expect(await within(b).findByText(/İşlerin durumu okunamadı/, {}, { timeout: 15000 })).toBeTruthy();
+    expect(within(b).getByRole('article', { name: 'E-1' })).toBeTruthy();
+    cleanup();
+
+    const { depoModulu } = await import('../veri/depo.ts');
+    await ((await depoModulu()) as unknown as { local: { clear(s: string): Promise<unknown> } }).local.clear('pkgs').catch(() => undefined);
+    sunucuKur(YONETICI, { belgeler, uclar: TAKIP });
+    dusur(/\/arkon\/belgeler\/pkgs/);
+    arkonAc('/arkon/planlama');
+    b = await bolum('Üretim');
+    expect(await within(b).findByText(/İstasyon sırası okunamadı/, {}, { timeout: 15000 })).toBeTruthy();
+    expect(within(b).getByRole('article', { name: 'ORN-UE-1 OP 20' })).toBeTruthy();
+    expect(within(b).queryByText(/Açık iş yok/)).toBeNull();
+  }, 40000);
+
+  it('klavye: Alt ve ok tuşu sırayı değiştirir, yalnız ok değiştirmez; Durum sütununda kart sürüklenmez', async () => {
+    const istekler = sahaKur(undefined, true);
+    const { m1 } = await makineGorunumu();
+    const kart = within(m1).getByRole('article', { name: 'E-10' });
+    fireEvent.keyDown(kart, { key: 'ArrowDown' });
+    expect(istekler.some((i) => i.yol === '/arkon/kuyruk-sira/sirala')).toBe(false);
+    const okuma = () => istekler.filter((i) => i.yol === '/arkon/is-takibi').length;
+    const once = okuma();
+    expect(within(m1).queryByRole('article', { name: 'E-40' })).toBeNull();
+    // Yazma sürerken ikinci basış yeni bir istek doğurmaz: eski sırayla hesaplanır, ret alırdı.
+    fireEvent.keyDown(kart, { key: 'ArrowDown', altKey: true });
+    fireEvent.keyDown(kart, { key: 'ArrowDown', altKey: true });
+    await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ istasyon: 'S1' }); });
+    // Gizli tamamlanan iş (4) de listede gider: sunucu istasyonun bütün işlerini sayar, eksik liste ret alır.
+    expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ onceki: ['tmi-ie-1', 'tmi-ie-2', 'tmi-ie-3', 'tmi-ie-4'], yeni: ['tmi-ie-2', 'tmi-ie-3', 'tmi-ie-1', 'tmi-ie-4'] });
+    // Sıra yazılınca işlerin durumu da yeniden okunur.
+    await vi.waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
+    const b = await bolum('Üretim');
+    const yazma = () => istekler.filter((i) => i.yol === '/arkon/kuyruk-sira/sirala').length;
+    expect(yazma()).toBe(1);
+    // Sıra yeniden okununca adım yine atılır.
+    const p = await kartAc(m1, 'E-10');
+    const asagi = () => within(p).getByRole('button', { name: 'Aşağı' });
+    await vi.waitFor(() => { expect(asagi().getAttribute('aria-disabled')).toBe('false'); });
+    fireEvent.click(asagi());
+    expect(asagi().getAttribute('aria-disabled')).toBe('true');
+    await vi.waitFor(() => { expect(yazma()).toBe(2); });
+    await kapat(p);
+    await sutunSec(b, 'Durum');
+    expect(b.querySelectorAll('.tc-ip-kart[draggable]')).toHaveLength(0);
+  }, 30000);
+
+  // Kabul 12-14: kart türleri ve dört hesap. İş 1 kilitsiz, iş 7 iki makineye bölünmüş (bütünü ve iki payı), p1 CORE dışı paket.
+  const turluKur = (islemler: string[], rol: Deneme['rol'] = 'prep') => {
+    const tesis = { ...TESIS, mcs: [{ id: 'M1', name: 'Torna 1', st: 'S1' }, { id: 'M2', name: 'Torna 2', st: 'S1' }] };
+    const paket = (id: string, no: string, mc: string, tmi?: object) => ({ kimlik: id, surum: 1, govde: {
+      id, no, part: 'Parça', machine: 'S1', mc, status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '', ...(tmi ? { tmi } : {}),
+    } });
+    const plan = (n: number) => ({ canli: true, sira: n, eslesiyor: true, kaynak: { tur: 'makine', id: n } });
+    return sunucuKur({ rol, kullanici: { id: 21, ad: 'Deneme Kisi', islemler: ['sayfa.arkon', YENI_EKRAN_ISLEMI, ...islemler] as Deneme['kullanici']['islemler'] } }, {
+      belgeler: { kv: [{ kimlik: 'plant', surum: 1, govde: { v: tesis } }, ...belgeler.kv.slice(1)], pkgs: [
+        paket('tmi-ie-1', 'E-10', 'M1', { isEmriId: 1, opNo: 10, plan: plan(1), yer: { tur: 'makine', id: 1 } }),
+        paket('tmi-ie-7', 'E-70', '', { isEmriId: 7, opNo: 10, bolunmus: true, plan: plan(1) }),
+        ...[1, 2].map((n) => paket(`tmi-ie-7-p${String(n)}`, 'E-70', `M${String(n)}`, { isEmriId: 7, opNo: 10, parca: { no: n, adet: 2, toplam: 2 }, plan: plan(n + 1), yer: { tur: 'makine', id: n } })),
+        paket('p1', 'E-1', ''),
+      ] },
+      uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1, emirNo: 'E-10', opNo: 10 }), ornekIs({ isEmriId: 7, emirNo: 'E-70', opNo: 10, sutun: 'simdi', durum: 'calisiyor', eylemler: ['gec', 'teslim-et'], verilecek: 31 })]) },
+    });
+  };
+  const adlar = (kap: HTMLElement) => within(kap).queryAllByRole('article').map((x) => x.getAttribute('aria-label'));
+
+  it('Kabul 12: bölünmüş iş makinelerde iki pay, Durum\'da tek kart; Tümü ve fark satırı ayrı işi sayar', async () => {
+    turluKur(['arkon.hazirlik', 'arkon.kuyruk-sirala']);
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    await sutunSec(b, 'Makine');
+    expect(adlar(await within(b).findByRole('region', { name: 'Sütun M1' }))).toEqual(['E-10 OP 10', 'E-70 OP 10 parça 1']);
+    expect(adlar(within(b).getByRole('region', { name: 'Sütun M2' }))).toEqual(['E-70 OP 10 parça 2']);
+    expect(within(b).getByRole('button', { name: 'Tümü 3' })).toBeTruthy();
+    await sutunSec(b, 'Durum');
+    expect(new Set(adlar(b))).toEqual(new Set(['E-10 OP 10', 'E-70 OP 10']));
+    // Adet kendi satırındadır: makine adıyla aynı satırda dar sütunda "3…" diye kesiliyordu.
+    expect(within(b).getByText('31 adet teslim edilecek').className).toBe('tc-ip-verilecek');
+    expect(within(b).getByText(/1 iş yalnız istasyon sırasında/)).toBeTruthy();
+    expect(within(await kartAc(b, 'E-70 OP 10')).getByText(/paylara bölündü/)).toBeTruthy();
+  }, 30000);
+
+  // Beklenen: kartın sürüklenmesi, ayrıntıdaki Aşağı, Başka yere ver ve İstasyona taşı. Bölünmüşün bütünü yalnız plan taslağını sıralayana çizilir.
+  const H = { sira: 'Sırala', ver: 'Ver', tasi: 'Taşı' } as const;
+  it.each([
+    ['yalnız plan', ['arkon.planlama'], 'plan', { 'E-10 OP 10': [], 'E-70 OP 10 parça 1': [], 'E-70 OP 10': [H.sira], 'E-1': [H.sira, H.tasi] }],
+    ['yalnız sıra', ['arkon.hazirlik', 'arkon.kuyruk-sirala'], 'prep', { 'E-10 OP 10': [H.sira], 'E-70 OP 10 parça 1': [H.sira], 'E-1': [] }],
+    ['yalnız başka yere verme', ['arkon.hazirlik', 'arkon.kuyruk-ata'], 'prep', { 'E-10 OP 10': [H.ver], 'E-70 OP 10 parça 1': [H.ver], 'E-1': [] }],
+    ['salt okunur', ['arkon.hazirlik'], 'prep', { 'E-10 OP 10': [], 'E-70 OP 10 parça 1': [], 'E-1': [] }],
+  ] as const)('Kabul 14: %s yetkisiyle her kart türünde yalnız izinli işlemler vardır', async (_ad, islemler, rol, beklenen) => {
+    const istekler = turluKur([...islemler], rol);
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    await within(s1).findByRole('article', { name: 'E-1' }, { timeout: 10000 });
+    expect(within(s1).queryAllByRole('article', { name: 'E-70 OP 10' })).toHaveLength('E-70 OP 10' in beklenen ? 1 : 0);
+    for (const [ad, izinli] of Object.entries(beklenen) as [string, readonly string[]][]) {
+      const kart = within(s1).getByRole('article', { name: ad });
+      expect([ad, kart.getAttribute('draggable') === 'true']).toEqual([ad, izinli.includes(H.sira)]);
+      const p = await kartAc(s1, ad);
+      const var_ = [
+        ...(within(p).queryByRole('button', { name: 'Aşağı' }) ? [H.sira] : []), ...(within(p).queryByRole('button', { name: 'Başka yere ver' }) ? [H.ver] : []),
+        ...(within(p).queryByRole('combobox', { name: 'İstasyona taşı' }) ? [H.tasi] : []),
+      ];
+      expect([ad, var_]).toEqual([ad, izinli]);
+      await kapat(p);
+    }
+    const menu = within(s1).queryByRole('button', { name: 'S1 sırası' });
+    expect(menu !== null).toBe((islemler as readonly string[]).includes('arkon.kuyruk-sirala') || rol === 'plan');
+    await sutunSec(b, 'Makine');
+    const m1 = await within(b).findByRole('region', { name: 'Sütun M1' });
+    expect(within(m1).getByRole('article', { name: 'E-10 OP 10' }).getAttribute('draggable') === 'true').toBe(rol === 'prep' && islemler.length > 1);
+    expect(yazmalar(istekler)).toEqual([]);
+  }, 30000);
+
+  it('Kabul 13: CORE işi başka istasyona bırakılınca taşınmaz ve yolu söylenir; CORE dışı paket taşınır', async () => {
+    const istekler = turluKur(['arkon.yonetici', 'arkon.kuyruk-sirala'], 'admin');
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    const s2 = within(b).getByRole('region', { name: 'Sütun S2' });
+    surukle(await within(s1).findByRole('article', { name: 'E-10 OP 10' }), s2, 'tmi-ie-1');
+    expect(await screen.findByText(/Planlama Kokpiti'nden değişir/)).toBeTruthy();
+    expect(yazmalar(istekler)).toEqual([]);
+    surukle(within(s1).getByRole('article', { name: 'E-1' }), s2, 'p1');
+    await vi.waitFor(() => { expect(yazmalar(istekler).map((i) => i.yol)).toContain('/arkon/belgeler/pkgs/p1/yaz'); });
+    expect(yazmalar(istekler).find((i) => i.yol.endsWith('/p1/yaz'))?.govde).toMatchObject({ govde: { machine: 'S2' } });
+  }, 30000);
+
+  it('Kabul 15: süzgeç açıkken boşluğa bırakılan iş görünen son işin arkasına girer; gizli işler yerinde kalır', async () => {
+    const tp = (id: number, ad: string) => ({ kimlik: `tmi-ie-${String(id)}`, surum: 1, govde: {
+      id: `tmi-ie-${String(id)}`, no: `E-${String(id)}0`, part: ad, machine: 'S1', status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
+      tmi: { isEmriId: id, plan: { canli: true, sira: id, eslesiyor: true, kaynak: { tur: 'makine', id: 5 } } },
+    } });
+    const SIRALAYAN: Deneme = { ...HAZIRLIK, kullanici: { ...HAZIRLIK.kullanici, islemler: [...HAZIRLIK.kullanici.islemler, 'arkon.kuyruk-sirala'] } };
+    const istekler = sunucuKur(SIRALAYAN, { belgeler: { ...belgeler, pkgs: [tp(1, 'Mil'), tp(2, 'Gövde'), tp(3, 'Mil'), tp(4, 'Mil'), tp(5, 'Gövde')] } });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    const s1 = await within(b).findByRole('region', { name: 'Sütun S1' }, { timeout: 10000 });
+    await within(s1).findByRole('article', { name: 'E-10' }, { timeout: 10000 });
+    fireEvent.change(within(b).getByRole('searchbox', { name: 'Ara' }), { target: { value: 'mil' } });
+    expect(adlar(s1)).toEqual(['E-10', 'E-30', 'E-40']);
+    surukle(within(s1).getByRole('article', { name: 'E-10' }), s1, 'tmi-ie-1');
+    await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ yeni: [2, 3, 4, 1, 5].map((n) => `tmi-ie-${String(n)}`) }); });
+    istekler.length = 0;
+    fireEvent.click(within(await kartAc(s1, 'E-30')).getByRole('button', { name: 'Aşağı' }));
+    await vi.waitFor(() => { expect(istekler.find((i) => i.yol === '/arkon/kuyruk-sira/sirala')?.govde).toMatchObject({ yeni: [1, 2, 4, 3, 5].map((n) => `tmi-ie-${String(n)}`) }); });
+  }, 30000);
+
+  it('sütun başı ve kart işaretleri: gecikecek iş, planlı duruş, istasyonu tanımsız iş; tamamlanan iş istenince görünür; Kişi\'de makinedeki iş söylenir', async () => {
+    const gun = 24 * 3600e3, simdi = Date.now();
+    const paket = (id: string, no: string, ek: object = {}) => ({ kimlik: id, surum: 1, govde: { ...belgeler.pkgs[0]!.govde, id, no, ...ek } });
+    sunucuKur(YONETICI, { belgeler: {
+      kv: belgeler.kv, downs: [{ kimlik: 'd1', surum: 1, govde: { id: 'd1', title: 'Deneme', reason: 'D-07', scope: 'st', target: 'S2', from: simdi - gun, to: simdi + gun, rep: 'none' } }],
+      pkgs: [paket('a', 'E-1', { due: '2020-01-01' }), paket('b', 'E-2', { due: '2099-01-01' }), paket('c', 'E-3', { machine: 'KAPALI' }), paket('d', 'E-4')],
+      results: [{ kimlik: 'd', surum: 1, govde: { id: 'd', state: 'done', good: 10, scrap: 0 } }],
+    } });
+    arkonAc('/arkon/planlama');
+    const b = await bolum('Üretim');
+    const sutun = (ad: string) => within(b).getByRole('region', { name: ad });
+    await within(b).findByRole('article', { name: 'E-1' }, { timeout: 10000 });
+    expect(within(within(sutun('Sütun S1')).getByRole('article', { name: 'E-1' })).getByRole('button', { name: /gecikecek/ })).toBeTruthy();
+    expect(within(sutun('Sütun S1')).queryAllByRole('button', { name: /gecikecek/ })).toHaveLength(1);
+    expect(adlar(sutun('Sütun Atanmamış'))).toEqual(['E-3']);
+    expect(within(sutun('Sütun S2')).getByText('Planlı duruşta')).toBeTruthy();
+    expect(within(sutun('Sütun S1')).queryByText('Planlı duruşta')).toBeNull();
+    // Boş sütunda süre yazmaz: "0 dk" iş varmış gibi okunur.
+    expect(sutun('Sütun S2').textContent).not.toContain('0 dk');
+    expect(adlar(b)).not.toContain('E-4');
+    menudenSec(b, 'Diğer', /Tamamlananları göster/);
+    expect(adlar(sutun('Sütun S1'))).toContain('E-4');
+    menudenSec(b, 'Diğer', /Tamamlananları gizle/);
+    expect(adlar(b)).not.toContain('E-4');
+    await sutunSec(b, 'Kişi');
+    fireEvent.click(within(b).getByRole('button', { name: 'Makine sütunlarını aç' }));
+    expect(within(b).getByRole('region', { name: 'İş panosu' }).getAttribute('data-dizilim')).toBe('makine');
+  }, 30000);
 
   // Üretim, Raporlar ve Hazırlık sekmeleri ortak şeritte bant çizmez (4487 D4, D6); bant Çizim stüdyosunda ve TV modunda kalır.
   it('bant "Diğer" düğmesi araç menüsünü açar, Escape ile kapanır', async () => {

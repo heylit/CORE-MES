@@ -76,7 +76,7 @@ export async function fasonGkkOzetiOku(db: Db, isEmriId: number): Promise<KmFaso
   return { ...o, son: son === null ? null : { kisiAd: ad, zaman: son.zaman } };
 }
 
-export async function kaynaktaMuayeneOnayVer(db: Db, kullanici: Kullanici, isEmriId: number, g: { saglam: number; red: number }): Promise<{ uretimEmriId: number }> {
+export async function kaynaktaMuayeneOnayVer(db: Db, kullanici: Kullanici, isEmriId: number, g: { saglam: number; red: number; bekleyen?: number | undefined }): Promise<{ uretimEmriId: number }> {
   const s = await kaynaktaMuayeneOnayla(db, kullanici, isEmriId, g);
   return { uretimEmriId: s.uretimEmriId };
 }

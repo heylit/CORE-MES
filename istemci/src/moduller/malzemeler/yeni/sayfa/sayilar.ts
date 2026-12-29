@@ -77,6 +77,14 @@ export function neredeOzeti(bakiyeler: readonly BakiyeSatiri[]): NeredeOzeti {
 
 // Türünde işe yarayan ve boş kalan alanlar; bolum: alanın düzenlendiği föy bölümü.
 export interface EksikAlan { ad: string; bolum: string }
+// Ayarda zorunlu işaretli boş alan (adım numarasıyla) başta gelir: "Tamamla" onu açar. Aynı alan iki kez yazılmaz.
+export interface EksikOzeti { zorunlu: string[]; onerilen: string[]; ilk: { adim: number } | { bolum: string } | null }
+export function eksikOzeti(alanlar: readonly EksikAlan[], onayEksikleri: readonly { no: number; ad: string }[]): EksikOzeti {
+  const zorunlu = onayEksikleri.map((e) => e.ad.charAt(0).toLocaleLowerCase('tr') + e.ad.slice(1));
+  const kalan = alanlar.filter((a) => !zorunlu.includes(a.ad));
+  const [z, o] = [onayEksikleri[0], kalan[0]];
+  return { zorunlu, onerilen: kalan.map((a) => a.ad), ilk: z ? { adim: z.no } : o ? { bolum: o.bolum } : null };
+}
 export function eksikAlanlar(x: Pick<KartKaydi, 'tur' | 'com' | 'g'>): EksikAlan[] {
   const g = x.g as Readonly<Record<string, unknown>> | undefined;
   // Yalnız müşterinin gönderdiği malzemenin tedarikçisi olmaz.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -85,7 +85,7 @@ test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; gönderimde hızlı işl
   assert.match(kontrol, /any\(\.\[\]; \.result == "cancelled"\)/, 'elle iptal de kırmızı');
 });
 
-test('kontrol.yml: gönderimde üç saatlik dilimin ilk birleşmesi tam koşar; zamanlı koşu ucu etiketliyse atlar, etiket okunamazsa düşer (4339)', () => {
+test('kontrol.yml: gönderimde üç saatlik dilimin ilk birleşmesi tam koşar; zamanlı koşu ucu etiketliyse atlar, etiket okunamazsa düşer; aynı commit tam koşuyorsa saatlik koşu beklemeden atlar (4339, 5102)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   const satirlar = isBlogu(is, 'kapsam').split('\n');
   const bas = satirlar.findIndex((s) => s === '      - id: sec');
@@ -113,22 +113,68 @@ test('kontrol.yml: gönderimde üç saatlik dilimin ilk birleşmesi tam koşar; 
     git(kok, 'init', '-q', '--bare', uzak);
     git(kok, 'init', '-q', yerel);
     commit(yerel, 'bir', '2026-01-01T09:05:00Z');
-    commit(yerel, 'iki', '2026-01-01T11:40:00Z');
     git(yerel, 'remote', 'add', 'origin', uzak);
     const dosya = join(kok, 'sec.sh');
     writeFileSync(dosya, `set -eo pipefail\n${karar}\n`);
     let sha = git(yerel, 'rev-parse', 'HEAD');
-    const kos = (olay: string): { status: number | null; cikti: string } => {
+    // Sahte gh: adresi kaydeder, hazır cevabı ve çıkış kodunu verir.
+    const sahte = join(kok, 'sahte');
+    const cevap = join(kok, 'cevap');
+    const adres = join(kok, 'adres');
+    mkdirSync(sahte);
+    writeFileSync(join(sahte, 'gh'), `#!/bin/sh\nprintf '%s' "$2" > '${adres}'\ncat '${cevap}'\nexit "\${GH_KOD:-0}"\n`, { mode: 0o755 });
+    const kosular = (...workflow_runs: object[]): void => writeFileSync(cevap, JSON.stringify({ workflow_runs }));
+    kosular();
+    let gunluk = '';
+    const kos = (olay: string, ghKodu = '0'): { status: number | null; cikti: string } => {
       const cikti = join(kok, `cikti-${olay}`);
       writeFileSync(cikti, '');
-      const r = spawnSync('bash', [dosya], { cwd: yerel, encoding: 'utf8', env: { ...process.env, OLAY: olay, SHA: sha, GITHUB_OUTPUT: cikti } });
+      const r = spawnSync('bash', [dosya], { cwd: yerel, encoding: 'utf8', env: {
+        ...process.env, PATH: `${sahte}:${process.env['PATH'] ?? ''}`, GH_KOD: ghKodu, DEPO: 'o/d', KOSU: '50', OLAY: olay, SHA: sha, GITHUB_OUTPUT: cikti } });
+      gunluk = r.stdout;
       return { status: r.status, cikti: readFileSync(cikti, 'utf8') };
     };
+    assert.notEqual(kos('push').status, 0, 'önceki commit okunamazsa iş düşer, tam küme sessizce atlanmaz');
+    commit(yerel, 'iki', '2026-01-01T11:40:00Z');
+    sha = git(yerel, 'rev-parse', 'HEAD');
     assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=false\nsunucu=true\nistemci=true\nekran=true\n' }, 'aynı üç saatlik dilimde ikinci birleşme tam koşmaz');
     commit(yerel, 'uc', '2026-01-01T12:02:00Z');
     assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=true\nsunucu=true\nistemci=true\nekran=true\n' }, 'yeni dilimin ilk birleşmesi tam koşar');
     sha = git(yerel, 'rev-parse', 'HEAD');
     assert.deepEqual(kos('schedule'), { status: 0, cikti: 'sunucu=true\nistemci=true\nekran=true\n' }, 'etiketsiz uç tam koşar');
+
+    const kosar = { status: 0, cikti: 'sunucu=true\nistemci=true\nekran=true\n' };
+    const atlar = { status: 0, cikti: 'sunucu=false\nistemci=false\nekran=false\n' };
+    const elle = { id: 40, head_sha: sha, head_branch: 'main', event: 'workflow_dispatch', status: 'in_progress' };
+    for (const status of ['in_progress', 'queued', 'waiting', 'pending', 'requested']) {
+      kosular({ ...elle, status });
+      assert.deepEqual(kos('schedule'), atlar, `elle koşu ${status}: saatlik koşu ağır işleri açmaz (5102)`);
+      assert.match(gunluk, /tam koşusu sürüyor \(40\)/, 'beklenen koşunun numarası günlükte');
+    }
+    assert.equal(readFileSync(adres, 'utf8'), `repos/o/d/actions/workflows/kontrol.yml/runs?head_sha=${sha}&branch=main&per_page=100`, 'yalnız bu iş akışı');
+    kosular({ ...elle, id: 41, status: 'completed' }, { ...elle, id: 42, event: 'push' });
+    assert.deepEqual(kos('schedule'), atlar, 'dilimin ilk gönderimi tam koşudur');
+    for (const [ad, k] of [['biten', { status: 'completed' }], ['saatlik', { event: 'schedule' }], ['kendisi', { id: 50 }],
+      ['başka dal', { head_branch: 'is-dali' }], ['başka commit', { head_sha: 'f'.repeat(40) }], ['çekme isteği', { event: 'pull_request' }]] as const) {
+      kosular({ ...elle, ...k });
+      assert.deepEqual(kos('schedule'), kosar, `${ad} koşu beklenmez`);
+    }
+    kosular(elle);
+    assert.deepEqual(kos('schedule', '1'), kosar, 'istek hata verirse koşar');
+    assert.match(gunluk, /Süren koşular okunamadı/);
+    for (const metin of ['', '<html>', '{}', '{"workflow_runs":null}', '[]']) {
+      writeFileSync(cevap, metin);
+      assert.deepEqual(kos('schedule'), kosar, `beklenmeyen cevap koşturur: ${metin}`);
+    }
+    kosular({ ...elle, event: 'push' });
+    commit(yerel, 'dort', '2026-01-01T12:30:00Z');
+    assert.deepEqual(kos('push').cikti.split('\n')[0], 'tam=false');
+    sha = git(yerel, 'rev-parse', 'HEAD');
+    kosular({ ...elle, head_sha: sha, event: 'push' });
+    assert.deepEqual(kos('schedule'), kosar, 'dilimin sonraki gönderimi tam koşu değildir');
+    kosular({ ...elle, head_sha: sha });
+    assert.deepEqual(kos('workflow_dispatch'), kosar, 'elle koşu süren koşuyu beklemez');
+    assert.match(betik, /timeout 30 gh api /, 'yanıt vermeyen istek kapsam işini düşürmez');
     git(yerel, 'tag', '-a', 'windows-yesil/20990101-0000-x', '-m', 'm', sha);
     git(yerel, 'push', '-q', 'origin', '--tags');
     assert.deepEqual(kos('schedule'), { status: 0, cikti: 'sunucu=false\nistemci=false\nekran=false\n' }, 'etiketli uç tekrar koşmaz');

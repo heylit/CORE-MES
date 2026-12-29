@@ -212,3 +212,29 @@ test('kaydedilen taslaklar tek düğmeyle onaya gider; katalogda seçilen taslak
     expect(ag.hatalar).toEqual([]);
   } finally { await temizle(page, await kartlar(page, iz)); }
 });
+
+test('açılan kartlara PDF ve STEP adındaki resim no ile bağlanır, "Yükle" ile gider (5550)', async ({ page, ag, ac }, bilgi) => {
+  const iz = izi(bilgi.project.name);
+  await ac('/malzemeler/toplu');
+  await yapistir(page, 0, 'Malzeme türü', ['Malzeme türü\tMalzeme / ad\tResim no\tRevizyon', `Mamul\t${iz} gövde\t${iz}-10\tB`, `Mamul\t${iz} kapak\t${iz}-100\tA`].join('\n'));
+  await page.getByRole('button', { name: 'Taslağa kaydet (2)' }).click();
+  await expect(page.getByText('2 malzeme taslağa düştü.')).toBeVisible();
+  const l = await kartlar(page, iz);
+  try {
+    await page.getByRole('button', { name: 'STEP ve PDF ekle' }).click();
+    const pencere = page.getByRole('dialog', { name: 'STEP ve PDF ekle' });
+    const dosya = (name: string, metin: string) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(metin) });
+    const step = `ISO-10303-21;\nHEADER;\nFILE_NAME('${iz}');\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n`;
+    await pencere.getByLabel('PDF ve STEP dosyalarını seç').setInputFiles([dosya(`${iz}-10_B.pdf`, `%PDF-1.4\n%${iz}\n%%EOF\n`), dosya(`${iz}-100.step`, step), dosya(`${iz}-1000.pdf`, `%PDF-1.4\n%${iz}x\n%%EOF\n`)]);
+    await expect(pencere.getByText('2 dosya hazır, 1 dosya kart bekliyor.')).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: 'Yükle (2)' }).click();
+    await expect(pencere.getByText('1 dosya kart bekliyor, 2 dosya gitti.')).toBeVisible({ timeout: 20_000 });
+    const belgeler = async (ek: string) => {
+      const no = (l.find((k) => JSON.stringify(k.kayit).includes(`"${iz}-${ek}"`)) as unknown as { no: number }).no;
+      return (await (await page.request.get(`${ADRES}/api/cizimler/malzemeler/${String(no)}/belgeler`)).json() as { belgeler: { tur: string }[] }).belgeler.map((b) => b.tur);
+    };
+    expect([await belgeler('10'), await belgeler('100')]).toEqual([['teknik-resim'], ['3b-model']]);
+    expect(ag.hatalar).toEqual([]);
+  } finally { await temizle(page, l); }
+});

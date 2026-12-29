@@ -26,12 +26,12 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/arkon',
     ozet: 'İş paketi (resim, kontrol planı, adımlar) hazırlanıp operatöre gönderilir; üretim tablosu, bakım ve raporlar buradadır.',
     nasil: [
-      'Başlığın altındaki sekmelerden bölümü seçin: Üretim (Tablo, İş panosu, Sıra), Raporlar.',
+      'Başlığın altındaki sekmelerden bölümü seçin: Üretim (Tablo, İş panosu), Raporlar.',
       'Tablo\'da işin ayrıntısından "Hazırlığı aç" ile iş paketini açın; teknik resmi ya da modeli ekleyin ("Çizim Merkezi\'nden ekle").',
       '"Kontrol planı"nda ölçüleri onaylayın, "Adım ekle" ile operasyon adımı ekleyin.',
       '"Gönderim öncesi kontrol"den geçin, "Önizle", sonra "Terminale gönder".',
       'Hazır işi paketi açmadan göndermek için Tablo\'da işin satırındaki "Gönder"e basın; başlamamış iş aynı yerdeki "Geri çek" ile terminalden alınır.',
-      'Birden çok iş için Tablo\'da sütunlardan "Hazırlık"ı seçin, "Toplu seç"e basın, işleri işaretleyin, alttaki çubuktan gönderin ya da geri çekin.',
+      'Birden çok iş için Tablo\'da satır başındaki kutuları işaretleyin ya da "Gönderilecekleri seç"e basın; alttaki çubuktan gönderin ya da geri çekin.',
     ],
     sinirlar: [
       'Yeni paket yalnız üretim emri açılınca oluşur.',
@@ -44,17 +44,19 @@ export const rehber: readonly SayfaRehberi[] = [
   },
   {
     yol: '/kuyruk',
-    ozet: 'İstasyonların iş sıralarını salt okunur gösterir.',
+    ozet: 'İş panosu: bütün açık işler tek tahtada; istasyona, makineye, kişiye ya da duruma göre dizilir.',
     nasil: [
-      'Her istasyon bir şerittir; iş sayısı ve tahmini bitiş yazar.',
-      'Üstteki iş merkezi düğmeleriyle ("Tümü" ya da merkez adı) süzün.',
-      'Bitmiş işler için "Tamamlananları göster"i işaretleyin.',
-      'Kartlardaki "Acil", "Gecikecek", "Planlı duruşta" işaretlerine bakın.',
+      '"Sütunlar"dan dizilişi seçin: İstasyon, Makine, Kişi ya da Durum.',
+      'İşe basın: ayrıntı, malzeme, sıra düğmeleri ve "Başka yere ver" açılan pencerededir.',
+      'Kartı sürükleyerek sırasını değiştirin; Makine ve Kişi sütunlarında başka sütuna bırakınca iş oraya verilir. Telefonda karta uzun basın.',
+      'Üstteki sayılara ("Teslim al", "Malzeme iste", "Teslim et", "Hazırlık eksik") basınca yalnız o işler kalır.',
+      'Sağ üstteki menüde "Planla karşılaştır", "Tamamlananları göster" ve "Planlı duruşlar" vardır.',
     ],
     sinirlar: [
-      'Sıra burada değiştirilemez; sıralama Üretim > Sıra\'da plan yetkisiyle yapılır.',
+      'Durum sahadan gelir: Durum sütunlarında kart sürüklenmez.',
+      'Sırayı ve yeri yalnız yetkisi olan değiştirir; operatör yalnız Durum sütunlarını görür.',
       'Tahmin kalan adet ve çevrim süresinden hesaplanır; vardiya, mola ve planlı duruşlar dahildir.',
     ],
-    sozcukler: ['sıra', 'iş sırası', 'plan', 'tahmini bitiş'],
+    sozcukler: ['sıra', 'iş sırası', 'iş panosu', 'kanban', 'plan', 'tahmini bitiş'],
   },
 ];

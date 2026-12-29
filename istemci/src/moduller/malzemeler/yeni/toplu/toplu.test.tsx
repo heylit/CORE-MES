@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KatalogKartiKaydetGovdesi, KatalogOnayaGonderGovdesi } from '#paylasilan/sozlesme/malzemeler.ts';
-import { ORNEK_KARTLAR } from '../ornek-veri.ts';
+import { ORNEK_AYAR, ORNEK_KARTLAR } from '../ornek-veri.ts';
 import { json, OKUYAN, sunucuKur, YAZAN, yeniEkranAc, type Istek, type Yanit } from '../test-ortak.tsx';
 
 const ADRES = '/malzemeler/toplu';
@@ -354,6 +354,34 @@ describe('toplu malzeme ekleme', () => {
     fireEvent.click(dugme('Onaya gönder (1)'));
     expect(await screen.findByText('2 malzeme taslağa düştü ve onaya gönderildi.')).toBeTruthy();
     expect([gonderimler[1]!.kartlar.map((k) => k.kimlik), screen.queryByText(/gönderilemedi/), screen.queryByRole('button', { name: /Onaya gönder/ })]).toEqual([[[...acilan.keys()][1]], null, null]);
+  });
+
+  it('ayarda zorunlu alan boşken satır taslağa kaydolur; onaya gönderilince boş alan adıyla yazar', async () => {
+    const { istekler } = sunucu(() => null, {
+      'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { zorunlu: { rev: true, musteri: true } } } } }),
+      'POST /malzeme-katalogu-kartlari/onaya-gonder': (g) => json(200, { kartlar: (g as KatalogOnayaGonderGovdesi).kartlar.map(({ kimlik }) => ({
+        kimlik, stok_kodu: 'ORN-1', gonderildi: false, neden: 'Zorunlu alan boş: musteri, rev. Doldurup yeniden gönderin.' })) }),
+    });
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme türü', 'Tür\tAd\nMamul\tORN gövde');
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder (1)' }));
+    expect(await screen.findByText('1 kart gönderilemedi. ORN-1: Zorunlu alan boş: Revizyon, Müşteri parça no.')).toBeTruthy();
+    expect(kayitlar(istekler).map((k) => (k.kayit['onay'] as { durum: string }).durum)).toEqual(['taslak']);
+  });
+
+  it('"STEP ve PDF ekle" yalnız mamul ya da yarı mamul açılınca çıkar; pencere açılan kartları tanır', async () => {
+    sunucu();
+    yeniEkranAc(ADRES);
+    await yapistir(0, 'Malzeme / ad', '6082 Ø40x3000');
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    await screen.findByText('1 malzeme taslağa düştü.');
+    expect(screen.queryByRole('button', { name: 'STEP ve PDF ekle' })).toBeNull();
+    await yapistir(1, 'Malzeme türü', 'Tür\tAd\tResim no\nMamul\tORN gövde\tORN-R-1');
+    fireEvent.click(dugme('Taslağa kaydet (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'STEP ve PDF ekle' }));
+    fireEvent.change(await screen.findByLabelText('PDF ve STEP dosyalarını seç'), { target: { files: [new File(['x'], 'orn_r_1.pdf')] } });
+    expect(await screen.findByText('1 dosya hazır.')).toBeTruthy();
   });
 
   it('"Katalogda göster" katalogu taslaklarla açar, "Tablodan kaldır" kaydedilenleri çıkarır', async () => {

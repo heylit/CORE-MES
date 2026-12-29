@@ -195,7 +195,7 @@ describe('Malzeme ve fason ayrıntısı', () => {
     const kutu = () => screen.getByLabelText<HTMLInputElement>('Fasondan geliş günü'); const gir = (g: string): void => { fireEvent.change(kutu(), { target: { value: g } }); fireEvent.click(screen.getByRole('button', { name: 'Kaydet' })); };
     gir('2026-10-20');
     await waitFor(() => { expect(satirlar()[0]!.textContent).not.toContain('Geliş günü yok'); });
-    expect(await screen.findByText(/başka bir kişi tarafından değiştirildi/, {}, BEKLE)).toBeTruthy();
+    expect(await screen.findByText(/başka bir işlemle değişti/, {}, BEKLE)).toBeTruthy();
     await waitFor(() => { expect(satirlar()[0]!.textContent).toContain('Geliş günü yok'); });
     expect(kutu().value).toBe(''); expect(screen.getByText('Plan güncel')).toBeTruthy();
     gir('2026-10-21'); expect(satirlar()[0]!.textContent).toContain('Geliş günü yok');

@@ -31,4 +31,4 @@ export function gLabelSVG(x: TurTaslagi, [W, H]: readonly [number, number]): str
 }
 export function labelSVG(x: TurTaslagi, sz: readonly [number, number]): string { return isGen(x) ? gLabelSVG(x, sz) : labelSVG__0(x, sz); }
 export function tplSummary(t: TurTaslagi): string { return t.tur && t.tur !== 'hammadde' ? gSablonOzet(t) : tplSummary__0(t); }
-export function stepOk(i: number, d: Taslak = D): boolean { return isGen(d) ? gStepOk(i, d) : stepOk__0(i, d); }
+export function stepOk(i: number, d: Taslak = D): boolean { return isGen(d) ? gStepOk(i, d, true) : stepOk__0(i, d); }

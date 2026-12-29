@@ -80,6 +80,23 @@ describe('özetli formun tuşları', () => {
     expect(tus('ArrowDown')).toBe(true);
   });
 
+  it('kutunun ya da tablonun kendi kullandığı tuşa karışmaz; tarih kutusunda ok tuşu tarihindir', () => {
+    render(
+      <OzetliForm sayfada ozet={{ baslik: 'Toplam', sonuc: '1', satirlar: [] }} gonder={() => {}} vazgec={() => {}}>
+        <div onKeyDown={(o) => { if (o.key === 'Enter') o.preventDefault(); }}><Girdi etiket="Arama" /></div>
+        {['1', '2'].map((x) => <div key={x} data-sutun="termin"><Girdi etiket={`Termin ${x}`} type="date" /></div>)}
+      </OzetliForm>,
+    );
+    kutu('Arama').focus();
+    tus('Enter');
+    expect(document.activeElement).toBe(kutu('Arama'));
+    screen.getByLabelText('Termin 1').focus();
+    expect(tus('ArrowDown')).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText('Termin 1'));
+    tus('Enter');
+    expect(document.activeElement).toBe(screen.getByLabelText('Termin 2'));
+  });
+
   it('Ctrl+Enter her alandan kaydeder; kaydedilemezken ve kayıt sürerken göndermez', () => {
     const gonder = vi.fn(), { rerender } = render(<Sonda gonder={gonder} />);
     kutu('Fiyat 1').focus();

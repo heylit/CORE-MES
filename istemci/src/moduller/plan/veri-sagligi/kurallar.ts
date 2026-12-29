@@ -28,7 +28,7 @@ export const DUZELTME_YERI: Partial<Record<VeriSagligiKategorisi['anahtar'], { y
   'vardiyasiz-istasyon': { yol: '/istasyonlar/vardiyalar', ad: 'İstasyonlar > Vardiyalar', islem: 'sayfa.istasyonlar' },
   'istasyon-maliyet-yok': { yol: '/finans/saatlik-maliyet', ad: 'Finans > Saatlik maliyetler', islem: 'finans.maliyet-oku' },
   'maliyet-doviz': { yol: '/finans', ad: 'Finans (Kur ve faiz şeridi)', islem: 'finans.oku' },
-  'terminsiz-emir': { yol: '/siparisler', ad: 'Siparişler', islem: 'siparisler.oku' },
+  'terminsiz-emir': { yol: '/siparisler', ad: 'Satış siparişleri', islem: 'siparisler.oku' },
   'arizali-makine': { yol: '/istasyonlar?suzgec=ariza', ad: 'İstasyonlar > Tesis', islem: 'sayfa.istasyonlar' },
   'elle-tezgah-ucreti': { yol: '/plan/ayarlar?yer=maliyet', ad: 'Planlama > Birim maliyetler', islem: 'finans.maliyet-oku' },
   'ayarcisiz-tezgah': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },

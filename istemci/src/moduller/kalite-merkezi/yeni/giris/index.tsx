@@ -130,6 +130,7 @@ const KAYNAKTA_SUTUNLARI: Sutun<KmKaynaktaMuayeneSatiri>[] = [
   { anahtar: 'parca', baslik: 'Parça', kartta: true, sirala: true, kes: true, hucre: (m) => <span className="tc-km-gkk-hucre"><b>{m.parcaNo}</b><small>{m.parcaAd}</small></span>, csv: (m) => `${m.parcaNo} ${m.parcaAd}` },
   { anahtar: 'firma', baslik: 'Firma', kartta: true, sirala: true, kes: true, hucre: (m) => m.firmaAdi ?? YOK },
   { anahtar: 'gonderilen', baslik: 'Gönderilen', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => `${String(m.gonderilen)} adet`, csv: (m) => m.gonderilen },
+  { anahtar: 'bekleyen', baslik: 'Bekleyen', kartta: true, hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => <b>{`${String(m.bekleyen)} adet`}</b>, csv: (m) => m.bekleyen },
   { anahtar: 'sure', baslik: 'Süre', hizala: 'sag', kirilmaz: true, sirala: true, hucre: (m) => (m.sureSaat === null ? YOK : `${m.sureSaat} sa`) },
   {
     anahtar: 'durum', baslik: 'Belgeler', sirala: true,
@@ -356,7 +357,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
           satirAnahtari={(k) => `${String(k.uretimEmriId)}-${String(k.opNo)}-${k.zaman}-${k.sonuc}-${k.miktar}`} bosMesaj="" />
       )}
       {fasonAcik !== null && <FasonKarari satir={fasonAcik} kapat={() => { fasonAcikYaz(null); }} />}
-      {muayeneAcik !== null && <KaynaktaMuayene satir={muayeneAcik} kapat={() => { muayeneAcikYaz(null); }} />}
+      {muayeneAcik !== null && <KaynaktaMuayene satir={kaynakta.find((m) => m.muayeneIsEmriId === muayeneAcik.muayeneIsEmriId) ?? muayeneAcik} kapat={() => { muayeneAcikYaz(null); }} />}
       {sekme === 'yapilan' && yapilanlar.data?.sinirda && (
         <p className="tc-km-gkk-soluk">İlk {String(yapilanlar.data.kayitlar.length)} kayıt gösteriliyor; aralığı daraltın.</p>
       )}

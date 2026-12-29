@@ -15,7 +15,7 @@ vi.mock('../../baglanti.ts', async (asil) => ({
 }));
 const { IsPanosu } = await import('./IsPanosu.tsx');
 
-afterEach(() => { cleanup(); kayit.iste = []; kayit.uzak = undefined; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); kayit.iste = []; kayit.uzak = undefined; });
 
 const Adres = () => { const l = useLocation(); return <output data-testid="adres">{l.pathname}{l.search}</output>; };
 const sar = (veri: IsTakibiCevabi, istemci: QueryClient, suz?: (s: TakipIsi) => boolean) => (
@@ -32,12 +32,12 @@ const kartlar = (k: HTMLElement) => within(k).queryAllByRole('article').map((x) 
 const kutu = (ad: RegExp) => within(screen.getByRole('group', { name: 'Yapılacaklar' })).getByRole('button', { name: ad });
 
 describe('iş panosu (4705)', () => {
-  it('T19: iş sunucunun verdiği sütunda, sunucunun sırasıyla durur; boş sütun "Yok" der', () => {
+  it('T19: iş sunucunun verdiği sütunda, sunucunun sırasıyla durur; boş sütun "İş yok" der', () => {
     ac([ornekIs({ isEmriId: 1, sutun: 'simdi', durum: 'calisiyor' }), ornekIs({ isEmriId: 3 }), ornekIs({ isEmriId: 2 }), ornekIs({ isEmriId: 4, sutun: 'onceki' })]);
     expect(kartlar(sutun('Şimdi'))).toEqual([1]);
     expect(kartlar(sutun('Başlayabilir'))).toEqual([3, 2]);
     expect(kartlar(sutun('Önceki adımda'))).toEqual([4]);
-    expect(within(sutun('Malzeme bekliyor')).getByText('Yok')).toBeTruthy();
+    expect(within(sutun('Malzeme bekliyor')).getByText('İş yok')).toBeTruthy();
   });
 
   it('5374: gönderilmemiş iş ayrı bölümdedir, bölüm boşsa çizilmez; panoda açıkken gönderilen ya da geri çekilen iş yerini ve düğmesini değiştirir', () => {
@@ -56,7 +56,11 @@ describe('iş panosu (4705)', () => {
     expect(within(pencere()).queryByRole('button', { name: /İşi aç/ })).toBeNull();
   });
 
-  it('T19: sütunda ilk on iş çizilir, gerisi "Hepsini göster" ile açılır', () => {
+  it('T19: telefonda sütunda ilk on iş çizilir, gerisi "Hepsini göster" ile açılır; genişte sütun kendi içinde kayar', () => {
+    ac(Array.from({ length: 12 }, (_, i) => ornekIs({ isEmriId: i + 1 })));
+    expect(kartlar(sutun('Başlayabilir'))).toHaveLength(12);
+    cleanup();
+    vi.stubGlobal('innerWidth', 360);
     ac(Array.from({ length: 12 }, (_, i) => ornekIs({ isEmriId: i + 1 })));
     expect(kartlar(sutun('Başlayabilir'))).toHaveLength(10);
     fireEvent.click(screen.getByRole('button', { name: 'Hepsini göster (12)' }));
@@ -66,7 +70,7 @@ describe('iş panosu (4705)', () => {
   it('T13: çipler kapsamı ve sayısını gösterir; yalnız kendi işiyle açılır', () => {
     ac([ornekIs({ isEmriId: 1 }), ornekIs({ isEmriId: 2, benim: false }), ornekIs({ isEmriId: 3, benim: false, istasyonum: false, malzeme: null, hazirlik: null })]);
     expect(kartlar(screen.getByRole('region', { name: 'İş panosu' }))).toEqual([1]);
-    fireEvent.click(screen.getByRole('button', { name: 'İstasyon 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'İstasyonum 2' }));
     expect(kartlar(screen.getByRole('region', { name: 'İş panosu' }))).toEqual([1, 2]);
     fireEvent.click(screen.getByRole('button', { name: 'Tümü 3' }));
     expect(kartlar(screen.getByRole('region', { name: 'İş panosu' }))).toEqual([1, 2, 3]);
@@ -90,13 +94,23 @@ describe('iş panosu (4705)', () => {
 
   it('T15: ana düğme sunucunun ilk eylemidir ve terminali o işin kimliğiyle açar', () => {
     ac([ornekIs({ isEmriId: 41, sutun: 'simdi', durum: 'calisiyor', eylemler: ['gec', 'teslim-et'], verilecek: 6 })]);
-    const [ana, ikinci] = within(screen.getByRole('article')).getAllByRole('button').slice(1);
-    expect(ana!.textContent).toBe('İşe geç');
-    expect(ana!.className).toContain('birincil');
-    expect(ikinci!.textContent).toBe('Teslim et: 6');
-    expect(ikinci!.className).not.toContain('birincil');
+    // Kartta tek düğme vardır; öteki eylemler ayrıntıda, teslim edilecek adet kartta yazılıdır.
+    const kart = within(screen.getByRole('article'));
+    const [ana, ...oteki] = kart.getAllByRole('button').slice(1);
+    expect([ana!.textContent, oteki.length]).toEqual(['İşe geç', 0]);
+    expect(kart.getByText('6 adet teslim edilecek')).toBeTruthy();
+    fireEvent.click(kart.getAllByRole('button')[0]!);
+    const p = within(screen.getByRole('dialog'));
+    expect(p.getByRole('button', { name: /İşe geç/ }).className).toContain('birincil');
+    expect(p.getByRole('button', { name: /Teslim et: 6/ }).className).not.toContain('birincil');
     fireEvent.click(ana!);
     expect(screen.getByTestId('adres').textContent).toBe('/uretim-terminali?is=41');
+  });
+
+  it('süzgeç seçiliyken karttaki tek düğme o işin eylemidir', () => {
+    ac([ornekIs({ isEmriId: 41, sutun: 'simdi', durum: 'calisiyor', eylemler: ['gec', 'teslim-et'], verilecek: 6 })]);
+    fireEvent.click(kutu(/Teslim et/));
+    expect(within(screen.getByRole('article')).getAllByRole('button')[1]!.textContent).toBe('Teslim et: 6');
   });
 
   it('T14: "Malzeme iste" var olan isteme panelini bu istasyon, girdi ve eksik adetle açar', () => {
@@ -124,22 +138,24 @@ describe('iş panosu (4705)', () => {
       ornekIs({ isEmriId: 2, sutun: 'onceki', eylemler: [], malzeme: ornekMalzeme({ elde: 0, eksik: 10, istenecek }) }),
       ornekIs({ isEmriId: 3, hazirlik: [{ madde: 'NC programı', tamam: false }, { madde: 'Takım', tamam: null }] }),
     ]);
-    expect(kutu(/Malzeme iste/).textContent).toBe('4Malzeme iste1 iş');
-    expect(kutu(/Hazırlık eksik/).textContent).toBe('1Hazırlık eksik1 iş');
+    expect(kutu(/Malzeme iste/).textContent).toBe('Malzeme iste 1');
+    expect(kutu(/Hazırlık eksik/).textContent).toBe('Hazırlık eksik 1');
     expect(kutu(/Teslim al/).hasAttribute('disabled')).toBe(true);
     const pano = screen.getByRole('region', { name: 'İş panosu' });
+    expect(kutu(/Malzeme iste/).title).toBe('4 adet');
     fireEvent.click(kutu(/Malzeme iste/));
     expect(kartlar(pano)).toEqual([1]);
     fireEvent.click(kutu(/Malzeme iste/));
     expect(kartlar(pano)).toEqual([3, 1, 2]);
   });
 
-  it('arama Türkçe büyük harfle de bulur; kapatınca süzgeç kalkar', () => {
+  it('arama Türkçe büyük harfle de bulur; bulunmazsa söylenir, süzgeç oradan kalkar', () => {
     ac([ornekIs({ isEmriId: 1, parcaAd: 'İnce mil' }), ornekIs({ isEmriId: 2 })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Ara' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'İNCE' } });
     expect(kartlar(screen.getByRole('region', { name: 'İş panosu' }))).toEqual([1]);
-    fireEvent.click(screen.getByRole('button', { name: 'Aramayı kapat' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ara' }), { target: { value: 'yok böyle' } });
+    expect(screen.getByText('Bu süzgeçte iş yok.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeci kaldır' }));
     expect(kartlar(screen.getByRole('region', { name: 'İş panosu' }))).toEqual([1, 2]);
   });
 
@@ -147,7 +163,7 @@ describe('iş panosu (4705)', () => {
     const is = ornekIs({ isEmriId: 21, emirId: 60, biten: 4, hatali: 1, kalan: 5, sutun: 'simdi', durum: 'calisiyor' });
     const rota = [ornekAdim({ isEmriId: 20, opNo: 10, ad: 'Tornalama', durum: 'tamam', giren: 10, biten: 10, cikan: 8 }), ornekAdim({ isEmriId: 21, opNo: 20, durum: 'calisiyor', giren: 8, biten: 4, hatali: 1, cikan: null })];
     const { yenile } = ac([is, ornekIs({ isEmriId: 22 })], [{ emirId: 60, adimlar: rota }]);
-    fireEvent.click(screen.getByRole('button', { name: 'ORN-UE-21 OP 20 ayrıntısı' }));
+    fireEvent.click(screen.getByRole('button', { name: /^ORN-UE-21 OP 20 ayrıntısı/ }));
     const p = within(screen.getByRole('dialog'));
     const sayilar = within(p.getByRole('region', { name: 'Bu adım' }));
     expect(sayilar.getAllByRole('definition').map((x) => x.textContent)).toEqual(['8', '4', '1', '—']);
@@ -161,7 +177,7 @@ describe('iş panosu (4705)', () => {
   it('ayrıntıda başka istasyonun malzemesi terminalin okumasından gelir', () => {
     kayit.uzak = { isler: [{ uretimEmriId: 60, opNo: 20, malzemeler: [{ malzemeId: 5, kod: 'ORN-HM', ad: 'Çubuk', birim: 'kg', istasyonda: '2.5', tasinan: false, istek: null, yerler: [] }] }] };
     ac([ornekIs({ isEmriId: 21, emirId: 60, malzeme: null })]);
-    fireEvent.click(screen.getByRole('button', { name: 'ORN-UE-21 OP 20 ayrıntısı' }));
+    fireEvent.click(screen.getByRole('button', { name: /^ORN-UE-21 OP 20 ayrıntısı/ }));
     const m = within(screen.getByRole('region', { name: 'Malzemeler' }));
     expect(m.getByText('Çubuk')).toBeTruthy();
     expect(m.getByText('2,5')).toBeTruthy();

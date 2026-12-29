@@ -67,3 +67,15 @@ it('örnek ekranın gezinmesi kişinin sekme geçmişine yazılmaz; geri düğme
   await expect.poll(() => olaylar).toEqual(['ayrinti', 'liste']);
   expect(history.length).toBe(once);
 });
+
+it('iki adım geriden açılan yeni sayfa, ilerideki bütün adımları siler', () => {
+  const asil = pencere.history.replaceState.bind(pencere.history);
+  pencere.history.replaceState = (durum: unknown) => { asil(durum, ''); };
+  yalit(pencere);
+  pencere.history.pushState('ayrinti', '');
+  pencere.history.pushState('pencere', '');
+  pencere.history.go(-2);
+  pencere.history.pushState('baska', '');
+  pencere.history.forward();
+  expect(pencere.history.state).toBe('baska');
+});

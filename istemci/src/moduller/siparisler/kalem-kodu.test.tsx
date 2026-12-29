@@ -126,7 +126,7 @@ describe('5044 sipariş kaleminde malzeme kodu', () => {
     kodGir(1, 'ORN-A10');
     expect(await screen.findByText('Bu kodda satılabilir kart yok; listeden seçin ya da kodu silin.')).toBeTruthy();
     expect([kutu(1).value, alan(/^Kalem 1 malzeme adı/).value]).toEqual(['ORN-A10', '']);
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     await ses();
     expect(yazmalar).toHaveLength(0);
     expect(kutu(1).getAttribute('aria-invalid')).toBe('true');
@@ -181,7 +181,7 @@ describe('5044 sipariş kaleminde malzeme kodu', () => {
     await waitFor(() => expect(alan(/^Kalem 1 malzeme adı/).value).toBe('Ad ORN-A100'));
     await siparisiDoldur();
     odakla(kutu(1)); yaz(kutu(1), 'ORN-A200');
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findByText('Kod karta bağlanmadı; listeden seçin ya da kodu silin.')).toBeTruthy();
     expect(yazmalar).toHaveLength(0);
     tus(kutu(1), 'Enter'); tabla(1); k.ac();
@@ -256,12 +256,55 @@ describe('5044 sipariş kaleminde malzeme kodu', () => {
     expect(screen.getAllByText(KART_ONAY_IPUCU).length).toBeGreaterThan(0);
   });
 
-  it('T16: seçim kutusunda Enter kutunun kendi işidir; yeni kalem açmaz', async () => {
+  it('5502: Ctrl+Enter kalemden de kaydeder, yeni kalem açmaz; ok tuşu aynı sütunda kalemler arasında gezer; hazır gün termini doldurur', async () => {
+    const yazmalar = kur();
+    await formAc();
+    kodGir(1, 'ORN-A100');
+    await waitFor(() => expect(alan(/^Kalem 1 malzeme adı/).value).toBe('Ad ORN-A100'));
+    yaz(alan(/^Kalem 1 miktar/), '5');
+    odakla(alan(/^Kalem 1 miktar/)); tus(alan(/^Kalem 1 miktar/), 'Enter');
+    expect(document.querySelectorAll('.tc-kt-kalem')).toHaveLength(2);
+    odakla(alan(/^Kalem 1 miktar/)); tus(alan(/^Kalem 1 miktar/), 'ArrowDown');
+    expect(document.activeElement).toBe(alan(/^Kalem 2 miktar/));
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem 2 sil' }));
+    await siparisiDoldur();
+    const termin = () => alan(/^Termin( \*)?$/).value;
+    const once = termin();
+    fireEvent.click(screen.getByRole('button', { name: '60' }));
+    expect(termin()).not.toBe(once);
+    expect(screen.getByLabelText<HTMLInputElement>('Termin süresi (gün)').value).toBe('60');
+    fireEvent.keyDown(alan(/^Kalem 1 miktar/), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(document.querySelectorAll('.tc-kt-kalem').length).toBeLessThanOrEqual(1);
+  });
+
+  it('5502: kod kutusunda Shift+Enter öncekine döner, ilerletmez ve yeni kalem açmaz', async () => {
     kur();
     await formAc();
-    yaz(alan(/^Kalem 1 miktar/), '5');
-    expect(fireEvent.keyDown(alan(/^Kalem 1 karşılama/), { key: 'Enter' })).toBe(true);
+    odakla(kutu(1));
+    fireEvent.keyDown(kutu(1), { key: 'Enter', shiftKey: true });
+    const o = document.activeElement!;
+    expect(o).not.toBe(kutu(1));
+    expect(o.compareDocumentPosition(kutu(1)) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    // Okla gelinen seçenek Shift+Enter'da seçilmez.
+    odakla(kutu(1)); yaz(kutu(1), 'ORN-A');
+    await screen.findByRole('option', { name: /ORN-A300/ });
+    tus(kutu(1), 'ArrowDown');
+    fireEvent.keyDown(kutu(1), { key: 'Enter', shiftKey: true });
+    expect(document.activeElement).toBe(o);
+    expect(kutu(1).value).toBe('ORN-A');
+    expect(alan(/^Kalem 1 malzeme adı/).value).toBe('');
     expect(document.querySelectorAll('.tc-kt-kalem')).toHaveLength(1);
+  });
+
+  it('T16: seçim kutusunda Enter yeni kalem açmaz ve kaydetmez, sıradaki alana geçer', async () => {
+    const yazmalar = kur();
+    await formAc();
+    yaz(alan(/^Kalem 1 miktar/), '5');
+    odakla(alan(/^Kalem 1 karşılama/)); tus(alan(/^Kalem 1 karşılama/), 'Enter');
+    expect(document.querySelectorAll('.tc-kt-kalem')).toHaveLength(1);
+    expect(document.activeElement).not.toBe(alan(/^Kalem 1 karşılama/));
+    expect(yazmalar).toHaveLength(0);
   });
 
   it('T5: ad kutusuna yazılan metin kaydedilmez; çıkınca kartın adı döner', async () => {
@@ -475,7 +518,7 @@ describe('5044 D4: Excel\'den kalem yapıştırma', () => {
     tablo(kutu(1), 'ORN-A100\tabc\t12 EUR\nORN-A200\t1.250\t');
     // Kart arkada çözülünce kalem değişir ve alan hataları temizlenir; kaydet ondan sonra basılır.
     await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} malzeme adı`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-A200']));
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findAllByText('Sayı okunamadı; yalnız rakam yazın.')).toHaveLength(1);
     expect(screen.getByText('Fiyat EUR, form TRY; tutarı TRY olarak yazın.')).toBeTruthy();
     expect(screen.getAllByText(/^Noktanın binlik mi ondalık mı/)).toHaveLength(1);
@@ -492,7 +535,7 @@ describe('5044 D4: Excel\'den kalem yapıştırma', () => {
     await acSiparis();
     tablo(kutu(1), 'ORN-A100\t1,250\t1,250.5\nORN-A200\t3\t');
     await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} malzeme adı`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-A200']));
-    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taslak aç/ }));
     expect(await screen.findAllByText(/^Noktanın binlik mi ondalık mı/)).toHaveLength(1);
     expect(screen.getAllByText(/^Virgülden sonra nokta olmaz/)).toHaveLength(1);
     expect(yazmalar).toHaveLength(0);

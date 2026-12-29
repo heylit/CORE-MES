@@ -362,7 +362,7 @@ describe('Firma listesi (5360: tek sayfa, süzgeç adreste)', () => {
     // Art arda kayıt masa başı işidir; telefonda düğme yer tutmaz.
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni firma' }));
     const form = await screen.findByRole('dialog', { name: 'Yeni firma' });
-    expect(within(form).getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Kaydet (2 eksik)' })).toBeTruthy();
     expect(within(form).queryByRole('button', { name: 'Kaydet, yenisini aç' })).toBeNull();
   });
 });
@@ -507,7 +507,7 @@ describe('Ctrl K ile gelen istek (kart 1235)', () => {
     expect(kutu(form, 'Tedarikçi').checked).toBe(true);
     fireEvent.click(kutu(form, 'Tedarikçi'));
     expect(kutu(form, 'Fason').checked).toBe(false);
-    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Kaydet (1 eksik)' }));
     expect(await within(form).findByText('En az birini seçin.')).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(kutu(form, 'Müşteri')));
     expect(yazilanlar(istekler)).toHaveLength(0);
@@ -1218,5 +1218,51 @@ describe('Kart ve form (5360)', () => {
     const [bir, iki] = yazilanlar(istekler);
     expect([bir!.govde, iki!.govde]).toMatchObject([{ ad: 'Ornek Bir', fason: true }, { ad: 'Ornek Iki', fason: true, telefon: null }]);
     expect(iki!.baslik[ISTEK_KIMLIGI_BASLIGI]).not.toBe(bir!.baslik[ISTEK_KIMLIGI_BASLIGI]);
+  });
+
+  it('5502: Yeni firma özeti neyin eksik olduğunu yazar; satırına basınca bölümü açılır, Enter kaydetmez, adres tek parça yapışır', async () => {
+    const istekler = sunucuKur(YAZAR, () => json(200, { firma: { ...FIRMA_A, id: 12 } }));
+    ac('/musteri-tedarikci?yeni=1');
+    const form = await screen.findByRole('dialog', { name: 'Yeni firma' });
+    const ozet = within(within(form).getByRole('complementary', { name: 'Özet' }));
+    const satiri = (ad: string) => ozet.getByRole('button', { name: new RegExp(`^${ad}`) });
+    const bolum = (ad: string) => within(form).getByText(ad, { selector: 'summary > b' }).closest('details')!;
+    fireEvent.change(firmaAdi(form), { target: { value: 'ORN Yapistir' } });
+    fireEvent.keyDown(firmaAdi(form), { key: 'Enter' });
+    expect(document.activeElement).toBe(kutu(form, 'Müşteri'));
+    fireEvent.click(kutu(form, 'Tedarikçi'));
+    fireEvent.keyDown(firmaAdi(form), { key: 'Enter' });
+    expect(document.activeElement).toBe(kutu(form, 'Vergi no'));
+    expect(satiri('İlişki').textContent).toContain('Tedarikçi');
+    expect(bolum('Ne yapar, ne satar').open).toBe(false);
+    fireEvent.click(satiri('Ne yapar'));
+    expect(bolum('Ne yapar, ne satar').open).toBe(true);
+    expect(document.activeElement).toBe(await within(form).findByLabelText('Üretim'));
+    fireEvent.click(kutu(form, 'Üretim'));
+    expect(satiri('Ne yapar').textContent).toContain('Üretim');
+    fireEvent.change(kutu(form, 'Adresin tamamı'), { target: { value: 'Örnek Mah. 12. Sok. No: 5\n16120 Nilüfer/Bursa' } });
+    expect(satiri('İlçe / il').textContent).toContain('Nilüfer / Bursa');
+    expect(yazilanlar(istekler)).toHaveLength(0);
+    fireEvent.keyDown(kutu(form, 'İl'), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(yazilanlar(istekler)).toHaveLength(1));
+    expect(yazilanlar(istekler)[0]!.govde).toMatchObject({ ad: 'ORN Yapistir', tur: 'tedarikci', adres: 'Örnek Mah. 12. Sok. No: 5', ilce: 'Nilüfer', il: 'Bursa', postaKodu: '16120', siniflandirma: { faaliyetTurleri: ['uretim'] } });
+  });
+
+  it('5502: hatalı bölümü kişi kapatsa da sıradaki denemede yeniden açılır ve imleç oraya gider', async () => {
+    const istekler = sunucuKur(YAZAR);
+    ac('/musteri-tedarikci?yeni=1');
+    const form = await screen.findByRole('dialog', { name: 'Yeni firma' });
+    fireEvent.change(firmaAdi(form), { target: { value: 'ORN Konum' } });
+    fireEvent.click(kutu(form, 'Müşteri'));
+    fireEvent.change(kutu(form, 'Enlem'), { target: { value: '41' } });
+    const bolum = within(form).getByText('Adres ve konum', { selector: 'summary > b' }).closest('details')!;
+    for (let i = 0; i < 2; i++) {
+      bolum.open = false;
+      fireEvent.click(within(form).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => expect(bolum.open).toBe(true));
+      expect(bolum.contains(document.activeElement)).toBe(true);
+      firmaAdi(form).focus();
+    }
+    expect(yazilanlar(istekler)).toHaveLength(0);
   });
 });
