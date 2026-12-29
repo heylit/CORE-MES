@@ -12,7 +12,7 @@ const UZUN_AD = 'ORN Deneme Makina Kalıp Otomotiv Sanayi ve Dış Ticaret Limit
 
 test.describe('kart', () => {
   test.use({ hesap: 'ornek.yonetici' });
-  test('yalnız "Müşteri malzemesi" seçilince kimin olduğu sorulur ve etkisi yazılır; birlikte seçilince bizim sayılacağı yazılır', async ({ page, ac, ag }, bilgi) => {
+  test('yalnız "Müşteri malzemesi" seçilince kimin olduğu sorulur ve etkisi yazılır; birlikte seçilince sahibin mal kabulde sorulduğu yazılır', async ({ page, ac, ag }, bilgi) => {
     await page.route((u) => u.pathname === '/api/malzeme-musterileri', (r) => r.fulfill({ json: { musteriler: [{ id: 1, ad: 'ORN Müşteri', kod: 'ORN-M1' }] } }));
     await ac('/malzemeler/yeni?tur=mamul');
     await page.getByRole('textbox', { name: 'Ürün adı *' }).fill('ORN pompa');
@@ -133,11 +133,11 @@ test.describe('birlikte seçilen kart', () => {
     await expect.poll(() => govdeler.map((g) => g.sahipFirmaId)).toEqual([null]);
   });
   test('malzemede bizim ve müşterinin miktarı ayrı yazar, sahibi satırda görünür', async ({ page, ac, ag }, bilgi) => {
-    const malzemeId = await stoktaki(page);
+    const malzemeId = await stoktaki(page), LOT = 'LT-000007 · ORN-L-UZUN-PARTI-9';
     await page.route((u) => u.pathname === `/api/stok/malzemeler/${String(malzemeId)}`, async (r) => {
-      const c = await (await r.fetch()).json() as { bakiyeler: { id: number; miktar: string }[] };
+      const c = await (await r.fetch()).json() as { bakiyeler: { id: number; miktar: string }[]; tanimliStatuler: unknown[] };
       const ilk = c.bakiyeler[0]!;
-      await r.fulfill({ json: { ...c, bakiyeler: [{ ...ilk, miktar: '40.000', partiId: null, partiEtiketi: null }, { ...ilk, id: 990001, miktar: '60.000', partiId: 990001, partiEtiketi: 'ORN-L-9' }] } });
+      await r.fulfill({ json: { ...c, tanimliStatuler: [{ statuId: 990001 }], bakiyeler: [{ ...ilk, miktar: '40.000', partiId: null, partiEtiketi: null }, { ...ilk, id: 990001, miktar: '60.000', partiId: 990001, partiEtiketi: LOT }] } });
     });
     const cevap: MusteriMallariCevabi = { mallar: [], partiler: [{ partiId: 990001, malzemeId, musteri: UZUN_AD }] };
     await page.route((u) => u.pathname === '/api/stok/musteri-mallari', (r) => r.fulfill({ json: cevap }));
@@ -145,7 +145,13 @@ test.describe('birlikte seçilen kart', () => {
     await expect(page.getByText(new RegExp(`Bizim 40.*${UZUN_AD} 60`)).first()).toBeVisible();
     await sigar(page);
     await page.screenshot({ path: bilgi.outputPath('ayrinti.png'), fullPage: true });
-    await page.getByText('ORN-L-9').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+    const satir = page.getByRole('table', { name: 'Bakiye satırları' }).getByRole('row').filter({ hasText: LOT });
+    await satir.scrollIntoViewIfNeeded();
+    // Statü sütunu ve uzun lot adı varken sahibi yana kaydırmadan okunur; sağdaki sabit düğmelerin altında kalmaz.
+    expect(await satir.getByText(UZUN_AD).evaluate((e) => {
+      const k = e.getBoundingClientRect(), ustteki = document.elementFromPoint(k.left + 40, k.top + k.height / 2);
+      return ustteki !== null && e.contains(ustteki);
+    }), 'sahibi görünmüyor').toBe(true);
     await page.screenshot({ path: bilgi.outputPath('satirlar.png') });
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);

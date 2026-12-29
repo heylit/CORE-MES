@@ -236,6 +236,47 @@ describe('müşteri malzemesi: kartın sahibi (5459, gerçek PostgreSQL)', () =>
       await bitir(no, b);
       await yazildi(kaydet('ks9', mm(a, neden), s2));
     });
+    const yer = async (): Promise<number> => (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'karantina' ORDER BY id LIMIT 1"))!.id;
+    const satirlari = async (nolar: readonly number[]) => { const konumId = await yer(); return nolar.map((malzemeId) => ({ malzemeId, miktar: '4', konumId })); };
+    const sonBelge = async (): Promise<number> => (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_mal_kabul'))!.id;
+    const duzelt = async (belge: number, nolar: readonly number[], ek: object = {}) => istek('yonetici', 'POST', `/stok/mal-kabuller/${String(belge)}/duzelt`, { ...ek, satirlar: await satirlari(nolar) });
+    test('belgedeki lotların sahipleri sonradan ayrılırsa düzeltme birini ötekinin yazmaz', async () => {
+      const s1 = await yazildi(kaydet('ks10', mm(a)));
+      for (const k of ['ks11', 'ks12']) await yazildi(kaydet(k, IKISI));
+      const [x, y, w] = [(await kart('ks10')).no, (await kart('ks11')).no, (await kart('ks12')).no];
+      const belgeler: number[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal((await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', sahipFirmaId: null, satirlar: await satirlari([x, y]) })).statusCode, 200);
+        belgeler.push(await sonBelge());
+      }
+      const son = async (no: number) => (await lotlar(no)).at(-1);
+      assert.equal((await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', sahipFirmaId: a, satirlar: await satirlari([x, y]) })).statusCode, 200);
+      assert.equal((await duzelt(await sonBelge(), [x, y])).statusCode, 200, 'sahibini kartın söylediği satır karışıklık sayılmaz');
+      assert.equal(await son(y), a);
+      await yazildi(kaydet('ks10', { ...IKISI, ...neden }, s1));
+      const once = [await lotlar(x), await lotlar(y)];
+      for (const ek of [{}, { sahipFirmaId: null }, { sahipFirmaId: a }]) assert.match(await ret(duzelt(belgeler[0]!, [x, y], ek), 400), /sahipleri farklı.*ayrı belgeyle/);
+      assert.deepEqual([await lotlar(x), await lotlar(y)], once);
+      assert.equal((await duzelt(belgeler[0]!, [x])).statusCode, 200);
+      assert.equal(await son(x), a);
+      assert.equal((await duzelt(belgeler[1]!, [y])).statusCode, 200);
+      assert.equal(await son(y), null);
+      assert.equal((await duzelt(belgeler[2]!, [])).statusCode, 200, 'karışık belge iptal edilir');
+      assert.equal((await kabul(x, a)).statusCode, 200);
+      assert.equal((await duzelt(await sonBelge(), [w])).statusCode, 200);
+      assert.equal(await son(w), a, 'yanlış kart düzeltilince mal yine müşterinindir');
+    });
+    test('kart yalnız müşterinin olunca onun yazılı lotuna girilir ve belgesi düzeltilir; bizim lot varken neden bunu söyler', async () => {
+      const s1 = await yazildi(kaydet('ks13', IKISI));
+      const { no } = await kart('ks13');
+      assert.equal((await kabul(no, a)).statusCode, 200);
+      const belge = await sonBelge(), partiId = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [no]))!.id;
+      assert.match(await ret(kaydet('ks13', mm(a), s1), 400), /bizim olan da.*Nedenini yazın/);
+      await yazildi(kaydet('ks13', mm(a, neden), s1));
+      const [satir] = await satirlari([no]);
+      assert.equal((await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ ...satir, partiId }] })).statusCode, 200);
+      assert.equal((await duzelt(belge, [no])).statusCode, 200);
+    });
     test('kart değişirken yazılan mal kabulün lotu sahipsiz kalmaz', async () => {
       for (let i = 0; i < 6; i += 1) {
         const kimlik = `ksy${String(i)}`;
