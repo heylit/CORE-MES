@@ -122,7 +122,7 @@ describe('5386 rastgele sıra, işten ayrılıp dönen kol (gerçek PostgreSQL)'
       throw new Error(`tohum ${String(tohum)}: ${yapilan.join(' ')}`, { cause: hata });
     }
   };
-  for (const [ad, tekRet, tohumlar] of [['en çok bir ret', true, [1, 3, 4, 8, 11, 17]], ['her karar yazı tura', false, [1, 3, 6, 9, 15, 20]]] as const) {
+  for (const [ad, tekRet, tohumlar] of [['en çok bir ret', true, [1, 3, 4, 8, 11, 17, 21]], ['her karar yazı tura', false, [1, 3, 6, 9, 15, 20]]] as const) {
     test(`stok her olayda sayım hesabını tutar, sonda bekleyen kalmaz: ${ad}`, async () => {
       for (const tohum of tohumlar) await yurut(tohum, tekRet, true);
     });

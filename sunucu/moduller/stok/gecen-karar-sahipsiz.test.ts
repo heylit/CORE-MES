@@ -3,12 +3,14 @@ import { describe, test } from 'node:test';
 import type { KaliteDurumu, KonumAyrintiCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kolKarariOrtami } from './gecen-karar-kol-ortak.test.ts';
 import { type Emir, isizCikar } from './karar-eksisi-ortak.test.ts';
+import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import { hareketYaz } from './sorgular.ts';
 
 // 5405: stok sayımı, işi yazmayan bekleyen parça bırakabilir; sonra işin sayımı azaltılınca o parça işin adıyla geri alınır ve karar kendi parçasını işin
 // payında bulamaz. Karar o kadarını sahipsiz bekleyenden çevirir, onu da bulamazsa söyler. Adetler [serbest, bekleyen, kırmızı].
 describe('5405 kararın stoktaki payda bulunamayan parçası (gerçek PostgreSQL)', () => {
   const {
-    alindi, denge, elleDus, emirAc, fasondanDondu, fasonFirma, gecir, gonder, istek, kararVer, kisi, kismiFason, lotun, makineEkle, o, olur, op10Bitmis, ortakLot, sayimi, statu, yer, yerdeki, yurut,
+    alindi, denge, elleDus, emirAc, fasondanDondu, fasonFirma, gecir, gonder, halleri, istek, kararVer, kisi, kismiFason, kolu, lotun, makineEkle, o, olur, op10Bitmis, ortakLot, sayimi, statu, tx, yanYana, yer, yerdeki, yurut,
   } = kolKarariOrtami('stok_gecen_sahipsiz');
   // OP 10'un gözünde malzemenin bütün satırları tek sayım fişine yazılır, farkları onaylanır; işlenmiş parçanın iki hâli verilen sayıyla sayılır.
   const fis = async (e: Emir, serbest: number, bekleyen: number): Promise<void> => {
@@ -117,6 +119,57 @@ describe('5405 kararın stoktaki payda bulunamayan parçası (gerçek PostgreSQL
       const gecti = gecen > 0 && ne === 'ret' ? '1 adet sonraki adıma geçmişti; orada kırmızıya alındı.' : '';
       if (konmus !== 'yok' || (gecen > 0 && ne === 'onay')) assert.equal(ileti, gecti);
       else assert.match(ileti, gecen > 0 ? /^1 adet sonraki adıma geçmişti; orada kırmızıya alındı\. 3 adet stokta bulunamadı: / : /^3 adet stokta bulunamadı; karar o parçalara işlenmedi\.$/);
+      await denge();
+    }
+  });
+  // Sayılanın hepsi karar beklerken hurdaya ayrılan, kararını beklerken stoktan düşmüştür: aranmaz.
+  test('K22h: kararını beklerken hurdaya ayrılan parça bulunamadı diye söylenmez', async () => {
+    for (const [kol, sira, op, serbest, bekleyen] of [
+      [0, 'e20?+20 e20!2', 'e', 0, 18], [8, 'k20?+8 k20!2', 'k', 0, 6], [8, 'e20+12 k20?+8 k20!2', 'k', 12, 6], [5, 'k20!1 e20+4 e20+6 k20?+4 k20!1', 'k', 10, 3],
+    ] as const) for (const ne of ['onay', 'ret'] as const) {
+      const e = await op10Bitmis({ adimlar: 4 }), kim: Record<string, Emir> = { e };
+      if (kol > 0) kim.k = await kolu(e, kol, 40);
+      for (const x of Object.values(kim)) await yanYana(x, 20);
+      await yurut(kim, sira);
+      assert.deepEqual((await halleri(e))[0], [serbest, bekleyen, 0], sira);
+      assert.equal(await kararVer(kim[op]!, 20, ne), '', `${sira} ${ne}`);
+      assert.deepEqual((await halleri(e))[0], ne === 'onay' ? [serbest + bekleyen, 0, 0] : [serbest, 0, bekleyen], `${sira} ${ne}`);
+      await denge();
+    }
+  });
+  test('K22i: hurdası olan işte yalnız gerçekten kayıp parça söylenir; sahipsiz bekleyenden de o kadarı çevrilir', async () => {
+    const { id: kisiId } = await kisi('yonetici');
+    for (const [kayip, sahipsiz, cevrilen] of [[3, 0, 0], [3, 2, 2], [3, 10, 3]] as const) for (const ne of ['onay', 'ret'] as const) {
+      const e = await op10Bitmis({ adimlar: 4 }), satir = { malzemeId: yer.hm, partiId: e.parti, konumId: yer.freze.konum, statuId: statu.get(20)! };
+      await yanYana(e, 20);
+      await yurut({ e }, 'e20?+20 e20!2');
+      const kaliteDurumu = 'karar_bekliyor', ortak = { malzemeId: satir.malzemeId, partiId: satir.partiId, partiSecimi: 'kisi', kisiId, aciklama: 'ORN' } as const;
+      await tx(async (db) => {
+        await hareketYaz(db, hareket({ ...ortak, tur: 'cikis', cikisNedeni: 'diger', miktar: String(kayip), uretimEmriId: e.id, kaynakKonumId: satir.konumId, kaynakStatuId: satir.statuId, kaynakKaliteDurumu: kaliteDurumu }));
+        if (sahipsiz > 0) await hareketYaz(db, hareket({ ...ortak, tur: 'giris', girisKaynagi: 'mal_kabul', miktar: String(sahipsiz), hedefKonumId: satir.konumId, hedefStatuId: satir.statuId, hedefKaliteDurumu: kaliteDurumu }));
+        await bakiyeDegistir(db, { ...satir, kaliteDurumu, fark: BigInt(sahipsiz - kayip) * 1000n });
+      });
+      const ileti = await kararVer(e, 20, ne), bulunan = 18 - kayip + cevrilen;
+      assert.equal(ileti, kayip === cevrilen ? '' : `${String(kayip - cevrilen)} adet stokta bulunamadı; karar o parçalara işlenmedi.`, `${ne} ${String(sahipsiz)}`);
+      assert.deepEqual((await halleri(e))[0], ne === 'onay' ? [bulunan, sahipsiz - cevrilen, 0] : [0, sahipsiz - cevrilen, bulunan], `${ne} ${String(sahipsiz)}`);
+      await denge();
+    }
+  });
+  test('K22j: hurdaya ayrılanın yerine öteki partinin bekleyen parçası karara bağlanmaz', async () => {
+    for (const sira of ['e20?+12 k20?+8 e20!2 k20!1', 'e20?+12 k20?+8 e20!2 k20!1 e30+1']) for (const [ilk, son] of [['k20onay', 'e20ret'], ['k20ret', 'e20onay'], ['e20onay', 'k20ret'], ['e20ret', 'k20onay']] as const) {
+      const e = await op10Bitmis({ adimlar: 4 }), k = await kolu(e, 8, 40);
+      for (const x of [e, k]) await yanYana(x, 20, 30);
+      await yurut({ e, k }, sira);
+      // Karardan çıkan [serbest, bekleyen, kırmızı]: iki adımın toplamı.
+      const toplami = async (): Promise<number[]> => {
+        const l = [await yerdeki([yer.freze.konum], 20), await yerdeki([yer.freze.konum], 30)];
+        return [0, 1, 2].map((i) => l[0]![i]! + l[1]![i]!);
+      };
+      const kolda = ilk.startsWith('k'), sayisi = kolda ? 7 : 10, ileti = (await yurut({ e, k }, ilk)).join('');
+      assert.deepEqual(await toplami(), ilk.endsWith('onay') ? [sayisi, 17 - sayisi, 0] : [0, 17 - sayisi, sayisi], `${sira} ${ilk}`);
+      assert.doesNotMatch(ileti + (await yurut({ e, k }, son)).join(''), /bulunamadı/);
+      const kirmizi = son.endsWith('ret') ? 17 - sayisi : sayisi;
+      assert.deepEqual(await toplami(), [17 - kirmizi, 0, kirmizi], `${sira} ${ilk} ${son}`);
       await denge();
     }
   });

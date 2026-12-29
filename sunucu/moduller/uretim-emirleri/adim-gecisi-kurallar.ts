@@ -702,6 +702,10 @@ export class AdimGecisi {
     const uyar = (i: Isaret): boolean => i.startsWith(`${String(isEmriId)}#`);
     this.hepsinde((k) => (k.adim === isEmriId || k.birlikte.some(uyar) ? kararla(k, uyar, red) : k));
   }
+  // Adımın ilk parça kararını beklerken saydığından hurdaya çıkmış adet: stoktan düşmüştür, kararda aranmaz.
+  hurdadaBekleyen(isEmriId: number): number {
+    return Math.max(0, ...this.adimin(isEmriId).map((d) => toplam(d.kendiHurda.filter(({ katman: k }) => k.adim === isEmriId && k.bekler.some((i) => i.startsWith(`${String(isEmriId)}#`))))));
+  }
   // Ölçümle ayrılmış, adımda duran adet.
   ayrilanDuran(isEmriId: number, ayirmaId: number): number {
     return Math.max(0, ...this.adimin(isEmriId).map((d) => toplam(d.duran.filter((o) => o.katman.bekler.includes(ayrilanIsareti(isEmriId, ayirmaId))))));

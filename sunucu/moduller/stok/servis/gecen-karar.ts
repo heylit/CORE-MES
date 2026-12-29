@@ -50,7 +50,8 @@ function kartlardanDus(kalanlar: readonly KartKalani[], partiId: number | null, 
 }
 
 // Bir hâlin bekleyeninden kartların kalanı kadar karara bağlanır; yalnız işin payı çevrilir (kararPayi), emrin partisi önce, sonra en eski giriş.
-// Bulunamayan kartlarda kalır; bütün olarak sığmayan teslim çevrilmez, döner.
+// Bulunamayan kartlarda kalır; bütün olarak sığmayan teslim çevrilmez, döner. hurdada: kararını beklerken hurdaya çıkmış olan; işin kendi payında
+// bulunamayandan düşülür (aranmayan), yerine öteki partinin parçası alınmaz.
 // Onay yalnız kendi adımınındır, bekleyenin şartını kaldırmaz (5538). bekleyen: önceki operasyonda şartlı kabul edilmiş ya da şartlı dönmüş kadarı;
 // malzemesi: şartlı malzemeyle yapılmış kadarı; yerinde: şartlının verilen yerde durduğu bilinen kadarı, yeri bilinmeyen kalanı sıradakinden düşer.
 interface Sart {
@@ -58,11 +59,11 @@ interface Sart {
   yerinde?: (yer: { konumId: number; partiId: number | null; bekleyen: bigint }, miktar: bigint, kimin: PaySahibi) => Promise<bigint>;
 }
 async function kararaBagla(
-  db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], sahip: PaySahibi, sart: Sart | null,
-): Promise<YoldakiBekleyen[]> {
-  let cevrilmeyen = [...teslimler], malzemesi = sart?.malzemesi ?? 0n;
+  db: Db, isleyici: KararIsleyici, hedef: KaliteDurumu, teslimler: readonly YoldakiBekleyen[], kalanlar: readonly KartKalani[], sahip: PaySahibi, sart: Sart | null, hurdada = 0n,
+): Promise<{ cevrilmeyen: YoldakiBekleyen[]; aranmayan: bigint }> {
+  let aranmayan = 0n, cevrilmeyen = [...teslimler], malzemesi = sart?.malzemesi ?? 0n;
   const kalani = (): bigint => topla(kalanlar, (k) => k.kalan);
-  for (const kimin of kendisiOnce(sahip)) {
+  for (const [i, kimin] of kendisiOnce(sahip).entries()) {
     const yerindeki = async (yer: Parameters<NonNullable<Sart['yerinde']>>[0], miktar: bigint): Promise<bigint> => await sart?.yerinde?.(yer, miktar, kimin) ?? 0n;
     const yeriBilinmeyen = async (): Promise<bigint> => {
       if (sart === null) return 0n;
@@ -105,8 +106,12 @@ async function kararaBagla(
         k.kalan -= a.alinan;
       }
     }
+    if (i === 0) {
+      aranmayan = enAzi(hurdada, kalani());
+      kartlardanDus(kalanlar, null, aranmayan);
+    }
   }
-  return cevrilmeyen;
+  return { cevrilmeyen, aranmayan };
 }
 
 export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Promise<{ uyari: string | null }> {
@@ -173,7 +178,8 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
   if (kartlarinFarki > 0n) kartlardanDus(kalanlar, null, kartlarinFarki);
   else if (kalanlar[0] !== undefined) kalanlar[0].kalan -= kartlarinFarki;
   const sart: Sart | null = g.karar === 'onay' ? { bekleyen: (kimin) => bekleyenSartli(db, parca, kimin.uyeler) } : null;
-  const cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler, kalanlar, sahip, sart);
+  const hurdada = g.gecis == null || g.isEmriId === null ? 0n : parca.miktar * binde(String(g.gecis.hurdadaBekleyen(g.isEmriId))) / binde(g.adet);
+  const { cevrilmeyen, aranmayan } = await kararaBagla(db, isleyici, hedef, teslimler, kalanlar, sahip, sart, hurdada);
   const islenmeyen = topla(kalanlar, (k) => k.kalan), yoldaKalan = kararsizYolda(await teslimleriyle(sahip, cevrilmeyen), sahip.kok, islenmeyen);
   const kalan = islenmeyen - await sahipsiziCevir(isleyici, sahip, karantina.konumlar, islenmeyen - yoldaKalan);
   // Miktar stok biriminde (kilo, boy) olabilir; kişiye parça sayısı söylenir.
@@ -183,7 +189,7 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
     return String(adet < 1n ? 1n : adet);
   };
   if (g.karar === 'onay' && parca.malzemeId === urunun?.malzemeNo) {
-    await besledigiEmreAyir(db, g.kisiId, urunun.besledigiEmirId, parca.malzemeId, parca.miktar - kalan - isleyici.uygunsuzluktan());
+    await besledigiEmreAyir(db, g.kisiId, urunun.besledigiEmirId, parca.malzemeId, parca.miktar - aranmayan - kalan - isleyici.uygunsuzluktan());
   }
   const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = adedi(kalan - yoldaKalan);
   return [
@@ -269,7 +275,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     const kalanlar: KartKalani[] = [];
     for (const k of d.kararlar) kalanlar.push({ kart: await kartiOku(db, k.kart), kalan: miktari(k.adet) });
     if (!ret && d.serbeste > 0) kalanlar.push({ kart: undefined, kalan: miktari(d.serbeste) });
-    const istenen = topla(kalanlar, (k) => k.kalan), cevrilmeyen = await kararaBagla(db, isleyici, hedef, teslimler.get(h)!, kalanlar, sahip, ret ? null : sarti(h));
+    const istenen = topla(kalanlar, (k) => k.kalan), { cevrilmeyen } = await kararaBagla(db, isleyici, hedef, teslimler.get(h)!, kalanlar, sahip, ret ? null : sarti(h));
     const kalan = topla(kalanlar, (k) => k.kalan), yoldaKalan = kararsizYolda(await teslimleriyle(sahip, cevrilmeyen), sahip.kok, kalan);
     if (urun && !ret) serbestUrun += istenen - kalan - isleyici.uygunsuzluktan();
     if (ret && !h.kendi) ilerideRed += adedi(istenen - kalan);

@@ -45,6 +45,15 @@ describe('adımdan geçiş: katılmış kol (5386)', () => {
     assert.equal(hepsi(kur(UC, KOL, ...once, saglam(30, 20), karar(220, 3, 'red')), 20, 30), '0,0,0 | 17,0,3');
     assert.equal(hepsi(kur(UC, KOL, ...once, saglam(30, 20), karar(220, 3, 'saglam')), 20, 30), '0,0,0 | 20,0,0');
   });
+  test('kararını beklerken adımın saydığından hurdaya çıkan, sayan işin adımıyla okunur; gelenden çıkan ve kararı verilen okunmaz', () => {
+    const g = kur(UC, KOL, saglam(10, 20), bekler(20, 12), bekler(220, 8), hurda(20, 2), hurda(220, 1));
+    assert.deepEqual([20, 220, 10].map((x) => g.hurdadaBekleyen(x)), [2, 1, 0]);
+    g.kararVer(220, false);
+    assert.deepEqual([20, 220].map((x) => g.hurdadaBekleyen(x)), [2, 0]);
+    // Sağlam varken önce o, adıma gelip sayılmamış varken önce o hurdaya çıkar.
+    assert.equal(kur(UC, KOL, saglam(10, 20), saglam(20, 9), bekler(20, 3), hurda(20, 2)).hurdadaBekleyen(20), 0);
+    assert.equal(kur(UC, KOL, saglam(10, 20), bekler(20, 10), hurda(20, 2)).hurdadaBekleyen(20), 0);
+  });
   test('K7: katılmadan önce ya da sonra reddedilen, üründe kırmızıdır', () => {
     assert.equal(hepsi(kur(UC, KOL, ...once.slice(0, -1), karar(220, 3, 'red'), katil(A), saglam(30, 20)), 20, 30), '0,0,0 | 17,0,3');
     assert.equal(hepsi(kur(UC, KOL, ...once, karar(220, 3, 'red'), saglam(30, 20)), 20, 30), '0,0,0 | 17,0,3');
