@@ -154,6 +154,39 @@ export async function depodakiDonenler(db: Db, malzemeId: number, emirId: number
   return sonuc;
 }
 
+// Emirlerin adıyla depoda ya da başka istasyonda duran parça. gideni: payın, verilen istasyondan (giden) oraya ya da oradan başka yere götürülmüş kadarı.
+export interface DepoPayi extends DuranParca { emirId: number; gideni: bigint }
+export async function depoPaylari(
+  db: Db, d: { malzemeId: number; konumId: number }, emirler: readonly number[], giden: readonly { konumId: number; giden: string }[],
+): Promise<DepoPayi[]> {
+  const sonuc: DepoPayi[] = [];
+  const sira = giden.map((g) => ({ konumId: g.konumId, miktar: binde(g.giden) })).filter((g) => g.miktar > 0n), bakilan = new Set<number>();
+  for (const emirId of emirler) for (const b of await depodakiDonenler(db, d.malzemeId, emirId)) {
+    if (b.konumId === d.konumId) continue;
+    // Kolun oradan aldığı kendi adıyladır; bu adın payından düşülmezse bitmiş parça sayılmamış görünür.
+    const pay = sira.length === 0 ? b.pay : enAz(b.pay, (await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { ...b, malzemeId: d.malzemeId }))).get(emirId) ?? 0n);
+    sonuc.push({ ...b, emirId, pay, gideni: 0n });
+  }
+  for (let g = sira.shift(); g !== undefined; g = sira.shift()) {
+    let { miktar } = g;
+    const { konumId } = g;
+    for (const b of sonuc.filter((x) => x.konumId === konumId)) {
+      const x = enAz(miktar, b.pay - b.gideni);
+      b.gideni += x;
+      miktar -= x;
+    }
+    // Orada bulunmayan, başka yere taşınmış ya da çıkmıştır.
+    if (miktar <= 0n || bakilan.has(konumId)) continue;
+    bakilan.add(konumId);
+    for (const y of await sorgular.istasyonaGelenler(db, d.malzemeId, konumId, emirler)) {
+      const x = y.konumId === d.konumId ? 0n : enAz(miktar, binde(y.giden));
+      if (x > 0n) sira.push({ konumId: y.konumId, miktar: x });
+      miktar -= x;
+    }
+  }
+  return sonuc;
+}
+
 // Alınan döner. cevrilen: bu sayımın istasyonda başka statüden çevirdiği kadarı.
 export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, giris: bigint, cevrilen: bigint): Promise<bigint> {
   const havuz = await donenHavuzu(db, d), duran = havuz?.sayilmamis ?? null;
@@ -208,23 +241,24 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
     await kabuldenAl(d.emirler);
     return miktar - kalan;
   }
-  // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan oraya giden, sayılıp bitmiş parçadır; bir daha alınmaz. Sınır, ailenin burada
+  // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan giden, sayılıp bitmiş parçadır; bir daha alınmaz. Sınır, ailenin burada
   // saydığıdır ve gidilen yerlerin hepsine bir kez yeter.
   let biten = d.onceki + otekilerin;
+  const gidenler: DepoPayi[] = [];
+  const depodanAl = async (b: DepoPayi, sinir: bigint): Promise<void> => {
+    const once = kalan;
+    await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), sinir));
+    b.miktar = bindenMetin(binde(b.miktar) - (once - kalan));
+  };
+  const bitmisi = (b: DepoPayi): bigint => { const x = enAz(b.gideni, biten); biten -= x; return x; };
   for (const adiyla of [d.emirler, ...ustler.map((u) => [u])]) {
     if (kalan === 0n) return miktar;
     await kabuldenAl(adiyla);
-    const giden = new Map((adiyla === d.emirler ? gelenler : await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, adiyla)).map((g) => [g.konumId, binde(g.giden)]));
-    for (const emirId of adiyla) for (const b of await depodakiDonenler(db, d.malzemeId, emirId)) {
+    const kendi = adiyla === d.emirler;
+    for (const b of await depoPaylari(db, d, adiyla, kendi ? gelenler : await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, adiyla))) {
       if (kalan === 0n) return miktar;
-      if (b.konumId === d.konumId) continue;
-      const oraya = giden.get(b.konumId) ?? 0n;
-      // Kolun oradan aldığı kendi adıyladır; bu adın payından düşülmezse bitmiş parça sayılmamış görünür.
-      const pay = oraya <= 0n ? b.pay : enAz(b.pay, (await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { malzemeId: d.malzemeId, konumId: b.konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu }))).get(emirId) ?? 0n);
-      const bitmis = enAz(oraya, biten, pay);
-      giden.set(b.konumId, oraya - bitmis);
-      biten -= bitmis;
-      await istasyonaAl(b, enAz(kalan, binde(b.miktar) - binde(b.ayrilan), pay - bitmis));
+      await depodanAl(b, b.pay - (kendi ? bitmisi(b) : b.gideni));
+      if (!kendi && b.gideni > 0n) gidenler.push(b);
     }
   }
   // 5422: kalanı, işin bölünmeden önce üst işin adıyla bu istasyona teslim edilmiş parçasıdır; yerinde sayılır, sayımın hâli işin adıyla yazılır.
@@ -242,6 +276,8 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
       kalan -= al;
     }
   }
+  // Üst işin adıyla buradan giden, kolun azaltılan sayımından fazla olabilir: parça istasyondayken oradan alınmaz.
+  for (const b of gidenler) await depodanAl(b, b.gideni - bitmisi(b));
   return miktar;
 }
 
