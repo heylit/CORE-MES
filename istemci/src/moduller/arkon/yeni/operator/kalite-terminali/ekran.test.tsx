@@ -434,6 +434,7 @@ describe('kalite terminali formu (2196-2 a)', () => {
 
   it('taslağı masadan başkası değiştirdiyse yazılmaz, yazılan ekranda durur; "Güncel taslağı aç" ile onunki gelir ve kaydedilir (5376)', async () => {
     const gidenler = await degisenTaslak({ liste: { '0_0': 'Hayır' }, listeNot: { '0_0': 'ORN masadan' } });
+    expect(screen.queryByText(/Sayfayı yenileyip/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Adımlara dön/ }));
     expect(screen.getByRole('radio', { name: /UD/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(await screen.findByRole('button', { name: 'Güncel taslağı aç' }));
@@ -447,9 +448,25 @@ describe('kalite terminali formu (2196-2 a)', () => {
     expect(gidenler[1]!.govde).not.toHaveProperty('_surum');
   });
 
+  it('değişmiş taslağın kutusu her reddedilen denemede görünür yere kayar (5376)', async () => {
+    const kayan: string[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value(this: Element) { kayan.push(this.className); }, configurable: true, writable: true });
+    try {
+      const gidenler = await degisenTaslak({ listeNot: { '0_0': 'ORN masadan' } });
+      const kutu = () => kayan.filter((x) => x.includes('tc-kt-degismis')).length;
+      await waitFor(() => expect(kutu()).toBe(1));
+      fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+      await waitFor(() => expect(gidenler).toHaveLength(2));
+      await waitFor(() => expect(kutu()).toBe(2));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('taslak masadan onaya gönderildiyse "Güncel taslağı aç" çıkmaz, nedeni yazar (5376)', async () => {
     await degisenTaslak({ durum: 'Onay bekliyor' });
     expect(await screen.findByText(/artık açık değil/)).toBeTruthy();
+    expect(screen.queryByText(/Sayfayı yenileyip/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Güncel taslağı aç' })).toBeNull();
   });
 
