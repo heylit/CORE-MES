@@ -138,7 +138,7 @@ export function onayIciHTML(g: OnayIciGirdisi): { bilgi: string; olcut: string }
     bilgi("Sipariş tutarı", `<b class="num">${tl(g.toplamTL)}</b> <span class="xs muted">KDV hariç</span>${Math.round(g.netTL) !== Math.round(g.toplamTL) ? `<div class="xs muted">net bugünkü maliyet ${tl(g.netTL)}</div>` : ""}`),
     ...(tekTeklif ? [bilgi("Ödeme", esc(payText(tekTeklif.q))), bilgi("Sipariş termini", siparisTermini), bilgi("Teslim", `${teklifTermini(tekTeklif.q) ?? "?"} gün${tekTeklif.q.deliveryTerm ? `, ${esc(tekTeklif.q.deliveryTerm)}` : ""}`)] : []),
   ];
-  const gerekce = r.award?.reason ? esc(r.award.reason) : oneri?.tur === "secilmedi" ? '<span class="sa-oi-uyari">Yazılmamış</span>' : null;
+  const gerekce = r.award?.reason ? esc(r.award.reason).replaceAll("\n", "<br>") : oneri?.tur === "secilmedi" ? '<span class="sa-oi-uyari">Yazılmamış</span>' : null;
   const sag = [
     ...siparis,
     bilgi("Gereken onay", `<b>${esc(g.gerekenOnay)}</b>${g.onaylayanlar ? `<div class="xs muted sa-onaylayan">${esc(g.onaylayanlar)}</div>` : ""}`),

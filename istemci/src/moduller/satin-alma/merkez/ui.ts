@@ -26,7 +26,7 @@ import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, 
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
 import { kartEslesmesi, kategoriNotu, rehberRozetleri, talepRehberi } from "./onayli-ekran.ts";
-import { oneriPenceresiHTML } from "./onay-onerisi.ts";
+import { GIDEN_ONERI, kosullariTopla } from "./onay-onerisi.ts";
 import { kararOnayiKaydi } from "./karar-onayi.ts";
 import { rehberSirasi } from "./onayli.ts";
 import { ODEME_SEKLI, siparisTakibi, takibiUnut, takipGuncelle } from "./takip.ts";
@@ -1029,6 +1029,19 @@ export function kararaOnayVer(r: PurchaseRequest, tur: "onay" | "ret", not: stri
   else { saveRequest(n, `Reddedildi: ${note}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Reddedildi, değerlendirmeye döndü"); }); }
   return true;
 }
+/** Karar değişmez: öneri ret kaydında gider, talep değerlendirmeye döner, onaylar sıfırlanır. false: yazılmadı, seçimler ekranda durur. */
+export async function oneriyleGeriGonder(r: PurchaseRequest, atama: Record<string, string>, gerekce: string): Promise<boolean> {
+  const metin = gerekce.trim();
+  if (!canWrite() || !onaylayabilir() || !r.award || !metin || !Object.keys(atama).length) return false;
+  const n = clone(r), aw = n.award!;
+  (aw.approvals ??= []).push({ id: uid(), at: Date.now(), by: S.me?.id ?? "", name: S.me?.name ?? "", decision: "rejected", note: metin, oneri: { atama, gerekce: metin, kosullar: kosullariTopla(r, evaluate(r).all, atama) } });
+  n.status = "eval";
+  GIDEN_ONERI.x = { talepId: r.id, atama, gerekce };
+  saveRequest(n, `Öneriyle geri gönderildi: ${metin}`);
+  const oldu = await yazimSonucu("requests", n.id);
+  if (oldu) { GIDEN_ONERI.x = null; toast("Öneriyle geri gönderildi, değerlendirmeye döndü"); }
+  return oldu;
+}
 /** Satın alma yalnız öğrenilenleri yazar; teslim tarihi ve kaliteyi depo yazar (kullanıcı kararı 6). */
 export function ogrenilenleriKaydet(r: PurchaseRequest, metin: string): void {
   if (!canWrite() || !r.award) return;
@@ -1232,22 +1245,6 @@ const ACTIONS: Record<string, Action> = {
 
   /* karşılaştırma ve karar */
   "clear-decision": (el, r) => { if (!canWrite() || !r) return; const n = clone(r); delete n.award; if (["approval", "ordered", "received"].includes(n.status)) n.status = "eval"; saveRequestUndoable(n, "Karar kaldırıldı", "Karar ve onaylar kaldırıldı"); },
-  "oneri-penceresi": (_el, r) => {
-    if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    openModal(oneriPenceresiHTML(r), true, true);
-    $("#oy-oneri-gerekce").focus();
-  },
-  // 3696: karar değişmez; öneri ret kaydında gider, talep değerlendirmeye döner, onaylar sıfırlanır (son kayıt ret).
-  "oneri-gonder": (_el, r) => {
-    if (!canWrite() || !onaylayabilir() || !r || !r.award) return;
-    const gerekce = $("#oy-oneri-gerekce").value.trim(); if (!gerekce) { toast("Gerekçeyi yazın."); $("#oy-oneri-gerekce").focus(); return; }
-    const atama: Record<string, string> = {};
-    document.querySelectorAll<HTMLSelectElement>("[data-oneri-kalem]").forEach((s) => { if (s.value) atama[s.dataset.oneriKalem!] = s.value; });
-    if (!Object.keys(atama).length) { toast("Önerilecek teklif bulunamadı."); return; }
-    const n = clone(r); const aw = n.award!; aw.approvals = aw.approvals || [];
-    aw.approvals.push({ id: uid(), at: Date.now(), by: S.me?.id ?? "", name: S.me?.name ?? "", decision: "rejected", note: gerekce, oneri: { atama, gerekce } });
-    closeModal(); n.status = "eval"; saveRequest(n, `Öneriyle geri gönderildi: ${gerekce}`); void yazimSonucu("requests", n.id).then((ok) => { if (ok) toast("Öneriyle geri gönderildi, değerlendirmeye döndü"); });
-  },
   "receive": (el, r) => {
     if (!canWrite() || !r || !r.award) return;
     if (r.award.mode === "split") { receiveSplitOrders(r); return; }

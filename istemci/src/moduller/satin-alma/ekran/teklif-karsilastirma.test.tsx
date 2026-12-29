@@ -237,18 +237,44 @@ describe('seçim ve gönderme', () => {
     expect(firmaSatiri()).toContain('Teknik şartlara uygun değil');
   });
 
-  it('onaylayanın önerisi: uygula seçer, yok say bandı kaldırır', () => {
-    const ret = (id: string) => [{ id, at: 1, by: '9', name: 'ORN Onaylayan', decision: 'rejected', note: 'ORN termin', oneri: { atama: { k1: 'q2', k2: 'q2' }, gerekce: 'ORN termin' } }];
-    ac(ikili({ award: karar({ approvals: ret('u1') }) }));
-    expect(screen.getByText(/ORN termin \(ORN-K1: ORN İki; ORN-K2: ORN İki\)/)).toBeTruthy();
-    bas('Öneriyi uygula');
-    expect(adi('ORN-K1', 'ORN İki')).toContain('seçili');
-    expect(screen.queryByText('Onaylayanın önerisi: ORN Onaylayan')).toBeNull();
-    cleanup(); karari.taslagiBirak();
-    ac(ikili({ award: karar({ approvals: ret('u2') }) }));
-    bas('Yok say');
-    expect(screen.queryByText('Onaylayanın önerisi: ORN Onaylayan')).toBeNull();
-    expect(adi('ORN-K1', 'ORN İki')).not.toContain('seçili');
+  describe('onaylayanın önerisi (5499)', () => {
+    const ret = (id: string, atama: Record<string, string>) => [{ id, at: 1, by: '9', name: 'ORN Onaylayan', decision: 'rejected', note: 'ORN termin', oneri: { atama, gerekce: 'ORN termin' } }];
+    it('(b, c) seçim kendiliğinden değişmez; mor kutuda kimin seçtiği yazar, "Seçimlerini al" yalnız farklı kalemi değiştirir', () => {
+      ac(ikili({ award: karar({ approvals: ret('u1', { k1: 'q2' }) }) }));
+      expect(screen.getByText('ORN Onaylayan 1 kalemde başka teklif seçti')).toBeTruthy();
+      expect(screen.getByText(/“ORN termin”/)).toBeTruthy();
+      expect(adi('ORN-K1', 'ORN Bir')).toContain('seçili');
+      expect(adi('ORN-K1', 'ORN İki')).toMatch(/ORN Onaylayan seçti/);
+      expect(adi('ORN-K1', 'ORN İki')).not.toContain('seçili');
+      expect(adi('ORN-K2', 'ORN İki')).not.toContain('ORN Onaylayan');
+      // Satın almacı bu arada öteki kalemi kendisi değiştirdi (n).
+      bas('ORN-K2: ORN İki seç');
+      bas('Seçimlerini al');
+      expect(adi('ORN-K1', 'ORN İki')).toMatch(/seçili, ORN Onaylayan seçti/);
+      expect(adi('ORN-K2', 'ORN İki')).toContain('seçili');
+      expect(screen.getByText('ORN Onaylayan önerisi seçildi')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Seçimlerini al' })).toBeNull();
+    });
+    it('tek tek dairesinden alınır; "Kapat" bandı ve işareti kaldırır, seçim durur', () => {
+      ac(ikili({ award: karar({ approvals: ret('u2', { k1: 'q2', k2: 'q2' }) }) }));
+      bas('ORN-K1: ORN İki seç, ORN Onaylayan seçti');
+      expect(screen.getByText('ORN Onaylayan 2 kalemde başka teklif seçti')).toBeTruthy();
+      bas('Kapat');
+      expect(screen.queryByText(/ORN Onaylayan/)).toBeNull();
+      expect(adi('ORN-K1', 'ORN İki')).toContain('seçili');
+      expect(adi('ORN-K2', 'ORN Bir')).toContain('seçili');
+    });
+    it('(d) seçilemez olan öneride işaret çıkmaz, bant nedenini yazar', () => {
+      ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 }, { compliant: false })], award: karar({ approvals: ret('u3', { k1: 'q2' }) }) }));
+      expect(screen.getByText('ORN Onaylayan gerekçesiyle geri gönderdi')).toBeTruthy();
+      expect(screen.getByText(/İşaretlenemeyen öneri: ORN-K1: teknik şartlara uygun değil\./)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Seçimlerini al' })).toBeNull();
+      expect(adi('ORN-K1', 'ORN İki')).not.toContain('ORN Onaylayan');
+    });
+    it('(l) onaylayan kayıttaki iki sözü "Gerekçe" başlığıyla okur', () => {
+      ac(ikili({ status: 'approval', award: karar({ reason: 'ORN Onaylayan önerdi (ORN-K1): ORN termin\nORN Alıcı: ORN stokta' }) }), 'onaylayan');
+      expect(document.querySelector('.tk-gerekce')!.textContent).toBe('Gerekçe: ORN Onaylayan önerdi (ORN-K1): ORN termin\nORN Alıcı: ORN stokta');
+    });
   });
 
   it('en az teklif sayısının altında uyarı yazar, sayı dolunca yazmaz', () => {

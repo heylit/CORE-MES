@@ -98,7 +98,7 @@ export function onayFormuHTML(r: PurchaseRequest, k: OnayFormuKaynagi): string {
       <colgroup><col class="ekf-of-firma"><col class="ekf-of-net"><col class="ekf-of-termin"><col class="ekf-of-odeme"><col class="ekf-of-puan"><col class="ekf-of-karar"><col class="ekf-of-plan"></colgroup>
       <thead><tr><th>Firma</th><th class="r">Net, tüm kalemler*</th><th class="c">Termin</th><th>Ödeme</th><th class="c">Puan</th><th class="r">Bu karar (TL)</th><th>Ödeme planı</th></tr></thead>
       <tbody>${teklifler}</tbody></table>`, "ekf-tam") : ""}
-    <div class="ekf-iki">${kutu("Gerekçe", `<div class="ekf-not">${esc(gerekce)}</div>${agirlik ? `<div class="ekf-ek ekf-silik">Değerlendirme ağırlığı: ${esc(agirlik)} (maliyet ${ev!.w.cost}, termin ${ev!.w.lead}, tedarikçi ${ev!.w.supplier}, garanti ${ev!.w.warranty})</div>` : ""}`)}
+    <div class="ekf-iki">${kutu("Gerekçe", `<div class="ekf-not">${esc(gerekce).replaceAll("\n", "<br>")}</div>${agirlik ? `<div class="ekf-ek ekf-silik">Değerlendirme ağırlığı: ${esc(agirlik)} (maliyet ${ev!.w.cost}, termin ${ev!.w.lead}, tedarikçi ${ev!.w.supplier}, garanti ${ev!.w.warranty})</div>` : ""}`)}
       ${kutu("Not", `<div class="ekf-not ekf-ek ekf-silik">${dipnot}</div>${gecmis.length ? `<div class="ekf-ek ekf-of-gecmis">${gecmis.join("<br>")}</div>` : ""}`)}</div>
     <div class="ekf-uc">${kutu("Talep eden", `<div class="ekf-kim">${satirlar(r.requester || "", [])}</div><div class="ekf-imza">İmza</div>`)}
       ${kutu("Hazırlayan", `<div class="ekf-kim">${satirlar(a?.by || "", [])}<div class="ekf-silik">Satın Alma</div></div><div class="ekf-imza">İmza</div>`)}

@@ -103,6 +103,14 @@ button.tk-sec:disabled:hover > span { border-color: var(--edge2); }
 .tk-hucre.tk-bos { border: var(--cizgi-ince) dashed var(--edge2); }
 button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-ink); }
 .tk-hucre.tk-duz.tk-bos { border-color: transparent; }
+.tk-secti { justify-self: start; max-inline-size: 100%; padding-inline: var(--b-1); border-radius: var(--b-1); background: var(--cmm); overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tk .tk-kutu .tk-hucre > .tk-secti { color: var(--panel-solid); }
+.tk-kutu[data-onaylayanin]:not([data-secili]), .tk[data-oneriyor] .tk-kutu[data-onaylayanin] { border: var(--cizgi-ince) solid var(--cmm); box-shadow: 0 0 0 var(--cizgi-ince) var(--cmm); background: color-mix(in srgb, var(--cmm) 9%, var(--panel-solid)); }
+.tk-kutu[data-onaylayanin]:not([data-secili]) .tk-sec > span { border-color: var(--cmm); }
+.tk[data-oneriyor] .tk-kutu[data-onaylayanin] .tk-sec > span { background: var(--cmm); border-color: var(--cmm); }
+/* Onaylayan başka teklif seçti: satın almanın seçimi çerçevesiyle durur, tik yalnız yeni seçimdedir. */
+.tk-kutu[data-eski], .tk-kutu[data-eski] .tk-sec > span { border: var(--cizgi-ince) solid var(--run); }
+.tk[data-oneriyor] h3 { outline: none; }
 .tk .tc-tablo td { padding: calc(var(--pay-ince) / 2) var(--pay-ince); block-size: auto; vertical-align: middle; }
 .tk .tc-tablo tbody :is(td, tr) { border-inline: 0; }
 /* Tedarikçi satırı başlığın yerini tutar: adı, kaç kalem verdiği ve menüsü aynı kutudadır. */
@@ -264,6 +272,9 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-arac { padding: var(--pay-ince) var(--b-4); border-block-end: var(--cizgi-ince) solid var(--edge2); }
   .tk-arac > .tk-anahtar { margin-inline-end: auto; }
   .tk-anahtar > .tk-oneri { margin-inline-start: var(--b-2); }
+  .tk-donus > .tc-bant { padding-block: var(--b-2); }
+  .tk-donus .tc-bant-govde { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--b-4); }
+  .tk-donus .tc-bant-eylem { grid-column: 2; grid-row: 1 / span 2; }
   .tk-uyarilar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-4); }
   .tk-uyarilar > .tk-not { display: flex; align-items: center; gap: var(--b-1); color: var(--hold); font-weight: 600; }
   .tk-gerekce { display: flex; align-items: baseline; gap: var(--b-2); }
@@ -329,6 +340,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk .tk-kutu .tk-oneri { color: var(--done); }
   .tk-kutu[data-genis][data-oneri]:not([data-secili]) { border-style: solid; border-color: var(--edge2); }
   .tk-kutu[data-genis][data-secili] { background: color-mix(in srgb, var(--run) 12%, var(--panel-solid)); }
+  .tk-kutu[data-genis] .tk-hucre > .tk-secti { grid-column: 1 / -1; line-height: 1.35; }
   .tk .tk-oneri { padding-inline: calc(var(--b-1) * 1.5); border: 0; border-radius: var(--b-1); box-shadow: inset 0 0 0 var(--cizgi-ince) color-mix(in srgb, var(--done) 55%, transparent); line-height: 1.5; }
 }
 @media (min-width: 768px) and (max-width: 1023px) { .tk-ozet { grid-template-columns: 1fr 1fr; } .tk-ozet > div:nth-child(3) { border-inline-start: 0; } }

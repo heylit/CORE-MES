@@ -324,6 +324,29 @@ test.describe('5448 karşılaştırma: satın almacı', () => {
   });
 });
 
+test.describe('5499 onaylayanın önerisi: satın almacı', () => {
+  test.use({ hesap: 'ornek.satinalma' });
+  test('mor kutuda kimin seçtiği yazar, seçim kendiliğinden değişmez; alınınca gerekçe istenmez ve onaylayanın adıyla gider; kalanda öneri durur', async ({ page, ac }) => {
+    const s = await sunucuKur(page, talepler({ donen: true }));
+    await ac(YOL);
+    await expect(page.getByText('ORN Onaylayan 2 kalemde başka teklif seçti')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.tk-kutu[data-onaylayanin]')).toHaveCount(2);
+    await expect(daire(page, MIL, 'ORN Çelik Ticaret')).toHaveAttribute('aria-pressed', 'true');
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Seçimlerini al' }).click();
+    await expect(daire(page, MIL, 'ORN Takım Sanayi')).toHaveAttribute('aria-pressed', 'true');
+    await expect(cubuk(page).getByRole('textbox', { name: /Gerekçe/ })).toHaveCount(0);
+    await (await tekGonder(page, MIL)).click();
+    await page.getByRole('dialog', { name: 'Onaya gönder' }).getByRole('button', { name: 'Onaya gönder' }).click();
+    await expect(cubuk(page)).toContainText('4/4 kalem');
+    expect((s.yazilan[0]!.govde.karar as { gerekce: string }).gerekce).toBe(`ORN Onaylayan önerdi (${MIL}): ORN beş günde geliyor`);
+    // Ayrılan talepte öteki kalemin önerisi adıyla durur; sayfa yenilenince de.
+    await page.reload();
+    await expect(page.getByText('ORN Onaylayan 1 kalemde başka teklif seçti')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.tk-kutu[data-onaylayanin]')).toHaveCount(1);
+  });
+});
+
 test.describe('5448 karşılaştırma: onaylayan', () => {
   test.use({ hesap: 'ornek.mudur' });
   test('karar çubuğu ekranda; işareti kalkan kalem not ister; kutu yalnız okunan formu açar; taşma yok', async ({ page, ac }) => {
@@ -369,6 +392,42 @@ test.describe('5448 karşılaştırma: onaylayan', () => {
     await expect(page.locator('.tk-gerekce')).not.toHaveAttribute('data-kisa');
     await page.getByRole('button', { name: /^ORN C45 blok 100x100: ORN Çelik Ticaret/ }).focus();
     expect(await page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom <= document.querySelector('.tk-cubuk')!.getBoundingClientRect().top)).toBe(true);
+  });
+
+  test('5499: tablodan seçerek öneriyle geri gönderir; tek tik kendi seçimindedir, kayda yalnız farklı kalem ve koşulu gider', async ({ page, ac }) => {
+    const s = await sunucuKur(page, talepler({ onayda: true })), telefon = !genisMi(page);
+    await ac(`/satin-alma/onaylar?talep=${TALEP_ID}`);
+    const onay = page.getByRole('region', { name: 'Onay', exact: true }), oneri = page.getByRole('region', { name: 'Öneri', exact: true }), geriGonder = page.getByRole('button', { name: 'Satın almaya geri gönder' });
+    await expect(onay).toContainText('5/5 kalem', { timeout: 15_000 });
+    if (telefon) await onay.getByRole('button', { name: 'Reddet…' }).click();
+    await page.getByRole('button', { name: 'Öneriyle geri gönder' }).click();
+    await expect(page.getByRole('heading', { name: 'Önerdiğiniz tekliflerin dairesine basın' })).toBeFocused();
+    await expect(page.getByRole('checkbox', { name: /onayla$/ })).toHaveCount(0);
+    await expect(geriGonder).toBeDisabled();
+    // Klavyeyle seçilir.
+    await daire(page, MIL, 'ORN Takım Sanayi').focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: new RegExp(`^${MIL}: .* seç`), pressed: true })).toHaveAccessibleName(`${MIL}: ORN Takım Sanayi seç, Sizin seçiminiz`);
+    await expect(oneri).toContainText('1 kalemde başka teklif seçtiniz');
+    expect(await gorunur(page, oneri), 'öneri çubuğu ekranda').toBe(true);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await geriGonder.click();
+    if (telefon) await page.getByRole('dialog').getByRole('button', { name: 'Satın almaya geri gönder' }).click();
+    expect(s.yazilan).toHaveLength(0);
+    // Reddedilen kayıtta seçim ve gerekçe durur.
+    s.ret = 'surum';
+    await page.getByRole('textbox', { name: /^Gerekçe/ }).fill('ORN beş günde geliyor');
+    await (telefon ? page.getByRole('dialog').getByRole('button', { name: 'Satın almaya geri gönder' }) : geriGonder).click();
+    await expect.poll(() => s.yazilan.length).toBe(1);
+    await expect(oneri).toContainText('1 kalemde başka teklif seçtiniz');
+    s.ret = null;
+    if (!await page.getByRole('textbox', { name: /^Gerekçe/ }).isVisible()) await geriGonder.click();
+    await expect(page.getByRole('textbox', { name: /^Gerekçe/ })).toHaveValue('ORN beş günde geliyor');
+    await (telefon ? page.getByRole('dialog').getByRole('button', { name: 'Satın almaya geri gönder' }) : geriGonder).click();
+    await expect.poll(() => s.yazilan.length).toBe(2);
+    const son = (s.yazilan[1]!.govde.onaylar as { sonuc: string; oneri: { atama: unknown[]; kosullar: unknown[] } }[]).at(-1)!;
+    expect(son).toMatchObject({ sonuc: 'ret', oneri: { gerekce: 'ORN beş günde geliyor', atama: [{ teklifId: teklifId(2) }], kosullar: [{ birimFiyat: '98.5', paraBirimi: 'TRY', masraf: '0', vadeGun: 0, avansYuzdesi: '0' }] } });
+    expect(son.oneri.atama).toHaveLength(1);
   });
 
   test('5498: işareti kalkan kalem özetten, siparişlerden ve düğmeden birlikte düşer', async ({ page, ac }) => {

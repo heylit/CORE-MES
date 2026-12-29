@@ -2738,7 +2738,9 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
       await ortam!.sahip.tx((db) => db.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT rol_id, 'satin-alma.oneri-gonder' FROM rol_islemi WHERE islem = 'satin-alma.onayla' ON CONFLICT DO NOTHING"));
     }
     const t2 = await kararli();
-    const kayit2 = { ...kayit, id: randomUUID(), oneri: { ...oneri, atama: [{ kalemId: t2.kalemler[0]!.id, teklifId: t2.teklifler[0]!.id }] } };
+    // 5499: önerilen teklifin o günkü koşulu isteğe bağlıdır; yazıldığı gibi döner.
+    const kosullar = [{ kalemId: t2.kalemler[0]!.id, birimFiyat: '10.8', paraBirimi: 'USD' as const, masraf: '5', vadeGun: 45, avansYuzdesi: '20' }];
+    const kayit2 = { ...kayit, id: randomUUID(), oneri: { ...oneri, atama: [{ kalemId: t2.kalemler[0]!.id, teklifId: t2.teklifler[0]!.id }], kosullar } };
     const r = tamam<Talep>(await kaydet(c.mudur, { ...govde(t2), durum: 'degerlendirme', onaylar: [{ ...kayit2, sonuc: 'ret' as const }] }));
     assert.equal(r.durum, 'degerlendirme');
     assert.deepEqual(r.onaylar.at(-1)?.oneri, kayit2.oneri);

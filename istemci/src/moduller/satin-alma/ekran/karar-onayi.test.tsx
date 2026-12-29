@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, backend } from '../merkez/store.ts';
+import { transport } from '../merkez/tasiyici.ts';
 import * as ui from '../merkez/ui.ts';
+import { GIDEN_ONERI } from '../merkez/onay-onerisi.ts';
 import { setOnaylayabilir } from '../merkez/roles.ts';
 import { ONAY_BUTCESI } from '../merkez/onay-butcesi.ts';
 import { taslagiBirak } from '../merkez/karar-matrisi.ts';
@@ -15,7 +17,7 @@ import { ciz, doldur, ikili, karar, kur, kutu, kutuAc, merkeziTaklitEt, ONAY, ta
 // Onaylayanın sayfası: satın almanınkiyle aynı tablo ve karar çubuğu (hepsi, bir kısmı ya da hiçbiri).
 let yaz: ReturnType<typeof merkeziTaklitEt>;
 beforeEach(() => { yaz = merkeziTaklitEt(); S.me = { id: 'u7', email: '', name: 'ORN Onaylayan' }; setOnaylayabilir(true); ONAY_BUTCESI.veri = null; });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setOnaylayabilir(false); setFiyatKilidi(false); S.me = null; ONAY_BUTCESI.veri = null; taslagiBirak(); onayaGonderilenleriUnut(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setOnaylayabilir(false); setFiyatKilidi(false); S.me = null; ONAY_BUTCESI.veri = null; taslagiBirak(); onayaGonderilenleriUnut(); GIDEN_ONERI.x = null; });
 
 const onayda = (ek: Partial<PurchaseRequest> = {}) => ikili({ status: 'approval', award: karar(), ...ek });
 const ac = (r: PurchaseRequest, ayar: object = {}) => { kur(r); S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], ...ayar }; return ciz(() => { const x = S.requests[S.requests['t2'] ? 't2' : 't1']!; return <OnaySayfasi key={x.id} r={x} />; }); };
@@ -71,11 +73,95 @@ describe('Onay sayfası', () => {
     expect(sonYazilan().log.at(-1)!.t).toBe('Reddedildi: ORN vade kısa');
   });
 
-  it('"Öneriyle geri gönder" karşı öneri penceresini açar', () => {
-    const eylem = vi.spyOn(ui, 'eylemCalistir').mockImplementation(() => undefined);
-    ac(onayda());
-    fireEvent.click(dugme('Öneriyle geri gönder'));
-    expect(eylem).toHaveBeenCalledWith('oneri-penceresi');
+  describe('öneriyle geri gönderme (5499)', () => {
+    const oneriCubugu = () => screen.getByRole('region', { name: 'Öneri' });
+    const oneriDugmesi = (ad: string) => within(oneriCubugu()).getByRole('button', { name: ad }) as HTMLButtonElement;
+    const daire = (kalem: string, firma: string) => within(tablo()).getByRole('button', { name: new RegExp(`^${kalem}: ${firma} se[çc]`) });
+    const basili = (kalem: string) => within(tablo()).getAllByRole('button', { pressed: true }).map((x) => x.getAttribute('aria-label')!).filter((x) => x.startsWith(kalem));
+    const basla = () => { fireEvent.click(dugme('Öneriyle geri gönder')); };
+
+    it('tablo öneri kipine geçer: daireler açılır, onay işaretleri kapanır; vazgeçince işaretler olduğu gibi durur (h)', () => {
+      ac(onayda());
+      fireEvent.click(within(tablo()).getByRole('checkbox', { name: 'ORN-K2: onayla' }));
+      basla();
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Önerdiğiniz tekliflerin dairesine basın' }));
+      expect(within(tablo()).queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Onay' })).toBeNull();
+      expect(oneriDugmesi('Satın almaya geri gönder').disabled).toBe(true);
+      fireEvent.click(oneriDugmesi('Vazgeç'));
+      expect((within(tablo()).getByRole('checkbox', { name: 'ORN-K2: onayla' }) as HTMLInputElement).checked).toBe(false);
+      expect(within(tablo()).queryByRole('button', { name: / seç$/ })).toBeNull();
+    });
+
+    it('(j) satırda tek basılı daire vardır; satın almanın seçimi çerçevesiyle durur, aynı daireye yeniden basınca ona dönülür (E6)', () => {
+      ac(onayda());
+      basla();
+      expect(basili('ORN-K1')).toEqual(['ORN-K1: ORN Bir seç']);
+      fireEvent.click(daire('ORN-K1', 'ORN İki'));
+      expect(basili('ORN-K1')).toEqual(['ORN-K1: ORN İki seç, Sizin seçiminiz']);
+      expect(kutu('ORN-K1', 'ORN Bir')!.getAttribute('aria-label')).toContain('satın almanın seçimi');
+      expect(kutu('ORN-K1', 'ORN Bir')!.parentElement!.hasAttribute('data-eski')).toBe(true);
+      expect(kutu('ORN-K1', 'ORN İki')!.parentElement!.hasAttribute('data-onaylayanin')).toBe(true);
+      expect(oneriCubugu().textContent).toContain('1 kalemde başka teklif seçtinizÖnerinizle 84 ₺, satın almanın seçimiyle 80 ₺');
+      fireEvent.click(daire('ORN-K1', 'ORN İki'));
+      expect(basili('ORN-K1')).toEqual(['ORN-K1: ORN Bir seç']);
+      expect(oneriDugmesi('Satın almaya geri gönder').disabled).toBe(true);
+    });
+
+    it('(a) gerekçesiz gitmez; kayda yalnız farklı kalem, gerekçe ve o günkü koşul yazılır', () => {
+      ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 }, { payDays: 45, otherCost: 5, discountPct: 10 })] }));
+      basla();
+      fireEvent.click(daire('ORN-K1', 'ORN İki'));
+      fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
+      expect(yaz).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(within(oneriCubugu()).getByRole('textbox', { name: 'Gerekçeyi yazın (zorunlu)' }));
+      doldur(oneriCubugu(), /Gerekçe/, 'ORN vadesi uzun');
+      fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
+      expect(sonYazilan()).toMatchObject({ status: 'eval', award: { mode: 'single', quoteId: 'q1' } });
+      expect(sonYazilan().award!.approvals!.at(-1)).toMatchObject({ decision: 'rejected', name: 'ORN Onaylayan', note: 'ORN vadesi uzun', oneri: { atama: { k1: 'q2' }, gerekce: 'ORN vadesi uzun', kosullar: { k1: { birim: 10.8, para: 'TRY', masraf: 5, vade: 45, avans: 0 } } } });
+      expect(sonYazilan().log.at(-1)!.t).toBe('Öneriyle geri gönderildi: ORN vadesi uzun');
+    });
+
+    it('seçilemeyen teklifin dairesi onaylayana da kapalıdır', () => {
+      ac(onayda({ quotes: [teklif('q1', 'f1', { k1: 10, k2: 20 }), teklif('q2', 'f2', { k1: 12, k2: 18 }, { compliant: false })] }));
+      basla();
+      expect((within(tablo()).getByRole('button', { name: 'ORN-K1: ORN İki seçilemez, Teknik şartlara uygun değil' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('kayıt reddedilirse kip, seçimler ve gerekçe ekranda durur; kabul edilince kapanır (E5)', async () => {
+      const sonuc = vi.spyOn(transport, 'yazimSonucu').mockResolvedValue(false), r = onayda();
+      ac(r);
+      basla();
+      fireEvent.click(daire('ORN-K1', 'ORN İki'));
+      doldur(oneriCubugu(), /Gerekçe/, 'ORN termin');
+      fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
+      // Yazım beklenirken talep değerlendirmede görünür, reddedilince onaya geri döner.
+      talepYenilendi({ ...r, status: 'eval' });
+      expect(screen.queryByRole('region', { name: 'Öneri' })).toBeNull();
+      await act(async () => { await Promise.resolve(); });
+      talepYenilendi({ ...r });
+      expect(basili('ORN-K1')).toEqual(['ORN-K1: ORN İki seç, Sizin seçiminiz']);
+      expect((within(oneriCubugu()).getByRole('textbox') as HTMLTextAreaElement).value).toBe('ORN termin');
+      sonuc.mockResolvedValue(true);
+      fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
+      await act(async () => { await Promise.resolve(); });
+      expect(screen.queryByRole('region', { name: 'Öneri' })).toBeNull();
+    });
+
+    it('(g) telefon: daireler kartlarda açılır, gerekçe pencerede sorulur', () => {
+      telefonda();
+      ac(onayda());
+      fireEvent.click(dugme('Reddet…'));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Kararı geri çevir' })).getByRole('button', { name: 'Öneriyle geri gönder' }));
+      fireEvent.click(screen.getByRole('button', { name: 'ORN-K2: ORN İki seç' }));
+      fireEvent.click(oneriDugmesi('Satın almaya geri gönder'));
+      const p = screen.getByRole('dialog', { name: 'Öneriyle geri gönder' });
+      fireEvent.click(within(p).getByRole('button', { name: 'Satın almaya geri gönder' }));
+      expect(yaz).not.toHaveBeenCalled();
+      doldur(p, /Gerekçe/, 'ORN daha ucuz');
+      fireEvent.click(within(p).getByRole('button', { name: 'Satın almaya geri gönder' }));
+      expect(sonYazilan().award!.approvals!.at(-1)!.oneri!.atama).toEqual({ k2: 'q2' });
+    });
   });
 
   it('kısmi onay: işareti kalkan kalem tutardan düşer, notsuz gitmez; tek istekte döner ve sonuç numarasıyla yazar', async () => {

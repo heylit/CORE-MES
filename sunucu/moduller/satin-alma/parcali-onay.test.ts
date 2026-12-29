@@ -112,6 +112,19 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
     assert.ok(r.kaynak.hareketler.some((h) => h.metin.includes(r.ayrilan.no)) && r.ayrilan.hareketler.some((h) => h.metin.includes(t.no)));
   });
 
+  test('5499: kalanı ayıran gönderim parçanın açılışından önce görünmez; onaylayanın önerisi parçada ana talebin kaydından okunur', async () => {
+    const { t, k, a, b } = await degerlendirmede();
+    const onayda = tamam<Talep>(await kaydet(c.sa, { ...govde(t), durum: 'onayda', karar: kararTek(a) }));
+    const oneri = { atama: [{ kalemId: k[0], teklifId: b }, { kalemId: k[2], teklifId: b }], gerekce: 'ORN termin' };
+    const donen = tamam<Talep>(await kaydet(c.mudur, { ...govde(onayda), durum: 'degerlendirme', onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, dortGozsuz: false, notlar: oneri.gerekce, sonuc: 'ret', oneri }] }));
+    const { kaynak, ayrilan } = tamam<{ kaynak: Talep; ayrilan: Talep }>(await parcali(c.sa, donen, [k[1], k[2]], kararTek(b)));
+    const ret = kaynak.onaylar.at(-1)!, acilis = Date.parse(ayrilan.olusturma), gonderimler = kaynak.hareketler.filter((h) => /onaya gönderildi/i.test(h.metin)).map((h) => Date.parse(h.zaman));
+    assert.deepEqual([ret.oneri?.atama.length, ayrilan.onaylar, ayrilan.karar], [2, [], null]);
+    assert.ok(Date.parse(ret.zaman) < acilis);
+    assert.ok(gonderimler.some((z) => z >= acilis), 'ayıran gönderim kaynağın geçmişindedir');
+    assert.deepEqual(gonderimler.filter((z) => z > Date.parse(ret.zaman) && z < acilis), []);
+  });
+
   test('4450 (T7): ayrılan talebe teklif istekleri gönderimiyle aynen geçer; sorulmamış (boş) boş, sorulmuş aynı tarihle', async () => {
     const { t, k, a } = await degerlendirmede();
     const istekler = [{ firmaId: firmaA, gonderim: '2026-11-20', sonTarih: null }, { firmaId: firmaB, gonderim: null, sonTarih: '2026-11-30' }];

@@ -39,15 +39,21 @@ function etiketler(q: Quote, it: RequestItem): { ad: string; aciklama: string }[
 export interface HucreGirdisi {
   r: PurchaseRequest; s: TeklifSutunu; x: EvalRow | undefined; it: RequestItem; hedef: HedefPara; son: PriceEntry | undefined;
   fiyatGorur: boolean; secili: boolean; oneri: boolean;
+  /** Onaylayanın seçtiği teklifte kutuda yazan söz ("ORN Onaylayan seçti"); mor çerçeveyle gelir. */
+  onaylayanin?: string | undefined;
+  /** Onaylayan bu kalemde başka teklif seçti; satın almanın seçimi yalnız çerçevesiyle durur. */
+  eski?: boolean;
   /** Verilirse kutu formu açar ya da boş hücre teklif girer. */
   ac?: (() => void) | undefined;
   /** Verilirse sağdaki daire seçer; `secilmez` dolu ise daire pasiftir ve nedenini söyler. */
   sec?: (() => void) | undefined; secilmez?: string | null;
+  /** Seçili daireye yeniden basınca ne olacağı; verilmezse seçim kalkar. */
+  birakma?: string | undefined;
   /** Kutunun içinde tedarikçi adı da yazılsın (telefon). */
   adli?: boolean;
 }
 /** Kalem ile teklifin kesiştiği kutu. Gövdesi teklif formunu açar, sağındaki daire kalemi bu tedarikçiye verir. */
-export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, oneri, ac, sec, secilmez = null, adli = false }: HucreGirdisi) {
+export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, oneri, onaylayanin, eski = false, ac, sec, secilmez = null, birakma, adli = false }: HucreGirdisi) {
   const ad = adli ? <span className="tk-ad" title={s.ad}>{s.kisa}</span> : null, q = s.q, bos = (metin: ReactNode) => <span className="tk-hucre tk-duz tk-bos">{ad}<span>{metin}</span></span>;
   if (istenmedi(r, s.firmaId, it.id) && q?.prices[it.id] === undefined) return bos('istenmedi');
   if (!fiyatGorur) return q ? <span className="tk-hucre tk-duz">{ad}<span>Teklif verdi</span><KosulSatiri q={q} id={it.id} gecikme={kalemGecikmesi(r, q, it)} genis={!adli} /></span> : bos('teklif yok');
@@ -67,14 +73,15 @@ export function TeklifHucresi({ r, s, x, it, hedef, son, fiyatGorur, secili, one
     {kurlu ? <Tutar x={x} it={it} hedef={hedef} /> : <small className="tk-tutar">kur yok</small>}
     {!adli && oneri && <small className="tk-oneri" title="Sistemin önerisi: peşin değeri en uygun teklif">Öneri</small>}{!adli && farkYazisi}
     <KosulSatiri q={q} id={it.id} gecikme={gecikme} genis={!adli} />
-    {notlar.length > 0 && <small className="tk-etiketler">{notlar.map((n) => <span key={n.ad} title={n.aciklama}>{n.ad}</span>)}</small>}</>;
+    {notlar.length > 0 && <small className="tk-etiketler">{notlar.map((n) => <span key={n.ad} title={n.aciklama}>{n.ad}</span>)}</small>}
+    {onaylayanin !== undefined && <small className="tk-secti" title={onaylayanin}>{onaylayanin}</small>}</>;
   const isaret = secili ? '' : undefined, oneriIsareti = oneri ? '' : undefined;
-  const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
+  const okunan = `${it.name}: ${s.ad}, ${money(gecerli, q.currency)}${oneri ? ', öneri' : ''}${secili ? ', seçili' : ''}${eski ? ', satın almanın seçimi' : ''}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}${gecikme === null ? '' : `, ${String(gecikme)} gün geç`}${notlar.map((n) => `, ${n.ad}`).join('')}`;
   return (
-    <span className="tk-kutu" data-secili={isaret} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 10 ? '' : undefined}>
+    <span className="tk-kutu" data-secili={isaret} data-eski={eski ? '' : undefined} data-onaylayanin={onaylayanin === undefined ? undefined : ''} data-oneri={oneriIsareti} data-genis={adli ? undefined : ''} data-uzun={!adli && birim.length > 10 ? '' : undefined}>
       {ac ? <button type="button" className="tk-hucre" title="Teklifi aç" aria-label={`${okunan}, teklifi aç`} onClick={ac}>{govde}</button> : <span className="tk-hucre" aria-label={okunan} role="group">{govde}</span>}
-      {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
-        aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}`} onClick={sec}>{adli && oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>
+      {sec ? <button type="button" className="tk-sec" aria-pressed={secili} disabled={secilmez !== null && !secili} title={secilmez !== null && !secili ? secilmez : secili ? birakma ?? 'Seçimi kaldır' : 'Bu tedarikçiyi seç'}
+        aria-label={`${it.name}: ${s.ad} ${secilmez !== null && !secili ? `seçilemez, ${secilmez}` : 'seç'}${onaylayanin === undefined ? '' : `, ${onaylayanin}`}`} onClick={sec}>{adli && oneri && <small>Öneri</small>}<span><Simge ad={secilmez !== null && !secili ? 'lock' : 'check'} /></span></button>
         : (secili || (adli && oneri)) && <span className="tk-sec" data-duz="">{adli && oneri && <small>Öneri</small>}{secili && <span><Simge ad="check" /></span>}</span>}
     </span>
   );
