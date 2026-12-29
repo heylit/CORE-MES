@@ -11,7 +11,7 @@ import { type OkunanRedler, soyluPaylar } from './kirmizi-soyu.ts';
 // Karantina defteri (hangi hareketi hangi uygunsuzluk yazdı) Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama kurar. Bağ yokken
 // hiçbir kırmızı parça uygunsuzluğun sayılmaz.
 // birakmaz: uygunsuzluk bırakmayan bir kararla (Hurda gibi) kapanmış ya da silinmiş.
-export type KarantinaSahibiCozucusu = (db: Db, hareketIdler: readonly number[]) => Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean }>>;
+export type KarantinaSahibiCozucusu = (db: Db, hareketIdler: readonly number[]) => Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean; acik?: boolean }>>;
 export type KarantinaDefteriYazicisi = (db: Db, ncrKimlik: string, hareketId: number, kisiId: number) => Promise<void>;
 let sahibiCozucu: KarantinaSahibiCozucusu | null = null;
 let defterYazici: KarantinaDefteriYazicisi | null = null;
@@ -77,10 +77,10 @@ async function payiYaz(db: Db, kisiId: number, malzemeId: number, p: LotPayi, ka
 }
 export const uygunsuzluktanCek = (db: Db, kisiId: number, malzemeId: number, p: LotPayi, miktar: bigint, hedef: KaliteDurumu, ek: string): Promise<void> =>
   payiYaz(db, kisiId, malzemeId, p, 'red', hedef, miktar, `${KARAR_ICIN_ALINDI}${ek}`);
-// Verilen hareketlerden, uygunsuzluğu bırakmayan kararla kapanmış olanlar.
-export async function birakmayanlarinki<H extends { id: number }>(db: Db, hareketler: readonly H[]): Promise<H[]> {
+// Verilen hareketlerden, uygunsuzluğu hâlâ açık ya da bırakmayan kararla kapanmış olanlar.
+export async function tutulanlari<H extends { id: number }>(db: Db, hareketler: readonly H[]): Promise<(H & { acik: boolean })[]> {
   const sahipler = sahibiCozucu === null || hareketler.length === 0 ? null : await sahibiCozucu(db, hareketler.map((h) => h.id));
-  return hareketler.filter((h) => sahipler?.get(h.id)?.birakmaz === true);
+  return hareketler.flatMap((h) => { const s = sahipler?.get(h.id); return s !== undefined && (s.acik === true || s.birakmaz) ? [{ ...h, acik: s.acik === true }] : []; });
 }
 
 // Karar işlenirken stokta bekler görünmesi gereken parça uygunsuzluktaysa önce oradan çekilir, karar bugünkü yoluyla yazılır, serbest kalan aynı

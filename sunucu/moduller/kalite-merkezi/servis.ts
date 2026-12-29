@@ -386,9 +386,16 @@ export async function acikKaydinKirmizisi(
 const acikUygunsuzlukTutar = async (db: Db, partiIdler: readonly number[], haricKimlik: string, tasinan?: (sahip: string, partiId: number) => boolean): Promise<ReadonlySet<number>> =>
   new Set([...await acikNcrPartileri(db, partiIdler, haricKimlik), ...await acikKaydinKirmizisi(db, partiIdler, haricKimlik, tasinan)]);
 
+// 5565: kapandi, kapanış anındaki son stok hareketidir.
+const birakmazMi = (kimlik: string, govde: Record<string, unknown> | null): boolean => !serbestBirakanNcrMi(kimlik, govde, '') && (govde === null || !yenidenIsleMi(govde));
+export async function kapaliKaydinSaydigi(db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; konumId: number; statuId: number | null; miktar: bigint; kapandi: number }[]> {
+  const kayitlar = (await sorgular.lotlardanSayanlar(db, partiIdler)).filter((k) => kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, k.govde) && birakmazMi(k.kimlik, k.govde));
+  return kayitlar.flatMap((k) => sayilanKirmizilar(k.govde)).filter((x) => x.neden === 'lot_reddi' && partiIdler.includes(x.partiId))
+    .map((x) => ({ partiId: x.partiId, konumId: x.konumId, statuId: x.statuId, miktar: x.miktar, kapandi: x.kapandi ?? x.sayildi ?? 0 }));
+}
 // "Yeniden işle" ile kapanan da bırakabilir: Hurda gibi sayılırsa aynı lotun açık kaydının parçasını üstüne alır.
-export const karantinaSahipleri = async (db: Db, stokHareketIdleri: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean }>> =>
-  new Map((await sorgular.karantinaSahipleri(db, stokHareketIdleri)).map((x) => [x.hareketId, { kimlik: x.ncrKimlik, birakmaz: !serbestBirakanNcrMi(x.ncrKimlik, x.govde, '') && (x.govde === null || !yenidenIsleMi(x.govde)) }]));
+export const karantinaSahipleri = async (db: Db, stokHareketIdleri: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; birakmaz: boolean; acik: boolean }>> =>
+  new Map((await sorgular.karantinaSahipleri(db, stokHareketIdleri)).map((x) => [x.hareketId, { kimlik: x.ncrKimlik, birakmaz: birakmazMi(x.ncrKimlik, x.govde), acik: x.govde !== null && !kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, x.govde) }]));
 export async function lotUygunsuzluklari(db: Db): Promise<{ no: string; lot: string; birakti: boolean; hareketler: number[] }[]> {
   const kayitlar = (await sorgular.lotluUygunsuzluklar(db)).map(({ durum, mrb, ...k }) => ({ ...k, birakti: durum === UYGUNSUZLUK_KAPALI && serbestBirakanMrb({ mrb }) !== null }));
   const defter = await sorgular.karantinaDefterleri(db, kayitlar.filter((k) => k.birakti).map((k) => k.kimlik));

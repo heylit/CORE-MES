@@ -3,9 +3,10 @@ import { binde, bindenMetin } from '../kurallar.ts';
 import { LOT_REDDI, type LotPayi } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirSerbesti, LotReddiKalani } from '../sorgular/lot-reddi/sorgular.ts';
-import { tutulanSatirlar } from '../tutulan-red-kurallar.ts';
+import { duranHurda, tutulanSatirlar } from '../tutulan-red-kurallar.ts';
 import { kaliteDegistir } from './hareket.ts';
-import { birakmayanlarinki, lotlarinRedPaylari, uygunsuzluktanCek } from './uygunsuzluk-karari.ts';
+import { lotlarinRedPaylari, tutulanlari, uygunsuzluktanCek } from './uygunsuzluk-karari.ts';
+import { kapaliKaydinSaydigi } from './uygunsuzluk-tutar.ts';
 
 // 5383: uygunsuzluk sürerken lot ya da numune reddedilir. Uygunsuzluk olmasa serbest duracak parça ondan çekilip reddin kırmızısı olur; kapanış onu
 // bırakmaz. Karar bekleyen ve şartlı parçaya ret bugün de dokunmaz.
@@ -38,14 +39,20 @@ export async function tutulaniReddet(db: Db, kisiId: number, pay: LotPayi, mikta
   });
 }
 
-// Reddedilirken uygunsuzluktan çekilmiş parça, o uygunsuzluk sonradan "Hurda" gibi bırakmayan kararla kapandıysa lot reddi kalkınca da serbest kalmaz.
-export async function hurdayaAyrilaniDus(db: Db, konumId: number, satirlar: readonly LotReddiKalani[]): Promise<LotReddiKalani[]> {
-  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))];
-  const ayrilan = partiler.length === 0 ? [] : await birakmayanlarinki(db, await sorgular.reddeCekilenler(db, konumId, partiler, LOT_REDDI));
-  return satirlar.flatMap((s) => {
-    const kalan = binde(s.miktar) - ayrilan.filter((a) => a.partiId === s.partiId && a.statuId === s.statuId).reduce((t, a) => t + binde(a.miktar), 0n);
-    return kalan > 0n ? [{ ...s, miktar: bindenMetin(kalan) }] : [];
-  });
+// Lot reddi kalkınca da serbest kalmayacak parça ya reddedilirken bir uygunsuzluktan çekilmiştir (5383) ya da reddedilmişken kayda sayılmıştır (5565).
+// birakilabilir: "Hurda" gibi bırakmayan kararla kapanmış kaydın parçası düşülmüş satırlar. acik: parçası hâlâ açık bir kayıttan çekilmiş lotlar.
+export async function uygunsuzlukTutanlar(db: Db, konumId: number, satirlar: readonly LotReddiKalani[]): Promise<{ birakilabilir: LotReddiKalani[]; acik: ReadonlySet<number> }> {
+  const partiler = [...new Set(satirlar.flatMap((s) => s.partiId ?? []))], hepsi = { birakilabilir: [...satirlar], acik: new Set<number>() };
+  if (partiler.length === 0) return hepsi;
+  const cekilen = (await tutulanlari(db, await sorgular.reddeCekilenler(db, konumId, partiler, LOT_REDDI))).map((x) => ({ ...x, miktar: binde(x.miktar), hareketId: x.id }));
+  const sayilan = (await kapaliKaydinSaydigi(db, partiler)).filter((x) => x.konumId === konumId).map((x) => ({ ...x, hareketId: x.kapandi, acik: false }));
+  if (cekilen.length === 0 && sayilan.length === 0) return hepsi;
+  const cikanlar = (await sorgular.kirmizidanCikanlar(db, konumId, partiler)).map((x) => ({ ...x, miktar: binde(x.miktar) }));
+  const duran = (s: LotReddiKalani, acik: boolean): bigint => (s.partiId === null ? 0n : duranHurda([...cekilen, ...sayilan].filter((x) => x.acik === acik), cikanlar, { partiId: s.partiId, statuId: s.statuId }));
+  return {
+    birakilabilir: satirlar.flatMap((s) => { const kalan = binde(s.miktar) - duran(s, false); return kalan > 0n ? [{ ...s, miktar: bindenMetin(kalan) }] : []; }),
+    acik: new Set(satirlar.flatMap((s) => (duran(s, true) > 0n ? s.partiId! : []))),
+  };
 }
 
 // Numunenin teslim edildiği yerde, uygunsuzluğun tuttuğu parçasından en çok `eksik` kadarı reddedilir. Döner: reddedilen.

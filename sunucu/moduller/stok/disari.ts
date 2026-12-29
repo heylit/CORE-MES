@@ -534,6 +534,7 @@ export async function malzemePartiBakiyeleri(db: Db, malzemeIdler: readonly numb
 // 5515: lot numarasıyla yazılmış uygunsuzluklar; bakılacak işlerin gece hesabı okur.
 export { lotUygunsuzluklariCozucusuKaydet as lotUygunsuzluklariCozucusu } from './bakilacak-isler.ts';
 export const acikNcrPartiCozucusu = (cozucu: servis.AcikNcrPartiCozucusu): void => servis.acikNcrPartiCozucusuKaydet(cozucu);
+export const kapaliKaydinSaydigiCozucusu = (c: servis.KapaliKaydinSaydigiCozucusu | null): void => servis.kapaliKaydinSaydigiCozucusuKaydet(c);
 export const acikKaydinKirmizisiCozucusu = (c: servis.AcikKaydinKirmizisiCozucusu | null): void => servis.acikKaydinKirmizisiCozucusuKaydet(c);
 // 5383: karantina defteri Kalite Merkezi'nindir; kırmızı parçayı hangi uygunsuzluğun aldığı oradan okunur, uygunsuzluk sürerken verilen kararın
 // hareketleri oraya yazılır. Bağı kablolama kurar.

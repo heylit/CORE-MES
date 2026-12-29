@@ -46,6 +46,14 @@ export const reddeCekilenler = (db: Db, konumId: number, partiIdler: readonly nu
     `SELECT h.id::int, h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text FROM stok_hareketi h
       WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.kaynak_kalite_durumu = 'red' AND h.hedef_kalite_durumu = 'serbest' AND starts_with(h.aciklama, $3)`,
     [konumId, partiIdler, `${KARAR_ICIN_ALINDI} · ${ret}`]);
+// 5383: konumun kırmızı satırından başka yere, başka lota ya da stoktan çıkan parça; geri alınmış çıkış sayılmaz.
+export interface KirmizidanCikan { hareketId: number; partiId: number; statuId: number | null; miktar: string }
+export const kirmizidanCikanlar = (db: Db, konumId: number, partiIdler: readonly number[]): Promise<KirmizidanCikan[]> =>
+  db.sorgu(
+    `SELECT h.id::int AS "hareketId", h.parti_id::int AS "partiId", h.kaynak_statu_id AS "statuId", h.miktar::text FROM stok_hareketi h
+      WHERE h.parti_id = ANY($2::bigint[]) AND h.kaynak_konum_id = $1 AND h.kaynak_kalite_durumu = 'red'
+        AND (h.hedef_konum_id IS DISTINCT FROM $1 OR COALESCE(h.hedef_parti_id, h.parti_id) <> h.parti_id)
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [konumId, partiIdler]);
 // Emirlerin konumda verilen andan önce lot reddiyle red olmuş, bugüne kadar kalkmamış parçası; malzeme ve statü başına.
 export interface StatuMiktari { malzemeId: number; statuId: number | null; miktar: string }
 export const lotReddiNetleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], once: string): Promise<StatuMiktari[]> =>
