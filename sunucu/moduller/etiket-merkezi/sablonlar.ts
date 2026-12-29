@@ -253,7 +253,7 @@ const KARE_SABLONLARI = (): Sablon[] => [
     turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
     bloklar: [
       bant('durum', { buyuk: true }), ana('emirNo', 4.6, { baslik: 'EMİR', kosul: 'emirNo' }),
-      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 1]]), yanSatir([['LOT', 'lot', 1]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]]),
+      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 1]]), yanSatir([['LOT', 'lot', 1]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]], 2.5, 10.4),
     ],
   }),
   kare('sevk-koli-100x100', 'Sevk kolisi 100x100', 'sevk-koli', {
@@ -334,7 +334,7 @@ const SERIT_SABLONLARI: readonly Sablon[] = [
     turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
     bloklar: [
       govdeBasligi('HATALI PARÇA', true), bant('durum', { buyuk: true }), ana('emirNo', 4.6, { baslik: 'EMİR', kosul: 'emirNo' }),
-      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 0.55], ['LOT', 'lot', 0.45]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]]),
+      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 0.55], ['LOT', 'lot', 0.45]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]], 1.8, 6.5),
     ],
   }),
   dene('deneme-100x50', 'Yazıcı denemesi 100x50', 'deneme', 100, 50, {
