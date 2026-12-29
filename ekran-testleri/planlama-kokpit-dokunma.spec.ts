@@ -87,7 +87,7 @@ test('Kokpit 5518 dokunma: tabloda ve kanbanda iş tutamağından parmakla sür�
   expect(ag.hatalar).toEqual([]);
 });
 
-test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili olmayan kaydırır; kesilme, ikinci parmak ve dışarı bırakma yazmaz; kenarda tahta kayar', async ({ page, ac, ag }, bilgi) => {
+test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili olmayan kaydırır; kesilme, ikinci parmak, ekranın dönmesi ve dışarı bırakma yazmaz; kenarda tahta kayar', async ({ page, ac, ag }, bilgi) => {
   test.skip(bilgi.project.name === 'g360', '360: tahta yok');
   const s = await sunucu(page), { tahta } = await ac5518(page, ac), p = await parmakKur(page);
   const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`), hayalet = tahta.locator('.tc-pyq-hayalet[data-sira]'), serit = page.locator('[data-tasima]');
@@ -103,11 +103,12 @@ test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili
   await expect(cubuk('D.a1')).toHaveAttribute('aria-pressed', 'true');
   await expect(cubuk('D.a1')).toHaveCSS('touch-action', 'none');
   const surukle = async () => { await p.bas(await orta(cubuk('D.a1'))); await p.git(await orta(cubuk('B.a1'), 0.25)); await expect(hayalet).toBeVisible(); };
-  for (const son of ['ikinci', 'kes'] as const) {
+  const dondur = () => page.evaluate(() => { window.dispatchEvent(new Event('orientationchange')); });
+  for (const kes of [p.ikinci, p.kes, dondur]) {
     await surukle();
-    await p[son]();
+    await kes();
     await expect(hayalet).toHaveCount(0);
-    if (son === 'ikinci') await p.kaldir();
+    if (kes !== p.kes) await p.kaldir();
     await expect(serit).toHaveCount(0);
   }
   await surukle();
@@ -138,5 +139,31 @@ test('Kokpit 5518 dokunma: Gantt\'ta seçili çubuk parmakla taşınır, seçili
   await page.mouse.up();
   await expect.poll(() => s.komutlar).toHaveLength(2);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('Kokpit 5518 dokunma: planı düzenleme yetkisi olmayan kişi çubuğu parmakla ya da fareyle taşıyamaz, tabloda tutamak görmez', async ({ page, ac, ag }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', '360: tahta yok');
+  await page.route('**/api/oturum', async (r) => {
+    const cevap = await r.fetch(), { kullanici } = await cevap.json() as { kullanici: { islemler: string[] } };
+    await r.fulfill({ response: cevap, json: { kullanici: { ...kullanici, islemler: kullanici.islemler.filter((i) => i !== 'plan.yaz') } } });
+  });
+  const s = await sunucu(page), { kokpit, tahta } = await ac5518(page, ac), p = await parmakKur(page);
+  const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`), hayalet = tahta.locator('.tc-pyq-hayalet[data-sira]');
+  const d = await orta(cubuk('D.a1'));
+  await page.touchscreen.tap(d.x, d.y);
+  await expect(cubuk('D.a1')).toHaveAttribute('aria-pressed', 'true');
+  await p.bas(await orta(cubuk('D.a1'))); await p.git(await orta(cubuk('B.a1'), 0.25));
+  await expect(hayalet).toHaveCount(0);
+  await p.kaldir();
+  await tahta.evaluate((el) => { el.scrollTo({ left: 0 }); });
+  const x = await orta(cubuk('D.a1')), y = await orta(cubuk('B.a1'), 0.25);
+  await page.mouse.move(x.x, x.y); await page.mouse.down(); await page.mouse.move(y.x, y.y, { steps: 8 });
+  await expect(hayalet).toHaveCount(0);
+  await page.mouse.up();
+  await bakisSec(kokpit, 'Emirler'); await kipSec(kokpit, 'Tablo');
+  await expect(kokpit.locator('tr[data-ps-satir]').first()).toBeVisible();
+  await expect(kokpit.locator('.tc-pyq-ps-tut')).toHaveCount(0);
+  expect(s.komutlar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
 });
