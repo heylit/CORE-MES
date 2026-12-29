@@ -28,7 +28,14 @@ export function bolunenKararOrtami(sema: string, lotlu: boolean) {
        FROM stok_bakiye b LEFT JOIN recete_rota_statu s ON s.id = b.statu_id
       WHERE b.malzeme_id IN ($1, (SELECT malzeme_no FROM uretim_emri WHERE id = $2)) GROUP BY b.malzeme_id, s.kaynak_adim, b.kalite_durumu HAVING sum(b.miktar) <> 0`,
     [x.ham, x.id])).map((r) => [r.k, r.m]));
-  return { ...t, bol, kararVer, parcalar };
+  // İlk operasyon ana işte sayılır, iş dağıtılır, partinin ikinci operasyonunda hatalılar ayrılır.
+  const dagitilmis = async (...hatalilar: number[]) => {
+    const x = await t.isAc(DUZ, 'ret');
+    await t.say(x.id, 10, 9);
+    const p = await bol(x, 'dağıt', 2);
+    return { x, ...p, h: await t.hataliylaBitir(p.parti, 5 - hatalilar.reduce((n, m) => n + m, 0), ...hatalilar) };
+  };
+  return { ...t, bol, kararVer, parcalar, dagitilmis };
 }
 
 // Rotalar ayrı dosyada koşar: hepsi bir arada yavaş makinede dosyanın süre sınırını aşıyor.
