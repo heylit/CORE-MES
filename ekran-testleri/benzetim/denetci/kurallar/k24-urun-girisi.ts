@@ -1,4 +1,4 @@
-import { AILE, OPERASYON } from '../ortak-sql.ts';
+import { AILE, KAPSAM_DISI, OPERASYON } from '../ortak-sql.ts';
 import { kural } from '../kural.ts';
 import { kopmaMetni, kopmalariOku } from '../lot-kopmalari.ts';
 
@@ -10,7 +10,7 @@ export const URUN_GIRISI = `WITH RECURSIVE ${AILE}, ${OPERASYON},
     SELECT f.ana_id FROM aile f JOIN uretim_emri e ON e.id = f.emir_id GROUP BY 1
     HAVING bool_and(e.durum IN ('bitti', 'iptal')) AND bool_or(e.durum = 'bitti')
   ),
-  son AS (SELECT DISTINCT ON (ana_id) ana_id, op_no, saglam FROM op_sayi WHERE NOT kontrol_disi ORDER BY ana_id, op_no DESC),
+  son AS (SELECT DISTINCT ON (ana_id) ana_id, op_no, saglam FROM op_sayi WHERE NOT kontrol_disi ORDER BY ana_id, sira DESC),
   giren AS (
     SELECT f.ana_id, sum(CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NULL THEN h.miktar ELSE -h.miktar END) AS miktar
     FROM stok_hareketi h JOIN aile f ON f.emir_id = h.uretim_emri_id JOIN uretim_emri a ON a.id = f.ana_id AND a.malzeme_no = h.malzeme_id
@@ -31,12 +31,14 @@ export default kural({
   async kos(vt) {
     const satirlar = await vt.sorgu<{ emir: string; saglam: number; giren: string; disarida: boolean }>(URUN_GIRISI);
     const bakilan = satirlar.filter((s) => !s.disarida);
+    const [disi] = await vt.sorgu<{ n: number }>(KAPSAM_DISI);
     const kopma = await kopmalariOku(vt);
     return {
       denetlenen: bakilan.length, birim: 'biten iş',
       bulgular: bakilan.filter((s) => Number(s.giren) !== s.saglam).map((s) => ({ yer: `emir ${s.emir}`, beklenen: `son operasyonun sağlamı ${String(s.saglam)}`, gelen: `ürün kartına giren ${s.giren}` })),
       notlar: [
         ...(satirlar.length > bakilan.length ? [`${String(satirlar.length - bakilan.length)} iş hesaplanamadı`] : []),
+        ...((disi?.n ?? 0) > 0 ? [`${String(disi?.n)} iş kapsam dışı (dallı, eski kayıt ya da aktarım)`] : []),
         ...(kopma.is > 0 ? [`üretim lotuyla yürüyen ${String(kopma.is)} işte: ${kopmaMetni(kopma.sayilar)}`] : []),
       ],
     };
