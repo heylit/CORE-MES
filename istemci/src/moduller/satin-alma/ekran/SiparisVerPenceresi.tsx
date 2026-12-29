@@ -4,7 +4,7 @@ import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, typ
 import { S, backend, scheduleRender } from '../merkez/store.ts';
 import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
 import { belgeMasrafi, siparisEmriToplami, siparisSatirTutari } from '#paylasilan/satin-alma-belgeleri.ts';
-import { awardOrders, payHesabi, supName } from '../merkez/calc.ts';
+import { awardOrders, payHesabi, satirIskontosu, supName } from '../merkez/calc.ts';
 import {
   beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
@@ -243,7 +243,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
             <span className="sa-sv-fiyat">
               <input id={`sp-${p.id}-price`} className="sa-sv-sayi" inputMode="decimal" aria-label={`${it?.name ?? ''} birim fiyatı (${f.pb})`} value={numIn(p.price)} disabled={fiyatKilitli(f, p)}
                 aria-invalid={hatali.has(`sp-${p.id}-price`) || undefined} onChange={(e) => degis(() => { p.price = parseNum(e.target.value); })} />
-              <FiyatNotu parcalar={[f.pb, f.iskonto ? `%${numIn(f.iskonto)} isk.` : '', ...kademeNotu(f, p, it?.unit ?? '')]} />
+              <FiyatNotu parcalar={[f.pb, satirIskontosu(f.q, p.itemId) ? `%${numIn(satirIskontosu(f.q, p.itemId))} satır isk.` : '', f.iskonto ? `%${numIn(f.iskonto)} isk.` : '', ...kademeNotu(f, p, it?.unit ?? '')]} />
             </span>
           );
           case 'tutar': { const n = net(f, p); return <span className="num">{n === null ? '–' : money(n, f.pb)}</span>; }

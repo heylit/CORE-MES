@@ -376,10 +376,12 @@ describe('TMI taşıyıcısı', () => {
     const siparisli = talepEkrana({ ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, kaynak: 'siparis' }, TALEP.teklifler[1]!] });
     expect(talepSunucuya(siparisli).teklifler.map((q) => q.kaynak)).toEqual(['siparis', 'teklif']);
     expect(await transport.yazimSonucu('requests', 'hic-yazilmadi')).toBe(true);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ hata: { kod: 'YETKI', ileti: 'Bu değişiklik için yetkiniz yok.' } }), { status: 403, headers: { 'content-type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kod: 'YETKI_YOK', mesaj: 'Bu değişiklik için yetkiniz yok.' }), { status: 403, headers: { 'content-type': 'application/json' } })));
     try {
       transport.write('requests', TALEP.id, talepEkrana(TALEP));
       expect(await transport.yazimSonucu('requests', TALEP.id)).toBe(false);
+      expect(transport.retNedeni('requests', TALEP.id)).toBe('Bu değişiklik için yetkiniz yok.');
+      expect(transport.retNedeni('requests', 'hic-yazilmadi')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

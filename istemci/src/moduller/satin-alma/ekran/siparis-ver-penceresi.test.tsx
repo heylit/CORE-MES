@@ -306,9 +306,21 @@ describe('4467 sipariş penceresi', () => {
     taslagiBirak(TALEP.id);
     kapat();
   });
+  it('5590 B6: satır iskontosu genel iskontodan ayrı, fiyatın altında yazar; iskontosu olmayan satırda yazmaz', async () => {
+    const teklif = TALEP.teklifler[0]!;
+    const talep: Talep = { ...TALEP, teklifler: [{ ...teklif, iskontoYuzdesi: '5', fiyatlar: [{ kalemId: K1, birimFiyat: '10', iskontoYuzdesi: '10' }, { kalemId: K2, birimFiyat: '5' }] }] };
+    const { kapat } = await bagla([], undefined, talep);
+    siparisVerAc(TALEP.id);
+    const notlar = () => [...(pencere()?.querySelectorAll('.sa-sv-not') ?? [])].map((x) => x.textContent?.trim());
+    await vi.waitFor(() => expect(notlar()).toEqual(['USD · %10 satır isk. · %5 isk.', 'USD · %5 isk.']));
+    // 10 x 10 = 100, %10 ve %5 iskontoyla 85,50.
+    expect(pencere()!.textContent).toContain('85,50');
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
   it('5260: Siparişi düzenle penceresinde yalnız kademeli kalemin fiyat kutusu kilitlidir', async () => {
     const talep: Talep = { ...TALEP, durum: 'siparis_verildi', teklifler: [{ ...TALEP.teklifler[0]!, iskontoYuzdesi: '5', fiyatlar: [
-      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }] }, { kalemId: K2, birimFiyat: '5' }] }],
+      { kalemId: K1, birimFiyat: '10', basamaklar: [{ esik: '5', birimFiyat: '8' }] }, { kalemId: K2, birimFiyat: '5', iskontoYuzdesi: '10' }] }],
     karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-5260', siparisNo: '', siparisTarihi: '2026-12-07', beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim', teslimDurumu: 'bekleniyor', kalite: null, logo: null,
       satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
         { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }] }] } };
@@ -317,10 +329,11 @@ describe('4467 sipariş penceresi', () => {
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('SP-ORN-5260'));
     const kutular = [...pencere()!.querySelectorAll<HTMLInputElement>('input[aria-label$=" birim fiyat"]')];
     expect(kutular.map((x) => x.disabled)).toEqual([true, false]);
-    // 5263: satır tutarı teklifin %5 iskontosuyla: 10 x 8 = 80 -> 76; 4 x 5 = 20 -> 19.
+    // 5263: satır tutarı teklifin %5 iskontosuyla: 10 x 8 = 80 -> 76; 4 x 5 = 20, satırın %10'uyla 17,10 (5590 B6: satır iskontosu yazar).
     const satirlar = kutular.map((x) => x.closest('tr, li, [role="row"]')?.textContent ?? '');
     expect(satirlar[0]).toContain('76,00');
-    expect(satirlar[1]).toContain('19,00');
+    expect(satirlar[1]).toContain('17,10');
+    expect([satirlar[0]!.includes('satır isk.'), satirlar[1]!.includes('%10 satır isk.')]).toEqual([false, true]);
     kapat();
   });
   it('Siparişi düzenle aynı düzende üstte pencere: miktar değişir, gerekçesiz kaydetmez, gerekçeyle siparis-degistir gönderir', async () => {

@@ -320,8 +320,8 @@ type Veri = Entity | Settings | null;
 interface Belirsiz { d: Veri; kimlik: string }
 interface Bekleyen { mesgul: boolean; sonraki: Veri | undefined; belirsiz: Belirsiz | null; bitince?: (() => void)[] }
 const Q = new Map<string, Bekleyen>();
-// Sunucunun reddettiği son yazım; ret ekranda "yapıldı" denmesin diye tutulur (K1).
-const reddedilen = new Set<string>();
+// Sunucunun reddettiği son yazım ve nedeni; ret ekranda "yapıldı" denmesin diye tutulur (K1). Eski sürümde ve bağlantı hatasında neden boştur.
+const reddedilen = new Map<string, string | null>();
 export const YENIDEN_DENEME_MS = [2_000, 5_000, 15_000, 30_000] as const;
 
 function write(coll: Coll | 'settings', id: string, data: Veri): void {
@@ -357,7 +357,7 @@ async function kuyruk(coll: Coll | 'settings', id: string, w: Bekleyen): Promise
         continue;
       }
       w.sonraki = undefined;
-      reddedilen.add(`${coll}:${id}`);
+      reddedilen.set(`${coll}:${id}`, h instanceof ApiHatasi && h.durum < 500 && !eskiSurumMu(h.govde) ? h.message : null);
       await hata(h);
     }
   }
@@ -1002,6 +1002,7 @@ export const transport: Transport = {
     await yazimBitti(coll as Coll, id);
     return !reddedilen.has(`${coll}:${id}`);
   },
+  retNedeni: (coll, id) => reddedilen.get(`${coll}:${id}`) ?? null,
   canWrite: () => S.ready,
   backend,
 };
