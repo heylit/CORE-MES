@@ -119,17 +119,17 @@ describe('Şimdi satırı: ilgisiz ölçü ve hazırlık maddesi (4870 T2)', () 
         giden.push(g);
         return giden.length === 1 ? new Promise<Response>((r) => { birak = r; }) : new Response(JSON.stringify({ adimlar: adim(g.tamam) }), { status: 200 });
       }
-      if (/\/uretim-emirleri\/67(\?isEmriId=\d+)?$/.test(String(adres))) return new Response(JSON.stringify({ adimlar: adim(false) }), { status: 200 });
+      if (/\/uretim-emirleri\/67$/.test(String(adres))) return new Response(JSON.stringify({ adimlar: adim(false) }), { status: 200 });
       return asil(adres, istek);
     });
     fireEvent.click(await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); return within(satir()!).getByRole('button', { name: 'Yapıldı' }); }, { timeout: 10000 }));
-    await waitFor(() => { expect(giden).toEqual([{ tamam: true, isEmriId: 67 }]); });
+    await waitFor(() => { expect(giden).toEqual([{ tamam: true }]); });
     expect(satir()?.textContent ?? '').not.toContain('ORN aparatı bağla');
     fireEvent.click((await screen.findAllByRole('button', { name: /^Geri al/, hidden: true }))[0]!);
     await waitFor(() => { expect(satir()?.textContent).toContain('ORN aparatı bağla'); });
     expect(giden).toHaveLength(1);
     await act(async () => { birak(new Response(JSON.stringify({ adimlar: adim(true) }), { status: 200 })); await Promise.resolve(); });
-    await waitFor(() => { expect(giden).toEqual([{ tamam: true, isEmriId: 67 }, { tamam: false, isEmriId: 67 }]); });
+    await waitFor(() => { expect(giden).toEqual([{ tamam: true }, { tamam: false }]); });
     await new Promise((r) => setTimeout(r, 300));
     expect(satir()?.textContent).toContain('ORN aparatı bağla');
   }, 40000);

@@ -571,7 +571,7 @@ export function bildirilecekKademe(gereken: readonly number[], yazilmis: Readonl
 
 // 3588: kademe alıcıları. Aday kümeleri sırayla denenir; etkin alıcısı (türü alan, kaynağı okuyabilen) olan ilk küme kazanır: kayıt
 // sahibi kaynağı okuyamıyorsa ya da kimse yoksa bildirim bir üst kademeye, o da boşsa kademe yöneticilerine düşer.
-export type KademeAliciTuru = 'sahip' | 'sorumlu' | 'yapan' | 'ust' | 'devralan' | 'yedek';
+export type KademeAliciTuru = 'sahip' | 'yapan' | 'ust' | 'devralan' | 'yedek';
 export interface KademeAdaylari {
   sahip: number | null; yapanlar: readonly number[]; ustler: readonly number[]; devralanlar: readonly number[]; yedekler: readonly number[];
 }
@@ -590,7 +590,6 @@ export function kademeAliciKumeleri(kademe: number, a: KademeAdaylari): AliciAda
 // Alıcıya "neden bu uyarı bana geldi" etiketi (bildirimin uygulama içi metninde; e-postaya girmez).
 export const KADEME_NEDENLERI: Record<KademeAliciTuru, string> = {
   sahip: 'Kaydı sen açtığın için',
-  sorumlu: 'Kaydın sorumlusu olduğun için',
   yapan: 'Bu işi yapma yetkin olduğu için',
   ust: 'Yönetici olarak izlediğin için',
   devralan: 'İşi devralman gerektiği için',

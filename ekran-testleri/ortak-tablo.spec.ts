@@ -16,7 +16,7 @@ test('kart kipinde eylemsiz satır odakta kaymaz', async ({ page, ag, ac }) => {
   } }));
   await ac('/ayarlar?bolum=bakim&konu=temizlik');
   await page.getByRole('tab', { name: /Kayıt seç/ }).click();
-  const satir = page.locator('[data-kip="kart"] .tc-tablo tbody tr').filter({ has: page.locator('input') }).first();
+  const satir = page.locator('[data-kip="kart"] .tc-tablo tbody tr').filter({ hasNot: page.locator(':scope > .tc-tablo-eylem') }).filter({ has: page.locator('input') }).first();
   await expect(satir).toBeVisible();
   await page.keyboard.press('Shift');
   await satir.locator('input').first().focus();

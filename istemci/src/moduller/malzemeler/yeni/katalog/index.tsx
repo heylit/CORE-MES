@@ -17,14 +17,13 @@ import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
 import { useGenis } from '../genis.ts';
-import { gizliCoz, gizliDegistir, miktarlariYerlestir, useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
+import { useAgacAcik, useBirimSistemi, useGizliSutunlar, useKatalogGruplama, useTurGizliSutunlari, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { StokMiktari, StokOkumaBilgisi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { katalogCsvMetni, katalogJsonMetni } from './disa-aktarma.ts';
 import { dosyaIndir } from './dosya.ts';
 import { ETIKET_SECIM_SINIRI } from '../../gorunumler.ts';
-import { BOSTA_BASLIGI, BostaMiktari, DEPODA_BASLIGI, ELDE_BASLIGI, ELDE_TANIMI, EldeMiktari } from './elde.tsx';
 import { ExcelPenceresi } from './ExcelPenceresi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
 import { katalogDurumunuAl, katalogDurumunuSakla } from './donus.ts';
@@ -85,13 +84,14 @@ const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan ==
 
 // 4350: katalog her kartı tek satırda gösterir; her bilgi kendi sütunundadır (iki katlı hücre yok). Uzun yazı sütun genişliğinde
 // "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
-// Varsayılan sütun sırası da budur: ad, ne kadar olduğu, teknik bilgisi, en sonda kaydın durumu. Miktar adın yanındadır ki 768'de yana
-// kaydırmadan görünsün; kalite ve ölçü çoğu kartta addan da okunur.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
   { anahtar: 'ad', baslik: 'Malzeme adı' },
-  { anahtar: 'stok', baslik: ELDE_BASLIGI },
-  { anahtar: 'bosta', baslik: BOSTA_BASLIGI },
-  { anahtar: 'depoda', baslik: DEPODA_BASLIGI },
+  { anahtar: 'stok', baslik: 'Depoda' },
+  { anahtar: 'onay', baslik: 'Onay' },
+  { anahtar: 'resim', baslik: 'Teknik resim' },
+  { anahtar: 'rev', baslik: 'Revizyon' },
+  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
+  { anahtar: 'erp', baslik: 'ERP kodu' },
   { anahtar: 'tur', baslik: 'Tür' },
   { anahtar: 'aile', baslik: 'Aile' },
   { anahtar: 'kalite', baslik: 'Kalite' },
@@ -99,28 +99,22 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
   { anahtar: 'form', baslik: 'Form' },
   { anahtar: 'olcu', baslik: 'Ölçü' },
   { anahtar: 'durum', baslik: 'Durum' },
-  { anahtar: 'resim', baslik: 'Teknik resim' },
-  { anahtar: 'rev', baslik: 'Revizyon' },
-  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
-  { anahtar: 'erp', baslik: 'ERP kodu' },
-  { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
   { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
+  { anahtar: 'birim', baslik: 'Stok birimi' },
   { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'kayitIzi', baslik: KAYIT_IZI_BASLIGI },
-  { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'onaylayan', baslik: ONAYLAYAN_BASLIGI },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
   { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
-const STOK_SUTUNLARI: readonly string[] = ['stok', 'bosta', 'depoda'];
 const ONAYLAYAN = onaylayanSutunu<KatalogKarti>((k) => k.onaylar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
-// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır; onay özette yazar, yeri ada verilir.
-const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'bosta'];
+// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
+const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'onay'];
 const YENI_KART_EN_AZ = 3;
 const YENI_KART_LISTE_SINIRI = 8;
 
@@ -164,15 +158,10 @@ function sutunlar(
     { ...metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad), kartta: true },
     // Değer listeyle gelmez, görünen sayfa için ayrı okunur: sıralanmaz, süzülmez ve CSV'ye girmez.
     ...(stok?.okur ? [{
-      anahtar: 'stok', baslik: ELDE_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
-      hucre: (k: KatalogKarti) => <EldeMiktari stok={stok} no={k.no} yer={telefon ? 'telefon' : 'tablo'} />,
-    }, {
-      anahtar: 'bosta', baslik: BOSTA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
-      hucre: (k: KatalogKarti) => <BostaMiktari stok={stok} no={k.no} />,
-    }, {
-      anahtar: 'depoda', baslik: DEPODA_BASLIGI, hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: false,
+      anahtar: 'stok', baslik: 'Depoda', hizala: 'sag' as const, suzgecsiz: true, csv: false as const, kartta: true,
       hucre: (k: KatalogKarti) => <StokMiktari stok={stok} no={k.no} />,
     }] : []),
+    // 4520 a: Onay addan hemen sonra; son görünen sütun dar kalır, telefonda kod sütunu yapışık kalır (son sütun sığmazsa akar, 4015).
     {
       anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true, kartta: true,
       csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
@@ -235,7 +224,7 @@ function sutunlar(
       csv: (k) => k.kayit.rev?.length ?? 0, hucre: (k) => String(k.kayit.rev?.length ?? 0),
     },
   ];
-  return hepsi.filter((s) => !gizli.has(s.anahtar)).sort((x, y) => SUTUN_ANAHTARLARI.indexOf(x.anahtar) - SUTUN_ANAHTARLARI.indexOf(y.anahtar));
+  return hepsi.filter((s) => !gizli.has(s.anahtar));
 }
 
 function GrupSecimi({ kartlar, secili, sec, etiket }: { kartlar: readonly KatalogKarti[]; secili: ReadonlySet<string>; sec: (l: string[], acik: boolean) => void; etiket: string }) {
@@ -274,7 +263,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const genis = useGenis();
   const [siralama, siralamaYaz] = useState<Siralama | null>(donus?.siralama ?? null);
   const tur = seciliTur(sec);
-  const gizliOf = (t: string | null) => gizliCoz(t === null ? genelGizli : turGizli[t] ?? turGizlileri(t, SUTUN_ANAHTARLARI));
+  const gizliOf = (t: string | null) => (t === null ? genelGizli : turGizli[t] ?? turGizlileri(t, SUTUN_ANAHTARLARI));
   const gizliListe = gizliOf(tur);
   const gizliYaz = (l: string[], t = tur) => { if (t === null) genelGizliYaz(l); else turGizliYaz({ ...turGizli, [t]: l }); };
   const [ozetKimlik, ozetYaz] = useState<string | null>(null);
@@ -282,10 +271,6 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const secilenGizli = new Set(telefon ? SUTUN_ANAHTARLARI.filter((a) => !KART_SUTUNLARI.includes(a)) : tur === 'hammadde' ? gizliListe : [...gizliListe, 'durum']);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
-  useEffect(() => {
-    const sira = miktarlariYerlestir(duzen.sira);
-    if (sira !== duzen.sira) duzenYaz({ ...duzen, sira });
-  }, [duzen, duzenYaz]);
 
   const kisiId = oturum.data?.id ?? 0;
   const kisiAd = oturum.data?.ad ?? '';
@@ -542,9 +527,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 gorunumler={gorunumler} siralama={telefon ? { deger: siralama, sec: siralamaYaz } : null}
                 gruplama={{ deger: gruplama, sec: gruplamaYaz }} birim={{ deger: birim, sec: birimYaz }} aktarma={aktarmaOgeleri}
                 sutunlar={telefon ? null : {
-                  secenekler: GIZLENEBILIR_SUTUNLAR.filter((x) => (!STOK_SUTUNLARI.includes(x.anahtar) || stok.okur) && (x.anahtar !== 'durum' || tur === 'hammadde')),
+                  secenekler: GIZLENEBILIR_SUTUNLAR.filter((x) => (x.anahtar !== 'stok' || stok.okur) && (x.anahtar !== 'durum' || tur === 'hammadde')),
                   gizli: secilenGizli,
-                  degistir: (a, gorunsun) => { gizliYaz(gizliDegistir(gizliListe, a, !gorunsun)); },
+                  degistir: (a, gorunsun) => { gizliYaz(gorunsun ? gizliListe.filter((g) => g !== a) : [...gizliListe, a]); },
                   sifirla: () => { duzenYaz(null); gizliYaz(tur === null ? [...VARSAYILAN_GIZLI] : turGizlileri(tur, SUTUN_ANAHTARLARI)); },
                 }}
               />
@@ -578,7 +563,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                   kip="kayit"
                   izgara={{
                     anahtar: IZGARA,
-                    gizle: (a) => gizliYaz(gizliDegistir(gizliListe, a, true)),
+                    gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
                     grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
                     suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
                   }}
@@ -616,7 +601,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 <span><b>"{aranan}"</b> için yeni kart aç<small>{liste.length > 0 ? 'Aradığın yukarıda yoksa; yazdığın bilgiler dolu gelir' : 'Yazdığın bilgiler dolu gelir'}</small></span>
               </button>
             )}
-            <StokOkumaBilgisi stok={stok} tanim={ELDE_TANIMI} />
+            <StokOkumaBilgisi stok={stok} />
           </div>
         </div>
       )}

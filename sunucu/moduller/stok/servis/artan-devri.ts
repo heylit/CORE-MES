@@ -15,7 +15,6 @@ import { verilecekArtanlar } from './artan-kapisi.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
-import { artanPayiniDevret } from './pay.ts';
 import { emrinStatuPayi } from './rezerv-emri.ts';
 import { adimStatusu } from './uretim.ts';
 import { lotuEmreBagla } from './uretim-lotu.ts';
@@ -106,7 +105,6 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     artani(await satir());
     const once = { ayrilan: await ayrilani(db, yer, uretimEmriId), ...await isinPayi(db, yer, uretimEmriId) };
     const devirId = await sorgular.artanDevriYaz(db, { ...yer, miktar: bindenMetin(miktar), eskiEmirId, yeniEmirId: uretimEmriId, kisiId });
-    await artanPayiniDevret(db, { yer, eski: eskiEmirId, yeni: uretimEmriId, miktar, kisiId });
     const ayrilacak = devirdeAyrilacak(miktar, once);
     if (ayrilacak > 0n) {
       const r = { malzemeId: yer.malzemeId, statuId: yer.statuId, uretimEmriId, miktar: bindenMetin(ayrilacak) };
@@ -141,7 +139,6 @@ export async function artanDevriGeriAl(db: Db, kisiId: number, id: number): Prom
     const serbest = (await verilecekArtanlar(db, [d.malzemeId])).find((s) => s.konumId === yer.konumId && s.partiId === yer.partiId && s.statuId === yer.statuId && s.kaliteDurumu === yer.kaliteDurumu);
     if (serbest === undefined || binde(serbest.serbest) < miktar) throw cakisma('Parça yolda; önce teslimi geri çekin.');
     await sorgular.artanDevriYaz(db, { ...yer, miktar: d.miktar, eskiEmirId: d.yeniEmirId, yeniEmirId: d.eskiEmirId, geriAlinanId: id, kisiId });
-    await artanPayiniDevret(db, { yer, eski: d.yeniEmirId, yeni: d.eskiEmirId, miktar, kisiId });
     const r = { malzemeId: yer.malzemeId, statuId: yer.statuId, uretimEmriId: d.yeniEmirId };
     const dusen = await sorgular.rezerveAzalt(db, { ...r, miktar: d.miktar });
     if (binde(dusen) > 0n) await sorgular.rezerveKaydiYaz(db, { ...r, miktar: dusen, tur: 'kaldir', neden: `${emirNoDe(nolar, d.eskiEmirId) ?? ''} işinden verilen artan parça geri alındı`, kisiId });

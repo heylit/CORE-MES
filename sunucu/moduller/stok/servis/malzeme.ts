@@ -22,8 +22,8 @@ import { statuler, bekleyenEmirler, rezerveListesi } from './uretim.ts';
 
 // ---- Malzeme gözüyle stok -------------------------------------------------------------------------------------------------
 // Açık emirlere ayrılan toplam, malzeme başına (kapanan ya da iptal edilen emrinki sayılmaz).
-async function rezerveToplamlari(db: Db, malzemeIdler: number[], yalnizStatusuz = false): Promise<Map<number, bigint>> {
-  const satirlar = malzemeIdler.length === 0 ? [] : (await sorgular.rezerveler(db, malzemeIdler)).filter((r) => !yalnizStatusuz || r.statuId === null);
+async function rezerveToplamlari(db: Db, malzemeIdler: number[]): Promise<Map<number, bigint>> {
+  const satirlar = malzemeIdler.length === 0 ? [] : await sorgular.rezerveler(db, malzemeIdler);
   const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
   const t = new Map<number, bigint>();
   for (const r of satirlar) {
@@ -46,24 +46,16 @@ export async function malzemeMiktarlari(db: Db, idler: number[]): Promise<Malzem
   const kartlar = await malzemeOzetleri(db, idler);
   const stoklu = idler.filter((id) => { const k = kartlar.get(id); return k !== undefined && stoklanirMi(k.tur); });
   const stok = await sorgular.istekStoklari(db, stoklu);
-  const toplamlar = new Map((await sorgular.kartToplamlari(db, stoklu)).map((t) => [t.malzemeId, t]));
-  const gruplar = await sorgular.degerGrubuMalzemeToplamlari(db, stoklu);
-  const ayrilanlar = await rezerveToplamlari(db, stoklu, true);
   const statuAdlari = stok.some((r) => r.statuId !== null) ? new Map((await statuler(db)).statuler.map((t) => [t.id, t.ad])) : new Map<number, string>();
   return {
     satirlar: idler.map((id) => {
       const k = kartlar.get(id);
-      if (!k || !stoklanirMi(k.tur)) return { malzemeId: id, birim: k?.birim ?? null, kullanilabilir: null, statuler: [], elde: null };
+      if (!k || !stoklanirMi(k.tur)) return { malzemeId: id, birim: k?.birim ?? null, kullanilabilir: null, statuler: [] };
       const satirlar = stok.filter((r) => r.malzemeId === id);
       return {
         malzemeId: id, birim: k.birim,
         kullanilabilir: satirlar.find((r) => r.statuId === null)?.miktar ?? '0',
         statuler: satirlar.flatMap((r) => (r.statuId === null ? [] : [{ statuId: r.statuId, ad: statuAdlari.get(r.statuId) ?? null, miktar: r.miktar }])),
-        elde: {
-          toplam: bindenMetin(binde(toplamlar.get(id)?.toplam ?? '0')), serbest: bindenMetin(binde(toplamlar.get(id)?.serbest ?? '0')),
-          ayrilan: bindenMetin(ayrilanlar.get(id) ?? 0n),
-          gruplar: gruplar.flatMap((g) => (g.malzemeId === id && binde(g.toplam) !== 0n ? [{ grup: g.grup, miktar: bindenMetin(binde(g.toplam)) }] : [])),
-        },
       };
     }),
   };
@@ -267,7 +259,7 @@ export async function partiIzi(db: Db, id: number): Promise<PartiIziCevabi> {
   return {
     parti: (await partileriCevir(db, [p]))[0]!, hareketler: await hareketleriCevir(db, h), emirler,
     sevkler: emirler.flatMap((e) => (sevkler.get(e) ?? []).map((x) => ({
-      emirId: e, isId: x.isId, kalemId: x.kalemId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi, ...(x.bizimArac ? { bizimArac: true } : {}),
+      emirId: e, isId: x.isId, kalemId: x.kalemId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi,
     }))),
     kartlar, ...kartCiktilari, ...ciktilar,
     yapildigi: p.uretimEmriId === null ? null : await yapildigiMalzemeler(db, p),

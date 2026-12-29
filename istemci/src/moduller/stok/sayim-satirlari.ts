@@ -3,7 +3,7 @@ import type { BakiyeSatiri, KonumAyrintiCevabi, SayimGovdesi } from '#paylasilan
 
 // 4997: gözün sayılacak satırları (malzeme, lot, statü, kalite). Kör sayımdır (1279 a): sistem miktarı ekrana çıkmaz, yalnız sayım
 // sırasında değişip değişmediğini sunucu anlasın diye geri gönderilir.
-export interface SistemYigini extends SayimYigini { malzemeAd: string | null; partiEtiketi: string | null; miktar: string; yolda: string | null; goturulen?: string; eksiSayilir?: true }
+export interface SistemYigini extends SayimYigini { malzemeAd: string | null; partiEtiketi: string | null; miktar: string; yolda: string | null; eksiSayilir?: true }
 export interface SayilmayanYigin extends SayimYigini { malzemeAd: string | null; neden: string }
 export interface SayilacakGoz { konumId: number; sonHareketId: number; satirlar: SistemYigini[]; sayilmayanlar: SayilmayanYigin[]; yolaCikan: number; firmadakiler: SayimYigini[] }
 
@@ -16,7 +16,7 @@ const sayilirMi = (b: SistemYigini): boolean => b.eksiSayilir === true || kalan(
 export function sayilacakGoz(g: Pick<KonumAyrintiCevabi, 'bakiyeler' | 'sonHareketId'> & { konum: { id: number; tur: string } }): SayilacakGoz {
   const hepsi = g.bakiyeler.map((b: BakiyeSatiri): SistemYigini => ({
     malzemeId: b.malzemeId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu ?? 'serbest', malzemeAd: b.malzemeAd, partiEtiketi: b.partiEtiketi,
-    miktar: b.miktar, yolda: b.yolda ?? null, ...(b.goturulen === undefined ? {} : { goturulen: b.goturulen }), ...(b.sayilmazNedeni === null ? { eksiSayilir: true as const } : {}),
+    miktar: b.miktar, yolda: b.yolda ?? null, ...(b.sayilmazNedeni === null ? { eksiSayilir: true as const } : {}),
   }));
   const firma = yalnizSerbestSayilirMi(g.konum.tur);
   const durumlu = hepsi.filter((b) => !serbestYiginMi(b));

@@ -318,8 +318,8 @@ describe('sevkiyat kontrol listesi (gerçek PostgreSQL)', () => {
     const yaz = async (kalemIdleri: number[], cerez = depocu) => istek(cerez, 'POST', '/sevkiyat/kontrol-listesi', { kalemIdleri, isaretler: await isaretler(), not: null });
     red(await yaz([kalemler[0]!, baska]), 422, /aynı firmaya/);
     const cikmamis = await kapidan(firma[1]!);
-    red(await yaz([...kalemler, cikmamis]), 422, /çıkışı yapılmamış/);
-    assert.deepEqual((await eksikler()).filter((e) => e.yer === 'Deneme Müşteri B').map((e) => [e.kalemIdleri, e.isIdleri, e.durum, e.goturenler]), [[kalemler, [], 'listesiz', ['firma']]]);
+    red(await yaz([...kalemler, cikmamis]), 422, /henüz almamış/);
+    assert.deepEqual((await eksikler()).filter((e) => e.yer === 'Deneme Müşteri B').map((e) => [e.kalemIdleri, e.isIdleri, e.durum]), [[kalemler, [], 'listesiz']]);
     tamam(await yaz(kalemler));
     assert.deepEqual((await eksikler()).filter((e) => e.yer === 'Deneme Müşteri B'), []);
     const durumlar = await Promise.all(kalemler.map((kalem) => durumOf({ kalem })));
@@ -336,16 +336,6 @@ describe('sevkiyat kontrol listesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([await sorulan(aracla), await sorulan(999_999), await sorulan(cikmamis)], [sorulmaz, sorulmaz, { maddeler: await maddeler(), firmaAd: 'Deneme Müşteri B' }]);
     tamam(await cikis(aracla));
     assert.deepEqual([await durumOf({ kalem: aracla }), await haberSayisi()], [undefined, sayi]);
-  });
-
-  test('5416: araç planı olmadan bizim araçla giden kalemin listesi de sorulur, eksikse kaliteye gider; satır götüreni söyler', async () => {
-    const firma4 = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri D', 'musteri', $1) RETURNING id", [kaliteciId]);
-    const [bizim, alinan] = [await kapidan(firma4), await kapidan(firma4)];
-    const once = await haberSayisi();
-    for (const k of [bizim, alinan]) tamam(await cikis(k));
-    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET tasima = 'biz' WHERE id = $1", [bizim]);
-    assert.equal(await haberSayisi(), once + 1);
-    assert.deepEqual((await eksikler()).filter((e) => e.yer === 'Deneme Müşteri D').map((e) => [e.kalemIdleri, e.goturenler]), [[[bizim, alinan], ['firma', 'biz']]]);
   });
 
   test('durumlar aralığa göre gelir: iş sefer ya da teslim gününde, kalem tesis gününde; iptal edilen iş gelmez', async () => {

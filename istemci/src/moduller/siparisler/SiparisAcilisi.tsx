@@ -20,7 +20,6 @@ const ATLAMA_METNI: Record<NonNullable<SiparisAcilisiSatiri['atlama']>, string> 
   'tam-sayi-degil': 'Adet tam sayı değil, emir açılmaz',
   stoktan: 'Stoktan karşılanır: eldeki stok kadar ayırma isteği açılır, emir açılmaz',
   'satin-alinir': 'Satın alınır: satın almanın ön talep listesine düşer, emir açılmaz',
-  rework: 'Rework türünde yeni emir açılmaz',
 };
 
 export const useSiparisAcilisi = (siparisId: number, acik = true) => useQuery({
@@ -235,9 +234,8 @@ export function useEksikleriAc(siparisId: number) {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparisId) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
       const acilan = s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
-      const uyarilar = s.uyarilar ?? [];
-      // Bildirim kısa süre durur; çok uyarı sığmaz, hepsi kartta da yazar.
-      bildir(uyarilar.length > 0 ? 'bilgi' : 'tamam', [acilan, ...(uyarilar.length > 1 ? [`${String(uyarilar.length)} kalemde uyarı var; nedeni kartta.`] : uyarilar)].join(' '));
+      // 4323 D3c: dağıtılamayan takvim partileri kartta da yazılır; bildirim yalnız haber verir.
+      bildir(s.uyarilar?.length ? 'bilgi' : 'tamam', s.uyarilar?.length ? `${acilan} ${String(s.uyarilar.length)} kalemin teslim takvimi partileri açılamadı; nedeni kartta.` : acilan);
     },
   });
 }

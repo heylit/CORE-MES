@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OkutYeri } from '#paylasilan/sozlesme/stok.ts';
 import { ayniYer, kutuKomutu, onayIpucu, yerKarari, type OnaySatiri } from './kutu-okutma-kurallar.ts';
-import { DEPO_RAFA_KOYSUN } from './son-adim-yeri.ts';
 
 const yer = (konumId: number, istasyonId: number | null, ad: string): OkutYeri => ({ konumId, kod: `ORN-${String(konumId)}`, ad, tur: istasyonId === null ? 'depo_zemini' : 'istasyon', istasyonId });
 const satir = (anahtar: string, nereye: string, hedefYer: OnaySatiri['hedefYer']): OnaySatiri => ({ anahtar, ad: anahtar, nereye, hedefYer });
@@ -30,6 +29,5 @@ describe('4868 yer etiketiyle onay', () => {
   it('ipucu tek yerde adını, çok yerde kuralı yazar', () => {
     expect([onayIpucu([FREZE]), onayIpucu([SECILMEDI])]).toEqual(['Onay: düğmeye bas ya da Freze yer etiketini okut.', null]);
     expect(onayIpucu([FREZE, DEPO])).toContain('yalnız oraya gidenler');
-    expect(onayIpucu([satir('d', DEPO_RAFA_KOYSUN, { konumId: 40 })]), 'depo girişinin çalışana gösterilen etiketi yok').toBe('Onay: düğmeye bas.');
   });
 });

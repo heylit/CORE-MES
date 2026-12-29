@@ -13,8 +13,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { lotlarinRedPaylari } from './disari.ts';
-import { kaliteDegistir, karantinaSahibiCozucusuKaydet, statuTasi, teslimGonder } from './servis.ts';
+import { partilerinRedGirisleri, partilerinSayimdaBulunanRedi } from './disari.ts';
+import { kaliteDegistir, statuTasi, teslimGonder } from './servis.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -521,12 +521,10 @@ describe('stok: statülü ve serbest olmayan stoğun sayımı (gerçek PostgreSQ
     }
   });
 
-  test('K25, K26, K40, K41: sayım red kararı vermez; fazla, eksik ve geri alınmış sayım redin sahibini değiştirmez, sayımda bulunan miktar ayrıca okunur', async (t) => {
+  test('K25, K26, K40, K41: sayım red kararı vermez; fazla, eksik ve geri alınmış sayım redin girişini değiştirmez, sayımda bulunan miktar ayrıca okunur', async () => {
     const { k, p, z } = await stoklu('5');
     const giris = await kaliteYap(k, z, p, 'serbest', 'red', 5n);
-    karantinaSahibiCozucusuKaydet(async (_db, idler) => new Map(idler.filter((id) => id === giris).map((id) => [id, { kimlik: 'ORN-U', birakmaz: false }])));
-    t.after(() => { karantinaSahibiCozucusuKaydet(null); });
-    const oku = async () => (await o().vt.tx((db) => lotlarinRedPaylari(db, [p]))).get(p)!.paylar.map((x) => [x.tur, x.sahip, x.miktar]);
+    const oku = async () => o().vt.tx(async (db) => [(await partilerinRedGirisleri(db, [p])).get(p), await partilerinSayimdaBulunanRedi(db, [p])]);
     const saydir = async (sayilan: string): Promise<number> => {
       assert.equal((await say('depo', z, [k, p, sayilan, null, 'red'])).govde.onayaGiden, 1);
       const f = await bekleyen(k);
@@ -534,20 +532,20 @@ describe('stok: statülü ve serbest olmayan stoğun sayımı (gerçek PostgreSQ
       return (await farklar()).farklar.find((x) => x.id === f.id)!.hareketId!;
     };
     const geriAl = async (h: number) => assert.equal((await istek('mudur', 'POST', '/stok/hareketler/geri-al', { hareketIdler: [h] })).durum, 200);
-    assert.deepEqual(await oku(), [['uygunsuzluk', 'ORN-U', 5000n]]);
+    assert.deepEqual(await oku(), [[giris], []]);
     await saydir('4');
-    assert.deepEqual(await oku(), [['uygunsuzluk', 'ORN-U', 4000n]]);
+    assert.deepEqual(await oku(), [[giris], []]);
     const fazla = await saydir('7');
-    assert.deepEqual(await oku(), [['uygunsuzluk', 'ORN-U', 4000n], ['sayim', null, 3000n]]);
+    assert.deepEqual(await oku(), [[giris], [{ partiId: p, miktar: '3' }]]);
     await geriAl(fazla);
     const bitti = await saydir('0');
-    assert.deepEqual(await oku(), []);
+    assert.deepEqual(await oku(), [[], []]);
     await geriAl(bitti);
-    assert.deepEqual(await oku(), [['uygunsuzluk', 'ORN-U', 4000n]], 'geri alınan sayım redi başlatmaz');
+    assert.deepEqual(await oku(), [[giris], []], 'geri alınan sayım redi başlatmaz');
     await saydir('0');
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'red', 1, now()) ON CONFLICT DO NOTHING", [k, z, p]);
     await saydir('3');
-    assert.deepEqual(await oku(), [['sayim', null, 2000n], ['baska', null, 1000n]], 'kararı olmayan red hiçbir uygunsuzluğun değildir');
+    assert.deepEqual(await oku(), [[], [{ partiId: p, miktar: '2' }]], 'kararı olmayan red yalnız sayımdan bilinir');
   });
 
   test('sayarken göze girip çıkan işlem görmüş parça da bulunur; gerçek serbest adet yazılır', async () => {

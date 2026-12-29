@@ -1,8 +1,6 @@
 // 4414: talebin sayfasındaki kalem tablosunun sütunları ve satır açılınca görünen kart ayrıntısı (eski Taleplerim kalem tablosundan).
-import { parcaHaliMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Rozet, Simge, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { ParcaHali } from '../ekran/ParcaHali.tsx';
 import { ayrintiyiBirlestir, useKartSatirlari } from '../merkez/kart-satirlari.ts';
 import { revYaz } from '../rev-yaz.ts';
 import { karsilikYaz } from './ortak.ts';
@@ -46,13 +44,11 @@ export const uygulananMetni = (x: Kalem): string | null =>
 const hizmetMi = (x: Kalem): boolean => x.malzeme?.kart?.tur === 'hizmet' || x.uygulanan !== null || x.fasonAdim !== null;
 // `bilinir`: kalemin bağları bu kişiye geldi. Gelmediyse hizmet kalemi "Belirtilmedi" diye yazılmaz; sütun çizilmez.
 export const kalemBagSutunlari = (bilinir: boolean): readonly Sutun<Kalem>[] => [
-  { anahtar: 'islenen', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true,
-    csv: (x) => [uygulananMetni(x), x.parcaHali && parcaHaliMetni(x.parcaHali)].filter(Boolean).join(' · ') || null, hucre: (x) => (x.uygulanan ? (
+  { anahtar: 'islenen', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, csv: uygulananMetni, hucre: (x) => (x.uygulanan ? (
     <span className="sa-talep-kalem-hucre">
       <b>{x.uygulananAd || x.uygulananKod || x.uygulanan}</b>
       {(x.uygulananKod && x.uygulananAd) || x.uygulananRevizyon
         ? <span className="sa-talep-not">{[x.uygulananAd ? x.uygulananKod : null, revYaz(x.uygulananRevizyon)].filter(Boolean).join(' · ')}</span> : null}
-      <ParcaHali h={x.parcaHali} />
     </span>
   ) : bilinir && hizmetMi(x) ? <span className="sa-talep-uyari">Belirtilmedi</span> : null) },
   { anahtar: 'fason', baslik: 'Fason adım', kartta: true, bossaGizle: true, hucre: (x) => x.fasonAdim },

@@ -52,25 +52,3 @@ describe('Formun önerdiği satır (3657)', () => {
     expect(bitir).toHaveBeenLastCalledWith({ projeId: 5, siparisSatiriId: 52 });
   });
 });
-
-describe('Siparişi olmayan proje (5463)', () => {
-  const satirsiz = { ...SECENEK, projeler: [{ id: 4, kod: 'ORN-PRJ-0', ad: 'Başka', satirlar: [] }, SECENEK.projeler[0]!] } satisfies AcilisSecenekleri;
-  it('formdaki proje önseçilidir; siparişsiz açılacağını söyler ve satır istemeden açar', () => {
-    const bitir = vi.fn();
-    render(<EmirProjeSecimi secenekler={satirsiz} onSatir={77} onProje={4} bitir={bitir} />);
-    expect(screen.getByRole('status').textContent).toBe('Bu projede bu ürünün onaylı siparişi yok. Emir projeye bağlanır, siparişe bağlanmaz.');
-    expect(screen.queryByText('Üretim çeşidi')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Emri aç/ }));
-    expect(bitir).toHaveBeenLastCalledWith({ projeId: 4, siparisSatiriId: null });
-  });
-  it('tek satırlı projede emrin bağlanacağı satır yazar', () => {
-    render(<EmirProjeSecimi secenekler={satirsiz} onProje={5} bitir={vi.fn()} />);
-    expect(screen.getByRole('status').textContent).toBe('Emir SS-2026-0001 / satır 1 satırına bağlanır.');
-  });
-  it('formun satırı kalktıysa çok satırlı projede eski satır seçili sayılmaz; satır seçilene kadar açılmaz', () => {
-    const proje = SECENEK.projeler[0]!;
-    const ikiSatir = { ...SECENEK, projeler: [{ ...proje, satirlar: [1, 2].map((n) => ({ ...proje.satirlar[0]!, id: 900 + n, satirNo: n })) }] } satisfies AcilisSecenekleri;
-    render(<EmirProjeSecimi secenekler={ikiSatir} onSatir={77} onProje={proje.id} bitir={vi.fn()} />);
-    expect((screen.getByRole('button', { name: /Emri aç/ }) as HTMLButtonElement).disabled).toBe(true);
-  });
-});

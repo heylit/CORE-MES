@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { EMIR_TURU_ADLARI, YENI_KAYIT_TUR_ADLARI, yeniKayitTuruMu } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -15,8 +15,7 @@ import { oneriAdaylari, oneriDegerleri, teslimBagsizMi, type OneriAdayi } from '
 import { altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
 import { bosCokKatman, CokKatmanPaneli, type CokKatmanSecimi } from './CokKatman.tsx';
 import { EmirAyrintisi, PlanHucresi } from './EmirAyrintisi.tsx';
-import { SIPARISSIZ_PROJE } from '../../kopru.ts';
-import { AramaliAlan, PROJESIZ_ACMA, projeSecenekleri, satirAltMetni, SecimOzeti } from './ProjeSecimi.tsx';
+import { AramaliAlan, projeSecenekleri, satirAltMetni, SecimOzeti } from './ProjeSecimi.tsx';
 import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyonu.tsx';
 import { planMetni, tamponRozeti, turAdi } from './gorunum.ts';
 import { acilanEmir, guncelSurum, useEmirKomutu } from './komut.ts';
@@ -26,7 +25,7 @@ import {
 } from './kurallar.ts';
 
 const PROJELER_YOLU = '/projeler';
-const TUR_SECENEKLERI = YENI_KAYIT_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 const URUN_ONEKI = 'urun:';
 
@@ -279,7 +278,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   // 4924: ürün ve miktar yalnız çağıran verdiyse (sipariş, öneri) dolu gelir; kendiliğinden dolu gelen ürünle yanlış emir açılıyordu.
   const [f, setF] = useState<YeniFormDurumu>({
     urun: ilkUrun !== null && urunler.some((u) => u.id === ilkUrun) ? ilkUrun : '', miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet) ? ilkAdet : '', baslangic: ilk, teslim: isGunuEkle(ilk, 9, tatiller), oncelik: '3', durum: 'serbest',
-    tur: ilkTur !== null && yeniKayitTuruMu(ilkTur) ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
+    tur: ilkTur !== null && ilkTur in EMIR_TURU_ADLARI ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
   });
   // 3657: miktar ve teslim önerisi; elle değiştirilen alan öneriyle ezilmez. Birden çok aday satırda kullanıcı seçene kadar öneri yoktur.
   // 4283: proje, sipariş satırı ve üretim çeşidi formda seçilir; köprü pencere açmadan bu seçimle gönderir.
@@ -337,12 +336,10 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
 
   const adaylar = useMemo(() => oneriAdaylari(acilis.data), [acilis.data]);
   const oneri = satir === undefined ? null : adaylar.find((a) => a.satirId === satir.id) ?? null;
-  const satirYok = proje !== undefined && proje.satirlar.length === 0;
-  // Projenin onaylı siparişinde bu ürün yoksa seçilecek satır da yoktur: emir projeye bağlı, siparişe bağsız açılır.
-  const projeEksik = projeler.length > 0 && (proje === undefined || (satirSorulur && satir === undefined));
+  const projeEksik = projeler.length > 0 && (proje === undefined || satir === undefined);
   const adayAnahtari = adaylar.map((a) => String(a.satirId)).join(',');
   const varsayilanTeslim = isGunuEkle(ilk, 9, tatiller);
-  useEffect(() => { setPs(BOS_PROJE_SECIMI); }, [adayAnahtari, f.urun, f.tur]);
+  useEffect(() => { setPs(BOS_PROJE_SECIMI); }, [adayAnahtari]);
   useEffect(() => {
     const deger = oneri === null ? null : oneriDegerleri(oneri);
     setF((g) => ({
@@ -391,7 +388,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.baslangic) || !/^\d{4}-\d{2}-\d{2}$/.test(f.teslim)) { setHata('Başlangıç ve teslim tarihini girin.'); return; }
     // K19 a: geçmiş teslim engel değildir; emir kullanıcı onaylayınca açılır.
     if (gecmis && !gecmisOnayli) { setGecmisSorusu(true); return; }
-    // Çok katmanlı emir bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
+    // Çok katmanlı emir açılırken bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
     const bolunur = !cokAcik && (bolme.tur === 'parti' || bolme.tur === 'kol');
     if (!rotali && bolunur) { setHata('Rotasız emir açılırken bölünmez; adımları ekledikten sonra bölün.'); return; }
     const b = bolunur ? bolmeSonucu(girdi, bolme) : null;
@@ -401,10 +398,9 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       itemId: f.urun, qty: adet.deger, start: f.baslangic, due: f.teslim, priority: Number(f.oncelik), note: f.not.trim(), tur, taslak: f.durum === 'taslak',
       // Proje penceresi bu satırı önseçili açar (kopru.ts); sunucuya gitmez.
       ...(oneri === null ? {} : { oneriSatiri: oneri.satirId }),
-      // 4283: formdaki seçim; köprü güncel seçeneklerde doğrular, tutarsızsa pencereyle sorar. Tek satır da gider: formun gösterdiği bağ
-      // arada değiştiyse emir sessizce başka satıra bağlı ya da bağsız açılmaz.
+      // 4283: formdaki seçim; köprü güncel seçeneklerde doğrular, tutarsızsa pencereyle sorar.
       ...(proje === undefined ? {} : {
-        projeSecimi: { projeId: proje.id, siparisSatiriId: satir?.id ?? null, ...(parti === undefined ? {} : { parti: { id: parti.id, emirTuru: parti.emirTuru } }) },
+        projeSecimi: { projeId: proje.id, siparisSatiriId: satirSorulur ? satir?.id ?? null : null, ...(parti === undefined ? {} : { parti: { id: parti.id, emirTuru: parti.emirTuru } }) },
       }),
       ...(eskiRevizyon === null ? {} : { eskiRevizyonGerekcesi: f.revizyonGerekcesi.trim() }),
       ...(parcaSecili === '' ? {} : { parcaCizimRevizyonId: Number(parcaSecili) }),
@@ -500,19 +496,13 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
           <h3 id="yeni-emir-proje"><Simge ad="clipboard-check" boyut="k" />Proje ve sipariş</h3>
           {projeYok ? (
             <p className="tc-rr3-uyari" role="status">
-              <Simge ad="alert" boyut="k" />Bu ürün için açık proje yok; bu türde üretim emri bir projeyle açılır. {PROJESIZ_ACMA} <Link to={PROJELER_YOLU}>Projeler</Link>
+              <Simge ad="alert" boyut="k" />Bu ürün için açık proje yok; bu türde üretim emri bir projeyle açılır. <Link to={PROJELER_YOLU}>Projeler</Link>
             </p>
           ) : (
             <div className="tc-rr3-form">
               <AramaliAlan
                 etiket="Proje" zorunlu deger={proje === undefined ? '' : String(proje.id)} yerTutucu="Proje seçin" secenekler={projeSecenekleri(projeler)}
-                {...(proje === undefined ? { ipucu: PROJESIZ_ACMA } : {})}
-                sec={(v) => {
-                  setPs({ ...BOS_PROJE_SECIMI, projeId: Number(v) });
-                  // Satırı olmayan projenin önerisi de yoktur: elle yazılan miktar ve teslim kalır.
-                  if (projeler.find((p) => p.id === Number(v))?.satirlar.length !== 0) setElle({ miktar: false, teslim: false });
-                  setHata(null);
-                }}
+                sec={(v) => { setPs({ ...BOS_PROJE_SECIMI, projeId: Number(v) }); setElle({ miktar: false, teslim: false }); setHata(null); }}
               />
               {proje !== undefined && satirSorulur && (
                 <div data-genis="">
@@ -533,7 +523,6 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
               {proje !== undefined && <SecimOzeti proje={proje} satir={satir} oneri={oneri} />}
             </div>
           )}
-          {satirYok && <p className="tc-rr3-uyari" data-bilgi="" role="status"><Simge ad="eye" boyut="k" />{SIPARISSIZ_PROJE}</p>}
           {oneri !== null && (
             <p className={teslimBagsizMi(f.teslim, oneri) ? 'tc-rr3-uyari-kutu' : 'tc-rr3-uyari'} data-bilgi={teslimBagsizMi(f.teslim, oneri) ? undefined : ''} role="status">
               <Simge ad={teslimBagsizMi(f.teslim, oneri) ? 'alert' : 'check'} boyut="k" />
@@ -593,7 +582,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
           {cokKatmanVar && (
             <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} stokOku={yetki.stokOku} />
           )}
-          {cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir partilere bölünemez; açıldıktan sonra da bölünemez. Parti parti üretecekseniz her parti için ayrı emir açın.</p>}
+          {cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir açılırken bölünmez; sunucu bölmeyi bu emirde henüz kabul etmiyor.</p>}
           {!cokAcik && (
             <BolmePaneli
               yeni anaTur={tur} girdi={girdi} adimlar={adimlar} baslamis={[]} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={setBolme}
@@ -605,7 +594,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       <div className="tc-rr3-arac" data-alt="">
         {hata && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
         {vazgec && <Dugme onClick={vazgec}>Vazgeç</Dugme>}
-        <Dugme tur="birincil" simge="check" yukleniyor={komut.mesgul} disabled={projeYok || rotasizKapali} onClick={() => { void olustur(); }}>Emri oluştur</Dugme>
+        <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={komut.mesgul} disabled={projeYok || rotasizKapali} onClick={() => { void olustur(); }}>Emri oluştur</Dugme>
       </div>
       {gecmisSorusu && (
         <Pencere acik kapat={() => { setGecmisSorusu(false); }} baslik="Teslim tarihi geçmişte" alt={(

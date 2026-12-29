@@ -16,8 +16,8 @@ import { komuttaIsMalzemeleri } from './uretim.ts';
 const TUR = 'stok.artan-onayi-istendi';
 
 // İşin kendi adına açılmış numarasız kartı başka işe geçemez: lot bağlama yalnız numaralı lotu taşır.
-export const satirEngeli = (x: { konumTuru: string; partiEmriId: number | null; uretimLotuId: number | null; hatalili?: true }): string | null =>
-  artanYeriEngeli(x.konumTuru) ?? (x.hatalili ? 'Lotta hatalı parça var; önce kaliteye teslim edilsin.' : null) ?? (x.partiEmriId !== null && x.uretimLotuId === null ? 'Parça, eski işin numarasız malzeme kartında; başka işe verilemez.' : null);
+export const satirEngeli = (x: { konumTuru: string; partiEmriId: number | null; uretimLotuId: number | null }): string | null =>
+  artanYeriEngeli(x.konumTuru) ?? (x.partiEmriId !== null && x.uretimLotuId === null ? 'Parça, eski işin numarasız malzeme kartında; başka işe verilemez.' : null);
 
 export async function devirIsleri(db: Db, emirler: readonly number[]): Promise<Map<number, DevirIsi>> {
   const ozetler = await uretimEmriOzetleri(db, emirler);

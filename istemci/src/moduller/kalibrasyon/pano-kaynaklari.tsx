@@ -31,5 +31,5 @@ function Kalibrasyon() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'kalibrasyon-is', tur: 'is', baslik: 'Kalibrasyon', simge: 'ruler', sira: 300, islem: 'sayfa.kalibrasyon', veya: ['kalibrasyon.oku'], yolunda: 'Vadesi geçen kalibrasyon yok', masaustu: 'evet', kaynak: Kalibrasyon },
+  { anahtar: 'kalibrasyon-is', tur: 'is', baslik: 'Kalibrasyon', simge: 'ruler', sira: 300, islem: 'sayfa.kalibrasyon', veya: ['kalibrasyon.oku'], yolunda: 'Vadesi geçen kalibrasyon yok', kaynak: Kalibrasyon },
 ];

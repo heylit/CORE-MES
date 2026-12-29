@@ -16,7 +16,7 @@ type Maddeler = EksikSatiri['maddeler'];
 const iso3 = (madde: string): Maddeler => [{ belge: 'iso9001', madde }, { belge: 'as9100', madde }, { belge: 'iso27001', madde }];
 const iso2 = (madde: string): Maddeler => [{ belge: 'iso9001', madde }, { belge: 'as9100', madde }];
 const eydep = (madde: string): Maddeler => [{ belge: 'eydep', madde }];
-export const MADDELER = {
+const MADDELER = {
   kalibrasyon: [...iso2('7.1.5'), ...eydep('Altyapı')],
   faaliyet: [...iso3('10.2'), ...eydep('Kalite yönetimi')],
   uygunsuzluk: [...iso2('8.7'), ...eydep('Kalite yönetimi')],
@@ -47,7 +47,7 @@ function topla(l: readonly Kayit[]): Kayit[] {
   return [...adet.values()].map(({ k, n }) => (n === 1 ? k : { ...k, aciklama: `${k.aciklama ?? ''} (${String(n)} kayıt)` }));
 }
 
-export function satir(g: SatirGirdisi): EksikSatiri {
+function satir(g: SatirGirdisi): EksikSatiri {
   const yetki = g.yetki ?? { ayrinti: true, sayfa: true };
   const hepsi = g.kayitlar ?? [];
   const gizli = !yetki.ayrinti && hepsi.length > 0;

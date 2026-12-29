@@ -1,14 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, yetkiYok } from '#cekirdek/hata.ts';
-import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import type { KmGorulenAyirma } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
-import type { KmCevapBekleyenlerCevabi, KmOlcumCevabi, KmOlcumCevabiSonucu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
+import type { KmCevapBekleyenlerCevabi, KmOlcumCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { isEmriOzetleri, kapanisSonuclari, olcumAyirmasiIcinKilitle, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
-import { olcumuAyir } from '../ayirma/servis.ts';
+import { isEmriOzetleri, kapanisSonuclari, kararBekleyenAdimlariKilitle, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { numuneKilitle } from '../sorgular.ts';
 import { CEVAP_ILETILERI, cevaplayabilirMi, kapaliEmirReddi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -44,22 +41,19 @@ export async function cevapBekleyenler(db: Db, kullanici: Kullanici): Promise<Km
   };
 }
 
-const HESAPSIZ: KmGorulenAyirma = { ayrilacak: 0, kalan: [] };
 // Kararla yarışmaz: karar gibi önce numuneyi, sonra emri kilitler ve kararı kilitten sonra okur. Biri kaybeder; karar düşürülmüş ölçümle verilmez.
-// "Doğru" denince son uygun ölçümden beri sayılan parça aynı işlemde kalite kararına ayrılır.
-export async function olcumuCevapla(
-  db: Db, kullanici: Kullanici, olcumId: number, { cevap, gorulen = HESAPSIZ }: { cevap: KmOlcumCevabi; gorulen?: KmGorulenAyirma | undefined }, gunluk: Gunluk,
-): Promise<KmOlcumCevabiSonucu> {
+export async function olcumuCevapla(db: Db, kullanici: Kullanici, olcumId: number, cevap: KmOlcumCevabi): Promise<{ tamam: true }> {
   const o = await sorgular.olcumBul(db, olcumId);
   if (o === null) throw bulunamadi(CEVAP_ILETILERI.yok);
   const kisi = cevaplayan(kullanici);
   if (!cevaplayabilirMi(o, kisi)) throw yetkiYok();
   if (o.numuneId !== null) await numuneKilitle(db, o.numuneId);
-  await olcumAyirmasiIcinKilitle(db, o.uretimEmriId);
-  if ((await kapanisSonuclari(db, [o.uretimEmriId])).get(o.uretimEmriId) != null && kapaliEmirReddi(cevap, kisi.onaylayabilir)) throw cakisma(CEVAP_ILETILERI.emirKapandi);
+  if ((await kapanisSonuclari(db, [o.uretimEmriId])).get(o.uretimEmriId) != null) {
+    if (kapaliEmirReddi(cevap, kisi.onaylayabilir)) throw cakisma(CEVAP_ILETILERI.emirKapandi);
+  } else await kararBekleyenAdimlariKilitle(db, o.uretimEmriId);
   const [durum] = await sorgular.cevapDurumlari(db, [olcumId], await kararOplari(db));
   if (durum?.bekliyor !== true || !(await sorgular.cevapEkle(db, { olcumId, cevap, kisiId: kullanici.id }))) throw cakisma(CEVAP_ILETILERI.beklemiyor);
-  return { tamam: true, ayrilan: cevap === 'dogru' ? await olcumuAyir(db, kullanici.id, olcumId, gorulen, gunluk) : null };
+  return { tamam: true };
 }
 
 // Karar panelinin ölçüleri: son değerin cevabı ve düşürülmüş değerler. Kararı veren düşürüleni ilkinden itibaren görür.

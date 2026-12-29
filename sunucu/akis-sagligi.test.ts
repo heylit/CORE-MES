@@ -314,7 +314,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     type Talep = Record<string, unknown> & { id: string; durum: string; uretimEmriId: number | null; onaylar: unknown[]; karar: Record<string, unknown> | null };
     const kalemId = randomUUID();
     const t = tamam(await yaz<Talep>('planlama', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'Deneme hammadde talebi', kategori: 'Üretim', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: S.ileri, notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'Deneme hammadde talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: S.ileri, notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [{ id: kalemId, katalogId: kat.id, ad: 'Deneme celik cubuk', ozellik: '', miktar: String(HAMMADDE_KABUL), birim: 'adet', kategori: '' }],
       teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
       uretimEmriId: S.emir,

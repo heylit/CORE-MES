@@ -13,10 +13,10 @@ const SATIN_ALMA = 'ornek.satinalma';
 async function siparisVer(a: Atolye, malzemeNo: number, miktar: string): Promise<number> {
   const id = randomUUID();
   const kaydet = `/api/satin-alma-talepleri/${id}/kaydet`;
-  await a.tamam(DEPO, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: a.kod('talep'),
+  await a.tamam(DEPO, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', ihtiyacTarihi: null, aciklama: a.kod('talep'),
     kalemler: [{ malzemeNo, ad: '', birim: '', miktar, aciklama: '' }] });
   const oku = async (): Promise<Talep> => talepBul(await a.oku(MUDUR, '/api/satin-alma-acilis'), id);
-  await a.tamam(MUDUR, 'talebi onayla', 'POST', `/api/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: (await oku()).surum });
+  await a.tamam(MUDUR, 'talebi onayla', 'POST', `/api/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: (await oku()).surum });
   const firmaId = await a.firmaAc(SATIN_ALMA, { tur: 'tedarikci' });
   await a.tamam(SATIN_ALMA, 'tedarikçiyi kaydet', 'POST', '/api/satin-alma-tedarikcileri/kaydet', { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
   const acilis = await a.tamam(SATIN_ALMA, 'talebi iş kutusunda bul', 'GET', '/api/satin-alma-acilis');

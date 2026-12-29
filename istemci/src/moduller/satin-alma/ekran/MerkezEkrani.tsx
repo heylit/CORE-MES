@@ -8,7 +8,6 @@ import { S, V, teklifToplamaMi } from '../merkez/store.ts';
 import { TeklifToplama } from './TeklifToplama.tsx';
 import { merkezAbone, merkezSurumu, ortakEkranMi } from '../merkez/views.ts';
 import { KimlikSeridi } from './KimlikSeridi.tsx';
-import { OnaySayfasi } from './OnaySayfasi.tsx';
 import { Malzemeler } from './Malzemeler.tsx';
 import { Siparisler } from './Siparisler.tsx';
 import { SiparisSayfasi, donusEtiketi } from './SiparisSayfasi.tsx';
@@ -29,9 +28,9 @@ export function MerkezEkrani() {
   return <><MerkezSayfasi /><SiparisVerPenceresi /><SiparisDuzenlePenceresi /></>;
 }
 function MerkezSayfasi() {
-  // Kararı olmayan talepte onaylayanın gövdesini merkez yazar; buradan yalnız kimlik şeridi çizilir (3442-3).
+  // 3442-3: onaylayanın talep ekranı merkezin gövdesindedir; yalnız kimlik şeridi buradan çizilir (#sa-ekran boş kalır).
   const onayTalebi = getRole() === 'approver' && V.page === 'request' && V.id ? S.requests[V.id] : undefined;
-  if (onayTalebi) return <><KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />{ortakEkranMi() && <OnaySayfasi key={onayTalebi.id} r={onayTalebi} />}</>;
+  if (onayTalebi) return <KimlikSeridi r={onayTalebi} adim="Onay" baslik=".sa-onay-kimlik" />;
   if (!ortakEkranMi()) return null;
   if (V.page === 'approvals') return <TumOnaylar />;
   if (V.page === 'request' && teklifToplamaMi()) return <TeklifToplama />;

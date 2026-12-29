@@ -1,4 +1,3 @@
-import { cikarmaOku } from '#paylasilan/plan-cikarilan.ts';
 import { donemSecici, duzenleri, gununDuzeni, tezgahDuzeni, type DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Tezgah } from './tipler.ts';
 import { ufukGunu } from './ufuk-olcegi.ts';
@@ -53,8 +52,6 @@ export interface TezgahEkMesaisi { m: string; gun: number; vardiya: string }
 // kapalıyken de düşülür. simdi: başlangıcı yazılmamış arızanın saati.
 export function kapanisVeMesailer(c: PlanlamaCalismasi, simdi: number): { kapanis: TezgahKapanisi[]; ekMesai: TezgahEkMesaisi[] } {
   const taban = tabanMs(c.D);
-  // Plandan çıkarılmış emrin ek adımı, sahada sürmüyorsa tezgâhı tutmaz (5388; motorda girdi.js cikanEkAdim).
-  const { disarida } = cikarmaOku(c);
   const kapanislar = (l: unknown): TezgahKapanisi[] => nesneler(l).flatMap((d) => {
     const m = metin(d['m']), from = sayi(d['from']), to = sayi(d['to']);
     return m !== null && from !== null && to !== null ? [{ m, from, to }] : [];
@@ -71,7 +68,7 @@ export function kapanisVeMesailer(c: PlanlamaCalismasi, simdi: number): { kapani
     return [{ m, from, to: from + (Number(e['saat']) || 8) }];
   });
   return {
-    kapanis: [...(c.kapali.includes('ariza') ? [] : kapanislar(c.down)), ...kapanislar(nesneler(c.ekAdimlar).filter((e) => e['suruyor'] === 1 || !disarida(String(e['sip'] ?? '')))), ...ariza],
+    kapanis: [...(c.kapali.includes('ariza') ? [] : kapanislar(c.down)), ...kapanislar(c.ekAdimlar), ...ariza],
     ekMesai: [...nesneler(c.ekMesai).flatMap(mesai), ...olaylar.filter((e) => e['tip'] === 'mesai').flatMap(mesai)],
   };
 }

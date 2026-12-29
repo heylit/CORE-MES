@@ -19,5 +19,4 @@ export const KALITE_MERKEZI_ISLEMLERI = [
   'kalite-merkezi.kurul-kalite-yonetim',
   'kalite-merkezi.kurul-genel-mudur',
   'kalite-merkezi.kurul-yerine',
-  'kalite-merkezi.denetim-dofu-kapat',
 ] as const;

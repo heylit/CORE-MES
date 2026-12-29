@@ -5,7 +5,6 @@ import type { MalzemeYetkisi } from '../yetki.ts';
 import { cekirdekSec, derinKopya, type BaslatGirdisi } from './cekirdek/baglam.ts';
 import { SABIT_NESNELER } from './cekirdek/hepsi.ts';
 import type * as C from './cekirdek/hepsi.ts';
-import { tedarikSecimi } from './tedarik-tipi.ts';
 import { esdegerSirala, esliAdlariCoz, kaliteAdi, ortakAstmKarsiliklari, standartAdlari, standartEtiketi, standartTercihi } from '../standart-adlari.ts';
 
 // Prototipin işlevleri aynı ad ve aynı parametre sırasıyla (PARCA-SOZLESMESI.md, imza kuralı): taslağa (prototipte genel `D`) bakan
@@ -19,7 +18,6 @@ export type {
   OperasyonGrubu, OperasyonTanimi, Ozellik, OzellikDegerleri, Sinif, Sozluk, Taslak, Tur, TurAdimi,
 } from './cekirdek/tipler.ts';
 export type { UyumSorunu } from './cekirdek/uyumluluk.ts';
-export { tedarikSecenekleri, tedarikSecimi, tedarikTipleri, tedarikYaz } from './tedarik-tipi.ts';
 export { HAMMADDE_KART_JETONLARI, hammaddeJetonlari, ticariJetonlari } from './cekirdek/aciklama-jetonlari.ts';
 export {
   DURUM_ADI_STANDARDI, STANDART_FORM_GRUPLARI, kimyasalStandartlari, mekanikFormaBagli, mekanikStandartlari, standartSecenegiMi,
@@ -270,7 +268,7 @@ export function foyVerisi(d: KartKaydi, b: KuralBaglami, kisa = false): FoyVeris
     if (ekler.length) bolumler.push({ baslik: 'Ek özellikler', satirlar: satirlar(ekler.map((e) => [String(e.ad), `${String(e.v)}${e.u ? ` ${e.u}` : ''}`] as const)) });
     const cm = (d.com ?? {}) as { ted?: string; sertifika?: string[]; not?: string; eskiKod?: string };
     // 3630: ERP kodu CORE koduyla aynı olsa da yazılır (Teknik kod gibi gizlenmez).
-    bolumler.push({ baslik: 'Ticari', satirlar: satirlar([['ERP kodu', cm.eskiKod?.trim()], ['Tedarik tipi', tedarikSecimi(d.g?.['tedarik']).join(', ')], ['Tedarikçi', cm.ted], ['Stok birimi', s.birim], ['Sertifikalar', (cm.sertifika ?? []).join(', ')], ['Notlar', cm.not]]) });
+    bolumler.push({ baslik: 'Ticari', satirlar: satirlar([['ERP kodu', cm.eskiKod?.trim()], ['Tedarikçi', cm.ted], ['Stok birimi', s.birim], ['Sertifikalar', (cm.sertifika ?? []).join(', ')], ['Notlar', cm.not]]) });
     kodVeAciklama(m, d, kod, bolumler);
     return { kod, ad, tur, aile: d.fam, bos: false, agirliklar: [], bolumler };
   });

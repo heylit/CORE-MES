@@ -25,7 +25,6 @@ import { resimOlcumleri } from './yeterlilik/sorgular.ts';
 
 // Bu dosyadaki emirlerin kontrol planı yoktur; ölçüsüz onay ve her ret gerekçe ister (4901).
 const GEREKCE = 'Deneme gerekçesi';
-const SESSIZ = { uyar: () => undefined, bilgi: () => undefined, hata: () => undefined };
 
 // 229 a: ilk parça kararı Kalite Merkezi'nden çıkar; emrin karar bekleyen sayımı onayda sağlama, retde redde geçer.
 describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
@@ -814,7 +813,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     });
     assert.deepEqual(await oku(), { yeterlilik: [[10, 100], 2], ppap: [100], emir: [100, 10], sayac: [2, 1], son: yanlis!.id });
     const yon = (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
-    await o().vt.tx((db) => olcumuCevapla(db, yon, yanlis!.id, { cevap: 'yanlis-yazim' }, SESSIZ));
+    await o().vt.tx((db) => olcumuCevapla(db, yon, yanlis!.id, 'yanlis-yazim'));
     assert.deepEqual(await oku(), { yeterlilik: [[10], 1], ppap: [10], emir: [10], sayac: [1, 0], son: yanlis!.id });
 
     const say = async (): Promise<[number, number]> => {

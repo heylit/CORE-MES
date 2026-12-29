@@ -2,7 +2,7 @@ import type { ArkonBenCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import {
   BASKA_SUNUCU, ONIZLEME_SALT_OKUR, SANAL_SUNUCU, anlikIletimKur, benOnbellekli, cevapla, kapaliIletim, kuralGecisiRetleri, makineDoluRetleri, reddiBildirimi,
-  bitisNotlari, tekrarSuzgeci, tmiReddiBildirimleri, tmiUyarilari, YETKI_YOK, type AnlikIletim, type BitisNotu, type Istemci, type KuralGecisiRedi, type MakineDoluRedi,
+  tekrarSuzgeci, tmiReddiBildirimleri, tmiUyarilari, YETKI_YOK, type AnlikIletim, type Istemci, type KuralGecisiRedi, type MakineDoluRedi,
 } from '../../baglanti.ts';
 
 // Yeni ekranın istek taşıyıcısı: Arkon veri katmanının (store.ts) isteklerini pencerenin fetch'ine dokunmadan köprünün çevirisine
@@ -17,7 +17,6 @@ export interface TasiyiciSecenegi {
   cikis?: () => void;
   reddedildi?: (ileti: string) => void;
   uyari?: (ileti: string) => void;
-  bitisNotu?: (not: BitisNotu) => void;
   makineDolu?: (red: MakineDoluRedi) => void;
   // 4213-2: "Sorarak geç" engeline takılan başlatma; çerçeve gerekçe penceresini açar.
   kuralGecisi?: (red: KuralGecisiRedi) => void;
@@ -57,8 +56,7 @@ export function tasiyiciYap(s: TasiyiciSecenegi): Tasiyici {
     for (const ileti of tmiReddiBildirimleri(cevap, s.makineDolu !== undefined, s.kuralGecisi !== undefined)) reddet(ileti);
     if (s.makineDolu !== undefined) for (const red of makineDoluRetleri(cevap)) s.makineDolu(red);
     if (s.kuralGecisi !== undefined) for (const red of kuralGecisiRetleri(cevap)) s.kuralGecisi(red);
-    for (const ileti of tmiUyarilari(cevap, s.bitisNotu !== undefined)) s.uyari?.(ileti);
-    if (s.bitisNotu !== undefined) for (const not of bitisNotlari(cevap)) s.bitisNotu(not);
+    for (const ileti of tmiUyarilari(cevap)) s.uyari?.(ileti);
     if (cevap.uyari !== undefined) s.uyari?.(cevap.uyari);
     if (cevap.ham) return new Response(cevap.ham, { status: cevap.durum, headers: { 'Content-Type': 'application/octet-stream' } });
     return jsonCevap(cevap.govde, cevap.durum);

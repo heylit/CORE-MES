@@ -134,7 +134,7 @@ describe('stok tanım eylemleri: her düğme kendi eylemine bakar (3165 a, Test 
   it.each(EYLEMLER)('Depo: %s taşıyanda kod geçişi uyarısı yalnız raf eylemiyle; tek eylemle gömülü panel yazmaz', async (eylem) => {
     sunucuKur({ ...tek(eylem), islemler: ['sayfa.stok', 'sayfa.atolye', eylem] }, depoYollari(true));
     ac('/stok/depo?bolum=harita');
-    await screen.findByRole('button', { name: /^Raf R2, R2 rafı, / });
+    await screen.findByRole('button', { name: /R2 R2 rafı/ });
     await bekle();
     expect(screen.queryByRole('button', { name: 'Basıldı' }) !== null).toBe(eylem === 'stok.raf-yaz');
     expect(screen.queryByRole('button', { name: 'Raf ekle ve düzenle' })).toBeNull();

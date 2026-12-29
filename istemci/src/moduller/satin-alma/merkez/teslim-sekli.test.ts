@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DELIVERY } from './constants.ts';
-import { sekilElleYazildi, siparisSekliKorunur, teslimSekliSecenekleri, teslimYontemiEtiketi, yonteminSekli } from './teslim-sekli.ts';
+import { sekilElleYazildi, siparisSekliKorunur, teslimSekliSecenekleri, yonteminSekli } from './teslim-sekli.ts';
 
-it('5416: fason siparişinde alan dönüşü sorar, malzeme siparişinde teslim yöntemidir', () => {
-  const kalem = { id: 'k1', materialId: null, name: 'ORN', spec: '', qty: 1, unit: 'adet' };
-  const fason = { ...kalem, id: 'k2', fason: { emirNo: 'UE-ORN', opNo: 20, adim: 'ORN kaplama', firmaAdi: null } };
-  expect([[kalem], [fason], [kalem, fason]].map((items) => teslimYontemiEtiketi({ items }))).toEqual(['Teslim yöntemi', 'Dönüşte malı kim getirecek?', 'Dönüşte malı kim getirecek?']);
-});
 describe('teslim şekli seçimi', () => {
   it('değer doluyken bile bütün seçenekler listede durur ve değer seçili gelir', () => {
     const h = teslimSekliSecenekleri(DELIVERY[0]!);

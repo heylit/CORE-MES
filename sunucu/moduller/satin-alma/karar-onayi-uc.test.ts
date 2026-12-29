@@ -12,7 +12,6 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -50,7 +49,7 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   }
   const kalem = (adi: string) => ({ id: randomUUID(), katalogId: null, ad: adi, ozellik: '', miktar: '10', birim: 'adet', kategori: '' });
   const yeniTalep = (): TalepGovdesi => ({
-    id: randomUUID(), baslik: 'ORN talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
+    id: randomUUID(), baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
     durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-RULMAN-6204')], teklifIstekleri: [],
     teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }],
     senaryolar: [],
@@ -95,7 +94,6 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_karar_onayi');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await ortam.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.talep-onayi', 'false', $1)", [yoneticiId]);

@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
 import { viewApproval, viewApprovals } from './roles.ts';
+import { onayDagilimiHTML } from './karar-matrisi.ts';
 
 // Kart 2422: Onaylar ekranının küçük işleri (sıra, kişinin kendi kararları, yeniden gönderilen karar, salt okunur ad alanı).
 const teklif: Quote = {
@@ -29,8 +30,6 @@ function kur(talepler: PurchaseRequest[]): void {
   S.me = { id: '7', email: '', name: 'Deneme Onaycı' };
   bump();
 }
-/** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 const bekleyenler = (k: HTMLElement) => [...k.querySelectorAll('.sa-oy-liste .no')].map((e) => e.textContent);
 
@@ -61,13 +60,19 @@ describe('Onaylar ekranı (2422)', () => {
     kur([r, talep('b')]);
     const liste = ciz(viewApprovals());
     expect(liste.querySelectorAll('.jobs')[0]!.querySelectorAll('.flag.warn').length).toBe(1);
-    const ay = ciz(onayHTML(r)).querySelector('.sa-yeniden')!;
+    const ay = ciz(viewApproval(r)).querySelector('.sa-yeniden')!;
     expect(ay.textContent).toContain('vade kısa');
     expect(ay.textContent).toContain('Vade 60 güne çıktı');
     expect(ay.textContent).not.toContain('Teklif girildi');
-    expect(ciz(onayHTML(talep('b'))).querySelector('.sa-yeniden')).toBeNull();
+    expect(ciz(viewApproval(talep('b'))).querySelector('.sa-yeniden')).toBeNull();
   });
 
+  it('onay alanında salt okunur "Adınız" alanı yok; not alanı ve düğmeler yerinde', () => {
+    const k = ciz(viewApproval(talep('a')));
+    expect(k.querySelector('#ap-name')).toBeNull();
+    expect(k.querySelector('#ap-note')).not.toBeNull();
+    expect(k.querySelector('[data-act="approve"]')).not.toBeNull();
+  });
 });
 
 describe('Onay listesi tablosu (3466-2)', () => {
@@ -92,4 +97,25 @@ describe('Onay listesi tablosu (3466-2)', () => {
     expect(k.querySelectorAll('.sa-oy-ozet').length).toBe(4);
   });
 
+  it('bölünmüş karar: kalem kalem dağılım salt okunur matriste, her kalemin seçili hücresi kararın tedarikçisidir', () => {
+    const q2: Quote = { ...teklif, id: 'q2', supplierId: 'f2', prices: { k1: 12, k2: 7 } };
+    const q1: Quote = { ...teklif, prices: { k1: 10, k2: 9 } };
+    const r = talep('a', {
+      items: [{ id: 'k1', materialId: null, name: 'Deneme kalem', spec: '', qty: 10, unit: 'adet' }, { id: 'k2', materialId: null, name: 'Deneme ikinci', spec: '', qty: 4, unit: 'adet' }],
+      quotes: [q1, q2],
+      award: { mode: 'split', quoteId: null, splits: { k1: 'q1', k2: 'q2' }, reason: '', by: '', decidedAt: '2026-09-02', approvals: [] },
+    });
+    kur([r]);
+    S.suppliers['f2'] = { id: 'f2', name: 'Deneme İkinci' } as Supplier;
+    // 4539: onay içinde yok (karşılaştırma tablosu seçileni kalem kalem işaretler); çizim kendi başına denenir.
+    const k = ciz(onayDagilimiHTML(r));
+    expect(ciz(viewApproval(r)).querySelector('[data-sa-onay-dagilimi]')).toBeNull();
+    const matris = k.querySelector('[data-sa-onay-dagilimi] .sa-kr-genis')!;
+    expect(matris).not.toBeNull();
+    const secili = (kalem: string) => matris.querySelector(`[data-kr-kalem="${kalem}"] .sa-kr-hucre.sec`)?.getAttribute('data-qid');
+    expect([secili('k1'), secili('k2')]).toEqual(['q1', 'q2']);
+    // Salt okunur: hücreler devre dışı, "Böl" ve "Tümünü ver" düğmesi yok.
+    expect([...matris.querySelectorAll('.sa-kr-hucre')].every((h) => h.hasAttribute('disabled'))).toBe(true);
+    expect(matris.querySelector('[data-act="kk-bol"], [data-act="kr-tek"]')).toBeNull();
+  });
 });

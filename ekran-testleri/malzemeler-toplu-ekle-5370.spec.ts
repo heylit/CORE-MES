@@ -22,7 +22,7 @@ async function yapistir(page: Page, r: number, baslik: string, metin: string): P
   }, metin);
 }
 
-interface Kart { kimlik: string; surum: number; kayit: { tur?: string; com: { ad?: string; kod?: string }; onay: { durum: string; red?: object } } | null }
+interface Kart { kimlik: string; surum: number; kayit: { com: { ad?: string; kod?: string }; onay: { durum: string; red?: object } } | null }
 async function kartlar(page: Page, iz: string): Promise<Kart[]> {
   const l: Kart[] = [];
   for (let sayfa = 1; ; sayfa += 1) {
@@ -77,27 +77,6 @@ test('karışık liste bir kerede yapışır, taslak kart olur; yeni kart redded
     await page.getByRole('searchbox').first().fill(iz);
     await expect(page.getByText(`${iz} gövde`).first()).toBeVisible();
     await expect(page.getByText('Reddedildi')).toHaveCount(0);
-    expect(ag.hatalar).toEqual([]);
-  } finally { await temizle(page, l); }
-});
-
-test('hammadde hücrelerden, parça revizyon, müşteri kodu ve yerlilikle açılır; yeni hammadde adettir (5430)', async ({ page, ag, ac }, bilgi) => {
-  const iz = izi(bilgi.project.name);
-  const cap = String(CAP[bilgi.project.name]! + 400 + Number.parseInt(iz.slice(-4), 16) % 100);
-  await ac('/malzemeler/toplu');
-  await yapistir(page, 0, 'Malzeme türü', [
-    'Malzeme türü\tMalzeme / ad\tMalzeme cinsi\tForm\tKalite\tÖlçü\tDurum\tResim no\tRevizyon\tMüşteri parça kodu\tYerlilik\tERP kodu',
-    `Hammadde\t\tPaslanmaz çelik\tYuvarlak çubuk\t1.4301\tØ${cap}x3000\t\t\t\t\t\t${iz}`,
-    `Mamul\t${iz} gövde\t\t\t\t\t\t${iz}-R\tB\t${iz}-M\t%60,5\t`,
-  ].join('\n'));
-  await expect(await hucre(page, 0, 'Birim')).toContainText('adet');
-  await page.getByRole('button', { name: 'Taslağa kaydet (2)' }).click();
-  await expect(page.getByText('2 malzeme taslağa düştü.')).toBeVisible();
-  const l = await kartlar(page, iz);
-  try {
-    const kayit = (tur: string) => l.find((k) => k.kayit?.tur === tur)?.kayit;
-    expect(kayit('hammadde')).toMatchObject({ grade: '304', form: 'cubuk', dims: { d: Number(cap), l: 3000 }, com: { birim: 'adet' } });
-    expect(kayit('mamul')).toMatchObject({ g: { resim: `${iz}-R`, rev: 'B', musteri: `${iz}-M`, yerlilik: 60.5 } });
     expect(ag.hatalar).toEqual([]);
   } finally { await temizle(page, l); }
 });

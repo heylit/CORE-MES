@@ -57,8 +57,6 @@ export function useSayimGirisi(g: SayilacakGoz | undefined) {
 }
 // 5013: sistemde eksi görünen, kendiliğinden kapanmayacak satır.
 export const EKSI_SAYILIR = 'Sayılabilir. Kaydı eksi kalmış; gözdeki miktar yazılır, hiç yoksa 0.';
-// 5415: götürülen parça stokta burada görünür, elde değildir.
-export const goturulenMetni = (m: string): string => `${miktarMetni(m)} sevkiyat alanına götürüldü, depo teslim almadı. Önce depo teslim alsın.`;
 type Giris = ReturnType<typeof useSayimGirisi>;
 
 export function SayimTablosu({ goz, giris, bosMesaj, suz, arac, yenidenAc, hata }: {
@@ -75,7 +73,6 @@ export function SayimTablosu({ goz, giris, bosMesaj, suz, arac, yenidenAc, hata 
         <DurumRozeti statuId={s.statuId} kaliteDurumu={s.kaliteDurumu} />
         {s.eksiSayilir === true && <small>{EKSI_SAYILIR}</small>}
         {s.yolda !== null && <small>{miktarMetni(s.yolda)} gönderildi, alınmadı; buradaysa saymayın.</small>}
-        {s.goturulen !== undefined && <small>{goturulenMetni(s.goturulen)}</small>}
       </span>
     ) },
     { anahtar: 'sayilan', baslik: 'Sayılan', hucre: (s) => {

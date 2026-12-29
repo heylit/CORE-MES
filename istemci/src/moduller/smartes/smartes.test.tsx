@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
@@ -11,7 +11,6 @@ import type {
   DurumCevabi, EslemelerCevabi, FireHareketleriCevabi, GelenAdlarCevabi, GelenlerCevabi, GidenEmirleriCevabi, HamKayitCevabi, HesaplarCevabi,
   IsEmriDurumlariCevabi, OnerileriOnaylaCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
-import type { SmartesEskiAcikCevabi } from '#paylasilan/sozlesme/smartes-eski-acik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BaglantiDurumu } from './BaglantiDurumu.tsx';
 import { Eslemeler } from './Eslemeler.tsx';
@@ -72,7 +71,6 @@ function sunucuKur(kullanici: Kullanici, ozel: (yol: string, yontem: string) => 
     if (o) return o;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/smartes/numara-duzeltme') return json(200, { hazir: true, ileti: null, adimlar: [] } satisfies SmartesNumaraOnizlemesiCevabi);
-    if (yol === '/smartes/eski-acik') return json(200, { toplam: 0, calismaOkumasi: null, satirlar: [] } satisfies SmartesEskiAcikCevabi);
     if (yol.startsWith('/smartes/eslemeler?tur=istasyon')) return json(200, ESLEMELER);
     if (yol.startsWith('/smartes/eslemeler?tur=')) return json(200, { tur: yol.split('=')[1], satirlar: [], smartesListesi: null });
     if (yol === '/smartes/gelen-adlar?tur=fire') return json(200, FIRE_ADLARI);
@@ -85,10 +83,8 @@ function sunucuKur(kullanici: Kullanici, ozel: (yol: string, yontem: string) => 
   return cagrilar;
 }
 
-const istemciler: QueryClient[] = [];
 function ac(ekran: ReactNode) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  istemciler.push(istemci);
   render(<QueryClientProvider client={istemci}><BildirimSaglayici>{ekran}</BildirimSaglayici></QueryClientProvider>);
 }
 
@@ -513,57 +509,6 @@ describe('SmartES listeleri', () => {
     fireEvent.click(dugme);
     await waitFor(() => { expect(cagrilar.find((c) => c.yol === '/smartes/numara-duzeltme/cevir')?.govde).toEqual({ adimlar: [{ isEmriId: 11, smartesNo: 'SMRT00000000165' }] }); });
     expect(cagrilar.filter((c) => c.yol === '/smartes/numara-duzeltme/cevir')).toHaveLength(1);
-  });
-
-  const eskiIs = (ek: Partial<SmartesEskiAcikCevabi['satirlar'][number]> = {}): SmartesEskiAcikCevabi['satirlar'][number] => ({
-    isEmriId: 21, smartesNo: 'ORN-9-10', emirId: 9, emirNo: 'ORN-9', opNo: 10, ad: 'ORN Tornalama', neden: 'bitti', planli: '2026-11-01T21:00:00.000Z', smartesAcik: true, calisiyor: false, durum: 'bekliyor', hata: null, sonrakiDeneme: null, ...ek,
-  });
-  const bosEmirler = { toplam: 0, sayfa: 1, sayfaBoyu: 20, sorunlu: 0, emirler: [] } satisfies GidenEmirleriCevabi;
-
-  it('5424: açık kalan eski işlerden seçilenler onaydan sonra tek istekle kapatılır; kapatılan yeniden seçilemez, çalışması süren onayda yazar', async () => {
-    const cevap: SmartesEskiAcikCevabi = { toplam: 3, calismaOkumasi: '2026-11-24T08:00:00.000Z', satirlar: [
-      eskiIs(), eskiIs({ isEmriId: 22, smartesNo: 'ORN-9-20', opNo: 20, neden: 'liste-disi', calisiyor: true }), eskiIs({ isEmriId: 23, smartesNo: 'ORN-8-10', emirId: null, emirNo: null, opNo: null, ad: null, neden: 'silindi', smartesAcik: null, durum: 'sirada' }),
-    ] };
-    const cagrilar = sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'uretim-emirleri.emir-ac'] }, (yol) => (yol === '/smartes/eski-acik' ? json(200, cevap) : yol === '/smartes/eski-acik/kapat' ? json(200, { istenen: 2 }) : yol.startsWith('/smartes/giden/emirler') ? json(200, bosEmirler) : null));
-    ac(<MemoryRouter><Giden /></MemoryRouter>);
-    expect(await screen.findByText('SmartES’te açık kalan eski işler (3)')).toBeTruthy();
-    expect(screen.getByText('Çalışma sürüyor')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Tümünü seç' }));
-    fireEvent.click(screen.getByRole('button', { name: 'SmartES’te kapat' }));
-    const pencere = await screen.findByRole('dialog');
-    expect(within(pencere).getByText('2 iş SmartES’te kapatılsın mı?')).toBeTruthy();
-    expect(within(pencere).getByText('1 işte çalışma sürüyor görünüyor.')).toBeTruthy();
-    expect(within(pencere).getByText('1 iş CORE’da kapanmadı, yalnız gönderilmiyor.')).toBeTruthy();
-    expect(cagrilar.some((c) => c.yol === '/smartes/eski-acik/kapat')).toBe(false);
-    const onay = within(pencere).getByRole('button', { name: 'SmartES’te kapat' });
-    fireEvent.click(onay);
-    fireEvent.click(onay);
-    await waitFor(() => { expect(cagrilar.filter((c) => c.yol === '/smartes/eski-acik/kapat').map((c) => c.govde)).toEqual([{ isEmirleri: [21, 22] }]); });
-  });
-
-  it('5424: yetkisi olmayan eski işleri görür, seçemez; iş yoksa bölüm çizilmez', async () => {
-    let cevap: SmartesEskiAcikCevabi = { toplam: 250, calismaOkumasi: null, satirlar: [eskiIs({ durum: 'olmadi', hata: 'SmartES\'te bulunamadı: ORN', sonrakiDeneme: '2026-11-24T09:00:00.000Z' })] };
-    let dustu = false;
-    sunucuKur(IZLEYICI, (yol) => (yol === '/smartes/eski-acik' ? (dustu ? json(500, { kod: 'ic', ileti: 'okunamadı ORN' }) : json(200, cevap)) : yol.startsWith('/smartes/giden/emirler') ? json(200, bosEmirler) : null));
-    ac(<MemoryRouter><Giden /></MemoryRouter>);
-    // 10'dan çok iş kapalı gelir.
-    const baslik = await screen.findByRole('button', { name: 'SmartES’te açık kalan eski işler (250)' });
-    expect(screen.queryByText('SmartES\'te bulunamadı: ORN')).toBeNull();
-    fireEvent.click(baslik);
-    expect(screen.getByText('SmartES\'te bulunamadı: ORN')).toBeTruthy();
-    expect(screen.getByText(/İlk 1 iş gösteriliyor/)).toBeTruthy();
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    // Sonraki okuma düşerse liste durur.
-    dustu = true;
-    await act(async () => { await istemciler.at(-1)!.refetchQueries({ queryKey: ['smartes', 'eski-acik'] }); });
-    expect(await screen.findByText(/okunamadı/)).toBeTruthy();
-    expect(screen.getByText('SmartES\'te bulunamadı: ORN')).toBeTruthy();
-    dustu = false;
-    cleanup();
-    cevap = { toplam: 0, calismaOkumasi: null, satirlar: [] };
-    ac(<MemoryRouter><Giden /></MemoryRouter>);
-    expect(await screen.findByText('Henüz gönderilen iş emri yok.')).toBeTruthy();
-    expect(screen.queryByText(/açık kalan eski işler/)).toBeNull();
   });
 
   it('4529 D2: bekleyen adım yoksa ya da kullanıcı gönderemiyorsa numara düzeltmesi görünmez', async () => {

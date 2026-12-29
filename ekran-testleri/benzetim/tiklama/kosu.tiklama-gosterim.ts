@@ -62,9 +62,9 @@ const tedarikciKaydet = ({ i }: Kurulum, t: Tedarikci) => i.yaz('ornek.satinalma
 // Depodan açılan ve onaylanan talep: satın almada, teklif bekler.
 async function talepVer({ i, r }: Kurulum, malzemeNo: number, miktar: number) {
   const id = randomUUID();
-  await i.yaz('ornek.depo', '/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: r.kod('talep'), kalemler: [{ malzemeNo, ad: '', birim: '', miktar: String(miktar), aciklama: '' }] });
+  await i.yaz('ornek.depo', '/satin-alma-talepleri/hizli-ac', { id, tur: 'malzeme', ihtiyacTarihi: null, aciklama: r.kod('talep'), kalemler: [{ malzemeNo, ad: '', birim: '', miktar: String(miktar), aciklama: '' }] });
   const t = talepBul(await i.oku('ornek.satinalma', '/satin-alma-acilis'), id);
-  return t.durum === 'talep_onayda' ? talepOku(await i.yaz('ornek.mudur', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', asama: 'onay', notlar: 'ORN planlama izinde', surum: t.surum })) : t;
+  return t.durum === 'talep_onayda' ? talepOku(await i.yaz('ornek.mudur', `/satin-alma-talepleri/${id}/talep-onayi`, { sonuc: 'onay', notlar: '', surum: t.surum })) : t;
 }
 
 async function teklifiOnaylat(kurulum: Kurulum, malzemeNo: number, miktar: number, tedarikci: Tedarikci) {
@@ -185,16 +185,9 @@ test.describe('kalite kararı', () => {
         await r.fulfill({ response: cevap, json: { ...govde, [ad]: (govde[ad] ?? []).filter((x) => yol === 'hatali' && x.id === alan(kayit, 'kayitId')) } });
       });
     }
-    await page.route('**/api/kalite-merkezi/ayirmalar', async (r) => {
-      const cevap = await r.fetch();
-      await r.fulfill({ response: cevap, json: { ...await cevap.json() as object, ayirmalar: [] } });
-    });
-    // Örnek veride kalibrasyon işleri de bekler: liste boşalmaz, yalnız bu emrin satırı düşer.
-    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))], ['.tc-km1-bos', '.tc-km1-grup']]);
+    const tanim = uyarla(kaliteGosterimleri[0]!, [['Ölçü dışı', String(alan(neden, 'ad'))]]);
     await ac(tanim.yol);
-    await expect(page.locator('.tc-km1-grup')).toContainText(emir.no);
     await gosterimiYap(page, tanim);
-    await expect(page.locator('.tc-km1-grup')).not.toContainText(emir.no);
     expect(ag.hatalar).toEqual([]);
   });
 });

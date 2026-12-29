@@ -54,7 +54,7 @@ function kur(kip: 'gec' | 'sor' | 'durdur' = 'gec', hatali = 0): Istek[] {
     if (a.includes(`/arkon/belgeler/results/${PAKET.id}`) && sonuc.govde) return new Response(JSON.stringify({ belge: sonuc }), { status: 200 });
     if (a.endsWith('/adimli-emirler/81/is-emirleri/810/giren-siniri')) return new Response(JSON.stringify({ giren, sayilan: 0, kesin: true }), { status: 200 });
     if (a.endsWith('/uretim-emirleri/81/terminal-gecis')) return new Response(JSON.stringify({ kayitId: 1 }), { status: 200 });
-    if (/\/uretim-emirleri\/81(\?isEmriId=\d+)?$/.test(a)) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
+    if (/\/uretim-emirleri\/81$/.test(a)) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');

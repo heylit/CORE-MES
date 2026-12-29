@@ -4,7 +4,6 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { KAPANAN_KALITE_FORMLARI } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ILETILER } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -97,76 +96,6 @@ describe('Kalite Merkezi kayıt içeriği denetimi (gerçek PostgreSQL)', () => 
     await yaz(kaliteci, 'insp', 'insp_ue3', insp('MUA-UE3', 'ORN-ICD-UE-1', { chars: [kar('10', 'OK')], sonuc: 'Kabul' }), await surumu('insp_ue3'));
     assert.equal((await govde('insp', 'insp_ue3'))?.sonuc, 'Kabul', 'yarım kalan eski muayene bitirilir');
     await yaz(kaliteci, 'ncr', 'ncr_ue1', { no: 'NCR-UE1', emir: 'ORN-ICD-UE-1' });
-  });
-
-  test('4877 D5: bilgisi kayıttan dolan beş formdan yeni kayıt açılmaz; eskiden açılmış olan bitirilir, öteki formlar yazılır', async () => {
-    const kapali = Object.keys(KAPANAN_KALITE_FORMLARI);
-    assert.deepEqual(kapali, ['KF-10', 'KF-13', 'KF-19', 'KF-20', 'KF-21']);
-    for (const kod of kapali) {
-      for (const k of [kaliteci, yonetici]) {
-        await assert.rejects(yaz(k, 'frm', `frm_${kod}`, { kod, durum: 'Taslak' }), (h: { kod?: string; message?: string }) =>
-          h.kod === 'CAKISMA' && h.message?.startsWith(`${kod} formundan yeni kayıt açılmaz`) === true);
-      }
-      assert.equal(await govde('frm', `frm_${kod}`), null);
-    }
-    const acik = await yaz(kaliteci, 'frm', 'frm_d5_acik', { kod: 'KF-08', durum: 'Taslak' });
-    await reddedilir(yaz(kaliteci, 'frm', 'frm_d5_acik', { kod: 'KF-20', durum: 'Taslak' }, acik.surum), 'CAKISMA');
-
-    const eski = (await o().sahip.tek<{ surum: string }>(
-      "INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('frm', 'frm_d5_eski', $1, $2) RETURNING surum",
-      [JSON.stringify({ kod: 'KF-20', durum: 'Taslak' }), yonetici.id],
-    ))!;
-    await yaz(kaliteci, 'frm', 'frm_d5_eski', { kod: 'KF-20', durum: 'Onay bekliyor', liste: { '0_0': 'Evet' } }, Number(eski.surum));
-    assert.equal((await govde('frm', 'frm_d5_eski'))?.durum, 'Onay bekliyor', 'yarım kalan eski form bitirilir');
-  });
-
-  test('5412: eski ürün durum etiketinin içeriği hiçbir uçtan değişmez; onay, iade, geri alma ve arşiv içeriği aynen sürdürür', async () => {
-    const eski = {
-      kod: 'KF-19', ad: 'Ürün durum etiketi', rev: '00', etiket: true, durum: 'Taslak', dolduran: 'Deneme', tarih: '2026-10-01', parcaNo: 'ORN-1', sonuc: 'KABUL',
-      dsl: '# Etiket\nDurum * | seçim: KABUL, RET\nParça no *\nLot / seri no', veri: { '0_0': 'KABUL', '0_1': 'ORN-1', '0_2': 'LT-000040' },
-    };
-    const kur = async (kimlik: string, g: Record<string, unknown>): Promise<number> => Number((await o().sahip.tek<{ surum: string }>(
-      "INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('frm', $1, $2, $3) RETURNING surum", [kimlik, JSON.stringify(g), yonetici.id]))!.surum);
-    const degisik: Record<string, Record<string, unknown>> = {
-      durum_alani: { veri: { ...eski.veri, '0_0': 'RET' } }, lot: { veri: { ...eski.veri, '0_2': 'LT-000041' } }, yeni_alan: { veri: { ...eski.veri, '0_3': '5' } },
-      tasarim: { dsl: '# Etiket\nParça no *\nDurum * | seçim: KABUL, RET\nLot / seri no' }, sonuc: { sonuc: 'RET' }, etiket_isareti: { etiket: false },
-      kod: { kod: 'KF-08' }, kodsuz: { kod: undefined }, bosluklu_kod: { kod: ' KF-19 ', veri: {} }, parca: { parcaNo: 'ORN-2' }, dolduran: { dolduran: 'Başka' },
-    };
-    for (const [ad, fark] of Object.entries(degisik)) {
-      const id = `frm_5412_${ad}`;
-      const bekler = await kur(id, { ...eski, durum: 'Onay bekliyor' });
-      for (const k of [kaliteci, yonetici]) {
-        await reddedilir(yaz(k, 'frm', id, { ...eski, durum: 'Onay bekliyor', ...fark }, bekler), 'CAKISMA');
-        await reddedilir(onayla(k, 'frm', id, { ...eski, durum: 'Onaylandı', ...fark }, bekler), 'CAKISMA');
-        await reddedilir(onayla(k, 'frm', id, { ...eski, durum: 'Taslak', onayNot: 'iade', ...fark }, bekler), 'CAKISMA');
-      }
-      assert.deepEqual(await govde('frm', id), { ...eski, durum: 'Onay bekliyor' }, ad);
-    }
-    const icerik = (g: Record<string, unknown> | null) => Object.fromEntries(Object.keys(eski).filter((a) => a !== 'durum').map((a) => [a, g?.[a]]));
-    const { durum: _d, ...beklenen } = eski;
-    // İstemci gövdeyi okuduğu sırayla değil kendi sırasıyla gönderebilir; sıra içerik değildir.
-    const id = 'frm_5412_akis';
-    const ters = async (ek: Record<string, unknown>) => ({ ...Object.fromEntries(Object.entries((await govde('frm', id))!).reverse()), ...ek });
-    let s = await kur(id, eski);
-    const sonra = async (is: Promise<{ surum: number }>, durum: string): Promise<void> => {
-      s = (await is).surum;
-      const g = await govde('frm', id);
-      assert.equal(g?.durum, durum);
-      assert.deepEqual(icerik(g), beklenen, durum);
-    };
-    await sonra(yaz(kaliteci, 'frm', id, await ters({ durum: 'Onay bekliyor', guncelleme: '2026-12-28T00:00:00Z' }), s), 'Onay bekliyor');
-    await sonra(onayla(yonetici, 'frm', id, await ters({ durum: 'Taslak', onayNot: 'iade' }), s), 'Taslak');
-    await sonra(yaz(kaliteci, 'frm', id, await ters({ durum: 'Onay bekliyor' }), s), 'Onay bekliyor');
-    await sonra(onayla(yonetici, 'frm', id, await ters({ durum: 'Onaylandı', onayNot: '' }), s), 'Onaylandı');
-    await sonra(yaz(yonetici, 'frm', id, { ...(await govde('frm', id)), arsiv: true }, s), 'Onaylandı');
-    await sonra(o().vt.tx((db) => servis.onayGeriAl(db, yonetici, id, s)), 'Taslak');
-    await reddedilir(yaz(kaliteci, 'frm', id, { ...(await govde('frm', id)), veri: { ...eski.veri, '0_0': 'RET' } }, s), 'CAKISMA');
-    await o().vt.tx((db) => servis.sil(db, yonetici, 'frm', id, s));
-    for (const kod of ['KF-10', 'KF-13', 'KF-20', 'KF-21', 'KF-08']) {
-      const n = await kur(`frm_5412_${kod}`, { ...eski, kod });
-      await yaz(kaliteci, 'frm', `frm_5412_${kod}`, { ...eski, kod, veri: { '0_0': 'RET' } }, n);
-      assert.deepEqual((await govde('frm', `frm_5412_${kod}`))?.veri, { '0_0': 'RET' }, `${kod} bitirilir`);
-    }
   });
 
   test('KM-1 muayene: satır sonucu ölçüm ve toleransa, genel sonuç satırlara ve belge kontrolüne uyar; miktar ve numune tutarlı', async () => {

@@ -78,7 +78,7 @@ export function kararSecenekleri(o: KuyrukOgesi): readonly KararSecenegi[] {
   }
   if (o.tur === 'hatali') {
     return [
-      S('rework', 'Rework', 'Planlamaya önerilir', 'mavi', 'rotate', true), S('kabul', 'Olduğu gibi kabul', 'Ana partiye katılır', 'iyi', 'check', true),
+      S('rework', 'Rework', 'Planlamaya düşer', 'mavi', 'rotate', true), S('kabul', 'Olduğu gibi kabul', 'Ana partiye katılır', 'iyi', 'check', true),
       S('sartli_kabul', 'Şartlı kabul', 'Şart yazılır; stok şartlı', 'sart', 'alert', true, true), S('hurda', 'Hurda', 'Kolu kapatır', 'kotu', 'trash', true, true),
       S('red', 'Red (MRB sonra)', 'Karantinada kalır', 'kotu', 'x', true, true),
     ];
@@ -120,9 +120,7 @@ export function ogeOzeti(o: KuyrukOgesi): OgeOzeti {
   }
   if (o.tur === 'hatali') {
     const k = o.kayit;
-    const neden = k.oneri?.durum === 'geri_verildi' ? k.oneri.kapanis?.neden : null;
     return {
-      ...(neden === null || neden === undefined ? {} : { kapsam: `Planlama rework önerisini geri verdi: ${neden}` }),
       baslik: `${k.uretimEmri.emirNo} · OP${String(k.isEmri.opNo)} · ${String(k.adet)} hatalı`, alt: `${k.uretimEmri.parcaNo} · ${k.kisi.ad ?? ''}${k.aciklama ? ` · ${k.aciklama}` : ''}`,
       satirlar: [{ ad: 'Hatalı', deger: String(k.adet), ton: 'kotu' }, { ad: 'Neden', deger: k.hurdaNedeni.ad, ton: 'kotu' }, { ad: 'Ana emir', deger: k.hedefEmir.emirNo }],
     };

@@ -118,12 +118,9 @@ test('bağlantı izleme: satırda numara, Git ve Gönder yan yana; eksik kart ko
   const tablo = page.getByRole('table', { name: 'Gitmeyen belgeler' });
   const git = tablo.getByRole('link', { name: 'ORN-SP-2026-0041: kayda git' });
   const gonder = tablo.getByRole('button', { name: 'ORN-SP-2026-0041: yeniden gönder' });
-  // İki kutu ayrı anlarda ölçülür; üstteki bölümün cevabı arada gelirse satır kayar, o ölçüm yinelenir.
-  await expect(async () => {
-    const [g, d] = [await git.boundingBox(), await gonder.boundingBox()];
-    expect(Math.abs((g?.y ?? 0) - (d?.y ?? 99)), 'yan yana').toBeLessThanOrEqual(2);
-    expect((d?.x ?? 0) - ((g?.x ?? 0) + (g?.width ?? 0)), 'arada boşluk').toBeGreaterThan(0);
-  }).toPass({ timeout: 10_000 });
+  const [g, d] = [await git.boundingBox(), await gonder.boundingBox()];
+  expect(Math.abs((g?.y ?? 0) - (d?.y ?? 99)), 'yan yana').toBeLessThanOrEqual(2);
+  expect((d?.x ?? 0) - ((g?.x ?? 0) + (g?.width ?? 0)), 'arada boşluk').toBeGreaterThan(0);
   await expect(tablo.getByRole('link', { name: 'HM-ORN-00903' })).toHaveAttribute('href', '/malzemeler?kart=orn');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('gitmeyen-satir.png'), fullPage: true });

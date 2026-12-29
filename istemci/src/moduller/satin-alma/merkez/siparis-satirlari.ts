@@ -9,7 +9,7 @@ import { butceEngeli } from "./onay-butcesi.ts";
 import type { SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest, Quote, RequestItem } from "./tipler.ts";
 import { S } from "./store.ts";
-import { kalemTermini, awardTotals, matOf, payHesabi, supName } from "./calc.ts";
+import { awardTotals, matOf, payHesabi, supName } from "./calc.ts";
 import { sekilElleYazildi, yonteminSekli } from "./teslim-sekli.ts";
 import { addDays, esc, fmtDate, isNum, money, numIn, parseNum, todayStr, uid } from "./util.ts";
 
@@ -48,14 +48,11 @@ export function kapsam(r: PurchaseRequest): Map<string, string> {
   return new Map(r.items.filter((it) => it.qty !== null && isNum(q.prices[it.id])).map((it) => [it.id, q.id]));
 }
 
-const terminOnerisi = (q: Quote | undefined, kalemId: string, siparisTarihi: string): string => {
-  const gun = q ? kalemTermini(q, kalemId) : null;
-  return gun === null ? "" : addDays(siparisTarihi, gun);
-};
+const terminOnerisi = (q: Quote | undefined, siparisTarihi: string): string => (q && isNum(q.leadDays) ? addDays(siparisTarihi, q.leadDays) : "");
 const siparisTarihiOf = (t: Taslak, quoteId: string): string => t.heads.find((h) => h.quoteId === quoteId)?.orderDate || todayStr();
-/** Payın tekliften gelen termini: firmanın sipariş tarihi + kalemin (yoksa teklifin) termin günü; teklifsiz (başka firma) payda boş. */
-const payTerminOnerisi = (r: PurchaseRequest, t: Taslak, p: Pick<Pay, "quoteId" | "itemId">): string =>
-  terminOnerisi(r.quotes.find((x) => x.id === p.quoteId), p.itemId, siparisTarihiOf(t, p.quoteId));
+/** Payın tekliften gelen termini: firmanın sipariş tarihi + teklifin termin günü; teklifsiz (başka firma) payda boş. */
+const payTerminOnerisi = (r: PurchaseRequest, t: Taslak, quoteId: string): string =>
+  terminOnerisi(r.quotes.find((x) => x.id === quoteId), siparisTarihiOf(t, quoteId));
 /** Firmanın beklenen teslimi: o firmaya giden payların en geç termini (girilmez; sunucuya bu gider). Termin yoksa boş. */
 export const beklenenTeslim = (t: Taslak, quoteId: string): string =>
   t.pays.filter((p) => p.quoteId === quoteId).map((p) => p.exp).filter(Boolean).sort().at(-1) ?? "";
@@ -66,7 +63,7 @@ export function taslakKur(r: PurchaseRequest): Taslak {
   const bugun = todayStr();
   const pays: Pay[] = r.items.filter((it) => k.has(it.id)).map((it) => {
     const q = r.quotes.find((x) => x.id === k.get(it.id));
-    return { id: uid(), itemId: it.id, quoteId: k.get(it.id)!, qty: it.qty, price: q && isNum(q.prices[it.id]) ? q.prices[it.id]! : null, exp: terminOnerisi(q, it.id, bugun), note: "" };
+    return { id: uid(), itemId: it.id, quoteId: k.get(it.id)!, qty: it.qty, price: q && isNum(q.prices[it.id]) ? q.prices[it.id]! : null, exp: terminOnerisi(q, bugun), note: "" };
   });
   const heads = [...new Set(pays.map((p) => p.quoteId))].map((qid) => teklifBasligi(r, qid, bugun));
   const t: Taslak = { version: r.version, pays, heads, gerekce: "" };
@@ -153,7 +150,7 @@ export function firmaSec(r: PurchaseRequest, t: Taslak, payId: string, deger: st
   const p = t.pays.find((x) => x.id === payId);
   if (!p) return;
   // Elle girilmemiş termin (eski firmanın önerisi ya da boş) yeni firmanın teklifinden yeniden gelir.
-  const oneriydi = !p.exp || p.exp === payTerminOnerisi(r, t, p);
+  const oneriydi = !p.exp || p.exp === payTerminOnerisi(r, t, p.quoteId);
   if (deger.startsWith("q:")) {
     p.quoteId = deger.slice(2);
     const q = r.quotes.find((x) => x.id === p.quoteId);
@@ -170,7 +167,7 @@ export function firmaSec(r: PurchaseRequest, t: Taslak, payId: string, deger: st
     }
   }
   basliklariEsitle(r, t);
-  if (oneriydi) p.exp = payTerminOnerisi(r, t, p);
+  if (oneriydi) p.exp = payTerminOnerisi(r, t, p.quoteId);
 }
 /** Kalemi ikinci bir firmaya böler: yeni pay, kalanı (talep miktarı - paylar) ile, karardaki ilk başka teklifle açılır. */
 export function payEkle(r: PurchaseRequest, t: Taslak, itemId: string): boolean {
@@ -181,7 +178,7 @@ export function payEkle(r: PurchaseRequest, t: Taslak, itemId: string): boolean 
   if (!aday) return false;
   t.pays.push({ id: uid(), itemId, quoteId: aday.id, qty: kalan && kalan > 0 ? kalan : null, price: isNum(aday.prices[itemId]) ? aday.prices[itemId]! : null, exp: "", note: "" });
   basliklariEsitle(r, t);
-  t.pays.at(-1)!.exp = payTerminOnerisi(r, t, t.pays.at(-1)!);
+  t.pays.at(-1)!.exp = payTerminOnerisi(r, t, aday.id);
   return true;
 }
 export function paySil(r: PurchaseRequest, t: Taslak, payId: string): void {
@@ -222,15 +219,10 @@ export function varsayimTalebi(r: PurchaseRequest, t: Taslak): PurchaseRequest {
   }
   const quotes: Quote[] = r.quotes.map((q) => {
     const prices = { ...q.prices };
-    const lineTerms = q.lineTerms && { ...q.lineTerms };
-    for (const [yeni, kaynak] of kopya) {
-      if (isNum(prices[kaynak])) prices[yeni] = prices[kaynak]!;
-      if (lineTerms?.[kaynak]) lineTerms[yeni] = lineTerms[kaynak];
-    }
-    const kopyali = { ...q, prices, ...(lineTerms ? { lineTerms } : {}) };
+    for (const [yeni, kaynak] of kopya) if (isNum(prices[kaynak])) prices[yeni] = prices[kaynak]!;
     // 4467 D6: siparişte girilen koşul tahmini tutara da girer (sunucu aynı koşulla yeniden hesaplar).
     const k = kosulGovdesi(q, t.heads.find((h) => h.quoteId === q.id));
-    return k === null ? kopyali : { ...kopyali, discountPct: Number(k.iskontoYuzdesi), shipping: Number(k.nakliye), deliveryIncluded: k.nakliyeDahil,
+    return k === null ? { ...q, prices } : { ...q, prices, discountPct: Number(k.iskontoYuzdesi), shipping: Number(k.nakliye), deliveryIncluded: k.nakliyeDahil,
       payDays: k.vadeGun, advancePct: Number(k.avansYuzdesi), deliveryTerm: k.teslimSekli };
   });
   for (const h of t.heads) {
@@ -265,7 +257,7 @@ const satirTutari = (q: Quote | undefined, currency: Currency, p: Pay, r: Purcha
   const h = payHesabi(q, p.itemId, p.qty, p.price);
   if (h === null) return null;
   const kur = currency === "TRY" ? 1 : r.award?.fx?.[currency] ?? q?.fxRate ?? null;
-  return isNum(kur) ? h.miktar * h.net * kur : null;
+  return isNum(kur) ? h.miktar * h.birim * kur : null;
 };
 export function siparisOzeti(r: PurchaseRequest, t: Taslak): SiparisOzeti {
   const k = kapsam(r);
@@ -350,9 +342,9 @@ export function taslagiOku(t: Taslak, kok: ParentNode, r?: PurchaseRequest): voi
     else if (alan === "orderDate" && r && el.value && el.value !== h.orderDate) {
       // Sipariş tarihi değişince tekliften gelen (elle değiştirilmemiş) satır terminleri de kayar.
       const q = r.quotes.find((x) => x.id === h.quoteId);
-      const eski = h.orderDate;
+      const eski = terminOnerisi(q, h.orderDate);
       h.orderDate = el.value;
-      for (const p of t.pays) if (p.quoteId === h.quoteId && (!p.exp || p.exp === terminOnerisi(q, p.itemId, eski))) p.exp = terminOnerisi(q, p.itemId, h.orderDate);
+      for (const p of t.pays) if (p.quoteId === h.quoteId && (!p.exp || p.exp === eski)) p.exp = terminOnerisi(q, h.orderDate);
     } else if (alan === "poNo" || alan === "orderDate" || alan === "teslimYeri" || alan === "tedarikciNotu" || alan === "icNot") h[alan] = el.value;
   });
   const g = kok.querySelector<HTMLTextAreaElement>("#sp-gerekce");

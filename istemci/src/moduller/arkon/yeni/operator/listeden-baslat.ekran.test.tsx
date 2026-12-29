@@ -39,8 +39,8 @@ async function ac({ calisan = [61], talimat = [], bekle = Promise.resolve(), kip
     if (oku && a.includes('/arkon/iletiler')) { const l = iletiler; iletiler = []; return cevap({ son: 5, iletiler: l }); }
     if (oku && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a)) return cevap({ belgeler: paketler(sira, bekletme).map((p) => ({ kimlik: p.id, surum, govde: p })) });
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) return cevap({ ayarlar: Object.entries({ ...KIPLER, ...kipler }).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null })), maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 });
-    if (oku && /\/uretim-emirleri\/63(\?isEmriId=\d+)?$/.test(a)) { await bekle; return talimat === null ? cevap({ hata: { kod: 'IC_HATA', mesaj: 'x' } }, 500) : cevap({ adimlar: talimat }); }
-    if (oku && /\/uretim-emirleri\/\d+(\?isEmriId=\d+)?$/.test(a)) return cevap({ adimlar: [] });
+    if (oku && /\/uretim-emirleri\/63$/.test(a)) { await bekle; return talimat === null ? cevap({ hata: { kod: 'IC_HATA', mesaj: 'x' } }, 500) : cevap({ adimlar: talimat }); }
+    if (oku && /\/uretim-emirleri\/\d+$/.test(a)) return cevap({ adimlar: [] });
     if (ortak !== null && a.endsWith('/oturum/cihaz')) return cevap({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' });
     if (ortak !== null && a.endsWith('/alisma-kisi-karti')) { ortak.iz.push(/emirleri\/(\d+)/.exec(a)?.[1] ?? a); await new Promise((r) => { setTimeout(r, ortak.sure); }); return cevap({ kayitId: 1 }); }
     if (malzeme !== undefined && a.endsWith('/stok/teslim-kutusu')) return cevap({ gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 5, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] });

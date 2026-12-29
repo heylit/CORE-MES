@@ -21,10 +21,8 @@ export class Kalite {
     await tikla('İncele', satir.getByRole('button', { name: /İncele/ }), 30_000);
     await tikla(karar, dugme(this.sayfa, new RegExp(`^${karar}`)));
     await sec('Ciddiyet', this.sayfa.getByLabel(/^Ciddiyet/), { label: 'Minör' });
-    // Rework planlamaya öneridir; düğmeleri kararınkinden ayrıdır.
-    const [yazar, onaylar] = karar === 'Rework' ? ['Planlamaya öner', 'Öner'] : ['Kararı yaz', 'Kararı yaz'];
-    await tikla(yazar, dugme(this.sayfa, yazar));
+    await tikla('Kararı yaz', dugme(this.sayfa, 'Kararı yaz'));
     const p = await bekleGorunsun('Karar onayı', this.sayfa.getByRole('dialog'));
-    await yazmayiBekle(onaylar, this.sayfa, /\/hatali\/\d+\/karar$/, () => tikla(onaylar, dugme(p, onaylar)));
+    await yazmayiBekle('Kararı yaz', this.sayfa, /\/hatali\/\d+\/karar$/, () => tikla('Kararı yaz', dugme(p, /^Kararı yaz/)));
   }
 }

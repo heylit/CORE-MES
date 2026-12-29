@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 
 test('30 madde ve uzun metin ekranı taşırmaz; kaydet düğmesi görünür kalır', async ({ page, ag, ac }) => {
   const maddeler = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, metin: i === 0 ? `ORN ${'çokuzunboşluksuzmadde'.repeat(5)}` : `ORN madde ${String(i + 1)}` }));
-  const cevap: EksikListelerCevabi = { maddeler, eksikler: [{ anahtar: 'durak:1', gun: '2026-12-23', yer: 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması, ORN Merkez Depo', irsaliyeler: ['ORN-IRS-1'], isIdleri: [1], kalemIdleri: [], goturenler: [], durum: 'listesiz', eksik: 0, kayit: null }] };
+  const cevap: EksikListelerCevabi = { maddeler, eksikler: [{ anahtar: 'durak:1', gun: '2026-12-23', yer: 'ORN Uzun Adlı Müşteri Sanayi ve Ticaret Firması, ORN Merkez Depo', irsaliyeler: ['ORN-IRS-1'], isIdleri: [1], kalemIdleri: [], durum: 'listesiz', eksik: 0, kayit: null }] };
   await page.route('**/api/sevkiyat/kontrol-listesi/eksikler', (r) => r.fulfill({ json: cevap }));
   await page.route('**/api/sevkiyat/kontrol-maddeleri*', (r) => r.fulfill({ json: { maddeler } }));
   await ac('/sevkiyat/tum-isler?kontrol=eksik');

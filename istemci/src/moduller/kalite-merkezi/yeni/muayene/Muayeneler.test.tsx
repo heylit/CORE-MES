@@ -17,17 +17,17 @@ const KAYITLAR: TestKayitlari = {
 
 describe('Muayeneler', () => {
   it('listeyi ve ilk geçiş grafiğini gösterir', async () => {
-    kmAc('biten-muayeneler', YONETICI, KAYITLAR);
+    kmAc('muayeneler', YONETICI, KAYITLAR);
     expect(await screen.findByText('MUA-2026-0001')).toBeTruthy();
     expect(screen.getByText('Kapı bazında ilk geçiş oranı')).toBeTruthy();
   });
 
   it('silme yalnız yöneticide görünür', async () => {
-    kmAc('biten-muayeneler', YONETICI, KAYITLAR);
+    kmAc('muayeneler', YONETICI, KAYITLAR);
     await screen.findByText('MUA-2026-0001');
     expect(screen.getAllByRole('button', { name: /Sil/ }).length).toBeGreaterThan(0);
     cleanup();
-    kmAc('biten-muayeneler', MUHENDIS, KAYITLAR);
+    kmAc('muayeneler', MUHENDIS, KAYITLAR);
     await screen.findByText('MUA-2026-0001');
     expect(screen.queryByRole('button', { name: /^Sil$/ })).toBeNull();
   });
@@ -37,21 +37,20 @@ describe('Muayeneler', () => {
     expect(await screen.findByRole('button', { name: /Muayene kaydet/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Sil$/ })).toBeNull();
     cleanup();
-    kmAc('biten-muayeneler', OKUYAN, KAYITLAR);
+    kmAc('muayeneler', OKUYAN, KAYITLAR);
     await screen.findByText('MUA-2026-0001');
     expect(screen.queryByRole('button', { name: /Muayene kaydet/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
   // 1835: sunucu kapanmış kaydı kimse için değiştirmez; ekran kilit açtırmaz, yeni kayıt ister.
-  it('kilitli kaydı muayeneci de mühendis de düzenleyemez; satır raporunu açar', async () => {
+  it('kilitli kaydı muayeneci de mühendis de düzenleyemez; gerekçe sorulmaz', async () => {
     for (const kisi of [MUAYENECI, MUHENDIS]) {
-      kmAc('biten-muayeneler', kisi, KAYITLAR);
-      const no = await screen.findByText('MUA-2026-0001');
-      expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
-      expect(screen.getByText(/düzeltme yeni muayeneyle yapılır/)).toBeTruthy();
-      fireEvent.click(no);
-      expect(await screen.findByRole('dialog', { name: /MUA-2026-0001 raporu/ })).toBeTruthy();
+      kmAc('muayeneler', kisi, KAYITLAR);
+      await screen.findByText('MUA-2026-0001');
+      fireEvent.click(screen.getAllByRole('button', { name: /Düzenle/ })[1]!);
+      expect(await screen.findByText(/kilitli; değiştirilemez/)).toBeTruthy();
+      expect(screen.queryByText(/Gerekçe/)).toBeNull();
       cleanup();
     }
   });

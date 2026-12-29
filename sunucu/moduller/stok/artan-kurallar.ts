@@ -13,8 +13,7 @@ interface Satir { duran: Sahipler; eksiler: Map<number, bigint>; acik: bigint }
 
 // eksiler: işlerin satırdaki açık eksisi; satırın bakiyesi o kadar parçayı gizler. Kolun eksisini oradaki üstünün, sonra (eski işten başlayarak)
 // kimsenin olmayan parça karşılar.
-// duranlar: bütün işlerin satırda duran parçası, işin başka yerdeki kendi eksisi düşülmeden; önce kapananlar.
-export interface ArtanDokumu { paylar: ArtanPayi[]; eksiler: ArtanPayi[]; duranlar: ArtanPayi[] }
+export interface ArtanDokumu { paylar: ArtanPayi[]; eksiler: ArtanPayi[] }
 // kapananlar: ailesinde açık iş kalmamış kapalı işler, önce kapanan önde. grup: işin kendi eksisinin kapatabildiği satırlar (aynı ürün ve operasyon).
 export function artanDokumu(
   hareketler: Iterable<ArtanHareketi | ArtanDevri>, kapananlar: readonly number[], grup: (satir: string) => string, ustleri: (emir: number) => readonly number[] = () => [],
@@ -76,8 +75,6 @@ export function artanDokumu(
     for (const [sahip, m] of alinan) if (sahip !== null) { koy(s, sahip, m); sahipsiz -= m; }
     if (sahipsiz > 0n) koy(s, null, sahipsiz);
   }
-  const duranlar = new Map([...satirlar].map(([a, s]) => [a, [...kapananlar, ...[...s.duran.keys()].filter((x): x is number => x !== null && !kapali.has(x)).sort((x, y) => x - y)]
-    .flatMap((emirId) => { const miktar = s.duran.get(emirId) ?? 0n; return miktar > 0n ? [{ emirId, miktar }] : []; })]));
   // İşin aynı üründe ve operasyonda açık eksisi artanından önce gelir; önce eksinin durduğu satırdaki parça.
   for (const [a, s] of satirlar) {
     for (const e of kapananlar) {
@@ -88,7 +85,7 @@ export function artanDokumu(
   }
   return new Map([...satirlar].map(([a, s]) => [a, {
     paylar: kapananlar.flatMap((emirId) => { const miktar = s.duran.get(emirId) ?? 0n; return miktar > 0n ? [{ emirId, miktar }] : []; }),
-    eksiler: acikEksiler(s, ustleri), duranlar: duranlar.get(a)!,
+    eksiler: acikEksiler(s, ustleri),
   }]));
 }
 

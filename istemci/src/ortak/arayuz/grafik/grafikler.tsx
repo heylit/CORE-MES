@@ -1,10 +1,9 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import { Simge } from '../Simge.tsx';
 import { etkiAcik } from '../../veri/etki.ts';
 import { GrafikCercevesi, type GrafikDurumu, type SeriAnahtari } from './GrafikCercevesi.tsx';
-import { AdimSayisi, GrafikKipiBaglami, KucukAdimlar, KucukCizgi, KucukCubuklar, KucukDurum, KucukMakineler, SeritSayisi } from './kucuk.tsx';
 import './grafik.css';
 
 // Yönetim panosunun ortak grafikleri (kart 1773). Kurallar: tek eksen; en çok üç seri, sabit sırayla (seri 1, 2, 3); renk
@@ -190,13 +189,9 @@ export function CizgiGrafikKarti({ etiketler, seriler, bicim = (n) => sayi(n), t
   const { etkin, secimVar, seciliYaz, tus, birak, imlecCikti } = useSecim(etiketler.length);
   const degerler = seriler.flatMap((s) => s.degerler.filter((v): v is number => v !== null));
   const dolu = degerler.length > 0;
-  const kip = useContext(GrafikKipiBaglami);
   const tavan = sabitTavan ?? guzelTavan(Math.max(0, ...degerler));
   const sag = 60;
   const n = etiketler.length;
-  if (kip !== 'tam') {
-    return dolu ? <KucukCizgi degerler={seriler[0]?.degerler ?? []} bicim={bicim} kip={kip} etiket={(i) => etiketler[i] ?? ''} /> : <KucukDurum durum={durumOf(kabuk.hata, yuklendi, dolu)} kip={kip} />;
-  }
   const x = (i: number) => SOL + (genislik - SOL - sag) * (n <= 1 ? 0.5 : i / (n - 1));
   const yy = (v: number) => UST + (YUKSEKLIK - UST - ALT) * (1 - (v - taban) / (tavan - taban || 1));
   const yol = (s: Seri) => {
@@ -248,8 +243,7 @@ export function CizgiGrafikKarti({ etiketler, seriler, bicim = (n) => sayi(n), t
 }
 
 // ---- Yatay çubuk: kategori başına bir değer, büyükten küçüğe (duruş nedeni, iş merkezi OEE) -----------------------------
-// kisa: dar yerdeki ad (widget). dikkat: sıfırdan büyükse gecikmiş ya da onay bekleyen iştir; küçük çizimde vurgulanır.
-export interface KategoriSatiri { etiket: string; kisa?: string; deger: number; yol?: string; dikkat?: true }
+export interface KategoriSatiri { etiket: string; deger: number; yol?: string }
 
 export function YatayCubukKarti({ satirlar, bicim = (n) => sayi(n), tavan: sabitTavan, siralama = true, yuklendi, ...kabuk }: Kabuk & {
   satirlar: readonly KategoriSatiri[];
@@ -259,17 +253,8 @@ export function YatayCubukKarti({ satirlar, bicim = (n) => sayi(n), tavan: sabit
   siralama?: boolean;
   yuklendi: boolean;
 }) {
-  const kip = useContext(GrafikKipiBaglami);
   const dizi = siralama ? [...satirlar].sort((a, b) => b.deger - a.deger) : satirlar;
   const tavan = sabitTavan ?? Math.max(0, ...dizi.map((s) => s.deger));
-  if (kip !== 'tam') {
-    const [ilk] = dizi;
-    if (ilk === undefined) return <KucukDurum durum={durumOf(kabuk.hata, yuklendi, false)} kip={kip} />;
-    // Verilen sırası korunan ve ortak tavanı olmayan satırlar bir akıştır (talepten teslime, gecikmişten uzağa); ötekiler kıyas çubuğudur.
-    const akis = !siralama && sabitTavan === undefined;
-    if (kip === 'serit') return akis ? <AdimSayisi satirlar={dizi} /> : <SeritSayisi deger={bicim(ilk.deger)} birim={ilk.etiket.toLocaleLowerCase('tr-TR')} />;
-    return akis ? <KucukAdimlar satirlar={dizi} /> : <KucukCubuklar satirlar={dizi} bicim={bicim} tavan={sabitTavan} />;
-  }
   const tablo = { basliklar: ['', 'Değer'], satirlar: dizi.map((s) => [s.etiket, bicim(s.deger)]) };
   return (
     <GrafikCercevesi {...kabuk} durum={durumOf(kabuk.hata, yuklendi, dizi.length > 0)} tablo={tablo}>
@@ -299,21 +284,16 @@ export type MakineDurumTonu = 'ariza' | 'bakim' | 'duruyor' | 'calisiyor' | 'bos
 export interface MakineKutusu { anahtar: string; kod: string; ad: string; ton: MakineDurumTonu; aciklama: string | null; yol?: string }
 
 // Sıra okuma satırının sırasıdır: önce dikkat isteyen.
-const MAKINE_TONU: Readonly<Record<MakineDurumTonu, { ad: string; simge: SimgeAdi; durur: boolean }>> = {
-  ariza: { ad: 'Arızalı', simge: 'alert', durur: true },
-  bakim: { ad: 'Bakımda', simge: 'wrench', durur: true },
-  duruyor: { ad: 'Duruyor', simge: 'pause', durur: true },
-  calisiyor: { ad: 'Çalışıyor', simge: 'play', durur: false },
-  bos: { ad: 'Boş', simge: 'dash', durur: false },
+const MAKINE_TONU: Readonly<Record<MakineDurumTonu, { ad: string; simge: SimgeAdi }>> = {
+  ariza: { ad: 'Arızalı', simge: 'alert' },
+  bakim: { ad: 'Bakımda', simge: 'wrench' },
+  duruyor: { ad: 'Duruyor', simge: 'pause' },
+  calisiyor: { ad: 'Çalışıyor', simge: 'play' },
+  bos: { ad: 'Boş', simge: 'dash' },
 };
 
 export function MakineDurumuKarti({ makineler, yuklendi, ...kabuk }: Kabuk & { makineler: readonly MakineKutusu[]; yuklendi: boolean }) {
   const sayilar = (Object.keys(MAKINE_TONU) as MakineDurumTonu[]).map((t) => ({ t, n: makineler.filter((m) => m.ton === t).length })).filter((s) => s.n > 0);
-  const kip = useContext(GrafikKipiBaglami);
-  if (kip !== 'tam') {
-    return makineler.length === 0 ? <KucukDurum durum={durumOf(kabuk.hata, yuklendi, false)} kip={kip} />
-      : <KucukMakineler makineler={makineler} sayilar={sayilar} adlar={MAKINE_TONU} kip={kip} />;
-  }
   const tablo = { basliklar: ['Makine', 'Durum', 'Açıklama'], satirlar: makineler.map((m) => [m.kod, MAKINE_TONU[m.ton].ad, m.aciklama ?? '-']) };
   return (
     <GrafikCercevesi {...kabuk} durum={durumOf(kabuk.hata, yuklendi, makineler.length > 0)} tablo={tablo}

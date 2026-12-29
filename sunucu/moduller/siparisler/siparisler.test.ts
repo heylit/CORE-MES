@@ -5,7 +5,6 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { SiparisAyrintisi, SiparisListesiCevabi, SiparisOzetiCevabi, SiparisRevizyonlariCevabi, TeklifAyrintisi, TerminDagilimiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { siparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -462,8 +461,6 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(ikiSeri.statusCode, 200, ikiSeri.body);
     assert.deepEqual(ikiSeri.json<SiparisAyrintisi>().satirlar[0]?.partiler.map((p) => [p.emirTuru, p.rotaId]), [['seri', null], ['seri', rota]]);
     assert.equal((await gonder(yonetici, '/siparisler/ekle', partili([{ emirTuru: 'yok', adet: '100' }]))).statusCode, 400);
-    const rework = await gonder(yonetici, '/siparisler/ekle', partili([{ emirTuru: 'rework', adet: '100' }]));
-    assert.deepEqual([rework.statusCode, rework.json<{ mesaj: string }>().mesaj], [400, REWORK_TURU_KAPALI]);
     const partisiz = await siparisAc();
     assert.deepEqual(partisiz.satirlar[0]?.partiler, []);
     const yeni = await guncelle(s, { satirlar: [{ malzemeNo: mamulNo, miktar: '100', birimFiyat: '1', partiler: [{ emirTuru: 'numune', adet: '5' }, { emirTuru: 'seri', adet: '95' }] }] });
@@ -472,15 +469,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(Number((await o().sahip.tek<{ n: string }>(
       'SELECT count(*) AS n FROM siparisler_siparis_satiri_parti p JOIN siparisler_siparis_satiri k ON k.id = p.satir_id WHERE k.siparis_id = $1', [s.id],
     ))?.n), 2);
-    let satirId = yeni.json<SiparisAyrintisi>().satirlar[0]!.id;
-    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'rework' WHERE satir_id = $1 AND emir_turu = 'numune'", [satirId]);
-    const eskiPartili = (id: number | undefined) => guncelle(yeni.json<SiparisAyrintisi>(), { satirlar: [{
-      ...(id === undefined ? {} : { id }), malzemeNo: mamulNo, miktar: '100', birimFiyat: '2', partiler: [{ emirTuru: 'rework', adet: '5' }, { emirTuru: 'seri', adet: '95' }] }] });
-    assert.equal((await eskiPartili(undefined)).statusCode, 400);
-    const kalan = await eskiPartili(satirId);
-    assert.equal(kalan.statusCode, 200, kalan.body);
-    satirId = kalan.json<SiparisAyrintisi>().satirlar[0]!.id;
-    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'numune' WHERE satir_id = $1 AND emir_turu = 'rework'", [satirId]);
+    const satirId = yeni.json<SiparisAyrintisi>().satirlar[0]!.id;
     const ozet = (await o().vt.tx((db) => siparisSatiriOzetleri(db, [satirId]))).get(satirId);
     assert.deepEqual(ozet?.partiler.map((p) => p.emirTuru), ['numune', 'seri']);
     assert.equal(ozet?.terminElle, false);

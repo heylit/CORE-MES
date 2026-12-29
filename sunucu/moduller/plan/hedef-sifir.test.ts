@@ -275,32 +275,6 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
 
   // Kokpit'in planı rework'ün makinesini ve süresini bilmeseydi: onu bekleyen adım öteki makinenin başına dizilir, oradaki ilgisiz iş rework
   // bitene kadar bekler, panodaki saatler canlıdan sapardı.
-  test('5388: çıkarılan emrin kolundaki rework de canlıdan kalkar; başlamışsa yerinde kalır; işaret kalkınca geri gelir', async () => {
-    const { op10, op20, op30, oteki } = await kur();
-    const [rework, tekrar] = await kolAc(op10) as [number, number];
-    await bitir(op10, 10);
-    await reworkDoldur(rework);
-    const { emirId } = await kimlik(op10);
-    const hepsi = [op20, op30, rework, tekrar, oteki];
-    const canli = async () => { const p = await plan(); return hepsi.map((x) => yerli(p, x)); };
-    const isaretle = async (cikarilan: Record<string, string>) => { const { calisma, surum } = await calismaOku(); await calismaKaydet({ ...calisma, w: { ...calisma['w'] as object, cikarilan } }, surum); };
-    await yayinla(await planla());
-    assert.deepEqual(await canli(), [true, true, true, true, true]);
-    await isaretle({ [String(emirId)]: 'disarida' });
-    await yayinla(await planla());
-    assert.deepEqual(await canli(), [false, false, false, false, true]);
-    assert.deepEqual((await fark())?.isler, []);
-    await isaretle({});
-    await yayinla(await planla());
-    assert.deepEqual(await canli(), [true, true, true, true, true]);
-    await isEmriDurumu(rework, 'calisiyor');
-    await isaretle({ [String(emirId)]: 'disarida' });
-    await yayinla(await planla());
-    assert.deepEqual(await canli(), [false, false, true, false, true]);
-    assert.deepEqual((await fark())?.isler, []);
-    for (const x of hepsi) await bitir(x, 0);
-  });
-
   test('4744: uzun rework Kokpit planında makinesini kapatır, ardılını bekletir; öteki makinenin işi beklemez, saatler canlıyla aynıdır', async () => {
     const { op10, op20, op30, oteki } = await kur();
     const [ikinci] = await isEmirleriAc([yeniAdim({ kaynak: makine(durum().makineA) })], 10) as [number];

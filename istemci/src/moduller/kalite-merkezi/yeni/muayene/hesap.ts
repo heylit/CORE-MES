@@ -84,9 +84,7 @@ export function aqlIleNumune(miktar: unknown, ayarlar: KmAyarlari): { numune: nu
 }
 
 export const muayeneSirasi = (liste: readonly Muayene[]): Muayene[] => [...liste].sort((a, b) => (b.tarih ?? '').localeCompare(a.tarih ?? ''));
-// Cihaz numarası da aranır: bir cihazla yapılan muayeneler böyle bulunur.
-export const muayeneAranan = (i: Muayene, cihazKodu: (kimlik: string) => string | undefined): string =>
-  [i.no, i.parcaNo, i.parcaAdi, i.lot, i.muayeneci, ...(i.chars ?? []).map((c) => (c.cihaz ? cihazKodu(c.cihaz) : undefined))].filter(Boolean).join(' ');
+export const muayeneAranan = (i: Muayene): string => [i.no, i.parcaNo, i.parcaAdi, i.lot, i.muayeneci].join(' ');
 
 // Kapı bazında ilk geçiş oranı: tür başına kabul / toplam (yüzde, tam sayı); kaydı olmayan kapı 0 değil boş.
 export function ilkGecis(liste: readonly Muayene[]): { tur: string; oran: number | null }[] {

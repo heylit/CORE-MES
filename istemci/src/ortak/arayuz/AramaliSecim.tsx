@@ -20,7 +20,7 @@ export const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.
-export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araYerTutucu = 'Kod ya da ad yazın', araDegisti, ek, uyar, genis }: {
+export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, yerTutucu = 'Seçiniz', araYerTutucu = 'Kod ya da ad yazın', araDegisti, ek, uyar }: {
   etiket: string;
   secenekler: readonly AramaliSecenek[];
   deger: string;
@@ -36,8 +36,6 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
   ek?: ReactNode;
   // Seçeneğin görünmeyen sözcükleriyle de aranması için (4674): verilirse eşleşmeye bu karar verir. `aranan` yazılan metindir, boşken çağrılmaz.
   uyar?: (deger: string, aranan: string) => boolean;
-  // Uzun satırlar için: liste kutudan geniş açılır, ikinci satır başlığın altına yazılır ve hiçbiri kesilmez (5441).
-  genis?: boolean;
 }) {
   const [acik, acikYaz] = useState(false);
   const [ara, araYaz] = useState('');
@@ -87,7 +85,7 @@ export function AramaliSecim({ etiket, secenekler, deger, sec, bos, disabled, ye
         <Simge ad="down" boyut="k" />
       </button>
       {acik && createPortal(
-        <div ref={katman} className="tc-ksecici-acilir tc-acilir-katman" data-genis={genis}>
+        <div ref={katman} className="tc-ksecici-acilir tc-acilir-katman">
           <input
             className="tc-alan-kutu" type="search" role="combobox" aria-label={`${etiket} ara`} aria-controls={kimlik} aria-expanded="true"
             aria-activedescendant={etkin.sira >= 0 ? `${kimlik}-${etkin.sira}` : undefined} placeholder={araYerTutucu} value={ara} autoFocus

@@ -241,8 +241,7 @@ test.describe('iki cihaz', () => {
     const hazirla = async (p: Page) => {
       await p.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: isler.map((govde) => ({ kimlik: govde.id, surum: 1, govde })) } }));
       await p.route(/\/api\/arkon\/belgeler\/kv\/plant(\?.*)?$/, async (r) => {
-        // İkinci cihazın sayfası ortak sarmalamanın (ortak.ts) dışında açılır; kapanan sokete giden okuma burada yeniden gönderilir.
-        const c = await r.fetch({ maxRetries: 2 });
+        const c = await r.fetch();
         const j = await c.json() as { belge: { govde: { v: Tesis } } };
         j.belge.govde.v.mcs.push({ id: 'ORN-CNC-F8', name: 'Örnek ORN-CNC-F8', st: 'ORN-FREZE-2' });
         await r.fulfill({ response: c, json: j });

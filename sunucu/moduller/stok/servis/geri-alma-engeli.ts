@@ -46,8 +46,7 @@ export async function eksiKapanisiDenetle(db: Db, h: HareketHam): Promise<void> 
 }
 
 // Teslimin satırı kilitliyken çağrılır: sayım da aynı satırı kilitler, biri ötekinin yazdığını görür.
-// yalnizNedenli: eksiği dönen, sayılan ya da elle çıkan parça açıklıyorsa reddeder; açıklayan yoksa çağıran kendi nedenini söyler.
-export async function teslimParcasiDenetle(db: Db, h: HareketHam, yalnizNedenli = false): Promise<void> {
+export async function teslimParcasiDenetle(db: Db, h: HareketHam): Promise<void> {
   if (h.tur !== 'transfer' || h.hedefKonumId === null) return;
   const t = await sorgular.hareketinTeslimi(db, h.id);
   if (t === null) return;
@@ -70,7 +69,6 @@ export async function teslimParcasiDenetle(db: Db, h: HareketHam, yalnizNedenli 
   // Eksiğin hepsi dönenle (ve sonradan geri gönderilenle) açıklanıyorsa düşecek sayım yoktur.
   if (donen > 0n && eksik <= donen + gonderilen) throw cakisma(donenTeslimEngeli({ donenler, ...olcu, kalanVar: eksik < binde(h.miktar) }));
   const kullananlar = aile.length === 0 ? [] : await sorgular.satirdanSayanlar(db, { ...satir, emirler: aile });
-  if (yalnizNedenli && kullananlar.length === 0) return;
   // Elle yazılan çıkış eksiği açıklıyorsa sayım doğrudur: önce o çıkış geri alınır.
   const elle = topla(kullananlar.filter((x) => x.elle).map((x) => binde(x.miktar)));
   const sayanlar = elle >= eksik - donen ? [] : kullananlar.filter((x) => !x.elle);

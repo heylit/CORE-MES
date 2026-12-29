@@ -20,7 +20,7 @@ const YOL = '/sevkiyat/tum-isler?kontrol=eksik';
 const DURAK_DEGISTI = 'Bu durağın işleri bu sırada değişti. Sayfayı yenileyip listeyi yeniden kaydedin.';
 const LISTE_YERI_DEGIL = 'Kontrol listesi yalnız yola çıkmış ya da teslim edilmiş giden malda doldurulur.';
 const AYRI_DURAK = 'Listeye yazılan işler aynı durakta değil; sayfayı yenileyin.';
-const ALINMAMIS = 'Bu kalemin çıkışı yapılmamış ya da geri alınmış; sayfayı yenileyin.';
+const ALINMAMIS = 'Bu kalemi firma henüz almamış ya da çıkışı geri alınmış; sayfayı yenileyin.';
 const AYRI_FIRMA = 'Listeye yazılan kalemler aynı firmaya aynı gün verilmemiş; sayfayı yenileyin.';
 const ARACLA_GIDER = 'Bu kalem araçla gidiyor; kontrol listesi durakta doldurulur.';
 
@@ -63,7 +63,7 @@ interface Hedef { isIdleri: readonly number[]; kalemIdleri: readonly number[] }
 interface Yer { anahtar: string; gun: string }
 
 const isYeri = (i: ks.KontrolIsi): Yer => ({ gun: i.tarih, anahtar: i.aracId === null ? plansizAnahtar(i.tarih, i.id) : durakAnahtari(i.tarih, i.aracId, i.noktaId, i.tur === 'aktarma', i.id, i.seferNo ?? 1) });
-async function kalemFirmalari(db: Db, kalemler: readonly Omit<ks.KontrolKalemi, 'gun' | 'bizimArac'>[]): Promise<(number | null)[]> {
+async function kalemFirmalari(db: Db, kalemler: readonly Omit<ks.KontrolKalemi, 'gun'>[]): Promise<(number | null)[]> {
   const siparisler = await urunKalemiSiparisleri(db, kalemler);
   return kalemler.map((k) => k.firmaId ?? (k.kaynak === 'urun' && k.uretimEmriId !== null ? siparisler.get(k.uretimEmriId)?.firmaId ?? null : null));
 }
@@ -72,16 +72,12 @@ async function kalemYerleri(db: Db, kalemler: readonly ks.KontrolKalemi[]): Prom
   return kalemler.map((k, i) => ({ firmaId: firmalar[i]!, gun: k.gun, anahtar: kapidanAnahtari(k.gun, firmalar[i]!, k.id) }));
 }
 
-async function hedefinYeri(db: Db, h: Hedef): Promise<{ firmalar: string[]; durak: string | null; irsaliyeler: string[]; goturenler: ('firma' | 'biz')[] }> {
+async function hedefinYeri(db: Db, h: Hedef): Promise<{ firmalar: string[]; durak: string | null; irsaliyeler: string[] }> {
   const yerler = h.isIdleri.length === 0 ? [] : await ks.islerinYerleri(db, h.isIdleri);
-  const cikanlar = h.kalemIdleri.length === 0 ? [] : await ks.alinanKalemler(db, h.kalemIdleri);
-  const kalemler = await kalemYerleri(db, cikanlar);
+  const kalemler = h.kalemIdleri.length === 0 ? [] : await kalemYerleri(db, await ks.alinanKalemler(db, h.kalemIdleri));
   const firmaIdleri = [...new Set(varolan([...yerler, ...kalemler].map((y) => y.firmaId)))];
   const adlar = await firmaAdlari(db, firmaIdleri);
-  return {
-    firmalar: varolan(firmaIdleri.map((f) => adlar.get(f))), durak: varolan(yerler.map((y) => y.durak))[0] ?? null, irsaliyeler: [...new Set(varolan(yerler.map((y) => y.belgeNo)))],
-    goturenler: [...new Set(cikanlar.map((k) => (k.bizimArac ? 'biz' as const : 'firma' as const)))].sort().reverse(),
-  };
+  return { firmalar: varolan(firmaIdleri.map((f) => adlar.get(f))), durak: varolan(yerler.map((y) => y.durak))[0] ?? null, irsaliyeler: [...new Set(varolan(yerler.map((y) => y.belgeNo)))] };
 }
 async function haberVer(db: Db, yer: Yer, h: Hedef, eksikler: readonly string[] | null, kisiId: number | null): Promise<void> {
   if (!await ks.haberAc(db, yer.anahtar)) return;
@@ -104,9 +100,9 @@ export async function eksikListeler(db: Db): Promise<EksikListelerCevabi> {
     const h: Hedef = { isIdleri: varolan(satirlar.map((s) => s.isId)), kalemIdleri: varolan(satirlar.map((s) => s.kalemId)) };
     const listesiz = satirlar.some((s) => s.eksik === null);
     const son = satirlar.filter((s) => s.eksik !== null).sort((a, b) => (a.zaman! < b.zaman! ? 1 : -1))[0];
-    const { firmalar, durak, irsaliyeler, goturenler } = await hedefinYeri(db, h);
+    const { firmalar, durak, irsaliyeler } = await hedefinYeri(db, h);
     eksikler.push({
-      anahtar, gun: satirlar[0]!.gun, yer: [...new Set([...firmalar, ...varolan([durak])])].join(', '), irsaliyeler, isIdleri: [...h.isIdleri], kalemIdleri: [...h.kalemIdleri], goturenler,
+      anahtar, gun: satirlar[0]!.gun, yer: [...new Set([...firmalar, ...varolan([durak])])].join(', '), irsaliyeler, isIdleri: [...h.isIdleri], kalemIdleri: [...h.kalemIdleri],
       durum: listesiz ? 'listesiz' : 'eksik', eksik: son?.eksik ?? 0, kayit: son === undefined ? null : kaydi(son, adlar),
     });
   }

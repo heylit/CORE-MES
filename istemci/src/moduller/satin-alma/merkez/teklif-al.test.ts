@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, firmaIslemi, karsilastirma, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
 
@@ -38,8 +38,8 @@ describe('3467 Teklif al girişleri', () => {
   });
 });
 
-// 4442: Teklif al paneli kalktı; tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde, e-posta taslağı ve
-// form karşılaştırmada tedarikçinin menüsündedir. Aralık dışı gün kutusu ve formdan Geri ile seçim koruma yok (pencere tek adımdır).
+// 4442: Teklif al paneli kalktı; tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde, e-posta taslağı firmanın E-posta düğmesinde,
+// form firmanın Form düğmesinde (teklif tablosu). Aralık dışı gün kutusu ve formdan Geri ile seçim koruma yok (pencere tek adımdır).
 describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
   it('Tedarikçi ekle pencereyi açar; e-posta kenar durumları, +2/+3 gün, formda logo, taslak talebe özgü', async () => {
     const acilis: AcilisCevabi = {
@@ -94,9 +94,9 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
     // E-postası olmayan tedarikçi: alıcı yazılmaz, programda açma bağlantısı yok; postalıda alıcı ve bağlantı var.
-    const eposta = (ad: string) => { firmaIslemi(kok, ad, 'Teklif isteme e-postası'); };
-    await vi.waitFor(() => expect(dugmesi(kok, 'ORN- Postasız Tedarikçi işlemleri')).not.toBeNull());
-    eposta('ORN- Postasız Tedarikçi');
+    const eposta = (ad: string) => dugmesi(kok, `${ad} teklif isteme e-postası`);
+    await vi.waitFor(() => expect(eposta('ORN- Postasız Tedarikçi')).not.toBeNull());
+    bas(eposta('ORN- Postasız Tedarikçi')!);
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Alıcı: e-posta adresi kayıtlı değil'));
     expect(pencere()!.querySelector('a[href^="mailto:"]')).toBeNull();
     // Kopyalanan metin konuyla başlar.
@@ -105,24 +105,24 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(pano[0]).toMatch(/^Konu: Fiyat teklifi talebi, ST-2026-011 ORN- ST-2026-011\n\n/);
     bas(dugmesi(pencere()!, 'Kapat')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());
-    eposta('ORN- Postalı Tedarikçi');
+    bas(eposta('ORN- Postalı Tedarikçi')!);
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Alıcı: orn@ornek.invalid'));
     expect(pencere()!.querySelector('a[href^="mailto:"]')?.getAttribute('href')).toMatch(/^mailto:orn%40ornek\.invalid\?subject=/);
     bas(dugmesi(pencere()!, 'Kapat')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
     // Form: logo basılır.
-    firmaIslemi(kok, 'ORN- Postalı Tedarikçi', 'Teklif talep formu (PDF)');
+    bas(dugmesi(kok, 'ORN- Postalı Tedarikçi teklif talep formu')!);
     // 4551 a: kâğıt düzenleme paneliyle birlikte hemen açılır.
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"] .ekf-logo img')?.getAttribute('src')).toBe(LOGO));
     bas(dugmesi(pencere()!, 'Kapat')!);
     await vi.waitFor(() => expect(pencere()).toBeNull());
 
-    // Başka talep: cevabı beklenen tedarikçi karşılaştırmada son günüyle durur; eklemede listede yok.
+    // Başka talep: cevabı beklenen tedarikçi tabloda "Bekleniyor"; eklemede listede yok.
     // 4467 D4b: teklif bölümü teklif toplama sayfasında açılır.
     merkezAc({ talep: T2.id, bolum: 'rfq' });
     await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')?.textContent).toContain(T2.no));
-    await vi.waitFor(() => expect(karsilastirma(kok)?.textContent).toContain('son gün 21.11'));
+    await vi.waitFor(() => expect(kok.querySelector('table[aria-label="Teklif tablosu"]')?.textContent).toContain('Bekleniyor'));
     bas(dugmesi(kok, 'Tedarikçi ekle')!);
     await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
     expect(tedarikciSecenekleri(pencere()!).map((x) => x[0])).toContain('ORN- Postasız Tedarikçi');

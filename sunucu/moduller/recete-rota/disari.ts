@@ -32,8 +32,6 @@ export async function receteRotaStatuleri(db: Db): Promise<Statu[]> {
 // biçiminde), aktif malzemeleri ve okuma kapsamını buradan alır; planın alanlarını (ayar, canlı özeti, başlamış adımlar) kendisi ekler.
 // Kayıt biçimi denetimleri planlama kaydının yazımında da aynıdır.
 export { aktifMalzemeListesi, durumVeEmirler, KAYNAK_OKUMA } from './servis.ts';
-// 5442: talepte emir seçilince önerilen malzemenin tabanı (sunucu/kablolama/satin-alma.ts bağlar).
-export { emirIhtiyaclari, type EmirIhtiyaci } from './servis.ts';
 export { degerBicimeUyarMi, degerCokBuyukMu, nulKarakteriVarMi, surumUyarMi } from './kurallar.ts';
 export type { EmirKaydi } from './kurallar.ts';
 

@@ -51,7 +51,7 @@ async function terminal(page: Page, ayar: { okur?: boolean } = {}): Promise<void
   await page.route('**/api/adimli-emirler/*/is-emirleri/*/paylar', (r) => r.fulfill({ json: { paylar: [] } }));
   await page.route('**/api/adimli-emirler/*/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route('**/api/adimli-emirler/*/is-emirleri/*/giren-siniri', (r) => r.fulfill({ json: { giren: null, sayilan: 0, kesin: false } }));
-  await page.route(/\/api\/uretim-emirleri\/\d+(\?.*)?$/, (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route(/\/api\/uretim-emirleri\/\d+$/, (r) => r.fulfill({ json: { adimlar: [] } }));
 }
 // Seçilen görünüm işe bağlıdır: iş listesi gelmeden basılan sekme iş gelince düşer.
 const acSekme = async (page: Page, ad: RegExp) => { await expect(page.getByText('ORN yataklı flanş').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 }); await page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: ad }).click(); };

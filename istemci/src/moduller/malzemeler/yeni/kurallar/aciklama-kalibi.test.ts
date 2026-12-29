@@ -83,13 +83,11 @@ describe('4522 ticari bilgiler açıklama kalıbında', () => {
     return { ...d, tur: 'mamul', g: { ad: 'ORN Güç ünitesi', ...g }, com: { ...d.com, ...com } } as unknown as KartKaydi;
   }
 
-  test('yer tutucu listesi türün ticari adımını izler: tedarik tipi hizmet ve demirbaşta yoktur', () => {
+  test('yer tutucu listesi türün ticari adımını izler: tedarik tipi yalnız yarı mamul ve mamulde', () => {
     const k = (t: string) => ticariJetonlari(t).map(([x]) => x);
     expect(k('mamul')).toContain('tedarik');
     expect(k('yarimamul')).toContain('tedarik');
-    expect(k('sarf')).toContain('tedarik');
-    expect(k('demirbas')).not.toContain('tedarik');
-    expect(k('hizmet')).not.toContain('tedarik');
+    expect(k('sarf')).not.toContain('tedarik');
     expect(k('mamul')).not.toContain('tedarikci');
     expect(k('hizmet')).not.toContain('depoYeri');
   });
@@ -98,6 +96,5 @@ describe('4522 ticari bilgiler açıklama kalıbında', () => {
     const b = mamulBaglami(['{tedarik}; {birim}', 'ERP {erp}; {sertifika}', '{gtin}; {mensei}']);
     const o = kartOzeti(mamul(b, { tedarik: 'Fason üretim', mensei: 'ORN' }, { birim: 'takım', eskiKod: ' ORN-120 ', sertifika: ['CE'] }), b);
     expect([o.aciklama_1, o.aciklama_2, o.aciklama_3]).toEqual(['Fason üretim; takım', 'ERP ORN-120; CE', 'ORN']);
-    expect(kartOzeti(mamul(b, { tedarik: ['Üretim', 'Müşteri malzemesi'] }, { birim: 'takım' }), b).aciklama_1).toBe('Üretim, Müşteri malzemesi; takım');
   });
 });

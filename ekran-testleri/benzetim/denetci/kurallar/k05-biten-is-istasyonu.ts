@@ -63,24 +63,23 @@ export default kural({
     const paylar = new Map(satirlar.map((s) => [s.emir, Number(s.pay) + (alinan.get(s.emir) ?? 0)]));
     const artanlar = new Map(satirlar.map((s) => [`${s.emir}|${String(s.statu)}`, Number(s.artan)]));
     const notlar: string[] = [];
-    // Bir kısmı açıklanan satırın yalnız kalanı ihlaldir; açıklanan kadarı başka satırda yeniden kullanılmaz.
-    const kalanlar = kalan.flatMap((s): Satir[] => {
+    const kalanlar = kalan.filter((s) => {
       const pay = paylar.get(s.emir) ?? 0;
       const miktar = Number(s.miktar);
       if (miktar < 0) {
-        if (-miktar > Number(s.onayli)) return [s];
+        if (-miktar > Number(s.onayli)) return true;
         notlar.push(`emir ${s.emir}, ${s.yer}: ${s.miktar} açıklandı (onayla fazla gönderilen fason)`);
-        return [];
+        return false;
       }
       const anahtar = `${s.emir}|${String(s.statu)}`;
       const fazladan = Math.min(miktar, artanlar.get(anahtar) ?? 0);
-      const payi = Math.min(Math.round((miktar - fazladan) * 1000) / 1000, pay);
-      const acik = Math.round((miktar - fazladan - payi) * 1000) / 1000;
+      const kalani = Math.round((miktar - fazladan) * 1000) / 1000;
+      if (kalani > pay) return true;
       artanlar.set(anahtar, (artanlar.get(anahtar) ?? 0) - fazladan);
+      paylar.set(s.emir, pay - kalani);
       if (fazladan > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(fazladan)} açıklandı (işin adedinden fazla sayılan)`);
-      paylar.set(s.emir, Math.round((pay - payi) * 1000) / 1000);
-      if (payi > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(payi)} açıklandı (ret, iptal edilen kol ya da kapanmış işin artığı)`);
-      return acik > 0 ? [{ ...s, miktar: String(acik) }] : [];
+      if (kalani > 0) notlar.push(`emir ${s.emir}, ${s.yer}: ${String(kalani)} açıklandı (ret, iptal edilen kol ya da kapanmış işin artığı)`);
+      return false;
     });
     return {
       denetlenen: say?.n ?? 0, birim: 'biten emir',

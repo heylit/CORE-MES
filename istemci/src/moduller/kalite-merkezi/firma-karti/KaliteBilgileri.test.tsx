@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
 import type { KmKaliteBilgisiCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { KaliteBilgileri } from './KaliteBilgileri.tsx';
@@ -17,7 +16,7 @@ const DOLU: KmKaliteBilgisiCevabi = {
   yazabilir: true,
 };
 
-function kur(cevap: KmKaliteBilgisiCevabi, islemler: string[] = []) {
+function kur(cevap: KmKaliteBilgisiCevabi) {
   const gonderilen: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -26,13 +25,12 @@ function kur(cevap: KmKaliteBilgisiCevabi, islemler: string[] = []) {
       gonderilen.push(g);
       return json(200, { ...cevap, bilgi: { ...DOLU.bilgi!, kritiklik: g.kritiklik, surum: 5 } });
     }
-    if (yol === '/oturum') return json(200, { kullanici: { id: 1, ad: 'Deneme', islemler } });
     if (yol === '/kalite-merkezi/firmalar/7/kalite-bilgisi') return json(200, cevap);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Yok' });
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BildirimSaglayici><MemoryRouter><KaliteBilgileri firmaId={7} /></MemoryRouter></BildirimSaglayici>
+      <BildirimSaglayici><KaliteBilgileri firmaId={7} /></BildirimSaglayici>
     </QueryClientProvider>,
   );
   return gonderilen;
@@ -41,22 +39,13 @@ function kur(cevap: KmKaliteBilgisiCevabi, islemler: string[] = []) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Firma kartı Kalite bilgileri (4524 D3)', () => {
-  it('kalite bilgisi, kaynak ve Kalite Merkezi kaydı görünür; boş alan "—"', async () => {
+  it('kalite bilgisi, kaynak ve salt okunur eski kayıt görünür; boş alan "—"', async () => {
     kur(DOLU);
     expect(await screen.findByText('Kritik')).toBeTruthy();
     expect(screen.getByText('ISO 9001, ORN-SERT')).toBeTruthy();
     expect(screen.getByText(/eski Kalite kaydından/)).toBeTruthy();
-    expect(screen.getByText(/Kalite Merkezi kaydı: ORN-TED-9/)).toBeTruthy();
+    expect(screen.getByText(/salt okunur\): ORN-TED-9/)).toBeTruthy();
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('Kalite Merkezi kaydına bağlantı yalnız o sayfayı açabilen kişide (4877 D5)', async () => {
-    kur(DOLU, ['sayfa.kalite-merkezi']);
-    expect((await screen.findByRole('link', { name: 'ORN-TED-9' })).getAttribute('href')).toBe('/kalite-merkezi/tedarikciler?ac=s1');
-    cleanup();
-    kur(DOLU);
-    expect(await screen.findByText(/ORN-TED-9/)).toBeTruthy();
-    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('düzenle: değişen alan ve okunan sürüm gider; bilinmeyen sertifika seçenekte kalır', async () => {

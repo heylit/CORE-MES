@@ -5,11 +5,11 @@ import { sureYaz, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 // Engeller paneli (3457-1 A): son planda yerleşmeyen adımlar, ufka taşan işler, plana hiç girmeyen siparişler ve motorun uyarıları; nedene
 // göre gruplu. Her satır üç şey söyler: ne oldu, neden, ne yapmalı; düzeltme yeri varsa düğme olur. Zincirleme düşen adım ayrı satır
 // olmaz, kök adımın satırında "sonraki N adım bunu bekliyor" diye sayılır. Saf: yalnız plan kaydını ve modeli okur.
-export type EngelTuru = ZamanTanisi['alt'] | 'aday' | 'cikarildi' | 'ufuk' | 'siparis' | 'termin' | 'uyari';
-export const ENGEL_SIRASI: readonly EngelTuru[] = ['sure', 'dolu', 'vardiya', 'kisi', 'ayarci', 'hazirlik', 'malzeme', 'aday', 'cikarildi', 'ufuk', 'siparis', 'bilinmiyor', 'termin', 'uyari'];
+export type EngelTuru = ZamanTanisi['alt'] | 'aday' | 'ufuk' | 'siparis' | 'termin' | 'uyari';
+export const ENGEL_SIRASI: readonly EngelTuru[] = ['sure', 'dolu', 'vardiya', 'kisi', 'ayarci', 'hazirlik', 'malzeme', 'aday', 'ufuk', 'siparis', 'bilinmiyor', 'termin', 'uyari'];
 export const ENGEL_ADI: Readonly<Record<EngelTuru, string>> = {
   sure: 'Süre sığmıyor', dolu: 'Tezgâh dolu', vardiya: 'Vardiya yok', kisi: 'Yetkin kişi yok', ayarci: 'Ayarcı yok', hazirlik: 'Hazırlık sığmıyor',
-  malzeme: 'Malzeme yok', aday: 'Uygun tezgâh yok', cikarildi: 'Plandan çıkarılan emri bekliyor', ufuk: 'Planlama süresine sığmıyor', siparis: 'Planda rotası yok', bilinmiyor: 'Nedeni ölçülemedi',
+  malzeme: 'Malzeme yok', aday: 'Uygun tezgâh yok', ufuk: 'Planlama süresine sığmıyor', siparis: 'Planda rotası yok', bilinmiyor: 'Nedeni ölçülemedi',
   termin: 'Termin planlama süresinin dışında', uyari: 'Uyarı',
 };
 
@@ -30,7 +30,7 @@ const MOTOR: DuzeltmeYeri = { tur: 'adres', baslik: 'Motor ayarlarını aç', sa
 const MESAI: DuzeltmeYeri = { tur: 'kapasite', baslik: 'Ek mesai aç' };
 export const DUZELTME_YERLERI: Readonly<Record<EngelTuru, readonly DuzeltmeYeri[]>> = {
   sure: [SURELER, VARDIYA], dolu: [MESAI], vardiya: [VARDIYA], kisi: [PERSONEL], ayarci: [PERSONEL], hazirlik: [SURELER], malzeme: [STOK],
-  aday: [ISTASYONLAR], cikarildi: [], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
+  aday: [ISTASYONLAR], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
 };
 const UYARI_YERI: Readonly<Record<string, readonly DuzeltmeYeri[]>> = { malzeme: [STOK], takim: [APARAT], ikincil: [APARAT], 'Ayarcı': [PERSONEL] };
 const UYARI_ONERISI: Readonly<Record<string, string>> = {
@@ -44,7 +44,7 @@ const UYARI_ONERISI: Readonly<Record<string, string>> = {
 // Grubun tonu: hata plana girmeyen iş, uyarı planda olup eksik kalan, bilgi motorun uyarısı.
 export const ENGEL_TONU: Readonly<Record<EngelTuru, 'hata' | 'uyari' | 'bilgi'>> = {
   sure: 'hata', dolu: 'hata', vardiya: 'hata', kisi: 'hata', ayarci: 'hata', hazirlik: 'hata', malzeme: 'hata', aday: 'hata', siparis: 'hata', bilinmiyor: 'hata',
-  cikarildi: 'uyari', ufuk: 'uyari', termin: 'uyari', uyari: 'bilgi',
+  ufuk: 'uyari', termin: 'uyari', uyari: 'bilgi',
 };
 export interface Engel {
   tur: EngelTuru;
@@ -76,14 +76,12 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
   const jobOf = (id: string): string | null => cx.byId[id]?.job ?? null;
 
   // Kök adım: öncülü yerleşmediği için düşen adım, zincirin başındaki adıma (kendi nedeni olan ya da ufka taşan) bağlanır.
-  // Planlamacının plandan çıkardığı adım engel değildir, satır açmaz; onu bekleyen içerideki adım kendi satırıdır.
-  const cikarildi = (id: string): boolean => p.failNeden?.[id]?.kod === 'cikarildi';
   const fail = new Set(p.fail);
   const kokOf = (id: string): string => {
     let x = id;
     for (let i = 0; i < 1000; i++) {
       const n = p.failNeden?.[x];
-      if (n?.kod !== 'oncul' || !n.oncul || n.oncul === x || cikarildi(n.oncul)) return x;
+      if (n?.kod !== 'oncul' || !n.oncul || n.oncul === x) return x;
       if (!fail.has(n.oncul)) return n.oncul;
       x = n.oncul;
     }
@@ -92,7 +90,6 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
   const bekleyen = new Map<string, number>();
   const kokler: string[] = [];
   for (const id of p.fail) {
-    if (cikarildi(id)) continue;
     const k = kokOf(id);
     // Öncülü planda olan (ufka taşmayan) adım kendi satırıdır: kökü gösterilecek bir engel değildir.
     if (k === id || (!fail.has(k) && !m.isler[k]?.ufukDisi)) kokler.push(id); else bekleyen.set(k, (bekleyen.get(k) ?? 0) + 1);
@@ -108,9 +105,6 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
       // Düğme Stok'a gider: öneri de oradan başlar (satın alma talebi plan modülünün dışındadır).
       const oneri = n.tani.alt === 'malzeme' ? 'Stokta eksik malzemeye bakın; satın alma talebini Satın Alma\'dan açın.' : t.oneri;
       l.push({ ...ortak, tur: n.tani.alt, neden: cumle(t.neden), neYapmali: oneri, duzelt: DUZELTME_YERLERI[n.tani.alt] });
-    } else if (n?.kod === 'oncul' && n.oncul !== undefined && cikarildi(n.oncul)) {
-      const no = emir.get(jobOf(n.oncul) ?? '')?.no ?? n.oncul;
-      l.push({ ...ortak, tur: 'cikarildi', neden: `${no} plandan çıkarıldı; bu adım onu bekliyor.`, neYapmali: `${no} emrini seçip Yerleştir'e basın ya da bu emri de plandan çıkarın.`, duzelt: DUZELTME_YERLERI.cikarildi });
     } else if (n?.kod === 'aday') {
       l.push({ ...ortak, tur: 'aday', neden: 'Adımın istasyonunda uygun tezgâh ya da fasoncu yok (pasif, kilitli ya da tanımsız olabilir).', neYapmali: 'Kaynaklar\'da istasyona aktif tezgâh ekleyin ya da kilidi kaldırın.', duzelt: DUZELTME_YERLERI.aday });
     } else {
@@ -167,7 +161,7 @@ export function engeller(p: OkunanPlan | null, m: KokpitModeli, cx: Derleme, ufu
 
 // Başlıktaki özet: kart sayısı ve plana girmeyen adım sayısı (zincirde bekleyenler dahil), öteki engeller türüyle; düğmedeki sayı kartların toplamıdır.
 export function engelOzeti(p: OkunanPlan | null, g: readonly EngelGrubu[]): { toplam: number; metin: string } {
-  const adim = p?.fail.filter((id) => p.failNeden?.[id]?.kod !== 'cikarildi').length ?? 0;
+  const adim = p?.fail.length ?? 0;
   const say = (t: EngelTuru) => g.find((x) => x.tur === t)?.engeller.length ?? 0;
   const digerTurler: EngelTuru[] = ['siparis', 'ufuk', 'termin', 'uyari'];
   const kok = g.filter((x) => !digerTurler.includes(x.tur)).reduce((t, x) => t + x.engeller.length, 0);

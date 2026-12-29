@@ -16,12 +16,11 @@ const yerMetni = (x: RefakatKartSatiri): string => `${x.konumAd ?? x.konumKod} �
 
 // Üretim Terminali kartın işini kişinin istasyonunda açar (Soru 134); iş orada değilse terminal sıradaki adımın istasyonunu söyler.
 // 3744: adım başlamışsa düğme işi yeniden açmaz gibi görünmez; "İşe geç" terminalde çalışan işi gösterir.
-// `ikincil`: ana düğmesi altta duran depo kartında ikinci birincil olmasın.
-export function IsEmriniAc({ r, basladi = false, ikincil = false }: { r: RefakatPartisi; basladi?: boolean; ikincil?: boolean }) {
+export function IsEmriniAc({ r, basladi = false }: { r: RefakatPartisi; basladi?: boolean }) {
   const git = usePaneldenGit();
   if (r.durum !== 'acik') return null;
   return (
-    <Dugme {...(ikincil ? {} : { tur: 'birincil' as const })} simge={basladi ? 'next' : 'play'} onClick={() => git(`/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`)}>
+    <Dugme tur="birincil" simge={basladi ? 'next' : 'play'} onClick={() => git(`/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`)}>
       {basladi ? 'İşe geç' : 'İş emrini aç'}
     </Dugme>
   );

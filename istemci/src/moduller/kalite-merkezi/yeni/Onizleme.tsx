@@ -19,9 +19,8 @@ export function belgeHtml(baslik: string, govde: string): string {
 
 export const dosyaAdi = (ad: string): string => `${ad.replace(/[^\w\-.]+/g, '_')}.html`;
 
-interface Istek { baslik: string; dosya: string; icerik: ReactNode; ust?: ReactNode }
-// `ust` yalnız pencerede, belgenin üstünde durur; baskıya ve indirilen HTML'e girmez.
-type Onizle = (baslik: string, dosya: string, icerik: ReactNode, ust?: ReactNode) => void;
+interface Istek { baslik: string; dosya: string; icerik: ReactNode }
+type Onizle = (baslik: string, dosya: string, icerik: ReactNode) => void;
 const OnizlemeBaglami = createContext<Onizle | null>(null);
 
 export function useOnizleme(): Onizle {
@@ -36,7 +35,7 @@ const BASKI_SINIFI = 'tc-km-baskida';
 export function OnizlemeSaglayici({ children }: { children: ReactNode }) {
   const [istek, istekYaz] = useState<Istek | null>(null);
   const kutu = useRef<HTMLDivElement>(null);
-  const onizle = useCallback<Onizle>((baslik, dosya, icerik, ust) => istekYaz({ baslik, dosya, icerik, ust }), []);
+  const onizle = useCallback<Onizle>((baslik, dosya, icerik) => istekYaz({ baslik, dosya, icerik }), []);
 
   useEffect(() => {
     const bitti = () => document.body.classList.remove(BASKI_SINIFI);
@@ -70,7 +69,6 @@ export function OnizlemeSaglayici({ children }: { children: ReactNode }) {
       {istek && (
         <Pencere acik kapat={() => istekYaz(null)} baslik={istek.baslik} tur="yan"
           alt={<><Dugme tur="ikincil" simge="download" onClick={indir}>HTML indir</Dugme><Dugme simge="printer" onClick={yazdir}>Yazdır</Dugme></>}>
-          {istek.ust}
           <div ref={kutu} className="tc-km-onizleme">{istek.icerik}</div>
         </Pencere>
       )}

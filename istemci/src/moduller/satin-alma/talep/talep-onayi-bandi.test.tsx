@@ -22,7 +22,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4420 talep edenin ekranı', () => {
   it('rozet sunucunun statüsüdür; reddedilen talep "Reddedildi, sahibinde"; statü yoksa durumun adı', () => {
-    expect(statuMetni(talep())).toBe('2. onay bekliyor');
+    expect(statuMetni(talep())).toBe('Talep onayı bekliyor');
     expect(statuMetni(talep({ talepOnayiReddi: 'birim yok' }))).toBe('Reddedildi, sahibinde');
     expect(statuMetni(talep({ durum: 'siparis_verildi', statu: 'kismi_geldi' }))).toBe('Kısmi geldi');
     expect(statuMetni({ durum: 'teklif_isteniyor' })).toBe('Teklif toplanıyor');
@@ -45,7 +45,7 @@ describe('4420 talep edenin ekranı', () => {
 
   it('bekleyen talepte yalnız bilgi, düğme yok', () => {
     sar(<TalepOnayiBandi t={talep()} />);
-    expect(screen.getByText(/Onaylanınca satın almaya düşer/)).toBeTruthy();
+    expect(screen.getByText(/onaylanınca satın almaya düşer/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Yeniden gönder/ })).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe('4420 talep edenin ekranı', () => {
 });
 
 // 4665: talep onayı talebin sayfasındaki bantta (Not, Onayla, Reddet). Bant yüklenmeden ve dört gözde kendi talebinde kapalıdır.
-const bant = (t: Talebim, hazir = true) => { const bitti = vi.fn(); sar(<TalepOnayKarari t={t} sira="onay" hazir={hazir} bitti={bitti} />); return bitti; };
+const bant = (t: Talebim, hazir = true) => { const bitti = vi.fn(); sar(<TalepOnayKarari t={t} hazir={hazir} bitti={bitti} />); return bitti; };
 const yazilan = () => {
   const l: { adres: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => { l.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) }); return json(200, {}); }));
@@ -75,11 +75,11 @@ describe('4665 talep onayı bandı', () => {
   it('Onayla talep-onayi ucuna sonuç, not ve sürümle gider; karar sonrası dönülür', async () => {
     const l = yazilan();
     const bitti = bant(talep({ benim: false }));
-    expect(screen.getByRole('region', { name: 'Talep onayı' }).textContent).toContain('2. onay bekliyor');
+    expect(screen.getByRole('region', { name: 'Talep onayı' }).textContent).toContain('Talep onayı bekliyor');
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => expect(l).toHaveLength(1));
     expect(l[0]!.adres).toContain('/satin-alma-talepleri/00000000-0000-4000-8000-000000000001/talep-onayi');
-    expect(l[0]!.govde).toEqual({ sonuc: 'onay', notlar: '', surum: 4, asama: 'onay' });
+    expect(l[0]!.govde).toEqual({ sonuc: 'onay', notlar: '', surum: 4 });
     await waitFor(() => expect(bitti).toHaveBeenCalledTimes(1));
   });
 
@@ -91,7 +91,7 @@ describe('4665 talep onayı bandı', () => {
     expect(l).toEqual([]);
     fireEvent.change(screen.getByLabelText(/Not/), { target: { value: 'Miktar yanlış' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reddet' }));
-    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4, asama: 'onay' }]));
+    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'ret', notlar: 'Miktar yanlış', surum: 4 }]));
   });
 
   it('T12: sayfa yüklenmeden Onayla ve Reddet kapalı, neden yazılı; yüklenince açık', () => {
@@ -113,13 +113,13 @@ describe('4665 talep onayı bandı', () => {
     const t = talep({ benim: false, yenidenOnay, teklifOzeti: { soruldu: 3, fiyatVeren: 1 } });
     bant(t);
     const metin = screen.getByRole('region', { name: 'Talep onayı' }).textContent;
-    expect(metin).toMatch(/Yeniden 2. onay bekliyor.*Onayı ORN Alıcı .* kaldırdı\. Gerekçe: ORN ölçü değişti.*kaldığı yerden sürer\. Teklifler duruyor\./);
+    expect(metin).toMatch(/Yeniden onay bekliyor.*Onayı ORN Alıcı .* kaldırdı\. Gerekçe: ORN ölçü değişti.*kaldığı yerden sürer\. Teklifler duruyor\./);
     expect(metin).not.toContain('satın almaya düşer');
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText(/onaylandı; kaldığı yerden sürüyor/)).toBeTruthy();
     cleanup();
     sar(<TalepOnayiBandi t={{ ...t, teklifOzeti: null }} />);
-    expect(screen.getByText('Yeniden 2. onay bekliyor')).toBeTruthy();
+    expect(screen.getByText('Yeniden onay bekliyor')).toBeTruthy();
     expect(screen.queryByText(/teklif istenmez|Teklifler duruyor/)).toBeNull();
   });
 
@@ -152,7 +152,7 @@ describe('4665 talep onayı bandı', () => {
     expect(pencere.textContent).toContain('Bu talebi siz açtınız');
     expect(l).toEqual([]);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
-    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'onay', notlar: '', surum: 4, asama: 'onay' }]));
+    await waitFor(() => expect(l.map((x) => x.govde)).toEqual([{ sonuc: 'onay', notlar: '', surum: 4 }]));
   });
 });
 

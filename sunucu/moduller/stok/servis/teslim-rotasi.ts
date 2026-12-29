@@ -1,6 +1,6 @@
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { adimliEmirAyrintisi, emirAdimlari, isEmriKontrolAdimiMi } from '../../uretim-emirleri/disari.ts';
+import { adimliEmirAyrintisi, emirAdimlari } from '../../uretim-emirleri/disari.ts';
 import type { TeslimRotaAdimi } from '../kurallar.ts';
 import { adimStatusu } from './uretim.ts';
 
@@ -17,7 +17,6 @@ export async function teslimRotasi(db: Db, uretimEmriId: number, statulu = true)
     const o = onculler.get(i.id) ?? null;
     rota.push({
       id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, istasyonId: i.istasyon?.id ?? null, durum: i.durum,
-      ...(i.kaynak?.tur === 'fason' || i.fasonFirmasiz === true ? { fason: true } : {}), ...(isEmriKontrolAdimiMi(i) ? { kontrol: true } : {}),
       onculOpNolari: o === null ? null : o.flatMap((id) => { const n = opNo.get(id); return n === undefined ? [] : [n]; }),
       statuId: !statulu || urun === null || adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: urun, opNo: i.opNo, uretimEmriId }),
     });

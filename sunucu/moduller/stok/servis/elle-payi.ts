@@ -7,11 +7,10 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   adimdakiAdet, adimKararSayaclari, ayrildigiKardesKol, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, istekiAdimlar, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
-import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, tamBolunur, type EllePayi } from '../elle-payi-kurallar.ts';
+import { birimPaylari, emreVerilenler, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
 import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { emirOzeti } from './adim-okumasi.ts';
 import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 
@@ -50,7 +49,7 @@ export async function elleHavuzuKilidi(db: Db, emirler: readonly number[]): Prom
 }
 async function ustEmirleri(db: Db, uretimEmriId: number): Promise<number[]> {
   const sonuc: number[] = [];
-  for (let id = (await emirOzeti(db, uretimEmriId))?.ustEmirId ?? null; id !== null && !sonuc.includes(id); id = (await emirOzeti(db, id))?.ustEmirId ?? null) sonuc.push(id);
+  for (let id = (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null; id !== null && !sonuc.includes(id); id = (await uretimEmriOzeti(db, id))?.ustEmirId ?? null) sonuc.push(id);
   return sonuc;
 }
 // Üste katılmış kardeşin elle verileni üstün birimindedir, ayrıca aranmaz.
@@ -85,16 +84,6 @@ export async function emirdeKullanilan(db: Db, uretimEmriId: number, malzemeId: 
 // denetimi ve malzeme isteği fireli ihtiyaçladır.
 export const firesizIhtiyac = async (db: Db, uretimEmriId: number): Promise<Map<number, bigint>> =>
   ihtiyacToplami(((await emirlerinFiresizIhtiyaci(db, [uretimEmriId])).get(uretimEmriId) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
-// Malzeme bu işler arasında bütün parça olarak mı bölünür (tamBolunur)? emirler: bölünen ile ondan doğanlar; hammaddeyi geçmiş parti reçetesinde
-// onu taşımaz.
-export async function tamBolunenler(db: Db, emirler: readonly number[], malzemeler: readonly number[]): Promise<(malzemeId: number) => boolean> {
-  const kartlar = await malzemeOzetleri(db, [...malzemeler]);
-  const adetli = malzemeler.filter((m) => tamBolunur(kartlar.get(m)?.birim ?? null, []));
-  if (adetli.length === 0) return () => false;
-  const girdiler = [...(await adimBilgileri(db, [...(await emirlerinIsEmriIdleri(db, emirler)).values()].flat())).values()].flatMap((b) => b.girdiler);
-  const tam = new Set(adetli.filter((m) => tamBolunur('adet', girdiler.filter((x) => x.malzemeNo === m).map((x) => x.miktar))));
-  return (m) => tam.has(m);
-}
 const hamIhtiyaci = async (db: Db, uretimEmriId: number): Promise<Map<number, bigint>> =>
   ihtiyacToplami(((await emirMalzemeIhtiyaci(db, uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut })));
 
@@ -534,7 +523,7 @@ export async function elleHamPaylastir(
   if ((await sorgular.elleMalzemeleri(db, birim)).length === 0) return sonuc;
   await elleHavuzuKilidi(db, [g.uretimEmriId]);
   const malzemeler = [...new Set((await sorgular.elleMalzemeleri(db, birim)).map((x) => x.malzemeId))].sort((a, b) => a - b);
-  const tamMi = await tamBolunenler(db, [g.uretimEmriId, ...g.bolunenler.map((b) => b.emirId)], malzemeler);
+  const kartlar = await malzemeOzetleri(db, malzemeler);
   for (const malzemeId of malzemeler) {
     const ust = await hamDurumu(db, g.uretimEmriId, malzemeId, false);
     const elle = hamKullanilmayan(ust);
@@ -544,7 +533,7 @@ export async function elleHamPaylastir(
     if (ihtiyaclar.every((n) => n === 0n)) continue;
     // Ana iş elinde yalnız kendi parçasının gerektirdiğini tutar; fire payını da tutsa kol o kadarını stoktan çekerdi (5029).
     const paylar = ellePaylariBol({
-      ihtiyaclar, agirliklar: g.bolunenler.map((b) => b.adet), elle, ayrica: sifirdan(ust.firesiz - ust.sayilan), tamSayi: tamMi(malzemeId),
+      ihtiyaclar, agirliklar: g.bolunenler.map((b) => b.adet), elle, ayrica: sifirdan(ust.firesiz - ust.sayilan), tamSayi: kartlar.get(malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet',
     });
     await paylariYaz(db, g.bolunenler.map((b, i) => ({
       malzemeId, statuId: null, kaynakEmirId: g.uretimEmriId, hedefEmirId: b.emirId, miktar: paylar[i]!.elle, geri: false, neden: g.neden ?? 'İş bölündü', kisiId: g.kisiId,
@@ -756,7 +745,7 @@ async function usttenGetir(db: Db, y: Getirme, z: ElleZinciri, ust: ElleZinciri,
   const nolar = await emirNolari(db, [ust.uretimEmriId, z.uretimEmriId]);
   const no = (id: number): string | number => nolar.get(id) ?? id;
   await ayrilaniDevret(db, {
-    malzemeId: z.malzemeId, statuId: havuz, miktar: lotToplami(lotlar), kaynakId: ust.uretimEmriId, hedefId: z.uretimEmriId, kisiId: y.kisiId, payNedeni: 'ustten', neden: `Kola ayrıldı: ${no(ust.uretimEmriId)} -> ${no(z.uretimEmriId)}`,
+    malzemeId: z.malzemeId, statuId: havuz, miktar: lotToplami(lotlar), kaynakId: ust.uretimEmriId, hedefId: z.uretimEmriId, kisiId: y.kisiId, neden: `Kola ayrıldı: ${no(ust.uretimEmriId)} -> ${no(z.uretimEmriId)}`,
   });
   return lotlar;
 }

@@ -37,13 +37,11 @@ function alYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
   if (o.eksik > 0) return o.bekleyen === null ? [`${sayi(o.eksik)} eksik`, 'uyari'] : [`${sayi(o.eksik)} ${o.bekleyen}`, 'sonra'];
   return [o.elden === null || o.elde === 0 ? `Elde ${sayi(o.elde)}` : `OP${String(o.elden)}'${bulunmaEki(String(o.elden))}n burada: ${sayi(o.elde)}`, 'bitti'];
 }
-// tamami: işin bütün parçası sayıldı; üretim sürerken depoda duran sayı yazar ama adım bitmiş sayılmaz.
-function etYazisi(m: IsinMalzemesi, bitti: boolean, tamami: boolean): Yazi {
+function etYazisi(m: IsinMalzemesi, bitti: boolean): Yazi {
   if (m.hal !== 'okundu') return OKUNMAYAN[m.hal];
   const o = m.ozet;
   if (o.hazir.satir > 0) return [adetli(o.hazir, 'hazır', 'Hazır'), 'bekler'];
   if (o.fason.satir > 0) return [adetli(o.fason, 'fasona', 'Fasona'), 'sonra'];
-  if (o.depoda.satir > 0) return [adetli(o.depoda, 'depoda', 'Depoda'), tamami ? 'bitti' : 'sonra'];
   if (o.belirsiz.satir > 0) return ['Yeri belirsiz', 'uyari'];
   if (o.burada.satir > 0) return [adetli(o.burada, 'burada', 'Burada'), 'sonra'];
   if (o.kalite.satir > 0) return [adetli(o.kalite, 'kalitede', 'Kalitede'), 'sonra'];
@@ -86,6 +84,6 @@ export function akisKarari(g: AkisGirdisi): AkisAdimi[] {
     adim('al', 'Teslim al', 'download', alYazisi(g.malzeme, bitti)),
     adim('hazirlik', 'Hazırlık', 'wrench', hazirlikYazisi(g, basladi), hazirlikta && maddeEksigi > 0 ? `${sayi(maddeEksigi)} madde eksik` : null),
     adim('uretim', 'Üretim', 'gauge', [uretimYazisi, bitti ? 'bitti' : 'sonra']),
-    adim('et', 'Teslim et', 'upload', etYazisi(g.malzeme, bitti, bitti || dolu), kalitede),
+    adim('et', 'Teslim et', 'upload', etYazisi(g.malzeme, bitti), kalitede),
   ];
 }

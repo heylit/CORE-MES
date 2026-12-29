@@ -61,12 +61,6 @@ it('yazı alanı etiketinin başıyla bulunur; yazılan değeri ekran girişten 
   expect(beklentiTuttuMu(document, { alan: 'Sayılan miktar', deger: '30' })).toBe(false);
 });
 
-it('`tam` verilen alan yalnız bütün etiketiyle bulunur; zorunlu yıldızı ada sayılmaz', () => {
-  document.body.innerHTML = '<input aria-label="ORN ad kodu"><label>ORN ad <span>*</span><input id="ad"></label>';
-  expect(hedefiBul(document, { alan: 'ORN ad' })).toHaveLength(2);
-  expect(hedefiBul(document, { alan: 'ORN ad', tam: true }).map((e) => e.id)).toEqual(['ad']);
-});
-
 it('açılan menünün kenarında yarım kalan hedef kaydırılır; bütünüyle görünen ve kutudan uzun olan kaydırılmaz', () => {
   ciz('<main style="overflow-y: auto" data-kutu="0 140"><div role="menu" style="position: fixed; overflow-y: auto" data-kutu="100 200"><p id="tam" data-kutu="110 150"></p><p id="yarim" data-kutu="160 210"></p><p id="uzun" data-kutu="90 230"></p></div></main>');
   vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function kutu(this: HTMLElement) {

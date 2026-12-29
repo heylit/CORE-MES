@@ -2,34 +2,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { BakiyeSatiri, FasonTasimaCevabi, KonumAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { MUDUR, ac, json, sunucuKur } from './test-ortak.tsx';
-import { okutulanBirakmalar, okutulanParca } from './fason-teslim-kurallar.ts';
 import { fasonsuzKalan } from './KonumAyrinti.tsx';
 
 // 5031: fasona gidecek parçanın sevkiyat alanına alınması ve alan ekranının iki bölümü. Veriler uydurmadır (ORN-).
 describe('Fasona gidecek parça sevkiyat alanına', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-  const kaynak = { konumId: 7, istasyonId: null, ad: 'ORN Torna 1', malzemeId: 51, statuId: null, dallar: [], kalan: 7, birakilabilir: 7, alinir: true };
-  const ALAN = { konumId: 90, alanId: 15, ad: 'Sevkiyat alanı', kod: 'ALAN-15', yer: 'ORN-B1 L2-M3' };
+  const kaynak = { konumId: 7, istasyonId: null, ad: 'ORN Torna 1', malzemeId: 51, statuId: null, dallar: [], kalan: 7, alinir: true };
   const bilgi = (o: Partial<FasonTasimaCevabi> = {}): FasonTasimaCevabi => ({
-    isEmriId: 70, uretimEmriId: 9, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, kaynaklar: [kaynak], alanlar: [ALAN], birakmalar: [], teslimAlir: true, ...o,
+    isEmriId: 70, emirNo: 'ORN-UE-9', opNo: 20, adim: 'ORN Kaplama', firmaAd: 'ORN Fason', alanda: 0, kaynaklar: [kaynak], alanlar: [{ konumId: 90, ad: 'ORN Sevk alanı' }], ...o,
   });
   const OKU = 'GET /stok/fason-adimlari/70/tasima';
   const YAZ = 'POST /stok/fason-adimlari/70/alana-tasi';
-  const YAZILDI = { teslimler: [], birakmaId: null, etiketler: [], uyari: null };
   const pencere = async () => { ac('/stok?pencere=fason-alana&fasonIsEmri=70'); return within(await screen.findByRole('dialog')); };
 
   it('kalan adet hazır gelir; gövde ekranın gördüğü kalanı taşır', async () => {
-    const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi()), [YAZ]: () => json(200, YAZILDI) });
+    const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi()), [YAZ]: () => json(200, { teslimler: [] }) });
     const p = await pencere();
     const adet = await p.findByLabelText<HTMLInputElement>('Adet');
     expect(adet.value).toBe('7');
-    expect(p.getByText('Sevkiyat alanı, ORN-B1 L2-M3')).toBeTruthy();
     fireEvent.change(adet, { target: { value: '8' } });
     expect(p.getByRole('button', { name: 'Sevkiyat alanına al' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(adet, { target: { value: '3' } });
     fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol.endsWith('/alana-tasi'))).toBe(true));
-    expect(istekler.find((i) => i.yol.endsWith('/alana-tasi'))!.govde).toMatchObject({ kaynakKonumId: 7, malzemeId: 51, statuId: null, hedefKonumId: 90, adet: 3, gorulenKalan: 7, birakilmislar: true });
+    expect(istekler.find((i) => i.yol.endsWith('/alana-tasi'))!.govde).toMatchObject({ kaynakKonumId: 7, malzemeId: 51, statuId: null, hedefKonumId: 90, adet: 3, gorulenKalan: 7 });
   });
 
   it('iki yerde duran parçada depo ilk yeri görür; seçilen yer liste değişince kaymaz', async () => {
@@ -37,7 +33,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     const ikinci = { ...kaynak, konumId: 8, ad: 'ORN Torna 2', kalan: 5 };
     const istekler = sunucuKur(MUDUR, {
       [OKU]: () => json(200, bilgi({ kaynaklar: ilkVar ? [kaynak, ikinci, { ...kaynak, konumId: 9, ad: 'ORN Torna 3', kalan: 2 }] : [ikinci, { ...kaynak, konumId: 9, ad: 'ORN Torna 3', kalan: 2 }] })),
-      [YAZ]: () => { if (ilkVar) { ilkVar = false; return json(409, { kod: 'CAKISMA', mesaj: 'Adet değişti.' }); } return json(200, YAZILDI); },
+      [YAZ]: () => { if (ilkVar) { ilkVar = false; return json(409, { kod: 'CAKISMA', mesaj: 'Adet değişti.' }); } return json(200, { teslimler: [] }); },
     });
     const p = await pencere();
     const nereden = await p.findByLabelText<HTMLSelectElement>('Nereden');
@@ -58,28 +54,15 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     fireEvent.click(await p.findByRole('button', { name: 'Sevkiyat alanına al' }));
     await waitFor(() => expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('4'));
   });
-  it('5415: reddedilen taşımada kişinin yazdığı adet durur, yerdekinin tamamına dönmez', async () => {
-    let kalan = 7;
-    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ kaynaklar: [{ ...kaynak, kalan }] })), [YAZ]: () => { kalan = 6; return json(409, { kod: 'CAKISMA', mesaj: 'Burada şimdi 6 adet var.' }); } });
-    const p = await pencere();
-    fireEvent.change(await p.findByLabelText('Adet'), { target: { value: '3' } });
-    fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
-    expect(await p.findByText('ORN Torna 1 · 6 adet')).toBeTruthy();
-    expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('3');
-  });
 
   it('birden çok sevkiyat alanında kişi seçer; alan yoksa, parça alandaysa ve yetki yoksa neden yazar', async () => {
-    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ alanlar: [ALAN, { ...ALAN, konumId: 91, alanId: 16, kod: 'ALAN-16', yer: null }] })) });
+    sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ alanlar: [{ konumId: 90, ad: 'ORN A' }, { konumId: 91, ad: 'ORN B' }] })) });
     const p = await pencere();
     expect((await p.findByRole('button', { name: 'Sevkiyat alanına al' })).hasAttribute('disabled')).toBe(true);
-    const nereye = await p.findByLabelText<HTMLSelectElement>('Nereye');
-    expect([...nereye.options].map((x) => x.textContent)).toEqual(['Sevkiyat alanı seçin', 'Sevkiyat alanı · ALAN-15 · ORN-B1 L2-M3', 'Sevkiyat alanı · ALAN-16']);
-    fireEvent.change(nereye, { target: { value: '90' } });
-    expect(p.getByText('Sevkiyat alanı, ORN-B1 L2-M3')).toBeTruthy();
-    fireEvent.change(nereye, { target: { value: '91' } });
+    fireEvent.change(await p.findByLabelText('Nereye'), { target: { value: '91' } });
     expect(p.getByRole('button', { name: 'Sevkiyat alanına al' }).hasAttribute('disabled')).toBe(false);
     const durumlar: [Partial<FasonTasimaCevabi>, RegExp][] = [
-      [{ alanlar: [] }, /çizili sevkiyat alanı yok/], [{ kaynaklar: [], alanda: 7 }, /7 adet zaten sevkiyat alanında/], [{ kaynaklar: [{ ...kaynak, alinir: false }] }, /yetkiniz yok/],
+      [{ alanlar: [] }, /sevkiyat alanı tanımlı değil/], [{ kaynaklar: [], alanda: 7 }, /7 adet zaten sevkiyat alanında/], [{ kaynaklar: [{ ...kaynak, alinir: false }] }, /yetkiniz yok/],
     ];
     for (const [o, metin] of durumlar) {
       cleanup();
@@ -87,132 +70,6 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       const q = await pencere();
       expect((await q.findByRole('alert')).textContent).toMatch(metin);
     }
-  });
-
-  const birakma = (o: Partial<FasonTasimaCevabi['birakmalar'][number]> = {}): FasonTasimaCevabi['birakmalar'][number] => ({
-    id: 301, no: 'ORN-FD-1', konumId: 7, istasyonId: 2, yerAd: 'ORN Tesviye', malzemeId: 51, statuId: null, hedef: null, ilkAdet: 4, adet: 4, alinan: 0, eksikNedeni: null, kisiAd: 'ORN Operatör',
-    zaman: '2026-12-28T07:00:00Z', etiketler: ['ORN-ET-1'], geriCekilir: false, alinir: true, lotlar: ['ORN-LT-1'], ...o,
-  });
-  describe('5415: bırakılan parçayı depo teslim alır', () => {
-    const AL = 'POST /stok/fason-devirleri/301/teslim-al';
-    const alPenceresi = async () => { ac('/stok?pencere=fason-teslim&fasonIsEmri=70'); return within(await screen.findByRole('dialog')); };
-    const okut = (p: Awaited<ReturnType<typeof alPenceresi>>, kod: string) => {
-      const alanKutusu = p.getByRole<HTMLInputElement>('textbox', { name: /Kod/ });
-      fireEvent.change(alanKutusu, { target: { value: kod } });
-      fireEvent.submit(alanKutusu.closest('form')!);
-    };
-
-    it('etiket okutulunca bırakma seçilir; gövde okutulduğunu, görülen adedi ve alanı taşır', async () => {
-      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [birakma({ id: 300, lotlar: ['ORN-LT-9'], etiketler: ['ORN-ET-9'], yerAd: 'ORN Torna' }), birakma()] })), [AL]: () => json(200, YAZILDI) });
-      const p = await alPenceresi();
-      await p.findByLabelText('Hangi parça');
-      expect(p.queryByLabelText('Gördüğünüz adet')).toBeNull();
-      okut(p, 'CM1/MLZ:51/UE:9/ADT:4/OP:20/LOT:ORN-BASKA');
-      expect(await p.findByText(/Bu işin etiketi değil/)).toBeTruthy();
-      okut(p, 'CM1/MLZ:51/UE:9/ADT:4/OP:20/LOT:ORN-LT-1');
-      expect(await p.findByText('Etiket okutuldu')).toBeTruthy();
-      expect(p.getByText('ORN Tesviye: 4 adet çıkış alanında, depo alacak')).toBeTruthy();
-      expect(p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value).toBe('4');
-      fireEvent.click(p.getByRole('button', { name: '4 adet teslim al' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 4, gorulenKalan: 4, neden: null, okutuldu: true, hedefKonumId: 90 });
-    });
-
-    it('eksik alınca neden seçilmeden yazılmaz; etiket okutulmadan alınan elle yazılır', async () => {
-      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [birakma({ hedef: { konumId: 90, ad: 'Sevkiyat alanı', yer: null } })] })), [AL]: () => json(200, YAZILDI) });
-      const p = await alPenceresi();
-      const adet = await p.findByLabelText('Gördüğünüz adet');
-      const dugme = () => p.getByRole('button', { name: /teslim al|elle al|Alınamadığını kaydet/i });
-      expect(dugme().textContent).toBe('4 adedi elle al');
-      expect(p.getByText('Etiket okutulmadı; elle alındığı kayda yazılır.')).toBeTruthy();
-      fireEvent.change(adet, { target: { value: '5' } });
-      expect(dugme().hasAttribute('disabled')).toBe(true);
-      fireEvent.change(adet, { target: { value: '0' } });
-      expect([dugme().textContent, dugme().hasAttribute('disabled')]).toEqual(['Alınamadığını kaydet', true]);
-      expect(p.getByText('Kalan 4 adet operatörde açık kalır.')).toBeTruthy();
-      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde yok' } });
-      fireEvent.click(dugme());
-      await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
-      expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 0, gorulenKalan: 4, neden: 'Yerinde yok', okutuldu: false, hedefKonumId: 90 });
-      expect(await screen.findByText('Parça alınmadı; nedeniyle kaydedildi, sorumlusu operatör.')).toBeTruthy();
-    });
-
-    it('Test G2: iki lotlu bırakmada okutulan etiketlerin lotları okutma sırasıyla gider; okutulmazsa hangi lotun alınacağını yazar', async () => {
-      const iki = birakma({ lotlar: ['ORN-LT-1', 'ORN-LT-2'], etiketler: ['ORN-ET-1', 'ORN-ET-2'] });
-      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [iki] })), [AL]: () => json(200, YAZILDI) });
-      const p = await alPenceresi();
-      fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
-      expect(p.getByText('Aldığınız parçanın etiketini okutun; okutulmazsa önce ORN-LT-1 lotu alınır.')).toBeTruthy();
-      for (const kod of ['CM1/MLZ:51/UE:9/ADT:2/OP:20/LOT:ORN-LT-2', 'CM1/MLZ:51/UE:9/ADT:2/OP:20/LOT:ORN-LT-2', 'ORN-ET-1']) okut(p, kod);
-      expect(await p.findByText('Önce etiketini okuttuğunuz lot alınır.')).toBeTruthy();
-      fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
-      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
-      fireEvent.click(p.getByRole('button', { name: '2 adet teslim al' }));
-      await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
-      expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 2, okutulanlar: ['ORN-LT-2', 'ORN-ET-1'], okutuldu: true });
-      expect([okutulanParca('CM1/MLZ:51/UE:9/ADT:2/OP:20', iki), okutulanParca('ORN-BASKA', iki)]).toEqual([null, null]);
-    });
-
-    it('ret gelince yazılan adet ve neden durur; ikinci basış görülmeyen parçayı almaz', async () => {
-      let adet = 7;
-      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [birakma({ adet })] })), [AL]: () => { adet = adet === 7 ? 6 : 4; return json(409, { kod: 'CAKISMA', mesaj: 'Bırakılan adet değişti.' }); } });
-      const p = await alPenceresi();
-      fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '5' } });
-      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
-      fireEvent.click(p.getByRole('button', { name: '5 adedi elle al' }));
-      expect(await p.findByText('Kalan 1 adet operatörde açık kalır.')).toBeTruthy();
-      expect([p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value, p.getByLabelText<HTMLSelectElement>('Neden eksik').value]).toEqual(['5', 'Yerinde eksik']);
-      fireEvent.click(p.getByRole('button', { name: '5 adedi elle al' }));
-      expect(await p.findByText('4 adet bırakılmış.')).toBeTruthy();
-      expect(p.getByRole('button', { name: 'Teslim al' }).hasAttribute('disabled')).toBe(true);
-      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toMatchObject([{ alinan: 5, gorulenKalan: 7, neden: 'Yerinde eksik' }, { alinan: 5, gorulenKalan: 6, neden: 'Yerinde eksik' }]);
-    });
-
-    it('seçilen bırakma ret sırasında kalkarsa öteki kendiliğinden seçilmez; kişi yeniden seçmeden hiçbir şey yazılmaz', async () => {
-      const [secilen, oteki] = [birakma({ adet: 3 }), birakma({ id: 302, adet: 3, yerAd: 'ORN Torna', etiketler: ['ORN-ET-2'], lotlar: ['ORN-LT-2'] })];
-      for (const ilk of [[secilen, oteki], [secilen]]) {
-        let kalan = ilk;
-        const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: kalan })), [AL]: () => { kalan = [oteki]; return json(409, { kod: 'CAKISMA', mesaj: 'Bu bırakmada bekleyen parça kalmadı.' }); } });
-        const p = await alPenceresi();
-        if (ilk.length > 1) fireEvent.change(await p.findByLabelText('Hangi parça'), { target: { value: String(secilen.id) } });
-        fireEvent.change(await p.findByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
-        fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
-        fireEvent.click(p.getByRole('button', { name: '2 adedi elle al' }));
-        expect(await p.findByText(/Seçtiğiniz parça az önce alınmış ya da geri çekilmiş/)).toBeTruthy();
-        expect([p.getByLabelText<HTMLSelectElement>('Hangi parça').value, p.queryByLabelText('Gördüğünüz adet')]).toEqual(['', null]);
-        expect(p.getByRole('button', { name: 'Teslim al' }).hasAttribute('disabled')).toBe(true);
-        fireEvent.change(p.getByLabelText('Hangi parça'), { target: { value: '302' } });
-        expect(p.getByLabelText<HTMLInputElement>('Gördüğünüz adet').value).toBe('3');
-        expect([p.queryByLabelText('Neden eksik'), p.queryByText(/Seçtiğiniz parça az önce/)]).toEqual([null, null]);
-        expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
-        fireEvent.click(p.getByRole('button', { name: '3 adedi elle al' }));
-        await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(2));
-        const [once, sonra] = istekler.filter((i) => i.yontem === 'POST').map((i) => ({ yol: i.yol, ...(i.govde as { kaynakKimligi: string; alinan: number }) }));
-        expect([sonra!.yol.includes('/302/'), sonra!.alinan, sonra!.kaynakKimligi === once!.kaynakKimligi]).toEqual([true, 3, false]);
-        cleanup();
-      }
-    });
-
-    it('alınacak parça kalmadıysa ve çizili alan yoksa neden yazar', async () => {
-      for (const [o, metin] of [[{ birakmalar: [] }, /kalmadı/], [{ birakmalar: [birakma({ alinir: false })] }, /kalmadı/], [{ birakmalar: [birakma()], alanlar: [] }, /Teslim alınamaz/]] as [Partial<FasonTasimaCevabi>, RegExp][]) {
-        sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi(o)) });
-        const p = await alPenceresi();
-        expect((await p.findByRole('alert')).textContent).toMatch(metin);
-        expect(p.getByRole('button', { name: 'Teslim al' }).hasAttribute('disabled')).toBe(true);
-        cleanup();
-      }
-    });
-
-    it('okutulan etiket lotuyla, lotu yazmıyorsa emriyle, elle yazılan numara etiket numarasıyla bulunur', () => {
-      const d = { uretimEmriId: 9, birakmalar: [birakma(), birakma({ id: 302, lotlar: ['ORN-LT-2'], etiketler: ['ORN-ET-2'] }), birakma({ id: 303, malzemeId: 52, etiketler: [] })] };
-      const idler = (kod: string) => okutulanBirakmalar(kod, d).map((b) => b.id);
-      expect(idler('CM1/MLZ:51/UE:9/LOT:orn-lt-1')).toEqual([301]);
-      expect(idler('CM1/RP:77/UE:9/LOT:ORN-LT-1')).toEqual([301, 303]);
-      expect(idler('CM1/MLZ:51/UE:9/ADT:4')).toEqual([301, 302]);
-      expect(idler('CM1/MLZ:51/UE:8/ADT:4')).toEqual([]);
-      expect(idler(' orn-et-2 ')).toEqual([302]);
-      expect([idler('MLZ:51'), idler('ORN')]).toEqual([[], []]);
-    });
   });
 
   it('alan ekranında fasona gidecek ayrı bölümdedir; satırın kalanı müşteriye gidecek bölümünde kalır', async () => {

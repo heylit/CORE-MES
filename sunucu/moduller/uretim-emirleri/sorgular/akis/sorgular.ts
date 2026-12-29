@@ -3,7 +3,7 @@ import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.
 import type { GunluBaslama } from '../../elle-hareket-kurallar.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import type { ZincirAdimSatiri } from '../../stok-zinciri-kurallar.ts';
-import { DAL_VE_ONCUL, GIZLI_ADIM, ISO, NULLU_ISO, PARCA_EMRI, TARIH } from '../ortak/sorgular.ts';
+import { DAL_VE_ONCUL, PARCA_EMRI, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
 import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
@@ -185,7 +185,7 @@ const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
 // katılacağı yerden sonra yalnız hatalı parça adımları kaldıysa ve son rota adımı kolun kendisindeyse (ya da parça onu kalite kararıyla geçtiyse)
 // emrin ürünü kolun son adımında çıkar. Son rota adımı kolda değilse (rework'ten bölünen parti) parçanın tekrarı üstte yapılacaktır.
 const HATALI_DISI = (s: string) => `NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${s}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))`;
-export const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
+const KATILDIGI_YERDE_IS_YOK = (emir: string) => `NOT EXISTS (WITH RECURSIVE katilim(ust_id, op_no) AS (
                   SELECT e.ust_emir_id, e.birlesme_op_no FROM uretim_emri e WHERE e.id = ${emir} AND e.birlesme_op_no IS NOT NULL
                   UNION ALL SELECT e.ust_emir_id, e.birlesme_op_no FROM katilim k JOIN uretim_emri e ON e.id = k.ust_id WHERE e.birlesme_op_no IS NOT NULL)
                 SELECT 1 FROM katilim k LEFT JOIN LATERAL (SELECT s.op_no FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = k.ust_id AND ${HATALI_DISI('s')}
@@ -330,7 +330,7 @@ export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeI
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
             e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam') AND NOT ${GIZLI_ADIM('i')}
+      WHERE e.proje_id = $1 AND e.durum <> 'iptal' AND NOT (e.ust_kayit AND i.durum <> 'tamam')
       ORDER BY e.id, i.sira`,
     [projeId],
   );
@@ -395,8 +395,7 @@ export function kartSayimlariGetir(db: Db, emirId: number, kartIdleri: readonly 
 
 // hatali: adımda girilmiş bütün hatalı parça kaydı; hataliEmirde: bunlardan kol açmadan emrin kendisinde kalanı (1188). Kola ayrılan adet
 // adıma girenden düşer (adimaGiren), tüketime yalnız emirde kalan girer. kalitede: kararı verilmemiş hatalı (4694).
-// ayrilan: karar bekleyenin sınır dışı ölçümle ayrılmış bölümü.
-export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; ayrilan: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
+export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
 
 // 1188: hatalı kaydının adım başına toplamı; adimSayaclariGetir ve adimDurumlariGetir aynı tanımı kullanır.
 const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde, sum(adet) FILTER (WHERE karar IS NULL) AS kalitede
@@ -408,13 +407,12 @@ export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Pro
   return db.sorgu<AdimSayaci>(
     `SELECT i.id AS "isEmriId",
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda,
-            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.ayrilan, 0)::int AS ayrilan, COALESCE(s.red, 0)::int AS red,
+            COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.red, 0)::int AS red,
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde", COALESCE(h.kalitede, 0)::int AS kalitede
        FROM unnest($1::int[]) AS i(id)
        LEFT JOIN LATERAL (
          SELECT count(*) AS n, sum(adet) FILTER (WHERE tur = 'saglam') AS saglam, sum(adet) FILTER (WHERE tur = 'hurda') AS hurda,
-                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND ayirma_id IS NOT NULL) AS ayrilan,
-                sum(adet) FILTER (WHERE tur = 'red') AS red
+                sum(adet) FILTER (WHERE tur = 'karar_bekliyor') AS kb, sum(adet) FILTER (WHERE tur = 'red') AS red
            FROM uretim_sayimi WHERE is_emri_id = i.id) s ON true
        LEFT JOIN LATERAL (${HATALI_TOPLAMI}) h ON true
       WHERE s.n > 0 OR h.hatali IS NOT NULL`,

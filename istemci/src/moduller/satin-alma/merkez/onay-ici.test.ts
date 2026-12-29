@@ -25,8 +25,6 @@ function talep(ek: Partial<PurchaseRequest> = {}, onaylar: Approval[] = []): Pur
     ...ek,
   };
 }
-/** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
 function kur(r: PurchaseRequest): HTMLElement {
   S.requests = { [r.id]: r };
   S.materials = {};
@@ -35,7 +33,7 @@ function kur(r: PurchaseRequest): HTMLElement {
   S.me = { id: '7', email: '', name: 'Deneme Onaycı' };
   bump();
   const k = document.createElement('div');
-  k.innerHTML = onayHTML(r);
+  k.innerHTML = viewApproval(r);
   return k;
 }
 const bilgi = (k: HTMLElement) => Object.fromEntries([...k.querySelectorAll('table.sa-oi-bilgi tr')].map((tr) => [tr.querySelector('th')!.textContent!.trim(), metin(tr.querySelector('td'))]));
@@ -53,7 +51,7 @@ const firmalar = (k: HTMLElement) => [...k.querySelectorAll('table.sa-oi-kars th
 beforeEach(() => { S.requests = {}; ONAY_BUTCESI.veri = null; });
 
 describe('4454: onay içi ön tablo ve karşılaştırma', () => {
-  it('T7 ön tablo talep ve sipariş bilgisini başta gösterir', () => {
+  it('T7 ön tablo talep ve sipariş bilgisini başta gösterir; Not ve üç düğme ön tabloda', () => {
     const k = kur(talep({ no: 'T-7', rfqNo: 'RFQ-7', requester: 'Deneme Talep Eden', needDate: '2026-09-20' }));
     const b = bilgi(k);
     expect(b['Talep no']).toBeUndefined();
@@ -66,8 +64,16 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(b['Teslim']).toContain('7 gün');
     expect(b['Gereken onay']).toContain('Genel müdür');
     expect(b['Gerekçe']).toBe('En uygun fiyat');
-    // Ön tablo ölçüt tablosundan önce gelir; talep no başlıkta bir kez, dönüş şeridinde yinelenmez.
+    const karar = k.querySelector('.sa-oi-on-panel .sa-oi-karar')!;
+    expect(karar.querySelector('#ap-note')).not.toBeNull();
+    expect(karar.querySelector('#ap-onayla[data-act="approve"]')?.getAttribute('data-onay-eylemi')).toBe('onayla');
+    expect(karar.querySelector('[data-act="reject"]')).not.toBeNull();
+    expect(karar.querySelector('[data-act="oneri-penceresi"]')).not.toBeNull();
+    // Ön tablo karşılaştırmadan önce gelir; telefon alt çubuğu yalnız bekleyende.
     expect(k.querySelector('.sa-oi-on-panel')!.compareDocumentPosition(k.querySelector('table.sa-oi-kars')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(k.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull();
+    // Telefon alt çubuğunda üçüncü düğme de yazılıdır; talep no başlıkta bir kez, dönüş şeridinde yinelenmez.
+    expect(metin(k.querySelector('.sa-oy-alt [data-act="oneri-penceresi"]'))).toBe('Geri gönder');
     expect(k.querySelector('.sa-geri-serit .sa-geri-no')).toBeNull();
     expect(k.querySelector('.sa-kimlik-no')?.textContent).toBe('T-7');
   });
@@ -136,9 +142,10 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(b['Talep tarihi']).toBe('01.09.2026');
   });
 
-  it('5448: ölçüt tablosu kapalı gelir, sayfada tektir; teklif kartları yok', () => {
+  // 4539: tek bakış; kapalı Ayrıntılar, teklif kartları ve dağılım matrisi yok, karşılaştırma tek tablodur.
+  it('4539 Ayrıntılar ve teklif kartları yok; önceki karar bekleyen onayda karar kutusunun altında', () => {
     const k = kur(talep({}, [{ id: 'o0', at: Date.parse('2026-09-02T10:00:00'), by: '9', name: 'Deneme Birinci Onaycı', decision: 'approved', note: '' }]));
-    expect([...k.querySelectorAll('details')].map((x) => [x.open, x.querySelector('summary')?.textContent])).toEqual([[false, 'Puan ve ölçüt tablosu (2 teklif)']]);
+    expect(k.querySelector('details')).toBeNull();
     expect(k.querySelector('.sa-oy-kart, [data-sa-onay-dagilimi]')).toBeNull();
     expect(k.querySelectorAll('table.sa-oi-kars')).toHaveLength(1);
     expect(k.textContent).not.toContain('Satın almanın kararı');
@@ -197,6 +204,22 @@ describe('4454: onay içi ön tablo ve karşılaştırma', () => {
     expect(on).not.toBeNull();
     expect(oneri!.compareDocumentPosition(on!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(k.querySelector('table.sa-oi-kars')).not.toBeNull();
+  });
+});
+
+describe('4661 D2: kararı veren onay içinde', () => {
+  it('dört göz açıkken Onayla yok, bekleme yazısı var; kapalıyken Onayla durur', () => {
+    const r = talep({ award: { mode: 'single', quoteId: 'q1', reason: 'En uygun fiyat', by: '', decidedAt: '2026-09-02', approvals: [], kararVerenId: '7' } });
+    let k = kur(r);
+    expect(k.querySelector('[data-act="approve"]')).toBeNull();
+    expect(k.querySelector('[role="status"]')!.textContent).toBe('Başka bir yetkilinin onayı bekleniyor.');
+    S.settings = { ...DEFAULT_SETTINGS, approvalLimits: [{ max: null, role: 'Genel müdür' }], dortGoz: false };
+    bump();
+    k = document.createElement('div'); k.innerHTML = viewApproval(r);
+    expect(k.querySelectorAll('[data-act="approve"]').length).toBe(2);
+    const b = talep();
+    k = kur(b);
+    expect(k.querySelectorAll('[data-act="approve"]').length).toBe(2);
   });
 });
 
@@ -277,7 +300,7 @@ describe('5131, 5132: fark rozetleri, termin ve puan açılımı', () => {
     S.requests = { a: r, b: eski };
     bump();
     const k = document.createElement('div');
-    k.innerHTML = onayHTML(r);
+    k.innerHTML = viewApproval(r);
     const son = [...k.querySelectorAll('.sa-oi-son-alis')];
     expect(son).toHaveLength(1);
     expect(son[0]!.closest('tr')!.dataset['kalem']).toBe('k1');
@@ -359,10 +382,15 @@ describe('5131, 5132: fark rozetleri, termin ve puan açılımı', () => {
 describe('4947: bütçeyi aşan alım', () => {
   const satir = { yil: 2030, birim: 'Bakım', birimYazili: true, kalem: 'Üretim maliyeti', durum: 'asiyor' as const, butce: '5000.00', kalan: '1000.00', buAlim: '5600.00', kursuz: 2 };
   const ac = (asimiOnaylar: boolean, ek: Partial<typeof satir> & { durum?: 'sigiyor' } = {}) => { ONAY_BUTCESI.veri = { asimiOnaylar, talepler: [{ talepId: 'a', satirlar: [{ ...satir, ...ek }] }] }; return kur(talep()); };
+  const onaylar = (k: HTMLElement) => [...k.querySelectorAll<HTMLButtonElement>('[data-act="approve"]')].map((b) => b.disabled);
 
-  it('bütçe, kalan ve bu alım yazılır; listede de aşım işaretlidir', () => {
+  it('bütçe, kalan ve bu alım yazılır; aşımı onaylayamayana iki Onayla da kapalı ve nedeni bağlı, Reddet ve geri gönderme açık', () => {
     const k = ac(false);
     expect(bilgi(k)['Bütçe']).toMatch(/^Bakım, Üretim maliyeti \(2030\) Bütçe aşımı Bütçe .*5\.000,00.*kalan .*1\.000,00.*bu alım .*5\.600,00.* 2 alımın kuru bilinmiyor/);
+    expect(onaylar(k)).toEqual([true, true]);
+    expect(k.querySelector('#ap-butce-engeli')?.textContent).toBe('Bütçe aşımı: Genel Müdür onaylar.');
+    expect(k.querySelector('#ap-onayla')?.getAttribute('aria-describedby')).toBe('ap-butce-engeli');
+    expect([...k.querySelectorAll<HTMLButtonElement>('[data-act="reject"], [data-act="ret-penceresi"], [data-act="oneri-penceresi"]')].every((b) => !b.disabled)).toBe(true);
     expect(viewApprovals()).toContain('Bütçe aşımı');
   });
   it('aşım, aşımı onaylayabilene de başlığın altındaki işaretlerin ilki olarak yazılır; sığan alımda yazılmaz', () => {
@@ -370,7 +398,13 @@ describe('4947: bütçeyi aşan alım', () => {
     expect([ilk(ac(true)), ilk(ac(false))]).toEqual(['Bütçe aşımı', 'Bütçe aşımı']);
     expect(ac(true, { durum: 'sigiyor' } as never).querySelector('.sa-oy-uyari')?.textContent ?? '').not.toContain('Bütçe aşımı');
   });
-  it('bütçe okunamadıysa satırı yazılmaz', () => { expect(bilgi(kur(talep()))['Bütçe']).toBeUndefined(); });
+  it('aşımı onaylayabilende ve sığan alımda Onayla açıktır; bütçe okunamadıysa sunucu karar verir', () => {
+    for (const k of [ac(true), ac(false, { durum: 'sigiyor' } as never)]) { expect(onaylar(k)).toEqual([false, false]); expect(k.querySelector('#ap-butce-engeli')).toBeNull(); }
+    ONAY_BUTCESI.veri = null;
+    const k = kur(talep());
+    expect(onaylar(k)).toEqual([false, false]);
+    expect(bilgi(k)['Bütçe']).toBeUndefined();
+  });
   it('birimi seçilmemiş ve bütçesi girilmemiş alımın notu yazılır', () => {
     const k = ac(false, { birim: 'Şirket geneli', birimYazili: false, butce: null, kalan: null, kursuz: 0 } as never);
     expect(bilgi(k)['Bütçe']).toMatch(/Bütçe girilmemiş, bu alım .*Talebin birimi seçilmemiş/);

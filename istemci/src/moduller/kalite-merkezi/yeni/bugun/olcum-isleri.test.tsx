@@ -303,14 +303,13 @@ describe('ilk parça paneli', () => {
   it('ölçüsü tanımlı olmayan parçada söyler ve onay gerekçe ister', async () => {
     const s = ac(MUHENDIS, {
       emirler: [{ ...EMIR, olcu: { ...EMIR.olcu!, durum: 'plansiz', beklenen: 0, girilen: 0, gerekceGerekli: true, olcen: null, sonOlcumId: null } }],
-      ilk: { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [], sonOlcumId: null, onaydaAyrilacak: 4 },
+      ilk: { malzemeNo: 5, opNo: 20, numuneId: null, olculer: [], sonOlcumId: null },
     });
     const t = await tablo();
     fireEvent.click(await within(t).findByRole('button', { name: /ilk parça ölçülerini aç/ }));
     expect(within(t).queryByRole('button', { name: 'Onayla' })).toBeNull();
     const p = within(await screen.findByRole('dialog', { name: /^İlk parça/ }));
     expect(await p.findByText('Bu parçanın ölçüsü tanımlı değil.')).toBeTruthy();
-    expect(p.getByText(/^4 adet sağlam sayılmaz; sınır dışı ölçüm aralığında/)).toBeTruthy();
     fireEvent.click(p.getByRole('button', { name: 'Gerekçeyle onayla' }));
     expect(await p.findByText('Gerekçe yazın.')).toBeTruthy();
     expect(s.yazmalar).toEqual([]);

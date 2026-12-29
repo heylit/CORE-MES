@@ -3,7 +3,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { KontrolModeli } from '#paylasilan/fason-kontrol.ts';
-import { ARAMA, HATALI_KOLU, ISO, KALDIRILMAMIS, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
+import { ARAMA, ISO, KALDIRILMAMIS, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { BitenSuzgeci } from '../emir/sorgular.ts';
 import { emirBirKez } from '../ortak/denetim-bellegi.ts';
 
@@ -94,7 +94,7 @@ export function ustEmirler(db: Db, arsiv: boolean, projeId: number | null = null
 // Listeyle (ustEmirler, arşiv dışı) aynı emirler, durum, başlamış iş emri ve gecikmeye göre gruplu; kapsam süzgeci yok, biten de sayılır.
 export function adimliOzetGruplari(db: Db, bugun: string, gizli: readonly number[]): Promise<{ durum: EmirDurumu; baslamis: boolean; gecikmis: boolean; sayi: number }[]> {
   return db.sorgu(
-    `SELECT CASE WHEN e.durum = 'bitti' AND NOT ${KAPALI} THEN 'basladi' ELSE e.durum END AS durum,
+    `SELECT e.durum,
             EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor') AS baslamis,
             COALESCE(e.teslim < $1::date, false) AS gecikmis,
             count(*)::int AS sayi
@@ -107,9 +107,6 @@ export function adimliOzetGruplari(db: Db, bugun: string, gizli: readonly number
 
 const BITEN_UST = `FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND ${KAPALI} AND ($1::text IS NULL OR e.durum = $1) AND ${ARAMA('2')}
   AND NOT (e.id = ANY($3::int[]))`;
-// Adımları bitmiş son emirler; hatalı parçası süren de içindedir (Adım durumu matrisi).
-export const adimlariBitenUstEmirler = (db: Db, gizli: readonly number[], sinir: number): Promise<UstEmirSatiri[]> => db.sorgu<UstEmirSatiri>(
-  `SELECT ${UST} FROM uretim_emri e WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND e.durum = 'bitti' AND NOT (e.id = ANY($1::int[])) ORDER BY e.id DESC LIMIT $2`, [[...gizli], sinir]);
 
 export async function bitenUstEmirSay(db: Db, s: BitenSuzgeci): Promise<number> {
   return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n ${BITEN_UST}`, [s.durum, s.ara, [...(s.gizli ?? [])]]))?.n ?? 0;
@@ -589,24 +586,6 @@ export function katildigiEmirler(db: Db, emirIdleri: readonly number[]): Promise
   );
 }
 
-// 5247: duran parçanın sahibini bulan kural için işlerin soyu, tek sorguda. ustleri: ust_emir_id zinciri, en yakından en üste. ana: işin katıldığı en üst iş;
-// üstüne katılmak üzere ayrılmış kol kapanınca da üstünündür. ayrildiklari: hatalı parçasıyla bu kolu açan işler. kapanis: kapanma anı (saniye), açık işte 0.
-export interface EmirSoyu { id: number; ustleri: number[]; ana: number; ayrildiklari: number[]; kapali: boolean; kapanis: number }
-export const emirSoylari = (db: Db, emirIdleri: readonly number[]): Promise<EmirSoyu[]> => emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
-  `WITH RECURSIVE u(id, ust, sira) AS (
-     SELECT e.id, e.ust_emir_id, 1 FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.ust_emir_id IS NOT NULL
-     UNION ALL
-     SELECT u.id, e.ust_emir_id, u.sira + 1 FROM u JOIN uretim_emri e ON e.id = u.ust WHERE e.ust_emir_id IS NOT NULL AND u.sira < 20),
-   k(id, ana, sira) AS (
-     SELECT e.id, e.id, 0 FROM uretim_emri e WHERE e.id = ANY($1::int[])
-     UNION ALL
-     SELECT k.id, COALESCE(e.birlestigi_emir_id, e.ust_emir_id), k.sira + 1 FROM k JOIN uretim_emri e ON e.id = k.ana
-      WHERE k.sira < 20 AND (e.birlestigi_emir_id IS NOT NULL OR (e.durum IN ('bitti', 'iptal') AND e.birlesme_op_no IS NOT NULL AND e.ust_emir_id IS NOT NULL)))
-   SELECT e.id, ARRAY(SELECT u.ust FROM u WHERE u.id = e.id ORDER BY u.sira) AS ustleri, (SELECT k.ana FROM k WHERE k.id = e.id ORDER BY k.sira DESC LIMIT 1) AS ana,
-          ARRAY(SELECT DISTINCT h.uretim_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id) AS ayrildiklari,
-          e.durum IN ('bitti', 'iptal') AS kapali, COALESCE(extract(epoch FROM COALESCE(e.bitis, e.iptal)), 0)::float8 AS kapanis
-     FROM uretim_emri e WHERE e.id = ANY($1::int[])`, [[...new Set(emirIdleri)]]);
-
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE id = $1', [id])) !== null;
 }
@@ -748,9 +727,6 @@ export async function emirleriUstleriyleKilitle(db: Db, emirIdler: readonly numb
 // kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
   if (emirId !== null) await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR KEY SHARE', [emirId]);
-}
-export async function emirleriStoktanOnceKilitle(db: Db, emirIdler: readonly number[]): Promise<void> {
-  if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR KEY SHARE', [[...emirIdler]]);
 }
 // 4862: emirler, üstleri ve katıldıkları emirlerle (zincirle) birlikte tek sırada kilitlenir; birleşme ve sayım da üstten kola kilitler. Kolun
 // parçasını katıldığı emir kullanır: kolun eksisi kapanırken o emrin çıkışı yeniden yazılabilir. Dönen: kilitlenen emir ve katıldığı.
@@ -1128,31 +1104,4 @@ export function emirAlanlariYaz(db: Db, id: number, surum: number, y: { baslangi
     'UPDATE uretim_emri SET baslangic = $3::date, teslim = $4::date, aciklama = $5, oncelik = $6, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id',
     [id, surum, y.baslangic, y.teslim, y.aciklama, y.oncelik],
   );
-}
-
-// 5439: hatalı parçanın kolunda sırası gelmiş, emirde daha önce başlamış operasyonlar. Zincir en üstteki emre kadar çıkılır: kolun içinde
-// yeniden hatalı çıkan parçanın üstü ana emir değil koldur. baslamislar: üst emirlerin başlamış aynı adımları; oncekiler: ailenin aynı
-// operasyonu yapan öteki adımları. Kalite ve tekrar işleme adımı burada değildir.
-export interface GelenParcaAdimi { isEmriId: number; anaEmirNo: string; baslamislar: number[]; oncekiler: number[] }
-export function gelenParcaAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<GelenParcaAdimi[]> {
-  if (isEmriIdleri.length === 0) return Promise.resolve([]);
-  return db.sorgu<GelenParcaAdimi>(
-    `WITH RECURSIVE yukari(ie, op, emir, n) AS (
-       SELECT i.id, i.op_no, i.uretim_emri_id, 0 FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-        WHERE i.id = ANY($1::int[]) AND i.tur = 'rota' AND i.durum <> 'tamam' AND ${HATALI_KOLU('e')}
-          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira AND o.durum <> 'tamam')
-       UNION ALL
-       SELECT y.ie, y.op, k.ust_emir_id, y.n + 1 FROM yukari y JOIN uretim_emri k ON k.id = y.emir WHERE k.ust_emir_id IS NOT NULL AND ${HATALI_KOLU('k')}
-     ), kok AS (SELECT DISTINCT ON (ie) ie, op, emir FROM yukari ORDER BY ie, n DESC),
-     asagi(ie, op, emir) AS (
-       SELECT ie, op, emir FROM kok
-       UNION ALL
-       SELECT a.ie, a.op, k.id FROM asagi a JOIN uretim_emri k ON k.ust_emir_id = a.emir WHERE ${HATALI_KOLU('k')}
-     ), baslamis AS (
-       SELECT y.ie, array_agg(b.id ORDER BY b.id) AS idler FROM yukari y
-         JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = y.emir AND b.op_no = y.op AND b.id <> y.ie AND b.durum IN ('calisiyor', 'tamam') GROUP BY y.ie
-     )
-     SELECT k.ie AS "isEmriId", e.emir_no AS "anaEmirNo", b.idler AS baslamislar,
-            ARRAY(SELECT i.id FROM asagi a JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = a.emir AND i.op_no = a.op AND i.id <> a.ie AND i.tur = 'rota' WHERE a.ie = k.ie ORDER BY i.id) AS oncekiler
-       FROM kok k JOIN baslamis b ON b.ie = k.ie JOIN uretim_emri e ON e.id = k.emir ORDER BY k.ie`, [[...new Set(isEmriIdleri)]]);
 }

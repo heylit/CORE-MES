@@ -12,7 +12,6 @@ export const anahtarlar = {
   taleplerimHepsi: ['satin-alma', 'taleplerim'] as const,
   onTalepler: ['satin-alma', 'on-talepler'] as const,
   ozet: ['satin-alma', 'ozet'] as const,
-  kategoriSecenekleri: ['satin-alma', 'kategori-secenekleri'] as const,
   acikEmirler: ['satin-alma', 'acik-emirler'] as const,
   disOperasyonlar: ['satin-alma', 'dis-operasyonlar'] as const,
   fasonSureleri: (sonGun: number) => ['satin-alma', 'fason-sureleri', sonGun] as const,
@@ -48,8 +47,6 @@ export const KAYNAK: Record<Talebim['kaynak'], { metin: string; simge: SimgeAdi 
 };
 // Talep edenin gördüğü beş adım; iptal adımsızdır. Teslim alındı bütün adımları bitirir.
 export const ADIMLAR = ['Satın almada', 'Teklif', 'Onay', 'Sipariş', 'Teslim'] as const;
-// Onay adımları bilinen talepte sayfanın şeridi iki onayla başlar.
-export const ONAYLI_ADIMLAR = ['1. onay', '2. onay', 'Teklif', 'Sipariş onayı', 'Sipariş', 'Teslim'] as const;
 export const ADIM_SIRASI: Record<Talebim['durum'], number | null> = {
   taslak: 0, talep_onayda: 0, teklif_isteniyor: 1, degerlendirme: 1, onayda: 2, siparis_verildi: 3, teslim_alindi: 5, iptal: null,
 };

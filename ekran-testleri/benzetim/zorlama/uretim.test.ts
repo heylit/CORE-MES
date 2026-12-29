@@ -8,7 +8,7 @@ import { diziCoz, kayitliDiziler } from './diziler.ts';
 import type { Durum } from './durum.ts';
 import { DEPO_ISLEMLERI } from './depo-islemleri.ts';
 import { ISLEMLER, sayilmadanBiten, adimIstegi } from './islemler.ts';
-import { beklenenFark, yeriDegisen } from './karsilik.ts';
+import { beklenenFark } from './karsilik.ts';
 import { kopyaVtAc } from './kopya.ts';
 import { durumOzeti, ozetFarki } from './ozet.ts';
 import type { KIPLER} from './sinir-degerler.ts';
@@ -322,16 +322,6 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(beklenenFark('hatali-ayir-iptal', fark('emir 3 kolu 1', '1 adet, planli'), { 'emir 3 kolu 1': '1 adet, planli' }), false);
     assert.equal(beklenenFark('hatali-ayir-iptal', { yer: 'emir 3', beklenen: '8 adet, basladi', gelen: '7 adet, basladi' }, iptal), false);
     assert.equal(beklenenFark('say-geri-say', fark('emir 3 kolu 1', '1 adet, iptal'), iptal), false);
-  });
-  test('geri sayılan parçanın yalnız istasyonu değişebilir; toplamı, hâli ya da kalitesi değişirse fark kalır', () => {
-    const f = (konum: number, beklenen: string, gelen: string, hal = 'OP 10, serbest') => ({ yer: `stok 54, konum ${String(konum)}, ${hal}`, beklenen, gelen });
-    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5')]).size, 2);
-    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '5')]).size, 0, 'parça çoğaldı');
-    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 20, serbest')]).size, 0, 'hâli değişti');
-    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5', 'OP 10, red')]).size, 0, 'kalitesi değişti');
-    assert.equal(yeriDegisen('say-geri-say', [f(128, '7.5', '5', 'hammadde, serbest'), f(129, 'yok', '2.5', 'hammadde, serbest')]).size, 0, 'hammadde yerine döner');
-    assert.equal(yeriDegisen('say-geri-say', [f(128, 'yok', '-2.5'), f(129, 'yok', '2.5')]).size, 0, 'bir istasyonda eksi, ötekinde fazla kaldı');
-    assert.equal(yeriDegisen('tek-tek-say', [f(128, '7.5', '5'), f(129, 'yok', '2.5')]).size, 0);
   });
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
     const bitir = ['bitir', 'say-saglam'];

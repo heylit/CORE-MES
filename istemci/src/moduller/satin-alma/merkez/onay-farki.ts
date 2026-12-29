@@ -1,7 +1,7 @@
 // Onaylayan farkı kafadan hesaplamasın: karşılaştırma tablosunda her teklifin, kararda seçilen teklife göre farkı hazır yazılır. Ok sayının
 // yönünü, renk alıcı için iyi mi kötü mü olduğunu söyler; söz ikisini de taşır (renk tek başına anlam taşımaz). Puan kuralı calc.ts'tedir.
 import type { PurchaseRequest } from "./tipler.ts";
-import { teklifTermini, LATE_ZERO_DAYS, SPREAD_ZERO_DAYS, WARRANTY_CAP, awardOrders, type EvalRow, type Evaluation } from "./calc.ts";
+import { LATE_ZERO_DAYS, SPREAD_ZERO_DAYS, WARRANTY_CAP, awardOrders, type EvalRow, type Evaluation } from "./calc.ts";
 import { CRIT, type CritKey } from "./constants.ts";
 import { addDays, dayDiff, esc, fmtDate, isNum, money, nf0, nf1, parseNum, todayStr } from "./util.ts";
 import { PRESETS } from "./views.ts";
@@ -37,7 +37,7 @@ export const tutarFarki = (taban: number | null, kurus = false): FarkOlcusu => (
 export function teslimGunu(r: PurchaseRequest, x: EvalRow): { gun: string; kesin: boolean } | null {
   const yazili = awardOrders(r).find((o) => o.qid === x.q.id)?.expectedDate;
   if (yazili) return { gun: yazili, kesin: true };
-  const sure = teklifTermini(x.q);
+  const sure = parseNum(x.q.leadDays);
   return sure === null ? null : { gun: addDays(r.award?.orderDate || todayStr(), sure), kesin: false };
 }
 /** İstenen termine göre gecikme günü (eksi: erken); biri bilinmiyorsa null. */

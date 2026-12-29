@@ -12,7 +12,7 @@ const BEKLE = { timeout: 4000 };
 const ONERI_YOLU = '/rota/urunler/11/ham-onerisi';
 const kayitlar = (istekler: readonly Istek[]) => istekler.filter((i) => i.yontem === 'POST' && i.yol === '/rota/revizyonlar/72/kaydet');
 const ONERI: HamOnerisiCevabi = {
-  model: { belgeAdi: 'Model mil.step', harf: 'A', revKodu: '07' }, payMm: 2, kesmeMm: 3, neden: null,
+  model: { belgeAdi: 'Model mil.step', harf: 'A', revKodu: '07' }, payMm: 2, neden: null,
   oneriler: [{ malzemeNo: 12, kod: 'HM-0012', ad: null, kalite: 'C45', form: 'cubuk', olcu: { d: 30, l: 3000 }, aile: 'metal', kaliteKodu: 'C45', yogunluk: 7.85, kesimBoyuMm: 44, hamHacimMm3: 100_000, kesimEnMm: null, eksen: 'a' as const }],
 };
 
@@ -88,21 +88,6 @@ describe('1709 rota bileşeninde hammadde önerisi', () => {
     const panel = await adimPaneli();
     const grup = await within(panel).findByRole('group', { name: 'Önerilen hammadde' });
     expect(await within(grup).findByText('0,785 kg', {}, BEKLE)).toBeTruthy();
-  });
-
-  it('adetli çubukta bir çubuğun payı önerilir ve o miktarla eklenir (5430)', async () => {
-    const taban = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [adimOrnegi({ ins: [] })])]);
-    const istekler = sunucuKur(YONETICI, {
-      durum: { ...taban, items: (taban.items ?? []).map((x) => (x.id === '12' ? { ...x, unit: 'adet' } : x)) },
-      yazmalar: { [`GET ${ONERI_YOLU}`]: () => json(200, ONERI), 'POST /rota/revizyonlar/72/kaydet': () => json(200, { id: 72, durum: 'taslak', surum: 5 }) },
-    });
-    rrAc('/recete-rota/schema');
-    const panel = await adimPaneli();
-    const grup = await within(panel).findByRole('group', { name: 'Önerilen hammadde' });
-    expect(within(grup).getByText('0,0147 adet · 1 adetten 68 parça')).toBeTruthy();
-    fireEvent.click(within(grup).getByRole('button', { name: 'HM-0012 önerisini giren olarak ekle' }));
-    await waitFor(() => { expect(kayitlar(istekler)).toHaveLength(1); }, BEKLE);
-    expect(kayitlar(istekler)[0]?.govde).toMatchObject({ adimlar: [{ bilesenler: [{ malzemeId: 12, miktar: 0.0147 }] }] });
   });
 
   it('kalite tabloda da yoksa miktar boş kalır, kullanıcı yazar', async () => {

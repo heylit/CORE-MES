@@ -34,18 +34,6 @@ export async function projeAdSirasi(db: Db, tur: sorgular.AramaTuru): Promise<nu
 export const eslesenSiparisler = (db: Db, ara: string | undefined): Promise<number[] | null> => eslesenler(db, 'siparis', ara);
 export const eslesenTeklifler = (db: Db, ara: string | undefined): Promise<number[] | null> => eslesenler(db, 'teklif', ara);
 
-// Sipariş no'su, müşteri sipariş no'su ya da müşterisi aramaya uyan siparişlerin satırları; ürün ve proje adı aranmaz (satırın kendisi
-// uymadan bütün siparişin satırları gelirdi).
-export async function siparisiUyanSatirlar(db: Db, ara: string): Promise<number[]> {
-  const aranan = aramaMetni(ara);
-  if (aranan === null) return [];
-  const firmalar = await firmaOzetleri(db, (await sorgular.aramaAdaylari(db, 'siparis')).firmalar);
-  const siparisler = await sorgular.aramayaUyanlar(db, 'siparis', {
-    desen: icindeDeseni(aranan), projeler: [], malzemeler: [], firmalar: [...firmalar].filter(([, f]) => aramaEslesir(aranan, f.kod, f.ad)).map(([id]) => id),
-  });
-  return (await sorgular.siparislerinKalemleri(db, siparisler)).map((k) => k.id);
-}
-
 // Henüz sipariş ya da teklif olmamış Logo belgesi aynı kuralla aranır; CORE'da bağlı firmanın adı da listede göründüğü için aranır.
 export function eslesenBelgeler(belgeler: readonly LogoBekleyenBelge[], ara: string | undefined): LogoBekleyenBelge[] {
   const aranan = aramaMetni(ara);

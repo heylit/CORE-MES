@@ -5,7 +5,6 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { GoturulecekIstek, OkutCozCevabi, SepetSatiri, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { fasonIsi } from './depo-karti-ornek.ts';
 import { json, kontrolKutusu, kontrolSatirlari, onayla, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
@@ -433,14 +432,6 @@ describe('4868 depocu: açılış, kutunun kapanması ve pencereler', () => {
     okut(panel, 'TS:77');
     await yazdi(/TS-77: sana gelen açık bir teslim değil\./);
     expect(screen.queryByRole('list', { name: 'Kontrol et' })).toBeNull();
-    expect(yaz(istekler)).toEqual([]);
-  });
-
-  it('5415 D10: alınmış malzeme etiketi okutulunca parçanın fason işi yazar', async () => {
-    const { istekler, panel } = await ac({ istekler: [istek(1)] }, { 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A77': () => json(200, { tur: 'teslim', teslim: { ...GELEN, id: 77, no: 'TS-77' }, fasonIsleri: [fasonIsi({ nereden: 'ORN sevkiyat alanı' })] }) });
-    await within(panel).findByRole('button', { name: /^Arabaya al/ });
-    okut(panel, 'TS:77');
-    await yazdi(/TS-77: 5 adet, ORN sevkiyat alanı\. OP 20 için fasona gidecek: ORN Kaplama\. İşi yapmak için Diğer'de okut\./);
     expect(yaz(istekler)).toEqual([]);
   });
 

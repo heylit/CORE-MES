@@ -107,8 +107,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('ayarlar_sifirlama');
     // 3478: olaylar varsayılan kapalıdır; bu dosya 3478'den önceki gibi açık olaylarla çalışır.
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
-    // Parça sahibi kaydını testte kurulum açar; canlıda ilk kurulumda boştur, sıfırlamada da boşalmalıdır.
-    ilkDolu = new Map([...(await sayilar())].filter(([t, n]) => n > 0 && t !== 'stok_pay_acilis'));
+    ilkDolu = new Map([...(await sayilar())].filter(([, n]) => n > 0));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     yonetici = await girisCerezi('yonetici');
@@ -251,7 +250,6 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     // Yöneticinin açtığı e-posta şablonu sistem ayarıdır, sıfırlamada kalır (3435-2); değiştiren kişi silinse de satır kalır.
     await s.sorgu("INSERT INTO bildirim_eposta_ozel_sablon (ad, simge, konu_kalibi, govde, degistiren_kisi_id) VALUES ('ORN Ozel', 'bell', '{olay}', '{olay}', $1)", [planciId]);
     const sistemOnce = await sayilar();
-    assert.ok(Number(sistemOnce.get('stok_pay_acilis')) > 0, 'parça sahibi kaydı sıfırlamadan önce açık');
     for (const t of ['vardiya_duzen_gecmisi', 'vardiya_duzeltme_satiri', 'vardiya_duzeltme_iptali', 'vardiya_ileri_degisiklik']) assert.ok(Number(sistemOnce.get(t)) > 0, t);
     const c = await sifirla({ kullanicilar: false, tanimlar: false });
     assert.equal(c.statusCode, 200, c.body);
@@ -261,7 +259,6 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     const { kalan } = sifirlamaKapsami({ kullanicilar: false, tanimlar: false });
     const korunur = new Set<string>(['goc_kaydi', 'kisi', ...kalan, ...SIFIRLAMA_KISI, ...SIFIRLAMA_HER_ZAMAN_KISMI]);
     for (const [t, n] of sonra) if (!korunur.has(t)) assert.equal(n, 0, `${t} boşalmalı`);
-    assert.equal(Number(sonra.get('stok_pay_acilis')), 0, 'parça sahibi kaydı silinen malzemeye bağlı kalmamalı'); // korunan listeye konursa düşer
     assert.equal((await s.tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_eposta_ozel_sablon WHERE ad = 'ORN Ozel'"))!.n, 1, 'özel e-posta şablonu kalmalı');
     for (const t of SIFIRLAMA_SISTEM) {
       if (t === 'stok_konum' || t === 'rol' || t === 'ayarlar_sifirlama_istegi') continue;

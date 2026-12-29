@@ -12,8 +12,8 @@ export function useKartGonder(uretimEmriId: number, sonra?: () => void) {
   const etiketle = useTeslimEtiketi();
   const { komut, onayPenceresi } = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => { etiketle(cevaptakiTeslimler(c)); return c; }),
     null, () => { setKimlik(yeniIstekKimligi()); sonra?.(); });
-  const gonder = (x: IstasyonSepetiSatiri, istasyonId: number, hedef: TeslimGonderGovdesi['hedef'], birak = false) => komut.mutate({
-    malzemeId: x.malzemeId, miktar: x.miktar, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef, not: null, kaynakKimligi: kimlik, uretimEmriId, ...kaliteGovdesi(x), ...(birak ? { birak: true } : {}),
+  const gonder = (x: IstasyonSepetiSatiri, istasyonId: number, hedef: TeslimGonderGovdesi['hedef']) => komut.mutate({
+    malzemeId: x.malzemeId, miktar: x.miktar, partiId: x.partiId, statuId: x.statuId, kaynak: { istasyonId }, hedef, not: null, kaynakKimligi: kimlik, uretimEmriId, ...kaliteGovdesi(x),
   });
   return { gonder, bekliyor: komut.isPending, onayPenceresi };
 }

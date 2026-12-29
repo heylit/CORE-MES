@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
-import { KALITE_DURUMLARI, KONUM_TURLERI, STOK_GRUPLARI } from './stok.ts';
+import { KALITE_DURUMLARI, KONUM_TURLERI } from './stok.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // Malzeme 360 (kart 1296, kararlar 1277 a, 1278 a, 1294 a): bir malzemenin elde, gelecek, para ve kalite hâli tek ekranda.
@@ -39,7 +39,8 @@ export type HalGirdisi = z.output<typeof halGirdisi>;
 
 // Stok'un değer gruplarıyla bugünkü dağılım (228 a tanımı; stok sahibidir). Konum x hal ayrıntısı stok okuması gelince eklenecek
 // (UYUM-BORCU madde 1).
-export { STOK_GRUPLARI, type StokGrubu } from './stok.ts';
+export const STOK_GRUPLARI = ['kullanilabilir', 'kalite', 'fason', 'yolda', 'hurda', 'diger'] as const;
+export type StokGrubu = (typeof STOK_GRUPLARI)[number];
 export const stokOzeti = z.object({
   toplam: miktar,
   // Stok ekranındaki serbest sayısı (4889); `kullanilabilir` grubu yalnız raf, kabul ve zemindir.

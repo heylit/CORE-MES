@@ -9,11 +9,12 @@ import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts
 import { planIhtiyaciCozucusu } from '../satin-alma/disari.ts';
 import { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
-import { siparisVerici } from './siparis-ortak.test.ts';
 
 // 4890: plan ön talebi depoya giren malzemeyi yeniden istemez. Zincir gerçek uçlarla: canlı plan, talep, sipariş, mal kabul. Veriler uydurmadır.
 describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
   const { c, tamam, istek, kartAc, yeniAdim, isEmirleriAc, taslaktaOner, yururlugeAlinmisRota, durum } = planTestOrtami();
+  let hazir = false;
+  let firmaId = 0;
 
   const canliyaAl = async (p: PlanCevabi): Promise<void> => {
     const surum = (await tamam<SenaryolarCevabi>(c.planlama, 'POST', `/plan/senaryolar/${p.taslak!.id}/onaya-gonder`, { surum: p.taslak!.surum }))
@@ -32,7 +33,46 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     (await tamam<OnTalepleriCevabi>(c.yonetici, 'GET', '/satin-alma-on-talepleri')).onTalepler.find((x): x is PlanOnTalep => x.kaynak === 'plan' && x.malzeme.no === ham);
   const istenen = async (ham: number): Promise<number | null> => (await onTalep(ham))?.miktar ?? null;
 
-  const { siparisVer, firma } = siparisVerici({ c, tamam, durum });
+  type Talep = Record<string, unknown> & { id: string; durum: string; karar: Record<string, unknown> | null };
+  async function siparisVer(ham: number, miktar: string): Promise<number> {
+    if (!hazir) {
+      await durum().ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'satin-alma.talep-onayi', 'false', min(id) FROM kisi");
+      firmaId = (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Tedarikci', tur: 'tedarikci' })).firma.id;
+      // Onaylı olmayan tedarikçiye sipariş gerekçe ister (4872 madde 17 a); bu dosyanın konusu değildir.
+      await durum().ortam!.sahip.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) SELECT $1, 'onayli', 'elle', 'Deneme', min(id) FROM kisi", [firmaId]);
+      const { ayarlar } = await tamam<{ ayarlar: { agirliklar: unknown; surum: number } }>(c.yonetici, 'GET', '/satin-alma-acilis');
+      await tamam(c.yonetici, 'POST', '/satin-alma-ayarlari/kaydet', {
+        sirket: '', agirliklar: ayarlar.agirliklar, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10',
+        kurlar: [{ paraBirimi: 'TRY', aylikFaizYuzdesi: '0' }], kategoriler: [], birimler: [], onayLimitleri: [], surum: ayarlar.surum,
+      });
+      await tamam(c.yonetici, 'POST', '/satin-alma-tedarikcileri/kaydet', { firmaId, durum: 'onayli', puan: 4, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null });
+      hazir = true;
+    }
+    const kat = await tamam<{ id: string }>(c.yonetici, 'POST', '/satin-alma-katalogu/kaydet', { id: randomUUID(), malzemeNo: ham, ozellik: '', notlar: '', takmaAdlari: [], surum: null });
+    const kalemId = randomUUID();
+    const t = await tamam<Talep>(c.yonetici, 'POST', '/satin-alma-talepleri/ac', {
+      id: randomUUID(), baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak',
+      iptalNedeni: '', agirliklar: null, kalemler: [{ id: kalemId, katalogId: kat.id, ad: 'ORN hammadde', ozellik: '', miktar, birim: 'adet', kategori: '' }],
+      teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
+      uretimEmriId: null,
+    });
+    const govde = (x: Talep): Record<string, unknown> => { const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...g } = x; return g; };
+    const bugun = '2026-01-05';
+    const teklif = {
+      id: randomUUID(), firmaId, tedarikciAdi: 'ORN Tedarikci', teklifTarihi: bugun, gecerlilik: null, paraBirimi: 'TRY', kur: null,
+      iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: 7, vadeGun: 30, avansYuzdesi: '0', garantiAy: null,
+      teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0, fiyatlar: [{ kalemId, birimFiyat: '40' }],
+    };
+    const kaydet = (kim: string, x: Record<string, unknown>) => tamam<Talep>(kim, 'POST', `/satin-alma-talepleri/${t.id}/kaydet`, x);
+    const deg = await kaydet(c.yonetici, { ...govde(t), durum: 'degerlendirme', teklifler: [teklif] });
+    const yonetici = (await durum().ortam!.sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme Yönetici'"))!.id;
+    const karar = { mod: 'tek', teklifId: teklif.id, bolunme: [], gerekce: '', kararVerenKisiId: yonetici, kararTarihi: bugun, ogrenilenler: '', sabitKurlar: [], siparisler: [] };
+    const ond = await kaydet(c.yonetici, { ...govde(deg), durum: 'onayda', teklifler: [teklif], karar });
+    const on = await kaydet(c.kartOnaycisi, { ...govde(ond), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    await kaydet(c.yonetici, { ...govde(on), durum: 'siparis_verildi',
+      karar: { ...on.karar, siparisler: [{ teklifId: teklif.id, siparisNo: `ORN-${String(ham)}`, siparisTarihi: bugun, beklenenTeslim: '2027-01-20' }] } });
+    return (await tamam<{ siparisler: { satirIdleri: number[] }[] }>(c.yonetici, 'GET', `/satin-alma-talepleri/${t.id}/siparis-takibi`)).siparisler[0]!.satirIdleri[0]!;
+  }
   const malKabul = (ham: number, miktar: string, siparisSatirId: number) => tamam<{ belge: { id: number; no: string } }>(c.yonetici, 'POST', '/stok/mal-kabul', {
     tur: 'satin_alma', irsaliyeNo: `IRS-${randomUUID().slice(0, 8)}`,
     satirlar: [{ malzemeId: ham, miktar, siparisSatirId, parti: { tedarikciPartiNo: 'TP-1', dokumNo: 'DK-1', sertifikaNo: null } }],
@@ -113,34 +153,11 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
 
     const ham2 = await ihtiyac();
     await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: '', birim: '', miktar: '50', malzemeNo: ham2, uygulananMalzemeNo: null, isEmriId: null }],
     });
     await digerGiris(ham2, '20');
     assert.equal(await istenen(ham2), null);
-  });
-
-  test('5430: çubuğun payıyla ihtiyaç kesirli istenir; bütün çubuk siparişi ve kabulü kapatır, artan sonraki işe düşer', async () => {
-    const ham = await kartAc('hammadde');
-    const isAc = async (): Promise<void> => {
-      await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 0.0175, fireYuzde: 0 }] })], 100);
-      await canliyaAl(await taslaktaOner());
-    };
-    await isAc();
-    const o = await onTalep(ham);
-    assert.deepEqual([o?.miktar, o?.birim, o?.dagilim?.map((d) => d.miktar)], [1.75, 'adet', [1.75]]);
-    const satir = await siparisVer(ham, '2');
-    assert.equal(await istenen(ham), null, 'yoldaki 2 çubuk 1,75 ihtiyacı karşılar');
-    await malKabul(ham, '2', satir);
-    assert.equal(await istenen(ham), null);
-    await isAc();
-    assert.equal(await istenen(ham), 1.5, 'artan 0,25 çubuk ikinci işe sayılır');
-    // Talep kesirli açılabilir: satın alan bütün çubuğa kendisi çıkarır.
-    await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
-      kalemler: [{ ad: '', birim: '', miktar: '1.5', malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
-    });
-    assert.equal(await istenen(ham), null);
   });
 
   test('K7: stok önce erken emre düşer, kırılım kalan emri gösterir', async () => {
@@ -295,7 +312,7 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     const ham = await ihtiyac();
     await yoksay(ham);
     await tamam(c.yonetici, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      id: randomUUID(), tur: 'malzeme', kategori: 'Sarf', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
       kalemler: [{ ad: '', birim: '', miktar: '50', malzemeNo: ham, uygulananMalzemeNo: null, isEmriId: null }],
     });
     await isKos();
@@ -368,7 +385,7 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     const satir = await siparisVer(ham, '50');
     const { sahip } = durum().ortam!;
     const s = (await sahip.tek<{ id: number }>(`INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
-      SELECT 'ORN-SS-4890', 'taslak', $1, '2026-01-05', '2027-01-20', 20, min(id) FROM kisi RETURNING id`, [firma()]))!.id;
+      SELECT 'ORN-SS-4890', 'taslak', $1, '2026-01-05', '2027-01-20', 20, min(id) FROM kisi RETURNING id`, [firmaId]))!.id;
     const kalem = (await sahip.tek<{ id: number }>("INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, karsilama) VALUES ($1, 1, $2, 50, 5, 'satin-al') RETURNING id", [s, ham]))!.id;
     await sahip.sorgu('UPDATE satin_alma_talep_kalemi k SET satis_siparis_satiri_id = $2 FROM satin_alma_siparis_satiri x WHERE x.id = $1 AND k.id = x.kalem_id AND k.talep_id = x.talep_id', [satir, kalem]);
     assert.equal(await istenen(ham), 50);

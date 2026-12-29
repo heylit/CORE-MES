@@ -50,7 +50,6 @@ import {
   tamamlamaEngeli,
 } from '../kurallar.ts';
 import { girmeyenBitmis } from '../devreye-girmeyen.ts';
-import type { PayNedeni } from '../pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { isBitinceAileninEksisiniKapat, kolDonunceEksiyiKapat } from './eksi-kapat.ts';
@@ -59,10 +58,8 @@ import { uretimGirisi } from './giris.ts';
 import { sktBugun } from './ortak.ts';
 import { refakatKartlariniBirlestir } from './refakat.ts';
 import { isinArtanIstekleriniKapat } from './artan-istegi.ts';
-import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './hurda-takasi.ts';
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
-import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
 import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
 import { degismeyenParca, tasinanEkKonumlari } from './uretim-hazirligi.ts';
 
@@ -233,7 +230,7 @@ export async function artanPayiGecir(db: Db, g: { uretimEmriId: number; isEmriId
       const eksik = a.gereken - ayrili(a.emirId);
       // Binde beşe kadar eksik yuvarlamadır.
       if (a === azaltan || eksik <= 5n || fazla <= 0n) continue;
-      fazla -= await ayrilaniDevret(db, { malzemeId: k.malzemeId, statuId: k.statuId, miktar: fazla < eksik ? fazla : eksik, kaynakId: azaltan.emirId, hedefId: a.emirId, neden: 'Fazla sayımdan dönen parçanın payı', payNedeni: 'kardes', kisiId: g.kisiId });
+      fazla -= await ayrilaniDevret(db, { malzemeId: k.malzemeId, statuId: k.statuId, miktar: fazla < eksik ? fazla : eksik, kaynakId: azaltan.emirId, hedefId: a.emirId, neden: 'Fazla sayımdan dönen parçanın payı', kisiId: g.kisiId });
     }
   }
 }
@@ -244,7 +241,6 @@ async function emirKapandi(db: Db, uretimEmriId: number, kisiId: number, neden: 
   for (const r of await sorgular.emrinRezerveleriniSil(db, uretimEmriId)) {
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId });
   }
-  await isKapanincaPay(db, uretimEmriId, kisiId);
   await emrinIstekleriniKapat(db, uretimEmriId, kisiId);
   await isinArtanIstekleriniKapat(db, uretimEmriId);
 }
@@ -260,16 +256,12 @@ async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: numbe
 }
 // 5219: bölünen işin artık istemediği parça, ailenin onayla fazla gönderdiğinin eksisini kapatır. Ayrılanı kalktıktan sonradır.
 export async function emirBittiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
-  await takasiKilitle(db, olay.uretimEmriId);
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
   await isBitinceAileninEksisiniKapat(db, olay.kisiId, olay.uretimEmriId);
-  await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
 }
 // 5098: emrin son bitişinde kalkan ayırması, açık işlere ayrılmamış serbest stok kadar geri gelir. Emir kilidi çağırandadır, ayırma kilitleri
 // malzeme sırasıyla alınır; başka işin ayrılanına dokunulmaz.
 export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<'yok' | 'tam' | 'eksik'> {
-  await bitisGeriAlinincaPay(db, olay.uretimEmriId, olay.kisiId);
-  await kardesinHurdasiniGeriVer(db, olay.kisiId, olay.uretimEmriId);
   const kalkan = await sorgular.sonBitisteKalkanAyrilan(db, olay.uretimEmriId, EMIR_BITTI_NEDENI, BITIS_GERI_ALINDI_NEDENI);
   for (const m of new Set(kalkan.map((x) => x.malzemeId))) await sorgular.rezerveKilidi(db, m);
   let eksik = false;
@@ -287,7 +279,6 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
   return kalkan.length === 0 ? 'yok' : eksik ? 'eksik' : 'tam';
 }
 export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
-  await takasiKilitle(db, olay.uretimEmriId);
   // 4641 D2 (Risk D2 soru 1): kol iptal olunca kullanılmamış ayrılanı açık üst emre döner (parça üstün işidir); serbest kalsa üstün sonraki
   // sayımı eksik çıkar ya da parça başka emre kayardı. Üst kapalıysa (ya da emir kol değilse) bugünkü gibi bırakılır.
   const ustId = (await uretimEmriOzeti(db, olay.uretimEmriId))?.ustEmirId ?? null;
@@ -296,17 +287,16 @@ export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisi
   if (ust !== null && !ust.arsiv && (ACIK_EMIR_DURUMLARI as readonly string[]).includes(ust.durum)) {
     // 4940: kapanış ayrılandan önce: gönderme de önce bakiyeyi, sonra ayrılanı kilitler.
     await kolDonunceEksiyiKapat(db, olay.kisiId, ust.id);
-    await ayrilaniTasi(db, olay.uretimEmriId, ust.id, olay.kisiId, 'Kol iptal', 'kol-iptal');
+    await ayrilaniTasi(db, olay.uretimEmriId, ust.id, olay.kisiId, 'Kol iptal');
   }
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, 'Emir iptal edildi');
-  await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
   await sorgular.emrinAcikRefakatPartileriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
 // 4641 D2 (Risk D2 kod): Hatalı -1 kolu iptal yazar (emir iptal olayı yok); bölmede kola geçen ayrılan üste döner.
 export async function kolGeriAlindiYansit(db: Db, olay: { uretimEmriId: number; hedefEmirId: number; kisiId: number }): Promise<void> {
   await elleHamGeriVer(db, olay);
   await kolDonunceEksiyiKapat(db, olay.kisiId, olay.hedefEmirId);
-  await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Kol iptal', 'kol-iptal');
+  await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Kol iptal');
 }
 // Birleşen partinin ayrılanı üretimin sürdüğü üst emre geçer: malzeme başka emre kaymaz. Kaynağın bekleme isteği ve refakat kartları da hedefe geçer.
 // 4673: elle üst emrine dönen partinin açık isteği iptaldeki gibi düşer (istekleriKapat).
@@ -316,11 +306,11 @@ export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; h
   if (bekliyordu) await sorgular.emirRezerveIstegiYaz(db, olay.hedefEmirId, olay.kisiId);
   await elleHamBirlestir(db, olay);
   await kolDonunceEksiyiKapat(db, olay.kisiId, olay.hedefEmirId);
-  await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Parti birleşti', 'birles');
+  await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Parti birleşti');
   if (olay.istekleriKapat === true) await emrinIstekleriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
 // Emrin bütün ayrılanı başka emre geçer (kaldır ve ayır kaydı çifti, neden "<ön ek>: <kaynak> -> <hedef>").
-async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: number, onEk: string, payNedeni: PayNedeni): Promise<void> {
+async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: number, onEk: string): Promise<void> {
   const satirlar = await sorgular.emrinRezerveleriniSil(db, kaynakId);
   if (satirlar.length === 0) return;
   const nolar = await emirNolari(db, [kaynakId, hedefId]);
@@ -329,14 +319,13 @@ async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: n
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId: kaynakId, tur: 'kaldir', miktar: r.miktar, neden, kisiId });
     await sorgular.rezerveArtir(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId: hedefId, miktar: r.miktar });
     await sorgular.rezerveKaydiYaz(db, { malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId: hedefId, tur: 'ayir', miktar: r.miktar, neden, kisiId });
-    await isPayiniDevret(db, { malzemeId: r.malzemeId, statuId: r.statuId, kaynakId, hedefId, miktar: binde(r.miktar), neden: payNedeni, kisiId });
   }
 }
 // 4641 D2: bölmede (planlamanın bölmesi ve hatalı parça kolu) kola giden parça üst emrin bölünmeden önceki adımlarından geçmiştir ve üste
 // ayrılıdır. Kolun ilk adımının sayımda düşeceği payı (adimGirdiPayi, sayımla aynı plan) üstün ayrılanından kola geçer; üstte daha azı varsa
 // o kadarı (toplam korunur, Risk D2 koşul 1). Kilit malzeme başına artan sırayla, satır kilitten sonra okunur (Risk D2 koşul 2, d1).
 // Devir yalnız buradadır: hatalı parçanın -W payı (D7c2) partiyi taşır, ayrılana dokunmaz (Risk D2 koşul 3).
-export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number; ayrildigiIsEmriId?: number; hatali?: true }): Promise<void> {
+export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number; ayrildigiIsEmriId?: number }): Promise<void> {
   await elleHamPaylastir(db, { uretimEmriId: olay.uretimEmriId, bolunenler: [{ emirId: olay.kolEmirId, adet: olay.adet }], kisiId: olay.kisiId });
   const ilk = (await uretimEmriOzeti(db, olay.kolEmirId))?.siradakiIsEmriId ?? null;
   if (ilk === null) return;
@@ -368,11 +357,11 @@ export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; ko
   for (const m of [...new Set([...kalemler.values()].map((k) => k.malzemeId))].sort((a, b) => a - b)) await sorgular.rezerveKilidi(db, m);
   const nolar = await emirNolari(db, [olay.uretimEmriId, olay.kolEmirId]);
   const neden = `Kola ayrıldı: ${nolar.get(olay.uretimEmriId) ?? olay.uretimEmriId} -> ${nolar.get(olay.kolEmirId) ?? olay.kolEmirId}`;
-  for (const k of kalemler.values()) await ayrilaniDevret(db, { ...k, kaynakId: olay.uretimEmriId, hedefId: olay.kolEmirId, neden, payNedeni: olay.hatali === true ? 'hatali' : 'bol', kisiId: olay.kisiId });
+  for (const k of kalemler.values()) await ayrilaniDevret(db, { ...k, kaynakId: olay.uretimEmriId, hedefId: olay.kolEmirId, neden, kisiId: olay.kisiId });
 }
 // Kaynak emirde o kadar yoksa olan geçer; geçen döner. Sıraya sokan kilit çağırandadır.
 export async function ayrilaniDevret(
-  db: Db, d: { malzemeId: number; miktar: bigint; kaynakId: number; hedefId: number; neden: string; kisiId: number } & ({ statuId: null; payNedeni?: undefined } | { statuId: number | null; payNedeni: PayNedeni }),
+  db: Db, d: { malzemeId: number; statuId: number | null; miktar: bigint; kaynakId: number; hedefId: number; neden: string; kisiId: number },
 ): Promise<bigint> {
   const anahtar = { malzemeId: d.malzemeId, statuId: d.statuId };
   const alinan = await sorgular.rezerveAzalt(db, { ...anahtar, uretimEmriId: d.kaynakId, miktar: bindenMetin(d.miktar) });
@@ -381,7 +370,6 @@ export async function ayrilaniDevret(
   await sorgular.rezerveKaydiYaz(db, { ...kayit, uretimEmriId: d.kaynakId, tur: 'kaldir' });
   await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: d.hedefId, miktar: alinan });
   await sorgular.rezerveKaydiYaz(db, { ...kayit, uretimEmriId: d.hedefId, tur: 'ayir' });
-  if (d.payNedeni !== undefined) await isPayiniDevret(db, { ...anahtar, kaynakId: d.kaynakId, hedefId: d.hedefId, miktar: binde(alinan), neden: d.payNedeni, kisiId: d.kisiId });
   return binde(alinan);
 }
 export async function ustPayiKilidi(db: Db, uretimEmriId: number, ustEmirler: readonly number[]): Promise<void> {
@@ -419,7 +407,7 @@ export async function ustPayiniGecir(
     let eksik = (k.miktar < sinir ? k.miktar : sinir) - ayrili;
     for (const ust of ustler) {
       if (eksik <= 0n) break;
-      eksik -= await ayrilaniDevret(db, { ...k, miktar: eksik, kaynakId: ust, hedefId: g.uretimEmriId, neden: `Kola ayrıldı: ${no(ust)} -> ${no(g.uretimEmriId)}`, payNedeni: 'ustten', kisiId: g.kisiId });
+      eksik -= await ayrilaniDevret(db, { ...k, miktar: eksik, kaynakId: ust, hedefId: g.uretimEmriId, neden: `Kola ayrıldı: ${no(ust)} -> ${no(g.uretimEmriId)}`, kisiId: g.kisiId });
     }
   }
 }

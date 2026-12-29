@@ -107,14 +107,11 @@ test.describe('depocu', () => {
       const kutusu = panel.locator('.tc-stok-okuyucu-kutusu');
       await expect(panel.locator('.tc-kod-okuyucu-kamera[data-acik]')).toBeVisible();
       await okut(page, 'LOT:ORN-4345');
-      // Okutma ışığı (D2): 1,5 sn yeşil, kaydırılsa da pencerenin üstünde görünür. Sönmeden yetişsin diye yazısı ve yeri tek seferde okunur.
-      const isik = await panel.locator('.tc-stok-okut-isik[data-ton="tamam"]').evaluate((e) => {
-        const { y, height } = e.getBoundingClientRect();
-        return { yazi: e.textContent, y, height };
-      });
-      expect(isik.yazi).toBe('Sepete eklendi');
-      expect(isik.height, 'okutma ışığı görünür').toBeGreaterThan(0);
-      await ilkEkranda(page, 'okutma ışığı', isik);
+      // Okutma ışığı (D2): 1,5 sn yeşil, kaydırılsa da pencerenin üstünde görünür.
+      const isik = panel.locator('.tc-stok-okut-isik');
+      await expect(isik).toHaveAttribute('data-ton', 'tamam');
+      await expect(isik).toHaveText('Sepete eklendi');
+      await ilkEkranda(page, 'okutma ışığı', await isik.boundingBox());
       await expect(panel.getByText(/^Sepette · /)).toBeVisible();
       await expect(kutusu).toHaveAttribute('data-okuttu', '');
       const kamera = panel.locator('.tc-kod-okuyucu-kamera[data-acik]');

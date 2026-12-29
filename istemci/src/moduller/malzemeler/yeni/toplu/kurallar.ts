@@ -7,10 +7,9 @@ import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { Firma, KartKaydi } from '../tipler.ts';
 import type { FirmaEslesmesi } from './firma.ts';
-import { hammaddeCoz, hammaddeOnerileri, kaliteHucresi, olcuYazimi, type HammaddeAlani, type Oneri } from './hammadde.ts';
 
 export type TopluTur = 'hammadde' | 'sarf' | 'yarimamul' | 'mamul';
-export type Alan = 'tur' | HammaddeAlani | 'birim' | 'ted' | 'erp' | 'resim' | 'rev' | 'musteri' | 'yerli';
+export type Alan = 'tur' | 'metin' | 'kat' | 'cesit' | 'birim' | 'ted' | 'erp' | 'resim';
 export interface TopluSatir {
   id: string;
   h: Partial<Record<Alan, string>>;
@@ -38,24 +37,18 @@ const YABANCI_TUR = ['Demirbaş', 'Hizmet', 'Ticari mal'];
 export const SUTUNLAR: Readonly<Record<Alan, SecimSutunu>> = {
   tur: { anahtar: 'tur', baslik: 'Malzeme türü', esAdlar: ['Kart türü', 'Tür'] },
   metin: { anahtar: 'metin', baslik: 'Malzeme / ad', esAdlar: ['Malzeme', 'Malzeme adı', 'Ad', 'Tanım', 'Stok adı', 'Parça adı', 'Ürün adı'] },
-  // Bir sütun türe göre okunur: hammaddede cins, form ve kalite; sarfta kategori, çeşit ve sınıflandırma; yarı mamulde parça tipi.
-  kat: { anahtar: 'kat', baslik: 'Cins / kategori', esAdlar: ['Cins', 'Cinsi', 'Malzeme cinsi', 'Aile', 'Sınıf', 'Kategori', 'Kategori / tip', 'Tip', 'Parça tipi'] },
-  cesit: { anahtar: 'cesit', baslik: 'Form / çeşit', esAdlar: ['Form', 'Şekil', 'Çeşit'] },
-  kalite: { anahtar: 'kalite', baslik: 'Kalite', esAdlar: ['Kalite kodu', 'Malzeme kalitesi', 'Sınıflandırma'] },
-  olcu: { anahtar: 'olcu', baslik: 'Ölçü', esAdlar: ['Ebat', 'Ölçü (mm)', 'Boyut'] },
-  durum: { anahtar: 'durum', baslik: 'Durum', esAdlar: ['Kondisyon', 'Temper', 'Isıl işlem durumu'] },
+  kat: { anahtar: 'kat', baslik: 'Kategori / tip', esAdlar: ['Kategori', 'Tip', 'Parça tipi'] },
+  cesit: { anahtar: 'cesit', baslik: 'Çeşit' },
   birim: { anahtar: 'birim', baslik: 'Birim', esAdlar: ['Stok birimi'] },
   ted: { anahtar: 'ted', baslik: 'Tedarikçi', esAdlar: ['Firma', 'Tedarikçi firma'] },
   erp: { anahtar: 'erp', baslik: 'ERP kodu', esAdlar: ['Eski kod', 'Logo kodu', 'Eski / ERP kodu'] },
   resim: { anahtar: 'resim', baslik: 'Teknik resim no', esAdlar: ['Resim no', 'Çizim no'] },
-  rev: { anahtar: 'rev', baslik: 'Revizyon', esAdlar: ['Rev', 'Rev no', 'Revizyon no'] },
-  musteri: { anahtar: 'musteri', baslik: 'Müşteri parça kodu', esAdlar: ['Müşteri parça no', 'Müşteri ürün kodu', 'Müşteri kodu', 'Müşteri stok kodu'] },
-  yerli: { anahtar: 'yerli', baslik: 'Yerlilik %', esAdlar: ['Yerlilik', 'Yerlilik oranı', 'Yerlilik oranı (%)', 'Yerli katkı oranı'] },
 };
 // Bu tabloda yeri olmayan sütunlar: başlıklı yapıştırmada adıyla tanınır, yazılmadığı söylenir.
 export const TABLODA_OLMAYAN: readonly SecimSutunu[] = [
-  { anahtar: 'x-kod', baslik: 'Stok kodu' }, { anahtar: 'x-yuzey', baslik: 'Yüzey', esAdlar: ['Yüzey durumu'] }, { anahtar: 'x-marka', baslik: 'Marka' },
-  { anahtar: 'x-not', baslik: 'Not', esAdlar: ['Notlar', 'Açıklama'] },
+  { anahtar: 'x-kod', baslik: 'Stok kodu' }, { anahtar: 'x-kalite', baslik: 'Kalite', esAdlar: ['Kalite kodu'] }, { anahtar: 'x-form', baslik: 'Form' },
+  { anahtar: 'x-olcu', baslik: 'Ölçü', esAdlar: ['Ebat', 'Ölçü (mm)'] }, { anahtar: 'x-durum', baslik: 'Durum', esAdlar: ['Kondisyon'] }, { anahtar: 'x-marka', baslik: 'Marka' },
+  { anahtar: 'x-not', baslik: 'Not', esAdlar: ['Notlar', 'Açıklama'] }, { anahtar: 'x-rev', baslik: 'Rev', esAdlar: ['Revizyon'] },
 ];
 
 export const turBul = (metin: string): TopluTur | null => TURLER.find((t) => sade(TUR_ADI[t]) === sade(metin) || `${sade(TUR_ADI[t])}malzemesi` === sade(metin) || `${sade(TUR_ADI[t])}malzeme` === sade(metin)) ?? null;
@@ -72,13 +65,11 @@ export function bosluEkle(l: readonly TopluSatir[]): TopluSatir[] {
   return l.length >= hedef ? [...l] : [...l, ...Array.from({ length: hedef - l.length }, bosSatir)];
 }
 
-const KIMLIK_ALANLARI: ReadonlySet<string> = new Set<Alan>(['tur', 'metin', 'kat', 'cesit', 'kalite', 'olcu', 'durum', 'erp', 'resim', 'rev', 'musteri']);
+const KIMLIK_ALANLARI: ReadonlySet<string> = new Set<Alan>(['tur', 'metin', 'kat', 'cesit', 'erp', 'resim']);
 export function hucreYaz(s: TopluSatir, alan: Alan, metin: string): TopluSatir {
   const { ret: _ret, ...kalan } = s;
   const h = { ...s.h };
-  // Yüzde işareti sütunun adındadır; hücrede kalmaz.
-  const m = (alan === 'yerli' ? metin.replace('%', '') : metin).trim();
-  if (m === '') delete h[alan]; else h[alan] = m;
+  if (metin.trim() === '') delete h[alan]; else h[alan] = metin.trim();
   const y: TopluSatir = { ...kalan, h };
   if (KIMLIK_ALANLARI.has(alan)) { delete y.gerekce; delete y.gerekceAd; }
   // Sunucuda başka içerikle duran kartın satırı düzenlense de o kart değişmez; nedeni kalkmaz.
@@ -107,8 +98,6 @@ export interface Sonuc {
   ad: string;
   // Tür yazılmadı, malzemeden anlaşıldı.
   okunanTur: TopluTur | null;
-  // Kişinin yazmadığı ama karta geçecek hücreler: yazıdan okunan ya da varsayılan.
-  okunan: Partial<Record<Alan, string>>;
   plan: PlanSatiri | null;
   // Aynı malzemenin bulunduğu yerler: stok kodu ya da "3. satır".
   ayni: string[];
@@ -120,29 +109,27 @@ export interface Sonuc {
 export const yerler = (l: readonly string[]): string => (l.length <= 3 ? l.join(', ') : `${l.slice(0, 3).join(', ')} ve ${String(l.length - 3)} yer daha`);
 
 interface Eksik { hata: boolean; hucre: Alan; kisa: string; neden: string }
-interface Cozum { tur: TopluTur; okunanTur: TopluTur | null; r: Record<string, unknown>; yerlilik: number | null; sorun: Eksik | null; uyari: string }
+interface Cozum { tur: TopluTur; okunanTur: TopluTur | null; r: Record<string, unknown>; sorun: Eksik | null; uyari: string }
 
 const eksik = (hucre: Alan, kisa: string, ek = 'satır tamamlanınca kaydedilir'): Eksik => ({ hata: false, hucre, kisa, neden: `${kisa}; ${ek}` });
 const hatali = (hucre: Alan, kisa: string, neden: string): Eksik => ({ hata: true, hucre, kisa, neden });
 
-const KULLANILMAYAN: Readonly<Record<TopluTur, readonly Alan[]>> = {
-  hammadde: ['resim', 'rev', 'musteri', 'yerli'], sarf: ['olcu', 'durum', 'resim', 'rev', 'musteri', 'yerli'],
-  yarimamul: ['cesit', 'kalite', 'olcu', 'durum', 'ted'], mamul: ['kat', 'cesit', 'kalite', 'olcu', 'durum', 'ted'],
-};
+// Yazı okuyucusu binlik boşluğu, noktalı binliği ve "50 mm x 3000" ayracını bilmez; ölçü eksik ya da yanlış okunmasın.
+export const olcuYazimi = (m: string): string => m
+  .replace(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+),(\d+)/g, (_, b: string, k: string) => `${b.replace(/\./g, '')},${k}`)
+  .replace(/(?<=[xX×*øØ⌀]\s*)(\d{1,3})((?: \d{3})+)(?![\d.,])/g, (_, a: string, k: string) => a + k.replace(/ /g, ''))
+  .replace(/(\d)\s*mm\s*(?=[xX×*])/gi, '$1');
+// "1.500" bin beş yüz de bir buçuk da olabilir. W.Nr. (1.4301) dört hanelidir, buraya düşmez.
+export const belirsizOlcu = (m: string): string | null => /(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])/.exec(m)?.[0] ?? null;
+
+const KULLANILMAYAN: Readonly<Record<TopluTur, readonly Alan[]>> = { hammadde: ['kat', 'cesit', 'resim'], sarf: ['resim'], yarimamul: ['cesit', 'ted'], mamul: ['kat', 'cesit', 'ted'] };
 export const satirTuru = (s: TopluSatir, sonuc?: Sonuc): TopluTur | null => turBul(s.h.tur ?? '') ?? sonuc?.okunanTur ?? null;
 export const kullanilirMi = (tur: TopluTur | null, alan: Alan): boolean => tur === null || !KULLANILMAYAN[tur].includes(alan);
-
-// "%60", "60 %" ve "60,5" okunur; sunucu 0-100 arası, en çok iki ondalık ister.
-export function yerlilikOku(metin: string): number | null {
-  const m = /^%?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%?$/.exec(metin.trim());
-  const n = m === null ? null : Number(m[1]!.replace(',', '.'));
-  return n !== null && n <= 100 ? n : null;
-}
 
 export function cozumle(s: TopluSatir, b: KuralBaglami): Cozum {
   const h = s.h;
   const metin = (h.metin ?? '').trim();
-  const c: Cozum = { tur: 'hammadde', okunanTur: null, r: {}, yerlilik: null, sorun: null, uyari: '' };
+  const c: Cozum = { tur: 'hammadde', okunanTur: null, r: {}, sorun: null, uyari: '' };
   const ile = (sorun: Eksik): Cozum => ({ ...c, sorun });
   const p = K.metinAyristir(olcuYazimi(metin), b);
   if (h.tur) {
@@ -154,9 +141,9 @@ export function cozumle(s: TopluSatir, b: KuralBaglami): Cozum {
         : hatali('tur', 'Tür bilinmiyor', `"${h.tur}" malzeme türü değil: Hammadde, Sarf, Yarı mamul ya da Mamul yaz`));
     }
     c.tur = t;
-  } else if (p.grade || (h.kalite !== undefined && kaliteHucresi(h.kalite, b).grade !== null)) c.okunanTur = 'hammadde';
+  } else if (p.grade) c.okunanTur = 'hammadde';
   else return ile(metin === '' ? eksik('metin', 'Malzeme yazılmadı') : eksik('tur', 'Tür seçilmedi'));
-  if (metin === '' && (c.tur !== 'hammadde' || !(['kat', 'cesit', 'kalite', 'olcu'] as const).some((a) => h[a]))) return ile(eksik('metin', c.tur === 'hammadde' ? 'Malzeme yazılmadı' : 'Ad yazılmadı'));
+  if (metin === '') return ile(eksik('metin', c.tur === 'hammadde' ? 'Malzeme yazılmadı' : 'Ad yazılmadı'));
 
   if (h.birim) {
     // Listede olmayan birimi sunucu kabul etmez; satır gönderilip dönmesin.
@@ -173,24 +160,24 @@ export function cozumle(s: TopluSatir, b: KuralBaglami): Cozum {
     c.r[c.tur === 'sarf' ? 'com.ad' : 'g.ad'] = metin;
     if (h.kat && c.tur !== 'mamul') c.r[c.tur === 'sarf' ? 'g.kat' : 'g.tip'] = h.kat;
     if (h.cesit && c.tur === 'sarf') c.r['g.tur'] = h.cesit;
-    if (h.kalite && c.tur === 'sarf') c.r['g.sinif'] = h.kalite;
-    if (c.tur !== 'sarf') {
-      if (h.resim) c.r['g.resim'] = h.resim;
-      if (h.rev) c.r['g.rev'] = h.rev;
-      if (h.musteri) c.r['g.musteri'] = h.musteri;
-      if (h.yerli) {
-        c.yerlilik = yerlilikOku(h.yerli);
-        if (c.yerlilik === null) return ile(hatali('yerli', 'Yerlilik okunamadı', `"${h.yerli}" yerlilik oranı değil; 0 ile 100 arasında, en çok iki ondalıklı yaz`));
-      }
-    }
+    if (h.resim && c.tur !== 'sarf') c.r['g.resim'] = h.resim;
     if (c.tur === 'sarf' && !h.kat) return ile(eksik('kat', 'Kategori seçilmedi'));
     return c;
   }
 
-  const ham = hammaddeCoz(h, b);
-  Object.assign(c.r, ham.r);
-  c.uyari = [c.uyari, ham.uyari].filter((x) => x !== '').join('. ');
-  if (ham.sorun) return ile(ham.sorun);
+  const belirsiz = belirsizOlcu(olcuYazimi(metin));
+  if (belirsiz) return ile(hatali('metin', `${belirsiz} belirsiz`, `${belirsiz} belirsiz: ${belirsiz.replace('.', '')} mi, ${belirsiz.replace('.', ',')} mi?`));
+  if (!p.grade) return ile(eksik('metin', 'Kalite anlaşılmadı', 'kaliteyi de yaz, örneğin 6082 T6 Ø50x3000'));
+  const form = p.form ? b.t.FORMS[p.form] : undefined;
+  if (!form) return ile(eksik('metin', 'Form anlaşılmadı', 'çubuk için Ø50x3000, ötekiler için lama, levha, boru gibi adını yaz'));
+  const yok = form.dims.find(([k]) => p.varsayilanOlcu.includes(k) || p.dims[k] === undefined);
+  if (yok) return ile(eksik('metin', `${yok[1]} yazılmadı`));
+  c.r['aileSinif'] = b.t.FAMS[p.fam ?? '']?.ad;
+  c.r['grade'] = p.grade;
+  c.r['form'] = form.ad;
+  for (const [k] of form.dims) c.r[`dims.${k}`] = p.dims[k];
+  for (const [k, v] of Object.entries(p.opts)) if (typeof v === 'string' && v !== '') c.r[`opts.${k}`] = v;
+  if (p.kalan.length > 0) c.uyari = `Okunamayan yazı: ${p.kalan.join(' ')}`;
   return c;
 }
 
@@ -198,20 +185,14 @@ export function cozumle(s: TopluSatir, b: KuralBaglami): Cozum {
 export function secenekler(tur: TopluTur | null, s: TopluSatir, alan: Alan, b: KuralBaglami): string[] {
   if (alan === 'tur') return Object.values(TUR_ADI);
   if (tur === null || !kullanilirMi(tur, alan)) return [];
-  if (alan === 'rev') return ['A', 'B', 'C', '00', '01'];
-  if (tur === 'hammadde' && alan !== 'birim') return hammaddeOnerileri(s.h, alan as HammaddeAlani, b).map((x) => x.metin);
-  if (alan === 'cesit' || alan === 'kalite') {
+  if (alan === 'cesit') {
     const kat = Object.values(b.t.SARF_KAT).find((x) => sade(x.ad) === sade(s.h.kat ?? ''));
-    const a = (kat?.alanlar ?? []).find((x) => x.k === (alan === 'cesit' ? 'tur' : 'sinif'));
-    return (a?.opts ?? a?.oneri ?? []).map(String);
+    return ((kat?.alanlar ?? []).find((a) => a.k === 'tur')?.opts ?? []).map(String);
   }
   const kolon = alan === 'birim' ? 'com.birim' : alan === 'kat' ? (tur === 'sarf' ? 'g.kat' : 'g.tip') : null;
   const c = kolon === null ? undefined : K.cekirdek(b).xlKolonlar(tur).find((x) => x.id === kolon);
   return Array.isArray(c?.liste) ? c.liste : [];
 }
-
-export const oneriler = (tur: TopluTur | null, s: TopluSatir, alan: Alan, b: KuralBaglami): Oneri[] => (tur === 'hammadde' && ['kat', 'cesit', 'kalite', 'durum'].includes(alan)
-  ? hammaddeOnerileri(s.h, alan as HammaddeAlani, b) : secenekler(tur, s, alan, b).map((ad) => ({ metin: ad, ad })));
 
 const EKSIK_ALAN = /^Eksik zorunlu alan: (.+)$/;
 // Kuralın hatasını tablonun hücresine bağlar. Tabloda sütunu olmayan zorunlu alan burada doldurulamaz: satır beklemesin, yolu söylensin.
@@ -220,16 +201,16 @@ export function kuralSorunu(c: Pick<Cozum, 'tur'>, s: TopluSatir, hatalar: reado
   const adlar = [...new Set(hatalar.flatMap((x) => EKSIK_ALAN.exec(x)?.[1]?.split(', ') ?? []))];
   if (adlar.length > 0) {
     const kat = Object.values(b.t.SARF_KAT).find((x) => sade(x.ad) === sade(s.h.kat ?? ''));
-    const alanAdi = (k: string) => (kat?.alanlar ?? []).find((a) => a.k === k)?.ad;
-    const yeri = (ad: string): Alan | null => (c.tur === 'sarf' && ad === alanAdi('tur') ? 'cesit' : c.tur === 'sarf' && ad === alanAdi('sinif') ? 'kalite' : c.tur === 'yarimamul' && sade(ad).includes('tip') ? 'kat' : null);
+    const cesitAdi = (kat?.alanlar ?? []).find((a) => a.k === 'tur')?.ad;
+    const yeri = (ad: string): Alan | null => (c.tur === 'sarf' && ad === cesitAdi ? 'cesit' : c.tur === 'yarimamul' && sade(ad).includes('tip') ? 'kat' : null);
     const disarida = adlar.filter((x) => yeri(x) === null);
     if (disarida.length > 0) return hatali('kat', `${disarida[0]!} gerekli`, `${disarida.join(', ')} bu tabloda yok; bu malzemeyi "Yeni malzeme" ile ekle`);
     const alan = yeri(adlar[0]!)!;
-    return eksik(alan, alan === 'cesit' ? 'Çeşit yazılmadı' : alan === 'kalite' ? `${adlar[0]!} yazılmadı` : `${adlar[0]!} seçilmedi`);
+    return eksik(alan, alan === 'cesit' ? 'Çeşit yazılmadı' : `${adlar[0]!} seçilmedi`);
   }
   const ilk = hatalar[0]!;
   if (/kategorisi/.test(ilk)) return hatali('kat', 'Kategori bulunamadı', ilk);
-  return c.tur === 'hammadde' ? hatali(s.h.olcu ? 'olcu' : 'metin', 'Ölçü hatalı', ilk) : hatali('metin', 'Hatalı', ilk);
+  return hatali('metin', c.tur === 'hammadde' ? 'Ölçü hatalı' : 'Hatalı', ilk);
 }
 
 // Tedarikçi denetimi satırın sonucuna sonradan eklenir: arama sunucudan gelir, satırın öteki denetimini bekletmez.

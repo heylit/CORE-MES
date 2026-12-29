@@ -122,8 +122,7 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     await gonder(e, 2);
     await gonder(e, 2);
     assert.deepEqual(await durum(), [{ sartli: 2.5, karar_bekliyor: 2.5 }, { karar_bekliyor: 2.5, red: 2.5 }, {}]);
-    assert.equal((await gidis(e, 2)).durum, 409, 'yalnız şartlı kabul edilen gider');
-    assert.equal((await gonder(e, 1))[0], 0);
+    assert.equal((await gonder(e, 2))[0], 1, 'yalnız şartlı kabul edilen gider');
     assert.deepEqual([await yerde(e, { konum: alan }), await yerde(e, { firma: f })], [{ karar_bekliyor: 2.5 }, { serbest: 12.5, sartli: 2.5 }]);
     await denge();
   });

@@ -1,5 +1,4 @@
 import type { GoturulecekIstek, OkutCozCevabi, SepetSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { fasonaGidecekIletisi } from './fason-isi-kurallar.ts';
 import { tasinanSayi, type Sayilan } from './teslim-onayi-kurallar.ts';
 
 // İstasyonu olmayan istek kişinin eline verilir.
@@ -69,15 +68,13 @@ export function okutulanIstek(c: Extract<OkutCozCevabi, { tur: 'malzeme' | 'yer'
   const { malzeme, parti } = c;
   const ad = malzeme.ad ?? malzeme.kod ?? `Malzeme #${String(malzeme.id)}`;
   const isteyen = istekler.filter((i) => i.malzemeId === malzeme.id);
-  const fason = fasonaGidecekIletisi(ad, c);
-  if (isteyen.length === 0) return { tur: 'yok', ton: 'uyari', ileti: fason ?? `${ad}: bu malzemeyi isteyen yok. İsteksiz götürmek için Diğer'de okut.` };
+  if (isteyen.length === 0) return { tur: 'yok', ton: 'uyari', ileti: `${ad}: bu malzemeyi isteyen yok. İsteksiz götürmek için Diğer'de okut.` };
   const alinir = isteyen.filter((i) => Number(i.kalan) > 0 && !['listede', 'hazir', 'kisiye'].includes(istekHali(i)));
   if (alinir.length === 0) {
     const bende = isteyen.some((i) => i.arabadakiler.some((a) => a.benim));
     return { tur: 'yok', ton: 'uyari', ileti: bende ? `${ad} zaten arabanda; sayısı değişmedi.` : `${ad}: ${istekNedeni(isteyen[0]!)}` };
   }
   const gozler = c.yerler.filter((y) => y.istasyonId === null && y.statuId === null && (y.kaliteDurumu ?? 'serbest') === 'serbest' && Number(y.miktar) > 0 && (parti === null || y.partiId === parti.id));
-  if (gozler.length === 0 && fason !== null) return { tur: 'yok', ton: 'uyari', ileti: fason };
   if (gozler.length === 0) return { tur: 'yok', ton: 'hata', ileti: `${ad}${parti === null ? '' : `, ${parti.etiket}`}: depoda alınabilecek serbest miktar yok.` };
   return sec(alinir.flatMap((istek) => gozler.map((y) => ({
     istek, konumId: y.konumId, konumKod: y.kod, partiId: y.partiId, partiEtiketi: y.partiEtiketi, miktar: enAz(istek.kalan, y.miktar), ...(c.refakat ? { refakatPartisiId: c.refakat.id } : {}),

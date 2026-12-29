@@ -3,7 +3,7 @@ import { ORNEK_AYAR } from '../ornek-veri.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
-import { birimIstenir, cekirdek, finalBirim, kuralBaglami, newDraft, type KuralBaglami } from './index.ts';
+import { cekirdek, finalBirim, kuralBaglami, newDraft, type KuralBaglami } from './index.ts';
 
 // Prototipten gelen ve kullanıcının düzeltilmesini istediği kenar durumları (soru 286 a).
 
@@ -89,19 +89,14 @@ describe('prototip kenar durumları', () => {
   });
 });
 
-describe('5430: yeni hammaddenin stok birimi', () => {
-  test('çubuk, levha, profil ve blok adetle açılır; tel metre, granül torba kalır; seçilen birim korunur', () => {
+describe('MLZ-7 a (G9): yeni hammaddenin stok birimi', () => {
+  test('çubuk, levha, profil ve blok kg ile açılır; O-ring adet kalır; seçilen birim korunur', () => {
     const b = baglam();
     const d = cubuk(b);
-    for (const form of ['cubuk', 'levha', 'altigen', 'lama', 'boru', 'kutu', 'kosebent', 'blok', 'disk', 'oring']) expect(finalBirim({ ...d, form }, b), form).toBe('adet');
-    expect(finalBirim({ ...d, form: 'granul' }, b)).toBe('torba');
+    expect(finalBirim(d, b)).toBe('kg');
+    for (const form of ['levha', 'altigen', 'lama', 'boru', 'kutu', 'kosebent', 'blok', 'disk']) expect(finalBirim({ ...d, form }, b), form).toBe('kg');
+    expect(finalBirim({ ...d, form: 'oring' }, b)).toBe('adet');
     expect(finalBirim({ ...d, form: 'tel' }, b)).toBe('m');
-    expect(finalBirim({ ...d, com: { ...d.com, birim: 'kg' } }, b)).toBe('kg');
-  });
-  test('birimi boş duran kayıtlı çubuk kg görünmeyi sürdürür, birimi sorulur; birimi yazılı kart değişmez', () => {
-    const d = cubuk(baglam());
-    const kayitli = (birim: string) => ({ ...d, id: 'ORN-1', com: { ...d.com, kod: 'HM-ORN-1', birim } });
-    const ile = (birim: string) => { const ortam = ortamKur(ORNEK_AYAR); const k = kayitli(birim); return [k, kuralBaglami({ ortam, kartlar: [{ kimlik: k.id, no: 1, surum: 1, kayit: k }], kisi: { id: 1, ad: 'Deneme' }, birim: 'met', yetki: malzemeYetkisi(() => true, ortam) })] as const; };
-    expect([ile(''), ile('kg'), ile('adet')].map(([k, b]) => [finalBirim(k, b), birimIstenir(k, b)])).toEqual([['kg', true], ['kg', false], ['adet', false]]);
+    expect(finalBirim({ ...d, com: { ...d.com, birim: 'adet' } }, b)).toBe('adet');
   });
 });

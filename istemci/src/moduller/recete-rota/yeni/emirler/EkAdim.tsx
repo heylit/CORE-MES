@@ -1,70 +1,74 @@
-import { useRef, useState } from 'react';
-import { Dugme, FormHucre, FormIzgara, Girdi, KayitHatasi, Secim } from '../../../../ortak/arayuz/index.ts';
-import { AltDugmeler, hataliAlanaGit } from '../../../uretim-emirleri/disari.ts';
+import { useState } from 'react';
+import { Dugme, Girdi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { RrDurumu } from '../veri.ts';
 import { EK_TURLERI, type EkAdimSecimi } from './Bolme.tsx';
 import type { useEmirKomutu } from './komut.ts';
 import { sureMetni, type Emir } from './kurallar.ts';
 
-// 2530 a: emre özel ek adım ya da tamir; emir bölünmüş olsun olmasın. Yer bekleyen bir adımın arkasıdır ya da emrin başı; op numarasını
-// köprü komşu adımların arasından önerir. Başlamışlık, alt parti ve yetki kuralları Üretim Emirleri'nin ucundadır.
+// 2530 a: emre özel rework, tamir ya da ek adım; emir bölünmüş olsun olmasın. Yer bekleyen bir adımın arkasıdır ya da emrin başı; op
+// numarasını köprü komşu adımların arasından önerir. Başlamışlık, alt parti ve yetki kuralları Üretim Emirleri'nin ucundadır; ret iletisi
+// çerçevede görünür. Ekran yalnız adımlarını gördüğü yerleri sunar: biten ya da süren adımın arkası başlamamış adım değilse sahibi reddeder.
 export interface EkYeri { opNo: number; baslik: string }
 
-// Rework burada seçilmez: hatalı parçanın kalite kararıyla açılır. Eski rework türü ek adımlar listede okunmaya devam eder.
-const TURLER = EK_TURLERI.filter((t) => t.deger !== 'rework');
 type Form = Omit<EkAdimSecimi, 'sonra'> & { sonra: string };
-const BASA = '0';
+const BOS: Form = { tur: 'rework', sonra: '', opId: '', ad: '', ayar: '', birim: '', aciklama: '' };
 
-// `ilkYer` (3039): adım listesindeki "Buraya ekle" ile açılınca yer seçili gelir; 0 emrin başıdır (sunucuda "önceki adım yok"). Basılan yer
-// seçilen partide yoksa yer boş gelir ve sorulur; adım sessizce başka yere girmez.
-export function EkAdimFormu({ durum: d, emir: o, yerler, komut, kapat, ilkYer, alt }: {
-  durum: RrDurumu; emir: Emir; yerler: readonly EkYeri[]; komut: ReturnType<typeof useEmirKomutu>; kapat: () => void; ilkYer: number | null; alt: HTMLElement | null;
+// Açık alt partisi (iptal edilmemiş alt emri, parti ya da kol) olan emrin adımı sahibinin kuralıyla değişmez: kök emre eklenen adım alt
+// partilerin kopyalanmış rotasına geçmez. Ekran bunu baştan söyler ve kullanıcıyı ilgili alt emre yönlendirir; kararı yine sahibi verir.
+export function acikAltEmirler(d: RrDurumu, o: Emir): string[] {
+  return (d.emirler?.orders ?? []).filter((x) => x.parentId === o.id && x.status !== 'iptal').map((x) => x.no);
+}
+
+// `ilkYer` (3039): adım listesinde "sonrasına adım ekle" ile açılınca yer seçili gelir.
+export function EkAdimPaneli({ durum: d, emir: o, yerler, komut, kapat, ilkYer = null }: {
+  durum: RrDurumu; emir: Emir; yerler: readonly EkYeri[]; komut: ReturnType<typeof useEmirKomutu>; kapat: () => void; ilkYer?: number | null;
 }) {
-  const kok = useRef<HTMLDivElement>(null);
-  const [yerSorulur] = useState(ilkYer !== null && ilkYer !== 0 && !yerler.some((y) => y.opNo === ilkYer));
-  const [f, setF] = useState<Form>({ tur: 'ek', sonra: yerSorulur ? '' : ilkYer === null ? BASA : String(ilkYer), opId: '', ad: '', ayar: '', birim: '', aciklama: '' });
-  const [eksik, setEksik] = useState(false);
-  const degistir = (p: Partial<Form>) => { setF((x) => ({ ...x, ...p })); };
+  // ilkYer 0: emrin başı (sunucuda "önceki adım yok").
+  const [f, setF] = useState<Form>(ilkYer === null ? BOS : { ...BOS, tur: 'ek', sonra: ilkYer === 0 ? '' : String(ilkYer) });
+  const altlar = acikAltEmirler(d, o);
+  const degistir = (p: Partial<Form>) => { setF({ ...f, ...p }); };
   const gonder = () => {
     const op = d.opdefs?.find((x) => x.id === f.opId);
-    if (!op || f.sonra === '') { setEksik(true); hataliAlanaGit(kok.current); return; }
+    if (!op) { komut.bildir('hata', 'Önce operasyonu seçin.'); return; }
     const ad = f.ad.trim() || op.name;
     void komut.calistir('emir-ek-adim', {
-      id: o.id, surum: o.surum, tur: f.tur, oncekiOpNo: f.sonra === BASA ? null : Number(f.sonra), ad, operasyonTipiId: op.id,
+      id: o.id, surum: o.surum, tur: f.tur, oncekiOpNo: f.sonra === '' ? null : Number(f.sonra), ad, operasyonTipiId: op.id,
       ayarSuresiDk: sureMetni(f.ayar), birimSureDk: sureMetni(f.birim), aciklama: f.aciklama,
-    }, `${ad} adımı ${o.no} emrine eklendi.`).then((c) => { if (c.tamam) kapat(); });
+    }, `${ad} adımı ${o.no} emrine eklendi.`).then((c) => { if (c.tamam) { setF(BOS); kapat(); } });
   };
   return (
-    <div ref={kok} className="tc-isa-alan">
+    <div className="tc-rr3-ek" role="group" aria-label="Ek operasyon">
+      <h4>{ilkYer === null ? 'Ek operasyon' : ilkYer === 0 ? 'Emrin başına adım' : `OP ${String(ilkYer)} sonrasına adım`}</h4>
       <p className="tc-rr3-ipucu">
-        Bu emir rotada olmayan bir adım yapacaksa ekleyin; rota değişmez, malzeme düşmez. Adı boşsa operasyonun adı kullanılır, açıklamayı operatör görür.
+        Bu emir rotada olmayan bir adım yapacaksa ekleyin; rota değişmez. Adı boşsa operasyonun adı kullanılır, açıklamayı operatör görür.
       </p>
-      <FormIzgara>
-        <FormHucre genislik="yarim"><Secim etiket="Tür" secenekler={TURLER} value={f.tur} onChange={(e) => { degistir({ tur: e.target.value as Form['tur'] }); }} /></FormHucre>
-        <FormHucre genislik="yarim">
-          <Secim
-            etiket="Yeri" required value={f.sonra} {...(yerSorulur ? { bosSecenek: 'Seçin' } : {})} hata={eksik && f.sonra === '' ? 'Adımın yerini seçin.' : undefined}
-            secenekler={[{ deger: BASA, baslik: 'Emrin başına' }, ...yerler.map((y) => ({ deger: String(y.opNo), baslik: `${y.baslik} sonrasına` }))]}
-            onChange={(e) => { degistir({ sonra: e.target.value }); }}
-          />
-        </FormHucre>
-        <FormHucre genislik="yarim">
-          <Secim
-            etiket="Operasyon" required value={f.opId} bosSecenek="Seçin" hata={eksik && f.opId === '' ? 'Operasyonu seçin.' : undefined}
-            secenekler={(d.opdefs ?? []).filter((x) => x.aktif || x.id === f.opId).map((x) => ({ deger: x.id, baslik: `${x.abbr ?? x.code} ${x.name}` }))}
-            onChange={(e) => { degistir({ opId: e.target.value }); }}
-          />
-        </FormHucre>
-        <FormHucre genislik="yarim"><Girdi etiket="Adı" placeholder="Boşsa operasyon adı" value={f.ad} onChange={(e) => { degistir({ ad: e.target.value }); }} /></FormHucre>
-        <FormHucre genislik="yarim"><Girdi etiket="Hazırlık dk" inputMode="decimal" value={f.ayar} onChange={(e) => { degistir({ ayar: e.target.value }); }} /></FormHucre>
-        <FormHucre genislik="yarim"><Girdi etiket="Birim dk" inputMode="decimal" value={f.birim} onChange={(e) => { degistir({ birim: e.target.value }); }} /></FormHucre>
-        <FormHucre genislik="tam"><Girdi etiket="Açıklama" value={f.aciklama} onChange={(e) => { degistir({ aciklama: e.target.value }); }} /></FormHucre>
-      </FormIzgara>
-      <KayitHatasi ileti={komut.uyari ? `${komut.uyari.metin}${komut.uyari.eskiSurum ? ' Ekran güncel emirle yenilendi; işlemi yeniden yapın.' : ''}` : null} />
-      <AltDugmeler alt={alt}>
-        <Dugme onClick={kapat} disabled={komut.mesgul}>Vazgeç</Dugme>
-        <Dugme tur="birincil" simge="plus" yukleniyor={komut.mesgul} onClick={gonder}>Ek adımı ekle</Dugme>
-      </AltDugmeler>
+      {altlar.length > 0 && (
+        <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="note">
+          <Simge ad="layers" />
+          <span>Emrin açık alt partileri var ({altlar.join(', ')}); ek adımı ilgili partiye ekleyin.</span>
+        </div>
+      )}
+      <div className="tc-rr3-satir">
+        <Secim etiket="Tür" secenekler={EK_TURLERI} value={f.tur} onChange={(e) => { degistir({ tur: e.target.value as Form['tur'] }); }} />
+        <Secim
+          etiket="Yeri" value={f.sonra} bosSecenek="Emrin başına"
+          secenekler={yerler.map((y) => ({ deger: String(y.opNo), baslik: `${y.baslik} sonrasına` }))}
+          onChange={(e) => { degistir({ sonra: e.target.value }); }}
+        />
+        <Secim
+          etiket="Operasyon" value={f.opId} bosSecenek="Seçin"
+          secenekler={(d.opdefs ?? []).filter((x) => x.aktif || x.id === f.opId).map((x) => ({ deger: x.id, baslik: `${x.abbr ?? x.code} ${x.name}` }))}
+          onChange={(e) => { degistir({ opId: e.target.value }); }}
+        />
+        <Girdi etiket="Adı" placeholder="Boşsa operasyon adı" value={f.ad} onChange={(e) => { degistir({ ad: e.target.value }); }} />
+        <Girdi etiket="Hazırlık dk" inputMode="decimal" value={f.ayar} onChange={(e) => { degistir({ ayar: e.target.value }); }} />
+        <Girdi etiket="Birim dk" inputMode="decimal" value={f.birim} onChange={(e) => { degistir({ birim: e.target.value }); }} />
+        <Girdi etiket="Açıklama" value={f.aciklama} onChange={(e) => { degistir({ aciklama: e.target.value }); }} />
+      </div>
+      <div className="tc-rr3-satir">
+        <Dugme tur="birincil" simge="plus" yukleniyor={komut.mesgul} onClick={gonder}>Ek operasyonu ekle</Dugme>
+        <Dugme onClick={() => { setF(BOS); kapat(); }}>Vazgeç</Dugme>
+      </div>
     </div>
   );
 }

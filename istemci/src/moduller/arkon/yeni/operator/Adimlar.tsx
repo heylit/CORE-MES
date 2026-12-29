@@ -60,15 +60,15 @@ function TmiAdimlari({ emirId, isEmriId }: { emirId: number; isEmriId: number | 
   const suruyor = useRef(new Set<number>());
   useEffect(() => {
     let canli = true;
-    depo.Server.tmiAdimlari(emirId, isEmriId).then((l) => { if (canli) listeYaz(l); }, () => { if (canli) { listeYaz([]); hataYaz('Adımlar alınamadı'); } });
+    depo.Server.tmiAdimlari(emirId).then((l) => { if (canli) listeYaz(l); }, () => { if (canli) { listeYaz([]); hataYaz('Adımlar alınamadı'); } });
     return () => { canli = false; };
-  }, [depo, emirId, isEmriId]);
+  }, [depo, emirId]);
   const isaretle = (id: number, tamam: boolean) => {
     if (suruyor.current.has(id)) return;
     suruyor.current.add(id);
     hataYaz(null);
     listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam })));
-    depo.Server.tmiAdimIsaretle(emirId, isEmriId, id, tamam)
+    depo.Server.tmiAdimIsaretle(emirId, id, tamam)
       .then((c) => listeYaz((l) => l && adimCevabiUygula(l, id, c)))
       .catch((e: unknown) => {
         listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam: !tamam })));

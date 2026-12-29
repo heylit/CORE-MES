@@ -15,15 +15,14 @@ const urunVeHal = (satir: string): string => satir.split(':', 2).join(':');
 export interface DokumSatiri extends ArtanDokumu { yer: sorgular.ArtanYeri }
 // Malzemenin bütün hareketleri okunur: bir istekte bir kez okunur, ihtiyacı olana verilir.
 export type ArtanDokumleri = ReadonlyMap<string, DokumSatiri>;
-// hepsi: ailesinde kapanmış iş kalmamış malzeme de okunur (parça sahibi kaydının açılışı); yoksa artan yoktur, hareketler okunmaz.
-export async function artanDokumuOku(db: Db, malzemeler: readonly number[], g: { hepsi?: true } = {}): Promise<ArtanDokumleri> {
+export async function artanDokumuOku(db: Db, malzemeler: readonly number[]): Promise<ArtanDokumleri> {
   const ham = malzemeler.length === 0 ? [] : await sorgular.artanHareketleri(db, [...new Set(malzemeler)]);
   const emirler = [...new Set(ham.flatMap((h) => [h.uretimEmriId ?? [], h.yeniEmirId ?? []].flat()))];
   if (emirler.length === 0) return new Map();
   // Emre katılmış kolun parçası katıldığı emrindir.
   const ana = new Map((await emirleriyle(db, emirler.map((e) => ({ asil: e, uretimEmriId: e })))).map((x) => [x.asil, x.uretimEmriId]));
   const kapananlar = await kapananAileler(db, [...ana.values()]);
-  if (kapananlar.length === 0 && g.hepsi !== true) return new Map();
+  if (kapananlar.length === 0) return new Map();
   const { ustleri } = await emirAilesi(db, [...new Set(ana.values())]);
   const hareketler = ham.map((h): ArtanHareketi | ArtanDevri => {
     const [kaynak, hedef] = [h.kaynak, h.hedef].map((u) => (u === null ? null : satirNo({ malzemeId: h.malzemeId, ...u })));
@@ -34,8 +33,6 @@ export async function artanDokumuOku(db: Db, malzemeler: readonly number[], g: {
   return new Map([...artanDokumu(hareketler, kapananlar, urunVeHal, ustleri)].map(([no, d]) => [no, { ...d, yer: yerler.get(no)! }]));
 }
 export const dokumunDefteri = (dokum: ArtanDokumleri): ArtanDefteri => (x) => (x.statuId === null ? [] : dokum.get(satirNo(x))?.paylar ?? []);
-// Satırda duran parça işe göre; kapanmış işin başka yerdeki eksisi düşülmemiştir.
-export const dokumunDuranlari = (dokum: ArtanDokumleri): ArtanDefteri => (x) => (x.statuId === null ? [] : dokum.get(satirNo(x))?.duranlar ?? []);
 export const artanDefteri = async (db: Db, malzemeler: readonly number[]): Promise<ArtanDefteri> => dokumunDefteri(await artanDokumuOku(db, malzemeler));
 // İşin operasyondaki açık eksisi. İş yazılmadan gelmiş parça lotsuz satırda eksiyi kapatmış görünür; sahibi bitmiş işse eksi açıktır, onu defter bilir.
 export function dokumunEksileri(dokum: ArtanDokumleri): (y: { malzemeId: number; statuId: number; uretimEmriId: number }) => bigint {

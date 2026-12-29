@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
-import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Cevap = Awaited<ReturnType<FastifyInstance['inject']>>;
@@ -50,7 +50,7 @@ describe('satın alma fiyat kapısı (gerçek PostgreSQL)', () => {
   }
   const kalem = (adi: string, miktar = '10') => ({ id: randomUUID(), katalogId: katalog, ad: adi, ozellik: '', miktar, birim: 'adet', kategori: '' });
   const yeniTalep = (alan: Partial<TalepGovdesi> = {}): TalepGovdesi => ({
-    id: randomUUID(), baslik: 'Deneme talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
+    id: randomUUID(), baslik: 'Deneme talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-10-30', notlar: '',
     durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler: [kalem('Deneme rulman'), kalem('Deneme kayış', '4')], teklifIstekleri: [],
     teklifler: [], karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }],
     senaryolar: [], ...alan,
@@ -76,7 +76,6 @@ describe('satın alma fiyat kapısı (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_fiyat');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

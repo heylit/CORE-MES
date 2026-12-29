@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ARAC_ONAYLI_AYRILMAZ, aracBeklemesi, depodanGonderilebilir, istenAyirmaIhlali,
   sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, elleYolIhlali, adetTopla, alimdanKalan, donusKalani, emirsizDonusSec,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
@@ -9,7 +8,7 @@ import {
   depoGeriAlIhlali, deposuzMu, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
   teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL, alimKabulleri, kabulluAsama, kalemsizKabuller,
 } from './kurallar.ts';
-import type { GonderimKalemi, AlimKalemi, AlimSatiriKalani, AracGirdisi, AsamaGirdisi, DonusKalemi, IsGirdisi } from './kurallar.ts';
+import type { AlimKalemi, AlimSatiriKalani, AracGirdisi, AsamaGirdisi, DonusKalemi, IsGirdisi } from './kurallar.ts';
 
 const IS: IsGirdisi = {
   tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: 5, agirlikKilogram: 100, paletSayisi: 1, durakSuresiDakika: null,
@@ -524,33 +523,4 @@ test('5104 K24: elle km ve süre birlikte yazılır, fabrikanın kendisine yazı
   assert.deepEqual([alan('diger', 350, 240), alan('diger', null, null), alan('fabrika', null, null)], [null, null, null]);
   assert.deepEqual([alan('diger', 350, null), alan('diger', null, 240)], ['elleDakika', 'elleKilometre']);
   assert.equal(alan('fabrika', 350, 240), 'elleKilometre');
-});
-
-test('5416: depodan gönderim yalnız depodaki gidişindir; elle iş depoya düşünce, gidişi yazılmış fason parçası çıkışı geri alınınca gönderilir', () => {
-  const k = (e: Partial<GonderimKalemi>): GonderimKalemi => ({ yon: 'gidis', asama: 'havuzda', elle: false, hareketli: false, cikisGeriAlindi: false, ...e });
-  for (const asama of ['havuzda', 'planlandi', 'yolda', 'depoda'] as const) assert.equal(depodanGonderilebilir(k({ asama })), true, asama);
-  for (const asama of ['hazir-degil', 'hazir', 'tamamlandi'] as const) assert.equal(depodanGonderilebilir(k({ asama })), false, asama);
-  assert.equal(depodanGonderilebilir(k({ yon: 'gelis', asama: 'depoda' })), false);
-  assert.deepEqual([depodanGonderilebilir(k({ elle: true })), depodanGonderilebilir(k({ elle: true, asama: 'depoda' }))], [false, true]);
-  assert.deepEqual([depodanGonderilebilir(k({ hareketli: true })), depodanGonderilebilir(k({ hareketli: true, cikisGeriAlindi: true }))], [false, true]);
-});
-
-test('5416: kalem yalnız onaysız, bitmemiş ve faturasız işinden ayrılır', () => {
-  assert.equal(istenAyirmaIhlali({ durum: 'havuzda' }, []), null);
-  assert.equal(istenAyirmaIhlali({ durum: 'planlandi' }, []), null);
-  assert.equal(istenAyirmaIhlali({ durum: 'yolda' }, []), ARAC_ONAYLI_AYRILMAZ);
-  assert.notEqual(istenAyirmaIhlali({ durum: 'tamamlandi' }, []), null);
-  assert.match(istenAyirmaIhlali({ durum: 'planlandi' }, ['ORN-1']) ?? '', /ORN-1/);
-});
-
-test('5416: araç bekleyen satır neyi, kimden beklediğini yazar; firma alıyorsa beklenen yoktur', () => {
-  const is = (durum: 'havuzda' | 'planlandi' | 'yolda') => ({ tarih: '2026-12-29', durum, aracAd: 'Deneme Araç', soforVar: durum === 'yolda' });
-  assert.equal(aracBeklemesi({ tasima: 'firma', is: is('planlandi'), haritada: true }), null);
-  assert.equal(aracBeklemesi({ tasima: null, is: null, haritada: true }), null);
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: is('yolda'), haritada: true }), 'Onaylı araca yüklenecek.');
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: is('planlandi'), haritada: false }), 'Araç onayı bekliyor: Deneme Araç, şoför seçilmedi (29.12.2026). Beklenen: sevkiyat.');
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: { ...is('planlandi'), soforVar: true }, haritada: true }), 'Araç onayı bekliyor: Deneme Araç (29.12.2026). Beklenen: sevkiyat.');
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: is('havuzda'), haritada: false }), 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.');
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: null, haritada: true }), 'Araca verilmesi bekleniyor. Beklenen: sevkiyat.');
-  assert.equal(aracBeklemesi({ tasima: 'biz', is: null, haritada: false }), 'Araca verilemiyor: firmanın haritada yeri yok. Beklenen: sevkiyat.');
 });

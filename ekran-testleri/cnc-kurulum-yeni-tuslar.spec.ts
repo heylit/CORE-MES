@@ -40,8 +40,6 @@ test('Tab ile gelinen sekmede oklar sekmeler arasında gezer', async ({ page, ac
   await expect(page).toHaveURL(/\/cnc-kurulum\/yeni\/kurulum$/);
   // Adres şeritten önce değişir; şerit seçimi çizmeden basılan tuş eski sekme sırasında (Kurulum tabindex -1) gezer.
   await expect(sekme).toHaveAttribute('aria-selected', 'true');
-  // Tab'ı görünümün kendi dinleyicisi izler (useTuslar); görünüm açılmadan basılan Tab sayılmaz, ok fareyle gelinmiş gibi çarka gider.
-  await expect(page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-no')).toHaveText('01');
   // Odak sekmeden bir önceki durağa çıkar, sonra tek Tab ile sekmeye döner. Gövdeden Tab'la yürümek bütün ana menüden geçer;
   // menüye her sayfa eklendiğinde adım sayısı değişirdi.
   await page.keyboard.press('Shift+Tab');

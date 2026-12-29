@@ -42,18 +42,6 @@ describe('talimat adımı CORE\'a yazılır', () => {
     expect(cagrilar[1]).toEqual({ yontem: 'POST', yol: '/uretim-emirleri/12/adimlar/1/tamamla', govde: { tamam: true } });
   });
 
-  it('açık operasyon okumada, işarette ve atlama kaydında taşınır', async () => {
-    const { istemci, cagrilar } = istemciKur({
-      'GET /uretim-emirleri/12?isEmriId=120': { emir: {}, kayitlar: [], adimlar: [ADIM(1, false)] },
-      'POST /uretim-emirleri/12/adimlar/1/tamamla': { emir: {}, adimlar: [ADIM(1, true)] },
-      'POST /uretim-emirleri/12/talimat-atlama': { kayitId: 1 },
-    });
-    expect((await cevapla(istemci, { ...istek('GET', '/tmi-adimlar/12'), sorgu: new URLSearchParams('isEmriId=120') })).govde).toEqual([ADIM(1, false)]);
-    await cevapla(istemci, istek('POST', '/tmi-adimlar/12/1', JSON.stringify({ tamam: true, isEmriId: 120 })));
-    await cevapla(istemci, istek('POST', '/tmi-talimat-atlama/12', JSON.stringify({ eylem: 'bitir', adimIdler: [1], isEmriId: 120 })));
-    expect(cagrilar.slice(1).map((c) => c.govde)).toEqual([{ tamam: true, isEmriId: 120 }, { eylem: 'bitir', adimIdler: [1], isEmriId: 120 }]);
-  });
-
   it('işaretsiz ya da geçersiz emirli istek CORE\'a gitmez', async () => {
     const { istemci, cagrilar } = istemciKur({});
     expect((await cevapla(istemci, istek('POST', '/tmi-adimlar/12/1', JSON.stringify({})))).durum).toBe(400);

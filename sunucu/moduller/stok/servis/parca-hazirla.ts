@@ -7,7 +7,7 @@ import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikEmirKimlikleri, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
 import {
-  PARCA_ARTIK_YOK, adedinMiktari, binde, bindenMetin, birParca, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaKaynakEngeli, type ParcaAdimi,
+  PARCA_ARTIK_YOK, adedinMiktari, binde, bindenMetin, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaKaynakEngeli, type ParcaAdimi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
@@ -19,7 +19,7 @@ import { adimBilgisi, adimlariHazirla, emirlerinParcaBirimleri, parcaBirimi, tas
 // 4746: depoda duran, sıradaki istasyon adımını bekleyen emir parçası. Depo işleri, Üretim emri işleri, pencere ve komut aynı
 // hesaptandır; komut kilitten sonra yeniden hesaplar, hedef adım ve istasyon istemciden alınmaz (Risk K2).
 type DepoParcasi = Omit<EmirParcaYeri, 'miktar' | 'yolda'> & { miktar: bigint; yolda: bigint };
-interface Aday { emir: EmirYoluEmri; parca: DepoParcasi; adim: ParcaAdimi | null; adet: bigint; yolda: bigint; pay: bigint; birAdet: number }
+interface Aday { emir: EmirYoluEmri; parca: DepoParcasi; adim: ParcaAdimi | null; adet: bigint; yolda: bigint; pay: bigint; birAdet: bigint }
 
 // Emrin rotası: iptal olmayan adımlar sırasıyla, her adımın aldığı parça ve fasona ayrılan adet. Gidişi yazılmış parça depodan çıkmamış
 // olsa da firmanın Yolda konumundadır; ayrılana katılırsa fasondan dönmüş parçanın işi gizlenir.
@@ -35,7 +35,7 @@ async function adimlariCoz(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Ma
       const g = gonderimler.get(a.isEmriId);
       l.push({
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, acik: bilgi !== null,
-        girdiler: bilgi === null ? [] : (await tasinanGirdileri(db, e.malzemeNo!, bilgi, e.id)).map((t) => ({ malzemeId: t.malzemeId, statuId: t.statuId, birAdet: birParca(t.pay) })),
+        girdiler: bilgi === null ? [] : await tasinanGirdileri(db, e.malzemeNo!, bilgi, e.id),
         fasonaAyrilan: a.fason ? (g === undefined ? 0 : g.gonderilebilir - g.gonderilen) : null,
       });
     }
@@ -46,7 +46,7 @@ async function adimlariCoz(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Ma
 async function adaylariBul(db: Db, emirIdleri: readonly number[]): Promise<Aday[]> {
   const depoIst = new Set(await depoIstasyonlari(db));
   const parcalar = new Map([...await emirYerleri(db, emirIdleri)].map(([emir, l]) => [emir, l
-    .filter((y) => !y.hataliPayi && parcaDepodaMi(y.konumTur, y.istasyonId !== null && depoIst.has(y.istasyonId)))
+    .filter((y) => parcaDepodaMi(y.konumTur, y.istasyonId !== null && depoIst.has(y.istasyonId)))
     .map((y): DepoParcasi => ({ ...y, miktar: binde(y.miktar), yolda: binde(y.yolda) }))] as const));
   const emirler = await emirYoluEmirleri(db, [...parcalar].flatMap(([id, l]) => (l.length === 0 ? [] : [id])));
   const adimlar = await adimlariCoz(db, emirler);
@@ -54,12 +54,12 @@ async function adaylariBul(db: Db, emirIdleri: readonly number[]): Promise<Aday[
   return emirler.flatMap((e): Aday[] => {
     const rota = adimlar.get(e.id) ?? [];
     const kendi = parcalar.get(e.id) ?? [];
-    const kurulan = (parca: DepoParcasi, adim: ParcaAdimi | null, pay: bigint, birAdet: number): Aday =>
+    const kurulan = (parca: DepoParcasi, adim: ParcaAdimi | null, pay: bigint, birAdet: bigint): Aday =>
       ({ emir: e, parca, adim, pay, birAdet, adet: payAdedi(pay, birAdet), yolda: parca.yolda === 0n ? 0n : payAdedi(parca.yolda, birAdet) });
     const kararda = kendi.filter((p) => p.kalite === 'karar_bekliyor' && p.miktar > p.yolda).flatMap((p) => {
       const adim = karardanSonrakiAdim(p, rota);
       const birAdet = parcaBirimi(p, birimler.get(e.id) ?? []) ?? (p.malzemeId === e.malzemeNo ? 1 : null);
-      return birAdet === null ? [] : [kurulan(p, adim, p.miktar - p.yolda, birAdet)];
+      return birAdet === null ? [] : [kurulan(p, adim, p.miktar - p.yolda, BigInt(Math.max(1, Math.round(birAdet * 1000))))];
     });
     return [...parcaHedefleri(kendi, rota).map((h) => kurulan(h.parca, h.adim, h.pay, h.birAdet)), ...kararda];
   });

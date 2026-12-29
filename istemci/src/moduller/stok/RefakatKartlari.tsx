@@ -20,12 +20,12 @@ import './stok.css';
 
 export { sureMetni } from './refakat-akisi.ts';
 
-// Refakat kartları (kart #708, 2912 a): solda kartlar (yeri, son anı, sıradaki adımı; yere göre süzülür), sağda seçili kart: kimlik,
-// kart işlemleri ve kartın her hareketi baştan sona (Akış; Tablo ve Özet aynı kaydın öteki görünümleri, 5425). Süre analizi (lead, cycle,
-// süre özeti) ve kartın izi istenince açılır. Akış ve süreler Akış Süresi'nin hesabıdır (708-1); yetkisi olmayan listeyi görür, karta
-// basınca kart penceresi açılır. `?kart=<id>` kartı seçili açar (emir ayrıntısından gelinir).
+// Refakat kartları (kart #708, sade düzen 2907 / 2912 a): solda kartlar (yeri, son anı, sıradaki adımı; yere göre süzülür), sağda
+// seçili kart: kimlik, kart işlemleri, rota adımları. Süre analizi (lead, cycle, süre özeti, akış ve tablo) ve kartın izi istenince
+// açılır. Akış ve süreler Akış Süresi'nin hesabıdır (708-1); yetkisi olmayan listeyi görür, karta basınca kart penceresi açılır.
+// `?kart=<id>` kartı seçili açar (emir ayrıntısından gelinir).
 type Durum = 'acik' | 'tumu';
-type Gorunum = 'akis' | 'tablo' | 'rota';
+type Gorunum = 'akis' | 'tablo';
 type KartOzeti = KartOzetleriCevabi['kartlar'][number];
 const kucuk = (s: string): string => s.toLocaleLowerCase('tr-TR');
 const OZET_PARCASI = 50;
@@ -371,16 +371,9 @@ export function KartAkisi({ k, sec }: { k: RefakatKartlariSatiri; sec: (id: numb
       {k.emir === 'tamam' && q.isPending && <DurumKutusu durum="yukleniyor" />}
       {k.emir === 'tamam' && q.isError && <DurumKutusu durum="hata" mesaj={hataMetni(q.error)} yenile={() => void q.refetch()} />}
       {d && (
-        <>
-          <div className="tc-refakat-sekmeler">
-            <Sekmeler etiket="Görünüm" secili={gorunum} sec={setGorunum}
-              sekmeler={[{ anahtar: 'akis', baslik: 'Akış', simge: 'route' }, { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid' }, { anahtar: 'rota', baslik: 'Özet', simge: 'list' }]} />
-          </div>
-          <div className="tc-refakat-icerik">
-            {gorunum === 'akis' ? <AkisGorunumu liste={liste} /> : gorunum === 'tablo' ? <TabloGorunumu d={d} liste={liste} urun={k.urun?.ad ?? ''} /> : <RotaAdimlari liste={liste} />}
-            {gorunum !== 'rota' && <p className="tc-refakat-soluk tc-refakat-kucuk">Süreler Akış Süresi hesabıdır, takvim saatiyle. Kartla sayılanlar ve kartın lotu esas alınır; adım olayları emrindir, emrin başka kartı varsa onun işi de görünebilir. Plan saatleri güncel canlı plandandır; taban, adımın ilk canlıya alındığı yerdir. Plan lead time, karta yüklemeden rotadaki son plan bitişinedir.</p>}
-          </div>
-        </>
+        <div className="tc-refakat-bolum">
+          <RotaAdimlari liste={liste} />
+        </div>
       )}
       <section className="tc-refakat-bolum" aria-label="Malzeme akışı">
         <strong className="tc-refakat-bolum-baslik">Malzeme akışı</strong>
@@ -391,7 +384,18 @@ export function KartAkisi({ k, sec }: { k: RefakatKartlariSatiri; sec: (id: numb
         <Dugme simge="list" aria-expanded={iz} onClick={() => setIz(!iz)}>Bağlı kartlar ve sevkler</Dugme>
       </div>
       {iz && <div className="tc-refakat-bolum"><RefakatIzi id={id} git={sec} /></div>}
-      {d && analiz && <OzetBolumu d={d} />}
+      {d && analiz && (
+        <>
+          <OzetBolumu d={d} />
+          <div className="tc-refakat-sekmeler">
+            <Sekmeler etiket="Görünüm" secili={gorunum} sec={setGorunum} sekmeler={[{ anahtar: 'akis', baslik: 'Akış', simge: 'route' }, { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid' }]} />
+          </div>
+          <div className="tc-refakat-icerik">
+            {gorunum === 'akis' ? <AkisGorunumu liste={liste} /> : <TabloGorunumu d={d} liste={liste} urun={k.urun?.ad ?? ''} />}
+            <p className="tc-refakat-soluk tc-refakat-kucuk">Süreler Akış Süresi hesabıdır, takvim saatiyle. Kartla sayılanlar ve kartın lotu esas alınır; adım olayları emrindir, emrin başka kartı varsa onun işi de görünebilir. Plan saatleri güncel canlı plandandır; taban, adımın ilk canlıya alındığı yerdir. Plan lead time, karta yüklemeden rotadaki son plan bitişinedir.</p>
+          </div>
+        </>
+      )}
     </article>
   );
 }

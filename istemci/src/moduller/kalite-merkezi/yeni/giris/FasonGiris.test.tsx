@@ -21,7 +21,7 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
 };
 const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z' };
 
-function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}, acikKaldi: string | null = null) {
+function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}) {
   const s = kmAc('giris-kontrolu', MUHENDIS);
   const asil = s.fetch.getMockImplementation();
   const belgeler: MuayeneBelgeleriCevabi = { zorunlu: ['Test raporu'], eksik: belgeEksik, belgeler: [] };
@@ -32,7 +32,7 @@ function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}, acikKal
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, belgeler);
     if (yol === '/kalite-merkezi/giris/fason/71/karar' || yol === '/kalite-merkezi/kaynakta-muayene/82/onay') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      return json(200, yol.endsWith('/karar') ? { bekleyenAdet: 0, adimKapandi: acikKaldi === null, acikKaldi } : { uretimEmriId: 8 });
+      return json(200, yol.endsWith('/karar') ? { bekleyenAdet: 0, adimKapandi: true } : { uretimEmriId: 8 });
     }
     return asil ? asil(adres, istek) : json(404, {});
   });
@@ -67,16 +67,6 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz (10 adet)' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar')).toBe(true); });
     expect(s.yazmalar.find((y) => y.yol.endsWith('/karar'))?.govde).toEqual({ serbest: 7, sartli: 0, red: 3, not: null });
-    await waitFor(() => { expect(screen.queryByRole('button', { name: /Kararı yaz/ })).toBeNull(); });
-    expect(screen.queryByText(/açık kaldı/)).toBeNull();
-  });
-
-  it('5389: katılacak parça beklendiği için açık kalan operasyon kararın ardından söylenir', async () => {
-    ac([], {}, 'katılacak parça bekleniyor');
-    fireEvent.click(within(await screen.findByRole('table', { name: 'Bekleyen GKK' })).getByText('ORN-UE-0007 · OP 30'));
-    fireEvent.change(await screen.findByLabelText('Serbest'), { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz (10 adet)' }));
-    expect(await screen.findByText('Karar yazıldı. Op 30 açık kaldı: katılacak parça bekleniyor.')).toBeTruthy();
   });
 
   it('4825: red dönen adet listede ve karar penceresinde ayrı yazar, karar yalnız bekleyen içindir; red dönmemişse yazılmaz', async () => {

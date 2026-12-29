@@ -16,8 +16,6 @@ export * from './sorgular/kartsiz-izin/sorgular.ts';
 export * from './sorgular/kullanim/sorgular.ts';
 export * from './sorgular/kural-gecisi/sorgular.ts';
 export * from './sorgular/lot/sorgular.ts';
-export * from './sorgular/olcum-ayirmasi/sorgular.ts';
-export * from './sorgular/pay-durusu/sorgular.ts';
 export * from './sorgular/siparis-acilisi/sorgular.ts';
 export * from './sorgular/smartes-devralma/sorgular.ts';
 export * from './sorgular/smartes-kopma/sorgular.ts';

@@ -266,8 +266,6 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     await istasyonaTasi(hm, a.id, '10');
     await sayim(kaynak, op10!, a.id, '10');
     assert.deepEqual([await miktar(emirlerinZincirdekiMiktari, kaynak, hm), await miktar(emirlerinZincirdekiMiktari, hedef, hm)], [10, 0]);
-    // Birleşmeyi uretim-emirleri yazar (kaynak iptal, birleştiği emir hedef); stok olayı ardından gelir.
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [kaynak, hedef]);
     await o().vt.tx((db) => emirBirlestiYansit(db, { uretimEmriId: kaynak, hedefEmirId: hedef, kisiId: kisiler.get('yonetici')! }));
     assert.deepEqual([await miktar(emirlerinZincirdekiMiktari, kaynak, hm), await miktar(emirlerinZincirdekiMiktari, hedef, hm)], [0, 10],
       'birleşmeden sonra statüdeki 10 kg hedef emrin zincirindedir');

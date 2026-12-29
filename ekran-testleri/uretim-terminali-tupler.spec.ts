@@ -26,7 +26,7 @@ async function kur(page: Page, malzemeli: boolean): Promise<void> {
     { isEmriId: 99200, opNo: 10, ad: 'Tornalama', statu: 'baslayabilir', elle: false, yuzde: 0, nedenler: [], tedarik: [] },
   ] } }));
   await page.route('**/api/adimli-emirler/9903/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
-  await page.route('**/api/uretim-emirleri/9903*', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/uretim-emirleri/9903', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
@@ -590,7 +590,7 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
     await expect(isAdimi(page, 'et')).toContainText('3 hazır', { timeout: 15_000 });
     const malzeme = await malzemeAc(page);
     await expect(malzeme.locator('.tc-sp-giden p')).toHaveText(/Gitti\s*15\s*Burada\s*3/);
-    await expect(malzeme.getByRole('button', { name: 'Etiketler: 0 / 3 etiketli, 3 basılacak' })).toBeVisible();
+    await expect(malzeme.getByRole('button', { name: 'Etiketler: 15 / 18 etiketli, 3 basılacak' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
     // D4: Teslim et de parça sayar; 2 parça yazınca sunucuya 1 kg gider.
     const giden: unknown[] = [];
@@ -605,8 +605,7 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
 });
 
 // 4569 a (B): Çıkan tüpünün altında etiket satırı (etiketli / toplam, basılacak); dokununca Etiketler penceresi: basılacak sepet kartları ve
-// basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Sayı burada duran 4 adettir, giden 3 sayılmaz;
-// alınmış teslimin etiketi kapalı "Önceki etiketler" bölümündedir (5429).
+// basılan etiketler. Satır tüplere binmez, kesilmez; pencere yatay taşmaz. Toplam teslim edilen 3 + çıkan 4 adet; etiketli 3 + üretim etiketli 1.
 test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('satır giden özetiyle birlikte, pencere basılacak ve basılanı gösterir; taşma yok', async ({ page, ag, ac }) => {
@@ -623,7 +622,7 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     ] } }));
     await ac('/uretim-terminali');
     const malzeme = await malzemeAc(page);
-    const satir = malzeme.getByRole('button', { name: 'Etiketler: 1 / 4 etiketli, 3 basılacak' });
+    const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak' });
     await expect(satir).toBeVisible({ timeout: 15_000 });
     const [s, ozet] = [(await satir.boundingBox())!, (await malzeme.locator('.tc-sp-giden p').boundingBox())!];
     expect(kesisir(s, ozet), 'etiket satırı özete biniyor').toBe(false);
@@ -631,14 +630,7 @@ test.describe('4569 etiket satırı ve Etiketler penceresi', () => {
     await satir.click();
     const pencere = page.getByRole('dialog', { name: 'Etiketler' });
     await expect(pencere.getByRole('region', { name: 'Basılacak' }).getByRole('button', { name: 'Etiket bas' })).toBeVisible();
-    await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(1);
-    const eski = pencere.getByText('TS-000021');
-    await expect(eski).toBeHidden();
-    const baslik = pencere.locator('summary').filter({ hasText: 'Önceki etiketler' });
-    expect((await baslik.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await baslik.click();
-    await expect(eski).toBeVisible();
-    await expect(pencere.getByRole('button', { name: 'Yeniden bas' })).toHaveCount(2);
+    await expect(pencere.getByRole('region', { name: 'Basılan' }).getByRole('listitem')).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     expect(ag.hatalar).toEqual([]);
@@ -663,8 +655,8 @@ test.describe('5346 terminalde hatalı parça etiketi', () => {
     await page.route('**/api/stok/teslim-kutusu/istasyon-etiketleri*', (r) => r.fulfill({ json: {
       etiketler: [{ tur: 'uretim-etiketi', id: 11, no: 'ET-000011', miktar: '1.000', zaman: '2026-12-17T09:40:00+03:00', kisiAd: 'ORN Operatör', hedef: 'OP 20 · ORN Taşlama', durum: 'sepette' }],
       hataliParcalar: [
-        { id: 31, lotNo: 'UL-2600091-H02', opNo: 10, adet: 1, neden: 'Ölçü dışı · ORN çap', karar: null, zaman: '2026-12-17T10:10:00+03:00', etiket: basildi ? 'basildi' : 'bekliyor', uretimEmri: { id: 9903, emirNo: 'UE-ORN-TUP' }, yer: null, sonraki: null },
-        { id: 30, lotNo: 'UL-2600091-H', opNo: 10, adet: 2, neden: 'Yüzey çiziği', karar: 'hurda', zaman: '2026-12-17T09:10:00+03:00', etiket: 'basildi', uretimEmri: { id: 9903, emirNo: 'UE-ORN-TUP' }, yer: null, sonraki: null },
+        { id: 31, lotNo: 'UL-2600091-H02', opNo: 10, adet: 1, neden: 'Ölçü dışı · ORN çap', karar: null, zaman: '2026-12-17T10:10:00+03:00', etiket: basildi ? 'basildi' : 'bekliyor' },
+        { id: 30, lotNo: 'UL-2600091-H', opNo: 10, adet: 2, neden: 'Yüzey çiziği', karar: 'hurda', zaman: '2026-12-17T09:10:00+03:00', etiket: 'basildi' },
       ],
     } }));
     const basilan: unknown[] = [];
@@ -675,16 +667,14 @@ test.describe('5346 terminalde hatalı parça etiketi', () => {
     });
     await ac('/uretim-terminali');
     const malzeme = await malzemeAc(page);
-    const satir = malzeme.getByRole('button', { name: 'Etiketler: 1 / 4 etiketli, 3 basılacak, 1 hatalı etiketi basılacak' });
+    const satir = malzeme.getByRole('button', { name: 'Etiketler: 4 / 7 etiketli, 3 basılacak, 1 hatalı etiketi basılacak' });
     await expect(satir).toBeVisible({ timeout: 15_000 });
     const kesilen = () => satir.evaluate((e) => [e, ...e.querySelectorAll('*')].filter((c) => !(c instanceof SVGElement) && c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== 'inline').length);
     expect(await kesilen(), 'satır yazısı kesiliyor').toBe(0);
     await satir.click();
     const pencere = page.getByRole('dialog', { name: 'Etiketler' });
     const bolum = pencere.getByRole('region', { name: 'Hatalı parçalar' });
-    await expect(bolum.getByRole('listitem')).toHaveCount(1);
-    await pencere.locator('summary').filter({ hasText: 'Önceki etiketler' }).click();
-    await expect(pencere.getByRole('region', { name: 'Önceki hatalı parçalar' }).getByRole('listitem')).toHaveCount(1);
+    await expect(bolum.getByRole('listitem')).toHaveCount(2);
     const dugme = bolum.getByRole('button', { name: 'UL-2600091-H02: hatalı etiketini yazdır' });
     expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -695,86 +685,5 @@ test.describe('5346 terminalde hatalı parça etiketi', () => {
     expect(await page.evaluate(() => (window as unknown as { yazdirildi: number }).yazdirildi)).toBe(1);
     expect(basilan).toEqual([{ adet: 1, kayit: { tur: 'hatali-parca', idler: [31] }, azOnceSor: true }]);
     expect(ag.hatalar).toEqual([]);
-  });
-});
-
-// 5349: kaliteye teslim edilmemiş hatalı parça iş kartında durur, işi durdurmaz; Etiketler penceresinden yollanır, yolda ve kalitede olan ayrı
-// yazar. Kart uzasa da 1280x800'de alttaki çubuk, 360'ta bitirme tuşu ulaşılır kalır. Yazma sahtedir.
-test.describe('5349 hatalı parçanın kaliteye teslimi', () => {
-  test.use({ hesap: 'ornek.operator1' });
-  const yer = (durum: string, ad: string, ek: object = {}) => ({ durum, ad, hedef: null, teslimNo: null, zaman: null, teslim: null, ...ek });
-  const hatali = (id: number, lotNo: string, adet: number, ek: object) => ({ id, lotNo, opNo: 10, adet, neden: 'Yüzey çiziği', karar: null, zaman: '2026-12-17T09:10:00+03:00', etiket: 'basildi', uretimEmri: { id: 9903, emirNo: 'UE-ORN-TUP' }, yer: null, sonraki: null, ...ek });
-  const yolda = yer('yolda', 'ORN Freze 1', { hedef: 'ORN Kalite', teslimNo: 'TS-000077', zaman: '2026-12-17T10:20:00+03:00', teslim: { id: 77, surum: 1 } });
-  async function hatalilar(page: Page): Promise<unknown[]> {
-    const yazilan: unknown[] = [];
-    let gitti = false;
-    const eskisi = hatali(25, 'UL-2600077-H', 1, { uretimEmri: { id: 9902, emirNo: 'UE-ORN-ESKI' }, yer: yer('istasyonda', 'ORN Freze 1') });
-    const ilki = () => hatali(31, 'UL-2600091-H03', 2, { yer: gitti ? yolda : yer('istasyonda', 'ORN Freze 1') });
-    await page.route('**/api/stok/hatali-parcalar/teslim-bekleyenler*', (r) => r.fulfill({ json: { hataliParcalar: [...(gitti ? [] : [ilki()]), eskisi] } }));
-    await page.route('**/api/stok/teslim-kutusu/istasyon-etiketleri*', (r) => r.fulfill({ json: { etiketler: [], hataliParcalar: [
-      ilki(), hatali(32, 'UL-2600091-H04', 1, { etiket: 'bekliyor', yer: yer('istasyonda', 'ORN Freze 1') }), hatali(30, 'UL-2600091-H02', 2, { yer: yolda }), hatali(29, 'UL-2600091-H', 1, { yer: yer('karantinada', 'ORN Karantina 1') }),
-      hatali(28, 'UL-2600090-H', 1, { karar: 'rework', sonraki: { durum: 'gonderilebilir', yer: 'ORN Karantina 1', hedef: 'ORN Freze 2', teslimNo: null } }),
-    ] } }));
-    await page.route('**/api/stok/hatali-parcalar/31/kaliteye-teslim', (r) => {
-      yazilan.push(r.request().postDataJSON());
-      gitti = true;
-      return r.fulfill({ json: { teslimler: [], yer: yolda, uyari: null } });
-    });
-    return yazilan;
-  }
-  const uyari = (page: Page) => page.getByRole('button', { name: /hatalı, kaliteye teslim edilmedi$/ }).filter({ visible: true });
-  const yatayTasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
-  for (const buyuk of [false, true]) test(`iş kartındaki satır pencereyi açar, parça sorularak yola çıkar; taşma yok${buyuk ? ' (yazı 130)' : ''}`, async ({ page, ag, ac }) => {
-    if (buyuk) await yazi130(page);
-    await kur(page, true);
-    await isCalisiyor(page, 9);
-    await page.route('**/api/adimli-emirler/9903/is-emirleri/*/giren-siniri', (r) => r.fulfill({ json: { giren: null, sayilan: 0, kesin: false } }));
-    const yazilan = await hatalilar(page);
-    await ac('/uretim-terminali');
-    await expect(uyari(page)).toHaveCount(1, { timeout: 15_000 });
-    await expect(uyari(page)).toHaveText('3 hatalı, kaliteye teslim edilmedi');
-    expect((await uyari(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
-    expect(await yaziTasmasi(page), 'yazı panelden taşıyor').toEqual([]);
-    expect(await ortulme(page), 'panel başka öğenin altında').toEqual([]);
-    const bitir = page.locator('.tc-ie-eylemler button').last();
-    await bitir.scrollIntoViewIfNeeded();
-    await expect(bitir).toBeInViewport({ ratio: 1 });
-
-    await uyari(page).click();
-    const pencere = page.getByRole('dialog', { name: 'Etiketler' });
-    const bolum = pencere.getByRole('region', { name: 'Hatalı parçalar' });
-    await expect(bolum.getByRole('listitem')).toHaveCount(6);
-    await expect(bolum.getByRole('listitem').filter({ hasText: 'UL-2600077-H' })).toContainText('UE-ORN-ESKI');
-    await expect(bolum.getByText('Kaliteye yolda')).toHaveCount(1);
-    await expect(bolum.getByRole('button', { name: "UL-2600090-H: ORN Freze 2'ye gönder" })).toBeVisible();
-    // Lot numarası hiçbir genişlikte bölünmez.
-    expect(await bolum.locator('.tc-et-kod').evaluateAll((l) => l.filter((e) => e.getClientRects().length > 1).map((e) => e.textContent))).toEqual([]);
-    for (const d of await bolum.getByRole('button').all()) expect((await d.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(await pencere.evaluate((e) => [e, ...e.querySelectorAll('.tc-et, .tc-et-hatali li, .tc-et-hatali li *')].filter((c) => !(c instanceof SVGElement) && getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).length), 'pencere taşıyor').toBe(0);
-
-    await bolum.getByRole('button', { name: 'UL-2600091-H03: kaliteye teslim et' }).click();
-    const kutu = page.getByRole('dialog', { name: 'Kaliteye teslim ediyor musun?' });
-    await expect(kutu).toContainText('2 adet');
-    expect(yazilan).toEqual([]);
-    await kutu.getByRole('button', { name: 'Teslim et' }).click();
-    await expect(bolum.getByText('Kaliteye yolda')).toHaveCount(2);
-    expect(yazilan).toEqual([{}]);
-    await page.keyboard.press('Escape');
-    await expect(uyari(page)).toHaveText('Önceki işten 1 hatalı, kaliteye teslim edilmedi');
-    await bekleyeniGonder(page);
-    expect(ag.hatalar).toEqual([]);
-  });
-
-  test('açık iş yokken satır yine durur', async ({ page, ac }) => {
-    await kur(page, true);
-    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [] } }));
-    await hatalilar(page);
-    await ac('/uretim-terminali');
-    await expect(uyari(page)).toHaveText('3 hatalı, kaliteye teslim edilmedi', { timeout: 15_000 });
-    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
-    await uyari(page).click();
-    await expect(page.getByRole('dialog', { name: 'Etiketler' }).getByRole('listitem').filter({ hasText: 'UE-ORN-TUP' })).toHaveCount(1);
   });
 });

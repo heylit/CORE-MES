@@ -4,14 +4,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { kuyrukYazGovdesi, kuyrukYazKuyrugu, senaryoGovdesi, type KuyrukYazCevabi, type PlanAyari } from '#paylasilan/sozlesme/plan.ts';
-import type { Cikmayan } from './cikarma-kurallar.ts';
+import { kuyrukYazGovdesi, senaryoGovdesi, type KuyrukYazCevabi, type PlanAyari } from '#paylasilan/sozlesme/plan.ts';
 import type { Kaynak } from './kurallar.ts';
 import { ayarOku, bedelAyariOku, calismaSurumuYaz, bekleyenSiralar as bekleyenSiraSatirlari, canliAraliktakiIsler, canliYerlesimleri, makinelerinCanliIsleri, senaryo, senaryoAc as taslakAc, tabanOku, type TabanSatiri } from './sorgular.ts';
 import {
   malzemeMaliyetiCozucusuKaydet, planMotoruCozucusuKaydet, tahminiMaliyetCozucusuKaydet,
   type PlanMotoruCozucusu, type PlanMotoruIstegi, type MalzemeMaliyetiCozucusu, type TahminiMaliyetCozucusu,
-  kuyruklariYazIc, taslakYerlesimleri, type CikarilanIs,
+  kuyruklariYazIc, taslakYerlesimleri,
 } from './servis.ts';
 export { calisanAdimlar, canliMakineAyrimlari, canliOzeti, canliSira, kuyruguSirala, taslaktakiler } from './servis.ts';
 export type { CalisanAdim, PayIlerlemesi, PayIlerlemesiCozucusu } from './servis.ts';
@@ -105,23 +104,19 @@ export const bekleyenSiralar = (db: Db, isEmriIdleri: readonly number[]): Promis
 // 507 2 a, 512 1 a: çalışmanın ek vardiyaları kabul edilmiştir; kuyruklarla aynı işlemde, onlardan önce taslağa geçer ve kapasiteye girer.
 // Yazılamayan (sunucuda olmayan ya da kapsam dışı makine, kullanımda olmayan vardiya) atlanır. sabitler (B-2500-1): çalışmada sabitlenen
 // işlerin `emirNo|opNo` anahtarı; önizlemedeki saatine konur ve kilitlenir. kilitAnlari: aynı işlerin kilidinin çalışmadaki saati.
-// cikarilan (5388): planlamacının plandan çıkardığı işler; taslaktan kalkar. Yalnız onlar varsa kuyruk boş olabilir.
 // calismaSurumu (4998): kuyrukların kurulduğu çalışma sürümü; çağıran okuduğu sürümü verir, burada yeniden okunmaz (araya yazma girmiş olabilir).
 export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
   ad: string; kuyruklar: unknown; calismaSurumu: number; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>; kilitAnlari?: ReadonlyMap<string, number>; simdi?: number;
-  cikarilan?: readonly CikarilanIs[];
-}): Promise<{ cikmayan: Cikmayan[]; taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
+}): Promise<{ taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
   if (!islemVarMi(k, 'plan.studyo') || !islemVarMi(k, 'plan.yaz')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
   const ad = senaryoGovdesi.safeParse({ ad: g.ad });
   if (!ad.success) throw dogrulama(ad.error.issues[0]?.message ?? 'Geçersiz taslak adı.', 'ad');
-  const cikarilan = g.cikarilan ?? [], bos = cikarilan.length > 0 && Array.isArray(g.kuyruklar) && g.kuyruklar.length === 0;
-  const sema = kuyrukYazGovdesi.omit({ taslak: true });
-  const govde = (bos ? sema.extend({ kuyruklar: kuyrukYazKuyrugu.array() }) : sema).safeParse({ kuyruklar: g.kuyruklar, planSurumu: g.planSurumu });
+  const govde = kuyrukYazGovdesi.omit({ taslak: true }).safeParse({ kuyruklar: g.kuyruklar, planSurumu: g.planSurumu });
   if (!govde.success) throw dogrulama(govde.error.issues[0]?.message ?? 'Geçersiz kuyruk.', 'kuyruklar');
   const id = await taslakAc(db, ad.data.ad, null, k.id);
-  const { cevap: y, ekMesai, cikmayan } = await kuyruklariYazIc(db, k, { ...govde.data,  taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi, g.kilitAnlari, cikarilan);
+  const { cevap: y, ekMesai } = await kuyruklariYazIc(db, k, { ...govde.data, taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi, g.kilitAnlari);
   await calismaSurumuYaz(db, y.taslak, g.calismaSurumu);
-  return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, cikmayan, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
+  return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
 }
 
 // 507 3 a: taslağın yerleşimleri ve kilitleri, Reçete ve Rota çalışmaya yazar. Taslağı okumak planı okuma yetkisi ister (GET /plan?taslak=

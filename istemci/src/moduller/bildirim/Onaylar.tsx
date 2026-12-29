@@ -133,7 +133,7 @@ function ModulCipleri({ satirlar, secili, sec }: { satirlar: readonly OnaySatiri
 }
 
 // Vekalet uçlarını bu işlemlerden birini taşıyan okur (4456 V1 genişletir); öteki onaycıda istek atılmaz.
-const VEKALET_GORME = ['satin-alma.onayla', 'satin-alma.planlama-onayi', 'satin-alma.ayar', 'belge-merkezi.yonetim-yayimla'];
+const VEKALET_GORME = ['satin-alma.onayla', 'satin-alma.ayar', 'belge-merkezi.yonetim-yayimla'];
 
 function Vekaletlerim() {
   const git = useNavigate();

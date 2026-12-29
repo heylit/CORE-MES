@@ -91,20 +91,3 @@ Kullanıcının yazılı onayıyla karar 6'daki "Silme metodu çağrılmaz" cüm
 
 Geri alma: pasife alınan ya da silinen iş üretim emrinden yeniden Gönder ile açılır. Silinen kaydın SmartES kimliği geri gelmez.
 Doğrulanmadı: `WorkOrdersDelete` yalnız taklit sunucuda denendi; ilk gerçek deneme `kurulum/smartes.md`'deki deneme emriyle yapılır.
-
-## Ek: beklemedeki emrin işi (28.12.2026, kart 5410 a)
-
-Kullanıcının onayıyla karar 6'daki yazılanlar listesine bekletme eklenir: CORE'da beklemede olan üretim emrinin SmartES'e gönderilmiş ama
-başlamamış işi orada pasife alınabilir ve bekletme kalkınca yeniden açılır. Beklemedeki emrin başlamamış adımı ayardan bağımsız olarak gönderilmez.
-
-- **Ayrı anahtar, varsayılan kapalı** (`smartes.bekletme-yansitma`). Açıldığı anda beklemede olan bütün emirlere uygulanır. Kapatılınca yeni iş
-  pasife alınmaz; CORE'un bekletme için pasife aldığı iş bekletme kalkınca yine açılır.
-- **Yalnız pasiflik değişir.** Kayıt SmartES'teki o anki değerleriyle geri yazılır, sonuç yeniden okunarak doğrulanır.
-- **Yalnız CORE'un kapattığı açılır.** Bekletme için kapatılan iş `smartes_bekletme` tablosunda izlenir. Önceden pasif olan, kişinin pasife
-  aldığı, elle eşlenen ve SmartES'ten alınan iş değişmez.
-- **Süren çalışma durdurulmaz.** Çağrıdan hemen önce SmartES'ten okunur; çalışma sürüyorsa ya da okunamazsa iş pasife alınmaz.
-- **Eski değerle açılmaz.** Beklerken adedi, stoğu, operasyonu ya da istasyonu değişen iş elle kipte gönderilince, otomatik kipte kendiliğinden
-  yeni değeriyle açılır.
-
-Geri alma: anahtar kapatılır, bekleyen emirler devam ettirilir. Doğrulanmadı: SmartES'in pasif işi yeniden açtığı yalnız taklit sunucuda denendi;
-anahtar açılmadan önce `kurulum/smartes.md`'deki deneme yapılır.

@@ -7,10 +7,8 @@ import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.t
 import type { Approval, ApprovalLimit, Currency, ExcessLine, OrderLine, PriceTier, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
-import { digerParcalar } from "./aile.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
 import { siparisSatirTutari } from "#paylasilan/satin-alma-belgeleri.ts";
-import { teklifVadeleri, vadeAraligi } from "#paylasilan/teklif-kosulu.ts";
 import { belirsizMiktarVar, miktarGirdisi } from "../../../ortak/veri/miktar.ts";
 
 /* ---------------- teklif hesabı ---------------- */
@@ -20,9 +18,8 @@ export interface QuoteCalc {
   third: number;
   totalTRY: number; pvTRY: number; factor: number; vadeGain: number; covered: number; coverage: number;
   /** tier: uygulanan ek basamağın eşiği (taban fiyatsa yok); ust: daha ucuz toplam veren üst basamak (yalnız bilgi, 2974-2). */
-  /** unit ve line kalemin kendi iskontosu düşülmüş hâlidir. vade: kalemin vadesi genelden farklıysa çarpanının genel çarpana oranı. */
   /** alinan: en az miktar yüzünden talepten fazla alınan miktar (2974-1 a; yalnız fark varsa). */
-  lines: Record<string, { unit: number; line: number; tier?: number; alinan?: number; ust?: { min: number; line: number }; vade?: number }>;
+  lines: Record<string, { unit: number; line: number; tier?: number; alinan?: number; ust?: { min: number; line: number } }>;
   /** birim fiyatı TL'ye ve net bugünkü değere çeviren çarpan */
   unitFactorTRY: number;
   /** birim fiyatı iskonto sonrası TL'ye çeviren çarpan */
@@ -61,8 +58,6 @@ export function rateFor(req: PurchaseRequest, q: Quote, set: Settings): number {
   if (isNum(fx) && fx > 0) return fx;
   return own ?? cur ?? 1;
 }
-/** Kur ne teklifte, ne kararda, ne finansta varsa TL karşılığı bilinmez; 1 sayılıp ucuz görünmesin. */
-export const kurVar = (r: Pick<PurchaseRequest, "award">, q: Pick<Quote, "currency" | "fxRate">): boolean => q.currency === "TRY" || (isNum(q.fxRate) && q.fxRate > 0) || isNum(r.award?.fx?.[q.currency]) || liveRate(q.currency, settings()) !== null;
 /** Karşılaştırma para biriminin kuru (TL karşılığı), teklif kuruyla aynı kaynaktan (rateFor): açık talepte Finans'ın güncel kuru,
  *  onayda ve siparişte karara sabitlenen kur. Kur yoksa 1 ya da bugünkü kur uydurulmaz; boş döner, ekran seçtirmez. Teklifin kendi
  *  para birimi seçildiyse bölen teklifin kuru (x.c.rate) olur; bu işlev o durumda çağrılmaz (teklif-matrisi.ts). */
@@ -100,15 +95,14 @@ export function kademeSec(taban: number, basamaklar: readonly PriceTier[] | unde
   for (const t of basamaklar ?? []) if (isNum(t.min) && isNum(t.price) && miktar >= t.min && (tier === undefined || t.min > tier)) { unit = t.price; tier = t.min; }
   return tier === undefined ? { unit } : { unit, tier };
 }
-const kalemIskontosu = (q: Quote | undefined, kalemId: string): number => 1 - clamp((q?.lineTerms?.[kalemId]?.disc ?? 0) / 100, 0, 1);
 /** Sipariş penceresindeki payın hesabı: birim fiyat payın miktarının kademesinden, miktar teklifin en az miktarından az olmaz (sipariş
- *  kaydıyla aynı). Kademesi ve en az miktarı olmayan payda girilen fiyat ve miktarın kendisidir. net: kalemin kendi iskontosu düşülmüş birim. */
-export function payHesabi(q: Quote | undefined, kalemId: string, miktar: number | null, fiyat: number | null): { birim: number; net: number; miktar: number; kademe?: number } | null {
+ *  kaydıyla aynı). Kademesi ve en az miktarı olmayan payda girilen fiyat ve miktarın kendisidir. */
+export function payHesabi(q: Quote | undefined, kalemId: string, miktar: number | null, fiyat: number | null): { birim: number; miktar: number; kademe?: number } | null {
   if (!isNum(miktar) || !isNum(fiyat)) return null;
   const enAz = q?.minQty?.[kalemId];
   const alinan = isNum(enAz) && enAz > miktar ? enAz : miktar;
   const k = kademeSec(fiyat, q?.tiers?.[kalemId], alinan);
-  return { birim: k.unit, net: k.unit * kalemIskontosu(q, kalemId), miktar: alinan, ...(k.tier === undefined ? {} : { kademe: k.tier }) };
+  return { birim: k.unit, miktar: alinan, ...(k.tier === undefined ? {} : { kademe: k.tier }) };
 }
 /** Kademeli fiyat (2975): miktarın düştüğü en yüksek basamağın birim fiyatı; basamak yoksa taban fiyat (bugünkü davranış).
  *  Üst basamak daha ucuz toplam veriyorsa yalnız bilgi olarak döner; miktar değiştirilmez. */
@@ -119,14 +113,10 @@ export function basamakFiyati(q: Quote, kalemId: string, qty: number): QuoteCalc
   // Sunucudaki hesap-kurallar.ts teklifHesabi ile aynı: alınan = en büyük(talep, en az miktar).
   const enAz = q.minQty?.[kalemId];
   const alinan = isNum(enAz) && enAz > qty ? enAz : qty;
-  const { unit: brut, tier } = kademeSec(p, tiers, alinan);
-  const kalan = kalemIskontosu(q, kalemId), unit = brut * kalan;
+  const { unit, tier } = kademeSec(p, tiers, alinan);
   const line = unit * alinan;
   let ust: { min: number; line: number } | undefined;
-  for (const t of tiers) {
-    const tutar = t.price * kalan * t.min;
-    if (t.min > alinan && tutar < line && (!ust || tutar < ust.line)) ust = { min: t.min, line: tutar };
-  }
+  for (const t of tiers) if (t.min > alinan && t.price * t.min < line && (!ust || t.price * t.min < ust.line)) ust = { min: t.min, line: t.price * t.min };
   return { unit, line, ...(tier !== undefined ? { tier } : {}), ...(alinan !== qty ? { alinan } : {}), ...(ust ? { ust } : {}) };
 }
 
@@ -149,22 +139,10 @@ export function quoteCalc(req: PurchaseRequest, q: Quote, set: Settings = settin
   const adv = clamp((parseNum(q.advancePct) || 0) / 100, 0, 1);
   const days = parseNum(q.payDays) || 0;
   // 1383 a: sunucudaki hesap-kurallar.ts teklifHesabi ile aynı; basit faiz, 365 günlük yıl.
-  const carpan = (gun: number) => adv + (1 - adv) * vadeIndirimCarpani(m * 100, gun);
-  const factor = carpan(days);
-  // Kendi vadesi olan kalem yalnız farkını getirir; nakliye ve masraf genel vadededir.
-  let vadeFarki = 0, enUzun = 0, kendi = false;
-  for (const [id, l] of Object.entries(lines)) {
-    const gun = q.lineTerms?.[id]?.pay ?? days;
-    enUzun = Math.max(enUzun, gun);
-    if (gun === days) continue;
-    kendi = true;
-    l.vade = carpan(gun) / factor;
-    vadeFarki += l.line * (1 - disc) * (carpan(gun) - factor);
-  }
-  const vadeGunu = kendi ? Math.max(enUzun, ship + other > 0 ? days : 0) : days;
-  const totalTRY = total * rate, pvTRY = totalTRY * factor + vadeFarki * rate;
+  const factor = adv + (1 - adv) * vadeIndirimCarpani(m * 100, days);
+  const totalTRY = total * rate, pvTRY = totalTRY * factor;
   const n = (req.items ?? []).length;
-  return { rate, sub, disc, net, ship, other, third, total, totalTRY, pvTRY, factor, vadeGain: totalTRY - pvTRY, covered, coverage: n ? covered / n : 0, lines, unitFactorTRY: rate * (1 - disc) * factor, unitTRY: rate * (1 - disc), monthly: m, faizYok: vadeGunu > 0 && adv < 1 && parseNum(cur.monthly) === null };
+  return { rate, sub, disc, net, ship, other, third, total, totalTRY, pvTRY, factor, vadeGain: totalTRY - pvTRY, covered, coverage: n ? covered / n : 0, lines, unitFactorTRY: rate * (1 - disc) * factor, unitTRY: rate * (1 - disc), monthly: m, faizYok: days > 0 && adv < 1 && parseNum(cur.monthly) === null };
 }
 
 /** Tek teklif ve toplu giriş aynı iletiyi gösterir: döviz teklifi kursuz kaydedilmez (SA3 a). */
@@ -193,27 +171,11 @@ export function miktarSayisi(v: string): number | null | "belirsiz" {
 /** SAT-41: finansta pasif firma, seçim listelerinde adın yanında görünür; sunucu o firmayla yeni teklifi reddeder. */
 export const pasifEki = (s: Pick<Supplier, "active">): string => (s.active === false ? " (pasif)" : "");
 export function supName(q: Quote): string { const s = S.suppliers[q.supplierId]; return s ? s.name : q.supplierName || "Bilinmeyen tedarikçi"; }
-type Kosullu = Partial<Pick<Quote, "prices" | "lineTerms">>;
-/** Teklifin (verilirse yalnız o kalemlerin) farklı vadeleri, küçükten büyüğe; kalemin kendi vadesi yoksa teklifin geneli. */
-export const kalemVadeleri = (q: Pick<Quote, "payDays"> & Kosullu, kalemIdleri?: Iterable<string>): number[] =>
-  teklifVadeleri({ vadeGun: parseNum(q.payDays) || 0, fiyatlar: Object.keys(q.prices ?? {}).map((kalemId) => ({ kalemId, vadeGun: q.lineTerms?.[kalemId]?.pay })) }, kalemIdleri && new Set(kalemIdleri));
-/** Ödenecek vade günleri: kalemlerin ve (tedarikçiye ödenen masraf varsa) teklifin geneli, küçükten büyüğe. */
-export const vadeGunleri = (q: Quote, c: Pick<QuoteCalc, "ship" | "other" | "third">, kalemIdleri?: Iterable<string>): number[] =>
-  [...new Set([...kalemVadeleri(q, kalemIdleri), ...(c.ship + c.other - c.third > 0 ? [parseNum(q.payDays) || 0] : [])])].sort((x, y) => x - y);
-/** Kalemin termini: kendi günü, yoksa teklifin geneli. */
-export const kalemTermini = (q: Pick<Quote, "leadDays"> & Kosullu, kalemId: string): number | null => q.lineTerms?.[kalemId]?.lead ?? parseNum(q.leadDays);
-/** Teklifin (verilirse yalnız o kalemlerin) termini: en geç gelen kalemin günü (sunucudaki teklifHesabi ile aynı). */
-export function teklifTermini(q: Pick<Quote, "leadDays"> & Kosullu, kalemIdleri?: readonly string[]): number | null {
-  if (!q.lineTerms) return parseNum(q.leadDays);
-  const gunler = (kalemIdleri ?? Object.keys(q.prices ?? {})).map((id) => kalemTermini(q, id)).filter((g): g is number => g !== null);
-  return gunler.length ? Math.max(...gunler) : parseNum(q.leadDays);
-}
-/** Kalemlerin vadesi farklıysa aralık yazılır ("30-60 gün vade"); kalem verilirse yalnız onlara bakılır. */
-export function payText(q: Quote, kalemIdleri?: Iterable<string>): string {
-  const adv = parseNum(q.advancePct) || 0, vadeler = kalemVadeleri(q, kalemIdleri), pesin = vadeler.at(-1) === 0;
-  if (pesin && !adv) return "Peşin";
+export function payText(q: Quote): string {
+  const adv = parseNum(q.advancePct) || 0, d = parseNum(q.payDays) || 0;
+  if (!d && !adv) return "Peşin";
   if (adv >= 100) return "%100 avans";
-  return (adv ? `%${Math.round(adv)} avans, kalan ` : "") + (pesin ? "peşin" : `${vadeAraligi(vadeler)} vade`);
+  return (adv ? `%${Math.round(adv)} avans, kalan ` : "") + (d ? `${d} gün vade` : "peşin");
 }
 export const validity = (q: Quote): number | null => (q.validUntil ? dayDiff(todayStr(), q.validUntil) : null);
 
@@ -341,8 +303,6 @@ export function teslimBasarimi(): TeslimBasarimi[] {
 export interface PriceEntry {
   date: string; cAt: number; reqId: string; no: string; supplierId: string; supplier: string;
   unit: number; currency: string; unitTRY: number; qty: number; won: boolean; leadDays: number | null; payText: string;
-  /** Alışın kalem birimi; adla eşleşmeyen, karta elle bağlanmış kalemde kart biriminden farklı olabilir. */
-  birim: string; kurlu: boolean;
 }
 export function priceHistory(mid: string): PriceEntry[] {
   return memo("ph:" + mid, () => {
@@ -354,7 +314,7 @@ export function priceHistory(mid: string): PriceEntry[] {
         if (!isNum(p)) continue;
         const rate = rateFor(r, q, set);
         const disc = clamp((parseNum(q.discountPct) || 0) / 100, 0, 1);
-        out.push({ date: q.date || tsDate(r.createdAt), cAt: r.createdAt || 0, reqId: r.id, no: r.no, supplierId: q.supplierId, supplier: supName(q), unit: p, currency: q.currency, unitTRY: p * rate * kalemIskontosu(q, it.id) * (1 - disc), qty: parseNum(it.qty) || 0, won: awardedQuoteFor(r, it.id) === q.id && isCommitted(r), leadDays: kalemTermini(q, it.id), payText: payText(q, [it.id]), birim: it.unit, kurlu: kurVar(r, q) });
+        out.push({ date: q.date || tsDate(r.createdAt), cAt: r.createdAt || 0, reqId: r.id, no: r.no, supplierId: q.supplierId, supplier: supName(q), unit: p, currency: q.currency, unitTRY: p * rate * (1 - disc), qty: parseNum(it.qty) || 0, won: awardedQuoteFor(r, it.id) === q.id && isCommitted(r), leadDays: parseNum(q.leadDays), payText: payText(q) });
       }
     }
     return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.cAt - b.cAt));
@@ -387,20 +347,13 @@ export function matStats(mid: string): MatStats {
     };
   });
 }
-/** Kalemin önceki alımları, eskiden yeniye. Aynı talepten ayrılan parça önceki alım değildir: aynı pazarlığın öteki yarısıdır. */
-export function oncekiAlislar(r: PurchaseRequest, it: RequestItem): PriceEntry[] {
-  const mid = matOf(it);
-  if (!mid) return [];
-  const aile = new Set([r.id, ...digerParcalar(r).map((p) => p.id)]);
-  return matStats(mid).buys.filter((e) => !aile.has(e.reqId));
-}
-/** Son alış bu kalemin fiyatıyla kıyaslanamıyorsa nedeni: başka birimden alınmış ya da kuru bilinmiyor. */
-export const kiyaslanamaz = (it: Pick<RequestItem, "unit">, e: Pick<PriceEntry, "birim" | "kurlu">): string | null =>
-  birimUyusmaz(it.unit, e.birim) ? `${e.birim} birimiyle alınmış` : e.kurlu ? null : "o günün kuru bilinmiyor";
 /** Teklif kaleminin son alışa göre sapması */
 export function vsLast(r: PurchaseRequest, it: RequestItem, unitTRY: number): { last: PriceEntry; pct: number } | null {
-  const last = oncekiAlislar(r, it).at(-1);
-  if (!last || !last.unitTRY || kiyaslanamaz(it, last) !== null) return null;
+  const mid = matOf(it);
+  if (!mid) return null;
+  const prev = matStats(mid).buys.filter((e) => e.reqId !== r.id);
+  const last = prev[prev.length - 1];
+  if (!last || !last.unitTRY) return null;
   return { last, pct: ((unitTRY - last.unitTRY) / last.unitTRY) * 100 };
 }
 /** SAT-61: fiyat artışı ayardaki uyarı yüzdesine eşit ya da üstündeyse uyarı ("pazarlık payı"); sapma yoksa uyarı yok */
@@ -437,7 +390,7 @@ export function supplierStats(): Record<string, SupplierStat> {
         if (!q.supplierId || q.source === "siparis") continue;
         const s = g(q.supplierId); s.quotes++;
         if (!s.lastQuote || (q.date || "") > s.lastQuote) s.lastQuote = q.date;
-        const ld = teklifTermini(q); if (ld !== null) s.leads.push(ld);
+        const ld = parseNum(q.leadDays); if (ld !== null) s.leads.push(ld);
         const me = full.find((x) => x.q.id === q.id);
         if (me && full.length >= 2 && bestPV !== null) { s.evaluated++; s.gapPct.push(bestPV ? ((me.c.pvTRY - bestPV) / bestPV) * 100 : 0); }
       }
@@ -504,11 +457,9 @@ const zero = (): Record<CritKey, number> => ({ cost: 0, lead: 0, supplier: 0, wa
 /* ---------------- kalem bazlı dağılım ----------------
    Kalem maliyeti: birim fiyat × miktar; TL'ye çevrilmiş, iskonto ve vade sonrası.
    Kullanılan her teklifin nakliye ve diğer masrafları sipariş başına TAM eklenir. */
-/** Kalemin birim fiyatını ya da tutarını TL'ye ve kendi vadesiyle bugünkü değere çeviren çarpan. */
-export const kalemCarpani = (c: Pick<QuoteCalc, "lines" | "unitFactorTRY">, kalemId: string): number => c.unitFactorTRY * (c.lines[kalemId]?.vade ?? 1);
-export function itemCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.unit * kalemCarpani(x.c, it.id) : null; }
+export function itemCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.unit * x.c.unitFactorTRY : null; }
 /** Kalemin tutarı: en az miktar alınacaksa birim × miktar değil, alınan miktarın tutarı. */
-export function itemLineCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.line * kalemCarpani(x.c, it.id) : null; }
+export function itemLineCost(x: EvalRow, it: RequestItem): number | null { const l = x.c.lines[it.id]; return l ? l.line * x.c.unitFactorTRY : null; }
 const extrasPV = (x: EvalRow): number => (x.c.ship + x.c.other) * x.c.rate * x.c.factor;
 
 export function planCost(req: PurchaseRequest, rows: EvalRow[], assign: Record<string, string>): Plan {
@@ -601,8 +552,8 @@ export function siparisKalemTutari(r: PurchaseRequest, o: Pick<OrderInfo, "qid" 
   const k = siparisKalemFiyati(r, o, it);
   return k.fiyat === null || k.miktar === null ? null : siparisSatirTutari(k.fiyat * (1 - clamp((parseNum(o.q.discountPct) || 0) / 100, 0, 1)), k.miktar);
 }
-export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string; items?: readonly RequestItem[] }): string {
-  const ld = teklifTermini(o.q, o.items?.map((it) => it.id));
+export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string }): string {
+  const ld = parseNum(o.q.leadDays);
   return o.expectedDate || (o.orderDate && ld !== null ? addDays(o.orderDate, ld) : "");
 }
 /**
@@ -613,8 +564,8 @@ export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string;
 export const terminTarihi = (baz: string, gun: number | null): string => (gun === null || !baz ? "" : addDays(baz, gun));
 export const terminGunu = (baz: string, tarih: string): number | null => (!baz || !tarih ? null : dayDiff(baz, tarih));
 /** Karar aşamasında termin: gün ve siparişin verileceği günden sayılan teslim tarihi ("12 gün · 07.12.2026"); gün yoksa null. */
-export function terminMetni(q: Pick<Quote, "leadDays"> & Kosullu, siparisGunu: string = todayStr()): string | null {
-  const l = teklifTermini(q);
+export function terminMetni(q: Pick<Quote, "leadDays">, siparisGunu: string = todayStr()): string | null {
+  const l = parseNum(q.leadDays);
   if (!isNum(l)) return null;
   const t = terminTarihi(siparisGunu, l);
   return t ? `${l} gün · ${fmtDate(t)}` : `${l} gün`;
@@ -630,14 +581,14 @@ export const terminTabani = (teklifTarihi: string | undefined): string => teklif
 export const LATE_ZERO_DAYS = 15, SPREAD_ZERO_DAYS = 30, WARRANTY_CAP = 12;
 // Termin girilmemişse ölçüt bilinmez (null); ağırlığı bilinen ölçütlere dağılır (sunucudaki terminPuani ile aynı).
 export function leadScore(req: PurchaseRequest, q: Quote, minLead: number): number | null {
-  const ld = teklifTermini(q);
+  const ld = parseNum(q.leadDays);
   if (ld === null) return null;
   if (req.needDate) return clamp(100 - ((lateBy(req, q) ?? 0) * 100) / LATE_ZERO_DAYS, 0, 100);
   return clamp(100 - ((ld - minLead) * 100) / SPREAD_ZERO_DAYS, 0, 100);
 }
 
 export function lateBy(req: PurchaseRequest, q: Quote): number | null {
-  const ld = teklifTermini(q);
+  const ld = parseNum(q.leadDays);
   if (!req.needDate || ld === null) return null;
   const base = req.award?.orderDate || todayStr();
   const d = dayDiff(req.needDate, addDays(base, ld));
@@ -669,7 +620,7 @@ export function evaluate(req: PurchaseRequest, wOverride?: Weights | null): Eval
     for (const it of items) for (const x of elig) {
       const l = x.c.lines[it.id];
       if (!l) continue;
-      const u = l.unit * kalemCarpani(x.c, it.id);
+      const u = l.unit * x.c.unitFactorTRY;
       if (maxUnit[it.id] === undefined || u > maxUnit[it.id]!) maxUnit[it.id] = u;
       if (!bestUnit[it.id] || u < bestUnit[it.id]!.u) bestUnit[it.id] = { u, qid: x.q.id };
     }
@@ -680,7 +631,7 @@ export function evaluate(req: PurchaseRequest, wOverride?: Weights | null): Eval
     }
     const w = wOverride ?? req.weights ?? set.weights;
     const minPV = elig.length ? Math.min(...elig.map((x) => x.scorePV)) : 0;
-    const leads = elig.map((x) => teklifTermini(x.q)).filter((v): v is number => v !== null);
+    const leads = elig.map((x) => parseNum(x.q.leadDays)).filter((v): v is number => v !== null);
     const minLead = leads.length ? Math.min(...leads) : 0;
     const maxW = Math.max(0, ...elig.map((x) => parseNum(x.q.warrantyMonths) || 0));
     for (const x of elig) {

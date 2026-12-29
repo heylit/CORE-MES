@@ -27,7 +27,6 @@ function kur(talepler: PurchaseRequest[]): void {
   S.me = { id: '7', email: '', name: 'Deneme Vekil' };
   bump();
 }
-const onayMetni = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 const EK = 'Deneme Vekil (vekaleten Deneme Müdür adına)';
 
@@ -47,11 +46,11 @@ describe('4421: vekaleten eki', () => {
   });
 
   it('Onaylandı satırı ve karar kutusundaki önceki kararlar vekaletli kararda eki, vekaletsizde yalnız adı yazar', () => {
-    const k = ciz(onayMetni(talep([onay({ vekaleten: 'Deneme Müdür' })])));
+    const k = ciz(viewApproval(talep([onay({ vekaleten: 'Deneme Müdür' })])));
     expect(k.querySelector('.nextline.done')?.textContent).toContain(EK);
-    const onceki = ciz(onayMetni(talep([onay({ vekaleten: 'Deneme Müdür', decision: 'rejected', note: 'vade' }), onay({ vekaleten: null })])));
+    const onceki = ciz(viewApproval(talep([onay({ vekaleten: 'Deneme Müdür', decision: 'rejected', note: 'vade' }), onay({ vekaleten: null })])));
     expect(onceki.querySelector('.sa-oy-gecmis')?.textContent).toContain(EK);
-    const d = ciz(onayMetni(talep([onay({ vekaleten: null })])));
+    const d = ciz(viewApproval(talep([onay({ vekaleten: null })])));
     expect(d.querySelector('.nextline.done')?.textContent).toContain('Deneme Vekil');
     expect(d.querySelector('.nextline.done')?.textContent).not.toContain('vekaleten');
   });

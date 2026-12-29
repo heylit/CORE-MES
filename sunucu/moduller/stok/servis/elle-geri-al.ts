@@ -5,7 +5,7 @@ import { adimKararSayaclari, aralikAdetleri, bolunmeAileleri, emirDurumlari, emi
 import { ellePayiKullanildi, elleSayimdaKullanildi, partilerdeKalan, payToplami, type Parti } from '../elle-payi-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, firesizIhtiyac, havuzDurumu, kullanilan, tamBolunenler, zinciriKur } from './elle-payi.ts';
+import { birimi, birimPaylariOku, bolunendenCek, elleGeriAlmaKilidi, ellePayiniGeriCek, firesizIhtiyac, havuzDurumu, kullanilan, zinciriKur } from './elle-payi.ts';
 import { elleKullanimlari } from './elle-sayimi.ts';
 import { adimBilgileri } from './uretim.ts';
 
@@ -58,13 +58,10 @@ async function kullanilaniDenetle(db: Db, g: Kullanan & { kisiId: number }, pay:
   const eksik = buyuyen <= 0n ? 0n : buyuyen - await bolunendenCek(db, { ...g, birim, acik: buyuyen });
   if (eksik <= 0n && pay === null) return;
   const birimAdi = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId)?.birim ?? null;
-  const tamSayi = await ailedeTamMi(db, g);
-  if (pay !== null) throw cakisma(ellePayiKullanildi({ kullananlar: pay.kullananlar, enCok: azalan - enCok([eksik, pay.eksik]), birim: birimAdi, tamSayi }));
+  if (pay !== null) throw cakisma(ellePayiKullanildi({ kullananlar: pay.kullananlar, enCok: azalan - enCok([eksik, pay.eksik]), birim: birimAdi }));
   const iptal = (await emirDurumlari(db, [g.uretimEmriId])).get(g.uretimEmriId) === 'iptal';
-  throw cakisma(elleSayimdaKullanildi({ kullanilan: enCok(g.birakilacak.map((h) => h.kullanilan)), enCok: azalan - eksik, birim: birimAdi, tamSayi, iptal, dagitilmis: g.dagitilmis }));
+  throw cakisma(elleSayimdaKullanildi({ kullanilan: enCok(g.birakilacak.map((h) => h.kullanilan)), enCok: azalan - eksik, birim: birimAdi, iptal, dagitilmis: g.dagitilmis }));
 }
-const ailedeTamMi = async (db: Db, g: Sarf): Promise<boolean> =>
-  (await tamBolunenler(db, [...new Set([g.uretimEmriId, ...(await bolunmeAileleri(db, [g.uretimEmriId], true)).map((u) => u.id)])], [g.malzemeId]))(g.malzemeId);
 // Emrin sayımlarında elle verilenden kullanılan, parçanın çekildiği hâl başına. Aynı malzeme sonraki hâllerde yeniden sayılır, toplanmaz. ham:
 // hammadde hâli; sonraki hâlde bölünene geçmiş parça bu hâlde zaten sayılmıştır, ayrıca düşülmez.
 async function sayimdaKullanilan(db: Db, g: Sarf): Promise<Kullanan['birakilacak']> {
@@ -103,7 +100,7 @@ async function birakilacak(db: Db, g: Sarf): Promise<Pick<Kullanan, 'birakilacak
     }
     return l;
   };
-  const tamSayi = await ailedeTamMi(db, g);
+  const tamSayi = (await malzemeOzetleri(db, [g.malzemeId])).get(g.malzemeId)?.birim?.toLocaleLowerCase('tr') === 'adet';
   // Hurda ve red partilere geçmez, ana işin sayımında kalır.
   const { kalan, partilerde } = partilerdeKalan({ kullanilan: ham, kayip: await kullananKayip(db, g), partiler: await parti(g.uretimEmriId, false), tamSayi });
   return { birakilacak: [{ ham: true, kullanilan: kalan }], partilerde, dagitilmis: true };

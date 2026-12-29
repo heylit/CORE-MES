@@ -175,11 +175,6 @@ test('ci-plan: playwright raporu dosya başına toplam süreye çevrilir; süre 
   const rapor = { suites: [{ file: 'stok.spec.ts', specs: [{ file: 'stok.spec.ts', tests: [{ results: [{ duration: 100 }] }, { results: [{ duration: 50 }] }] }],
     suites: [{ specs: [{ file: 'stok.spec.ts', tests: [{ results: [{ duration: 25 }] }] }] }] }] };
   assert.deepEqual(ekranSureleri(rapor), { 'ekran-testleri/stok.spec.ts': 175 });
-  // Ortak yardımcıda tanımlanan test: `file` yardımcıyı gösterir, süre onu koşan dosyanındır (5400).
-  const ortak = (dosya: string, duration: number) => ({ file: dosya, specs: [{ file: 'gosterim-testleri.ts', tests: [{ results: [{ duration }] }] }],
-    suites: [{ file: 'gosterim-testleri.ts', specs: [{ file: 'gosterim-testleri.ts', tests: [{ results: [{ duration }] }] }] }] });
-  assert.deepEqual(ekranSureleri({ suites: [ortak('gosterim-a.spec.ts', 30), ortak('gosterim-b.spec.ts', 7)] }),
-    { 'ekran-testleri/gosterim-a.spec.ts': 60, 'ekran-testleri/gosterim-b.spec.ts': 14 });
   assert.deepEqual(sureleriBirlestir({ sunucu: { a: 1, b: 2 } }, { sunucu: { b: 5 }, ekran: { c: 3 } }), { sunucu: { a: 1, b: 5 }, ekran: { c: 3 } });
 });
 

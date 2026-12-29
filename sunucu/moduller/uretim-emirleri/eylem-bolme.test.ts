@@ -30,7 +30,7 @@ const eskiYetki = (y: Yetki): Yetki => {
   return eski.length === 1 ? ESKI : { biri: eski };
 };
 // Bölünmeden önce bu uçların hepsi eski işlemi isterdi (açılış seçenekleri onu rota.emre-kopyala ile).
-const YAZMA_UCU = 40;
+const YAZMA_UCU = 37;
 const izinli = (y: Yetki, islemler: ReadonlySet<string>): boolean => yetkiListesi(y).some((i) => islemler.has(i));
 
 // Kartın eşlemesi (3165 a, 3207 a; GUVENLIK-DENETIMI.md ilk madde): her yazma ucu ve eylemi. Eylemler arası takas (ör. plana-al
@@ -77,10 +77,6 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /uretim-emirleri/siparis-acilisi/:siparisId/ac': [E('emir-ac'), 'rota.emre-kopyala'],
   // 4322: telafi emri yeni emir açmaktır; rotadan açma işlemi tek başına yetmez.
   'POST /adimli-emirler/:id/telafi-ac': [E('emir-ac')],
-  // 5453: telafiden vazgeçmek de aynı kişinin kararıdır; kalitenin rework önerisini adımı yazabilen onaylar ya da geri verir.
-  'POST /adimli-emirler/:id/telafi-gerekmiyor': [E('emir-ac')],
-  'POST /rework-onerileri/:oneriId/onayla': [E('adim-yaz')],
-  'POST /rework-onerileri/:oneriId/geri-ver': [E('adim-yaz')],
   // Okuma tarafında yalnız kendi eylemine açılanlar.
   'GET /adimli-emirler/:id/arsiv-onizleme': [E('iptal')],
   'GET /adimli-emirler/fason-firmalari': [E('duzenle'), E('adim-yaz')],

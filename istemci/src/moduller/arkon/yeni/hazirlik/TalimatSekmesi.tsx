@@ -5,12 +5,11 @@ import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { useArkon, useArkonDurumu } from '../veri/baglam.ts';
 import type { TmiAdim } from '../veri/depo.ts';
 import { GRUPLAR, TUR, grubu, sinirMetni } from '../operator/Talimatlar.tsx';
-import { tmiIsEmriId } from '../operator/kurallar.ts';
 import { ADIM_SABLONLARI, yeniKimlik } from './kurallar.ts';
 import type { Pkg, Step } from './tipler.ts';
 
-// 3614: Hazırlık'ta işin talimatı, terminalin gördüğü listeyle aynı kaynaktan ve aynı üç grupla, yalnız okunur. Terminal açık
-// operasyonu `/tmi-adimlar/:emir` ile okur; hazırlık da onu kullanır, yani okuma yetkisi terminaldekiyle aynıdır ve genişletilmez.
+// 3614: Hazırlık'ta işin talimatı, terminalin gördüğü listeyle aynı kaynaktan ve aynı üç grupla, yalnız okunur. Terminal emri
+// `/tmi-adimlar/:emir` ile okur; hazırlık da onu kullanır, yani okuma yetkisi terminaldekiyle aynıdır ve genişletilmez.
 export type TalimatDurumu = { tur: 'yukleniyor' } | { tur: 'liste'; liste: TmiAdim[] } | { tur: 'yetki' } | { tur: 'hata' } | { tur: 'bilinmiyor' };
 const yetkiHatasi = (e: unknown): boolean => {
   const d = typeof e === 'object' && e !== null && 'status' in e ? (e as { status?: unknown }).status : undefined;
@@ -21,19 +20,18 @@ export function useTalimatOkuma(p: Pkg | null): TalimatDurumu {
   const { depo } = useArkon();
   const durum = useArkonDurumu();
   const emirId = p ? tmiEmirId(p) : null;
-  const isEmriId = tmiIsEmriId(p);
   const [d, dYaz] = useState<TalimatDurumu>({ tur: 'yukleniyor' });
   const sunucuda = durum.mode === 'server';
   useEffect(() => {
     dYaz({ tur: 'yukleniyor' });
     if (emirId === null || !sunucuda) return;
     let canli = true;
-    depo.Server.tmiAdimlari(emirId, isEmriId).then(
+    depo.Server.tmiAdimlari(emirId).then(
       (liste) => { if (canli) dYaz({ tur: 'liste', liste }); },
       (e: unknown) => { if (canli) dYaz(yetkiHatasi(e) ? { tur: 'yetki' } : { tur: 'hata' }); },
     );
     return () => { canli = false; };
-  }, [depo, emirId, isEmriId, sunucuda]);
+  }, [depo, emirId, sunucuda]);
   return emirId === null || !sunucuda ? { tur: 'bilinmiyor' } : d;
 }
 

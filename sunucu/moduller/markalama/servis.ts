@@ -23,7 +23,7 @@ import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { acikEmirler, emirAdimlari, emirNolari, gizliAdimlar, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
+import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, uretimEmriOzetleri, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
   sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
@@ -320,9 +320,7 @@ async function acikEmirSecimi(db: Db, emirId: number): Promise<EmirSecimi> {
 // Emrin adımları sırasıyla; istasyonu markalama tipinde olan adım işaretlidir (ekran varsayılan olarak yalnız onları gösterir).
 export async function emirOperasyonlari(db: Db, emirId: number): Promise<OperasyonlarCevabi> {
   if ((await uretimEmriOzeti(db, emirId)) === null) throw bulunamadi('Üretim emri bulunamadı.');
-  // 5453: kalite kararı bekleyen rework ve tekrar adımı seçilemez.
-  const gizli = await gizliAdimlar(db, [emirId]);
-  const adimlar = (await emirAdimlari(db, [emirId])).filter((a) => !gizli.has(a.isEmriId));
+  const adimlar = await emirAdimlari(db, [emirId]);
   const istasyon = new Map((await istasyonListesi(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
   return {
     operasyonlar: adimlar.map((a) => {
@@ -665,7 +663,7 @@ export function emirLotCozucusuKaydet(cozucu: EmirLotCozucusu | null): EmirLotCo
 }
 
 // 4527: emrin sevkleri sevkiyattadır (üst kat); bağı kablolama.ts kurar. Bağ yoksa hiçbir emir sevk edilmemiş görünür.
-export interface EmirSevki { isId: number | null; kalemId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; adet: string | null; firmaAdi: string | null; bizimArac?: boolean }
+export interface EmirSevki { isId: number | null; kalemId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; adet: string | null; firmaAdi: string | null }
 export type EmirSevkCozucusu = (db: Db, emirIdleri: readonly number[]) => Promise<ReadonlyMap<number, readonly EmirSevki[]>>;
 let emirSevkleri: EmirSevkCozucusu | null = null;
 export function emirSevkCozucusuKaydet(cozucu: EmirSevkCozucusu | null): EmirSevkCozucusu | null {
@@ -739,7 +737,7 @@ export async function markalananMalzemeler(db: Db, q: MarkalananMalzemeSorgusuCi
       lotNo: l.lotNo, malzemeKod: malzemeler.get(l.malzemeId)?.kod ?? null, tedarikciPartiNo: l.tedarikciPartiNo, dokumNo: l.dokumNo, miktar: l.miktar,
     })),
     sevkler: (sevkler.get(g.uretimEmriId) ?? []).map((x) => ({
-      isId: x.isId, kalemId: x.kalemId, tarih: x.tarih, durum: x.durum, adet: adetMetni(x.adet), firmaAdi: firmaGorunur ? x.firmaAdi : null, ...(x.bizimArac === true ? { bizimArac: true } : {}),
+      isId: x.isId, kalemId: x.kalemId, tarih: x.tarih, durum: x.durum, adet: adetMetni(x.adet), firmaAdi: firmaGorunur ? x.firmaAdi : null,
     })),
     };
   });

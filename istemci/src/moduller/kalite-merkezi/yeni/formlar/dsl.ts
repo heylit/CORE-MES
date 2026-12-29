@@ -20,14 +20,13 @@ export const alanAnahtari = (bolum: number, sira: number) => `${bolum}_${sira}`;
 
 export const icerikVarMi = (bolumler: readonly DslBolumu[]) => bolumler.some((b) => b.alanlar.length > 0 || b.liste.length > 0 || b.tablo !== null);
 
-export const SONUC_ALANI = /^(karar|durum|sonuç)/i;
 // "Karar", "Durum" ya da "Sonuç" ile başlayan ilk dolu alan kaydın sonucudur; yoksa kontrol listesinden çıkar.
 export function formSonucu(bolumler: readonly DslBolumu[], veri: Readonly<Record<string, unknown>>, liste: Readonly<Record<string, string>> | undefined): string {
   for (let b = 0; b < bolumler.length; b++) {
     const alanlar = bolumler[b]?.alanlar ?? [];
     for (let a = 0; a < alanlar.length; a++) {
       const deger = veri[alanAnahtari(b, a)];
-      if (SONUC_ALANI.test(alanlar[a]?.etiket ?? '') && deger) return String(deger);
+      if (/^(karar|durum|sonuç)/i.test(alanlar[a]?.etiket ?? '') && deger) return String(deger);
     }
   }
   const yanitlar = Object.values(liste ?? {});

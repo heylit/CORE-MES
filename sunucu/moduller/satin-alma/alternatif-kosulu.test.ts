@@ -12,7 +12,6 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4280 D5: talep ve teklifte alternatif kartlarının koşulu kalemin emrine göre süzülür; "satın almada önerilsin" kartı satın almanın
 // önerisi olarak teklif edilir, talep eden onaylayınca kalemin işaretlerine girer (karar a).
@@ -56,7 +55,6 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_alternatif_kosulu');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
@@ -103,7 +101,7 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
     get(cerez, `/satin-alma-kabul-zarfi/${String(kart)}${emirId === undefined ? '' : `?uretimEmriId=${String(emirId)}`}`);
   const kosullar = (r: KabulZarfiCevabi) => (r.alternatifKartlari ?? []).map((x) => [x.ad, x.kosul?.sonuc]);
   const hizliAc = (emirId: number | null, alternatifKartlari: number[]) =>
-    post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4', alternatifKartlari, uretimEmriId: emirId }] });
+    post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: kart, miktar: '4', alternatifKartlari, uretimEmriId: emirId }] });
   const govde = (t: Talep) => {
     const { no: _n, talepEdenAdi: _a, acanKisiId: _k, olusturma: _o, guncelleme: _g, ...g } = t;
     return g;
@@ -201,7 +199,7 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
   });
 
   test('aynı malzemeli iki kalem farklı emirde: her kalem kendi emrine göre süzülür (kayıt ve teklif zarfı)', async () => {
-    const iki = (ikinci: number[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [
+    const iki = (ikinci: number[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [
       { malzemeNo: kart, miktar: '4', alternatifKartlari: [k.mamul], uretimEmriId: e.musterili },
       { malzemeNo: kart, miktar: '2', alternatifKartlari: ikinci, uretimEmriId: e.siparissiz },
     ] });
@@ -238,7 +236,7 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
     assert.deepEqual([r3.statusCode, hata(r3).mesaj], [400, ILETILER.alternatifKartiListeDisi]);
     assert.equal((await guncelle([k.musteri])).statusCode, 200);
     // Kalemler farklı emirdeyse talebin emri yoktur: her var olan kalem kendi kayıtlı emriyle süzülür.
-    const iki = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [
+    const iki = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [
       { malzemeNo: kart, miktar: '4', alternatifKartlari: [], uretimEmriId: e.musterili },
       { malzemeNo: kart, miktar: '2', alternatifKartlari: [], uretimEmriId: e.siparissiz },
     ] })).json() as Talebim;

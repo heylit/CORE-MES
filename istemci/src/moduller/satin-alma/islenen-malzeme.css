@@ -7,5 +7,3 @@
 /* Yazdırılan belge beyaz kağıttır; tema değişkenleri değil kağıt renkleri. */
 .doc .sa-islenen { margin-top: var(--b-2); border: 1px solid black; background: whitesmoke; color: black; }
 .doc .sa-islenen .sub, .doc .sa-islenen-etk, .doc .sa-islenen-bil { color: dimgray; }
-.sa-islenen-hal { flex: 0 0 100%; font-size: var(--yazi-xs); color: var(--muted); }
-.sa-islenen-hal > b { color: var(--ink); }

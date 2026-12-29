@@ -35,7 +35,7 @@ function kur(alisma: boolean, izHatasi = false, pkg: object = paket): { istekler
       await new Promise((r) => setTimeout(r, 300));
       return izHatasi ? new Response(JSON.stringify({ hata: { kod: 'IC_HATA', mesaj: 'x' } }), { status: 500 }) : new Response(JSON.stringify({ kayitId: 1 }), { status: 200 });
     }
-    if (/\/uretim-emirleri\/81(\?isEmriId=\d+)?$/.test(a)) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
+    if (/\/uretim-emirleri\/81$/.test(a)) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
     return asil(adres, istek);
   });
   arkonAc('/uretim-terminali');

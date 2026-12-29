@@ -56,8 +56,6 @@ export const eksikListeSemasi = z.object({
   anahtar: z.string(), gun: z.string(), yer: z.string(), irsaliyeler: z.array(z.string()),
   // Listesi tamamlanacak işler ya da kalemler; biri doludur.
   isIdleri: z.array(z.number().int()), kalemIdleri: z.array(z.number().int()),
-  // Araç planı olmadan çıkan kalemleri götürenler (5416).
-  goturenler: z.array(z.enum(['firma', 'biz'])),
   durum: z.enum(['eksik', 'listesiz']), eksik: z.number().int(), kayit: kontrolKaydiSemasi.nullable(),
 });
 export type EksikListe = z.infer<typeof eksikListeSemasi>;

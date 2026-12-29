@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { birimKilidiAyrintisi, kartKullanimAyrintisiKur, kartKullanimIletisi, type KartKullanimOkumasi } from './kurallar.ts';
+import { kartKullanimAyrintisiKur, kartKullanimIletisi } from './kurallar.ts';
 
 // 4359: silinemeyen kartın kullanıldığı yerler (saf kural).
 const o = (n: number) => ({ etiket: `ORN-${String(n)}`, yol: null });
@@ -52,11 +52,4 @@ test('4359: okuma işlemlerinden biri yeter (uç yetkisi "biri" listesi)', () =>
   assert.deepEqual(birVar.kullanim, [{ tur: 'üretim emri', adet: 1, yetkisiz: false, ornekler: [o(1)] }]);
   const hicYok = kartKullanimAyrintisiKur({ okumalar: [{ modul: 'Üretim emirleri', okuma }], izler: [], islemler: ['malzemeler.yaz'] });
   assert.deepEqual(hicYok.kullanim, [{ tur: 'üretim emri', adet: 1, yetkisiz: true, ornekler: [] }]);
-});
-
-test('5247: parçanın sahibi stok hareketi yazılmışsa birim kilidi iletisinde ikinci kez sayılmaz', () => {
-  const okuma = (adet: number): KartKullanimOkumasi => ({ modul: 'Stok', okuma: { kullanim: [{ tur: 'stok hareketi', adet, ornekler: [], okumaIslemleri: ['malzemeler.yaz'] }], kapsananIzler: [] } });
-  const bagli = ['stok_hareketi', 'stok_pay', 'stok_pay_devri'].map((tablo) => ({ tablo, sayi: 2, enAz: false }));
-  assert.equal(birimKilidiAyrintisi({ okumalar: [okuma(2)], bagli, yerAdi: (t) => t, islemler: [] }).diger, null);
-  assert.equal(birimKilidiAyrintisi({ okumalar: [okuma(0)], bagli, yerAdi: (t) => t, islemler: [] }).diger?.adet, 6);
 });

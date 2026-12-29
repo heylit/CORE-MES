@@ -82,7 +82,7 @@ export const SAAT_ORNEGI = 'Saat ya da tarih yazın (ör. 08:30, 05.12 ya da 05.
 export function taslakHatalari(d: GirisTaslagi, simdi: Date): Partial<Record<GirisAlani, string>> {
   const h: Partial<Record<GirisAlani, string>> = {};
   if (d.emir === '') h.emir = 'Emir seçin';
-  if (d.adim === '') h.adim = 'Operasyon seçin';
+  if (d.adim === '') h.adim = 'Adım seçin';
   if (d.ureten === '') h.ureten = 'Üreteni seçin';
   // 4275: ikisi de boş olabilir (giriş anına yazılır). Sıra yalnız iki saat de varsa denetlenir; tarihin sınırlarını sunucu söyler.
   const b = elleZamanCoz(d.baslangic, simdi);

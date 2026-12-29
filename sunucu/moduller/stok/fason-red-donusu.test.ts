@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { kmEtkilenenSorusu, kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { onayKarari } from '../../test-ortak.ts';
 import { bolumunTesti } from './bolum-ortak.test.ts';
-import { type EtkilenenSecim, ilkSatirlar } from './etkilenen-cevap-ortak.test.ts';
 import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sartli-fason-ortak.test.ts';
 
 // 4825: firmadaki parça kalitesine bakılmadan sayılır; red parça karantinaya red döner, yeni karar beklemez. GKK'lı fasonun iki düzeni:
@@ -31,10 +30,7 @@ for (const paket of ['donus', 'ortak'] as const) for (const bolum of [0, 1]) des
   const ncrAc = async (e: Emir, adet: number): Promise<(konumId?: number, serbestAdet?: number) => Promise<Cevap<{ uyari?: string | null }>>> => {
     const [kimlik, lot] = [`orn-sf-ncr-${String(sira += 1)}`, await lotNo(e)];
     const govde = { no: kimlik, durum: 'Açık', emir: '', lot, miktar: String(adet * e.birim) };
-    const ac = (etkilenenParcalar?: EtkilenenSecim) => istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null, ...(etkilenenParcalar === undefined ? {} : { etkilenenParcalar }) });
-    let c = await ac();
-    const soru = kmEtkilenenSorusu.safeParse((c.govde as { ayrinti?: unknown }).ayrinti);
-    if (soru.success) c = await ac(ilkSatirlar(soru.data.etkilenenParcalar));
+    const c = await istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const gonder = (konumId?: number, serbestMiktarlar?: { partiId: number; miktar: string }[]) => istek<{ uyari?: string | null }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
       govde: { ...govde, durum: 'Kapalı', mrb: 'Olduğu gibi kullan' }, surum: c.govde.surum, ...(konumId === undefined ? {} : { karantinaHedefKonumId: konumId }),

@@ -1,9 +1,7 @@
 import { devDurumu, icinde, karantina, tedarikciPpm, bugun, type KmTon } from '../kurallar.ts';
 import { INSP_TUR, KAPALI } from '../sabitler.ts';
 import { seriler, type Seri } from '../spc.ts';
-import type { Cihaz } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
-import { aylar } from './aylar.ts';
 
 // Kalite göstergelerinin hesapları (uygulamadaki vDash): oranlar yüzde tam sayı; kayıt yoksa null, sıfır uydurulmaz.
 export interface Gostergeler {
@@ -69,14 +67,4 @@ export function pareto(ncr: KmVerisi['ncr']): { etiket: string; adet: number; ku
   const top = L.reduce((s, a) => s + a[1], 0) || 1;
   let c = 0;
   return L.map(([k, adet]) => { c += adet; return { etiket: k.split(' (')[0] ?? k, adet, kumulatif: Math.round((100 * c) / top) }; });
-}
-
-// Kalibrasyon yükü: ilk sütun süresi dolan, sonra önümüzdeki 6 ay (kullanım dışı sayılmaz).
-export function kalibrasyonYuku(cihazlar: readonly Cihaz[], simdi = new Date()): { etiketler: string[]; degerler: number[] } {
-  const ay = aylar(6, true, simdi);
-  const d = cihazlar.filter((c) => !c.kullanimDisi).map((c) => devDurumu(c));
-  return {
-    etiketler: ['Süresi dolmuş', ...ay.map((a) => a.etiket)],
-    degerler: [d.filter((s) => s.ton === 'kotu').length, ...ay.map((a) => d.filter((s) => s.ton !== 'kotu' && (s.sonraki ?? '').startsWith(a.anahtar)).length)],
-  };
 }

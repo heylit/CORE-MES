@@ -4,7 +4,6 @@ import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { hataMetni } from './ortak.tsx';
-import { parcaSayisi } from './parca-adedi.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri } from './sepet-satirlari.tsx';
 import './stok.css';
@@ -24,8 +23,8 @@ export const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: nu
 // Çıkan, burada üretilen parçadır. Teslim alınıp burada bekleyen girdi de istasyonun sepetindedir; işlenmeden gönderilmez, çıkan sayılmaz.
 export const buradaUretilen = (x: Pick<IstasyonSepetiSatiri, 'koken'>): boolean => x.koken !== 'teslim';
 // Teslim et'in açtığı pencerede gönderilecek satır var mı: SepetSatiri'nın "Etiket bas ve teslim et" düğmesiyle aynı koşul.
-export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar' | 'kaliteDurumu' | 'depoda'>): boolean =>
-  x.koken === 'uretim' && x.depoda === undefined && Number(x.miktar) > 0 && teslimeUygun(x) && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
+export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar' | 'kaliteDurumu'>): boolean =>
+  x.koken === 'uretim' && Number(x.miktar) > 0 && teslimeUygun(x) && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
 
 type AdetSatiri = { malzemeId: number; statuId?: number | null | undefined; miktar: string };
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir
@@ -52,7 +51,8 @@ export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCe
       else if (adetMi(x.malzemeId)) adet += Number(x.miktar);
       else if (Number(x.miktar) > 0) cevrilmeyen = true;
     }
-    for (const [birAdet, miktar] of parcalar) adet += birAdet === 1 ? miktar : Math.floor(parcaSayisi(miktar, birAdet));
+    // Pay, yuvarlanan stok ve kayan noktalı bölme tam parçayı düşürmesin diyedir.
+    for (const [birAdet, miktar] of parcalar) adet += birAdet === 1 ? miktar : Math.floor(miktar / birAdet + 0.01);
     return { adet, cevrilmeyen };
   };
   // 4569: çıkan sepetin etiketli payı (4570 üretim etiketi); satırın miktarını aşan pay sayılmaz.

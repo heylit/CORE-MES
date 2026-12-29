@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { KARAR_OLAYLARI } from './emir-durumu.ts';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
   TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari, type HataliSayilmayan,
@@ -12,7 +11,6 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { reworkOnerisi } from './rework-onerisi.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
 import { type GondermeAyari, gondermeMaddesiMi } from './gonderme-kurallari.ts';
 import type { OperatorUyariAyari } from './operator-uyarilari.ts';
@@ -22,14 +20,14 @@ import { ayarSemasi } from './ayarlar.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
 import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
-import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
 
 // Taslak planlanmamış emirdir ("Plana al" planlı yapar). Ekrandaki adlar: taslak, serbest (planlı), üretimde (başladı), tamamlanan (bitti).
 export const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
 // Defterde görünen olaylar. Sağlam +1 dokunuşları tek tek listelenmez; sağlam sayacı elle değişince (eksiltme,
 // tuş takımıyla ayarlama, bitişte farklı adet) `duzeltme` yazılır.
 export const KAYIT_OLAYLARI = ['ayar', 'baslat', 'bitir', 'duraklat', 'durdur', 'devam', 'hurda', 'duzeltme'] as const;
-export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, ...KARAR_OLAYLARI] as const;
+// Defter terminal olaylarına ek olarak ilk parça kalite kararını ayrı gösterir (504 a).
+export const DEFTER_OLAYLARI = [...KAYIT_OLAYLARI, 'kalite_onay', 'kalite_red'] as const;
 export const CALISMA_DURUMLARI = ['calisiyor', 'durakli', 'durdu'] as const;
 // karar_bekliyor: ilk parça kararı beklenirken sayılan parça; red: reddedilen kararın zincirinde kalan parça. İkisi de sağlama katılmaz.
 export const SAYIM_TURLERI = ['saglam', 'hurda', 'karar_bekliyor', 'red'] as const;
@@ -183,16 +181,13 @@ export const adimKanitiGirdisi = z.object({
   secim: z.string().trim().min(1).max(AZAMI_KANIT_SECIMI).optional(),
   foto: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 }).strict().refine((k) => k.olcum !== undefined || k.secim !== undefined || k.foto !== undefined, { message: 'Kanıt boş olamaz.' });
-// İş emri terminalde açık olan operasyondur; göndermeyen eski ekranda emrin sıradaki operasyonu kullanılır.
-export const adimTamamlaGovdesi = z.object({ tamam: z.boolean(), kanit: adimKanitiGirdisi.optional(), isEmriId: KIMLIK.optional() }).strict();
-export const emirAyrintiSorgusu = z.object({ isEmriId: z.coerce.number<number>().int().positive().max(TAM_SAYI_UST).optional() });
+export const adimTamamlaGovdesi = z.object({ tamam: z.boolean(), kanit: adimKanitiGirdisi.optional() }).strict();
 export const adimNotuGovdesi = z.object({ metin: z.string().trim().min(1).max(AZAMI_ADIM_NOTU) }).strict();
 // 3338-4 a: zorunlu talimat eksikken "Yine de başlat / bitir" (sapma kartı a). Atlanan maddeler bu emrin adım kimlikleridir; adları sunucu okur.
 export const TALIMAT_ATLAMA_EYLEMLERI = ['baslat', 'bitir'] as const;
 export const talimatAtlamaGovdesi = z.object({
   eylem: z.enum(TALIMAT_ATLAMA_EYLEMLERI),
   adimIdler: z.array(KIMLIK).min(1).max(50),
-  isEmriId: KIMLIK.optional(),
 }).strict();
 export const talimatAtlamaCevabi = z.object({ kayitId: KIMLIK });
 // 3968 a: terminaldeki "Okudum, anladım"; talimat sürümü iş emrinden okunur (istemci göndermez).
@@ -250,9 +245,6 @@ export const acikAdimSemasi = z.object({
 });
 
 // Onaylı kapanışın sonucu (1082 a); emir okumaları da taşıdığı için burada.
-// Emrin sonucu belli olmamış hatalı parçaları. bitti: emrin ve bitmiş hatalı kollarının sağlamı.
-export const bekleyenHataliSemasi = z.object({ bitti: z.number().int().nonnegative(), karar: z.number().int().nonnegative(), islenen: z.number().int().nonnegative() });
-export type BekleyenHatali = z.infer<typeof bekleyenHataliSemasi>;
 export const KAPANIS_SONUCLARI = ['tamamlandi', 'saglamsiz'] as const;
 
 // 3050 a: emri bekletmenin nedenleri. Bekletme emrin durumu değildir, üstünde bir işarettir (emrin durumu ve sayıları değişmez).
@@ -304,8 +296,6 @@ export const emirSemasi = z.object({
   baslatilabilirAdimlar: z.array(KIMLIK).optional(),
   // Kapanış iki onayla tamamlandıysa dolu; açık kapanışta ve kapanışa girmeyen emirde null. İsteğe bağlı: yalnız izleme ve biten listeleri doldurur.
   kapanisSonucu: z.enum(KAPANIS_SONUCLARI).nullable().optional(),
-  // 5439: bitmiş emrin sonucu belli olmamış hatalı parçaları; yoksa alan gelmez. Emir hepsi sonuçlanana kadar açık listededir.
-  bekleyenHatali: bekleyenHataliSemasi.optional(),
   // 3050 a: emir beklemedeyse neden, not, kim, ne zaman; değilse null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   bekletme: bekletmeSemasi.nullable().optional(),
   // Önceki adımlarda parçaların hepsi hurda ya da red olduğu için sıradaki adıma sağlam parça kalmadı: 'hepsi' emrin yapacağı iş yok, 'dal'
@@ -432,8 +422,6 @@ export const emirAyrintiCevabi = z.object({
 });
 export const ILERLEME_ESASLARI = ['sure', 'adet', 'adim'] as const;
 const yuzdeSemasi = z.number().int().min(0).max(100);
-// 5439: aynı operasyonda sonradan bitirilen hatalı parçalar (kabul edilen ya da tekrar işlenen); adımın kendi sayımına girmez. Yoksa gelmez.
-const sonradanSemasi = z.number().int().positive().optional();
 // hedef: adımın işleyeceği adet (önceki biten adımın kaybı düşülmüş); yapilan: biten adımda kapanış sağlamı, çalışanda canlı sağlam sayacı.
 // dal: çok katmanlı emirde alt parçanın dal adı ("K1"); kök adımında null.
 export const emirIlerlemesiSemasi = z.object({
@@ -441,7 +429,7 @@ export const emirIlerlemesiSemasi = z.object({
   rota: yuzdeSemasi,
   adimlar: z.array(z.object({
     opNo: z.number().int(), ad: z.string(), dal: z.string().nullable(), durum: z.lazy(() => isEmriDurumu),
-    hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi, sonradan: sonradanSemasi,
+    hedef: z.number().int().nonnegative(), yapilan: z.number().int().nonnegative(), yuzde: yuzdeSemasi,
   })),
 });
 export type EmirIlerlemesi = z.output<typeof emirIlerlemesiSemasi>;
@@ -1574,12 +1562,6 @@ export const hataliKaydiSemasi = z.object({
   ilkAdet: z.number().int().positive().nullable().optional(),
   // 4877: kararı yazılmış, uygulanması kurul imzasını bekleyen kayıt (karar boştur). Sahibi kalite merkezidir; beklemeyende null.
   kurul: z.object({ karar: z.enum(HATALI_KARARLARI), ciddiyet: z.string() }).nullable().optional(),
-  // 5453: kararsız kaydın son rework önerisi: planlama onayını bekleyen ya da neden yazılarak geri dönen. Önerisi olmayanda null.
-  oneri: reworkOnerisi.nullable().optional(),
-  // 5349: kararı bekleyen parçanın yeri; lotsuz işte ve yeri bilinmeyende null.
-  yer: hataliYeri.nullable().optional(),
-  // 5349: kararı verilmiş parçanın sonraki yeri; hurdada ve bilinmeyende null.
-  sonraki: hataliSonrakiYeri.nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);
@@ -1953,7 +1935,6 @@ export const adimDurumuCevabi = z.object({
     hedef: z.number().int().nonnegative(),
     yapilan: z.number().int().nonnegative(),
     yuzde: yuzdeSemasi,
-    sonradan: sonradanSemasi,
     sistemStatusu: adimStatusu,
     // Sistem statüsünün nedenleri, önce gelen önce; boş olabilir.
     nedenler: z.array(z.string()),
@@ -2004,8 +1985,6 @@ export const adimDurumuTerminalCevabi = z.object({
     yapilan: z.number().int().nonnegative().optional(),
     // 4366 a: bekleyen adımın öncül beklemesi (kuruma, soğuma) sürüyorsa bitiş anı; yoksa null. İsteğe bağlı: eski cevap geçerli kalır.
     beklemeBitisi: zamanSemasi.nullable().optional(),
-    // 4877 D3c: sınır dışı ölçüm yüzünden kalite kararına ayrılmış parça. İsteğe bağlı: eski cevap geçerli kalır.
-    ayrilan: z.number().int().nonnegative().optional(),
   })),
   // 3050 a: emir beklemedeyse nedenin adı; terminal adım başlatmayı ve devamı kapatır. İsteğe bağlı: eski istemci verisi geçerli kalır.
   bekletme: z.string().nullable().optional(),
@@ -2044,7 +2023,6 @@ export const adimMatrisiCevabi = z.object({
       hedef: z.number().int().nonnegative(),
       yapilan: z.number().int().nonnegative(),
       yuzde: yuzdeSemasi,
-      sonradan: sonradanSemasi,
       sistemStatusu: adimStatusu,
       elle: z.object({ statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
       // 3741: hücrede "şablondan N fark": bu operasyona özel şablon farkları ile elle eklenen (şablon dışı) hazırlık maddelerinin toplamı.

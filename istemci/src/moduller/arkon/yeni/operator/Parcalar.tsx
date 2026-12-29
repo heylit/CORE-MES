@@ -10,6 +10,7 @@ import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts'
 import { numuneSeridi, type SeritDurumu, type SeritGirdisi, type SeritIlerlemesi } from '../../../../../../arkon/web/src/data/numune-seridi.ts';
 import { parcaEtiketi } from '../../../../../../arkon/web/src/data/parca.ts';
 import { dagilimMetni, istasyondakiKartlar, kartDoldu, sinirMetni, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
+import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { topluGirisHatasi, topluGirisSayilari } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { iki, sayi, sure } from '../cekirdek/bicim.ts';
@@ -20,8 +21,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { DEVAM_ET, devamBilgisi, devamToplami, gelenParcaMetni, CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
-import { IsNo } from './IsNo.tsx';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, yuzde, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { gorevKimligi } from './simdi.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
@@ -321,7 +321,6 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const liste = kartla && o.state !== 'done' ? istasyondakiKartlar(kartlar, tmiEmirId(o.pkg)) : [];
     const at = adimTuru(o.pkg);
     const pe = parcaEtiketi(o.pkg);
-    const devam = o.state === 'done' ? null : devamBilgisi(o.pkg);
     const eksi = o.state !== 'done' ? eksiBakiye(o.pkg) : null;
     const neden = nedenler?.get(o), ilk = siraAnahtari(o) === siradaki;
     const eylem = eylemler?.dugme(i) ?? null, bakiliyor = eylemler?.bakilan === siraAnahtari(o);
@@ -329,7 +328,6 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const engel = eylem === null ? null : eylem.tur === 'baslat' ? eylem.engel : eylem.not;
     const isaretler: { metin: string; ton?: 'durdu' | 'uyari' | 'iyi' | 'sira'; simge?: SimgeAdi }[] = [
       ...(o.state === 'queued' || (gruplu && (o.state === 'running' || o.state === 'done')) ? [] : [{ metin: durumAdi(gorunenHal(o)), ton: o.state === 'running' || o.state === 'done' ? 'iyi' as const : kayitHali(o) === 'stopped' ? 'durdu' as const : 'uyari' as const }]),
-      ...(devam ? [{ metin: gelenParcaMetni(o.target), ton: 'sira' as const, simge: 'box' as const }, { metin: devamToplami(devam, o.good) }] : []),
       ...(ilk ? [{ metin: hazirlikMetni(o) === null ? 'Sıradaki' : `Sıradaki · hazırlık ${hazirlikMetni(o)!}`, ton: 'sira' as const, simge: 'next' as const }] : []),
       ...(siraAnahtari(o) === onde ? [{ metin: 'Öne alındı', ton: 'sira' as const, simge: 'up' as const }] : []),
       ...(at ? [{ metin: at.etiket }] : []),
@@ -342,7 +340,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const dugme = (
       <button key={siraAnahtari(o)} type="button" className="tc-sk" title={[o.pkg?.partNo, o.pkg ? `Rev ${o.pkg.rev}` : null, o.pkg?.proje, o.op, o.due ? `Termin ${tarihMetni(o.due)}` : null, neden].filter(Boolean).join(' · ')} data-durum={durumRengi(o.state)} aria-pressed={i === aktif} onClick={() => sec(i)}>
         <span className="tc-sk-ad"><b>{o.part}</b>{o.urgent ? <em data-ton="durdu"><Simge ad="alert" boyut="k" />Acil</em> : null}{pe ? <em>{pe}</em> : null}{o.fresh ? <em data-ton="sira">Yeni</em> : null}</span>
-        <span className="tc-sk-emir" data-gelen={devam ? '' : undefined}><IsNo is={o} /></span>
+        <span className="tc-sk-emir">{o.no}</span>
         <span className="tc-sk-olgu">
           {o.op ? <span className="tc-sk-op">{o.op}</span> : null}
           {o.empty ? null : <span><b>{sayi(o.good)} / {sayi(o.target)}</b> adet</span>}
@@ -359,8 +357,8 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     const eylemDugmesi = eylem === null || !eylemler ? null : (
       <div className="tc-sk-eylem">
         <button type="button" data-tur={eylem.tur} disabled={bakiliyor || (eylem.tur === 'baslat' && eylem.engel !== null)}
-          aria-label={`${o.no} · ${eylem.tur !== 'baslat' ? 'aç' : devam ? 'devam et' : 'başlat'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
-          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur !== 'baslat' ? 'Aç' : devam ? DEVAM_ET : 'Başlat'}
+          aria-label={`${o.no} · ${eylem.tur === 'baslat' ? 'başlat' : 'aç'}`} onClick={() => { if (eylem.tur === 'baslat') eylemler.baslat(i); else eylemler.ac(i); }}>
+          <Simge ad={bakiliyor ? 'clock' : eylem.tur === 'baslat' ? 'play' : 'chev-right'} boyut="k" />{bakiliyor ? 'Bakılıyor' : eylem.tur === 'baslat' ? 'Başlat' : 'Aç'}
         </button>
       </div>
     );
@@ -406,7 +404,47 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
   );
 }
 
+/* ── sayaç: iyi ve hurda payı, kalan adet işlenen parçaya göre (hurda da ham parçayı tüketir) ── */
 export interface CevrimOlcer { gecen(): number; son(): number; sayac(): number; sureler(): readonly number[] }
+const CIZGILER = Array.from({ length: 120 }, (_, i) => {
+  const a = (i / 120) * Math.PI * 2 - Math.PI / 2;
+  const buyuk = i % 10 === 0;
+  const r1 = buyuk ? 196 : 202;
+  return { i, buyuk, x1: 220 + r1 * Math.cos(a), y1: 220 + r1 * Math.sin(a), x2: 220 + 214 * Math.cos(a), y2: 220 + 214 * Math.sin(a) };
+});
+
+// Dönen çevrim ışığı (bilesenler.ts CycAnim, CycRing): bir tur bir parçanın planlı çevrim süresidir; parça sayılınca baştan,
+// duraklayınca durur, süre aşılınca gecikme rengine döner. Süre ve başlangıç CSS değişkeniyle verilir (animasyon kaymasın diye
+// başlangıç yalnız ilk çizimde okunur).
+function CevrimIsigi({ is, gecen, gec }: { is: Is; gecen: number; gec: boolean }) {
+  const [baslangic] = useState(() => -(gecen / 1000));
+  const R = 158;
+  const C = 2 * Math.PI * R;
+  const ayarla = (el: HTMLElement | SVGElement | null) => {
+    el?.style.setProperty('--tc-ay1-cevrim-sure', `${is.cycle}s`);
+    el?.style.setProperty('--tc-ay1-cevrim-baslangic', `${baslangic}s`);
+    el?.style.setProperty('--tc-ay1-cevrim-adim', String(Math.max(1, Math.round(is.cycle * 2))));
+    el?.style.setProperty('--tc-ay1-cevrim-cevre', String(C));
+  };
+  return (
+    <>
+      <div ref={ayarla} className="tc-ay1-tarama" data-gec={gec || undefined} aria-hidden="true" />
+      <svg className="tc-ay1-cevrim" viewBox="0 0 440 440" aria-hidden="true">
+        <circle className="tc-ay1-cevrim-yol" cx="220" cy="220" r={R} fill="none" strokeWidth="3" />
+        <circle ref={ayarla} className="tc-ay1-cevrim-yay" data-gec={gec || undefined} cx="220" cy="220" r={R} fill="none" strokeWidth="3" strokeDasharray={C} transform="rotate(-90 220 220)" />
+        <g ref={ayarla} className="tc-ay1-cevrim-nokta" data-gec={gec || undefined}><circle cx="220" cy="62" r="7" /></g>
+      </svg>
+    </>
+  );
+}
+function CevrimHalkasi({ is, cevrim }: { is: Is; cevrim: CevrimOlcer }) {
+  useSimdi(500);
+  if (!(is.cycle > 0)) return null;
+  const e = cevrim.gecen();
+  const gec = is.state === 'running' && e > is.cycle * 1000 * 1.08;
+  return <CevrimIsigi key={`${is.no}:${cevrim.sayac()}`} is={is} gecen={e} gec={gec} />;
+}
+
 // İş bitince düşen konfeti (operator-parcalar.ts DoneOv); yeri, süresi ve dönüşü her parça için bir kez seçilir.
 const KONFETI_RENKLERI = ['hazard', 'run', 'done', 'hold'] as const;
 export function Konfeti() {
@@ -432,8 +470,69 @@ export function Konfeti() {
   );
 }
 
+// 1188: TMI işinde yan sayı "Hatalı"dır (sunucunun adım toplamı; bilinmiyorsa null, "—"); hatalı parça üretimdir, iyi sayısına girmez.
+// Depo işinde yan sayı "Eksik"tir (yanEtiket); null ise yan sayı yoktur (mal kabul). Verilmezse üretimdeki gibi Hurda ya da Hatalı.
+export function SayacKadrani({ is, etiket, birim, duzelt, cevrim, hatali, yanEtiket }: {
+  is: Is; etiket: string; birim: string; duzelt: (() => void) | null; cevrim: CevrimOlcer; hatali?: number | null; yanEtiket?: string | null;
+}) {
+  const yan = hatali === undefined ? { etiket: yanEtiket ?? 'Hurda', adet: is.scrap as number | null } : { etiket: yanEtiket ?? 'Hatalı', adet: hatali };
+  const { iyi, hurda, hedef, kalan } = sayacGosterimi({ ...is, scrap: yan.adet ?? 0 });
+  const yanan = Math.round(120 * iyi);
+  const R = 180;
+  const C = 2 * Math.PI * R;
+  const [sira, siraYaz] = useState(0);
+  const onceki = useRef(is.good);
+  useEffect(() => { if (onceki.current !== is.good) { onceki.current = is.good; siraYaz((x) => x + 1); } }, [is.good]);
+  const ic = (
+    <>
+      <span className="tc-ay1-ust-yazi">{etiket}</span>
+      <span key={sira} className={sira ? 'tc-ay1-kadran-sayi tc-ay1-zipla' : 'tc-ay1-kadran-sayi'}>{sayi(is.good)}</span>
+      <span className="tc-ay1-kadran-hedef">/ {hedef === null ? '—' : sayi(hedef)} {birim}</span>
+      <span className="tc-ay1-kadran-yuzde">{kalan === null ? '—' : `%${Math.floor(iyi * 100)} · ${sayi(kalan)} kaldı`}</span>
+    </>
+  );
+  return (
+    <div className="tc-ay1-kadran" data-calisiyor={is.state === 'running' || undefined}>
+      <svg viewBox="0 0 440 440" aria-hidden="true">
+        {CIZGILER.map((t) => <line key={t.i} className={`tc-ay1-cizgi${t.i < yanan ? ' tc-ay1-cizgi-yanik' : ''}${t.buyuk ? ' tc-ay1-cizgi-buyuk' : ''}`} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} />)}
+        <circle className="tc-ay1-kadran-yol" cx="220" cy="220" r={R} fill="none" strokeWidth="12" />
+        <circle className="tc-ay1-kadran-yay" cx="220" cy="220" r={R} fill="none" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${C * iyi} ${C}`} transform="rotate(-90 220 220)" />
+        {yan.adet ? <circle className="tc-ay1-kadran-hurda" cx="220" cy="220" r={R} fill="none" strokeWidth="12" strokeDasharray={`0 ${C * iyi + 6} ${Math.max(4, C * hurda)} ${C}`} transform="rotate(-90 220 220)" /> : null}
+      </svg>
+      <CevrimHalkasi is={is} cevrim={cevrim} />
+      {duzelt
+        ? <button type="button" className="tc-ay1-kadran-cekirdek" onClick={duzelt} title="Dokun: sayıyı düzelt" aria-label={`${etiket} ${sayi(is.good)}, sayıyı düzelt`}>{ic}</button>
+        : <div className="tc-ay1-kadran-cekirdek">{ic}</div>}
+      {yanEtiket === null ? null : (
+        <div className="tc-ay1-kadran-yan tc-ay1-kadran-sol">
+          <span className="tc-ay1-kadran-etiket" data-durum="durdu">{yan.etiket}<b>{yan.adet === null ? '—' : yan.adet}</b></span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // alt: tuşun altındaki kısa satır (Hatalı −1'de silinecek kaydın nedeni ya da "Kaliteden düzeltilir").
-export interface SayimTusu { etiket: string; simge: SimgeAdi; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; alt?: string; bas: () => void }
+export interface SayimTusu { etiket: string; simge: 'plus' | 'minus' | 'trash' | 'layers'; ton: 'iyi' | 'hurda' | 'duz'; kapali: boolean; aria?: string; alt?: string; bas: () => void }
+function SayimTusuDugmesi({ tus: t }: { tus: SayimTusu }) {
+  return (
+    <button type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
+      <Simge ad={t.simge} />{t.etiket}
+      {t.alt ? <span className="tc-ay1-tus-alt" title={t.alt}>{t.alt}</span> : null}
+    </button>
+  );
+}
+// 4637 F2: genişte tuşlar iki grupta; "Düzelt" grubunun başlığı görünür (−1 tuşları +1'lerden ayrı durur).
+export function SayimTuslari({ tuslar, etiket }: { tuslar: readonly SayimTusu[]; etiket?: string }) {
+  if (!tuslar.length) return null;
+  return (
+    <div className="tc-ay1-tuslar" role="group" aria-label={etiket ?? 'Sayaç'} data-grup={etiket ? 'duzelt' : undefined}>
+      {etiket ? <span className="tc-ay1-ust-yazi tc-ay1-tuslar-baslik">{etiket}</span> : null}
+      {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
+    </div>
+  );
+}
+
 // 4637 F2 a: son sayımın Geri al'ı tuş sütununda, Düzelt başlığının yerinde (bildirimdekiyle aynı eylem).
 export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }) {
   return (

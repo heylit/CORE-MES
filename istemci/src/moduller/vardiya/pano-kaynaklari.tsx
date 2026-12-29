@@ -23,5 +23,5 @@ function Vardiyasiz() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'vardiya-vardiyasiz-is', tur: 'is', baslik: 'Personel', simge: 'users', sira: 400, islem: 'vardiya.yaz', yolunda: 'Herkesin vardiyası seçili', masaustu: 'evet', kaynak: Vardiyasiz },
+  { anahtar: 'vardiya-vardiyasiz-is', tur: 'is', baslik: 'Personel', simge: 'users', sira: 400, islem: 'vardiya.yaz', yolunda: 'Herkesin vardiyası seçili', kaynak: Vardiyasiz },
 ];

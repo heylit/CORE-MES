@@ -161,7 +161,7 @@ describe('Merkez bağlama', () => {
     kok.innerHTML = '';
     kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'rfqs', yol: '/satin-alma/teklifler', git: () => {} });
     merkezAdresi(acilisOku(new URLSearchParams(`talep=${ILK}&bolum=quotes`)));
-    await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')).not.toBeNull());
+    await vi.waitFor(() => expect(kok.querySelector('[aria-label="Teklif toplama aşaması"]')).not.toBeNull());
     expect([V.page, V.id]).toEqual(['request', ILK]);
     expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001');
     expect(kok.querySelector('#main .sa-adim-govde')).toBeNull();
@@ -315,11 +315,11 @@ describe('Merkez bağlama', () => {
     const git = (y: string, yerine?: boolean) => { gidilen.push(y); if (yerine) window.history.replaceState(null, '', y); else window.history.pushState(null, '', y); };
     const kok = document.createElement('div');
     document.body.append(kok);
-    const kapat = ekranliBagla(kok, { rol: 'approver', sayfa: 'dash', yol: '/satin-alma/onaylar', git });
+    const kapat = merkeziBagla(kok, { rol: 'approver', sayfa: 'dash', yol: '/satin-alma/onaylar', git });
     await vi.waitFor(() => expect(Object.keys(S.requests)).toEqual([ILK]));
     go('request', ILK);
     expect(gidilen.at(-1)).toBe(`/satin-alma/onaylar?talep=${ILK}`);
-    await vi.waitFor(() => expect(kok.querySelector('[data-act="ayrinti-geri"]')?.textContent).toContain('Onay bekleyenlere dön'));
+    expect(kok.querySelector('[data-act="ayrinti-geri"]')?.textContent).toContain('Onay bekleyenlere dön');
     window.history.replaceState(null, '', '/satin-alma/onaylar');
     merkezAdresi(null);
     expect([V.page, V.id]).toEqual(['dash', null]);

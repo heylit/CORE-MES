@@ -23,18 +23,3 @@ test('araya giren isteğin soketi kapanırsa istek yeniden gider', async ({ page
     sunucu.close();
   }
 });
-
-// Sayfanın son isteği test biterken yolda olabilir; işleyicisi sayfa kapanınca yarıda kalır, test bundan düşmez.
-test('araya girilen istek yoldayken biten test düşmez', async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) !== 1280, 'genişlikle ilgisi yok');
-  const sunucu = createServer((c) => { c.on('error', () => { /* kapanan soket */ }); });
-  await new Promise<void>((bitti) => { sunucu.listen(0, '127.0.0.1', bitti); });
-  sunucu.unref();
-  const adres = `http://127.0.0.1:${String((sunucu.address() as AddressInfo).port)}`;
-  await page.route(`${adres}/`, (r) => r.fulfill({ contentType: 'text/html', body: '' }));
-  await page.route(`${adres}/cevapsiz`, async (r) => { await r.fulfill({ response: await r.fetch() }); });
-  await page.goto(adres);
-  const baglandi = new Promise((bitti) => { sunucu.once('connection', bitti); });
-  await page.evaluate(() => { void fetch('/cevapsiz').catch(() => undefined); });
-  await baglandi;
-});

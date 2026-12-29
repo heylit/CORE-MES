@@ -439,8 +439,7 @@ export const kuyrukYazCevabi = z.object({
   // 3803 N2, 4821: motorsuz yazılan iş (parça, kişi tezgâhı) yazımın üst sınırında hâlâ öncülünden önce; son yazım kaldı. Oturduysa alan yok.
   yakinsamadi: z.object({ emirNo: z.string(), opNo: z.number().int(), parca: z.number().int().nullable() }).optional(),
 });
-// uyarilar: canlıya geçmeyen çıkarma (arada başlayan iş, canlıya alanın kaldıramadığı kilit; 5388).
-export const canliyaAlCevabi = senaryolarCevabi.extend({ motorFarki: motorFarki.optional(), uyarilar: z.array(z.string()).optional() });
+export const canliyaAlCevabi = senaryolarCevabi.extend({ motorFarki: motorFarki.optional() });
 const canliKuyrukIsi = z.object({
   anahtar: z.string(), dondurulmus: z.boolean(), sabit: z.boolean(), elle: z.boolean().optional(), elleKaynak: z.boolean().optional(), baslangic: zaman.optional(), bitis: zaman.optional(),
   // Bölünmüş işin parçası (kart #1572): aynı anahtar her parçası için kendi makinesinin kuyruğunda ayrı görünür.

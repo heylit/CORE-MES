@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER } from './kurallar.ts';
-import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4533 a: Logo'dan alınmış, onay bekleyen kart talep kalemine girer; talep onayı, satın alma adımı (teklif, karar, onay), sipariş,
 // sipariş önerisi onayı, birleştirme ve parçalı onaya gönderme kart onaylanana kadar 409 ile durur. Onayda reddedilen kart girmez.
@@ -99,7 +99,7 @@ describe('4533: satın alma talebinde Logo taslağı kart (gerçek PostgreSQL)',
   const kalem = (ad: string, miktar: string, katalogId = KATALOG) => ({ id: randomUUID(), katalogId, ad, ozellik: '', miktar, birim: 'adet', kategori: '' });
   const ac = async (kalemler = [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')]): Promise<Talep> => {
     const g = {
-      id: randomUUID(), baslik: 'ORN Logo kartlı talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN Logo kartlı talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -137,8 +137,6 @@ describe('4533: satın alma talebinde Logo taslağı kart (gerçek PostgreSQL)',
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_logo_taslak');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
-    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -206,7 +204,7 @@ describe('4533: satın alma talebinde Logo taslağı kart (gerçek PostgreSQL)',
   });
 
   test('hızlı açılış (talep formu): bekleyen kart kaleme girer, kalem kartlıdır; reddedilen ve CORE taslağı 400', async () => {
-    const hizli = (malzemeNo: number) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo, miktar: '2' }] });
+    const hizli = (malzemeNo: number) => istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo, miktar: '2' }] });
     const t = tamam<Talebim>(await hizli(ucuncuBekleyenNo));
     assert.equal(t.durum, 'taslak');
     assert.equal(t.kalemler[0]!.kartBekliyor, false);
@@ -221,13 +219,13 @@ describe('4533: satın alma talebinde Logo taslağı kart (gerçek PostgreSQL)',
       const kalemler = [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4')];
       const ids = kalemler.map((x) => x.id) as [string, string];
       return {
-        id: randomUUID(), baslik: 'ORN teklifli açılış', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+        id: randomUUID(), baslik: 'ORN teklifli açılış', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
         iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [teklif(firmaA, 'ORN Tedarik A', [[ids[0], '10'], [ids[1], '5']])], karar: null, onaylar: [],
         hareketler: [], senaryolar: [],
       } as unknown as TalepGovdesi;
     };
     tamam(await beklerken(() => istek(c.sa, 'POST', '/satin-alma-talepleri/ac', g())));
-    const t = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), kalemler: [{ malzemeNo: aktifNo, miktar: '2' }] }));
+    const t = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: aktifNo, miktar: '2' }] }));
     const duzenle = (malzemeNo: number) => istek(c.talep, 'POST', `/satin-alma-talepleri/${t.id}/talebimi-duzenle`, {
       ihtiyacTarihi: null, aciklama: '', surum: t.surum, kalemler: [{ id: t.kalemler[0]!.id!, malzemeNo: null, ad: t.kalemler[0]!.ad, birim: 'adet', miktar: '2', aciklama: '' }, { id: null, malzemeNo, ad: '', birim: '', miktar: '1', aciklama: '' }],
     });

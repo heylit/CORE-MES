@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { EmirDetayiCevabi, EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { bekleyenPanelIstegi } from './panel-olayi.ts';
-import { DEPOCU, OKUYUCU, ac, json, ornekGonderim, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 4655 T8: Üretim emri işleri ekranı (sürüm 3 a): emir satırı + açılan ayrıntısı, çipler, arama, eylem. Veriler uydurmadır (ORN-).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -202,7 +202,7 @@ describe('4655 Üretim emri işleri ekranı', () => {
     fireEvent.click(within(await adimKutusu('OP 30 · ORN adım 30')).getByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByRole('dialog', { name: 'Mal kabul' })).toBeTruthy();
   });
-  it('4699: Gönder emir satırında sıradaki iş; firma ve sipariş nosu satırda; taşıma seçilir, firma alırsa yazılan adet aynı hamlede çıkar', async () => {
+  it('4699: Fasona gönder emir satırında sıradaki iş; firma ve sipariş nosu satırda; taşıma seçilir, firma alırsa yazılan adet aynı hamlede çıkar', async () => {
     const GIDER = satir({ emirId: 106, asama: { tur: 'fason', metin: 'Fason: Gidecek 5', ton: 'bilgi' },
       operasyonlar: [op({ opNo: 10, durum: 'Çalışıyor' }), op({ opNo: 20, fason: true, yer: 'ORN Kaplama', durum: 'Gidecek', durumMetni: 'Gidecek 5', ton: 'bilgi',
         siparisler: [{ no: 'ORN-SA-1', firma: 'ORN Kaplama', miktar: '6', birim: 'adet' }, { no: 'ORN-SA-2', firma: 'ORN Isıl', miktar: '4', birim: null }],
@@ -210,7 +210,8 @@ describe('4655 Üretim emri işleri ekranı', () => {
           emir: { id: 106, no: 'ORN-UE-106', urun: null, opNo: 20 } })] }), op({ opNo: 30, fason: true, durum: 'Bekliyor' })] });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDER])), ...detay(GIDER),
-      'GET /stok/depo-gonderim': () => json(200, ornekGonderim()), 'POST /stok/depo-gonderim': () => json(200, { kalemId: 77, hareketIdler: [] }),
+      'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [77] }),
+      'POST /stok/depo-sevk/77/cikis': () => json(200, { kalemId: 77, hareketIdler: [] }),
     });
     ac('/stok/uretim-emri-isleri');
     const ana = (await screen.findByText('ORN-UE-106')).closest('tr')!;
@@ -218,31 +219,35 @@ describe('4655 Üretim emri işleri ekranı', () => {
     fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
     expect((await adimKutusu('OP 20 · ORN adım 20')).textContent).toContain('Gidecek 5');
     expect((await adimKutusu('OP 30 · ORN adım 30')).textContent).toContain('Sipariş yok');
-    fireEvent.click(within(ana).getByRole('button', { name: 'Gönder' }));
+    fireEvent.click(within(ana).getByRole('button', { name: 'Fasona gönder' }));
     const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
     expect(p.textContent).toContain('ORN-UE-106-20');
-    fireEvent.click(await within(p).findByRole('radio', { name: 'Firma alır' }));
-    fireEvent.click(within(p).getByRole('button', { name: 'Gönder' }));
-    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ birak: 'fason:1062', gorulenIsId: null, tasima: 'firma', eylem: 'gonder', adet: 5 }));
+    // Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (Arayüz D4).
+    const secenekler = ['Biz götürürüz', 'Firma alır'].map((ad) => within(p).getByRole('button', { name: ad }).className);
+    expect(secenekler[0]).toBe(secenekler[1]);
+    expect(secenekler[0]).not.toContain('tc-dugme-birincil');
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/sevkiyat/tum-isler/serbest-birak')).toBe(true));
+    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['fason:1062'], tasima: 'firma' });
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depo-sevk/77/cikis')?.govde).toEqual({ adet: 5 }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
-  it('D4: Sevk et: hazır ürün kalemi; gönderince pencere kapanır, son çıkış listesi açılmaz', async () => {
+  it('D4: Sevkiyata bırak: hazır ürün kalemi; bırakınca pencere kapanır, son çıkış listesi açılmaz', async () => {
     const BIRAKILACAK = satir({ emirId: 107, urun: 'ORN Flanş', isler: [isSatiri({
       anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-107', malzeme: 'ORN Flanş', nereden: 'ORN-IST-2 10', birak: 'kalem:71', eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }],
     })] });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/uretim-emri-isleri': () => json(200, cevap([BIRAKILACAK])),
-      'GET /stok/depo-gonderim': () => json(200, ornekGonderim()), 'POST /stok/depo-gonderim': () => json(200, { kalemId: 71, hareketIdler: [] }),
+      'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [71] }),
     });
     ac('/stok/uretim-emri-isleri');
     const ana = (await screen.findByText('ORN-UE-107')).closest('tr')!;
-    fireEvent.click(within(ana).getByRole('button', { name: 'Sevk et' }));
-    const p = await screen.findByRole('dialog', { name: 'Sevk et' });
-    expect(p.textContent).toContain('ORN Flanş');
-    fireEvent.click(await within(p).findByRole('radio', { name: 'Firma alır' }));
-    fireEvent.click(within(p).getByRole('button', { name: 'Sevk et' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sevk et' })).toBeNull());
-    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ birak: 'kalem:71', tasima: 'firma', eylem: 'gonder' });
+    fireEvent.click(within(ana).getByRole('button', { name: 'Sevkiyata bırak' }));
+    const p = await screen.findByRole('dialog', { name: 'Sevkiyata bırak' });
+    expect(p.textContent).toContain('ORN-UE-107 · ORN Flanş');
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sevkiyata bırak' })).toBeNull());
+    expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['kalem:71'], tasima: 'firma' });
     expect(screen.queryByRole('dialog', { name: 'Depo sevk' })).toBeNull();
   });
 });

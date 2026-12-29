@@ -49,8 +49,7 @@ export function titret(ton: IslemSonucu['ton'] | 'okundu' | 'hata'): void {
   try { navigator.vibrate?.(ton === 'yapilmadi' || ton === 'hata' ? [80, 60, 80] : 40); } catch { /* titreşim yok */ }
 }
 
-// kartaDon (5417): okutulan kartın kalanıyla sürdürmek için; bekliyor: kart yeniden okunuyor.
-export function SonucKarti({ sonuc, yeniOkut, kayitlar, kartaDon, bekliyor = false }: { sonuc: IslemSonucu; yeniOkut: () => void; kayitlar?: readonly SonIslem[]; kartaDon?: () => void; bekliyor?: boolean }) {
+export function SonucKarti({ sonuc, yeniOkut, kayitlar }: { sonuc: IslemSonucu; yeniOkut: () => void; kayitlar?: readonly SonIslem[] }) {
   const g = SONUC_GORUNUMU[sonuc.ton];
   const ilgili = (kayitlar ?? []).filter((k) => k.no !== null && sonuc.teslimNolari.includes(k.no));
   const alindi = ilgili.length > 0 && ilgili.every((k) => k.durum === 'alindi');
@@ -59,7 +58,7 @@ export function SonucKarti({ sonuc, yeniOkut, kayitlar, kartaDon, bekliyor = fal
   const kok = useRef<HTMLElement>(null);
   useEffect(() => { kok.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   return (
-    <section ref={kok} className="tc-stok-sonuc-karti" {...(kartaDon ? { 'data-kartli': '' } : {})} data-ton={ton} role="status" aria-live="polite" aria-label="İşlem sonucu">
+    <section ref={kok} className="tc-stok-sonuc-karti" data-ton={ton} role="status" aria-live="polite" aria-label="İşlem sonucu">
       <div className="tc-stok-sonuc-bas">
         <Simge ad={alindi ? 'check' : g.simge} boyut="b" />
         <div>
@@ -72,7 +71,6 @@ export function SonucKarti({ sonuc, yeniOkut, kayitlar, kartaDon, bekliyor = fal
       <div className="tc-stok-eylem">
         {ilgili.filter((k) => k.durum === 'yolda').map((k) => <GeriCek key={k.id} k={k} />)}
         <Dugme tur="birincil" simge="scan" onClick={yeniOkut}>Yeni okut</Dugme>
-        {kartaDon && <Dugme simge="back" yukleniyor={bekliyor} onClick={kartaDon}>Karta dön</Dugme>}
       </div>
     </section>
   );

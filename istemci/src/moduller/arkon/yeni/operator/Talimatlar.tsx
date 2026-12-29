@@ -47,44 +47,38 @@ export const sinirMetni = (k: TmiKontrol): string | null => {
 };
 
 // Liste Operator'da okunur: Başlat ve Bitir zorunlu eksikleri buradan sayar. Önizlemede liste yalnız okunur (işaret yazılmaz);
-// yerel pakette sunucuya gidilmez. Liste okunduğu operasyonla saklanır: aynı emrin başka operasyonuna geçince ötekinin maddeleri ve
-// yoldaki cevabı ekrana gelmez.
+// yerel pakette sunucuya gidilmez.
 export interface Talimatlar { liste: TmiAdim[] | null; hata: string | null; isaretle: (id: number, tamam: boolean, kanit?: TmiKanit) => void; geriAl: (id: number) => void }
 export const degerIster = (a: Pick<TmiAdim, 'kontrol'>): boolean => a.kontrol?.tur === 'olcum' || a.kontrol?.tur === 'secim';
 
-export function useTalimatlar(emirId: number | null, isEmriId: number | null, onizleme: boolean): Talimatlar {
+export function useTalimatlar(emirId: number | null, onizleme: boolean): Talimatlar {
   const { depo } = useArkon();
   const durum = useArkonDurumu();
   const okunur = emirId !== null && durum.mode === 'server';
   const sunucu = okunur && !onizleme;
-  const operasyon = `${String(emirId)}:${String(isEmriId)}`;
-  const [okunan, okunanYaz] = useState<{ operasyon: string; liste: TmiAdim[] | null; hata: string | null }>({ operasyon, liste: null, hata: null });
-  const listeYaz = (f: (l: TmiAdim[]) => TmiAdim[]) => { okunanYaz((x) => (x.operasyon === operasyon && x.liste !== null ? { ...x, liste: f(x.liste) } : x)); };
-  const hataYaz = (hata: string | null) => { okunanYaz((x) => (x.operasyon === operasyon ? { ...x, hata } : x)); };
+  const [liste, listeYaz] = useState<TmiAdim[] | null>(null);
+  const [hata, hataYaz] = useState<string | null>(null);
   const suruyor = useRef(new Set<number>());
   const geriIstenen = useRef(new Set<number>());
   useEffect(() => {
-    okunanYaz({ operasyon, liste: null, hata: null });
+    listeYaz(null); hataYaz(null);
     if (!okunur || emirId === null) return;
     let canli = true;
-    depo.Server.tmiAdimlari(emirId, isEmriId).then(
-      (liste) => { if (canli) okunanYaz({ operasyon, liste, hata: null }); },
-      () => { if (canli) okunanYaz({ operasyon, liste: [], hata: 'Talimatlar alınamadı' }); },
-    );
+    depo.Server.tmiAdimlari(emirId).then((l) => { if (canli) listeYaz(l); }, () => { if (canli) { listeYaz([]); hataYaz('Talimatlar alınamadı'); } });
     return () => { canli = false; };
-  }, [depo, emirId, isEmriId, operasyon, okunur]);
+  }, [depo, emirId, okunur]);
   const isaretle = (id: number, tamam: boolean, kanit?: TmiKanit) => {
     if (!sunucu || emirId === null || suruyor.current.has(id)) return;
     suruyor.current.add(id);
     hataYaz(null);
-    listeYaz((l) => adimYaz(l, id, (x) => ({ ...x, tamam })));
-    depo.Server.tmiAdimIsaretle(emirId, isEmriId, id, tamam, kanit)
+    listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam })));
+    depo.Server.tmiAdimIsaretle(emirId, id, tamam, kanit)
       .then((c) => {
         suruyor.current.delete(id);
-        if (geriIstenen.current.delete(id)) isaretle(id, false); else listeYaz((l) => adimCevabiUygula(l, id, c));
+        if (geriIstenen.current.delete(id)) isaretle(id, false); else listeYaz((l) => l && adimCevabiUygula(l, id, c));
       })
       .catch((e: unknown) => {
-        listeYaz((l) => adimYaz(l, id, (x) => ({ ...x, tamam: !tamam })));
+        listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam: !tamam })));
         suruyor.current.delete(id);
         // Reddedilen işaret zaten geri alınmıştır.
         if (!geriIstenen.current.delete(id)) hataYaz(`Kaydedilmedi · ${(e instanceof Error && e.message) || 'CORE kabul etmedi'}`);
@@ -94,10 +88,9 @@ export function useTalimatlar(emirId: number | null, isEmriId: number | null, on
   const geriAl = (id: number) => {
     if (!suruyor.current.has(id)) { isaretle(id, false); return; }
     geriIstenen.current.add(id);
-    listeYaz((l) => adimYaz(l, id, (x) => ({ ...x, tamam: false })));
+    listeYaz((l) => l && adimYaz(l, id, (x) => ({ ...x, tamam: false })));
   };
-  const guncel = okunan.operasyon === operasyon;
-  return { liste: okunur && guncel ? okunan.liste : null, hata: guncel ? okunan.hata : null, isaretle, geriAl };
+  return { liste: okunur ? liste : null, hata, isaretle, geriAl };
 }
 
 // Ölçüm ve seçim maddesi kutuya dokununca değer ister; fotoğraf terminalde çekilmez, madde onay gibi işaretlenir.

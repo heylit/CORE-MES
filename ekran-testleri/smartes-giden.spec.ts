@@ -53,32 +53,3 @@ test('gruplu tablo: sorunlu emirler açık, adım ayrıntıları ve neden görü
   expect(tasma, 'sayfa yana taşmaz').toBeLessThanOrEqual(1);
   expect(ag.hatalar).toEqual([]);
 });
-
-test('5424: açık kalan eski işler listelenir, seçilenler onayla kapatılır; yana taşmaz', async ({ page, ag, ac }) => {
-  const is_ = (ek: Record<string, unknown>) => ({ isEmriId: 21, smartesNo: 'ORN-E-7-10', emirId: 7, emirNo: 'ORN-E-7', opNo: 10, ad: 'ORN Tornalama', neden: 'bitti', planli: '2026-11-01T21:00:00.000Z', smartesAcik: true, calisiyor: false, durum: 'bekliyor', hata: null, sonrakiDeneme: null, ...ek });
-  const satirlar = [
-    is_({}), is_({ isEmriId: 22, smartesNo: 'ORN-E-7-20', opNo: 20, ad: 'ORN Frezeleme', neden: 'liste-disi', calisiyor: true }),
-    is_({ isEmriId: 23, smartesNo: 'ORN-E-8-10', emirId: null, emirNo: null, opNo: null, ad: null, neden: 'silindi', smartesAcik: null }),
-    is_({ isEmriId: 24, smartesNo: 'ORN-E-9-10', emirId: 9, emirNo: 'ORN-E-9', durum: 'olmadi', smartesAcik: false, hata: 'SmartES\'te bulunamadı: ORN-E-9-10 iş emri yok', sonrakiDeneme: '2026-11-24T09:00:00.000Z' }),
-  ];
-  let istenen: unknown = null;
-  await page.route(/\/api\/smartes\/giden\/emirler/, (r) => { void r.fulfill({ json: CEVAP }); });
-  await page.route(/\/api\/smartes\/eski-acik$/, (r) => { void r.fulfill({ json: { toplam: 4, calismaOkumasi: '2026-11-24T08:00:00.000Z', satirlar: satirlar.map((s) => (istenen !== null && s.isEmriId === 22 ? { ...s, durum: 'sirada' } : s)) } }); });
-  await page.route(/\/api\/smartes\/eski-acik\/kapat$/, (r) => { istenen = r.request().postDataJSON(); void r.fulfill({ json: { istenen: 1 } }); });
-  await ac('/smartes/giden');
-  await expect(page.getByText('SmartES’te açık kalan eski işler (4)')).toBeVisible();
-  await page.getByRole('checkbox', { name: 'Seç: ORN-E-7-20' }).check();
-  await resim(page, 'eski-acik-liste');
-  await page.getByRole('button', { name: 'SmartES’te kapat' }).click();
-  await expect(page.getByRole('dialog').getByText('1 işte çalışma sürüyor görünüyor.')).toBeVisible();
-  await resim(page, 'eski-acik-onay');
-  await page.getByRole('dialog').getByRole('button', { name: 'SmartES’te kapat' }).click();
-  await expect(page.getByText('Kapatılıyor', { exact: true })).toBeVisible();
-  expect(istenen).toEqual({ isEmirleri: [22] });
-  await resim(page, 'eski-acik-kapatiliyor');
-  await page.getByRole('button', { name: 'SmartES’te açık kalan eski işler (4)' }).click();
-  await expect(page.getByRole('table', { name: 'SmartES’te açık kalan eski işler' })).toHaveCount(0);
-  await resim(page, 'eski-acik-katli');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'sayfa yana taşmaz').toBeLessThanOrEqual(1);
-  expect(ag.hatalar).toEqual([]);
-});

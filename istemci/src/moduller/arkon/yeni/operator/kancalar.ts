@@ -181,22 +181,3 @@ export function useGenislik<T extends HTMLElement>(yedek: number): [RefObject<T>
   }, []);
   return [ref, en];
 }
-
-// Telefonda alttaki tuş alanı içeriğin üstünde durur; boyu yazı boyu ve satır sayısıyla değişir, içerik onun üstünde bitsin diye payı ölçülür.
-export function useAltPayi(): (alt: HTMLDivElement | null) => void {
-  const gozcu = useRef<ResizeObserver | null>(null);
-  return useCallback((alt: HTMLDivElement | null) => {
-    gozcu.current?.disconnect();
-    gozcu.current = null;
-    const kok = alt?.closest<HTMLElement>('.tc-ay1-dar');
-    if (!alt || !kok || typeof ResizeObserver === 'undefined') return;
-    const uygula = () => {
-      const pay = Math.max(0, kok.getBoundingClientRect().bottom - alt.getBoundingClientRect().top);
-      kok.style.setProperty('--tc-ay1-alt-pay', `${String(Math.round(pay))}px`);
-    };
-    uygula();
-    gozcu.current = new ResizeObserver(uygula);
-    gozcu.current.observe(alt);
-    gozcu.current.observe(kok);
-  }, []);
-}

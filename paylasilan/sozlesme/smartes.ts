@@ -619,7 +619,7 @@ export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 // 4850: CORE'a devralınan emrin toplamı 'core-yonetir' (SmartES sayımı durmuş) ya da 'core-yonetir-al'; adımları 'smartesten' kalır.
 export const SMARTES_ROZET_DURUMLARI = ['gonderildi', 'gonderilmedi', 'degisti', 'pasif', 'sirada', 'yeniden-denenecek', 'guncelleme-bekliyor', 'proje-bekliyor', 'durdu', 'kopuk', 'acik-kaldi', 'smartesten', 'core-yonetir', 'core-yonetir-al'] as const;
 export type SmartesRozetDurumu = (typeof SMARTES_ROZET_DURUMLARI)[number];
-export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'beklemede', 'core-adimi'] as const;
+export const SMARTES_GONDERILMEZ_NEDENLERI = ['esleme-yok', 'adim-disi', 'baglanti-kapali', 'core-adimi'] as const;
 export const SMARTES_EMIR_DURUMU_AZAMI = 200;
 export const smartesEmirDurumlariSorgusu = z.object({
   emir: z.string().regex(/^[1-9]\d{0,9}(,[1-9]\d{0,9})*$/, 'Emir kimlikleri virgülle ayrılmış sayılar olmalı.')
@@ -644,8 +644,6 @@ export const smartesEmirDurumlariCevabi = z.object({
     devreye: z.enum(DEVREYE_DURUMLARI).nullable(),
     adimlar: z.array(z.object({
       isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), durum: rozetDurumu, gonderilmez, smartesNo: z.string().nullable(), neden: z.string().nullable(),
-      // Emri beklemede ve adım başlamamış: gönderilmez.
-      beklemede: z.literal(true).optional(),
       yazilamayan: yazilamayanSayim.nullable(),
     }).strict()),
   }).strict()),

@@ -54,7 +54,7 @@ describe('uretim-emirleri iptal edilen emrin makine ayrımı (1892, gerçek Post
   }));
   // saat-serbest: ayrım aralıkları şimdiye göre dakika; yalnız çakışma sınanır
   const dk = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
-  const oku = (emirId: number, makineler: number[]) => o().vt.tx((db) => makineAyrimlari(db, emirId, () => Promise.resolve(makineler)));
+  const oku = (emirId: number, makineler: number[]) => o().vt.tx((db) => makineAyrimlari(db, emirId, makineler));
   const ayrildi = (h: unknown): boolean => h instanceof UygulamaHatasi && h.kod === 'CAKISMA' && /başka işe ayrılmış/.test(h.message);
 
   before(async () => {

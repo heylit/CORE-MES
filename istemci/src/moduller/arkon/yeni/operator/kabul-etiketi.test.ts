@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etiketBekliyor, etiketYuvasi, kabulIletisi, type BekleyenListesi, type KabulEtiketi } from './kabul-etiketi.ts';
+import { etiketBekliyor, etiketYuvasi, kabulIletisi, kabulKartSatiri, type BekleyenListesi, type KabulEtiketi } from './kabul-etiketi.ts';
 
 // 3584 a: kabulden sonra lot etiketi; R1 rozet lot stokta kaldıkça durur, 30 gün yalnız Basılacaklar'a uygulanır. Değerler uydurmadır.
 const GUN = 86_400_000;
@@ -45,5 +45,13 @@ describe('Etiket bas yuvası ve ileti (3584 K1, K2)', () => {
     expect(kabulIletisi(null)).toBe("Kabul edildi · Etiket bas'a dokunun");
     expect(kabulIletisi('yazici')).toBe("Kabul edildi · Yazıcı yok; etiket Basılacaklar'da bekler");
     expect(kabulIletisi('yazici').length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('iş kartı satırı (3584)', () => {
+  it('satın almada termin ve kalan, fasonda firmadaki adet; sıra termine göre', () => {
+    expect(kabulKartSatiri(false, '2026-12-05', '40 kg')).toBe('Termin 05.12.2026 · kalan 40 kg · sıra termine göre');
+    expect(kabulKartSatiri(true, null, '3 adet')).toBe('Termin — · firmada 3 adet · sıra termine göre');
+    expect(kabulKartSatiri(true, '2026-12-05', null)).toBe('Termin 05.12.2026 · firmada — · sıra termine göre');
   });
 });

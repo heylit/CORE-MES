@@ -5,9 +5,8 @@ import { iki, sayiMetni, YOK } from '../bicim.ts';
 import { icinde, karantina, type KmTon } from '../kurallar.ts';
 import { CIDDIYET } from '../sabitler.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
-import { aylar } from './aylar.ts';
-import { Grafik, VeriYok, type RenkAdi } from './Grafik.tsx';
-import { aylikIlkGecis, gostergeleriHesapla, kalibrasyonYuku, oranTonu, pareto, ppmTonu } from './hesap.ts';
+import { aylar, Grafik, VeriYok, type RenkAdi } from './Grafik.tsx';
+import { aylikIlkGecis, gostergeleriHesapla, oranTonu, pareto, ppmTonu } from './hesap.ts';
 import './k4.css';
 
 export function Kutucuk({ ton, deger, baslik, alt }: { ton: KmTon; deger: string; baslik: string; alt: string }) {
@@ -41,7 +40,6 @@ export function Gostergeler({ veri, yetki, git }: EkranOzellikleri) {
   const ppmSatirlari = Object.entries(g.ppm.by)
     .map(([id, x]) => ({ ad: veri.sup.find((s) => s._id === id)?.ad ?? id, ppm: x.r ? Math.round((x.b / x.r) * 1e6) : 0 }))
     .sort((a, b) => b.ppm - a.ppm);
-  const yuk = useMemo(() => kalibrasyonYuku(veri.dev), [veri.dev]);
   const ilkGecisAylik = aylikIlkGecis(veri, ay.map((a) => a.anahtar));
 
   return (
@@ -145,15 +143,6 @@ export function Gostergeler({ veri, yetki, git }: EkranOzellikleri) {
               </ul>
             )
             : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Ölçülen karakteristikler yetenekli.' : 'Emir ölçümlerinin yeteneği Ölçüm analizi sayfasındadır.'}</p>}
-        </Panel>
-        <Panel baslik="Önümüzdeki 6 ayın kalibrasyon yükü" alt="Süresi dolanlar ilk sütunda; laboratuvar planlaması ve bütçe için">
-          {veri.dev.length
-            ? <Grafik etiket="Kalibrasyon yükü" boy="kisa" anahtar={JSON.stringify(yuk)} kur={(r) => ({
-                type: 'bar',
-                data: { labels: yuk.etiketler, datasets: [{ label: 'Cihaz', data: yuk.degerler, backgroundColor: yuk.degerler.map((_, i) => (i === 0 ? r('kirmizi') : i === 1 ? r('amber') : r('celik'))) }] },
-                options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } },
-              })} />
-            : <VeriYok>Cihaz eklendiğinde plan oluşur.</VeriYok>}
         </Panel>
       </div>
     </div>

@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { geriBildirimListeCevabi, menuTercihiCevabi, miniPanoCevabi, profilCevabi, temaCevabi, widgetTercihiCevabi } from '#paylasilan/sozlesme/profil.ts';
+import { geriBildirimListeCevabi, menuTercihiCevabi, miniPanoCevabi, profilCevabi, temaCevabi } from '#paylasilan/sozlesme/profil.ts';
 import type { ProfilCevabi } from '#paylasilan/sozlesme/profil.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -245,59 +245,6 @@ describe('profil ve şikayet/istek/öneri kutusu (gerçek PostgreSQL, gerçek gi
       o().sahip.sorgu('INSERT INTO profil_mini_pano_tercihi (kisi_id, kapali) VALUES ($1, $2)', [kisiler.get('operator'), Array.from({ length: 51 }, (_, i) => `p${String(i)}`)]),
       /profil_mini_pano_tercihi_kapali_sinir/,
     );
-  });
-
-  const widgetSec = (ad: string | null, govde: unknown) => istek<Record<string, unknown>>(ad, 'POST', '/profil/widget-sec', govde);
-  const widgetlar = async (ad: string) => {
-    const c = await istek<unknown>(ad, 'GET', '/profil/widgetlar');
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return widgetTercihiCevabi.parse(c.govde);
-  };
-
-  test('PRF-17: widget seçimi oturum ister; hiç seçmemiş kişide iki liste null, sürüm 0', async () => {
-    assert.equal((await istek(null, 'GET', '/profil/widgetlar')).durum, 401);
-    assert.equal((await widgetSec(null, { secim: [], tuslar: [], genis: [], surum: 0 })).durum, 401);
-    assert.deepEqual(await widgetlar('operator'), { secim: null, tuslar: null, genis: [], surum: 0 });
-  });
-
-  test('PRF-17: widget seçimi seçilen sırayla, sürümle yazılır; eski sürüm ve ikinci ilk seçim reddedilir, kişiler birbirini etkilemez', async () => {
-    const ilk = await widgetSec('cam', { secim: ['stok-kritik-olcu', 'oee-olcu'], tuslar: ['plan', 'cizim'], genis: ['oee-olcu'], surum: 0 });
-    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
-    assert.deepEqual(ilk.govde, { secim: ['stok-kritik-olcu', 'oee-olcu'], tuslar: ['plan', 'cizim'], genis: ['oee-olcu'], surum: 1 });
-    assert.equal((await widgetSec('cam', { secim: null, tuslar: null, genis: [], surum: 0 })).durum, 409);
-    assert.equal((await widgetSec('cam', { secim: [], tuslar: null, genis: [], surum: 2 })).durum, 409);
-    assert.deepEqual(await widgetlar('cam'), { ...ilk.govde });
-    assert.deepEqual(await widgetlar('yonetici'), { secim: null, tuslar: null, genis: [], surum: 0 });
-  });
-
-  test('PRF-17: hepsini çıkaran kişinin listesi boş kalır, hazır dizilime dönen kişininki null olur; kalkmış anahtar saklanır', async () => {
-    const { surum } = await widgetlar('cam');
-    assert.deepEqual((await widgetSec('cam', { secim: [], tuslar: [], genis: [], surum })).govde, { secim: [], tuslar: [], genis: [], surum: surum + 1 });
-    assert.deepEqual(await widgetlar('cam'), { secim: [], tuslar: [], genis: [], surum: surum + 1 });
-    assert.deepEqual((await widgetSec('cam', { secim: null, tuslar: null, genis: [], surum: surum + 1 })).govde, { secim: null, tuslar: null, genis: [], surum: surum + 2 });
-    assert.deepEqual((await widgetSec('cam', { secim: ['kalkmis-kaynak'], tuslar: null, genis: [], surum: surum + 2 })).govde, { secim: ['kalkmis-kaynak'], tuslar: null, genis: [], surum: surum + 3 });
-  });
-
-  test('PRF-17: widget gövdesi başka kişiyi seçemez; biçimsiz, yinelenen ve sınırı aşan anahtar reddedilir', async () => {
-    const gecerli = { secim: [], tuslar: [], genis: [], surum: 0 };
-    const cok = (n: number) => Array.from({ length: n }, (_, i) => `k${String(i)}`);
-    const yanlis = async (degisen: object) => assert.equal((await widgetSec('operator', { ...gecerli, ...degisen })).durum, 400, JSON.stringify(degisen));
-    await yanlis({ kisiId: kisiler.get('cam') });
-    await yanlis({ secim: ['Stok_Kritik'] });
-    await yanlis({ secim: ['a', 'a'] });
-    await yanlis({ secim: cok(51) });
-    await yanlis({ tuslar: cok(7) });
-    await yanlis({ genis: cok(51) });
-    await yanlis({ genis: null });
-    await yanlis({ surum: -1 });
-    await yanlis({ surum: undefined });
-    assert.deepEqual(await widgetlar('operator'), { secim: null, tuslar: null, genis: [], surum: 0 });
-    for (const [sutun, adet] of [['secim', 51], ['tuslar', 7], ['genis', 51]] as const) {
-      await assert.rejects(
-        o().sahip.sorgu(`INSERT INTO profil_widget_tercihi (kisi_id, ${sutun}) VALUES ($1, $2)`, [kisiler.get('operator'), cok(adet)]),
-        new RegExp(`profil_widget_tercihi_${sutun}_sinir`),
-      );
-    }
   });
 
   const menuSec = (ad: string | null, govde: unknown) => istek<Record<string, unknown>>(ad, 'POST', '/profil/menu-sec', govde);

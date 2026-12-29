@@ -60,12 +60,6 @@ export const STOK_AYARLARI = {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Gece iş ve stok karşılaştırması',
     aciklama: 'Açıkken her gece 02:00\'den sonra her işin sayımlarından olması gereken stok yeniden hesaplanır; yazılan stokla farkı Malzemeler, Defter farkları görünümünde listelenir. Hiçbir kaydı değiştirmez. Kapalıyken (varsayılan) hesap yapılmaz, liste görünmez.',
   },
-  // 5247: kullanıcı kararı 26.12, iki hafta yazılıp bugünkü hesapla karşılaştırılır; hiçbir ekran okumaz.
-  'stok.parca-sahibi': {
-    modul: 'stok', tur: 'secim', varsayilan: 'yaz', baslik: 'Stoktaki parçanın hangi işin olduğu kaydı',
-    secenekler: [{ deger: 'yaz', etiket: 'Yazılsın ve her gece karşılaştırılsın' }, { deger: 'kapali', etiket: 'Kapalı' }],
-    aciklama: 'Açıkken, yarı mamul stokta her hareketle parçanın hangi işin olduğu da yazılır. Her gece 02:00\'den sonra ekranın hesabıyla karşılaştırılır; sonuç Malzemeler, Defter farkları görünümündedir. Hiçbir ekranı ve stok miktarını değiştirmez. Kapatılınca kayıt o anda durur; yeniden açılınca ilk gece baştan yazılır.',
-  },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',
     aciklama: 'Gönderilip bu süre içinde alınmayan teslim "süre doldu" notuyla iptal olur, stok kaynakta kalır, istek yeniden açılır. Boşsa teslim kendiliğinden düşmez.',

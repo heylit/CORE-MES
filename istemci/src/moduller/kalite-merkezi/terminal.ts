@@ -10,7 +10,7 @@ import type { EkranKaynagi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from './yeni/bugun/GirisKarari.tsx';
-import { HATALI_ANAHTARI, hataliKayitAnahtari, kararBekler } from './yeni/hatali/ortak.ts';
+import { HATALI_ANAHTARI, hataliKayitAnahtari } from './yeni/hatali/ortak.ts';
 import { ILK_PARCA_ANAHTARI, ilkParcaGovdesi } from './yeni/bugun/IlkParcaKarari.tsx';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './yeni/formlar/dsl.ts';
 import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formlar/sablonlar.ts';
@@ -58,8 +58,8 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
   return {
     onaylayabilir: etkin,
     ilkParca: etkin ? ilk.data?.emirler ?? [] : [],
-    // 4877, 5453: kararı yazılıp kurul imzasına ya da planlama onayına giden kayıtta terminalin yazacağı karar kalmaz.
-    hatali: etkin ? (hatali.data?.kayitlar ?? []).filter(kararBekler) : [],
+    // 4877: kararı yazılıp kurul imzasına giden kayıtta terminalin yazacağı karar kalmaz.
+    hatali: etkin ? (hatali.data?.kayitlar ?? []).filter((k) => k.kurul == null) : [],
     giris: etkin ? giris.data?.kayitlar ?? [] : [],
     formOnayi: etkin ? (veri?.frm ?? []).filter((r) => r.durum === 'Onay bekliyor') : [],
     kaynaklar: etkin ? [

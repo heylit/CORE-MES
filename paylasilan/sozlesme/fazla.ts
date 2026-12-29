@@ -41,10 +41,10 @@ export type SatisFazlaSorgusu = z.input<typeof satisFazlaSorgusu>;
 export const fazlaHareketi = z.object({
   anahtar: z.string(), tur: z.enum(['teslim', 'iade', 'bildirim', 'sevk']), belgeNo: z.string().nullable(), malKabulId: z.number().int().nullable(),
   miktar: ondalikMetinSemasi, birim: z.string(), zaman: zamanSemasi, kisiAd: z.string().nullable(), engel: z.string().nullable(),
-  // Yalnız sevkte: işinin günü ve durumu (işsizse null; bizimArac: işsiz ama taşıma bizde), ürünün emri ve bağlı olduğu teslim ("1/2").
+  // Yalnız sevkte: işinin günü ve durumu (işsizse null), ürünün emri ve bağlı olduğu teslim ("1/2").
   sevk: z.object({
     is: z.object({ id: z.number().int(), tarih: tarihSemasi, durum: z.enum(['havuzda', 'planlandi', 'yolda', 'tamamlandi']) }).nullable(),
-    cikti: z.boolean(), emirNo: z.string().nullable(), teslim: z.string().nullable(), bizimArac: z.boolean().optional(),
+    cikti: z.boolean(), emirNo: z.string().nullable(), teslim: z.string().nullable(),
   }).optional(),
 });
 export type FazlaHareketi = z.output<typeof fazlaHareketi>;

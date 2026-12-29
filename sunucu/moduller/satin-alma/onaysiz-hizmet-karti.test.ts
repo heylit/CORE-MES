@@ -13,7 +13,6 @@ import { logoTaslakKartAra, logoTaslakKartDurumlari } from '../malzemeler/disari
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER } from './kurallar.ts';
-import { KALITE_KATEGORISI_HERKESE, PLANLAMA_ONAYI_ISTENMEZ } from './test-ortak.ts';
 
 // 4701 a: onaya gönderilmiş yeni hizmet kartı hizmet talebinin kalemine seçilir; talep onayı ve satın alma adımı kart onaylanana kadar
 // 409 ile durur (4533 ile aynı kapı). Taslak, reddedilen ve verilen hizmet kartı seçilmez. Kartlar uydurmadır (ORN-).
@@ -62,7 +61,7 @@ describe('4701: talepte onay bekleyen hizmet kartı (gerçek PostgreSQL)', () =>
   const durumYaz = (kart: number, durum: string) => ortam!.sahip.sorgu('UPDATE malzeme_katalog_karti SET onay_durumu = $2 WHERE no = $1', [kart, durum]);
   const kod = async (kart: number): Promise<string> => (await ortam!.sahip.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [kart]))!.kod;
   const hizli = (malzemeNo: number, tur: string, ek: object = {}) =>
-    istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { kategori: 'Kalite', id: randomUUID(), tur, kalemler: [{ malzemeNo, miktar: '2', ...ek }] });
+    istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), tur, kalemler: [{ malzemeNo, miktar: '2', ...ek }] });
   const talepOku = async (id: string): Promise<{ durum: string; surum: number }> =>
     (await ortam!.sahip.tek<{ durum: string; surum: number }>('SELECT durum, surum FROM satin_alma_talep WHERE id = $1', [id]))!;
   // Talep onayı ayarı varsayılan açıktır (4542 a): hızlı açılan talep onaya düşer.
@@ -77,8 +76,6 @@ describe('4701: talepte onay bekleyen hizmet kartı (gerçek PostgreSQL)', () =>
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_onaysiz_hizmet');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
-    await ortam.sahip.sorgu(PLANLAMA_ONAYI_ISTENMEZ);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     c.mudur = await rolluKisi('mudur', 'mudur');

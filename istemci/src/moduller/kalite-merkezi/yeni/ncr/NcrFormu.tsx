@@ -11,10 +11,7 @@ import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { useKarantinaSorulari } from './KarantinaSorulari.tsx';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
-import { etkilenenMiktarHatasi, ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
-
-// Stoktan ne ayrıldığını söyleyen yeşil bildirim okunacak kadar kalır; sorun söyleyen kırmızı bildirim kapatılana dek durur.
-const AYIRMA_BILGISI_MS = 8000;
+import { ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
 
 // Kapama ve MRB kararı kalite mühendisinindir: yetkisi olmayana bu seçenekler gösterilmez (kayıttaki değer korunur).
 function secenekler(liste: readonly string[], izinli: boolean, sinirli: readonly string[], mevcut: string | undefined): string[] {
@@ -35,7 +32,7 @@ export function ncrAlanlari(veri: KmVerisi, yetki: KmYetkisi, rec: Ncr | null): 
     { k: 'lot', etiket: 'Lot / seri no' },
     { k: 'proje', etiket: 'Proje', genis: 'yarim' },
     { k: 'emir', etiket: 'İş emri / sipariş', liste: 'emir' },
-    { k: 'miktar', etiket: 'Etkilenen miktar', tur: 'sayi', enAz: 0, gecersiz: (d) => etkilenenMiktarHatasi(d as Partial<Ncr>, rec) },
+    { k: 'miktar', etiket: 'Etkilenen miktar', tur: 'sayi', enAz: 0 },
     { k: 'hataTipi', etiket: 'Hata tipi', tur: 'secim', secenekler: HATA, varsayilan: HATA[0] },
     { k: 'tedarikci', etiket: 'İlgili tedarikçi', tur: 'secim', genis: 'yarim', secenekler: [['', '—'], ...veri.sup.map((s) => [s._id, `${s.kod ?? ''} ${s.ad ?? ''}`] as const)] },
     { k: 'sorumlu', etiket: 'Sorumlu', liste: 'kisi' },
@@ -89,16 +86,10 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
     if (sorun) { bildir('hata', `${sorun.metin}.`); return false; }
     // Soru penceresi açıkken ekran yenilenir: cevap da ilk isteğin sürümüyle gider ki arada başkasının yazdığı ezilmesin.
     const surum = komut.beklenenSurum('ncr', rid);
-    const sonuc = await sorular.sor(kayit.mrb, (cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
-    if (sonuc === null) {
-      if (kayit.durum === KAPALI) bildir('hata', 'Kapanış gönderilmedi.');
-      else bildir('bilgi', 'Kaydedilmedi; yazdıklarınız formda duruyor.');
-      return false;
-    }
+    const sonuc = await sorular.sor((cevap) => komut.kaydet('ncr', kayit, { ...cevap, surum }));
+    if (sonuc === null) { bildir('hata', 'Kapanış gönderilmedi.'); return false; }
     if (sonuc.uyari) bildir('hata', sonuc.uyari);
-    const yazildi = rec ? 'NCR güncellendi' : 'NCR kaydedildi';
-    if (sonuc.bilgi) bildir('tamam', `${yazildi}. ${sonuc.bilgi}`, { sure: AYIRMA_BILGISI_MS });
-    else bildir('tamam', yazildi);
+    bildir('tamam', rec ? 'NCR güncellendi' : 'NCR kaydedildi');
     kapat();
     return true;
   };
@@ -111,10 +102,7 @@ export function NcrFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
         ilk={ilk}
         adimlar={adimlar}
         kaydet={kaydet}
-        denetle={(d) => [
-          ...(etkilenenMiktarHatasi(d as Partial<Ncr>, rec) === undefined ? [] : [{ metin: 'Etkilenen miktar geçersiz', adim: 1, alan: 'miktar' }]),
-          ...ncrSorunlari(d as Partial<Ncr>).map((s) => ({ metin: s.metin, adim: 3 })),
-        ]}
+        denetle={(d) => ncrSorunlari(d as Partial<Ncr>).map((s) => ({ metin: s.metin, adim: 3 }))}
         sonuc={(d) => (
           <p>
             Ciddiyet: <Damga ton={ciddiyetTonu(d.ciddiyet as string | undefined)}>{String(d.ciddiyet ?? '')}</Damga>{' '}

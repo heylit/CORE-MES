@@ -1,6 +1,5 @@
 import type { IstasyonSepetiSatiri, OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { birimliMiktar } from './gorunum.ts';
-import { adetMetni, parcaSayisi, type Olcu } from './parca-adedi.ts';
 
 // 4704: kart okutma ekranının kararları; ekran yalnız çizer. Adımı sunucu seçer (hedefAdimlar), burada düğme, durum ve sayılar türer.
 export type KartEmri = NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['kartEmri']>;
@@ -88,40 +87,26 @@ export const terminalAdresi = (emirId: number, isEmriId: number, kartId: number 
 // Malzemenin birimi; bilinmiyorsa null. İşlenmiş parça da hammaddenin biriminde (ör. kg) izlenebilir, statüsü olması adet demek değildir.
 export type BirimBul = (malzemeId: number, kod: string | null) => string | null;
 const adetMi = (birim: string | null): boolean => birim?.trim().toLocaleLowerCase('tr') === 'adet';
-// Satırın ölçüsü: ara adım parçası parçayla (bir parçası 0,0175 çubuk ya da 1,2 kg olabilir), öteki malzeme kendi biriminde. Bilinmiyorsa null.
-interface OlculenSatir { malzemeId: number; kod?: string | null | undefined; statuId?: number | null | undefined; birAdet?: number | undefined }
-export type OlcuBul = (x: OlculenSatir) => Olcu | null;
-export const olcuBul = (birimi: BirimBul, parcaBirimleri: readonly { malzemeId: number; statuId: number | null; birAdet: number }[]): OlcuBul => (x) => {
-  const bilinen = x.birAdet ?? (x.statuId == null ? undefined : parcaBirimleri.find((y) => y.malzemeId === x.malzemeId && y.statuId === x.statuId)?.birAdet);
-  if (bilinen !== undefined && bilinen !== 1) return { birAdet: bilinen };
-  const birim = birimi(x.malzemeId, x.kod ?? null);
-  // Adetle izlenen çubuğun işlenmiş hâlinde bir parçanın payı okunamadıysa sayı çubuktur, parça diye yazılmaz.
-  if (birim === null || (bilinen === undefined && x.statuId != null && parcaBirimleri.length > 0 && adetMi(birim))) return null;
-  return { birim };
-};
-const olcuBirimi = (o: Olcu): string | null => (o.birAdet === undefined ? o.birim ?? null : 'adet');
-const sayisi = (miktar: string | number, o: Olcu): number => (o.birAdet === undefined ? Number(miktar) : parcaSayisi(miktar, o.birAdet));
-// Satırların adedi: başka birimdeki satır (artan çubuk) adete katılmaz. Ölçüsü bilinmeyen satır varsa ya da hiçbiri adet değilse bilinmez.
-export function adetToplami(satirlar: readonly (OlculenSatir & { miktar: string })[], olcu: OlcuBul): number | null {
-  const olculer = satirlar.map((x) => olcu(x));
-  if (olculer.includes(null) || (satirlar.length > 0 && !olculer.some((o) => adetMi(olcuBirimi(o!))))) return null;
-  return satirlar.reduce((t, x, i) => (adetMi(olcuBirimi(olculer[i]!)) ? t + sayisi(x.miktar, olculer[i]!) : t), 0);
+// Satırların adedi: başka birimdeki satır (artan çubuk) adete katılmaz. Birimi bilinmeyen satır varsa ya da hiçbiri adet değilse bilinmez.
+export function adetToplami(satirlar: readonly { malzemeId: number; kod: string | null; miktar: string }[], birimi: BirimBul): number | null {
+  const birimler = satirlar.map((x) => birimi(x.malzemeId, x.kod));
+  if (birimler.includes(null) || (satirlar.length > 0 && !birimler.some(adetMi))) return null;
+  return satirlar.reduce((t, x, i) => (adetMi(birimler[i]!) ? t + Number(x.miktar) : t), 0);
 }
 // Gelen teslimlerin tek sözle toplamı. Birimler karışık ya da bilinmiyorsa miktarlar toplanmaz, teslim sayısı yazılır.
-export function gelenMetni(gelenler: readonly (OlculenSatir & Pick<Teslim, 'miktar'>)[], olcu: OlcuBul): string {
-  const olculer = gelenler.map((t) => olcu(t));
-  if (gelenler.length === 1) return adetMetni(gelenler[0]!.miktar, olculer[0] ?? {});
-  const birimler = new Set(olculer.map((o) => (o === null ? null : olcuBirimi(o))));
+export function gelenMetni(gelenler: readonly Pick<Teslim, 'miktar' | 'malzemeId'>[], birimi: BirimBul): string {
+  const birimler = new Set(gelenler.map((t) => birimi(t.malzemeId, null)));
   const [birim] = birimler;
+  if (gelenler.length === 1) return birimliMiktar(gelenler[0]!.miktar, birim);
   if (birimler.size !== 1 || birim == null) return `${String(gelenler.length)} teslim`;
-  return birimliMiktar(toplam(gelenler.map((t, i) => ({ miktar: String(sayisi(t.miktar, olculer[i]!)) }))), birim);
+  return birimliMiktar(toplam(gelenler), birim);
 }
 const toplam = (satirlar: readonly { miktar: string }[]): string => String(Math.round(satirlar.reduce((t, x) => t + Number(x.miktar), 0) * 1000) / 1000);
 // Rotada bir istasyondaki parça: işlenmemişi ve işlenmişi birlikte, birim başına tek sayı. Satırın miktarı gönderilip alınmamışı da
 // içerir; o pay burada değil, yoldadır. Olmayan pay null.
-export function yerMetni(satirlar: readonly { miktar: string; yolda: string; birim: string | null; birAdet?: number | undefined }[]): { burada: string | null; yolda: string | null } {
+export function yerMetni(satirlar: readonly { miktar: string; yolda: string; birim: string | null }[]): { burada: string | null; yolda: string | null } {
   const yaz = (pay: (x: { miktar: string; yolda: string }) => number): string | null => {
-    const dolu = satirlar.filter((x) => pay(x) > 0).map((x) => (x.birAdet === undefined ? { birim: x.birim, miktar: String(pay(x)) } : { birim: 'adet', miktar: String(parcaSayisi(pay(x), x.birAdet)) }));
+    const dolu = satirlar.map((x) => ({ birim: x.birim, miktar: String(pay(x)) })).filter((x) => Number(x.miktar) > 0);
     const birimler = [...new Set(dolu.map((x) => x.birim))];
     return dolu.length === 0 ? null : birimler.map((b) => birimliMiktar(toplam(dolu.filter((x) => x.birim === b)), b)).join(', ');
   };

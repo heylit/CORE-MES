@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
-import { secimDairesi, tedarikciIslemi } from './teklif-ekrani.ts';
 import { R1 } from './satin-alma-siparis-degistir.veri.ts';
 
 // 5259: teklifin diğer masrafı iki kutudur (tedarikçiye 50, başkasına 120; mal 120 TRY). Karşılaştırma toplamı 290, siparişinki 170'tir.
@@ -67,24 +66,25 @@ for (const buyuk of [false, true]) {
     test(`teklif girişinde iki kutu ayrı yazılır, para birimi yanlarındadır${ek}`, async ({ page, ac }, bilgi) => {
       const yazilan = await hazirla(page, 'degerlendirme', ESKI);
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
-      await tedarikciIslemi(page, 'ORN Tedarik A', 'Teklif koşulları');
-      const pencere = page.getByRole('dialog', { name: 'ORN Tedarik A: teklif koşulları' });
-      const tedarikciye = pencere.getByRole('textbox', { name: /^Tedarikçiye ödenen masraf \(.+\)/ });
-      const baskasina = pencere.getByRole('textbox', { name: /^Başkasına ödenen masraf \(.+\)/ });
+      await page.getByRole('button', { name: 'ORN Tedarik A teklifini düzenle' }).click();
+      await page.getByRole('button', { name: /^Diğer ayrıntılar/ }).click();
+      const tedarikciye = page.getByRole('textbox', { name: 'ORN Tedarik A: Tedarikçiye ödenen masraf' });
+      const baskasina = page.getByRole('textbox', { name: 'ORN Tedarik A: Başkasına ödenen masraf' });
       await expect(tedarikciye).toHaveValue('170');
       await expect(baskasina).toHaveValue('');
       await tedarikciye.fill('50');
       await baskasina.fill('120');
       await baskasina.evaluate((e) => { e.scrollIntoView({ block: 'center' }); });
       await tasmasiz(page, bilgi, 'teklif-girisi');
-      await pencere.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await page.getByRole('region', { name: 'Teklif girişi' }).getByRole('button', { name: 'Teklifi kaydet' }).click();
       await expect.poll(() => yazilan[0]?.teklifler.find((t) => t.firmaId === 1)).toMatchObject(AYRI);
     });
 
     test(`tek teklif formunda iki kutu yan yana, dar ekranda alt alta${ek}`, async ({ page, ac }, bilgi) => {
       await hazirla(page, 'degerlendirme', AYRI);
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
-      await tedarikciIslemi(page, 'ORN Tedarik A', 'Kademe ve alternatif');
+      await page.getByRole('button', { name: 'ORN Tedarik A teklifini düzenle' }).click();
+      await page.getByRole('button', { name: 'Kademe ve alternatif' }).click();
       const [t, b] = [page.getByLabel(/^Tedarikçiye ödenen masraf/), page.getByLabel(/^Başkasına ödenen masraf/)];
       await expect(t).toHaveValue('50');
       await expect(b).toHaveValue('120');
@@ -110,10 +110,9 @@ for (const buyuk of [false, true]) {
     test(`onay formunda avans ve vadeli yalnız tedarikçiye ödenenden${ek}`, async ({ page, ac }, bilgi) => {
       await hazirla(page, 'degerlendirme', { ...AYRI, avansYuzdesi: '30' });
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
-      for (const kalem of ['ORN-MIL-20', 'ORN-PUL-8']) await secimDairesi(page, kalem, 'ORN Tedarik A').click();
+      for (const kalem of ['ORN-MIL-20', 'ORN-PUL-8']) await page.getByRole('button', { name: `${kalem}: ORN Tedarik A teklifini seç` }).click();
       const plan = page.locator('.doc-onay-formu .ekf-sec td').last();
-      await page.getByRole('button', { name: 'Karşılaştırma işlemleri' }).click();
-      await page.getByRole('menuitem', { name: 'Onay formu' }).click();
+      await page.getByRole('button', { name: 'Onay formu', exact: true }).click();
       // Karar 290; tedarikçiye ödenen 170'in %30'u 51.
       await expect(plan).toContainText(/avans 51 .*vadeli 119 .*başkasına ödenen 120 /);
       await expect(page.getByText('Onay formu için önce karar verin.')).toHaveCount(0);
@@ -122,9 +121,11 @@ for (const buyuk of [false, true]) {
     });
 
     test(`hesap dökümünde masraf kime ödendiğine göre iki satırdır${ek}`, async ({ page, ac }, bilgi) => {
+      test.skip(page.viewportSize()!.width === 360, 'Dar listede "Hesabı göster" düğmesi yoktur');
       await hazirla(page, 'degerlendirme', { ...AYRI, avansYuzdesi: '30' });
       await ac(`/satin-alma/talepler?talep=${ID}&bolum=quotes`);
-      await tedarikciIslemi(page, 'ORN Tedarik A', 'Hesabı göster');
+      await page.getByText('Ayrıntılı karşılaştırma ve kalem bölme').click();
+      await page.locator(`[data-act="calc"][data-qid="${(R1['teklifler'] as { id: string }[])[0]!.id}"]:visible`).click();
       const satir = page.locator('table.calc tr', { hasText: /^\s*Başkasına ödenen masraf/ });
       await expect(satir).toContainText('120');
       await satir.scrollIntoViewIfNeeded();

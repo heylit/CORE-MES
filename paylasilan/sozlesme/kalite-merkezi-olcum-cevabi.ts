@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { kmGorulenAyirma } from './kalite-merkezi-ayirma.ts';
 import { KM_NITEL_SONUCLAR, KM_OLCUM_KAYNAKLARI } from './kalite-merkezi-studyo.ts';
 
 // 4877 D3b: sınır dışı ölçüme tek cevap. "yanlis-yazim" ölçümü silmez, hesaplardan düşürür; ölçü yeniden ölçülecek olur.
@@ -7,10 +6,7 @@ export const KM_OLCUM_CEVAPLARI = ['yanlis-yazim', 'dogru'] as const;
 export type KmOlcumCevabi = (typeof KM_OLCUM_CEVAPLARI)[number];
 
 export const kmOlcumCevabiParametresi = z.object({ olcumId: z.coerce.number<number>().int().positive().max(Number.MAX_SAFE_INTEGER) });
-// "dogru" parçayı kalite kararına ayırır; gorulen ön izlemedeki hesaptır, verilmezse ayrılacak parça yok sayılır.
-export const kmOlcumCevabiGovdesi = z.object({ cevap: z.enum(KM_OLCUM_CEVAPLARI), gorulen: kmGorulenAyirma.optional() });
-// ayrilan: karara ayrılan parça. Ayırma hata verirse cevap yine yazılır; o zaman 0'dır. "yanlis-yazim" parça ayırmaz, null.
-export const kmOlcumCevabiSonucu = z.object({ tamam: z.literal(true), ayrilan: z.number().int().nonnegative().nullable() });
+export const kmOlcumCevabiGovdesi = z.object({ cevap: z.enum(KM_OLCUM_CEVAPLARI) });
 
 export const kmCevapBekleyen = z.object({
   olcumId: z.number().int().positive(),
@@ -36,7 +32,6 @@ export const kmCevapBekleyen = z.object({
 });
 export const kmCevapBekleyenlerCevabi = z.object({ olcumler: z.array(kmCevapBekleyen) });
 
-export type KmOlcumCevabiSonucu = z.output<typeof kmOlcumCevabiSonucu>;
 export type KmOlcumCevabiGovdesi = z.input<typeof kmOlcumCevabiGovdesi>;
 export type KmCevapBekleyen = z.output<typeof kmCevapBekleyen>;
 export type KmCevapBekleyenlerCevabi = z.output<typeof kmCevapBekleyenlerCevabi>;

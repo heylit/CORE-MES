@@ -10,7 +10,6 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -44,7 +43,7 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
   });
   const talepAc = async (cerez: string): Promise<Talebim> => {
     const r = await istek(cerez, 'POST', '/satin-alma-talepleri/hizli-ac', {
-      kategori: 'Kalite', id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }],
+      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '' }],
     });
     assert.equal(r.statusCode, 200, r.body);
     return r.json();
@@ -58,7 +57,6 @@ describe('satin-alma talep işleme alınma (4507 madde 6, gerçek PostgreSQL)', 
 
   before(async () => {
     ortam = await testVeritabaniKur('satin_alma_talep_statusu');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

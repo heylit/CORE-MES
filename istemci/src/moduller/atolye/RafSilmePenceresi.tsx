@@ -5,7 +5,7 @@ import { Dugme, Pencere, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { eldeOlanlar, sayiMetni } from './kurallar.ts';
+import { sayiMetni } from './kurallar.ts';
 import { rafGozleriOku, stokOkurMu } from './veri.ts';
 
 export interface SilinecekRaf { id: number; kod: string; aktif: boolean; gozAdedi: number }
@@ -19,7 +19,7 @@ async function rafMalzemeleriOku(rafId: number): Promise<Satir[]> {
   for (let i = 0; i < gozler.length; i += 500) {
     const idler = gozler.slice(i, i + 500).map((g) => g.id).join(',');
     for (const g of (await api.get<GozOzetleriCevabi>(`/stok/goz-ozetleri?gozIdler=${idler}`)).gozler) {
-      for (const m of eldeOlanlar(g.malzemeler)) {
+      for (const m of g.malzemeler) {
         satirlar.push({
           adres: adres.get(g.gozId) ?? '',
           malzeme: m.ad ?? `Malzeme ${m.malzemeId}`,

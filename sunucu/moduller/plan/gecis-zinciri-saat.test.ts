@@ -210,9 +210,7 @@ describe('plan (gerçek PostgreSQL): sahada süren iş canlıya kalan süresiyle
     const once = await yaz(-20);
     assert.ok(once.ardil >= once.suren - DK, 'ardıl süren işin arkasındadır');
     for (const dk of [5, 12]) assert.deepEqual(await yaz(dk), once, `plandaki başlangıç 10:${String(dk).padStart(2, '0')}`);
-    // Elle bir saat ileriye sıralanmış süren iş plandaki bitişini korur (A4); elle sırası yoksa gerçeği geçerlidir.
-    assert.deepEqual(await yaz(74), once, 'elle sırası olmayan ileri yer');
-    await vt().tx((db) => db.sorgu('UPDATE plan_yerlesimi SET elle_sira = 2 WHERE is_emri_id = $1', [k.a10]));
+    // Şimdiden bir saat ileriye alınmış süren iş plandaki bitişini korur.
     assert.equal((await yaz(74)).suren, SABIT_AN + (74 + 30 * 60) * DK);
   });
 });

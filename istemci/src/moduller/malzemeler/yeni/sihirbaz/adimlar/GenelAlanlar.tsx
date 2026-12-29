@@ -32,7 +32,7 @@ export function GenelBaslangic() {
     if (d.g.kat !== k) {
       // Hizmetin adı ve yönü gruptan bağımsızdır; önden dolu gelen ya da yazılmış değer grup seçilince silinmez.
       const { ad, yon } = d.g;
-      y.g = { kat: k, ...(d.g.tedarik ? { tedarik: d.g.tedarik } : {}), ...(d.tur === 'hizmet' ? { ...(ad ? { ad } : {}), ...(yon ? { yon } : {}) } : {}) };
+      y.g = { kat: k, ...(d.tur === 'hizmet' ? { ...(ad ? { ad } : {}), ...(yon ? { yon } : {}) } : {}) };
       const c = S.DB_KAT[k];
       if (d.tur === 'demirbas' && c) {
         Object.assign(y.g, {
@@ -77,13 +77,11 @@ export function GenelBaslangic() {
 }
 
 // Seçimli alan (prototipte `gAlanHTML` sec/coklu kolu).
-export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: string[]) => unknown }) {
+export function GenelSecim({ a }: { a: Alan }) {
   const { taslak: d, b, degistir } = useSihirbaz();
   const gosterim = hizmetEtiketi(d, b);
   const v = d.g[a.k];
-  // Çokluya çevrilmiş alanda eski kartın tek metni bir seçimdir.
-  const secilenler = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : x ? [String(x)] : []);
-  const cur = secilenler(v);
+  const cur = a.tip === 'sec' ? (v ? [String(v)] : []) : (Array.isArray(v) ? v.map(String) : []);
   const etiket = a.ad + (K.alanZorunlu(d, a, b) ? ' *' : '');
   const sec = (x: string) => {
     if (a.tip === 'sec') {
@@ -97,10 +95,9 @@ export function GenelSecim({ a, yazilacak }: { a: Alan; yazilacak?: (secim: stri
       return;
     }
     degistir((t) => {
-      const s = new Set(secilenler(t.g[a.k]));
+      const s = new Set(Array.isArray(t.g[a.k]) ? (t.g[a.k] as string[]) : []);
       if (s.has(x)) s.delete(x); else s.add(x);
-      const y = yazilacak ? yazilacak([...s]) : [...s];
-      if (y === undefined) delete t.g[a.k]; else t.g[a.k] = y;
+      t.g[a.k] = [...s];
     });
   };
   return (

@@ -2,7 +2,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import {
-  ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirAyrintiSorgusu, emirCevabi,
+  ADIMLI_OKUMA_ISLEMLERI, EMRIN_HATALILARI_OKUMA, HATALI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, kismiFasonGovdesi, kismiFasonCevabi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
@@ -18,8 +18,6 @@ import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, SAYIM_DUZELTME_IS
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
-import { isAcmaUclari } from './is-acma/uclar.ts';
-import { reworkOnerisiUclari } from './rework-onerisi/uclar.ts';
 import { alternatifSecimiUclari } from './alternatif-secimi/uclar.ts';
 import { haftalikRaporUclari } from './haftalik-rapor/uclar.ts';
 import { ogrenilenUclari } from './ogrenilenler/uclar.ts';
@@ -34,7 +32,6 @@ import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { telafiAcCevabi, telafiAcGovdesi, telafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { telafiAc, telafiDurumu } from './telafi.ts';
-import { bekleyenIslerUclari } from './bekleyen-isler/uclar.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi, siparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
@@ -103,9 +100,8 @@ const emirUclari = [
     yol: '/uretim-emirleri/:id',
     yetki: KATILIM_OKUMA,
     parametre: emirParametresi,
-    sorgu: emirAyrintiSorgusu,
     cevap: emirAyrintiCevabi,
-    isle: ({ db, parametre, sorgu }) => emirAyrintisi(db, parametre.id, sorgu.isEmriId ?? null),
+    isle: ({ db, parametre }) => emirAyrintisi(db, parametre.id),
   }),
   // 3050 a: emri düzenleyebilen kişi bekletir ve bekletmeyi kaldırır (yeni yetki yok). Emrin durumu değişmez.
   // 3771 a: kartı olmayan operatör yetkiliyi çağırır; yetkili telefondan izin verir ya da reddeder. İzinle başlatma terminal yolundadır.
@@ -210,7 +206,7 @@ const emirUclari = [
     parametre: adimParametresi,
     govde: adimTamamlaGovdesi,
     cevap: adimCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => adimTamamla(db, kullanici.id, parametre.id, parametre.adimId, govde.tamam, govde.kanit, govde.isEmriId),
+    isle: ({ db, kullanici, parametre, govde }) => adimTamamla(db, kullanici.id, parametre.id, parametre.adimId, govde.tamam, govde.kanit),
   }),
   uc({
     yontem: 'POST',
@@ -230,7 +226,7 @@ const emirUclari = [
     parametre: emirParametresi,
     govde: talimatAtlamaGovdesi,
     cevap: talimatAtlamaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => talimatAtlamaYaz(db, kullanici.id, parametre.id, govde.eylem, govde.adimIdler, govde.isEmriId),
+    isle: ({ db, kullanici, parametre, govde }) => talimatAtlamaYaz(db, kullanici.id, parametre.id, govde.eylem, govde.adimIdler),
   }),
   uc({
     yontem: 'POST',
@@ -428,7 +424,7 @@ const adimliUclar = [
     yetki: ADIMLI_OKUMA,
     parametre: emirParametresi,
     cevap: adimliEmirCevabi,
-    isle: async ({ db, parametre }) => ({ emir: await isEmri.adimliGorunum(db, parametre.id) }),
+    isle: async ({ db, parametre }) => ({ emir: await isEmri.adimliAyrinti(db, parametre.id) }),
   }),
   uc({
     yontem: 'GET',
@@ -748,7 +744,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.planaAl(db, kullanici, parametre.id, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   uc({
@@ -762,7 +758,7 @@ const adimliUclar = [
     isle: async ({ db, kullanici, parametre, govde }) => {
       if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [], talepler: govde.kapatilacakTalepler ?? [] });
       else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum, govde.kapatilacakTalepler ?? []);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 3576: iptal penceresi alt emirleri, kapanacak hazırlık görevlerini ve uyarı talepleri okur; yetki iptalin kendisidir.
@@ -793,7 +789,7 @@ const adimliUclar = [
     cevap: arsiveAlCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await arsiveAl(db, kullanici, parametre.id, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Excel ile var olan emirleri güncelleme (2627, 2704): satırlar tek kayıt komutlarından geçer; tek transaction, istek kimliği zorunlu.
@@ -808,7 +804,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.oncelikDegistir(db, kullanici, parametre.id, govde.oncelik, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 4474: başlamamış, terminale gitmemiş, malzemesi çıkmamış emrin adedi nedenle değişir; ön izleme aynı kuralla engeli ve sonucu söyler.
@@ -831,7 +827,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await adetDegistir(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 3755: revizyonu seçilmemiş açık emre parça revizyonu sabitlenir; değer değişiklik defterine (emrin geçmişi) düşer.
@@ -845,7 +841,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await parcaRevizyonuSec(db, kullanici, parametre.id, govde.revizyonId, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // UE-TB (3244 b): başlamamış emrin teslimi sipariş satırının güncel terminine yeniden bağlanır.
@@ -859,7 +855,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.teslimBagla(db, kullanici, parametre.id, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 3429-3 G: sipariş kaleminin termini emrin tesliminden farklıysa öneri; planlayıcı uygular ya da yoksayar.
@@ -889,7 +885,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await terminKarariVer(db, kullanici, parametre.id, govde, karar);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   })),
   // 3099: bölünmüş alt emrin türü sonradan değişir; eski ve yeni değer kim ve ne zamanla kayda girer.
@@ -903,7 +899,7 @@ const adimliUclar = [
     tekrarKorumali: true,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.emirTuruDegistir(db, kullanici, parametre.id, govde.emirTuru, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Açılmış emirde başlamamış adım içeriye ya da fasona alınır (rota değişmez); kim ve ne zaman kaydedilir.
@@ -916,7 +912,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       await isEmri.uretimYeriDegistir(db, kullanici, parametre.id, govde, denetimEki);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   uc({
@@ -928,7 +924,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.adimKaynagi(db, kullanici, parametre.id, govde.opNo, govde.kaynak, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 4549: bir operasyonda birden çok makine ya da kişi; liste bütün olarak yazılır (birincil adım kaynağıdır).
@@ -942,7 +938,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.adimAdaylari(db, kullanici, parametre.id, govde.opNo, govde.adaylar, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 4549 D4: başlamamış iş emrinin adı, türü ve süreleri; emrin başlangıç, teslim ve açıklaması.
@@ -956,7 +952,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.isEmriDuzenle(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   uc({
@@ -969,7 +965,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.emirDuzenle(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Bölme yinelenirse parti iki kez bölünür: istek kimliği zorunludur.
@@ -983,7 +979,7 @@ const adimliUclar = [
     cevap: partiBolCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { altEmirId, ayriEmir } = await isEmri.partiyiBol(db, kullanici, parametre.id, govde, bolmeCozuculeri());
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), altEmirId, ayriEmir: ayriEmir === true };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), altEmirId, ayriEmir: ayriEmir === true };
     },
   }),
   // 4323 D3b: Bölme penceresinin varsayılan partileri (siparişin teslim takvimi); okuma, emri okuyan görür.
@@ -1006,7 +1002,7 @@ const adimliUclar = [
     cevap: partilereDagitCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const sonuc = await isEmri.partilereDagit(db, kullanici, parametre.id, govde, bolmeCozuculeri());
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), ...sonuc };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), ...sonuc };
     },
   }),
   uc({
@@ -1019,7 +1015,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.partileriBirlestir(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Ek adım yinelenirse kola iki adım girer: istek kimliği zorunludur (UE-PB4).
@@ -1033,7 +1029,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.ekAdimEkle(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // 4322 a: telafi emri (UE-TF-1..4). Okuma emir okumasıyla, açılış emir açma yetkisiyle; iki açılış yeri (emir sayfası, Kalite Merkezi) bu uçtur.
@@ -1066,7 +1062,7 @@ const adimliUclar = [
     cevap: gecmisGirisCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { uyari } = await gecmisGir(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), uyari };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), uyari };
     },
   }),
   // 4248 E1 (madde 3-4 a): Üretim akışında saatle üretim girişi; terminal komutlarından geçer, adım-yaz rollerinde.
@@ -1130,7 +1126,7 @@ const adimliUclar = [
     cevap: gecmisGirisCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { uyari } = await gecmisGeriAl(db, kullanici, parametre.id, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), uyari };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), uyari };
     },
   }),
   uc({
@@ -1142,7 +1138,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.ekAdimKaldir(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // E-1, 224: emir açma ekranlarının proje ve sipariş satırı seçenekleri; açma işlemlerinden biri yeter, servis yeniden denetler.
@@ -1196,7 +1192,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.rotasizAdimEkle(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   uc({
@@ -1208,7 +1204,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.rotasizAdimDuzenle(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   uc({
@@ -1220,7 +1216,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.rotasizAdimSil(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Plan kaldırma kola adım kopyalar; yinelenirse ikinci kez kopyalamasın diye istek kimliği zorunludur (UE-PB8).
@@ -1234,7 +1230,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.birlesmePlani(db, kullanici, parametre.id, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
   // Okutulan emrin sıradaki fason iş emri (kart #97): Malzeme · Teslim panelindeki "Fasona gönder" bölümü; yalnız gönderebilen okur.
@@ -1280,7 +1276,7 @@ const adimliUclar = [
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const firma = govde.firmaId === undefined ? undefined : { firmaId: govde.firmaId, fasonIsaretle: govde.fasonIsaretle === true, ek: denetimEki };
       const { hareketId, tasinamayan } = await isEmri.fasonGidis(db, kullanici, parametre.id, parametre.isEmriId, govde.adet, govde.engelOnayi, firma);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), hareketId, tasinamayan };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), hareketId, tasinamayan };
     },
   }),
   // 4669: adımın bir kısmı fasona (kol + fason tek işlemde). Servis bölme ve fason yetkisini birlikte ya da plan canlıya almayı ister;
@@ -1295,7 +1291,7 @@ const adimliUclar = [
     cevap: kismiFasonCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
       const { altEmirId } = await isEmri.kismiFason(db, kullanici, parametre.id, parametre.isEmriId, govde, denetimEki);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), altEmirId };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), altEmirId };
     },
   }),
   // 4410: fazla yazılmış gidişin ters kaydı. Uç fason yetkisini, servis ayrıca stok geri alma yetkisini ister (parça stokta geri taşınır).
@@ -1311,7 +1307,7 @@ const adimliUclar = [
     cevap: fasonGidisDuzeltCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       const c = await fasonGidisDuzelt(db, kullanici, parametre.id, parametre.isEmriId, parametre.hareketId, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id), ...c };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), ...c };
     },
   }),
   uc({
@@ -1323,7 +1319,7 @@ const adimliUclar = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre }) => {
       await isEmri.fasonTamamla(db, kullanici, parametre.id, parametre.isEmriId);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
 ];
@@ -1501,7 +1497,7 @@ const hataliUclari = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await isEmri.reworkAdimiYaz(db, kullanici, parametre.id, parametre.isEmriId, govde);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
 ];
@@ -1590,7 +1586,7 @@ const kapanisUclari = [
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
       await emirKapat(db, kullanici, parametre.id, govde.surum);
-      return { emir: await isEmri.adimliGorunum(db, parametre.id) };
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),
 ];
@@ -1674,6 +1670,6 @@ const terminalKuraliUclari = [
 ];
 
 export const uclar = [
-  ...aramaUclari, ...isAcmaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...reworkOnerisiUclari, ...bekleyenIslerUclari, ...kapanisUclari, ...disIslemEmriUclari,
+  ...aramaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...kapanisUclari, ...disIslemEmriUclari,
   ...terminalKuraliUclari, ...ogrenilenUclari,
 ];

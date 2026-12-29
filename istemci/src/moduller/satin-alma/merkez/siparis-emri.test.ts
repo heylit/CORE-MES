@@ -107,7 +107,7 @@ describe('siparisEmriGirdisi', () => {
   const kaynak = { tedarikci: { ad: 'ORN', eposta: '' }, kurum: { unvan: 'ORN Firma', eposta: '' }, ayar: { ...BOS_SIPARIS_EMRI_AYARI, teslimYeri: 'ORN ambar', kdvOrani: '20' } };
 
   it('net birim fiyat iskonto düşülmüş; teslim satır termini, yoksa kalemin istenen teslimi; nakliye ayrı satır; para birimi siparişinki', () => {
-    const g = siparisEmriGirdisi(r, o, '', kaynak);
+    const g = siparisEmriGirdisi(r, o, '', '30 gün vade', kaynak);
     expect(g.kalemler.map((k) => [k.net, k.teslim])).toEqual([[90, '2027-01-10'], [9.99 * 0.9, '2027-01-05']]);
     expect(g).toMatchObject({ siparisNo: null, rfqNo: 'ORN-RFQ-9', paraBirimi: 'USD', nakliye: 25, kdvOrani: 20, teslimYeri: 'ORN ambar', not: 'ORN not', onaylayan: { ad: 'ORN Onaycı' } });
     // 8,991 x 7 = 62,937 -> 62,94; 90 x 3 = 270; + nakliye 25 = 357,94; KDV 357,94 x %20 = 71,588 -> 71,59.
@@ -117,12 +117,12 @@ describe('siparisEmriGirdisi', () => {
   it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {
     const sartnameler = [{ ad: 'KPL-ORN, sürüm 2', ayrinti: ['Tip: II'] }];
     const o2 = { ...o, items: [r.items[0]!, { ...r.items[1]!, sartnameler }] } as OrderInfo;
-    expect(siparisEmriGirdisi(r, o2, '', kaynak).kalemler.map((k) => k.sartnameler)).toEqual([undefined, sartnameler]);
+    expect(siparisEmriGirdisi(r, o2, '', '', kaynak).kalemler.map((k) => k.sartnameler)).toEqual([undefined, sartnameler]);
   });
 
   it('5258: kademeli kalemde sipariş miktarının düştüğü kademe yazılır; satır yoksa en az miktar sayılır, satır varsa satırın miktarı', () => {
     const kq: Quote = { ...q, tiers: { k1: [{ min: 5, price: 80 }, { min: 20, price: 60 }] }, minQty: { k1: 5 } };
-    const net = (r3: PurchaseRequest) => { const k = siparisEmriGirdisi(r3, { ...o, q: kq }, '', kaynak).kalemler[0]!; return [k.miktar, k.net]; };
+    const net = (r3: PurchaseRequest) => { const k = siparisEmriGirdisi(r3, { ...o, q: kq }, '', '', kaynak).kalemler[0]!; return [k.miktar, k.net]; };
     const satirla = (qty: number) => ({ ...r, award: { ...r.award!, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty }] } }) as unknown as PurchaseRequest;
     expect(net(r)).toEqual([5, 72]);
     expect(net(satirla(4))).toEqual([4, 90]);
@@ -132,13 +132,13 @@ describe('siparisEmriGirdisi', () => {
 
   it('4921: oran siparişte seçilmediyse finansın genel oranı basılır, şablondaki yalnız ikisi de yoksa', () => {
     const kdv = (kdvOrani: string | null, genelKdvOrani: string | null) =>
-      siparisEmriGirdisi({ ...r, siparisGecmisi: { q1: { no: 0, kdvOrani, genelKdvOrani, degisiklikler: null } } }, o, '', { ...kaynak, ayar: { ...kaynak.ayar, kdvOrani: '18' } }).kdvOrani;
+      siparisEmriGirdisi({ ...r, siparisGecmisi: { q1: { no: 0, kdvOrani, genelKdvOrani, degisiklikler: null } } }, o, '', '', { ...kaynak, ayar: { ...kaynak.ayar, kdvOrani: '18' } }).kdvOrani;
     expect([kdv('10', '20'), kdv(null, '20'), kdv(null, null), kdv('0', '20')]).toEqual([10, 20, 18, 0]);
   });
 
   it('siparişte girilen KDV oranı şablonun önüne geçer; son kayıt ret ise onaylayan yok', () => {
     const r2 = { ...r, siparisGecmisi: { q1: { no: 0, kdvOrani: '10', degisiklikler: null } }, award: { ...r.award!, approvals: [{ id: 'a', at: 1, by: 'u', name: 'ORN', decision: 'rejected', note: '' }] } } as unknown as PurchaseRequest;
-    const g = siparisEmriGirdisi(r2, o, '2027-03-01', kaynak);
+    const g = siparisEmriGirdisi(r2, o, '2027-03-01', '', kaynak);
     expect(g.kdvOrani).toBe(10);
     expect(g.onaylayan).toBeNull();
     // Satır termini yoksa siparişin beklenen teslimi istenen teslimden önce gelir.

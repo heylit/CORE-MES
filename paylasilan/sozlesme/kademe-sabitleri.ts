@@ -38,7 +38,7 @@ export interface KademeVarsayilani {
   kapatilamaz: boolean;
 }
 
-// 3478-2 a: kaynaklar kapalı başlar (tek istisna stok.fason-teslim, 5415). "Önceki hale dön" ayar satırı olmayan kaynağı bu listeye göre açar: 3478'den önce
+// 3478-2 a: bütün kaynaklar kapalı başlar. "Önceki hale dön" ayar satırı olmayan kaynağı bu listeye göre açar: 3478'den önce
 // varsayılanı açık olan ve okuyucusu bağlı kaynaklar.
 export const ESKI_ACIK_KADEMELER = [
   'projeler.hazirlik', 'projeler.gorev', 'satin-alma.talep-onay', 'satin-alma.siparis-verilmedi', 'satin-alma.teklif-cevapsiz', 'satin-alma.teslim',
@@ -176,12 +176,6 @@ export const KADEME_KAYNAKLARI = {
   'uretim-emirleri.bekleme-suruyor': {
     ad: 'Emir aynı nedenle iki gündür bekliyor', grup: 'Üretim', sayac: 'bekleme', asama: 1, okumaIslemleri: ['sayfa.uretim-emirleri'],
     yol: '/uretim-emirleri', varsayilan: bekleme(2, 1, null),
-  },
-  // 5415: operatörün bıraktığı parça, depo teslim alana kadar onun sorumluluğundadır. Açık başlayan tek kaynaktır (kullanıcı metni 28.12): parça
-  // çıkış alanında unutulursa bunu söyleyen başka ekran yoktur. 4 iş saati sonra depoya, ertesi iş günü yöneticiye gider.
-  'stok.fason-teslim': {
-    ad: 'Fasona gidecek parça teslim alınmadı', grup: 'Stok', sayac: 'bekleme', asama: 1, okumaIslemleri: ['stok.transfer', 'sayfa.stok'],
-    yol: '/stok', varsayilan: bekleme(4, 2, null, { acik: true, k3Birim: 'saat' }),
   },
   'degisiklik-yonetimi.gorev': {
     ad: 'Değişiklik görevi hedef süresi', grup: 'Değişiklik yönetimi', sayac: 'bekleme', asama: 2, okumaIslemleri: ['degisiklik-yonetimi.talep-ac', 'degisiklik-yonetimi.siniflandir'],

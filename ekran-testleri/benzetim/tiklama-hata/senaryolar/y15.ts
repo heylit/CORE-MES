@@ -10,7 +10,7 @@ import { yerlesimKusurlari } from '../yerlesim.ts';
 const GEZ = 'Menüdeki her sayfa açılır, ölçülür', SON = 'Ekran hatası yok';
 const ANA = 'main.tc-kabuk-icerik';
 const AYNI_ANDA = 3, EN_AZ_SAYFA = 20;
-// Ekran kartı olmayan makinede atölyenin 3D sayfaları bütün çekirdekleri alır, yandaki sayfa 23 saniyeye kadar açılmaz.
+// Ekran kartı olmayan makinede atölyenin 3D sayfaları bütün çekirdekleri alır, yandaki sayfa 13 saniyeye kadar açılmaz.
 // Bu tur yerleşimi ölçer, hızı robot turu ölçer.
 const ACMA_SURESI = 60_000;
 

@@ -1,4 +1,3 @@
-import { kapananForm } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { GKK_KATEGORISI, GKK_TURU_ADLARI, gkkAyariOku, gkkSablonlari, type GkkAyari } from '#paylasilan/gkk-sablonlari.ts';
 import { dslCoz, icerikVarMi } from './dsl.ts';
 import { YERLESIK_SABLONLAR } from './yerlesik.ts';
@@ -117,7 +116,7 @@ export function formListesi(sablonlar: readonly SablonKaydi[], ayar: SablonAyari
 }
 
 // Terminalde açılabilen formlar: yalnız tasarım dilindeki ve "terminalde doldurulur" işaretli şablonlar (bağlı modül formları değil).
-export const terminalFormlari = (liste: readonly ListedekiForm[]): ListedekiForm[] => liste.filter((f) => f.tip === 'dsl' && f.terminal && f.kayit?.arsiv !== true && kapananForm(f.kod) === null);
+export const terminalFormlari = (liste: readonly ListedekiForm[]): ListedekiForm[] => liste.filter((f) => f.tip === 'dsl' && f.terminal && f.kayit?.arsiv !== true);
 
 export const formBul = (liste: readonly ListedekiForm[], kod: string) => liste.find((f) => f.kod === kod);
 

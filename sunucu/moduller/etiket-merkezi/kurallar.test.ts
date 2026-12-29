@@ -1105,12 +1105,6 @@ describe('4570 teslimsiz üretim etiketi', () => {
     assert.deepEqual([d['turEtiketi'], d['yapildigi'], d['sonraki'], d['adet'], d['tsNo']], ['OP ÇIKIŞI', 'OP 10 · Örnek Torna 1', 'OP 20 · Torna (CNC)', '150 adet', 'ET-000009']);
     const f = uretimEtiketiDegerleri({ ...e, hedef: { ad: 'Isıl işlem', opNo: 30, fason: true } }, z);
     assert.equal(f['sonraki'], 'FASON · OP 30 · Isıl işlem');
-    // 5415: bırakılan yer ve firma; firma seçilmediyse yazar, işi artık açık değilse yazmaz.
-    const b = uretimEtiketiDegerleri({ ...e, kaynak: { ...e.kaynak, birakildi: 'Çıkış alanı: Örnek Tesviye' }, hedef: { ad: 'Kaplama', opNo: 60, fason: true, firma: 'ORN Firma' } }, z);
-    assert.equal(b['sonraki'], 'FASON · OP 60 · Kaplama · ORN Firma');
-    assert.deepEqual([b['sonrakiOp'], b['sonrakiYer']?.split(SATIR_BASI)], ['OP 60', ['FASON · Kaplama', 'ORN Firma']]);
-    assert.equal(b['cikanYer']?.split(SATIR_BASI).at(-1), 'Çıkış alanı: Örnek Tesviye');
-    assert.match(String(uretimEtiketiDegerleri({ ...e, hedef: { ad: 'Kaplama', opNo: 60, fason: true, firma: null } }, z)['sonraki']), /Firma seçilmedi$/);
   });
   test('QR teslim kimliği değildir: malzeme önekiyle kartı gösterir, emir, adet, sonraki OP ve lot taşır', () => {
     const d = uretimEtiketiDegerleri(e, z);

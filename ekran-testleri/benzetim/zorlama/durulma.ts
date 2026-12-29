@@ -98,16 +98,13 @@ export function artikPayi(sayilmayan: ReadonlyMap<string, number>): (emirNo: str
   };
 }
 
-// Öneri beklerken başka karar yazılmaz; önce geri çekilir, karar sonraki turda verilir.
-const oneriyiGeriCek = (o: { id: number; surum: number }): Istek => ({ hesap: 'ornek.kalite', yontem: 'POST', yol: `/api/rework-onerileri/${String(o.id)}/geri-cek`, govde: { surum: o.surum, neden: 'BNZ durulma' } });
-
 export async function durul(a: { vt: DenetciVt; yap: Yap; kimlik: (ad: string) => string }): Promise<Durulma> {
   const kalan = new Set<string>();
   for (let tur = 0; tur < TUR_SINIRI; tur += 1) {
     const d = await durumOku(a.vt);
     const isler: Istek[] = [
       ...d.yoldakiler.map((t): Istek => ({ hesap: 'ornek.mudur', yontem: 'POST', yol: `/api/stok/teslimler/${String(t.id)}/teslim-al`, govde: { surum: t.surum, alinan: String(t.miktar) } })),
-      ...d.hatalilar.map((h): Istek => (h.oneri !== null ? oneriyiGeriCek(h.oneri) : { hesap: 'ornek.kalite', yontem: 'POST', yol: `/api/kalite-merkezi/hatali/${String(h.id)}/karar`, govde: { karar: 'hurda', ncrKimlik: a.kimlik('ncr'), ciddiyet: 'Minör', not: null } })),
+      ...d.hatalilar.map((h): Istek => ({ hesap: 'ornek.kalite', yontem: 'POST', yol: `/api/kalite-merkezi/hatali/${String(h.id)}/karar`, govde: { karar: 'hurda', ncrKimlik: a.kimlik('ncr'), ciddiyet: 'Minör', not: null } })),
       ...d.fasonKontrolleri.map((g): Istek => ({ hesap: 'ornek.kalite', yontem: 'POST', yol: `/api/kalite-merkezi/giris/fason/${String(g.isEmriId)}/karar`, govde: { serbest: g.adet, sartli: 0, red: 0, not: null } })),
       ...d.sayimFarklari.map((f): Istek => ({ hesap: 'ornek.mudur', yontem: 'POST', yol: `/api/stok/sayim-farklari/${String(f.id)}/reddet`, govde: { surum: f.surum, neden: 'BNZ durulma' } })),
     ];

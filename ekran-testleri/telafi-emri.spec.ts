@@ -28,8 +28,7 @@ test('emir sayfası: "Telafi emri aç" önerilen adetle açar, fazlası onay ist
   await expect(page.getByRole('group', { name: 'Emrin özeti' })).toBeVisible();
   await page.locator('.tc-emir-ust-sag').first().getByRole('button', { name: /işlemleri$/ }).click();
   await page.getByRole('menuitem', { name: 'Telafi emri aç' }).click();
-  const pencere = page.getByRole('dialog', { name: 'Telafi emri aç' });
-  await expect(pencere.getByText(/^MM-ORN-KAYNAK emrinde/)).toBeVisible();
+  const pencere = page.getByRole('dialog', { name: 'MM-ORN-KAYNAK için telafi emri' });
   await expect(pencere.getByText('Hurda 3')).toBeVisible();
   await expect(pencere.getByLabel('Adet', { exact: true })).toHaveValue('5');
   await expect(pencere.getByLabel('Teslim')).toHaveValue('2027-03-10');

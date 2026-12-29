@@ -66,9 +66,9 @@ describe('5013 eksi satırın bekleme koşulları ve onay kilidi (gerçek Postgr
       await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
       onay = onayla(f!);
       assert.equal(await Promise.race([onay.then(() => 'bitti'), new Promise((r) => setTimeout(() => r('bekliyor'), 400))]), 'bekliyor');
-      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
+      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
       await db.sorgu('UPDATE stok_hareketi SET uretim_emri_id = $2 WHERE uretim_emri_id = $1 AND kaynak_konum_id = $3', [e.id, b.id, yer.freze.konum]);
-      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
+      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
     });
     uyar(await onay!, 409, /^Sayımdan sonra eksiye düşmüş satırın miktarı değişti/);
     assert.deepEqual((await frezede())[0], [10, 'lotsuz', -3]);

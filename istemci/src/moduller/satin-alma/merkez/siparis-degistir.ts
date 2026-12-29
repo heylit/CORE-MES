@@ -17,8 +17,6 @@ export interface DSatir {
   ilk: { qty: number; unit: string; price: number | null; exp: string; note: string };
   /** Teklifin fiyat kademeleri; kutudaki fiyat tabandır, tutar miktarın kademesinden hesaplanır. */
   basamaklar?: PriceTier[];
-  /** Kalemin kendi iskontosu (%); siparişte değişmez. */
-  iskonto?: number;
 }
 export interface DBaslik { payDays: number; kdv: string; teslimYeri: string; teslimSekli: string; tedarikciNotu: string; icNot: string }
 export interface DTaslak {
@@ -60,9 +58,9 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
     const unit = l.unit ?? it?.unit ?? "";
     const price = isNum(o.q.prices[l.itemId]) ? o.q.prices[l.itemId]! : null;
     // 3802: termin zorunlu; kayıtlı satır termini yoksa siparişin termini görünür ve denetlenir.
-    const exp = l.expectedDate || orderDue({ ...o, items: it ? [it] : o.items });
+    const exp = l.expectedDate || orderDue(o);
     const note = l.note ?? "";
-    return { itemId: l.itemId, name: it?.name ?? "Kalem", qty, unit, price, exp, note, received: l.received ?? 0, iade: (l.iade ?? 0) > 0, iptal: false, terminSiparisin: !l.expectedDate, ilk: { qty, unit, price, exp, note }, ...(o.q.tiers?.[l.itemId]?.length ? { basamaklar: o.q.tiers[l.itemId]! } : {}), ...(o.q.lineTerms?.[l.itemId]?.disc ? { iskonto: o.q.lineTerms[l.itemId]!.disc! } : {}) };
+    return { itemId: l.itemId, name: it?.name ?? "Kalem", qty, unit, price, exp, note, received: l.received ?? 0, iade: (l.iade ?? 0) > 0, iptal: false, terminSiparisin: !l.expectedDate, ilk: { qty, unit, price, exp, note }, ...(o.q.tiers?.[l.itemId]?.length ? { basamaklar: o.q.tiers[l.itemId]! } : {}) };
   });
   const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", teslimSekli: (o.q.deliveryTerm ?? "").trim(), tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
   const logo = o.logo;
@@ -76,8 +74,8 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
 }
 
 const ayni = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 0.00005);
-type Tutarlanan = { qty: number; price: number | null; basamaklar: PriceTier[] | undefined; iskonto?: number | undefined };
-const netFiyat = (x: Tutarlanan, iskonto: number): number | null => (x.price === null || !isNum(x.qty) ? null : kademeSec(x.price, x.basamaklar, x.qty).unit * (1 - (x.iskonto ?? 0) / 100) * (1 - iskonto / 100));
+type Tutarlanan = { qty: number; price: number | null; basamaklar: PriceTier[] | undefined };
+const netFiyat = (x: Tutarlanan, iskonto: number): number | null => (x.price === null || !isNum(x.qty) ? null : kademeSec(x.price, x.basamaklar, x.qty).unit * (1 - iskonto / 100));
 /** Satır tutarı miktarın kademesinden, teklifin iskontosu düşülmüş (sipariş verirken ve Sipariş Emri'nde olduğu gibi); fiyatı ya da miktarı yoksa null. */
 export const degisenSatirTutari = (x: Tutarlanan, iskonto: number): number | null => { const n = netFiyat(x, iskonto); return n === null ? null : siparisSatirTutari(n, x.qty); };
 const topla = (tutarlar: readonly (number | null)[]): number | null => tutarlar.reduce<number | null>((t, y) => (t === null || y === null ? null : t + y), 0);
@@ -90,7 +88,7 @@ export function degisiklikTahmini(t: DTaslak): DTahmin {
   for (const s of t.satirlar) {
     if (s.iptal) {
       ogeler.push({ alan: "iptal", ad: s.name, once: numIn(s.ilk.qty), sonra: s.received > 0 ? numIn(s.received) : null, onayaDusurur: false });
-      if (s.received > 0) sonraSatirlar.push({ qty: s.received, price: s.ilk.price, basamaklar: s.basamaklar, iskonto: s.iskonto });
+      if (s.received > 0) sonraSatirlar.push({ qty: s.received, price: s.ilk.price, basamaklar: s.basamaklar });
       continue;
     }
     if (!ayni(s.qty, s.ilk.qty)) {
@@ -101,7 +99,7 @@ export function degisiklikTahmini(t: DTaslak): DTahmin {
     if (!ayni(s.price, s.ilk.price)) ogeler.push({ alan: "birimFiyat", ad: s.name, once: s.ilk.price === null ? null : numIn(s.ilk.price), sonra: s.price === null ? null : numIn(s.price), onayaDusurur: false });
     if (s.exp !== s.ilk.exp) ogeler.push({ alan: "termin", ad: s.name, once: s.ilk.exp || null, sonra: s.exp || null, onayaDusurur: false });
     if (s.note !== s.ilk.note) ogeler.push({ alan: "not", ad: s.name, once: s.ilk.note, sonra: s.note, onayaDusurur: false });
-    sonraSatirlar.push({ qty: s.qty, price: s.price, basamaklar: s.basamaklar, iskonto: s.iskonto });
+    sonraSatirlar.push({ qty: s.qty, price: s.price, basamaklar: s.basamaklar });
   }
   const b = t.baslik, i = t.ilkBaslik;
   if (b.payDays !== i.payDays) { ogeler.push({ alan: "vadeGun", ad: null, once: String(i.payDays), sonra: String(b.payDays), onayaDusurur: true }); nedenler.push(`Ödeme şartı: vade ${i.payDays} → ${b.payDays} gün`); }
@@ -110,7 +108,7 @@ export function degisiklikTahmini(t: DTaslak): DTahmin {
   if (b.teslimSekli.trim() !== i.teslimSekli) ogeler.push({ alan: "teslimSekli", ad: null, once: i.teslimSekli, sonra: b.teslimSekli.trim(), onayaDusurur: false });
   if (b.tedarikciNotu !== i.tedarikciNotu) ogeler.push({ alan: "tedarikciNotu", ad: null, once: i.tedarikciNotu, sonra: b.tedarikciNotu, onayaDusurur: false });
   if (b.icNot !== i.icNot) ogeler.push({ alan: "icNot", ad: null, once: i.icNot, sonra: b.icNot, onayaDusurur: false });
-  const onceSatirlar = t.satirlar.map((s) => ({ qty: s.ilk.qty, price: s.ilk.price, basamaklar: s.basamaklar, iskonto: s.iskonto }));
+  const onceSatirlar = t.satirlar.map((s) => ({ qty: s.ilk.qty, price: s.ilk.price, basamaklar: s.basamaklar }));
   const once = topla(onceSatirlar.map((x) => degisenSatirTutari(x, t.iskonto)));
   const sonra = topla(sonraSatirlar.map((x) => degisenSatirTutari(x, t.iskonto)));
   // Artış yuvarlanmamış tutarla aranır: satırların kuruş yuvarlaması sunucunun görmediği bir artışı göstermesin.

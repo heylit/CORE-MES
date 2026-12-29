@@ -261,14 +261,12 @@ const izKisa = (v: unknown): string => {
   return s.length > 80 ? `${s.slice(0, 77)}…` : s;
 };
 
-// Kişinin yazmadığı alanlar: damga, kimlik ve sunucunun uygunsuzlukta saydığı kırmızı.
-const IZSIZ_ALANLAR: ReadonlySet<string> = new Set(['guncelleme', '_id', 'kirmiziSayilan']);
-// Değişiklik izinin alan farkı; PIN gösterilmez, en çok 30 alan.
+// Değişiklik izinin alan farkı; damga ve kimlik sayılmaz, PIN gösterilmez, en çok 30 alan.
 export function izFarki(once: Record<string, unknown> | null, sonra: Record<string, unknown>): IzDegisikligi[] {
   if (!once) return [];
   const out: IzDegisikligi[] = [];
   for (const k of new Set([...Object.keys(once), ...Object.keys(sonra)])) {
-    if (IZSIZ_ALANLAR.has(k)) continue;
+    if (k === 'guncelleme' || k === '_id') continue;
     if (JSON.stringify(once[k] ?? null) === JSON.stringify(sonra[k] ?? null)) continue;
     out.push({ alan: ALAN_AD[k] ?? k, eski: k === 'pin' ? '***' : izKisa(once[k]), yeni: k === 'pin' ? '***' : izKisa(sonra[k]) });
   }

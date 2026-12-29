@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import type { IstasyonSepetiSatiri, UretimEtiketiCevabi, UretimEtiketiGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { basilmadiMetni, useDogrudanBasim } from '../etiket-merkezi/disari.ts';
+import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { korumaliPost, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
 import { adetGirdisi, adetMetni, adetSayisi, kutuAdi, stokMiktari } from './parca-adedi.ts';
 
@@ -29,28 +29,7 @@ export function etiketDurumu(x: Pick<IstasyonSepetiSatiri, 'miktar' | 'etiketlen
   return { etiketli, toplam, etiketsiz: metin(Math.max(0, toplam - etiketli)), fazla: etiketli > toplam ? metin(etiketli - toplam) : null };
 }
 
-// 5415: fasona bırakmanın açtığı etiketleri basar; `on` bırakmanın iletisidir, tek bildirimde söylenir.
-export function useBirakmaEtiketi(): (etiketler: readonly { id: number; no: string }[], on: string) => void {
-  const basim = useDogrudanBasim('uretim-etiketi', { sessiz: true });
-  const { bildir, kaldir } = useBildirim();
-  return (etiketler, on) => {
-    if (etiketler.length === 0) { bildir('tamam', on); return; }
-    const nolar = etiketler.map((e) => e.no).join(', ');
-    if (basim.yazici === null) {
-      bildir('uyari', `${on} Etiket (${nolar}) Basılacaklar'da bekliyor (${basim.eksik === 'yetki' ? 'basma izni yok' : 'bu cihazda yazıcı seçili değil'}).`);
-      return;
-    }
-    const gidiyor = bildir('bilgi', `${on} Etiket yazıcıya gönderiliyor · ${nolar}`);
-    void basim.gonder(etiketler.map((e) => e.id)).then((s) => {
-      kaldir(gidiyor);
-      if (s.durum === 'gitti') bildir('tamam', `${on} Etiket basıldı · ${nolar}`);
-      else bildir('hata', `${on} ${basilmadiMetni(`Etiket (${nolar})`, s)}`);
-    });
-  };
-}
-
-// yalnizYeniden (5415): etiketi bırakma basar; burada yalnız basılmış etiket yeniden basılır.
-export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false, yalnizYeniden = false }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli?: boolean; yalnizYeniden?: boolean }) {
+export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasyonId: number; x: IstasyonSepetiSatiri; kilitli?: boolean }) {
   const { bildir } = useBildirim();
   const basim = useDogrudanBasim('uretim-etiketi', { sessiz: true });
   const basilamadi = useContext(EtiketBasilamadiMetni);
@@ -85,7 +64,7 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false, yalnizYeni
           Etiketli {adetSayisi(metin(Math.min(durum.etiketli, durum.toplam)), x)} / {adetMetni(x.miktar, x)}{durum.fazla ? ` · etiketi fazla ${adetMetni(durum.fazla, x)}` : ''}
         </span>
       )}
-      {etiketsizVar && !yalnizYeniden && (
+      {etiketsizVar && (
         <>
           <Girdi etiket={kutuAdi('Etiketlenecek', x)} inputMode="decimal"
             {...(x.sonrakiYok === 'fason' ? { ipucu: 'Fasona gidecek parçanın etiketi; teslim açılmaz.' } : {})} value={adet} onChange={(o) => setAdet(o.target.value)}
@@ -93,7 +72,7 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false, yalnizYeni
           <Dugme tur="birincil" simge="tag" disabled={kilitli || adet.trim() === '' || sinirDisi} yukleniyor={komut.komut.isPending} onClick={etiketTikla}>Etiket bas</Dugme>
         </>
       )}
-      {(!etiketsizVar || yalnizYeniden) && x.sonEtiketId !== undefined && (
+      {!etiketsizVar && x.sonEtiketId !== undefined && (
         <Dugme tur="ikincil" simge="tag" disabled={kilitli} yukleniyor={komut.komut.isPending} onClick={yenidenTikla}>Yeniden bas</Dugme>
       )}
       {komut.onayPenceresi}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { GrafikKarti } from '../../../../ortak/arayuz/GrafikKarti.tsx';
@@ -18,7 +17,6 @@ import { D8, KAPALI } from '../sabitler.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT, type Dof as DofKaydi } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
-import { DofKapat, kapanisEksikleri, kaynakAdi } from './DenetimDofu.tsx';
 import { DofBelgesi } from './DofBelgesi.tsx';
 import { DofFormu } from './DofFormu.tsx';
 import { adimDagilimi, adimDegistir, adimSayisi, dofSayisi, durumTonu, etkinlikTonu, gecikti, terminMetni, yaslandirma } from './dof-kurallari.ts';
@@ -40,7 +38,6 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form | null>(null);
-  const [kapanan, kapananYaz] = useState<string | null>(null);
   const [silinecek, silinecekYaz] = useState<DofKaydi | null>(null);
   const simdi = bugun();
 
@@ -50,15 +47,12 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   };
   const rapor = (c: DofKaydi) => onizle(`8D raporu ${c.no ?? ''}`, `8D_${c.no ?? ''}`, <DofBelgesi veri={veri} c={c} />);
 
-  // Kapatma yetkilisinin ilk işi budur; yazma işlemi de olan (yönetici) satırdan düzenler.
-  const kapatabilir = (c: DofKaydi) => yetki.denetimDofuKapat && denetimDofuMu(c) && c.durum !== KAPALI && !c.arsiv;
-
   useEffect(() => {
     if (!gecis?.ac) return;
     if (gecis.ac === YENI_KAYIT) { if (yetki.yaz) formYaz({ rec: null, on: gecis.on }); }
     else {
       const c = veri.capa.find((x) => x._id === gecis.ac);
-      if (c) { if (kapatabilir(c)) kapananYaz(c._id); else if (yetki.yaz) ac(c); else rapor(c); }
+      if (c) { if (yetki.yaz) ac(c); else rapor(c); }
     }
     gecisTamam();
   // Geçiş bir kez işlenir.
@@ -92,7 +86,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const sutunlar: Sutun<DofKaydi>[] = [
     { anahtar: 'no', baslik: 'DÖF', kirilmaz: true, csv: false, hucre: (c) => <><span className="mono">{c.no}</span><span className="tc-km-iki">{c.tur ?? ''}</span></> },
     { anahtar: 'baslik', baslik: 'Problem', csv: false, hucre: (c) => (
-      <span>{c.baslik}<span className="tc-km-iki tc-km3-kaynak-no">{denetimDofuMu(c) ? kaynakAdi(c) : c.ncrRef ? veri.ncr.find((n) => n._id === c.ncrRef)?.no ?? '' : ''}</span></span>
+      <>{c.baslik}<span className="tc-km-iki">{c.ncrRef ? veri.ncr.find((n) => n._id === c.ncrRef)?.no ?? '' : ''}</span></>
     ) },
     { anahtar: 'sorumlu', baslik: 'Sorumlu', csv: false, hucre: (c) => c.sorumlu ?? '' },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, csv: false, hucre: (c) => (
@@ -111,12 +105,9 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
       );
     } },
     { anahtar: 'etkinlik', baslik: 'Etkinlik', csv: false, hucre: (c) => <Damga ton={etkinlikTonu(c.etkinlik)}>{c.etkinlik || 'Doğrulanmadı'}</Damga> },
-    { anahtar: 'durum', baslik: 'Durum', csv: false, hucre: (c) => (
-      <><Damga ton={durumTonu(c, simdi)}>{c.durum ?? ''}</Damga>{denetimDofuMu(c) && c.durum !== KAPALI && kapanisEksikleri(veri, c).length === 0 && <span className="tc-km-iki">Kapanış bekliyor</span>}</>
-    ) },
+    { anahtar: 'durum', baslik: 'Durum', csv: false, hucre: (c) => <Damga ton={durumTonu(c, simdi)}>{c.durum ?? ''}</Damga> },
     { anahtar: 'islem', baslik: 'İşlem', csv: false, hucre: (c) => (
       <span className="tc-km3-eylemler" onClick={(o) => o.stopPropagation()} onKeyDown={(o) => o.stopPropagation()}>
-        {kapatabilir(c) && <Dugme {...(kapanisEksikleri(veri, c).length === 0 ? { tur: 'birincil' as const } : {})} simge="check" onClick={() => kapananYaz(c._id)}>DÖF'ü kapat</Dugme>}
         {yetki.yaz && !kilitliMi('capa', c) && <Dugme simge="edit" onClick={() => ac(c)}>Düzenle</Dugme>}
         <Dugme simge="printer" onClick={() => rapor(c)}>Rapor</Dugme>
         {yetki.silebilir('capa') && <Dugme tur="tehlike" simge="trash" onClick={() => silinecekYaz(c)}>Sil</Dugme>}
@@ -124,7 +115,6 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
     ) },
   ];
 
-  const kapanacak = kapanan === null ? undefined : veri.capa.find((x) => x._id === kapanan);
   const satirlar = [...veri.capa].sort((a, b) => (a.termin ?? '').localeCompare(b.termin ?? ''));
 
   return (
@@ -140,7 +130,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
         sutunlar={sutunlar}
         suzgec={{ etiket: 'Durum', secenekler: DURUM_SUZGECI, ilk: 'Açık', uyar: (c, d) => c.durum === d }}
         arsivli
-        ac={(c) => (yetki.yaz ? ac(c) : kapatabilir(c) ? kapananYaz(c._id) : rapor(c))}
+        ac={(c) => (yetki.yaz ? ac(c) : rapor(c))}
         bos={veri.capa.length ? 'Bu filtrede DÖF yok. Filtreyi "Tümü" yapın.' : 'Henüz DÖF yok. Uygunsuzluklar listesinden "DÖF aç" ile ya da doğrudan başlatabilirsiniz.'}
         sag={<Dugme simge="download" disabled={veri.capa.length === 0} onClick={csv}>CSV indir</Dugme>}
       />
@@ -153,7 +143,6 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
           noktalar={veri.capa.length ? adimDagilimi(veri.capa) : null} birim="adet" />
       </div>
       {form && <DofFormu key={form.rec?._id} veri={veri} yetki={yetki} rec={form.rec} on={form.on} kapat={() => formYaz(null)} />}
-      {kapanacak && kapanacak.durum !== KAPALI && <DofKapat veri={veri} yetki={yetki} c={kapanacak} rapor={() => rapor(kapanacak)} kapat={() => kapananYaz(null)} />}
       <OnayPenceresi acik={silinecek !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil"
         onayla={() => { if (silinecek) void sil(silinecek); }} vazgec={() => silinecekYaz(null)}>
         <p><b>{silinecek?.no ?? ''}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar boş kalır.</p>

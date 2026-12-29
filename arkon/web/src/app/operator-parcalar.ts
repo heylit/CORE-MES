@@ -23,19 +23,19 @@ import { hurdaNedeniYokIletisi } from '../data/hurda-nedeni';
 
 /* ── steps ── */
 // CORE emrinde adımlar emrin talimatıdır ve işaret CORE'a yazılır (Üretim Terminali ile aynı uç); yerel pakette paketin adımları yerelde kalır.
-export function Steps({ steps, emirId = null, isEmriId = null, preview = false }: { steps?: any[]; emirId?: number | null; isEmriId?: number | null; preview?: boolean }) {
-  return emirId !== null && !preview && AKStore.status().mode === 'server' ? html`<${TmiSteps} emirId=${emirId} isEmriId=${isEmriId} />` : html`<${YerelSteps} steps=${steps} />`;
+export function Steps({ steps, emirId = null, preview = false }: { steps?: any[]; emirId?: number | null; preview?: boolean }) {
+  return emirId !== null && !preview && AKStore.status().mode === 'server' ? html`<${TmiSteps} emirId=${emirId} />` : html`<${YerelSteps} steps=${steps} />`;
 }
-function TmiSteps({ emirId, isEmriId }: { emirId: number; isEmriId: number | null }) {
+function TmiSteps({ emirId }: { emirId: number }) {
   const [liste, setListe] = useState<TmiAdim[] | null>(null), [hata, setHata] = useState<string | null>(null);
   const suruyor = useRef(new Set<number>());
-  useEffect(() => { let canli = true; AKStore.Server.tmiAdimlari(emirId, isEmriId).then(l => { if (canli) setListe(l); }, () => { if (canli) { setListe([]); setHata('Adımlar alınamadı'); } }); return () => { canli = false; }; }, [emirId, isEmriId]);
+  useEffect(() => { let canli = true; AKStore.Server.tmiAdimlari(emirId).then(l => { if (canli) setListe(l); }, () => { if (canli) { setListe([]); setHata('Adımlar alınamadı'); } }); return () => { canli = false; }; }, [emirId]);
   const isaretle = (a: TmiAdim) => {
     if (suruyor.current.has(a.id)) return;
     suruyor.current.add(a.id); setHata(null);
     const tamam = !a.tamam;
     setListe(l => l && adimYaz(l, a.id, x => ({ ...x, tamam })));
-    AKStore.Server.tmiAdimIsaretle(emirId, isEmriId, a.id, tamam)
+    AKStore.Server.tmiAdimIsaretle(emirId, a.id, tamam)
       .then(c => setListe(l => l && adimCevabiUygula(l, a.id, c)))
       .catch(e => { setListe(l => l && adimYaz(l, a.id, x => ({ ...x, tamam: !tamam }))); setHata('Adım kaydedilmedi · ' + ((e && e.message) || 'CORE kabul etmedi')); })
       .finally(() => { suruyor.current.delete(a.id); });

@@ -266,21 +266,18 @@ async function stokOku(girdi: Nesne, islemler: IslemListesi): Promise<StokOkumas
 // Emir açılışında seçilen proje ve sipariş satırı (224). satır null: proje tek satırlıdır ya da satır seçilmedi; sunucu bağlar.
 // 3244 b: parti seçilirse emrin türü partinin üretim çeşididir; formdaki tür onunla değiştirilir.
 export interface EmirSecimi { projeId: number; siparisSatiriId: number | null; parti?: { id: number; emirTuru: string } }
-// onSatir (3657): formun önerdiği sipariş satırı, onProje: formda seçili proje; pencere onları önseçili açar, kullanıcı değiştirebilir.
-export type EmirSecimiSor = (secenekler: AcilisSecenekleri, onSatir?: number, onProje?: number) => Promise<EmirSecimi | null>;
+// onSatir (3657): formun önerdiği sipariş satırı; pencere onu önseçili açar, kullanıcı değiştirebilir.
+export type EmirSecimiSor = (secenekler: AcilisSecenekleri, onSatir?: number) => Promise<EmirSecimi | null>;
 
-export const SIPARISSIZ_PROJE = 'Bu projede bu ürünün onaylı siparişi yok. Emir projeye bağlanır, siparişe bağlanmaz.';
-
-// Formun seçtiği proje, satır ve parti güncel seçeneklerle tutarlıysa seçimdir; tutarsızsa null (pencere sorar). Satırsız seçim yalnız
-// projede uygun satır yokken geçerlidir: form siparişsiz açılacağını söylemişken emir yeni gelen satıra sessizce bağlanmaz.
+// Formun seçtiği proje, satır ve parti güncel seçeneklerle tutarlıysa seçimdir; tutarsızsa null (pencere sorar).
 function formSecimi(v: unknown, secenekler: AcilisSecenekleri): EmirSecimi | null {
   if (typeof v !== 'object' || v === null) return null;
   const s = v as Partial<EmirSecimi>;
   const proje = secenekler.projeler.find((p) => p.id === s.projeId);
   if (proje === undefined) return null;
   const satirId = typeof s.siparisSatiriId === 'number' ? s.siparisSatiriId : null;
-  if (proje.satirlar.length > 0 && satirId === null) return null;
-  const satir = proje.satirlar.find((x) => x.id === satirId);
+  if (proje.satirlar.length > 1 && satirId === null) return null;
+  const satir = satirId === null ? proje.satirlar[0] : proje.satirlar.find((x) => x.id === satirId);
   if (satirId !== null && satir === undefined) return null;
   if (s.parti === undefined) return { projeId: proje.id, siparisSatiriId: satirId };
   const parti = satir?.partiler?.find((x) => x.id === s.parti?.id);
@@ -303,8 +300,7 @@ async function emirAcilisi(girdi: Nesne, sor: EmirSecimiSor | undefined): Promis
   // 4283: form projeyi kendisi seçtiyse ve seçim güncel seçeneklerde hâlâ varsa pencere açılmaz; yoksa (proje kapandı, satır değişti)
   // pencere eskisi gibi sorar. Asıl denetim sahibinin ucundadır.
   const formdan = formSecimi(girdi['projeSecimi'], secenekler);
-  const formProjesi = (girdi['projeSecimi'] as Partial<EmirSecimi> | undefined)?.projeId;
-  const secim = formdan ?? (sor === undefined ? null : await sor(secenekler, onSatir, formProjesi));
+  const secim = formdan ?? (sor === undefined ? null : await (onSatir === undefined ? sor(secenekler) : sor(secenekler, onSatir)));
   if (secim === null) throw new ApiHatasi(400, { kod: 'DOGRULAMA', mesaj: 'Proje seçilmedi; emir açılmadı.' });
   return {
     ...girdi, projeId: secim.projeId, ...(secim.siparisSatiriId === null ? {} : { siparisSatiriId: secim.siparisSatiriId }),

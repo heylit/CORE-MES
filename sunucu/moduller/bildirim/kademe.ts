@@ -47,8 +47,6 @@ export interface KademeKaydi {
   devralanlar?: readonly number[];
   // Kayda bağlı alıcı kalmazsa alacaklar; verilmezse kademe yöneticileri (bildirim.kademe-yonet).
   yedekler?: readonly number[];
-  // Kaynağın ekranını açamayan sorumlu: K2-K3 uyarısını kendi türüyle, bağlantısız alır. Türün bildirimini kaynak modül kapatır.
-  gormeyenSorumlu?: { kisi: number; tur: BildirimTuru; kaynakKimlik: string };
 }
 export type KademeOkuyucusu = (db: Db) => Promise<readonly KademeKaydi[]>;
 
@@ -157,11 +155,6 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
         const alici = gruplar.reduce((t, g) => t + g.kisiler.length, 0);
         if (!(await sk.defterYaz(db, kaynak, r.kayit, k, bildir && alici > 0, alici))) continue;
         sonuc.yazilan += 1;
-        if (bildir && k <= 3 && r.gormeyenSorumlu !== undefined) {
-          const { kisi, tur: kisiTuru, kaynakKimlik } = r.gormeyenSorumlu;
-          const m = kademeBildirimMetni({ kademe, alici: 'sorumlu', no: r.no, kaynakAdi: KADEME_KAYNAKLARI[kaynak].ad, baslik: r.baslik, gecikmeGun: gecikme, sahipAdi: null });
-          await bildirimGonder(db, { tur: kisiTuru, kayitNo: r.no, baslik: m.baslik, metin: m.metin, kaynakKimlik, kisiler: [kisi] });
-        }
         if (!bildir || alici === 0) continue;
         const sahipAdi = r.sahip === null || r.sahip === undefined ? null : (await kisiAdlari(db, [r.sahip])).get(r.sahip) ?? null;
         for (const g of gruplar) {

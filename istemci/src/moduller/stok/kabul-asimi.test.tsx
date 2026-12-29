@@ -196,14 +196,6 @@ describe('4820 öteki mal kabul ekranları', () => {
     const [ilk, ikinci] = kabuller(istekler);
     expect(ikinci).toEqual({ ...ilk, asimOnayi: asimOnaylari([ASIM]) });
   });
-  it('rafı okut: parça rafa değil karantinaya girdiyse sonuç "rafa girdi" demez, sunucunun nedenini yazar', async () => {
-    const neden = 'Kalite bakana kadar karantinada bekler: Deneme sac.';
-    const { p } = await rafla([() => asimCevabi([ASIM]), () => json(200, { belge: BELGE, hareketIdler: [1], uyarilar: [neden] })]);
-    bas(p, 'Yine de kaydet');
-    expect(await screen.findByText(/teslim alındı \(ORN-MK-12\)\./)).toBeTruthy();
-    expect(screen.getByText(neden)).toBeTruthy();
-    expect(screen.queryByText(/rafa girdi/)).toBeNull();
-  });
   it('rafı okut: Düzelt miktarın yazıldığı forma döner, yazılan durur', async () => {
     const { istekler, p } = await rafla([() => asimCevabi([ASIM])]);
     bas(p, 'Düzelt');

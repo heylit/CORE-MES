@@ -1,8 +1,8 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
 import { createElement, Fragment, useMemo } from 'react';
-import { keepPreviousData, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, AracSecimiCevabi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, Is, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, YerGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, Is, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
   SoforKimligiDurumu, TrafikCevabi, SevkiyatIsi, SevkiyatIsleriCevabi, AracaVerGovdesi, SeferGovdesi, SoforlerCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -79,9 +79,6 @@ function usePlanYazildi(tarih: string) {
 // Yalnız kimlik, ad ve o gün izinli ya da raporlu olup olmadığı gelir.
 export const useSoforler = (tarih: string, etkin: boolean) =>
   useQuery({ queryKey: anahtarlar.soforler(tarih), enabled: etkin, staleTime: 60_000, queryFn: () => api.get<SoforlerCevabi>(`/sevkiyat/soforler?tarih=${tarih}`) });
-// 5416: depodan araçla gönderim; araçların o günkü durumu, araçtaki işler ve şoförler. Gün değişirken eski liste yerinde kalır, gönderim beklenir.
-export const useAracSecimi = (tarih: string, etkin: boolean) =>
-  useQuery({ queryKey: anahtarlar.aracSecimi(tarih), enabled: etkin, staleTime: 0, gcTime: 0, placeholderData: keepPreviousData, queryFn: () => api.get<AracSecimiCevabi>(`/sevkiyat/planlar/${tarih}/arac-secimi`) });
 export type SeferKomutu = { tur: 'sofor'; govde: SeferGovdesi } | { tur: 'yola-cikti' | 'yola-cikisi-geri-al' | 'onayla' | 'onayi-kaldir' | 'yeni-sefer' | 'yeni-seferi-kaldir'; govde: { surum: number } };
 export function useSeferKomutu(tarih: string, aracId: number) {
   const yazildi = usePlanYazildi(tarih);

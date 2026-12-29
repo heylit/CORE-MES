@@ -120,10 +120,6 @@ export function yenidenEsle<P extends { malzemeNo: number; emirTuru: EmirTuru }>
   return { bagla, ac, iptal: bos.map((e) => e.id) };
 }
 
-// "Rework" türünde yeni emir açılmaz; bu çeşitte kayıtlı eski siparişin onayı bu yüzden durmaz, partisi emirsiz geçer.
-export const reworkPartisiUyarisi = (kalemSira: number, adet: number): string =>
-  `Kalem ${String(kalemSira)}: ${String(adet)} adet Rework partisi için emir açılmadı.`;
-
 // UE-SA-06 (3272-1 b): onaylayanda proje ve emir açma işlemi yoksa onay reddedilir; ileti eksik işlemi söyler.
 export const ACMA_ISLEMLERI = { proje: 'projeler.yaz', emir: ['uretim-emirleri.emir-ac', 'rota.emre-kopyala'] } as const;
 export function eksikAcmaIslemleri(varMi: (islem: string) => boolean): string[] {

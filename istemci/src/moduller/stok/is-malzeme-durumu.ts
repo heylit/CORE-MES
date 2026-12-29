@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import type { IsMalzemeleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { parcaSayisi } from './parca-adedi.ts';
 
 // Terminaldeki işin malzeme çipi ile panelin "Bu iş" bölümü (618, karar 615-1 b) aynı sayımı kullanır; ikisi farklı şey söylemesin.
 // Anahtarlar panelinkilerle aynıdır: panelde alınan ya da istenen malzeme çipi de yeniler.
@@ -68,9 +67,7 @@ export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetm
     const bir = Number(m.birAdet);
     const var_ = eldekiMalzeme(m);
     if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
-    // Kalan işin miktarı toplamdan bir kez yuvarlanır; bir adetliğe bölmek hepsi burada olan malzemeyi birkaç parça eksik gösterir.
-    const yeter = Math.max(0, Math.floor((m.tasinan ? parcaSayisi(var_, bir) : var_ / bir) + 1e-9));
-    const adetlik = malzemeYetiyor(m) ? Math.max(is.kalanAdet, yeter) : yeter;
+    const adetlik = Math.max(0, Math.floor(var_ / bir + 1e-9));
     if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.emreVerilen === undefined ? m.istasyonda : var_.toFixed(3), birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
   }
   return en;

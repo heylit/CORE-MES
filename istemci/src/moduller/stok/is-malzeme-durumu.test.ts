@@ -66,7 +66,7 @@ describe('isin malzeme durumu (618)', () => {
   });
 
   it('yetme: calisan adimin en kisitli girdisi kac adete yeter; bir adetligi bilinmeyen girdi sayilmaz, girdisiz adimda null', () => {
-    const m = (id: number, birAdet: string, istasyonda: string): Malzeme => ({ ...malzeme(id, '99.000', istasyonda), birAdet });
+    const m = (id: number, birAdet: string, istasyonda: string): Malzeme => ({ ...malzeme(id, '1.000', istasyonda), birAdet });
     const y = malzemeYetmesi([
       { ...is(80, [m(1, '0.400', '9.000')]), opNo: 10 },
       { ...is(80, [m(2, '0.400', '3.600'), m(3, '2.000', '30.000'), m(4, '0.000', '1.000')]), opNo: 20, calisiyor: true, kalanAdet: 15 },
@@ -77,18 +77,10 @@ describe('isin malzeme durumu (618)', () => {
   });
 
   it('yetme: bir adetligi sifir olan girdi en basta olsa da sayilmaz; kesirli adet asagi yuvarlanir (2.6 -> 2)', () => {
-    const m = (id: number, birAdet: string, istasyonda: string): Malzeme => ({ ...malzeme(id, '99.000', istasyonda), birAdet });
+    const m = (id: number, birAdet: string, istasyonda: string): Malzeme => ({ ...malzeme(id, '1.000', istasyonda), birAdet });
     const y = malzemeYetmesi([{ ...is(82, [m(5, '0.000', '0.000'), m(6, '1.000', '2.600'), m(7, '1.000', '5.000')]), calisiyor: true }]);
     expect(y).toEqual({ adetlik: 2, kalanAdet: 10, miktar: '2.600', birim: null, kod: 'HM-6', ad: null, malzemeId: 6, birAdet: '1.000' });
     expect(malzemeYetmesi([is(83, [m(8, '0.000', '4.000')])])).toBeNull();
-  });
-
-  it('5437 T6: kalan is icin gereken buradaysa kalan adedin hepsine yeter; yetmiyorsa bir adetlige bolunur', () => {
-    const y = (gereken: string, istasyonda: string, kalanAdet: number, ek: Partial<Malzeme> = {}) =>
-      malzemeYetmesi([{ ...is(84, [{ ...malzeme(9, gereken, istasyonda), birAdet: '0.018', ...ek }]), kalanAdet }])?.adetlik;
-    expect([y('1.750', '1.750', 100), y('1.750', '1.749', 100), y('1.487', '1.487', 85), y('0.017', '0.017', 1)]).toEqual([100, 97, 85, 1]);
-    expect(y('1.750', '0.750', 100, { emreVerilen: '1.000' })).toBe(100);
-    expect(y('1.750', '3.600', 100)).toBe(200);
   });
 
   it('metin once yapilacak isi soyler: gelen, sonra eksik, sonra istendi', () => {

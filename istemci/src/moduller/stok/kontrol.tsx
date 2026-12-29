@@ -4,14 +4,13 @@ import { OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/ind
 import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { baskaIsBilgisi } from './BaskaIsOnayi.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
-import { useKarantinaSecimi } from './karantina-secimi.tsx';
-import { kontrolFarki, type AlmaEki, type KontrolIsi } from './kontrol-kurallar.ts';
+import { kontrolFarki, type KontrolIsi } from './kontrol-kurallar.ts';
 import { hataMetni, ikinciOnayMi } from './ortak.tsx';
 
 // İstek gitmiş ama cevabı gelmemiştir: "kaydedilmedi" denmez. Yineleme aynı kimlikle gider.
 const SONUC_BILINMIYOR = 'Sonuç bilinmiyor: cevap gelmedi, kaydedilmiş olabilir. Yeniden deneyin; ikinci kez yazılmaz.';
 type Sonuc = { durum: 'yazildi' } | { durum: 'red' | 'belirsiz'; metin: string };
-interface Acik { no: number; isler: readonly KontrolIsi[]; kimlikler: ReadonlyMap<string, string>; yap: ((ek: AlmaEki) => void) | null }
+interface Acik { no: number; isler: readonly KontrolIsi[]; kimlikler: ReadonlyMap<string, string>; yap: (() => void) | null }
 
 // Kutunun numarası: okutma sırası, okutulduğu kutunun hâlâ açık olup olmadığını bundan bilir.
 let sonNo = 0;
@@ -108,10 +107,6 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
   const yeniler = kalanlar.filter((x) => farklar.get(x.anahtar)?.tur !== 'yok');
   const hepsiYok = farklar.size > 0 && yeniler.length === 0;
   const engelli = !suruyor && farklar.size === 0 && kalanlar.some((x) => x.engel != null);
-  // Sonucu bilinmeyen satır aynı kimlikle yeniden gider; o sırada alan değişirse başka komut olurdu.
-  const karantina = useKarantinaSecimi(kalanlar.some((x) => x.hatali === true), suruyor || kalanlar.some((x) => sonuclar.get(x.anahtar)?.durum === 'belirsiz'));
-  const alaniYok = !suruyor && farklar.size === 0 && karantina.eksik;
-  const ek: AlmaEki = karantina.konumId === null ? {} : { karantinaKonumId: karantina.konumId };
   const yazilanKutu = useRef<number | null>(null);
 
   // `secim`: okutulan yer etiketi yalnız oraya giden satırları yazar; verilmezse hepsi.
@@ -120,7 +115,6 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
     const yazilacak = secim === undefined ? kalanlar : kalanlar.filter((x) => secim.has(x.anahtar));
     // Düğme sönmez, eksik satıra götürür: eldivenli kişi neyin eksik olduğunu aramasın.
     if (farklar.size === 0 && yazilacak.some((x) => x.engel != null)) { document.querySelector<HTMLElement>('.tc-stok-kontrol > li[data-engel] input:not(:disabled)')?.focus(); return 'engelli'; }
-    if (farklar.size === 0 && karantina.eksik && yazilacak.some((x) => x.hatali === true)) { document.querySelector<HTMLElement>('.tc-stok-karantina button')?.focus(); return 'engelli'; }
     if (hepsiYok) { if (secim === undefined) kapat(); return 'yok'; }
     if (farklar.size > 0) {
       // Sonucu bilinmeyen satır kendi komutu ve uyarısıyla kalır; listeden düşmüşse yazılmış olabilir, "Kaydedilmedi" denmez.
@@ -130,7 +124,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
       setAcik({ ...ac(guncel, acik.yap), no: acik.no });
       return 'degisti';
     }
-    if (acik.yap !== null) { const { yap } = acik; kapat(); yap(ek); return 'yazildi'; }
+    if (acik.yap !== null) { const { yap } = acik; kapat(); yap(); return 'yazildi'; }
     yaziliyor.current = true;
     setSuruyor(true);
     const yeni = new Map(sonuclar);
@@ -141,7 +135,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
       // Görünen hâli aynı kalan satırın komutu güncel sürümle gider.
       const is = yeni.get(x.anahtar)?.durum === 'belirsiz' ? x : isler.find((y) => y.anahtar === x.anahtar) ?? x;
       try {
-        await is.yaz(acik.kimlikler.get(x.anahtar)!, is.hatali === true ? ek : {});
+        await is.yaz(acik.kimlikler.get(x.anahtar)!);
         belirsizler.current.delete(komutu(x));
         yeni.set(x.anahtar, { durum: 'yazildi' });
         yazilan += 1;
@@ -176,9 +170,9 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
   yazRef.current = yaz;
 
   const denendi = sonuclar.size > 0 && !suruyor;
-  const metin = hepsiYok ? 'Tamam' : farklar.size > 0 ? 'Yeni hâlini göster' : engelli ? 'Önce satırı tamamla' : alaniYok ? 'Önce alanı seç'
+  const metin = hepsiYok ? 'Tamam' : farklar.size > 0 ? 'Yeni hâlini göster' : engelli ? 'Önce satırı tamamla'
     : `${denendi ? 'Yeniden dene' : dugme}${gosterilen.length > 1 ? ` (${String(kalanlar.length)})` : ''}`;
-  const yol = suruyor || engelli || alaniYok || farklar.size > 0 ? null : ipucu?.(kalanlar) ?? null;
+  const yol = suruyor || engelli || farklar.size > 0 ? null : ipucu?.(kalanlar) ?? null;
   const pencere = acik && (
     <OnayPenceresi acik baslik={baslik} onayMetni={metin} yukleniyor={suruyor} vazgec={() => { if (!yaziliyor.current) kapat(); }} vazgecMetni={denendi ? 'Kapat' : 'Vazgeç'} onayla={() => { void yaz(); }}>
       {ust}
@@ -190,7 +184,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
           const ek = s?.durum === 'yazildi' || f ? undefined : satir?.(x, suruyor || s?.durum === 'belirsiz', gosterilen.length);
           return (
             <li key={x.anahtar} data-durum={s?.durum} data-engel={x.engel != null && s?.durum !== 'yazildi' ? '' : undefined}>
-              <span className="tc-stok-kontrol-ne"><strong>{x.bolunmez ? <><span className="tc-stok-kontrol-lot">{x.bolunmez}</span>{x.ad.slice(x.bolunmez.length)}</> : x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
+              <span className="tc-stok-kontrol-ne"><strong>{x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
               {ek?.sayi ?? <b className="tc-stok-kontrol-kac">{x.miktar}</b>}
               <span className="tc-stok-kontrol-yer">{x.nereden} <Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">, gideceği yer </span>{x.nereye}</span>
               {x.not && <span className={`tc-stok-kontrol-not${x.uyari ? ' tc-stok-bilgi-uyari' : ''}`}>{x.not}</span>}
@@ -204,7 +198,6 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, yarida, ust, 
           );
         })}
       </ul>
-      {karantina.secim === null ? null : <div className="tc-stok-karantina">{karantina.secim}</div>}
     </OnayPenceresi>
   );
   return {

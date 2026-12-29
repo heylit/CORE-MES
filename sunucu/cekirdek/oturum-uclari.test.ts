@@ -65,8 +65,6 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'GET /profil/menu': { sahiplik: 'kendi' },
   'GET /profil/mini-pano': { sahiplik: 'kendi' },
   'GET /profil/tema': { sahiplik: 'kendi' },
-  // Kişi yalnız kendi widget ve pratik tuş seçimini okur ve yazar; uç kişi numarası almaz, kişi oturumdan gelir (5371).
-  'GET /profil/widgetlar': { sahiplik: 'kendi' },
   'GET /satin-alma-menu-sayaclari': { sahiplik: 'yok' },
   'GET /satin-alma/ozet': { sahiplik: 'yok' },
   'GET /smartes/menu-sayaclari': { sahiplik: 'yok' },
@@ -103,7 +101,6 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /profil/menu-sec': { sahiplik: 'kendi' },
   'POST /profil/mini-pano-sec': { sahiplik: 'kendi' },
   'POST /profil/tema-sec': { sahiplik: 'kendi' },
-  'POST /profil/widget-sec': { sahiplik: 'kendi' },
   // Deneme kopyası mı: kurulumun kendi bilgisi, kişiye ait değil (4867).
   'GET /saglik/deneme-kopyasi': { sahiplik: 'yok' },
   // Ekran hatası bildirimi: her oturum kendi ekranının hatasını yazar; kişi oturumdan alınır, gövdeden seçilemez (3668 C).

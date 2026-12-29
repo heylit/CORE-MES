@@ -17,8 +17,6 @@ export interface AktifIsBilgisi {
   durum: ReactNode;
   // Emrin rotasında bu adımın sırası; rota okunmamışsa null.
   adim: { sira: number; toplam: number } | null;
-  // Sınır dışı ölçüm yüzünden kalite kararına ayrılmış parça; rota okunmamışsa verilmez.
-  ayrilan?: number | undefined;
   yer: IsYeriBilgisi;
   operator: string | null;
   // Terminalin TMI hatalı sayısı; TMI dışı işte undefined (hurda gösterilir), okunamadıysa null.
@@ -104,12 +102,10 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
     ['Malzeme kartı', typeof is.kart === 'number' ? mono(`#${String(is.kart)}`) : null],
     ['Plan sırası', plan?.sira ? [`${String(plan.sira)}. sıra`, plan.kaynak?.ad].filter(Boolean).join(' · ') : null],
   ];
-  const ayrilan = bilgi.ayrilan ?? 0;
   const acikNot = (is.pins ?? []).filter((p) => p.status === 'open').length;
   const kalite: BilgiSatiri[] = [
     ['Hazırlık', hazirlikMetni(is) === null ? null : mono(hazirlikMetni(is)!)],
     ['İlk parça', ilkParcaMetni(ilk)],
-    ...(ayrilan > 0 ? [['Ayrılan parça', <span className="tc-ay1-ai-uyari">{sayi(ayrilan)} adet · kalite ölçecek</span>] as const] : []),
     ['Son kalite kararı', is.lastDecision ? `${is.lastDecision.status} · ${an(is.lastDecision.at)}` : null],
     ['Açık not', acikNot ? `${sayi(acikNot)} not` : 'Yok'],
   ];

@@ -22,7 +22,7 @@ export function eksikEmirKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (o.eksikEmir === null || o.eksikEmir === 0) return [];
   return [{
     anahtar: 'eksik-emir', baslik: `${sayi(o.eksikEmir)} emrin malzemesi stokta yetmiyor`, ayrinti: 'Kalan sarf stoktan fazla, açık emir',
-    aciliyet: 'bugun', sonTarih: null, yol: '/uretim-emirleri', eylem: 'Emirlere bak', neden: 'Malzeme gelmezse emir başlayamaz.', adet: o.eksikEmir,
+    aciliyet: 'bugun', sonTarih: null, yol: '/uretim-emirleri', eylem: 'Emirlere bak', neden: 'Malzeme gelmezse emir başlayamaz.',
   }];
 }
 
@@ -30,7 +30,7 @@ export function eksikEmirKalemi(o: StokOzetiCevabi): IsKalemi[] {
 export function istekKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (!dolu(o.acikIstek)) return [];
   return [{ anahtar: 'istek', baslik: `${sayi(o.acikIstek)} malzeme isteği teslim bekliyor`, ayrinti: 'Üretimden gelen, teslim edilmemiş', aciliyet: 'bugun',
-    sonTarih: null, yol: '/stok?pencere=istekler', eylem: 'Teslim et', neden: 'Tezgâh malzemesiz bekler.', adet: o.acikIstek }];
+    sonTarih: null, yol: '/stok?pencere=istekler', eylem: 'Teslim et', neden: 'Tezgâh malzemesiz bekler.' }];
 }
 export function dusukKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (!dolu(o.dusukStok)) return [];
@@ -40,7 +40,7 @@ export function dusukKalemi(o: StokOzetiCevabi): IsKalemi[] {
 export function sayimKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (!dolu(o.sayimBekleyen)) return [];
   return [{ anahtar: 'sayim', baslik: `${sayi(o.sayimBekleyen)} konumun sayımı bekliyor`, ayrinti: 'Süresi dolmuş ya da hiç sayılmamış', aciliyet: 'hafta',
-    sonTarih: null, yol: '/stok?tur=sayim', eylem: 'Say', neden: null, adet: o.sayimBekleyen }];
+    sonTarih: null, yol: '/stok?tur=sayim', eylem: 'Say', neden: null }];
 }
 
 const olcu = (anahtar: string, ad: string, deger: number | null, birim: string): GidisatOlcusu =>
@@ -107,12 +107,12 @@ function EksikEmir() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'stok-istek-is', tur: 'is', baslik: 'Malzeme isteği', simge: 'truck', sira: 200, islem: 'stok.transfer', yolunda: 'Teslim bekleyen istek yok', masaustu: 'evet', kaynak: Istek },
-  { anahtar: 'stok-dusuk-is', tur: 'is', baslik: 'Kritik stok', simge: 'alert', sira: 205, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Kritik seviyede malzeme yok', masaustu: 'evet', kaynak: Dusuk },
-  { anahtar: 'stok-sayim-is', tur: 'is', baslik: 'Sayım', simge: 'clock', sira: 230, islem: 'stok.sayim', yolunda: 'Sayımı geçen konum yok', masaustu: 'evet', kaynak: Sayim },
-  { anahtar: 'stok-istek-olcu', tur: 'gidisat', baslik: 'Malzeme isteği', simge: 'truck', sira: 320, islem: 'stok.transfer', widget: { yol: '/stok?pencere=istekler' }, masaustu: 'evet', kaynak: IstekOlcusu },
-  { anahtar: 'stok-kritik-olcu', tur: 'gidisat', baslik: 'Kritik stok', simge: 'alert', sira: 330, islem: 'sayfa.stok', veya: STOK_OKUYAN, widget: { yol: '/stok/malzemeler?durum=kritik' }, masaustu: 'evet', kaynak: KritikOlcusu },
-  { anahtar: 'stok-hareket-olcu', tur: 'gidisat', baslik: 'Stok hareketi', simge: 'box', sira: 340, islem: 'sayfa.stok', veya: STOK_OKUYAN, seyrek: true, widget: { yol: '/stok' }, masaustu: 'evet', kaynak: HareketOlcusu },
+  { anahtar: 'stok-istek-is', tur: 'is', baslik: 'Malzeme isteği', simge: 'truck', sira: 200, islem: 'stok.transfer', yolunda: 'Teslim bekleyen istek yok', kaynak: Istek },
+  { anahtar: 'stok-dusuk-is', tur: 'is', baslik: 'Kritik stok', simge: 'alert', sira: 205, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Kritik seviyede malzeme yok', kaynak: Dusuk },
+  { anahtar: 'stok-sayim-is', tur: 'is', baslik: 'Sayım', simge: 'clock', sira: 230, islem: 'stok.sayim', yolunda: 'Sayımı geçen konum yok', kaynak: Sayim },
+  { anahtar: 'stok-istek-olcu', tur: 'gidisat', baslik: 'Malzeme isteği', simge: 'truck', sira: 320, islem: 'stok.transfer', kaynak: IstekOlcusu },
+  { anahtar: 'stok-kritik-olcu', tur: 'gidisat', baslik: 'Kritik stok', simge: 'alert', sira: 330, islem: 'sayfa.stok', veya: STOK_OKUYAN, kaynak: KritikOlcusu },
+  { anahtar: 'stok-hareket-olcu', tur: 'gidisat', baslik: 'Stok hareketi', simge: 'box', sira: 340, islem: 'sayfa.stok', veya: STOK_OKUYAN, kaynak: HareketOlcusu },
   { anahtar: 'stok-hareket-grafik', tur: 'grafik', baslik: 'Stok hareketi', simge: 'box', sira: 320, bolum: 'teslim', anaSayfada: true, islem: 'sayfa.stok', veya: STOK_OKUYAN, kaynak: HareketGrafigi },
-  { anahtar: 'stok-eksik-emir-is', tur: 'is', baslik: 'Malzeme', simge: 'box', sira: 210, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Malzemesi eksik emir yok', masaustu: 'evet', kaynak: EksikEmir },
+  { anahtar: 'stok-eksik-emir-is', tur: 'is', baslik: 'Malzeme', simge: 'box', sira: 210, islem: 'sayfa.stok', veya: STOK_OKUYAN, yolunda: 'Malzemesi eksik emir yok', kaynak: EksikEmir },
 ];

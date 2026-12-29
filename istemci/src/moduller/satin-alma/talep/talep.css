@@ -2,9 +2,6 @@
 /* 4088: ortak form düzeni (FormBolumu, FormEylemleri); talebe özgü olanlar burada. */
 .sa-talep-giris { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2); }
 .sa-talep-tur-alan { display: grid; gap: var(--b-1); }
-.sa-talep-proje { display: grid; gap: var(--b-1); min-width: 0; }
-.sa-talep-proje-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); }
-.sa-talep-proje-satir > :only-child { grid-column: 1 / -1; }
 .sa-talep-alan-hata { display: block; margin-top: var(--b-1); color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; white-space: normal; }
 .sa-talep-not { color: var(--muted); font-size: var(--yazi-s); }
 .sa-talep-hata { color: var(--stop); font-size: var(--yazi-s); }
@@ -12,8 +9,6 @@
 .sa-talep-kalem { display: grid; gap: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); padding: var(--b-4); min-width: 0; }
 .sa-talep-ara { display: grid; gap: var(--b-2); min-width: 0; }
 .sa-talep-tur { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-.sa-talep-kategoriler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
-:is(.sa-talep-kategori, .sa-talep-proje)[data-hatali] button { border-color: var(--stop); }
 .sa-talep-acilir { position: relative; min-width: 0; }
 .sa-talep-sonuc {
   position: absolute; top: 100%; left: 0; right: 0; z-index: var(--z-katman);
@@ -218,7 +213,7 @@
 .sa-talep-foy dd { margin: 0; }
 
 /* 4439: kalemler ortak kalem tablosunda (4423). Girdi hücresi üstten hizalanır; kutunun altındaki not ve hata hücrenin içinde kalır. */
-.sa-talep .tc-kt-satir > .tc-kt-hucre:has(> input, > select, > .sa-talep-malzeme, > .sa-talep-ara, > .tc-ksecici) { display: grid; align-content: start; gap: var(--b-1); min-height: 0; }
+.sa-talep .tc-kt-satir > .tc-kt-hucre:has(> input, > select, > .sa-talep-malzeme) { display: grid; align-content: start; gap: var(--b-1); min-height: 0; }
 .sa-talep .tc-kt-hucre > .tc-alan-kutu { inline-size: 100%; min-inline-size: 0; }
 /* 4680: telefonda yarım genişlikteki emir hücresinde işaretin adı tek satıra sığsın. */
 .sa-talep .tc-kt-hucre > .tc-isaret { gap: var(--b-2); font-size: var(--yazi-s); }
@@ -228,13 +223,6 @@
 .sa-talep-istenen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-1); min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-secili-ad { display: flex; align-items: center; gap: var(--b-2); min-height: var(--alan-boy); min-width: 0; }
 .sa-talep-secili-metin { min-width: 0; overflow-wrap: anywhere; }
-.sa-talep-kod, .sa-talep-malzeme .sa-talep-kaynak > .sa-talep-not { min-width: 0; overflow-wrap: anywhere; }
-/* Dar ekranda odaklanan kutu yukarı alınır; iki benzer kutuda hangisi olduğu etiketinden belli olsun. */
-.sa-talep .sa-talep-acilir > .tc-alan-kutu { scroll-margin-block-start: var(--b-6); }
-/* Hizmette yedi sütun yan yanadır: tarih kutusu simgesinin altında kalmasın. */
-.sa-talep-kalemler .tc-kt-satir > [data-sutun='termin'] { flex: 0 0 10rem; }
-/* Dar kartta kod tam satırdadır: uzun kod yarım hücrede kesilir. */
-@container tc-kt (max-width: 719px) { .sa-talep-kalemler .tc-kt-satir > [data-sutun='kod'] { grid-column: 1 / -1; } }
 .sa-talep-secili-ad > .tc-dugme { flex: none; inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
 .sa-talep-secili-im { flex: none; display: inline-flex; color: var(--done); }
 .sa-talep-malzeme .sa-talep-kaynak { gap: var(--b-1); padding: 0; border: 0; background: none; font-size: var(--yazi-s); color: var(--muted); }
@@ -404,31 +392,6 @@
 .tc-kisa-baslik .sa-tl-tek { display: inline; white-space: normal; }
 .tc-kisa-rozet .sa-tl-durum { align-items: flex-end; }
 [data-kompakt] tr[data-kisa] .sa-tl-ayrinti { flex-wrap: wrap; white-space: normal; }
-/* 5449: gecikme rozeti terminin yanında; sığmazsa altına iner ve sütunu genişletmez. */
-.sa-tl-termin { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--cizgi-kalin) var(--b-1); max-inline-size: calc(var(--menu-sabit) * .65); }
-.sa-tl-kalem { display: grid; gap: var(--cizgi-kalin); line-height: 1.3; }
-.sa-tl-kalem > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* Uzun malzeme adının sonundaki ölçü (M8x20) kesilmesin diye ad iki satıra iner. */
-.sa-tl-kalem > span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-.sa-tl-kalem > span:last-child { white-space: normal; overflow-wrap: anywhere; }
-.sa-taleplerim .tc-tablo tr[data-tur~="eslesen"] > td[data-sutun="talep"] { font-weight: 600; box-shadow: inset 2px 0 0 var(--hazard); }
-/* Menü açıkken 1280'de Talep, Durum, tarihler ve iki onay kaydırmadan görünsün: Talep daralır, tarih başlıkları ve uzun durum iki satıra iner. */
-@media (min-width: 768px) and (max-width: 1439px) {
-  .sa-taleplerim [data-kaydir] td[data-sutun="talep"] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) * .6); }
-  .sa-taleplerim [data-kaydir] th:is([data-sutun="ihtiyac"], [data-sutun="termin"]) .tc-tablo-sirala { inline-size: min-content; white-space: normal; text-align: start; }
-  .sa-taleplerim [data-kaydir] td[data-sutun="durum"] .tc-rozet { max-inline-size: calc(var(--menu-genis) * .5); white-space: normal; }
-}
-/* Listenin en yeni taleplerden kurulduğunu söyleyen satır. */
-.sa-tl-eski { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
-/* Kart görünümünde kalemin alanı talebin sütun adıyla değil kendi adıyla okunur. */
-.sa-taleplerim [data-kip="kart"] .sa-tl-kalem { justify-items: end; text-align: end; }
-.sa-taleplerim [data-kip="kart"] td[data-sutun="termin"] .sa-tl-termin { justify-content: flex-end; max-inline-size: none; }
-.sa-taleplerim [data-kip="kart"][data-kompakt] .tc-tablo tr[data-tur~="kalem"] > td[data-sutun="durum"] { grid-column: 1; justify-content: space-between; }
-.sa-taleplerim [data-kip="kart"][data-kompakt] .tc-tablo tr[data-tur~="kalem"] > td[data-sutun="durum"]::before { display: block; }
-.sa-taleplerim [data-kip="kart"] tr[data-tur~="kalem"] > td[data-sutun="talep"]::before { content: "Malzeme"; }
-.sa-taleplerim [data-kip="kart"] tr[data-tur~="kalem"] > td[data-sutun="sebep"]::before { content: "Üretim emri"; }
-.sa-taleplerim [data-kip="kart"] tr[data-tur~="eslesen"] { box-shadow: inset 2px 0 0 var(--hazard); }
-.sa-taleplerim [data-kip="kart"] tr[data-tur~="eslesen"] > td[data-sutun="talep"] { box-shadow: none; }
 
 /* 4439: tek çerçeve, tek tablo. Hücreler arasındaki çizgi ızgaranın kendi zemininden gelir (1 çizgilik boşluk), kutu ve yarıçap yok. */
 .sa-talep-belge { display: grid; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); overflow: clip; background: var(--edge); gap: var(--cizgi-ince); min-width: 0; }
@@ -481,13 +444,3 @@
 .sa-onay-karari-giris > :first-child { flex: 1 1 16rem; min-width: 0; }
 .sa-onay-karari-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-onay-karari-alt { position: sticky; bottom: 0; z-index: 2; box-shadow: var(--shadow); }
-/* Talepler'in Onaylar hücresi: 1. ve 2. onay alt alta; satır iki satırdan uzamasın. */
-.sa-tl-onaylar { display: inline-grid; }
-.sa-tl-onay { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
-.sa-tl-onay > b { color: var(--muted); }
-.sa-tl-onay > [data-ton="uyari"] { font-weight: 600; }
-.sa-tl-onay > [data-ton="hata"] { color: var(--stop); font-weight: 700; }
-.sa-tl-onay > [data-ton="pasif"] { color: var(--muted); }
-.sa-okunan { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-/* 5450: şeritte onayı verenin adı, vekalet ve gün üç noktayla kesilmez, alt satıra iner (tablette ipucu yok). */
-.sa-ts .tc-asama-bilgi { white-space: normal; overflow-wrap: anywhere; }

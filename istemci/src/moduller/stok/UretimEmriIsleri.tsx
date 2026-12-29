@@ -9,10 +9,10 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useAdresAramasi } from '../../ortak/veri/adres-aramasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EMIR_MALZEME_EYLEMI, EmirDetayi, isEylemiAnahtari } from './EmirDetayi.tsx';
-import { useFasonGonder } from './FasonGonder.tsx';
 import { EYLEM, IsPenceresiAc, PENCERELER, PENCERE_PARAMETRELERI, eylemEtiketi, type IsHedefi } from './Isler.tsx';
 import { SayfaBasi, hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
+import { useSevkiyataBirak } from './SevkiyataBirak.tsx';
 import './stok.css';
 
 // 4655 (sürüm 3, karar a): Stok Merkezi > Üretim emri işleri. Ortak tablo: her açık emir bir satır; satır açılınca
@@ -52,10 +52,10 @@ export function UretimEmriIsleri() {
   const hazirla = useStokKomutu(({ emirId: e, ...g }: { emirId: number } & Pick<EmirMalzemeHazirlaGovdesi, 'opNo' | 'malzemeId'>) => korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${String(e)}/malzeme-hazirla`, { ...g, kaynakKimligi: yeniIstekKimligi() })
     .then((c) => { hazirlanan.current = c.istekler[0]?.id ?? null; return c; }),
   null, () => { if (hazirlanan.current !== null) yaz({ pencere: 'teslim', istek: String(hazirlanan.current) }); });
-  // D4: depo emre bağlı ürün ve fason gidişini sevkiyatı beklemeden gönderir (Depo işleriyle aynı pencere).
-  const gonderim = useFasonGonder();
+  // D4: depo emre bağlı ürün ve fason gidişini sevkiyatı beklemeden bırakır (Depo işleriyle aynı pencere).
+  const sevkiyataBirak = useSevkiyataBirak();
   const git = (h: IsHedefi) => {
-    if ('gonder' in h) gonderim.ac(h.gonder);
+    if ('birak' in h) sevkiyataBirak.ac(h.birak);
     else if ('hazirla' in h) { const { hazirla: e, ...g } = h; hazirla.komut.mutate({ emirId: e, ...g }); }
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
     else if ('panel' in h) paneliAc(h.panel);
@@ -92,7 +92,7 @@ export function UretimEmriIsleri() {
         : c === undefined ? <DurumKutusu durum="yukleniyor" />
         : <Liste satirlar={emirId !== null ? (tekEmir === null ? [] : [tekEmir]) : suzgec ? c.satirlar.filter(SUZGEC[suzgec]) : c.satirlar} suzuluyor={suzgec !== '' || emirId !== null} git={git} />}
       {hazirla.onayPenceresi}
-      {gonderim.pencere}
+      {sevkiyataBirak.pencere}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} fasonIsEmri={sayi('fasonIsEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={git} />}
     </section>
   );
@@ -109,8 +109,8 @@ const isEylemleri = (l: readonly IsSatiri[]): Eylem[] => l.flatMap((s) => s.eyle
   const h = t.hedef(s, e.kayitId);
   return h === null ? [] : [{ anahtar: isEylemiAnahtari(s, e), etiket: eylemEtiketi(s, e.anahtar), simge: t.simge, birincil: t.birincil === true, hedef: h }];
 }));
-// Emrin sıradaki işi: önce malzeme, sonra OP sırasıyla ilk adım işi (Gönder ya da Kabul et), en son ürün
-// sevki (Sevk et). Emir satırında tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge.
+// Emrin sıradaki işi: önce malzeme, sonra OP sırasıyla ilk adım işi (Fasona gönder, Gönder ya da Kabul et), en son ürün
+// sevki (Sevk et ya da Sevkiyata bırak). Emir satırında tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge.
 const emirEylemleri = (s: EmirYoluSatiri): Eylem[] => isEylemleri(s.isler);
 const siradaki = (s: EmirYoluSatiri, malzemeYetkisi: boolean): Eylem | null =>
   [...(malzemeYetkisi && s.siradaki ? [malzemeEylemi(s.siradaki)] : []), ...s.operasyonlar.flatMap((o) => isEylemleri(o.isler)), ...emirEylemleri(s)]

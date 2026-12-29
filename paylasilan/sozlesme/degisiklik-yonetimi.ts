@@ -15,8 +15,7 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 
 // Değişiklik yönetimi (1120 a): talep (ECR), değişiklik emri (ECO), geçerlilik, karar (disposition), ilk parça şartı ve geçmiş bu modülündür.
 // Parça, çizim revizyonu, rota revizyonu, emir, stok ve seri sahibi modüllerde kalır; burada yalnız kimlikleriyle bağlanır (1121 a).
-// Kararın sahadaki uygulaması sahibi modülün yoluyla yapılır (1123 a): stokta hurda ve karantina bağlı uygunsuzluk açar (5411); emir yenileme ve
-// rework Aşama 2'dedir.
+// Kararın sahadaki uygulaması (karantina, emir yenileme, hurda, rework, NCR) Aşama 2'de sahibi modülün ucuyla yapılır (1123 a).
 //
 // Uçlar (P1 yazar). Yetki sütunu `degisiklik-yonetimi.<ad>` işlemidir (1126 a); okuma `biri` ile bu işlemlerden herhangi biri ister:
 //   GET  /degisiklik-yonetimi/gorevlerim                       gorevlerimSorgusu -> gorevlerimCevabi
@@ -284,24 +283,6 @@ export const gecerlilikCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('tarih'), tarih: tarihSemasi }),
   z.object({ tur: z.literal('tum') }),
 ]);
-// 5411: stok kararının bugünkü etkisi. Miktarlar malzemenin birimindedir.
-export const stokEtkisi = z.object({
-  birim: z.string().nullable(),
-  // Lotta (lotsuz stokta malzemede) bugün duran, yoldaki dahil.
-  toplam: ondalikMetinSemasi,
-  // Lotta duran, kırmızı olmayan parça; parca: adımdan geçmiş parçanın adı, işlenmemişte null. Yoldaki teslime ayrılan ayrıca.
-  ayrilmayan: z.array(z.object({ parca: z.string().nullable(), miktar: ondalikMetinSemasi })), yolda: ondalikMetinSemasi,
-  // Kararı bekleyen müşteri iadesi zaten karantinadadır.
-  iadeBekliyor: z.boolean(),
-  silinen: z.boolean(),
-  // Kararın açtıkları. sonuc: kapanıştaki kalite kararı; tutuyor: açık ya da parçayı bir daha bırakmayan kararla kapanmış; baskaLot: kayıtta artık başka lot (boşsa hiç lot) yazıyor.
-  uygunsuzluklar: z.array(z.object({
-    kimlik: z.string(), no: z.string(), acik: z.boolean(), sonuc: z.string().nullable(), tutuyor: z.boolean(),
-    ayrilan: ondalikMetinSemasi, birakilan: ondalikMetinSemasi, baskaLot: z.string().nullable(),
-  })),
-  // Lottaki kırmızı parçayı tutan başka açık uygunsuzluklar.
-  baskaKayitlar: z.array(z.object({ kimlik: z.string(), no: z.string(), miktar: ondalikMetinSemasi })),
-});
 export const kararSatiri = z.object({
   id: KIMLIK, hedef: z.enum(KARAR_HEDEFLERI),
   // Hedef emir ise üretim emri, stok ise stok kaydı kimliği; etiket sahibi modülden (bağlı değilse null).
@@ -313,8 +294,6 @@ export const kararSatiri = z.object({
   izinliKodlar: z.array(kararKodu),
   verilenKod: kararKodu.nullable(), veren: kisiZamani.nullable(),
   sapmaReferansi: z.string().nullable(), not: z.string().nullable(),
-  // Yalnız stok hedefinde dolu.
-  stokEtkisi: stokEtkisi.nullable().optional(),
 });
 export const faiSarti = z.object({
   id: KIMLIK, kalemId: KIMLIK, tur: z.enum(FAI_TURLERI), durum: z.enum(FAI_DURUMLARI),
@@ -625,7 +604,6 @@ export type TalepListeSatiri = z.output<typeof talepListeSatiri>;
 export type TalepListeCevabi = z.output<typeof talepListeCevabi>;
 export type EmirKalemi = z.output<typeof emirKalemi>;
 export type KararSatiri = z.output<typeof kararSatiri>;
-export type StokEtkisi = z.output<typeof stokEtkisi>;
 export type FaiSarti = z.output<typeof faiSarti>;
 export type EmirCevabi = z.output<typeof emirCevabi>;
 export type EmirlerSorgusu = z.output<typeof emirlerSorgusu>;

@@ -13,7 +13,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeOzellikleri, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { ACILIS_YERI_OLMAYAN_KONUMLAR, acilisAciklamasi, acilisLogoFarki, ACILIS_IPTAL_BITMIS, ACILIS_IPTAL_DEGISTI, ACILIS_IPTAL_DURDU, ACILIS_IPTAL_OTURUM_KAPALI, ACILIS_KART_ONAYI_BEKLIYOR, ACILIS_OTURUM_IPTAL, acilisIptalEngelNedeni, ACILIS_LOT_TURU_DEGISTI, ACILIS_OTURUM_KAPALI, acilisKesismeEngeli, acilisKonumEngeli, acilisYerAdi, acilisSifirlamasi, baslangicSatirDenetimi, binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { geriAlinandaYoldakiniKoru, tersCevir } from './hareket.ts';
+import { tersCevir } from './hareket.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, partiyiNoylaAc } from './ortak.ts';
 import { bekleyenlereDagit } from './uretim.ts';
@@ -286,9 +286,7 @@ export async function acilisSatiriIptal(db: Db, k: Kullanici, satirId: number): 
 async function paletiGeriAl(db: Db, kisiId: number, x: sorgular.AcilisSatiriHam, aciklama: string): Promise<void> {
   let iptalHareketId: number | null = null;
   if (x.durum === 'yazildi' && x.hareketId !== null) {
-    const farklar = await sorgular.acilisFarkHareketleri(db, x.id);
-    await geriAlinandaYoldakiniKoru(db, await sorgular.hareketleriBul(db, [...farklar, x.hareketId]), 'kendi');
-    for (const farkId of farklar) await tersCevir(db, kisiId, farkId, false, aciklama, true);
+    for (const farkId of await sorgular.acilisFarkHareketleri(db, x.id)) await tersCevir(db, kisiId, farkId, false, aciklama, true);
     iptalHareketId = await tersCevir(db, kisiId, x.hareketId, false, aciklama, true);
   }
   if (!(await sorgular.acilisSatiriIptal(db, { id: x.id, kisiId, iptalHareketId }))) throw cakisma('Satır bu sırada değişti; yeniden deneyin.');

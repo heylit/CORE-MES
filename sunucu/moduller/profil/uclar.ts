@@ -3,12 +3,12 @@ import {
   geriBildirimAyrintiCevabi, geriBildirimGonderCevabi, geriBildirimGonderGovdesi, geriBildirimIdParametresi, geriBildirimKategoriEkleGovdesi,
   geriBildirimKategoriGuncelleGovdesi, geriBildirimListeCevabi, geriBildirimListeSorgusu, geriBildirimNotGovdesi, geriBildirimOzetiCevabi,
   geriBildirimSecenekleriCevabi, geriBildirimTakipGovdesi, geriBildirimYanitlaGovdesi, listeGorunumleriCevabi, listeGorunumleriSorgusu,
-  listeGorunumuKaydetGovdesi, listeGorunumuSilGovdesi, listeGorunumuTamamCevabi, listeGorunumuTasiCevabi, listeGorunumuTasiGovdesi, menuSecGovdesi, menuTercihiCevabi, miniPanoCevabi, miniPanoSecGovdesi, profilCevabi, temaCevabi, temaSecGovdesi, widgetSecGovdesi, widgetTercihiCevabi,
+  listeGorunumuKaydetGovdesi, listeGorunumuSilGovdesi, listeGorunumuTamamCevabi, listeGorunumuTasiCevabi, listeGorunumuTasiGovdesi, menuSecGovdesi, menuTercihiCevabi, miniPanoCevabi, miniPanoSecGovdesi, profilCevabi, temaCevabi, temaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import {
   geriBildirimAyrinti, geriBildirimGonder, geriBildirimKategoriEkle, geriBildirimKategoriGuncelle, geriBildirimListesi, geriBildirimNotEkle,
   geriBildirimOzeti, geriBildirimSecenekleri, geriBildirimTakipDegistir, geriBildirimYanitla, listeGorunumleri, listeGorunumuKaydet, listeGorunumuSil,
-  listeGorunumuTasi, menuTercihiOku, menuTercihiSec, miniPanoOku, miniPanoSec, profilOku, temaOku, temaSec, widgetTercihiOku, widgetTercihiSec,
+  listeGorunumuTasi, menuTercihiOku, menuTercihiSec, miniPanoOku, miniPanoSec, profilOku, temaOku, temaSec,
 } from './servis.ts';
 
 // Profil ve şikayet/istek/öneri kutusu her çalışanındır: okuma ve gönderme yalnız oturum ister, kişi her zaman oturumdan
@@ -78,13 +78,6 @@ export const uclar = [
     yontem: 'POST', yol: '/profil/mini-pano-sec', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
     govde: miniPanoSecGovdesi, cevap: miniPanoCevabi,
     isle: ({ db, kullanici, govde }) => miniPanoSec(db, kullanici, govde),
-  }),
-  // Widget seçimi kişinin kendi tercihidir (kart 5371): okuma ve seçme yalnız oturum ister, kişi oturumdan gelir.
-  uc({ yontem: 'GET', yol: '/profil/widgetlar', yetki: 'oturum', sahiplik: 'kendi', cevap: widgetTercihiCevabi, isle: ({ db, kullanici }) => widgetTercihiOku(db, kullanici) }),
-  uc({
-    yontem: 'POST', yol: '/profil/widget-sec', yetki: 'oturum', sahiplik: 'kendi', tekrarKorumali: true,
-    govde: widgetSecGovdesi, cevap: widgetTercihiCevabi,
-    isle: ({ db, kullanici, govde }) => widgetTercihiSec(db, kullanici, govde),
   }),
   // Sık kullanılanlar kişinin kendi menüsüdür (2951): yetki vermez, yalnız oturum ister; kişi oturumdan gelir.
   uc({ yontem: 'GET', yol: '/profil/menu', yetki: 'oturum', sahiplik: 'kendi', cevap: menuTercihiCevabi, isle: ({ db, kullanici }) => menuTercihiOku(db, kullanici) }),

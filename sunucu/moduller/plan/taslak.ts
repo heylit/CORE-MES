@@ -67,16 +67,13 @@ function satirlar(x: unknown): Satir[] {
 // Cevapta dizmenin planı ve tabanı gösterilmez.
 const disKomut = (k: SatirKomutu): TaslakSatirKomutu => (k.tur === 'diz' ? { tur: 'diz', isler: k.isler } : k);
 
-// 5388: komutun yapılmayan bölümü (kilitli kaldığı için plandan çıkmayan emir).
-const uyariAlani = (x: string | null | undefined): { uyari?: string } => (x == null ? {} : { uyari: x });
-
 async function gorunum(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri | null, simdi: number): Promise<TaslakCevabi> {
   const c = await planlamaCalismasi(db, kullanici, simdi);
   if (t === null || c.calisma === null) return { taslak: null, calisma: c.calisma, surum: c.surum };
   const l = satirlar(t.komutlar);
   const o = oynat(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR);
   return {
-    taslak: { surum: t.surum, tabanSurum: t.tabanSurum, satirlar: l.map(({ eksen: _, bitis0: _b, ...s }, i) => ({ ...s, komut: disKomut(s.komut), hata: o.hatalar[i] ?? null, ...uyariAlani(o.uyarilar[i]) })) },
+    taslak: { surum: t.surum, tabanSurum: t.tabanSurum, satirlar: l.map(({ eksen: _, bitis0: _b, ...s }, i) => ({ ...s, komut: disKomut(s.komut), hata: o.hatalar[i] ?? null })) },
     calisma: o.deger as Record<string, unknown>, surum: c.surum,
   };
 }
@@ -106,7 +103,7 @@ export async function taslakKomutuEkle(db: Db, kullanici: Kullanici, g: { taslak
   if (!r.degisti) return gorunum(db, kullanici, t, simdi);
   // Adım uzadı: bildirildiği andaki planlı bitiş satırda saklanır; taslak sonradan oynatılırken o günkü bitişten yeniden hesaplanmaz.
   const bitis0 = g.komut.tur === 'adim-uzadi' ? adimEkBitisi(r.deger, g.komut.isId) : undefined;
-  const komutlar = [...eski, { komut: g.komut, ne: komutAdi(g.komut, c.calisma), t: simdi, ...(kapasiteKomutuMu(g.komut) ? { eksen: eksenOf(c.calisma) } : {}), ...(bitis0 === undefined ? {} : { bitis0 }) }];
+  const komutlar = [...eski, { komut: g.komut, ne: komutAdi(g.komut), t: simdi, ...(kapasiteKomutuMu(g.komut) ? { eksen: eksenOf(c.calisma) } : {}), ...(bitis0 === undefined ? {} : { bitis0 }) }];
   if (degerCokBuyukMu(komutlar)) throw cokBuyuk(BUYUK);
   let yeniSurum: number | null;
   if (t === null) {
@@ -119,7 +116,7 @@ export async function taslakKomutuEkle(db: Db, kullanici: Kullanici, g: { taslak
   const yinelenen = komutUygula(o.deger, g.komut, kisiOf(kullanici, simdi), HESAPLAR, bitis0, true);
   if ('hata' in yinelenen) return gorunum(db, kullanici, await sorgular.taslakOku(db, kullanici.id), simdi);
   return {
-    taslak: { surum: yeniSurum, tabanSurum: t === null ? c.surum : t.tabanSurum, satirlar: komutlar.map(({ eksen: _, bitis0: _b, ...s }, i) => ({ ...s, komut: disKomut(s.komut), hata: o.hatalar[i] ?? null, ...uyariAlani(i < eski.length ? o.uyarilar[i] : yinelenen.uyari) })) },
+    taslak: { surum: yeniSurum, tabanSurum: t === null ? c.surum : t.tabanSurum, satirlar: komutlar.map(({ eksen: _, bitis0: _b, ...s }, i) => ({ ...s, komut: disKomut(s.komut), hata: o.hatalar[i] ?? null })) },
     calisma: yinelenen.deger as Record<string, unknown>, surum: c.surum,
   };
 }
@@ -151,7 +148,7 @@ function izBasi(deger: unknown): { ne: string; ayrinti: string } | null {
   const x = Array.isArray(iz) ? iz[0] as unknown : null;
   return nesneMi(x) && typeof x.ne === 'string' ? { ne: x.ne, ayrinti: typeof x.ayrinti === 'string' ? x.ayrinti : '' } : null;
 }
-async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, taban: TaslakImzasi, simdi: TaslakImzasi, l: readonly Satir[], cikarmaEki: unknown): Promise<AraDegisiklik[]> {
+async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, taban: TaslakImzasi, simdi: TaslakImzasi, l: readonly Satir[]): Promise<AraDegisiklik[]> {
   const fark = digerDegisiklikleri(taban, simdi);
   if (fark.bos && !fark.kapasiteBilinmez && !fark.mesaiBilinmez) return [];
   const gecisler = await sorgular.planlamaGecisleri(db, PLANLAMA_ANAHTARI, t.tabanSurum);
@@ -174,8 +171,7 @@ async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, ta
       const once = degerler.get(y.onceSurum);
       const sonra = y.sonraSurum === null ? son : degerler.get(y.sonraSurum);
       if (once === undefined || sonra === undefined) continue;
-      // 5388: üst emir bağı kayıtta durmaz; alt emrin çıkarılmışlığı bugünkü bağla okunur.
-      y.once = imza({ ...nesneOf(once), cikarmaEki }); y.sonra = imza({ ...nesneOf(sonra), cikarmaEki }); y.iz = izBasi(sonra);
+      y.once = imza(once); y.sonra = imza(sonra); y.iz = izBasi(sonra);
     }
   }
   const ek: AraYazma[] = ekKisiler.map((x) => ({ kisiId: x.kisiId, kim: ad(x.kisiId), zaman: x.zaman, defter: [{ bekleyenId: 'defter', ne: x.ne, ayrinti: x.ayrinti }], once: null, sonra: null }));
@@ -195,7 +191,7 @@ export async function taslakUygulanmisi(db: Db, kullanici: Kullanici, simdi: num
   const l = satirlar(t.komutlar);
   const taban = t.tabanImzasi as TaslakImzasi;
   const o = oynat(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR);
-  const k = uygulaKarari(c.calisma, taban, l, {}, kisiOf(kullanici, simdi), HESAPLAR, await araOku(db, kullanici, t, taban, imza(c.calisma), l, c.calisma.cikarmaEki));
+  const k = uygulaKarari(c.calisma, taban, l, {}, kisiOf(kullanici, simdi), HESAPLAR, await araOku(db, kullanici, t, taban, imza(c.calisma), l));
   return {
     surum: t.surum, komut: l.length, secim: k.durum === 'secim', calisma: o.deger as Record<string, unknown>,
     tasinan: l.flatMap((s) => (s.komut.tur === 'tasi' ? [s.komut.isId] : [])),
@@ -217,7 +213,7 @@ async function uygulanacak(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi:
   kilitYetkisiDenetle(kullanici, satirlar(t!.komutlar).map((x) => x.komut));
   const taban = t!.tabanImzasi as TaslakImzasi;
   const l = satirlar(t!.komutlar);
-  const ara = await araOku(db, kullanici, t!, taban, imza(c.calisma), l, c.calisma.cikarmaEki);
+  const ara = await araOku(db, kullanici, t!, taban, imza(c.calisma), l);
   const k = uygulaKarari(c.calisma, taban, l, g.secimler ?? {}, kisiOf(kullanici, simdi), HESAPLAR, ara);
   if (k.durum === 'bozuk') throw cakisma(k.ileti);
   return { k, surum, c, taslakSurumu: t!.surum };
@@ -242,7 +238,7 @@ export async function taslagiUygula(db: Db, kullanici: Kullanici, g: UygulaIsteg
     calismaSurumu = y.kayit.surum;
   }
   await sorgular.taslakSil(db, kullanici.id, taslakSurumu);
-  return { durum: 'uygulandi', calismaSurumu, uygulanan: k.uygulanan, dusen: k.dusen, ...(k.uyarilar.length > 0 ? { uyarilar: k.uyarilar } : {}) };
+  return { durum: 'uygulandi', calismaSurumu, uygulanan: k.uygulanan, dusen: k.dusen };
 }
 
 // Araya giren değişikliğin seçimi yalnız kişinin taslağına yazılır; ortak çalışma değişmez. Dizmeler eski plana göredir ve düşer.
@@ -254,7 +250,7 @@ export async function taslakSecimiYaz(db: Db, kullanici: Kullanici, g: { taslakS
   if (c.calisma === null || c.surum !== g.calismaSurumu) throw eskiSurum();
   const taban = t!.tabanImzasi as TaslakImzasi, yeniTaban = imza(c.calisma);
   const l = satirlar(t!.komutlar);
-  const kalan = secimeGore(taban, yeniTaban, l, g.secimler, await araOku(db, kullanici, t!, taban, yeniTaban, l, c.calisma.cikarmaEki));
+  const kalan = secimeGore(taban, yeniTaban, l, g.secimler, await araOku(db, kullanici, t!, taban, yeniTaban, l));
   if (kalan === null) throw cakisma('Plan bu arada yeniden değişti; seçimleri yenileyin.');
   const komutlar = kalan.filter((s) => s.komut.tur !== 'diz');
   if (komutlar.length === 0) await sorgular.taslakSil(db, kullanici.id, t!.surum);

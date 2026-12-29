@@ -52,8 +52,7 @@ export const ZAMAN_ALTLARI = ['sure', 'vardiya', 'kisi', 'hazirlik', 'ayarci', '
 export interface ZamanTanisi { alt: (typeof ZAMAN_ALTLARI)[number]; m: string | null; ad: string | null; gerek: number | null; mevcut: number | null; ufukGun: number | null }
 // ufukDisi: öncül ufka taştığı için yerleşmedi (3457, zincir boyunca).
 // 4301: 'ayarci' aday tezgâhların hiçbirinin açık saatlerinde ayarcı olmadığıdır; tanısı 'ayarci' dalıdır (mevcut 0).
-// 5388: 'cikarildi' adımın emrini planlamacının plandan çıkardığıdır; motor onu yerleştirmeyi denemez.
-export interface FailNedeni { kod: 'aday' | 'oncul' | 'zaman' | 'ayarci' | 'cikarildi'; oncul?: string; tani?: ZamanTanisi; ufukDisi?: true }
+export interface FailNedeni { kod: 'aday' | 'oncul' | 'zaman' | 'ayarci'; oncul?: string; tani?: ZamanTanisi; ufukDisi?: true }
 // 3457: motor 'zaman' nedenini ölçtüyse kişiye ne olduğunu, sayısıyla nedenini ve ne yapacağını yazar (kod ve teknik ad yazılmaz).
 // Sayı bilinmiyorsa cümle sayısız kurulur; tezgâhın adı yoksa "uygun tezgâh" yazılır.
 const KISI_TEZGAHI_ONEKI = 'kisi-';
@@ -190,7 +189,7 @@ function failNedenOku(v: unknown): Record<string, FailNedeni> {
   const l: Record<string, FailNedeni> = {};
   if (!nesne(v)) return l;
   for (const [id, x] of Object.entries(v)) {
-    if (!nesne(x) || (x.kod !== 'aday' && x.kod !== 'oncul' && x.kod !== 'zaman' && x.kod !== 'ayarci' && x.kod !== 'cikarildi')) continue;
+    if (!nesne(x) || (x.kod !== 'aday' && x.kod !== 'oncul' && x.kod !== 'zaman' && x.kod !== 'ayarci')) continue;
     const t = nesne(x.tani) ? x.tani : null;
     const alt = t === null ? undefined : ZAMAN_ALTLARI.find((a) => a === t.alt);
     l[id] = {

@@ -17,7 +17,7 @@ import { kararTutari, teklifHesabi, type HesapTeklifi } from './hesap-kurallar.t
 import { ONAYLI_TEKLIF_ILETILERI as ILETI, MASRAF_TASINDI } from './onayli-teklif-kurallar.ts';
 import { talepOku } from './servis.ts';
 import { siparisOdemeKosullari } from './sorgular.ts';
-import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 5259: teklifteki masraf iki kutudur. Tedarikçiye ödenen siparişe, belgeye ve ödeme planına girer; başkasına ödenen (ör. gümrükçü)
 // yalnız maliyete ve bütçeye. Örnek: mal 120, tedarikçiye 50, başkasına 120 TL.
@@ -78,7 +78,7 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
     const [k1, k2] = kalemler.map((x) => x.id) as [string, string];
     const a = teklif(firmaA, 'ORN A', [[k1, '10'], [k2, '5']], ek), b = teklif(firmaB, 'ORN B', [[k1, '12'], [k2, '4']], { digerMasraf: '0', baskaMasraf: '0' });
     const t = tamam<Talep>(await istek(c.sa, 'POST', '/satin-alma-talepleri/ac', {
-      id: randomUUID(), baslik: 'ORN talep', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'degerlendirme',
+      id: randomUUID(), baslik: 'ORN talep', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'degerlendirme',
       iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
     } as unknown as TalepGovdesi));
     return { t: tamam<Talep>(await kaydet(t, { teklifler: [a, b] })), k1, k2, a: a.id, b: b.id };
@@ -110,7 +110,6 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_iki_masraf');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -257,7 +256,7 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
     assert.deepEqual([kutular(s, o.a), s.hareketler.some((h) => h.metin === MASRAF_TASINDI)], [['50', '120'], false]);
   });
 
-  test('masraf seçilen teklifle kaynakta kalır, ayrılan talepte iki kutu da sıfırlanır; eski kayıtta boş boş kalır', async () => {
+  test('ayrılan talebin teklifi iki kutuyu da taşır; eski kayıtta boşu da', async () => {
     for (const eski of [false, true]) {
       const o = await degerlendirmede();
       if (eski) await eskit(o);
@@ -266,7 +265,7 @@ describe('satin-alma iki masraf 5259 (gerçek PostgreSQL)', () => {
         ayrilanTalepId: randomUUID(), kalanKalemIdleri: [o.k2], karar: karar(o), surum: t.surum,
       }));
       const q = r.ayrilan.teklifler.find((x) => x.firmaId === firmaA)!;
-      assert.deepEqual([q.digerMasraf, q.baskaMasraf, kutular(r.kaynak, o.a)], ['0', eski ? null : '0', ['50', eski ? null : '120']]);
+      assert.deepEqual([q.digerMasraf, q.baskaMasraf, kutular(r.kaynak, o.a)], ['50', eski ? null : '120', ['50', eski ? null : '120']]);
     }
   });
 });

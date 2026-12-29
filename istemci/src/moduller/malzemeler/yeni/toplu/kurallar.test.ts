@@ -4,8 +4,7 @@ import * as K from '../kurallar/index.ts';
 import type { KartKaydi } from '../tipler.ts';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { firmaEsle } from './firma.ts';
-import { belirsizOlcu, cinsBul, FORM_SOZU, olcuYazimi } from './hammadde.ts';
-import { bosluEkle, hucreYaz, icerikAyniMi, kartHazirla, logoKoduIsle, olayUygula, oneriler, SATIR_SINIRI, secenekler, tedarikciIsle, turBul, yerlilikOku, type Alan, type TopluSatir } from './kurallar.ts';
+import { belirsizOlcu, bosluEkle, hucreYaz, icerikAyniMi, kartHazirla, logoKoduIsle, olayUygula, olcuYazimi, SATIR_SINIRI, secenekler, tedarikciIsle, turBul, type Alan, type TopluSatir } from './kurallar.ts';
 import { baglam, kartlar, kayitlar, satir } from './test-verisi.ts';
 
 const b = baglam();
@@ -50,24 +49,20 @@ describe('toplu ekleme: satır denetimi', () => {
     expect([belirsizOlcu('1.4301'), belirsizOlcu('1.500,00'), belirsizOlcu('12.500')]).toEqual([null, null, '12.500']);
   });
   it('türde olmayan alanın yazısı karta geçmez ve söylenir', () => {
-    const x = biri({ tur: 'Hammadde', metin: '6082 T6 Ø50x3000', resim: 'ORN-R-1', rev: 'A' });
-    expect(x).toMatchObject({ tur: 'uyari', neden: 'Hammadde kartında Teknik resim no, Revizyon yok; yazılan karta geçmez' });
+    const x = biri({ tur: 'Hammadde', metin: '6082 T6 Ø50x3000', resim: 'ORN-R-1', kat: 'Genel sarf' });
+    expect(x).toMatchObject({ tur: 'uyari', neden: 'Hammadde kartında Teknik resim no, Kategori / tip yok; yazılan karta geçmez' });
     expect(x.plan!.kayit!.g['resim']).toBeUndefined();
   });
   it('listede olmayan birim gönderilmeden söylenir', () => {
     expect(biri({ metin: '6082 T6 Ø50x3000', birim: 'ORNBIRIM' })).toMatchObject({ tur: 'hata', hucre: 'birim', kisa: 'Birim listede yok' });
   });
-  it('sarfta kategori, çeşit ve kaynak sarfında sınıflandırma istenir; hepsi tablodan yazılır', () => {
+  it('sarfta kategori ve çeşit istenir; tabloda sütunu olmayan zorunlu alanda satır başka yola yönlendirilir', () => {
     expect(biri({ tur: 'Sarf', metin: 'ORN tel' })).toMatchObject({ tur: 'eksik', hucre: 'kat' });
     expect(biri({ tur: 'Sarf', metin: 'ORN tel', kat: 'Olmayan' })).toMatchObject({ tur: 'hata', hucre: 'kat', kisa: 'Kategori bulunamadı' });
     const kaynak = b.t.SARF_KAT['kaynak']!;
     const cesit = secenekler('sarf', satir({ kat: kaynak.ad }), 'cesit', b);
     expect(cesit.length).toBeGreaterThan(0);
-    expect(biri({ tur: 'Sarf', metin: 'ORN tel', kat: kaynak.ad, cesit: cesit[0]! })).toMatchObject({ tur: 'eksik', hucre: 'kalite', kisa: 'Sınıflandırma yazılmadı' });
-    const x = biri({ tur: 'Sarf', metin: 'ORN tel', kat: kaynak.ad, cesit: cesit[0]!, kalite: secenekler('sarf', satir({ kat: kaynak.ad }), 'kalite', b)[0]! });
-    expect(x.tur).toBe('hazir');
-    expect(x.plan!.kayit!.g).toMatchObject({ kat: 'kaynak', tur: cesit[0], sinif: 'AWS A5.18 ER70S-6' });
-    expect(biri({ tur: 'Sarf', metin: 'ORN freze', kat: 'Kesici takım', cesit: 'Parmak freze', kalite: 'X' })).toMatchObject({ tur: 'uyari', neden: expect.stringContaining('kullanılmıyor') as string });
+    expect(biri({ tur: 'Sarf', metin: 'ORN tel', kat: kaynak.ad, cesit: cesit[0]! })).toMatchObject({ tur: 'hata', neden: expect.stringMatching(/bu tabloda yok; bu malzemeyi "Yeni malzeme" ile ekle$/) as string });
   });
   it('aynı malzeme katalogda ya da tabloda varsa gerekçesiz kaydedilmez; ilk satır geçer', () => {
     const l = [satir({ metin: 'C45 Ø50x1000' }), satir({ metin: '6082 Ø40x3000' }), satir({ metin: '6082 Ø40x3000' })];
@@ -106,92 +101,6 @@ describe('toplu ekleme: satır denetimi', () => {
     const s = satir({ metin: 'C45 Ø50x1000' }, { kart: 'mornek1', ret: 'cevap yok' });
     const x = bak(s)[0]!;
     expect([x.ayni, kaydedilirMi(s, x)]).toEqual([[], true]);
-  });
-});
-
-describe('toplu ekleme: hammadde hücreleri (5430)', () => {
-  const hucreli = { tur: 'Hammadde', kat: 'Alüminyum (dövme / hadde)', cesit: 'Yuvarlak çubuk', kalite: '6082', olcu: 'Ø40x3000', durum: 'T6' };
-  const kart = (h: Partial<Record<Alan, string>>) => { const x = biri(h); return [x.tur, x.neden, x.plan?.kayit && { cls: x.plan.kayit.cls, grade: x.plan.kayit.grade, form: x.plan.kayit.form, dims: x.plan.kayit.dims, durum: x.plan.kayit.opts['durum'] }]; };
-  it('hücrelerden yazılan hammadde, tek yazıyla yazılanla aynı kartı verir; birimi adettir', () => {
-    expect(biri(hucreli).tur).toBe('hazir');
-    expect(kart(hucreli)).toEqual(kart({ metin: '6082 T6 Ø40x3000' }));
-    expect(biri(hucreli).okunan.birim).toBe('adet');
-    expect(biri({ ...hucreli, birim: 'kg' }).plan!.kayit!.com.birim).toBe('kg');
-  });
-  it('yazıdan okunan hücreler görünür ve kopyalanınca aynı malzemeyi verir', () => {
-    for (const metin of ['6082 T6 Ø40x3000', '304 levha 3x1500x3000', 'C45 lama 60x20x3000', '6082 boru 60x5x3000', 'S355 kutu 80x40x3x6000', '6082 Ø12,7x3000']) {
-      const x = biri({ metin });
-      const { birim: _birim, ...okunan } = x.okunan;
-      expect(Object.values(okunan).every((v) => v !== ''), metin).toBe(true);
-      expect(kart({ tur: 'Hammadde', ...okunan }), metin).toEqual(kart({ metin }));
-    }
-  });
-  it('yazı ile hücre çelişirse hücre geçer ve söylenir; eşit olan söylenmez', () => {
-    expect(kart({ metin: '6082 T6 Ø40x3000', kalite: '7075' })).toMatchObject(['uyari', 'Malzeme yazısında 6082 var; Kalite hücresindeki 7075 geçerli', { grade: '7075', dims: { d: 40, l: 3000 } }]);
-    expect(kart({ metin: '6082 T6 Ø40x3000', olcu: 'Ø45x3000' })).toMatchObject(['uyari', 'Malzeme yazısındaki ölçü değil, Ölçü hücresi geçerli', { dims: { d: 45, l: 3000 } }]);
-    expect(kart({ metin: '6082 lama 40x20x3000', cesit: 'Blok' })[1]).toBe('Malzeme yazısından Lama / kare okunuyor; Form hücresindeki Blok geçerli');
-    expect(kart({ metin: '6082 T6 Ø40x3000', kalite: '6082', olcu: 'Ø40x3000', cesit: 'Yuvarlak çubuk' })[0]).toBe('hazir');
-    expect(kart({ metin: '6082 lama', olcu: '40x20x3000' })).toMatchObject(['hazir', '', { form: 'lama', dims: { a: 40, b: 20, l: 3000 } }]);
-  });
-  it('eksik ya da yanlış hücre adıyla gösterilir', () => {
-    const { kalite: _k, ...kalitesiz } = hucreli; const { olcu: _o, ...olcusuz } = hucreli;
-    expect(biri(kalitesiz)).toMatchObject({ tur: 'eksik', hucre: 'kalite', kisa: 'Kalite yazılmadı' });
-    expect(biri(olcusuz)).toMatchObject({ tur: 'eksik', hucre: 'olcu' });
-    expect(biri({ ...hucreli, olcu: 'Ø40' })).toMatchObject({ tur: 'eksik', hucre: 'olcu', kisa: 'Boy yazılmadı' });
-    expect(biri({ ...hucreli, olcu: 'Ø1.500x3000' })).toMatchObject({ tur: 'hata', hucre: 'olcu', kisa: '1.500 belirsiz' });
-    expect(biri({ ...hucreli, olcu: 'Ø40x3000 ornsoz' })).toMatchObject({ tur: 'hata', hucre: 'olcu', kisa: 'Ölçü okunamadı' });
-    expect(biri({ ...hucreli, kalite: 'ORNYOK' })).toMatchObject({ tur: 'hata', hucre: 'kalite', kisa: 'Kalite listede yok' });
-    expect(biri({ ...hucreli, kat: 'ORNYOK' })).toMatchObject({ tur: 'hata', hucre: 'kat', kisa: 'Cins bilinmiyor' });
-    expect(biri({ ...hucreli, cesit: 'ORNYOK' })).toMatchObject({ tur: 'hata', hucre: 'cesit', kisa: 'Form bilinmiyor' });
-    expect(biri({ ...hucreli, kat: 'Paslanmaz çelik' })).toMatchObject({ tur: 'hata', hucre: 'kalite', kisa: 'Cins ve kalite uymuyor' });
-  });
-  it('formun istediğinden çok ölçü yazılınca kart açılmaz; hangi sayının atılacağı uydurulmaz', () => {
-    expect(biri({ ...hucreli, olcu: '50x20x3000' })).toMatchObject({ tur: 'hata', hucre: 'olcu', kisa: 'Ölçü sayısı fazla' });
-    expect(biri({ metin: '6082 lama 50x20x10x3000' })).toMatchObject({ tur: 'hata', hucre: 'metin', kisa: 'Ölçü sayısı fazla' });
-    expect(biri({ ...hucreli, cesit: 'Lama / kare', olcu: '50 x 20 x 3000 mm' }).tur).toBe('hazir');
-  });
-  it('listeden seçilen her durum ve kalite olduğu gibi yazılır; yarım sert çeyrek sert olmaz, tek harfli kalite tanınır', () => {
-    for (const durum of ['¼ sert (ASTM A666)', '½ sert (ASTM A666)', '¾ sert (ASTM A666)']) expect(biri({ tur: 'Hammadde', kat: 'Paslanmaz çelik', cesit: 'levha', kalite: '304', olcu: '3x1500x3000', durum }).plan!.kayit!.opts['durum']).toBe(durum);
-    expect(biri({ tur: 'Hammadde', cesit: 'Yuvarlak çubuk', kalite: 'W', olcu: 'Ø10x300' })).toMatchObject({ tur: 'hazir', okunan: { kalite: 'W' } });
-  });
-  it('hücredeki kalite yazıdakinden başkaysa yazının durumu taşınmaz; kalite hücresine yazılan durum okunur', () => {
-    const durumu = (h: Partial<Record<Alan, string>>) => biri({ tur: 'Hammadde', metin: '6082 T6 Ø40x3000', ...h }).plan!.kayit!.opts['durum'];
-    expect([durumu({}), durumu({ kalite: '7075' }), durumu({ kalite: '7075 T651' }), durumu({ durum: 't651' })]).toEqual(['T6', undefined, 'T651', 'T651']);
-  });
-  it('yerlilik 0 yazılınca karta 0 geçer', () => {
-    expect(biri({ tur: 'Mamul', metin: 'Örnek gövde', yerli: '0' }).plan!.kayit!.g.yerlilik).toBe(0);
-  });
-  it('cins kısa yazılabilir; W.Nr. ve AISI karşılığı kaliteye çevrilir; tür yazılmadıysa kaliteden anlaşılır', () => {
-    expect(cinsBul('alüminyum', b).length).toBeGreaterThan(1);
-    expect(biri({ kat: 'Paslanmaz', cesit: 'levha', kalite: '1.4301', olcu: '3x1500x3000' })).toMatchObject({ tur: 'hazir', okunanTur: 'hammadde', okunan: { kat: 'Paslanmaz çelik', kalite: '304' } });
-  });
-  it('kalite önerisi seçilen cinsle, durum önerisi kaliteyle daralır; formların sözü okunur', () => {
-    const hepsi = oneriler('hammadde', satir({}), 'kalite', b);
-    const al = oneriler('hammadde', satir({ kat: hucreli.kat }), 'kalite', b);
-    expect([al.length > 0 && al.length < hepsi.length, al.some((x) => x.metin === '6082'), al.some((x) => x.metin === '304')]).toEqual([true, true, false]);
-    expect(oneriler('hammadde', satir({ kalite: '6082' }), 'durum', b).map((x) => x.metin)).toContain('T6');
-    for (const [k, f] of Object.entries(b.t.FORMS)) expect([k, K.metinAyristir(`${FORM_SOZU[k]} 5`, b).form], f.ad).toEqual([k, k]);
-  });
-});
-
-describe('toplu ekleme: parça bilgileri (5430)', () => {
-  it('revizyon, müşteri parça kodu ve yerlilik mamul ile yarı mamul kartına geçer', () => {
-    const ek = { resim: 'ORN-R-9', rev: 'B', musteri: 'ORN-M-1', yerli: '%60,5' };
-    for (const h of [{ tur: 'Mamul', metin: 'ORN kapak', ...ek }, { tur: 'Yarı mamul', metin: 'ORN burç', kat: secenekler('yarimamul', satir({}), 'kat', b)[0]!, ...ek }]) {
-      const s = satir(h); const x = bak(s)[0]!;
-      expect(x.tur).toBe('hazir');
-      expect(kartHazirla(x, { ...s, kart: 't1' }, null, [], b).g).toMatchObject({ resim: 'ORN-R-9', rev: 'B', musteri: 'ORN-M-1', yerlilik: 60.5 });
-    }
-  });
-  it('yerlilik 0-100 arasıdır; okunamayan yazı gönderilmez', () => {
-    expect(['0', '100', '60 %', '12,25', '101', '-5', '12,345', 'yüzde elli'].map(yerlilikOku)).toEqual([0, 100, 60, 12.25, null, null, null, null]);
-    expect(biri({ tur: 'Mamul', metin: 'ORN kapak', yerli: '120' })).toMatchObject({ tur: 'hata', hucre: 'yerli', kisa: 'Yerlilik okunamadı' });
-  });
-  it('aynı müşteri kodu aynı parça sayılır; aynı resmin başka revizyonu yalnız uyarır', () => {
-    const m = (metin: string, h: Partial<Record<Alan, string>>) => satir({ tur: 'Mamul', metin, ...h });
-    expect(bak(m('ORN a', { musteri: 'ORN-M-1' }), m('ORN b', { musteri: 'orn-m-1' }))[1]!.tur).toBe('ayni');
-    expect(bak(m('ORN a', { resim: 'ORN-R-1', rev: 'A' }), m('ORN a', { resim: 'ORN-R-1', rev: 'B' }))[1]!.tur).not.toBe('ayni');
-    expect(hucreYaz(m('ORN a', {}), 'rev', 'B')).not.toHaveProperty('gerekce');
   });
 });
 

@@ -22,12 +22,10 @@ export function useTalepFormu(): { pencere: ReactNode; yeni: (taslak?: readonly 
   // SA-8: dolu form (Esc, perde, kapatma düğmesi, Vazgeç) sormadan kapanmaz; ortak form penceresiyle aynı soru.
   // Ref: yazar yazmaz basılan Esc, state'in bir sonraki çizimini beklemeden doğru hâli görür.
   const kirli = useRef(false);
-  const siradakiTalep = useRef<string | null>(null);
-  const kirliBildir = useCallback((k: boolean, not: string | null) => { kirli.current = k; siradakiTalep.current = not; }, []);
+  const kirliBildir = useCallback((k: boolean) => { kirli.current = k; }, []);
   const [soruyor, soruyorYaz] = useState(false);
-  const [soruNotu, soruNotuYaz] = useState<string | null>(null);
   const kapat = () => { formYaz(null); kirli.current = false; soruyorYaz(false); };
-  const kapatmayiIste = () => { if (kirli.current) { soruNotuYaz(siradakiTalep.current); soruyorYaz(true); } else kapat(); };
+  const kapatmayiIste = () => { if (kirli.current) soruyorYaz(true); else kapat(); };
   const pencere = (
     <>
     <Pencere acik={form !== null} kapat={kapatmayiIste} yaziSorusu={false} tur="yan"
@@ -38,7 +36,7 @@ export function useTalepFormu(): { pencere: ReactNode; yeni: (taslak?: readonly 
     </Pencere>
     <OnayPenceresi acik={form !== null && soruyor} baslik="Kaydedilmemiş değişiklikler" onayMetni="Kaydetmeden çık" tehlikeli
       onayla={kapat} vazgec={() => { soruyorYaz(false); }}>
-      <p>{soruNotu !== null && <>{soruNotu} </>}Yaptığınız değişiklikler kaydedilmedi. Çıkarsanız silinir.</p>
+      <p>Yaptığınız değişiklikler kaydedilmedi. Çıkarsanız silinir.</p>
     </OnayPenceresi>
     </>
   );

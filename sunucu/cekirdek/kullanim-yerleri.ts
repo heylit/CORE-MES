@@ -50,7 +50,6 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   stok_teslim: 'Depo teslimleri', stok_toplama_kalemi: 'Hazırlık listeleri', stok_uretim_etiketi: 'Üretim etiketleri', stok_artik_parca: 'Artık parçalar',
   stok_ayirma_istegi: 'Ayırma istekleri', stok_acilis_goruntusu: 'Açılış sayımı', stok_acilis_satiri: 'Açılış sayımı',
   stok_elle_payi: 'Bölünen işin malzeme payı', stok_artan_devri: 'Artan parça devirleri', stok_artan_istegi: 'Artan parça istekleri',
-  stok_pay: 'Parçanın sahibi', stok_pay_devri: 'Parça sahibi değişiklikleri', stok_fason_devri: 'Fasona bırakılan parçalar',
   uretim_emirleri_is_emri_bileseni: 'İş emri bileşenleri', uretim_emirleri_bilesen_ikamesi: 'Bileşen ikameleri', uretim_emirleri_dis_islem_emri: 'Dış işlem emirleri',
   rota_bileseni: 'Rota bileşenleri', rota_yan_urunu: 'Rota yan ürünleri', rota_adim_ciktisi: 'Rota adımı çıktıları', rota_adim_ekipmani: 'Rota ekipmanları',
   rota_is_emri_ekipmani: 'İş emri ekipmanları', rota_op_numarasi: 'Rota operasyonları', rota_patlamis_rota: 'Çok seviyeli rotalar', rota_patlatma: 'Çok seviyeli rotalar',
@@ -59,7 +58,7 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   satin_alma_on_talep_yoksay: 'Yok sayılan ön talepler', satin_alma_plan_ihtiyaci: 'Satın alma ihtiyacı', satin_alma_katalog: 'Satın alma kataloğu', satin_alma_siparis_kart_kopyasi: 'Satın alma siparişleri',
   satin_alma_siparis_satiri: 'Satın alma siparişleri', satin_alma_teklif_satiri: 'Satın alma teklifleri', siparisler_rfq_kalemi: 'Müşteri teklif istekleri',
   siparisler_siparis_satiri: 'Satış siparişleri', smartes_devreye_alma_satiri: 'Devreye alma fişleri',
-  uretim_emirleri_hazirlik_sablonu_satir: 'Hazırlık şablonu maddeleri', uretim_emirleri_hazirlik_sablonu_ozel: 'Özel hazırlık maddeleri', uretim_emirleri_hazirlik_durusu: 'Hazırlık duruşları', uretim_emirleri_pay_durusu: 'Bölünmüş işin duruşları',
+  uretim_emirleri_hazirlik_sablonu_satir: 'Hazırlık şablonu maddeleri', uretim_emirleri_hazirlik_sablonu_ozel: 'Özel hazırlık maddeleri', uretim_emirleri_hazirlik_durusu: 'Hazırlık duruşları',
 };
 
 export const yerAdi = (tablo: string): string => YER_ADLARI[tablo] ?? tablo.replaceAll('_', ' ');

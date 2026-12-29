@@ -636,7 +636,7 @@ describe('bildirim alıcı seçimi (3594)', () => {
     matrisSunucusu();
     ac();
     const tablo = await screen.findByRole('table', { name: 'Bildirim olayları' });
-    expect(within(tablo).getByText(/^Satın alma talebinin 1\. onayı verilince/)).toBeTruthy();
+    expect(within(tablo).getByText('Satın alma talebi onaya gönderilince')).toBeTruthy();
     fireEvent.click(within(tablo).getByRole('button', { name: /^Satın alma talebi onay bekliyor: alıcıları değiştir/ }));
     const panel = await screen.findByRole('dialog', { name: 'Satın alma talebi onay bekliyor' });
     await waitFor(() => { expect(document.activeElement).toBe(within(panel).getByRole('checkbox', { name: 'Bakım' })); });

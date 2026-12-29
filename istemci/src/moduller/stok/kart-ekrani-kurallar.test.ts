@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetToplami, gelenMetni, cubukToplami, girenAdet, kartEkraniMi, kartHali, kartinSatiri, olcuBul, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, yerMetni, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
+import { adetToplami, gelenMetni, cubukToplami, girenAdet, kartEkraniMi, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, yerMetni, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
 
 // 4704: okutulan kartın ekranı duruma göre tek ana düğme gösterir; düğme açılacak adımı taşır.
 const adim = (isEmriId: number, ek: Partial<KartAdimi> = {}): KartAdimi => ({
@@ -83,22 +83,12 @@ describe('4704 kart ekranı kuralları', () => {
   });
 
   const birimi = (malzemeId: number, kod: string | null) => (kod === 'ORN-1' ? 'adet' : ({ 901: 'adet', 902: 'kg' } as Record<number, string>)[malzemeId] ?? null);
-  const olcu = olcuBul(birimi, [{ malzemeId: 901, statuId: 5, birAdet: 0.0175 }, { malzemeId: 901, statuId: 6, birAdet: 1 }]);
   it('gelen miktar malzemenin birimiyle; birimler karışık ya da bilinmiyorsa toplanmaz', () => {
     const t = (miktar: string, malzemeId = 901) => ({ miktar, malzemeId });
-    expect(gelenMetni([t('12.000'), t('8.000')], olcu)).toBe('20 adet');
-    expect(gelenMetni([t('2.500', 902)], olcu)).toBe('2,5 kg');
-    expect(gelenMetni([t('2.500', 77)], olcu)).toBe('2,5');
-    expect(gelenMetni([t('2.500', 902), t('8')], olcu)).toBe('2 teslim');
-  });
-
-  it('5430: çubuktan kesilen ara adım parçası çubukla değil parçayla yazılır; payı bilinmeyen işlenmiş çubuk adet sayılmaz', () => {
-    const x = (miktar: string, ek: { statuId?: number | null; birAdet?: number } = {}) => ({ miktar, malzemeId: 901, kod: null, ...ek });
-    expect(olcu(x('1.75', { statuId: 5 }))).toEqual({ birAdet: 0.0175 });
-    expect([gelenMetni([x('1.75', { statuId: 5 })], olcu), gelenMetni([x('0.875', { birAdet: 0.0175 }), x('4', { statuId: 6 })], olcu)]).toEqual(['100 adet', '54 adet']);
-    expect([adetToplami([x('0.438', { statuId: 5 }), x('2')], olcu), adetToplami([x('0.438', { statuId: 9 })], olcu)]).toEqual([27, null]);
-    expect(gelenMetni([x('0.438', { statuId: 9 }), x('2')], olcu)).toBe('2 teslim');
-    expect(yerMetni([{ miktar: '1.75', yolda: '0.438', birim: 'adet', birAdet: 0.0175 }, { miktar: '2', yolda: '0', birim: 'adet' }])).toEqual({ burada: '77 adet', yolda: '25 adet' });
+    expect(gelenMetni([t('12.000'), t('8.000')], birimi)).toBe('20 adet');
+    expect(gelenMetni([t('2.500', 902)], birimi)).toBe('2,5 kg');
+    expect(gelenMetni([t('2.500', 77)], birimi)).toBe('2,5');
+    expect(gelenMetni([t('2.500', 902), t('8')], birimi)).toBe('2 teslim');
   });
 
   it('rotadaki parça: aynı birim tek sayı, başka birim ayrı; gönderilen pay yoldadır, burada sayılmaz; yer yoksa yazılmaz', () => {
@@ -112,8 +102,8 @@ describe('4704 kart ekranı kuralları', () => {
 
   it('çıkan adet: artan çubuk (kg) katılmaz; hiçbiri adet değilse ya da birimi bilinmeyen varsa bilinmez', () => {
     const x = (miktar: string, malzemeId = 901, kod: string | null = null) => ({ miktar, malzemeId, kod });
-    expect([adetToplami([], olcu), adetToplami([x('8'), x('3', 5, 'ORN-1'), x('2.5', 902)], olcu)]).toEqual([0, 11]);
-    expect([adetToplami([x('2.5', 902)], olcu), adetToplami([x('8'), x('1', 77)], olcu)]).toEqual([null, null]);
+    expect([adetToplami([], birimi), adetToplami([x('8'), x('3', 5, 'ORN-1'), x('2.5', 902)], birimi)]).toEqual([0, 11]);
+    expect([adetToplami([x('2.5', 902)], birimi), adetToplami([x('8'), x('1', 77)], birimi)]).toEqual([null, null]);
   });
 
   it('terminal adresi adımı ve varsa kartı taşır', () => {

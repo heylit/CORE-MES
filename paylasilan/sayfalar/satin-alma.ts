@@ -27,9 +27,9 @@ export const SATIN_ALMA_IKINCI_MENU = {
         { anahtar: 'talepler', baslik: 'Talepler', yol: '/satin-alma/talepler', simge: 'list', islem: 'satin-alma.talep-ac', veya: ['sayfa.taleplerim'], okur: ['/satin-alma-taleplerim'], adresiAcar: ['satin-alma.oku'] },
         // 4418: teklif toplama (RFQ) listesi; talep başına tek satır, satıra basınca talebin teklif adımı.
         { anahtar: 'teklifler', baslik: 'Teklifler', yol: '/satin-alma/teklifler', simge: 'tag', islem: 'satin-alma.oku' },
-        { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/satin-alma/onaylar', simge: 'check', islem: 'satin-alma.onayla' },
         // 2430: tedarikçiye verilen her sipariş bir satır; veri merkezin açılış verisinden.
         { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/satin-alma/siparisler', simge: 'cart', islem: 'satin-alma.oku' },
+        { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/satin-alma/onaylar', simge: 'check', islem: 'satin-alma.onayla' },
         { anahtar: 'dis-operasyonlar', baslik: 'Dış operasyonlar', yol: '/satin-alma/dis-operasyonlar', simge: 'rotate', islem: 'satin-alma.oku' },
         // 4947 madde 23 a: Logo'ya gitmeyen kendi belgeleri; yeniden gönderme yöneticinin Logo sayfasında kalır.
         { anahtar: 'logoya-gitmeyen', baslik: 'Logo\'ya gitmeyen', yol: '/satin-alma/logoya-gitmeyen', simge: 'alert', islem: 'logo.giden-oku' },

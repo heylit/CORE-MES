@@ -16,7 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { eksikBelgeEngeli } from './belge-epostasi.ts';
 import { hatirlatmaTalepleriOku, teklifIstegiGonderildi } from './sorgular.ts';
-import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu Kime'yi gövdeden ya da firma kartından alır (4452), belgeyi sunucuda üretir, gönderimi kuyruğa
 // alır; talep dosyası yalnız o talepten. Posta gönderimi E3 testinde; burada kuyruk satırı ve geçmiş.
@@ -93,7 +93,7 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
   // Teklif A, B ve adressiz firmadan istenmiş, karar A, müdür onaylı; talep açılırken bir çizim bağlanır (talep dosyası).
   async function onayli(cizim: Buffer, ekFirmalar: number[] = []): Promise<{ t: Talep; k1: string; a: string; cizimOzeti: string }> {
     const g: TalepGovdesi = {
-      id: randomUUID(), baslik: 'ORN e-posta talebi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN e-posta talebi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -120,7 +120,6 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     });
     kablola();
     ortam = await testVeritabaniKur('satin_alma_belge_eposta');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -386,7 +385,7 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
   // 4450: tedarikçi eklemek teklif istemek değildir; gönderim form indirilince ya da e-posta kuyruğa alınınca yazılır.
   async function eklenmis(): Promise<Talep> {
     const g = {
-      id: randomUUID(), baslik: 'ORN eklenen tedarikçi', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN eklenen tedarikçi', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [],
       hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;

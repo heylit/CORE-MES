@@ -7,7 +7,6 @@ import { revYaz } from '../rev-yaz.ts';
 import { CIZIM_CAPASI, useDarEkran } from '../talep/Cizimler.tsx';
 import { UYGULANACAK } from '../talep/KalemSutunlari.tsx';
 import { fasonAdimiYaz } from '../talep/satin-alma-kalemi.tsx';
-import { ParcaHali } from './ParcaHali.tsx';
 import { kalemKisaOzeti } from './MalzemeSeridi.tsx';
 
 // Teklif toplanırken neyin istendiği sayfadan ayrılmadan okunur: teklif tablosu yalnız kalem adını ve miktarını taşır.
@@ -16,7 +15,7 @@ const uygulanan = (k: RequestItem): string | null =>
   (k.parca ? [k.parca.ad, k.parca.kod, revYaz(k.parca.revizyon)].filter(Boolean).join(' · ') || `kart ${String(k.parca.no)}` : null);
 const hizmetMi = (k: RequestItem): boolean => k.malzeme?.kart?.tur === 'hizmet' || !!k.fason;
 
-export function TalepBilgisi({ r, ilkAcik }: { r: PurchaseRequest; ilkAcik: boolean }) {
+export function TalepBilgisi({ r }: { r: PurchaseRequest }) {
   const kalemler = r.items ?? [];
   const telefon = useDarEkran();
   const bilgiler: [string, ReactNode][] = [
@@ -30,7 +29,7 @@ export function TalepBilgisi({ r, ilkAcik }: { r: PurchaseRequest; ilkAcik: bool
   ];
   const sutunlar: Sutun<RequestItem>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', kartta: true, hucre: (k) => (k.spec.trim() ? <span className="sa-tb-kalem"><b>{k.name}</b><small>{k.spec.trim()}</small></span> : <b>{k.name}</b>) },
-    { anahtar: 'uygulanan', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, hucre: (k) => (uygulanan(k) !== null ? <span className="sa-tb-kalem"><span>{uygulanan(k)}</span><ParcaHali h={k.fason?.parcaHali} /></span> : hizmetMi(k) ? <Rozet ton="uyari" gorunum="cizgi">Belirtilmedi</Rozet> : null) },
+    { anahtar: 'uygulanan', baslik: UYGULANACAK, kartta: true, kartTamSatir: true, bossaGizle: true, hucre: (k) => uygulanan(k) ?? (hizmetMi(k) ? <Rozet ton="uyari" gorunum="cizgi">Belirtilmedi</Rozet> : null) },
     { anahtar: 'fason', baslik: 'Fason adım', kartta: true, bossaGizle: true, hucre: (k) => (k.fason ? fasonAdimiYaz(k.fason) || null : null) },
     { anahtar: 'kart', baslik: 'Kart bilgisi', kartta: true, bossaGizle: true, hucre: (k) => kalemKisaOzeti(k) || null },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (k) => (k.qty === null ? null : [`${numIn(k.qty)} ${k.unit}`.trim(), k.karsilik].filter(Boolean).join(' ')) },
@@ -40,7 +39,7 @@ export function TalepBilgisi({ r, ilkAcik }: { r: PurchaseRequest; ilkAcik: bool
   const tablo = <Tablo kip="kayit" etiket="Talebin kalemleri" sutunlar={sutunlar} satirlar={kalemler} satirAnahtari={(k) => k.id} bosMesaj="Kalem yok." />;
   return (
     <section className="sa-tb" aria-label="Talep ve kalem bilgisi">
-      <AcilirBolum baslik="Talep ve kalem bilgisi" simge="list" sayi={kalemler.length} ilkAcik={ilkAcik}>
+      <AcilirBolum baslik="Talep ve kalem bilgisi" simge="list" sayi={kalemler.length} ilkAcik>
         <div className="sa-tb-ic">
           <dl className="sa-tb-ust">
             {bilgiler.map(([ad, deger]) => (deger === '' ? null : <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>))}

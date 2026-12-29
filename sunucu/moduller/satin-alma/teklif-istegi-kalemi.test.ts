@@ -15,7 +15,6 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { teklifIstegiGonderildi } from './sorgular.ts';
 import { talepOku } from './servis.ts';
-import { KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
 
 // 4508 D1: kalem bazlı teklif isteği (gerçek PostgreSQL): göç, okuma/yazma, retler, eski isteğin seçimliye dönüşü, kalem silme ve ekleme, ayırma.
 const PAROLA = 'dogru-parola-1';
@@ -67,7 +66,7 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
   // Teklif istenen talep: K1 10, K2 4, K3 6 adet; teklif yok.
   async function istenen(): Promise<{ t: Talep; k: [string, string, string] }> {
     const g = {
-      id: randomUUID(), baslik: 'ORN kalem bazlı istek', birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: 'ORN kalem bazlı istek', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem('ORN-MIL-20', '10'), kalem('ORN-PUL-8', '4'), kalem('ORN-VIDA-6', '6')], teklifIstekleri: [], teklifler: [],
       karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     } as unknown as TalepGovdesi;
@@ -232,7 +231,7 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
 
   test('birleşik talepten ayırma (Risk D1-1): seçimli istek satırı olan kalem kaynağına FK hatasız döner; satırı kalmayan teklifsiz istek kalkar, kaynak istek almaz', async () => {
     const yeniT = (ad: string) => ({
-      id: randomUUID(), baslik: `ORN ${ad}`, birim: null, kategori: 'Kalite', talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
+      id: randomUUID(), baslik: `ORN ${ad}`, birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: '2026-12-30', notlar: '', durum: 'taslak',
       iptalNedeni: '', agirliklar: null, kalemler: [kalem(`ORN-${ad}`, '5')], teklifIstekleri: [], teklifler: [],
       karar: null, onaylar: [], hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }], senaryolar: [],
     }) as unknown as TalepGovdesi;
@@ -305,7 +304,6 @@ describe('satin-alma teklif isteği kalemleri 4508 (gerçek PostgreSQL)', () => 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_teklif_istegi_kalemi');
-    await ortam.sahip.sorgu(KALITE_KATEGORISI_HERKESE);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

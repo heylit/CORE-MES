@@ -12,7 +12,7 @@ import type { KmHataliKurulu, KmKurulImzaCevabi, KmKurulImzaYazisi, KmKurullarCe
 import type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari, kisilerinVerilenIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
-import { emirDurumlari, hataliKarariKurulaHazirla, hataliKaydi, hataliKaydiKilitle, hataliKayitlari, imzadakiOneriyiKapat, kurulKarariniDenetle, onaylananKarariUygula, reworkOnayaDusur, reworkOner, type ReworkOnerisiSatiri, type EmirIptalOlayi, type HataliKurulBeklemesi } from '../../uretim-emirleri/disari.ts';
+import { emirDurumlari, hataliKarariKurulaHazirla, hataliKaydi, hataliKaydiKilitle, hataliKayitlari, kurulKarariniDenetle, onaylananKarariUygula, type EmirIptalOlayi, type HataliKurulBeklemesi } from '../../uretim-emirleri/disari.ts';
 import { dosyaOku, hataliIncelemeEkle, hataliKarari, hataliNcrYaz, hurdaNcrsiniKapat, incelemeKaynaklari } from '../servis.ts';
 import { imzaGorevleriniEsitle, imzaGorevleriniKapat, redGoreviniKapat, onayiBildir, redKabuluIste, retiBildir, telafiyiBildir } from './gorevler.ts';
 import {
@@ -40,39 +40,15 @@ const girdisi = (k: KurulKaydi, imzalar: readonly KurulImzasi[], kisiler: readon
 });
 const redBekliyorMu = (k: KurulKaydi): boolean => k.cozulmemis && k.hal === 'reddedildi';
 
-const BOS_IS = { sartnameId: null, operasyonTipiId: null, aciklama: null };
-// 5453: rework uygulanmaz, planlamaya önerilir. Bugünkü bütün retlerden geçer, kısmi adet hemen ayrılır; uygunsuzluk kaydını onay yazar.
-async function reworkOnerisi(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi, kurulSonra: boolean): Promise<KmHataliKararCevabi> {
-  if (!islemVarMi(kullanici, 'kalite-merkezi.yaz')) throw yetkiYok();
-  const { kayit, kalan } = await hataliKarariKurulaHazirla(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik, adet: g.adet, beklenenAdet: g.beklenenAdet });
-  if (g.inceleme !== undefined) await hataliIncelemeEkle(db, kullanici.id, kayitId, g.inceleme);
-  const oneri = await reworkOner(db, {
-    ...(g.onerilenIs ?? BOS_IS), hataliKaydiId: kayit.id, ciddiyet: g.ciddiyet, not: g.not ?? null, ncrKimlik: g.ncrKimlik, ncrNo: g.ncrNo ?? null, kurulSonra, onerenKisiId: kullanici.id,
-  }, 'bekliyor');
-  return { kayit: { ...kayit, oneri }, uyari: null, ncrNo: null, kalan, kurul: null, oneri };
-}
-
-// Planlama öneriyi onayladı (kablolama): kararın uygunsuzluk kaydı öneren adına yazılır, Geç kipindeki kurul şimdi imzaya açılır.
-export async function reworkUygulandi(db: Db, o: ReworkOnerisiSatiri, kayit: HataliKaydiOzeti): Promise<void> {
-  const yazan: Kullanici = { id: o.onerenKisiId, ad: (await kisiAdlari(db, [o.onerenKisiId])).get(o.onerenKisiId) ?? '', islemler: [] };
-  await hataliNcrYaz(db, yazan, kayit, { karar: 'rework', ciddiyet: o.ciddiyet, not: o.not, ncrNo: o.ncrNo, ncrKimlik: o.ncrKimlik, acikKalsin: false });
-  if (!o.kurulSonra || (o.ciddiyet !== 'Majör' && o.ciddiyet !== 'Kritik')) return;
-  await kuruluBaslat(db, await sorgular.kurulEkle(db, {
-    hataliId: kayit.id, ciddiyet: o.ciddiyet, karar: 'rework', not: o.not, ncrKimlik: o.ncrKimlik, ncrNo: o.ncrNo, kip: 'gec', yazanKisiId: o.onerenKisiId,
-  }), kayit);
-}
-
-// 4877: minörde karar hemen uygulanır (rework önerilir). Majör ve kritikte kurul açılır: Durdur ve Uyar'da karar yazılır ama uygulanmaz, Geç'te hemen uygulanır.
+// 4877: minörde karar bugünkü gibi hemen uygulanır. Majör ve kritikte kurul açılır: Durdur ve Uyar'da karar yazılır ama uygulanmaz, Geç'te hemen uygulanır.
 export async function kararVer(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi): Promise<KmHataliKararCevabi> {
-  if (g.karar !== 'rework' && g.onerilenIs !== undefined) throw dogrulama('Önerilen iş yalnız Rework kararında yazılır.', 'onerilenIs');
-  if (g.ciddiyet === 'Minör') return g.karar === 'rework' ? reworkOnerisi(db, kullanici, kayitId, g, false) : hataliKarari(db, kullanici, kayitId, g);
+  if (g.ciddiyet === 'Minör') return hataliKarari(db, kullanici, kayitId, g);
   const kip = (await sistemAyariOku(db, KURUL_AYARLARI[g.karar])) as KurulKipi;
   const { ciddiyet } = g;
   const ac = (hataliId: number) => sorgular.kurulEkle(db, {
     hataliId, ciddiyet, karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik, ncrNo: g.ncrNo ?? null, kip, yazanKisiId: kullanici.id,
   });
   if (kip === 'gec') {
-    if (g.karar === 'rework') return reworkOnerisi(db, kullanici, kayitId, g, true);
     const sonuc = await hataliKarari(db, kullanici, kayitId, g, true);
     return { ...sonuc, kurul: await kuruluBaslat(db, await ac(sonuc.kayit.id), sonuc.kayit) };
   }
@@ -80,11 +56,6 @@ export async function kararVer(db: Db, kullanici: Kullanici, kayitId: number, g:
   if (!islemVarMi(kullanici, 'kalite-merkezi.yaz')) throw yetkiYok();
   const { kayit, kalan } = await hataliKarariKurulaHazirla(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik, adet: g.adet, beklenenAdet: g.beklenenAdet });
   if (g.inceleme !== undefined) await hataliIncelemeEkle(db, kullanici.id, kayitId, g.inceleme);
-  if (g.karar === 'rework') {
-    await reworkOner(db, {
-      ...(g.onerilenIs ?? BOS_IS), hataliKaydiId: kayit.id, ciddiyet, not: g.not ?? null, ncrKimlik: g.ncrKimlik, ncrNo: g.ncrNo ?? null, kurulSonra: false, onerenKisiId: kullanici.id,
-    }, 'imzada');
-  }
   const kurul = await kuruluBaslat(db, await ac(kayit.id), kayit);
   return { kayit: { ...kayit, kurul: { karar: g.karar, ciddiyet } }, uyari: null, ncrNo: null, kalan, kurul };
 }
@@ -143,10 +114,7 @@ export async function imzala(db: Db, kullanici: Kullanici, kurulId: number, g: K
 
 async function reddet(db: Db, k: KurulKaydi, h: HataliKaydiOzeti, reddeden: number, neden: string, kisiler: readonly HataliKurulKisisi[]): Promise<void> {
   if (k.kip === 'gec') await redKabuluIste(db, k, h, neden, redKabulEdenler({ ...k, reddedenKisiId: reddeden, kisiler }));
-  else {
-    await imzadakiOneriyiKapat(db, h.id, { durum: 'dustu', kisiId: reddeden, neden });
-    await telafiyiBildir(db, k, h);
-  }
+  else await telafiyiBildir(db, k, h);
   await retiBildir(db, k, h, neden, reddeden);
 }
 
@@ -157,10 +125,6 @@ async function uygula(db: Db, k: KurulKaydi, h: HataliKaydiOzeti): Promise<strin
   if (k.kip === 'gec') {
     if (k.karar === 'hurda') await hurdaNcrsiniKapat(db, yazan, k.ncrKimlik);
     return null;
-  }
-  if (k.karar === 'rework') {
-    await reworkOnayaDusur(db, { hataliKaydiId: h.id, ciddiyet: k.ciddiyet, not: k.not, ncrKimlik: k.ncrKimlik, ncrNo: k.ncrNo, kurulSonra: false, onerenKisiId: k.yazanKisiId });
-    return 'Rework planlamanın onayına düştü.';
   }
   const sonuc = await onaylananKarariUygula(db, k.yazanKisiId, h.id, { karar: k.karar, not: k.not, ncrKimlik: k.ncrKimlik });
   await hataliNcrYaz(db, yazan, sonuc.kayit, { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not, ncrNo: k.ncrNo, ncrKimlik: k.ncrKimlik, acikKalsin: false });
@@ -173,7 +137,6 @@ export async function geriCek(db: Db, kullanici: Kullanici, kurulId: number, ger
   if (k.kip === 'gec') throw cakisma(KURUL_ILETILERI.gecGeriCekilmez);
   if (k.hal !== 'bekliyor') throw cakisma(KURUL_ILETILERI.kapandi);
   await sorgular.kurulKapat(db, k.id, { hal: 'geri_cekildi', kisiId: kullanici.id, gerekce });
-  await imzadakiOneriyiKapat(db, h.id, { durum: 'geri_cekildi', kisiId: kullanici.id, neden: gerekce });
   await imzaGorevleriniKapat(db, k);
   await telafiyiBildir(db, k, h);
   return { tamam: true };

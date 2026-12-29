@@ -16,7 +16,7 @@ const SATIN_ALMA_HATIRLATMA_AYARLARI = {
   // 4507: aynı anahtar ve değer; talep listesindeki "İşleme alınmadı" rozeti de bu süreyi okur.
   // 4665: anahtar ve kayıtlı değer aynı; anlamı talep onayının bekleme süresi.
   'satin-alma.hatirlatma-taslak-bekliyor': hatirlatma(2, 1, 'talep onayı bekleme süresi (iş günü)',
-    'Onaya gönderilen talep bu kadar iş günü onaylanmazsa "İşleme alınmadı" olur ve sıradaki onayı verene hatırlatılır; 2. onayın süresi 1. onaydan sayılır. Onaylanmış talepte gecikme yazılmaz.'),
+    'Onaya gönderilen talep bu kadar iş günü onaylanmazsa "İşleme alınmadı" olur ve onay yetkisi olanlara hatırlatılır. Onaylanmış talepte gecikme yazılmaz.'),
   'satin-alma.hatirlatma-teklif-gecerlilik': hatirlatma(3, 0, 'teklif geçerliliği bitiyor (gün)',
     'Karar verilmemiş talepte teklifin geçerliliğinin bitmesine bu kadar gün ya da daha az kaldığında satın almaya hatırlatılır.'),
   'satin-alma.hatirlatma-degerlendirme-bekliyor': hatirlatma(3, 1, 'değerlendirmede bekleyen talep (iş günü)',
@@ -49,9 +49,8 @@ export const SATIN_ALMA_AYARLARI = {
     aciklama: 'Açıkken yeni talep "Talep onayı bekliyor" ile açılır; satın alma onay yetkisi olan biri onaylamadan teklif istenemez. Dört göz kuralı açıksa talebi açan ya da talep eden onu onaylayamaz. Kapatılınca bekleyen talepler yine karar bekler.',
   },
   'satin-alma.talep-no': {
-    modul: 'satin-alma', tur: 'numara', varsayilan: '{ONKOD}-{YYYY}-{SAYAC:3}', alanlar: ['ONKOD'], ayriSayacAlani: 'ONKOD', yazimdaEnUzun: 14,
-    baslik: 'Satın alma talebi numarası',
-    aciklama: 'Ön kod talebin kategorisinden gelir (Satın alma ayarları > Talep kategorileri); her ön kodun sırası ayrıdır, kategorisiz talepte ST yazar. Numara en çok 14 karakter olabilir: ayrılan talebin eki ve Logo fiş numarası sınırı için yer kalır. Var olan numaralar değişmez.',
+    modul: 'satin-alma', tur: 'numara', varsayilan: 'ST-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Satın alma talebi numarası',
+    aciklama: NUMARA_ACIKLAMASI,
   },
   'satin-alma.siparis-no': {
     modul: 'satin-alma', tur: 'numara', varsayilan: 'SP-{YYYY}-{SAYAC:3}', alanlar: [], baslik: 'Satın alma siparişi numarası',

@@ -1,5 +1,3 @@
-import { tedarikTipleri } from '../tedarik-tipi.ts';
-
 // 3476-2: hammaddede açıklama ve ad kalıbının yer tutucuları. Kartın kendi alanları (kalite, form, ölçü...) ve ailelerin
 // seçenekleri (durum, ut, ambalaj...); seçenekler kartta `opts` altında durduğu için türün alan listesinde yoktur.
 export const HAMMADDE_KART_JETONLARI: readonly (readonly [string, string])[] = [
@@ -15,8 +13,7 @@ export function hammaddeJetonlari(aileler: Readonly<Record<string, { opts: reado
 // 4522: ticari adımdaki bilgiler de kalıba yazılabilir. Liste türün ticari adımında görünen alanlardır; değer kartta yoksa boş yazılır.
 export function ticariJetonlari(tur: string): [string, string][] {
   const y: [string, string][] = [['birim', 'Stok birimi'], ['erp', 'ERP kodu']];
-  const tipler = tedarikTipleri(tur);
-  if (tipler.length > 0) y.push(['tedarik', `Tedarik tipi (${tipler.join(', ')})`]);
+  if (tur === 'yarimamul' || tur === 'mamul') y.push(['tedarik', 'Tedarik tipi (Üretim, Fason üretim, Satın alma)']);
   if (tur !== 'mamul') y.push(['tedarikci', 'Tedarikçi']);
   if (tur === 'sarf') y.push(['marka', 'Marka']);
   if (tur === 'sarf' || tur === 'ticari_mal') y.push(['urunKodu', 'Üretici ürün kodu']);

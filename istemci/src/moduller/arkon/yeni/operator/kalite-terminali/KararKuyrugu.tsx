@@ -100,7 +100,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
       {ozet.kapsam ? <p className="tc-kt-kapsam" role="note">{ozet.kapsam}</p> : null}
       {oge.tur === 'ilk' && ilkParcaPeriyodikBekliyor(oge.kayit) ? <p className="tc-ay1-soluk">{PERIYODIK_YERI}</p> : null}
       {gerekceAcik && secili ? (
-        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kurulMetni={oge.tur === 'hatali' ? (c) => kurulKarariMetni(c, kipler?.[secili.deger as HataliKarari] ?? null, secili.deger as HataliKarari) : null} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz}
+        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kurulMetni={oge.tur === 'hatali' ? (c) => kurulKarariMetni(c, kipler?.[secili.deger as HataliKarari] ?? null) : null} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz}
           iade={oge.tur === 'giris' && secili.deger === 'red' && oge.kayit.iadeLotu ? { lot: oge.kayit.iadeLotu, hatali: oge.kayit.hataliMiktar ?? '0' } : null} />
       ) : (
         <div className="tc-kt-kararlar" role="radiogroup" aria-label="Karar">

@@ -6,7 +6,6 @@ import type { BaskaIsOnayi, GoturulecekCevabi, GoturulecekIstek, SepetCevabi, Se
 import { AcilirBolum, AramaKutusu, Dugme, DurumKutusu, KodOkuyucu, okutmaSesi, Pencere, Rozet, useBildirim, useOkutmaGecmisi, type KomutIsleyici, type OkutmaTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { AgHatasi, ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { fasonaGidecekIletisi } from './fason-isi-kurallar.ts';
 import { arabaSayisi, bosaKalanlar, isteksizler, istekHali, istekNedeni, istekUyar, okutulanIstek, sirayiKoru, yerlereAyir, type Alinacak, type Arabadaki, type YerGrubu } from './depocu-kurallar.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { IstekTeslimi } from './Hazirlik.tsx';
@@ -172,7 +171,7 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
       const c = await kodCoz(kod);
       if (c.tur === 'teslim') {
         const gelen = kutu.gelenler.find((g) => g.id === c.teslim.id);
-        if (gelen === undefined) return de('uyari', fasonaGidecekIletisi(c.teslim.no, c) ?? `${c.teslim.no}: sana gelen açık bir teslim değil.`);
+        if (gelen === undefined) return de('uyari', `${c.teslim.no}: sana gelen açık bir teslim değil.`);
         teslim.sor([gelen]);
         return de('uyari', `${gelen.no}: soruldu, onaylayınca alınır`);
       }

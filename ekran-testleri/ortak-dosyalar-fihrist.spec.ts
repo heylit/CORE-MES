@@ -5,8 +5,7 @@ import { klasoruAc } from './ortak-dosyalar-klasor.ts';
 
 // 5362 a, Ortak Dosyalar fihristi: ağaç, arama, dosya paneli ve düz liste 360, 768 ve 1280'de taşmadan çalışır. Dar ekranda dosya ortak yan
 // pencerede açılır ve kapanınca liste yerinde kalır. Her genişlik kendi klasörünü açar ve kendi içeriğini yükler.
-// PDF bir sayfalıdır: sayfasız ya da bozuk dosyada Chrome kendi uyarısını açıp odağı alır, Escape pencereye ulaşmaz.
-const PDF = (ek: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% ${ek}\n`);
+const PDF = (ek: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% ${ek}\n`);
 const DOSYA = 'ORN-5362-montaj-plakasi-kontrol-cizimi-ve-olcu-listesi-r12.pdf';
 
 // Klasörde örnek dosya yoksa yükler.

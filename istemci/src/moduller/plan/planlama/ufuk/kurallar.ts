@@ -724,9 +724,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
     if (String(r.m).startsWith('@')) { fasN++; continue; }
     ekle(grupOf(String(r.m)), 'plan', a, C, h, { j: job, op: String(r.id) });
   }
-  // Planlamacının plandan çıkardığı emir (5388) planlanamayan sayılmaz.
-  const neden = nesneMi(p.failNeden) ? p.failNeden : {};
-  const failJ = new Set(diziOku<unknown>(p.fail).map(String).filter((id) => !(nesneMi(neden[id]) && neden[id].kod === 'cikarildi')).map((id) => id.split('.')[0] ?? '').filter((j) => planli.has(j)));
+  const failJ = new Set(diziOku<unknown>(p.fail).map((id) => String(id).split('.')[0] ?? '').filter((j) => planli.has(j)));
   // 2. plan dışı: geriye zamanlama
   const urunOf = Object.fromEntries(D.urunler.map((u) => [u.id, u]));
   const kaba: UfukKabasi[] = [];

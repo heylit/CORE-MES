@@ -21,9 +21,7 @@ export const SATIN_ALMA: RolParcasi = {
     'sayfa.satin-alma', 'sayfa.taleplerim',
   ],
   muhasebe_finans: ['satin-alma.fatura-bagla', 'satin-alma.oku', 'satin-alma.fiyat-oku', 'sayfa.satin-alma'],
-  planlama_muduru: [
-    'satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.on-talep', 'satin-alma.planlama-onayi', 'sayfa.satin-alma', 'sayfa.taleplerim',
-  ],
+  planlama_muduru: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim'],
   planlama_proje: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim'],
   proses_muhendisi: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
   satin_alma: [
@@ -34,6 +32,5 @@ export const SATIN_ALMA: RolParcasi = {
     'satin-alma.ayar', 'satin-alma.fatura-bagla', 'satin-alma.oku', 'satin-alma.fiyat-oku', 'satin-alma.onayla', 'satin-alma.oneri-gonder',
     'satin-alma.talep-ac', 'satin-alma.yaz', 'satin-alma.on-talep', 'sayfa.satin-alma', 'sayfa.taleplerim',
   ],
-  takimhane_operatoru: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
   uretim_muduru: ['satin-alma.talep-ac', 'sayfa.taleplerim'],
 };

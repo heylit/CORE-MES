@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import type { PurchaseRequest, Quote, Settings } from './tipler.ts';
-import { alanaYaz, baskasininMasrafi, degerHatasi, fiyatYapistir, kayitHatasi, topluBos, topluKayit, type TopluSutun } from './toplu-teklif.ts';
-import { teklifTaslagi } from './teklif-yazimi.ts';
+import { alanaYaz, baskasininMasrafi, degerHatasi, fiyatYapistir, kayitHatasi, topluBos, topluKayit, topluSutunlari, type TopluSutun } from './toplu-teklif.ts';
 import { parseNum } from './util.ts';
 
-// Teklif girişinin saf çekirdeği.
+// 4442: tek seferde teklif girişinin saf çekirdeği (eski toplu tablo ve teklif tablosunun giriş kipi aynı kuralı kullanır).
 const set: Settings = { ...DEFAULT_SETTINGS, minQuotes: 2, ratesDate: '2026-12-05' };
 const firmalar = { f1: { name: 'ORN Bir' }, f2: { name: 'ORN İki' } };
 const adi = (id: string) => firmalar[id as keyof typeof firmalar]?.name ?? '';
@@ -22,11 +21,10 @@ const talep = (ek: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
 } as PurchaseRequest);
 const sutun = (firma: string, fiyatlar: Record<string, number>, ek: Partial<TopluSutun> = {}): TopluSutun => ({ ...topluBos(set, firma), prices: fiyatlar, ...ek });
 
-const taslak = (q: Quote): TopluSutun => teklifTaslagi(q, q.supplierId, adi(q.supplierId), set);
-
-describe('teklif taslağı', () => {
-  it('teklifi olan firmanın kayıtlı teklifi, olmayanın boş taslağı', () => {
-    const c = [taslak(teklif('q1', 'f1', { k1: 10 }, { payDays: 30 })), teklifTaslagi(null, 'f2', '', set)];
+describe('toplu teklif sütunları', () => {
+  it('teklifi olan firmanın kayıtlı teklifi, olmayanın boş sütunu; sipariş adımındaki teklif sütun olmaz', () => {
+    const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { payDays: 30 }), teklif('qs', 'f2', { k1: 9 }, { source: 'siparis' })] });
+    const c = topluSutunlari(r, ['f1', 'f2'], set);
     expect(c.map((x) => [x.qid, x.supplierId, x.prices, x.payDays])).toEqual([['q1', 'f1', { k1: 10 }, 30], [null, 'f2', {}, 0]]);
   });
 });
@@ -73,14 +71,14 @@ describe('5259: iki masraf kutusu', () => {
   });
   it('eski teklif açılıp dokunulmadan ya da yalnız başka alanı değişerek kaydedilince masrafı olduğu gibi kalır', () => {
     const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { otherCost: 170 })] });
-    const c = taslak(r.quotes[0]!);
-    expect(topluKayit(r, [c], set, firmalar, adi).guncellenen).toBe(0);
-    c.payDays = 45;
-    const k = topluKayit(r, [c], set, firmalar, adi);
+    const [c] = topluSutunlari(r, ['f1'], set);
+    expect(topluKayit(r, [c!], set, firmalar, adi).guncellenen).toBe(0);
+    c!.payDays = 45;
+    const k = topluKayit(r, [c!], set, firmalar, adi);
     expect([k.guncellenen, k.talep.quotes[0]!.otherCost, k.talep.quotes[0]!.thirdPartyCost]).toEqual([1, 170, null]);
     // Masraf iki kutuya ayrılır: toplam aynı, revizyon artmaz.
-    alanaYaz(c, 'otherCost', '50', parseNum); alanaYaz(c, 'thirdPartyCost', '120', parseNum);
-    const a = topluKayit(r, [c], set, firmalar, adi).talep.quotes[0]!;
+    alanaYaz(c!, 'otherCost', '50', parseNum); alanaYaz(c!, 'thirdPartyCost', '120', parseNum);
+    const a = topluKayit(r, [c!], set, firmalar, adi).talep.quotes[0]!;
     expect([a.otherCost, a.thirdPartyCost, a.revisions]).toEqual([50, 120, 0]);
   });
 });
@@ -90,27 +88,27 @@ describe('toplu teklif kaydı', () => {
     const k = topluKayit(talep(), [sutun('f1', { k1: 10, k2: 4 }, { payDays: 30 }), sutun('f2', { k1: 9 })], set, firmalar, adi);
     expect([k.eklenen, k.guncellenen, k.talep.status]).toEqual([2, 0, 'eval']);
     expect(k.talep.quotes.map((q) => [q.supplierName, q.prices, q.payDays, q.firstTotal])).toEqual([['ORN Bir', { k1: 10, k2: 4 }, 30, 24], ['ORN İki', { k1: 9 }, 0, 18]]);
-    expect(k.gunluk).toBe('Teklif girildi: ORN Bir, ORN İki');
+    expect(k.gunluk).toBe('Toplu teklif girişi: 2 yeni');
   });
   it('kayıtlı teklifte toplam değişince revizyon artar, ilk toplam ve sütunda olmayan alan korunur', () => {
     const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { firstTotal: 20, payMethod: 'banka' })] });
-    const c1 = taslak(r.quotes[0]!);
-    c1.prices.k1 = 8;
-    const k = topluKayit(r, [c1], set, firmalar, adi);
+    const [c1] = topluSutunlari(r, ['f1'], set);
+    c1!.prices.k1 = 8;
+    const k = topluKayit(r, [c1!], set, firmalar, adi);
     const q = k.talep.quotes[0]!;
     expect([k.eklenen, k.guncellenen, q.revisions, q.firstTotal, q.prices.k1, q.payMethod]).toEqual([0, 1, 1, 20, 8, 'banka']);
   });
   it('kayıtlı teklifte yalnız şart değişip toplam aynı kalırsa güncellenir, revizyon artmaz', () => {
     const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { firstTotal: 20, revisions: 2 })] });
-    const c1 = taslak(r.quotes[0]!);
-    c1.payDays = 45;
-    const k = topluKayit(r, [c1], set, firmalar, adi);
+    const [c1] = topluSutunlari(r, ['f1'], set);
+    c1!.payDays = 45;
+    const k = topluKayit(r, [c1!], set, firmalar, adi);
     const q = k.talep.quotes[0]!;
     expect([k.eklenen, k.guncellenen, q.revisions, q.payDays, q.firstTotal]).toEqual([0, 1, 2, 45, 20]);
   });
   it('değişmeyen teklif güncellenmiş sayılmaz', () => {
     const r = talep({ quotes: [teklif('q1', 'f1', { k1: 10 }, { firstTotal: 20 })] });
-    const k = topluKayit(r, [taslak(r.quotes[0]!), topluBos(set, 'f2')], set, firmalar, adi);
+    const k = topluKayit(r, topluSutunlari(r, ['f1', 'f2'], set), set, firmalar, adi);
     expect([k.eklenen, k.guncellenen]).toEqual([0, 0]);
   });
 });

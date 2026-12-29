@@ -48,40 +48,29 @@ function Adres() {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
-const ac = (islemler: string[], adres: string) => {
-  vi.stubGlobal('fetch', vi.fn(async (a: string) => {
-    const yol = String(a).replace('/api', '');
-    if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Onaycı', islemler } });
-    if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
-    if (yol === '/kisiler/vekaletler') return json({ vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 });
-    return json({ hata: 'yok' }, 404);
-  }));
-  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  istemci.setQueryData<Kullanici>(anahtarlar.oturum, { id: 7, ad: 'Deneme Onaycı', islemler } as Kullanici);
-  render(
-    <QueryClientProvider client={istemci}><BildirimSaglayici>
-      <MemoryRouter initialEntries={[adres]}>
-        <Adres />
-        <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
-      </MemoryRouter>
-    </BildirimSaglayici></QueryClientProvider>,
-  );
-};
-
 describe('4436 a: Onaylar sayfası sekmeleri', () => {
   it('Onaylar ve Vekaletler; eski Tüm onaylar adresi Onaylar sekmesini açar, adres korunur ve boş durum yazısı çıkar', async () => {
-    ac(['satin-alma.onayla'], '/satin-alma/onaylar?bolum=tum');
+    vi.stubGlobal('fetch', vi.fn(async (a: string) => {
+      const yol = String(a).replace('/api', '');
+      if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } });
+      if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
+      if (yol === '/kisiler/vekaletler') return json({ vekaletler: [], yeniVerebilir: true, herkesAdina: false, benId: 7 });
+      return json({ hata: 'yok' }, 404);
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData<Kullanici>(anahtarlar.oturum, { id: 7, ad: 'Deneme Onaycı', islemler: ['satin-alma.onayla'] } as Kullanici);
+    render(
+      <QueryClientProvider client={istemci}><BildirimSaglayici>
+        <MemoryRouter initialEntries={['/satin-alma/onaylar?bolum=tum']}>
+          <Adres />
+          <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+        </MemoryRouter>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
     await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Onaylar', 'Vekaletler']));
     await waitFor(() => expect(screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent).toContain('Onaylar'));
     await waitFor(() => expect(screen.getByText('Bu süzgeçle onay yok.')).toBeTruthy());
     expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/onaylar?bolum=tum');
-  });
-
-  it('5450: yalnız 1. onayı veren (Planlama Müdürü) sayfada vekaletini görür, fiyat onaylarını görmez', async () => {
-    ac(['satin-alma.planlama-onayi'], '/satin-alma/onaylar');
-    await screen.findByRole('button', { name: 'Yeni vekalet' });
-    expect(screen.queryByText('Bu süzgeçle onay yok.')).toBeNull();
-    expect(screen.getByTestId('adres').textContent).toContain('/satin-alma/onaylar');
   });
 });
 

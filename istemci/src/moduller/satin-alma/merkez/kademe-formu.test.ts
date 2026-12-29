@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, ekranliBagla, firmaIslemi, karsilastirma, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, talebiAc, talepYuklendi, sekme, testOturumuYaz } from './test-ekrani.ts';
 import { S, V } from './store.ts';
 import { TEKLIF_KILIDI } from './teklif-kilidi.ts';
 import type { PurchaseRequest } from './tipler.ts';
@@ -36,7 +36,7 @@ const yazilanlar: Talep[] = [];
 const bildirimler: string[] = [];
 const bildirim = { bildir: (_ton: string, mesaj: string) => { bildirimler.push(mesaj); return bildirimler.length; }, kaldir: () => {} };
 let sira = 0;
-// 4442: kademeli fiyat tek teklif formunda girilir (eski toplu tablo kalktı); form karşılaştırmada tedarikçinin menüsünden açılır.
+// 4442: kademeli fiyat tek teklif formunda girilir (eski toplu tablo kalktı); form teklif tablosunun firma satırından açılır.
 async function ac(teklifler: Talep['teklifler']): Promise<{ kok: HTMLElement; t: Talep }> {
   const t: Talep = { ...talep, id: `00000000-0000-4000-8000-00000000018${++sira}`, teklifler, teklifIstekleri: [{ firmaId: 41, gonderim: '2026-10-12' }, { firmaId: 42, gonderim: '2026-10-12' }] as Talep['teklifIstekleri'] };
   const veri: AcilisCevabi = { ...acilis, talepler: [t] };
@@ -201,21 +201,26 @@ describe('3181: tek teklif formunda kademeli fiyat (4442)', () => {
     expect(yazilanlar).toHaveLength(0);
   });
 
-  it('karşılaştırmada tedarikçinin menüsündeki "Kademe ve alternatif" formu açar; formda düğme yazılıdır', async () => {
+  it('formda düğme yazılıdır: Kademe ekle; tablodaki düzenle girişinde "Kademe ve alternatif" formu açar', async () => {
     const { kok } = await ac([kademeliTeklif]);
-    await vi.waitFor(() => expect(karsilastirma(kok)).not.toBeNull());
-    firmaIslemi(kok, 'Örnek Kartlı Firma', 'Kademe ve alternatif');
+    const duzenle = () => kok.querySelector<HTMLElement>('[aria-label="Örnek Kartlı Firma teklifini düzenle"]');
+    await vi.waitFor(() => expect(duzenle()).not.toBeNull());
+    duzenle()!.click();
+    // 4451: Düzenle tablonun girişini açar; kademe tek teklif formundadır, girişin çubuğundan açılır.
+    const kademe = () => [...kok.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Kademe ve alternatif');
+    await vi.waitFor(() => expect(kademe()).toBeDefined());
+    kademe()!.click();
     await vi.waitFor(() => expect(document.querySelector('[data-act="add-tier"]')).not.toBeNull());
     expect(document.querySelector('[data-act="add-tier"]')!.textContent).toBe('Kademe ekle');
   });
 
-  it('karşılaştırmada fiyat ve öneri talep miktarında geçerli basamaktandır', async () => {
+  it('teklif tablosunda en iyi fiyat geçerli basamaktan seçilir', async () => {
     const ikinci: Talep['teklifler'][number] = { ...kademeliTeklif, id: '00000000-0000-4000-8000-0000000000d2', firmaId: 42, tedarikciAdi: 'Örnek Kartlı İkinci', ilkToplam: '90', fiyatlar: [{ kalemId: K1, birimFiyat: '9', basamaklar: [] }] };
     const { kok } = await ac([kademeliTeklif, ikinci]);
-    await vi.waitFor(() => expect(kok.querySelectorAll('.tk-kutu')).toHaveLength(2));
+    await vi.waitFor(() => expect(kok.querySelectorAll('[data-en-iyi]').length).toBeGreaterThan(0));
+    const enIyiler = [...kok.querySelectorAll('[data-en-iyi]')].map((h) => h.textContent ?? '');
     // Talep 10 adet: birinci firmada 10 ve üstü basamağı 8, ikinci firma 9.
-    const oneriler = [...kok.querySelectorAll('.tk-kutu[data-oneri]')].map((h) => h.textContent ?? '');
-    expect(oneriler).toHaveLength(1);
-    expect(oneriler[0]).toMatch(/8,00.*Kademeli/);
+    expect(enIyiler.some((m) => m.includes('8,00') && m.includes('10 adet ve üstü basamak'))).toBe(true);
+    expect(enIyiler.some((m) => m.includes('9,00'))).toBe(false);
   });
 });

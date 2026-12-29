@@ -30,8 +30,7 @@ export function kalemNerede(t: Talebim, k: Kalem): Nerede {
   const izinBekliyor = (k.sartliAlternatifler ?? []).some((a) => a.izin === null);
   const temel = { beklenen, gecGun, pay };
   if (t.durum === 'iptal') return { ...temel, sira: null, metin: 'İptal', grup: 'iptal' };
-  // Talep bütün siparişleri tamamlanınca "teslim alındı" olur; bütünü gelen kalem o güne kadar beklemez, gelmiştir.
-  if (t.durum === 'teslim_alindi' || (Number(k.miktar) > 0 && Number(k.gelenMiktar ?? 0) >= Number(k.miktar))) return { ...temel, sira: 5, metin: 'Geldi', grup: 'geldi' };
+  if (t.durum === 'teslim_alindi') return { ...temel, sira: 5, metin: 'Geldi', grup: 'geldi' };
   // Kalemin siparişi varsa talep henüz "onayda" kalsa da kalem siparişte sayılır.
   if (beklenen !== null || t.durum === 'siparis_verildi') return { ...temel, sira: 3, metin: 'Siparişte', grup: izinBekliyor ? 'sizde' : 'yolda' };
   // 4665: onay bekleyen talepte teklif istenmez; kalem talep onayındadır.
@@ -39,39 +38,4 @@ export function kalemNerede(t: Talebim, k: Kalem): Nerede {
   const sira = t.durum === 'taslak' ? 0 : t.durum === 'onayda' ? 2 : 1;
   const metin = sira === 0 ? 'Satın almada' : sira === 2 ? 'Onayda' : 'Teklif toplanıyor';
   return { ...temel, sira, metin, grup: izinBekliyor ? 'sizde' : 'satin' };
-}
-
-export interface TalepTermini {
-  gun: string;
-  // Bütün kalemler geldi: termin ve gecikme geçmiş bilgisidir.
-  geldi: boolean;
-  // En geç kalan kalemin gecikmesi: her kalem kendi ihtiyaç gününe göre; hiçbiri geç değilse null.
-  gecGun: number | null;
-  gecKalem: number;
-  // Siparişi verilmiş ya da gelmiş kalem; `terminsiz`: siparişte olup teslim günü yazılmamış olanı.
-  siparisli: number;
-  terminsiz: number;
-  kalem: number;
-}
-// Satırdaki iki tarihin farkı gecikmeyle aynı değilse (geç kalan, en son gelecek kalem değildir) rozet gecikmenin kalemde olduğunu söyler.
-export function gecikmeMetni(t: Talebim, n: TalepTermini): string | null {
-  if (n.gecGun === null) return null;
-  if (t.ihtiyacTarihi !== null && gun(n.gun) - gun(t.ihtiyacTarihi) === n.gecGun) return `+${String(n.gecGun)} gün`;
-  return n.gecKalem === 1 ? `1 kalem ${String(n.gecGun)} gün geç` : `En çok ${String(n.gecGun)} gün geç`;
-}
-// Talebin tek terminde özeti: beklenen kalemlerin en geç teslim günü; beklenen yoksa gelenlerinki. Siparişsiz ya da iptal talebin termini yoktur.
-export function talepTermini(t: Talebim): TalepTermini | null {
-  if (t.durum === 'iptal') return null;
-  const nerede = t.kalemler.map((k) => kalemNerede(t, k));
-  const siparisli = nerede.filter((n) => n.grup === 'geldi' || n.metin === 'Siparişte');
-  const bekleyen = siparisli.filter((n) => n.grup !== 'geldi');
-  const gunluler = bekleyen.some((n) => n.beklenen !== null) ? bekleyen : siparisli;
-  const son = gunluler.flatMap((n) => n.beklenen ?? []).sort().at(-1);
-  if (son === undefined) return null;
-  const geldi = nerede.every((n) => n.grup === 'geldi');
-  const gecler = (geldi ? siparisli : bekleyen).flatMap((n) => n.gecGun ?? []);
-  return {
-    gun: son, geldi, gecGun: gecler.length > 0 ? Math.max(...gecler) : null, gecKalem: gecler.length,
-    siparisli: siparisli.length, terminsiz: bekleyen.filter((n) => n.beklenen === null).length, kalem: t.kalemler.length,
-  };
 }

@@ -980,8 +980,7 @@ export interface TeslimEtiketiGirdisi {
   id: number; no: string; malzemeKod: string | null; malzemeAd: string | null; miktar: string | null; birim: string | null; statuAd: string | null;
   // depo: uç bir depo konumudur (istasyon değil); etikette "DEPO" diye yazılır (4475).
   // sevk: uç sevkiyat alanıdır; son adımdan çıkan parça etikette "SEVK" yazar (4475 D7).
-  // birakildi, firma (5415): fasona gidecek parçanın bırakıldığı yer ve firması; firma null ise seçilmemiştir, yoksa bilinmiyordur.
-  kaynak: { ad: string; opNo: number | null; depo?: boolean; birakildi?: string }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean; firma?: string | null };
+  kaynak: { ad: string; opNo: number | null; depo?: boolean }; hedef: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean };
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
   // 4706: lot bir üretim lotudur; başlığın sağında o yazar, teslim no küçük kalır.
   uretimLotu?: boolean;
@@ -999,9 +998,6 @@ const statuSatirlari = (statu: string | null): { statuUst: string | null; statuA
 };
 const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?: boolean; fason?: boolean }): string | null =>
   birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
-const fasonFirmasi = (u: TeslimUcu): string | null => (u.fason !== true || u.firma === undefined ? null : u.firma ?? 'Firma seçilmedi');
-// Büyük formda firma ve bırakılan yer kendi satırındadır.
-const altAlta = (l: readonly (string | null)[]): string | null => l.filter((x) => x !== null).join(SATIR_BASI) || null;
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');
@@ -1017,13 +1013,13 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
     parca: birlestir([t.malzemeKod, t.malzemeAd]),
     adet: adet === null ? null : [adet, t.birim].filter(Boolean).join(' '),
     statu: t.statuAd ?? 'Serbest', ...statuSatirlari(t.statuAd ?? 'Serbest'),
-    yapildigi: birlestir([adimYazisi(t.kaynak), t.kaynak.birakildi ?? null]),
-    sonraki: birlestir([adimYazisi(t.hedef), fasonFirmasi(t.hedef)]),
+    yapildigi: adimYazisi(t.kaynak),
+    sonraki: adimYazisi(t.hedef),
     emirNo: t.emirNo,
     lot: t.lotNo,
     gonderen: birlestir([t.gonderenAd, anYazisi(t.gonderim)]),
     gonderenKisi: t.gonderenAd, gonderenZaman: anYazisi(t.gonderim),
-    cikanOp: ucAdimi(t.kaynak), cikanYer: altAlta([ucYeri(t.kaynak), t.kaynak.birakildi ?? null]), sonrakiOp: ucAdimi(t.hedef), sonrakiYer: altAlta([ucYeri(t.hedef), fasonFirmasi(t.hedef)]),
+    cikanOp: ucAdimi(t.kaynak), cikanYer: ucYeri(t.kaynak), sonrakiOp: ucAdimi(t.hedef), sonrakiYer: ucYeri(t.hedef),
     kartAdi: lotlu ? 'MALZEME KARTI' : 'MALZEME ETİKETİ', kartNo: lotlu ? t.lotNo : t.no,
     altNo: lotlu ? `Teslim ${t.no}` : t.lotNo === null ? null : `Lot ${t.lotNo}`,
   };

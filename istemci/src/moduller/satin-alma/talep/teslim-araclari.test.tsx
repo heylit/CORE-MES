@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router-dom';
 import type { AcikEmirlerCevabi, MalzemeSecenekleriCevabi, OnTalep } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
-import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // Veri uydurmadır. 3485 a: planın aynı malzemeyi farklı günlerde isteyen taslağı formda toplanır ya da kalem bölünür.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -23,7 +22,6 @@ function sunucuKur(): Cagri[] {
     const yol = adres.replace('/api', '');
     cagrilar.push({ yol, govde: istek?.body ? JSON.parse(String(istek.body)) : null });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
-    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol === '/satin-alma-on-talepleri') return json(200, { onTalepler: [], yoksayilanlar: [] });
     if (yol === '/satin-alma-talepleri/hizli-ac') {

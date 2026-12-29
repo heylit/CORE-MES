@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { csvIndir, type CsvDegeri } from '../veri/csv.ts';
 import { etkiAcik } from '../veri/etki.ts';
@@ -171,6 +171,9 @@ interface Ozellikler<S> {
   // İlk yükleme: satır yokken sütun başlıklarıyla iskelet satırlar çizilir (kart 2090, karar 2081-16). Etki kapatıldıysa
   // "Yükleniyor" kutusu görünür.
   yukleniyor?: boolean;
+  // Kart kipinde (dar kap) satır sola kaydırılınca açılan tek hızlı eylem (kart 2090, karar 2081-20). Hangi listede ve hangi
+  // eylemle kullanılacağı bağlamada ekran ekran kararlaştırılır (2090-1). Düğme klavye ve ekran okuyucuyla da erişilir.
+  satirEylemi?: SatirEylemi<S>;
   // Verilince satırlar seçilebilir ve seçim olunca tablonun altında toplu işlem çubuğu çıkar (kart 2092, karar 2081-24).
   // Hangi listede hangi eylemin olacağı bağlamada kararlaştırılır. Etki kapatıldıysa seçim sütunu çizilmez.
   // `buyukSecim`: telefonda seçim kutusu dokunma boyunda (44 px); yalnız açan ekranda, varsayılan kapalı.
@@ -261,9 +264,19 @@ function ikiliImza(d: object): string | null {
   return null;
 }
 
+export interface SatirEylemi<S> {
+  etiket: (satir: S) => string;
+  simge: SimgeAdi;
+  yap: (satir: S) => void;
+  ton?: 'birincil' | 'tehlike';
+}
+
 const ISKELET_SATIRI = 5;
 // Birkaç kartlık listede üstte sıralama alanı, kartların kendisinden çok yer tutar.
 const KARTTA_SIRALANAN_EN_AZ = 6;
+// Kaydırma eşiği ve sürüklenme sayılan en az yol; sürüklenen satıra bırakınca gelen tıklama satırı açmaz.
+const KAYDIRMA_ESIGI_PX = 48;
+const SURUKLEME_PX = 8;
 
 // Kesilen hücrenin tam metni: yazı ya da sayıysa kendisi, değilse sütunun CSV değeri.
 // Varsayılan üst genişlik yalnız düz yazıya uygulanır: kendi düzeni olan hücre (ad + kod satırı, rozetler, resim) olduğu gibi
@@ -524,6 +537,81 @@ function TabloIskeleti<S>({ etiket, sutunlar }: { etiket: string; sutunlar: read
   );
 }
 
+interface Kaydirma { x0: number; y0: number; dx: number; kimlik: number; satir: HTMLTableRowElement; acikti: boolean }
+
+// Tarayıcı :focus-visible seçicisini tanımıyorsa (eski motor, test ortamı) klavye odağı sayılmaz.
+const odakGorunur = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return false; } };
+
+// Kart kipinde satır sola kaydırılınca hızlı eylem açılır; eşiği geçmeyen kaydırma kapanır. Aynı anda tek satır açıktır.
+function useSatirKaydirma(etkin: boolean) {
+  const suren = useRef<Kaydirma | null>(null);
+  const acik = useRef<HTMLTableRowElement | null>(null);
+  const yutulacak = useRef(false);
+  const kapat = (tr: HTMLTableRowElement | null) => {
+    tr?.removeAttribute('data-eylem-acik');
+    tr?.style.removeProperty('--kaydir-x');
+  };
+  const olaylar = (): Pick<HTMLAttributes<HTMLTableRowElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onClickCapture' | 'onFocus' | 'onBlur'> => {
+    if (!etkin) return {};
+    return {
+      // Satırın içinde klavye odağı varken eylem görünür. CSS'te `tr:has(:focus-visible)` yazılmaz: :has sayfadaki her değişiklikte
+      // bütün hücreleri yeniden hesaplatır (4392); odak işareti satıra buradan yazılır.
+      onFocus: (o: FocusEvent<HTMLTableRowElement>) => {
+        if (o.target === o.currentTarget) return;
+        if (odakGorunur(o.target)) o.currentTarget.setAttribute('data-ic-odak', '');
+        else o.currentTarget.removeAttribute('data-ic-odak');
+      },
+      onBlur: (o: FocusEvent<HTMLTableRowElement>) => {
+        if (!(o.relatedTarget instanceof Node && o.currentTarget.contains(o.relatedTarget))) o.currentTarget.removeAttribute('data-ic-odak');
+      },
+      onPointerDown: (o: PointerEvent<HTMLTableRowElement>) => {
+        if (o.button !== 0) return;
+        if (o.target instanceof Element && o.target.closest('.tc-tablo-eylem')) return;
+        const tr = o.currentTarget;
+        if (acik.current && acik.current !== tr) { kapat(acik.current); acik.current = null; }
+        suren.current = { x0: o.clientX, y0: o.clientY, dx: 0, kimlik: o.pointerId, satir: tr, acikti: tr.hasAttribute('data-eylem-acik') };
+      },
+      onPointerMove: (o: PointerEvent<HTMLTableRowElement>) => {
+        const k = suren.current;
+        if (k?.kimlik !== o.pointerId) return;
+        const dx = o.clientX - k.x0;
+        if (Math.abs(dx) < SURUKLEME_PX && k.dx === 0) return;
+        if (k.dx === 0 && Math.abs(o.clientY - k.y0) > Math.abs(dx)) { suren.current = null; return; }
+        k.dx = dx;
+        k.satir.setAttribute('data-kaydiriliyor', '');
+        k.satir.style.setProperty('--kaydir-x', `${String(Math.min(0, dx + (k.acikti ? -KAYDIRMA_ESIGI_PX * 2 : 0)))}px`);
+      },
+      onPointerUp: (o: PointerEvent<HTMLTableRowElement>) => {
+        const k = suren.current;
+        if (k?.kimlik !== o.pointerId) return;
+        suren.current = null;
+        k.satir.removeAttribute('data-kaydiriliyor');
+        if (k.dx === 0) {
+          if (k.acikti) { kapat(k.satir); acik.current = null; yutulacak.current = true; }
+          return;
+        }
+        yutulacak.current = true;
+        k.satir.style.removeProperty('--kaydir-x');
+        const ac = k.acikti ? k.dx < KAYDIRMA_ESIGI_PX : k.dx < -KAYDIRMA_ESIGI_PX;
+        if (ac) { k.satir.setAttribute('data-eylem-acik', ''); acik.current = k.satir; }
+        else { kapat(k.satir); acik.current = null; }
+      },
+      onPointerCancel: () => {
+        const k = suren.current;
+        suren.current = null;
+        if (k) { k.satir.removeAttribute('data-kaydiriliyor'); k.satir.style.removeProperty('--kaydir-x'); }
+      },
+      onClickCapture: (o) => {
+        if (!yutulacak.current) return;
+        yutulacak.current = false;
+        if (o.target instanceof Element && o.target.closest('.tc-tablo-eylem')) return;
+        o.stopPropagation();
+      },
+    };
+  };
+  return olaylar;
+}
+
 // 2993 a: girilmemiş değer soluk çizgiyle görünür ("yok" sıfır ya da "hayır" gibi okunuyordu); ipucu ve ekran okuyucu "Girilmemiş" der.
 export const BOS_HUCRE_METNI = 'Girilmemiş';
 function BosHucre() {
@@ -548,7 +636,7 @@ function siralamaylaSigar(kap: HTMLElement, kayar = false): boolean {
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar: verilenSatirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama: verilenSiralama = null,
   siralamaDegistir: ekranSiralar, sabitSira = false, sayfalama, butunSatirlar, mesgul = false, arac,
-  yukleniyor = false, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara, kisa,
+  yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara, kisa,
 }: Ozellikler<S>) {
   const [katli, katliYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [gizliSutunlar, gizliYaz] = useGizliSutunlar(arac?.gorunum?.anahtar ?? null);
@@ -597,6 +685,7 @@ export function Tablo<S>({
     : s.kartta === false);
   const kap = useRef<HTMLDivElement>(null);
   const [kart, kartYaz] = useState(false);
+  const kaydirma = useSatirKaydirma(kart && satirEylemi !== undefined);
   useIzgaraOlcusu(kap, izgaraEtkin && !kart, duzen, `${sutunlar.map((s) => s.anahtar).join(',')}|${yogunluk ?? ''}`, satirlar);
   const imzalar = useRef<Map<string, { satir: S; imza: string | null }> | null>(null);
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(() => new Set());
@@ -784,7 +873,7 @@ export function Tablo<S>({
   };
 
   const acilir = ayrinti !== undefined || altSatirlar !== undefined;
-  const sutunSayisi = sutunlar.length + (topluAcik ? 1 : 0) + (acilir ? 1 : 0);
+  const sutunSayisi = sutunlar.length + (topluAcik ? 1 : 0) + (acilir ? 1 : 0) + (kart && satirEylemi ? 1 : 0);
   const acKapa = (k: string) => {
     if (acikSatir) { acikSatir.degistir(k); return; }
     acikSatirlarYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; });
@@ -850,6 +939,7 @@ export function Tablo<S>({
         {topluAcik && <td className="tc-tablo-sec" data-baslik="" />}
         {acilir && <td className="tc-tablo-ac" data-baslik="" />}
         {hucreler(alt, true)}
+        {kart && satirEylemi && <td className="tc-tablo-eylem" />}
       </tr>
     );
   };
@@ -894,8 +984,10 @@ export function Tablo<S>({
               data-acik={acik && altVar ? '' : undefined}
               data-kisa={kk ? (acik ? 'acik' : acilabilir ? 'kapali' : 'tam') : undefined}
               data-tur={satirTuru?.(satir) || undefined}
+              data-eylemli={kart && satirEylemi ? '' : undefined}
               className={satirSec || altVar ? 'tc-tablo-secilir' : undefined}
               tabIndex={satirSec ? 0 : undefined}
+              {...kaydirma()}
               onClick={satirTiklama}
               onKeyDown={satirSec ? (o) => {
                 if (o.target !== o.currentTarget || (o.key !== 'Enter' && o.key !== ' ')) return;
@@ -943,6 +1035,17 @@ export function Tablo<S>({
               {!kk ? hucreler(satir)
                 : !acik && kk.duzen.sag !== undefined ? !bosDeger(kk.duzen.sag) && <td className="tc-tablo-kisa-sag">{kk.duzen.sag}</td>
                   : hucreler(satir, false, acik ? [...kk.kalan, ...kk.islem] : kk.islem)}
+              {kart && satirEylemi && (
+                <td className="tc-tablo-eylem">
+                  <button
+                    type="button" className={`tc-tablo-eylem-dugme${satirEylemi.ton === 'tehlike' ? ' tc-tablo-eylem-tehlike' : ''}`}
+                    onClick={(o) => { o.stopPropagation(); o.currentTarget.closest('tr')?.removeAttribute('data-eylem-acik'); satirEylemi.yap(satir); }}
+                  >
+                    <Simge ad={satirEylemi.simge} />
+                    <span>{satirEylemi.etiket(satir)}</span>
+                  </button>
+                </td>
+              )}
             </tr>,
             ...(acik ? altlar.map((alt, i) => altSatirCiz(k, alt, `${ayrintiKimligi}-${i}`)) : []),
             acik && !bosDeger(icerik) && (

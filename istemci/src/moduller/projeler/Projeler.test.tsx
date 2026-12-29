@@ -98,19 +98,6 @@ describe('Projeler', () => {
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
-  it('5450: `?yeni=1` yeni proje formunu açık getirir, kapanınca yeniden açılmaz; yazamayana form açılmaz', async () => {
-    sunucuKur(YAZAR);
-    ac('/projeler?yeni=1');
-    const pencere = await screen.findByRole('dialog');
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    cleanup();
-    sunucuKur(OKUR);
-    ac('/projeler?yeni=1');
-    await screen.findByText('PRJ.01');
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('4613 a: Kategori sütunu kodu, ipucu adı gösterir; Kategori seçimi ve Arşiv kutusu isteğe süzgeç olarak gider', async () => {
     const liste = { ...LISTE, satirlar: [{ ...P1, kategori: 'PRJ' as const }, { ...P2, kategori: 'ARG' as const }] } satisfies ProjeListesiCevabi;
     const cagrilar = sunucuKur(OKUR, undefined, liste);

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Approval, PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, bump } from './store.ts';
-import * as gorunum from './views.ts';
-import { onaylayaninOnerisi, onaylayaninOnerisiniGizle } from './karar-matrisi.ts';
-import { oneriPenceresiHTML, sonOneri } from './onay-onerisi.ts';
+import { viewApproval } from './roles.ts';
+import { oneriPenceresiHTML, oneriSeridiHTML, sonOneri } from './onay-onerisi.ts';
 
 // Kart 3696: onaylayan kararı değiştirmez; öneriyle geri gönderir. Öneri ret kaydında durur, karar ekranında şerit olarak görünür.
 const teklif = (id: string, fiyat: number, firma: string): Quote => ({
@@ -28,10 +27,16 @@ beforeEach(() => {
   S.me = { id: '7', email: '', name: 'Deneme Onaycı' };
   bump();
 });
-afterEach(() => { vi.restoreAllMocks(); });
 const ciz = (html: string): HTMLElement => { const k = document.createElement('div'); k.innerHTML = html; return k; };
 
 describe('Onayda karşı öneri (3696)', () => {
+  it('onay alanında Onayla, Reddet ve Öneriyle geri gönder yan yana durur', () => {
+    const k = ciz(viewApproval(talep('approval')));
+    expect(k.querySelector('[data-act="oneri-penceresi"]')?.textContent).toContain('Öneriyle geri gönder');
+    expect(k.querySelector('[data-act="approve"]')).not.toBeNull();
+    expect(k.querySelector('[data-act="reject"]')).not.toBeNull();
+  });
+
   it('pencere her kalem için teklif seçtirir, bugünkü karar önseçili, gerekçe zorunlu alandır', () => {
     const p = ciz(oneriPenceresiHTML(talep('approval')));
     const sec = p.querySelector<HTMLSelectElement>('[data-oneri-kalem="k1"]')!;
@@ -41,14 +46,15 @@ describe('Onayda karşı öneri (3696)', () => {
     expect(p.textContent).toContain('tüm onaylar sıfırlanır');
   });
 
-  it('öneri yalnız değerlendirmeye dönen talepte ve son ret öneri taşıyorsa okunur; yok sayılınca gizlenir', () => {
+  it('değerlendirmeye dönen talepte şerit gerekçeyi ve önerilen tedarikçiyi gösterir; yok sayılınca ve onaydayken görünmez', () => {
     const r = talep('eval', [oneriliRet]);
     expect(sonOneri(r)?.id).toBe('o1');
-    expect(onaylayaninOnerisi(r)).toMatchObject({ ad: 'Deneme Onaycı', gerekce: 'Termin riski', atama: { k1: 'q2' } });
-    expect(onaylayaninOnerisi(talep('approval', [oneriliRet]))).toBeNull();
-    expect(onaylayaninOnerisi(talep('eval', [{ ...oneriliRet, oneri: undefined }]))).toBeNull();
-    vi.spyOn(gorunum, 'render').mockImplementation(() => undefined);
-    onaylayaninOnerisiniGizle('o1');
-    expect(onaylayaninOnerisi(r)).toBeNull();
+    const sirit = ciz(oneriSeridiHTML(r, new Set()));
+    expect(sirit.textContent).toContain('Termin riski');
+    expect(sirit.textContent).toContain('Deneme B');
+    expect(sirit.querySelector('[data-act="kr-oneri-uygula"]')).not.toBeNull();
+    expect(oneriSeridiHTML(r, new Set(['o1']))).toBe('');
+    expect(oneriSeridiHTML(talep('approval', [oneriliRet]), new Set())).toBe('');
+    expect(oneriSeridiHTML(talep('eval', [{ ...oneriliRet, oneri: undefined }]), new Set())).toBe('');
   });
 });

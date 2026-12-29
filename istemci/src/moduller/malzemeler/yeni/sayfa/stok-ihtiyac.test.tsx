@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { GidecekCevabi, Malzeme360Cevabi } from '#paylasilan/sozlesme/malzeme-izi.ts';
 import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
@@ -65,24 +65,6 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
     // Stok okuması olmayan kişi toplamı 360 okumasından görür; bakiye ve hareket bölümleri yoktur.
     expect(within(screen.getByRole('heading', { name: 'Elde' }).closest<HTMLElement>('.tc-kart')!).getByText('880 kg')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Bakiye satırları' })).toBeNull();
-  });
-
-  it('stok okuyan kişi de toplamın hâlini görür; Elde bir kez çizilir', async () => {
-    kur(V360, ['sayfa.stok']);
-    stokAc();
-    const hal = await screen.findByRole('list', { name: 'Toplamın hâli' });
-    expect(within(hal).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Depoda 820 kg', 'Kalite bekleyen / red 60 kg']);
-    expect(await screen.findByRole('heading', { name: 'Bakiye satırları' })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { name: 'Elde' })).toHaveLength(1);
-  });
-
-  it('termini bugün olan sipariş gecikmiş yazılmaz, dünkü yazılır', async () => {
-    const gun = (once: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(Date.now() - once * 86_400_000);
-    kur({ ...V360, gelecek: [{ siparisNo: 'SA-DUN', tarih: gun(1), miktar: '7', birim: 'kg' }, { siparisNo: 'SA-BUGUN', tarih: gun(0), miktar: '5', birim: 'kg' }] });
-    stokAc();
-    const satir = (no: string) => within(screen.getByRole('table', { name: 'Gelecek' })).getByText(no).closest('tr')!.textContent;
-    await screen.findByRole('table', { name: 'Gelecek' });
-    expect([satir('SA-DUN')?.includes('gecikti'), satir('SA-BUGUN')?.includes('gecikti')]).toEqual([true, false]);
   });
 
   it('4927: lot Stok\'taki izine gider; stok sayfasını açamayana düz yazıdır', async () => {
@@ -203,25 +185,6 @@ describe('Stok ve ihtiyaç sekmesi (1296, 5369)', () => {
       expect(await screen.findByText('Beklenmeyen hata')).toBeTruthy();
       expect(screen.getAllByRole('button', { name: /Yeniden/ })).toHaveLength(1);
       expect(screen.getByText('LT-000001')).toBeTruthy();
-    });
-
-    it('okla geçilen kartta önceki kartın Gidecek işleri görünmez', async () => {
-      const kartSatiri = (kimlik: string, no: number, kod: string) => ({ kimlik, no, surum: 1, kayit: ornekKayit(kimlik, kod, `Deneme ${kod}`, 'hammadde') });
-      const is = (emirNo: string) => () => json(200, { ...GIDECEK, satirlar: [{ ...GIDECEK.satirlar[0]!, emirNo }] });
-      sunucuKur({ ...OKUYAN, id: 63, islemler: [...OKUYAN.islemler, 'sayfa.malzeme-izi'] }, {
-        'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, toplam: 2, satirlar: [kartSatiri('k1', 1, 'HM-ORN-1'), kartSatiri('k2', 2, 'HM-ORN-2')] }),
-        'GET /malzeme-izi/malzemeler/1': () => json(200, V360), 'GET /malzeme-izi/malzemeler/2': () => json(200, V360),
-        'GET /malzeme-izi/malzemeler/1/gidecek': is('UE-ORN-1'), 'GET /malzeme-izi/malzemeler/2/gidecek': is('UE-ORN-2'),
-      });
-      yeniEkranAc('/malzemeler');
-      fireEvent.click(await screen.findByText('HM-ORN-1'));
-      fireEvent.click(await screen.findByRole('tab', { name: 'Stok ve ihtiyaç' }));
-      expect(await screen.findByText('UE-ORN-1')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: screen.queryByText('1 / 2') ? 'Sonraki kart' : 'Önceki kart' }));
-      await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/kart/k2'); });
-      expect(screen.queryByText('UE-ORN-1')).toBeNull();
-      expect(await screen.findByText('UE-ORN-2')).toBeTruthy();
-      expect(screen.queryByText('UE-ORN-1')).toBeNull();
     });
 
     it('360 yetkisi olmayan stok okuru ayrılan işleri görür, Gidecek isteği atılmaz', async () => {

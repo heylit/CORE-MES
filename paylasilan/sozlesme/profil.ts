@@ -199,27 +199,6 @@ export const miniPanoSecGovdesi = z.object({
   surum: z.number().int().min(0),
 }).strict();
 
-// Widget paneli (kart 5371): kişinin seçtiği widget'lar, pratik tuşlar ve geniş çizilenler. null "hiç seçmedi" (rolün hazır
-// dizilimi), boş dizi "hepsini çıkardı" demektir. Anahtarları istemcideki modüller bildirir; sunucu yalnız biçimi denetler,
-// tanımadığını saklar. Yetki vermez: veri her kaynağın kendi ucundadır.
-export const WIDGET_SINIRI = 50;
-export const WIDGET_TUS_SINIRI = 6;
-const widgetAnahtari = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
-const widgetListesi = (enCok: number) => z.array(widgetAnahtari).max(enCok).refine((l) => new Set(l).size === l.length, 'Aynı anahtar iki kez yazılamaz');
-export const widgetTercihiCevabi = z.object({
-  secim: z.array(z.string()).nullable(),
-  tuslar: z.array(z.string()).nullable(),
-  genis: z.array(z.string()),
-  surum: z.number().int().min(0),
-});
-// surum okunan sürümdür; ilk seçimde 0.
-export const widgetSecGovdesi = z.object({
-  secim: widgetListesi(WIDGET_SINIRI).nullable(),
-  tuslar: widgetListesi(WIDGET_TUS_SINIRI).nullable(),
-  genis: widgetListesi(WIDGET_SINIRI),
-  surum: z.number().int().min(0),
-}).strict();
-
 // Menü sık kullanılanları (2951): kişi ana menünün üstünde duracak sayfaları kendi seçer ve sıralar; kaydı olmayan kişide
 // liste boş, sürüm 0. Yalnız görünürlüktür: sunucu bilinmeyen yolu reddeder, listeyi kişinin açabildiği sayfalara süzer;
 // yetki her sayfanın kendi işlemindedir.
@@ -287,8 +266,6 @@ export type ProfilCevabi = z.output<typeof profilCevabi>;
 export type TemaCevabi = z.output<typeof temaCevabi>;
 export type MiniPanoCevabi = z.output<typeof miniPanoCevabi>;
 export type MiniPanoSecGovdesi = z.output<typeof miniPanoSecGovdesi>;
-export type WidgetTercihiCevabi = z.output<typeof widgetTercihiCevabi>;
-export type WidgetSecGovdesi = z.output<typeof widgetSecGovdesi>;
 export type MenuTercihiCevabi = z.output<typeof menuTercihiCevabi>;
 export type MenuSecGovdesi = z.output<typeof menuSecGovdesi>;
 export type TemaSecGovdesi = z.input<typeof temaSecGovdesi>;

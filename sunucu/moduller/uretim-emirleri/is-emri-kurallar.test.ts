@@ -647,19 +647,18 @@ test('4282 üst kaydın görünen durumu: planlıyken partisi başladıysa Başl
   assert.deepEqual(ustKaydinOzeti([]), { parti: 0, adet: 0 });
 });
 
-test('4694-1 a birleşme kayması: sıradaki bitmemiş adıma; arkada adım yoksa kol rotayı kendisi bitirir; dallı rota ve kontrol adımı kaymaz', () => {
+test('4694-1 a birleşme kayması: sıradaki bitmemiş adıma; son adım, dallı rota ve kontrol adımı kaymaz', () => {
   type Ek = Partial<{ durum: string; tur: string; ekAciklama: string | null; kontrolDisi: boolean; onculler: { id: number }[] | null }>;
   const adim = (sira: number, ek: Ek = {}) => ({ id: sira * 100, opNo: sira * 10, sira, durum: 'bekliyor', tur: 'rota', ekAciklama: null, onculler: null, ...ek });
   const kayma = (adimlar: ReturnType<typeof adim>[], sira: number, kolOplari: number[] = [15, 16]) => {
     const k = birlesmeKaymasi(adimlar, { sira }, new Set(kolOplari));
-    return k === null ? null : [k.hedef?.sira ?? null, k.kopya.map((i) => i.sira)];
+    return k === null ? null : [k.hedef.sira, k.kopya.map((i) => i.sira)];
   };
   const dort = (ek: Record<number, Ek> = {}) => [4, 2, 1, 3].map((n) => adim(n, ek[n]));
   assert.deepEqual(kayma(dort(), 2), [3, [2]]);
   assert.deepEqual(kayma(dort({ 3: { durum: 'tamam' } }), 2), [4, [2, 3]], 'biten adım atlanır, kol onu da yapar');
-  assert.deepEqual(kayma(dort(), 4), [null, [4]], '5439 son adım: kol onu kendi üzerinde yapar');
-  assert.equal(kayma(dort({ 4: { kontrolDisi: true } }), 4), null, 'son adım kontrol adımıysa bekler');
-  assert.deepEqual(kayma(dort({ 4: { durum: 'tamam' } }), 3), [null, [3, 4]], 'sonrası bitmiş: kol onları da yapar');
+  assert.equal(kayma(dort(), 4), null, 'son adım');
+  assert.equal(kayma(dort({ 4: { durum: 'tamam' } }), 3), null, 'sonrası bitmiş');
   const zincir = { 1: { onculler: [] }, 2: { onculler: [{ id: 100 }] }, 3: { onculler: [{ id: 200 }] }, 4: { onculler: [{ id: 300 }] } };
   assert.deepEqual(kayma(dort(zincir), 2), [3, [2]], 'öncül listeli doğrusal rota dallı değildir');
   assert.equal(kayma(dort({ ...zincir, 3: { onculler: [{ id: 100 }] } }), 2), null, 'paralel dal');
@@ -670,7 +669,7 @@ test('4694-1 a birleşme kayması: sıradaki bitmemiş adıma; arkada adım yoks
   assert.equal(kayma(dort(), 2, [15, 16, 20]), null, 'kolda aynı OP var');
   // 5161: 2 ve 3 emrin kendi hatalı parçasının adımlarıdır (hatalı adım 1).
   const karar = new Map([[200, 100], [300, 200]]);
-  const kararli = (adimlar: ReturnType<typeof adim>[]) => { const k = birlesmeKaymasi(adimlar, { sira: 1 }, new Set(), karar); return k === null ? null : [k.hedef?.sira ?? null, k.kopya.map((i) => i.sira)]; };
+  const kararli = (adimlar: ReturnType<typeof adim>[]) => { const k = birlesmeKaymasi(adimlar, { sira: 1 }, new Set(), karar); return k === null ? null : [k.hedef.sira, k.kopya.map((i) => i.sira)]; };
   assert.deepEqual(kararli(dort({ 2: { tur: 'ek' }, 3: { tur: 'rework' } })), [4, [1]], 'kalite ve tekrar adımı atlanır, kopyalanmaz');
   assert.deepEqual(kararli(dort({ ...zincir, 2: { tur: 'ek', onculler: [] }, 4: { onculler: [{ id: 300 }] } })), [4, [1]], 'öncül listesinde tekrar, hatalı adımın yerindedir');
   assert.deepEqual(kararli(dort({ 4: { durum: 'tamam' } })), [2, [1]], 'arkada adım kalmadı: kol rotayı kendisi bitirir');

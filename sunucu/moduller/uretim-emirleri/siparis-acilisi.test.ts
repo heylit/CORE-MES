@@ -353,7 +353,7 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     }
   });
 
-  test('4370 madde 4: toplu açılışta çözülmüş taslak emre bağlanan parti kalemi aşarsa uyarır; açık rework emri kaleme sayılmaz, emirsiz rework partisi açılmaz', async () => {
+  test('4370 madde 4: toplu açılışta çözülmüş taslak emre bağlanan parti kalemi aşarsa uyarır; rework partisi kaleme sayılmaz', async () => {
     await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.siparis-onayinda-ac', 'false', $1)", [yoneticiId]);
     try {
       const ac = (id: number) => istek<{ acilan: number; baglanan: number; uyarilar: string[] }>('yonetici', 'POST', `/uretim-emirleri/siparis-acilisi/${id}/ac`, {});
@@ -372,67 +372,15 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
       assert.deepEqual([bag.govde.acilan, bag.govde.baglanan], [0, 1]);
       assert.equal((await emirler(s.satirlar)).find((e) => e.id === dort!.id)?.satir, s.satirlar[0]);
       assert.deepEqual(bag.govde.uyarilar, ['Kalem 1: Kalem 10, açık emirler 9; 3 adet fazla açılıyor.']);
-      // Seri 10 açılır, rework partisi emirsiz geçer; açık rework emri kalemin adedine sayılmaz.
+      // Rework: seri 10 + rework 3 açılır; rework kaleme sayılmaz, uyarı yok.
       const r = await siparis([{ malzemeNo: await malzeme(), miktar: 10, partiler: [{ tur: 'seri', adet: 10 }, { tur: 'rework', adet: 3 }] }]);
       assert.equal((await onayla('onayci', r.id)).durum, 200);
       const rw = await ac(r.id);
       assert.equal(rw.durum, 200, JSON.stringify(rw.govde));
-      assert.deepEqual([rw.govde.acilan, rw.govde.uyarilar], [1, ['Kalem 1: 3 adet Rework partisi için emir açılmadı.']]);
-      const seri = (await emirler(r.satirlar))[0]!;
-      const pr = (await o().sahip.tek<{ id: number }>("SELECT id FROM siparisler_siparis_satiri_parti WHERE satir_id = $1 AND emir_turu = 'rework'", [r.satirlar[0]]))!.id;
-      await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework', siparis_parti_id = $2, adet = 3 WHERE id = $1", [seri.id, pr]);
-      const seriYeni = await ac(r.id);
-      assert.deepEqual([seriYeni.durum, seriYeni.govde.acilan, seriYeni.govde.uyarilar], [200, 1, []]);
+      assert.deepEqual([rw.govde.acilan, rw.govde.uyarilar], [2, []]);
     } finally {
       await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.siparis-onayinda-ac'");
     }
-  });
-
-  test('5453: "Rework" çeşitli eski sipariş onaylanır, partisi emir açmadan geçer ve nedeni açılışta görünür', async () => {
-    const s = await siparis([{ malzemeNo: await malzeme(), miktar: 20, partiler: [{ tur: 'seri', adet: 15 }, { tur: 'rework', adet: 5 }] }]);
-    const atlamalar = async () => (await acilis(s.id)).govde.satirlar.map((x) => [x.emirTuru, x.adet, x.atlama, x.emir !== null]);
-    assert.deepEqual(await atlamalar(), [['seri', 15, null, false], ['rework', 5, 'rework', false]]);
-    const c = await onayla('yonetici', s.id);
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual((await emirler(s.satirlar)).map((e) => [e.tur, e.adet]), [['seri', 15]]);
-    assert.deepEqual(await atlamalar(), [['seri', 15, null, true], ['rework', 5, 'rework', false]]);
-    // Yalnız "Rework" partisi eksikse açma yetkisi aranmaz, tekrar emir açılmaz.
-    const tekrar = await istek<{ acilan: number; uyarilar: string[] }>('yonetici', 'POST', `/uretim-emirleri/siparis-acilisi/${s.id}/ac`, {});
-    assert.deepEqual([tekrar.durum, tekrar.govde.acilan, tekrar.govde.uyarilar], [200, 0, ['Kalem 1: 5 adet Rework partisi için emir açılmadı.']]);
-  });
-
-  test('5453: seri emri plana alınmış, "Rework" emri iptal edilmiş sipariş yeniden onaylanır; dokunulmamış "Rework" emri partisine geri bağlanır', async () => {
-    const eskiSiparis = async () => {
-      const s = await siparis([{ malzemeNo: await malzeme(), miktar: 20, partiler: [{ tur: 'seri', adet: 15 }, { tur: 'numune', adet: 5 }] }]);
-      assert.equal((await onayla('yonetici', s.id)).durum, 200);
-      await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'rework' WHERE satir_id = $1 AND emir_turu = 'numune'", [s.satirlar[0]]);
-      await o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE siparis_satiri_id = $1 AND emir_turu = 'numune'", [s.satirlar[0]]);
-      const l = await emirler(s.satirlar);
-      return { ...s, seri: l.find((e) => e.tur === 'seri')!.id, rework: l.find((e) => e.tur === 'rework')!.id };
-    };
-    const a = await eskiSiparis();
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', rota_bekliyor = false WHERE id = $1", [a.seri]);
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [a.rework]);
-    assert.equal((await geriAl(a.id)).durum, 200);
-    const c = await onayla('yonetici', a.id);
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual((await emirler(a.satirlar)).map((e) => [e.id, e.durum]), [[a.seri, 'planli'], [a.rework, 'iptal']]);
-
-    const b = await eskiSiparis();
-    assert.equal((await geriAl(b.id)).durum, 200);
-    assert.deepEqual((await acilis(b.id)).govde.satirlar.map((x) => x.atlama), [null, null], 'çözülmüş emir geri bağlanacak');
-    assert.equal((await onayla('yonetici', b.id)).durum, 200);
-    assert.deepEqual((await emirler(b.satirlar)).map((e) => [e.id, e.tur, e.durum]).sort(), [[b.seri, 'seri', 'taslak'], [b.rework, 'rework', 'taslak']].sort());
-
-    // Partisi sonradan "Rework" olan numune emrinin karşılığı kalmaz: emir açılmaz, eski taslak iptal olur.
-    const c2 = await siparis([{ malzemeNo: await malzeme(), miktar: 20, partiler: [{ tur: 'seri', adet: 15 }, { tur: 'numune', adet: 5 }] }]);
-    assert.equal((await onayla('yonetici', c2.id)).durum, 200);
-    const numune = (await emirler(c2.satirlar)).find((e) => e.tur === 'numune')!.id;
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', rota_bekliyor = false WHERE siparis_satiri_id = $1 AND emir_turu = 'seri'", [c2.satirlar[0]]);
-    assert.equal((await geriAl(c2.id)).durum, 200);
-    await o().sahip.sorgu("UPDATE siparisler_siparis_satiri_parti SET emir_turu = 'rework' WHERE satir_id = $1 AND emir_turu = 'numune'", [c2.satirlar[0]]);
-    assert.equal((await onayla('yonetici', c2.id)).durum, 200);
-    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [numune]))?.durum, 'iptal');
   });
 
   test('UE-SA-02 eşzamanlı: iki "Proje ve emirleri aç" aynı anda gelir; sipariş kilidiyle biri açar, öteki 0 açar, emir çiftlenmez', async () => {

@@ -41,7 +41,7 @@ it('kod hızla yazılıp Enter\'a basılınca önceki listeden kart seçilmez; l
   expect(secili()).toBeNull();
   await waitFor(() => { expect(kutu.getAttribute('aria-activedescendant')).not.toBeNull(); });
   fireEvent.keyDown(kutu, { key: 'Enter' });
-  expect(secili()).toBe('ORN malzeme 30');
+  expect(secili()).toBe('ORN malzeme 30 ORN-M-30');
 });
 
 it('önceki listedeyken basılan ok yeni listede satır işaretlemez', async () => {

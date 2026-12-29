@@ -33,8 +33,8 @@ describe('5055 aynı karttan gelen iki dalda birleşme sayımını azaltma (ger�
     `SELECT DISTINCT hedef_statu_id AS s FROM stok_hareketi WHERE malzeme_id = $1 AND hedef_statu_id IS NOT NULL ORDER BY 1`, [malzemeId])).map((x) => x.s);
   // Hareket defteri yalnız ekleme alır; eski ya da eksik yazılmış çıkış denetim kapatılarak kurulur.
   const defteriBoz = async (sql: string, deger: unknown[]): Promise<void> => {
-    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
-    try { await o().sahip.sorgu(sql, deger); } finally { await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez'); }
+    await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+    try { await o().sahip.sorgu(sql, deger); } finally { await o().sahip.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER'); }
   };
   const cikisHali = (id: number, malzemeId: number, eski: number, yeni: number | null) => defteriBoz(
     `UPDATE stok_hareketi h SET kaynak_statu_id = $4 WHERE tur = 'cikis' AND uretim_emri_id = $1 AND malzeme_id = $2 AND kaynak_statu_id = $3

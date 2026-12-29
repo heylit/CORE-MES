@@ -38,8 +38,6 @@ export interface KmAlan {
   emirden?: EmirAlani;
   // Bu forma bağlanamayan iş emri: listede önerilmez, elle yazılırsa dönen ileti alanda görünür.
   emirEngeli?: (e: Emir) => string | undefined;
-  // Yazılmış ama kaydedilemeyecek değerin nedeni; alanın altında görünür. Kaydet o alana götürür, kayıt gitmez.
-  gecersiz?: (d: FormVerisi) => string | undefined;
   // Formun kendi gizlediği alan (bugün türe göre gizlenen FAI alanları gibi): iki kipte de çizilmez, sorulmaz, zorunlu sayılmaz.
   gorunur?: (d: FormVerisi) => boolean;
 }
@@ -306,13 +304,6 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
       bildir('hata', eksik.length === 1 ? `"${ilkEksik.etiket}" alanını doldurun.` : `${eksik.length} zorunlu alan boş.`);
       return;
     }
-    // Nedeni alanın altında yazar; ayrıca bildirim çıkmaz, çünkü kırmızı bildirim düzeltip kaydettikten sonra da ekranda kalır.
-    const yanlis = alanlar.find((a) => (a.gorunur?.(d) ?? true) && a.gecersiz?.(d) !== undefined);
-    if (yanlis) {
-      if (tekTek) soruyaGit(soruListesi.findIndex((q) => q.tur === 'alan' && q.alan === yanlis));
-      else git(alanAdimi.get(yanlis.k) ?? 0, yanlis.k);
-      return;
-    }
     kaydediliyorYaz(true);
     try {
       const son = toplanan();
@@ -416,7 +407,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
     if (a.gorunur && !a.gorunur(d)) return null;
     if (akis && a === emirAlani) return null;
     const v = d[a.k];
-    const hata = hatali.has(a.k) ? 'Bu alan zorunlu.' : a === emirAlani ? emirHatasi : a.gecersiz?.(d);
+    const hata = hatali.has(a.k) ? 'Bu alan zorunlu.' : a === emirAlani ? emirHatasi : undefined;
     const ortak = { etiket: a.etiket, ipucu: emirdenDolan.has(a.k) ? 'İş emrinden dolduruldu' : a.ipucu, hata, name: a.k, required: a.zorunlu };
     const q = soruListesi[soru];
     const simdiki = tekTek && q?.tur === 'alan' && q.alan.k === a.k;

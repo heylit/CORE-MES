@@ -1,11 +1,10 @@
 import type { ComponentType } from 'react';
 import { islemMi, type Islem } from '#paylasilan/islemler.ts';
 import { acikModulDosyalari, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
-import type { Masaustu } from './ana-sayfa.ts';
 import { SIMGELER, type SimgeAdi } from '../tasarim/simgeler.ts';
 
-// Mini pano (istemci/src/moduller/<ad>/mini-pano.tsx): modülün işlerini altı sayıda toplayan widget. Modül yalnız içeriği verir; panel ve
-// masaüstü penceresi kabuğundur. Veri yetkisi modülün ucundadır.
+// Mini pano (istemci/src/moduller/<ad>/mini-pano.tsx): uygulama küçültülse de öteki programların üstünde duran küçük
+// pencerenin içeriği. Modül yalnız içeriği verir; pencere, sekme ve açma düğmesi kabuğundur. Veri yetkisi modülün ucundadır.
 export interface MiniPano {
   // Tekil; küçük harf, rakam, tire.
   anahtar: string;
@@ -16,8 +15,6 @@ export interface MiniPano {
   islem: Islem;
   // Menü maddesindeki gibi: işlem ya da listedekilerden biri panoyu gösterir.
   veya?: readonly Islem[];
-  // Ana sayfa kaynağındaki gibi; verilmezse hayir.
-  masaustu?: Masaustu;
   ekran: ComponentType;
 }
 

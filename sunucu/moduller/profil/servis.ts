@@ -11,7 +11,7 @@ import type {
   GeriBildirimKategoriGuncelleGovdesi, GeriBildirimKonusu, GeriBildirimListeSatiri, GeriBildirimNotGovdesi, GeriBildirimOzetiCevabi,
   GeriBildirimSecenekleriCevabi, GeriBildirimTakipGovdesi, GeriBildirimTuru, GeriBildirimYanitlaGovdesi, KendiGeriBildirimi,
   ListeGorunumleriCevabi, ListeGorunumleriSorgusu, ListeGorunumuKaydetGovdesi, ListeGorunumuSilGovdesi, ListeGorunumuTamamCevabi, ListeGorunumuTasiCevabi, ListeGorunumuTasiGovdesi,
-  MenuSecGovdesi, MenuTercihiCevabi, MiniPanoCevabi, MiniPanoSecGovdesi, ProfilCevabi, TemaCevabi, TemaSecGovdesi, WidgetSecGovdesi, WidgetTercihiCevabi,
+  MenuSecGovdesi, MenuTercihiCevabi, MiniPanoCevabi, MiniPanoSecGovdesi, ProfilCevabi, TemaCevabi, TemaSecGovdesi,
 } from '#paylasilan/sozlesme/profil.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { SAYFALAR, type Sayfa, type SayfaIslemi } from '#paylasilan/sayfalar.ts';
@@ -20,7 +20,7 @@ import { kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni, kisininPersonel
 import { kisiAdlari, kisiGorevi, kisilerinIslemleri, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
   anaKayitHatasi, gelenBildirimTuru, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, ortanca, ozetAylari, PROFIL_GERI_BILDIRIM_SINIRI, profilAraliklari,
-  acabildigiSayfalar, bilinmeyenMenuSayfalari, gorunumDegeriMi, gorunumSiniri, menuCevabiYap, miniPanoCevabiYap, tasinanGorunumAdi, telefondaAcikListeMi, temaCevabiYap, widgetCevabiYap, yanitImzasi, yanitSonrasiDurum,
+  acabildigiSayfalar, bilinmeyenMenuSayfalari, gorunumDegeriMi, gorunumSiniri, menuCevabiYap, miniPanoCevabiYap, tasinanGorunumAdi, telefondaAcikListeMi, temaCevabiYap, yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -267,19 +267,6 @@ export async function miniPanoSec(db: Db, kullanici: Kullanici, govde: MiniPanoS
     : await s.miniPanoGuncelle(db, kullanici.id, kapali, govde.acilistaOner, govde.surum);
   if (yazilan === null) throw eskiSurum();
   return miniPanoCevabiYap(yazilan);
-}
-
-// Widget seçimi yalnız oturumdaki kişinindir (PRF-17); tema gibi sürümle yazılır.
-export async function widgetTercihiOku(db: Db, kullanici: Kullanici): Promise<WidgetTercihiCevabi> {
-  return widgetCevabiYap(await s.widgetTercihiOku(db, kullanici.id));
-}
-
-export async function widgetTercihiSec(db: Db, kullanici: Kullanici, govde: WidgetSecGovdesi): Promise<WidgetTercihiCevabi> {
-  const yazilan = govde.surum === 0
-    ? await s.widgetTercihiEkle(db, kullanici.id, govde)
-    : await s.widgetTercihiGuncelle(db, kullanici.id, govde);
-  if (yazilan === null) throw eskiSurum();
-  return widgetCevabiYap(yazilan);
 }
 
 const MENU_SAYFALARI: ReadonlySet<string> = new Set(SAYFALAR.map((sayfa) => sayfa.yol));

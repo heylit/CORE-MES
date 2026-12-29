@@ -10,7 +10,6 @@ export const teslimeUygun = (x: Pick<Satir, 'kaliteDurumu'>): boolean => x.kalit
 // 5031: burada işlenip fasona gidecek parça. Hammadde (teslim alınan) önce işlenir; kararı bekleyen ve red parça yerinden oynamaz.
 export const fasonaHazir = (x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'koken' | 'miktar' | 'kaliteDurumu'>): boolean =>
   x.sonrakiYok === 'fason' && x.koken === 'uretim' && Number(x.miktar) > 0 && teslimeUygun(x);
-// 5415: bırakmanın ya da götürmenin yazılacağı fason adımı; parça hazır değilse ya da adım okunamadıysa null.
-export type FasonAdimi = NonNullable<NonNullable<IstasyonSepetiSatiri['sonrakiAdim']>['fason']>;
-export const fasonAdimi = (x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'sonrakiAdim' | 'koken' | 'miktar' | 'kaliteDurumu'>): FasonAdimi | null =>
-  (fasonaHazir(x) ? x.sonrakiAdim?.fason ?? null : null);
+// Sevkiyat alanına taşımanın yazılacağı fason adımı; taşınamıyorsa null.
+export const fasonIsEmri = (x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | 'sonrakiAdim' | 'koken' | 'miktar' | 'kaliteDurumu'>): number | null =>
+  (fasonaHazir(x) ? x.sonrakiAdim?.fason?.isEmriId ?? null : null);

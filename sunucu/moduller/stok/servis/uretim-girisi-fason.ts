@@ -5,7 +5,6 @@ import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { siparisSatirlari } from '../../satin-alma/disari.ts';
-import { almaIsleriniKilitle, type AlmaKilidi } from '../../sevkiyat/disari.ts';
 import { fasonFirmasiniSiparistenYaz, isEmriOzetleri, type FasonDonusu } from '../../uretim-emirleri/disari.ts';
 import { bindenMetin, binde, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -13,22 +12,19 @@ import {
   DONUS_FARKLI_KART, DONUS_KART_YOK, DONUS_SATIR_SEC, DONUS_SIPARISSIZ, DONUS_YETKISI, DONUS_BELGESI_BUGUN, DONUS_FIRMASI_SIPARISTEN, donusSiparisi, donusSiparisAsimi,
 } from '../uretim-girisi-kurallar.ts';
 import { fasonDonenKartlari, siradakiDonusMiktari, gidisHedefi } from './dis-akis.ts';
-import { almaSuzgeci, fasonTeslimi, malKabulNosuAl, malKabulYap } from './giris.ts';
+import { fasonTeslimi, malKabulNosuAl, malKabulYap } from './giris.ts';
 
-// 4770 D3: tabloda yazılan fason dönüşü mal kabulle girer. Belge no sayacı ve malı almaya gidecek sevkiyat işi mal kabuldeki gibi emirlerden önce
-// kilitlenir; ters sıra iki kaydı birbirine kilitlerdi.
-export interface DonusBelgesi { no: string; almaKilidi: AlmaKilidi }
-export async function donusBelgeleri(db: Db, g: UretimGirisiKontrolGirdisi): Promise<Map<number, DonusBelgesi>> {
+// 4770 D3: tabloda yazılan fason dönüşü mal kabulle girer. Belge no sayacı mal kabuldeki gibi emirlerden önce kilitlenir; ters sıra iki
+// kaydı birbirine kilitlerdi.
+export async function donusBelgeleri(db: Db, g: UretimGirisiKontrolGirdisi): Promise<Map<number, string>> {
   const artan = g.operasyonlar.filter((o) => [o.saglam, o.hurda].some((t) => t !== undefined && t.yeni > (t.eski ?? 0))).map((o) => o.isEmriId);
   const isler = artan.length === 0 ? new Map() : await isEmriOzetleri(db, artan);
-  const donenler = artan.filter((id) => isler.get(id)?.fason === true), belgeler = new Map<number, DonusBelgesi>();
-  if (donenler.length === 0) return belgeler;
-  const almaKilidi = await almaIsleriniKilitle(db, await almaSuzgeci(db, donenler.map((id) => ({ fasonIsi: { isEmriId: id } }))));
-  for (const id of donenler) belgeler.set(id, { no: await malKabulNosuAl(db), almaKilidi });
-  return belgeler;
+  const nolar = new Map<number, string>();
+  for (const id of artan) if (isler.get(id)?.fason === true) nolar.set(id, await malKabulNosuAl(db));
+  return nolar;
 }
 
-export async function donusYaz(db: Db, k: Kullanici, belge: DonusBelgesi | undefined, g: FasonDonusu): Promise<string[]> {
+export async function donusYaz(db: Db, k: Kullanici, no: string | undefined, g: FasonDonusu): Promise<string[]> {
   if (!islemVarMi(k, 'stok.giris') && !islemVarMi(k, 'stok.fason-donus')) throw yetkiYok(DONUS_YETKISI);
   const malzemeId = (await fasonDonenKartlari(db, [g.isEmriId])).get(g.isEmriId);
   if (malzemeId === undefined) throw cakisma(DONUS_KART_YOK);
@@ -53,7 +49,7 @@ export async function donusYaz(db: Db, k: Kullanici, belge: DonusBelgesi | undef
       malzemeId, miktar: bindenMetin(BigInt(g.saglam) * 1000n), parti: null, ambalaj: null, ...(satir === undefined ? {} : { siparisSatirId: satir.id }),
       fasonIsi: { isEmriId: g.isEmriId, ...(g.hasarli > 0 ? { hasarAdet: g.hasarli } : {}) },
     }],
-  }, () => undefined, { ...belge, donus: { an: g.an } });
+  }, () => undefined, { ...(no === undefined ? {} : { no }), donus: { an: g.an } });
   return [
     firmaYazildi ? DONUS_FIRMASI_SIPARISTEN : null,
     satir === undefined ? DONUS_SIPARISSIZ : baglanir ? `Dönüş ${donusSiparisi(satir)} siparişine yazılır.` : null, ...(c.uyarilar ?? []),

@@ -34,9 +34,6 @@ export interface IstasyonKaydi {
   kabulYazilan?: number;
 }
 export type IsDegisikligi = (x: Order) => Partial<Order>;
-// Panelde bulunan kusurlu parça. `kayit` panelin kendi kaydıdır (muayene, kusur dökümü); parça ayrılınca bir kez uygulanır, ayrılmazsa hiç.
-// `tek`: kayıt tek parçayı anlatır, ayrılan adet değiştirilemez.
-export interface KusurluParca { not: string; tek: boolean; kayit: (x: Order, adet: number) => Partial<Order> }
 export interface PanelArayuzu {
   is: Order; paket: Pkg; ayar: IstasyonAyari; kayit: IstasyonKaydi;
   // act: geri alınabilir kayıt ve bildirim; act0: sessiz kayıt.
@@ -44,10 +41,6 @@ export interface PanelArayuzu {
   sessiz(f: IsDegisikligi): void;
   // Sunucunun zaten yazdığı sayım: ekran değişir, sayım kaydı gönderilmez.
   sunucuSaydi(f: IsDegisikligi): void;
-  // Kusurlu parça buradan ayrılır: hurdayı nedensiz sayan kaydı sunucu kabul etmez.
-  kusurluAyir(k: KusurluParca): void;
-  // Kaliteye ayrılan da kusurludur; sayısı bilinmiyorsa null.
-  adetler: { kusurlu: number | null; kalan: number | null };
   soyle(metin: string, ton: Ton): void;
   // Panelin tek yenilenen bildirimi: yenisi eskisinin yerine geçer, null kaldırır.
   sonIleti(metin: string | null, ton?: Ton): void;
@@ -539,11 +532,10 @@ export function KalitePaneli({ api, kurallar }: PanelOzellikleri) {
   const red = muayeneler.filter((r) => !r.ok).length; const karar = muayeneler.length >= ayar.n; const lotUygun = red <= ayar.ac;
   const kaydet = () => {
     const ok = hepsiUygun && olculen === plan.length;
-    const at = Date.now();
-    const muayene = (x: Order): Partial<Order> => { const L = kayitOf(x).insp || []; return srYaz(x, { cur: {}, insp: [...L, { i: L.length + 1, vals: degerler, def: kusurlar, ok, at }] }); };
-    if (ok) { api.yap(`Parça ${String(muayeneler.length + 1)} · KABUL`, 'check', 'run', (x) => ({ ...muayene(x), good: x.good + 1 })); return; }
-    const disi = plan.filter((b) => uygunMu(b) === false).map((b) => `${b.nom}: ${String(degerler[b.id])}${b.gauge || !sinirYazisi(b) ? '' : ` (${sinirYazisi(b)})`}`);
-    api.kusurluAyir({ not: `Muayene ${String(muayeneler.length + 1)}: ${[...kusurlar, ...disi].join(', ')}`, tek: true, kayit: muayene });
+    api.yap('Parça ' + (muayeneler.length + 1) + ' · ' + (ok ? 'KABUL' : 'RED' + (kusurlar.length ? ' · ' + kusurlar.join(', ') : '')), ok ? 'check' : 'x', ok ? 'run' : 'stop', (x) => {
+      const s = kayitOf(x); const L = s.insp || [];
+      return { ...srYaz(x, { cur: {}, insp: [...L, { i: L.length + 1, vals: (s.cur || {}).vals || {}, def: (s.cur || {}).def || [], ok, at: Date.now() }] }), ...(ok ? { good: x.good + 1 } : { scrap: x.scrap + 1 }) };
+    });
   };
   return (
     <div className="tc-ay2-panel tc-ay2-kalite">
@@ -624,40 +616,41 @@ export function GkkPaneli(ozellik: PanelOzellikleri) {
   );
 }
 
-// 2011 a: %100 görsel kontrol: sağlam tek dokunuşla +1, kusurlu parça kusuruna dokunarak ayrılır; Pareto ayrılan adetlerden çıkar.
+// 2011 a: %100 görsel kontrol tek dokunuşla sayar: sağlam +1, kusurlu parça nedenine dokunarak (+1); Pareto sayımdan çıkar.
 export function GorselPaneli({ api }: PanelOzellikleri) {
-  const { ayar, kayit, is, adetler: { kusurlu: ayrilan, kalan } } = api;
+  const { ayar, kayit, is } = api;
   const nedenler = ayar.defects || [];
   const sayim = kayit.gm || {};
-  const kontrol = ayrilan === null ? null : is.good + ayrilan;
-  const toplam = kontrol === null || kalan === null ? null : kontrol + kalan;
-  const adet = (n: number | null) => (n === null ? YOK : sayi(n));
+  const kontrol = is.good + is.scrap;
   const pareto = nedenler.map((d) => ({ d, n: sayim[d] || 0 })).sort((a, b) => b.n - a.n);
   const enCok = Math.max(1, ...pareto.map((p) => p.n));
-  const isaretli = pareto.reduce((t, p) => t + p.n, 0);
   const saglam = () => { bip('ok'); api.yap('Sağlam +1', 'check', 'run', (x) => ({ good: x.good + 1 })); };
   const kusurlu = (d: string) => {
     bip('nok');
-    api.kusurluAyir({ not: `Görsel kontrol: ${d}`, tek: false, kayit: (x, n) => { const s = kayitOf(x).gm || {}; return srYaz(x, { gm: { ...s, [d]: (s[d] || 0) + n } }); } });
+    api.yap('Kusurlu · ' + d, 'x', 'stop', (x) => {
+      const s = { ...(kayitOf(x).gm || {}) };
+      s[d] = (s[d] || 0) + 1;
+      return { ...srYaz(x, { gm: s }), scrap: x.scrap + 1 };
+    });
   };
   return (
     <div className="tc-ay2-panel tc-ay2-gorsel">
       <div className="tc-ay2-kalite-ust">
-        <div><span className="tc-ay2-ust-yazi">Kontrol edilen</span><b>{adet(kontrol)} / {adet(toplam)}</b></div>
+        <div><span className="tc-ay2-ust-yazi">Kontrol edilen</span><b>{sayi(kontrol)} / {sayi(is.target)}</b></div>
         <Dugme boyut="ana" tur="birincil" simge="plus" onClick={saglam}>Sağlam +1</Dugme>
       </div>
       <div className="tc-ay2-kart">
-        <div className="tc-ay2-kb"><b>Kusurlu: kusura dokun</b></div>
+        <div className="tc-ay2-kb"><b>Kusurlu: nedene dokun (+1)</b></div>
         <div className="tc-ay2-gorsel-nedenler">
           {nedenler.map((d) => (
             <button key={d} type="button" onClick={() => kusurlu(d)}><span>{d}</span><b>{sayi(sayim[d] || 0)}</b></button>
           ))}
         </div>
         {!nedenler.length ? <p className="tc-ay2-soluk">Kusur listesi boş · hazırlıkta kusur ekle.</p> : null}
-        <p className="tc-ay2-ust-yazi">Sağlam {sayi(is.good)} · kusurlu {adet(ayrilan)} · kalan {adet(kalan)}</p>
+        <p className="tc-ay2-ust-yazi">Sağlam {sayi(is.good)} · kusurlu {sayi(is.scrap)} · kalan {sayi(Math.max(0, is.target - kontrol))}</p>
       </div>
       <div className="tc-ay2-kart">
-        <div className="tc-ay2-kb"><b>Pareto</b><span className="tc-ay2-ust-yazi tc-ay2-sag">{ayrilan === null || ayrilan === isaretli ? 'kusurlar' : `${sayi(isaretli)} işaretli · ${sayi(ayrilan)} ayrılmış`}</span></div>
+        <div className="tc-ay2-kb"><b>Pareto</b><span className="tc-ay2-ust-yazi tc-ay2-sag">kusur nedenleri</span></div>
         <div className="tc-ay2-pareto">
           {pareto.map((p) => (
             <div key={p.d}><span>{p.d}</span><meter min={0} max={enCok} value={p.n} aria-label={p.d} /><b>{sayi(p.n)}</b></div>

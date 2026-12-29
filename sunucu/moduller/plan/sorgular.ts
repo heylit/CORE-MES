@@ -157,15 +157,6 @@ export const calismadanKilitliler = async (db: Db, isEmriIdleri: readonly number
         ORDER BY i.id, s.kapanma DESC, d.id DESC) son
       WHERE tur = 'sirala'`, [[...isEmriIdleri]])).map((x) => x.id));
 
-// İşin son elle sıralandığı an: canlıya alınmış taslaklarda ve verilen taslakta. Saatten değil defterden okunur; aynı sıra yeniden verilince
-// yer değişmez, karar yenidir.
-export const sonElleSiralamalar = async (db: Db, hedef: Hedef, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; zaman: Date }[]> =>
-  (isEmriIdleri.length === 0 ? [] : db.sorgu(
-    `SELECT i.id AS "isEmriId", max(d.yazma) AS zaman
-       FROM plan_senaryo_degisikligi d JOIN plan_senaryosu s ON s.id = d.senaryo_id CROSS JOIN LATERAL unnest(d.is_emri_idleri) AS i (id)
-      WHERE d.tur = 'sirala' AND d.kaldirma IS NULL AND (s.durum = 'canliya_alindi' OR s.id = $2) AND d.is_emri_idleri && $1::int[] AND i.id = ANY($1::int[])
-      GROUP BY i.id`, [[...isEmriIdleri], hedef]));
-
 // Taslağa yazma: iş emri başına tek yerleşim (eskisi parçalarıyla silinir); parçası verilen iş bölünmüş yazılır.
 export async function yerlesimYaz(db: Db, senaryoId: number, y: YerlesimSatiri): Promise<void> {
   await db.sorgu('DELETE FROM plan_senaryo_yerlesimi WHERE senaryo_id = $1 AND is_emri_id = $2', [senaryoId, y.isEmriId]);
@@ -201,9 +192,6 @@ export async function elleSiraSil(db: Db, senaryoId: number, isEmriIdleri: reado
   await db.sorgu('UPDATE plan_senaryo_yerlesimi SET elle_sira = NULL, elle_istasyon_id = NULL WHERE senaryo_id = $1 AND elle_sira IS NOT NULL AND ($2::int[] IS NULL OR is_emri_id = ANY($2::int[]))', p);
   await db.sorgu('UPDATE plan_senaryo_yerlesim_parcasi SET elle_sira = NULL, elle_istasyon_id = NULL WHERE senaryo_id = $1 AND elle_sira IS NOT NULL AND ($2::int[] IS NULL OR is_emri_id = ANY($2::int[]))', p);
 }
-
-export const canliYeriniYaz = (db: Db, isEmriId: number, y: { baslangic: Date; bitis: Date }, kisiId: number) =>
-  db.sorgu('UPDATE plan_yerlesimi SET baslangic = $2, bitis = $3, yazan_kisi_id = $4, yazma = now(), surum = surum + 1 WHERE is_emri_id = $1', [isEmriId, y.baslangic, y.bitis, kisiId]);
 
 // Canlıya alma: verilen iş emirlerinin canlı yerleşimleri taslaktakiyle değişir (taslakta yoksa canlıdan kalkar). Deneme emirlerinin
 // (eksi kimlik) yerleşimi canlıya geçmez.

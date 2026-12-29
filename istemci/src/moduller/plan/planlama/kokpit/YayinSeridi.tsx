@@ -6,8 +6,6 @@ import { planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { bekleyenListesi } from '../kayit.ts';
 import { useBekleyenKarari } from '../motor/coz.ts';
-import { cikarmaOku } from '#paylasilan/plan-cikarilan.ts';
-import { adlar } from './plandan-cikar.ts';
 import { bitenler, derle, girdiKur, plandanBitenler, yerlesmeyenSiparisler, type OkunanPlan } from '../motor/kurallar.ts';
 import type { OkunanFark } from '../motor/atolye/canli-farki.ts';
 import { gunSaat, onizlemeEngeli, useGondermeOnizlemesi } from '../motor/atolye/canli-onizleme.ts';
@@ -268,14 +266,6 @@ function Kayitlar({ c, o, l, sen, kars, karsYaz, planlar, canliPlan, anahtar }: 
   );
 }
 
-// 5388: plandan çıkarılan emirler. Canlıda yeri olan işler canlıya alınca kalkar; canlıda kilitli olanı kaldırma yetkisi yoksa yerinde kalır.
-function cikarmaKontrolu(n: number, f: NonNullable<YayinSeridiOzellikleri['fark']['cevap']>['cikarilan']): KontrolMaddesi[] {
-  return [
-    ...(n === 0 ? [] : [['ok', `${String(n)} emir Kokpit'te plandan çıkarıldı${(f?.isler.length ?? 0) > 0 ? '; canlıya alınca canlı plandan da çıkar, bütünüyle çıkan emrin malzemesi satın alma ihtiyacından düşer' : ''}`] as KontrolMaddesi]),
-    ...((f?.kilitli.length ?? 0) === 0 ? [] : [['uyari', `Canlıda kilitli olduğu için yerinde kalır: ${adlar(f!.kilitli)}`] as KontrolMaddesi]),
-  ];
-}
-
 // Kişinin planı: ortak plan ve üstünde kendi değişiklikleri.
 function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteGuncelle, satirlar, gosterilen, gosterVeTut, bitti, ustu, alti }: YayinSeridiOzellikleri & {
   satirlar: readonly YayinSatiri[]; gosterilen: string | null; gosterVeTut: (x: YayinSatiri) => void; bitti: (ileti: string) => void; ustu: ReactNode; alti: ReactNode;
@@ -314,14 +304,11 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
   const K = useMemo((): KontrolMaddesi[] => {
     if (p === null) return [];
     const biten = emirler ? bitenler(emirler, c.D) : plandanBitenler(c, p);
-    // Planlamacının plandan çıkardığı emir yerleşmeyen değildir; kendi satırında yazar.
-    const cikma = cikarmaOku(c), fail = p.fail.filter((id) => p.failNeden?.[id]?.kod !== 'cikarildi');
-    const cikan = cikma.emirler.filter((id) => cikma.disarida(id) && !biten.siparis.has(id)).length;
-    const planDisi = yerlesmeyenSiparisler(c, p, biten).filter((id) => !cikma.disarida(id));
+    const planDisi = yerlesmeyenSiparisler(c, p, biten);
     const emirNo = emirNoOkuyucu({ orders: c.D.siparisler.map((s) => ({ id: s.id, no: s['no'] })) }, emirler);
-    const ayrinti = fail.length > 0 || planDisi.length > 0 ? yerlesmeyenAyrintisi(derle(girdiKur(c, biten, Date.now())), fail, planDisi, p.failNeden, emirNo) : '';
-    return [...paCalismaKontrol(planGuncel(c), fail.length, true, bekleyen.length, planDisi.length, ayrinti, p.kisiTezgahIsleri?.length ?? 0, cikan), ...cikarmaKontrolu(cikan, fark.cevap?.cikarilan), ...ekMesaiKontrol(calismaEkMesai(c)), ...(malzemeEksigi === null ? [] : [['uyari', malzemeEksigi] as KontrolMaddesi])];
-  }, [c, p, emirler, bekleyen, malzemeEksigi, fark.cevap]);
+    const ayrinti = p.fail.length > 0 || planDisi.length > 0 ? yerlesmeyenAyrintisi(derle(girdiKur(c, biten, Date.now())), p.fail, planDisi, p.failNeden, emirNo) : '';
+    return [...paCalismaKontrol(planGuncel(c), p.fail.length, true, bekleyen.length, planDisi.length, ayrinti, p.kisiTezgahIsleri?.length ?? 0), ...ekMesaiKontrol(calismaEkMesai(c)), ...(malzemeEksigi === null ? [] : [['uyari', malzemeEksigi] as KontrolMaddesi])];
+  }, [c, p, emirler, bekleyen, malzemeEksigi]);
   const yazilamaz = fark.cevap?.yazilamaz ?? [];
   const kontrol: KontrolMaddesi[] = [...K, ...(yazilamaz.length > 0 ? [['uyari', `${String(yazilamaz.length)} iş canlı plana yazılamaz (iş emri yok ya da kapalı)`] as KontrolMaddesi] : []),
     ...(gerekceIster === null ? [] : [['uyari', gerekceIster] as KontrolMaddesi])];

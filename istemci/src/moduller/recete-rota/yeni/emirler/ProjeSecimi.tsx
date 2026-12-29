@@ -21,11 +21,7 @@ export function AramaliAlan({ etiket, zorunlu, ipucu, ...secim }: Parameters<typ
   );
 }
 
-// Açılış seçenekleri yalnız onaylı siparişin satırlarını verir; taslak siparişteki ürün de burada yok sayılır.
-const ONAYLI_SIPARIS_YOK = 'Bu ürünün onaylı siparişi yok';
-export const PROJESIZ_ACMA = 'Projesiz açmak için emir türünü Stoğa üretim seçin.';
-
-const satirSayisi = (n: number): string => (n === 0 ? ONAYLI_SIPARIS_YOK : n === 1 ? '1 uygun satır' : `${String(n)} uygun satır`);
+const satirSayisi = (n: number): string => (n === 1 ? '1 uygun satır' : `${String(n)} uygun satır`);
 
 export const projeSecenekleri = (projeler: readonly Proje[]): AramaliSecenek[] => projeler.map((p) => ({
   deger: String(p.id),
@@ -45,9 +41,7 @@ export function SecimOzeti({ proje, satir, oneri }: { proje: Proje; satir: Satir
     ['Proje', proje.ad],
     ['Firma', proje.firmaAd ?? null],
   ];
-  if (proje.satirlar.length === 0) {
-    satirlar.push(['Sipariş', ONAYLI_SIPARIS_YOK]);
-  } else if (satir === undefined) {
+  if (satir === undefined) {
     satirlar.push(['Sipariş satırı', `${satirSayisi(proje.satirlar.length)}; birini seçin`]);
   } else {
     satirlar.push(

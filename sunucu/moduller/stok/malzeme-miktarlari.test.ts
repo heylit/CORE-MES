@@ -41,16 +41,16 @@ describe('stok malzeme miktarları (gerçek PostgreSQL)', () => {
     return r!.no;
   }
   // Giriş hareketi ve bakiyesi aynı işlemde (hareket defteri tetiği işlem sonunda eşitliği denetler), servisin tek yazım yolundan.
-  async function gir(m: number, miktar: string, kalite: Kalite = 'serbest', statuId: number | null = null, konum = raf): Promise<void> {
+  async function gir(m: number, miktar: string, kalite: Kalite = 'serbest', statuId: number | null = null): Promise<void> {
     await o().vt.tx(async (db: Db) => {
       await db.sorgu(
         `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $4) RETURNING id),
            h AS (INSERT INTO stok_hareketi (zaman, tur, malzeme_id, hedef_konum_id, miktar, kisi_id, giris_kaynagi, hedef_kalite_durumu, hedef_statu_id)
                  VALUES (now(), 'giris', $1, $2, $3, $4, 'mal_kabul', $5, $6) RETURNING id)
          INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`,
-        [m, konum, miktar, kisi, kalite, statuId],
+        [m, raf, miktar, kisi, kalite, statuId],
       );
-      await bakiyeDegistir(db, { malzemeId: m, konumId: konum, partiId: null, statuId, kaliteDurumu: kalite, fark: binde(miktar) });
+      await bakiyeDegistir(db, { malzemeId: m, konumId: raf, partiId: null, statuId, kaliteDurumu: kalite, fark: binde(miktar) });
     });
   }
   const oku = async (idler: number[]): Promise<MalzemeMiktari[]> => {
@@ -105,9 +105,9 @@ describe('stok malzeme miktarları (gerçek PostgreSQL)', () => {
     const yok = 2_000_000_000;
     const s = await oku([hizmet, yok, bos]);
     assert.deepEqual(s.map((x) => x.malzemeId), [hizmet, yok, bos]);
-    assert.deepEqual(s[0], { malzemeId: hizmet, birim: 'kg', kullanilabilir: null, statuler: [], elde: null });
-    assert.deepEqual(s[1], { malzemeId: yok, birim: null, kullanilabilir: null, statuler: [], elde: null });
-    assert.deepEqual(s[2], { malzemeId: bos, birim: 'kg', kullanilabilir: '0', statuler: [], elde: { toplam: '0', serbest: '0', ayrilan: '0', gruplar: [] } }, 'sıfır uydurulmaz ama bakiyesiz stoklanan kart gerçekten 0');
+    assert.deepEqual(s[0], { malzemeId: hizmet, birim: 'kg', kullanilabilir: null, statuler: [] });
+    assert.deepEqual(s[1], { malzemeId: yok, birim: null, kullanilabilir: null, statuler: [] });
+    assert.deepEqual(s[2], { malzemeId: bos, birim: 'kg', kullanilabilir: '0', statuler: [] }, 'sıfır uydurulmaz ama bakiyesiz stoklanan kart gerçekten 0');
   });
 
   test('serbest ve şartlı kullanılabilir toplanır, karar bekleyen sayılmaz; statülü miktar adıyla ayrı', async () => {
@@ -122,38 +122,6 @@ describe('stok malzeme miktarları (gerçek PostgreSQL)', () => {
     const [s] = await oku([m]);
     assert.equal(Number(s!.kullanilabilir), 15);
     assert.deepEqual(s!.statuler.map((x) => ({ ...x, miktar: Number(x.miktar) })), [{ statuId: statu, ad: 'ORN OP 10', miktar: 4 }]);
-  });
-
-  // 5457: katalogdaki Elde ve Boşta, Stok ekranının aynı karta yazdığı sayılardır.
-  test('elde: toplam ve serbest Stok ekranıyla aynı; ayrılan yalnız açık emrin statüsüz payı; dağılım toplamı verir', async () => {
-    const [m, bos] = [await kart(), await kart()];
-    const yer = async (tur: string): Promise<number> => (await o().sahip.tek<{ id: number }>(
-      "INSERT INTO stok_konum (depo_id, kod, tur, ad) VALUES ((SELECT depo_id FROM stok_konum WHERE kod = 'KABUL'), $2, $1, 'Deneme') RETURNING id", [tur, `D-MMK-${tur.slice(0, 3).toUpperCase()}`]))!.id;
-    const statu = (await o().sahip.tek<{ id: number }>(
-      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('MMK', 'ORN OP 20', 'mmk-op20', '#2F6FDE', 'HM') RETURNING id"))!.id;
-    await gir(m, '100');
-    await gir(m, '40', 'serbest', null, await yer('ara_alan'));
-    await gir(m, '30', 'serbest', null, await yer('fason'));
-    await gir(m, '7', 'karar_bekliyor');
-    await gir(m, '5', 'serbest', statu);
-    await gir(m, '2.5', 'serbest', null, await yer('hurda'));
-    const istasyon = (await o().sahip.tek<{ id: number }>(
-      `WITH m AS (INSERT INTO is_merkezi (kod, ad) VALUES ('ORNMMK', 'Deneme') RETURNING id)
-       INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'ORNMMK', 'Deneme', id, true FROM m RETURNING id`))!.id;
-    const emir = async (durum: 'planli' | 'iptal'): Promise<number> => (await o().sahip.tek<{ id: number }>(
-      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, durum, iptal) VALUES ('ORN-MMK', 'Deneme', 1, $1, $2, $3, ${durum === 'iptal' ? 'now()' : 'NULL'}) RETURNING id`, [istasyon, kisi, durum]))!.id;
-    const acik = await emir('planli');
-    const ayir = (e: number, s: number | null, miktar: string) => o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, $4)', [m, s, e, miktar]);
-    await ayir(acik, null, '60');
-    await ayir(acik, statu, '5');
-    await ayir(await emir('iptal'), null, '11');
-
-    const [s, sifir] = await oku([m, bos]);
-    const ekran = (await iste('depo', `/stok/malzemeler/${m}`)).govde as { satir: { toplam: string; serbest: string } };
-    assert.deepEqual([s!.elde!.toplam, s!.elde!.serbest], [ekran.satir.toplam, ekran.satir.serbest]);
-    assert.deepEqual([s!.elde!.toplam, s!.elde!.serbest, s!.elde!.ayrilan], ['184.5', '140', '60']);
-    assert.deepEqual(Object.fromEntries(s!.elde!.gruplar.map((g) => [g.grup, g.miktar])), { kullanilabilir: '100', diger: '45', fason: '30', kalite: '7', hurda: '2.5' });
-    assert.deepEqual(sifir!.elde, { toplam: '0', serbest: '0', ayrilan: '0', gruplar: [] });
   });
 
   test('aynı kart iki kez istenirse tek satır döner', async () => {

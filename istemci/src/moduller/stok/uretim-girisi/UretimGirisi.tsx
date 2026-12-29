@@ -18,7 +18,7 @@ import './uretim-girisi.css';
 // 4770 D1: her emir bir satır, altında operasyonları; operasyonda gelen, fasona giden, sağlam ya da dönen, hurda, kalan ve varsa tek sorun.
 // Kişi doğru toplamı hücreye yazar; ekleme mi düzeltme mi olduğunu ve stokta ne değişeceğini sunucu bulur. Süzgeç, arama ve sayfa sunucudadır.
 const CIPLER: readonly { deger: UretimGirisiSuzgeci; ad: string }[] = [
-  { deger: 'hepsi', ad: 'Tümü' }, { deger: 'sorunlu', ad: 'Sorunlu' }, { deger: 'kalan', ad: 'Kalanı var' }, { deger: 'fason', ad: 'Fason' }, { deger: 'smartes', ad: 'SmartES' },
+  { deger: 'sorunlu', ad: 'Sorunlu' }, { deger: 'kalan', ad: 'Kalanı var' }, { deger: 'fason', ad: 'Fason' }, { deger: 'smartes', ad: 'SmartES' }, { deger: 'hepsi', ad: 'Hepsi' },
 ];
 const DURUM: Readonly<Record<UretimGirisiOperasyonu['durum'], readonly [string, RozetTonu]>> = { bekliyor: ['Bekliyor', 'pasif'], calisiyor: ['Çalışıyor', 'bilgi'], tamam: ['Tamam', 'tamam'] };
 const KAYIT_ADI: Readonly<Record<UretimGirisiKaydi['tur'], string>> = {
@@ -39,8 +39,7 @@ const denetlenmeyen = (e: UretimGirisiEmri): number => (e.operasyonlar.length ==
 const yerMetni = (o: UretimGirisiOperasyonu): string => [o.yer ?? (o.fason ? 'Firma seçilmedi' : 'İstasyon yok'), o.makine, o.smartes ? 'SmartES' : null].filter(Boolean).join(' · ');
 
 export function UretimGirisi({ ara }: { ara: string }) {
-  // Sorun yokken Sorunlu boş gelir; giriş yapılacak emirler görünsün diye liste süzgeçsiz açılır.
-  const [suzgec, suzgecYaz] = useState<UretimGirisiSuzgeci>('hepsi');
+  const [suzgec, suzgecYaz] = useState<UretimGirisiSuzgeci>('sorunlu');
   // Sayfanın üst aramasından gelen metin tablo aramasına yazılır; yazarken her harfte istek gitmez.
   const [arama, aramaYaz] = useState(ara);
   const [giden, gidenYaz] = useState(ara);
@@ -75,7 +74,7 @@ export function UretimGirisi({ ara }: { ara: string }) {
   const acKapa = (k: string) => { const y = new Set(acikOlan); if (!y.delete(k)) y.add(k); acikYaz(y); };
   const denetlenmedi = c.denetlenmeyen > 0 ? `${sayiYaz(c.denetlenmeyen)} operasyon denetlenemedi` : null;
   const sayi = degisiklikler(taslak).length + bitirilecekler(taslak).length;
-  const bos = giden !== '' ? 'Aramaya uyan emir yok.' : suzgec === 'sorunlu' ? ['Eksik ya da çelişkili üretim yok', denetlenmedi].filter(Boolean).join('; ') + '.' : suzgec === 'hepsi' ? 'Açık üretim emri yok.' : 'Bu süzgeçte emir yok.';
+  const bos = giden !== '' ? 'Aramaya uyan emir yok.' : suzgec === 'sorunlu' ? ['Eksik ya da çelişkili üretim yok', denetlenmedi].filter(Boolean).join('; ') + '.' : 'Bu süzgeçte emir yok.';
 
   return (
     <div className="ug">

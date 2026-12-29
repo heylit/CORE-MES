@@ -19,8 +19,8 @@ export interface Bolunmus {
 
 /**
  * Tek tedarikçili kalem olduğu gibi kalır; birden çok tedarikçiye düşen kalem her pay için yeni kimlikli satır olur.
- * Teklifin kaleme bağlı bütün alanları (fiyat, kademe, en az miktar, koşul, alternatif) yeni satırlara kopyalanır:
- * kopyalanmayan kademe, vade ya da alternatif bölünmüş siparişte sessizce kaybolur.
+ * Teklifin kaleme bağlı bütün alanları (fiyat, kademe, en az miktar, alternatif) yeni satırlara kopyalanır:
+ * kopyalanmayan kademe ya da alternatif bölünmüş siparişte sessizce kaybolur.
  */
 export function kalemleriBol(r: PurchaseRequest, dagilim: Dagilim, ad: (teklifId: string) => string): Bolunmus {
   const n = clone(r);
@@ -36,7 +36,6 @@ export function kalemleriBol(r: PurchaseRequest, dagilim: Dagilim, ad: (teklifId
       for (const q of n.quotes) {
         if (q.prices[it.id] !== undefined) q.prices[yeni.id] = q.prices[it.id]!;
         if (q.tiers?.[it.id]) q.tiers[yeni.id] = clone(q.tiers[it.id]!);
-        if (q.lineTerms?.[it.id]) q.lineTerms[yeni.id] = { ...q.lineTerms[it.id]! };
         if (q.minQty && it.id in q.minQty) q.minQty[yeni.id] = q.minQty[it.id] ?? null;
         if (q.alternatives && it.id in q.alternatives) q.alternatives[yeni.id] = clone(q.alternatives[it.id] ?? null);
       }
@@ -45,7 +44,6 @@ export function kalemleriBol(r: PurchaseRequest, dagilim: Dagilim, ad: (teklifId
     for (const q of n.quotes) {
       delete q.prices[it.id];
       if (q.tiers) delete q.tiers[it.id];
-      if (q.lineTerms) delete q.lineTerms[it.id];
       if (q.minQty) delete q.minQty[it.id];
       if (q.alternatives) delete q.alternatives[it.id];
       if (q.altResults) delete q.altResults[it.id];

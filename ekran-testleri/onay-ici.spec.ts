@@ -1,9 +1,8 @@
 import { acilisCevabi, type Talep } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
-import { karsilastirmaAcik } from './teklif-ekrani.ts';
 
-// 4454: onay içi tek bakış; karşılaştırma ve yapışık karar çubuğu başta, altında talep ve sipariş bilgisi, kapalı gelen puan ve ölçüt tablosu.
+// 4454, 4539: onay içi tek bakış; ön tablo (talep ve sipariş bilgisi, karar) başta, altında tam genişlikte kalem x tedarikçi
+// karşılaştırması. Onayla ve Reddet ilk ekranda (360'ta altta sabit çubukta); Ayrıntılar bölümü yok; karşılaştırma masaüstünde yana kaymaz.
 // Talep ağ katmanında uydurmadır (page.route, ORN- veri); karar gönderilmez (notsuz ret, Vazgeç), veritabanına yazılmaz.
 test.use({ hesap: 'ornek.mudur' });
 const ID = '00000000-0000-4000-8000-000000444010';
@@ -35,39 +34,46 @@ const ACILIS = acilisCevabi.parse({
   },
 });
 
-const cubuk = (page: Page) => page.getByRole('region', { name: 'Onay' });
-const olcutTablosu = async (page: Page) => {
-  const kars = page.locator('table.sa-oi-kars');
-  await expect(kars).toBeHidden();
-  await page.locator('summary', { hasText: 'Puan ve ölçüt tablosu' }).click();
-  await expect(kars).toBeVisible();
-  return kars;
-};
-
-test.describe('4454 onay ici', () => {
-  test('karar çubuğu ilk ekranda; seçilen ve öteki teklif tabloda; talep bilgisi altında; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
+test.describe('4454 onay ici on tablo ve karsilastirma', () => {
+  test('Onayla ve Reddet ilk ekranda; talep no başlıkta bir kez, ön tabloda seçilen firma; karşılaştırmada iki firma, yana kaymaz; Ayrıntılar yok; notsuz ret gitmez; taşma yok', async ({ page, ag, ac }) => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
-    const tablo = await karsilastirmaAcik(page);
+    const on = page.locator('.sa-oi-on-panel');
+    await expect(on).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.sa-kimlik-no')).toHaveText('ORN-ST-2026-4440');
-    await expect(tablo.getByRole('button', { name: /^ORN-Rulman 6206: ORN Tedarik A, 110,00 ₺.*seçili/ })).toBeVisible();
-    await expect(tablo.getByRole('button', { name: /^ORN-Rulman 6206: ORN Tedarik B, 105,00 ₺/ })).toBeVisible();
-    const telefon = page.viewportSize()!.width <= 560;
-    const onayla = cubuk(page).getByRole('button', { name: 'Hepsini onayla' }), reddet = cubuk(page).getByRole('button', { name: telefon ? 'Reddet…' : 'Hepsini reddet' });
-    await expect(onayla).toBeInViewport({ ratio: 1 });
-    await expect(reddet).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.sa-geri-no')).toHaveCount(0);
+    await expect(on.locator('table.sa-oi-bilgi').first()).not.toContainText('ORN-ST-2026-4440');
+    await expect(on.locator('table.sa-oi-bilgi').nth(1)).toContainText('ORN Tedarik A');
+    const kars = page.locator('table.sa-oi-kars');
+    await expect(kars.locator('thead th.sa-oi-firma')).toHaveCount(2);
+    await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-secilen')).toContainText('2.200');
+    await expect(kars.locator('tbody tr', { hasText: 'ORN-Rulman 6206' }).locator('td.sa-oi-enaz')).toContainText('2.100');
+    await expect(page.locator('details.sa-oi-ayrinti')).toHaveCount(0);
+    // 4539: masaüstünde karşılaştırma kabına sığar (yatay kaydırma yok).
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      const kap = page.locator('.sa-oi-kars-kap');
+      expect(await kap.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    const telefon = (page.viewportSize()?.width ?? 0) <= 560;
+    const kutu = telefon ? page.locator('.sa-oy-alt') : page.locator('.sa-oi-karar');
+    const onayla = kutu.getByRole('button', { name: /Onayla/ });
+    const reddet = kutu.getByRole('button', { name: 'Reddet' });
+    await expect(onayla).toBeInViewport();
+    await expect(reddet).toBeInViewport();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
+    // Notsuz ret gitmez: masaüstünde kartın notu boşken, telefonda ret penceresi açılıp Vazgeç.
     await reddet.click();
-    if (telefon) await page.getByRole('dialog', { name: 'Kararı geri çevir' }).getByRole('button', { name: 'Hepsini reddet' }).click();
-    await expect(page.getByText('Nedenini yazın.')).toBeVisible();
-    if (telefon) await page.keyboard.press('Escape');
-    const on = page.locator('.sa-oi-on-panel');
-    await expect(on.locator('table.sa-oi-bilgi').nth(1)).toContainText('ORN Tedarik A');
-    // Sayfanın sonu yapışık çubuğun altında kalmaz.
-    await page.locator('.tc-kabuk-icerik').evaluate((e) => { e.scrollTo(0, e.scrollHeight); });
-    const [o, c] = [(await page.locator('.sa-oi-olcut').boundingBox())!, (await cubuk(page).boundingBox())!];
-    expect(o.y + o.height <= c.y + 1 || o.y >= c.y + c.height - 1, 'son bölüm çubuğun altında değil').toBe(true);
+    if (telefon) {
+      const pencere = page.locator('#modal-root');
+      await expect(pencere.getByRole('button', { name: 'Vazgeç' })).toBeVisible();
+      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      // Sayfanın sonu sabit çubuğun altında kalmaz: en alta inince karşılaştırmanın son satırı çubuğun üstünde.
+      await page.locator('.tc-kabuk-icerik').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      const son = page.locator('.sa-oi-kars-panel').last();
+      const [o, c] = await Promise.all([son.boundingBox(), page.locator('.sa-oy-alt').boundingBox()]);
+      expect((o?.y ?? 0) + (o?.height ?? 0)).toBeLessThanOrEqual(c?.y ?? 0);
+    }
     expect(ag.yazmalar).toEqual([]);
   });
 
@@ -81,9 +87,8 @@ test.describe('4454 onay ici', () => {
     ] };
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: { ...ACILIS, talepler: [t] } }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
-    await karsilastirmaAcik(page);
-    const kars = await olcutTablosu(page);
-    await expect(kars.locator('thead th.sa-oi-firma').first()).toContainText(uzun);
+    const kars = page.locator('table.sa-oi-kars');
+    await expect(kars.locator('thead th.sa-oi-firma').first()).toContainText(uzun, { timeout: 20_000 });
     const satir = (ad: string) => kars.locator('tfoot tr', { has: page.getByRole('rowheader', { name: ad }) });
     await expect(satir('Ödeme').locator('.flag.bad')).toHaveText(/45 gün kısa/);
     await expect(satir('Termin').locator('.flag.good').first()).toHaveText(/7 gün erken/);

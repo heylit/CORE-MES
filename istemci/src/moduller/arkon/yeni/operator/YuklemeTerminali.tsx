@@ -5,22 +5,16 @@ import { DepoTerminali, type DepoBaglami, type DepoIsi, type DepoMetinleri } fro
 // 3389 a: yükleme standart terminal düzeninde; her durak bir iştir. Yüklendi +1 sıradaki kalemin çıkışını onayla yazar (sayı sunucunun
 // çıkışıdır); Eksik +1 sıradaki kalemi eksik işaretler, atlar (bu cihazda). Bitir irsaliye no'yu (gerekiyorsa) yazar ve durağı kapatır.
 export const YUK_METINLERI: DepoMetinleri = {
-  birim: 'durak', olcu: 'kalem', calisiyor: 'Yükleniyor', sayac: 'Yüklendi', arti: 'Yüklendi +1', yan: 'Eksik', yanArti: 'Eksik +1', basla: 'Yüklemeyi başlat',
+  serit: 'Araçtaki duraklar', birim: 'durak', olcu: 'kalem', calisiyor: 'Yükleniyor', sayac: 'Yüklendi', arti: 'Yüklendi +1', yan: 'Eksik', yanArti: 'Eksik +1', basla: 'Yüklemeyi başlat',
   bos: 'Bugün yüklenecek durak yok.',
 };
-
-// Sıradaki: eksik işaretlenmemiş ilk bekleyen.
-const siradakiKalem = (d: YukDuragi, eksikler: readonly string[] = []) => d.bekleyen.find((k) => !eksikler.includes(k.anahtar)) ?? null;
 
 export function yukDepoIsi(d: YukDuragi): DepoIsi {
   return {
     anahtar: `yuk:${d.durak.anahtar}`,
-    no: d.arac,
+    no: `${d.arac} · ${String(d.sira)}/${String(d.durakSayisi)}`,
     ad: d.baslik,
-    kimlik: [`Durak ${String(d.sira)} / ${String(d.durakSayisi)}`],
-    bekleyenler: d.bekleyen.map((k) => k.anahtar),
-    olculer: (eksikler) => { const k = siradakiKalem(d, eksikler); return [{ ad: 'Sıradaki', deger: k ? yukKalemAdi(k) : '—' }, { ad: 'İrsaliye no', deger: irsaliyeMetni(d.durak, d.irsaliyeler) ?? '—' }]; },
-    tur: d.bitti ? 'Yola hazır' : '',
+    tur: d.bitti ? 'Yola hazır' : `${String(d.sira)}. durak`,
     hedef: d.toplam,
     sunucuSayisi: d.cikan,
     bitti: d.bitti,
@@ -40,27 +34,25 @@ export function yukDepoIsi(d: YukDuragi): DepoIsi {
   };
 }
 
-export function YuklemeTerminali({ dar, yan }: { dar: boolean; yan: boolean }) {
+export function YuklemeTerminali({ dar }: { dar: boolean }) {
   const v = useYukDuraklari();
   const irsaliyeYazar = (useOturum().data?.islemler ?? []).includes('sevkiyat.is-yaz');
   const duraklar = v.duraklar ?? [];
   const kaynak = (anahtar: string) => duraklar.find((d) => `yuk:${d.durak.anahtar}` === anahtar) ?? null;
   const metin = v.plansiz ? { ...YUK_METINLERI, bos: v.plansiz } : YUK_METINLERI;
-  const cikisAc = (b: DepoBaglami, d: YukDuragi) => {
-    const k = siradakiKalem(d, b.sayim.eksikler);
+  const cikisAc = (b: DepoBaglami, d: YukDuragi, i: number) => {
+    const k = d.bekleyen[i];
     if (!k) { b.bildir('Kalan kalemler eksik işaretli; “İşi bitir” ile durağı kapatın.', 'kotu'); return; }
     b.ac('Çıkış onayı', <CikisOnayi kalem={k} vazgec={b.kapat} yazildi={(m) => { b.kapat(); b.bildir(m); }} />);
   };
   return (
-    <DepoTerminali kip="yukle" dar={dar} yan={yan} ilkPanel="kalemler" listeBasligi="Araçtaki duraklar" metin={metin} isler={v.duraklar ? duraklar.map(yukDepoIsi) : null} yukleniyor={v.yukleniyor} hata={v.hata} yenile={v.yenile}
-      arti={(b) => { const d = kaynak(b.is.anahtar); if (d) cikisAc(b, d); }}
+    <DepoTerminali kip="yukle" dar={dar} metin={metin} isler={v.duraklar ? duraklar.map(yukDepoIsi) : null} yukleniyor={v.yukleniyor} hata={v.hata} yenile={v.yenile}
+      arti={(b) => { const d = kaynak(b.is.anahtar); if (d) cikisAc(b, d, b.sayim.yan); }}
       yanArti={(b) => {
         const d = kaynak(b.is.anahtar);
-        const k = d ? siradakiKalem(d, b.sayim.eksikler) : null;
-        if (!k) return null;
-        b.guncelle({ eksikler: [...(b.sayim.eksikler ?? []), k.anahtar] });
-        b.bildir(`${yukKalemAdi(k)} eksik işaretlendi.`, 'kotu');
-        return k.anahtar;
+        if (!d || b.sayim.yan >= d.bekleyen.length) return;
+        b.guncelle({ yan: b.sayim.yan + 1 });
+        b.bildir(`${yukKalemAdi(d.bekleyen[b.sayim.yan]!)} eksik işaretlendi.`, 'kotu');
       }}
       bitir={(b) => {
         const d = kaynak(b.is.anahtar);
@@ -68,8 +60,8 @@ export function YuklemeTerminali({ dar, yan }: { dar: boolean; yan: boolean }) {
       }}
       sekmeler={(b) => {
         const d = kaynak(b.is.anahtar);
-        return d ? [{ anahtar: 'kalemler', baslik: 'Kalemler', n: d.toplam, simge: 'box', icerik: (
-          <DurakKalemleri durak={d} eksikler={b.sayim.eksikler ?? []} eksikKaldir={(a) => { b.guncelle({ eksikler: (b.sayim.eksikler ?? []).filter((x) => x !== a) }); const k = d.bekleyen.find((x) => x.anahtar === a); if (k) b.bildir(`${yukKalemAdi(k)} eksik işareti kaldırıldı.`); }} bildir={(m) => b.bildir(m, 'kotu')}
+        return d ? [{ anahtar: 'kalemler', baslik: `Kalemler (${String(d.toplam)})`, simge: 'box', icerik: (
+          <DurakKalemleri durak={d} bildir={(m) => b.bildir(m, 'kotu')}
             cikisAc={(k) => b.ac('Çıkış onayı', <CikisOnayi kalem={k} vazgec={b.kapat} yazildi={(m) => { b.kapat(); b.bildir(m); }} />)} />
         ) }] : [];
       }} />

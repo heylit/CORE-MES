@@ -14,8 +14,8 @@ import './kurul.css';
 export const KURULLAR_ANAHTARI = ['kalite-merkezi', 'kurullar'] as const;
 const YOKLAMA_MS = 15_000;
 // İmza bekleyen ve reddi çözülmemiş kurullar; bir hatalı kaydın kapanmış kurulu yalnız kendi kaydıyla okunur.
-export const useKurullar = (aralik = YOKLAMA_MS) => useQuery({
-  queryKey: KURULLAR_ANAHTARI, queryFn: () => api.get<KmKurullarCevabi>('/kalite-merkezi/kurullar'), refetchInterval: aralik,
+export const useKurullar = () => useQuery({
+  queryKey: KURULLAR_ANAHTARI, queryFn: () => api.get<KmKurullarCevabi>('/kalite-merkezi/kurullar'), refetchInterval: YOKLAMA_MS,
 });
 export const useHatalininKurullari = (hataliId: number) => useQuery({
   queryKey: [...KURULLAR_ANAHTARI, 'hatali', hataliId], queryFn: () => api.get<KmKurullarCevabi>(`/kalite-merkezi/kurullar?hataliId=${String(hataliId)}`), refetchInterval: YOKLAMA_MS,

@@ -8,7 +8,6 @@ import { LogoSenkronDugmesi, useLogoBekleyenleri } from '../../logo/disari.ts';
 import { useLogoDegisinceYenile } from '../ekran/logo-satiri.tsx';
 import { LogoTalepBelgesi } from './LogoTalepBelgesi.tsx';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
-import { useEskiTalepler } from './eski-talepler.ts';
 import { TalepListesi, type Durum, type TalepKaynagi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 import { useSilinenTalepler } from './silinen-talep.ts';
@@ -55,7 +54,7 @@ export function TaleplerimSayfasi() {
   const okur = islemler.some((i) => i === 'satin-alma.oku' || i === 'satin-alma.yaz' || i === 'satin-alma.onayla');
   const bekleyenler = useLogoBekleyenleri('satin-alma-talebi', okur);
   // Durum süzgeci burada durur: eksiği tamamlamak için belgeye gidip dönen kişi aynı süzgeçte kalır.
-  const [durum, durumYaz] = useState<Durum>(() => (adres.get('durum') === 'talep-onayi' ? 'talep-onayi' : 'acik'));
+  const [durum, durumYaz] = useState<Durum>('acik');
   const birlestir = (l: readonly { id: string }[]) => {
     void cagri.post('/satin-alma-talepleri/birlestir', { govde: { id: yeniIstekKimligi(), talepIdleri: l.map((t) => t.id) }, ...SURE })
       .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })
@@ -71,9 +70,7 @@ export function TaleplerimSayfasi() {
     : JSON.stringify([bekleyenler.data.belgeler.map((b) => b.logoKayitNo), bekleyenler.data.eksikler]), talepleriTazele);
   const silinenler = useSilinenTalepler(talepleriTazele);
   const okunan = talepler.data?.talepler;
-  const eski = useEskiTalepler(talepler.data);
-  const eskiler = eski.talepler;
-  const liste = useMemo(() => [...okunan ?? [], ...eskiler].filter((t) => !silinenler.has(t.id)), [okunan, eskiler, silinenler]);
+  const liste = useMemo(() => (okunan ?? []).filter((t) => !silinenler.has(t.id)), [okunan, silinenler]);
   // 4419 S3: Logo senkronu şeridindeki "son alınanlar" bağlantısı (?talepNo=) o talebi adresle açar (satın almada merkezin ayrıntısı).
   // Talepler yüklenince bulunur; bilinmeyen numara adresi değiştirmez.
   const istenenNo = adres.get('talepNo');
@@ -84,7 +81,7 @@ export function TaleplerimSayfasi() {
   const talebeGit = useCallback((id: string) => { adresYaz({ talep: id }, { replace: true }); }, [adresYaz]);
   const acik = secili === null ? null : liste.find((t) => t.id === secili) ?? null;
   // Bağlantısıyla gelinen talep silinmiş ya da listenin sınırından eski olabilir; sessizce listede kalınmaz.
-  const bulunamadi = secili !== null && acik === null && talepler.isSuccess && !talepler.isFetching && eski.hal !== 'okunuyor' && !silinenler.has(secili);
+  const bulunamadi = secili !== null && acik === null && talepler.isSuccess && !talepler.isFetching && !silinenler.has(secili);
   useEffect(() => {
     if (!bulunamadi) return;
     seciliYaz(null);
@@ -124,7 +121,7 @@ export function TaleplerimSayfasi() {
           ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => { durumYaz('logo-eksik'); }} />,
         } : {})} />
       <EksikKaynaklar kaynaklar={kaynaklar} {...(gosterilecekYok ? {} : { etkisi: 'Liste eksiktir.' })} />
-      {gosterilecekYok ? null : <TalepListesi talepler={liste} eski={eski} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
+      {gosterilecekYok ? null : <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
         durum={durum} durumYaz={durumYaz}
         logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.set('logo', String(b.logoKayitNo)); return y; }); }, tazele: listeyiTazele } : null}
         sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}

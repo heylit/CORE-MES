@@ -27,11 +27,6 @@ describe('UE-SA-12 (4895) sipariş adedi değişince emirler (saf)', () => {
     assert.deepEqual(karar([seri(30, 40)], [emir(1, 20, basladi), emir(2, 10)]), ['E2 buyur 10>20']);
     assert.deepEqual(karar([seri(20, 30)], [emir(1, 10), emir(2, 10)]), ['E2 buyur 10>20'], 'en yenisi');
   });
-  test('5453: "Rework" partisinin artışı yeni emir açmaz, nedeniyle açıkta kalır; öteki parti yine açılır', () => {
-    const rework = (eski: number, yeni: number): AdetPartisi => ({ partiId: 6, emirTuru: 'rework', eski, yeni });
-    assert.deepEqual(karar([seri(20, 25, 5), rework(5, 8)], [emir(1, 25, basladi)]), ['yeni seri 5 p5', 'eksik 3 rework']);
-    assert.equal(eksikYazisi({ adet: 3, neden: 'rework' }), '3 adet için emir yok. "Rework" türünde yeni emir açılmaz.');
-  });
   test('artış: siparişteki farktan ve emirsiz kalan adetten küçüğü yazılır (önceden büyütülmüş emir, stoktan verilecek pay)', () => {
     assert.deepEqual(karar([seri(20, 30)], [emir(1, 30)]), []);
     assert.deepEqual(karar([seri(20, 30)], [emir(1, 25)]), ['E1 buyur 25>30']);

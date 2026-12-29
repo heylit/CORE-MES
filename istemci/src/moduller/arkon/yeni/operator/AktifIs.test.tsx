@@ -84,15 +84,6 @@ describe('Aktif iş formu (4240 D2)', () => {
     expect(deger('İlk parça')).toBe('Karar bekliyor · 3 adet');
   });
 
-  it('kalite kararına ayrılan parça yalnız varken yazar', () => {
-    ciz({ ayrilan: 8, kalan: 10, toplam: 40 });
-    expect(deger('Ayrılan parça')).toBe('8 adet · kalite ölçecek');
-    expect([deger('Kalan'), deger('Toplam')]).toEqual(['10', '40 adet']);
-    cleanup();
-    ciz({ ayrilan: 0 });
-    expect(deger('Ayrılan parça')).toBeNull();
-  });
-
   it('ekranda iş yokken form yerine boş durum', () => {
     ciz({ is: { no: 'Atanmış iş yok', part: '', op: '', empty: true, state: 'queued', target: 0, good: 0, scrap: 0, cycle: 0, due: '' } as unknown as Is });
     expect(screen.getByText('Ekranda iş yok')).toBeTruthy();

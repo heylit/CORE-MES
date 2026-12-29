@@ -13,7 +13,6 @@
 .tc-gorunum-sec:focus-visible { outline: 2px solid var(--hazard); outline-offset: var(--b-1); border-radius: var(--yari-1); }
 .tc-gorunum-ad { display: flex; align-items: center; gap: var(--b-2); font-weight: 800; }
 .tc-gorunum-aciklama { font-size: var(--yazi-s); color: var(--muted); }
-.tc-ayar-aciklama + .tc-bant { margin-top: var(--b-3); }
 .tc-gorunum-simge {
   display: grid; place-items: center; width: var(--dokunma); height: var(--dokunma);
   border-radius: var(--yari-2); background: var(--panel-solid); color: var(--hazard-ink);

@@ -39,12 +39,6 @@ const GKK = 'kalite-merkezi.gkk-yapildi';
 const GKK_ADLARI = { bagli_kayit: 'Mal kabul ve sipariş', firma: 'Tedarikçi', islem_yapan: 'Kontrolü yapan' } as const;
 export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
   {
-    tur: 'satin-alma.planlama-onayi-bekliyor', ad: 'Satın alma talebi 1. onay (planlama) bekliyor', sinif: 'is', simge: 'cart', serit: 'turuncu', akis: ['satin-alma', 1],
-    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} bir satın alma talebi açtı. Talep önce senin onayını bekliyor; sonra 2. onaya gider.',
-    tabloAlanlari: ['kayit_no', 'bagli_kayit', 'son_tarih', 'oncelik', 'islem_yapan', 'miktar'],
-    alanAdlari: { bagli_kayit: 'Üretim emri', son_tarih: 'İhtiyaç tarihi' }, dugmeYazisi: 'Talebi aç',
-  },
-  {
     tur: ONAY, varyant: 'talep', ad: 'Satın alma talebi açıldı, onay bekliyor', sinif: 'is', simge: 'cart', serit: 'turuncu', akis: ['satin-alma', 1],
     govde: 'Merhaba {alici_adi},\n\n{islem_yapan} bir satın alma talebi açtı. Sen onaylamadan satın alma teklif toplamaya başlamaz.',
     tabloAlanlari: ['kayit_no', 'bagli_kayit', 'son_tarih', 'oncelik', 'islem_yapan', 'miktar'],

@@ -25,7 +25,7 @@ import { kayitIzleri, kayitOnaylari, kisiAdlari, kisiAdSirasi } from '../kisiler
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
   bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi, bagliSevkReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, reworkCesidiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
 import { bagliEmirler, bagliSevkler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
@@ -249,12 +249,10 @@ async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): P
   if (ret !== null) throw dogrulama(ret, 'firmaId');
 }
 
-// `kayitliKartlar`: siparişte zaten kayıtlı kalemlerin kartları; onlar sonradan eskiye düşse de kalemi durdurmaz (3438 a). `kayitliReworklu`: çeşidinde
-// "Rework" kayıtlı kalemler; tür yeni kayda kapalıdır ama eski kalem başka alanı değişince takılmaz.
+// `kayitliKartlar`: siparişte zaten kayıtlı kalemlerin kartları; onlar sonradan eskiye düşse de kalemi durdurmaz (3438 a).
 // Kalemleri yazılacak haliyle döner: karşılama yolu kart türüne göre tamamlanır (SIP-43); yürürlükteki karttaki gerekçe silinir (eski gerekçe yeni kartla kalmaz).
 async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>(
   db: Db, g: Omit<LogodanSiparisVerisi, 'satirlar'> & { satirlar: T[] }, kayitliKartlar: ReadonlySet<number> = new Set(),
-  kayitliReworklu: ReadonlySet<number> = new Set(),
 ): Promise<T[]> {
   const kartlar = await malzemeOzetleri(db, g.satirlar.map((s) => s.malzemeNo));
   const revizyonlar = await revizyonBilgileri(db, g.satirlar.map((s) => s.malzemeNo));
@@ -266,8 +264,7 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
     const miktar = miktarReddi(kart?.birim ?? null, s.miktar);
     if (miktar !== null) throw dogrulama(miktar, `satirlar.${i}.miktar`);
     const karsilama = kalemKarsilamasi(kart?.tur ?? null, s.karsilama);
-    const parti = karsilamaPartiReddi(karsilama, s.partiler ?? []) ?? partiReddi(kart?.birim ?? null, s.miktar, s.partiler ?? [])
-      ?? reworkCesidiReddi(s.partiler ?? [], kayitliReworklu.has((s as { id?: number | undefined }).id ?? 0));
+    const parti = karsilamaPartiReddi(karsilama, s.partiler ?? []) ?? partiReddi(kart?.birim ?? null, s.miktar, s.partiler ?? []);
     if (parti !== null) throw dogrulama(parti, `satirlar.${i}.partiler`);
     const r = kalemRevizyonu(s.malzemeNo, revizyonlar.get(s.malzemeNo));
     const rev = eskiRevizyonReddi(r === null ? null : { ...r, kod: kart?.kod ?? null }, s.eskiRevizyonGerekcesi ?? null, kayitliKartlar.has(s.malzemeNo));
@@ -412,8 +409,7 @@ export async function siparisGuncelle(
   const silinenBagli = silinenBagliTakvimReddi(silinecek, await emreBagliTakvimSatirlari(db, silinecek.map((t) => t.id)), satirlar);
   if (silinenBagli !== null) throw new UygulamaHatasi('CAKISMA', silinenBagli.mesaj, { alan: silinenBagli.alan });
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
-  const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)),
-    new Set([...(await kalemPartileri(db, kayitlilar.map((k) => k.id)))].flatMap(([k, p]) => (p.some((x) => x.emir_turu === 'rework') ? [k] : []))));
+  const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
   // 4612 a: emre bağlı kalemin projesi değişmez (emir ve maliyet o projededir); müşteri değişince yeni müşteriye proje açılır.
   const kayitliProje = new Map(kayitlilar.map((k) => [k.id, k.proje_id]));
   // Proje gönderilmezse kayıtlı proje kalır; ayrı proje istenirse (proje gönderilmese de) reddedilir, yoksa açılan proje boşa kalırdı.

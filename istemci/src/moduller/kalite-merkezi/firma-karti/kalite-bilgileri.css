@@ -18,13 +18,6 @@
   font-size: var(--yazi-s);
 }
 
-.km-fk-kayit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--b-2);
-}
-
 .km-fk-sertler {
   display: flex;
   flex-wrap: wrap;

@@ -154,7 +154,6 @@ const terminal: OrnekKur = (bolum) => {
       case '/stok/teslim-kutusu/is-malzemeleri': return malzemeli();
       case '/stok/teslim-kutusu/sepet': return { istasyon, emirler: [], satirlar: bitenler() };
       case '/stok/teslim-kutusu/istasyon-sepetleri': return { istasyon, gelen: { bekleyen: [], yolda: gelenler() }, cikan: bitenler(), edilen: gonderilen > 0 ? [{ malzemeId: 905, kod: 'ORN-PRC-4', statuId: 2, miktar: adet(gonderilen) }] : [] };
-      case '/stok/hatali-parcalar/teslim-bekleyenler': return { hataliParcalar: [] };
       default: return undefined;
     }
   }

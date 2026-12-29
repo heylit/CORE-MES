@@ -16,8 +16,7 @@ import { butceAsimi, butceEngeli, butceSatirlari, ONAY_BUTCESI } from '../merkez
 import { butceOzeti, KararPenceresi, OnayOzeti, type OzetSatiri } from './KararPenceresi.tsx';
 import './onay.css';
 
-const TUR_ADI: Record<Exclude<OnayTuru, 'talep'>, string> = { karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
-const turAdi = (s: Pick<OnayGecmisiSatiri, 'tur' | 'sira'>): string => (s.tur !== 'talep' ? TUR_ADI[s.tur] : s.sira === 'planlama' ? 'Talebin 1. onayı' : 'Talebin 2. onayı');
+const TUR_ADI: Record<OnayTuru, string> = { talep: 'Talep onayı', karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
 const DURUM: Record<OnayDurumu, { ad: string; ton: 'uyari' | 'tamam' | 'hata' }> = {
   bekliyor: { ad: 'Bekliyor', ton: 'uyari' }, onaylandi: { ad: 'Onaylandı', ton: 'tamam' }, reddedildi: { ad: 'Reddedildi', ton: 'hata' }, kaldirildi: { ad: 'Onayı kaldırıldı', ton: 'uyari' },
 };
@@ -219,7 +218,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     { anahtar: 'ozellik', baslik: 'Özellik', kes: true, bossaGizle: true, kartta: false, csv: (s) => s.k.kalem?.spec || null, hucre: (s) => s.k.kalem?.spec || null },
     { anahtar: 'talep-eden', baslik: 'Talep eden', kes: true, kartta: true, kartTamSatir: true, csv: (s) => talebi(s)?.requester || null, hucre: (s) => talebi(s)?.requester || null },
     { anahtar: 'rfq', baslik: 'RFQ no', mono: true, kirilmaz: true, kartta: true, csv: (s) => talebi(s)?.rfqNo ?? null, hucre: (s) => talebi(s)?.rfqNo ?? null },
-    { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, csv: turAdi, hucre: turAdi },
+    { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, csv: (s) => TUR_ADI[s.tur], hucre: (s) => TUR_ADI[s.tur] },
     { anahtar: 'karar-veren', baslik: 'Karar veren', kes: true, suzgecMetni: (s) => kararKisisi(s), csv: (s) => kararKisisi(s), hucre: (s) => kararKisisi(s) },
     { anahtar: 'gereken', baslik: 'Gereken onay', kes: true, bossaGizle: true, kartta: false, hucre: gerekenOnay },
     { anahtar: 'karar', baslik: 'Tarih', mono: true, kirilmaz: true, sirala: true, csv: (s) => (s.karar === null ? null : new Date(s.karar).toISOString()), hucre: (s) => kararMetni(s, simdi) },
@@ -227,7 +226,7 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     // 4547: son sütun ortak İşlem; onay talebin bütünüdür, düğmeler yalnız onayın görünen ilk kalem satırında (4557 Talepler gibi).
     // 4665: talep onayı satırdan verilmez; "İncele ve onayla" talebin sayfasını açar (karar oradaki bantta, dönüş Onaylar).
     islemSutunu<Satir>((s) => (!ilkMi(s) || !satirKarariVerilir(s) ? []
-      : s.tur === 'talep' ? [{ etiket: s.sira === 'planlama' ? 'İncele' : 'İncele ve onayla', simge: 'check' as const, ad: `${s.sira === 'planlama' ? 'İncele' : 'İncele ve onayla'}: ${s.talepNo}`, yap: () => { ac(s); } }]
+      : s.tur === 'talep' ? [{ etiket: 'İncele ve onayla', simge: 'check' as const, ad: `İncele ve onayla: ${s.talepNo}`, yap: () => { ac(s); } }]
         : [
           ...(onaylaGorunur(s) ? [{ etiket: 'Onayla', simge: 'check' as const, ad: `Onayla: ${s.talepNo}`, yap: () => { kararAc(s, 'onay'); } }] : []),
           { etiket: 'Reddet', simge: 'x', ton: 'ret', ad: `Reddet: ${s.talepNo}`, yap: () => { kararAc(s, 'ret'); } },
@@ -301,7 +300,7 @@ export function TumOnaylar() {
           { deger: 'hepsi', baslik: `Hepsi ${araliktaki.length}` }, { deger: 'bekliyor', baslik: `Bekliyor ${sayi('bekliyor')}` },
           { deger: 'onaylandi', baslik: `Onaylandı ${sayi('onaylandi')}` }, { deger: 'reddedildi', baslik: `Reddedildi ${sayi('reddedildi')}` },
           ...(sayi('kaldirildi') > 0 ? [{ deger: 'kaldirildi', baslik: `Onayı kaldırıldı ${sayi('kaldirildi')}` }] : [])] } }} />
-      <KararPenceresi acik={karar !== null} kapat={() => { kararYaz(null); }} baslik={karar ? `${turAdi(karar.s)}: ${karar.s.talepNo.replaceAll('-', '\u2011')}` : ''}
+      <KararPenceresi acik={karar !== null} kapat={() => { kararYaz(null); }} baslik={karar ? `${TUR_ADI[karar.s.tur]}: ${karar.s.talepNo.replaceAll('-', '\u2011')}` : ''}
         aciklama={karar ? ACIKLAMA[karar.s.tur] : ''} konu={karar && <><b>{karar.s.baslik}</b>{karar.s.gonderenAdi ? ` · ${karar.s.gonderenAdi}` : ''}</>}
         uyari={karar === null || gidiyor !== null ? null : bekleyen === null ? BEKLEMIYOR : degisti ? DEGISTI : engel !== null ? engel : kendiSatiri(bekleyen) && onaylaGorunur(bekleyen) ? KENDI_ONAYI_METNI : null}
         ozet={gosterilen && <OnayOzeti satirlar={pencereOzeti(gosterilen, pencereSatirlari)} />}

@@ -9,9 +9,3 @@ export async function bildirimYazildiMi(db: Db, tur: BildirimTuru, kaynakKimlik:
   const anahtar = tekilAnahtar(tur, kaynakKimlik);
   return anahtar !== null && await s.tekilYazildiMi(db, tur, anahtar);
 }
-
-// 5415: süren bir durumu bildiren görev, durum bitene (`bildirimKapat`) kadar yeniden gönderilmez; bitip yeniden başlayınca gider.
-export async function gorevAcikMi(db: Db, tur: BildirimTuru, kaynakKimlik: string): Promise<boolean> {
-  const anahtar = tekilAnahtar(tur, kaynakKimlik);
-  return anahtar !== null && await s.tekilAcikMi(db, tur, anahtar);
-}

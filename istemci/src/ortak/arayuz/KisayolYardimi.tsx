@@ -10,7 +10,6 @@ export const KISAYOLLAR: readonly Kisayol[] = [
   { tuslar: ['Ctrl', 'K'], is: 'Ara ve git' },
   { tuslar: ['F1'], is: 'Yardım ve rehber' },
   { tuslar: ['Ctrl', 'B'], is: 'Ana menüyü daralt (masaüstü)' },
-  { tuslar: ['Alt', 'W'], is: 'Widget panelini aç ya da küçült' },
   { tuslar: ['Esc'], is: 'Pencereyi ya da menüyü kapat, tam ekrandan çık' },
   { tuslar: ['←', '→'], is: 'Sekmeler ve ikinci menüde gez' },
   { tuslar: ['↑', '↓'], is: 'Menüde ve listede gez' },
@@ -18,8 +17,7 @@ export const KISAYOLLAR: readonly Kisayol[] = [
   { tuslar: ['?'], is: 'Bu liste' },
 ];
 
-// Yazı alanındayken tek tuş yazıdır, kısayol değildir.
-export const yaziAlani = (hedef: EventTarget | null) => hedef instanceof HTMLElement
+const yaziAlani = (hedef: EventTarget | null) => hedef instanceof HTMLElement
   && (hedef.isContentEditable || hedef.closest('input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"]), textarea, select, [contenteditable="true"]') !== null);
 
 // ? tuşu klavye kısayollarının listesini açar (kart 2092, karar 2081-26). Yazı alanındayken ? yazıdır, liste açılmaz.

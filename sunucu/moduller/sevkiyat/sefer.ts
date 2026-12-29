@@ -13,8 +13,6 @@ import { saatMetni } from './yol-agi.ts';
 
 export const ARAC_YOLDA = 'Araç yola çıkmış; şoför ve çıkış saati değişmez. Yanlış basıldıysa önce yola çıkışı geri alın.';
 
-export const SONUCLU_ARACTA_GERI = 'Araçta sonucu girilmiş iş var; önce sonuçları geri alın. Malı gelip kapanan işin sonucu geri alınmaz: kalan işlere "Yapılamadı" yazıp yeni sefer açın.';
-
 export const SONUCLU_ARACTA_SAAT = 'Araçta sonucu girilmiş iş var; çıkış saati değişmez.';
 
 // Etkin kişiler: yalnız kimlik, ad ve o gün izinli ya da raporlu olduğu; izin türü verilmez.
@@ -25,10 +23,7 @@ export async function soforler(db: Db, tarih: string): Promise<SoforlerCevabi> {
   return { soforler: liste, sonSoforler: (await sorgu.sonSoforler(db)).filter((s) => calisan.has(s.kisiId)) };
 }
 
-export const seferYaz = async (db: Db, yazan: Yazan, tarih: string, aracId: number, govde: SeferGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> =>
-  await seferiYaz(db, yazan, tarih, aracId, govde, kaynak) ?? gunPlani(db, tarih, kaynak);
-// Yazdığı plan zaten hesaplandıysa onu döner; null: plan yeniden okunur.
-export async function seferiYaz(db: Db, yazan: Yazan, tarih: string, aracId: number, govde: SeferGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi | null> {
+export async function seferYaz(db: Db, yazan: Yazan, tarih: string, aracId: number, govde: SeferGovdesi, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const arac = (await sorgu.araclariGetir(db)).find((a) => a.id === aracId);
   if (!arac) throw gecersiz('Araç bulunamadı.');
   const plan = await sorgu.planKilitle(db, tarih), onceki = plan === null ? undefined : (await sorgu.planAraclari(db, plan.id)).find((a) => a.aracId === aracId);
@@ -47,7 +42,7 @@ export async function seferiYaz(db: Db, yazan: Yazan, tarih: string, aracId: num
     const taslak = await planYazmayaAc(db, tarih, govde.surum, (plan?.amac ?? 'sure') as Amac);
     await sorgu.seferYaz(db, taslak.id, aracId, govde.soforKisiId, govde.cikisSaati);
     await sorgu.planSurumunuArtir(db, taslak.id, taslak.amac);
-    return null;
+    return gunPlani(db, tarih, kaynak);
   }
   if (!surumGuncel(plan.surum, govde.surum)) throw cakisma('Plan bu arada değiştirildi; ekranı yenileyip yeniden deneyin.');
   if (onceki === undefined) throw gecersiz('Araç bu günün onaylı planında yok.');
@@ -64,7 +59,7 @@ export async function seferiYaz(db: Db, yazan: Yazan, tarih: string, aracId: num
   if (rota.hesap === null) throw gecersiz('Harita paketi yüklü değil; varış saatleri hesaplanamıyor, çıkış saati değişmez.');
   if (!rota.hesap.kurallaraUygun) throw gecersiz(`${arac.ad} bu saatte çıkarsa rotasında kural ihlali oluyor.`);
   await sorgu.tahminiSaatleriYaz(db, plan.id, durakSaatleri([rota]));
-  return null;
+  return gunPlani(db, tarih, kaynak);
 }
 
 async function onayliAracKilitle(db: Db, tarih: string, aracId: number, surum: number) {
@@ -89,7 +84,7 @@ export async function yolaCikti(db: Db, kisiId: number, tarih: string, aracId: n
 export async function yolaCikisiGeriAl(db: Db, tarih: string, aracId: number, surum: number, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);
   if (arac.yolaCikis === null) throw gecersiz('Araç yola çıkmamış.');
-  if (await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz(SONUCLU_ARACTA_GERI);
+  if (await sorgu.aractaSonucVarMi(db, plan.id, [aracId])) throw gecersiz('Araçta sonucu girilmiş iş var; önce sonuçları geri alın.');
   await sorgu.yolaCikisYaz(db, plan.id, aracId, null);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
   return gunPlani(db, tarih, kaynak);
@@ -97,10 +92,6 @@ export async function yolaCikisiGeriAl(db: Db, tarih: string, aracId: number, su
 
 // Dönen araç aynı gün yeniden çıkar: ilk sefer olduğu gibi kalır, yenisi aynı şoförle boş ve onaysız açılır. simdi: günün başından dakika (testin sabit saati).
 export async function yeniSefer(db: Db, tarih: string, aracId: number, surum: number, kaynak: HaritaKaynagi, verilen?: { bugun: string; simdi: number }): Promise<GunPlaniCevabi> {
-  await yeniSeferAc(db, tarih, aracId, surum, verilen);
-  return gunPlani(db, tarih, kaynak);
-}
-export async function yeniSeferAc(db: Db, tarih: string, aracId: number, surum: number, verilen?: { bugun: string; simdi: number }): Promise<void> {
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);
   const bugun = verilen?.bugun ?? await sorgu.bugun(db), tanim = (await sorgu.araclariGetir(db)).find((a) => a.id === aracId)!;
   if (tarih < bugun) throw gecersiz('Geçmiş güne yeni sefer açılmaz.');
@@ -116,6 +107,7 @@ export async function yeniSeferAc(db: Db, tarih: string, aracId: number, surum: 
   const cikis = tarih === bugun && donus !== undefined ? yeniSeferCikisi(verilen?.simdi ?? await sorgu.simdikiDakika(db), donus, tanim) : null;
   if (cikis !== null) await sorgu.seferYaz(db, plan.id, aracId, arac.soforKisiId, cikis);
   await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
+  return gunPlani(db, tarih, kaynak);
 }
 export async function yeniSeferiKaldir(db: Db, tarih: string, aracId: number, surum: number, kaynak: HaritaKaynagi): Promise<GunPlaniCevabi> {
   const { plan, arac } = await onayliAracKilitle(db, tarih, aracId, surum);

@@ -7,9 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { gecerliGetiren, getirenAlanlari, type GetirenSecimi } from './getiren.ts';
 import { birimliMiktar } from './gorunum.ts';
-import { KimGetirdi } from './KimGetirdi.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { hataMetni, korumaliPost } from './ortak.tsx';
 import { EslesmeDurumu, IslenenBlogu, bosSatir, farkliOnaysiz, siparistenSatir } from './MalKabul.tsx';
@@ -66,22 +64,19 @@ export const kabulKalani = (is: KabulIsi): string => birimliMiktar(is.satir.kala
 // Bitir'deki onay: dönen kart, kabul ve firmada kalan; yazınca parça karantinaya girer ve GKK'ya düşer. Mal kabulde ret yoktur:
 // uygunsuzluk GKK'nin kararıdır. "Malzeme dönmedi" ikinci dokunuşla hizmet teslimi yazar.
 // acikKaldi: girilenin bir kısmı stokta firmada görünmediği için işlenmedi; iş firmada açık kalır, terminal onu bitmiş göstermez.
-// uyarili: iletide kişinin haber vermesi ya da tamamlaması gereken bir şey yazar.
-export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string, acikKaldi: boolean, uyarili: boolean) => void }) {
+export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; kabul: number; vazgec: () => void; yazildi: (ileti: string, acikKaldi: boolean) => void }) {
   const istemci = useQueryClient();
   const kilitli = useGonderimKilidi();
   const [donmedi, donmediYaz] = useState(false);
   // 3712: sipariş satırının işlediği parçadan farklı kart dönüyorsa Mal kabul ekranındaki aynı blok ve onay; onay yalnız o kart için geçerlidir.
   const [onayliKart, onayliKartYaz] = useState('');
-  const [getirenSecimi, getirenSecimiYaz] = useState<GetirenSecimi | null>(null);
-  const oneri = is.satir.getiren ?? null;
   const yaz = useMutation({
     mutationFn: (g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g),
     onSuccess: (c, g) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0]
         ? [`${String(c.fasonFazlalari?.[0]?.islenecek ?? kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.`, fasonFazlasiSonucu(c.fasonFazlalari), ...(c.uyarilar ?? [])].filter(Boolean).join(' ')
-        : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`, (c.fasonFazlalari ?? []).some((k) => k.tasinmamis > 0), (c.uyarilar ?? []).length > 0);
+        : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`, (c.fasonFazlalari ?? []).some((k) => k.tasinmamis > 0));
     },
   });
   const fazlalar = fasonFazlasiBilgisi(yaz.error);
@@ -103,7 +98,6 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
       </dl>
       {f && <IslenenBlogu s={eslesme} />}
       {f && <EslesmeDurumu s={eslesme} degistir={(d) => { if (d.farkliOnay !== undefined) onayliKartYaz(d.farkliOnay); }} donen={kartAdi} />}
-      {f && <KimGetirdi oneri={oneri} secim={getirenSecimi} sec={getirenSecimiYaz} kapali={yaz.isPending} />}
       {!f ? <p className="tc-stok-not tc-stok-uyari-yazi" role="alert">Bu işin firmada parçası bulunamadı; yalnız "Malzeme dönmedi" yazılabilir.</p> : null}
       {kabul > kalan && f ? <p className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Firmada {kalan} adet görünüyor, {kabul} saydınız; yazmadan önce sorulur.</p> : null}
       {onaysiz ? <p id="tc-kabul-neden" className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Dönen kart {kartAdi} farklı; kabul için onay bekleniyor.</p> : null}
@@ -114,7 +108,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
           {donmedi ? 'Emin misiniz? Tekrar dokunun' : 'Malzeme dönmedi'}
         </Dugme>
         <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={yaz.isPending} disabled={!f || kabul <= 0 || yaz.isPending || onaysiz} {...(onaysiz ? { 'aria-describedby': 'tc-kabul-neden' } : {})}
-          onClick={() => gonder({ ...fasonDonusGovdesi(is.satir, 'dondu', f, String(kabul), eslesme.farkliOnay !== '' && eslesme.farkliOnay === eslesme.kart), ...getirenAlanlari(gecerliGetiren(getirenSecimi, oneri)) })}>Kabulü yaz</Dugme>
+          onClick={() => gonder(fasonDonusGovdesi(is.satir, 'dondu', f, String(kabul), eslesme.farkliOnay !== '' && eslesme.farkliOnay === eslesme.kart))}>Kabulü yaz</Dugme>
       </div>
       <KabulAsimiPenceresi asimlar={asimlar} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
         onayla={(asimOnayi) => { if (yaz.variables) gonder({ ...yaz.variables, asimOnayi }); }} />
@@ -131,7 +125,7 @@ export function SatinAlmaKabulu({ kabulEdildi, satir }: { kabulEdildi?: (k: Yazi
   const [kod, kodYaz] = useState<string | null>(null);
   const satirdan = satir && satir.malzemeId !== null ? { malzemeId: satir.malzemeId, siparisSatirId: satir.id } : null;
   return (
-    <div className="tc-stok-form tc-stok-tkabul">
+    <div className="tc-stok-form">
       <KodOkuyucu okundu={(k) => kodYaz(k.trim() || null)} sik
         ipucu={satirdan ? 'İsteğe bağlı: tedarikçi barkodu ya da malzeme kodu okutulursa o malzeme açılır.'
           : satir ? 'Bu satırın malzemesi tanımlı değil: malzemenin kodunu okutun.' : 'Malzemenin ya da kolinin kodunu okutun.'} />
@@ -144,7 +138,7 @@ export function SatinAlmaKabulu({ kabulEdildi, satir }: { kabulEdildi?: (k: Yazi
 // 3584 R1: terminalin kabul ettiği belgelerin lot kodları ve lotun bugün stokta olup olmadığı (Mal kabulü yapılanlar listesi, belge noyla
 // aranır; yeni uç yok). Belge bulunamazsa ya da okunamazsa o belge haritada yoktur: "bilinmiyor" sayılır, stokta değil denmez.
 export interface KabulLotu { lotlar: string[]; stokta: boolean }
-export function useKabulLotlari(belgeler: readonly Pick<YazilanKabul, 'belgeId' | 'belgeNo'>[]): ReadonlyMap<number, KabulLotu> {
+export function useKabulLotlari(belgeler: readonly YazilanKabul[]): ReadonlyMap<number, KabulLotu> {
   const sorgular = useQueries({
     queries: belgeler.map((b) => ({
       queryKey: anahtarlar.liste('mal-kabul-satirlari', { metin: b.belgeNo }),

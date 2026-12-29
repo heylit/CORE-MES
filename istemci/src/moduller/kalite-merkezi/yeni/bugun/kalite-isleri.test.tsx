@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { KALITE_MERKEZI_IKINCI_MENU } from '#paylasilan/sayfalar/kalite-merkezi.ts';
 import { ayEkle, bugun } from '../kurallar.ts';
 import { kmAc, MUHENDIS } from '../test-ortak.tsx';
 import { kategoriCipleri } from './kategoriler.ts';
@@ -22,20 +21,18 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
   firmaAdi: 'Deneme Isıl', gonderilen: 10, ilkGidis: '2026-03-01T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: [], yuklenen: 1,
 };
 const CIHAZ = { _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 };
-const NCR = [{ _id: 'n1', no: 'NCR-1', tarih: bugun(), durum: 'Açık' }, { _id: 'n2', no: 'NCR-2', tarih: bugun(), durum: 'Kapalı' }];
 const FORM = { _id: 'f1', kod: 'KF-05', ad: 'Deneme formu', durum: 'Onay bekliyor', tarih: bugun() };
 
-function ac(tek = false, { gorunum = '', bozuk = '', ncr = [] as Record<string, unknown>[] } = {}) {
-  const s = kmAc(gorunum, MUHENDIS, { dev: [CIHAZ], frm: [FORM], ncr });
+function ac(tek = false) {
+  const s = kmAc('', MUHENDIS, { dev: [CIHAZ], frm: [FORM] });
   const asil = s.fetch.getMockImplementation();
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
-    if (yol === bozuk) return json(500, { kod: 'SUNUCU_HATASI', mesaj: 'Deneme' });
     const verildi = s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/fason/71/karar');
     if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: verildi ? [] : [FASON], kaynakta: tek ? [] : [MUAYENE] });
     if (yol === '/kalite-merkezi/giris/fason/71/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      return json(200, { bekleyenAdet: 0, adimKapandi: true, acikKaldi: null });
+      return json(200, { bekleyenAdet: 0, adimKapandi: true });
     }
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, { zorunlu: ['Test raporu'], eksik: [], belgeler: [] });
     return asil ? asil(adres, istek) : json(404, {});
@@ -44,31 +41,6 @@ function ac(tek = false, { gorunum = '', bozuk = '', ncr = [] as Record<string, 
 }
 
 const satir = (tablo: HTMLElement, metin: string) => within(tablo).getByText(metin).closest('tr')!;
-
-describe('4877 D5: şeritteki sayı', () => {
-  // Kabuk sayıyı menü maddesinin anahtarıyla arar: beklenen anahtarlar menünün kendisinden okunur.
-  const anahtar = (baslik: string) => KALITE_MERKEZI_IKINCI_MENU.gruplar.flatMap<{ anahtar: string; baslik: string }>((g) => g.maddeler).find((m) => m.baslik === baslik)!.anahtar;
-  const sayilar = (isler: number | null) => ({ [anahtar('İşler')]: isler, [anahtar('Uygunsuzluk')]: 1 });
-  it('İşler sayısı listedeki satır sayısıdır, Uygunsuzluk sayısı açık kayıttır; başka bölümde de aynıdır', async () => {
-    const s = ac(false, { ncr: NCR });
-    const tablo = await screen.findByRole('table', { name: 'Kalite işleri' });
-    await within(tablo).findByText('ORN-UE-0007 · Op 30');
-    const n = within(tablo).getAllByRole('row').length - 1;
-    expect(screen.getByText(new RegExp(`, ${String(n)} iş bekliyor$`))).toBeTruthy();
-    await waitFor(() => { expect(s.serit.sayaclar).toEqual(sayilar(n)); });
-    s.unmount();
-    expect(s.serit.sayaclar).toBeNull();
-    const b = ac(false, { gorunum: 'belgeler', ncr: NCR });
-    await waitFor(() => { expect(b.serit.sayaclar).toEqual(sayilar(n)); });
-  });
-
-  it('bir kaynak alınamazsa eksik toplam yazılmaz', async () => {
-    const s = ac(false, { gorunum: 'belgeler', bozuk: '/kalite-merkezi/kurullar', ncr: NCR });
-    await screen.findByRole('heading', { level: 2, name: /Belgeler/ });
-    await waitFor(() => { expect(s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/kalite-merkezi/kurullar')).length).toBeGreaterThan(0); });
-    await waitFor(() => { expect(s.serit.sayaclar).toEqual(sayilar(null)); });
-  });
-});
 
 describe('Kalite işleri tek tablo (4644)', () => {
   it('çipler Tümü ve yalnız işi olan kategorileri sayısıyla verir, sıra sabit', () => {

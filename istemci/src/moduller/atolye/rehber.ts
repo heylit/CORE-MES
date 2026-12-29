@@ -9,7 +9,6 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Ara" kutusuna makine adını ya da kodunu yazıp sonuca basın.',
       'Sol araç çubuğuyla görünümü değiştirin: "Tüm fabrika", "Kuşbakışı", "Yürüyerek gez", "Depoya git".',
       '"Otomatik tur" sorunlu istasyondan başlayarak makineleri sırayla gezer.',
-      '"Depo" sekmesi bütün rafları birlikte gösterir: üstüne gelince (telefonda dokununca) içini görün, basınca raf ayrıntısını açın.',
     ],
     sinirlar: [
       'Bölüm eklemek ve yerleşimi düzenlemek yerleşim yazma yetkisi ister.',

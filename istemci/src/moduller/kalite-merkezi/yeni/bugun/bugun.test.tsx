@@ -140,7 +140,6 @@ describe('Bugün ekranı', () => {
     expect(await screen.findByRole('button', { name: 'İlk parça 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tümü' })).toBeTruthy();
     expect(screen.getByText(/bekleyen işlerin bir kısmı alınamadı/)).toBeTruthy();
-    expect(document.querySelector('.tc-km1-bugun')?.hasAttribute('data-eksik'), 'başlık uyarısıyla görünür').toBe(true);
   });
 
   it('bekleyen iş yokken boş durumu ve Kalite işleri başlığını gösterir', async () => {
@@ -195,7 +194,7 @@ describe('Bugün ekranı', () => {
   it('kabuktaki atölye modu özet şeridini gizler', async () => {
     ac(MUAYENECI);
     expect(await screen.findByRole('region', { name: 'Özet' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Büyük yazı' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Atölye modu' }));
     expect(screen.queryByRole('region', { name: 'Özet' })).toBeNull();
   });
 });

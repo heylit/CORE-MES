@@ -8,7 +8,6 @@ import type { Alan, Kalite, Kategori, Sinif, Sozluk, Taslak } from './tipler.ts'
 import { _katalog, birimFarki, diffItems, finalBirim, gEksik, gStepOk, gtinGecerli, turAdimlari } from './turler.ts';
 import { clsKeyFor } from './uyumluluk.ts';
 import { clone, isNum, parseNum } from './yardimcilar.ts';
-import { tedarikOku, tedarikTipleri } from '../tedarik-tipi.ts';
 
 type TurAdi = Taslak['tur'];
 
@@ -155,7 +154,7 @@ export function xlKolonlar(tur: TurAdi): XlKolon[] {
     const sert: XlKolon = { id: 'com.sertifika', baslik: 'Sertifikalar', tip: 'coklu', not: 'Virgülle ayır. Değerler: ' + SERTIFIKA.join(', ') };
     const ted: XlKolon = { id: 'com.ted', baslik: 'Tedarikçi', tip: 'metin' }, depo: XlKolon = { id: 'g.depoYeri', baslik: 'Depo yeri', tip: 'metin' };
     const rota: XlKolon = { id: 'ops', baslik: 'Rota', tip: 'metin', not: 'Operasyon no ve kodları; ör. "10 TST; 20 TRN; 30 BM". Numarasız yazarsan 10\'ar verilir: "TST; TRN; BM". Kodlar Operasyonlar listesinden.' };
-    const tedarik: XlKolon = { id: 'g.tedarik', baslik: 'Tedarik tipi', tip: 'coklu', not: `Virgülle ayır. Değerler: ${tedarikTipleri(tur).join(', ')}.` };
+    const tedarik: XlKolon = { id: 'g.tedarik', baslik: 'Tedarik tipi', tip: 'metin', liste: ['Üretim', 'Fason üretim', 'Satın alma'] };
     if (tur === 'hammadde') {
         const olc = _xlOlcuAnahtarlari().map((o): XlKolon => ({ id: 'dims.' + o.k, baslik: `Ölçü ${o.k} (${o.u})`, tip: 'sayi', not: o.anlam.join('\n'), grup: 'olcu' }));
         const opt = _xlOptAnahtarlari().map((o): XlKolon => ({ id: 'opts.' + o.k, baslik: o.ad + (o.coklu ? ' (virgülle)' : ''), tip: o.sayi ? 'sayi' : o.coklu ? 'coklu' : 'metin', liste: (!o.coklu && o.degerler.length) ? o.degerler : null, not: `Aileler: ${o.aileler.join(', ')}.${o.coklu && o.degerler.length ? ' Değerler: ' + o.degerler.slice(0, 60).join(', ') : ''}`, grup: 'opt' }));
@@ -163,7 +162,7 @@ export function xlKolonlar(tur: TurAdi): XlKolon[] {
             { id: 'aileSinif', baslik: 'Aile › Sınıf *', tip: 'metin', zorunlu: true, liste: 'aileSinif', not: 'Listeden seç. Kalite kodu ailede tekse sınıf boş bırakılabilir (yalnız aile adı).' },
             { id: 'grade', baslik: 'Kalite kodu *', tip: 'metin', zorunlu: true, liste: 'kalite', not: 'Listeden seç ya da yaz (ör. 42CRMO4, 304, 6082). Malzeme ayarlarında eklediğin kaliteler de geçerli.' },
             { id: 'stds', baslik: 'Standartlar', tip: 'coklu', not: 'Kalitenin standartlarından; birden fazlası çift sertifika demektir. Boşsa kalitenin ana standardı.' },
-            { id: 'form', baslik: 'Form *', tip: 'metin', zorunlu: true, liste: Object.values(FORMS).map(f => f.ad) }, ...olc, { id: 'tol', baslik: 'Tolerans', tip: 'metin' }, ...opt, ted, tedarik, birim, sert, ...son];
+            { id: 'form', baslik: 'Form *', tip: 'metin', zorunlu: true, liste: Object.values(FORMS).map(f => f.ad) }, ...olc, { id: 'tol', baslik: 'Tolerans', tip: 'metin' }, ...opt, ted, birim, sert, ...son];
     }
     if (tur === 'yarimamul' || tur === 'mamul') {
         const al = (tur === 'yarimamul' ? [...ALAN.ym_tanim!, ...ALAN.ym_olcu!] : [...ALAN.mm_tanim!, ...ALAN.mm_ambalaj!]).map(a => _xlAlanKol(a, tur));
@@ -173,7 +172,7 @@ export function xlKolonlar(tur: TurAdi): XlKolon[] {
     if (tur === 'sarf') {
         const katlar = Object.entries(SARF_KAT).filter(([k, c]) => !c.gizli);
         return [...bas, { id: 'com.ad', baslik: 'Malzeme adı', tip: 'metin', not: 'Boşsa seçimlerden otomatik oluşur.' }, { id: 'g.kat', baslik: 'Kategori *', tip: 'metin', zorunlu: true, liste: katlar.map(([k, c]) => c.ad) },
-            ..._xlAlanBirlesik(katlar.map(([k, c]) => [c.ad, c.alanlar])), { id: 'g.marka', baslik: 'Marka', tip: 'metin' }, { id: 'g.urunKodu', baslik: 'Üretici ürün kodu', tip: 'metin' }, birim, ted, tedarik, depo, sert, ...son];
+            ..._xlAlanBirlesik(katlar.map(([k, c]) => [c.ad, c.alanlar])), { id: 'g.marka', baslik: 'Marka', tip: 'metin' }, { id: 'g.urunKodu', baslik: 'Üretici ürün kodu', tip: 'metin' }, birim, ted, depo, sert, ...son];
     }
     const katlar = Object.entries(DB_KAT).filter(([k, c]) => !c.gizli);
     return [...bas, { id: 'g.kat', baslik: 'Kategori *', tip: 'metin', zorunlu: true, liste: katlar.map(([k, c]) => c.ad) }, ...[...ALAN.db_kimlik!, ...ALAN.db_alis!, ...ALAN.db_bakim!].map(a => _xlAlanKol(a, 'demirbas')),
@@ -429,7 +428,7 @@ export function xlSatirdanKart(tur: TurAdi, r: XlSatirVerisi, mevcut: Taslak | n
                     uyari.push(`${a.ad}: "${v}" listede yok.`);
             }
         });
-        ['g.marka', 'g.urunKodu', 'g.gtin', 'g.gtip', 'g.mensei', 'g.depoYeri'].forEach(id => { if (var_(id))
+        ['g.marka', 'g.urunKodu', 'g.gtin', 'g.gtip', 'g.mensei', 'g.depoYeri', 'g.tedarik'].forEach(id => { if (var_(id))
             d.g[id.slice(2)] = _xlStr(al(id)); });
         if (var_('g.gtin') && !gtinGecerli(d.g.gtin))
             uyari.push('Barkod (GTIN) kontrol hanesi geçersiz.');
@@ -464,12 +463,6 @@ export function xlSatirdanKart(tur: TurAdi, r: XlSatirVerisi, mevcut: Taslak | n
         const izin = tur === 'hammadde' ? BIRIMLER : (BIRIM_T[tur] || []);
         if (izin.length && !izin.includes(b))
             uyari.push(`Stok birimi "${b}" listede yok.`);
-    }
-    if (var_('g.tedarik')) {
-        const { deger, listedeYok } = tedarikOku(_xlCoklu(al('g.tedarik')), tur, d.g.tedarik);
-        d.g = { ...d.g, tedarik: deger };
-        if (listedeYok.length)
-            uyari.push('Listede olmayan tedarik tipi: ' + listedeYok.join(', '));
     }
     if (var_('com.sertifika')) {
         const l = _xlCoklu(al('com.sertifika'));

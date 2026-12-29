@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { AgHatasi, ApiHatasi } from '../../ortak/veri/api.ts';
-import type { AlmaEki, KontrolIsi } from './kontrol-kurallar.ts';
+import type { KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
-import { KARANTINA_SORUSU } from './karantina-secimi.tsx';
-import { acEkran, DEPOCU, json, kontrolKutusu, kontrolSatirlari, onayla, sunucuKur } from './test-ortak.tsx';
+import { acEkran, kontrolKutusu, kontrolSatirlari, onayla } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -15,7 +14,7 @@ const hata = (durum: number, kod = 'CAKISMA', mesaj = 'Teslim geri çekilmiş.')
 
 let degistir: (isler: KontrolIsi[]) => void = () => undefined;
 let kaldir: () => void = () => undefined;
-function kur(ilk: KontrolIsi[], secenek: { bitti?: (n: number) => void; yap?: (ek: AlmaEki) => void } = {}) {
+function kur(ilk: KontrolIsi[], secenek: { bitti?: (n: number) => void; yap?: () => void } = {}) {
   function Liste() {
     const [isler, setIsler] = useState(ilk);
     degistir = (l) => { act(() => { setIsler(l); }); };
@@ -221,73 +220,5 @@ describe('4843 kontrol kutusu', () => {
     await kapandi();
     expect(yap).toHaveBeenCalledTimes(1);
     expect(yaz).not.toHaveBeenCalled();
-  });
-});
-
-// 5349: kalite hatalı parçayı alırken koyduğu karantina alanını aynı kutuda söyler.
-describe('5349 karantina alanı', () => {
-  const alanlar = (n: number, onerilenId: number | null = null) => {
-    const oku = vi.fn(() => json(200, { alanlar: Array.from({ length: n }, (_, i) => ({ id: i + 1, ad: `ORN Karantina ${String(i + 1)}` })), onerilenId }));
-    sunucuKur(DEPOCU, { 'GET /stok/hatali-parcalar/karantina-alanlari': oku });
-    return oku;
-  };
-  const hatali = (yaz: KontrolIsi['yaz']): KontrolIsi => satir('h', () => Promise.resolve(), { hatali: true, yaz });
-  const alan = (ad: string) => screen.findByRole('button', { name: new RegExp(`^${ad}`) });
-
-  it('birden çok alan varsa sorulur; seçilmeden yazmaz, seçilen alanla yazar; öteki satıra alan gitmez', async () => {
-    alanlar(2);
-    const yaz = vi.fn<KontrolIsi['yaz']>(() => Promise.resolve()), oteki = vi.fn<KontrolIsi['yaz']>(() => Promise.resolve());
-    kur([hatali(yaz), { ...satir('b', () => Promise.resolve()), yaz: oteki }]);
-    const bir = await alan('ORN Karantina 1');
-    expect(screen.getByText(KARANTINA_SORUSU)).toBeTruthy();
-    await onayla('Önce alanı seç');
-    expect(yaz).not.toHaveBeenCalled();
-    expect(oteki).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(bir);
-    fireEvent.click(await alan('ORN Karantina 2'));
-    await onayla('Al (2)');
-    await kapandi();
-    expect(yaz.mock.calls[0]![1]).toEqual({ karantinaKonumId: 2 });
-    expect(oteki.mock.calls[0]![1]).toEqual({});
-  });
-
-  it('son seçilen alan hazır gelir ve tek dokunuşla yazılır; satırları kendi yazan ekran da alanı alır', async () => {
-    alanlar(3, 2);
-    const yap = vi.fn();
-    kur([hatali(() => Promise.resolve())], { yap });
-    expect((await alan('ORN Karantina 2')).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('Son seçilen')).toBeTruthy();
-    await onayla('Al');
-    await kapandi();
-    expect(yap).toHaveBeenCalledWith({ karantinaKonumId: 2 });
-  });
-
-  it('tek alan varsa sorulmaz; hatalı parça yoksa alanlar okunmaz', async () => {
-    const oku = alanlar(1);
-    const yaz = vi.fn<KontrolIsi['yaz']>(() => Promise.resolve());
-    kur([hatali(yaz)]);
-    await waitFor(() => { expect(oku).toHaveBeenCalled(); });
-    await onayla('Al');
-    await kapandi();
-    expect(yaz.mock.calls[0]![1]).toEqual({});
-    cleanup();
-    const okuma = alanlar(2);
-    kur([satir('a', () => Promise.resolve())]);
-    await kontrolKutusu();
-    expect(okuma).not.toHaveBeenCalled();
-  });
-
-  it('cevabı gelmeyen yazı aynı alanla yinelenir', async () => {
-    alanlar(2, 1);
-    const yaz = vi.fn<KontrolIsi['yaz']>().mockRejectedValueOnce(new AgHatasi(new Error('ağ'))).mockResolvedValue(undefined);
-    kur([hatali(yaz)]);
-    await alan('ORN Karantina 1');
-    await onayla('Al');
-    await screen.findByRole('alert');
-    fireEvent.click(await alan('ORN Karantina 2'));
-    await onayla('Yeniden dene');
-    await kapandi();
-    expect(yaz.mock.calls.map((c) => c[1])).toEqual([{ karantinaKonumId: 1 }, { karantinaKonumId: 1 }]);
-    expect(yaz.mock.calls[0]![0]).toBe(yaz.mock.calls[1]![0]);
   });
 });

@@ -20,14 +20,6 @@ describe('OzetKatmani ek alan', () => {
     expect(document.activeElement).toBe(within(pencere).getByRole('button', { name: 'Sıradaki işe geç' }));
   });
 
-  it('not sayıların hemen altında durur; verilmezse yer açılmaz', () => {
-    const { rerender } = render(<OzetKatmani acik baslik="Adım bitti" satirlar={SATIRLAR} not="ORN 5 parça bekliyor." ek={<p>ORN sepet</p>} kapat={() => {}} />);
-    expect(document.querySelector('.tc-ozet-satirlar + .tc-ozet-not + .tc-ozet-ek')).not.toBeNull();
-    expect(screen.getByText('ORN 5 parça bekliyor.')).toBeTruthy();
-    rerender(<OzetKatmani acik baslik="Bitti" satirlar={SATIRLAR} kapat={() => {}} />);
-    expect(document.querySelector('.tc-ozet-not')).toBeNull();
-  });
-
   it('ek verilmezse ek alanı çizilmez', () => {
     render(<OzetKatmani acik baslik="Bitti" satirlar={SATIRLAR} kapat={() => {}} />);
     expect(screen.getByRole('dialog').querySelector('.tc-ozet-ek')).toBeNull();

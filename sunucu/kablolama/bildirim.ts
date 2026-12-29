@@ -4,14 +4,13 @@ import { kurumLogosuOku, sistemAyariOku } from '../moduller/ayarlar/disari.ts';
 import * as bildirim from '../moduller/bildirim/disari.ts';
 import { epostaAdresCozucusuKaydet as bildirimEpostaAdresCozucusu, epostaAyarOkuyucusuKaydet as bildirimEpostaAyarOkuyucusu, epostaLogoOkuyucusuKaydet as bildirimEpostaLogoOkuyucusu, istasyonCozucusuKaydet as bildirimIstasyonCozucusu } from '../moduller/bildirim/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
-import { aktifIstasyonlar, istasyondakiKisiler, kisilerinKapsamKisiti } from '../moduller/istasyonlar/disari.ts';
+import { aktifIstasyonlar, istasyondakiKisiler } from '../moduller/istasyonlar/disari.ts';
 import { aletKimlikleri as kalibrasyonAletleri } from '../moduller/kalibrasyon/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { kisilerinIslemleri } from '../moduller/kisiler/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { satinAlmaKademeOkuyucusu } from '../moduller/satin-alma/disari.ts';
 import { onayBekleyenSiparisler, siparisAcanlari, takvimKayitlari as siparisTakvimi } from '../moduller/siparisler/disari.ts';
-import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -64,15 +63,7 @@ export const siparisOnayKademeKayitlari = (siparisler: Awaited<ReturnType<typeof
 // 3478: açık DÖF termini kaliteyi yazana, MRB kararı bekleyen uygunsuzluk kararı verene (onaylayan) gider; yönetici ayardaki rol.
 export const dofKademeKayitlari = (dofler: Awaited<ReturnType<typeof kaliteMerkezi.acikDofler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const yazan = sahip('kalite-merkezi.yaz');
-  const goren = new Set([...sahip('kalite-merkezi.oku'), ...yazan]);
-  return dofler.map((d) => {
-    const { sorumluId } = d;
-    return {
-      kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: `/kalite-merkezi/dof?ac=${encodeURIComponent(d.kimlik)}` as const, sonGun: d.termin,
-      yapanlar: sorumluId !== null && goren.has(sorumluId) && !yazan.includes(sorumluId) ? [...yazan, sorumluId] : yazan, yoneticiler: [],
-      ...(sorumluId === null || goren.has(sorumluId) ? {} : { gormeyenSorumlu: { kisi: sorumluId, tur: 'kalite-merkezi.dof-termini' as const, kaynakKimlik: d.kimlik } }),
-    };
-  });
+  return dofler.map((d) => ({ kayit: `${d.kimlik}:${d.termin}`, no: d.no, baslik: `${d.no}: DÖF termini`, yol: `/kalite-merkezi/dof?ac=${encodeURIComponent(d.kimlik)}` as const, sonGun: d.termin, yapanlar: yazan, yoneticiler: [] }));
 };
 export const hataliParcaKademeKayitlari = (ncrler: Awaited<ReturnType<typeof kaliteMerkezi.kararBekleyenNcrler>>, sahip: Sahip): bildirim.KademeKaydi[] => {
   const karar = sahip('kalite-merkezi.onayla');
@@ -93,23 +84,6 @@ export const siparisTerminRiskiKademeKayitlari = (
       sonGun: r.termin, sahip: acanlar.get(r.siparisId) ?? null, yapanlar: yazan, yoneticiler: onaylayan,
     };
   });
-};
-// 5415: bırakılan, deponun almadığı parça; depo işlemi olup istasyonu kapsamında olanlara gider. Alacak kişi ya da alınacak yer yoksa yapan
-// yoktur: kayıt doğrudan yöneticiye çıkar.
-export const fasonTeslimKademeKayitlari = (birakmalar: readonly stok.TeslimBekleyenBirakma[], sahip: Sahip, kisitlar: ReadonlyMap<number, readonly number[]>): bildirim.KademeKaydi[] => {
-  const depo = sahip('stok.transfer');
-  const kapsaminda = (kisi: number, isMerkeziId: number | null): boolean => isMerkeziId === null || (kisitlar.get(kisi)?.includes(isMerkeziId) ?? true);
-  return birakmalar.map((b) => ({
-    kayit: b.birakmaKimligi, no: b.no, baslik: `${b.emirNo} OP ${String(b.opNo)}${b.adim === null ? '' : ` ${b.adim}`}: ${b.yer} istasyonundan ${String(b.adet)} adet teslim alınmadı`,
-    yol: `/stok?tur=fason&emir=${String(b.uretimEmriId)}` as const, baslangic: tesisGunu(new Date(b.zaman)), baslangicAni: new Date(b.zaman).toISOString(),
-    yapanlar: b.alinabilir ? depo.filter((k) => kapsaminda(k, b.isMerkeziId)) : [], yoneticiler: [],
-  }));
-};
-const fasonTeslimleri = async (db: Db) => {
-  const birakmalar = await stok.teslimBekleyenBirakmalar(db);
-  if (birakmalar.length === 0) return [];
-  const sahip = await islemSahipleri(db);
-  return fasonTeslimKademeKayitlari(birakmalar, sahip, await kisilerinKapsamKisiti(db, sahip('stok.transfer')));
 };
 const kalibrasyonVadeleri = async (db: Db) => kalibrasyonKademeKayitlari(await kalibrasyonAletleri(db), await islemSahipleri(db));
 const bakimVadeleri = async (db: Db) => bakimKademeKayitlari(await arkon.periyodikBakimlar(db), await islemSahipleri(db));
@@ -146,7 +120,6 @@ export function bildirimBaglari(): Bag[] {
     bag('satış siparişi onayı -> kademeli uyarı', (o: bildirim.KademeOkuyucusu) => { bildirim.kademeKaynagiKaydet('siparisler.onay', o); }, typeof onayBekleyenSiparisler === 'function' ? siparisOnaylari : undefined),
     bag('kalite DÖF termini -> kademeli uyarı', (o: bildirim.KademeOkuyucusu) => { bildirim.kademeKaynagiKaydet('kalite-merkezi.dof', o); }, typeof kaliteMerkezi.acikDofler === 'function' ? dofTerminleri : undefined),
     bag('kalite hatalı parça kararı -> kademeli uyarı', (o: bildirim.KademeOkuyucusu) => { bildirim.kademeKaynagiKaydet('kalite-merkezi.hatali-parca', o); }, typeof kaliteMerkezi.kararBekleyenNcrler === 'function' ? hataliParcaKararlari : undefined),
-    bag('stok fason teslimi -> kademeli uyarı', (o: bildirim.KademeOkuyucusu) => { bildirim.kademeKaynagiKaydet('stok.fason-teslim', o); }, typeof stok.teslimBekleyenBirakmalar === 'function' ? fasonTeslimleri : undefined),
     bag('satış siparişi termin riski -> kademeli uyarı', (o: bildirim.KademeOkuyucusu) => { bildirim.kademeKaynagiKaydet('siparisler.plan-riski', o); }, typeof akis.siparisTerminRiskleri === 'function' ? siparisTerminRiskleriOku : undefined),
     // 3416-1 a: bekletilen emir neden başına ve aynı nedenle süren bekleme.
     ...(['uretim-emirleri.bekleme-malzeme', 'uretim-emirleri.bekleme-fason', 'uretim-emirleri.bekleme-takim', 'uretim-emirleri.bekleme-kalite',

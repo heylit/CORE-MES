@@ -3,7 +3,6 @@ import type { LogoBekleyenHali, LogoEksigi, SiparisKumesi } from '#paylasilan/so
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { FormTuru, KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
-import { REWORK_TURU_KAPALI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { BITEN_EMIR_DURUMLARI, type EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
@@ -136,10 +135,6 @@ export function partiReddi(birim: string | null, miktar: string, partiler: reado
   }
   return partiler.reduce((t, p) => t + binde(p.adet), 0n) === binde(miktar) ? null : PARTI_TOPLAMI_TUTMUYOR;
 }
-
-// "Rework" üretim çeşidi yeni kalemde seçilmez (emri hammaddeyi ikinci kez düşerdi); kayıtlı kalemde durur.
-export const reworkCesidiReddi = (partiler: readonly { emirTuru: string }[], kayitli: boolean): string | null =>
-  !kayitli && partiler.some((p) => p.emirTuru === 'rework') ? REWORK_TURU_KAPALI : null;
 
 // SIP-19 (3254 a): onayı geri alınmış siparişte emre bağlı kalem kilitlidir: silinmez, sırası değişmez; malzeme, miktar, fiyat, açıklama
 // partiler ve karşılama yolu (3429-3) aynı kalır, yalnız termin değişir. Satın alma talebine bağlı "Satın al" kalemi de kilitlidir (3429-3 F3). Kalem kimliğiyle eşlenir (gövdedeki `id`); kimliği bu siparişte olmayan kalem reddedilir.

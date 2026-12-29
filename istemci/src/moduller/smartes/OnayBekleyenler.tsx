@@ -256,7 +256,7 @@ export function OnayBekleyenler() {
         <Kart baslik="Elle girişle çakışabilecek sayımlar">
           <div className="tc-smartes tc-ob">
             <p className="tc-smartes-aciklama">
-              Bu SmartES sayımları beklerken aynı adıma elle ya da terminalden de adet girildi; ikisi de yazıldı. Aynı parçalar iki kez sayıldıysa Üretim emirlerinin Kayıtlar sayfasında elle girişi düzeltin. Son 30 gün gösterilir.
+              Bu SmartES sayımları beklerken aynı adıma elle ya da terminalden de adet girildi; ikisi de yazıldı. Aynı parçalar iki kez sayıldıysa Üretim akışında elle girişi düzeltin. Son 30 gün gösterilir.
             </p>
             {cakisan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(cakisan.error, 'Liste alınamadı')} yenile={() => { void cakisan.refetch(); }} />}
             {cakisan.data && (

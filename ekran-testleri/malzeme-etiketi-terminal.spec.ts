@@ -39,7 +39,7 @@ async function terminalAc(page: Page, ac: (yol: string) => Promise<unknown>, cik
   await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', yanit({ emirId: 9904, adimlar: [
     { isEmriId: 99300, opNo: 10, ad: 'Tornalama', statu: 'baslayabilir', elle: false, yuzde: 0, nedenler: [], tedarik: [] }] }));
   await page.route('**/api/adimli-emirler/9904/hazirlik', yanit({ maddeler: [], muafiyetler: [], isEmirleri: [] }));
-  await page.route('**/api/uretim-emirleri/9904*', yanit({ adimlar: [] }));
+  await page.route('**/api/uretim-emirleri/9904', yanit({ adimlar: [] }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', yanit({ sahne: null }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', yanit({ adimlar: [] }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', yanit({ kayit: null, engel: null, bitis: null }));

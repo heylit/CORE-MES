@@ -6,7 +6,6 @@ import type { MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/satin-alma.t
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { hizmetKartiIstegi, hizmetKartiYolu, kartAcildiDinle, kartAcildiDuyur, type AcilanKart } from './kart-istegi.ts';
-import { TEK_KATEGORI } from './kategori-test-ortak.ts';
 
 // 4701: hizmet kaleminde "Yeni kart aç" yeni hizmet kartını dolu açar; açılan kart istendiği kaleme işlenir. Veriler uydurmadır (ORN-).
 type Kartlar = MalzemeSecenekleriCevabi['malzemeler'];
@@ -25,17 +24,17 @@ beforeEach(() => {
       return hizmetler === null ? json(500, { kod: 'HATA', mesaj: 'yok' }) : json(200, { malzemeler: hizmetler });
     }
     if (yol === '/satin-alma-acik-emirler') return json(200, { emirler: [] });
-    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, TEK_KATEGORI);
+    if (yol === '/satin-alma-talepleri/kategori-secenekleri') return json(200, { kategoriler: ['Nakliye'] });
     if (yol.startsWith('/logo/hizmet-ara?')) return json(200, { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 5, kod: 'ORN-LGH-5', ad: 'ORN Logo kaplama', coreda: false }] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const ac = async () => {
+const ac = () => {
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<MemoryRouter><QueryClientProvider client={q}><BildirimSaglayici><TalepAc /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
-  fireEvent.click((await screen.findByRole('button', { name: 'Hizmet' })));
+  fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
 };
 const sorgu = (bag: HTMLElement) => { const a = new URL(bag.getAttribute('href')!, 'http://x'); return { yol: a.pathname, ...Object.fromEntries(a.searchParams) } as Record<string, string>; };
 const kartIste = () => screen.getByRole('link', { name: 'Yeni kart aç' });
@@ -75,21 +74,22 @@ describe('istek adresi', () => {
 
 describe('talepte hizmet kartı isteme', () => {
   it('aranan metin, talebin kategorisi ve kalem adrese yazılır; yeni sekmede açılır', async () => {
-    await ac();
+    ac();
+    fireEvent.change(screen.getByLabelText('Kategori'), { target: { value: 'Nakliye' } });
     fireEvent.change(aramaKutusu(), { target: { value: 'ORN taşıma' } });
-    expect(sorgu(kartIste())).toEqual({ yol: '/malzemeler/yeni', tur: 'hizmet', ad: 'ORN taşıma', kategori: 'Kalite', kalem: expect.stringMatching(/.{8,}/) });
+    expect(sorgu(kartIste())).toEqual({ yol: '/malzemeler/yeni', tur: 'hizmet', ad: 'ORN taşıma', kategori: 'Nakliye', kalem: expect.stringMatching(/.{8,}/) });
     expect([kartIste().getAttribute('target'), kartIste().getAttribute('rel')]).toEqual(['_blank', 'noopener']);
   });
 
-  it('adıyla yazılan kalemde kart isteme bağlantısı kalemin adı ve birimiyle durur', async () => {
-    await ac();
+  it('adıyla yazılan kalemde kart isteme bağlantısı kalemin adı ve birimiyle durur', () => {
+    ac();
     adiylaYaz('ORN kaplama', 'saat');
     expect(sorgu(kartIste())).toMatchObject({ tur: 'hizmet', ad: 'ORN kaplama', birim: 'saat' });
   });
 
-  it('malzeme kaleminde bağlantı değişmez; adıyla yazılan malzemede bağlantı yok', async () => {
-    await ac();
-    fireEvent.click((await screen.findByRole('button', { name: 'Malzeme' })));
+  it('malzeme kaleminde bağlantı değişmez; adıyla yazılan malzemede bağlantı yok', () => {
+    ac();
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Malzeme' }), { target: { value: 'ORN mil' } });
     expect(kartIste().getAttribute('href')).toBe('/malzemeler/yeni');
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
@@ -97,7 +97,7 @@ describe('talepte hizmet kartı isteme', () => {
   });
 
   it('Logo hizmetinin satırındaki "Yeni kart aç" Logo adını ve kodunu taşır', async () => {
-    await ac();
+    ac();
     fireEvent.change(aramaKutusu(), { target: { value: 'kaplama' } });
     const satir = (await screen.findByText('ORN Logo kaplama', {}, { timeout: 3000 })).closest('li')!;
     expect(sorgu(satir.querySelector('a')!)).toMatchObject({ tur: 'hizmet', ad: 'ORN Logo kaplama', logoKodu: 'ORN-LGH-5', kalem: expect.any(String) });
@@ -108,7 +108,7 @@ describe('açılan kart kaleme işlenir', () => {
   const kalem = () => sorgu(kartIste())['kalem']!;
 
   it('kullanımdaki kart kaleme seçilir', async () => {
-    await ac();
+    ac();
     adiylaYaz('ORN kaplama', 'saat');
     hizmetler = [{ ...HIZMET, no: 12, kod: 'HZ-ORN-000110' }, HIZMET];
     await duyur({ kalem: kalem(), kod: HIZMET.kod, ad: 'ORN kaplama', birim: 'saat' });
@@ -119,7 +119,7 @@ describe('açılan kart kaleme işlenir', () => {
   });
 
   it('onaydaki kart da kaleme seçilir; satırda ve bildirimde onay beklediği yazar', async () => {
-    await ac();
+    ac();
     adiylaYaz('ORN kaplama', 'saat');
     hizmetler = [{ ...HIZMET, onayBekliyor: true }];
     await duyur({ kalem: kalem(), kod: HIZMET.kod, ad: 'ORN kaplama', birim: 'saat' });
@@ -130,7 +130,7 @@ describe('açılan kart kaleme işlenir', () => {
   });
 
   it.each([['onaya gönderilmemiş kart', [] as Kartlar], ['okunamayan liste', null]])('%s: kalem kartın adı ve birimiyle kart bekler', async (_ad, liste) => {
-    await ac();
+    ac();
     fireEvent.change(aramaKutusu(), { target: { value: 'ORN' } });
     const k = kalem();
     hizmetler = liste;
@@ -145,7 +145,7 @@ describe('açılan kart kaleme işlenir', () => {
   });
 
   it('liste okunurken kaleme başka kart seçildiyse geç gelen cevap onu değiştirmez', async () => {
-    await ac();
+    ac();
     adiylaYaz('ORN kaplama', 'saat');
     const k = kalem();
     const asil = globalThis.fetch;
@@ -160,7 +160,7 @@ describe('açılan kart kaleme işlenir', () => {
   });
 
   it('başka kalemin kartı ya da kartı seçilmiş kalem değişmez', async () => {
-    await ac();
+    ac();
     adiylaYaz('ORN kaplama', 'saat');
     const k = kalem();
     await duyur({ kalem: 'baska', kod: 'HZ-ORN-00099', ad: 'ORN yabancı', birim: 'ay' });

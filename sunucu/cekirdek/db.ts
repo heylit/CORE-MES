@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { GOC_DEGISKENLERI } from './ayar.ts';
@@ -29,10 +28,6 @@ export interface VeritabaniSecenegi {
   mesgulBildir?: (bekleyen: number) => void;
   // Boştaki bağlantı koptuğunda çağrılır; sunucu uygulama günlüğünü verir. Verilmezse (göç, araç) standart hataya yazılır.
   baglantiHatasiBildir?: (hata: Error) => void;
-  // Parametreli sorgu bağlantıda adıyla hazırlanır, aynı metin yeniden ayrıştırılıp planlanmaz. Yalnız test veritabanı açar
-  // (test-vt.ts): aynı birkaç yüz sorguyu on binlerce kez koşan testin süresinin üçte biri planlamaydı. Uygulamada kapalıdır:
-  // saklanan planlar bağlantı başına bellek tutar ve göçten sonra açık kalan bağlantıda sonuç tipi değişen sorgu hata verir.
-  planSakla?: boolean;
 }
 
 export const baglantiHatasiniYaz = (hata: Error): void => {
@@ -499,9 +494,6 @@ export function gocBaglantisiAc(ayar: GocAyari, secenek: { sema?: string } = {})
   return ac(ayar.pg, ayar.goc, { ...secenek, havuzBoyutu: 1 }, true);
 }
 
-// Ad metnin özetidir (PostgreSQL adı 63 harfte keser): aynı metin her bağlantıda aynı adı alır, farklı metin aynı adı alamaz.
-const sorguAdi = (sql: string): string => createHash('sha1').update(sql).digest('hex');
-
 function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi, goc: boolean): Veritabani {
   const { sema } = secenek;
   if (sema !== undefined && !/^[a-z_][a-z0-9_]*$/.test(sema)) {
@@ -551,8 +543,6 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
   // Havuz yeni bağlantıyı teslim ederken kendi dinleyicisini kaldırır. Sunucu bağlantıyı tam o anda keserse (kapanış iletisi el
   // sıkışmasıyla aynı pakette gelir) hata dinleyicisiz kalıp süreci düşürürdü (5282); ödünç alan kopmayı buradan öğrenir.
   const kopanlar = new WeakSet<pg.PoolClient>();
-  // Hazırlanmış sorgular bağlantıda durur; DISCARD ALL onları siler, sürücü bunu görmez. O bağlantıda artık ad verilmez.
-  const adsizlar = new WeakSet<pg.PoolClient>();
   havuz.on('connect', (istemci) => { istemci.on('error', () => { kopanlar.add(istemci); }); });
 
   // statement_timeout'u sunucu uygular; sunucu susarsa o da işlemez. İstemci sınırı ağ payı kadar
@@ -560,7 +550,7 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
   // Göçte istemci sınırı da yoktur: sunucu sınırlamadığı sorguyu istemci kesmemeli.
   const istemciSuresi = (sureMs: number | null | undefined): number | null => (goc ? null : (sureMs ?? sorguSureMs) + baglantiSureMs);
 
-  async function baglantida<T>(is: (calistir: Calistir, bozukSay: () => void, adVerme: () => void) => Promise<T>): Promise<T> {
+  async function baglantida<T>(is: (calistir: Calistir, bozukSay: () => void) => Promise<T>): Promise<T> {
     await sira.al();
     try {
       return await yerAlinmis(is);
@@ -569,7 +559,7 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
     }
   }
 
-  async function yerAlinmis<T>(is: (calistir: Calistir, bozukSay: () => void, adVerme: () => void) => Promise<T>): Promise<T> {
+  async function yerAlinmis<T>(is: (calistir: Calistir, bozukSay: () => void) => Promise<T>): Promise<T> {
     // Bağlantı kurulamadıysa sunucunun bildirdiği ret dışında her neden ulaşılamamadır (süre aşımı, ağ).
     const istemci = await havuz.connect().catch((hata: unknown) => { throw ulasilamadiIsaretle(hata); });
     let bozuk = false;
@@ -585,8 +575,7 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
         const hata = new Error('Veritabanı bağlantısı kullanılamaz durumda');
         throw ulasilamadi ? ulasilamadiIsaretle(hata) : hata;
       }
-      const sorgu = parametreler === undefined ? istemci.query(sql)
-        : istemci.query({ text: sql, values: [...parametreler], ...(secenek.planSakla === true && !adsizlar.has(istemci) ? { name: sorguAdi(sql) } : {}) });
+      const sorgu = parametreler === undefined ? istemci.query(sql) : istemci.query(sql, [...parametreler]);
       try {
         const istemciSureMs = istemciSuresi(sureMs);
         const sonuc = await (istemciSureMs === null ? sorgu : sureli(sorgu, istemciSureMs));
@@ -607,7 +596,7 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
       }
     };
     try {
-      return await is(calistir, () => { bozuk = true; }, () => { adsizlar.add(istemci); });
+      return await is(calistir, () => { bozuk = true; });
     } finally {
       // Kopan bağlantı kapanırken hata vermeyi sürdürebilir; dinleyici yalnız sağlam bağlantıdan alınır.
       if (!bozuk) istemci.removeListener('error', koptu);
@@ -678,9 +667,8 @@ function ac(pgAyari: PgAyari, kimlik: PgGocKimligi, secenek: VeritabaniSecenegi,
   // iletisindeki ayarlar oturumun varsayılanıdır, kalır). Açık transaction bırakan iş orada hata alır; iş ya da temizlik
   // hata verirse bağlantı havuza dönmez, kapatılır: sunucu oturumla birlikte kilitleri ve transaction'ı düşürür.
   function oturumKos<T>(is: (db: Db) => Promise<T>): Promise<T> {
-    return baglantida(async (calistir, bozukSay, adVerme) => {
+    return baglantida(async (calistir, bozukSay) => {
       let kapali = false;
-      adVerme();
       const db = dbKur(async (sql, parametreler) => {
         if (kapali) throw new Error(OTURUM_BITTI);
         return calistir(sql, parametreler);

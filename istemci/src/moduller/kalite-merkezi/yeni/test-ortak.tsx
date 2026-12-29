@@ -11,7 +11,6 @@ import type {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmNumune, KmNumunePlaniGecmisiCevabi, KmOlcum, KmPfmeaCevabi, KmStudyoOzeti, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
-import { CerceveSayacBaglami, type CerceveSayacYazici } from '../../../ortak/rota/cerceve-sayaclari.ts';
 import { KaliteMerkeziYeni } from './KaliteMerkeziYeni.tsx';
 import type { KmKoleksiyonu } from './tipler.ts';
 
@@ -42,7 +41,7 @@ export interface SunucuSecenegi { uc?: (yontem: string, yol: string, govde: unkn
 export const BOS_LISTELER: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/hatali/bekleyenler': { kayitlar: [] }, '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/olcum-isleri': { isler: [] }, '/kalite-merkezi/alet-etkileri': { etkiler: [] }, '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
-  '/kalite-merkezi/kurullar': { kurullar: [] }, '/kalite-merkezi/ayirmalar': { ayirmalar: [] },
+  '/kalite-merkezi/kurullar': { kurullar: [] },
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -135,20 +134,14 @@ export function kmGit(gorunum: string): void {
   act(() => { void gezgin?.(gorunum ? `/kalite-merkezi/${gorunum}` : '/kalite-merkezi'); });
 }
 
-// Tarayıcının geri tuşu.
-export function kmGeri(): void { act(() => { void gezgin?.(-1); }); }
-
 // Yeni ekranı verilen görünümde açar (`/kalite-merkezi/<gorunum>`; Bugün için boş; sorgu eki olabilir).
 export function kmAc(gorunum: string, k: TestKullanicisi = YONETICI, kayitlar: TestKayitlari = {}, secenek: SunucuSecenegi = {}) {
   const sunucu = sunucuKur(k, kayitlar, secenek);
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const adres = gorunum ? `/kalite-merkezi/${gorunum}` : '/kalite-merkezi';
-  // Ekranın şeride yazdığı son sayılar; ekran kalkınca null.
-  const serit: { sayaclar: Parameters<CerceveSayacYazici>[1] } = { sayaclar: null };
-  const seritYaz: CerceveSayacYazici = (_kok, sayaclar) => { serit.sayaclar = sayaclar; };
   const sonuc = render(
     <QueryClientProvider client={istemci}>
-      <BildirimSaglayici><CerceveSayacBaglami.Provider value={seritYaz}>
+      <BildirimSaglayici>
         <MemoryRouter initialEntries={[adres]}>
           <Adres />
           <Routes>
@@ -157,10 +150,10 @@ export function kmAc(gorunum: string, k: TestKullanicisi = YONETICI, kayitlar: T
             <Route path="*" element={<p>eski ekran</p>} />
           </Routes>
         </MemoryRouter>
-      </CerceveSayacBaglami.Provider></BildirimSaglayici>
+      </BildirimSaglayici>
     </QueryClientProvider>,
   );
-  return { ...sunucu, ...sonuc, istemci, serit };
+  return { ...sunucu, ...sonuc, istemci };
 }
 
 // Kayıt yazma uçlarına giden gövdeler (koleksiyon ve kimlikle).

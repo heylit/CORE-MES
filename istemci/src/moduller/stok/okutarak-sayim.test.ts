@@ -49,17 +49,6 @@ describe('okutarak sayım', () => {
     expect([adetMi('ADET'), adetMi(' Ad '), adetMi(null), adetMi('m')]).toEqual([true, true, false, false]);
   });
 
-  it('5430: gözde bütün olmayan çubuk varsa adet birimde de okutma saymaz, payı elle yazılır; bütün çubukta her okutma birdir', () => {
-    const gozle = (miktar: string) => uygula(SAYIM_BASI, konum(41, 'A-01-1', [{ ...bakiye(1, 7), miktar }]));
-    const r = okutmaUygula(gozle('0.250'), 'LOT:LT-7', lot(1, 7));
-    expect([r.sonuc.ton, r.durum.gozler[0]!.satirlar[0]!.elle, r.durum.gozler[0]!.satirlar[0]!.miktar]).toEqual(['uyari', true, '']);
-    expect(r.sonuc.alt).toContain('çubuğun payını yaz');
-    const yazilan = miktarDegistir(r.durum, 41, 0, '0,25').gozler[0]!;
-    expect(eksikMiktar(yazilan)).toHaveLength(0);
-    expect(sayimGovdesi(yazilan).satirlar).toMatchObject([{ malzemeId: 1, partiId: 7, sayilanMiktar: '0.25' }]);
-    expect(uygula(gozle('10.000'), lot(1, 7), lot(1, 7)).gozler[0]!.satirlar[0]).toMatchObject({ elle: false, miktar: '2' });
-  });
-
   it('malzeme etiketi gözdeki tek partiye sayılır; birden çok partide lot istenir (reddedilen); partisiz gözde parti boş kalır', () => {
     const tek = okutmaUygula(uygula(SAYIM_BASI, konum(41, 'A-01-1', [bakiye(1, 7)])), 'MLZ:1', malzeme(1));
     expect(tek.durum.gozler[0]!.satirlar[0]!.partiId).toBe(7);

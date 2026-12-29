@@ -67,7 +67,7 @@ export function kaynakMetni(i: IsEmri): string | null {
 // İş emrinin değer hücreleri: emir listesinin alt satırı ve emir sayfasının adım tablosu (4678) aynısını çizer.
 export function saglamHucresi(i: IsEmri): ReactNode {
   const kb = i.kararBekliyor ?? 0;
-  return <span className="tc-ie-adim-sayisi">{adimSaglami(i) ?? YOK}{kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}</span>;
+  return <span className="tc-ie-sayi">{adimSaglami(i) ?? YOK}{kb > 0 && <span title="İlk parça kararı bekleyen sağlam sayım"><Rozet ton="uyari" gorunum="cizgi">+{kb} karar</Rozet></span>}</span>;
 }
 export function hurdaHucresi(i: IsEmri): ReactNode {
   const n = adimHurdasi(i);
@@ -78,7 +78,7 @@ export function kalitedeRozeti(i: IsEmri): ReactNode {
   return kalitede > 0 && <span title="Kalite kararı bekleyen hatalı parça; sonraki adımların hedefinde yok"><Rozet ton="uyari" gorunum="cizgi">{kalitede} kalitede</Rozet></span>;
 }
 export function hataliHucresi(i: IsEmri): ReactNode {
-  return <span className="tc-ie-adim-sayisi">{adimHatalisi(i) ?? YOK}{kalitedeRozeti(i)}</span>;
+  return <span className="tc-ie-sayi">{adimHatalisi(i) ?? YOK}{kalitedeRozeti(i)}</span>;
 }
 // 4695 D5: sayım düzeltilince kendiliğinden kalkar.
 export const girenAsimiRozeti = (a: { giren: number; sayilan: number }): ReactNode => (

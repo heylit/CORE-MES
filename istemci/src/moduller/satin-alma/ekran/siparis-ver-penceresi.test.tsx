@@ -3,7 +3,7 @@ import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import '../merkez/store.ts';
 import { S, V } from '../merkez/store.ts';
-import { SIPARIS_PENCERESI, siparisDuzenleAc, siparisVerAc, siparisVerKapat, siparisVerilecekMi } from '../merkez/siparis-penceresi.ts';
+import { SIPARIS_PENCERESI, siparisDuzenleAc, siparisVerAc, siparisVerilecekMi } from '../merkez/siparis-penceresi.ts';
 import { merkezAc } from '../merkez/bagla.ts';
 import { firmaSec, taslagiBirak, taslak } from '../merkez/siparis-satirlari.ts';
 import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, reactYaz, talepYuklendi, testOturumuYaz } from '../merkez/test-ekrani.ts';
@@ -113,20 +113,6 @@ describe('4467 sipariş penceresi', () => {
     expect(alt).toMatch(/11\.220.*11\.220.*KDV hariç, başkasına ödenen masraf dahil$/);
     expect(await ozet('170', null, '192,00')).toEqual(['Nakliye: 40,00', 'Ara toplam: 160,00', 'KDV %20: 32,00', 'Genel toplam: 192,00']);
     expect(alt).toMatch(/KDV hariç$/);
-  });
-
-  it('bölünen talepte nakliyesi iptal edilen parçada kalan tedarikçi siparişi verene yazar; bölünmemiş talepte uyarı yoktur', async () => {
-    await bagla();
-    const r = S.requests[TALEP.id]!, q = r.quotes[0]!;
-    siparisVerAc(TALEP.id);
-    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-ozet')).not.toBeNull());
-    expect(pencere()!.textContent).not.toContain('Nakliye ve masraf');
-    siparisVerKapat();
-    S.requests['orn-ek'] = { ...r, id: 'orn-ek', no: 'ST-ORN-4467-2', status: 'cancelled', quotes: [{ ...q, id: 'orn-ek-q' }], award: { ...r.award!, quoteId: 'orn-ek-q' } };
-    S.requests[TALEP.id] = { ...r, ayrilma: { ayrilanlar: [{ id: 'orn-ek' }] } as unknown as NonNullable<typeof r.ayrilma>, quotes: [{ ...q, shipping: 0 }] };
-    siparisVerAc(TALEP.id);
-    await vi.waitFor(() => expect(pencere()?.textContent).toContain('ORN Tedarik: Nakliyesi ve masrafı ST-ORN-4467-2 talebinde kaldı, oradaki karar kalktı; bu tutara girmedi'));
-    delete S.requests['orn-ek'];
   });
 
   it('5259: sipariş kararda olmayan firmaya verilirse onaylı tutarın başkasına ödeneni içerdiği yine yazar', async () => {
@@ -586,14 +572,6 @@ describe('4467 sipariş penceresi', () => {
       reactYaz(alan('Teslim yöntemi'), 'firma_getirir');
       await vi.waitFor(() => expect(alan('Teslim şekli').value).toBe('DAP'));
       expect(alan('İskonto (%)').value).toBe('10');
-      bitir();
-    });
-
-    it('5416: fason siparişinde alan yalnız dönüşü sorar; seçim yine kaydedilir', async () => {
-      const bitir = await ac({ ...TALEP, kalemBaglari: [{ kalemId: K1, uygulanan: null, fason: { isEmriId: 91, uretimEmriId: 90, emirNo: 'UE-ORN-5416', opNo: 20, adim: 'ORN kaplama', firmaId: 3, firmaAdi: 'ORN Tedarik' } }] });
-      expect(alan('Teslim yöntemi')).toBeUndefined();
-      reactYaz(alan('Dönüşte malı kim getirecek?'), 'biz_alacagiz');
-      await vi.waitFor(() => expect(alan('Dönüşte malı kim getirecek?').value).toBe('biz_alacagiz'));
       bitir();
     });
 

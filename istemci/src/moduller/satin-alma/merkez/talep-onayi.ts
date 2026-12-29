@@ -3,17 +3,13 @@ import type { PurchaseRequest } from './tipler.ts';
 import { esc, fmtTs } from './util.ts';
 import { kararVeren } from './onaylayan.ts';
 
-// 4416 a: talebin kendi onayı. Defterin son kaydı hâli söyler: gönder bekliyor (1. onay verildiyse de gönder satırıdır), ret sahibinde; onay talebi taslağa geçirir.
+// 4416 a: talebin kendi onayı (tek adım). Defterin son kaydı hâli söyler: gönder bekliyor, ret sahibinde; onay talebi taslağa geçirir.
 export type TalepOnayiHali = 'bekliyor' | 'reddedildi' | null;
 
 // 5124: içerik kaydı ('duzenleme') karar değildir; hâl ondan önceki kayıttan okunur (sunucudaki sonOnayKaydi ile aynı).
 export function sonTalepOnayi(r: Pick<PurchaseRequest, 'talepOnaylari'>): TalepOnayi | null {
   return r.talepOnaylari?.findLast((x) => x.onayKaldirma !== 'duzenleme') ?? null;
 }
-
-/** Talep 1. onayı (planlama) bekliyor; 2. onaycının sırası gelmedi. */
-export const planlamaBekliyorMu = (r: Pick<PurchaseRequest, 'status' | 'talepOnaylari'>): boolean =>
-  r.status === 'reqApproval' && sonTalepOnayi(r)?.asama === 'planlama_bekliyor';
 
 export function talepOnayiHali(r: Pick<PurchaseRequest, 'status' | 'talepOnaylari'>): TalepOnayiHali {
   if (r.status !== 'reqApproval') return null;
@@ -29,13 +25,11 @@ export function talepiOnaylayabilir(r: Pick<PurchaseRequest, 'status' | 'talepOn
 const TUR_ADI: Record<TalepOnayi['tur'], string> = { gonder: 'Onaya gönderildi', onay: 'Onaylandı', ret: 'Reddedildi' };
 // 5124: onayın kaldırılması ve onaysız düzenleme deftere ret satırı olarak girer; ret diye okunmaz.
 const KALDIRMA_ADI: Record<NonNullable<TalepOnayi['onayKaldirma']>, string> = { kaldirma: 'Onayı kaldırıldı', duzenleme: 'Düzenlendi' };
-const kayitAdi = (x: TalepOnayi): string => (x.onayKaldirma ? KALDIRMA_ADI[x.onayKaldirma]
-  : x.asama !== 'planlama' ? TUR_ADI[x.tur] : x.tur === 'ret' ? '1. onayda reddedildi' : '1. onay verildi');
 
 function gecmisHTML(r: PurchaseRequest): string {
   const kayitlar = r.talepOnaylari ?? [];
   if (!kayitlar.length) return '';
-  return `<ul class="sa-oy-gecmis">${kayitlar.map((x) => `<li><span><b>${kayitAdi(x)}</b>, ${esc(kararVeren({ name: x.kisiAdi ?? '', vekaleten: x.vekaletenAdi }))}, ${fmtTs(Date.parse(x.zaman))}${x.dortGozsuz ? ' <span class="flag warn">dört gözsüz</span>' : ''}${x.notlar ? `: ${esc(x.notlar)}` : ''}</span></li>`).join('')}</ul>`;
+  return `<ul class="sa-oy-gecmis">${kayitlar.map((x) => `<li><span><b>${x.onayKaldirma ? KALDIRMA_ADI[x.onayKaldirma] : TUR_ADI[x.tur]}</b>, ${esc(kararVeren({ name: x.kisiAdi ?? '', vekaleten: x.vekaletenAdi }))}, ${fmtTs(Date.parse(x.zaman))}${x.dortGozsuz ? ' <span class="flag warn">dört gözsüz</span>' : ''}${x.notlar ? `: ${esc(x.notlar)}` : ''}</span></li>`).join('')}</ul>`;
 }
 
 /** Talebin onayı kaldırıldı ve henüz yeniden gönderilmedi (son gönderimden sonra kaldırma satırı var). */

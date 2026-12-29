@@ -10,7 +10,6 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { smartesFarklari, takiliSayimlar, telafiKayitlari, telafiNetleri } from '../../smartes/disari.ts';
 import { donusHucresiKilitleri, uretimGirisiEmirleri, uretimGirisiKayitlari as adimKayitlari } from '../../uretim-emirleri/disari.ts';
 import { adimDurumlari, bitirilmediMi, firmasizKayitNotu, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
-import { fasonKarariBittiMi } from './fason-gkk.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Süzgeç ve sayılar bütün emirler üzerindendir, sayfa en son kesilir. Yalnız okur.
 export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): Promise<UretimGirisiCevabi> {
@@ -37,13 +36,6 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
     satirlar: ({ sinir, atla }) => Promise.resolve(secilen.slice(atla, atla + sinir)),
   });
   const donus = await donusHucresiKilitleri(db, liste.satirlar.filter((x) => x.emir.adimlar.some((a) => a.fason)).map((x) => x.emir.id));
-  // Kapanışını kalite kararı veren fason son karardan sonra açık kalmış olabilir (karar verilirken katılacak parça bekleniyordu).
-  const kararBitti = new Set<number>();
-  for (const { emir } of liste.satirlar) for (const a of emir.adimlar) {
-    const d = donus.get(a.isEmriId);
-    if (!a.fason || d === undefined || d.hurda === null || !bitirilmediMi(a, d, true)) continue;
-    if (await fasonKarariBittiMi(db, { isEmriId: a.isEmriId, uretimEmriId: emir.id, opNo: a.opNo, donen: a.saglam ?? 0 })) kararBitti.add(a.isEmriId);
-  }
   const telafi = await telafiNetleri(db, liste.satirlar.flatMap((x) => x.emir.adimlar.filter((a) => a.smartes).map((a) => a.isEmriId)));
   return {
     ...liste,
@@ -54,7 +46,7 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, yer: yer(a), makine: makinesi(a), fason: a.fason, smartes: a.smartes, durum: a.durum,
         gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, donenKilidi: donus.get(a.isEmriId)?.saglam ?? null, hasarliKilidi: donus.get(a.isEmriId)?.hurda ?? null,
         katilacak: a.katilacak === null ? null : { adet: a.katilacak.adet, metin: a.katilacak.metin },
-        bitirilmedi: bitirilmediMi(a, donus.get(a.isEmriId) ?? null, kararBitti.has(a.isEmriId)), acikTelafi: beklenenTelafi(telafi.get(a.isEmriId)?.beklenen), denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
+        bitirilmedi: bitirilmediMi(a, donus.get(a.isEmriId) ?? null), acikTelafi: beklenenTelafi(telafi.get(a.isEmriId)?.beklenen), denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
       })),
     })),
     sayilar: Object.fromEntries(URETIM_GIRISI_SUZGECLERI.map((z) => [z, uyan.filter((x) => suzgectenGecer(z, x)).length])) as Record<UretimGirisiSuzgeci, number>,

@@ -120,7 +120,7 @@ test('satın alma talebi: iki adres de talebi açar, öteki talebe geçilir; sil
   for (const x of ['A', 'B']) {
     const id = randomUUID();
     await yaz(page.request, '/satin-alma-talepleri/ac', {
-      id, baslik: `ORN talep ${ek} ${x}`, kategori: 'Üretim', birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
+      id, baslik: `ORN talep ${ek} ${x}`, birim: null, talepEdenKisiId: null, oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
       kalemler: [{ id: randomUUID(), katalogId: null, ad: `ORN kalem ${x}`, ozellik: '', miktar: '1', birim: 'adet', kategori: '' }],
       teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], hareketler: [], senaryolar: [],
     });

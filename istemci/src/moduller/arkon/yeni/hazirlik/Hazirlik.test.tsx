@@ -960,7 +960,6 @@ const sahteApi = (paket: Partial<Pkg>, is: Partial<Order> = {}) => {
     is: o, paket: paket as Pkg, ayar: istasyonAyari(paket as Pkg), kayit: (o.sr || {}) as PanelArayuzu['kayit'],
     yap: (etiket, _s, _t, f) => { yapilan.push({ etiket, sonuc: f(o) }); }, sessiz: (f) => { yapilan.push({ etiket: '', sonuc: f(o) }); }, sunucuSaydi: (f) => { yapilan.push({ etiket: '', sonuc: f(o) }); },
     soyle: (m) => { yapilan.push({ etiket: m, sonuc: {} }); }, sonIleti: () => {}, okut: () => {},
-    kusurluAyir: (k) => { yapilan.push({ etiket: k.not, sonuc: k.kayit(o, 1) }); }, adetler: { kusurlu: 0, kalan: 10 },
   };
   return { api, yapilan };
 };

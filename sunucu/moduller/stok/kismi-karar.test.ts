@@ -15,7 +15,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { kilitteBekleyenler, malKabulAlaniCiz, reworkuOnayla } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4877 D2b: kararı bekleyen hatalı partinin bir kısmına karar. Ölçü, operatörün aynı parçaları baştan ayrı ayrı girmiş olmasıdır: referans
 // test içinde gerçekten koşar, sayı elle yazılmaz.
@@ -173,9 +173,6 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
   async function kararVer(kayit: number, karar: HataliKarari, ek: Pick<Partial<KmHataliKararGovdesi>, 'adet' | 'beklenenAdet' | 'inceleme'> = {}): Promise<KmHataliKararCevabi> {
     const c = await kararIste(kayit, karar, ek);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    if (karar !== 'rework') return c.govde;
-    const p = await reworkuOnayla(o().vt, c.govde.kayit.id, (yol, govde) => istek('planlama_proje', 'POST', yol, govde));
-    assert.equal(p.durum, 200, JSON.stringify(p.govde));
     return c.govde;
   }
   const kayitlar = (e: number) => o().vt.sorgu<{ id: number; adet: number; karar: string | null; bolunen: number | null; ilk: number | null; hedef: number }>(
@@ -229,7 +226,7 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
           const x = await calisan(yol);
           const bes = await hatali(x, 5);
           const c = await kararVer(bes, ilk, { adet: 2, beklenenAdet: 5 });
-          assert.deepEqual([c.kayit.adet, c.kayit.karar ?? c.oneri?.durum, c.kayit.bolunenKayitId, c.kalan], [2, ilk === 'rework' ? 'bekliyor' : ilk, bes, { kayitId: bes, adet: 3 }]);
+          assert.deepEqual([c.kayit.adet, c.kayit.karar, c.kayit.bolunenKayitId, c.kalan], [2, ilk, bes, { kayitId: bes, adet: 3 }]);
           assert.deepEqual(sade(await sonuc(x)), sade(ara), `${ilk}, 3 adet bekler`);
           await kararVer(bes, sonra, { beklenenAdet: 3 });
           const olan = await sonuc(x);
@@ -434,7 +431,7 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
     `SELECT r.id, r.lot_no AS "lotNo", r.adet, r.durum, r.hatali_kaydi_id AS kayit, r.bolunen_refakat_partisi_id AS bolunen, s.ust_refakat_partisi_id AS ust
        FROM stok_refakat_partisi r JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = r.id AND s.tur = 'karantina' WHERE r.uretim_emri_id = $1 ORDER BY r.id`, [x.e]);
 
-  test('KB-8, KB-9: hatalı lotu bölünür, payı ikisine bölünür, üst lot ve toplam stok değişmez; eski etiket okutulunca bugün geçerli etiketler söylenir, iş başlamaz', async () => {
+  test('KB-8, KB-9: hatalı lotu bölünür, üst lot ve stok değişmez; eski etiket okutulunca bugün geçerli etiketler söylenir, iş başlamaz', async () => {
     const x = await calisan('kol');
     const bes = await hatali(x, 5);
     const eski = (await lotlari(x))[0]!;
@@ -447,11 +444,7 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
     assert.deepEqual(l.map((r) => [r.adet, r.durum, r.kayit === bes, r.bolunen, r.ust]), [
       [5, 'iptal', false, null, eski.ust], [2, 'acik', false, eski.id, eski.ust], [3, 'acik', true, eski.id, eski.ust]]);
     assert.deepEqual(await saglam(), once);
-    const paylar = async () => (await o().vt.sorgu<{ lot: number; kalite: string; m: string }>(
-      `SELECT p.refakat_partisi_id::int AS lot, b.kalite_durumu AS kalite, b.miktar::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
-        WHERE p.refakat_partisi_id = ANY($1::int[]) AND b.miktar <> 0 ORDER BY 1`, [l.map((r) => r.id)])).map((r) => [r.lot, r.kalite, r.m]);
-    assert.deepEqual(await paylar(), [[a.id, 'red', '2.000'], [b.id, 'karar_bekliyor', '3.000']]);
-    assert.equal((await satirSayisi(x))['hareket'], sayi['hareket']! + 3, 'iki pay taşıması ve red kararı; üst lota hareket yazılmaz');
+    assert.equal((await satirSayisi(x))['hareket'], sayi['hareket'], 'bölme stok hareketi yazmaz');
 
     const okut = async (kod: string) => { const c = await istek<Hata>('operator', 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`); return [c.durum, c.govde.mesaj]; };
     assert.deepEqual(await okut(eski.lotNo), [400, `Bu etiket bölündü: ${a.lotNo} 2 adet, ${b.lotNo} 3 adet. Yeni etiketi basın.`]);

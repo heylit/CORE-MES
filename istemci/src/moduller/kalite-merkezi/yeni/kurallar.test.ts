@@ -116,7 +116,5 @@ describe('değişiklik izi', () => {
     expect(izFarki(null, { a: 1 })).toEqual([]);
     expect(izFarki({ durum: 'Açık', guncelleme: 'x', pin: '1' }, { durum: 'Kapalı', guncelleme: 'y', pin: '2' }))
       .toEqual([{ alan: 'Durum', eski: 'Açık', yeni: 'Kapalı' }, { alan: 'PIN', eski: '***', yeni: '***' }]);
-    expect(izFarki({ kirmiziSayilan: [{ miktar: '2' }], miktar: '2' }, { miktar: '3' }), 'sunucunun alanı kişinin değişikliği değildir')
-      .toEqual([expect.objectContaining({ eski: '2', yeni: '3' })]);
   });
 });

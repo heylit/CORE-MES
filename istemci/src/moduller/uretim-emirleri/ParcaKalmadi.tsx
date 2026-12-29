@@ -13,7 +13,7 @@ export function ParcaKalmadiSeridi({ telafi, children }: { telafi: MenuOgesi | u
         <span>Önceki adımlarda parçaların hepsi hurda ya da red oldu; sıradaki adıma parça kalmadı.</span>
       </div>
       <div className="tc-emir-serit-dugmeler">
-        {telafi && <Dugme simge="rotate" disabled={telafi.pasif === true} title={telafi.pasifNedeni} onClick={() => { telafi.sec(); }}>{telafi.baslik}</Dugme>}
+        {telafi && <Dugme simge="plus" disabled={telafi.pasif === true} title={telafi.pasifNedeni} onClick={() => { telafi.sec(); }}>{telafi.baslik}</Dugme>}
         {children}
       </div>
     </section>

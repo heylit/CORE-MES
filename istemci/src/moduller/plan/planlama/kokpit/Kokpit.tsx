@@ -69,7 +69,6 @@ import { AdimPanosu } from './AdimPanosu.tsx';
 import { adimSayimlari } from './pano.ts';
 import { gerideOzeti } from './plan-gercek.ts';
 import { HazirlikBaglami, hazirliksizOzeti, useHazirlikOzeti } from './hazirlik.ts';
-import { DISARIDA_NOTU, cikarilabilirler, cikarilanSayisi, cikarmaIletisi, disaridaKalanlar } from './plandan-cikar.ts';
 import { EmirAdimlari, SiraSeridi, type GeriOzeti, type PlanlaDurumu, type PlanlaIstegi, type YerlestirmeHedefi } from './Yerlestirme.tsx';
 import { ilkKart, kartAnahtari, kokCozucu, siparisAramasi, siraKartlari } from './yerlestirme.ts';
 import { Tur, type TurDurumu } from './Tur.tsx';
@@ -312,8 +311,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const engelGruplari = useMemo(() => engeller(p, m, cx, ufukSonu, zaman), [p, m, cx, ufukSonu, zaman]);
   const engelOzet = useMemo(() => engelOzeti(p, engelGruplari), [p, engelGruplari]);
   const engelAc = (): void => { if (!engelAcik) sec(null, null); setAyarAcik(false); setAyarYon(null); setKapasiteAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(!engelAcik); };
-  const plansizlar = useMemo(() => m.emirler.filter((e) => e.durum === 'plansiz' && e.cikarildi === undefined).map((e) => e.id), [m]);
-  const cikarilanlar = useMemo(() => cikarilanSayisi(m.emirler), [m]);
+  const plansizlar = useMemo(() => m.emirler.filter((e) => e.durum === 'plansiz').map((e) => e.id), [m]);
   const geride = useMemo(() => gerideEmirleri(m), [m]);
   // Değişiklik çubuğu sayfanın açıldığı andaki sayılarla karşılaştırır.
   const ilk = useRef(say);
@@ -370,20 +368,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Yeniden planlama isteği taslağa kendi satırıyla yazılır (Geri onu ve dizmesini birlikte alır); plan taslağın görünümünde yeniden dizilir.
   const yenidenPlanla = useCallback(async (isler: readonly string[], ileti: string, kilitKaldir = false, baslamisDiz = false): Promise<boolean> => {
     if (!taslak || !yazabilir || salt || isler.length === 0) return false;
-    let disarida: string | null = null;
     // Sonuç dizme bitince söylenir: komut yazıldığında plan henüz yeniden dizilmemiştir (kişi düğmenin işe yaradığını bitişte görür).
-    const tamam = await taslak.yaz({ tur: 'yeniden-planla', isler: [...isler], ...(kilitKaldir ? { kilitKaldir: true } : {}), ...(baslamisDiz ? { baslamisDiz: true } : {}) }, true, (r) => { disarida = disaridaKalanlar(r, m, isler); });
-    if (tamam) planlaIletisi([ileti, disarida, 'Geri al ile alınır.'].filter((x) => x !== null).join(' '));
+    const tamam = await taslak.yaz({ tur: 'yeniden-planla', isler: [...isler], ...(kilitKaldir ? { kilitKaldir: true } : {}), ...(baslamisDiz ? { baslamisDiz: true } : {}) });
+    if (tamam) planlaIletisi(`${ileti} Geri al ile alınır.`);
     return tamam;
-  }, [taslak, yazabilir, salt, planlaIletisi, m]);
-  // 5388: seçilen emirler plandan çıkar; canlıya alınana kadar atölye görmez.
-  const plandanCikar = useCallback(async (emirler: readonly string[]): Promise<void> => {
-    if (!taslak || !yazabilir || salt || emirler.length === 0) return;
-    let ileti = '';
-    if (await taslak.yaz({ tur: 'plandan-cikar', emirler: [...emirler] }, true, (r) => { ileti = cikarmaIletisi(c, r, m, hazirlik, emirler); })) bildir('bilgi', `${ileti} Geri al ile alınır.`);
-  }, [taslak, yazabilir, salt, c, m, hazirlik, bildir]);
-  const cikabilen = useMemo(() => cikarilabilirler(c, m), [c, m]);
-  const cikar = c.plan === null || !yazabilir || salt ? null : { emirler: cikabilen, yap: (l: readonly string[]) => { void plandanCikar(l); } };
+  }, [taslak, yazabilir, salt, planlaIletisi]);
   const planlaIste = useCallback((t: PlanlaIstegi['tur']) => { setPlanla((p) => ({ n: (p?.n ?? 0) + 1, tur: t })); }, []);
   // 4211: seçilen plansız emirleri verilen yönle yerleştir. Yönü farklı emre önce yön komutu yazılır (dizmesiz), sonra yerleştirme isteği; Geri
   // yalnız terminli emre verilir. Yerleştirme yazılamazsa yön komutları taslakta kalır ve kişiye söylenir (Geri al ile alınır).
@@ -1059,8 +1048,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         <button type="button" role="menuitem" disabled={planYok || plansizlar.length === 0} onClick={() => { kapat(); void yenidenPlanla(plansizlar, `${String(plansizlar.length)} plansız emir yerleştirildi.`); }}>
           <span>Plansızları yerleştir ({plansizlar.length})<small>{plansizlar.length === 0 ? 'Yeri olmayan emir yok' : planYok ? PLAN_YOK : PLANSIZ_NOTU}</small></span>
         </button>
-        {/* Düğmenin dışındadır: plansız emir yokken düğme pasif ve soluktur, not okunur kalır. */}
-        {cikarilanlar > 0 && <small className="tc-pyq-menu-not" data-cikarilan-notu="">{DISARIDA_NOTU(cikarilanlar)}</small>}
         <button type="button" role="menuitem" disabled={planYok} onClick={() => { kapat(); setBastanKur(ilkSecim('tum', null)); }}>
           <span>Baştan kur…<small>{planYok ? PLAN_YOK : BASTAN_NOTU}</small></span>
         </button>
@@ -1307,7 +1294,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
-              cikar={tur ? null : cikar}
               tasi={yazabilir && !tur && !salt ? tasiDene : null}
               bolAc={elleBolAc ? (isId, n) => { elleBolAc(isId); setBolParca(n); } : null}
               bolAcik={bolAdimi !== null && bolParca !== null ? { isId: bolAdimi, parca: bolParca } : null}
@@ -1341,7 +1327,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             m={m} p={p} kartlar={listeKartlari} acik={vurgu ? kart : null} zaman={zaman} mesgul={mesgul} hamle={yazabilir && !salt ? hamleUygula : null} surum={surum} malzemeBekleyen={malzeme?.bekleyen} kolPartileri={kol.partiler} kol={kol} adimBekle={adimBekle} adimEk={adimEk} adimSorunu={adimSorunu}
             ac={(k) => { if (k === null) secimiKaldir(); else { sec(null, null); setKart(k); setVurgu(true); } }}
             planla={yazabilir && !salt && c.plan !== null ? (k) => { void yenidenPlanla(k.emirler.filter((e) => e.durum === 'plansiz').map((e) => e.id), `${k.siparis?.no ?? k.emirler[0]?.no ?? ''} planlandı.`); } : null}
-            cikar={tur ? null : cikar}
             yenidenPlanla={yazabilir && !salt && c.plan !== null ? (k) => { void yenidenPlanla(k.emirler.map((e) => e.id), `${k.siparis?.no ?? k.emirler[0]?.no ?? ''} yeniden planlandı.`); } : null}
             tahta={listeTahtasi} satirBirincil={satirBirincil} adimSec={listeAdimSec} seciliIs={secIs}
             tasi={yazabilir && !tur && !salt ? tasiDene : null} bol={elleBolAc} bolAcik={bolAdimi} bolunmus={bolunmus} malzemeAni={malzemeAni} hedef={setYerHedefi} secimiBirak={() => { sec(null, null); }}

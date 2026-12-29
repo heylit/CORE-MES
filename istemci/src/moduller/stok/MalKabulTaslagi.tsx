@@ -4,14 +4,13 @@ import { Dugme, Simge } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import type { MalKabulTaslagiCevabi, MalKabulTaslagiKaydetCevabi } from '#paylasilan/sozlesme/stok-mal-kabul-taslagi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import type { GetirenSecimi } from './getiren.ts';
 import { korumaliPost } from './ortak.tsx';
 import { MAL_KABUL_TURU, zamanMetni } from './gorunum.ts';
 import type { MalKabulTuru } from '#paylasilan/sozlesme/stok.ts';
 
 // 3087 a: yarım kalan mal kabul kişinin hesabında taslak olarak durur; başka cihazda kalınan yerden sürer.
 // Kişi başına tek taslak; bu cihazdaki irsaliye fotoğrafları taslağa girmez (dosya cihazdadır).
-export interface TaslakFormu<S> { tur: MalKabulTuru; irsaliye: string; irsaliyeTarihi?: string; musteri?: { id: number; ad: string } | null; getiren?: GetirenSecimi; satirlar: S[] }
+export interface TaslakFormu<S> { tur: MalKabulTuru; irsaliye: string; irsaliyeTarihi?: string; musteri?: { id: number; ad: string } | null; satirlar: S[] }
 
 const BEKLE_MS = 2000;
 const ANAHTAR = [...anahtarlar.hepsi, 'mal-kabul-taslagi'] as const;

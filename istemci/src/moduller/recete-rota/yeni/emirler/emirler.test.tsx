@@ -676,15 +676,6 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect((await within(form).findByRole('button', { name: 'Ürün' })).textContent).toContain('MM-0001');
   });
 
-  it('5453: adresten "rework" türüyle açılan formda tür Seri gelir, Rework seçilemez', async () => {
-    sunucuKur(YONETICI, { durum: ornekDurum() });
-    yeniEmirAc('11', () => undefined, '100', 'rework');
-    const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-    const tur = await within(form).findByLabelText<HTMLSelectElement>(/^Emir türü/);
-    expect(tur.value).toBe('seri');
-    expect([...tur.options].map((x) => x.value)).not.toContain('rework');
-  });
-
   it('rota.emre-kopyala olmayan rotalı ürüne emir açamaz (reddedilen)', async () => {
     const d = ornekDurum();
     d.routes = { 11: { base: null, steps: [] } };
@@ -995,18 +986,9 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Emir türünü değiştir' }));
     const panel = await within(alt).findByRole('group', { name: 'Emir türünü değiştir' });
     expect((within(panel).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
-    expect([...within(panel).getByLabelText<HTMLSelectElement>('Emir türü').options].map((x) => x.value)).not.toContain('rework');
     fireEvent.change(within(panel).getByLabelText('Emir türü'), { target: { value: 'stok' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(istekler.find((i) => i.yol === '/adimli-emirler/62/emir-turu')?.govde).toEqual({ emirTuru: 'stok', surum: 4 }); });
-    cleanup();
-    // Eski "Rework" emrinin türü seçili görünür; başka türdeki emre "Rework" sunulmaz.
-    sunucuKur(YONETICI, { durum: { ...d, emirler: { ...d.emirler, orders: d.emirler.orders.map((x) => (x.id === '62' ? { ...x, tur: 'rework' as const } : x)) } } });
-    const eski = await sayfa(62);
-    fireEvent.click(within(eski).getByRole('button', { name: 'UE-0001/1 işlemleri' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Emir türünü değiştir' }));
-    const eskiPanel = await within(eski).findByRole('group', { name: 'Emir türünü değiştir' });
-    expect(within(eskiPanel).getByLabelText<HTMLSelectElement>('Emir türü').selectedOptions[0]?.textContent).toBe('Rework');
     cleanup();
     sunucuKur(YONETICI, { durum: d, yazmalar: { 'POST /adimli-emirler/62/emir-turu': () => json(409, { kod: 'CAKISMA', mesaj: 'Bu tür proje ister; projesiz emir bu türe geçmez.' }) } });
     const alt2 = await sayfa(62);
@@ -1023,9 +1005,9 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     const d = adimli('serbest');
     const ana = d.emirler!.orders[0]!;
     d.emirler = { ...d.emirler!, orders: [...d.emirler!.orders, { ...ana, id: '62', kayitNo: 62, no: 'UE-0001/1', qty: 2, parentId: ana.id, surum: 4 }] };
-    const MADDELER = ['Böl (parti ya da kol)', 'Emir türünü değiştir', 'Ana emre geri kat', 'İptal et', 'Durdur ve arşive al'];
+    const MADDELER = ['Adım ekle (ek, rework, tamir)', 'Böl (parti ya da kol)', 'Emir türünü değiştir', 'Ana emre geri kat', 'İptal et', 'Durdur ve arşive al'];
     const BEKLENEN: readonly (readonly [string, readonly string[]])[] = [
-      ['uretim-emirleri.adim-yaz', []],
+      ['uretim-emirleri.adim-yaz', ['Adım ekle (ek, rework, tamir)']],
       ['uretim-emirleri.bol-birlestir', ['Böl (parti ya da kol)', 'Ana emre geri kat']],
       ['uretim-emirleri.duzenle', ['Emir türünü değiştir']],
       ['uretim-emirleri.iptal', ['İptal et']],

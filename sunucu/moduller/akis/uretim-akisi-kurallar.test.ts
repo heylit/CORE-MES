@@ -140,20 +140,7 @@ const RAF = { id: 22, kod: 'A-01', ad: null, tur: 'raf_gozu', istasyonId: null }
 const stok = (ek: Partial<StokAkisKaynagi>): StokAkisKaynagi => ({
   id: 'sh1', tur: 'hareket', zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null, ureten: null,
   malzeme: { id: 7, ad: 'ORN-SARF', birim: 'kg' }, miktar: '2.500', karsilanan: null, kaynak: RAF, hedef: IST, istasyon: null, kaynakIstasyon: null,
-  durum: 'transfer', cikisNedeni: null, girisKaynagi: null, statuDegisti: false, geriAlindi: false, neden: null, emirsiz: false, duzelt: null, adet: null, ...ek,
-});
-
-test('5415: fasona gidecek parçanın devri Fason satırıdır; yeri ve sonucu yazar', () => {
-  const satir = (ek: Partial<StokAkisKaynagi>): unknown[] => { const s = stokAkisSatiri(stok({ tur: 'fason_devri', kaynak: IST, hedef: RAF, ...ek })); return [s.asama, s.islem, s.giren?.miktar, s.nereden?.ad, s.nereye?.ad ?? null, s.sonuc]; };
-  assert.equal(stokAkisSatiri(stok({ tur: 'fason_devri', durum: 'alindi', adet: 6 })).cikan, 6);
-  assert.deepEqual([
-    satir({ tur: 'fason_birakildi', durum: 'birakildi', hedef: null }), satir({ tur: 'fason_birakildi', durum: 'birakildi', geriAlindi: true }),
-    satir({ durum: 'alindi', karsilanan: '1.500' }), satir({ durum: 'alindi_birakmasiz' }), satir({ durum: 'geri_cekildi' }),
-  ], [
-    ['fason', 'Çıkış alanına bırakıldı', '2.500', 'ORN-İst', 'Çıkış alanı', 'yazildi'], ['fason', 'Sevkiyat alanına götürüldü', '2.500', 'ORN-İst', 'A-01', 'geri_alindi'],
-    ['fason', 'Depo teslim aldı', '1.500', 'ORN-İst', 'A-01', 'yazildi'], ['fason', 'Bırakılmadan teslim alındı', '2.500', 'ORN-İst', 'A-01', 'yazildi'],
-    ['fason', 'Bırakma geri çekildi', '2.500', 'ORN-İst', null, 'yazildi'],
-  ]);
+  durum: 'transfer', cikisNedeni: null, girisKaynagi: null, statuDegisti: false, geriAlindi: false, neden: null, emirsiz: false, duzelt: null, ...ek,
 });
 
 test('4248 G2: stok hareketi Stok satırıdır; işlem adı türden, geri alınan "geri alındı"', () => {

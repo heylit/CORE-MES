@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, gorunumDegeriMi, gorunumSiniri, tasinanGorunumAdi, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, telefondaAcikListeMi, temaCevabiYap, widgetCevabiYap, YONETIM_IMZASI,
+  anaKayitHatasi, acabildigiSayfalar, bilinmeyenMenuSayfalari, gelenBildirimTuru, gorunumDegeriMi, gorunumSiniri, tasinanGorunumAdi, menuCevabiYap, kapanisBildirilir, kategoriSecilebilir, kayitDurumu, mesaiToplami, miniPanoCevabiYap, ortanca, ozetAylari, profilAraliklari, telefondaAcikListeMi, temaCevabiYap, YONETIM_IMZASI,
   yanitImzasi, yanitSonrasiDurum,
 } from './kurallar.ts';
 
@@ -32,11 +32,6 @@ describe('profil kuralları', () => {
   test('PRF-6: kaydı olmayan kişide hepsi açık, öneri kapalı, sürüm 0; kapalı liste sıralı döner', () => {
     assert.deepEqual(miniPanoCevabiYap(null), { kapali: [], acilistaOner: false, surum: 0 });
     assert.deepEqual(miniPanoCevabiYap({ kapali: ['uretim', 'satin-alma'], acilistaOner: true, surum: 2 }), { kapali: ['satin-alma', 'uretim'], acilistaOner: true, surum: 2 });
-  });
-
-  test('PRF-17: hiç seçmemiş kişi (null) ile hepsini çıkaran kişi (boş liste) ayrı kalır', () => {
-    assert.deepEqual(widgetCevabiYap(null), { secim: null, tuslar: null, genis: [], surum: 0 });
-    assert.deepEqual(widgetCevabiYap({ secim: [], tuslar: null, genis: [], surum: 2 }), { secim: [], tuslar: null, genis: [], surum: 2 });
   });
 
   test('PRF-7: kaydı olmayan kişinin sık kullanılanı yok, sürüm 0; kayıtlı liste seçilen sırayla döner', () => {

@@ -1,14 +1,16 @@
 import { kaydedilecekKur, kurIstenir, KUR_ILETISI, quoteCalc } from "./calc.ts";
 import { DELIVERY } from "./constants.ts";
-import type { Currency, LineTerms, PriceTier, PurchaseRequest, Quote, Settings } from "./tipler.ts";
+import type { Currency, PriceTier, PurchaseRequest, Quote, Settings } from "./tipler.ts";
 import { addDays, clone, isNum, norm, todayStr, uid } from "./util.ts";
+import { kayitsizMi, teklifFirmasi } from "./teklif-listesi.ts";
 
-// Teklif girişinin taslağı, denetimi ve kaydı: kalem formu, koşullar penceresi ve toplu giriş aynısını kullanır.
+// 4442: bütün tedarikçilerin teklifleri tek seferde girilir (sütun = tedarikçi, satır = kalem fiyatı ve ticari şartlar).
+// Talep sayfasındaki eski toplu tablo (ui.ts bulk*) ve teklif tablosunun giriş kipi aynı sütunu, aynı denetimi ve aynı kaydı kullanır.
 export interface TopluSutun {
   qid: string | null; supplierId: string; newName: string; currency: Currency; fxRate: number | null; date: string; validUntil: string;
   discountPct: number; payDays: number; advancePct: number; leadDays: number | null; warrantyMonths: number | null; deliveryTerm: string;
   deliveryIncluded: boolean; shipping: number; otherCost: number; thirdPartyCost: number | null; compliant: boolean; note: string; prices: Record<string, number>;
-  tiers?: Record<string, PriceTier[]>; minQty?: Record<string, number | null>; lineTerms?: Record<string, LineTerms>; alternatives?: Quote["alternatives"];
+  tiers?: Record<string, PriceTier[]>; minQty?: Record<string, number | null>;
   /** 3404: PDF tekliften okunduysa PDF; kayıtta teklifin eki olur. */
   pdf?: { ozet: string; ad: string };
 }
@@ -17,7 +19,7 @@ export const SAYI_ALANLARI = ["fxRate", "discountPct", "payDays", "advancePct", 
 export type SayiAlani = (typeof SAYI_ALANLARI)[number];
 const YUZDE_ALANLARI: readonly SayiAlani[] = ["discountPct", "advancePct"];
 
-/** Teklifin bütününe ait alanlar: alan, adı, giriş türü. */
+/** Teklif tablosunun giriş kipinde "Teklif geneli" satırları: alan, satır adı, giriş türü (eski toplu tablonun sırası). */
 export type GirisTuru = "para" | "sayi" | "gun" | "metin" | "evet" | "tarih" | "teslim";
 export type GirisAlani = "currency" | "date" | "validUntil" | "deliveryTerm" | "deliveryIncluded" | "compliant" | "note" | SayiAlani;
 export const GIRIS_ALANLARI: readonly (readonly [GirisAlani, string, GirisTuru])[] = [
@@ -52,6 +54,15 @@ export function tekliftenSutun(q: Quote, set: Settings): TopluSutun {
   const c = clone(q);
   const kayitsiz = !q.supplierId;
   return Object.assign(topluBos(set, q.supplierId), c, { qid: q.id, supplierId: kayitsiz ? "__new" : q.supplierId, newName: kayitsiz ? q.supplierName ?? "" : "", thirdPartyCost: q.thirdPartyCost ?? null, prices: { ...q.prices } });
+}
+/** Teklif tablosunun giriş kipi: verilen tedarikçi sırasıyla, teklifi olanın kayıtlı teklifi, olmayanın boş sütunu. Anahtar teklif tablosununkidir
+ *  (kayıtsız tedarikçide "ad:<ad>"); teklifi olmayan kayıtsız tedarikçinin sütunu `kayitsizAdi` ile açılır. */
+export function topluSutunlari(r: PurchaseRequest, firmaIdleri: readonly string[], set: Settings, kayitsizAdi = ""): TopluSutun[] {
+  return firmaIdleri.map((id) => {
+    const q = (r.quotes ?? []).find((x) => teklifFirmasi(x) === id && x.source !== "siparis");
+    if (q) return tekliftenSutun(q, set);
+    return kayitsizMi(id) ? { ...topluBos(set, "__new"), newName: kayitsizAdi.trim() } : topluBos(set, id);
+  });
 }
 
 export const sutunTeklifi = (c: TopluSutun): Quote => ({ ...c, id: c.qid || "toplu", supplierName: c.newName, supplierId: c.supplierId === "__new" ? "" : c.supplierId });
@@ -111,8 +122,7 @@ export function kayitHatasi(cols: readonly TopluSutun[], set: Settings): TopluHa
     if (bh) return { mesaj: `${j + 1}. sütun: ${bh.mesaj}`, sutun: j, alan: bh.fiyat ? "fiyat" : "basamak", kalemId: bh.kalemId };
   }
   const ids = used.map((x) => (x.c.supplierId === "__new" ? "new:" + norm(x.c.newName) : x.c.supplierId));
-  // Aynı firmanın kayıtlı iki teklifi (iki para birimi) birlikte düzenlenebilir; ikinci sütun yalnız yeni açılırken hatadır.
-  const dup = ids.findIndex((v, i) => ids.indexOf(v) !== i && used[i]!.c.qid === null);
+  const dup = ids.findIndex((v, i) => ids.indexOf(v) !== i);
   if (dup >= 0) return { mesaj: "Aynı tedarikçi iki sütunda seçilmiş; birini değiştirin.", sutun: used[dup]!.j, alan: "supplierId" };
   return null;
 }
@@ -124,17 +134,14 @@ function teklifDegisti(old: Quote, q: Quote, set: Settings): boolean {
   if (SART_ALANLARI.some((f) => !esit(old[f], q[f]))) return true;
   if (!esit(kaydedilecekKur(old.currency, old.fxRate, set, old.date || todayStr()), q.fxRate)) return true;
   if (!esit(old.prices, q.prices)) return true;
-  // Boş ile hiç gelmemiş koşul aynıdır; yalnız değer değişince teklif yazılır.
-  const kosullar = (x: Quote) => Object.keys(q.prices).sort().map((k) => { const t = x.lineTerms?.[k]; return [k, t?.disc || null, t?.lead ?? null, t?.pay ?? null, t?.term ?? null, x.minQty?.[k] ?? null]; });
-  if (!esit(kosullar(old), kosullar(q))) return true;
   return q.tiers !== undefined && !esit(basamakTemiz(old.tiers ?? {}), q.tiers);
 }
 export interface TopluKayit { talep: PurchaseRequest; eklenen: number; guncellenen: number; pdfEkleri: { qid: string; pdf: { ozet: string; ad: string } }[]; gunluk: string }
 /** Sütunlardan talebin yeni hâli. Kayıtlı teklif güncellenir (toplam değişince revizyon artar, ilk toplam korunur), yeni teklif eklenir;
- *  sütunda olmayan alanlar (ödeme yöntemi) eski teklifte kalır. Denetim `kayitHatasi`ndadır. */
+ *  sütunda olmayan alanlar (ödeme yöntemi, alternatif, en az miktar) eski teklifte kalır. Denetim `kayitHatasi`ndadır. */
 export function topluKayit(r: PurchaseRequest, cols: readonly TopluSutun[], set: Settings, tedarikciler: Readonly<Record<string, { name: string }>>, firmaAdi: (id: string) => string): TopluKayit {
   const n = clone(r); n.quotes = n.quotes ?? [];
-  const eklenen: string[] = [], guncellenen: string[] = [];
+  let eklenen = 0, guncellenen = 0;
   const pdfEkleri: TopluKayit["pdfEkleri"] = [];
   for (const { c } of kaydedilecekSutunlar(cols)) {
     let supId = c.supplierId;
@@ -150,26 +157,24 @@ export function topluKayit(r: PurchaseRequest, cols: readonly TopluSutun[], set:
       thirdPartyCost: baskasininMasrafi(n.quotes.find((x) => x.id === c.qid), c.otherCost || 0, c.thirdPartyCost),
       deliveryTerm: c.deliveryTerm || "", deliveryIncluded: !!c.deliveryIncluded, leadDays: c.leadDays, payDays: c.payDays || 0, advancePct: c.advancePct || 0,
       warrantyMonths: c.warrantyMonths, compliant: c.compliant !== false, note: c.note || "",
-      ...(c.tiers ? { tiers: basamakTemiz(c.tiers) } : {}), ...(c.minQty ? { minQty: c.minQty } : {}), ...(c.lineTerms ? { lineTerms: c.lineTerms } : {}),
-      ...(c.alternatives ? { alternatives: c.alternatives } : {}),
+      ...(c.tiers ? { tiers: basamakTemiz(c.tiers) } : {}),
     };
     if (c.pdf) pdfEkleri.push({ qid: q.id, pdf: c.pdf });
     const total = quoteCalc(n, q, set).total;
     const i = n.quotes.findIndex((x) => x.id === q.id);
-    if (i < 0) { q.firstTotal = total; q.createdAt = Date.now(); n.quotes.push(q); eklenen.push(q.supplierName); continue; }
+    if (i < 0) { q.firstTotal = total; q.createdAt = Date.now(); n.quotes.push(q); eklenen++; continue; }
     const old = n.quotes[i]!;
     // Dokunulmayan teklif yazılmaz: tablo bütün tedarikçileri taşır, yalnız değişen teklif güncellenir.
     if (!teklifDegisti(old, q, set)) continue;
     const oldTotal = quoteCalc(n, old, set).total;
     q.firstTotal = isNum(old.firstTotal) ? old.firstTotal : oldTotal; q.createdAt = old.createdAt; q.revisions = old.revisions || 0;
     if (Math.abs(oldTotal - total) > 0.005) q.revisions = (q.revisions ?? 0) + 1;
-    guncellenen.push(q.supplierName);
+    guncellenen++;
     n.quotes[i] = Object.assign({}, old, q);
   }
   if (n.status === "draft") n.status = "rfq";
   if (n.status === "rfq" && n.quotes.length >= set.minQuotes) n.status = "eval";
-  const gunluk = [eklenen.length ? `Teklif girildi: ${eklenen.join(", ")}` : "", guncellenen.length ? `Teklif güncellendi: ${guncellenen.join(", ")}` : ""].filter(Boolean).join("; ");
-  return { talep: n, eklenen: eklenen.length, guncellenen: guncellenen.length, pdfEkleri, gunluk };
+  return { talep: n, eklenen, guncellenen, pdfEkleri, gunluk: `Toplu teklif girişi: ${eklenen} yeni${guncellenen ? `, ${guncellenen} güncellendi` : ""}` };
 }
 
 /** Excel'den blok yapıştırma: satırlar kalem, sütunlar tedarikçi; başlangıç hücresinden sağa ve aşağı. Taşan sütun yok sayılır

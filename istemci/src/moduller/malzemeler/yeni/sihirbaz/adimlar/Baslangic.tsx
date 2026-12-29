@@ -10,7 +10,7 @@ import { metinTaslagi } from '../acilis.ts';
 import { aileler, formlar, girdiler } from '../turler.ts';
 import type { Aile, Tur } from '../../kurallar/index.ts';
 import { useSihirbaz } from '../baglam.ts';
-import { aileDegisinceGenel, aileDegisinceTicari, type Taslak } from '../durum.ts';
+import { aileDegisinceTicari, type Taslak } from '../durum.ts';
 import { AktifSuzgecler, Suzgecler } from '../../katalog/Suzgecler.tsx';
 import { suzulmus, type FiltreSecimi } from '../../katalog/liste.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
@@ -31,8 +31,8 @@ export function Baslangic() {
   const aileSec = (k: string) => {
     let y: Taslak = d;
     if (d.fam !== k) {
-      const bos = K.newDraft(b);
-      y = { ...bos, fam: k, id: d.id, standart: d.standart, com: aileDegisinceTicari(d.com, bos.com), g: aileDegisinceGenel(d.g, bos.g) };
+      y = { ...K.newDraft(b), fam: k, id: d.id, standart: d.standart };
+      y.com = aileDegisinceTicari(d.com, K.newDraft(b).com);
       y.cls = Object.keys(b.t.FAMS[k]?.classes ?? {})[0] ?? null;
       if (k === 'diger') y.grade = '__ozel';
     }

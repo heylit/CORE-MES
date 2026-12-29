@@ -39,7 +39,7 @@ export const icDenetimUclari = [
     isle: ({ db, kullanici, parametre, govde }) => icDenetimCevapla(db, kullanici, parametre.id, govde),
   }),
   uc({
-    yontem: 'POST', yol: `${YOL}/:id/bitir`, yetki: YAZMA, kilitlenmedeYinele: true, parametre: icDenetimParametresi, cevap: icDenetimCevabi,
+    yontem: 'POST', yol: `${YOL}/:id/bitir`, yetki: YAZMA, parametre: icDenetimParametresi, cevap: icDenetimCevabi,
     isle: ({ db, kullanici, parametre }) => icDenetimBitir(db, kullanici, parametre.id),
   }),
   uc({

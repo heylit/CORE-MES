@@ -14,8 +14,8 @@ export const OLCUM_ISLERI_ANAHTARI = ['kalite-merkezi', 'olcum-isleri'] as const
 const YOKLAMA_MS = 15_000;
 const SONUC = { onay: 'Numune onaylandı', ret: 'Numune reddedildi, uygunsuzluk kaydı açıldı', sapma: 'Numune sapmayla onaylandı' } as const;
 
-export const useOlcumIsleri = (aralik = YOKLAMA_MS) => useQuery({
-  queryKey: OLCUM_ISLERI_ANAHTARI, queryFn: () => api.get<KmOlcumIsleriCevabi>('/kalite-merkezi/olcum-isleri'), refetchInterval: aralik,
+export const useOlcumIsleri = () => useQuery({
+  queryKey: OLCUM_ISLERI_ANAHTARI, queryFn: () => api.get<KmOlcumIsleriCevabi>('/kalite-merkezi/olcum-isleri'), refetchInterval: YOKLAMA_MS,
 });
 
 export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat, bitti }: PanelAkisi & { is: KmOlcumIsi; yazabilir: boolean; onaylayabilir: boolean }) {

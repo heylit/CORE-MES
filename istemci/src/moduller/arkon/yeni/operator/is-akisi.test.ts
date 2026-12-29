@@ -6,7 +6,7 @@ import { akisKarari, type AkisGirdisi } from './is-akisi.ts';
 const YOK = { satir: 0, adet: 0 };
 const pay = (adet: number | null, satir = 1) => ({ satir, adet });
 const ozet = (ek: Partial<IsinMalzemeOzeti> = {}, liste: 'okundu' | 'okunuyor' | 'okunamadi' = 'okundu'): IsinMalzemesi => ({
-  hal: 'okundu', ozet: { girdi: 1, gelen: YOK, elde: 30, eksik: 0, bekleyen: null, elden: null, hazir: YOK, fason: YOK, burada: YOK, depoda: YOK, belirsiz: YOK, kalite: YOK, edilen: 0, ...ek }, liste,
+  hal: 'okundu', ozet: { girdi: 1, gelen: YOK, elde: 30, eksik: 0, bekleyen: null, elden: null, hazir: YOK, fason: YOK, burada: YOK, belirsiz: YOK, kalite: YOK, edilen: 0, ...ek }, liste,
 });
 const girdi = (ek: Partial<AkisGirdisi> = {}): AkisGirdisi => ({ durum: 'running', iyi: 3, hedef: 30, kalan: Math.max(0, (ek.hedef ?? 30) - (ek.iyi ?? 3)), hazirlik: { hal: 'okundu', eksik: 0, zorunlu: 0 }, ayar: { sureDk: null, yapildi: true }, uretimAcik: true, malzeme: ozet(), ...ek });
 const karar = (ek: Partial<AkisGirdisi>) => {
@@ -38,11 +38,6 @@ describe('adımların durum yazısı', () => {
   it('biten işin adımı listeden düşünce Teslim al "Gerekmez" demez', () => {
     const { al } = karar({ durum: 'done', malzeme: ozet({ girdi: 0, elde: null, eksik: null }) });
     expect([al.yazi, al.hal]).toEqual(['Bitti', 'sonra']);
-  });
-  it('depoda duran parça Teslim et adımını ancak işin bütün parçası sayılınca bitirir', () => {
-    const malzeme = ozet({ depoda: pay(30) });
-    const yari = karar({ iyi: 3, malzeme: ozet({ depoda: pay(3) }) }).et, dolu = karar({ iyi: 30, malzeme }).et, biten = karar({ durum: 'done', iyi: 30, malzeme }).et;
-    expect([[yari.yazi, yari.hal], [dolu.yazi, dolu.hal], [biten.yazi, biten.hal]]).toEqual([['3 depoda', 'sonra'], ['30 depoda', 'bitti'], ['30 depoda', 'bitti']]);
   });
   it('iş listede yokken yalnız Teslim al okunmamıştır: Teslim et ve Üretim bildiğini yazar', () => {
     const { et, uretim } = karar({ iyi: 30, malzeme: ozet({ girdi: 0, elde: null, eksik: null }, 'okunuyor') });

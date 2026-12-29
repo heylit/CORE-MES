@@ -1,11 +1,11 @@
-import type { HizliAcGovdesi, MalzemeSecenekleriCevabi, Talebim, TalepKategorileriCevabi, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { HizliAcGovdesi, MalzemeSecenekleriCevabi, Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { LogoSeciciAramaCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { Ornek, OrnekIstegi, OrnekKur } from '../../ortak/gosterim/ornek.ts';
 import { siparisVerme } from './izle-ornek-siparis.ts';
 
 // Talep açma gösteriminin örnek atölyesi: yolda bir talep, kartı olan iki malzeme. Gönderilen talep listeye düşer.
 const KISI: Ornek['kisi'] = {
-  id: 9, ad: 'Örnek Operatör', roller: ['takimhane_operatoru'],
+  id: 9, ad: 'Örnek Operatör', roller: ['operator'],
   islemler: ['satin-alma.talep-ac', 'sayfa.taleplerim', 'sayfa.profil', 'sayfa.bildirim-merkezi'],
 };
 const GUN_MS = 86_400_000;
@@ -24,14 +24,12 @@ const kalem = (ad: string, miktar: string, birim: string, kartBekliyor: boolean)
 
 const SABIT: Readonly<Record<string, unknown>> = {
   '/satin-alma-acik-emirler': { emirler: [] },
-  // Tek kategorisi olan kişide kategori, takımhane talebinde yılın genel projesi seçili gelir.
-  '/satin-alma-talepleri/kategori-secenekleri': {
-    kategoriler: [{ onKod: 'TKM', ad: 'Takımhane', aciklama: 'Kesici takım, tutucu, aparat', tur: 'malzeme', siradakiNo: 'TKM-2026-001', sorumlu: null, genelProje: { id: 21, kod: 'ORN-GEN', ad: 'ORN genel giderler' } }], acilamaNedeni: null,
-  } satisfies TalepKategorileriCevabi,
+  '/satin-alma-talepleri/kategori-secenekleri': { kategoriler: ['Malzeme', 'Hizmet'] },
   '/satin-alma-talepleri/proje-secenekleri': { projeler: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
   // Logo kapalı: aramada yalnız CORE'daki kartlar görünür.
   '/malzeme-secici-logo': { durum: 'kapali', ileti: null, kartlar: [] } satisfies LogoSeciciAramaCevabi,
+  '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },
   '/bildirimler/ortada': { satirlar: [] },
 };
 

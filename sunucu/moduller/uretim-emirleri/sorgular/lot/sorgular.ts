@@ -16,9 +16,8 @@ export const lotlarinSonAdimi = (db: Db, emirler: readonly number[], refakatIdle
 // Adımın kart başına net sayımı. kararNakli: kalite kararında bu karta taşınmış bekleyen (lot-siniri.ts).
 export const lotSayimlari = (db: Db, isEmriId: number): Promise<LotSayimi[]> =>
   db.sorgu<LotSayimi>(`SELECT refakat_partisi_id AS "lotId", COALESCE(sum(adet) FILTER (WHERE tur = 'saglam'), 0)::int AS saglam,
-       COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND ayirma_id IS NULL), 0)::int AS "kararBekliyor",
-       COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND ayirma_id IS NOT NULL), 0)::int AS ayrilan, COALESCE(sum(adet) FILTER (WHERE tur = 'hurda'), 0)::int AS hurda,
-       COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND adet > 0 AND karar_zamani IS NOT NULL AND ayirma_id IS NULL), 0)::int AS "kararNakli"
+       COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0)::int AS "kararBekliyor", COALESCE(sum(adet) FILTER (WHERE tur = 'hurda'), 0)::int AS hurda,
+       COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor' AND adet > 0 AND karar_zamani IS NOT NULL), 0)::int AS "kararNakli"
      FROM uretim_sayimi WHERE is_emri_id = $1 GROUP BY refakat_partisi_id ORDER BY refakat_partisi_id`, [isEmriId]);
 
 // Kalite kararından önce bekleyenin karttan karta nakli: parçanın üretildiği an ve üreten değişmez, toplam değişmez.

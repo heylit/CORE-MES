@@ -20,7 +20,6 @@ import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimCiktisiCozucusu, adimStatusuCozucusu, malzemeKartiHalleri, malzemeKartlari, teslimEtiketleri, uretimLotlarininEtiketleri } from './disari.ts';
 import { elleBol, teslimGonder } from './servis.ts';
 import { konumunAcikEtiketleri } from './servis/etiket-payi.ts';
-import { payGeriKoy } from './servis/hatali-pay.ts';
 import { lotunEmriniKilitle } from './servis/kol-emri.ts';
 import { lotunSonSarfi, tuketenLot } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -969,14 +968,6 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       const y = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('yonetici')!)))!;
       return o().vt.tx((db) => hataliKarariVer(db, y, kayitId, { karar, not: 'ORN not', ncrKimlik: null, ...ek }));
     };
-    // Pay ayrılması gelmeden girilmiş kayıt: pay sağlam lottadır, hatalı lotun partisi yoktur.
-    const eskiKayitYap = async (k: Kurulum, h: HataliCevap): Promise<void> => {
-      const kaynak = (await o().vt.tek<{ id: number; lotNo: string }>('SELECT id::int, lot_no AS "lotNo" FROM stok_refakat_partisi WHERE id = $1', [h.saglamLotu?.id ?? k.lot.id]))!;
-      await o().vt.tx((db) => payGeriKoy(db, kisiler.get('yonetici')!, h.karantinaLotu.id, { ...kaynak, uretimEmriId: k.e, malzemeId: k.hm }));
-      await o().sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
-      try { await o().sahip.sorgu("UPDATE stok_parti SET refakat_partisi_id = NULL, lot_no = lot_no || '-ESKI' WHERE refakat_partisi_id = $1", [h.karantinaLotu.id]); }
-      finally { await o().sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
-    };
     const geriAl = async (k: Kurulum, kayitId: number) => {
       const c = await istek('operator', 'POST', `/uretim-emirleri/${String(k.e)}/hatali-kayitlari/${String(kayitId)}/iptal`);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -1005,7 +996,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const etiketAc = async (k: Kurulum, miktar: string): Promise<{ id: number; uyarilar: string }> => {
       const p = (await o().vt.tek<{ parti: number; statu: number }>(
         `SELECT b.parti_id::int AS parti, b.statu_id::int AS statu FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
-          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.kalite_durumu = 'serbest' AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
+          WHERE r.uretim_emri_id = $1 AND b.miktar > 0 AND b.statu_id = $2`, [k.e, k.statuler.get(10)!]))!;
       const c = await istek<{ etiket: { id: number } } & Hata>('operator', 'POST', '/stok/uretim-etiketleri', {
         istasyonId: k.a.id, malzemeId: k.hm, partiId: p.parti, statuId: p.statu, uretimEmriId: k.e, miktar, kaynakKimligi: randomUUID() });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -1298,7 +1289,6 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     test('K18: kaydına bağlı olmayan eski karantina lotuna kart istenmez, payı uydurulmaz', async () => {
       const k = await kurulum();
       const h = await hatali(k, k.lot.id);
-      await eskiKayitYap(k, h);
       await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi DISABLE TRIGGER USER');
       await o().sahip.sorgu('UPDATE stok_refakat_partisi SET hatali_kaydi_id = NULL, lot_no = $2 WHERE id = $1', [h.karantinaLotu.id, `${k.lot.lotNo}-K1`]);
       await o().sahip.sorgu('ALTER TABLE stok_refakat_partisi ENABLE TRIGGER USER');
@@ -1326,23 +1316,6 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       const x = istasyonSepetleriCevabi.parse(c.govde).cikan.find((y) => y.statuId === k.statuler.get(10));
       const [m, e] = [Number(x?.miktar ?? 0), Number(x?.etiketlenen ?? 0)];
       return [m, e, Math.max(0, m - e)];
-    };
-    // Etiketin satırındaki parçanın tamamı aynı yerde karar bekler ya da serbest kalır.
-    const kaliteyeCevir = async (k: Kurulum, adet: number, kaynak: string, hedef: string) => {
-      const p = (await o().vt.tek<{ parti: number; konum: number }>('SELECT parti_id::int AS parti, konum_id AS konum FROM stok_uretim_etiketi WHERE uretim_emri_id = $1 LIMIT 1', [k.e]))!;
-      await o().sahip.sorgu(
-        `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu)
-           VALUES ('transfer', $1, $2, $2, $9, $3, $4, $5, 'kisi', $6, $6, $7, $8) RETURNING id),
-         f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $3) RETURNING id)
-         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [k.hm, p.konum, kisiler.get('yonetici'), k.e, p.parti, k.statuler.get(10)!, kaynak, hedef, adet]);
-      await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $5 WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id = $3 AND statu_id = $4 AND kalite_durumu = $6 AND miktar = $7',
-        [k.hm, p.konum, p.parti, k.statuler.get(10)!, hedef, kaynak, adet]);
-    };
-    // 5429: Etiketler penceresinin üretim etiketleri: miktar, durum, hal; yeni önce.
-    const etiketHalleri = async (k: Kurulum, emirId = k.e): Promise<[number, string, string | null][]> => {
-      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-etiketleri?istasyonId=${String(k.a.id)}&uretimEmriId=${String(emirId)}`);
-      assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      return istasyonEtiketleriCevabi.parse(c.govde).etiketler.filter((x) => x.tur === 'uretim-etiketi').map((x) => [Number(x.miktar), x.durum, x.hal ?? null]);
     };
     const etiketOlmaz = (k: Kurulum) => assert.rejects(etiketAc(k, '1'), /etiketsiz kalanı 0/);
 
@@ -1485,77 +1458,8 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       await (await op20Basla(k, k.lot.id, false))(4);
       const acik = async () => (await konumunAcikEtiketleri(o().vt, konum)).map((e) => Number(e.acik));
       assert.deepEqual(await acik(), [7]);
-      assert.deepEqual([await etiketHalleri(k), await etiketHalleri(k, kol)], [[], [[7, 'sepette', null]]], '5429: katılmamış kolun etiketi kendi emrindedir');
       await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [kol, k.e]);
       assert.deepEqual(await acik(), [3]);
-      assert.deepEqual([await etiketHalleri(k), (await satirPayi(k))[1]], [[[7, 'sepette', null]], 3], '5429: katılınca kökün listesinde, bir kez');
-    });
-
-    test('5429: yerinde işlenen parçanın etiketi listede sepetteki paya göre durur; sayım geri alınınca döner', async () => {
-      const k = await kurulum('12', 3);
-      await say(k.e, k.lot.id, 7);
-      await etiketAc(k, '7');
-      assert.deepEqual(await etiketHalleri(k), [[7, 'sepette', null]]);
-      const sayAdimda = await op20Basla(k, k.lot.id, false);
-      await sayAdimda(4);
-      assert.deepEqual([await etiketHalleri(k), (await satirPayi(k))[1]], [[[7, 'sepette', null]], 3]);
-      const once = await defter(k);
-      await sayAdimda(3);
-      assert.deepEqual([await etiketHalleri(k), (await satirPayi(k))[1]], [[[7, 'teslim', 'kapandi']], 0]);
-      assert.notDeepEqual(await defter(k), once);
-      const okumadan = await defter(k);
-      await etiketHalleri(k);
-      assert.deepEqual(await defter(k), okumadan, 'okuma stoğu değiştirmez');
-      await sayAdimda(3, 'saglam', 0);
-      await etiketAc(k, '3');
-      assert.deepEqual(await etiketHalleri(k), [[3, 'sepette', null], [7, 'teslim', 'kapandi']], 'yeni etiket güncel, işlenen önceki');
-    });
-
-    test('5429: etiketin bir kısmı teslim edilip kalanı yerinde işlenirse yolda, alınınca teslim edilmiştir', async () => {
-      const k = await kurulum('12', 3);
-      await say(k.e, k.lot.id, 7);
-      await etiketAc(k, '7');
-      const { teslim } = await satirdanGonder(k, '3');
-      assert.deepEqual(await etiketHalleri(k), [[7, 'sepette', null]]);
-      await (await op20Basla(k, k.lot.id, false))(4);
-      assert.deepEqual(await etiketHalleri(k), [[7, 'yolda', null]]);
-      await o().sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi WHERE kullanici_adi = 'operator' ON CONFLICT DO NOTHING", [teslim.hedef.istasyonId]);
-      await al(teslim, '3');
-      assert.deepEqual(await etiketHalleri(k), [[7, 'teslim', null]]);
-    });
-
-    test('5429: işi biten etiket, aynı satırda başka parça kalite kararı beklerken de kapanır', async () => {
-      const k = await kurulum('12', 3);
-      await say(k.e, k.lot.id, 10);
-      await etiketAc(k, '6');
-      await etiketAc(k, '4');
-      await (await op20Basla(k, k.lot.id, false))(6);
-      await kaliteyeCevir(k, 4, 'serbest', 'karar_bekliyor');
-      assert.deepEqual(await etiketHalleri(k), [[4, 'sepette', 'karar-bekliyor'], [6, 'teslim', 'kapandi']]);
-      const k2 = await kurulum('12', 3);
-      await say(k2.e, k2.lot.id, 9);
-      await etiketAc(k2, '6');
-      await (await op20Basla(k2, k2.lot.id, false))(6);
-      await kaliteyeCevir(k2, 3, 'serbest', 'karar_bekliyor');
-      assert.deepEqual(await etiketHalleri(k2), [[6, 'teslim', 'kapandi']], 'bekleyen parça etiketsizdir');
-    });
-
-    test('5429: burada kalite kararı bekleyen parçanın etiketi güncel kalır; hatalı ayrılınca kapanan lotun etiketi öncekidir', async () => {
-      const k = await kurulum('12', 3);
-      await say(k.e, k.lot.id, 6);
-      await etiketAc(k, '6');
-      await kaliteyeCevir(k, 6, 'serbest', 'karar_bekliyor');
-      assert.deepEqual(await etiketHalleri(k), [[6, 'sepette', 'karar-bekliyor']]);
-      await kaliteyeCevir(k, 6, 'karar_bekliyor', 'serbest');
-      assert.deepEqual([await etiketHalleri(k), (await satirPayi(k))[1]], [[[6, 'sepette', null]], 6]);
-      const k2 = await kurulum('12', 3);
-      await say(k2.e, k2.lot.id, 6);
-      await etiketAc(k2, '6');
-      const h = await hatali(k2, k2.lot.id, 2);
-      assert.deepEqual([await etiketHalleri(k2), await satirPayi(k2)], [[[6, 'teslim', 'kapandi']], [6, 0, 6]], 'sağlamların lotu değişti, eski kâğıt kapanan lotundur');
-      await kararVer(h.kayitId, 'hurda');
-      await etiketAc(k2, '6');
-      assert.deepEqual([await etiketHalleri(k2), await satirPayi(k2)], [[[6, 'sepette', null], [6, 'teslim', 'kapandi']], [6, 6, 0]]);
     });
 
     test('5348 E11: yeniden basım ve aynı istek payı değiştirmez', async () => {
@@ -1919,23 +1823,17 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual(await kartlar(k), []);
     });
 
-    test('5349: payı ayrılmamış eski hatalının payı sağlam lottan düşer; kendi payını taşıyanınki ikinci kez düşmez; ikisinin de kartı basılmaz', async () => {
-      for (const eski of [false, true]) {
-        const k = await kurulum();
-        const h = await hatali(k, k.lot.id);
-        if (eski) await eskiKayitYap(k, h);
-        const saglam = h.saglamLotu!.id;
-        assert.deepEqual([(await ozet(saglam))![0], await ozet(h.karantinaLotu.id), await kartlar(k)], [10, null, [saglam]], String(eski));
-      }
-    });
-
-    test('5349: eski kayıtta da lotun kalan malzemesi yalnız hatalının payıysa sağlam kart beklemez, nedeni okunur', async () => {
-      const k = await kurulum('2');
-      const h = await hatali(k, k.lot.id, 2);
-      await eskiKayitYap(k, h);
-      assert.deepEqual(await kartlar(k), []);
-      const c = await yazdir('depo', 'malzeme-karti', [h.saglamLotu?.id ?? k.lot.id]);
-      assert.deepEqual([c.durum, /karar bekleyen hatalı parçanın\.$/.test(c.govde.mesaj)], [404, true], c.govde.mesaj);
+    test('hatalı lot kendi stoğunu taşıyorsa payı üst lottan ikinci kez düşmez; stoğu olsa da kartı basılmaz', async () => {
+      const k = await kurulum();
+      const h = await hatali(k, k.lot.id);
+      const saglam = h.saglamLotu!.id;
+      const { id, konum } = (await o().vt.tek<{ id: number; konum: number }>(
+        'SELECT b.id::int, b.konum_id AS konum FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.refakat_partisi_id = $1 AND b.miktar > 0', [saglam]))!;
+      const parti = (await o().sahip.tek<{ id: number }>(
+        'INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [k.hm, k.e, h.karantinaLotu.id, kisiler.get('yonetici'), `${k.lot.lotNo}-H`]))!.id;
+      await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 1 WHERE id = $1', [id]);
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 1, now())', [k.hm, konum, parti]);
+      assert.deepEqual([(await ozet(saglam))![0], await ozet(h.karantinaLotu.id), await kartlar(k)], [10, null, [saglam]]);
     });
 
     test('K17: hatalısı olmayan ve yoldaki lotun kartı bugünkü adedi yazar', async () => {

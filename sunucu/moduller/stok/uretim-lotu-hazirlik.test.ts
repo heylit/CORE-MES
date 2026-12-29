@@ -1020,11 +1020,11 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const k2 = (await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: ul.id, adet: 1 })).lot!;
     await o().vt.sorgu("UPDATE stok_refakat_partisi SET kayit_zamani = kayit_zamani - interval '5 minutes' WHERE id = $1", [k2.id]);
     const kayit2 = await hataliKaydi(e, 1);
-    assert.deepEqual(await kararVer({ hataliKaydiId: kayit2.id, uretimEmriId: e, adet: 1, zaman: kayit2.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: KARANTINA_BAGSIZ, parca: null });
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit2.id, uretimEmriId: e, adet: 1, zaman: kayit2.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: KARANTINA_BAGSIZ });
     assert.equal((await lotSatiri(k2.id))?.karar, null);
     const baska = await istasyondaLot('4');
     const kayit3 = await hataliKaydi(baska.e, 1);
-    assert.deepEqual(await kararVer({ hataliKaydiId: kayit3.id, uretimEmriId: baska.e, adet: 1, zaman: kayit3.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: null, parca: null });
+    assert.deepEqual(await kararVer({ hataliKaydiId: kayit3.id, uretimEmriId: baska.e, adet: 1, zaman: kayit3.zaman, karar: 'hurda' }), { karantina: null, lot: null, kaynak: null, uyari: null });
   });
 
   test('D5d eşzamanlı: aynı kökün iki hatalı lotuna aynı anda rework kararı; kök kilidiyle sıralanır, W numaraları farklı (Risk koşul 4)', async () => {

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import { KARAR_KODLARI, type KararHedefi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import {
   asilanKosullar, kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
-  ecnBolumOnerisi, ecnTeyitHatasi, gerekceyleKapanirMi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu, uygunsuzlukEtkisi,
+  ecnBolumOnerisi, ecnTeyitHatasi, gerekceyleKapanirMi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
   talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi, kurulDurumu, kurulGorevleri, kurulHakki, kurulImzaEngeli, kurulSonucu,
 } from './kurallar.ts';
 import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon, KurulImzasi, KurulKisisi } from './kurallar.ts';
@@ -147,31 +146,21 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.deepEqual([stokKarariOner('P1').kod, stokKarariOner('P1').mod], ['islem_yok', 'otomatik']);
   });
 
-  test('DY-25: sipariş satırı önerisi ve izinli kodları (1647)', () => {
+  test('DY-25: sipariş satırı önerisi ve izinli kodları; partisiz stok stokla aynı (1647)', () => {
     assert.deepEqual([siparisKarariOner('D1').kod, siparisKarariOner('D1').mod], ['beklet', 'mrb']);
     assert.deepEqual([siparisKarariOner('D2').kod, siparisKarariOner('D2').mod], ['islem_yok', 'otomatik']);
     assert.deepEqual([siparisKarariOner('P1').kod, siparisKarariOner('P1').mod], ['islem_yok', 'otomatik']);
     assert.deepEqual(izinliKodlar('siparis_satiri', null, false), ['beklet', 'islem_yok', 'eski_yedek']);
+    assert.deepEqual(izinliKodlar('partisiz_stok', null, false), izinliKodlar('stok', null, false));
   });
 
   test('DY-11: izinli kodlar hedefe ve emrin durumuna göre', () => {
-    assert.deepEqual(izinliKodlar('partisiz_stok', null, false), ['eski_yedek', 'islem_yok', 'hurda', 'rework']);
-    // Bekletme lotu ayırır; lotu olmayan stokta ayrılacak lot yoktur.
-    assert.deepEqual(izinliKodlar('stok', null, false), ['eski_yedek', 'islem_yok', 'hurda', 'rework', 'beklet']);
+    assert.deepEqual(izinliKodlar('stok', null, false), ['eski_yedek', 'islem_yok', 'hurda', 'rework']);
     assert.ok(!izinliKodlar('emir', emir({ durum: 'tamamlandi' }), false).includes('yeniden_olustur'));
     assert.ok(izinliKodlar('emir', emir(), false).includes('yeniden_olustur'));
     assert.ok(!izinliKodlar('emir', emir({ basladi: true }), false).includes('yeniden_olustur'));
     assert.ok(izinliKodlar('emir', emir({ basladi: true }), false).includes('kalanlari_gecir'));
     assert.ok(!izinliKodlar('emir', emir({ basladi: true }), true).includes('kalanlari_gecir'));
-  });
-
-  test('DY-46: hangi stok kararı uygunsuzluk açar, hangisi açık kayda yalnız not düşer', () => {
-    const etkiler = (hedef: KararHedefi) => Object.fromEntries(KARAR_KODLARI.map((k) => [k, uygunsuzlukEtkisi(hedef, k)]).filter(([, e]) => e !== null));
-    const stok = etkiler('stok');
-    assert.deepEqual(izinliKodlar('stok', null, false).map((k) => [k, stok[k]]), [['eski_yedek', 'not'], ['islem_yok', 'not'], ['hurda', 'ayirir'], ['rework', 'ayirir'], ['beklet', 'ayirir']]);
-    assert.deepEqual([etkiler('partisiz_stok'), etkiler('emir'), etkiler('siparis_satiri')], [{ hurda: 'ayirir', rework: 'ayirir' }, {}, {}]);
-    // Lota karar yalnız D1'de sorulur; öteki sınıflarda "İşlem yok" kendiliğinden yazılır.
-    assert.deepEqual((['D1', 'D2', 'P1', 'P2'] as const).map((s) => stokKarariOner(s).mod), ['mrb', 'otomatik', 'otomatik', 'otomatik']);
   });
 
   test('DY-12: hurda, rework, sapma, yedek ve MRB modu mrb-karar ister; öteki karar-ver', () => {

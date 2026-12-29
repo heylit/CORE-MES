@@ -28,9 +28,6 @@ const S = 'serbest', B = 'karar_bekliyor';
 const AN = '2026-01-05T08:00:00Z', KAYIT = '2026-01-05T09:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', TASIMA = '2026-01-05T11:59:59.984Z', DONUS = '2026-01-06T08:00:00Z';
 // Fasona gidiş hareket 17'dir, saati gidiş kaydından biraz öncedir (işlemin başı); öncekiler o an yazılmıştır, sonrakiler değil.
 const hareketAni = (id: Deger | undefined): string => (Number(id) < 17 ? SAYIM : Number(id) === 17 ? TASIMA : DONUS);
-// Hareketi yazan akış; yazılmayan elledir (depo taşıması, mal kabul, fasondan alma).
-const AKIS: Record<number, string> = { 3: 'kalite', 5: 'terminal', 7: 'terminal', 8: 'terminal', 9: 'terminal', 11: 'terminal', 12: 'terminal', 14: 'sevk', 16: 'terminal', 19: 'kalite', 20: 'fason', 24: 'sevk' };
-const HAREKETLER = [...Array.from({ length: 24 }, (_, i) => i + 1), 90];
 const TALEP = '00000000-0000-4000-8000-000000000001', TEKLIF = '00000000-0000-4000-8000-000000000002';
 const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4000-8000-000000000012';
 
@@ -86,9 +83,6 @@ export const ornekVeri = (): OrnekVeri => ({
     [23, 'giris', STOK, null, null, SEVK, null, null, null, S, 6, false, 'mal_kabul'],
     [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk'],
     [90, 'giris', SARF, null, null, RAF, null, null, null, S, 6, false, 'acilis']).map((h) => ({ ...h, zaman: hareketAni(h['id']) })),
-  // Her hareketin kendi fişi vardır; fişin numarası hareketinkidir. Firmaya yoldan geçmeden giden 17, akış yazılmadan önceki kayıttır: açılış fişindedir.
-  stok_hareket_fisi: HAREKETLER.map((id) => ({ id, tur: 'transfer', islem_kimligi: id === 17 ? null : String(id), akis: AKIS[id] ?? null })),
-  stok_hareket_fisi_satiri: HAREKETLER.map((id) => ({ hareket_id: id, fis_id: id })),
   stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5], [4, SARF, RAF, null, null, S, 6]),
   finans_belge: tablo('id belge_no yon tur durum siparis_id sevkiyat_isi_id iade_belge_id para_birimi tutar kdv_orani toplam',
     [1, 'FTR-1', 'gelir', 'fatura', 'acik', 1, 1, null, 'TRY', 960.3, 20, 1152.36], [2, 'GDR-1', 'gider', 'fatura', 'kapandi', null, null, null, 'TRY', 100, 10, 110],

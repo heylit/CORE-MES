@@ -1,20 +1,11 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { HESAPLAR, type Hesap } from './hesaplar.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
-import { tasmaOlc as govdeTasmasi } from './tasma.ts';
 
 // Kalite Merkezi'nin TS ekranı (199 b). Menü adresleri yeni ekranı açar (582, 527 1 a), eski görünümü yoktur (979 a); Resim ve
 // modeller yeni stüdyodadır (597 a), parça seçilmeden liste açar (799). Bölüm testleri K1-K4 parçalarıyla kendi describe
 // bloklarına eklenir; örnek veri değiştiren akış burada yazılmaz.
 // Ayarlar sekmesi "Ayarlar ve yedek" adını taşır ama bugünkü gibi "Ayarlar ve veri" penceresini açar; başlık pencereden aranır.
-
-const bolumSekmesi = (page: Page, ad: string) => page.getByRole('tablist', { name: 'Bölümün sayfaları' }).getByRole('tab', { name: ad, exact: true });
-// Kalite işleri'nin başlığı bilgisayarda yalnız ekran okuyucuda durur (sekme aynı adı yazar); öteki sayfalarda ve dar ekranda görünür.
-const baslikAcildi = async (page: Page, ad?: string) => {
-  const baslik = page.getByRole('heading', { level: 2, name: ad });
-  const gizli = (page.viewportSize()?.width ?? 0) >= 1024 && new URL(page.url()).pathname === '/kalite-merkezi';
-  if (gizli) await expect(baslik.first()).toBeAttached(); else await expect(baslik.filter({ visible: true }).first()).toBeVisible();
-};
 
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
@@ -26,9 +17,7 @@ test.describe('yönetici', () => {
     await expect(page.locator('.tc-km-govde')).toBeVisible();
     await expect(page.locator('main iframe')).toHaveCount(0);
     await expect(page.getByRole('tab', { name: /Kaynaklar/ })).toHaveCount(0);
-    await expect(serit.getByRole('link')).toHaveCount(5);
-    await expect(serit.getByRole('link', { name: 'Uygunsuzluk' })).toHaveAttribute('aria-current', 'page');
-    await expect(bolumSekmesi(page, 'DÖF / 8D')).toHaveAttribute('aria-selected', 'true');
+    await expect(serit.getByRole('link', { name: /DÖF/ })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: 'Hesap' }).click();
     await expect(page.getByRole('menuitem', { name: 'Eski görünüm' })).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -40,58 +29,15 @@ test.describe('yönetici', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('Parça ve resim bölümünün Resim ve modeller sekmesi parça listesini açar (597 a, 799), hata vermez, taşmaz', async ({ page, ag, ac }) => {
+  test('şeritteki Resim ve modeller parça listesini açar (597 a, 799), hata vermez, taşmaz', async ({ page, ag, ac }) => {
     await ac('/kalite-merkezi');
-    await page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' }).getByRole('link', { name: 'Parça ve resim' }).click();
-    await bolumSekmesi(page, 'Resim ve modeller').click();
+    await page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' }).getByRole('link', { name: 'Resim ve modeller' }).click();
     await expect(page).toHaveURL(/\/kalite-merkezi\/resimler$/);
     await expect(page.locator('main iframe')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 2, name: 'Resim ve modeller' }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Teknik resim' })).toHaveCount(0);
     expect(ag.hatalar, 'konsol ve API hataları').toEqual([]);
     expect((await tasmaOlc(page)).belge, 'sayfa yatay taşması').toBe(0);
-  });
-
-  test('şeritte İşler ve Uygunsuzluk bekleyen sayısını yazar; İşler sayısı listeninkiyle aynıdır (4877)', async ({ page, ac }) => {
-    await ac('/kalite-merkezi');
-    const metin = await page.getByText(/\d+ iş bekliyor/).first().textContent();
-    const n = /(\d+) iş bekliyor/.exec(metin ?? '')?.[1] ?? '';
-    const serit = page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' });
-    await expect(serit.getByRole('link', { name: `İşler ${n}` })).toBeVisible();
-    await bolumSekmesi(page, 'Lot kabul (AQL)').click();
-    await expect(serit.getByRole('link', { name: `İşler ${n}` })).toBeVisible();
-    await expect(serit.getByRole('link', { name: /^Uygunsuzluk \d+$/ })).toBeAttached();
-  });
-
-  test('Kalite işleri başlığı bilgisayarda sekmeyle yinelenmez, ekran okuyucuda kalır; alınamayan kaynak varsa uyarısıyla görünür (4877)', async ({ page, ac }) => {
-    const genis = (page.viewportSize()?.width ?? 0) >= 1024;
-    const boy = async () => (await page.getByRole('heading', { level: 2, name: 'Kalite işleri' }).locator('xpath=ancestor::header').boundingBox())?.height ?? 0;
-    await ac('/kalite-merkezi');
-    await expect(bolumSekmesi(page, 'Kalite işleri')).toBeVisible();
-    await expect.poll(boy).toBeGreaterThan(0);
-    if (genis) expect(await boy()).toBeLessThanOrEqual(1); else expect(await boy()).toBeGreaterThan(20);
-    await page.route('**/api/kalite-merkezi/hatali/bekleyenler*', (r) => r.fulfill({ status: 400, json: { kod: 'ORN', mesaj: 'ORN' } }));
-    await page.reload();
-    await expect(page.getByText(/bekleyen işlerin bir kısmı alınamadı/)).toBeVisible();
-    expect(await boy()).toBeGreaterThan(20);
-  });
-
-  // Gövde kendi içinde kaydığı için yana taşma belge genişliğinde görünmez; ana içerik ölçülür. Her sekmenin sayfası sırayla açılır.
-  test('bölüm sekmeleri hiçbir sayfayı yana taşırmaz', async ({ page, ac }) => {
-    for (const bolum of ['', '/parcalar', '/uygunsuzluklar', '/biten-muayeneler']) {
-      await ac(`/kalite-merkezi${bolum}`);
-      const sekmeler = page.getByRole('tablist', { name: 'Bölümün sayfaları' }).getByRole('tab');
-      await expect(sekmeler.first()).toBeVisible();
-      for (let i = 0; i < await sekmeler.count(); i++) {
-        const sekme = sekmeler.nth(i);
-        const ad = (await sekme.textContent()) ?? '';
-        if (ad === 'Ayarlar ve yedek') continue;
-        await sekme.click();
-        await expect(sekme, ad).toHaveAttribute('aria-selected', 'true');
-        await baslikAcildi(page);
-        expect((await govdeTasmasi(page)).anaFazla, `${ad} yana taşar`).toBe(0);
-      }
-    }
   });
 
   // Eski çerçevenin tam boy kuralı yeni köke uyunca üst şerit ile başlık arasında ekran boyu boşluk açılıyordu.
@@ -114,7 +60,7 @@ test.describe('yönetici', () => {
     for (const [yol, baslik] of K1) {
       test(`${yol} açılır, başlığı görünür, hata vermez, taşmaz`, async ({ page, ag, ac }) => {
         await ac(yol);
-        await baslikAcildi(page, baslik);
+        await expect(page.getByRole('heading', { level: 2, name: baslik }).filter({ visible: true }).first()).toBeVisible();
         expect(ag.hatalar, 'konsol ve API hataları').toEqual([]);
         expect((await tasmaOlc(page)).belge, 'sayfa yatay taşması').toBe(0);
       });
@@ -142,7 +88,7 @@ test.describe('yönetici', () => {
   test.describe('K2 Muayene, Lot kabul, Ölçüm analizi, İş emirleri', () => {
     test('muayeneler açılır, yeni muayene formu kaydetmeden kapanır', async ({ page, ac }) => {
       await ac('/kalite-merkezi/muayeneler');
-      await expect(page.getByRole('heading', { name: 'Bekleyen muayeneler' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Muayene ve FAI' })).toBeVisible();
       await page.getByRole('button', { name: 'Muayene kaydet' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       // Dar ekranda Vazgeç gizlidir (bugünkü gibi); pencerenin kapatma düğmesi her genişlikte vardır.
@@ -188,8 +134,8 @@ test.describe('yönetici', () => {
   });
   test.describe('K4 Kaynaklar ve Raporlar', () => {
     for (const [yol, baslik] of [
-      ['tedarikciler', 'Tedarikçi kalitesi'], ['belgeler', 'Belgeler ve sertifikalar'],
-      ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'], ['degisiklik-izi', 'Değişiklik izi'],
+      ['cihazlar', 'Ölçüm cihazları'], ['tedarikciler', 'Tedarikçi kalitesi'], ['belgeler', 'Belgeler ve sertifikalar'],
+      ['kullanicilar', 'Kullanıcılar'], ['gostergeler', 'Kalite göstergeleri'], ['degisiklik-izi', 'Değişiklik izi'],
       ['arsiv', 'Arşiv'], ['ayarlar', 'Ayarlar ve veri'],
     ] as const) {
       test(`${baslik} açılır`, async ({ page, ac }) => {
@@ -198,15 +144,10 @@ test.describe('yönetici', () => {
       });
     }
 
-    test('Ölçü aletleri bölümü ve eski cihaz adresi Ölçü Aletleri sayfasını, Kullanıcılar Sistem Yetkileri sayfasını açar (4877)', async ({ page, ag, ac }) => {
-      await ac('/kalite-merkezi');
-      await page.getByRole('navigation', { name: 'Kalite Merkezi menüsü' }).getByRole('link', { name: 'Ölçü aletleri' }).click();
+    test('ölçüm cihazları Ölçü Aletleri sayfasına götürür', async ({ page, ac }) => {
+      await ac('/kalite-merkezi/cihazlar');
+      await page.getByRole('button', { name: "Ölçü Aletleri'ne git" }).click();
       await expect(page).toHaveURL(/\/kalibrasyon$/);
-      await page.goBack();
-      await expect(page).toHaveURL(/\/kalite-merkezi$/);
-      await ac('/kalite-merkezi/kullanicilar');
-      await expect(page).toHaveURL(/\/personel\/sistem-yetkileri$/);
-      expect(ag.hatalar).toEqual([]);
     });
   });
 });
@@ -214,26 +155,16 @@ test.describe('yönetici', () => {
 // Her rolde görünürlük (553 2): açmak, adres değişmeden ekranın gövdesinin açılmasıdır. Stüdyo görünümleri (217 b) çerçevedir, denenmez.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir. "Ayarlar" yetkisizde açılmaz ama adres yerinde kalabilir; yetkisizde
 // açılmadığı birim testindedir (KaliteMerkeziYeni.test.tsx).
-const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'biten-muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar',
+const GORUNUMLER = ['', 'parcalar', 'kutuphane', 'muayeneler', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'dof', 'cihazlar',
   'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv'] as const;
-// Kaydı başka sayfada duran görünüm, o sayfayı açabilen kişide oraya gider (4877); açamayan burada kalır.
-const TASINAN: Readonly<Record<string, string>> = { '/kalite-merkezi/cihazlar': '/kalibrasyon', '/kalite-merkezi/kullanicilar': '/personel/sistem-yetkileri' };
 const kapali = (page: Page) => page.getByRole('heading', { name: 'Yetkiniz yok' })
   .or(page.getByText('Bu sayfa bulunamadı ya da size açık değil.'))
   .or(page.getByText("Kalite Merkezi'ni görme yetkiniz yok."));
 const adresi = (g: string, kok: string) => (g === '' ? kok : `${kok}/${g}`);
 
 async function acilir(page: Page, isaret: ReturnType<Page['locator']>, adres: string): Promise<boolean> {
-  const tasinan = TASINAN[adres];
-  const yer = () => new URL(page.url()).pathname;
-  await expect(async () => {
-    expect(await isaret.or(kapali(page)).count() > 0 || yer() === tasinan).toBe(true);
-  }).toPass({ timeout: 20_000 });
-  if (tasinan !== undefined && yer() === tasinan) {
-    await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('heading', { level: 2 })).or(kapali(page)).first()).toBeAttached({ timeout: 20_000 });
-    return await kapali(page).count() === 0;
-  }
-  return await isaret.count() > 0 && yer() === adres;
+  await expect(isaret.or(kapali(page)).first()).toBeAttached({ timeout: 20_000 });
+  return await isaret.count() > 0 && new URL(page.url()).pathname === adres;
 }
 
 // Liste eski görünümle yapılan eşitlik ölçümünün (582, 681) sonucudur; eski görünüm kalktı (979 a), liste değişirse görünürlük değişmiştir.
@@ -266,30 +197,3 @@ for (const hesap of HESAPLAR) {
     });
   });
 }
-
-// 4877 D5: firma kartındaki Kalite Merkezi kaydı düğmedir; Kalite Merkezi'ni okuyamayan satın almacı sekmeyi ve düğmeyi görmez.
-async function tedarikciKarti(page: Page, ac: (yol: string) => Promise<void>): Promise<Locator> {
-  await page.route(/\/api\/kalite-merkezi\/firmalar\/\d+\/kalite-bilgisi$/, (r) => r.fulfill({ json: { bilgi: null, eskiKayitlar: [{ kimlik: 'sup_orn', ad: 'ORN-TED-01' }], yazabilir: false } }));
-  await ac('/musteri-tedarikci');
-  await page.getByText('ORN-TED-01').filter({ visible: true }).first().click();
-  const kart = page.getByRole('dialog');
-  await expect(kart.getByRole('tab', { name: 'Genel', exact: true })).toBeVisible();
-  return kart;
-}
-test.describe('firma kartından Kalite Merkezi kaydı · kaliteci', () => {
-  test.use({ hesap: 'ornek.kalite' });
-  test('düğme tedarikçinin kaydını açar', async ({ page, ac }) => {
-    const kart = await tedarikciKarti(page, ac);
-    await kart.getByRole('tab', { name: 'Kalite bilgileri' }).click();
-    await kart.getByRole('link', { name: 'ORN-TED-01' }).click();
-    await expect(page).toHaveURL(/\/kalite-merkezi\/tedarikciler/);
-  });
-});
-test.describe('firma kartından Kalite Merkezi kaydı · satın almacı', () => {
-  test.use({ hesap: 'ornek.satinalma' });
-  test('kalite sekmesi ve düğme yoktur', async ({ page, ac }) => {
-    const kart = await tedarikciKarti(page, ac);
-    await expect(kart.getByRole('tab', { name: 'Kalite bilgileri' })).toHaveCount(0);
-    await expect(kart.getByRole('link', { name: 'ORN-TED-01' })).toHaveCount(0);
-  });
-});

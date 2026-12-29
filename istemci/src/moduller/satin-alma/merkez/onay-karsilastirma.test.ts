@@ -31,8 +31,6 @@ function talep(): PurchaseRequest {
     award: { mode: 'single', quoteId: 'qa', reason: 'ORN- gerekçe', by: '', decidedAt: '2026-11-02', approvals: [] },
   } as PurchaseRequest;
 }
-/** Sayfanın kendi çizdiği iki parça (karşılaştırma tablosu ve karar çubuğu React'tedir: ekran/karar-onayi.test.tsx). */
-const onayHTML = (r: PurchaseRequest): string => { const { ust, alt } = viewApproval(r); return ust + alt; };
 beforeEach(() => {
   S.requests = { t1: talep() };
   S.materials = {};
@@ -41,7 +39,7 @@ beforeEach(() => {
   S.me = { id: '7', email: '', name: 'ORN- Onaycı' };
   bump();
 });
-const ciz = (): HTMLElement => { const k = document.createElement('div'); k.innerHTML = onayHTML(S.requests.t1!); return k; };
+const ciz = (): HTMLElement => { const k = document.createElement('div'); k.innerHTML = viewApproval(S.requests.t1!); return k; };
 // 4539: onay içinde kart yok; kart çizimi kendi başına denenir (karar kaydı sabit, seçilen qa).
 const kartCiz = (): HTMLElement => { const r = S.requests.t1!; const k = document.createElement('div'); k.innerHTML = teklifKartlariHTML(r, evaluate(r), new Set(['qa']), evaluate(r).all.find((x) => x.q.id === 'qa')!.c.pvTRY); return k; };
 const kartlar = (k: HTMLElement) => [...k.querySelectorAll<HTMLElement>('.sa-oy-kart')];
@@ -110,6 +108,17 @@ describe('Onaylar ayrıntısı: tedarikçi kartları (3466-1)', () => {
     expect(ciz().querySelector('table.sa-oi-kars')!.textContent).toContain('1 kaleme teklif yok');
   });
 
+  it('bekleyen kararda sayfada not ve düğmeler, telefon çubuğunda Reddet ret penceresini açar', () => {
+    const k = ciz();
+    expect(k.querySelector('#ap-note')).not.toBeNull();
+    expect(k.querySelectorAll('[data-onay-eylemi="onayla"]').length).toBe(1);
+    expect(k.querySelector('.sa-oy-alt [data-act="ret-penceresi"]')).not.toBeNull();
+    S.requests.t1 = { ...talep(), status: 'ordered', award: { ...talep().award!, approvals: [{ id: 'o1', at: 5, by: '7', name: 'ORN- Onaycı', decision: 'approved', note: '' }] } };
+    const sonra = ciz();
+    expect(sonra.querySelector('.sa-oy-alt')).toBeNull();
+    expect(sonra.querySelector('#ap-note')).toBeNull();
+    expect(sonra.querySelector('.nextline.done')!.textContent).toContain('Onaylandı');
+  });
 });
 
 describe('Arayüz 3466 kod sonrası', () => {

@@ -126,7 +126,7 @@ function sahteSunucu(t: Sahte): { istemci: (h: Hesap) => RolIstemcisi; cagrilar:
       e?.isler.push({ id: yeni(), sira: 1.5, opNo: Number(g['opNo']) });
       return { emir: { isEmirleri: e?.isler } };
     }
-    if (/hatali-parcalar$/.test(y)) return { kayitlar: hatalilar.map((h) => ({ id: h.id, hedefEmir: { id: h.emirId }, reworkIsEmriId: h.reworkId, karar: h.karar, adet: h.adet, oneri: h.karar === 'rework' ? { id: h.id, surum: 1 } : null })) };
+    if (/hatali-parcalar$/.test(y)) return { kayitlar: hatalilar.map((h) => ({ id: h.id, hedefEmir: { id: h.emirId }, reworkIsEmriId: h.reworkId, karar: h.karar, adet: h.adet })) };
     const kararli = /hatali\/(\d+)\/karar$/.exec(y);
     if (kararli !== null) { const h = hatalilar.find((x) => x.id === Number(kararli[1])); if (h !== undefined) h.karar = String(g['karar']); return { id: yeni() }; }
     if (/belgeler\/pkgs$/.test(y)) return { belgeler: k.emirler.flatMap((x) => x.isler).map((x) => ({ kimlik: `tmi-ie-${String(x.id)}`, govde: { status: 'draft' } })) };

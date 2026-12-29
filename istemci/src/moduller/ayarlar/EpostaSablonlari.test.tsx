@@ -10,11 +10,8 @@ import { EpostaSablonlari } from './EpostaAyarlari.tsx';
 
 // 4686 T28: olay şablonları ekranı. Sunucu durumu taklitte tutulur: kopya ve geri dönüş atamayı yalnız istenen olayda değiştirir.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-// Listenin ilk olayı; ekran onunla açılır.
-const ILK = 'satin-alma.planlama-onayi-bekliyor';
 const ONAY = 'satin-alma.talep-onay-bekliyor';
 const SIPARIS = 'satin-alma.siparis-bekliyor';
-const ONAY_OLAYI = /^Satın alma talebi açıldı, onay bekliyor/;
 const DUZEN = { ustBant: null, onemRozeti: true, altSatir: null, tabloAdlari: {}, dugmeRengi: 'koyu' } as const;
 const ICERIK = {
   simge: 'cart', konuKalibi: '[CORE MES] {olay}', baslikKalibi: null, govde: 'Merhaba {alici_adi}', tabloAlanlari: [], dugmeYazisi: null, onayDugmesi: true,
@@ -81,8 +78,6 @@ describe('Olay şablonları (4686 T28)', () => {
 
   it('ön izleme sunucunun ürettiği konu ve gövdedir, varyantla istenir', async () => {
     kur();
-    expect(await screen.findByText(`Konu ${ILK}#`)).toBeTruthy();
-    await olaySec(ONAY_OLAYI);
     expect(await screen.findByText(`Konu ${ONAY}#talep`)).toBeTruthy();
     expect(screen.getByTitle('E-posta ön izlemesi').getAttribute('srcdoc')).toContain('Sunucu gövdesi talep');
     await olaySec(/Teklif onaylandı, sipariş bekliyor/);
@@ -102,7 +97,6 @@ describe('Olay şablonları (4686 T28)', () => {
 
   it('birden çok e-postası olan olayda önce hangilerinin değişeceği sorulur; vazgeçilince yazılmaz', async () => {
     const { yazilanlar } = kur();
-    await olaySec(ONAY_OLAYI);
     await screen.findByText(`Konu ${ONAY}#talep`);
     fireEvent.click(screen.getByRole('button', { name: 'Kopyala ve düzenle' }));
     const pencere = await screen.findByRole('dialog');
@@ -159,7 +153,7 @@ describe('Olay şablonları (4686 T28)', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: ust }) as DOMRect);
     HTMLElement.prototype.scrollIntoView = kaydir;
     kur();
-    await screen.findByText(`Konu ${ILK}#`);
+    await screen.findByText(`Konu ${ONAY}#talep`);
     expect(kaydir).not.toHaveBeenCalled();
     await olaySec(/Teklif onaylandı, sipariş bekliyor/);
     expect(kaydir).toHaveBeenCalledTimes(1);
@@ -170,7 +164,7 @@ describe('Olay şablonları (4686 T28)', () => {
   });
 
   it('e-postası kapalı ve günlük özetli olay bunu söyler', async () => {
-    kur({ satirlar: [satir(ILK, { eposta: false }), satir(SIPARIS, { zaman: 'ozet' })] });
+    kur({ satirlar: [satir(ONAY, { eposta: false }), satir(SIPARIS, { zaman: 'ozet' })] });
     expect(await screen.findByText(/Bu olay e-posta göndermiyor/)).toBeTruthy();
     await olaySec(/Teklif onaylandı, sipariş bekliyor/);
     expect(await screen.findByText(/Günlük özette her kayıt tek satırdır/)).toBeTruthy();

@@ -13,7 +13,7 @@ function Sarmal({ sonuc = 'bekliyor', gonder = vi.fn(), kapat = vi.fn(), yazilan
   const [k, kYaz] = useState(KALEMLER);
   const [irs, irsYaz] = useState('');
   return (
-    <KabulAkisi kalemler={k} kimGetirdi={null} irsaliye={irs} irsaliyeYaz={irsYaz} gonder={gonder} sonuc={sonuc} hataMetni={null} kapat={kapat} ayrintili={vi.fn()}
+    <KabulAkisi kalemler={k} irsaliye={irs} irsaliyeYaz={irsYaz} gonder={gonder} sonuc={sonuc} hataMetni={null} kapat={kapat} ayrintili={vi.fn()}
       miktarYaz={(a, m) => { yazilan.push(`${String(a)}=${m}`); kYaz((o) => o.map((x) => (x.anahtar === a ? { ...x, miktar: m } : x))); }} />
   );
 }
@@ -70,9 +70,9 @@ describe('kalem kalem mal kabul akışı (kart 3676)', () => {
   });
 
   it('sonuç sunucudan gelmeden başarı yok; hatada miktarlar korunur ve Tekrar dene çıkar', () => {
-    const { rerender } = render(<KabulAkisi kalemler={KALEMLER} kimGetirdi={null} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="gonderiyor" hataMetni={null} kapat={vi.fn()} ayrintili={vi.fn()} />);
+    const { rerender } = render(<KabulAkisi kalemler={KALEMLER} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="gonderiyor" hataMetni={null} kapat={vi.fn()} ayrintili={vi.fn()} />);
     expect(screen.queryByText('Mal kabul kaydedildi')).toBeNull();
-    rerender(<KabulAkisi kalemler={KALEMLER} kimGetirdi={null} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="hata" hataMetni={null} kapat={vi.fn()} ayrintili={vi.fn()} />);
+    rerender(<KabulAkisi kalemler={KALEMLER} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="hata" hataMetni={null} kapat={vi.fn()} ayrintili={vi.fn()} />);
     expect(screen.queryByText('Mal kabul kaydedildi')).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe('kalem kalem mal kabul akışı (kart 3676)', () => {
 
   it('hata tek yerde (sayfa içi kutu) gösterilir; Ayrıntılı gir ayrı düğmedir', () => {
     const ayrintili = vi.fn();
-    render(<KabulAkisi kalemler={KALEMLER} kimGetirdi={null} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="hata" hataMetni="Bağlantıyı kontrol edip yeniden deneyin." kapat={vi.fn()} ayrintili={ayrintili} />);
+    render(<KabulAkisi kalemler={KALEMLER} miktarYaz={vi.fn()} irsaliye="" irsaliyeYaz={vi.fn()} gonder={vi.fn()} sonuc="hata" hataMetni="Bağlantıyı kontrol edip yeniden deneyin." kapat={vi.fn()} ayrintili={ayrintili} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }));
     fireEvent.click(screen.getByRole('button', { name: 'Özete geç' }));
     expect(screen.getAllByRole('alert')).toHaveLength(1);

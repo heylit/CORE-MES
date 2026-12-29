@@ -1,5 +1,4 @@
 import { kontrolPlaniCozucusuKaydet as degisiklikKontrolPlaniCozucusu, markalamaCozucusuKaydet as degisiklikMarkalamaCozucusu, ncProgramCozucusuKaydet as degisiklikNcProgramCozucusu, pfmeaYayinCozucusuKaydet as degisiklikPfmeaYayinCozucusu } from '../moduller/degisiklik-yonetimi/disari.ts';
-import { stokEtkisiOkuyucusuKaydet as degisiklikStokEtkisiOkuyucusu, stokKarariIsleyicisiKaydet as degisiklikStokKarariIsleyicisi } from '../moduller/degisiklik-yonetimi/disari.ts';
 import { seriOzetiCozucusuKaydet as degisiklikSeriOzetiCozucusu } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { emirSeriOzetleri, parcaninMarkalamaTanimlari } from '../moduller/markalama/disari.ts';
@@ -15,7 +14,5 @@ export function degisiklikYonetimiBaglari(): Bag[] {
     bag('kalite kontrol planı yayınları -> değişiklik konfigürasyonu', degisiklikKontrolPlaniCozucusu, kaliteMerkezi.parcaninKontrolPlaniSurumleri),
     bag('markalama tanım sürümleri -> değişiklik konfigürasyonu', degisiklikMarkalamaCozucusu, parcaninMarkalamaTanimlari),
     bag('markalama serileri -> ECO kapanış kanıtı', degisiklikSeriOzetiCozucusu, emirSeriOzetleri),
-    bag('değişiklik emrinin stok kararı -> kalite uygunsuzluğu', degisiklikStokKarariIsleyicisi, kaliteMerkezi.degisiklikKarariniIsle),
-    bag('kalite uygunsuzluğu -> değişiklik emrindeki stok etkisi', degisiklikStokEtkisiOkuyucusu, kaliteMerkezi.degisiklikStokEtkileri),
   ];
 }

@@ -13,7 +13,7 @@ const BEN = { id: 5, ad: 'Deneme Yönetici' };
 const BASKASI = { id: 6, ad: 'Deneme Başkası' };
 const soru = (id: number, cevap: IcDenetimSorusu['cevap'] = null): IcDenetimSorusu => ({ id, metin: `Örnek soru ${String(id)}`, maddeler: [{ belge: 'iso9001', madde: '8.4' }], cevap });
 const cevapli = (sonuc: 'uygun' | 'gozlem', kim = BEN, surum = 1): NonNullable<IcDenetimSorusu['cevap']> =>
-  ({ sonuc, gorulen: sonuc === 'gozlem' ? 'Başkasının yazdığı' : null, bakilmamaNedeni: null, sorumlu: null, takipTarihi: null, seviye: null, cevaplayan: kim, zaman: '2030-01-15T10:00:00+03:00', surum, dof: null, fotograflar: [] });
+  ({ sonuc, gorulen: sonuc === 'gozlem' ? 'Başkasının yazdığı' : null, bakilmamaNedeni: null, sorumlu: null, takipTarihi: null, seviye: null, cevaplayan: kim, zaman: '2030-01-15T10:00:00+03:00', surum, fotograflar: [] });
 const PLANLI: IcDenetimCevabi = {
   id: 11, no: 'D-11', departman: { no: 3, ad: 'Örnek Satın Alma' }, liste: { id: 7, ad: 'Örnek liste' }, denetci: BEN, planTarihi: '2030-01-20', durum: 'planli',
   baslama: null, bitis: null, soruSayisi: null, cevapSayisi: 0, uygunDegil: 0, surum: 1, bitiren: null, iptal: null, yazmaEngeli: null, sorular: [],
@@ -27,13 +27,11 @@ function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true, depo?: D
   const gidenler: { yol: string; govde: unknown }[] = [];
   const liste = (): IcDenetimlerCevabi => ({
     bugun: '2030-01-15', denetimler: d ? [d] : [], departmanlar: [{ no: 3, ad: 'Örnek Satın Alma' }, { no: 4, ad: 'Örnek Depo' }],
-    listeler: [{ id: 7, ad: 'Örnek liste', departmanNo: 3 }], denetciler: [{ ...BEN, departmanNo: 4, kademe: null }, { ...BASKASI, departmanNo: 3, kademe: null }],
+    listeler: [{ id: 7, ad: 'Örnek liste', departmanNo: 3 }], denetciler: [{ ...BEN, departmanNo: 4 }, { ...BASKASI, departmanNo: 3 }],
   });
   const tamam = (y: IcDenetimCevabi) => { d = { ...y, cevapSayisi: y.sorular.filter((s) => s.cevap).length }; return { durum: 200, govde: d }; };
   const cakisma = (neden: string, mesaj: string) => ({ durum: 409, govde: { kod: 'CAKISMA', mesaj, ayrinti: { neden } } });
   sahteSunucu({ ...(depo ? { depo } : {}), yazabilir, kullanici: yazabilir ? YONETICI : { ...YONETICI, islemler: ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku'] }, ek: (yontem, yol, g) => {
-    if (yol === '/denetim-hazirlik/denetim-planlari') return { durum: 200, govde: { bugun: '2030-01-15', planlar: [] } };
-    if (yol === '/denetim-hazirlik/denetci-kademeleri') return { durum: 200, govde: { bugun: '2030-01-15', kisiler: [], kademeler: [] } };
     if (!yol.startsWith(YOL)) return null;
     if (yontem === 'GET') return { durum: 200, govde: yol === YOL ? liste() : d };
     gidenler.push({ yol: yol.slice(YOL.length), govde: g });
@@ -65,11 +63,11 @@ describe('İç denetimler', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Denetim planla' });
     yaz(/^Bölüm/, '3');
     expect(screen.getByLabelText<HTMLSelectElement>(/^Soru listesi/).value).toBe('7');
-    expect([...screen.getByLabelText<HTMLSelectElement>(/^Denetçi/, { selector: 'select' }).options].map((o) => o.text)).toEqual(['Seçiniz', 'Deneme Yönetici (kademe yazılmamış)']);
+    expect([...screen.getByLabelText<HTMLSelectElement>(/^Denetçi/).options].map((o) => o.text)).toEqual(['Seçiniz', 'Deneme Yönetici']);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Denetçi seçin.')).toBeTruthy();
     expect(s.gidenler).toEqual([]);
-    yaz(/^Denetçi(?!ler)/, '5');
+    yaz(/^Denetçi/, '5');
     yaz(/^Plan tarihi/, '2030-01-20');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByRole('button', { name: /^Örnek Satın Alma.*D-11/ })).toBeTruthy();
@@ -106,7 +104,6 @@ describe('İç denetimler', () => {
     bas('Denetimi bitir');
     const onay = await screen.findByRole('dialog', { name: 'Denetimi bitir' });
     expect(onay.textContent).toContain('Uygun: 1, Uygun değil: 1, Gözlem: 0, Bakılmadı: 1.');
-    expect(onay.textContent).toContain('1 düzeltici faaliyet açılacak');
     fireEvent.click(within(onay).getByRole('button', { name: 'Bitir' }));
     const okuma = await screen.findByRole('list', { name: 'Sorular ve cevaplar' });
     expect(within(okuma).getByText('Neden bakılmadı: Tezgah kapalıydı')).toBeTruthy();
@@ -180,48 +177,6 @@ describe('İç denetimler', () => {
     bas('Kaydet');
     expect(await screen.findByText(/Deneme Başkası denetimi bitirdi\. Yazdığınız kaydedilmedi: Soru 1: Gözlem, "Yazdığım not"/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
-  });
-
-  it('4881: bulgunun DÖF numarası ve durumu görünür; bağlantı yalnız Kalite kaydını görende, silinen ve eski denetim ayrılır', async () => {
-    const bulgu = (id: number, dof: NonNullable<IcDenetimSorusu['cevap']>['dof']) => soru(id, { ...cevapli('uygun'), sonuc: 'uygun_degil', gorulen: `Örnek bulgu ${String(id)}`, dof });
-    sunucu({ ...suren([
-      bulgu(1, { durum: 'acik', no: 'ORN-DOF-1', kimlik: 'capa-1' }), bulgu(2, { durum: 'kapali', no: 'ORN-DOF-2', kimlik: null }),
-      bulgu(3, { durum: 'silinmis', no: null, kimlik: null }), bulgu(4, null),
-    ]), durum: 'bitti', bitis: '2030-01-15T12:00:00+03:00', bitiren: BEN });
-    await listeyiAc();
-    bas(/^Örnek Satın Alma ?D-11/);
-    const satirlar = within(await screen.findByRole('list', { name: 'Sorular ve cevaplar' })).getAllByRole('listitem').filter((x) => x.textContent.includes('Örnek bulgu'));
-    expect(within(satirlar[0]!).getByRole('link', { name: 'ORN-DOF-1' }).getAttribute('href')).toBe('/kalite-merkezi/dof?ac=capa-1');
-    expect(satirlar[0]!.textContent).toContain('Açık');
-    expect(satirlar[1]!.textContent).toContain('Düzeltici faaliyet: ORN-DOF-2Kapalı');
-    expect(within(satirlar[1]!).queryByRole('link')).toBeNull();
-    expect(satirlar[2]!.textContent).toContain('Düzeltici faaliyetin kaydı silinmiş.');
-    expect(satirlar[3]!.textContent).not.toContain('üzeltici faaliyet');
-    // Rapor: her bulgunun numarası ve maddesi vardır, tablo başlığı ikinci sayfada yinelenecek yerdedir (T-m).
-    const bas2 = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    bas('Raporu yazdır');
-    const rapor = document.querySelector('.tc-dhy-yazdirma-alani .tc-dhv-rapor')!;
-    expect(rapor.querySelector('.tc-dhv-rapor-bas')?.textContent).toContain('Rapor no: D-11');
-    const tablo = rapor.querySelector('table[aria-label="Bulgular"]')!;
-    expect(tablo.querySelectorAll('thead th')).toHaveLength(7);
-    expect([...tablo.querySelectorAll('tbody tr')].map((x) => x.lastElementChild?.textContent)).toEqual(['ORN-DOF-1, Açık', 'ORN-DOF-2, Kapalı', 'Kaydı silinmiş', '']);
-    expect([...tablo.querySelectorAll('tbody tr')].every((x) => x.textContent.includes('8.4'))).toBe(true);
-    await waitFor(() => { expect(bas2).toHaveBeenCalledTimes(1); });
-    window.dispatchEvent(new Event('afterprint'));
-    expect(document.querySelector('.tc-dhy-yazdirma-alani')).toBeNull();
-  });
-
-  it('4881: takip tarihi geçmiş bulgu varken bitirilemez, hangi soru olduğu yazar; yazarken de uyarır', async () => {
-    const eski = (id: number, takipTarihi: string) => soru(id, { ...cevapli('uygun'), sonuc: 'uygun_degil', gorulen: 'Örnek bulgu', sorumlu: BASKASI, takipTarihi, seviye: 'minor' });
-    const s = sunucu(suren([eski(1, '2030-01-14'), eski(2, '2030-01-15'), eski(3, '2030-01-10')]));
-    await denetimiAc();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Denetimi bitir' }).disabled).toBe(true);
-    expect(screen.getByText('Takip tarihi geçmiş, ileri alın: soru 1, 3')).toBeTruthy();
-    bas('Cevabı düzelt');
-    expect(screen.getByText('Bu tarih geçmiş; denetim bu tarihle bitirilemez.')).toBeTruthy();
-    yaz(/^Takip tarihi/, '2030-01-15');
-    expect(screen.queryByText('Bu tarih geçmiş; denetim bu tarihle bitirilemez.')).toBeNull();
-    expect(s.gidenler).toEqual([]);
   });
 
   it('iptal neden ister ve neden okunur kalır', async () => {

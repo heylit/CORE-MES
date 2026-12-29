@@ -17,9 +17,9 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
   const hareketSayisi = async (k: Dizi): Promise<number> => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1', [k.ham]))!.n;
   // Denetimden önce, kullanılmışken azaltılmış çıkış.
   const eskidenAzalt = (id: number, miktar: number): Promise<void> => o().sahip.tx(async (db) => {
-    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
+    await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
     await db.sorgu('UPDATE stok_hareketi SET miktar = $2 WHERE id = $1', [id, miktar]);
-    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
+    await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
   });
   // Üç parça sayılmış, iş sürüyor.
   const ucSayili = async (k: Dizi): Promise<void> => { await basla(k.id); await sayimYaz(k.id, 2); };
@@ -107,7 +107,7 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
       assert.equal(await toplam(k.ikinci), 8);
     });
 
-    test('K12, K21: kesirli tüketimde iletide yazan miktar gerçekten geri alınır; çubuktan pay alınan adetli malzemede de kesirlidir', async () => {
+    test('K12, K21: kesirli tüketimde iletide yazan miktar gerçekten geri alınır; adetli malzemede tam sayıdır', async () => {
       const k = await kur({ birAdet: '0.3333', stok: '10' });
       const h = await verildi(k, '3');
       await basla(k.id); await sayimYaz(k.id, 1);
@@ -119,9 +119,8 @@ describe('5024 sayımda kullanılmış elle malzemenin geri alınması (gerçek 
       const m = await kur({ birAdet: '0.4', stok: '4', birim: 'adet' });
       const dort = await verildi(m, '4');
       await ucSayili(m);
-      uyar(await geriAl(dort), /en çok 2\.8 adet geri alınabilir/);
-      uyar(await duzelt(dort, '1.199'), /en çok/);
-      tamam(await duzelt(dort, '1.2'));
+      uyar(await geriAl(dort), /en çok 2 adet geri alınabilir/);
+      tamam(await duzelt(dort, '2'));
     });
 
     test('K14: stoktakiyle birlikte kullanılan; sayım önce stoktan alır, elle verilen kullanılmadıysa geri alınır', async () => {

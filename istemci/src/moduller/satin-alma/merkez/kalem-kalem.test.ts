@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, acikPencere, bas, dugmesi, ekranliBagla, gonderDugmesi, karsilastirma, menuOgesi, onayaGonderBas, reactYaz, secDugmesi, secimGerekcesi, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
 
 const K1 = '00000000-0000-4000-8000-0000000000c1';
 const K2 = '00000000-0000-4000-8000-0000000000c2';
@@ -44,7 +44,6 @@ function sunucu(t: Talep, zarf: unknown[] = []): Istek[] {
   return istekler;
 }
 async function ac(t: Talep): Promise<{ kok: HTMLElement; kapat: () => void }> {
-  testOturumuYaz(YAZAN_OTURUM);
   const kok = document.createElement('div');
   document.body.append(kok);
   const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
@@ -52,42 +51,40 @@ async function ac(t: Talep): Promise<{ kok: HTMLElement; kapat: () => void }> {
   talebiAc(t.id);
   await vi.waitFor(() => expect(sekme(kok, 'compare')).not.toBeNull());
   sekme(kok, 'compare')!.click();
-  await vi.waitFor(() => expect(karsilastirma(kok)).not.toBeNull());
+  await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
   return { kok, kapat };
 }
-/** Bölme penceresi tablonun menüsündedir: önce kalem seçilir. */
-function bolmeyeGit(kok: HTMLElement): void { bas(dugmesi(kok, 'Karşılaştırma işlemleri')!); bas(menuOgesi('Miktarı böl')!); }
-const seciliFirma = (kok: HTMLElement, sira: number) => [...karsilastirma(kok)!.querySelectorAll('tbody tr')].filter((x) => x.querySelector('.tk-kutu'))[sira]?.querySelector('.tk-kutu[data-secili] .tk-hucre')?.getAttribute('aria-label') ?? null;
 const yaz = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
-  it('menüdeki "Miktarı böl" kalemleri listeler; bağlı kalemde Böl kapalıdır ve nedeni yazılır', async () => {
+  it('karar tablosunda kalem başına tedarikçi fiyatları görünür; bağlı kalemde Böl yoktur ve nedeni yazılır', async () => {
     const t = talep();
     sunucu(t);
     const { kok, kapat } = await ac(t);
-    bolmeyeGit(kok);
-    const p = acikPencere()!;
-    expect(dugmesi(p, 'Deneme kalem: miktarı böl')!.disabled).toBe(false);
-    expect(dugmesi(p, 'Bağlı kalem: miktarı böl')!.disabled).toBe(true);
-    expect(p.textContent).toContain('bağlı kalem bölünemez');
+    const k1 = kok.querySelector<HTMLElement>(`.sa-kr-genis [data-kr-kalem="${K1}"]`)!;
+    expect(k1.querySelectorAll('[data-act="kr-ata"]')).toHaveLength(2);
+    const secili = k1.querySelector<HTMLElement>('[data-act="kr-ata"][aria-pressed="true"]')!;
+    expect(secili.dataset.qid).toBe(QA);
+    expect(secili.textContent).toContain('en ucuz');
+    expect(k1.querySelector('[data-act="kk-bol"]')).not.toBeNull();
+    const k2 = kok.querySelector<HTMLElement>(`.sa-kr-genis [data-kr-kalem="${K2}"]`)!;
+    expect(k2.querySelector('[data-act="kk-bol"]')).toBeNull();
+    expect(k2.textContent).toContain('bağlı kalem bölünemez');
     kapat();
   });
 
-  it('Böl: toplam eşit olmadan bölünmez; bölünen satırlar kendi tedarikçisinde, öteki kalemin seçimi yerinde; karar çubuktan gider', async () => {
-    const t = talep({ durum: 'teklif_isteniyor' });
+  it('Böl: toplam eşit olmadan bölünmez; eşitlenince kalem iki satıra ayrılır, karar göndermez; seçim kartından bölünmüş karar onaya gider', async () => {
+    testOturumuYaz(YAZAN_OTURUM);
+    const t = talep();
     const istekler = sunucu(t);
     const { kok, kapat } = await ac(t);
-    bas(secDugmesi(kok, 'Deneme kalem', 'Deneme B')!);
-    bas(secDugmesi(kok, 'Bağlı kalem', 'Deneme B')!);
-    bolmeyeGit(kok);
-    bas(dugmesi(acikPencere()!, 'Deneme kalem: miktarı böl')!);
+    kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kk-bol"][data-item="${K1}"]`)!.click();
     const dugme = document.querySelector<HTMLButtonElement>('[data-act="kk-bol-yes"]')!;
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#kk-kabul')?.dataset.kkKabul).toBe('tamam'));
     const a = document.querySelector<HTMLInputElement>(`[data-kk-q="${QA}"]`)!, b = document.querySelector<HTMLInputElement>(`[data-kk-q="${QB}"]`)!;
-    // Pencere kişinin seçtiği tedarikçiyle açılır.
-    expect([a.value, b.value]).toEqual(['0', '10']);
+    expect(a.value).toBe('10');
     expect(dugme.disabled).toBe(true);
     yaz(a, '6'); yaz(b, '3');
     expect(dugme.disabled).toBe(true);
@@ -99,8 +96,7 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     expect(dugme.disabled).toBe(false);
     // Pay en az miktarda kaldığı için birim tam kalemdekiyle aynı; kademe notu yalnız fiyat farklıysa yazılır.
     expect(document.querySelector('[data-kk-kademe]')).toBeNull();
-    // Bölme onaya göndermez: seçilmemiş kalem öneriyle gitmesin.
-    expect(document.querySelectorAll('[data-kk-pencere] ~ .mf [data-act^="kk-"], .mf [data-act^="kk-"]')).toHaveLength(1);
+    expect(dugme.textContent).toBe('Böl');
     dugme.click();
     await vi.waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/kaydet'))).toBe(true));
     const g = istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde as Talep;
@@ -108,27 +104,31 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     expect(bolunen.map((x) => Number(x.miktar))).toEqual([5, 5]);
     expect(bolunen.some((x) => x.id === K1)).toBe(false);
     expect(g.kalemler.find((x) => x.id === K2)?.miktar).toBe('5');
-    expect([g.karar, g.durum]).toEqual([null, 'degerlendirme']);
+    expect(g.karar).toBeNull();
+    expect(g.durum).toBe('degerlendirme');
     expect(g.hareketler.at(-1)?.metin).toContain('Deneme kalem 10 → 5 Deneme A + 5 Deneme B');
-    await vi.waitFor(() => expect([0, 1, 2].map((i) => seciliFirma(kok, i)?.split(': ')[1]?.split(',')[0])).toEqual(['Deneme A', 'Deneme B', 'Deneme B']));
-    reactYaz(secimGerekcesi(kok)!, 'Termin riski');
+    // Bölünen satırlar tabloda kendi tedarikçisinde seçili; gönderim teklif tablosunun seçim kartından (4438).
+    await vi.waitFor(() => expect(kok.querySelector(`.sa-kr-genis [data-kr-kalem="${bolunen[1]!.id}"]`)).not.toBeNull());
+    expect(kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${bolunen[0]!.id}"][aria-pressed="true"]`)?.dataset.qid).toBe(QA);
+    expect(kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${bolunen[1]!.id}"][aria-pressed="true"]`)?.dataset.qid).toBe(QB);
+    await vi.waitFor(() => expect(kartGerekcesi(kok)).not.toBeNull());
+    reactYaz(kartGerekcesi(kok) as unknown as HTMLInputElement, 'Termin riski');
     const once = istekler.length;
-    await vi.waitFor(() => expect(gonderDugmesi(kok)?.disabled).toBe(false));
-    onayaGonderBas(kok);
+    await vi.waitFor(() => expect(kartGonder(kok)?.getAttribute('aria-disabled')).toBeNull());
+    kartGonder(kok)!.click();
     await vi.waitFor(() => expect(istekler.slice(once).some((i) => i.yol.endsWith('/kaydet'))).toBe(true));
     const g2 = istekler.slice(once).find((i) => i.yol.endsWith('/kaydet'))!.govde as Talep;
     expect(g2.karar?.mod).toBe('bolunmus');
-    expect(g2.karar?.bolunme).toEqual(expect.arrayContaining([{ kalemId: bolunen[0]!.id, teklifId: QA }, { kalemId: bolunen[1]!.id, teklifId: QB }, { kalemId: K2, teklifId: QB }]));
+    expect(g2.karar?.bolunme).toEqual(expect.arrayContaining([{ kalemId: bolunen[0]!.id, teklifId: QA }, { kalemId: bolunen[1]!.id, teklifId: QB }]));
     expect(g2.durum).toBe('onayda');
     kapat();
   });
 
   it('kabul sınırı daraltılmış kalem bölünmez', async () => {
-    const t = talep({ id: '00000000-0000-4000-8000-000000000103', no: 'ST-2026-003' });
+    const t = talep();
     sunucu(t, [{ kalemId: K1, malzemeNo: 9, kabul: { yalnizAyni: true, sartliKabul: false, kaliteler: null, durumlar: null, payMm: null }, zarf: { kaliteler: [], durumlar: [], payMm: null } }]);
     const { kok, kapat } = await ac(t);
-    bolmeyeGit(kok);
-    bas(dugmesi(acikPencere()!, 'Deneme kalem: miktarı böl')!);
+    kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kk-bol"][data-item="${K1}"]`)!.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#kk-kabul')?.dataset.kkKabul).toBe('red'));
     yaz(document.querySelector<HTMLInputElement>(`[data-kk-q="${QA}"]`)!, '5'); yaz(document.querySelector<HTMLInputElement>(`[data-kk-q="${QB}"]`)!, '5');
     expect(document.querySelector<HTMLButtonElement>('[data-act="kk-bol-yes"]')!.disabled).toBe(true);
@@ -136,7 +136,7 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     kapat();
   });
 
-  it('onaylanmış kararda bölme ve seçim yoktur, kutular yalnız okunur', async () => {
+  it('onaylanmış kararda Böl kapalıdır', async () => {
     // Önceki testlerin talebi (sürüm 2) bellekte kalır; ayrı kimlik.
     const t = talep({
       id: '00000000-0000-4000-8000-000000000102', no: 'ST-2026-002', durum: 'onayda',
@@ -144,11 +144,47 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
       onaylar: [{ id: '00000000-0000-4000-8000-0000000000e1', zaman: '2026-10-12T09:00:00.000Z', kisiId: 8, kisiAdi: 'Deneme Onaylayan', sonuc: 'onay', dortGozsuz: false, notlar: '' }],
     });
     sunucu(t);
-    const { kok, kapat } = await ac(t);
-    bas(dugmesi(kok, 'Karşılaştırma işlemleri')!);
-    expect(menuOgesi('Miktarı böl')).toBeNull();
-    expect(secDugmesi(kok, 'Deneme kalem', 'Deneme B')).toBeNull();
-    expect(seciliFirma(kok, 0)).toContain('Deneme A');
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
+    await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+    talebiAc(t.id);
+    // Onaylı talep sipariş adımında açılır; karşılaştırma bölümüne adıyla gidilir.
+    sekme(kok, 'compare')!.click();
+    await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
+    expect(kok.querySelector('[data-act="kk-bol"]')).toBeNull();
+    expect(kok.querySelector<HTMLButtonElement>(`.sa-kr-genis [data-act="kr-ata"][data-item="${K1}"]`)!.disabled).toBe(true);
+    expect(kok.querySelector('[data-kr-kilit]')!.textContent).toContain('Onaylanmış karar değişmez');
+    kapat();
+  });
+
+  it('teklif toplanırken karar sayfası: pencerede "Yalnız böl" de var; kalemi böler, karar vermez ve talep değerlendirmeye geçer', async () => {
+    const t = talep({ durum: 'teklif_isteniyor' });
+    const istekler = sunucu(t);
+    const kok = document.createElement('div');
+    document.body.append(kok);
+    const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
+    await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
+    talebiAc(t.id);
+    // Teklif toplanırken Karar adımı gelen tekliflerle açılır ("Şimdi yapılacak" Karşılaştır'ı sunar).
+    await vi.waitFor(() => expect(sekme(kok, 'compare')?.hasAttribute('disabled')).toBe(false));
+    sekme(kok, 'compare')!.click();
+    await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
+    kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kk-bol"][data-item="${K1}"]`)!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#kk-kabul')?.dataset.kkKabul).toBe('tamam'));
+    const onayla = document.querySelector<HTMLButtonElement>('[data-act="kk-bol-yes"]')!;
+    const sadece = document.querySelector<HTMLButtonElement>('[data-act="kk-bol-sadece"]')!;
+    expect(onayla.textContent).toBe('Böl ve onaya gönder');
+    expect(sadece.textContent).toBe('Yalnız böl');
+    expect(sadece.disabled).toBe(true);
+    yaz(document.querySelector<HTMLInputElement>(`[data-kk-q="${QA}"]`)!, '5'); yaz(document.querySelector<HTMLInputElement>(`[data-kk-q="${QB}"]`)!, '5');
+    expect(sadece.disabled).toBe(false);
+    sadece.click();
+    await vi.waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/kaydet'))).toBe(true));
+    const g = istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde as Talep;
+    expect(g.kalemler.filter((x) => x.ad === 'Deneme kalem').map((x) => Number(x.miktar))).toEqual([5, 5]);
+    expect(g.karar).toBeNull();
+    expect(g.durum).toBe('degerlendirme');
     kapat();
   });
 });

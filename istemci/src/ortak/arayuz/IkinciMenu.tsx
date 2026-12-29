@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
-import { seritteEtkin, type IkinciMenu as Tanim } from '../rota/ikinci-menu.ts';
+import { etkinMadde, menuMaddeleri, type IkinciMenu as Tanim } from '../rota/ikinci-menu.ts';
 import { Simge } from './Simge.tsx';
 import './ikinci-menu.css';
 
@@ -62,7 +62,7 @@ function sayfaHedefi(el: HTMLElement, yon: Yon, pay: number) {
 // parmakla kayar.
 export function IkinciMenu({ menu, adres, sayaclar }: Ozellikler) {
   const kutu = useRef<HTMLElement>(null);
-  const etkin = seritteEtkin(menu, adres);
+  const etkin = etkinMadde(menuMaddeleri(menu).filter((m) => !m.gizli), adres);
   const gruplar = menu.gruplar.map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => !m.gizli) })).filter((g) => g.maddeler.length > 0);
   const etkinAnahtar = etkin?.anahtar ?? null;
   // Şeritte gizli madde olan kenar: ok orada görünür.

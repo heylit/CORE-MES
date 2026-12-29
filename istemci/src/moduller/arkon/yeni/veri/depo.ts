@@ -80,9 +80,9 @@ export interface ArkonDeposu {
     islerim(): Promise<IslerimSatiri[]>;
     refakatKartlari(istasyon: string, emirler: readonly number[]): Promise<RefakatKarti[]>;
     cagriEkiplerim(): Promise<CagriEkiplerim>;
-    tmiAdimlari(emirId: number, isEmriId: number | null): Promise<TmiAdim[]>;
-    tmiAdimIsaretle(emirId: number, isEmriId: number | null, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]>;
-    tmiTalimatAtlama(emirId: number, isEmriId: number | null, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }>;
+    tmiAdimlari(emirId: number): Promise<TmiAdim[]>;
+    tmiAdimIsaretle(emirId: number, adimId: number, tamam: boolean, kanit?: TmiKanit): Promise<TmiAdim[]>;
+    tmiTalimatAtlama(emirId: number, eylem: 'baslat' | 'bitir', adimIdler: number[]): Promise<{ kayitId: number }>;
     tmiTalimatOkundu(emirId: number, isEmriId: number): Promise<{ isEmriId: number; surum: number }>;
     uretimHazirligi(emirId: number, istasyon: string): Promise<{ hazir: boolean; metin?: string }>;
   };

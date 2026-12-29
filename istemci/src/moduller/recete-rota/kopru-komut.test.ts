@@ -405,7 +405,7 @@ describe('köprü: emir açılışında proje ve sipariş satırı (224)', () =>
     const emirSecimi = vi.fn(() => Promise.resolve({ projeId: 5, siparisSatiriId: 52 }));
     await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: EMIR });
     expect(istekler.find((i) => i.yol.startsWith('/adimli-emirler/acilis-secenekleri'))?.yol).toBe('/adimli-emirler/acilis-secenekleri?malzemeNo=7&emirTuru=seri');
-    expect(emirSecimi).toHaveBeenCalledWith(SECENEK, undefined, undefined);
+    expect(emirSecimi).toHaveBeenCalledWith(SECENEK);
     expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{ malzemeNo: 7, adet: 5, teslim: '2030-01-09', baslangic: '2030-01-02', aciklama: null, oncelik: 2, emirTuru: 'seri', projeId: 5, siparisSatiriId: 52 }]);
   });
 
@@ -413,7 +413,7 @@ describe('köprü: emir açılışında proje ve sipariş satırı (224)', () =>
     const istekler = sunucu(SECENEK);
     const emirSecimi = vi.fn(() => Promise.resolve({ projeId: 5, siparisSatiriId: 52 }));
     await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, oneriSatiri: 52 } });
-    expect(emirSecimi).toHaveBeenCalledWith(SECENEK, 52, undefined);
+    expect(emirSecimi).toHaveBeenCalledWith(SECENEK, 52);
     expect(yazmalar(istekler)[0]?.govde).not.toHaveProperty('oneriSatiri');
   });
 
@@ -457,33 +457,9 @@ describe('köprü: emir açılışında proje ve sipariş satırı (224)', () =>
       const istekler = sunucu(SECENEK);
       const emirSecimi = vi.fn(() => Promise.resolve({ projeId: 5, siparisSatiriId: 52 }));
       await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi } });
-      expect(emirSecimi).toHaveBeenCalledWith(SECENEK, undefined, projeSecimi.projeId);
+      expect(emirSecimi).toHaveBeenCalledWith(SECENEK);
       expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 52 });
     }
-  });
-
-  // 5463: form siparişsiz ya da tek satıra bağlı açılacağını söyledi; arada değiştiyse emir sessizce başka türlü açılmaz.
-  const satirlari = (...idler: number[]) => ({ projeZorunlu: true, projeler: [{ ...SECENEK.projeler[0]!, satirlar: idler.map((id, i) => ({ id, siparisNo: 'SP-1', satirNo: i + 1, adet: '10', termin: null })) }] });
-  it('5463: form satırsız derken satır oluştuysa ya da formun satırı kalktıysa pencere formdaki projeyle sorar; vazgeçince yazılmaz', async () => {
-    for (const [guncel, siparisSatiriId] of [[satirlari(51), null], [satirlari(), 51]] as const) {
-      const istekler = sunucu(guncel);
-      const emirSecimi = vi.fn(() => Promise.resolve(null));
-      await expect(kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi: { projeId: 5, siparisSatiriId } } })).rejects.toBeTruthy();
-      expect(emirSecimi).toHaveBeenCalledWith(guncel, undefined, 5);
-      expect(yazmalar(istekler)).toEqual([]);
-    }
-  });
-
-  it('5463: formun satırına ikinci satır eklendiyse sorulmadan o satıra, projede satır yoksa sorulmadan siparişsiz açılır', async () => {
-    const emirSecimi = vi.fn();
-    let istekler = sunucu(satirlari(51, 52));
-    await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi: { projeId: 5, siparisSatiriId: 51 } } });
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 51 });
-    istekler = sunucu(satirlari());
-    await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi: { projeId: 5, siparisSatiriId: null } } });
-    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 5 });
-    expect(yazmalar(istekler)[0]?.govde).not.toHaveProperty('siparisSatiriId');
-    expect(emirSecimi).not.toHaveBeenCalled();
   });
 
   it('EP-3: vazgeçilirse ya da açık proje yoksa emir yazılmaz ve nedeni çerçeveye gider', async () => {

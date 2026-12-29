@@ -81,7 +81,7 @@ describe('Talepler, telefonda kısa kayıt (5238)', () => {
     expect(oku(kimlik(1))).toEqual({
       baslik: 'ORN talep 1', alt: 'ORN-ST-1Satın almada · 12.12.2026', satirlar: ['Acil · 1 kalem · 1 açık', 'İhtiyaç 12.01.2027 · ORN Kişi 1Siz', 'Emri iptal edildi'],
     });
-    expect(acilan(kimlik(1))).toEqual(['proje', 'sebep', 'kategori', 'rfq', 'teklif', 'genel-form', 'siparis', 'logo', 'islem']);
+    expect(acilan(kimlik(1))).toEqual(['kaynak', 'proje', 'sebep', 'kategori', 'rfq', 'teklif', 'genel-form', 'siparis', 'logo', 'islem']);
   });
 
   it('normal öncelik, sipariş ve teklif "Ayrıntı"da; talep edeni ve ihtiyaç tarihi olmayanda boş satır yok', async () => {
@@ -135,7 +135,7 @@ describe('Talepler, telefonda kısa kayıt (5238)', () => {
     expect(oku(firmada)).toMatchObject({ satirlar: ['24 adet · ORN-P-9', 'İhtiyaç 05.01.2026'] });
     expect(oku(plan)).toMatchObject({ alt: 'Plan ihtiyacıÖn talep', satirlar: ['6 adet · ORN-UE-31', 'İhtiyaç 10.02.2027', 'Stok kaydı yok'] });
     // Ön talepte hiç dolmayan sütunların (tarih, talep eden, emir iptali, Logo eksiği) etiketi "Ayrıntı"da durmaz.
-    expect(acilan(fason)).toEqual(['proje', 'ayrinti', 'oncelik', 'kategori', 'rfq', 'teklif', 'genel-form', 'siparis', 'logo', 'islem']);
+    expect(acilan(fason)).toEqual(['kaynak', 'proje', 'ayrinti', 'oncelik', 'kategori', 'rfq', 'teklif', 'genel-form', 'siparis', 'logo', 'islem']);
     expect(satir(fason).querySelector('td[data-sutun="ayrinti"]')?.textContent).toContain('ORN Isıl');
     fireEvent.click(within(satir(plan)).getByRole('button', { name: 'Talebe çevir' }));
     await waitFor(() => { expect(cevrilen).toEqual([PLAN]); });

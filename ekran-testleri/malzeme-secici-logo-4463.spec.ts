@@ -11,7 +11,7 @@ const LOGO = {
 async function secicideAra(page: Page, ac: (adres: string) => Promise<unknown>) {
   await page.route('**/api/malzeme-secici-logo?*', (r) => r.fulfill({ json: LOGO }));
   await ac('/satin-alma/talepler?bolum=yeni');
-  const kutu = page.getByRole('combobox', { name: 'Malzeme', exact: true }).first();
+  const kutu = page.getByRole('combobox', { name: 'Malzeme' }).first();
   await kutu.click({ timeout: 15_000 });
   await kutu.fill('Deneme rulman');
   const bolum = page.getByRole('region', { name: "Logo'da" }).first();

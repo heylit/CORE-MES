@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi, ParcaSahibiKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
+import type { DefterFarklariCevabi, IsKutusuCevabi, IsStokFarki, IsStokKarsilastirmasi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { ac, json, sunucuKur } from './test-ortak.tsx';
 import { isler } from './IsKutusu.tsx';
@@ -8,7 +8,7 @@ import { isler } from './IsKutusu.tsx';
 // Gece defter karşılaştırması (1692 a).
 const DENETCI: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok', 'stok.eksi-onayla'] };
 const LISTE: DefterFarklariCevabi = {
-  kararIzleri: [], isler: null, parcaSahibi: null,
+  isler: null,
   karsilastirma: { id: 3, zaman: '2026-11-01T02:05:00+03:00', farkSayisi: 1 },
   farklar: [{ malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: 77, lotNo: 'LOT-DENEME-77', statuId: null, kaliteDurumu: 'serbest', bakiye: '4.000', defter: '1.500' }],
   stokSatiri: 12,
@@ -31,7 +31,7 @@ describe('Defter farkları (1692 a)', () => {
   });
 
   it('karşılaştırma yoksa sıfır uydurmaz, ilk turun gece yapılacağını söyler', async () => {
-    sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { kararIzleri: [], isler: null, parcaSahibi: null, karsilastirma: null, farklar: [], stokSatiri: 0 }) });
+    sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { isler: null, karsilastirma: null, farklar: [], stokSatiri: 0 }) });
     ac('/stok/defter-farklari');
     expect(await screen.findByText('Bakiye ve defter · henüz karşılaştırılmadı')).toBeTruthy();
     expect(screen.getByText('İlk karşılaştırma gece yapılacak.')).toBeTruthy();
@@ -103,48 +103,5 @@ describe('İşlere göre olması gereken stok (5202)', () => {
     const satir = (n: number | null | undefined) => isler({ ...KUTU, isStokFarki: n }).filter((i) => i.baslik.includes('işin sayımlarıyla'));
     expect(satir(3)).toMatchObject([{ ton: 'uyari', yol: '/stok/malzemeler?gorunum=defter#is-stok-farklari' }]);
     expect([satir(0), satir(null), satir(undefined)]).toEqual([[], [], []]);
-  });
-});
-
-// Stoktaki parça hangi işin (5247). Örnek işler uydurmadır.
-describe('Stoktaki parça hangi işin (5247)', () => {
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-  const fark = { malzemeId: 921, malzemeKod: 'ORN-MAM-1', malzemeAd: 'Örnek flanş', birim: 'adet', statuId: 4, konumId: 41, konumKod: 'A-01-1', partiId: 77, lotNo: 'ORN-LOT-1' } as const;
-  const KAYIT: ParcaSahibiKarsilastirmasi = {
-    zaman: '2026-12-28T02:05:00+03:00', guncel: true, bakilan: 40, ayni: 37, siniflar: { farkli: 1, eksi: 0, belirsiz: 0, sahipsiz: 0, aile: 0, yer: 2 },
-    kapali: { kilit: 1, hata: 0, silme: 0, 'eski-geri-alma': 2, acilmadi: 0 }, acilamayan: 0, farkSayisi: 2, hatalar: [], hataSayisi: 0,
-    farklar: [{ ...fark, sinif: 'farkli', emirId: 501, emirNo: 'ORN-IS-1', ekranda: '5', kayitta: '3' }, { ...fark, sinif: 'farkli', emirId: null, emirNo: null, ekranda: '0', kayitta: '2' }],
-  };
-  const goster = (parcaSahibi: ParcaSahibiKarsilastirmasi | null) => { sunucuKur(DENETCI, { 'GET /stok/defter-farklari': () => json(200, { ...LISTE, parcaSahibi }) }); ac('/stok/defter-farklari'); };
-
-  it('ayar kapalıyken bölüm hiç çizilmez', async () => {
-    goster(null);
-    await screen.findByRole('table', { name: 'Bakiye ve defter farkları' });
-    expect(screen.queryByText(/Stoktaki parça hangi işin/)).toBeNull();
-  });
-  it('tek özet satırı sayıları verir; ayrıntı farkı iki miktarıyla, kapanan malzemeyi nedeniyle söyler, düzeltme düğmesi yoktur', async () => {
-    goster(KAYIT);
-    expect(await screen.findByText(/40 stok satırına bakıldı: 37 aynı, 2 nedeni bilinen fark, 1 nedeni bilinmeyen fark\. 3 malzemeye bakılamadı\./)).toBeTruthy();
-    expect(screen.getByText('1 satırda nedeni bilinmeyen fark var')).toBeTruthy();
-    expect(screen.queryByText('Nedeni bilinmeyen fark yok')).toBeNull();
-    fireEvent.click(screen.getByText('Ayrıntı'));
-    const tablo = screen.getByRole('table', { name: 'Parçanın işi farkları' });
-    for (const m of ['ORN-IS-1', 'Sahipsiz', '5', '3']) expect(within(tablo).getByText(m)).toBeTruthy();
-    expect(screen.getByText(/aynı anda başka işlem vardı \(1\), eski bir işlem geri alındı \(2\)\. Hepsinin kaydı bu gece yeniden başladı\./)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /düzelt/i })).toBeNull();
-  });
-  it('hesap yok, eski, denetimi tutmayan ve boş hâller "fark yok" demez', async () => {
-    const temiz: ParcaSahibiKarsilastirmasi = { ...KAYIT, ayni: 40, siniflar: { ...KAYIT.siniflar, farkli: 0, yer: 0 }, farkSayisi: 0, farklar: [] };
-    goster(temiz);
-    expect(await screen.findByText('Nedeni bilinmeyen fark yok')).toBeTruthy();
-    for (const [kayit, metin] of [
-      [{ ...temiz, zaman: null, guncel: false }, /Henüz karşılaştırılmadı/], [{ ...temiz, guncel: false }, 'Son gecenin karşılaştırması yapılamadı, sonuç eski'],
-      [{ ...temiz, hataSayisi: 1, hatalar: [{ malzemeId: 921, malzemeKod: null, malzemeAd: 'Örnek flanş', neden: 'toplam' }] }, '1 malzemenin kaydı tutarsız'], [{ ...temiz, bakilan: 0, ayni: 0 }, /Karşılaştırılacak satır yok/],
-    ] as [ParcaSahibiKarsilastirmasi, string | RegExp][]) {
-      cleanup();
-      goster(kayit);
-      expect(await screen.findByText(metin)).toBeTruthy();
-      expect(screen.queryByText('Nedeni bilinmeyen fark yok')).toBeNull();
-    }
   });
 });

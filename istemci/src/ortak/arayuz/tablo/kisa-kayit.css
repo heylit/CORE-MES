@@ -35,7 +35,7 @@
 [data-kompakt] .tc-tablo tr[data-kisa] > td.tc-tablo-ac { justify-content: flex-start; min-height: var(--dokunma); padding: 0; }
 [data-kompakt] .tc-tablo tr[data-kisa] .tc-tablo-ac-dugme { padding-inline: 0 var(--b-3); }
 [data-kompakt] .tc-tablo tr[data-kisa="kapali"] > td.tc-tablo-ac { grid-column: 1; order: 0; }
-[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac) { grid-column: 2; justify-content: flex-end; padding: 0; border-bottom: 0; }
-[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac)::before { content: none; }
+[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac, .tc-tablo-eylem) { grid-column: 2; justify-content: flex-end; padding: 0; border-bottom: 0; }
+[data-kompakt] .tc-tablo tr[data-kisa]:not([data-kisa="acik"]) > td:not(.tc-tablo-kisa, .tc-tablo-ac, .tc-tablo-eylem)::before { content: none; }
 [data-kompakt] .tc-tablo tr[data-kisa="acik"] > td.tc-tablo-ac + td { border-top: 1px solid var(--edge); }
 .tc-tablo-kisa-sag { font-size: var(--yazi-s); }

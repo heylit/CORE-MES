@@ -55,7 +55,7 @@ const ALAN_ADLARI: Readonly<Record<string, string>> = {
   ceza_tavani_orani: 'Ceza tavanı oranı', cikis_konum_id: 'Çıkış konumu', cnc_kutuphane_kimligi: 'CNC kütüphane kaydı', deger: 'Değer',
   degerlendirme_beklenir: 'Değerlendirme beklenir', degerlendirme_notu: 'Değerlendirme notu', degerler: 'Değerler', degisiklik_no: 'Değişiklik no',
   degisim_dk: 'Değişim (dk)', degisim_suresi_dk: 'Değişim süresi (dk)', degisme: 'Değişme zamanı', degistiren_kisi_id: 'Değiştiren', denetci_id: 'Denetçi', denetim_id: 'İç denetim', departman_ad: 'Bölüm adı', departman_no: 'Bölüm',
-  depo_id: 'Depo', derinlik: 'Derinlik', devir_adedi: 'Devir adedi', devir_birikmis_tl: 'Devir birikmiş amortisman (TL)', devir_tarihi: 'Devir tarihi', diger_masraf: 'Diğer masraf', dil: 'Dil', dolduran_roller: 'Dolduran roller', dof_kimlik: 'DÖF', doluluk: 'Doluluk', donus: 'Dönüş',
+  depo_id: 'Depo', derinlik: 'Derinlik', devir_adedi: 'Devir adedi', devir_birikmis_tl: 'Devir birikmiş amortisman (TL)', devir_tarihi: 'Devir tarihi', diger_masraf: 'Diğer masraf', dil: 'Dil', dolduran_roller: 'Dolduran roller', doluluk: 'Doluluk', donus: 'Dönüş',
   donus_kontrolu: 'Dönüş kontrolü', dort_gozsuz_onay: 'Dört göz olmadan onay', dpi: 'Çözünürlük (dpi)', dugum: 'Ürün ağacı düğümü', dugum_malzeme_id: 'Düğüm malzemesi', durak_suresi_dakika: 'Durak süresi (dk)', durum: 'Durum',
   durum_degistiren_id: 'Durumu değiştiren', durum_zamani: 'Durum zamanı', durus_nedeni_id: 'Duruş nedeni', duzelttigi_id: 'Düzelttiği kayıt', e_posta: 'E-posta',
   ek_aciklama: 'Ek açıklama', ek_islem: 'Ek işlem', ekleyen_id: 'Ekleyen', elle_giris: 'Elle giriş', emir_no: 'Emir no', emir_turu: 'Emir türü', en_cok: 'En çok',

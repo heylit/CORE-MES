@@ -669,7 +669,7 @@ describe('4520 a: sade katalog tablosu', () => {
     satir('y1', 3, ym('y1', 'YM-SDE-00003')),
   );
   const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
-  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Kalite', 'Ölçü', 'Onay'];
+  const GORUNEN = ['Malzeme kodu', 'Malzeme adı', 'Onay', 'Kalite', 'Ölçü'];
   // 4715: Form adda yazılıdır; stok sütununun yeri ondan gelir.
   const GIZLI = ['Form', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Sınıf', 'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Logo'];
 
@@ -694,7 +694,7 @@ describe('4520 a: sade katalog tablosu', () => {
     await screen.findByText('HM-IZ-00001');
     expect(within(tablo()).getByTitle('Düzenleyen: ORN Düzenleyen, 20.10.2026 09:00')).toBeTruthy();
     const adlar = within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
-    expect(adlar.slice(-3)).toEqual(['Açan / düzenleyen', 'Onay', 'Onaylayan']);
+    expect(adlar.slice(-2)).toEqual(['Açan / düzenleyen', 'Onaylayan']);
     const kodlar = () => [...tablo().querySelectorAll('tbody .tc-tk-kod')].map((h) => h.textContent);
     fireEvent.click(within(tablo()).getByRole('button', { name: /^Açan \/ düzenleyen(?! sütunu)/ }));
     expect(kodlar()).toEqual(['HM-IZ-00002', 'HM-IZ-00001']);

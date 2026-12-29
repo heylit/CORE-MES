@@ -1,19 +1,16 @@
 import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { kapananAileler } from '../../uretim-emirleri/disari.ts';
 import { durandanArtan, type ArtanPayi } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { artanDokumuOku, dokumunDefteri, type ArtanDokumleri } from './artan-defteri.ts';
-import { hatalisiDusulmus } from './hatali-koruma.ts';
 import { lotsuzEksiler } from './lotsuz-eksi.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { kaynakPaylari, gizliSatirlarinAcikPayi } from './rezerv-emri.ts';
 
 // 4985: bitmiş işten artan parçalar, durdukları satırla: miktarları yolda olmayan ve hiçbir açık işe ayrılmamış kadardır.
-// hatalili: bütün verilen üretim lotunda kaliteye teslim edilecek parça var; artanı onsuz sayılır.
-export interface ArtanSatiri extends sorgular.ArtanSatirHam { artanlar: ArtanPayi[]; hatalili?: true }
+export interface ArtanSatiri extends sorgular.ArtanSatirHam { artanlar: ArtanPayi[] }
 export async function artanSatirlari(db: Db, malzemeler: readonly number[] | null): Promise<PayliArtanSatiri[]> {
   const satirlar = await sorgular.halliSatirlar(db, malzemeler);
   return satirlar.length === 0 ? [] : artanlariyla(db, satirlar, await artanDokumuOku(db, satirlar.map((x) => x.malzemeId)));
@@ -43,7 +40,7 @@ export const verilecekArtanlar = async (db: Db, malzemeler: readonly number[] | 
 export async function verilecekArtanlariOku(db: Db, malzemeler: readonly number[] | null, okunan?: ArtanDokumleri): Promise<{ satirlar: ArtanSatiri[]; dokum: ArtanDokumleri }> {
   const ham = await sorgular.halliSatirlar(db, malzemeler);
   const dokum = okunan ?? await artanDokumuOku(db, malzemeler ?? [...ham.map((x) => x.malzemeId), ...await sorgular.halliEksiliMalzemeler(db)]);
-  const satirlar = await lotHatalisiz(db, await artanlariyla(db, ham, dokum));
+  const satirlar = await artanlariyla(db, ham, dokum);
   const gizliler = [...dokum.values()].map((d) => ({ ...d, eksi: d.eksiler.reduce((t, e) => t + e.miktar, 0n) })).filter((d) => d.eksi > 0n && d.yer.partiId === null && d.yer.kaliteDurumu === 'serbest');
   if (gizliler.length === 0) return { satirlar, dokum };
   const yerNo = (y: { malzemeId: number; konumId: number; statuId: number }): string => [y.malzemeId, y.konumId, y.statuId].join(':');
@@ -56,15 +53,6 @@ export async function verilecekArtanlariOku(db: Db, malzemeler: readonly number[
   const defter = dokumunDefteri(dokum);
   const acikPay = await gizliSatirlarinAcikPayi(db, [...new Set(artanlilar.map((d) => d.yer.malzemeId))], artanlilar.map((d) => ({ ...d.yer, ortulen: d.eksi })), defter);
   return { satirlar: [...satirlar.filter((s) => !gizliMi(s)), ...acilan.map((s): ArtanSatiri => ({ ...s, artanlar: durandanArtan(binde(s.serbest) - acikPay(s), defter(s)) }))], dokum };
-}
-// Yalnız üretim lotunun satırında hatalı payı olabilir; lotun artanı tek paydır.
-async function lotHatalisiz(db: Db, satirlar: readonly ArtanSatiri[]): Promise<ArtanSatiri[]> {
-  const lotlu = (x: ArtanSatiri): boolean => x.uretimLotuId !== null && x.partiEmriId !== null && x.artanlar.length > 0;
-  const dusulmus = await hatalisiDusulmus(db, satirlar.map((x) => ({ ...x, kaliteDurumu: x.kaliteDurumu as KaliteDurumu, miktar: lotlu(x) ? x.serbest : '0', uretimEmriId: x.partiEmriId })));
-  return satirlar.map((x, n) => {
-    const d = dusulmus[n]!;
-    return d.hatali.length === 0 ? x : { ...x, artanlar: binde(d.miktar) > 0n ? x.artanlar.map((a) => ({ ...a, miktar: binde(d.miktar) })) : [], hatalili: true };
-  });
 }
 
 export const artanIletisi = (emirNo: string | null): string => `Bu parça bitmiş ${emirNo ?? ''} işinden arttı; Planlama onayı gerekir.`.replace('  ', ' ');

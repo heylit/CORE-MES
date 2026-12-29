@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
+import { teklifMatrisi } from './teklif-matrisi.ts';
 import { teklifSartlari, type SartSatiri } from './teklif-sartlari.ts';
 
 // Her talep ayrı kimlikle: değerlendirme talep kimliğiyle önbelleğe alınır.
@@ -81,6 +82,18 @@ describe('teklifSartlari kenar yolları (4418 D9, Test bakışı)', () => {
     expect(enIyiler(teklifSartlari(r, ['f1', 'f2'], true, '2026-12-13'), 'odeme')).toEqual(['f2']);
   });
 });
+
+describe('teklifMatrisi D9 alanları', () => {
+  it('dövizli teklifte birim fiyatın TL karşılığı, TL teklifte ve fiyat görmeyende yok; son alış kaydı yoksa null', () => {
+    const m = teklifMatrisi(ucTeklifIcin(), ['f1', 'f2'], true);
+    expect(m[0]!.hucreler['f1']).toMatchObject({ tl: null, sonAlis: null });
+    expect(m[0]!.hucreler['f2']!.tl).toBe(80);
+    expect(teklifMatrisi(ucTeklifIcin(), ['f1', 'f2'], false)[0]!.hucreler['f2']).toMatchObject({ tl: null, sonAlis: null });
+  });
+});
+function ucTeklifIcin(): PurchaseRequest {
+  return talep({ id: 't4', quotes: [teklif('q1', 'f1', { k1: 100, k2: 10 }), teklif('q2', 'f2', { k1: 2, k2: 0.5 }, { currency: 'USD', fxRate: 40 })] });
+}
 
 describe('teklifSartlari toplamda eksik kalem (4510 Risk 2)', () => {
   it('2 kalem, A yalnız 1 kalemi fiyatladı ve ucuz: A toplam ve net etiketi almaz, "1/2 kalem" yazar', () => {

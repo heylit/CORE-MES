@@ -725,19 +725,17 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await satir(`fason:${e.fasonIsEmriId}`))?.asama, 'hazir', 'sipariş öncesi gidiş Tüm işlerde adaydır');
     const sip = await fasonSiparisi(f.firmaId, e.fasonIsEmriId, e.id);
     const [gidis] = await acikGidisler(e.fasonIsEmriId);
-    assert.deepEqual([gidis?.yer, gidis?.firmaId, gidis?.adet, gidis?.hareket, gidis?.isId], [null, f.firmaId, '9.0000', null, null], 'siparişteki teslim yöntemi gidişi yazmaz (5416)');
+    assert.deepEqual([gidis?.yer, gidis?.firmaId, gidis?.adet, gidis?.hareket, gidis?.isId], ['satin-alma', f.firmaId, '9.0000', null, null]);
     const alim = await alimKalemi(e.fasonIsEmriId);
     assert.equal(alim.gidis, gidis!.id, 'dönüş gidişe bağlı');
     assert.equal(await satir(`fason:${e.fasonIsEmriId}`), undefined, 'gidiş kalemi varken aday yok (çift gidiş olmaz)');
-    assert.equal((await satir(`kalem:${gidis!.id}`))?.asama, 'hazir', 'sırası gelmiş gidiş sevke hazır');
-    assert.equal((await satir(`kalem:${gidis!.id}`))?.tasima, null);
+    assert.equal((await satir(`kalem:${gidis!.id}`))?.asama, 'havuzda', 'sırası gelmiş gidiş sevke hazır');
     const donus = (await satir(`kalem:${alim.id}`))!;
     assert.deepEqual([donus.asama, donus.ilerleme], ['bekliyor', 'Gidiş henüz depodan çıkmadı']);
 
     await sip.yenile(true);
     assert.equal((await acikGidisler(e.fasonIsEmriId)).length, 1, 'ikinci olay ikinci gidiş açmaz');
 
-    assert.equal((await birak('planlama_proje', [`kalem:${gidis!.id}`])).durum, 200);
     const g = await bugun();
     const is = await istek<{ is: Is }>('planlama_proje', 'POST', `/sevkiyat/bekleyenler/${gidis!.id}/ise-cevir`, isGovdesi(g, f.noktaId!));
     assert.equal(is.durum, 200, JSON.stringify(is.govde));
@@ -759,7 +757,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     await fasonSiparisi(f.firmaId, isEmriId, emirId);
     const [gidis] = await acikGidisler(isEmriId);
     assert.equal(gidis?.adet, '10.0000', 'sıra gelmeden emrin adedi gider');
-    assert.equal((await satir(`kalem:${gidis!.id}`))?.asama, 'hazir-degil');
+    assert.equal((await satir(`kalem:${gidis!.id}`))?.asama, 'bekliyor');
 
     const e2 = await fasonluEmir(f.firmaId);
     assert.equal((await birak('planlama_proje', [`fason:${e2.fasonIsEmriId}`])).durum, 200);
@@ -783,7 +781,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(id, 'baslat')).durum, 200);
     assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 5 })).durum, 200);
     await ilkParcaOnay(id);
-    assert.deepEqual([(await satir(`kalem:${gidis.id}`))?.asama, (await satir(`kalem:${gidis.id}`))?.adet], ['hazir', '5']);
+    assert.deepEqual([(await satir(`kalem:${gidis.id}`))?.asama, (await satir(`kalem:${gidis.id}`))?.adet], ['havuzda', '5']);
     const sevkEt = async (kalemId: number): Promise<void> => {
       const is = await istek<{ is: Is }>('planlama_proje', 'POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, isGovdesi(await bugun(), f.noktaId!));
       assert.equal(is.durum, 200, JSON.stringify(is.govde));
@@ -791,7 +789,6 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
       const c = await istek('depo', 'POST', `/stok/depo-sevk/${kalemId}/cikis`);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
     };
-    assert.equal((await birak('planlama_proje', [`kalem:${gidis.id}`])).durum, 200);
     await sevkEt(gidis.id);
     const giden = async () => (await o().sahip.sorgu<{ adet: number }>("SELECT adet FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis' ORDER BY id", [isEmriId])).map((h) => h.adet);
     assert.deepEqual([await giden(), (await fasonKalemleri(isEmriId)).map((k) => [k.kaynak, k.adet])], [[5], [['fason', '5.0000'], ['alim', '9.0000']]]);
@@ -865,7 +862,7 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 2 })).durum, 200);
     const sip = await fasonSiparisi(f.firmaId, e.fasonIsEmriId, e.id);
     const kalan = (await acikGidisler(e.fasonIsEmriId)).filter((k) => k.hareket === null);
-    assert.deepEqual(kalan.map((k) => [k.yer, k.adet]), [[null, '7.0000']]);
+    assert.deepEqual(kalan.map((k) => [k.yer, k.adet]), [['satin-alma', '7.0000']]);
     assert.equal((await alimKalemi(e.fasonIsEmriId)).gidis, null, 'gönderilmiş parçanın dönüşü beklemez');
     assert.equal((await bekleyenler()).some((x) => x.kaynak === 'alim' && x.talepId === sip.talepId), true);
   });

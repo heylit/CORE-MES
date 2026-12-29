@@ -7,7 +7,6 @@ import { Link } from 'react-router-dom';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { eylemAdresi } from './eylem-adresi.ts';
-import { onayAyrintisi, type VerilecekOnay } from './onay-adimlari.ts';
 import { KENDI_TALEBI_METNI } from '../merkez/karar-onayi.ts';
 import { asiyorMu, ASIM_METNI, butceSatirlari, type ButceSatiri } from '../merkez/onay-butcesi.ts';
 import { butceOzeti, KararPenceresi, OnayOzeti } from '../onay/KararPenceresi.tsx';
@@ -47,24 +46,19 @@ export function TalepOnayiBandi({ t }: { t: Talebim }) {
       </Bant>
     );
   }
-  const planlamada = t.onayAdimlari?.planlama.hal === 'bekliyor';
   if (t.yenidenOnay && (t.talepOnayiReddi === null || t.talepOnayiReddi === undefined)) {
     return (
-      <Bant ton="bilgi" baslik={planlamada ? 'Yeniden 1. onay bekliyor (Planlama Müdürü)' : 'Yeniden 2. onay bekliyor'}>
+      <Bant ton="bilgi" baslik="Yeniden onay bekliyor">
         <p>{kaldirmaMetni(t.yenidenOnay)}</p>
         <p>{surerMetni(t)} O zamana kadar talep değişmez, teklif ve sipariş adımları durur.</p>
       </Bant>
     );
   }
   if (t.talepOnayiReddi === null || t.talepOnayiReddi === undefined) {
-    return (
-      <Bant ton="bilgi" baslik={planlamada ? '1. onay bekliyor (Planlama Müdürü)' : '2. onay bekliyor'}>
-        {planlamada ? 'Planlama onaylayınca 2. onaya gider.' : 'Onaylanınca satın almaya düşer.'} O zamana kadar teklif istenmez ve talep değişmez.
-      </Bant>
-    );
+    return <Bant ton="bilgi" baslik="Talep onayı bekliyor">Talep onaylanınca satın almaya düşer; o zamana kadar teklif istenmez ve talep değişmez.</Bant>;
   }
   return (
-    <Bant ton="uyari" baslik={t.onayAdimlari?.planlama.hal === 'ret' ? '1. onayda reddedildi (Planlama)' : 'Talep onayında reddedildi'}
+    <Bant ton="uyari" baslik="Talep onayında reddedildi"
       eylem={surum === undefined ? undefined : <Dugme tur="birincil" simge="next" yukleniyor={gonder.isPending} onClick={() => gonder.mutate(surum)}>Yeniden gönder</Dugme>}>
       Ret notu: {t.talepOnayiReddi}. Düzenleyip yeniden onaya gönderin.
     </Bant>
@@ -76,20 +70,19 @@ export function TalepOnayiBandi({ t }: { t: Talebim }) {
 // kapalıyken kendi talebini onaylayan ayrıca sorulur (4661 D2). `yer`: üst bant ya da alt yapışkan çubuk (ön izlemede ikisi).
 export type OnayKarariYeri = 'ust' | 'alt';
 export const ONAY_KARARI_YERI: OnayKarariYeri = 'ust';
-export function TalepOnayKarari({ t, sira, hazir, yer = ONAY_KARARI_YERI, bitti }: { t: Talebim; sira: VerilecekOnay; hazir: boolean; yer?: OnayKarariYeri; bitti: () => void }) {
+export function TalepOnayKarari({ t, hazir, yer = ONAY_KARARI_YERI, bitti }: { t: Talebim; hazir: boolean; yer?: OnayKarariYeri; bitti: () => void }) {
   const qc = useQueryClient();
   const { bildir } = useBildirim();
-  const beklemeden = sira === 'beklemeden';
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const [kendiSor, kendiSorYaz] = useState(false);
   const karar = useMutation({
     mutationFn: ({ sonuc, surum }: { sonuc: 'onay' | 'ret'; surum: number }) => cagri.post('/satin-alma-talepleri/:id/talep-onayi', {
-      parametre: { id: t.id }, govde: { sonuc, notlar: not.trim(), surum, asama: sira === 'planlama' ? 'planlama' : 'onay' }, ...SURE,
+      parametre: { id: t.id }, govde: { sonuc, notlar: not.trim(), surum }, ...SURE,
     }),
     onSuccess: (_c, { sonuc }) => {
       void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
-      bildir('tamam', sonuc === 'onay' ? `${t.no} onaylandı; ${sira === 'planlama' ? '2. onaya gitti' : t.yenidenOnay ? 'kaldığı yerden sürüyor' : 'satın almaya düştü'}.` : `${t.no} reddedildi; talep sahibine döndü.`);
+      bildir('tamam', sonuc === 'onay' ? `${t.no} onaylandı; ${t.yenidenOnay ? 'kaldığı yerden sürüyor' : 'satın almaya düştü'}.` : `${t.no} reddedildi; talep sahibine döndü.`);
       bitti();
     },
     onError: (h) => { hataYaz(hataIletisi(h, 'Karar kaydedilemedi.')); },
@@ -97,33 +90,28 @@ export function TalepOnayKarari({ t, sira, hazir, yer = ONAY_KARARI_YERI, bitti 
   // İçeriği değiştiren onaylayamaz ama reddedebilir; sunucuda da öyledir.
   const yalnizRet = t.degistirenOnaylayamaz === true;
   const onayEngeli = yalnizRet ? 'Bu talebi siz değiştirdiniz; başka bir yetkili onaylar.' : null;
-  const kendiEngeli = t.planlayanOnaylayamaz === true ? 'Dört göz açık: 1. onayı siz verdiniz; 2. onayı başka bir yetkili verir.' : 'Dört göz açık: kendi talebinizi başka bir yetkili onaylar.';
-  const engel = yalnizRet ? (!hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : t.surum === undefined ? SURUMSUZ : null) : t.kendiOnaylayamaz === true ? kendiEngeli : !hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : t.surum === undefined ? SURUMSUZ : null;
+  const engel = yalnizRet ? (!hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : t.surum === undefined ? SURUMSUZ : null) : t.kendiOnaylayamaz === true ? 'Dört göz açık: kendi talebinizi başka bir yetkili onaylar.' : !hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : t.surum === undefined ? SURUMSUZ : null;
   const yaz = (sonuc: 'onay' | 'ret') => { if (t.surum !== undefined) karar.mutate({ sonuc, surum: t.surum }); };
   const ver = (sonuc: 'onay' | 'ret') => {
     if (engel !== null || karar.isPending || (sonuc === 'onay' && onayEngeli !== null)) return;
     if (sonuc === 'ret' && !not.trim()) { hataYaz('Ret nedenini Not alanına yazın; talep sahibi görür.'); return; }
-    if (sonuc === 'onay' && beklemeden && !not.trim()) { hataYaz('1. onay verilmedi. Beklemeden onaylama nedenini Not alanına yazın; kayıtta görünür.'); return; }
     hataYaz(null);
     if (sonuc === 'onay' && t.benim === true) { kendiSorYaz(true); return; }
     yaz(sonuc);
   };
-  const ilk = t.onayAdimlari?.planlama;
-  const sonrasi = sira === 'planlama' ? 'Onaylanınca 2. onaya gider.' : beklemeden ? 'Planlama Müdürü henüz onaylamadı. Nedenini yazarak beklemeden onaylayabilirsiniz.'
-    : t.yenidenOnay ? surerMetni(t) : 'Onaylanınca satın almaya düşer ve teklif istenir.';
   return (
     <section className={`sa-onay-karari sa-onay-karari-${yer}`} aria-label="Talep onayı" aria-busy={!hazir}>
       <div className="sa-onay-karari-metin">
-        <b>{t.yenidenOnay ? 'Yeniden ' : ''}{sira === 'onay' ? '2. onay bekliyor' : '1. onay (Planlama) bekliyor'}</b>
+        <b>{t.yenidenOnay ? 'Yeniden onay bekliyor' : 'Talep onayı bekliyor'}</b>
         {t.yenidenOnay && <span>{kaldirmaMetni(t.yenidenOnay)}</span>}
-        <span className="sa-talep-not">{ilk?.hal === 'verildi' && `1. onay: ${onayAyrintisi(ilk)}. `}{sonrasi} Reddedilirse not talep sahibine gider.</span>
+        <span className="sa-talep-not">{t.yenidenOnay ? surerMetni(t) : 'Onaylanınca satın almaya düşer ve teklif istenir.'} Reddedilirse not talep sahibine gider.</span>
       </div>
       <div className="sa-onay-karari-giris">
-        <Girdi etiket={beklemeden ? 'Not (zorunlu)' : 'Not (ret için zorunlu)'} value={not} maxLength={1000} disabled={engel !== null} data-onay-notu=""
+        <Girdi etiket="Not (ret için zorunlu)" value={not} maxLength={1000} disabled={engel !== null} data-onay-notu=""
           onChange={(e) => { notYaz(e.target.value); }} />
         <div className="sa-onay-karari-dugmeler">
           <Dugme simge="x" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables.sonuc === 'ret'} onClick={() => { ver('ret'); }}>Reddet</Dugme>
-          <Dugme tur={beklemeden ? 'ikincil' : 'birincil'} simge="check" disabled={engel !== null || onayEngeli !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables.sonuc === 'onay'} onClick={() => { ver('onay'); }}>{beklemeden ? 'Beklemeden onayla' : 'Onayla'}</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={engel !== null || onayEngeli !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables.sonuc === 'onay'} onClick={() => { ver('onay'); }}>Onayla</Dugme>
         </div>
       </div>
       {(engel ?? onayEngeli) !== null && <p className="sa-talep-not" role="status">{engel ?? onayEngeli}</p>}

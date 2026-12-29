@@ -319,7 +319,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     }] : []),
     ...(resim ? [{ anahtar: 'cmm-plan', baslik: 'CMM ölçüm planı', simge: 'printer' as const, sec: () => { cmmYaz('plan'); } }] : []),
     { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
-    ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Büyük yazıyı kapat' : 'Büyük yazı', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
+    ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Atölye modunu kapat' : 'Atölye modu', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
   ];
   // Parça seçilmemişken sayfa şeridi yoktur: parça seçimi, yeni kayıt ve "Daha" resmin yerindeki şeritte kalır.
   const cubukDugmeleri = (

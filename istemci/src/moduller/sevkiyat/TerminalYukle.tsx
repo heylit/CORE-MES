@@ -31,6 +31,7 @@ export const cikisBekleyenler = (k: readonly TumIsSatiri[] | undefined): TumIsSa
 // doldurulan liste de doldurulmuş sayılır; liste yola çıkışı ve teslimi durdurmaz (4935).
 export const durakBitti = (d: Durak, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean =>
   cikisBekleyenler(durakKalemleri(d, kalemler)).length === 0 && durakIrsaliyeleri(d, kalemler).every((i) => !i.eksik) && durakListesi(malliDurak(d, kalemler), kontrol)?.durum !== 'bekliyor';
+export const aracBitti = (a: AracYuku, kalemler: IsKalemleri, kontrol?: KontrolListesiCevabi): boolean => a.duraklar.every((d) => durakBitti(d, kalemler, kontrol));
 
 // Okutulan kod durağın çıkış bekleyen kalemleriyle eşlenir: kalem anahtarı, emir no, sipariş no ya da malzeme no (VARSAYIM: etiket
 // bunlardan birini taşır). Büyük-küçük harf ve boşluk gözetilmez. Aynı malzemenin iki kalemi aynı kodu taşır; hepsi döner, kişi seçer (4935).
@@ -57,12 +58,12 @@ function useYukVerisi(etkin: boolean) {
 }
 
 const onayliVar = (veri: GunPlaniCevabi | undefined): boolean => veri !== undefined && (veri.onaylandi !== null || veri.rotalar.some((r) => r.onaylandi !== null));
-// Terminal sekmesindeki sayı: yüklemesi bitmemiş durak; yetkisizde, yüklenirken ve onaylı araç yokken null.
+// Terminal sekmesindeki sayı: yüklemesi bitmemiş onaylı araç; yetkisizde, yüklenirken ve onaylı araç yokken null.
 export function useYukleSayisi(): number | null {
   const cikis = (useOturum().data?.islemler ?? []).includes('stok.cikis');
   const y = useYukVerisi(cikis);
   if (!cikis || !onayliVar(y.veri) || !y.satirlar.data || y.kontrol.isPending) return null;
-  return yukDuraklari(y.araclar, y.kalemler, y.noktalar, y.satirlar.data, y.kontrol.data).filter((d) => !d.bitti).length;
+  return y.araclar.filter((a) => !aracBitti(a, y.kalemler, y.kontrol.data)).length;
 }
 
 // 3389 a (standart terminal düzeni): her durak bir iştir. Sayı çıkışı yazılan kalemdir (sunucudan), hedef durağın depo kalemleri.
@@ -265,8 +266,7 @@ export function DurakListesiAdimi({ durak, vazgec, bitti }: { durak: YukDuragi; 
 }
 
 // Kalemler sekmesi: durağın kalemleri ve okutma; okutulan kod yalnız bu durağın çıkış bekleyen kalemiyle eşlenir, yazmadan önce onay ister.
-// eksikler: terminalde "Eksik +1" ile işaretlenenler; işaret buradan kaldırılır.
-export function DurakKalemleri({ durak, cikisAc, bildir, eksikler = [], eksikKaldir }: { durak: YukDuragi; cikisAc: (k: TumIsSatiri) => void; bildir: (m: string) => void; eksikler?: readonly string[]; eksikKaldir?: (anahtar: string) => void }) {
+export function DurakKalemleri({ durak, cikisAc, bildir }: { durak: YukDuragi; cikisAc: (k: TumIsSatiri) => void; bildir: (m: string) => void }) {
   const [uyanlar, uyanlarYaz] = useState<{ kod: string; anahtarlar: string[] } | null>(null);
   const okundu = (kod: string) => {
     const x = kodaUyanKalemler(durak.bekleyen, kod);
@@ -288,12 +288,11 @@ export function DurakKalemleri({ durak, cikisAc, bildir, eksikler = [], eksikKal
       <ul className="tc-sevkiyat-ty-kalemler" aria-label="Kalemler">
         {durak.kalemler.length === 0 ? <li className="tc-sevkiyat-ince">Kalemsiz iş; depo işi yok.</li> : null}
         {durak.kalemler.map((x) => {
-          const d = yukDurumu([x]), eksik = eksikler.includes(x.anahtar) && durak.bekleyen.includes(x);
+          const d = yukDurumu([x]);
           return (
             <li key={x.anahtar}>
               <span><b>{kalemAdi(x)}</b><small>{[adetMetni(x), x.emirNo, x.siparisNo].filter(Boolean).join(' · ')}</small></span>
-              {eksik ? <Rozet ton="hata">Eksik</Rozet> : <Rozet ton={d.ton}>{d.metin}</Rozet>}
-              {eksik && eksikKaldir ? <Dugme simge="x" aria-label={`İşareti kaldır: ${kalemAdi(x)}`} onClick={() => eksikKaldir(x.anahtar)}>İşareti kaldır</Dugme> : null}
+              <Rozet ton={d.ton}>{d.metin}</Rozet>
               {durak.bekleyen.includes(x) ? <Dugme simge="upload" onClick={() => cikisAc(x)}>Çıkış yap</Dugme> : null}
             </li>
           );

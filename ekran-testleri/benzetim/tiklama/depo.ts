@@ -14,26 +14,17 @@ export class DepoIsleri {
     await bekleGorunsun('Depo işleri', this.sayfa.getByRole('heading', { name: 'Depo işleri' }), 30_000);
   }
 
-  private satirDugmesi(metin: string, ad: string | RegExp): Locator {
+  private satirDugmesi(metin: string, ad: string): Locator {
     return this.sayfa.locator('tr').filter({ hasText: metin }).getByRole('button', { name: ad, exact: true });
-  }
-
-  // Gönderim penceresinde firmanın aldığı seçilir. Eski sürümde taşıma düğmedir; kısa tur eski sürümde de aynı senaryoyu koşar (E1).
-  private async firmayaVer(p: Locator, ad: string, eskiAd: string): Promise<void> {
-    const firma = p.getByRole('radio', { name: 'Firma alır' });
-    await bekleGorunsun('Gönderim seçimi', firma.or(dugme(p, eskiAd)));
-    const yeni = await firma.count() > 0;
-    if (yeni) await firma.check();
-    await yazmayiBekle(ad, this.sayfa, /\/stok\/(depo-gonderim|depo-sevk\/\d+\/cikis)$/, () => tikla(ad, dugme(p, yeni ? ad : eskiAd)));
   }
 
   // Üretilip gönderilmemiş adedin hepsi çıkar; firma kendisi alır.
   async fasonaGonder(emirNo: string, adet: number): Promise<void> {
     await this.ac();
-    await tikla('Fasona gönder', this.satirDugmesi(emirNo, /^(Gönder|Fasona gönder)$/), 30_000);
+    await tikla('Fasona gönder', this.satirDugmesi(emirNo, 'Fasona gönder'), 30_000);
     const p = await bekleGorunsun('Fasona gönder penceresi', this.sayfa.getByRole('dialog', { name: 'Fasona gönder' }));
     await sayiyiBekle('Fasona gidecek adet', String(adet), () => p.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
-    await this.firmayaVer(p, 'Gönder', 'Firma alır');
+    await yazmayiBekle('Firma alır', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Firma alır', dugme(p, 'Firma alır')));
   }
 
   // Emrin hammaddesi depodan ilk adımın istasyonuna verilir.
@@ -71,8 +62,7 @@ export class DepoIsleri {
     const acilan = await bekleGorunsun('Sevk et penceresi', this.sayfa.getByRole('dialog', { name: /^(Sevk et|Depo sevk)$/ }));
     const sorar = await acilan.getByRole('textbox', { name: /Gidecek adet/ }).count() > 0;
     if (sorar) await sayiyiBekle('Gidecek adet', String(adet), () => acilan.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
-    if (sorar) { await this.firmayaVer(acilan, 'Sevk et', 'Sevk et'); return; }
-    const cikis = dugme(acilan.locator('tr').filter({ hasText: emirNo }), 'Çıkışı yap');
+    const cikis = sorar ? dugme(acilan, 'Sevk et') : dugme(acilan.locator('tr').filter({ hasText: emirNo }), 'Çıkışı yap');
     await yazmayiBekle('Sevk et', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Sevk et', cikis));
   }
 

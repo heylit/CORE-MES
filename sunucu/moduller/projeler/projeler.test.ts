@@ -273,7 +273,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(await projeNo(db, a.id), 'DIS.A');
       assert.equal(await projeNo(db, 999999), null);
       assert.deepEqual(await projeGetir(db, b.id), {
-        id: b.id, kod: 'DIS.B', ad: 'Dış B', durum: 'iptal', firmaId: null, siparisId: null, siparisIdleri: [], butceTutari: null, butceParaBirimi: null, firmaKodu: null, genel: false,
+        id: b.id, kod: 'DIS.B', ad: 'Dış B', durum: 'iptal', firmaId: null, siparisId: null, siparisIdleri: [], butceTutari: null, butceParaBirimi: null, firmaKodu: null,
       });
       assert.equal(await projeGetir(db, 999999), null);
       assert.equal((await projeKoduIleBul(db, ' dis.a '))?.id, a.id);

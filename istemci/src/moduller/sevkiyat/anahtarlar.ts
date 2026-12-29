@@ -1,6 +1,5 @@
 export const anahtarlar = {
   gunPlani: (tarih: string) => ['sevkiyat', 'plan', tarih] as const,
-  aracSecimi: (tarih: string) => ['sevkiyat', 'arac-secimi', tarih] as const,
   soforler: (tarih: string) => ['sevkiyat', 'soforler', tarih] as const,
   noktalar: ['sevkiyat', 'noktalar'] as const,
   araclar: ['sevkiyat', 'araclar'] as const,

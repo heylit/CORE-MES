@@ -5,10 +5,9 @@
  */
 import type { KUR_KILIDI } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { PurchaseRequest, Quote } from "./tipler.ts";
-import { vadeAraligi } from "#paylasilan/teklif-kosulu.ts";
 import { OPEN } from "./constants.ts";
 import { nameOf, settings } from "./store.ts";
-import { vadeGunleri, teklifTermini, approvalState, guncelKurFarki, kurKilitli, liveRate, payText, requiredApprover, supName, type EvalRow } from "./calc.ts";
+import { approvalState, guncelKurFarki, kurKilitli, liveRate, payText, requiredApprover, supName, type EvalRow } from "./calc.ts";
 import { ODEME_SEKLI } from "./takip.ts";
 import { addDays, clamp, esc, fmtDate, fmtTs, isNum, money, nfx, parseNum, todayStr } from "./util.ts";
 
@@ -22,7 +21,7 @@ export interface OdemeAyrintisi {
   /** Avans: sipariş günü ödenir. Avans yoksa boş. */
   avans: { yuzde: number; tl: number; gun: string } | null;
   /** Vadeli kalan: tahmini teslim (ya da sipariş) günü + vade. Tam avansta boş; teslim günü bilinmiyorsa gün boş. */
-  kalan: { tl: number; vadeGun: number; gun: string | null; baslangic: "teslim" | "siparis"; /** Kalemlerin (ve masrafın) vadesi farklıysa aralığı; tek gün yazılmaz. */ aralik?: string } | null;
+  kalan: { tl: number; vadeGun: number; gun: string | null; baslangic: "teslim" | "siparis" } | null;
   /** Başkasına ödenen masraf (TL): tedarikçinin avansına ve vadeli kalanına girmez. */
   baskasina: number;
   yontem: string;
@@ -35,12 +34,12 @@ export interface OdemeAyrintisi {
 /** Tahmini teslim: siparişin beklenen teslimi, yoksa sipariş (ya da bugün) + termin; termin yoksa ihtiyaç tarihi; o da yoksa boş. */
 function tahminiTeslim(r: PurchaseRequest, q: Quote, siparisGunu: string): string | null {
   if (r.award?.expectedDate) return r.award.expectedDate;
-  const t = teklifTermini(q);
+  const t = parseNum(q.leadDays);
   if (t !== null) return addDays(siparisGunu, t);
   return r.needDate || null;
 }
 
-export function odemeAyrintisi(r: PurchaseRequest, x: EvalRow, kalemIdleri?: readonly string[]): OdemeAyrintisi {
+export function odemeAyrintisi(r: PurchaseRequest, x: EvalRow): OdemeAyrintisi {
   const q = x.q, c = x.c, a = r.award;
   const kilitli = !!a?.kurKilidi && q.currency !== "TRY";
   const kararKuru = kilitli && isNum(a.fx?.[q.currency]) ? a.fx[q.currency]! : null;
@@ -53,15 +52,14 @@ export function odemeAyrintisi(r: PurchaseRequest, x: EvalRow, kalemIdleri?: rea
   }
   const siparisGunu = a?.orderDate || todayStr();
   const adv = clamp((parseNum(q.advancePct) || 0) / 100, 0, 1);
-  const vadeler = vadeGunleri(q, c, kalemIdleri);
-  const vadeGun = vadeler.at(-1)!;
+  const vadeGun = parseNum(q.payDays) || 0;
   const baslangic = a?.vadeBaslangici === "siparis" ? "siparis" : "teslim";
   const kalanBaz = baslangic === "siparis" ? siparisGunu : tahminiTeslim(r, q, siparisGunu);
   const baskasina = c.third * c.rate, tedarikciye = c.totalTRY - baskasina;
   return {
     qid: q.id, kur: c.rate, kurKaynagi, kararKuru, baskasina,
     avans: adv > 0 ? { yuzde: adv * 100, tl: tedarikciye * adv, gun: siparisGunu } : null,
-    kalan: adv < 1 ? { tl: tedarikciye * (1 - adv), vadeGun, gun: kalanBaz === null ? null : addDays(kalanBaz, vadeGun), baslangic, ...(vadeler.length > 1 ? { aralik: vadeAraligi(vadeler) } : {}) } : null,
+    kalan: adv < 1 ? { tl: tedarikciye * (1 - adv), vadeGun, gun: kalanBaz === null ? null : addDays(kalanBaz, vadeGun), baslangic } : null,
     yontem: (q.payMethod ? ODEME_SEKLI[q.payMethod] : undefined) ?? "Belirtilmedi",
     aylikFaiz: c.faizYok ? null : c.monthly * 100,
     kararFaizi,
@@ -125,7 +123,7 @@ export function kararAyrintisiHTML(r: PurchaseRequest, satirlar: EvalRow[], seci
   h += row("Vadeli ödeme", cols.map((_, i) => {
     const o = d[i]!.kalan;
     if (!o) return "–";
-    const gun = o.aralik ? `${o.aralik}, kaleme göre` : o.gun === null ? "teslim günü bilinmiyor" : `${fmtDate(o.gun)} (tahmini; ${o.baslangic === "siparis" ? "siparişten" : "teslimden"} ${o.vadeGun} gün)`;
+    const gun = o.gun === null ? "teslim günü bilinmiyor" : `${fmtDate(o.gun)} (tahmini; ${o.baslangic === "siparis" ? "siparişten" : "teslimden"} ${o.vadeGun} gün)`;
     return `${money(o.tl, "TRY", 0)}${sub(o.vadeGun ? gun : "teslimde")}`;
   }));
   if (d.some(o => o.baskasina > 0)) h += row("Başkasına ödenen masraf", d.map(o => (o.baskasina > 0 ? money(o.baskasina, "TRY", 0) : "–")));

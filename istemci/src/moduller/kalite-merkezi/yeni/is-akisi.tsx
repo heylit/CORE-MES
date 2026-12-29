@@ -20,19 +20,13 @@ export function useTekYazim(): { al: () => boolean; birak: () => void } {
   return { al: () => { if (suruyor.current) return false; suruyor.current = true; return true; }, birak: () => { suruyor.current = false; } };
 }
 
-// Aynı yerde yeni açılan düğme ilk an kapalıdır.
-export function useIlkAnKilidi(kilitle = true): boolean {
-  const [kilitli, kilitliYaz] = useState(kilitle);
+export function AkisSaglayici({ son, children }: { son: Bitis | null; children: ReactNode }) {
+  const [kilitli, kilitliYaz] = useState(son !== null);
   useEffect(() => {
     if (!kilitli) return undefined;
     const sure = setTimeout(() => { kilitliYaz(false); }, ACILIS_KILIDI_MS);
     return () => { clearTimeout(sure); };
   }, []);
-  return kilitli;
-}
-
-export function AkisSaglayici({ son, children }: { son: Bitis | null; children: ReactNode }) {
-  const kilitli = useIlkAnKilidi(son !== null);
   return <Baglam.Provider value={{ son, kilitli }}>{children}</Baglam.Provider>;
 }
 

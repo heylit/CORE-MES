@@ -4,27 +4,19 @@ import type { GozOzetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { eldeOlanlar, hucreAnahtari, type GozMalzemeleri, type StokluGoz } from './kurallar.ts';
+import { hucreAnahtari, type GozMalzemeleri, type StokluGoz } from './kurallar.ts';
 import { rafGozleriOku, stokOkurMu } from './veri.ts';
 
 // 3202 B: raf başına stoklu gözlerin malzemeleri (hücre anahtarı -> malzemeler, miktarı büyükten küçüğe). Göz kimlikleri rafın göz
 // listesinden, miktar ve birim Stok'un göz özeti ucundan. Stok okuma yetkisi yoksa hiç istek atılmaz (Risk K1): okur false, raflar boş.
-// raflar ve gozler yalnız elde olan (sıfırdan büyük) miktardır; eksiye düşen bakiye de bakiyeler'dedir (raf ayrıntısının saydığı satırlar).
 // gozler aynı okumanın adresli düz listesidir (Parçalar sekmesi); okunuyor ya da hata varsa liste eksiktir.
 export interface RafOzetleri {
   okur: boolean;
   okunuyor: boolean;
   hata: boolean;
   raflar: ReadonlyMap<number, ReadonlyMap<string, GozMalzemeleri>>;
-  bakiyeler: ReadonlyMap<number, ReadonlyMap<string, GozMalzemeleri>>;
   gozler: readonly StokluGoz[];
 }
-
-const hucreler = (gozler: readonly StokluGoz[]): ReadonlyMap<string, GozMalzemeleri> => new Map(gozler.map((g) => [hucreAnahtari(g.bolme, g.kat, g.goz), g.malzemeler]));
-const eldekiler = (gozler: readonly StokluGoz[]): StokluGoz[] => gozler.flatMap((g) => {
-  const malzemeler = eldeOlanlar(g.malzemeler);
-  return malzemeler.length > 0 ? [{ ...g, malzemeler }] : [];
-});
 
 async function rafOzetiOku(rafId: number): Promise<readonly StokluGoz[]> {
   const gozler = await rafGozleriOku(rafId);
@@ -45,18 +37,12 @@ export function useRafOzetleri(rafIdler: readonly number[]): RafOzetleri {
   const anahtar = rafIdler.join(',');
   const birlestir = useCallback((sonuclar: { data?: readonly StokluGoz[]; isPending: boolean; isError: boolean }[]): RafOzetleri => {
     const raflar = new Map<number, ReadonlyMap<string, GozMalzemeleri>>();
-    const bakiyeler = new Map<number, ReadonlyMap<string, GozMalzemeleri>>();
-    const gozler: StokluGoz[] = [];
     anahtar.split(',').forEach((id, i) => {
       const v = sonuclar[i]?.data;
-      if (!v) return;
-      const elde = eldekiler(v);
-      bakiyeler.set(Number(id), hucreler(v));
-      raflar.set(Number(id), hucreler(elde));
-      gozler.push(...elde);
+      if (v) raflar.set(Number(id), new Map(v.map((g) => [hucreAnahtari(g.bolme, g.kat, g.goz), g.malzemeler])));
     });
     return {
-      okur, raflar, bakiyeler, gozler,
+      okur, raflar, gozler: sonuclar.flatMap((s) => s.data ?? []),
       okunuyor: okur && sonuclar.some((s) => s.isPending), hata: sonuclar.some((s) => s.isError),
     };
   }, [anahtar, okur]);

@@ -45,6 +45,30 @@ function SurumListesi({ dosya }: { dosya: OrtakDosya }) {
   );
 }
 
+// Chrome'un PDF görüntüleyicisi açılırken odağı kendine çeker; tuşlar o zaman pencereye ulaşmaz ve Esc kapatmaz. Kendiliğinden gelen
+// bu ilk odak bulunduğu yere geri verilir; kişinin sonradan PDF'e basması olduğu gibi kalır.
+function PdfCercevesi({ baslik, adres, odagiGeriVer }: { baslik: string; adres: string; odagiGeriVer: boolean }) {
+  const cerceve = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!odagiGeriVer) return undefined;
+    let son: Element | null = document.activeElement;
+    const odaklandi = (o: FocusEvent) => { if (o.target instanceof Element && o.target !== cerceve.current) son = o.target; };
+    const birak = () => { document.removeEventListener('focusin', odaklandi); window.removeEventListener('blur', cekildi); };
+    const cekildi = () => {
+      if (cerceve.current === null || document.activeElement !== cerceve.current) return;
+      birak();
+      // Odak aynı anda geri verilirse sayfa odaklı görünür ama tuşlar görüntüleyicide kalır; geçiş bitince verilir.
+      setTimeout(() => {
+        if (son instanceof HTMLElement && son.isConnected && document.activeElement === cerceve.current) son.focus();
+      });
+    };
+    document.addEventListener('focusin', odaklandi);
+    window.addEventListener('blur', cekildi);
+    return birak;
+  }, [adres, odagiGeriVer]);
+  return <iframe ref={cerceve} title={baslik} src={adres} />;
+}
+
 // 4096 a: satıra basınca yanda dosyanın önizlemesi (PDF, resim), bilgisi, sürümleri ve işlemleri. Dar ekranda listenin üstüne gelir.
 export function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yukleniyor = false, ek, pencerede = false }: {
   dosya: OrtakDosya; klasorSutunu: boolean; duzey: KlasorDuzeyi; kapat: () => void; yeniSurum?: () => void; arsivle?: () => void; yukleniyor?: boolean;
@@ -76,7 +100,7 @@ export function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsi
         {tur === null && <p className="tc-od-bos">Bu tür tarayıcıda gösterilmez; indirip açın.</p>}
         {tur !== null && hata !== null && <DurumKutusu durum="hata" mesaj={hata} />}
         {tur !== null && hata === null && adres === null && <DurumKutusu durum="yukleniyor" />}
-        {tur === 'pdf' && adres !== null && <iframe title={dosya.ad} src={adres} />}
+        {tur === 'pdf' && adres !== null && <PdfCercevesi baslik={dosya.ad} adres={adres} odagiGeriVer={pencerede} />}
         {tur === 'resim' && adres !== null && <img src={adres} alt={dosya.ad} />}
       </div>
       <BilgiOzeti dosya={dosya} tanim={tanim.data} duzenleyebilir={enAz(duzey, 'ekler')} duzenle={() => bilgiAcikYaz(true)} />

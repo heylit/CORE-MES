@@ -209,7 +209,7 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
 
   test('LT-8 (5050) alınan talep hem Talepler listesinde hem satın almada Logo\'dan işaretli; CORE\'da açılıp Logo\'ya gönderilen talep değil', async () => {
     const alinan = await ortam.sahip.tek<{ id: string }>("SELECT id FROM satin_alma_talep WHERE logo_kayit_no = '207'");
-    const c = await istek('lt-yonetici', 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kategori: 'Sarf', aciklama: 'ORN gonderilen', kalemler: [{ id: randomUUID(), ad: 'ORN kalem', miktar: '1', birim: 'adet' }] });
+    const c = await istek('lt-yonetici', 'POST', '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), aciklama: 'ORN gonderilen', kalemler: [{ id: randomUUID(), ad: 'ORN kalem', miktar: '1', birim: 'adet' }] });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const acilan = (c.govde as { id: string }).id;
     await ortam.sahip.sorgu("UPDATE satin_alma_talep SET logo_kayit_no = '990', logo_gonderim_durumu = 'gonderildi' WHERE id = $1", [acilan]);

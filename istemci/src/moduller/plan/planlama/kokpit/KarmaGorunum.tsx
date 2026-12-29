@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
-import { CIKARILMA_ADI, sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import { ARALIKLAR, ARALIK_ANAHTARI, ASAMALAR, ASAMA_ADI, aralikCoz, birakmaSaati, cizgiler, emirSatirlari, isSatirlari, pencereBasi, penceredekiler, tasinirMi, tezgahSatirlari, zamanBirakma, type IsAsamasi, type IsSatiri, type KarmaSatiri, type KarmaTuru, type SeritTuru } from './is-gorunumu.ts';
 import { kaynakBaslangici } from './plan-sirasi-adim.ts';
 import { ortadanKisalt, type EmirBilgisi } from './plan-sirasi.ts';
@@ -174,7 +174,7 @@ function KucukKart({ s, o }: { s: IsSatiri; o: Ozellik }) {
         <span className="tc-pyq-km-asama" data-asama={s.asama}>
           <Simge ad={ASAMA_SIMGE[s.asama]} boyut="k" />{ASAMA_ADI[s.asama]}
           {o.tur === 'siparis' && s.tezgahAdi && <small> · {s.tezgahAdi.split(' · ')[0]}</small>}
-          {o.tur === 'tezgah' && ton && <Rozet ton={ton}>{s.cikarildi ? CIKARILMA_ADI[s.cikarildi] : DURUM_YAZI[s.emirDurumu]}</Rozet>}
+          {o.tur === 'tezgah' && ton && <Rozet ton={ton}>{DURUM_YAZI[s.emirDurumu]}</Rozet>}
         </span>
         {s.S !== null && s.C !== null && <span className="tc-pyq-km-saat"><Simge ad="clock" boyut="k" />{tarihSaat(o.zaman, s.S)} · {sureYaz(s.C - s.S)}</span>}
       </button>
@@ -227,8 +227,8 @@ function serit(o: Ozellik, p: Pencere, kartBasligi: string): Sutun<KarmaSatiri> 
 }
 function emirSutunlari(o: Ozellik, p: Pencere): Sutun<KarmaSatiri>[] {
   const gun = (n: number | null | undefined): string | null => (n == null ? null : o.zaman(n).slice(0, 10));
-  const durumYazi = (s: KarmaSatiri): string | null => (s.durum ? (s.cikarildi ? CIKARILMA_ADI[s.cikarildi] : DURUM_YAZI[s.durum] ?? 'Zamanında') : null);
-  const durumRozeti = (s: KarmaSatiri) => (s.durum && DURUM_TONU[s.durum] ? <Rozet ton={DURUM_TONU[s.durum]!}>{durumYazi(s)}</Rozet> : <span>Zamanında</span>);
+  const durumYazi = (s: KarmaSatiri): string | null => (s.durum ? DURUM_YAZI[s.durum] ?? 'Zamanında' : null);
+  const durumRozeti = (s: KarmaSatiri) => (s.durum && DURUM_TONU[s.durum] ? <Rozet ton={DURUM_TONU[s.durum]!}>{DURUM_YAZI[s.durum]}</Rozet> : <span>Zamanında</span>);
   return [
     {
       anahtar: 'emir', baslik: 'Emir', sabit: 'sol', sirala: true,

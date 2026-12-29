@@ -165,7 +165,7 @@ describe('3571 çizimi Çizim Merkezi ve Ortak Dosyalar\'dan seçmek', () => {
     expect(degistir).toHaveBeenCalledWith([{ tur: 'ortak-dosyalar', dosyaId: 9, surumSirasi: 2, ad: 'ORN-montaj.pdf', klasorYolu: ['Çizim ve model'], dar: true }]);
   });
 
-  it('5128, 5442: talep formunda kart seçilince öneri Çizim bölümünde çıkar; kalemlerin başındaki düğme yalnız oraya götürür', async () => {
+  it('5128: talep formunda kart seçilince Kalemler başlığındaki düğme öneri sayısını, eklenince eklenen sayısını yazar', async () => {
     const istekler = sunucu({ kisi: KISI(['satin-alma.talep-ac', 'sayfa.cizimler']) });
     sar(<TalepAc />);
     const serit = screen.getByRole('region', { name: 'Kalemler' });
@@ -176,11 +176,9 @@ describe('3571 çizimi Çizim Merkezi ve Ortak Dosyalar\'dan seçmek', () => {
     await screen.findByRole('option', { name: /HM-00007/ });
     fireEvent.keyDown(kutu, { key: 'ArrowDown' });
     fireEvent.keyDown(kutu, { key: 'Enter' });
-    const cizim = within(screen.getByRole('region', { name: 'Çizim' }));
-    fireEvent.click(await cizim.findByRole('button', { name: 'ORN-flans: ekle' }));
-    expect(cizim.getByText('1 çizim')).toBeTruthy();
-    expect(serit.textContent).not.toMatch(/çizim (önerisi|eklendi)/);
-    expect(within(serit).getByRole('button', { name: 'Çizime git' })).toBeTruthy();
+    expect(await within(serit).findByRole('button', { name: '2 çizim önerisi' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-flans: ekle' }));
+    expect(within(serit).getByRole('button', { name: '1 çizim eklendi · 1 çizim önerisi' })).toBeTruthy();
   });
 
   it('Ortak Dosyalar seçicisi: klasör, PDF olmayan seçilemez, dar klasör uyarısı, seçilen eklenir', async () => {

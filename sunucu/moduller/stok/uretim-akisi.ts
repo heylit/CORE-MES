@@ -2,9 +2,8 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
-import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim, tamAdetSayisi } from './kurallar.ts';
+import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
-import { devirNedeni } from './fason-devri-kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as adimOkumasi from './servis/adim-okumasi.ts';
 import { geriAlinmazKapanislar } from './servis/geri-alma-engeli.ts';
@@ -21,8 +20,6 @@ export interface StokAkisSatiri extends StokAkisKaynakSatiri {
   malzeme: { id: number; ad: string; birim: string | null };
   // 4500 D2: satırda açılabilen düzeltme (yoksa null: istek ve alınmamış teslim satırı). Emrin kapanış kilidi akışta eklenir.
   duzelt: AkisDuzeltBilgisi | null;
-  // Fason devrinin parça adedi (alınanda alınan); öteki satırda null.
-  adet: number | null;
 }
 export type { AkisDuzeltBilgisi } from './kurallar.ts';
 
@@ -61,10 +58,8 @@ export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promis
   const kapanislar = await geriAlinmazKapanislar(db, satirlar.flatMap((s) => (s.tur === 'hareket' && s.hareketId !== null ? [{ id: s.hareketId, aciklama: s.neden }] : [])));
   return satirlar.map((s) => {
     const k = kartlar.get(s.malzemeId);
-    const adedi = (miktar: string): number | null => (s.birimMiktar === null ? null : Number(tamAdetSayisi(binde(miktar), s.birimMiktar, 1)));
-    const [yazilan, adet] = [adedi(s.miktar), adedi(s.karsilanan ?? s.miktar)];
     return {
-      ...s, adet, neden: s.tur === 'fason_devri' ? devirNedeni({ durum: s.durum, eksikAdet: (yazilan ?? 0) - (adet ?? 0), neden: s.neden }) : s.neden, malzeme: { id: s.malzemeId, ad: [k?.kod, k?.ad].filter(Boolean).join(' ') || `Malzeme ${String(s.malzemeId)}`, birim: k?.birim ?? null },
+      ...s, malzeme: { id: s.malzemeId, ad: [k?.kod, k?.ad].filter(Boolean).join(' ') || `Malzeme ${String(s.malzemeId)}`, birim: k?.birim ?? null },
       duzelt: satirDuzeltmesi(s, kapanislar),
     };
   });

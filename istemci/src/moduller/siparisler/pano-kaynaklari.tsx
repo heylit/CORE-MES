@@ -46,7 +46,7 @@ export function onayBekleyenKalemleri(satirlar: readonly TaslakSatiri[], simdi: 
   return satirlar.map((s) => {
     const gun = Math.max(0, Math.floor((simdi - Date.parse(s.olusturma)) / GUN_MS));
     return {
-      anahtar: `taslak-${s.id}`, baslik: `${s.no} · ${s.firmaAd ?? `Firma ${s.firmaId}`}`, sade: `${s.no} onay bekliyor`,
+      anahtar: `taslak-${s.id}`, baslik: `${s.no} · ${s.firmaAd ?? `Firma ${s.firmaId}`}`,
       ayrinti: `Onay bekleyen sipariş · ${s.termin === null ? 'termin yok' : `termin ${tarihMetni(s.termin)}`} · ${gun === 0 ? 'bugün açıldı' : `${sayi(gun)} gündür taslak`}`,
       aciliyet: 'bekliyor', sonTarih: s.termin === null ? null : `${s.termin}T00:00:00+03:00`, yol: `/siparisler/${s.id}`, eylem: 'Aç', neden: 'Onaylanmadan proje ve üretim emri açılmaz.',
     };
@@ -87,9 +87,7 @@ function Aylik() {
 // Grafikler (kart 1773). Termin aralıkları doğal sırasıyla (gecikmişten uzağa) çizilir.
 const ARALIK_ADI: Readonly<Record<TerminAraligi, string>> = { gecikmis: 'Gecikmiş', '0-3': '0-3 gün', '4-7': '4-7 gün', '8-14': '8-14 gün', '15+': '15 gün ve sonrası' };
 export function terminSatirlari(c: TerminDagilimiCevabi): KategoriSatiri[] {
-  return c.araliklar.map((a) => ({
-    etiket: ARALIK_ADI[a.aralik], deger: a.sayi, ...(a.aralik === '15+' ? { kisa: '15+ gün' } : {}), ...(a.aralik === 'gecikmis' ? { dikkat: true } : {}),
-  }));
+  return c.araliklar.map((a) => ({ etiket: ARALIK_ADI[a.aralik], deger: a.sayi }));
 }
 const ayEtiketi = (ay: string): string => `${ay.slice(5)}.${ay.slice(2, 4)}`;
 
@@ -116,10 +114,10 @@ function AylikGrafik() {
 }
 
 export const anaSayfaKaynaklari: AnaSayfaKaynagi[] = [
-  { anahtar: 'siparisler-onay-is', tur: 'is', baslik: 'Sipariş onayı', simge: 'check', sira: 140, islem: 'siparisler.onayla', yolunda: 'Onay bekleyen sipariş yok', gerek: ['siparisler.oku'], masaustu: 'sade', kaynak: OnayBekleyen },
-  { anahtar: 'siparisler-teklif-is', tur: 'is', baslik: 'Teklif', simge: 'edit', sira: 160, islem: 'siparisler.yaz', gerek: ['siparisler.oku'], yolunda: 'Yanıt bekleyen teklif yok', masaustu: 'evet', kaynak: Teklif },
-  { anahtar: 'siparisler-termin-is', tur: 'is', baslik: 'Termin', simge: 'clock', sira: 150, islem: 'siparisler.oku', yolunda: 'Termini geçen sipariş yok', masaustu: 'evet', kaynak: Termin },
-  { anahtar: 'siparisler-aylik-olcu', tur: 'gidisat', baslik: 'Sipariş', simge: 'chart', sira: 500, islem: 'siparisler.oku', widget: { ad: 'Bu ay sipariş', yol: '/siparisler' }, masaustu: 'evet', kaynak: Aylik },
-  { anahtar: 'siparisler-termin-grafik', tur: 'grafik', baslik: 'Termin', simge: 'truck', sira: 100, bolum: 'teslim', anaSayfada: true, islem: 'siparisler.oku', widget: { ad: 'Terminler', yol: '/siparisler', genis: true }, masaustu: 'evet', kaynak: TerminGrafigi },
+  { anahtar: 'siparisler-onay-is', tur: 'is', baslik: 'Sipariş onayı', simge: 'check', sira: 140, islem: 'siparisler.onayla', yolunda: 'Onay bekleyen sipariş yok', kaynak: OnayBekleyen },
+  { anahtar: 'siparisler-teklif-is', tur: 'is', baslik: 'Teklif', simge: 'edit', sira: 160, islem: 'siparisler.yaz', yolunda: 'Yanıt bekleyen teklif yok', kaynak: Teklif },
+  { anahtar: 'siparisler-termin-is', tur: 'is', baslik: 'Termin', simge: 'clock', sira: 150, islem: 'siparisler.oku', yolunda: 'Termini geçen sipariş yok', kaynak: Termin },
+  { anahtar: 'siparisler-aylik-olcu', tur: 'gidisat', baslik: 'Sipariş', simge: 'chart', sira: 500, islem: 'siparisler.oku', kaynak: Aylik },
+  { anahtar: 'siparisler-termin-grafik', tur: 'grafik', baslik: 'Termin', simge: 'truck', sira: 100, bolum: 'teslim', anaSayfada: true, islem: 'siparisler.oku', kaynak: TerminGrafigi },
   { anahtar: 'siparisler-aylik-grafik', tur: 'grafik', baslik: 'Aylık sipariş', simge: 'chart', sira: 200, bolum: 'teslim', islem: 'siparisler.oku', kaynak: AylikGrafik },
 ];

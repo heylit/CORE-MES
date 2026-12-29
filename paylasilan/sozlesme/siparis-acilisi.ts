@@ -7,8 +7,8 @@ import { tarihSemasi } from '../zaman.ts';
 const KIMLIK = z.number().int().positive();
 const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
 
-// Emri açılmayacak kalem partisinin nedeni: malzeme üretilmiyor (ticari mal, hammadde), adet tam sayı değil ya da emri olmayan "Rework" partisi.
-export const SIPARIS_ACILISI_ATLAMALARI = ['uretilmez', 'tam-sayi-degil', 'stoktan', 'satin-alinir', 'rework'] as const;
+// Emri açılmayacak kalem partisinin nedeni: malzeme üretilmiyor (ticari mal, hammadde) ya da adet tam sayı değil.
+export const SIPARIS_ACILISI_ATLAMALARI = ['uretilmez', 'tam-sayi-degil', 'stoktan', 'satin-alinir'] as const;
 
 // 3272-2 (Atölye şartı, KURGU 9): dokunulmamış emirde malzeme talebi ya da tamamlanmış hazırlık maddesi varsa onay geri alma ve iptal
 // kilitlemez ama uyarır (satın alma siparişi ve stok fişi kilitler).
@@ -56,7 +56,7 @@ export const siparisAcilisiCevabi = z.object({
 export const siparisAcilisiGovdesi = z.object({
   projeKodu: z.string().trim().min(1).max(24).optional(), projeId: KIMLIK.max(2147483647).optional(),
 });
-// uyarilar onayı ve açılışı durdurmaz: takvim partilerine dağıtılamayan (4323 a), adedi aşan (4370) ve "Rework" partisi emirsiz kalan kalem.
+// 4323 a: uyarilar takvim partilerine dağıtılamayan kalemlerdir (onay ve açılış yine geçer; emir dağıtılmadan kalır).
 export const siparisAcilisiSonucu = z.object({
   projeId: KIMLIK.nullable(), acilan: z.number().int(), baglanan: z.number().int(), uyarilar: z.array(z.string()).optional(),
 });

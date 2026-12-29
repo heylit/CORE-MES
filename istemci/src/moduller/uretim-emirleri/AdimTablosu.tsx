@@ -46,8 +46,8 @@ export interface TabloSatiri {
   kaldir?: ReactNode;
   alt?: ReactNode;
 }
-// Ek adım kipi: "Adım ekle" ile etiketli yerler belirir; seçilen yer iş açma penceresini o yerle açar.
-export interface EklemeYuvasi { ac: (yer: number) => void }
+// Ek adım kipi: "Adım ekle" ile etiketli yerler belirir; seçilen yerin altında form açılır.
+export interface EklemeYuvasi { acik: number | null; ac: (yer: number) => void; panel: ReactNode }
 // ustKayit (4282): partilere dağıtılmış ana emir; adımları partilerde yürür, satırlar hazırlık ve durum yerine "Partilerde" yazar.
 export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean }) => ReactNode;
 
@@ -281,15 +281,16 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     satirlar: gorunen.map((s) => { const b = eki.satir(s.opNo); return { opNo: s.opNo, adMetni: s.adMetni, yer: s.yer, baslangic: s.baslangic, a: adimBul(s.opNo), is: b.isEmri, sm: b.smartes }; }),
   });
   // Araya ekleme yeri komşu adımla anlamlıdır: süzülmüş ya da başka sırada tabloda çizilmez, kipi açmak süzgeci ve sırayı kaldırır.
-  const eklemeAcik = ekleme !== undefined && kip && filtre === null && izgara.siralama === null && !izgara.suzuluyor;
+  const eklemeAcik = ekleme !== undefined && (kip || ekleme.acik !== null) && filtre === null && izgara.siralama === null && !izgara.suzuluyor;
   const kipDegistir = () => {
     if (!kip) { filtreYaz(null); izgara.siralamaDegistir(null); izgara.suzgeciTemizle(); }
     kipYaz(!kip);
   };
   const ekleYeri = (s: AdimSatiri): ReactNode => {
     const e = ekler.get(s.opNo)?.ekle ?? null;
-    if (!ekleme || e === null || !eklemeAcik) return null;
-    return <div><Dugme className="tc-at-ekle-dugme" simge="plus" aria-label={`Buraya ekle: ${e.baslik}`} onClick={() => ekleme.ac(e.yer)}>Buraya ekle · {e.baslik}</Dugme></div>;
+    if (!ekleme || e === null) return null;
+    if (ekleme.acik === e.yer) return <div className="tc-at-ekle-panel">{ekleme.panel}</div>;
+    return eklemeAcik ? <div><Dugme className="tc-at-ekle-dugme" simge="plus" aria-label={`Buraya ekle: ${e.baslik}`} onClick={() => ekleme.ac(e.yer)}>Buraya ekle · {e.baslik}</Dugme></div> : null;
   };
   const acilim = (s: AdimSatiri): ReactNode => (ustKayit || s.a === null || v === undefined ? null : (
     <div className="tc-at-acilim" id={acimId(s.opNo)}>

@@ -22,12 +22,6 @@ const basamakUyar = (deger: number, ondalik: number): boolean => Number(deger.to
 const sayiBicimi = (deger: number, ondalik: number): string =>
   deger.toLocaleString('tr-TR', { maximumFractionDigits: ondalik });
 
-export function uzunKalipReddi(kalip: string, enUzun: number): string | null {
-  const uzunluk = enUzunNumara(kalip);
-  return uzunluk === null || uzunluk <= enUzun ? null
-    : `Bu kalıpla numara ${uzunluk} karaktere çıkabilir; en çok ${enUzun} olabilir. {YYYY} yerine {YY} ya da daha kısa önek kullanın.`;
-}
-
 // Yazılan ve saklanan değer tanımın türü ve sınırlarıyla doğrulanır; yeni tür buraya şemasıyla girer.
 export function ayarDegerSemasi(tanim: AyarTanimi): z.ZodType<boolean | number | string | null> {
   if (tanim.tur === 'numara') {
@@ -37,8 +31,10 @@ export function ayarDegerSemasi(tanim: AyarTanimi): z.ZodType<boolean | number |
       .superRefine((kalip, ctx) => {
         const hata = kalipHatasi(kalip, alanlar);
         if (hata !== null) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: hata }); return; }
-        const uzun = tanim.enUzun === undefined ? null : uzunKalipReddi(kalip, tanim.enUzun);
-        if (uzun !== null) ctx.addIssue({ code: z.ZodIssueCode.custom, message: uzun });
+        const uzunluk = tanim.enUzun === undefined ? null : enUzunNumara(kalip);
+        if (uzunluk !== null && tanim.enUzun !== undefined && uzunluk > tanim.enUzun) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Bu kalıpla numara ${uzunluk} karaktere çıkabilir; en çok ${tanim.enUzun} olabilir. {YYYY} yerine {YY} ya da daha kısa önek kullanın.` });
+        }
       });
   }
   if (tanim.tur === 'secim') {

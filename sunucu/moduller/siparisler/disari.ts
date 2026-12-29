@@ -3,10 +3,6 @@
 // tutulmalı). Yazmalar satırı FOR UPDATE ile kilitler, çağıranın işlemi içinde çağrılır. Hata UygulamaHatasi'dır (400, 404, 409, 422).
 export { siparisinSatirOzetleri, siparisSatiriOzetleri } from './servis.ts';
 export type { SiparisSatiriOzeti } from './servis.ts';
-// 5441: siparişlerin ya da projelerin iptal edilmemiş kalemlerindeki malzeme kartları (fiyat, adet ve müşteri taşımaz).
-export { kalemMalzemeleri } from './sorgular.ts';
-// Emri siparişiyle arama (uretim-emirleri): yetki denetlemez, siparisler.oku'yu çağıran denetler.
-export { siparisiUyanSatirlar } from './liste-arama.ts';
 // Sipariş: okuma, taslak ekleme ve düzenleme (siparisler.yaz), onay, kapatma ve iptal (siparisler.onayla).
 export { durumDegistir, siparisAyrintisi, siparisEkle, siparisGuncelle, siparisListesi } from './servis.ts';
 // Siparişe bağlı kayıt açarken (projeler): satır çağıranın işlemi boyunca FOR UPDATE ile kilitli okunur; yoksa 404.

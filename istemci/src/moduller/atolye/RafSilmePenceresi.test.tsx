@@ -66,15 +66,6 @@ describe('RafSilmePenceresi (3230 a)', () => {
     expect(olay.sil).not.toHaveBeenCalled();
   });
 
-  it('yalnız eksiye düşmüş bakiyesi olan raf boştur: sunucu silmeyi engellemez, pencere de engellemez', async () => {
-    const eksi = { gozler: DOLU.gozler.map((g) => ({ ...g, malzemeler: g.malzemeler.map((m) => ({ ...m, miktar: '-2.000' })) })) } satisfies GozOzetleriCevabi;
-    sunucuKur(kisi(['sayfa.atolye', 'atolye.salon-yaz', 'sayfa.stok']), eksi);
-    goster();
-    const pencere = await screen.findByRole('dialog', { name: 'Raf ORNA silinsin mi?' });
-    expect(pencere.textContent).toContain('Rafta malzeme yok.');
-    expect(within(pencere).getByRole('button', { name: 'Rafı sil' })).toBeTruthy();
-  });
-
   it('boş raf onayla silinir: göz sayısı, kalemlerin geri gelmeyeceği ve etiket uyarısı yazar', async () => {
     sunucuKur(kisi(['sayfa.atolye', 'atolye.salon-yaz', 'sayfa.stok']), { gozler: [] });
     const olay = goster();

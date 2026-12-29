@@ -17,10 +17,6 @@ export function projeOneki(kategori: string, kisaltma: string | null): string | 
 }
 // PRJ-52 (4612 a): yıllık genel proje yılda birdir; ikincisi açılmaz, var olan kullanılır.
 export const genelVarIletisi = (kod: string): string => `Bu yılın genel projesi zaten açık: ${kod}. Onu kullanın.`;
-// Yılın genel projesi talep için kendiliğinden açılır ve yeniden açılır; yıl sürerken kapatılırsa yeni sarf talebinin gideceği proje kalmazdı.
-export const genelKapanmazIletisi = (kod: string): string => `${kod} bu yılın genel projesi; satın alma talepleri buna yazılıyor. Yıl bitince kapatabilirsiniz.`;
-export const GENEL_KENDILIGINDEN_ACILDI = 'Satın alma talebi için kendiliğinden açıldı';
-export const GENEL_YENIDEN_ACILMA_NOTU = 'Satın alma talebi için kendiliğinden yeniden açıldı.';
 export const FIRMA_SIPARISTEN = 'Siparişe bağlı projenin firması siparişin firmasıdır; değiştirilemez.';
 
 // PRJ-05: pasif firma yeni seçilemez; projenin zaten bağlı olduğu firma pasifleşse de proje onda kalabilir.

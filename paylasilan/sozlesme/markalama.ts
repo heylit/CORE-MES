@@ -412,10 +412,10 @@ export const markalananMalzemeSemasi = z.object({
   sonZaman: zamanSemasi,
   lotlar: z.array(z.object({ lotNo: z.string().nullable(), malzemeKod: z.string().nullable(), tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), miktar: z.string() })),
   sevkler: z.array(z.object({
-    // Araç planı olmadan depodan çıkan ürünün işi yoktur (null); bizimArac: bizim araçla gitti (5416).
+    // Firmanın depodan aldığı ürünün işi yoktur (null).
     isId: z.number().int().nullable(), kalemId: z.number().int(), tarih: z.string(), durum: z.enum(SEVK_DURUMLARI), adet: z.string().nullable(),
     // Yalnız sevkiyat.oku taşıyana dolu; taşımayana null.
-    firmaAdi: z.string().nullable(), bizimArac: z.boolean().optional(),
+    firmaAdi: z.string().nullable(),
   })),
 });
 export const markalananMalzemelerCevabi = listeCevapSemasi(markalananMalzemeSemasi);

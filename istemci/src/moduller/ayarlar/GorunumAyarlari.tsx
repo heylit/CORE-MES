@@ -221,7 +221,7 @@ export function GorunumAyarlari() {
       </Kart>
       {etkiAyarlari.length > 0 && (
         <Kart baslik="Etkileşim">
-          <p className="tc-ayar-aciklama">Etkiler herkese uygulanır; biri kapatılınca o etki her ekranda kalkar. Hareket dili Kapalı ise animasyonlu olanlar ekranlarda oynamaz{durgun === null ? '; Dene yine oynatır.' : '.'}</p>
+          <p className="tc-ayar-aciklama">Etkiler herkese uygulanır; biri kapatılınca o etki her ekranda kalkar. Hareket dili Kapalı ise animasyonlu olanlar ekranlarda oynamaz; Dene yine oynatır.</p>
           {durgun !== null && <Bant ton="bilgi">{durgun}</Bant>}
           <EtkiListesi ayarlar={etkiAyarlari} bekliyor={degistir.isPending} durgun={durgun} degistir={(anahtar, acik) => { degistir.mutate({ anahtar, deger: acik }); }} />
         </Kart>

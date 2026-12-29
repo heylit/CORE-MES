@@ -87,7 +87,7 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     const cevap: FirmaCevabi = t.length ? 'fiyat' : istek && !istek.sentAt ? 'sorulmadi' : acik && sonGun !== null && sonGun < bugun ? 'gecti' : 'bekleniyor';
     const fiyatli = new Set(t.flatMap((q) => Object.entries(q.prices).filter(([, p]) => p > 0).map(([k]) => k)));
     return {
-      firmaId: id, ad: firmaAdi(id) || (t[0]?.supplierName || 'Bilinmeyen tedarikçi'), soruldu: istek?.sentAt || null, sonGun, cevap, teklifTarihi: enKucuk(t.map((q) => q.date).filter(Boolean)),
+      firmaId: id, ad: firmaAdi(id) ?? (t[0]?.supplierName || 'Bilinmeyen tedarikçi'), soruldu: istek?.sentAt || null, sonGun, cevap, teklifTarihi: enKucuk(t.map((q) => q.date).filter(Boolean)),
       fiyatKalem: fiyatGorur && t.length ? kalemler.filter((k) => fiyatli.has(k.id)).length : null,
       iz: izi(t),
     };

@@ -84,7 +84,7 @@ describe('5312 parça kalmadı: emir sayfası', () => {
     const s = within(await serit());
     expect(s.getByText('Önceki adımlarda parçaların hepsi hurda ya da red oldu; sıradaki adıma parça kalmadı.')).toBeTruthy();
     fireEvent.click(await s.findByRole('button', { name: 'Telafi emri aç' }));
-    expect(await screen.findByRole('dialog', { name: 'Telafi emri aç' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' })).toBeTruthy();
   });
 
   it('telafi açılamıyorsa düğme pasif ve nedenli; yetkisi olmayana düğme yok', async () => {

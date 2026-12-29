@@ -127,22 +127,6 @@ describe('4816: reddedilen lotun yeniden kararı', () => {
   const sayim = (ek: Partial<KaliteSayimi> = {}): KaliteSayimi =>
     ({ iyi: 0, kalan: 38, hatali: 2, hataliAdi: 'Hatalı', ayrilan: 2, kapali: null, yaz: () => true, hataliAyir: null, duzelt: null, ...ek });
 
-  // Ayrılan parça elde olmadığı için bulunan kusurlu 0 yazılabilir; lot reddedilmeliyken kabul edilmiş olur.
-  it('ilk lot kararında ayrılan parça varsa bulunan sayısına yazılacağı söylenir; yoksa ve yeniden kararda söylenmez', async () => {
-    const NOT = /2 parça hatalı ayrıldı; bulunan kusurlu sayısına onları da yazın/;
-    kur({ o: sunulan(38), sayim: sayim() });
-    expect(await screen.findByText(NOT)).toBeTruthy();
-    cleanup();
-    kur({ o: sunulan(38), sayim: sayim({ ayrilan: 0, hatali: 0 }) });
-    expect(await screen.findByLabelText('Bulunan Majör kusurlu')).toBeTruthy();
-    expect(screen.queryByText(/ayrıldı; bulunan/)).toBeNull();
-    cleanup();
-    kur({ sonuc: ret(), o: sunulan(38), sayim: sayim() });
-    fireEvent.click(await screen.findByRole('button', { name: 'Ayıklandı, yeniden karar ver' }));
-    expect(await screen.findByLabelText('Bulunan Majör kusurlu')).toBeTruthy();
-    expect(screen.queryByText(NOT)).toBeNull();
-  });
-
   it('düğme alanları açar; karar görülen ret kaydını ve adedi taşır, plan o adedindir; öneriden bulunan kusurlu düşer', async () => {
     const { put } = kur({ sonuc: ret(), o: sunulan(38), sayim: sayim() });
     fireEvent.click(await dugme());

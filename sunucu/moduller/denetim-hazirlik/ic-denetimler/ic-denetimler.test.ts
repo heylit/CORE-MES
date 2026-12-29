@@ -11,12 +11,12 @@ import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi } from '#paylasi
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
-import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { takvimKayitlari } from '../servis.ts';
 import { departmanKaynagiKaydet } from '../sorular/kaynaklar.ts';
-import { dofBagiKaydet, kisiDepartmaniKaynagiKaydet, type BulguDofu } from './kaynaklar.ts';
-import { icDenetimBitir, icDenetimOzetleri } from './servis.ts';
+import { kisiDepartmaniKaynagiKaydet } from './kaynaklar.ts';
+import { icDenetimOzetleri } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -32,9 +32,6 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
   let listeId = 0;
   const kisiler = new Map<string, { id: number; cerez: string }>();
   const bolum = new Map<number, number>();
-  // Kalite'nin yerine geçen DÖF defteri; gerçek bağ sunucu/denetim-bulgu-dofu.test.ts'tedir.
-  const dofler = new Map<string, BulguDofu & { kimlik: string; no: string; kapali: boolean }>();
-  let bozukBaslik: string | null = null;
   const vt = (): TestVeritabani['vt'] => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
     return ortam.vt;
@@ -89,13 +86,6 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     bolum.set(k('icerden').id, denetlenen);
     departmanKaynagiKaydet((db) => db.sorgu<{ no: number; ad: string }>('SELECT no, ad FROM ik_departman ORDER BY no'));
     kisiDepartmaniKaynagiKaydet((_, idler) => Promise.resolve(new Map(idler.flatMap((id) => { const b = bolum.get(id); return b === undefined ? [] : [[id, b] as const]; }))));
-    dofBagiKaydet.ac((_db, _kim, b) => {
-      if (b.baslik === bozukBaslik) return Promise.reject(new Error('Örnek açılamadı'));
-      const x = dofler.get(b.anahtar) ?? { ...b, kimlik: `dof-${b.anahtar}`, no: `ORN-DOF-${String(dofler.size + 1)}`, kapali: false };
-      dofler.set(b.anahtar, x);
-      return Promise.resolve(x);
-    });
-    dofBagiKaydet.durumlar((_db, l) => Promise.resolve(new Map(l.flatMap((a) => { const x = dofler.get(a); return x === undefined ? [] : [[a, x] as const]; }))));
     listeId = (await listeYayimla(null, ['Birinci örnek soru', 'İkinci örnek soru'])).id;
   });
   after(async () => { await ortam?.kaldir(); });
@@ -118,80 +108,6 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([b.durum, b.bitiren?.ad], ['bitti', 'Deneme denetci']);
     const ikinci = await planla();
     assert.equal(Number(ikinci.no.slice(-3)), Number(p.no.slice(-3)) + 1);
-  });
-
-  const bulgu = (ek: Partial<CevapGovdesi> = {}): Partial<CevapGovdesi> =>
-    ({ sonuc: 'uygun_degil', gorulen: 'Örnek kayıt eksikti', sorumluId: k('okur').id, takipTarihi: '2030-04-10', seviye: 'minor', ...ek });
-  const suren = async (sorular: string[]) => {
-    const d = await planla({ listeId: (await listeYayimla(null, sorular)).id });
-    return tamam(await komut(d.id, 'baslat', { surum: d.surum }));
-  };
-  const oku = async (id: number, kim = 'denetci') => tamam(await istek('GET', `${YOL}/${String(id)}`, kim));
-
-  test('4881 K1, K2, T-j: bitince her "uygun değil" tek DÖF açar; yarışan ve yinelenen bitirme aynı DÖF; başlık ve madde denetimin soru sürümünden', async () => {
-    const d = await suren(['Örnek bir', 'Örnek iki', 'Örnek üç', 'Örnek dört']);
-    tamam(await komut(d.id, 'cevapla', cevap(d, 0, bulgu({ seviye: 'major', gorulen: 'G'.repeat(2000) }))));
-    tamam(await komut(d.id, 'cevapla', cevap(d, 1, { sonuc: 'gozlem', gorulen: 'Örnek gözlem' })));
-    tamam(await komut(d.id, 'cevapla', cevap(d, 2, { sonuc: 'bakilmadi', bakilmamaNedeni: 'Örnek neden' })));
-    tamam(await komut(d.id, 'cevapla', cevap(d, 3, bulgu())));
-    const once = dofler.size;
-    assert.equal((await oku(d.id)).sorular[0]?.cevap?.dof, null, 'bitmeden DÖF yoktur');
-    await listeYayimla(d.liste.id, ['Örnek değişmiş soru']);
-    const [x, y] = await Promise.all([komut(d.id, 'bitir', undefined), komut(d.id, 'bitir', undefined, 'ikinci')]);
-    for (const c of [x, y, await komut(d.id, 'bitir', undefined)]) assert.equal(tamam(c).durum, 'bitti');
-    assert.equal(dofler.size, once + 2);
-    const ilk = dofler.get(`${d.no}|${String(d.sorular[0]!.id)}`)!;
-    assert.deepEqual([ilk.baslik, ilk.madde, ilk.seviye, ilk.gorulen?.length, ilk.sorumlu, ilk.termin],
-      ['Örnek bir', '8.4', 'major', 2000, { id: k('okur').id, ad: 'Deneme okur' }, '2030-04-10']);
-    const b = await oku(d.id);
-    assert.deepEqual(b.sorular.map((s) => s.cevap?.dof?.durum ?? null), ['acik', null, null, 'acik']);
-    // K4: Kalite kaydını göremeyene bağlantı kimliği gelmez. K7, K18: durum her okumada Kalite'den; silinen DÖF ayrı söylenir.
-    ilk.kapali = true;
-    dofler.delete(`${d.no}|${String(d.sorular[3]!.id)}`);
-    assert.deepEqual((await oku(d.id)).sorular.map((s) => s.cevap?.dof ?? null), [{ durum: 'kapali', no: ilk.no, kimlik: null }, null, null, { durum: 'silinmis', no: null, kimlik: null }]);
-  });
-
-  test('4881 K4: DÖF\'lerden biri açılamazsa denetim sürüyor kalır, cevaplara DÖF yazılmaz; sonra yeniden biter', async () => {
-    const d = await suren(['Örnek açılan', 'Örnek açılamayan']);
-    for (const i of [0, 1]) tamam(await komut(d.id, 'cevapla', cevap(d, i, bulgu())));
-    bozukBaslik = 'Örnek açılamayan';
-    assert.equal((await komut(d.id, 'bitir', undefined)).statusCode, 500);
-    bozukBaslik = null;
-    const b = await oku(d.id);
-    assert.deepEqual([b.durum, b.sorular.map((s) => s.cevap?.dof)], ['suruyor', [null, null]]);
-    assert.equal(tamam(await komut(d.id, 'bitir', undefined)).durum, 'bitti');
-  });
-
-  test('4881 K5, T-c, T-d: takip tarihi geçmiş soruların hepsi tek iletide söylenir, denetim bitmez; bugün geçerlidir', async () => {
-    const d = await suren(['Örnek geçmiş bir', 'Örnek bugün', 'Örnek geçmiş iki']);
-    for (const [i, takipTarihi] of ['2030-04-09', '2030-04-10', '2030-04-01'].entries()) tamam(await komut(d.id, 'cevapla', cevap(d, i, bulgu({ takipTarihi }))));
-    const bitir = (gun: string) => vt().tx(async (db) => icDenetimBitir(db, (await kullaniciYukle(db, k('denetci').id))!, d.id, gun));
-    const once = dofler.size;
-    await assert.rejects(bitir('2030-04-10'), (h: { kod?: string; message: string }) => {
-      assert.equal(h.kod, 'CAKISMA');
-      assert.match(h.message, /2 soru.*"Örnek geçmiş bir", "Örnek geçmiş iki"/);
-      return true;
-    });
-    assert.deepEqual([dofler.size, (await oku(d.id)).durum], [once, 'suruyor']);
-    assert.equal((await bitir('2030-04-01')).durum, 'bitti');
-    assert.equal(dofler.size, once + 3);
-  });
-
-  test('4881 K3, K9, T-g: uygun değil yoksa DÖF açılmaz; Uygun\'a çevrilen ya da bitirmeyle yarışan cevabın DÖF\'ü olmaz', async () => {
-    const once = dofler.size;
-    const d = await suren(['Örnek çevrilen']);
-    tamam(await komut(d.id, 'cevapla', cevap(d, 0, bulgu())));
-    tamam(await komut(d.id, 'cevapla', cevap(d, 0, { surum: 1 })));
-    tamam(await komut(d.id, 'bitir', undefined));
-    assert.equal(dofler.size, once);
-    const y = await suren(['Örnek yarışan']);
-    tamam(await komut(y.id, 'cevapla', cevap(y, 0, bulgu())));
-    const [c, b] = await Promise.all([komut(y.id, 'cevapla', cevap(y, 0, { surum: 1 })), komut(y.id, 'bitir', undefined)]);
-    assert.equal(b.statusCode, 200, b.body);
-    const son = (await oku(y.id)).sorular[0]!.cevap!;
-    assert.equal(son.sonuc, c.statusCode === 200 ? 'uygun' : 'uygun_degil');
-    assert.equal(son.dof !== null, son.sonuc === 'uygun_degil');
-    assert.equal(dofler.size, once + (son.sonuc === 'uygun_degil' ? 1 : 0));
   });
 
   test('aynı anda planlanan iki denetim ayrı numara alır; aynı istek yinelenince tek denetim olur', async () => {

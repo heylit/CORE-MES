@@ -6,8 +6,8 @@
 export type Hedef =
   | { dugme: string; tam?: true; pencere?: true }
   | { secici: string; pencere?: true }
-  // Yazı alanı, ekrandaki etiketinin başıyla; `tam`: adı aynı sözle başlayan başka alan varken etiketin bütünü.
-  | { alan: string; tam?: true; pencere?: true };
+  // Yazı alanı, ekrandaki etiketiyle.
+  | { alan: string; pencere?: true };
 
 export type Beklenti =
   // Açık pencere sayısı.

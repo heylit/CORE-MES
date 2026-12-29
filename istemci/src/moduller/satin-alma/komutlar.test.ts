@@ -21,13 +21,13 @@ describe('Satın alma Ctrl K komutları', () => {
   });
 
   it('izinli: satın almacı ve talep eden Talepler formunu (4414: talep eden Satın Alma\'yı Talepler maddesiyle görür), müdür onayları görür; merkezde yeni talep komutu yok (2405 a)', () => {
-    expect(gor('satin_alma')).toEqual(['satin-alma-talep-ac', 'satin-alma-siparis-ver', 'satin-alma-geciken-teslim', 'satin-alma-teklifler', 'satin-alma-fason']);
-    expect(gor('mudur')).toEqual(['satin-alma-talep-ac', 'satin-alma-onay-bekleyenler', 'satin-alma-geciken-teslim', 'satin-alma-teklifler', 'satin-alma-fason']);
+    expect(gor('satin_alma')).toEqual(['satin-alma-talep-ac']);
+    expect(gor('mudur')).toEqual(['satin-alma-talep-ac', 'satin-alma-onay-bekleyenler']);
     expect(gor('kalite')).toEqual(['satin-alma-talep-ac']);
   });
 
-  it('reddedilen: yalnız okuyan finans listeleri görür; talep, sipariş ve onay komutu görmez', () => {
-    expect(gor('muhasebe_finans')).toEqual(['satin-alma-geciken-teslim', 'satin-alma-teklifler', 'satin-alma-fason']);
+  it('reddedilen: yalnız okuyan finans hiçbir komut görmez', () => {
+    expect(gor('muhasebe_finans')).toEqual([]);
   });
 
   it('"talep aç" yalnız Talepler formunu bulur', () => {

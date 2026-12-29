@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KATEGORILERI, PROJE_KATEGORI_KODLARI, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import {
@@ -60,15 +60,7 @@ export function Projeler() {
   // 4611: "Logo'da ara" kalktı; Logo'daki projeler "Logo'da eksik" sekmesinde ortak tabloda, satırda Al/Bağla (projeler.yaz).
   const [logoSekme, logoSekmeYaz] = useState(false);
   const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
-  // Satın alma talebinin "yeni proje aç" bağlantısı formu açık getirir (`?yeni=1`); form kapanınca adresten düşer.
-  const [adres, adresYaz] = useSearchParams();
-  const adresten = adres.get('yeni') === '1';
-  const [acildiMi, yeniYaz] = useState(false);
-  const yeni = yazabilir && (acildiMi || adresten);
-  const formuKapat = () => {
-    yeniYaz(false);
-    if (adresten) adresYaz((p) => { p.delete('yeni'); return p; }, { replace: true });
-  };
+  const [yeni, yeniYaz] = useState(false);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: 'aktif' as ProjeDurumu | '', statuId: '' as number | '', kategori: '' as ProjeKategorisi | '', arsiv: '' as '1' | '' },
     suzgecTurleri: { statuId: 'sayi' },
@@ -190,7 +182,7 @@ export function Projeler() {
       </div>
       {yeni && (
         <ProjeFormu
-          proje={null} kapat={formuKapat}
+          proje={null} kapat={() => { yeniYaz(false); }}
           acildi={(p, sablon) => {
             // 3458-2 a: yeni projede ilk iş görevleri dağıtmaktır; görev yazamayan ya da "Şablonsuz" seçen projeye gider.
             void yonlendir(sablon === null || !dagitir ? `/projeler/${p.id}` : `/projeler/${p.id}/gorev-dagit${sablon === '' ? '' : `?sablon=${sablon}`}`);

@@ -4,7 +4,6 @@ import type { PlanSatiri } from '../katalog/excel.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KartKaydi } from '../tipler.ts';
-import { hammaddeOkunan } from './hammadde.ts';
 import { cozumle, doluMu, kuralSorunu, yerler, type Sonuc, type TopluSatir } from './kurallar.ts';
 
 interface Ayni { yer: string; kart: Sonuc['ayniKartlar'][number]; adFarkli: boolean }
@@ -18,7 +17,7 @@ interface Bakilan {
   cift: Map<string, { anahtar: string; ayni: Pick<Ayni, 'adFarkli'> | null }>;
 }
 
-const BOS: Sonuc = { tur: 'bos', kisa: '', neden: '', hucre: null, ad: '', okunanTur: null, okunan: {}, plan: null, ayni: [], ayniKartlar: [], adFarkli: false };
+const BOS: Sonuc = { tur: 'bos', kisa: '', neden: '', hucre: null, ad: '', okunanTur: null, plan: null, ayni: [], ayniKartlar: [], adFarkli: false };
 const OZELLIK_AYNI = 'Aynı kategori ve özellikler';
 const adFarkliMi = (kayit: KartKaydi, y: { neden: string; x: { com: { ad: string } } }): boolean =>
   kayit.tur === 'sarf' && y.neden === OZELLIK_AYNI && y.x.com.ad.trim().toLocaleLowerCase('tr') !== kayit.com.ad.trim().toLocaleLowerCase('tr');
@@ -53,7 +52,6 @@ export class Denetim {
     const plan = K.xlPlan([{ tur: c.tur, sayfa: '', satir: 1, r: c.r }], [], b)[0] as unknown as PlanSatiri;
     const sorun = kuralSorunu(c, s, plan.hatalar, b);
     if (sorun || !plan.kayit) return sorunlu(sorun ?? { hata: true, hucre: 'metin', kisa: 'Hatalı', neden: 'Satır okunamadı' });
-    if (c.yerlilik !== null) plan.kayit.g = { ...plan.kayit.g, yerlilik: c.yerlilik };
     const kayit: KartKaydi = { ...plan.kayit, id: s.id };
     const benzer = K.benzerKartlar(kayit, this.kartlar, b);
     const ilkBenzer = benzer.find((x) => x.seviye === 'benzer');
@@ -61,7 +59,7 @@ export class Denetim {
     return {
       anahtar, kayit, cift: new Map(),
       katalogdaAyni: benzer.filter((x) => x.seviye === 'ayni').map((x) => ({ yer: x.x.com.kod, kart: { kod: x.x.com.kod }, adFarkli: adFarkliMi(kayit, x) })),
-      taban: { ...ortak, tur: uyari === '' ? 'hazir' : 'uyari', kisa: ilkBenzer ? `Benzeri: ${ilkBenzer.x.com.kod}` : uyari === '' ? 'Hazır' : 'Hazır, uyarılı', neden: uyari, ad: K.finalAd(kayit, b), okunan: { birim: K.finalBirim(plan.kayit, b), ...(c.tur === 'hammadde' ? hammaddeOkunan(kayit, b) : {}) }, plan },
+      taban: { ...ortak, tur: uyari === '' ? 'hazir' : 'uyari', kisa: ilkBenzer ? `Benzeri: ${ilkBenzer.x.com.kod}` : uyari === '' ? 'Hazır' : 'Hazır, uyarılı', neden: uyari, ad: K.finalAd(kayit, b), plan },
     };
   }
 

@@ -118,7 +118,7 @@ function Ayrinti({ m, serileriGoster }: { m: MarkalananMalzeme; serileriGoster: 
             {m.sevkler.map((s) => (
               <li key={s.kalemId}>
                 <Rozet ton={SEVK_DURUM_TONLARI[s.durum]}>{SEVK_DURUM_ADLARI[s.durum]}</Rozet>
-                <span>{[s.firmaAdi ?? '—', tarihMetni(s.tarih), s.adet === null ? null : `${s.adet} adet`, s.isId === null ? (s.bizimArac === true ? 'Bizim araç' : 'Firma aldı') : `Sevk #${String(s.isId)}`].filter(Boolean).join(' · ')}</span>
+                <span>{[s.firmaAdi ?? '—', tarihMetni(s.tarih), s.adet === null ? null : `${s.adet} adet`, s.isId === null ? 'Firma aldı' : `Sevk #${String(s.isId)}`].filter(Boolean).join(' · ')}</span>
               </li>
             ))}
           </ul>

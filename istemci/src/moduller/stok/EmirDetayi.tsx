@@ -64,7 +64,6 @@ function IsSatirlari({ op, malzemeler, isler, yapilamayan, emirId, anaIs, git }:
           <span className="tc-stok-emir-is-metin">
             <strong>{s.ozet}</strong>
             <span className="tc-stok-alt">{isBilgisi(s)}</span>
-            {s.neden && <span className="tc-stok-emir-neden">{s.neden}</span>}
           </span>
           <span className="tc-stok-eylem">
             {s.eylemler.map((e) => {

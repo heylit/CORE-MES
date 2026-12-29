@@ -16,7 +16,7 @@ import * as s from './sorgular.ts';
 import { fazlaAcilisUyarisi } from './kurallar.ts';
 import {
   PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
-  projeKoduOnerisi, reworkPartisiUyarisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
+  projeKoduOnerisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
 } from './siparis-acilisi-kurallar.ts';
 import { kalemdeKalanlar } from './siparis-adedi-kurallar.ts';
 
@@ -108,17 +108,6 @@ async function takvimeDagit(db: Db, kullanici: Kullanici, emirId: number, p: Aci
   if (!r.tamam) uyarilar.push(takvimDagitimUyarisi(p.kalemSira, r.hata.message));
 }
 
-type AcilirParti = AcilisPartisi & { adet: number };
-function acilisEslesmesi(d: Durum, projeId: number | null, yalnizKalemler?: readonly number[]) {
-  const eksikler = d.partiler.filter((p): p is AcilirParti => p.atlama === null && p.adet !== null && partininEmri(d, p) === null
-    && (yalnizKalemler === undefined || yalnizKalemler.includes(p.kalemId)));
-  const siparisProjeleri = new Set<number | null>([projeId, ...d.siparis.satirlar.map((k) => k.proje?.id ?? projeId)]);
-  const cozulmus = yalnizKalemler !== undefined ? [] : d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && siparisProjeleri.has(e.projeId));
-  const esle = yenidenEsle(eksikler, cozulmus);
-  // Çözülmüş "Rework" emri partisine yeniden bağlanır; yalnız yeni emir gerektiren parti emirsiz geçer.
-  return { bagla: esle.bagla, iptal: esle.iptal, ac: esle.ac.filter((p) => p.emirTuru !== 'rework'), reworkler: esle.ac.filter((p) => p.emirTuru === 'rework') };
-}
-
 const projeAdi = (d: Durum): string => `${d.siparis.firmaAd ?? ''} ${d.siparis.no}`.trim().slice(0, 200);
 
 // Onay penceresi ve "Proje ve emirler" kartı: açılacak ya da açılmış proje ve her partinin emri, rotası ve atlama nedeni.
@@ -127,18 +116,16 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
   const r = cozuculer();
   const satirlar = [];
   const kalemler = new Map(d.siparis.satirlar.map((k) => [k.id, k]));
-  const reworkler = new Set<AcilisPartisi>(acilisEslesmesi(d, d.proje?.id ?? null).reworkler);
   for (const p of d.partiler) {
     const emir = partininEmri(d, p);
-    const atlama = p.atlama ?? (reworkler.has(p) ? 'rework' as const : null);
-    const rota = atlama === null ? await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId) : null;
+    const rota = p.atlama === null ? await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId) : null;
     const k = kalemler.get(p.kalemId);
     satirlar.push({
       kalemId: p.kalemId, kalemSira: p.kalemSira, partiId: p.partiId, malzemeNo: p.malzemeNo, malzemeKodu: k?.malzemeKodu ?? null,
       malzemeAdi: k?.malzemeAdi ?? null, emirTuru: p.emirTuru, adet: p.adet, teslim: p.teslim,
       rota: rota?.revizyonId == null ? null : { ad: rota.ad, harf: rota.harf ?? '', elle: rota.elle, elleDustu: p.rotaId !== null && !rota.elle, seriyeDustu: rota.seriyeDustu === true },
       emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor },
-      atlama,
+      atlama: p.atlama,
       takvim: p.takvim.map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
       dagitimUyarisi: emir === null ? null : dagitimUyarisi(p, emir),
     });
@@ -194,11 +181,9 @@ async function ac(
   db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen, yalnizKalemler }: ProjeSecimi & { yalnizKalemler?: readonly number[] | undefined },
 ): Promise<SiparisAcilisiSonucu> {
   const d = await durumOku(db, siparisId);
-  const on = acilisEslesmesi(d, d.proje?.id ?? null, yalnizKalemler);
-  const uyarilar = on.reworkler.map((p) => reworkPartisiUyarisi(p.kalemSira, p.adet));
-  // Partisi "Rework" diye emirsiz geçen siparişin karşılıksız kalan taslağı yine iptal edilir.
-  const bosta = on.reworkler.length > 0 && on.iptal.length > 0;
-  if (d.proje !== null && on.ac.length === 0 && on.bagla.length === 0 && !bosta) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar };
+  const eksikler = d.partiler.filter((p): p is AcilisPartisi & { adet: number } => p.atlama === null && p.adet !== null && partininEmri(d, p) === null
+    && (yalnizKalemler === undefined || yalnizKalemler.includes(p.kalemId)));
+  if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [] };
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
   let projeId = d.proje?.id ?? null;
@@ -212,7 +197,10 @@ async function ac(
       kod, ad: projeAdi(d), baslangic: null, bitis: null, aciklama: 'Sipariş onayıyla açıldı.', butceTutari: null, butceParaBirimi: null,
     })).projeId;
   }
-  const esle = acilisEslesmesi(d, projeId, yalnizKalemler);
+  const siparisProjeleri = new Set<number | null>([projeId, ...d.siparis.satirlar.map((k) => k.proje?.id ?? projeId)]);
+  const cozulmus = yalnizKalemler !== undefined ? [] : d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && siparisProjeleri.has(e.projeId));
+  const esle = yenidenEsle(eksikler, cozulmus);
+  const uyarilar: string[] = [];
   // 4370 madde 4: açılan ve bağlanan partiler kalemi aşarsa kalem başına uyarı (açılış durmaz); telafi ve rework partisi kaleme sayılmaz.
   const yeniAdet = new Map<number, number>();
   for (const p of [...esle.bagla.map((b) => b.parti), ...esle.ac]) {

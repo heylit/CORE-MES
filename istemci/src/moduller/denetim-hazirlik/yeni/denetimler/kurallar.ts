@@ -1,4 +1,3 @@
-import type { DenetciKademesi } from '#paylasilan/sozlesme/denetim-plani.ts';
 import type { BulguSeviyesi, CevapGovdesi, CevapSonucu, IcDenetimlerCevabi, IcDenetimSatiri, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 
@@ -76,10 +75,6 @@ export function siradakiCevapsiz(sorular: readonly { cevap: unknown }[], i: numb
   return null;
 }
 
-// Geçmiş takip tarihiyle DÖF açılmaz (sunucu da reddeder): denetim bitmeden düzeltilecek soruların sırası.
-export const tarihiGecenler = (sorular: readonly IcDenetimSorusu[], bugun: string): number[] =>
-  sorular.flatMap((s, i) => (s.cevap?.sonuc === 'uygun_degil' && (s.cevap.takipTarihi ?? '') < bugun ? [i + 1] : []));
-
 export const hepsiCevapli = (d: Pick<IcDenetimSatiri, 'durum' | 'soruSayisi' | 'cevapSayisi'>): boolean => d.durum === 'suruyor' && d.cevapSayisi === d.soruSayisi;
 
 export function denetimRozeti(d: Pick<IcDenetimSatiri, 'durum' | 'planTarihi' | 'soruSayisi' | 'cevapSayisi' | 'uygunDegil'>, bugun: string): { ton: RozetTonu; metin: string } {
@@ -104,10 +99,5 @@ export function listeOner(listeler: IcDenetimlerCevabi['listeler'], departmanNo:
   const aday = kendi.length > 0 ? kendi : listeler.filter((l) => l.departmanNo === null);
   return aday.length === 1 ? String(aday[0]?.id) : '';
 }
-export const KADEMELER: readonly { anahtar: DenetciKademesi; ad: string }[] = [
-  { anahtar: 'aday', ad: 'Aday' }, { anahtar: 'ic_denetci', ad: 'İç denetçi' }, { anahtar: 'bas_denetci', ad: 'Baş denetçi' }, { anahtar: 'yok', ad: 'Kademesi yok' },
-];
-export const kademeAdi = (k: DenetciKademesi | null): string => KADEMELER.find((x) => x.anahtar === k)?.ad ?? 'kademe yazılmamış';
 export const denetciSecenekleri = (l: IcDenetimlerCevabi['denetciler'], departmanNo: string) =>
-  l.filter((k) => k.departmanNo === null || String(k.departmanNo) !== departmanNo)
-    .map((k) => ({ deger: String(k.id), baslik: `${k.ad} (${[kademeAdi(k.kademe), ...(k.departmanNo === null ? ['bölümü bilinmiyor'] : [])].join(', ')})` }));
+  l.filter((k) => k.departmanNo === null || String(k.departmanNo) !== departmanNo).map((k) => ({ deger: String(k.id), baslik: k.departmanNo === null ? `${k.ad} (bölümü bilinmiyor)` : k.ad }));

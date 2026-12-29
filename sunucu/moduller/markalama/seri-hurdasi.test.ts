@@ -523,9 +523,9 @@ describe('4961 seri numarasıyla hurda (gerçek PostgreSQL)', () => {
     const lot = await kartlar('ORN-UL-19', 9, null, null);
     const parti = await no('INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING id', [hm, x.id, lot, kisiler.get('yonetici'), 'ORN-UL-19']);
     // Hazırlık akışı ayrı sınanır; burada sarfın partisi doğrudan üretim lotuna çevrilir.
-    await sql('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
+    await sql('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
     await sql("UPDATE stok_hareketi SET parti_id = $2 WHERE uretim_emri_id = $1 AND cikis_nedeni = 'uretime_sarf'", [x.id, parti]);
-    await sql('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
+    await sql('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
     const son = await satir();
     assert.deepEqual([son.lotlar.map((l) => [l.lotNo, l.miktar]), son.uretimLotlari], [ilk.lotlar.map((l) => [l.lotNo, l.miktar]), ['ORN-UL-19']]);
   });

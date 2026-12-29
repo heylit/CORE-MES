@@ -26,7 +26,7 @@ export interface AdetGirdisi {
 export type EmirKarari =
   | { islem: 'buyur' | 'kuculur' | 'iptal'; emirId: number; no: string; eski: number; yeni: number }
   | { islem: 'yeni'; partiId: number | null; takvimId: number | null; emirTuru: EmirTuru; yeni: number };
-export type EksikNedeni = AcilmamaNedeni | 'rework' | 'emir-yok' | 'kesirli' | 'smartes';
+export type EksikNedeni = AcilmamaNedeni | 'emir-yok' | 'kesirli' | 'smartes';
 export interface AdetKarari {
   emirler: EmirKarari[];
   // Artıştan emre yazılamayan adet ve nedeni.
@@ -100,7 +100,6 @@ function artir(k: Kova, ek: number, acilmaz: AcilmamaNedeni | null, sonuc: AdetK
       if (once !== undefined) once.yeni += pay;
       else sonuc.emirler.push({ islem: 'buyur', emirId: hedef.id, no: hedef.no, eski: hedef.adet, yeni: hedef.adet + pay });
     } else if (k.emirler.some((e) => e.smartes)) sonuc.eksikler.push({ adet: pay, neden: 'smartes' });
-    else if (p.emirTuru === 'rework') sonuc.eksikler.push({ adet: pay, neden: 'rework' });
     else if (acilmaz !== null) sonuc.eksikler.push({ adet: pay, neden: acilmaz });
     else sonuc.emirler.push({ islem: 'yeni', partiId: p.partiId, takvimId: p.takvimId, emirTuru: p.emirTuru, yeni: pay });
   }
@@ -150,7 +149,6 @@ const EKSIK_NEDENI: Readonly<Record<EksikNedeni, string>> = {
   'ayar-kapali': 'Sipariş onayında emir açma ayarı kapalı; emri elle açın.',
   uretilmez: 'Malzeme kartı üretilebilir değil; emir açılmadı.',
   'proje-kapali': 'Kalemin projesi kapalı ya da siparişe bağlı değil; emir açılmadı.',
-  rework: '"Rework" türünde yeni emir açılmaz.',
   'emir-yok': 'Kalemin açık ya da bitmiş emri yok; emir açılmadı.',
   kesirli: 'Fark tam sayı değil; emri elle düzenleyin.',
   smartes: 'Emir SmartES\'ten geliyor; adedi orada değişir.',

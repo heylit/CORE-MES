@@ -16,8 +16,6 @@ import {
 import { hesapTuru } from './servis.ts';
 import type { GonderimSonucu, TurOrtami } from './servis.ts';
 import { bagGuncellemeTuru } from './elle-esleme/guncelleme.ts';
-import { bekletmeTuru } from './bekletme/tur.ts';
-import { eskiAcikTuru } from './eski-acik/servis.ts';
 import { kapatmaTuru } from './kapatma/tur.ts';
 import { satirGuncellemeTuru } from './satir-guncelleme.ts';
 import { yazilamayanBildirimTuru } from './yazilamayan-bildirimi.ts';
@@ -124,17 +122,13 @@ export function gonderimTetiginiSifirla(saat: () => Date = () => new Date()): vo
 }
 // 4850: devralınmış emirlerin SmartES satırları aynı işte, gönderimden sonra güncellenir (kendi ayarı kapalıysa istek atmaz).
 async function gonderimVeGuncelleme(vt: Veritabani, o: TurOrtami): ReturnType<typeof gonderimTuru> {
-  await eskiAcikTuru(vt, o);
   // Pasife alma ve silme gönderimden önce: kişinin kapattığı işe aynı turda değişiklik gitmesin.
   const kapatma = await kapatmaTuru(vt, o);
   if (kapatma.tur === 'islendi' && kapatma.devam === true) gonderimiTetikle();
-  // Bekletme de gönderimden önce: bekletmesi kalkan iş açılır, bu arada değişen küçük alanları aynı turda gider.
-  const bekletme = await bekletmeTuru(vt, o);
-  if (bekletme.tur === 'islendi' && bekletme.devam === true) gonderimiTetikle();
   const r = await gonderimTuru(vt, o);
   if (r.tur === 'islendi' && r.devam === true) gonderimiTetikle();
   // Elle eşlenen kayıtların adedi de aynı işte gider (5099).
-  const sonrakiler = [kapatma, bekletme, await bagGuncellemeTuru(vt, o), await satirGuncellemeTuru(vt, o)];
+  const sonrakiler = [kapatma, await bagGuncellemeTuru(vt, o), await satirGuncellemeTuru(vt, o)];
   if (r.tur !== 'islendi') return r;
   return sonrakiler.reduce<Extract<GonderimSonucu, { tur: 'islendi' }>>((t, g) => (g.tur === 'islendi' ? { ...t, gonderilen: t.gonderilen + g.gonderilen, kapanan: t.kapanan + g.kapanan, hatali: t.hatali + g.hatali } : t), r);
 }

@@ -9,8 +9,6 @@ export type OnayTuru = 'talep' | 'karar' | 'siparis' | 'degisiklik';
 export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'kaldirildi';
 export interface OnayGecmisiSatiri {
   anahtar: string; tur: OnayTuru; talepId: string; talepNo: string; baslik: string;
-  /** Talep onayında hangi onay; 1. onay planlamanındır. */
-  sira?: 'planlama' | 'onay';
   /** TL, KDV hariç; hesaplanamazsa null. */
   tutar: number | null;
   /** 4920: bekleyen öneride onaylı (önceki) tutar; başka satırda yok. */
@@ -53,25 +51,22 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
   const satirlar: OnayGecmisiSatiri[] = [];
   for (const r of talepler) {
     const ortak = { talepId: r.id, talepNo: r.no, baslik: r.title };
-    // Talep onayı: her karar satırının göndereni ondan önceki son gönderimdir. Verilen 1. onay da gönderim satırıdır: kendi kararı olarak
-    // yazılır, 2. onayın göndereni talebi gönderen kalır, bekleme süresi 1. onaydan başlar.
-    let gonderen: { ad: string | null; an: number; kisiId: number } | null = null;
+    // Talep onayı: her karar satırının göndereni ondan önceki son gönderimdir.
+    let gonderen: { ad: string | null; an: number } | null = null;
     for (const x of r.talepOnaylari ?? []) {
       // Onaysız talebin düzenlenmesi karar değildir.
       if (x.onayKaldirma === 'duzenleme') continue;
-      const planlamaOnayi = x.tur === 'gonder' && x.asama === 'planlama';
-      if (x.tur === 'gonder' && !planlamaOnayi) { gonderen = { ad: x.kisiAdi, an: Date.parse(x.zaman), kisiId: x.kisiId }; continue; }
+      if (x.tur === 'gonder') { gonderen = { ad: x.kisiAdi, an: Date.parse(x.zaman) }; continue; }
       satirlar.push({
-        ...ortak, anahtar: `t:${String(x.id)}`, tur: 'talep', sira: x.asama === 'planlama' ? 'planlama' : 'onay', tutar: null, gonderenAdi: gonderen?.ad ?? null, gonderim: gonderen?.an ?? null,
-        durum: x.onayKaldirma === 'kaldirma' ? 'kaldirildi' : x.tur === 'onay' || planlamaOnayi ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
-        dortGozsuz: x.dortGozsuz === true, ...(planlamaOnayi && gonderen?.kisiId === x.kisiId && x.vekaletenAdi === null ? { kendi: true } : {}),
+        ...ortak, anahtar: `t:${String(x.id)}`, tur: 'talep', tutar: null, gonderenAdi: gonderen?.ad ?? null, gonderim: gonderen?.an ?? null,
+        durum: x.onayKaldirma === 'kaldirma' ? 'kaldirildi' : x.tur === 'onay' ? 'onaylandi' : 'reddedildi', kararVerenAdi: x.kisiAdi, vekaletenAdi: x.vekaletenAdi, karar: Date.parse(x.zaman), not: x.notlar,
+        dortGozsuz: x.dortGozsuz === true,
       });
-      if (planlamaOnayi) gonderen = { ad: gonderen?.ad ?? x.kisiAdi, an: Date.parse(x.zaman), kisiId: gonderen?.kisiId ?? x.kisiId };
     }
     const son = sonTalepOnayi(r);
     if (r.status === 'reqApproval' && son?.tur === 'gonder') {
       satirlar.push({
-        ...ortak, anahtar: `tb:${r.id}`, tur: 'talep', sira: son.asama === 'planlama_bekliyor' ? 'planlama' : 'onay', tutar: null, gonderenAdi: gonderen?.ad ?? son.kisiAdi, gonderim: Date.parse(son.zaman),
+        ...ortak, anahtar: `tb:${r.id}`, tur: 'talep', tutar: null, gonderenAdi: son.kisiAdi, gonderim: Date.parse(son.zaman),
         durum: 'bekliyor', kararVerenAdi: null, vekaletenAdi: null, karar: null, not: '',
       });
     }

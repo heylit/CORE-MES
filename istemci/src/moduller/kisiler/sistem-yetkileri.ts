@@ -10,7 +10,7 @@ export const ONAY_ISLEMLERI: readonly VeriIslemi[] = [
   'belge-merkezi.yayinla', 'belge-merkezi.yonetim-yayimla', 'cnc-kurulum.hazirlik-onayla', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.yayinla',
   'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.konfigurasyon-kilitle', 'ik.izin-onay', 'ik.devam-onay', 'ik.pozisyon-onay',
   'finans.onay', 'kalite-merkezi.onayla', 'malzemeler.onayla', 'proses.nc-onayla', 'proses.sop-onayla', 'plan.kilitle', 'plan.canliya-al',
-  'rota.onayla', 'rota.sartname-yayinla', 'satin-alma.onayla', 'satin-alma.planlama-onayi', 'sevkiyat.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla',
+  'rota.onayla', 'rota.sartname-yayinla', 'satin-alma.onayla', 'sevkiyat.onayla', 'siparisler.onayla', 'siparisler.iskonto-onayla',
   'siparisler.termin-onayla', 'smartes.adet-onayla', 'stok.eksi-onayla', 'stok.skt-onayla', 'stok.sayim-onayla', 'formlar.onayla',
   'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-onay',
 ];

@@ -80,9 +80,8 @@ export interface IkinciMenuMaddesi<S extends string = string, I extends string =
   // Madde sekmeli bir sayfaysa sekmeleri (4246). Menü çizmez, sayfa kendisi çizer; genel arama sekmeyi adıyla bulur ve açar. Sekme maddenin
   // yetkisiyle görünür. İlk sekmenin yolu maddenin yoludur.
   bolumler?: readonly IkinciMenuBolumu<S, I>[];
-  // Şeritte çizilmez; yolu, yetkisi ve hızlı işlerdeki yeri madde olarak kalır. Sayfanın kendi düğmesiyle (katalogdaki
-  // "Yeni malzeme", 4520) ya da kendi sekmesiyle (Kalite Merkezi, 4877) açılan görünüm içindir. Bu adreste şeritte grubunun görünür maddesi
-  // etkin görünür.
+  // Şeritte çizilmez; yolu, yetkisi ve hızlı işlerdeki yeri madde olarak kalır. Sayfanın kendi düğmesiyle açılan bölüm içindir
+  // (katalogdaki "Yeni malzeme", 4520). Bu adreste şeritte en uzun yolu kapsayan görünür madde etkin görünür.
   gizli?: true;
   // Maddeyi göremeyen ama bunlardan birini taşıyan kişi adresi açabilir: sayfa, menüdeki listeden başka bir ekranı (kaydın ayrıntısı)
   // da aynı adreste çizer ve yetkiyi kendisi denetler.

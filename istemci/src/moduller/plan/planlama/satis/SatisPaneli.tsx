@@ -70,7 +70,7 @@ function EmirAyrintisi({ e, v, o, aracAc }: { e: EmirKaydi; v: SatisVerisi; o: P
       {e.parcaKalmadi === 'dal' && <p>{DALDA_PARCA_KALMADI}: önceki adımlarda o dalın parçaları hurda ya da red oldu. Öteki dal sürüyor.</p>}
       {(e.rotaBekliyor || e.parcaKalmadi === 'hepsi') && <p>{nedenYazisi(e)}.</p>}
       {planaAlinir(e) && <p>{e.terminGecti ? 'Termini geçti. ' : ''}Bu iş emri plana alınmamış; plan onu hesaba katmıyor.</p>}
-      {e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi' && <p>{e.cikarildi ? "Kokpit'te plandan çıkarıldı. Orada seçilip yerleştirilene kadar planda yeri olmaz." : "Planda yeri yok. Planı Kokpit'te güncelleyince yerleşir."}</p>}
+      {e.hal === 'yersiz' && e.parcaKalmadi !== 'hepsi' && <p>Planda yeri yok. Planı Kokpit'te güncelleyince yerleşir.</p>}
       {e.takvim !== null && <p>{e.takvim}</p>}
       {komut !== null && fason.map((x) => <FasonGunuFormu key={`${x.f.id}:${String(x.f.T)}`} x={x} D={D} komut={komut} ad={fasonAdi(D, x, fason.length === 1)} emirNo={e.no} />)}
       <Bilgi l={[

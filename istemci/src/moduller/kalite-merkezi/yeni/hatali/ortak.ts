@@ -25,7 +25,7 @@ export const hataliPdfAdresi = (id: number): string => `/api/kalite-merkezi/hata
 
 export const CIDDIYETLER: readonly Ciddiyet[] = ['Kritik', 'Majör', 'Minör'];
 const KARAR_SECENEKLERI: { deger: HataliKarari; baslik: string; alt: string; simge: SimgeAdi }[] = [
-  { deger: 'rework', baslik: 'Rework', alt: 'Planlamaya önerilir', simge: 'wrench' },
+  { deger: 'rework', baslik: 'Rework', alt: 'Yeniden işlenir', simge: 'wrench' },
   { deger: 'kabul', baslik: 'Kabul', alt: 'Olduğu gibi', simge: 'check' },
   { deger: 'sartli_kabul', baslik: 'Şartlı kabul', alt: 'Şartla kullanılır', simge: 'alert' },
   { deger: 'hurda', baslik: 'Hurda', alt: 'Kullanılmaz', simge: 'trash' },
@@ -39,13 +39,9 @@ export const KARAR_SONUCU: Record<HataliKarari, string> = {
   rework: 'reworke gönderildi', kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', hurda: 'hurdaya ayrıldı', red: 'reddedildi',
 };
 // 4877: numara yoksa karar daha uygulanmadı; son kurul imzası uygular ve uygunsuzluk kaydını açar.
-export const onerildiMi = (k: Pick<Kayit, 'karar' | 'oneri'>): boolean => k.karar === null && k.oneri?.durum === 'bekliyor';
-// Kalitenin yazacağı karar kalmış mı: kurul imzasındaki ve planlama onayındaki kayıt başkasını bekler.
-export const kararBekler = (k: Pick<Kayit, 'karar' | 'kurul' | 'oneri'>): boolean => k.karar === null && k.kurul == null && !onerildiMi(k);
 export const imzaBekler = (c: Pick<KmHataliKararCevabi, 'ncrNo'>): boolean => c.ncrNo === null;
-export function kararIletisi(karar: HataliKarari, c: Pick<KmHataliKararCevabi, 'kayit' | 'ncrNo' | 'kurul' | 'oneri'>): string {
+export function kararIletisi(karar: HataliKarari, c: Pick<KmHataliKararCevabi, 'kayit' | 'ncrNo' | 'kurul'>): string {
   const bas = `${c.kayit.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet`;
-  if (c.oneri?.durum === 'bekliyor') return `${bas} için rework önerildi, planlama onayını bekliyor`;
   const bekleyen = c.kurul === null || c.kurul.bekleyenler.length === 0 ? '' : `; imza bekleyen: ${c.kurul.bekleyenler.join(', ')}`;
   return imzaBekler(c) ? `${bas} ${KARAR_ADI[karar].toLocaleLowerCase('tr')} kararı kurula gönderildi${bekleyen}` : `${bas} ${KARAR_SONUCU[karar]}, ${c.ncrNo!} açıldı${bekleyen}`;
 }
@@ -55,25 +51,21 @@ export function kurulBilgisi(ciddiyet: Ciddiyet): string | null {
   return kurul && `Kurul imzası toplanacak: ${kurul.degerlendiren.map((b) => HATALI_KURUL_BIRIM_ADLARI[b]).join(', ')}; son imza ${HATALI_KURUL_BIRIM_ADLARI[kurul.onaylayan]}.`;
 }
 // `kip`: seçilen karara konmuş kurul ayarı; ayar daha okunmadıysa ya da karar seçilmediyse null, o zaman uygulanma anı söylenmez.
-// Rework'te kalitenin kararı öneridir: planlama onaylayınca uygulanır.
-const ONERI_ZAMANI: Readonly<Record<KurulKipi, string>> = {
-  durdur: 'Önce kurul imzası, sonra planlama onayı gerekir.', uyar: 'Önce kurul imzası, sonra planlama onayı gerekir.', gec: 'Kurul imzaları planlama onayından sonra toplanır.',
-};
-export const kararZamani = (kurulVar: boolean, kip: KurulKipi | null, karar: HataliKarari | null): string => (karar === 'rework' ? (kurulVar && kip !== null ? ONERI_ZAMANI[kip] : '') : !kurulVar ? 'Karar geri alınamaz; uygunsuzluk kaydı açılır.'
+export const kararZamani = (kurulVar: boolean, kip: KurulKipi | null): string => (!kurulVar ? 'Karar geri alınamaz; uygunsuzluk kaydı açılır.'
   : kip === null ? '' : kip === 'gec' ? 'Karar hemen uygulanır ve geri alınamaz; kurul imzaları sonra toplanır.' : 'Karar, kurul imzaları tamamlanınca uygulanır.');
-const tekImza = (karar: HataliKarari | null): string => (karar === 'rework' ? 'Tek imza yeter; planlama onaylayınca uygulanır.' : 'Tek imza yeter: karar hemen uygulanır.');
+const TEK_IMZA = 'Tek imza yeter: karar hemen uygulanır.';
 const BEKLEME_METNI: Readonly<Record<KurulKipi, string>> = {
   durdur: 'İmzalar bitmeden bu parçaların katılacağı adım başlamaz.', uyar: 'Emir ve makine beklemez, yalnız bu parçalar ayrılmış kalır.', gec: 'Emir ve makine beklemez.',
 };
 // Kalite terminalinin dar yeri: kimler imzalar ve karar ne zaman uygulanır.
-export const kurulKarariMetni = (ciddiyet: Ciddiyet, kip: KurulKipi | null, karar: HataliKarari | null): string => {
+export const kurulKarariMetni = (ciddiyet: Ciddiyet, kip: KurulKipi | null): string => {
   const kurul = kurulBilgisi(ciddiyet);
-  return kurul === null ? tekImza(karar) : `${kurul} ${kararZamani(true, kip, karar)}`.trimEnd();
+  return kurul === null ? TEK_IMZA : `${kurul} ${kararZamani(true, kip)}`.trimEnd();
 };
 // Seçilen ciddiyetin sonucu: kimler imzalar ve o sırada iş durur mu.
-export const kurulAciklamasi = (ciddiyet: Ciddiyet, kip: KurulKipi | null, karar: HataliKarari | null): string => {
+export const kurulAciklamasi = (ciddiyet: Ciddiyet, kip: KurulKipi | null): string => {
   const kurul = kurulBilgisi(ciddiyet);
-  return kurul === null ? tekImza(karar) : [kurul, kip && BEKLEME_METNI[kip]].filter(Boolean).join(' ');
+  return kurul === null ? TEK_IMZA : [kurul, kip && BEKLEME_METNI[kip]].filter(Boolean).join(' ');
 };
 // 4019: parçanın çıktığı makine; 4019 öncesi kayıtta ya da makinesi bilinmeyen adımda yoktur, uydurulmaz.
 export const makineMetni = (k: Pick<KmHataliSatiri, 'makine'>): string => (k.makine ? `${k.makine.kod} ${k.makine.ad}` : '—');
@@ -86,7 +78,7 @@ export const sayilmayanNedeni = (s: NonNullable<Kayit['sayilmayan']>): string =>
 export function kararEtkisi(karar: HataliKarari, adet: number): string {
   const a = `${String(adet)} adet`;
   return {
-    rework: `${a} planlamanın onayını bekler. Onaya kadar parça hatalı kalır; stok ve plan değişmez.`,
+    rework: `${a} yeniden işlemeye döner; rework adımını planlama belirler.`,
     kabul: `${a} sağlamlara katılır, sonraki adımın beklediği adet artar.`,
     sartli_kabul: `${a} yazacağınız şartla sağlamlara katılır, stokta şartlı görünür.`,
     hurda: `${a} emirden eksilir; eksik için telafi emri açılabilir.`,
@@ -130,17 +122,8 @@ export const incelemeGovdesi = (g: IncelemeGirdisi): Omit<KmHataliIncelemeGovdes
 export const incelemeBos = (g: Omit<KmHataliIncelemeGovdesi, 'beklenenSira'>): boolean => g.kokNeden === null && !g.bulgu && g.olcumler.length === 0;
 
 export interface GecmisSatiri { zaman: string; kisi: string | null; ne: string }
-const KAPANIS_ADI = { imzada: null, bekliyor: null, acildi: 'önerilen reworkü onayladı', geri_verildi: 'rework önerisini geri verdi', geri_cekildi: 'rework önerisini geri çekti', dustu: 'rework önerisini düşürdü' } as const;
-function oneriIzleri(o: NonNullable<KmHataliIncelemeCevabi['oneriler']>[number]): GecmisSatiri[] {
-  const ne = KAPANIS_ADI[o.durum];
+export function gecmis(k: Kayit, incelemeler: KmHataliIncelemeCevabi['incelemeler'], ncrNo: string | null): GecmisSatiri[] {
   return [
-    { zaman: o.onerildi, kisi: o.oneren.ad, ne: 'rework önerdi' },
-    ...(ne === null || o.kapanis === null ? [] : [{ zaman: o.kapanis.zaman, kisi: o.kapanis.kisi.ad, ne: `${ne}${o.kapanis.neden === null ? '' : `: ${o.kapanis.neden}`}` }]),
-  ];
-}
-export function gecmis(k: Kayit, incelemeler: KmHataliIncelemeCevabi['incelemeler'], ncrNo: string | null, oneriler: KmHataliIncelemeCevabi['oneriler'] = []): GecmisSatiri[] {
-  return [
-    ...oneriler.flatMap(oneriIzleri),
     { zaman: k.zaman, kisi: k.kisi.ad, ne: `${String(k.adet)} adet hatalı ayırdı: ${k.hurdaNedeni.ad}` },
     ...incelemeler.map((x) => ({ zaman: x.zaman, kisi: x.kisiAd, ne: 'incelemeyi kaydetti' })),
     ...(k.karar !== null && k.kararZamani !== null

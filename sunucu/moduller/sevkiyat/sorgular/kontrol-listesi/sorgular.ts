@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KontrolMaddesi } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
-import { BIZIM_ARAC, FIRMA_ALDI } from '../../sorgular.ts';
+import { FIRMA_ALDI } from '../../sorgular.ts';
 
 export const maddeKilidi = (db: Db): Promise<void> => islemKilidiAl(db, 'sevkiyat-kontrol-maddeleri');
 export const etkinMaddeler = (db: Db): Promise<KontrolMaddesi[]> =>
@@ -90,14 +90,14 @@ export const haberAc = async (db: Db, anahtar: string): Promise<boolean> =>
 export const haberKapat = async (db: Db, anahtar: string): Promise<boolean> =>
   (await db.tek<{ anahtar: string }>('UPDATE sevkiyat_kontrol_haberi SET kapandi = now() WHERE anahtar = $1 AND kapandi IS NULL RETURNING anahtar', [anahtar])) !== null;
 
-export interface KontrolKalemi { id: number; kaynak: string; uretimEmriId: number | null; firmaId: number | null; gun: string; bizimArac: boolean }
-// Araç planı olmadan çıkmış kalemler. kilitle: listesi yazılırken çıkışın geri alınması bekler.
+export interface KontrolKalemi { id: number; kaynak: string; uretimEmriId: number | null; firmaId: number | null; gun: string }
+// Firmanın aldığı kalemler. kilitle: listesi yazılırken çıkışın geri alınması bekler.
 export const alinanKalemler = (db: Db, idler: readonly number[], kilitle = false): Promise<KontrolKalemi[]> =>
   db.sorgu<KontrolKalemi>(
-    `SELECT b.id, b.kaynak, b.uretim_emri_id AS "uretimEmriId", b.firma_id AS "firmaId", ${TESIS_GUNU('b.depo_zamani')}::text AS gun, ${BIZIM_ARAC}
+    `SELECT b.id, b.kaynak, b.uretim_emri_id AS "uretimEmriId", b.firma_id AS "firmaId", ${TESIS_GUNU('b.depo_zamani')}::text AS gun
        FROM sevkiyat_bekleyen b WHERE b.id = ANY($1::int[]) AND ${FIRMA_ALDI} ORDER BY b.id ${kilitle ? 'FOR UPDATE' : ''}`, [[...idler]]);
-// Çıkışında liste sorulan kalem: araç planında olmayan gidiş.
-export const kapidanGiden = (db: Db, kalemId: number): Promise<Omit<KontrolKalemi, 'gun' | 'bizimArac'>[]> =>
+// Çıkışında liste sorulan kalem: giden malı araç değil firma götürecek.
+export const kapidanGiden = (db: Db, kalemId: number): Promise<Omit<KontrolKalemi, 'gun'>[]> =>
   db.sorgu(
     `SELECT id, kaynak, uretim_emri_id AS "uretimEmriId", firma_id AS "firmaId" FROM sevkiyat_bekleyen
       WHERE id = $1 AND is_id IS NULL AND yon = 'gidis' AND kaldirildi IS NULL`, [kalemId]);

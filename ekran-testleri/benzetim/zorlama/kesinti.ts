@@ -2,7 +2,6 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { rastgeleUret } from '../tohum.ts';
 import { durumOku } from './durum.ts';
 import type { Durum } from './durum.ts';
-import { hazirlikEksik } from './hazirlik.ts';
 import { ISLEMLER, adimIstegi, islemBul } from './islemler.ts';
 import type { Islem, Istek } from './islemler.ts';
 import type { Bekleyen, KopyaVt } from './kopya.ts';
@@ -31,7 +30,6 @@ export interface KesintiSonucu {
   ihlaller: Ihlal[];
   denetlenen: Record<string, number>;
   denenmedi: string | null;
-  hazirlikEksik: boolean;
   sureMs: number;
 }
 export const COK_KAYIT = 'TEKRAR';
@@ -104,7 +102,7 @@ async function kos(a: Kosu): Promise<void> {
 
   const d = await durumOku(o.vt);
   const ilk = uretici.sonraki({ d, kimlik, bugun });
-  if (ilk === null) { hazirlikEksik(s, 'yapılabilir işlem kalmadı'); return; }
+  if (ilk === null) { s.denenmedi = 'yapılabilir işlem kalmadı'; return; }
   let isler = [ilk];
   if (a.tur === 'ayni-anda' || a.tur === 'ayni-anda-ters') {
     const kayitlari = dokunduklari(ilk.istek, d);
@@ -119,7 +117,7 @@ async function kos(a: Kosu): Promise<void> {
       if (ikinci === null || aranan) ikinci = aday;
       if (aranan) break;
     }
-    if (ikinci === null) { hazirlikEksik(s, 'aynı kayda dokunan ikinci işlem yok'); return; }
+    if (ikinci === null) { s.denenmedi = 'aynı kayda dokunan ikinci işlem yok'; return; }
     isler = a.tur === 'ayni-anda' ? [ilk, ikinci] : [ikinci, ilk];
   }
   s.islemler = isler.map((x) => x.adim);
@@ -171,11 +169,7 @@ async function kos(a: Kosu): Promise<void> {
     } else {
       const x = await gonderBekle(0, birinci, no, 1, a.tur === 'cevap-kayboldu' ? 1500 : undefined);
       s.beklemeGoruldu = x.bekleyenler.length > 0;
-      if (!s.beklemeGoruldu) {
-        s.denenmedi = `komut kalıcı olma noktasına gelmedi: ${cevaplar[0]?.ileti ?? 'cevap yok'}`;
-        s.hazirlikEksik = cevaplar[0]?.sonuc === 'ret';
-        return;
-      }
+      if (!s.beklemeGoruldu) { s.denenmedi = `komut kalıcı olma noktasına gelmedi: ${cevaplar[0]?.ileti ?? 'cevap yok'}`; return; }
       if (a.tur === 'sunucu-oldu') { await o.sunucu.oldur(); s.siralama.push('sunucu öldürüldü'); }
       if (a.tur === 'vt-koptu') { for (const b of x.bekleyenler) await kapi.kes(b.pid); s.siralama.push('veritabanı bağlantısı kesildi'); }
       const ilkCevap = await x.sonuc;
@@ -215,7 +209,7 @@ async function kos(a: Kosu): Promise<void> {
 
 export async function kesintiKos(a: { sinanan: Sinanan; kopya: KopyaVt; ad: string; tur: KesintiTuru; tohum: number; dizi?: readonly Adim[]; islemler?: readonly Islem[] }): Promise<KesintiSonucu> {
   const bas = Date.now();
-  const s: KesintiSonucu = { tur: a.tur, tohum: a.tohum, hazirlik: [], islemler: [], siralama: [], beklemeGoruldu: false, ihlaller: [], denetlenen: {}, denenmedi: null, hazirlikEksik: false, sureMs: 0 };
+  const s: KesintiSonucu = { tur: a.tur, tohum: a.tohum, hazirlik: [], islemler: [], siralama: [], beklemeGoruldu: false, ihlaller: [], denetlenen: {}, denenmedi: null, sureMs: 0 };
   const o = await ortamAc(a.sinanan, a.kopya, a.ad);
   const kosu: Kosu = { o, kopya: a.kopya, tur: a.tur, tohum: a.tohum, dizi: a.dizi ?? null, islemler: a.islemler, s };
   try { await kos(kosu); } finally { await o.kapat(); }

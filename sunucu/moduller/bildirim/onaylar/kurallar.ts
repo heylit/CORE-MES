@@ -30,12 +30,6 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'smartes.sayim-yazilamadi',
   // 4985: bitmiş işten artan parça isteği bir kayda onay beklemez; Planlama parçayı Sahipsiz statülü listesinden verir ya da vermez.
   'stok.artan-onayi-istendi',
-  // 4881: denetim bulgusunun düzeltmesi sorumlunun işidir, onay değil; DÖF kapanınca kapanır.
-  'kalite-merkezi.dof-verildi',
-  // 5415: sevkiyat alanını haritada çizmek iş görevidir, onay değil; alan çizilince kapanır.
-  'stok.sevkiyat-alani-cizili-degil',
-  // 5453: planlama öneriyi adımını doldurarak açar; satırı Üretim Emirleri'nin Bekleyen işler listesindedir.
-  'uretim-emirleri.rework-onay-bekliyor',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).
@@ -44,7 +38,6 @@ const EK_ONAY_TURLERI: Readonly<Record<string, Islem | null>> = {
   'formlar.kayit-onay-bekliyor': null, 'belge-merkezi.yonetim-onay-bekliyor': 'belge-merkezi.yonetim-yayimla',
   // 4877: birimi olan imzacı altı ayrı işlemden birini taşır; kimin imzalayabileceğini kurul söyler. Onay işlemi sayılmaz: vekile geçmez.
   'kalite-merkezi.kurul-imza-bekliyor': null, 'kalite-merkezi.kurul-ret-kabulu-bekliyor': null,
-  'kalite-merkezi.dof-kapanis-bekliyor': 'kalite-merkezi.denetim-dofu-kapat',
 };
 
 const onayIslemleri = (t: BildirimTuruTanimi): string[] => t.alanIslemler.filter((i) => (ONAY_ISLEMLERI as readonly string[]).includes(i));
@@ -81,12 +74,10 @@ export const kendiSatiriAlirMi = (tur: string, gonderen: number | null | undefin
 // bekleyen sayısı içindir. 'yasak': modül gönderenin kararını hiç kabul etmez; ayar anahtarı: dört göz ayarı açıkken yasak.
 type KendiOnayi = 'serbest' | 'yasak' | AyarAnahtari;
 export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
-  'satin-alma.planlama-onayi-bekliyor': 'satin-alma.dort-goz',
   'satin-alma.talep-onay-bekliyor': 'satin-alma.dort-goz',
   'malzemeler.kart-onay-bekliyor': 'malzemeler.dort-goz',
   'malzemeler.degisiklik-talebi-bekliyor': 'malzemeler.dort-goz',
   'siparisler.onay-bekliyor': 'serbest',
-  'kalite-merkezi.dof-kapanis-bekliyor': 'serbest',
   'siparisler.iskonto-onay-bekliyor': 'siparisler.iskonto-dort-goz',
   'siparisler.termin-onay-bekliyor': 'siparisler.termin-dort-goz',
   // IK-7: kimse kendi izin talebine karar veremez.

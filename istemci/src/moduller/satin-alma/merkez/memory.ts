@@ -1,7 +1,8 @@
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
 import type { DepartmentSetting, PurchaseRequest, Quote, RequestItem, Settings } from "./tipler.ts";
-import { CRIT, OPEN, SUP_STATUS } from "./constants.ts";
+import type { AlimKalemi } from "#paylasilan/sozlesme/finans.ts";
+import { ALIM_KALEMI_ADI, CRIT, OPEN, SUP_STATUS } from "./constants.ts";
 import { S, V, nameOf, settings } from "./store.ts";
 import {
   budgetUse, isCommitted, matOf, matStats, payText, perfDesc, perfScore, quoteCalc, supRating, pazarlikToplami, spendLines,
@@ -246,6 +247,13 @@ function departmanSecimi(s: Settings, d: DepartmentSetting): string {
   const kapanan = d.departmanNo != null && !s.departmanlar.some(x => x.no === d.departmanNo) ? [{ no: d.departmanNo, ad: "Kapatılmış departman" }] : [];
   return `<td><select data-dk="departman" aria-label="${esc(d.name || "Yeni birim")} departmanı"><option value="">Eşlenmemiş</option>${[...s.departmanlar, ...kapanan].map(x => `<option value="${x.no}"${x.no === d.departmanNo ? " selected" : ""}>${esc(x.ad)}</option>`).join("")}</select></td>`;
 }
+// 4947: stok, emir, proje ve fason alımı üretim maliyetidir; yalnız genel gider alımının kalemi kategorisinden okunur. Yeni kategori
+// kaydedilince listeye girer: kalemi adla eşlenir.
+function kategoriKalemiBolumu(s: Settings): string {
+  if (!s.kategoriKalemleri?.length) return "";
+  const satir = (k: { ad: string; kalem: AlimKalemi | null }) => `<label class="f"><span>${esc(k.ad)}</span><select data-kategori-kalemi="${esc(k.ad)}" aria-label="${esc(k.ad)} bütçe kalemi"><option value="">Eşlenmemiş</option>${(Object.keys(ALIM_KALEMI_ADI) as AlimKalemi[]).map(x => `<option value="${x}"${x === k.kalem ? " selected" : ""}>${ALIM_KALEMI_ADI[x]}</option>`).join("")}</select></label>`;
+  return `<section class="panel"><div class="panel-h"><h2>Kategorilerin bütçe kalemi</h2><span class="sub">stoğa, emre, projeye ve fasona giden alım üretim maliyetidir; öteki alımın kalemi buradan okunur</span></div><div class="panel-b stack"><div class="grid g4">${s.kategoriKalemleri.map(satir).join("")}</div><p class="small muted">Yeni kategorinin kalemi, ayarlar kaydedilince seçilir.</p></div></section>`;
+}
 function kapaliButceMetni(s: Settings, d: DepartmentSetting): string {
   const tutar = s.butceDurumu?.kaynak === "yil" ? d.gecerli ?? null : parseNum(d.budget) || null;
   return tutar === null ? "–" : money(tutar, "TRY", 0);
@@ -280,6 +288,8 @@ export function viewSettings(draft?: Settings | null): string {
       <div class="row" data-sa-y="5"><button class="btn sm" data-act="add-dep">Birim ekle</button></div></div></section>
   </div>
   <section class="panel"><div class="panel-h"><h2>Malzeme kategorileri</h2><span class="sub">her satıra bir kategori</span></div><div class="panel-b"><textarea id="set-cats" data-sa-y="17">${esc((s.categories || []).join("\n"))}</textarea></div></section>
+  ${s.talepCategories === undefined ? "" : `<section class="panel"><div class="panel-h"><h2>Talep kategorileri</h2><span class="sub">her satıra bir kategori; talep açarken önerilir, serbest ad da yazılabilir</span></div><div class="panel-b"><textarea id="set-talep-cats" data-sa-y="17" aria-label="Talep kategorileri">${esc(s.talepCategories.join("\n"))}</textarea></div></section>`}
+  ${kategoriKalemiBolumu(s)}
   <section class="panel"><div class="panel-h"><h2>Veriler</h2></div><div class="panel-b stack" data-sa-y="18">
     <p class="small muted">Veriler CORE sunucusunda tutulur; yedeği CORE alır. ${Object.keys(S.requests).length} talep, ${Object.keys(S.materials).length} malzeme, ${Object.keys(S.suppliers).length} tedarikçi kayıtlı.</p>
   </div></section>

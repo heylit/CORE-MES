@@ -232,7 +232,7 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(await screen.findByRole('button', { name: 'Belge merkezinden al' })).toBeTruthy();
     cleanup();
     kmAc('resimler', OKUYAN, {}, { ...SECENEK, studyo: { ...SECENEK.studyo, ozetler: [] } });
-    await screen.findByRole('heading', { name: 'Resim ve modeller' });
+    await screen.findByText(/Parça seçin|Resim ve modeller/);
     expect(screen.queryByRole('toolbar', { name: 'Parça ve görünüm' })).toBeNull();
     expect(screen.queryByRole('tablist', { name: 'Çalışma alanı' })).toBeNull();
   });
@@ -264,19 +264,19 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     const menu = await kmDahaMenusu();
     await waitFor(() => {
       expect(within(menu).getAllByRole('menuitem').map((o) => o.textContent?.trim())).toEqual(
-        ['CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları', 'Büyük yazı'],
+        ['CMM sonucu yükle', 'CMM ölçüm planı', 'Okuma ayarları', 'Atölye modu'],
       );
     });
   });
 
-  it('3907: üst eylem satırı yok; Büyük yazı Daha menüsünde, Yeni kayıt araç şeridinde', async () => {
+  it('3907: üst eylem satırı yok; Atölye modu Daha menüsünde, Yeni kayıt araç şeridinde', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
     await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme resim/ });
-    expect(screen.queryByRole('button', { name: 'Büyük yazı' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Atölye modu' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Yeni kayıt' })).toBeTruthy();
-    await kmDaha('Büyük yazı');
+    await kmDaha('Atölye modu');
     await waitFor(() => { expect(document.querySelector('.tc-km-atolye')).not.toBeNull(); });
-    await kmDaha('Büyük yazıyı kapat');
+    await kmDaha('Atölye modunu kapat');
     await waitFor(() => { expect(document.querySelector('.tc-km-atolye')).toBeNull(); });
   });
 

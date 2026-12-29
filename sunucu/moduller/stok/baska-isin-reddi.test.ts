@@ -255,9 +255,9 @@ describe('stok: başka işin reddedilmiş parçası sayımda harcanmaz (gerçek 
     await reddet(c, 20, 3);
     // Eski kayıt: C'nin hareketleri sayım sırasında sahipsiz görünür, B onun reddini harcar.
     const sahip = (eski: number | null, yeni: number | null) => o().sahip.tx(async (db) => {
-      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER stok_hareketi_degismez');
+      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
       await db.sorgu('UPDATE stok_hareketi SET uretim_emri_id = $2 WHERE uretim_emri_id IS NOT DISTINCT FROM $1 AND malzeme_id = $3 AND hedef_konum_id = $4 AND hedef_statu_id = $5', [eski, yeni, yer.hm, yer.freze.konum, statu.get(10)]);
-      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER stok_hareketi_degismez');
+      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
     });
     await sahip(c.id, null);
     await almadanSay(b!, 3);

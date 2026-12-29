@@ -19,7 +19,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, geriAl } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
 import { emrinStatuNeti } from './sorgular.ts';
 import { artanIhtiyacParcalari, parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
 
@@ -417,17 +417,6 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const iki = await kurulum({ adimlar: 2 });
     const r2 = await bagla(iki.ul.id, iki.b);
     assert.deepEqual([r2.durum, /son adımı \(OP20\) bitirmiş/.test(r2.govde.mesaj)], [409, true], JSON.stringify(r2.govde));
-  });
-
-  test('bağlanan lotun parçası yoldayken devir hareketi geri alınmaz: ölçü yeni lotun satırıdır', async () => {
-    const x = await kurulum();
-    const yeni = uretimLotuEmreBaglaCevabi.parse((await bagla(x.ul.id, x.b)).govde).yeni.id;
-    const b = (await o().vt.tek<{ p: number; k: number; s: number; h: number }>(
-      `SELECT p.id::int AS p, b.konum_id AS k, b.statu_id AS s, (SELECT max(h.id)::int FROM stok_hareketi h WHERE h.hedef_parti_id = p.id) AS h
-         FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.refakat_partisi_id = $1 AND b.miktar > 0`, [yeni]))!;
-    const t = await istek<Hata>('depo', 'POST', '/stok/teslimler/gonder', { malzemeId: x.hm, partiId: b.p, statuId: b.s, miktar: '4', not: null, kartOnayi: true, kaynakKimligi: randomUUID(), kaynak: { konumId: b.k }, hedef: { istasyonId: (await istasyon()).id } });
-    assert.equal(t.durum, 200, JSON.stringify(t.govde));
-    await assert.rejects(o().vt.tx((db) => geriAl(db, kisiler.get('yonetici')!, b.h, {})), /yerinde 2 serbest var \(4 yolda\)/);
   });
 
   test('T8 lot adedi emrin lotsuz kalanını aşarsa 200 ve uyarı (sayılarla)', async () => {

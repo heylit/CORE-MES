@@ -195,10 +195,6 @@ describe('QR okut akışı', () => {
       tur: 'akis', durum: { adim: 'kaynak-sec', secenekler: [{ kaliteDurumu: 'serbest' }, { kaliteDurumu: 'sartli' }] },
     });
   });
-  it('5430: yerin etiketi okutulunca seçilen satır parçanın payını taşır', () => {
-    const goz = { tur: 'yer' as const, yer: yer(6, 'raf_gozu'), satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme çubuk', partiId: 8, partiEtiketi: 'TP-8', statuId: 5, kaliteDurumu: 'serbest' as const, miktar: '1.750', birAdet: 0.0175 }] };
-    expect(okutuldu(OKUT_BASI, goz)).toMatchObject({ adim: 'nereye', kaynak: { miktar: '1.750', birAdet: 0.0175 } });
-  });
   it('4845: refakat kartında kart emri ve kalanı durur, karar bekleyen satır yerine geçmez', () => {
     const c = { ...kaliteli([['karar_bekliyor', '40'], ['serbest', '40']]), refakat: { id: 12, etiket: 'UE-000001-P1' } as never, gelenler: [], kartKalani: { ihtiyac: '10', kalan: '10' } };
     expect(okutuldu(OKUT_BASI, c)).toMatchObject({ adim: 'nereye', kaynak: { kaliteDurumu: 'serbest', miktar: '10', refakatPartisiId: 12 } });

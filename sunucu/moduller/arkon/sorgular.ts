@@ -679,22 +679,13 @@ export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: 
   return satir ?? { saglam: 0, hurda: 0 };
 }
 
-// Bölünmüş işin paylarının kabul edilmiş son olayı (5438): CORE'un reddettiği ve henüz işlemediği kayıt sayılmaz, CORE'da karşılığı olmayan
-// sayılır. `secilen` ve `varsayilan` payın kabul edilmiş son başlatmasında seçilen makine ve terminalin o andaki iş makinesidir. Olayı olmayan
-// pay listede yoktur.
-const KABUL_EDILEN = `arkon_kayit k LEFT JOIN arkon_tmi_yansima y ON y.kayit_id = k.id
-     WHERE k.tur = 'events' AND coalesce(y.sonuc, '') NOT IN ('reddedildi', 'bekliyor', 'hatali')`;
-const PAY_KAYITLARI_SQL = `SELECT s.paket_id AS "paketId", s.durum, s.neden, b.secilen, b.varsayilan FROM (
-    SELECT DISTINCT ON (k.paket_id) k.paket_id, k.govde->>'state' AS durum, y.neden FROM ${KABUL_EDILEN} AND k.paket_id = ANY($1::text[])
-     ORDER BY k.paket_id, k.id DESC) s
-  LEFT JOIN LATERAL (
-    SELECT k.govde->'mcs'->>0 AS secilen, k.govde->>'mc' AS varsayilan FROM ${KABUL_EDILEN} AND k.paket_id = s.paket_id AND k.govde->>'state' = 'running'
-     ORDER BY k.id DESC LIMIT 1) b ON true`;
-export interface PayKaydiSatiri { paketId: string; durum: string | null; neden: string | null; secilen: string | null; varsayilan: string | null }
-export const payKayitlari = (db: Db, paketler: readonly string[]): Promise<PayKaydiSatiri[]> => db.sorgu<PayKaydiSatiri>(PAY_KAYITLARI_SQL, [[...paketler]]);
-
-export async function payPaketleri(db: Db, onek: string): Promise<string[]> {
-  return (await db.sorgu<{ paketId: string }>("SELECT DISTINCT paket_id AS \"paketId\" FROM arkon_kayit WHERE tur = 'events' AND paket_id LIKE $1 || '%'", [onek])).map((k) => k.paketId);
+// Bölünmüş işin öteki parçalarının son olay durumu (parça başına en son eklenen olay); hiç olayı olmayan parça listede yoktur.
+export async function kardesParcaDurumlari(db: Db, onek: string, haric: string): Promise<{ paketId: string; durum: string | null }[]> {
+  return db.sorgu<{ paketId: string; durum: string | null }>(
+    `SELECT DISTINCT ON (paket_id) paket_id AS "paketId", govde->>'state' AS durum FROM arkon_kayit
+     WHERE tur = 'events' AND paket_id LIKE $1 || '%' AND paket_id <> $2 ORDER BY paket_id, id DESC`,
+    [onek, haric],
+  );
 }
 
 export const PAKET_ISTEKLERI_SQL = "SELECT govde FROM arkon_belge WHERE depo = 'requests' AND govde->>'pkgId' = $1";

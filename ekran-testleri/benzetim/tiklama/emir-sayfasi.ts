@@ -48,13 +48,13 @@ export class EmirSayfasi {
 
   async adimEkle(sonraOp: number, tipKodu: string): Promise<void> {
     const s = this.sayfa;
-    await this.emirMenusu(/^Ek adım ekle/);
+    await this.emirMenusu(/^Adım ekle/);
     await sec('Tür', s.getByLabel('Tür', { exact: true }), { label: 'Ek adım' });
-    await sec('Yeri', s.getByLabel(/^Yeri( \*)?$/), String(sonraOp));
-    await this.koduSec('Operasyon', s.getByLabel(/^Operasyon( \*)?$/), tipKodu);
+    await sec('Yeri', s.getByLabel('Yeri', { exact: true }), String(sonraOp));
+    await this.koduSec('Operasyon', s.getByLabel('Operasyon', { exact: true }), tipKodu);
     await yaz('Hazırlık dk', s.getByLabel('Hazırlık dk', { exact: true }), '10');
     await yaz('Birim dk', s.getByLabel('Birim dk', { exact: true }), '2');
-    await yazmayiBekle('Ek adımı ekle', s, /\/ek-adim$/, () => tikla('Ek adımı ekle', dugme(s, 'Ek adımı ekle')));
+    await yazmayiBekle('Ek operasyonu ekle', s, /\/ek-adim$/, () => tikla('Ek operasyonu ekle', dugme(s, 'Ek operasyonu ekle')));
   }
 
   private async koduSec(ne: string, l: Locator, kod: string): Promise<void> {
@@ -71,18 +71,16 @@ export class EmirSayfasi {
     await yazmayiBekle('Kaydet', this.sayfa, /\/adim-kaynagi$/, () => tikla('Kaydet', dugme(p, 'Kaydet')));
   }
 
-  // Kalitenin önerisi planlamanın Bekleyen işler listesindedir; planlama operasyonu, makineyi ve süreyi yazıp onaylar.
-  async reworkOnerisiniOnayla(emirNo: string, adet: number, tipKodu: string, makineKod: string): Promise<void> {
-    await sayfaAc(this.sayfa, '/uretim-emirleri?gorunum=bekleyen');
-    const satir = this.sayfa.getByRole('row').filter({ hasText: emirNo }).filter({ has: this.sayfa.getByRole('cell', { name: String(adet), exact: true }) });
-    await tikla('İncele ve onayla', satir.getByRole('button', { name: 'İncele ve onayla' }), 30_000);
-    const p = await bekleGorunsun('Rework önerisi penceresi', this.sayfa.getByRole('dialog', { name: /rework önerisi$/ }));
-    await yaz('Adımın adı', p.getByLabel('Adımın adı'), 'Çapak temizleme');
+  // Rework kararı adımı boş açar; planlama operasyonu, makineyi ve süreyi yazar.
+  async reworkAdiminiDoldur(tipKodu: string, makineKod: string): Promise<void> {
+    await tikla('Rework adımını doldur', dugme(this.sayfa, 'Rework adımını doldur'));
+    const p = await bekleGorunsun('Rework adımı penceresi', this.sayfa.getByRole('dialog', { name: /rework adımı$/ }));
+    await yaz('Adımın adı *', p.getByLabel('Adımın adı *'), 'Çapak temizleme');
     await this.koduSec('Operasyon *', p.getByLabel('Operasyon *'), tipKodu);
     await this.koduSec('Makine', p.getByLabel('Makine', { exact: true }), makineKod);
     await yaz('Hazırlık dk', p.getByLabel('Hazırlık dk'), '10');
     await yaz('Birim dk', p.getByLabel('Birim dk'), '2');
-    await yazmayiBekle('Onayla ve aç', this.sayfa, /\/rework-onerileri\/\d+\/onayla$/, () => tikla('Onayla ve aç', dugme(p, 'Onayla ve aç')));
+    await yazmayiBekle('Adımı kaydet, plana gönder', this.sayfa, /\/(adimli-)?(uretim-)?emirler[^/]*\/.+/, () => tikla('Adımı kaydet, plana gönder', dugme(p, 'Adımı kaydet, plana gönder')));
   }
 
   async planaAl(): Promise<void> {

@@ -28,7 +28,7 @@ import { islemSutunu } from './islem-sutunu.tsx';
 import { saSirala, useSaIzgara } from './izgara.tsx';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S, backend, settings, yenile } from '../merkez/store.ts';
-import { awardOrders, iadeliBekleme, orderDue, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
+import { awardOrders, iadeliBekleme, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
@@ -192,7 +192,7 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
   if (!r || !o) return null;
   const f = S.istekFormu;
   const ted = S.suppliers[o.supplierId];
-  const g = siparisEmriGirdisi(r, o, s.onaylandi ? '' : orderDue(o), {
+  const g = siparisEmriGirdisi(r, o, s.onaylandi ? '' : orderDue(o), payText(o.q), {
     tedarikci: { ad: s.tedarikci, eposta: ted?.email ?? '', kod: ted?.cariKodu ?? '' },
     kurum: { unvan: f?.kurum.unvan || settings().company || '', eposta: f?.kurum.eposta ?? '' },
     ayar: siparisEmriAyari(f?.icerik),

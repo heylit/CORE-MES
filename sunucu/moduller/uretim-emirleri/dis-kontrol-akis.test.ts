@@ -134,11 +134,11 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     assert.deepEqual([...(await tx((db) => adimOnculBilgileri(db, [{ id: sonId, uretimEmriId: e.id }, { id: gkkId, uretimEmriId: e.id }]))).fasonDonusu], [sonId, gkkId]);
     await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, fasonId, 10, 0));
     const ilk = await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 6, bekleyen: 4 }));
-    assert.deepEqual([ilk, await durum(gkkId)], [{ adimId: gkkId, kapandi: false, acikKaldi: null }, 'calisiyor']);
+    assert.deepEqual([ilk, await durum(gkkId)], [{ adimId: gkkId, kapandi: false }, 'calisiyor']);
     // Fason tamamlanınca Kalite Merkezi dinleyicisi aynı karar yolunu çağırır (bekleyen 0): dış GKK adımı da kapanır.
     await tx((db) => fasonTamamla(db, yonetici, e.id, fasonId));
     assert.equal(await durum(gkkId), 'tamam');
-    assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 9, bekleyen: 0 })), { adimId: null, kapandi: false, acikKaldi: null }, 'kapanan adım yeniden aranmaz');
+    assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 9, bekleyen: 0 })), { adimId: null, kapandi: false }, 'kapanan adım yeniden aranmaz');
     await tx((db) => emirBaslat(db, yonetici.id, e.id, undefined, sonId));
     await tx((db) => emirBitir(db, yonetici.id, e.id, undefined, null, undefined, sonId));
   });
@@ -202,7 +202,7 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     const e = await fasondaEmir([ic(10), fason(20, 'gkk'), ic(30)]);
     const gkk = (await tx((db) => isEmirleriGetir(db, [e.id]))).find((i) => i.ekAciklama === OTOMATIK_GKK)!;
     await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, e.adimlar[1]!, 10, 0));
-    assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, e.adimlar[1]!, { saglamToplam: 10, bekleyen: 0 })), { adimId: gkk.id, kapandi: false, acikKaldi: null });
+    assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, e.adimlar[1]!, { saglamToplam: 10, bekleyen: 0 })), { adimId: gkk.id, kapandi: false });
     await tx((db) => fasonTamamla(db, yonetici, e.id, e.adimlar[1]!));
     assert.equal(await durum(gkk.id), 'tamam');
   });

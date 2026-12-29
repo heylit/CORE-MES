@@ -3,7 +3,6 @@ import type { AmbalajTuru, GozOzetleriCevabi } from '#paylasilan/sozlesme/stok.t
 import type { AlanTuru, GozKalemi, IstasyonModeli, IstasyonYeri, KalemAmbalaji, MerkezModeli, YerlesimCevabi, KalemGorunumu, KalemMalzemesi, Raf, RafTuru } from '#paylasilan/sozlesme/atolye.ts';
 import type { GozYuku, YukBicimi } from './sahne/nesneler.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { Emir, SonOlayTuru, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SonOlaylarCevabi as ArkonSonOlaylarCevabi } from '#paylasilan/sozlesme/arkon.ts';
 
@@ -632,7 +631,6 @@ export const OLAY_GORUNUMU: Record<SonOlayTuru, { metin: string; durum: MakineDu
   duzeltme: { metin: 'Düzeltme', durum: 'sirada' },
   kalite_onay: { metin: 'Kalite kararı (onay)', durum: 'sirada' },
   kalite_red: { metin: 'Kalite kararı (red)', durum: 'sirada' },
-  kalite_ayirma: { metin: 'Kaliteye ayrıldı', durum: 'durakli' },
 };
 
 // Son hareketler listesinin satırı: üretim emirleri ve Arkon olayları tek zaman çizgisinde.
@@ -664,12 +662,12 @@ export function sonHareketler(
   const satirlar: HareketSatiri[] = emirOlaylari.map((o) => {
     const g = OLAY_GORUNUMU[o.olay];
     // Kalite kararında kişi kararı verendir; kararı veren tutulmadan önceki satırda bilinmez.
-    const kisi = kararOlayiMi(o.olay) ? (o.kararVeren?.ad ?? '—') : o.kisi.ad;
+    const kisi = o.olay === 'kalite_onay' || o.olay === 'kalite_red' ? (o.kararVeren?.ad ?? '—') : o.kisi.ad;
     return {
       anahtar: `emir:${o.id}`,
       zaman: o.zaman,
       baslik: `${o.emir.emirNo} · ${o.emir.parcaNo}`,
-      adet: o.adet === null ? (o.isEmri ? `Op ${o.isEmri.opNo} · ${o.isEmri.ad}` : o.emir.parcaNo) : `${o.adet > 0 && o.olay !== 'kalite_ayirma' ? '+' : ''}${sayiMetni(o.adet)} adet`,
+      adet: o.adet === null ? (o.isEmri ? `Op ${o.isEmri.opNo} · ${o.isEmri.ad}` : o.emir.parcaNo) : `${o.adet > 0 ? '+' : ''}${sayiMetni(o.adet)} adet`,
       ayrinti: [o.makine ? o.makine.ad : o.istasyon.ad, kisi, o.durusNedeni?.ad].filter((m): m is string => Boolean(m)),
       durum: g.durum,
       metin: g.metin,
@@ -722,10 +720,8 @@ export function stokEslemeIletisi(d: { eslenmemis: number; yetimStoklu: number }
 
 // ---------- 3202 B: depodaki malzeme gerçek biçimiyle ----------
 
-// Gözdeki malzemeler (Stok'un göz özeti; miktarı büyükten küçüğe). Eksiye düşen bakiye ayrı satırdır.
+// Gözdeki malzemeler (Stok'un göz özeti; miktarı büyükten küçüğe).
 export type GozMalzemeleri = GozOzetleriCevabi['gozler'][number]['malzemeler'];
-// Elde olan malzeme: eksi bakiye kayıttaki farktır, rafta duran mal değildir (3B yük, parça yeri, raf silme).
-export const eldeOlanlar = (malzemeler: GozMalzemeleri): GozMalzemeleri => malzemeler.filter((m) => Number(m.miktar) > 0);
 
 // Stok ambalajının çizim biçimi; palet koli yığını, bidon ve makara küçük parça kutusu gibi çizilir.
 const STOK_AMBALAJ_BICIMI: Record<AmbalajTuru, YukBicimi> = { kasa: 'kasa', koli: 'koli', palet: 'koli', bidon: 'parca', makara: 'parca' };

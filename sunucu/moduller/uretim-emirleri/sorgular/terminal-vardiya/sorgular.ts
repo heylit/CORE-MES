@@ -41,7 +41,7 @@ export function istasyonHataliNedenSayilari(db: Db, istasyonId: number, makineId
     [istasyonId, [...makineIdleri], gun],
   );
 }
-// SmartES'in başlattığı işin duruş nedenini operatör terminalde seçmemiştir; sıklığa girmez. Adıma da yazılmış pay duruşu olayıyla sayılır.
+// SmartES'in başlattığı işin duruş nedenini operatör terminalde seçmemiştir; sıklığa girmez.
 export function istasyonDurusNedenSayilari(db: Db, istasyonId: number, gun: number): Promise<NedenKaydi[]> {
   return db.sorgu<NedenKaydi>(
     `SELECT d.durus_nedeni_id AS neden_id, count(*)::int AS kayit
@@ -52,9 +52,7 @@ export function istasyonDurusNedenSayilari(db: Db, istasyonId: number, gun: numb
         AND (SELECT k.baslatan_kaynak FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id AND k.olay = 'baslat'
                AND k.zaman <= o.zaman ORDER BY k.zaman DESC, k.id DESC LIMIT 1) IS DISTINCT FROM 'smartes'
       UNION ALL
-     SELECT h.durus_nedeni_id FROM uretim_emirleri_hazirlik_durusu h WHERE h.istasyon_id = $1 AND h.baslangic >= now() - make_interval(days => $2)
-      UNION ALL
-     SELECT p.durus_nedeni_id FROM uretim_emirleri_pay_durusu p WHERE p.istasyon_id = $1 AND p.olay_id IS NULL AND p.baslangic >= now() - make_interval(days => $2)) d
+     SELECT h.durus_nedeni_id FROM uretim_emirleri_hazirlik_durusu h WHERE h.istasyon_id = $1 AND h.baslangic >= now() - make_interval(days => $2)) d
       GROUP BY 1 ORDER BY kayit DESC, 1`,
     [istasyonId, gun],
   );

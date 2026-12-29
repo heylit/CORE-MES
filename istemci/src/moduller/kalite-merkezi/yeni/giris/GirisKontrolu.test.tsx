@@ -136,17 +136,6 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(kontrol.olcumler).toEqual([]);
   });
 
-  it('yeniden girilen reddedilmiş parça: listede işareti, formda önceki belgenin bilgisi görünür; öbür satırda ikisi de yok', async () => {
-    const metin = 'Bu parça MK-0000 ile 3 kg girmişti; 2 kg reddedilmiş, karar bekliyor ya da şartlıydı ve o kabul kalktı.';
-    const oteki: Kayit = { ...GKK, malKabulSatirId: 14, malKabulNo: 'MK-0004', yenidenGiris: null };
-    ac(MUHENDIS, 'giris-kontrolu', [{ ...GKK, yenidenGiris: metin }, oteki], {}, { tek: { ...GKK, yenidenGiris: metin } });
-    const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
-    expect(within(tablo).getAllByText('Yeniden girildi')).toHaveLength(1);
-    expect(within(within(tablo).getByText('MK-0001').closest('tr')!).getByText('Yeniden girildi')).toBeTruthy();
-    fireEvent.click(within(tablo).getByText('MK-0001'));
-    expect(await screen.findByText(metin)).toBeTruthy();
-  });
-
   it('kayıttan önce başka GKK formu seçilebilir; seçim maddeleri yeniler', async () => {
     ac(MUHENDIS, 'giris-kontrolu', [GKK]);
     fireEvent.click(await screen.findByText('MK-0001'));

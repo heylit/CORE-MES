@@ -23,6 +23,7 @@ const HARITA_CIPLERI: readonly FiltreCipi<'harita' | 'zemin'>[] = [
   { deger: 'harita', baslik: 'Raflar ve gözler', simge: 'cube' },
   { deger: 'zemin', baslik: 'Fabrika zemini', simge: 'pin' },
 ];
+const sayi = (d: string | null): number | null => (d !== null && /^[0-9]+$/.test(d) ? Number(d) : null);
 
 export function DepoKonumlar() {
   const [p, setP] = useSearchParams();
@@ -35,13 +36,14 @@ export function DepoKonumlar() {
   };
   // Eski "Fason kutuları" görünümü (iş satırı bağı ?bolum=fason) tablonun tür süzgecine düşer.
   useEffect(() => { if (p.get('bolum') === 'fason') setP(new URLSearchParams({ tur: 'fason' }), { replace: true }); }, [p, setP]);
+  const salonId = sayi(p.get('salon')), rafId = sayi(p.get('raf'));
   return (
     <section className="tc-stok">
       <SayfaBasi baslik="Depo ve konumlar" alt="Fabrika Haritası tek depodur: raf gözleri, alanlar ve kareler konumdur; her konumun içindeki stok." />
       <Sekmeler etiket="Depo ve konumlar bölümleri" sekmeler={SEKMELER} secili={sekme} sec={(s) => sec(ILK[s])} />
       {sekme === 'harita' && <div className="tc-stok-sekmeler-sar"><FiltreCipleri etiket="Harita görünümü" secenekler={HARITA_CIPLERI} secili={bolum as 'harita' | 'zemin'} sec={(b) => sec(b)} /></div>}
-      {bolum === 'harita' ? <Depo gomulu />
-        : bolum === 'zemin' ? <ZeminIzgarasi rafAc={(r) => sec('harita', { raf: String(r) })} />
+      {bolum === 'harita' ? <Depo gomulu ilk={salonId !== null && rafId !== null ? { salonId, rafId } : null} />
+        : bolum === 'zemin' ? <ZeminIzgarasi rafAc={(s, r) => sec('harita', { salon: String(s), raf: String(r) })} />
           : <Konumlar />}
     </section>
   );

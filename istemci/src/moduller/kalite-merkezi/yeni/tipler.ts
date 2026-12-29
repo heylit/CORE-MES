@@ -20,7 +20,6 @@ export interface Ncr extends KmKayit {
 export interface Dof extends KmKayit {
   no?: string; ncrRef?: string; acilis?: string; termin?: string; baslik?: string; sorumlu?: string; tur?: string; yontem?: string;
   adim?: number; durum?: string; kokNeden?: string; aksiyon?: string; etkinlik?: string; etkinlikKanit?: string;
-  kapatan?: string; kapanisNotu?: string; kaynak?: string; kaynakAnahtari?: string; kaynakMadde?: string; kaynakSeviye?: string; kaynakAciklama?: string;
 }
 
 export interface Karakteristik {
@@ -143,10 +142,10 @@ export interface KmKoleksiyonTipleri {
   cizim: Resim; parca: ParcaKarti; iz: IzKaydi; belge: BelgeKaydi; emir: Emir; bayrak: Bayrak; vir: Vir;
 }
 
-// Görünüm anahtarı ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Kalite işleri köktür.
+// Görünüm anahtarı eski ikinci menü yolunun son parçasıdır (paylasilan/sayfalar/kalite-merkezi.ts); Bugün köktür.
 export const KM_GORUNUMLERI = [
   'bugun', 'parcalar', 'ppap', 'resimler', 'kutuphane', 'muayeneler', 'giris-kontrolu', 'hatali-parcalar', 'lot-kabul', 'is-emirleri', 'olcum-analizi', 'uygunsuzluklar', 'vir', 'dof',
-  'biten-muayeneler', 'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
+  'cihazlar', 'tedarikciler', 'belgeler', 'formlar', 'kullanicilar', 'terimler', 'gostergeler', 'degisiklik-izi', 'arsiv', 'ayarlar',
 ] as const;
 export type KmGorunum = (typeof KM_GORUNUMLERI)[number];
 

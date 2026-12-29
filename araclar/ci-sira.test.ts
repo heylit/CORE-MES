@@ -44,44 +44,6 @@ test('ciSiraAdimlari (4339): koşu başına en çok 40 Node dosyası', () => {
   assert.match(adimlar[0]?.ad ?? '', /100 dosyadan 40$/);
 });
 
-test('ciSiraAdimlari (5102): dosya hakkı değişen bütün modüllere dağılır, büyük modül daha çok pay alır, toplam sınırı aşmaz', () => {
-  const sayi: Record<string, number> = { arkon: 72, bildirim: 2, stok: 470, 'uretim-emirleri': 168 };
-  const cokBul = (d: string): string[] => {
-    const m = /^sunucu\/moduller\/([^/]+)\//.exec(d)?.[1] ?? '';
-    return Array.from({ length: sayi[m] ?? 0 }, (_, i) => `sunucu/moduller/${m}/t${String(i)}.test.ts`);
-  };
-  const degisen = Object.keys(sayi).map((m) => `sunucu/moduller/${m}/kurallar.ts`);
-  const node = (tohum: number, sinir?: number) => ciSiraAdimlari(degisen, (y) => y.startsWith('sunucu/'), tohum, cokBul, sinir);
-  for (const tohum of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const paylar = node(tohum).map((a) => a.cagrilar.length);
-    assert.deepEqual([paylar.length, paylar.reduce((t, x) => t + x, 0)], [4, SIRA_DOSYA_SINIRI], `tohum ${String(tohum)}: ${paylar.join()}`);
-    assert.ok((paylar[2] ?? 0) > (paylar[0] ?? 0), `tohum ${String(tohum)}: stok arkon'dan çok pay alır (${paylar.join()})`);
-  }
-  const ilk = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((t) => node(t, 1)[0]?.ad.split(' ')[1]));
-  assert.ok(ilk.size > 1, 'hak modül sayısından azsa hep alfabedeki ilk modül seçilmez');
-  const tekli = ciSiraAdimlari([...degisen, 'araclar/x.ts'], (y) => y.startsWith('sunucu/') || y === 'araclar/x.test.ts', 7, (d) => (d === 'araclar/x.test.ts' ? [d] : cokBul(d)), 4);
-  assert.deepEqual(tekli.map((a) => a.ad.split(' ')[1]), Object.keys(sayi), 'tek dosyalı adım modülün ilk payını almaz');
-  for (const tohum of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const kucuk = ciSiraAdimlari(degisen, (y) => y.startsWith('sunucu/'), tohum, (d) => cokBul(d).slice(0, 2), 7);
-    assert.equal(kucuk.flatMap((a) => a.cagrilar).length, 7, `tohum ${String(tohum)}: modüle dosyasından çok hak yazılmaz, hak boşa gitmez`);
-  }
-  assert.notDeepEqual(node(7).flatMap((a) => a.cagrilar), node(8).flatMap((a) => a.cagrilar), 'iki tohum farklı dosyalar yoklar');
-});
-
-test('ciSiraAdimlari (5102): modüllerin istemci testleri tek vitest çağrısıdır; eşlik tablosunun tek dosyası ayrı kalır', () => {
-  const dosyalar = ['plan', 'rota', 'stok'].map((m) => `istemci/src/moduller/${m}/x.tsx`);
-  const [adim, ...fazla] = ciSiraAdimlari(dosyalar, () => true, 7, bul);
-  assert.equal(fazla.length, 0);
-  assert.equal(adim?.ad, 'test:modul plan, rota, stok (istemci) · rastgele sıra (tohum 7)');
-  const tekler = dosyalar.map((d) => ciSiraAdimlari([d], () => true, 7, bul)[0]?.cagrilar[0] ?? []);
-  assert.equal(adim?.cagrilar.length, 1);
-  assert.deepEqual([...new Set(adim?.cagrilar[0])].sort(), [...new Set(tekler.flat())].sort(), 'ne yol ne bayrak eksilir');
-  const eslik = ESLIK_TABLOSU.find((e) => e.argv.includes('vitest'));
-  assert.ok(eslik);
-  const karma = ciSiraAdimlari([...dosyalar, eslik.ornek.yol], () => true, 7, () => []).filter((a) => a.cagrilar[0]?.includes('vitest'));
-  assert.ok(karma.some((a) => a.cagrilar[0]?.includes(eslik.argv.at(-1) ?? '') && !a.cagrilar[0]?.includes('--passWithNoTests')));
-});
-
 test('parcaninAdimlari: iki parçanın birleşimi bütün Node dosyalarıdır, hiçbiri iki kez koşmaz; vitest kendi bölmesini alır', () => {
   const dosyalar = ['sunucu/moduller/stok/kurallar.ts', 'istemci/src/moduller/plan/Plan.tsx', 'istemci/src/moduller/stok/Stok.tsx'];
   const tam = ciSiraAdimlari(dosyalar, () => true, 7, bul);
@@ -90,7 +52,7 @@ test('parcaninAdimlari: iki parçanın birleşimi bütün Node dosyalarıdır, h
   assert.deepEqual(parcalar.map((c) => node(c).length), [2, 1]);
   assert.deepEqual(parcalar.flatMap(node).sort(), node(tam.flatMap((a) => a.cagrilar)).sort());
   const vitest = tam.flatMap((a) => a.cagrilar).filter((x) => !x.includes('--test'));
-  assert.equal(vitest.length, 1, 'iki modülün istemcisi tek çağrı');
+  assert.equal(vitest.length, 2);
   for (const [i, c] of parcalar.entries()) {
     assert.deepEqual(c.filter((x) => !x.includes('--test')), vitest.map((x) => [...x, `--shard=${String(i + 1)}/2`]));
   }

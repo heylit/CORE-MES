@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { TASIMA } from './sevkiyat.ts';
 import { MAL_KABUL_TURLERI } from './stok.ts';
 
 // 3087 a, 3091 a: yarım kalan mal kabul kişinin hesabında taslak olarak durur; başka cihazda kalınan yerden sürer.
@@ -16,8 +15,6 @@ export const malKabulTaslakFormu = z.object({
   irsaliyeTarihi: z.string().max(10).optional(),
   // 4892: müşteri iadesinde seçilen müşteri; öteki türlerde ve eski taslakta yoktur.
   musteri: z.object({ id: z.number().int().positive(), ad: z.string().max(300) }).nullable().optional(),
-  // 5416: "Kim getirdi?" seçimi; kişi dokunmadıysa ve eski taslakta yoktur.
-  getiren: z.object({ kim: TASIMA.nullable(), aracId: z.number().int().positive().nullable(), soforKisiId: z.number().int().positive().nullable() }).optional(),
   satirlar: z.array(z.record(z.string(), z.unknown())).max(TASLAK_AZAMI_SATIR),
 });
 export type MalKabulTaslakFormu = z.output<typeof malKabulTaslakFormu>;

@@ -5,9 +5,9 @@ import { gorunenKonular, tanitimKonulari } from '../../ortak/rota/tanitim.ts';
 import { useHesapMaddesiDurumu, useHesaptanSayfayaGit, type UstEylem, type UstEylemOzellikleri } from '../../ortak/rota/ust-eylemler.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GeriBildirimPenceresi } from './GeriBildirimPenceresi.tsx';
+import { MINI_PANO_EYLEMI, MiniPanoEylemi } from './mini-pano-tercihi.tsx';
 import { TANITIM_YOLU } from './Tanitim.tsx';
 import { TemaEsitleyici } from './tema-tercihi.ts';
-import { WIDGET_EYLEMI, WidgetEylemi } from './widget-tercihi.tsx';
 import './profil.css';
 
 function GeriBildirimDugmesi({ acmaIstegi = 0 }: UstEylemOzellikleri) {
@@ -46,8 +46,9 @@ export const ustEylemler: readonly UstEylem[] = [{
   // Görünür düğmesi yoktur: giren kişinin temasını profilinden uygular, seçimini profiline yazar (2072 a).
   anahtar: 'tema-tercihi', sira: 91, islem: 'oturum', dugme: TemaEsitleyici,
 }, {
-  // Widget paneli (5371): şerit ve panel sayfanın üstündedir; madde yalnız gösterir ve gizler, telefonda paneli açar.
-  anahtar: WIDGET_EYLEMI, sira: 79, islem: 'oturum', yer: 'hesap', hesapMaddesi: { baslik: 'Widget paneli', simge: 'grid' }, dugme: WidgetEylemi,
+  // Mini pano (2425): Hesap menüsünde durur; kişinin yetkisinin açtığı ve profilinde kapatmadığı pano yoksa madde çizilmez.
+  anahtar: MINI_PANO_EYLEMI, sira: 80, islem: 'oturum', yer: 'hesap', hesapMaddesi: { baslik: 'Mini pano', simge: 'grid' },
+  dugme: MiniPanoEylemi,
 }, {
   anahtar: 'tanitim', sira: 85, islem: 'oturum', yer: 'hesap', hesapMaddesi: { baslik: 'Tanıtım', simge: 'play' }, dugme: TanitimDugmesi,
 }];

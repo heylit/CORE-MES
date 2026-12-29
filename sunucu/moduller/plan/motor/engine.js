@@ -132,8 +132,6 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [geride]
     @property {string[]} [beklemeKilit]
     @property {any} [bitti]
-    @property {Record<string, number>} [cikarilan] 5388: planlamacının plandan çıkardığı emirler (girdi.js stKur)
-    @property {Record<string, number>} [cikanKalan] 5388: başlamış adımlar; emri çıkarılmış olsa da yerinde kalır
     @property {Record<string, number>} [bekleKalan]
     @property {Record<string, number>} [kontrolGecen] 4362: bitmemiş dış kontrol adımında geçen gün
     @property {Record<string, number>} [fasonGidis] 5186: gönderilmiş, dönmemiş fason adımın gidişi (saat)
@@ -492,14 +490,6 @@ function bagEkle(c,a0,p0){const B=c.bekleme||{},P=c.bolunen||{};
 /* 5195: satırın birim ihtiyacından işe henüz verilmemiş olan (st.matOran: "sipariş.adım|kod" -> 0-1; girdi.js tmiBitenler). Kaydı olmayan satır bütündür. */
 /** @param {any} st @param {string} sid @param {any} r */
 function matBirim(st,sid,r){const o=st.matOran&&r.adim!=null?st.matOran[sid+'.'+r.adim+'|'+r.kod]:null;return (+r.miktar||0)*(o==null?1:o);}
-/* 5388: plandan çıkarılmış emrin dağıtıma girmeyecek adımı mı? Başlamış (payı başlamışsa bütün adım) ve firmaya gönderilmiş adım yerinde kalır. */
-/** @param {any} st @param {string} job @param {string} id */
-function cikarildiMi(st,job,id){if(!st.cikarilan||!Object.hasOwn(st.cikarilan,String(job)))return false;const a=id.split('~')[0];
-  return !(st.cikanKalan&&st.cikanKalan[a])&&!(st.fasonGidis&&st.fasonGidis[a]!=null);}
-/* Çıkan adımın malzemesi dağıtılmaz ve eksik sayılmaz: üretilmeyecek iş başka emri bekletmesin. Adımsız satır, emrin yerinde kalan adımı yoksa çıkar. */
-/** @param {any} st @param {string} sid @param {any} r */
-function cikanMalzeme(st,sid,r){if(!st.cikarilan||!Object.hasOwn(st.cikarilan,String(sid)))return false;
-  return r.adim!=null?cikarildiMi(st,sid,sid+'.'+r.adim):!Object.keys(st.cikanKalan||{}).some(id=>id.startsWith(sid+'.'));}
 /** @param {MotorDurumu} [st] @param {any} [jobs] */
 function matAlloc(st,jobs){
   // etkin geliş = söz tarihi + tedarikçinin ortalama gecikmesi + giriş muayenesi (+ olay gecikmesi, risk sapması)
@@ -517,7 +507,7 @@ function matAlloc(st,jobs){
   const bitti=st.bitti||{},kolDisi=st.kolDisi||{};
   for(const j of order){let ready=st.now;const det=[],op={};
     const kok=(j.ops||[]).filter(o=>!o.pr.length&&!o.matYok).map(o=>o.id);
-    for(const r of j.malzeme||[]){const ad=r.adim!=null?j.id+'.'+r.adim:null;if(ad&&(bitti[ad]||kolDisi[ad]===2)||cikanMalzeme(st,j.id,r))continue;
+    for(const r of j.malzeme||[]){const ad=r.adim!=null?j.id+'.'+r.adim:null;if(ad&&(bitti[ad]||kolDisi[ad]===2))continue;
       /* 5195: işe verilmiş malzeme beklenmez, başka işin malzemesini de azaltmaz; hepsi verilmişse satır yoktur. Bedel (fiyat) işin bütün malzemesinindir */
       const birim=matBirim(st,j.id,r);if(!birim&&+r.miktar)continue;
       /* 3734: bölünmüş adımın payları (pay sırasıyla) satırın malzemesini sırayla paylaşır (payHazir) */
@@ -1221,7 +1211,6 @@ function schedule(st,mode,base,opt={}){
   /* sunucu: vardiyası tanımsız tezgâhın kuyruktaki işi de yerleşmez, ardılı onu bekler (st.yersiz, emirler.js) */
   const yersiz=st.yersiz||{};
   for(const o of cx.ops){const b=base&&base.ops[o.id],a=g[o.id];
-    if(cikarildiMi(st,o.job,o.id)){ctx.bitissiz.add(o.id);gecmis.add(o.id);ctx.fail.push(o.id);ctx.neden[o.id]={kod:'cikarildi'};continue;}
     if(yersiz[o.id]){bitissizKoy(o,cx.M[yersiz[o.id]]);continue;}
     if(a&&a.S!=null){const src=b||{m:a.m,su:0,run:1,lot1:a.lot1!=null?a.lot1:a.S};const M=cx.M[a.m||src.m];
       let r={...src,id:o.id,job:o.job,m:a.m||src.m,S:a.S,pin:1,act:1};
@@ -1381,7 +1370,7 @@ function schedule(st,mode,base,opt={}){
   for(const id of U){ctx.fail.push(id);const p=(cx.byId[id].pr.find(([q])=>!ctx.P[q])||[])[0];if(p)ctx.neden[id]={kod:'oncul',oncul:p};}
   /* 4402: adayı (tezgâhı ya da fasoncusu) olmayan adım dağıtıma girmez; yerleşmeyenlere nedeniyle yazılır, yoksa plandan sessizce düşerdi
      (Kokpit Engeller onu göremezdi). */
-  for(const o of cx.ops)if(!o.c.length&&!ctx.P[o.id]&&!cikarildiMi(st,o.job,o.id)){ctx.fail.push(o.id);ctx.neden[o.id]={kod:'aday'};}
+  for(const o of cx.ops)if(!o.c.length&&!ctx.P[o.id]){ctx.fail.push(o.id);ctx.neden[o.id]={kod:'aday'};}
   const fail=[...new Set(ctx.fail)],failNeden={};for(const id of fail)failNeden[id]=ctx.neden[id]||{kod:'zaman'};
   const plan={ops:ctx.P,fail,failNeden,mode,downIds:durusDizini(st).ids};
   /* 3793 (istek 4): otomatik bölmenin bütün payları tek kaynağa düştüyse adım bölünmeden bir kez daha dizilir (st.tekPay kalır: aynı
@@ -1562,11 +1551,9 @@ function evaluate(plan,st,ref,fast){
 }
 
 /* B-2483-72: plan.failNeden kodu; aday: işi yapabilecek tezgâh ya da fasoncu yok; oncul: öncülü yerleşmedi;
-   cikarildi (5388): emri planlamacı plandan çıkardı;
    ayarci (4301): aday tezgâhların hiçbirinin açık saatlerinde ayarcı yok; zaman: aday var ama ufuk içinde vardiya, kaynak ya da malzeme yeri
    bulunamadı (eski plan kaydında neden yoksa da bu yazılır) */
 function failNedenMetni(n){if(n&&n.kod==='aday')return 'işi yapabilecek tezgâh ya da fasoncu yok';
-  if(n&&n.kod==='cikarildi')return 'emir plandan çıkarıldı';
   if(n&&n.kod==='ayarci')return 'bu istasyonun açık saatlerinde ayarcı yok';
   if(n&&n.kod==='oncul')return `öncülü ${n.oncul} yerleşmedi`;return 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri yok';}
 

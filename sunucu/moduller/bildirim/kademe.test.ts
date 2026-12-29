@@ -27,9 +27,10 @@ const bk = (baslangic: string, bugun: string, yapanVar = true) => gerekenKademel
 
 // 3405 a: kural saf; 3396'nın son gün davranışı aynen korunur, bekleme sayacı eklenir.
 describe('kademeli uyarı kuralı (3405)', () => {
-  test('3478: kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil); yalnız fasona teslim açıktır (5415)', () => {
-    assert.deepEqual(KADEME_KAYNAK_ANAHTARLARI.filter((k) => KADEME_KAYNAKLARI[k].varsayilan.acik), ['stok.fason-teslim']);
-    assert.deepEqual(KADEME_KAYNAKLARI['stok.fason-teslim'].varsayilan, { acik: true, k2Gun: null, k3Gun: 4, k3Birim: 'saat', k4Gun: 2, k5Gun: null, epostaKademe: 3, serit: true, kapatilamaz: true });
+  test('3478: bütün kademe kaynakları varsayılanda kapalı gelir (satış onayı, DÖF ve hatalı parça dahil)', () => {
+    for (const k of KADEME_KAYNAK_ANAHTARLARI) {
+      assert.equal(KADEME_KAYNAKLARI[k].varsayilan.acik, false, k);
+    }
   });
   test('iş günü farkı: cuma→pazartesi 1, pazartesi→cuma 4, tatil düşer, geriye eksi', () => {
     assert.equal(isGunuFarki('2026-11-20', '2026-11-23', BOS), 1);
@@ -316,27 +317,6 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
     assert.equal(k.kapanan, 1);
     assert.deepEqual([await zil(yapan, 'yeni', 3), await zil(ust, 'yeni', 4)], [0, 0], 'kapanan kaydın kademe bildirimi yapıldı olur');
     assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = 'yeni'", [KAYNAK]))?.n, 0);
-  });
-
-  test('4881: kaynağın sayfasını görmeyen sorumlu hatırlatmayı bağlantısız alır; okunmamış hatırlatma ikilenmez, son hâliyle güncellenir', async () => {
-    const yapan = await kisi('kalite', 'kalite-merkezi.oku');
-    const sorumlu = await kisi('operator');
-    const kendi = () => vt().sorgu<{ baslik: string; yol: string | null; tekil_anahtar: string }>(
-      "SELECT baslik, yol, tekil_anahtar FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'kalite-merkezi.dof-termini' AND yapildi IS NULL", [sorumlu.id]);
-    dofKayitlari = [];
-    await ilerlet();
-    dofKayitlari = [{ ...dof('gormeyen', '2030-01-08', [yapan.id]), gormeyenSorumlu: { kisi: sorumlu.id, tur: 'kalite-merkezi.dof-termini', kaynakKimlik: 'gormeyen' } }];
-    await ilerlet();
-    const [ilk, ...fazla] = await kendi();
-    assert.deepEqual([fazla.length, ilk?.yol, ilk?.tekil_anahtar.endsWith(':gormeyen')], [0, null, true], 'son günden bir gün önce');
-    await ilerlet();
-    assert.equal((await kendi()).length, 1, 'aynı gün ikinci çalışma yazmaz');
-    await ilerlet('2030-01-09');
-    const sonra = await kendi();
-    assert.equal(sonra.length, 1);
-    assert.notEqual(sonra[0]?.baslik, ilk?.baslik, 'gecikince başlık güncellenir');
-    dofKayitlari = [];
-    await ilerlet('2030-01-09');
   });
 
   test('kaynak sorgusu düşerse hiçbir kayıt kapanmaz (Risk K4); kaynağı okuyamayan Gecikenlerim satırını görmez (Risk K2)', async () => {

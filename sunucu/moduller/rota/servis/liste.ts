@@ -133,11 +133,10 @@ export async function revizyonAyrintisi(db: Db, kullanici: Kullanici, id: number
 // Pay sistem ayarından (geometri.ham-payi-mm) gelir. Kaydetmez: girdiyi kullanıcı ekler.
 export async function hamOnerisi(db: Db, urunId: number): Promise<HamOnerisiCevabi> {
   const g = await malzemeGeometrisi(db, urunId);
-  if (g === null) return { model: null, payMm: null, kesmeMm: null, oneriler: [], neden: 'model-yok' };
+  if (g === null) return { model: null, payMm: null, oneriler: [], neden: 'model-yok' };
   return {
     model: { belgeAdi: g.belgeAdi, harf: g.harf, revKodu: g.revKodu },
     payMm: g.ham.payMm,
-    kesmeMm: g.ham.kesmeMm,
     oneriler: g.ham.oneriler.slice(0, HAM_ONERI_SAYISI),
     neden: g.ham.neden,
   };

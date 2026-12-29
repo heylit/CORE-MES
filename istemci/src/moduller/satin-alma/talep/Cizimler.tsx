@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EmirOnerileriCevabi, SeciciCizimi, TalepCizimi, TalepCizimiSecimi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SeciciCizimi, TalepCizimi, TalepCizimiSecimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, Menu, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -79,7 +79,7 @@ const oneriSorgusu = (talepId: string | undefined, b: OneriBaglari | undefined) 
   return { ...(talepId ? { talep: talepId } : {}), ...(malzeme ? { malzeme } : {}), ...(emir ? { emir } : {}), ...(b?.projeId ? { proje: String(b.projeId) } : {}) };
 };
 
-export interface CizimOnerisi { secim: SecilenCizim; ad: string; alt: string; dar: boolean }
+interface CizimOnerisi { secim: SecilenCizim; ad: string; alt: string; dar: boolean }
 // Kaynakların hiçbirini okuyamayan kişide istek gitmez (sunucu 404 verirdi; her açılışta konsol hatası).
 export function useCizimOnerileri(talepId?: string, baglar?: OneriBaglari): CizimOnerisi[] {
   const { merkez, ortak } = useKaynaklar();
@@ -101,10 +101,8 @@ export function useCizimOnerileri(talepId?: string, baglar?: OneriBaglari): Cizi
   ];
 }
 
-// Emrin açıldığı çizim revizyonu; öneri yayındaki revizyondur, ikisi ayrıysa satırda yazar.
-type SabitCizim = EmirOnerileriCevabi['sabitCizim'];
-function OneriSeridi({ talepId, baglar, ekli, ekle, yukleniyor, sabitCizim = null }: {
-  talepId?: string; baglar?: OneriBaglari; ekli: ReadonlySet<string>; ekle: (c: SecilenCizim) => void; yukleniyor: boolean; sabitCizim?: SabitCizim;
+function OneriSeridi({ talepId, baglar, ekli, ekle, yukleniyor }: {
+  talepId?: string; baglar?: OneriBaglari; ekli: ReadonlySet<string>; ekle: (c: SecilenCizim) => void; yukleniyor: boolean;
 }) {
   const oneriler = useCizimOnerileri(talepId, baglar);
   if (oneriler.length === 0) return null;
@@ -114,13 +112,11 @@ function OneriSeridi({ talepId, baglar, ekli, ekle, yukleniyor, sabitCizim = nul
       <ul>
         {oneriler.map((o) => {
           const var_ = ekli.has(secimAnahtari(o.secim));
-          const baskaRevizyon = o.secim.tur === 'cizim-merkezi' && sabitCizim?.belgeId === o.secim.belgeId && sabitCizim.revizyonId !== o.secim.revizyonId;
           return (
             <li key={secimAnahtari(o.secim)}>
               <span className="sa-cizim-tur">PDF</span>
               <span className="sa-cizim-oneri-ad"><b title={o.ad}>{o.ad}</b><small>{[o.alt, var_ ? 'eklendi' : null].filter(Boolean).join(' · ')}</small>
-                {o.dar && !var_ && <small className="sa-secici-uyari"><Simge ad="alert" boyut="k" /> Talebi gören herkes görür</small>}
-                {baskaRevizyon && <small className="sa-secici-uyari"><Simge ad="alert" boyut="k" /> Emir {sabitCizim.revKodu === null ? 'önceki revizyonla' : `Rev ${sabitCizim.revKodu} ile`} açıldı; burada yayındaki revizyon eklenir.</small>}</span>
+                {o.dar && !var_ && <small className="sa-secici-uyari"><Simge ad="alert" boyut="k" /> Talebi gören herkes görür</small>}</span>
               {var_ ? <Simge ad="check" boyut="k" /> : <Dugme simge="plus" yukleniyor={yukleniyor} aria-label={`${o.ad}: ekle`} onClick={() => ekle(o.secim)}>Ekle</Dugme>}
             </li>
           );
@@ -326,9 +322,7 @@ function KaynakRozeti({ c }: { c: SecilenCizim | TalepCizimi['kaynak'] }) {
 }
 
 // Talep açılmadan seçilen çizimler: bilgisayardan seçilen dosya hemen depoya yüklenir; hepsi talep açılınca bağlanır.
-export function CizimSecici({ secilen, degistir, baglar, sabitCizim = null }: {
-  secilen: readonly SecilenCizim[]; degistir: (l: SecilenCizim[]) => void; baglar?: OneriBaglari; sabitCizim?: SabitCizim;
-}) {
+export function CizimSecici({ secilen, degistir, baglar }: { secilen: readonly SecilenCizim[]; degistir: (l: SecilenCizim[]) => void; baglar?: OneriBaglari }) {
   const [yukleniyor, yukleniyorYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
   const ekli = new Set(secilen.map(secimAnahtari));
@@ -350,7 +344,7 @@ export function CizimSecici({ secilen, degistir, baglar, sabitCizim = null }: {
         <span className="sa-cizim-baslik"><Simge ad="file" boyut="k" /> Çizim{secilen.length > 0 && <small>{String(secilen.length)} çizim</small>}</span>
         <CizimEkle yukleniyor={yukleniyor} bilgisayardan={(d) => { void sec(d); }} sec={ekle} {...(baglar ? { baglar } : {})} ekli={ekli} />
       </div>
-      <OneriSeridi {...(baglar ? { baglar } : {})} ekli={ekli} ekle={(c) => ekle([c])} yukleniyor={false} sabitCizim={sabitCizim} />
+      <OneriSeridi {...(baglar ? { baglar } : {})} ekli={ekli} ekle={(c) => ekle([c])} yukleniyor={false} />
       {secilen.length > 0 && (
         <ul className="sa-cizim-liste">
           {secilen.map((c) => (

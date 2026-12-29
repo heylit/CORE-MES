@@ -22,7 +22,6 @@ export function satinAlmaKalemleri(kalemler: readonly Kalem[], r: PurchaseReques
       ...(!k.aciklama && i.spec ? { aciklama: i.spec } : {}),
       ...(k.uygulanan === null && i.parca ? { uygulanan: `kart ${String(i.parca.no)}`, uygulananKod: i.parca.kod, uygulananAd: i.parca.ad, uygulananRevizyon: i.parca.revizyon ?? null } : {}),
       ...(k.fasonAdim === null && i.fason ? { fasonAdim: fasonMetni(i.fason) } : {}),
-      ...(k.parcaHali === undefined && i.fason?.parcaHali ? { parcaHali: i.fason.parcaHali } : {}),
     };
   });
 }

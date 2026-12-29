@@ -7,18 +7,3 @@
 @media (min-width: 768px) {
   .tc-km3-grafikler { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* 5385: etkilenen parçaların penceresi; satırda sayı kutusu her genişlikte yanda kalır. */
-.tc-km-etkilenen { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
-.tc-km-etkilenen > li {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--b-6) * 3)); gap: var(--b-3); align-items: center; min-width: 0; padding: var(--b-3);
-  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2);
-}
-.tc-km-etkilenen p { margin: 0; }
-.tc-km-etkilenen > li[data-kapali] { grid-template-columns: minmax(0, 1fr); }
-.tc-km-etkilenen > li[data-kapali] strong { color: var(--muted); }
-.tc-km-etkilenen-parca { display: grid; gap: var(--b-1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
-.tc-km-etkilenen-soz { margin: 0 0 var(--b-3); }
-.tc-km-gkk-hata + .tc-km-etkilenen-soz { margin-top: var(--b-2); }
-.tc-km-etkilenen-toplam { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); align-items: baseline; flex: 1 1 100%; margin: 0; }
-.tc-km-etkilenen-toplam span { color: var(--muted); font-size: var(--yazi-s); }
-.tc-km-etkilenen-hata b, .tc-km-etkilenen-hata span { color: var(--stop); }

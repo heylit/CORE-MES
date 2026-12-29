@@ -9,7 +9,6 @@ import type { HazirlikCevabi, HazirlikMaddesi, HazirlikMuafiyetiGovdesi } from '
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { hazirlikGerekmezleri, hazirlikGorevleri } from '../projeler/disari.ts';
 import type { BaslatmaOlayi } from './baslatma-denetimi.ts';
-import { gorunenIsEmirleri } from './gizli-adim.ts';
 import {
   grupla, EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, hazirlikUyarisi, acikElleEksikler, acikOnaylar, elleEksikNedeni,
   makineHazirligi, onayGecerliMi, talimatHazirligi,
@@ -74,7 +73,7 @@ async function maddeler(
 ): Promise<Map<HazirlikMaddesi, HazirlikHali>> {
   const sonuc = new Map<HazirlikMaddesi, HazirlikHali>();
   const isEmirleri = isEmriId === null
-    ? (await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, [uretimEmriId]), (i) => i.uretimEmriId)).filter((i) => i.durum !== 'tamam').map((i) => i.id)
+    ? (await s.isEmirleriGetir(db, [uretimEmriId])).filter((i) => i.durum !== 'tamam').map((i) => i.id)
     : [isEmriId];
   const onay = await elleOnaylar(db, isEmirleri);
   const eksik = await elleEksikler(db, isEmirleri);
@@ -192,7 +191,7 @@ export async function hazirliklar(db: Db, uretimEmriIdleri: readonly number[]): 
   const sonuc = new Map<number, HazirlikCevabi>();
   if (emirler.length === 0) return sonuc;
   const emirIdleri = emirler.map((e) => e.id);
-  const isEmirleri = (await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, emirIdleri), (i) => i.uretimEmriId)).sort((a, b) => a.sira - b.sira);
+  const isEmirleri = [...(await s.isEmirleriGetir(db, emirIdleri))].sort((a, b) => a.sira - b.sira);
   const isEmriIdleri = isEmirleri.map((i) => i.id);
   const durumlar = new Map<HazirlikMaddesi, ReadonlyMap<number, HazirlikBilgisi> | null>();
   const kapali = await kapaliSistemMaddeleri(db);

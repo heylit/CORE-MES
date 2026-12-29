@@ -16,8 +16,6 @@ export interface OkutKaynagi {
   kaliteDurumu?: KaliteDurumu | undefined;
   // Alınabilecek serbest miktar (yoldaki düşülmüş); numarasız refakat kartında depodan kartın kalanı kadar (4703).
   miktar: string;
-  // Çubuktan kesilmiş bir parçanın kaç birim olduğu; ekran parçayla yazar ve okur, sunucuya stok miktarı gider.
-  birAdet?: number | undefined;
   // Refakat kartı okutulduysa (kart #123): teslim kartla, emre gider.
   refakatPartisiId?: number;
 }
@@ -76,8 +74,6 @@ export const kartinKaynakMiktari = (tur: KonumTuru, statuId: number | null, serb
   const kartin = Number(k.kalan) > 0 ? k.kalan : k.ihtiyac;
   return Number(kartin) > 0 && Number(kartin) < Number(serbest) ? kartin : serbest;
 };
-// Kartın malzemesi verilmiş: depodaki serbest satır kartın payı değildir.
-export const karttanFazla = (tur: KonumTuru, statuId: number | null, k: KartKalani | undefined): boolean => k !== undefined && statuId === null && DEPO_YERI[tur] && Number(k.kalan) <= 0;
 const KART_VERILMIS_ILETISI = (k: KartKalani): string => `Kartın malzemesi verilmiş (ihtiyaç ${miktarMetni(k.ihtiyac)}). Yine de vermek için gözü seçin.`;
 
 // Okutulan lotun sepetteki satırı (sunucudaki sepetSatiriSec ile aynı eşleme): kart kendi satırıyla, yoksa kartsız satırla; kartsız okutma
@@ -114,11 +110,6 @@ export function kartFazlalari(satirlar: readonly (Pick<SepetSatiri, 'refakat' | 
 
 const ALINMAZ_ILETISI = (ne: string, l: readonly { kaliteDurumu?: KaliteDurumu | undefined }[]): string =>
   (l.every((x) => x.kaliteDurumu === 'red') ? `${ne}: parça kalitece reddedildi; alınamaz.` : `${ne}: parça kalite kararı bekliyor; karar verilince alınır.`);
-const malzemeAdi = (c: Extract<OkutCozCevabi, { tur: 'malzeme' }>): string => c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
-export function malzemeKaynaklari(c: Extract<OkutCozCevabi, { tur: 'malzeme' }>): OkutKaynagi[] {
-  const kart = c.refakat ? { refakatPartisiId: c.refakat.id } : {};
-  return c.yerler.map(({ partiId, partiEtiketi, statuId, kaliteDurumu, miktar, birAdet, siradaki: _siradaki, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: malzemeAdi(c), birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, kaliteDurumu, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), birAdet, ...kart }));
-}
 function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'bilinmiyor') return `Kod tanınmadı: ${c.kod}`;
   if (c.tur === 'kisi') return KISI_ILETISI;
@@ -126,18 +117,19 @@ function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'raf') return RAF_ILETISI(c.raf.kod);
   if (c.tur === 'teslim') return teslimOkutIletisi(c);
   if (c.tur === 'malzeme') {
-    const ad = malzemeAdi(c);
+    const ad = c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
     if (!c.yerler.some(teslimeUygun)) {
       if ((c.gelenler?.length ?? 0) > 0) return `${c.refakat?.etiket ?? ad}: sana gelen teslim var; aşağıdan teslim al.`;
       return c.yerler.length === 0 ? `${ad}: alabileceğin bir yerde serbest stok yok.` : ALINMAZ_ILETISI(ad, c.yerler);
     }
-    return malzemeKaynaklari(c);
+    const kart = c.refakat ? { refakatPartisiId: c.refakat.id } : {};
+    return c.yerler.map(({ partiId, partiEtiketi, statuId, kaliteDurumu, miktar, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: ad, birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, kaliteDurumu, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), ...kart }));
   }
   if (c.satirlar === null) return `${yerAdi(c.yer)} yerinden alamazsın; önce malzemeyi okut.`;
   if (c.satirlar.length === 0) return `${yerAdi(c.yer)} yerinde serbest stok yok.`;
   if (!c.satirlar.some(teslimeUygun)) return ALINMAZ_ILETISI(yerAdi(c.yer), c.satirlar);
   return c.satirlar.map((s) => ({
-    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: s.miktar, birAdet: s.birAdet,
+    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: s.miktar,
   }));
 }
 

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { KmFasonGkkKararCevabi, KmFasonGkkKararGovdesi, KmFasonGkkSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { CokSatir, Dugme, Girdi, Pencere, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
@@ -23,7 +23,6 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
   const istemci = useQueryClient();
-  const { bildir } = useBildirim();
   const formKimligi = useId();
   const [degerler, degerYaz] = useState<Record<Alan, string>>({ serbest: '', sartli: '', red: '' });
   const [not, notYaz] = useState('');
@@ -40,11 +39,10 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
       if (bitti !== undefined) {
         void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
         const yazilan = ALANLAR.flatMap((a) => (g[a.ad] ? [`${String(g[a.ad])} ${a.etiket.toLocaleLowerCase('tr')}`] : [])).join(', ');
-        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}${c.acikKaldi === null ? '' : `. Operasyon açık kaldı: ${c.acikKaldi}.`}` });
+        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}` });
         return;
       }
       await Promise.all([istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI }), istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI })]);
-      if (c.acikKaldi !== null) bildir('tamam', `Karar yazıldı. Op ${String(satir.opNo)} açık kaldı: ${c.acikKaldi}.`);
       kapat();
     },
     onSettled: tek.birak,

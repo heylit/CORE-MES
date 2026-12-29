@@ -183,7 +183,7 @@ function KaynakSecimi({ verilir, malzemeId, istenen, konum, setKonum, satir, set
     queryFn: () => api.get<YerdekiStokCevabi>(`/stok/teslim-kutusu/yerdeki-stok?konumId=${konum!.id}`),
     enabled: konum !== null,
   });
-  const hepsi = (yerdeki.data?.satirlar ?? []).filter((r) => r.malzemeId === malzemeId && Number(r.miktar) > 0);
+  const hepsi = (yerdeki.data?.satirlar ?? []).filter((r) => r.malzemeId === malzemeId);
   const satirlar = hepsi.filter(verilir);
   const verilmeyenler = hepsi.filter((r) => !verilir(r));
   const tekAnahtar = satirlar.length === 1 ? kaynakAnahtari(satirlar[0]!) : null;
