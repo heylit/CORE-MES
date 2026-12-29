@@ -131,6 +131,53 @@ describe('tutulan parçanın dilimleri: defterden işleme (gerçek PostgreSQL)',
     assert.deepEqual(await dilimler(urun), ['red@iki 2 [a:acik]']);
   });
 
+  // Sonuç, işlemenin ne sıklıkta koştuğuna bağlı değildir: her dizi iki kipte (her adımdan sonra, yalnız sonda) aynı dilimi verir.
+  const kapanis = (kayit: string, hukum: 'birakan' | 'birakmayan' | 'yeniden_isle'): Promise<boolean> => tx((db) => tutmaKapanisiniYaz(db, { tur: 'uygunsuzluk', kayit, hukum, kisiId: yonetici }));
+  const ikiKipte = async (adimlar: readonly (() => Promise<unknown>)[], beklenen: readonly string[]): Promise<void> => {
+    for (const herAdimda of [true, false]) {
+      kart = await yeniKart();
+      for (const adim of adimlar) { await adim(); if (herAdimda) await isle(); }
+      await isle();
+      assert.deepEqual(await dilimler(), beklenen, herAdimda ? 'her adımdan sonra işlenince' : 'yalnız sonda işlenince');
+    }
+  };
+  test('iki kip: yeniden işle ile kapanan kaydın parçasını sonraki kayıt bırakır', () => ikiKipte([
+    () => hareket(10, null, S(konum)), () => tut('a', 4, S(konum), R(konum)), () => kapanis('a', 'yeniden_isle'), () => tut('b', 4, R(konum), S(konum)),
+  ], []));
+  test('iki kip: hurda ile kapanan kayıt yeniden açılıp bırakan kararla kapanır ve bırakır', () => ikiKipte([
+    () => hareket(10, null, S(konum)), () => tut('a', 4, S(konum), R(konum)), () => kapanis('a', 'birakmayan'), () => tut('a', 4, R(konum), S(konum)), () => kapanis('a', 'birakan'),
+  ], []));
+  test('iki kip: kısmi bırakmada kalan kırmızı parçanın dilimi hükmüyle durur', () => ikiKipte([
+    () => hareket(10, null, S(konum)), () => tut('a', 4, S(konum), R(konum)), () => tut('a', 3, R(konum), S(konum)), () => kapanis('a', 'birakan'),
+  ], ['red@bir 1 [a:birakan]']));
+  test('iki kip: yaş sırası kayıtta korunur, gidip gelen parçadan sonra da eski dilim taşınır', () => ikiKipte([
+    () => hareket(10, null, S(konum)), () => tut('a', 2, S(konum), R(konum)), () => tut('b', 2, S(konum), R(konum)),
+    () => hareket(4, R(konum), R(ikinci)), () => hareket(4, R(ikinci), R(konum)), () => hareket(2, R(konum), R(ikinci)),
+  ], ['red@bir 2 [b:acik]', 'red@iki 2 [a:acik]']));
+  test('iki kip: kapanış, kendisinden sonra tutan aynı kaydı kapatmaz', () => ikiKipte([
+    () => hareket(10, null, S(konum)), () => tut('a', 4, S(konum), R(konum)), () => kapanis('a', 'birakmayan'), () => tut('a', 2, S(konum), R(konum)),
+  ], ['red@bir 2 [a:acik]', 'red@bir 4 [a:birakmayan]']));
+
+  test('ürün hammaddeden önce işlenmişse taşınan tutma girişin yerinde bilinmiyor olarak açılır', async () => {
+    await hareket(10, null, S(konum));
+    await tut('a', 4, S(konum), R(konum));
+    await hareket(1, null, S(ikinci), urun);
+    await tx(async (db) => {
+      const h = await hareketYaz(db, urun, 1, S(ikinci), R(ikinci));
+      await tutmaHareketiniYaz(db, { tur: 'uygunsuzluk', kayit: 'u', hareketId: h, kisiId: yonetici });
+    });
+    await tx(async (db) => {
+      const cikis = await hareketYaz(db, kart, 4, R(konum), null);
+      const giris = await hareketYaz(db, urun, 2, null, R(ikinci));
+      await tutmaDonusumunuYaz(db, { cikisHareketId: cikis, girisHareketId: giris, miktar: '4' });
+    });
+    await isle(urun);
+    assert.deepEqual(await dilimler(urun), ['red@iki 1 [u:acik]'], 'hammadde işlenmeden taşınan bilinmez');
+    await isle();
+    assert.equal((await isle(urun)).gecKalanTasima, 1);
+    assert.deepEqual(await dilimler(urun), ['red@iki 1 [u:acik]', 'red@iki 2 ? [a:acik]']);
+  });
+
   test('olay yazımı hata verirse stok işlemi sürer', async () => {
     await hareket(10, null, S(konum));
     const id = await tx(async (db) => {

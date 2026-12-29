@@ -34,7 +34,7 @@ const ayniTutanlar = (a: readonly Tutan[], b: readonly Tutan[]): boolean =>
   a.length === b.length && [...a].map(tutanNo).sort().join('|') === [...b].map(tutanNo).sort().join('|');
 const tutar = (d: Dilim, o: { tur: TutanTuru; kayit: string }): boolean => d.tutanlar.some((t) => t.tur === o.tur && t.kayit === o.kayit);
 
-// Tutanı kalmayan dilim serbesttir, kayıtta durmaz. Kapanmış tutan dilimde kalır: hükmü okunur.
+// Kapanmış tutan dilimde kalır: hükmü okunur.
 export const tutuyorMu = (t: Tutan): boolean => t.hukum === null || t.hukum === 'birakmayan' || (t.hukum === 'yeniden_isle' && !t.kaldirildi);
 // Dilim ancak açık tutanı yoksa ve hiçbir tutanı bırakmayan (ya da kaldırılmamış yeniden işle) hükmüyle kapanmamışsa açılır (5385).
 export const acilabilir = (d: Dilim): boolean => !d.bilinmiyor && d.tutanlar.every((t) => !tutuyorMu(t));
@@ -77,8 +77,11 @@ function kaynaktanAl(
   return { kalan: [...otekiler, ...kalan], alinan, belirsiz, tutmayaniBirakti };
 }
 
+// Aynı kaydın sonraki bırakması ya da kapanışı önceki hükmünü değiştirir (kayıt yeniden açılıp başka kararla kapanabilir).
 const kapat = (tutanlar: readonly Tutan[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Tutan[] =>
-  tutanlar.map((t) => (t.tur === o.tur && t.kayit === o.kayit && t.hukum === null ? { ...t, hukum } : t));
+  tutanlar.map((t) => (t.tur === o.tur && t.kayit === o.kayit ? { ...t, hukum, kaldirildi: false } : t));
+// Tutulan kalitede duran parçanın dilimi, tutanı kapansa da durur: "kimse tutmuyor" ile "kayıt yok" ayrılır. Serbest kalitede yalnız tutanı süren kalır.
+const durur = (d: Dilim): boolean => d.bilinmiyor || d.yer.kaliteDurumu !== 'serbest' || d.tutanlar.some(tutuyorMu);
 
 // Bir hareketin dilimlere etkisi. yeniNo: yeni doğan dilime verilecek sıra (yaş).
 export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniNo: number): IslemeSonucu {
@@ -89,7 +92,11 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
   }
   const tutma = h.olaylar.filter((o) => o.olay === 'tut');
   const birakma = h.olaylar.filter((o) => o.olay === 'birak');
-  const ekTutan = (t: readonly Tutan[]): Tutan[] => [...t, ...tutma.filter((o) => !t.some((x) => x.tur === o.tur && x.kayit === o.kayit)).map((o) => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false }))];
+  // Kapanmış kayıt yeniden tutarsa tutması yeniden açılır.
+  const ekTutan = (t: readonly Tutan[]): Tutan[] => [
+    ...t.map((x) => (tutma.some((o) => x.tur === o.tur && x.kayit === o.kayit) ? { ...x, hukum: null, kaldirildi: false } : x)),
+    ...tutma.filter((o) => !t.some((x) => x.tur === o.tur && x.kayit === o.kayit)).map((o) => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false })),
+  ];
   // Bırakma hareketi parçayı açan harekettir: bıraktığı kaydın tutması bırakan hükmüyle kapanır, lotun önceki "yeniden işle" hükmü kalkar.
   const birak = (t: readonly Tutan[]): Tutan[] => {
     if (birakma.length === 0) return [...t];
@@ -118,15 +125,14 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
       kalanGiris -= miktar;
     }
   }
-  // Bütün tutanları bırakan hükmüyle kapanmış dilim serbesttir, kayıttan düşer.
-  const duran = gelenler.filter((d) => d.bilinmiyor || d.tutanlar.some(tutuyorMu));
+  const duran = gelenler.filter(durur);
   return { dilimler: birlestir([...simdiki, ...duran]), tasinan: [], belirsiz, tutmayaniBirakti };
 }
 
 // Hareketsiz kapanış (hurda kararı: parça yerinde kalır): kaydın tuttuğu bütün dilimlerde tutan hükmüyle kapanır.
 export function kapanisiIsle(dilimler: readonly Dilim[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Dilim[] {
   const kapanan = dilimler.map((d) => (tutar(d, o) ? { ...d, tutanlar: kapat(d.tutanlar, o, hukum) } : d));
-  return birlestir(kapanan.filter((d) => d.bilinmiyor || d.tutanlar.some(tutuyorMu)));
+  return birlestir(kapanan.filter(durur));
 }
 
 // Değişmez (Test T2): bir yerdeki dilimlerin toplamı o yerin bakiyesini aşamaz; aşıyorsa dilim deftere uymuyordur.

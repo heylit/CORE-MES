@@ -481,7 +481,7 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     assert.deepEqual(await olaylar('ncr_t2'), ['tut', 'kapanis:birakmayan']);
     assert.deepEqual(await dilimler(), [`${a.lot} red 4 [ncr_t1:acik]`, `${b.lot} red 3 [ncr_t2:birakmayan]`]);
     await kapat('ncr_t1', { emir: a.no, lot: '', ...MRB }, na.surum);
-    assert.deepEqual(await olaylar('ncr_t1'), ['tut', 'kapanis:birakan', 'birak']);
+    assert.deepEqual(await olaylar('ncr_t1'), ['tut', 'birak', 'kapanis:birakan']);
     assert.deepEqual(await dilimler(), [`${b.lot} red 3 [ncr_t2:birakmayan]`]);
     assert.deepEqual(await kalite(a.id), [['serbest', '4.000']]);
     assert.deepEqual(await kalite(b.id), [['red', '3.000']]);

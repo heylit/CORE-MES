@@ -8,6 +8,7 @@ CREATE TABLE stok_tutan_olayi (
   tur text NOT NULL CONSTRAINT stok_tutan_olayi_tur CHECK (tur IN ('hatali', 'ilk_parca', 'uygunsuzluk', 'mal_kabul', 'sartli_fason', 'muhendislik')),
   -- Tutan kaydın sahibi modüldeki kimliği; yabancı anahtar yok: kayıt başka modülün tablosundadır.
   kayit text NOT NULL CONSTRAINT stok_tutan_olayi_kayit_dolu CHECK (btrim(kayit) <> ''),
+  -- Tutma ve bırakmada olayın hareketi. Kapanışta sıra çapası: kapanış yazılırken defterdeki son hareket; kapanış ondan sonra, sonraki hareketten önce işlenir.
   hareket_id bigint REFERENCES stok_hareketi (id),
   hukum text CONSTRAINT stok_tutan_olayi_hukum CHECK (hukum IN ('birakan', 'birakmayan', 'yeniden_isle')),
   kisi_id int REFERENCES kisi (id),
@@ -15,7 +16,7 @@ CREATE TABLE stok_tutan_olayi (
   CONSTRAINT stok_tutan_olayi_hareket_butun CHECK ((olay = 'kapanis') OR hareket_id IS NOT NULL),
   CONSTRAINT stok_tutan_olayi_hukum_butun CHECK ((olay = 'kapanis') = (hukum IS NOT NULL))
 );
-CREATE UNIQUE INDEX stok_tutan_olayi_tek ON stok_tutan_olayi (hareket_id, tur, kayit, olay) WHERE hareket_id IS NOT NULL;
+CREATE UNIQUE INDEX stok_tutan_olayi_tek ON stok_tutan_olayi (hareket_id, tur, kayit, olay) WHERE olay <> 'kapanis';
 CREATE INDEX stok_tutan_olayi_kayit_idx ON stok_tutan_olayi (tur, kayit, id);
 CREATE TRIGGER stok_tutan_olayi_degismez BEFORE UPDATE OR DELETE ON stok_tutan_olayi FOR EACH ROW EXECUTE FUNCTION yalniz_ekleme();
 CREATE TRIGGER stok_tutan_olayi_bosaltilmaz BEFORE TRUNCATE ON stok_tutan_olayi FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
@@ -56,10 +57,17 @@ CREATE INDEX stok_tutan_dilim_yer_idx ON stok_tutan_dilim (malzeme_id, konum_id,
 -- Dilime işlenmiş hareketler tek tek yazılır: "son işlenen kimlik" geç biten işlemin hareketini kaçırır. Malzemenin kaydı ilk tutmayla başlar;
 -- ondan önceki hareket işlenmez.
 CREATE TABLE stok_tutan_islenen (
-  hareket_id bigint PRIMARY KEY REFERENCES stok_hareketi (id),
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   malzeme_id integer NOT NULL,
-  zaman timestamptz NOT NULL DEFAULT clock_timestamp()
+  hareket_id bigint REFERENCES stok_hareketi (id),
+  -- Hareketsiz kapanış malzeme başına işlenir: aynı kayıt birden çok malzemenin parçasını tutabilir.
+  olay_id bigint REFERENCES stok_tutan_olayi (id),
+  zaman timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT stok_tutan_islenen_tek_konu CHECK ((hareket_id IS NULL) <> (olay_id IS NULL))
 );
+CREATE UNIQUE INDEX stok_tutan_islenen_hareket ON stok_tutan_islenen (hareket_id) WHERE hareket_id IS NOT NULL;
+CREATE UNIQUE INDEX stok_tutan_islenen_olay ON stok_tutan_islenen (malzeme_id, olay_id) WHERE olay_id IS NOT NULL;
+
 -- Dönüşen çıkışın götürdüğü tutma, giriş hareketi işlenene dek burada bekler (çıkış ve giriş ayrı malzemelerdir, ayrı işlenir).
 CREATE TABLE stok_tutan_tasinan (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

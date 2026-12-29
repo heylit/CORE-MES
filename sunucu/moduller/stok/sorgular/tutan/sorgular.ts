@@ -8,7 +8,7 @@ export interface IslenecekHareket {
   kaynakKalite: string | null; hedefKalite: string | null; miktar: string; isEmriId: number | null;
 }
 export interface DilimHam {
-  id: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null; bilinmiyor: boolean; tutanlar: Tutan[];
+  id: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null; bilinmiyor: boolean; tutanlar: Tutan[]; olusma: string;
 }
 
 // Hareketin kalitesinden okunur: kırmızıya giren tutma, kırmızıdan çıkan bırakmadır; kırmızı kalan taşıma olay değildir.
@@ -20,7 +20,7 @@ export const hareketOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hare
       AND (h.hedef_kalite_durumu = ANY($5::text[]) OR h.kaynak_kalite_durumu = ANY($5::text[]))
    ON CONFLICT DO NOTHING`, [o.tur, o.kayit, o.hareketId, o.kisiId, o.tutulan]);
 export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<unknown> =>
-  db.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id) VALUES ('kapanis', $1, $2, $3, $4)", [o.tur, o.kayit, o.hukum, o.kisiId]);
+  db.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id) VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi))", [o.tur, o.kayit, o.hukum, o.kisiId]);
 export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string }): Promise<unknown> => db.sorgu(
   'INSERT INTO stok_tutan_donusum (cikis_hareket_id, giris_hareket_id, miktar) VALUES ($1, $2, $3) ON CONFLICT ON CONSTRAINT stok_tutan_donusum_tek DO NOTHING',
   [d.cikisHareketId, d.girisHareketId, d.miktar]);
@@ -41,47 +41,51 @@ export const islenmemisHareketler = (db: Db, malzemeId: number, ilkHareketId: nu
     ORDER BY h.id`, [malzemeId, ilkHareketId]);
 export const hareketOlaylari = (db: Db, hareketIdler: readonly number[]): Promise<(TutanOlayi & { hareketId: number })[]> => db.sorgu(
   `SELECT olay, tur, kayit, hareket_id::int AS "hareketId", hukum FROM stok_tutan_olayi WHERE hareket_id = ANY($1::bigint[]) ORDER BY id`, [[...hareketIdler]]);
-// Açık tutanı olan kayıtların son olayı kapanışsa hükmü döner: kayıt yeniden açılıp yeniden tuttuysa son olayı tutmadır, kapanış uygulanmaz.
-export const sonKapanislar = (db: Db, malzemeId: number): Promise<{ tur: TutanTuru; kayit: string; hukum: Hukum }[]> => db.sorgu(
-  `SELECT x.tur, x.kayit, x.hukum FROM (
-     SELECT DISTINCT ON (o.tur, o.kayit) o.tur, o.kayit, o.olay, o.hukum FROM stok_tutan_olayi o
-      WHERE o.olay IN ('tut', 'kapanis')
-        AND EXISTS (SELECT 1 FROM stok_tutan_dilim d, jsonb_array_elements(d.tutanlar) t
-                     WHERE d.malzeme_id = $1 AND t->>'tur' = o.tur AND t->>'kayit' = o.kayit AND t->>'hukum' IS NULL)
-      ORDER BY o.tur, o.kayit, o.id DESC) x
-    WHERE x.olay = 'kapanis'`, [malzemeId]);
+// Verilen kayıtların bu malzemede daha işlenmemiş kapanışları, çapalarıyla.
+export const islenmemisKapanislar = (db: Db, malzemeId: number, kayitlar: readonly string[]): Promise<{ id: number; tur: TutanTuru; kayit: string; hukum: Hukum; capa: number }[]> => db.sorgu(
+  `SELECT o.id::int AS id, o.tur, o.kayit, o.hukum, COALESCE(o.hareket_id, 0)::int AS capa FROM stok_tutan_olayi o
+    WHERE o.olay = 'kapanis' AND o.tur || '/' || o.kayit = ANY($2::text[])
+      AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.malzeme_id = $1 AND i.olay_id = o.id)
+    ORDER BY o.id`, [malzemeId, [...kayitlar]]);
+// Malzemede bir kez tutmuş kayıtlar: kapanışı aranacak olanlar.
+export const tutmusKayitlar = async (db: Db, malzemeId: number): Promise<string[]> => (await db.sorgu<{ k: string }>(
+  `SELECT DISTINCT o.tur || '/' || o.kayit AS k FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE h.malzeme_id = $1 AND o.olay = 'tut'`, [malzemeId])).map((x) => x.k);
 export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ cikisHareketId: number; girisHareketId: number; miktar: string }[]> => db.sorgu(
   `SELECT cikis_hareket_id::int AS "cikisHareketId", giris_hareket_id::int AS "girisHareketId", miktar::text AS miktar
      FROM stok_tutan_donusum WHERE cikis_hareket_id = ANY($1::bigint[]) ORDER BY id`, [[...hareketIdler]]);
-export const bekleyenTasinanlar = (db: Db, girisHareketIdler: readonly number[]): Promise<{ id: number; cikisHareketId: number; girisHareketId: number; miktar: string; cikisMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[] }[]> => db.sorgu(
-  `SELECT id::int AS id, cikis_hareket_id::int AS "cikisHareketId", giris_hareket_id::int AS "girisHareketId", miktar::text AS miktar, cikis_miktari::text AS "cikisMiktari", bilinmiyor, tutanlar
-     FROM stok_tutan_tasinan WHERE giris_hareket_id = ANY($1::bigint[]) AND NOT islendi ORDER BY id`, [[...girisHareketIdler]]);
+// Malzemenin girişlerine taşınmış, daha dilime işlenmemiş tutmalar; giriş hareketi önceden işlenmiş olabilir (gec).
+export const bekleyenTasinanlar = (db: Db, malzemeId: number): Promise<{ id: number; cikisHareketId: number; girisHareketId: number; miktar: string; cikisMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[]; gec: boolean }[]> => db.sorgu(
+  `SELECT t.id::int AS id, t.cikis_hareket_id::int AS "cikisHareketId", t.giris_hareket_id::int AS "girisHareketId", t.miktar::text AS miktar, t.cikis_miktari::text AS "cikisMiktari", t.bilinmiyor, t.tutanlar,
+          EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = t.giris_hareket_id) AS gec
+     FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id WHERE h.malzeme_id = $1 AND NOT t.islendi ORDER BY t.id`, [malzemeId]);
 export const tasinanYaz = (db: Db, t: { cikisHareketId: number; girisHareketId: number; miktar: string; cikisMiktari: string; bilinmiyor: boolean; tutanlar: readonly Tutan[] }): Promise<unknown> => db.sorgu(
   'INSERT INTO stok_tutan_tasinan (cikis_hareket_id, giris_hareket_id, miktar, cikis_miktari, bilinmiyor, tutanlar) VALUES ($1, $2, $3, $4, $5, $6::jsonb)',
   [t.cikisHareketId, t.girisHareketId, t.miktar, t.cikisMiktari, t.bilinmiyor, JSON.stringify(t.tutanlar)]);
 export const tasinanlariIsaretle = (db: Db, idler: readonly number[]): Promise<unknown> =>
   db.sorgu('UPDATE stok_tutan_tasinan SET islendi = true WHERE id = ANY($1::bigint[])', [[...idler]]);
-export const hareketIslendiMi = async (db: Db, hareketId: number): Promise<{ malzemeId: number; islendi: boolean } | null> => db.tek(
-  `SELECT h.malzeme_id AS "malzemeId", EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = h.id) AS islendi FROM stok_hareketi h WHERE h.id = $1`, [hareketId]);
-export const hedefYeri = (db: Db, hareketId: number): Promise<{ malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string } | null> => db.tek(
-  `SELECT malzeme_id AS "malzemeId", hedef_konum_id AS "konumId", COALESCE(hedef_parti_id, parti_id)::int AS "partiId", hedef_statu_id AS "statuId", COALESCE(hedef_kalite_durumu, 'serbest') AS "kaliteDurumu"
+export const hedefYeri = (db: Db, hareketId: number): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null } | null> => db.tek(
+  `SELECT hedef_konum_id AS "konumId", COALESCE(hedef_parti_id, parti_id)::int AS "partiId", hedef_statu_id AS "statuId", COALESCE(hedef_kalite_durumu, 'serbest') AS "kaliteDurumu", miktar::text AS miktar,
+          is_emri_id AS "isEmriId"
      FROM stok_hareketi WHERE id = $1 AND hedef_konum_id IS NOT NULL`, [hareketId]);
 
 export const dilimler = (db: Db, malzemeId: number): Promise<DilimHam[]> => db.sorgu(
   `SELECT d.id::int AS id, d.konum_id AS "konumId", d.parti_id::int AS "partiId", d.statu_id AS "statuId", d.kalite_durumu AS "kaliteDurumu", d.miktar::text AS miktar,
-          d.is_emri_id AS "isEmriId", d.bilinmiyor, d.tutanlar
+          d.is_emri_id AS "isEmriId", d.bilinmiyor, d.tutanlar, d.olusma::text AS olusma
      FROM stok_tutan_dilim d WHERE d.malzeme_id = $1 ORDER BY d.id`, [malzemeId]);
 // Malzemenin dilimleri bütün olarak yeniden yazılır: dilim sayısı azdır, işleme sırası tek işlemdedir (malzemeyiDene).
 export async function dilimleriYaz(
   db: Db, malzemeId: number,
-  yeni: readonly { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null; bilinmiyor: boolean; tutanlar: readonly Tutan[] }[],
+  yeni: readonly { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: string; miktar: string; isEmriId: number | null; bilinmiyor: boolean; tutanlar: readonly Tutan[]; olusma: string | null }[],
 ): Promise<void> {
   await db.sorgu('DELETE FROM stok_tutan_dilim WHERE malzeme_id = $1', [malzemeId]);
   for (const d of yeni) {
     await db.sorgu(
-      'INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, is_emri_id, bilinmiyor, tutanlar) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)',
-      [malzemeId, d.konumId, d.partiId, d.statuId, d.kaliteDurumu, d.miktar, d.isEmriId, d.bilinmiyor, JSON.stringify(d.tutanlar)]);
+      `INSERT INTO stok_tutan_dilim (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, is_emri_id, bilinmiyor, tutanlar, olusma)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, COALESCE($10::timestamptz, clock_timestamp()))`,
+      [malzemeId, d.konumId, d.partiId, d.statuId, d.kaliteDurumu, d.miktar, d.isEmriId, d.bilinmiyor, JSON.stringify(d.tutanlar), d.olusma]);
   }
 }
-export const islendiYaz = (db: Db, malzemeId: number, hareketIdler: readonly number[]): Promise<unknown> => db.sorgu(
-  'INSERT INTO stok_tutan_islenen (hareket_id, malzeme_id) SELECT x, $1 FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [malzemeId, [...hareketIdler]]);
+export const islendiYaz = async (db: Db, malzemeId: number, hareketIdler: readonly number[], olayIdler: readonly number[]): Promise<void> => {
+  await db.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, hareket_id) SELECT $1, x FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [malzemeId, [...hareketIdler]]);
+  await db.sorgu('INSERT INTO stok_tutan_islenen (malzeme_id, olay_id) SELECT $1, x FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [malzemeId, [...olayIdler]]);
+};

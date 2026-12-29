@@ -45,7 +45,14 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     // Ters sıra: önce a bırakır, b açık kalır.
     const once = kapanisiIsle(ikisi, { tur: 'uygunsuzluk', kayit: 'a' }, 'birakan');
     assert.equal(acilabilir(once[0]!), false);
-    assert.deepEqual(kapanisiIsle(once, { tur: 'uygunsuzluk', kayit: 'b' }, 'birakan'), [], 'iki bırakan kapanıştan sonra dilim kalmaz');
+    // Parça kırmızı durdukça dilimi durur; iki bırakan kapanıştan sonra açılabilir olur.
+    const ikisiBirakti = kapanisiIsle(once, { tur: 'uygunsuzluk', kayit: 'b' }, 'birakan');
+    assert.equal(ikisiBirakti.length, 1);
+    assert.equal(acilabilir(ikisiBirakti[0]!), true);
+    // Hurda ile kapanan kayıt yeniden açılıp bırakan kararla kapanırsa son hüküm geçer.
+    const hurdali = kapanisiIsle(kapanisiIsle(ikisi, { tur: 'uygunsuzluk', kayit: 'b' }, 'birakan'), { tur: 'uygunsuzluk', kayit: 'a' }, 'birakmayan');
+    assert.equal(acilabilir(hurdali[0]!), false);
+    assert.equal(acilabilir(kapanisiIsle(hurdali, { tur: 'uygunsuzluk', kayit: 'a' }, 'birakan')[0]!), true);
   });
 
   test('"yeniden işle" tutmayı sürdürür; lotun sonraki kaydının bırakması kaldırır (S14)', () => {

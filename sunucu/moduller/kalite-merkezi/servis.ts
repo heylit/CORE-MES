@@ -320,10 +320,11 @@ async function kayitYaz(
   await dofGorevleri(db, kullanici, koleksiyon, kimlik, onceki, govde);
   const ayrilanlar = plan === null ? [] : await karantinayaAl(db, kullanici.id, kimlik, govde, plan);
   const kapandi = koleksiyon === UYGUNSUZLUK_KOLEKSIYONU && kapanmisKayitMi(koleksiyon, govde) && !kapanmisKayitMi(koleksiyon, onceki);
-  if (kapandi) await kapanisiYaz(db, kimlik, govde, kullanici.id);
   const uyari = kapandi && (serbestBirakmaIstegi(koleksiyon, onceki, govde) || (istemciden && await yenidenIsleneniSorarMi(db, kimlik, govde)))
     ? await karantinadanSerbestBirak(db, kullanici.id, kimlik, govde, karantinaHedefKonumId, serbestMiktarlar)
     : kapandi ? await birakilmamisUyarisi(db, kimlik, govde) : null;
+  // Bırakma hareketlerinden sonra yazılır: kapanış deftere, bıraktığı parçanın ardından girer.
+  if (kapandi) await kapanisiYaz(db, kimlik, govde, kullanici.id);
   if (uyari !== null) return { surum, uyari };
   const soylenir = istemciden && koleksiyon === UYGUNSUZLUK_KOLEKSIYONU ? ayirmaSoylenir(onceki, govde) : null;
   return { surum, ...(soylenir === null ? null : await ayirmaIletisiOku(db, kimlik, govde, soylenir === 'ilk', ayrilanlar)) };
