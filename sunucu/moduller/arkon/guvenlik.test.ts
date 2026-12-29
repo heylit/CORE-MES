@@ -2369,6 +2369,54 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.deepEqual((await yokla(yeni)).iletiler, [], 'boş tabloda ilerleyen sayaç (3394 CI) yeniden yükletmez');
     });
 
+    test('önce kimlik alıp sonra kesinleşen ileti kaçmaz: aradan geçen ileti imleci onun ötesine taşımaz; geri alınan ekleme kuyruğu durdurmaz', async () => {
+      const yokla = async (son?: number) => (await istek<{ son: number; iletiler: Record<string, unknown>[] }>(
+        yonetici, 'GET', `/arkon/iletiler?kaynak=gec-o${son === undefined ? '' : `&son=${son}`}`)).govde;
+      const no = (c: { iletiler: Record<string, unknown>[] }) => c.iletiler.map((i) => i['mid']);
+      const s0 = (await yokla()).son;
+      let birak = (): void => undefined;
+      const kapi = new Promise<void>((t) => { birak = t; });
+      let yazildi = (): void => undefined;
+      const yazildiMi = new Promise<void>((t) => { yazildi = t; });
+      const gec = vt().tx(async (db) => { await sorgular.iletiEkle(db, 'gec-g', { type: 'progress', mid: 'gec-1' }); yazildi(); await kapi; });
+      await yazildiMi;
+      await vt().tx((db) => sorgular.iletiEkle(db, 'gec-g', { type: 'progress', mid: 'gec-2' }));
+      const ara = await yokla(s0);
+      birak();
+      await gec;
+      const sonra = await yokla(ara.son);
+      assert.deepEqual([...no(ara), ...no(sonra)].sort(), ['gec-1', 'gec-2'], 'iki ileti de birer kez gelir');
+      await assert.rejects(vt().tx(async (db) => { await sorgular.iletiEkle(db, 'gec-g', { type: 'progress', mid: 'gec-3' }); throw new Error('geri'); }));
+      await vt().tx((db) => sorgular.iletiEkle(db, 'gec-g', { type: 'progress', mid: 'gec-4' }));
+      assert.deepEqual(no(await yokla(sonra.son)), ['gec-4']);
+    });
+
+    test('okuma görüntüsü alındıktan sonra kesinleşen ileti yolda sayılır, geri alınan sayılmaz', async () => {
+      for (const [mid, kesinlesir] of [['gr-1', true], ['gr-2', false]] as const) {
+        const son = (await vt().tek<{ id: number }>('SELECT max(id)::float8 AS id FROM arkon_ileti'))!.id;
+        let birak = (): void => undefined;
+        const kapi = new Promise<void>((t) => { birak = t; });
+        let yazildi = (): void => undefined;
+        const yazildiMi = new Promise<void>((t) => { yazildi = t; });
+        const gec = vt().tx(async (db) => {
+          await sorgular.iletiEkle(db, 'gor-g', { type: 'progress', mid });
+          yazildi();
+          await kapi;
+          if (!kesinlesir) throw new Error('geri');
+        }).catch(() => undefined);
+        await yazildiMi;
+        await vt().tx((db) => sorgular.iletiEkle(db, 'gor-g', { type: 'progress', mid: `${mid}-b` }));
+        await vt().okumaTx(async (db) => {
+          const { tavan } = await sorgular.iletiAraligi(db);
+          assert.equal(tavan, son + 2);
+          assert.equal(await sorgular.bekleyenIleti(db, son, tavan!), son + 1, 'süren işlemin iletisi yolda');
+          birak();
+          await gec;
+          assert.equal(await sorgular.bekleyenIleti(db, son, tavan!), kesinlesir ? son + 1 : null);
+        });
+      }
+    });
+
     test('eski iletiler kayıt işleminde değil, arka plan işinde silinir: ileti eklemek eski satıra dokunmaz, iş 15 dakikadan eskiyi siler', async () => {
       const eski = (await vt().tek<{ id: number }>("INSERT INTO arkon_ileti (kaynak, govde, zaman) VALUES ('budama-g', '{}', now() - interval '16 minutes') RETURNING id::int AS id"))!.id;
       assert.equal((await istek(yonetici, 'POST', '/arkon/iletiler', { ileti: { type: 'progress', id: 'bd', mid: 'bd-1' }, kaynak: 'budama-g' })).durum, 200);
