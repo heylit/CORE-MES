@@ -92,6 +92,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /plan/senaryolar/:id/vazgec': 'plan.studyo',
   'GET /plan/planlama-kaynagi': KAYNAK_OKUR,
   'GET /plan/planlanabilirlik': PLANLANABILIRLIK_OKUR,
+  'GET /plan/adim-nedenleri': PLANLANABILIRLIK_OKUR,
   'GET /plan/planlanabilirlik/rotalar': PLANLANABILIRLIK_OKUR,
   'GET /plan/planlama-kapasitesi': KAYNAK_OKUR,
   'GET /plan/satin-alma-eki': KAYNAK_OKUR,

@@ -1148,20 +1148,28 @@ function nedenSecenekleri(b: Baglam, i: Is): NedenSecenegi[] {
     };
     const merkezHedefi = ist === undefined ? null : hedef('is-merkezi', ist.isMerkeziId, o.merkezler.get(ist.isMerkeziId));
     return {
-      istasyon, istasyonAktif: yer?.tur === 'kisi' || ist?.aktif === true, insanli: ist?.insanli === true, sureVar, gorunur: ist === undefined || merkezGorunur(ist.isMerkeziId),
+      istasyon, istasyonAktif: ist === undefined ? yer?.tur === 'kisi' : ist.aktif, insanli: ist?.insanli === true, sureVar, gorunur: ist === undefined || merkezGorunur(ist.isMerkeziId),
       merkez: merkezHedefi === null ? null : { hedef: merkezHedefi, acik: o.duzenler.some((d) => (d.merkez.get(merkezHedefi.id)?.size ?? 0) > 0) },
       secili: yer === null || yer.tur === 'istasyon' ? null : olc({ tur: yer.tur, id: yer.id })[0] ?? null,
       kaynaklar: istasyonId === null ? [] : (b.istasyonMakineleri.get(istasyonId) ?? []).flatMap(olc),
     };
   };
-  const yeri = (k: RotaKaynagi): number | null => (k.tur === 'istasyon' ? k.id : b.kaynaklar.get(`${k.tur}:${String(k.id)}`)?.istasyon?.id ?? null);
+  // Bir istasyona atanmamış kişi, yetkin olduğu insanlı istasyonlarda çalışır (motorun el tezgâhı da öyle kurulur).
+  const yerleri = (k: RotaKaynagi): (number | null)[] => {
+    if (k.tur === 'istasyon') return [k.id];
+    const ist = b.kaynaklar.get(`${k.tur}:${String(k.id)}`)?.istasyon?.id;
+    if (ist !== undefined || k.tur === 'makine') return [ist ?? null];
+    const yetkin = [...b.istasyonMakineleri].filter(([, l]) => l.some((x) => x.tur === 'kisi' && x.id === k.id)).map(([id]) => id);
+    return yetkin.length === 0 ? [null] : yetkin;
+  };
   const [rotaAna, ...alternatifler] = i.rotaYerleri;
   // Emrin yeri ve süresi önce gelir; süresi boşsa motor rotanınkini okur.
   const sureVar = i.sureDk !== null || rotaAna?.sureVar === true;
   const emirYeri: RotaKaynagi | null = i.kaynak ?? (i.istasyonId == null ? rotaAna?.kaynak ?? null : { tur: 'istasyon', id: i.istasyonId });
-  const ana = secenek(emirYeri, i.istasyonId ?? (emirYeri === null ? null : yeri(emirYeri)), sureVar);
-  const rotadaki = rotaAna !== undefined && (rotaAna.kaynak.tur !== emirYeri?.tur || rotaAna.kaynak.id !== emirYeri.id) ? [secenek(rotaAna.kaynak, yeri(rotaAna.kaynak), sureVar)] : [];
-  return [ana, ...rotadaki, ...alternatifler.map((x) => secenek(x.kaynak, yeri(x.kaynak), x.sureVar))];
+  const ana = (i.istasyonId != null ? [i.istasyonId] : emirYeri === null ? [null] : yerleri(emirYeri)).map((ist) => secenek(emirYeri, ist, sureVar));
+  const yerden = (k: RotaKaynagi, sure: boolean) => yerleri(k).map((ist) => secenek(k, ist, sure));
+  const rotadaki = rotaAna !== undefined && (rotaAna.kaynak.tur !== emirYeri?.tur || rotaAna.kaynak.id !== emirYeri.id) ? yerden(rotaAna.kaynak, sureVar) : [];
+  return [...ana, ...rotadaki, ...alternatifler.flatMap((x) => yerden(x.kaynak, x.sureVar))];
 }
 // Neden cevaba yalnız buradan çıkar: adımın kendi nedeni motorunkinin yerine geçer; adı geçen kaynaklardan biri kullanıcıya kapalıysa ad yazılmaz.
 function hedefGorunur(b: Baglam, h: PlanlanamamaHedefi): boolean {
@@ -3131,12 +3139,14 @@ async function motorOner(db: Db, b: Baglam, satirlar: readonly YerlesimSatiri[],
   // 1952 iş 2b: motorun böldüğü adımın pay adetleri (iş -> pay no -> adet).
   const motorParcaAdetleri = new Map([...m.parca].map(([id, l]) => [id, new Map(l.map((p) => [p.no, p.adet]))]));
   const kuyrukKisisi = new Map([...kisiKuyrugu].flatMap(([kisiId, l]) => l.map((x) => [x.isId, kisiId] as const)));
+  const kuyrukMakinesi = new Map([...kuyruk].flatMap(([makineId, l]) => l.map((x) => [x.isId, makineId] as const)));
   for (const id of m.yerlesmez) {
-    const kisiId = kuyrukKisisi.get(id);
-    const k = kisiId === undefined ? b.isler.get(id)?.kaynak : { tur: 'kisi' as const, id: kisiId };
-    const takvimsiz = (k?.tur === 'makine' || k?.tur === 'kisi') && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
-    const h = k ? kaynakHedefi(b, k) : null;
-    const takvimNedeni = () => (h === null ? NEDEN_OLCULEMEDI : h.tur === 'kisi' ? kisiVardiyasiz(h) : tezgahTakvimsiz([h]));
+    const kisiId = kuyrukKisisi.get(id), makineId = kuyrukMakinesi.get(id), is = b.isler.get(id);
+    const k: Kaynak | null = kisiId !== undefined ? { tur: 'kisi', id: kisiId } : makineId !== undefined ? { tur: 'makine', id: makineId } : is?.kaynak ?? null;
+    const takvimsiz = k !== null && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
+    const h = k === null ? null : kaynakHedefi(b, k);
+    // İş kuyruğa ana yerindeki tezgâhla girer; alternatifi çalışsa da motor onu o tezgâhta bekletir: neden ana yerinkidir.
+    const takvimNedeni = () => (is === undefined ? null : adimKendiNedeni(nedenSecenekleri(b, is).slice(0, 1))) ?? (h === null ? NEDEN_OLCULEMEDI : h.tur === 'kisi' ? kisiVardiyasiz(h) : tezgahTakvimsiz([h]));
     yerlesmeyen.push({ isEmriId: id, neden: nedeni.get(id) ?? (takvimsiz ? takvimNedeni() : MALZEME_BEKLER) });
   }
   const yeniden = [...kuyrukKisisi.keys(), ...[...kuyruk.values()].flatMap((l) => l.map((x) => x.isId)), ...ekAdayli.keys()];
