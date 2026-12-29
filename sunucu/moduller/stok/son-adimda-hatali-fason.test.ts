@@ -94,4 +94,18 @@ describe('stok: fasondan dönen işte son operasyonda hepsi hatalı (gerçek Pos
       assert.deepEqual(await t.stokta(e), { istasyon: 9 });
     });
   }
+  // Dönen 10 parçanın 6'sı istasyonda, 4'ü kabuldedir: ikinci son adım, birincinin istasyondan saydığını yeniden saymaz, kalanı kabulden alır.
+  test('dönen parçanın bir kısmı istasyondayken son operasyon ve tekrarı ayrı ayrı sayılır', async () => {
+    const e = await t.hazir(false, true), ara = await adimi(e, 30), son = await adimi(e, 40);
+    await t.istasyona(e, 6, 40);
+    await ac(e, ara); await yaz(e, ara, 4); await kapat(e, ara);
+    await ac(e, son);
+    await t.karar(await t.hatali(e.id, 4), 'rework');
+    await arttir(e, 30, 6);
+    await arttir(e, 40, 6);
+    const tekrar = await reworkSay(e, 4);
+    await yaz(e, tekrar, 4);
+    await kapat(e, tekrar);
+    assert.deepEqual(await t.stokta(e), { istasyon: 10 });
+  });
 });
