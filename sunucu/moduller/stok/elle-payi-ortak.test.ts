@@ -24,7 +24,9 @@ export interface Cevap<T = unknown> { durum: number; govde: T }
 // Dallı rota (5019): adımlar sırayla; oncul verilmezse bir önceki sıra, boş dizi dal başı. girdi: 1 mamulün hammadde ya da ikinci malzemesi.
 export interface DalAdimi { op: number; dal?: string; oncul?: number[]; carpan?: number; ham?: string; ikinci?: string; ayriIstasyon?: boolean }
 export interface Dizi { id: number; ham: number; ikinci: number; konum: number; statuler: number[] }
-export function ellePayiOrtami(ad: string) {
+// lotlu: canlıdaki gibi "Üretim lotu akışı" açık; malzeme depodan işe verilir ve lot verişte doğar. Kapalı akışta malzeme istasyonda lotsuz durur.
+export interface OrtamSecenegi { lotlu?: boolean }
+export function ellePayiOrtami(ad: string, secenek: OrtamSecenegi = {}) {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
@@ -99,6 +101,18 @@ export function ellePayiOrtami(ad: string) {
   };
   const surum = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
 
+  const depoGozu = async (): Promise<number> => (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'EP-DEPO'"))?.id
+    ?? (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT min(id), 'EP-DEPO', 'ORN depo', 'depo_zemini' FROM stok_depo RETURNING id"))!.id;
+  const lotluVer = async (emir: number, malzemeId: number, miktar: string): Promise<void> => {
+    const olur = async <T>(c: Promise<Cevap<T>>): Promise<T> => { const r = await c; assert.equal(r.durum, 200, JSON.stringify(r.govde)); return r.govde; };
+    const goz = await depoGozu();
+    await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId, miktar, konumId: goz }] }));
+    const partiId = (await o().sahip.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [malzemeId]))!.id;
+    const { teslim } = await olur(istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId, miktar, statuId: null, partiId, kaynak: { konumId: goz }, hedef: { istasyonId }, uretimEmriId: emir, kartOnayi: true, not: null, kaynakKimligi: randomUUID() }));
+    await olur(istek('operator', 'POST', `/stok/teslimler/${teslim.id}/teslim-al`, { surum: teslim.surum, alinan: miktar }));
+  };
+
   // 3 adımlı iş; hammadde OP10'da, istenirse ikinci malzeme ikinciOp'ta girer. statusuz: Reçete ve Rota'da adım hâli açılmamış.
   async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[] } = {}): Promise<Dizi> {
     istasyonId = await istasyonAc();
@@ -132,7 +146,7 @@ export function ellePayiOrtami(ad: string) {
     if (g.ikinciOp !== undefined) await bilesen(g.ikinciOp, ikinci, '2');
     const depo = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_depo ORDER BY id LIMIT 1'))!.id;
     const konum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) VALUES ($1, $2, 'istasyon', $3) RETURNING id", [depo, `EP-IST-${istasyonId}`, istasyonId]))!.id;
-    const koy = (m: number, miktar: string) => o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
+    const koy = (m: number, miktar: string) => secenek.lotlu === true ? lotluVer(id, m, miktar) : o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
     if (g.stok !== '0') await koy(ham, g.stok ?? '45');
     if (g.ikinciOp !== undefined || g.adimlar?.some((a) => a.ikinci !== undefined)) await koy(ikinci, '18');
     return { id, ham, ikinci, konum, statuler };
@@ -239,6 +253,8 @@ export function ellePayiOrtami(ad: string) {
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('EP-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     hurdaNedeni = (await ortam.sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('EP-H', 'Deneme nedeni', 900) RETURNING id"))!.id;
     await malKabulAlaniCiz(ortam.vt, 'EP-KABUL');
+    if (secenek.lotlu === true) await ortam.sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', 'true'::jsonb, $1) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [yoneticiId]);
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     cerezler.set('yonetici', String(giris.headers['set-cookie']).split(';')[0] ?? '');
   });
@@ -246,5 +262,5 @@ export function ellePayiOrtami(ad: string) {
     await ortam?.kaldir();
   });
 
-  return { kanalSec, o, kim, tx, istek, adim, surum, kur, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, yonetici: () => yoneticiId, istasyon: () => istasyonId };
+  return { kanalSec, o, kim, tx, istek, adim, surum, kur, lotluVer, ver, verildi, makineVer, baskaIstasyona, dagit, kolAyir, yolla, uyarilar, sayimYaz, basla, bitir, say, stok, hizmetSiparisi, toplam, pay, denkMi, eksikDer, yonetici: () => yoneticiId, istasyon: () => istasyonId };
 }
