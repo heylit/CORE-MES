@@ -658,6 +658,36 @@ describe('PlanSirasi 4662 D2 kanban ve sipariş sıralaması', () => {
     expect([yazilan, yerlestir.mock.calls, yap.mock.calls]).toEqual([[], [], []]);
   });
 
+  it('Emirler · Kanban: bir adımı başlamış emir, kalan adımı plandan çıkabilse de sürüklenerek Plansız\'a geçmez', () => {
+    const yap = vi.fn();
+    const surende = emir('C1', { adimlar: [{ id: 'C1.10', ad: 'Torna', adaylar: ['T1'] }, { id: 'C1.20', ad: 'Freze', adaylar: ['T1'] }] });
+    const isler = { ...ISLER, 'C1.10': { ...isi('C1.10', 8), basladi: true }, 'C1.20': isi('C1.20', 30) };
+    kur({ bakis: 'emir', kip: 'kanban', kartlar: KARTLAR.map((k) => (k.kok === 'C1' ? { ...k, emirler: [surende] } : k)), m: { isler, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, cikar: { emirler: new Set(['B1', 'C1']), yap } });
+    const plansiz = document.querySelector<HTMLElement>('[data-sutun="plansiz"] .tc-pyq-psb-kartlar')!;
+    expect(kart('k:C1').closest('[data-sutun]')?.getAttribute('data-sutun')).toBe('uretimde');
+    fireEvent.dragStart(kart('k:C1'), { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    const ustunde = ustYari(createEvent.dragOver(plansiz));
+    fireEvent(plansiz, ustunde);
+    expect(ustunde.defaultPrevented).toBe(false);
+    expect(screen.getByText('İşi başlamış emir plandan çıkmaz.')).toBeTruthy();
+    fireEvent(plansiz, ustYari(createEvent.drop(plansiz)));
+    expect(yap).not.toHaveBeenCalled();
+  });
+
+  it('etki beklerken arama hiç emir bırakmasa da Uygula ve Vazgeç durur; Vazgeç denince boş liste kalkar', async () => {
+    for (const kip of ['kanban', 'tablo'] as const) {
+      const { r, o } = kur({ bakis: 'emir', kip });
+      if (kip === 'kanban') fireEvent.keyDown(kart('e:A2'), { key: 'ArrowDown' });
+      else fireEvent.keyDown(within(satir('e:A2')).getByRole('button', { name: /ORN-UE-A2 sırasını değiştir/ }), { key: 'ArrowDown' });
+      await screen.findByRole('button', { name: 'Uygula' });
+      r.rerender(<PlanSirasi {...o} gorunenKartlar={new Set()} />);
+      expect(screen.getByRole('button', { name: 'Uygula' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => { expect(document.querySelector('.tc-pyq-ps')).toBeNull(); });
+      cleanup();
+    }
+  });
+
   it('Emirler · Kanban: kısa kartta malzeme eksikse işareti var; tam no, kod ve operasyon ipucunda', () => {
     const l = [{ kod: 'ORN-M', ad: 'ORN çubuk', birim: 'kg', adimId: null, ihtiyac: 5, stoktan: 0, siparisten: 0, eksik: 5, durum: 'eksik' as const, an: null, siparisler: [] }];
     kur({ bakis: 'emir', kip: 'kanban', malzeme: { C1: l } });
