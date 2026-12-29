@@ -241,7 +241,7 @@ describe('AnaSayfa rol panosu, Komuta merkezi (kart 1585, 4594 a)', () => {
 
   it('sahnenin kendi temasi ve tema dugmesi yok; uygulamanin temasini izler (4609)', () => {
     const { container } = render(<MemoryRouter><AnaSayfa kartlar={[]} kaynaklar={[isKaynagi('plan-is', 'Plan', () => [])]} islemler={[]} /></MemoryRouter>);
-    expect(container.querySelector('.tc-km')?.hasAttribute('data-theme')).toBe(false);
+    expect(container.querySelector('.tc-komuta')?.hasAttribute('data-theme')).toBe(false);
     expect(screen.queryByRole('button', { name: /Aydınlık|Karanlık/ })).toBeNull();
   });
 
