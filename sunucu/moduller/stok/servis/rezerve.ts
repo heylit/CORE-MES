@@ -431,7 +431,7 @@ export async function eksiOnceCikislariGeriAl(
     const son = i === adimlar.length - 1, satirlar = son ? [...a.cikislar, ...yeniler] : a.cikislar;
     if (haller === null || !son) {
       const sartlilar = satirlar.filter((h) => h.kaliteDurumu === 'sartli');
-      const sartlidan = son && sartli !== null ? [sartli.miktar > sartli.bekleyenden ? sartli.miktar - sartli.bekleyenden : 0n, a.miktar, cikisToplami(sartlilar)].reduce((x, z) => (z < x ? z : x)) : 0n;
+      const sartlidan = son && sartli !== null ? [sartli.miktar, a.miktar, cikisToplami(sartlilar)].reduce((x, z) => (z < x ? z : x)) : 0n;
       if (sartlidan > 0n) await cikislariGeriAl(db, y, malzemeId, sartlilar, sartlidan, cikisNedeni);
       yeniler.push(...await cikislariGeriAl(db, y, malzemeId, son && sartli !== null ? satirlar.filter((h) => h.kaliteDurumu !== 'sartli') : satirlar, a.miktar - sartlidan, cikisNedeni));
       continue;
