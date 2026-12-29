@@ -10,7 +10,8 @@ type Kisi = string;
 
 // Aynı kurulumla koşan test dosyalarının ortağı (kendi testi yoktur). describe içinde çağrılır; kancaları kaydeder.
 export function taslaktanCanliyaOrtami() {
-  const { c, vt, ortamAl, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, durum, tip, girdiyiIstasyonaKoy } = planTestOrtami();
+  const o = planTestOrtami();
+  const { c, vt, ortamAl, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, durum, tip, girdiyiIstasyonaKoy } = o;
   // Dizme şimdiyi çeyrek saate yuvarlar: test sürerken sınır geçilirse başlaması geçen iş kayar ve beklenen cevap değişir. Her test kendi
   // başladığı anda durur.
   // saat-serbest: motor planın ilk gününü kendi gerçek saatinden alır; sabit bir tarih verilirse plan ile sunucunun şimdisi ayrı günlere düşer.
@@ -93,6 +94,6 @@ export function taslaktanCanliyaOrtami() {
 
   return {
     c, vt, ortamAl, tip, girisCerezi, kisiEkle, tamam, istek, yeniAdim, isEmirleriAc, girdiyiIstasyonaKoy, GEREKCE, CANLIYA, bekle, calismaOku, calismaKaydet, planla, temizle, kur, govde, yayinla, taslagim, tasi,
-    diz, fark, gorulen, dokum, planSurumu, makineA, makineB,
+    diz, fark, gorulen, dokum, planSurumu, makineA, makineB, planOrtami: o,
   };
 }

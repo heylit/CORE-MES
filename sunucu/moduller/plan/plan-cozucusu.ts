@@ -170,8 +170,8 @@ export function sanalAdimAdetleriyle<K extends { durum: unknown; ek: unknown } |
 const KISI_TEZGAHI = 'kisi-';
 const kisiIdOf = (m: string): number | null => (m.startsWith(KISI_TEZGAHI) ? kisiTezgahiCoz(m)?.kisiId ?? NaN : null);
 type KisiYerlesimi = NonNullable<Awaited<ReturnType<PlanMotoruCozucusu>>['kisiYerlesimleri']>[number];
-// Motorda karşılığı olmayan kuyruk işi: adım ürünün yürürlükteki rotasında yok (983 b), emir ya da ürünü okunamadı.
-const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım ürünün yürürlükteki rotasında ya da emirlerde bulunamadı.');
+// Motorda karşılığı olmayan kuyruk işi: adım emrin rotasında yok, emir ya da ürünü okunamadı.
+const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım emrin rotasında ya da emirlerde bulunamadı.');
 // Öncülü yerleşmeyen iş bekler (981 a-1): öncül kuyrukta yerleşmedi ya da motorda tezgâhı yok (pasif makine, kişi kaynağı).
 // Kaynakta adayı boşaltan sebep (adayNedeni) önce gelir: kuyruğun tezgâhı adaylara eklendiğinden pasif makinedeki iş motorda 'aday'
 // değil 'zaman' çıkar, gerçek sebep yine kaynaktadır. 2780: 'zaman' aday tezgâhların ölçüsüyle tek nedene iner (zamanNedeni).
