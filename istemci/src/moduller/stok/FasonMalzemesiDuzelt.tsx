@@ -7,7 +7,7 @@ import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { KonumSecici, RAFA_DISI_KONUMLAR, type KonumSecimi } from './KonumSecici.tsx';
-import { hataMetni, KABUL_UYARISI_MS } from './ortak.tsx';
+import { hareketUyarisi, hataMetni } from './ortak.tsx';
 
 type Duzeltilen = Hareket & { fasonMalzemesi: NonNullable<Hareket['fasonMalzemesi']> };
 export const duzeltilenMi = (h: Hareket): h is Duzeltilen => h.fasonMalzemesi !== undefined;
@@ -20,7 +20,8 @@ function useDuzelt(h: Duzeltilen, ileti: string, kapat: () => void, sorulan?: (k
     gonder: (g, deneme) => api.post(`/stok/hareketler/${String(h.id)}/fason-malzemesi`, g, deneme),
     onSuccess: async (cevap) => {
       bildir('tamam', ileti);
-      if (cevap.uyari !== undefined) bildir('uyari', cevap.uyari, { sure: KABUL_UYARISI_MS });
+      const not = hareketUyarisi(cevap);
+      if (not !== null) bildir('uyari', not.metin, { sure: not.sure });
       kapat();
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },

@@ -33,8 +33,9 @@ describe('geri alınan çıkışın malzemesi lotun açık uygunsuzluğuna katı
       const { x, lot } = await t.kur();
       const h = await t.cikis(x, lot, 45);
       await t.ac(lot, { miktar });
-      const uyari = await t.geriAl(h);
+      const { uyari, uyariKalir } = (await t.geriAlDene(h)).govde;
       assert.deepEqual(await t.stokHali(lot), hali);
+      assert.equal(uyariKalir, miktar < 60 ? true : undefined, 'serbest giren varken ileti kapatılana kadar durur');
       assert.ok(uyari?.includes(soylenen) === true, uyari);
       assert.equal(uyari.includes('miktarı doldu'), miktar < 60);
     });

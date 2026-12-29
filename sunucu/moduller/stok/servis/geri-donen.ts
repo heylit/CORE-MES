@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { HareketCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { type GeriDonen, kararliLotaDondu, netDonenler } from '../geri-donen-kurallar.ts';
+import { type GeriDonen, type GeriDonenNotu, kararliLotaDondu, netDonenler } from '../geri-donen-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
@@ -10,7 +10,7 @@ import * as sorgular from '../sorgular.ts';
 // katılması gerekir. Uygunsuzluk Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama kurar.
 
 // Dönen: lot başına söylenecek metin; söyleyecek bir şey yoksa lot haritada yoktur.
-export type GeriDonenAyirici = (db: Db, kisiId: number, donenler: readonly GeriDonen[]) => Promise<ReadonlyMap<number, string>>;
+export type GeriDonenAyirici = (db: Db, kisiId: number, donenler: readonly GeriDonen[]) => Promise<ReadonlyMap<number, GeriDonenNotu>>;
 let ayirici: GeriDonenAyirici | null = null;
 export function geriDonenAyiriciKaydet(a: GeriDonenAyirici | null): void { ayirici = a; }
 
@@ -41,7 +41,10 @@ export async function geriDoneniAyir(db: Db, kisiId: number, eskiler: readonly (
   const satirlar = (await sorgular.partilerinSatirlari(db, partiler)).map((s) => ({ ...s, miktar: binde(s.miktar), yolda: binde(s.yolda) }));
   const donenler = netDonenler(yazilan.map((h) => ({ ...h, miktar: binde(h.miktar) })), satirlar, lotlar);
   if (donenler.length === 0) return cevap;
-  const soylenen = ayirici === null ? new Map<number, string>() : await ayirici(db, kisiId, donenler);
-  const metinler = partiler.flatMap((p) => soylenen.get(p) ?? kararliLotaDondu(donenler.filter((d) => d.partiId === p), satirlar) ?? []);
-  return metinler.length === 0 ? cevap : { ...cevap, uyari: metinler.join(' ') };
+  const soylenen = ayirici === null ? new Map<number, GeriDonenNotu>() : await ayirici(db, kisiId, donenler);
+  const notlar = partiler.flatMap((p): GeriDonenNotu[] => {
+    const not = soylenen.get(p), kararli = not === undefined ? kararliLotaDondu(donenler.filter((d) => d.partiId === p), satirlar) : null;
+    return not !== undefined ? [not] : kararli === null ? [] : [{ metin: kararli, serbest: true }];
+  });
+  return notlar.length === 0 ? cevap : { ...cevap, uyari: notlar.map((n) => n.metin).join(' '), ...(notlar.some((n) => n.serbest) ? { uyariKalir: true as const } : {}) };
 }

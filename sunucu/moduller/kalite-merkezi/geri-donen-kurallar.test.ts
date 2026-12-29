@@ -19,7 +19,8 @@ test('miktarı boş kayıt dönenin hepsini alır; yazılı kayıt yalnız eksi�
 });
 
 describe('geriDonenMetni', () => {
-  const metin = (o: Partial<LotunGeriDoneni>): string | null => geriDonenMetni({ lotNo: 'ORN-L-1', katilan: [], kalan: [], dolu: [], kapanan: null, ...o });
+  const not = (o: Partial<LotunGeriDoneni>) => geriDonenMetni({ lotNo: 'ORN-L-1', katilan: [], kalan: [], dolu: [], kapanan: null, ...o });
+  const metin = (o: Partial<LotunGeriDoneni>): string | null => not(o)?.metin ?? null;
   const katilan = [{ no: 'ORN-1', donenler: [g(30)] }];
   test('hepsi katıldı; katılan yok ve söyleyecek kayıt yok', () => {
     assert.equal(metin({ katilan }), 'Lot ORN-L-1: geri gelen 30 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi.');
@@ -27,8 +28,11 @@ describe('geriDonenMetni', () => {
   });
   test('miktarı dolan kayıt ve kapanmış kayıt: serbest giren miktar ve yapılacak iş söylenir', () => {
     assert.equal(metin({ katilan, kalan: [g(15)], dolu: ['ORN-1'], kapanan: { no: 'ORN-0', karar: 'Hurda' } }),
-      'Lot ORN-L-1: geri gelen 30 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi. Kalan 15 kg serbest girdi; açık uygunsuzluğun (ORN-1) miktarı doldu. O da uygunsuzsa kayıttaki miktarı artırın.');
+      'Lot ORN-L-1: geri gelen 30 kg ORN-1 uygunsuzluğuna katıldı, kırmızı girdi. Kalan 15 kg serbest girdi; kaydın miktarı doldu. Kaliteye haber verin: o da uygunsuzsa kayıttaki miktar artırılsın.');
+    assert.equal(metin({ kalan: [g(15)], dolu: ['ORN-1'] }),
+      'Lot ORN-L-1: geri gelen 15 kg serbest girdi; açık uygunsuzluğun (ORN-1) miktarı doldu. Kaliteye haber verin: o da uygunsuzsa kayıttaki miktar artırılsın.');
     assert.equal(metin({ kalan: [g(45)], kapanan: { no: 'ORN-0', karar: 'Hurda' } }),
-      'Lot ORN-L-1: geri gelen 45 kg serbest girdi; lot ORN-0 uygunsuzluğunda "Hurda" kararı aldı. O da uygunsuzsa yeni uygunsuzluk açın.');
+      'Lot ORN-L-1: geri gelen 45 kg serbest girdi; lot ORN-0 uygunsuzluğunda "Hurda" kararı aldı. Kaliteye haber verin: o da uygunsuzsa yeni uygunsuzluk açılsın.');
+    assert.deepEqual([{ katilan }, { katilan, kalan: [g(15)], dolu: ['ORN-1'] }].map((o) => not(o)?.serbest), [false, true]);
   });
 });

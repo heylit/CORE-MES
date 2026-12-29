@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { type GeriDonen, karariBekleyenHataliLotlar, partiKaliteDurumuYap, uygunsuzlukAyirmalari } from '../stok/disari.ts';
+import { type GeriDonen, type GeriDonenNotu, karariBekleyenHataliLotlar, partiKaliteDurumuYap, uygunsuzlukAyirmalari } from '../stok/disari.ts';
 import { kaydaSayilir, sayilanKirmizilar } from './etkilenen-parca-kurallar.ts';
 import { geriDonenMetni, katilanlar } from './geri-donen-kurallar.ts';
 import { ayrilacakMiktar, bindeMetni, ncrKarantinaMiktari, serbestBirakanMrb, UYGUNSUZLUK_KAPALI } from './kurallar.ts';
@@ -51,7 +51,7 @@ async function kapananKayit(db: Db, donenler: readonly GeriDonen[]): Promise<{ n
   return null;
 }
 
-export async function geriDoneniAyir(db: Db, kisiId: number, donenler: readonly GeriDonen[]): Promise<ReadonlyMap<number, string>> {
+export async function geriDoneniAyir(db: Db, kisiId: number, donenler: readonly GeriDonen[]): Promise<ReadonlyMap<number, GeriDonenNotu>> {
   const partiler = [...new Set(donenler.map((d) => d.partiId))];
   // Kararı müşteri iadesinde ya da hatalı parça kaydında bekleyen lotun kararı oradadır.
   const iadeler = await iadeKarariBekleyenPartiler(db, partiler), hatalilar = await karariBekleyenHataliLotlar(db, partiler);
@@ -69,15 +69,15 @@ export async function geriDoneniAyir(db: Db, kisiId: number, donenler: readonly 
     kalan = [...kalan.filter((d) => !buna.includes(d)), ...sonuc.kalan];
     if (kalan.length === 0) break;
   }
-  const metinler = new Map<number, string>();
+  const notlar = new Map<number, GeriDonenNotu>();
   for (const partiId of partiler) {
     const lotun = donenler.filter((d) => d.partiId === partiId), kalani = kalan.filter((d) => d.partiId === partiId);
-    const metin = geriDonenMetni({
+    const not = geriDonenMetni({
       lotNo: lotun[0]!.lotNo, kalan: kalani, dolu: dolu.filter((x) => kalani.some(x.uyar)).map((x) => x.no),
       katilan: katilan.map((k) => ({ no: k.no, donenler: k.donenler.filter((d) => d.partiId === partiId) })).filter((k) => k.donenler.length > 0),
       kapanan: kalani.length === 0 ? null : await kapananKayit(db, kalani),
     });
-    if (metin !== null) metinler.set(partiId, metin);
+    if (not !== null) notlar.set(partiId, not);
   }
-  return metinler;
+  return notlar;
 }

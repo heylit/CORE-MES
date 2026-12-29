@@ -8,6 +8,8 @@ export interface GeriDonen {
   partiId: number; lotNo: string; birim: string; cikisZamani: string;
   konumId: number; statuId: number | null; kalite: 'serbest' | 'sartli'; miktar: bigint; uretimEmriId: number | null;
 }
+// Lot için kişiye söylenen; serbest: malzeme kullanılabilir hâlde girdi.
+export interface GeriDonenNotu { metin: string; serbest: boolean }
 export type DonenLot = Pick<GeriDonen, 'partiId' | 'lotNo' | 'birim' | 'cikisZamani'>;
 export interface YazilanHareket {
   partiId: number | null; hedefPartiId: number | null; kaynakKonumId: number | null; hedefKonumId: number | null; kaynakStatuId: number | null; hedefStatuId: number | null;

@@ -1,4 +1,4 @@
-import { donenMetni, girdigiHal, type GeriDonen } from '../stok/disari.ts';
+import { donenMetni, girdigiHal, type GeriDonen, type GeriDonenNotu } from '../stok/disari.ts';
 
 // 5488: elle geri alınan çıkışla lota dönen malzeme uygunsuzluğa nasıl katılır, kişiye ne söylenir (saf hesap).
 
@@ -24,13 +24,15 @@ export interface LotunGeriDoneni {
   // Kalan için uyan ama miktarı dolmuş açık kayıtlar; çıkıştan sonra parçayı bırakmayan kararla kapanmış son kayıt.
   dolu: readonly string[]; kapanan: { no: string; karar: string } | null;
 }
-export function geriDonenMetni(l: LotunGeriDoneni): string | null {
+// serbest: malzeme başka işe verilebilir durumda girdi, kişiyi uyaran yalnız bu metindir.
+export function geriDonenMetni(l: LotunGeriDoneni): GeriDonenNotu | null {
   const cumleler = l.katilan.map((k) => `geri gelen ${donenMetni(k.donenler)} ${k.no} uygunsuzluğuna katıldı, kırmızı girdi.`);
   if (l.kalan.length > 0) {
     const giren = `${l.katilan.length > 0 ? 'kalan' : 'geri gelen'} ${donenMetni(l.kalan)} ${girdigiHal(l.kalan)} girdi`;
-    if (l.dolu.length > 0) cumleler.push(`${giren}; açık uygunsuzluğun (${l.dolu.join(', ')}) miktarı doldu. O da uygunsuzsa kayıttaki miktarı artırın.`);
-    else if (l.kapanan !== null) cumleler.push(`${giren}; lot ${l.kapanan.no} uygunsuzluğunda "${l.kapanan.karar}" kararı aldı. O da uygunsuzsa yeni uygunsuzluk açın.`);
+    const soylenmemis = l.dolu.filter((no) => !l.katilan.some((k) => k.no === no));
+    if (l.dolu.length > 0) cumleler.push(`${giren}; ${soylenmemis.length === 0 ? 'kaydın' : `açık uygunsuzluğun (${soylenmemis.join(', ')})`} miktarı doldu. Kaliteye haber verin: o da uygunsuzsa kayıttaki miktar artırılsın.`);
+    else if (l.kapanan !== null) cumleler.push(`${giren}; lot ${l.kapanan.no} uygunsuzluğunda "${l.kapanan.karar}" kararı aldı. Kaliteye haber verin: o da uygunsuzsa yeni uygunsuzluk açılsın.`);
   }
   if (cumleler.length === 0) return null;
-  return `Lot ${l.lotNo}: ${cumleler.map((c, i) => (i === 0 ? c : c.charAt(0).toLocaleUpperCase('tr') + c.slice(1))).join(' ')}`;
+  return { metin: `Lot ${l.lotNo}: ${cumleler.map((c, i) => (i === 0 ? c : c.charAt(0).toLocaleUpperCase('tr') + c.slice(1))).join(' ')}`, serbest: l.kalan.length > 0 };
 }

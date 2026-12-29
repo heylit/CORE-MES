@@ -148,13 +148,15 @@ const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin
 // uyariEkranda: kabulün uyarılarını ekran sonucun yanında kendi gösterir ve sonuç gözün önündedir; bildirim çıkmaz. Uzun formda sonuç
 // ekranın dışında kalabilir, orada uyarı bildirimle de verilir.
 // Bildirimle verilen kabul uyarısı kapanınca başka yerde okunmaz: olağan bildirimden uzun durur.
-export const KABUL_UYARISI_MS = 15_000;
+const KABUL_UYARISI_MS = 15_000;
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
 // Hareket yazıldı ama kişinin bilmesi gereken bir sonucu var (kararı bekleyen parça düştü, geri dönen parça uygunsuzluğa katıldı).
-export const hareketUyarisi = (cevap: unknown): string | null => {
+// Kalan uyarı başka yerde okunmaz: kişi kapatana kadar (bir gün) durur.
+const KALAN_UYARI_MS = 86_400_000;
+export const hareketUyarisi = (cevap: unknown): { metin: string; sure: number } | null => {
   const c = cevap as Partial<HareketCevabi> | null | undefined;
-  return Array.isArray(c?.hareketIdler) ? c.uyari ?? null : null;
+  return Array.isArray(c?.hareketIdler) && c.uyari !== undefined ? { metin: c.uyari, sure: c.uyariKalir === true ? KALAN_UYARI_MS : KABUL_UYARISI_MS } : null;
 };
 // Sonuç satırının yanında durur: kişinin birine haber vermesi gerekebilir, bildirim gibi kendiliğinden kapanmaz.
 export function KabulUyarilari({ uyarilar }: { uyarilar: readonly string[] }) {
@@ -197,7 +199,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', fazla === null ? basarili : `${basarili} ${fazla}`);
       if (!uyariEkranda()) for (const u of kabulUyarilari(cevap)) bildir('uyari', u, { sure: KABUL_UYARISI_MS });
       const hareketNotu = hareketUyarisi(cevap);
-      if (hareketNotu !== null) bildir('uyari', hareketNotu, { sure: KABUL_UYARISI_MS });
+      if (hareketNotu !== null) bildir('uyari', hareketNotu.metin, { sure: hareketNotu.sure });
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },

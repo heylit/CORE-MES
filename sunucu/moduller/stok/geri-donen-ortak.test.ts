@@ -4,7 +4,7 @@ import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 // 5488 dosyalarının ortağı: 60 birimlik ham madde lotu, elle çıkış, uygunsuzluk ve "Geri al". Veriler uydurmadır (ORN-). describe içinde bir kez çağrılır.
 export const BIRAK = 'Olduğu gibi kullan (müşteri onaylı)';
 export interface Kayit { kimlik: string; no: string; govde: Record<string, unknown>; surum: number }
-type Cevap = { durum: number; govde: { mesaj?: string; uyari?: string; hareketIdler?: number[]; surum?: number } };
+type Cevap = { durum: number; govde: { mesaj?: string; uyari?: string; uyariKalir?: true; hareketIdler?: number[]; surum?: number } };
 export function geriDonenOrtami(ad: string) {
   const t = fasonOrtami(ad);
   const { o, istek } = t;

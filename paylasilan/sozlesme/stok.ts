@@ -1280,7 +1280,8 @@ export type TopluGeriAlKomutu = z.output<typeof topluGeriAlGovdesi>;
 
 // Yazma komutlarının ortak cevabı: yazılan hareketler (kimlikler) ve onaylı eksi olup olmadığı.
 // uyari: karar bekleyen ya da red parça düşüldüyse kullanıcıya gösterilecek not (135, 147 b).
-export const hareketCevabi = z.object({ hareketIdler: z.array(z.number().int()), onayliEksi: z.boolean(), uyari: z.string().optional() });
+// uyariKalir: uyarı başka yerde okunmayan bir işi söyler (5488: uygunsuz olabilecek malzeme serbest girdi); kişi kapatana kadar ekranda durur.
+export const hareketCevabi = z.object({ hareketIdler: z.array(z.number().int()), onayliEksi: z.boolean(), uyari: z.string().optional(), uyariKalir: z.literal(true).optional() });
 export type HareketCevabi = z.output<typeof hareketCevabi>;
 // 4638: mal kabulde emre ayrılan malzemenin Rezerve fişi (ayırma yoksa null); satır emir ve malzeme başına.
 export const rezerveFisiOzeti = z.object({

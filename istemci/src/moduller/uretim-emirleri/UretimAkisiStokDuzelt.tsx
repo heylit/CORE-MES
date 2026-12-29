@@ -18,7 +18,8 @@ import { yerMetni } from './uretim-akisi-yer.ts';
 // işlemde yazar, kayıt silinmez. Düzeltilemeyen satırda Düzelt pasif, nedeni satırda yazılı.
 
 // Stok kaydının uyarısı kapanınca başka yerde okunmaz: olağan bildirimden uzun durur.
-const STOK_UYARISI_MS = 15_000;
+// kalan: başka yerde okunmayan işi söyler, kişi kapatana kadar (bir gün) durur.
+const STOK_UYARISI_MS = { olagan: 15_000, kalan: 86_400_000 } as const;
 export const STOK_EYLEM_ADI: Readonly<Record<UretimAkisiStokEylemi, string>> = {
   nereye: 'Nereye\'yi düzelt', nereden: 'Nereden\'i düzelt', miktar: 'Miktarı düzelt', geri_al: 'Geri al', geri_cek: 'Geri çek (yoldaki teslim)',
 };
@@ -98,7 +99,7 @@ function StokDuzeltFormu({ satir, d, eylem, kapat }: { satir: UretimAkisiSatiri;
     try {
       const c = await tekrarKorumaliGonder((b) => api.post<Partial<HareketCevabi>>(yolu(d), govde, b), { istekKimligi: eksiOnay ? yeniIstekKimligi() : kimlik });
       bildirim.bildir('tamam', `${eylemAdi(d, eylem)}: yazıldı; eski satır "Geri alındı" olarak kaldı.`);
-      if (c.uyari !== undefined) bildirim.bildir('uyari', c.uyari, { sure: STOK_UYARISI_MS });
+      if (c.uyari !== undefined) bildirim.bildir('uyari', c.uyari, { sure: STOK_UYARISI_MS[c.uyariKalir === true ? 'kalan' : 'olagan'] });
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       kapat();
     } catch (x) {
