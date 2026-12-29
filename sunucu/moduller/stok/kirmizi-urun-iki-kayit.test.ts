@@ -39,7 +39,7 @@ describe('5471: iki uygunsuzluklu lottan yapılmış parça (gerçek PostgreSQL)
       assert.deepEqual(await soru(a), [[e.parti, String(lot), undefined], [urun, '4', '']]);
       assert.deepEqual((await sorulan(a))[1]!.notlar, [`4 adet ${b} (${TAMIR}) ile ayrılan malzemeden yapıldı.`]);
       const uyari = await adetle(a, TAMIR, { [e.parti]: lot, [urun]: n });
-      assert.equal(uyari, n === 4 ? '' : `Lot ${await lotNo(urun)}: ${String(4 - n)} adet bırakılmadı, kırmızı kaldı.`);
+      assert.equal(uyari, n === 4 ? '' : `Lot ${await lotNo(urun)}: ${String(4 - n)} adet bırakılmadı, kırmızı kaldı. Sonradan bırakmak için bu lota yeni uygunsuzluk açın.`);
       assert.deepEqual([await kalite(e.parti), await kalite(urun)], [[lot, 0, 0], beklenen]);
     }
   });
