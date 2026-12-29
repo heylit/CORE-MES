@@ -37,7 +37,7 @@ import {
 import { beklerDonenler, type DonenKalite, donenMiktari, kirmiziDonenler, kusurluAdet, ONCEKI_KARARI_BEKLER, sartliDonen, serbestiAyir, urunGirisleri } from '../gecen-karar-kurallar.ts';
 import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import type { OndekiKarar } from '../bas-operasyon-kurallar.ts';
-import { KARARINI_BEKLER } from '../red-paylari-kurallar.ts';
+import { KARARINI_BEKLER, SARTLI_KABUL_EDILDI } from '../red-paylari-kurallar.ts';
 import { AYRILAN_DONDU } from '../olcum-ayirmasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { altParcayiLotaGecir } from './alt-parca.ts';
@@ -238,7 +238,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   });
   // Eksiden çevrilen bekleyen parçanın önceki adımın kararını beklediği yalnız burada yazar: çıktığı yer serbesttir.
   const cevirmeNotu = (gelen: KaliteDurumu, eksiden = false): string =>
-    `${y.aciklama}${y.kalite === 'karar_bekliyor' ? (gelen === 'red' ? KARARINI_BEKLER : '') : eksiden && gelen === 'karar_bekliyor' ? ONCEKI_KARARI_BEKLER : ''}`;
+    `${y.aciklama}${y.kalite === 'karar_bekliyor' ? (gelen === 'red' ? KARARINI_BEKLER : '') : y.kalite === 'sartli' && gelen === 'red' ? SARTLI_KABUL_EDILDI : eksiden && gelen === 'karar_bekliyor' ? ONCEKI_KARARI_BEKLER : ''}`;
   // Önceki adımdan bekler ya da kırmızı gelen parçadan çıkan adet: ürüne ayrı girişle yazılır, aynı sayımın sağlamı serbest girer (5401).
   const kusur = { bekleyen: 0n, red: 0n, sartli: 0n, bekleyenSartli: 0n, ...y.ondenGelen };
   // 5487: işlerin kırmızı bıraktığı ham madde yalnız kendi parçasını kırmızı yapar; ötekilerin kalitesini düşürmez. Döner: bırakılandan kalan.
