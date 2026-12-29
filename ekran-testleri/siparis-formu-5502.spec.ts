@@ -82,6 +82,27 @@ test.describe('5502 sipariş formu', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
+  test('yeni sürümde uzun kaydet adı düğmesinden, düğme özetten taşmaz', async ({ page, ac }) => {
+    await boyla(page);
+    const id = await taslak(page, 2);
+    const { surum } = await (await page.request.get(`${ADRES}/api/siparisler/${String(id)}`)).json() as { surum: number };
+    const c = await page.request.post(`${ADRES}/api/siparisler/${String(id)}/onayla`, { headers: { 'istek-kimligi': randomUUID() }, data: { surum } });
+    expect(c.status(), await c.text()).toBe(200);
+    await ac(`/siparisler/${String(id)}/yeni-surum`);
+    await miktar(page, 1).fill('');
+    await expect(kaydet(page)).toHaveText('Yeni sürümü kaydet (2 eksik)');
+    const boylar = page.viewportSize()!.width === 1280 ? [1280, 1664] : [page.viewportSize()!.width];
+    for (const width of boylar) {
+      await page.setViewportSize({ width, height: page.viewportSize()!.height });
+      const pay = await kaydet(page).evaluate((d) => {
+        const y = document.createRange(); y.selectNodeContents(d);
+        const yazi = y.getBoundingClientRect(), dugme = d.getBoundingClientRect(), ozet = d.closest('aside')!.getBoundingClientRect();
+        return { solda: yazi.left - dugme.left, sagda: dugme.right - yazi.right, altta: dugme.bottom - yazi.bottom, ozette: ozet.right - dugme.right };
+      });
+      for (const [yer, px] of Object.entries(pay)) expect(px, `${String(width)} ${yer}`).toBeGreaterThanOrEqual(yer === 'altta' ? 0 : 4);
+    }
+  });
+
   test('telefonda ve %130 yazıda özet kesilmez, klavye açıkken yazılan kutu görünür', async ({ page, ac }) => {
     test.skip(page.viewportSize()!.width !== 360, 'telefon boyları');
     await yazi130(page);
