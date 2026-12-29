@@ -52,7 +52,7 @@ export type SonucTonu = 'hata' | 'uyari' | 'tamam';
 export function ozet(r: UrunSonucu): { ton: SonucTonu; metin: string } {
   if (r.durum === 'eksik') return { ton: 'hata', metin: `${sayi(r.sonAcik)} eksik` };
   if (r.durum === 'gec') return { ton: 'uyari', metin: 'Geriden gelir' };
-  if (r.durum === 'bilinmiyor') return { ton: 'uyari', metin: 'Sonuç eksik' };
+  if (r.durum === 'bilinmiyor') return { ton: 'uyari', metin: r.ilkAcik === null ? 'Sonuç eksik' : 'Geriden gelir, sonuç eksik' };
   return { ton: 'tamam', metin: r.durum === 'bos' ? 'İş yok' : r.fasonVar ? 'Fason hariç yetişir' : 'Yetişir' };
 }
 

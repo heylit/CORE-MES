@@ -292,6 +292,19 @@ describe('plan (gerçek PostgreSQL): ürün kapasite planı (5548)', () => {
     assert.deepEqual(talep(await urunu(m)), [0, 40], 'eski üretim kapanan siparişindir');
   });
 
+  test('projeye bağlı telafi emri kalemi ikinci kez karşılamaz', async () => {
+    const m = await mamulAc();
+    const rota = await yururlugeAlinmisRota(m, iki());
+    const proje = (await sahip().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.PROJE3', 'ORN proje', $1) RETURNING id", [yoneticiId]))!.id;
+    await siparisAc([{ malzemeNo: m, miktar: 200 }], gunu(1), 'onayli', proje);
+    const e = await emirAc(rota, 100, gunu(1), null, proje);
+    const t = await emirAc(rota, 5, gunu(1), null, proje);
+    await sahip().sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $1 WHERE id = $2", [e.emir, t.emir]);
+    assert.deepEqual(talep(await urunu(m)), [105, 100]);
+    await emriKapat(e.emir, 'bitti', 95);
+    assert.deepEqual(talep(await urunu(m)), [5, 100], 'biten emrin eksiğini telafisi tamamlar');
+  });
+
   test('K6: Gerçekleşen istenince ölçü okunur; iş yapmamış istasyon hedef oranla ve "yetersiz"', async () => {
     const r = await tamam<UrunKapasitesiCevabi>(c.yonetici, 'GET', `${yol}?etkinlik=gerceklesen`);
     assert.equal(r.etkinlik, 'gerceklesen');

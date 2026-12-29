@@ -36,6 +36,8 @@ export interface OperasyonSonucu {
   dusenDk: number[];
   // O ay yapılabilecek ürün adedi; süre ya da kapasite bilinmiyorsa null.
   yapilabilir: (number | null)[];
+  // O ay teslim edilecek adedin önceki boş aylarda yapılmış kısmı.
+  onceden: number[];
   // Aynı ayda istasyonun öteki ürünlere verdiği dakika.
   oteki: number[];
   // İstasyon o ay bekleyen işlerin hepsine yetmedi ve başka ürün de bekliyordu.
@@ -46,6 +48,8 @@ export interface UrunSonucu {
   durum: UrunDurumu;
   acik: number[];
   karsilanan: number[];
+  // Karşılananın önceki boş aylarda bütün operasyonları yapılmış kısmı.
+  onceden: number[];
   sonAcik: number;
   enAcik: number;
   // İlk açık veren ayın sırası.
@@ -58,6 +62,8 @@ export interface UrunSonucu {
 }
 
 const PAY = 1e-6;
+// Yarım parçanın altındaki açık ekranda 0 yazılır, açık sayılmaz.
+const EN_AZ_ACIK = 0.5;
 const topla = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0);
 const sifirlar = (n: number): number[] => Array.from({ length: n }, () => 0);
 
@@ -75,6 +81,7 @@ function istasyonuIsle(kapasite: readonly (number | null)[], isler: readonly Is[
     const adetler = isler.map((i) => topla(i.op.adet.slice(0, t + 1).map((a, d) => a * i.kalanOran[d]!)));
     isler.forEach((i, x) => {
       const adet = adetler[x]!;
+      i.sonuc.onceden[t] = (i.op.adet[t] ?? 0) * (1 - i.kalanOran[t]!);
       for (let d = 0; d <= t; d += 1) i.kalanOran[d]! *= 1 - oran;
       i.sonuc.dusenDk[t] = istenen[x]! * oran;
       i.sonuc.kalan[t] = adet * (1 - oran);
@@ -114,7 +121,7 @@ function isleriIsle(urunler: readonly HesapUrunu[], istasyonlar: ReadonlyMap<num
   for (const u of urunler) {
     sonuclar.set(u.id, u.oplar.map((op) => {
       const sonuc: OperasyonSonucu = {
-        kalan: sifirlar(ay), dusenDk: sifirlar(ay), yapilabilir: Array.from({ length: ay }, () => null), oteki: sifirlar(ay), paylasildi: Array.from({ length: ay }, () => false),
+        kalan: sifirlar(ay), onceden: sifirlar(ay), dusenDk: sifirlar(ay), yapilabilir: Array.from({ length: ay }, () => null), oteki: sifirlar(ay), paylasildi: Array.from({ length: ay }, () => false),
       };
       if (op.istasyonId !== null && !op.fason) {
         const l = gruplar.get(op.istasyonId) ?? [];
@@ -142,15 +149,17 @@ function urunSonucu(u: HesapUrunu, oplar: OperasyonSonucu[], istasyonlar: Readon
     (e, o) => (o.sonuc.kalan[t]! > e.acik + PAY ? { acik: o.sonuc.kalan[t]!, istasyon: o.istasyon.id, paylasildi: o.sonuc.paylasildi[t]! } : e),
     { acik: 0, istasyon: null, paylasildi: false });
   const acik = sifirlar(ay), karsilanan = sifirlar(ay);
+  const onceden = sifirlar(ay).map((_, t) => { const l = olculen.filter((o) => o.op.adet[t]! > PAY); return l.length === 0 ? 0 : Math.min(...l.map((o) => o.sonuc.onceden[t]!)); });
   const agirlik = new Map<number, number>();
   const paylasilan = new Set<number>();
   let altSinirAcigi = false;
   for (let t = 0; t < ay; t += 1) {
     const e = enCok(kesin, t);
-    acik[t] = e.acik > PAY ? e.acik : 0;
+    acik[t] = e.acik >= EN_AZ_ACIK ? e.acik : 0;
     karsilanan[t] = (t === 0 ? 0 : acik[t - 1]!) + (u.talep[t] ?? 0) - acik[t]!;
-    if (enCok(olculen, t).acik > acik[t]! + PAY) altSinirAcigi = true;
-    if (e.istasyon === null) continue;
+    const altSinirla = enCok(olculen, t).acik;
+    if (altSinirla >= EN_AZ_ACIK && altSinirla > e.acik + PAY) altSinirAcigi = true;
+    if (e.istasyon === null || acik[t] === 0) continue;
     agirlik.set(e.istasyon, (agirlik.get(e.istasyon) ?? 0) + e.acik);
     if (e.paylasildi) paylasilan.add(e.istasyon);
   }
@@ -171,7 +180,7 @@ function urunSonucu(u: HesapUrunu, oplar: OperasyonSonucu[], istasyonlar: Readon
   const isVar = topla(u.talep) > PAY || u.oplar.some((op) => op.suresizAdet > PAY || op.adet.some((a) => a > PAY));
   return {
     durum: sonAcik > 0 ? 'eksik' : enAcik > 0 ? (bilinmeyen ? 'bilinmiyor' : 'gec') : bilinmeyen ? 'bilinmiyor' : isVar ? 'yetisir' : 'bos',
-    acik, karsilanan, sonAcik, enAcik, ilkAcik: ilk < 0 ? null : ilk,
+    acik, karsilanan, onceden, sonAcik, enAcik, ilkAcik: ilk < 0 ? null : ilk,
     darbogazlar: agirlik.size > 0 ? sirali(agirlik) : sirali(doluluk).slice(0, 1),
     paylasilan: [...paylasilan], fasonVar: u.oplar.some((op) => op.fason), oplar,
   };
@@ -189,7 +198,9 @@ export function urunKapasiteSonuclari(
 
 // Yetişmeyenler önce: ay penceresinin sonunda eksik kalan, sonra geriden gelen, sonra sonucu bilinmeyen; içinde açığı büyük olan önce.
 const SIRA: Record<UrunDurumu, number> = { eksik: 0, gec: 1, bilinmiyor: 2, yetisir: 3, bos: 4 };
-export const urunSirasi = (a: UrunSonucu, b: UrunSonucu): number => SIRA[a.durum] - SIRA[b.durum] || b.sonAcik - a.sonAcik || b.enAcik - a.enAcik;
+// Sonucu eksik olsa da geri kaldığı kesin olan ürün, geriden gelenlerle birlikte durur.
+const sirasi = (u: UrunSonucu): number => SIRA[u.durum === 'bilinmiyor' && u.enAcik > 0 ? 'gec' : u.durum];
+export const urunSirasi = (a: UrunSonucu, b: UrunSonucu): number => sirasi(a) - sirasi(b) || b.sonAcik - a.sonAcik || b.enAcik - a.enAcik;
 
 // Tek vardiyanın bir iş gününde çıkardığı adet; kullanıcının tablosundaki ölçü (480 dk x etkinlik / dk-adet).
 export const VARDIYA_DK = 480;

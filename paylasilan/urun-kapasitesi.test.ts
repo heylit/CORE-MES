@@ -39,6 +39,20 @@ describe('ürün kapasite planı hesabı (5548, saf)', () => {
     talep.forEach((t, i) => { yakin((i === 0 ? 0 : u.acik[i - 1]!) + t, u.karsilanan[i]! + u.acik[i]!, `ay ${String(i)}`); });
   });
 
+  test('önceki boş aylarda yapılan adet ayrı yazılır: yapılabilir + önceden = karşılanan', () => {
+    const u = coz([urun(1, [0, 250], [op(7, [0, 250], 60), op(8, [0, 250], 6)])], [ist(7, [100, 100]), ist(8, [100, 100])], 2).get(1)!;
+    assert.deepEqual([Math.round(u.onceden[1]!), Math.round(u.karsilanan[1]!), Math.round(u.acik[1]!)], [100, 200, 50]);
+    yakin(u.oplar[0]!.yapilabilir[1]! + u.oplar[0]!.onceden[1]!, u.karsilanan[1]!);
+    assert.deepEqual(coz([urun(1, [0, 250], [op(7, [0, 250], 60)])], [ist(7, [100, 100])], 2, { paylas: true, oneUret: false }).get(1)!.onceden, [0, 0]);
+  });
+
+  test('yarım parçanın altındaki açık sayılmaz; geri kaldığı kesin ürün sonucu eksik olsa da öne sıralanır', () => {
+    const u = coz([urun(1, [100.4], [op(7, [100.4], 60)])], [ist(7, [100])], 1).get(1)!;
+    assert.deepEqual([u.durum, u.sonAcik, u.ilkAcik], ['yetisir', 0, null]);
+    const b = (durum: UrunSonucu['durum'], enAcik: number) => ({ durum, sonAcik: 0, enAcik }) as UrunSonucu;
+    assert.deepEqual([b('bilinmiyor', 0), b('gec', 3), b('bilinmiyor', 9)].sort(urunSirasi).map((x) => x.enAcik), [9, 3, 0]);
+  });
+
   test('hazırlık süreden düşer: yapılabilir adet, yetmeyen ayda karşılanan adettir; yeten ayda kalan süreden hesaplanır', () => {
     const hazirlikli = (adet: number) => urun(1, [adet], [op(7, [adet], 60, { yukDk: [adet * 60 + 600] })]);
     const dar = coz([hazirlikli(150)], [ist(7, [100])], 1).get(1)!;
