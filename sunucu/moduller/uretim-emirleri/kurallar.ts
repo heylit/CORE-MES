@@ -689,6 +689,7 @@ export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açıl
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
 export const TELAFI_EKSIK_DEGISTI = 'Eksik adet bu sırada değişti; pencereyi kapatıp yeniden bakın.';
 export const TELAFI_VAZGECIS_ACILDI = 'Vazgeçilen adedin telafi emri açıldı.';
+export const TELAFI_VAZGECIS_DUZELDI = 'Vazgeçilen adedin hurdası düzeltildi.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
   `Adet önerilenden (${String(onerilen)}) fazla: hurda ve redle eksik kalandan çok. Onaylayıp yeniden gönderin.`;
@@ -703,6 +704,10 @@ export const telafiKalani = (onerilen: number, vazgecilen: number): number => Ma
 // Vazgeçilenin telafisi yine de açılırsa o adet artık vazgeçilmiş değildir; kalmasa sonraki hurdayı örterdi.
 export const vazgecistenDusen = (acilan: number, onerilen: number, vazgecilen: number): number =>
   Math.min(Math.max(0, vazgecilen), Math.max(0, acilan - telafiKalani(onerilen, vazgecilen)));
+// Hurda sonradan azaltılınca vazgeçilen kayıptan çok kalır; fazlası düşmezse sonraki hurdayı örter. Biten emirde yerine üretilen (fazla) sayılmaz:
+// emir geri açılınca kişinin vazgeçtiği adet yeniden sorulmasın.
+export const kayiptanFazlaVazgecis = (vazgecilen: number, x: { hurda: number; red: number; onceki: number }): number =>
+  Math.max(0, vazgecilen - telafiOnerisi({ ...x, fazla: 0 }));
 export const telafiBekler = (k: { siparis: string; miktar: number; sevk: number }): boolean => k.siparis === 'onayli' && k.sevk < k.miktar;
 
 // Bekleyen işlerin sırası: emri bitmiş ve müşterisi bekleyen, geciken, eski.
