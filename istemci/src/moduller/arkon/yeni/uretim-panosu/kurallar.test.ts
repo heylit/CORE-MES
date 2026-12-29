@@ -3,7 +3,7 @@ import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { bolunmezSure, baslikSatiri, dallar, dikkatAcikMi, dikkatKapali, dikkatMetni, hazirlikMetni, isinDurumu, isPaketiMi, kutudaMi, kutuGorunumleri, kutuSatirlari, ustBilgisi, satirEylemi, satirlar, tesiseGore, yapilanDegeri, yarinaCevir, type Bakis, type EylemYetkisi, type Kutu, type Satir } from './kurallar.ts';
 import { isHali, paketKartDurumu } from '../hazirlik/kurallar.ts';
 import { AN, ornekCevap } from './ornek.ts';
-import { durusNedeni, ekipAdi, hedefNotu, kumeler, paketMetni, sutunlariKur, vardiyaMetni } from './sutunlar.tsx';
+import { durusNedeni, ekipAdi, gonderme, hedefNotu, kumeler, paketMetni, sutunlariKur, vardiyaMetni } from './sutunlar.tsx';
 
 // 4714: Üretim tablosunun kuralları. Veri uydurmadır (ornek.ts).
 const c = ornekCevap();
@@ -404,5 +404,35 @@ describe('istasyonu tanınmayan kayıt (4714)', () => {
   });
   it('işi olmayan makinenin geciken bakımı emir bakışında kendi satırıyla görünür', () => {
     expect(adlar(kutuSatirlari(c, 'emir', 'bakim'))).toEqual(['ORN-UE-1:13', 'ORN-M3:-']);
+  });
+});
+
+describe('gönderme hücresi (5560)', () => {
+  const is = ornekCevap().isler.find((i) => i.isEmriId === 12)!;
+  const h = ornekCevap().hazirlik!.isler.find((x) => x.isEmriId === 12)!;
+  const hucre = (o: Partial<typeof h> = {}, g: Partial<NonNullable<typeof h.gonderim>> = {}, i: Partial<typeof is> = {}) => {
+    const s = gonderme({ is: { ...is, ...i }, hazirlik: { ...h, eksik: 0, ...o, gonderim: { giden: 0, toplam: 1, an: null, kisi: null, gonderilmedenAcik: false, ...g } } });
+    return s === null ? null : [s.metin, ...s.alt].join(' | ');
+  };
+  const AN2 = '2026-12-20T06:30:00.000Z', gitti = { giden: 1, an: AN2, kisi: 'ORN A' };
+  it('gönderilende an ve kişi, bilinmeyen kişi uydurulmaz; değişende son gönderim', () => {
+    expect(hucre({ paket: 'published' }, gitti)).toMatch(/^20[./]12 \d\d:30 \| ORN A$/);
+    expect(hucre({ paket: 'published' }, { giden: 1 })).toBe('Gönderildi');
+    expect(hucre({ paket: 'published', gonderilecek: 'degisti' }, gitti)).toMatch(/^Değişti \| son gönderim 20/);
+    expect(hucre({ paket: 'published', gonderilecek: 'cizimsiz' }, { giden: 1 })).toBe('Çizimsiz gitti');
+  });
+  it('bölünmüş işte giden pay sayısı; elle onaylı ve değişen pay birlikte söylenir', () => {
+    expect(hucre({ paket: 'draft' }, { giden: 1, toplam: 2 })).toBe('1/2 pay gönderildi');
+    expect(hucre({ paket: 'draft', gonderilecek: 'degisti' }, { giden: 1, toplam: 2, gonderilmedenAcik: true })).toBe('1/2 pay gönderildi | giden pay değişti | göndermeden de açık');
+    expect(hucre({ paket: 'published', gonderilecek: 'degisti' }, { ...gitti, giden: 2, toplam: 2 })).toMatch(/^Değişti/);
+  });
+  it('gönderilmeyende yalnız bilinen eksik, sabit sırayla; bilinmeyen plan "yok" sayılmaz', () => {
+    expect(hucre({ paket: null, kontrolPlani: null })).toBe('Gönderilmedi');
+    expect(hucre({ paket: 'draft', kontrolPlani: null, planlanmadi: true, eksik: 2 })).toBe('Gönderilmedi | Kontrol planı yok | Canlı planda değil | 2 hazırlık eksiği');
+    expect(hucre({ paket: 'draft', kontrolPlani: 'bagsiz' })).toBe('Gönderilmedi | Kalite Merkezi’ne bağlı değil');
+    expect(hucre({ paket: 'draft', kontrolPlani: null }, { toplam: 2 })).toBe('Gönderilmedi');
+    expect(hucre({ paket: null }, { gonderilmedenAcik: true })).toBe('Göndermeden açık');
+    expect(hucre({ paket: null }, {}, { istasyonId: null })).toBe('İstasyon bekliyor');
+    expect([hucre({ terminaleGitmez: true }), hucre({ paket: 'done' }, gitti), hucre({}, {}, { durum: 'tamam' })]).toEqual(['Terminale gitmez', 'Bitti', 'Bitti']);
   });
 });

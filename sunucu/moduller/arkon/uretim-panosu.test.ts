@@ -285,6 +285,43 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     ]);
   });
 
+  test('5560: gönderimin anı sunucunun saatidir; geri çekilince boşalır, yeniden gönderince yeni gönderenindir, eski gönderim kendi anını korur', async () => {
+    const y = await yerKur();
+    const [e, eski] = [await emirAc(y), await emirAc(y)];
+    const adi = (x: Emir) => `tmi-ie-${String(x.isEmriId)}`;
+    const oku = async (x: Emir) => (await pano()).hazirlik!.isler.find((i) => i.isEmriId === x.isEmriId)!.gonderim!;
+    const damga = (x: Emir) => o().sahip.sorgu<{ an: number | null }>("SELECT (h->>'gonderimAt')::float8 AS an FROM arkon_belge, jsonb_array_elements(govde->'history') WITH ORDINALITY AS g(h, n) WHERE depo = 'pkgs' AND kimlik = $1 ORDER BY n", [adi(x)]);
+    const yaz = (x: Emir, govde: object, taban: number | null, kisi = cerez) => app.inject({
+      method: 'POST', url: `/api/arkon/belgeler/pkgs/${adi(x)}/yaz`, headers: { cookie: kisi, 'istek-kimligi': randomUUID() }, payload: { govde: { id: adi(x), machine: y.kod, ...govde }, taban, kaynak: 'upn' },
+    });
+    // Önceden kayıtlı (damgasız) gönderim: kendi anıyla okunur.
+    await tx((db) => sorgular.belgeYaz(db, 'pkgs', adi(eski), { id: adi(eski), status: 'published', version: 1, publishedAt: 1_700_000_000_000, history: [{ v: 1, at: 1_700_000_000_000, by: 'ORN Eski' }] }, 1, yonetici.id));
+    assert.deepEqual(await oku(eski), { giden: 1, toplam: 1, an: new Date(1_700_000_000_000).toISOString(), kisi: 'ORN Eski', gonderilmedenAcik: false });
+    assert.deepEqual(await oku(e), { giden: 0, toplam: 1, an: null, kisi: null, gonderilmedenAcik: false });
+    // İstemcinin saati yıllarca geri: sütun sunucunun anını okur.
+    const once = Date.now();
+    const satir1 = { v: 1, at: 1000, by: 'uydurma', gonderimAt: 5 };
+    const g1 = await yaz(e, { status: 'published', version: 1, publishedAt: 1000, updatedAt: 1000, history: [satir1] }, null);
+    assert.equal(g1.statusCode, 200, g1.body);
+    const ilk = await oku(e);
+    assert.ok(Date.parse(ilk.an!) >= once && Date.parse(ilk.an!) <= Date.now(), ilk.an!);
+    assert.deepEqual([ilk.giden, ilk.toplam, ilk.kisi], [1, 1, yonetici.ad]);
+    const surum = async () => (await o().sahip.tek<{ surum: number }>("SELECT surum::float8 AS surum FROM arkon_belge WHERE depo = 'pkgs' AND kimlik = $1", [adi(e)]))!.surum;
+    const c = await yaz(e, { status: 'draft', dirty: true, version: 1, publishedAt: 1000, updatedAt: 1000, history: [{ ...satir1, by: yonetici.ad }] }, await surum());
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(await oku(e), { giden: 0, toplam: 1, an: null, kisi: null, gonderilmedenAcik: false });
+    assert.equal((await damga(e))[0]!.an, Date.parse(ilk.an!));
+    // Başkası yeniden gönderir: an ve kişi onundur, ilk gönderimin satırı değişmez.
+    const digerId = await tx((db) => yoneticiOlustur(db, { ad: 'ORN Diğer', kullaniciAdi: 'upn-diger', parola: PAROLA }));
+    assert.ok(digerId > 0);
+    const r = await yaz(e, { status: 'published', version: 2, publishedAt: 2000, updatedAt: 2000, history: [{ ...satir1, by: yonetici.ad }, { v: 2, at: 2000, by: 'uydurma' }] }, await surum(), await giris('upn-diger'));
+    assert.equal(r.statusCode, 200, r.body);
+    const son = await oku(e);
+    assert.deepEqual([son.giden, son.kisi], [1, 'ORN Diğer']);
+    assert.ok(Date.parse(son.an!) >= Date.parse(ilk.an!));
+    assert.deepEqual((await damga(e)).map((x) => x.an), [Date.parse(ilk.an!), Date.parse(son.an!)]);
+  });
+
   test('4714: eksikle giden son sürüm, parçalarla toplanan açık resim notu, canlı planda olmayan iş', async () => {
     const y = await yerKur();
     const [eksikli, tamamlanan, notlu, planli, birlesen] = [await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y)];
