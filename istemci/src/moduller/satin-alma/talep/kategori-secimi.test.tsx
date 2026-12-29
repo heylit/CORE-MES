@@ -54,6 +54,7 @@ describe('5450 talep kategorisi seçimi', () => {
     adiyla('ORN mil');
     fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     expect(yazi()).toBe('Kategori seçin.');
+    expect(document.getElementById('talep-kategori-yazi')!.nextElementSibling?.className, 'uyarı düğmelerin üstündedir').toBe('sa-talep-kategoriler');
     expect(gonderilen).toEqual([]);
     await bas('URT · Üretim');
     expect([turu(), yazi()]).toEqual(['Malzeme', 'Üretim. Sıradaki no URT-2026-001 · sorumlusu yok, bütün satın alma görür']);

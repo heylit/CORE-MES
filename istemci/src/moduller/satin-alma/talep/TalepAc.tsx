@@ -1222,7 +1222,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
                 {projeEmri !== ''
                   ? <Girdi etiket="Proje" readOnly value={emirProjesi ? `${emirProjesi.kod} · ${emirProjesi.ad}` : bagliEmir === undefined && !kayitliEmir ? 'Emrin projesi' : 'Emrin projesi yok'}
                       ipucu={emirProjesi === null && (bagliEmir !== undefined || kayitliEmir) ? 'Talep projesiz gider; emre projeyi Planlama bağlar.' : 'Üretim emrinden gelir; emir değişince değişir.'} />
-                  : duzenlenen === null && !bagli ? <ZorunluProjeSecimi projeler={projeSecenekleri} genel={genelProje} deger={projeId} sec={projeIdYaz} acabilir={projeAcabilir} okunamadi={projeler.isError} hatali={denendi && projeEksik} />
+                  : duzenlenen === null && !bagli ? <ZorunluProjeSecimi projeler={projeSecenekleri} genel={genelProje} deger={projeId} sec={projeIdYaz} acabilir={projeAcabilir} okundu={projeler.isSuccess} okunamadi={projeler.isError} hatali={denendi && projeEksik} />
                   : <ProjeSecimi etiket="Proje" bos="Projeye bağlı değil" projeler={projeSecenekleri} deger={projeId} sec={projeIdYaz}
                       ipucu={projeler.isError ? 'Projeler okunamadı; projeye bağlamadan gönderebilirsiniz.' : 'Yalnız aktif projeler.'} />}
               </FormHucre>
