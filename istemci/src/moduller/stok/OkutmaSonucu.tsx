@@ -28,6 +28,7 @@ import { FasonIsleri } from './FasonIsleri.tsx';
 import { okutulanFasonIsleri } from './fason-isi-kurallar.ts';
 import { kartEkraniMi, terminalAdresi } from './kart-ekrani-kurallar.ts';
 import { lotunSatiri } from './okut-akisi.ts';
+import { MusteriMali } from './MusteriMali.tsx';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
 // Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
@@ -69,7 +70,7 @@ function StokAyrintisi({ c }: { c: KodCozCevabi }) {
       <Tablo etiket="Konumdaki stok" satirlar={c.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu konum boş."
         sutunlar={[
           { anahtar: 'm', baslik: 'Malzeme', hucre: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
-          { anahtar: 'p', baslik: 'Parti', hucre: (b) => b.partiEtiketi ?? '—' },
+          { anahtar: 'p', baslik: 'Parti', hucre: (b) => <>{b.partiEtiketi ?? '—'} <MusteriMali {...b} /></> },
           { anahtar: 'q', baslik: 'Miktar', hizala: 'sag', hucre: (b) => bakiyeMiktari(b.miktar) },
         ]} />
     );
@@ -83,7 +84,7 @@ function StokAyrintisi({ c }: { c: KodCozCevabi }) {
       <Tablo etiket={c.tur === 'lot' ? 'Lotun gözleri' : 'Malzemenin gözleri'} satirlar={c.bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Stokta yok."
         sutunlar={[
           { anahtar: 'k', baslik: 'Konum', mono: true, hucre: (b) => b.konumKod },
-          ...(c.tur === 'lot' ? [] : [{ anahtar: 'p', baslik: 'Parti', hucre: (b: (typeof c.bakiyeler)[number]) => b.partiEtiketi ?? '—' }]),
+          ...(c.tur === 'lot' ? [] : [{ anahtar: 'p', baslik: 'Parti', hucre: (b: (typeof c.bakiyeler)[number]) => <>{b.partiEtiketi ?? '—'} <MusteriMali {...b} /></> }]),
           { anahtar: 'g', baslik: 'Giriş', hucre: (b) => zamanMetni(b.ilkGiris) },
           { anahtar: 'q', baslik: 'Miktar', hizala: 'sag', hucre: (b) => bakiyeMiktari(b.miktar) },
         ]} />
