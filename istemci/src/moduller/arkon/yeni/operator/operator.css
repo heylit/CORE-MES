@@ -856,14 +856,14 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 .tc-ay1-dar .tc-ay1-uretim .tc-orblar:empty { display: none; }
 .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb {
   --s: var(--b-6);
-  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: 0 var(--b-3);
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: center; gap: 0 var(--b-2); min-block-size: var(--dokunma); padding: 0 var(--b-3);
   border: var(--cizgi-ince) solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: var(--yari-3); background: color-mix(in srgb, var(--c) 10%, var(--panel-solid));
 }
+.tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb-yuz .tc-simge { width: var(--b-4); height: var(--b-4); }
 .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb :is(.tc-orb-etiket, .tc-orb-ipucu) { margin: 0; white-space: nowrap; }
 /* Telefonda üç düğme yan yana: simge, ad ve "Basılı tut" alt alta durur, yan yana kutudan taşıp komşunun üstüne biniyordu (4725). */
 @media (max-width: 479px) {
-  .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb { --orb-hale: var(--pay-ince); flex-direction: column; gap: var(--pay-ince); padding: var(--b-1); line-height: 1.1; }
-  .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb-yuz .tc-simge { width: var(--b-4); height: var(--b-4); }
+  .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb { --orb-hale: var(--pay-ince); flex-flow: column; gap: var(--pay-ince); padding: var(--b-1); line-height: 1.1; }
   .tc-ay1-dar .tc-ay1-uretim .tc-orblar .tc-orb-ipucu { letter-spacing: 0; text-transform: none; }
 }
 .tc-ay1-dar > .tc-ay1-gorunum:has(> .tc-ay1-uretim) { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
