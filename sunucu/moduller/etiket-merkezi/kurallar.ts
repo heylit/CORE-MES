@@ -495,7 +495,7 @@ const MALZEME_TURU_ADLARI: Record<KatalogTuru, string> = {
 // EM-15: lot etiketi stokun lot etiketiyle aynı satırları basar (stok/LotEtiketi.tsx), malzeme türü adı dahil (271 a).
 export function lotDegerleri(e: {
   lotNo: string; malzemeId: number; malzemeAd: string | null; malzemeKod: string | null; malzemeTuru: KatalogTuru | null; tedarikciPartiNo: string | null; dokumNo: string | null;
-  sertifikaNo: string | null; giris: string; miktar: string | null; birim: string | null; belgeNo: string | null;
+  sertifikaNo: string | null; giris: string; miktar: string | null; birim: string | null; belgeNo: string | null; musteriMali?: string | null;
 }, basim: Date, durumKodu: string | null = null): AlanDegerleri {
   const [yil, ay, gun] = tesisGunu(new Date(e.giris)).split('-');
   return {
@@ -506,7 +506,7 @@ export function lotDegerleri(e: {
     malzeme: birlestir([e.malzemeAd, e.malzemeKod]),
     kart: birlestir([`Kart ${e.malzemeId}`, e.malzemeTuru && MALZEME_TURU_ADLARI[e.malzemeTuru]]),
     parti: birlestir([e.tedarikciPartiNo && `Parti ${e.tedarikciPartiNo}`, e.dokumNo && `Döküm ${e.dokumNo}`, e.sertifikaNo && `Sertifika ${e.sertifikaNo}`]),
-    giris: birlestir([`${gun}.${ay}.${yil}`, e.miktar === null ? null : [miktarYazisi(e.miktar), e.birim].filter(Boolean).join(' '), e.belgeNo]),
+    giris: birlestir([`${gun}.${ay}.${yil}`, e.miktar === null ? null : [miktarYazisi(e.miktar), e.birim].filter(Boolean).join(' '), e.belgeNo, e.musteriMali ?? null]),
   };
 }
 
@@ -723,6 +723,8 @@ export interface MalzemeEtiketiGirdisi {
   tedarikci: string | null; gkkyeGirdi: boolean | null; gkk: MalzemeGirisOzeti | null;
   // 4647: rafa konan malzemenin etiketi nereden geldiğini sipariş numarasıyla söyler (siparişsiz girişte null).
   siparisNo?: string | null;
+  // 5459: lot müşterinin malıysa etiketteki sözü; tedarikçi satırında durur, malı o göndermiştir.
+  musteriMali?: string | null;
 }
 type Bant = { ad: string; alt: string; simge: string; cerceve: boolean };
 const KULLANILAMAZ = 'kullanılamaz';
@@ -762,7 +764,7 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
     bakiye: birlestir([miktar(e.miktar), e.konumKod]), basimZamani: bant === null ? null : `${gunAyYil(gun ?? '')} ${saat ?? ''}`,
     tur: e.malzemeTuru && buyukHarf(MALZEME_TURU_ADLARI[e.malzemeTuru]),
     olcu: e.ozellik?.olcu ?? null, kalite: e.ozellik?.kalite ?? null, temper: e.ozellik?.durum ?? null, islem: e.ozellik?.islem ?? null,
-    tedarikci: e.tedarikci,
+    tedarikci: e.musteriMali ?? e.tedarikci,
     sertifika: birlestir([e.sertifikaNo, e.dokumNo && `Döküm ${e.dokumNo}`, e.tedarikciPartiNo && `Parti ${e.tedarikciPartiNo}`]),
     girisSatiri: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), miktar(e.girisMiktar), e.belgeNo]),
     girisKaynagi: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null]),

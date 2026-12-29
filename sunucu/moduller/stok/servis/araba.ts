@@ -8,6 +8,7 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { ISTEK_GECIS_KAYNAKLARI, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, ISTEK_TAMAMI_GITTI, binde, bindenMetin, cikisOnerisi, devralinacakMiktar, istegeKalan, partiEtiketi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi, korumali, sktBugun } from './ortak.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { islerineBagla, istekIstasyonlari, istekKapsaminiDenetle, istekleriAdlandir, sepet } from './teslim.ts';
 
 // Depocunun iki listesinden Götürülecek (4868): açık istekler, arabadakiler ve alınacak göz tek okumada. Sorgu sayısı istekle büyümez.
@@ -30,6 +31,7 @@ export async function goturulecekler(db: Db, k: Kullanici): Promise<GoturulecekC
   const ayrilan = new Map((await sorgular.gozdenAyrilanlar(db, malzemeler)).map((x) => [anahtar(x), binde(x.miktar)]));
   const kisiler = await kisiAdlari(db, [...new Set(arabalar.map((a) => a.kisiId))]);
   const nolar = await emirNoHaritasi(db, [...bakiyeler.map((b) => b.uretimEmriId), ...arabalar.map((a) => a.partiEmirId)]);
+  const isaret = await oneriIsaretleri(db, bakiyeler, acik.map((i) => i.uretimEmriId));
   const bugun = sktBugun();
   return {
     yolda: ham.length - acik.length, gizli: toplam - ham.length,
@@ -39,6 +41,7 @@ export async function goturulecekler(db: Db, k: Kullanici): Promise<GoturulecekC
       // Başka emrin üretim lotu bu isteğe önerilmez (teslim penceresiyle aynı eleme).
       const uygun = bakiyeler.filter((b) => b.malzemeId === i.malzemeId && (b.partiId === null || !lotEmirleri.has(b.partiId) || lotEmirleri.get(b.partiId) === i.uretimEmriId));
       const oneri = (serbest: (b: (typeof uygun)[number]) => bigint) => cikisOnerisi(uygun.map((b) => ({
+        ...isaret(b, i.uretimEmriId),
         bakiyeId: b.id, konumId: b.konumId, konumKod: b.konumKod, konumTur: b.konumTur, partiId: b.partiId, miktar: bindenMetin(serbest(b)), ilkGiris: b.ilkGiris, sonKullanma: b.sonKullanma,
         partiEtiketi: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)),
       })), bindenMetin(kalan), bugun);

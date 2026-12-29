@@ -661,7 +661,7 @@ export async function ortuluPaylarla(db: Db, konumId: number, bolum: readonly Ye
       if (i >= 0) sonuc[i] = { ...sonuc[i]!, miktar: ucHane(pay) };
       else sonuc.push({
         id: -sonuc.length - 1, malzemeId: y.malzemeId, konumId, konumKod: y.konumKod, konumTur, partiId: null, lotNo: null, tedarikciPartiNo: null, dokumNo: null, uretimEmriId: emir,
-        miktar: ucHane(pay), yolda: ucHane(0n), ilkGiris: '', ambalajTur: null, ambalajOlcu: null, ambalajAdet: null, statuId: y.statuId, kaliteDurumu: 'serbest', sonKullanma: null, konumaGelis: null, rezervPayi: true,
+        miktar: ucHane(pay), yolda: ucHane(0n), ilkGiris: '', ambalajTur: null, ambalajOlcu: null, ambalajAdet: null, statuId: y.statuId, kaliteDurumu: 'serbest', sonKullanma: null, konumaGelis: null, sahipFirmaId: null, rezervPayi: true,
       });
     }
   }

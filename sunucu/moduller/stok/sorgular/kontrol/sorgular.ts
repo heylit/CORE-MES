@@ -6,13 +6,14 @@ import { KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
 // 3398: ölçüyle aramanın stok tarafı. Kullanılabilir miktar stokMiktarlari ile aynı kuraldır (raf, kabul, zemin; statüsüz; serbest ya da
 // şartlı); konum kodları en eski girişten.
-export interface KullanilabilirStokHam { malzemeId: number; miktar: string; konumlar: string[]; ilkGiris: string }
+// sahipFirmaId: partinin yazılı sahibi; kartın bizim malı ve her müşterinin partileri ayrı satırdır (5459).
+export interface KullanilabilirStokHam { malzemeId: number; sahipFirmaId: number | null; miktar: string; konumlar: string[]; ilkGiris: string }
 export const kullanilabilirStoklar = (db: Db, malzemeIdler: readonly number[]): Promise<KullanilabilirStokHam[]> => db.sorgu(
-  `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar,
+  `SELECT b.malzeme_id AS "malzemeId", ps.sahip_firma_id AS "sahipFirmaId", sum(b.miktar)::text AS miktar,
           array_agg(DISTINCT k.kod ORDER BY k.kod) AS konumlar, ${zamanMetni('min(b.ilk_giris)')} AS "ilkGiris"
-     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti_sahibi ps ON ps.parti_id = b.parti_id
     WHERE b.malzeme_id = ANY($1::int[]) AND k.tur IN ('raf_gozu', 'kabul', 'depo_zemini') AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL} AND b.miktar > 0
-    GROUP BY b.malzeme_id HAVING sum(b.miktar) > 0`, [malzemeIdler]);
+    GROUP BY b.malzeme_id, ps.sahip_firma_id HAVING sum(b.miktar) > 0 ORDER BY b.malzeme_id`, [malzemeIdler]);
 
 export interface ArtikParcaHam {
   id: number; malzemeId: number; konumId: number; konumKod: string; partiId: number | null; olcu: Record<string, unknown>; adet: number;
@@ -45,9 +46,11 @@ export const artikParcaVarMi = async (db: Db, id: number): Promise<{ durum: Arti
 // ---- 3398-2 a: ayırma isteği ----
 export interface AyirmaKaynagiHam { malzemeNo: number; artikId: number | null; stokMiktari: number | null; karsilanan: number; konumlar: string[] }
 // Açık (bekleyen ya da ayrılmış) isteklerin stok kaynakları: ölçüyle aramada ve ihtiyaç kuyruğunda düşülür.
-export const acikAyirmaKaynaklari = async (db: Db): Promise<AyirmaKaynagiHam[]> =>
-  (await db.sorgu<{ k: AyirmaKaynagiHam }>(
-    `SELECT k FROM stok_ayirma_istegi i, jsonb_array_elements(i.kaynaklar) k WHERE i.durum IN ('bekliyor', 'ayrildi')`)).map((r) => r.k);
+export interface AcikAyirmaKaynagi extends AyirmaKaynagiHam { uretimEmriId: number | null; siparisSatiriId: number | null }
+export const acikAyirmaKaynaklari = async (db: Db): Promise<AcikAyirmaKaynagi[]> =>
+  (await db.sorgu<{ k: AyirmaKaynagiHam; uretimEmriId: number | null; siparisSatiriId: number | null }>(
+    `SELECT k, i.uretim_emri_id AS "uretimEmriId", i.siparis_satiri_id AS "siparisSatiriId"
+       FROM stok_ayirma_istegi i, jsonb_array_elements(i.kaynaklar) k WHERE i.durum IN ('bekliyor', 'ayrildi')`)).map(({ k, ...r }) => ({ ...k, ...r }));
 // Aynı stok iki isteğe ayrılmasın: istek açma sırayla yürür (kısa, seyrek komut).
 export const ayirmaKilidi = (db: Db): Promise<void> => islemKilidiAl(db, 'stok_ayirma_istegi');
 export const ayirmaIstegiEkle = (db: Db, a: {

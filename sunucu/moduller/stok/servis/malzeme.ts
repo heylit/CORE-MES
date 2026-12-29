@@ -18,6 +18,7 @@ import * as sorgular from '../sorgular.ts';
 import { zeminDurumu } from './depo.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, sktBugun } from './ortak.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { refakatPartileriCevir, kartlarinCiktiVeSevkleri } from './refakat.ts';
 import { statuler, bekleyenEmirler, rezerveListesi } from './uretim.ts';
 
@@ -173,7 +174,9 @@ export function malzemeKartBilgileri(db: Db, s: { sayfa: number; sayfaBoyu?: num
 export async function cikisOnerisiOku(db: Db, id: number, miktar: string): Promise<CikisOnerisiCevabi> {
   const b = await sorgular.serbestBakiyeler(db, id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
+  const isaret = await oneriIsaretleri(db, b, []);
   return cikisOnerisi(b.map((x) => ({
+    ...isaret(x, null),
     bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma,
     partiEtiketi: x.partiId === null ? null : partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: x.uretimEmriId }, emirNoDe(nolar, x.uretimEmriId)),
   })), miktar, sktBugun());
