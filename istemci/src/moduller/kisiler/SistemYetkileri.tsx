@@ -86,7 +86,7 @@ export function SistemYetkileri() {
           </p>
         )}
         {eksikler && (
-          <p className="tc-sy-not tc-sy-suzulu" role="note">
+          <p className="tc-sistem-yetkileri-not tc-sy-suzulu" role="note">
             <span>Yalnız onaylayanı olmayan işler görünüyor.{duzenler ? ' İşin satırında rolün altındaki noktaya basınca o rol onaylayabilir.' : ''}</span>
             <Dugme onClick={() => eksiklerYaz(false)}>Bütün işlere dön</Dugme>
           </p>
@@ -132,8 +132,8 @@ export function SistemYetkileri() {
     .sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([deger, baslik]) => ({ deger, baslik }));
   return (
     <Kart>
-      <div className="tc-sy" role="region" aria-label="Sistem yetkileri">
-        <p className="tc-sy-not"><Simge ad="help" boyut="k" />
+      <div className="tc-sistem-yetkileri" role="region" aria-label="Sistem yetkileri">
+        <p className="tc-sistem-yetkileri-not"><Simge ad="help" boyut="k" />
           <span>
             Harfler rol yetkilerinden okunur.{duzenler
               ? ' Harfe basmak o rolün yetkisini verir ya da alır, açık oturumlarda da geçerli olur; Geri al ile döner.'

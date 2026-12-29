@@ -1,4 +1,4 @@
-/* Ortak pano grafiği .tc-akis ve .tc-akis-alt adlarını kullanır (flex-wrap, overflow-wrap); sayfa kendi adlarıyla çakışmaz. */
+/* Ortak pano grafiği .tc-akis-dizisi ve .tc-akis-alt adlarını kullanır (flex-wrap, overflow-wrap); sayfa kendi adlarıyla çakışmaz. */
 .tc-akis-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-akis-bas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2) var(--b-4); }
 .tc-akis-baslik { margin: 0; font-size: var(--yazi-xl); }

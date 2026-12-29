@@ -36,7 +36,7 @@ export function FormSec({ bolum, soyle }: { bolum: string; soyle: (metin: string
       }
     };
     return (
-      <section className="tc-kt" aria-label={`${acik.f.kod} ${acik.f.ad}`}>
+      <section className="tc-kt-ekran" aria-label={`${acik.f.kod} ${acik.f.ad}`}>
         <div className="tc-kt-baslik-satir">
           <b>{acik.f.kod} · {acik.f.ad}</b>
           <small className="tc-ay1-mono tc-ay1-soluk">Rev {acik.f.rev || '00'}</small>
@@ -63,7 +63,7 @@ export function FormSec({ bolum, soyle }: { bolum: string; soyle: (metin: string
   }
 
   return (
-    <section className="tc-kt" aria-label="Kalite formları">
+    <section className="tc-kt-ekran" aria-label="Kalite formları">
       {t.taslaklar.length ? (
         <div className="tc-kt-alan">
           <span className="tc-ay1-ust-yazi">Taslaklarım</span>
