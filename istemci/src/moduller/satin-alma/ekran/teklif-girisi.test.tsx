@@ -348,6 +348,13 @@ describe('5502: Teklif gir düzeni', () => {
     expect(within(pencere()).queryByRole('button', { name: /^Son teklifteki koşullar/ })).toBeNull();
   });
 
+  it('son teklifte termin yoksa kişinin yazdığı termin silinmez', () => {
+    malzemeli([eski('t3', 'f1', '2026-11-05', { leadDays: null, payDays: 45 })]);
+    doldur(pencere(), 'Termin (gün)', '20');
+    fireEvent.click(within(pencere()).getByRole('button', { name: /^Son teklifteki koşullar/ }));
+    expect([alan('Termin (gün)').value, alan('Vade (gün)').value]).toEqual(['20', '45']);
+  });
+
   it('Excel yapıştırması fiyat, termin ve vadeyi satır satır yazar, istenmeyen kalemi atlar, artan satırı söyler; Ctrl+Enter kaydeder', async () => {
     const K3 = { ...K2, id: 'k3', name: 'ORN-K3' };
     ac(talep({ items: [K1, K2, K3], rfqs: [{ supplierId: 'f1', sentAt: '2026-12-01', dueDate: '2099-01-01', items: ['k1', 'k3'] }] as PurchaseRequest['rfqs'] }));
