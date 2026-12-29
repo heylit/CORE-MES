@@ -180,7 +180,39 @@ test('ci-plan: playwright raporu dosya başına toplam süreye çevrilir; süre 
     suites: [{ file: 'gosterim-testleri.ts', specs: [{ file: 'gosterim-testleri.ts', tests: [{ results: [{ duration }] }] }] }] });
   assert.deepEqual(ekranSureleri({ suites: [ortak('gosterim-a.spec.ts', 30), ortak('gosterim-b.spec.ts', 7)] }),
     { 'ekran-testleri/gosterim-a.spec.ts': 60, 'ekran-testleri/gosterim-b.spec.ts': 14 });
-  assert.deepEqual(sureleriBirlestir({ sunucu: { a: 1, b: 2 } }, { sunucu: { b: 5 }, ekran: { c: 3 } }), { sunucu: { a: 1, b: 5 }, ekran: { c: 3 } });
+});
+
+test('ci-plan: süreler parçanın makine hızından arındırılıp eskiyle ortalanır; ağırlaşan dosya hemen, yanındakiler değişmeden görünür (5567)', () => {
+  const eski = { ekran: { a: 100, b: 200, c: 300, d: 400 } };
+  const birlestir = (olcu: Record<string, number>, once: Parameters<typeof sureleriBirlestir>[0] = eski) => sureleriBirlestir(once, [{ is: 'ekran', olcu }]).ekran;
+  assert.deepEqual(birlestir({ a: 130, b: 260, c: 390 }), eski.ekran, 'yavaş makine ağırlığı değiştirmez, ölçülmeyen kalır');
+  assert.deepEqual(birlestir({ a: 75, b: 150, c: 225, d: 300 }), eski.ekran, 'hızlı makine de değiştirmez');
+  // Çift sayıda ortak dosyada iki ortanca oranın ortası.
+  assert.deepEqual(birlestir({ a: 100, b: 200, c: 450, d: 600 }), { a: 90, b: 180, c: 330, d: 440 });
+  assert.deepEqual(birlestir({ a: 100, b: 200, c: 300, d: 800 }), { a: 100, b: 200, c: 300, d: 600 }, 'ikiye katlanan dosya ilk koşuda 1,5 kat');
+  assert.deepEqual(birlestir({ a: 200, b: 400, c: 600, d: 1600 }), { a: 100, b: 200, c: 300, d: 600 }, 'yavaş makinede de aynı');
+  // Üçten az ortak dosyada makine ile dosya ayırt edilemez: oran 1.
+  assert.deepEqual(birlestir({ a: 200, b: 400 }), { a: 150, b: 300, c: 300, d: 400 });
+  assert.deepEqual(birlestir({ x: 50 }), { ...eski.ekran, x: 50 });
+  assert.deepEqual(birlestir({ a: 200, b: 400, c: 600, x: 50 }), { ...eski.ekran, x: 25 }, 'yeni dosya da hızdan arındırılır');
+  assert.deepEqual(birlestir({ a: 200, b: 400, c: 600, s: 90 }, { ekran: { ...eski.ekran, s: 0 } }), { ...eski.ekran, s: 45 }, 'eskisi 0 olan oranı bozmaz, ortalanmaz');
+  assert.deepEqual(birlestir({ a: 0, b: 200, c: 300, d: 400 }), { a: 50, b: 200, c: 300, d: 400 }, 'yenisi 0 olan oranı bozmaz');
+  assert.deepEqual(birlestir({ a: 7, b: 9 }, {}), { a: 7, b: 9 }, 'eski ölçü yokken ölçü aynen');
+  assert.deepEqual(sureleriBirlestir({ sunucu: { a: 1 } }, [{ is: 'ekran', olcu: { c: 3 } }]), { sunucu: { a: 1 }, ekran: { c: 3 } });
+});
+
+test('ci-plan: birlestir komutu hızı parça parça ayırır; hızlı ve yavaş makinenin parçaları birbirini bozmaz (5567)', () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'ci-sure-'));
+  try {
+    const yaz = (ad: string, icerik: unknown): string => { writeFileSync(join(klasor, ad), JSON.stringify(icerik)); return join(klasor, ad); };
+    const eski = yaz('sureler.json', { ekran: { a: 100, b: 200, c: 300, d: 100, e: 200, f: 300 } });
+    const r = spawnSync(process.execPath, ['araclar/ci-plan.ts', 'birlestir', eski, eski,
+      `ekran=${yaz('1.json', { a: 125, b: 250, c: 375 })}`, `ekran=${yaz('2.json', { d: 75, e: 150, f: 225 })}`], { cwd: KOK, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(eski, 'utf8')), { ekran: { a: 100, b: 200, c: 300, d: 100, e: 200, f: 300 } });
+  } finally {
+    rmSync(klasor, { recursive: true, force: true });
+  }
 });
 
 test('ci-plan: raporcu dosya süresini yalnız en üst düzey test ve takımlardan toplar', () => {
