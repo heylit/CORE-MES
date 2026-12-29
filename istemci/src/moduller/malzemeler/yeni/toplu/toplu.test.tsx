@@ -366,7 +366,7 @@ describe('toplu malzeme ekleme', () => {
     await yapistir(0, 'Malzeme türü', 'Tür\tAd\nMamul\tORN gövde');
     fireEvent.click(dugme('Taslağa kaydet (1)'));
     fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder (1)' }));
-    expect(await screen.findByText('1 kart gönderilemedi. ORN-1: Zorunlu alan boş: Revizyon, Müşteri ürün kodu.')).toBeTruthy();
+    expect(await screen.findByText('1 kart gönderilemedi. ORN-1: Zorunlu alan boş: Revizyon, Müşteri parça no.')).toBeTruthy();
     expect(kayitlar(istekler).map((k) => (k.kayit['onay'] as { durum: string }).durum)).toEqual(['taslak']);
   });
 

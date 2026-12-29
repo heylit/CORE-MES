@@ -49,7 +49,7 @@ export const SUTUNLAR: Readonly<Record<Alan, SecimSutunu>> = {
   erp: { anahtar: 'erp', baslik: 'ERP kodu', esAdlar: ['Eski kod', 'Logo kodu', 'Eski / ERP kodu'] },
   resim: { anahtar: 'resim', baslik: 'Teknik resim no', esAdlar: ['Resim no', 'Çizim no'] },
   rev: { anahtar: 'rev', baslik: 'Revizyon', esAdlar: ['Rev', 'Rev no', 'Revizyon no'] },
-  musteri: { anahtar: 'musteri', baslik: 'Müşteri parça kodu', esAdlar: ['Müşteri parça no', 'Müşteri ürün kodu', 'Müşteri kodu', 'Müşteri stok kodu'] },
+  musteri: { anahtar: 'musteri', baslik: 'Müşteri parça no', esAdlar: ['Müşteri parça kodu', 'Müşteri ürün kodu', 'Müşteri kodu', 'Müşteri stok kodu'] },
   yerli: { anahtar: 'yerli', baslik: 'Yerlilik %', esAdlar: ['Yerlilik', 'Yerlilik oranı', 'Yerlilik oranı (%)', 'Yerli katkı oranı'] },
 };
 // Bu tabloda yeri olmayan sütunlar: başlıklı yapıştırmada adıyla tanınır, yazılmadığı söylenir.

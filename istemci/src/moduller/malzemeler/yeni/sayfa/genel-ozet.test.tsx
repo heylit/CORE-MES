@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
+import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // 5369: kart özetli açılır: üstte sayılar, Genel'de canlı bölümler. Veriler uydurmadır (ORN-).
@@ -231,6 +231,38 @@ describe('5369 Genel bölümleri', () => {
     expect([...elde.querySelectorAll('dl > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent])).toEqual([
       ['Stokta serbest', '132 kg'], ['İşlere ayrılan', '70 kg'], ['Ayrılmamış', '62 kg'], ['Toplam', '172 kg'], ['Ara durumda', '80 kg'], ['Ara durumdakinden ayrılan', '70 kg'], ['Durum', 'Kritik seviye yok'],
     ]);
+  });
+});
+
+describe('mamulde önemli alanlar', () => {
+  const ac = (tur: string, g: object, ek: object = {}, zorunlu: object = {}) => {
+    sunucuKur(YONETICI, { ...MAMUL, 'GET /malzeme-katalogu-kartlari': kartlar(['k1', 1, 'MM-ORN-1', tur, { g, ...ek }]),
+      'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, kurallar: { mamul: { zorunlu } } } }) });
+    yeniEkranAc(KART);
+  };
+  const kimlik = async () => [...(await screen.findByLabelText('Ürün kimliği')).children].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
+
+  test.each(['mamul', 'yarimamul'])('%s: dört alan Genel\'in başında; yazılmamış olan söylenir, sıfır değerdir', async (tur) => {
+    ac(tur, { ad: 'ORN', resim: 'ORN-TR-1', yerlilik: 0 });
+    expect(await kimlik()).toEqual([['Teknik resim no', 'ORN-TR-1'], ['Revizyon', 'Yazılmamış'], ['Müşteri parça no', 'Yazılmamış'], ['Yerlilik', '%0']]);
+    expect(within(await bolum('Çizim')).queryByText('ORN-TR-1')).toBeNull();
+  });
+
+  test('hammaddede yoktur', async () => {
+    ac('hammadde', {});
+    await bolum('Tanım');
+    expect(screen.queryByLabelText('Ürün kimliği')).toBeNull();
+  });
+
+  test('taslakta onay için gerekenler önce ve ayrı; Tamamla onların bölümünü açar. Aktif kartta tek satırdır', async () => {
+    const g = { ad: 'ORN', resim: '' };
+    ac('mamul', g, { onay: { durum: 'taslak' } }, { musteri: true, resim: true });
+    expect(await screen.findByText('Onay için gerekli: teknik resim no, müşteri parça no. Eksik bilgi: net ağırlık.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tamamla' }));
+    expect(await screen.findByRole('textbox', { name: /^Müşteri parça no/ })).toBeTruthy();
+    cleanup();
+    ac('mamul', g, {}, { musteri: true });
+    expect(await screen.findByText('Eksik bilgi: müşteri parça no, teknik resim no, net ağırlık.')).toBeTruthy();
   });
 });
 
