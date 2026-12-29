@@ -98,12 +98,12 @@ test.describe('reddedilen lotun yeniden kararı', () => {
   }
 });
 
-// 4725: telefonda üç durum düğmesinin simgesi, adı ve "Basılı tut" yazısı kendi kutusunda kalır, komşunun üstüne binmez.
+// 4725: dar düzende üç durum düğmesinin simgesi, adı ve "Basılı tut" yazısı kendi kutusunda kalır, komşunun üstüne binmez.
 test.describe('dar ekranda durum düğmeleri', () => {
   test.use({ hesap: 'ornek.kalite' });
-  for (const yazi of ['100%', '130%']) {
-    test(`360, yazı ${yazi}: simge ve yazılar düğmenin kutusunda kalır`, async ({ page, ac }, bilgi) => {
-      await page.setViewportSize({ width: 360, height: 780 });
+  for (const [en, boy] of [[360, 780], [600, 960], [768, 1024]] as const) for (const yazi of ['100%', '130%']) {
+    test(`${String(en)}, yazı ${yazi}: simge dairede, yazılar düğmenin kutusunda kalır`, async ({ page, ac }, bilgi) => {
+      await page.setViewportSize({ width: en, height: boy });
       await baslat(page, bilgi, ac);
       await page.addStyleTag({ content: `html { font-size: ${yazi}; }` });
       const tasan = await page.getByRole('group', { name: 'İş durumu' }).evaluate((grup) => [...grup.querySelectorAll('button')].flatMap((b) => {
@@ -115,7 +115,7 @@ test.describe('dar ekranda durum düğmeleri', () => {
           const y = a.getBoundingClientRect();
           return y.width > 0 && (y.left < k.left || y.right > k.right || y.top < k.top || y.bottom > k.bottom);
         }).map((x) => x.textContent);
-        return simge.bottom > daire.bottom || simge.right > daire.right ? [...yazilar, 'simge'] : yazilar;
+        return simge.bottom > daire.bottom || simge.right > daire.right || simge.top < daire.top || simge.left < daire.left ? [...yazilar, 'simge'] : yazilar;
       }));
       expect(tasan).toEqual([]);
     });
