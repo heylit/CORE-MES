@@ -529,6 +529,8 @@ export async function malzemePartiBakiyeleri(db: Db, malzemeIdler: readonly numb
   const tekil = [...new Set(malzemeIdler)];
   return tekil.length === 0 ? [] : sorgular.malzemePartiBakiyeleri(db, tekil);
 }
+// 5515: lot numarasıyla yazılmış uygunsuzluklar; bakılacak işlerin gece hesabı okur.
+export { lotUygunsuzluklariCozucusuKaydet as lotUygunsuzluklariCozucusu } from './bakilacak-isler.ts';
 export const acikNcrPartiCozucusu = (cozucu: servis.AcikNcrPartiCozucusu): void => servis.acikNcrPartiCozucusuKaydet(cozucu);
 export const acikKaydinKirmizisiCozucusu = (c: servis.AcikKaydinKirmizisiCozucusu | null): void => servis.acikKaydinKirmizisiCozucusuKaydet(c);
 // 5383: karantina defteri Kalite Merkezi'nindir; kırmızı parçayı hangi uygunsuzluğun aldığı oradan okunur, uygunsuzluk sürerken verilen kararın

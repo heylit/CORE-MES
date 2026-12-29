@@ -6,6 +6,7 @@ import type { DefterFarki, DefterFarklariCevabi } from '#paylasilan/sozlesme/sto
 import { DurumKutusu, Kart, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BakilacakIsler } from './BakilacakIsler.tsx';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { IsStokFarklari } from './IsStokFarklari.tsx';
 import { KararIzleri } from './KararIzleri.tsx';
@@ -46,6 +47,7 @@ export function DefterFarklari({ gorunumler }: { gorunumler: StokGorunumleri }) 
         <StokIzgarasi anahtar="stok:defter-farklari" etiket="Bakiye ve defter farkları" sutunlar={sutunlar} satirlar={farklar} satirAnahtari={(f) => `${f.malzemeId}-${f.konumId}-${f.partiId ?? 0}-${f.statuId ?? 0}-${f.kaliteDurumu}`}
           bosMesaj={karsilastirma === null ? 'İlk karşılaştırma gece yapılacak.' : 'Fark yok.'} gorunumler={gorunumler} />
       </Kart>
+      <BakilacakIsler />
       {isler !== null && <IsStokFarklari isler={isler} />}
       {parcaSahibi !== null && <ParcaSahibiFarklari kayit={parcaSahibi} />}
       {lotSayilari !== undefined && <LotSayilariKarti sayilar={lotSayilari} />}

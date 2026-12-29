@@ -2952,6 +2952,17 @@ export const lotSayilari = z.object({
   malKabul: z.object({ gun: lotSayisi, toplam: lotSayisi, lotsuz: lotSayisi }),
 });
 export type LotSayilari = z.output<typeof lotSayilari>;
+// 5515: yazılım hatasından etkilenmiş olabilecek işler; gece hesaplanır, kesin sonuç değildir. miktar en çok adettir, birim doluysa stok birimiyledir.
+// once: beklemeden bakılacak. elde: parçanın sevk edilmemiş kısmı var. zaman null: henüz hesaplanmadı; guncel false: son gecenin hesabı yapılamadı, liste zaman'ınkidir.
+export const BAKILACAK_IS_NEDENLERI = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'kararda', 'takili', 'girmeyen'] as const;
+export type BakilacakIsNedeni = typeof BAKILACAK_IS_NEDENLERI[number];
+export const bakilacakIs = z.object({
+  anahtar: z.string(), neden: z.enum(BAKILACAK_IS_NEDENLERI), once: z.boolean(), emirId: z.number().int().nullable(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(),
+  miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable(), malzemeId: z.number().int().nullable(), sevkEdildi: z.boolean(), elde: z.boolean(), ayrinti: z.array(z.string()),
+});
+export type BakilacakIs = z.output<typeof bakilacakIs>;
+export const bakilacakIslerCevabi = z.object({ zaman: zamanSemasi.nullable(), guncel: z.boolean(), satirSayisi: z.number().int(), satirlar: z.array(bakilacakIs) });
+export type BakilacakIslerCevabi = z.output<typeof bakilacakIslerCevabi>;
 export const defterFarklariCevabi = z.object({
   kararIzleri: z.array(kararIzi),
   // null: ayar kapalı (stok.parca-sahibi).

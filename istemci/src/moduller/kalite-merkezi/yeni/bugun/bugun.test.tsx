@@ -126,9 +126,10 @@ describe('Bugün ekranı', () => {
         s.fetch.mockImplementation(async (a: string, i?: RequestInit) => { const c = await dis(a, i); return c.status === 404 ? ic(a, i) : c; });
       },
       oturdu: () => { expect(screen.getByText(/^Bekleyen iş yok/)).toBeTruthy(); },
-      haric: /^\/(oturum|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
+      // Bakılacak işler kendi sekmesidir, bekleyen işlerden değildir; düştüğü bakilacak.test.tsx'te söylenir.
+      haric: /^\/(oturum|stok\/bakilacak-isler|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
     });
-    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER), '/kalite-merkezi/ilk-parca/bekleyenler']));
+    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => a !== '/stok/bakilacak-isler'), '/kalite-merkezi/ilk-parca/bekleyenler']));
   });
 
   it('kararı bekleyen liste gelmeyince özet 0 değil "alınamadı" yazar, gelen satırlar ve kendi sayıları durur (5178)', async () => {

@@ -35,7 +35,7 @@ import { eskiKayitDuzeltCevabi, eskiKayitDuzeltGovdesi, eskiKayitlarCevabi } fro
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
-import { defterDenetimiCevabi, defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
+import { bakilacakIslerCevabi, defterDenetimiCevabi, defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { fazlaAyrintisiCevabi, fazlaDogruGovdesi, fazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import { malKabulSatirlariCevabi, malKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { irsaliyeBelgeleriCevabi, irsaliyeBelgeParametresi, irsaliyeEkleGovdesi, irsaliyeParametresi } from '#paylasilan/sozlesme/stok-irsaliye.ts';
@@ -52,6 +52,7 @@ import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { statuluKarsilastirma } from './statulu-karsilastirma.ts';
+import { bakilacakIsler } from './bakilacak-isler.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -339,6 +340,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/sayim-listesi', yetki: { biri: ['stok.sayim', 'stok.sayim-onayla'] }, cevap: sayimListesiCevabi, isle: ({ db, kullanici }) => sayimListesi(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/stok/sayim-duzeltmeleri', yetki: { biri: ['stok.sayim', 'stok.sayim-onayla'] }, sorgu: sonDuzeltmelerSorgusu, cevap: sonDuzeltmelerCevabi, isle: ({ db, sorgu }) => s.sonDuzeltmeler(db, sorgu.gun, sorgu.malzemeId ?? null) }),
   // Gece defter karşılaştırması (1692 a): son turun farkları; eksi bakiye onayı gibi müdürün tutarlılık işidir.
+  // 5515: Kalite Merkezi ve Defter farkları aynı listeyi okur; ikisinden birini açabilen görür.
+  uc({ yontem: 'GET', yol: '/stok/bakilacak-isler', yetki: { biri: ['kalite-merkezi.oku', 'stok.eksi-onayla'] }, cevap: bakilacakIslerCevabi, isle: ({ db }) => bakilacakIsler(db) }),
   uc({ yontem: 'GET', yol: '/stok/defter-farklari', yetki: 'stok.eksi-onayla', cevap: defterFarklariCevabi, isle: ({ db }) => s.defterFarklariSayfasi(db) }),
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/defter-farklari/denetle', yetki: 'stok.eksi-onayla', cevap: defterDenetimiCevabi, isle: ({ db }) => s.defterDenetle(db) }),
   uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/depolar/:id/sayim-esigi', yetki: 'stok.sayim-onayla', parametre: kimlikParametresi, govde: sayimEsigiGovdesi, cevap: sayimFarklariCevabi, isle: ({ db, parametre, govde }) => s.sayimEsigiDegistir(db, parametre.id, govde) }),
