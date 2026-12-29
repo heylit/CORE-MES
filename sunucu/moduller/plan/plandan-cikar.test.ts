@@ -6,7 +6,7 @@ import { degerlendirmeSonucu, type DegerlendirmeIstegi, type TaslakKomutu } from
 import type { GeriYama, KomutKisisi } from './atolye-komutlari-kurallar.ts';
 import { cikmaKarari } from './cikarma-kurallar.ts';
 import { degerlendirmeYap } from './degerlendirme.ts';
-import { planGirdisi } from './plan-girdisi.ts';
+import { planGirdisi, sahaBindir, tasimaTakvimi } from './plan-girdisi.ts';
 import { motorKodu } from './plan-motoru.ts';
 import { planaAlmaHesabi } from './plana-al.ts';
 import { catismalar, dizImzasi, imza, komutAdi, komutUygula, oynat, type TaslakHesaplari } from './taslak-kurallar.ts';
@@ -62,7 +62,7 @@ const kaynak = (e: Emirler, s: Saha) => ({
 const BUGUN = '2026-10-19', AN = Date.parse('2026-10-19T05:00:00Z');
 const KISI: KomutKisisi = { kim: 'ORN-Planlamaci', sayfa: 'Kokpit', t: AN, kilitYetkisi: true };
 const YETKISIZ: KomutKisisi = { ...KISI, kilitYetkisi: false };
-const HESAP: TaslakHesaplari = { tasima: tasimaHesabi, planaAlma: planaAlmaHesabi };
+const HESAP: TaslakHesaplari = { tasima: tasimaHesabi, planaAlma: planaAlmaHesabi, takvim: tasimaTakvimi, saha: sahaBindir };
 
 // Çalışmayı kaynakla birleştirir; okuma eki (cikarmaEki) sayfanın ve sunucunun gördüğü gibi yerindedir.
 function tazele(c: Nesne, e: Emirler, s: Saha = {}): Nesne {

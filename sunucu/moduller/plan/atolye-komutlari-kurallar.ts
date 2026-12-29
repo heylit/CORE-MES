@@ -113,10 +113,11 @@ function tezgahVeSaat(deger: Nesne, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, an:
 // yeni yerlerinde kilitlenir (motor kilitYeri: {m, S}). Kayan başka emirler kilitlenmez, yerleri bekleyen satırında durur (5324 a). Hepsi tek değişikliktir: bekleyen satırı, iz ve geri alma birlikte; itme geçersizse
 // (başlamış adım, ufuk) hiçbiri yazılmaz. Hesap motorun takvimiyle dışarıda yapılır (tasima.ts), kural saf kalır. Taşınan iş sürüyorsa
 // w.durdurulan'a da yazılır (3414-6 a): motor gerçekleşen yerini sabitlemez, kalan adedi kilitlendiği yere dizer; Geri al ikisini birlikte alır.
-export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, k: KomutKisisi, itme: (d: Nesne, simdi: number, g: Omit<IsTasiGovdesi, 'calismaSurumu'>) => TasimaSonucu): KomutSonucu & { ileti?: string | null } {
+// kayitli (5527): itme önceden hesaplanmış sonucu verir. Denetim o an yapılmıştır; iş sonradan başladı ya da saati geçti diye yinelenmez.
+export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, k: KomutKisisi, itme: (d: Nesne, simdi: number, g: Omit<IsTasiGovdesi, 'calismaSurumu'>) => TasimaSonucu, kayitli?: { durdur: boolean }): KomutSonucu & { ileti?: string | null } {
   // 5388: çıkarılmış emrin adımı yerleşmeyen adım gibi taşınır; taşıma emri geri koyar, hesap bunu görür.
   const h = nesne(deger) ? cikanlarsiz(deger) : deger;
-  const d = tasimaDenetimi(h, g, k.t);
+  const d = kayitli !== undefined && nesne(h) && nesne(planOf(h)?.ops) ? { deger: h, simdi: 0 } : tasimaDenetimi(h, g, k.t);
   if ('hata' in d) return d;
   const geriKonan = geriKoy(d.deger, [isinEmri(g.isId)]);
   const sonuc = itme(geriKonan === null ? d.deger : { ...d.deger, w: geriKonan.w }, d.simdi, g);
@@ -133,7 +134,7 @@ export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, 
   const eskiBol = nesne(d.deger.elleBol) ? d.deger.elleBol : {};
   if (sonuc.bolme) yeni.elleBol = { ...eskiBol, [sonuc.bolme.adim]: sonuc.bolme.kayit };
   // 3488 a: yerleşmeyen adımın planda satırı yoktur.
-  const durdur = nesne(r) && surenIs(r);
+  const durdur = kayitli?.durdur ?? (nesne(r) && surenIs(r));
   const ne = !nesne(r) ? 'Yerleşmeyen adım elle yerleştirildi' : durdur ? 'Süren iş durduruldu, kalanı taşındı' : String(r.m) === g.tezgah ? 'İş saati kaydırıldı' : 'İş başka tezgâha taşındı';
   const geri: GeriYama[] = degisen.map((id) => (locks[id] === undefined ? { yol: ['locks'], id } : { yol: ['locks'], id, once: locks[id] }));
   if (sonuc.bolme) geri.push(eskiBol[sonuc.bolme.adim] === undefined ? { yol: ['elleBol'], id: sonuc.bolme.adim } : { yol: ['elleBol'], id: sonuc.bolme.adim, once: eskiBol[sonuc.bolme.adim] });
@@ -235,8 +236,10 @@ export function planaAlDenetimi(deger: unknown, g: PlanaAl, an: number): { hata:
 
 // İlk adım ve kullanıcının seçtiği adımlar kilitlenir (motor kilitYeri: {m, S}); emrin öteki adımlarını plan yeniden dizilirken motor
 // yerleştirir. Kaç kilit yazılırsa yazılsın tek değişikliktir: bekleyen satırı, iz ve geri alma (kilitler kalkar, emir yine plansız olur).
-export function planaAl(deger: unknown, g: PlanaAl, k: KomutKisisi, hesap: (d: Nesne, simdi: number, g: PlanaAl) => PlanaAlSonucu): KomutSonucu & { ileti?: string | null } {
-  const d = planaAlDenetimi(nesne(deger) ? cikanlarsiz(deger) : deger, g, k.t);
+// kayitli: isTasi'deki gibi; hesap önceden bulunmuş yerleri verir, denetim yinelenmez.
+export function planaAl(deger: unknown, g: PlanaAl, k: KomutKisisi, hesap: (d: Nesne, simdi: number, g: PlanaAl) => PlanaAlSonucu, kayitli = false): KomutSonucu & { ileti?: string | null } {
+  const h = nesne(deger) ? cikanlarsiz(deger) : deger;
+  const d = kayitli && nesne(h) ? { deger: h, simdi: 0 } : planaAlDenetimi(h, g, k.t);
   if ('hata' in d) return d;
   const geriKonan = geriKoy(d.deger, [g.emirId]);
   const sonuc = hesap(geriKonan === null ? d.deger : { ...d.deger, w: geriKonan.w }, d.simdi, g);

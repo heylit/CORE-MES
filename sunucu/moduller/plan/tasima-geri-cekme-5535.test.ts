@@ -136,6 +136,11 @@ describe('geri çekme hesabı (5535)', () => {
     assert.deepEqual(yerler(tasimaItmesi(g, 'E1.30', 'M8', 47)), { 'E1.30': 47, 'E1.20': 35.1, 'E1.10': 30.1 });
   });
 
+  test('kişinin başka el tezgâhındaki işi de dolu sayılır: geri çekilen öncül onun önüne oturur', () => {
+    const g = kur([['E1.10', 'kisi-1-1', 60, 5], ['E1.20', 'M9', 70, 4], ['E2.10', 'kisi-1-2', 40, 10], ['E3.10', 'kisi-2-1', 34, 8]], [['E1.20', [['E1.10', 'b']]]]);
+    assert.deepEqual(yerler(tasimaItmesi(g, 'E1.20', 'M9', 47)), { 'E1.20': 47, 'E1.10': 35 });
+  });
+
   test('rastgele atölyelerde sonuç, belleksiz hesabın sonucuyla aynıdır', () => {
     const cikan = Object.fromEntries(Object.keys(BELLEKSIZ).map((t) => {
       const { g, tasimalar } = rastgeleAtolye(Number(t));
