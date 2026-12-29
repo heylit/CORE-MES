@@ -94,6 +94,20 @@ describe('Logo\'dan cari (2118)', () => {
     expect([ekle?.yol, ekle?.govde]).toMatchObject(['/musteri-tedarikci/firmalar/ekle', { kod: null, tur: 'musteri', ad: 'Deneme Logo Cari' }]);
   });
 
+  it('5502: ilk öneri açık, ötekiler tek satırda durur; bilgiler alınınca imleç formda kalır', async () => {
+    const IKINCI = { ...YENI, logoKayitNo: 9902, kod: 'LG.002', ad: 'Deneme Ikinci Cari' };
+    sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI, IKINCI] });
+    ciz(<FirmaFormu ilkAd="Deneme" kapat={() => undefined} kaydedildi={vi.fn()} />);
+    const ilk = await screen.findByRole('button', { name: 'Deneme Logo Cari: Bilgileri al' }, { timeout: 3000 });
+    const digerleri = screen.getByText('1 öneri daha').closest('details')!;
+    expect([digerleri.open, digerleri.contains(ilk), digerleri.contains(screen.getByText('Deneme Ikinci Cari'))]).toEqual([false, false, true]);
+    ilk.focus();
+    fireEvent.click(ilk);
+    expect(document.activeElement).toBe(screen.getByLabelText('Vergi no'));
+    fireEvent.click(screen.getByRole('button', { name: 'Logo bağını bırak' }));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Firma adı/));
+  });
+
   it('5502: form Logo bilgisiyle dolduysa Esc sormadan kapatmaz', async () => {
     sunucuKur({ durum: 'tamam', ileti: null, cariler: [YENI] });
     const kapat = vi.fn();

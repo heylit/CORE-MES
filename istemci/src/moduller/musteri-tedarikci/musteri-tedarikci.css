@@ -40,6 +40,7 @@
 /* Telefonda firmanın adı ilk kutuda ya da başlıkta durur, alt çubukta yer kaplamaz; büyük yazıda bölümün boş ipucu da çizilmez. */
 @container ozetli-form (max-width: 40rem) {
   .tc-mt-firma-form .tc-ozf-sonuc { display: none; }
+  .tc-mt-firma-form .tc-mt-iliski { column-gap: var(--b-2); }
 }
 @container ozetli-form (max-width: 19rem) { .tc-mt-firma-form .tc-ozf-bolme > summary > small:not([data-dolu]) { display: none; } }
 .tc-mt-konum-giris { display: grid; gap: var(--b-2) var(--b-4); min-width: 0; }
@@ -183,4 +184,6 @@ td .tc-mt-iliskiler, td .tc-mt-logo-bag { flex-wrap: nowrap; }
 .tc-mt-oneri { display: grid; border: 1px solid var(--edge2); border-radius: var(--yari-2); }
 .tc-mt-oneri > * { margin: 0; padding: var(--b-2) var(--b-3); }
 .tc-mt-oneri > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); overflow-wrap: anywhere; }
+.tc-mt-oneri summary { cursor: pointer; font-weight: 600; }
+.tc-mt-oneri details > div > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding-block: var(--b-2); overflow-wrap: anywhere; }
 .tc-mt-oneri > * + * { border-block-start: 1px solid var(--edge); }
