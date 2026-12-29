@@ -2,25 +2,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import type { UrunKapasitesiCevabi } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
+import type { PlanAdediGovdesi, UrunKapasitesiCevabi } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
+import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { UrunKapasitesi } from './UrunKapasitesi.tsx';
-import { AYLAR, ayli, cevap, istasyon, op, urun } from './test-veri.ts';
+import { AYLAR, ayli, cevap, istasyon, op, planli, urun } from './test-veri.ts';
 
+let yazilan: PlanAdediGovdesi[] = [];
+let yazma: () => Response = () => json(200, { surum: 9 });
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 function kur(cevapVer: (yol: string) => Response, adres = '/plan/urun-kapasitesi', islemler: string[] = ['sayfa.recete-rota']): string[] {
   const istekler: string[] = [];
-  vi.stubGlobal('fetch', vi.fn((a: string) => {
+  vi.stubGlobal('fetch', vi.fn((a: string, secenek?: RequestInit) => {
     const yol = a.replace(/^\/api/, '');
+    if (secenek?.method === 'POST') { yazilan.push(JSON.parse(String(secenek.body)) as PlanAdediGovdesi); return Promise.resolve(yazma()); }
     if (yol === '/oturum') return Promise.resolve(json(200, { kullanici: { id: 1, ad: 'ORN', islemler } }));
     istekler.push(yol);
     return Promise.resolve(cevapVer(yol));
   }));
   const Adres = () => <output data-testid="adres">{useLocation().search}</output>;
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[adres]}><UrunKapasitesi /><Adres /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[adres]}><BildirimSaglayici><UrunKapasitesi /><Adres /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
   return istekler;
 }
 const goster = (c: UrunKapasitesiCevabi, adres?: string, islemler?: string[]) => kur(() => json(200, c), adres, islemler);
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); yazilan = []; yazma = () => json(200, { surum: 9 }); });
 
 // Ayda 100 saatlik tek istasyon: ORN-1 ayda 60 + 60 saat, ORN-2 80 saat ister.
 const iki = cevap([
@@ -37,7 +41,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(within(s).getByRole('heading').textContent).toBe('Yetişmiyor: Aralık 2027 sonunda 170 adet eksik kalır');
     expect(s.textContent).toContain('Darboğaz ORN İstasyon 1');
     expect(screen.getByText('Dönüş 7 gün; firmanın adet sınırı bilinmiyor')).toBeTruthy();
-    expect(within(satiri(/Plan adedi/)).getAllByRole('cell')[0]!.textContent).toBe('1.300');
+    expect(within(satiri(/Plan adedi/)).getAllByRole('textbox')[0]).toHaveProperty('value', '1.300');
   });
 
   it('operasyon açılınca adedin nereden çıktığı görünür; öteki ürünler sayılmayınca saat tek ürünündür', async () => {
@@ -96,7 +100,7 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     goster({ ...iki, ilkAy: '2026-11' });
     await screen.findByRole('region', { name: 'Rota ve aylar' });
     expect(screen.getAllByText('geçti')).toHaveLength(2);
-    expect(within(satiri(/Plan adedi/)).getAllByRole('cell').slice(0, 3).map((x) => x.textContent)).toEqual(['—', '—', '1.300']);
+    expect(within(satiri(/Plan adedi/)).getAllByRole('cell').slice(0, 3).map((x) => x.querySelector('input')?.value ?? x.textContent)).toEqual(['—', '—', '1.300']);
     expect(within(satiri(/Birikmiş açık/)).getAllByRole('cell')[0]!.textContent).toBe('—');
   });
 
@@ -135,5 +139,98 @@ describe('Ürün kapasite planı ekranı (5548)', () => {
     expect(within(g).getAllByRole('button')).toHaveLength(4);
     fireEvent.click(within(g).getByRole('button', { name: 'Tümünü göster (9)' }));
     expect(within(g).getAllByRole('button')).toHaveLength(10);
+  });
+
+  // ---------- D2: elle yazılan plan ----------
+  const kutu = (ad: string): HTMLInputElement => screen.getByRole('textbox', { name: `${ad} plan adedi` });
+  const yaz = (k: HTMLInputElement, deger: string, tus?: string): void => { fireEvent.focus(k); fireEvent.change(k, { target: { value: deger } }); if (tus === undefined) fireEvent.blur(k); else fireEvent.keyDown(k, { key: tus }); };
+  const uc = urun(1, ayli({ 0: 100, 1: 100 }), [op(10, 1, ayli({ 0: 100, 1: 100 }))]);
+
+  it('D2: kutudan çıkınca ürünün bütün planı ve bugünkü geleni gider; değişmediyse, Escape ve geçersiz yazıda istek yoktur', async () => {
+    goster(cevap([uc], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    yaz(kutu('Ocak 2027'), '100');
+    yaz(kutu('Ocak 2027'), '70', 'Escape');
+    expect(kutu('Ocak 2027').value).toBe('100');
+    yaz(kutu('Ocak 2027'), '10,5');
+    expect(screen.getByRole('alert').textContent).toBe('Tam sayı yazın');
+    expect([yazilan, kutu('Ocak 2027').value]).toEqual([[], '10,5']);
+    yaz(kutu('Ocak 2027'), '60');
+    await waitFor(() => { expect(yazilan).toEqual([{ malzemeNo: 1, surum: null, aylar: [{ ay: '2027-01', adet: 60, gelen: 100 }, { ay: '2027-02', adet: 100, gelen: 100 }] }]); });
+    await waitFor(() => { expect(kutu('Ocak 2027').readOnly).toBe(false); });
+  });
+
+  it('D2 K5: başkası yazdıysa yazılan kutuda kalır, nedeni altında yazar ve kutudan çıkınca kendiliğinden yeniden gönderilmez', async () => {
+    const istekler = goster(cevap([planli(uc, { 0: 100, 1: 100 })], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    yazma = () => json(409, { kod: 'CAKISMA', mesaj: 'Kayıt değişti', ayrinti: { neden: 'eski-surum' } });
+    yaz(kutu('Ocak 2027'), '60', 'Enter');
+    expect((await screen.findByRole('alert')).textContent).toContain('Başkası değiştirdi');
+    await waitFor(() => { expect([istekler.length, kutu('Ocak 2027').readOnly]).toEqual([2, false]); });
+    fireEvent.blur(kutu('Ocak 2027'));
+    expect([yazilan.length, yazilan[0]!.surum, kutu('Ocak 2027').value]).toEqual([1, 3, '60']);
+    fireEvent.keyDown(kutu('Ocak 2027'), { key: 'Enter' });
+    await waitFor(() => { expect(yazilan).toHaveLength(2); });
+  });
+
+  it('D2 K6, K7: dağıtım toplamı korur; geri al önceki planı kendi dayanağıyla ve dönen sürümle yazar; boş kutu ve "siparişten gelene dön"', async () => {
+    const p = planli(uc, { 0: 150, 1: 50 }, { aylar: [{ ay: '2027-01', adet: 190, gelen: 140 }, { ay: '2027-02', adet: 50, gelen: 100 }] });
+    goster(cevap([p], [istasyon({ id: 1, gun: AYLAR.map((_, i) => (i < 7 ? 20 : 0)) })]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kalanı güne göre dağıt' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    const adetler = yazilan[0]!.aylar.map((a) => a.adet);
+    expect([adetler.length, adetler.reduce((a, b) => a + b, 0), Math.max(...adetler) - Math.min(...adetler)]).toEqual([7, 200, 1]);
+    fireEvent.click(await screen.findByRole('button', { name: 'geri al' }));
+    await waitFor(() => { expect(yazilan[1]).toEqual({ malzemeNo: 1, surum: 9, aylar: p.plan!.aylar }); });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'geri al' })).toBeNull(); });
+    yaz(kutu('Ocak 2027'), '');
+    await waitFor(() => { expect(yazilan[2]!.aylar[0]).toEqual({ ay: '2027-01', adet: 100, gelen: 100 }); });
+    await waitFor(() => { expect(kutu('Ocak 2027').readOnly).toBe(false); });
+    fireEvent.click(screen.getByRole('button', { name: 'Siparişten gelene dön' }));
+    await waitFor(() => { expect(yazilan[3]).toEqual({ malzemeNo: 1, surum: 3, aylar: [] }); });
+  });
+
+  it('D2: elle yazılan plan kimin ne zaman yazdığıyla, siparişten gelen ve geç satırıyla görünür; fazlası tek basışla kalkar; yazamayan kutu görmez', async () => {
+    const p = planli(uc, { 0: 50, 1: 150, 2: 40 }, { gec: ayli({ 1: 50 }), gecToplam: 50, tahmin: 40 });
+    goster(cevap([p], [istasyon({ id: 1 })]));
+    expect((await screen.findByRole('rowheader', { name: /Plan adedi/ })).textContent).toContain('Elle yazıldı: ORN Planlamacı, 04.01.2027 09:30');
+    expect(within(satiri(/Siparişten gelen/)).getAllByRole('cell')[0]!.textContent).toBe('100');
+    expect(within(satiri(/Teslimden geç planlanan/)).getAllByRole('cell')[1]!.textContent).toBe('50');
+    fireEvent.click(screen.getByRole('button', { name: 'Fazlasını kaldır' }));
+    await waitFor(() => { expect(yazilan[0]!.aylar).toEqual([{ ay: '2027-01', adet: 50, gelen: 100 }, { ay: '2027-02', adet: 150, gelen: 100 }]); });
+    cleanup(); vi.unstubAllGlobals();
+    goster(cevap([p], [istasyon({ id: 1 })], { yazabilir: false }));
+    expect(within((await screen.findByRole('rowheader', { name: /Plan adedi/ })).closest('tr')!).getAllByRole('cell')[0]!.textContent).toBe('50');
+    expect([screen.queryAllByRole('textbox', { name: /plan adedi/ }).length, screen.queryByRole('button', { name: /dağıt|Fazlasını|gelene dön/ })]).toEqual([0, null]);
+  });
+
+  it('D2 K13: düğme sonucunu basmadan yazar; basınca ekran denemeye geçer, istek gitmez; kaldırınca döner; plan yazılırsa deneme sayısı kaydolmaz', async () => {
+    const istekler = goster(iki);
+    const b = await screen.findByRole('region', { name: 'Ne yaparsam yetişir?' });
+    const baslik = () => within(screen.getByRole('region', { name: 'Sonuç' })).getByRole('heading').textContent;
+    const tezgah = within(b).getByRole('button', { name: /1 tezgâh daha/ });
+    const once = baslik(), n = istekler.length;
+    expect(tezgah.textContent).toContain('Geriden gelir');
+    expect(within(b).getByText(/süresi en çok .* dk olmalı|parça süresi ne kadar kısalsa/)).toBeTruthy();
+    fireEvent.click(tezgah);
+    expect(baslik()).not.toBe(once);
+    const denenen = screen.getByRole('region', { name: 'Denenen' });
+    expect(denenen.textContent).toContain('plana ve vardiyalara dokunmaz');
+    yaz(kutu('Ocak 2027'), '1200');
+    await waitFor(() => { expect(yazilan[0]!.aylar).toEqual([{ ay: '2027-01', adet: 1200, gelen: 1300 }]); });
+    fireEvent.click(await within(screen.getByRole('region', { name: 'Denenen' })).findByRole('button', { name: 'Hepsini kaldır' }));
+    expect([baslik(), screen.queryByRole('region', { name: 'Denenen' })]).toEqual([once, null]);
+    await waitFor(() => { expect(istekler.length).toBe(n + 1); });
+  });
+
+  it('D2: açık yoksa deneme bölümü çizilmez; dolu vardiyada düğme kapalı ve nedeni yazar', async () => {
+    goster(cevap([uc], [istasyon({ id: 1 })]));
+    await screen.findByRole('region', { name: 'Sonuç' });
+    expect(screen.queryByRole('region', { name: 'Ne yaparsam yetişir?' })).toBeNull();
+    cleanup(); vi.unstubAllGlobals();
+    const t = ayli({ 0: 5000 });
+    goster(cevap([urun(1, t, [op(10, 1, t)])], [istasyon({ id: 1, takvimDk: AYLAR.map(() => 40 * 1440), bosCumartesi: AYLAR.map(() => 0) })]));
+    const b = await screen.findByRole('region', { name: 'Ne yaparsam yetişir?' });
+    expect([/vardiya daha/, /Cumartesi/].map((x) => { const d = within(b).getByRole('button', { name: x }); return [(d as HTMLButtonElement).disabled, d.querySelector('small')!.textContent]; })).toEqual([[true, 'Bir vardiya daha sığmıyor; gün zaten dolu'], [true, 'Boş Cumartesi yok']]);
   });
 });

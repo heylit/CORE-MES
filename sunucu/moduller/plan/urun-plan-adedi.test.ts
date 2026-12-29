@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, mock, test } from 'node:test';
+import type { Db } from '#cekirdek/db.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
 import type { KapasiteUrunu, PlanAdediGovdesi, UrunKapasitesiCevabi } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
 import { aydanSonra } from '#paylasilan/urun-kapasitesi.ts';
@@ -219,5 +220,45 @@ describe('plan (gerçek PostgreSQL): elle yazılan plan adedi (5548 D2)', () => 
     await yazildi(m, surum, []);
     const tamamdir = await istek(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/iptal`);
     assert.equal(tamamdir.statusCode, 200, tamamdir.body);
+  });
+
+  test('K14: sorgu sayısı ürün ve elle plan sayısıyla büyümez', async () => {
+    const say2 = async (): Promise<{ n: number; urun: number; planli: number }> => vt().tx(async (db) => {
+      let n = 0;
+      const sayan: Db = { sorgu: (q, p) => { n += 1; return db.sorgu(q, p); }, tek: (q, p) => { n += 1; return db.tek(q, p); } };
+      const r = await urunKapasitesi(sayan, { id: yoneticiId, ad: 'Deneme', islemler: [...ISLEMLER] }, {}, SIMDI);
+      return { n, urun: r.urunler.length, planli: r.urunler.filter((u) => (u.plan?.aylar.length ?? 0) > 0).length };
+    });
+    const { m } = await urunAc();
+    await siparis(m, 100, 1);
+    await yazildi(m, null, [{ ay: ay(1), adet: 90, gelen: 100 }]);
+    const once = await say2();
+    for (let i = 0; i < 12; i += 1) {
+      const y = await mamulAc();
+      await siparis(y, 100, 1);
+      await yazildi(y, null, [{ ay: ay(1), adet: 40, gelen: 100 }, { ay: ay(2), adet: 60, gelen: 0 }]);
+    }
+    const sonra = await say2();
+    assert.deepEqual([sonra.urun - once.urun, sonra.planli - once.planli], [12, 12]);
+    assert.equal(sonra.n, once.n);
+  });
+
+  test('U3, K15: gerçek çalışma ve sayımla ölçü okunur; 39 saat yetersizdir, 40 saatten sonra ölçülen hız kullanılır', async () => {
+    const { m, rota } = await urunAc();
+    const e = await emir(rota, 5000, 1, (await siparis(m, 5000, 1)).satir);
+    const calis = (gunOnce: number, saat: number) => sahip().sorgu(
+      `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, bitis, kapatan_id)
+       VALUES ($1, $2, $3, $4, $5, to_timestamp($6::float8 / 1000), to_timestamp($7::float8 / 1000), $5)`, [e.id, e.isler[1], istasyonB, makineB, yoneticiId, SIMDI - gunOnce * 86_400_000, SIMDI - gunOnce * 86_400_000 + saat * 3_600_000]);
+    const oranlar = async () => {
+      const r = await vt().tx((db) => urunKapasitesi(db, { id: yoneticiId, ad: 'Deneme', islemler: [...ISLEMLER] }, { etkinlik: 'gerceklesen' }, SIMDI));
+      const i = r.istasyonlar.find((x) => x.id === istasyonB)!;
+      return [i.olcum, i.olcumSaat, Math.round(i.hizOrani * 1000) / 1000];
+    };
+    for (let g = 1; g <= 4; g += 1) await calis(g + 1, g === 4 ? 9 : 10);
+    // Parça 5 dakika; 41 saatte 246 parça planın yarı hızıdır.
+    await sahip().sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman) VALUES ($1, $2, $3, $4, 'saglam', 246, to_timestamp($5::float8 / 1000))`, [e.id, e.isler[1], yoneticiId, istasyonB, SIMDI - 2 * 86_400_000 + 3_600_000]);
+    assert.deepEqual(await oranlar(), ['yetersiz', 39, 1]);
+    await calis(7, 2);
+    assert.deepEqual(await oranlar(), ['olculdu', 41, 0.5]);
   });
 });

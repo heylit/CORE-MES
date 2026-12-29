@@ -216,6 +216,7 @@ export const aydanSonra = (ay: string, n: number): string => {
 };
 
 // ---------- elle yazılan plan (5548 D2) ----------
+export const AZAMI_PLAN_ADEDI = 9_999_999;
 // Ay sırası -> adet; sıra bu aydan sayılır, geçmiş ay eksidir.
 export type AyAdedi = ReadonlyMap<number, number>;
 // Plan adedinin hangi teslim ayının siparişi için olduğu.

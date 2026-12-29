@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { surumSemasi } from '../surum.ts';
-import { ayMi } from '../urun-kapasitesi.ts';
+import { AZAMI_PLAN_ADEDI, ayMi } from '../urun-kapasitesi.ts';
 import { zamanSemasi } from '../zaman.ts';
 
 // 5548: ürün kapasite planı. Sunucu talebi, yükü ve takvimi verir; sonucu (açık, darboğaz) ekran `#paylasilan/urun-kapasitesi.ts` ile bulur.
@@ -10,7 +10,6 @@ export const URUN_KAPASITESI_EN_ILERI_AY = 24;
 export const URUN_KAPASITESI_EN_GERI_AY = 12;
 // Elle yazılan planın ve ona bağlanan siparişlerin en uzak ayı (bu ay dahil bu kadar ay).
 export const URUN_PLANI_AY = 120;
-export const AZAMI_PLAN_ADEDI = 9_999_999;
 
 const KIMLIK = z.number().int().positive().max(2_147_483_647);
 const SAYI = z.number().nonnegative();
