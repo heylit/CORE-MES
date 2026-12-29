@@ -83,7 +83,7 @@ import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useS
 import {
   ayarYapildi, DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, molaNedeni, hazirlikDurusNedeni, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, olcumuGeriAl, kontrolTakvimi, numuneAraligi, gitmemisSayimVar, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
-  takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, isinToplamAdedi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
+  takimUyarilari, tonAdi, uyariAnahtari, sunucuOraniniYaz, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, isinToplamAdedi, sayilmamisAdet, sayimKaydiKimligi, sunucuSaglami, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type IsAdimi,
   hataliNedenleri, hataliNotu, iyiHataliYazisi, hataliUstSiniri, hedefteDuranHatali, iyiHedefi, sekmeKarari,
   acilisIsSirasi, acilistaKisininIsi, emirdeSeciliMakineler, GIZLI_SAAT_MS, sahaDevriIletisi,
@@ -509,6 +509,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }, [ayrimEmri, ayrimPaketi, makineHaliOkunur, MACHINE, depo, gorunur]);
 
   const autoRef = useRef({ state: false, cnt: false });
+  const buradaSayilan = useRef(0);
   // Son başlatma ve onun için durdurulan işler: sunucu başlatmayı reddederse ikisi birlikte söylenir, duran iş ekrana gelir.
   const sonBaslatma = useRef<SonBaslatma | null>(null);
   const { pkgsRef, sonuclarRef, live, kuyruktanAcilan, listeOkundu, loadRef } = useIsPaketleri({
@@ -999,6 +1000,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 784 a: toplu giriş işaretlenir; sunucu adedin son girişten beri geçen net süreye sığıp sığmadığını denetler (yalnız anomali sayfası).
     const isaret = toplu ? { toplu: true } : {};
     if (autoRef.current.cnt) { autoRef.current.cnt = false; return; } // makine verisinden gelen sayım sunucuda zaten kayıtlı
+    if (o.good !== p.good) buradaSayilan.current += o.good - p.good;
     if (o.good !== p.good) void depo.Log.add('counts', { kind: 'good', delta: o.good - p.good, cycleMs: o.good > p.good && !toplu ? cyc : null, ...isaret, ...base, ...kimlik }, p.good);
     if (o.scrap !== p.scrap) {
       void depo.Log.add('counts', { kind: 'scrap', delta: o.scrap - p.scrap, cycleMs: o.scrap > p.scrap && !toplu ? cyc : null, reason: o.scrap > p.scrap ? scrapWhy.current : null, ...isaret, ...base }, p.scrap);
@@ -1109,6 +1111,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4695 D5: adıma girenden fazla sayım (sağlam ve hatalı birlikte). SmartES sayımlı işte sayı terminalden girilmez.
   const girenSiniri = useGirenSiniri({
     emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), anahtar: siraAnahtari(o), iyi: o.good, hatali: hataliSayisi ?? null, bekleyen: () => depo.status().pending,
+    tumAdim: typeof hataliSayisi === 'number' && sunucuSaglami(o.pkg) !== null, burada: () => buradaSayilan.current,
     etkin: hataliTmi && uretir && !kabulAdimi && opT !== 'depo' && !smartesIs && !smartesSayimi(o) && o.state !== 'done' && o.state !== 'queued',
   });
   const asimEki = (g: AsimGirisi): { iyi: number; hatali: number } => (g.tur === 'arti' ? { iyi: 1, hatali: 0 } : g.tur === 'toplu' ? { iyi: g.g.saglam, hatali: hataliTmi && girenSiniri.hammadde() ? g.g.hurda : 0 }
