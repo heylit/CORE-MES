@@ -6,6 +6,7 @@ import {
 } from '../../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { useMalzemeResimYetkisi } from '../../../cizimler/disari.ts';
 import { gitmeyenMetni, gonderilebilir, useOnayaGonder } from '../katalog/onaya-gonder.ts';
 import { katalogaDonuluyor, katalogDurumunuSakla } from '../katalog/donus.ts';
 import * as K from '../kurallar/index.ts';
@@ -14,6 +15,7 @@ import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { butunKartlar, kartGonder, MALZEMELER_YENI, useKartlar } from '../veri.ts';
 import { AyniPenceresi } from './AyniPenceresi.tsx';
+import { dosyaAlir, DosyaPenceresi } from './DosyaPenceresi.tsx';
 import { Denetim, kaydedilirMi } from './denetim.ts';
 import { kartlardakiTedarikciler, useFirmaEslesmeleri } from './firma.ts';
 import { hammaddeOzeti } from './hammadde.ts';
@@ -66,6 +68,8 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   const [etkin, etkinYaz] = useState<string | null>(null);
   const [soru, soruYaz] = useState<string | null>(null);
   const [ilerleme, ilerlemeYaz] = useState<{ sira: number; toplam: number } | null>(null);
+  const [dosyalar, dosyalarYaz] = useState(false);
+  const resimYazar = useMalzemeResimYetkisi().yazar;
   const kol = useRef<HucreTabloKolu>(null);
   const durdur = useRef(false);
   useEffect(() => { durdur.current = false; return () => { durdur.current = true; }; }, []);
@@ -93,6 +97,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
   const acilan = new Set(kayitli.map((s) => s.kart));
   const acilanKartlar = kartlar.filter((k) => acilan.has(k.kimlik));
   const gonderilecek = gonderilebilir(acilanKartlar, b);
+  const dosyaKartlari = acilanKartlar.filter(dosyaAlir);
   const bekleyenOnay = acilanKartlar.filter((k) => K.onayDurum(k.kayit, b) === 'onayda').length;
   const onayaGonder = useOnayaGonder(b);
 
@@ -225,6 +230,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             <span className="tc-mt-bosluk" />
             {gonderilecek.length > 0 && <Dugme tur={hazir.length === 0 ? 'birincil' : 'ikincil'} simge="upload" yukleniyor={onayaGonder.isPending} onClick={() => { void topluGonder(); }}>Onaya gönder ({gonderilecek.length})</Dugme>}
             <Dugme simge="list" onClick={() => { kataloga(bekleyenOnay < kayitli.length ? 'taslak' : 'onayda'); }}>Katalogda göster</Dugme>
+            {resimYazar && dosyaKartlari.length > 0 && <Dugme simge="upload" onClick={() => { dosyalarYaz(true); }}>STEP ve PDF ekle</Dugme>}
             <Dugme onClick={kaldir}>Tablodan kaldır</Dugme>
           </div>
         )}
@@ -253,6 +259,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
           </>}
         />
+        {dosyalar && <DosyaPenceresi kartlar={dosyaKartlari} b={b} kapat={() => { dosyalarYaz(false); }} />}
         {soruSatiri && soruSonucu && soruSonucu.ayni.length > 0 && (
           <AyniPenceresi
             sonuc={soruSonucu} kapat={() => { soruYaz(null); }}
