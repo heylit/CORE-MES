@@ -245,7 +245,7 @@ describe('art arda taslak komutları (5519)', () => {
     await k.diz(); esit(k, 'yeniden dizildi'); assert.deepEqual(k.gorunum().locks, yer);
   });
 
-  test('K8, K10: farksız eski satır bugünkü gibi oynar; sahada çalışmaya başlayan işin taşıması oynatmada reddedilir', async () => {
+  test('K8, K10: farksız eski satır bugünkü gibi oynar; sahada çalışmaya başlayan işin taşıması yazılmaz, hükmünün kalmadığı söylenir', async () => {
     const k = await kokpit(5398, { eski: true }), r = rastgele(9);
     for (let i = 0; i < 2; i++) assert.ok(await doluYereTasi(k, r, `taşıma ${String(i)}`));
     const farksiz = k.satirlar().map((s) => { if (s.komut.tur !== 'diz') return s; const { gorulen: _, ...d } = s.komut; return { ...s, komut: d }; });
@@ -254,7 +254,8 @@ describe('art arda taslak komutları (5519)', () => {
     const ilk = k.satirlar()[0]!.komut; assert.ok(ilk.tur === 'tasi');
     const c = k.ortak(), x = c.plan.ops[ilk.isId]!;
     const suruyor = k.oku(AN, { ...c, gercek: { [x.id]: { m: x.m, S: SIMDI - 1, n: 1, A: 1 } }, plan: { ...c.plan, ops: { ...c.plan.ops, [x.id]: { ...x, S: SIMDI - 1, act: 1, pin: 1 } } } });
-    assert.notEqual(suruyor.hatalar[0], null);
+    assert.equal(suruyor.hatalar[0], null); assert.match(suruyor.uyarilar[0]!, /sahada başladı \(.+\); bu taşımanın hükmü kalmadı\.$/);
+    assert.deepEqual(suruyor.deger.locks[x.id], c.locks[x.id], 'kilit yazılmaz');
   });
 
   test('K14: 500 işlik planda 30 taşıma ve dizmenin satırları taslağın 4 MB sınırının altında, hepsi oynatılır', () => {

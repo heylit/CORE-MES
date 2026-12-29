@@ -4,12 +4,13 @@ import type { TaslakCevabi, TaslakUygulaCevabi } from '#paylasilan/sozlesme/plan
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
+import { HESAP_KURALI } from './taslak-kurallar.ts';
 import { taslaktanCanliyaOrtami } from './taslaktan-canliya-ortak.test.ts';
 
 // 5527: Kokpit'in bütün yolu uçlardan, terminalden gerçek başlatma, sayım, duraklatma ve bitirmeyle. Kurallar sahada-baslayan-5527.test.ts'te
 // gerçek motorla sınanır; burada satırın veritabanından dönüşü, sahanın okunuşu, Uygula ve Canlıya al. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): taslakta taşıma varken sahada başlayan iş (5527)', () => {
-  const { c, vt, ortamAl, tamam, istek, yeniAdim, isEmirleriAc, girdiyiIstasyonaKoy, planla, yayinla, temizle, taslagim, tasi, gorulen, calismaOku, calismaKaydet, makineA, makineB } = taslaktanCanliyaOrtami();
+  const { c, vt, ortamAl, tamam, istek, yeniAdim, isEmirleriAc, girdiyiIstasyonaKoy, planla, yayinla, temizle, taslagim, tasi, diz, gorulen, calismaOku, calismaKaydet, makineA, makineB } = taslaktanCanliyaOrtami();
   type Op = { m: string; S: number; C: number; act?: number; adetN?: number };
   type Gorunum = { plan: { ops: Record<string, Op>; dataVer: number }; dataVer: number; locks: Record<string, { m: string; S: number }> };
   const TASLAK = '/plan/taslagim';
@@ -32,6 +33,9 @@ describe('plan (gerçek PostgreSQL): taslakta taşıma varken sahada başlayan i
       await girdiyiIstasyonaKoy(isEmri, '10');
       isler.push({ emir: await emri(isEmri), isEmri, k: '' });
     }
+    // Önceki denemenin duruşu, kilidi ve yönü kalmaz.
+    const eski = await calismaOku();
+    if (eski.calisma.plan !== null) await calismaKaydet({ ...eski.calisma, down: [], locks: {}, w: { ...(eski.calisma['w'] as object), yonEmir: {} } }, eski.surum);
     await yayinla({ calismaSurumu: await planla() });
     const ops = (await calismaOku()).calisma.plan!.ops as unknown as Record<string, Op>;
     for (const x of isler) { const k = Object.keys(ops).find((id) => id.startsWith(`${String(x.emir)}.`)); assert.ok(k, `emir ${String(x.emir)} planda`); x.k = k; }
@@ -125,5 +129,51 @@ describe('plan (gerçek PostgreSQL): taslakta taşıma varken sahada başlayan i
     const u = await tamam<TaslakUygulaCevabi>(c.planlama, 'POST', `${TASLAK}/uygula`, { taslakSurumu: g.t.taslak!.surum });
     assert.equal(u.durum, 'secim', 'aynı tezgâh sorulur');
     assert.equal((await taslagim()).taslak!.satirlar.length, 4);
+  });
+
+  test('5527 B1: taşınan iş ya da aynı tezgâhtaki öteki iş başlar, başkası başka tezgâhtaki emrin yönünü değiştirir: seçim sorulmaz, satır hata vermez, taşımalar yerinde, Uygula geçer', async () => {
+    for (const tasinan of [true, false]) {
+      const { isler, y, w } = await hazirla(), op = await operator();
+      await vt().tx((db) => emirBaslat(db, op, tasinan ? y.emir : isler[0]!.emir));
+      const o = await calismaOku(), iz = (o.calisma as unknown as { iz?: unknown[] }).iz ?? [];
+      await calismaKaydet({ ...o.calisma, iz: [{ t: Date.now(), kim: 'Deneme planlama2', sayfa: 'Kokpit', ne: 'Yön değişti', ayrinti: '' }, ...iz], w: { ...(o.calisma['w'] as object), yonEmir: { [isler[4]!.k.split('.')[0]!]: 'geri' } } } as unknown as typeof o.calisma, o.surum, c.planlama2);
+      let g = await oku(); assert.equal(g.satirlar[0]!.hata, null);
+      if (tasinan) assert.match(g.satirlar[0]!.uyari ?? '', /sahada başladı \(.+\); bu taşımanın hükmü kalmadı\.$/); else assert.equal(g.v.locks[y.k]!.S, 48);
+      // Ortak plan değiştiği için yalnız yeniden dizmek istenir; başlayan iş başkasının değişikliği diye sorulmaz.
+      const ilk = await istek(c.planlama, 'POST', `${TASLAK}/uygula`, { taslakSurumu: g.t.taslak!.surum }); assert.equal(ilk.statusCode, 409, ilk.body.slice(0, 400)); assert.match(ilk.body, /artık uygulanamıyor: Plan yeniden dizildi/);
+      await diz(); g = await oku();
+      assert.ok(g.satirlar.every((s) => s.hata === null), JSON.stringify(g.satirlar.map((s) => s.hata))); assert.equal(g.v.locks[w.k]!.S, 72);
+      const u = await tamam<TaslakUygulaCevabi>(c.planlama, 'POST', `${TASLAK}/uygula`, { taslakSurumu: g.t.taslak!.surum });
+      assert.equal(u.durum, 'uygulandi', JSON.stringify(u).slice(0, 600));
+    }
+  });
+
+  test('taşınan işi başkası da taşımış, biri sahada başlamış: çatışma sorulur, "benim" seçilince taşımalar durur; sonra taşınan iş başlayınca da', async () => {
+    const { y, w, z } = await hazirla(), op = await operator();
+    await vt().tx((db) => emirBaslat(db, op, z.emir));
+    const o = await calismaOku(), ortak = o.calisma as unknown as Gorunum, x = ortak.plan.ops[w.k]!;
+    await calismaKaydet({ ...o.calisma, down: [{ m: makineA(), from: 100, to: 110 }], locks: { ...ortak.locks, [w.k]: { m: makineB(), S: 120 } }, plan: { ...o.calisma.plan!, ops: { ...ortak.plan.ops, [w.k]: { ...x, m: makineB(), S: 120, C: 120 + x.C - x.S } } } } as unknown as typeof o.calisma, o.surum, c.planlama2);
+    const g = await oku(), u = await tamam<TaslakUygulaCevabi>(c.planlama, 'POST', `${TASLAK}/uygula`, { taslakSurumu: g.t.taslak!.surum }) as unknown as { durum: string; catismalar: { anahtar: string }[] };
+    assert.equal(u.durum, 'secim', JSON.stringify(u).slice(0, 500));
+    // Sahada başlayan iş kimsenin değişikliği değildir, sorulmaz (5527).
+    assert.ok(u.catismalar.length > 0 && !JSON.stringify(u.catismalar).includes(z.k), JSON.stringify(u.catismalar));
+    await tamam(c.planlama, 'POST', `${TASLAK}/secim`, { taslakSurumu: g.t.taslak!.surum, calismaSurumu: (await calismaOku()).surum, secimler: Object.fromEntries(u.catismalar.map((q) => [q.anahtar, 'benim'])) });
+    const h = await oku(); assert.ok(h.satirlar.every((s) => s.hata === null));
+    assert.deepEqual([h.v.locks[y.k]!.S, h.v.locks[w.k]!.S, h.v.locks[w.k]!.m], [48, 72, makineA()]);
+    const o2 = await calismaOku(); await calismaKaydet({ ...o2.calisma, iz: [] } as unknown as typeof o.calisma, o2.surum, c.planlama2);
+    await vt().tx((db) => emirBaslat(db, op, y.emir));
+    const n = await oku(); assert.ok(n.satirlar.every((s) => s.hata === null), JSON.stringify(n.satirlar.map((s) => s.hata))); assert.equal(n.v.locks[w.k]!.S, 72); assert.match(n.satirlar[0]!.uyari ?? '', /sahada başladı/);
+  });
+
+  test('5543 Risk Ş3: eski kuralla saklanmış ya da kuralı yazılmamış hesap kullanılmaz, taşıma yeniden hesaplanır; bugünkü kuralınki kullanılır', async () => {
+    const { y } = await hazirla();
+    // Saklanan yer elle bozulur: hesap okunuyorsa görünür, yeniden hesaplanıyorsa görünmez.
+    const boz = (kural: string) => ortamAl().sahip.sorgu(`UPDATE plan_taslagi SET komutlar = jsonb_set(jsonb_set(komutlar, '{0,hesap,isler,0,S}', '56'), '{0,hesap,kural}', '${kural}')`);
+    await boz(String(HESAP_KURALI)); assert.equal((await oku()).v.locks[y.k]!.S, 56, 'bugünkü kuralın hesabı kullanılır');
+    await boz(String(HESAP_KURALI - 1)); assert.equal((await oku()).v.locks[y.k]!.S, 48);
+    await ortamAl().sahip.sorgu("UPDATE plan_taslagi SET komutlar = komutlar #- '{0,hesap,kural}'"); assert.equal((await oku()).v.locks[y.k]!.S, 48);
+    await diz(); assert.ok((await oku()).satirlar.every((s) => s.hata === null));
+    const yazilan = await ortamAl().sahip.tek<{ k: number | null; s: number }>("SELECT (komutlar #>> '{0,hesap,kural}')::int AS k, (komutlar #>> '{0,hesap,isler,0,S}')::float8 AS s FROM plan_taslagi");
+    assert.deepEqual([yazilan!.k, yazilan!.s], [HESAP_KURALI, 48], 'yeniden hesaplanan satır bugünkü kuralla saklanır');
   });
 });
