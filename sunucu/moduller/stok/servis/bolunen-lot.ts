@@ -12,6 +12,7 @@ import type { RefakatPartisiHam } from '../sorgular.ts';
 import { sonrakiEk } from '../uretim-lotu-kurallar.ts';
 import { tamBolunenler } from './elle-payi.ts';
 import { lotlaEksiyiKapat } from './eksi-kapat.ts';
+import { kendiEksisiniKapat } from './kardes-kapanisi.ts';
 import { akistan, karariCikanlariAl, siraliKilitle } from './ortak.ts';
 import { adimGirdiPayi, adimStatusu, degismeyenParca, ustPayiniGecir } from './uretim.ts';
 import { lotaDevret, lotKilitle, lotPartisiSagla, lotuBol } from './uretim-lotu.ts';
@@ -247,6 +248,7 @@ export async function lotunPaylariniAyir(db: Db, kisiId: number, partiIdler: rea
     if (ust !== undefined && !isler.includes(ust.emirId)) isler.push(ust.emirId);
   }
   for (const uretimEmriId of isler.sort((a, b) => a - b)) await partiPaylariniAyir(db, { uretimEmriId, kisiId });
+  await kendiEksisiniKapat(db, kisiId, isler);
 }
 
 // Kalite kararı: karar bekleyen satırı azalan lotun işi, aynı işlemde partilerinin payını ayırır.

@@ -28,7 +28,7 @@ export async function kardesEksisiniKapat(db: Db, g: { uretimEmriId: number; isE
   if (ben === undefined || aile.length < 2) return;
   const opNo = (await emirAdimlari(db, [g.uretimEmriId])).find((a) => a.isEmriId === g.isEmriId)?.opNo;
   if (opNo === undefined) return;
-  await kendiParcasiylaKapat(db, g.kisiId, (await uyesi(db, ben, opNo)).uye, await adiminGirdileri(db, ben.id, g.isEmriId));
+  await kendiEksisiniKapat(db, g.kisiId, [ben.id]);
   for (const kokId of [ben.id, ...(ben.ustId === null || ben.ayrildigiEmirId !== null ? [] : [ben.ustId])]) {
     const partiler = aile.filter((x) => x.ustId === kokId && x.ayrildigiEmirId === null).map((x) => x.id);
     if (partiler.length === 0) continue;
@@ -38,17 +38,28 @@ export async function kardesEksisiniKapat(db: Db, g: { uretimEmriId: number; isE
     if (uyeler !== null) await eksileriKapat(db, g.kisiId, uyeler);
   }
 }
-// Lotu iki istasyona bölünmüş işin saydığı parça öteki istasyonda duruyor yazar: operasyon bitince orada kalan, işin kendi eksisidir.
-async function kendiParcasiylaKapat(db: Db, kisiId: number, u: Uye, girdiler: readonly Girdi[]): Promise<void> {
-  for (const g of girdiler) {
-    if (u.bekler(g)) continue;
-    if ((await sorgular.emirlerinAcikEksileri(db, { emirler: u.birim, ...g, teslimId: null })).length === 0) continue;
-    for (const f of await fazlalar(db, [u], g, null)) await lotlaEksiyiKapat(db, kisiId, { ...g, uretimEmriId: u.id, partiId: f.partiId, konumId: f.konumId });
+// Lotu iki istasyona bölünmüş işin saydığı parça öteki istasyonda duruyor yazar: operasyon bitmişse orada kalan, işin kendi eksisidir. Parça
+// teslim alınınca, geri dönünce ve kol katılınca yeniden bakılır: eksi ya da parça o zaman işin olur.
+export async function kendiEksisiniKapat(db: Db, kisiId: number, isler: readonly number[]): Promise<void> {
+  const okunan = new Set<number>();
+  for (const id of isler) {
+    if (!await sorgular.emirLotAkisinda(db, id)) continue;
+    const aile = await bolunmeAileleri(db, [id], true);
+    for (const x of aile.length < 2 ? [] : aile.filter((y) => y.id === id || (y.ustId === id && y.ayrildigiEmirId === null))) {
+      if (okunan.has(x.id)) continue;
+      okunan.add(x.id);
+      const malzemeler = await sorgular.emirlerinEksiMalzemeleri(db, [x.id, ...await emrinBirlesmisKollari(db, x.id)]);
+      if (malzemeler.length === 0) continue;
+      const { uye } = await uyesi(db, x, null);
+      const girdiler: Girdi[] = [];
+      for (const a of await emirAdimlari(db, [x.id])) if (a.durum === 'tamam') for (const g of await adiminGirdileri(db, x.id, a.isEmriId)) if (malzemeler.includes(g.malzemeId) && !girdiler.some((y) => ayni(y, g))) girdiler.push(g);
+      for (const g of girdiler) for (const f of await fazlalar(db, [uye], g, null)) await lotlaEksiyiKapat(db, kisiId, { ...g, uretimEmriId: x.id, partiId: f.partiId, konumId: f.konumId });
+    }
   }
 }
 type AileIsi = { id: number; ustKayit: boolean; iptal: boolean };
 // Partilere dağıtılan iş artık üretmez, operasyonları beklenmez.
-async function uyesi(db: Db, { id, ustKayit, iptal }: AileIsi, opNo: number): Promise<{ uye: Uye; suruyor: boolean }> {
+async function uyesi(db: Db, { id, ustKayit, iptal }: AileIsi, opNo: number | null): Promise<{ uye: Uye; suruyor: boolean }> {
   const acik = ustKayit || iptal ? [] : (await emirAdimlari(db, [id])).filter((a) => a.durum !== 'iptal');
   const adim = acik.find((a) => a.opNo === opNo);
   const beklenen: Girdi[] = [];

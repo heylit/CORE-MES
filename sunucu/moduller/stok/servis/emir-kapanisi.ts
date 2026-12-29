@@ -1,6 +1,7 @@
 // Emir tamamlama, bitiş, iptal, bölünme, birleşme ve üst pay.
 import type { Db } from '#cekirdek/db.ts';
 import { lotuGeriVer, partiPaylariniAyir } from './bolunen-lot.ts';
+import { kendiEksisiniKapat } from './kardes-kapanisi.ts';
 import {
   bagimliKayit,
   bulunamadi,
@@ -331,6 +332,7 @@ export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; h
   }
   // Tekrar işlenen parça işe döndü: bekleyen pay varsa partilerindir.
   await partiPaylariniAyir(db, { uretimEmriId: olay.hedefEmirId, kisiId: olay.kisiId });
+  await kendiEksisiniKapat(db, olay.kisiId, [olay.hedefEmirId]);
 }
 // Emrin bütün ayrılanı başka emre geçer (kaldır ve ayır kaydı çifti, neden "<ön ek>: <kaynak> -> <hedef>").
 async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: number, onEk: string, payNedeni: PayNedeni): Promise<void> {
