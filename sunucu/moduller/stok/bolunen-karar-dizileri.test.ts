@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { emirBaslat } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirSayim } from '../uretim-emirleri/disari.ts';
 import { bolunenKararOrtami, KARARLAR } from './bolunen-karar-ortak.test.ts';
 import { DALLI, DUZ } from './gec-karar-ortak.test.ts';
 
@@ -112,14 +112,17 @@ describe('stok: bölünen işin partisinde kararın öteki dizileri, lot akış�
     assert.deepEqual(await parcalar(x), { 'OP10 serbest': 2, 'OP20 serbest': 6, 'OP20 sartli': 1 });
   });
 
-  test('yalnız karar üst işin lotuna uzanır: partinin sayımı ana işin ve başka işin kartını okutmaz', async () => {
+  for (const kanal of ['ret', 'terminal'] as const) test(`${kanal === 'ret' ? 'terminal dışı' : 'terminal'}: yalnız karar üst işin lotuna uzanır; ana işin ve başka işin kartıyla iş başlamaz, sayım yazılmaz`, async () => {
     const { x, h } = await dagitilmis(1);
-    const y = await t.isAc(DUZ, 'terminal');
+    const y = await t.isAc(DUZ, kanal);
     await t.karar(h[0]!, 'rework');
-    await t.makineVer(h[0]!.kol);
+    const kol = h[0]!.kol, lotlar = [await anaLot(x.id), await anaLot(y.id)];
+    await t.makineVer(kol);
     const once = await parcalar(x);
-    for (const lot of [await anaLot(x.id), await anaLot(y.id)]) await assert.rejects(
-      t.yolla((db) => emirBaslat(db, t.kim('operator'), h[0]!.kol, undefined, undefined, undefined, { refakatPartisiId: lot, gerekce: null })), /bu iş emrinin değil/);
+    for (const lot of lotlar) await assert.rejects(
+      t.yolla((db) => emirBaslat(db, t.kim('operator'), kol, undefined, undefined, undefined, { refakatPartisiId: lot, gerekce: null })), /bu iş emrinin değil/);
+    await t.yolla((db) => emirBaslat(db, t.kim('operator'), kol));
+    for (const lot of lotlar) await assert.rejects(t.yolla((db) => emirSayim(db, t.kim('operator'), kol, { tur: 'saglam', adet: 1, refakatPartisiId: lot })), /başka bir emrin/);
     assert.deepEqual(await parcalar(x), once);
   });
 });
