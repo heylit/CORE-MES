@@ -84,6 +84,11 @@ describe('3436: yeni kartta standart kendiliğinden seçilir', () => {
     const kim = (opts: object) => standartlariDoldur({ ...taslak('aluminyum', '6082', 'cubuk', 'astm'), opts } as never, once).opts['kimstd'];
     expect([kim({ kimstd: 'ASTM B209' }), kim({ kimstd: 'EN 573-3' }), kim({ kimstd: '' })]).toEqual(['ASTM B221', 'EN 573-3', '']);
     expect(standartlariDoldur(taslak('aluminyum', '6082', null, 'astm')).opts['kimstd']).toBe('ASTM B209');
+    const geri = { ...taslak('aluminyum', '6082', 'levha', 'astm'), opts: { kimstd: 'ASTM B221' } } as never;
+    expect(standartlariDoldur(geri, { ...once, form: 'cubuk' }).opts['kimstd']).toBe('ASTM B209');
+  });
+  test('formun mekanik standardı kimyasal listede yoksa öneri değişmez (titanyum blok)', () => {
+    expect(standartlariDoldur(taslak('titanyum', 'GR5', 'blok', 'astm')).opts['kimstd']).toBe('ASTM B265');
   });
 
   test('kalitenin kendi standardı listenin ilki değilse o seçilir', () => {
