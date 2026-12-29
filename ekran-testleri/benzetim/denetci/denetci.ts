@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { kosuEngeli } from '../ayar.ts';
 import { kuraliKos, pgVt } from './kural.ts';
-import type { An, Kural, KuralSonucu, SunucuOkur } from './kural.ts';
+import type { An, DenetciVt, Kural, KuralSonucu, SunucuOkur } from './kural.ts';
 
 // Denetçinin veritabanı kullanıcısı yalnız okur (`kullanici.sql` açar). Uygulama kullanıcısıyla bağlanılmaz.
 export const DENETCI_KULLANICISI = 'tmiv2_denetci';
@@ -16,6 +16,8 @@ export interface DenetimIstegi {
   kurallar?: readonly string[];
 }
 export interface Denetci {
+  // Denetçinin salt okunur bağlantısı; kural koşmadan sayı okuyan (`lot-akisi.ts`) bunu kullanır.
+  vt: DenetciVt;
   kos(istek: DenetimIstegi): Promise<KuralSonucu[]>;
   kapat(): Promise<void>;
 }
@@ -60,6 +62,7 @@ export async function denetciAc(env: Ortamlar = process.env, veritabani?: string
   await b.connect();
   const hepsi = await kurallariKesfet();
   return {
+    vt: pgVt(b),
     async kos(istek) {
       const sonuclar: KuralSonucu[] = [];
       // Her kural tek bir anın görüntüsünü okur; sorguları arasında yazılan kayıt sahte fark üretmez.

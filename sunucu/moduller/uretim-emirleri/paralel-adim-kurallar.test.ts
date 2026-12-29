@@ -34,6 +34,8 @@ describe('paralel adım kuralları (kart 639)', () => {
     const akisli = [adim(1, { durum: 'calisiyor' }), adim(2, { bagimlilik: 'akisli', devirAdedi: 5 })];
     assert.match(siraDisiBaslatmaUyarisi(akisli, akisli[1]!, 4) ?? '', /devir adedi \(5\) gelmeden OP 20 başlatıldı; gelen 4/);
     assert.equal(siraDisiBaslatmaUyarisi(akisli, akisli[1]!, 5), null, 'sınırda uyarı yok');
+    assert.match(siraDisiBaslatmaUyarisi(akisli, akisli[1]!, -4) ?? '', /başlatıldı; gelen 0\./, '5530: ayrılan sayılandan çoksa gelen sıfırdır');
+    assert.deepEqual(siraDisiBaslatmalar(bekleyen, bekleyen[1]!, -4).map((x) => x.gelen), [0]);
     const bagimsiz = [adim(1, { durum: 'calisiyor' }), adim(2, { bagimlilik: 'bagimsiz' })];
     assert.equal(siraDisiBaslatmaUyarisi(bagimsiz, bagimsiz[1]!, 0), null);
     const bitti = [adim(1, { durum: 'tamam' }), adim(2)];

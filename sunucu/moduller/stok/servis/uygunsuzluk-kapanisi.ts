@@ -36,6 +36,7 @@ export interface BirakmaPayi extends LotPayi {
 // yazılacak hareketlerin emirleri bunun için satırlardan önce alınır. Yoksa hareket kararın tuttuğu emri, karar da bu satırları beklerdi.
 export async function uygunsuzlukLotlariniKilitle(db: Db, partiIdler: readonly number[], ekEmirler: readonly number[] = []): Promise<void> {
   await emirleriStoktanOnceKilitle(db, [...await sorgular.partilerinKararEmirleri(db, partiIdler), ...ekEmirler]);
+  await sorgular.uygunsuzlukLotuKilidi(db, partiIdler);
   await sorgular.partiSatirlariniKilitle(db, partiIdler);
 }
 

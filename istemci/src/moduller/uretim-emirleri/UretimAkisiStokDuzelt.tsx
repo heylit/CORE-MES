@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import type { HareketCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { AkisDuzeltGovdesi, AkisDuzeltYerleriCevabi } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import type { UretimAkisiSatiri, UretimAkisiStokDuzeltmesi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiStokEylemi } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
@@ -16,6 +17,9 @@ import { yerMetni } from './uretim-akisi-yer.ts';
 // Konum (Nereye, Nereden), miktar, geri alma ve yoldaki teslimi geri çekme; sunucu eski hareketi ters çevirir ve doğrusunu aynı
 // işlemde yazar, kayıt silinmez. Düzeltilemeyen satırda Düzelt pasif, nedeni satırda yazılı.
 
+// Stok kaydının uyarısı kapanınca başka yerde okunmaz: olağan bildirimden uzun durur.
+// kalan: başka yerde okunmayan işi söyler, kişi kapatana kadar (bir gün) durur.
+const STOK_UYARISI_MS = { olagan: 15_000, kalan: 86_400_000 } as const;
 export const STOK_EYLEM_ADI: Readonly<Record<UretimAkisiStokEylemi, string>> = {
   nereye: 'Nereye\'yi düzelt', nereden: 'Nereden\'i düzelt', miktar: 'Miktarı düzelt', geri_al: 'Geri al', geri_cek: 'Geri çek (yoldaki teslim)',
 };
@@ -93,8 +97,9 @@ function StokDuzeltFormu({ satir, d, eylem, kapat }: { satir: UretimAkisiSatiri;
       ...(eksiOnay ? { eksiOnay: true } : {}),
     };
     try {
-      await tekrarKorumaliGonder((b) => api.post(yolu(d), govde, b), { istekKimligi: eksiOnay ? yeniIstekKimligi() : kimlik });
+      const c = await tekrarKorumaliGonder((b) => api.post<Partial<HareketCevabi>>(yolu(d), govde, b), { istekKimligi: eksiOnay ? yeniIstekKimligi() : kimlik });
       bildirim.bildir('tamam', `${eylemAdi(d, eylem)}: yazıldı; eski satır "Geri alındı" olarak kaldı.`);
+      if (c.uyari !== undefined) bildirim.bildir('uyari', c.uyari, { sure: STOK_UYARISI_MS[c.uyariKalir === true ? 'kalan' : 'olagan'] });
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       kapat();
     } catch (x) {

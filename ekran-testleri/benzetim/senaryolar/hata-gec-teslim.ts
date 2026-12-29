@@ -16,7 +16,7 @@ export default senaryo({
     const [op10, op20] = e.isler as [IsEmri, IsEmri, IsEmri];
     const neden = await a.hurdaNedeni();
     await a.tamamla(e, op10, 3);
-    const t = await a.parcaGonder(e, op10, op20, 3);
+    const [t] = await a.parcaGonder(e, op10, op20, 3);
 
     await a.baslat(e, op20);
     await a.say(op20, 2);

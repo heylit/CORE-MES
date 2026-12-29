@@ -677,6 +677,7 @@ export async function depoKalemiAl(db: Db, id: number, is: 'cikis' | 'kabul', be
   return depoKalemi(k, h);
 }
 export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> => sorgu.urunKalemininEmri(db, id);
+export const siparisKalemininMalzemesi = (db: Db, id: number): ReturnType<typeof sorgu.siparisKalemininMalzemesi> => sorgu.siparisKalemininMalzemesi(db, id);
 export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null> => sorgu.hareketsizFasonAdimi(db, id);
 // cikan: ürün kaleminde stoktan düşen adet (4726). Erken çıkışta kalemin adedinden az olabilir ya da kalemin adedi yoktur; kalem çıkan
 // adedi taşır, adedi bilinen kalemin kalanı yeni kalemde bekler. Verilmezse (stoğu izlenmeyen ürün) adet değişmez.

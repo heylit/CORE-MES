@@ -97,6 +97,22 @@ describe('4500 D4: akışta stok satırı düzeltme', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/stok/teslimler/9/akis-duzelt', { eylem: 'geri_cek', neden: 'Yanlış gönderildi' }, expect.anything()));
   });
 
+  it('geri dönen parça uygunsuzluğa katıldıysa sunucunun uyarısı da söylenir; uyarı yoksa çıkmaz', async () => {
+    const UYARI = 'Lot uygunsuzlukta (ORN-NCR-1); geri gelen 4 kg kırmızı girdi.';
+    for (const cevap of [{ hareketIdler: [22], onayliEksi: false, uyari: UYARI }, { hareketIdler: [23], onayliEksi: false }]) {
+      vi.spyOn(api, 'post').mockResolvedValue(cevap as never);
+      ac(satir(SARF, { islem: 'Sarf', nereye: null }));
+      await menuyuAc();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Geri al' }));
+      fireEvent.change(await screen.findByLabelText(/Düzeltme nedeni/), { target: { value: 'Yanlış iş' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
+      expect(await screen.findByText(/^Geri al: yazıldı/)).toBeTruthy();
+      expect(screen.queryAllByText(UYARI)).toHaveLength(cevap.uyari === undefined ? 0 : 1);
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('T28: kapanışı tamamlanan emirde pasif + "Kapanışı geri aç"; yetkisizde pasif + neden', () => {
     ac(satir({ ...TASIMA, eylemler: [], engel: 'Emrin kapanışı tamamlandı; kayıtları değişmez.', kapanisKilitli: true }));
     expect(screen.getByRole('link', { name: 'Kapanışı geri aç' }).getAttribute('href')).toBe('/uretim-emirleri/kapanis?emir=5');

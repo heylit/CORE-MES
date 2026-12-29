@@ -16,6 +16,7 @@ import type { IstekSecenegi, Istemci } from './istemci.ts';
 import { adimIstegi, islemBul } from './islemler.ts';
 import type { Islem, Istek } from './islemler.ts';
 import type { KopyaVt, Tetik } from './kopya.ts';
+import { lotuSec } from './lot-islemleri.ts';
 import { sunucuAc } from './sunucu.ts';
 import type { Sunucu } from './sunucu.ts';
 import type { Adim, Uretici } from './uretici.ts';
@@ -96,14 +97,18 @@ export async function ortamAc(s: Sinanan, kopya: KopyaVt, ad: string, env: Recor
   return o;
 }
 
+// Terminalin kaydı 200 ile reddedilir; neden cevabın içindedir.
+const redIletisi = (govde: unknown): string | null => { const red = alan(govde, 'reddedilen'); return Array.isArray(red) && red.length > 0 ? String(alan(red[0], 'ileti')) : null; };
 export interface Gonderim { sonuc: AdimSonucu; ileti: string; durum: number; govde: unknown }
 export async function gonder(i: Istemci, x: Istek, secenek: IstekSecenegi = {}): Promise<Gonderim> {
   const govde = x.govdeKur === undefined ? x.govde : await x.govdeKur(async (yol) => (await i.istek(x.hesap, 'GET', yol)).govde);
   let c = await i.istek(x.hesap, x.yontem, x.yol, govde, secenek);
   if (x.onay !== undefined && alan(c.govde, 'kod') === 'ONAY_GEREKLI') c = await i.istek(x.hesap, x.yontem, x.yol, { ...(govde as Record<string, unknown>), ...x.onay(alan(c.govde, 'ayrinti')) }, secenek);
-  const red = alan(c.govde, 'reddedilen');
-  const reddedildi = Array.isArray(red) && red.length > 0;
-  const ileti = reddedildi ? String(alan(red[0], 'ileti')) : c.durum === 200 ? '' : String(alan(c.govde, 'mesaj') ?? JSON.stringify(c.govde)).slice(0, 300);
+  const lotla = await lotuSec(i, { ...x, govde }, redIletisi(c.govde) ?? '');
+  if (lotla !== null) c = await i.istek(x.hesap, x.yontem, x.yol, lotla, secenek);
+  const red = redIletisi(c.govde);
+  const reddedildi = red !== null;
+  const ileti = reddedildi ? red : c.durum === 200 ? '' : String(alan(c.govde, 'mesaj') ?? JSON.stringify(c.govde)).slice(0, 300);
   return { ...c, ileti, sonuc: c.durum >= 500 || c.durum === 0 ? 'hata' : c.durum === 200 && !reddedildi ? 'kabul' : 'ret' };
 }
 

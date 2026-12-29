@@ -14,6 +14,7 @@ import { gunleriKos } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { senaryolariKesfet } from './kesif.ts';
 import { kesifKur, kesifModeli, playwrightSurucusu } from './kesif-kipi.ts';
+import { LOTLU_KOSU, LOT_AYARI_YOLU, lotSatiriYaz, lotSayisi, sayilanIsler } from './lot-akisi.ts';
 import { modelKoprusuKur } from './model.ts';
 import { DOSYA, adimSatiriOku } from './sozlesme.ts';
 import { yorumIstemi } from './yorum.ts';
@@ -32,13 +33,20 @@ function taban(): string | null {
   }
 }
 
+async function ayariAc(yonetici: APIRequestContext): Promise<void> {
+  try {
+    const c = await yonetici.post(`/api${LOT_AYARI_YOLU}`, { data: { deger: true }, headers: { 'istek-kimligi': randomUUID() } });
+    if (!c.ok()) throw new Error(`Üretim lotu akışı açılamadı: ${String(c.status())} ${await c.text()}`);
+  } finally { await yonetici.dispose(); }
+}
+
 // Koşu tek test: günler sırayla, her gün senaryolar aynı anda. Süre gün ve senaryo sayısına bağlıdır; sınır yok.
 test('test robotu', async ({ playwright, browser, baseURL }) => {
   test.setTimeout(0);
   const ayar = robotAyariOku(process.env, DEPO_KOKU);
   const senaryolar = await senaryolariKesfet(process.env['TMIV2_ROBOT_SENARYO']);
   const roller = [...new Set(senaryolar.flatMap((s) => s.roller))];
-  const kosuId = `${new Date().toISOString().replace(/[:.]/g, '-')}-t${String(ayar.tohum)}`;
+  const kosuId = `${ayar.lotAkisi ? LOTLU_KOSU : ''}${new Date().toISOString().replace(/[:.]/g, '-')}-t${String(ayar.tohum)}`;
   const kayit = new KosuKaydi({
     kok: ayar.sonucKlasoru, kosuId, taban: taban(), tohum: ayar.tohum, gunSayisi: ayar.gunSayisi,
     roller, senaryolar: senaryolar.map((s) => s.ad), model: { kip: ayar.model.kip, ustSinir: ayar.model.ustSinir },
@@ -69,6 +77,8 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
   const kesif = kesifKur({ kayit, model: kesifModeli(ayar.model, kayit), surucu: playwrightSurucusu(browser, baseURL ?? ''), roller, tohum: ayar.tohum });
   const denetci = await denetciAc(process.env, undefined, sunucuOkuru(istemci(OKUYUCU)));
   try {
+    if (ayar.lotAkisi) await ayariAc(await playwright.request.newContext({ baseURL, storageState: oturumDosyasi('ornek.yonetici') }));
+    const eskiler = new Set((await sayilanIsler(denetci.vt)).map((x) => x.id));
     await gunleriKos({
       kayit, senaryolar, istemci, tohum: ayar.tohum, gunSayisi: ayar.gunSayisi, esZamanli: ayar.esZamanli,
       gunSonu: async (gun) => {
@@ -77,6 +87,7 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
         await kesif.tur(gun);
       },
     });
+    if (ayar.lotAkisi) lotSatiriYaz(kayit, { gun: ayar.gunSayisi, rol: 'robot', ne: 'iş', sayi: lotSayisi((await sayilanIsler(denetci.vt)).filter((x) => !eskiler.has(x.id))) });
     kayit.bitir('bitti');
   } catch (hata) {
     kayit.bitir('durdu', hata instanceof Error ? hata.message : String(hata));

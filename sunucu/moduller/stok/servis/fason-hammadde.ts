@@ -15,6 +15,7 @@ import { basindanAl, dusulecekSatirlar, firmadakiHam, firmayaTasi } from './faso
 import { sahibininIsineVer } from './musteri-mali.ts';
 import { korumali } from './ortak.ts';
 import { acikRezerveler } from './rezerve.ts';
+import { ustMalzemesi } from './ust-malzemesi.ts';
 
 const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (a: bigint): bigint => (a > 0n ? a : 0n);
@@ -66,11 +67,11 @@ async function kalemleriOku(db: Db, g: HamGonderimi & { oncekiAdet: bigint; kayn
   }
   return kalemler;
 }
-// Gidemeyen (kırmızı, kararını bekleyen) malzeme; bir adede yetmeyeni sayılmaz.
+// Gidemeyen (kırmızı, kararını bekleyen) malzeme; bir adede yetmeyeni sayılmaz. emirler'in ilki işin kendisidir.
 async function gidemeyen(db: Db, p: YariParca, emirler: readonly number[]): Promise<Record<'red' | 'bekleyen', { miktar: string; adet: number }>> {
-  const kotu = await sorgular.gidemeyenHam(db, p.malzemeId, emirler);
-  const say = (m: string): { miktar: string; adet: number } => { const adet = Number(tamAdetSayisi(binde(m), p.birim)); return { miktar: adet > 0 ? m : '0', adet }; };
-  return { red: say(kotu.red), bekleyen: say(kotu.bekleyen) };
+  const [kotu, { fazla }] = [await sorgular.gidemeyenHam(db, p.malzemeId, emirler), await ustMalzemesi(db, p.malzemeId, emirler[0]!)];
+  const say = (m: bigint): { miktar: string; adet: number } => { const adet = Number(tamAdetSayisi(m, p.birim)); return { miktar: adet > 0 ? bindenMetin(m) : '0', adet }; };
+  return { red: say(binde(kotu.red) + fazla.red), bekleyen: say(binde(kotu.bekleyen) + fazla.bekleyen) };
 }
 // Gönderim penceresinin yazdığı: adet kadar gidişte hangi malzemeden ne kadar, nereden gider.
 export async function gidecekMalzemeler(db: Db, g: Pick<HamGonderimi, 'uretimEmriId' | 'isEmriId' | 'adet'>, hamlar: readonly YariParca[]): Promise<NonNullable<DepoGonderimBilgisi['malzemeler']>> {

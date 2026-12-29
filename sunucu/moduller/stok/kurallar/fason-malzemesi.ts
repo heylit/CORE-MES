@@ -30,30 +30,43 @@ export function malzemeDuzeltmesi(h: { tur: string; geriAlindi: boolean; aciklam
 export interface FasonMalzemeSatiri { konumId: number; konum: string; partiId: number | null; parti: string | null; kaliteDurumu: KaliteDurumu; miktar: bigint }
 interface Aday {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; parti: string | null; kaliteDurumu: KaliteDurumu; ilkGiris: string; sonKullanma: string | null; kendi: boolean; serbest: bigint;
+  // Ana işin adına verilmiş üretim lotu: işin kendi lotundan sonra gelir, ana işin kalan ihtiyacından fazlası alınır.
+  ustten?: boolean;
 }
 const ISTASYON_YERLERI: readonly string[] = ['istasyon', 'ara_alan'] satisfies KonumTuru[];
 const ALINMAZ: readonly string[] = ['uretim_cikisi', 'kisi'] satisfies KonumTuru[];
 // Önce sağlam, sonra şartlı; aynı kalitede sevkiyat alanındaki ve işin adına duran, depo, en son istasyon; aynı yerde önce bozulan, önce giren.
-// hak: başka işlere ayrılmamış miktar; işin adına duran ondan düşmez, o zaten bu işindir.
-export function fasonMalzemeSirasi(adaylar: readonly Aday[], istenen: bigint, hak: bigint, bugun: string): FasonMalzemeSatiri[] {
+// hak: başka işlere ayrılmamış miktar; işin adına duran ondan düşmez, o zaten bu işindir. ustHakki: ana işin lotlarından alınabilecek.
+export function fasonMalzemeSirasi(adaylar: readonly Aday[], istenen: bigint, hak: bigint, bugun: string, ustHakki = 0n): FasonMalzemeSatiri[] {
   const yer = (a: Aday): number => (a.konumTur === 'sevkiyat' ? 0 : a.kendi ? 1 : ISTASYON_YERLERI.includes(a.konumTur) ? 3 : 2);
   const kalite = (a: Aday): number => (a.kaliteDurumu === 'serbest' ? 0 : 1);
   const uygun = adaylar.filter((a) => (a.konumTur === 'sevkiyat' ? a.kendi : SERBEST_YERLER[a.konumTur as KonumTuru] && !ALINMAZ.includes(a.konumTur)) && !sktGecmisMi(a.sonKullanma, bugun))
-    .sort((a, b) => kalite(a) - kalite(b) || yer(a) - yer(b) || sktSirasi(a.sonKullanma, b.sonKullanma) || Date.parse(a.ilkGiris) - Date.parse(b.ilkGiris) || a.bakiyeId - b.bakiyeId);
+    .sort((a, b) => kalite(a) - kalite(b) || yer(a) - yer(b) || Number(a.ustten === true) - Number(b.ustten === true) || sktSirasi(a.sonKullanma, b.sonKullanma) || Date.parse(a.ilkGiris) - Date.parse(b.ilkGiris) || a.bakiyeId - b.bakiyeId);
   const secilen: FasonMalzemeSatiri[] = [];
-  let [kalan, ortak] = [istenen, hak];
+  let [kalan, ortak, ust] = [istenen, hak, ustHakki];
   for (const a of uygun) {
     if (kalan <= 0n) break;
-    const alinabilir = a.kendi || a.serbest < ortak ? a.serbest : ortak;
+    const sinir = a.ustten === true ? ust : a.kendi ? a.serbest : ortak;
+    const alinabilir = a.serbest < sinir ? a.serbest : sinir;
     const miktar = alinabilir < kalan ? alinabilir : kalan;
     if (miktar <= 0n) continue;
     kalan -= miktar;
+    if (a.ustten === true) ust -= miktar;
     if (a.konumTur !== 'sevkiyat') ortak = ortak > miktar ? ortak - miktar : 0n;
     const ayni = secilen.find((s) => s.konumId === a.konumId && s.partiId === a.partiId && s.kaliteDurumu === a.kaliteDurumu);
     if (ayni !== undefined) ayni.miktar += miktar;
     else secilen.push({ konumId: a.konumId, konum: a.konumKod, partiId: a.partiId, parti: a.parti, kaliteDurumu: a.kaliteDurumu, miktar });
   }
   return secilen;
+}
+// Ana işlerin lotlarındaki sağlam, kırmızı ve kararını bekleyen miktarın, kendi kalan ihtiyaçlarından fazlası. Önce sağlamı kendilerinindir.
+export interface UstFazlasi { iyi: bigint; red: bigint; bekleyen: bigint }
+export function ustFazlasi(lotlarda: UstFazlasi, gereken: bigint): UstFazlasi {
+  const sifirdan = (a: bigint): bigint => (a > 0n ? a : 0n);
+  const kalan = sifirdan(gereken), acik = sifirdan(kalan - lotlarda.iyi);
+  const kotu = sifirdan(lotlarda.red + lotlarda.bekleyen - acik);
+  const red = lotlarda.red < kotu ? lotlarda.red : kotu;
+  return { iyi: sifirdan(lotlarda.iyi - kalan), red, bekleyen: kotu - red };
 }
 // Kişi neyin nereden düşeceğini görerek onaylar; arada satırlar değiştiyse soru yenilenir.
 export function malzemeCevabiTutar(gorulen: NonNullable<FasonMalzemeCevabi['satirlar']>, satirlar: readonly FasonMalzemeSatiri[]): boolean {

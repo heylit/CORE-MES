@@ -34,7 +34,7 @@ export default senaryo({
       const sepet = await a.oku(OPERATOR, `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(op10.ist.id)}&uretimEmriId=${String(e.id)}`);
       return { yer: String(alan(liste(sepet, 'cikan').find((x) => alan(x, 'uretimEmriId') === e.id), 'sonraki', 'kod')) };
     });
-    await a.teslimAl(OPERATOR, await a.parcaGonder(e, r.tekrar, op20, 3));
+    await a.teslimAl(OPERATOR, ...await a.parcaGonder(e, r.tekrar, op20, 3));
     await a.tamamla(e, op20, 3);
     await a.sayilar(DEPO, 'Z2: OP 20 ve depo 3, malzeme bir kez', 'elle hesap: 3 parça kurtuldu', { op20: 3, depoda: 3, torna: 0, freze: 0 }, async () => {
       const [t, f] = [await a.duran(p.hammaddeNo, `IST-${String(op10.ist.id)}`), await a.duran(p.hammaddeNo, `IST-${String(op20.ist.id)}`)];
