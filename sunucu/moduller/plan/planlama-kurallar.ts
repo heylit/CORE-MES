@@ -26,6 +26,7 @@ export function ayarCevir(a: PlanAyari): DurumCevabi['settings'] {
 export interface CalisanAdimKaydi {
   anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number;
   paylar?: readonly { makineId: number | null; kisiId: number | null; sayilan: number }[];
+  gecmisCalisma?: { bugun: string; araliklar: { baslangic: string; bitis: string }[] };
 }
 export function calisanAdimlariCevir(
   adimlar: readonly CalisanAdimKaydi[], emirler: readonly EmirKaydi[], adimAdetleri: NonNullable<DurumCevabi['adimAdetleri']> = {},
@@ -39,6 +40,7 @@ export function calisanAdimlariCevir(
     return [{
       anahtar: a.anahtar, makineId: a.makineId === null ? null : String(a.makineId), baslangic: a.baslangic, sayimAni: a.sayimAni,
       kalanVerimliDk: a.kalanVerimliDk, saglam: ie.canliAdet ?? 0, adet: adimAdetleri[a.anahtar] ?? e.adet,
+      ...(a.gecmisCalisma === undefined ? {} : { gecmisCalisma: a.gecmisCalisma }),
       ...(a.paylar === undefined || a.paylar.length === 0 ? {} : { paylar: a.paylar.map((p) => ({ makineId: p.makineId === null ? null : String(p.makineId), kisiId: p.kisiId === null ? null : String(p.kisiId), sayilan: p.sayilan })) }),
     }];
   });

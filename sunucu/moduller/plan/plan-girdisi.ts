@@ -205,7 +205,7 @@ export interface CozumIstegi extends PlanBenzetimi {
   simdi: string;
   kuyruklar: { makineId: number; anahtarlar: string[] }[];
   sabitler: { anahtar: string; makineId: number; baslangic: string; bitis: string }[];
-  calisanlar: { anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number }[];
+  calisanlar: { anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number; gecmisCalisma?: { bugun: string; araliklar: { baslangic: string; bitis: string }[] } }[];
   // 512 1 a: plan taslağının kabul edilmiş ek vardiyaları (gün takvim günü); verilirse çalışmanın ek vardiyalarının yerine geçer.
   // 3282 2a-2: personelId tezgâhı çalıştıracak kişi (boş: motorun sanal kişisi).
   ekMesai?: { makineId: number; gun: string; vardiyaId: number; personelId?: number | null }[];

@@ -572,7 +572,10 @@ function newUse(cx){const u={tot:new Float32Array(NS),ayar:new Float32Array(NS),
    Gelmezse null: motor geçen süreyi düşer (elle giriş, deneme). */
 /* 3335-3b: çalışan adıma bildirilen ek süre hedef bitiştir (bildirildiği andaki planlı bitiş + ek saat, tezgâhın çalışma saatiyle).
    Sunucunun kalanı adetten hesaplanır ve her sayımda yenilenir; ek süre kalana eklenseydi her sayımda yeniden sayılırdı. */
-function kalanBitis(M,a){if(a.kalan==null||!isFinite(+a.kalan))return null;const b=adv(M.rw,a.sayim!=null&&isFinite(+a.sayim)?+a.sayim:a.S,Math.max(0,+a.kalan));
+/* 5616: sayım bugünden önceyse kalan önce tezgâhın o günlerdeki çalışmasından düşer (a.gecmis: sunucunun verdiği
+   [başlangıç, bitiş] saatleri, bugün 00:00'da kesilir), sonra bugünden sürer. Takvim başlangıç gününden önceyi bilmez; canlı plan da aynı aralıklardan sayar. */
+function kalanPenceresi(M,a){const g=a.gecmis;if(!g||!M.rw.length)return M.rw;const b=g.bugun;return[...g.araliklar,...M.rw.filter(w=>w[1]>b).map(w=>w[0]<b?[b,w[1]]:w)];}
+function kalanBitis(M,a){if(a.kalan==null||!isFinite(+a.kalan))return null;const b=adv(kalanPenceresi(M,a),a.sayim!=null&&isFinite(+a.sayim)?+a.sayim:a.S,Math.max(0,+a.kalan));
   const e=a.ek;return e&&isFinite(+e.bitis0)&&isFinite(+e.ekSaat)?Math.max(b,adv(M.rw,+e.bitis0,Math.max(0,+e.ekSaat))):b;}
 /* 3488 c: elle bölmenin payları (adet, tezgâh). Geçerli: en az iki pay, her pay adımın uygun tezgâhında ve adedi pozitif tam sayı. Pay
    adetleri adımın adedine uyar (sunucu planlama-kurallar.ts elleBolmeAdetleri ile aynı kural): toplam tutarsa olduğu gibi, tutmazsa orana göre,

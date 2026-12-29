@@ -793,7 +793,13 @@ function beklemeKoy(st, id, k) {
    (sipariş.adım) kayıttaki emir ve rota adımından çevrilir; karşılığı olmayan adım (rotasız emir, emirde değişen adım) gelmez. Saatler
    terminalin gerçek saatleridir: sayfanın "şimdi"si (stOf now) planın başlangıç günü 07:00'de sabit kalır, ona bağlanan kalan gerçek
    kullanımda yanlış bitiş verirdi. Kalan sunucunun sayım anından (yoksa başlamadan) yürür (motor kalanBitis ile aynı anlam).
-   Dönen: işlem kimliği -> { m, S, kalan (saat, verimli), sayim, n (sağlam), A (adım adedi) }. */
+   Dönen: işlem kimliği -> { m, S, kalan (saat, verimli), sayim, n (sağlam), A (adım adedi), gecmis (5616) }. */
+function kalanKaydi(c, saat, now) {
+  const S = saat(c.baslangic) ?? now, sayim = saat(c.sayimAni), g = c.gecmisCalisma;
+  return { S, kalan: Math.max(0, +c.kalanVerimliDk || 0) / 60, sayim: sayim == null ? S : Math.max(S, sayim),
+    /* 5616: sayım bugünden önceyse tezgâhın o günden bugüne kadarki çalışması (motor kalanBitis) */
+    ...(g ? { gecmis: { bugun: saat(g.bugun), araliklar: g.araliklar.map(x => [saat(x.baslangic), saat(x.bitis)]) } } : {}) };
+}
 function tmiCalisanlar(durum, st, D, now) {
   const liste = durum && Array.isArray(durum.calisanAdimlar) ? durum.calisanAdimlar : null; if (!liste) return null;
   const opOf = tmiIslemler(st, D);
@@ -801,11 +807,9 @@ function tmiCalisanlar(durum, st, D, now) {
   const y = {};
   for (const c of liste) {
     const id = opOf[c.anahtar]; if (!id) continue;
-    const S0 = saat(c.baslangic);
-    const S = S0 == null ? now : S0; const sayim = saat(c.sayimAni);
     /* 3681: bölünmüş adımın pay ilerlemesi (tezgâh -> payın sayımı; kişi payı kisi-<id>); sunucu çözücüsü bağlı değilse yoktur */
     const paylar = Array.isArray(c.paylar) && c.paylar.length ? Object.fromEntries(c.paylar.map(p => [p.kisiId != null ? 'kisi-' + p.kisiId : String(p.makineId), Math.max(0, +p.sayilan || 0)])) : null;
-    y[id] = { m: c.makineId, S, kalan: Math.max(0, +c.kalanVerimliDk || 0) / 60, sayim: sayim == null ? S : Math.max(S, sayim), n: c.saglam, A: c.adet, sayimAni: c.sayimAni, ...(paylar ? { paylar } : {}) };
+    y[id] = { m: c.makineId, ...kalanKaydi(c, saat, now), n: c.saglam, A: c.adet, sayimAni: c.sayimAni, ...(paylar ? { paylar } : {}) };
   }
   return y;
 }
@@ -1435,7 +1439,7 @@ function durumKaydir(x, yeni) {
   for (const b of x.bekleyen || []) for (const y of Object.values((b && b.kayan) || {})) kaydirSayi(y, 'S', h);
   for (const e of Object.values((x.w && x.w.adimEk) || {})) kaydirSayi(e, 'bitis0', h);
   for (const e of Object.values((x.w && x.w.adimBekle) || {})) kaydirSayi(e, 'kadar', h);
-  for (const a of Object.values(x.gercek || {})) kaydirAlan(a, ['S', 'C', 'sayim'], h);
+  for (const a of Object.values(x.gercek || {})) { kaydirAlan(a, ['S', 'C', 'sayim'], h); if (a && a.gecmis) a.gecmis = { bugun: a.gecmis.bugun - h, araliklar: a.gecmis.araliklar.map(([b, c]) => [b - h, c - h]) }; }
   for (const ev of x.olaylar || []) { if (OLAY_SAATI[ev.tip]) kaydirSayi(ev, OLAY_SAATI[ev.tip], h); if (OLAY_GUNU[ev.tip]) kaydirSayi(ev, OLAY_GUNU[ev.tip], g); }
   planKaydir(x.plan, h);
   /* senaryo planın özetini ve sipariş bitişlerini ayrıca da tutar */
@@ -1551,7 +1555,7 @@ function ekAdimUygula(S, ekler, calisanlar, opOf, cx, now, eski) {
   const koy = (e, from, to) => { if (isFinite(from) && isFinite(to) && to > from) satirlar.push({ anahtar: e.anahtar, m: e.m, sureDk: e.sureDk, from, to, baslik: e.baslik, ardil: (e.ardillar || []).map(a => opOf[a]).filter(Boolean), ...sahibi(e) }); };
   const sabit = e => {
     const c = calisan.get(e.anahtar), M = cx.M[e.m];
-    if (c) { const S0 = tmiSaat(S.D, c.baslangic); return { from: S0 == null ? now : Math.min(S0, now), to: adv(M.sw, now, Math.max(1, +c.kalanVerimliDk || 0) / 60) }; }
+    if (c) { const a = kalanKaydi(c, an => tmiSaat(S.D, an), now); return { from: Math.min(a.S, now), to: kalanBitis(M, a) }; }
     if (!e.yer) return null;
     const from = tmiSaat(S.D, e.yer.baslangic), to = tmiSaat(S.D, e.yer.bitis);
     return from != null && to != null && to > now && (e.yer.kilitli || from >= now) ? { from, to } : null;
