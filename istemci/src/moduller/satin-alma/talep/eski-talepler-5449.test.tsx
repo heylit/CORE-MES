@@ -174,6 +174,17 @@ describe('5449: 500\'den eski talepler', () => {
     expect(istekler.filter((x) => x !== 'ilk')).toEqual(['ST-ORN-003']);
   });
 
+  it('arama varken eskilerin aranmadığı tablonun üstünde de yazar; eskiler okununca kalkar', async () => {
+    kayitlar = Array.from({ length: 5 }, (_, i) => talep(i + 1));
+    await ac();
+    expect(screen.queryByText('Eski talepler aranmadı')).toBeNull();
+    ara('konu');
+    expect(screen.getByText('Eski talepler aranmadı')).toBeTruthy();
+    bas('Eskilerde de ara');
+    await waitFor(() => { expect(not()).toBe('Bütün taleplerde arandı.'); });
+    expect(screen.queryByText('Eski talepler aranmadı')).toBeNull();
+  });
+
   it('bütün talepler ilk sayfadaysa not yoktur', async () => {
     kayitlar = [talep(1)];
     await ac();
@@ -181,26 +192,50 @@ describe('5449: 500\'den eski talepler', () => {
   });
 
   it('K11: 500\'den çok satır sayfalanır, sonuncusuna ulaşılır; arama değişince ilk sayfaya dönülür', async () => {
-    kayitlar = Array.from({ length: 502 }, (_, i) => talep(i + 1, { sayi: 600 - i }));
-    await ac({ boy: 501, islemler: ['satin-alma.talep-ac', 'satin-alma.oku'] });
-    expect(nolar()).toHaveLength(500);
+    kayitlar = Array.from({ length: 552 }, (_, i) => talep(i + 1, { sayi: 600 - i }));
+    await ac({ boy: 550, islemler: ['satin-alma.talep-ac', 'satin-alma.oku'] });
+    expect(nolar(), 'sınırı biraz aşan liste bölünmez').toHaveLength(550);
+    expect(screen.queryByRole('button', { name: /Sonraki/ })).toBeNull();
     bas('Eskileri de getir');
-    await waitFor(() => { expect(document.body.textContent).toContain('502 kayıttan 1–500'); });
-    // Rozet çizilen 500 talebe, sunucunun sınırıyla parça parça sorulur; en yeni talep rozetsiz kalmaz.
-    await waitFor(() => { expect(rozetler.toSorted((a, b) => a - b)).toEqual([100, 200, 200]); });
+    await waitFor(() => { expect(document.body.textContent).toContain('552 kayıttan 1–500'); });
+    expect(nolar()).toHaveLength(500);
+    // Rozet çizilen talebe, sunucunun sınırıyla parça parça sorulur; en yeni talep rozetsiz kalmaz.
+    await waitFor(() => { expect(rozetler.slice(-3).toSorted((a, b) => a - b)).toEqual([100, 200, 200]); });
     await waitFor(() => { expect(document.querySelector('td[data-sutun="logo"]')?.textContent).toContain('Sırada'); });
     // Dosya bütün sayfaları taşır; sorulmamış rozet boş yazılmaz.
     fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar', hidden: true }));
     const [, basliklar, satirlari] = vi.mocked(csvIndir).mock.lastCall!;
-    expect([satirlari.length, satirlari[0]![basliklar.indexOf('Logo')], satirlari[501]![basliklar.indexOf('Logo')]]).toEqual([502, 'Sırada', 'Okunmadı']);
+    expect([satirlari.length, satirlari[0]![basliklar.indexOf('Logo')], satirlari[551]![basliklar.indexOf('Logo')]]).toEqual([552, 'Sırada', 'Okunmadı']);
     bas(/Sonraki/);
-    await waitFor(() => { expect(nolar()).toEqual(['501', '502']); });
+    await waitFor(() => { expect(nolar()[0]).toBe('501'); });
+    expect(nolar()).toHaveLength(52);
+    // Talebi açıp dönen kişi sayfa numarasını yitirmez.
+    fireEvent.click(screen.getByText('ST-ORN-551'));
+    fireEvent.click(await screen.findByRole('button', { name: /Taleplere dön/ }));
+    await screen.findByText('ST-ORN-551');
+    expect(nolar()).toHaveLength(52);
     ara('orn konu');
     expect(nolar()[0]).toBe('001');
   }, 60_000);
 });
 
 describe('5449: tedarikçi ve müşteri', () => {
+  const firmalar = () => [...document.querySelectorAll('.sa-tl-firma')].map((x) => x.textContent);
+  it('talep yalnız firma adıyla bulunduysa bulan firma başlığın altında yazar; başka yerde de geçen sözcükte ve arama yokken yazmaz', async () => {
+    kayitlar = [talep(1, { baslik: 'ORN demir levha', tedarikciler: ['ORN Çelik', 'ORN Demir'], musteri: 'ORN Müşteri' }), talep(2)];
+    await ac();
+    expect(screen.getByLabelText<HTMLInputElement>('Ara').placeholder).toBe('Talep, proje, kalem, tedarikçi, kişi, emir, sipariş');
+    for (const [d, beklenen] of [['çelik', ['ORN Çelik']], ['levha müşteri', ['ORN Müşteri']], ['demir', []], ['orn', []], ['', []]] as const) {
+      ara(d);
+      expect(firmalar(), d).toEqual(beklenen);
+    }
+  });
+  it('firma alanı gelmeyen kişinin arama kutusu tedarikçi demez', async () => {
+    kayitlar = [talep(1)];
+    await ac();
+    expect(screen.getByLabelText<HTMLInputElement>('Ara').placeholder).toBe('Talep, proje, kalem, kişi, emir, sipariş');
+  });
+
   const menuSutunlari = () => screen.getAllByRole<HTMLInputElement>('checkbox', { hidden: true }).map((x) => [x.closest('label')?.textContent.trim(), x.checked]);
   it('alan gelmişse firma adıyla bulunur; sütunlar kapalı başlar ve yalnız alan gelmişse vardır', async () => {
     kayitlar = [talep(1, { tedarikciler: ['ORN Çelik', 'ORN Demir'], musteri: 'ORN Müşteri' }), talep(2, { tedarikciler: [], musteri: null })];

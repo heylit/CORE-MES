@@ -348,6 +348,49 @@ describe('Ortak Dosyalar fihristi (5362)', () => {
     await klasorSayfasi('Ortak');
   });
 
+  it('satırdaki İndir, liste açıldıktan sonra yüklenen sürümü indirir', async () => {
+    const inen: string[] = [];
+    const bas = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { inen.push(this.getAttribute('href')!); });
+    ciz();
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-plan.xlsx indir' }));
+    await waitFor(() => { expect(inen).toHaveLength(1); });
+    expect(inen[0]).toMatch(/\/surumler\/4\/dosya$/);
+    bas.mockRestore();
+  });
+
+  it('panel yeniden açılınca sürüm yeniden okunur; arada yüklenen sürüm görünür', async () => {
+    ciz();
+    fireEvent.click(await screen.findByText('ORN-plan.xlsx'));
+    expect(await screen.findByRole('button', { name: 's4 indir' })).toBeTruthy();
+    fireEvent.click(within(await tablo()).getByText('ORN-plan.xlsx'));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 's4 indir' })).toBeNull(); });
+    const n = istekler.filter((i) => i.endsWith('/surumler')).length;
+    fireEvent.click(within(await tablo()).getByText('ORN-plan.xlsx'));
+    await waitFor(() => { expect(istekler.filter((i) => i.endsWith('/surumler'))).toHaveLength(n + 1); });
+  });
+
+  it('görünüm değişince seçili dosyanın paneli kapanır', async () => {
+    ciz();
+    fireEvent.click(await screen.findByText('ORN-plan.xlsx'));
+    expect(await screen.findByRole('button', { name: 'Klasörüne git' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Bütün dosyalar'));
+    await waitFor(() => { expect(istekler.some((i) => i.includes('/fihrist/liste'))).toBe(true); });
+    expect(screen.queryByRole('button', { name: 'Klasörüne git' })).toBeNull();
+  });
+
+  it('yeni arama beklenirken eski sonuç "uyuyor" diye yazılmaz', async () => {
+    let ver: (r: Response) => void = () => {};
+    agacCevabi = (p) => (p.get('ara') === null ? json(200, AGAC) : new Promise<Response>((coz) => { ver = coz; }));
+    ciz();
+    expect(await screen.findByText('7 klasör, 3 dosya')).toBeTruthy();
+    ara('flans');
+    await waitFor(() => { expect(istekler).toContain('GET /ortak-dosyalar/fihrist?ara=flans'); });
+    expect(screen.getByText('7 klasör, 3 dosya')).toBeTruthy();
+    expect(screen.queryByText(/uyuyor/)).toBeNull();
+    await act(async () => { ver(json(200, FLANS)); });
+    expect(await screen.findByText('3 klasör, 1 dosya uyuyor')).toBeTruthy();
+  });
+
   it('panel sayfaya sığmıyorsa dosya ortak pencerede açılır; kapanınca ağaç açık dallarıyla yerindedir', async () => {
     const en = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(780);
     try {

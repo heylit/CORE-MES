@@ -39,10 +39,13 @@ export function KategoriSecimi({ sorgu, deger, sec, tur, kayitli, duzenleme, tur
     : k === null ? (deger !== '' ? 'Talebin kayıtlı kategorisi.' : kendiliginden ? 'Seçilmezse üretim adımının kategorisiyle açılır.' : 'Talep kodunu, türünü ve satın alma sorumlusunu belirler.')
     : [`${k.aciklama === '' ? k.ad : k.aciklama}.`, duzenleme ? (deger === (kayitli ?? '') ? null : 'Talep no değişmez.')
       : [k.siradakiNo === null ? null : `Sıradaki no ${k.siradakiNo}`, k.sorumlu === null ? 'sorumlusu yok, bütün satın alma görür' : `sorumlusu ${k.sorumlu}`].filter(Boolean).join(' · ')].filter(Boolean).join(' ');
+  const yaziSatiri = yazi !== null && <p id="talep-kategori-yazi" className={hatali ? 'sa-talep-alan-hata' : 'tc-alan-alt'} role={hatali ? 'alert' : undefined}>{yazi}</p>;
   return (
     <FormHucre genislik="tam" git="kategori">
       <div className="sa-talep-tur-alan sa-talep-kategori" id="talep-kategori" tabIndex={-1} data-hatali={hatali || undefined}>
         <span className="tc-alan-etiket">Kategori <span className="tc-alan-zorunlu" aria-hidden="true">*</span></span>
+        {/* Uyarı düğmelerin altında olsa dar ekranda gönder çubuğunun arkasında kalır. */}
+        {hatali && yaziSatiri}
         {(liste.length > 0 || disarida !== null) && (
           <div className="sa-talep-kategoriler" role="group" aria-label="Kategori" aria-describedby="talep-kategori-yazi">
             {disarida !== null && <Dugme tur={deger === disarida ? 'birincil' : 'ikincil'} aria-pressed={deger === disarida} disabled={deger !== disarida} title="Yeni seçimde kullanılamaz.">{disarida}</Dugme>}
@@ -55,7 +58,7 @@ export function KategoriSecimi({ sorgu, deger, sec, tur, kayitli, duzenleme, tur
             })}
           </div>
         )}
-        {yazi !== null && <p id="talep-kategori-yazi" className={hatali ? 'sa-talep-alan-hata' : 'tc-alan-alt'} role={hatali ? 'alert' : undefined}>{yazi}</p>}
+        {!hatali && yaziSatiri}
         {sorgu.isError && <p className="tc-alan-alt" id="talep-kategori-yazi">Kategoriler okunamadı. <Dugme simge="rotate" onClick={() => { void sorgu.refetch(); }}>Yeniden dene</Dugme></p>}
       </div>
     </FormHucre>

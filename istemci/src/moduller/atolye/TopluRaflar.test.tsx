@@ -78,7 +78,7 @@ const dokun = (el: Element) => { fireEvent.pointerDown(el, { pointerType: 'touch
 
 const kaydirma = vi.fn();
 beforeEach(() => { Element.prototype.scrollIntoView = kaydirma; });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); kaydirma.mockReset(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); kaydirma.mockReset(); });
 
 describe('bütün raflar (5454)', () => {
   it('açılışta bütün bölümlerin rafları kod sırasıyla; dolu göz boş gözden ayrı, pasif raf yazılı, toplam doğru', async () => {
@@ -112,6 +112,34 @@ describe('bütün raflar (5454)', () => {
     fireEvent.click(goz(d, '1-1-1'), { detail: 1 });
     expect(await screen.findByRole('region', { name: 'Göz R10-01-1-1' })).toBeTruthy();
     expect(adres).toBe('/stok/depo?bolum=harita&raf=10');
+  });
+
+  it('kart ekrandan uzunsa daha az satır yazar, yazmadığını sayar; başka gözde yeniden bakılır', async () => {
+    sunucuKur(STOKLU);
+    goster(PANEL);
+    const d = await doluGoz();
+    const satirlar = () => document.querySelectorAll('.tc-atolye-ic li:not(.tc-atolye-ic-fazla)').length;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('tc-atolye-ic') ? 200 + satirlar() * 130 : 0; });
+    fireEvent.pointerMove(goz(d, '1-1-1'), { pointerType: 'mouse' });
+    expect([window.innerHeight, satirlar()]).toEqual([768, 4]);
+    expect(within(kart() as HTMLElement).getByText('+4 malzeme daha')).toBeTruthy();
+    fireEvent.pointerMove(goz(d, '1-2-1'), { pointerType: 'mouse' });
+    expect(kart()?.textContent).toContain('Bu göz boş.');
+  });
+
+  it('klavyeyle açılan kart sayfa kayınca kapanmaz; fareyle açılan kapanır', async () => {
+    sunucuKur(STOKLU);
+    goster(PANEL);
+    const d = await doluGoz();
+    fireEvent.pointerMove(d, { pointerType: 'mouse' });
+    fireEvent.scroll(document);
+    expect(kart()).toBeNull();
+    const esle = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, s: string) { return s === ':focus-visible' ? this === document.activeElement : esle.call(this, s); });
+    act(() => { d.focus(); });
+    expect(kart()?.textContent).toContain('1/4 göz dolu');
+    fireEvent.scroll(document);
+    expect(kart()?.textContent).toContain('1/4 göz dolu');
   });
 
   it('dokunmada ilk dokunuş içini (en çok 3 malzeme), aynı göze ikinci dokunuş ayrıntıyı açar; başka yere dokununca kart kapanır', async () => {

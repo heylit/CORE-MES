@@ -242,6 +242,11 @@ for (const [cok, toplu] of [[300, 100], [1250, 1000]] as const) for (const buyuk
     // Bölünmeyen miktar tek satırdır.
     expect(await page.locator('.tc-ie-adetler dd').evaluateAll((l) => l.filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size > 1; }).map((e) => e.textContent))).toEqual([]);
     await resim(page, `14-uzun-miktar-${String(cok)}${buyuk ? '-130' : ''}`);
+    // En dar ekranda birim kartın kenarında kesilmez, alta iner.
+    if (page.viewportSize()!.width === 360) {
+      await page.setViewportSize({ width: 277, height: 569 });
+      expect(await page.locator('.tc-ie-sayac').evaluate((k) => { const sag = k.getBoundingClientRect().right; return [...k.querySelectorAll('dd, .tc-ie-sayi > b')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > sag; }).map((e) => e.textContent); })).toEqual([]);
+    }
   });
 }
 

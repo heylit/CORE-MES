@@ -13,9 +13,9 @@ const YENI = { id: 6, kod: '26-ORN-006', ad: 'ORN yeni proje' };
 const emir = (id: number, proje: { id: number; kod: string; ad: string } | null): AcikEmirlerCevabi['emirler'][number] =>
   ({ id, emirNo: `ORN-UE-${String(id)}`, parcaNo: 'ORN-P', parcaAd: 'ORN parça', durum: 'uretimde', proje, musteriTermini: null }) as AcikEmirlerCevabi['emirler'][number];
 
-function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[] }: { kategoriler?: TalepKategorileriCevabi; islemler?: string[] } = {}) {
+function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[], liste = [PROJE] }: { kategoriler?: TalepKategorileriCevabi; islemler?: string[]; liste?: ProjeSecenekleriCevabi['projeler'] } = {}) {
   const gonderilen: HizliAcGovdesi[] = [];
-  const projeler: ProjeSecenekleriCevabi = { projeler: [PROJE] };
+  const projeler: ProjeSecenekleriCevabi = { projeler: liste };
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = new URL(adres, 'http://ornek').pathname;
     const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
@@ -49,6 +49,15 @@ const kalemYaz = () => {
 };
 
 describe('5450 talepte zorunlu proje', () => {
+  it('hiç aktif proje yoksa kutu bunu söyler ve açılmaz', async () => {
+    kur({ liste: [] });
+    await bas('URT · Üretim');
+    await waitFor(() => { expect(proje().textContent).toBe('Aktif proje yok'); });
+    expect((proje() as HTMLButtonElement).disabled).toBe(true);
+    gonder();
+    expect(document.getElementById('talep-proje')?.textContent).toContain('Proje seçin.');
+  });
+
   it('Üretim talebi proje seçilmeden gönderilmez, nedeni alanda yazar; seçilince seçilen proje gider', async () => {
     const { gonderilen } = kur();
     await bas('URT · Üretim');
