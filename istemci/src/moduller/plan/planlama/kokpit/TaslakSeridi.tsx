@@ -67,11 +67,11 @@ export function TaslakSeridi({ sira, m, zaman, sonuc, yer, uyarilar, kapali, ger
   if (kapali !== null) return <Serit ton="uyari" durum="kapali"><p role="status"><Simge ad="lock" boyut="k" />{kapali}</p></Serit>;
   if (son?.tur === 'tamam' && sonuc !== null) {
     const ad = son.hareketler.length === 1 ? son.hareketler[0]!.ad : `${String(son.hareketler.length)} taşıma`, tek = sonuc.isler.length === 1 ? sonuc.isler[0]! : null;
-    const tezgah = (id: string): string => m.tezgahlar.find((t) => t.id === id)?.kod ?? id;
+    const dikkat = sonuc.gecler.length > 0 || yer?.tuttu === false, tezgah = (id: string): string => m.tezgahlar.find((t) => t.id === id)?.kod ?? id;
     return (
-      <Serit ton={sonuc.gecler.length > 0 || yer?.tuttu === false ? 'uyari' : undefined} durum="sonuc">
+      <Serit ton={dikkat ? 'uyari' : undefined} durum="sonuc">
         <p role="status" data-sira-sonucu={yer === null ? undefined : yer.tuttu ? 'tuttu' : 'tutmadi'}>
-          <Simge ad={sonuc.gecler.length > 0 ? 'alert' : 'check'} boyut="k" />
+          <Simge ad={dikkat ? 'alert' : 'check'} boyut="k" />
           <span>
             <b>{tek === null ? `${ad} ${son.hareketler.length === 1 ? (tasimaMi(son.hareketler[0]!) ? 'yeni yerinde.' : 'kaldırıldı.') : 'yerleşti. Geri al sonuncuyu alır.'}` : `${ad}: ${tezgah(tek.tezgah)}, ${zaman(tek.S)}.`}</b>
             {yer !== null && ` ${yer.tuttu ? `İstenen yerde, ${isAdi(m, yer.komsu)} işinin ${yer.once ? 'önünde' : 'ardında'}.` : `İstenen yer (${isAdi(m, yer.komsu)} işinin ${yer.once ? 'önü' : 'ardı'}) tutmadı: ${yer.neden ?? ''}.`}`}
