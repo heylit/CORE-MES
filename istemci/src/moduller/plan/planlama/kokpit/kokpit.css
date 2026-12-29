@@ -919,6 +919,7 @@
   body:has(> .tc-pyq-pano[data-kip="kart"]) .tc-pyq-ozet-pano[data-daralt] { display: none; }
 }
 @media (min-width: 768px) and (max-width: 1099px) {
+  .tc-pyq-ayrinti { bottom: calc(var(--b-4) + var(--serit-ustu, 0px)); }
   /* Açıkken de sipariş numarası, gecikme ve iki düğme tek satıra sığar. */
   .tc-pyq-ayrinti.tc-pyq-ozet-pano { width: calc(var(--kuyruk-genis) + var(--b-6) * 2); }
   .tc-pyq-ayrinti.tc-pyq-ozet-pano[data-daralt] { width: max-content; max-width: calc(100% - var(--b-4) * 2); }

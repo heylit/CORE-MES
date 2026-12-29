@@ -10,7 +10,7 @@ export function OrtakSabitSatiri({ isId, neden, m, kaldir, kapat }: {
     <div className="tc-pyq-ps-serit tc-pyq-tasima-seridi" data-ps-serit="tasima" data-ton="uyari" role="status" data-ortak-sabit={isId}>
       <p><Simge ad="lock" boyut="k" />{`${isAdi(m, isId)} sıraya girmedi: ${neden}${kaldir === null ? ' Çözmek plan kilitleme yetkisi ister.' : ' Çözünce emrin bütün sabitlemeleri kalkar ve emir yeniden dizilir.'}`}</p>
       {kaldir !== null && <Dugme simge="rotate" onClick={kaldir}>Sabitlemeyi çöz ve yeniden diz</Dugme>}
-      <Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>
+      <Dugme onClick={kapat}>Tamam</Dugme>
     </div>
   );
 }

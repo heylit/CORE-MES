@@ -87,6 +87,7 @@ import { KilitIhlali } from './KilitIhlali.tsx';
 import { isAdi, kilitKaydi, KilitKaydiSatiri } from './KilitKaydi.tsx';
 import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { istasyonaBirak, istasyonSiralari, type BirakmaYeri } from './istasyon-sirasi.ts';
+import { tasinanaKay, useSeritUstu } from './serit-yeri.ts';
 import { ORTAK_SABIT, sirayaRet, siraSonucu } from './siraya-birakma.ts';
 import { OrtakSabitSatiri } from './SiraSonucu.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
@@ -890,12 +891,12 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const tasimaSeridi = tur ? null : sabitRet !== null && sabitEmri ? (
     <OrtakSabitSatiri
       isId={sabitRet} neden={ORTAK_SABIT} m={m} kapat={() => { setSabitRet(null); }}
-      kaldir={yazabilir && yetki.islemVar('plan.kilitle') ? () => { setSabitRet(null); void yenidenPlanla([sabitEmri.id], `${sabitEmri.no}: kilit kaldırılıp yeniden dizildi.`, true); } : null}
+      kaldir={yazabilir && yetki.islemVar('plan.kilitle') ? () => { setSabitRet(null); void yenidenPlanla([sabitEmri.id], `${sabitEmri.no}: sabitleme çözülüp yeniden dizildi.`, true); } : null}
     />
   ) : kayanKilit !== null ? (
     <KilitKaydiSatiri
       k={kayanKilit} m={m} zaman={zaman} tamam={() => { taslak?.sonKapat(); }}
-      kilidiKaldir={kayanEmir && yazabilir && yetki.islemVar('plan.kilitle') ? () => { void yenidenPlanla([kayanEmir.id], `${kayanEmir.no}: kilit kaldırılıp yeniden dizildi.`, true); } : null}
+      kilidiKaldir={kayanEmir && yazabilir && yetki.islemVar('plan.kilitle') ? () => { void yenidenPlanla([kayanEmir.id], `${kayanEmir.no}: sabitleme çözülüp yeniden dizildi.`, true); } : null}
       geriAl={() => { geri(); }}
     />
   ) : taslak && seritGirdisi.sira !== null && seritVarMi({ ...seritGirdisi, sira: seritGirdisi.sira }) ? (
@@ -904,6 +905,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       yenidenHesapla={() => { void taslak.diz(); }} yenile={taslak.yenile} kapat={taslak.sonKapat}
     />
   ) : null;
+  useSeritUstu(kok, tasimaSeridi !== null);
   // Taşınan iş nereye oturduğu gözden kaçmasın diye bir süre çerçevelidir.
   useEffect(() => {
     if (sonHal?.tur !== 'tamam') return undefined;
@@ -912,6 +914,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       .filter((x) => [x.dataset['is'], x.dataset['kart'], x.dataset['psSatir'], x.dataset['satir']].some((y) => y !== undefined && idler.has(y)));
     const kaldir = (): void => { for (const x of l) x.removeAttribute('data-tasindi'); };
     for (const x of l) x.setAttribute('data-tasindi', '');
+    const cubuk = l.find((x) => x.dataset['is'] !== undefined && x.offsetParent !== null);
+    if (idler.size === 1 && cubuk) tasinanaKay(cubuk);
     const t = setTimeout(kaldir, TASINDI_MS);
     return () => { clearTimeout(t); kaldir(); };
   }, [sonHal]);

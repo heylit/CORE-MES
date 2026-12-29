@@ -92,7 +92,27 @@ test('Kokpit 5518 hemen: hesap işi istenen yere koyamazsa şerit gerçek saatin
   await expect(serit).toContainText(/D .*: ORN-T1, 20\.10 Sal 20:00\./);
   await expect(serit).toContainText(/İstenen yer \(B .* işinin önü\) tutmadı: .+\./);
   expect(await sirasi(tahta, 'M1')).toEqual(['A.a1', 'B.a1', 'C.a1', 'D.a1']);
+  // İş görünümün dışına düştüyse tahta ona kayar.
+  await expect(tahta.locator('[data-is="D.a1"]')).toBeInViewport({ ratio: 0.9 });
+  await page.waitForTimeout(500);
   await resim(page, 'tutmadi', bilgi.project.name);
+});
+
+test('Kokpit 5518 hemen: dolu tahtada iş seçiliyken sipariş paneli şeridin düğmelerini örtmez', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', '360: tahta yok');
+  const s = await sunucu(page, true), { tahta } = await ac5518(page, ac), serit = page.locator('[data-tasima]');
+  // İki makineli örnek tahta uzun satırla ekranı doldurur.
+  await page.addStyleTag({ content: '.tc-pyq-tahta .tc-pyq-satir { min-height: 190px; }' });
+  s.komutKancasi = async (_, r) => { await RED(r); return true; };
+  await tahta.locator('[data-is="D.a1"]').click();
+  await onune(page, tahta, 'D.a1', 'B.a1');
+  await expect(serit).toHaveAttribute('data-tasima', 'red');
+  await expect(page.locator('.tc-pyq-ozet-pano')).toBeVisible();
+  const kutu = (await serit.boundingBox())!, panel = (await page.locator('.tc-pyq-ozet-pano').boundingBox())!;
+  if (bilgi.project.name === 'g768') expect(panel.y + panel.height).toBeLessThanOrEqual(kutu.y);
+  await resim(page, 'panel-serit', bilgi.project.name);
+  await serit.getByRole('button', { name: 'Tamam' }).click({ timeout: 5_000 });
+  await expect(serit).toHaveCount(0);
 });
 
 test('Kokpit 5518 hemen: komut yazılıp cevap kaybolunca iş yeni yerinde kalır, "döndü" yazmaz, komut bir kez yazılır', async ({ page, ac }, bilgi) => {

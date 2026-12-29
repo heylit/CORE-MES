@@ -32,7 +32,7 @@ export function KilitKaydiSatiri({ k, m, zaman, tamam, kilidiKaldir, geriAl }: {
   return (
     <div className="tc-pyq-ps-serit tc-pyq-tasima-seridi" data-ps-serit="tasima" data-ton="uyari" role="status">
       <p><Simge ad="lock" boyut="k" />{`${ad} bırakılan saatte ${tezgah} üzerinde ${k.neden} ${engel} ile üst üste geliyordu; onun bitişine, ${zaman(k.S)} saatine alındı ve orada sabitlendi. Canlıya almada aynı saatte kalır.`}</p>
-      <Dugme tur="birincil" onClick={tamam}>Tamam</Dugme>
+      <Dugme onClick={tamam}>Tamam</Dugme>
       {kilidiKaldir !== null && <Dugme simge="rotate" onClick={kilidiKaldir} title={`Yalnız ${m.emirler.find((e) => e.id === m.isler[k.isId]?.job)?.no ?? ad} yeniden dizilir ve yalnız onun sabitlemeleri kalkar; Geri al ile döner.`}>Sabitlemeyi çöz</Dugme>}
       {geriAl !== null && <Dugme simge="back" onClick={geriAl}>Geri al</Dugme>}
     </div>

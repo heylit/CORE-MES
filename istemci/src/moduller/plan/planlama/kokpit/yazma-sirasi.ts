@@ -61,7 +61,7 @@ export const OK_BEKLEME_MS = 800;
 export const BASKA_HESAP_MS = 30_000;
 const BASKA_HESAP_ARALIGI_MS = 1000;
 export const HESAP_VERI_DEGISTI = 'veri bu arada değişti; Planla ile tekrar deneyin.';
-export const SONUC_BILINMIYOR = 'Sonuç bilinmiyor, sayfayı yenileyin.';
+export const SONUC_BILINMIYOR = 'Sonuç bilinmiyor; yeniden okuyun.';
 
 const dizMi = (s: { komut: { tur: string } }): boolean => s.komut.tur === 'diz';
 const satirlar = (c: TaslakCevabi | null) => c?.taslak?.satirlar ?? [];
