@@ -31,7 +31,7 @@ export function kolKarariOrtami(onek: string) {
     await tx((db) => partiKaliteDurumuYap(db, id, { partiId: e.parti, hedef: 'sartli', aciklama: 'ORN şartlı kabul', uretimEmriId: e.id, satirlar: [{ konumId, statuId, kaliteDurumu: 'serbest', miktar: String(adet) }] }));
   };
   // OP 10'u 20 sayılıp bitmiş, parçaları OP 20'nin istasyonuna geçmiş iş. bekleyen: 20'nin ilk parça kararını bekleyeni; sartli: hepsi şartlı kabul edilmiş.
-  const op10Bitmis = async ({ bekleyen = 0, sartli = false, ...g }: { adimlar?: 4; girdisiz?: true; op30?: Yer; bekleyen?: number; sartli?: boolean } = {}): Promise<Emir> => {
+  const op10Bitmis = async ({ bekleyen = 0, sartli = false, ...g }: { adimlar?: 4; girdisiz?: true; op20Ham?: true; op30?: Yer; bekleyen?: number; sartli?: boolean } = {}): Promise<Emir> => {
     await yeniFreze();
     const e = await emirAc(20, g);
     await adimaBasla(e, 10);
