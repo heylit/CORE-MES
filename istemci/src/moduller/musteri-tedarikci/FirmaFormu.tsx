@@ -309,7 +309,7 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
               : <SiniflandirmaAlanlari secim={d} yaz={(y) => { form.degistir(y); }} mevcut={sinif} tedarikci={d.tedarikci} hata={(a) => form.hata(SINIF_ALANLARI.find((x) => x === a) ?? a)} />}
           </div>
         </FormBolmesi>
-        <FormBolmesi baslik="Adres ve konum" dolu={adresMetni !== ''} ozet={adresMetni || (firma === null ? 'adresi tek parça yapıştırın' : 'adres, ilçe, posta kodu, konum')} {...bolme('adres', 'adres', 'ilce', 'postaKodu', 'enlem', 'boylam')}>
+        <FormBolmesi baslik="Adres ve konum" dolu={adresMetni !== ''} ozet={adresMetni || (firma === null ? 'adresi tek parça yapıştırın' : 'ilçe, posta kodu, konum')} {...bolme('adres', 'adres', 'ilce', 'postaKodu', 'enlem', 'boylam')}>
           {firma === null && yapistir.kutu()}
           <div className="tc-ozf-alanlar">
             <div data-tam=""><Girdi etiket="Adres" autoComplete="off" {...adresAlani('adres')} /></div>
@@ -318,7 +318,7 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
           </div>
           <KonumGirisi enlem={d.enlem} boylam={d.boylam} degistir={form.degistir} enlemHata={form.hata('enlem')} boylamHata={form.hata('boylam')} />
         </FormBolmesi>
-        <FormBolmesi baslik="Ticari bilgiler" dolu={ticari !== ''} ozet={ticari || `vergi dairesi, vade, para birimi (${d.paraBirimi})`} {...bolme('ticari', 'vergiDairesi', 'paraBirimi', 'vadeGunu', 'ulkeKodu', 'musteriSinifi')}>
+        <FormBolmesi baslik="Ticari bilgiler" dolu={ticari !== ''} ozet={ticari || `vade, vergi dairesi, ${d.paraBirimi}`} {...bolme('ticari', 'vergiDairesi', 'paraBirimi', 'vadeGunu', 'ulkeKodu', 'musteriSinifi')}>
           <div className="tc-ozf-alanlar">
             <div data-tam={d.musteri ? undefined : ''}><Girdi etiket="Vergi dairesi" autoComplete="off" {...form.alan('vergiDairesi')} /></div>
             {d.musteri && (
@@ -332,7 +332,7 @@ export function FirmaFormGovdesi({ firma, sinif = null, varsayilan = YOK, ilkAd 
             <div data-ucte=""><Girdi etiket="Ülke kodu" maxLength={2} autoComplete="off" {...form.alan('ulkeKodu')} /></div>
           </div>
         </FormBolmesi>
-        <FormBolmesi baslik="Kod ve kısaltma" dolu={kodlar !== ''} ozet={kodlar || 'boş bırakılırsa kendiliğinden verilir'} {...bolme('kod', 'kod', 'kisaltma')}>
+        <FormBolmesi baslik="Kod ve kısaltma" dolu={kodlar !== ''} ozet={kodlar || 'kendiliğinden verilir'} {...bolme('kod', 'kod', 'kisaltma')}>
           <div className="tc-ozf-alanlar">
             <div>
               <Girdi etiket="Kod" autoComplete="off" readOnly={logoCari !== null}
