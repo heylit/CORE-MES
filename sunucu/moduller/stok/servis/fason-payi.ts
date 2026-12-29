@@ -52,7 +52,7 @@ export async function fasonYariSatirlari(
   const bakiyeler = await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler);
   const emrinLotu = (b: { partiEmriId: number | null }): boolean => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId));
   // 5228: bölünen işin parçası sonraki adımlarda da üst işin lotundadır; firmada kolun kendi adıyla duranının lotu da okunur, pay aşağıda sınırlanır.
-  const kolunLotlari = firmada && p.emirPartisi && !bakiyeler.every(emrinLotu)
+  const kolunLotlari = firmada && !bakiyeler.every(emrinLotu)
     ? new Set((await sorgular.emrinKonumdakiNeti(db, await kendiEmirleri(db, a), [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId)) : new Set<number | null>();
   const hepsi = bakiyeler.filter((b) => emrinLotu(b) || (b.partiEmriId !== null && kolunLotlari.has(b.partiId)));
   const satirlar = hepsi.filter((b) => kaliteler.includes(b.kaliteDurumu));
@@ -73,7 +73,9 @@ export async function fasonYariSatirlari(
       lotPayi.set(b.partiId, pay > 0n ? lot - pay : lot);
       l.push({ ...b, pay: bindenMetin(pay) });
     }
-    return l;
+    // Emrin kendi lotu önce çıkar: dönüşte ona geçirilen parça, üst işin lotunda kalandan önce taşınır.
+    const kendiLotu = new Set(satirlar.filter((b) => b.partiEmriId === a.uretimEmriId).map((b) => b.partiId));
+    return l.sort((x, y) => Number(kendiLotu.has(y.partiId)) - Number(kendiLotu.has(x.partiId)));
   }
   // Kolun payı üstün ürettiği lotta değil, en eski ayrılmamış lotta görünebilir; sayımla aynı biçimde emrin oraya bıraktığı lot önce gider (4753).
   const kendi = new Set((await sorgular.emrinKonumdakiNeti(db, emirler, [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId));

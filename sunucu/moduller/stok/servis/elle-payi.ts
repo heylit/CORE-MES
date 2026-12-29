@@ -12,6 +12,7 @@ import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOr
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirOzeti } from './adim-okumasi.ts';
+import { ustLotlariniKilitle, ustLotundanAl } from './bolunen-lot.ts';
 import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, dalliTasima, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu, reworkYerleri } from './uretim.ts';
 import { lotaDevret } from './uretim-lotu.ts';
 
@@ -48,7 +49,7 @@ const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
 export async function elleHavuzuKilidi(db: Db, emirler: readonly number[]): Promise<void> {
   for (const id of [...new Set(emirler)].sort((a, b) => a - b)) await islemKilidiAl(db, ELLE_HAVUZU_KILIDI, id);
 }
-async function ustEmirleri(db: Db, uretimEmriId: number): Promise<number[]> {
+export async function ustEmirleri(db: Db, uretimEmriId: number): Promise<number[]> {
   const sonuc: number[] = [];
   for (let id = (await emirOzeti(db, uretimEmriId))?.ustEmirId ?? null; id !== null && !sonuc.includes(id); id = (await emirOzeti(db, id))?.ustEmirId ?? null) sonuc.push(id);
   return sonuc;
@@ -700,7 +701,9 @@ interface ElleLotu { konumId: number; partiId: number | null; kaliteDurumu: Kali
 // Adımın parçasının elle verileni varsa havuz kilidi bakiyelerden önce alınır.
 export async function elleHavuzunuOnceKilitle(db: Db, uretimEmriId: number, malzemeId: number): Promise<void> {
   const ustler = await ustEmirleri(db, uretimEmriId);
-  if ((await sorgular.elleMalzemeleri(db, [...await birimi(db, uretimEmriId), ...ustler])).some((x) => x.malzemeId === malzemeId)) await elleHavuzuKilidi(db, [uretimEmriId, ...await saglayanEmirler(db, uretimEmriId, ustler)]);
+  if (!(await sorgular.elleMalzemeleri(db, [...await birimi(db, uretimEmriId), ...ustler])).some((x) => x.malzemeId === malzemeId)) return;
+  await elleHavuzuKilidi(db, [uretimEmriId, ...await saglayanEmirler(db, uretimEmriId, ustler)]);
+  await ustLotlariniKilitle(db, ustler);
 }
 // hammadde (5464): ilk operasyonun ham maddesi; öbür hâlsiz parça (çıktı kartı) elle verilenin zincirinde değildir.
 // Adımın çektiği hâlde kullanılmamış elle verilen: emrin kendisindeki ve üst işlerdeki. Kapanmış işin elle verileni geri alınmaz.
@@ -748,7 +751,7 @@ export async function elleyiStogaGecir(db: Db, e: ElleStogu, g: { kisiId: number
     const ust = await zinciriKur(db, u.emirId, e.urunNo, { malzemeId: e.z.malzemeId, kilitle: false, yalnizOku: false, fasonda: true, ...dalEki(e.z) });
     if (ust !== null) lotlar.push(...await usttenGetir(db, y, e.z, ust, e.statuId, u.miktar));
   }
-  for (const l of lotlar) {
+  for (const l of await ustLotundanAl(db, g.kisiId, { uretimEmriId: e.z.uretimEmriId, ustler: e.z.ustler, malzemeId: e.z.malzemeId, statuId: e.statuId }, lotlar)) {
     if (l.konumId === g.hedefKonumId) continue;
     await statuTasi(db, g.kisiId, {
       malzemeId: e.z.malzemeId, partiId: l.partiId, kaynakKonumId: l.konumId, hedefKonumId: g.hedefKonumId, kaynakStatuId: e.statuId, hedefStatuId: e.statuId,

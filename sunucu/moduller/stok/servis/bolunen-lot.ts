@@ -114,29 +114,63 @@ async function lotSatirlari(db: Db, uretimEmriId: number, kilitle: boolean): Pro
   return satirlar;
 }
 
+// Lot akışındaki üst işin açık lotu; değilse null.
+async function ustLotu(db: Db, ustler: readonly number[], partiId: number | null): Promise<RefakatPartisiHam | null> {
+  const id = partiId === null ? null : (await sorgular.partininUretimLotu(db, partiId))?.id ?? null;
+  const l = id === null ? null : await sorgular.refakatPartisiBul(db, id);
+  return l !== null && l.uretimLotNo !== null && l.durum === 'acik' && ustler.includes(l.uretimEmriId) && await sorgular.emirLotAkisinda(db, l.uretimEmriId) ? l : null;
+}
+export async function ustLotundaMi(db: Db, ustler: readonly number[], partiler: readonly (number | null)[]): Promise<boolean> {
+  for (const id of new Set(partiler)) if (await ustLotu(db, ustler, id) !== null) return true;
+  return false;
+}
+// Elle verilmiş malzeme stokta görünmediğinden bölmede ayrılamaz; fason için stoğa dönen parça üst işin lotundadır (5607). Parti payını
+// bölmedeki gibi kendi lotuna alır: firmadaki, dönen ve sonraki sayımın düştüğü parça aynı lotta kalır.
+export async function ustLotundanAl<T extends { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }>(
+  db: Db, kisiId: number, g: { uretimEmriId: number; ustler: readonly number[]; malzemeId: number; statuId: number | null }, satirlar: readonly T[],
+): Promise<T[]> {
+  const sonuc: T[] = [];
+  const tekLot = new Set(satirlar.map((s) => s.partiId)).size === 1;
+  for (const s of satirlar) {
+    const ust = await ustLotu(db, g.ustler, s.partiId);
+    if (ust === null || s.partiId === null) { sonuc.push(s); continue; }
+    const x: Satir = { ust, lotId: ust.id, malzemeId: g.malzemeId, partiId: s.partiId, konumId: s.konumId, statuId: g.statuId, kalite: s.kaliteDurumu, miktar: s.miktar, yolda: 0n, hazirlikta: false };
+    await sorgular.emirAkisiYaz(db, g.uretimEmriId, kisiId);
+    // Parti parçasını kısım kısım gönderebilir: tek lottan gelen payın kartı partinin kartsız adedinin bütününü yazar.
+    const kartsiz = tekLot ? ((await uretimEmriOzeti(db, g.uretimEmriId))?.adet ?? 0) - await sorgular.isinKartAdedi(db, g.uretimEmriId) : 0;
+    const kendi = await lotaGecir(db, kisiId, x, g.uretimEmriId, s.miktar, 0n, kartsiz > 0 ? kartsiz : undefined);
+    sonuc.push(kendi === null ? s : { ...s, partiId: kendi });
+  }
+  return sonuc;
+}
+// Kilit sırası bölmedeki gibidir: elle verilen havuzu, lotlar, bakiye.
+export async function ustLotlariniKilitle(db: Db, ustler: readonly number[]): Promise<void> {
+  for (const id of ustler.length === 0 ? [] : await sorgular.islerinAcikLotlari(db, ustler)) await lotKilitle(db, id);
+}
+
 const HARF_BITTI = 'Lotun harf eki bitti; partinin payı işin lotunda kaldı.';
-// Payın geçişi: partinin bu lottan doğmuş açık lotu varsa ona, yoksa yeni harfle. bekleyen: partinin sonradan alacağı kadarı; kart adedi
+// Payın geçişi, dönen partinin lotundaki stok partisi (harf bittiyse null): partinin bu lottan doğmuş açık lotu varsa ona, yoksa yeni harfle. bekleyen: partinin sonradan alacağı kadarı; kart adedi
 // değişmediğinden kart ilk açılışta payın bütününü yazar.
-async function lotaGecir(db: Db, kisiId: number, x: Satir, emirId: number, miktar: bigint, bekleyen: bigint): Promise<boolean> {
+async function lotaGecir(db: Db, kisiId: number, x: Satir, emirId: number, miktar: bigint, bekleyen: bigint, kartAdedi?: number): Promise<number | null> {
   const kendi = await sorgular.lottanDoganLot(db, x.lotId, emirId);
   if (kendi !== null) {
     const lot = (await lotKilitle(db, kendi))!;
     const hedef = { id: lot.id, lotNo: lot.uretimLotNo!, uretimEmriId: emirId, malzemeId: lot.malzemeId };
+    const hedefParti = await lotPartisiSagla(db, kisiId, hedef, x.malzemeId);
     await lotaDevret(db, kisiId, {
-      malzemeId: x.malzemeId, konumId: x.konumId, kaynakParti: x.partiId, hedefParti: await lotPartisiSagla(db, kisiId, hedef, x.malzemeId), miktar: bindenMetin(miktar),
+      malzemeId: x.malzemeId, konumId: x.konumId, kaynakParti: x.partiId, hedefParti, miktar: bindenMetin(miktar),
       uretimEmriId: emirId, lotNo: hedef.lotNo, statuId: x.statuId, kalite: x.kalite,
     });
-    return true;
+    return hedefParti;
   }
   const kok = await sorgular.kokSayaclariKilitle(db, (await sorgular.lotunKoku(db, x.lotId)) ?? x.lotId);
   if (kok === null || !sonrakiEk(kok, 'bolme').tamam) {
     await denetimYaz(db, {
       kisiId, yontem: 'POST', yol: '/stok/uretim-lotlari/bolunen-is', parametre: {}, modul: 'stok', govde: { lot: x.ust.uretimLotNo, uretimEmriId: emirId, miktar: bindenMetin(miktar), neden: HARF_BITTI },
     });
-    return false;
+    return null;
   }
-  await lotuBol(db, kisiId, x.ust, { malzemeId: x.malzemeId, partiId: x.partiId, konumId: x.konumId, statuId: x.statuId, kalite: x.kalite, miktar }, emirId, miktar + bekleyen);
-  return true;
+  return (await lotuBol(db, kisiId, x.ust, { malzemeId: x.malzemeId, partiId: x.partiId, konumId: x.konumId, statuId: x.statuId, kalite: x.kalite, miktar }, emirId, miktar + bekleyen, kartAdedi)).partiId;
 }
 
 type PayIstegi = {
@@ -266,7 +300,7 @@ async function paylariAyir(db: Db, g: PayIstegi): Promise<number> {
         const sinir = istenen === null ? pay : istenen.get(x.lotId) ?? 0n;
         const n = [pay, x.bosta, sinir].reduce((k, y) => (y < k ? y : k));
         if (n <= 0n) continue;
-        if (!await lotaGecir(db, g.kisiId, x, p.emirId, n, bekleyen)) continue;
+        if (await lotaGecir(db, g.kisiId, x, p.emirId, n, bekleyen) === null) continue;
         x.bosta -= n;
         pay -= n;
         istenen?.set(x.lotId, sinir - n);

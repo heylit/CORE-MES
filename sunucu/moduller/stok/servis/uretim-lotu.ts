@@ -407,7 +407,7 @@ export async function lotuKilitle(db: Db, partiId: number | null): Promise<{ id:
 // sonradan alacaksa kartın yazacağı bütün pay (yazılmış kart adedi değişmez).
 type LotOzeti = { id: number; lotNo: string };
 export interface BolunenLot { id: number; lotNo: string; partiId: number; miktar: string }
-export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }, uretimEmriId: number = ust.uretimEmriId, kartMiktari: bigint = s.miktar): Promise<BolunenLot> {
+export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s: { malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: bigint }, uretimEmriId: number = ust.uretimEmriId, kartMiktari: bigint = s.miktar, kartAdedi?: number): Promise<BolunenLot> {
   if (ust.uretimLotNo === null) throw dogrulama('Yalnız numaralı üretim lotu bölünür.', 'refakatPartisiId');
   if (ust.durum === 'iptal') throw dogrulama(iptalKartIletisi(ust), 'refakatPartisiId');
   const kokId = (await sorgular.lotunKoku(db, ust.id)) ?? ust.id;
@@ -418,7 +418,7 @@ export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s:
   await sorgular.kokSayaclariYaz(db, kokId, ek.sayaclar);
   const lotNo = lotNoEkli(kok.lotNo, ek.ek);
   const miktar = bindenMetin(s.miktar);
-  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await ayrilanAdet(db, ust, { malzemeId: s.malzemeId, statuId: s.statuId, miktar: bindenMetin(kartMiktari) }, uretimEmriId), uretimEmriId });
+  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: kartAdedi ?? await ayrilanAdet(db, ust, { malzemeId: s.malzemeId, statuId: s.statuId, miktar: bindenMetin(kartMiktari) }, uretimEmriId), uretimEmriId });
   const partiId = await sorgular.lotPartisiAc(db, { malzemeId: s.malzemeId, uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, s.malzemeId) });
   await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
   await sorgular.soyYaz(db, { ustId: ust.id, altId: id, tur: 'bolme', miktar, kisiId });
