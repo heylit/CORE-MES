@@ -7,6 +7,7 @@ import { Hamleler, type HamleOzellikleri } from './Hamleler.tsx';
 import { CIKARILMA_ADI, DURDURMA_BEKLIYOR, DURUS_OKUNMADI, adimBeklemeYazisi, adimPaylari, adimUzamaYazisi, cikarilma, payYazisi, durumYazisi as emirDurumYazisi, durusOkunmadi, eksikNedeni, engelleyenAdim, sureYaz, type AdimBeklemesi, type EmirDurumu, type KokpitModeli, type KolNotlari } from './kurallar.ts';
 import { adimYeri, type SiraKarti } from './yerlestirme.ts';
 import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
+import { sabitlemeNedeni } from './siraya-birakma.ts';
 import { kartSonucu } from './yol.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { CIKAR_NOTU } from './plandan-cikar.ts';
@@ -49,6 +50,8 @@ export interface SiparisOzetiOzellikleri {
   // 3488: yerleşmeyen adımı elle yerleştirme (taşıma komutu, adım o yerde kilitlenir) ve elle bölme. Yazamayan kişide ve turda null.
   tasi?: ((isId: string, tezgah: string, baslangic: number) => void) | null;
   bol?: ((isId: string) => void) | null;
+  // 5518: adımı durduğu saatte sabitler ya da sabitlemesini çözer. ortak: canlı planda sabit işler; onları çözmek yetki ister.
+  sabitleme?: { ortak: ReadonlySet<string>; ortakYetki: boolean; yap: (isId: string, coz: boolean) => void } | null;
   // Planda böl (3661): açık bölme panelinin adımı ve kayıtlı bölmelerin parça sayısı (adım kimliği -> sayı).
   bolAcik?: string | null;
   bolunmus?: Readonly<Record<string, number>>;
@@ -79,7 +82,7 @@ const durumYazisi = (k: SiraKarti): string => {
   return kisaGecikme(g);
 };
 
-export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
+export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, sabitleme = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
   const emirKuyrugu = useEmirKisa();
   // Elle yerleştirilen adım (3488 a); başka karta geçince ya da başka iş seçilince düşer.
   const [elle, setElle] = useState<string | null>(null);
@@ -182,6 +185,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                 // Önceki adımı da yerleşmediyse önce o yerleştirilir (sunucu da reddeder): düğme yerine sırası yazılır.
                 const oncekiYok = e.adimlar.slice(0, i).findIndex((o) => m.isler[o.id] === undefined);
                 const bolNedeni = x && bol ? bolunemezNedeni(x, e.adet) : null;
+                const sabitNedeni = x && sabitleme ? sabitlemeNedeni(x, m.simdi, sabitleme.ortak.has(a.id), sabitleme.ortakYetki) : null;
                 const elleOlur = !x && tasi !== null && adimYeri(m, a, {}) === 'bos' && oncekiYok < 0;
                 return (
                   <li key={a.id} data-yok={x ? undefined : ''} aria-current={bolAcik === a.id ? 'true' : undefined} data-bol-secili={bolAcik === a.id ? '' : undefined}>
@@ -198,6 +202,11 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                       <span className="tc-pyq-ld-elle-eylem">
                         <Dugme tur="ikincil" simge="pin" data-elle-ac={a.id} disabled={mesgul} onClick={() => { secimiBirak?.(); setElle(a.id); }}>Elle yerleştir</Dugme>
                         {bol && <Dugme tur="ikincil" simge="layers" data-bol-ac={a.id} disabled={mesgul} onClick={() => { bol(a.id); }}>Planda böl</Dugme>}
+                      </span>
+                    )}
+                    {x && !x.fason && sabitleme && (
+                      <span className="tc-pyq-ld-elle-eylem">
+                        <Dugme tur="ikincil" simge="lock" data-sabitle={a.id} disabled={mesgul || sabitNedeni !== null} title={sabitNedeni ?? (x.kilitli ? 'İş sırasına göre yeniden yer bulur; Geri al ile döner' : 'İş bu makinede ve bu saatte kalır; Geri al ile döner')} onClick={() => { sabitleme.yap(a.id, x.kilitli); }}>{x.kilitli ? 'Sabitlemeyi çöz' : 'Sabitle'}</Dugme>
                       </span>
                     )}
                     {x && bol && (

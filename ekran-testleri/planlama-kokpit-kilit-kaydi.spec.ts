@@ -103,12 +103,15 @@ test('Kokpit 3804: sahada süren işin üstüne bırakılan adım onun arkasına
     await is.scrollIntoViewIfNeeded();
     const kutu = await is.boundingBox();
     if (!kutu) throw new Error('iş görünmüyor');
+    // Alt: işin üstünde sıraya girmez, bırakılan saate sabitlenir (5518).
+    await page.keyboard.down('Alt');
     // S3.a1 (M1, 22-28) 14. saate, sahada süren S2.a1'in (08-20) ortasına bırakılır; sunucu 20. saate alır.
     const px = kutu.width / 6, y = kutu.y + kutu.height / 2, x0 = kutu.x + 6;
     await page.mouse.move(x0, y);
     await page.mouse.down();
     await page.mouse.move(x0 + (14 - 22) * px, y, { steps: 8 });
     await page.mouse.up();
+    await page.keyboard.up('Alt');
     await page.getByRole('group', { name: 'Taşımayı onayla' }).getByRole('button', { name: 'Uygula' }).click();
   };
 

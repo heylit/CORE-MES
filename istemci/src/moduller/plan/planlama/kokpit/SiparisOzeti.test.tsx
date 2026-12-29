@@ -46,6 +46,33 @@ describe('özette En öne al (5518)', () => {
   });
 });
 
+describe('özette Sabitle ve Sabitlemeyi çöz (5518)', () => {
+  const d = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[data-sabitle="${id}"]`)!;
+  it('planda duran adım sabitlenir, sabit olan çözülür; canlıda sabit olan yetkisize kapalı; süren adımda kapalı', () => {
+    const x = kur(), yap = vi.fn(), id = Object.keys(x.m.isler).find((k) => x.m.isler[k]!.job === '3' && !x.m.isler[k]!.fason)!;
+    const ac = (ortak: string[], ortakYetki: boolean) => { cleanup(); ciz(x, '3', { sabitleme: { ortak: new Set(ortak), ortakYetki, yap } }); };
+    ac([], false);
+    expect(d(id).textContent).toBe('Sabitle');
+    fireEvent.click(d(id));
+    x.m.isler[id]!.kilitli = true;
+    ac([], false);
+    expect([d(id).textContent, d(id).disabled]).toEqual(['Sabitlemeyi çöz', false]);
+    fireEvent.click(d(id));
+    expect(yap.mock.calls).toEqual([[id, false], [id, true]]);
+    ac([id], false);
+    expect([d(id).disabled, d(id).title]).toEqual([true, 'Canlı plandaki sabitlemeyi çözmek plan kilitleme yetkisi ister']);
+    ac([id], true);
+    expect(d(id).disabled).toBe(false);
+    x.m.isler[id]!.basladi = true;
+    ac([], true);
+    expect(d(id).disabled).toBe(true);
+  });
+  it('yazamayan kişide çıkmaz', () => {
+    ciz(kur(), '3');
+    expect(document.querySelector('[data-sabitle]')).toBeNull();
+  });
+});
+
 // 3488 a, c: yerleşmeyen adım elle yerleştirilir ya da bölünür. Önizleme uydurmadır: adım verilen saatte başlar, 5 saat sürer.
 describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
   function elleKur(ek: Partial<Parameters<typeof SiparisOzeti>[0]> = {}) {
