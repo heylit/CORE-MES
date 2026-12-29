@@ -11,6 +11,7 @@ const odakla = (alan: HTMLElement | undefined | null): boolean => {
 
 /**
  * Formun tuşları. Enter yarım form kaydetmez, sıradaki alana geçer, Shift+Enter öncekine döner; son alandan sonra kaydetme düğmesine gelir. Ctrl+Enter her yerden kaydeder.
+ * Çok satırlı kutuda Enter satır açar; `data-enter-ilerler` taşıyan yapıştırma kutusunda ilerletir, satırı Shift+Enter açar.
  * `data-sutun` taşıyan kaptaki kutular bir sütundur: Enter ve ok tuşları sütunda gezer, sütunun sonunda Enter `data-sutun-sonrasi` kabına geçer.
  */
 export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
@@ -23,7 +24,8 @@ export function formTuslari(o: KeyboardEvent<HTMLFormElement>): void {
     if (!kaydet?.disabled) form.requestSubmit();
     return;
   }
-  if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement)) return;
+  const ilerleyen = alan instanceof HTMLTextAreaElement && alan.dataset.enterIlerler !== undefined && o.key === 'Enter' && !o.shiftKey;
+  if (!(alan instanceof HTMLInputElement || alan instanceof HTMLSelectElement || ilerleyen)) return;
   const ok = o.key === 'ArrowDown' || o.key === 'ArrowUp';
   if (o.key !== 'Enter' && (!ok || o.shiftKey || o.altKey)) return;
   // Hangi tuşla birlikte basılırsa basılsın Enter tarayıcının kendi gönderimini başlatmaz.
