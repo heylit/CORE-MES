@@ -203,8 +203,9 @@ test('Kokpit 3601: itme ve elle taşıma vardiya dışı saati ilk açık ana al
   await page.mouse.move(x0, y);
   await page.mouse.down();
   await page.mouse.move(x0 + (27 - 32) * px, y, { steps: 8 });
+  // İmleç durunca önizleme sorulur; bırakınca beklenmez.
+  await expect.poll(() => onizleme.some((o) => o.id === 'S3.a1')).toBe(true);
   await page.mouse.up();
-  await page.getByRole('group', { name: 'Taşımayı onayla' }).getByRole('button', { name: 'Uygula' }).click();
   await expect.poll(() => t.tasinan().length).toBe(1);
   expect(onizleme.some((o) => o.id === 'S3.a1' && !vardiyadaMi(o.istenen) && vardiyadaMi(o.yer))).toBe(true);
   expect(vardiyadaMi(t.gorunum().ops['S3.a1']?.S ?? 0)).toBe(true);

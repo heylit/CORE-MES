@@ -41,7 +41,7 @@ import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
 import {
-  SAAT_ENI, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
+  SAAT_ENI, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
   type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi, isSuzgecleri, type IsSuzgeci,
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
@@ -61,7 +61,10 @@ import { SiparisOzeti, satirBirincilIster } from './SiparisOzeti.tsx';
 import { adimMalzemeAnlari, emirMalzemeleri } from './malzeme.ts';
 import { planaAlOnizle } from './plana-al.ts';
 import { dizmeIsleri, sonDegisiklikleriGeriAl, taslakOzeti, useTaslak, type TaslakYazici } from './taslak.ts';
-import { TUM_PLAN_NOTU, iyimserKatman, iyimserUygula, tumPlanDiziliyor, type IyimserKatman } from './iyimser.ts';
+import { SAATSIZ, TUM_PLAN_NOTU, calismayaUygula, hareketleriUygula, iyimserKatman, tumPlanDiziliyor } from './iyimser.ts';
+import { SECIM_BEKLIYOR, TaslakSeridi, seritVarMi } from './TaslakSeridi.tsx';
+import { tasimaSonucu, tasinanIsler, type TasimaSonucu } from './tasima-sonucu.ts';
+import type { Hareket } from './yazma-sirasi.ts';
 import { YayinIsaretleri, type YayinSatiri } from './yayin.ts';
 import { useYayin } from './yayin-okuma.ts';
 import { YayinKapisi, YayinSeridi } from './YayinSeridi.tsx';
@@ -82,14 +85,16 @@ import { basaAl, elleSira, emirBilgileri, siraKomutu, siraliKartlar } from './pl
 import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { bastanOlcusu, ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
-import { gorunenKilitKaydi, isAdi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
+import { isAdi, kilitKaydi, KilitKaydiSatiri } from './KilitKaydi.tsx';
+import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { istasyonaBirak, istasyonSiralari, type BirakmaYeri } from './istasyon-sirasi.ts';
-import { ORTAK_SABIT, sirayaRet, siraSonucu, type SonSiralama } from './siraya-birakma.ts';
-import { OrtakSabitSatiri, SiraSonucuSatiri } from './SiraSonucu.tsx';
+import { tasinanaKay, useSeritUstu } from './serit-yeri.ts';
+import { ORTAK_SABIT, sirayaRet, siraSonucu } from './siraya-birakma.ts';
+import { OrtakSabitSatiri } from './SiraSonucu.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
 import { Acilir, Sayi } from './Acilir.tsx';
 import { BOLUM_ADI, DURUMLAR, DURUM_ADI, IS_SUZGECLERI, GOZLER, ONIZLEME_EN_AZ, ONIZLEME_PAYI, SIGDIRMA_ENI, TUR_ACIK, YON_ACIKLAMASI, YON_ADI, tahtasiz, tutuluyor, yazimda, type Goz, type LdGorunum } from './kokpit-sabitleri.ts';
-import { BAKIS_NOTU, ETKI_BEKLIYOR, BAKISLAR, KIP_NOTU, KIPLER, gorunumOku, gorunumYaz, type KokpitBakisi, type KokpitGorunumu } from './kokpit-gorunum.ts';
+import { BAKIS_NOTU, BAKISLAR, KIP_NOTU, KIPLER, gorunumOku, gorunumYaz, type KokpitBakisi, type KokpitGorunumu } from './kokpit-gorunum.ts';
 import { useKokpitOlcegi } from './olcek.ts';
 import { useHucrePaneli } from './hucre-paneli.ts';
 import { useKokpitTercihleri } from './tercihler.ts';
@@ -133,6 +138,11 @@ function Taslakli(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi }) {
 interface Onay { aday: TurAdayi; ileti: string; turda: boolean; baslik: string; dugme: string; yonGeri?: boolean }
 
 const listedeSecimKalir = (): void => undefined;
+const BOS_HAREKET: readonly Hareket[] = [];
+// Taşınan iş yeni yerinde bu kadar süre çerçeveli kalır.
+const TASINDI_MS = 5000;
+// Okla taşıma çeyrek saate oturur: ilk yerine dönen iş yuvarlama kadar kaymış görünebilir.
+const OK_YERINDE_SAAT = 0.126;
 
 function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: TaslakYazici | null }) {
   const { c, komut, yetki, sec: ortakSec, taslak } = o;
@@ -147,9 +157,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const adimSayim = useMemo(() => (emirKaynagi ? adimSayimlari(c, emirKaynagi) : null), [c, emirKaynagi]);
   const biten = useMemo(() => (emirKaynagi ? bitenler(emirKaynagi, c.D) : plandanBitenler(c, p)), [c, p, emirKaynagi]);
   const cx = useMemo(() => derle(girdiKur(c, biten, an)), [c, biten, an]);
-  // 3664: Uygula'dan sonra sunucu cevabı gelene kadar taşınan iş önizlemedeki yerinde çizilir; cevap gelince katman kalkar.
-  const [iyimser, setIyimser] = useState<IyimserKatman | null>(null);
-  const [tumNot, setTumNot] = useState(false);
   const mSunucu = useMemo(() => modelKur(c, p, cx, emirNo), [c, p, cx, emirNo]);
   const cakismalar = useMemo(() => kisiCakismalari(c, p, cx), [c, p, cx]);
   // 3792: Planda böl > Etkisini gör: sunucunun bölünmüş planı tahtada taslak olarak görünür (plan değişmez); eski model karşılaştırma içindir.
@@ -160,10 +167,15 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     const pOn = planOku(cOn);
     return pOn === null ? null : modelKur(cOn, pOn, cx, emirNo);
   }, [bolIstegi, c, cx, emirNo]);
-  const m = useMemo(() => iyimserUygula(mOn ?? mSunucu, iyimser), [mOn, mSunucu, iyimser]);
+  // 5518: saati daha hesaplanmamış taşımalar yeni yerinde çizilir. taban: okla bekletilen taşıma dışındakiler; ok komutu ona göre kurulur ki
+  // dört basış tek taşımanın sonucunu yazsın.
+  const hareketler = taslak?.sira.hareketler ?? BOS_HAREKET, bekletilen = taslak?.sira.bekletilen ?? BOS_HAREKET;
+  const taban = useMemo(() => ({ ...hareketleriUygula(mOn ?? mSunucu, hareketler), c: calismayaUygula(c, hareketler) }), [mOn, mSunucu, c, hareketler]);
+  const gorunen0 = useMemo(() => (bekletilen.length === 0 ? taban : { ...hareketleriUygula(mOn ?? mSunucu, [...hareketler, ...bekletilen]), c: calismayaUygula(taban.c, bekletilen) }), [taban, mOn, mSunucu, hareketler, bekletilen]);
+  const { m, saatsiz, c: cSira } = gorunen0;
   const malzeme = useMemo(() => emirMalzemeleri(c, p, o.depo.acikSiparisler, cx.now), [c, p, o.depo.acikSiparisler, cx.now]);
   const malzemeAni = useMemo(() => adimMalzemeAnlari(malzeme, m.emirler), [malzeme, m.emirler]);
-  const zaman = useCallback((t: number) => saatYaz(c.D, t), [c]);
+  const zaman = useCallback((t: number) => (saatsiz.has(t) ? SAATSIZ : saatYaz(c.D, t)), [c, saatsiz]);
   const bolOn = useMemo(() => (bolIstegi !== null && mOn !== null ? bolOnizlemesiKur(mSunucu, mOn, bolIstegi.isId, zaman) : null), [bolIstegi, mOn, mSunucu, zaman]);
   // Önizleme sürerken tahta salt okunurdur ve Canlıya al kapalıdır.
   const salt = bolOn !== null;
@@ -227,8 +239,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3493 b: liste düzeninin görünümü. Emirler: emir satırlı Gantt ağacı (açılır kapanır); Tezgâhlar: tezgâh tahtası; Siparişler: sipariş tablosu.
   // 4662: tek seçici (bakış x kip). Gantt kipinde bakış eski liste düzeni görünümüdür (İstasyonlar = Tezgâhlar tahtası).
   const [gorunum, setGorunum] = useState<KokpitGorunumu>(gorunumOku);
-  // Plan sırasında etki Uygula ya da Vazgeç beklerken bakış ve kip değişmez: liste ekrandan kalkarsa iki düğme de kaybolur, değişiklik dizilmemiş olarak taslakta kalırdı.
-  const [etkiBekliyor, setEtkiBekliyor] = useState(false);
   const gorunumSec = (y: Partial<KokpitGorunumu>): void => { const g = { ...gorunum, ...y }; setGorunum(g); gorunumYaz(g); };
   const ldGorunum: LdGorunum = gorunum.bakis === 'emir' || gorunum.bakis === 'siparis' ? gorunum.bakis : 'tezgah';
   const planKisileri = usePlanKisileri(c, gorunum.bakis === 'kaynak');
@@ -274,10 +284,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3600: Baştan kur penceresi; açılış kapsamı menüden gelir (Seçili siparişi baştan kur: o sipariş işaretli).
   // Son baştan kurun kalıcı Geri al satırı (Arayüz Y9): sonraki plan değişikliğine ya da Kapat'a dek durur; kısa ömürlü bildirim yetmez.
   const [sonBastanKur, setSonBastanKur] = useState<{ ileti: string; onceki: number; genis: boolean } | null>(null);
-  // 3793-2: son bırakılan işin istenen saati; Kokpit onu yerinde kalan işin arkasına aldıysa bilgi satırı çıkar (bu taşıma son değişiklikken).
-  const [sonTasima, setSonTasima] = useState<SonTasima | null>(null);
-  // 5518: sıraya bırakılan son iş (dizilince gerçek yeri şeritte yazılır) ve canlıda sabit olduğu için sıraya girmeyen iş.
-  const [sonSira, setSonSira] = useState<SonSiralama | null>(null);
+  // 5518: canlıda sabit olduğu için sıraya girmeyen iş.
   const [sabitRet, setSabitRet] = useState<string | null>(null);
   const [kilitIhlaliKapali, setKilitIhlaliKapali] = useState(false);
   const [bastanKur, setBastanKur] = useState<{ kapsam: BastanKurKapsami; secili: string[]; seciliEmir?: string[] } | null>(null);
@@ -363,23 +370,18 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Önizlemeler ortak çalışmanın sürümüyle sunucuda hesaplanır; komut taslağa yazılır, plan taslağın görünümünde yeniden dizilir.
   const surum = o.depo.calismaSurumu;
   // yonGeri: teslimden geriye yerleştirme (3318). Emrin yönü zaten geriye değilse önce yön komutu yazılır; plana alma yazılamazsa yön geri alınır.
-  // Çoklu kaydırmada her iş ayrı taşımadır; "taslağa yazıldı" bildirimi kümenin sonunda tek satırdır (ayrı ayrı çıksa tahtayı örter).
-  const grup = useRef<{ bekleyen: Set<string>; yazilan: number } | null>(null);
   const yaz = useCallback(async (a: TurAdayi, yonGeri = false): Promise<boolean> => {
     if (!taslak || !yazabilir) return false;
-    const yonYaz = yonGeri && a.planaAl !== undefined && (emirYonu(c, a.planaAl) === 'plan' ? planYonu(c) : emirYonu(c, a.planaAl)) !== 'geri';
-    if (yonYaz && a.planaAl !== undefined && !(await taslak.yaz({ tur: 'yon', emirId: a.planaAl, yon: 'geri' }, false))) return false;
-    const k: TaslakKomutu = a.planaAl === undefined ? { tur: 'tasi', isId: a.isId, tezgah: a.tezgah, baslangic: a.baslangic }
-      : { tur: 'plana-al', emirId: a.planaAl, tezgah: a.tezgah, baslangic: a.baslangic, ...(a.adimlar && a.adimlar.length > 0 ? { adimlar: a.adimlar } : {}) };
-    const onceki = adimRef.current;
+    if (a.planaAl === undefined) return taslak.tasi({ komut: { tur: 'tasi', isId: a.isId, tezgah: a.tezgah, baslangic: a.baslangic }, ad: isAdi(m, a.isId), kart: a.isId });
+    const yonYaz = yonGeri && (emirYonu(c, a.planaAl) === 'plan' ? planYonu(c) : emirYonu(c, a.planaAl)) !== 'geri';
+    if (yonYaz && !(await taslak.yaz({ tur: 'yon', emirId: a.planaAl, yon: 'geri' }, false))) return false;
+    const k: TaslakKomutu = { tur: 'plana-al', emirId: a.planaAl, tezgah: a.tezgah, baslangic: a.baslangic, ...(a.adimlar && a.adimlar.length > 0 ? { adimlar: a.adimlar } : {}) };
     const tamam = await taslak.yaz(k);
-    if (tamam && k.tur === 'tasi') setSonTasima({ isId: k.isId, istenen: k.baslangic, onceki });
     // Yön geri alınamazsa (araya başka değişiklik girdiyse) taslakta kalır; kişiye söylenir.
     if (!tamam && yonYaz && !(await taslak.geriAl(true, false))) bildir('hata', 'Emir yerleştirilemedi; yön değişikliği kaldı. Geri al ile alabilirsiniz.');
-    if (tamam && a.planaAl === undefined && grup.current?.bekleyen.has(a.isId)) { grup.current.yazilan += 1; return tamam; }
-    if (tamam) bildir('bilgi', a.planaAl === undefined ? (m.isler[a.isId] ? 'İş taşındı; Geri al ile alınır.' : 'Adım elle yerleştirildi ve o yerde kilitlendi; Geri al ile alınır.') : yonYaz ? 'Emir teslimden geriye yerleştirildi (iki değişiklik: yön ve yerleşim); Geri al ile alınır.' : 'Emir yerleştirildi; Geri al ile alınır.');
+    if (tamam) bildir('bilgi', yonYaz ? 'Emir teslimden geriye yerleştirildi (iki değişiklik: yön ve yerleşim); Geri al ile alınır.' : 'Emir yerleştirildi; Geri al ile alınır.');
     return tamam;
-  }, [taslak, yazabilir, bildir, c, m.isler]);
+  }, [taslak, yazabilir, bildir, c, m]);
   // Yeniden planlama isteği taslağa kendi satırıyla yazılır (Geri onu ve dizmesini birlikte alır); plan taslağın görünümünde yeniden dizilir.
   const yenidenPlanla = useCallback(async (isler: readonly string[], ileti: string, kilitKaldir = false, baslamisDiz = false): Promise<boolean> => {
     if (!taslak || !yazabilir || salt || isler.length === 0) return false;
@@ -415,67 +417,39 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     }
   }, [taslak, yazabilir, salt, emir, c, bildir, yenidenPlanla]);
 
-  // Tahtadan bırakılan iş: önce sunucu önizlemesi. Geçersiz yer yazılmaz; emri terminden sonraya atan taşıma onay ister.
-  // Önceki taşıma yazılırken gelen taşıma reddedilmez, sıraya girer (3365); aynı işin sıradaki taşıması sonuncusuyla değişir (art arda ok tuşu
-  // tek taşıma olur). Sıra, yazma bitince ve onay penceresi kapanınca yürür.
-  const kuyruk = useRef(new Map<string, { tezgah: string; S: number; sira?: BirakmaYeri }>());
+  // Bırakılan iş hemen taslağa yazılır ve yeni yerinde çizilir; saati, emri geç bırakıp bırakmadığı ve reddi şeritte yazar.
   const onizOnbellek = useRef<{ anahtar: string; oz: NonNullable<Awaited<ReturnType<typeof isTasiOnizle>>>; surum: string; t: number } | null>(null);
   const surumAnahtariRef = useRef('');
   surumAnahtariRef.current = `${String(surum)}|${String(taslak?.cevap?.taslak?.surum ?? '')}`;
-  const tasiyor = useRef(false);
-  // Yazılmakta olan taşımanın hedefi: ok tuşuna art arda basınca sonraki basış buradan devam eder (plan henüz yenilenmedi).
-  const suren = useRef<{ isId: string; tezgah: string; S: number } | null>(null);
-  const [sirada, setSirada] = useState(0);
-  const [tasimaBitti, setTasimaBitti] = useState(0);
+  // Başkasının değişikliği seçim beklerken yeni taşıma yazılmaz; neden şeritte durur.
+  const tasimaKapali = useRef(false);
+  const tasimaHareketi = useCallback((isId: string, tezgah: string, hedefS: number): Hareket | null => {
+    const S = tasimaSaati(hedefS, m.simdi);
+    // Sürüklerken imleç durunca alınan önizleme aynı yer içindir: ret beklenmeden söylenir, itilen işler de yeni yerinde çizilir.
+    const o0 = onizOnbellek.current, oz = o0 !== null && o0.anahtar === `${isId}|${tezgah}|${String(S)}` && o0.surum === surumAnahtariRef.current && Date.now() - o0.t < 120_000 ? o0.oz : null;
+    onizOnbellek.current = null;
+    if (oz && !oz.gecerli) { bildir('hata', oz.ileti ?? 'Bu taşıma yapılamıyor.'); return null; }
+    return { komut: { tur: 'tasi', isId, tezgah, baslangic: S }, ad: isAdi(m, isId), kart: isId, katman: oz === null ? null : iyimserKatman(oz.isler) };
+  }, [m, bildir]);
   const tasiDene = useCallback((isId: string, tezgah: string, hedefS: number): void => {
     // 3488 a: yerleşmeyen adımın planda satırı yoktur; emri adımlarından bulunur, taşıma onu verilen yerde kilitler.
-    const x = m.isler[isId], e = x ? emir.get(x.job) : m.emirler.find((y) => y.adimlar.some((a) => a.id === isId));
-    if (!x && !e) return;
-    if (mesgul || tasiyor.current || onay !== null) { kuyruk.current.set(isId, { tezgah, S: hedefS }); setSirada(kuyruk.current.size); return; }
-    tasiyor.current = true; suren.current = { isId, tezgah, S: hedefS };
-    const bitir = (): void => {
-      tasiyor.current = false; suren.current = null; setTasimaBitti((n) => n + 1);
-      const g = grup.current;
-      if (g?.bekleyen.delete(isId) && g.bekleyen.size === 0) {
-        grup.current = null;
-        if (g.yazilan > 0) bildir('bilgi', `${String(g.yazilan)} iş birlikte taşındı; Geri al her birini ayrı alır.`);
-      }
-    };
-    const S = tasimaSaati(hedefS, m.simdi);
-    // Sürüklerken imleç durunca alınan önizleme aynı yer için yeniden istenmez (aynı taslak sürümünde).
-    const onbellekte = onizOnbellek.current, surumAnahtari = `${String(surum)}|${String(taslak?.cevap?.taslak?.surum ?? '')}`;
-    const hazir = onbellekte !== null && onbellekte.anahtar === `${isId}|${tezgah}|${String(S)}` && onbellekte.surum === surumAnahtari && Date.now() - onbellekte.t < 120_000 ? Promise.resolve(onbellekte.oz) : isTasiOnizle({ isId, tezgah, baslangic: S });
-    onizOnbellek.current = null;
-    void hazir.then(async (oz) => {
-      if (oz && !oz.gecerli) { bildir('hata', oz.ileti ?? 'Bu taşıma yapılamıyor.'); return; }
-      const bitis = oz && e ? onizlemeBitisi(m, e, oz.isler.map((y) => ({ isId: y.isId, C: y.C }))) : null;
-      if (e && bitis !== null && e.termin !== null && bitis > e.termin + 0.01 && e.durum !== 'gec') {
-        setOnay({ aday: { isId, tezgah, baslangic: S }, turda: false, baslik: 'Bu taşıma emri geç bırakır', dugme: 'Yine de taşı', ileti: `${e.no} terminden ${sureYaz(bitis - e.termin)} sonra biter.` });
-        return;
-      }
-      // 3664 (Soru Merkezi: "İyimser, not görünsün"): yer hemen çizilir, sunucu cevabı gelince katman kalkar; hata olursa iş eski yerine döner.
-      if (oz) setIyimser(iyimserKatman(oz.isler));
-      // Bayat planda dizme uzun sürer; not, katman kalkana kadar sayfada kalır (geçici bildirim değil).
-      if (taslak && tumPlanDiziliyor(dizmeIsleri(c))) setTumNot(true);
-      const yazildi = await yaz({ isId, tezgah, baslangic: S });
-      if (!yazildi && oz) bildir('hata', 'Taşıma kaydedilemedi; iş eski yerine döndü.');
-    }).finally(() => { setIyimser(null); setTumNot(false); bitir(); });
-  }, [m, emir, mesgul, onay, bildir, yaz, surum, taslak, c]);
-  // 5518: işin üstüne bırakılan iş o makinenin sırasına girer; saat kilitlenmez. Taşımayla aynı bekleme sırasını kullanır.
-  const istSiralari = useMemo(() => istasyonSiralari(c), [c]);
+    if (!m.isler[isId] && !m.emirler.some((y) => y.adimlar.some((a) => a.id === isId))) return;
+    if (!taslak || !yazabilir || tasimaKapali.current) return;
+    const h = tasimaHareketi(isId, tezgah, hedefS);
+    if (h) void taslak.tasi(h);
+  }, [m, taslak, yazabilir, tasimaHareketi]);
+  // 5518: işin üstüne bırakılan iş o makinenin sırasına girer; saat kilitlenmez.
+  const istSiralari = useMemo(() => istasyonSiralari(cSira), [cSira]);
   const ortakKilitli = useMemo(() => new Set(taslak?.cevap?.ortakKilitli ?? []), [taslak?.cevap?.ortakKilitli]);
   const siralaDene = useCallback((isId: string, yer: BirakmaYeri): void => {
     const x = m.isler[isId];
     if (!x || !taslak || !yazabilir || yer.komsu === null) return;
-    const { tezgah, komsu, once: onune } = yer;
-    if (mesgul || tasiyor.current || onay !== null) { kuyruk.current.set(isId, { tezgah, S: x.S, sira: yer }); setSirada(kuyruk.current.size); return; }
+    if (tasimaKapali.current) return;
     const r = istasyonaBirak(m.isler, istSiralari, isId, yer);
     if (r === null || r === 'sirada') return;
-    tasiyor.current = true; setSabitRet(null);
-    const onceki = adimRef.current;
-    void taslak.yaz(r.komut).then((tamam) => { if (tamam) setSonSira({ isId, tezgah, komsu, once: onune, onceki }); })
-      .finally(() => { tasiyor.current = false; setTasimaBitti((n) => n + 1); });
-  }, [m, taslak, yazabilir, mesgul, onay, istSiralari]);
+    setSabitRet(null);
+    void taslak.tasi({ komut: r.komut, ad: isAdi(m, isId), yer, kart: isId });
+  }, [m, taslak, yazabilir, istSiralari]);
   const sirala = useMemo(() => (yazabilir && !salt ? {
     ret: (isId: string, yer: BirakmaYeri) => sirayaRet(m.isler, m.emirler, ortakKilitli, isId, yer),
     degisir: (isId: string, yer: BirakmaYeri): boolean => {
@@ -494,14 +468,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     void taslak.yaz(coz ? { tur: 'sabitleme-coz', isId, ...(ortakKilitli.has(isId) ? { ortak: true as const } : {}) } : { tur: 'tasi', isId, tezgah: x.m, baslangic: x.S })
       .then((tamam) => { if (tamam) bildir('bilgi', `${isAdi(m, isId)} ${coz ? 'sabitlemesi çözüldü' : 'bu saate sabitlendi'}; Geri al ile alınır.`); });
   };
-  useEffect(() => {
-    if (mesgul || tasiyor.current || onay !== null) return;
-    const ilk = kuyruk.current.entries().next();
-    if (ilk.done) return;
-    const [isId, h] = ilk.value;
-    kuyruk.current.delete(isId); setSirada(kuyruk.current.size);
-    if (h.sira) { siralaDene(isId, h.sira); setTasimaBitti((n) => n + 1); } else tasiDene(isId, h.tezgah, h.S);
-  }, [mesgul, onay, sirada, tasimaBitti, tasiDene, siralaDene]);
   const onizle = useMemo(() => (yazabilir ? (isId: string, tezgah: string, S: number) => isTasiOnizle({ isId, tezgah, baslangic: S }).then((oz) => {
     onizOnbellek.current = oz === null ? null : { anahtar: `${isId}|${tezgah}|${String(S)}`, oz, surum: surumAnahtariRef.current, t: Date.now() };
     return oz;
@@ -511,7 +477,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Tepsiden tahtaya bırakılan plansız emir: önce sunucu önizlemesi (ilk adımın oturacağı yer ve emrin bitişi), sonra plana alma komutu.
   const planaAlDene = useCallback((emirId: string, tezgah: string, hedefS: number): void => {
     const e = emir.get(emirId), ilk = e?.adimlar[0];
-    if (!e || !ilk || mesgul || surum === null) { if (mesgul) bildir('bilgi', 'Önceki değişiklik yazılıyor; bitince yeniden deneyin.'); return; }
+    if (!e || !ilk || surum === null || tasimaKapali.current) return;
     const aday: TurAdayi = { isId: ilk.id, tezgah, baslangic: tasimaSaati(hedefS, m.simdi), planaAl: emirId };
     void planaAlOnizle({ emirId, tezgah, baslangic: aday.baslangic }, surum).then((oz) => {
       if (oz && !oz.gecerli) { bildir('hata', oz.ileti ?? 'Bu emir buraya alınamıyor.'); return; }
@@ -521,12 +487,12 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       }
       void yaz(aday);
     });
-  }, [m, emir, mesgul, surum, bildir, yaz]);
+  }, [m, emir, surum, bildir, yaz]);
 
   const turKarar = useCallback((uygulandi: boolean) => {
     setTur((t) => (t && t.i < t.idler.length ? { ...t, i: t.i + 1, gecmis: [...t.gecmis, { i: t.i, uygulandi }], ileri: [] } : t));
   }, []);
-  const hamleUygula = useMemo(() => (yazabilir && !mesgul && !salt ? (a: TurAdayi, gecBirakir: boolean, geriOzeti?: GeriOzeti): void => {
+  const hamleUygula = useMemo(() => (yazabilir && !salt ? (a: TurAdayi, gecBirakir: boolean, geriOzeti?: GeriOzeti): void => {
     const al = a.planaAl !== undefined;
     const e = emir.get(a.planaAl ?? m.isler[a.isId]?.job ?? '');
     // Teslimden geriye yerleştirme emrin yönünü de değiştirir: her zaman onay sorulur (3318, Arayüz ön bakışı).
@@ -546,21 +512,22 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       return;
     }
     void yaz(a).then((tamam) => { if (tamam && tur) turKarar(true); });
-  } : null), [yazabilir, mesgul, salt, emir, m, tur, yaz, turKarar, zaman]);
+  } : null), [yazabilir, salt, emir, m, tur, yaz, turKarar, zaman]);
 
   // --- geri ---
   // Geri taslağın son değişikliğini (ve ardından gelen dizmeyi) alır; plan yeniden dizilir. İleri (3365) geri alınanı taslağa yeniden yazar.
-  const adim = tOzet.n, ileriAdim = taslak?.ileriAdim ?? 0;
+  // Sıraya girer: yazılmamış taşıma varsa o düşer, hesap sürerken de basılır.
+  const adim = Math.max(0, tOzet.n + (taslak?.sira.gonderilmemis ?? 0) - (taslak?.sira.geriAliniyor ?? 0)), ileriAdim = taslak?.ileriAdim ?? 0;
   const geri = useCallback((): boolean => {
-    if (!taslak || mesgul || adim === 0) return false;
+    if (!taslak || diziliyor || salt || adim === 0) return false;
     void taslak.geriAl();
     return true;
-  }, [taslak, mesgul, adim]);
+  }, [taslak, diziliyor, salt, adim]);
   const ileri = useCallback((): boolean => {
-    if (!taslak || mesgul || ileriAdim === 0) return false;
+    if (!taslak || diziliyor || salt || ileriAdim === 0) return false;
     void taslak.ileriAl();
     return true;
-  }, [taslak, mesgul, ileriAdim]);
+  }, [taslak, diziliyor, salt, ileriAdim]);
 
   // --- önce / sonra ---
   // 3B'nin Yük ve gecikme ile Önce / sonra bakışları da onaylı planı okur (kart 3208 a).
@@ -729,44 +696,53 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     setCoklu(n);
     sec(son !== null ? m.isler[son]?.job ?? null : null, son);
   }, [coklu, secIs, m, sec]);
+  // Ok tuşu pencerede dinlenir: tuş basılıyken bekletilen taşıma gönderilmez.
+  const basiliOk = useRef(new Set<string>());
+  const okBasili = useCallback(() => basiliOk.current.size > 0, []);
+  useEffect(() => {
+    const bas = (ev: KeyboardEvent): void => { if (ev.key.startsWith('Arrow')) basiliOk.current.add(ev.key); };
+    const kaldir = (ev: KeyboardEvent): void => { basiliOk.current.delete(ev.key); };
+    const birak = (): void => { basiliOk.current.clear(); };
+    window.addEventListener('keydown', bas, true); window.addEventListener('keyup', kaldir, true); window.addEventListener('blur', birak);
+    return () => { window.removeEventListener('keydown', bas, true); window.removeEventListener('keyup', kaldir, true); window.removeEventListener('blur', birak); };
+  }, []);
   // Kümeyi dS saat kaydırır. Sağa kayarken en geç başlayan, sola kayarken en erken başlayan önce taşınır: işler birbirini itmesin.
-  const grupKaydir = useCallback((dS: number) => {
+  const grupKaydir = useCallback((dS: number, okla = false) => {
     const l = [...coklu].map((id) => m.isler[id]).filter((x) => x !== undefined);
     // Süren iş kümeyle kaymaz: taşımak onu durdurur, bu tek başına ve bilerek yapılır (3414-6 a).
     const kayar = (x: (typeof l)[number]) => tasinabilir(x) === null && !x.basladi;
     const engelli = l.filter((x) => !kayar(x));
     if (engelli.length > 0) bildir('bilgi', `${String(engelli.length)} iş kaymadı (süren, biten ya da fason); ötekiler kaydı. Süren işi tek başına taşıyın.`);
     const tasinan = l.filter(kayar);
-    if (tasinan.length > 1) {
-      const g = grup.current ?? { bekleyen: new Set<string>(), yazilan: 0 };
-      for (const x of tasinan) g.bekleyen.add(x.id);
-      grup.current = g;
-    }
-    for (const x of tasinan.sort((a, b) => (dS > 0 ? b.S - a.S : a.S - b.S))) {
-      const h = kuyruk.current.get(x.id) ?? (suren.current?.isId === x.id ? suren.current : undefined);
-      tasiDene(x.id, h?.tezgah ?? x.m, (h?.S ?? x.S) + dS);
-    }
-  }, [coklu, m, bildir, tasiDene]);
+    const sirali = tasinan.sort((a, b) => (dS > 0 ? b.S - a.S : a.S - b.S));
+    if (!okla) { for (const x of sirali) tasiDene(x.id, x.m, x.S + dS); return; }
+    if (!taslak || tasimaKapali.current) return;
+    taslak.beklet(`grup:${sirali.map((x) => x.id).sort().join()}`, sirali.flatMap((x) => tasimaHareketi(x.id, x.m, x.S + dS) ?? []), okBasili);
+  }, [coklu, m, bildir, tasiDene, taslak, tasimaHareketi, okBasili]);
   // Seçili iş ok tuşlarıyla kayar: ← → yarım saat (Shift ile dört saat), ↑ ↓ adımın öteki aday tezgâhı. Her basış bir taşımadır.
   const okla = useCallback((tus: string, buyuk: boolean): boolean => {
     const x = secIs ? m.isler[secIs] : undefined;
     if (!x || !yazabilir || tahtasiz(goz)) return false;
     if (coklu.size > 1) {
-      if (tus === 'arrowleft' || tus === 'arrowright') { grupKaydir((tus === 'arrowleft' ? -1 : 1) * (buyuk ? 4 : 0.5)); return true; }
+      if (tus === 'arrowleft' || tus === 'arrowright') { grupKaydir((tus === 'arrowleft' ? -1 : 1) * (buyuk ? 4 : 0.5), true); return true; }
       bildir('bilgi', 'Çoklu seçimde tezgâh değişmez; tek iş seçin.');
       return true;
     }
     const engel = tasinabilir(x) ?? (x.basladi ? 'Süren iş okla kaymaz; sürükleyip yeni yerine bırakın (iş durdurulur, kalanı taşınır)' : null);
     if (engel) { bildir('bilgi', engel); return true; }
-    // Sırada bekleyen taşıması varsa yeni basış ondan devam eder.
-    const sirali = kuyruk.current.get(x.id) ?? (suren.current?.isId === x.id ? suren.current : undefined), m0 = sirali?.tezgah ?? x.m, S0 = sirali?.S ?? x.S;
-    if (tus === 'arrowleft' || tus === 'arrowright') { tasiDene(x.id, m0, S0 + (tus === 'arrowleft' ? -1 : 1) * (buyuk ? 4 : 0.5)); return true; }
+    // Art arda basış tek taşımadır; yeni basış ekrandaki yerden sürer, iş ilk yerine dönerse hiçbir şey yazılmaz.
+    const koy = (tezgah: string, S: number): void => {
+      if (!taslak || tasimaKapali.current) return;
+      const h = tasimaHareketi(x.id, tezgah, S), y = taban.m.isler[x.id];
+      if (h?.komut.tur === 'tasi') taslak.beklet(`tasi:${x.id}`, y && y.m === tezgah && Math.abs(y.S - h.komut.baslangic) <= OK_YERINDE_SAAT ? [] : [h], okBasili);
+    };
+    if (tus === 'arrowleft' || tus === 'arrowright') { koy(x.m, x.S + (tus === 'arrowleft' ? -1 : 1) * (buyuk ? 4 : 0.5)); return true; }
     const l = (emir.get(x.job)?.adimlar.find((a) => a.id === x.id)?.adaylar ?? []).filter((t) => !fasonMu(t));
-    const i = l.indexOf(m0), t = l[(i + (tus === 'arrowdown' ? 1 : l.length - 1)) % l.length];
-    if (i < 0 || !t || t === m0) { bildir('bilgi', 'Bu adımın başka aday tezgâhı yok.'); return true; }
-    tasiDene(x.id, t, S0);
+    const i = l.indexOf(x.m), t = l[(i + (tus === 'arrowdown' ? 1 : l.length - 1)) % l.length];
+    if (i < 0 || !t || t === x.m) { bildir('bilgi', 'Bu adımın başka aday tezgâhı yok.'); return true; }
+    koy(t, x.S);
     return true;
-  }, [secIs, m, yazabilir, goz, emir, bildir, tasiDene, coklu, grupKaydir]);
+  }, [secIs, m, taban, taslak, yazabilir, goz, emir, bildir, tasimaHareketi, coklu, grupKaydir, okBasili]);
   useEffect(() => {
     const tus = (ev: KeyboardEvent): void => {
       if (yazimda() || ev.altKey || document.querySelector('[role="dialog"]')) return;
@@ -807,7 +783,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const yeniKume = useMemo(() => yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler), [ortakCalisma, m.emirler]);
   const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
   const yayin = useYayin(o, taslak, onayAcik);
-  const yayinKilidi = tur ? 'Tur bitince açılır.' : ayarEtkisi ? 'Önce ayarı planlayın ya da vazgeçin.' : salt ? 'Bölme uygulanınca ya da vazgeçilince açılır.' : null;
+  const secimBekliyor = yayin.fark.cevap?.gonderme?.secim === true;
+  tasimaKapali.current = secimBekliyor;
+  const yayinKilidi = hareketler.length + bekletilen.length + (taslak?.sira.gonderilmemis ?? 0) > 0 ? 'Taşımanın saatleri hesaplanınca açılır.' : tur ? 'Tur bitince açılır.' : ayarEtkisi ? 'Önce ayarı planlayın ya da vazgeçin.' : salt ? 'Bölme uygulanınca ya da vazgeçilince açılır.' : null;
   const [yayinYaziliyor, setYayinYaziliyor] = useState(false);
   const [yayinEmirleri, setYayinEmirleri] = useState<ReadonlySet<string> | null>(null);
   const emirNoRef = useRef(m.emirler);
@@ -884,25 +862,24 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const kilitIhlali = canliHata !== null && !kilitIhlaliKapali ? kilitIhlaliAyir(canliHata) : null;
   const ihlalEmri = kilitIhlali === null ? undefined : m.emirler.find((e) => e.no === kilitIhlali.emirNo);
   const bastanKurSonucu = sonBastanKur !== null && tOzet.n === sonBastanKur.onceki + 1 && !tur;
-  const kayanKilit = gorunenKilitKaydi(m, sonTasima, tOzet.n, !!tur || !!mesgul);
+  // Taşımanın sonucu, saati hesaplanmadan önceki son modelle yenisinden bir kez okunur.
+  const sonHal = taslak?.sira.son ?? null, tasimadanOnce = useRef<KokpitModeli | null>(null);
+  if (hareketler.length > 0 && tasimadanOnce.current === null) tasimadanOnce.current = mSunucu;
+  const [sonuc, setSonuc] = useState<{ no: number; s: TasimaSonucu } | null>(null);
+  useEffect(() => {
+    if (hareketler.length > 0) return;
+    const once = tasimadanOnce.current;
+    tasimadanOnce.current = null;
+    if (sonHal?.tur === 'tamam' && once !== null) setSonuc({ no: sonHal.no, s: tasimaSonucu(once, mSunucu, sonHal.hareketler) });
+  }, [sonHal, hareketler, mSunucu]);
+  const tekHareket = sonHal?.tur === 'tamam' && sonHal.hareketler.length === 1 && sonuc?.no === sonHal.no && !tur ? sonHal.hareketler[0]! : null;
+  const kayanKilit = tekHareket?.komut.tur === 'tasi' ? kilitKaydi(mSunucu, tekHareket.komut.isId, tekHareket.komut.baslangic) : null;
   const kayanEmir = kayanKilit === null ? undefined : m.emirler.find((e) => e.id === m.isler[kayanKilit.isId]?.job);
-  const siraYeri = sonSira !== null && tOzet.n === sonSira.onceki + 1 && !tur && !mesgul ? siraSonucu(m, p, sonSira, (id) => isAdi(m, id)) : null;
+  const siraYeri = tekHareket?.komut.tur === 'istasyon-sira' && tekHareket.yer !== undefined && tekHareket.yer.komsu !== null
+    ? siraSonucu(mSunucu, p, { isId: tekHareket.komut.isId, tezgah: tekHareket.yer.tezgah, komsu: tekHareket.yer.komsu, once: tekHareket.yer.once }, (id) => isAdi(m, id)) : null;
   const sabitEmri = sabitRet === null ? undefined : m.emirler.find((e) => e.id === m.isler[sabitRet]?.job);
-  const sonucCubugu = (sabitRet !== null && sabitEmri && !tur && (
-    <OrtakSabitSatiri
-      isId={sabitRet} neden={ORTAK_SABIT} m={m} kapat={() => { setSabitRet(null); }}
-      kaldir={yazabilir && yetki.islemVar('plan.kilitle') ? () => { setSabitRet(null); void yenidenPlanla([sabitEmri.id], `${sabitEmri.no}: kilit kaldırılıp yeniden dizildi.`, true); } : null}
-    />
-  )) || (siraYeri !== null && (
-    <SiraSonucuSatiri r={siraYeri} m={m} zaman={zaman} kapat={() => { setSonSira(null); }} geriAl={() => { setSonSira(null); geri(); }} />
-  )) || (guncellemeSonucu && !tur && (
+  const sonucCubugu = (guncellemeSonucu && !tur && (
     <GuncellemeSonucu e={guncellemeSonucu} yeni={yeniSonucu} m={m} zaman={zaman} geriAl={komut ? guncellemeyiGeriAl : null} kapat={() => { setGuncelleme(null); }} />
-  )) || (kayanKilit !== null && (
-    <KilitKaydiSatiri
-      k={kayanKilit} m={m} zaman={zaman} tamam={() => { setSonTasima(null); }}
-      kilidiKaldir={kayanEmir && yazabilir && yetki.islemVar('plan.kilitle') ? () => { setSonTasima(null); void yenidenPlanla([kayanEmir.id], `${kayanEmir.no}: kilit kaldırılıp yeniden dizildi.`, true); } : null}
-      geriAl={mesgul ? null : () => { setSonTasima(null); geri(); }}
-    />
   )) || (kilitIhlali !== null && canliHata !== null && !tur && (
     <KilitIhlali
       ileti={canliHata} emirNo={kilitIhlali.emirNo} kilitYetkisi={yetki.islemVar('plan.kilitle')} kapat={() => { setKilitIhlaliKapali(true); }}
@@ -911,6 +888,41 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   )) || (bastanKurSonucu && sonBastanKur !== null && (
     <BastanKurSonucu ileti={sonBastanKur.ileti} olcu={bastanOlcusu(c['plan'])} geriAl={mesgul ? null : geri} kapat={() => { setSonBastanKur(null); }} />
   ));
+
+  // Taşımanın şeridi tahtanın ve listenin altındadır: çıkınca yukarıdaki satırlar oynamaz.
+  const seritGirdisi = { sira: taslak?.sira ?? null, sonuc: sonuc !== null && sonHal?.no === sonuc.no ? sonuc.s : null, uyarilar: tOzet.uyarilar, kapali: secimBekliyor && yazabilir ? SECIM_BEKLIYOR : null };
+  const tasimaSeridi = tur ? null : sabitRet !== null && sabitEmri ? (
+    <OrtakSabitSatiri
+      isId={sabitRet} neden={ORTAK_SABIT} m={m} kapat={() => { setSabitRet(null); }}
+      kaldir={yazabilir && yetki.islemVar('plan.kilitle') ? () => { setSabitRet(null); void yenidenPlanla([sabitEmri.id], `${sabitEmri.no}: sabitleme çözülüp yeniden dizildi.`, true); } : null}
+    />
+  ) : kayanKilit !== null ? (
+    <KilitKaydiSatiri
+      k={kayanKilit} m={m} zaman={zaman} tamam={() => { taslak?.sonKapat(); }}
+      kilidiKaldir={kayanEmir && yazabilir && yetki.islemVar('plan.kilitle') ? () => { void yenidenPlanla([kayanEmir.id], `${kayanEmir.no}: sabitleme çözülüp yeniden dizildi.`, true); } : null}
+      geriAl={() => { geri(); }}
+    />
+  ) : taslak && seritGirdisi.sira !== null && seritVarMi({ ...seritGirdisi, sira: seritGirdisi.sira }) ? (
+    <TaslakSeridi
+      {...seritGirdisi} sira={seritGirdisi.sira} m={m} zaman={zaman} yer={siraYeri} geriAl={adim > 0 && !salt ? () => { geri(); } : null}
+      yenidenHesapla={() => { void taslak.diz(); }} yenile={taslak.yenile} kapat={taslak.sonKapat}
+    />
+  ) : null;
+  useSeritUstu(kok, tasimaSeridi !== null);
+  // Taşınan iş nereye oturduğu gözden kaçmasın diye bir süre çerçevelidir.
+  useEffect(() => {
+    if (sonHal?.tur !== 'tamam') return undefined;
+    const idler = new Set([...tasinanIsler(sonHal.hareketler), ...sonHal.hareketler.flatMap((h) => h.kart ?? [])]);
+    const l = [...(kok.current?.querySelectorAll<HTMLElement>('[data-is], [data-kart], tr[data-ps-satir], tr[data-satir]') ?? [])]
+      .filter((x) => [x.dataset['is'], x.dataset['kart'], x.dataset['psSatir'], x.dataset['satir']].some((y) => y !== undefined && idler.has(y)));
+    const kaldir = (): void => { for (const x of l) x.removeAttribute('data-tasindi'); };
+    for (const x of l) x.setAttribute('data-tasindi', '');
+    const cubuk = l.find((x) => x.dataset['is'] !== undefined && x.offsetParent !== null);
+    if (idler.size === 1 && cubuk) tasinanaKay(cubuk);
+    const t = setTimeout(kaldir, TASINDI_MS);
+    return () => { clearTimeout(t); kaldir(); };
+  }, [sonHal]);
+  useAyrilmaUyarisi('Taşınan işler', (taslak?.sira.gonderilmemis ?? 0) > 0);
 
   const arizali = useMemo(() => m.tezgahlar.filter((t) => !t.fason && suAndakiDurus(m, t.id) !== null).length, [m]);
   const seciliKart = kartlar.find((k) => k.kok === kart) ?? kartlar.find((k) => k.kok === ilkKart(kartlar)) ?? null;
@@ -1240,14 +1252,14 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             <span className="tc-pyq-kg" role="group" aria-label="Görünüm">
               <span className="tc-pyq-seg tc-pyq-kg-bakis" role="group" aria-label="Bakış">
                 {BAKISLAR.map(([x, ad, simge]) => (
-                  <button type="button" key={x} data-kg-bakis={x} aria-pressed={gorunum.bakis === x} disabled={etkiBekliyor} title={etkiBekliyor ? ETKI_BEKLIYOR : `${BAKIS_NOTU[x]} (${String(bakisSayisi[x])})`} onClick={() => { gorunumSec({ bakis: x }); }}>
+                  <button type="button" key={x} data-kg-bakis={x} aria-pressed={gorunum.bakis === x} title={`${BAKIS_NOTU[x]} (${String(bakisSayisi[x])})`} onClick={() => { gorunumSec({ bakis: x }); }}>
                     <Simge ad={simge} boyut="k" /><span>{ad}</span>
                   </button>
                 ))}
               </span>
               <span className="tc-pyq-seg tc-pyq-kg-kip" role="group" aria-label="Kip">
                 {KIPLER.map(([x, ad, simge]) => (
-                  <button type="button" key={x} data-kg-kip={x} aria-pressed={gorunum.kip === x} disabled={etkiBekliyor} title={etkiBekliyor ? ETKI_BEKLIYOR : `${ad}: ${KIP_NOTU[x]}`} onClick={() => { gorunumSec({ kip: x }); }}>
+                  <button type="button" key={x} data-kg-kip={x} aria-pressed={gorunum.kip === x} title={`${ad}: ${KIP_NOTU[x]}`} onClick={() => { gorunumSec({ kip: x }); }}>
                     <Simge ad={simge} boyut="k" /><span>{ad}</span>
                   </button>
                 ))}
@@ -1255,8 +1267,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             </span>
           )}
           <span className="tc-pyq-ust-bosluk" aria-hidden="true" />
-          {yazabilir && adim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-geri-dugme" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={mesgul || salt} onClick={() => { geri(); }}><Simge ad="back" boyut="k" /><span>Geri al</span><Sayi n={adim} /></button>}
-          {yazabilir && ileriAdim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-ileri-dugme" title="İleri al (Ctrl+Y): geri aldığınız değişiklik" aria-label="İleri al" disabled={mesgul || salt} onClick={() => { ileri(); }}><Simge ad="forward" boyut="k" /></button>}
+          {yazabilir && adim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-geri-dugme" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={diziliyor || salt} onClick={() => { geri(); }}><Simge ad="back" boyut="k" /><span>Geri al</span><Sayi n={adim} /></button>}
+          {yazabilir && ileriAdim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-ileri-dugme" title="İleri al (Ctrl+Y): geri aldığınız değişiklik" aria-label="İleri al" disabled={diziliyor || salt} onClick={() => { ileri(); }}><Simge ad="forward" boyut="k" /></button>}
           {yazabilir && <Acilir ad="Plan" etiket="Plan" simge="play" sinif="tc-pyq-planla" disabled={mesgul || tur !== null}>{planMenusu}</Acilir>}
           {siraTam && <button type="button" className="tc-pyq-ok tc-pyq-kucult" title="Tam sayfadan çık (Esc)" onClick={() => { siraTamSec(false); }}><Simge ad="fit" boyut="k" /><span>Küçült</span></button>}
           {kapi}
@@ -1290,9 +1302,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 {!tahtasiz(goz) && (
                   <>
                   <b className="tc-pyq-menu-baslik" role="presentation">Diğer çizimler</b>
-                  <button type="button" role="menuitem" disabled={etkiBekliyor} onClick={() => { kapat(); setGoz('M'); }}><Simge ad="layers" boyut="k" /><span>Matris<small>İstasyon × gün yükü</small></span></button>
-                  <button type="button" role="menuitem" disabled={etkiBekliyor} onClick={() => { kapat(); setGoz('B'); }}><Simge ad="layers" boyut="k" /><span>3B<small>Yük yüzeyi</small></span></button>
-                  <button type="button" role="menuitem" disabled={etkiBekliyor} onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
+                  <button type="button" role="menuitem" onClick={() => { kapat(); setGoz('M'); }}><Simge ad="layers" boyut="k" /><span>Matris<small>İstasyon × gün yükü</small></span></button>
+                  <button type="button" role="menuitem" onClick={() => { kapat(); setGoz('B'); }}><Simge ad="layers" boyut="k" /><span>3B<small>Yük yüzeyi</small></span></button>
+                  <button type="button" role="menuitem" onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
                   <b className="tc-pyq-menu-baslik" role="presentation">Görünüm seçenekleri</b>
                   <button type="button" role="menuitemcheckbox" aria-checked={butunTezgahlar} onClick={() => { kapat(); setButunTezgahlar(!butunTezgahlar); }}><Simge ad="layers" boyut="k" /><span>Bütün istasyonları göster</span></button>
                   {kaynakOz !== null && <button type="button" role="menuitem" onClick={() => { kapat(); csvIndir('kokpit-makine-ve-kisi', KAYNAK_CSV_BASLIKLARI, kaynakCsv(kaynakOz)); }}><Simge ad="download" boyut="k" /><span>CSV indir<small>Makine ve kişilerin yükü ve iş sayısı</small></span></button>}
@@ -1341,12 +1353,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           <OlcekSeridi sinif="tc-pyq-seg tc-pyq-olcek" surguSinifi="tc-pyq-yakin" olcek={olcek} sec={olcekSec} saatEni={simdikiEn} yakinlas={yakinlas} sigdir={sigdir} />
         </span>
         <span className="tc-pyq-gi" role="group" aria-label="Geri ve İleri">
-          <button type="button" className="tc-pyq-ok" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={!yazabilir || mesgul || tur !== null || adim === 0} onClick={() => { geri(); }}><Simge ad="chev-left" boyut="k" /><span>Geri</span><Sayi n={adim} /></button>
+          <button type="button" className="tc-pyq-ok" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={!yazabilir || diziliyor || tur !== null || adim === 0} onClick={() => { geri(); }}><Simge ad="chev-left" boyut="k" /><span>Geri</span><Sayi n={adim} /></button>
           {/* İleri yalnız geri alınmış değişiklik varken görünür: araç satırı dar ekranda kalabalıklaşmasın. */}
-          {ileriAdim > 0 && <button type="button" className="tc-pyq-ok" title="İleri (Ctrl+Y): geri alınan değişikliği yeniden yapar" disabled={!yazabilir || mesgul || tur !== null} onClick={() => { ileri(); }}><span>İleri</span><Simge ad="chev-right" boyut="k" /><Sayi n={ileriAdim} /></button>}
+          {ileriAdim > 0 && <button type="button" className="tc-pyq-ok" title="İleri (Ctrl+Y): geri alınan değişikliği yeniden yapar" disabled={!yazabilir || diziliyor || tur !== null} onClick={() => { ileri(); }}><span>İleri</span><Simge ad="chev-right" boyut="k" /><Sayi n={ileriAdim} /></button>}
         </span>
-        {sirada > 0 && <span className="tc-pyq-sirada" role="status">{sirada} taşıma sırada</span>}
-        {tumNot && <span className="tc-pyq-sirada" role="status">{TUM_PLAN_NOTU}</span>}
+        {hareketler.length > 0 && tumPlanDiziliyor(dizmeIsleri(c)) && <span className="tc-pyq-sirada" role="status">{TUM_PLAN_NOTU}</span>}
         {coklu.size > 1 && <span className="tc-pyq-sirada" role="status">{coklu.size} iş seçili · birlikte kayar</span>}
         {TUR_ACIK && <Dugme simge="route" className="tc-pyq-tur-dugme" onClick={turBaslat} disabled={tur !== null}>Sorunları sırayla çöz</Dugme>}
         <button type="button" className="tc-pyq-ok tc-pyq-gorunum-dugme" aria-expanded={gorunumAcik || goz !== 'T'} aria-controls="tc-pyq-gorunum" title="Görünüm ve ölçek seçenekleri" disabled={goz !== 'T'} onClick={() => { setGorunumAcik(!gorunumAcik); }}>
@@ -1415,9 +1426,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             </section>
           ) : gorunum.kip !== 'gantt' ? (
             <PlanSirasi
-              c={c} m={m} kartlar={kartlar} gorunenKartlar={gorunenKartlar} bilgiler={emirBilgisi} malzeme={malzeme.satirlar} zaman={zaman}
+              c={cSira} m={m} taban={taban} kartlar={kartlar} gorunenKartlar={gorunenKartlar} bilgiler={emirBilgisi} malzeme={malzeme.satirlar} zaman={zaman}
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
-              etkiBildir={setEtkiBekliyor} suzgeciTemizle={suzgecleriTemizle} emirlereGec={() => { gorunumSec({ bakis: 'emir' }); }} gosterilen={listeGosterilen}
+              serit={tasimaSeridi} kapali={secimBekliyor} okBasili={okBasili} suzgeciTemizle={suzgecleriTemizle} emirlereGec={() => { gorunumSec({ bakis: 'emir' }); }} gosterilen={listeGosterilen}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
               cikar={tur ? null : cikar}
@@ -1486,6 +1497,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               )}
             </section>
           )}
+          {(goz === 'B' || goz === 'M' || gorunum.kip === 'gantt') && tasimaSeridi}
         </div>
         {secIs !== null && !tur && m.isler[secIs] && emir.get(m.isler[secIs]!.job) && (
           <AdimPanosu kip="sayfa" key={adimKimligi(m.isler[secIs]!)} m={m} e={emir.get(m.isler[secIs]!.job)!} x={m.isler[secIs]!} zaman={zaman} sayim={adimSayim?.[secIs]} bolAc={elleBolAc} birlestirAc={birlestirAc} kapat={() => { sec(null, null); }} />
@@ -1562,6 +1574,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               </>
             )}
           </section>
+          {tasimaSeridi}
         </div>
         {tur ? (
           <Tur
