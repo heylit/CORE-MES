@@ -3,8 +3,8 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { type EmirAilesi, emirAilesi, paylaraBol } from './kol-emri.ts';
-import { emirlerinIsEmriIdleri, emirlerinKatildigi, isEmriOzetleri, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
-import { bekleyenCevirmeler, binde, bindenMetin, type CevirmeKaynagi, type DonenPayi, enKotuKalite, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
+import { emirlerinIsEmriIdleri, emirlerinKatildigi, fasonHareketiOzeti, isEmriOzeti, isEmriOzetleri, kabulEdilenKaliteAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { bekleyenCevirmeler, binde, bindenMetin, type CevirmeKaynagi, type DonenPayi, enKotuKalite, istasyonaGelenleriSay, RAFA_HEDEF_TURLERI, sayilmamisDonen } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
@@ -42,6 +42,20 @@ export async function otekiSonAdimlarinSaglami(db: Db, emirId: number, isEmriId:
     if (id !== isEmriId) toplam += await oncekiSayilan(db, emirId, id, 'saglam', 0n);
   }
   return toplam;
+}
+// İşin istasyona gelen ve oradan giden parçası, karşı konum başına (istasyonaGelenleriSay).
+export async function istasyonaGelenler(db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{ konumId: number; gelen: bigint; giden: bigint }[]> {
+  const yol = await sorgular.istasyonVeFasonYolu(db, malzemeId, konumId, emirler);
+  const donusVar = yol.some((h) => h.yon === 'donus'), oplar = new Map<number, number | null>();
+  // Gidişin operasyonu fason kaydındadır; tur yalnız dönüşten sonraki gidişle kapanır.
+  let dondu = false;
+  for (const h of donusVar ? yol : []) {
+    dondu ||= h.yon === 'donus';
+    if (!dondu || h.gidisId === null || oplar.has(h.gidisId)) continue;
+    const g = await fasonHareketiOzeti(db, h.gidisId);
+    oplar.set(h.gidisId, g === null ? null : (await isEmriOzeti(db, g.isEmriId))?.opNo ?? null);
+  }
+  return istasyonaGelenleriSay(konumId, yol.map((h) => ({ ...h, miktar: binde(h.miktar), op: h.yon === 'gidis' ? oplar.get(h.gidisId ?? 0) ?? null : h.op })));
 }
 // Ailenin üyeleri ile son adımları (birden çoksa sonIsEmriId en sonuncusudur). dondu: kendi adıyla fasondan parça döndürmüş; ötekiler üst işin parçasını kullanır. saglam: son adımın sağlam, karar bekleyen ve red toplamı.
 export interface DonenUyesi { id: number; sonIsEmriId: number | null; saglam: bigint; dondu: boolean }
@@ -116,7 +130,7 @@ async function istasyondaHarcanan(db: Db, d: DonenSayimi, havuz: DonenHavuzu): P
       const istasyonId = u.sonIsEmriId === null ? null : istasyonlar.get(u.sonIsEmriId)?.istasyonId ?? null;
       const burada = istasyonId !== null && await sorgular.istasyonKonumu(db, istasyonId) === d.konumId;
       const sayilan = burada ? await yerindeSayilan(db, { ...d, emirler: [u.id], onceki: u.saglam }) : 0n;
-      const gelen = (await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, [u.id])).reduce((t, g) => t + binde(g.gelen), 0n);
+      const gelen = (await istasyonaGelenler(db, d.malzemeId, d.konumId, [u.id])).reduce((t, g) => t + g.gelen, 0n);
       toplam += art(sayilan + cikani([u.id]) + await kollarin([u.id]) - gelen);
     }
     return toplam;
@@ -153,8 +167,8 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
   let kalan = miktar;
   const ustler = (await emirAilesi(db, d.emirler)).ustleri(d.uretimEmriId);
   const soy = duran === null ? d.emirler : [...d.emirler, ...ustler];
-  const gelenler = await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler);
-  let istasyondaki = havuz === null ? 0n : art(gelenler.reduce((t, g) => t + binde(g.gelen), 0n) - await istasyondaHarcanan(db, d, havuz) - cevrilen);
+  const gelenler = await istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler);
+  let istasyondaki = havuz === null ? 0n : art(gelenler.reduce((t, g) => t + g.gelen, 0n) - await istasyondaHarcanan(db, d, havuz) - cevrilen);
   if (istasyondaki > 0n) {
     const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, d.emirler, [], d.konumId, d.malzemeId, d.statuId)).map((n) => [`${String(n.partiId)}|${n.kaliteDurumu}`, binde(n.miktar)]));
     for (const b of (await sorgular.konumdakiParcaBakiyeleri(db, d.konumId, d.malzemeId, d.statuId, FASON_KALITELERI)).filter(lotlari(soy))) {
@@ -195,7 +209,7 @@ export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, gir
     return miktar - kalan;
   }
   // Rafa kaldırılmış ya da başka istasyona alınmış dönüş. Bu istasyondan oraya giden, sayılıp bitmiş parçadır; bir daha alınmaz.
-  const biten = new Map(gelenler.map((g) => [g.konumId, enAz(binde(g.giden), d.onceki)]));
+  const biten = new Map(gelenler.map((g) => [g.konumId, enAz(g.giden, d.onceki)]));
   for (const adiyla of [d.emirler, ...ustler.map((u) => [u])]) {
     if (kalan === 0n) return miktar;
     await kabuldenAl(adiyla);
@@ -330,7 +344,7 @@ export async function donenParcayiGeriTasi(db: Db, kisiId: number, d: DonenSayim
   }
   const duran = (bekleyen ? donecek.map((x) => x.miktar) : satirlar.map((b) => b.duran)).reduce((t, x) => t + x, 0n);
   // İstasyondan çıkmış bitmiş parça geri alınamaz; istasyona henüz gelmemiş (yoldaki) parçanın sayımı geri alınır.
-  const giden = (await sorgular.istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler)).reduce((t, x) => t + binde(x.giden), 0n);
+  const giden = (await istasyonaGelenler(db, d.malzemeId, d.konumId, d.emirler)).reduce((t, x) => t + x.giden, 0n);
   // 5423: istasyondan yola çıkmış, kararını bekleyen parça da çıkmıştır; sayımı silinirse kararı verilemezdi.
   const yolaCikan = yalnizStatu ? 0n : satirlar.reduce((t, b) => t + b.ayrilan, 0n);
   if (duran < yerindeki && giden + yolaCikan > 0n) return tasinan;

@@ -11,6 +11,8 @@ import {
   girdiSec,
   hammaddeninSonrakiYeri,
   islenmemisinSiradakisi,
+  type IstasyonYolu,
+  istasyonaGelenleriSay,
   islenmemisGirdi,
   kolunSonrakiYeri,
   sartliHareketPaylari,
@@ -412,4 +414,51 @@ test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; onda
   assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(30)), { istasyonId: 3, opNo: 30 });
   assert.deepEqual(hammaddeninSonrakiYeri([a(10, 5), a(20, null)], null, ops()), { istasyonId: 5, opNo: 10 });
   assert.deepEqual(hammaddeninSonrakiYeri([], null, ops()), { yok: 'rota-disi' });
+});
+
+describe('5578: istasyona gelen ve oradan giden parça', () => {
+  // 1 istasyon, 2 kabul, 3 raf, 9 firma.
+  const h = (yon: IstasyonYolu['yon'], kaynakId: number, hedefId: number, miktar: number, op: number | null = null): IstasyonYolu => ({ yon, kaynakId, hedefId, miktar: BigInt(miktar), op });
+  const tasi = (kaynakId: number, hedefId: number, miktar: number) => h('tasima', kaynakId, hedefId, miktar);
+  const git = (kaynakId: number, miktar: number, op: number | null) => h('gidis', kaynakId, 9, miktar, op);
+  const don = (miktar: number, op: number) => h('donus', 9, 2, miktar, op);
+  const say = (...yol: IstasyonYolu[]) => Object.fromEntries(istasyonaGelenleriSay(1, yol).map((y) => [y.konumId, [Number(y.gelen), Number(y.giden)]]));
+  const ilkTur = [git(3, 10, 20), don(10, 20), tasi(2, 1, 10)];
+
+  test('sonraki fasona gidiş önceki turun gelişini kapatır; dönünce gelen yeniden sayılır', () => {
+    assert.deepEqual(say(...ilkTur), { 2: [10, 0] });
+    assert.deepEqual(say(...ilkTur, git(1, 10, 40)), { 2: [0, 0] });
+    assert.deepEqual(say(...ilkTur, git(1, 10, 40), don(10, 40), tasi(2, 1, 4)), { 2: [4, 0] });
+    assert.deepEqual(say(...ilkTur, git(1, 6, 40)), { 2: [4, 0] }, 'yalnız giden kadarı');
+  });
+
+  test('aynı fasona kalanın gidişi dönmüş ve gelmiş olanı kapatmaz', () => {
+    assert.deepEqual(say(git(1, 5, 20), don(5, 20), tasi(2, 1, 5), git(1, 5, 20)), { 2: [5, 0] });
+    assert.deepEqual(say(...ilkTur, git(1, 6, 40), don(6, 40), tasi(2, 1, 6), git(1, 4, 40)), { 2: [6, 0] }, 'ikinci fasonda da');
+    assert.deepEqual(say(...ilkTur, git(1, 10, 40), don(10, 40), tasi(2, 1, 10), git(1, 3, 30)), { 2: [10, 0] }, 'sonraki operasyondan dönen önceki operasyona gitmez');
+  });
+
+  test('raftan gönderilende yalnız istasyondan geçmiş olan kapanır', () => {
+    assert.deepEqual(say(...ilkTur, tasi(1, 3, 10), git(3, 10, 40)), { 2: [0, 0], 3: [0, 0] });
+    assert.deepEqual(say(...ilkTur, tasi(1, 3, 4), git(3, 6, 40)), { 2: [6, 0], 3: [0, 0] });
+    assert.deepEqual(say(don(10, 20), tasi(2, 1, 6), git(2, 4, 40)), { 2: [6, 0] }, 'kabulden giden hiç gelmemişti');
+  });
+
+  test('operasyonu bilinmeyen gidiş hiçbir şeyi kapatmaz', () => {
+    assert.deepEqual(say(...ilkTur, git(1, 10, null)), { 2: [10, 0] });
+  });
+
+  test('fason yokken gelen, yürüyen toplamın en büyüğüdür; giden kalanıdır (5231)', () => {
+    let z = 7;
+    const zar = (n: number) => { z = (z * 48271) % 2147483647; return z % n; };
+    for (let i = 0; i < 200; i += 1) {
+      const yol = Array.from({ length: 12 }, () => { const yer = 2 + zar(2), m = 1 + zar(5); return zar(2) ? tasi(yer, 1, m) : tasi(1, yer, m); });
+      const beklenen = new Map<number, { t: number; enBuyuk: number }>();
+      for (const y of yol) {
+        const gelen = y.hedefId === 1, karsi = gelen ? y.kaynakId : y.hedefId, k = beklenen.get(karsi) ?? { t: 0, enBuyuk: 0 }, t = k.t + (gelen ? 1 : -1) * Number(y.miktar);
+        beklenen.set(karsi, { t, enBuyuk: Math.max(k.enBuyuk, t) });
+      }
+      assert.deepEqual(say(...yol), Object.fromEntries([...beklenen].map(([k, v]) => [k, [v.enBuyuk, v.enBuyuk - v.t]])));
+    }
+  });
 });
