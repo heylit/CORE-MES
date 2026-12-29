@@ -690,8 +690,11 @@ describe('Yazma akışları', () => {
     const form = await screen.findByRole('dialog', { name: /^Adres ekle/ });
     fireEvent.change(within(form).getByLabelText(/^Ad( \*)?$/), { target: { value: 'Ornek Sube' } });
     fireEvent.change(within(form).getByLabelText('Enlem'), { target: { value: '41.0' } });
+    const konum = within(form).getByLabelText('Enlem').closest('details')!;
+    expect(konum.open).toBe(false);
     fireEvent.click(within(form).getByRole('button', { name: /^Kaydet/ }));
     await within(form).findByText('Enlem ile boylam birlikte girilir.');
+    expect(konum.open).toBe(true);
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
@@ -716,13 +719,19 @@ describe('Yazma akışları', () => {
     fireEvent.change(within(form).getByLabelText('Posta kodu'), { target: { value: '16140' } });
     fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
     expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '16140']);
+    expect(within(form).getByText('Posta kodu elle yazıldı, metinden alınmadı.')).toBeTruthy();
     // Metnin tamamının yerine yenisi yapıştırılınca eski adresin elle yazılan parçası yenisine karışmaz.
     (metin as HTMLTextAreaElement).select();
     fireEvent.paste(metin);
     fireEvent.change(metin, { target: { value: 'Örnek Bulv. No: 9 35100 Bornova/İzmir' } });
     expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Bulv. No: 9', 'Bornova', 'İzmir', '35100']);
     fireEvent.change(within(form).getByLabelText('İlçe'), { target: { value: 'Osmangazi' } });
+    expect(within(form).queryByText(/elle yazıldı/)).toBeNull();
     fireEvent.change(metin, { target: { value: '' } });
+    expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Bulv. No: 9', 'Osmangazi', 'İzmir', '35100']);
+    // Elle boşaltılan kutu korunmaz, metinden dolar.
+    fireEvent.change(metin, { target: { value: 'Örnek Mah. No: 5 16120 Nilüfer/Bursa' } });
+    for (const value of ['Örnek', '']) fireEvent.change(within(form).getByLabelText('Adres'), { target: { value } });
     fireEvent.change(metin, { target: { value: 'Örnek Cad. No: 7 34710 Kadıköy/İstanbul' } });
     expect(kutular()).toEqual(['ORN Şube 2', 'Örnek Cad. No: 7', 'Kadıköy', 'İstanbul', '34710']);
     fireEvent.keyDown(metin, { key: 'Enter', ctrlKey: true });
