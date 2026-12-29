@@ -1027,7 +1027,7 @@ export function adimSartnameKilidi(g: { revDurumu: RevDurumu | null; opNo: numbe
   if (g.opNo === null) return 'Adım kaydedilip OP numarası alınca şartname eklenir.';
   if (g.revDurumu === 'onay') return 'Revizyon onayda; şartnameyi değiştirmek için taslağa geri gönder.';
   if (g.revDurumu !== 'taslak') return 'Şartname taslak revizyonda değişir.';
-  if (g.kayitBekliyor) return 'Rota değişikliği kaydediliyor…';
+  if (g.kayitBekliyor) return 'Rota değişikliği kaydedilince şartname değişir.';
   return null;
 }
 

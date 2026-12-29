@@ -324,7 +324,7 @@ describe('adımın şartnameleri (971 a, 1193 a)', () => {
     expect(adimSartnameKilidi({ revDurumu: 'taslak', opNo: null, kayitBekliyor: false })).toMatch(/OP numarası/);
     expect(adimSartnameKilidi({ revDurumu: 'onay', opNo: 10, kayitBekliyor: false })).toMatch(/geri gönder/);
     expect(adimSartnameKilidi({ revDurumu: 'yururlukte', opNo: 10, kayitBekliyor: false })).toMatch(/taslak revizyonda/);
-    expect(adimSartnameKilidi({ revDurumu: 'taslak', opNo: 10, kayitBekliyor: true })).toMatch(/kaydediliyor/);
+    expect(adimSartnameKilidi({ revDurumu: 'taslak', opNo: 10, kayitBekliyor: true })).toMatch(/kaydedilince/);
   });
 });
 
