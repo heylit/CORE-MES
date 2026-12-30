@@ -18,8 +18,11 @@ describe('5500: karar bölmeden ya da katılmadan sonra gelir', { timeout: 280_0
     const p = nasil === 'dağıtılır' ? await t.dagit(x, x.id, [5, 4]) : [await t.kolAyir(x, x.id, 2, 5, 40, 'p1'), t.adla(x.id, 'p2')];
     const ara = await t.satirlar(x);
     assert.ok(ara.every((y) => Number.isInteger(y.adet)), JSON.stringify(ara));
-    const k = await adimi(p[0]!, 20);
-    await t.olay(x, 'kabul', () => t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...karar, uretimEmriId: p[0]!, isEmriId: k.id, istasyonId: k.ist, lotNo: `ORN-Y${String(x.id)}`, redler: [`ORN-R${String(x.id)}`] })));
+    // Her parti kendi payını kabul eder (5625); kabul öteki partinin kırmızısını bırakmaz.
+    for (const [e, adet] of [[p[0]!, 5], [p[1]!, 4]] as const) {
+      const k = await adimi(e, 20);
+      await t.olay(x, 'kabul', () => t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...karar, uretimEmriId: e, isEmriId: k.id, istasyonId: k.ist, adet: String(adet), lotNo: `ORN-Y${String(e)}`, redler: [`ORN-R${String(x.id)}`] })));
+    }
     assert.deepEqual(await t.tablo(x), { 'p1 OP10': 5, 'p2 OP10': 4 });
     for (const [e, adet] of [[p[0]!, 5], [p[1]!, 4]] as const) await t.sirayla(x, e, [20, 30], adet);
     assert.deepEqual(await t.tablo(x), { 'p1 OP30': 5, 'p2 OP30': 4 });
