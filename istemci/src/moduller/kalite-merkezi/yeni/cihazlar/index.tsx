@@ -59,7 +59,7 @@ function SaltOkunurListe({ cihazlar, muayeneler, baslik, aciklama, gecis, gecisT
   const secili = acik ? cihazlar.find((d) => d._id === acik) : undefined;
 
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'kod', baslik: 'Cihaz', hucre: (d) => <><span className="mono">{d.kod}</span><span className="tc-km-iki">{d.ad}</span></>, csv: (d) => `${d.kod ?? ''} ${d.ad ?? ''}` },
+    { anahtar: 'kod', baslik: 'Alet', hucre: (d) => <><span className="mono">{d.kod}</span><span className="tc-km-iki">{d.ad}</span></>, csv: (d) => `${d.kod ?? ''} ${d.ad ?? ''}` },
     { anahtar: 'tip', baslik: 'Tip', hucre: (d) => <>{d.tip ?? ''}<span className="tc-km-iki">{d.aralik ?? ''}</span></>, csv: (d) => d.tip ?? '' },
     { anahtar: 'lokasyon', baslik: 'Lokasyon', hucre: (d) => d.lokasyon ?? '' },
     { anahtar: 'sonKal', baslik: 'Son kalibrasyon', kirilmaz: true, hucre: (d) => <>{trd(d.sonKal)}<span className="tc-km-iki">{periyotMetni(d)}</span></>, csv: (d) => d.sonKal ?? '' },
@@ -88,7 +88,7 @@ function SaltOkunurListe({ cihazlar, muayeneler, baslik, aciklama, gecis, gecisT
         ara={(d) => [d.kod, d.ad, d.tip, d.seri, d.lokasyon].join(' ')}
         aramaYeri="Kod, ad, tip, seri no ara"
         suzgec={{ etiket: 'Durum', ilk: '', secenekler: [{ deger: '', baslik: 'Tüm durumlar' }, ...DURUMLAR.map((d) => ({ deger: d, baslik: d }))], uyar: (d, s) => d.durum.metin === s }}
-        csv="olcum_cihazlari"
+        csv="olcu_aletleri"
         ac={(d) => { acikYaz(d._id); }}
         bos="Henüz ölçü aleti yok."
       />
