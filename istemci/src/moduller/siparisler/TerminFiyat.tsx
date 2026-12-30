@@ -1,23 +1,23 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { Girdi, KayitHatasi, OzetliForm, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { yazilaniTasi, yenilenmeNotu, type FiyatDegerleri } from './fiyat-tasima.ts';
 import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
 import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, girdiMetni, sayiGirdisi } from './gorunum.ts';
 import type { OdemeListeleri } from './odeme-kosulu.ts';
 import { OzetliBolum } from './OzetliBolum.tsx';
-import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
+import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari } from './TeklifKosullari.tsx';
 import { teklifOzeti } from './siparis-ozeti.ts';
 import { surumFormuOzeti } from './teklif-formu-ozeti.ts';
 import { fiyatGirdisi, oncekiSurum, sonSurumKosullari, surumOnayiBekler } from './surum-kosullari.ts';
 import { ESKI_SURUM_ILETISI, eskiyseYenile } from './yazma.ts';
 
-interface Degerler extends KosulDegerleri {
-  // Talep satırlarıyla aynı sırada; her satıra bir birim fiyat.
-  fiyatlar: string[];
-}
+// `fiyatlar` talep satırlarıyla aynı sıradadır; her satıra bir birim fiyat.
+type Degerler = FiyatDegerleri;
 
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
 function ilkDegerler(t: TeklifAyrintiCevabi, odemeListeleri: OdemeListeleri): Degerler {
@@ -86,6 +86,22 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),
   });
+  // Kayıt form açıkken yenilenir (başkası sürüm verdi, talep kaydedildi): form yeniden kurulmaz, yazılan yeni kayda taşınır.
+  // Boyanmadan önce: arada fiyat başka kalemin kutusunda görünürdü.
+  const taban = useRef({ teklif, ilk: form.degerler });
+  const [yenilenme, yenilenmeYaz] = useState<string | null>(null);
+  // Alınmayan fiyat yalnız bu notta yazar; telefonda ekran dışında kalmasın.
+  const yenilenmeNotuKutusu = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (yenilenme !== null) yenilenmeNotuKutusu.current?.scrollIntoView?.({ block: 'center' }); }, [yenilenme]);
+  useLayoutEffect(() => {
+    const eski = taban.current;
+    if (eski.teklif.surum === teklif.surum) return;
+    const yeni = { teklif, ilk: ilkDegerler(teklif, odemeListeleri) };
+    const { degerler, tasinmayan } = yazilaniTasi(form.degerler, eski, yeni);
+    taban.current = yeni;
+    yenilenmeYaz(yenilenmeNotu(eski.teklif, teklif, tasinmayan, form.eskiSurum));
+    form.sifirla(degerler);
+  }, [teklif]);
   const d = form.degerler;
 
   const kalemler = teklif.satirlar.map((s, i) => ({ miktar: girdiMetni(girilenMiktar(s)), birimFiyat: d.fiyatlar[i] ?? '', katsayi: s.siparisBirimi?.katsayi }));
@@ -104,6 +120,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
     >
       <div className="tc-sp-form tc-sp-form-yogun">
         <KayitHatasi ileti={form.eskiSurum ? ESKI_SURUM_ILETISI : form.genelHata} />
+        {yenilenme !== null && <p ref={yenilenmeNotuKutusu} className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">{yenilenme}</p>}
         <OzetliBolum ozetli id="teklif-fiyat" simge="tag" baslik="Fiyat ve termin" {...(ilk ? {} : { not: 'Önceki sürümün değerleri dolduruldu; değiştirip yeni sürüm olarak verin.' })}>
           <ol className="tc-sp-kalemler">
             {teklif.satirlar.map((s, i) => (

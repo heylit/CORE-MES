@@ -112,4 +112,27 @@ test.describe('5502 teklif formu', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     if (page.viewportSize()!.width === 360) await notUcSatir(page);
   });
+
+  test('5652: fiyat yazılırken başkası sürüm verirse yazılan fiyat durur, dokunulmayan yeni sürümden gelir, ne olduğu yazar; ikinci basışta verilir', async ({ page, ac }) => {
+    const [firma] = await musteriler(page);
+    test.skip(firma === undefined, 'örnek veride müşteri firması yok');
+    const t = await yaz<{ id: number; surum: number; satirlar: { id: number }[] }>(page, '/ekle', { firmaId: firma!.id, baslik: 'ORN teklif', satirlar: [1, 2].map((n) => ({ malzemeNo: null, tanim: `ORN kalem ${String(n)}`, miktar: '40' })) });
+    await ac(`/siparisler/teklifler/${String(t.id)}/teklif-ver`);
+    const form = page.locator('form.tc-ozf'), fiyat = (n: number) => form.getByLabel(new RegExp(`^ORN kalem ${String(n)} birim fiyat`)), ver = form.locator('button[type=submit]');
+    await fiyat(1).fill('17');
+    await fiyat(2).fill('31');
+    await yaz(page, `/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '25' })), iskontoOrani: '5', kdvOrani: '20', teslimGun: 14 });
+    await ver.click();
+    const not = form.getByText(/^Siz yazarken bu teklife sürüm 1 verildi/);
+    await expect(not).toBeInViewport({ ratio: 1 });
+    await expect(fiyat(1)).toHaveValue('17');
+    await expect(fiyat(2)).toHaveValue('31');
+    await expect(form.getByLabel(/^İskonto/)).toHaveValue('5');
+    await expect(ver).toHaveText(/^Sürüm 2 olarak ver/);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await ver.click();
+    await expect(page.locator('strong').getByText(/^Sürüm 2 (verildi|onay bekliyor)/)).toBeVisible();
+    const son = await (await page.request.get(`${ADRES}/api/siparisler/teklifler/${String(t.id)}`)).json() as { sonSurumNo: number };
+    expect(son.sonSurumNo).toBe(2);
+  });
 });
