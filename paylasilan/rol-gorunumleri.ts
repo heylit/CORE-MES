@@ -68,7 +68,7 @@ const TEMEL_GORUNUMLER: Readonly<Record<string, RolGorunumu>> = {
     tuslar: ['recete-rota-yeni-emir', 'plan-sirasi', 'plan-siparisler', 'plan-malzeme', 'plan-kapasite', 'recete-rota-yeni-rota', 'satin-alma-talep-ac'],
   },
   kalite: {
-    sayfalar: ['/kalite-merkezi', '/kalibrasyon', '/denetim-hazirlik', '/cizimler', '/recete-rota', '/uretim-emirleri', '/malzemeler', KISISEL],
+    sayfalar: ['/kalite-merkezi', '/denetim-hazirlik', '/cizimler', '/recete-rota', '/uretim-emirleri', '/malzemeler', KISISEL],
     kartlar: [
       'kalite-merkezi-ilk-parca', 'kalite-merkezi-uygunsuzluk', 'kalibrasyon-vadesi-gecen', 'arkon-kalite', 'rota-onay-bekleyen',
       'malzemeler-onay-bekleyen',

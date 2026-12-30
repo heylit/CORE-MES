@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmirKimlikleri, emirBaslat, emirMalzemeIhtiyaci, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimNeredenYerleri, adimYerOzetleri, isEmriMalzemeHazirliklari } from './disari.ts';
+import { adimNeredenYerleri, adimYerOzetleri, etiketHammaddeleri, hammaddeHali, isEmriMalzemeHazirliklari } from './disari.ts';
 import {
   adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, bakiyeDegistir, emirBirlestiYansit, hareket, isMalzemeleri, istasyonKonumuBul, isMalzemesiIste, uretimHazirligi, uretimPartisi,
   uretimSayimiYansit,
@@ -185,6 +185,23 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     await sayim(k, 20, k.ist.c, '-10');
     await sayim(k, 10, k.ist.c, '-4');
     assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await bakiye(k.hm1, k.ist.c, null), await bakiye(k.urun, k.ist.c, k.s.kok)], [8, 2, 6]);
+  });
+
+  // 5702 K9: ürünün numarası alt parçalarının etiketindedir; alt parçanınki kendi ham maddesinden gelir, kök adımın ham maddesinden değil.
+  test('çok katmanlı emrin etiketinde ürün alt parçaya yollar, alt parça kendi ham maddesinin lotunu yazar', async () => {
+    const k = await kur();
+    const lot = async (malzemeId: number, miktar: string, istasyonId: number): Promise<number> => {
+      await malKabul(malzemeId, miktar);
+      const partiId = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [malzemeId]))!.id;
+      await teslimEt({ malzemeId, miktar, partiId, kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId }, uretimEmriId: k.e });
+      return partiId;
+    };
+    await lot(k.hm1, '5', k.ist.c);
+    const hm2 = await lot(k.hm2, '20', k.ist.b);
+    await sayim(k, 1010, k.ist.b, '20');
+    const p = { statuId: null, partiId: null, uretimEmriId: k.e };
+    const l = await o().vt.tx((db) => etiketHammaddeleri(db, [{ ...p, malzemeId: k.urun }, { ...p, malzemeId: k.alt }, { ...p, malzemeId: k.hm2, statuId: k.s.alt }]));
+    assert.deepEqual(l.map((h) => [hammaddeHali(h), h.lotlar.map((x) => x.partiId)]), [['alt_parca', []], ['tek', [hm2]], ['tek', [hm2]]]);
   });
 
   // 4304: hatalı parça kolu (alt düğüm ortasındaki adımdan) üstün patlatması ve düğümleriyle açılır: kol adımı üstteki adımla aynı statüye

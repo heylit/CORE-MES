@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import { useParams } from 'react-router-dom';
-import { DurumKutusu } from '../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
+import { yenidenDenenebilirMi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { GORUNUMLER, adrestenGorunum, type IkKoku } from './gorunumler.ts';
 import { IkCerceve, useIkOzellikleri } from './IkCerceve.tsx';
@@ -28,12 +29,17 @@ function IkEkrani({ kok }: { kok: IkKoku }) {
   // Ayrıntı görünümü bir kayda aittir: başka kayda geçince yeniden kurulur, önceki kayda yazılan yeni kayda kaydedilmez.
   const kayit = tanim?.ust === undefined ? undefined : kimlik;
   // Kayıt okunamazsa ya da görünüm açık değilse yalnız gezinme ve ileti kalır.
-  const hazir = Ekran && !depo.isError ? o : null;
+  // Bağlantı ya da sunucu hatasıyla yenilenemezse eldeki kayıtlarla ekran durur: açık form ve yazılanlar gitmez, yarım kalan
+  // kayıt aynı formdan yeniden denenir. Yetki kalktıysa eldeki kayıtlar gösterilmez.
+  const okunamadi = depo.isError && (depo.data === undefined || !yenidenDenenebilirMi(depo.error));
+  const hazir = Ekran && !okunamadi ? o : null;
+  const yenile = () => { void depo.refetch(); };
 
   return (
     <IkCerceve kok={kok} secili={hazir ? tanim?.ust ?? gorunum : null} gorunum={gorunum ?? ''} o={hazir}>
+      {hazir && depo.isError && <Bant ton="uyari" eylem={<Dugme simge="rotate" onClick={yenile}>Yenile</Dugme>}>Liste yenilenemedi; son okunan kayıtlar gösteriliyor. Yeni yazılan kayıt burada görünmeyebilir.</Bant>}
       {depo.isPending ? <DurumKutusu durum="yukleniyor" />
-        : depo.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(depo.error, 'İnsan Kaynakları kayıtları okunamadı.')} yenile={() => { void depo.refetch(); }} />
+        : okunamadi ? <DurumKutusu durum="hata" mesaj={hataIletisi(depo.error, 'İnsan Kaynakları kayıtları okunamadı.')} yenile={yenile} />
         : Ekran && hazir ? <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><Ekran key={kayit} {...hazir} /></Suspense>
         : <DurumKutusu durum="bos" mesaj="Bu görünüm bulunamadı ya da size açık değil." />}
     </IkCerceve>

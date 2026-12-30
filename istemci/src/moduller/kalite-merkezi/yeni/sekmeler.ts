@@ -6,7 +6,7 @@ import { Arsiv, ArsivSayaci } from './arsiv/index.tsx';
 import { Ayarlar, AyarlarSayaci } from './ayarlar/index.tsx';
 import { Belgeler, BelgelerSayaci } from './belgeler/index.tsx';
 import { Bugun, BugunSayaci } from './bugun/index.tsx';
-import { Cihazlar, CihazlarSayaci } from './cihazlar/index.tsx';
+import { AletTurleriGorunumu, Cihazlar, CihazlarSayaci } from './cihazlar/index.tsx';
 import { Dof, DofSayaci } from './dof/index.tsx';
 import { IsEmirleri, IsEmirleriSayaci } from './emirler/index.tsx';
 import { Formlar, FormlarSayaci } from './formlar/index.tsx';
@@ -84,6 +84,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'dof', baslik: 'DÖF / 8D', ekran: Dof, sayac: DofSayaci },
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci },
+  { anahtar: 'alet-turleri', baslik: 'Alet türleri', ekran: AletTurleriGorunumu, sayac: null },
   { anahtar: 'biten-muayeneler', baslik: 'Biten muayeneler', ekran: BitenMuayeneler, sayac: MuayenelerSayaci },
   { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
   { anahtar: 'belgeler', baslik: 'Belgeler', ekran: Belgeler, sayac: BelgelerSayaci },
@@ -100,7 +101,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
 export const KOK_YOL = '/kalite-merkezi';
 export const gorunumYolu = (g: KmGorunum): string => (g === 'bugun' ? KOK_YOL : `${KOK_YOL}/${g}`);
 export const STUDYO_YOLU = gorunumYolu('resimler');
-export const KALIBRASYON_YOLU = '/kalibrasyon';
+export const OLCU_ALETLERI_YOLU = gorunumYolu('cihazlar');
 export const gorunumTanimi = (g: string | undefined): KmGorunumTanimi | undefined => GORUNUMLER.find((x) => x.anahtar === (g ?? 'bugun'));
 
 // Açık görünümün bölümündeki sekmeler, menüdeki sırayla. Kişi menüde göremediği görünümün sekmesini de görmez.
@@ -108,7 +109,7 @@ export function bolumSekmeleri(acik: KmGorunum, gorur: (islem: Islem) => boolean
   const grup = KALITE_MERKEZI_IKINCI_MENU.gruplar.find((g) => g.maddeler.some((m) => m.yol === gorunumYolu(acik)));
   return (grup?.maddeler ?? []).flatMap((m): readonly KmGorunumTanimi[] => {
     const t = GORUNUMLER.find((x) => gorunumYolu(x.anahtar) === m.yol);
-    if (t === undefined || !gorur(m.islem)) return [];
+    if (t === undefined || ![m.islem, ...('veya' in m ? m.veya : [])].some(gorur)) return [];
     return t.sekme === undefined || t.anahtar === acik || (t.sekme === 'ayar' && ayar) || (t.sekme === 'bakilacak' && bakilacakIsVar) ? [t] : [];
   });
 }
