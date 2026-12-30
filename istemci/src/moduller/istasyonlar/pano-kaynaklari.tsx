@@ -24,7 +24,7 @@ export function duranKalemi(m: PanoOzetiCevabi['makine'], yol: string): IsKalemi
   if (n === 0) return [];
   return [{
     anahtar: 'duran', baslik: `${n.toLocaleString('tr-TR')} makine arızalı ya da bakımda`, ayrinti: `${m.ariza.toLocaleString('tr-TR')} arıza, ${m.bakim.toLocaleString('tr-TR')} bakım`,
-    aciliyet: m.ariza > 0 ? 'gecikmis' : 'bekliyor', sonTarih: null, yol, eylem: 'Makinelere bak', neden: 'Arızalı ya da bakımdaki makine planlı işi geciktirir.',
+    aciliyet: m.ariza > 0 ? 'gecikmis' : 'bekliyor', sonTarih: null, yol, eylem: 'Makinelere bak', neden: 'Arızalı ya da bakımdaki makine planlı işi geciktirir.', adet: n,
   }];
 }
 

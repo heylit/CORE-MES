@@ -19,7 +19,7 @@ export function planlanacakKalemi(o: OzetCevabi): IsKalemi[] {
   if (o.planlanacak === null || o.planlanacak === 0) return [];
   return [{
     anahtar: 'planlanacak', baslik: `${sayi(o.planlanacak)} emir plana alınmayı bekliyor`, ayrinti: 'Taslak emir', aciliyet: 'bugun',
-    sonTarih: null, yol: '/uretim-emirleri', eylem: 'Planla', neden: null,
+    sonTarih: null, yol: '/uretim-emirleri', eylem: 'Planla', neden: null, adet: o.planlanacak,
   }];
 }
 
@@ -28,7 +28,7 @@ export function kuyrukKalemi(o: OzetCevabi): IsKalemi[] {
   if (o.kuyrugum === 0) return [];
   return [{
     anahtar: 'kuyrugum', baslik: `Kuyruğunda ${sayi(o.kuyrugum)} iş emri`, ayrinti: 'Size atanmış, bitmemiş', aciliyet: 'bugun',
-    sonTarih: null, yol: '/uretim-terminali', eylem: 'Terminalde başlat', neden: 'Sıradaki işi terminalden başlatın.',
+    sonTarih: null, yol: '/uretim-terminali', eylem: 'Terminalde başlat', neden: 'Sıradaki işi terminalden başlatın.', adet: o.kuyrugum,
   }];
 }
 

@@ -16,24 +16,24 @@ export function idariKalemler(b: BugunCevabi): IsKalemi[] {
   const k: IsKalemi[] = [];
   if (s.gecenKontrol > 0) {
     k.push({ anahtar: 'gecen-kontrol', baslik: `${sayi(s.gecenKontrol)} periyodik kontrolün süresi geçti`, ayrinti: 'Ekipman ve tesis kontrolü', aciliyet: 'gecikmis',
-      sonTarih: null, yol: '/idari-isler/periyodik', eylem: 'Planla', neden: 'Süresi geçen kontrol denetimde bulgu olur.' });
+      sonTarih: null, yol: '/idari-isler/periyodik', eylem: 'Planla', neden: 'Süresi geçen kontrol denetimde bulgu olur.', adet: s.gecenKontrol });
   }
   if (s.acilTalep > 0) {
     k.push({ anahtar: 'acil-talep', baslik: `${sayi(s.acilTalep)} acil tesis talebi açık`, ayrinti: null, aciliyet: 'bugun',
-      sonTarih: null, yol: '/idari-isler/talepler', eylem: 'Talepleri aç', neden: null });
+      sonTarih: null, yol: '/idari-isler/talepler', eylem: 'Talepleri aç', neden: null, adet: s.acilTalep });
   }
   const olagan = s.acikTalep - s.acilTalep;
   if (olagan > 0) {
     k.push({ anahtar: 'acik-talep', baslik: `${sayi(olagan)} tesis talebi açık`, ayrinti: null, aciliyet: 'hafta',
-      sonTarih: null, yol: '/idari-isler/talepler', eylem: 'Talepleri aç', neden: null });
+      sonTarih: null, yol: '/idari-isler/talepler', eylem: 'Talepleri aç', neden: null, adet: olagan });
   }
   if (s.yakinKontrol > 0) {
     k.push({ anahtar: 'yakin-kontrol', baslik: `${sayi(s.yakinKontrol)} periyodik kontrol yedi gün içinde`, ayrinti: null, aciliyet: 'hafta',
-      sonTarih: null, yol: '/idari-isler/periyodik', eylem: 'Planla', neden: null });
+      sonTarih: null, yol: '/idari-isler/periyodik', eylem: 'Planla', neden: null, adet: s.yakinKontrol });
   }
   if (s.aracUyarisi > 0) {
     k.push({ anahtar: 'arac', baslik: `${sayi(s.aracUyarisi)} araçta muayene, sigorta ya da bakım zamanı`, ayrinti: null, aciliyet: 'hafta',
-      sonTarih: null, yol: '/idari-isler/filo', eylem: 'Filoya bak', neden: null });
+      sonTarih: null, yol: '/idari-isler/filo', eylem: 'Filoya bak', neden: null, adet: s.aracUyarisi });
   }
   return k;
 }

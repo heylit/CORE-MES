@@ -103,4 +103,12 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr)); gap: 0 var(--b-3);
   margin: var(--b-3) 0 0; padding: var(--b-3) 0 0; border: 0; border-top: 1px solid var(--edge);
 }
+.tc-profil-cam { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-1); }
+.tc-profil-cam > p { margin: 0; }
+.tc-profil-cam > [role="alert"] { font-weight: 600; }
+.tc-profil-cam-saydam { display: flex; align-items: center; gap: var(--b-3); min-block-size: var(--dugme-boy); }
+.tc-profil-cam-saydam input { flex: 1; min-width: 0; accent-color: var(--hazard); }
+.tc-profil-cam-saydam b { inline-size: 5ch; text-align: end; }
+.tc-profil-cam .tc-profil-widget-satir { justify-content: flex-start; margin: 0; }
+.tc-profil-cam img { inline-size: 96px; block-size: 54px; border: 1px solid var(--edge2); border-radius: var(--yari-1); object-fit: cover; }
 .tc-profil-widgetlar > legend { padding: 0; float: inline-start; grid-column: 1 / -1; }

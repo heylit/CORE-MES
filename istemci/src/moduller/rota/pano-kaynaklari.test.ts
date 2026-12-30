@@ -8,6 +8,12 @@ const plan = (geciken: number, engelli: boolean[], istasyonYuku = [yuk('T-01', [
 }) as unknown as PlanCevabi;
 
 describe('rota rol panosu kaynakları (4594 D2)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...planKalemleri(plan(3, [true, false, true])), ...onayKalemi({ acikRevizyon: 2, onayBekleyen: 1 }), ...revizyonKalemi({ acikRevizyon: 2, onayBekleyen: 1 })];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('plandaki geciken gecikmiş, yerleşmeyen bugün aciliyetinde; ikisi de plan sayfasına götürür', () => {
     const k = planKalemleri(plan(3, [true, false, true]));
     expect(k.map((x) => [x.anahtar, x.aciliyet, x.yol])).toEqual([['geciken', 'gecikmis', '/recete-rota/plan'], ['girmeyen', 'bugun', '/recete-rota/plan']]);

@@ -12,13 +12,13 @@ export function kalibrasyonKalemleri(o: OzetCevabi): IsKalemi[] {
   if (o.vadesiGecen > 0) {
     kalemler.push({
       anahtar: 'vadesi-gecen', baslik: `${o.vadesiGecen.toLocaleString('tr-TR')} ölçü aletinin kalibrasyonu geçti`, ayrinti: 'Kullanımdaki alet',
-      aciliyet: 'gecikmis', sonTarih: null, yol: '/kalibrasyon', eylem: 'Planla', neden: 'Vadesi geçen aletle ölçüm yapılmamalı.',
+      aciliyet: 'gecikmis', sonTarih: null, yol: '/kalibrasyon', eylem: 'Planla', neden: 'Vadesi geçen aletle ölçüm yapılmamalı.', adet: o.vadesiGecen,
     });
   }
   if (o.yaklasan > 0) {
     kalemler.push({
       anahtar: 'yaklasan', baslik: `${o.yaklasan.toLocaleString('tr-TR')} ölçü aletinin kalibrasyonu yaklaşıyor`, ayrinti: 'Kullanımdaki alet',
-      aciliyet: 'hafta', sonTarih: null, yol: '/kalibrasyon', eylem: 'Planla', neden: null,
+      aciliyet: 'hafta', sonTarih: null, yol: '/kalibrasyon', eylem: 'Planla', neden: null, adet: o.yaklasan,
     });
   }
   return kalemler;
