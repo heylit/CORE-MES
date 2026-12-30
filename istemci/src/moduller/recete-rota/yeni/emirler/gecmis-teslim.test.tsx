@@ -34,7 +34,7 @@ describe('geçmiş teslim (K19 a)', () => {
 
   it('geçmiş teslimde uyarı görünür, pencere sorar; vazgeçince emir açılmaz, onaylayınca açılır', async () => {
     const { istekler, form } = await formAc();
-    fireEvent.change(within(form).getByLabelText('Teslim'), { target: { value: '2020-01-01' } });
+    fireEvent.change(within(form).getByLabelText('Teslim *'), { target: { value: '2020-01-01' } });
     expect(within(form).getByText('Teslim tarihi geçmişte: emir açılınca gecikmiş görünür.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     const pencere = await onay();

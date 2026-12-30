@@ -121,10 +121,13 @@ export function IsAcmaPenceresi({ ilk, emirId = null, ilkYer = null, turler, yuv
   const partiSec = (id: number | null) => { formSil(partiNo(partiId) ?? '', ['rework', 'ek']); partiYaz(id); };
   const emirde = tur !== null && tur !== 'yeni';
   return (
-    <Pencere acik tur="yan" baslik={tur === null ? 'Emre iş ekle' : IS_ACMA_BASLIGI[tur]} kapat={kapat} alt={emirde ? <div ref={altYaz} className="tc-isa-alt" /> : undefined}>
+    <Pencere acik tur="yan" formlu simge={TURLER.find((t) => t.deger === tur)?.simge ?? 'plus'} baslik={tur === null ? 'Emre iş ekle' : IS_ACMA_BASLIGI[tur]} kapat={kapat} alt={emirde ? <div ref={altYaz} className="tc-isa-alt" /> : undefined}>
       <div className="tc-isa">
-        <GrupluSecim etiket="Ne açılacak" secili={tur} sec={turSec} gruplar={[{ anahtar: 'tur', baslik: 'Ne açılacak', secenekler: TURLER.filter((t) => turler.includes(t.deger)) }]} />
-        {acilan.has('yeni') && <div hidden={tur !== 'yeni'}>{yuvalar.yeniEmir?.(kapat)}</div>}
+        {/* İş seçilince şerit tek satıra iner: yer forma kalır, iş yine tek dokunuşla değişir. */}
+        <div className="tc-isa-serit" data-secili={tur === null ? undefined : ''}>
+          <GrupluSecim etiket="Ne açılacak" secili={tur} sec={turSec} gruplar={[{ anahtar: 'tur', baslik: 'Ne açılacak', secenekler: TURLER.filter((t) => turler.includes(t.deger)) }]} />
+        </div>
+        {acilan.has('yeni') && <div className="tc-isa-yeni" hidden={tur !== 'yeni'}>{yuvalar.yeniEmir?.(kapat)}</div>}
         <div className="tc-isa-emir" hidden={!emirde}>
           <EmirSecimi secili={d?.emir ?? null} sec={(id) => {
             if (id === secilen) return;

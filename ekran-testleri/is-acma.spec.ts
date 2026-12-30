@@ -20,7 +20,7 @@ async function okumalar(page: Page, ek: Partial<IsAcmaCevabi> = {}) {
   await page.route(/\/api\/adimli-emirler\/\d+\/is-acma$/, (r) => r.fulfill({ json: cevap(Number(/(\d+)\/is-acma/.exec(r.request().url())![1]), ek) }));
   await page.route(/\/api\/adimli-emirler\/is-acma(\?.*)?$/, (r) => r.fulfill({ json: isAcmaAramaCevabi.parse({ emirler: [{ ...EMIR, id: 7 }], dahaVar: false }) }));
 }
-const tasmaz = (p: Locator) => expect.poll(() => p.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth), { message: 'pencere gövdesi yatay taşıyor' }).toBeLessThanOrEqual(0);
+const tasmaz = (p: Locator) => expect.poll(() => p.locator('.tc-pencere-govde, .tc-isa-emir, .tc-ozf-ana').evaluateAll((l) => Math.max(...l.map((g) => g.scrollWidth - g.clientWidth))), { message: 'pencere gövdesi yatay taşıyor' }).toBeLessThanOrEqual(0);
 
 for (const buyuk of [false, true]) {
   test(`listeden açılan pencerede iş ve emir seçilir; düğmeler her ölçüde görünür, taşma yok${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ag, ac }) => {

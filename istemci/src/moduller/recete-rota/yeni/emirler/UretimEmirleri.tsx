@@ -5,7 +5,7 @@ import { EMIR_TURU_ADLARI, YENI_KAYIT_TUR_ADLARI, yeniKayitTuruMu } from '#payla
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AramaliAlan, Dugme, DurumKutusu, FormBolmesi, FormKarti, Girdi, IsaretKutusu, KayitHatasi, OzetliForm, Pencere, Secim, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { AcilisDersSeridi, useAcilisDersleri } from '../../../uretim-emirleri/disari.ts';
 import { sayi, tarih } from '../bicim.ts';
@@ -16,8 +16,9 @@ import { altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeS
 import { bosCokKatman, CokKatmanPaneli, type CokKatmanSecimi } from './CokKatman.tsx';
 import { EmirAyrintisi, PlanHucresi } from './EmirAyrintisi.tsx';
 import { SIPARISSIZ_PROJE } from '../../kopru.ts';
-import { AramaliAlan, PROJESIZ_ACMA, projeSecenekleri, satirAltMetni, SecimOzeti } from './ProjeSecimi.tsx';
+import { PROJESIZ_ACMA, projeSecenekleri, satirAltMetni, SecimOzeti } from './ProjeSecimi.tsx';
 import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyonu.tsx';
+import { bolmeMetni, yeniEmirHatalari, yeniEmirOzeti, type YeniEmirAlani, type YeniEmirHatalari } from './yeni-emir-ozeti.ts';
 import { planMetni, tamponRozeti, turAdi } from './gorunum.ts';
 import { acilanEmir, guncelSurum, useEmirKomutu } from './komut.ts';
 import {
@@ -276,10 +277,11 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     .sort((a, b) => Number(uretilirMi(d, b.id)) - Number(uretilirMi(d, a.id)) || Number(b.type === 'mamul') - Number(a.type === 'mamul')), [d, yetki]);
   const tatiller = d.cal.holidays;
   const ilk = isGunuEkle(bugun(), 0, tatiller);
+  const acilisTuru = ilkTur !== null && yeniKayitTuruMu(ilkTur) ? ilkTur : 'seri';
   // 4924: ürün ve miktar yalnız çağıran verdiyse (sipariş, öneri) dolu gelir; kendiliğinden dolu gelen ürünle yanlış emir açılıyordu.
   const [f, setF] = useState<YeniFormDurumu>({
     urun: ilkUrun !== null && urunler.some((u) => u.id === ilkUrun) ? ilkUrun : '', miktar: ilkAdet !== null && /^\d+$/.test(ilkAdet) ? ilkAdet : '', baslangic: ilk, teslim: isGunuEkle(ilk, 9, tatiller), oncelik: '3', durum: 'serbest',
-    tur: ilkTur !== null && yeniKayitTuruMu(ilkTur) ? ilkTur : 'seri', not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
+    tur: acilisTuru, not: '', rezerve: true, rota: ilkRota !== null && /^\d+$/.test(ilkRota) ? ilkRota : '', revizyonGerekcesi: '', parcaRev: '',
   });
   // 3657: miktar ve teslim önerisi; elle değiştirilen alan öneriyle ezilmez. Birden çok aday satırda kullanıcı seçene kadar öneri yoktur.
   // 4283: proje, sipariş satırı ve üretim çeşidi formda seçilir; köprü pencere açmadan bu seçimle gönderir.
@@ -289,7 +291,15 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   const [cok, setCok] = useState<CokKatmanSecimi>(bosCokKatman);
   // 3843: miktar alanı odaktayken yarı mamul uyarısı odak anındaki adetle kalır; her tuşta değişip yeniden okunmaz.
   const [odaktakiMiktar, setOdaktakiMiktar] = useState<string | null>(null);
-  const [hata, setHata] = useState<string | null>(null);
+  const [hatalar, setHatalar] = useState<YeniEmirHatalari>({});
+  const [hataNo, setHataNo] = useState(0);
+  // null: bölüm kendi kararıyla açık ya da kapalı; kişi açıp kapattıysa onun dediği kalır.
+  const [bolmeAcik, setBolmeAcik] = useState<boolean | null>(null);
+  const [bolmeHatasi, setBolmeHatasi] = useState<{ no: number; ileti: string } | null>(null);
+  // Kilit ilk istekten son isteğe dek sürer: emir açıldıktan sonra bölme ve not onayı ayrı isteklerdir, arada basılan düğme
+  // ikinci emri açardı. Düğmenin kapalı hâli ancak yeniden çizimde geldiği için ayrıca ref tutulur.
+  const kilit = useRef(false);
+  const [gonderiliyor, setGonderiliyor] = useState(false);
   const [gecmisSorusu, setGecmisSorusu] = useState(false);
   // Proje şartı form açıkken bilinsin (B-2502-3): ürün ve türün açık projesi yoksa emir gönderimde değil burada durur. Okunamazsa
   // form eskisi gibi çalışır; şartı açılışta sahibi yine denetler.
@@ -326,7 +336,9 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   const parca = useParcaRevizyonlari(Number.isInteger(urunNo) && urunNo > 0 ? urunNo : null, uretilirMi(d, f.urun) ? kokRevizyon : null).data;
   const parcaSecili = f.parcaRev !== '' ? f.parcaRev : parca?.varsayilanRevizyonId == null ? '' : String(parca.varsayilanRevizyonId);
   const parcaUyarisi = parca?.revizyonlar.find((r) => String(r.revizyonId) === parcaSecili)?.rotaUyarisi ?? null;
-  const yaz = (alan: Partial<YeniFormDurumu>) => { setF({ ...f, ...alan }); setHata(null); };
+  const hatayiSil = (...alanlar: YeniEmirAlani[]) => { setHatalar((h) => Object.fromEntries(Object.entries(h).filter(([k]) => !alanlar.includes(k as YeniEmirAlani)))); };
+  const yaz = (alan: Partial<YeniFormDurumu>) => { setF({ ...f, ...alan }); hatayiSil(...(Object.keys(alan) as YeniEmirAlani[])); };
+  const bolmeYaz = (b: BolmeDurumu) => { setBolme(b); setBolmeHatasi(null); };
   const projeYok = acilis.data?.projeZorunlu === true && acilis.data.projeler.length === 0;
   // B-2500-6: rotasız emir ayarı kapalıyken rotasız ürün seçilse de emir açılamaz (sahibi 409 verir); form bunu baştan söyler ve rota
   // kurulacak yere götürür. Ayarı açılış seçenekleri taşır; alan yoksa (eski sunucu) karar yine sahibindedir.
@@ -379,24 +391,26 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
   const girdi = { anaAd: 'Ana emir', miktar: sanal.qty, adimSayisi: adimlar.length, aralik: { ilk: 1, son: adimlar.length }, mevcutKollar: [], bitti: () => false };
 
   const gecmis = gecmisTeslimMi(f.teslim, bugun());
+  const tekRota = tekRotaMetni(rotalar.data);
+  const rotaUyarisi = rotali ? rotaSecimi?.uyari ?? null : null;
+  const denetim = yeniEmirHatalari({
+    urun: f.urun, projeEksik: projeEksik && proje === undefined, satirEksik: projeEksik && proje !== undefined,
+    miktar: f.miktar, adet: adet.tamam ? adet.deger : null, baslangic: f.baslangic, teslim: f.teslim,
+  });
+  const bolmeReddi = (ileti: string) => { setBolmeAcik(true); setBolmeHatasi((o) => ({ no: (o?.no ?? 0) + 1, ileti })); };
   const olustur = async (gecmisOnayli = false) => {
-    // Eksikler formdaki sırayla söylenir: ürün ve rota, proje, miktar ve tarih.
-    if (f.urun === '') { setHata('Ürün seçin.'); return; }
-    if (rotali && rotaSecimi?.uyari) { setHata(rotaSecimi.uyari); return; }
-    if (projeEksik) { setHata(proje === undefined ? 'Proje seçin.' : 'Sipariş satırını seçin.'); return; }
-    if (f.miktar.trim() === '') { setHata('Miktarı girin.'); return; }
-    if (!adet.tamam || adet.deger === null || !(adet.deger > 0)) { setHata('Miktar sıfırdan büyük olmalı.'); return; }
-    // Emir adedi parça sayısıdır (2565): kesirli adet gönderilmez.
-    if (!Number.isInteger(adet.deger)) { setHata('Miktar tam sayı olmalı.'); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.baslangic) || !/^\d{4}-\d{2}-\d{2}$/.test(f.teslim)) { setHata('Başlangıç ve teslim tarihini girin.'); return; }
+    if (kilit.current) return;
+    setHatalar(denetim);
+    // Bütün eksikler kendi alanının altında birden yazar; imleç ilkine gider.
+    if (Object.keys(denetim).length > 0 || rotaUyarisi !== null || !adet.tamam || adet.deger === null) { setHataNo((n) => n + 1); return; }
     // K19 a: geçmiş teslim engel değildir; emir kullanıcı onaylayınca açılır.
     if (gecmis && !gecmisOnayli) { setGecmisSorusu(true); return; }
     // Çok katmanlı emir bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
-    const bolunur = !cokAcik && (bolme.tur === 'parti' || bolme.tur === 'kol');
-    if (!rotali && bolunur) { setHata('Rotasız emir açılırken bölünmez; adımları ekledikten sonra bölün.'); return; }
+    // Rotasız emir açılırken bölünmez: bölüm de çizilmez, adımları eklendikten sonra bölünür.
+    const bolunur = rotali && !cokAcik && (bolme.tur === 'parti' || bolme.tur === 'kol');
     const b = bolunur ? bolmeSonucu(girdi, bolme) : null;
-    if (b && !b.hazir) { setHata(b.ileti ?? b.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
-    if (b?.engel) { setHata(b.engel); return; }
+    if (b && !b.hazir) { bolmeReddi(b.ileti ?? b.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
+    if (b?.engel) { bolmeReddi(b.engel); return; }
     const govde = {
       itemId: f.urun, qty: adet.deger, start: f.baslangic, due: f.teslim, priority: Number(f.oncelik), note: f.not.trim(), tur, taslak: f.durum === 'taslak',
       // Proje penceresi bu satırı önseçili açar (kopru.ts); sunucuya gitmez.
@@ -416,197 +430,249 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       ...(cokOzet ? { cokKatmanli: true, stoktanDugumler: cokOzet.gonderilecek, onizlemeRevizyonId: kokRevizyon } : {}),
       ...(cokGonder && cokGonder.seviye !== null ? { seviye: cokGonder.seviye, ayriEmirDugumleri: cokGonder.ayri } : {}),
     };
-    const c = await komut.calistir('emir-ac', govde);
-    const id = acilanEmir(c.sonuc);
-    if (!c.tamam || id === null) return;
-    const durum = c.durum;
-    let tamam = true;
-    // Bölme açılıştan sonra sahibinin bölme ucuyla yapılır; reddedilirse emir bölünmemiş kalır, iletisi uyarı satırındadır.
-    const turler = b ? altEmirTurleri(bolme, b.siralar, tur) : [];
-    const rotaIdleri = b ? altEmirRotalari(bolme, b.siralar) : [];
-    const teslimler = b ? altEmirTeslimleri(bolme, b.siralar) : [];
-    if (b && bolme.tur === 'parti') {
-      // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, emir bölünmemiş kalır.
-      const partiler = b.partiler.map((adet, i) => {
-        const tur = turler[i];
-        const rotaId = rotaIdleri[i];
-        return { adet, ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
-      });
-      tamam = (await komut.calistir('emir-partilere-dagit', { id, surum: guncelSurum(durum, id), partiler })).tamam;
-    } else if (b && bolme.tur === 'kol') {
-      const tur = turler[0];
-      tamam = (await komut.calistir('emir-bol', {
-        id, adet: b.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: guncelSurum(durum, id), ...(tur === undefined ? {} : { emirTuru: tur }),
-      })).tamam;
+    kilit.current = true;
+    setGonderiliyor(true);
+    komut.uyariKapat();
+    try {
+      const c = await komut.calistir('emir-ac', govde);
+      const id = acilanEmir(c.sonuc);
+      if (!c.tamam || id === null) return;
+      const durum = c.durum;
+      let tamam = true;
+      // Bölme açılıştan sonra sahibinin bölme ucuyla yapılır; reddedilirse emir bölünmemiş kalır, iletisi uyarı satırındadır.
+      const turler = b ? altEmirTurleri(bolme, b.siralar, tur) : [];
+      const rotaIdleri = b ? altEmirRotalari(bolme, b.siralar) : [];
+      const teslimler = b ? altEmirTeslimleri(bolme, b.siralar) : [];
+      if (b && bolme.tur === 'parti') {
+        // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, emir bölünmemiş kalır.
+        const partiler = b.partiler.map((adet, i) => {
+          const tur = turler[i];
+          const rotaId = rotaIdleri[i];
+          return { adet, ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
+        });
+        tamam = (await komut.calistir('emir-partilere-dagit', { id, surum: guncelSurum(durum, id), partiler })).tamam;
+      } else if (b && bolme.tur === 'kol') {
+        const tur = turler[0];
+        tamam = (await komut.calistir('emir-bol', {
+          id, adet: b.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: guncelSurum(durum, id), ...(tur === undefined ? {} : { emirTuru: tur }),
+        })).tamam;
+      }
+      const derslerYazildi = await dersler.onayla(Number(id));
+      acildi(id);
+      if (!derslerYazildi) komut.bildir('hata', 'Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.');
+      const uyarilar = (c.sonuc as { uyarilar?: string[] } | null)?.uyarilar ?? [];
+      const altParcaSayisi = (c.sonuc as { altEmirler?: unknown[] } | null)?.altEmirler?.length ?? 0;
+      if (!rotali && uyarilar.length > 0) komut.bildir('bilgi', `Rotasız emir açıldı: adımlarını emrin içinden ekleyin. ${uyarilar.join(' ')}`);
+      else if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
+      else if (tamam && uyarilar.length > 0) komut.bildir('bilgi', `Emir açıldı. ${uyarilar.join(' ')}`);
+      else if (tamam && altParcaSayisi > 0) komut.bildir('tamam', `Ana emir ve ${String(altParcaSayisi)} alt parça emri açıldı.`);
+      else if (tamam) komut.bildir('tamam', b ? 'Emir açıldı: alt emirler bağlandı.' : 'Emir açıldı.');
+      else komut.bildir('hata', 'Emir açıldı ama bölünemedi; emrin içinden yeniden bölün.');
+    } finally {
+      kilit.current = false;
+      setGonderiliyor(false);
     }
-    const derslerYazildi = await dersler.onayla(Number(id));
-    acildi(id);
-    if (!derslerYazildi) komut.bildir('hata', 'Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.');
-    const uyarilar = (c.sonuc as { uyarilar?: string[] } | null)?.uyarilar ?? [];
-    const altParcaSayisi = (c.sonuc as { altEmirler?: unknown[] } | null)?.altEmirler?.length ?? 0;
-    if (!rotali && uyarilar.length > 0) komut.bildir('bilgi', `Rotasız emir açıldı: adımlarını emrin içinden ekleyin. ${uyarilar.join(' ')}`);
-    else if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
-    else if (tamam && uyarilar.length > 0) komut.bildir('bilgi', `Emir açıldı. ${uyarilar.join(' ')}`);
-    else if (tamam && altParcaSayisi > 0) komut.bildir('tamam', `Ana emir ve ${String(altParcaSayisi)} alt parça emri açıldı.`);
-    else if (tamam) komut.bildir('tamam', b ? 'Emir açıldı: alt emirler bağlandı.' : 'Emir açıldı.');
-    else komut.bildir('hata', 'Emir açıldı ama bölünemedi; emrin içinden yeniden bölün.');
   };
 
+  const secilenUrun = urunler.find((u) => u.id === f.urun) ?? null;
+  const acikBolme = bolmeAcik ?? cokKatmanVar;
+  const onerilen = oneri === null ? null : oneriDegerleri(oneri);
+  const kaynakMetni = (elleYazildi: boolean, deger: string | null | undefined, yoksa: string | null) => (elleYazildi ? null : deger == null ? yoksa : 'siparişten');
+  // Rota ve proje kutularının yeri ürün seçilmeden de bellidir; seçenek yokken kapalı durur ve nedenini yazar.
+  const rotaBekler = f.urun === '' ? 'Önce ürün seçin' : rotali && rotalar.isLoading ? 'Rota okunuyor' : null;
+  const projeKutusu = f.urun === '' ? 'Önce ürün seçin' : acilis.isPending ? 'Projeler okunuyor' : acilis.isError ? 'Projeler okunamadı' : null;
+  const projeSorulur = projeKutusu !== null || projeler.length > 0;
+  const ozet = yeniEmirOzeti({
+    urunKodu: secilenUrun?.code ?? null,
+    tur: turAdi(tur), turKaynagi: parti !== undefined ? 'üretim çeşidinden' : f.tur === acilisTuru ? 'varsayılan' : null,
+    rota: rotaBekler !== null ? null : !rotali ? { metin: 'Rotasız', kaynagi: 'rotası yok' }
+      : rotaSecimi !== null ? { metin: rotaSecimi.secenekler.find((x) => x.deger === rotaSecimi.secili)?.baslik ?? '', kaynagi: rotaUyarisi !== null ? 'hatalı' : f.rota === '' ? 'türün rotası' : null }
+        : tekRota === null ? null : { metin: tekRota, kaynagi: 'tek rota' },
+    proje: projeSorulur ? { kod: proje?.kod ?? null, zorunlu: projeKutusu === null, kaynagi: projeler.length === 1 ? 'tek açık proje' : null } : null,
+    satir: proje === undefined || proje.satirlar.length === 0 ? null : { metin: satir === undefined ? null : `${satir.siparisNo} / ${String(satir.satirNo)}`, kaynagi: satirSorulur ? null : 'tek satır' },
+    miktar: f.miktar, adet: adet.tamam ? adet.deger : null, miktarKaynagi: kaynakMetni(elle.miktar, onerilen?.miktar, null),
+    baslangic: f.baslangic, baslangicKaynagi: f.baslangic === ilk ? 'varsayılan' : null,
+    teslim: f.teslim, teslimKaynagi: kaynakMetni(elle.teslim, onerilen?.teslim, 'varsayılan'),
+    bolme: rotali ? { metin: bolmeMetni(cokAcik, bolme), kaynagi: cokAcik || bolme.tur !== 'tek' ? null : 'varsayılan' } : null,
+    hatalar: denetim, denendi: Object.keys(hatalar).length > 0,
+    kapaliNedeni: rotasizKapali ? 'Rotasız emir ayarlardan kapalı' : projeYok ? 'Ürünün açık projesi yok' : null,
+  });
+
   return (
-    <section className="tc-rr3-panel" data-pencerede="" data-yeni-emir="" aria-label="Yeni üretim emri">
-      <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-urun">
-        <h3 id="yeni-emir-urun"><Simge ad="box" boyut="k" />Ürün ve rota</h3>
-        <div className="tc-rr3-form">
-          <div data-genis="">
-            <AramaliAlan
-              etiket="Ürün" zorunlu yerTutucu="Ürün seçin" deger={f.urun} sec={(v) => { yaz({ urun: v, rota: '', parcaRev: '' }); if (f.urun !== '') setElle({ miktar: false, teslim: false }); setBolme(bosBolme(true)); setCok(bosCokKatman()); }}
-              secenekler={urunler.map((u) => ({ deger: u.id, baslik: `${u.code} ${u.name}${uretilirMi(d, u.id) ? '' : ' (rotasız)'}` }))}
-            />
-          </div>
-          {parti === undefined
-            ? <Secim etiket="Emir türü" value={f.tur} secenekler={TUR_SECENEKLERI} onChange={(o) => { yaz({ tur: o.target.value, rota: '' }); }} />
-            : <Girdi etiket="Emir türü" readOnly value={turAdi(parti.emirTuru)} ipucu="Üretim çeşidinden gelir" />}
-          {rotali && rotaSecimi && (
-            <Secim etiket="Rota" value={rotaSecimi.secili} secenekler={rotaSecimi.secenekler} ipucu={rotaSecimi.ipucu} hata={rotaSecimi.uyari ?? undefined}
-              onChange={(o) => { yaz({ rota: o.target.value }); }} />
-          )}
-          {rotali && rotaSecimi === null && tekRotaMetni(rotalar.data) !== null && (
-            <Girdi etiket="Rota" readOnly value={tekRotaMetni(rotalar.data) ?? ''} ipucu="Ürünün tek rotası; bütün emir türleri bunu kullanır" />
-          )}
-          {parca !== undefined && parca.revizyonlar.length > 0 && (
-            <Secim
-              etiket="Parça revizyonu (çizim)" value={parcaSecili} bosSecenek={parcaSecili === '' ? 'Revizyon seçin' : undefined}
-              secenekler={parca.revizyonlar.map(revizyonSecenegi)} ipucu={`${parca.cizim ? `Çizim: ${parca.cizim.ad}. ` : ''}Emre sabitlenir; kartta yeni revizyon yayınlansa da emir bu revizyonda kalır.`}
-              onChange={(o) => { yaz({ parcaRev: o.target.value }); }}
-            />
-          )}
-        </div>
-        {parcaUyarisi && (
-          <p className="tc-rr3-uyari-kutu" role="status"><Simge ad="alert" /><span>{parcaUyarisi}</span></p>
-        )}
-        {rotali && rotaSecimi?.seriyeDusus && (
-          <p className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{rotaSecimi.seriyeDusus}</span></p>
-        )}
-        <AcilisDersSeridi dersler={dersler} />
-        {rotasizKapali && (
-          <p className="tc-rr3-uyari" role="status">
-            <Simge ad="alert" boyut="k" />Bu ürünün rotası yok; rotasız üretim emri ayarlardan kapalı. Önce rotasını kurun.{' '}
-            <Dugme tur="ikincil" simge="route" onClick={() => { git('schema', f.urun); }}>Rotasını kur</Dugme>
-          </p>
-        )}
-      </section>
-      {acilis.data?.projeZorunlu === true && (
-        <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-proje">
-          <h3 id="yeni-emir-proje"><Simge ad="clipboard-check" boyut="k" />Proje ve sipariş</h3>
-          {projeYok ? (
-            <p className="tc-rr3-uyari" role="status">
-              <Simge ad="alert" boyut="k" />Bu ürün için açık proje yok; bu türde üretim emri bir projeyle açılır. {PROJESIZ_ACMA} <Link to={PROJELER_YOLU}>Projeler</Link>
-            </p>
-          ) : (
-            <div className="tc-rr3-form">
+    <>
+      <OzetliForm ozet={ozet} gonder={() => { void olustur(); }} vazgec={vazgec} suruyor={gonderiliyor} kapali={projeYok || rotasizKapali} kaydetAdi="Emri oluştur" hataNo={hataNo}>
+        <KayitHatasi ileti={komut.uyari?.metin ?? null} />
+        <FormKarti simge="box" baslik="Ürün, rota ve proje">
+          <div className="tc-ozf-alanlar tc-rr3-yeni-alanlar">
+            <div data-git="urun" data-sol="">
               <AramaliAlan
-                etiket="Proje" zorunlu deger={proje === undefined ? '' : String(proje.id)} yerTutucu="Proje seçin" secenekler={projeSecenekleri(projeler)}
-                {...(proje === undefined ? { ipucu: PROJESIZ_ACMA } : {})}
+                etiket="Ürün" zorunlu genis yerTutucu="Ürün seçin" deger={f.urun} hata={hatalar.urun}
                 sec={(v) => {
-                  setPs({ ...BOS_PROJE_SECIMI, projeId: Number(v) });
-                  // Satırı olmayan projenin önerisi de yoktur: elle yazılan miktar ve teslim kalır.
-                  if (projeler.find((p) => p.id === Number(v))?.satirlar.length !== 0) setElle({ miktar: false, teslim: false });
-                  setHata(null);
+                  yaz({ urun: v, rota: '', parcaRev: '' }); setHatalar({});
+                  if (f.urun !== '') setElle({ miktar: false, teslim: false });
+                  bolmeYaz(bosBolme(true)); setBolmeAcik(null); setCok(bosCokKatman());
                 }}
+                secenekler={urunler.map((u) => ({ deger: u.id, baslik: `${u.code} ${u.name}${uretilirMi(d, u.id) ? '' : ' (rotasız)'}` }))}
               />
-              {proje !== undefined && satirSorulur && (
-                <div data-genis="">
-                  <AramaliAlan
-                    etiket="Sipariş satırı" zorunlu deger={satir === undefined ? '' : String(satir.id)} yerTutucu="Satır seçin"
-                    secenekler={proje.satirlar.map((x) => ({ deger: String(x.id), baslik: satirSecenegi(x, adaylar, tekSiparis), alt: satirAltMetni(x, tekSiparis) }))}
-                    sec={(v) => { setPs({ ...ps, projeId: proje.id, satirId: Number(v), partiId: null }); setElle({ miktar: false, teslim: false }); setHata(null); }}
-                  />
-                </div>
-              )}
-              {partiler.length > 0 && (
+            </div>
+            <div data-git="tur" data-sag="" data-yarim={rotali || rotaBekler !== null ? '' : undefined}>
+              {parti === undefined
+                ? <Secim etiket="Emir türü" value={f.tur} secenekler={TUR_SECENEKLERI} onChange={(o) => { yaz({ tur: o.target.value, rota: '' }); hatayiSil('proje', 'satir'); }} />
+                : <Girdi etiket="Emir türü" readOnly value={turAdi(parti.emirTuru)} ipucu="Üretim çeşidinden gelir" />}
+            </div>
+            {projeSorulur && (
+              <div data-git="proje" data-sol="">
+                <AramaliAlan
+                  etiket="Proje" zorunlu={projeKutusu === null} genis disabled={projeKutusu !== null} deger={proje === undefined ? '' : String(proje.id)} yerTutucu={projeKutusu ?? 'Proje seçin'}
+                  secenekler={projeSecenekleri(projeler)} araYerTutucu="Proje kodu, adı ya da firma" hata={hatalar.proje}
+                  ipucu={acilis.isError ? 'Emri oluştururken sorulur.' : projeKutusu === null && proje === undefined ? PROJESIZ_ACMA : undefined}
+                  sec={(v) => {
+                    setPs({ ...BOS_PROJE_SECIMI, projeId: Number(v) });
+                    // Satırı olmayan projenin önerisi de yoktur: elle yazılan miktar ve teslim kalır.
+                    if (projeler.find((p) => p.id === Number(v))?.satirlar.length !== 0) setElle({ miktar: false, teslim: false });
+                    hatayiSil('proje', 'satir', 'miktar', 'teslim');
+                  }}
+                />
+              </div>
+            )}
+            {rotaBekler !== null && (
+              <div data-sag="" data-yarim=""><Girdi etiket="Rota" disabled value="" placeholder={rotaBekler} /></div>
+            )}
+            {rotali && rotaSecimi && (
+              <div data-git="rota" data-sag="" data-yarim="">
+                <Secim etiket="Rota" value={rotaSecimi.secili} secenekler={rotaSecimi.secenekler} ipucu={rotaSecimi.ipucu} hata={rotaSecimi.uyari ?? undefined}
+                  onChange={(o) => { yaz({ rota: o.target.value }); }} />
+              </div>
+            )}
+            {rotali && rotaSecimi === null && tekRota !== null && (
+              <div data-git="rota" data-sag="" data-yarim="">
+                <Girdi etiket="Rota" readOnly value={tekRota} ipucu="Ürünün tek rotası" />
+              </div>
+            )}
+            {proje !== undefined && satirSorulur && (
+              <div data-git="satir" data-sol="">
+                <AramaliAlan
+                  etiket="Sipariş satırı" zorunlu genis deger={satir === undefined ? '' : String(satir.id)} yerTutucu="Satır seçin" hata={hatalar.satir}
+                  secenekler={proje.satirlar.map((x) => ({ deger: String(x.id), baslik: satirSecenegi(x, adaylar, tekSiparis), alt: satirAltMetni(x, tekSiparis) }))}
+                  sec={(v) => { setPs({ ...ps, projeId: proje.id, satirId: Number(v), partiId: null }); setElle({ miktar: false, teslim: false }); hatayiSil('satir', 'miktar', 'teslim'); }}
+                />
+              </div>
+            )}
+            {partiler.length > 0 && (
+              <div data-sol="">
                 <Secim
                   etiket="Üretim çeşidi" value={parti === undefined ? '' : String(parti.id)} bosSecenek="Parti seçmeden (emir türü formdaki gibi)"
                   secenekler={partiler.map((x) => ({ deger: String(x.id), baslik: `${sayi(Number(x.adet))} ${turAdi(x.emirTuru)}` }))}
                   onChange={(o) => { setPs({ ...ps, projeId: proje?.id ?? null, satirId: satir?.id ?? null, partiId: o.target.value === '' ? null : Number(o.target.value) }); yaz({ rota: '' }); }}
                 />
-              )}
-              {proje !== undefined && <SecimOzeti proje={proje} satir={satir} oneri={oneri} />}
-            </div>
+              </div>
+            )}
+            {proje !== undefined && <SecimOzeti proje={proje} satir={satir} oneri={oneri} satirKutuda={satirSorulur} />}
+            {parca !== undefined && parca.revizyonlar.length > 0 && (
+              <div data-sag="">
+                <Secim
+                  etiket="Parça revizyonu (çizim)" value={parcaSecili} bosSecenek={parcaSecili === '' ? 'Revizyon seçin' : undefined}
+                  secenekler={parca.revizyonlar.map(revizyonSecenegi)} ipucu={`${parca.cizim ? `Çizim: ${parca.cizim.ad}. ` : ''}Emre sabitlenir; kartta yeni revizyon yayınlansa da emir bu revizyonda kalır.`}
+                  onChange={(o) => { yaz({ parcaRev: o.target.value }); }}
+                />
+              </div>
+            )}
+          </div>
+          {parcaUyarisi && (
+            <p className="tc-rr3-uyari-kutu" role="status"><Simge ad="alert" /><span>{parcaUyarisi}</span></p>
+          )}
+          {rotali && rotaSecimi?.seriyeDusus && (
+            <p className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{rotaSecimi.seriyeDusus}</span></p>
+          )}
+          {projeYok && (
+            <p className="tc-rr3-uyari" role="status">
+              <Simge ad="alert" boyut="k" /><span>Bu ürün için açık proje yok; bu türde üretim emri bir projeyle açılır. {PROJESIZ_ACMA} <Link to={PROJELER_YOLU}>Projeler</Link></span>
+            </p>
           )}
           {satirYok && <p className="tc-rr3-uyari" data-bilgi="" role="status"><Simge ad="eye" boyut="k" />{SIPARISSIZ_PROJE}</p>}
-          {oneri !== null && (
-            <p className={teslimBagsizMi(f.teslim, oneri) ? 'tc-rr3-uyari-kutu' : 'tc-rr3-uyari'} data-bilgi={teslimBagsizMi(f.teslim, oneri) ? undefined : ''} role="status">
-              <Simge ad={teslimBagsizMi(f.teslim, oneri) ? 'alert' : 'check'} boyut="k" />
-              <span>{teslimBagsizMi(f.teslim, oneri)
-                ? `Teslim sipariş terminden (${tarih(oneri.termin ?? '')}) farklı: emir ${oneri.siparisNo} / satır ${String(oneri.satirNo)} satırına bağsız açılır.`
-                : `Miktar ve teslim ${oneri.siparisNo} / satır ${String(oneri.satirNo)} satırından önerildi; değiştirebilirsiniz.`}</span>
-            </p>
-          )}
-        </section>
-      )}
-      <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-miktar">
-        <h3 id="yeni-emir-miktar"><Simge ad="calendar" boyut="k" />Miktar ve tarih</h3>
-        <div className="tc-rr3-form">
-          <Girdi etiket="Miktar" required inputMode="numeric" value={f.miktar} onFocus={() => { setOdaktakiMiktar(f.miktar); }} onBlur={() => { setOdaktakiMiktar(null); }} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
-            ipucu={oneri === null ? undefined : oneri.kalan > 0
-              ? `Siparişten: kalan ${String(oneri.kalan)} (satır ${String(oneri.adet)}, açık emirlerde ${String(oneri.acik)})`
-              : `Satırın ${String(oneri.adet)} adedi için emir açılmış; miktar elle girilir`} />
-          <Girdi etiket="Başlangıç" type="date" value={f.baslangic} onChange={(o) => { yaz({ baslangic: o.target.value }); }} />
-          <Girdi etiket="Teslim" type="date" value={f.teslim} onChange={(o) => { setElle({ ...elle, teslim: true }); yaz({ teslim: o.target.value }); }}
-            ipucu={gecmis ? 'Teslim tarihi geçmişte: emir açılınca gecikmiş görünür.' : oneri?.termin == null ? undefined : `Siparişten: satır termini ${tarih(oneri.termin)}`} />
-          <Secim
-            etiket="Öncelik" value={f.oncelik} onChange={(o) => { yaz({ oncelik: o.target.value }); }}
-            secenekler={[1, 2, 3, 4].map((n) => ({ deger: String(n), baslik: ONCELIK_ADI[n] ?? '' }))}
-          />
-          <Secim
-            etiket="Durum" value={f.durum} onChange={(o) => { yaz({ durum: o.target.value === 'taslak' ? 'taslak' : 'serbest' }); }}
-            secenekler={[{ deger: 'serbest', baslik: `${DURUM_ADI.serbest} (plana girer)` }, { deger: 'taslak', baslik: DURUM_ADI.taslak }]}
-          />
-          <div data-genis="">
-            <Girdi etiket="Not" placeholder="Müşteri, sipariş no…" value={f.not} onChange={(o) => { yaz({ not: o.target.value }); }} />
-          </div>
-        </div>
-        {eskiRevizyon !== null && (
-          <>
+          {oneri !== null && teslimBagsizMi(f.teslim, oneri) && (
             <p className="tc-rr3-uyari-kutu" role="status">
-              <Simge ad="alert" />
-              <span>{eskiRevizyonUyarisi(urunler.find((u) => u.id === f.urun)?.code ?? null, eskiRevizyon)}</span>
+              <Simge ad="alert" boyut="k" />
+              <span>{`Teslim sipariş terminden (${tarih(oneri.termin ?? '')}) farklı: emir ${oneri.siparisNo} / satır ${String(oneri.satirNo)} satırına bağsız açılır.`}</span>
             </p>
-            <div className="tc-rr3-form">
-              <div data-genis="">
-                <Girdi etiket="Eski revizyon gerekçesi" placeholder="Örnek: Müşteri bu revizyonu istedi" maxLength={300} value={f.revizyonGerekcesi}
-                  onChange={(o) => { yaz({ revizyonGerekcesi: o.target.value }); }} />
-              </div>
+          )}
+          {rotasizKapali && (
+            <p className="tc-rr3-uyari" role="status">
+              <Simge ad="alert" boyut="k" /><span>Bu ürünün rotası yok; rotasız üretim emri ayarlardan kapalı. Önce rotasını kurun.</span>
+              <Dugme tur="ikincil" simge="route" onClick={() => { git('schema', f.urun); }}>Rotasını kur</Dugme>
+            </p>
+          )}
+          <AcilisDersSeridi dersler={dersler} />
+          {eskiRevizyon !== null && (
+            <>
+              <p className="tc-rr3-uyari-kutu" role="status">
+                <Simge ad="alert" />
+                <span>{eskiRevizyonUyarisi(secilenUrun?.code ?? null, eskiRevizyon)}</span>
+              </p>
+              <Girdi etiket="Eski revizyon gerekçesi" placeholder="Örnek: Müşteri bu revizyonu istedi" maxLength={300} value={f.revizyonGerekcesi}
+                onChange={(o) => { yaz({ revizyonGerekcesi: o.target.value }); }} />
+            </>
+          )}
+        </FormKarti>
+        <FormKarti simge="calendar" baslik="Miktar ve tarih">
+          <div className="tc-ozf-alanlar tc-rr3-yeni-tarih">
+            <div data-git="miktar" data-ucte="">
+              <Girdi etiket="Miktar" required inputMode="numeric" autoComplete="off" value={f.miktar} hata={hatalar.miktar} onFocus={() => { setOdaktakiMiktar(f.miktar); }} onBlur={() => { setOdaktakiMiktar(null); }} onChange={(o) => { setElle({ ...elle, miktar: true }); yaz({ miktar: o.target.value }); }}
+                ipucu={oneri === null ? undefined : oneri.kalan > 0
+                  ? `Siparişten: kalan ${String(oneri.kalan)} (satır ${String(oneri.adet)}, açık emirlerde ${String(oneri.acik)})`
+                  : `Satırın ${String(oneri.adet)} adedi için emir açılmış; miktar elle girilir`} />
             </div>
-          </>
-        )}
+            <div data-git="baslangic" data-ucte="">
+              <Girdi etiket="Başlangıç" type="date" required value={f.baslangic} hata={hatalar.baslangic} onChange={(o) => { yaz({ baslangic: o.target.value }); }} />
+            </div>
+            <div data-git="teslim" data-ucte="">
+              <Girdi etiket="Teslim" type="date" required value={f.teslim} hata={hatalar.teslim} onChange={(o) => { setElle({ ...elle, teslim: true }); yaz({ teslim: o.target.value }); }}
+                ipucu={gecmis ? 'Teslim tarihi geçmişte: emir açılınca gecikmiş görünür.' : oneri?.termin == null ? undefined : `Siparişten: satır termini ${tarih(oneri.termin)}`} />
+            </div>
+            <div data-ucte="">
+              <Secim
+                etiket="Öncelik" value={f.oncelik} onChange={(o) => { yaz({ oncelik: o.target.value }); }}
+                secenekler={[1, 2, 3, 4].map((n) => ({ deger: String(n), baslik: ONCELIK_ADI[n] ?? '' }))}
+              />
+            </div>
+            <div data-ucte="">
+              <Secim
+                etiket="Durum" value={f.durum} onChange={(o) => { yaz({ durum: o.target.value === 'taslak' ? 'taslak' : 'serbest' }); }}
+                secenekler={[{ deger: 'serbest', baslik: `${DURUM_ADI.serbest} (plana girer)` }, { deger: 'taslak', baslik: DURUM_ADI.taslak }]}
+              />
+            </div>
+            {rotali && (
+              <div data-ucte="" data-isaret="">
+                <IsaretKutusu
+                  etiket="Stoktan rezerve et" checked={f.rezerve} onChange={(o) => { yaz({ rezerve: o.target.checked }); }}
+                  title="Girdiler serbest stoktan bu emre ayrılır; yetmeyen kısım mal kabulde öncelik sırasıyla gelir."
+                />
+              </div>
+            )}
+            <div data-tam="">
+              <Girdi etiket="Not" placeholder="Müşteri, sipariş no…" value={f.not} onChange={(o) => { yaz({ not: o.target.value }); }} />
+            </div>
+          </div>
+        </FormKarti>
         {rotali && (
-          <IsaretKutusu
-            etiket="Stoktan rezerve et" checked={f.rezerve} onChange={(o) => { yaz({ rezerve: o.target.checked }); }}
-            title="Girdiler serbest stoktan bu emre ayrılır; yetmeyen kısım mal kabulde öncelik sırasıyla gelir."
-          />
+          <div data-git="bolme">
+            <FormBolmesi baslik="Bölme" ozet={bolmeMetni(cokAcik, bolme)} dolu={cokAcik || bolme.tur !== 'tek'} acik={acikBolme}
+              acikYaz={(a) => { if (a !== acikBolme) setBolmeAcik(a); }}>
+              <KayitHatasi key={bolmeHatasi?.no} ileti={bolmeHatasi?.ileti ?? null} />
+              {cokKatmanVar && (
+                <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={setCok} git={git} stokOku={yetki.stokOku} />
+              )}
+              {cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir partilere bölünemez; açıldıktan sonra da bölünemez. Parti parti üretecekseniz her parti için ayrı emir açın.</p>}
+              {!cokAcik && (
+                <BolmePaneli
+                  yeni anaTur={tur} girdi={girdi} adimlar={adimlar} baslamis={[]} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={bolmeYaz}
+                  rota={rotaKaynagi} anaTeslim={f.teslim === '' ? null : f.teslim}
+                />
+              )}
+            </FormBolmesi>
+          </div>
         )}
-      </section>
-      {rotali && (
-        <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-bolme">
-          <h3 id="yeni-emir-bolme"><Simge ad="layers" boyut="k" />Bölme</h3>
-          {cokKatmanVar && (
-            <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} stokOku={yetki.stokOku} />
-          )}
-          {cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir partilere bölünemez; açıldıktan sonra da bölünemez. Parti parti üretecekseniz her parti için ayrı emir açın.</p>}
-          {!cokAcik && (
-            <BolmePaneli
-              yeni anaTur={tur} girdi={girdi} adimlar={adimlar} baslamis={[]} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={setBolme}
-              rota={rotaKaynagi} anaTeslim={f.teslim === '' ? null : f.teslim}
-            />
-          )}
-        </section>
-      )}
-      <div className="tc-rr3-arac" data-alt="">
-        {hata && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
-        {vazgec && <Dugme onClick={vazgec}>Vazgeç</Dugme>}
-        <Dugme tur="birincil" simge="check" yukleniyor={komut.mesgul} disabled={projeYok || rotasizKapali} onClick={() => { void olustur(); }}>Emri oluştur</Dugme>
-      </div>
+      </OzetliForm>
       {gecmisSorusu && (
         <Pencere acik kapat={() => { setGecmisSorusu(false); }} baslik="Teslim tarihi geçmişte" alt={(
           <>
@@ -617,6 +683,6 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
           <p>{`Teslim ${tarih(f.teslim)}, bugünden önce. Emir açılınca plan onu gecikmiş gösterir. Yine de açılsın mı?`}</p>
         </Pencere>
       )}
-    </section>
+    </>
   );
 }
