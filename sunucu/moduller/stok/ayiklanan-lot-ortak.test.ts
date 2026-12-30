@@ -1,4 +1,4 @@
-// Ayıklanan ve bölünen lotun reddi testlerinin ortak adım dili (ayiklanan-lot-reddi, bolunen-lot-reddi). Veriler uydurmadır (ORN-).
+// Ayıklanan ve bölünen lotun reddi testlerinin ortak adım dili (ayiklanan-lot-reddi, ayiklanan-lot-karari, bolunen-lot-reddi). Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { hataliKarariVer, isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts';
 import { istasyonLotKarari, yenidenKabulDurumu, yenidenSunulanLotuKabulEt } from './disari.ts';
