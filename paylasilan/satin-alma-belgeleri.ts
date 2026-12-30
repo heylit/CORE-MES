@@ -32,7 +32,8 @@ export interface SiparisEmriKalemi {
 }
 export interface SiparisEmriGirdisi {
   siparisNo: string | null; siparisTarihi: string; rfqNo: string | null; talepNo: string;
-  tedarikci: { ad: string; kod: string; eposta: string };
+  // `adres`: siparişte seçilen kayıtlı adres; seçilmediyse boş (satır basılmaz).
+  tedarikci: { ad: string; kod: string; adres?: string; eposta: string };
   veren: { kurum: string; birim: string; hazirlayan: string; eposta: string };
   odeme: string; paraBirimi: string; teslimYeri: string; not: string;
   kalemler: SiparisEmriKalemi[];
@@ -176,7 +177,7 @@ export function siparisEmriKagidi(g: SiparisEmriGirdisi, a: SiparisEmriAyari, lo
     giris: [
       ...(g.eksik ? [{ tur: 'paragraf' as const, parcalar: [{ metin: eksikBelgeUyarisi(g.eksik), kalin: true }] }] : []),
       { tur: 'kutular', kutular: [
-        { baslik: 'Tedarikçi', ogeler: [{ tur: 'ad', metin: g.tedarikci.ad }, ...kutuSatirlari([g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ''])] },
+        { baslik: 'Tedarikçi', ogeler: [{ tur: 'ad', metin: g.tedarikci.ad }, ...kutuSatirlari([g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : '', g.tedarikci.adres ?? '', g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ''])] },
         { baslik: 'Siparişi veren', ogeler: [{ tur: 'ad', metin: g.veren.kurum }, ...kutuSatirlari([[g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(' · '), g.veren.eposta ? `E-posta: ${g.veren.eposta}` : ''])] },
       ] },
       { tur: 'kutular', kutular: [

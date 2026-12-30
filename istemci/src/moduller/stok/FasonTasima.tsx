@@ -89,10 +89,11 @@ export function FasonTasimaPenceresi({ isEmriId, kapat, soz = 'al', yer }: { isE
               {kaynaklar.length === 1 && kaynak !== undefined ? <dl className="tc-stok-okunan-liste"><div><dt>Nereden</dt><dd>{kaynakAdi(kaynak, adedi(kaynak), statusu(kaynak))}</dd></div></dl>
                 : <Secim etiket="Nereden" value={kaynak === undefined ? '' : kaynakAnahtari(kaynak)} onChange={(e) => { setSecilen(e.target.value); setAdet(null); }}
                   secenekler={[...(kaynak === undefined ? [{ deger: '', baslik: 'Yer seçin' }] : []), ...kaynaklar.map((k) => ({ deger: kaynakAnahtari(k), baslik: kaynakAdi(k, adedi(k), statusu(k)) }))]} />}
+              {/* Dar ekranda seçim kutusu yalnız yerin adını gösterir; adet ve statü kesilir. */}
+              {kaynaklar.length > 1 && kaynak !== undefined && <p className="tc-stok-not">{kaynakAdi(kaynak, adedi(kaynak), statusu(kaynak))}</p>}
               {soz === 'bırak' ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>İstasyonun çıkış alanı; depo alacak</dd></div></dl>
                 : d.alanlar.length === 1 ? <dl className="tc-stok-okunan-liste"><div><dt>Nereye</dt><dd>{alanMetni(d.alanlar[0]!)}</dd></div></dl>
                 : <Secim etiket="Nereye" value={hedef} onChange={(e) => setAlan(e.target.value)} secenekler={[{ deger: '', baslik: 'Sevkiyat alanı seçin' }, ...d.alanlar.map((a) => ({ deger: String(a.konumId), baslik: alanSecenegi(a) }))]} />}
-              {/* Dar ekranda seçim kutusu yerin adını keser. */}
               {soz !== 'bırak' && d.alanlar.length > 1 && hedefAlani !== undefined && <p className="tc-stok-not">{alanMetni(hedefAlani)}</p>}
               {soz !== 'bırak' && hedefAlani !== undefined && <HaritadaGoster yer={{ alanId: hedefAlani.alanId }} />}
               <Girdi etiket="Adet" inputMode="numeric" value={girilen} onChange={(e) => setAdet(e.target.value)} {...(fazla ? { hata: soz !== 'al' && kaynak.kalan > adedi(kaynak) ? `Burada bırakılmamış ${String(adedi(kaynak))} adet var.` : `Burada ${String(adedi(kaynak))} adet var.` } : {})} />

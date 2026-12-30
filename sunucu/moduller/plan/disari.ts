@@ -144,6 +144,7 @@ export { sunucuPlanCozucusu } from './plan-cozucusu.ts';
 export { teklifDene } from './planlama-servis.ts';
 export type { SatisTaslagiGirdisi, TeklifDenemeGirdisi, TeklifDenemeSonucu, TeklifIslemi, TeklifKalemiGirdisi, TeklifKalemiSonucu } from './planlama-servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+export { malzemeKartiKullanimi } from './kart-kullanimi.ts';
 
 // 2319 (2311 S7): emir bitti ve fason dönüşü canlı planı "bayat" işaretler (yalnız işaret); bağ kablolama.ts'te. Okuma: son canlıya almadan
 // sonraki olaylar ve makine duruşları.

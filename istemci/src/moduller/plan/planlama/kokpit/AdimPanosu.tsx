@@ -151,7 +151,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <dd>
             {surukle ? (
               <>
-                {ihlal !== null ? <span data-pano-ihlal="">{ihlal}</span> : hedef.sira !== undefined ? <span>Uygula deyince plan dizilir, sonucu yazar</span> : hedef.etki !== '' ? <span>{hedef.etki}</span> : <span>Başka işe ya da sonraki adıma etkisi yok</span>}
+                {ihlal !== null ? <span data-pano-ihlal="">{ihlal}</span> : hedef.sira !== undefined ? <span>Bırakınca plan dizilir, sonucunu şerit yazar</span> : hedef.etki !== '' ? <span>{hedef.etki}</span> : <span>Başka işe ya da sonraki adıma etkisi yok</span>}
                 {' '}{hedef.sira === undefined && <small className="tc-pyq-pano-etiket" data-dogrulandi={hedef.dogrulandi ? '' : undefined}>{hedef.dogrulandi ? 'sunucu doğruladı' : 'tahmin'}</small>}
               </>
             ) : (

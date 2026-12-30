@@ -60,6 +60,7 @@ import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcila
 import { isGunuSayaci, surenBeklemeler } from './bekleme-kademe.ts';
 import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
 import { katilanHurdaMetni } from './karar-bekleyen-kurallar.ts';
+import { vazgecisiHurdayaCek } from './telafi.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AcikPayDurusu, AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri, PayDurusuYeri } from './sorgular.ts';
 
@@ -1856,6 +1857,7 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
       emirId: id, kisiId, istasyonId, tur: 'hurda', adet: govde.adet, hurdaNedeniId, duzeltme: govde.adet < 0, an: await komutAni(db, id), refakatPartisiId, isEmriId: adimId, makineId,
       kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
     });
+    if (govde.adet < 0) await vazgecisiHurdayaCek(db, kisiId, id);
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId, ...(kartSistemden ? { kartSistemden } : {}) });
   }
   if (govde.adet > 0) await calismaSahibiOl(db, emir, adim, kisiId);

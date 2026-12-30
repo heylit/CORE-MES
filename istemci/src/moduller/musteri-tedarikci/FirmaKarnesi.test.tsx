@@ -32,6 +32,7 @@ const KARNE = {
     bilesenler: BILESENLER({ lot: 89.3, zamaninda: 84.2, tam: 89.5, satinAlma: 75 }, 70), gruplar: { kalite: 89.3, teslim: 85.6, elle: 75 }, hesapSurumu: 2,
     puan: 85.4, sinif: 'B', yetersizVeri: false,
   },
+  hataliParca: { lot: 3, gelen: 500, hatali: 1, milyonda: 2000 },
   yillikKarneler: [{
     id: 1, firmaId: 7, yil: 2025, teslimOrani: 80, kalitePuani: 76, hizmetPuani: 80, puan: 78, sinif: 'B', not: 'Termin bildirimi istendi.',
     degerlendiren: 'Deneme Kalite', olusturma: '2026-01-15T10:00:00+03:00', hesapSurumu: null, bilesenler: null,
@@ -43,7 +44,7 @@ const YETERSIZ = {
     ...KARNE.karne, teslim: { toplam: 1, zamaninda: 1, tam: 1, oran: 100 }, kalite: { lot: 0, kararlar: {}, puan: null },
     hizmet: { sayi: 0, ortalama: null, puan: null }, bilesenler: BILESENLER({ zamaninda: 100, tam: 100 }, 35), gruplar: { kalite: null, teslim: 100, elle: null }, puan: 100, sinif: null, yetersizVeri: true,
   },
-  yillikKarneler: [], hizmetPuanlari: [],
+  hataliParca: null, yillikKarneler: [], hizmetPuanlari: [],
 } satisfies KarneCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -75,7 +76,8 @@ describe('Firma kartı değerlendirme (1259 c, 1260 a)', () => {
     const tablo = await screen.findByRole('table', { name: 'Karne ölçütleri' });
     expect(within(tablo).getByText('19 teslimin 16\'i termin + 2 gün içinde')).toBeTruthy();
     expect(within(tablo).getByText('14 lot: 11 kabul, 3 şartlı')).toBeTruthy();
-    expect(within(tablo).getAllByText('Henüz ölçülmüyor')).toHaveLength(2);
+    expect(within(tablo).getAllByText('Henüz ölçülmüyor')).toHaveLength(1);
+    expect(within(tablo).getByText('2.000 PPM: 3 lotta 500 parçanın 1 adedi hatalı. Bilgidir, puana katılmaz')).toBeTruthy();
     expect(within(tablo).getByText('84,2')).toBeTruthy();
     expect(within(tablo).getAllByText('%35,7')).toHaveLength(2);
     expect(within(tablo).getByText('30,1')).toBeTruthy();
@@ -94,6 +96,7 @@ describe('Firma kartı değerlendirme (1259 c, 1260 a)', () => {
     const tablo = screen.getByRole('table', { name: 'Karne ölçütleri' });
     expect(within(tablo).getAllByText('Değerlendirme yok')).toHaveLength(2);
     expect(within(tablo).getAllByText('%71,4')).toHaveLength(1);
+    expect(within(tablo).getByText('Adetle gelen, kontrolü biten lot yok')).toBeTruthy();
   });
 
   it('müşteri firmasında değerlendirme sekmesi yoktur', async () => {

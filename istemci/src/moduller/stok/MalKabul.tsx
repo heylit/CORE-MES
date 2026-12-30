@@ -1047,10 +1047,11 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const alimHatasi = alimReddi(komut.error, komut.variables);
   const [dagitilacak, setDagitilacak] = useState<string[]>([]);
   // Doldurma düğmesi kaybolunca odak ilk bağlanan kalemin miktarına geçer; kişi sayısını orada doğrular.
-  const form = useRef<HTMLFormElement>(null), odaklanacak = useRef<number | null>(null);
+  const form = useRef<HTMLFormElement>(null), sayimNotu = useRef<HTMLParagraphElement>(null), odaklanacak = useRef<number | null>(null);
   useEffect(() => {
     if (odaklanacak.current === null) return;
     form.current?.querySelector<HTMLInputElement>(`[data-sayilan="${String(odaklanacak.current)}"]`)?.focus();
+    sayimNotu.current?.scrollIntoView?.({ block: 'start' });
     odaklanacak.current = null;
   }, [satirlar]);
   // Gönderilen satırlar: sayımda dışarıda bırakılan satır seçimden sonraki yeniden gönderime girmez, satır sırası kaymaz.
@@ -1133,6 +1134,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} {...doldurma(kaynaklar.emir)} />}
             {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} {...doldurma(kaynaklar.siparis)} />}
             {tur === 'satin_alma' && satirlar.length === 0 && <p className="tc-stok-bilgi tc-stok-bilgi-pasif">Siparişi ya da malzemeyi arayıp ekleyin; miktar kalanla dolar, saydığınızı yazın.</p>}
+            {dagitilacak.length > 0 && <p ref={sayimNotu} className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{`Saydığınız miktar ${dagitilacak.join(' ve ')}; satırlara bölerek yazın.`}</p>}
             <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError && !soruBekliyor} ekle={tur !== 'satin_alma'} bosOlabilir={tur === 'satin_alma'} iade={{ musteri, duzeltilenId: null }} />
             {alimHatasi && (
               <SiparistenDoldur idler={alimHatasi.idler} mesaj={hataMetni(komut.error)} doldur={(xs) => {
@@ -1144,7 +1146,6 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
                 komut.reset();
               }} />
             )}
-            {dagitilacak.length > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{`Saydığınız ${dagitilacak.join(' ve ')} adedi satırlara yazın.`}</p>}
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId && !s.fasonIsEmriId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>

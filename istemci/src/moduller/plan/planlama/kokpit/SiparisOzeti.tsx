@@ -146,7 +146,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
             {sonuc.emir && hamle && !secenekAcik && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="route" onClick={() => { setSecenekAcik(true); }}>Seçenekleri göster</Dugme>}
             {(yenidenPlanla !== null || enOneDugmesi !== false || cikarDugmesi !== false) && (
               <div className="tc-pyq-ld-eylem">
-                {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve kilitli iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve sabit iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
                 {enOneDugmesi}
                 {cikarDugmesi}
               </div>
@@ -175,7 +175,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                     <small data-yeri-yok={x ? undefined : a.id}>{x ? `${paylar.length > 1 ? paylar.map((y) => `${payYazisi(y, true) ?? ''} ${kod(y.m)}`).join(' + ') : x.fason ? 'Fason' : kod(x.m)} · ${zaman(Math.min(...paylar.map((y) => y.S)))} → ${zaman(Math.max(...paylar.map((y) => y.C))).slice(6)}${x.ufukDisi ? ` · ufuk sonrasında ${sureYaz(x.ufukDisi)} çalışma` : ''}` : `yeri yok: ${eksikNedeni(p, a.id, nedenler)}`}</small>
                     {paylar.length > 1 && <small data-pay-ozet={a.id}><Simge ad="layers" boyut="k" />{paylar.map((y) => `${payYazisi(y) ?? ''}${y.pay?.sayilan !== undefined ? ` · sayılan ${String(y.pay.sayilan)}` : ''}`).join(' · ')}</small>}
                     {m.bolme?.[a.id] && <small data-bolme-neden={a.id}>Kayıtlı bölme uygulanamadı: {m.bolme[a.id]!.metin}</small>}
-                    {x?.kilitli && <small className="tc-pyq-ld-kilit" data-elle-kilit={a.id}><Simge ad="lock" boyut="k" />elle · kilitli</small>}
+                    {x?.kilitli && <small className="tc-pyq-ld-kilit" data-elle-kilit={a.id}><Simge ad="lock" boyut="k" />elle · sabit</small>}
                     {x?.durdurmaBekliyor && <small data-durdurma-bekliyor={a.id}>{DURDURMA_BEKLIYOR}; canlıda eski yerinde</small>}
                     {x && !x.basladi && adimBekle?.[a.id] !== undefined && <small data-adim-bekle={a.id}>{adimBeklemeYazisi(m, adimBekle[a.id]!, zaman)}</small>}
                     {x && !x.basladi && kol?.adim[a.id] !== undefined && <small data-adim-parti={a.id}>{kol.adim[a.id]}</small>}

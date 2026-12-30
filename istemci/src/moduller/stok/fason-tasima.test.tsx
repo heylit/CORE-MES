@@ -44,6 +44,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
     expect(nereden.selectedOptions[0]!.textContent).toBe('ORN Torna 1 · 7 adet');
     fireEvent.change(nereden, { target: { value: [...nereden.options].find((o) => o.textContent.startsWith('ORN Torna 2'))!.value } });
     expect(p.getByLabelText<HTMLInputElement>('Adet').value).toBe('5');
+    expect(p.getByText('ORN Torna 2 · 5 adet', { selector: '.tc-stok-not' })).toBeTruthy();
     fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));
     await waitFor(() => expect(p.getByLabelText<HTMLSelectElement>('Nereden').options).toHaveLength(2));
     fireEvent.click(p.getByRole('button', { name: 'Sevkiyat alanına al' }));

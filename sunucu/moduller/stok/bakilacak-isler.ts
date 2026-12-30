@@ -3,7 +3,7 @@ import type { Db, Veritabani } from '#cekirdek/db.ts';
 import type { BakilacakIs, BakilacakIslerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { aileSayimKayitlari, butunKokler, emirNolari } from '../uretim-emirleri/disari.ts';
-import { gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
+import { donenMalzemeSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
 import { GECE_IS_KARSILASTIRMA_SAATI } from './gece-karsilastirma.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -24,7 +24,10 @@ export async function bakilacakIsleriHesapla(db: Db, grup = GRUP): Promise<Bakil
   const kayitlar = uygunsuzlukCozucu === null ? [] : await uygunsuzlukCozucu(db);
   const birakan = kayitlar.flatMap((k) => k.hareketler);
   const kokler = await butunKokler(db);
-  const satirlar: Satir[] = (await sorgular.islemeyenLotlar(db, kayitlar)).map(islemeyenLotSatiri);
+  const eksikler = await sorgular.eksikTeslimdenDusenler(db);
+  const yanlisDusulen = (d: sorgular.DonusAkisi): number => eksikler.filter((x) => x.emirId === d.emirId && x.malzemeId === d.malzemeId && x.yer === d.yer && x.hedef === d.hedef).reduce((t, x) => t + Number(x.miktar ?? 0), 0);
+  const donenler = (await sorgular.donusAkislari(db)).flatMap((d) => donenMalzemeSatiri(d, yanlisDusulen(d)) ?? []);
+  const satirlar: Satir[] = [...(await sorgular.islemeyenLotlar(db, kayitlar)).map(islemeyenLotSatiri), ...eksikler.map(eksikTeslimSatiri), ...donenler];
   for (let i = 0; i < kokler.length; i += grup) {
     const aileler = await aileSayimKayitlari(db, kokler.slice(i, i + grup));
     satirlar.push(...(await sorgular.karisanIsler(db, aileler)).map(karisanSatiri));

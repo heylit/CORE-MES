@@ -306,13 +306,15 @@ const ARAMA_KOSULU = `k.onay_durumu <> 'iptal'
         AND ($5::text IS NULL OR k.hizmet_yonu = $5) AND NOT (k.no = ANY($6::int[]))`;
 
 // Kodlarından biri (stok, eski / ERP, tedarikçi, önceki) yazılanın aynısı olan kartlar; harf büyüklüğü ayırmaz. Stok kodu tektir, ötekiler
-// birden çok kartta olabilir. Ada ve kart no'suna bakılmaz.
+// birden çok kartta olabilir. Ada ve kart no'suna bakılmaz. Önce kodu içinde geçirenler trigram indeksleriyle bulunur, eşitlik onların içinde aranır.
 export async function tamKodluKartlar(db: Db, kod: string): Promise<number[]> {
   return (await db.sorgu<{ no: number }>(
     `SELECT k.no FROM malzeme_katalog_karti k
-      WHERE k.onay_durumu <> 'iptal' AND (${SADE('k.stok_kodu')} = $1 OR ${SADE(`btrim(${COM_METNI('eskiKod')})`)} = $1 OR ${SADE(`btrim(${COM_METNI('tkod')})`)} = $1
+      WHERE k.onay_durumu <> 'iptal'
+        AND (${SADE('k.stok_kodu')} LIKE $2 OR ${SADE(COM_METNI('eskiKod'))} LIKE $2 OR ${SADE(COM_METNI('tkod'))} LIKE $2 OR ${SADE('malzeme_onceki_kodlar_metni(k.onceki_kodlar)')} LIKE $2)
+        AND (${SADE('k.stok_kodu')} = $1 OR ${SADE(`btrim(${COM_METNI('eskiKod')})`)} = $1 OR ${SADE(`btrim(${COM_METNI('tkod')})`)} = $1
             OR EXISTS (SELECT 1 FROM unnest(k.onceki_kodlar) o WHERE ${SADE('o')} = $1))
-      ORDER BY (${SADE('k.stok_kodu')} = $1) DESC, k.no`, [aramaSade(kod)])).map((x) => x.no);
+      ORDER BY (${SADE('k.stok_kodu')} = $1) DESC, k.no`, [aramaSade(kod), icindeDeseni(kod)])).map((x) => x.no);
 }
 
 export function katalogMalzemeOzeti(db: Db, no: number): Promise<KatalogMalzemeOzeti | null> {

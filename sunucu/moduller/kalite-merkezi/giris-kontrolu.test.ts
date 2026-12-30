@@ -18,6 +18,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { GIRIS_KARNE_ANAHTARI, GIRIS_NCR_KAYNAGI } from './kurallar.ts';
+import { girisLotAdetleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -68,7 +69,7 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     ))!.no;
   }
 
-  async function siparisSatiri(miktar: string, firmaId: number | null = null): Promise<number> {
+  async function siparisSatiri(miktar: string, firmaId: number | null = null, birim = 'adet'): Promise<number> {
     sira += 1;
     const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
     const s = o().sahip;
@@ -78,15 +79,15 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi, tedarikci_adi, firma_id) VALUES ($1, $2, 'TRY', current_date, 'Deneme Tedarikçi', $3)", [t, tk, firmaId]);
     await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
     await s.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
-    return (await s.tek<{ id: number }>("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, $4, 'adet') RETURNING id",
-      [t, tk, kl, miktar]))!.id;
+    return (await s.tek<{ id: number }>("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+      [t, tk, kl, miktar, birim]))!.id;
   }
 
-  const malKabul = async (malzemeId: number, miktar: string, firmaId: number | null = null) =>
-    istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId, miktar, siparisSatirId: await siparisSatiri(miktar, firmaId) }] });
+  const malKabul = async (malzemeId: number, miktar: string, firmaId: number | null = null, birim = 'adet') =>
+    istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId, miktar, siparisSatirId: await siparisSatiri(miktar, firmaId, birim) }] });
 
-  async function kabulEt(malzemeId: number, miktar: string, firmaId: number | null = null): Promise<KmGirisKaydi> {
-    const r = await malKabul(malzemeId, miktar, firmaId);
+  async function kabulEt(malzemeId: number, miktar: string, firmaId: number | null = null, birim = 'adet'): Promise<KmGirisKaydi> {
+    const r = await malKabul(malzemeId, miktar, firmaId, birim);
     assert.equal(r.statusCode, 200, r.body);
     const no = malKabulCevabi.parse(r.json()).belge.no;
     const k = (await bekleyenler()).find((x) => x.malKabulNo === no);
@@ -448,6 +449,22 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const ozet = (await o().vt.tx((db) => karneOzetleri(db, [firmaId]))).get(firmaId);
     assert.equal(ozet?.kalite.lot, 4);
     assert.equal(ozet?.kalite.puan, 50, 'kabul 1 + şartlı 0,5 + hatalı kabul 0,5 + red 0 = 2 / 4');
+  });
+  test('5579: karne lotlarının gelen ve hatalı adedi yalnız kontrolü verilmiş, adetle sayılan malzemede döner; tanınmayan anahtar yoktur', async () => {
+    const adetli = await kabulEt(await kart('sarf', true, { com: { ad: 'ORN sarf', birim: 'Adet' } }), '10');
+    const kilolu = await kabulEt(await kart('sarf', true, { com: { ad: 'ORN sarf', birim: 'kg' } }), '10', null, 'kg');
+    const kontrolsuz = await kabulEt(await kart('sarf', true, { com: { ad: 'ORN sarf', birim: 'Adet' } }), '10');
+    for (const k of [adetli, kilolu]) {
+      const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '7', hatali: '3' });
+      assert.equal(r.statusCode, 200, r.body);
+    }
+    const anahtar = (k: KmGirisKaydi) => GIRIS_KARNE_ANAHTARI(k.malKabulSatirId);
+    const adetler = await o().vt.tx((db) => girisLotAdetleri(db, [...[adetli, kilolu, kontrolsuz].map(anahtar), 'baska:1', '']));
+    assert.deepEqual([...adetler], [[anahtar(adetli), { gelen: 10, hatali: 3 }]]);
+    const karar = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${adetli.malKabulSatirId}/karar`, { karar: 'kabul', ncrKimlik: 'ncr-5579', ncrNo: 'NCR-5579', ciddiyet: 'Minör', not: 'deneme' });
+    assert.equal(karar.statusCode, 200, karar.body);
+    const kararli = await o().vt.tx((db) => girisLotAdetleri(db, [anahtar(adetli)]));
+    assert.deepEqual([...kararli], [[anahtar(adetli), { gelen: 10, hatali: 3 }]], 'kabul edilen hatalı lot orandan düşmez');
   });
   // 3117: Yapılan sekmesi kapanan GKK'ları gün aralığıyla, en yeni üstte verir; karar bekleyen girmez. Form tek satırı okur.
   test('kayıtlar: kapanan GKK aralıkta, karar bekleyen yok, aralık dışı yok; tek satır okunur; yetkisiz 403, ters aralık 400', async () => {

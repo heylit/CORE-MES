@@ -6,13 +6,13 @@ import type { IptalOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import { emirlerinAcikHazirlikSayisi } from '../projeler/disari.ts';
 import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { EMIR_YOK, ONERI_IPTAL_NEDENI, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
-import type { ZincirDugumu } from './kurallar.ts';
+import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
+import type { KararBekleyen, ZincirDugumu } from './kurallar.ts';
+import { kararBekleyenler } from './iptal-karar-engeli.ts';
 import { adimliIptal, iptaldeUstuKilitle, iptalKolunAdediniDus } from './is-emri-servis.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { kapatilabilirTalepler, talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
-import { emirlerinOnerileriniDusur } from './rework-onerisi/bildirim.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
@@ -26,8 +26,8 @@ async function acikAltlar(db: Db, kokId: number): Promise<number[]> {
   return (await s.altPartilerGetir(db, [kokId])).filter((a) => acikEmirIhlali(a.durum, false) === null).map((a) => a.id).sort((a, b) => a - b);
 }
 
-function dugum(e: UstEmirSatiri, baslamis: ReadonlySet<number>): ZincirDugumu {
-  return { id: e.id, emirNo: e.emirNo, durum: e.durum, arsiv: e.arsiv, baslamis: baslamis.has(e.id) };
+function dugum(e: UstEmirSatiri, baslamis: ReadonlySet<number>, kararlar: ReadonlyMap<number, KararBekleyen>): ZincirDugumu {
+  return { id: e.id, emirNo: e.emirNo, durum: e.durum, arsiv: e.arsiv, baslamis: baslamis.has(e.id), kararBekleyen: kararlar.get(e.id) };
 }
 
 async function baslamisEmirler(db: Db, idler: readonly number[]): Promise<Set<number>> {
@@ -42,8 +42,9 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
   const emirler = new Map((await s.ustEmirlerBul(db, [id, ...altIdleri])).map((e) => [e.id, e]));
   const isEmirleri = await s.isEmirleriGetir(db, [id, ...altIdleri]);
   const baslamis = await baslamisEmirler(db, [id, ...altIdleri]);
+  const kararlar = await kararBekleyenler(db, [id, ...altIdleri]);
   const altlar = altIdleri.flatMap((a) => { const e = emirler.get(a); return e === undefined ? [] : [e]; });
-  const ihlal = zincirIptalIhlali(dugum(kok, baslamis), altlar.map((e) => dugum(e, baslamis)));
+  const ihlal = zincirIptalIhlali(dugum(kok, baslamis, kararlar), altlar.map((e) => dugum(e, baslamis, kararlar)));
   const talepler = await acikTalepler(db, [id, ...altIdleri], isEmirleri.map((i) => i.id));
   const kapatilabilir = await kapatilabilirTalepler(db, talepler.flatMap((t) => (t.id === null ? [] : [t.id])), [id, ...altIdleri]);
   const ilkOp = (emirId: number): number | null => isEmirleri.filter((i) => i.uretimEmriId === emirId).sort((x, y) => x.sira - y.sira)[0]?.opNo ?? null;
@@ -89,13 +90,13 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   const simdi = await acikAltlar(db, id);
   if (!zincirListesiAyni(g.altEmirIdleri, simdi) || simdi.some((a) => !kilitli.has(a))) throw cakisma(ZINCIR_LISTE_DEGISTI);
   const baslamis = await baslamisEmirler(db, [id, ...simdi]);
+  const kararlar = await kararBekleyenler(db, [id, ...simdi]);
   const altlar = simdi.flatMap((a) => { const e = kilitli.get(a); return e === undefined ? [] : [e]; });
-  const ihlal = zincirIptalIhlali(dugum(kok, baslamis), altlar.map((e) => dugum(e, baslamis)));
+  const ihlal = zincirIptalIhlali(dugum(kok, baslamis, kararlar), altlar.map((e) => dugum(e, baslamis, kararlar)));
   if (ihlal !== null) throw cakisma(ihlal);
   await talepleriKapat(db, kullanici, { emirNo: kok.emirNo, kapananEmirler: [id, ...simdi], talepler });
   for (const e of [...[...altlar].reverse(), kok]) {
     if ((await s.ustIptalYaz(db, e.id, e.surum)) === null) throw eskiSurum();
-    await emirlerinOnerileriniDusur(db, [e.id], kullanici.id, ONERI_IPTAL_NEDENI);
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: kullanici.id });
     // CORE'a devralınan SmartES emrinde açılış tabanı adımı başlatmadan sayım yazmıştır: tek emrin iptalindeki gibi arşive düşer.
     if (e.acilisKaynagi === 'smartes' && await s.uretimIziVarMi(db, e.id)) await s.kapanisAc(db, e.id);

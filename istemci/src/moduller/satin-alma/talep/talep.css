@@ -419,6 +419,7 @@
   .sa-taleplerim [data-kaydir] td[data-sutun="durum"] .tc-rozet { max-inline-size: calc(var(--menu-genis) * .5); white-space: normal; }
 }
 /* Listenin en yeni taleplerden kurulduğunu söyleyen satır. */
+.sa-tl-firma { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-tl-eski { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 /* Kart görünümünde kalemin alanı talebin sütun adıyla değil kendi adıyla okunur. */
 .sa-taleplerim [data-kip="kart"] .sa-tl-kalem { justify-items: end; text-align: end; }

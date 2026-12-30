@@ -28,7 +28,7 @@ describe('plan (gerçek PostgreSQL): art arda taslak taşıması (5519)', () => 
   const ops = (t: TaslakCevabi): Record<string, Yer> => (t.calisma as unknown as Calisma).plan!.ops;
   const yakin = (a: number, b: number, ne: string): void => { assert.ok(Math.abs(a - b) < 0.01, `${ne}: ${String(a)} ile ${String(b)}`); };
   // Taslağın oynatma alanları kişiye verilmez.
-  const temiz = (govde: string, ne: string): void => { for (const alan of ['gorulen', 'dizilmemis', 'onceki"', 'bitis0']) assert.equal(govde.includes(alan), false, `${ne}: ${alan} dışarı verilmedi`); };
+  const temiz = (govde: string, ne: string): void => { for (const alan of ['gorulen', 'dizilmemis', 'onceki"', 'bitis0', 'yedek']) assert.equal(govde.includes(alan), false, `${ne}: ${alan} dışarı verilmedi`); };
 
   async function hazirla(kod: string, adet: number) {
     const sahip = durum().ortam!.sahip;
@@ -125,7 +125,7 @@ describe('plan (gerçek PostgreSQL): art arda taslak taşıması (5519)', () => 
     await doldur(5000);
     const b = await istek(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: await surumu(), komut: { ...komut, baslangic: 96 + 14 } });
     assert.equal(b.statusCode, 413, b.body.slice(0, 300));
-    assert.match(b.body, /Taslak çok büyüdü; bir kısmını uygulayıp yeniden deneyin\./); temiz(b.body, 'hata'); assert.ok(b.body.length < 500);
+    assert.match(b.body, /Taslak çok büyüdü; canlıya alın ya da bir kısmını geri alın\./); temiz(b.body, 'hata'); assert.ok(b.body.length < 500);
     await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
   });
 
@@ -146,6 +146,70 @@ describe('plan (gerçek PostgreSQL): art arda taslak taşıması (5519)', () => 
     assert.deepEqual(await isaretler(), [false, false, false, true, true, true]);
     assert.ok(d.taslak!.satirlar.every((s) => s.hata === null));
     for (const [i, S] of [48 + 9, 72 + 10, 96 + 9, 120 + 9].entries()) yakin(ops(d)[isler[i]!]!.S, S, `iş ${String(i)}`);
+    await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
+  });
+
+  test('5518 D1b: Geri al değişiklikten önceki planı aynen getirir ve dizme istemez; yedek dışarı verilmez, sınırda önce o düşer, bozuksa yok sayılır', async () => {
+    const { mk, isler } = await hazirla('TD', 4);
+    const yedekler = async (): Promise<boolean[]> => (await durum().ortam!.sahip.sorgu<{ y: boolean }>("SELECT x->'komut' ? 'yedek' AS y FROM plan_taslagi t, jsonb_array_elements(t.komutlar) WITH ORDINALITY AS e(x, sira) ORDER BY sira")).map((q) => q.y);
+    const geri = async (): Promise<TaslakCevabi> => { const r = await istek(c.planlama, 'POST', `${TASLAK}/geri-al`, { taslakSurumu: await surumu() }); assert.equal(r.statusCode, 200, r.body); temiz(r.body, 'geri al cevabı'); return r.json<TaslakCevabi>(); };
+    const bekleyen = (t: TaslakCevabi): number => ((t.calisma as unknown as { bekleyen?: unknown[] }).bekleyen ?? []).length;
+    // Oynatma anı her okumada yenidir; öteki bütün alanlar karşılaştırılır.
+    const ayni = (t: TaslakCevabi): unknown => JSON.parse(JSON.stringify(t.calisma, (k, v: unknown) => (k === 't' || k === 'zaman' ? undefined : v)));
+    const d1 = await tasiVeDiz(isler[0]!, mk, 48 + 9), d2 = await tasiVeDiz(isler[1]!, mk, 72 + 10);
+    assert.deepEqual(await yedekler(), [false, true, false, false]);
+    assert.notDeepEqual(ops(d2), ops(d1));
+    // İlk istek yalnız dizmeyi alır: plan güncel sayılmaz. İkincisi değişikliği alır: önceki görünüm bire bir döner.
+    assert.ok(bekleyen(await geri()) > 0, 'yarıda kalan Geri al');
+    const g = await geri();
+    assert.deepEqual(ayni(g), ayni(d1)); assert.deepEqual(g.taslak!.satirlar, d1.taslak!.satirlar); assert.equal(bekleyen(g), 0);
+    assert.deepEqual(ayni(await tamam<TaslakCevabi>(c.planlama, 'GET', TASLAK)), ayni(d1), 'yenileyince aynı');
+    // Sınır: yedek sonraki komutta 4 MB'ı aştırırsa komut reddedilmez, yedek düşer.
+    await tasiVeDiz(isler[1]!, mk, 72 + 10);
+    const sahip = durum().ortam!.sahip;
+    await sahip.sorgu("UPDATE plan_taslagi SET komutlar = jsonb_set(komutlar, '{1,komut,yedek,plan,dolgu}', to_jsonb(repeat('x', 4200000)))", []);
+    const y = await istek(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: await surumu(), komut: { tur: 'tasi', isId: isler[2]!, tezgah: mk, baslangic: 96 + 9 } });
+    assert.equal(y.statusCode, 200, y.body.slice(0, 300)); assert.deepEqual(await yedekler(), [false, false, false, false, false]);
+    await geri(); await geri();
+    assert.ok(bekleyen(await geri()) > 0, 'yedek yoksa yeniden dizilir');
+    await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
+    // Bozuk yedek satırı düşürmez.
+    const e1 = await tasiVeDiz(isler[0]!, mk, 48 + 9); await tasiVeDiz(isler[1]!, mk, 72 + 10);
+    await sahip.sorgu("UPDATE plan_taslagi SET komutlar = jsonb_set(komutlar, '{1,komut,yedek,onceki}', '3'::jsonb)", []);
+    await geri(); const b = await geri();
+    assert.deepEqual(b.taslak!.satirlar, e1.taslak!.satirlar); assert.ok(bekleyen(b) > 0);
+    await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
+  });
+
+  test('5518 D1b: beklemeden yazılan on karışık değişiklik ve arada Geri al düşmez; tek hesap hepsini dizer, elle sıra ve son taşıma tutar', async () => {
+    const { mk, isler } = await hazirla('TE', 5);
+    const [a, b, d, e, f] = isler as [string, string, string, string, string];
+    const bekleyen = (t: TaslakCevabi): number => ((t.calisma as unknown as { bekleyen?: unknown[] }).bekleyen ?? []).length;
+    const tasi = (isId: string, baslangic: number) => ({ tur: 'tasi', isId, tezgah: mk, baslangic });
+    const sirala = (isId: string, sira: string[]) => ({ tur: 'istasyon-sira', tezgah: mk, isId, sira });
+    const adimlar: (Record<string, unknown> | 'geri')[] = [
+      tasi(a, 48 + 9), sirala(d, [d, b]), tasi(e, 72 + 9), 'geri', sirala(f, [d, f, b]), tasi(e, 96 + 9),
+      { tur: 'istasyon-sira-kaldir', tezgahlar: [mk] }, sirala(f, [f, b, d]), tasi(a, 48 + 10), 'geri', tasi(a, 48 + 11), sirala(b, [f, d, b]),
+    ];
+    let son: TaslakCevabi | null = null, n = 0;
+    for (const [i, x] of adimlar.entries()) {
+      const r = x === 'geri' ? await istek(c.planlama, 'POST', `${TASLAK}/geri-al`, { taslakSurumu: await surumu() }) : await istek(c.planlama, 'POST', `${TASLAK}/komut`, { taslakSurumu: await surumu(), komut: x });
+      assert.equal(r.statusCode, 200, `${String(i)}: ${r.body}`); temiz(r.body, String(i));
+      son = r.json<TaslakCevabi>(); n += x === 'geri' ? -1 : 1;
+      assert.equal(son.taslak!.satirlar.length, n, `${String(i)}: satır sayısı`);
+      assert.ok(son.taslak!.satirlar.every((q) => q.hata === null), JSON.stringify(son.taslak!.satirlar));
+      assert.ok(bekleyen(son) > 0, `${String(i)}: dizilmeyi bekler`);
+    }
+    const taslakSurumu = son!.taslak!.surum;
+    const { is } = await tamam<{ is: string }>(c.planlama, 'POST', `${TASLAK}/degerlendirme`, { taslakSurumu, istek: { tur: 'plan-uygula', isler: ['*'] } });
+    await bekle(is);
+    const g = await tamam<TaslakCevabi>(c.planlama, 'POST', `${TASLAK}/diz`, { taslakSurumu, is });
+    assert.equal(bekleyen(g), 0); assert.ok(g.taslak!.satirlar.every((q) => q.hata === null));
+    const o = ops(g);
+    assert.equal(Object.keys(o).filter((k) => isler.includes(k)).length, 5, 'hiçbir iş düşmedi');
+    yakin(o[a]!.S, 48 + 11, 'son taşıma'); yakin(o[e]!.S, 96 + 9, 'geri alınandan sonraki taşıma');
+    assert.ok(o[f]!.S < o[d]!.S && o[d]!.S < o[b]!.S, `elle sıra: ${JSON.stringify([o[f], o[d], o[b]])}`);
+    assert.deepEqual(ops(await tamam<TaslakCevabi>(c.planlama, 'GET', TASLAK)), o, 'yenileyince aynı');
     await tamam(c.planlama, 'POST', `${TASLAK}/vazgec`, { taslakSurumu: await surumu() });
   });
 });

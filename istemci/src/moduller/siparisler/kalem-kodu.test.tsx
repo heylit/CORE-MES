@@ -401,7 +401,7 @@ describe('5044 teklif ve RFQ kaleminde malzeme kodu', () => {
     kodGir(1, 'ORN-KILO');
     await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-KILO'));
     odakla(kutu(1)); yaz(kutu(1), 'ORN-YOK'); tabla(1);
-    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç (1 eksik)" }));
     await ses();
     expect(yazmalar).toHaveLength(0);
     odakla(kutu(1)); yaz(kutu(1), ''); tabla(1);

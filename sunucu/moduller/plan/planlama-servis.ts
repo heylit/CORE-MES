@@ -38,7 +38,7 @@ import { sureOgrenmesi } from './ogrenme.ts';
 import { planGirdisi, yeniCalisma, type KaynakOkumasi } from './plan-girdisi.ts';
 import {
   acikSiparisSatirlari, adimAdetleriMotora, motorAnahtarlari, type AcikSiparisGelisi, ayarCevir, gelisleriBirlestir, bitisAkisiEkle, calisanAdimlariCevir, durusOkumaSonuYaz, gerekenTarihler, planAni, planGunu,
-  kaldirilanKilitler, planSaati,
+  kaldirilanKilitler, kilitliRotaFarkliMi, planSaati,
 } from './planlama-kurallar.ts';
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
@@ -103,8 +103,11 @@ export async function planlamaKayitlari(db: Db, kullanici: Kullanici): Promise<K
 }
 
 // Çalışmaya giden her yazma (kayıt, sürüme dönüş) aynı denetimden geçer; yoksa kilit sürüme dönüşle yetkisiz kalkardı.
-export function kilitKaldirmaDenetimi(kullanici: Kullanici, onceki: unknown, yeni: unknown): void {
-  if (!islemVarMi(kullanici, 'plan.kilitle') && kaldirilanKilitler(onceki, yeni).length > 0) throw yetkiYok('Kilidi kaldırmak plan kilitleme yetkisi ister.');
+// Kilitli emrin rotası iki değerde ayrıysa (5557) kilit bugünkü rotadaki operasyonuyla aranır; bugünkü rota ancak o zaman okunur.
+export async function kilitKaldirmaDenetimi(db: Db, kullanici: Kullanici, onceki: unknown, yeni: unknown): Promise<void> {
+  if (islemVarMi(kullanici, 'plan.kilitle')) return;
+  const bugun = kilitliRotaFarkliMi(onceki, yeni) ? (await planlamaCalismasi(db, PLAN_MOTORU_OKUYUCUSU)).calisma : null;
+  if (kaldirilanKilitler(onceki, yeni, bugun).length > 0) throw yetkiYok('Kilidi kaldırmak plan kilitleme yetkisi ister.');
 }
 
 export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGovdesi, gonderim = false): Promise<YazCevabi> {
@@ -119,7 +122,7 @@ export async function planlamaYaz(db: Db, kullanici: Kullanici, g: PlanlamaYazGo
   // Bitiş tarihi akışını sunucu yazar (455/2 a); eklenen satırlarla değer yeniden boyut denetiminden geçer.
   const calisma = g.anahtar === PLANLAMA_ANAHTARI && g.bicim === 'json';
   const onceki = calisma && mevcut !== null ? (await sorgular.planlamaKaydi(db, g.anahtar))?.deger : null;
-  if (calisma && onceki != null) kilitKaldirmaDenetimi(kullanici, onceki, g.deger);
+  if (calisma && onceki != null) await kilitKaldirmaDenetimi(db, kullanici, onceki, g.deger);
   const gor = gorunum(kullanici);
   const gelen = calisma && !hepsiniGorur(gor) ? paraAlanlariniKoru(g.deger, onceki ?? null, gor) : g.deger;
   const deger = calisma ? bitisAkisiEkle(saklanmayanAlanlariCikar(gelen), onceki, kullanici.ad, Date.now()) : g.deger;

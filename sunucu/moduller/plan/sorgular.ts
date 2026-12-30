@@ -759,13 +759,16 @@ export const emirTahminleri = (db: Db, baslangic: Date): Promise<EmirTahminiSati
       to_json(e.tahmini_bitis) #>> '{}' AS "tahminiBitis", e.termin::text AS termin
     FROM plan_olcumu_emri e JOIN plan_olcumu o ON o.id = e.olcum_id WHERE o.zaman >= $1 ORDER BY o.zaman, o.id, e.uretim_emri_id`, [baslangic]);
 
+export const PLAN_ADEDI_IZI = 'Elle yazılan plan adedi';
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {
   if (kartlar.length === 0) return [];
   return db.sorgu<MalzemeKartiIzi>(
     `WITH k AS (SELECT * FROM unnest($1::int[], $2::text[], $3::text[]) AS k(no, kod, kimlik))
      SELECT k.no, 'Planlama kaydı' AS kayit, 'olasi' AS tur, count(*)::int AS adet, min(t.anahtar)::text AS ornek
-       FROM k JOIN plan_planlama_kaydi t ON jsonb_path_exists(t.deger, $4::jsonpath, jsonb_build_object('no', k.no, 'kod', k.kod, 'kimlik', k.kimlik)) GROUP BY k.no`,
+       FROM k JOIN plan_planlama_kaydi t ON jsonb_path_exists(t.deger, $4::jsonpath, jsonb_build_object('no', k.no, 'kod', k.kod, 'kimlik', k.kimlik)) GROUP BY k.no
+     UNION ALL
+     SELECT k.no, '${PLAN_ADEDI_IZI}', 'kesin', count(*)::int, to_char(min(a.ay), 'YYYY-MM') FROM k JOIN plan_urun_aylik_adet a ON a.malzeme_no = k.no GROUP BY k.no`,
     [...malzemeKartiIzParametreleri(kartlar), MALZEME_KARTI_IZ_YOLU],
   );
 }
@@ -857,3 +860,30 @@ export const canliyaAlinanlarSonra = (db: Db, an: string): Promise<CanliyaAlinan
 export const defterSonra = async (db: Db, an: string, olaylar: readonly string[], sinir: number): Promise<DefterOkumasi[]> =>
   (await db.sorgu<DefterOkumasi>(`SELECT id::int AS id, olay, bekleyen_id AS "bekleyenId", ne, ayrinti, isler, gerekce, kisi_id AS "kisiId", zaman
               FROM plan_degisiklik_defteri WHERE zaman > $1::timestamptz AND olay = ANY($2::text[]) ORDER BY id DESC LIMIT $3`, [an, [...olaylar], sinir])).reverse();
+
+/* ---------------- 5548: elle yazılan aylık plan adedi ---------------- */
+
+export interface UrunPlaniSatiri { malzemeNo: number; surum: number; yazan: number; yazildi: string; aylar: { ay: string; adet: number; gelen: number }[] }
+// Ay satırı olmayan plan da döner: sürümü sonraki yazmanın beklediğidir.
+export const urunPlanlari = (db: Db): Promise<UrunPlaniSatiri[]> => db.sorgu(
+  `SELECT p.malzeme_no AS "malzemeNo", p.surum, p.yazan_kisi_id AS yazan, to_json(p.yazildi) #>> '{}' AS yazildi,
+          coalesce(json_agg(json_build_object('ay', to_char(a.ay, 'YYYY-MM'), 'adet', a.adet, 'gelen', a.gelen_adet) ORDER BY a.ay) FILTER (WHERE a.ay IS NOT NULL), '[]') AS aylar
+     FROM plan_urun_plani p LEFT JOIN plan_urun_aylik_adet a USING (malzeme_no)
+    GROUP BY p.malzeme_no ORDER BY p.malzeme_no`);
+export const urunPlaniAySayisi = async (db: Db, malzemeNo: number): Promise<number> =>
+  (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM plan_urun_aylik_adet WHERE malzeme_no = $1', [malzemeNo]))?.n ?? 0;
+// Beklenen sürüm yoksa plan ilk kez açılır. Satır dönmezse başkası önce yazmıştır; aynı anda açan iki kişiden ikincisi de buraya düşer.
+export async function urunPlaniSurumle(db: Db, malzemeNo: number, beklenen: number | null, kisiId: number): Promise<number | null> {
+  return (await (beklenen === null
+    ? db.tek<{ surum: number }>('INSERT INTO plan_urun_plani (malzeme_no, yazan_kisi_id) VALUES ($1, $2) ON CONFLICT (malzeme_no) DO NOTHING RETURNING surum', [malzemeNo, kisiId])
+    : db.tek<{ surum: number }>('UPDATE plan_urun_plani SET surum = surum + 1, yazan_kisi_id = $3, yazildi = now() WHERE malzeme_no = $1 AND surum = $2 RETURNING surum', [malzemeNo, beklenen, kisiId])
+  ))?.surum ?? null;
+}
+export async function urunPlaniAylariniYaz(db: Db, malzemeNo: number, aylar: readonly { ay: string; adet: number; gelen: number }[]): Promise<void> {
+  await db.sorgu('DELETE FROM plan_urun_aylik_adet WHERE malzeme_no = $1', [malzemeNo]);
+  if (aylar.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO plan_urun_aylik_adet (malzeme_no, ay, adet, gelen_adet)
+     SELECT $1, (x.ay || '-01')::date, x.adet, x.gelen FROM unnest($2::text[], $3::numeric[], $4::numeric[]) AS x (ay, adet, gelen)`,
+    [malzemeNo, aylar.map((a) => a.ay), aylar.map((a) => a.adet), aylar.map((a) => a.gelen)]);
+}

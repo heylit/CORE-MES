@@ -205,7 +205,7 @@ export interface CozumIstegi extends PlanBenzetimi {
   simdi: string;
   kuyruklar: { makineId: number; anahtarlar: string[] }[];
   sabitler: { anahtar: string; makineId: number; baslangic: string; bitis: string }[];
-  calisanlar: { anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number }[];
+  calisanlar: { anahtar: string; makineId: number | null; baslangic: string | null; sayimAni: string | null; kalanVerimliDk: number; gecmisCalisma?: { bugun: string; araliklar: { baslangic: string; bitis: string }[] } }[];
   // 512 1 a: plan taslağının kabul edilmiş ek vardiyaları (gün takvim günü); verilirse çalışmanın ek vardiyalarının yerine geçer.
   // 3282 2a-2: personelId tezgâhı çalıştıracak kişi (boş: motorun sanal kişisi).
   ekMesai?: { makineId: number; gun: string; vardiyaId: number; personelId?: number | null }[];
@@ -259,6 +259,8 @@ function calismaKodu(): string {
 // ufukDisi (3484 c): işin ayardaki ufuktan sonraki çalışma saati; ufuk bu emir için uzadı, S ve C gerçektir.
 export interface CalismaIslemi { id: string; m: string; S: number; C: number; bitti: boolean; basladi?: boolean; ufukDisi?: number; payAdet?: number; elenenPay?: number; takim?: { id: string; n: number; dk: number; at: number | null }[] }
 export interface CalismaPlani {
+  // Elle ayarlar (kilit, bölme, w) kimlik ile aynı anahtarlarla; kayıttaki çalışma eski rotanın anahtarlarını taşıyabilir (5557).
+  ayar: { locks?: unknown; elleBol?: unknown; w?: unknown };
   // Planın saat ekseninin başlangıç günü ('GGGG-AA-GG').
   baslangic: string;
   guncel: boolean;

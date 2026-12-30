@@ -2983,7 +2983,7 @@ export const lotSayaclari = z.object({
 export type LotSayaclari = z.output<typeof lotSayaclari>;
 // 5515: yazılım hatasından etkilenmiş olabilecek işler; gece hesaplanır, kesin sonuç değildir. miktar en çok adettir, birim doluysa stok birimiyledir.
 // once: beklemeden bakılacak. elde: parçanın sevk edilmemiş kısmı var. zaman null: henüz hesaplanmadı; guncel false: son gecenin hesabı yapılamadı, liste zaman'ınkidir.
-export const BAKILACAK_IS_NEDENLERI = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'kararda', 'takili', 'girmeyen'] as const;
+export const BAKILACAK_IS_NEDENLERI = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu', 'kararda', 'takili', 'girmeyen', 'eksik-teslim', 'donen-malzeme'] as const;
 export type BakilacakIsNedeni = typeof BAKILACAK_IS_NEDENLERI[number];
 export const bakilacakIs = z.object({
   anahtar: z.string(), neden: z.enum(BAKILACAK_IS_NEDENLERI), once: z.boolean(), emirId: z.number().int().nullable(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(),
@@ -2992,6 +2992,14 @@ export const bakilacakIs = z.object({
 export type BakilacakIs = z.output<typeof bakilacakIs>;
 export const bakilacakIslerCevabi = z.object({ zaman: zamanSemasi.nullable(), guncel: z.boolean(), satirSayisi: z.number().int(), satirlar: z.array(bakilacakIs) });
 export type BakilacakIslerCevabi = z.output<typeof bakilacakIslerCevabi>;
+// 5588: alım kaleminden siparişsiz alınmış teslim. cift: aynı mal siparişin satırından da alınmış; bagsiz: sipariş aynı malı hâlâ bekliyor.
+export const siparissizTeslim = z.object({
+  tur: z.enum(['cift', 'bagsiz']), satirId: z.number().int(), malKabulId: z.number().int(), malKabulNo: z.string(), zaman: zamanSemasi,
+  malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(), miktar: ondalikMetinSemasi,
+  siparisNo: z.string(), siparistenGelen: ondalikMetinSemasi,
+  siparisKabulleri: z.array(z.object({ id: z.number().int(), no: z.string(), zaman: zamanSemasi })),
+});
+export type SiparissizTeslim = z.output<typeof siparissizTeslim>;
 export const defterFarklariCevabi = z.object({
   kararIzleri: z.array(kararIzi),
   // null: ayar kapalı (stok.parca-sahibi).
@@ -3004,6 +3012,7 @@ export const defterFarklariCevabi = z.object({
   stokSatiri: z.number().int(),
   // Yalnız sayfanın okumasında dolar; elle istenen denetim hesaplamaz.
   lotSayilari: lotSayilari.optional(),
+  siparissizTeslimler: z.array(siparissizTeslim).optional(),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   lotSayaclari: lotSayaclari.nullable().optional(),
 });

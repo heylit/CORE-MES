@@ -93,7 +93,8 @@ export const hazirlikKaldi = (a: { calisiyor: boolean; islenen: number; islenenA
 export const fireliAdet = (adet: number, fireYuzde: number): number => (fireYuzde > 0 && fireYuzde < 100 ? adet / (1 - fireYuzde / 100) : adet);
 
 // ---------- kapasite ----------
-export interface IstasyonAylari { gun: (number | null)[]; takvimDk: (number | null)[]; takvimsiz: number }
+export interface IstasyonAylari { gun: (number | null)[]; takvimDk: (number | null)[]; tezgahGun: (number | null)[]; bosCumartesi: (number | null)[]; takvimsiz: number }
+const cumartesiMi = (tarih: string): boolean => new Date(`${tarih}T00:00:00Z`).getUTCDay() === 6;
 export interface TakvimParcasi { bas: number; bit: number }
 // Takvimin tek okuması gün sınırlıdır; dönem ardışık, üst üste binmeyen parçalara bölünür. Bitiş günü dahildir (calismaTakvimleri gibi).
 export const takvimParcalari = (bas: string, son: string, enCokGun: number): { baslangic: string; bitis: string }[] => {
@@ -109,6 +110,7 @@ export const takvimParcalari = (bas: string, son: string, enCokGun: number): { b
 export function istasyonAylari(kaynaklar: readonly (readonly { takvim: KaynakTakvimi | null; parca: TakvimParcasi }[])[], paylar: readonly number[], aylar: readonly AyPenceresi[], simdi: number): IstasyonAylari {
   const dk = aylar.map(() => 0);
   const gunler = aylar.map(() => new Set<string>());
+  const tezgahGun = aylar.map(() => 0), bosCumartesi = aylar.map(() => 0);
   const sira = new Map(aylar.map((a, i) => [a.ay, i]));
   let takvimsiz = 0;
   kaynaklar.forEach((parcalar, x) => {
@@ -116,20 +118,28 @@ export function istasyonAylari(kaynaklar: readonly (readonly { takvim: KaynakTak
     if (parcalar.every((p) => vardiyasiTanimsiz(p.takvim))) { takvimsiz += 1; return; }
     for (const { takvim, parca } of parcalar) {
       if (takvim === null) continue;
-      for (const g of takvim.gunler) if (g.dakika > 0) { const i = sira.get(g.tarih.slice(0, 7)); if (i !== undefined) gunler[i]!.add(g.tarih); }
+      const pay = paylar[x] ?? 1;
+      for (const g of takvim.gunler) {
+        const i = sira.get(g.tarih.slice(0, 7));
+        if (i === undefined) continue;
+        if (g.dakika > 0) { gunler[i]!.add(g.tarih); tezgahGun[i]! += pay; }
+        // Tatil, kapalı gün, izin ve ayrılmış kişinin günü çalışılacak Cumartesi değildir; bugün de sayılmaz, bir kısmı geçmiştir.
+        else if (cumartesiMi(g.tarih) && g.kapali == null && g.izinli !== true && g.ayrildi !== true && tesisGunBasi(g.tarih) > simdi) bosCumartesi[i]! += pay;
+      }
       for (const a of takvim.araliklar) {
         const bas = Math.max(Date.parse(a.baslangic), parca.bas, simdi), bit = Math.min(Date.parse(a.bitis), parca.bit);
         if (bas >= bit) continue;
         for (const [i, ay] of aylar.entries()) {
           if (ay.bit <= bas) continue;
           if (ay.bas >= bit) break;
-          dk[i]! += ((Math.min(bit, ay.bit) - Math.max(bas, ay.bas)) / DAKIKA) * (paylar[x] ?? 1);
+          dk[i]! += ((Math.min(bit, ay.bit) - Math.max(bas, ay.bas)) / DAKIKA) * pay;
         }
       }
     }
   });
   const bilinen = kaynaklar.length > takvimsiz;
-  return { gun: gunler.map((g) => (bilinen ? g.size : null)), takvimDk: dk.map((d) => (bilinen ? d : null)), takvimsiz };
+  const yaz = (l: readonly number[]): (number | null)[] => l.map((n) => (bilinen ? n : null));
+  return { gun: yaz(gunler.map((g) => g.size)), takvimDk: yaz(dk), tezgahGun: yaz(tezgahGun), bosCumartesi: yaz(bosCumartesi), takvimsiz };
 }
 
 // ---------- etkinlik ----------
@@ -140,11 +150,13 @@ export function kullanilabilirlikOku(calisma: unknown): { oran: number; varsayil
   const v = Number(nesne(nesne(nesne(calisma)?.['D'])?.['maliyetSis'])?.['verim']);
   return Number.isFinite(v) && v > 0 && v <= 100 ? { oran: v / 100, varsayilan: false } : { oran: VARSAYILAN_KULLANILABILIRLIK / 100, varsayilan: true };
 }
-export interface IstasyonOlcusu { performans: number | null; kalite: number | null; suresizSaglam: number }
-// Gerçekleşende hız = performans x kalite; ölçü eksikse (hiç iş yok, standart süresi olmayan sağlam) istasyonun plan verimi kullanılır.
-export function hizOrani(planVerimi: number, olcu: IstasyonOlcusu | undefined, gerceklesen: boolean): { oran: number; olcum: 'olculdu' | 'yetersiz' | 'kapsam-disi' | null } {
-  if (!gerceklesen) return { oran: planVerimi, olcum: null };
-  if (olcu === undefined) return { oran: planVerimi, olcum: 'kapsam-disi' };
-  const oran = (olcu.performans ?? 0) * (olcu.kalite ?? 0);
-  return oran > 0 && olcu.suresizSaglam === 0 ? { oran, olcum: 'olculdu' } : { oran: planVerimi, olcum: 'yetersiz' };
+export interface IstasyonOlcusu { performans: number | null; kalite: number | null; suresizSaglam: number; calismaDk: number }
+// Birkaç saatlik işin hızı üç aylık ortalama sayılmaz (VARSAYIM: bir haftalık tek vardiya).
+export const EN_AZ_OLCUM_DK = 40 * 60;
+// Gerçekleşende hız = performans x kalite; ölçü eksikse (az iş, standart süresi olmayan sağlam) istasyonun plan verimi kullanılır.
+export function hizOrani(planVerimi: number, olcu: IstasyonOlcusu | undefined, gerceklesen: boolean): { oran: number; olcum: 'olculdu' | 'yetersiz' | 'kapsam-disi' | null; olcumSaat: number | null } {
+  if (!gerceklesen) return { oran: planVerimi, olcum: null, olcumSaat: null };
+  if (olcu === undefined) return { oran: planVerimi, olcum: 'kapsam-disi', olcumSaat: null };
+  const oran = (olcu.performans ?? 0) * (olcu.kalite ?? 0), olcumSaat = olcu.calismaDk / 60;
+  return oran > 0 && olcu.suresizSaglam === 0 && olcu.calismaDk >= EN_AZ_OLCUM_DK ? { oran, olcum: 'olculdu', olcumSaat } : { oran: planVerimi, olcum: 'yetersiz', olcumSaat };
 }

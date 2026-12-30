@@ -4,7 +4,7 @@ import {
   KARNE_SINIF_ALT_SINIRLARI, LOT_KARARLARI, LOT_KARAR_PUANI, TESLIM_TOLERANS_GUNU,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  FaaliyetTuru, FirmaCrmDurumu, FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
+  FaaliyetTuru, FirmaCrmDurumu, FirmaKimligi, FirmaTuru, HataliParca, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
 // Müşteri ve tedarikçi iş kuralları (saf). Numara (MT-n) KURAL-TEST.md ile aynıdır; finanstan gelenlerin eski numarası parantezde.
@@ -241,6 +241,13 @@ export function karneHesapla(s: KarneSayilari, agirliklar: KarneAgirliklari, hes
     sinif: puan === null || yetersizVeri ? null : karneSinifiBul(puan),
     yetersizVeri,
   };
+}
+
+// 5579: giriş kontrolünün adetle sayılan lotları; hatalı parça kararı ne olursa olsun (kabul, şartlı, red) hatalı sayılır. Gelen parça yoksa null.
+export interface LotAdedi { gelen: number; hatali: number }
+export function hataliParcaOrani(lotlar: readonly LotAdedi[]): HataliParca | null {
+  const gelen = lotlar.reduce((t, l) => t + l.gelen, 0), hatali = lotlar.reduce((t, l) => t + l.hatali, 0);
+  return gelen <= 0 ? null : { lot: lotlar.length, gelen, hatali, milyonda: Math.round((hatali / gelen) * 1_000_000) };
 }
 
 // MT-33: ağırlık değişikliği okunan geçerli sürüm üzerine yapılır (arada başkası değiştirdiyse çakışma); toplam 100'dür (şema ve kısıt).

@@ -165,7 +165,7 @@ test.describe('5502 sipariş formu', () => {
         const o = await page.locator('.tc-ozf').evaluate((f) => {
           const satir = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; };
           const bolunen = (e: Element) => { const y = e.firstChild as Text; let bas = 0; return y.data.split(' ').filter((s) => { const r = document.createRange(); r.setStart(y, bas); r.setEnd(y, bas + s.length); bas += s.length + 1; return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size > 1; }); };
-          return { satir: satir(f.querySelector('.tc-ozf button[type=submit]')!), bolunen: [...f.querySelectorAll('.tc-ozf-sonuc > b, .tc-ozf-bolme > summary > small')].flatMap(bolunen) };
+          return { satir: satir(f.querySelector('.tc-ozf button[type=submit] > span')!), bolunen: [...f.querySelectorAll('.tc-ozf-sonuc > b, .tc-ozf-bolme > summary > small')].flatMap(bolunen) };
         });
         expect(o.bolunen, `${String(width)}x${String(height)} ${String(buyuk)}`).toEqual([]);
         expect(o.satir, `${String(width)}x${String(height)} ${String(buyuk)}`).toBeLessThanOrEqual(2);
@@ -180,6 +180,7 @@ test.describe('5502 sipariş formu', () => {
     await ac(`/siparisler/${String(await taslak(page, 2))}/duzenle`);
     await expect(miktar(page, 2)).toBeVisible();
     expect(await kesilen(page)).toEqual([]);
+    await expect(page.getByRole('button', { name: 'PDF indir' })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     for (const [width, height] of [[360, 414], [277, 319]] as const) {
       await page.setViewportSize({ width, height });

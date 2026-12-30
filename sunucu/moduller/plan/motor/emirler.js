@@ -63,7 +63,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const kuyruktaki = new Set(istek.kuyruklar.flatMap(q => q.anahtarlar));
   const calisanlar = istek.calisanlar.filter(c => c.makineId != null && !kuyruktaki.has(c.anahtar)).map(c => {
     const o = okunan.get(c.anahtar) || {};
-    return { anahtar: c.anahtar, makineId: String(c.makineId), baslangic: c.baslangic, sayimAni: dakikaSonu(c.sayimAni), kalanVerimliDk: c.kalanVerimliDk, saglam: o.saglam, adet: o.adet };
+    return { anahtar: c.anahtar, makineId: String(c.makineId), baslangic: c.baslangic, sayimAni: dakikaSonu(c.sayimAni), kalanVerimliDk: c.kalanVerimliDk, saglam: o.saglam, adet: o.adet, ...(c.gecmisCalisma ? { gecmisCalisma: c.gecmisCalisma } : {}) };
   });
   const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;

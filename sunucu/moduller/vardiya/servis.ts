@@ -515,8 +515,10 @@ function araligiDenetle(a: TakvimAraligiGirdisi): number {
 // haritada null'dır: sürekli çalışma uydurulmaz.
 // yalnizDuzen (4931): planlı duruş, izin ve işten ayrılma sayılmaz; kaynağın vardiya düzenine (ve fazla mesaiye) göre açık olduğu saatlerdir.
 // Vardiyası kaldırılan iş merkezi ve kişi kapalıdır (0 dakika, vardiyaTanimli); hiç vardiyası olmamış kaynak tanımsız kalır.
-export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, yalnizDuzen = false): Promise<Map<string, KaynakTakvimi | null>> {
-  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik, 0, yalnizDuzen))].map(([k, h]) => [k, h?.takvim ?? null]));
+// vardiyasizGunKapali (5605): kişi, vardiyasının olmadığı günde (vardiyası ileride başlıyor ya da kalkmış) iş merkezinin vardiyalarını almaz; o
+// güne yazılmış fazla mesai yine çalışmadır. İleriye bakan plan ister; geçmişi sayan okuyanlar VR-08'le kalır, yoksa eski ayların sayısı değişirdi.
+export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, yalnizDuzen = false, vardiyasizGunKapali = false): Promise<Map<string, KaynakTakvimi | null>> {
+  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik, 0, yalnizDuzen, yalnizDuzen || vardiyasizGunKapali))].map(([k, h]) => [k, h?.takvim ?? null]));
 }
 
 // Plan girdisi: aktif makinelerin aralıktaki planlı duruş gerçekleşmeleri (tesis geneli, iş merkezi ve istasyon duruşları makineye iner),
@@ -575,7 +577,7 @@ interface OrtakHesap { ortakDakikalar: readonly number[]; kur: (anlar: readonly 
 
 // basladigiGunSayisi: ilk kaç günün, o gün başlayan vardiyalarının net aralıkları ve bitişi de çevrilsin (günlük mesai ve Arkon gün kaydı
 // ister; ek dönüşüm ötekilere yüklenmez).
-async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0, yalnizDuzen = false): Promise<Map<string, TakvimHesabi | null>> {
+async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0, yalnizDuzen = false, vardiyasizGunKapali = yalnizDuzen): Promise<Map<string, TakvimHesabi | null>> {
   const gunSayisi = araligiDenetle(aralik);
   const sonuc = new Map<string, TakvimHesabi | null>();
   if (kaynaklar.length === 0) return sonuc;
@@ -685,10 +687,10 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const sonGun = kisiId === null ? null : sonGunler.get(kisiId) ?? null;
     // VR-34: aralıktaki her düzende iş merkezinin haftası ve kişinin vardiyası. İmza hepsini taşır: bugünkü düzeni aynı, geçmişi ayrı iki
     // kaynak takvimi paylaşmaz.
-    // yalnizDuzen: vardiyası olmayan kişi o gün çalışmaz (plan motoru da onu yalnız kendi vardiyasında çalıştırır).
+    // vardiyasizGunKapali: vardiyası olmayan kişi o gün çalışmaz (plan motoru da onu yalnız kendi vardiyasında çalıştırır).
     const haftalar = new Map(aralikDuzenleri.map((d, i) => {
       const vardiyaId = kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null;
-      return [d, { hafta: yalnizDuzen && kisiId !== null && vardiyaId === null ? [] : merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId }];
+      return [d, { hafta: vardiyasizGunKapali && kisiId !== null && vardiyaId === null ? [] : merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId }];
     }));
     const uyanMesailer = fazlaMesaiUyanlar(fazlaMesailer, { isMerkeziId: bag.isMerkeziId, istasyonId: bag.istasyonId, kisiId });
     const uyanDuruslar = kaynagaUyanlar(duruslar, bag.isMerkeziId, bag.istasyonId);
@@ -810,9 +812,9 @@ export async function basladigiGunTakvimi(db: Db, kaynak: TakvimKaynagi, tarih: 
 }
 
 // Toplu okuma (emek verimi ayı kişi x gün okur): anahtar `tur:id`, iç anahtar tarih; tek hesap turunda.
-export async function basladigiGunTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi): Promise<Map<string, Map<string, BasladigiGun> | null>> {
+export async function basladigiGunTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, vardiyasizGunKapali = false): Promise<Map<string, Map<string, BasladigiGun> | null>> {
   const gunSayisi = gunFarki(aralik.baslangic, aralik.bitis);
-  const hesaplar = await takvimleriHesapla(db, kaynaklar, aralik, Math.max(gunSayisi, 0));
+  const hesaplar = await takvimleriHesapla(db, kaynaklar, aralik, Math.max(gunSayisi, 0), false, vardiyasizGunKapali);
   return new Map([...hesaplar].map(([k, h]) => [k, h === null ? null : new Map(h.basladigiGunler.map(({ vardiyalar: _, ...g }, i) => [tarihEkle(aralik.baslangic, i), g]))]));
 }
 

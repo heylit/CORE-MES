@@ -7,7 +7,7 @@ import { S, nameOf } from '../merkez/store.ts';
 import { oneriHali } from '../merkez/oneri-talebi.ts';
 import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
-import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
+import { beklemeMetni, gecmisSuz, kararSuresi, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
 import { kendiSatiri, onaylaGorunur, satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
 import { KENDI_ONAYI_METNI } from '../merkez/karar-onayi.ts';
 import { islemSutunu } from '../ekran/islem-sutunu.tsx';
@@ -27,7 +27,6 @@ const DONEMLER: readonly { deger: Donem; baslik: string }[] = [
 ];
 const tl = (t: number | null) => (t === null ? null : `${t.toLocaleString('tr-TR', { maximumFractionDigits: 0 })} TL`);
 const zaman = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const gunFarki = (a: number, b: number) => Math.max(0, Math.round((b - a) / 86_400_000));
 
 // 4947: bekleyen karar ya da öneri onaylı yıl bütçesini aşıyor.
 const asimBekliyor = (s: Pick<OnayGecmisiSatiri, 'durum' | 'tur' | 'talepId'>): boolean => {
@@ -39,8 +38,8 @@ const kararKisisi = (s: Pick<OnayGecmisiSatiri, 'kararVerenAdi' | 'vekaletenAdi'
   (s.kararVerenAdi === null ? null : kararVeren({ name: s.kararVerenAdi, vekaleten: s.vekaletenAdi }));
 
 function kararMetni(s: OnayGecmisiSatiri, simdi: number): string {
-  if (s.karar !== null) return s.gonderim === null ? zaman(s.karar) : `${zaman(s.karar)} (${gunFarki(s.gonderim, s.karar)} gün)`;
-  return s.gonderim === null ? 'Bekliyor' : `${gunFarki(s.gonderim, simdi)} gündür bekliyor`;
+  if (s.karar !== null) return s.gonderim === null ? zaman(s.karar) : `${zaman(s.karar)} (${kararSuresi(s.gonderim, s.karar)})`;
+  return s.gonderim === null ? 'Bekliyor' : beklemeMetni(s.gonderim, simdi);
 }
 
 // 4454: her satır bir kalem. Onayın (talebin) alanları her satırda yazılır: süzme, sıralama ve CSV satır başına doğru kalır.
