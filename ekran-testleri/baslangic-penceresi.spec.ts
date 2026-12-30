@@ -91,6 +91,24 @@ test('Profilim’deki düğme başlangıç penceresini açar; "Aç" ikinci CORE 
   expect(await widgetVar(kucuk)).toBe(true);
 });
 
+test('elle açılmış sekmeden gelen başlangıç penceresi de o sekmeyi CORE MES sayar, ikincisini açmaz', async ({ page: sekme }) => {
+  await sekme.goto(ADRES);
+  await yaz(sekme, 'ornek.mudur', parola());
+  await expect(sekme.getByRole('navigation', { name: 'Ana menü' }).first()).toBeVisible();
+  await sekme.goto(`${ADRES}/profil#widget-ayari`);
+  expect(await sekme.evaluate(() => window.name)).toBe('');
+  const dugme = sekme.getByRole('button', { name: 'Başlangıç penceresi' });
+  await expect(dugme).toBeVisible();
+  const yeni = sekme.context().waitForEvent('page', (s) => s.url().includes('/baslat'));
+  await dugme.click();
+  const kucuk = await yeni;
+  await kucuk.getByRole('button', { name: 'Aç', exact: true }).click();
+  await expect.poll(() => widgetVar(kucuk)).toBe(true);
+  await kucuk.waitForTimeout(500);
+  expect(sekme.context().pages().filter((s) => s.url().startsWith('http'))).toHaveLength(2);
+  await expect(sekme).toHaveURL(/\/profil/);
+});
+
 test('CORE MES’ten çıkınca widget kapanır, giriş alanı gelir; başlangıçtan çıkınca CORE MES de çıkar (T8)', async ({ page }) => {
   const { program } = await basla(page);
   await program.getByRole('button', { name: /^Hesap/ }).first().click();
