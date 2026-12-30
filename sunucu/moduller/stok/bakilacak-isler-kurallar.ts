@@ -1,4 +1,5 @@
 import type { BakilacakIs, BakilacakIsNedeni } from '#paylasilan/sozlesme/stok.ts';
+import type { EksikDal } from '../uretim-emirleri/disari.ts';
 import type { DonusAkisi, DonusHareketi, EksikTeslim, GecenIs, GecenIsYeri, GirmeyenUrun, IslemeyenLot, KarisanIs } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515: hesabın satırlarından ekranın satırları. Miktar her zaman "en çok"tur; bilinmiyorsa null kalır.
@@ -105,6 +106,14 @@ export function girmeyenSatiri(u: GirmeyenUrun): Satir {
     ayrinti: [`Sayılan ${u.sayilan === null ? 'bilinmiyor' : String(u.sayilan)}, ürüne giren ${sade(u.giren)}`, `İstasyonda (${u.konumKod}) ${sade(u.kalan)} ham malzeme gibi duruyor`],
   };
 }
+
+export const eksikDalSatiri = (d: EksikDal & { engel: string | null }): Satir => ({
+  anahtar: `eksik-dal-${String(d.isEmriId)}`, neden: 'eksik-dal', emirId: d.emirId, opNo: d.opNo, miktar: String(d.eksik), malzemeId: null, sevkEdildi: false, elde: true,
+  ayrinti: [
+    `Sayılan ${String(d.sayilan)}, gereken ${String(d.gereken)}`, `Ayrı ilerleyen parti: ${d.partiler.join(', ')}`,
+    ...(d.engel === null ? [] : [d.engel]),
+  ],
+});
 
 export const satirSirasi = (a: BakilacakIs, b: BakilacakIs): number =>
   Number(b.once) - Number(a.once) || (a.emirNo ?? '').localeCompare(b.emirNo ?? '', 'tr') || (a.opNo ?? 0) - (b.opNo ?? 0) || a.anahtar.localeCompare(b.anahtar);
