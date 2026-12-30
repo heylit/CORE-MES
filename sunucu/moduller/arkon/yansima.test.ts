@@ -5137,9 +5137,9 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   test('4816: reddedilen lot ayıklanınca yeniden karara girer; adet ve ret kaydı tutmazsa, yetkisiz ve kapalı adımda yazılmaz; kabulde kalan serbesttir', async () => {
     const sahip = ortam!.sahip;
     // islenmis: kalite adımının girdisi önceki operasyondan geçmiş parçadır; verilmezse işlenmemiş malzeme.
-    const kur = async (paylar: readonly number[] = [], islenmis = false) => {
-      const r = await rotaliEmirKur({ girdi: true });
-      const [ie1, ie2] = (await isEmriIdleri(r.emirId)) as [number, number];
+    const kur = async (paylar: readonly number[] = [], islenmis = false, ucuncuIlkte = false) => {
+      const r = await rotaliEmirKur({ girdi: true, ucuncuIlkte });
+      const [ie1, ie2] = (await isEmriIdleri(r.emirId)) as unknown as [number, number];
       await sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
       await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = (SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK') WHERE id = $1", [ie2]);
       const hm = (await sahip.tek<{ no: number }>("SELECT min(no)::int AS no FROM malzeme_katalog_karti WHERE tur = 'hammadde' AND no > $1", [r.kart]))!.no;
@@ -5304,6 +5304,19 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = COALESCE(baslama, now()), bitis = now(), saglam_adet = 0 WHERE id = $1", [Number(/\d+$/.exec(kpk)![0])]);
     const kapali = await yaz(kpk, kabul({ yeniden: kpNo, N: 20 }));
     assert.deepEqual([kapali.durum, /iş emri/i.test(kapali.govde.mesaj ?? ''), await kayitSayisi(kpk), await kp.stok()], [409, true, 2, 'red=20'], kapali.govde.mesaj);
+
+    // 5625: reddedilen lot sonra bölündü. Ana iş yalnız kendi adedini kaldırır; kolun parçası, kolun kararı olmasa da, yeniden kabule açılmaz.
+    const ay = await kur([], false, true), ayk = ay.kimlikler[0]!;
+    assert.equal((await yaz(ayk, ret())).durum, 200);
+    const surum = Number((await sahip.tek<{ s: string }>('SELECT surum AS s FROM uretim_emri WHERE id = $1', [ay.r.emirId]))!.s);
+    const kol = await istek<{ altEmirId: number }>(yonetici, 'POST', `/adimli-emirler/${ay.r.emirId}/bol`, { adimSira: 2, adet: 8, birlesmeOpNo: 30, surum });
+    assert.equal(kol.durum, 200, JSON.stringify(kol.govde));
+    const ayRet = (await sunum(ayk))!;
+    assert.equal(ayRet.N, 12);
+    assert.equal((await yaz(ayk, kabul({ yeniden: ayRet.onceki, N: 12 }))).durum, 200);
+    assert.deepEqual([await ay.stok(), await sunum(ayk)], ['red=8 serbest=12', undefined], 'düğme yok');
+    assert.equal((await yaz(ayk, kabul({ yeniden: (await belge(ayk)).lotKarari.kayit.no, N: 12 }))).durum, 403);
+    assert.equal(await ay.stok(), 'red=8 serbest=12');
 
     // Bölünmüş işte adet payındır: öteki payın hatalısı düşülmez, kendi hatalısı düşülür. Kabul öteki lotu değiştirmez.
     const bol = await kur([12, 8]);
