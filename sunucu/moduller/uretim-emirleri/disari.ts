@@ -1396,6 +1396,7 @@ export {
   parcayiUsttenAlanKollar,
   planlamaKollari,
   planlamaKoluVar,
+  planlamaKollarininUstleri,
   planlamaUstleri,
 } from './sorgular/kapanis/sorgular.ts';
 
