@@ -196,7 +196,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(program.startsWith('mailto:teklif%40orn-a.example?cc=satinalma%40ornek.local&subject=')).toBe(true);
   });
 
-  it('hesap yok: neden Profil > E-posta hesabı bağlantısıyla; gönderilebilirken E-posta programında aç yok', async () => {
+  it('hesap yok: neden Profil > E-posta hesabı bağlantısıyla; gönderilebilirken neden yazılmaz', async () => {
     sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, hesapVar: false, engel: 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     expect(within(await screen.findByRole('note')).getByRole('link', { name: 'Profil > E-posta hesabı' }).getAttribute('href')).toBe('/profil#eposta-hesabi');
@@ -204,8 +204,28 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, HAZIRLIK), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     await screen.findByLabelText('CC');
-    expect(screen.queryByRole('link', { name: 'E-posta programında aç' })).toBeNull();
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  // 5673: sistemden gönderilebilen siparişte de kişi kendi programını seçebilir; Kime boşken düğme kaybolmaz, pasif durur.
+  it('Sipariş Emri gönderilebilirken "E-posta programında aç" ekli taslağı indirir, e-posta göndermez; Kime boşken pasif, yazınca açılır', async () => {
+    const SYOL = `/satin-alma-talepleri/${TALEP}/belge-epostasi/siparis-emri`;
+    const istekler = sunucuKur({
+      [`GET ${SYOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, kime: null, belge: { ad: 'Satinalma-Siparis-Emri-SP-ORN-1.pdf', no: 'SP-ORN-1', boyut: MB }, talepDosyalari: [],
+        sartname: { ad: 'ORN Genel Şartname.pdf', sayfa: 5, boyut: 3 * MB } } satisfies BelgeEpostasiHazirligiCevabi),
+      [`GET ${SYOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
+      [`POST ${SYOL}/taslak`]: () => json(200, { ad: 'Satinalma-Siparis-Emri-SP-ORN-1.eml', veri: btoa('X-Unsent: 1') }),
+    });
+    const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
+    pencereAc({ ...ISTEK, tur: 'siparis-emri' });
+    const program = await screen.findByRole('button', { name: 'E-posta programında aç' }) as HTMLButtonElement;
+    expect([program.disabled, program.title]).toEqual([true, 'Kime adresini yazın.']);
+    fireEvent.change(screen.getByRole('textbox', { name: /^Kime/ }), { target: { value: 'satis@orn-a.example' } });
+    expect([program.disabled, gonderDugmesi().disabled]).toEqual([false, false]);
+    fireEvent.click(program);
+    await waitFor(() => { expect(kaydet).toHaveBeenCalledWith(expect.any(Uint8Array), 'Satinalma-Siparis-Emri-SP-ORN-1.eml', 'message/rfc822'); });
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual([`${SYOL}/taslak`]);
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kime: 'satis@orn-a.example', sartname: true });
   });
 
   it('Test 16: onay penceresi adresi söyler; Vazgeç yazma yapmaz, pencere açık kalır', async () => {
