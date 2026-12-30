@@ -1234,7 +1234,7 @@ export async function fasonIsindenDonus(
   const girdiler = hazir === null ? {} : { girdiSatirlari: hazir.satirlar };
   const hareketId = await uretimAdiminiYaz(db, {
     uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest', tasinanStokta: true,
-    donenler: tasinanlar.flatMap((x) => x.t.lotlar.map((l) => ({ ...l, malzemeId: x.p.malzemeId, statuId: x.p.statuId }))), ...girdiler,
+    donenler: tasinanlar.flatMap((x) => x.t.lotlar.map((l) => ({ ...l, malzemeId: x.p.malzemeId, statuId: x.p.statuId }))), oncekiDonen: once.saglam + once.hurda, ...girdiler,
   }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
   return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart, firmada, pay, retAyri };
