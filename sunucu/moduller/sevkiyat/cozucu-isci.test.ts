@@ -36,7 +36,7 @@ test('4115: iş parçacığındaki çözüm ana iş parçacığındakiyle aynı 
 test('5104: iş parçacığı sürecin --import dosyalarını yüklemez (sunucunun açılışı her hesapta yinelenmez)', () => {
   const onYukleme = "data:text/javascript,import { isMainThread } from 'node:worker_threads'; console.log(isMainThread ? 'surec' : 'isci');";
   const kod = `import(${JSON.stringify(new URL('./cozucu-isci.ts', import.meta.url).href)}).then((m) => m.ayriCoz({ ag: {}, istekler: [] }, ${String(BOL)}));`;
-  const s = spawnSync(process.execPath, ['--import', onYukleme, '-e', kod], { encoding: 'utf8' });
+  const s = spawnSync(process.execPath, ['--import', onYukleme, '-e', kod], { encoding: 'utf8', timeout: BOL });
   assert.equal(s.status, 0, s.stderr);
   assert.equal(s.stdout.trim(), 'surec');
 });
@@ -90,4 +90,30 @@ test('4115: kurulamayan iş parçacığı ve sırada süresi dolan çözüm yer 
   // Yer sızsaydı bu çözümler sırada kalır, süre dolardı.
   const sonra = await Promise.all(yerler.map(() => ayriCoz({ ag, istekler: [istek('sure')] }, 30_000)));
   assert.equal(sonra.length, ESZAMANLI_COZUM);
+});
+
+test('5638: hesaplar açık iş parçacığını yeniden kullanır; süresi dolan ve hesabı düşen kapanır, yol ağı değişince yenisiyle hesaplanır', async () => {
+  let acilan = 0;
+  const say = () => { acilan++; };
+  const tek = (g: Partial<Parameters<typeof ayriCoz>[0]> = {}, sureMs = BOL) => ayriCoz({ ag, istekler: [istek('sure')], ...g }, sureMs);
+  // Önceki testlerden boşta kalanlar kapatılır: sayım bu testin açtıklarınadır.
+  await Promise.all(Array.from({ length: ESZAMANLI_COZUM }, () => assert.rejects(tek({}, 1), /saniyede hesaplanamadı/)));
+  process.on('worker', say);
+  try {
+    const ilk = await tek();
+    for (let i = 0; i < 4; i++) assert.deepEqual((await tek()).planlar, ilk.planlar);
+    assert.equal(acilan, 1, 'art arda hesap yeni iş parçacığı açmaz');
+    const seyrek = yolAgiKur(izgaraYolVerisi(20));
+    const { matris: _m, ...beklenen } = filoPlani(seyrek, FABRIKA, NOKTALAR, isler, araclar, secenek('sure'));
+    assert.notDeepEqual(beklenen, ilk.planlar[0], 'deneme ağları farklı plan vermeli');
+    assert.deepEqual((await tek({ ag: seyrek })).planlar[0], beklenen);
+    assert.deepEqual((await tek()).planlar, ilk.planlar);
+    assert.equal(acilan, 1);
+    await assert.rejects(tek({ istekler: [{ ...istek('sure'), noktalar: null as unknown as CozucuNoktasi[] }] }), TypeError);
+    assert.deepEqual((await tek()).planlar, ilk.planlar);
+    assert.equal(acilan, 2, 'hesabı düşen iş parçacığının yerine yenisi açılır');
+    await assert.rejects(tek({}, 1), /saniyede hesaplanamadı/);
+    assert.deepEqual((await tek()).planlar, ilk.planlar);
+    assert.equal(acilan, 3, 'süresi dolan iş parçacığının yerine yenisi açılır');
+  } finally { process.off('worker', say); }
 });
