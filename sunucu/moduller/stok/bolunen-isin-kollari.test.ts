@@ -119,4 +119,22 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 M3 R5 mR3 mK3 K5', '8/0/0 3,5'],
     ]);
   });
+  // Kolun kendi lotunda kabul ettiği parça üst işin lotundan yeniden alınmaz; üst iş kendi kabul ettiğini sonra reddedebilir.
+  for (const lotlu of [true, false]) test(`5726: kolun kabulü üst işin serbest parçasını almaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 R6 M7 mR7 K1 mK5 mR7 R1', '0/0/8 1,5'],
+      ['J8 R6 M7 mR7 mK5 mR7 R1', '0/0/8 5'],
+      ['J8 R3 M4 mM2 mK2 K4', '8/0/0 0,3'],
+    ]);
+  });
+  // Kolun reddi ve kabulü yalnız kendi parçasınadır: ikinci ret üst işin sağlamını kızartmaz, üst işin reddi kolun kabulünü engellemez.
+  for (const lotlu of [true, false]) test(`5727: kolun ikinci kararı üst işin parçasına dokunmaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 R1 K1 M4 mR4 mR4', '4/0/4 1'],
+      ['J8 R1 K1 M4 mR4 mR4 mK4 R4', '4/0/4 1,4'],
+      ['J8 M4 R1 mR4 mM3 mK3 R4', '3/0/5 3'],
+      ['J8 M4 R1 mR4 mM3 mK3 mR3', '3/0/5 3'],
+      ['J8 R8 M6 mK4 mH4 dK mK2 K2 R2', '6/0/2 4,0,2'],
+    ]);
+  });
 });
