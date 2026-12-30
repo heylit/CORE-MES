@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Veritabani } from '#cekirdek/db.ts';
+import type { Db, Veritabani } from '#cekirdek/db.ts';
 import { fasonGidisleri } from './servis/fason-gidis.ts';
 import { fasonaGidecekYerleri } from './servis/parca-yeri.ts';
 
@@ -23,4 +23,13 @@ export async function listedekiHazir(vt: Pick<Veritabani, 'okumaTx'>, isEmriId: 
     if (c.durum === 200) assert.ok(hazir >= istenen, `liste ${String(hazir)} diyor, ${String(istenen)} adet gitti`);
     else if (c.durum === 409 && kabulEdilen !== undefined) assert.equal(hazir, kabulEdilen, 'listenin hazır adedi gidişin kabul ettiği değil');
   };
+}
+// Okumanın sorgu sayısı: liste uzadıkça artmadığı bununla ölçülür.
+export async function sorguSayisi<T>(vt: Pick<Veritabani, 'okumaTx'>, oku: (db: Db) => Promise<T>): Promise<{ n: number; sonuc: T }> {
+  return vt.okumaTx(async (db) => {
+    let n = 0;
+    const sayan = new Proxy(db, { get: (h, ad) => { const f = Reflect.get(h, ad) as unknown; return typeof f !== 'function' ? f : (...a: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (f as (...x: unknown[]) => unknown).apply(h, a); }; } }) as Db;
+    const sonuc = await oku(sayan);
+    return { n, sonuc };
+  });
 }

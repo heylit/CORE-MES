@@ -906,13 +906,13 @@ async function dallariGonder(db: Db, olay: FasonHareketiOlayi, d: { h: FasonHare
 // 5432: işin parçasından fasona gidemeyen (kırmızı, kararını bekleyen) tam adet.
 export async function fasonaGidemeyenAdet(
   db: Db, adim: FasonAdimi, p: Pick<YariParca, 'malzemeId' | 'birim'> & { statuId: number | null | undefined }, hareket: number,
-): Promise<{ is: Awaited<ReturnType<typeof isEmriOzeti>>; red: number; bekleyen: number }> {
+): Promise<{ is: Awaited<ReturnType<typeof isEmriOzeti>>; red: number; bekleyen: number; miktar: bigint }> {
   const is = await isEmriOzeti(db, adim.isEmriId);
   const kotu = await sorgular.fasonaGidemeyenler(db, {
     malzemeId: p.malzemeId, statuId: p.statuId, emirler: await fasonPartiEmirleri(db, adim), donus: fasonDonusuAciklamasi(is?.emirNo ?? '', is?.opNo ?? 0),
   });
   const parca = (m: string): number => Number(tamAdetSayisi(binde(m), p.birim, hareket));
-  return { is, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen) };
+  return { is, red: parca(kotu.red), bekleyen: parca(kotu.bekleyen), miktar: binde(kotu.red) + binde(kotu.bekleyen) };
 }
 const fasonDonusuAciklamasi = (emirNo: string, opNo: number): string => `Fason dönüşü · emir ${emirNo} · OP ${String(opNo)}`;
 // Bir parçayı firmanın Yolda konumuna taşır; taşınamayan adet döner.

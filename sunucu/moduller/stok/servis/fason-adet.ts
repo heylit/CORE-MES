@@ -121,14 +121,14 @@ async function hamdanHazir(db: Db, g: FasonGidecegi, hamlar: readonly YariParca[
 }
 
 // Gidecek adedin sunucunun yazacağı kadarı. Tek parçalı işte kötü (kırmızı, kararını bekleyen) parça yoksa stokta bulunamayan bugünkü gibi
-// uyarıyla gider (4000), adet kısılmaz; birleştirmede eksik dal her durumda durdurur (5057). kotuHalMi: malzemenin bu hâlinde kötü parça var mı;
-// yoksa hiçbir ek okuma yapılmaz.
-export async function fasonaHazirAdet(db: Db, g: FasonGidecegi, kotuHalMi: (malzemeId: number, statuId: number | null | undefined) => boolean): Promise<number> {
+// uyarıyla gider (4000), adet kısılmaz; birleştirmede eksik dal her durumda durdurur (5057). kotuHalMi: malzemenin bu hâlinde işin
+// kötü parçası olabilir mi; olamazsa sağlam parçanın yerleri hiç aranmaz.
+export async function fasonaHazirAdet(db: Db, g: FasonGidecegi, kotuHalMi: KotuHal): Promise<number> {
   if (g.gidecek <= 0) return 0;
   const yari = await isinParcasi(db, g.uretimEmriId, g.malzemeNo, g.isEmriId);
   if (yari?.hammadde === true) return hamdanHazir(db, g, await ilkAdimMalzemeleri(db, g.isEmriId, yari));
   const dallar = yari === null ? await birlesenDallar(db, g.uretimEmriId, g.malzemeNo, g.isEmriId) : null;
-  if (dallar === null && !kotuHalMi(yari?.malzemeId ?? g.malzemeNo, undefined)) return g.gidecek;
+  if (dallar === null && !kotuHalMi(yari?.malzemeId ?? g.malzemeNo, undefined, g.uretimEmriId)) return g.gidecek;
   const kaynak = await fasonGidisKaynagi(db, g.isEmriId);
   if (kaynak === null) return g.gidecek;
   if (dallar !== null) {
@@ -138,14 +138,20 @@ export async function fasonaHazirAdet(db: Db, g: FasonGidecegi, kotuHalMi: (malz
     return hazir;
   }
   if (kaynak.oncekiIsEmriId === null) return g.gidecek;
+  // Lotsuz stokta kötü parçanın kimin olduğu ancak işin netinden anlaşılır; çoğu zaman başka işindir.
+  const parca = yari ?? { malzemeId: g.malzemeNo, birim: '1' };
+  const hepsi = await fasonaGidemeyenAdet(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId }, { malzemeId: parca.malzemeId, birim: parca.birim, statuId: undefined }, 1);
+  if (hepsi.miktar === 0n) return g.gidecek;
   const onceki = await isEmriOzeti(db, kaynak.oncekiIsEmriId);
   const s = await parcaninSaglami(db, g, { yari, istasyonKonumu: onceki?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, onceki.istasyonId), kaynak }, new Map());
-  if (s.adet >= g.gidecek || !kotuHalMi(s.parca.malzemeId, s.statuId)) return g.gidecek;
+  if (s.adet >= g.gidecek || !kotuHalMi(s.parca.malzemeId, s.statuId, g.uretimEmriId)) return g.gidecek;
   const kotu = await fasonaGidemeyenAdet(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId }, { ...s.parca, statuId: s.statuId }, s.hareket);
   return kotu.red + kotu.bekleyen > 0 ? s.adet : g.gidecek;
 }
-// Birçok iş için aynı süzgeç: kötü hâller tek sorguda okunur.
-export async function kotuHalOkuyucu(db: Db, malzemeIdler: readonly number[]): Promise<(malzemeId: number, statuId: number | null | undefined) => boolean> {
+// Birçok iş için aynı süzgeç: kötü hâller tek sorguda okunur. uretimEmriId verilirse yalnız o emrin eline geçmiş kötü parça sayılır; bölünen işte
+// (bolunen) parça ailenin öteki emrinin adında olabileceğinden hepsi sayılır.
+export type KotuHal = (malzemeId: number, statuId: number | null | undefined, uretimEmriId?: number) => boolean;
+export async function kotuHalOkuyucu(db: Db, malzemeIdler: readonly number[], bolunen: ReadonlySet<number> = new Set()): Promise<KotuHal> {
   const haller = malzemeIdler.length === 0 ? [] : await sorgular.kotuParcaliHaller(db, malzemeIdler);
-  return (malzemeId, statuId) => haller.some((h) => h.malzemeId === malzemeId && (statuId === undefined || h.statuId === statuId));
+  return (malzemeId, statuId, emir) => haller.some((h) => h.malzemeId === malzemeId && (statuId === undefined || h.statuId === statuId) && (emir === undefined || bolunen.has(emir) || h.uretimEmriId === emir));
 }

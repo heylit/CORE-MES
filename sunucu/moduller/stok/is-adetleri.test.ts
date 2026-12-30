@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import type { IslerCevabi, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
+import { sorguSayisi } from './fason-adet-ortak.test.ts';
 import { fasonIkiAdimOrtami } from './fason-iki-adim-ortak.test.ts';
 import {
   BASKA_EMIRDE, FIRMADA_KALMADI, FIRMASIZ_GITMEZ, HAZIR_KALMADI, IPTAL_DONDU, IPTAL_GITMEDI, IPTAL_GITMEZ, IPTAL_KAPANISSIZ, ONCE_GONDERILIR, ONCEKI_ADIM_BITINCE, OTEKI_SATIRDAN_DONER,
@@ -9,6 +10,7 @@ import {
 } from './kurallar.ts';
 import { type AdetliSatir, isAdetleri } from './servis/is-adetleri.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
+import { statuTasi } from './servis/uretim.ts';
 import { uretimGirisi } from './servis.ts';
 
 // 5695: Depo işlerinde fason ve ürün sevki satırının hazır, giden, dönen ve firmadaki adedi ile yapılamayan düğmesi. K numaraları kartın kabul
@@ -165,8 +167,8 @@ describe('5695: depo işlerinde adetler ve düğmeler (gerçek PostgreSQL)', { t
     const parti = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_parti WHERE uretim_emri_id = $1', [e.id]))?.id ?? 0;
     return { id: e.id, kalem, konum, parti };
   };
-  const cevir = (u: { id: number; konum: number; parti: number }, hedef: 'karar_bekliyor' | 'red', n: number) => o().vt.tx((db) => kaliteDegistir(db, degerler().yoneticiId, {
-    malzemeId: degerler().urunNo, konumId: u.konum, partiId: u.parti, statuId: null, kaynak: 'serbest', hedef, miktar: BigInt(n) * 1000n, uretimEmriId: u.id, aciklama: 'ORN' }));
+  const cevir = (u: { id: number; konum: number; parti: number }, hedef: 'serbest' | 'karar_bekliyor' | 'red', n: number, kaynak: 'serbest' | 'red' = 'serbest') => o().vt.tx((db) => kaliteDegistir(db, degerler().yoneticiId, {
+    malzemeId: degerler().urunNo, konumId: u.konum, partiId: u.parti, statuId: null, kaynak, hedef, miktar: BigInt(n) * 1000n, uretimEmriId: u.id, aciklama: 'ORN' }));
 
   test('K5: ürün sevkinde kısmi çıkıştan sonra hazır azalır, giden artar; bırakılmadan önce de aynı', async () => {
     const u = await urunSevki();
@@ -177,6 +179,31 @@ describe('5695: depo işlerinde adetler ve düğmeler (gerçek PostgreSQL)', { t
     const c = await cikisYap(u.kalem, 4);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual(adet(await tek(u.id)), [6, 4, null, null]);
+  });
+  test('üründe açık uygunsuzluğu olan lot, kalitesi serbest görünse de hazır değildir; sunucu da çıkarmaz', async () => {
+    const u = await urunSevki();
+    await birakFirma(`kalem:${String(u.kalem)}`);
+    const lot = (await o().sahip.tek<{ no: string | null }>('SELECT lot_no AS no FROM stok_parti WHERE id = $1', [u.parti]))!.no;
+    assert.ok(lot !== null);
+    const c = await istek('kalite', 'POST', '/kalite-merkezi/kayitlar/ncr/ncr-adet-1/yaz', { govde: { no: 'ORN-UYG', durum: 'Açık', lot, emir: '' }, surum: null });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await cevir(u, 'serbest', 10, 'red');
+    const s = await tek(u.id);
+    assert.deepEqual([adet(s), dugme(s)], [[0, 0, null, null], [[], [['sevk-et', SAGLAM_YOK]]]]);
+    assert.equal((await cikisYap(u.kalem, 1)).durum, 409);
+  });
+  test('üründe firmanın Yolda yerindeki parça da hazırdır: çıkış önce onu alır', async () => {
+    const u = await urunSevki();
+    const { firmaId } = await fasonFirmaKur(false);
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET firma_id = $2 WHERE id = $1', [u.kalem, firmaId]);
+    await birakFirma(`kalem:${String(u.kalem)}`);
+    const yolda = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, 'YLD-' || $1::int, 'yolda', $1 FROM stok_depo WHERE kod = 'ANA' RETURNING id", [firmaId]))!.id;
+    await o().vt.tx((db) => statuTasi(db, degerler().yoneticiId, {
+      malzemeId: degerler().urunNo, partiId: u.parti, kaynakKonumId: u.konum, hedefKonumId: yolda, kaynakStatuId: null, hedefStatuId: null, miktar: 4000n, uretimEmriId: u.id, aciklama: 'ORN' }));
+    await cevir(u, 'karar_bekliyor', 2);
+    assert.deepEqual(adet(await tek(u.id)), [8, 0, null, null]);
+    assert.equal((await cikisYap(u.kalem, 9)).durum, 409);
+    assert.equal((await cikisYap(u.kalem, 8)).durum, 200);
   });
   test('K4: üründe hazır, çıkışın kabul ettiği adettir: kararını bekleyen girmez; kırmızı hazırda ve pencerede sayılmaz', async () => {
     const u = await urunSevki();
@@ -199,6 +226,18 @@ describe('5695: depo işlerinde adetler ve düğmeler (gerçek PostgreSQL)', { t
     assert.equal((await cikisYap(eksik.kalem, 10)).durum, 200);
   });
 
+  test('gidiş satırları okunamadıysa dönüş satırının hazırı boştur; adetler okunamazsa satır bugünkü düğmesiyle kalır', async () => {
+    const { e, sip } = await siparisli();
+    await e.uret(4);
+    await yolla(e, 2);
+    const s: AdetliSatir = { ...await tek(e.id), anahtar: `siparis:${String(sip)}`, emirId: e.id, isEmriId: e.fasonIsEmriId, donusSatiri: true };
+    const oku = (gidisler: boolean, vt?: (db: Db) => Db) => o().vt.okumaTx((db) => isAdetleri(vt?.(db) ?? db, [s], gidisler));
+    const [okunamadi] = await oku(false);
+    assert.deepEqual([okunamadi!.adetler?.hazir, okunamadi!.adetler?.giden, okunamadi!.adetler?.firmada], [null, 2, 2]);
+    assert.ok(!okunamadi!.pasifEylemler?.some((p) => p.neden === HAZIR_KALMADI));
+    const kopuk = (db: Db): Db => new Proxy(db, { get: (h, ad) => (ad === 'sorgu' || ad === 'tek' ? () => Promise.reject(new Error('ORN bağlantı koptu')) : Reflect.get(h, ad) as unknown) });
+    assert.deepEqual(await oku(true, kopuk), [{}]);
+  });
   test('K10: adetlerin sorgu sayısı satır sayısıyla artmaz', async () => {
     const isler: AdetliSatir[] = [];
     for (let i = 0; i < 3; i += 1) {
@@ -208,13 +247,11 @@ describe('5695: depo işlerinde adetler ve düğmeler (gerçek PostgreSQL)', { t
       const s = await tek(e.id);
       isler.push({ ...s, anahtar: `siparis:${String(sip)}`, emirId: e.id, isEmriId: e.fasonIsEmriId, donusSatiri: true });
     }
-    const say = async (l: readonly AdetliSatir[]): Promise<number> => o().vt.okumaTx(async (db) => {
-      let n = 0;
-      const sayan = new Proxy(db, { get: (h, ad) => { const f = Reflect.get(h, ad) as unknown; return typeof f !== 'function' ? f : (...a: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (f as (...x: unknown[]) => unknown).apply(h, a); }; } }) as Db;
-      const a = await isAdetleri(sayan, l, true);
-      assert.deepEqual(a.map((x) => x.adetler?.firmada), l.map(() => 2));
+    const say = async (l: readonly AdetliSatir[]): Promise<number> => {
+      const { n, sonuc } = await sorguSayisi(o().vt, (db) => isAdetleri(db, l, true));
+      assert.deepEqual(sonuc.map((x) => x.adetler?.firmada), l.map(() => 2));
       return n;
-    });
+    };
     assert.equal(await say(isler), await say(isler.slice(0, 1)));
   });
 });

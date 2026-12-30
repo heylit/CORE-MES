@@ -11,6 +11,7 @@ import { sevkKalemlerininLotlari, urunSevkiYansit } from './disari.ts';
 import { type Cevap, type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 import { binde } from './kurallar.ts';
 import { adimCiktisiCozucusuKaydet, uretimGirisi } from './servis.ts';
+import { type AdetliSatir, isAdetleri } from './servis/is-adetleri.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
 import { kullanilabilirStatu } from './servis/uretim.ts';
 
@@ -226,6 +227,13 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     const e = await kur();
     await assert.rejects(sevk(e, 5), (h: { kod?: string; message: string }) => h.kod === 'CAKISMA' && /stokta 3 adet var.*4 adet fasona gidecek/.test(h.message));
     assert.deepEqual(await yerde(e, { konum: alan }, e.parti), { serbest: 7 }, 'ret hiçbir şey yazmaz');
+    // 5695: listenin hazır adedi de fasona gidecek parçayı saymaz.
+    const satir: AdetliSatir = {
+      anahtar: `urun:${String(e.id)}`, tur: 'sevk', no: 'ORN-1', ozet: 'ORN', malzeme: null, miktar: '5', birim: 'adet', nereden: null, nereye: null, aciklama: 'ORN', durum: 'Hazır', ton: 'tamam', zaman: null,
+      eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }], emirId: e.id, urunSevki: { firmaId: null },
+    };
+    const [ek] = await o().vt.okumaTx((db) => isAdetleri(db, [satir], true));
+    assert.deepEqual([ek!.adetler?.hazir, ek!.enCokGonderilir], [3, 3]);
     const isId = 799000;
     assert.deepEqual(await sevk(e, 2, isId), []);
     await assert.rejects(sevk(e, 2), /1 adet var/);

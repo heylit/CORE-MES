@@ -79,7 +79,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
     gidenler.set(x.isEmriId, urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId));
   }
-  const kotuHalMi = await kotuHalOkuyucu(db, [...gidenler.values()].flatMap((p) => p.map((y) => y.malzemeId)));
+  const kotuHalMi = await kotuHalOkuyucu(db, [...gidenler.values()].flatMap((p) => p.map((y) => y.malzemeId)), bolunen);
   for (const x of l) {
     let alanDisinda = false;
     let kararBekleyen = 0;
@@ -107,7 +107,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;
     });
     // İlk operasyonu fason işte burada ürün görünür, giden malzemedir: onun hazırına ayrıca bakılır.
-    const hazir = urun !== null && parcalar.some((p) => p.dallar.length > 0 || (p.malzemeId === urun && p.statuId === null) || kotuHalMi(p.malzemeId, undefined)) ? await fasonaHazirAdet(db, { ...x, malzemeNo: urun }, kotuHalMi) : x.gidecek;
+    const hazir = urun !== null && parcalar.some((p) => p.dallar.length > 0 || (p.malzemeId === urun && p.statuId === null) || kotuHalMi(p.malzemeId, undefined, x.uretimEmriId)) ? await fasonaHazirAdet(db, { ...x, malzemeNo: urun }, kotuHalMi) : x.gidecek;
     sonuc.set(x.isEmriId, { metin: metinler.join(' · ') || YERI_BILINMIYOR, alanDisinda, kararBekleyen, hazir });
   }
   return sonuc;

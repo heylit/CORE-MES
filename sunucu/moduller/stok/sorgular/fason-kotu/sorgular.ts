@@ -57,7 +57,14 @@ export const fasonaGidemeyenler = async (
      SELECT COALESCE(sum(GREATEST(red - GREATEST(donen - bekleyen, 0), 0)), 0)::text AS red, COALESCE(sum(GREATEST(bekleyen - donen, 0)), 0)::text AS bekleyen FROM yerde`,
     [[d.malzemeId], d.statuId === undefined, d.statuId ?? null, [...d.emirler], d.donus]))!;
 
-// 5695: malzemelerin fabrikada kırmızı ya da kararını bekleyen parça taşıyan hâlleri; kötü parçası olmayan işlerde fasonaGidemeyenler hiç sorulmaz.
-export const kotuParcaliHaller = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null }[]> =>
-  db.sorgu(`SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId" FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-             WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 AND b.kalite_durumu IN ('red', 'karar_bekliyor') AND NOT k.firma_yeri AND k.tur <> 'hurda' AND ${HATALI_PAYI_DEGIL_SQL('b')}`, [[...new Set(malzemeIdler)]]);
+// 5695: malzemelerin fabrikada kırmızı ya da kararını bekleyen parça taşıyan hâlleri ve parçanın eline geçtiği emirler: partinin emri, emirsiz
+// partide o lota hareketi olan her emir. Kötüsü olamayacak işte fasonaGidemeyenler hiç sorulmaz.
+export const kotuParcaliHaller = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null; uretimEmriId: number | null }[]> =>
+  db.sorgu(
+    `WITH b AS (
+       SELECT DISTINCT b.malzeme_id AS malzeme, b.statu_id AS statu, b.parti_id AS parti, p.uretim_emri_id AS emir
+         FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+        WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 AND b.kalite_durumu IN ('red', 'karar_bekliyor') AND NOT k.firma_yeri AND k.tur <> 'hurda' AND ${HATALI_PAYI_DEGIL_SQL('b')})
+     SELECT DISTINCT b.malzeme AS "malzemeId", b.statu AS "statuId", COALESCE(b.emir, a.emir) AS "uretimEmriId"
+       FROM b LEFT JOIN (SELECT DISTINCT x.malzeme, x.parti, x.statu, x.emir FROM (${EMIRLI_AKIS_SQL}) x WHERE EXISTS (SELECT 1 FROM b WHERE b.emir IS NULL)) a
+         ON b.emir IS NULL AND a.malzeme = b.malzeme AND a.parti IS NOT DISTINCT FROM b.parti AND a.statu IS NOT DISTINCT FROM b.statu`, [[...new Set(malzemeIdler)]]);
