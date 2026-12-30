@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { sistemKoduMu } from '#paylasilan/sistem-formlari.ts';
 import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import { gonderimReddi, onaysizYol, revSirasiReddi, yuklemeKarari, type KayitliBelge, type YuklenenSatir } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
 import {
-  ILETILER, almaKarari, ayniKitle, belgeGorur, dosyalariYerlestir, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, onaysizYol, revSirasiReddi, sistemKoduMu, surumGorur,
-  turGecisiReddi, uzantiUyar, yuklemeKarari,
+  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, surumGorur, turGecisiReddi, uzantiUyar,
 } from './kurallar.ts';
-import type { KayitliBelge, YuklenenSatir } from './kurallar.ts';
 
 const okur = { roller: [7], hazirlar: false, yayimlar: false };
 const acik = { kisitli: false, gorenRoller: [] };
@@ -53,16 +53,6 @@ test('4886: onaydaki taslak ve kaldırılan belge değişmez; gözden geçirme g
   assert.equal(gozdenGecirmeGecti('2026-12-24', 'yayinda', '2026-12-25'), true);
   assert.equal(gozdenGecirmeGecti('2026-12-25', 'yayinda', '2026-12-25'), false);
   assert.equal(gozdenGecirmeGecti('2026-12-24', 'kaldirildi', '2026-12-25'), false);
-});
-
-test('4886 madde 5, 21: toplu almada numaranın durduğu yere göre karar', () => {
-  assert.deepEqual(almaKarari(false, null), { yap: 'ac' });
-  assert.deepEqual(almaKarari(true, null), { yap: 'alma', neden: ILETILER.numaraFormda });
-  const d = { durum: 'yayinda', acikVar: false, dosyaVar: false } as const;
-  assert.deepEqual(almaKarari(false, d), { yap: 'surum-ekle' });
-  assert.deepEqual(almaKarari(false, { ...d, dosyaVar: true, acikVar: true }), { yap: 'vardi' });
-  assert.deepEqual(almaKarari(false, { ...d, acikVar: true }), { yap: 'alma', neden: ILETILER.acikTaslak });
-  assert.equal(almaKarari(false, { ...d, durum: 'kaldirildi' }).yap, 'alma');
 });
 
 test('4886 madde 6: dosya adından numara, ad, tür ve revizyon', () => {

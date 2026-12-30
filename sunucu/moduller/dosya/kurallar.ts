@@ -90,7 +90,7 @@ export function turBul(ilk: Buffer, boyut: number, kuyruk?: Buffer): DosyaTuru |
   return metinTuru(ilk, boyut);
 }
 
-// Ofis belgeleri (ADR 0030, 9) yalnız Ortak Dosyalar'ın sınırındadır. Modülün kendi şeridi (Arkon) ve ek uçları bu türleri eskisi gibi
+// Ofis belgeleri (ADR 0030, 9) yalnız Ortak Dosyalar'ın ve Formlar Merkezi'nin sınırındadır. Modülün kendi şeridi (Arkon) ve ek uçları bu türleri eskisi gibi
 // ikili sayar: öteki modüllerin bağ sınırı ve ek davranışı değişmez.
 export const YALNIZ_ORTAK_TURLER: ReadonlySet<DosyaTuru> = new Set<DosyaTuru>(['docx', 'xlsx', 'pptx', 'txt', 'csv']);
 const eskiTur = (tur: DosyaTuru | null): DosyaTuru | null => (tur === null || YALNIZ_ORTAK_TURLER.has(tur) ? null : tur);

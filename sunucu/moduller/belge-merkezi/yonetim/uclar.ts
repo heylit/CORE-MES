@@ -1,7 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
-  yonetimAlCevabi, yonetimAlGovdesi, yonetimBelgeleriCevabi, yonetimBelgesiAyrintisi, yonetimBelgesiEkleGovdesi, yonetimBilgisiKaydetGovdesi, yonetimGeriCevirGovdesi,
+  yonetimBelgeleriCevabi, yonetimBelgesiAyrintisi, yonetimBelgesiEkleGovdesi, yonetimBilgisiKaydetGovdesi, yonetimGeriCevirGovdesi,
   yonetimIdParametresi, yonetimKaldirGovdesi, yonetimKimGorurGovdesi, yonetimSecenekleriCevabi, yonetimSurumGovdesi, yonetimSurumParametresi, yonetimSurumuEkleGovdesi, yonetimTaslagiGovdesi,
   yonetimDosyaSorgusu, yonetimTaslakSilCevabi, yonetimYayimlaGovdesi, yonetimYukleCevabi, yonetimYukleGovdesi, yonetimYururlugeAlGovdesi,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
@@ -62,15 +62,6 @@ export const yonetimUclari = [
     govde: yonetimBelgesiEkleGovdesi,
     cevap: yonetimBelgesiAyrintisi,
     isle: ({ db, kullanici, govde, denetimEki }) => servis.belgeEkle(db, kullanici, govde, denetimEki),
-  }),
-  uc({
-    yontem: 'POST',
-    yol: '/yonetim-belgeleri/al',
-    yetki: YAZ,
-    tekrarKorumali: true,
-    govde: yonetimAlGovdesi,
-    cevap: yonetimAlCevabi,
-    isle: ({ db, kullanici, govde, denetimEki }) => servis.belgeAl(db, kullanici, govde, denetimEki),
   }),
   uc({
     yontem: 'POST',

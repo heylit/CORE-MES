@@ -184,6 +184,10 @@ describe('Formlar Merkezi (5680)', () => {
     assert.equal((await dene({ ad: 'ORN-Başka ad', tur: 'prosedur', kisitli: true })).durum, 'yururlukte');
     const b = await oku('operator', a.belge.id);
     assert.deepEqual([b.belge.ad, b.belge.tur, b.belge.kisitli, b.surumler.map((s) => [s.revNo, s.durum, s.kagittan])], [a.belge.ad, 'form', false, [['03', 'yayinda', false], ['02', 'eski', false]]]);
+    // Tablonun aynı dosyayı tanıdığı özetler yalnız hazırlayana gider.
+    const listede = async (k: Kisi) => (await tamam<YonetimBelgeleriCevabi>(istek(k, 'GET', '/yonetim-belgeleri'))).belgeler.find((x) => x.id === a.belge.id)?.ozetler;
+    const h = await listede('kalite');
+    assert.deepEqual([h?.yayimlanmis.length, h?.yayimlanmis.includes(g.dosyalar?.[0]?.ozet ?? ''), h?.acik, await listede('operator')], [2, true, [], null]);
   });
 
   test('madde 2, 27: aynı kod iki kişiden aynı anda gelince tek belge açılır; Rev 03 ile Rev 04 hangi sırayla gelse yürürlükteki 04 olur', async () => {

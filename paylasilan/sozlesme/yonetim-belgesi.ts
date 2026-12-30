@@ -72,22 +72,9 @@ export const yonetimYukleCevabi = z.object({
 });
 export type YonetimYukleCevabi = z.output<typeof yonetimYukleCevabi>;
 
-// Toplu alma: her dosya ayrı istektir, biri ötekini durdurmaz. Kim görür seçimi zorunludur ve yalnız yeni açılan belgeye yazılır.
-export const yonetimAlGovdesi = z.object({
-  numara: metin(40), ad: metin(160), tur: z.enum(YONETIM_BELGESI_TURLERI), bolumId: kimlik, ...dosya, revNo: istege(10), revTarihi: z.iso.date().nullable(), ...kitle,
-});
-export type YonetimAlVerisi = z.output<typeof yonetimAlGovdesi>;
-export const yonetimAlCevabi = z.object({
-  // yeni-surum: belge vardı, değişen dosya taslak sürüm olarak eklendi; belgenin adı ve bölümü değişmedi.
-  durum: z.enum(['alindi', 'yeni-surum', 'vardi', 'alinmadi']),
-  id: kimlik.nullable(),
-  not: z.string().nullable(),
-});
-export type YonetimAlCevabi = z.output<typeof yonetimAlCevabi>;
-
 const BELGE_DURUMLARI = ['taslak', 'yayinda', 'kaldirildi'] as const;
 // Açık taslak yalnız hazırlayabilene ve yayımlayabilene gider.
-const acikSurum = z.object({ surumId: z.number().int(), durum: z.enum(['taslak', 'onay-bekliyor']), revNo: z.string().nullable(), revTarihi: z.iso.date().nullable(), ilk: z.boolean(), eksik: z.string().nullable(), geriCevrildi: z.boolean() });
+const acikSurum = z.object({ surumId: z.number().int(), durum: z.enum(['taslak', 'onay-bekliyor']), revNo: z.string().nullable(), revTarihi: z.iso.date().nullable(), neDegisti: z.string().nullable(), dosyaVar: z.boolean(), ilk: z.boolean(), eksik: z.string().nullable(), geriCevrildi: z.boolean() });
 export const yonetimBelgesiSatiri = z.object({
   id: z.number().int(), numara: z.string(), ad: z.string(), tur: z.enum(YONETIM_BELGESI_TURLERI), bolumId: z.number().int(), bolum: z.string(),
   durum: z.enum(BELGE_DURUMLARI), kisitli: z.boolean(), revNo: z.string().nullable(), revTarihi: z.iso.date().nullable(), yayimlandi: zamanSemasi.nullable(),
@@ -95,6 +82,8 @@ export const yonetimBelgesiSatiri = z.object({
   // Listeden indirilen dosya: yürürlükteki sürümün, o yoksa açık taslağın dosyası. `es` aynı sürümün düzenlenebilir hâlidir.
   dosya: z.object({ surumId: z.number().int(), tur: z.enum(YONETIM_DOSYA_TURLERI), es: z.enum(YONETIM_DOSYA_TURLERI).nullable() }).nullable(),
   kagittan: z.boolean(), sistemFormu: z.enum(SISTEM_FORMU_ANAHTARLARI).nullable(),
+  // Belgenin bütün dosyalarının özetleri; yalnız listede ve yalnız hazırlayana gider, yükleme tablosu aynı dosyayı bununla tanır.
+  ozetler: z.object({ yayimlanmis: z.array(z.string()), acik: z.array(z.string()) }).nullable(),
 });
 export type YonetimBelgesiSatiri = z.output<typeof yonetimBelgesiSatiri>;
 const yetki = z.object({ hazirlar: z.boolean(), yayimlar: z.boolean() });

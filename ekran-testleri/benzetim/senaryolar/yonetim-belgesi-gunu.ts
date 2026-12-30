@@ -6,7 +6,7 @@ import { gunEkle } from './finans.ts';
 import type { Kayit, Kol } from '../ofis/kol.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
-// Prosedür ve mevzuat: kalite hazırlar, yalnız Genel Müdür Yardımcısı ya da vekili yayımlar, herkes yayımlananı okur (4886 D4).
+// Prosedür, yüklenen form ve mevzuat: kalite hazırlar, yalnız Genel Müdür Yardımcısı ya da vekili yayımlar, herkes yayımlananı okur (4886 D4).
 const YONETICI: Hesap = 'ornek.yonetici';
 const MUDUR: Hesap = 'ornek.mudur';
 const KALITE: Hesap = 'ornek.kalite';
@@ -139,6 +139,36 @@ async function belgeninOmru(k: Kol, bugun: string, verenAdi: string): Promise<vo
   await k.red(KALITE, 'kaldırılan belgeye sürüm eklemeyi dene', `${adres}/surum-ekle`, await yeni('03'), /yürürlükten kaldırıldı/);
 }
 
+// 5680: şirketin formu yükleyenle yürürlüğe girer, kâğıtta yürürlükte olan prosedür beyanla alınır; aynı dosya ve küçük revizyon yazılmaz.
+async function topluYukleme(k: Kol, bugun: string): Promise<void> {
+  if (dizi(await k.oku(KALITE, '/yonetim-belgeleri/secenekler'), 'bolumler').length === 0) await k.iste(YONETICI, 'yükleme bölümü aç', 'POST', '/formlar/tasarim/kategoriler/ekle', { kod: 'BNF', ad: 'BNZ-Formlar' });
+  const bolumId = sayi(dizi(await k.oku(KALITE, '/yonetim-belgeleri/secenekler'), 'bolumler')[0], 'id');
+  const yeniSatir = async (tur: string, revNo: string | null, numara = k.b.rastgele.kod('form').toUpperCase()): Promise<Kayit> => ({
+    numara, ad: 'BNZ-Yüklenen', tur, bolumId, revNo, revTarihi: revNo === null ? null : bugun, neDegisti: null, kisitli: false, gorenRoller: [], sistemFormu: null, dosyalar: [await pdfYukle(k, KALITE, 'BNZ-F.pdf')],
+  });
+  const yukle = async (ad: string, g: Kayit): Promise<Kayit> => kayit(await k.iste(KALITE, ad, 'POST', '/yonetim-belgeleri/yukle', g));
+  const okurdaki = async (numara: unknown): Promise<Kayit | undefined> => dizi(await k.oku(OPERATOR, '/yonetim-belgeleri'), 'belgeler').find((b) => b['numara'] === numara);
+  const form = await yeniSatir('form', '00');
+  await k.red(OPERATOR, 'okuyan form yüklemeyi dener', '/yonetim-belgeleri/yukle', form, /yetki/i);
+  await k.denk(KALITE, 'yüklenen form yürürlüğe girer', { durum: 'yururlukte' }, await yukle('formu yükle', form));
+  await k.denk(OPERATOR, 'okuyan yüklenen formu görür', { revNo: '00', tur: 'form', kagittan: false }, await okurdaki(form['numara']));
+  await k.denk(KALITE, 'aynı dosya ikinci kez yazılmaz', { durum: 'vardi' }, await yukle('aynı formu yeniden yükle', form));
+  await k.denk(KALITE, 'büyümeyen revizyon yazılmaz', { durum: 'yazilmadi' }, await yukle('aynı revizyonla başka dosya yükle', await yeniSatir('form', '0', String(form['numara']))));
+  await k.denk(KALITE, 'büyük revizyon yürürlüğe girer', { durum: 'yururlukte' }, await yukle('yeni revizyonu yükle', { ...(await yeniSatir('form', '01', String(form['numara']))), neDegisti: 'BNZ-YENI' }));
+  await k.denk(OPERATOR, 'okuyan yeni revizyonu görür', { revNo: '01' }, await okurdaki(form['numara']));
+  const prosedur = await yeniSatir('prosedur', '02');
+  await k.denk(KALITE, 'kâğıttaki prosedür yürürlüğe girer', { durum: 'yururlukte' }, await yukle('prosedürü yükle', prosedur));
+  await k.denk(OPERATOR, 'kâğıttan alındığı görünür', { revNo: '02', kagittan: true }, await okurdaki(prosedur['numara']));
+  await k.denk(KALITE, 'prosedürün sonraki revizyonu onaya gider', { durum: 'onayda' }, await yukle('prosedürün yeni revizyonunu yükle', { ...(await yeniSatir('prosedur', '03', String(prosedur['numara']))), neDegisti: 'BNZ-YENI' }));
+  await k.denk(OPERATOR, 'onay beklerken eski revizyon yürürlüktedir', { revNo: '02' }, await okurdaki(prosedur['numara']));
+  // Onay görevi açık kalmaz: robotun günü bekleyen iş bırakmadan kapanır.
+  const bekleyen = dizi(await k.oku(KALITE, '/yonetim-belgeleri'), 'belgeler').find((b) => b['numara'] === prosedur['numara']);
+  await k.iste(KALITE, 'onaydan geri çek', 'POST', `/yonetim-belgeleri/${String(sayi(bekleyen, 'id'))}/geri-cek`, { surumId: sayi(kayit(bekleyen)['acik'], 'surumId'), surum: sayi(bekleyen, 'surum') });
+  const taslak = await yeniSatir('form', null);
+  await k.denk(KALITE, 'revizyonu yazılmayan form taslak kalır', { durum: 'taslak' }, await yukle('revizyonsuz formu yükle', taslak));
+  await k.denk(OPERATOR, 'taslağı okuyan görmez', { gorunur: false }, { gorunur: (await okurdaki(taslak['numara'])) !== undefined });
+}
+
 async function mevzuat(k: Kol, bugun: string): Promise<void> {
   const bilgi = { tur: 'yonetmelik', numara: k.b.rastgele.kod('mevzuat'), ad: 'BNZ-Yönetmelik', yayimlayan: null, baglanti: 'https://ornek.invalid/yonetmelik', yayin: null, bolumler: [], aralikAy: 1 };
   let son = kayit(await k.iste(KALITE, 'mevzuat kaydı aç', 'POST', '/dis-kaynaklar', { bilgi }));
@@ -171,6 +201,6 @@ export default senaryo({
   sonAdim: () => SON_ADIM,
   async kos(b) {
     const bugun = tesisGunu(Date.now());
-    await kollariKos(b, KALITE, SON_ADIM, [['yonetim-belgesi', (k) => yonetimBelgesi(k, bugun)], ['mevzuat', (k) => mevzuat(k, bugun)]]);
+    await kollariKos(b, KALITE, SON_ADIM, [['yonetim-belgesi', (k) => yonetimBelgesi(k, bugun)], ['toplu-yukleme', (k) => topluYukleme(k, bugun)], ['mevzuat', (k) => mevzuat(k, bugun)]]);
   },
 });

@@ -1,5 +1,7 @@
 // 4886 D4a: yönetim belgelerinin zod taşımayan sabitleri ve dosya adı okuma; istemci değer olarak buradan alır.
 
+import { aramaSade } from '../kayit-aramasi.ts';
+
 export const YONETIM_BELGESI_TURLERI = [
   'el-kitabi', 'yonetim-dokumani', 'ana-surec', 'organizasyon-semasi', 'kilavuz', 'prosedur', 'talimat', 'liste', 'plan', 'rapor', 'sablon', 'proses', 'is-akisi',
   'form', 'diger',
@@ -25,10 +27,20 @@ export const dogrudanYururluk = (tur: YonetimBelgesiTuru): boolean => tur === 'f
 // Kâğıtta zaten yürürlükte olduğu beyan edilen prosedür ve talimatın yalnız ilk sürümü onaysız yazılır.
 export const kagittanAlinir = (tur: YonetimBelgesiTuru): boolean => tur === 'prosedur' || tur === 'talimat';
 
-// Numaradaki tür kodu ("X.URT.PR.001"); yalnız öneridir, kişi listede değiştirir.
+// Aynı kod sayılma ölçüsü; veritabanındaki tekil dizinin kuralıdır: harf büyüklüğü, Türkçe harf ve boşluk fark etmez, nokta ve tire eder.
+export const numaraAnahtari = (numara: string): string => aramaSade(numara).replaceAll(' ', '');
+
+// Numaradaki tür kodu ("X.URT.PR.001"): yeni numara bununla verilir. Okurken yalnız öneridir, kişi değiştirir.
+export const YONETIM_TUR_KODU: Readonly<Record<YonetimBelgesiTuru, string>> = {
+  'el-kitabi': 'EL', 'yonetim-dokumani': 'YD', 'ana-surec': 'AS', 'organizasyon-semasi': 'OŞ', kilavuz: 'KL', prosedur: 'PR', talimat: 'TL', liste: 'LS', plan: 'PL', rapor: 'RP',
+  sablon: 'ŞB', proses: 'PS', 'is-akisi': 'İA', form: 'FR', diger: 'DG',
+};
 const TUR_KODLARI: Readonly<Record<string, YonetimBelgesiTuru>> = {
-  EK: 'el-kitabi', YD: 'yonetim-dokumani', AS: 'ana-surec', OS: 'organizasyon-semasi', KL: 'kilavuz', PR: 'prosedur', TL: 'talimat', TA: 'talimat', LS: 'liste', PL: 'plan',
-  RP: 'rapor', SB: 'sablon', PS: 'proses', IA: 'is-akisi', İA: 'is-akisi', EL: 'el-kitabi', OŞ: 'organizasyon-semasi', ŞB: 'sablon', FR: 'form', DG: 'diger',
+  ...Object.fromEntries(YONETIM_BELGESI_TURLERI.map((t) => [YONETIM_TUR_KODU[t], t])), EK: 'el-kitabi', OS: 'organizasyon-semasi', TA: 'talimat', SB: 'sablon', IA: 'is-akisi',
+};
+export const koddanTur = (numara: string): YonetimBelgesiTuru | null => {
+  const kod = numara.split(/[.-]/).findLast((p) => Object.hasOwn(TUR_KODLARI, p));
+  return kod === undefined ? null : TUR_KODLARI[kod] ?? null;
 };
 
 export interface DosyaAdiOkumasi { numara: string; ad: string; tur: YonetimBelgesiTuru | null; revNo: string | null }
@@ -45,6 +57,5 @@ export function dosyaAdiniOku(dosyaAdi: string): DosyaAdiOkumasi | null {
   const rev = REVIZYON.exec(kalan);
   if (rev !== null) kalan = kalan.slice(0, rev.index);
   const ad = kalan.replace(/_/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s-]+$/g, '').slice(0, 160);
-  const kod = no.split(/[.-]/).findLast((p) => Object.hasOwn(TUR_KODLARI, p));
-  return { numara: no, ad: ad === '' ? no : ad, tur: kod === undefined ? null : TUR_KODLARI[kod] ?? null, revNo: rev?.[1] ?? null };
+  return { numara: no, ad: ad === '' ? no : ad, tur: koddanTur(no), revNo: rev?.[1] ?? null };
 }

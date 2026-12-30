@@ -4,7 +4,8 @@ import type { KayitEtiketSatiri } from '#paylasilan/sozlesme/denetim.ts';
 import type { YonetimBilgisi } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import type { SistemFormuAnahtari } from '#paylasilan/sistem-formlari.ts';
 import type { YonetimBelgesiTuru, YonetimDosyaTuru } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import type { BelgeDurumu, SurumDosyalari, SurumDurumu } from './kurallar.ts';
+import type { BelgeDurumu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
+import type { SurumDosyalari, SurumDurumu } from './kurallar.ts';
 
 // Yönetim belgeleri kendi tablolarındadır; Çizim Merkezi'nin sorguları bu tablolara bakmaz, bu dosya da onunkilere.
 export interface BelgeSatiri {
@@ -34,6 +35,14 @@ export function belgeler(db: Db): Promise<BelgeSatiri[]> {
 }
 export function belge(db: Db, id: number): Promise<BelgeSatiri | null> {
   return db.tek<BelgeSatiri>(`${BELGE} WHERE b.id = $1`, [id]);
+}
+// Yükleme tablosunun aynı dosyayı tanıması için belge başına bütün dosya özetleri.
+export function belgeOzetleri(db: Db): Promise<{ belgeId: number; yayimlanmis: string[]; acik: string[] }[]> {
+  return db.sorgu(
+    `SELECT s.belge_id AS "belgeId", coalesce(array_agg(o.ozet) FILTER (WHERE s.durum IN ('yayinda', 'eski')), '{}') AS yayimlanmis,
+            coalesce(array_agg(o.ozet) FILTER (WHERE s.durum NOT IN ('yayinda', 'eski')), '{}') AS acik
+       FROM belge_merkezi_yonetim_surumu s CROSS JOIN LATERAL (VALUES (s.ozet), (s.asil_ozet)) o(ozet) WHERE o.ozet IS NOT NULL GROUP BY s.belge_id`,
+  );
 }
 // Kilit önce ayrı alınır: birleşik okuma, beklenen komutun yazdığı sürüm satırlarını da görsün.
 export async function belgeKilitle(db: Db, id: number): Promise<BelgeSatiri | null> {

@@ -8,9 +8,11 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
-  YonetimAlCevabi, YonetimAlVerisi, YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimKitlesi, YonetimSecenekleri, YonetimYukleCevabi, YonetimYukleVerisi,
+  YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimKitlesi, YonetimSecenekleri, YonetimYukleCevabi, YonetimYukleVerisi,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
+import { sistemKoduMu } from '#paylasilan/sistem-formlari.ts';
 import { YONETIM_BELGESI_AZAMI_BAYT, YONETIM_BELGESI_TUR_ADLARI, YONETIM_DOSYA_TURLERI, dogrudanYururluk } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import { gonderimReddi, onaysizYol, revSirasiReddi, yuklemeKarari, type YuklemeSonucu } from '#paylasilan/sozlesme/yonetim-belgesi-yukleme.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { formBolumleri, formNumarasiVarMi, numaraKilidiAl } from '../../formlar/disari.ts';
@@ -18,10 +20,9 @@ import { islemleriTasiyanRoller, kisiAdlari, kisininRolleri, rolIslemiVar, rolle
 import { gorulenKaynaklar, kaynakTakibi } from '../dis-kaynak/servis.ts';
 import { YAYIMLA, adinaYayimlanan, gorevKapat, kagittanBildir, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
 import {
-  ILETILER, almaKarari, ayniKitle, belgeGorur, dosyalariYerlestir, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, onaysizYol, revSirasiReddi,
-  sistemKoduMu, surumGorur, turGecisiReddi, uzantiUyar, yuklemeKarari,
+  ILETILER, ayniKitle, belgeGorur, dosyalariYerlestir, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, surumGorur, turGecisiReddi, uzantiUyar,
 } from './kurallar.ts';
-import type { BelgeOkuru, Gorunurluk, SurumDosyalari, SurumDosyasi, YuklemeKarari } from './kurallar.ts';
+import type { BelgeOkuru, Gorunurluk, SurumDosyalari, SurumDosyasi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { BelgeSatiri, SurumSatiri } from './sorgular.ts';
 
@@ -61,7 +62,7 @@ async function yayimlamaKapisi(db: Db, k: Kullanici): Promise<{ adinaId: number 
 }
 
 const acikSurumu = (b: BelgeSatiri) => (b.acikId === null || b.acikDurum === null ? null : {
-  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, ilk: b.yayinId === null, geriCevrildi: b.acikGeriNeden !== null,
+  surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, dosyaVar: b.acikOzet !== null, ilk: b.yayinId === null, geriCevrildi: b.acikGeriNeden !== null,
   eksik: gonderimReddi({ revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, ozet: b.acikOzet }, b.revNo, tesisGunu(new Date()))?.ileti ?? null,
 });
 
@@ -71,13 +72,13 @@ const listeDosyasi = (b: BelgeSatiri, hazirlik: boolean): YonetimBelgesiSatiri['
 };
 
 // Okuyan yayımlanan numarayı ve adı görür; bekleyen ad değişikliği hazırlayanındır.
-function satir(o: BelgeOkuru, b: BelgeSatiri, bolum: string): YonetimBelgesiSatiri {
+function satir(o: BelgeOkuru, b: BelgeSatiri, bolum: string, ozetler: YonetimBelgesiSatiri['ozetler'] = null): YonetimBelgesiSatiri {
   const hazirlik = hazirlikGorur(o);
   return {
     id: b.id, numara: hazirlik ? b.numara : b.yayinNumara ?? b.numara, ad: hazirlik ? b.ad : b.yayinAd ?? b.ad, tur: b.tur, bolumId: b.bolumId, bolum, durum: b.durum,
     kisitli: b.kisitli, revNo: b.revNo, revTarihi: b.revTarihi, yayimlandi: b.yayimlandi, gozdenGecirme: b.gozdenGecirme,
     gozdenGecirmeGecti: gozdenGecirmeGecti(b.gozdenGecirme, b.durum, tesisGunu(new Date())), acik: hazirlik ? acikSurumu(b) : null, surum: b.surum,
-    dosya: listeDosyasi(b, hazirlik), kagittan: b.kagittan ?? false, sistemFormu: b.sistemFormu,
+    dosya: listeDosyasi(b, hazirlik), kagittan: b.kagittan ?? false, sistemFormu: b.sistemFormu, ozetler,
   };
 }
 const bolumAdlari = async (db: Db): Promise<Map<number, string>> => new Map((await formBolumleri(db)).map((b) => [b.id, b.ad]));
@@ -86,14 +87,15 @@ const yayimlayanVarMi = async (db: Db, o: BelgeOkuru): Promise<boolean> => !hazi
 export async function belgeListesi(db: Db, k: Kullanici): Promise<YonetimBelgeleriCevabi> {
   const o = await okur(db, k);
   const bolumler = await bolumAdlari(db);
+  const ozetler = new Map((o.hazirlar ? await sorgular.belgeOzetleri(db) : []).map((x) => [x.belgeId, { yayimlanmis: x.yayimlanmis, acik: x.acik }]));
   return {
-    belgeler: (await sorgular.belgeler(db)).filter((b) => belgeGorur(o, b)).map((b) => satir(o, b, bolumler.get(b.bolumId) ?? '')),
+    belgeler: (await sorgular.belgeler(db)).filter((b) => belgeGorur(o, b)).map((b) => satir(o, b, bolumler.get(b.bolumId) ?? '', ozetler.get(b.id) ?? null)),
     yetki: { hazirlar: o.hazirlar, yayimlar: (await yayimlamaHakki(db, k)) !== null },
     yayimlayanVar: await yayimlayanVarMi(db, o),
   };
 }
 
-// Formlar ve Belgeler maddesinin yanındaki sayı: gözden geçirme günü geçen belgeler ve kontrol günü geçen mevzuat. Yalnız hazırlayanda ve yalnız sıfırdan büyükse çıkar.
+// Formlar Merkezi maddesinin yanındaki sayı: gözden geçirme günü geçen belgeler ve kontrol günü geçen mevzuat. Yalnız hazırlayanda ve yalnız sıfırdan büyükse çıkar.
 // Mevzuat Telefon profilinde açılmaz, sayıya da girmez.
 export async function menuSayaclari(db: Db, k: Okuyan): Promise<Record<string, number>> {
   if (!k.islemler.includes(HAZIRLA)) return {};
@@ -366,31 +368,6 @@ export async function taslakSil(db: Db, k: Kullanici, id: number, g: { surumId: 
   return { belgeSilindi };
 }
 
-// Toplu alma: belge taslak açılır, var olan belgenin adı, bölümü ve kim gördüğü değişmez. Uyuşmazlık hata değil sonuçtur; istemci nedeniyle listeler.
-export async function belgeAl(db: Db, k: Kullanici, g: YonetimAlVerisi, denetimEki: DenetimEki): Promise<YonetimAlCevabi> {
-  const kitle = await kitleDenetle(db, g);
-  await numaraKilidiAl(db);
-  const no = await sorgular.numaradanBelge(db, g.numara);
-  const duran = no === null ? null : await sorgular.belgeKilitle(db, no.id);
-  const karar = almaKarari(await formNumarasiVarMi(db, g.numara), duran === null ? null : {
-    durum: duran.durum, acikVar: duran.acikId !== null, dosyaVar: (await sorgular.surumler(db, duran.id)).some((s) => s.ozet === g.ozet || s.asilOzet === g.ozet),
-  });
-  const id = duran?.id ?? null;
-  if (karar.yap === 'alma') return { durum: 'alinmadi', id, not: karar.neden };
-  if (karar.yap === 'vardi') return { durum: 'vardi', id, not: 'Aynı dosya bu belgede var.' };
-  if (duran === null) {
-    const bilgi = { numara: g.numara, ad: g.ad, tur: g.tur, bolumId: g.bolumId, gizlilik: null, ...kitle, gozdenGecirme: null };
-    const yeniId = await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(db, bilgi, k.id));
-    await taslakEkle(db, k, yeniId, null, { revNo: g.revNo, revTarihi: g.revTarihi, neDegisti: null }, gelenler(g), denetimEki);
-    return { durum: 'alindi', id: yeniId, not: null };
-  }
-  // Dosya adındaki numara yayındakinden büyük değilse boş bırakılır; hazırlayan doğrusunu yazar.
-  const revNo = g.revNo !== null && revSirasiReddi(g.revNo, duran.revNo) === null ? g.revNo : null;
-  await ilerlet(db, k, duran);
-  await taslakEkle(db, k, duran.id, duran.revNo, { revNo, revTarihi: g.revTarihi, neDegisti: null }, gelenler(g), denetimEki);
-  return { durum: 'yeni-surum', id: duran.id, not: `Dosya değişmiş; Rev ${duran.revNo ?? ''} belgesine taslak sürüm eklendi.` };
-}
-
 // Yükleme tablosunun bir satırı. Numara ve belge kilidi altında, kaydetme anındaki duruma göre karar verilir: tablo açıkken başkası aynı kodu
 // kaydettiyse satır onun üstüne yazmaz. Var olan belgenin adı, türü, bölümü ve kim gördüğü değişmez.
 export async function belgeYukle(db: Db, k: Kullanici, g: YonetimYukleVerisi, denetimEki: DenetimEki): Promise<YonetimYukleCevabi> {
@@ -430,7 +407,7 @@ export async function belgeYukle(db: Db, k: Kullanici, g: YonetimYukleVerisi, de
   return { durum: await yukleneniIlerlet(db, k, id, karar.sonuc), id, not: karar.not };
 }
 
-async function yukleneniIlerlet(db: Db, k: Kullanici, id: number, sonuc: Extract<YuklemeKarari, { sonuc: unknown }>['sonuc']): Promise<YonetimYukleCevabi['durum']> {
+async function yukleneniIlerlet(db: Db, k: Kullanici, id: number, sonuc: YuklemeSonucu): Promise<YonetimYukleCevabi['durum']> {
   const b = await sorgular.belge(db, id);
   if (b?.acikId == null) throw new Error(`Yüklenen belgenin taslağı yok: ${String(id)}`);
   if (sonuc === 'taslak') return 'taslak';

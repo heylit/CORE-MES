@@ -1,4 +1,5 @@
 import type { Islem } from './islemler.ts';
+import { numaraAnahtari } from './sozlesme/yonetim-belgesi-sabitleri.ts';
 import { KAPANAN_KALITE_FORMLARI } from './kapanan-kalite-formlari.ts';
 
 // 5680: sistemin kendi ekranında doldurulan formlar. Formlar Merkezi bunları şirketin dosyalarıyla aynı listede gösterir ve kodlarını yeni belgeye
@@ -40,3 +41,10 @@ export const SISTEM_FORMLARI = [
 ] as const satisfies readonly SistemFormu[];
 export type SistemFormuAnahtari = (typeof SISTEM_FORMLARI)[number]['anahtar'];
 export const SISTEM_FORMU_ANAHTARLARI = SISTEM_FORMLARI.map((f) => f.anahtar) as [SistemFormuAnahtari, ...SistemFormuAnahtari[]];
+
+const KODLAR: ReadonlySet<string> = new Set(SISTEM_FORMLARI.flatMap((f) => (f.kod === null ? [] : [numaraAnahtari(f.kod)])));
+export const sistemKoduMu = (numara: string): boolean => KODLAR.has(numaraAnahtari(numara));
+
+// Boş hâli Kalite Merkezi'nin Formlar sayfasında basılır; oraya taşınmış (kapanan) formun ve ticari belgelerin boş hâli yoktur.
+export const bosFormYolu = (f: SistemFormu): string | null =>
+  (f.bolum !== 'kalite' || f.kod === null || Object.hasOwn(KAPANAN_KALITE_FORMLARI, f.kod) ? null : `/kalite-merkezi/formlar?form-ara=${encodeURIComponent(f.kod)}`);

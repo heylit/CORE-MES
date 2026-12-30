@@ -33,7 +33,7 @@ const ayrinti = (ek: Partial<DisKaynakAyrintisi> = {}): DisKaynakAyrintisi => ({
 });
 const BELGE: YonetimBelgesiSatiri = {
   id: 5, numara: 'ORN.KAL.PR.005', ad: 'ORN-Prosedür 5', tur: 'prosedur', bolumId: 1, bolum: 'ORN-Kalite', durum: 'yayinda', kisitli: false, revNo: '01', revTarihi: '2026-01-02',
-  yayimlandi: '2026-01-02T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 1,
+  yayimlandi: '2026-01-02T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 1, dosya: null, kagittan: false, sistemFormu: null, ozetler: null,
 };
 
 let istekler: { adres: string; govde: Record<string, unknown>; kimlik: string | undefined }[] = [];
