@@ -132,9 +132,9 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       }
     })();
   };
-  // Teklifsiz tedarikçi sorulmadan kalkar; eklenmiş proforması varsa dosyanın da gideceği önce söylenir.
+  // Teklifsiz tedarikçi sorulmadan kalkar; eklenmiş proforması varsa dosyanın da gideceği önce söylenir. Liste okunamazsa (hatayı taşıyıcı bildirir) kaldırılmaz.
   const teklifsiziKaldir = (firmaId: string) => {
-    void backend.tedarikciEkleri(r.id, Number(firmaId)).then((l) => { if (l?.length) kaldirFirmaYaz(firmaId); else tedarikciyiKaldir(r.id, firmaId); });
+    void backend.tedarikciEkleri(r.id, Number(firmaId)).then((l) => { if (l?.length) kaldirFirmaYaz(firmaId); else if (l) tedarikciyiKaldir(r.id, firmaId); });
   };
   const menuEki = (s: TeklifSutunu): MenuOgesi[] => {
     const { f, firmaId, q } = s, istekli = istegiVar(firmaId);

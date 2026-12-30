@@ -925,6 +925,8 @@ const backend: Backend = {
     }
   },
   async tedarikciEkleri(talepId, firmaId) {
+    // Yeni eklenen tedarikçi kaydı yazılmadan okunursa sunucuda henüz yoktur.
+    await yazimBitti('requests', talepId);
     try {
       return (await uc.get('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', { parametre: { id: talepId, firmaId }, ...sure })).ekler;
     } catch (h) {

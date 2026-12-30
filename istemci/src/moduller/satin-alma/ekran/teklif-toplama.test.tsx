@@ -329,6 +329,17 @@ describe('tedarikçiyi kaldırma ve proforma', () => {
     expect(S.requests.t1!.rfqs).toHaveLength(3);
   });
 
+  it('5685: proforma listesi okunamazsa teklifsiz tedarikçi sorulmadan kalkmaz', async () => {
+    const oku = vi.spyOn(backend, 'tedarikciEkleri').mockResolvedValue(null);
+    kur(uclu());
+    sayfa();
+    islem('ORN Üç', 'Tedarikçiyi kaldır');
+    await vi.waitFor(() => { expect(oku).toHaveBeenCalled(); });
+    await Promise.all(oku.mock.results.map((x) => x.value as Promise<unknown>));
+    await Promise.resolve();
+    expect(S.requests.t1!.rfqs).toHaveLength(3);
+  });
+
   it('5685: tedarikçinin ikinci teklifi silinirken proformanın da gideceği sorulur; onayla yalnız o teklif silinir', () => {
     kur(uclu({ quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f1', { k1: 11 })] }));
     sayfa();
