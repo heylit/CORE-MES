@@ -1621,6 +1621,7 @@ export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]):
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export {
   type EmirSoyu,
+  besleyenIsler,
   emirSoylari,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
   emirleriStoktanOnceKilitle,

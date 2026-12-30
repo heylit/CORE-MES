@@ -37,3 +37,8 @@ export const bolunerekGelenLotlar = (db: Db, uretimEmriId: number): Promise<{ id
 // Parçası geldiği lota dönen, boşalmış lotun kartı kapanır.
 export const bolunenLotuKapat = (db: Db, id: number, kisiId: number): Promise<unknown> =>
   db.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = $2, iptal_zamani = now(), surum = surum + 1 WHERE id = $1 AND durum = 'acik'", [id, kisiId]);
+
+// İşin açık numaralı lotlarının kartlarında yazan adet.
+export const isinKartAdedi = async (db: Db, uretimEmriId: number): Promise<number> =>
+  (await db.tek<{ n: number }>(
+    "SELECT COALESCE(sum(adet), 0)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND lot_no IS NOT NULL AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL", [uretimEmriId]))!.n;

@@ -34,6 +34,7 @@ import { donenAyrilansiz, fazlayiKabuldenDus, gelenAyrilaniniIndir, reworkHurdal
 import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
+import { uretimGirdiKaynaklariToplu } from './servis/girdi-kaynaklari.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
 import * as devreyeFisi from './devreye-fisi.ts';
 import * as kapanis from './kapanis.ts';
@@ -737,7 +738,7 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
     if (konumId === undefined) continue;
     for (const malzemeId of beklenen) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
   }
-  const satirlar = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  const satirlar = await uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
   // 4866: başka emir için getirilen hammadde bu emri hazır göstermez.
   const istasyonda = await servis.emreDusenHammadde(db, anahtarlar.map((a, n) => ({ malzemeId: a.malzemeId, emirler: [a.uretimEmriId, ...(a.kollar ?? [])], kaynaklar: satirlar[n]! })));
   for (const [n, a] of anahtarlar.entries()) if (istasyonda[n]!.every((k) => binde(k.serbest) <= 0n)) sonuc.set(a.isEmriId, { durum: 'yok', secildi: true });

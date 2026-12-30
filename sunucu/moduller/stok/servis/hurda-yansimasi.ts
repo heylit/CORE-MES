@@ -30,7 +30,7 @@ import {
   stoklanirMi,
 } from '../kurallar.ts';
 import { emirOzeti, hesapKapsaminda } from './adim-okumasi.ts';
-import { kapananLotStogunuTasi } from './uretim-lotu.ts';
+import { eksiKapandiysaAdetYaz, kapananLotStogunuTasi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { fazlaGirisleriKaldir } from './donen-fazla.ts';
 import {
@@ -187,6 +187,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   let sonuc: { uyari: string | null } = { uyari: null };
   await geriDonenAyirmayiSinirla(db, g.uretimEmriId, async () => { sonuc = await hurdayiYaz(db, g, null); });
   await artanPayiGecir(db, g);
+  await eksiKapandiysaAdetYaz(db, g.uretimEmriId);
   return sonuc;
 }
 // 5153: bütün parçalar sayıldıktan sonra girilen hurda, parçasını gelen hâlin dışından (sayılmış olandan) düşmüştür (4865). Sağlam azaltılınca o

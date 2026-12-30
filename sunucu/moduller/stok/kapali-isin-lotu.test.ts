@@ -30,7 +30,8 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
         assert.deepEqual([yeni!.tedarik, yeni!.rota, yeni!.adet], [eski!.tedarik, bRota, Number(miktar) / 5]);
         assert.notEqual(yeni!.tedarik, null);
         assert.deepEqual(await soy(a.ham), [{ ust: eski!.id, alt: yeni!.id, tur: 'devir', m: Number(miktar) }]);
-        assert.deepEqual([await ayrilan(a.ham, b.id), await t.toplam(a.ham), await eksi(a.ham)], [[45 - Number(miktar)], 45, 0]);
+        // Ayrılan, sayılana kadar durur (5568).
+        assert.deepEqual([await ayrilan(a.ham, b.id), await t.toplam(a.ham), await eksi(a.ham)], [[45], 45, 0]);
       }
     });
   }

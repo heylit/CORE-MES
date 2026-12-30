@@ -185,6 +185,8 @@ export interface UretimYazimi {
   tasinanStokta?: true;
   // Fason dönüşünün firmadan taşıdığı parçalar (5444): hâl çevirmesi ve sarf yalnız bunlardan yazılır; aynı yerde duran, firmaya gitmemiş parça seçilmez.
   donenler?: readonly DonenParca[];
+  // Fason dönüşü: bu dönüşten önce dönen adet; fason adımının sayım satırı yoktur (5626).
+  oncekiDonen?: number;
   // 5464: ilk operasyonu fason olan işin dönüşünde ham madde seçilmiş satırlardan düşer; elle verilen, satırlar seçilirken sayılmıştır.
   girdiSatirlari?: ReadonlyMap<number, readonly GirdiSatiri[]>;
 }

@@ -432,7 +432,7 @@ describe('stok: üretim lotu verişte doğar (gerçek PostgreSQL)', () => {
     assert.equal(yer.kalite, 'karar_bekliyor');
     const once = await teslimler(s.e);
     const c2 = await gonder(s, '2', { partiId: bekleyen.partiId, kaynak: { konumId: yer.konumId }, kaliteDurumu: 'karar_bekliyor' });
-    assert.deepEqual([c2.durum, c2.govde.mesaj], [400, LOT_AKISI_ESKI_YOL], JSON.stringify(c2.govde));
+    assert.deepEqual([c2.durum, c2.govde.mesaj], [400, 'Kararı bekleyen malzeme bu işe verilemez; önce kalite kararı verilsin.'], JSON.stringify(c2.govde));
     assert.deepEqual([(await kartlar(s.e)).length, await teslimler(s.e), await bakiye(s.h, yer.konumId, bekleyen.partiId)], [1, once, 6]);
   });
 
@@ -529,14 +529,14 @@ describe('stok: üretim lotu verişte doğar (gerçek PostgreSQL)', () => {
     await defterTutar(s.h);
   });
 
-  test('F14: emrin rezervesi doğumda verilen kadar bir kez azalır; alınınca yeniden azalmaz', async () => {
+  test('F14: emrin rezervesi verişte ve teslim alınınca değişmez (5568)', async () => {
     const s = await sahne();
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 6)', [s.h, s.e]);
     const rezerve = async () => Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2', [s.h, s.e]))!.m);
     const c = await gonder(s, '4');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.equal(await rezerve(), 2);
+    assert.equal(await rezerve(), 6);
     assert.equal((await al(c.govde.teslim, '4')).durum, 200);
-    assert.equal(await rezerve(), 2);
+    assert.equal(await rezerve(), 6);
   });
 });
