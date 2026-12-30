@@ -1,23 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AcikSiparisSatirlariCevabi, KonumlarCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, KonumlarCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { bosSatir, kalemSayisi } from './MalKabul.tsx';
 import type * as BelgeMerkezi from '../belge-merkezi/disari.ts';
 
-const yukle = vi.hoisted(() => ({ sonuc: 'basarili' as 'basarili' | 'hata', cagri: 0 }));
+const yukle = vi.hoisted(() => ({ sonuc: 'basarili' as 'basarili' | 'hata' | 'surer', cagri: 0 }));
 vi.mock('../belge-merkezi/disari.ts', async (asil) => {
   const m = await asil<typeof BelgeMerkezi>();
   return {
     ...m,
     dosyaYukle: async () => {
       yukle.cagri += 1;
+      if (yukle.sonuc === 'surer') await new Promise(() => undefined);
       if (yukle.sonuc === 'hata') throw new m.DosyaHatasi('ORN dosya reddedildi.');
       return 'ozet-orn-1';
     },
   };
 });
 
-// 4094: Yeni mal kabul formu ortak form düzeninde (4088): numaralı bölümler, zorunlu notu kart başlığında, "Kalem N" başlıkları,
+// 4094: Yeni mal kabul formu ortak form düzeninde (4088): 5502: özetli form; "Kalem N" başlıkları,
 // sertifika dosyası için Türkçe düğme. Veriler uydurmadır.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); yukle.sonuc = 'basarili'; yukle.cagri = 0; });
 
@@ -29,10 +31,10 @@ function kur() {
     'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] } satisfies AcikSiparisSatirlariCevabi),
   });
 }
-const bolumler = (form: HTMLElement) => [...form.querySelectorAll('section.tc-fbolum')].map((b) => b.querySelector('h3')!.textContent);
+const bolumler = (form: HTMLElement) => [...form.querySelectorAll('section.tc-ozf-kart')].map((b) => b.querySelector('h3')!.textContent);
 
 describe('4094 mal kabul formu ortak düzende', () => {
-  it('4601: bölümler İrsaliye ve Kalemler; satın almada Kalemler arama kutusuyla başlar, kalem yoktur, Kabul et pasiftir; zorunlu notu kart başlığında', async () => {
+  it('4601: bölümler İrsaliye ve Kalemler; satın almada Kalemler arama kutusuyla başlar, kalem yoktur; Kabul et eksiği söyler', async () => {
     kur();
     ac('/stok/mal-kabul');
     const tur = await screen.findByLabelText('Tür');
@@ -45,10 +47,8 @@ describe('4094 mal kabul formu ortak düzende', () => {
     expect(within(kalemler).getByLabelText('Sipariş ya da malzeme ara')).toBeTruthy();
     expect(kalemler.querySelectorAll('legend')).toHaveLength(0);
     expect(within(kalemler).queryByRole('button', { name: 'Kalem ekle' })).toBeNull();
-    expect((within(form).getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(true);
-    const kart = form.closest('.tc-kart')!;
-    expect(kart.querySelector('.tc-fzorunlu-not')).toBeTruthy();
-    expect(form.querySelector('.tc-fzorunlu-not')).toBeNull();
+    expect(within(form).getByRole('button', { name: 'Kabul et (1 eksik)' })).toBeTruthy();
+    expect(within(form).getByText('Eksik: kalem')).toBeTruthy();
     fireEvent.change(tur, { target: { value: 'diger' } });
     expect(within(kalemler).queryByLabelText('Sipariş ya da malzeme ara')).toBeNull();
     await waitFor(() => expect([...kalemler.querySelectorAll('legend')].map((l) => l.textContent)).toEqual(['Kalem 1']));
@@ -100,5 +100,99 @@ describe('4094 mal kabul formu ortak düzende', () => {
     const hata = await within(alan).findByRole('alert');
     expect(hata.textContent).toBe('ORN dosya reddedildi.');
     await waitFor(() => expect(alan.classList.contains('tc-alan-hatali')).toBe(true));
+  });
+});
+
+const sip = (id: number, malzemeId = 901): AcikSiparisSatiri => ({
+  id, siparisNo: `ORN-SIP-${String(id)}`, talepNo: '', tedarikciAdi: 'ORN Tedarikçi', malzemeId, malzemeTur: 'hammadde', kalemAdi: `ORN kalem ${String(id)}`, miktar: '7', kalanMiktar: '7', birim: 'adet', beklenenTeslim: null, stokBirimi: 'adet', donusum: null,
+} as unknown as AcikSiparisSatiri);
+const formAc = async (satirlar: AcikSiparisSatiri[]) => {
+  const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+  const istekler = sunucuKur(DEPOCU, {
+    'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi), 'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
+    'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar }),
+    'POST /stok/mal-kabul': () => json(200, { belge: { id: 5, no: 'ORN-MK-5' }, hareketIdler: [] }),
+  });
+  ac('/stok/mal-kabul');
+  await screen.findByLabelText('Tür');
+  return { yazilan: () => istekler.filter((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul').map((i) => i.govde as { satirlar: { miktar: string }[] }), kabul: () => screen.getByRole<HTMLButtonElement>('button', { name: /^Kabul et/ }) };
+};
+const ekle = async () => { fireEvent.click((await screen.findAllByRole('button', { name: 'Ekle' }))[0]!); };
+
+describe('5502 mal kabul özetli formda', () => {
+  it('eksik miktar hangi kalemdeyse adıyla yazar; gönderim istek yollamaz, imleç o kutuya gider; dolunca bir kez gönderilir, sonra eksik göstermez', async () => {
+    const { yazilan, kabul } = await formAc([sip(41), sip(42)]);
+    await ekle();
+    fireEvent.change(screen.getByLabelText('Sipariş ya da malzeme ara'), { target: { value: 'ORN-SIP-42' } });
+    await ekle();
+    const miktarlar = () => screen.getAllByLabelText<HTMLInputElement>(/Sayılan miktar/);
+    await waitFor(() => { expect(miktarlar()).toHaveLength(2); });
+    fireEvent.change(miktarlar()[1]!, { target: { value: '' } });
+    expect(screen.getByText('2 kalem')).toBeTruthy();
+    expect(screen.getByText('Eksik: 2. kalemin miktarı')).toBeTruthy();
+    fireEvent.click(kabul());
+    expect(document.activeElement).toBe(miktarlar()[1]);
+    expect(screen.getByText('Gönderilmedi: 2. kalemin miktarı')).toBeTruthy();
+    // Sıfır eksik değildir; kabul edilip edilmeyeceğini sunucu söyler.
+    fireEvent.change(miktarlar()[1]!, { target: { value: '0' } });
+    expect(yazilan()).toHaveLength(0);
+    expect(kabul().textContent).toBe('Kabul et');
+    fireEvent.click(kabul());
+    expect(await screen.findByText('ORN-MK-5 kaydedildi.')).toBeTruthy();
+    expect(yazilan().map((g) => g.satirlar.map((s) => s.miktar))).toEqual([['7', '0']]);
+    await waitFor(() => { expect(screen.getByText('0 kalem')).toBeTruthy(); });
+    expect(screen.queryByText(/^Eksik:/)).toBeNull();
+    expect(kabul().textContent).toBe('Kabul et');
+  });
+
+  it('okuyucunun gönderdiği Enter kabul etmez, sıradaki kutuya geçer; Ctrl+Enter bir kez kabul eder', async () => {
+    const { yazilan } = await formAc([sip(41)]);
+    await ekle();
+    const irsaliye = screen.getByLabelText('İrsaliye no');
+    irsaliye.focus();
+    fireEvent.keyDown(irsaliye, { key: 'Enter' });
+    expect(document.activeElement).toBe(screen.getByLabelText('İrsaliye tarihi'));
+    expect(yazilan()).toHaveLength(0);
+    fireEvent.keyDown(irsaliye, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => { expect(yazilan()).toHaveLength(1); });
+  });
+
+  it('malzemesiz kalem istek yollamaz; Diğer türünün boş kalemi sayılmaz, tür değişince eksikler yenilenir', async () => {
+    const { yazilan, kabul } = await formAc([]);
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+    const malzeme = await screen.findByLabelText(/^Malzeme/, { selector: 'input' });
+    expect(screen.getByText('0 kalem')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '3' } });
+    fireEvent.click(kabul());
+    expect(screen.getByText('Gönderilmedi: malzeme')).toBeTruthy();
+    expect(document.activeElement).toBe(malzeme);
+    // Yazılıp listeden seçilmeyen metin malzeme değildir; numarasız istek gitmez.
+    fireEvent.change(malzeme, { target: { value: 'orn sac' } });
+    expect(screen.getByText('Gönderilmedi: malzeme')).toBeTruthy();
+    fireEvent.click(kabul());
+    expect(document.activeElement).toBe(malzeme);
+    expect(yazilan()).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    expect(kabul().disabled).toBe(true);
+    expect(document.getElementById(kabul().getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/müşteri/i);
+  });
+
+  it('kabulü kapatan iki neden birlikte yazar', async () => {
+    yukle.sonuc = 'surer';
+    const { kabul } = await formAc([]);
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    const nedenler = () => document.getElementById(kabul().getAttribute('aria-describedby') ?? '')?.textContent;
+    const iadeNedeni = nedenler();
+    expect(iadeNedeni).toMatch(/müşteri/i);
+    const dosya = new File(['ORN'], 'orn-sertifika.pdf', { type: 'application/pdf' });
+    Object.defineProperty(dosya, 'arrayBuffer', { value: async () => new ArrayBuffer(3) });
+    fireEvent.change(await screen.findByLabelText('Sertifika dosyası'), { target: { files: [dosya] } });
+    await waitFor(() => { expect(nedenler()).toBe(`${String(iadeNedeni)} Sertifika yükleniyor.`); });
+  });
+
+  it('iki lota bölünen sipariş kalemi tek kalem sayılır', () => {
+    const lot = (d: Partial<ReturnType<typeof bosSatir>>) => ({ ...bosSatir(), kart: '901', miktar: '1', ...d });
+    expect(kalemSayisi([lot({ siparisSatirId: '41' }), lot({ siparisSatirId: '41' }), lot({ siparisSatirId: '42' }), bosSatir()])).toBe('2 kalem, 3 lot');
+    expect(kalemSayisi([lot({}), lot({})])).toBe('2 kalem');
   });
 });

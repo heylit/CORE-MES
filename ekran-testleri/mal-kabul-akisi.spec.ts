@@ -199,7 +199,7 @@ test('4841: aynı sipariş kalemi iki lotla tek kabulde girilir; telefonda akı�
   const baskaLot = form.getByRole('button', { name: 'Kalem 1: başka lot ekle' });
   // Sona kaydırınca düğme telefondaki sabit "Kabul et"in altında kalmaz; dokunuş kendisine gider.
   await expect(baskaLot).toBeVisible();
-  await form.locator('.tc-pencere-govde').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await form.locator('.tc-ozf-ana').evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await expect.poll(() => baskaLot.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await baskaLot.click();
   const [bir, iki] = [form.getByRole('group', { name: 'Kalem 1', exact: true }), form.getByRole('group', { name: 'Kalem 2', exact: true })];
