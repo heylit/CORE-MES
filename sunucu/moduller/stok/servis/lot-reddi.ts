@@ -60,7 +60,7 @@ async function ayrilanHatalilar(db: Db, malzemeNo: number, g: { uretimEmriId: nu
     });
     sonuc.push({ kayitId: a.id, hedefEmirId: a.hedefEmirId, yerler: yerler.map((y, n) => {
       const once = sayilan.get(yerAnahtari(y, n)) ?? 0n, net = toplam(redler, y);
-      const kalan = (acik === null ? net : enAz(net, y.miktar * acik / y.adet)) - once;
+      const kalan = acik === null ? net - once : enAz(net - once, y.miktar * acik / y.adet);
       const red = kalan <= 0n ? 0n : kalan < y.miktar ? kalan : y.miktar;
       sayilan.set(yerAnahtari(y, n), once + red);
       return { ...y, red };
