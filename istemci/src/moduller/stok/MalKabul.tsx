@@ -271,10 +271,10 @@ export const FASON_SIPARISSIZ = 'Satın alma siparişine bağlı değil; kabulde
 // Düzeltmede gelmeyen kalemin miktarı 0 yazılır; onun giden malzemesi sorulmaz.
 const isesizDonus = (s: Satir): boolean => s.hizmetKarti !== '' && s.donus === 'fason' && s.fasonIsEmriId === '' && s.miktar.trim() !== '0';
 // Fason işine bağlı olmayan dönüşün boş alanları; boş seçim sunucuya 0 gider, kişi ne eksik olduğunu göremezdi.
-export const fasonNedenleri = (satirlar: readonly Satir[], partiSorulan: ReadonlySet<number>): string[] => [
-  // "Fason işi" alanı kutu seçilmeden yalnız siparişin işi bilinen kalemde görünür; ötekinde olmayan alan istenmez.
-  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && !s.siparisFasonIsi, 'fasondan dönüşte fason kutusunu seçin.'),
-  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && !!s.siparisFasonIsi, 'fasondan dönüşte fason işini ya da fason kutusunu seçin.'),
+export const fasonNedenleri = (satirlar: readonly Satir[], partiSorulan: ReadonlySet<number>, isiSecilebilir: (s: Satir) => boolean = () => false): string[] => [
+  // "Fason işi" alanı kutu seçilmeden yalnız siparişin gönderilmiş açık işinde görünür; ötekinde olmayan alan istenmez.
+  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && !isiSecilebilir(s), 'fasondan dönüşte fason kutusunu seçin.'),
+  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && isiSecilebilir(s), 'fasondan dönüşte fason işini ya da fason kutusunu seçin.'),
   kalemNedeni(satirlar, (s) => isesizDonus(s) && !kartMi(s.gidenKart), 'giden malzemeyi seçin.'),
   kalemNedeni(satirlar, (s) => isesizDonus(s) && s.gidenParti === '' && partiSorulan.has(s.anahtar), 'giden partiyi seçin.'),
 ].filter((x) => x !== null);
@@ -1089,9 +1089,10 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const siparisler = useAcikSiparisler(hizmetSatirlari.length > 0);
   const siparisOkunuyor = siparisler.isLoading && hizmetSatirlari.some((s) => s.donus === 'fason' && s.fasonIsEmriId === '');
   const partiSorulan = useGidenPartisiSorulan(satirlar);
+  const isiSecilebilir = (s: Satir): boolean => { const x = siparisi(s, siparisler.data?.satirlar); return (x?.fasonIsi?.gonderilen ?? 0) > 0 && x?.emirIptal !== true; };
   // "Kabul et"i kapatan her neden yazar: biri giderilince yalnız o düşer.
   const kabulNedenleri = [
-    satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : null, ...fasonNedenleri(satirlar, partiSorulan), siparisOkunuyor ? 'Sipariş bilgisi okunuyor.' : null, satirlar.some(birimiOkunmadiMi) ? 'Malzemenin birimi okunuyor.' : null,
+    satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : null, ...fasonNedenleri(satirlar, partiSorulan, isiSecilebilir), siparisOkunuyor ? 'Sipariş bilgisi okunuyor.' : null, satirlar.some(birimiOkunmadiMi) ? 'Malzemenin birimi okunuyor.' : null,
     kalemNedeni(satirlar, (s) => isOnaysiz(s, siparisi(s, siparisler.data?.satirlar)), 'fason işinin uyarısını onaylayın.'), onayBekleyenMetni(satirlar), iadeEksik, kimin.eksik,
     satirlar.some(hasarFazlaMi) ? HASAR_FAZLA : null, satirlar.some(retFazlaMi) ? RET_FAZLA : null, satirlar.some((s) => s.sertifikaYukleniyor) ? 'Sertifika yükleniyor.' : null,
   ].filter((x) => x !== null);

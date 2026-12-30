@@ -107,6 +107,21 @@ describe('5696 eksik fason alanı gönderilmeden söylenir', () => {
     yaz(kalem(2), 'Giden malzeme *', '906');
     await acildi();
   });
+  it.each([['hiç gönderilmemiş işte', fason(51, SIFIR)], ['emri iptal işte', fason(51, {}, { emirIptal: true })]])('%s "Fason işi" alanı yoktur; neden yalnız kutuyu ister', async (_ad, x) => {
+    kur([x]);
+    ac();
+    await ekle(51);
+    await kapali(/^Fasondan dönüşte fason kutusunu seçin\./);
+    expect(within(kalem(1)).queryByLabelText('Fason işi')).toBeNull();
+  });
+  it('gönderilmiş işin seçimi kaldırılınca iş ya da kutu istenir', async () => {
+    kur([fason(51)]);
+    ac();
+    await ekle(51);
+    await waitFor(() => expect(within(kalem(1)).getByLabelText<HTMLSelectElement>('Fason işi').value).toBe('151'));
+    yaz(kalem(1), 'Fason işi', '');
+    await kapali('Fasondan dönüşte fason işini ya da fason kutusunu seçin.');
+  });
   it('neden cümlesi: miktarı 0 olan (gelmeyen) kalem sayılmaz, işe bağlı kalemde giden malzeme sorulmaz', () => {
     const s = (d: Partial<Satir>): Satir => ({ ...bosSatir(), hizmetKarti: '800', kart: '933', miktar: '5', ...d });
     expect(fasonNedenleri([s({ fasonKonumId: '77', miktar: '0' })], new Set())).toEqual([]);
