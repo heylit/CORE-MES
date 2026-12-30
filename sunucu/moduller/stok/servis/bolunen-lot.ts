@@ -5,7 +5,7 @@ import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/ur
 import { denetimYaz } from '../../denetim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKolKararlari, uretimEmriOzeti,
+  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
@@ -82,10 +82,23 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
     }
     partiler.push({
       emirId, adet: Math.max((await uretimEmriOzeti(db, emirId))?.adet ?? 0, 1), soyu, gereken,
-      gecen: new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)])),
+      gecen: await partininAldigi(db, soyu, gereken),
     });
   }
   return partiler;
+}
+
+// Partinin lotlarına geçen ile 5719: kararı verilmiş hatalı parça. O parça partinin adedindedir ama payını partinin lotundan geçmeden almıştır; sayılmazsa
+// parti, üst işin sonradan kabul edilen parçasını eksiği sanır. Partinin kendi lotundan ayrılan zaten lotuna geçendedir.
+async function partininAldigi(db: Db, soyu: readonly number[], gereken: ReadonlyMap<string, Gereken>): Promise<Map<string, bigint>> {
+  const gecen = new Map((await sorgular.lotlaraGecen(db, soyu)).map((x) => [anahtar(x), binde(x.miktar)]));
+  const kararlar = new Map((await hataliKararlariGetir(db, soyu)).filter((h) => soyu.includes(h.uretimEmriId) && (h.karar === null ? h.hedefEmirId === h.uretimEmriId : h.karar !== 'rework')).map((h) => [h.id, h]));
+  for (const k of await sorgular.ayrilanPayKaynaklari(db, [...kararlar.keys()])) {
+    const h = kararlar.get(k.kayitId)!, g = gereken.get(anahtar(k));
+    if (g === undefined || g.adet <= 0 || soyu.includes(k.emirId)) continue;
+    gecen.set(anahtar(k), (gecen.get(anahtar(k)) ?? 0n) + g.miktar * BigInt(h.adet) / BigInt(g.adet));
+  }
+  return gecen;
 }
 
 type Satir = LotSatiri & { ust: RefakatPartisiHam; kalite: KaliteDurumu };
