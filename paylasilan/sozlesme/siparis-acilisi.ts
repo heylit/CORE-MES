@@ -40,7 +40,10 @@ export const siparisAcilisiSatiri = z.object({
   // ise partide seçilen rota; seçilen rota kullanılamadıysa (yürürlükte değil) türün rotası gelir ve elleDustu true olur.
   // seriyeDustu (3411 a): emrin türünün yürürlükte rotası yok; emir Seri rotasıyla açılır.
   rota: z.object({ ad: z.string(), harf: z.string(), elle: z.boolean().optional(), elleDustu: z.boolean().optional(), seriyeDustu: z.boolean().optional() }).nullable(),
-  emir: z.object({ id: KIMLIK, no: z.string(), durum: z.enum(EMIR_DURUMLARI), rotaBekliyor: z.boolean() }).nullable(),
+  // altParca (5666): emrin içinde üretilen ve stoktan beklenen rotalı alt parça sayısı; alt parçası yoksa alan gelmez.
+  emir: z.object({
+    id: KIMLIK, no: z.string(), durum: z.enum(EMIR_DURUMLARI), rotaBekliyor: z.boolean(), altParca: z.object({ uretilen: z.number().int(), stoktan: z.number().int() }).optional(),
+  }).nullable(),
   atlama: z.enum(SIPARIS_ACILISI_ATLAMALARI).nullable(),
   // 4323 a: partisiz kalemin teslim takvimi; iki ya da daha çok satırda emir onayda satır kadar partiye dağıtılır (adet ve termin satırdan).
   takvim: z.array(z.object({ id: KIMLIK, adet: z.string(), termin: tarihSemasi })).optional(),

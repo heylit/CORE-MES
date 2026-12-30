@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import type { MalzemeIhtiyaciCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { EmirDetayiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { siparisKalemEkle } from '../siparisler/servis.ts';
+import { logodanSatirEkle } from '../siparisler/disari.ts';
 import { siparisAltParcaOrtami, T } from './siparis-alt-parca-ortak.test.ts';
 
 // 5666: siparişten açılan çok katmanlı emrin sipariş yaşamı: geri alma, iptal, sevk, eklenen kalem, yetki, ihtiyaç ve ölçü. Veriler uydurmadır.
@@ -20,6 +20,7 @@ describe('5666 çok katmanlı emir ve sipariş yaşamı (gerçek PostgreSQL)', (
     const r = await sipKomut(s.id, 'onay-geri-al');
     assert.equal(r.statusCode, 200, r.body);
     assert.deepEqual((await onayla(s)).uyarilar, []);
+    assert.deepEqual((await acilis(s.id)).satirlar[0]!.emir?.altParca, { uretilen: 2, stoktan: 0 });
     const alanlar = (l: typeof once) => l.map((e) => [e.id, e.adet, e.teslim, e.takvim]);
     assert.deepEqual([once.length, alanlar(await emirler(s.satirlar[0]!))], [3, alanlar(once)]);
     // İptal partilerle durur; ileti kalan yolu (emirleri iptal etmeyi) söyler.
@@ -60,10 +61,14 @@ describe('5666 çok katmanlı emir ve sipariş yaşamı (gerçek PostgreSQL)', (
   test('onaylı siparişe sonradan eklenen kalemin emri de alt parçalarıyla açılır', async () => {
     const { m } = await montaj();
     const s = await siparisOnayla([{ malzemeNo: m, miktar: '3', termin: T }]);
+    const yeniUrun = await montaj();
     const kisi = await t.kullanici();
-    const [yeni] = await o().vt.tx((db) => siparisKalemEkle(db, kisi, s.id, [{ malzemeNo: m, miktar: '5', birimFiyat: '5', termin: T, aciklama: null, karsilama: 'uret' }] as never, 'Deneme'));
-    assert.deepEqual((await emirler(yeni!)).map((e) => e.adet), [5]);
-    assert.deepEqual(await sayilar((await emirler(yeni!))[0]!.id), { '0.1': 2, '0.2': 3, 0: 2 });
+    await o().sahip.sorgu("INSERT INTO siparisler_logo_gonderim (tur, siparis_id, durum, logo_kayit_no, gonderildi, logodan_alindi) VALUES ('siparis', $1, 'gonderildi', '901', now(), true)", [s.id]);
+    const r = await o().vt.tx((db) => logodanSatirEkle(db, kisi, s.id, [{ logoKayitNo: 77, kod: 'ORN', kalem: { malzemeNo: yeniUrun.m, miktar: '5', birimFiyat: '5', termin: T, aciklama: null } }], new Map([[77, yeniUrun.m]]), true));
+    assert.equal(r.sonuclar[0]?.sonuc, 'eklendi', JSON.stringify(r.sonuclar));
+    const yeni = (await o().sahip.tek<{ id: number }>('SELECT max(id) AS id FROM siparisler_siparis_satiri WHERE siparis_id = $1', [s.id]))!.id;
+    assert.deepEqual((await emirler(yeni)).map((e) => e.adet), [5]);
+    assert.deepEqual(await sayilar((await emirler(yeni))[0]!.id), { '0.1': 2, '0.2': 3, 0: 2 });
   });
 
   test('stoktan parça depocunun listesindedir ve ihtiyaçta stoktan düşülür; emirde üretilen ikisinde de yoktur', async () => {
@@ -71,6 +76,7 @@ describe('5666 çok katmanlı emir ve sipariş yaşamı (gerçek PostgreSQL)', (
     await stokGir(a1, '4');
     const e = await tekEmir(await siparisOnayla([{ malzemeNo: m, miktar: '7', termin: T }], [{ kalem: 0, malzemeNo: a1, secim: 'stok' }]));
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [e.id]);
+    assert.deepEqual((await acilis((await o().sahip.tek<{ id: number }>('SELECT max(id) AS id FROM siparisler_siparis'))!.id)).satirlar[0]!.emir?.altParca, { uretilen: 1, stoktan: 1 });
     // a1 stoktan düşülür (4 var, 3 eksik); eksiğin hammaddesi (3) ve a2'ninki (14) istenir, a2'nin kendisi istenmez.
     const ih = (await tamam<MalzemeIhtiyaciCevabi>(c.yazan, 'GET', `/recete-rota/malzeme-ihtiyaci?emir=${String(e.id)}`)).emirler[0]!;
     assert.deepEqual(ih.hammadde.map((x) => [x.malzemeNo, x.alinacak]), [[t.hammadde(), '17']]);

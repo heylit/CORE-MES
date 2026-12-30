@@ -88,9 +88,11 @@ export function dagitilmamisTakvim(e: TakvimliEmir, takvim: readonly AcilisTakvi
   return { ilkTermin: ilk.termin, ilkAdet: Number(ilk.adet), satirSayisi: takvim.length };
 }
 // 5666: alt parçalarını da üreten emir elle bölünmez (1476); ona Bölme'yi göstermek çıkmaz yoldur, sonucu yazılır.
-export const takvimDagitimUyarisi = (kalemSira: number, neden: string, cokKatmanli = false): string =>
-  `Kalem ${String(kalemSira)}: teslim takvimi partileri açılamadı (${neden.replace(/[.\s]+$/u, '')}); ${
-    cokKatmanli ? 'emir tek parça kaldı, plan son teslime bakar' : "emri Bölme'den dağıtın"}.`;
+// Rota bekleyen emir rotası gelince kendiliğinden dolar ve dağıtılır.
+export const takvimDagitimUyarisi = (kalemSira: number, neden: string, cokKatmanli = false): string => (neden === TAKVIM_ROTA_BEKLIYOR
+  ? `Kalem ${String(kalemSira)}: emir rota bekliyor; teslim takvimi partileri rota yürürlüğe girince açılır.`
+  : `Kalem ${String(kalemSira)}: teslim takvimi partileri açılamadı (${neden.replace(/[.\s]+$/u, '')}); ${
+    cokKatmanli ? 'emir tek parça kaldı, plan son teslime bakar' : "emri Bölme'den dağıtın"}.`);
 
 // 5666: alt parçanın emre girmemesi ya da stokta yetmemesi açılışı durdurmaz, uyarıdır.
 export const altParcaEklenemedi = (kalemSira: number, kod: string, neden: string): string =>

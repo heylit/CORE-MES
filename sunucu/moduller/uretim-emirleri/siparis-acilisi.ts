@@ -41,6 +41,8 @@ export interface SiparisAcilisiCozuculeri {
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
   // 5666: emrin alt parçaları (Rota) ve yeni işe kalan stok (Stok). Kayıtlı değilse emir tek katmanlı açılır.
   altParca?: {
+    // Rotası yazılmış olanlar; rotasız girdi satın alınandır, alt parça sayılmaz.
+    rotalilar: (db: Db, malzemeNolari: readonly number[]) => Promise<number[]>;
     agac: (db: Db, revizyonId: number, emirTuru: EmirTuru) => Promise<{ ileti: string | null; dugumler: AltParcaDugumu[] }>;
     serbest: (db: Db, malzemeNolari: readonly number[], g: {
       haricEmirler?: readonly number[]; ekKalemler?: readonly { satirId: number; malzemeNo: number; miktar: number }[];
@@ -133,6 +135,15 @@ function acilisEslesmesi(d: Durum, projeId: number | null, yalnizKalemler?: read
 
 const projeAdi = (d: Durum): string => `${d.siparis.firmaAd ?? ''} ${d.siparis.no}`.trim().slice(0, 200);
 
+async function acilmisAltParcalar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { altParca: { uretilen: number; stoktan: number } }>> {
+  const l = await s.emirlerinAltParcalari(db, emirIdleri);
+  const rotali = new Set(await cozuculer().altParca?.rotalilar(db, [...new Set(l.flatMap((x) => x.girdiler))]) ?? []);
+  return new Map(l.flatMap((x) => {
+    const stoktan = x.girdiler.filter((m) => rotali.has(m)).length;
+    return x.uretilen.length + stoktan === 0 ? [] : [[x.emirId, { altParca: { uretilen: x.uretilen.length, stoktan } }] as const];
+  }));
+}
+
 // Onay penceresi ve "Proje ve emirler" kartı: açılacak ya da açılmış proje ve her partinin emri, rotası ve atlama nedeni.
 export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparisId: number): Promise<SiparisAcilisiCevabi> {
   const d = await durumOku(db, siparisId);
@@ -147,8 +158,10 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
     ekKalemler: d.siparis.satirlar.filter((k) => k.karsilama === 'stok').map((k) => ({ satirId: k.id, malzemeNo: k.malzemeNo, miktar: Number(k.miktar) })),
   });
   const altlari = new Map<AcilisPartisi, AltParcaSonucu>(esle.ac.map((p, i) => [p, alt.sonuclar[i]!]));
+  const emirleri = new Map(d.partiler.map((p) => [p, partininEmri(d, p)]));
+  const acilmisAlt = await acilmisAltParcalar(db, [...emirleri.values()].flatMap((e) => (e === null ? [] : [e.id])));
   for (const p of d.partiler) {
-    const emir = partininEmri(d, p);
+    const emir = emirleri.get(p) ?? null;
     const atlama = p.atlama ?? (reworkler.has(p) ? 'rework' as const : null);
     const a = altlari.get(p);
     const rota = a !== undefined ? a.rota : atlama === null ? await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId) : null;
@@ -157,7 +170,7 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
       kalemId: p.kalemId, kalemSira: p.kalemSira, partiId: p.partiId, malzemeNo: p.malzemeNo, malzemeKodu: k?.malzemeKodu ?? null,
       malzemeAdi: k?.malzemeAdi ?? null, emirTuru: p.emirTuru, adet: p.adet, teslim: p.teslim,
       rota: rota?.revizyonId == null ? null : { ad: rota.ad, harf: rota.harf ?? '', elle: rota.elle, elleDustu: p.rotaId !== null && !rota.elle, seriyeDustu: rota.seriyeDustu === true },
-      emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor },
+      emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor, ...acilmisAlt.get(emir.id) },
       atlama,
       takvim: p.takvim.map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
       dagitimUyarisi: emir === null ? null : dagitimUyarisi(p, emir),

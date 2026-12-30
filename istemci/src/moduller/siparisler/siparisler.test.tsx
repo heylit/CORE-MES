@@ -500,7 +500,7 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(await within(pencere).findByText('1 emir Seri rotasıyla açılır')).toBeTruthy();
   });
 
-  it('4323 D3c: onay penceresi teslim takvimli kalemin partilerini sayar ve listeler; rota bekleyen takvimli kalem dağıtılmadan açılır diye söylenir', async () => {
+  it('4323 D3c: onay penceresi teslim takvimli kalemin partilerini sayar ve listeler; rota bekleyen kalemin partileri rota gelince açılır diye söylenir', async () => {
     const takvim = [{ id: 401, adet: '30', termin: '2026-10-10' }, { id: 402, adet: '70.000', termin: '2026-10-30' }];
     const acilis = { ...ACILIS, satirlar: [{ ...ACILIS_SATIRI, takvim }, { ...ACILIS.satirlar[1]!, takvim: [{ id: 403, adet: '2', termin: '2026-10-20' }, { id: 404, adet: '3', termin: '2026-10-30' }] }, ACILIS.satirlar[2]!] };
     sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, acilis) : undefined));
@@ -512,7 +512,7 @@ describe('Satış siparişi ayrıntısı', () => {
     const maddeler = within(not).getAllByRole('listitem').map((l) => l.textContent);
     expect(maddeler).toEqual([
       'Kalem 1: 30 adet 10.10.2026 · 70 adet 30.10.2026',
-      "Kalem 2: 2 adet 20.10.2026 · 3 adet 30.10.2026 (rota bekliyor: emir dağıtılmadan açılır, Bölme'den dağıtın)",
+      'Kalem 2: 2 adet 20.10.2026 · 3 adet 30.10.2026 (rota bekliyor: partiler rota yürürlüğe girince açılır)',
     ]);
   });
 
@@ -546,11 +546,65 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/5/onayla', govde: { surum: 2, projeKodu: 'SS_OZEL.1' } });
   });
 
+  // 5666: ALT1 üründe 1, ALT2 üründe 2; ALT2'nin içinde ALT3 vardır. ALT1'in stoğu yeter, ALT2'ninki yetmez.
+  const dugum = (dugum: string, malzemeNo: number, oran: number) => ({ dugum, ustDugum: dugum.split('.').slice(0, -1).join('.'), katman: dugum.split('.').length - 1, malzemeNo, oran, engel: null });
+  const ALTLI = {
+    ...ACILIS, satirlar: [{ ...ACILIS_SATIRI, altParcalar: { ileti: null, dugumler: [dugum('0.1', 41, 1), dugum('0.2', 42, 2), dugum('0.2.1', 43, 4)] } }],
+    altParcaStogu: [
+      { malzemeNo: 41, kod: 'DNM-041', ad: 'Deneme Alt 1', serbest: 100, bekleyen: 0 }, { malzemeNo: 42, kod: 'DNM-042', ad: 'Deneme Alt 2', serbest: 30, bekleyen: 12 },
+      { malzemeNo: 43, kod: 'DNM-043', ad: null, serbest: 0, bekleyen: 0 },
+    ],
+  } satisfies SiparisAcilisiCevabi;
+  const karsilama = (kap: HTMLElement, kod: string) => within(kap).getByRole('combobox', { name: `Kalem 1 ${kod} karşılama` }) as HTMLSelectElement;
+
+  it('5666: onay penceresi alt parçaları gereken, serbest stok ve varsayılanla gösterir; değişen seçim eksiği yazar, gövdeye yalnız dokunulan girer', async () => {
+    const istekler = sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, ALTLI)
+      : yontem === 'POST' && yol === '/siparisler/5/onayla' ? json(200, AYRINTI_ONAYLI) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    const tablo = await within(pencere).findByRole('table', { name: 'Kalem 1 · DNM-001 · 100 adet alt parçaları' });
+    expect(['DNM-041', 'DNM-042', 'DNM-043'].map((k) => karsilama(tablo, k).value)).toEqual(['stok', 'uret', 'uret']);
+    expect(within(tablo).getByText('12 öteki işlere')).toBeTruthy();
+    expect(within(tablo).getByText('400')).toBeTruthy();
+    fireEvent.change(karsilama(tablo, 'DNM-042'), { target: { value: 'stok' } });
+    expect(within(tablo).getByText('170 eksik')).toBeTruthy();
+    expect(within(tablo).getByText('Üst parçası stoktan, gerekmiyor')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla, proje ve 1 emri aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]!.govde).toEqual({ surum: 2, altParcaSecimleri: [{ kalemId: 50, partiId: null, malzemeNo: 42, secim: 'stok' }] });
+  });
+
+  it('5666: onayın uyarıları pencerede kalır, kişi kapatınca gider', async () => {
+    const uyari = 'Kalem 1: DNM-041 alt parçası emre eklenemedi: rotası yürürlükte değil.';
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/5/onayla' ? json(200, { ...AYRINTI_ONAYLI, acilisUyarilari: [uyari] }) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Siparişi onayla' })).findByRole('button', { name: 'Onayla, proje ve 2 emri aç' }));
+    const sonuc = await screen.findByRole('dialog', { name: 'Sipariş onaylandı' });
+    expect(within(sonuc).getByRole('listitem').textContent).toBe(uyari);
+    fireEvent.click(within(sonuc).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sipariş onaylandı' })).toBeNull());
+  });
+
+  it('5666: emre giremeyen alt parça satırda ve altında nedeniyle yazar; stoktan seçilince uyarı kalkar', async () => {
+    const engelli = { ...ALTLI, satirlar: [{ ...ACILIS_SATIRI, altParcalar: { ileti: null, dugumler: [{ ...dugum('0.1', 42, 1), dugum: null, engel: 'rotası yürürlükte değil' }] } }] };
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, engelli) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    expect(await within(pencere).findByText(/^DNM-042: rotası yürürlükte değil\. Bu emir yalnız ürünün kendi adımlarıyla açılır/)).toBeTruthy();
+    expect(within(pencere).getByText('Emre giremez')).toBeTruthy();
+    fireEvent.change(karsilama(pencere, 'DNM-042'), { target: { value: 'stok' } });
+    expect(within(pencere).queryByText('Emre giremez')).toBeNull();
+    expect(within(pencere).getByText('70 eksik')).toBeTruthy();
+  });
+
   it('3272: onaylı siparişin "Proje ve emirler" kartı açılmış emirleri, rota bekleyeni ve atlananı gösterir; emir no sondan kısalır', async () => {
     const emirli = {
       ...ACILIS, proje: { id: 9, kod: 'SS_2026_0006', ad: 'Deneme', bitis: null },
       satirlar: [
-        { ...ACILIS_SATIRI, emir: { id: 70, no: 'ORN-A-SS_2026_0006-DNM001-26-11-001', durum: 'taslak', rotaBekliyor: false } },
+        { ...ACILIS_SATIRI, emir: { id: 70, no: 'ORN-A-SS_2026_0006-DNM001-26-11-001', durum: 'taslak', rotaBekliyor: false, altParca: { uretilen: 2, stoktan: 1 } } },
         { ...ACILIS.satirlar[1]!, emir: { id: 71, no: 'ORN-A-SS_2026_0006-DNM002-26-11-002', durum: 'taslak', rotaBekliyor: true } },
         ACILIS.satirlar[2]!,
       ],
@@ -561,6 +615,7 @@ describe('Satış siparişi ayrıntısı', () => {
     await sekmeAc('Proje ve emirler');
     const tablo = await screen.findByRole('table', { name: 'Siparişin emirleri' });
     expect(within(tablo).getByText('Rota bekliyor')).toBeTruthy();
+    expect(within(tablo).getByText('2 alt parça bu emirde, 1 alt parça stoktan')).toBeTruthy();
     expect(within(tablo).getByText('Taslak')).toBeTruthy();
     expect(within(tablo).getByText('Üretilmez, emir açılmaz')).toBeTruthy();
     expect(within(tablo).getByText('ORN-A-SS_2026_0006-DNM001-26-11-001')).toBeTruthy();
@@ -1312,6 +1367,29 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     expect(screen.getAllByRole('button', { name: ACMA_DUGMESI })).toHaveLength(1);
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]!.yol).toBe('/uretim-emirleri/siparis-acilisi/5/ac');
+  });
+
+  it('5666: açılacak emrin alt parçası varsa "Eksik emirleri aç" önce seçimi gösterir; açılınca düğme kalksa da uyarı pencerede kalır', async () => {
+    let acildi = false;
+    const ozel = kart({}, [PROJE]);
+    const altli = { ...ACILIS, proje: ACIK_PROJE, satirlar: [{ ...ACILIS_SATIRI, altParcalar: { ileti: null, dugumler: [{ dugum: '0.1', ustDugum: '0', katman: 1, malzemeNo: 41, oran: 1, engel: null }] } }], altParcaStogu: [{ malzemeNo: 41, kod: 'DNM-041', ad: null, serbest: 0, bekleyen: 0 }] };
+    const istekler = sunucuKur(EMIRCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5') return json(200, acildi ? { ...altli, satirlar: [DOLU_SATIR] } : altli);
+      if (yontem === 'POST' && yol === '/uretim-emirleri/siparis-acilisi/5/ac') { acildi = true; return json(200, { projeId: 90, acilan: 1, baglanan: 0, uyarilar: ['Kalem 1: DNM-041 stoktan karşılanacak, 100 adet eksik.'] }); }
+      return ozel(yontem, yol);
+    });
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eksik emirleri aç' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Eksik emirleri aç' });
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(await within(pencere).findByRole('combobox', { name: 'Kalem 1 DNM-041 karşılama' }), { target: { value: 'stok' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 emri aç' }));
+    const sonuc = await screen.findByRole('dialog', { name: 'Emirler açıldı' });
+    expect(within(sonuc).getByRole('listitem').textContent).toBe('Kalem 1: DNM-041 stoktan karşılanacak, 100 adet eksik.');
+    expect(yazmalar(istekler)[0]!.govde).toEqual({ altParcaSecimleri: [{ kalemId: 50, partiId: null, malzemeNo: 41, secim: 'stok' }] });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Eksik emirleri aç' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Emirler açıldı' })).toBeTruthy();
   });
 
   it('5453: emirsiz geçen "Rework" partisi kartta nedeniyle durur, açılış bildirimi onu da söyler ve düğme onun için çıkmaz', async () => {
