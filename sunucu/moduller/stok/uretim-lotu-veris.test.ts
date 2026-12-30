@@ -380,7 +380,8 @@ describe('stok: üretim lotu verişte doğar (gerçek PostgreSQL)', () => {
     const baska = await emir(s.a);
     assert.ok((await oneri(s.e)).includes(ul.lotPartisi));
     assert.deepEqual([await oneri(baska), await oneri()], [[s.lt.partiId], [s.lt.partiId]]);
-    assert.equal((await gonder({ ...s, e: baska }, '1', { partiId: ul.lotPartisi })).durum, 400, 'başka emre gönderilmez');
+    const sorulan = await gonder({ ...s, e: baska }, '1', { partiId: ul.lotPartisi });
+    assert.deepEqual([sorulan.durum, (sorulan.govde as { kod?: string }).kod], [409, 'ONAY_GEREKLI'], 'başka emre sorulmadan gönderilmez');
     const parca = await gonder(s, '1', { partiId: ul.lotPartisi });
     assert.equal(parca.durum, 200, JSON.stringify(parca.govde));
     const bolunmus = await kartlar(s.e);

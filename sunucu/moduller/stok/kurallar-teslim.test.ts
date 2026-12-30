@@ -316,13 +316,25 @@ describe('5279 başka iş için getirilen hammaddenin sorusu', () => {
   });
   test('onay görülen iş ve miktar kadardır', () => {
     const onay = [{ uretimEmriId: 1, miktar: '4' }];
-    assert.equal(onaydanCokMu(new Map(), []), false);
-    assert.equal(onaydanCokMu(new Map([[1, 4000n]]), []), true);
-    assert.equal(onaydanCokMu(new Map([[1, 4000n]]), onay), false);
-    assert.equal(onaydanCokMu(new Map([[1, 3000n]]), onay), false);
-    assert.equal(onaydanCokMu(new Map([[1, 4001n]]), onay), true);
-    assert.equal(onaydanCokMu(new Map([[2, 4000n]]), onay), true, 'başka işin onayı sayılmaz');
-    assert.equal(onaydanCokMu(new Map([[1, 4000n], [2, 1000n]]), onay), true);
+    const eksik = (...l: [is: number, miktar: bigint, malzeme?: number][]) => l.map(([uretimEmriId, miktar, malzemeId = 9]) => ({ uretimEmriId, miktar, malzemeId }));
+    assert.equal(onaydanCokMu([], []), false);
+    assert.equal(onaydanCokMu(eksik([1, 4000n]), []), true);
+    assert.equal(onaydanCokMu(eksik([1, 4000n]), onay), false);
+    assert.equal(onaydanCokMu(eksik([1, 3000n]), onay), false);
+    assert.equal(onaydanCokMu(eksik([1, 4001n]), onay), true);
+    assert.equal(onaydanCokMu(eksik([2, 4000n]), onay), true, 'başka işin onayı sayılmaz');
+    assert.equal(onaydanCokMu(eksik([1, 4000n], [2, 1000n]), onay), true);
+    const ikiMalzeme = eksik([1, 4000n], [1, 2000n, 10]);
+    assert.equal(onaydanCokMu(ikiMalzeme, onay), true, 'malzemesi yazılmamış onay iki malzemeyi örtmez');
+    assert.equal(onaydanCokMu(ikiMalzeme, [{ ...onay[0]!, malzemeId: 9 }]), true);
+    assert.equal(onaydanCokMu(ikiMalzeme, [{ ...onay[0]!, malzemeId: 9 }, { uretimEmriId: 1, miktar: '2', malzemeId: 10 }]), false);
+  });
+  test('depodaki lotun sorusu (5594): iki malzemede adları yazılır', () => {
+    const is = (n: number, miktar: string, birim: string, ek: object = {}) => ({ emirNo: `ORN-${String(n)}`, miktar, birim, ...ek });
+    assert.equal(baskaIsMetni([is(1, '45', 'kg')], 'gonder', true), 'Bu malzemenin 45 kg kadarı ORN-1 için depoda duruyor. Gönderirseniz o iş eksik kalır.');
+    assert.equal(baskaIsMetni([is(1, '45', 'kg', { malzemeId: 1, malzemeAd: 'ORN çelik' }), is(2, '20', 'adet', { malzemeId: 2, malzemeAd: null })], 'ver', true),
+      "ORN çelik: 45 kg kadarı ORN-1 için depoda duruyor. #2: 20'si ORN-2 için depoda duruyor. Verirseniz bu işler eksik kalır.");
+    assert.equal(baskaIsNotu(['ORN-1'], true), 'ORN-1 için depoda duruyordu');
   });
   test('kimin için getirildiği notun başındadır; uzun not sondan kesilir', () => {
     assert.equal(notuBasa(null, 'ORN not'), 'ORN not');

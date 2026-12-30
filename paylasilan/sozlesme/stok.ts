@@ -1247,6 +1247,15 @@ export const statuDegistirGovdesi = z.object({
 });
 export type StatuDegistirGovdesi = z.input<typeof statuDegistirGovdesi>;
 export type StatuDegistirKomutu = z.output<typeof statuDegistirGovdesi>;
+// 5279: başka iş için istasyona getirilmiş hammadde gönderilirken ONAY_GEREKLI döner (ayrıntı `baskaIsAyrintisi`). Onay, kişinin gördüğü iş ve
+// miktarlardır; o arada artmışsa yeniden sorulur. Açık işin depodaki lotu başka işe verilirken de sorulur (5594); stoktan düşerken eylem 'ver'dir.
+// malzeme alanları yalnız sorulan malzeme birden çoksa dolar (sepet).
+export const baskaIsPayi = z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), miktar: ondalikMetinSemasi, birim: z.string().nullable(), malzemeId: z.number().int().optional(), malzemeAd: z.string().nullable().optional() });
+export type BaskaIsPayi = z.output<typeof baskaIsPayi>;
+export const baskaIsAyrintisi = z.object({ eylem: z.enum(['gonder', 'al', 'ver']), baskaIs: z.array(baskaIsPayi).min(1) });
+export type BaskaIsAyrintisi = z.output<typeof baskaIsAyrintisi>;
+export const baskaIsOnayi = z.array(z.object({ uretimEmriId: kimlik, miktar: miktarSemasi, malzemeId: kimlik.optional() }).strict()).min(1).max(50);
+export type BaskaIsOnayi = z.input<typeof baskaIsOnayi>;
 export const cikisGovdesi = z.object({
   malzemeId: kimlik,
   konumId: kimlik,
@@ -1263,6 +1272,7 @@ export const cikisGovdesi = z.object({
   // 2099-5 a: SKT'si geçmiş lotun çıkış onayı; yalnız stok.skt-onayla taşıyan verir.
   sktOnay: z.boolean().optional(),
   goturulenOnayi,
+  baskaIsOnayi: baskaIsOnayi.optional(),
 });
 export type CikisGovdesi = z.input<typeof cikisGovdesi>;
 export const sayimGovdesi = z.object({
@@ -1495,14 +1505,6 @@ export const teslimGovdesi = z.object({
   aciklama: bosOlabilir(200), eksiOnay: z.boolean().optional(),
 }).refine((g) => g.hedefKonumId !== undefined || (g.satirHedefleri?.length ?? 0) > 0, { message: 'Teslim yerini seçin.', path: ['hedefKonumId'] });
 export type TeslimGovdesi = z.input<typeof teslimGovdesi>;
-// 5279: başka iş için istasyona getirilmiş hammadde gönderilirken ONAY_GEREKLI döner (ayrıntı `baskaIsAyrintisi`). Onay, kişinin gördüğü iş ve
-// miktarlardır; o arada artmışsa yeniden sorulur.
-export const baskaIsPayi = z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), miktar: ondalikMetinSemasi, birim: z.string().nullable() });
-export type BaskaIsPayi = z.output<typeof baskaIsPayi>;
-export const baskaIsAyrintisi = z.object({ eylem: z.enum(['gonder', 'al']), baskaIs: z.array(baskaIsPayi).min(1) });
-export type BaskaIsAyrintisi = z.output<typeof baskaIsAyrintisi>;
-export const baskaIsOnayi = z.array(z.object({ uretimEmriId: kimlik, miktar: miktarSemasi }).strict()).min(1).max(50);
-export type BaskaIsOnayi = z.input<typeof baskaIsOnayi>;
 // Sepetten Teslim et (Soru 133, herkes): her satır hedefine "yolda" teslim olur; hedefi verilmeyen satır kaydındaki hedefe gider.
 // Kart, satırın kartıdır. Satır teslim açılınca sepetten düşer; açılamayan satır nedeniyle döner, sepette kalır.
 export const sepetTeslimEtGovdesi = z.object({
@@ -1529,7 +1531,7 @@ export const sepetTeslimEtCevabi = z.object({
 });
 export type SepetTeslimEtCevabi = z.output<typeof sepetTeslimEtCevabi>;
 export type TeslimKomutu = z.output<typeof teslimGovdesi>;
-export const stoktanDusGovdesi = z.object({ cikisNedeni: z.enum(ELLE_CIKIS_NEDENLERI), uretimEmriId: kimlik.optional(), aciklama: bosOlabilir(200), eksiOnay: z.boolean().optional() });
+export const stoktanDusGovdesi = z.object({ cikisNedeni: z.enum(ELLE_CIKIS_NEDENLERI), uretimEmriId: kimlik.optional(), aciklama: bosOlabilir(200), eksiOnay: z.boolean().optional(), baskaIsOnayi: baskaIsOnayi.optional() });
 export type StoktanDusGovdesi = z.input<typeof stoktanDusGovdesi>;
 export type StoktanDusKomutu = z.output<typeof stoktanDusGovdesi>;
 export const fisOzeti = z.object({
@@ -1895,6 +1897,7 @@ export const istekTeslimGovdesi = z.object({
   statuId: kimlik.nullable().optional(),
   istasyonId: kimlik.nullable().optional(),
   kartOnayi: z.boolean().optional(),
+  baskaIsOnayi: baskaIsOnayi.optional(),
 });
 export type IstekTeslimGovdesi = z.input<typeof istekTeslimGovdesi>;
 

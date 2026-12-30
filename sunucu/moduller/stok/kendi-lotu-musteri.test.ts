@@ -16,7 +16,7 @@ describe('stok: işin kendi lotu müşterinin malıysa (saf)', () => {
 
 describe('stok: işin kendi lotu müşterinin malıysa (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
   const t = hataliElleOrtami('stok_kendi_lotu_musteri', { lotlu: true });
-  const { bekleyenIs, dagit, ayrilan, yanlisAyir, kabul, alir, oldu, depoda, neden, eksi, firma, musterisi, musteriLotuDepoda, s } = kendiLotuYollari(t);
+  const { bekle, goz, gonder, bekleyenIs, dagit, ayrilan, yanlisAyir, kabul, alir, oldu, depoda, neden, eksi, firma, musterisi, musteriLotuDepoda, s } = kendiLotuYollari(t);
 
   test("A'nın müşteri malı lotu bizim malı başka işten saklamaz; o müşterinin öteki işine de verilmez", async () => {
     const f = await firma();
@@ -55,5 +55,17 @@ describe('stok: işin kendi lotu müşterinin malıysa (gerçek PostgreSQL)', { 
     assert.deepEqual(await ayrilan(a.ham, a.id, b.id, onun.id), [0, 0, 45]);
     assert.deepEqual((await neden(a.ham, b.id)).filter((x) => x.tur === 'kaldir').map((x) => x.m), [45]);
     assert.equal(await eksi(a.ham), 0);
+  });
+  test('Malzemesinin yarısını alan işin hem lotu hem kalan ayrılanı korunur', async () => {
+    const a = await t.kur({ stok: '0', birAdet: '10' });
+    await bekle(a.id, 1);
+    await kabul(a.ham, '90');
+    assert.deepEqual(await ayrilan(a.ham, a.id), [90]);
+    oldu(await gonder(a, { kaynak: await goz(), hedef: a.konum, miktar: '45' }));
+    const once = await ayrilan(a.ham, a.id);
+    await s().sorgu('DELETE FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = $1', [a.id]);
+    const b = await bekleyenIs(a.ham);
+    await dagit(a.ham);
+    assert.deepEqual([once, await ayrilan(a.ham, a.id, b.id)], [[45], [45, 0]]);
   });
 });

@@ -25,7 +25,7 @@ import { adimdakiParcaPayi, duranPay, kaynakSatirlari, payAyir, payBol, payGeriK
 import { hatalisizLotOlsun } from './hatali-koruma.ts';
 import { acikHataliTeslimleriKapat, hataliyiYenidenYolla } from './kaliteye-teslim.ts';
 import { donenPayiAyir, donenPayinLotunuKilitle } from './geri-donen.ts';
-import { kapaliIsinHamLotu } from './kendi-lotu.ts';
+import { verilenIsLotu } from './kendi-lotu.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
@@ -152,7 +152,7 @@ async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konu
 }
 // ---- 4706 D2: verişte doğum -------------------------------------------------------------------------------------------------------
 // Emre bağlı hammadde/yarı mamul hangi yoldan verilirse verilsin lot verişle aynı işlemde doğar; hazırlık listesi zorunlu değildir.
-export interface Veris { uretimEmriId: number | null; malzemeId: number; partiId: number | null; statuId: number | null; kalite: KaliteDurumu; konumId: number; miktar: bigint }
+export interface Veris { uretimEmriId: number | null; malzemeId: number; partiId: number | null; statuId: number | null; kalite: KaliteDurumu; konumId: number; miktar: bigint; sorulur?: boolean }
 // Emir kilidi stok satırından önce alınır: hazırlık kapanışı da lot satırını bakiyeden önce yazar, ters sıra kilitlenirdi. Emir akış
 // işaretini burada alır; veriş geri dönerse işaret de geri döner. false: bu verişte lot doğmaz (eski akış ya da lotsuz malzeme).
 export async function verisLotDogurur(db: Db, kisiId: number, v: Veris): Promise<boolean> {
@@ -160,7 +160,7 @@ export async function verisLotDogurur(db: Db, kisiId: number, v: Veris): Promise
   const emir = await uretimEmriOzeti(db, v.uretimEmriId);
   if (emir === null || emir.durum === 'bitti' || emir.durum === 'iptal') return false;
   if (!(await lotluMalzemeMi(db, v.malzemeId))) return false;
-  if (v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null && await kapaliIsinHamLotu(db, v) === null) return false;
+  if (v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null && await verilenIsLotu(db, v) === null) return false;
   await sorgular.emirLotKilidi(db, v.uretimEmriId);
   return emirAkisiniBaslat(db, kisiId, v.uretimEmriId);
 }
@@ -185,7 +185,7 @@ export type VerisHazirligi = { tur: 'lot'; lot: RefakatPartisiHam; partiId: numb
 export async function verisHazirla(db: Db, kisiId: number, v: Veris): Promise<VerisHazirligi> {
   await lotTasimasiniKilitle(db, v);
   await emriStoktanOnceKilitle(db, v.uretimEmriId);
-  const lotId = await kapaliIsinHamLotu(db, v) === null ? await hammaddeLotuKarti(db, v) : null;
+  const lotId = await verilenIsLotu(db, v) === null ? await hammaddeLotuKarti(db, v) : null;
   if (lotId !== null) {
     const partiId = await lotTeslimPartisi(db, lotId, { malzemeId: v.malzemeId, partiId: undefined, uretimEmriId: v.uretimEmriId });
     return { tur: 'lot', lot: (await sorgular.refakatPartisiBul(db, lotId))!, partiId };
