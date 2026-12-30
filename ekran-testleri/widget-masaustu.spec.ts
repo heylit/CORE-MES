@@ -1,22 +1,25 @@
 import type { Page } from '@playwright/test';
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, test, widgetAcik, yazi130 } from './ortak.ts';
 
 // Masaüstü penceresi (5371 D2, 5644): Chromium'un belge resim-içinde-resim penceresi gerçekten açılır. Başsız tarayıcı pencereyi ekran
 // boyunda verir; üstte durma ve istenen ölçü burada denenemez, yerleşim pencere sonradan o ölçüye getirilerek ölçülür. Pencere ayrı
 // sekme gibi listelenir: context.pages().
 test.use({ hesap: 'ornek.mudur' });
-test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name !== 'g1280', 'pencere masaüstü tarayıcısındadır; genişlikten bağımsız'); });
+test.beforeEach(async ({ page }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'pencere masaüstü tarayıcısındadır; genişlikten bağımsız');
+  if (!bilgi.title.includes('Profilim')) await widgetAcik(page);
+});
 
 type Rir = { documentPictureInPicture: { window: Window | null } };
 const acikMi = (page: Page) => page.evaluate(() => (globalThis as unknown as Rir).documentPictureInPicture.window !== null);
 const pencereyiKapat = (page: Page) => page.evaluate(() => { (globalThis as unknown as Rir).documentPictureInPicture.window?.close(); });
-const niyet = (page: Page) => page.evaluate(() => sessionStorage.getItem('tmi-widget-masaustu'));
+const kapatmaKaydi = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('tmi-widget-kapatildi') ?? 'null') as { kapatildi: number | null } | null)?.kapatildi ?? null);
 
 async function masaustundeAc(page: Page): Promise<Page> {
   await expect(page.locator('main').first()).toBeVisible();
   const gelen = page.context().waitForEvent('page');
-  await page.getByRole('button', { name: /^Hesap/ }).first().click();
-  await page.getByRole('menuitem', { name: 'Masaüstü widget’ını aç' }).or(page.getByRole('button', { name: 'Masaüstü widget’ını aç' })).first().click();
+  // Ayar açık: sayfadaki ilk olağan basış yeter.
+  await page.locator('main').first().click({ position: { x: 2, y: 2 } });
   const pencere = await gelen;
   await expect(pencere.locator('.tc-wg-kutu').first()).toBeVisible();
   await expect(pencere.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -35,6 +38,38 @@ test('tek basışla açılır; widget ve tuşlar çizilir, kişi ve firma adı y
   await expect(page.getByRole('region', { name: /^Widget/ })).toHaveCount(0);
 });
 
+const maddesi = (page: Page, ad: string) => page.getByRole('menuitem', { name: ad }).or(page.getByRole('button', { name: ad })).first();
+
+test('Profilim: varsayılan kapalıdır; menüdeki madde karta götürür, anahtarı açan basış pencereyi getirir, kapatan pencereyi kapatır (5645 T1, T3)', async ({ page, ac }) => {
+  await ac('/siparisler');
+  await page.locator('main').first().click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('Alt+KeyW');
+  await page.getByRole('button', { name: /^Hesap/ }).first().click();
+  await maddesi(page, 'Widget ayarı').click();
+  await expect(page).toHaveURL(/\/profil#widget-ayari$/);
+  const anahtar = page.getByRole('switch', { name: 'Masaüstü widget’ı' });
+  await expect(anahtar).toBeFocused();
+  await expect(anahtar).toBeInViewport();
+  await expect(anahtar).toHaveAttribute('aria-checked', 'false');
+  expect(await acikMi(page)).toBe(false);
+  await anahtar.click();
+  try {
+    await expect.poll(() => acikMi(page)).toBe(true);
+    await expect(page.getByRole('group', { name: 'Gösterilecekler' })).toBeVisible();
+    // Kayıt sunucudadır: yeni sayfada ayar açık gelir, ilk basış pencereyi getirir.
+    await page.reload();
+    await expect(anahtar).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('heading', { name: 'Görünüm' }).click();
+    await expect.poll(() => acikMi(page)).toBe(true);
+  } finally {
+    if (await anahtar.getAttribute('aria-checked') === 'true') await anahtar.click();
+    await expect(anahtar).toHaveAttribute('aria-checked', 'false');
+  }
+  await expect.poll(() => acikMi(page)).toBe(false);
+  await page.reload();
+  await expect(anahtar).toHaveAttribute('aria-checked', 'false');
+});
+
 test('yenilenince ilk basışta geri gelir; basış işini yapar, yazılan kaybolmaz (T8, T18)', async ({ page, ac }) => {
   await ac('/siparisler');
   await masaustundeAc(page);
@@ -48,16 +83,19 @@ test('yenilenince ilk basışta geri gelir; basış işini yapar, yazılan kaybo
   await expect(alan).toHaveValue('ORN');
 });
 
-test('kişi kapatınca yenilemeden sonra kendiliğinden açılmaz', async ({ page, ac }) => {
+test('kişi kapatınca yenilemeden sonra kendiliğinden açılmaz, menüden açar', async ({ page, ac }) => {
   await ac('/siparisler');
   await masaustundeAc(page);
   await pencereyiKapat(page);
-  await expect.poll(() => niyet(page)).toBeNull();
+  await expect.poll(() => kapatmaKaydi(page)).not.toBeNull();
   await page.reload();
   const alan = page.locator('main input[type="search"], main [role="searchbox"]').first();
   await alan.click();
   await alan.fill('ORN');
   expect(await acikMi(page)).toBe(false);
+  await page.getByRole('button', { name: /^Hesap/ }).first().click();
+  await maddesi(page, 'Masaüstü widget’ını aç').click();
+  await expect.poll(() => acikMi(page)).toBe(true);
 });
 
 test('penceredeki tuş ana sayfada açılır, pencere yerinde kalır (P4)', async ({ page, ac }) => {
@@ -120,12 +158,7 @@ const DORT_IS = ['ORN bir', 'ORN iki', 'ORN üç', 'ORN dört'];
 for (const [en, boy, buyuk] of [[420, 328, true], [420, 260, false], [240, 320, false], [420, 200, false]] as const) {
   test(`pencereden uzun "Bugün dikkat" kesilmez, son satıra ulaşılır: ${String(en)}x${String(boy)}, yazı ${buyuk ? '%130' : '%100'} (T3, T17)`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
-    // page.route değil: ağ araya girince Playwright pencerenin stil dosyalarını yüklemiyor, pencere biçimsiz ölçülür.
-    await page.addInitScript(() => {
-      const asil = window.fetch.bind(window);
-      window.fetch = (adres, secenek) => (typeof adres === 'string' && adres.endsWith('/profil/widgetlar')
-        ? Promise.resolve(Response.json({ secim: ['bugun-dikkat'], tuslar: [], genis: ['bugun-dikkat'], surum: 1 })) : asil(adres, secenek));
-    });
+    await widgetAcik(page, { secim: ['bugun-dikkat'], tuslar: [], genis: ['bugun-dikkat'] });
     await ac('/siparisler');
     const pencere = await masaustundeAc(page);
     await pencere.setViewportSize({ width: en, height: boy });
@@ -175,12 +208,19 @@ test('pencerede klavyeyle düzenlenir, odak pencerede kalır, Esc düzenlemeyi k
   expect(await acikMi(page)).toBe(true);
 });
 
-test('ikinci sekmede açılınca pencere oraya geçer, iki pencere kalmaz (T14)', async ({ page, ac }) => {
+test('ikinci sekmedeki olağan basış pencereyi elinden almaz; orada istenince oraya geçer, iki pencere kalmaz (T14)', async ({ page, ac }) => {
   await ac('/siparisler');
   await masaustundeAc(page);
   const ikinci = await page.context().newPage();
+  await widgetAcik(ikinci);
   await ikinci.goto('/siparisler');
-  await masaustundeAc(ikinci);
+  await expect(ikinci.locator('main').first()).toBeVisible();
+  await ikinci.getByRole('button', { name: /^Hesap/ }).first().click();
+  await ikinci.waitForTimeout(300);
+  expect(await acikMi(page)).toBe(true);
+  expect(await acikMi(ikinci)).toBe(false);
+  await maddesi(ikinci, 'Masaüstü widget’ını aç').click();
+  await expect.poll(() => acikMi(ikinci)).toBe(true);
   await expect.poll(() => acikMi(page)).toBe(false);
   expect(await acikMi(ikinci)).toBe(true);
 });

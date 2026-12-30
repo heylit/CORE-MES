@@ -22,8 +22,24 @@ export async function yazi130(page: Page): Promise<void> {
   }, YAZI_130);
 }
 
+// Widget kişinin ayarıdır, varsayılan kapalıdır. Ayar yalnız bu sayfada açık görünür, hesabın kaydına yazılmaz: aynı hesapla koşan
+// öteki testin ilk basışında pencere açılmasın. page.route değil: ağ araya girince Playwright masaüstü penceresinin stil dosyalarını
+// yüklemiyor, pencere biçimsiz ölçülür. tercih verilirse sunucunun cevabı yerine geçer.
+export async function widgetAcik(page: Page, tercih: Record<string, unknown> = {}): Promise<void> {
+  await page.addInitScript((ek) => {
+    const asil = window.fetch.bind(window);
+    window.fetch = async (adres, secenek) => {
+      if (typeof adres !== 'string' || !/\/profil\/widget(?:lar|-sec)$/.test(adres)) return asil(adres, secenek);
+      const { acik: _, ...govde } = JSON.parse(typeof secenek?.body === 'string' ? secenek.body : '{}') as Record<string, unknown>;
+      const cevap = await asil(adres, secenek?.method === 'POST' ? { ...secenek, body: JSON.stringify(govde) } : secenek);
+      return cevap.ok ? Response.json({ ...(await cevap.json() as object), acik: true, ...ek }) : cevap;
+    };
+  }, tercih);
+}
+
 // Masaüstü penceresi açabilen tarayıcıda sayfa içi widget paneli yoktur; şeridi ölçen test desteği kaldırır (Firefox, Safari).
 export async function masaustuDesteksiz(page: Page): Promise<void> {
+  await widgetAcik(page);
   await page.addInitScript(() => { delete (globalThis as { documentPictureInPicture?: unknown }).documentPictureInPicture; });
 }
 

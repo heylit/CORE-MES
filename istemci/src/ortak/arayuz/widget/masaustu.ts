@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cikistaCalistir } from '../../veri/oturum.ts';
+import { yeniIstekKimligi } from '../../veri/istek-kimligi.ts';
 import type { PencereBoyu } from './masaustu-boyu.ts';
-import { EN_COK_DENEME, niyetGecerliMi, niyetOku, niyetSil, niyetYaz } from './masaustu-niyeti.ts';
+import { acildiYaz, kapatildiMi, kapatildiYaz, kapatmaSil } from './masaustu-kapatma.ts';
 
 // Chromium'un belge resim-içinde-resim penceresi (Chrome ve Edge 116+): sekme küçültülse de öteki programların üstünde durur, sekme
 // kapanınca ya da yenilenince kapanır, yalnız basışla açılır, tarayıcıda bir tanedir. Türleri TypeScript'in DOM kitaplığında henüz yok.
@@ -14,13 +15,44 @@ const rir = (): ResimIcindeResim | undefined =>
   (globalThis as unknown as { documentPictureInPicture?: ResimIcindeResim }).documentPictureInPicture;
 export const masaustuDestekli = (): boolean => rir() !== undefined;
 
-// Kişi pencereyi kapattığında ana sayfa bu sürenin sonunda hâlâ yaşar; sayfa yenileniyorsa bu iş hiç koşmaz ve niyet kalır.
-// Paneli kalkmış kapanışın niyeti zaten silinmiştir: geç kalan iş, ondan sonra açılan panelin niyetine dokunmaz.
+// Kişi pencereyi kapattığında ana sayfa bu sürenin sonunda hâlâ yaşar; sayfa yenileniyorsa bu iş hiç koşmaz ve pencere ilk basışta
+// geri gelir.
 const KAPANIS_BEKLEME_MS = 300;
 
+const EN_COK_DENEME = 3;
+// Öteki sekmenin "bende açık" cevabı bu süreden sonra beklenmez.
+const CEVAP_BEKLEME_MS = 80;
+
 const KANAL = 'tmi-widget-masaustu';
-type Ileti = 'sor' | 'var' | 'cikis';
+type Ileti = 'sor' | 'var' | 'cikis' | 'ayar';
 const kanalAc = (): BroadcastChannel | null => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(KANAL));
+
+function duyur(ileti: Ileti): void {
+  const kanal = kanalAc();
+  kanal?.postMessage(ileti);
+  kanal?.close();
+}
+// Ayar bir sekmede değişince ötekiler okuduğunu tazeler: birinde kapatılan widget ötekinin masaüstünde kalmaz.
+export const ayarDegistiDuyur = (): void => { duyur('ayar'); };
+export function ayarDegisince(yap: () => void): () => void {
+  const kanal = kanalAc();
+  if (kanal !== null) kanal.onmessage = (o: MessageEvent<Ileti>) => { if (o.data === 'ayar') yap(); };
+  return () => { kanal?.close(); };
+}
+
+function baskaSekmedeAcikMi(): Promise<boolean> {
+  const kanal = kanalAc();
+  if (kanal === null) return Promise.resolve(false);
+  return new Promise((coz) => {
+    const bitir = (acik: boolean) => { window.clearTimeout(sure); kanal.close(); coz(acik); };
+    const sure = window.setTimeout(() => { bitir(false); }, CEVAP_BEKLEME_MS);
+    kanal.onmessage = (o: MessageEvent<Ileti>) => { if (o.data === 'var') bitir(true); };
+    kanal.postMessage('sor' satisfies Ileti);
+  });
+}
+
+// Tarayıcı söylemiyorsa denenir; söylüyorsa basışı olmayan sekme boşuna istemez.
+const basisIzniVar = (): boolean => (navigator as { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false;
 
 function oznitelikleriKopyala(pencere: Window): void {
   for (const a of Array.from(document.documentElement.attributes)) pencere.document.documentElement.setAttribute(a.name, a.value);
@@ -39,7 +71,10 @@ export interface MasaustuPenceresi {
   pencere: Window | null;
   // Yalnız basışın hemen ardından çağrılır. false: tarayıcı açmadı.
   ac: () => Promise<boolean>;
+  // Programın kapatması: çıkış, biten oturum, kapatılan ayar.
   kapat: () => void;
+  // Kişinin kapatması: o oturumda kendiliğinden geri gelmez.
+  kisiKapatti: () => void;
 }
 
 export interface AcilisBoyu extends PencereBoyu {
@@ -47,11 +82,21 @@ export interface AcilisBoyu extends PencereBoyu {
   bastan: boolean;
 }
 
-// geriAcilirMi: basış anında sorulur; tek işe ayrılmış ekranda pencere kendiliğinden açılmaz. boy: açılış anında sorulur; null: dizilim henüz okunmadı, pencere istenmez.
-export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean, boy: () => AcilisBoyu | null): MasaustuPenceresi {
+interface Secenekler {
+  // Kişinin ayarı açık: pencere sayfadaki ilk olağan basışla kendiliğinden gelir. null: ayar henüz okunmadı.
+  kendiliginden: boolean | null;
+  // Basış anında sorulur: tek işe ayrılmış ekranda pencere kendiliğinden gelmez.
+  gelebilirMi: () => boolean;
+  // Açılış anında sorulur; null: dizilim henüz okunmadı, pencere istenmez.
+  boy: () => AcilisBoyu | null;
+}
+
+export function useMasaustuPenceresi(kisiId: number, { kendiliginden, gelebilirMi, boy }: Secenekler): MasaustuPenceresi {
   const [pencere, pencereYaz] = useState<Window | null>(null);
   const istek = useRef<Promise<boolean> | null>(null);
   const yasiyor = useRef(true);
+  const sahip = useState(yeniIstekKimligi)[0];
+  const bizKapattik = useRef<Window | null>(null);
   const boyRef = useRef(boy);
   boyRef.current = boy;
 
@@ -67,22 +112,28 @@ export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean
       // Pencere gelene kadar oturum kapandıysa sahipsiz kalmasın.
       if (!yasiyor.current) { yeni.close(); return false; }
       belgeyiHazirla(yeni);
-      niyetYaz(kisiId, Date.now());
+      acildiYaz(kisiId, sahip);
       yeni.addEventListener('pagehide', () => {
         pencereYaz((p) => (p === yeni ? null : p));
-        window.setTimeout(() => { if (yasiyor.current && rir()?.window === null) niyetSil(); }, KAPANIS_BEKLEME_MS);
+        window.setTimeout(() => { if (yasiyor.current && bizKapattik.current !== yeni && rir()?.window === null) kapatildiYaz(kisiId, sahip, Date.now()); }, KAPANIS_BEKLEME_MS);
       }, { once: true });
       pencereYaz(yeni);
       return true;
     } catch {
       return false;
     }
-  }, [kisiId]);
+  }, [kisiId, sahip]);
   const ac = useCallback((): Promise<boolean> => {
     istek.current ??= iste().finally(() => { istek.current = null; });
     return istek.current;
   }, [iste]);
-  const kapat = useCallback(() => { niyetSil(); rir()?.window?.close(); pencereYaz(null); }, []);
+  const kapat = useCallback(() => {
+    const acik = rir()?.window ?? null;
+    bizKapattik.current = acik;
+    acik?.close();
+    pencereYaz(null);
+  }, []);
+  const kisiKapatti = useCallback(() => { kapatildiYaz(kisiId, sahip, Date.now()); kapat(); }, [kisiId, sahip, kapat]);
 
   // Açan kalkınca (çıkış, süresi dolan oturum, başka kişi) pencere de kapanır: oturumsuz sayı masaüstünde kalmaz.
   useEffect(() => {
@@ -109,38 +160,39 @@ export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean
     };
     return () => { kanal.close(); };
   }, [pencere, kapat]);
-  useEffect(() => cikistaCalistir(() => {
-    const kanal = kanalAc();
-    kanal?.postMessage('cikis' satisfies Ileti);
-    kanal?.close();
-  }), []);
+  useEffect(() => cikistaCalistir(() => { kapatmaSil(); duyur('cikis'); }), []);
 
-  // Yenilemeden sonraki ilk basış. Basışın kendi işi önce biter (setTimeout): tarayıcının verdiği tek izni, dosya seçtiren ya da sekme
-  // açan düğmenin elinden almayız; o izni kullandıysa pencere reddedilir ve sonraki basışta yeniden istenir.
-  const geriAcilirRef = useRef(geriAcilirMi);
-  geriAcilirRef.current = geriAcilirMi;
+  // İlk olağan basış. Basışın kendi işi önce biter (setTimeout): tarayıcının verdiği tek izni, dosya seçtiren ya da sekme açan
+  // düğmenin elinden almayız; o izni kullandıysa pencere reddedilir ve sonraki basışta yeniden istenir.
+  const gelebilirRef = useRef(gelebilirMi);
+  gelebilirRef.current = gelebilirMi;
+  const vazgecildi = useRef(false);
+  const oncekiKendiliginden = useRef<boolean | null>(null);
   useEffect(() => {
-    if (!masaustuDestekli() || !niyetGecerliMi(niyetOku(), kisiId, Date.now())) { niyetSil(); return undefined; }
+    // Ayarı şimdi açan basış pencereyi de getirir; sayfa yüklenince okunan ayar için basış beklenir.
+    const simdiAcildi = kendiliginden === true && oncekiKendiliginden.current === false;
+    oncekiKendiliginden.current = kendiliginden;
+    if (kendiliginden !== true || pencere !== null || !masaustuDestekli()) return undefined;
+    if (simdiAcildi) vazgecildi.current = false;
+    if (vazgecildi.current) return undefined;
     let deneme = 0;
     let suruyor = false;
     let bitti = false;
-    const kanal = kanalAc();
     const birak = () => {
       bitti = true;
       window.removeEventListener('click', bas, true);
       window.removeEventListener('keydown', bas, true);
-      kanal?.close();
     };
     const dene = async () => {
       // Enter hem tuş hem basış olayı verir: tek basış iki deneme sayılmaz.
-      if (bitti || suruyor || !geriAcilirRef.current()) return;
-      if (!niyetGecerliMi(niyetOku(), kisiId, Date.now())) { birak(); return; }
+      if (bitti || suruyor || !gelebilirRef.current() || kapatildiMi(kisiId, Date.now())) return;
       suruyor = true;
-      const oldu = await ac();
+      // Tarayıcıda pencere bir tanedir: başka sekmede açıksa buradaki basış onu elinden almaz.
+      const oldu = !(await baskaSekmedeAcikMi()) && !bitti ? await ac() : null;
       suruyor = false;
-      if (oldu) { birak(); return; }
+      if (oldu !== false) return;
       deneme += 1;
-      if (deneme >= EN_COK_DENEME && !bitti) { birak(); niyetSil(); }
+      if (deneme >= EN_COK_DENEME && !bitti) { vazgecildi.current = true; birak(); }
     };
     function bas(o: Event) {
       if (o.type === 'keydown' && !['Enter', ' '].includes((o as KeyboardEvent).key)) return;
@@ -148,12 +200,9 @@ export function useMasaustuPenceresi(kisiId: number, geriAcilirMi: () => boolean
     }
     window.addEventListener('click', bas, true);
     window.addEventListener('keydown', bas, true);
-    if (kanal !== null) {
-      kanal.onmessage = (o: MessageEvent<Ileti>) => { if (o.data === 'var') { birak(); niyetSil(); } };
-      kanal.postMessage('sor' satisfies Ileti);
-    }
+    if (simdiAcildi && basisIzniVar()) void dene();
     return birak;
-  }, [kisiId, ac]);
+  }, [kisiId, ac, kendiliginden, pencere]);
 
-  return { pencere, ac, kapat };
+  return { pencere, ac, kapat, kisiKapatti };
 }
