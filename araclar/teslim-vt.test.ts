@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
-  ekranDilimiMi, istemciyiOkuyanTestler, okuyanTestAdimi,
+  ekranDilimiMi, ekranDilimiTestleri, ekraniOkuyanTestler, okuyanTestAdimi,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
 import { araAc, araAdimiMi, araMetni } from './teslim-ara.ts';
@@ -410,15 +410,16 @@ test('ekranDilimiMi (5102 D42): yalnız istemci/ ve ekran-testleri/; tanınmayan
   assert.equal(ekranDilimiMi([]), false);
 });
 
-test('istemciyiOkuyanTestler (5102 D42): metninde istemci kaynağı geçen sunucu ve paylaşılan testleri, modüle göre süzülmeden; okunamayan ağaç hatadır', () => {
+test('ekraniOkuyanTestler (5102 D42): metninde istemci ya da ekran testi kaynağı geçen sunucu ve paylaşılan testleri, modüle göre süzülmeden; okunamayan ağaç ve boş liste hatadır', () => {
   const depo = mkdtempSync(join(tmpdir(), 'tmiv2-vt-okuyan-'));
   try {
     const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@yerel', ...a], { cwd: depo, encoding: 'utf8' });
-    assert.throws(() => istemciyiOkuyanTestler(depo), /istemciyi okuyan testler bulunamadı/);
+    assert.throws(() => ekraniOkuyanTestler(depo), /istemciyi okuyan sunucu testleri bulunamadı/);
     git('init', '-q', '-b', 'ana');
     for (const [yol, icerik] of [
       ['sunucu/moduller/stok/stok.test.ts', "import { a } from '../../../istemci/src/moduller/recete-rota/a.ts';\n"],
       ['paylasilan/b.test.ts', "readFileSync(join(kok, 'istemci', 'src', 'b.ts'));\n"],
+      ['sunucu/moduller/stok/gecis.test.ts', "import { k } from '../../../ekran-testleri/benzetim/denetci/k.ts';\n"],
       ['sunucu/moduller/stok/servis.ts', '// istemci/src test olmayan dosyada\n'],
       ['sunucu/moduller/stok/baska.test.ts', 'assert.ok(true);\n'],
       ['araclar/c.test.ts', "readFileSync('istemci/src/c.ts');\n"],
@@ -428,19 +429,40 @@ test('istemciyiOkuyanTestler (5102 D42): metninde istemci kaynağı geçen sunuc
     }
     git('add', '-A');
     git('commit', '-q', '-m', 'ilk');
-    assert.deepEqual(istemciyiOkuyanTestler(depo), ['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+    assert.deepEqual(ekraniOkuyanTestler(depo), ['paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+    git('rm', '-q', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/gecis.test.ts', 'sunucu/moduller/stok/stok.test.ts');
+    git('commit', '-q', '-m', 'bos');
+    assert.throws(() => ekraniOkuyanTestler(depo), /bulunamadı/);
   } finally {
     rmSync(depo, { recursive: true, force: true });
   }
 });
 
+test('ekranDilimiTestleri (5102 D42): değişen, değişen yardımcıyı ithal eden ve modüle bağlı ekran testleri; toplam 8\'i aşınca bağlılar, yine aşarsa ithal edenler adıyla CI\'ya kalır', () => {
+  const t = (ad: string): string => `ekran-testleri/${ad}.spec.ts`;
+  const kaynaklar = new Map<string, string>([
+    ['ekran-testleri/ortak.ts', ''], ['ekran-testleri/kayit.veri.ts', "import { x } from './ortak.ts';"],
+    ['ekran-testleri/benzetim/a.ts', "import { x } from '../ortak.ts';"],
+    [t('a'), "import { v } from './kayit.veri.ts';"], [t('b'), "import { test } from './b-ortak.ts';"],
+    ...Array.from({ length: 9 }, (_, i): [string, string] => [t(`c${String(i)}`), "import { test } from './ortak.ts';"]),
+  ]);
+  const bagli = (n: number): string[] => Array.from({ length: n }, (_, i) => t(`c${String(i)}`));
+  assert.deepEqual(ekranDilimiTestleri([t('b')], kaynaklar, [t('b'), ...bagli(7)]), { kosan: [t('b'), ...bagli(7)], kalan: [] });
+  assert.deepEqual(ekranDilimiTestleri([t('b')], kaynaklar, [t('b'), ...bagli(8)]), { kosan: [t('b')], kalan: bagli(8) });
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/kayit.veri.ts'], kaynaklar, []), { kosan: [t('a')], kalan: [] });
+  // ortak.ts'i dolaylı ithal edenler de sayılır: 10 test sınırı aşar, değişen test yoksa hiçbiri koşmaz ama adları yazılır.
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/ortak.ts'], kaynaklar, []), { kosan: [], kalan: [t('a'), ...bagli(9)] });
+  assert.deepEqual(ekranDilimiTestleri(['ekran-testleri/ortak.ts', t('b'), t('silinen')], kaynaklar, []), { kosan: [t('b')], kalan: [t('a'), ...bagli(9)] });
+  assert.deepEqual(ekranDilimiTestleri(['istemci/src/moduller/stok/a.tsx'], kaynaklar, []), { kosan: [], kalan: [] });
+});
+
 test('okuyanTestAdimi (5102 D42): dosyalar tek node --test adımıdır, modül adımı sayılmaz; liste boşsa adım yok (dosyasız node --test bütün depoyu koşar)', () => {
   assert.deepEqual(okuyanTestAdimi([]), []);
   const [adim] = okuyanTestAdimi(['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
-  assert.equal(adim?.ad, 'istemciyi okuyan sunucu testleri (2 dosya)');
+  assert.equal(adim?.ad, 'istemciyi ve ekran testlerini okuyan sunucu testleri (2 dosya)');
   assert.deepEqual(adim?.argv.slice(-3), ['--test', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
   assert.equal(araAdimiMi(adim?.argv ?? []), false);
-  assert.ok(istemciyiOkuyanTestler(process.cwd()).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
+  assert.ok(ekraniOkuyanTestler(process.cwd()).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
 });
 
 test('kararDosyalari (3221 a): dayanılan teslimlerin dosyaları da karara girer; istemci teslimi sunucuya dokunan teslimin üstündeyse kısa yol yok', () => {

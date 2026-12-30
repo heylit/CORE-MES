@@ -1,12 +1,12 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
-import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
+import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari, rotaHaritasi, yerelEkranSecimi } from './teslim-ci-adimlari.ts';
 import { araAc, araAdimi, araAdimiMi, araAnahtari, araBitir, type AraKaydi, araSureDoldu, dosyaSatirlari, yarimSureMs } from './teslim-ara.ts';
 import { agirTestSatirlari, dosyaSureMetni, type GrupSuresi, sureleriOku, sureRaporuEkle } from './teslim-agir-test.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
@@ -183,16 +183,49 @@ export function ekranDilimiMi(dosyalar: readonly string[]): boolean {
   return dosyalar.length > 0 && dosyalar.every((f) => /^(?:istemci|ekran-testleri)\//.test(f) && !f.includes('..'));
 }
 
-// Metninde istemci kaynağı geçen sunucu ve paylaşılan testleri, uygulanmış ağaçtan. Değişen modüle göre süzülmez: bir modülün testi
-// başka modülün istemci dosyasını okuyabilir (stok.test.ts reçete-rota'nınkini). Okunamayan ağaç boş liste sayılmaz, denemeyi düşürür.
-export function istemciyiOkuyanTestler(agac: string): string[] {
-  const r = spawnSync('git', ['-c', 'core.quotePath=false', 'grep', '-l', '-F', '-e', 'istemci/', '-e', "'istemci'", 'HEAD', '--', 'sunucu/', 'paylasilan/'], { cwd: agac, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  if (r.status !== 0 && r.status !== 1) throw new Error(`istemciyi okuyan testler bulunamadı: ${(r.stderr ?? '').trim().split('\n')[0] ?? ''}`);
-  return (r.stdout ?? '').split('\n').map((s) => s.slice('HEAD:'.length)).filter((s) => /\.test\.ts$/.test(s)).sort();
+// Metninde istemci ya da ekran testi kaynağı geçen sunucu ve paylaşılan testleri, uygulanmış ağaçtan. Değişen modüle göre süzülmez: bir
+// modülün testi başka modülün istemci dosyasını okuyabilir (stok.test.ts reçete-rota'nınkini). Boş liste desenin bozulduğunu gösterir.
+export function ekraniOkuyanTestler(agac: string): string[] {
+  const desenler = ['istemci/', "'istemci'", 'ekran-testleri/', "'ekran-testleri'"].flatMap((d) => ['-e', d]);
+  const r = spawnSync('git', ['-c', 'core.quotePath=false', 'grep', '-l', '-F', ...desenler, 'HEAD', '--', 'sunucu/', 'paylasilan/'], { cwd: agac, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const testler = (r.stdout ?? '').split('\n').map((s) => s.slice('HEAD:'.length)).filter((s) => /\.test\.ts$/.test(s)).sort();
+  if ((r.status !== 0 && r.status !== 1) || testler.length === 0) throw new Error(`istemciyi okuyan sunucu testleri bulunamadı: ${(r.stderr ?? '').trim().split('\n')[0] ?? ''}`);
+  return testler;
+}
+
+// Benzetim klasörünün kendi testleri sunucu testleriyle koşar (test-sunucu.ts); yalnız o klasör değişince eklenir.
+export const BENZETIM_KOKU = 'ekran-testleri/benzetim/';
+
+// Yalnız ekran diliminde koşan ekran testleri. Değişen yardımcıyı (ortak.ts, *.veri.ts) ithal eden test de değişmiş sayılır; modüle bağlı
+// olanlarla toplam sınırı aşarsa önce bağlılar, yetmezse ithal edenler CI'ya kalır ve adları yazılır.
+export const EKRAN_DILIMI_SINIRI = 8;
+export function ekranDilimiTestleri(degisenler: readonly string[], kaynaklar: ReadonlyMap<string, string>, bagli: readonly string[], sinir = EKRAN_DILIMI_SINIRI): { kosan: string[]; kalan: string[] } {
+  const testMi = (f: string): boolean => /^ekran-testleri\/[^/]+\.spec\.ts$/.test(f);
+  const etkilenen = new Set(degisenler.filter((f) => f.startsWith('ekran-testleri/')));
+  for (let once = -1; once !== etkilenen.size;) {
+    once = etkilenen.size;
+    for (const [f, metin] of kaynaklar) {
+      if ([...metin.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)].some((m) => etkilenen.has(posix.join(posix.dirname(f), m[1] ?? '')))) etkilenen.add(f);
+    }
+  }
+  const degisen = degisenler.filter((f) => testMi(f) && kaynaklar.has(f));
+  const ithalEden = [...etkilenen].filter((f) => testMi(f) && kaynaklar.has(f));
+  const hepsi = [...new Set([...ithalEden, ...bagli])];
+  const kosan = [hepsi, ithalEden].find((k) => k.length <= sinir) ?? degisen;
+  return { kosan: [...kosan].sort(), kalan: hepsi.filter((f) => !kosan.includes(f)).sort() };
+}
+
+function ekranDilimiSecimi(agac: string, degisenler: readonly string[]): { kosan: string[]; kalan: string[] } {
+  const oku = (desen: string): Map<string, string> => new Map(globSync(desen, { cwd: agac }).map((d) => d.replaceAll('\\', '/')).map((d) => [d, readFileSync(join(agac, d), 'utf8')]));
+  const kaynaklar = oku('ekran-testleri/**/*.ts');
+  const moduller = new Set(globSync('istemci/src/moduller/*/', { cwd: agac }).map((d) => basename(d)));
+  const rotalar = new Map([...oku('istemci/src/moduller/*/rotalar.tsx')].map(([d, m]) => [d.split('/')[3] ?? '', m]));
+  const testler = new Map([...kaynaklar].filter(([d]) => /^ekran-testleri\/[^/]+\.spec\.ts$/.test(d)));
+  return ekranDilimiTestleri(degisenler, kaynaklar, yerelEkranSecimi(degisenler, testler, moduller, rotaHaritasi(rotalar), Infinity).dosyalar);
 }
 
 export function okuyanTestAdimi(testler: readonly string[]): TestAdimi[] {
-  return testler.length === 0 ? [] : [{ ad: `istemciyi okuyan sunucu testleri (${String(testler.length)} dosya)`, argv: [...NODE_TEST, ...testler] }];
+  return testler.length === 0 ? [] : [{ ad: `istemciyi ve ekran testlerini okuyan sunucu testleri (${String(testler.length)} dosya)`, argv: [...NODE_TEST, ...testler] }];
 }
 
 // Yazar ortamında PostgreSQL 18 bulunmayabilir (2340: konteynerde kurulamıyor). Temiz küme zorunludur, sürüm farkı
@@ -624,7 +657,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const karar = kisaYolKarari(kararDosyalari(g), (modul) => istemciyeBakanSunucuTestleri(g.kok, g.dal, modul));
   let kisa = karar.kisa;
   const ekranDilimi = !g.tam && ekranDilimiMi(kararDosyalari(g));
-  if (ekranDilimi) yaz('Yalnız ekran dilimi (D42): modülün sunucu testlerinden istemciyi okuyanlar, ekran testlerinden değişenler koşar; ötekiler CI\'da. Hepsi yerelde: --tam');
+  if (ekranDilimi) yaz('Yalnız ekran dilimi (D42): sunucu testlerinden yalnız istemciyi ve ekran testlerini okuyanlar koşar, modülün öteki sunucu testleri koşmaz (CI\'da koşar). Hepsi yerelde: --tam');
   else if (karar.neden) yaz(`Tam deneme: ${karar.neden}.`);
   // Küme kararı yama uygulandıktan sonra verilir: ekran testi seçildiyse kısa yol da kümeyi açar.
   let pg: PgKurulumu | { ana: null; bin: string } = { ana: null, bin: '' };
@@ -713,12 +746,12 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (korumaSonucu.kirmizi) gecti = false;
 
     const ekran = ekranSecimiOku(agac, dosyalar);
-    ekranDosyalari = ekranDilimi ? ekran.dosyalar.filter((d) => dosyalar.includes(d)) : ekran.dosyalar;
-    const bagli = ekran.dosyalar.length - ekranDosyalari.length;
-    if (bagli > 0) yaz(`UYARI   ekran: modüle bağlı ama değişmeyen ${String(bagli)} ekran testi yerelde koşmadı; CI'da koşar`);
+    const dilim = ekranDilimi ? ekranDilimiSecimi(agac, dosyalar) : null;
+    ekranDosyalari = dilim?.kosan ?? ekran.dosyalar;
+    if (dilim && dilim.kalan.length > 0) yaz(`UYARI   ekran: değişiklikle ilgili ${String(dilim.kalan.length)} ekran testi yerelde koşmadı (sınır ${String(EKRAN_DILIMI_SINIRI)}), CI'da koşar: ${dilim.kalan.slice(0, DUSEN_SINIRI).join(', ')}${dilim.kalan.length > DUSEN_SINIRI ? ' …' : ''}`);
     if (ekran.ortak.length > 0) yaz(`UYARI   ekran: modül dışı arayüz dosyası değişti (${ekran.ortak.slice(0, 3).join(', ')}${ekran.ortak.length > 3 ? ' …' : ''}); yerel ekran seçimi onu kapsamaz, CI'yı bekleyin`);
     if (ekran.listeli > 0) yaz(`UYARI   ekran: CI'nın her çekme isteğinde koşturduğu ${String(ekran.listeli)} ekran testi (sayfası modüle bağlanamayan) yerelde koşmadı; CI'da koşar`);
-    if (ekran.atlanan > 0) yaz(`UYARI   ekran: ${String(ekran.atlanan)} bağlı test sınırı (${String(EKRAN_SINIRI)}) aştı ve koşmadı, yalnız değişen ekran testleri koşar; tam seçim CI'da`);
+    if (!dilim && ekran.atlanan > 0) yaz(`UYARI   ekran: ${String(ekran.atlanan)} bağlı test sınırı (${String(EKRAN_SINIRI)}) aştı ve koşmadı, yalnız değişen ekran testleri koşar; tam seçim CI'da`);
     // Tarayıcı küme açılmadan seçilir: bulunamazsa ekran adımı açık hatayla kırmızıdır, testler tek tek düşmez.
     if (ekranDosyalari.length > 0) {
       const secim = ekranTarayicisiSec(g.kok);
@@ -825,7 +858,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     // Ortak sözleşmeye dokunan yamada 33 komşu yerel denemeyi iki saate çıkarıyordu (4213-2).
     const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
     if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa || ekranDilimi, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)), ...(ekranDilimi && !karar.kisa ? okuyanTestAdimi(istemciyiOkuyanTestler(agac)) : [])];
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa || ekranDilimi, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null)), ...(ekranDilimi && !karar.kisa ? okuyanTestAdimi([...ekraniOkuyanTestler(agac), ...(dosyalar.some((f) => f.startsWith(BENZETIM_KOKU)) ? globSync(`${BENZETIM_KOKU}**/*.test.ts`, { cwd: agac }).map((d) => d.replaceAll('\\', '/')).sort() : [])]) : [])];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     modulDosyalari = plan.filter((a) => araAdimiMi(a.argv)).flatMap((a) => dosyaBulucu(agac)(a.argv.at(-1) ?? '')).map((d) => d.replaceAll('\\', '/'));
     const sureYollari = plan.map((_, i) => join(gecici, `sure-${String(i)}.jsonl`));
