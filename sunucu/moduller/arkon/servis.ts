@@ -50,7 +50,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, bitisEksigi, emriUstleriyleKilitle, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
+  adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlamaKollari, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari, ayariYapilanAdimlar,
@@ -480,9 +480,10 @@ async function isEmriTaslaklari(
   // 4816: yalnız reddedilmiş (5572: ya da retten sonra kabul edilip parçası kırmızı kalmış) lotlar; çoğu listede hiç yoktur.
   const yenidenSunumlar = new Map<string, YenidenSunum>();
   const sonKararlar = await sorgular.yenidenSunulabilirLotlar(db, kaliteGirdileri.map(paketKimligi));
+  const kollar = await planlamaKollari(db, kaliteGirdileri.flatMap((g) => (sonKararlar.get(paketKimligi(g))?.redler?.length === 0 ? [g.isEmri.uretimEmriId] : [])));
   for (const g of kaliteGirdileri) {
     const kimlik = paketKimligi(g), son = sonKararlar.get(kimlik);
-    if (son === undefined) continue;
+    if (son === undefined || (son.redler?.length === 0 && !kollar.has(g.isEmri.uretimEmriId))) continue;
     const hedef = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet, payNo = g.parca?.no ?? null;
     const lottaki = payNo === null ? hedef : Math.max(0, hedef - await payinKolaAyrilani(db, g.isEmri.id, payNo));
     const N = await sunulanAdet(db, kimlik, g.isEmri.uretimEmriId, g.isEmri.id, payNo, lottaki);
@@ -1333,18 +1334,22 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
     return yeniden.N;
   });
   if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
-  if (!kayit.yeni || (kayit.karar === 'Kabul' && yeniden === undefined)) return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar }, onceki);
+  // Kolun parçası üst işin bölmeden önceki reddiyle kırmızı olabilir (5625); başka işte ilk kabul stoğa dokunmaz.
+  const kol = (await planlamaKollari(db, [emirId])).has(emirId);
+  if (!kayit.yeni || (kayit.karar === 'Kabul' && yeniden === undefined && !kol)) return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar }, onceki);
   const adet = await lottaki();
   const stok = { ...await lotunStogu(db, kimlik, emirId, isEmriId, istasyon.id, payNo, adet), kisiId: kullanici.id, lotNo: kayit.no };
   if (kayit.karar === 'Ret') {
     const redde = await istasyonLotKarari(db, { ...stok, karar: 'ret' });
     const duran = await sunulanAdet(db, kimlik, emirId, isEmriId, payNo, adet);
-    // Yeniden sunulan lotun parçası önceki retle zaten reddedir.
-    const eksik = yeniden === undefined ? eksikRetUyarisi(redde, duran) : null;
+    // Yeniden sunulan lotun parçası önceki retle, kolunki üst işin reddiyle zaten reddedir.
+    const onceden = kol && yeniden === undefined ? await yenidenKabulDurumu(db, { ...stok, redler: [kayit.no], sunulan: duran }) : KALKACAK_YOK;
+    const eksik = yeniden !== undefined || onceden.engel !== null || onceden.kalkacak >= duran ? null : eksikRetUyarisi(redde, duran);
     const uyari = eksik !== null && await lotStoktaIzleniyorMu(db, stok) ? eksik : null;
     return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Ret', redde, adet: duran, ...(uyari === null ? {} : { uyari }) }, onceki);
   }
   const { serbest, uyari } = await yenidenSunulanLotuKabulEt(db, { ...stok, redler, ...(yeniden?.kabulden ? { kabulden: true, sunulan: yeniden.N } : {}) });
+  if (yeniden === undefined && Number(serbest) === 0 && uyari === null) return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Kabul' }, onceki);
   return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: 'Kabul', serbest, ...(uyari === null ? {} : { uyari }) }, onceki);
 }
 const KALKACAK_YOK = { kalkacak: 0, engel: null } as const;
