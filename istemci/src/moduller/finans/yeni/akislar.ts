@@ -57,7 +57,7 @@ export interface Komut {
 }
 export interface OdenenDuzenli { ad: string; firma: string | null; hesap: string; tutar: number; paraBirimi: string; kdvli: boolean }
 // `alan` verilirse ileti o alanın altında çıkar ve form oraya kayar; verilmezse formun genel iletisidir.
-export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: 'kdv' | 'due' };
+export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: 'kdv' | 'due' | 'gercek' };
 
 export const NAKIT_YONTEMI: Record<Hesap['tur'], 'nakit' | 'banka' | 'kredi_karti'> = { kasa: 'nakit', banka: 'banka', kredi_karti: 'kredi_karti' };
 export type OdemeSekli = 'vadeli' | 'pesin' | 'cek' | 'banka' | 'senet';
@@ -311,6 +311,8 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
   if (tur === 'banka') {
     const h = V.hesapById.get(Number(d.hesap));
     if (!h) return hata('Hesap seçin.');
+    // Boş kutu sıfır sayılsaydı hesap sıfıra eşitlenirdi.
+    if (d.gercek.trim() === '' || !Number.isFinite(Number(d.gercek))) return { hata: 'Hesabın gerçek bakiyesini yazın.', alan: 'gercek' };
     if (d.aciklama.trim().length < 3) return hata('Eşitleme nedenini yazın (en az 3 karakter).');
     return tek({ uc: 'POST /finans/hesaplar/:id/esitle', parametre: { id: h.id }, govde: { tarih: motor.bugun, gercekBakiye: sayi(d.gercek), neden: d.aciklama.trim() }, tekrar: true, basari: 'Bakiye eşitlendi.' });
   }

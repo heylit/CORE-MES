@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ilkParcaOlcuDurumu, ilkParcaOlculeriBirlesik, onayEngeli, opunBalonlari, type IlkParcaOlcuGirdisi, type IlkParcaOlcumu } from './kurallar.ts';
+import { ilkParcaOlcuDurumu, ilkParcaOlculeriBirlesik, kararliAdetler, onayEngeli, opunBalonlari, type IlkParcaOlcuGirdisi, type IlkParcaOlcumu } from './kurallar.ts';
 
 const balon = (id: number, ek: Partial<{ no: number; kritik: boolean; alt: string | null; ust: string | null }> = {}) =>
   ({ id, no: id, nominal: 'Ø10', kritik: false, alt: '9.95', ust: '10.05', ...ek });
 const olcum = (balonId: number, id: number, ek: Partial<IlkParcaOlcumu> = {}): IlkParcaOlcumu =>
-  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, zaman: '2026-12-01T08:00:00.000Z', kaynak: 'kalite', dustu: false, ...ek });
+  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, parcaSirasi: null, parti: null, kisiId: 7, zaman: '2026-12-01T08:00:00.000Z', kaynak: 'kalite', dustu: false, ...ek });
 const KAPILI = { ne: 'ilk', kapi: true, balonlar: 'hepsi' as const };
 const girdi = (ek: Partial<IlkParcaOlcuGirdisi> = {}): IlkParcaOlcuGirdisi => ({
-  opNo: 10, operasyon: 101, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], operasyonlar: [101], olcumler: [], numuneBalonlari: [], ...ek,
+  opNo: 10, operasyon: 101, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], operasyonlar: [101], olcumler: [], numuneBalonlari: [], kararli: new Map(), ...ek,
 });
 const ozet = (g: IlkParcaOlcuGirdisi) => { const o = ilkParcaOlcuDurumu(g); return [o.durum, o.girilen, o.beklenen, o.sinirDisi]; };
 
@@ -24,6 +24,12 @@ describe('4901 ilk parça ölçü durumu', () => {
     assert.deepEqual(ozet(girdi({ resimler: dar, olcumler: ikisi })), ['sinirDisi', 2, 2, 1], 'sınır sonradan daraldı');
     assert.deepEqual(ozet(girdi({ olcumler: [...ikisi, olcum(99, 9)] })), ['tam', 2, 2, 0], 'kaldırılmış balonun ölçüsü sayılmaz');
     assert.deepEqual(ilkParcaOlcuDurumu(girdi({ olcumler: [olcum(1, 1, { kisiId: 3 }), olcum(2, 2, { kisiId: 5 })] })).olcenler, [3, 5]);
+  });
+
+  test('5682: sırası yazılı bozuk parçayı başka parçanın iyi ölçümü örtmez, aynı parçanın yeniden ölçümü örter', () => {
+    const bozuk = olcum(1, 1, { deger: '10.30', parcaSirasi: 1 }), oteki = olcum(2, 2);
+    assert.deepEqual(ozet(girdi({ olcumler: [bozuk, oteki, olcum(1, 3, { parcaSirasi: 2 })] })), ['sinirDisi', 2, 2, 1]);
+    assert.deepEqual(ozet(girdi({ olcumler: [bozuk, oteki, olcum(1, 3, { parcaSirasi: 1 })] })), ['tam', 2, 2, 0]);
   });
 
   test('nitel ölçü: geçer tam, geçmez sınır dışı', () => {
@@ -43,6 +49,28 @@ describe('4901 ilk parça ölçü durumu', () => {
     assert.equal(ozet(girdi({ opNo: null, operasyon: null }))[0], 'plansiz');
     const ikiResim = [{ balonlar: [balon(1)], gruplar: [] }, { balonlar: [balon(2)], gruplar: [] }];
     assert.equal(ozet(girdi({ resimler: ikiResim }))[2], 2, 'birden çok güncel resmin balonları birlikte beklenir');
+  });
+
+  test('5682: kararı verilmiş parçanın sıralı ölçüsü sayılmaz; bekleyenin, sırasızın ve partisi bilinmeyenin ölçüsü sayılır', () => {
+    const sirali = (balonId: number, id: number, parcaSirasi: number, ek: Partial<IlkParcaOlcumu> = {}) => olcum(balonId, id, { numuneOpNo: null, parcaSirasi, ...ek });
+    const kararli = new Map([[null, 5]]), bozuk = sirali(1, 3, 5, { deger: '10.30' }), iyi = [olcum(1, 4), olcum(2, 5)];
+    assert.deepEqual(ozet(girdi({ kararli, olcumler: [bozuk, ...iyi] })), ['tam', 2, 2, 0], 'önceki parçanın bozuğu yapışmaz');
+    assert.deepEqual(ozet(girdi({ kararli, olcumler: [sirali(1, 1, 5), sirali(2, 2, 5)] })), ['eksik', 0, 2, 0], 'önceki parçanın iyisi yeni parçayı ölçülmüş göstermez');
+    assert.deepEqual(ozet(girdi({ kararli, olcumler: [sirali(1, 1, 6, { deger: '10.30' }), sirali(1, 2, 7), sirali(2, 3, 7)] })), ['sinirDisi', 2, 2, 1], 'bekleyenlerden biri bozuk');
+    assert.deepEqual(ozet(girdi({ kararli, olcumler: [sirali(1, 1, 5, { parti: 2, deger: '10.30' }), ...iyi] }))[0], 'sinirDisi', 'partisi bilinmeyen elenmez');
+  });
+
+  test('5682: karar bekleyenden önce sayılan adet: bölünmüş adımda partinin makinesinden ya da kişisinden, belirsizde yalnız adım', () => {
+    const s = (makineId: number | null, bekleyen: number, toplam: number, sonra: number, kisiId = 1) => ({ makineId, kisiId, bekleyen, toplam, sonra });
+    const p = (no: number, sayilan: number, makineId: number | null, kisiId: number | null = null) => ({ no, sayilan, makineId, kisiId });
+    const l = (...g: Parameters<typeof kararliAdetler>) => [...kararliAdetler(...g)];
+    assert.deepEqual(l([], [p(1, 3, 10)]), [], 'bekleyen yok');
+    assert.deepEqual(l([s(10, 1, 6, 1)], []), [[null, 5]]);
+    assert.deepEqual(l([s(10, 1, 4, 1), s(20, 0, 3, 0)], [p(1, 4, 10), p(2, 3, 20)]), [[null, 6], [1, 3], [2, 3]], 'bekleyeni olmayan partinin bütün sayılanı kararlı');
+    assert.deepEqual(l([s(null, 1, 4, 1, 1), s(null, 0, 3, 0, 2)], [p(1, 4, null, 1), p(2, 3, null, 2)]), [[null, 6], [1, 3], [2, 3]]);
+    assert.deepEqual(l([s(30, 1, 4, 1)], [p(1, 4, 10), p(2, 3, 20)]), [[null, 3]], 'bekleyenin partisi bilinmiyor');
+    assert.deepEqual(l([s(10, 1, 4, 1)], [p(1, 4, 10), p(2, 3, 10)]), [[null, 3]], 'iki parti aynı makinede');
+    assert.deepEqual(l([s(10, 1, 4, 1), s(30, 0, 2, 2)], [p(1, 9, 10)])[1], [1, 1], 'yeri bilinmeyen sonraki sayım düşülür, terminalin fazlası alınmaz');
   });
 
   test('numune planın kümesini daraltmaz; yalnız plansız işte neyin ölçüleceğini söyler', () => {

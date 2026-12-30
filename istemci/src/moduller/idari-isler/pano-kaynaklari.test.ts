@@ -6,6 +6,12 @@ const sayilar = { acikTalep: 5, acilTalep: 2, bugunKapanan: 1, gecenKontrol: 1, 
 const bugun = (s: Partial<typeof sayilar> = {}) => ({ sayilar: { ...sayilar, ...s } }) as unknown as BugunCevabi;
 
 describe('idari işler rol panosu kaynakları (4594 D6)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = idariKalemler(bugun());
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('süresi geçen kontrol gecikmiş, acil talep bugün, olağan talep acilden ayrı sayılır', () => {
     const k = idariKalemler(bugun());
     expect(k.map((x) => [x.anahtar, x.aciliyet])).toEqual([

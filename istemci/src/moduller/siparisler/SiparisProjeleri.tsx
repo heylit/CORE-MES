@@ -1,18 +1,20 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Proje, ProjeDurumu, SiparisProjeleriCevabi, SiparistenProjeGovdesi } from '#paylasilan/sozlesme/projeler.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, FormKarti, Girdi, HizliGirdi, Kart, KayitHatasi, OzetliForm, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { kisaFirmaAdi } from '../../ortak/veri/firma-adi.ts';
 import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { tarihMetni } from './gorunum.ts';
+import { bugun, tarihMetni } from './gorunum.ts';
 import { acilacaklar, AcilisTablosu, DagitimUyarisi, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
 
 // Proje no sınırı Projeler sözleşmesindeki PROJE_KODU_EN_COK'tur (istemci sözleşmeden değer ithal etmez); aşan girdiyi sunucu reddeder.
 const PROJE_KODU_EN_COK = 24;
+const AD_EN_COK = 200;
 
 // Projeler ucunun okuma kümesi (GET /projeler/siparis/:id); yetkisi olmayana bölüm hiç gösterilmez, 403 düşmez.
 const PROJE_OKUMA = ['sayfa.projeler', 'projeler.oku'] as const;
@@ -89,11 +91,12 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
 }
 
 function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: () => void }) {
-  const kimlik = useId();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [kod, kodYaz] = useState('');
-  const [ad, adYaz] = useState('');
+  // Projeler'deki yeni projeyle aynı öneri: müşterinin kısa adı ve sipariş no.
+  const [oneri] = useState(() => [siparis.firmaAd === null ? null : kisaFirmaAdi(siparis.firmaAd), siparis.no].filter((x) => x !== null).join(' ').slice(0, AD_EN_COK));
+  const [ad, adYaz] = useState(oneri);
   const [baslangic, baslangicYaz] = useState('');
   const [bitis, bitisYaz] = useState(siparis.termin ?? '');
   const [aciklama, aciklamaYaz] = useState('');
@@ -119,8 +122,13 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
     },
     onSettled: () => { suruyor.current = false; },
   });
-  const ilet = (o: FormEvent) => {
-    o.preventDefault();
+  const [hatalar, hatalarYaz] = useState<{ kod?: string | undefined; ad?: string | undefined }>({});
+  const [hataNo, hataNoYaz] = useState(0);
+  const [ilkHal] = useState(() => JSON.stringify([kod, ad, baslangic, bitis, aciklama]));
+  const gonder = () => {
+    const h = { kod: kod.trim() === '' ? 'Proje no yazın.' : undefined, ad: ad.trim() === '' ? 'Projenin adını yazın.' : undefined };
+    hatalarYaz(h);
+    if (h.kod !== undefined || h.ad !== undefined) { hataNoYaz((n) => n + 1); return; }
     if (suruyor.current) return;
     suruyor.current = true;
     komut.mutate();
@@ -128,37 +136,50 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
 
   return (
     <Pencere
-      acik
-      kapat={kapat}
-      baslik={`${siparis.no} siparişinden proje`}
-      alt={(
-        <>
-          <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={komut.isPending}>Projeyi aç</Dugme>
-        </>
-      )}
+      acik tur="yan" formlu kapat={kapat} simge="kanban" degisti={JSON.stringify([kod, ad, baslangic, bitis, aciklama]) !== ilkHal}
+      baslik={`${siparis.no} siparişinden proje`} altBaslik="Müşteri siparişten gelir."
     >
-      <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
-        <Girdi
-          etiket="Proje no" required value={kod} maxLength={PROJE_KODU_EN_COK}
-          ipucu="Üretim emri numarasına girer; açıldıktan sonra değişmez."
-          onChange={(e) => { kodYaz(e.target.value.toUpperCase()); }}
-        />
-        <Girdi etiket="Ad" required value={ad} maxLength={200} onChange={(e) => { adYaz(e.target.value); }} />
-        <Girdi etiket="Başlangıç" type="date" value={baslangic} onChange={(e) => { baslangicYaz(e.target.value); }} />
-        <Girdi etiket="Bitiş" type="date" value={bitis} onChange={(e) => { bitisYaz(e.target.value); }} />
-        <p className="tc-form-tam tc-sp-ipucu">{`Firma siparişten gelir: ${siparis.firmaAd ?? `Firma ${siparis.firmaId}`}.`}</p>
-        <div className="tc-form-tam">
-          <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
-        </div>
+      <OzetliForm
+        ozet={{
+          baslik: 'Yeni proje', sonuc: ad.trim() === '' ? 'Adsız proje' : ad,
+          satirlar: [
+            { ad: 'Müşteri', deger: siparis.firmaAd === null ? `Firma ${String(siparis.firmaId)}` : kisaFirmaAdi(siparis.firmaAd), varsayilan: 'siparişten' },
+            { ad: 'Proje no', deger: kod.trim() === '' ? null : kod, zorunlu: true, git: 'kod' },
+            { ad: 'Ad', deger: ad.trim() === '' ? null : ad === oneri ? 'önerildi' : 'yazıldı', zorunlu: true, varsayilan: ad === oneri ? 'siparişten' : false, git: 'ad' },
+            { ad: 'Bitiş', deger: bitis === '' ? null : tarihMetni(bitis), varsayilan: bitis !== '' && bitis === siparis.termin ? 'siparişten' : false, git: 'bitis' },
+          ],
+        }}
+        gonder={gonder} vazgec={kapat} suruyor={komut.isPending} hataNo={hataNo} kaydetAdi="Projeyi aç"
+      >
         {komut.isError && (
-          <p className="tc-form-tam tc-sp-hata" role="alert">
-            {acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
-              ? 'Proje açılmış olabilir. Bu pencereyi kapatıp siparişin proje listesine bakın; yoksa yeniden açın.'
-              : hataIletisi(komut.error, 'Proje açılamadı')}
-          </p>
+          <KayitHatasi ileti={acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
+            ? 'Proje açılmış olabilir. Bu pencereyi kapatıp siparişin proje listesine bakın; yoksa yeniden açın.'
+            : hataIletisi(komut.error, 'Proje açılamadı')} />
         )}
-      </form>
+        <FormKarti simge="edit" baslik="Proje bilgileri">
+          <div className="tc-ozf-alanlar">
+            <div data-git="kod">
+              <Girdi
+                etiket="Proje no" required value={kod} maxLength={PROJE_KODU_EN_COK} autoComplete="off" hata={hatalar.kod}
+                ipucu="Üretim emri numarasına girer; açıldıktan sonra değişmez."
+                onChange={(e) => { kodYaz(e.target.value.toUpperCase()); hatalarYaz((h) => ({ ...h, kod: undefined })); }}
+              />
+            </div>
+            <div data-git="ad">
+              <Girdi
+                etiket="Ad" required value={ad} maxLength={AD_EN_COK} autoComplete="off" hata={hatalar.ad}
+                ipucu={ad === oneri ? 'Siparişten önerildi, değiştirebilirsiniz.' : undefined}
+                onChange={(e) => { adYaz(e.target.value); hatalarYaz((h) => ({ ...h, ad: undefined })); }}
+              />
+            </div>
+            <div data-yarim=""><HizliGirdi tarih etiket="Başlangıç" deger={baslangic} yaz={baslangicYaz} hazir={[{ deger: bugun(), ad: 'Bugün' }]} /></div>
+            <div data-yarim="" data-git="bitis">
+              <HizliGirdi tarih etiket="Bitiş" deger={bitis} yaz={bitisYaz} hazir={siparis.termin === null ? [] : [{ deger: siparis.termin, ad: 'Termin' }]} />
+            </div>
+            <div data-tam=""><CokSatir etiket="Açıklama" rows={2} value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} /></div>
+          </div>
+        </FormKarti>
+      </OzetliForm>
     </Pencere>
   );
 }

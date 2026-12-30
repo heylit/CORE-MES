@@ -76,8 +76,11 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
   const [verilen, verilenYaz] = useState<TeklifAyrintiCevabi | null>(null);
   const [formAcik, formAcikYaz] = useState(true);
   const [talepKirli, talepKirliYaz] = useState(false);
+  const [talepSurumu, talepSurumuYaz] = useState(teklif?.surum ?? null);
 
   const talepAcik = yazabilir && (teklif === null || teklif.durum === 'yeni');
+  // Talepte yazılmış değişiklik varken kayıt yenilenirse talep formu yeniden kurulmaz; kaydedince ya da değişiklik yokken kurulur.
+  if (teklif !== null && !talepKirli && talepSurumu !== teklif.surum) talepSurumuYaz(teklif.surum);
   const fiyatVerir = yazabilir && fiyatGorur && (teklif === null || surumVerilir(teklif));
   const teklifYolu = teklif === null ? '/siparisler/teklifler' : `/siparisler/teklifler/${String(teklif.id)}`;
   const fiyatAcik = teklif !== null && fiyatVerir;
@@ -179,7 +182,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
       </nav>
       {talepAcik ? (
         <TalepKademeleri
-          key={teklif === null ? 'yeni' : `${String(teklif.id)}-${String(teklif.surum)}`}
+          key={teklif === null ? 'yeni' : `${String(teklif.id)}-${String(talepSurumu)}`}
           teklif={teklif}
           fiyatVerir={fiyatVerir}
           altindaFiyat={fiyatAcik}
@@ -191,6 +194,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
           <Kart baslik="Müşteri ve kalemler">
             <div className="tc-sp-kilitli">
               <p className="tc-sp-bildirim" role="status">{kabulSonrasiMi(teklif) ? 'Kabulden sonra kalem ve miktar değişmez; yalnız fiyat ve koşullar değişir.' : 'Burada yalnız fiyat ve koşullar değişir; kalemler teklifte "Düzenle"den değişir.'}</p>
+              {talepKirli && <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">Siz yazarken bu teklife sürüm verildi; talepte kaydetmediğiniz değişiklik alınmadı.</p>}
               <ul className="tc-sp-surumler" aria-label="Talep kalemleri">
                 {teklif.satirlar.map((s) => <li key={s.id}><span>{s.tanim}</span><span>{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span></li>)}
               </ul>
@@ -201,7 +205,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
       {fiyatAcik ? (
         odeme.listeler === undefined
           ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)
-          : <TerminFiyat key={teklif.surum} teklif={teklif} talepKirli={talepKirli} verildi={verilenYaz} odemeListeleri={odeme.listeler} />
+          : <TerminFiyat teklif={teklif} talepKirli={talepAcik && talepKirli} verildi={verilenYaz} odemeListeleri={odeme.listeler} />
       ) : fiyatNedeni !== null && (
         <section id="teklif-fiyat" className="tc-sp-bolum" aria-label="Fiyat ve termin">
           <Kart baslik="Fiyat ve termin">

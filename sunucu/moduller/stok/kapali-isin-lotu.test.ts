@@ -30,7 +30,8 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
         assert.deepEqual([yeni!.tedarik, yeni!.rota, yeni!.adet], [eski!.tedarik, bRota, Number(miktar) / 5]);
         assert.notEqual(yeni!.tedarik, null);
         assert.deepEqual(await soy(a.ham), [{ ust: eski!.id, alt: yeni!.id, tur: 'devir', m: Number(miktar) }]);
-        assert.deepEqual([await ayrilan(a.ham, b.id), await t.toplam(a.ham), await eksi(a.ham)], [[45 - Number(miktar)], 45, 0]);
+        // Ayrılan, sayılana kadar durur (5568).
+        assert.deepEqual([await ayrilan(a.ham, b.id), await t.toplam(a.ham), await eksi(a.ham)], [[45], 45, 0]);
       }
     });
   }
@@ -73,33 +74,38 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
       assert.deepEqual([(await isinkiler(a.ham, a.id)).reduce((x, y) => x + y, 0), (await isinkiler(a.ham, b.id)).reduce((x, y) => x + y, 0)], acik ? [45, 0] : [0, 50], `açık: ${acik}`);
     }
   });
+  // Bölünen işin lotu da bölünür (5500): 45'in 25'i ana işin, 20'si kolun lotundadır.
   test('Bölünen işin kollarından biri sürüyorsa iş kapanmamıştır', async () => {
     const a = await depoda();
-    const kol = await t.kolAyir(a.id, 1, 4);
+    const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
+    assert.deepEqual([await isinkiler(a.ham, a.id), await isinkiler(a.ham, kol.id)], [[25], [20]]);
     const b = await bekleyenIs(a.ham);
     await kapat(a.id);
-    assert.notEqual((await ver('teslim', a, b, '45')).durum, 200);
-    await kapat(kol);
-    const c = await ver('teslim', a, b, '45');
+    // Aile tek iştir (4866): 45'in 25'i kolun ihtiyacından fazladır.
+    const fazla = await ver('teslim', a, b, '25');
+    assert.equal(fazla.durum, 200, fazla.mesaj);
+    const kolunki = await ver('teslim', kol, b, '20');
+    assert.deepEqual([kolunki.durum, kolunki.soru?.map((x) => x.uretimEmriId)], [409, [kol.id]], kolunki.mesaj);
+    await kapat(kol.id);
+    const c = await ver('teslim', kol, b, '20');
     assert.equal(c.durum, 200, c.mesaj);
   });
   test('Kapanmış kolun kendi lotu, ana işin ona ihtiyacı varken sorulmadan başkasına verilmez', async () => {
     const a = await depoda();
     const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
-    await kabul(a.ham, '60');
-    await teslimAl(await gonder(kol, { kaynak: await goz(), hedef: a.konum, miktar: '45' }), '45');
-    oldu(await gonder(kol, { kaynak: a.konum, hedef: await goz(), miktar: '45', lotSahibi: kol.id }));
+    await teslimAl(await gonder(kol, { kaynak: await goz(), hedef: a.konum, miktar: '20', lotSahibi: kol.id }), '20');
+    oldu(await gonder(kol, { kaynak: a.konum, hedef: await goz(), miktar: '20', lotSahibi: kol.id }));
     const b = await bekleyenIs(a.ham);
     await kapat(kol.id);
     // Ana işin kendi lotu dursaydı kolunki ihtiyacın fazlası olurdu.
     await s().sorgu('DELETE FROM stok_bakiye WHERE parti_id = $1', [await partisi(a.ham, await goz(), a.id)]);
     for (const yol of ['teslim', 'kart', 'istek', 'araba'] as const) {
-      const c = await ver(yol, kol, b, '45');
+      const c = await ver(yol, kol, b, '20');
       assert.deepEqual([c.durum, c.soru?.map((x) => x.uretimEmriId)], [409, [kol.id]], `${yol}: ${c.mesaj}`);
     }
-    assert.deepEqual([await isinkiler(a.ham, kol.id), await isinkiler(a.ham, b.id)], [[45], []]);
+    assert.deepEqual([await isinkiler(a.ham, kol.id), await isinkiler(a.ham, b.id)], [[20], []]);
     await kapat(a.id);
-    const c = await ver('teslim', kol, b, '45');
+    const c = await ver('teslim', kol, b, '20');
     assert.equal(c.durum, 200, c.mesaj);
   });
   test('Y16: müşteri malı, kırmızı ve karar bekleyen lot, yoldaki lot, başka işe ayrılmış malzeme verilmez', async () => {

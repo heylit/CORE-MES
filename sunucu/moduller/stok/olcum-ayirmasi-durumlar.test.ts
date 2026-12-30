@@ -96,7 +96,8 @@ describe('ayrılan parça beklerken (4877 D3c; gerçek PostgreSQL)', () => {
     await olc(e, true);
     await ilkSay(e, 5);
     const t = await gonder(e, 6, { kaliteDurumu: 'karar_bekliyor' });
-    assert.deepEqual(await olur(ilkKarar(e, 'ret')), { adet: 5, uyari: yoldaKararsizIletisi('3') });
+    const c = await olur(ilkKarar(e, 'ret')) as { adet: number; uyari?: string };
+    assert.deepEqual([c.adet, c.uyari], [5, yoldaKararsizIletisi('3')]);
     assert.equal((await o().vt.tek<{ k: string }>('SELECT kalite_durumu AS k FROM stok_teslim WHERE id = $1', [t.id]))!.k, 'karar_bekliyor');
     assert.deepEqual([await sayim(e), await kalite(e.ist.konum)], [[0, 0, 3, 5, 0], [0, 6, 2]]);
     await denge();

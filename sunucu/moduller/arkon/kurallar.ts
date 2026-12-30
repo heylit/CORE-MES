@@ -41,6 +41,8 @@ export const ILETILER = {
   ilkParca: 'İlk parça kalitede: kalite kararına kadar ikinci sağlam parça sayılmaz.',
   aletZorunlu: 'Ölçü aleti seçilmeden ölçüm kaydedilmez.',
   aletGecersiz: 'Seçilen ölçü aletinin kalibrasyonu geçerli değil ya da alet kullanım dışı: bu aletle ölçüm kaydedilmez.',
+  sayarakBitirKaydi: 'Eksik adedin sayımı ile bitirme aynı işin kaydı değil.',
+  sayarakBitmedi: 'İş bitirilemedi, eksik adet de sayılmadı. Ekranı yenileyip yeniden deneyin.',
   ilkParcaYeniden: 'Hazırlık yeniden ilk parça onayı istedi: kalite kararına kadar ikinci sağlam parça sayılmaz.',
   ikinciKontrol: 'Kritik ölçüler ikinci kez kontrol edildi işaretlenmeden onay verilemez.',
   numuneTeslimYetkisi: 'Numuneyi yalnız kalite teslim alır.',

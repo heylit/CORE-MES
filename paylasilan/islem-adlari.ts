@@ -25,7 +25,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'belge-merkezi.yaz': 'Çizim belgesi ve taslak revizyon',
   'belge-merkezi.yayinla': 'Çizim revizyonunu yayınlama',
   'belge-merkezi.yonetim-oku': 'Prosedür ve talimatları okuma',
-  'belge-merkezi.yonetim-yaz': 'Prosedür ve talimat hazırlama',
+  'belge-merkezi.yonetim-yaz': 'Form yayımlama, prosedür ve talimat hazırlama',
   'belge-merkezi.yonetim-yayimla': 'Prosedür ve talimat yayımlama',
   'geometri.oku': '3B model analizini ve ham ölçü önerisini görme',
   'geometri.kalibrasyon': 'Süre kalibrasyonundan parçayı dışarıda bırakma',

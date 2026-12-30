@@ -10,7 +10,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { BOS_ZAMAN, tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 
-// 4320 (B): emrin "Parça geçmişi" sekmesi. Aynı parçanın son bitmiş emirleri (hesaplanır) ve öğrenilen notları; not parçaya (malzeme
+// 4320 (B): emrin Kayıtlar sekmesindeki "Bu parçanın önceki emirleri". Aynı parçanın son bitmiş emirleri (hesaplanır) ve öğrenilen notları; not parçaya (malzeme
 // kartına) bağlıdır, emre değil. Bilinmeyen değer tire ile yazılır, sıfır uydurulmaz.
 export const parcaOgrenilenleriAnahtari = (malzemeNo: number) => ['uretim-emirleri', 'parca-ogrenilenleri', malzemeNo] as const;
 export const useParcaOgrenilenleri = (malzemeNo: number | null) => useQuery({

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
+import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi, KmOlcumIsiCevabi, KmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -8,7 +9,7 @@ import { isEmriOzeti, isEmriOzetleri, kapanisSonuclari, uretimEmriOzetleri } fro
 import { onaydaAyrilacak } from '../ayirma/servis.ts';
 import { enYeni, ilkParcaSatirlari } from '../ilk-parca-olcusu/kurallar.ts';
 import { ilkParcaGirdileri } from '../ilk-parca-olcusu/servis.ts';
-import { STUDYO_ILETILER, sonOlcumler } from '../kurallar.ts';
+import { STUDYO_ILETILER } from '../kurallar.ts';
 import { olcuCevaplari } from '../olcum-cevabi/servis.ts';
 import { etkinBalonlar, ilkParcaSonKararZamanlari, numuneKarariYaz, numuneOlcumleri } from '../sorgular.ts';
 import { numuneOku, numuneleriOku } from '../studyo.ts';
@@ -52,7 +53,7 @@ async function acikIsler(db: Db, acik: readonly AcikNumune[]): Promise<KmOlcumIs
   return (await numuneleriOku(db, kalan.map((n) => n.id))).map((n) => {
     const emir = emirler.get(n.uretimEmriId)!;
     const parca = emir.malzemeNo === null ? undefined : parcalar.get(emir.malzemeNo);
-    const son = sonOlcumler(n.olcumler);
+    const son = balonOlcumleri(n.olcumler);
     return {
       numuneId: n.id, uretimEmriId: n.uretimEmriId, emirNo: emir.emirNo, opNo: n.opNo, malzemeNo: emir.malzemeNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '',
       ilkParca: ilkParcaNumunesiMi(neden.get(n.id)!, istekler), neden: n.neden, parcaSayisi: n.parcaSayisi, kritik: n.kritik, isteyen: n.isteyen, istendi: n.istendi,
@@ -70,7 +71,7 @@ export async function olcumIsi(db: Db, kullanici: Kullanici, numuneId: number): 
   const numune = await numuneOku(db, numuneId);
   const is = numune.karar !== null ? undefined : (await acikIsler(db, [{ id: numune.id, uretimEmriId: numune.uretimEmriId, opNo: numune.opNo, neden: numune.neden, istendi: numune.istendi }]))[0];
   if (is === undefined) throw bulunamadi(IS_BITTI);
-  const son = sonOlcumler(await numuneOlcumleri(db, [numuneId]));
+  const son = balonOlcumleri(await numuneOlcumleri(db, [numuneId]));
   const adlar = await kisiAdlari(db, [...new Set([...son.values()].map((o) => o.kisiId))]);
   const cevaplar = await olcuCevaplari(db, kullanici, [...son.values()], { numuneId });
   const olculer = (await etkinBalonlar(db, numune.balonlar)).sort((a, b) => a.no - b.no).map((b): KmIsOlcusu => {

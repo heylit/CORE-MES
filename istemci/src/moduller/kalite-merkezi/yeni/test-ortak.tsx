@@ -13,6 +13,7 @@ import type { KmNumune, KmNumunePlaniGecmisiCevabi, KmOlcum, KmPfmeaCevabi, KmSt
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
 import { CerceveSayacBaglami, type CerceveSayacYazici } from '../../../ortak/rota/cerceve-sayaclari.ts';
 import { KaliteMerkeziYeni } from './KaliteMerkeziYeni.tsx';
+import { emirKaliteCevabi } from './emirler/emir-ornek.ts';
 import type { KmKoleksiyonu } from './tipler.ts';
 
 // Testlerin ortak kurulumu: sahte sunucu (oturum, kimlik, akış, ölçü aletleri, yazma uçları) ve yeni ekranın açılışı. Veri uydurmadır.
@@ -95,6 +96,8 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
     const bosListe = BOS_LISTELER[yol];
     if (bosListe !== undefined) return json(200, bosListe);
     if (yol === '/kalite-merkezi/emir-kaynaklari' && secenek.emirler === null) return json(500, { kod: 'SUNUCU', mesaj: 'Deneme hata' });
+    const emirKalitesi = emirKaliteCevabi(yol, secenek.emirler ?? []);
+    if (emirKalitesi !== null) return json(200, emirKalitesi);
     if (yol === '/kalite-merkezi/emir-kaynaklari') return json(200, { emirler: secenek.emirler ?? [] } satisfies KmEmirKaynaklariCevabi);
     if (yol.startsWith('/kalite-merkezi/parca-kaynaklari')) {
       const q = new URL(yol, 'http://x').searchParams;
@@ -205,3 +208,10 @@ export async function kmDaha(baslik: string): Promise<void> {
   });
   fireEvent.click(oge);
 }
+
+// Üretim emirleri görünümünde satın alma ve müşteri siparişleri başlığın menüsündedir; emir sayfasının işlemleri de öyle.
+export async function menudenSec(baslik: RegExp | string, oge: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: baslik }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: oge }));
+}
+export const siparisleriAc = (): Promise<void> => menudenSec('Üretim emirleri: diğer işlemler', 'Satın alma ve müşteri siparişleri');

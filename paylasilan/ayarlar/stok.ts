@@ -55,6 +55,11 @@ export const STOK_AYARLARI = {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Sayım ve sıfırlama onayında dört göz kuralı',
     aciklama: 'Açıkken sayımı yapan ya da sıfırlamayı gönderen kişi kendi farkını onaylayamaz ve reddedemez; sayım onay yetkisi olan kişinin kendi sayımındaki her fark, eşik içinde olsa da ikinci yetkiliyi bekler. Kapalıyken (varsayılan) sayım onay yetkisi olan kişi kendi gönderdiğini de karara bağlar; kayıtta dört gözsüz olarak işaretlenir.',
   },
+  // 5698: kullanıcı kararı 30.12, varsayılan kapalı.
+  'stok.sayim-hatirlatma-gun': {
+    modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 365, ondalik: 0, baslik: 'Sayım hatırlatması (gün)',
+    aciklama: 'İçinde stok olan yer hiç sayılmadıysa ya da son sayımının üzerinden bu kadar gün geçtiyse Depo işleri\'nde "Sayım zamanı geldi" işi çıkar. Boş bırakılırsa hatırlatma kapalıdır; sayım yine yapılabilir.',
+  },
   // 5202: kullanıcı kararı 26.12, bekleyen stok düzeltmeleri kurulduktan sonra açılır.
   'stok.gece-is-karsilastirmasi': {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Gece iş ve stok karşılaştırması',

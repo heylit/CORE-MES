@@ -18,7 +18,7 @@ import {
   PROJE_ZORUNLU, SIPARIS_SATIRI_MALZEME, SIPARIS_SATIRI_ONAYSIZ, SIPARIS_SATIRI_PROJE_DISI, SIPARIS_SATIRI_PROJESIZ, SIPARIS_SATIRI_SECILMELI, SIPARIS_SATIRI_YOK,
   fazlaAcilisUyarisi, kalemProjesiFarkiUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
 } from './kurallar.ts';
-import { emirMusteriTerminleri, emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
+import { emirMusteriTerminleri, emirPlanBilgisiYaz, emirlerinMusteriSiparisNolari, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
 import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri, uretimEmriAc } from './is-emri-servis.ts';
 import { terminKarariVer } from './termin-onerisi.ts';
 
@@ -275,6 +275,17 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     assert.equal(secilen?.firmaAd, 'Deneme Müşteri');
     assert.equal(secilen?.satirlar[0]?.musteriSiparisNo, `ORN-MS-${String(s.siparisId)}`);
     assert.equal(c.govde.projeler.find((x) => x.id === bos)?.firmaAd, null);
+  });
+
+  test('5677: emrin müşteri sipariş numarası bağlı siparişinden okunur; numarasız ve siparişsiz emir haritada yoktur', async () => {
+    const m = await malzeme();
+    const [no, nosuz] = [await siparis('onayli', m), await siparis('onayli', m)];
+    await o().sahip.sorgu("UPDATE siparisler_siparis SET musteri_siparis_no = 'ORN-MS-5677' WHERE id = $1", [no.siparisId]);
+    const [a, b, c] = [
+      (await ac(m, await proje(no.siparisId), no.satirId)).govde.uretimEmriId, (await ac(m, await proje(nosuz.siparisId), nosuz.satirId)).govde.uretimEmriId, (await ac(m, await proje(null))).govde.uretimEmriId,
+    ];
+    assert.deepEqual([...await emirlerinMusteriSiparisNolari(o().sahip, [a, a, b, c])], [[a, ['ORN-MS-5677']]]);
+    assert.equal((await emirlerinMusteriSiparisNolari(o().sahip, [])).size, 0);
   });
 
   test('3657: açılış seçenekleri satırın açık emir adedini taşır; iptal edilen emir sayılmaz', async () => {

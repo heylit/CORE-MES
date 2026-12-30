@@ -37,7 +37,7 @@ test.describe('kaliteci', () => {
     await ac('/kalite-merkezi/giris-kontrolu');
     await page.getByRole('button', { name: /^Karar bekleyen/ }).first().click();
     await page.getByText('GKK-ORN-0041').locator('visible=true').first().click();
-    await page.getByLabel(/^Karar/).selectOption('red');
+    await page.getByRole('dialog').getByRole('combobox', { name: /^Karar/ }).selectOption('red');
     const soru = page.getByRole('group', { name: 'Yenisi beklenir mi?' }).first();
     const evet = soru.getByRole('button', { name: /^Evet, yenisi beklenir/ }), hayir = soru.getByRole('button', { name: /^Hayır/ });
     await expect(evet).toHaveAttribute('aria-pressed', 'true');

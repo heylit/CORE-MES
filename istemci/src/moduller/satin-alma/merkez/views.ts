@@ -6,10 +6,11 @@ import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { kisaNeden, tekCumleMi } from "../../../ortak/arayuz/kisa-neden.ts";
 import { S, V, memo, nameOf, settings, teklifToplamaMi, type Page } from "./store.ts";
 import { planlamaBekliyorMu, talepOnayiHali } from "./talep-onayi.ts";
+import { KAPANIS_ADLARI, statuKapanisi } from "#paylasilan/siparis-kapanisi.ts";
 import { teklifTermini,
   awardTotals, budgetUse, evaluate, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
   pazarlikToplami, spendLines, supName, supplierStats, validity, fiyatUyarisi, type EvalRow, type PriceEntry,
-  awardOrders, orderDue, type OrderInfo,
+  awardOrders, orderDue, siparisAcikMi, type OrderInfo,
   approvalState, durumEtiketi, gecikenSiparisSayisi, siparisEtiketi, siparisListesi, type SiparisSatiri,
 } from "./calc.ts";
 import {
@@ -131,7 +132,7 @@ export function alerts(): Alert[] {
         out.push({ sev: "l", r, t: `Onay bekliyor${ap ? ": " + ap.role : ""}${tt ? ", " + money(tt.totalTRY, "TRY", 0) : ""}.`, a: "Onaya git" });
       }
       if (r.status === "ordered" && r.award) awardOrders(r).forEach(o => {
-        const due = orderDue(o); if (!due || o.deliveredDate) return;
+        const due = orderDue(o); if (!due || !siparisAcikMi(o)) return;
         const d = dayDiff(t, due), who = supName(o.q);
         if (d < 0) out.push({ sev: "h", r, t: `${who} teslimatı ${-d} gün gecikti (beklenen ${fmtDate(due)}).`, a: "Tedarikçiyi ara" });
         else if (d <= 3) out.push({ sev: "l", r, t: `${who} teslimatı ${d === 0 ? "bugün" : fmtDate(due)} bekleniyor.`, a: "Teyit et" });
@@ -176,7 +177,7 @@ function viewDash(): string {
   const yPazarlik = pazarlikToplami(reqs.filter(r => r.award && COMMITTED.includes(r.status) && String(r.award.orderDate || r.award.decidedAt || "").startsWith(year)));
   const sst = supplierStats(); const dl = sum(Object.values(sst).map(s => s.deliveries)), ot = sum(Object.values(sst).map(s => s.onTime));
   const al = alerts(), mi = memoryInsights();
-  const upcoming = reqs.filter(r => r.status === "ordered").flatMap(r => awardOrders(r).filter(o => !o.deliveredDate && orderDue(o)).map(o => ({ r, o, due: orderDue(o) }))).sort((a, b) => a.due < b.due ? -1 : 1).slice(0, 5);
+  const upcoming = reqs.filter(r => r.status === "ordered").flatMap(r => awardOrders(r).filter(o => siparisAcikMi(o) && orderDue(o)).map(o => ({ r, o, due: orderDue(o) }))).sort((a, b) => a.due < b.due ? -1 : 1).slice(0, 5);
   const months: string[] = []; for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(d.getFullYear() + "-" + pad(d.getMonth() + 1)); }
   const mv = months.map(m => ({ m, v: sum(sl.filter(l => l.month === m).map(l => l.amount)) }));
   const recent = [...reqs].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 6);
@@ -392,11 +393,16 @@ const DEGISIKLIK_SONUCU: Record<string, string> = { onaysiz: "onaysız değişik
 /** 4453: sipariş sayfasının verisi; başlık (ekran/SiparisSayfasi.tsx) ve gövde aynı veriden çizer. Sipariş yoksa ya da verilmemişse null. */
 export interface SiparisSayfasiVerisi {
   s: SiparisSatiri; o: OrderInfo;
-  /** Aşama şeridi: Sipariş, Teslim, Kalite, Fatura; sira sıradaki aşama, bilgi her aşamanın alt satırı. */
-  sira: number; bilgi: (string | null)[];
+  /** Aşama şeridi: Sipariş, Teslim, Kalite, Fatura; sira sıradaki aşama, bilgi her aşamanın alt satırı, durdu sürecin durduğu aşama. */
+  sira: number; bilgi: (string | null)[]; durdu: number | null;
   ust: string; bolumler: SiparisBolumu[];
   /** 4708: takip okununca dolar; fason adıma bağlı olmayan siparişte null. */
   fason: SiparisFasonu | null;
+}
+// Kapatmanın günü ve gerekçesi talebin geçmişindedir (sunucu siparisKapat).
+function kapatmaHareketi(r: PurchaseRequest, o: OrderInfo): Hareket[] {
+  const on = `Sipariş ${o.orderNo || o.poNo} kalanı kapatıldı`;
+  return (r.log ?? []).filter((l) => l.t.startsWith(on)).map((l) => ({ zaman: new Date(l.at).toISOString(), baslik: KAPANIS_ADLARI[o.kapanis ?? "kalani"], ayrinti: l.t.slice(on.length).replace(/^: /, "") }));
 }
 export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSayfasiVerisi | null {
   const orders = awardOrders(r);
@@ -421,7 +427,8 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
     ...degisiklikler.filter((d) => d.degisiklikNo !== null && d.degisiklikNo > 0).map((d) => ({ zaman: d.zaman, baslik: `Değişiklik R${String(d.degisiklikNo)}`, ayrinti: [DEGISIKLIK_SONUCU[d.sonuc] ?? d.sonuc, d.gerekce].filter(Boolean).join(", ") })),
     ...mk.map((m) => ({ zaman: m.zaman, baslik: "Mal kabul", ayrinti: [m.malKabulNo, m.irsaliyeNo ? `irsaliye ${m.irsaliyeNo}` : ""].filter(Boolean).join(", ") })),
     ...takip.faturalar.map((f) => ({ zaman: f.belgeTarihi, baslik: "Fatura bağlandı", ayrinti: f.belgeNo ?? "" })),
-    ...(o.deliveredDate ? [{ zaman: o.deliveredDate, baslik: "Teslim tamamlandı", ayrinti: "" }] : []),
+    ...(o.deliveredDate && !s.kapanis ? [{ zaman: o.deliveredDate, baslik: "Teslim tamamlandı", ayrinti: "" }] : []),
+    ...(s.kapanis ? kapatmaHareketi(r, o) : []),
   ];
   const gecmis = degisiklikGecmisiHTML(r, qid);
   const bolumler: SiparisBolumu[] = [
@@ -433,16 +440,18 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
     { anahtar: "hareketler", baslik: "Hareketler ve geçmiş", sayi: hareketler.length, icerik: `${hareketlerHTML(hareketler)}${gecmis ? `<details class="adv" data-sa-sd-gecmis-kati><summary>Değişiklik geçmişi (önce ve sonra)</summary>${gecmis}</details>` : ""}<p class="small muted">Talebin bütün geçmişi talep sayfasındadır.</p>` },
   ];
   // Şerit: teslim bitmeden Teslim, GKK bekliyorsa Kalite, fatura yoksa Fatura sıradadır; hepsi bittiyse şerit tamamdır.
-  const teslimBitti = !!o.deliveredDate || (kalemler.length > 0 && gelen === kalemler.length);
-  const sira = !teslimBitti ? 1 : o.gkkBekleyen > 0 ? 2 : hazir && !takip.faturalar.length ? 3 : hazir ? 4 : 3;
+  const teslimBitti = !siparisAcikMi(o) || (kalemler.length > 0 && gelen === kalemler.length);
+  // Hiç mal gelmeden kapatılan siparişin süreci Teslim'de durur; kalite ve fatura beklenmez.
+  const durdu = s.kapanis?.tur === "gelmeden" ? 1 : null;
+  const sira = !teslimBitti || durdu !== null ? 1 : o.gkkBekleyen > 0 ? 2 : hazir && !takip.faturalar.length ? 3 : hazir ? 4 : 3;
   const bilgi = [
     s.siparisTarihi ? fmtDate(s.siparisTarihi) : null,
-    // Gelen kalem sayısı başlığın Teslim kartındadır (4545); şerit yalnız sırayı gösterir.
-    null,
+    // Gelen kalem sayısı başlığın Teslim kartındadır (4545); şerit yalnız sırayı ve kapanışı gösterir.
+    s.kapanis ? KAPANIS_ADLARI[s.kapanis.tur] : null,
     o.gkkBekleyen > 0 ? `GKK bekliyor, ${o.gkkBekleyen} parti` : o.quality ? QUALITY[o.quality] : null,
     hazir && takip.faturalar.length ? `${takip.faturalar.length} fatura` : null,
   ];
-  return { s, o, sira, bilgi, ust: oneri, bolumler, fason };
+  return { s, o, sira, bilgi, durdu, ust: oneri, bolumler, fason };
 }
 export function siparisSayfasi(r: PurchaseRequest, qid: string): string | null {
   const d = siparisSayfasiVerisi(r, qid);
@@ -461,6 +470,7 @@ function viewRequest(): string {
 /** Talebin adım şeridi ve başlığı için: adımın kısa bilgisi (liste ve sekme ipucu). */
 export function adimBilgisi(r: PurchaseRequest): Record<string, string> {
   const nq = (r.quotes || []).length, nr = (r.rfqs || []).length;
+  const kapanis = statuKapanisi(r.statu);
   const tt = r.award ? awardTotals(r) : null;
   const aps = approvalState(r);
   const req = tt ? requiredApprover(tt.totalTRY) : null;
@@ -471,7 +481,7 @@ export function adimBilgisi(r: PurchaseRequest): Record<string, string> {
     compare: tt ? (tt.x ? supName(tt.x.q) : "kalem bazlı") : "bekliyor",
     approval: aps.state === "approved" || COMMITTED.includes(r.status) ? "onaylandı" : aps.state === "rejected" ? "reddedildi" : r.award ? `${req?.role || "onay"} bekliyor` : "",
     order: COMMITTED.includes(r.status) ? "verildi" : "",
-    delivery: r.status === "received" ? "alındı" : r.status === "ordered" ? "bekleniyor" : "",
+    delivery: r.status === "received" ? (kapanis !== null ? KAPANIS_ADLARI[kapanis].toLocaleLowerCase("tr-TR") : "alındı") : r.status === "ordered" ? "bekleniyor" : "",
   };
 }
 export { ADIMLAR, kimde };
@@ -639,8 +649,8 @@ export function logoDurumu(l: SiparisLogo | null | undefined): LogoDurumu | null
   if (l.iptalDurumu === "gonderildi") return r("mute", `Logo: iptal edildi${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
   if (l.iptalDurumu === "bekliyor") return r("warn", "Logo: iptal bekliyor");
   if (l.iptalDurumu === "hata") return r("bad", "Logo: iptal hatası", l.iptalHata ?? "");
-  if (l.kapatmaDurumu === "gonderildi") return r("mute", `Logo: kalanı kapatıldı${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
-  if (l.kapatmaDurumu === "bekliyor") return r("warn", "Logo: kapatma bekliyor");
+  if (l.kapatmaDurumu === "gonderildi") return r("mute", `Logo: kapatıldı${l.kayitNo ? ` (${l.kayitNo})` : ""}`);
+  if (l.kapatmaDurumu === "bekliyor") return r("warn", "Kapatma Logo'ya gidiyor");
   if (l.kapatmaDurumu === "hata") return r("bad", "Logo: kapatma hatası", l.kapatmaHata ?? "");
   const bekletme = logoBekletmeDurumu(l, r);
   if (bekletme) return bekletme;

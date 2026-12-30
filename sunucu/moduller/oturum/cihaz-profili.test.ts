@@ -107,7 +107,7 @@ describe('cihaz profili (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('göç: kayıtsız cihaz Tam başlar; istasyon üç sayfayla, telefon ayrıca Formlar ve Belgeler ile gelir (4886)', async () => {
+  test('göç: kayıtsız cihaz Tam başlar; istasyon üç sayfayla, telefon ayrıca Formlar Merkezi ile gelir (4886)', async () => {
     const { profiller: liste, ayar } = await profiller(null);
     assert.equal(ayar.kayitsizProfil, 'tam');
     assert.deepEqual(liste.map((p) => [p.kod, p.sayfalar]), [['tam', null], ['istasyon', ISTASYON_SAYFALARI], ['telefon', TELEFON_SAYFALARI]]);

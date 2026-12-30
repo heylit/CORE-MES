@@ -154,8 +154,9 @@ export function malzemeAdimlari(satirlar: readonly { malzemeNo: number; opNo: nu
   return [...new Set(l.map((x) => x.opNo!))].sort((a, b) => a - b)
     .map((opNo) => ({ opNo, ihtiyac: ihtiyacToplami(l.filter((x) => x.opNo === opNo).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut }))) }));
 }
-// Depodan istasyona verilen kart türleri; hizmet, demirbaş ve sarf adıma verilmez (ilk adım kuralı yalnız hammaddeye bakar).
-export const ADIMA_VERILEN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'yarimamul', 'ticari_mal']);
+// Depodan istasyona verilen kart türleri; hizmet, demirbaş ve sarf adıma verilmez (ilk adım kuralı yalnız hammaddeye bakar). Başka ürünün
+// içine takılan mamul de verilir; emrin kendi ürününü ve içinde ürettiği parçayı kullanan ayrıca eler.
+export const ADIMA_VERILEN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'yarimamul', 'mamul', 'ticari_mal']);
 // Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır,
 // ihtiyacını aşanı da aynı malzemeyi isteyen sonraki adıma kalır.
 export function adimaVerilen(verilen: bigint, adimlar: readonly MalzemeAdimi[], opNo: number, malzemeId: number): bigint {

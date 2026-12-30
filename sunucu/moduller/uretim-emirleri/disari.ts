@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -77,6 +78,7 @@ import {
   hurdaNedeniAdetleriGetir,
   ihtiyaciBitenEmirleriGetir,
   gizliAdimlar,
+  emirleriUstleriyleKilitle,
   isEmirleriGetir,
   isEmriBul,
   isEmriMakineAdetleriGetir,
@@ -380,6 +382,7 @@ export type { AdimKararSayaci } from './servis.ts';
 export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, servis.AdimKararSayaci[]>> => servis.adimKararSayaclari(db, idler);
 // 5383: emirlerin adım başına karar bekleyen ve kararla reddedilmiş adedi; karar o emirde yazılabiliyor mu.
 export type { BekleyenKararSatiri } from './servis.ts';
+export const bekleyenOncesi = (db: Db, isEmriIdleri: readonly number[]): Promise<servis.BekleyenOncesiSatiri[]> => servis.bekleyenOncesi(db, isEmriIdleri);
 export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<servis.BekleyenKararSatiri[]> => servis.bekleyenKararlar(db, idler);
 // 4901: emri kilitler ve karar bekleyen adımlarını verir; kararını buna göre verecek çağıran aynı işlemde kararliSayimiSonuclandir çağırır.
 export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: number | null): Promise<servis.AdimKararSayaci[]> =>
@@ -1082,6 +1085,13 @@ export const emirSonuDonusu = isEmri.emirSonuDonusu;
 export type { EmirSonu } from './is-emri-servis.ts';
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
 export const adimAdetleriniOku = isEmri.adimAdetleriniOku;
+// 5682: emirlerin her adımının işleyeceği adet (isEmriId -> adet), bitmiş ve bitmemiş adımda aynı kural.
+export const adimHedefleri = (db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> => isEmri.adimHedefleri(db, emirIdleri, () => true);
+// 5682: bitmiş ve iptal emirlerin kimlikleri, en yeni önce ve sayfalı (bitenler listesiyle aynı süzgeç). Yetki denetlemez.
+export async function bitenEmirKimlikleri(db: Db, g: { ara: string | null; sayfa: number; sayfaBoyu: number }): Promise<SayfaliListe<number>> {
+  const l = await servis.bitenEmirler(db, { durum: null, ara: g.ara }, true, { sayfa: g.sayfa, sayfaBoyu: g.sayfaBoyu, yon: 'artan' });
+  return { ...l, satirlar: l.satirlar.map((e) => e.id) };
+}
 export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 export type { AcikAdimKalani } from './is-emri-servis.ts';
 // Önceki çözücüyü döner (test geri yükler).
@@ -1124,7 +1134,7 @@ export const emirTeslimleriniSiparisTermineKaydir = isEmri.siparisTerminiYansit;
 export { emirMusteriTerminleri } from './termin-onerisi.ts';
 // 5459: müşterinin malzemesi yalnız kendi müşterisinin işinde kullanılır; işin müşterileri.
 export { girdiMusteriMaliUyarisi, sahibininIsiMi } from './kurallar.ts';
-export { emirlerinMusterileri, musteriDegisimiKorumasiKaydet } from './emir-musterisi.ts';
+export { emirlerinMusterileri, emirlerinMusteriSiparisNolari, musteriDegisimiKorumasiKaydet } from './emir-musterisi.ts';
 // SIP-19 (3254 a): emre bağlı sipariş kalemleri (siparişler onayı geri alınmış siparişte bunları kilitler).
 // 4323 a: açık emre bağlı teslim takvimi satırları (sipariş düzenlemesi adedini değiştirmez).
 export const emreBagliTakvimSatirlari = emreBagliTakvimSatirlariOku;
@@ -1139,6 +1149,14 @@ export const emirIptalEt = isEmri.adimliIptal;
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
+// 5479: çalışan adım şimdi bitirilse sonraki adımın aldığından eksik kalacak parça. Yetki denetlemez.
+export async function bitisEksigi(db: Db, emirId: number, isEmriId: number): Promise<isEmri.SonrakineEksik | null> {
+  const hepsi = await isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId);
+  return adim?.durum === 'calisiyor' ? isEmri.sonrakineEksik(db, hepsi, adim, undefined, true) : null;
+}
+// Emri bütün üstleriyle kimlik sırasıyla kilitler: sayıp bitiren komut önce paylaşımlı, sonra tam kilit isteyip kardeşiyle kilitlenmesin.
+export const emriUstleriyleKilitle = (db: Db, emirId: number): Promise<void> => emirleriUstleriyleKilitle(db, [emirId]);
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;
@@ -1363,6 +1381,7 @@ export {
   bolunmeAileleri,
   bolunmeAilesi,
   bekleyenHataliKollari,
+  hataliKolKararlari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
@@ -1464,7 +1483,7 @@ export {
 } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
 import type { AyirmaSonucu } from './emir-olaylari.ts';
-export type { AyirmaSonucu } from './emir-olaylari.ts';
+export type { AyirmaSonucu, BolmeLotSecimi } from './emir-olaylari.ts';
 export {
   adimBittiDinle,
   adimYenidenAcildiDinle,
@@ -1604,6 +1623,7 @@ export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]):
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export {
   type EmirSoyu,
+  besleyenIsler,
   emirSoylari,
   emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle,
   emirleriStoktanOnceKilitle,

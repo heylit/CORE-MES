@@ -639,11 +639,18 @@ export const emrinOrtuluPayi = async (db: Db, y: OrtuluYer, uretimEmriId: number
 // kilitsiz: yalnız okuyan ekran; taşıyan, satırı kilitleyip okur.
 export async function ailedenOrtulen(db: Db, y: { malzemeId: number; konumId: number; statuId: number }, uretimEmriId: number, kilitsiz = false): Promise<bigint> {
   const emirler = (await emirAilesi(db, [uretimEmriId])).uyeler;
-  const fazla = emirler.every((e) => e === uretimEmriId) ? 0n : binde(await sorgular.onayliFazlaGiden(db, { ...y, emirler }));
-  if (fazla <= 0n) return 0n;
+  if (emirler.every((e) => e === uretimEmriId)) return 0n;
   const satir = await (kilitsiz ? sorgular.bakiyeOku : sorgular.bakiyeKilitle)(db, y.malzemeId, y.konumId, null, y.statuId);
-  const duran = binde(satir?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, y.malzemeId, y.konumId, null, y.statuId, 'serbest')) + fazla;
-  return duran > 0n ? duran : 0n;
+  const duran = binde(satir?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, y.malzemeId, y.konumId, null, y.statuId, 'serbest'));
+  const fazla = binde(await sorgular.onayliFazlaGiden(db, { ...y, emirler }));
+  const ortak = fazla > 0n ? duran + fazla : 0n;
+  // 5628: işin sonradan saydığı parça ailenin toplamında kardeşinin fazlasını kapatmış görünür; oysa kendi netidir ve kardeşi onu örtmektedir.
+  let kardesin = 0n;
+  for (const e of emirler) if (e !== uretimEmriId) kardesin += binde(await sorgular.onayliFazlaGiden(db, { ...y, emirler: [e], getiren: uretimEmriId }));
+  const kendi = kardesin <= 0n ? 0n : binde((await sorgular.lotsuzSatirNetleri(db, { ...y, kaliteDurumu: 'serbest', aile: [uretimEmriId] })).kendi);
+  const payi = kendi < duran + kardesin ? kendi : duran + kardesin;
+  const enCok = payi > ortak ? payi : ortak;
+  return enCok > 0n ? enCok : 0n;
 }
 // Yerin satırlarına açık işlerin örtülü payı da eklenir: gönderme listesi ve istasyon sepeti, sunucunun göndermeye izin verdiği kadarını gösterir.
 type YerSatiri = BakiyeHam & { yolda: string; kapaliIs?: KapaliIs } & RezervPayi;

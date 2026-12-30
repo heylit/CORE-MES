@@ -2,7 +2,7 @@ import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
   anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, gondermeKurallariCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
   belgelerCevabi, belgelerSorgusu, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
-  eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, kuralGecisiOnayGovdesi, calismaDevralGovdesi,
+  eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, bitisEksigiCevabi, bitisEksigiSorgusu, sayarakBitirCevabi, sayarakBitirGovdesi, makineDevralGovdesi, kuralGecisiOnayGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
   kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
@@ -165,6 +165,23 @@ export const uclar = [
     govde: kayitEkleGovdesi,
     cevap: kayitEkleCevabi,
     isle: ({ db, kullanici, parametre, govde, gunluk }) => servis.kayitEkle(db, kullanici, parametre.tur, govde.satirlar, govde.kaynak, gunluk),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/bitis-eksigi',
+    yetki: ARKON_SAYFASI,
+    sorgu: bitisEksigiSorgusu,
+    cevap: bitisEksigiCevabi,
+    isle: async ({ db, kullanici, sorgu }) => ({ eksik: await servis.bitisEksigiOku(db, kullanici, sorgu.paket) }),
+  }),
+  uc({
+    yontem: 'POST',
+    kilitlenmedeYinele: true,
+    yol: '/arkon/sayarak-bitir',
+    yetki: ARKON_SAYFASI,
+    govde: sayarakBitirGovdesi,
+    cevap: sayarakBitirCevabi,
+    isle: ({ db, kullanici, govde, gunluk }) => servis.sayarakBitir(db, kullanici, govde, gunluk),
   }),
   uc({
     yontem: 'POST',

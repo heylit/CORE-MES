@@ -195,6 +195,9 @@ export async function bitisiYazilmamisPaketler(db: Db, kimlikler: readonly strin
   return new Set(satirlar.map((s) => s.kimlik));
 }
 
+export const kayitYazildiMi = async (db: Db, tur: ArkonKayitTuru, cid: string): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM arkon_kayit_cid WHERE tur = $1 AND cid = $2', [tur, cid])) !== null;
+
 export async function kayitEkle(
   db: Db, tur: ArkonKayitTuru, s: KayitSutunlari, govde: unknown, kisiId: number, kimlikler: KonumKimlikleri,
 ): Promise<number | null> {
@@ -688,6 +691,15 @@ export async function sonSaglamKaydi(db: Db, paketId: string): Promise<(KonumKim
   return db.tek(
     `SELECT istasyon_id AS "istasyonId", is_merkezi_id AS "isMerkeziId", govde FROM arkon_kayit
       WHERE tur = 'counts' AND paket_id = $1 AND govde->>'kind' = 'good' ORDER BY zaman DESC, id DESC LIMIT 1`, [paketId]);
+}
+
+// 5682: paketlerin sayılanı (sağlam ve hurda, düzeltmeler dahil); sayımı olmayan paket haritada yoktur.
+export async function paketSayilanlari(db: Db, paketIdler: readonly string[]): Promise<Map<string, number>> {
+  if (paketIdler.length === 0) return new Map();
+  return new Map((await db.sorgu<{ paketId: string; adet: number }>(
+    `SELECT paket_id AS "paketId", GREATEST(sum((govde->>'delta')::int), 0)::int AS adet FROM arkon_kayit
+      WHERE tur = 'counts' AND paket_id = ANY($1::text[]) AND govde->>'kind' IN ('good', 'scrap') AND govde->>'delta' ~ '^-?[0-9]{1,9}$' GROUP BY paket_id`, [paketIdler]))
+    .map((s) => [s.paketId, s.adet]));
 }
 
 // 4823: paketin terminalde sayılan sağlam ve hurdası (düzeltmeler dahil).

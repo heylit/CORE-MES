@@ -144,6 +144,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'belge-merkezi.yonetim-onay-bekliyor': 'Prosedür ya da talimat onaya gönderilince, yayımlayabilenlere ve vekillerine',
   'belge-merkezi.yonetim-yayimlandi': 'Prosedür ya da talimat yayımlanınca, hazırlayana ve onaya gönderene',
   'belge-merkezi.yonetim-geri-cevrildi': 'Prosedür ya da talimat geri çevrilince, hazırlayana ve onaya gönderene',
+  'belge-merkezi.yonetim-kagittan-alindi': 'Kâğıttaki prosedür ya da talimat onaysız yürürlüğe alınınca, yayımlayabilenlere günde bir kez',
   'formlar.kayit-onay-bekliyor': 'Form kaydı onaya gönderilince, şablonun onaylayan rollerine',
   'formlar.kayit-onaylandi': 'Form kaydı onaylanınca, dolduran kişiye',
   'formlar.kayit-geri-gonderildi': 'Form kaydı geri gönderilince, dolduran kişiye',

@@ -1,0 +1,159 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import type { Page, TestInfo } from '@playwright/test';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
+import { doluEmirSahte, EMIR, SEYREK_EMIR } from './kalite-uretim-emri-sahte.ts';
+
+// 5682: üretim emrinin kalite planı tek tabloda, ölçüm ve lot kararı pencerede. TMIV2_EKRAN_GORUNTU verilirse her ekranın çekimi oraya yazılır.
+const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+const cek = async (page: Page, ad: string): Promise<void> => {
+  expect((await tasmaOlc(page)).belge, `${ad} yana taşmaz`).toBeLessThanOrEqual(0);
+  if (!GORUNTU) return;
+  const { width, height } = page.viewportSize()!;
+  await page.screenshot({ path: `${GORUNTU}/${width === 1280 ? `1280x${String(height)}` : String(width)}-${ad}.png` });
+};
+async function bak(page: Page, bilgi: TestInfo, ad: string, yazi: number): Promise<void> {
+  expect((await tasmaOlc(page)).belge, `${ad} yana taşmaz`).toBeLessThanOrEqual(0);
+  if (!GORUNTU) return;
+  mkdirSync(GORUNTU, { recursive: true });
+  const { width, height } = page.viewportSize()!;
+  const yol = `${GORUNTU}/${width === 1280 ? `1280x${String(height)}` : String(width)}${yazi === 100 ? '' : `-${String(yazi)}`}-${ad}`;
+  await page.screenshot({ path: `${yol}.png` });
+  if (bilgi.project.name === 'g1280' && height === 800 && width === 1280 && yazi === 100) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.screenshot({ path: `${GORUNTU}/1280x1000-${ad}.png` });
+    await page.setViewportSize({ width, height });
+  }
+  if (bilgi.project.name === 'g360') writeFileSync(`${yol}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
+}
+
+// Resim 1280'de açık gelir; görüntü açılmış resimle alınır.
+const resimHazir = async (page: Page): Promise<void> => {
+  if (page.viewportSize()!.width >= 1280) await expect(page.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
+};
+
+test.use({ hesap: 'ornek.yonetici' });
+
+for (const yazi of [100, 130]) {
+  test(`liste ve operasyon tablosu: sıradaki iş görünür, fason adım açılmaz (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    await doluEmirSahte(page);
+    await ac('/kalite-merkezi/is-emirleri');
+    await expect(page.getByText('OP 10: 2 ölçülecek').filter({ visible: true }).first()).toBeInViewport({ ratio: 1 });
+    await bak(page, bilgi, '1-liste', yazi);
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await expect(page.getByRole('heading', { name: `${EMIR.no} kalite kontrolü` })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'OP 10 aç' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'OP 30 aç' })).toHaveCount(0);
+    await expect(page.getByText('2 ölçülecek', { exact: true }).filter({ visible: true }).first()).toBeInViewport({ ratio: 1 });
+    await bak(page, bilgi, '2-emir', yazi);
+    // Yarım ekran pencere: 1280'in yarısından geniş, iki sütunlu düzenin sınırının altında.
+    if (bilgi.project.name !== 'g1280') return;
+    await page.setViewportSize({ width: 985, height: 800 });
+    await bak(page, bilgi, '2-emir', yazi);
+    await page.getByRole('button', { name: 'Üretim emirleri', exact: true }).last().click();
+    await expect(page.getByText('OP 10: 2 ölçülecek').filter({ visible: true }).first()).toBeInViewport({ ratio: 1 });
+    await bak(page, bilgi, '1-liste', yazi);
+  });
+
+  test(`ölçüm penceresi: yarım parça açılır, Enter ilerler, kaydedilen parçanın sırası gider (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    const { giden } = await doluEmirSahte(page);
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'OP 10 aç' }).click();
+    const pencere = page.getByRole('dialog', { name: /^OP 10 / });
+    await expect(pencere.getByLabel('Ölçü 1, Ø52 H7: ölçülen')).toHaveValue('10,01');
+    await bak(page, bilgi, '3-olcum', yazi);
+    const iki = pencere.getByLabel('Ölçü 2, 38: ölçülen');
+    await iki.fill('10,2');
+    await iki.press('Enter');
+    await expect(pencere.getByLabel('Ölçü 3, Ø20 H7: ölçülen')).toBeFocused();
+    // Resim yalnız geniş ekranda açık gelir; seçilen ölçünün balonu ve parçanın iki değeri resimde de vardır.
+    if (bilgi.project.name === 'g1280') {
+      await expect(pencere.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
+      await expect(pencere.getByText(/2\/12 ölçüldü · 1 red/)).toBeVisible();
+    }
+    await bak(page, bilgi, '4-olcum-yazilirken', yazi);
+    // Dar ekranda numaraya basınca resim görünür yere gelir ve ölçünün balonunu gösterir.
+    if (bilgi.project.name !== 'g1280') {
+      await pencere.getByRole('button', { name: '9 numaralı ölçüyü resimde göster' }).click();
+      await expect(pencere.getByRole('button', { name: /^Kontrol 9 / }).first()).toBeInViewport({ timeout: 15_000 });
+      if (yazi === 100) await cek(page, '7-olcum-resim-acik');
+      await pencere.getByRole('button', { name: 'Resmi kapat' }).click();
+    } else if (yazi === 100) {
+      await page.setViewportSize({ width: 985, height: 800 });
+      await cek(page, '4-olcum-yazilirken');
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+    const kaydet = pencere.getByRole('button', { name: /Kaydet/ });
+    await kaydet.scrollIntoViewIfNeeded();
+    await expect(kaydet).toBeInViewport({ ratio: 1 });
+    await kaydet.click();
+    await expect.poll(() => giden).toEqual([{ uretimEmriId: EMIR.id, isEmriId: 71, parcaSirasi: 10, olcumler: [{ balonId: 2, deger: '10.2' }] }]);
+  });
+
+  test(`kontrol lotu: kararın neyi değiştirdiği karardan önce yazar (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
+    if (yazi === 130) await yazi130(page);
+    await doluEmirSahte(page);
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'OP 40 aç' }).click();
+    const pencere = page.getByRole('dialog', { name: /^OP 40 / });
+    await expect(pencere.getByText('Birlikte kabul ya da ret edilen parçalar')).toBeVisible();
+    await bak(page, bilgi, '5-lot', yazi);
+    const karar = pencere.getByRole('region', { name: 'Lot kararı' });
+    if (bilgi.project.name === 'g1280') await expect(pencere.getByRole('button', { name: /^Kontrol 3 / }).first()).toBeVisible({ timeout: 15_000 });
+    await karar.scrollIntoViewIfNeeded();
+    await expect(karar.getByText('Kabul edilirse')).toBeVisible();
+    await expect(karar.getByText(/40 parça stokta kırmızı olur/)).toBeVisible();
+    await bak(page, bilgi, '6-lot-karari', yazi);
+  });
+}
+
+test('seyrek hâller: bölünmüş iş, ölçüsüz operasyon ve reddedilmiş lot kendini anlatır', async ({ page, ac }) => {
+  await doluEmirSahte(page, SEYREK_EMIR);
+  await ac('/kalite-merkezi/is-emirleri');
+  await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+  const ac2 = async (op: number, ad: string, gor: (p: ReturnType<Page['getByRole']>) => Promise<void>) => {
+    await page.getByRole('button', { name: `OP ${String(op)} aç` }).click();
+    const pencere = page.getByRole('dialog', { name: new RegExp(`^OP ${String(op)} `) });
+    await gor(pencere);
+    await cek(page, ad);
+    await pencere.getByRole('button', { name: 'Kapat' }).first().click();
+  };
+  await ac2(10, '8-bolunmus-is', async (p) => { await p.getByRole('tab', { name: /^Parti 2/ }).click(); await expect(p.getByText('0 / 2 parça ölçüldü, 2 parça bekliyor')).toBeVisible(); await resimHazir(page); });
+  await ac2(20, '9-olcusuz-operasyon', async (p) => { await expect(p.getByText('Bu operasyon için resimde işaretli ölçü yok')).toBeVisible(); });
+  await ac2(40, '10-reddedilmis-lot', async (p) => { const ret = p.getByText(/Lot reddedildi/); await ret.scrollIntoViewIfNeeded(); await expect(ret).toBeVisible(); await expect(p.getByText('Lot kararı verildi; ölçümler değişmez.')).toBeAttached(); });
+});
+
+test('koyu görünüm: emir ve ölçüm', async ({ page, ac }) => {
+  await page.addInitScript(() => { localStorage.setItem('tmi-tema', 'dark'); });
+  await doluEmirSahte(page);
+  await ac('/kalite-merkezi/is-emirleri');
+  await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+  await expect(page.getByRole('button', { name: 'OP 10 aç' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await cek(page, '11-koyu-emir');
+  await page.getByRole('button', { name: 'OP 10 aç' }).click();
+  await expect(page.getByLabel('Ölçü 1, Ø52 H7: ölçülen')).toHaveValue('10,01');
+  await resimHazir(page);
+  await cek(page, '12-koyu-olcum');
+});
+
+test.describe('yalnız okuyan kişi', () => {
+  test.use({ hesap: 'ornek.mudur' });
+  test('ölçüm alanları kapalıdır ve nedeni yazar', async ({ page, ac }) => {
+    await doluEmirSahte(page);
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'OP 10 aç' }).click();
+    const pencere = page.getByRole('dialog', { name: /^OP 10 / });
+    await expect(pencere.getByLabel('Ölçü 1, Ø52 H7: ölçülen')).toBeDisabled();
+    await expect(pencere.getByRole('button', { name: /Kaydet/ })).toHaveCount(0);
+    const neden = pencere.getByText('Ölçüm yazma yetkiniz yok.');
+    await neden.scrollIntoViewIfNeeded();
+    await expect(neden).toBeVisible();
+    await resimHazir(page);
+    await cek(page, '13-yalniz-okuyan');
+  });
+});

@@ -1781,6 +1781,10 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-bitir-ozet dd { margin: 0; font-size: var(--yazi-2xl); font-weight: 800; }
 .tc-ay1-bitir-ozet > [data-tur="hurda"] dd { color: var(--stop); }
 .tc-ay1-bitir-ozet > [data-tur="eksik"] { border-color: var(--hazard); }
+/* 5479: beş haneli adet telefonda taşmaz, kutu alta iner. */
+.tc-ay1-eksik-sayim { display: grid; gap: var(--b-3); }
+.tc-ay1-eksik-sayim > .tc-ay1-bitir-ozet { display: flex; flex-wrap: wrap; }
+.tc-ay1-eksik-sayim > .tc-ay1-bitir-ozet > div { flex: 1 1 0; min-inline-size: max-content; }
 
 /* 4646: telefonun adım listesinde her adımın altında iki ince tüp (Giren, Çıkan) yan yana; kutusuz, adı tüpün başında. */
 .tc-ay1-adim-malzeme { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--b-3); flex-basis: 100%; padding-block-end: var(--b-2); }

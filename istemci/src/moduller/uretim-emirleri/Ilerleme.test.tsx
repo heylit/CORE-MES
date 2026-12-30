@@ -4,7 +4,7 @@ import type { EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { EmirAyrintiCevabi, EmirIlerlemesi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { receteIlerlemesi } from './gorunum.ts';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, TERMINALCI, ac, json, sunucuKur } from './test-ortak.tsx';
 
 const EMIR = {
   id: 4, emirNo: 'EM-4', parcaNo: 'DNM-002', parcaAd: 'Deneme flanş', adet: 10, istasyon: null, durum: 'basladi', acan: { id: 7, ad: 'Deneme Planlamaci' },
@@ -52,9 +52,12 @@ describe('receteIlerlemesi (1944)', () => {
   });
 });
 
-describe('Emir ayrıntısında ilerleme (1944)', () => {
-  it('rota, adım ve stok okuyana reçete yüzdesi görünür', async () => {
-    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.stok'] }, yollar(ILERLEME));
+// Rota ve adım ilerlemesi iş emirleri tablosunun kendisidir; bölüm yalnız tabloyu okuyamayana (terminal yetkisi) çizilir, reçete yüzdesi Malzeme sekmesindedir.
+describe('Emir ayrıntısında ilerleme (1944, 5660)', () => {
+  const STOKCU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.stok'] } as typeof OKUYUCU;
+  const STOKLU_OPERATOR = { ...TERMINALCI, islemler: [...TERMINALCI.islemler, 'sayfa.stok'] } as typeof OKUYUCU;
+  it('iş emirlerini okuyamayan rota, adım ve reçete yüzdesini görür', async () => {
+    sunucuKur(STOKLU_OPERATOR, yollar(ILERLEME));
     ac(ekran, '/uretim-emirleri/4');
     const bolum = await screen.findByRole('region', { name: 'İlerleme' });
     expect(within(bolum).getByLabelText('Rota yüzde 66')).toBeTruthy();
@@ -67,36 +70,37 @@ describe('Emir ayrıntısında ilerleme (1944)', () => {
     expect(within(within(bolum).getByRole('table', { name: 'Reçete ilerlemesi' })).queryByText('Deneme kaplama')).toBeNull();
   });
 
-  it('3437: reçete ilerlemesinde alternatifle ikame edilen malzemenin notu görünür', async () => {
+  it('3437: Malzeme sekmesinde yalnız reçete yüzdesi; alternatifle ikame edilen malzemenin notu görünür', async () => {
     const ikameli = { ...TAMAMLAMA, bilesenler: [{ ...TAMAMLAMA.bilesenler[0]!, ikame: { kod: 'ORN-HM-001-A1', istenenKod: 'ORN-HM-001' } }, TAMAMLAMA.bilesenler[1]!] };
-    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.stok'] }, { ...yollar(ILERLEME), 'GET /stok/uretim-emirleri/4/tamamlama': () => json(200, ikameli) });
-    ac(ekran, '/uretim-emirleri/4');
+    sunucuKur(STOKCU, { ...yollar(ILERLEME), 'GET /stok/uretim-emirleri/4/tamamlama': () => json(200, ikameli) });
+    ac(ekran, '/uretim-emirleri/4?sekme=malzeme');
     const tablo = await screen.findByRole('table', { name: 'Reçete ilerlemesi' });
     expect(within(tablo).getByText(notu('Alternatif: ORN-HM-001-A1 (istenen ORN-HM-001)'))).toBeTruthy();
     expect(tablo.querySelectorAll('.tc-emir-ikame')).toHaveLength(1);
     expect(tablo.querySelectorAll('.tc-emir-ikame-kod')).toHaveLength(2);
+    expect(screen.queryByLabelText(/^Rota yüzde/, { selector: '.tc-emir-ilerleme-cubuk progress' })).toBeNull();
   });
 
   it('stok okuması olmayana reçete satırı çizilmez ve stok ucu sorulmaz; adımsız emirde bölüm yoktur', async () => {
-    const istekler = sunucuKur(OKUYUCU, yollar(ILERLEME));
+    const istekler = sunucuKur(TERMINALCI, yollar(ILERLEME));
     ac(ekran, '/uretim-emirleri/4');
     const bolum = await screen.findByRole('region', { name: 'İlerleme' });
     expect(within(bolum).queryByText('Reçete')).toBeNull();
     expect(istekler.some((i) => i.yol.startsWith('/stok/'))).toBe(false);
     cleanup();
-    sunucuKur(OKUYUCU, yollar(null));
+    sunucuKur(TERMINALCI, yollar(null));
     ac(ekran, '/uretim-emirleri/4');
     expect(await screen.findByText('EM-4')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'İlerleme' })).toBeNull();
   });
 
-  it('3039: refakat kartları (2907) emrin "Malzeme" sekmesindedir; "Adımlar" sekmesi ilerlemeyi gösterir', async () => {
-    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.stok'] }, yollar(ILERLEME));
+  it('refakat kartları (2907) "Malzeme" sekmesindedir; iş emirlerini okuyan ilerlemeyi ikinci kez görmez', async () => {
+    sunucuKur(STOKCU, yollar(ILERLEME));
     ac(ekran, '/uretim-emirleri/4');
-    await screen.findByRole('region', { name: 'İlerleme' });
+    await screen.findByRole('region', { name: 'İş emirleri' });
+    expect(screen.queryByRole('region', { name: 'İlerleme' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Malzeme refakat kartları' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Malzeme' }));
     expect(await screen.findByRole('region', { name: 'Malzeme refakat kartları' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'İlerleme' })).toBeNull();
   });
 });

@@ -62,4 +62,23 @@ describe('stok zinciri', () => {
     const yine = [...tekrar, kolsuz(6, 16, 24, { hatali: true, hataliAdimId: 15 }), kolsuz(7, 17, 25, { hatali: true, onculler: [16] }), kolsuz(8, 18, 26, { hataliAdimId: 15, onculler: [17] })];
     assert.deepEqual([oncul([...yine, ...SON(9, 18)], 26), oncul([...yine, ...SON(9, 18)], 60)], [[10], [26, 40]]);
   });
+  test('5601: tekrar adımı partiye kopyalanmışsa sonraki adım yalnız ona bağlıdır; yerine geçtiği hatalı adım ikinci öncül olmaz', () => {
+    const ust = [
+      satir({ emirId: 1, id: 11, sira: 1, opNo: 10, dal: 'A' }), satir({ emirId: 1, id: 12, sira: 2, opNo: 30, dal: 'A', hatali: true, hataliAdimId: 11 }),
+      satir({ emirId: 1, id: 13, sira: 3, opNo: 31, dal: 'A', hatali: true, onculler: [12] }), satir({ emirId: 1, id: 14, sira: 4, opNo: 32, dal: 'A', hataliAdimId: 11, onculler: [13] }),
+      satir({ emirId: 1, id: 15, sira: 5, opNo: 50, dal: 'A', onculler: [14] }),
+    ];
+    const parti = (n: number): ZincirAdimSatiri[] => [
+      satir({ emirId: 2, id: 21, sira: 1, opNo: 31, dal: 'A', hatali: true, asilId: 13 }), satir({ emirId: 2, id: 22, sira: 2, opNo: 32, dal: 'A', hataliAdimId: 11, asilId: 14, onculler: [21] }),
+      satir({ emirId: 2, id: 23, sira: 3, opNo: 50, dal: 'A', onculler: [22] }),
+    ].slice(n);
+    // Dağıtma rework'ten önce ve sonra (rework adımı üst işte kalır).
+    for (const [n, bolunmeSira] of [[0, 3], [1, 4]] as const) assert.deepEqual(oncul([...ust.map((x) => ({ ...x, bolunmeSira })), ...parti(n)], 50), [32]);
+    // Parti yeniden dağıtılır: kural her katta geçerlidir.
+    for (const [n, bolunmeSira] of [[0, 3], [1, 4]] as const) {
+      const alt = parti(n).map((x) => ({ ...x, emirId: 3, id: x.id + 10, onculler: x.onculler!.map((o) => o + 10) }));
+      const orta = parti(n).map((x) => ({ ...x, derinlik: 1, bolunmeSira: 1 + n }));
+      assert.deepEqual(oncul([...ust.map((x) => ({ ...x, derinlik: 2, bolunmeSira })), ...orta, ...alt], 50), [32]);
+    }
+  });
 });

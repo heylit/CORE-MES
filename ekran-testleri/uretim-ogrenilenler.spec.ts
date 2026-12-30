@@ -1,9 +1,9 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4320: emrin Parça geçmişi sekmesi (önceki üretimler ve öğrenilenler) ve emir sayfasındaki "Önceki üretimden N not" şeridi.
+// 4320: emrin Kayıtlar sekmesindeki önceki emirler (önceki üretimler ve öğrenilenler) ve emir sayfasındaki "Önceki üretimden N not" şeridi.
 // Örnek veride emir 1 bitmiştir ve parçası malzeme kartına bağlıdır. Projeler aynı veritabanında paralel koşar: her proje kendi
 // notunu yazar, şeritte yalnız kendi notunu arar ve sonunda notunu kaldırır (satır izde kalır, listeden çıkar).
-test('Parça geçmişi sekmesi ve not şeridi üç genişlikte çizilir; not yazılır, okundu işaretlenir, kaldırılır; taşmaz', async ({ page, ac }, bilgi) => {
+test('önceki emirler ve not şeridi üç genişlikte çizilir; not yazılır, okundu işaretlenir, kaldırılır; taşmaz', async ({ page, ac }, bilgi) => {
   const metin = `ORN-Deneme öğrenilen ${bilgi.project.name}`;
   await ac('/uretim-emirleri/1?sekme=gecmis');
   await expect(page.getByRole('table', { name: 'Aynı parçanın önceki üretimleri' })).toBeVisible({ timeout: 15_000 });
@@ -27,7 +27,7 @@ test('Parça geçmişi sekmesi ve not şeridi üç genişlikte çizilir; not yaz
   await serit.getByRole('button', { name: 'Okudum, uygulanacak' }).click();
   await expect(satir).toContainText('Okudu:');
 
-  await serit.getByRole('button', { name: 'Parça geçmişi' }).click();
+  await serit.getByRole('button', { name: 'Önceki emirler' }).click();
   await page.getByRole('button', { name: `Notu kaldır: ${metin}` }).click();
   const onay = page.getByRole('dialog', { name: 'Not kaldırılsın mı?' });
   await onay.getByRole('button', { name: 'Kaldır' }).click();

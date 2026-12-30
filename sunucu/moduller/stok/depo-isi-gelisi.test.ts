@@ -11,7 +11,6 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { yoldakiGelenler } from './sorgular.ts';
 import { gelisleriOku } from './servis/is-gelisi.ts';
 import { IS_OKUYUCULARI, isler, menuSayaclari } from './servis/isler.ts';
-import { sayimBekleyenler } from './servis/pano.ts';
 
 // 5136 (kullanıcı 25.12): Depo işlerinde "kimden, ne zaman". Her işin anı ve kişisi kaydın sahibinden okunur; kayıt yoksa boş kalır.
 // Veriler uydurmadır.
@@ -159,7 +158,8 @@ describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
   test('sayım satırı: sürenin dolduğu gün, kişisiz; 201 gözde süresi en son dolan 200 gelir, hiç sayılmamış göz düşer', async () => {
     const s = o().sahip;
     const mal = (await s.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'asg-1'"))!.no;
-    const { gun } = await o().vt.tx((db) => sayimBekleyenler(db));
+    const gun = 45;
+    await s.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.sayim-hatirlatma-gun', to_jsonb($1::int), $2)", [gun, kisi.ana]);
     await s.sorgu('UPDATE stok_konum SET son_sayim = now()');
     await s.sorgu(`WITH k AS (INSERT INTO stok_konum (depo_id, kod, tur, son_sayim) SELECT d.depo_id, 'ASG-S-' || g, 'depo_zemini', CASE WHEN g > 1 THEN '2020-01-01T08:00:00Z'::timestamptz + g * interval '1 day' END
         FROM stok_konum d, generate_series(1, 201) g WHERE d.id = $1 RETURNING id)
@@ -167,6 +167,9 @@ describe('5136: depo işinin gelişi (gerçek PostgreSQL)', () => {
     const c = await kaynaktan('sayim');
     assert.deepEqual([c.satirlar.length, c.sinirAsan, c.satirlar.some((x) => x.zaman === null)], [200, ['sayim'], false]);
     assert.deepEqual(an(c.satirlar[0]), { zaman: new Date(Date.parse('2020-01-01T08:00:00Z') + (201 + gun) * 86_400_000).toISOString(), kimden: null });
+    await s.sorgu("DELETE FROM ayar WHERE anahtar = 'stok.sayim-hatirlatma-gun'");
+    const kapali = await kaynaktan('sayim');
+    assert.deepEqual([kapali.satirlar.length, kapali.sinirAsan], [0, []], 'hatırlatma kapalıyken sınır uyarısı da çıkmaz');
     await s.sorgu("DELETE FROM stok_bakiye WHERE konum_id IN (SELECT id FROM stok_konum WHERE kod LIKE 'ASG-S-%')");
   });
 

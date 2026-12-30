@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ArtikParcalarCevabi, AyirmaIstekleriCevabi, IhtiyaclarCevabi, OlcuAramaCevabi } from '#paylasilan/sozlesme/stok-kontrol.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { adetHatasi, olcuHatasi } from './ArtikKaydi.tsx';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // Stok kontrol sayfası (3398 surum 4 a).
@@ -117,6 +118,58 @@ describe('Stok kontrol (3398)', () => {
     expect(within(t2).getByText('ORN-HM-1')).toBeTruthy();
     expect(within(t2).queryByRole('button', { name: 'Kullanıldı' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kalan parça kaydet' })).toBeNull();
+  });
+
+  it('5502 kalan parça: eksik ya da yanlış ölçü alanında yazar ve gitmez; ret pencerede durur; yeniden açılınca boş gelir', async () => {
+    let cevap = () => json(400, { kod: 'DOGRULAMA', mesaj: 'ORN levhada en yazılır.', alan: 'boy' });
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/olcu-arama': () => json(200, KALITELER), 'GET /stok/artik-parcalar': () => json(200, ARTIKLAR), 'POST /stok/artik-parcalar': () => cevap(),
+      'GET /malzemeler/secim-ara': () => json(200, { sonuclar: [{ id: 11, kod: 'ORN-HM-1', ad: 'Deneme çubuk', aktif: true, ust: null }], dahaVar: false }),
+      'GET /stok/ara': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 4, kod: 'A-01-1', ad: null, konumTuru: 'raf', satirSayisi: 0 }] }),
+    });
+    const gidenler = () => istekler.filter((i) => i.yontem === 'POST');
+    ac('/stok/kontrol');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Artık parçalar' }));
+    const pencereyiAc = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Kalan parça kaydet' })); return within(await screen.findByRole('dialog', { name: 'Kesimden kalan parça' })); };
+    let p = await pencereyiAc();
+    fireEvent.click(p.getByRole('button', { name: 'Artık olarak sakla (3 eksik)' }));
+    for (const ileti of ['Malzeme kartını seçin.', 'Konumu seçin.', 'Kalan boyu yazın.']) expect(p.getByText(ileti)).toBeTruthy();
+    expect(document.activeElement).toBe(p.getByRole('button', { name: 'Malzeme kartı' }));
+    fireEvent.click(p.getByRole('button', { name: 'Malzeme kartı' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ORN-HM-1/ }));
+    fireEvent.change(p.getByRole('combobox', { name: /^Konum/ }), { target: { value: 'A-01' } });
+    fireEvent.click(await p.findByRole('option', { name: /A-01-1/ }));
+    const yaz = (ad: RegExp, value: string) => { fireEvent.change(p.getByLabelText(ad), { target: { value } }); };
+    yaz(/^Kalan boy/, '1.250'); yaz(/^Kalan en/, 'x'); yaz(/^Adet/, '');
+    fireEvent.click(p.getByRole('button', { name: /^Artık olarak sakla/ }));
+    expect(p.getByText(/^Nokta binlik mi ondalık mı belli değil/)).toBeTruthy();
+    expect(p.getByText('1 ile 10.000 arasında tam sayı yazın.')).toBeTruthy();
+    expect(p.getByLabelText(/^Kalan en/).getAttribute('aria-invalid')).toBe('true');
+    expect(gidenler()).toHaveLength(0);
+    yaz(/^Kalan boy/, '120,5'); yaz(/^Kalan en/, ''); yaz(/^Adet/, '2');
+    expect(p.getByText('150 mm altı genelde hurdadır.')).toBeTruthy();
+    const sakla = p.getByRole('button', { name: 'Artık olarak sakla' });
+    fireEvent.click(sakla); fireEvent.click(sakla);
+    expect(await p.findByText('ORN levhada en yazılır.')).toBeTruthy();
+    expect(gidenler().map((i) => i.govde)).toEqual([{ malzemeNo: 11, konumId: 4, boy: 120.5, en: null, adet: 2, aciklama: null }]);
+    expect((p.getByLabelText(/^Kalan boy/) as HTMLInputElement).value).toBe('120,5');
+    cevap = () => json(200, { id: 5, surum: 1 });
+    yaz(/^Kalan en/, '30,5');
+    fireEvent.click(sakla);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(gidenler().at(-1)!.govde).toMatchObject({ boy: 120.5, en: 30.5 });
+    p = await pencereyiAc();
+    expect((p.getByLabelText(/^Kalan boy/) as HTMLInputElement).value).toBe('');
+    expect(p.queryByText('ORN levhada en yazılır.')).toBeNull();
+    // Dokunulmamış varsayılan adet eksik sayılmaz, özette varsayılan yazar.
+    expect(p.getByRole('complementary', { name: 'Özet' }).textContent).toContain('varsayılan');
+  });
+
+  it('5502: ölçü ve adet sınırları sunucununkiyle aynı', () => {
+    expect(['0', '-5', 'x', '100001', '1.250'].map((m) => olcuHatasi(m) === null)).toEqual([false, false, false, false, false]);
+    expect(['0,5', '1250', '12.5', '100000'].map((m) => olcuHatasi(m))).toEqual([null, null, null, null]);
+    expect(['', '0', '-1', '2,5', '10001'].map((m) => adetHatasi(m) === null)).toEqual([false, false, false, false, false]);
+    expect(['1', ' 10000 '].map((m) => adetHatasi(m))).toEqual([null, null]);
   });
 
   it('stoktan karşıla (3398-2 a): satın alma karşılanabilen kadar ister; fazlası gönderilmez; depo kalemi görmez düğmesiz', async () => {

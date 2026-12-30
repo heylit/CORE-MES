@@ -5,6 +5,7 @@ import { emrinMuayeneleriCevabi, muayeneAyrintisiCevabi } from '#paylasilan/sozl
 import { sevkiyatIsleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { acikSiparisSatirlariCevabi, depoSevkCevabi, fasonIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { emirKaliteSahte } from './kalite-uretim-emri-sahte.ts';
 import { ayrintilariAc, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 5526: kaynağında muayenenin randevusu ve kararı Kalite Merkezi'nde, tanımı rotadadır. Veriler uydurmadır (ORN-); hiçbir şey kaydedilmez.
@@ -140,13 +141,13 @@ test.describe('5526 kaynağında muayene', () => {
 
     await ac('/uretim-emirleri');
     await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
-    await expect(page.getByRole('region', { name: 'Adımlar ve hazırlık' })).toBeVisible();
-    await page.goto(`${page.url().split('?')[0]!}?op=20`);
+    await page.getByRole('button', { name: /^OP 20 kontrol listesi: / }).click();
     await kararlariGor(page.getByRole('region', { name: 'OP 20 muayene kararları' }).filter({ visible: true }));
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek(page, bilgi, 'emir', yazi);
 
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await emirKaliteSahte(page, [EMIR]);
     await page.goto('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
     await kararlariGor(page.getByRole('region', { name: 'Kaynağında muayene', exact: true }));

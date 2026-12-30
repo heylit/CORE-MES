@@ -148,7 +148,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
   });
 
   // 4441 madde 8-9 (KURGU Testler 10, 11, 15-18).
-  it('Test 10: özellik kapalı: neden ve Bildirim ayarları bağlantısı, Gönder pasif; PDF indir ve E-posta programında aç çalışır, e-posta yazılmaz (4517: PDF Ortak Dosyalara yazılır)', async () => {
+  it('Test 10: özellik kapalı: neden ve Bildirim ayarları bağlantısı, Gönder pasif; PDF indir çalışır, e-posta yazılmaz (4517: PDF Ortak Dosyalara yazılır)', async () => {
     const istekler = sunucuKur({ [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }), [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }) });
     pencereAc();
     const not = await screen.findByRole('note');
@@ -165,8 +165,8 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(kayit?.kimlik).not.toBeNull();
   });
 
-  // mailto ek taşıyamaz: belge varken "E-posta programında aç" PDF ve seçili eklerle taslak dosyası (.eml) indirir; gönderim yazılmaz.
-  it('E-posta programında aç: belge varken ekli taslak (.eml) indirilir, gövde Gönder ile aynı; belge yokken mailto bağlantısı', async () => {
+  // mailto ek taşıyamaz: belge varken "E-postayı indir ve aç" PDF ve seçili eklerle taslak dosyası (.eml) indirir; gönderim yazılmaz.
+  it('E-postayı indir ve aç: belge varken ekli taslak (.eml) indirilir, ne yapılacağı pencerede yazar, gövde Gönder ile aynı; belge yokken mailto "E-posta programında aç"', async () => {
     const istekler = sunucuKur({
       [`GET ${YOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, acik: false, engel: 'Belge e-postası kapalı.' }),
       [`GET ${YOL}/gecmis?firmaId=7`]: () => json(200, { gonderimler: [] }),
@@ -174,10 +174,21 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     });
     pencereAc();
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
-    fireEvent.click(await screen.findByRole('button', { name: 'E-posta programında aç' }));
+    const indir = await screen.findByRole('button', { name: 'E-postayı indir ve aç' });
+    expect(screen.queryByText(/İnen dosyayı açın/)).toBeNull();
+    fireEvent.click(indir);
     await waitFor(() => {
       expect(kaydet).toHaveBeenCalledWith(Uint8Array.from('X-Unsent: 1', (k) => k.charCodeAt(0)), 'Teklif Talep Formu ORN-RFQ-26-001.eml', 'message/rfc822');
     });
+    expect((await screen.findByRole('status')).textContent).toBe('İnen dosyayı açın; e-posta programınızda taslak olarak gelir. Göndermeden önce ekleri kontrol edin.');
+    // 5700: indirdikten sonra ek ya da metin değişirse inen dosya eskidir; geri alınınca satır döner.
+    const ek = screen.getByLabelText(/ORN Genel Şartlar\.pdf/);
+    fireEvent.click(ek);
+    expect(screen.getByRole('status').textContent).toBe('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.');
+    fireEvent.click(ek);
+    expect(screen.getByRole('status').textContent).toMatch(/^İnen dosyayı açın/);
+    fireEvent.change(screen.getByLabelText(/^Metin/), { target: { value: 'ORN yeni metin' } });
+    expect(screen.getByRole('status').textContent).toBe('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.');
     const taslak = istekler.find((i) => i.yontem === 'POST');
     expect(taslak?.yol).toBe(`${YOL}/taslak`);
     expect(taslak?.govde).toEqual({
@@ -208,7 +219,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
   });
 
   // 5673: sistemden gönderilebilen siparişte de kişi kendi programını seçebilir; Kime boşken düğme kaybolmaz, pasif durur.
-  it('Sipariş Emri gönderilebilirken "E-posta programında aç" ekli taslağı indirir, e-posta göndermez; Kime boşken pasif, yazınca açılır', async () => {
+  it('Sipariş Emri gönderilebilirken "E-postayı indir ve aç" ekli taslağı indirir, e-posta göndermez; Kime boşken pasif, yazınca açılır', async () => {
     const SYOL = `/satin-alma-talepleri/${TALEP}/belge-epostasi/siparis-emri`;
     const istekler = sunucuKur({
       [`GET ${SYOL}?firmaId=7`]: () => json(200, { ...HAZIRLIK, kime: null, belge: { ad: 'Satinalma-Siparis-Emri-SP-ORN-1.pdf', no: 'SP-ORN-1', boyut: MB }, talepDosyalari: [],
@@ -218,7 +229,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     });
     const kaydet = vi.spyOn(aktarim, 'kaydet').mockImplementation(() => undefined);
     pencereAc({ ...ISTEK, tur: 'siparis-emri' });
-    const program = await screen.findByRole('button', { name: 'E-posta programında aç' }) as HTMLButtonElement;
+    const program = await screen.findByRole('button', { name: 'E-postayı indir ve aç' }) as HTMLButtonElement;
     expect([program.disabled, program.title]).toEqual([true, 'Kime adresini yazın.']);
     fireEvent.change(screen.getByRole('textbox', { name: /^Kime/ }), { target: { value: 'satis@orn-a.example' } });
     expect([program.disabled, gonderDugmesi().disabled]).toEqual([false, false]);
@@ -256,7 +267,7 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
     expect(onizlemeKime()).toBe('teklif@orn-a.example');
     fireEvent.change(kime, { target: { value: 'satis@orn-a.example' } });
     expect(onizlemeKime()).toBe('satis@orn-a.example');
-    fireEvent.click(screen.getByRole('button', { name: 'E-posta programında aç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'E-postayı indir ve aç' }));
     await waitFor(() => { expect(istekler.find((i) => i.yol.endsWith('/taslak'))?.govde).toMatchObject({ kime: 'satis@orn-a.example' }); });
     fireEvent.change(kime, { target: { value: '' } });
     expect(onizlemeKime()).toBe('Kime yazılmadı');

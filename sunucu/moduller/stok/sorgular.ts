@@ -37,4 +37,5 @@ export * from './sorgular/teslim/sorgular.ts';
 export * from './sorgular/toplama/sorgular.ts';
 export * from './sorgular/uretim-etiketi/sorgular.ts';
 export * from './sorgular/uretim-lotu/sorgular.ts';
+export * from './sorgular/bolunen-lot/sorgular.ts';
 export * from './sorgular/uretim/sorgular.ts';

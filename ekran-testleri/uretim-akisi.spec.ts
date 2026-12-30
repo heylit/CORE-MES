@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
-import { emirSec, formuKaydet, uretimFormu, uretimFormuAc, uretimFormuDoldur, type FormGirisi } from './uretim-ekle-formu.ts';
+import { emirSec, formuKaydet, uretimAlani, uretimFormu, uretimFormuAc, uretimFormuDoldur, type FormGirisi } from './uretim-ekle-formu.ts';
 
 // 4218 dilim 1 + 4219 D4: Üretim emirleri > Kayıtlar. Uç sahte cevapla denenir (sıralama ve süzme sunucu testinde);
 // ekran kuralları: reddedilen satır "Reddedildi · sahip <sistem>" etiketini taşır, "Yalnız sorunlu" sunucuya sorunlu=1 gönderir,
@@ -128,8 +128,9 @@ test('Üretim ekle: saatsiz ve yalnız tarihli giriş; boş zaman null, tarih g�
   const form = await uretimFormuAc(page);
   await uretimFormuDoldur(page, { ...UE7, saglam: '40', ureten: 'ORN Operatör', baslangic: ['2026-12-05', '10:00'], bitis: ['2026-12-05', '09:00'] });
   await formuKaydet(page);
-  await expect(form.getByText('1 alan eksik ya da hatalı')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Kaydet', exact: true }), 'hatalı alan eksik sayılmaz').toBeVisible();
   await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
+  await expect(form.getByLabel('Bitiş tarihi')).toBeFocused();
   expect(govdeler).toHaveLength(3);
 });
 
@@ -347,7 +348,7 @@ test('Üretim ekle: form açılır, eksik alanlar işaretlenir, Kaydet komutu gi
   const form = await uretimFormuAc(page);
   // Boş form yazılmaz: eksikler alanında yazılır, odak ilk eksik alandadır.
   await formuKaydet(page);
-  await expect(form.getByText(/alan eksik ya da hatalı/)).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Kaydet (4 eksik)' })).toBeVisible();
   await expect(form.getByRole('button', { name: 'Emir', exact: true })).toBeFocused();
   expect(govdeler).toEqual([]);
   await sayfaTasmaz(page);
@@ -357,8 +358,8 @@ test('Üretim ekle: form açılır, eksik alanlar işaretlenir, Kaydet komutu gi
   // Atanmış makine görünür; dokunulmazsa gövdede boş gider (sunucu atanmış makineyle başlatır).
   await expect(form.getByLabel('Makine', { exact: true })).toHaveValue('4');
   await expect(form.getByText('Giren 40, girilen 8, kalan 32. Emir adedi 50, sipariş adedi 120.')).toBeVisible();
-  await expect(form.getByText('Giriş operasyonu başlatır; giren adede ulaşınca operasyon biter.')).toBeVisible();
-  await expect(form.getByText(/alan eksik ya da hatalı/)).toHaveCount(0);
+  await expect(form.getByText('Giriş başlatır, giren adet bitirir.')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Kaydet', exact: true })).toBeVisible();
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-ekle.png') });
   await formuKaydet(page);
@@ -376,13 +377,16 @@ test('Üretim ekle: form açılır, eksik alanlar işaretlenir, Kaydet komutu gi
   await expect.poll(() => govdeler.length).toBe(2);
   await expect(form.getByLabel('Sağlam', { exact: true })).toBeFocused();
   await expect(form.getByLabel('Sağlam', { exact: true })).toHaveValue('');
-  await expect(form.getByLabel('Operasyon', { exact: true })).toHaveValue('31');
-  await expect(form.getByLabel('Üreten', { exact: true })).toHaveValue('2');
+  await expect(uretimAlani(page, 'Operasyon')).toHaveValue('31');
+  await expect(uretimAlani(page, 'Üreten')).toHaveValue('2');
 
-  // Ret formda kalır; Enter de kaydeder.
+  // Ret formda kalır. Enter sıradaki kutuya geçer, Ctrl+Enter kaydeder.
   ret = true;
   await form.getByLabel('Sağlam', { exact: true }).fill('6');
   await page.keyboard.press('Enter');
+  await expect(form.getByLabel('Hurda', { exact: true })).toBeFocused();
+  expect(govdeler).toHaveLength(2);
+  await page.keyboard.press('Control+Enter');
   await expect(form.getByText('ORN bu adım terminalde açık')).toBeVisible();
   await expect(form.getByLabel('Sağlam', { exact: true })).toHaveValue('6');
   await sayfaTasmaz(page);
@@ -538,7 +542,7 @@ test('Üretim ekle: seçim alanları operasyona göre süzülür, tek aday kendi
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_4270 }));
   await ac('/uretim-emirleri/kayitlar');
   const form = await uretimFormuAc(page);
-  const alan = (ad: string) => form.getByLabel(ad, { exact: true });
+  const alan = (ad: string) => uretimAlani(page, ad);
   const basliklar = async (ad: string) => (await alan(ad).locator('option').allInnerTexts()).map((x) => x.trim());
   // 4394: emir yazarak aranır; liste bütün girilebilir emirleri başlıklarıyla taşır.
   await form.getByRole('button', { name: 'Emir', exact: true }).click();
@@ -846,7 +850,7 @@ test('Kayıtlar 4401 D2: Kaydı düzelt önceki değerlerle dolu, yalnız kişi 
   await expect(pencere.getByLabel('Sağlam')).toHaveValue('40');
   await resim4401(page, 'kayit-duzelt');
   await pencere.getByLabel('Üreten').selectOption('8');
-  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
+  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz (1 eksik)' }).click();
   await expect(pencere.getByText('Düzeltme nedenini yazın.')).toBeVisible();
   expect(istekler).toEqual([]);
   await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN yanlış kişi');
@@ -889,7 +893,7 @@ test('Kayıtlar 4401 D2: başka emir seçilince adım sıfırlanır, doğru emri
   await pencere.getByLabel('Emir').selectOption('9');
   await expect(pencere.getByLabel('Adım')).toHaveValue('');
   await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN yanlış emir');
-  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
+  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz (1 eksik)' }).click();
   await expect(pencere.getByText('Adımı seçin.')).toBeVisible();
   await pencere.getByLabel('Adım').selectOption('41');
   // Yazınca seçenekler yeniden okunur; o okumada satırın adımı artık bitmiş (seçeneklerde yok).
@@ -1232,12 +1236,16 @@ test('Üretim ekle: 1280x800 kaydırmadan bütün alanlar; telefonda Emir ilk ek
   const form = await uretimFormuAc(page);
   await expect(form.getByRole('button', { name: 'Emir', exact: true })).toBeInViewport({ ratio: 1 });
   await uretimFormuDoldur(page, { ...UE7, hurda: '1' });
-  await expect(form.getByRole('button', { name: 'Kaydet', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(form.getByRole('button', { name: 'Kaydet (1 eksik)' })).toBeInViewport({ ratio: 1 });
   await expect(form.getByRole('button', { name: 'Kaydet ve yeni' })).toBeInViewport({ ratio: 1 });
   await sayfaTasmaz(page);
+  // Ezilen kutuda yazılan tarih ve seçilen neden okunmaz.
+  for (const ad of ['Hurda nedeni', 'Başlangıç tarihi', 'Başlangıç saati', 'Bitiş tarihi', 'Bitiş saati']) {
+    expect((await uretimAlani(page, ad).boundingBox())?.width, `${ad} kutusunun genişliği`).toBeGreaterThan(120);
+  }
   if (page.viewportSize()!.width < 1280) return;
   for (const ad of ['Operasyon', 'Sağlam', 'Hurda', 'Hurda nedeni', 'Üreten', 'Makine', 'Başlangıç tarihi', 'Başlangıç saati', 'Bitiş tarihi', 'Bitiş saati']) {
-    await expect(form.getByLabel(ad, { exact: true }), `${ad} kaydırmadan görünür`).toBeInViewport({ ratio: 1 });
+    await expect(uretimAlani(page, ad), `${ad} kaydırmadan görünür`).toBeInViewport({ ratio: 1 });
   }
 });
 
@@ -1290,14 +1298,14 @@ test('Üretim ekle: fason ve dış kontrol operasyonu formda işini gösterir, s
   await ac('/uretim-emirleri/kayitlar');
   const form = await uretimFormuAc(page);
   await uretimFormuDoldur(page, { emir: 'ORN-UE-7 · ORN Flanş · 40 adet' });
-  const operasyon = form.getByLabel('Operasyon', { exact: true });
+  const operasyon = uretimAlani(page, 'Operasyon');
   expect((await operasyon.locator('option').allInnerTexts()).map((x) => x.trim())).toEqual(['Seçin', 'OP 40 ORN Kaplama · fason', 'OP 50 ORN Giriş kontrol · dış kontrol']);
   await operasyon.selectOption({ label: 'OP 40 ORN Kaplama · fason' });
   await expect(page.getByRole('dialog', { name: 'Fason hareketi ekle' })).toBeVisible();
   await expect(form.getByLabel('Fason: Önceki giden 10, dönen 10, firmada 0, gönderilebilir 30')).toBeVisible();
   // 4560: fasonda giden, dönen sağlam ve hasarlı yazılır; kişi, makine ve saat yazılmaz.
   for (const ad of ['Fasona giden', 'Dönen sağlam', 'Dönen hasarlı']) await expect(form.getByLabel(ad, { exact: true })).toBeEnabled();
-  for (const ad of ['Üreten', 'Makine', 'Başlangıç tarihi', 'Bitiş saati']) await expect(form.getByLabel(ad, { exact: true })).toHaveCount(0);
+  for (const ad of ['Üreten', 'Makine', 'Başlangıç tarihi', 'Bitiş saati']) await expect(uretimAlani(page, ad)).toHaveCount(0);
   const ipucuKirpilmaz = async (metin: string) => {
     const i = form.locator('.tc-ua-ipucu').filter({ hasText: metin });
     expect(await i.evaluate((e) => Math.max(e.scrollWidth - e.clientWidth, e.getBoundingClientRect().right - e.closest('form')!.getBoundingClientRect().right)), `${metin} kırpılmaz`).toBeLessThanOrEqual(0);
@@ -1751,7 +1759,7 @@ test('Üretim ekle 4560: Hurda hasarAdet olarak gider, taşınamayan uyarısı; 
   };
   await doldur('6', '3', '2');
   await formuKaydet(page);
-  await expect(form.getByText('1 alan eksik ya da hatalı')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Kaydet (1 eksik)' })).toBeVisible();
   await expect(form.getByText('Hizmet sipariş satırını seçin')).toBeVisible();
   expect(istekler).toEqual([]);
   satirlar = [hizmetSatiri(501, 32)];
@@ -1789,11 +1797,11 @@ test('Üretim ekle 4668: kayıtsız tedarikçi adıyla; işaretsiz tedarikçi ar
   await uretimFormuDoldur(page, { ...FASON });
   await form.getByLabel('Fasona giden', { exact: true }).fill('5');
   await expect(form.getByText("SP-ORN-1 tedarikçisi 'ORN Kayıtsız' kayıtlı firma değil.")).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Firma' })).toContainText('Firma seçin');
+  await expect(form.getByRole('button', { name: 'Firma', exact: true })).toContainText('Firma seçin');
   await formuKaydet(page);
   await expect(form.getByRole('alert').filter({ hasText: 'Firma seçin' })).toBeVisible();
   expect(gidisler).toEqual([]);
-  await form.getByRole('button', { name: 'Firma' }).click();
+  await form.getByRole('button', { name: 'Firma', exact: true }).click();
   await page.getByRole('combobox', { name: 'Firma ara' }).fill('ORN Ted');
   await page.getByRole('option', { name: /ORN Tedarik/ }).click();
   await expect(form.getByText('Fason olarak işaretleme onayı gerekir')).toBeVisible();
@@ -1825,8 +1833,8 @@ test('Üretim ekle 4668: siparişin kayıtlı tedarikçisi öneri olarak seçili
   const form = await uretimFormuAc(page);
   await uretimFormuDoldur(page, { ...FASON });
   await form.getByLabel('Fasona giden', { exact: true }).fill('3');
-  await expect(form.getByRole('button', { name: 'Firma' })).toContainText('ORN Fason Kaplama');
-  await form.getByRole('button', { name: 'Firma' }).click();
+  await expect(form.getByRole('button', { name: 'Firma', exact: true })).toContainText('ORN Fason Kaplama');
+  await form.getByRole('button', { name: 'Firma', exact: true }).click();
   await page.getByRole('option', { name: /ORN Fason Boya/ }).click();
   await expect(form.getByText('Seçilen firma SP-ORN-2 tedarikçisinden farklı.')).toBeVisible();
   await formuKaydet(page);
@@ -1839,7 +1847,7 @@ test('Üretim ekle 4668: siparişin kayıtlı tedarikçisi öneri olarak seçili
   await uretimFormuDoldur(page, { ...FASON });
   await form.getByLabel('Fasona giden', { exact: true }).fill('2');
   await expect(form.getByText('Firma: ORN Fason Kaplama')).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Firma' })).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'Firma', exact: true })).toHaveCount(0);
   await formuKaydet(page);
   await expect(uretimFormu(page)).toHaveCount(0);
   expect(gidisler.at(-1)).toEqual({ adet: 2, engelOnayi: false });
@@ -1861,10 +1869,8 @@ test('Üretim ekle: kayıt sürerken alanlar kilitlidir; sıradaki giriş eksik 
   await form.getByRole('button', { name: 'Kaydet ve yeni' }).click();
   await expect.poll(() => giden.length).toBe(1);
   const saglam = form.getByLabel('Sağlam', { exact: true });
-  await expect(saglam).toBeDisabled();
-  await expect(form.getByLabel('Operasyon', { exact: true })).toBeDisabled();
+  await expect(form.locator('.tc-ozf-ana')).toHaveAttribute('inert', '');
   birak();
-  await expect(saglam).toBeEnabled();
   await expect(saglam).toBeFocused();
   await page.keyboard.type('125');
   await formuKaydet(page);

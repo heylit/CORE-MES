@@ -4639,6 +4639,13 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const s4 = await sonuc(s3.govde.surum, { ...kalan, 2: { v: 10.02, ok: true, who: 'qc', gid: 'tmi-alet-99999999' } });
     assert.equal(s4.durum, 200, JSON.stringify(s4.govde));
     assert.deepEqual((await izler('uretim_emri_id = $1 AND numune_id IS NULL', [r.emirId])).map((x) => (x as { a: number | null }).a), [alet, alet, null]);
+    // 5682: bölünmüş işin partisinde yapılan ölçüm, paketinin parti numarasını taşır; bölünmemiş işte parti boştur.
+    const parti2 = `${pkgId}-p2`;
+    await sahip.sorgu("INSERT INTO arkon_belge (depo, kimlik, govde, surum, degistiren_id) SELECT 'pkgs', $2, govde || jsonb_build_object('id', $2::text), 1, degistiren_id FROM arkon_belge WHERE depo = 'pkgs' AND kimlik = $1", [pkgId, parti2]);
+    const s5 = await istek(operator, 'POST', `/arkon/belgeler/results/${parti2}/yaz`, { taban: 0, govde: { id: parti2, no: 'E', meas: { 2: { v: 10.04, ok: true } }, pins: [] }, kaynak: 'y1' });
+    assert.equal(s5.durum, 200, JSON.stringify(s5.govde));
+    assert.deepEqual(await sahip.sorgu('SELECT deger::text, is_emri_id AS ie, parti FROM kalite_merkezi_olcum WHERE uretim_emri_id = $1 AND numune_id IS NULL AND (parti IS NOT NULL OR deger = 10.3) ORDER BY id', [r.emirId]),
+      [{ deger: '10.3', ie: ie1, parti: null }, { deger: '10.04', ie: ie1, parti: 2 }]);
   });
 
   // 3701: kontrol planı taslakta Kalite Merkezi'nin tek balonlu resminden kendiliğinden kurulur; kişinin Kalite Merkezi'ni okuma yetkisi gerekmez.

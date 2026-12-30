@@ -33,7 +33,7 @@ import { dofKapaninca, hataliKararininNcrsiMi, hataliNcrDenetle } from './hatali
 import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
-import { BOS_KUNYE, gelenParcaNo, isKunyeleri } from './giris-kunyesi.ts';
+import { BOS_KUNYE, gelenParcaNo, isKunyeleri, parcaKunyesi } from './giris-kunyesi.ts';
 import { gkkTalepBilgileri, iadeBeklentileri, iadeHazirla, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
@@ -61,11 +61,12 @@ import {
 } from './yapilmis-parca-kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { muayeneGeriAlmaGerekcesi, muayeneNcrGovdesi, muayeneNcrKarari, muayeneNcrKimligi } from './kurallar.ts';
-import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
+import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
 import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
@@ -1108,7 +1109,7 @@ export async function girisKaydiOku(db: Db, id: number): Promise<KmGirisCevabi> 
 }
 
 export async function girisCevabi(db: Db, id: number): Promise<KmGirisCevabi> {
-  const kayit = await girisKaydi(db, id);
+  const kayit = await girisKaydi(db, id, true);
   return { kayit, ayrinti: await girisAyrintisi(db, kayit) };
 }
 
@@ -1149,7 +1150,19 @@ async function girisAyrintisi(db: Db, k: KmGirisKaydi): Promise<KmGirisAyrintisi
     olculer: olculer.get(no) ?? [], resimNo: r?.resimNo ?? null, revizyon: r?.revizyon ?? null, islemler,
     dokumNo: p?.dokumNo ?? null, tedarikciPartiNo: p?.tedarikciPartiNo ?? null, sertifikaNo: p?.sertifikaNo ?? null,
     kontrol: kayitli.success ? kayitli.data : null,
+    kunye: await parcaKunyesi(db, { malzemeId: no, kartTuru: oz?.tur ?? null, uretimEmriId: ham?.uretimEmriId ?? null, irsaliyeTarihi: s?.irsaliyeTarihi ?? null }),
+    sonSinirlar: k.durum === 'gkk_bekliyor' ? await sonSinirlar(db, no, sa) : null,
   };
+}
+// Sınır aynı kartın aynı kalite ve standardındandır: kalitesi değişmiş kartta eskisinin sınırı yeni malzemeyi uygun gösterebilir.
+const dogrulamaKarti = (id: number, k: { kaliteAdi: string | null; standartlar: readonly string[] } | undefined) =>
+  ({ id, kalite: k?.kaliteAdi ?? null, standart: k?.standartlar.join(', ') || null });
+async function sonSinirlar(db: Db, malzemeId: number, kart: Parameters<typeof dogrulamaKarti>[1]): Promise<KmGirisAyrintisi['sonSinirlar']> {
+  const son = await sorgular.sonKabulEdilenDogrulama(db, dogrulamaKarti(malzemeId, kart));
+  const d = kmGkkKontrolu.safeParse(son?.kontrol ?? null).data?.dogrulama;
+  if (son === null || d === undefined || d === null) return null;
+  const sinir = (x: typeof d.sertlik) => (x === null ? null : { birim: x.birim, alt: x.alt, ust: x.ust });
+  return { gkkNo: son.gkkNo, kimya: (d.kimya?.elementler ?? []).map((e) => ({ ad: e.ad, alt: e.alt, ust: e.ust })), sertlik: sinir(d.sertlik), iletkenlik: sinir(d.iletkenlik) };
 }
 const KART_TURU_ADI: Record<string, string> = { hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet' };
 
@@ -1187,7 +1200,7 @@ async function girisIadeBilgileri(db: Db, satirIdler: readonly number[]): Promis
   }));
 }
 
-// `liste`: işin künyesi (iş emri, parça, proje, müşteri) yalnız listede okunur; durum soran çağrılar bu sorguları ödemez.
+// `liste`: işin künyesi (iş emri, parça, proje, müşteri) yalnız listede ve GKK formunda okunur; durum soran çağrılar bu sorguları ödemez.
 async function girisKayitlari(db: Db, idler: readonly number[], liste = false): Promise<KmGirisKaydi[]> {
   if (idler.length === 0) return [];
   const satirlar = await girisKontroluSatirlari(db, idler);
@@ -1282,8 +1295,8 @@ export async function girisOzetleri(db: Db, malKabulSatirIdleri: readonly number
   }));
 }
 
-export async function girisKaydi(db: Db, id: number): Promise<KmGirisKaydi> {
-  const [k] = await girisKayitlari(db, [id]);
+export async function girisKaydi(db: Db, id: number, kunyeli = false): Promise<KmGirisKaydi> {
+  const [k] = await girisKayitlari(db, [id], kunyeli);
   if (k === undefined) throw bulunamadi('Giriş kontrolü bekleyen mal kabul satırı bulunamadı.');
   return k;
 }
@@ -1371,7 +1384,7 @@ export async function girisGkk(db: Db, kullanici: Kullanici, id: number, g: KmGi
   const gkkNo = await numaraAl(db, 'kalite-merkezi.gkk-no', { alanlar: { TUR: GKK_NO_TURU[k.gkkTuru] }, varMi: (n) => sorgular.gkkNoVarMi(db, n) });
   await sorgular.girisKarariYaz(db, {
     malKabulSatirId: id, asama: 'gkk', kabulMiktar: g.kabul, hataliMiktar: g.hatali, karar: null, ncrKimlik: null, ncrNo: null, aciklama: g.not, kisiId: kullanici.id,
-    gkkNo, kontrol: g.kontrol,
+    gkkNo, kontrol: g.kontrol?.dogrulama ? { ...g.kontrol, dogrulama: { ...g.kontrol.dogrulama, kart: dogrulamaKarti(k.malzemeId, (await malzemeSatinAlmaAyrintilari(db, [k.malzemeId])).get(k.malzemeId)) } } : g.kontrol,
   });
   // 4686: aynı işlemde kararı da verilen lotun hatalı haberi gitmez, karar haberi gider; belgenin bitişi iki yolda da burada duyurulur.
   const cevap = g.karar !== null ? await girisKarari(db, kullanici, id, g.karar) : null;
@@ -1528,7 +1541,7 @@ export async function numuneKarariVer(
   if (onceki !== null) return { numune, ncr: { kimlik, no: ncrNo(kimlik, onceki) } };
   const emir = await uretimEmriOzeti(db, numune.uretimEmriId);
   const parca = emir?.malzemeNo == null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
-  const uygunsuz = new Set([...sonOlcumler(numune.olcumler).values()].filter((o) => !o.uygun).map((o) => o.balonId));
+  const uygunsuz = new Set([...balonOlcumleri(numune.olcumler).values()].filter((o) => !o.uygun).map((o) => o.balonId));
   const balonNolari = (await sorgular.etkinBalonlar(db, [...uygunsuz])).map((b) => b.no).sort((a, b) => a - b);
   const no = await yeniNcrNo(db);
   const govde = numuneNcrGovdesi({

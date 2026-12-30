@@ -1,7 +1,12 @@
-import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmIadeKarari, KmIadeKararSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { SONUC_ADI, gkkSonucu } from '#paylasilan/gkk-sonucu.ts';
+import type { KmFasonGkkSatiri, KmGirisKaydi, KmGirisKarari, KmGkkTuru, KmIadeKarari, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { YOK } from '../bicim.ts';
 
+export { SONUC_ADI, gkkSonucu, olcumSinirHatasi, olcumSinirSonucu, type GkkSonucu } from '#paylasilan/gkk-sonucu.ts';
+
+// 5677: türün boş formu (GKK-01..04 ya da Formlar'da eklenen GKK şablonu); kayıt istemez. Formlar merkezi de bu adresi açar.
+export const gkkBosFormAdresi = (kod: string): string => `/api/kalite-merkezi/giris/bos-form/${encodeURIComponent(kod)}`;
 export const girisKaydiAnahtari = (id: number) => ['kalite-merkezi', 'giris', 'kayit', id] as const;
 export const GIRIS_KAYITLARI_ANAHTARI = ['kalite-merkezi', 'giris', 'kayitlar'] as const;
 
@@ -14,27 +19,6 @@ export const miktarMetni = (m: string | null): string => (m === null || m.trim()
   ? YOK : Number(m.replace(',', '.')).toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
 
 export const GKK_TURU_ADI: Record<KmGkkTuru, string> = { hammadde: 'Hammadde', yari_mamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf' };
-
-// 4892: adetli kararda stoktan çıkan (hurda, geri gönderme) ve depoda kalan ayrı ayrı bakılır; biri ötekini gizlemesin.
-function iadeSonucu(kabul: string | null, l: readonly KmIadeKararSatiri[]): GkkSonucu {
-  const adet = (k: readonly KmIadeKarari[]): number => l.reduce((t, s) => t + (s.karar !== null && k.includes(s.karar) ? Number(s.miktar) : 0), 0);
-  if (adet(['sartli_kabul']) > 0) return 'sartli';
-  if (adet(['hurda', 'geri_gonder']) === 0) return 'kabul';
-  return Number(kabul ?? 0) + adet(['kabul']) + l.reduce((t, s) => t + Number(s.saglam ?? 0), 0) > 0 ? 'kismi' : 'ret';
-}
-
-// Dört sonuç ayrı tutulmaz; kabul ve hatalı miktarıyla hatalının kararından çıkar (1251 a, 1252, 1253 a).
-export type GkkSonucu = 'kabul' | 'kismi' | 'sartli' | 'ret';
-export const SONUC_ADI: Record<GkkSonucu, string> = { kabul: 'Kabul', kismi: 'Kısmi kabul', sartli: 'Şartlı kabul', ret: 'Ret' };
-export function gkkSonucu(k: Pick<KmGirisKaydi, 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'iadeKarari'>): GkkSonucu | null {
-  if (k.hataliMiktar === null) return null;
-  if (Number(k.hataliMiktar) <= 0) return 'kabul';
-  if (k.karar !== null && k.iadeKarari && k.iadeKarari.satirlar.length > 0) return iadeSonucu(k.kabulMiktar, k.iadeKarari.satirlar);
-  if (k.karar === 'sartli_kabul') return 'sartli';
-  if (k.karar === 'red') return Number(k.kabulMiktar ?? 0) > 0 ? 'kismi' : 'ret';
-  if (k.karar === 'kabul') return 'kabul';
-  return null;
-}
 
 export function sonucMetni(k: KmGirisKaydi): string {
   if (k.durum !== 'kapandi') return YOK;
@@ -121,25 +105,4 @@ export function muayeneAraniyor(m: KmKaynaktaMuayeneSatiri, q: string): boolean 
   const s = sadeles(q.trim());
   if (!s) return true;
   return [m.emirNo, `OP ${String(m.opNo)}`, m.parcaNo, m.parcaAd, m.firmaAdi].some((d) => d !== null && sadeles(d).includes(s));
-}
-
-// 4645: ölçüm satırının sınırdan sonucu. Ölçülen ve en az bir sınır sayıysa sınır dahil uygun, dışı uygun değil; biri sayı değilse
-// null (kişi elle seçer). Virgül ondalık ayıracı kabul edilir.
-const ondalik = (m: string | null | undefined): number | null => {
-  const t = (m ?? '').trim().replace(',', '.');
-  return /^[-+]?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
-};
-export function olcumSinirSonucu(o: { alt: string; ust: string; olculen: string }): 'uygun' | 'uygun_degil' | null {
-  const v = ondalik(o.olculen);
-  const a = ondalik(o.alt);
-  const u = ondalik(o.ust);
-  if (v === null || (a === null && u === null)) return null;
-  return (a !== null && v < a) || (u !== null && v > u) ? 'uygun_degil' : 'uygun';
-}
-// Alt sınır üst sınırdan büyükse satır yazılmaz (ters girilmiş sınır her ölçümü "uygun değil" yapardı).
-export function olcumSinirHatasi(o: { alt: string; ust: string }): string | null {
-  const a = ondalik(o.alt);
-  const u = ondalik(o.ust);
-  if ((o.alt.trim() !== '' && a === null) || (o.ust.trim() !== '' && u === null)) return 'Sınır sayı olmalı.';
-  return a !== null && u !== null && a > u ? 'Alt sınır üst sınırdan büyük.' : null;
 }

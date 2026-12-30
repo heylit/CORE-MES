@@ -302,6 +302,14 @@ test('5136: sayım işi sayım süresinin dolduğu an düşer; hiç sayılmamı�
   assert.equal(sayimDustu(null, 30), null);
 });
 
+test('5698: sayım satırı ne isteneni söyler; tarih tesis günüdür, gün ayardan gelir', () => {
+  const satir = (sonSayim: string | null, gun: number): string => sayimIsi({ konumId: 11, kod: 'ORN-A-01', sonSayim }, gun).aciklama;
+  assert.equal(satir(null, 30), 'Bu yerdeki malı sayın: hiç sayılmadı.');
+  // UTC'de 11.11, tesiste 12.11.
+  assert.equal(satir('2026-11-11T21:30:00Z', 30), 'Bu yerdeki malı sayın: son sayım 12.11.2026, 30 günden eski.');
+  assert.equal(satir('2026-11-11T21:30:00Z', 60), 'Bu yerdeki malı sayın: son sayım 12.11.2026, 60 günden eski.');
+});
+
 // 4638 D1-2 (V4, Risk 5): aynı iş emrinin depo sevk çıkışı (gidiş) ve fason sipariş satırı (dönüş) tek satırdır; eylem gidişin var olan
 // eylemidir (aynı kalem kimliği). İş emri boş, eşi olmayan ya da gidiş olmayan (dönüş kabulü) satır değişmez.
 test('4638 D1-2: fason gidiş ve dönüşü aynı iş emrinde tek satır; eylem sevk kaleminin kimliğiyle; eşsiz ve iş emirsiz satır değişmez', () => {

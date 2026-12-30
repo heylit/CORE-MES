@@ -682,7 +682,7 @@ export async function malKabulAyrintisi(db: Db, k: Kullanici, id: number): Promi
 // Kalite Merkezi'nin listesi için GKK satırları: kimlik verilmezse karantinada karar bekleyeni olanlar. Yetkiyi çağıran korur.
 export interface GirisKontroluSatiri {
   malKabulSatirId: number; malKabulNo: string; malKabulTuru: string; zaman: string; malzemeId: number; partiId: number; partiEtiketi: string | null; sertifikaVar: boolean;
-  siparisSatirId: number | null; irsaliyeNo: string | null; miktar: string; bekleyen: string;
+  siparisSatirId: number | null; irsaliyeNo: string | null; irsaliyeTarihi: string | null; miktar: string; bekleyen: string;
 }
 export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | null): Promise<GirisKontroluSatiri[]> {
   if (idler !== null && idler.length === 0) return [];
@@ -691,7 +691,7 @@ export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | 
   return l.map((x) => ({
     malKabulSatirId: x.id, malKabulNo: x.malKabulNo, malKabulTuru: x.malKabulTuru, zaman: x.zaman, malzemeId: x.malzemeId, partiId: x.partiId,
     partiEtiketi: partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: null }, null),
-    sertifikaVar: (belgeler.get(x.partiId) ?? []).length > 0, siparisSatirId: x.siparisSatirId, irsaliyeNo: x.irsaliyeNo,
+    sertifikaVar: (belgeler.get(x.partiId) ?? []).length > 0, siparisSatirId: x.siparisSatirId, irsaliyeNo: x.irsaliyeNo, irsaliyeTarihi: x.irsaliyeTarihi,
     miktar: bindenMetin(binde(x.miktar)), bekleyen: bindenMetin(binde(x.bekleyen)),
   }));
 }

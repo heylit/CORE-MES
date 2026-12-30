@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { canliPaylar } from '../plan/disari.ts';
 import { elleOnayliMaddeler, gelenParcaAdimlari } from '../uretim-emirleri/disari.ts';
-import { acilanPaketler, terminaldeMi } from './kurallar.ts';
+import { acilanPaketler, parcaPaketKimligi, terminaldeMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { IsEmriPaketDurumu } from './sorgular.ts';
 
@@ -44,6 +44,17 @@ export async function isEmriTerminalHalleri(db: Db, isEmriIdler: readonly number
   const paketler = await isEmriAcilanPaketleri(db, tekil);
   const onaylilar = await yayiniOnayliIsler(db, tekil);
   return new Map(tekil.map((id) => [id, terminaldeMi(paketler.get(id)!, onaylilar.has(id))]));
+}
+
+// 5682: Kalite Merkezi'nin emir sayfası için adımın terminale gidip gitmediği ve bölünmüş adımda partileri. Partinin numarası paketinin
+// numarasıdır; sayılan, terminalin o paketteki sağlam ve hurdasıdır.
+export async function adimTerminalHalleri(db: Db, isEmriIdler: readonly number[]): Promise<Map<number, { terminalde: boolean; partiler: { no: number; adet: number; sayilan: number; makineId: number | null; kisiId: number | null }[] }>> {
+  const haller = await isEmriTerminalHalleri(db, isEmriIdler);
+  const paylar = await canliPaylar(db, [...haller.keys()]);
+  const sayilanlar = await sorgular.paketSayilanlari(db, [...paylar].flatMap(([id, l]) => l.map((p) => parcaPaketKimligi(id, p.no))));
+  return new Map([...haller].map(([id, terminalde]) => [id, {
+    terminalde, partiler: (paylar.get(id) ?? []).map((p) => ({ ...p, sayilan: sayilanlar.get(parcaPaketKimligi(id, p.no)) ?? 0 })),
+  }]));
 }
 
 // 5375: "Terminale gönderildi" hazırlık maddesinin hâli; bölünmüş işte terminalle aynı payları okur. Elle onay burada sayılmaz, hazırlık ekler.

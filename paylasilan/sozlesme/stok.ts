@@ -14,7 +14,7 @@ import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, SON_YAZAN_YERI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma, kontrolMaddesiSemasi } from './sevkiyat-kontrol.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
-import { emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
+import { bolmeLotGrubu, emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -221,7 +221,7 @@ export const hareket = z.object({
 export type Hareket = z.output<typeof hareket>;
 
 // ---- İş kutusu ve menü sayaçları -------------------------------------------------------------------------------
-// Veri yoksa null: sayım süresi tanımlı değilse sayım bekleyen sayılmaz (DEP-15).
+// Veri yoksa null: sayım hatırlatması kapalıysa sayım bekleyen sayılmaz (DEP-15).
 export const isKutusuCevabi = z.object({
   kabuldeBekleyen: z.number().int(),
   eksiBakiye: z.number().int(),
@@ -2603,7 +2603,8 @@ export const araCevabi = z.object({
 });
 export type AraCevabi = z.output<typeof araCevabi>;
 
-export const sayimBekleyenlerCevabi = z.object({ gun: z.number().int(), gozler: z.array(z.object({ konumId: z.number().int(), kod: z.string(), sonSayim: zamanSemasi.nullable() })) });
+// gun null: sayım hatırlatması kapalı (stok.sayim-hatirlatma-gun boş), liste boştur.
+export const sayimBekleyenlerCevabi = z.object({ gun: z.number().int().nullable(), gozler: z.array(z.object({ konumId: z.number().int(), kod: z.string(), sonSayim: zamanSemasi.nullable() })) });
 export type SayimBekleyenlerCevabi = z.output<typeof sayimBekleyenlerCevabi>;
 
 // DEP-60 (A7, #516): malzeme kartı sipariş noktasını (kritik seviye) ve depo yerini (varsayılan konum) stoktan gösterir.
@@ -3475,6 +3476,12 @@ export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 // akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
 export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
 export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
+// 5500: üretim emri sayfası. cokLotlu: işin aynı hâldeki parçası birden çok lotta (bölme penceresi öneri ister). bekleyen: partilerin hâlâ
+// işin lotunda duran payı.
+export const isinLotlariCevabi = z.object({ cokLotlu: z.boolean(), bekleyen: z.array(bolmeLotGrubu) });
+export type IsinLotlariCevabi = z.output<typeof isinLotlariCevabi>;
+export const lotAyirCevabi = isinLotlariCevabi.extend({ acilanKartlar: z.array(acilanKart) });
+export type LotAyirCevabi = z.output<typeof lotAyirCevabi>;
 // 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
 export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
 export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;

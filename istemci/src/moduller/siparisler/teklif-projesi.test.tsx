@@ -165,6 +165,19 @@ describe('4612 a: teklifte proje', () => {
     expect(govde.satirlar.map((s) => s.projeId)).toEqual([undefined, 32]);
   });
 
+  it('5502: fiyat yetkisi olmayan talebi özetli formda düzenler: eksik özette yazar, istek gitmez; bölüm düğmeleri yerindedir', async () => {
+    const istekler = sunucuKur(YAZAR);
+    ac('/siparisler/teklifler/21/duzenle');
+    const konu = await screen.findByLabelText(/^Konu/);
+    expect(screen.getByRole('complementary', { name: 'Özet' }).textContent).toContain('2 kalem');
+    expect(document.getElementById('teklif-musteri')?.contains(konu)).toBe(true);
+    expect(document.getElementById('teklif-kalemler')).toBeTruthy();
+    fireEvent.change(konu, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi kaydet (1 eksik)' }));
+    await waitFor(() => expect(document.activeElement).toBe(konu));
+    expect(yazmalar(istekler)).toHaveLength(0);
+  });
+
   it('ayrıntıda proje bağlantısı ve kalem projesi görünür; "Projeyi değiştir" bütün kalemleri çözülmüş projeyle yollar', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/21');

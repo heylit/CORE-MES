@@ -300,19 +300,57 @@ describe('sorulmamış tedarikçi (4450)', () => {
 });
 
 describe('tedarikçiyi kaldırma ve proforma', () => {
-  it('teklifsiz tedarikçi sorulmadan, teklifli onayla ve teklifiyle kalkar', () => {
+  it('teklifsiz tedarikçi sorulmadan, teklifli onayla ve teklifiyle kalkar', async () => {
+    vi.spyOn(backend, 'tedarikciEkleri').mockResolvedValue([]);
     kur(uclu());
     sayfa();
     islem('ORN Üç', 'Tedarikçiyi kaldır');
-    expect(S.requests.t1!.rfqs.map((x) => x.supplierId)).toEqual(['f1', 'f2']);
+    await vi.waitFor(() => { expect(S.requests.t1!.rfqs.map((x) => x.supplierId)).toEqual(['f1', 'f2']); });
+    expect(screen.queryByRole('dialog', { name: 'Tedarikçiyi kaldır' })).toBeNull();
     expect(S.requests.t1!.log.at(-1)?.t).toBe('ORN Üç tablodan kaldırıldı');
     islem('ORN İki', 'Tedarikçiyi ve teklifini kaldır');
     const onay = screen.getByRole('dialog', { name: 'Tedarikçiyi kaldır' });
-    expect(onay.textContent).toContain('girilmiş teklifi de silinir');
+    expect(onay.textContent).toContain('girilmiş teklifi de silinir, proforması varsa o da kalkar');
     expect(S.requests.t1!.quotes).toHaveLength(2);
     fireEvent.click(within(onay).getByRole('button', { name: 'Kaldır' }));
     expect([S.requests.t1!.rfqs.map((x) => x.supplierId), S.requests.t1!.quotes.map((q) => q.id)]).toEqual([['f1'], ['q1']]);
     expect(S.requests.t1!.log.at(-1)?.t).toBe('ORN İki tablodan kaldırıldı (teklifiyle)');
+  });
+
+  it('5685: proforması olan teklifsiz tedarikçi kalkarken dosyanın da gideceği söylenir; vazgeçilince kalır', async () => {
+    vi.spyOn(backend, 'tedarikciEkleri').mockResolvedValue([{ ozet: 'd'.repeat(64), ad: 'ORN-on.pdf', boyut: 10, zaman: '2026-12-08T09:00:00Z' }]);
+    kur(uclu());
+    sayfa();
+    islem('ORN Üç', 'Tedarikçiyi kaldır');
+    const onay = await screen.findByRole('dialog', { name: 'Tedarikçiyi kaldır' });
+    expect(onay.textContent).toContain('eklenen proforması da kalkar');
+    expect(onay.textContent).not.toContain('teklifi');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
+    expect(S.requests.t1!.rfqs).toHaveLength(3);
+  });
+
+  it('5685: proforma listesi okunamazsa teklifsiz tedarikçi sorulmadan kalkmaz', async () => {
+    const oku = vi.spyOn(backend, 'tedarikciEkleri').mockResolvedValue(null);
+    kur(uclu());
+    sayfa();
+    islem('ORN Üç', 'Tedarikçiyi kaldır');
+    await vi.waitFor(() => { expect(oku).toHaveBeenCalled(); });
+    await Promise.all(oku.mock.results.map((x) => x.value as Promise<unknown>));
+    await Promise.resolve();
+    expect(S.requests.t1!.rfqs).toHaveLength(3);
+  });
+
+  it('5685: tedarikçinin ikinci teklifi silinirken proformanın da gideceği sorulur; onayla yalnız o teklif silinir', () => {
+    kur(uclu({ quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f1', { k1: 11 })] }));
+    sayfa();
+    const dugme = screen.getAllByRole('button', { name: /^ORN Bir.* işlemleri$/ }).at(-1)!;
+    fireEvent.click(dugme);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Bu teklifi sil/ }));
+    expect(eylem).not.toHaveBeenCalled();
+    const onay = screen.getByRole('dialog', { name: 'Teklifi sil' });
+    expect(onay.textContent).toContain('proforması varsa o da kalkar');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Sil' }));
+    expect(eylem.mock.calls).toEqual([['del-quote', { qid: expect.stringMatching(/^q[12]$/) as string }]]);
   });
 
   it('kararda seçili teklifin tedarikçisi kaldırılamaz, nedeni yazar; işlevin kendisi de reddeder', () => {

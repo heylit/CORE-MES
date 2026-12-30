@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { kararEtiketi } from './karar-etiketi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
@@ -145,7 +146,8 @@ export const kmIlkParcaGovdesi = z.object({
 export const KM_ILK_PARCA_OLCU_DURUMLARI = ['tam', 'eksik', 'sinirDisi', 'plansiz'] as const;
 export type KmIlkParcaOlcuDurumu = (typeof KM_ILK_PARCA_OLCU_DURUMLARI)[number];
 // uyari: karar yazıldı ama parçalar başka bir kararı bekliyor.
-export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative(), uyari: z.string().optional() });
+// 5678: etiketler: kararla durumu değişen parçanın basılacak etiketleri.
+export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative(), uyari: z.string().optional(), etiketler: z.array(kararEtiketi).optional() });
 
 // 325 a: ilk parça kararı bekleyen açık emirler (karar bekleyen sayımı olanlar), 744 a ile adım başına. Karar yukarıdaki karar ucuyla verilir.
 export const kmIlkParcaBekleyenCevabi = z.object({
@@ -244,10 +246,38 @@ export const KM_GKK_OLCUM_SINIRI = 40;
 const kisaMetin = (en: number) => z.string().trim().max(en).nullish().transform((d) => (d ? d : null));
 const maddeSonucu = z.enum(KM_GKK_MADDE_SONUCLARI);
 // GKK ve hatalı parça incelemesinin ölçüm satırları aynı tablodur.
-const kmFormOlcumleri = z.array(z.object({
+const olcumSatiri = z.object({
   ad: z.string().trim().min(1).max(40), istenen: kisaMetin(40), olculen: kisaMetin(40),
   alt: kisaMetin(20).optional(), ust: kisaMetin(20).optional(), sonuc: maddeSonucu.optional(),
+});
+const kmFormOlcumleri = z.array(olcumSatiri).max(KM_GKK_OLCUM_SINIRI);
+// GKK satırı ölçü aletini de taşır. Alet kayıt anının kopyasıdır: sonra silinse ya da kalibre edilse eski kayıt ve PDF aynı okunur.
+export const KM_ALET_KALIBRASYONLARI = ['gecerli', 'gecmis', 'bilinmiyor'] as const;
+const kmGkkOlcumleri = z.array(olcumSatiri.extend({
+  alet: z.object({
+    id: z.string().trim().min(1).max(80), kod: z.string().trim().max(40), ad: z.string().trim().max(120), kalibrasyon: z.enum(KM_ALET_KALIBRASYONLARI),
+  }).strict().nullable().optional(),
 })).max(KM_GKK_OLCUM_SINIRI);
+// Kaç adet ölçülmesi gerektiği (hesap) ile kaçının ölçüldüğü (kişinin yazdığı) ayrı durur.
+const kmGkkNumunePlani = z.object({
+  seviye: z.string().trim().max(10), aql: z.string().trim().max(10), sikilik: z.string().trim().max(20),
+  planAdet: z.number().int().positive().nullable(), olculenAdet: z.number().int().positive().nullable(),
+}).strict();
+// Sahte parça kontrolü: kimyasal bileşim, sertlik, iletkenlik. Değerler metindir ("<0,01", "kalan" yazılabilir); sayı olmayan değer sonuç
+// üretmez, sonucu kişi seçer. `kart` sunucuda yazılır: aynı kart ve kalitenin sınırları sonraki kontrole hazır gelir.
+export const KM_GKK_ELEMENT_SINIRI = 12;
+const dogrulamaOrtak = { sekil: kisaMetin(60), sonuc: maddeSonucu };
+const kmGkkTekDeger = z.object({ birim: kisaMetin(20), alt: kisaMetin(20), ust: kisaMetin(20), olculen: kisaMetin(20), ...dogrulamaOrtak }).strict();
+const kmGkkDogrulama = z.object({
+  kart: z.object({ id: z.number().int(), kalite: z.string().nullable(), standart: z.string().nullable() }).strict().nullable().optional(),
+  kimya: z.object({
+    standart: kisaMetin(120),
+    elementler: z.array(z.object({ ad: z.string().trim().min(1).max(20), alt: kisaMetin(20), ust: kisaMetin(20), sertifika: kisaMetin(20), olculen: kisaMetin(20) }).strict()).max(KM_GKK_ELEMENT_SINIRI),
+    ...dogrulamaOrtak,
+  }).strict().nullable(),
+  sertlik: kmGkkTekDeger.nullable(),
+  iletkenlik: kmGkkTekDeger.nullable(),
+}).strict();
 
 // 4694: hatalı parçanın incelemesi (kök neden, bulgu, ölçümler). Her kaydediş yeni satırdır; beklenenSira ekrandaki son satırdır:
 // araya başkası yazdıysa kayıt reddedilir. Fotoğraf belge kaydıdır (bağı `hatali`), burada yoktur.
@@ -347,11 +377,15 @@ export const kmGkkKontrolu = z.object({
   }).strict()).max(20),
   // 4645: ölçüm formun içindedir (ayrı muayene açılmaz). Kartın ölçüleri ve elle eklenen karakteristikler; alt/üst sınır sayıysa sonuç
   // istemcide sınırdan çıkar, değilse elle seçilir. alt, üst ve sonuç 4645'ten önceki kayıtta yoktur (sonuç yoksa okunmaz, uydurulmaz).
-  olcumler: kmFormOlcumleri,
+  olcumler: kmGkkOlcumleri,
+  numunePlani: kmGkkNumunePlani.nullable().optional(),
+  dogrulama: kmGkkDogrulama.nullable().optional(),
   islemler: z.array(z.object({ ad: z.string().trim().min(1).max(80), sonuc: maddeSonucu })).max(40),
   seriler: z.array(z.object({ no: z.string().trim().min(1).max(40), hatali: z.boolean() })).max(KM_GKK_SERI_SINIRI),
 }).strict();
 export type KmGkkKontrolu = z.output<typeof kmGkkKontrolu>;
+export type KmGkkDogrulama = z.output<typeof kmGkkDogrulama>;
+export type KmGkkOlcumAleti = NonNullable<KmGkkKontrolu['olcumler'][number]['alet']>;
 export type KmFormOlcumu = z.output<typeof kmFormOlcumleri>[number];
 export type KmHataliIncelemeGovdesi = z.input<typeof kmHataliIncelemeGovdesi>;
 export type KmHataliIncelemeYazisi = z.output<typeof kmHataliIncelemeGovdesi>;
@@ -399,7 +433,7 @@ export const kmGirisKaydi = z.object({
   talepEden: z.string().nullable().optional(),
   projeEmir: z.string().nullable().optional(),
   kartTuru: z.string().nullable().optional(),
-  // 5676: yalnız listede dolar. irsaliyeNo malı getirenin belge numarasıdır; parcaNo gelen parçanın, hammaddede iş emrinin yapacağı parçanın numarasıdır.
+  // 5676: listede ve GKK formunda dolar. irsaliyeNo malı getirenin belge numarasıdır; parcaNo gelen parçanın, hammaddede iş emrinin yapacağı parçanın numarasıdır.
   irsaliyeNo: z.string().nullable().optional(),
   olcu: z.string().nullable().optional(),
   parcaNo: z.string().nullable().optional(),
@@ -514,7 +548,7 @@ export const kmFasonGkkKararGovdesi = z.object({
   not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict().refine((g) => g.serbest + g.sartli + g.red > 0, { message: 'Karar adedi sıfırdan büyük olmalı.', path: ['serbest'] });
 export type KmFasonGkkKararGovdesi = z.input<typeof kmFasonGkkKararGovdesi>;
-export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable() });
+export const kmFasonGkkKararCevabi = z.object({ bekleyenAdet: z.number().int(), adimKapandi: z.boolean(), acikKaldi: z.string().nullable(), etiketler: z.array(kararEtiketi).optional() });
 export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 // 4477: emir sayfasında fason adımının GKK özeti: karar bekleyen, serbest, şartlı, red adet ve son kararın kişisi ve zamanı. Adet başına
 // miktar bulunamazsa adetler null (uydurulmaz).
@@ -590,6 +624,7 @@ export const kmIadeYenidenKontrolGovdesi = z.object({
   hatali: sifirOlabilirMiktar,
   not: z.string().trim().max(500, 'Not en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict();
+const sonSinir = z.object({ birim: z.string().nullable(), alt: z.string().nullable(), ust: z.string().nullable() });
 // Malzeme kartı ve lotun GKK'da görünen ayrıntısı (salt okuma; kartta yoksa null ya da boş dizi).
 export const kmGirisAyrintisi = z.object({
   kartTuru: z.string().nullable(),
@@ -618,11 +653,24 @@ export const kmGirisAyrintisi = z.object({
   talep: kmGkkTalepBilgisi.nullable().optional(),
   kart: z.array(kmGkkKartAlani).optional(),
   kartSiparistenSonraDegisti: z.boolean().optional(),
+  // 5677: malın kullanılacağı iş ve parçası. kritik: parçanın kontrol planında kritik ölçü var mı; anahtarSayisi: KK sınıfındaki ölçüler. Plan yoksa ikisi de null.
+  kunye: z.object({
+    irsaliyeTarihi: tarihSemasi.nullable(), musteriSiparisNo: z.string().nullable(), parcaAdi: z.string().nullable(), parcaRev: z.string().nullable(),
+    kritik: z.boolean().nullable(), anahtarSayisi: z.number().int().nullable(),
+  }).optional(),
+  // Aynı kart ve kalitenin son kabul edilmiş kontrolündeki sınırlar; hiç yoksa null. Ölçülen değer ve sertifika değeri gelmez.
+  sonSinirlar: z.object({
+    gkkNo: z.string().nullable(),
+    kimya: z.array(z.object({ ad: z.string(), alt: z.string().nullable(), ust: z.string().nullable() })),
+    sertlik: sonSinir.nullable(), iletkenlik: sonSinir.nullable(),
+  }).nullable().optional(),
 });
 export type KmGirisAyrintisi = z.output<typeof kmGirisAyrintisi>;
 export const kmGirisCevabi = z.object({ kayit: kmGirisKaydi, ayrinti: kmGirisAyrintisi });
 // 4588: GKK formu PDF'i; bos=1 GKK verilmiş satırda da boş formu basar.
 export const kmGirisPdfSorgusu = z.object({ bos: z.enum(['1']).optional() }).strict();
+// 5677: türün boş formu; kayıt istemez, içinde gerçek veri yoktur.
+export const kmGkkBosFormParametresi = z.object({ sablon: z.string().trim().min(1).max(20) });
 export type KmGirisBekleyenCevabi = z.output<typeof kmGirisBekleyenCevabi>;
 export type KmGirisGkkGovdesi = z.input<typeof kmGirisGkkGovdesi>;
 export type KmGirisKararGovdesi = z.input<typeof kmGirisKararGovdesi>;

@@ -313,9 +313,13 @@ const telafiKapsami = <T>(db: Db, d: Degisen, is: () => Promise<T>): Promise<T> 
 async function telafiEkle(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, artan: Record<ToplamTuru, number>, g: Girdi, sonuc: ToplamSonucu): Promise<void> {
   const asim = await gelenAsimi(db, emirId, d.adim.id, artan.saglam + artan.hurda);
   if (asim !== null) throw cakisma(asim.ileti, asim.oncekiOp === null ? undefined : { artmasiGerekenOp: asim.oncekiOp });
-  const lot = await servis.sayiminLotu(db, emirId, d.adim.istasyonId!, g.operatorId!, null);
-  if (lot.uyari !== null) sonuc.uyarilar.push(`OP ${String(d.adim.opNo)}: ${lot.uyari}`);
-  for (const tur of TOPLAM_TURLERI) if (artan[tur] > 0) await tasi(db, kullanici, emirId, d, tur, [{ refakatPartisiId: lot.refakatPartisiId, adet: artan[tur] }], g, sonuc);
+  for (const tur of TOPLAM_TURLERI) {
+    if (artan[tur] <= 0) continue;
+    const lot = await servis.sayiminLotu(db, emirId, d.adim.istasyonId!, g.operatorId!, null, d.adim.id);
+    const { paylar, uyari } = await servis.lotPaylari(db, { uretimEmriId: emirId, isEmriId: d.adim.id, tur, fark: artan[tur] }, lot);
+    for (const u of [lot.uyari, uyari]) if (u !== null) sonuc.uyarilar.push(`OP ${String(d.adim.opNo)}: ${u}`);
+    await tasi(db, kullanici, emirId, d, tur, paylar, g, sonuc);
+  }
 }
 // Eklenecek adet operasyonun gelenini aşıyorsa elle girişin iletisi.
 async function gelenAsimi(db: Db, emirId: number, isEmriId: number, eklenen: number): Promise<{ ileti: string; oncekiOp: number | null } | null> {

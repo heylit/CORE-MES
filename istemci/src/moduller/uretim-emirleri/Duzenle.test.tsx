@@ -86,9 +86,9 @@ describe('4710 emir sayfasında Emri düzenle', () => {
   it('okuyucuda Düzenle ve kalem yoktur; öteki işlemler durur', async () => {
     sayfa(OKUYUCU, () => adimli());
     await screen.findByText('öteki işlemler');
-    await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    await screen.findByRole('table', { name: 'İş emirleri' });
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^OP \d+ .*(düzenle|bilgileri)$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^OP \d+ .* işlemleri$/ })).toBeNull();
   });
 
   it('öncelik ve başlangıç tek istekte gider; tarih gün adıyla okunur; üst modülün okuması yenilenir', async () => {
@@ -176,14 +176,14 @@ describe('4710 emir sayfasında Emri düzenle', () => {
   });
 });
 
-describe('4710 iş emirleri tablosunda kalem', () => {
-  const kalem = (ad: string) => screen.findByRole('button', { name: ad });
+describe('4710 iş emirleri tablosunda düzenleme', () => {
+  const isleri = (op: number) => screen.findByRole('button', { name: `OP ${String(op)} Örnek iş ${String(op)} işlemleri` });
+  const kalem = async (op: number, oge = 'İş emrini düzenle') => { fireEvent.click(await isleri(op)); return screen.findByRole('menuitem', { name: oge }); };
 
-  it('değişebilen satırda kalem, biten satırda kilit; kilit aynı pencereyi salt okunur açar', async () => {
+  it('değişebilen işin menüsünde düzenleme, bitende bilgileri; bitende aynı pencere salt okunur açılır', async () => {
     sayfa(YAZAR, () => adimli());
-    await kalem('OP 20 Örnek iş 20 düzenle');
-    await kalem('OP 30 Örnek iş 30 düzenle');
-    fireEvent.click(await kalem('OP 10 Örnek iş 10 bilgileri'));
+    for (const op of [20, 30]) { await kalem(op); fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); }
+    fireEvent.click(await kalem(10, 'İş emri bilgileri'));
     const p = await screen.findByRole('dialog', { name: 'OP 10 Örnek iş 10 · ORN-0005-10' });
     expect(within(p).getAllByText(BITTI)).toHaveLength(1);
     expect(within(p).queryByRole('button', { name: 'Kaydet' })).toBeNull();
@@ -193,7 +193,7 @@ describe('4710 iş emirleri tablosunda kalem', () => {
 
   it('başlamamış iş yazılır ve üst modülün okuması yenilenir', async () => {
     const istekler = sayfa(YAZAR, () => adimli(), { 'POST /adimli-emirler/5/is-emri-duzenle': () => json(200, { emir: adimli({ surum: 5 }) }) });
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     const p = await screen.findByRole('dialog');
     fireEvent.change(within(p).getByLabelText('Birim süre (dk)'), { target: { value: '3,5' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
@@ -205,11 +205,11 @@ describe('4710 iş emirleri tablosunda kalem', () => {
   it('terminale gönderilmiş işte uyarı yazılır, gönderilmemişte yazılmaz', async () => {
     const UYARI = 'Bu iş terminale gönderildi. Kaydedince terminaldeki ad ve süre de değişir.';
     sayfa(YAZAR, () => adimli(), { 'GET /adimli-emirler/5/adim-durumu': () => json(200, adimDurumu('baslayabilir')) });
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     expect(await within(await screen.findByRole('dialog')).findByText(UYARI)).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
     sayfa(YAZAR, () => adimli());
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     const p = await screen.findByRole('dialog');
     await within(p).findByLabelText('ORN-T2 · Örnek tezgah 2');
     expect(within(p).queryByText(UYARI)).toBeNull();
@@ -218,7 +218,7 @@ describe('4710 iş emirleri tablosunda kalem', () => {
       cleanup(); vi.unstubAllGlobals();
       const d = adimDurumu('baslayabilir');
       sayfa(YAZAR, () => adimli(), { 'GET /adimli-emirler/5/adim-durumu': () => json(200, { ...d, adimlar: d.adimlar.map((a) => ({ ...a, terminal })) }) });
-      fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+      fireEvent.click(await kalem(20));
       const y = await screen.findByRole('dialog');
       await within(y).findByLabelText('ORN-T2 · Örnek tezgah 2');
       if (terminal === 'gonderildi') expect(await within(y).findByText(UYARI)).toBeTruthy();
@@ -228,7 +228,7 @@ describe('4710 iş emirleri tablosunda kalem', () => {
 
   it('fason işte adı değişir; süre ve makine yoktur, firma nedeniyle kilitlidir', async () => {
     sayfa(YAZAR, () => adimli());
-    fireEvent.click(await kalem('OP 30 Örnek iş 30 düzenle'));
+    fireEvent.click(await kalem(30));
     const p = await screen.findByRole('dialog');
     expect(within(p).getByLabelText('Ad').tagName).toBe('INPUT');
     expect(kilitli(p, 'Operasyon türü', 'Fason adımın türü değişmez.')).toBeTruthy();
@@ -240,7 +240,7 @@ describe('4710 iş emirleri tablosunda kalem', () => {
   it('kişiye verilmiş işte kimde olduğu yazılır', async () => {
     const veri = (ek: Partial<IsEmri>) => adimli({ isEmirleri: [isEmri(20, ek)] });
     sayfa(YAZAR, () => veri({ kaynak: { tur: 'kisi', id: 9, kod: null, ad: 'Deneme Operatör' } }));
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     expect(await within(await screen.findByRole('dialog')).findByText('İş şu an Deneme Operatör adına; makine seçerseniz o makineye geçer.')).toBeTruthy();
   });
 
@@ -252,7 +252,7 @@ describe('4710 iş emirleri tablosunda kalem', () => {
       ] }),
       'POST /adimli-emirler/5/adim-kaynagi': () => json(200, { emir: adimli({ surum: 5 }) }),
     });
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     const p = await screen.findByRole('dialog');
     await within(p).findByRole('option', { name: 'ORN-T3 · Örnek tezgah 3' });
     const makine = within(p).getByLabelText<HTMLSelectElement>('Ana makine');
@@ -268,14 +268,14 @@ describe('4710 iş emirleri tablosunda kalem', () => {
     const YETKI = 'Bu alanı değiştirme yetkiniz yok.';
     const eksik = (i: string) => ({ ...YAZAR, islemler: YAZAR.islemler.filter((x) => x !== i) });
     sayfa(eksik('uretim-emirleri.duzenle'), () => adimli());
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     const p = await screen.findByRole('dialog');
     expect(kilitli(p, 'Ana makine', YETKI).textContent).toBe('ORN-T1 · Örnek tezgah 1');
     expect(within(p).getByLabelText('Ad').tagName).toBe('INPUT');
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sayfa(eksik('uretim-emirleri.adim-yaz'), () => adimli());
-    fireEvent.click(await kalem('OP 20 Örnek iş 20 düzenle'));
+    fireEvent.click(await kalem(20));
     const q = await screen.findByRole('dialog');
     expect(kilitli(q, 'Ad', YETKI)).toBeTruthy();
     expect((await within(q).findByLabelText('Ana makine')).tagName).toBe('SELECT');
@@ -283,8 +283,8 @@ describe('4710 iş emirleri tablosunda kalem', () => {
 
   it('üst kayıtta ve Adım Durumu sayfasında kalem yoktur', async () => {
     sayfa(YAZAR, () => adimli(), {}, { ...parcalar, adimlar: (_id, tablo) => tablo({ ustKayit: true, satirlar: [{ opNo: 20, ad: 'X', adMetni: 'X', fason: false, ekEtiketi: null, yer: null, baslangic: null, yedek: null, ekle: null }] }) });
-    await screen.findByText('Hazırlık partilerde');
-    expect(screen.queryByRole('button', { name: /^OP 20 .*düzenle$/ })).toBeNull();
+    await screen.findByText('Partilerde');
+    expect(screen.queryByRole('button', { name: /^OP 20 .* işlemleri$/ })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur(YAZAR, { 'GET /adimli-emirler/5/adim-durumu': () => json(200, adimDurumu('yayin')), 'GET /adimli-emirler/5': () => json(200, { emir: adimli() }) });
     ac([{ yol: '/adim-durumu', ekran: () => <AdimTablosu emirId={5} /> }], '/adim-durumu');

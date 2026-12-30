@@ -80,7 +80,8 @@ yönetici de dahildir: telefonda ele geçen parola dar kalır.
   Veri işlemleri süzülmez; Telefon'un modül sınırı ve dosya türü kapısı (PDF, 3B, DXF, çizim önizlemesi; 1339 a) çekirdekteki uç
   katmanındadır. Talimat fotoğraf ve videoları telefonda yalnız görüntülenir (1355 a); dosya tarayıcıya indiği için bu kesin engel değildir.
 - **Telefonda okunan belgeler** (4886, 25.12.2026): Telefon profilinde Belge Merkezi'nin prosedür ve talimat listesi ile belge bilgileri
-  okunur; dosya, yazma ve modülün öteki uçları kapalı kalır. Kişinin kendi kayıtlı liste görünümleri de okunur (5240, 27.12.2026):
+  okunur; dosya, yazma ve modülün öteki uçları kapalı kalır. Şirketin yüklenen formları aynı listenin parçasıdır, onların da listesi ve
+  bilgileri okunur (5680 a, 30.12.2026). Kişinin kendi kayıtlı liste görünümleri de okunur (5240, 27.12.2026):
   yalnız telefonda açık listeler için, yalnız okuma.
 - **İstasyonda boşta süre 15 dk** (1356 a). Terminal sürekli sorduğu için ekran açıkken sunucu sayacı dolmaz; istemci kendi boşta
   çıkışını yapar, sunucudaki süre ekran kapandığında kalan yedektir.

@@ -6,6 +6,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istekFormunuReferansaUyarla, TEKLIF_TALEBI_REFERANSI } from '#paylasilan/satin-alma-belgeleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import { TD_SECILEBILIRLIK, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import { siparisKapanisi, TALEP_KAPANIS_ADLARI, type SiparisKapanisi } from '#paylasilan/siparis-kapanisi.ts';
 import { kalemVadesi } from '#paylasilan/teklif-kosulu.ts';
 import type { FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import type { AlimSatiri, AlimTasimasi } from './alim-olayi.ts';
@@ -181,8 +182,8 @@ export const ILETILER = {
   kilitBirlesik: 'Birleştirilen talepten gelen kalem değiştirilemez; önce talebi ayırın.',
   uygulananYalnizHizmette: 'Uygulanacak malzeme yalnız hizmet kaleminde seçilir.',
   birlestirmeTalepOnayinda: (no: string): string => `${no} onay bekliyor; birleştirilemez, önce onaylanmalı.`,
-  grupSipariste: (uyeler: readonly { no: string; durum: string }[]): string =>
-    `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
+  grupSipariste: (uyeler: readonly { no: string; durum: string; kapanis?: SiparisKapanisi | undefined }[]): string =>
+    `Uyarı: güncelleme grubunda ${uyeler.map((x) => `${x.no} (${x.kapanis !== undefined ? TALEP_KAPANIS_ADLARI[x.kapanis].toLocaleLowerCase('tr-TR') : x.durum === 'teslim_alindi' ? 'teslim alındı' : 'sipariş verildi'})`).join(', ')}; aynı ihtiyaç için ikinci alım olabilir.`,
   emirleKapandi: (emirNo: string): string => `${emirNo} iptal edildi.`,
   emirleKapanmaz: 'Seçilen satın alma talebi bu arada değişti ya da artık bu emirle kapatılamıyor. Talebi işaretlemeden devam edebilirsiniz.',
   guncellemeIptali: (no: string): string => `Güncellemeyle karşılandı: ${no} siparişe geçti.`,
@@ -1045,9 +1046,23 @@ export function gkkKalitesi(sonuclar: readonly GkkSonucu[]): Kalite | null {
   return 'kismi_sorun';
 }
 
-// Kayıtlı durum "sipariş verildi" iken bütün siparişler tamam ise talep "teslim alındı" görünür (yazılmaz, türetilir).
-export function gorunenDurum(kayitli: TalepDurumu, siparisDurumlari: readonly TeslimDurumu[]): TalepDurumu {
-  return kayitli === 'siparis_verildi' && siparisDurumlari.length > 0 && siparisDurumlari.every((d) => d === 'tamam') ? 'teslim_alindi' : kayitli;
+// Kayıtlı durum "sipariş verildi" iken bütün siparişler bitmişse talep "teslim alındı" görünür (yazılmaz, türetilir). Kalanı kapatılan
+// siparişten mal beklenmez, talep için o da bitmiştir; nasıl bittiğini statü söyler (talepStatusu).
+export function gorunenDurum(kayitli: TalepDurumu, siparisler: readonly { teslimDurumu: TeslimDurumu; kapanis: SiparisKapanisi | null }[]): TalepDurumu {
+  return kayitli === 'siparis_verildi' && siparisler.length > 0 && siparisler.every((s) => s.teslimDurumu === 'tamam' || s.kapanis !== null) ? 'teslim_alindi' : kayitli;
+}
+type TeslimSatiri = { miktar: string; teslimAlinan: string | null; iadeEdilen?: string | null | undefined };
+export const siparisinKapanisi = (kapatildi: boolean, satirlar: readonly TeslimSatiri[]): SiparisKapanisi | null =>
+  siparisKapanisi({ kapatildi, tamGeldi: teslimDurumu(satirlar) === 'tamam', teslimVar: satirlar.some(teslimKaydiVarMi) });
+// Kalem birden çok siparişe bölünmüş olabilir. Gelmeyen miktarı kapatılan siparişte kalan ve açık siparişten artık beklenmeyen kalem kapanmıştır.
+export function kalemKapanislari(siparisler: readonly { kapanis?: SiparisKapanisi | null | undefined; satirlar: readonly (TeslimSatiri & { kalemId: string })[] }[]): Map<string, SiparisKapanisi> {
+  const satirlar = siparisler.flatMap((s) => s.satirlar.map((r) => ({ ...r, kapali: (s.kapanis ?? null) !== null })));
+  return new Map([...new Set(satirlar.map((r) => r.kalemId))].flatMap((id) => {
+    const rs = satirlar.filter((r) => r.kalemId === id);
+    const eksik = rs.filter((r) => teslimDurumu([r]) !== 'tamam');
+    const kapanis = siparisKapanisi({ kapatildi: eksik.every((r) => r.kapali), tamGeldi: eksik.length === 0, teslimVar: rs.some(teslimKaydiVarMi) });
+    return kapanis === null ? [] : [[id, kapanis] as const];
+  }));
 }
 
 
@@ -1895,6 +1910,7 @@ export function talebim(
   ozellikler: ReadonlyMap<string, KalemOzelligi> = new Map(), kabuller: ReadonlyMap<string, KalemKabulu> = new Map(),
   sartli: ReadonlyMap<string, SartliAlternatif[]> = new Map(), siparisTerminleri: ReadonlyMap<string, { gun: string; pay: number }> = new Map(),
   gelenler: ReadonlyMap<string, string | null> = new Map(), bekleyenler: ReadonlyMap<string, KalemBekleyeni[]> = new Map(),
+  kapanislar: ReadonlyMap<string, SiparisKapanisi> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   const kaynakta = new Set((t.kaynaklar ?? []).flatMap((x) => x.kalemIdleri));
@@ -1909,7 +1925,7 @@ export function talebim(
     kaynak: t.kalemler.some((k) => bag(k.id).fasonAdim !== null) ? 'fason' : 'elle',
     ...(t.logodanAlindi === undefined ? {} : { logodanAlindi: t.logodanAlindi }),
     kalemler: t.kalemler.map((k) => ({ id: k.id, aciklama: k.ozellik, ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.katalogId === null,
-      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), ...(bag(k.id).parcaHali === undefined ? {} : { parcaHali: bag(k.id).parcaHali }), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
+      uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), ...(bag(k.id).parcaHali === undefined ? {} : { parcaHali: bag(k.id).parcaHali }), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(kapanislar.has(k.id) ? { kapanis: kapanislar.get(k.id)! } : {}), ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
       ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no, iptalBekleyen: bekleyenler.get(k.id) ?? [] } : {}),
@@ -2024,10 +2040,11 @@ export function herkesGorunumu(b: Talebim): Talebim {
     ...(b.inceleme === undefined ? {} : { inceleme: b.inceleme }),
     ...(b.emirIptali === undefined ? {} : { emirIptali: { iptal: b.emirIptali.iptal, emirli: b.emirIptali.emirli } }),
     teklifOzeti: b.teklifOzeti == null ? null : { soruldu: b.teklifOzeti.soruldu, fiyatVeren: b.teklifOzeti.fiyatVeren },
-    rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu })),
+    rfqNo: b.rfqNo ?? null, ...(b.kararOnayli === undefined ? {} : { kararOnayli: b.kararOnayli }), siparisler: (b.siparisler ?? []).map((x) => ({ no: x.no, teslimDurumu: x.teslimDurumu, kapanis: x.kapanis ?? null })),
     kalemler: b.kalemler.map((k) => ({
       ...(k.id === undefined ? {} : { id: k.id }), ad: k.ad, miktar: k.miktar, birim: k.birim, kartBekliyor: k.kartBekliyor, uygulanan: null, fasonAdim: null,
       ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,
+      ...(k.kapanis === undefined ? {} : { kapanis: k.kapanis }),
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
       ...(k.iptalEmirNo === undefined ? {} : { iptalEmirNo: k.iptalEmirNo }),
       ...(k.iptalBekleyen === undefined ? {} : { iptalBekleyen: k.iptalBekleyen.map((x) => ({ no: x.no, miktar: x.miktar, birim: x.birim, termin: x.termin })) }),
@@ -2169,10 +2186,10 @@ export function talebimDuzenlenirMi(t: Pick<Talep, 'durum' | 'birlesme' | 'talep
 }
 
 // 4416 a: görünen statü. Sipariş öncesi durumdan; siparişte kalemlerin sipariş ve teslim hâlinden: bütün kalemler tam geldiyse Karşılandı,
-// bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
-// sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş, siparişin teslim durumu teslim sayılır.
+// gelmeyeni kapatılıp beklenecek malı kalmadıysa kapanışı, bir teslim varsa Kısmi geldi, bütün kalemlerin sipariş satırı miktarı karşılıyorsa Siparişte, değilse Kısmi siparişte. Kalem birimi
+// sipariş biriminden farklıysa miktar karşılaştırılmaz: satırın varlığı sipariş sayılır, teslim satırın kendi birimiyle ölçülür.
 type StatuTalebi = Pick<TalepCikisi, 'durum' | 'kalemler' | 'talepOnaylari'> & { onaylar: readonly Pick<Onay, 'sonuc' | 'zaman'>[] } & { karar: { kurKilidi?: string | null; siparisler: readonly {
-  teslimDurumu: TeslimDurumu; satirlar: readonly { kalemId: string; miktar: string; birim: string; teslimAlinan: string | null }[] }[] } | null };
+  kapanis?: SiparisKapanisi | null | undefined; satirlar: readonly (TeslimSatiri & { kalemId: string; birim: string })[] }[] } | null };
 // Son gönderim 1. onayı bekliyor ya da 1. onayda reddedildi.
 const planlamadaMi = (l: NonNullable<Talep['talepOnaylari']>): boolean => {
   const son = l.filter((x) => x.onayKaldirma !== 'duzenleme').at(-1);
@@ -2189,17 +2206,21 @@ export function talepStatusu(t: StatuTalebi): TalepStatusu {
     case 'onayda': return kararGecerliOnayliMi(t) ? 'teklif_onaylandi' : 'secim_onayinda';
     case 'siparis_verildi': case 'teslim_alindi': break;
   }
-  const satirlar = (t.karar?.siparisler ?? []).flatMap((s) => s.satirlar.map((r) => ({ ...r, tamam: s.teslimDurumu === 'tamam' })));
+  const siparisler = t.karar?.siparisler ?? [];
+  const satirlar = siparisler.flatMap((s) => s.satirlar);
+  const kapanislar = kalemKapanislari(siparisler);
   const hal = t.kalemler.map((k) => {
     const rs = satirlar.filter((r) => r.kalemId === k.id);
     const ayniBirim = rs.every((r) => r.birim === k.birim) && k.miktar !== null;
     const siparisli = rs.length > 0 && (!ayniBirim || rs.reduce((n, r) => n + Number(r.miktar), 0) >= Number(k.miktar));
     const gelen = rs.reduce((n, r) => n + Number(r.teslimAlinan ?? 0), 0);
-    const geldi = siparisli && rs.every((r) => r.tamam || (r.teslimAlinan !== null && Number(r.teslimAlinan) >= Number(r.miktar)));
-    return { siparisli, geldi, teslimVar: gelen > 0 || rs.some((r) => r.tamam) };
+    return { siparisli, geldi: siparisli && teslimDurumu(rs) === 'tamam', teslimVar: gelen > 0, kapanis: kapanislar.get(k.id) ?? null };
   });
   if (hal.length === 0) return t.durum === 'teslim_alindi' ? 'karsilandi' : 'sipariste';
   if (hal.every((h) => h.geldi)) return 'karsilandi';
+  if (hal.some((h) => h.kapanis !== null) && (t.durum === 'teslim_alindi' || hal.every((h) => h.geldi || h.kapanis !== null))) {
+    return hal.some((h) => h.teslimVar || h.kapanis === 'kalani') ? 'kalani_kapatildi' : 'gelmeden_kapatildi';
+  }
   if (hal.some((h) => h.teslimVar)) return 'kismi_geldi';
   return hal.every((h) => h.siparisli) ? 'sipariste' : 'kismi_sipariste';
 }
@@ -2260,8 +2281,9 @@ export function guncellemeIptalleri<T extends { id: string; durum: string }>(gru
   return grup.filter((x) => x.id !== siparisteki && !['siparis_verildi', 'teslim_alindi', 'iptal'].includes(x.durum));
 }
 // 2876 (Maliyet N1): iptali geri alınan talebin grubunda alımı yapılmış (siparişte ya da teslim alınmış) başka talep varsa ikinci alım olabilir.
-export function ikinciAlimRiski<T extends { id: string; no: string; durum: string }>(grup: readonly T[], id: string): T[] {
-  return grup.filter((x) => x.id !== id && (x.durum === 'siparis_verildi' || x.durum === 'teslim_alindi'));
+// Malı hiç gelmeden kapatılan talep ihtiyacı karşılamamıştır, uyarı doğurmaz (5692).
+export function ikinciAlimRiski<T extends { id: string; no: string; durum: string; kapanis?: SiparisKapanisi | undefined }>(grup: readonly T[], id: string): T[] {
+  return grup.filter((x) => x.id !== id && x.kapanis !== 'gelmeden' && (x.durum === 'siparis_verildi' || x.durum === 'teslim_alindi'));
 }
 // Gelen kalemler: kimlikli olan var olan kalemdir (tekrarsız); bağlı kalemin (fason adım, satış siparişi) miktarı değişmez.
 // 5124: bağlı kalem talepten çıkarılabilir; bağı kalemle kalkar, iş ön talepler listesine döner.

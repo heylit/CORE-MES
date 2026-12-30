@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { TalepKaydi as Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   VARSAYILAN_ONAY_LIMITLERI, talebinAlimlari,
-  FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, izi,
+  FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, siparisinKapanisi, izi,
   ILETILER, kayitsizFirmaReddi, firmaBaglamaReddi, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, erkenGunu, ihtiyacKaymasi, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
 } from './kurallar.ts';
 import { kalemBekleyenleri } from './kurallar.ts';
@@ -61,10 +61,18 @@ test('SAT-38: teslim durumu stoktaki kabul miktarından; kalite GKK sonucundan; 
   // 3876: hatalısız GKK kararsız kabuldür; hatalısı karar bekleyen sonuç vermez; karar varsa karardan.
   assert.deepEqual([gkkSonucu({ karar: null, hataliMiktar: '0.000' }), gkkSonucu({ karar: null, hataliMiktar: null }), gkkSonucu({ karar: null, hataliMiktar: '0.5' })], ['uygun', 'uygun', null]);
   assert.deepEqual([gkkSonucu({ karar: 'kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'sartli_kabul', hataliMiktar: '2' }), gkkSonucu({ karar: 'red', hataliMiktar: '2' })], ['uygun', 'sartli_kabul', 'ret']);
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'tamam']), 'teslim_alindi');
-  assert.equal(gorunenDurum('siparis_verildi', ['tamam', 'kismi']), 'siparis_verildi');
+  const sip = (teslimDurumu: 'bekleniyor' | 'kismi' | 'tamam', kapanis: 'gelmeden' | 'kalani' | null = null) => ({ teslimDurumu, kapanis });
+  assert.equal(gorunenDurum('siparis_verildi', [sip('tamam'), sip('tamam')]), 'teslim_alindi');
+  assert.equal(gorunenDurum('siparis_verildi', [sip('tamam'), sip('kismi')]), 'siparis_verildi');
   assert.equal(gorunenDurum('siparis_verildi', []), 'siparis_verildi');
-  assert.equal(gorunenDurum('iptal', ['tamam']), 'iptal');
+  assert.equal(gorunenDurum('iptal', [sip('tamam')]), 'iptal');
+  // 5692: kapatılan siparişten mal beklenmez, talep biter; açık sipariş kaldıkça bitmez.
+  assert.equal(gorunenDurum('siparis_verildi', [sip('kismi', 'kalani'), sip('bekleniyor', 'gelmeden')]), 'teslim_alindi');
+  assert.equal(gorunenDurum('siparis_verildi', [sip('kismi', 'kalani'), sip('bekleniyor')]), 'siparis_verildi');
+  // Gelip tümüyle iade edilen mal net sıfırdır ama gelmiştir.
+  const satir = (teslimAlinan: string | null, iadeEdilen: string | null = null) => ({ miktar: '10', teslimAlinan, iadeEdilen });
+  assert.deepEqual([[satir('0', '10')], [satir('0'), satir('0', '3')], [satir(null)], [satir('10')], [satir('4')]].map((x) => siparisinKapanisi(true, x)), ['kalani', 'kalani', 'gelmeden', null, 'kalani']);
+  assert.equal(siparisinKapanisi(false, [satir('4')]), null);
   // Ondalık karşılaştırma ve toplam kayan noktasız.
   assert.equal(ondalikTopla(['0.1', '0.2']), '0.3');
   assert.equal(ondalikKiyas(ondalikTopla(['0.1', '0.2']), '0.3'), 0);

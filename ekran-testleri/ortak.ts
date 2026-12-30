@@ -177,7 +177,11 @@ export const test = temel.extend<TestFixture, IsciFixture>({
       yazmalar: [],
       sifirla() { this.hatalar.length = 0; this.yazmalar.length = 0; },
     };
-    page.on('console', (m) => { if (m.type() === 'error') ag.hatalar.push(`konsol: ${m.text().slice(0, 200)}`); });
+    page.on('console', (m) => {
+      // PDF önizlemesi açıkken tarayıcı sekme simgesini kökensiz ('null') ister ve kendi engeller; istek uygulamanın değildir.
+      const simge = /\/simgeler\/simge-\d+\.png$/.test(m.location().url) && m.text().endsWith('net::ERR_FAILED');
+      if (m.type() === 'error' && !simge && !/\/simgeler\/simge-\d+\.png' from origin 'null'/.test(m.text())) ag.hatalar.push(`konsol: ${m.text().slice(0, 200)}`);
+    });
     page.on('pageerror', (h) => { ag.hatalar.push(`sayfa: ${h.message.slice(0, 200)}`); });
     page.on('response', (c) => {
       const yol = c.url().replace(ADRES, '');

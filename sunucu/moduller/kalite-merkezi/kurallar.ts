@@ -11,9 +11,11 @@ import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#payla
 import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
+import { elementAnahtari } from '#paylasilan/gkk-sonucu.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { kapananForm, kapananFormMetni } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
+import { balonOlcumleri, type SiraliOlcum } from '#paylasilan/olcum-gecerliligi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 
 // Ortak dosya deposundaki bağların modül adı: bağ (modül, uygulamanın dosya kimliği) ile kurulur.
@@ -69,7 +71,7 @@ export const ILETILER = {
   lotsuzRetIceride: 'Muayenede ret edilen lotsuz parça içeri girmiş; stokta kırmızı kaldı, lotu olmadığı için bu uygunsuzlukla serbest bırakılamaz.',
   muayeneRetiSorulur: 'Aynı lotta, serbest bırakılacak adedi sorulması gereken başka kırmızı parça var. Bu kararın uygunsuzluğunu Kalite Merkezi > Uygunsuzluk sayfasından kapatın.',
   muayeneRetiKararli: 'Bu kararda ret edilen parçanın uygunsuzluğuna karar verilmiş; muayene kararı geri alınamaz.',
-  emirliMuayene: 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.',
+  emirliMuayene: 'Üretim emrinin ölçümü muayene formuna yazılmaz; Kalite Merkezi, Üretim emirleri sayfasında emri açıp girin.',
   ilkParcaAdimi: 'İlk parça kararının adımı bu üretim emrine ait değil.',
   izDegismez: 'Değişiklik izi kayıtları değiştirilemez.',
   izSilinmez: 'Değişiklik izi kayıtları silinemez.',
@@ -933,6 +935,9 @@ export const STUDYO_ILETILER = {
   emirYok: 'Üretim emri bulunamadı.',
   numuneYok: 'Numune bulunamadı.',
   isEmriEmirDisi: 'İş emri bu emrin ya da kollarının değil.',
+  olcumAdimBaslamadi: 'Operasyon başlamadı; ölçüm iş başlayınca girilir.',
+  olcumLotKararli: 'Bu kontrol lotunun kararı verildi; ölçümü artık değişmez.',
+  olcumYeriYok: 'Bu parça işin şimdiki partilerinde yok: iş yeniden bölünmüş ya da adedi değişmiş.',
   aletGecersiz: 'Seçilen ölçü aleti ölçümde kullanılamaz: kalibrasyonu geçersiz ya da kullanım dışı. Başka aletle ölçün.',
   olcumYinelenen: 'Aynı balon bir girişte bir kez ölçülür.',
   balonEmirDisi: 'Balon bu emrin parçasının etkin resminde değil.',
@@ -1065,22 +1070,13 @@ export function numuneIstegiReddi(i: { emirMalzemeNo: number | null; istenen: re
   return i.istenen.every((id) => bulunan.get(id)?.malzemeNo === i.emirMalzemeNo) ? null : 'balonEmirDisi';
 }
 
-// Balon başına son ölçüm geçerlidir (düzeltme yeni ölçümdür); sıra zaman, eşitse kimlik.
-export function sonOlcumler<T extends { balonId: number; zaman: string; id: number }>(olcumler: readonly T[]): Map<number, T> {
-  const son = new Map<number, T>();
-  for (const o of olcumler) {
-    const onceki = son.get(o.balonId);
-    if (onceki === undefined || Date.parse(o.zaman) > Date.parse(onceki.zaman) || (o.zaman === onceki.zaman && o.id > onceki.id)) son.set(o.balonId, o);
-  }
-  return son;
-}
-
 // Arkon kalite istasyonunun düğmeleriyle aynı kural, sunucuda: red en az bir ölçü ve gerekçe ister; onay ve sapma bütün balonların
-// ölçülmesini ister; onay yalnız bütün son ölçüler uygunken, sapma yalnız uygunsuz ölçü varken verilir.
+// ölçülmesini ister; onay yalnız bütün geçerli ölçüler uygunken, sapma yalnız uygunsuz ölçü varken verilir. Numunede birden çok parça ölçüldüyse
+// birinin sınır dışı ölçüsü, ötekinin uygun ölçüsüyle örtülmez.
 export function numuneKarariReddi(
-  karar: 'onay' | 'ret' | 'sapma', not: string | null, balonlar: readonly number[], olcumler: readonly { balonId: number; zaman: string; id: number; uygun: boolean }[],
+  karar: 'onay' | 'ret' | 'sapma', not: string | null, balonlar: readonly number[], olcumler: readonly (SiraliOlcum & { uygun: boolean })[],
 ): StudyoIletisi | null {
-  const son = sonOlcumler(olcumler);
+  const son = balonOlcumleri(olcumler);
   if (karar === 'ret') {
     if (son.size === 0) return 'redOlcusuz';
     return (not ?? '').trim() === '' ? 'redGerekcesiz' : null;
@@ -1538,6 +1534,8 @@ export function hazirOlculer(
   });
 }
 
+const sinirSayisi = (m: string | null): number | null => { const t = (m ?? '').replace(',', '.'); return /^[-+]?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null; };
+const tersSinir = (x: { alt: string | null; ust: string | null }): boolean => { const [a, u] = [sinirSayisi(x.alt), sinirSayisi(x.ust)]; return a !== null && u !== null && a > u; };
 export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   for (const b of k.bolumler) {
     const maddeler = b.maddeler.map((m) => m.metin);
@@ -1547,6 +1545,9 @@ export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   }
   const seriler = k.seriler.map((x) => x.no);
   if (new Set(seriler).size !== seriler.length) return 'Aynı seri numarası iki kez yazılamaz.';
+  const elementler = k.dogrulama?.kimya?.elementler ?? [];
+  if (new Set(elementler.map((e) => elementAnahtari(e.ad))).size !== elementler.length) return 'Aynı element iki kez yazılamaz.';
+  if ([...elementler, k.dogrulama?.sertlik, k.dogrulama?.iletkenlik].some((x) => x && tersSinir(x))) return 'Sahte parça kontrolünde en az değeri en çoktan büyük.';
   return null;
 }
 

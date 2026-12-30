@@ -8,6 +8,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { DurumKutusu, Dugme, Girdi, Rozet, SayfaBasligi, Simge, Tablo, kisaParca, useIzgaraListesi, type KisaTarif, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
+import { varsayilanAql } from '../aql.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { useYapilanMuayeneler } from '../../../uretim-emirleri/disari.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
@@ -310,15 +311,6 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     );
   }
 
-  if (acik !== null) {
-    return (
-      <div className="tc-km-gkk">
-        <SayfaBasligi baslik="Giriş kontrolü (GKK)" simge="clipboard-check" />
-        <GkkFormu id={acik} sablonlar={veri.tpl} kapat={() => { acikYaz(null); }} />
-      </div>
-    );
-  }
-
   const fasonYapilan = sekme === 'yapilan' ? (yapilanlar.data?.fason ?? []) : [];
   const asagidakiler = [fasonYapilan.length > 0 ? 'fason dönüşü' : null, (yapilanMuayeneler.data?.satirlar.length ?? 0) > 0 ? 'kaynağında muayene' : null].filter((x) => x !== null).join(' ve ');
   const sorgu = sekme === 'yapilan' ? yapilanlar : bekleyenler;
@@ -399,6 +391,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         </>
       )}
       {sekme === 'yapilan' && yapilanMuayeneler.isError && <DurumKutusu durum="hata" hata={yapilanMuayeneler.error} yenile={() => { void yapilanMuayeneler.refetch(); }} />}
+      {acik !== null && <GkkFormu key={acik} id={acik} sablonlar={veri.tpl} cihazlar={veri.dev} aql={varsayilanAql(veri.ayarlar)} kapat={() => { acikYaz(null); }} />}
       {tanimliAcik !== null && <MuayenePenceresi isEmriId={tanimliAcik.isEmriId} ilk={tanimliAcik.is} kapat={() => { tanimliAcikYaz(null); }} />}
       {fasonAcik !== null && <FasonKarari satir={fasonAcik} kapat={() => { fasonAcikYaz(null); }} />}
       {muayeneAcik !== null && <KaynaktaMuayene satir={kaynakta.find((m) => m.muayeneIsEmriId === muayeneAcik.muayeneIsEmriId) ?? muayeneAcik} kapat={() => { muayeneAcikYaz(null); }} />}

@@ -26,6 +26,8 @@
 @media (max-width: 767px) {
   .sa-belge-eposta-eylemler { bottom: calc(-1 * var(--b-4)); padding-bottom: var(--b-4); }
 }
+/* İnen e-postayla ne yapılacağı: düğmelerin üstünde kendi satırında, çubukla birlikte görünür kalır. */
+.sa-belge-eposta-eylemler > .sa-belge-eposta-indi { flex: 1 1 100%; margin: 0; font-size: var(--yazi-s); }
 .sa-belge-eposta-gecmis { display: flex; flex-direction: column; gap: var(--b-2); padding-top: var(--b-3); border-top: 1px solid var(--edge); }
 .sa-belge-eposta-gecmis h3 { margin: 0; font-size: var(--yazi-m); }
 .sa-belge-eposta-gecmis ul { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }

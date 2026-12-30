@@ -569,6 +569,25 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     } finally { await kip('uretim-emirleri.terminal-kisi-karti', 'durdur'); }
   });
 
+  test('5479: eklemeden bitirmenin gerekçesi Uyarır iken de yazılır; işaretsiz istek, öteki kural ve Durdurur yine 409', async () => {
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const g = { isEmriId: i1!, kural: 'eksik-bitirme' as const, eylem: 'bitir' as const, gerekce: 'ORN parça ayrı yerde', ayrinti: 'Burada 8, OP 20 10', eklenmedi: true };
+    const yaz = (x: Parameters<typeof terminalGecisYaz>[3]) => o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, x));
+    const istenmiyor = (h: unknown): boolean => h instanceof UygulamaHatasi && h.message === GEREKCE_ISTENMIYOR;
+    const AYAR = 'uretim-emirleri.terminal-eksik-bitirme';
+    await kip(AYAR, 'gec');
+    try {
+      const { eklenmedi: _isaret, ...isaretsiz } = g;
+      await assert.rejects(yaz(isaretsiz), istenmiyor);
+      await assert.rejects(yaz({ ...g, kural: 'hedef-asimi', eylem: 'sayim' }), istenmiyor);
+      await yaz(g);
+      assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.gerekce]), [['eksik-bitirme', 'ORN parça ayrı yerde']]);
+      await kip(AYAR, 'durdur');
+      await assert.rejects(yaz(g), istenmiyor);
+      assert.equal((await hamIzler(emir)).length, 1);
+    } finally { await kip(AYAR, 'gec'); }
+  });
+
   test('4273 G1: kurulum varsayılanları (çizim, yayın, talimat okundu Durdurur; öteki maddeler Uyarır)', async () => {
     const satirlar = await o().sahip.sorgu<{ kod: string; etki: string }>("SELECT kod, etki FROM uretim_emirleri_hazirlik_maddesi WHERE sistem AND kod <> 'cnc' ORDER BY kod");
     for (const x of satirlar) assert.equal(x.etki, ['cizim', 'yayin', 'talimat-okundu'].includes(x.kod) ? 'durdur' : 'gec', x.kod);

@@ -369,7 +369,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
     kur: (k) => ({ ...bosSatir(), kod: k.kod === '' ? null : k.kod, miktar: k.miktar, birimFiyat: fiyatli ? k.fiyat : '' }),
   });
   // Yeni teklif yoğun çizilir: girilecekler 1280 genişlikte tek ekranda.
-  const yogun = teklif === null || verilmis;
+  const yogun = !altindaFiyat;
   const birincil = verilmis ? `Sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olarak ver` : teklif !== null ? 'Talebi kaydet' : fiyatli ? 'Teklifi kaydet' : 'Talebi aç';
   const fiyatsiz = fiyatli ? fiyatsizSayisi(d) : 0;
   const tutarlar = d.satirlar.map(kalemTutari);
@@ -558,7 +558,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   if (yogun) {
     return (
       <OzetliForm
-        sayfada ozet={teklifFormuOzeti({ d, kalemSayisi: d.satirlar.length, fiyatsiz, hatalar: dogrula(d, fiyatli, odemeListeleri), tutar: { toplam, iskontolu }, paraBirimi: pb, fiyatli, duzenleme: verilmis ? { surumNo: sonNo, degisen } : null })}
+        sayfada ozet={teklifFormuOzeti({ d, kalemSayisi: d.satirlar.length, fiyatsiz, hatalar: dogrula(d, fiyatli, odemeListeleri), tutar: { toplam, iskontolu }, paraBirimi: pb, fiyatli, kayitli: teklif !== null, duzenleme: verilmis ? { surumNo: sonNo, degisen } : null })}
         gonder={() => { form.gonder(); }} {...(vazgec === undefined ? {} : { vazgec })} suruyor={form.gonderiliyor} kapali={verilmis && fiyatsiz > 0} hataNo={form.hataNo} kaydetAdi={birincil}
       >
         <div className="tc-sp-form tc-sp-form-yogun">
@@ -574,11 +574,11 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
       {alanlar}
 
       <GonderimHatasi form={form} cubuklu etiket={kalemAdi} />
-      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}`}>
+      <div className="tc-sp-kademe-cubuk">
         <CubukHatasi form={form} />
         {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
         <div className="tc-sp-alt-cubuk">
-          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge="check" yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
+          <Dugme type="submit" simge="check" yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
         </div>
       </div>
     </form>

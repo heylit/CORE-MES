@@ -1536,3 +1536,5 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 
 .tc-stok-donus-secim { list-style: none; margin: var(--b-3) 0 0; padding: 0; display: grid; gap: var(--b-2); }
 .tc-stok-donus-secim .tc-dugme { inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; }
+/* Emirsiz fason: büyük yazılı telefonda yarım genişlikteki tarihin yılı takvim simgesinin altında kalıyordu. */
+@container ozetli-form-ana (max-width: 18rem) { .tc-ozf [data-git='donus'] input { padding-inline: var(--b-1); } }

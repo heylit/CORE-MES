@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KmBalon, KmOlcum } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { balonSinirYazisi, cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, studyoKipi, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
+import { balonSinirYazisi, cizimBalonu, cizimOlcumleri, formOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, studyoKipi, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
 
 // Uydurma deneme verisi.
 const balon = (o: Partial<KmBalon> = {}): KmBalon => ({
@@ -8,7 +8,7 @@ const balon = (o: Partial<KmBalon> = {}): KmBalon => ({
   olcuAletiGerekir: true, tur: 'Çap', sayfa: 1, x: 10, y: 10, yaziKutusu: null, surum: 1, ...o,
 });
 const olcum = (o: Partial<KmOlcum> = {}): KmOlcum => ({
-  id: 1, balonId: 1, numuneId: null, deger: '10.02', nitel: null, uygun: true, kaynak: 'kalite', parcaSayisi: null, kisi: 'Deneme',
+  id: 1, balonId: 1, numuneId: null, deger: '10.02', nitel: null, uygun: true, kaynak: 'kalite', parcaSayisi: null, parcaSirasi: null, parti: null, kisi: 'Deneme',
   zaman: '2026-10-26T08:00:00.000Z', ...o,
 });
 
@@ -74,7 +74,7 @@ describe('stüdyo kuralları', () => {
   });
 
   it('balon başına son ölçüm: düzeltme yeni kayıttır, aynı anda büyük kimlik sonradır', () => {
-    const son = sonOlcumler([
+    const son = formOlcumleri([
       olcum({ id: 1, deger: '10.2', uygun: false }),
       olcum({ id: 3, zaman: '2026-10-26T09:00:00.000Z', deger: '10.05' }),
       olcum({ id: 2, zaman: '2026-10-26T09:00:00.000Z', deger: '10.00' }),
@@ -82,6 +82,17 @@ describe('stüdyo kuralları', () => {
     ]);
     expect(son.get(1)?.id).toBe(3);
     expect(son.get(2)?.id).toBe(4);
+  });
+
+  it('başka parçaya sırasıyla yazılmış ölçüm formda görünmez; formun numunesindeyse sınır dışı olan görünür', () => {
+    const sirali = [
+      olcum({ id: 1, deger: '10' }),
+      olcum({ id: 2, zaman: '2026-10-26T09:00:00.000Z', parcaSirasi: 3, numuneId: 7, deger: '10.2', uygun: false }),
+      olcum({ id: 3, zaman: '2026-10-26T10:00:00.000Z', parcaSirasi: 4, numuneId: 7, deger: '10.01' }),
+    ];
+    expect(formOlcumleri(sirali).get(1)?.id).toBe(1);
+    expect(formOlcumleri(sirali, 8).get(1)?.id).toBe(1);
+    expect(formOlcumleri(sirali, 7).get(1)?.id).toBe(2);
   });
 
   it('iş emri satırından üretim emri kimliği; sipariş satırı değildir', () => {

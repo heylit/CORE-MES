@@ -80,8 +80,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
   kullaniciEkle(t.talepEdenKisiId, t.talepEdenAdi);
   const k = t.karar;
   const siparisi = (qid: string | null) => k?.siparisler.find((x) => x.teklifId === qid);
-  // Teslim bilgisi stoktaki mal kabulden (SAT-38): bütün satırlar tam kabul edilince son kabul tarihi; kalite GKK'dan.
-  const teslimTarihi = (x: SiparisCikisi): string => (x.teslimDurumu === 'tamam' ? x.satirlar.map((r) => r.sonTeslimTarihi ?? '').sort().at(-1) ?? '' : '');
+  // Teslim bilgisi stoktaki mal kabulden (SAT-38): bütün satırlar tam kabul edilince ya da kalanı kapatılınca son kabul tarihi; kalite GKK'dan.
+  const teslimTarihi = (x: SiparisCikisi): string => (x.teslimDurumu === 'tamam' || x.kapanis === 'kalani' ? x.satirlar.map((r) => r.sonTeslimTarihi ?? '').sort().at(-1) ?? '' : '');
   const tekSiparis = k?.mod === 'tek' ? siparisi(k.teklifId) : undefined;
   const fazlasi = (x: SiparisCikisi): ExcessLine[] => x.satirlar.flatMap((r) => (r.fazla == null ? [] : [{ satirId: r.id, item: t.kalemler.find((i) => i.id === r.kalemId)?.ad ?? '', ozet: r.fazla }]));
   const award: Award | null = k === null ? null : {
@@ -105,7 +105,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(tekSiparis ? {
       orderNo: tekSiparis.no ?? '', poNo: tekSiparis.siparisNo, orderDate: tekSiparis.siparisTarihi ?? '', expectedDate: tekSiparis.beklenenTeslim ?? '', vadeBaslangici: tekSiparis.vadeBaslangici,
       teslimYeri: tekSiparis.teslimYeri ?? '', tedarikciAdresi: tekSiparis.tedarikciAdresi ?? '', tedarikciNotu: tekSiparis.tedarikciNotu ?? '', icNot: tekSiparis.icNot ?? '',
-      deliveredDate: teslimTarihi(tekSiparis), excess: fazlasi(tekSiparis), ...(tekSiparis.kalite ? { quality: KALITE_T[tekSiparis.kalite] } : {}), gkkBekleyen: tekSiparis.gkkBekleyen ?? 0,
+      deliveredDate: teslimTarihi(tekSiparis), kapanis: tekSiparis.kapanis ?? null, excess: fazlasi(tekSiparis), ...(tekSiparis.kalite ? { quality: KALITE_T[tekSiparis.kalite] } : {}), gkkBekleyen: tekSiparis.gkkBekleyen ?? 0,
       logo: tekSiparis.logo,
       ...(tekSiparis.id === undefined ? {} : { siparisId: tekSiparis.id }), ...(tekSiparis.grup ? { grup: tekSiparis.grup } : {}),
       ...(tekSiparis.degerlendirme ? { degerlendirme: tekSiparis.degerlendirme } : {}),
@@ -120,7 +120,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     }))),
     ...(k.mod === 'bolunmus' ? {
       orders: Object.fromEntries(k.siparisler.map((s): [string, AwardOrder] => [s.teklifId, {
-        orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s),
+        orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s), kapanis: s.kapanis ?? null,
         quality: s.kalite ? KALITE_T[s.kalite] : '', gkkBekleyen: s.gkkBekleyen ?? 0, excess: fazlasi(s), logo: s.logo,
         ...(s.id === undefined ? {} : { siparisId: s.id }), ...(s.grup ? { grup: s.grup } : {}), ...(s.degerlendirme ? { degerlendirme: s.degerlendirme } : {}),
         ...(s.onaysizTedarikci ? { onaysizTedarikci: s.onaysizTedarikci } : {}),
@@ -135,12 +135,13 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     uretimEmriId: t.uretimEmriId, uretimEmriNo: t.uretimEmriNo,
     // 3279-2 a: teklifte projenin müşterisinin onayı (emirli talepte proje emirdedir; burada gelmez).
     projeId: t.proje?.id ?? null, proje: t.proje ?? null, ...(t.sebep ? { sebep: t.sebep } : {}), ...(t.logodanAlindi ? { logodanAlindi: true } : {}),
-    ...(t.guncellemeGrubu ? { guncellemeGrubu: t.guncellemeGrubu.map((x) => ({ id: x.id, no: x.no, status: DURUM_T[x.durum], kok: x.kok })) } : {}),
+    ...(t.guncellemeGrubu ? { guncellemeGrubu: t.guncellemeGrubu.map((x) => ({ id: x.id, no: x.no, status: DURUM_T[x.durum], kok: x.kok, ...(x.kapanis ? { kapanis: x.kapanis } : {}) })) } : {}),
     ...(t.ayrilma ? { ayrilma: t.ayrilma } : {}),
     ...(t.birlesme ? { birlesme: { id: t.birlesme.talepId, no: t.birlesme.no, status: DURUM_T[t.birlesme.durum] } } : {}),
     ...(t.kaynaklar?.length ? { kaynaklar: t.kaynaklar.map((x) => ({ id: x.talepId, no: x.no, kalemIdleri: x.kalemIdleri })) } : {}),
     ...(t.iptalEdilenSiparisler?.length ? { iptalEdilenSiparisler: t.iptalEdilenSiparisler } : {}),
     ...(t.siparisIptalUyarisi ? { siparisIptalUyarisi: t.siparisIptalUyarisi } : {}),
+    ...(t.kalemEmirleri?.length ? { kalemEmirleri: t.kalemEmirleri } : {}),
     ...(t.iptalEmirler?.length ? { iptalEmirler: t.iptalEmirler, emirliKalemler: t.emirliKalemler ?? [] } : {}),
     weights: t.agirliklar === null ? null : { cost: t.agirliklar.maliyet, lead: t.agirliklar.termin, supplier: t.agirliklar.tedarikci, warranty: t.agirliklar.garanti },
     items: t.kalemler.map((i) => {
@@ -925,6 +926,8 @@ const backend: Backend = {
     }
   },
   async tedarikciEkleri(talepId, firmaId) {
+    // Yeni eklenen tedarikçi kaydı yazılmadan okunursa sunucuda henüz yoktur.
+    await yazimBitti('requests', talepId);
     try {
       return (await uc.get('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', { parametre: { id: talepId, firmaId }, ...sure })).ekler;
     } catch (h) {

@@ -87,7 +87,7 @@ test('ayrıntı: başlıkta "SmartES: Durdu" ve "Yöneticiye bildirin"; adım sa
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('smartes-ayrinti.png'), fullPage: true });
   // Satırın sağına rozet eklenince adım adı daralıp harf harf kırılmaz.
-  const ad = panel.locator('td').filter({ has: page.locator('.tc-at-adim'), visible: true }).first();
+  const ad = panel.locator('td').filter({ has: page.locator('.tc-iet-is'), visible: true }).first();
   expect(await ad.evaluate((e) => e.getBoundingClientRect().width), 'adım adı sütunu daralmaz').toBeGreaterThan(80);
   await panel.locator('tr[data-satir="10"]').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('smartes-adimlar.png') });

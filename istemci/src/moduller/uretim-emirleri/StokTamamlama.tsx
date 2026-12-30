@@ -36,14 +36,16 @@ const SUTUNLAR: Sutun<Bilesen>[] = [
 // Ürün kartı olmayan (eski) emir stokta tamamlanmaz: bölüm çizilmez, sunucu da sorulmaz.
 // Stoğa işleme düğmesi emrin ana yerinde, Üretim Emirleri ayrıntısında çizilir (3003 a); orası `islenir` verir.
 // `ikincil`: sayfanın ana işi başka bir düğmedeyse (emir sayfasında "Kapanış onayları") tamamlama ikincil görünür; ekranda tek birincil kalır.
-export function StokTamamlama({ emir, islenir = false, ikincil = false }: { emir: { id: number; emirNo: string; durum: string; malzemeNo?: number | null }; islenir?: boolean; ikincil?: boolean }) {
+export const stokTamamlanir = (emir: { durum: string; malzemeNo?: number | null }, islemler: readonly string[]): boolean =>
+  emir.durum === 'bitti' && emir.malzemeNo != null && islemler.includes('stok.giris') && islemler.includes('stok.cikis');
+
+export function StokTamamlama({ emir, islenir = false, ikincil = false, basliksiz = false }: { emir: { id: number; emirNo: string; durum: string; malzemeNo?: number | null }; islenir?: boolean; ikincil?: boolean; basliksiz?: boolean }) {
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
-  const gorunur = emir.durum === 'bitti' && emir.malzemeNo != null && islemler.includes('stok.giris') && islemler.includes('stok.cikis');
-  if (!gorunur) return null;
-  return <Kart emir={emir} islenir={islenir} ikincil={ikincil} />;
+  if (!stokTamamlanir(emir, islemler)) return null;
+  return <Kart emir={emir} islenir={islenir} ikincil={ikincil} basliksiz={basliksiz} />;
 }
 
-function Kart({ emir, islenir, ikincil }: { emir: { id: number; emirNo: string }; islenir: boolean; ikincil: boolean }) {
+function Kart({ emir, islenir, ikincil, basliksiz }: { emir: { id: number; emirNo: string }; islenir: boolean; ikincil: boolean; basliksiz: boolean }) {
   const istemci = useQueryClient();
   const yonlendir = useNavigate();
   const { bildir } = useBildirim();
@@ -68,7 +70,7 @@ function Kart({ emir, islenir, ikincil }: { emir: { id: number; emirNo: string }
   if (t.isPending || t.isError) {
     return (
       <section className="tc-emir-bolum-adim" aria-label="Stok ve tamamlama">
-        <h3 className="tc-emir-bolum">Stok ve tamamlama</h3>
+        {!basliksiz && <h3 className="tc-emir-bolum">Stok ve tamamlama</h3>}
         {t.isPending ? <DurumKutusu durum="yukleniyor" /> : <p className="tc-emir-not">{hataIletisi(t.error, 'Stok tamamlama bilgisi okunamadı.')}</p>}
       </section>
     );
@@ -78,7 +80,7 @@ function Kart({ emir, islenir, ikincil }: { emir: { id: number; emirNo: string }
   const eksikVar = c.bilesenler.some((b) => !b.hizmet && Number(b.eksik) > 0);
   return (
     <section className="tc-emir-bolum-adim" aria-label="Stok ve tamamlama">
-      <h3 className="tc-emir-bolum">Stok ve tamamlama</h3>
+      {!basliksiz && <h3 className="tc-emir-bolum">Stok ve tamamlama</h3>}
       <div className="tc-emir-ust">
         {eksikVar && <Dugme simge="plus" onClick={() => { void yonlendir(`/stok/mal-kabul?emir=${emir.id}`); }}>Eksikleri teslim al</Dugme>}
         {islenir && c.engel === null && k.tur === 'gonder' && (

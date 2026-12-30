@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { DepoSevkCevabi, DepoSevkSatiri, EmirsizFasonSecenekleriCevabi, IsKutusuCevabi, MalKabulAyrintiCevabi, MalzemeOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { donusSecimiBilgisi, miktarHatasi } from './EmirsizFason.tsx';
+import { BELIRSIZ_MIKTAR } from './gorunum.ts';
 import { islerCevabi, isSatiri } from './isler-ornek.ts';
 import { gkkGiderMi, satirGovdesi, sevkSatiri } from './MalKabul.tsx';
 import { DEPOCU, MUDUR, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -39,7 +40,7 @@ describe('Emirsiz fasona gönder penceresi', () => {
     expect(within(p).queryByLabelText(/Nereden/)).toBeNull();
     malzemeSec(p);
     expect((await within(p).findByLabelText<HTMLSelectElement>(/Nereden/)).value).toBe('7:71');
-    const biz = within(p).getByRole<HTMLButtonElement>('button', { name: 'Biz götürürüz' });
+    const biz = within(p).getByRole<HTMLButtonElement>('button', { name: /^Biz götürürüz/ });
     const firma = (ad: string) => { fireEvent.click(within(p).getByRole('button', { name: 'Firma' })); fireEvent.click(screen.getByRole('option', { name: ad })); };
     firma('ORN Isıl İşlem');
     expect(within(p).queryByLabelText(/Hizmet siparişi/)).toBeNull();
@@ -51,14 +52,112 @@ describe('Emirsiz fasona gönder penceresi', () => {
     expect(within(p).getByLabelText<HTMLSelectElement>(/Hizmet siparişi/).value).toBe('');
     fireEvent.change(within(p).getByLabelText(/Hizmet siparişi/), { target: { value: '51' } });
     fireEvent.change(within(p).getByLabelText(/Yapılacak işlem/), { target: { value: ' ORN çinko ' } });
-    fireEvent.change(within(p).getByLabelText(/Gidecek miktar/), { target: { value: '12,5' } });
+    fireEvent.change(within(p).getByLabelText(/^Miktar/), { target: { value: '12,5' } });
     expect(within(p).getByText('En çok 12 adet yazılır.')).toBeTruthy();
-    expect(biz.disabled).toBe(true);
-    fireEvent.change(within(p).getByLabelText(/Gidecek miktar/), { target: { value: '2,5' } });
-    expect(biz.disabled).toBe(false);
+    fireEvent.click(biz);
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    expect(document.activeElement).toBe(within(p).getByLabelText(/^Miktar/));
+    fireEvent.change(within(p).getByLabelText(/^Miktar/), { target: { value: '2,5' } });
     fireEvent.click(biz);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ malzemeId: 933, partiId: 71, konumId: 7, firmaId: 9, miktar: '2.5', islem: 'ORN çinko', donusTarihi: null, tasima: 'biz', siparisSatirId: 51 });
+  });
+
+  // Zorunlu alanları dolu pencere: tek yer kendiliğinden gelir.
+  const doldur = async (): Promise<HTMLElement> => {
+    ac('/stok');
+    const p = await pencereAc();
+    malzemeSec(p);
+    fireEvent.click(await within(p).findByRole('button', { name: 'Firma' }));
+    fireEvent.click(screen.getByRole('option', { name: 'ORN Kaplama' }));
+    fireEvent.change(within(p).getByLabelText(/Yapılacak işlem/), { target: { value: 'ORN boya' } });
+    fireEvent.change(within(p).getByLabelText(/^Miktar/), { target: { value: '2' } });
+    return p;
+  };
+  const gonderimler = (istekler: { yontem: string; govde?: unknown }[]) => istekler.filter((i) => i.yontem === 'POST').map((i) => (i.govde as { tasima: string }).tasima);
+
+  it('5502: eksik formda iki düğme de istek göndermez; ilk eksik işaretlenir, özet eksikleri sayar', async () => {
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, { ...SECENEK, yerler: [...SECENEK.yerler, { ...SECENEK.yerler[0]!, konumId: 8, konumKod: 'ORN-A-02' }] }) });
+    ac('/stok');
+    const p = await pencereAc();
+    fireEvent.click(within(p).getByRole('button', { name: 'Firma alır' }));
+    expect(within(p).getByText('Malzemeyi seçin.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(p).getByRole('combobox', { name: /Malzeme/ }));
+    malzemeSec(p);
+    // Birden çok yerde hiçbiri kendiliğinden seçilmez.
+    expect((await within(p).findByLabelText<HTMLSelectElement>(/Nereden/)).value).toBe('');
+    fireEvent.click(within(p).getByRole('button', { name: 'Biz götürürüz (4 eksik)' }));
+    for (const ileti of ['Nereden gideceğini seçin.', 'Gidecek miktarı yazın.', 'Firmayı seçin.', 'Yapılacak işlemi yazın.']) expect(within(p).getByText(ileti)).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
+  it('5502: gönderim sürerken öteki düğme ikinci gönderim açmaz; ret pencerede yazar, yazılanlar durur', async () => {
+    let coz: (c: Response) => void = () => undefined;
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, SECENEK), 'POST /stok/emirsiz-fason': () => new Promise<Response>((r) => { coz = r; }) });
+    const p = await doldur();
+    const firma = within(p).getByRole('button', { name: 'Firma alır' }), biz = within(p).getByRole('button', { name: 'Biz götürürüz' });
+    fireEvent.click(firma);
+    fireEvent.click(firma);
+    fireEvent.click(biz);
+    await waitFor(() => expect(gonderimler(istekler)).toEqual(['firma']));
+    coz(json(409, { kod: 'CAKISMA', mesaj: 'ORN stok başka işe ayrıldı.' }));
+    expect(await within(p).findByText('ORN stok başka işe ayrıldı.')).toBeTruthy();
+    expect(within(p).getByLabelText<HTMLInputElement>(/^Miktar/).value).toBe('2');
+    fireEvent.click(biz);
+    await waitFor(() => expect(gonderimler(istekler)).toEqual(['firma', 'biz']));
+  });
+
+  it.each([['Firma alır', 'Biz götürürüz', 'firma'], ['Biz götürürüz', 'Firma alır', 'biz']])('5502: "%s" cevabı gelmezse yalnız aynı düğme basılır ve aynı istek kimliğiyle gider', async (basilan, oteki, tasima) => {
+    let dussun = true;
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, SECENEK), 'POST /stok/emirsiz-fason': () => (dussun ? json(504, { kod: 'HATA', mesaj: 'ORN' }) : json(200, { kalemId: 61, donusKalemId: 62, hareketIdler: [] })) });
+    const p = await doldur();
+    fireEvent.click(within(p).getByRole('button', { name: basilan }));
+    expect(await within(p).findByText(/^Cevap gelmedi, gönderim yazılmış olabilir\./, undefined, { timeout: 15_000 })).toBeTruthy();
+    expect(within(p).getByRole<HTMLButtonElement>('button', { name: oteki }).disabled).toBe(true);
+    dussun = false;
+    fireEvent.click(within(p).getByRole('button', { name: basilan }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const kimlikler = vi.mocked(fetch).mock.calls.filter(([, s]) => s?.method === 'POST').map(([, s]) => new Headers(s?.headers).get('istek-kimligi'));
+    expect(kimlikler.length).toBeGreaterThan(1);
+    expect(kimlikler[0]).toBeTruthy();
+    expect(new Set(kimlikler).size).toBe(1);
+    expect(new Set(gonderimler(istekler))).toEqual(new Set([tasima]));
+  }, 30_000);
+
+  it('5502: sunucu ikinci onay isterse soru penceresi açılır, formda ret yazmaz; onay aynı gövdeyle gider', async () => {
+    let n = 0;
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, SECENEK), 'POST /stok/emirsiz-fason': () => (++n === 1
+      ? json(409, { kod: 'ONAY_GEREKLI', mesaj: 'ORN lotun tarihi geçmiş.', ayrinti: { sktOnayi: true, sonKullanma: '2026-12-01' } }) : json(200, { kalemId: 61, donusKalemId: 62, hareketIdler: [] })) });
+    const p = await doldur();
+    fireEvent.click(within(p).getByRole('button', { name: 'Biz götürürüz' }));
+    const soru = await screen.findByRole('dialog', { name: 'Son kullanma tarihi geçmiş' });
+    expect(within(p).queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('ORN lotun tarihi geçmiş.')).toBeNull();
+    fireEvent.click(within(soru).getAllByRole('button', { name: /Onayla ve çıkar|Tamam/ })[0]!);
+    expect(within(p).getByLabelText<HTMLInputElement>(/^Miktar/).value).toBe('2');
+    expect(gonderimler(istekler)[0]).toBe('biz');
+  });
+
+  it('5502: kesin retten sonra yerdeki stok yeniden okunur, miktar yeni sınırla denetlenir', async () => {
+    let miktar = '12';
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, { ...SECENEK, yerler: [{ ...SECENEK.yerler[0]!, miktar }] }), 'POST /stok/emirsiz-fason': () => { miktar = '1'; return json(409, { kod: 'CAKISMA', mesaj: 'ORN yerde 1 adet var.' }); } });
+    const p = await doldur();
+    fireEvent.click(within(p).getByRole('button', { name: 'Biz götürürüz' }));
+    expect(await within(p).findByText('ORN yerde 1 adet var.')).toBeTruthy();
+    expect(await within(p).findByText('En çok 1 adet yazılır.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yol.startsWith('/stok/emirsiz-fason/secenekler'))).toHaveLength(2);
+  });
+
+  it('5502: tek yer neden seçili geldiğini yazar; açık sipariş kendiliğinden seçilmez, seçilmeden siparişsiz gider', async () => {
+    const istekler = sunucuKur(DEPOCU, { ...LISTE, 'GET /stok/emirsiz-fason/secenekler': () => json(200, SECENEK), 'POST /stok/emirsiz-fason': () => json(200, { kalemId: 61, donusKalemId: 62, hareketIdler: [] }) });
+    const p = await doldur();
+    const ozet = within(p).getByRole('complementary', { name: 'Özet' });
+    expect(within(ozet).getByText('tek yer')).toBeTruthy();
+    expect(within(p).getByLabelText<HTMLSelectElement>(/Hizmet siparişi/).value).toBe('');
+    fireEvent.click(within(p).getByRole('button', { name: 'Biz götürürüz' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).not.toHaveProperty('siparisSatirId');
   });
 
   it('çıkabilecek stok yoksa söylenir; okunamayan seçenek hata ve Yenile gösterir; yetkisi olmayana menüde yoktur', async () => {
@@ -69,8 +168,8 @@ describe('Emirsiz fasona gönder penceresi', () => {
     malzemeSec(p);
     expect(await within(p).findByText('ORN okunamadı.')).toBeTruthy();
     fireEvent.click(within(p).getByRole('button', { name: /Yen/ }));
-    expect(await within(p).findByText('Bu malzemenin fasona çıkabilecek stoğu yok.')).toBeTruthy();
-    expect(within(p).queryByLabelText(/Gidecek miktar/)).toBeNull();
+    await waitFor(() => { expect(within(p).getByRole('alert').textContent).toBe('Bu malzemenin fasona çıkabilecek stoğu yok.'); });
+    expect(within(p).queryByLabelText(/^Miktar/)).toBeNull();
     expect(within(p).getByRole<HTMLButtonElement>('button', { name: 'Firma alır' }).disabled).toBe(true);
     cleanup();
     sunucuKur(OKUYUCU, LISTE);
@@ -239,6 +338,7 @@ describe('Emirsiz fason dönüşünün kabulü', () => {
 
   it('miktar sınırı ve seçim ayrıntısı: başka hatada seçim sorulmaz', () => {
     expect([miktarHatasi('2,5', '2.5', 'm'), miktarHatasi('0', '2.5', 'm'), miktarHatasi('2,6', '2.5', 'm')]).toEqual([null, 'En çok 2,5 m yazılır.', 'En çok 2,5 m yazılır.']);
+    expect([miktarHatasi('1.250', '9000', 'kg'), miktarHatasi('1,2345', '9', 'kg'), miktarHatasi('1.250,5', '9000', 'kg')]).toEqual([BELIRSIZ_MIKTAR, 'En çok üç ondalık yazılır.', null]);
     expect(donusSecimiBilgisi(new Error('ORN'))).toBeNull();
   });
 });

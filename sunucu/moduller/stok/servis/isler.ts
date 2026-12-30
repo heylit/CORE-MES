@@ -132,9 +132,10 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     return l.slice(0, OKUMA_SINIRI).map((t) => ({ ...teslimIsi(t), emirId: t.uretimEmriId, malzemeId: t.malzemeId, gelis: adGelisi(t.gonderenAd) }));
   },
   sayim: async (db, _k, sinirAsildi) => {
-    const s = await sayimBekleyenler(db, OKUMA_SINIRI + 1);
-    if (s.gozler.length > OKUMA_SINIRI) sinirAsildi?.();
-    return s.gozler.slice(0, OKUMA_SINIRI).map((g) => ({ ...sayimIsi(g, s.gun), zaman: sayimDustu(g.sonSayim, s.gun) }));
+    const { gun, gozler } = await sayimBekleyenler(db, OKUMA_SINIRI + 1);
+    if (gun === null) return [];
+    if (gozler.length > OKUMA_SINIRI) sinirAsildi?.();
+    return gozler.slice(0, OKUMA_SINIRI).map((g) => ({ ...sayimIsi(g, gun), zaman: sayimDustu(g.sonSayim, gun) }));
   },
   'sayim-farki': async (db) => (await sayimFarklari(db)).farklar.filter((f) => f.durum === 'bekliyor').map((f) => ({ ...sayimFarkiIsi(f), malzemeId: f.malzemeId, gelis: adGelisi(f.sayanAd) })),
   defter: async (db) => { const d = await defterFarklari(db, false); return d.karsilastirma === null ? [] : d.farklar.map((f) => defterIsi(f, d.karsilastirma!.zaman)); },

@@ -31,12 +31,15 @@ for (const buyuk of [false, true]) {
     await ikinci.getByRole('button', { name: 'Planlamaya öner: 3 adet' }).click();
 
     // Liste öncelik sırasındadır; gelen malzeme ve dış işlem dönüşü sırayla açılır.
-    const gkk = page.getByRole('dialog', { name: 'Giriş kontrolü · ORN-MK-0001' });
-    await expect(gkk.getByText(/maddeye bakılmadı/)).toBeInViewport({ ratio: 1 });
-    await gkk.getByRole('button', { name: /^Kalan \d+ maddeyi uygun işaretle$/ }).click();
+    const gkk = page.getByRole('dialog', { name: /^Giriş kontrolü · ORN-MK-0001/ });
+    const durum = gkk.getByText(/kontrole bakılmadı; sonucu siz seçin\./);
+    const once = Number.parseInt((await durum.textContent())!, 10);
+    await expect(durum).toBeInViewport({ ratio: 1 });
+    await gkk.getByRole('button', { name: 'Kalanı uygun' }).click();
     // Kart ölçüsü girilmediği için Kabul seçili gelmez.
-    await expect(gkk.getByText('1 ölçü girilmedi; sonucu siz seçin.')).toBeInViewport({ ratio: 1 });
-    await gkk.getByRole('button', { name: /^Kabul/ }).click();
+    await expect.poll(async () => Number.parseInt((await durum.textContent())!, 10)).toBeLessThan(once);
+    await expect(durum).toBeInViewport({ ratio: 1 });
+    await gkk.getByRole('group', { name: 'GKK sonucu' }).getByRole('button', { name: /^Kabul/ }).click();
     await expect(gkk.getByText('120 kg kabul.')).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await gkk.getByRole('button', { name: "GKK'yı kaydet" }).click();
@@ -80,7 +83,7 @@ for (const buyuk of [false, true]) {
     await page.keyboard.press('Enter');
 
     await expect(panel.getByText(/2 adet hurdaya ayrıldı.*3 adet karar bekliyor/)).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByText(/^Etiketler Basılacaklar'da/)).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByText(/^Etiket Basılacaklar'da \(yazıcı seçili değil\)/)).toBeInViewport({ ratio: 1 });
     await expect(adet).toHaveValue('3');
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('button', { name: /^Rework/ }).click();

@@ -50,7 +50,7 @@ export function kayitGovdesi(d: MuayeneDegeri): Partial<Muayene> {
 }
 
 // Üretim emrinin ölçümü resimdeki balona girer; eskiden emre bağlanmış muayene emriyle bitirilir.
-export const EMIRLI_MUAYENE = 'Üretim emrinin ölçümü muayene formuna yazılmaz; iş emri sayfasındaki "Ölçüm gir" ile girin.';
+export const EMIRLI_MUAYENE = 'Üretim emrinin ölçümü muayene formuna yazılmaz; Kalite Merkezi, Üretim emirleri sayfasında emri açıp girin.';
 export function emirliMuayeneMi(emirNo: string | undefined, oncekiEmirNo: string | undefined, emirler: readonly Pick<Emir, 'no' | 'tip'>[]): boolean {
   const no = (emirNo ?? '').trim();
   return no !== '' && no !== (oncekiEmirNo ?? '').trim() && emirler.some((e) => e.tip === 'İş emri' && e.no === no);

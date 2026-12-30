@@ -74,7 +74,7 @@
 .tc-at-sayi { color: var(--muted); font-size: var(--yazi-s); }
 .tc-at-maddeler { list-style: none; margin: 0; padding: 0; display: grid; }
 .tc-at-madde {
-  --c: var(--idle); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: var(--b-1) var(--b-3); align-items: start; padding: var(--b-2) var(--b-2);
+  --c: var(--idle); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) calc(var(--yazi-s) * 25); gap: var(--b-1) var(--b-3); align-items: start; padding: var(--b-2) var(--b-2);
   border-top: thin solid var(--edge); border-left: var(--cizgi-orta) solid transparent;
 }
 .tc-at-madde:first-child { border-top: 0; }
@@ -100,7 +100,7 @@
 .tc-at-smartes-hata b { display: inline-flex; gap: var(--b-1); align-items: center; color: var(--stop); }
 
 /* Dar kartta üç sütun sığmaz: eylem ayrıntının altına iner, yazıya binmez. */
-@container tc-at-kutu (max-width: 560px) {
+@container tc-at-kutu (max-width: 760px) {
   .tc-at-madde { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .tc-at-madde-eylem { grid-column: 2; justify-content: flex-start; }
 }
@@ -114,7 +114,7 @@
 .tc-at-sar { display: contents; }
 /* Tablet ve telefon dokunmatik sayılır: satırdaki ve ayrıntıdaki düğmeler parmak boyunda (Arayüz N2). */
 @media (max-width: 1023px) {
-  .tc-at-acilim .tc-dugme { min-height: var(--dokunma); }
+  .tc-at-acilim .tc-dugme, .tc-iet-pencere .tc-dugme { min-height: var(--dokunma); }
   .tc-at-yuvalar .tc-dugme { min-height: var(--dokunma); min-width: var(--dokunma); }
   .tc-at-cip { min-height: var(--dokunma); }
 }

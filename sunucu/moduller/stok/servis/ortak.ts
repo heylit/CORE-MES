@@ -192,11 +192,20 @@ export async function icAkista<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Pr
   return sonuc;
 }
 
+// Bu işlemde karar bekleyen ya da kırmızı satırı azalan partiler: bölünmüş işin payı karar verilince, kırmızısı kalkınca ayrılır.
+const karariCikanlar = new WeakMap<Db, Set<number>>();
+export function karariCikanlariAl(db: Db): number[] {
+  const partiler = [...karariCikanlar.get(db) ?? []];
+  karariCikanlar.delete(db);
+  return partiler;
+}
+
 interface BakiyeDegisimi {
   malzemeId: number; konumId: number; partiId: number | null; statuId?: number | null; kaliteDurumu?: KaliteDurumu; fark: bigint; ilkGiris?: string | null;
   ambalaj?: { tur: string; olcu: string; uzunluk: string | null; genislik: string | null; yukseklik: string | null; adet: number | null } | null;
   // Parça yerinde kalıyor (kalite çevirme): konumdaki toplam değişmez, fasonda kayıtlı miktar denetlenmez.
   yerindeKaliyor?: boolean;
+  konumaGelis?: string | null;
 }
 // 4731: fason konumundan her düşüş (taşıma, çıkış, sayım eksiği, geri alma) tek yerden geçer. Kaydı kapatan yollar (mal kabul, firmada
 // hurda, çıkışı geri alma) kalemi önce yazdığı için kalan kayıtlı miktar düşmüş okunur.
@@ -211,6 +220,7 @@ async function kayitliFasonuKoru(db: Db, d: BakiyeDegisimi, konumTuru: string | 
 }
 // Bakiye (malzeme, konum, parti, statü, kalite) satırı kilitlenir; sıfıra inen satır silinir (DEP-01). Önceki miktar döner.
 export async function bakiyeDegistir(db: Db, d: BakiyeDegisimi): Promise<BakiyeHam | null> {
+  if ((d.kaliteDurumu === 'karar_bekliyor' || d.kaliteDurumu === 'red') && d.fark < 0n && d.partiId !== null) karariCikanlar.set(db, (karariCikanlar.get(db) ?? new Set()).add(d.partiId));
   let b = await sorgular.bakiyeKilitle(db, d.malzemeId, d.konumId, d.partiId, d.statuId ?? null, d.kaliteDurumu ?? 'serbest');
   await kayitliFasonuKoru(db, d, b?.konumTur);
   if (!b) {
@@ -221,7 +231,7 @@ export async function bakiyeDegistir(db: Db, d: BakiyeDegisimi): Promise<BakiyeH
     const a = d.ambalaj ?? null;
     const acilan = await sorgular.bakiyeEkle(db, {
       malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId ?? null, kaliteDurumu: d.kaliteDurumu ?? 'serbest', miktar: bindenMetin(d.fark), ilkGiris: d.ilkGiris ?? null,
-      ambalajTur: a?.tur ?? null, ambalajOlcu: a?.olcu ?? null, uzunluk: a?.uzunluk ?? null, genislik: a?.genislik ?? null, yukseklik: a?.yukseklik ?? null, ambalajAdet: a?.adet ?? null,
+      ambalajTur: a?.tur ?? null, ambalajOlcu: a?.olcu ?? null, uzunluk: a?.uzunluk ?? null, genislik: a?.genislik ?? null, yukseklik: a?.yukseklik ?? null, ambalajAdet: a?.adet ?? null, konumaGelis: d.konumaGelis ?? null,
     });
     const yeniSatir = (acilan as { id: number }[])[0];
     if (yeniSatir) { await sorgular.konumaGelisYenile(db, yeniSatir.id); return null; }

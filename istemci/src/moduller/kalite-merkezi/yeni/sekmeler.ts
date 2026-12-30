@@ -85,7 +85,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci },
   { anahtar: 'biten-muayeneler', baslik: 'Biten muayeneler', ekran: BitenMuayeneler, sayac: MuayenelerSayaci },
-  { anahtar: 'is-emirleri', baslik: 'İş emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
+  { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
   { anahtar: 'belgeler', baslik: 'Belgeler', ekran: Belgeler, sayac: BelgelerSayaci },
   { anahtar: 'formlar', baslik: 'Formlar', ekran: Formlar, sayac: FormlarSayaci },
   { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', ekran: Tedarikciler, sayac: TedarikcilerSayaci },
