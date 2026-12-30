@@ -9,8 +9,8 @@ type Hareket = ['ist' | 'say' | 'hurda' | 'raf', number];
 type Yer = Record<string, number>;
 const ist = (n: number): Yer => ({ istasyon: n });
 
-for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin parçası, lot akışı ${akis ? 'açık' : 'kapalı'} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
-  const t = donenParcaOrtami(`stok_donen_iki_fason_${akis ? 'acik' : 'kapali'}`);
+function kur(akis: boolean, bolum: 'yer' | 'dizi') {
+  const t = donenParcaOrtami(`stok_donen_iki_fason_${bolum}_${akis ? 'acik' : 'kapali'}`);
   const adimi = (e: Emir, op: number): Promise<number> => t.ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e.id, op]);
   let rafSirasi = 0;
   const raf = (): Promise<number> => t.ekle("INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT min(id), $1, 'ORN raf', 'depo_zemini' FROM stok_depo RETURNING id", [`ORN-5578-${String(rafSirasi += 1)}`]);
@@ -45,6 +45,11 @@ for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin par
     assert.deepEqual(await t.stokta(e), { kabul: adet });
     return e;
   };
+  return { t, adimi, raf, is, adimlar, gitDon, ikinciden };
+}
+
+for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin parçası, parçanın yeri, lot akışı ${akis ? 'açık' : 'kapalı'} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const { t, adimi, raf, is, adimlar, gitDon, ikinciden } = kur(akis, 'yer');
 
   // K1: dizinin her adımından sonra parçanın yeri.
   for (const [ad, dizi, yerler] of [
@@ -137,6 +142,10 @@ for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin par
     await gitDon(e, 40, 10, 'rota');
     assert.deepEqual(await adimlar(e, 50, [['ist', 4], ['say', 7], ['say', 3]]), [{ istasyon: 4, kabul: 6 }, { istasyon: 7, kabul: 3 }, ist(10)]);
   });
+});
+
+for (const akis of [false, true]) describe(`stok: iki kez fasona giden işin parçası, bölünen iş ve diziler, lot akışı ${akis ? 'açık' : 'kapalı'} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const { t, adimi, raf, is, adimlar, gitDon, ikinciden } = kur(akis, 'dizi');
 
   test('K9: ikinci fasondan önce bölünen iş; kollar ayrı gider, döner, sayılır', async () => {
     const e = await is('rota');
