@@ -1,12 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
+import { kullanilabilirMi } from '../alis-sirasi-kurallar.ts';
 import { ayniSatir, payAyrimi, payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ayrilaniBirak } from './ayrilan-birak.ts';
 import { kokeni, malzemeAdlari, takilanKokenleri, takilanlar, takilanPartiyeDondu, takilanYok } from './takilan-pay.ts';
 import { kaliteDegistir } from './hareket.ts';
+import { ayrilanaKalan } from './miras.ts';
 import { partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { adimGirdiPayi, degismeyenParca, reworktekiGirdiPayi, reworktekiParcaPayi } from './uretim.ts';
 import { lotaDevret, lotPartisiSagla } from './uretim-lotu.ts';
@@ -70,10 +72,15 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
   const parcaninki = pay;
   pay = [...pay, ...(await reworktekiGirdiPayi(db, g.uretimEmriId, g.isEmriId, g.adet)).filter((k) => malzemeler.has(k.malzemeId) && !parcaninki.some((x) => x.malzemeId === k.malzemeId && x.statuId === k.statuId)
     && satirlar.some((r) => r.malzemeId === k.malzemeId && r.statuId === k.statuId && r.miktar >= k.miktar))];
-  const { kendi, takilan } = payAyrimi(pay, satirlar, malzemeler);
-  const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b))), secim = payKalemleri(kendi, burada, malzemeler, donen);
+  const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b)));
+  const ayrim = payAyrimi(pay, satirlar, malzemeler), kendi: GirdiPayi[] = [];
+  for (const k of ayrim.kendi) {
+    const enCok = burada.reduce((m, b) => (b.malzemeId === k.malzemeId && b.statuId === k.statuId && kullanilabilirMi(b.kaliteDurumu) && b.miktar > m ? b.miktar : m), 0n);
+    kendi.push({ ...k, miktar: await ayrilanaKalan(db, g, k, enCok) ?? k.miktar });
+  }
+  const secim = payKalemleri(kendi, burada, malzemeler, donen);
   // Fasondan dönüp istasyona taşınmadan sayılan parça kabul yerinde durur: pay orada bulunmazsa reddi kırmızıya çevrilecek parçayı bulamaz.
-  return { secim: 'eksik' in secim ? payKalemleri(kendi, satirlar, malzemeler, donen) : secim, otekiler: takilan };
+  return { secim: 'eksik' in secim ? payKalemleri(kendi, satirlar, malzemeler, donen) : secim, otekiler: ayrim.takilan };
 }
 
 // Hatalı ayrılırken. Pay yoksa kayıt durmaz: -H stoksuz doğar, neden söylenir ve iz kalır; karar o parçada bugünkü yoldan yürür.
