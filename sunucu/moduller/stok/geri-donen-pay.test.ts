@@ -40,7 +40,9 @@ describe('geri dönen lot: öteki işin payı ve bölünmüş iş (gerçek Postg
       };
       const kapali = await kos(false);
       if (kim === 'ana') assert.deepEqual(kapali[2], [35, 1]);
-      assert.deepEqual(await kos(true), kapali, `${kim}, ${String(al)} alındı`);
+      // Bölünürken depodaki lotun 4'ü kola geçer (5500): ana yalnız kendi 1'ini alır, kolun kalan eksisi kendi gelecek malzemesiyle kapanır.
+      const beklenen = kim === 'ana' ? [...kapali.slice(0, 2), [36, 0], [36, -2], [35, -1]] : kapali;
+      assert.deepEqual(await kos(true), beklenen, `${kim}, ${String(al)} alındı`);
     }
   });
 });

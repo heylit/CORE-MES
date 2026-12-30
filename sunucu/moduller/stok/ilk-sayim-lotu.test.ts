@@ -79,6 +79,27 @@ describe('ilk sayımda doğan lot (gerçek PostgreSQL)', { timeout: 420_000 }, (
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual([(await kartlar(x)).map((y) => y.adet), await durus(x)], [[6, 2], { işlenmiş: 6 }]);
   });
+  test('kapanmış işin depoya dönen malzemesi (5594) 1, 1 ve 4 gelince de aynı lota girer', async () => {
+    const a = await kur(), p = await alis(a.hm);
+    await ver(a, p, 6);
+    const [eski] = await t.sql<{ p: number }>('SELECT p.id::int AS p FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = $1', [a.u.is.id]);
+    await al(await t.olur(t.istek<{ teslim: { id: number; surum: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: a.hm, miktar: '6', statuId: null, partiId: eski!.p, kaliteDurumu: 'serbest', uretimEmriId: a.u.is.id,
+      kaynak: { konumId: a.u.yer.konum }, hedef: { konumId: t.yer.depo.konum }, kartOnayi: true, not: null, kaynakKimligi: randomUUID() })), 6);
+    await t.o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [a.u.is.id]);
+    await t.sql("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [a.u.is.id]);
+    const x = await kur({ hm: a.hm });
+    await ilkSay(x);
+    for (const [m, adet] of [[1, null], [1, null], [4, 6]] as const) {
+      await ver(x, eski!.p, m);
+      const k = await tekKart(x);
+      assert.deepEqual([k.adet, k.kaynak], [adet, p], `${String(m)} geldi`);
+    }
+    assert.deepEqual([await durus(x), await ayrilan(x)], [{ ham: 3, işlenmiş: 3 }, 3]);
+    const soy = await t.sql('SELECT y.tur, y.miktar::float8 AS m FROM stok_uretim_lotu_soyu y JOIN stok_parti p ON p.refakat_partisi_id = y.ust_refakat_partisi_id WHERE p.id = $1 ORDER BY y.id', [eski!.p]);
+    assert.deepEqual(soy, [1, 1, 4].map((m) => ({ tur: 'tuketim', m })));
+    await t.say(x.u, 3);
+    await sonunaKadar(x);
+  });
   test('eksi kapandıktan sonra gelen ve lot yoldayken gönderilen malzeme kendi numarasını alır', async () => {
     const x = await kur(), p = await alis(x.hm);
     await ilkSay(x);
