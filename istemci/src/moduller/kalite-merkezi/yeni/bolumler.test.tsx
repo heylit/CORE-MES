@@ -164,6 +164,24 @@ describe('5679: ölçü aletleri Kalite Merkezi içinde', () => {
     expect(await screen.findByRole('table', { name: 'Alet türleri' })).toBeTruthy();
     expect(fetch.mock.calls.map(([adres]) => adres).filter((a) => a.includes('/kalite-merkezi/'))).toEqual([]);
   });
+
+  it.each<Islem>(['sayfa.kalite-merkezi', 'kalite-merkezi.oku'])("Kalite Merkezi'nin iki yetkisinden yalnız biri (%s) yetmez: yalnız ölçü aletleri çizilir, kalite uçları sorulmaz", async (tek) => {
+    const { fetch } = kmAc('', ek(YALNIZ_ALET, tek), {}, aletUclari);
+    expect(await screen.findByText('ORN-K-12')).toBeTruthy();
+    expect(kmAdresi()).toBe('/kalite-merkezi/cihazlar');
+    expect(sekmeAdlari()).toEqual(ALET);
+    expect(fetch.mock.calls.map(([adres]) => adres).filter((a) => a.includes('/kalite-merkezi/'))).toEqual([]);
+  });
+
+  it('ölçü aleti yetkisi olmayan kişi salt okunur listeyi görür; alet eklenmez, kalibrasyon uçları sorulmaz', async () => {
+    const { fetch } = kmAc('cihazlar', OKUYAN, { dev: [{ _id: 'kal-12', kod: 'ORN-K-12', ad: 'ORN kumpas' }] }, aletUclari);
+    const liste = await screen.findByRole('table', { name: 'Ölçü aletleri' });
+    expect(within(liste).getByText('ORN-K-12')).toBeTruthy();
+    expect(within(liste).getByRole('button', { name: 'Geçmiş' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Alet ekle' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Alet türleri' })).toBeNull();
+    expect(fetch.mock.calls.map(([adres]) => adres).filter((a) => a.startsWith('/api/olcu-alet'))).toEqual([]);
+  });
 });
 
 describe('muayenenin yeri', () => {
