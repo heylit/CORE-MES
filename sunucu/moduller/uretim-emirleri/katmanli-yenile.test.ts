@@ -241,9 +241,12 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     assert.ok(cok <= az, `3 adımda ${String(az)}, 30 adımda ${String(cok)} sorgu`);
   });
 
-  test('E2: emrin türü sonradan değişse de parça açıldığı rotada kalır, "zaten" der', async () => {
-    const { m } = await ucKat();
-    const e = await ac(m);
+  test('E2: emrin türü sonradan değişse de parça açıldığı rotada kalır; o türün ayrı rotası olsa da "zaten" der', async () => {
+    const { m, b } = await ucKat(), e = await ac(m);
+    const rotalar = await o.tamam<{ rotalar: { id: number; standart: boolean }[] }>(o.c.yazan, 'POST', `/rota/urunler/${String(b)}/rotalar`, { emirTuru: 'fai' });
+    const taslak = await o.tamam<{ id: number }>(o.c.yazan, 'POST', `/rota/urunler/${String(b)}/taslak-ac`, { kaynak: { tur: 'bos' }, rotaId: rotalar.rotalar.find((x) => !x.standart)!.id });
+    const k = await o.tamam<{ surum: number }>(o.c.yazan, 'POST', `/rota/revizyonlar/${String(taslak.id)}/kaydet`, { surum: 1, aciklama: null, adimlar: [o.adim()] });
+    await o.yururlugeAl(taslak.id, k.surum);
     await o.sahip().sorgu("UPDATE uretim_emri SET emir_turu = 'fai' WHERE id = $1", [e]);
     assert.equal((await pencere(e)).hal, 'guncel');
   });
