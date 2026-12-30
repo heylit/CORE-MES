@@ -22,7 +22,8 @@ const PpapRozeti = ({ d }: { d: PpapDosyaOzeti }) => <Rozet ton={PSW_ADI[d.pswDu
 
 const SUTUNLAR: readonly Sutun<ParcaSatiri>[] = [
   { anahtar: 'parca', baslik: 'Parça', sabit: 'sol', csv: parcaMetni, hucre: (p) => <span className="tc-km-u-parca" title={p.ad || undefined}><Iki ust={<strong className="mono">{p.no}</strong>} alt={p.ad} /></span> },
-  { anahtar: 'rev', baslik: 'Rev', kirilmaz: true, csv: (p) => p.rev, hucre: (p) => p.rev || null },
+  // Yeni ekrandan yüklenen resmin revizyonu liste ucunda yoktur; parça sayfasında yazar.
+  { anahtar: 'rev', baslik: 'Rev', ilkGizli: true, kirilmaz: true, csv: (p) => p.rev, hucre: (p) => p.rev || null },
   { anahtar: 'olcu', baslik: 'Ölçü', hizala: 'sag', siraDegeri: (p) => p.olcu, suzgecMetni: (p) => (p.olcu === 0 ? 'Ölçü yok' : p.olcu === null ? '' : String(p.olcu)), csv: (p) => p.olcu, hucre: (p) => (p.olcu === 0 ? <Rozet ton="uyari">Ölçü yok</Rozet> : p.olcu) },
   { anahtar: 'resim', baslik: 'Resim, model', kirilmaz: true, csv: resimMetni, hucre: (p) => resimMetni(p) || null },
   { anahtar: 'ppap', baslik: 'PPAP', kirilmaz: true, csv: (p) => (p.ppap ? PSW_ADI[p.ppap.pswDurumu].metin : null), hucre: (p) => (p.ppap ? <PpapRozeti d={p.ppap} /> : null) },

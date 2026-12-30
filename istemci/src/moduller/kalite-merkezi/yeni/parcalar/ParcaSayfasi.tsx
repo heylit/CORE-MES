@@ -22,11 +22,12 @@ import { acikAsamalar, olayBul, olayGunu, olaylariKur, olayParcasi, type Olay } 
 import { BildirimFormu } from '../uygunsuzluk/BildirimFormu.tsx';
 import { KayitPenceresi } from '../uygunsuzluk/KayitPenceresi.tsx';
 import { olayKisa, olaySutunlari } from '../uygunsuzluk/Liste.tsx';
+import { useStudyoParcasi } from '../../studyo/veri.ts';
 import type { KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import type { ParcaSatiri } from './Liste.tsx';
 import { Olculer } from './Olculer.tsx';
-import { bagParcaNo, PARCA_SEKMELERI, parcaBelgeleri, parcaKimligi, ppapAcikMi, type ParcaSekmesi } from './parca.ts';
+import { bagParcaNo, guncelRevizyon, PARCA_SEKMELERI, parcaBelgeleri, parcaKimligi, ppapAcikMi, type ParcaSekmesi } from './parca.ts';
 import '../dof/dof.css';
 import '../ncr/ncr.css';
 
@@ -56,7 +57,8 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
   const belgeler = parcaBelgeleri(veri, p);
   const durum = parcaDurumu(p);
   const tedarikci = p.tedarikci ? veri.sup.find((s) => s._id === p.tedarikci)?.ad : undefined;
-  const bilgi = [p.rev && `Rev ${p.rev}`, p.meta?.sinif, p.meta?.malzeme && `Malzeme: ${p.meta.malzeme}`, tedarikci && `Tedarikçi: ${tedarikci}`].filter(Boolean).join(' · ');
+  const cizimler = useStudyoParcasi(p.meta?.malzemeNo ?? null), rev = guncelRevizyon(cizimler.data?.resimler ?? []) || p.rev;
+  const bilgi = [rev && `Rev ${rev}`, p.meta?.sinif, p.meta?.malzeme && `Malzeme: ${p.meta.malzeme}`, tedarikci && `Tedarikçi: ${tedarikci}`].filter(Boolean).join(' · ');
   const muayeneler = kayitlar.filter((k) => MUAYENE_TURLERI.has(k.tur)), formlar = kayitlar.filter((k) => k.tur === 'form');
   const suren = p.insp.filter((i) => !kilitliMi('insp', i));
   const acilan = olay === null ? undefined : olayBul(olaylar, olay);
@@ -72,8 +74,8 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
   return (
     <>
       <SayfaBasligi
-        baslik={`${p.no} ${p.ad}`.trim()} geri={{ etiket: 'Parçalar', yap: geri }} alt={<>{bilgi && <span>{bilgi} </span>}<Rozet ton={rozetTonu(durum.ton)}>{durum.metin}</Rozet></>}
-        birincil={yetki.yaz ? { etiket: 'Ölçüm yap', simge: 'ruler', yap: olcumYap } : undefined}
+        baslik={`${p.no} ${p.ad}`.trim()} geri={{ etiket: 'Parçalar', yap: geri }} alt={<><Rozet ton={rozetTonu(durum.ton)}>{durum.metin}</Rozet>{bilgi && <span> {bilgi}</span>}</>}
+        birincil={yetki.yaz ? { etiket: 'Ölçüm yap', yap: olcumYap } : undefined}
         eylemler={[
           ...(yetki.yaz ? [{ anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert' as const, sec: () => { bildirimYaz(true); } }] : []),
           { anahtar: 'studyo', baslik: 'Resim ve modeli aç', simge: 'cube' as const, sec: studyo },
@@ -81,8 +83,8 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
         ]}
       />
       {suren.length > 0 && (
-        <Bant ton="uyari" baslik="Süren ölçüm">
-          {suren.map((i, n) => <span key={i._id}>{n > 0 && ', '}<button type="button" className="tc-km1-baglanti" onClick={() => { git('muayeneler', { ac: i._id }); }}>{i.no}</button></span>)}
+        <Bant ton="uyari">
+          <b>{yetki.yaz ? 'Ölçüme devam:' : 'Süren ölçüm:'}</b> {suren.map((i, n) => <span key={i._id}>{n > 0 && ', '}<button type="button" className="tc-km1-baglanti" onClick={() => { git('muayeneler', { ac: i._id }); }}>{i.no}</button></span>)}
         </Bant>
       )}
       <Kart>
@@ -110,7 +112,7 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
         </div>
       </Kart>
       {acilan && <KayitPenceresi key={olay} veri={veri} yetki={yetki} o={acilan} kapat={() => { olayYaz(null); }} />}
-      {bildirim && <BildirimFormu veri={veri} yetki={yetki} on={{ parcaNo: p.no, parcaAdi: p.ad, tedarikci: p.tedarikci, rev: p.rev }} kapat={() => { bildirimYaz(false); }} acildi={(kimlik) => { bildirimYaz(false); olayYaz(kimlik); }} />}
+      {bildirim && <BildirimFormu veri={veri} yetki={yetki} on={{ parcaNo: p.no, parcaAdi: p.ad, tedarikci: p.tedarikci, rev }} kapat={() => { bildirimYaz(false); }} acildi={(kimlik) => { bildirimYaz(false); olayYaz(kimlik); }} />}
     </>
   );
 }
@@ -162,7 +164,7 @@ function Belgeler({ parca: p, kayitlarda, formlar, formAc, veri, yetki }: { parc
   return (
     <div className="tc-km1-sekme-ic">
       <p className="tc-km1-soluk">
-        Parçaya ait malzeme, özel proses ve test belgeleri. Lot, muayene ve NCR kayıtlarına eklenen belgeler ve fotoğraflar da burada listelenir.
+        Parçaya ait malzeme, özel proses ve test belgeleri. Lot, muayene ve uygunsuzluk kayıtlarına eklenen belgeler ve fotoğraflar da burada listelenir.
       </p>
       <Ekler veri={veri} yetki={yetki} kol="parca" kimlik={p.meta?._id || parcaKimligi(p.no)} no={p.no} parcaNo={p.no} tur="Malzeme sertifikası" />
       {kayitlarda.length > 0 && (

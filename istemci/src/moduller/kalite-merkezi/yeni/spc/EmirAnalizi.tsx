@@ -77,7 +77,7 @@ export function EmirAnalizi({ veri, parcaNo }: { veri: KmVerisi; parcaNo?: numbe
           : resim === undefined ? <p className="tc-km2-kucuk">Bu parçanın balonlanmış resmi yok.</p>
             : (
               <>
-                <p className="tc-km2-ipucu">Grafik ve rapor için tablodan karakteristik seçin.</p>
+                <p className="tc-km2-ipucu">Grafik ve rapor için tablodan ölçü seçin.</p>
                 <YeterlilikTablosu key={resim.id} resim={resim} secili={secim?.no ?? null} satirSec={(s) => { secimYaz({ no: s.no }); }} />
                 <div ref={ayrinti} className="tc-km2-hedef">
                   {secim !== null && <KarakteristikAyrintisi veri={veri} resim={resim} no={secim.no} pn={kart?.kod ?? String(malzemeNo)} pa={kart?.ad ?? ''} />}

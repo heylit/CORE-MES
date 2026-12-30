@@ -1,5 +1,6 @@
 import { parcaAnahtari, type ParcaOzeti } from '../kurallar.ts';
 import type { PpapDosyaOzeti } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { BelgeKaydi } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
 
@@ -31,6 +32,11 @@ export const sinifKritikMi = (sinif: string): boolean => sinif.toLocaleLowerCase
 // Parçanın dosyaları yeniden eskiye; listede açık olan yeğlenir. Malzeme kartına bağlanmamış parça numarasıyla bulunur.
 export const parcaninDosyalari = <D extends Pick<PpapDosyaOzeti, 'id' | 'malzemeNo' | 'parcaKodu'>>(l: readonly D[], p: Pick<ParcaOzeti, 'k' | 'meta'>): D[] =>
   l.filter((d) => (p.meta?.malzemeNo === undefined ? d.parcaKodu !== null && parcaAnahtari(d.parcaKodu) === p.k : d.malzemeNo === p.meta.malzemeNo)).sort((a, b) => b.id - a.id);
+
+// Önce yürürlükteki revizyon, onda en çok ölçülü resim.
+export const etkinResimler = (l: readonly KmResim[]): KmResim[] =>
+  l.filter((r) => r.aktif).sort((a, b) => Number(a.eski ?? false) - Number(b.eski ?? false) || b.balonlar.length - a.balonlar.length || b.id - a.id);
+export const guncelRevizyon = (l: readonly KmResim[]): string => etkinResimler(l).find((r) => r.eski !== true && r.tur === 'resim' && r.revizyon)?.revizyon ?? '';
 
 export const PARCA_SEKMELERI = { olcu: 'Ölçüler ve resim', muayene: 'Muayeneler', ncr: 'Uygunsuzluk', ppap: 'PPAP', analiz: 'Ölçüm analizi', belge: 'Belgeler' } as const;
 export type ParcaSekmesi = keyof typeof PARCA_SEKMELERI;

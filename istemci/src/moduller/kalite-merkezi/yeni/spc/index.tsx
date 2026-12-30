@@ -12,7 +12,7 @@ import './spc.css';
 const tolerans = (x: Seri) => `${sayiMetni(x.nom)} −${sayiMetni(x.nom - x.lo)} / +${sayiMetni(x.hi - x.nom)}`;
 
 const ESKI_SUTUNLARI: readonly Sutun<Seri>[] = [
-  { anahtar: 'ad', baslik: 'Karakteristik', hucre: (x) => <b>{x.ad}</b> },
+  { anahtar: 'ad', baslik: 'Ölçü', hucre: (x) => <b>{x.ad}</b> },
   { anahtar: 'pn', baslik: 'Parça', hucre: (x) => <>{x.pn}<span className="tc-km2-iki">{x.pa}</span></> },
   { anahtar: 'tol', baslik: 'Tolerans', hucre: tolerans },
   { anahtar: 'n', baslik: 'n', hucre: (x) => x.n, hizala: 'sag' },

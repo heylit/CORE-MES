@@ -237,6 +237,16 @@ describe('Parça sayfası', () => {
     expect((await screen.findAllByDisplayValue(/DNM-01/)).length).toBeGreaterThan(0);
   });
 
+  it('revizyon yürürlükteki resimden gelir; başlıkta ve bildirimde yazar', async () => {
+    const o = parcali();
+    o.studyo!.parcalar = { 61: { resimler: [resim(9, { eski: true, revizyon: 'A' }), resim(1)], numunePlanlari: [], alinmamis: 0 } };
+    await parcayiAc(MUAYENECI, {}, o, 'DNM-61');
+    expect(await screen.findByText(/^\s*Rev B/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Uygunsuzluk bildir' }));
+    expect(await screen.findByDisplayValue('B')).toBeTruthy();
+  });
+
   it('PPAP: yalnız bu parçanın dosyaları; dosyası olmayanda yazan açar, okuyan açamaz', async () => {
     await parcayiAc(MUAYENECI, {}, parcali({}, [dosya(3, 61), dosya(5, 61, { pswDurumu: 'ret' }), dosya(4, 62)]), 'DNM-61');
     fireEvent.click(sekme(/^PPAP \(1\)$/));
@@ -260,7 +270,7 @@ describe('Parça sayfası', () => {
     const seri = (id: string, parcaNo: string, char: string) => ({ _id: id, parcaNo, parcaAdi: 'Deneme', char, nominal: 10, altTol: 0.1, ustTol: 0.1, degerler: [10, 10.01, 9.99], tarih: '2026-10-01' });
     await parcayiAc(MUAYENECI, { spc: [seri('q1', 'DNM-61', 'Delik'), seri('q2', 'DNM-62', 'Kanal')] }, parcali(), 'DNM-61');
     fireEvent.click(sekme(/^Ölçüm analizi$/));
-    expect(await screen.findByText(/tablodan karakteristik seçin/)).toBeTruthy();
+    expect(await screen.findByText(/tablodan ölçü seçin/)).toBeTruthy();
     expect(screen.queryByLabelText('Parça')).toBeNull();
   });
 

@@ -3,6 +3,7 @@ import type { KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-st
 import { DurumKutusu, Dugme, kisaParca, Rozet, Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useStudyoParcasi } from '../../studyo/veri.ts';
 import type { ParcaOzeti } from '../kurallar.ts';
+import { etkinResimler } from './parca.ts';
 
 type Resim = KmStudyoParcaCevabi['resimler'][number];
 type Balon = Resim['balonlar'][number];
@@ -28,7 +29,7 @@ export function Olculer({ parca: p, yazar, studyo }: Ozellikler) {
   const no = p.meta?.malzemeNo ?? null;
   const sorgu = useStudyoParcasi(no);
   const [resimId, resimIdYaz] = useState<number | null>(null);
-  const etkin = (sorgu.data?.resimler ?? []).filter((r) => r.aktif).sort((a, b) => Number(a.eski ?? false) - Number(b.eski ?? false) || b.balonlar.length - a.balonlar.length || b.id - a.id);
+  const etkin = etkinResimler(sorgu.data?.resimler ?? []);
   const teknik = etkin.filter((r) => r.tur === 'resim'), modeller = etkin.filter((r) => r.tur === 'model');
   const resim = etkin.find((r) => r.id === resimId) ?? etkin[0];
   if (no !== null && sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
