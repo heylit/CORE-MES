@@ -93,8 +93,9 @@ export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly n
        SELECT a.malzeme, a.statu, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
         WHERE a.konum = $2 AND a.emir = ANY($3::int[]) GROUP BY a.emir, a.malzeme, a.parti, a.statu, a.kalite HAVING sum(a.m) < 0) n GROUP BY 1, 2`, [malzemeIdler, konumId, emirler]);
 // 5572: lotun kendi kabullerinin, son reddinden beri kaldırdığı kırmızı; malzeme ve statü başına. redler, kalkanlar: lotun kendi kararlarının başlıkları.
-// Aynı parçalarda başka lotun da (bölünmüş işin öteki payı, kol) reddi yoksa null: kırmızının hepsi bu lotundur.
-export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], redler: readonly string[], kalkanlar: readonly string[]): Promise<StatuMiktari[] | null> {
+// Aynı parçalarda başka lotun da (bölünmüş işin öteki payı, kol) reddi yoksa null: kırmızının hepsi bu lotundur. bolunmus (5625): lot reddedildikten sonra iş
+// bölündüyse kolun parçası da bu lotun reddindedir; kolun kendi reddi olmasa da lot yalnız kendi adedini kaldırır.
+export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], redler: readonly string[], kalkanlar: readonly string[], bolunmus: boolean): Promise<StatuMiktari[] | null> {
   const satirlar = await db.sorgu<{ malzemeId: number; statuId: number | null; kendi: boolean; ret: boolean; miktar: string }>(
     `WITH h AS (
        SELECT h.id, h.malzeme_id, h.hedef_statu_id, h.miktar, h.hedef_kalite_durumu = 'red' AS ret, EXISTS (SELECT 1 FROM unnest($4::text[]) AS r(baslik) WHERE starts_with(h.aciklama, r.baslik)) AS kendi
@@ -102,7 +103,7 @@ export async function lotunKalkani(db: Db, konumId: number, malzemeIdler: readon
         WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = $2 AND h.kaynak_konum_id = $2 AND h.uretim_emri_id = ANY($3::int[]) AND h.aciklama LIKE '${LOT_REDDI}%')
      SELECT malzeme_id AS "malzemeId", hedef_statu_id AS "statuId", kendi, ret, sum(miktar)::text AS miktar FROM h
       WHERE ret OR (kendi AND id > COALESCE((SELECT max(id) FROM h WHERE ret AND kendi), 0)) GROUP BY 1, 2, 3, 4`, [malzemeIdler, konumId, emirler, [...redler, ...kalkanlar]]);
-  return satirlar.some((x) => x.ret && !x.kendi) ? satirlar.filter((x) => !x.ret).map(({ malzemeId, statuId, miktar }) => ({ malzemeId, statuId, miktar })) : null;
+  return bolunmus || satirlar.some((x) => x.ret && !x.kendi) ? satirlar.filter((x) => !x.ret).map(({ malzemeId, statuId, miktar }) => ({ malzemeId, statuId, miktar })) : null;
 }
 // Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
 // kısmı düşülür. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce
