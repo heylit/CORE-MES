@@ -1,10 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { RfqAyrintisi, RfqEkleGovdesi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, FormBolumu, FormHucre, FormIzgara, FormKarti, GitBaglantisi, Girdi, KalemTablosu, KayitHatasi, OzetliForm, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
-import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import { CokSatir, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, KayitHatasi, OzetliForm, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useAcilisKaydi } from '../../ortak/veri/acilis-kaydi.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
@@ -20,6 +19,7 @@ import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
+import { OzetliBolum } from './OzetliBolum.tsx';
 import { rfqFormuOzeti } from './rfq-formu-ozeti.ts';
 import { gecmisAsamaUyarisi } from './rfq-gorunum.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
@@ -126,11 +126,6 @@ function useAyniRfqlar(firmaId: number | null, musteriRfqNo: string, kendisi: nu
 const kucukHarf = (m: string | null): string => (m ?? '').trim().toLocaleLowerCase('tr');
 const GECMIS_TARIH = 'Tarih geçmiş; yanlış yazılmadıysa kaydedebilirsiniz.';
 
-// Yeni RFQ özetli formun kartlarında, kayıtlı RFQ'nun yerinde düzenlemesi kaydın kendi bölümlerinde çizilir.
-function Bolum({ yeni, simge, baslik, not, children }: { yeni: boolean; simge: SimgeAdi; baslik: string; not?: string; children: ReactNode }) {
-  return yeni ? <FormKarti simge={simge} baslik={baslik} not={not}>{children}</FormKarti> : <FormBolumu baslik={not === undefined ? baslik : `${baslik} · ${not}`}>{children}</FormBolumu>;
-}
-
 // 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler RFQ klasöründedir (dilim 2b).
 // Yeni RFQ kendi sayfasında açılır; kayıtlı RFQ'nun bilgileri ve kalemleri RFQ sekmesinde yerinde düzenlenir (4001-1 a, `kapat` verilir).
 export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kapat?: () => void }) {
@@ -196,7 +191,7 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
 
   const kartlar = (
     <>
-        <Bolum yeni={rfq === null} simge="building" baslik="Müşteri ve konu">
+        <OzetliBolum ozetli={rfq === null} simge="building" baslik="Müşteri ve konu">
           <FormIzgara>
             <FormHucre genislik="yarim" git="musteri">
               {rfq === null
@@ -220,8 +215,8 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
             <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={rfq !== null} {...(rfq === null ? {} : { ipucu: kayitliKodIpucu('RFQ', rfq.no, rfq.firmaKodu) })} /></FormHucre>
             <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={rfq === null ? 1 : 2} placeholder="Müşterinin teknik isterleri, revizyon, malzeme, kaplama" {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>
-        </Bolum>
-        <Bolum yeni={rfq === null} simge="list" baslik="Kalemler" not={`${String(d.kalemler.length)} kalem`}>
+        </OzetliBolum>
+        <OzetliBolum ozetli={rfq === null} simge="list" baslik="Kalemler" not={`${String(d.kalemler.length)} kalem`}>
           {/* Ctrl+Enter kaydeder, Shift+Enter öncekine döner; ikisi formun tuşudur. */}
           <div ref={klavye.kap} className="tc-spk tc-spk-tek" data-git="kalemler" onKeyDown={(o) => { if (rfq !== null || (!o.ctrlKey && !o.metaKey && !o.shiftKey)) klavye.tusa(o); }}>
           <KalemTablosu
@@ -286,7 +281,7 @@ export function RfqGirisi({ rfq: canli, kapat }: { rfq: RfqAyrintisi | null; kap
           />
           <p className="tc-spk-ipucu">Excel'den satırları kod kutusuna yapıştırın: kod, miktar.</p>
           </div>
-        </Bolum>
+        </OzetliBolum>
     </>
   );
   if (kapat !== undefined && rfq !== null) {

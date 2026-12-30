@@ -22,7 +22,7 @@ import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts
 import {
   grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, beklenenAdimlar, oncekiBekleniyor,
-  listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi, fasonMu,
+  bizdeMuayeneMi, listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi, terminaleGiderMi, fasonMu,
 } from './kurallar.ts';
 import type { HazirlikHali, SistemStatusu } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -162,7 +162,7 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
   const idler = emirler.map((e) => e.id);
   const satirlar = grupla(await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId), (i) => i.uretimEmriId);
   const adimlar = new Map(idler.map((id) => [id, [...(satirlar.get(id) ?? [])].sort((a, b) => a.sira - b.sira)]));
-  const calisma = new Map((await s.adimDurumlariGetir(db, idler)).map((a) => [a.id, a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null]));
+  const calisma = new Map((await s.adimDurumlariGetir(db, idler)).map((a) => [a.id, a.durum === 'calisiyor' && !a.bizdeMuayene ? calismaDurumu(a.sonOlay) : null]));
   const fason = new Map((await s.fasondakiAdetler(db, idler)).map((h) => [h.isEmriId, h.adet]));
   const haller = await emirlerinHazirliklari(db, new Map([...adimlar].map(([id, l]) => [id, l.map((i) => i.id)])));
   const tedarik = await adimTedarikleri(db, adimlar);
@@ -182,11 +182,11 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
     return b === null || b.an <= simdi ? null : b.an;
   };
   const sistem = new Map(isEmirleri.map((i) => [i.id, adimSistemStatusu({
-    durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: fasonMu(i) && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
+    durum: bizdeMuayeneMi(i) && i.durum === 'calisiyor' ? 'bekliyor' : i.durum, calisma: calisma.get(i.id) ?? null, fasonda: fasonMu(i) && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
     hal: new Map<HazirlikMaddesi, HazirlikHali>([...(haller.get(i.id) ?? [])].map(([m, h]) => [m, h.hal])),
     oncekiBekleniyor: oncekiBekleniyor(onculleri(i), isEmirleri),
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
-    bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id),
+    bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id) || (bizdeMuayeneMi(i) && i.durum === 'calisiyor'),
     gonderilmedi: terminalHali(i, kalite, terminalde).terminal === 'gonderilmedi',
     hazirlikDurusu: hazirlikDuruslari.get(i.id)?.neden ?? null,
   })]));

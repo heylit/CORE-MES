@@ -18,7 +18,9 @@ import { hammaddeStokOlculeri, malzemeOzetleri, musteriKartlari, type HammaddeSt
 import { adaySirala, artikOlcusu, artikPayi, karsilanan, olcuEslestir, parcaIcinStok, type OlcuIstegi } from '../olcu-kurallar.ts';
 import { ayirmaGeriAcilisi, ayirmaPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { ayrilanOku, depoStogu, type Ayrilan, type DepoStogu } from './depo-stogu.ts';
 import { firmayaVerilmeyenler, isteKullanilmayanlar } from './musteri-mali.ts';
+import { isinMusterisi } from './parti-sahibi.ts';
 
 const olculuMu = (f: string): f is OlculuForm => (OLCULU_FORMLAR as readonly string[]).includes(f);
 const sayiNesnesi = (o: Readonly<Record<string, unknown>>): Record<string, number> =>
@@ -28,18 +30,7 @@ const kesitTamMi = (form: OlculuForm, o: Readonly<Record<string, unknown>>) => F
 const PAY_DISI_SINIRI = 3;
 
 // onbellek: ihtiyaç kuyruğu aynı formun kartlarını her kalemde yeniden okumasın diye (form -> kartlar).
-// Açık ayırma isteklerinin tuttuğu stok: malzeme başına stok biriminde miktar ve ayrılmış artıklar.
-export interface Ayrilan { stok: Map<number, number>; artik: Set<number> }
-async function ayrilanOku(db: Db): Promise<Ayrilan> {
-  const a: Ayrilan = { stok: new Map(), artik: new Set() };
-  for (const k of await sorgular.acikAyirmaKaynaklari(db)) {
-    if (k.artikId !== null) a.artik.add(k.artikId);
-    else if (k.stokMiktari !== null) a.stok.set(k.malzemeNo, (a.stok.get(k.malzemeNo) ?? 0) + k.stokMiktari);
-  }
-  return a;
-}
-
-export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, onbellek?: Map<string, HammaddeStokOlcusu[]>, ayrilanHazir?: Ayrilan, haric?: ReadonlySet<number>): Promise<OlcuAramaCevabi> {
+export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, onbellek?: Map<string, HammaddeStokOlcusu[]>, ayrilanHazir?: Ayrilan, haric?: ReadonlySet<number>, musterisi?: () => Promise<number | null>): Promise<OlcuAramaCevabi> {
   const olcu: Partial<Record<OlcuAnahtari, number>> = {};
   for (const k of OLCU_ANAHTARLARI) if (s[k] !== undefined) olcu[k] = s[k];
   const f = FORM_OLCULERI[s.form];
@@ -57,9 +48,10 @@ export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, o
   const olcusuzKart = kartlar.filter((k) => !kesitTamMi(s.form, k.olcu)).length;
   const olculu = kartlar.filter((k) => kesitTamMi(s.form, k.olcu));
   const nolar = olculu.map((k) => k.malzemeNo);
-  const stoklar = nolar.length === 0 ? [] : await sorgular.kullanilabilirStoklar(db, nolar);
   const ayrilan = ayrilanHazir ?? await ayrilanOku(db);
-  const artiklar = nolar.length === 0 || s.artik !== 'evet' ? [] : await sorgular.acikArtiklar(db, nolar);
+  const stoklar = await depoStogu(db, nolar, ayrilan);
+  const musteri = musterisi === undefined ? undefined : stoklar.musterili ? await musterisi() : null;
+  const artiklar = nolar.length === 0 || s.artik !== 'evet' ? [] : await stoklar.artiklari(await sorgular.acikArtiklar(db, nolar), musteri);
   const ozetler = await malzemeOzetleri(db, nolar);
   const kartHaritasi = new Map(olculu.map((k) => [k.malzemeNo, k]));
   const aday = (k: HammaddeStokOlcusu, a: Omit<OlcuAdayi, 'malzemeNo' | 'kod' | 'ad' | 'kalite' | 'form' | 'durum' | 'fazla' | 'fireYuzde' | 'parcaSayisi'>,
@@ -77,15 +69,14 @@ export async function olcuyleAra(db: Db, s: z.output<typeof olcuAramaSorgusu>, o
     paylar.set(ar.malzemeId, once === null || p === null ? null : (once ?? 0) + p);
   }
   const adaylar: OlcuAdayi[] = [];
-  for (const st of stoklar) {
-    const k = kartHaritasi.get(st.malzemeId);
-    if (k === undefined) continue;
+  for (const [malzemeNo, k] of kartHaritasi) {
+    const st = stoklar.oku(malzemeNo, musteri);
+    if (st === null) continue;
     // Ayırma isteğinin tuttuğu stok miktarı da düşülür; ayrılmış artığın payı yukarıda zaten düşüldü.
-    const pay = paylar.get(st.malzemeId) ?? 0;
-    const kalan = Number(st.miktar) - (pay ?? 0) - (ayrilan.stok.get(st.malzemeId) ?? 0);
+    const kalan = st.bos - (paylar.get(malzemeNo) ?? 0);
     if (kalan <= 1e-9) continue;
     const a = aday(k, {
-      kaynak: 'stok', olcu: sayiNesnesi(k.olcu), miktar: String(Math.round(kalan * 10000) / 10000), birim: ozetler.get(st.malzemeId)?.birim ?? null, konumlar: st.konumlar,
+      kaynak: 'stok', olcu: sayiNesnesi(k.olcu), miktar: String(Math.round(kalan * 10000) / 10000), birim: ozetler.get(malzemeNo)?.birim ?? null, konumlar: st.konumlar,
       artikId: null, ilkGiris: st.ilkGiris,
     }, k.yogunluk);
     if (a !== null) adaylar.push(a);
@@ -163,15 +154,16 @@ function ihtiyacDurumu(karsilanan: number | null, gereken: number): IhtiyacDurum
 }
 interface Baglam {
   kartlar: Map<number, HammaddeStokOlcusu>; onbellek: Map<string, HammaddeStokOlcusu[]>; ozetler: Awaited<ReturnType<typeof malzemeOzetleri>>;
-  stoklar: Map<number, sorgular.KullanilabilirStokHam>; ayrilan: Ayrilan; sahipler: Map<number, number>;
+  stoklar: DepoStogu; ayrilan: Ayrilan; sahipler: Map<number, number>;
 }
 async function baglamKur(db: Db, nolar: number[]): Promise<Baglam> {
   const hepsi = await hammaddeStokOlculeri(db, OLCULU_FORMLAR);
   const ozetler = await malzemeOzetleri(db, nolar);
-  const stoklar = new Map((await sorgular.kullanilabilirStoklar(db, nolar)).map((x) => [x.malzemeId, x]));
+  const ayrilan = await ayrilanOku(db);
+  const stoklar = await depoStogu(db, nolar, ayrilan);
   return {
     kartlar: new Map(hepsi.map((k) => [k.malzemeNo, k])), onbellek: new Map(OLCULU_FORMLAR.map((f) => [f, hepsi.filter((k) => k.form === f)])),
-    ozetler, stoklar, ayrilan: await ayrilanOku(db), sahipler: await musteriKartlari(db),
+    ozetler, stoklar, ayrilan, sahipler: await musteriKartlari(db),
   };
 }
 // Kalemin değerlendirmesi ve karşılamada kullanılacak kaynaklar (sıra: en uygun aday önce).
@@ -187,19 +179,20 @@ async function kalemiDegerlendir(db: Db, k: StokKontroluKalemi, b: Baglam): Prom
   const ozet = b.ozetler.get(k.malzemeNo);
   const gereken = Number(k.miktar);
   const haric = await isteKullanilmayanlar(db, b.sahipler, k.uretimEmriId);
+  const musterisi = (): Promise<number | null> => isinMusterisi(db, k.uretimEmriId);
   const temel = {
     kaynak: 'satin-alma' as const, talepId: k.talepId, talepNo: k.talepNo, baslik: k.baslik, kalemId: k.kalemId, ad: k.ad, malzemeNo: k.malzemeNo,
     kod: ozet?.kod ?? String(k.malzemeNo), miktar: k.miktar, birim: k.birim, uretimEmriId: k.uretimEmriId, ihtiyacTarihi: k.ihtiyacTarihi,
     engel: k.engel,
   };
   if (kart === undefined || !olculuMu(kart.form) || !kesitTamMi(kart.form, kart.olcu)) {
-    const st = haric.has(k.malzemeNo) ? undefined : b.stoklar.get(k.malzemeNo);
+    const st = haric.has(k.malzemeNo) ? null : b.stoklar.oku(k.malzemeNo, b.stoklar.musterili ? await musterisi() : null);
     const birimTutar = ayniBirim(ozet?.birim ?? null, k.birim);
-    const eldeki = Math.max(0, Number(st?.miktar ?? 0) - (b.ayrilan.stok.get(k.malzemeNo) ?? 0));
+    const eldeki = Math.max(0, st?.bos ?? 0);
     const karsilanan = birimTutar ? Math.min(gereken, eldeki) : null;
     return {
       satir: { ...temel, form: kart?.form ?? null, kalite: kart?.kalite ?? null, olcu: kart === undefined ? {} : sayiNesnesi(kart.olcu),
-        durum: ihtiyacDurumu(karsilanan, gereken), karsilanan, enIyi: null, adaySayisi: st === undefined || eldeki <= 1e-9 ? 0 : 1 },
+        durum: ihtiyacDurumu(karsilanan, gereken), karsilanan, enIyi: null, adaySayisi: st === null || eldeki <= 1e-9 ? 0 : 1 },
       kaynaklar: birimTutar && eldeki > 1e-9 ? [{ aday: null, malzemeNo: k.malzemeNo, kod: temel.kod, kapasite: eldeki, konumlar: st?.konumlar ?? [] }] : [],
       parca: null,
     };
@@ -218,7 +211,7 @@ async function kalemiDegerlendir(db: Db, k: StokKontroluKalemi, b: Baglam): Prom
     ...(adetli && boy !== undefined ? { parcaBoyu: boy } : {}),
     ...(adetli && en !== undefined ? { parcaEni: en } : {}),
   };
-  const r = await olcuyleAra(db, sorgu, b.onbellek, b.ayrilan, haric);
+  const r = await olcuyleAra(db, sorgu, b.onbellek, b.ayrilan, haric, musterisi);
   const icinde = r.adaylar.filter((a) => a.durum !== 'pay-disi');
   let karsilanan: number | null = null;
   let kaynaklar: Degerlendirme['kaynaklar'] = [];
@@ -387,27 +380,26 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
   }
   if (acilacak.length === 0) return;
   const nolar = [...new Set(acilacak.map((a) => a.k.malzemeNo))];
-  const stoklar = new Map((await sorgular.kullanilabilirStoklar(db, nolar)).map((x) => [x.malzemeId, x]));
   const ozetler = await malzemeOzetleri(db, nolar);
-  const ayrilan = await ayrilanOku(db);
+  const stoklar = await depoStogu(db, nolar, await ayrilanOku(db));
   for (const { k, miktar, acik } of acilacak) {
-    const st = stoklar.get(k.malzemeNo);
+    const st = stoklar.oku(k.malzemeNo, g.firmaId);
     const kartBirimi = ozetler.get(k.malzemeNo)?.birim ?? null;
     const birim = k.birim ?? kartBirimi;
-    if (st === undefined || birim === null || !ayniBirim(kartBirimi ?? birim, birim)) continue;
-    const eldeki = Math.max(0, Number(st.miktar) - (ayrilan.stok.get(k.malzemeNo) ?? 0) + Number(acik?.miktar ?? 0));
+    if (st === null || birim === null || !ayniBirim(kartBirimi ?? birim, birim)) continue;
+    const eldeki = Math.max(0, st.bos + Number(acik?.miktar ?? 0));
     const al = yuvarla4(Math.min(miktar, eldeki));
     if (al <= Number(acik?.miktar ?? 0) + 1e-9) continue;
     if (acik !== undefined) {
       await iptal(acik, SIPARIS_AYIRMA_NEDENI.miktarArtti);
-      ayrilan.stok.set(k.malzemeNo, (ayrilan.stok.get(k.malzemeNo) ?? 0) - Number(acik.miktar));
+      stoklar.ayir(k.malzemeNo, g.firmaId, -Number(acik.miktar));
     }
     const r = await sorgular.siparisAyirmaIstegiEkle(db, {
       siparisId: g.siparisId, siparisSatiriId: k.id, siparisNo: g.siparisNo, kalemAd: k.ad.slice(0, 160), malzemeId: k.malzemeNo, miktar: String(al), birim,
       kaynaklar: [{ malzemeNo: k.malzemeNo, artikId: null, stokMiktari: al, karsilanan: al, konumlar: st.konumlar }], kisiId,
     });
     if (r === null) throw new Error('Ayırma isteği yazılamadı.');
-    ayrilan.stok.set(k.malzemeNo, (ayrilan.stok.get(k.malzemeNo) ?? 0) + al);
+    stoklar.ayir(k.malzemeNo, g.firmaId, al);
   }
 }
 

@@ -113,9 +113,9 @@ export function dizilimKur({ roller, widgetlar, komutlar, secim }: {
   };
 }
 
-// Şeritte ve alçaltılmış masaüstü penceresinde duran sayılar. Mini panonun tek sayısı yoktur, oraya çıkmaz.
+// Şeritte ve küçük masaüstü penceresinde duran sayılar. Mini panonun tek sayısı yoktur, oraya çıkmaz.
 const SERIT_SAYISI = 3;
-export const seritWidgetlari = (cizilen: readonly WidgetTanimi[]): WidgetTanimi[] => cizilen.filter((w) => w.mini === undefined).slice(0, SERIT_SAYISI);
+export const seritWidgetlari = (cizilen: readonly WidgetTanimi[], enCok = SERIT_SAYISI): WidgetTanimi[] => cizilen.filter((w) => w.mini === undefined).slice(0, enCok);
 
 // Masaüstü penceresi herkesin göreceği yerdedir: yalnız kaynağı izin veren widget çıkar, dikkat listesi kaynak kaynak süzülür.
 const masaustuneCikar = (k: { masaustu?: Masaustu }): boolean => k.masaustu === 'evet' || k.masaustu === 'sade';

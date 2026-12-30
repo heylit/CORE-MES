@@ -246,8 +246,16 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 }
 // 5279: başka iş için istasyona getirilmiş hammaddenin gönderimi. Binde bir, birim çevriminin artığıdır; sorulmaz.
 export const YUVARLAMA_ARTIGI = 1n;
-export const onaydanCokMu = (eksilen: ReadonlyMap<number, bigint>, onay: readonly { uretimEmriId: number; miktar: string }[]): boolean =>
-  [...eksilen].some(([is, m]) => !onay.some((o) => Number(o.uretimEmriId) === is && binde(o.miktar) >= m));
+export interface BaskaIsEksigi { malzemeId: number; uretimEmriId: number; miktar: bigint }
+// Malzemesi yazılmamış onay yalnız tek malzeme sorulmuşsa geçer. Aynı işten hem depodaki hem istasyondaki malzeme gidiyorsa onayları toplanır.
+export function onaydanCokMu(eksilen: readonly BaskaIsEksigi[], onay: readonly { uretimEmriId: number; miktar: string; malzemeId?: number | undefined }[]): boolean {
+  const tek = new Set(eksilen.map((x) => x.malzemeId)).size === 1;
+  return eksilen.some((x) => {
+    const giden = eksilen.reduce((t, y) => (y.malzemeId === x.malzemeId && y.uretimEmriId === x.uretimEmriId ? t + y.miktar : t), 0n);
+    const verilen = onay.reduce((t, o) => (Number(o.uretimEmriId) === x.uretimEmriId && (o.malzemeId === undefined ? tek : Number(o.malzemeId) === x.malzemeId) ? t + binde(o.miktar) : t), 0n);
+    return verilen < giden;
+  });
+}
 // Sayının okunuşuna göre iyelik eki: 4'ü, 6'sı, 9'u, 1,5'i (ondalıkta son okunan, ondalık kısımdır).
 export function sayiyaIyelik(sayi: string): string {
   const okunan = sayi.split(/[.,]/).at(-1)!.replace(/^0+(?=\d)/, '');
@@ -258,12 +266,16 @@ export function sayiyaIyelik(sayi: string): string {
   const ek = son === '' ? 'ı' : sifir === 0 ? birler[son]! : sifir === 1 ? onlar[son]! : sifir === 2 ? 'ü' : sifir < 6 ? 'i' : 'u';
   return `${sayi}'${ek}`;
 }
-export function baskaIsMetni(isler: readonly { emirNo: string; miktar: string; birim: string | null }[], eylem: 'gonder' | 'al'): string {
+// depoda: malzeme istasyona getirilmemiş, işin depodaki lotudur (5594). Birden çok malzemede her birinin adı yazılır.
+export function baskaIsMetni(isler: readonly { emirNo: string; miktar: string; birim: string | null; malzemeId?: number | undefined; malzemeAd?: string | null | undefined; depoda?: boolean }[], eylem: 'gonder' | 'al' | 'ver'): string {
   const kadar = (x: { miktar: string; birim: string | null }): string => (x.birim === null || adetBirimiMi(x.birim) ? sayiyaIyelik(sadeMiktar(x.miktar)) : `${sadeMiktar(x.miktar)} ${x.birim} kadarı`);
-  const parcalar = isler.map((x) => `${kadar(x)} ${x.emirNo}`).join(', ');
-  return `Bu malzemenin ${parcalar} için getirildi. ${eylem === 'al' ? 'Alırsanız' : 'Gönderirseniz'} ${isler.length === 1 ? 'o iş' : 'bu işler'} eksik kalır.`;
+  const tek = new Set(isler.map((x) => x.malzemeId)).size === 1;
+  const gruplar = new Map<string, (typeof isler)[number][]>();
+  for (const x of isler) { const g = `${String(x.malzemeId)}:${String(x.depoda === true)}`; gruplar.set(g, [...gruplar.get(g) ?? [], x]); }
+  const cumleler = [...gruplar.values()].map((l) => `${tek ? 'Bu malzemenin' : `${l[0]!.malzemeAd ?? `#${String(l[0]!.malzemeId)}`}:`} ${l.map((x) => `${kadar(x)} ${x.emirNo}`).join(', ')} için ${l[0]!.depoda === true ? 'depoda duruyor' : 'getirildi'}.`);
+  return `${cumleler.join(' ')} ${{ al: 'Alırsanız', gonder: 'Gönderirseniz', ver: 'Verirseniz' }[eylem]} ${new Set(isler.map((x) => x.emirNo)).size === 1 ? 'o iş' : 'bu işler'} eksik kalır.`;
 }
-export const baskaIsNotu = (emirNolar: readonly string[]): string => `${emirNolar.join(', ')} için getirilmişti`;
+export const baskaIsNotu = (emirNolar: readonly string[], depoda = false): string => `${emirNolar.join(', ')} için ${depoda ? 'depoda duruyordu' : 'getirilmişti'}`;
 // Kayıt notu 200 karakterdir; başa yazılan kesilmez.
 export const notuBasa = (bas: string | null, aciklama: string | null): string | null => (bas === null ? aciklama : [bas, aciklama].filter((x) => x !== null).join(' · ').slice(0, 200));
 

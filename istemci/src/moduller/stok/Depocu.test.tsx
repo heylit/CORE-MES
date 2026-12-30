@@ -175,7 +175,7 @@ describe('4868 depocu: Bırak', () => {
     fireEvent.click(await within(panel).findByRole('button', { name: /^ORN Torna: arabadaki/ }));
     await kontrolKutusu();
     await onayla();
-    const soru = await screen.findByRole('dialog', { name: 'Başka iş için getirildi' });
+    const soru = await screen.findByRole('dialog', { name: 'Başka işin malzemesi' });
     expect(within(soru).getByText(neden)).toBeTruthy();
     fireEvent.click(within(soru).getByRole('button', { name: 'Yine de gönder' }));
     await yazdi('1 kalem bırakıldı, yolda.');

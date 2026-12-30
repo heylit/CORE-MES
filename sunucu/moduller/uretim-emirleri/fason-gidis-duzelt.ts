@@ -6,7 +6,10 @@ import { bildirimGonder } from '../bildirim/disari.ts';
 import { fasonGidisiDuzeltildiBildir } from './emir-olaylari.ts';
 import type { FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';
 import { fasonBaglami, fasonKarnesiniYaz, gonderimiKaldi, ustuOnceKilitle } from './is-emri-servis.ts';
-import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonMu, fasonTersIhlali } from './kurallar.ts';
+import { FASON_TERS_DIS_ISLEM, FASON_TERS_GIDIS_DEGIL, FASON_TERS_TERSE, KAPANIS_KILITLI, fasonMu, fasonTersIhlali, disKontrolArdili,
+} from './kurallar.ts';
+import { firmaMuayeneHesabi } from './kaynakta-muayene/hesap.ts';
+import { gidisKararAltinda } from './kaynakta-muayene/kurallar.ts';
 import * as s from './sorgular.ts';
 
 export const FASON_TERS_YETKI = 'Gidişi düzeltmek için fason gidiş ve stok geri alma yetkisi gerekir.';
@@ -23,7 +26,7 @@ export async function fasonGidisDuzelt(
   if (!islemVarMi(kullanici, 'uretim-emirleri.fason') || !islemVarMi(kullanici, 'stok.geri-al')) throw yetkiYok(FASON_TERS_YETKI);
   if (g.eksiOnay === true && !islemVarMi(kullanici, 'stok.eksi-onayla')) throw yetkiYok('Stoğu eksiye düşürme onayı yetkiniz yok; müdür onaylar.');
   await ustuOnceKilitle(db, emirId);
-  const { isEmri, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
+  const { isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   if ((await s.kapanisBul(db, emirId))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const h = await s.fasonHareketiBul(db, hareketId);
   if (h === null) throw bulunamadi(FASON_TERS_HAREKET_YOK);
@@ -39,6 +42,9 @@ export async function fasonGidisDuzelt(
   const tersHareketId = await s.fasonHareketiEkle(db, {
     isEmriId, yon: 'gidis', adet: -adet, hurdaAdet: null, kisiId: kullanici.id, an: await s.anAl(db), tersHareketId: hareketId, gerekce,
   });
+  // 5526: kararı verilmiş parça gönderilmemiş sayılamaz.
+  const muayene = disKontrolArdili(hepsi, isEmri);
+  if (muayene?.muayene != null && (await firmaMuayeneHesabi(db, muayene, isEmriId)).eksik > 0) throw cakisma(gidisKararAltinda(muayene.opNo));
   const olay: FasonGidisiDuzeltildiOlayi = {
     tersHareketId, gidisHareketId: hareketId, isEmriId, uretimEmriId: emirId, firmaId: isEmri.fasonFirmaId, adet, net: g.dogruAdet, kararVar: isEmri.gkkKabulAdet !== null, oncekiIsEmriId,
     hedefKonumId: g.hedefKonumId ?? null, gidisIslemi: (await s.fasonHareketiIslemi(db, hareketId)) ?? '', gidisZamani: h.zaman, eksiOnay: g.eksiOnay === true, kisiId: kullanici.id, uyarilar: [],

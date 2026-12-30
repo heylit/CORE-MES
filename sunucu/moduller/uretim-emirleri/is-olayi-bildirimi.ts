@@ -3,10 +3,11 @@ import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
 import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
-import { fasonOzeti, kymTipiId } from './is-emri-servis.ts';
-import { disKontrolArdili, fasonMu, muayeneAdimiMi, muayeneBekleyeni, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
+import { kymTipiId } from './is-emri-servis.ts';
+import { acikEmirIhlali, disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
 import { tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
+import { firmaMuayeneHesabi } from './kaynakta-muayene/hesap.ts';
 import * as s from './sorgular.ts';
 
 // 3596: gerçekleşen iş olayları Bildirim Merkezi'ne. Olaylar varsayılan kapalıdır (3478-2 a); açılınca bitiren kişi kendisi almaz.
@@ -72,7 +73,7 @@ export async function birlesmeyleSonuclandi(db: Db, olay: { hedefEmirId: number;
 export const kaynaktaMuayeneKaynagi = (muayeneIsEmriId: number): string => `muayene:${String(muayeneIsEmriId)}`;
 const MUAYENE_GOREVI = 'uretim-emirleri.kaynakta-muayene-bekliyor';
 // Fason adımının muayene adımı ve muayene bekleyen adet; muayenesi yoksa null.
-async function fasonunMuayenesi(db: Db, isEmriId: number): Promise<{ fason: s.IsEmriSatiri; muayene: s.IsEmriSatiri; bekleyen: number; emirNo: string } | null> {
+async function fasonunMuayenesi(db: Db, isEmriId: number): Promise<{ fason: s.IsEmriSatiri; muayene: s.IsEmriSatiri; bekleyen: number; emirNo: string; emirAcik: boolean } | null> {
   const fason = await s.isEmriBul(db, isEmriId);
   if (fason === null) return null;
   const adimlar = await s.isEmirleriGetir(db, [fason.uretimEmriId]);
@@ -83,15 +84,22 @@ async function fasonunMuayenesi(db: Db, isEmriId: number): Promise<{ fason: s.Is
     : fason.kontrolTuru === 'kaynakta' ? adimlar.filter((a) => a.sira > fason.sira && otomatikMuayeneMi(a)).sort((a, b) => a.sira - b.sira)[0] : undefined;
   const emir = await s.ustEmirBul(db, fason.uretimEmriId);
   if (muayene === undefined || emir === null) return null;
-  const red = (await s.muayeneRedleri(db, [muayene.id])).get(muayene.id) ?? 0;
-  return { fason, muayene, bekleyen: muayeneBekleyeni(muayene, red, fasonOzeti(await s.fasonHareketleriGetir(db, [fason.id]))), emirNo: emir.emirNo };
+  return { fason, muayene, bekleyen: (await firmaMuayeneHesabi(db, muayene, fason.id)).bekleyen, emirNo: emir.emirNo, emirAcik: acikEmirIhlali(emir.durum, emir.arsiv) === null };
 }
-const muayeneGoreviYaz = (db: Db, g: { fason: s.IsEmriSatiri; muayene: s.IsEmriSatiri; emirNo: string }, metin: string, haric: number): Promise<number> => bildirimGonder(db, {
+const muayeneGoreviYaz = (db: Db, g: { fason: s.IsEmriSatiri; muayene: s.IsEmriSatiri; emirNo: string }, metin: string, haric: number | null): Promise<number> => bildirimGonder(db, {
   tur: MUAYENE_GOREVI, kayitNo: g.emirNo, baslik: `Kaynağında muayene: ${g.emirNo} · OP ${String(g.fason.opNo)}`.slice(0, 200), metin, haric, kaynakKimlik: kaynaktaMuayeneKaynagi(g.muayene.id),
 });
-// Onaylanmış muayenede bekleyen kalmadıysa (firmada hasar yazıldı, sonraki gidiş ters edildi) görev karar beklemez.
+// 5526: gidiş olmadan yeniden karar bekleyen parça (geri alınan karar, firmada yeniden işlenen ret) görevi yeniden açar. Kararı geri alan da alır:
+// kararı yine o verebilir.
+export async function muayeneGoreviniAc(db: Db, fasonIsEmriId: number): Promise<void> {
+  const g = await fasonunMuayenesi(db, fasonIsEmriId);
+  if (g === null || !g.emirAcik || g.bekleyen === 0) return;
+  await muayeneGoreviYaz(db, g, `${String(g.bekleyen)} adet yeniden muayene bekliyor; kararı yazılır.`, null);
+}
+// Onaylanmış muayenede bekleyen kalmadıysa (firmada hasar yazıldı, sonraki gidiş ters edildi) görev karar beklemez. Tanımlı muayenede ilk karardan
+// önce de: gidenin hepsi hasarlıysa karar verilecek parça yoktur.
 const bekleyensizGoreviKapat = async (db: Db, g: { muayene: s.IsEmriSatiri; bekleyen: number }): Promise<void> => {
-  if (g.muayene.durum === 'tamam' && g.bekleyen === 0) await bildirimKapat(db, { tur: MUAYENE_GOREVI, kaynakKimlik: kaynaktaMuayeneKaynagi(g.muayene.id) });
+  if ((g.muayene.durum === 'tamam' || g.muayene.muayene !== null) && g.bekleyen === 0) await bildirimKapat(db, { tur: MUAYENE_GOREVI, kaynakKimlik: kaynaktaMuayeneKaynagi(g.muayene.id) });
 };
 fasonHareketiDinle(async (db, olay) => {
   const h = await s.fasonHareketiBul(db, olay.hareketId);

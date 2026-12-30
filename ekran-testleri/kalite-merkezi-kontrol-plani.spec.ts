@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import { expect, kesilenBasliklar, masaustuDesteksiz, tasmaOlc, test } from './ortak.ts';
 
 // Kontrol planı penceresi (3848-3): Resim ve modeller ekranında araç çubuğundan açılır; üç genişlikte yatay taşma yok; düzenleme
 // açılır ve kaydetmeden kapanır (onaysız hesabın düzenleyememesi istemci testinde: örnek hesapların hepsi onaylıdır ya da sayfayı görmez). Cevap sahte veridir: örnek veride balonlu resim yoktur; biçim sunucu testiyle (kontrol-plani.test.ts) aynıdır.
@@ -126,6 +126,7 @@ test.describe('yönetici', () => {
 
   test('düzenlemede tablonun sonundaki düğme widget şeridinin altında kalmaz (5371 P7)', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name === 'g360', 'telefonda şerit yok');
+    await masaustuDesteksiz(page);
     await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
     await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');

@@ -535,7 +535,7 @@ describe('fasona gidecek parçayı sevkiyat alanına taşıma (gerçek PostgreSQ
       const [alan, raf, f] = [await alanAc(), await oda(), await firma()];
       const [e, oteki, bekleyen] = [await uretilen({ firma: f, rota: 'girdisiz' }, 7, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0), await uretilen({ firma: f, rota: 'girdisiz' }, 1, 0)];
       assert.equal((await tasi(e, alan, 7, 7)).durum, 200);
-      const denetle = (emirId: number, konumId: number): Promise<string> => o().vt.tx((db) => rezerveyiAsmasin(db, e.malzeme, null, emirId, 7000n, { yerDegistirir: { konumId, partiId: e.parti, kalite: 'serbest', hedefKonumId: konumId } }))
+      const denetle = (emirId: number, konumId: number): Promise<string> => o().vt.tx((db) => rezerveyiAsmasin(db, e.malzeme, null, emirId, 7000n, { yerDegistirir: { konumId, partiId: e.parti, kalite: 'serbest', hedefKonumId: konumId, kisiId: 1 } }))
         .then(() => 'geçer', (h: Error) => (/başka emirlere ayrılmamış/.test(h.message) ? 'ayrılmış' : h.message));
       await o().sahip.sorgu(`INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 100000)
         ON CONFLICT (malzeme_id, (coalesce(statu_id, 0)), uretim_emri_id) DO UPDATE SET miktar = 100000`, [e.malzeme, bekleyen.id]);

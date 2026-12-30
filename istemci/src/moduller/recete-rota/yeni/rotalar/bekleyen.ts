@@ -42,7 +42,7 @@ function ham(a: Adim, alan: string): unknown {
   }
   switch (alan as AdimSutunu) {
     case 'op': return a.opId;
-    case 'yer': return [a.stationId, a.fasonId, a.fason === true, a.kontrolDisi === true];
+    case 'yer': return [a.stationId, a.fasonId, a.fason === true, a.kontrolDisi === true, a.muayene?.yer ?? null];
     case 'haz': return a.setup;
     case 'isl': return a.proc;
     case 'deg': return a.chg;

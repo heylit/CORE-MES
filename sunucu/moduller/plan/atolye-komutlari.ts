@@ -12,13 +12,14 @@ import { planaAlmaHesabi } from './plana-al.ts';
 import { PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
 import { kisininCalismasi } from './taslak.ts';
+import { gorulenRotaEskiMi, ROTA_GUNCELLENDI, type RotaKimlikleri } from './taslak-rota-kurallar.ts';
 import { tasimaHesabi, tasimaHesaplayici } from './tasima.ts';
 
 // Planlama atölyesinin elle düzenleme komutları (1982 a). Akış: yetki (plan.yaz, uçta ve burada), okunan sürüm kayıtlı sürümle aynı mı,
 // tek değişiklik saf kuralla uygulanır, yazma kaydın kendi yazma yolundan geçer (sürüm, boyut, bitiş akışı, geçmiş). Kişi ve zaman sunucudan.
 const SAYFA = 'Planlama atölyesi';
 
-async function uygula(db: Db, kullanici: Kullanici, calismaSurumu: number, fn: (deger: unknown, k: KomutKisisi) => KomutSonucu & { ileti?: string | null; reddedilen?: string }, simdi: number): Promise<AtolyeKomutuCevabi> {
+async function uygula(db: Db, kullanici: Kullanici, calismaSurumu: number, fn: (deger: unknown, k: KomutKisisi) => KomutSonucu & { ileti?: string | null; reddedilen?: string }, simdi: number, gorulenRota?: RotaKimlikleri): Promise<AtolyeKomutuCevabi> {
   planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
   const surum = await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI);
   if (surum === null || surum !== calismaSurumu) throw eskiSurum();
@@ -26,6 +27,7 @@ async function uygula(db: Db, kullanici: Kullanici, calismaSurumu: number, fn: (
   // kendi yazmasında birleşmiş hâli yazar.
   const c = await planlamaCalismasi(db, kullanici, simdi);
   if (c.calisma === null || c.surum !== surum) throw cakisma('Planlama çalışması okunamadı; sayfayı yenileyin.');
+  if (gorulenRotaEskiMi(gorulenRota, c.calisma)) throw cakisma(ROTA_GUNCELLENDI);
   const r = fn(c.calisma, { kim: kullanici.ad, sayfa: SAYFA, t: simdi, kilitYetkisi: islemVarMi(kullanici, 'plan.kilitle') });
   if ('hata' in r) {
     const ad = r.reddedilen === undefined ? null : await isinAdi(db, kullanici, r.reddedilen, simdi);
@@ -39,13 +41,13 @@ async function uygula(db: Db, kullanici: Kullanici, calismaSurumu: number, fn: (
 }
 
 export function isiTasi(db: Db, kullanici: Kullanici, g: IsTasiGovdesi, simdi: number = Date.now()): Promise<AtolyeKomutuCevabi> {
-  const { calismaSurumu, ...tasi } = g;
-  return uygula(db, kullanici, calismaSurumu, (d, k) => isTasi(d, tasi, k, tasimaHesabi), simdi);
+  const { calismaSurumu, gorulenRota, ...tasi } = g;
+  return uygula(db, kullanici, calismaSurumu, (d, k) => isTasi(d, tasi, k, tasimaHesabi), simdi, gorulenRota);
 }
 
 // 4836: birden çok işin taşınması tek yazmadır (tek sürüm denetimi, tek sürüm artışı).
 export function isleriKaydir(db: Db, kullanici: Kullanici, g: IsleriKaydirGovdesi, simdi: number = Date.now()): Promise<AtolyeKomutuCevabi> {
-  return uygula(db, kullanici, g.calismaSurumu, (d, k) => kuralIsleriKaydir(d, g.adimlar, k, tasimaHesaplayici()), simdi);
+  return uygula(db, kullanici, g.calismaSurumu, (d, k) => kuralIsleriKaydir(d, g.adimlar, k, tasimaHesaplayici()), simdi, g.gorulenRota);
 }
 
 // 2790: taşımanın önizlemesi; komutla aynı denetim ve hesap, yazma yok. Sayfa sürükleme sırasında çağırır; yetki komutunkiyle aynı.
@@ -61,8 +63,8 @@ export async function isTasiOnizlemesi(db: Db, kullanici: Kullanici, g: IsTasiOn
 
 // 3151: planda yeri olmayan emrin ilk adımı verilen tezgâha ve saate kilitlenir.
 export function emriPlanaAl(db: Db, kullanici: Kullanici, g: PlanaAlGovdesi, simdi: number = Date.now()): Promise<AtolyeKomutuCevabi> {
-  const { calismaSurumu, ...al } = g;
-  return uygula(db, kullanici, calismaSurumu, (d, k) => planaAl(d, al, k, planaAlmaHesabi), simdi);
+  const { calismaSurumu, gorulenRota, ...al } = g;
+  return uygula(db, kullanici, calismaSurumu, (d, k) => planaAl(d, al, k, planaAlmaHesabi), simdi, gorulenRota);
 }
 
 // Plana almanın önizlemesi: komutla aynı denetim ve hesap, yazma yok. Sayfanın sürümü kayıttakinden eskiyse sonuç hesaplanmaz: eski plana

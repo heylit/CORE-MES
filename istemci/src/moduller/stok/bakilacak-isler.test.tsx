@@ -81,4 +81,10 @@ describe('Bakılacak işler kartı (5515)', () => {
     goster(() => json(200, { zaman: LISTE.zaman, guncel: true, satirSayisi: 0, satirlar: [] }));
     expect(await screen.findByText('Bakılacak iş yok.')).toBeTruthy();
   });
+
+  it('5623: eksik bitmiş öteki dal, yapılacak işi ve bilerek eksik kapatılan işi anlatır', async () => {
+    goster(() => json(200, { ...LISTE, satirSayisi: 1, satirlar: [is({ neden: 'eksik-dal', once: false, opNo: 27, miktar: '4', ayrinti: ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-1/1'] })] }));
+    const [a] = satirlar(await screen.findByRole('table', { name: 'Bakılacak işler' }));
+    for (const x of ['OP 27', '4 adet', 'Bekleyebilir', 'Operasyon eksik adetle bitmiş', 'Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-1/1', 'Yapılacak: Bilerek eksik kapatılmadıysa Üretim Terminali\'nde bu operasyonu açın', 'sırayla aynısını yapın']) expect(a).toContain(x);
+  });
 });

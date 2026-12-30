@@ -30,6 +30,8 @@ export interface BakiyeHam {
   sonKullanma: string | null;
   // 2224-2 b: bu konuma geliş (stok_bakiye.konuma_gelis); giriş hareketi bulunmayan eski satırda null.
   konumaGelis: string | null;
+  // 5459: partinin yazılı sahibi (stok_parti_sahibi); bizim partide ve sahibini kartın söylediği partide null.
+  sahipFirmaId: number | null;
 }
 export interface HareketHam {
   id: number; zaman: string; tur: 'giris' | 'cikis' | 'transfer' | 'sayim_fazla' | 'sayim_eksik' | 'geri_alma'; malzemeId: number; partiId: number | null;

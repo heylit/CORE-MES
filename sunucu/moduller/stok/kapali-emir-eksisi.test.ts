@@ -327,13 +327,13 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     const kaynak = { konumId: ist.konum, partiId: l1, kalite: 'serbest', hedefKonumId: yer.freze.konum } as const;
     await lotAc(ist.konum, 2);
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 2)', [yer.hm, b.id]);
-    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, null, a.id, 1000n, { yerDegistirir: kaynak }), /ayrılmamış 0 var/u);
+    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, null, a.id, 1000n, { yerDegistirir: { ...kaynak, kisiId: 1 } }), /ayrılmamış 0 var/u);
     await denge();
   });
   test('E10: yer değiştirmeyen çıkışta bitmiş işin sınırı değişmez', async () => {
     const { a, ist, l1 } = await kapaliVeAcik();
     await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { alinan: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } }), /ayrılmamış 0 var/u);
-    await rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest', hedefKonumId: yer.depo.konum } });
+    await rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest', hedefKonumId: yer.depo.konum, kisiId: 1 } });
   });
   test('K11, Z1: iki ekran aynı anda gönderir; biri geçer, öteki işin parçası çıkmaz', async () => {
     for (let tur = 0; tur < 4; tur += 1) {

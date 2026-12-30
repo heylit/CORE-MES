@@ -84,6 +84,11 @@ export const urunuZatenGirilmis = (d: { giren: bigint; eksik: bigint; fazla: big
     : `Bu işin ürünü stoğa girilmiş ama firmada görünmüyor: ${d.yerler.map((y) => `${y.yer} (${y.miktar} adet)`).join(', ')}. ${bindenMetin(duran < d.fazla ? duran : d.fazla)} adedini Stok Merkezi'nden ${d.hedef} konumuna taşıyın, sonra dönüşü yeniden yazın.`;
 };
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
+// 5526: firmadaki muayenenin reti ve yalnız hasarlı dönüş.
+export const RET_FIRMADA_YOK = 'Muayenede ret edilen parça firmadaki stokta kırmızı değil (uygunsuzluğu kapanmış olabilir); ret adedini düzeltin.';
+export const firmadaRetYetmez = (istenen: number, olan: number): string =>
+  `Firmadaki stokta ${String(olan)} parça görünüyor; ${String(istenen)} parça ret edilemez. Önce fasona gönderimin stok kaydını düzeltin.`;
+export const yalnizHasarYazildi = (hasar: number): string => `${String(hasar)} hasarlı parça firmadaki stoktan düşüldü; stoğa giren parça yok.`;
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
 // 5057: birleştirme fasonu.

@@ -52,11 +52,12 @@ export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Prom
     sonuc.set(emirId, hepsi.map((a) => {
       const fason = fasonMu(a);
       const f = fason ? fasonOzeti(hareketler.get(a.id) ?? []) : null;
-      const calisma = a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null;
+      const calisma = a.durum === 'calisiyor' && !a.bizdeMuayene ? calismaDurumu(a.sonOlay) : null;
       const neden = calisma === 'durdu' ? nedenler.get(durusNedeni.get(a.id) ?? 0) : undefined;
       return {
         isEmriId: a.id, emirId, sira: a.sira, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, makineId: a.makineId, fason,
-        durum: a.durum as TakipAdimOkumasi['durum'], calisma,
+        // 5526: iki karar arasındaki muayene açık iş değildir, kararını bekler.
+        durum: (a.bizdeMuayene && a.durum === 'calisiyor' ? 'bekliyor' : a.durum) as TakipAdimOkumasi['durum'], calisma,
         bekleme: bekletmeler.get(emirId) ?? neden?.ad ?? null, durusPlanli: neden === undefined ? null : neden.kategori === 'planli',
         hazirlikDurusu: hazirlikDuruslari.get(a.id) ?? null,
         biten: f === null ? a.saglam + a.kararBekliyor : f.donenSaglam, hatali: f === null ? a.hatali + a.hurda : f.donenHurda,

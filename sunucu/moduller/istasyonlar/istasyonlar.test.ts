@@ -554,6 +554,20 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     const yeni = yeniKod('yeni');
     const kodlu = await yaz<{ kod: string; surum: number }>(yol, { kod: yeni, ad: 'Taşlama', grup: 'YZY', aktif: true, surum: 2 });
     assert.deepEqual([kodlu.durum, kodlu.govde.kod, kodlu.govde.surum], [200, yeni.toUpperCase(), 3]);
+    // 5526: işaret gönderilince yazılır, gönderilmeyince kalır; GKK işaretlenemez.
+    const muayene = await yaz<{ id: number; surum: number }>('/operasyon-tipleri', { kod: yeniKod('MY'), ad: 'Müşteri kontrolü', grup: 'KAL', kaynaktaMuayene: true });
+    assert.equal(muayene.durum, 200);
+    const isareti = async (id: number) => (await oku<OperasyonTipleriCevabi>('/operasyon-tipleri?pasifler=true')).govde.operasyonTipleri.find((t) => t.id === id)?.kaynaktaMuayene;
+    const myYol = `/operasyon-tipleri/${muayene.govde.id}/guncelle`;
+    assert.equal((await yaz(myYol, { ad: 'Müşteri kontrolü 2', grup: 'KAL', aktif: true, surum: 1 })).durum, 200);
+    assert.equal(await isareti(muayene.govde.id), true);
+    assert.equal((await yaz(myYol, { ad: 'Müşteri kontrolü 2', grup: 'KAL', aktif: true, surum: 2, kaynaktaMuayene: false })).durum, 200);
+    assert.equal(await isareti(muayene.govde.id), false);
+    const gkk = (await oku<OperasyonTipleriCevabi>('/operasyon-tipleri?pasifler=true')).govde.operasyonTipleri.find((t) => t.kod === 'GKK')!;
+    const gkkRet = await yaz<{ alan?: string; mesaj?: string }>(`/operasyon-tipleri/${gkk.id}/guncelle`, { ad: gkk.ad, grup: gkk.grup, aktif: true, surum: gkk.surum, kaynaktaMuayene: true });
+    assert.deepEqual([gkkRet.durum, gkkRet.govde.alan], [400, 'kaynaktaMuayene']);
+    assert.match(gkkRet.govde.mesaj ?? '', /GKK operasyonu kaynağında muayene işareti alamaz/);
+
     const baska = await yaz<{ kod: string }>('/operasyon-tipleri', { kod: yeniKod('OP'), ad: 'Başka Tip', grup: 'TAL' });
     const cakisan = await yaz<{ mesaj?: string }>(yol, { kod: baska.govde.kod, ad: 'Taşlama', grup: 'YZY', aktif: true, surum: 3 });
     assert.deepEqual([cakisan.durum, hataKodu(cakisan), cakisan.govde.mesaj], [409, 'CAKISMA', 'Bu kod başka operasyonda.']);

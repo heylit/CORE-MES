@@ -638,7 +638,7 @@ export const uclar: Uc[] = [
     yol: '/kalite-merkezi/giris/bekleyenler',
     yetki: 'kalite-merkezi.onayla',
     cevap: kmGirisBekleyenCevabi,
-    isle: ({ db }) => servis.girisBekleyenListesi(db),
+    isle: ({ db, kullanici }) => servis.girisBekleyenListesi(db, kullanici.id),
   }),
   // 3117: GKK listesinin Yapılan sekmesi ve GKK formu; bekleyenlerle aynı yetki (GKK'yı veren kişi).
   uc({

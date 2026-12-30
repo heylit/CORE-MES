@@ -1,6 +1,7 @@
 import { paralelOpNolari } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { esdegerStokPayi } from './esdeger-stok-kurallar.ts';
+import { bizimArz, musterinin, musteriPayiniDus, type MusteriArziGirdisi } from './musteri-arzi-kurallar.ts';
 
 // 1472 M1: malzeme ihtiyaç raporu (brüt ve net), saf; yazmaz. Açık emirlerin kalan ihtiyacı (brüt eksi verilmiş net sarf) zamana göre
 // sıralanır; serbest stok en erken tüketime, açık satın alma siparişi gelişi ihtiyaç gününden önce ya da aynı gün olan tüketime düşer.
@@ -44,6 +45,8 @@ export interface MrpGirdisi {
   hazirLotlar?: readonly HazirLot[];
   // 4620 D7d2b: ağaçta düşen sahipsiz lotlar (lotluAgacYapraklari): açılan ürün -> kendi satırındaki lotlar ve yaprak -> o yaprağı azaltan lotlar.
   agacLotlari?: ReadonlyMap<number, AgacLotlari>;
+  // 5459: serbest ve disarida'nın içinde müşterilerin lotlarında olan.
+  musteriArzi?: MusteriArziGirdisi;
 }
 export interface AgacLotlari { kok: readonly HazirLot[]; yaprak: ReadonlyMap<number, readonly HazirLot[]> }
 
@@ -55,12 +58,15 @@ export interface SahipsizLot {
   sonOpNo: number | null; belirsiz: boolean; adet: number | null; kalite: string | null;
   // D7d3 devirEngeli'nin lota ait sonucu: null bağlanabilir; dolu (son adım, statüsüz vb.) düşmez.
   engel: string | null;
+  // 5459: lotun yapıldığı müşteri malının sahipleri; lot yalnız o müşterinin işine düşer, ağaçta hiç düşmez.
+  sahipler?: readonly number[];
   // 5151: lot rotanın yan yana yürüyen bir hattında duruyor; op numarası öteki dalın yapıldığını göstermez, adedi dal parçasıdır.
   dalda?: boolean;
 }
 export interface LotAdayEmri {
   id: number; no: string; malzemeNo: number | null; adet: number; teslim: string | null;
   rotaRevizyonuId: number | null; parcaRevizyonu: string | null; ustKayit: boolean;
+  musteri?: number | null;
 }
 export type HazirLotNedeni = 'sartli' | 'belirsiz' | 'dalda';
 export interface HazirLot {
@@ -91,7 +97,7 @@ export function lotAtamalari(lotlar: readonly SahipsizLot[], emirler: readonly L
   for (const l of [...lotlar].sort((a, b) => a.id - b.id)) {
     if (l.adet === null || !(l.adet > 0)) continue;
     const uyan = sirali.filter((e) => e.malzemeNo === l.urunMalzemeNo && l.rotaRevizyonuId !== null && e.rotaRevizyonuId === l.rotaRevizyonuId
-      && tekdir(e.parcaRevizyonu, l.mamulRevizyonu));
+      && tekdir(e.parcaRevizyonu, l.mamulRevizyonu) && (l.sahipler ?? []).every((x) => x === e.musteri));
     if (uyan.length === 0) continue;
     // Risk 1: son adımı bitmiş ya da statüsüz lot (D7d3 devirEngeli'nin lota ait kısmı) D7d1 serbestinde sayılır; düşüme girmez.
     if (l.engel !== null) continue;
@@ -185,7 +191,7 @@ export interface AgacLotGirdisi {
 // ne düşer ne görünür; emri olmadığı için bağlanacağı satır yok).
 export function agacLotAdaylari(lotlar: readonly SahipsizLot[], atananlar: readonly HazirLot[]): AgacLotu[] {
   const atanan = new Set(atananlar.map((h) => h.lotNo));
-  return lotlar.flatMap((l) => (l.engel === null && l.kalite === 'serbest' && !l.belirsiz && l.dalda !== true && l.sonOpNo !== null && l.adet !== null && l.adet > 0
+  return lotlar.flatMap((l) => (l.engel === null && l.kalite === 'serbest' && !l.belirsiz && l.dalda !== true && l.sonOpNo !== null && l.adet !== null && l.adet > 0 && (l.sahipler ?? []).length === 0
     && !atanan.has(l.lotNo)
     ? [{ id: l.id, lotNo: l.lotNo, urunMalzemeNo: l.urunMalzemeNo, rotaRevizyonuId: l.rotaRevizyonuId, mamulRevizyonu: l.mamulRevizyonu, sonOpNo: l.sonOpNo, adet: l.adet }]
     : []));
@@ -270,6 +276,8 @@ export interface MrpSatiri {
   serbest: number | null;
   // İşlerin fasondaki malzemesi (4889); yoksa 0, stok kaydı yoksa null.
   disarida: number | null;
+  // 5459: serbest ve dışarıdakinin içinden müşterilerin malı; yalnız kendi işlerine düşer. Yoksa alan yoktur.
+  musterinin?: number;
   // Açık satın alma siparişlerinin kalan toplamı (geliş günü ne olursa olsun); satın alma görünmüyorsa null.
   acikSiparis: number | null;
   // Stok ve zamanında gelen siparişle karşılanamayan miktar; stok ya da satın alma bilinmiyorsa null.
@@ -300,7 +308,10 @@ interface Netleme { satir: MrpSatiri; acik: Talep[] }
 
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
 const yuvarla = (n: number): number => Math.round(n * 10_000) / 10_000;
-const arzStogu = (g: Pick<MrpGirdisi, 'serbest' | 'disarida'>, no: number): number => Math.max(0, sayi(g.serbest.get(no) ?? '0') + sayi(g.disarida?.get(no) ?? '0'));
+const arzStogu = (g: Pick<MrpGirdisi, 'serbest' | 'disarida' | 'musteriArzi'>, no: number): number =>
+  Math.max(0, bizimArz(no, sayi(g.serbest.get(no) ?? '0') + sayi(g.disarida?.get(no) ?? '0'), g.musteriArzi));
+const musterisiz = (g: Pick<MrpGirdisi, 'musteriArzi'>, no: number, l: readonly Talep[]): Talep[] => musteriPayiniDus(no, [...l].sort(zamanSirasi), g.musteriArzi);
+const talepToplami = (l: readonly Talep[]): number => l.reduce((t, x) => t + x.miktar, 0);
 const zamanSirasi = (a: Talep, b: Talep): number =>
   (a.zaman ?? Infinity) - (b.zaman ?? Infinity) || a.emirNo.localeCompare(b.emirNo, 'tr');
 
@@ -393,7 +404,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
   let eksik = 0;
   let eksikZaman: number | null | undefined;
   const acik: Talep[] = [];
-  for (const t of sirali) {
+  for (const t of musterisiz(g, malzemeNo, talepler)) {
     let kalan = t.miktar;
     const k = Math.min(stok, kalan);
     stok -= k;
@@ -431,6 +442,7 @@ function netle(malzemeNo: number, talepler: readonly Talep[], g: MrpGirdisi, aci
       brut: yuvarla(sirali.reduce((t, x) => t + x.miktar, 0)),
       serbest: kayit === undefined ? null : yuvarla(sayi(kayit)),
       disarida: kayit === undefined ? null : yuvarla(sayi(g.disarida?.get(malzemeNo) ?? '0')),
+      ...(musterinin(g.musteriArzi, malzemeNo) > ESIK ? { musterinin: yuvarla(musterinin(g.musteriArzi, malzemeNo)) } : {}),
       acikSiparis: g.gelisler === null ? null : yuvarla(acikSiparis),
       net: !netBilinir ? null : yuvarla(eksik + (emniyetPayi ?? 0)),
       emniyetPayi: emniyetPayi === null ? null : yuvarla(emniyetPayi),
@@ -475,7 +487,7 @@ export function mrpSatirlari(g: MrpGirdisi): MrpSatiri[] {
   for (const [no, l] of grupla(brutTalepler(g))) {
     const agac = acilirMi(g, no) ? g.agaclar.get(no) : undefined;
     if (agac === undefined) { yapraklar.push(...l); continue; }
-    acilanKullanim.set(no, Math.min(arzStogu(g, no), l.reduce((t, x) => t + x.miktar, 0)));
+    acilanKullanim.set(no, Math.min(arzStogu(g, no), talepToplami(musterisiz(g, no, l))));
     const n = netle(no, l, g, true);
     const agacLot = g.agacLotlari?.get(no);
     satirlar.push(agacLot === undefined ? n.satir : { ...n.satir, hazirLotlar: [...n.satir.hazirLotlar, ...agacLot.kok] });
@@ -489,7 +501,7 @@ export function mrpSatirlari(g: MrpGirdisi): MrpSatiri[] {
   }
   const yaprakGrubu = grupla(yapraklar);
   const toplam = new Map(acilanKullanim);
-  for (const [no, l] of yaprakGrubu) toplam.set(no, (toplam.get(no) ?? 0) + l.reduce((t, x) => t + x.miktar, 0));
+  for (const [no, l] of yaprakGrubu) toplam.set(no, (toplam.get(no) ?? 0) + talepToplami(musterisiz(g, no, l)));
   const arz = new Map([...g.serbest.keys()].map((no) => [no, String(arzStogu(g, no))]));
   const pay = esdegerStokPayi(toplam, arz, g.esdegerler ?? new Map());
   for (const [no, l] of yaprakGrubu) satirlar.push(netle(no, l, g, false, pay.get(no) ?? 0).satir);

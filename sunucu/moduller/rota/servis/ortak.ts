@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { fasonTuruVarsayilani } from '#paylasilan/fason-kontrol.ts';
+import { muayeneTanimiTam } from '#paylasilan/kaynakta-muayene.ts';
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { AdimKaynagiCevabi, AdimKaynakOzeti, Bagimlilik, GerceklesenTuru, KomutCevabi, MakineKullanimi, RevizyonAyrintisi, RevizyonDurumu, KaynakOzeti, RevizyonKomutu, SablonAdimDegeri, UrunOzeti, ParametreDegerleri, SartnameKopyasi, SartnameSurumu, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
 import { AZAMI_REVIZYON_NOTU } from '#paylasilan/sozlesme/rota.ts';
@@ -175,7 +176,7 @@ export function adimlariKur(b: AdimGorunumuBaglami, urunMiktari = 1): RevizyonAy
       firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca,
       girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
       kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2), kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru,
-      donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun,
+      donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, muayene: a.muayene,
       beklemeDk: a.beklemeDk === null ? null : ondalikMetin(Number(a.beklemeDk), 4),
       hazirlikDk: a.hazirlikDk, ayar: a.ayar, ayarDk: a.ayarDk, dal: a.dal, birlesen: a.birlesen, adetCarpani: a.adetCarpani, onculler: onculler[i] ?? null,
       adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
@@ -335,7 +336,7 @@ export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[]
     birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, terminGun: a.terminGun,
     bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
     makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
-    kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, beklemeDk: a.beklemeDk, girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
+    kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, muayene: a.muayene, beklemeDk: a.beklemeDk, girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
     adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
       .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
     bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),
@@ -651,6 +652,8 @@ export async function isEmriGirdileri(db: Db, malzemeId: number, rota: NonNullab
     kontrolDisi: a.kontrolDisi !== null,
     fasonTuru: a.fason?.tur ?? null,
     donusKontrolu: a.fason?.donusKontrolu ?? null, kontrolBeklemeGun: a.fason?.kontrolBeklemeGun ?? null,
+    // 5526: yarım tanım emre gitmez; o adım emirde eski düzende yürür.
+    muayene: muayeneTanimiTam(a.muayene) ? a.muayene : null,
     ...isEmriBagimliligi(a),
     adetCarpani: a.adetCarpani,
     kontrolListesi: listeler.get(a.operasyonId) ?? (a.operasyonTipiId === null ? undefined : sablonlar.get(a.operasyonTipiId)) ?? [],

@@ -130,7 +130,7 @@ async function girisDuzelt(db: Db, g: { h: Satir; miktar: string; kisiId: number
   const k = { malzemeId: h.malzemeId, konumId: h.konumId, partiId: h.partiId, statuId: h.statuId, kaliteDurumu: 'serbest' as const };
   if (yeni < eski) {
     if (await kilitliEksik(db, k, eski - yeni) > 0n) throw cakisma(DEVREYE_STOK_DEGISTI);
-    await rezerveyiAsmasin(db, h.malzemeId, h.statuId, null, eski - yeni);
+    await rezerveyiAsmasin(db, h.malzemeId, h.statuId, null, eski - yeni, { parti: h.partiId });
   }
   const id = await sorgular.hareketYaz(db, hareket({
     tur: 'giris', malzemeId: h.malzemeId, miktar: g.miktar, kisiId: g.kisiId, partiId: h.partiId, partiSecimi: 'giris', hedefKonumId: h.konumId, hedefStatuId: h.statuId, hedefKaliteDurumu: 'serbest',

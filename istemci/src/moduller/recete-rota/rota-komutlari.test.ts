@@ -96,6 +96,19 @@ describe('rota köprü komutları', () => {
     expect(adimlar[1]).not.toHaveProperty('hazirlikDk');
   });
 
+  it('5526: muayene tanımı yalnız bilinen alanlarla gider; gelmeyen alan gönderilmez, bilinmeyen değer reddedilir', async () => {
+    const istekler = sunucuKur(tamam);
+    const m = { yer: 'bizde', yapan: 'musteri', haberGun: 7, belgeler: ['Muayene raporu'] };
+    const kaydet = (adimlar: unknown[]) => kopruKur()('komut', { ad: 'rota-kaydet', govde: { revizyonId: 101, surum: 2, aciklama: null, adimlar } });
+    await kaydet([{ ...ADIM, muayene: { ...m, baska: 1 } }, { ...ADIM, muayene: null }, ADIM]);
+    const adimlar = (istekler[0]?.govde as { adimlar: Record<string, unknown>[] }).adimlar;
+    expect(adimlar[0]!['muayene']).toEqual(m);
+    expect(adimlar[1]!['muayene']).toBeNull();
+    expect(adimlar[2]).not.toHaveProperty('muayene');
+    await expect(kaydet([{ ...ADIM, muayene: { ...m, yer: 'yolda' } }])).rejects.toThrow(/muayene yeri/);
+    expect(istekler.filter((x) => x.yontem === 'POST')).toHaveLength(1);
+  });
+
   it('4298: dış kontrol bayrağı kaydet gövdesinde gider; gelmeyen alan gönderilmez (sahibi kayıtlıyı korur)', async () => {
     const istekler = sunucuKur(tamam);
     const dis = { ...ADIM, kaynak: null, ayarSuresiDk: null, islemSuresiDk: null, degisimSuresiDk: null, terminGun: 3, adaylar: [], makineKullanimi: 'tek', enKucukParca: null };

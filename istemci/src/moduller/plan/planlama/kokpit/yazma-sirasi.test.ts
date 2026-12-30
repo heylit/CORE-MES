@@ -4,20 +4,24 @@ import { AgHatasi, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { OK_BEKLEME_MS, SONUC_BILINMIYOR, YazmaSirasi, type Hareket, type SiraDurumu, type SiraUcu } from './yazma-sirasi.ts';
 
 // Sunucunun sahtesi: taslağın satırlarını ve sürümünü tutar; hesap testin elindedir (bitir), isteklerin sırası `olay`da kalır.
-type Satir = { komut: { tur: string } & Record<string, unknown> };
+type Satir = { kalkti?: true; komut: { tur: string } & Record<string, unknown> };
 const tasi = (isId: string, S: number): Hareket => ({ komut: { tur: 'tasi', isId, tezgah: 'M1', baslangic: S }, ad: isId });
 const hata = (durum: number, mesaj: string): ApiHatasi => new ApiHatasi(durum, { kod: 'CAKISMA', mesaj } as never);
 const tik = async (): Promise<void> => { for (let i = 0; i < 300; i++) await Promise.resolve(); };
 
+// A işinin emri: tek adımının anahtarı 10, operasyonu op (5557).
+const calismaOf = (op: string) => ({ D: { siparisler: [{ id: 'A', urun: 'U' }], urunler: [{ id: 'U', rota: [{ k: '10', opKimlik: op }] }] } });
+
 function kur() {
   const olay: string[] = [], iletiler: string[] = [], saatler: { t: number; f: () => void }[] = [], hesaplar: { surum: number; bitir: (h?: Error) => void }[] = [];
-  const s = { satirlar: [] as Satir[], surum: 0, simdi: 0, red: new Map<string, Error>(), kayipCevap: false, okunamaz: false, hesapHatalari: [] as Error[], dizHatasi: null as Error | null, d: null as SiraDurumu | null, enCokHesap: 0, suren: 0 };
-  const cevap = (): TaslakCevabi => ({ calisma: {}, taslak: s.satirlar.length === 0 ? null : { surum: s.surum, satirlar: s.satirlar.map((x) => ({ ...x, ne: '', hata: null })) } }) as unknown as TaslakCevabi;
+  const s = { op: 'ilk', ortakOp: 'ilk', rotalar: [] as unknown[], satirlar: [] as Satir[], surum: 0, simdi: 0, red: new Map<string, Error>(), kayipCevap: false, okunamaz: false, hesapHatalari: [] as Error[], dizHatasi: null as Error | null, d: null as SiraDurumu | null, enCokHesap: 0, suren: 0 };
+  const cevap = (): TaslakCevabi => ({ calisma: calismaOf(s.op), taslak: s.satirlar.length === 0 ? null : { surum: s.surum, satirlar: s.satirlar.map((x) => ({ ...x, ne: '', hata: null })) } }) as unknown as TaslakCevabi;
   const bekleyen = (): string[] => { const i = s.satirlar.findLastIndex((x) => x.komut.tur === 'diz'); return s.satirlar.slice(i + 1).map((x) => String(x.komut['isId'])); };
   const denetle = (surum: number | null): void => { if (s.satirlar.length > 0 && surum !== s.surum) throw hata(409, 'Taslak başka yerde değişti.'); };
   const u: SiraUcu = {
     oku: () => { olay.push('oku'); return s.okunamaz ? Promise.reject(new AgHatasi(null)) : Promise.resolve(cevap()); },
-    komut: async (k, surum) => {
+    komut: async (k, surum, rota) => {
+      s.rotalar.push(rota?.['A']?.['10']);
       await Promise.resolve();
       const id = String((k as { isId?: string }).isId);
       olay.push(`komut ${id} ${String((k as { baslangic?: number }).baslangic)}`);
@@ -46,6 +50,7 @@ function kur() {
       return cevap();
     },
     bekleyen: () => bekleyen(),
+    ortak: () => calismaOf(s.ortakOp) as never,
   };
   const sira = new YazmaSirasi(u, { simdi: () => s.simdi, sonra: (ms, f) => { const x = { t: s.simdi + ms, f }; saatler.push(x); return () => { const i = saatler.indexOf(x); if (i >= 0) saatler.splice(i, 1); }; } }, (i) => { iletiler.push(i); }, (d) => { s.d = d; });
   const ilerle = async (ms: number): Promise<void> => {
@@ -66,6 +71,74 @@ function kur() {
 describe('YazmaSirasi (5518 hemen taşıma)', () => {
   let k: ReturnType<typeof kur>;
   beforeEach(() => { k = kur(); });
+
+  // 5557: komut, verildiği anda ekranda görülen rotayla gider; sonradan okunan rota eski anahtarın yanına yazılmaz.
+  describe('görülen rota (5557)', () => {
+    const X = tasi('A.10', 5), Y = tasi('A.10', 7);
+    it('taslak yokken ekrandaki ortak çalışmanınkidir, taslağın okumasınınki değil', async () => {
+      k.s.op = 'yeni';
+      await k.sira.yenile();
+      void k.git(X); await tik();
+      expect(k.s.rotalar).toEqual(['ilk']);
+    });
+    it('sırada beklerken rota değişirse eskisi gider; değişiklikten sonra verilen yenisini taşır', async () => {
+      void k.git(X); await tik();
+      void k.git(Y); k.s.op = 'yeni'; void k.git(Y); await tik();
+      void k.git(X); await tik();
+      expect(k.s.rotalar).toEqual(['ilk', 'ilk', 'ilk', 'yeni']);
+    });
+    it('okla bekletilen, gönderilmeden geri alınan ve taslaktan geri alınıp yeniden yapılan taşıma verildiği andakini taşır', async () => {
+      void k.git(tasi('B', 1)); await tik();
+      k.sira.beklet('a', [X]);
+      k.s.op = 'yeni'; void k.sira.yenile(); await tik();
+      await k.ilerle(OK_BEKLEME_MS);
+      expect(k.s.rotalar).toEqual([undefined, 'ilk']);
+      k.s.op = 'ilk'; void k.sira.yenile(); await tik();
+      void k.sira.geriAl(); await tik();
+      k.s.op = 'yeni'; void k.sira.yenile(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar.at(-1)).toBe('ilk');
+      k.s.op = 'ilk'; void k.sira.yenile(); await tik();
+      k.sira.beklet('a', [Y]); void k.sira.geriAl();
+      k.s.op = 'yeni'; void k.sira.yenile(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar.at(-1)).toBe('ilk');
+      expect(k.s.rotalar).toHaveLength(4);
+    });
+    it('sayfa yenilenmeden rota değişirse geri alınan taşıma İleri ile de verildiği andaki rotayı taşır', async () => {
+      void k.git(tasi('B', 1)); await tik();
+      void k.git(X); await tik();
+      k.s.op = 'yeni';
+      void k.sira.geriAl(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toEqual([undefined, 'ilk', 'ilk']);
+    });
+    it('sırada beklerken geri alınan taşıma İleri ile verildiği andaki rotayı taşır', async () => {
+      void k.git(tasi('B', 1)); void k.git(X); void k.sira.geriAl(); await tik();
+      expect(k.isler()).toEqual(['B']);
+      k.s.op = 'yeni'; void k.sira.yenile(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toEqual([undefined, 'ilk']);
+    });
+    it('operasyonu rotadan çıkan satır geri alınınca İleri ile yazılamaz; çevrilen satır yeni anahtarıyla yazılır', async () => {
+      void k.git(tasi('B', 1)); await tik();
+      void k.git(X); await tik();
+      k.s.op = 'yeni'; k.s.satirlar[1] = { komut: { ...k.s.satirlar[1]!.komut }, kalkti: true };
+      void k.sira.yenile(); await tik();
+      void k.sira.geriAl(); await tik();
+      expect(k.isler()).toEqual(['B']);
+      expect(k.d().ileriAdim).toBe(0);
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toHaveLength(2);
+      void k.git(X); await tik();
+      k.s.satirlar[1] = { komut: { ...k.s.satirlar[1]!.komut, isId: 'A.20' } };
+      void k.sira.yenile(); await tik();
+      void k.sira.geriAl(); await tik();
+      expect(k.d().ileriAdim).toBe(1);
+      void k.sira.ileriAl(); await tik();
+      expect([k.isler().at(-1), k.s.rotalar.at(-1)]).toEqual(['A.20', 'yeni']);
+    });
+  });
 
   it('tek taşıma: komut hemen yazılır, iş saati gelene kadar bekleyen sayılır, hesap bitince sonuç gelir', async () => {
     const p = k.git(tasi('A', 5));

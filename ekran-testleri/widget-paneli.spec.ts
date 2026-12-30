@@ -1,12 +1,15 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { tasmaOlc as kirpilanOlc } from './tasma.ts';
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, masaustuDesteksiz, test, yazi130 } from './ortak.ts';
 
 // 5371 widget paneli. Ölçü ve örtme gerçek yazı tipiyle, gerçek kabukta ölçülür; içerik kuralları istemci testlerindedir.
 const serit = (page: Page) => page.getByRole('region', { name: 'Widget şeridi' });
 const panel = (page: Page) => page.getByRole('region', { name: 'Widget paneli' });
 const dar = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+
+// Sayfa içi panel, masaüstü penceresi açamayan tarayıcılar içindir (5644).
+test.beforeEach(async ({ page }) => { await masaustuDesteksiz(page); });
 
 async function panelAc(page: Page): Promise<void> {
   // Telefonda şerit yoktur: panel hesap menüsünden açılır.

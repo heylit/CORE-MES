@@ -82,6 +82,21 @@ describe('5358 tablo: atölye ve dışarısı', () => {
     expect(s.adimlar[0]).toMatchObject({ kontrolDisi: true, stationId: null, terminGun: 2 });
     expect(s.bekleyen.hucreler['o20|yer']!.hatali).toBe(true);
   });
+  it('5526: "Firmada muayene" ve istasyon, muayenenin yerini yazar; yazılan metin geri okunur', () => {
+    const m = tabloKatalogOrnegi();
+    const op = { ...m.op.get('22')!, id: '29', code: 'ORN-M', abbr: null, name: 'Kaynağında muayene', kaynaktaMuayene: true, belgeler: ['Muayene raporu'] };
+    const kk = { ...m, op: new Map([...m.op, ['29', op]]) };
+    const tablo = (hal: ParcaHali, id: string, yer: string, elle = false) => parcayaYaz(kk, '11', hal, [a(id, { yer })], { elle, silme: false });
+    const hal: ParcaHali = { adimlar: [adim(10), adim(20, { opId: '29', name: 'Kaynağında muayene', stationId: '32' })], bekleyen: BOS_BEKLEYEN };
+    const f = tablo(hal, 'o20', 'firmada muayene');
+    expect(f.adimlar[1]).toMatchObject({ kontrolDisi: true, stationId: null, muayene: { yer: 'firmada', belgeler: ['Muayene raporu'] } });
+    expect(adimMetni(kk, f.adimlar[1]!, 'yer')).toBe('Firmada muayene');
+    // Eski dosyadaki "Dış kontrol" aynı yeri söyler.
+    expect(tablo(hal, 'o20', 'Dış kontrol').adimlar[1]).toMatchObject({ kontrolDisi: true, muayene: { yer: 'firmada' } });
+    expect(tablo(hal, 'o20', 'FR1').adimlar[1]).toMatchObject({ stationId: '32', muayene: { yer: 'bizde' } });
+    expect(tablo(f, 'o20', 'FR1', true).adimlar[1]).toMatchObject({ kontrolDisi: false, stationId: '32', muayene: { yer: 'bizde' } });
+    expect(tablo(hal, 'o10', 'Firmada muayene').bekleyen.hucreler['o10|yer']!.neden).toBe('Firmada muayene yalnız kaynağında muayene operasyonunda seçilir');
+  });
 });
 
 describe('5358 tablo: yeni satır', () => {

@@ -299,7 +299,7 @@ export function uretimAkisiKatilimlari(db: Db, p: UretimAkisiPenceresi): Promise
 export const EK_HAREKET_TURLERI = [
   'hazirlik_durdu', 'hazirlik_durus_bitti', 'oncelik', 'termin_uygula', 'termin_yoksay', 'bitis_geri', 'uretim_yeri', 'statu_yaz', 'statu_kaldir', 'sira_disi',
   'kartsiz_istek', 'kartsiz_izin', 'kartsiz_ret', 'kartsiz_kullanildi', 'muafiyet', 'fason_aktarim', 'fason_fazla', 'fason_fazla_kabul', 'ikame', 'bolundu', 'kol_katildi',
-  'hatali_geri', 'hatali_geri_alindi',
+  'hatali_geri', 'hatali_geri_alindi', 'muayene_karari', 'muayene_karari_geri', 'muayene_randevusu', 'muayene_randevusu_iptal',
 ] as const;
 export type EkHareketTuru = (typeof EK_HAREKET_TURLERI)[number];
 export interface EkHareketSatiri extends UretimAkisiImleci {
@@ -408,6 +408,21 @@ export function uretimAkisiEkHareketleri(db: Db, p: UretimAkisiPenceresi): Promi
          (SELECT 'hi' || h.id, 'hatali_geri_alindi', h.uretim_emri_id, h.is_emri_id, NULL, NULL, h.iptal_kisi_id, h.adet, NULL, NULL, NULL, NULL, h.hurda_nedeni_id,
                  NULL, NULL, NULL, NULL, NULL, NULL, NULL, h.iptal_zamani
             FROM uretim_emirleri_hatali_kaydi h WHERE ${AKIS_KOLU('h.iptal_zamani', "'hi' || h.id", 'h.uretim_emri_id')})
+         UNION ALL
+         -- 5526: rotada tanımlı kaynağında muayenenin kararı ve randevusu. Kararsız eski onay satırı gelmez.
+         (SELECT 'mk' || m.id, 'muayene_karari', a.uretim_emri_id, m.is_emri_id, NULL, NULL, m.kisi_id, m.saglam, m.red, concat_ws(', ', m.muayene_eden, m.kurulus),
+                 to_char(m.muayene_tarihi, 'DD.MM.YYYY'), m.aciklama, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, m.zaman
+            FROM uretim_emirleri_muayene_onayi m JOIN uretim_emirleri_is_emri a ON a.id = m.is_emri_id WHERE m.karar_no IS NOT NULL AND ${AKIS_KOLU('m.zaman', "'mk' || m.id", 'a.uretim_emri_id')})
+         UNION ALL
+         (SELECT 'mg' || g.onay_id, 'muayene_karari_geri', a.uretim_emri_id, m.is_emri_id, NULL, NULL, g.kisi_id, m.saglam, m.red, NULL, NULL, g.neden, NULL,
+                 NULL, NULL, NULL, NULL, NULL, NULL, NULL, g.zaman
+            FROM uretim_emirleri_muayene_geri_alma g JOIN uretim_emirleri_muayene_onayi m ON m.id = g.onay_id JOIN uretim_emirleri_is_emri a ON a.id = m.is_emri_id
+           WHERE ${AKIS_KOLU('g.zaman', "'mg' || g.onay_id", 'a.uretim_emri_id')})
+         UNION ALL
+         (SELECT 'mr' || r.is_emri_id || '-' || r.sira, CASE r.hal WHEN 'iptal' THEN 'muayene_randevusu_iptal' ELSE 'muayene_randevusu' END, a.uretim_emri_id, r.is_emri_id, NULL, NULL,
+                 r.kisi_id, NULL, NULL, r.gelecek, ${NULLU_ISO('r.an')}, r.aciklama, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, r.zaman
+            FROM uretim_emirleri_muayene_randevusu r JOIN uretim_emirleri_is_emri a ON a.id = r.is_emri_id
+           WHERE r.hal <> 'kapandi' AND ${AKIS_KOLU('r.zaman', "'mr' || r.is_emri_id || '-' || r.sira", 'a.uretim_emri_id')})
        ) b
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
        LEFT JOIN uretim_emri be ON be.id = b.bagli_emir

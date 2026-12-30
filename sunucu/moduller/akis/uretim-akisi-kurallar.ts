@@ -11,7 +11,7 @@ import { kararOlayiMi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { BEKLEME_NEDENI_ADLARI, GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimStatusu, HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
-import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 // 4218 dilim 1: üretim akışı satırının saf kuralları. Kaynak satır üretim emirleri modülünün defterlerinden gelir
 // (başlat/bitir, olay, sayım, reddedilen komut); adlar çözülmüş olarak verilir.
@@ -303,7 +303,7 @@ export function katilimAkisSatiri(k: KatilimAkisKaynagi): UretimAkisiSatiri {
 export type EkHareketTuru =
   | 'hazirlik_durdu' | 'hazirlik_durus_bitti' | 'oncelik' | 'termin_uygula' | 'termin_yoksay' | 'bitis_geri' | 'uretim_yeri' | 'statu_yaz' | 'statu_kaldir' | 'sira_disi'
   | 'kartsiz_istek' | 'kartsiz_izin' | 'kartsiz_ret' | 'kartsiz_kullanildi' | 'muafiyet' | 'fason_aktarim' | 'fason_fazla' | 'fason_fazla_kabul' | 'ikame' | 'bolundu'
-  | 'kol_katildi' | 'hatali_geri' | 'hatali_geri_alindi';
+  | 'kol_katildi' | 'hatali_geri' | 'hatali_geri_alindi' | 'muayene_karari' | 'muayene_karari_geri' | 'muayene_randevusu' | 'muayene_randevusu_iptal';
 export interface EkHareketKaynagi {
   id: string; tur: EkHareketTuru; zaman: string;
   emir: { id: number; no: string }; parca: { no: string; ad: string } | null; adim: { id: number; opNo: number; ad: string } | null;
@@ -321,6 +321,8 @@ const EK_HAREKETLER: Readonly<Record<EkHareketTuru, readonly [UretimAkisiAsamasi
   kartsiz_kullanildi: ['emir', 'Kartsız başlatıldı'], bolundu: ['emir', 'Alt emir açıldı'], kol_katildi: ['emir', 'Alt emir katıldı'],
   fason_aktarim: ['fason', 'Başka firmaya aktarıldı'], fason_fazla: ['fason', 'Fasondan fazla döndü'], fason_fazla_kabul: ['fason', 'Fazla dönüş kabul edildi'],
   ikame: ['malzeme', 'Yerine başka malzeme seçildi'], hatali_geri: ['kalite', 'Hatalı parça ayrıldı'], hatali_geri_alindi: ['kalite', 'Hatalı parça ayırma geri alındı'],
+  muayene_karari: ['kalite', 'Kaynağında muayene kararı'], muayene_karari_geri: ['kalite', 'Kaynağında muayene kararı geri alındı'],
+  muayene_randevusu: ['kalite', 'Muayene randevusu'], muayene_randevusu_iptal: ['kalite', 'Muayene randevusu iptal edildi'],
 };
 // Statü adları ekrandaki adlarla aynıdır (Adım durumu ekranı).
 const STATU_ADI: Readonly<Record<AdimStatusu, string>> = {
@@ -336,6 +338,8 @@ function yerDegisimi(k: EkHareketKaynagi): string {
   if (k.eskiFirma !== null && k.yeniFirma !== null && k.eskiFirma.id === k.yeniFirma.id) return `${k.yeniFirma.ad}, termin ${gun(k.eski)} → ${gun(k.yeni)}`;
   return `${(k.eskiFirma ?? k.makine ?? k.eskiKisi ?? k.istasyon)?.ad ?? 'Yer seçilmemiş'} → ${k.yeniFirma?.ad ?? 'fason firması yok'}`;
 }
+// '2026-03-05 14:30' okunan saat, akışın öteki tarihleri gibi yazılır.
+const anYazisi = (an: string): string => tesisSaati(Date.parse(an)).replace(/^(\d+)-(\d+)-(\d+)/, '$3.$2.$1');
 function ekAyrintisi(k: EkHareketKaynagi): string | null {
   const adet = k.adet === null ? null : `${String(k.adet)} adet`;
   switch (k.tur) {
@@ -350,6 +354,9 @@ function ekAyrintisi(k: EkHareketKaynagi): string | null {
     case 'fason_fazla': return `Firmada ${k.eski ?? ''}, dönen ${k.yeni ?? ''}, fazla ${String(k.adet ?? '')}`;
     case 'ikame': return `${k.anaMalzeme ?? ''} yerine ${k.alternatifMalzeme ?? ''}`;
     case 'fason_fazla_kabul': case 'bolundu': case 'kol_katildi': case 'hatali_geri': case 'hatali_geri_alindi': return adet;
+    case 'muayene_karari': return `${String(k.adet ?? 0)} kabul, ${String(k.hurda ?? 0)} ret${[k.yeni, k.eski].filter(Boolean).map((x) => ` · ${x!}`).join('')}`;
+    case 'muayene_karari_geri': return `${String(k.adet ?? 0)} kabul, ${String(k.hurda ?? 0)} ret`;
+    case 'muayene_randevusu': case 'muayene_randevusu_iptal': return [k.yeni === null ? null : anYazisi(k.yeni), k.eski].filter(Boolean).join(' · ') || null;
     case 'hazirlik_durdu': case 'hazirlik_durus_bitti': case 'statu_kaldir': case 'kartsiz_istek': case 'kartsiz_izin': case 'kartsiz_ret': case 'kartsiz_kullanildi': case 'fason_aktarim': return null;
   }
 }

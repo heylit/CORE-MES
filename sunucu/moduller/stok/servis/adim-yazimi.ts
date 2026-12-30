@@ -570,8 +570,8 @@ export async function uretimAdiminiGeriAl(db: Db, yazim: UretimYazimi, plan: Ure
     if (p === null) {
       if (kalite?.engel != null) throw dogrulama(ayrilanEngeli(plan.sayim?.opNo ?? null, kalite.engel), 'saglamAdet');
       if (y.kart?.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
-      const edilen = await sorgular.konumdanTeslimEdilen(db, y.konumId, y.uretimEmriId);
-      throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
+      const edilen = binde(await sorgular.konumdanTeslimEdilen(db, y.konumId, y.uretimEmriId));
+      throw dogrulama(`${edilen > 0n ? `${bindenMetin(edilen)} adet teslim edildi` : 'Sayılan parçanın bir bölümü bu istasyondan ayrıldı'}; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
     for (const x of p.geriAlinacaklar) y.azaltmaDonusu?.alindi(x.kaliteDurumu, x.miktar);
     // Önceki adımda bekleyecek parça dönmüyorsa dönen sağlamdır; karar bekleyen ürünün şartlı gelmişi üründe kalır.

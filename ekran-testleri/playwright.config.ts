@@ -42,7 +42,9 @@ export default defineConfig({
     locale: 'tr-TR',
     timezoneId: 'Europe/Istanbul',
     contextOptions: { reducedMotion: 'reduce' },
-    trace: 'retain-on-failure',
+    // İz kaydı her testi yaklaşık beşte bir uzatır ve yavaş makinede parçayı süre sınırına iter: CI'da yalnız düşen testin ikinci
+    // denemesinde tutulur (ilk düşüşün iletisi ve ekran resmi yine kalır). Yerelde ikinci deneme olmadığı için düşünce saklanır.
+    trace: ci ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     // CI makinesinde GPU yok; Chrome 159 yazılımsal WebGL'e kendiliğinden düşmüyor ve 3B model önizlemesi (three.js) açılmıyordu.
     // Bayrak yalnız test tarayıcısındadır.

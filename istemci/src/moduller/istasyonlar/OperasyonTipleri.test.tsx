@@ -96,7 +96,7 @@ describe('operasyon tipleri tablosu (5359)', () => {
     fireEvent.click(cip(/Rotada yok/)!);
     fireEvent.click(menu('CSV dışa aktar')!);
     const satir_ = await oku();
-    expect(satir_[0]).toContain('"Kod";"Operasyon tipi";"Grup";"Hazırlık dk";"Birim dk";"Varsayılan istasyon";"Zorunlu belgeler";"Rotada kullanım"');
+    expect(satir_[0]).toContain('"Kod";"Operasyon tipi";"Grup";"Hazırlık dk";"Birim dk";"Varsayılan istasyon";"Kaynağında muayene";"Zorunlu belgeler";"Rotada kullanım"');
     expect(satir_[1]).toContain('"FRZ";"Freze";"Talaşlı imalat";"10";"1,5"');
     expect(satir_[2]).toContain('"Malzeme sertifikası, Test raporu"');
     expect(satir_).toHaveLength(3);
@@ -217,6 +217,18 @@ describe('operasyon tipi penceresi', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]?.govde).toMatchObject({ zorunluBelgeler: ['Malzeme sertifikası', 'Test raporu'], surum: 2 });
+  });
+
+  it('5526: "Kaynağında muayene" işareti yalnız kalite grubunda ve GKK dışında görünür; kullanılan tipte rota uyarısı yazar, kayıtta gider', async () => {
+    const cagrilar = await ac(YONETICI, { ...ek, '/rota/secenekler': { operasyonTipleri: [{ id: 3, kullanim: 2 }] } });
+    expect(within(await pencereAc('1')).queryByLabelText('Kaynağında muayene')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    const pencere = within(await pencereAc('3'));
+    expect(pencere.queryByText(/yeni düzen çalışmaz/)).toBeNull();
+    fireEvent.click(pencere.getByLabelText('Kaynağında muayene'));
+    expect(pencere.getByText(/Bu tipi kullanan 2 rota adımı var; Nerede ve Kim yapar seçilmeden yeni düzen çalışmaz/)).toBeTruthy();
+    fireEvent.click(pencere.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)[0]?.govde).toMatchObject({ kaynaktaMuayene: true, surum: 2 }); });
   });
 
   it('T17: rotada kullanılan tipin kodu kilitlidir; kullanılmayanın değişen kodu gider, sunucunun kilit iletisi gösterilir', async () => {

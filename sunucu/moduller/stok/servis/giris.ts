@@ -45,7 +45,8 @@ import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSa
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonAcikKaldi, fasonDonusunuIsle } from './fason-gkk.ts';
 import { malzemesizIsleriKilitle } from './malzemesiz-fason.ts';
-import { donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
+import { belgeninSahibi, donenMalUyarisi, girdiMaliUyarisi } from './musteri-mali.ts';
+import { duzeltilenSahip, girenSahibiYaz, kabulSahibi, partininSahibi, type SatirSahibi } from './parti-sahibi.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -54,7 +55,7 @@ type DenetimDefteri = DenetimSecimi[];
 async function malKabulSatirlariniYaz(
   db: Db, malKabulId: number, tur: string, satirlar: MalKabulKomutu['satirlar'], k: Kullanici, eksiOnay: boolean, denetim: DenetimDefteri, girenler: GirenSatir[] = [],
   oncedenKabul: ReadonlySet<string> | null = null, teslimler: KabulTeslimi[] = [], uyarilar: string[] = [], duzeltme: TeslimDuzeltmesi | null = null, donus?: { an: string },
-  musteriFirmaId: number | null = null, oncekiDonusler: number[] = [], donusKaliteleri: ReadonlyMap<number, KaliteDurumu> = new Map(), yenidenGiren: YenidenGirenler = new Map(),
+  musteriFirmaId: number | null = null, oncekiDonusler: number[] = [], donusKaliteleri: ReadonlyMap<number, KaliteDurumu> = new Map(), yenidenGiren: YenidenGirenler = new Map(), sahibi: SatirSahibi = () => null,
   eskiSiparissiz: ReadonlyMap<number, bigint> = new Map(),
 ): Promise<{ idler: number[]; fasonFazlalari: FasonFazlasiKalemi[] }> {
   const kisiId = k.id;
@@ -65,7 +66,7 @@ async function malKabulSatirlariniYaz(
   await fasonEmirleriniKilitle(db, fasonIsleri);
   // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
   // konum seçilmiş olsa da. Satırsız düzeltme (belgeyi iptal) istemez.
-  const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;
+  const kabul = satirlar.some((s) => binde(s.miktar) !== 0n || (s.fasonIsi?.hasarAdet ?? 0) > 0) ? await malKabulAlani(db) : null;
   const idler: number[] = [];
   const donusler: FasonDonusleri = new Map();
   const malzemeIsleri: SorulacakIs[] = [];
@@ -75,7 +76,8 @@ async function malKabulSatirlariniYaz(
   for (let i = 0; i < sirada.length; i += 1) {
     const { s, alan, satir, pay } = sirada[i]!;
     // Düzeltmede sıfır miktarlı satır o kalemin hiç gelmediğidir: yazılmaz (yalnız düzeltme gövdesi sıfıra izin verir).
-    if (binde(s.miktar) === 0n) continue;
+    // 5526: yalnız hasarlı dönen fason işinin satırı sıfır miktarla gelir.
+    if (binde(s.miktar) === 0n && !(s.fasonIsi !== undefined && (s.fasonIsi.hasarAdet ?? 0) > 0)) continue;
     const malzemeId = Number(s.malzemeId);
     const o = await malzemeOzeti(db, malzemeId);
     if (!o) throw dogrulama('Malzeme kartı bulunamadı.', `${alan}.malzemeId`);
@@ -140,13 +142,14 @@ async function malKabulSatirlariniYaz(
       const onceki = donusler.get(Number(s.fasonIsi.isEmriId));
       const soru = malzemeSorusu(s.fasonIsi.malzemeler);
       const giren = await korumali(() => fasonIsindenDonus(db, kisiId, {
-        isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
+        isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }), ...(s.fasonIsi!.retAdet === undefined ? {} : { retAdet: s.fasonIsi!.retAdet }),
         ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(onceki === undefined ? {} : { onceki }), ...(donus === undefined ? {} : { tam: donus }), soru,
       }));
       malzemeIsleri.push({ satir, isEmriId: Number(s.fasonIsi.isEmriId), adet: giren.pay.islenen + (s.fasonIsi.hasarAdet ?? 0), soru });
       const toplam = fasonDonusuEkle(donusler, satir, s.fasonIsi, { firmada: giren.firmada, girilen: Number(binde(s.miktar) / 1000n), pay: giren.pay });
       // Belgede aynı işin önceki satırı firmadakini bitirdi: bu satır stok yazmaz, adedi fazla olarak sorulur.
       if (giren.hareketId === null) {
+        uyarilar.push(...giren.uyarilar);
         if (s.sevkKalemiId !== undefined) throw dogrulama(FASON_DONUS_HEPSI_DONDU, `${alan}.fasonIsi`);
         continue;
       }
@@ -158,14 +161,17 @@ async function malKabulSatirlariniYaz(
       if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       // Yazılan sipariş miktarı girilen adedindir; işlenmeyen kısmı teslime girmez.
-      const verilen = islenenPayi(s.siparisMiktari, giren.adet, binde(s.miktar));
-      const teslim = siparisSatirId === null ? null : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, giren, verilen, `${alan}.siparisMiktari`);
-      const bagliSatir = teslim === null || 'eksik' in teslim ? null : siparisSatirId;
+      // 5526: muayenede ret edilen parça teslime girmez; ayrılmadan önce hasarlı yazılıyordu ve yine girmiyordu.
+      const teslimAdedi = giren.retAyri ? giren.saglam : giren.adet;
+      const verilen = islenenPayi(s.siparisMiktari, teslimAdedi, binde(s.miktar));
+      const teslim = siparisSatirId === null || teslimAdedi === 0n ? null
+        : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, { adet: teslimAdedi, miktar: teslimAdedi === giren.adet ? giren.miktar : giren.miktar * teslimAdedi / giren.adet }, verilen, `${alan}.siparisMiktari`);
+      const bagliSatir = teslim !== null && 'eksik' in teslim ? null : siparisSatirId;
       if (teslim !== null && 'eksik' in teslim) uyarilar.push(donusBaglanmadi(o.ad ?? o.kod ?? '', teslim.eksik));
       const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar: bindenMetin(giren.miktar), partiId: null, konumId, hareketId, siparisSatirId: bagliSatir, fasonCikisHareketId: null, fasonIsEmriId: Number(s.fasonIsi!.isEmriId) }));
       toplam.malKabulSatirId = satirId;
       idler.push(hareketId);
-      if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), verilen === undefined || verilen !== s.siparisMiktari);
+      if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, teslim.stokMiktar, verilen === undefined || verilen !== s.siparisMiktari);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId, giren.adet);
       if (giren.saglam < giren.adet || karantinasiz) {
         const acikKaldi = await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));
@@ -207,11 +213,13 @@ async function malKabulSatirlariniYaz(
     if (gkkEngeli) throw dogrulama(gkkEngeli, `${alan}.konumId`);
     const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`) ?? (secilenYer?.raf === true ? Number(s.konumId) : null);
     const kalite: KaliteDurumu = gkk ? 'karar_bekliyor' : donusKalitesi;
-    const maldan = fason === null ? null : await donenMalUyarisi(db, fason.malzemeId, malzemeId);
+    const maldan = fason === null ? null : await donenMalUyarisi(db, fason.malzemeId, malzemeId, fason.partiId);
     if (maldan !== null && !uyarilar.includes(maldan)) uyarilar.push(maldan);
     if (kararli) uyarilar.push(`${fasonKaliteUyarisi(o.ad ?? o.kod ?? '', miktar, donusKalitesi, gkk)}${donusBagi === null ? ` ${ELLE_DONUS_ETIKETE_BAKIN}` : ''}`);
     if (oncekiKabul !== null) uyarilar.push(yenidenGirisUyarisi(o.ad ?? o.kod ?? '', oncekiKabul.neden, secilenYer));
     let parti: number | null = partiId ?? null;
+    // Fasondan dönen, gidenin sahibini taşır; iade edilen parça kendi lotunundur.
+    const sahip = tur === 'iade' ? null : fason === null ? sahibi(malzemeId) : await partininSahibi(db, fason.partiId);
     // 2099-3 b: SKT takipli kartın satırı tarihle gelir ve lot açar (tarih lota yazılır).
     const sonKullanma = s.sonKullanma ?? null;
     const sktTakipli = satirTuru.tur !== 'fason' && (await sktTakipliKartlar(db, [malzemeId])).has(malzemeId);
@@ -219,10 +227,11 @@ async function malKabulSatirlariniYaz(
     if (sktEngeli) throw dogrulama(`${o.ad ?? o.kod}: ${sktEngeli}`, `${alan}.sonKullanma`);
     // Lotlu türde numarasız satır da parti açar (#1018); sarfta parti yalnız numara girilince açılır.
     const lotlu = partiGereksinimi(o.tur as MalzemeTuru, 'mal_kabul') === 'lot';
-    if (parti === null && (lotlu || kararsizLot || sonKullanma !== null || (s.parti && (s.parti.tedarikciPartiNo || s.parti.dokumNo)))) {
+    if (parti === null && (lotlu || kararsizLot || sonKullanma !== null || sahip !== null || (s.parti && (s.parti.tedarikciPartiNo || s.parti.dokumNo)))) {
       const p = s.parti;
       parti = await korumali(() => partiBulVeyaAc(db, { malzemeId, tedarikciPartiNo: p?.tedarikciPartiNo ?? null, dokumNo: p?.dokumNo ?? null, sertifikaNo: p?.sertifikaNo ?? null, uretimEmriId: null, kisiId }, ss?.parcaRevizyonu ?? iade.parcaRevizyonu));
     }
+    if (parti !== null && tur !== 'iade') await girenSahibiYaz(db, kisiId, { partiId: parti, malzemeId, yeni: partiId === undefined, sahip, alan: `${alan}.parti` });
     if (s.sertifika && parti === null) throw dogrulama(SERTIFIKA_PARTISIZ, `${alan}.sertifika`);
     if (sonKullanma !== null && parti === null) throw dogrulama('Son kullanma tarihi lota yazılır; bu satır lot açmıyor.', `${alan}.sonKullanma`);
     if (sonKullanma !== null && parti !== null) {
@@ -355,6 +364,7 @@ async function malKabulOzetiCevir(db: Db, b: sorgular.MalKabulHam): Promise<MalK
   return { ...geri, kisiAd: kisi.get(kisiId) ?? null, musteri: musteriFirmaId === null ? null : { id: musteriFirmaId, ad: musteriAdi ?? `#${musteriFirmaId}` },
     getiren: getiren === null ? null : { kim: getiren, arac: getirenAracId === null ? null : await aracKunyesi(db, getirenAracId), sofor: soforAd === null ? null : { id: getirenSoforKisiId!, ad: soforAd } } };
 }
+const sahipKimligi = (x: string | number | null | undefined): number | null | undefined => (x == null ? x : Number(x));
 const kabulAnahtari = (siparisSatirId: number, malzemeId: number): string => `${siparisSatirId}:${malzemeId}`;
 const FASON_KARARLI_LOT = (k: KaliteDurumu): string => `Firmadaki parça ${KALITE_DURUMU_ADI[k]}; kendi lotuyla döner, başka parti yazılmaz.`;
 const fasonKaliteUyarisi = (ad: string, miktar: string, k: KaliteDurumu, gkk: boolean): string =>
@@ -390,6 +400,7 @@ export async function malKabulYap(
 ): Promise<MalKabulCevabi> {
   const musteriFirmaId = g.musteriFirmaId === undefined ? null : Number(g.musteriFirmaId);
   await iadeMusterisiniDenetle(db, g.tur, musteriFirmaId);
+  const sahibi = await kabulSahibi(db, { tur: g.tur, malzemeIdler: g.satirlar.map((x) => Number(x.malzemeId)), verilen: sahipKimligi(g.sahipFirmaId), sorulur: true });
   const getiren = await getireniBelirle(db, k, g.tur, g);
   const alma = await almaSuzgeci(db, g.satirlar), almaKilidi = secenek.almaKilidi ?? await almaIsleriniKilitle(db, alma);
   const id = await sorgular.malKabulAc(db, { no: secenek.no ?? await malKabulNosuAl(db), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id, musteriFirmaId, getiren });
@@ -398,7 +409,7 @@ export async function malKabulYap(
   const teslimler: KabulTeslimi[] = [];
   const uyarilar: string[] = [];
   const yenidenGiren = await yenidenGirenler(db, { belgeId: id, tur: g.tur, duzeltilenId: null, satirlar: g.satirlar });
-  const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId, [], new Map(), yenidenGiren);
+  const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId, [], new Map(), yenidenGiren, sahibi);
   if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
   await kabulAsiminiDenetle(db, k.id, teslimler, g.asimOnayi);
   await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
@@ -444,6 +455,11 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const musteriFirmaId = g.musteriFirmaId !== undefined ? Number(g.musteriFirmaId) : eski.musteriFirmaId;
   if (musteriFirmaId !== null || g.satirlar.some((s) => binde(s.miktar) !== 0n)) await iadeMusterisiniDenetle(db, eski.tur, musteriFirmaId);
   const gkkSatirlari = satirlar.filter((s) => s.gkk).map((s) => s.id);
+  const belgeninSahibi = eski.tur !== 'diger' ? undefined : await duzeltilenSahip(db, satirlar, new Set(g.satirlar.map((x) => Number(x.malzemeId))));
+  const sahibi = await kabulSahibi(db, {
+    tur: eski.tur, malzemeIdler: g.satirlar.map((x) => Number(x.malzemeId)), sorulur: false,
+    verilen: g.sahipFirmaId !== undefined ? sahipKimligi(g.sahipFirmaId) : belgeninSahibi,
+  });
   // B-4 (1405 a): satırın kabul ettiği sevkiyat kalemi kabulü geri alır; kalem depoda yeniden bekler, yeni satır ona yeniden bağlanabilir.
   // Kalem stoktan önce kilitlenir (kabulle aynı sıra); eski satırların kapattığı emirsiz dönüşler yeni satırlara yeniden verilir (4731).
   const satirIdler = satirlar.map((s) => s.id);
@@ -493,7 +509,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
   const yenidenGiren = await yenidenGirenler(db, { belgeId: yeni, tur: eski.tur, duzeltilenId: id, satirlar: kararli.satirlar, yerinde: kararli.yerinde });
-  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi, yenidenGiren, eskiSiparissiz);
+  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi, yenidenGiren, sahibi, eskiSiparissiz);
   for (const s of satirlar) if (s.hareketId !== null && kararli.sonraTersler.has(s.hareketId)) await girisiCevir(s, s.hareketId);
   uyarilar.push(...await firmadaKalanUyarilari(db, firmaya, idler));
   await yoldakiDuruyorMu();
@@ -613,7 +629,7 @@ export async function malKabulListesi(db: Db, s: MalKabullerListesi): Promise<Sa
   const kisiler = await kisiAdlari(db, [...new Set(l.satirlar.map((b) => b.kisiId))]);
   return { ...l, satirlar: l.satirlar.map(({ kisiId, musteriFirmaId: _musteri, getiren: _getiren, getirenAracId: _arac, getirenSoforKisiId: _sofor, ...b }) => ({ ...b, kisiAd: kisiler.get(kisiId) ?? null })) };
 }
-export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyrintiCevabi> {
+export async function malKabulAyrintisi(db: Db, k: Kullanici, id: number): Promise<MalKabulAyrintiCevabi> {
   const b = await sorgular.malKabulBul(db, id);
   if (!b) throw bulunamadi('Mal kabul belgesi bulunamadı.');
   const s = await sorgular.malKabulSatirlari(db, id);
@@ -631,7 +647,7 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
   const siparisFazlalari = b.duzeltenId !== null ? new Map<number, FazlaOzeti>() : await siparisFazlaOzetleri(db, s.flatMap((x) => (x.siparisSatirId === null ? [] : [x.siparisSatirId])));
   const isFazlalari = await isFazlaOzetleri(db, b.duzeltenId !== null ? [] : s.flatMap((x) => (x.siparisSatirId !== null || !fazlalar.has(x.id) || x.fasonIsEmriId === null ? [] : [x.fasonIsEmriId])));
   return {
-    belge: await malKabulOzetiCevir(db, b),
+    belge: { ...await malKabulOzetiCevir(db, b), sahip: await belgeninSahibi(db, k, s.flatMap((x) => x.partiId ?? [])) },
     baslangic: b.tur === 'baslangic' ? await baslangicAyrintisi(db, id) : null,
     satirlar: s.map((x) => ({
       sira: x.sira, malzemeId: x.malzemeId, malzemeAd: ad.get(x.malzemeId) ?? null, sayilanMiktar: x.sayilanMiktar, konumKod: x.konumKod, hareketId: x.hareketId, siparisSatirId: x.siparisSatirId,

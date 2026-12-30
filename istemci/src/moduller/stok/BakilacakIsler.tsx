@@ -21,6 +21,7 @@ const NEDENLER: Readonly<Record<BakilacakIsNedeni, { ne: string; yap: string }>>
   girmeyen: { ne: 'Biten parça ürün stoğuna girmemiş', yap: 'İstasyonda sayım yapıp farkı onaylayın.' },
   'eksik-teslim': { ne: 'Yerinde kalan ham malzeme stoktan düşülmüş', yap: "Depo işleri > Sayım düzeltme ve onaylar'dan önce malzemenin durduğu yeri, sonra gittiği sanılan yeri sayın." },
   'donen-malzeme': { ne: 'Geri dönen ham malzeme işin eksisini kapatmamış', yap: "Depo işleri > Sayım düzeltme ve onaylar'dan önce malzemenin durduğu yeri, sonra eksinin olduğu yeri sayın." },
+  'eksik-dal': { ne: 'Operasyon eksik adetle bitmiş', yap: 'Bilerek eksik kapatılmadıysa Üretim Terminali\'nde bu operasyonu açın, "Devam et" deyip eksik adedi sayın, bitirin. Sonraki operasyonlar da bittiyse sırayla aynısını yapın.' },
 };
 const HAM: readonly BakilacakIsNedeni[] = ['alis-lotu', 'eksik-teslim', 'donen-malzeme'];
 const yapilacak = (s: BakilacakIs): string => {

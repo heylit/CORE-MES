@@ -53,10 +53,11 @@ export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBasl
   );
 }
 
+// 5526: bizdeki muayenenin süresi bilinmez; ilk kararından son kararına kadar geçen gün işleme çubuğu olarak çizilmez.
 export function akisIsEmirleriGetir(db: Db, emirId: number): Promise<AkisIsEmriSatiri[]> {
   return db.sorgu<AkisIsEmriSatiri>(
     `SELECT i.id, i.op_no AS "opNo", i.sira, i.istasyon_id AS "istasyonId", i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.termin_gun AS "terminGun",
-            i.durum, ${NULLU_ISO('i.baslama')} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
+            i.durum, ${NULLU_ISO("CASE WHEN i.muayene_yeri = 'bizde' THEN NULL ELSE i.baslama END")} AS baslama, ${NULLU_ISO('i.bitis')} AS bitis,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSuresiDk", i.bagimlilik, i.devir_adedi AS "devirAdedi"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
     [emirId],
@@ -129,15 +130,18 @@ export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOp
 // 5103: rework ya da tekrar adımından bölünen partinin adımı kopyadır, hatalı kaydı üst emirdeki aslını gösterir. Asıl, üst emirlerdeki aynı
 // numaralı adımların kayda bağlı ilk olanıdır; kayda bağlı ya da asılsız adım kendisidir. Üstteki adım ancak parti açılırken vardıysa (kimliği
 // partinin bütün adımlarından küçükse) ve bölünen yerden sonraysa asıldır: partiye elle eklenen adım aynı numarayı almış olabilir.
+// Üst işin adımı ayrı alt sorguda aranır (OFFSET 0): düz birleşimde plan bütün işleri tarayıp en son bu işe bağlıyordu (5618).
 export const ASLI = (o: string) => `(CASE WHEN ${o}.tur NOT IN ('rework', 'ek') THEN ${o}.id ELSE COALESCE((WITH RECURSIVE asil(id, emir_id, bagli) AS (
                  SELECT ${o}.id, ${o}.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
                  UNION ALL SELECT a.id, a.uretim_emri_id, EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE a.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id))
-                   FROM asil JOIN uretim_emri e ON e.id = asil.emir_id JOIN uretim_emirleri_is_emri a ON a.uretim_emri_id = e.ust_emir_id AND a.op_no = ${o}.op_no AND a.tur = ${o}.tur
-                  WHERE NOT asil.bagli AND a.sira >= e.bolunme_sira AND a.id < (SELECT min(k.id) FROM uretim_emirleri_is_emri k WHERE k.uretim_emri_id = e.id))
+                   FROM asil CROSS JOIN LATERAL (SELECT ust.id, ust.uretim_emri_id FROM uretim_emri e JOIN uretim_emirleri_is_emri ust ON ust.uretim_emri_id = e.ust_emir_id AND ust.op_no = ${o}.op_no AND ust.tur = ${o}.tur
+                          WHERE NOT asil.bagli AND e.id = asil.emir_id AND ust.sira >= e.bolunme_sira AND ust.id < (SELECT min(k.id) FROM uretim_emirleri_is_emri k WHERE k.uretim_emri_id = e.id) OFFSET 0) a)
                SELECT asil.id FROM asil WHERE asil.bagli), ${o}.id) END)`;
 // 5083: tekrar işlenen parça yeniden hatalı ayrılırsa tekrar adımının da tekrarı olur; malzemesi ve yerine geçtiği adım en baştaki hatalı adımdır.
+// Yinelemede satır tahmini şişer, düz birleşim hatalı kayıtlarının tamamını okur; ayrı alt sorgu (OFFSET 0) dizinden tek tek okur (5618).
+const DIZINDEN = (sutun: string, kosul: string) => `(SELECT hd.${sutun} FROM uretim_emirleri_hatali_kaydi hd WHERE hd.${kosul} OFFSET 0)`;
 const TEKRARIN_KOKU = (id: string) => `(WITH RECURSIVE t(id, derinlik) AS (
-               SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t JOIN uretim_emirleri_hatali_kaydi hk ON hk.tekrar_is_emri_id = t.id)
+               SELECT ${id}, 0 UNION ALL SELECT hk.is_emri_id, t.derinlik + 1 FROM t CROSS JOIN LATERAL ${DIZINDEN('is_emri_id', 'tekrar_is_emri_id = t.id')} hk)
              SELECT t.id FROM t ORDER BY t.derinlik DESC, t.id LIMIT 1)`;
 // Rework adımının tekrarı da reworktür (5085): parçanın hâlini değiştirmez, yerine geçtiği adım yoktur.
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM (SELECT ${TEKRARIN_KOKU(ASLI(o))} AS id) asli JOIN uretim_emirleri_hatali_kaydi h ON asli.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
@@ -158,7 +162,7 @@ const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali
 // Tekrarda yeniden hatalı çıkan parça ne ilk hatalı adımdan ne de önceki tekrardan geçmiştir: adımın tekrarları zincirle bulunur.
 const TEKRARLARI = (o: string) => `(WITH RECURSIVE tekrar(id) AS (
            SELECT h.tekrar_is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = ${o}.id AND h.tekrar_is_emri_id IS NOT NULL
-           UNION SELECT h.tekrar_is_emri_id FROM tekrar JOIN uretim_emirleri_hatali_kaydi h ON h.is_emri_id = tekrar.id WHERE h.tekrar_is_emri_id IS NOT NULL)
+           UNION SELECT h.tekrar_is_emri_id FROM tekrar CROSS JOIN LATERAL ${DIZINDEN('tekrar_is_emri_id', 'is_emri_id = tekrar.id AND tekrar_is_emri_id IS NOT NULL')} h)
          SELECT a.id, a.uretim_emri_id, a.sira FROM tekrar JOIN uretim_emirleri_is_emri a ON a.id = tekrar.id)`;
 // 5091: hatalı parça kolun son adımında ayrılınca yeni kol onun altına değil yanına açılır; parça üstün bölündüğü yerden değil, o kolun hatalı
 // adımına kadar geçtiklerinden gelir.
@@ -467,6 +471,8 @@ export interface AdimDurumSatiri {
   partili: boolean;  onculler: AdimOnculu[] | null; adetCarpani: number | null;
   // 4366 a: adımdan sonraki bekleme (ardıl başlatılabilir listesinde bekleme bitişi için).
   bitis: string | null; beklemeDk: string | null;
+  // 5526: bizdeki kaynağında muayene; kararı bekler, iki karar arasında açık iş sayılmaz.
+  bizdeMuayene: boolean;
 }
 
 // Emirlerin bütün adımları, sayaçları ve son olaylarıyla tek sorguda (liste okuması sorgu sayısını adım sayısıyla büyütmez).
@@ -479,7 +485,7 @@ export function adimDurumlariGetir(db: Db, emirIdleri: readonly number[]): Promi
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde",
             (SELECT o.olay FROM uretim_olayi o WHERE o.is_emri_id = i.id AND o.olay <> 'ayar' ORDER BY o.id DESC LIMIT 1) AS "sonOlay",
             (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS partili, ${DAL_VE_ONCUL},
-            ${NULLU_ISO('i.bitis')} AS bitis, i.bekleme_dk::text AS "beklemeDk"
+            ${NULLU_ISO('i.bitis')} AS bitis, i.bekleme_dk::text AS "beklemeDk", COALESCE(i.muayene_yeri = 'bizde', false) AS "bizdeMuayene"
        FROM uretim_emirleri_is_emri i
        JOIN uretim_emri e ON e.id = i.uretim_emri_id
        LEFT JOIN LATERAL (

@@ -6,7 +6,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
-import { MusteriMali, useMusteriMallari } from './MusteriMali.tsx';
+import { MusteriMali, useMalinSahibi } from './MusteriMali.tsx';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 
 type Emir = UretimeVerCevabi['emirler'][number];
@@ -17,7 +17,7 @@ const gunMetni = (gun: string): string => gun.split('-').reverse().join('.');
 export function UretimeVerPenceresi({ bakiyeId, kapat, teslimAc }: { bakiyeId: number; kapat: () => void; teslimAc: (istekId: number, verilecek: string) => void }) {
   const b = useQuery({ queryKey: anahtarlar.ayrinti('uretime-ver', bakiyeId), queryFn: () => api.get<UretimeVerCevabi>(`/stok/uretime-ver/${bakiyeId}`) });
   const d = b.data;
-  const mallar = useMusteriMallari();
+  const sahibi = useMalinSahibi();
   const acilan = useRef<{ istek: number; verilecek: string } | null>(null);
   const hazirla = useStokKomutu(async (g: { emir: Emir; malzemeId: number }) => {
     const c = await korumaliPost<EmirMalzemeHazirlaCevabi>(`/stok/uretim-emirleri/${g.emir.emirId}/malzeme-hazirla`, { kaynakKimligi: yeniIstekKimligi() });
@@ -38,11 +38,11 @@ export function UretimeVerPenceresi({ bakiyeId, kapat, teslimAc }: { bakiyeId: n
             <dl className="tc-stok-okunan-liste">
               <div><dt>Lot</dt><dd className="tc-stok-mono">{d.lotNo ?? '—'}</dd></div>
               <div><dt>Nereden</dt><dd className="tc-stok-mono">{d.konumKod}</dd></div>
-              {mallar.has(d.malzemeId) && <div><dt>Kimin</dt><dd><MusteriMali malzemeId={d.malzemeId} /></dd></div>}
+              {sahibi(d) !== null && <div><dt>Kimin</dt><dd><MusteriMali malzemeId={d.malzemeId} partiId={d.partiId} /></dd></div>}
               <div><dt>Kabulde</dt><dd>{birimliMiktar(d.miktar, d.birim)}</dd></div>
             </dl>
             {d.engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{d.engel}</p>
-              : d.emirler.length === 0 ? <DurumKutusu durum="bos" mesaj={mallar.has(d.malzemeId) ? 'Müşterinin gönderdiği malzeme yalnız o müşterinin işine verilir; onu bekleyen açık emir yok. Lotu rafa yerleştirebilirsiniz.' : 'Bu malzemeyi ilk adımında bekleyen açık emir yok. Lotu rafa yerleştirebilirsiniz.'} />
+              : d.emirler.length === 0 ? <DurumKutusu durum="bos" mesaj={sahibi(d) !== null ? 'Müşterinin gönderdiği malzeme yalnız o müşterinin işine verilir; onu bekleyen açık emir yok. Lotu rafa yerleştirebilirsiniz.' : 'Bu malzemeyi ilk adımında bekleyen açık emir yok. Lotu rafa yerleştirebilirsiniz.'} />
               : (
                 <ul className="tc-stok-uv" aria-label="Malzemeyi bekleyen emirler">
                   {d.emirler.map((e) => (
