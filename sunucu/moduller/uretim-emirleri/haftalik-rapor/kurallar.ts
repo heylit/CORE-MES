@@ -78,13 +78,13 @@ export function haftaHurdasi(s: { saglam: number; hurda: number }): HaftaHurdasi
   return { hurda: s.hurda, sayilan, oran: s.saglam < 0 || s.hurda < 0 || sayilan === 0 ? null : s.hurda / sayilan };
 }
 
-// Emrin plan bitişi, planda yeri olan adımlarından en geç bitenin tesis günüdür; hiçbirinin yeri yoksa null (gün uydurulmaz).
-export function planBitisGunu(bitisler: readonly (string | undefined)[]): string | null {
-  const anlar = bitisler.flatMap((b) => (b === undefined ? [] : [Date.parse(b)]));
+// Verilen bitişlerden en geçinin tesis günü; bilinen yoksa null (gün uydurulmaz).
+export function planBitisGunu(bitisler: readonly (string | null | undefined)[]): string | null {
+  const anlar = bitisler.flatMap((b) => (b == null ? [] : [Date.parse(b)]));
   return anlar.length === 0 ? null : tesisGunu(Math.max(...anlar));
 }
 
-// Plan bitiş günü termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok.
+// Plan bitiş günü termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok. Emrin bitişi bilinmese de yeri olan adım sayılır (enAz).
 export const planRiski = (planBitis: string | null, termin: string): boolean => planBitis !== null && planBitis > termin;
 
 // --- Bildirim (D3) ---

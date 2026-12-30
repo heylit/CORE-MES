@@ -79,7 +79,8 @@ export const haftalikRaporCevabi = z.object({
   gecikenler: z.array(z.object({ kaynakAdi: z.string(), no: z.string(), baslik: z.string(), yol: z.string(), gecikmeGun: sayi.nullable(), neden: z.string().nullable() })),
   gelecek: z.array(z.object({
     emirId: KIMLIK, emirNo: z.string(), parca: z.string().nullable(), termin: tarihSemasi, kalanAdim: sayi, planBitis: tarihSemasi.nullable(),
-    // Plan bitişi termini aşıyor.
+    planEksikAdim: sayi.optional(), planDonusuBilinmiyor: z.boolean().optional(),
+    // Plan bitişi ya da (bitiş bilinmese de) planda yeri olan bir adım termini aşıyor.
     risk: z.boolean(),
   })),
   istasyonlar: z.array(z.object({ ad: z.string(), adim: sayi })),

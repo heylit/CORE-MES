@@ -36,11 +36,19 @@ describe('5657: planlanan ile seçilen ve gerçekleşen aynı hücrede', () => {
     expect(aralikMetni('2026-12-29T23:30:00Z', '2026-12-30T01:00:00Z')).toBe('30.12 02:30 – 04:00');
   });
 
-  it('bölünmüş işte paylar kaynağıyla, zaman zarfıyla yazar; fason ve iptal adımda plan satırı yok', () => {
+  it('bölünmüş işte paylar kaynağıyla, zaman zarfıyla yazar; iptal adımda plan satırı yok', () => {
     const paylar = [{ kaynak: kaynak(1), adet: 6 }, { kaynak: kaynak(3, 'kisi'), adet: 4 }];
     expect(yazi(kaynakHucresi(is({ ...PLAN, planPaylari: paylar })))).toBe('ORN makine 1Plan: Planda 2 paya bölündüORN makine 1: 6 adetORN kisi 3: 4 adet');
-    const fason = is({ kaynak: null, fason: { firma: null } as never, planlanan: null, planBaslangic: null, planBitis: null });
-    expect([yazi(kaynakHucresi(fason)), yazi(zamanHucresi(fason))]).toEqual(['Fason', '—']);
     expect(yazi(zamanHucresi(is({ durum: 'iptal', planlanan: null, planBaslangic: null, planBitis: null })))).toBe('—');
+  });
+
+  it('dış iş: planlanan gidiş ve emrin sonundaysa dönüş; saati yoksa "Planlanmadı" demez, eski cevapta susar', () => {
+    const dis = (ek: Partial<IsEmri>) => yazi(zamanHucresi(is({ kaynak: null, fason: { firma: null } as never, planlanan: null, planBaslangic: null, planBitis: null, ...ek })));
+    expect(yazi(kaynakHucresi(is({ kaynak: null, fason: { firma: null } as never, planlanan: null })))).toBe('Fason');
+    expect(dis({})).toBe('—Planda saati yok');
+    expect(dis({ planBaslangic: PLAN.planBaslangic })).toBe('—Plan: gidiş 29.12 09:00');
+    expect(dis({ planBaslangic: PLAN.planBaslangic, planBitis: '2027-01-02T07:00:00Z' })).toBe('—Plan: gidiş 29.12 09:00, dönüş 02.01 10:00');
+    expect(dis({ fason: null, kontrolDisi: true, planBitis: '2027-01-02T07:00:00Z' })).toBe('—Plan: dönüş 02.01 10:00');
+    expect(yazi(zamanHucresi(is({ kaynak: null, fason: { firma: null } as never, planlanan: undefined, planBaslangic: undefined, planBitis: undefined })))).toBe('—');
   });
 });

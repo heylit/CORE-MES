@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiparisAkisEmri, SiparisAkisKalemi, SiparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
+import { planBitisiNedeni } from '../../ortak/veri/plan-bitisi.ts';
 import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -69,14 +70,16 @@ export function SiparisFazlasi({ fazlalar }: { fazlalar: readonly FazlaKalem[] }
   return fazlalar.length === 1 ? <KalemFazlasi f={tek} /> : <Rozet ton={fazlalar.some((f) => f.ozet.durum === 'acik') ? 'uyari' : 'pasif'}>{fazlaKalemMetni(fazlalar)}</Rozet>;
 }
 
+const planBitisi = (k: SiparisAkisKalemi): string => (k.planBitis === null ? planBitisiNedeni(k) ?? '—' : zamanMetni(k.planBitis));
+
 const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
   { anahtar: 'sira', baslik: 'No', mono: true, kirilmaz: true, hucre: (k) => k.sira },
   { anahtar: 'kalem', baslik: 'Kalem', hucre: (k) => k.malzemeAdi ?? k.malzemeKodu ?? '—' },
   { anahtar: 'emir', baslik: 'Emir', kartTamSatir: true, hucre: (k) => <Emirler k={k} />, csv: (k) => k.emirler.map((e) => e.no).join(' ') },
   {
     anahtar: 'plan', baslik: 'Plan bitişi', kirilmaz: true,
-    hucre: (k) => (k.terminRiski === null ? zamanMetni(k.planBitis)
-      : <span className="tc-sp-akis-plan"><span>{zamanMetni(k.planBitis)}</span><span className="tc-sp-akis-risk">{`${String(k.terminRiski)} gün geç`}</span></span>),
+    hucre: (k) => (k.terminRiski === null ? planBitisi(k)
+      : <span className="tc-sp-akis-plan"><span>{planBitisi(k)}</span><span className="tc-sp-akis-risk">{`${k.planBitis === null ? 'en az ' : ''}${String(k.terminRiski)} gün geç`}</span></span>),
     csv: (k) => k.planBitis ?? '',
   },
   { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (k) => terminMetni(k.termin) },

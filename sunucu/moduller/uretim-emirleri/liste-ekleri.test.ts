@@ -5,7 +5,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { izlemeEmirSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { planZamaniCozucusu, uretimEmriAc } from './disari.ts';
+import { planBitisiCozucusu, planZamaniCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { bitenEmirler, emirAc, emirAyrintisi, izlemeListesi } from './servis.ts';
 import { HATALI_LISTE_SINIRI } from './sorgular.ts';
@@ -64,9 +64,9 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
     makineId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('LEKMK', 'Tezgah', $1) RETURNING id", [istasyonId]))!.id;
     await ortam.sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [istasyonId]);
   });
-  after(async () => { planZamaniCozucusu(null); await ortam?.kaldir(); });
+  after(async () => { planZamaniCozucusu(null); planBitisiCozucusu(null); await ortam?.kaldir(); });
 
-  test('iş emirli emir: planlanan zaman adımların canlı plandaki ilk başlangıcı ve son bitişidir; termin teslim günüdür; hatalı kaydı yoksa 0', async () => {
+  test('iş emirli emir: planlanan zaman adımların canlı plandaki ilk başlangıcı ve planın verdiği emir bitişidir; termin teslim günüdür; hatalı kaydı yoksa 0', async () => {
     const { uretimEmriId: id } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
       malzemeNo: urunNo, adet: 10, teslim: '2026-12-20', kaynakRotaRevizyonId: revId, projeId, isEmirleri: [1, 2, 3, 4, 5].map(adim),
     }));
@@ -74,7 +74,7 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
     const istenen: number[][] = [];
     planZamaniCozucusu(async (_db, idler) => {
       istenen.push([...idler]);
-      // İlk satır ne en erken başlangıç ne en geç bitiş: ikisi de karşılaştırmayla bulunmalı.
+      // İlk satır en erken başlangıç değil: karşılaştırmayla bulunmalı.
       return [
         { isEmriId: ie2!, baslangic: '2026-12-05T10:00:00.000Z', bitis: '2026-12-05T12:00:00.000Z' },
         { isEmriId: ie1!, baslangic: '2026-12-04T06:00:00.000Z', bitis: '2026-12-05T11:00:00.000Z' },
@@ -82,9 +82,14 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
         { isEmriId: 999_999, baslangic: '2026-01-01T00:00:00.000Z', bitis: '2027-01-01T00:00:00.000Z' },
       ];
     });
+    // 5657: bitiş plan modülünün hesabıdır; adımların en geç yeri bitiş diye yazılmaz.
+    let bitis: string | null = null;
+    planBitisiCozucusu(async (_db, idler) => new Map(idler.map((x) => [x, { bitis, enAz: '2026-12-06T15:00:00.000Z', eksikAdim: bitis === null ? 3 : 0, donusBilinmiyor: bitis === null }])));
+    const bos = await listedeki(id);
+    assert.deepEqual([bos.planBaslangic, bos.planBitis, bos.planEksikAdim, bos.planDonusuBilinmiyor], ['2026-12-04T06:00:00.000Z', null, 3, true]);
+    bitis = '2026-12-07T09:00:00.000Z';
     const e = await listedeki(id);
-    assert.equal(e.planBaslangic, '2026-12-04T06:00:00.000Z');
-    assert.equal(e.planBitis, '2026-12-06T15:00:00.000Z');
+    assert.deepEqual([e.planBitis, e.planEksikAdim, e.planDonusuBilinmiyor], [bitis, 0, false]);
     assert.equal(e.termin, '2026-12-20');
     assert.equal(e.kapanis, null);
     assert.equal(e.hataliAdet, 0);
@@ -98,9 +103,9 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
          VALUES ($1, $2, $1, $3, $4, $5, $6)`, [id, ie, kaliteAdimlari[i]!, neden, adet, yoneticiId]);
     }
     assert.equal((await listedeki(id)).hataliAdet, 5);
-    planZamaniCozucusu(null);
+    planZamaniCozucusu(null); planBitisiCozucusu(null);
     const kayitsiz = await listedeki(id);
-    assert.deepEqual([kayitsiz.planBaslangic, kayitsiz.planBitis], [null, null], 'çözücü kayıtsızken planlanan yok');
+    assert.deepEqual([kayitsiz.planBaslangic, kayitsiz.planBitis, kayitsiz.planEksikAdim], [null, null, undefined], 'çözücü kayıtsızken planlanan yok');
   });
 
   test('hatalı kayıt sayısı liste sınırına ulaşınca hatalı adet null (eksik toplam gösterilmez)', async () => {

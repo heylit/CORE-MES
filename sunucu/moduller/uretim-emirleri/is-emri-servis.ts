@@ -62,6 +62,7 @@ import {
   karneOlayiYaz,
 } from '../musteri-tedarikci/disari.ts';
 import type { DefterEki } from '../musteri-tedarikci/disari.ts';
+import { planBitisleri } from './plan-bitisi.ts';
 import { girdiSahibiUyarisi } from './emir-musterisi.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import {
@@ -335,6 +336,8 @@ import {
   siradakiFasonAdimi,
   siradakiFasonEngeli,
   siradakiIsEmri,
+  disAdimMi,
+  planlananGidis,
   sondakiDisAdimlar,
   talimatKontrolu,
   teslimBaglaIhlali,
@@ -1179,11 +1182,22 @@ function planPaylari(ad: Adlar, paylar: readonly (PlanYeri & { adet: number })[]
   return l.length >= 2 ? { planPaylari: l } : {};
 }
 
+// 5657: canlı plana yazılmayan dış işin planlanan gidişi ve (emrin sonundaysa) dönüşü.
+interface DisPlan { gidis: string | null; donus: string | null }
+async function disIsPlanlari(db: Db, uretimEmriId: number, adimlar: readonly IsEmriSatiri[], planlanan: Awaited<ReturnType<PlanlananKaynakCozucusu>> | null): Promise<Map<number, DisPlan>> {
+  const dis = planlanan === null ? [] : adimlar.filter((i) => disAdimMi(i) && i.durum !== 'iptal');
+  if (dis.length === 0) return new Map();
+  // Dönüş yalnız emrin sonundaki açık dış işte vardır; ötekinde plan hesabı kurulmaz.
+  const sonda = new Set(sondakiDisAdimlar(adimlar.map((i) => ({ ...i, gidis: null, siparisGelisi: null, tahminGun: null }))).map((i) => i.id));
+  const donusler = new Map((sonda.size === 0 ? [] : (await planBitisleri(db, [uretimEmriId])).get(uretimEmriId)?.donusler ?? []).map((d) => [d.isEmriId, d.donus]));
+  return new Map(dis.map((i) => [i.id, { gidis: planlananGidis(adimlar, i, (id) => planlanan!.get(id)?.bitis ?? null), donus: donusler.get(i.id) ?? null }]));
+}
+
 // 4659, 5657: iş emrinin canlı plandaki yeri. Başlayan ve biten adımda da durur; iptal edilenin plan satırı kalsa da işi yoktur, yazılmaz.
-function planAlanlari(ad: Adlar, planlanan: Awaited<ReturnType<PlanlananKaynakCozucusu>> | null, i: IsEmriSatiri, emirIptal: boolean): Pick<IsEmri, 'planlanan' | 'planBaslangic' | 'planBitis' | 'planPaylari'> {
+function planAlanlari(ad: Adlar, planlanan: Awaited<ReturnType<PlanlananKaynakCozucusu>> | null, i: IsEmriSatiri, emirIptal: boolean, disPlan: DisPlan | undefined): Pick<IsEmri, 'planlanan' | 'planBaslangic' | 'planBitis' | 'planPaylari'> {
   if (planlanan === null) return {};
   const y = emirIptal || i.durum === 'iptal' ? undefined : planlanan.get(i.id);
-  if (y === undefined) return { planlanan: null, planBaslangic: null, planBitis: null };
+  if (y === undefined) return { planlanan: null, planBaslangic: disPlan?.gidis ?? null, planBitis: disPlan?.donus ?? null };
   return { planlanan: kaynakAdi(ad, y), planBaslangic: y.baslangic, planBitis: y.bitis, ...planPaylari(ad, y.paylar) };
 }
 
@@ -1440,9 +1454,9 @@ const fasonFazlalari = (gidis: FasonGidisFazlasi | undefined, bildirimler: reado
   ...(gidis === undefined ? {} : { gidisFazlasi: gidis }), ...(bildirimler.length === 0 ? {} : { donusFazlasi: fazlaBildirimiOzeti(bildirimler) }),
 });
 // Bütün adımlarıyla emir: stok, rota ve plan hesabı karar bekleyen parçanın adımlarını da bilir. Ekrana giden okuma adimliGorunum'dur.
-export const adimliAyrinti = (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, new Set());
-export const adimliGorunum = async (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, await s.gizliAdimlar(db, [id]));
-async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>): Promise<AdimliEmirAyrintisi> {
+export const adimliAyrinti = (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, new Set(), false);
+export const adimliGorunum = async (db: Db, id: number): Promise<AdimliEmirAyrintisi> => ayrintiOku(db, id, await s.gizliAdimlar(db, [id]), true);
+async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>, ekran: boolean): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);
   if (e === null || (e.malzemeNo === null && !e.arsiv)) throw bulunamadi(EMIR_YOK);
   const kendi = await s.isEmirleriGetir(db, [id]);
@@ -1458,6 +1472,7 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>): Promi
   const sayimlar = new Map((await s.adimSayaclariGetir(db, idler)).map((x) => [x.isEmriId, x]));
   // 4659: canlı plandaki yerleşimin kaynağı (salt okunur). Çözücü yoksa ya da okunamazsa alan yazılmaz (null "plansız" demektir, uydurulmaz).
   const planlanan = await planlananKaynaklar(db, idler);
+  const disPlanlari = ekran && e.durum !== 'iptal' ? await disIsPlanlari(db, id, kendi, planlanan) : new Map<number, DisPlan>();
   const ad = await adlariAl(db, kendi, adaylar, [...bilesenler.map((b) => b.malzemeNo), ...[...dugumler.values()].map((d) => d.malzemeNo)], planlanan === null ? [] : [...planlanan.values()].flatMap((k) => [k, ...(k.paylar ?? [])]));
   const kisi = await kisiAdlari(db, [...hareketler.map((h) => h.kisiId), ...yerDegisimleri.map((d) => d.kisiId)]);
   const eski = e.arsiv ? await s.arsivSatiri(db, id) : null;
@@ -1510,7 +1525,7 @@ async function ayrintiOku(db: Db, id: number, gizli: ReadonlySet<number>): Promi
         const k = kaynakAdi(ad, a);
         return k === null ? [] : [{ kaynak: k, ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk }];
       }),
-      ...planAlanlari(ad, planlanan, i, e.durum === 'iptal'),
+      ...planAlanlari(ad, planlanan, i, e.durum === 'iptal', disPlanlari.get(i.id)),
       fason: !fasonMu(i) ? null : {
         ...fasonOzeti(kendiHareketleri),
         hareketler: kendiHareketleri.map((h) => ({
