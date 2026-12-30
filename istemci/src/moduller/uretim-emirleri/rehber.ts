@@ -7,7 +7,7 @@ export const rehber: readonly SayfaRehberi[] = [
     nasil: [
       '"Açık emirler" ya da "Bitenler" sekmesini seçin, "Durum" listesiyle süzün.',
       'Satıra ya da emir numarasına basın; emrin ayrıntısı açılır.',
-      'Ayrıntıdaki "Refakat kartları" bölümünde emrin kartlarını görün; ayrıntılı kartı isterseniz "Etiket Merkezi\'nde bas" ile basın, iş için gerekmez.',
+      '"Malzeme" sekmesindeki "Malzeme refakat kartları" bölümünde her kartın malzemesini, lotunu, verilen miktarı ve şimdi nerede olduğunu görün; kâğıdı isterseniz yazıcı düğmesi Etiket Merkezi\'ni açar, iş için gerekmez.',
       'Refakat kartının satırına basın; kart Stok › Malzeme akışı\'nda seçili açılır (yeri, sıradaki adımı ve işlemleri orada).',
       'Biten emirde sarfı ve çıktıyı görün; eksik varsa "Eksikleri teslim al". Stoğa işleme Reçete ve Rota\'daki emirdedir.',
       '"Yeni üretim emri" düğmesi dört işi açar: yeni emir, rework, telafi, ek adım. Son üçünde önce ilgili üretim emrini seçin; aynı işler emrin kendi sayfasındaki menüdedir.',

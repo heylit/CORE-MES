@@ -213,9 +213,9 @@ test.describe('yönetici', () => {
     // Emre lot ayrılmamış durum yolda verilir: ortak veride başka testler (takımhane gönderimi) bu emre lot ayırıp kart açabilir.
     await page.route(/\/api\/stok\/uretim-emirleri\/2\/refakat-partileri$/, (r) => r.fulfill({ json: refakatPartileriCevabi.parse({ partiler: [] }) }));
     await ac('/uretim-emirleri/2?sekme=malzeme');
-    const bolum = page.getByRole('region', { name: 'Refakat kartları' });
+    const bolum = page.getByRole('region', { name: 'Malzeme refakat kartları' });
     // Lot yokken bölüm tek satırdır, kartın nerede açıldığını söyler; başlık ve tablo yok (2907).
-    await expect(bolum.getByText('Refakat kartı yok · lot emre ayrılınca depoda açılır.')).toBeVisible();
+    await expect(bolum.getByText('Malzeme refakat kartı yok · lot emre ayrılınca depoda açılır.')).toBeVisible();
     await expect(bolum.getByRole('heading')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Refakat kartı bas' })).toHaveCount(0);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
