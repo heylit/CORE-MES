@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { yeniRotaCevabi, type YeniRotaCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { ADRES, expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
@@ -31,9 +32,13 @@ for (const buyuk of [false, true]) {
   const kur = async (page: Page) => {
     if (buyuk) await yazi130(page);
     return async (ad: string) => {
-      expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
-      const v = page.viewportSize()!;
-      if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${String(v.width)}x${String(v.height)}${buyuk ? '-130' : ''}.png` });
+      const tasma = await tasmaOlc(page);
+      expect(tasma.belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
+      if (!klasor) return;
+      const { width, height } = page.viewportSize()!;
+      const yol = `${klasor}/${width === 1280 ? `1280x${String(height)}` : String(width)}${buyuk ? '-130' : ''}-${ad}`;
+      await page.screenshot({ path: `${yol}.png` });
+      if (width === 360) writeFileSync(`${yol}.tasma.json`, JSON.stringify(tasma));
     };
   };
 
