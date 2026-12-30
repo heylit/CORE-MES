@@ -14,6 +14,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   UST_KAYIT_ISLEM,
   adimliEmirAyrintisi,
+  besleyenIsler,
   bolunmeAileleri,
   bolunmeAilesi,
   emirDurumlari,
@@ -429,24 +430,42 @@ export async function karsiliksiziDus(db: Db, kisiId: number, besledigiEmirId: n
     kalan -= dusen;
   }
 }
+// Partideki ürünün beslediği iş. Üst işe verilen parça lot akışında onun partisine geçer (5551): orada partinin işi üreten değil, beslenendir.
+async function partininBesledigi(db: Db, partiEmriId: number, malzemeId: number): Promise<number | null> {
+  const isi = await uretimEmriOzeti(db, partiEmriId);
+  if (isi === null || isi.malzemeNo === malzemeId) return isi?.besledigiEmirId ?? null;
+  for (const b of await besleyenIsler(db, [partiEmriId])) {
+    const besledigi = b.malzemeId === malzemeId ? (await uretimEmriOzeti(db, b.id))?.besledigiEmirId ?? null : null;
+    if (besledigi !== null) return besledigi;
+  }
+  return null;
+}
+// Üst işi besleyen işlerin sağlam ürünü, üst işin partisine geçmiş olanla. Oradaki başka yoldan gelmiş parça sayılmaz.
+async function besleyenlerinSaglami(db: Db, besledigi: number, malzemeId: number, hedefler: ReadonlySet<number>): Promise<bigint> {
+  const saglamlar = await sorgular.isinSaglamUrunleri(db, malzemeId), besleyenler = (await besleyenIsler(db, [besledigi])).filter((b) => b.malzemeId === malzemeId).map((b) => b.id);
+  const ozetler = await uretimEmriOzetleri(db, [...saglamlar.map((s) => s.uretimEmriId), ...besleyenler]);
+  const besliyor = (e: number): boolean => ozetler.get(e)?.besledigiEmirId === besledigi, toplam = (l: readonly { miktar: string }[]): bigint => l.reduce((t, x) => t + binde(x.miktar), 0n);
+  const ustte = toplam(saglamlar.filter((s) => hedefler.has(s.uretimEmriId)));
+  let gecen = 0n;
+  if (ustte > 0n) for (const e of besleyenler.filter(besliyor)) gecen += toplam((await sorgular.devredilenParcalar(db, { malzemeId, uretimEmriId: e })).filter((x) => hedefler.has(x.hedefEmirId)));
+  return toplam(saglamlar.filter((s) => besliyor(s.uretimEmriId))) + (gecen < ustte ? gecen : ustte);
+}
 // Kabul edilen ürün üst işe, onu besleyen işlerin sağlam ürününden henüz ayrılmamış kadar ayrılır: kırmızıya alınırken ayırması düşmemiş
 // olabilir (başka işin serbesti karşılıktı), yeniden ayrılsa o ürün de bağlanırdı.
 export async function kabulEdileniAyir(db: Db, kisiId: number, besledigi: number, malzemeId: number, miktar: bigint): Promise<void> {
   await sorgular.rezerveKilidi(db, malzemeId);
-  const hedefler = await bolunmeAltlari(db, besledigi), saglamlar = await sorgular.isinSaglamUrunleri(db, malzemeId);
-  const ozetler = await uretimEmriOzetleri(db, saglamlar.map((s) => s.uretimEmriId));
-  const saglam = saglamlar.reduce((t, s) => (ozetler.get(s.uretimEmriId)?.besledigiEmirId === besledigi ? t + binde(s.miktar) : t), 0n);
+  const hedefler = await bolunmeAltlari(db, besledigi), saglam = await besleyenlerinSaglami(db, besledigi, malzemeId, hedefler);
   const kendiliginden = binde(await sorgular.kendiligindenAyrilan(db, malzemeId, [...hedefler], ALT_PARCA, [KIRMIZIYA_ALINDI, SAYIMI_AZALDI]));
   let ayrilan = 0n;
   for (const [emirId, m] of await acikRezerveler(db, malzemeId, null)) if (hedefler.has(emirId)) ayrilan += m;
   const bos = saglam - (kendiliginden < ayrilan ? kendiliginden : ayrilan);
   await besledigiEmreAyir(db, kisiId, besledigi, malzemeId, miktar < bos ? miktar : bos);
 }
-// Üretilmiş lotun kalitesi değişti: ayırma, lotu üreten işin beslediği işte izler.
+// Üretilmiş lotun kalitesi değişti: ayırma, ürünün beslediği işte izler.
 export async function besledigiIzlesin(db: Db, kisiId: number, d: Eksilen & { partiId: number | null; statuId: number | null; kaynak: KaliteDurumu; hedef: KaliteDurumu }): Promise<void> {
   if (d.miktar <= 0n || d.statuId !== null || d.partiId === null || d.kaynak === d.hedef || d.hedef === 'karar_bekliyor' || (d.hedef !== 'red' && d.kaynak !== 'red' && d.kaynak !== 'karar_bekliyor')) return;
-  const ureten = (await sorgular.partiBul(db, d.partiId))?.uretimEmriId ?? null;
-  const besledigi = ureten === null ? null : (await uretimEmriOzeti(db, ureten))?.besledigiEmirId ?? null;
+  const partiEmriId = (await sorgular.partiBul(db, d.partiId))?.uretimEmriId ?? null;
+  const besledigi = partiEmriId === null ? null : await partininBesledigi(db, partiEmriId, d.malzemeId);
   if (besledigi === null) return;
   if (d.hedef === 'red') await karsiliksiziDus(db, kisiId, besledigi, d, KIRMIZIYA_ALINDI);
   else await kabulEdileniAyir(db, kisiId, besledigi, d.malzemeId, d.miktar);
@@ -454,8 +473,8 @@ export async function besledigiIzlesin(db: Db, kisiId: number, d: Eksilen & { pa
 // Üst işin yanına verilmiş parça kırmızıya alınınca ayrılı kalır, eksik görünmez: bu işlemde alınanlar kişiye söylenir.
 export async function ustIstekiKirmizilar(db: Db): Promise<string[]> {
   const iletiler: string[] = [];
-  for (const { malzemeId, konumId, uretenEmirId, miktar } of await sorgular.simdiKirmiziOlanUrunler(db)) {
-    const besledigi = (await uretimEmriOzeti(db, uretenEmirId))?.besledigiEmirId ?? null;
+  for (const { malzemeId, konumId, partiEmriId, miktar } of await sorgular.simdiKirmiziOlanUrunler(db)) {
+    const besledigi = await partininBesledigi(db, partiEmriId, malzemeId);
     if (besledigi === null) continue;
     const hedefler = await bolunmeAltlari(db, besledigi);
     let kalan = binde(miktar);

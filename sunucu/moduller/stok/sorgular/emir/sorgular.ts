@@ -78,7 +78,7 @@ export const sonBitisteKalkanAyrilan = (db: Db, emirId: number, neden: string, g
                          - CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM s.statu_id THEN h.miktar ELSE 0 END)
                   FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = s.malzeme_id AND h.zaman > s.zaman), 0)) AS miktar FROM s)
    SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", miktar::text AS miktar FROM n WHERE miktar > 0 ORDER BY 1, 2 NULLS FIRST`, [emirId, neden, geriNedeni]);
-// 5629: malzemenin üretilmiş ve kullanılabilir (serbest, şartlı) stoğu, üreten iş başına.
+// 5629: malzemenin üretilmiş ve kullanılabilir (serbest, şartlı) stoğu, partisinin işi başına.
 export const isinSaglamUrunleri = (db: Db, malzemeId: number): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
   `SELECT p.uretim_emri_id::int AS "uretimEmriId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
     WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0 AND p.uretim_emri_id IS NOT NULL
