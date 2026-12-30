@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { kmGirisBekleyenCevabi, kmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { ayrintilariAc, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
@@ -29,11 +29,17 @@ test.describe('5676 GKK sütunları', () => {
     const cek = async (ad: string) => {
       if (!GORUNTU) return;
       mkdirSync(GORUNTU, { recursive: true });
-      await page.screenshot({ path: `${GORUNTU}/${bilgi.project.name.replace('g', '')}${yazi === 100 ? '' : '-130'}-${ad}.png`, fullPage: true });
-      if (bilgi.project.name !== 'g1280' || yazi !== 100) return;
-      await page.setViewportSize({ width: 1920, height: 1000 });
-      await page.screenshot({ path: `${GORUNTU}/1920-${ad}.png` });
-      await page.setViewportSize({ width: 1280, height: 800 });
+      const olcu = bilgi.project.name.replace('g', '');
+      const yol = (o: string) => `${GORUNTU}/${o}${yazi === 100 ? '' : '-130'}-${ad}`;
+      if (olcu !== '1280') {
+        await page.screenshot({ path: `${yol(olcu)}.png`, fullPage: true });
+        if (olcu === '360') writeFileSync(`${yol(olcu)}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
+        return;
+      }
+      for (const [width, height] of [[1280, 1000], [1920, 1000], [1280, 800]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({ path: `${yol(`${String(width)}x${String(height)}`)}.png` });
+      }
     };
     await page.route('**/api/kalite-merkezi/giris/bekleyenler', (r) => r.fulfill({ json: BEKLEYEN }));
     await page.route('**/api/kalite-merkezi/giris/kayitlar?*', (r) => r.fulfill({ json: YAPILAN }));
