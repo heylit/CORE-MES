@@ -111,7 +111,9 @@ describe('5666 Alt parçaları ekle (gerçek PostgreSQL)', () => {
   test('adımla birlikte silinen her tablo ya engeldir ya da rotadan yeniden yazılır', async () => {
     const rotadan = ['uretim_emirleri_is_emri_adayi', 'uretim_emirleri_is_emri_bileseni', 'uretim_emirleri_is_emri_dali', 'uretim_emirleri_is_emri_onculu', 'rota_is_emri_sartnamesi', 'rota_is_emri_ekipmani', 'rota_is_emri_yeri',
       // Tek seferlik göçün izi, yeni emirde yazılmaz.
-      'uretim_emirleri_kontrol_dugumu_izi'];
+      'uretim_emirleri_kontrol_dugumu_izi',
+      // Adımla silinmez, emirde kalır ve yeniden kurulan aynı operasyona geçer (5682; aşağıdaki test).
+      'kalite_merkezi_emir_plani'];
     const l = await o().sahip.sorgu<{ ad: string }>("SELECT DISTINCT conrelid::regclass::text AS ad FROM pg_constraint WHERE contype = 'f' AND confrelid = 'uretim_emirleri_is_emri'::regclass AND confdeltype IN ('c', 'n')");
     assert.deepEqual(l.map((x) => x.ad).filter((x) => !rotadan.includes(x) && !ADIMIN_KAYITLARI.includes(x)), []);
   });
@@ -144,5 +146,32 @@ describe('5666 Alt parçaları ekle (gerçek PostgreSQL)', () => {
     const partiler = (await emirler(s.satirlar[0]!)).filter((x) => x.ust === e.id);
     assert.deepEqual(partiler.map((x) => x.adet), [4, 5]);
     for (const p of partiler) assert.deepEqual(await sayilar(p.id), { '0.1': 2, '0.2': 3, 0: 2 });
+  });
+
+  test('emre yazılmış numune planı eklemeyi durdurmaz: emrin aynı operasyonunda kalır, alt parçanın operasyonuna geçmez, partilere de gider', async () => {
+    const adimlari = async (id: number) => o().sahip.sorgu<{ id: number; dugum: string | null; op: number }>('SELECT id, dugum, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id]);
+    const planYolu = (emir: number, adim: number) => `/kalite-merkezi/uretim-emirleri/${String(emir)}/adimlar/${String(adim)}/numune-plani`;
+    const ozel = async (emir: number, adim: number) => (await tamam<{ emir: { kurallar: { ne: string }[] } | null }>(c.yazan, 'GET', planYolu(emir, adim))).emir?.kurallar.map((x) => x.ne) ?? null;
+    const planli = async (ek: Parameters<typeof eski>[1] = {}) => {
+      const x = await eski(await montaj(), ek);
+      const [ilk] = await adimlari(x.e.id);
+      await tamam(c.yazan, 'POST', planYolu(x.e.id, ilk!.id), { hedef: 'emir', kurallar: [{ kimlik: 'i', ne: 'ilk', kapi: true, kim: ['kalite'], balonlar: 'hepsi' }], emirSurumu: null, parcaSurumu: null });
+      return x;
+    };
+    const planlari = async (id: number) => Promise.all((await adimlari(id)).map(async (a) => [a.dugum, await ozel(id, a.id)] as const));
+    const beklenen = [['0.1', null], ['0.1', null], ['0', ['ilk']], ['0.2', null], ['0.2', null], ['0.2', null], ['0', null]];
+    const sirala = (l: readonly (readonly [string | null, string[] | null])[]) => l.map((x) => JSON.stringify(x)).sort();
+    const { e } = await planli();
+    const d = (await durum(e.id))!;
+    assert.equal(d.engel, null);
+    assert.equal((await ekle(e.id, d.surum)).statusCode, 200);
+    assert.deepEqual(sirala(await planlari(e.id)), sirala(beklenen as [string, string[] | null][]));
+
+    const k = await planli({ miktar: '9' });
+    for (const [i, [adet, termin]] of ([['4', '2027-01-10'], ['5', T]] as const).entries()) await tek('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, $2, $3, $4) RETURNING id', [k.s.satirlar[0], i + 1, adet, termin]);
+    assert.equal((await ekle(k.e.id, (await durum(k.e.id))!.surum)).statusCode, 200);
+    const partiler = (await emirler(k.s.satirlar[0]!)).filter((x) => x.ust === k.e.id);
+    assert.equal(partiler.length, 2);
+    for (const x of partiler) assert.deepEqual(sirala(await planlari(x.id)), sirala(beklenen as [string, string[] | null][]));
   });
 });
