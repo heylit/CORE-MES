@@ -198,6 +198,23 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     }));
   });
 
+  test('kartın sınırında harf, belirsiz nokta ve ters aralık alanda durur, boş uç gibi gitmez', async () => {
+    const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/siniri/kaydet': () => json(200, { tamam: true }) }));
+    ac(TANIM);
+    fireEvent.click(await screen.findByRole('button', { name: 'Çap sınırını düzenle' }));
+    const p = within(await screen.findByRole('dialog'));
+    const giden = () => istekler.filter((i) => i.yol === '/malzeme-alternatifleri/siniri/kaydet');
+    for (const [kutu, metin, hatali] of [['En çok (mm)', 'abc', 'En çok (mm)'], ['En çok (mm)', '1.250', 'En çok (mm)'], ['En çok (mm)', '40', 'En az (mm)']] as const) {
+      fireEvent.change(p.getByLabelText(kutu), { target: { value: metin } });
+      fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+      expect(p.getByLabelText(hatali).getAttribute('aria-invalid'), metin).toBe('true');
+    }
+    expect(giden()).toEqual([]);
+    fireEvent.change(p.getByLabelText('En çok (mm)'), { target: { value: '' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(giden().map((i) => i.govde)).toMatchObject([{ alt: 50, ust: null }]));
+  });
+
   test('kartın sınırı sürümüyle kaldırılır; şartlı kart rozetle, kapalı zarf notla görünür', async () => {
     const zarf = { ...ZARF, zarf: { ...ZARF.zarf!, kapali: true, gerekce: 'ORN gerekçe' }, kartlar: [{ ...ZARF.kartlar[0]!, sonuc: 'sartli' as const, nedenler: ['Kalite şartlı'] }] };
     const istekler = sunucuKur(YONETICI, yollar({

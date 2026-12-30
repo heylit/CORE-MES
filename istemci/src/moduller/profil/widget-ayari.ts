@@ -5,13 +5,13 @@ import { etkinGorunum, gorunumRolKodlari, widgetGorunumleri } from '#paylasilan/
 import { SAYFALAR, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { WidgetSecGovdesi, WidgetTercihiCevabi } from '#paylasilan/sozlesme/profil.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
-import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, rolunWidgetlari, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
+import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, rolunAkislari, rolunWidgetlari, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
 import { ayarDegistiDuyur, masaustuDestekli } from '../../ortak/arayuz/widget/masaustu.ts';
 import { kapatmaSil } from '../../ortak/arayuz/widget/masaustu-kapatma.ts';
 import { anaSayfaKaynaklari, rolKaynaklari } from '../../ortak/rota/ana-sayfa.ts';
 import { IKINCI_MENU_TANIMLARI, kapaliMaddeleriSuz } from '../../ortak/rota/ikinci-menu.ts';
 import { gorunenKomutlar, komutlar } from '../../ortak/rota/komutlar.ts';
-import { miniPanolar } from '../../ortak/rota/mini-pano.ts';
+import { akislar as butunAkislar, miniPanolar } from '../../ortak/rota/mini-pano.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKapaliSayfalar } from '../../ortak/veri/kapali-sayfalar.ts';
@@ -102,6 +102,7 @@ function useAcikOlanlar(kullanici: Kullanici) {
     return {
       roller,
       widgetlar: rolunWidgetlari(roller, acikWidgetlar({ kaynaklar: anaSayfaKaynaklari.filter((k) => k.kisisel !== true), isler: rolKaynaklari(anaSayfaKaynaklari, isIzinli), panolar: miniPanolar, islemler })),
+      akislar: rolunAkislari(roller, butunAkislar, islemler),
       komutlar: gorunenKomutlar(komutlar, {
         sayfalar: gorunurSayfalar(kullanici).filter((s) => !yolKapaliMi(s.yol, kapali)), menuler: kapaliMaddeleriSuz(IKINCI_MENU_TANIMLARI, kapali), islemler: kullanici.islemler,
       }),
@@ -115,13 +116,13 @@ export const widgetVerilirMi = (kullanici: Kullanici | null | undefined): kullan
 
 // Pencerenin, sayfa içi panelin ve Profilim'deki kartın ortak bilgisi: neye yetkisi var, ne seçti, ayarı açık mı.
 export function useWidgetAyari(kullanici: Kullanici) {
-  const { roller, widgetlar, komutlar: acikKomutlar } = useAcikOlanlar(kullanici);
+  const { roller, widgetlar, akislar, komutlar: acikKomutlar } = useAcikOlanlar(kullanici);
   // Pencere açılabilen tarayıcıda widget yalnız masaüstündedir; sayfa içi panel ötekiler içindir.
   const masaustunde = masaustuDestekli();
   const gorunebilen = useMemo(() => (masaustunde ? masaustuWidgetlari(widgetlar) : widgetlar), [masaustunde, widgetlar]);
   const yok = gorunebilen.length === 0 || panelKapaliMi(roller);
   const { tercih, ...geri } = useWidgetTercihi(kullanici.id, !yok);
-  const dizilim = useMemo(() => tercih && dizilimKur({ roller, widgetlar, komutlar: acikKomutlar, secim: tercih }), [tercih, roller, widgetlar, acikKomutlar]);
+  const dizilim = useMemo(() => tercih && dizilimKur({ roller, widgetlar, akislar, komutlar: acikKomutlar, secim: tercih }), [tercih, roller, widgetlar, akislar, acikKomutlar]);
   // Modül yüklenirken hesaplanmaz: komut ve kaynak listeleri bu dosyadan sonra da toplanıyor olabilir.
   const bilinen = useMemo(() => ({
     widgetlar: bilinenWidgetlar(anaSayfaKaynaklari, miniPanolar), tuslar: new Set(komutlar.filter((k) => k.kisa !== undefined).map((k) => k.anahtar)),

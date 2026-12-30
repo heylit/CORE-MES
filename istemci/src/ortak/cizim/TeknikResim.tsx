@@ -857,7 +857,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false, ucBoyutElle = false }
     );
   }) : null;
 
-  const balonEkleMenusu = onPrimary ? (
+  // Ölçümü de balonu da değişmeyen resimde (kalite işi, terminal) kapalı düğme hiçbir işe yaramaz.
+  const balonEkleMenusu = onPrimary && !(RO && ctl.olcumYok) ? (
                 <Menu etiket="Balon ekle" metin={<span className="tc-ay5-yazi">Balon ekle</span>} simge="target" pasif={RO}
                   ipucu={RO ? ctl.saltOkunurNedeni ?? 'Bu resimde balon eklenemez' : undefined}
                   ogeler={[
@@ -1046,7 +1047,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false, ucBoyutElle = false }
         </div>
       )}
       {regMode && <div className="tc-ay5-ipucu"><Simge ad="scan" />Okunacak ölçüyü parmağınla çerçeve içine al<Dugme onClick={() => { setRegMode(false); setRegRect(null); }}>Vazgeç</Dugme></div>}
-      {telefon && !mode3d && onPrimary && !selMode && (
+      {telefon && !mode3d && onPrimary && !selMode && (balonEkleMenusu || ctl.saltOkunurNedeni || ctl.altSeritEylemi) && (
         <div className="tc-ay5-alt-serit" role="group" aria-label="Balon ve plan işlemleri">
           {balonEkleMenusu}
           {RO && ctl.saltOkunurNedeni ? <span className="tc-ay5-soluk">{ctl.saltOkunurNedeni}</span> : null}

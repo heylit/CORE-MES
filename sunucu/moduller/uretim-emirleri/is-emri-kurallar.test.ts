@@ -296,6 +296,19 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(dagitimIhlali(bitmis, 1, [50, 50]), BOLME_BASLAMIS, 'bitmiş adımdan dağıtılmaz');
     assert.equal(dagitilacakAdet(bitmis, 2), 96, 'önceki adımın sağlamı dağıtılır');
     assert.deepEqual(dagitimSonrasiAna(bitmis, 2, 96), { adet: 4, ustKayit: true });
+    // 5701: fasona gitmiş adet ana emirde kalır; dönen (sayılan) gidenin içindedir, toplanmaz.
+    const fasonda = (giden: number, donen = 0, carpan = 1) => d({
+      adet: 9, firmayaGiden: giden, bolunenIslenen: donen,
+      isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 9 * carpan, adetCarpani: carpan }, { sira: 2, opNo: 20, durum: 'calisiyor', saglamAdet: null, adetCarpani: carpan }],
+    });
+    for (const donen of [0, 2, 4]) assert.equal(dagitilacakAdet(fasonda(4, donen), 2), 5);
+    assert.equal(dagitimIhlali(fasonda(4), 2, [5, 4]), '4 adet fasona gönderildi, ana işte kalır; partilerin toplamı 5 olmalı.');
+    assert.equal(dagitimIhlali(fasonda(8), 2, [1, 1]), '8 adet fasona gönderildi, ana işte kalır; kalan 1 adet iki partiye dağıtılamaz.');
+    assert.equal(dagitimIhlali(fasonda(13), 2, [1, 1]), '13 adet fasona gönderildi, ana işte kalır; dağıtılacak adet kalmadı.');
+    assert.deepEqual(dagitimSonrasiAna(fasonda(4), 2, 5), { adet: 4, ustKayit: false });
+    assert.equal(bolmeIhlali(fasonda(7), 2, 2, null), null);
+    assert.equal(bolmeIhlali(fasonda(7), 2, 4, null), '7 adet fasona gönderildi, ana işte kalır; en çok 2 adet bölünebilir.');
+    assert.equal(dagitilacakAdet(fasonda(4, 0, 3), 2), 7, '4 parça iki ürünündür');
     // Çalışan adımda sayılmış 30 ana emirde kalır; ana emir üretmeye devam eder.
     const calisan = d({ bolunenIslenen: 30, isEmirleri: [{ sira: 1, opNo: 10, durum: 'calisiyor', saglamAdet: null }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }] });
     assert.equal(dagitilacakAdet(calisan, 1), 70);

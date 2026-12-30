@@ -19,3 +19,10 @@ export function paketinNumunePlani<P extends { operasyonId?: number | null | und
   const adaylar = op.operasyonId === undefined ? parca.numunePlanlari : [...parca.numunePlanlari, ...(parca.bagsizNumunePlanlari ?? [])];
   return adaylar.find((p) => ayniOperasyon(p, op)) ?? null;
 }
+
+// 5682: iş emrine yazılmış özel numune planı pakete sunucunun yazdığı `tmi.emirNumune`de gelir ve parçanın planının yerine geçer. Paketin bağı
+// (`kmNumune`) hangi planın kaçıncı sürümü olduğunu söyler; iki planın sürümleri ayrı sayılır.
+export function emreOzelPlanli(paket: unknown): boolean {
+  const b = paket !== null && typeof paket === 'object' ? (paket as Record<string, unknown>)['kmNumune'] : undefined;
+  return b !== null && typeof b === 'object' && (b as Record<string, unknown>)['emir'] === true;
+}

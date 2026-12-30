@@ -67,7 +67,7 @@ import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
 import {
   IS_TURLERI, IstasyonSecici, SEVIYELER, TakimKarti, UyariPenceresi, UyariSatirlari, isKurallari, istasyonAyari, istasyonPaneli, isTuru,
-  OLCENLER, numuneEtiketi, numuneOlculeri, numunePlani, type IstasyonKaydi, type PanelArayuzu, type Uyari,
+  OLCENLER, numuneEtiketi, numuneOlculeri, numunePlani, siklikli, type IstasyonKaydi, type PanelArayuzu, type Uyari,
 } from '../hazirlik/index.tsx';
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
@@ -1548,8 +1548,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const resimYok = (dar || (yanda && acilirSekme === null)) && !resimIsi.pkg?.files?.length;
   const olculerVar = !!resimIsi.pkg?.plan.length;
   const olculer = b
-    ? <OlcuListesi plan={b.pkg ? b.pkg.plan : []} operatorOlcer={b.pkg ? b.pkg.plan.map((x) => x.id) : []} siradaki={[]} olcumler={{}} aletler={aletler} odak={null} saltOkunur yaz={() => undefined} bildir={olcumBildir} />
-    : <OlcuListesi plan={o.pkg ? o.pkg.plan : []} operatorOlcer={opIds} siradaki={D.due.map((x) => x.id)} olcumler={o.meas || {}} aletler={aletler} odak={odak} not={telefon ? undefined : null}
+    ? <OlcuListesi plan={b.pkg ? siklikli(b.pkg) : []} operatorOlcer={b.pkg ? b.pkg.plan.map((x) => x.id) : []} siradaki={[]} olcumler={{}} aletler={aletler} odak={null} saltOkunur yaz={() => undefined} bildir={olcumBildir} />
+    : <OlcuListesi plan={o.pkg ? siklikli(o.pkg) : []} operatorOlcer={opIds} siradaki={D.due.map((x) => x.id)} olcumler={o.meas || {}} aletler={aletler} odak={odak} not={telefon ? undefined : null}
       saltOkunur={pv} yaz={olcumYaz} bildir={olcumBildir} parcayiAyir={parcaAyrilir ? olculeniAyir : undefined} duzeltildi={olcuDuzeltildi} taslak={cizimTaslagi} />;
   const resim = (
     <>

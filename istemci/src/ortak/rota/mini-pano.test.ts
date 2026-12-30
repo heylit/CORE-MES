@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gorunenMiniPanolar, miniPanolar, miniPanolariTopla, type MiniPano } from './mini-pano.ts';
+import { akislar, akislariTopla, gorunenMiniPanolar, miniPanolar, miniPanolariTopla, type MiniPano } from './mini-pano.ts';
 
 const Ekran = () => null;
 const pano = (anahtar: string, ek: Partial<MiniPano> = {}): MiniPano => ({ anahtar, sira: 100, baslik: 'Pano', simge: 'grid', islem: 'stok.istek', ekran: Ekran, ...ek });
@@ -22,6 +22,24 @@ describe('miniPanolariTopla', () => {
     expect(yanlis({ veya: ['boyle.islem-yok'] })).toThrow(/kayıtlı değil: boyle\.islem-yok/);
     expect(yanlis({ ekran: undefined })).toThrow(/bileşeni yok/);
     expect(() => miniPanolariTopla({ '../../moduller/a/mini-pano.tsx': {} })).toThrow(/moduller\/a\/mini-pano\.tsx/);
+  });
+});
+
+describe('akislariTopla (5699 D2)', () => {
+  const akis = (ek: object = {}) => ({ '../../moduller/a/mini-pano.tsx': { miniPanolar: [], akislar: [{ anahtar: 'a', sira: 1, baslik: 'A', simge: 'grid', islem: 'stok.istek', widgetlar: [], ekran: Ekran, ...ek }] } });
+  it('akış vermeyen modül hata değildir; kayıtsız işlem ve bileşensiz akış dosyasıyla reddedilir', () => {
+    expect(akislariTopla(dosya(pano('p')))).toEqual([]);
+    expect(akislariTopla(akis())).toHaveLength(1);
+    expect(() => akislariTopla(akis({ islem: 'boyle.islem-yok' }))).toThrow(/kayıtlı değil: boyle\.islem-yok/);
+    expect(() => akislariTopla(akis({ ekran: undefined }))).toThrow(/bileşeni yok.*moduller\/a\/mini-pano\.tsx/);
+  });
+  it('bölümü yalnız ucunu okuyabilen görür (K24)', () => {
+    const gorulen = (...i: string[]) => gorunenMiniPanolar(akislar, i).map((a) => a.anahtar);
+    expect(gorulen('arkon.amir')).toEqual(['uretim']);
+    expect(gorulen('plan.oku')).toEqual(['planlama']);
+    expect(gorulen('sayfa.uretim-terminali')).toEqual([]);
+    expect(gorulen('sayfa.uretim-terminali', 'arkon.operator')).toEqual(['uretim-terminali']);
+    expect(gorulen('stok.istek')).toEqual([]);
   });
 });
 

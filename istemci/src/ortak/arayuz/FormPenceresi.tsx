@@ -23,7 +23,8 @@ interface Ozellikler<D extends object> {
   // Verilmezse form, pencere açıldığındaki değerleriyle karşılaştırılır.
   kirli?: boolean;
   // Verilirse form özetli düzende çizilir (5502): sonuç, eksikler ve kaydetme düğmesi alt çubuktadır; alanlar `FormKarti` içinde verilir.
-  ozetli?: { simge: SimgeAdi; sonuc: string; satirlar: readonly FormOzetSatiri[] };
+  // `yanda`: özet geniş ekranda satırlarıyla yanda durur. `kisa`: az alanlı form telefonda ekranı kaplamaz.
+  ozetli?: { simge: SimgeAdi; sonuc: string; satirlar: readonly FormOzetSatiri[]; yanda?: boolean; kisa?: boolean };
   children: ReactNode;
 }
 
@@ -60,8 +61,8 @@ export function FormPenceresi<D extends object>({
   return (
     <>
       {ozetli !== undefined ? (
-        <Pencere acik={acik} kapat={kapatmayiIste} baslik={baslik} tur="yan" formlu simge={ozetli.simge} yaziSorusu={false}>
-          <OzetliForm altta ozet={{ baslik, sonuc: ozetli.sonuc, satirlar: ozetli.satirlar, ...eksikNotu(ozetli.satirlar, form.hataNo > 0) }}
+        <Pencere acik={acik} kapat={kapatmayiIste} baslik={baslik} tur={ozetli.kisa === true ? 'orta' : 'yan'} formlu simge={ozetli.simge} yaziSorusu={false}>
+          <OzetliForm altta={ozetli.yanda !== true} ozet={{ baslik, sonuc: ozetli.sonuc, satirlar: ozetli.satirlar, ...eksikNotu(ozetli.satirlar, form.hataNo > 0) }}
             gonder={form.gonder} vazgec={kapatmayiIste} suruyor={form.gonderiliyor} hataNo={form.hataNo} kaydetAdi={kaydetMetni}>
             {kayitHatasi}
             {children}

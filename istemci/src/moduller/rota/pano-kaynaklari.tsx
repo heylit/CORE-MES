@@ -13,7 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 export const useCanliPlan = () => useQuery({ queryKey: ['rotalar', 'plan', 'canli'], queryFn: () => api.get<PlanCevabi>('/plan') });
 const useRevizyonOzeti = () => useQuery({ queryKey: [...anahtarlar.liste, 'ozet'], queryFn: () => api.get<RevizyonOzetiCevabi>('/rota/revizyon-ozeti') });
 const sayi = (n: number): string => n.toLocaleString('tr-TR');
-const PLAN_YOLU = '/recete-rota/plan';
+export const PLAN_YOLU = '/recete-rota/plan';
 const DOLULUK_GUNU = 7;
 
 // Önümüzdeki yedi günde (bugün dahil) istasyonun dolu dakikasının çalışma dakikasına oranı; çalışma zamanı olmayan istasyon yazılmaz.

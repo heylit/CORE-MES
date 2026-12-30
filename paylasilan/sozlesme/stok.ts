@@ -2108,8 +2108,8 @@ export const fasonTasimaCevabi = z.object({
     birakilabilir: z.number().int(), alinir: z.boolean(),
   })),
   alanlar: z.array(sevkiyatAlani),
-  // lotlar: parçanın etiketinde yazan lot numaraları; okutulan etiketin hangi bırakma olduğu bununla bulunur.
-  birakmalar: z.array(fasonBirakmasi.extend({ lotlar: z.array(z.string()) })),
+  // lotlar: parçanın etiketinde yazan lot numaraları; okutulan etiketin hangi bırakma olduğu bununla bulunur. lotsuz: lotu bilinmeyen parça da var.
+  birakmalar: z.array(fasonBirakmasi.extend({ lotlar: z.array(z.string()), lotsuz: z.boolean() })),
   // Kişi teslim alabiliyorsa götürdüğü parça aynı anda teslim alınır.
   teslimAlir: z.boolean(),
 });

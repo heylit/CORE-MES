@@ -1122,6 +1122,7 @@ describe('4570 teslimsiz üretim etiketi', () => {
     const d = uretimEtiketiDegerleri(e, z);
     assert.deepEqual(kodTuru(d['qr']!), { tur: 'malzeme', deger: '77' });
     assert.deepEqual(cm1Coz(d['qr']!)!.alanlar.map((a) => `${a.anahtar}:${a.deger}`).slice(0, 5), ['MLZ:77', 'UE:4512', 'ADT:150', 'OP:20', 'LOT:ORN-LT-1']);
+    assert.equal(cm1Coz(uretimEtiketiDegerleri({ ...e, lotNo: null }, z)['qr']!)!.alanlar.some((x) => x.anahtar === 'LOT'), false, '5703: lotu bilinmeyen parçanın kodunda lot yok');
   });
   test('teslim şablonuyla basılır, deftere kendi türüyle yazılır (teslim kimliğiyle karışmaz); geçmişten yeniden basılır', () => {
     assert.equal(kayitSablonTuru('acilis-satiri'), 'lot', '4596');

@@ -5,12 +5,11 @@ import { Anahtar, Bolmeli, KartBasligi } from './denetimler.tsx';
 import {
   HAZIR_NUMUNE_PLANLARI, OLCENLER, araNumuneSikligi, numuneEtiketi, numuneOlaylari, numuneOlculeri, numunePlani, numunePlaniYaz, yeniKimlik,
 } from './kurallar.ts';
-import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import type { KmNumuneDurumu } from './km-cizim.ts';
+import type { KmNumuneDurumu, PaketNumunePlani } from './km-cizim.ts';
 import type { NumuneKurali, NumuneZamani, Pkg } from './tipler.ts';
 
 // 3689: malzemesi olan pakette numune planı Kalite Merkezi'ndedir; sekme salt okunur, plan oradan alınır.
-export interface KmNumuneBaglami { durum: KmNumuneDurumu; plan: KmNumunePlani | null; yukleniyor: boolean; okunur: boolean; duzenler: boolean; al: (p: KmNumunePlani) => void }
+export interface KmNumuneBaglami { durum: KmNumuneDurumu; plan: PaketNumunePlani | null; yukleniyor: boolean; okunur: boolean; duzenler: boolean; al: (p: PaketNumunePlani) => void }
 
 const ZAMANLAR: readonly (readonly [NumuneZamani, string])[] = [
   ['first', 'Başta (ilk parça)'], ['every', 'Her N parça'], ['time', 'Her N dakika'], ['shift', 'Vardiya başı'], ['last', 'Sonda (son parça)'],
@@ -177,7 +176,7 @@ export function NumuneSekmesi({ paket, yama, km = null }: { paket: Pkg; yama: (c
 }
 
 function KmBilgisi({ km, malzemeNo }: { km: KmNumuneBaglami; malzemeNo: unknown }) {
-  const adres = '/kalite-merkezi/resimler' + (typeof malzemeNo === 'number' ? '?parca=' + String(malzemeNo) : '');
+  const adres = km.plan?.emir ? '/kalite-merkezi/is-emirleri' : '/kalite-merkezi/resimler' + (typeof malzemeNo === 'number' ? '?parca=' + String(malzemeNo) : '');
   const ac = <Link className="tc-ay2-hazir" to={adres}><Simge ad="expand" boyut="k" />Kalite Merkezi’nde aç</Link>;
   if (!km.okunur) return <div className="tc-ay2-bilgi"><Simge ad="lock" /><span>Numune planı Kalite Merkezi’ndedir; görmek için Kalite Merkezi okuma yetkisi gerekir.</span></div>;
   if (km.yukleniyor) return <div className="tc-ay2-bilgi"><Simge ad="clock" /><span>Kalite Merkezi’nden numune planı okunuyor…</span></div>;
@@ -187,7 +186,8 @@ function KmBilgisi({ km, malzemeNo }: { km: KmNumuneBaglami; malzemeNo: unknown 
     <div className="tc-ay2-bilgi">
       <Simge ad={km.durum === 'pakette' ? 'check' : 'alert'} />
       <span>
-        {km.durum === 'pakette' ? 'Numune planı Kalite Merkezi’nden geldi (sürüm ' + String(plan?.surum) + '). Değiştirmek için Kalite Merkezi’nde düzenle.'
+        {km.durum === 'pakette' && plan?.emir ? 'Numune planı yalnız bu üretim emri için yazıldı (sürüm ' + String(plan.surum) + '). Kalite Merkezi’nde emrin sayfasından değişir, terminale hemen geçer.'
+          : km.durum === 'pakette' ? 'Numune planı Kalite Merkezi’nden geldi (sürüm ' + String(plan?.surum) + '). Değiştirmek için Kalite Merkezi’nde düzenle.'
           : km.durum === 'degisti' ? 'Kalite Merkezi’nde numune planı değişti (sürüm ' + String(plan?.surum) + '). Pakette eski sürüm var.'
             : 'Numune planı Kalite Merkezi’nde hazır; pakete alınmadı.'}
       </span>

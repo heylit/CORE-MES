@@ -8,6 +8,7 @@ import { useTelefon } from '../../ortak/arayuz/telefon.ts';
 import { panelYeri, tekIsEkraniMi, type PanelYeri } from '../../ortak/arayuz/widget/dizilim.ts';
 import { MasaustuIcerigi } from '../../ortak/arayuz/widget/MasaustuIcerigi.tsx';
 import { yaziAlani } from '../../ortak/arayuz/KisayolYardimi.tsx';
+import { acilanBolum } from '../../ortak/arayuz/widget/akis.tsx';
 import { buyukBoy } from '../../ortak/arayuz/widget/masaustu-boyu.ts';
 import { ayarDegisince, baskaSekmedeNerede, useMasaustuPenceresi } from '../../ortak/arayuz/widget/masaustu.ts';
 import { usePanelAyari } from '../../ortak/arayuz/widget/panel-ayari.ts';
@@ -46,7 +47,7 @@ export function useMasaustuWidgeti(kullanici: Kullanici, { kendiliginden, gelebi
     boy: () => {
       const { masa: onceki } = ayar;
       if (dizilim === undefined) return null;
-      const yeni = onceki?.elle === true ? onceki : buyukBoy(dizilim);
+      const yeni = onceki?.elle === true ? onceki : buyukBoy(dizilim, acilanBolum(kullanici.id, dizilim) !== null);
       // Boy değişmediyse tarayıcının hatırladığı yer kullanılır: kişi pencereyi nereye koyduysa orada açılır.
       return { en: yeni.en, boy: yeni.boy, bastan: onceki === null || onceki.kucuk || onceki.en !== yeni.en || onceki.boy !== yeni.boy };
     },

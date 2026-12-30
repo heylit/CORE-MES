@@ -1,4 +1,4 @@
-import { acikNumuneIstekleri as arkonAcikNumuneIstekleri, adimTerminalHalleri as arkonAdimTerminalHalleri, adimKapilari as arkonAdimKapilari, yenidenIlkParcaAnlari as arkonYenidenIlkParcaAnlari } from '../moduller/arkon/disari.ts';
+import { acikNumuneIstekleri as arkonAcikNumuneIstekleri, adimTerminalHalleri as arkonAdimTerminalHalleri, adimKapilari as arkonAdimKapilari, isEmirleriPaketIletisiGonder as arkonPaketIletisi, yenidenIlkParcaAnlari as arkonYenidenIlkParcaAnlari } from '../moduller/arkon/disari.ts';
 import { belgeKapisi, malzemeninDegisiklikleri } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import {
@@ -14,6 +14,7 @@ export function kaliteMerkeziBaglari(): Bag[] {
     bag('arkon yeniden ilk parça isteği -> kalite ilk parça raporu', kaliteMerkezi.yenidenIlkParcaCozucusuKaydet, arkonYenidenIlkParcaAnlari),
     bag('arkon açık numune istekleri -> kalite ölçüm işleri', kaliteMerkezi.acikIstekCozucusuKaydet, arkonAcikNumuneIstekleri),
     bag('arkon adımın terminal hâli -> kalite emir sayfası', kaliteMerkezi.adimTerminalCozucusuKaydet, arkonAdimTerminalHalleri),
+    bag('emre özel numune planı değişti -> arkon terminal ekranı', kaliteMerkezi.emirPlaniDegistiKaydet, arkonPaketIletisi),
     bag('değişiklik ECO kapısı -> kontrol planı yayını', kaliteMerkezi.kontrolPlaniKapisiKaydet, belgeKapisi),
     bag('proses PFMEA -> kalite kontrol planı', kaliteMerkezi.pfmeaKaynagiCozucusu, prosesPfmeaKontrolKaynagi),
     bag('proses parça dosyası -> kalite PPAP dosyası', kaliteMerkezi.ppapProsesCozucusuKaydet, prosesParcaDosyasi),

@@ -51,7 +51,7 @@ export function lotYazisi({ hal, kararli, toplam }: KmEmirKaliteSatiri['lot']): 
   }
 }
 
-export const KAYNAK_ADI: Readonly<Record<NonNullable<KmEmirAdimi['plan']>['kaynak'], string>> = { parca: 'Parçanın planı', musteri: 'Müşteri kuralı', genel: 'Genel ayar' };
+export const KAYNAK_ADI: Readonly<Record<NonNullable<KmEmirAdimi['plan']>['kaynak'], string>> = { emir: 'Bu emrin planı', parca: 'Parçanın planı', musteri: 'Müşteri kuralı', genel: 'Genel ayar' };
 export const KILIT_NEDENI: Readonly<Record<KmEmirKilidi, string>> = {
   kapandi: 'Emrin kapanışı onaylandı; yeni ölçüm yazılamaz.',
   iptal: 'Emir iptal edildi; yeni ölçüm yazılamaz.',

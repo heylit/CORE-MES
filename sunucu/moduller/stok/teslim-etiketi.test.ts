@@ -3,9 +3,9 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { etiketTeslimleri, teslimEtiketleri } from './disari.ts';
+import { etiketTeslimleri, teslimEtiketleri, uretimEtiketleri } from './disari.ts';
 
-// 4404 (Risk k2): malzeme etiketinin lotu teslimin partisinden; parti boşsa emrin tek açık refakat partisinden, birden çoksa boş.
+// 4404, 5703: malzeme etiketinin lotu yalnız teslimin partisinden; parti boşsa emrin açık kartı olsa da boş.
 // Emirler rotasız açılır (rota okunamayınca adım no boş kalır). Basılacaklar'a yalnız istasyona yolda giden teslim düşer. Veriler ORN-.
 describe('4404 teslim etiketi değerleri (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -60,12 +60,16 @@ describe('4404 teslim etiketi değerleri (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
-  test('k2: lot teslimin partisinden; parti boşsa emrin tek açık refakat partisinden, iki açık partide boş', async () => {
+  test('5703: lot teslimin partisinden; parti boşsa emrin kartı tek de olsa boş', async () => {
     assert.equal(await lotu(await teslim({ partiId: await parti('ORN-LT-1') })), 'ORN-LT-1');
     const tekLotlu = await emir();
     await refakat(tekLotlu, 'ORN-LT-2');
     await refakat(tekLotlu, 'ORN-LT-9', 'iptal');
-    assert.equal(await lotu(await teslim({ emir: tekLotlu })), 'ORN-LT-2', 'iptal parti sayılmaz');
+    assert.equal(await lotu(await teslim({ emir: tekLotlu })), null, 'tek kartın lotu yazılmaz');
+    const etiket = await id(
+      `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, fason, miktar, kisi_id)
+       VALUES ('ET-ORN-1', 'orn-et-1', $1, $2, $3, 10, 20, false, 4, $4) RETURNING id`, [istasyonKonumu, malzeme, tekLotlu, kisi]);
+    assert.equal((await o().vt.tx((db) => uretimEtiketleri(db, [etiket])))[0]!.lotNo, null, 'teslimsiz üretim etiketinde de yazılmaz');
     const ikiLotlu = await emir();
     await refakat(ikiLotlu, 'ORN-LT-3');
     await refakat(ikiLotlu, 'ORN-LT-4');

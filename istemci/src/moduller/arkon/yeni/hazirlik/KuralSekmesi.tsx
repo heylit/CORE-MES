@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dugme, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { useArkon } from '../veri/baglam.ts';
-import { kmNumuneBagi, type KmNumuneDurumu } from './km-cizim.ts';
+import { kmNumuneBagi, type KmNumuneDurumu, type PaketNumunePlani } from './km-cizim.ts';
 import { Anahtar, Bolmeli, Cip, KartBasligi, Sayi } from './denetimler.tsx';
 import {
   HAZIR_UYARILAR, SEVIYELER, UYARI_ZAMANLARI, isKurallari, kuralOzeti, kurallariKopyala, parcaAilesi, yeniKimlik,
@@ -18,7 +17,7 @@ const SABLON_ANAHTARI = 'ruleTpls';
 // Kural pakete yazılır (yama); şablonlar ortak kv deposundadır, hazırlıkta herkes görür.
 // 3689-2: ilk parça onayının kaynağı Kalite Merkezi numune planıdır; sekmede salt okunur. durum null: plan okunamadı (yetki ya da yükleniyor).
 export interface IlkParcaKaynagi {
-  durum: KmNumuneDurumu | null; plan: KmNumunePlani | null; duzenler: boolean; al: (plan: KmNumunePlani) => void;
+  durum: KmNumuneDurumu | null; plan: PaketNumunePlani | null; duzenler: boolean; al: (plan: PaketNumunePlani) => void;
 }
 
 export function KuralSekmesi({ paket, yama, sonuc, kilitli, ilkParca }: {
@@ -248,7 +247,7 @@ function IlkParcaSatiri({ acik, kaynak, surum }: { acik: boolean; kaynak: IlkPar
   const plan = kaynak?.plan ?? null;
   const kaynakMetni = kaynak === null ? 'Kaynak: rota seçimi (Kalite Merkezi\u2019ne bağlı olmayan paket)'
     : kaynak.durum === 'yok' ? 'Kaynak: rota seçimi (Kalite Merkezi\u2019nde plan yokken geçerli)'
-      : `Kaynak: Kalite Merkezi numune planı${surum === null ? '' : ` · sürüm ${String(surum)}`}`;
+      : `Kaynak: ${plan?.emir ? 'bu üretim emrinin' : 'Kalite Merkezi'} numune planı${surum === null ? '' : ` · sürüm ${String(surum)}`}`;
   const yeni = plan !== null && (kaynak?.durum === 'degisti' || kaynak?.durum === 'bagsiz') ? plan : null;
   const yeniAcik = yeni === null ? null : yeni.kurallar.some((k) => k.ne === 'ilk' && k.kapi === true);
   return (

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi, AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi, OnerilmesinGovdesi, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi,
@@ -5,7 +6,8 @@ import type {
   OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartKaydetCevabi, OrtakKartKaydetGovdesi, OrtakKartlarCevabi,
   AlternatifOnayiEkleGovdesi, KosulSecenekleriCevabi,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { api } from '../../../../ortak/veri/api.ts';
+import { ApiHatasi, api, eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { yenidenDenenebilirMi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { MALZEMELER_YENI } from '../veri.ts';
 
 // 3437: ikame ve alternatif tanımları sunucudadır; zarfı sunucunun motoru hesaplar, ekran yalnız gösterir.
@@ -68,9 +70,34 @@ export function useGrupSinirlari() {
   return useQuery({ queryKey: alternatifAnahtari.grupSinirlari, queryFn: () => api.get<GrupSinirlariCevabi>('/malzeme-alternatifleri/siniri') });
 }
 
+export const sinirKaydet = (g: KabulSiniriKaydetGovdesi) => api.post('/malzeme-alternatifleri/siniri/kaydet', g);
+
 export function useSinirKaydet() {
   const tazele = useAlternatifTazele();
-  return useMutation({ mutationFn: (g: KabulSiniriKaydetGovdesi) => api.post('/malzeme-alternatifleri/siniri/kaydet', g), onSettled: tazele });
+  return useMutation({ mutationFn: sinirKaydet, onSettled: tazele });
+}
+
+// Formun kaydı: her sonuçta bütün okumalar tazelenir. Cevabı gelmeyen deneme yazılmış olabilir; ardından gelen "zaten var" reddi tek
+// başına kişiyi yanıltır, o yüzden ikisi de iletide söylenir.
+export function useTanimKaydi() {
+  const tazele = useAlternatifTazele();
+  const cevapsiz = useRef(false);
+  return async <C>(gonder: () => Promise<C>): Promise<C> => {
+    try {
+      return await gonder();
+    } catch (e) {
+      const bilinmiyor = yenidenDenenebilirMi(e), onceki = cevapsiz.current;
+      if (bilinmiyor) cevapsiz.current = true;
+      if (!(bilinmiyor || onceki) || eskiSurumHatasiMi(e)) throw e;
+      const govde = e instanceof ApiHatasi ? e.govde : { kod: 'SUNUCU' as const };
+      const ileti = e instanceof ApiHatasi ? hataIletisi(e, 'Kaydedilemedi.') : 'Cevap gelmedi.';
+      throw new ApiHatasi(e instanceof ApiHatasi ? e.durum : 0, {
+        ...govde, mesaj: bilinmiyor
+          ? `${ileti} Kayıt yazılmış olabilir: listeye bakın, yoksa yeniden kaydedin.`
+          : `${ileti} Önceki denemenin cevabı gelmemişti; kayıt yazılmış olabilir, listeye bakın.`,
+      });
+    } finally { await tazele(); }
+  };
 }
 
 export function useSinirKaldir() {

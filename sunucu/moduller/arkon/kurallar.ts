@@ -9,9 +9,11 @@ import { AZAMI_MAKINE_SECIMI, kuralGecisiSemasi, type KuralGecisi } from '#payla
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planliDurusGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { PlanliDurusGirdisi, PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
+import { emreOzelPlanli } from '#paylasilan/km-operasyon.ts';
 import { tesisGunBasi, tesisGunu, tesisSaati } from '#paylasilan/zaman.ts';
 import { type GondermeKarari, type GondermeMaddesi, type GondermeSablonu, gondermeEksikleri, gondermeKarari } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { paketNumunesi, type PaketinPlani } from './km-numune-ceviri.ts';
 import { svgHatasi } from './svg.ts';
 import type { MuayenePlani } from '../kalite-merkezi/disari.ts';
 import { SABIT_HURDA_KODLARI } from '../durus-nedenleri/disari.ts';
@@ -295,6 +297,8 @@ export const TMI_PAKET_ALANLARI = ['no', 'partNo', 'malzemeNo', 'part', 'proje',
 const SABLON_ALANLARI = ['files', 'primary', 'plan', 'steps', 'rules', 'samp', 'readCfg', 'derived', 'material', 'note'] as const;
 
 export interface IsEmriPaketGirdisi {
+  // İşin geçerli numune planı (5682); numuneOzeldi: kayıtlı paketi emre özel planla yazılmış.
+  numunePlani?: PaketinPlani | null; numuneOzeldi?: boolean;
   isEmri: {
     id: number; uretimEmriId: number; emirNo: string; malzemeNo: number; adet: number; teslim: string | null; oncelik: number;
     opNo: number; ad: string; ayarSuresiDk: string | null; birimSureDk: string | null; tur?: string | undefined;
@@ -434,18 +438,21 @@ export function isEmrindenTaslakPaket(g: IsEmriPaketGirdisi): Record<string, unk
   const opType = paketTuru(g.opGrubu, istasyon);
   const depo = depoTaslagi(opType, sablon, g, g.parca?.adet ?? ie.adimAdedi ?? ie.adet);
   const kopya = sablon === null ? {} : Object.fromEntries(SABLON_ALANLARI.filter((a) => a in sablon).map((a) => [a, sablon[a]]));
+  // Başka emrin özel planı şablonla bu işe geçmez. Kendi özel planı bırakılmış işte de parçanın planı yazılır.
+  const numune = g.numunePlani?.emreOzel === true || g.numuneOzeldi === true || emreOzelPlanli(sablon) ? paketNumunesi(g.numunePlani ?? null) : {};
   return {
     id: g.parca ? parcaPaketKimligi(ie.id, g.parca.no) : isEmriPaketKimligi(ie.id), no: ie.emirNo, opType, st: depo.st,
     partNo: emir.parcaNo, malzemeNo: ie.malzemeNo, part: emir.parcaAd, proje: g.proje ?? '', rev: g.parcaRevizyonu ?? '—', rotaRev: g.revizyon ?? '', op: `Op ${ie.opNo} · ${ie.ad}`,
     machine: istasyon?.kod ?? '', mc: g.makineKodu ?? '', target: g.parca?.adet ?? ie.adimAdedi ?? ie.adet, cycle: birim === null ? null : Math.round(birim * 600) / 10, setup: ayar,
     due: ie.teslim ?? '', priority: ie.oncelik === 1 ? 'urgent' : 'normal', material: '', note: '',
-    files: [], primary: null, plan: [], steps: talimatAdimlari(g.talimat), ...kopya,
+    files: [], primary: null, plan: [], steps: talimatAdimlari(g.talimat), ...kopya, ...numune,
     ...(g.girenler?.length && doluMetin(kopya['material']) === null ? { material: girenMetni(g.girenler) } : {}),
     ...(g.ilkParcaSecimi === undefined ? {} : { rules: ilkParcaKurali(kopya['rules'], g.ilkParcaSecimi !== 'yok') }),
     ...(depo.otoKaynak === null ? {} : { otoKaynak: { depo: depo.otoKaynak } }),
     status: 'draft', version: 0, dirty: true, createdAt: acilma, updatedAt: acilma, by: emir.acan.ad, from: 'tmi',
     tmi: { emirId: ie.uretimEmriId, isEmriId: ie.id, opNo: ie.opNo, ...(g.operasyonId == null ? {} : { operasyonId: g.operasyonId }), plan: g.plan, ...(g.yer ? { yer: g.yer } : {}), ...adimTuruAlanlari(ie.tur, g.ekAciklama), ...(g.rotaEksik ? { rotaEksik: g.rotaEksik } : {}), ...(g.hazirlik ? { hazirlik: g.hazirlik } : {}), ...(g.ilkParca ? { ilkParca: { karar: g.ilkParca.karar, zaman: g.ilkParca.zaman } } : {}), ...(g.ilkParcaGerekli ? { ilkParcaGerekli: true } : {}), ...(g.aql ? { aql: g.aql } : {}), ...(g.fasonDonusu === undefined ? {} : { fasonDonusu: g.fasonDonusu }), ...(g.oncullu ? { oncullu: true } : {}), ...(g.yayinElle ? { yayinElle: true } : {}), ...(g.gonderme !== undefined && Object.keys(g.gonderme).length > 0 ? { gonderme: g.gonderme } : {}), ...(g.talimatSayisi !== undefined && g.talimatSayisi > 0 ? { talimat: g.talimatSayisi } : {}), ...(g.opTipi && opType === 'kalite' ? { opTipi: g.opTipi } : {}),
       ...(g.parca ? { parca: { no: g.parca.no, adet: g.parca.adet, toplam: g.parca.toplam } } : {}), ...(g.bolunmus ? { bolunmus: true } : {}),
+      ...(g.numunePlani?.emreOzel === true ? { emirNumune: { surum: g.numunePlani.surum, kurallar: g.numunePlani.kurallar } } : {}),
       ...(depo.oneri === null ? {} : { depoOnerisi: depo.oneri }) },
   };
 }
@@ -727,10 +734,16 @@ export function sablonPaket(kayitli: readonly unknown[], malzemeNo: number, opNo
   return secilen;
 }
 
+// 5682: emre özel numune planı (ve bırakılınca yerine geçen) yayınlanmış pakette de sunucudan okunur; ilk parça kuralı onunla gelir.
+function emreOzelNumune(kayitli: Record<string, unknown>, kaynak: unknown): Record<string, unknown> {
+  if (!emreOzelPlanli(kaynak) && !emreOzelPlanli(kayitli)) return {};
+  return { samp: alanOku(kaynak, 'samp') ?? [], kmNumune: alanOku(kaynak, 'kmNumune'), rules: ilkParcaKurali(kayitli['rules'], ilkParcaKuraliOku(kaynak)) };
+}
+
 // Kayıtlı iş emri paketine TMI alanlarını yazar; değişen yoksa aynı nesne döner (sürüm aynı kalsın).
 export function tmiAlanlariniYaz(kayitli: unknown, kaynak: unknown): unknown {
   if (!kayitMi(kayitli)) return kayitli;
-  const yeni = { ...kayitli, ...Object.fromEntries(TMI_PAKET_ALANLARI.map((a) => [a, alanOku(kaynak, a)])) };
+  const yeni = { ...kayitli, ...Object.fromEntries(TMI_PAKET_ALANLARI.map((a) => [a, alanOku(kaynak, a)])), ...emreOzelNumune(kayitli, kaynak) };
   return kanonik(yeni) === kanonik(kayitli) ? kayitli : yeni;
 }
 

@@ -35,17 +35,16 @@ import { IstasyonSecimi } from './IstasyonSecici.tsx';
 import { KaliteMerkeziCizimleri } from './KaliteMerkeziCizimleri.tsx';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { cizimBekliyor, cizimliPaket, cizimOnizlemesi, cizimsizMetni, gonderimIcinCizimle, malzemeCiziminiAl, tekSeferlikAlici } from './malzeme-cizimi.ts';
-import { kmAlimEtiketi, kmBagi, kmDoldurulabilir, kmDosyaElle, type KmTopluSatiri, type KmYenileSatiri, kmIlkParcaAcik, kmPlanBagsiz, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmOtomatikKarari, kmPlani, kmSahibi, otoKaynakYaz, otomatikKmNumunesi } from './km-cizim.ts';
+import { kmAlimEtiketi, kmBagi, kmDoldurulabilir, kmDosyaElle, type KmTopluSatiri, type KmYenileSatiri, kmIlkParcaAcik, type PaketNumunePlani, kmPlanBagsiz, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmOtomatikKarari, kmPlani, kmSahibi, otoKaynakYaz, otomatikKmNumunesi } from './km-cizim.ts';
 import { KmPlanBilgisi } from './KmPlanBilgisi.tsx';
 import { KmTopluPenceresi, type KmTopluSonucu } from './KmTopluPenceresi.tsx';
 import { KmYenilePenceresi } from './KmYenilePenceresi.tsx';
 import { secimiBirak } from '../uretim-panosu/donus.ts';
-import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmParcaOkunur, useStudyoParcasi } from '../../../kalite-merkezi/disari.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, uyarilacakMaddeler, depoDoldurma,
-  IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
+  IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz, siklikli,
   olcumYontemi, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
   beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, sekmeHali, type SekmeHali,
 } from './kurallar.ts';
@@ -419,12 +418,12 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
     if (d !== null) yama(d);
   }, [p?.id, p?.st, p?.otoKaynak, p?.tmi, duzenler]);
   // 3689: numune planı Kalite Merkezi'ndedir; taslak pakete kendiliğinden gelir, yayındaki pakette "Güncelle" ile alınır. Terminal `samp`'ı okur.
-  const kmNumuneAl = (plan: KmNumunePlani) => {
+  const kmNumuneAl = (plan: PaketNumunePlani) => {
     if (!p) return;
     if (!duzenler) { yetkisiz(); return; }
     // 3689-2: ilk parça kuralı da plandan gelir (Kurallar sekmesinde salt okunur).
     const ilk = kmIlkParcaAcik(plan);
-    yama({ ...(numunePlaniYaz(p, kmNumuneKurallari(plan)) as Partial<Pkg>), kmNumune: { surum: plan.surum }, ...(ilk === null ? {} : { rules: { ...isKurallari(p), q: { ...isKurallari(p).q, firstPiece: ilk } } }) });
+    yama({ ...(numunePlaniYaz(p, kmNumuneKurallari(plan)) as Partial<Pkg>), kmNumune: { surum: plan.surum, ...(plan.emir ? { emir: true } : {}) }, ...(ilk === null ? {} : { rules: { ...isKurallari(p), q: { ...isKurallari(p).q, firstPiece: ilk } } }) });
     soyle('Numune planı Kalite Merkezi’nden alındı · ' + plan.kurallar.length + ' kural', 'run');
   };
   const kmNumuneOtomatik = useRef(new Set<string>());
@@ -951,7 +950,7 @@ function PaketSayfasi({ kimlik }: ArkonEkranOzellikleri) {
                     })() : kmPaket ? null : <p className="tc-ay2-soluk">Resimdeki önerileri onayla veya <b>◎</b> ile ölçünün yanına dokunarak nokta ekle.</p>}
                     {kmPaket ? <p className="tc-ay2-soluk">Balonlar Kalite Merkezi’nde düzenlenir; burada salt okunur. Resmi <b>Dokümanlar</b> sekmesinden Kalite Merkezi’nden al.</p> : null}
                     <div className="tc-ay2-olculer">
-                      {p.plan.map((b) => {
+                      {siklikli(p).map((b) => {
                         const cmm = olcumYontemi(b) === 'cmm';
                         const satirYaz = (ch: Partial<PlanItem>) => yama({ plan: p.plan.map((x) => (x.id === b.id ? { ...x, ...ch } : x)) });
                         return (
