@@ -169,6 +169,7 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
     await olur(t.karar(id, { karar: 'hatali', adet: 3, hurdaNedeniKodu: 'ORN-HN' }));
     await t.olc(e, true, { op: 20, makine });
     const k = (await o().vt.tek<{ kayit: number; kol: number }>('SELECT id::int AS kayit, hedef_emir_id::int AS kol FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [e.id]))!;
+    assert.deepEqual(await takili(e), [], '5654: kararı verilmemiş parça takılı değildir');
     await t.hataliKarari(k, 'kabul');
     await takilsin({ ...e, id: k.kol }, 20, 3);
     assert.deepEqual((await takili(e)).filter((s) => s[1] !== 10), [['takili', 20, 3, 'Üretimde, OP 20 sonrası: 3 adet karar bekliyor']]);

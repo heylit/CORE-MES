@@ -75,6 +75,14 @@ export async function aileSayimKayitlari(db: Db, kokIdler: readonly number[]): P
   };
 }
 
+// Verilen köklerin ailelerinde kalite kararı verilmemiş hatalı kayıtları: hatanın görüldüğü operasyon ve bekleyen adet.
+export interface AcikHatali { id: number; kok: number; opNo: number; adet: number }
+export const acikHatalilar = (db: Db, kokIdler: readonly number[]): Promise<AcikHatali[]> => db.sorgu<AcikHatali>(
+  `WITH RECURSIVE a(id, kok) AS (SELECT k, k FROM unnest($1::int[]) k UNION ALL SELECT e.id, a.kok FROM a JOIN uretim_emri e ON e.ust_emir_id = a.id)
+   SELECT h.id, a.kok, i.op_no AS "opNo", h.adet
+     FROM a JOIN uretim_emirleri_hatali_kaydi h ON h.uretim_emri_id = a.id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+    WHERE h.karar IS NULL AND h.iptal_zamani IS NULL ORDER BY h.id`, [[...kokIdler]]);
+
 // 5623: "Ayrı ilerler" denmiş parti (kol) ve kendi yaptığı birleşme operasyonu (opNo). Yalnız 5532'den önce ayrı ilerlemiş parti döner: onun birleşme
 // operasyonu öncülsüz kopyalanmıştır, sonrakinde öncül yazılır ve parti öteki dalı bekler.
 export interface AyriKol { id: number; kokId: number; opNo: number }

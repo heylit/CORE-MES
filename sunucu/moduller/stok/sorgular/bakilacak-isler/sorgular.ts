@@ -283,6 +283,11 @@ SELECT q.neden, q.kok, q."opNo", q.adet::text AS adet, q.red, q.saglam, q.bekley
       FROM takili t GROUP BY t.kok, t.op_no, t.kol) q
  ORDER BY q.neden, q.kok, q."opNo"`, [...veri(k), [...birakan]]);
 
+// Hatalı kayıtlarının parçasının durduğu lotlar; lot akışı kapalıyken hatalı parçanın kendi lotu yoktur.
+export const hataliLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; lot: string }[]> => db.sorgu<{ kayitId: number; lot: string }>(
+  `SELECT DISTINCT r.hatali_kaydi_id AS "kayitId", p.lot_no AS lot FROM stok_refakat_partisi r JOIN stok_parti p ON p.refakat_partisi_id = r.id
+    WHERE r.hatali_kaydi_id = ANY($1::int[]) AND p.lot_no IS NOT NULL ORDER BY 1, 2`, [[...kayitIdler]]);
+
 // Alış lotunun numarasıyla yazılmış uygunsuzluk o lottan doğmuş üretim lotuna işlememiş (5504): lotta hâlâ kırmızı olmayan parça duruyor.
 // kayitlar yeniden eskiye sıralıdır; üretim lotunun kendi kaydı varsa en yenisi geçerlidir.
 export interface IslemeyenLot { uygunsuzluk: string; alisLotu: string; uretimLotu: string; emirId: number; malzemeId: number; miktar: string }

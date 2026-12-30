@@ -2,8 +2,8 @@ import { setImmediate as siraBirak } from 'node:timers/promises';
 import type { Db, Veritabani } from '#cekirdek/db.ts';
 import type { BakilacakIs, BakilacakIslerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { aileSayimKayitlari, butunKokler, eksikKalanDallar, emirNolari } from '../uretim-emirleri/disari.ts';
-import { donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
+import { acikHatalilar, aileSayimKayitlari, butunKokler, eksikKalanDallar, emirNolari } from '../uretim-emirleri/disari.ts';
+import { donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, kararBekleyeniDus, karisanSatiri, onceMi, satirSirasi } from './bakilacak-isler-kurallar.ts';
 import { GECE_IS_KARSILASTIRMA_SAATI } from './gece-karsilastirma.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -30,9 +30,10 @@ export async function bakilacakIsleriHesapla(db: Db, grup = GRUP): Promise<Bakil
   const satirlar: Satir[] = [...(await sorgular.islemeyenLotlar(db, kayitlar)).map(islemeyenLotSatiri), ...eksikler.map(eksikTeslimSatiri), ...donenler];
   satirlar.push(...(await eksikKalanDallar(db)).map(eksikDalSatiri));
   for (let i = 0; i < kokler.length; i += grup) {
-    const aileler = await aileSayimKayitlari(db, kokler.slice(i, i + grup));
+    const grubun = kokler.slice(i, i + grup), aileler = await aileSayimKayitlari(db, grubun);
     satirlar.push(...(await sorgular.karisanIsler(db, aileler)).map(karisanSatiri));
-    const gecen = await sorgular.gecenIsler(db, aileler, birakan);
+    const hatalilar = await acikHatalilar(db, grubun), lotlar = await sorgular.hataliLotlari(db, hatalilar.map((h) => h.id));
+    const gecen = kararBekleyeniDus(await sorgular.gecenIsler(db, aileler, birakan), hatalilar.map((h) => ({ ...h, lotlar: lotlar.filter((l) => l.kayitId === h.id).map((l) => l.lot) })));
     // Parçayı kullanan öteki iş başka grupta olabilir.
     const kullanan = await emirNolari(db, gecen.flatMap((g) => g.yerler.flatMap((y) => y.isler ?? [])));
     satirlar.push(...gecen.map((g) => gecenSatiri(g, kullanan)));
