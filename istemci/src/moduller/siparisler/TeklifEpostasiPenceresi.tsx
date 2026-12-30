@@ -75,8 +75,10 @@ function Form({ istek, h, kapat }: { istek: TeklifEpostasiIstegi; h: TeklifEpost
       sablonEkleri: [...sablonEkleri], yuklenenler: yuklenenler.map(({ ozet: o, ad }) => ({ ozet: o, ad })),
     };
   };
+  // İndirmeden sonra değişen içerik: inen dosya eskidir, satır yeniden indirmeyi söyler. Seçim sırası içerik sayılmaz.
+  const taslakIcerigi = JSON.stringify([kime.trim(), ccListesi(cc), konu, metin, [...sablonEkleri].sort(), yuklenenler]);
   const taslak = useMutation({
-    mutationFn: async () => api.post<TeklifEpostasiTaslagiCevabi>(`/siparisler/teklifler/${String(istek.teklifId)}/eposta/taslak`, await govdeKur(), { zamanAsimiMs: 30_000 }),
+    mutationFn: async (_icerik: string) => api.post<TeklifEpostasiTaslagiCevabi>(`/siparisler/teklifler/${String(istek.teklifId)}/eposta/taslak`, await govdeKur(), { zamanAsimiMs: 30_000 }),
     onSuccess: (c) => {
       kaydet(Uint8Array.from(atob(c.veri), (k) => k.charCodeAt(0)), c.ad, 'message/rfc822');
     },
@@ -194,10 +196,12 @@ function Form({ istek, h, kapat }: { istek: TeklifEpostasiIstegi; h: TeklifEpost
       {h.engel !== null && <p className="tc-te-not" role="note">{`Sistemden gönderilemez: ${h.engel} E-postayı indirip kendi programınızdan gönderebilirsiniz.`}</p>}
       </div>
       <div className="tc-te-eylemler">
-        {taslak.isSuccess && <p className="tc-te-indi" role="status">İnen dosyayı açın; e-posta programınızda taslak olarak gelir. Göndermeden önce ekleri kontrol edin.</p>}
+        {taslak.isSuccess && <p className="tc-te-indi" role="status">{taslak.variables === taslakIcerigi
+          ? 'İnen dosyayı açın; e-posta programınızda taslak olarak gelir. Göndermeden önce ekleri kontrol edin.'
+          : 'Değişiklik yaptınız; inen dosya eski. Yeniden indirin.'}</p>}
         <Dugme onClick={kapat}>Kapat</Dugme>
         <Dugme simge="download" disabled={engel !== null || oran !== null} yukleniyor={taslak.isPending} title={engel ?? 'E-posta, PDF ve seçili eklerle dosya (.eml) olarak iner; açınca e-posta programınızda taslak gelir.'}
-          onClick={() => { taslak.mutate(); }}>E-postayı indir ve aç</Dugme>
+          onClick={() => { taslak.mutate(taslakIcerigi); }}>E-postayı indir ve aç</Dugme>
         <Dugme tur="birincil" simge="mail" disabled={engel !== null || h.engel !== null || oran !== null} yukleniyor={gonder.isPending} title={engel ?? h.engel ?? undefined}
           onClick={() => { onayYaz(true); }}>Gönder</Dugme>
       </div>
