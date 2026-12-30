@@ -127,6 +127,40 @@ describe('5688 büyüyen emirde stoktan beklenen alt parça (gerçek PostgreSQL)
     assert.deepEqual(eksik(await adetYaz(s, ['13'])), [['1', '6']]);
   });
 
+  test('B15: bölünen besleyen emrin partileri birlikte sayılır; iptal parti getirmez, biten adet iki kez düşülmez, dönecek kolun sağlamı stok sayılmaz', async () => {
+    const p = await parca();
+    await stokGir(p, '14');
+    const m = await urunAc([[[p, 1]]]);
+    const besleyenli = async () => {
+      const s = await ac(m, '7');
+      const e = await tekEmir(s);
+      // Çok katmanlı emir bölünmez (1476): rotadan kesilen besleyen tek katmanlı açılır.
+      const { uretimEmriId: b } = await tamam<{ uretimEmriId: number }>(c.yazan, 'POST', `/rota/revizyonlar/${String(await tek("SELECT id FROM rota_revizyonu WHERE malzeme_id = $1 AND durum = 'yururlukte'", [p]))}/emre-kopyala`,
+        { projeId: await tek('SELECT proje_id AS id FROM uretim_emri WHERE id = $1', [e.id]), adet: 7, teslim: null, taslak: true });
+      await o().sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1', durum = 'planli' WHERE id = $1", [b, e.id]);
+      return { s, e, b, surum: await tek('SELECT surum AS id FROM uretim_emri WHERE id = $1', [b]) };
+    };
+    const say = (emirId: number, adet: number, sira: 'min' | 'max') => o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, is_emri_id)
+      SELECT $1, $2, (SELECT min(id) FROM istasyon), 'saglam', $3, ${sira}(id) FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1`, [emirId, t.yoneticiId(), adet]);
+    const x = await besleyenli();
+    const y = await besleyenli();
+    await o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1', [p]);
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${String(x.b)}/partilere-dagit`, { surum: x.surum, partiler: [{ adet: 3 }, { adet: 4 }] });
+    assert.deepEqual(eksik(await adetYaz(x.s, ['10'])), [['1', '3']]);
+    const [uc, dort] = (await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY adet', [x.b])).map((q) => q.id);
+    // Dörtlük parti 2 bitirdi (stokta), 2 daha getirecek; üçlük iptal oldu: 12 gerekir, 2 stok, 2 yolda.
+    await say(dort!, 2, 'max');
+    await stokGir(p, '2');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [uc]);
+    // Stoktaki 2 öteki siparişin (y) beklediğidir: 12 - 2 yolda.
+    assert.deepEqual(eksik(await adetYaz(x.s, ['12'])), [['1', '10']]);
+
+    const { altEmirId } = await tamam<{ altEmirId: number }>(c.yazan, 'POST', `/adimli-emirler/${String(y.b)}/bol`, { adimSira: 1, adet: 2, birlesmeOpNo: 20, surum: y.surum });
+    await say(altEmirId, 2, 'max');
+    // Kolun 2 parçası üst emirden geçecek: besleyen yine 7 getirir.
+    assert.deepEqual(eksik(await adetYaz(y.s, ['10'])), [['1', '3']]);
+  });
+
   test('B13, B14: beklenen parça emrin kendi adımındandır; reçete değişse de rota yürürlükten kalksa da yazar', async () => {
     const a = await urun('7');
     const s1 = await ac(a.m, '7');
