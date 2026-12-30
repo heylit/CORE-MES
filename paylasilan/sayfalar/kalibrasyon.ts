@@ -1,18 +1,7 @@
-import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
+import type { SayfaTanimi } from '../sayfa-tanimi.ts';
 
+// Ölçü aletleri Kalite Merkezi'nin bölümüdür (5679, paylasilan/sayfalar/kalite-merkezi.ts). Sayfa menüde yoktur; işlemi, kayıtlı
+// bildirimlerin ve yer imlerinin adresi için durur ve rotası oraya yönlendirir.
 export const KALIBRASYON_SAYFALARI = [
-  { yol: '/kalibrasyon', islem: 'sayfa.kalibrasyon', baslik: 'Ölçü Aletleri', simge: 'ruler', grup: 'Kalite', sira: 10 },
+  { yol: '/kalibrasyon', islem: 'sayfa.kalibrasyon', baslik: 'Ölçü Aletleri', simge: 'ruler', grup: 'Kalite', sira: 10, menudeGizli: true },
 ] as const satisfies readonly SayfaTanimi[];
-
-// İki bölüm de sayfayı gören herkese açıktır; yazma ayrıca `kalibrasyon.yaz` ister.
-export const KALIBRASYON_IKINCI_MENU = {
-  kok: '/kalibrasyon',
-  baslik: 'Ölçü Aletleri',
-  simge: 'ruler',
-  gruplar: [
-    { maddeler: [
-      { anahtar: 'aletler', baslik: 'Aletler', yol: '/kalibrasyon', simge: 'ruler', islem: 'sayfa.kalibrasyon' },
-      { anahtar: 'turler', baslik: 'Türler', yol: '/kalibrasyon/turler', simge: 'list', islem: 'sayfa.kalibrasyon' },
-    ] },
-  ],
-} as const satisfies IkinciMenuTanimi;

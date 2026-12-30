@@ -13,8 +13,8 @@ const TED = { _id: 's1', kod: 'TED-001', ad: 'Deneme Tedarik', kaliteSkor: 90, t
 const CIHAZ = { _id: 'd1', kod: 'CHZ-001', ad: 'Deneme Kumpas', sonKal: ayEkle(BUGUN, -13), periyot: 12, gecmis: [{ tarih: ayEkle(BUGUN, -13), sonuc: 'Uygun', sertifika: 'S-1' }] };
 const BELGE = { _id: 'b1', ad: 'sertifika.pdf', tur: 'Malzeme sertifikası', mime: 'application/pdf', assetId: 'fabc', tarih: BUGUN, bagli: { col: 'sup', id: 's1', no: 'TED-001' } };
 
-describe('Ölçüm cihazları', () => {
-  it('salt okunur: düzenleme yok, geçmiş açılır, Kalibrasyon sayfasına gider', async () => {
+describe('Ölçü aletleri: kaydı görmeyen kişi', () => {
+  it('salt okunur: düzenleme yok; satır ve düğme geçmişi açar', async () => {
     kmAc('cihazlar', YONETICI, { dev: [CIHAZ] });
     expect(await screen.findByText('CHZ-001')).toBeTruthy();
     expect(screen.getAllByText('Süresi doldu').length).toBeGreaterThan(0);
@@ -24,7 +24,7 @@ describe('Ölçüm cihazları', () => {
     expect(within(p).getByText('S-1')).toBeTruthy();
     fireEvent.click(within(p).getAllByRole('button').at(0)!);
     fireEvent.click(screen.getByText('CHZ-001'));
-    expect(await screen.findByText('eski ekran')).toBeTruthy();
+    expect(within(await screen.findByRole('dialog')).getByText('S-1')).toBeTruthy();
   });
 });
 

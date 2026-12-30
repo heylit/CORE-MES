@@ -24,7 +24,7 @@ import { IDARI_ISLER_IKINCI_MENU, IDARI_ISLER_SAYFALARI } from './sayfalar/idari
 import { IMZA_YETKILERI_SAYFALARI } from './sayfalar/imza-yetkileri.ts';
 import { IK_IKINCI_MENU, IK_ISLEMLERIM_IKINCI_MENU, IK_SAYFALARI } from './sayfalar/ik.ts';
 import { ISTASYONLAR_IKINCI_MENU, ISTASYONLAR_SAYFALARI } from './sayfalar/istasyonlar.ts';
-import { KALIBRASYON_IKINCI_MENU, KALIBRASYON_SAYFALARI } from './sayfalar/kalibrasyon.ts';
+import { KALIBRASYON_SAYFALARI } from './sayfalar/kalibrasyon.ts';
 import { KALITE_MERKEZI_IKINCI_MENU, KALITE_MERKEZI_SAYFALARI } from './sayfalar/kalite-merkezi.ts';
 import { KISILER_IKINCI_MENU, KISILER_SAYFALARI } from './sayfalar/kisiler.ts';
 import { KUYRUK_SAYFALARI } from './sayfalar/kuyruk.ts';
@@ -136,7 +136,6 @@ export const TUM_IKINCI_MENULER = [
   DURUS_NEDENLERI_IKINCI_MENU,
   ETIKET_MERKEZI_IKINCI_MENU,
   TAKIMHANE_IKINCI_MENU,
-  KALIBRASYON_IKINCI_MENU,
   KALITE_MERKEZI_IKINCI_MENU,
   KISILER_IKINCI_MENU,
   AYARLAR_IKINCI_MENU,

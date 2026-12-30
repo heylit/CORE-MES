@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { herIstegiDusur } from '../../../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { ayEkle, bugun, isoGun } from '../kurallar.ts';
-import { KALIBRASYON_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
+import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
 import { BOS_LISTELER, kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import type { KmVerisi } from '../veri.ts';
 import { BugunSayaci } from './index.tsx';
@@ -101,10 +101,10 @@ describe('Bugün görev listesi', () => {
       dev: [{ _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 }, { _id: 'd2', kod: 'CH-2', ad: 'Mikrometre', kullanimDisi: true }],
     });
     // 4877: alet kaydı bilinen cihaz doğrudan kendi kalibrasyon formunu açar.
-    expect(bugunGorevleri({ ...veri, dev: [{ ...veri.dev[0]!, aletId: 12 }] }, false)[0]).toMatchObject({ eylem: { tur: 'yol', yol: '/kalibrasyon?alet=12&form=kalibrasyon' } });
+    expect(bugunGorevleri({ ...veri, dev: [{ ...veri.dev[0]!, aletId: 12 }] }, false)[0]).toMatchObject({ eylem: { tur: 'yol', yol: '/kalite-merkezi/cihazlar?alet=12&form=kalibrasyon' } });
     const g = bugunGorevleri(veri, false);
     expect(g).toHaveLength(1);
-    expect(g[0]).toMatchObject({ oncelik: 1, eylemMetni: 'Kalibrasyon kaydet', eylem: { tur: 'yol', yol: KALIBRASYON_YOLU } });
+    expect(g[0]).toMatchObject({ oncelik: 1, eylemMetni: 'Kalibrasyon kaydet', eylem: { tur: 'yol', yol: OLCU_ALETLERI_YOLU } });
   });
 
   it('form onayı yalnız onaylayabilene "Onayla" der ve onay penceresini açar; ötekine kaydı görüntületir', () => {
@@ -171,10 +171,10 @@ describe('Bugün ekranı', () => {
     expect(await screen.findByText('Form düzeltme için iade edildi')).toBeTruthy();
   });
 
-  it('cihaz görevi Kalibrasyon sayfasına (eski ekrana) gider', async () => {
+  it('alet görevi ölçü aletlerine gider', async () => {
     ac(MUAYENECI, { dev: [{ _id: 'd1', kod: 'CH-1', ad: 'Kumpas', sonKal: ayEkle(bugun(), -24), periyot: 12 }] });
     fireEvent.click(await screen.findByRole('button', { name: 'Kalibrasyon kaydet' }));
-    expect(await screen.findByText('eski ekran')).toBeTruthy();
+    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/cihazlar'); });
   });
 
   it('kısayollar yazabilene görünür ve yeni kayıt görünümünü açar; yalnız okuyan görmez', async () => {

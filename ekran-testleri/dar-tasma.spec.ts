@@ -13,7 +13,7 @@ test.use({ hesap: 'ornek.yonetici' });
 // /logo, /smartes (4238): bağlantı şeridinin başlığı (ad ve durum rozeti) daralmıyordu.
 // Her sayfa, ölçmeden önce içeriğin çizildiğini gösteren seçiciyle gelir.
 const SAYFALAR: [string, string][] = [
-  ['/kalibrasyon', '.tc-kart-ust'],
+  ['/kalite-merkezi/cihazlar', '.tc-kart-ust'],
   ['/proje-gorevlerim/sablonlar', '.tc-kart-ust'],
   ['/musteri-tedarikci', '.tc-kart-ust'],
   ['/ortak-dosyalar/ayarlar', '.tc-kart-ust'],
