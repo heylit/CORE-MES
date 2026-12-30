@@ -87,11 +87,14 @@ async function lotsuzDonenler(db: Db, y: UretimYazimi, malzemeId: number, statuI
   const satir = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, false, [])).find(satiri);
   return satir === undefined ? adaylar : [...adaylar.filter((a) => !satiri(a)), { ...satir, kendi: true }];
 }
-// Adedinden fazla gönderdiği kardeşinin artanıdır: dönünce de partinin sayılmaz.
+// Adedinden fazla gönderdiği kardeşinin artanıdır: dönünce de partinin sayılmaz. Lot akışında partinin payı kendi lotundadır, lotsuz dönen onayla
+// gönderdiği fazladır ve onundur (5665); kardeşin lotsuz parçasından çıktıysa kardeşin satırında o kadar eksi kalır.
 async function donenlerinHakki(db: Db, y: UretimYazimi, malzemeId: number, statuId: number, aile: Awaited<ReturnType<typeof aileSiniri>>, donenler: readonly DonenParca[]): Promise<Awaited<ReturnType<typeof aileSiniri>>> {
   const gelen = donenler.reduce((t, x) => (x.kaliteDurumu === 'serbest' ? t + x.miktar : t), 0n);
   if (aile === null || gelen <= aile.serbest) return aile;
-  const donen = gelen - await paydanFazlasi(db, y.uretimEmriId, malzemeId, statuId, { miktar: gelen, oncekiAdet: y.oncekiDonen ?? 0 });
+  const lotlu = await sorgular.emirLotAkisinda(db, y.uretimEmriId) ? donenler.reduce((t, x) => (x.partiId !== null && x.kaliteDurumu === 'serbest' ? t + x.miktar : t), 0n) : gelen;
+  const fazla = await paydanFazlasi(db, y.uretimEmriId, malzemeId, statuId, { miktar: gelen, oncekiAdet: y.oncekiDonen ?? 0 });
+  const donen = gelen - (fazla < lotlu ? fazla : lotlu);
   return donen <= aile.serbest ? aile : { ...aile, serbest: donen, toplam: aile.toplam + donen - aile.serbest };
 }
 // Dönüş yerindeki satırlardan yalnız dönenin satırı, döneni kadar; işin payı ve sırası değişmez.

@@ -49,6 +49,8 @@ export interface EmirBirlestiOlayi {
 export interface EmirDagitildiOlayi {
   uretimEmriId: number;
   ustKayit: boolean;
+  // 5701: fasona gittiği için ana işte kalan, dönmemiş adet (adımın parçasıyla); ayrılanı partilere geçmez. Yoksa alan yok.
+  fasonda?: { isEmriId: number; adet: number };
   partiler: readonly { emirId: number; adet: number }[];
   kisiId: number;
   // 5500: planlamacının seçtiği lotlar; oneriAl yalnız denenip geri alınan bölmede vardır, stok kimin hangi lottan aldığını buna yazar.
