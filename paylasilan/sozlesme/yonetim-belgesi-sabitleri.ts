@@ -2,20 +2,33 @@
 
 export const YONETIM_BELGESI_TURLERI = [
   'el-kitabi', 'yonetim-dokumani', 'ana-surec', 'organizasyon-semasi', 'kilavuz', 'prosedur', 'talimat', 'liste', 'plan', 'rapor', 'sablon', 'proses', 'is-akisi',
+  'form', 'diger',
 ] as const;
 export type YonetimBelgesiTuru = (typeof YONETIM_BELGESI_TURLERI)[number];
 export const YONETIM_BELGESI_TUR_ADLARI: Readonly<Record<YonetimBelgesiTuru, string>> = {
   'el-kitabi': 'El kitabı', 'yonetim-dokumani': 'Yönetim dokümanı', 'ana-surec': 'Ana süreç', 'organizasyon-semasi': 'Organizasyon şeması', kilavuz: 'Kılavuz',
   prosedur: 'Prosedür', talimat: 'Talimat', liste: 'Liste', plan: 'Plan', rapor: 'Rapor', sablon: 'Şablon', proses: 'Proses', 'is-akisi': 'İş akışı',
+  form: 'Form', diger: 'Diğer',
 };
 
 export const YONETIM_SURUM_DURUMLARI = ['taslak', 'onay-bekliyor', 'yayinda', 'eski'] as const;
 export const YONETIM_BELGESI_AZAMI_BAYT = 50 * 1024 * 1024;
+// 5680 (ADR 0030 eki): PDF ekranda açılır, Word, Excel ve PowerPoint indirilir. Bir sürümde en çok bir PDF ve bir düzenlenebilir dosya durur.
+export const YONETIM_DOSYA_TURLERI = ['pdf', 'docx', 'xlsx', 'pptx'] as const;
+export type YonetimDosyaTuru = (typeof YONETIM_DOSYA_TURLERI)[number];
+export const YONETIM_DOSYA_TUR_ADLARI: Readonly<Record<YonetimDosyaTuru, string>> = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' };
+export const YONETIM_DOSYA_ADI_AZAMI = 120;
+export const YONETIM_YUKLEME_SATIRI = 300;
+
+// Şirketin kendi formunu hazırlayan yürürlüğe alır; öteki türlerin sürümünü Genel Müdür Yardımcısı yayımlar (5680 a).
+export const dogrudanYururluk = (tur: YonetimBelgesiTuru): boolean => tur === 'form';
+// Kâğıtta zaten yürürlükte olduğu beyan edilen prosedür ve talimatın yalnız ilk sürümü onaysız yazılır.
+export const kagittanAlinir = (tur: YonetimBelgesiTuru): boolean => tur === 'prosedur' || tur === 'talimat';
 
 // Numaradaki tür kodu ("X.URT.PR.001"); yalnız öneridir, kişi listede değiştirir.
 const TUR_KODLARI: Readonly<Record<string, YonetimBelgesiTuru>> = {
   EK: 'el-kitabi', YD: 'yonetim-dokumani', AS: 'ana-surec', OS: 'organizasyon-semasi', KL: 'kilavuz', PR: 'prosedur', TL: 'talimat', TA: 'talimat', LS: 'liste', PL: 'plan',
-  RP: 'rapor', SB: 'sablon', PS: 'proses', IA: 'is-akisi', İA: 'is-akisi',
+  RP: 'rapor', SB: 'sablon', PS: 'proses', IA: 'is-akisi', İA: 'is-akisi', EL: 'el-kitabi', OŞ: 'organizasyon-semasi', ŞB: 'sablon', FR: 'form', DG: 'diger',
 };
 
 export interface DosyaAdiOkumasi { numara: string; ad: string; tur: YonetimBelgesiTuru | null; revNo: string | null }

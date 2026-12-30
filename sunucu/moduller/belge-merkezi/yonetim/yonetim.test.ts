@@ -199,7 +199,7 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     const c = await tamam<A>(komut('kalite', a, 'geri-cek'));
     assert.deepEqual(await gorevliler(surumId), []);
     const d = await gonder(await tamam<A>(komut('kalite', c, 'taslak-kaydet', { ...taslak, dosya: { ozet: await yukle('kalite', randomUUID()), dosyaAdi: 'ORN-yeni.pdf' } })));
-    assert.equal(d.surumler[0]?.dosyaAdi, 'ORN-yeni.pdf');
+    assert.equal(d.surumler[0]?.dosya?.ad, 'ORN-yeni.pdf');
     // Genel Müdür Yardımcısı'nın ekranında eski taslak açıktı.
     await ret(409, komut('gmy', a, 'yayimla', { gozdenGecirme: null }));
     assert.deepEqual(await gorevliler(surumId), [kim.gmy]);
@@ -293,7 +293,7 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     await ret(409, istek('kalite', 'POST', `/yonetim-belgeleri/${String(a.belge.id)}/surum-ekle`, { ...await surumVerisi('kalite', { revNo: '02' }), surum: b.belge.surum }), ILETILER.kaldirildi);
     const t = await ac();
     await ret(409, kaldir('gmy', t), ILETILER.yayimlanmamis);
-    const ozet = t.surumler[0]!.ozet;
+    const ozet = t.surumler[0]!.dosya!.ozet;
     assert.deepEqual(await tamam(komut('kalite', t, 'taslak-sil')), { belgeSilindi: true });
     await ret(404, oku('kalite', t.belge.id));
     assert.deepEqual(await sahip().sorgu(`SELECT kayit FROM dosya_bagi WHERE ozet = $1`, [ozet]), []);
@@ -530,7 +530,7 @@ describe('yönetim belgeleri (4886 D4a)', () => {
     await tamam(komut('kalite', t, 'taslak-sil'));
     assert.equal((await istek('planlama', 'GET', `/cizimler/${String(c.id)}/revizyonlar/${String(c.revizyonlar[0]!.id)}/dosya`)).statusCode, 200);
     // Aynı dosya uyarısı yönetim belgesinin adını vermez.
-    const yerler = await tamam<{ yerler: object[] }>(istek('planlama', 'GET', `/cizimler/ayni-dosya?ozet=${a.surumler[0]!.ozet}`));
+    const yerler = await tamam<{ yerler: object[] }>(istek('planlama', 'GET', `/cizimler/ayni-dosya?ozet=${a.surumler[0]!.dosya!.ozet}`));
     assert.deepEqual(yerler.yerler, []);
   });
 

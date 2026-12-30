@@ -3,7 +3,7 @@ import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   yonetimAlCevabi, yonetimAlGovdesi, yonetimBelgeleriCevabi, yonetimBelgesiAyrintisi, yonetimBelgesiEkleGovdesi, yonetimBilgisiKaydetGovdesi, yonetimGeriCevirGovdesi,
   yonetimIdParametresi, yonetimKaldirGovdesi, yonetimKimGorurGovdesi, yonetimSecenekleriCevabi, yonetimSurumGovdesi, yonetimSurumParametresi, yonetimSurumuEkleGovdesi, yonetimTaslagiGovdesi,
-  yonetimTaslakSilCevabi, yonetimYayimlaGovdesi,
+  yonetimDosyaSorgusu, yonetimTaslakSilCevabi, yonetimYayimlaGovdesi, yonetimYukleCevabi, yonetimYukleGovdesi, yonetimYururlugeAlGovdesi,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
 import * as servis from './servis.ts';
 
@@ -50,8 +50,9 @@ export const yonetimUclari = [
     yol: '/yonetim-belgeleri/:id/surumler/:surumId/dosya',
     yetki: OKU,
     parametre: yonetimSurumParametresi,
+    sorgu: yonetimDosyaSorgusu,
     cevap: ikiliCevap,
-    isle: ({ db, kullanici, parametre }) => servis.surumDosyasi(db, kullanici, parametre.id, parametre.surumId),
+    isle: ({ db, kullanici, parametre, sorgu }) => servis.surumDosyasi(db, kullanici, parametre.id, parametre.surumId, sorgu.es === '1'),
   }),
   uc({
     yontem: 'POST',
@@ -70,6 +71,15 @@ export const yonetimUclari = [
     govde: yonetimAlGovdesi,
     cevap: yonetimAlCevabi,
     isle: ({ db, kullanici, govde, denetimEki }) => servis.belgeAl(db, kullanici, govde, denetimEki),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/yonetim-belgeleri/yukle',
+    yetki: YAZ,
+    tekrarKorumali: true,
+    govde: yonetimYukleGovdesi,
+    cevap: yonetimYukleCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => servis.belgeYukle(db, kullanici, govde, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -124,6 +134,25 @@ export const yonetimUclari = [
     govde: yonetimSurumGovdesi,
     cevap: yonetimBelgesiAyrintisi,
     isle: ({ db, kullanici, parametre, govde }) => servis.onayaGonder(db, kullanici, parametre.id, govde),
+  }),
+  // Tür ve durum koşulu servistedir: form her zaman, prosedür ve talimat yalnız ilk sürümde ve kâğıttan beyanıyla.
+  uc({
+    yontem: 'POST',
+    yol: '/yonetim-belgeleri/:id/yururluge-al',
+    yetki: YAZ,
+    parametre: yonetimIdParametresi,
+    govde: yonetimYururlugeAlGovdesi,
+    cevap: yonetimBelgesiAyrintisi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.yururlugeAl(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/yonetim-belgeleri/:id/form-kaldir',
+    yetki: YAZ,
+    parametre: yonetimIdParametresi,
+    govde: yonetimKaldirGovdesi,
+    cevap: yonetimBelgesiAyrintisi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.formKaldir(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',

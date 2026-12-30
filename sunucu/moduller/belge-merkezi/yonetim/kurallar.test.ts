@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dosyaAdiniOku } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { ILETILER, almaKarari, ayniKitle, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
+import {
+  ILETILER, almaKarari, ayniKitle, belgeGorur, dosyalariYerlestir, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, kitleSadesi, okuyanGenisler, onaysizYol, revSirasiReddi, sistemKoduMu, surumGorur,
+  turGecisiReddi, uzantiUyar, yuklemeKarari,
+} from './kurallar.ts';
+import type { KayitliBelge, YuklenenSatir } from './kurallar.ts';
 
 const okur = { roller: [7], hazirlar: false, yayimlar: false };
 const acik = { kisitli: false, gorenRoller: [] };
@@ -78,4 +82,59 @@ test('CZ-54 kitle: kısıtlı olmayanda rol tutulmaz, yinelenen rol bir kez yaz�
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [1] }, { kisitli: true, gorenRoller: [1, 2] }), false);
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [1, 2] }, { kisitli: true, gorenRoller: [1] }), false);
   assert.equal(ayniKitle({ kisitli: true, gorenRoller: [] }, { kisitli: false, gorenRoller: [] }), false);
+});
+
+test('5680 madde 5, 23: PDF görünen, Word ya da Excel onun düzenlenebilir hâlidir; gelen yalnız kendi türünün yerine geçer; aynı türden iki dosya durmaz', () => {
+  const [p, p2, w, x] = [{ ozet: 'p', tur: 'pdf' }, { ozet: 'p2', tur: 'pdf' }, { ozet: 'w', tur: 'docx' }, { ozet: 'x', tur: 'xlsx' }] as const;
+  const bos = { dosya: null, asil: null };
+  assert.deepEqual(dosyalariYerlestir(bos, []), bos);
+  assert.deepEqual(dosyalariYerlestir(bos, [w]), { dosya: w, asil: null });
+  assert.deepEqual(dosyalariYerlestir(bos, [w, p]), { dosya: p, asil: w });
+  assert.deepEqual(dosyalariYerlestir({ dosya: w, asil: null }, [p]), { dosya: p, asil: w });
+  assert.deepEqual(dosyalariYerlestir({ dosya: p, asil: w }, [x]), { dosya: p, asil: x });
+  assert.deepEqual(dosyalariYerlestir({ dosya: p, asil: w }, [p2]), { dosya: p2, asil: w });
+  assert.deepEqual([dosyalariYerlestir(bos, [p, p2]), dosyalariYerlestir(bos, [w, x])], [null, null]);
+  assert.deepEqual([uzantiUyar('ORN.DOCX', 'docx'), uzantiUyar('ORN.pdf', 'docx'), uzantiUyar('ORNpdf', 'pdf')], [true, false, false]);
+});
+
+test('5680 madde 15, 16: onaysız yol yalnız formda ve ilk prosedür ile talimattadır; yayımlanmış belge onaylı ve onaysız tür arasında geçmez', () => {
+  assert.deepEqual([onaysizYol('form', true), onaysizYol('prosedur', false), onaysizYol('talimat', false), onaysizYol('prosedur', true)], ['form', 'kagittan', 'kagittan', null]);
+  for (const t of ['diger', 'liste', 'plan', 'el-kitabi'] as const) assert.equal(onaysizYol(t, false), null, t);
+  assert.deepEqual([turGecisiReddi('yayinda', 'form', 'diger'), turGecisiReddi('kaldirildi', 'plan', 'form')], [ILETILER.turDegismez, ILETILER.turDegismez]);
+  assert.deepEqual([turGecisiReddi('taslak', 'plan', 'form'), turGecisiReddi('yayinda', 'plan', 'liste')], [null, null]);
+});
+
+test('5680 madde 22: sistem formunun kodu harf ve boşluk farkıyla da tanınır', () => {
+  assert.deepEqual(['GKK-01', 'gkk -02', 'KF-08', 'GKK-05', 'GKK01'].map(sistemKoduMu), [true, true, true, false, false]);
+});
+
+test('5680: yükleme satırının kararı', () => {
+  const g: YuklenenSatir = { tur: 'form', revNo: '02', revTarihi: '2026-12-01', neDegisti: 'x', ozetler: ['yeni'], pdfVar: true, ofisVar: false };
+  const k: KayitliBelge = { tur: 'form', durum: 'yayinda', yayinda: { revNo: '01', revTarihi: '2026-05-01', turler: ['pdf'] }, acik: null, yayimlanmisOzetler: ['eski'], acikOzetler: [] };
+  const karar = (gg: Partial<YuklenenSatir>, kk: Partial<KayitliBelge> | null) => {
+    const r = yuklemeKarari({ ...g, ...gg }, kk === null ? null : { ...k, ...kk }, '2026-12-30');
+    return r.yap === 'yazma' ? r.neden : r.yap === 'vardi' ? 'vardi' : `${r.yap}:${r.sonuc}`;
+  };
+  assert.equal(karar({}, null), 'ac:yururluk');
+  assert.equal(karar({ neDegisti: null }, null), 'ac:yururluk');
+  for (const [tur, sonuc] of [['prosedur', 'kagittan'], ['talimat', 'kagittan'], ['diger', 'onay'], ['rapor', 'onay']] as const) assert.equal(karar({ tur }, null), `ac:${sonuc}`);
+  for (const eksik of [{ revNo: null }, { revTarihi: null }, { ozetler: [] }]) assert.equal(karar({ tur: 'prosedur', ...eksik }, null), 'ac:taslak');
+  assert.equal(karar({ revTarihi: '2026-12-31' }, null), ILETILER.revTarihiGelecek);
+  assert.equal(karar({}, {}), 'surum:yururluk');
+  // Satırın değil kayıtlı belgenin türü geçer: prosedürün sonraki revizyonu "form" denerek onaysız girmez.
+  assert.equal(karar({ tur: 'form' }, { tur: 'prosedur' }), 'surum:onay');
+  assert.equal(karar({ ozetler: ['eski'] }, {}), 'vardi');
+  assert.equal(karar({ ozetler: ['eski', 'yeni'] }, {}), ILETILER.ayniBelgede);
+  assert.match(karar({ revNo: '1', pdfVar: false, ofisVar: true }, {}), /sonraki revizyonla birlikte/);
+  assert.match(karar({ revNo: '01' }, {}), /büyük olmalı/);
+  assert.equal(karar({ revNo: 'A' }, {}), 'surum:taslak');
+  assert.equal(karar({ revTarihi: '2026-04-30' }, {}), 'surum:taslak');
+  assert.equal(karar({ revTarihi: '2026-05-01' }, {}), 'surum:yururluk');
+  assert.equal(karar({}, { durum: 'kaldirildi' }), ILETILER.numaraKaldirildi);
+  assert.equal(karar({}, { acik: { durum: 'onay-bekliyor', dosyaVar: true } }), ILETILER.onayda);
+  assert.equal(karar({}, { acik: { durum: 'taslak', dosyaVar: true } }), ILETILER.acikTaslak);
+  const ilk = { durum: 'taslak', yayinda: null, yayimlanmisOzetler: [] } as const;
+  assert.equal(karar({}, { ...ilk, tur: 'prosedur', acik: { durum: 'taslak', dosyaVar: false } }), 'tamamla:kagittan');
+  assert.equal(karar({ revNo: null }, { ...ilk, acik: { durum: 'taslak', dosyaVar: false } }), 'tamamla:taslak');
+  assert.equal(karar({}, { ...ilk, acik: { durum: 'taslak', dosyaVar: true }, acikOzetler: ['yeni'] }), 'vardi');
 });

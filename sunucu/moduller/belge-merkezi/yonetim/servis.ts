@@ -8,17 +8,20 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
-  YonetimAlCevabi, YonetimAlVerisi, YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimKitlesi, YonetimSecenekleri,
+  YonetimAlCevabi, YonetimAlVerisi, YonetimBelgeleriCevabi, YonetimBelgesiAyrintisi, YonetimBelgesiSatiri, YonetimBilgisi, YonetimKitlesi, YonetimSecenekleri, YonetimYukleCevabi, YonetimYukleVerisi,
 } from '#paylasilan/sozlesme/yonetim-belgesi.ts';
-import { YONETIM_BELGESI_AZAMI_BAYT, YONETIM_BELGESI_TUR_ADLARI } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { YONETIM_BELGESI_AZAMI_BAYT, YONETIM_BELGESI_TUR_ADLARI, YONETIM_DOSYA_TURLERI, dogrudanYururluk } from '#paylasilan/sozlesme/yonetim-belgesi-sabitleri.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import { formBolumleri, formNumarasiVarMi, numaraKilidiAl } from '../../formlar/disari.ts';
 import { islemleriTasiyanRoller, kisiAdlari, kisininRolleri, rolIslemiVar, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { gorulenKaynaklar, kaynakTakibi } from '../dis-kaynak/servis.ts';
-import { YAYIMLA, adinaYayimlanan, gorevKapat, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
-import { ILETILER, almaKarari, ayniKitle, belgeGorur, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, revSirasiReddi, surumGorur } from './kurallar.ts';
-import type { BelgeOkuru, Gorunurluk } from './kurallar.ts';
+import { YAYIMLA, adinaYayimlanan, gorevKapat, kagittanBildir, onayBekliyorBildir, sonucBildir, yayimlayanlar } from './bildirim.ts';
+import {
+  ILETILER, almaKarari, ayniKitle, belgeGorur, dosyalariYerlestir, gonderimReddi, gozdenGecirmeGecti, hazirlamaReddi, hazirlikGorur, kitleSadesi, okuyanGenisler, onaysizYol, revSirasiReddi,
+  sistemKoduMu, surumGorur, turGecisiReddi, uzantiUyar, yuklemeKarari,
+} from './kurallar.ts';
+import type { BelgeOkuru, Gorunurluk, SurumDosyalari, SurumDosyasi, YuklemeKarari } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { BelgeSatiri, SurumSatiri } from './sorgular.ts';
 
@@ -35,6 +38,8 @@ const KISITLAR = {
   belge_merkezi_yonetim_belgesi_bolum: { ileti: ILETILER.bolumYok, alan: 'bilgi.bolumId' },
   belge_merkezi_yonetim_surumu_rev_tek: { ileti: ILETILER.revDolu, alan: 'revNo' },
   belge_merkezi_yonetim_surumu_dosya_tek: { ileti: ILETILER.ayniDosya, alan: 'ozet' },
+  belge_merkezi_yonetim_surumu_asil_tek: { ileti: ILETILER.ayniDosya, alan: 'ozet' },
+  belge_merkezi_yonetim_belgesi_sistem_formu_tek: { ileti: ILETILER.sistemDolu, alan: 'bilgi.sistemFormu' },
   belge_merkezi_yonetim_surumu_tek_taslak: ILETILER.acikTaslak,
 } as const;
 
@@ -57,8 +62,13 @@ async function yayimlamaKapisi(db: Db, k: Kullanici): Promise<{ adinaId: number 
 
 const acikSurumu = (b: BelgeSatiri) => (b.acikId === null || b.acikDurum === null ? null : {
   surumId: b.acikId, durum: b.acikDurum, revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, ilk: b.yayinId === null, geriCevrildi: b.acikGeriNeden !== null,
-  eksik: gonderimReddi({ revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti }, b.revNo, tesisGunu(new Date()))?.ileti ?? null,
+  eksik: gonderimReddi({ revNo: b.acikRevNo, revTarihi: b.acikRevTarihi, neDegisti: b.acikNeDegisti, ozet: b.acikOzet }, b.revNo, tesisGunu(new Date()))?.ileti ?? null,
 });
+
+const listeDosyasi = (b: BelgeSatiri, hazirlik: boolean): YonetimBelgesiSatiri['dosya'] => {
+  if (b.yayinId !== null && b.yayinTur !== null) return { surumId: b.yayinId, tur: b.yayinTur, es: b.yayinAsilTur };
+  return hazirlik && b.acikId !== null && b.acikOzet !== null && b.acikTur !== null ? { surumId: b.acikId, tur: b.acikTur, es: b.acikAsilTur } : null;
+};
 
 // Okuyan yayımlanan numarayı ve adı görür; bekleyen ad değişikliği hazırlayanındır.
 function satir(o: BelgeOkuru, b: BelgeSatiri, bolum: string): YonetimBelgesiSatiri {
@@ -67,6 +77,7 @@ function satir(o: BelgeOkuru, b: BelgeSatiri, bolum: string): YonetimBelgesiSati
     id: b.id, numara: hazirlik ? b.numara : b.yayinNumara ?? b.numara, ad: hazirlik ? b.ad : b.yayinAd ?? b.ad, tur: b.tur, bolumId: b.bolumId, bolum, durum: b.durum,
     kisitli: b.kisitli, revNo: b.revNo, revTarihi: b.revTarihi, yayimlandi: b.yayimlandi, gozdenGecirme: b.gozdenGecirme,
     gozdenGecirmeGecti: gozdenGecirmeGecti(b.gozdenGecirme, b.durum, tesisGunu(new Date())), acik: hazirlik ? acikSurumu(b) : null, surum: b.surum,
+    dosya: listeDosyasi(b, hazirlik), kagittan: b.kagittan ?? false, sistemFormu: b.sistemFormu,
   };
 }
 const bolumAdlari = async (db: Db): Promise<Map<number, string>> => new Map((await formBolumleri(db)).map((b) => [b.id, b.ad]));
@@ -107,32 +118,47 @@ export async function belgeAyrintisi(db: Db, k: Kullanici, id: number): Promise<
   const kisiler = [b.kaldiranId, ...surumler.flatMap((s) => [s.hazirlayanId, s.gonderenId, s.geriCevirenId, s.yayimlayanId, s.adinaId])];
   const adlar = await kisiAdlari(db, kisiler.filter((n) => n !== null));
   const ad = (n: number | null): string | null => (n === null ? null : adlar.get(n) ?? null);
+  const yayimlar = (await yayimlamaHakki(db, k)) !== null;
+  const dosyaBilgisi = (ozet: string | null) => {
+    if (ozet === null) return null;
+    const d = bagli.get(ozet);
+    const tur = YONETIM_DOSYA_TURLERI.find((t) => t === d?.tur);
+    if (d === undefined || tur === undefined) throw new Error(`Yönetim belgesi sürümünün dosyası bağlı değil: ${String(id)}`);
+    return { ozet, ad: d.ad, boyut: d.boyut, tur };
+  };
   return {
     belge: satir(o, b, (await bolumAdlari(db)).get(b.bolumId) ?? ''),
     gizlilik: b.gizlilik,
     gorenRoller: hazirlikGorur(o) ? b.gorenRoller : [],
     kaldirma: b.kaldirildi === null ? null : { neden: b.kaldirmaNedeni ?? '', kaldiran: ad(b.kaldiranId), zaman: b.kaldirildi },
-    surumler: surumler.map((s) => {
-      const d = bagli.get(s.ozet);
-      if (d === undefined) throw new Error(`Yönetim belgesi sürümünün dosyası bağlı değil: ${String(id)} ${String(s.id)}`);
-      return {
-        id: s.id, durum: s.durum, revNo: s.revNo, revTarihi: s.revTarihi, neDegisti: s.neDegisti, ozet: s.ozet, dosyaAdi: d.ad, boyut: d.boyut,
-        hazirlayan: ad(s.hazirlayanId), hazirlandi: s.hazirlandi, gonderen: ad(s.gonderenId), gonderildi: s.gonderildi, geriCeviren: ad(s.geriCevirenId), geriNeden: s.geriNeden,
-        yayimlayan: ad(s.yayimlayanId), adina: ad(s.adinaId), yayimlandi: s.yayimlandi,
-      };
-    }),
-    yetki: { hazirlar: o.hazirlar, yayimlar: (await yayimlamaHakki(db, k)) !== null },
+    surumler: surumler.map((s) => ({
+      id: s.id, durum: s.durum, revNo: s.revNo, revTarihi: s.revTarihi, neDegisti: s.neDegisti, dosya: dosyaBilgisi(s.ozet), es: dosyaBilgisi(s.asilOzet), kagittan: s.kagittan,
+      hazirlayan: ad(s.hazirlayanId), hazirlandi: s.hazirlandi, gonderen: ad(s.gonderenId), gonderildi: s.gonderildi, geriCeviren: ad(s.geriCevirenId), geriNeden: s.geriNeden,
+      yayimlayan: ad(s.yayimlayanId), adina: ad(s.adinaId), yayimlandi: s.yayimlandi,
+    })),
+    yetki: { hazirlar: o.hazirlar, yayimlar },
+    yururlugeAlir: o.hazirlar && b.durum !== 'kaldirildi' && b.acikDurum === 'taslak' ? onaysizYolu(b) : null,
+    kaldirir: b.durum !== 'yayinda' || b.acikId !== null ? null : o.hazirlar && dogrudanYururluk(b.tur) ? 'form' : yayimlar ? 'yayimlayan' : null,
     yayimlayanVar: await yayimlayanVarMi(db, o),
   };
 }
 
-export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: number): Promise<IkiliCevap> {
+// Geri çevrilen taslak kâğıttan beyanıyla onayı atlayamaz.
+const onaysizYolu = (b: BelgeSatiri): 'form' | 'kagittan' | null => {
+  const yol = onaysizYol(b.tur, b.yayinId !== null);
+  return yol === 'kagittan' && b.acikGeriNeden !== null ? null : yol;
+};
+
+// `es`: aynı sürümün düzenlenebilir dosyası. İndirilen dosyanın adı yürürlükte olmayanı söyler; kâğıda basılan kopya belgenin sayfasından ayrı dolaşır.
+export async function surumDosyasi(db: Db, k: Kullanici, id: number, surumId: number, es: boolean): Promise<IkiliCevap> {
   const o = await okur(db, k);
-  await gorulenBelge(db, o, id);
+  const b = await gorulenBelge(db, o, id);
   const s = await sorgular.surum(db, id, surumId);
-  const akis = s === null || !surumGorur(o, s.durum) ? null : await dosyalar.dosyaAkisi(db, kayitAnahtari(id), s.ozet);
-  if (akis === null) throw bulunamadi(ILETILER.surumYok);
-  return akis;
+  const ozet = s === null || !surumGorur(o, s.durum) ? null : es ? s.asilOzet : s.ozet;
+  const akis = ozet === null ? null : await dosyalar.dosyaAkisi(db, kayitAnahtari(id), ozet);
+  if (s === null || akis === null) throw bulunamadi(ILETILER.surumYok);
+  const onEk = s.durum === 'eski' || b.durum === 'kaldirildi' ? 'GEÇERSİZ ' : s.durum === 'yayinda' ? '' : 'TASLAK ';
+  return { ...akis, ad: `${onEk}${akis.ad}` };
 }
 
 export async function secenekler(db: Db): Promise<YonetimSecenekleri> {
@@ -191,18 +217,41 @@ function hazirlanabilir(b: BelgeSatiri): void {
   if (ret !== null) throw cakisma(ret);
 }
 
-async function dosyayiBagla(db: Db, k: Kullanici, belgeId: number, d: { ozet: string; dosyaAdi: string }): Promise<DenetimSecimi> {
-  const bag = await dosyalar.dosyaBagla(db, k, { ozet: d.ozet, kayit: kayitAnahtari(belgeId), ad: d.dosyaAdi, belgeTuru: null }, { turler: ['pdf'], azamiBayt: YONETIM_BELGESI_AZAMI_BAYT });
-  return denetimSatiri('bagla', bag);
-}
-
-interface TaslakVerisi { revNo: string | null; revTarihi: string | null; neDegisti: string | null; ozet: string; dosyaAdi: string }
-async function taslakEkle(db: Db, k: Kullanici, belgeId: number, yayindakiRevNo: string | null, t: TaslakVerisi, denetimEki: DenetimEki): Promise<void> {
-  revSirasi(t.revNo, yayindakiRevNo);
+interface GelenDosya { ozet: string; dosyaAdi: string }
+// Türü yükleyenin yazdığı ad değil dosyanın içeriği söyler; adındaki uzantı ona uymuyorsa dosya alınmaz.
+async function dosyalariBagla(db: Db, k: Kullanici, belgeId: number, gelen: readonly GelenDosya[]): Promise<{ dosyalar: SurumDosyasi[]; denetim: DenetimSecimi[] }> {
+  if (new Set(gelen.map((d) => d.ozet)).size !== gelen.length) throw dogrulama(ILETILER.ikiAyni, 'ozet');
   // Bağdan önce bakılır: bağ satırı aynı özette eski sürümün dosya adını ezerdi.
-  if ((await sorgular.surumler(db, belgeId)).some((s) => s.ozet === t.ozet)) throw dogrulama(ILETILER.ayniDosya, 'ozet');
-  await kisitKorumali(KISITLAR, () => sorgular.surumEkle(db, belgeId, t, k.id));
-  denetimEki([await dosyayiBagla(db, k, belgeId, t)]);
+  const duran = (await sorgular.surumler(db, belgeId)).flatMap((s) => [s.ozet, s.asilOzet]);
+  if (gelen.some((d) => duran.includes(d.ozet))) throw dogrulama(ILETILER.ayniDosya, 'ozet');
+  const sonuc: { dosyalar: SurumDosyasi[]; denetim: DenetimSecimi[] } = { dosyalar: [], denetim: [] };
+  for (const d of gelen) {
+    const bag = await dosyalar.dosyaBagla(db, k, { ozet: d.ozet, kayit: kayitAnahtari(belgeId), ad: d.dosyaAdi, belgeTuru: null }, { turler: YONETIM_DOSYA_TURLERI, azamiBayt: YONETIM_BELGESI_AZAMI_BAYT });
+    const tur = YONETIM_DOSYA_TURLERI.find((t) => t === bag.tur);
+    if (tur === undefined || !uzantiUyar(d.dosyaAdi, tur)) throw dogrulama(ILETILER.uzanti, 'ozet');
+    sonuc.dosyalar.push({ ozet: d.ozet, tur });
+    sonuc.denetim.push(denetimSatiri('bagla', bag));
+  }
+  return sonuc;
+}
+function yerlestir(duran: SurumDosyalari, gelen: readonly SurumDosyasi[]): SurumDosyalari {
+  const yeni = dosyalariYerlestir(duran, gelen);
+  if (yeni === null) throw dogrulama(ILETILER.ikiAyni, 'ozet');
+  return yeni;
+}
+const surumDosyalari = (s: SurumSatiri): SurumDosyalari => ({
+  dosya: s.ozet === null ? null : { ozet: s.ozet, tur: s.dosyaTuru }, asil: s.asilOzet === null || s.asilTuru === null ? null : { ozet: s.asilOzet, tur: s.asilTuru },
+});
+const gelenler = (g: GelenDosya & { es?: GelenDosya | null | undefined }): GelenDosya[] => [{ ozet: g.ozet, dosyaAdi: g.dosyaAdi }, ...(g.es ? [g.es] : [])];
+
+interface TaslakYazisi { revNo: string | null; revTarihi: string | null; neDegisti: string | null }
+type TaslakVerisi = TaslakYazisi & GelenDosya & { es?: GelenDosya | null | undefined };
+async function taslakEkle(db: Db, k: Kullanici, belgeId: number, yayindakiRevNo: string | null, t: TaslakYazisi, gelen: readonly GelenDosya[], denetimEki: DenetimEki): Promise<number> {
+  revSirasi(t.revNo, yayindakiRevNo);
+  const bagli = await dosyalariBagla(db, k, belgeId, gelen);
+  const surumId = await kisitKorumali(KISITLAR, () => sorgular.surumEkle(db, belgeId, { ...t, dosyalar: yerlestir({ dosya: null, asil: null }, bagli.dosyalar) }, k.id));
+  if (bagli.denetim.length > 0) denetimEki(bagli.denetim);
+  return surumId;
 }
 function revSirasi(revNo: string | null, yayindakiRevNo: string | null): void {
   const ret = revNo === null ? null : revSirasiReddi(revNo, yayindakiRevNo);
@@ -211,6 +260,7 @@ function revSirasi(revNo: string | null, yayindakiRevNo: string | null): void {
 
 async function numaraBosOlmali(db: Db, numara: string): Promise<void> {
   if (await formNumarasiVarMi(db, numara)) throw dogrulama(ILETILER.numaraFormda, 'bilgi.numara');
+  if (sistemKoduMu(numara)) throw dogrulama(ILETILER.numaraSistemde, 'bilgi.numara');
 }
 
 export async function belgeEkle(db: Db, k: Kullanici, g: TaslakVerisi & { bilgi: YonetimBilgisi }, denetimEki: DenetimEki): Promise<YonetimBelgesiAyrintisi> {
@@ -218,7 +268,7 @@ export async function belgeEkle(db: Db, k: Kullanici, g: TaslakVerisi & { bilgi:
   await numaraBosOlmali(db, g.bilgi.numara);
   await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller');
   const id = await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(db, g.bilgi, k.id));
-  await taslakEkle(db, k, id, null, g, denetimEki);
+  await taslakEkle(db, k, id, null, g, gelenler(g), denetimEki);
   return belgeAyrintisi(db, k, id);
 }
 
@@ -230,6 +280,8 @@ export async function bilgiKaydet(db: Db, k: Kullanici, id: number, g: { bilgi: 
     if (b.durum !== 'taslak') throw dogrulama(ILETILER.numaraDegismez, 'bilgi.numara');
     await numaraBosOlmali(db, g.bilgi.numara);
   }
+  const turRet = turGecisiReddi(b.durum, b.tur, g.bilgi.tur);
+  if (turRet !== null) throw dogrulama(turRet, 'bilgi.tur');
   await rolleriDenetle(db, g.bilgi.gorenRoller, 'bilgi.gorenRoller', b.gorenRoller);
   genisletmeKapisi(k, b, g.bilgi);
   await kisitKorumali(KISITLAR, () => sorgular.bilgiYaz(db, id, g.bilgi, g.surum, k.id));
@@ -259,7 +311,7 @@ export async function surumEkle(db: Db, k: Kullanici, id: number, g: TaslakVeris
   hazirlanabilir(b);
   if (b.acikId !== null) throw cakisma(ILETILER.acikTaslak);
   await ilerlet(db, k, b);
-  await taslakEkle(db, k, id, b.revNo, g, denetimEki);
+  await taslakEkle(db, k, id, b.revNo, g, gelenler(g), denetimEki);
   return belgeAyrintisi(db, k, id);
 }
 
@@ -272,21 +324,28 @@ async function acikTaslak(db: Db, b: BelgeSatiri, surumId: number): Promise<Suru
 
 export async function taslakKaydet(
   db: Db, k: Kullanici, id: number,
-  g: { surumId: number; revNo: string | null; revTarihi: string | null; neDegisti: string | null; dosya: { ozet: string; dosyaAdi: string } | null; surum: number }, denetimEki: DenetimEki,
+  g: TaslakYazisi & { surumId: number; dosya: GelenDosya | null; es?: GelenDosya | null | undefined; surum: number }, denetimEki: DenetimEki,
 ): Promise<YonetimBelgesiAyrintisi> {
   const b = await kilitliBelge(db, id, g.surum);
   hazirlanabilir(b);
   const s = await acikTaslak(db, b, g.surumId);
   revSirasi(g.revNo, b.revNo);
-  const yeni = g.dosya !== null && g.dosya.ozet !== s.ozet ? g.dosya : null;
-  if (yeni !== null && (await sorgular.surumler(db, id)).some((x) => x.ozet === yeni.ozet)) throw dogrulama(ILETILER.ayniDosya, 'ozet');
+  const yeni = [g.dosya, g.es ?? null].filter((d) => d !== null).filter((d) => d.ozet !== s.ozet && d.ozet !== s.asilOzet);
   await ilerlet(db, k, b);
-  await kisitKorumali(KISITLAR, () => sorgular.taslakYaz(db, s.id, { revNo: g.revNo, revTarihi: g.revTarihi, neDegisti: g.neDegisti, ozet: yeni?.ozet ?? s.ozet }));
-  if (yeni !== null) {
-    // Çekirdek işlem başına tek denetim eki alır.
-    denetimEki([...await dosyaBaginiKaldir(db, id, s.ozet), await dosyayiBagla(db, k, id, yeni)]);
-  }
+  await taslagiYaz(db, k, id, s, g, yeni, denetimEki);
   return belgeAyrintisi(db, k, id);
+}
+
+// Yeni gelen PDF yalnız PDF'in, Word ya da Excel yalnız onun yerine geçer; yerini bırakan dosyanın bağı kalkar.
+async function taslagiYaz(db: Db, k: Kullanici, id: number, s: SurumSatiri, t: TaslakYazisi, yeni: readonly GelenDosya[], denetimEki: DenetimEki): Promise<void> {
+  const bagli = await dosyalariBagla(db, k, id, yeni);
+  const son = yerlestir(surumDosyalari(s), bagli.dosyalar);
+  await kisitKorumali(KISITLAR, () => sorgular.taslakYaz(db, s.id, { revNo: t.revNo, revTarihi: t.revTarihi, neDegisti: t.neDegisti, dosyalar: son }));
+  const kalan = [son.dosya?.ozet, son.asil?.ozet];
+  const denetim = [...bagli.denetim];
+  for (const ozet of [s.ozet, s.asilOzet]) if (ozet !== null && !kalan.includes(ozet)) denetim.push(...await dosyaBaginiKaldir(db, id, ozet));
+  // Çekirdek işlem başına tek denetim eki alır.
+  if (denetim.length > 0) denetimEki(denetim);
 }
 
 async function dosyaBaginiKaldir(db: Db, id: number, ozet: string): Promise<DenetimSecimi[]> {
@@ -298,7 +357,9 @@ export async function taslakSil(db: Db, k: Kullanici, id: number, g: { surumId: 
   hazirlanabilir(b);
   const s = await acikTaslak(db, b, g.surumId);
   await sorgular.surumSil(db, s.id);
-  denetimEki(await dosyaBaginiKaldir(db, id, s.ozet));
+  const denetim: DenetimSecimi[] = [];
+  for (const ozet of [s.ozet, s.asilOzet]) if (ozet !== null) denetim.push(...await dosyaBaginiKaldir(db, id, ozet));
+  if (denetim.length > 0) denetimEki(denetim);
   const belgeSilindi = b.durum === 'taslak';
   if (belgeSilindi) await sorgular.belgeSil(db, id);
   else await ilerlet(db, k, b);
@@ -312,7 +373,7 @@ export async function belgeAl(db: Db, k: Kullanici, g: YonetimAlVerisi, denetimE
   const no = await sorgular.numaradanBelge(db, g.numara);
   const duran = no === null ? null : await sorgular.belgeKilitle(db, no.id);
   const karar = almaKarari(await formNumarasiVarMi(db, g.numara), duran === null ? null : {
-    durum: duran.durum, acikVar: duran.acikId !== null, dosyaVar: (await sorgular.surumler(db, duran.id)).some((s) => s.ozet === g.ozet),
+    durum: duran.durum, acikVar: duran.acikId !== null, dosyaVar: (await sorgular.surumler(db, duran.id)).some((s) => s.ozet === g.ozet || s.asilOzet === g.ozet),
   });
   const id = duran?.id ?? null;
   if (karar.yap === 'alma') return { durum: 'alinmadi', id, not: karar.neden };
@@ -320,21 +381,99 @@ export async function belgeAl(db: Db, k: Kullanici, g: YonetimAlVerisi, denetimE
   if (duran === null) {
     const bilgi = { numara: g.numara, ad: g.ad, tur: g.tur, bolumId: g.bolumId, gizlilik: null, ...kitle, gozdenGecirme: null };
     const yeniId = await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(db, bilgi, k.id));
-    await taslakEkle(db, k, yeniId, null, { ...g, neDegisti: null }, denetimEki);
+    await taslakEkle(db, k, yeniId, null, { revNo: g.revNo, revTarihi: g.revTarihi, neDegisti: null }, gelenler(g), denetimEki);
     return { durum: 'alindi', id: yeniId, not: null };
   }
   // Dosya adındaki numara yayındakinden büyük değilse boş bırakılır; hazırlayan doğrusunu yazar.
   const revNo = g.revNo !== null && revSirasiReddi(g.revNo, duran.revNo) === null ? g.revNo : null;
   await ilerlet(db, k, duran);
-  await taslakEkle(db, k, duran.id, duran.revNo, { ...g, revNo, neDegisti: null }, denetimEki);
+  await taslakEkle(db, k, duran.id, duran.revNo, { revNo, revTarihi: g.revTarihi, neDegisti: null }, gelenler(g), denetimEki);
   return { durum: 'yeni-surum', id: duran.id, not: `Dosya değişmiş; Rev ${duran.revNo ?? ''} belgesine taslak sürüm eklendi.` };
+}
+
+// Yükleme tablosunun bir satırı. Numara ve belge kilidi altında, kaydetme anındaki duruma göre karar verilir: tablo açıkken başkası aynı kodu
+// kaydettiyse satır onun üstüne yazmaz. Var olan belgenin adı, türü, bölümü ve kim gördüğü değişmez.
+export async function belgeYukle(db: Db, k: Kullanici, g: YonetimYukleVerisi, denetimEki: DenetimEki): Promise<YonetimYukleCevabi> {
+  const kitle = await kitleDenetle(db, g);
+  await numaraKilidiAl(db);
+  const no = await sorgular.numaradanBelge(db, g.numara);
+  const duran = no === null ? null : await sorgular.belgeKilitle(db, no.id);
+  if (duran === null) {
+    const dolu = await formNumarasiVarMi(db, g.numara) ? ILETILER.numaraFormda : sistemKoduMu(g.numara) ? ILETILER.numaraSistemde : null;
+    if (dolu !== null) return { durum: 'yazilmadi', id: null, not: dolu };
+  }
+  const surumler = duran === null ? [] : await sorgular.surumler(db, duran.id);
+  const acik = surumler.find((s) => s.id === duran?.acikId) ?? null;
+  // Listesi önce girilen taslakta yazılı olan, tabloda boş bırakılanla silinmez.
+  const yazi: TaslakYazisi = acik !== null && acik.durum === 'taslak' && acik.ozet === null
+    ? { revNo: g.revNo ?? acik.revNo, revTarihi: g.revTarihi ?? acik.revTarihi, neDegisti: g.neDegisti ?? acik.neDegisti } : { revNo: g.revNo, revTarihi: g.revTarihi, neDegisti: g.neDegisti };
+  const ozetler = (l: readonly SurumSatiri[]) => l.flatMap((s) => [s.ozet, s.asilOzet]).filter((o) => o !== null);
+  const pdf = g.dosyalar.map((d) => uzantiUyar(d.dosyaAdi, 'pdf'));
+  const karar = yuklemeKarari(
+    { ...yazi, tur: g.tur, ozetler: g.dosyalar.map((d) => d.ozet), pdfVar: pdf.includes(true), ofisVar: pdf.includes(false) },
+    duran === null ? null : {
+      tur: duran.tur, durum: duran.durum,
+      yayinda: duran.revNo === null || duran.yayinTur === null ? null : { revNo: duran.revNo, revTarihi: duran.revTarihi, turler: [duran.yayinTur, duran.yayinAsilTur].filter((t) => t !== null) },
+      acik: acik === null || duran.acikDurum === null ? null : { durum: duran.acikDurum, dosyaVar: acik.ozet !== null },
+      yayimlanmisOzetler: ozetler(surumler.filter((s) => s.id !== acik?.id)), acikOzetler: acik === null ? [] : ozetler([acik]),
+    },
+    tesisGunu(new Date()),
+  );
+  if (karar.yap === 'yazma') return { durum: 'yazilmadi', id: duran?.id ?? null, not: karar.neden };
+  if (karar.yap === 'vardi') return { durum: 'vardi', id: duran?.id ?? null, not: 'Aynı dosya bu belgede var.' };
+  const id = duran?.id ?? await kisitKorumali(KISITLAR, () => sorgular.belgeEkle(
+    db, { numara: g.numara, ad: g.ad, tur: g.tur, bolumId: g.bolumId, gizlilik: null, ...kitle, gozdenGecirme: null, sistemFormu: g.sistemFormu }, k.id,
+  ));
+  if (duran !== null) await ilerlet(db, k, duran);
+  if (karar.yap === 'tamamla' && acik !== null) await taslagiYaz(db, k, id, acik, yazi, g.dosyalar, denetimEki);
+  else await taslakEkle(db, k, id, duran?.revNo ?? null, yazi, g.dosyalar, denetimEki);
+  return { durum: await yukleneniIlerlet(db, k, id, karar.sonuc), id, not: karar.not };
+}
+
+async function yukleneniIlerlet(db: Db, k: Kullanici, id: number, sonuc: Extract<YuklemeKarari, { sonuc: unknown }>['sonuc']): Promise<YonetimYukleCevabi['durum']> {
+  const b = await sorgular.belge(db, id);
+  if (b?.acikId == null) throw new Error(`Yüklenen belgenin taslağı yok: ${String(id)}`);
+  if (sonuc === 'taslak') return 'taslak';
+  if (sonuc === 'onay') {
+    await sorgular.onayaGonder(db, b.acikId, k.id);
+    await onayBekliyorBildir(db, b, b.acikId);
+    return 'onayda';
+  }
+  await onaysizYururluk(db, k, b, b.acikId, sonuc === 'kagittan');
+  return 'yururlukte';
 }
 
 /* ---------------- Onay ve yayım ---------------- */
 
+// Hazırlayanın kendisi yürürlüğe alır: onay görevi açılmaz, yürürlüğe alan olarak o yazılır. Kâğıttan alınan, günde tek bilgiyle Genel Müdür Yardımcısı'na söylenir.
+async function onaysizYururluk(db: Db, k: Kullanici, b: BelgeSatiri, surumId: number, kagittan: boolean): Promise<void> {
+  await sorgular.onayaGonder(db, surumId, k.id);
+  // Gözden geçirme günü önceki sürüme verilmişti; yenisine taşınmaz.
+  if (b.yayinId !== null) await sorgular.gozdenGecirmeYaz(db, b.id, null);
+  await sorgular.yayimla(db, b.id, surumId, { numara: b.numara, ad: b.ad, kisiId: k.id, adinaId: null, kagittan });
+  if (!kagittan) return;
+  const gun = tesisGunu(new Date());
+  await kagittanBildir(db, k.id, gun, await sorgular.kagittanSayisi(db, k.id, new Date(tesisGunBasi(gun))));
+}
+
+export async function yururlugeAl(db: Db, k: Kullanici, id: number, g: { surumId: number; surum: number; kagittan: boolean }): Promise<YonetimBelgesiAyrintisi> {
+  const b = await kilitliBelge(db, id, g.surum);
+  hazirlanabilir(b);
+  const s = await acikTaslak(db, b, g.surumId);
+  const yol = onaysizYol(b.tur, b.yayinId !== null);
+  if (yol === null || (yol === 'kagittan' && !g.kagittan)) throw yetkiYok(ILETILER.yayimlayamaz);
+  if (onaysizYolu(b) === null) throw yetkiYok(ILETILER.geriCevrilmis);
+  const ret = gonderimReddi(s, b.revNo, tesisGunu(new Date()));
+  if (ret !== null) throw dogrulama(ret.ileti, ret.alan);
+  await ilerlet(db, k, b);
+  await onaysizYururluk(db, k, b, s.id, yol === 'kagittan');
+  return belgeAyrintisi(db, k, id);
+}
+
 export async function onayaGonder(db: Db, k: Kullanici, id: number, g: { surumId: number; surum: number }): Promise<YonetimBelgesiAyrintisi> {
   const b = await kilitliBelge(db, id, g.surum);
   hazirlanabilir(b);
+  if (dogrudanYururluk(b.tur)) throw cakisma(ILETILER.formOnaysiz);
   const s = await acikTaslak(db, b, g.surumId);
   const ret = gonderimReddi(s, b.revNo, tesisGunu(new Date()));
   if (ret !== null) throw dogrulama(ret.ileti, ret.alan);
@@ -385,11 +524,19 @@ export async function yayimla(db: Db, k: Kullanici, id: number, g: { surumId: nu
 
 export async function yururluktenKaldir(db: Db, k: Kullanici, id: number, g: { neden: string; surum: number }): Promise<YonetimBelgesiAyrintisi> {
   await yayimlamaKapisi(db, k);
+  return kaldir(db, k, await kilitliBelge(db, id, g.surum), g.neden);
+}
+// Formu yürürlüğe alan kaldırır da; öteki belgelerde kaldırmak Genel Müdür Yardımcısı'nda kalır.
+export async function formKaldir(db: Db, k: Kullanici, id: number, g: { neden: string; surum: number }): Promise<YonetimBelgesiAyrintisi> {
   const b = await kilitliBelge(db, id, g.surum);
+  if (!dogrudanYururluk(b.tur)) throw yetkiYok(ILETILER.formDegil);
+  return kaldir(db, k, b, g.neden);
+}
+async function kaldir(db: Db, k: Kullanici, b: BelgeSatiri, neden: string): Promise<YonetimBelgesiAyrintisi> {
   if (b.durum === 'kaldirildi') throw cakisma(ILETILER.kaldirildi);
   if (b.durum === 'taslak') throw cakisma(ILETILER.yayimlanmamis);
   if (b.acikId !== null) throw cakisma(ILETILER.acikTaslak);
   await ilerlet(db, k, b);
-  await sorgular.belgeKaldir(db, id, g.neden, k.id);
-  return belgeAyrintisi(db, k, id);
+  await sorgular.belgeKaldir(db, b.id, neden, k.id);
+  return belgeAyrintisi(db, k, b.id);
 }
