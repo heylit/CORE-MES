@@ -1091,6 +1091,7 @@ export async function talepSureci(db: Db, k: Kullanici, id: string): Promise<Tal
       tutar: izin.fiyat ? tutarlar.get(x.teklifId)?.siparisTutari ?? null : null, paraBirimi: izin.fiyat ? q?.paraBirimi ?? null : null,
       satirlar: x.satirlar.filter((r) => kendi === null || kendi.has(r.kalemId)).map((r) => ({
         kalem: kalemAdi.get(r.kalemId) ?? '', miktar: r.miktar, gelen: r.teslimAlinan, birim: r.birim, termin: r.beklenenTeslim || x.beklenenTeslim || null,
+        kapanis: siparisinKapanisi((x.kapanis ?? null) !== null, [r]),
       })),
     };
   });

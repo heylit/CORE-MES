@@ -1539,7 +1539,8 @@ export const talepSureciSemasi = z.object({
   siparisler: z.array(z.object({
     no: z.string().nullable(), teslimDurumu: z.enum(TESLIM_DURUMLARI), kapanis: z.enum(SIPARIS_KAPANISLARI).nullable().optional(), siparisTarihi: z.string().nullable(), termin: z.string().nullable(),
     tedarikci: z.string().nullable(), tutar: z.string().nullable(), paraBirimi: z.string().nullable(),
-    satirlar: z.array(z.object({ kalem: z.string(), miktar: z.string(), gelen: z.string().nullable(), birim: z.string(), termin: z.string().nullable() })),
+    // Satırın kendi kapanışı: birleştirilmiş talep siparişin yalnız kendi satırını görür, iadeyi yalnız sunucu bilir.
+    satirlar: z.array(z.object({ kalem: z.string(), miktar: z.string(), gelen: z.string().nullable(), birim: z.string(), termin: z.string().nullable(), kapanis: z.enum(SIPARIS_KAPANISLARI).nullable().optional() })),
   })),
   gecmis: z.array(z.object({ zaman: z.string(), olay: z.enum(TALEP_OLAYLARI), kisiAdi: z.string().nullable(), ayrinti: z.string().nullable() })),
 });

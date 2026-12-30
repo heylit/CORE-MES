@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PurchaseRequest, Quote } from './tipler.ts';
 // Uygulamadaki yükleme sırası: store önce.
 import './store.ts';
-import { awardOrders } from './calc.ts';
+import { awardOrders, iadeBekleyenler } from './calc.ts';
 import { kapananKalemler, kapatilabilirSiparisler, kapatilacakSiparis, kapatmaBasligi, kapatmaOzetiHTML, yenidenAlinacaklar, type KapananKalem } from './siparis-kapat.ts';
 
 // 5692: kapatma penceresinin verisi. Veriler uydurmadır.
@@ -62,5 +62,9 @@ describe('5692 kapatma penceresinin verisi', () => {
     expect([ikinci.querySelector('.sa-kapat-uyari'), ikinci.querySelector('tbody td:last-child')?.textContent]).toEqual([null, 'ORN-UE-3']);
     r.award!.lines![0]!.received = 10;
     expect(oku(a).textContent).toContain('Tamamı gelen 1 kalem değişmez.');
+  });
+  it('kapatılan siparişte iade edilenin yenisi beklenmez', () => {
+    const iadeli = (qa: object) => { const r = talep({ qa }); r.award!.lines![0]!.iade = 2; return iadeBekleyenler(r, awardOrders(r)[0]!).map((x) => x.miktar); };
+    expect([iadeli({}), iadeli({ kapanis: 'kalani' })]).toEqual([[2], []]);
   });
 });

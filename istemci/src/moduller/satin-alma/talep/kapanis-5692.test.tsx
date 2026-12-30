@@ -21,10 +21,12 @@ const GELDI = talep(3, { statu: 'karsilandi', kalemler: [kalem({ gelenMiktar: '1
 // İki siparişten biri kapatıldı, öteki açık: talep açık görünür.
 const YARIM = talep(4, { durum: 'siparis_verildi', statu: 'sipariste', kalemler: [kalem({ kapanis: 'gelmeden', siparisTermini: '2026-12-30' }), kalem({ id: kimlik(91), ad: 'ORN pim' })],
   siparisler: [{ no: 'SP-ORN-4', teslimDurumu: 'bekleniyor', kapanis: 'gelmeden' }, { no: 'SP-ORN-5', teslimDurumu: 'bekleniyor' }] });
-const satir = (kalemAdi: string, miktar: string, gelen: string | null) => ({ kalem: kalemAdi, miktar, birim: 'adet', gelen, termin: null });
+const satir = (kalemAdi: string, miktar: string, gelen: string | null, kapanis: 'gelmeden' | 'kalani' | null = null) => ({ kalem: kalemAdi, miktar, birim: 'adet', gelen, termin: null, kapanis });
 const SUREC: Record<string, TalepSureci['siparisler']> = {
-  [GELMEDI.id]: [{ no: 'SP-ORN-1', teslimDurumu: 'bekleniyor', kapanis: 'gelmeden', siparisTarihi: null, termin: '2026-12-01', tedarikci: null, tutar: null, paraBirimi: null, satirlar: [satir('ORN mil', '10', null)] }],
-  [KISMI.id]: [{ no: 'SP-ORN-2', teslimDurumu: 'kismi', kapanis: 'kalani', siparisTarihi: null, termin: '2026-12-01', tedarikci: null, tutar: null, paraBirimi: null, satirlar: [satir('ORN mil', '10', '5'), satir('ORN pim', '2', '2'), satir('ORN conta', '3', null)] }],
+  [GELMEDI.id]: [{ no: 'SP-ORN-1', teslimDurumu: 'bekleniyor', kapanis: 'gelmeden', siparisTarihi: null, termin: '2026-12-01', tedarikci: null, tutar: null, paraBirimi: null, satirlar: [satir('ORN mil', '10', null, 'gelmeden')] }],
+  [KISMI.id]: [{ no: 'SP-ORN-2', teslimDurumu: 'kismi', kapanis: 'kalani', siparisTarihi: null, termin: '2026-12-01', tedarikci: null, tutar: null, paraBirimi: null, satirlar: [satir('ORN mil', '10', '5', 'kalani'), satir('ORN pim', '2', '2'), satir('ORN conta', '3', null, 'gelmeden'), satir('ORN iade', '4', '0', 'kalani')] }],
+  // Birleştirilmiş talep: sipariş eksik kapandı, bu kaynağın tek satırı tam geldi.
+  [GELDI.id]: [{ no: 'SP-ORN-3', teslimDurumu: 'kismi', kapanis: 'kalani', siparisTarihi: null, termin: '2026-12-01', tedarikci: null, tutar: null, paraBirimi: null, satirlar: [satir('ORN mil', '10', '10')] }],
 };
 function sayfa() {
   const liste = [GELMEDI, KISMI, GELDI, YARIM];
@@ -81,9 +83,18 @@ describe('5692 talep edenin gördüğü', () => {
     expect(screen.getByText(/ST-ORN-1 gelmeden kapatıldı/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Siparişler/ }));
     const t = await screen.findByRole('table', { name: 'ST-ORN-2 siparişleri' });
-    expect([...t.querySelectorAll('td[data-baslik="Teslim"]')].map((x) => x.textContent)).toEqual(['Kalanı kapatıldı', 'Geldi', 'Gelmeden kapatıldı']);
-    expect([...t.querySelectorAll('td[data-baslik="Kalan"]')].map((x) => x.textContent)).toEqual(['5 adet, kapatıldı', '0 adet', '3 adet, kapatıldı']);
+    expect([...t.querySelectorAll('td[data-baslik="Teslim"]')].map((x) => x.textContent)).toEqual(['Kalanı kapatıldı', 'Geldi', 'Gelmeden kapatıldı', 'Kalanı kapatıldı']);
+    expect([...t.querySelectorAll('td[data-baslik="Kalan"]')].map((x) => x.textContent)).toEqual(['5 adet, kapatıldı', '0 adet', '3 adet, kapatıldı', '4 adet, kapatıldı']);
     expect(document.body.textContent).not.toMatch(/Teslim alındı|Bekleniyor|₺|TRY/);
+  });
+  it('birleştirilmiş talepte tamamı gelen kalem, siparişin kalanı kapatılsa da "Geldi" yazar', async () => {
+    sayfa();
+    await screen.findByText('ST-ORN-4');
+    fireEvent.click(durumlar().getByRole('button', { name: /^Geldi/ }));
+    fireEvent.click(screen.getByText('ST-ORN-3'));
+    fireEvent.click(await screen.findByRole('tab', { name: /Siparişler/ }));
+    const t = await screen.findByRole('table', { name: 'ST-ORN-3 siparişleri' });
+    expect(['Teslim', 'Kalan'].map((b) => t.querySelector(`td[data-baslik="${b}"]`)?.textContent)).toEqual(['Geldi', '0 adet']);
   });
   it('hiç gelmeden kapatılan talebin süreci Teslim adımında durur, bitmiş çizilmez', async () => {
     sayfa();

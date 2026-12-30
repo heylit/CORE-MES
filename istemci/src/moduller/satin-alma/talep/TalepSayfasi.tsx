@@ -4,7 +4,7 @@ import { EmirIptaliBandi } from './EmirIptali.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { KAPANIS_ADLARI, siparisKapanisi, statuKapanisi, TALEP_KAPANIS_ADLARI } from '#paylasilan/siparis-kapanisi.ts';
+import { KAPANIS_ADLARI, statuKapanisi, TALEP_KAPANIS_ADLARI } from '#paylasilan/siparis-kapanisi.ts';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
 import type { Talebim, TalepSureci as Surec } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, BilgiListesi, Dugme, DurumKutusu, GitBaglantisi, LogodanIsareti, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, type Sekme, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -55,8 +55,7 @@ const satirTeslimi = (r: { miktar: string; gelen: string | null }): Surec['sipar
 // 5692: kapatılan siparişin gelmeyen satırı beklenmez; tamamı gelen satır gelmiştir.
 function SatirTeslimi({ r }: { r: SiparisSatiri }) {
   const teslim = satirTeslimi(r);
-  const kapanis = r.siparis.satirlar.length === 1 ? r.siparis.kapanis ?? null
-    : siparisKapanisi({ kapatildi: !!r.siparis.kapanis, tamGeldi: teslim === 'tamam', teslimVar: teslim === 'kismi' });
+  const kapanis = r.kapanis ?? null;
   return kapanis === null ? <Rozet ton={TESLIM[teslim].ton}>{TESLIM[teslim].metin}</Rozet> : <Rozet ton="pasif">{KAPANIS_ADLARI[kapanis]}</Rozet>;
 }
 const adres = (t: Talebim, bolum: 'quotes' | 'order') => `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}&bolum=${bolum}`;
@@ -159,7 +158,7 @@ function Siparisler({ t, s, satinAlma }: { t: Talebim; s: Surec; satinAlma: bool
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: true, hucre: (r) => r.kalem },
     { anahtar: 'miktar', baslik: 'Sipariş', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.miktar, r.birim) },
     { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => miktar(r.gelen, r.birim) },
-    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim, !!r.siparis.kapanis) },
+    { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, hucre: (r) => kalanMetni(r.miktar, r.gelen, r.birim, !!r.kapanis) },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, kartta: true, hucre: (r) => gunYaz(r.termin ?? r.siparis.termin) },
     { anahtar: 'durum', baslik: 'Teslim', kirilmaz: true, kartRozet: true, hucre: (r) => <SatirTeslimi r={r} /> },
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', kes: true, kartta: true, bossaGizle: true, hucre: (r) => r.siparis.tedarikci },

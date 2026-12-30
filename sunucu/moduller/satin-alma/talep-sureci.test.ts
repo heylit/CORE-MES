@@ -295,6 +295,7 @@ describe('4414 (C1) T14: GET /satin-alma-taleplerim/:id/surec iskeleti (gerçek 
       assert.deepEqual([satiri.siparisler, satiri.kalemler.map((x) => x.kapanis ?? null)], [[{ no: 'SP-ORN-901', teslimDurumu: 'kismi', kapanis: 'kalani' }], [null, 'gelmeden']]);
       const surec = tamam<TalepSureci>(await al(cerez, t));
       assert.deepEqual([surec.siparisler[0]!.kapanis, surec.siparisler[0]!.teslimDurumu, surec.siparisler[0]!.tutar], ['kalani', 'kismi', null]);
+      assert.deepEqual(surec.siparisler[0]!.satirlar.map((r) => [r.kalem, r.gelen, r.kapanis]), [['Deneme kalem 1', '399', null], ['Deneme kalem 2', null, 'gelmeden']]);
     }
     await o.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = NULL WHERE talep_id = $1', [t]);
     await teslim(k2, '5', 2);

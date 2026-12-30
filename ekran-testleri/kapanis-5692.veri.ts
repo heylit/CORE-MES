@@ -56,7 +56,7 @@ export const TALEPLERIM: Talebim[] = [
 ];
 const surec = (t: Talebim): TalepSureci => ({ talepId: t.id, satinAlmaGorur: false, fiyatGorur: false, teklifler: null, gecmis: [],
   siparisler: (t.siparisler ?? []).map((s, i) => ({ ...s, siparisTarihi: null, termin: '2026-12-05', tedarikci: null, tutar: null, paraBirimi: null,
-    satirlar: [{ kalem: t.kalemler[i]!.ad, miktar: '10', birim: 'adet', gelen: t.kalemler[i]!.gelenMiktar ?? null, termin: null }] })) });
+    satirlar: [{ kalem: t.kalemler[i]!.ad, miktar: '10', birim: 'adet', gelen: t.kalemler[i]!.gelenMiktar ?? null, termin: null, kapanis: t.kalemler[i]!.kapanis ?? null }] })) });
 export async function talepleriKur(page: Page): Promise<void> {
   await page.route('**/api/satin-alma-taleplerim?*', (r) => r.fulfill({ json: { talepler: TALEPLERIM, toplam: TALEPLERIM.length } satisfies TaleplerimCevabi }));
   await page.route('**/api/satin-alma-taleplerim/*/surec', (r) => r.fulfill({ json: surec(TALEPLERIM.find((t) => r.request().url().includes(t.id))!) }));
