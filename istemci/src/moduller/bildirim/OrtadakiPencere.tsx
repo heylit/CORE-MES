@@ -74,7 +74,7 @@ export function OrtadakiPencere() {
       baslik={b.baslik}
       ust={(
         <header className="tc-bildirim-orta-ust" data-ton={u.ton}>
-          <span className={`tc-bildirim-simge tc-bildirim-${u.ton}`}><Simge ad={u.simge} boyut="b" /></span>
+          <span className={`tc-bildirim-simge tc-bildirim-ton-${u.ton}`}><Simge ad={u.simge} boyut="b" /></span>
           <div>
             <span className="tc-bildirim-orta-tur">{u.tur}{satirlar.length > 1 ? ` · 1 / ${String(satirlar.length)}` : ''}</span>
             <h2>{b.baslik}</h2>

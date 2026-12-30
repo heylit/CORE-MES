@@ -10,14 +10,14 @@ import { IkiSeriKarti } from '../../../../ortak/arayuz/PanoGrafikleri.tsx';
 import { Rozet } from '../../../../ortak/arayuz/Rozet.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { trd } from '../bicim.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
-import { YENI_KAYIT, type FormKaydi } from '../tipler.ts';
+import { YENI_KAYIT, type FormKaydi, type Sablon } from '../tipler.ts';
 import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import { sonucTonu } from './dsl.ts';
 import { eskiDurumEtiketiMi } from './durum-etiketi.ts';
@@ -138,6 +138,8 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
       kapat();
     } catch (e) {
       bildir('hata', hataIletisi(e, hata));
+      // Pencere eski kaydı gösterir; karar listedeki güncel kayda bakılarak yeniden verilir.
+      if (eskiSurumHatasiMi(e)) kapat();
     } finally {
       mesgulYaz(false);
     }
@@ -307,19 +309,19 @@ export function Formlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikler
       </OnayPenceresi>
       <OnayPenceresi acik={pencere?.tur === 'geri-al'} baslik={`${pencere?.tur === 'geri-al' ? pencere.rec.kod ?? '' : ''} onayını geri al`} onayMetni="Onayı geri al"
         yukleniyor={mesgul} vazgec={kapat}
-        onayla={() => { if (pencere?.tur === 'geri-al') { const id = pencere.rec._id; void yap(() => komut.onayGeriAl(id), 'Onay geri alındı; form taslağa döndü', 'Onay geri alınamadı.'); } }}>
+        onayla={() => { if (pencere?.tur === 'geri-al') { const { rec } = pencere; void yap(() => komut.onayGeriAl(rec), 'Onay geri alındı; form taslağa döndü', 'Onay geri alınamadı.'); } }}>
         <p>{pencere?.tur === 'geri-al' && eskiDurumEtiketiMi(pencere.rec) ? 'Form taslağa döner; içeriği değişmez, olduğu gibi yeniden onaya gönderilir.' : 'Form taslağa döner ve yeniden düzenlenebilir.'} Onayı geri alan kişi ve saat kayda yazılır.</p>
       </OnayPenceresi>
       <OnayPenceresi acik={pencere?.tur === 'sil'} baslik="Kaydı sil" tehlikeli onayMetni="Sil" yukleniyor={mesgul} vazgec={kapat}
-        onayla={() => { if (pencere?.tur === 'sil') { const id = pencere.rec._id; void yap(() => komut.sil('frm', id), 'Kayıt silindi', 'Kayıt silinemedi.'); } }}>
+        onayla={() => { if (pencere?.tur === 'sil') { const { rec } = pencere; void yap(() => komut.sil('frm', rec), 'Kayıt silindi', 'Kayıt silinemedi.'); } }}>
         <p><b>{pencere?.tur === 'sil' ? pencere.rec.kod ?? '' : ''}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar boş kalır.</p>
       </OnayPenceresi>
       <OnayPenceresi acik={pencere?.tur === 'varsayilan'} tehlikeli onayMetni="Onayla" yukleniyor={mesgul} vazgec={kapat}
         baslik={pencere?.tur === 'varsayilan' && pencere.form.ozel === 'degistirildi' ? 'Varsayılana dön' : 'Formu sil'}
         onayla={() => {
           if (pencere?.tur !== 'varsayilan' || !pencere.form.kayit) return;
-          const id = pencere.form.kayit._id;
-          void yap(() => komut.sil('tpl', id), 'Form şablonu silindi', 'Form şablonu silinemedi.');
+          const { kayit } = pencere.form;
+          void yap(() => komut.sil('tpl', kayit as Sablon), 'Form şablonu silindi', 'Form şablonu silinemedi.');
         }}>
         <p>{pencere?.tur === 'varsayilan' ? pencere.form.kod : ''} için yaptığınız özelleştirme silinecek. Mevcut kayıtlar doldurulduğu revizyonla saklanmaya devam eder.</p>
       </OnayPenceresi>

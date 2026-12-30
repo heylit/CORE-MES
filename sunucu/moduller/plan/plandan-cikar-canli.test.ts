@@ -15,7 +15,8 @@ describe('plan (gerçek PostgreSQL): plandan çıkarılan emir canlıya alınır
     await cikar([a.k]);
     const f = await fark();
     assert.deepEqual([f.eksik, f.isler.filter((x) => x.tur === 'eksik').map((x) => x.anahtar).sort(), f.cikarilan], [2, [`${a.no}|10`, `${a.no}|20`], { isler: [`${a.no}|10`, `${a.no}|20`], kilitli: [] }]);
-    assert.deepEqual((await onizle()).uyarilar ?? [], []);
+    const oz = await onizle();
+    assert.deepEqual([oz.uyarilar ?? [], oz.yazilmayanlar], [[], undefined], 'bilerek çıkarılan iş yazılmayan sayılmaz');
     assert.deepEqual(await canli(), [...a.is, ...b.is, ...d.is], 'önizleme canlıya yazmaz');
     await canliyaAl();
     assert.deepEqual(await canli(), [...b.is, ...d.is]);

@@ -83,6 +83,16 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
       const b = belgesi();
       if (b !== null && hedef.current !== null && gozdenCikti(hedef.current)) hedef.current = sonucYeri(b, l) ?? hedef.current;
     };
+    // Beklenen hâl geç gelirse (yavaş cihaz) dokunuşun açtığı bildirim bu arada hedefin üstünde durmasın. Bildirimin kendisi bekleniyorsa kapatılmaz.
+    const sonucuBekle = async ({ sonuc }: Extract<Adim, { sonuc: unknown }>, ne: string, ara?: () => void) => {
+      const bildirimBeklenir = sonuc.some((x) => 'secici' in x && x.secici.includes('.tc-bildirim'));
+      await olsun(() => {
+        ara?.();
+        if (tuttu(sonuc)) return true;
+        if (!bildirimBeklenir && hedef.current !== null) bildirimiKapat(hedef.current);
+        return false;
+      }, HEDEF_SINIRI_MS, ne);
+    };
     // Kısa süre kilitli duran tuş (aria-disabled) beklenir: dokunuş boşa gitmesin.
     const bul = async (h: Hedef, basilacak: boolean, yoksa?: Hedef): Promise<HTMLElement> => {
       let e: HTMLElement | undefined;
@@ -114,7 +124,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           if (!hizli) await bekle(ARA_DOKUNUS_MS);
           enterBas(e);
         }
-        await olsun(() => { if (a.enter === true) sonucaBak(a.sonuc); return tuttu(a.sonuc); }, HEDEF_SINIRI_MS, 'yazıdan sonra ekran beklenen hâle gelmedi');
+        await sonucuBekle(a, 'yazıdan sonra ekran beklenen hâle gelmedi', () => { if (a.enter === true) sonucaBak(a.sonuc); });
         return;
       }
       if (a.eylem === 'sec' || a.eylem === 'dosya' || a.eylem === 'yapistir') {
@@ -126,7 +136,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
         if (a.eylem === 'sec') sec(e as HTMLElement as HTMLSelectElement, a.deger);
         else if (a.eylem === 'dosya') dosyaKoy(e, a.deger);
         else yapistir(e, panoMetni(a.satirlar));
-        await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'seçimden sonra ekran beklenen hâle gelmedi');
+        await sonucuBekle(a, 'seçimden sonra ekran beklenen hâle gelmedi');
         return;
       }
       const pencere = a.hedef.pencere;
@@ -171,7 +181,7 @@ export function useOynatma(tanim: GosterimTanimi, ilkBolum: number, cerceve: Ref
           dokun(e);
         }
       }
-      await olsun(() => tuttu(a.sonuc), HEDEF_SINIRI_MS, 'dokunuştan sonra ekran beklenen hâle gelmedi');
+      await sonucuBekle(a, 'dokunuştan sonra ekran beklenen hâle gelmedi');
     };
 
     hedef.current = null;

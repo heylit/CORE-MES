@@ -217,9 +217,11 @@ function Kart({ k, secili, sec, etiket, ipucu, d, tasi = null, children }: { k: 
   } : {};
   const title = `${ipucu}${tasi ? `\n${sirali ? 'Sürükleyin ya da ↑ ↓' : 'Sırada sütununa sürükleyince plana girer'}` : ''}`;
   const yon = sirali ? '; sırası yukarı ve aşağı okla değişir' : '';
+  // Parmakla sürükleme yalnız tutamaktan: kartın gövdesinden dokununca sütun kayar.
+  const govde = tasi ? <><span className="tc-pyq-psb-govde">{children}</span><span className="tc-pyq-ps-tut tc-pyq-psb-tut" aria-hidden="true"><Simge ad="sort" boyut="k" /></span></> : children;
   return sec ? (
-    <button type="button" className="tc-pyq-psb-kart" data-kart={k} data-d={d} data-secili={secili ? '' : undefined} aria-pressed={secili} aria-label={`${etiket}; ${secili ? 'seçimden çıkar' : 'seç'}${yon}`} title={title} onClick={sec} {...surukle}>{children}</button>
-  ) : <article className="tc-pyq-psb-kart" data-kart={k} data-d={d} aria-label={`${etiket}${yon}`} title={title} tabIndex={tasi ? 0 : undefined} {...surukle}>{children}</article>;
+    <button type="button" className="tc-pyq-psb-kart" data-kart={k} data-d={d} data-secili={secili ? '' : undefined} aria-pressed={secili} aria-label={`${etiket}; ${secili ? 'seçimden çıkar' : 'seç'}${yon}`} title={title} onClick={sec} {...surukle}>{govde}</button>
+  ) : <article className="tc-pyq-psb-kart" data-kart={k} data-d={d} aria-label={`${etiket}${yon}`} title={title} tabIndex={tasi ? 0 : undefined} {...surukle}>{govde}</article>;
 }
 // Kartın iki satırı: üstte sıra, kısa no, ad ve işaretler; altta tek satır bilgi. Geniş sütunda ikisi yan yana durur (plan-sirasi.css).
 const KartUstu = ({ sira, no, ad, children }: { sira: string | number | null; no: string; ad: string | null; children?: ReactNode }) => (

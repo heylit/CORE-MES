@@ -860,6 +860,8 @@ export const depoSevkSatiri = z.object({
   tetiklendi: zamanSemasi, erken: z.boolean(),
   // Sipariş satırı (alım) ya da fason işi: mal kabul satırını önceden doldurmak için.
   siparisSatirId: z.number().int().nullable(),
+  // 5588: malzeme alımının mal bekleyen sipariş satırları; mal kabul bunlarla dolar.
+  siparisSatirIdleri: z.array(z.number().int()).optional(),
   // Miktarın birimi (kart birimi); kartı ya da birimi yoksa null. 4935: çıkışta yazılan miktarın kuralı buna bağlıdır.
   birim: z.string().nullable().optional(),
   // 4708: gidişi zaten yazılmış fason kalemi (çıkışı geri alınmış); adedi kayıttadır, çıkışta değişmez.

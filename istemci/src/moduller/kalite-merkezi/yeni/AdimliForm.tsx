@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { CokSatir, Girdi, IsaretKutusu, Secim } from '../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../ortak/arayuz/Dugme.tsx';
+import { KayitHatasi } from '../../../ortak/arayuz/KayitHatasi.tsx';
 import { OnayPenceresi } from '../../../ortak/arayuz/OnayPenceresi.tsx';
 import { Pencere } from '../../../ortak/arayuz/Pencere.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
@@ -75,6 +77,8 @@ interface Ozellikler {
   // Yeni kayıtta yarım form bu anahtarla 7 gün saklanır; null ya da düzenlemede saklanmaz.
   taslak?: string | null;
   kapat: () => void;
+  // Kayıt açılıştan sonra değiştiyse vardır (AcikKayit): reddedilen kaydın iletisinde "Kaydı yenile" çıkar.
+  yenile?: (() => void) | undefined;
   // Zorunlu alan denetimi olmadan kaydeden ikinci düğme (Formlar'daki "Taslak kaydet").
   ikinciKaydet?: { etiket: string; yap: (d: FormVerisi) => Promise<void> | void };
   kaydetMetni?: string;
@@ -126,7 +130,7 @@ export function eksikler(alanlar: readonly KmAlan[], d: FormVerisi): KmAlan[] {
 
 // Uygulamanın adımlı penceresi (steppedModal): adım çubuğu, zorunlu sayacı, kontrol ve kaydet adımı, taslak, Ctrl+Enter, Geçmiş.
 // Dört alandan az tek adımlı formda kontrol adımı yoktur (uygulamadaki kısa form).
-export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denetle, sonuc, onizleme, gecmis, taslak = null, kapat, ikinciKaydet, kaydetMetni = 'Kaydet', pencere = 'yan' }: Ozellikler) {
+export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denetle, sonuc, onizleme, gecmis, taslak = null, kapat, yenile, ikinciKaydet, kaydetMetni = 'Kaydet', pencere = 'yan' }: Ozellikler) {
   const { bildir } = useBildirim();
   const { veri } = useKmVerisi();
   const kimlik = useId();
@@ -134,7 +138,8 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   const taslakAnahtari = yeni ? taslak : null;
   // Açılış değerleri pencere açıkken sabittir: kirlilik ve taslak silme buna göre.
   const [acilis] = useState(() => {
-    const o = ilkDegerler(alanlar, ilk);
+    // Sürüm formun değil kaydındır: iki kayıt yazan formda ilk yazımdan sonra ilerler, buradaki kopyası eskirdi.
+    const { _surum, ...o } = ilkDegerler(alanlar, ilk);
     if (adimlar?.some((s) => s.maddeler?.length)) {
       o.liste = { ...((o.liste as object | undefined) ?? {}) };
       o.listeNot = { ...((o.listeNot as object | undefined) ?? {}) };
@@ -149,6 +154,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   const [hatali, hataliYaz] = useState<ReadonlySet<string>>(new Set());
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
   const [soruyor, soruyorYaz] = useState(false);
+  const [kayitHatasi, kayitHatasiYaz] = useState<string | null>(null);
   const [gecmisAcik, gecmisAcikYaz] = useState(false);
   const [onizlemeAcik, onizlemeAcikYaz] = useState(false);
   const govde = useRef<HTMLDivElement>(null);
@@ -314,25 +320,30 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
       return;
     }
     kaydediliyorYaz(true);
+    kayitHatasiYaz(null);
     try {
       const son = toplanan();
       if (await kaydet(son) === false) return;
       kisileriHatirla(son);
       if (taslakAnahtari) taslakYaz(taslakAnahtari, null);
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Kayıt kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
+      kayitHatasiYaz(hataIletisi(e, 'Kayıt kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
     } finally {
       kaydediliyorYaz(false);
     }
   };
 
+  // Yazılan bırakılır; saklı taslak da silinir, yoksa sonraki yeni kayıtta yarım form diye geri gelirdi.
+  const kaydiYenile = yenile && (() => { if (taslakAnahtari) taslakYaz(taslakAnahtari, null); yenile(); });
+
   const ikinciKaydetDene = async () => {
     if (!ikinciKaydet) return;
     kaydediliyorYaz(true);
+    kayitHatasiYaz(null);
     try {
       await ikinciKaydet.yap(toplanan());
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Kayıt kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
+      kayitHatasiYaz(hataIletisi(e, 'Kayıt kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
     } finally {
       kaydediliyorYaz(false);
     }
@@ -557,6 +568,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
               {taslakBandi}
             </div>
           )}
+          <KayitHatasi ileti={kayitHatasi} yenile={kayitHatasi === ESKI_SURUM_ILETISI ? kaydiYenile : undefined} />
           <div className="tc-km-akis-kap">
           {akis && (
             <nav className="tc-km-akis-yan" aria-label="Adımlar">

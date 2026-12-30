@@ -97,3 +97,5 @@ export function yapilmisKalanCumlesi(p: RedPayi, sahipleri: PaySahipleri): strin
 }
 export const kontrolBekler = (s: PaySahibi): string => `${adiyla(s)} ile ayrılmış, kırmızı kaldı. ${KONTROL_YOLU}`;
 export const KONTROL_YOLU = `Kontrolü geçince bu lota yeni uygunsuzluk açıp "${YENIDEN_ISLE}" ile kapatın.`;
+// Kapanışta bırakılmayan parçayı artık açık bir kayıt tutmaz; sonradan yalnız lotun yeni uygunsuzluğu sorar.
+export const BIRAKMA_YOLU = 'Sonradan bırakmak için bu lota yeni uygunsuzluk açın.';

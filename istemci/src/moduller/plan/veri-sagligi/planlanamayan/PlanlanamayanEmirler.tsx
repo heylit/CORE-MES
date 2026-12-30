@@ -196,14 +196,14 @@ function KontrolSatiri({ k, urunId }: { k: Kontrol; urunId: number }) {
         {k.yaklasik === true && <Rozet ton="bilgi" gorunum="cizgi">yaklaşık</Rozet>}
         <span>{k.metin}</span>
       </span>
-      {k.durum === 'eksik' && <Duzelt kod={k.kod} urunId={urunId} />}
+      {k.durum === 'eksik' && <Duzelt kod={k.kod} hedef={k.hedef} urunId={urunId} />}
     </li>
   );
 }
 
 // Geçiş yetkisi yoksa düğme yerine sayfanın adı yazılır: kullanıcı kime başvuracağını bilir.
-function Duzelt({ kod, urunId }: { kod: PlanlanamamaNedeni; urunId: number }) {
-  const g = gecis(kod);
+function Duzelt({ kod, hedef, urunId }: { kod: PlanlanamamaNedeni; hedef: Kontrol['hedef']; urunId: number }) {
+  const g = gecis(kod, hedef);
   const yetki = useYetki();
   const git = useNavigate();
   if (g === null) return null;

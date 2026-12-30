@@ -4,7 +4,7 @@ import type {
   KmDegisiklikCevabi, KmDosyaCevabi, KmEmirKaynaklariCevabi, KmGeriYukleCevabi, KmGeriYukleGovdesi, KmKimlikCevabi, KmOlcuAletleriCevabi, KmDofKapatGovdesi, KmOnayGeriAlGovdesi,
   KmOnaylaCevabi, KmOnaylaGovdesi, KmOnayReddiAlani, KmSilGovdesi, KmSurumCevabi, KmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
+import { api, ApiHatasi, eskiSurumHatasiMi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { emirSatirlari } from './emirler/kaynak.ts';
 import { izFarki, izNo, onayAlaniDegisiyor } from './kurallar.ts';
@@ -32,12 +32,27 @@ const EMIR_KAYNAGI_ARALIGI_MS = 60_000;
 type Govde = Record<string, unknown>;
 interface Hal { govde: Govde | null; surum: number }
 
-// Artımlı akışın istemci tarafı: son akış sürümü ve kayıt başına son hâl (yazmada beklenen sürüm). Akış ve yazma cevapları sırasız
-// gelebilir; yalnız daha yeni sürüm eskisinin yerine geçer.
+const nesneMi = (x: unknown): x is Govde => typeof x === 'object' && x !== null;
+// Sunucu iç nesnelerin alan sırasını değiştirebilir; karşılaştırma sıraya bakmaz. Tanımsız alan gövdede gitmez, yok sayılır.
+export function degerAyni(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!nesneMi(a) || !nesneMi(b) || Array.isArray(a) !== Array.isArray(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => degerAyni(a[k], b[k]));
+}
+const damgasiz = ({ guncelleme: _g, ...govde }: Govde): Govde => govde;
+
+// Artımlı akışın istemci tarafı: son akış sürümü ve kayıt başına son hâl. Akış ve yazma cevapları sırasız gelebilir; eski sürüm yenisinin
+// yerine geçmez. Sürüm eşitse akıştan gelen geçerlidir: sunucu yazılana alan ekler (onaylayan, sayılan kırmızı).
 export class KmDeposu {
   surum = 0;
   private readonly haller = new Map<string, Map<string, Hal>>();
+  // Cevabı gelmeyen yazmalar: kaydolup kaydolmadıkları bilinmez, sonraki kayıtta akıştan anlaşılır.
+  private readonly cevapsiz = new Map<string, { govde: Govde; once: Govde | null }[]>();
+  // Bu ekranın yazdığı sürümler: görülen sürüm -> yazınca oluşan sürüm.
+  private readonly yazilan = new Map<string, Map<number | null, number>>();
   private cihazlar: { kimlik: string; govde: Govde }[] = [];
+  // Kayıt başına süren tek dokunuşluk değişiklik (`degistir`).
+  readonly siralar = new Map<string, Promise<void>>();
 
   private kol(k: string): Map<string, Hal> {
     let m = this.haller.get(k);
@@ -48,14 +63,14 @@ export class KmDeposu {
     return m;
   }
 
-  hatirla(kol: string, kimlik: string, hal: Hal): void {
+  hatirla(kol: string, kimlik: string, hal: Hal, akistan = false): void {
     const m = this.kol(kol);
     const eski = m.get(kimlik);
-    if (eski === undefined || eski.surum < hal.surum) m.set(kimlik, hal);
+    if (eski === undefined || eski.surum < hal.surum || (akistan && eski.surum === hal.surum)) m.set(kimlik, hal);
   }
 
   uygula(c: KmDegisiklikCevabi): void {
-    for (const d of c.degisiklikler) if (d.koleksiyon !== CIHAZ) this.hatirla(d.koleksiyon, d.kimlik, { govde: d.govde, surum: d.surum });
+    for (const d of c.degisiklikler) if (d.koleksiyon !== CIHAZ) this.hatirla(d.koleksiyon, d.kimlik, { govde: d.govde, surum: d.surum }, true);
     this.surum = Math.max(this.surum, c.surum);
   }
 
@@ -63,10 +78,53 @@ export class KmDeposu {
     this.cihazlar = c.cihazlar;
   }
 
-  // Yazmada beklenen sürüm: kayıt dolu biliniyorsa son sürümü, yoksa (yeni ya da silinmiş) null.
-  beklenen(kol: string, kimlik: string): number | null {
+  // Yazmada beklenen sürüm, kişinin gördüğü kaydın sürümüdür. Ekranın hiç görmediği kimlik yeni kayıttır: kayıttan kopyayla açılan
+  // formda kopyanın sürümü gitmez.
+  gorulen(kol: string, kimlik: string, kayittaki: unknown): number | null {
+    return typeof kayittaki === 'number' && this.haller.get(kol)?.has(kimlik) === true ? kayittaki : null;
+  }
+
+  // Görülen sürümden sonra yalnız bu ekran yazdıysa son yazılanı döner; araya başkası girdiyse zincir orada kesilir.
+  kendiSonrasi(kol: string, kimlik: string, surum: number | null): number | null {
+    const m = this.yazilan.get(`${kol}/${kimlik}`);
+    let s = surum;
+    for (let y = m?.get(s); y !== undefined; y = m?.get(s)) s = y;
+    return s;
+  }
+
+  // `once`: yazmadan önceki hâl; yazma sonradan kaydolmuş çıkarsa değişiklik izi ona göre tutulur.
+  gonderildi(kol: string, kimlik: string, govde: Govde, once: Govde | null): void {
+    const k = `${kol}/${kimlik}`;
+    this.cevapsiz.set(k, [...(this.cevapsiz.get(k) ?? []), { govde, once }]);
+  }
+
+  // Sunucu kesin cevap verdi: yazdıysa öncekiler de sonuçlanmıştır, reddettiyse yalnız o yazma düşer.
+  sonuclandi(kol: string, kimlik: string, govde: Govde, yazildi: { eski: number | null; yeni: number } | null): void {
+    const k = `${kol}/${kimlik}`;
+    if (yazildi === null) { this.cevapsiz.set(k, (this.cevapsiz.get(k) ?? []).filter((g) => g.govde !== govde)); return; }
+    this.cevapsiz.delete(k);
+    const m = this.yazilan.get(k) ?? new Map<number | null, number>();
+    m.set(yazildi.eski, yazildi.yeni);
+    this.yazilan.set(k, m);
+    this.hatirla(kol, kimlik, { govde, surum: yazildi.yeni });
+  }
+
+  cevapsizMi(kol: string, kimlik: string): boolean {
+    return (this.cevapsiz.get(`${kol}/${kimlik}`) ?? []).length > 0;
+  }
+
+  // Akıştaki kayıt cevabı gelmeyen bir yazmamızsa (damgası ve yazdığımız bütün alanlar duruyorsa) sürümünü ve sunucunun eklediği alanları
+  // döner. Başkası değiştirdiyse damga tutmaz, null.
+  kendiYazdigimiz(kol: string, kimlik: string): { gonderilen: Govde; once: Govde | null; surum: number; eklenen: Govde } | null {
     const h = this.haller.get(kol)?.get(kimlik);
-    return h?.govde ? h.surum : null;
+    const govde = h?.govde;
+    if (!h || !govde) return null;
+    const g = (this.cevapsiz.get(`${kol}/${kimlik}`) ?? []).find((x) => Object.keys(x.govde).every((a) => degerAyni(x.govde[a], govde[a])));
+    return g ? { gonderilen: g.govde, once: g.once, surum: h.surum, eklenen: Object.fromEntries(Object.entries(govde).filter(([a]) => g.govde[a] === undefined)) } : null;
+  }
+
+  hal(kol: string, kimlik: string): Hal | undefined {
+    return this.haller.get(kol)?.get(kimlik);
   }
 
   govde(kol: string, kimlik: string): Govde | null {
@@ -76,10 +134,11 @@ export class KmDeposu {
   goruntu(kisi: string): KmVerisi {
     const liste = (k: string): KmKayit[] => {
       const out: KmKayit[] = [];
-      for (const [kimlik, h] of this.haller.get(k) ?? []) if (h.govde) out.push({ ...h.govde, _id: kimlik });
+      for (const [kimlik, h] of this.haller.get(k) ?? []) if (h.govde) out.push({ ...h.govde, _id: kimlik, _surum: h.surum });
       return out;
     };
-    const v: Record<string, unknown> = { kisi, ayarlar: (this.govde(AYAR, GENEL) ?? {}) as KmAyarlari };
+    const ayar = this.hal(AYAR, GENEL);
+    const v: Record<string, unknown> = { kisi, ayarlar: (ayar?.govde ? { ...ayar.govde, _surum: ayar.surum } : {}) as KmAyarlari };
     for (const k of KOLEKSIYONLAR) v[k] = k === CIHAZ ? this.cihazlar.map((c) => ({ ...c.govde, _id: c.kimlik })) : liste(k);
     return v as KmVerisi;
   }
@@ -161,8 +220,6 @@ export interface KaydetSecenegi {
   karantinaHedefKonumId?: number;
   serbestMiktarlar?: KmOnaylaGovdesi['serbestMiktarlar'];
   etkilenenParcalar?: KmYazGovdesi['etkilenenParcalar'];
-  // Beklenen sürüm; verilmezse ekranın okuduğu son sürüm.
-  surum?: number | null;
   // İz işlemi verilmezse oluşturma ya da değişiklik; verilen gerekçe ize yazılır.
   izIslemi?: string;
   gerekce?: string;
@@ -171,12 +228,14 @@ export interface KaydetSecenegi {
 export interface IzOlayi { islem: string; col: string; id: string; no?: string; degisen?: IzDegisikligi[]; gerekce?: string }
 
 export interface KmKomutu {
-  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi'>>;
-  // Ekranın okuduğu son sürüm; yeni ya da silinmiş kayıtta null.
-  beklenenSurum: (kol: KmKoleksiyonu, kimlik: string) => number | null;
-  sil: (kol: KmKoleksiyonu, kimlik: string) => Promise<void>;
-  onayGeriAl: (kimlik: string) => Promise<void>;
-  denetimDofuKapat: (kimlik: string, not: string | null) => Promise<void>;
+  // Kayıt, taşıdığı sürümle (`_surum`: kişinin gördüğü hâl) yazılır; bu arada değiştiyse sunucu reddeder ve akış hemen yenilenir.
+  kaydet: <K extends KmKoleksiyonu>(kol: K, kayit: Partial<KmKoleksiyonTipleri[K]>, secenek?: KaydetSecenegi) => Promise<{ kimlik: string; surum: number } & Pick<KmOnaylaCevabi, 'uyari' | 'bilgi'>>;
+  // Listeden tek dokunuşluk değişiklik. Aynı kaydın değişiklikleri sırayla gider; `degisen` sırası gelince kişinin gördüğü kayda ve kendi
+  // önceki dokunuşlarına göre hesaplanır, null ise yazılmaz. Önceki reddedildiyse sıradaki de eski sürümle gider ve reddedilir.
+  degistir: <K extends KmKoleksiyonu>(kol: K, kayit: KmKoleksiyonTipleri[K], degisen: (guncel: KmKoleksiyonTipleri[K]) => Partial<KmKoleksiyonTipleri[K]> | null) => Promise<void>;
+  sil: (kol: KmKoleksiyonu, kayit: KmKayit) => Promise<void>;
+  onayGeriAl: (kayit: KmKayit) => Promise<void>;
+  denetimDofuKapat: (kayit: KmKayit, not: string | null) => Promise<void>;
   ayarKaydet: (ayarlar: KmAyarlari) => Promise<void>;
   dosyaYukle: (kimlik: string, veri: Blob) => Promise<void>;
   dosyaAdresi: (kimlik: string) => string;
@@ -235,12 +294,22 @@ export function useKmKomutu(rol = ''): KmKomutu {
   return useMemo(() => {
     const d = deposu(qc);
     const yenile = () => qc.invalidateQueries({ queryKey: KM_SORGU_ANAHTARI });
+    const goster = () => { if (qc.getQueryData(KM_SORGU_ANAHTARI) !== undefined) qc.setQueryData(KM_SORGU_ANAHTARI, d.goruntu('')); };
+    // Reddedilen yazmadan sonra ekran beklemeden güncel kaydı görür; "Kaydı yenile" ancak o zaman çıkabilir.
+    async function reddedilince<T>(yaz: () => Promise<T>): Promise<T> {
+      try {
+        return await yaz();
+      } catch (e) {
+        // Eski sürümde başka bir kural da önce ret verebilir (409); ekran onda da yenilenir.
+        if (e instanceof ApiHatasi && e.durum === 409) await cek(d).then(goster, () => undefined);
+        throw e;
+      }
+    }
 
-    async function govdeYaz(kol: string, id: string, govde: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi> {
+    async function govdeGonder(kol: string, id: string, govde: Govde, surum: number | null, secenek: KaydetSecenegi): Promise<KmOnaylaCevabi> {
       const yol = `/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}`;
       const istek: KmYazGovdesi = {
-        govde, surum: secenek.surum === undefined ? d.beklenen(kol, id) : secenek.surum,
-        ...(secenek.etkilenenParcalar === undefined ? {} : { etkilenenParcalar: secenek.etkilenenParcalar }),
+        govde, surum, ...(secenek.etkilenenParcalar === undefined ? {} : { etkilenenParcalar: secenek.etkilenenParcalar }),
       };
       const onayla = (): Promise<KmOnaylaCevabi> => {
         const onay: KmOnaylaGovdesi = {
@@ -250,20 +319,47 @@ export function useKmKomutu(rol = ''): KmKomutu {
         };
         return api.post<KmOnaylaCevabi>(`${yol}/onayla`, onay);
       };
-      let cevap: KmOnaylaCevabi;
-      if (onayAlaniDegisiyor(kol, d.govde(kol, id), govde)) {
-        cevap = await onayla();
-      } else {
-        // Önbellek eskiyse kural sunucunun gördüğü kayda göre karar verir: genel uçtan onay reddi gelirse onay ucu denenir.
+      if (onayAlaniDegisiyor(kol, d.govde(kol, id), govde)) return onayla();
+      // Önbellek eskiyse kural sunucunun gördüğü kayda göre karar verir: genel uçtan onay reddi gelirse onay ucu denenir.
+      try {
+        return await api.post<KmOnaylaCevabi>(`${yol}/yaz`, istek);
+      } catch (e) {
+        if (!onayReddiMi(e)) throw e;
+        return onayla();
+      }
+    }
+
+    async function govdeYaz(kol: string, id: string, kayit: Govde, secenek: KaydetSecenegi = {}): Promise<KmOnaylaCevabi & { once: Govde | null }> {
+      const { _id, _surum, ...yazilan } = kayit;
+      let govde: Govde = yazilan;
+      let surum = d.gorulen(kol, id, _surum);
+      let once = d.govde(kol, id);
+      if (d.cevapsizMi(kol, id)) await cek(d);
+      for (let deneme = 0; ; deneme++) {
+        // Önceki denemenin cevabı kaybolduysa kayıt yazılmış olabilir: kişinin kendi yazdığı "başkası değiştirdi" sayılmaz.
+        const bizim = d.kendiYazdigimiz(kol, id);
+        if (bizim !== null) {
+          once = bizim.once;
+          if (degerAyni(damgasiz(bizim.gonderilen), damgasiz(yazilan))) {
+            d.sonuclandi(kol, id, d.govde(kol, id) ?? govde, { eski: surum, yeni: bizim.surum });
+            goster();
+            return { surum: bizim.surum, once };
+          }
+          govde = { ...bizim.eklenen, ...yazilan };
+          surum = bizim.surum;
+        }
+        d.gonderildi(kol, id, govde, once);
         try {
-          cevap = await api.post<KmOnaylaCevabi>(`${yol}/yaz`, istek);
+          const cevap = await reddedilince(() => govdeGonder(kol, id, govde, surum, secenek));
+          d.sonuclandi(kol, id, govde, { eski: surum, yeni: cevap.surum });
+          goster();
+          return { ...cevap, once };
         } catch (e) {
-          if (!onayReddiMi(e)) throw e;
-          cevap = await onayla();
+          if (e instanceof ApiHatasi && e.durum < 500) d.sonuclandi(kol, id, govde, null);
+          // Cevabı kaybolan yazma bu istekle yarışıp önce kaydolmuş olabilir; ret kendi yazdığımızdansa bir kez onun üstüne gidilir.
+          if (deneme > 0 || !eskiSurumHatasiMi(e) || d.kendiYazdigimiz(kol, id) === null) throw e;
         }
       }
-      d.hatirla(kol, id, { govde, surum: cevap.surum });
-      return cevap;
     }
 
     async function izYaz(o: IzOlayi): Promise<void> {
@@ -276,49 +372,65 @@ export function useKmKomutu(rol = ''): KmKomutu {
       }
     }
 
-    return {
-      async kaydet(kol, kayit, secenek = {}) {
-        const id = typeof kayit._id === 'string' && kayit._id !== '' ? kayit._id : yeniKimlik(kol);
-        const once = d.govde(kol, id);
-        const govde: Govde = { ...kayit, guncelleme: new Date().toISOString() };
-        delete govde._id;
-        const { uyari, bilgi } = await govdeYaz(kol, id, govde, secenek);
-        if (kol !== 'iz') {
-          const degisen = izFarki(once, govde);
-          if (!once || degisen.length || secenek.izIslemi) {
-            await izYaz({
-              islem: secenek.izIslemi ?? (once ? 'değişiklik' : 'oluşturma'), col: kol, id, no: izNo(govde), degisen,
-              ...(secenek.gerekce ? { gerekce: secenek.gerekce } : {}),
-            });
-          }
+    const kaydet: KmKomutu['kaydet'] = async (kol, kayit, secenek = {}) => {
+      const id = typeof kayit._id === 'string' && kayit._id !== '' ? kayit._id : yeniKimlik(kol);
+      const govde: Govde = { ...kayit, guncelleme: new Date().toISOString() };
+      const { surum, uyari, bilgi, once } = await govdeYaz(kol, id, govde, secenek);
+      if (kol !== 'iz') {
+        const degisen = izFarki(once, govde);
+        if (!once || degisen.length || secenek.izIslemi) {
+          await izYaz({
+            islem: secenek.izIslemi ?? (once ? 'değişiklik' : 'oluşturma'), col: kol, id, no: izNo(govde), degisen,
+            ...(secenek.gerekce ? { gerekce: secenek.gerekce } : {}),
+          });
         }
-        void yenile();
-        return { kimlik: id, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }) };
+      }
+      void yenile();
+      return { kimlik: id, surum, ...(uyari === undefined ? {} : { uyari }), ...(bilgi === undefined ? {} : { bilgi }) };
+    };
+
+    return {
+      kaydet,
+      async degistir(kol, kayit, degisen) {
+        const id = kayit._id;
+        const anahtar = `${kol}/${id}`;
+        const is = (d.siralar.get(anahtar) ?? Promise.resolve()).then(async () => {
+          const surum = d.kendiSonrasi(kol, id, kayit._surum ?? null);
+          const h = d.hal(kol, id);
+          const guncel = (h?.govde && h.surum === surum ? { ...h.govde, _id: id, _surum: surum } : kayit) as typeof kayit;
+          const yeni = degisen(guncel);
+          if (yeni !== null) await kaydet(kol, { ...guncel, ...yeni });
+        });
+        // Reddedilen değişiklik sıradakini durdurmaz; o da kendi sürümüyle sınanır.
+        const sira = is.then(() => undefined, () => undefined);
+        d.siralar.set(anahtar, sira);
+        void sira.then(() => { if (d.siralar.get(anahtar) === sira) d.siralar.delete(anahtar); });
+        return is;
       },
-      beklenenSurum: (kol, id) => d.beklenen(kol, id),
-      async sil(kol, id) {
+      async sil(kol, kayit) {
+        const id = kayit._id;
         const once = d.govde(kol, id);
-        const istek: KmSilGovdesi = { surum: d.beklenen(kol, id) };
-        const { surum } = await api.post<KmSurumCevabi>(`/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}/sil`, istek);
+        const istek: KmSilGovdesi = { surum: d.gorulen(kol, id, kayit._surum) };
+        const { surum } = await reddedilince(() => api.post<KmSurumCevabi>(`/kalite-merkezi/kayitlar/${parca(kol)}/${parca(id)}/sil`, istek));
         d.hatirla(kol, id, { govde: null, surum });
+        goster();
         await izYaz({ islem: 'silme', col: kol, id, no: izNo(once), degisen: [{ alan: 'Kayıt', eski: izNo(once) || id, yeni: 'silindi' }] });
         void yenile();
       },
-      async onayGeriAl(id) {
-        const surum = d.beklenen('frm', id);
+      async onayGeriAl(kayit) {
+        const surum = d.gorulen('frm', kayit._id, kayit._surum);
         if (surum === null) throw new Error('Form bulunamadı.');
         const istek: KmOnayGeriAlGovdesi = { surum };
-        const cevap = await api.post<KmSurumCevabi>(`/kalite-merkezi/formlar/${parca(id)}/onay-geri-al`, istek);
-        const govde = d.govde('frm', id);
-        if (govde) d.hatirla('frm', id, { govde, surum: cevap.surum });
-        void yenile();
+        await reddedilince(() => api.post<KmSurumCevabi>(`/kalite-merkezi/formlar/${parca(kayit._id)}/onay-geri-al`, istek));
+        // Taslağa dönen gövdeyi sunucu yazar; ekran onu akıştan alır.
+        await yenile();
       },
-      async denetimDofuKapat(id, not) {
-        const surum = d.beklenen('capa', id);
+      async denetimDofuKapat(kayit, not) {
+        const surum = d.gorulen('capa', kayit._id, kayit._surum);
         if (surum === null) throw new Error('DÖF bulunamadı.');
         const istek: KmDofKapatGovdesi = { surum, not };
         try {
-          await tekrarKorumaliGonder((deneme) => api.post<KmSurumCevabi>(`/kalite-merkezi/dof/${parca(id)}/kapat`, istek, deneme));
+          await tekrarKorumaliGonder((deneme) => api.post<KmSurumCevabi>(`/kalite-merkezi/dof/${parca(kayit._id)}/kapat`, istek, deneme));
         } finally {
           // Kapanış alanlarını sunucu yazar; reddedilen kapatmada da pencere kaydın son hâlini gösterir.
           await yenile();

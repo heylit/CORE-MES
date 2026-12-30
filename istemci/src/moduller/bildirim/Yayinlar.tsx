@@ -106,7 +106,7 @@ export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number |
         const tur = YAYIN_TURU[y.tur];
         return (
           <span className="tc-bildirim-duyuru">
-            <span className={`tc-bildirim-simge tc-bildirim-${tur.ton}`} title={tur.ad}><Simge ad={y.simge} /></span>
+            <span className={`tc-bildirim-simge tc-bildirim-ton-${tur.ton}`} title={tur.ad}><Simge ad={y.simge} /></span>
             <span className="tc-bildirim-govde">
               <span className={`tc-bildirim-baslik${y.geriCekildi !== null ? ' tc-bildirim-geri' : ''}`}>{y.baslik}</span>
               <span className="tc-bildirim-kaynak">

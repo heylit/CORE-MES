@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Damga } from '../KayitListesi.tsx';
 import { bugun } from '../kurallar.ts';
@@ -107,7 +108,12 @@ function TabloDuzeni({ bolum, si, d, degistir }: { bolum: DslBolumu; si: number;
 
 // Uygulamanın form doldurma penceresi (openFormFill + focusify): kayıt bilgileri, bölüm başına adım, kontrol maddeleri tek tek, kontrol ve kaydet.
 // Taslak yalnız "Dolduran" ile kaydedilir; onaya göndermek için zorunlu alan, bütün maddeler ve "Hayır" yanıtlarının açıklaması gerekir.
-export function FormDoldur({ veri, yetki, sablon, rec, on, kapat }: Ozellikler) {
+export function FormDoldur(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="frm" acilan={p.rec}>{(a) => <FormIcerik {...p} acik={a} />}</AcikKayit>;
+}
+
+function FormIcerik({ veri, yetki, sablon, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<FormKaydi> }) {
+  const { kayit: rec, kimlik } = acik;
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
   const bolumler = useMemo(() => dslCoz(sablon.dsl), [sablon.dsl]);
@@ -141,7 +147,7 @@ export function FormDoldur({ veri, yetki, sablon, rec, on, kapat }: Ozellikler) 
   const kayit = (d: FormVerisi, durum: string): Partial<FormKaydi> => {
     const ic = icerikOf(bolumler, d);
     return {
-      ...(rec ?? {}), kod: sablon.kod, ad: sablon.ad, rev: sablon.rev || '00', std: sablon.std, dsl: sablon.dsl, etiket: sablon.etiket,
+      ...(rec ?? {}), _id: kimlik, kod: sablon.kod, ad: sablon.ad, rev: sablon.rev || '00', std: sablon.std, dsl: sablon.dsl, etiket: sablon.etiket,
       tarih: metin(d.tarih), dolduran: metin(d.dolduran), bolum: metin(d.bolum), emir: metin(d.emir), parcaNo: parcaNoOf(bolumler, ic.veri, d), veri: ic.veri, liste: ic.liste, listeNot: ic.listeNot, tablo: ic.tablo,
       sonuc: formSonucu(bolumler, ic.veri, ic.liste), durum,
     };
@@ -181,6 +187,7 @@ export function FormDoldur({ veri, yetki, sablon, rec, on, kapat }: Ozellikler) 
       }}
       onizleme={(d) => <FormKaydiBelgesi veri={veri} r={kayit(d, metin(rec?.durum) || 'Taslak')} yurur={sablon.yurur} />}
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }

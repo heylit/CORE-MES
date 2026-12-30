@@ -209,12 +209,12 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
 
   return (
     <Kart>
-      <div className="tc-mt">
+      <div className="tc-toplu-ekle">
         <div className="tc-mt-bas">
-          <button type="button" className="tc-mt-bag" onClick={() => { kataloga(null); }}><Simge ad="chev-left" boyut="k" />Malzeme Kataloğu</button>
+          <button type="button" className="tc-toplu-ekle-bag" onClick={() => { kataloga(null); }}><Simge ad="chev-left" boyut="k" />Malzeme Kataloğu</button>
           <h2>Toplu ekle</h2>
-          <span className="tc-mt-not" data-uyari={t.hal === 'saklanir' ? undefined : ''}>{SAKLAMA_SOZU[t.hal]}</span>
-          {t.hal === 'baska-sekme' && !suruyor && <button type="button" className="tc-mt-bag" onClick={t.devral}>Burada sürdür</button>}
+          <span className="tc-toplu-ekle-not" data-uyari={t.hal === 'saklanir' ? undefined : ''}>{SAKLAMA_SOZU[t.hal]}</span>
+          {t.hal === 'baska-sekme' && !suruyor && <button type="button" className="tc-toplu-ekle-bag" onClick={t.devral}>Burada sürdür</button>}
           <span className="tc-mt-bosluk" />
           {suruyor && <Dugme onClick={() => { durdur.current = true; }}>Durdur</Dugme>}
           {(hazir.length > 0 || kayitli.length === 0 || suruyor) && (
@@ -256,7 +256,7 @@ function Tablo({ kisiId, kartlar, b }: { kisiId: number; kartlar: readonly Katal
             {reddedilen > 0 && <span><b>{reddedilen}</b> kaydedilemedi</span>}
             {bekleyen.length > 0 && <button type="button" className="tc-mt-bekleyen" onClick={sonrakiBekleyen}><Simge ad="alert" boyut="k" />{bekleyen.length} satır bekliyor: {bekleyen.length > 1 ? 'sıradakine git' : 'satıra git'}</button>}
             {logo.bakilamadi && <span>Logo'ya bakılamadı</span>}
-            {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-mt-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
+            {etkinSonuc?.tur === 'ayni' && !suruyor && <button type="button" className="tc-toplu-ekle-bag" onClick={() => { soruYaz(etkin); }}>Çıkar ya da yine de ekle</button>}
           </>}
         />
         {dosyalar && <DosyaPenceresi kartlar={dosyaKartlari} b={b} kapat={() => { dosyalarYaz(false); }} />}

@@ -12,7 +12,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
 import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, siparisTeslimleriniKilitle, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
-import { almaIsleriniKapat, almaIsleriniKilitle, aracKunyesi, depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz, getirenAraciDenetle, type AlmaKilidi, type AlmaSuzgeci } from '../../sevkiyat/disari.ts';
+import { almaIsleriniKapat, almaIsleriniKilitle, aracKunyesi, depoKabulunuGeriAl, emirsizKabulKalemleri, emirsizKabulKaydiYaz, getirenAraciDenetle, satirlarinKabulleri, type AlmaKilidi, type AlmaSuzgeci } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { donmemisParcaHali, fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonParcaHalleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
@@ -55,6 +55,7 @@ async function malKabulSatirlariniYaz(
   db: Db, malKabulId: number, tur: string, satirlar: MalKabulKomutu['satirlar'], k: Kullanici, eksiOnay: boolean, denetim: DenetimDefteri, girenler: GirenSatir[] = [],
   oncedenKabul: ReadonlySet<string> | null = null, teslimler: KabulTeslimi[] = [], uyarilar: string[] = [], duzeltme: TeslimDuzeltmesi | null = null, donus?: { an: string },
   musteriFirmaId: number | null = null, oncekiDonusler: number[] = [], donusKaliteleri: ReadonlyMap<number, KaliteDurumu> = new Map(), yenidenGiren: YenidenGirenler = new Map(),
+  eskiSiparissiz: ReadonlyMap<number, bigint> = new Map(),
 ): Promise<{ idler: number[]; fasonFazlalari: FasonFazlasiKalemi[] }> {
   const kisiId = k.id;
   if (tur === 'iade') await iadeSevkleriniKilitle(db, satirlar);
@@ -118,7 +119,7 @@ async function malKabulSatirlariniYaz(
       const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar, partiId: null, konumId: null, hareketId: null, siparisSatirId, fasonCikisHareketId: null }));
       const t = ss ? await teslimMiktari(db, ss, malzemeId, miktar, s.siparisMiktari, alan, o.ad ?? o.kod ?? '') : { miktar };
       await teslimIle(t, satirId, miktar, s.siparisMiktari === undefined);
-      await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
+      await sevkKalemiKabulu(db, kisiId, s, alan, satirId, undefined, eskiSiparissiz);
       continue;
     }
     if (s.fasonIsi !== undefined) {
@@ -264,7 +265,7 @@ async function malKabulSatirlariniYaz(
     // SH1 a: teslim satın almaya aynı işlemde yazılır; kalanı aşan miktar reddedilmez (önce sorulur, 4820), satın almada fazla teslim görünür.
     if (teslim !== null) await teslimIle(teslim, yazilan.satirId, miktar, s.siparisMiktari === undefined);
     // Gelen parça emirsiz dönüşe yazıldıysa başka kaleme ikinci kez yazılmaz; aynı siparişin alım kalemi teslimle kapanır.
-    if (donusBagi === null) await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId);
+    if (donusBagi === null) await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId, undefined, eskiSiparissiz);
     girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, oncekiKabul: oncekiKabul?.metin ?? null, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade', sikayetKimligi: s.iade?.sikayetKimligi ?? null,
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
@@ -465,6 +466,8 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
     return kalan === 0;
   });
   if (kopan >= 0) throw dogrulama(EMIRSIZ_DONUS_BAGI_KOPMAZ, `satirlar.${String(kopan)}.fason`);
+  const eskiSiparissiz = new Map<number, bigint>();
+  for (const x of await satirlarinKabulleri(db, satirlar.flatMap((s) => (s.siparisSatirId === null ? [s.id] : [])))) eskiSiparissiz.set(x.bekleyenId, (eskiSiparissiz.get(x.bekleyenId) ?? 0n) + (sevkAdediBinde(x.adet) ?? 0n));
   await depoKabulunuGeriAl(db, kisiId, satirIdler);
   // Lotlu malın doğrusu yeni lota yazılır: eski lotun yoldaki parçası düzeltmeyle yerinden gider.
   const eskiGirisler = (await sorgular.hareketleriBul(db, satirlar.flatMap((s) => (s.hareketId === null ? [] : [s.hareketId])))).flatMap(tersFarklari);
@@ -495,7 +498,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
   const yenidenGiren = await yenidenGirenler(db, { belgeId: yeni, tur: eski.tur, duzeltilenId: id, satirlar: kararli.satirlar, yerinde: kararli.yerinde });
-  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi, yenidenGiren);
+  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, kararli.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId), kararli.donusKalitesi, yenidenGiren, eskiSiparissiz);
   for (const s of satirlar) if (s.hareketId !== null && kararli.sonraTersler.has(s.hareketId)) await girisiCevir(s, s.hareketId);
   uyarilar.push(...await firmadaKalanUyarilari(db, firmaya, idler));
   await yoldakiDuruyorMu();

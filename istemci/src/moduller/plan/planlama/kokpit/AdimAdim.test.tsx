@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as planaAl from './plana-al.ts';
+import { MemoryRouter } from 'react-router-dom';
 import { AdimAdim } from './AdimAdim.tsx';
+import { AdimNedenleriSaglayici, type AdimNedeniKaydi } from './adim-nedenleri.ts';
 import { adimSecimleri, baslamaSaatleri, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -26,6 +28,8 @@ function onizlemeKur(red: string | null = null) {
   });
 }
 
+const KISI_YOK: AdimNedeniKaydi = { uretimEmriId: 1, emirNo: 'ORN-1', opNo: 20, motorOpNo: 20, kaynakTuru: 'kisi', neden: 'ORN istasyonunda yetkin kişi tanımlı değil.', nedenKodu: 'yetkin-kisi-yok', hedef: { tur: 'istasyon', id: 3, ad: 'ORN' } };
+
 describe('AdimAdim (3229 a)', () => {
   it('seçim yokken ilk adımın adaylarını dener, emri en erken bitireni gösterir; rota dışı tezgâh düğmesi yoktur', async () => {
     const oz = onizlemeKur(), uygula = vi.fn();
@@ -49,6 +53,15 @@ describe('AdimAdim (3229 a)', () => {
     expect(screen.queryByRole('group', { name: '2. adımın tezgâhı' })).toBeNull();
     expect(document.querySelectorAll('li').length).toBe(3);
     expect(screen.getAllByText(/Fason adım/)).toHaveLength(1);
+  });
+
+  it('5525: sunucunun nedeni varsa kaynağın türünü, cümleyi ve düzeltme yerini yazar', async () => {
+    onizlemeKur();
+    const e = { ...E, adimlar: E.adimlar.map((a) => (a.id === 'a.2' ? { ...a, adaylar: [] } : a)) };
+    render(<MemoryRouter><AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([['a.2', KISI_YOK]]), acabilir: () => true }}><AdimAdim m={{ ...M, emirler: [e] }} e={e} zaman={zaman} uygula={vi.fn()} surum={4} /></AdimNedenleriSaglayici.Provider></MemoryRouter>);
+    expect(await screen.findByText('Uygun kişi yok')).toBeTruthy();
+    expect(screen.getByText(KISI_YOK.neden)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Yetkinlik' }).getAttribute('href')).toBe('/istasyonlar/yetkinlik');
   });
 
   it('seçilen tezgâh ve saat önizlemeye ve komuta gider; terminden sonra biterse onay istenir; "Hepsini sistem seçsin" seçimi siler', async () => {
