@@ -187,7 +187,6 @@ export async function donenleriSartliYap(db: Db, kisiId: number, lot: LotUcu & {
     await kaliteDegistir(db, kisiId, {
       malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'sartli', miktar, uretimEmriId: lot.uretimEmriId, aciklama: `Kalite kararı şartlı kabul · ${lot.lotNo}`,
     });
-    if (miktar < t.miktar) sonuc.push({ ...t, miktar: t.miktar - miktar });
     sonuc.push({ ...t, kalite: 'sartli', miktar });
   }
   return sonuc;
