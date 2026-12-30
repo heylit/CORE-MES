@@ -31,8 +31,9 @@ export interface SiralananIs { kategori: KategoriAnahtari; durduran: boolean; te
 // Son günü olan iş o gün geçince, olmayan bir gün bekleyince gecikir.
 export const gecikti = (i: Pick<SiralananIs, 'termin' | 'beklemeMs'>, bugun: string): boolean => (i.termin === null ? i.beklemeMs !== null && i.beklemeMs >= GUN_MS : i.termin < bugun);
 export const suzgeceUyar = (i: SiralananIs, s: Suzgec, bugun: string): boolean => s === 'tumu' || (s === 'geciken' ? gecikti(i, bugun) : KATEGORILER[i.kategori].grup === s);
-// Üretimi durduran, geciken, en çok bekleyen.
+// Üretimi durduran, geciken, en çok bekleyen. Bekleme süresi bilinmeyen işte son gününden beri geçen süre sayılır.
 export function sirala<T extends SiralananIs>(l: readonly T[], bugun: string): T[] {
   const puan = (i: T) => (i.durduran ? 0 : gecikti(i, bugun) ? 1 : 2);
-  return [...l].sort((a, b) => puan(a) - puan(b) || (b.beklemeMs ?? -1) - (a.beklemeMs ?? -1));
+  const sure = (i: T) => i.beklemeMs ?? (i.termin !== null && i.termin < bugun ? Date.parse(bugun) - Date.parse(i.termin) : -1);
+  return [...l].sort((a, b) => puan(a) - puan(b) || sure(b) - sure(a));
 }

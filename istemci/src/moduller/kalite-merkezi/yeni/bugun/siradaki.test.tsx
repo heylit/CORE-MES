@@ -159,6 +159,31 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: /Hatalı parça/ })).toBeNull(); });
   });
 
+  it('ortadaki iş bitince ardındaki açılır, baştaki değil', async () => {
+    ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)] });
+    await isAc('ORN-UE-0002');
+    const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    bas(p, /^Hurda/);
+    bas(p, 'Minör');
+    bas(p, 'Hurda: 3 adet');
+    await panel('Hatalı parça · ORN-UE-0003 · Op 20');
+  });
+
+  it('ortadaki işi başkası bitirdiyse "Sıradaki iş" onun yerine geçeni açar', async () => {
+    ac({
+      hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)],
+      kararOncesi: (v) => { v.hatalilar![1] = { ...v.hatalilar![1]!, karar: 'red', kararKisi: { id: 8, ad: 'Deneme Kalite' }, kararZamani: '2026-03-04T06:59:00.000Z' }; return json(409, { kod: 'CAKISMA', mesaj: 'Karar verilmiş.' }); },
+    });
+    await isAc('ORN-UE-0002');
+    const p = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    bas(p, /^Hurda/);
+    bas(p, 'Minör');
+    bas(p, 'Hurda: 3 adet');
+    await screen.findByText(/Bu iş bitti: Red, Deneme Kalite/);
+    fireEvent.click(screen.getByRole('button', { name: 'Sıradaki iş' }));
+    await panel('Hatalı parça · ORN-UE-0003 · Op 20');
+  });
+
   it('sıradaki işi bu arada başkası bitirdiyse o iş açılmaz, ondan sonraki açılır', async () => {
     ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)], kararOncesi: (v) => { v.hatalilar![1]!.karar = 'red'; return null; } });
     await isAc('ORN-UE-0001');
@@ -730,6 +755,18 @@ describe('sıra ve komşu iş (5365)', () => {
     expect(kapali(p3, 'Sonraki iş')).toBe(true);
     bas(p3, 'Önceki iş');
     await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+  });
+
+  it('pencere açıkken ortadaki iş listeden düşerse "Sıradaki iş" onun yerine geçeni açar', async () => {
+    const v: Durum = { fason: [71, 72, 73].map((id) => ({ ...FASON, fasonIsEmriId: id, uretimEmriId: id - 64, emirNo: `ORN-UE-000${String(id - 64)}` })) };
+    const s = ac(v);
+    await isAc('ORN-UE-0008');
+    const p = await panel('Fason dönüşü kararı · ORN-UE-0008 · Op 30');
+    v.fason = v.fason!.filter((x) => x.fasonIsEmriId !== 72);
+    await act(async () => { await s.istemci.invalidateQueries({ queryKey: ['kalite-merkezi', 'giris', 'bekleyenler'] }); });
+    await within(p).findByText(/başkası bitirmiş olabilir/);
+    bas(p, 'Sıradaki iş');
+    await panel('Fason dönüşü kararı · ORN-UE-0009 · Op 30');
   });
 
   it('açık işi başkası bitirince pencere ve yazılan kalır, söylenir ve sıradaki önerilir', async () => {

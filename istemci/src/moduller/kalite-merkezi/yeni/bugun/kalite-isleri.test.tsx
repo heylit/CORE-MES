@@ -70,9 +70,14 @@ describe('4877 D5: şeritteki sayı', () => {
 
 describe('yedi süzgeç ve sıra (5365)', () => {
   const GUN = 86_400_000;
+  it('termini geçmiş iş, bekleme süresi bilinmese de geciktiği kadar öne geçer', () => {
+    const is = (ad: string, termin: string | null, beklemeMs: number | null) => ({ ad, kategori: 'olcum' as const, durduran: false, termin, beklemeMs });
+    expect(sirala([is('bir gün bekleyen', null, GUN), is('bir ay geciken', '2026-02-04', null)], '2026-03-04').map((x) => x.ad)).toEqual(['bir ay geciken', 'bir gün bekleyen']);
+  });
+
   it('sıra: üretimi durduran, geciken, en çok bekleyen; termin geçmeden ya da bir gün dolmadan gecikmez', () => {
     const is = (ad: string, ek: Partial<SiralananIs> = {}) => ({ ad, kategori: 'olcum' as const, durduran: false, termin: null, beklemeMs: null, ...ek });
-    const l = [is('bilinmeyen'), is('yeni', { beklemeMs: GUN - 1 }), is('terminli', { termin: '2026-03-04', beklemeMs: 9 * GUN }), is('termini geçen', { termin: '2026-03-03' }), is('eski', { beklemeMs: GUN }), is('durduran', { durduran: true })];
+    const l = [is('bilinmeyen'), is('yeni', { beklemeMs: GUN - 1 }), is('terminli', { termin: '2026-03-04', beklemeMs: 9 * GUN }), is('termini geçen', { termin: '2026-03-03' }), is('eski', { beklemeMs: 2 * GUN }), is('durduran', { durduran: true })];
     expect(sirala(l, '2026-03-04').map((x) => x.ad)).toEqual(['durduran', 'eski', 'termini geçen', 'terminli', 'yeni', 'bilinmeyen']);
     expect(l.filter((x) => gecikti(x, '2026-03-04')).map((x) => x.ad)).toEqual(['termini geçen', 'eski']);
   });

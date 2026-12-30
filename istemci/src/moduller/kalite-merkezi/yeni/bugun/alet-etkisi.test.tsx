@@ -90,6 +90,13 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
   });
 });
 
+it('ileri tarihli kayıt eksi gün beklemez: bugünkü kaydın arkasına düşmez', async () => {
+  ac(MUHENDIS, { etkiler: [{ ...ETKI, tarih: '2026-03-06' }, { ...ETKI, kayitId: 10, aletNo: 'ORN-KMP-04', tarih: '2026-03-04' }] });
+  await isSatiri('ORN-KMP-04');
+  const sira = within(screen.getByRole('table', { name: 'Kalite işleri' })).getAllByRole('row').map((r) => /ORN-KMP-0\d/.exec(r.textContent)?.[0]).filter(Boolean);
+  expect(sira).toEqual(['ORN-KMP-03', 'ORN-KMP-04']);
+});
+
 describe('ölçüm panelinde alet seçimi', () => {
   const IS: KmOlcumIsi = {
     numuneId: 41, uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 20, malzemeNo: 5, parcaNo: 'ORN-P-01', parcaAd: 'Deneme burç', ilkParca: false, neden: 'Her 20 parça',

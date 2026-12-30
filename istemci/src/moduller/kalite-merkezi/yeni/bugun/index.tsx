@@ -195,13 +195,15 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
   const kapat = () => { acikYaz(null); };
   const bitti = async (b: Bitis) => {
     const sira = kuyruktaki();
-    const yer = sira.indexOf(acik?.anahtar ?? '');
+    // Başkasının bitirdiği iş listeden düşmüştür; yerine geçen, onun son sırasındadır.
+    const bulunan = sira.indexOf(acik?.anahtar ?? '');
+    const yer = bulunan < 0 ? sonYer.current : bulunan, ardi = bulunan < 0 ? yer : yer + 1;
     bitiyor.current = true;
     await Promise.race([
       Promise.all(IS_KAYNAKLARI.map((queryKey) => istemci.invalidateQueries({ queryKey, exact: true }))),
       new Promise((tamam) => { setTimeout(tamam, YENILEME_EN_COK_MS); }),
     ]);
-    gecisYaz({ kuyruk: [...(b.surer === true && acik ? [acik.anahtar] : []), ...sira.slice(yer + 1), ...sira.slice(0, Math.max(yer, 0))], son: b });
+    gecisYaz({ kuyruk: [...(b.surer === true && acik ? [acik.anahtar] : []), ...sira.slice(ardi), ...sira.slice(0, yer)], son: b });
   };
   useEffect(() => {
     if (gecis === null) return;
