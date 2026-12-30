@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { etiketMerkeziAdresi } from '#paylasilan/etiket-sabitleri.ts';
 import type { KmFasonGkkKarari, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
@@ -20,16 +21,16 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
   muayeneIsEmriId: 82, fasonIsEmriId: 81, uretimEmriId: 8, emirNo: 'ORN-UE-0008', opNo: 20, parcaNo: 'ORN-P-02', parcaAd: 'Deneme mil',
   firmaAdi: 'Deneme Isıl', gonderilen: 10, bekleyen: 10, ilkGidis: '2026-11-26T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: ['Test raporu'], yuklenen: 0,
 };
-const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z', parcaNo: 'ORN-P-01', firmaAdi: 'Deneme Kaplama' };
+const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z', parcaNo: 'ORN-P-01', firmaAdi: 'Deneme Kaplama', etiket: { tur: 'kalite-durum', id: 44, ad: 'ORN-L-7 KAR' } };
 
-function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}, acikKaldi: string | null = null) {
-  const s = kmAc('giris-kontrolu', MUHENDIS);
+function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}, acikKaldi: string | null = null, kisi = MUHENDIS) {
+  const s = kmAc('giris-kontrolu', kisi);
   const asil = s.fetch.getMockImplementation();
   const belgeler: MuayeneBelgeleriCevabi = { zorunlu: ['Test raporu'], eksik: belgeEksik, belgeler: [] };
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace(/^\/api/, '');
     if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: [], fason: [{ ...FASON, ...fason }], kaynakta: [MUAYENE] });
-    if (yol.startsWith('/kalite-merkezi/giris/kayitlar?')) return json(200, { kayitlar: [], fason: [YAPILAN], sinirda: false });
+    if (yol.startsWith('/kalite-merkezi/giris/kayitlar?')) return json(200, { kayitlar: [], fason: [YAPILAN, { ...YAPILAN, sonuc: 'serbest', zaman: '2026-11-27T08:30:00.000Z', etiket: null }], sinirda: false });
     if (yol === '/adimli-emirler/8/is-emirleri/82/muayene-belgeleri') return json(200, belgeler);
     if (yol === '/kalite-merkezi/giris/fason/71/karar' || yol === '/kalite-merkezi/kaynakta-muayene/82/onay') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
@@ -156,13 +157,15 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
   });
 
   it('Yapılan sekmesi fason kararlarını başlıklı ayrı tabloda gösterir; GKK yoksa boş mesajı fasonu anar', async () => {
-    ac([]);
+    ac([], {}, null, { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, 'sayfa.etiket-merkezi'] } });
     fireEvent.click(await screen.findByRole('button', { name: /^Yapılan/ }));
     const tablo = await screen.findByRole('table', { name: 'Fason dönüşü kararları' });
-    expect(within(tablo).getByText('ORN-UE-0007 · OP 30')).toBeTruthy();
+    expect(within(tablo).getAllByText('ORN-UE-0007 · OP 30')).toHaveLength(2);
     expect(within(tablo).getByText('Red')).toBeTruthy();
     expect(within(tablo).getAllByRole('columnheader').slice(0, 2).map((h) => h.textContent?.trim())).toEqual(['Tarih', 'GKK yapan']);
     expect([huc(tablo, 'GKK yapan'), huc(tablo, 'Parça numarası'), huc(tablo, 'Müşteri'), huc(tablo, 'Tedarikçi firma')]).toEqual(['Deneme Kişi', 'ORN-P-01', '—', 'Deneme Kaplama']);
+    // 5678: parçası yerinde duran kararın satırında etiketi, gitmiş olanda düğme yok.
+    expect(within(tablo).getAllByRole('link').map((x) => [x.getAttribute('aria-label'), x.getAttribute('href')])).toEqual([['ORN-L-7 KAR etiketini bas', etiketMerkeziAdresi('kalite-durum', [44])]]);
     expect(screen.getByRole('heading', { name: 'Fason dönüşü kararları' })).toBeTruthy();
     expect(screen.getByText(/mal kabul GKK'sı yok; fason dönüşü kararları aşağıda/)).toBeTruthy();
     expect(screen.queryByText('Bu aralıkta yapılan GKK yok')).toBeNull();

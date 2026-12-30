@@ -1,7 +1,7 @@
 // 5678: kararın etiket listesi. Veriler uydurmadır.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { kararinEtiketleri } from './kurallar.ts';
+import { girisinSatirlari, kararinEtiketleri } from './kurallar.ts';
 
 const satir = (bakiyeId: number, konumKod: string, reddedilenKayitId: number | null = null) => ({ bakiyeId, lotNo: 'ORN-UL-1', konumKod, reddedilenKayitId });
 
@@ -13,4 +13,7 @@ test('kararın kendi yazdığı etiket önde durur ve yinelenmez; satır yoksa l
   const once = [{ tur: 'hatali-parca' as const, id: 7, ad: 'ORN-UL-1-H' }];
   assert.deepEqual(kararinEtiketleri([satir(1, 'K-01', 7), satir(3, 'K-03')], once).map((e) => [e.tur, e.id]), [['hatali-parca', 7], ['kalite-durum', 3]]);
   assert.deepEqual(kararinEtiketleri([]), []);
+});
+test('girişte kararını bekleyen hatalının etiketi basılmaz; kabul ve şartlı kabul basılır', () => {
+  assert.deepEqual(girisinSatirlari((['serbest', 'red', 'sartli'] as const).map((kaliteDurumu) => ({ kaliteDurumu }))).map((s) => s.kaliteDurumu), ['serbest', 'sartli']);
 });
