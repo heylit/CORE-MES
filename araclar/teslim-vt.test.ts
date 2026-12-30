@@ -9,9 +9,10 @@ import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  ekranDilimiMi, istemciyiOkuyanTestler, okuyanTestAdimi,
   ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
-import { araAc, araMetni } from './teslim-ara.ts';
+import { araAc, araAdimiMi, araMetni } from './teslim-ara.ts';
 import { surecDamgasi, YANINDA_DOSYASI } from './test-modul.ts';
 
 const SHA = 'a'.repeat(64);
@@ -399,6 +400,47 @@ test('istemciyeBakanSunucuTestleri: ana daldaki modül testlerinden istemci kayn
   } finally {
     rmSync(depo, { recursive: true, force: true });
   }
+});
+
+test('ekranDilimiMi (5102 D42): yalnız istemci/ ve ekran-testleri/; tanınmayan tek yol ve boş yama tam plana düşer', () => {
+  assert.equal(ekranDilimiMi(['istemci/src/moduller/stok/MalKabul.tsx', 'istemci/src/ortak/arayuz/a.css', 'ekran-testleri/mal-kabul-formu.spec.ts']), true);
+  for (const yol of ['sunucu/moduller/stok/servis.ts', 'sunucu/moduller/stok/a.test.ts', 'sunucu/gocler/20261113000000_x.sql', 'paylasilan/a.ts', 'arkon/web/a.ts', 'araclar/teslim-vt.ts', 'package.json', 'istemcix/a.ts', 'istemci/../sunucu/a.ts']) {
+    assert.equal(ekranDilimiMi(['istemci/src/moduller/stok/MalKabul.tsx', yol]), false, yol);
+  }
+  assert.equal(ekranDilimiMi([]), false);
+});
+
+test('istemciyiOkuyanTestler (5102 D42): metninde istemci kaynağı geçen sunucu ve paylaşılan testleri, modüle göre süzülmeden; okunamayan ağaç hatadır', () => {
+  const depo = mkdtempSync(join(tmpdir(), 'tmiv2-vt-okuyan-'));
+  try {
+    const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@yerel', ...a], { cwd: depo, encoding: 'utf8' });
+    assert.throws(() => istemciyiOkuyanTestler(depo), /istemciyi okuyan testler bulunamadı/);
+    git('init', '-q', '-b', 'ana');
+    for (const [yol, icerik] of [
+      ['sunucu/moduller/stok/stok.test.ts', "import { a } from '../../../istemci/src/moduller/recete-rota/a.ts';\n"],
+      ['paylasilan/b.test.ts', "readFileSync(join(kok, 'istemci', 'src', 'b.ts'));\n"],
+      ['sunucu/moduller/stok/servis.ts', '// istemci/src test olmayan dosyada\n'],
+      ['sunucu/moduller/stok/baska.test.ts', 'assert.ok(true);\n'],
+      ['araclar/c.test.ts', "readFileSync('istemci/src/c.ts');\n"],
+    ] as const) {
+      mkdirSync(join(depo, yol, '..'), { recursive: true });
+      writeFileSync(join(depo, yol), icerik);
+    }
+    git('add', '-A');
+    git('commit', '-q', '-m', 'ilk');
+    assert.deepEqual(istemciyiOkuyanTestler(depo), ['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  } finally {
+    rmSync(depo, { recursive: true, force: true });
+  }
+});
+
+test('okuyanTestAdimi (5102 D42): dosyalar tek node --test adımıdır, modül adımı sayılmaz; liste boşsa adım yok (dosyasız node --test bütün depoyu koşar)', () => {
+  assert.deepEqual(okuyanTestAdimi([]), []);
+  const [adim] = okuyanTestAdimi(['paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  assert.equal(adim?.ad, 'istemciyi okuyan sunucu testleri (2 dosya)');
+  assert.deepEqual(adim?.argv.slice(-3), ['--test', 'paylasilan/b.test.ts', 'sunucu/moduller/stok/stok.test.ts']);
+  assert.equal(araAdimiMi(adim?.argv ?? []), false);
+  assert.ok(istemciyiOkuyanTestler(process.cwd()).includes('sunucu/moduller/stok/stok.test.ts'), 'depodaki gerçek liste');
 });
 
 test('kararDosyalari (3221 a): dayanılan teslimlerin dosyaları da karara girer; istemci teslimi sunucuya dokunan teslimin üstündeyse kısa yol yok', () => {
