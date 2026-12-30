@@ -145,6 +145,15 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       assert.deepEqual(await sonuc(birlikte), await sonuc(`${bas} ${kez(`${kim}H1`)} ${kez(`d${karar}`)}`), birlikte);
     }
   });
+  test('5686: üst iş elinde kalanın hepsini hatalı ayırmışsa kolun kabulü eksik kalmaz (üretim lotu akışı açık)', async () => {
+    for (const [d, beklenen] of [
+      ['J8 R8 M5 H3 mK5', '5/0/3'], ['J8 R8 M5 H3 dK mK5', '8/0/0'], ['J8 R8 M5 H3 dR mK5', '5/0/3'], ['J8 R8 M5 H1 H1 H1 dK dK dK mK5', '8/0/0'], ['J8 R8 M5 K3 H3 dK mK5', '8/0/0'],
+      ['J8 R8 M5 mK2 H3 dW mK1', '6/0/2'], ['J8 R8 M5 H3 dK mK2', '5/0/3'],
+    ] as const) {
+      const r = await kos(true, d);
+      assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d}: ${r.lotlar}`);
+    }
+  });
   test('ana lot ve kolu aynı anda kabul edilince kilitlenmez, toplam aynıdır (iki ayar)', async () => {
     for (const lotlu of [true, false]) for (const d of ['J8 R8 M3 mK3|K5', 'J8 R8 M3 K5|mK3', 'J8 R8 M3 mR3 mK3|K5']) {
       const r = await kos(lotlu, d);
