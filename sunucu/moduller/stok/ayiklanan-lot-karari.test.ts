@@ -26,7 +26,7 @@ describe('ayıklanan parçanın kararı ve uygunsuzluğun kapanışı (gerçek P
   test('5722: bir kısmı reddedilmiş lotun bütün parçası bir kerede ayrılır', async () => {
     for (const d of [
       ['J8 R1 H8 dR', '0/0/8'], ['J8 R1 H8 dK', '8/0/0'], ['J8 R1 H8 dS', '0/8/0'], ['J8 R1 H1 H7 dR dR', '0/0/8'], ['J8 R1 H1 H7 dK dR', '1/0/7'], ['J8 M4 mR1 MB H8 dR', '0/0/8'],
-      ['J8 R3 H6 dR', '0/0/8'], ['J8 R3 H6 dK K3', '8/0/0 2'], ['J8 R3 H6 dR3k dK3', '3/0/5'], ['J8 R3 H6 dK3k dR3', '3/0/5'], ['J8 R3 H6 dI', '5/0/3'],
+      ['J8 R3 H6 dR', '0/0/8'], ['J8 R3 H6 dK K3', '8/0/0 2'], ['J8 R3 H6 dR3k dK3', '3/0/5'], ['J8 R3 H6 dK3k dR3', '3/0/5'], ['J8 R3 H6 dI', '5/0/3'], ['J8 R3 H6 dW', '6/0/2'], ['J8 R3 H6 dW3k dR3', '3/0/5'],
       ['B2 R3 H8 dR', '0/0/8'], ['B2 R3 H8 dK', '6/0/2', /dışında bir nedenle red/],
     ] as const) await olcul(true, d);
   });
