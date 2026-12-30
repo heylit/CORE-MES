@@ -82,6 +82,19 @@ describe('5630 hatalı çıkan parçadan sonra ret (gerçek PostgreSQL)', { time
     }
     await denge();
   });
+  test('5646: sonraki partinin reddi ölçüm kararını bekleyen üründen alınmaz; ölçüm kararı verilince o kadarı serbest kalır', async () => {
+    for (const lotlu of [false, true]) for (const [olaylar, urun, saglam] of [
+      ['10+4 20+4 30+4 M30 10?4 20+4 30+4 10onay H1 30+1 20+1 10?1 10ret', [4, 3, 1], [7, 0, 1]], ['30+4 20?4 10+4 20ret 10+4 20+4 30+4 M30 H1 30+3 20+3 10?3 10ret', [0, 3, 7], [3, 0, 7]],
+      ['10+4 20+4 30+4 M30 H1 30+1 20+1 10?1 10ret', [0, 3, 1], [3, 0, 1]], ['10+4 20+4 30+4 M30 H1 30+1 20+1 10?1 10onay', [1, 3, 0], [4, 0, 0]],
+    ] as const) {
+      const e = await ac(lotlu ? { lotlu: true } : {});
+      assert.deepEqual((await kos(e, olaylar)).urun, urun, olaylar);
+      const { id } = (await o().vt.tek<{ id: number }>("SELECT max(ayirma_id)::int AS id FROM uretim_sayimi WHERE emir_id = $1", [e.id]))!;
+      await olur(karar(id, { karar: 'saglam', adet: 3 }));
+      assert.deepEqual(await urunu(e), saglam, `${olaylar} S3`);
+    }
+    await denge();
+  });
   test('bölünmüş işte de ret tam yansır', async () => {
     const e = await ac({ baslat: 10 });
     await yurut(e, '10+10');

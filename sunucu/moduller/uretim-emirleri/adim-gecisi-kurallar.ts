@@ -23,6 +23,7 @@ const HALLER = ['serbest', 'bekleyen', 'red'] as const satisfies readonly GecisH
 // sayım, girildiği andan önce verilmiş kararla çözülmez.
 type Isaret = string;
 const isaretinAdimi = (i: Isaret): number => Number(/^\d+/.exec(i)![0]);
+const ayrilanMi = (i: Isaret): boolean => i.includes(':');
 const ayrilanIsareti = (isEmriId: number, ayirmaId: number): Isaret => `${String(isEmriId)}:${String(ayirmaId)}`;
 
 // Parçanın bir adımdan geçişi. kaynak, öncül başına bu parçaya girenlerdir; boş kalan öncülde sayılmamış demektir. birlikte: tek kalitede yazılmış
@@ -161,6 +162,9 @@ function yaklasma(y: Yer, fark: readonly number[]): { kazanc: number; enCok: num
 }
 // Geçişin kendi hâli, sonra her öncülünden gelenin hâli.
 const yuvaHalleri = (k: Katman): number[] => [k.red.length > 0 ? 2 : k.bekler.length > 0 ? 1 : 0, ...k.kaynak.map((o) => Math.max(0, ...o.map((b) => HALLER.indexOf(hali(b.katman)))))];
+const yuvaliKarisim = (yuvalar: readonly number[], a: Katman, b: Katman): Katman => katmanKur({ ...(yuvalar.includes(0) ? b : a), kaynak: a.kaynak.map((o, i) => (yuvalar.includes(i + 1) ? b.kaynak[i]! : o)) });
+// 5646: ölçüm kararını beklerken başka bir kararı da bekleyen ya da reddedilmiş olan.
+const olcumuDaBekler = (k: Katman): number => (k.butunBekler.length + k.butunRed.length > 1 && k.butunBekler.some(ayrilanMi) ? 1 : 0);
 // Parçanın bir adedinde düğümün kaç adedi değişir (katmanDegistir).
 function icPayi(k: Katman, d: Dugum): number {
   const b = k.dugum === d ? undefined : k.kaynak.flat().find((x) => katmanBul(x.katman, d) !== null);
@@ -827,6 +831,8 @@ export class AdimGecisi {
           const yakin = yaklasma(yer, fark), ileri = uzak === undefined ? { kazanc: 0, enCok: Infinity } : yaklasma(uzak, uzakFark);
           // Yerine başka işin parçası ilerlemiş sayılması, ilerideki yerin stoğuna da uymalıdır.
           if (yakin.kazanc <= 1e-9 || (kalan === null && ileri.kazanc < -1e-9)) return;
+          // Stokta bekleyen az diye kararları ayrı iki parça bir sayılmaz: sayılırsa ilk karar ölçüm kararını bekleyene işlenir.
+          if (kalan !== null && olcumuDaBekler(katmanDegistir(giden.katman, d, yuvaliKarisim(yuvalar, ic, kalan.katman))) + olcumuDaBekler(yuvaliKarisim(yuvalar, kalan.katman, ic)) > olcumuDaBekler(giden.katman) + olcumuDaBekler(kalan.katman)) return;
           adaylar.push({
             d, kalan, kalanlar, yigin, giden, yuvalar, m: Math.min(giden.adet, kalan === null ? Infinity : kalan.adet / pay, yakin.enCok, ileri.enCok),
             olcu: [-yakin.kazanc, -ileri.kazanc, uzak === undefined ? 1 : 0, yuvalar.length === icHalleri.length ? 0 : 1, ...(kalan === null ? [9, 0, 0, 0] : sira(kalan.katman)), ...sira(ic).map((x) => -x)],
@@ -847,7 +853,7 @@ export class AdimGecisi {
     const en = adaylar.sort((a, b) => a.olcu.reduce((f, x, i) => (f !== 0 ? f : x - b.olcu[i]!), 0) || (a.giden.katman.anahtar < b.giden.katman.anahtar ? -1 : 1))[0];
     if (en === undefined) return false;
     const { d, kalan, kalanlar, yigin, giden, yuvalar, m } = en, ic = katmanBul(giden.katman, d)!, pay = icPayi(giden.katman, d);
-    const karisim = (a: Katman, b: Katman): Katman => katmanKur({ ...(yuvalar.includes(0) ? b : a), kaynak: a.kaynak.map((o, i) => (yuvalar.includes(i + 1) ? b.kaynak[i]! : o)) });
+    const karisim = (a: Katman, b: Katman): Katman => yuvaliKarisim(yuvalar, a, b);
     const cikar = (y: Yigin, o: Oyek, n: number): void => { o.adet -= n; if (o.adet <= 1e-9) y.splice(y.indexOf(o), 1); };
     cikar(yigin, giden, m);
     if (kalan !== null) cikar(kalanlar, kalan, m * pay);
