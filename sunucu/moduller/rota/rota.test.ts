@@ -1770,8 +1770,8 @@ describe('rotalar (gerçek PostgreSQL)', () => {
       assert.equal(e.statusCode, 200, e.body);
       return e.json<{ uretimEmriId: number }>().uretimEmriId;
     };
-    const emirde = (emir: number) => vt().tx((db) => db.tek<{ id: number; yer: string; yapan: string; ad: string }>(
-      "SELECT id, muayene_yeri AS yer, muayene_yapan AS yapan, ad FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND muayene_yeri IS NOT NULL", [emir]));
+    const emirde = (emir: number) => vt().tx((db) => db.tek<{ id: number; yer: string; yapan: string; ad: string; sure: string | null }>(
+      "SELECT id, muayene_yeri AS yer, muayene_yapan AS yapan, ad, birim_sure_dk AS sure FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND muayene_yeri IS NOT NULL", [emir]));
     const bos = await emreKopyala();
     const randevulu = await emreKopyala();
     for (const e of [bos, randevulu]) assert.deepEqual([(await emirde(e))?.yer, (await emirde(e))?.yapan], ['bizde', 'musteri']);
@@ -1793,8 +1793,11 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     await uygula(bos);
     assert.deepEqual([(await emirde(bos))?.yapan, (await emirde(bos))?.ad], ['kurulus', 'Muayene 2']);
     const op = ba[1]!.opNo;
-    assert.ok((await uygula(randevulu)).includes(`OP ${String(op)}: muayene randevusu ya da kararı var, değiştirilmedi`));
-    assert.deepEqual([(await emirde(randevulu))?.yapan, (await emirde(randevulu))?.ad], ['musteri', 'Kaynağında muayene']);
+    // Rotanın da değiştirdiği adı ve yalnız emirdeki süreyi planlamacı değiştirmiş: ikisi de kalır, adım için tek satır yazılır (5540'ın satırları eklenmez).
+    await vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET ad = 'ORN emirdeki ad', birim_sure_dk = 7 WHERE uretim_emri_id = $1 AND muayene_yeri IS NOT NULL", [randevulu]));
+    const { degisenler } = JSON.parse(await uygula(randevulu)) as { degisenler: string[] };
+    assert.deepEqual(degisenler.filter((x) => x.includes(`OP ${String(op)}`)), [`OP ${String(op)}: muayene randevusu ya da kararı var, değiştirilmedi`]);
+    assert.deepEqual([(await emirde(randevulu))?.yapan, (await emirde(randevulu))?.ad, Number((await emirde(randevulu))?.sure)], ['musteri', 'ORN emirdeki ad', 7]);
   });
 
   // 4477 D2a (Test T8, T10): fasonda dönüşte kontrol ve kontrol beklemesi (gün) saklanır, korunur, revizyona ve emre kopyalanır.
