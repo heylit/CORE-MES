@@ -1747,12 +1747,25 @@ export async function bitisiGeriAl(
 
 // Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan
 // kapatılmıştır.
-async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<GeriAlinanKapanis> {
-  const k = await sorgular.kapanisBul(db, await sorgular.hataliKolunEmri(db, id), true) ?? await sorgular.kapanisBul(db, id, true);
+async function kapanisHali(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri, kilit: boolean) {
+  const k = await sorgular.kapanisBul(db, await sorgular.hataliKolunEmri(db, id), kilit) ?? await sorgular.kapanisBul(db, id, kilit);
   const onayVar = k !== null && (k.durum === 'tamam' || k.kaliteKisiId !== null || k.mudurKisiId !== null);
-  if (k !== null && !onayVar) await sorgular.kapanisSurumuArtir(db, k.uretimEmriId, k.surum);
   const kontrol = hepsi.find((i) => i.sira > adim.sira && i.durum === 'tamam' && kontrolAdimiMi(i));
-  return { onayVar, elleKapandi: !hepsi.some((i) => i.bitis === bitis), bitenKontrolOpNo: kontrol?.opNo ?? null };
+  return { k, hal: { onayVar, elleKapandi: !hepsi.some((i) => i.bitis === bitis), bitenKontrolOpNo: kontrol?.opNo ?? null } satisfies GeriAlinanKapanis };
+}
+async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<GeriAlinanKapanis> {
+  const { k, hal } = await kapanisHali(db, id, bitis, hepsi, adim, true);
+  if (k !== null && !hal.onayVar) await sorgular.kapanisSurumuArtir(db, k.uretimEmriId, k.surum);
+  return hal;
+}
+// 5623: eksik bitmiş operasyon "Devam et" ile açılamıyorsa nedeni; kilit almaz, yazmaz. Adedine bakmaz.
+export async function geriAlmaEngeli(db: Db, id: number, isEmriId: number): Promise<string | null> {
+  const emir = await sorgular.emirBul(db, id), hepsi = await sorgular.isEmirleriGetir(db, [id]), adim = hepsi.find((i) => i.id === isEmriId);
+  if (emir === null || adim === undefined) return null;
+  if (kontrolAdimiMi(adim)) return KONTROL_ADIMI_KALITEDEN;
+  if (emir.durum === 'bitti' && (adim.saglamAdet ?? 0) === 0 && (await hataliKolKararlari(db, [id])).length > 0) return GERI_AL_HURDAYLA_KAPANDI;
+  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: false }, adim, null, emir.durum === 'bitti' ? (await kapanisHali(db, id, emir.bitis, hepsi, adim, false)).hal : null);
+  return ihlal ?? ((await sorgular.sonBitirmeKaydi(db, isEmriId)) === null ? GERI_AL_TERMINALDEN_DEGIL : null);
 }
 
 // Sağlam sayım satırı yazılır, sonra aynı işlemde dinleyicilere bildirilir (kart #1289; stok girişi). Dinleyicilerin uyarısı döner.

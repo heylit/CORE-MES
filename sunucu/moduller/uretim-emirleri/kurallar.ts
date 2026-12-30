@@ -177,6 +177,81 @@ export function bitisiGeriAlIhlali(
   if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;
   return kapanis.bitenKontrolOpNo === null ? null : geriAlKontrolBitti(kapanis.bitenKontrolOpNo);
 }
+// 5623: "Ayrı ilerler" denmiş parti öteki dalın parçasını üst işten alır. Üst işte birleşmeden önce gelen, partinin bölündüğü operasyona varmayan
+// ve yol üstündeki partilerin yapmadığı operasyonlar öteki daldır. Birleşme ve sonrası, ancak öteki dal sonradan yeniden açılmışsa sayılır: düzeltme sırayla ilerler.
+interface EksikDalEmri { id: number; ustId: number | null; no: string; bolunmeSira: number | null; adet: number; durum: string; arsiv: boolean; birlesti: boolean; birlesmeOpNo: number | null; telafili: boolean; hurdaKolu: boolean; sonSaglam: number }
+interface EksikDalAdimi { id: number; emirId: number; opNo: number; sira: number; tur: string; durum: string; dal: string | null; saglam: number; bekleyen: number; hurda: number; onceki: readonly number[]; acilmis: boolean }
+export interface DalAdayi { emirId: number; adim: EksikDalAdimi; oncekiler: ReadonlySet<number>; partiler: string[]; gelebilecek: number | null; aileEksigi: number | null }
+export function eksikDalAdaylari(kollar: readonly { id: number; opNo: number }[], emirler: readonly EksikDalEmri[], adimlar: readonly EksikDalAdimi[]): DalAdayi[] {
+  const emir = new Map(emirler.map((e) => [e.id, e])), adim = new Map(adimlar.map((a) => [a.id, a]));
+  const cocuklar = grupla(emirler, (e) => e.ustId), adimlari = grupla(adimlar, (a) => a.emirId);
+  const once = new Map<number, ReadonlySet<number>>();
+  const oncekiler = (id: number): ReadonlySet<number> => {
+    let s = once.get(id);
+    if (s === undefined) { s = new Set((adim.get(id)?.onceki ?? []).flatMap((o) => [o, ...oncekiler(o)])); once.set(id, s); }
+    return s;
+  };
+  const hurda = (l: readonly EksikDalAdimi[]): number => l.reduce((n, a) => n + a.hurda, 0);
+  const altlar = (id: number): EksikDalEmri[] => (cocuklar.get(id) ?? []).filter((c) => c.durum !== 'iptal' && !c.hurdaKolu);
+  const oncekiHurda = (e: EksikDalEmri, opNo: number): number => { const l = adimlari.get(e.id) ?? [], b = l.find((a) => a.opNo === opNo); return hurda(b === undefined ? l : l.filter((a) => a.sira < b.sira)); };
+  // Partinin (ve partilerinin) birleşmeye getirebileceği parça.
+  const partiden = (e: EksikDalEmri, opNo: number): number => e.adet - oncekiHurda(e, opNo) + altlar(e.id).filter((c) => !c.birlesti).reduce((n, c) => n + partiden(c, opNo), 0);
+  const partininHurdasi = (e: EksikDalEmri, opNo: number): number => oncekiHurda(e, opNo) + altlar(e.id).filter((c) => !c.birlesti).reduce((n, c) => n + partininHurdasi(c, opNo), 0);
+  // Üst işin kendi dalından ve partilerinden birleşmeye gelebilecek parça: öteki daldan fazlası istenmez. Kendi dalında son biten operasyonun sağlamı,
+  // ondan sonra ayrılanlarla birlikte; açık operasyonların ve o sağlamın
+  // içinden sonra ayrılmış partinin hurdası düşülür. Kendi dalı daha bitmemişse işin adedi.
+  const gelebilecek = (ata: EksikDalEmri, kendiDal: readonly EksikDalAdimi[], opNo: number): number => {
+    const biten = kendiDal.filter((a) => a.durum === 'tamam').at(-1), sira = biten?.sira ?? 0, atanin = adimlari.get(ata.id) ?? [];
+    const sonra = altlar(ata.id).filter((c) => (biten === undefined || (c.bolunmeSira ?? 0) <= sira) && (!c.birlesti || (atanin.find((a) => a.opNo === c.birlesmeOpNo)?.sira ?? 0) > sira));
+    const icinden = altlar(ata.id).filter((c) => biten !== undefined && !c.birlesti && (c.bolunmeSira ?? 0) > sira);
+    return (biten === undefined ? ata.adet : biten.saglam + biten.bekleyen) - hurda(kendiDal.filter((a) => a.sira > sira)) + sonra.reduce((n, c) => n + partiden(c, opNo), 0) - icinden.reduce((n, c) => n + partininHurdasi(c, opNo), 0);
+  };
+  // İş ve bütün partileri bittiyse, gelebilecek parçadan son operasyonda sağlam çıkmayan; birleşme ve sonrasının hurdası eksik değildir. Sürüyorsa null.
+  const aileEksigi = (ata: EksikDalEmri, gelen: number, opNo: number): number | null => {
+    let eksik = gelen;
+    for (const yigin = [ata]; yigin.length > 0;) {
+      const e = yigin.pop()!;
+      if (e.durum !== 'bitti') return null;
+      const l = adimlari.get(e.id) ?? [], b = l.find((a) => a.opNo === opNo);
+      eksik -= e.sonSaglam + (b === undefined ? 0 : hurda(l.filter((a) => a.sira >= b.sira)));
+      yigin.push(...altlar(e.id).filter((c) => !c.birlesti));
+    }
+    return eksik;
+  };
+  const sonuc = new Map<number, DalAdayi>();
+  for (const kol of kollar) {
+    const yapilan = new Set((adimlari.get(kol.id) ?? []).map((a) => a.opNo));
+    for (let alt = emir.get(kol.id), ata = alt?.ustId == null ? undefined : emir.get(alt.ustId); alt !== undefined && ata !== undefined; alt = ata, ata = ata.ustId === null ? undefined : emir.get(ata.ustId)) {
+      const atanin = adimlari.get(ata.id) ?? [], birlesme = atanin.find((a) => a.tur === 'rota' && a.opNo === kol.opNo), bolunen = atanin.find((a) => a.sira === alt!.bolunmeSira);
+      if (birlesme !== undefined && ata.durum !== 'iptal' && !ata.arsiv && !ata.telafili) {
+        const kendi = bolunen === undefined ? new Set<number>() : new Set([bolunen.id, ...oncekiler(bolunen.id)]);
+        const oteki = atanin.filter((a) => oncekiler(birlesme.id).has(a.id) && !kendi.has(a.id) && !yapilan.has(a.opNo));
+        const ortak = oteki.some((a) => a.acilmis) ? atanin.filter((a) => a.id === birlesme.id || oncekiler(a.id).has(birlesme.id)) : [];
+        const gelen = gelebilecek(ata, atanin.filter((a) => oncekiler(birlesme.id).has(a.id) && !oteki.includes(a)), kol.opNo), eksigi = aileEksigi(ata, gelen, kol.opNo);
+        for (const a of [...oteki, ...ortak]) {
+          if (a.tur !== 'rota' || a.durum !== 'tamam') continue;
+          const aday = sonuc.get(a.id) ?? { emirId: ata.id, adim: a, oncekiler: oncekiler(a.id), partiler: [], gelebilecek: oteki.includes(a) ? gelen : null, aileEksigi: eksigi };
+          aday.partiler.push(emir.get(kol.id)!.no);
+          sonuc.set(a.id, aday);
+        }
+      }
+      for (const a of atanin) yapilan.add(a.opNo);
+    }
+  }
+  return [...sonuc.values()];
+}
+// Gerekenden az sayılmış operasyonlardan ilki. Öncesinde eksik operasyon varsa sıra ona gelir; iki ayrı dalda eksik varsa ikisi de döner. gereken: çıkabilecek sağlam;
+// hurda eksik sayılmaz. İş bütünüyle bittiyse eksik, son operasyonda eksik kalan adedi aşmaz; orada eksik yoksa ürün tamdır.
+export interface EksikDal { isEmriId: number; emirId: number; opNo: number; sayilan: number; gereken: number; eksik: number; partiler: string[] }
+export function eksikDallar(adaylar: readonly DalAdayi[], hedefler: ReadonlyMap<number, number>): EksikDal[] {
+  const eksikler = adaylar.flatMap((d): (EksikDal & { oncekiler: ReadonlySet<number> })[] => {
+    const { id, opNo, saglam, bekleyen, hurda } = d.adim, gereken = Math.min((hedefler.get(id) ?? 0) - hurda, d.gelebilecek ?? Infinity), sayilan = saglam + bekleyen;
+    const eksik = Math.min(gereken - sayilan, d.aileEksigi ?? Infinity);
+    return eksik <= 0 ? [] : [{ isEmriId: id, emirId: d.emirId, opNo, sayilan, gereken, eksik, partiler: [...d.partiler].sort((a, b) => a.localeCompare(b, 'tr')), oncekiler: d.oncekiler }];
+  });
+  const idler = eksikler.map((e) => e.isEmriId);
+  return eksikler.filter((e) => !idler.some((o) => e.oncekiler.has(o))).map(({ oncekiler: _, ...e }) => e);
+}
 export const ROTASIZ_EMIR_KAPALI = 'Rotasız üretim emri ayarlardan kapalı: emri Reçete ve Rota\'dan açın.';
 
 

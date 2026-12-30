@@ -1988,3 +1988,6 @@ export {
   karsilastirilacakKokler,
   malzemeliAdimlar,
 } from './sorgular/aile/sorgular.ts';
+// 5623: "Bakılacak işler" listesinin eksik bitmiş öteki dalı.
+export { eksikKalanDallar } from './eksik-dal.ts';
+export type { EksikDal } from './kurallar.ts';
