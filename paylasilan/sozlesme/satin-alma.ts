@@ -786,6 +786,8 @@ export const talepSemasi = z.object({
   siparisIptalUyarisi: z.string().nullable().optional(),
   // 4898: süren talepte üretim emri iptal edilen kalemler; yoksa alan gelmez. Yalnız çıkışta.
   iptalEmirler: z.array(z.object({ kalemId: uuid, emirNo: z.string() })).optional(),
+  // İptal emirli talepte emre bağlı bütün kalemler ("1/3 kalem" sayısının paydası). Yalnız çıkışta.
+  emirliKalemler: z.array(uuid).optional(),
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
@@ -1452,6 +1454,8 @@ export const talebimSemasi = z.object({
     emreRezerve: z.boolean().optional(),
     // 4898: kalemin iptal edilen emri (birleşen kaynağın ya da fason adımın emri olabilir); emri sürüyorsa gelmez.
     iptalEmirNo: z.string().optional(),
+    // Emri iptal edilen kalemin siparişte gelmemiş kalanı ve beklendiği gün; kapatılan ya da iptal edilen siparişinki sayılmaz.
+    iptalBekleyen: z.array(z.object({ no: z.string().nullable(), miktar: z.string(), birim: z.string(), termin: z.string().nullable() })).optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
     siparisTermini: z.string().nullable().optional(),
     // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.
@@ -1624,6 +1628,15 @@ const emirMalzemeOnerisiSemasi = z.object({
   // Bu emre bağlı açık alım; kalite: gelmiş, girişte karar bekliyor.
   acik: z.array(z.object({ tur: z.enum(['talep', 'siparis', 'kalite']), no: z.string(), miktar: z.number() })),
   baskaEmir: z.number(),
+  // Öneriyi sınırlayan başka emir alımları tek tek (toplamı `baskaEmir`). Emrin hâli: 'iptal' ihtiyacı biten, 'suruyor' ihtiyacı başka emirde
+  // süren iptaldir. `dusulen` öneriden gerçekten düşülen miktar. Tedarikçi ve fiyat taşımaz; sınırlayan alım yoksa alan gelmez.
+  baskaAlimlar: z.object({
+    dusulen: z.number(),
+    satirlar: z.array(z.object({
+      tur: z.enum(['talep', 'siparis', 'kalite']), no: z.string(), emirNo: z.string(), emirHali: z.enum(['acik', 'bitti', 'iptal', 'suruyor']),
+      miktar: z.number(), termin: z.string().nullable(),
+    })),
+  }).optional(),
   anaIs: z.number(),
   bagsiz: z.number(),
   baskaBirim: z.array(z.object({ miktar: z.number(), birim: z.string() })),

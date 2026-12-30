@@ -105,6 +105,56 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
     assert.equal(await miktar(b, ham), 10);
   });
 
+  test('5672 K1-K3, K10, K12: iptal edilen emrin bekleyen siparişi kendisi, emri, hâli ve terminiyle gelir; kalanı kapatılınca miktar geri gelir', async () => {
+    const ham = await kartAc('hammadde');
+    const [a, b] = [await emirAc(ham, 5), await emirAc(ham, 6)];
+    const [ilk, ikinci] = [await siparisVer(ham, '20', a), await siparisVer(ham, '30', a)];
+    assert.equal('baskaAlimlar' in await satir(b, ham), false, 'mal kendi emrine gerekliyken öneriden düşen yok');
+    await iptal(a);
+    const siparis = async (id: number) => (await sahip().tek<{ no: string; talepId: string }>(
+      'SELECT p.no, p.talep_id AS "talepId" FROM satin_alma_siparis p JOIN satin_alma_siparis_satiri r USING (talep_id, teklif_id) WHERE r.id = $1', [id]))!;
+    const [s1, s2] = [await siparis(ilk), await siparis(ikinci)];
+    // Sözü geçen gün kayıtta geçmişe alınır; siparişler geçmiş günle açılamaz.
+    await sahip().sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2026-02-03' WHERE talep_id = $1", [s1.talepId]);
+    const no = (await sahip().tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [a]))!.no;
+    const s = await satir(b, ham);
+    assert.deepEqual([s.miktar, s.baskaEmir, s.baskaAlimlar?.dusulen], [10, 50, 50]);
+    const alim = (x: { no: string }, miktar: number, termin: string) => ({ tur: 'siparis', no: x.no, emirNo: no, emirHali: 'iptal', miktar, termin });
+    assert.deepEqual([...s.baskaAlimlar!.satirlar].sort((x, y) => x.miktar - y.miktar), [alim(s1, 20, '2026-02-03'), alim(s2, 30, '2027-01-20')], 'tedarikçi adı ve fiyat yok');
+    await sahip().sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = no, logo_kapatma_durumu = 'bekliyor' WHERE talep_id = ANY($1::uuid[])", [[s1.talepId, s2.talepId]]);
+    const kapali = await satir(b, ham);
+    assert.deepEqual([kapali.miktar, kapali.baskaEmir, 'baskaAlimlar' in kapali], [60, 0, false]);
+  });
+
+  test('5672: boştaki mala güvenip istemeyen emir, sonra açılan emrin önerisini sıfırlamaz; istenince ikisi de karşılanır', async () => {
+    const ham = await kartAc('hammadde');
+    const eski = await emirAc(ham, 5);
+    await siparisVer(ham, '50', eski);
+    await iptal(eski);
+    await giris(ham, '20');
+    const a = await emirAc(ham, 7);
+    assert.deepEqual([await miktar(a, ham), (await satir(a, ham)).hesap?.stoktan], [0, 20]);
+    const b = await emirAc(ham, 5);
+    assert.deepEqual([await miktar(b, ham), await miktar(a, ham)], [50, 50], 'toplam 120, stok 20, yolda 50: eksik 50');
+    assert.equal((await satir(a, ham)).hesap!.stoktan + (await satir(b, ham)).hesap!.stoktan, 20, 'stok iki kez sayılmaz');
+    await talepAc(ham, '50', b);
+    assert.deepEqual([await miktar(b, ham), await miktar(a, ham)], [0, 0]);
+  });
+
+  test('5672: iptal edilen emrin siparişi açılmamış talebi ve girişte karar bekleyen malı da türüyle gelir, termini yoktur', async () => {
+    const ham = await kartAc('hammadde');
+    await sahip().sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-ORN-2', 'karantina' FROM stok_depo d WHERE d.kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum k WHERE k.depo_id = d.id AND k.tur = 'karantina')");
+    await sahip().sorgu('UPDATE malzeme_katalog_karti SET gkk_gerekli = true WHERE no = $1', [ham]);
+    const [a, b] = [await emirAc(ham, 5), await emirAc(ham, 6)];
+    const t = await talepAc(ham, '10', a);
+    await giris(ham, '40', await siparisVer(ham, '40', a));
+    await iptal(a);
+    const s = await satir(b, ham);
+    assert.deepEqual([s.miktar, s.baskaEmir], [10, 50]);
+    assert.deepEqual(s.baskaAlimlar!.satirlar.map((x) => [x.tur, x.miktar, x.emirHali, x.termin]).sort(), [['kalite', 40, 'iptal', null], ['talep', 10, 'iptal', null]]);
+    assert.equal(s.baskaAlimlar!.satirlar.find((x) => x.tur === 'talep')!.no, t.no);
+  });
+
   test('12 (Ş2): girişte karar bekleyen istenmez, kabulde ikinci kez düşülmez, reddedilen geri istenir', async () => {
     await sahip().sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-ORN', 'karantina' FROM stok_depo d WHERE d.kod = 'ANA'");
     const gkkli = async () => {

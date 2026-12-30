@@ -1872,11 +1872,28 @@ export function kalemSiparisTerminleri(talepler: Iterable<Pick<Talep, 'karar'>>)
   }
   return m;
 }
+// Kalemin siparişte gelmemiş kalanı, sipariş sipariş. Kalanı kapatılan ya da Logo'da iptal edilen siparişten mal beklenmez. İade edilenin yenisi
+// iade gününden beklenir (sorgular.ts SIPARIS_SATIRI_GELISI ile aynı kural).
+export interface KalemBekleyeni { no: string | null; miktar: string; birim: string; termin: string | null }
+export function kalemBekleyenleri(talepler: Iterable<Pick<Talep, 'karar'>>): Map<string, KalemBekleyeni[]> {
+  const m = new Map<string, KalemBekleyeni[]>();
+  for (const sip of [...talepler].flatMap((t) => t.karar?.siparisler ?? [])) {
+    if ((sip.logo?.kapatmaDurumu ?? null) !== null || (sip.logo?.iptalDurumu ?? null) !== null) continue;
+    for (const r of sip.satirlar) {
+      const kalan = kalanMiktar(r.miktar, r.teslimAlinan);
+      if (kalan === '0') continue;
+      const soz = (r.beklenenTeslim ?? sip.beklenenTeslim) || null;
+      const termin = soz !== null && r.iadeBekleme != null && r.iadeBekleme > soz ? r.iadeBekleme : soz;
+      m.set(r.kalemId, [...(m.get(r.kalemId) ?? []), { no: (sip.no ?? sip.siparisNo) || null, miktar: kalan, birim: r.birim, termin }]);
+    }
+  }
+  return m;
+}
 export function talebim(
   t: TalepCikisi, baglar: ReadonlyMap<string, KalemBagi> = new Map(), karsiliklar: ReadonlyMap<string, BirimKarsiligi> = new Map(),
   ozellikler: ReadonlyMap<string, KalemOzelligi> = new Map(), kabuller: ReadonlyMap<string, KalemKabulu> = new Map(),
   sartli: ReadonlyMap<string, SartliAlternatif[]> = new Map(), siparisTerminleri: ReadonlyMap<string, { gun: string; pay: number }> = new Map(),
-  gelenler: ReadonlyMap<string, string | null> = new Map(),
+  gelenler: ReadonlyMap<string, string | null> = new Map(), bekleyenler: ReadonlyMap<string, KalemBekleyeni[]> = new Map(),
 ): Talebim {
   const bag = (id: string): KalemBagi => baglar.get(id) ?? { uygulanan: null, fasonAdim: null };
   const kaynakta = new Set((t.kaynaklar ?? []).flatMap((x) => x.kalemIdleri));
@@ -1894,7 +1911,7 @@ export function talebim(
       uygulanan: bag(k.id).uygulanan, ...(bag(k.id).uygulananRevizyon ? { uygulananRevizyon: bag(k.id).uygulananRevizyon } : {}), ...(bag(k.id).uygulananNo == null ? {} : { uygulananMalzemeNo: bag(k.id).uygulananNo! }), ...(kaynakta.has(k.id) ? { kilit: 'birlesik' as const } : bag(k.id).kilit === undefined ? {} : { kilit: bag(k.id).kilit! }), ...(bag(k.id).uygulananKod ? { uygulananKod: bag(k.id).uygulananKod, uygulananAd: bag(k.id).uygulananAd ?? null } : {}), ...(bag(k.id).parcaHali === undefined ? {} : { parcaHali: bag(k.id).parcaHali }), fasonAdim: bag(k.id).fasonAdim, ...kalemTerminEmriGorunumu(t, bag(k.id).kendi), siparisTermini: siparisTerminleri.get(k.id)?.gun ?? null, gelenMiktar: gelenler.get(k.id) ?? null, ...(siparisTerminleri.has(k.id) ? { siparisPayAdedi: siparisTerminleri.get(k.id)!.pay } : {}), karsilik: karsiliklar.get(k.id) ?? null, malzeme: talepEdeneOzelligi(ozellikler.get(k.id)), ...kabuller.get(k.id),
       ...(bag(k.id).musteriTermini === undefined ? {} : { musteriTermini: bag(k.id).musteriTermini }),
       ...(bag(k.id).rezerveEdilmez === true ? { emreRezerve: false } : {}),
-      ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no } : {}),
+      ...(emirIptali !== undefined && bag(k.id).emir?.iptal === true ? { iptalEmirNo: bag(k.id).emir!.no, iptalBekleyen: bekleyenler.get(k.id) ?? [] } : {}),
       ...(sartli.has(k.id) ? { sartliAlternatifler: sartli.get(k.id)! } : {}) })),
   };
 }
@@ -2012,6 +2029,7 @@ export function herkesGorunumu(b: Talebim): Talebim {
       ihtiyacTarihi: k.ihtiyacTarihi ?? null, uretimEmriNo: k.uretimEmriNo ?? null, siparisTermini: k.siparisTermini ?? null, gelenMiktar: k.gelenMiktar ?? null,
       ...(k.siparisPayAdedi === undefined ? {} : { siparisPayAdedi: k.siparisPayAdedi }),
       ...(k.iptalEmirNo === undefined ? {} : { iptalEmirNo: k.iptalEmirNo }),
+      ...(k.iptalBekleyen === undefined ? {} : { iptalBekleyen: k.iptalBekleyen.map((x) => ({ no: x.no, miktar: x.miktar, birim: x.birim, termin: x.termin })) }),
     })),
   };
 }
