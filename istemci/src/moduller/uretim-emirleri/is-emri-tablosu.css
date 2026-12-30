@@ -1,0 +1,67 @@
+/* Emir sayfasının iş emirleri (5661). Ölçüleri ortak `sikisik` tablo verir; burada yalnız hücre içerikleri vardır. */
+.tc-iet { display: grid; gap: var(--b-2); min-inline-size: 0; }
+.tc-iet > * { min-inline-size: 0; }
+.tc-iet-is { display: inline-flex; align-items: baseline; gap: var(--b-2); font-weight: 600; }
+.tc-iet-ad { display: grid; justify-items: start; gap: var(--b-1); min-inline-size: 0; }
+.tc-iet-ad small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+
+/* Durumun altında neden ve uyarılar kendi satırındadır; basılan alan (StatuHucresi) hücrenin tamamıdır. */
+.tc-iet-durum { display: grid; justify-items: start; gap: var(--b-1); }
+.tc-iet-durum > .tc-dh-yalitik { inline-size: 100%; }
+.tc-iet-neden, .tc-iet-konu-alt { max-inline-size: calc(var(--yazi-s) * 11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--yazi-xs); }
+[data-kip="kart"] :is(.tc-iet-neden, .tc-iet-konu-alt) { max-inline-size: 100%; white-space: normal; }
+/* Not sütunu yan sütunları ekrandan itmesin: yazanın adı ipucunda ve pencerededir. */
+.tc-iet .tc-dh-not { min-inline-size: 0; max-inline-size: calc(var(--yazi-s) * 10); }
+.tc-iet [data-kip="kart"] .tc-dh-not { max-inline-size: none; }
+.tc-iet .tc-tablo-kap:not([data-kip="kart"]) .tc-am-sd-kisi { display: none; }
+.tc-iet-uyari { color: var(--hold); }
+
+.tc-iet-konu {
+  display: grid; align-content: center; justify-items: start; gap: 0; inline-size: 100%; min-block-size: var(--dugme-boy); padding: 0; border: 0; border-radius: var(--yari-1);
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.tc-iet-konu-sayi { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
+.tc-iet-konu .tc-simge { flex: none; inline-size: var(--b-4); block-size: var(--b-4); }
+.tc-iet-konu[data-ton='tamam'] .tc-iet-konu-sayi { color: var(--run); }
+.tc-iet-konu[data-ton='uyari'] .tc-iet-konu-sayi { color: var(--hold); }
+.tc-iet-konu[data-ton='hata'] .tc-iet-konu-sayi { color: var(--stop); }
+.tc-iet-konu[data-ton='pasif'] .tc-iet-konu-sayi { color: var(--muted); }
+.tc-iet-konu .tc-iet-konu-sayi > .tc-simge:last-child { color: var(--muted); }
+.tc-iet-konu:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: 0; }
+.tc-tablo td:has(> .tc-iet-konu) { position: relative; }
+.tc-tablo td > .tc-iet-konu::after { content: ''; position: absolute; inset: 0; }
+.tc-tablo td:has(> .tc-iet-konu:hover) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+.tc-iet-sayi { display: grid; justify-items: end; gap: 0; font-variant-numeric: tabular-nums; }
+.tc-iet-sayi small { color: var(--hold); font-size: var(--yazi-xs); }
+.tc-iet-yer { gap: 0; }
+.tc-iet-yer > *, .tc-iet-yer .tc-emir-yigin { min-inline-size: 0; }
+.tc-iet-yer .tc-emir-yigin, .tc-iet-zaman, .tc-iet-zaman .tc-emir-yigin { gap: 0; }
+.tc-iet-yer .tc-emir-yigin > .tc-ie-kaynak-bos:not(:first-child), .tc-iet-zaman .tc-ie-kaynak-bos, .tc-iet-yer small, .tc-iet-zaman small { font-size: var(--yazi-xs); }
+.tc-iet-yer small:not(.tc-iet-uyari), .tc-iet-zaman small { color: var(--muted); }
+.tc-iet-yer .tc-iet-uyari { max-inline-size: calc(var(--yazi-s) * 14); white-space: normal; }
+
+.tc-iet-suzgec { list-style: none; display: flex; flex-wrap: wrap; gap: var(--b-1); margin: 0; padding: 0; }
+.tc-iet-suzgec button {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma-yogun); padding: 0 var(--b-3); border: thin solid var(--edge2); border-radius: var(--yari-tam);
+  background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer;
+}
+.tc-iet-suzgec button[aria-pressed='true'] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-iet-suzgec button:focus-visible { outline: var(--cizgi) solid var(--hazard-ink); outline-offset: var(--cizgi); }
+@media (pointer: coarse), (max-width: 1023px) { .tc-iet-suzgec button, .tc-iet-konu { min-block-size: var(--dokunma); } }
+
+/* Telefonda durum süzgeci tek satırda yana kayar; hazırlık ve kontrol kartta yan yanadır. */
+@media (max-width: 767px) {
+  .tc-iet .tc-tablo-arac:has(.tc-iet-suzgec) > *, .tc-iet-suzgec { min-inline-size: 0; max-inline-size: 100%; }
+  .tc-iet-suzgec { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tc-iet-suzgec li { flex: none; }
+}
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr:has(> td > .tc-iet-konu) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr:has(> td > .tc-iet-konu) > td:is(.tc-tablo-kart-baslik, [data-sutun="durum"]) { grid-column: 1 / -1; }
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td:is([data-sutun="hazirlik"], [data-sutun="kontrol"]):has(> .tc-iet-konu) { flex-wrap: wrap; row-gap: 0; justify-content: flex-start; align-content: flex-start; align-self: stretch; }
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td > .tc-iet-konu { align-content: start; margin-block: calc(var(--b-2) * -1); padding-block: var(--b-3) var(--b-1); }
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td[data-sutun="hazirlik"]:has(> .tc-iet-konu) { grid-column: 1; }
+.tc-iet [data-kip="kart"][data-kompakt] .tc-tablo tr > td[data-sutun="kontrol"]:has(> .tc-iet-konu) { grid-column: 2; }
+
+.tc-iet-pencere { display: grid; gap: var(--b-3); }
+.tc-iet-nedenler { margin: 0; padding-inline-start: var(--b-5); }

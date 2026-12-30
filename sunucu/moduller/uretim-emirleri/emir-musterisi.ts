@@ -32,6 +32,18 @@ export async function emirlerinMusterileri(db: Db, emirIdleri: readonly number[]
   return new Map([...sonuc].map(([id, l]) => [id, [...l].sort((a, b) => a - b)]));
 }
 
+// Emrin karşıladığı siparişlerin müşterideki numaraları (yazılmamış olan girmez); yetki denetlemez.
+export async function emirlerinMusteriSiparisNolari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, string[]>> {
+  const baglar = (await emirMusteriBaglari(db, [...new Set(emirIdleri)])).filter((b) => b.siparisSatiriId !== null);
+  const satirlar = await siparisSatiriOzetleri(db, baglar.map((b) => b.siparisSatiriId!));
+  const sonuc = new Map<number, string[]>();
+  for (const b of baglar) {
+    const no = satirlar.get(b.siparisSatiriId!)?.musteriSiparisNo;
+    if (no) sonuc.set(b.emirId, [...new Set([...(sonuc.get(b.emirId) ?? []), no])]);
+  }
+  return sonuc;
+}
+
 // Açılan emrin girdilerinde başka müşterinin malı: emir açılır, malın bu işe verilemeyeceği baştan söylenir.
 export async function girdiSahibiUyarisi(db: Db, uretimEmriId: number, isEmriIdleri: readonly number[]): Promise<string[]> {
   const girdiler = isEmriIdleri.length === 0 ? [] : await adimGirdileriTopluGetir(db, isEmriIdleri);

@@ -289,12 +289,15 @@ export const reworkLotuBul = async (db: Db, kayitId: number): Promise<number | n
   (await db.tek<{ id: number }>(`SELECT s.alt_refakat_partisi_id AS id FROM stok_refakat_partisi r JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = r.id AND s.tur = 'rework'
       WHERE r.hatali_kaydi_id = $1 ORDER BY s.id LIMIT 1`, [kayitId]))?.id ?? null;
 // Kararlı kaydın parçası: kararın açtığı son teslim ile parçayı taşıyan lotun (reworkte -W, redde -H) durduğu yer. Kabulde -H boştur, yer yoktur.
+// 5678: lotun (r) kırmızısından parça bırakıldı: uygunsuzluk serbest ya da şartlı bıraktı. Sonradan yeniden kırmızı olsa da hatalı kaydın reddi değildir.
+export const REDDI_BOZULDU = `EXISTS (SELECT 1 FROM stok_hareketi q JOIN stok_parti qp ON qp.id = q.parti_id WHERE qp.refakat_partisi_id = r.id
+              AND q.kaynak_kalite_durumu = 'red' AND q.hedef_konum_id IS NOT NULL AND q.hedef_kalite_durumu IS DISTINCT FROM 'red')`;
 export interface KararSonrasiYer {
-  kayitId: number; konumAd: string | null; istasyonId: number | null; teslimNo: string | null; teslimDurumu: string | null; hedefAd: string | null; hedefIstasyonId: number | null; kaynakAd: string | null; kaynakIstasyonId: number | null;
+  kayitId: number; konumAd: string | null; istasyonId: number | null; teslimNo: string | null; teslimId: number | null; reddiBozuldu: boolean; teslimDurumu: string | null; hedefAd: string | null; hedefIstasyonId: number | null; kaynakAd: string | null; kaynakIstasyonId: number | null;
 }
 export const kararSonrasiYerler = (db: Db, kayitIdler: readonly number[]): Promise<KararSonrasiYer[]> =>
   db.sorgu(
-    `SELECT r.hatali_kaydi_id::int AS "kayitId", COALESCE(k.ad, k.kod) AS "konumAd", k.istasyon_id AS "istasyonId", t.no AS "teslimNo", t.durum AS "teslimDurumu",
+    `SELECT r.hatali_kaydi_id::int AS "kayitId", COALESCE(k.ad, k.kod) AS "konumAd", k.istasyon_id AS "istasyonId", t.no AS "teslimNo", t.id AS "teslimId", ${REDDI_BOZULDU} AS "reddiBozuldu", t.durum AS "teslimDurumu",
             COALESCE(h.ad, h.kod) AS "hedefAd", h.istasyon_id AS "hedefIstasyonId", COALESCE(o.ad, o.kod) AS "kaynakAd", o.istasyon_id AS "kaynakIstasyonId"
        FROM stok_refakat_partisi r
        LEFT JOIN LATERAL (SELECT w.id, w.uretim_emri_id FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi w ON w.id = s.alt_refakat_partisi_id
@@ -302,7 +305,7 @@ export const kararSonrasiYerler = (db: Db, kayitIdler: readonly number[]): Promi
        LEFT JOIN LATERAL (SELECT b.konum_id FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar > 0
           WHERE p.refakat_partisi_id = COALESCE(w.id, r.id) ORDER BY b.id LIMIT 1) y ON true
        LEFT JOIN stok_konum k ON k.id = y.konum_id
-       LEFT JOIN LATERAL (SELECT x.no, x.durum, x.hedef_konum_id, x.kaynak_konum_id FROM stok_teslim x
+       LEFT JOIN LATERAL (SELECT x.id, x.no, x.durum, x.hedef_konum_id, x.kaynak_konum_id FROM stok_teslim x
           WHERE x.uretim_emri_id IN (r.uretim_emri_id, w.uretim_emri_id) AND x.durum IN ('yolda', 'teslim') AND starts_with(x.kaynak_kimligi, 'karar:' || r.hatali_kaydi_id || ':') ORDER BY x.id DESC LIMIT 1) t ON true
        LEFT JOIN stok_konum h ON h.id = t.hedef_konum_id LEFT JOIN stok_konum o ON o.id = t.kaynak_konum_id
       WHERE r.hatali_kaydi_id = ANY($1::int[]) AND r.kalite_karari IS NOT NULL`, [[...kayitIdler]]);

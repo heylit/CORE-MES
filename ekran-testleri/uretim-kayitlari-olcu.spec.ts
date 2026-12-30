@@ -85,7 +85,7 @@ test('Üretim ekle: sona kaydırılmış formda ret ve onay isteği görünür a
   await uretimFormuDoldur(page, { emir: 'ORN-UE-2026-7 · ORN Flanş · 50 adet', operasyon: 'OP 30 ORN Taşlama', saglam: '4', ureten: 'ORN Operatör' });
   const dar = ikinciOlcu(page);
   if (dar !== undefined) await page.setViewportSize(dar);
-  const govde = form.locator('.tc-pencere-govde');
+  const govde = form.locator('.tc-ozf-ana');
   const sonaKaydir = () => govde.evaluate((e) => { e.scrollTop = e.scrollHeight; });
 
   await sonaKaydir();

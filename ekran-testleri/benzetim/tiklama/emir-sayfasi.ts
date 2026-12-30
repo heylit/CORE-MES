@@ -20,25 +20,16 @@ export class EmirSayfasi {
     await bekleGorunsun('İş emirleri tablosu', this.sayfa.getByRole('columnheader', { name: /^Sağlam/ }), 30_000);
   }
 
-  // İş emirleri tablosunun bir OP satırındaki sayı; çizgi "henüz yok" demektir.
+  // İş emirleri tablosunun bir OP satırındaki sayı; çizgi "henüz yok" demektir. Hurda ve hatalı, Sağlam hücresinin altında yalnız varsa yazar.
   async adet(opNo: number, sutun: 'Sağlam' | 'Hurda' | 'Hatalı'): Promise<number | null> {
-    const tablo = this.sayfa.locator('table').filter({ has: this.sayfa.getByRole('columnheader', { name: /^Sağlam/ }) }).first();
-    await bekleGorunsun('İş emirleri tablosu', tablo);
-    const metin = await tablo.evaluate((t, [no, ad]) => {
-      const basliklar = [...t.querySelectorAll('thead th')].map((h) => (h.textContent ?? '').trim());
-      const s = basliklar.findIndex((b) => b.startsWith(ad));
-      const op = basliklar.findIndex((b) => b.startsWith('OP'));
-      const satir = [...t.querySelectorAll('tbody tr')].find((r) => (r.children[op]?.textContent ?? '').trim() === no);
-      const hucre = satir?.children[s];
-      if (s < 0 || op < 0 || hucre === undefined) return null;
-      // Hücrede sayıdan sonra not da durabilir ("3" ve "3 kalitede"); sayı ilk yazıdır.
-      const yazilar = document.createTreeWalker(hucre, NodeFilter.SHOW_TEXT);
-      while (yazilar.nextNode() !== null) { const y = yazilar.currentNode.textContent?.trim() ?? ''; if (y !== '') return y; }
-      return '';
-    }, [String(opNo), sutun] as const);
-    if (metin === null) throw new EskimisSenaryo(`Emir sayfasında OP ${String(opNo)} "${sutun}" yok`);
-    const m = /-?\d+/.exec(metin.replace(/\./g, ''));
-    return m === null ? null : Number(m[0]);
+    const hucre = this.sayfa.getByRole('table', { name: 'İş emirleri' }).locator(`tr[data-satir="${String(opNo)}"] td[data-sutun="saglam"]`);
+    await bekleGorunsun('İş emirleri tablosu', this.sayfa.getByRole('table', { name: 'İş emirleri' }));
+    if (await hucre.count() === 0) throw new EskimisSenaryo(`Emir sayfasında OP ${String(opNo)} "${sutun}" yok`);
+    const sayi = (m: string | undefined): number | null => { const x = /-?\d+/.exec((m ?? '').replace(/\./g, '')); return x === null ? null : Number(x[0]); };
+    const saglam = sayi(await hucre.locator('b').first().innerText());
+    if (sutun === 'Sağlam') return saglam;
+    const ek = (await hucre.locator('small').allInnerTexts()).find((x) => x.trim().endsWith(sutun.toLocaleLowerCase('tr')));
+    return ek === undefined ? (saglam === null ? null : 0) : sayi(ek);
   }
 
   private async emirMenusu(madde: RegExp): Promise<void> {
@@ -65,7 +56,8 @@ export class EmirSayfasi {
   }
 
   async makineSec(opNo: number, makineKod: string): Promise<void> {
-    await tikla(`OP ${String(opNo)} düzenle`, this.sayfa.getByRole('button', { name: new RegExp(`^OP ${String(opNo)} .*düzenle$`) }));
+    await tikla(`OP ${String(opNo)} işlemleri`, this.sayfa.getByRole('button', { name: new RegExp(`^OP ${String(opNo)} .*işlemleri$`) }));
+    await tikla('İş emrini düzenle', this.sayfa.getByRole('menuitem', { name: 'İş emrini düzenle' }));
     const p = await bekleGorunsun('Adım penceresi', this.sayfa.getByRole('dialog'));
     await this.koduSec('Ana makine', p.getByLabel('Ana makine'), makineKod);
     await yazmayiBekle('Kaydet', this.sayfa, /\/adim-kaynagi$/, () => tikla('Kaydet', dugme(p, 'Kaydet')));

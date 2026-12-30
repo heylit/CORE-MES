@@ -33,7 +33,7 @@ test('120 açık emir: 50 satır çizilir, sayfa çubuğu ekrana sığar, arama 
   await expect(kayitlar(page).first()).toHaveText(no);
   await expect(kayitlar(page)).toHaveCount(20);
   await kayitlar(page).first().click();
-  await page.getByRole('navigation', { name: 'Emrin bağlantıları' }).getByRole('button', { name: 'Üretim emirleri' }).click();
+  await page.getByRole('button', { name: 'Üretim emirleri', exact: true }).click();
   await expect(kayitlar(page).first()).toHaveText(no);
 
   await page.getByRole('searchbox', { name: 'Emirlerde ara' }).fill('ORN-UE-26-12-007');

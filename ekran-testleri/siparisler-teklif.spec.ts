@@ -26,15 +26,15 @@ async function teklifAc(page: Page): Promise<{ id: number; satirId: number; tani
 test('Teklif termin ve fiyat (4457): fiyat, termin ve koşullar elle; "Planda dene" yok; taşma yok', async ({ page, ag, ac }) => {
   const t = await teklifAc(page);
   await ac(`/siparisler/teklifler/${String(t.id)}/teklif-ver`);
-  const form = page.getByRole('form', { name: 'Fiyat ve koşullar' });
+  const form = page.locator('form.tc-ozf');
   await form.getByLabel(new RegExp(`^${t.tanim} birim fiyat`)).fill('11');
   await expect(form.getByRole('button', { name: 'Planda dene' })).toHaveCount(0);
   await expect(form.getByLabel('Termin tarihi')).toBeVisible();
   await expect(form.getByLabel('İskonto (%)')).toBeVisible();
-  // 3829: 480 altında çubukta yalnız KDV dahil tutar ve düğme; tutar ve iskontolu tutar koşullar bölümünde.
-  const dar = (page.viewportSize()?.width ?? 0) < 480;
-  await expect(form.getByLabel('Tutar özeti')).toBeVisible({ visible: dar });
-  await expect(form.getByLabel('Tutar', { exact: true }).getByText('Teklif tutarı')).toBeVisible({ visible: !dar });
+  // Tutar ve KDV dahil tutar özettedir; dar ekranda özet alt çubuktur ve ikisi de çubukta kalır.
+  const ozet = form.getByRole('complementary', { name: 'Özet' });
+  await expect(ozet.getByText('440,00 TRY', { exact: true }).first()).toBeVisible();
+  await expect(ozet.getByText(/KDV dahil 528,00 TRY/)).toBeVisible();
   await expect(form.getByRole('button', { name: 'Teklifi ver' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
@@ -90,7 +90,7 @@ test('4687: kabul edilmiş teklifte "Yeni sürüm ver" açılır ve sürüm veri
   await ac(`/siparisler/teklifler/${String(t.id)}`);
   await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
   await page.getByRole('menuitem', { name: 'Yeni sürüm ver' }).click();
-  const form = page.getByRole('form', { name: 'Fiyat ve koşullar' });
+  const form = page.locator('form.tc-ozf');
   const fiyat = form.getByLabel(new RegExp(`^${t.tanim} birim fiyat`));
   await expect(fiyat).toHaveValue('11');
   await fiyat.fill('10');

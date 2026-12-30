@@ -50,8 +50,8 @@ test('terminalde Talimatlar üstünde önceki üretimden notlar; operatör okudu
   await expect(serit).toBeVisible({ timeout: 15_000 });
   await expect(serit).toContainText('Önceki üretimden 3 not');
   await expect(serit).toContainText('1 bilgi notu');
-  // Terminalde Parça geçmişi düğmesi yok: operatör emir sayfasına gitmez.
-  await expect(serit.getByRole('button', { name: 'Parça geçmişi' })).toHaveCount(0);
+  // Terminalde Önceki emirler düğmesi yok: operatör emir sayfasına gitmez.
+  await expect(serit.getByRole('button', { name: 'Önceki emirler' })).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
   await serit.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });

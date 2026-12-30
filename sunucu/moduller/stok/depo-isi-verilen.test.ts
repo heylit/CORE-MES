@@ -86,6 +86,19 @@ describe('5028 depo işinde ve kartta verilen (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('5689: mamul türündeki alt parçada da çekilen ve teslim edilen verilmiştir, partilere bir kez dağıtılır', async () => {
+    const mamul = () => kartli({ hamTuru: 'mamul' });
+    const c = await mamul();
+    await yarim(c.id);
+    assert.deepEqual((await olc(c, [c.id]))[0]?.slice(0, 3), [45, 20, 25], 'istasyondan çekilen');
+    const v = await mamul();
+    await verildi(v, '10');
+    assert.deepEqual((await olc(v, [v.id]))[0]?.slice(0, 3), [45, 10, 35], 'elle verilen');
+    const k = await mamul();
+    await teslimEt(k, k.id, '30');
+    assert.deepEqual((await olc(k, await bol(k, [6, 3]))).map((x) => x?.slice(0, 3)), [[30, 30, 0], [15, 0, 15]], 'bölünen');
+  });
+
   test('K15 (T16): gerçek eksik gizlenmez; ana işin bölünmeden önce kullandığı partilerin ihtiyacını karşılamaz', async () => {
     const k = await kartli();
     await yarim(k.id);

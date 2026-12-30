@@ -9,6 +9,7 @@ import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { kararAdedi } from '../hatali/ortak.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { AyirmaBilgisi } from './AyirmaBilgisi.tsx';
 import { ayirmaOzeti, kalanMetni, NEDEN_METNI } from './ayirma-metni.ts';
 import { olculenMetni, olcuSiniri } from './olcum-kurallari.ts';
@@ -64,6 +65,7 @@ export function AyirmaKarariPaneli({ ayirma: satir, kapat, bitti }: PanelAkisi &
   const istemci = useQueryClient();
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
+  const etiket = useKararEtiketi();
   const [secim, secimYaz] = useState<Yapilacak | null>(null);
   const [lot, lotYaz] = useState(TUM_LOTLAR);
   // null: dokunulmadı, pencere açıkken görülen en küçük adette durur. Makine durmaz; bu arada ayrılan parça ölçülmemiştir, karara kendiliğinden girmez.
@@ -99,7 +101,7 @@ export function AyirmaKarariPaneli({ ayirma: satir, kapat, bitti }: PanelAkisi &
     )),
     onSuccess: (c, g) => bitti({
       ileti: [`${ayirmaBasligi(satir)}: ${kararIletisi(g, c)}`, c.acik > 0 ? `${String(c.acik)} adet karar bekliyor` : null].filter(Boolean).join('; ') + (c.uyari ? `. ${c.uyari}` : ''),
-      surer: true, ...(c.uyari ? { ton: 'uyari' as const } : {}),
+      surer: true, ...(c.uyari ? { ton: 'uyari' as const } : {}), ...etiket.panele(c.etiketler),
     }),
     onSettled: tek.birak, onError: yenidenOku,
   });

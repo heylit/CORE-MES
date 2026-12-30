@@ -74,7 +74,8 @@ export function UretimYerleri({ emir, duzenlenir = false }: { emir: { id: number
 
 // 4477: GKK'ya dönen fasonun karar özeti (emir sayfası adım tablosu, AdimTablosu): karar bekleyen "Dönüş GKK'da: N adet", kabul (serbest + şartlı), şartlı, red ve son karar.
 // Adet bilinmiyorsa (adet başına miktar okunamadı) sayı uydurulmaz.
-export function FasonGkkOzeti({ isEmriId }: { isEmriId: number }) {
+// `yalnizBekleyen`: tablo hücresinde yalnız karar bekleyen adet; kararların özeti Durum penceresindedir.
+export function FasonGkkOzeti({ isEmriId, yalnizBekleyen = false }: { isEmriId: number; yalnizBekleyen?: boolean }) {
   const d = useQuery({
     queryKey: ['uretim-emirleri', 'fason-gkk-ozeti', isEmriId],
     queryFn: () => api.get<KmFasonGkkOzetiCevabi>(`/kalite-merkezi/giris/fason/${isEmriId}/ozet`),
@@ -82,11 +83,13 @@ export function FasonGkkOzeti({ isEmriId }: { isEmriId: number }) {
   if (!d.data) return null;
   const o = d.data;
   const sayi = (n: number | null) => (n === null ? 'bilinmiyor' : String(n));
+  const bekleyen = o.bekleyenAdet !== null && o.bekleyenAdet > 0 ? <Rozet ton="uyari">{donusGkkdaMetni(o.bekleyenAdet)}</Rozet> : null;
+  if (yalnizBekleyen) return bekleyen;
   const kabul = o.serbest === null || o.sartli === null ? null : o.serbest + o.sartli;
   return (
     <>
       <span className="tc-emir-gkk-ozeti">
-        {o.bekleyenAdet !== null && o.bekleyenAdet > 0 && <> <Rozet ton="uyari">{donusGkkdaMetni(o.bekleyenAdet)}</Rozet></>}
+        {bekleyen !== null && <> {bekleyen}</>}
         {o.son !== null && (
           <small> GKK: kabul {sayi(kabul)} (şartlı {sayi(o.sartli)}), red {sayi(o.red)} · {o.son.kisiAd ?? 'kişi bilinmiyor'} · {zamanMetni(o.son.zaman) ?? ''}</small>
         )}

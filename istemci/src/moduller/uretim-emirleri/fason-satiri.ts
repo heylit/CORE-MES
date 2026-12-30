@@ -18,12 +18,13 @@ export function fasonAdetleri(d: Readonly<Record<Alan, string>>): FasonAdetleri 
 
 // Firmada kalandan çok dönen sağlam burada hata değildir (4827): sunucu yazmadan sorar, fazlası bildirilir. Hasarlı adet firmada kalanı
 // aşamaz. Gönderilebilir adedi aşan Giden burada hata değildir (4560 D2): sunucu Uyarıyla geç'te onay ister ("Onaylayıp yaz"), Durdur'da reddeder.
-export function fasonSatiriHatalari(d: Readonly<Record<Alan, string>>, f: FasonSayaci): Partial<Record<Alan, string>> {
+// gidisAcik false ise "Fasona giden" kutusu kapalıdır; hata, imlecin gidebileceği dönüş kutusuna yazılır.
+export function fasonSatiriHatalari(d: Readonly<Record<Alan, string>>, f: FasonSayaci, gidisAcik = true): Partial<Record<Alan, string>> {
   const h: Partial<Record<Alan, string>> = {};
   for (const a of ['giden', 'saglam', 'hurda'] as const) if (sayi(d[a]) === null) h[a] = 'Tam sayı girin';
   const n = fasonAdetleri(d);
   if (n === null) return h;
-  if (n.giden + n.saglam + n.hurda === 0) return { giden: 'Giden ya da dönen girin' };
+  if (n.giden + n.saglam + n.hurda === 0) return gidisAcik ? { giden: 'Giden ya da dönen girin' } : { saglam: 'Dönen adedi girin' };
   const donebilir = firmada(f) + n.giden;
   if (donebilir === 0 && n.saglam > 0) h.saglam = 'Firmada dönecek parça yok';
   if (n.hurda > donebilir) h.hurda = `Hurda en çok ${String(donebilir)} (firmada ${String(firmada(f))}${n.giden > 0 ? ` + giden ${String(n.giden)}` : ''})`;

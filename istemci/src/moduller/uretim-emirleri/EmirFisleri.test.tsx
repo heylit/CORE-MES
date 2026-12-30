@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { DevreyeFisi, EmirFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { devreyeFisiParcalariniKur } from '../../ortak/arayuz/index.ts';
 import { csvSatirlari } from '../../ortak/veri/csv-test-ortak.ts';
-import { EmirFisleri } from './EmirFisleri.tsx';
+import { EmirFisleri, EmirFisleriBolumu } from './EmirFisleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3175 a: emrin Fişler sekmesi. Veriler uydurmadır (ORN-).
@@ -51,6 +51,30 @@ describe('Emrin fişleri (3175)', () => {
     expect(within(kartlar).getAllByText("Logo'ya gitmez")).toHaveLength(6);
     expect(screen.getByText('Bu emrin henüz malzeme hareketi yok.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /MRP/ })).toBeNull();
+  });
+
+  it('5660: Malzeme sekmesinin altındaki bölüm ekrana yaklaşınca okunur; eski "Fişler" adresinden gelende hemen', async () => {
+    let gor: ((l: { isIntersecting: boolean }[]) => void) | null = null;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(f: (l: { isIntersecting: boolean }[]) => void) { gor = f; }
+      observe() { /* yok */ }
+      disconnect() { /* yok */ }
+    });
+    const cagrilar = sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, cevap(false)) });
+    const fisler = () => cagrilar.filter((c) => c.yol.includes('/fisler')).length;
+    const bolum = (git: boolean) => [{ yol: '/e/:id', ekran: () => <EmirFisleriBolumu emirId={3} emirNo="ORN-E1" mrpGorur={false} git={git} /> }];
+    ac(bolum(false), '/e/3');
+    await screen.findByRole('region', { name: 'Fişler' });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(fisler()).toBe(0);
+    act(() => { gor?.([{ isIntersecting: false }]); });
+    expect(screen.queryByRole('region', { name: 'Emrin fişleri' })).toBeNull();
+    act(() => { gor?.([{ isIntersecting: true }]); });
+    await screen.findByRole('region', { name: 'Emrin fişleri' });
+    expect(fisler()).toBe(1);
+    cleanup();
+    ac(bolum(true), '/e/3');
+    await screen.findByRole('region', { name: 'Emrin fişleri' });
   });
 
   it('5265: CSV kesirli miktarı ondalık virgülle yazar', async () => {

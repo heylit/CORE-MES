@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BOS_ZAMAN, saatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
-import { planlananHucresi, secilenHucresi, type IsEmri } from './is-emri-alt-satirlari.tsx';
+import { disIs, planlananHucresi, secilenHucresi, type IsEmri } from './is-emri-alt-satirlari.tsx';
 
 // 5657: iş emrinin planlananı ve seçileni ya da gerçekleşeni birlikte. Planlanan salt okunurdur; seçilen üretim emrinde değişir.
 // Emir listesi, emir sayfası ve kayıtlar aynı hücreyi çizer.
@@ -13,8 +13,6 @@ export function aralikMetni(baslangic: string | null, bitis: string | null): str
   return `${b} – ${b.slice(0, 5) === s.slice(0, 5) ? saatMetni(bitis) : s}`;
 }
 
-// Dış iş (fason, dış kontrol) ve iptal edilen iş canlı plana yazılmaz: "Planlanmadı" eksik iş gibi okunurdu.
-const disIs = (i: IsEmri): boolean => i.fason !== null || i.kontrolDisi === true;
 const plansizTur = (i: IsEmri): boolean => disIs(i) || i.durum === 'iptal';
 
 const DIS_SAATSIZ = 'Planda saati yok';

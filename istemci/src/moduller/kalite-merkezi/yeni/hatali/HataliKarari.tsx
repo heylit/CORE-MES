@@ -9,10 +9,10 @@ import { TELAFI_YETKISI, telafiAdresi } from '../../../uretim-emirleri/disari.ts
 import { zamanKisa } from '../bicim.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
 import { yeniKimlik } from '../veri.ts';
-import { EtiketDugmesi } from './EtiketDugmesi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { BOS_IS, GeriVermeNotu, OnerilenIsAlanlari } from './ReworkOnerisi.tsx';
 import {
-  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, imzaBekler, kararAdedi, kararBekler, kararEtkisi, kararIletisi,
+  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, imzaBekler, kararAdedi, kararBekler, kararEtkisi, kararIletisi, kararinEtiketleri,
   kararSecenekleri, kararZamani, kurulAciklamasi, kurulBilgisi, makineMetni, onerildiMi, sokmeUyarisi,
   type Ciddiyet, type HataliKarari as Karar,
 } from './ortak.ts';
@@ -26,6 +26,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
   const istemci = useQueryClient();
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
+  const etiket = useKararEtiketi();
   const telafiAcar = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(TELAFI_YETKISI);
   const [karar, kararYaz] = useState<Karar | null>(null);
   const [ciddiyet, ciddiyetYaz] = useState<Ciddiyet | null>(null);
@@ -52,12 +53,13 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
         istemci.setQueryData<KmHataliIncelemeCevabi>(hataliKayitAnahtari(kayitId), (e) => e && { ...e, kayit: { ...e.kayit, adet: kalan } });
         await bitti({
           ileti: `${ileti}; ${String(kalan)} adet karar bekliyor${uyari}`, surer: true,
-          ...(c.kayit.lot?.karantina ? { dugme: <EtiketDugmesi idler={[c.kayit.id, kayitId]} metin="Etiketleri bas" bekliyor /> } : {}),
+          // Ayrılanın ve kalanın adedi değişti: ikisi de yeni etiket ister.
+          ...etiket.panele(kararinEtiketleri(k, c), true),
         });
         return;
       }
       await bitti({
-        ileti: `${ileti}${uyari}`,
+        ileti: `${ileti}${uyari}`, ...etiket.panele(kararinEtiketleri(k, c)),
         ...(eksikBirakir(g.karar) && !bekler && telafiAcar ? { ek: { metin: 'Telafi emri aç', simge: 'plus' as const, yol: telafiAdresi(k.uretimEmri.id) } } : {}),
       });
     },

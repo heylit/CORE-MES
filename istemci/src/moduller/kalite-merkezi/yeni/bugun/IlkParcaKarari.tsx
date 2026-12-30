@@ -11,6 +11,7 @@ import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaOnayMetni, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from '../../ilk-parca-olcusu.ts';
 import { useOlcumYaz } from '../../studyo/veri.ts';
 import { useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { AYIRMALAR_ANAHTARI } from './AyirmaKarari.tsx';
 import { OLCUM_ISLERI_ANAHTARI } from './OlcumIsi.tsx';
 import { OlcuPaneli } from './OlcuPaneli.tsx';
@@ -52,6 +53,7 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Em
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const tek = useTekYazim();
+  const etiket = useKararEtiketi();
   const liste = useIlkParcaBekleyenler(etkin);
   const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI, AYIRMALAR_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
   const karar = useMutation({
@@ -63,7 +65,8 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean, ac: (e: Em
     )),
     onSuccess: (cevap, { emir, secim, bitti }) => {
       const sonuc = `${secim === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(cevap.adet)} adet`;
-      if (bitti !== undefined) return bitti({ ileti: cevap.uyari === undefined ? `${emir.emirNo}: ${sonuc}` : `${emir.emirNo}: ${sonuc}. ${cevap.uyari}`, ton: cevap.uyari === undefined ? 'tamam' : 'uyari' });
+      if (bitti !== undefined) return bitti({ ileti: cevap.uyari === undefined ? `${emir.emirNo}: ${sonuc}` : `${emir.emirNo}: ${sonuc}. ${cevap.uyari}`, ton: cevap.uyari === undefined ? 'tamam' : 'uyari', ...etiket.panele(cevap.etiketler) });
+      etiket.bildirimle(cevap.etiketler);
       if (cevap.uyari !== undefined) bildir('uyari', cevap.uyari);
       else bildir('tamam', sonuc);
       istemci.setQueryData<KmIlkParcaBekleyenCevabi>(ILK_PARCA_ANAHTARI, (o) => o && { emirler: o.emirler.filter((e) => ilkParcaAnahtari(e) !== ilkParcaAnahtari(emir)) });

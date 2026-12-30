@@ -15,7 +15,7 @@ import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import { emirAcildiYansit } from './servis.ts';
-import type { EmirDetayiCevabi, EmirMalzemeHazirlaCevabi, IslerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { EmirDetayiCevabi, EmirMalzemeHazirlaCevabi, IslerCevabi, TeslimCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -56,7 +56,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     }));
     await giris(ad);
   }
-  async function kart(tur: 'hammadde' | 'yarimamul' | 'ticari_mal'): Promise<number> {
+  async function kart(tur: 'hammadde' | 'yarimamul' | 'mamul' | 'ticari_mal' | 'sarf' | 'demirbas'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['BIS-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -493,6 +493,28 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     // İstek açma yetkisi olmayan Malzeme hazırla almaz, teslim edebilir; olmayan düğmenin nedeni de yazılmaz.
     const dar = await detayi(emir.id, 'sevkiyat');
     assert.deepEqual(dar.adimlar.flatMap((a) => a.malzemeler.map((m) => [m.eylem, m.neden])), [[null, null], ['teslim-et', null], [null, null]]);
+  });
+
+  test('5689: mamul türündeki alt parça da hazırlanır ve teslim edilir; emrin kendi ürünü, sarf ve demirbaş malzeme satırı değildir', async () => {
+    const [urun, takilan, sarf, demirbas] = [await kart('mamul'), await kart('mamul'), await kart('sarf'), await kart('demirbas')];
+    const ist = await istasyon();
+    const emir = await emirAc(urun, 4, ist.makine, [takilan, urun, sarf, demirbas].map((malzemeNo) => ({ malzemeNo, miktar: '1' })));
+    const satirlar = async () => (await detayi(emir.id)).adimlar.flatMap((a) => a.malzemeler.map((m) => [m.malzemeId, m.ihtiyac, m.verilen, m.durum, m.eylem, m.neden]));
+    assert.equal((await isler()).satirlar.find((s) => s.anahtar === `emir:${emir.id}`), undefined, 'hammaddesiz emir Depo işleri satırı açmaz');
+    await malKabul(takilan, '6');
+    assert.deepEqual(await satirlar(), [[takilan, '4', '0', 'Malzeme bekliyor', 'malzeme-hazirla', null]]);
+    const iste = () => istek<EmirMalzemeHazirlaCevabi>('depo', 'POST', `/stok/uretim-emirleri/${emir.id}/malzeme-hazirla`, { kaynakKimligi: randomUUID(), opNo: 10 });
+    const h = await iste();
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    assert.deepEqual(h.govde.istekler.map((i) => i.malzemeId), [takilan]);
+    assert.equal((await iste()).durum, 409, 'ikinci istek açılmaz');
+    assert.deepEqual((await satirlar()).map((s) => s[4]), ['teslim-et']);
+    const l = (await o().sahip.tek<{ konum: number; parti: number }>("SELECT konum_id::int AS konum, parti_id::int AS parti FROM stok_bakiye WHERE malzeme_id = $1 AND miktar > 0", [takilan]))!;
+    const g = await istek<TeslimCevabi>('depo', 'POST', `/stok/malzeme-istekleri/${h.govde.istekler[0]!.id}/lotlarla-gonder`, { parcalar: [{ konumId: l.konum, partiId: l.parti, miktar: '4', okutuldu: true }], kaynakKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '4' })).durum, 200);
+    assert.deepEqual(await satirlar(), [], 'verilen malzemenin satırı düşer');
+    assert.equal((await iste()).durum, 409, 'verilen yeniden istenmez');
   });
 
   test('4746 D4: malzeme nerede (depodaki lotlar) ve siparişler (müşteri, malzeme) miktar, kalan ve terminle; fiyat yok, bitmiş ya da olmayan emir 404', async () => {

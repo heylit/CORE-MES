@@ -11,7 +11,7 @@ import { anahtarlar, useRrVerisi, type RrVerisi } from '../veri.ts';
 import { useRrYetkisi } from '../yetki.ts';
 import type { AdimTablosuYuvasi } from '../../../uretim-emirleri/disari.ts';
 import { EkAdimFormu } from './EkAdim.tsx';
-import { EmirAdimBolumu, EmirIslemDugmeleri, EmirMalzemeBolumu, ekYerleri } from './EmirAyrintisi.tsx';
+import { EmirAdimBolumu, EmirIslemDugmeleri, EmirMalzemeBolumu, EmirUyariBolumu, ekYerleri, type UyariTuru } from './EmirAyrintisi.tsx';
 import { EmirExcelMenusu, ExcelMenusu, type ExcelPenceresiTuru } from './ExcelGirisi.tsx';
 import { useEmirKomutu } from './komut.ts';
 import { emirAdimlari } from './kurallar.ts';
@@ -69,14 +69,7 @@ export function YeniEmirAlani({ kapat, ilkUrun, ilkTur = null, ilkAdet = null, i
       {veri.isError && <DurumKutusu durum="hata" mesaj="Ürün ve rota listesi alınamadı." yenile={() => { void veri.refetch(); }} />}
       {d && !d.emirler && <DurumKutusu durum="bos" mesaj="Üretim emirlerini okuma yetkiniz yok; emir açılamaz." />}
       {d?.emirler && (
-        <div className="tc-rr3" data-parca="R3">
-          {komut.uyari && (
-            <div className="tc-rr3-uyari-kutu" role="alert">
-              <b>İşlem yapılamadı.</b>
-              <span>{komut.uyari.metin}</span>
-              <Dugme onClick={komut.uyariKapat}>Tamam</Dugme>
-            </div>
-          )}
+        <div className="tc-rr3 tc-rr3-yeni" data-parca="R3">
           <YeniEmirFormu durum={d} yetki={yetki} komut={komut} git={(a) => { kapat(); sekmeyeGit(a); }} ilkUrun={ilkUrun} ilkTur={ilkTur} ilkAdet={ilkAdet} ilkRota={ilkRota} acildi={acildi} vazgec={kapat} />
         </div>
       )}
@@ -143,7 +136,7 @@ export function EmirExcelDugmesi() {
 export const emirOkumasiniYenile = (istemci: QueryClient): Promise<void> => istemci.invalidateQueries({ queryKey: anahtarlar.veri });
 
 // Emir sayfasının (Üretim Emirleri) parçaları (3039): başlıktaki işlemler, "Adımlar" ve "Malzeme" sekmeleri. Hepsi aynı köprüyle çalışır.
-export type EmirParcasiTuru = 'islemler' | 'adimlar' | 'malzeme';
+export type EmirParcasiTuru = 'islemler' | 'adimlar' | 'malzeme' | UyariTuru;
 // Adım tablosunu Üretim Emirleri çizer (3581: statü, hazırlık, ayrıntı); bu modül satırları verir. Verilmezse eski adım listesi çizilir.
 export type SatirEki = AdimTablosuYuvasi;
 
@@ -158,10 +151,13 @@ export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler, baglantilar }:
   const sekmeyeGit = useSekmeyeGit();
   const d = veri.data?.durum;
   if (!yetki.oku) return null;
-  if (veri.isPending) return parca === 'islemler' ? null : <DurumKutusu durum="yukleniyor" />;
+  const uyariMi = parca === 'durduran' || parca === 'oteki';
+  if (veri.isPending) return parca === 'islemler' || uyariMi ? null : <DurumKutusu durum="yukleniyor" />;
   // Emrin bu modülde karşılığı yoksa (kartsız eski emir) işlem menüsü çizilmez; bağlantılar yine erişilir kalır.
   const yalnizBaglanti = parca === 'islemler' && baglantilar !== undefined && baglantilar.length > 0
     ? <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} /> : null;
+  // Uyarılar okunamazsa bandda yer tutmaz; aynı okumanın hatası adımlar sekmesinde yazar.
+  if (uyariMi && (veri.isError || !d?.emirler?.orders.some((x) => x.kayitNo === kayitNo))) return null;
   if (veri.isError) return parca === 'islemler' ? yalnizBaglanti : <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." yenile={() => { void veri.refetch(); }} />;
   const emir = d?.emirler?.orders.find((x) => x.kayitNo === kayitNo) ?? null;
   if (!d || !emir) return yalnizBaglanti;
@@ -177,6 +173,7 @@ export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler, baglantilar }:
       <Dugme onClick={komut.uyariKapat}>Tamam</Dugme>
     </div>
   );
+  if (uyariMi) return <>{uyari}<EmirUyariBolumu {...ortak} tur={parca} /></>;
   if (parca === 'islemler') return <>{uyari}<EmirIslemDugmeleri {...ortak} ekOgeler={ekOgeler} baglantilar={baglantilar} /></>;
   return (
     <div className="tc-rr3" data-parca="R3">

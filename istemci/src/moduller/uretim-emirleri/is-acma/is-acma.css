@@ -1,7 +1,21 @@
-.tc-isa, .tc-isa-emir, .tc-isa-alan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
-.tc-isa { container: tc-isa / inline-size; }
-:is(.tc-isa, .tc-isa-emir) > [hidden], .tc-isa-emir[hidden] { display: none; }
+.tc-isa-emir, .tc-isa-alan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
+/* Seçim şeridi yerinde durur; seçilen işin alanı kalan yüksekliği alır ve kendi içinde kayar. */
+.tc-isa { container: tc-isa / inline-size; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-inline-size: 0; min-block-size: 0; }
+.tc-isa-yeni { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-block-size: 0; }
+.tc-isa-emir { align-content: start; padding: var(--b-4) var(--b-5); overflow-y: auto; }
+.tc-isa-serit { padding: var(--b-4) var(--b-5); }
+.tc-isa-serit[data-secili] { padding: var(--b-2) var(--b-3); border-block-end: 1px solid var(--edge); }
+.tc-isa-serit[data-secili] .tc-gsecim-baslik { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.tc-isa-serit[data-secili] small { display: none; }
+.tc-isa-serit[data-secili] .tc-gsecim-dugme { min-block-size: var(--dokunma); padding-block: var(--b-1); }
+:is(.tc-isa, .tc-isa-emir) > [hidden] { display: none; }
 .tc-isa .tc-gsecim-izgara { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+@container tc-isa (max-width: 40rem) {
+  .tc-isa-emir { padding: var(--b-3) var(--b-4); }
+  .tc-isa-serit[data-secili] .tc-gsecim-izgara { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+  .tc-isa-serit[data-secili] .tc-gsecim-dugme { flex: 1 1 auto; justify-content: center; inline-size: auto; padding-inline: var(--b-2); }
+  .tc-isa-serit[data-secili] .tc-simge { display: none; }
+}
 @container tc-isa (min-width: 720px) { .tc-isa .tc-gsecim-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tc-isa-kapali { display: grid; gap: var(--b-1); margin: 0; padding-inline-start: var(--b-4); color: var(--muted); font-size: var(--yazi-s); }
 /* Düğmeler alanın içinden bu şeride çizilir; pencerenin alt satırındaki düğme kuralları burada da geçerlidir. */

@@ -71,6 +71,8 @@ test('sunucu reddederse nedeni görünür, form dolu kalır', async ({ page, ac 
   const { form, olustur } = await formAc(page, ac, 'ORN-PRJ-02', true);
   await olustur.click();
   await expect(page.getByRole('region', { name: 'Bildirimler' }).getByText(RET)).toBeInViewport();
+  // Bildirim kaybolur: neden formda da, kaydırmadan görünür yerde durur.
+  await expect(form.getByRole('alert').getByText(RET)).toBeInViewport({ ratio: 1 });
   await expect(form.getByRole('textbox', { name: 'Miktar', exact: true })).toHaveValue('7');
   await expect(form.getByRole('button', { name: 'Proje', exact: true })).toContainText('ORN-PRJ-02');
 });

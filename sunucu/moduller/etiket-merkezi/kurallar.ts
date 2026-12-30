@@ -7,7 +7,7 @@ import type { HataliEtiketHali, KaliteDurumu } from '#paylasilan/sozlesme/stok.t
 import type { Bekleyen, Koli } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import type { HataliKaydiOzeti, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EN_COK_ADET, KOD_KENAR_MODUL, SATIR_ARALIGI, type KayitTuru, type OnizlemeOgesi, type OzelOlcu, type Sablon, type SablonTuru, type SablonOgesi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
+import { etiketliHataliKarari, REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
@@ -862,12 +862,15 @@ export function malKabulBekleyenleri(
   });
 }
 
+// 5678: hatalı kaydın reddi duruyorsa parçanın kâğıdı o kaydın etiketidir, kalite etiketi ikinci kez istenmez. hataliAdaylari: hatalı etiketi gerçekten
+// istenebilen kayıtlar; listeye sığmayan eski kayıtta kalite etiketi durur, parça kâğıtsız kalmaz.
 export function kaliteBekleyenleri(
-  degisimler: readonly { bakiyeId: number; lotNo: string; malzemeAd: string | null; konumKod: string; kaliteDurumu: KaliteDurumu; degisim: string }[],
+  degisimler: readonly { bakiyeId: number; lotNo: string; malzemeAd: string | null; konumKod: string; kaliteDurumu: KaliteDurumu; degisim: string; reddedilenKayitId: number | null }[],
   basimlar: ReadonlyMap<number, string>,
   atlamalar: ReadonlyMap<number, string> = new Map(),
+  hataliAdaylari: ReadonlySet<number> = new Set(),
 ): Bekleyen[] {
-  return degisimler.flatMap((d) => (sonra(basimlar.get(d.bakiyeId), d.degisim) || sonra(atlamalar.get(d.bakiyeId), d.degisim) ? [] : [{
+  return degisimler.flatMap((d) => ((d.reddedilenKayitId !== null && hataliAdaylari.has(d.reddedilenKayitId)) || sonra(basimlar.get(d.bakiyeId), d.degisim) || sonra(atlamalar.get(d.bakiyeId), d.degisim) ? [] : [{
     tur: 'kalite-durum' as const, id: d.bakiyeId, baslik: `${d.lotNo} ${d.konumKod}`,
     ayrinti: [KALITE_DURUM_ADLARI[d.kaliteDurumu], d.malzemeAd].filter(Boolean).join(' · '), zaman: d.degisim, etiketSayisi: 1,
   }]));
@@ -919,7 +922,6 @@ export function malzemeKartiBekleyenleri(
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
 // partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
 export const hataliKararAdi = (karar: HataliKaydiOzeti['karar']): string => (karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[karar]);
-const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
 export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'adet' | 'karar'> & { uretimEmri: { emirNo: string }; isEmri: { opNo: number }; hurdaNedeni: { ad: string } }): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
   tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
   ayrinti: [hataliKararAdi(h.karar), `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
@@ -943,7 +945,7 @@ export function hataliBekleyenleri(
 ): Bekleyen[] {
   const olayi = hataliOlaylari(kayitlar);
   return kayitlar.flatMap((h) => {
-    if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
+    if (!etiketliHataliKarari(h.karar, h.bolunenKayitId)) return [];
     const olay = olayi(h);
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
     return [{ ...hataliAdayi(h), zaman: olay, etiketSayisi: 1 }];

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, UretimEmirleri, type IsAcmaYuvalari } from '../uretim-emirleri/disari.ts';
 import { useEmirAcabilir, useRrYetkisi } from './yeni/yetki.ts';
-import type { SatirEki } from './yeni/emirler/UretimEmirleriIcin.tsx';
+import type { EmirParcasiTuru, SatirEki } from './yeni/emirler/UretimEmirleriIcin.tsx';
 
 // Üretim emrinin ana yeri Üretim Emirleri'dir (3003 a). Liste ve ayrıntı ekranı Üretim Emirleri modülünündür; yeni emir ve ek adım formu,
 // Excel ve emrin plan ve işlemleri bu modülün köprüsüyle çalışır. Üretim Emirleri alt kattadır (ADR 0006): bu parçaları ona burada parametre
@@ -52,7 +52,7 @@ export function UretimEmirleriSayfasi() {
 export function EmirAyrintiSayfasi() {
   const oku = useRrYetkisi().oku;
   const isAcma = useIsAcmaYuvalari(oku);
-  const parca = (kayitNo: number, tur: 'islemler' | 'adimlar' | 'malzeme', satirEki?: SatirEki, ekOgeler?: readonly MenuOgesi[], baglantilar?: readonly MenuOgesi[]) => (
+  const parca = (kayitNo: number, tur: EmirParcasiTuru, satirEki?: SatirEki, ekOgeler?: readonly MenuOgesi[], baglantilar?: readonly MenuOgesi[]) => (
     <EmirParcasi kayitNo={kayitNo} parca={tur} satirEki={satirEki} ekOgeler={ekOgeler} baglantilar={baglantilar} />
   );
   return (
@@ -61,6 +61,7 @@ export function EmirAyrintiSayfasi() {
       islemler: (id, ekOgeler, baglantilar) => parca(id, 'islemler', undefined, ekOgeler, baglantilar),
       adimlar: (id, ek) => parca(id, 'adimlar', ek),
       malzeme: (id) => parca(id, 'malzeme'),
+      uyarilar: (id, tur) => parca(id, tur),
       yenile: isAcma.yenile,
       isAcma,
     } : undefined} />

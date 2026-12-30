@@ -47,8 +47,7 @@ export const GKK_STANDART_SABLONLARI: readonly GkkStandartSablonu[] = [
 ? Cins, form, durum ve yüzey kartla aynı
 ? Sayılan ya da tartılan miktar irsaliyeyle aynı
 ? Pas, çatlak, eğrilik, darbe yok
-? Ambalaj ve markalama uygun
-Ölçüm aleti`,
+? Ambalaj ve markalama uygun`,
   },
   {
     kod: 'GKK-02', ad: 'Yarı mamul giriş kontrolü', std: 'AS9100D 8.4.2, 8.6', ne: 'Dışarıda işlem görmüş ya da satın alınan yarı mamul tesliminde',
@@ -60,8 +59,7 @@ export const GKK_STANDART_SABLONLARI: readonly GkkStandartSablonu[] = [
 # Parça
 ? Sayılan miktar irsaliyeyle aynı
 ? Darbe, çizik ve yüzey hatası yok
-? Çapak yok; ambalaj ve koruma uygun
-Ölçüm aleti`,
+? Çapak yok; ambalaj ve koruma uygun`,
   },
   {
     kod: 'GKK-03', ad: 'Mamul ve satın alınan parça giriş kontrolü', std: 'AS9100D 8.4.2, 8.6; SAE AS9102', ne: 'Bitmiş parça, alt montaj ve standart parça tesliminde',
@@ -75,8 +73,7 @@ export const GKK_STANDART_SABLONLARI: readonly GkkStandartSablonu[] = [
 ? Sayılan miktar irsaliyeyle aynı
 ? Darbe, çizik ve yüzey hatası yok
 ? Parça markalaması ve seri numaraları okunuyor
-? Ambalaj ve koruma uygun
-Ölçüm aleti`,
+? Ambalaj ve koruma uygun`,
   },
   {
     kod: 'GKK-04', ad: 'Sarf ve yardımcı malzeme giriş kontrolü', std: 'AS9100D 8.4.2', ne: 'Kesici takım, kimyasal, yağ ve yardımcı malzeme tesliminde',

@@ -11,6 +11,7 @@ import type { HataliKarari, HataliKaydiOzeti, KapanisMaddeBilgisi } from '#payla
 import { KM_TASINAN_TEDARIKCI_ALANLARI, KM_YETKILI_SECENEKLERI, type KmKaliteBilgisiAlanlari } from '#paylasilan/sozlesme/kalite-merkezi-td-kalite-bilgisi.ts';
 import { KM_KRITIKLIKLER } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import { denetimDofuEksikleri, denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
+import { elementAnahtari } from '#paylasilan/gkk-sonucu.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import { kapananForm, kapananFormMetni } from '#paylasilan/kapanan-kalite-formlari.ts';
 import { numaraKur } from '#paylasilan/numara.ts';
@@ -1538,6 +1539,8 @@ export function hazirOlculer(
   });
 }
 
+const sinirSayisi = (m: string | null): number | null => { const t = (m ?? '').replace(',', '.'); return /^[-+]?\d+(?:\.\d+)?$/.test(t) ? Number(t) : null; };
+const tersSinir = (x: { alt: string | null; ust: string | null }): boolean => { const [a, u] = [sinirSayisi(x.alt), sinirSayisi(x.ust)]; return a !== null && u !== null && a > u; };
 export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   for (const b of k.bolumler) {
     const maddeler = b.maddeler.map((m) => m.metin);
@@ -1547,6 +1550,9 @@ export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   }
   const seriler = k.seriler.map((x) => x.no);
   if (new Set(seriler).size !== seriler.length) return 'Aynı seri numarası iki kez yazılamaz.';
+  const elementler = k.dogrulama?.kimya?.elementler ?? [];
+  if (new Set(elementler.map((e) => elementAnahtari(e.ad))).size !== elementler.length) return 'Aynı element iki kez yazılamaz.';
+  if ([...elementler, k.dogrulama?.sertlik, k.dogrulama?.iletkenlik].some((x) => x && tersSinir(x))) return 'Sahte parça kontrolünde en az değeri en çoktan büyük.';
   return null;
 }
 

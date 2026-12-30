@@ -43,10 +43,11 @@ const emirSec = async (metin: string) => {
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Emir ara' }), { key: 'Enter' });
   return f;
 };
-const alan = (ad: string) => within(form()).getByLabelText<HTMLInputElement | HTMLSelectElement>(ad);
+// Zorunlu alanın etiketi yıldızlıdır; eksik varken Kaydet sayısını da yazar.
+const alan = (ad: string) => within(form()).getByLabelText<HTMLInputElement | HTMLSelectElement>(new RegExp(`^${ad}( \\*)?$`));
 const yaz = (ad: string, deger: string) => { fireEvent.change(alan(ad), { target: { value: deger } }); };
 const adimlar = () => Array.from((alan('Operasyon') as HTMLSelectElement).options).map((o) => o.textContent);
-const kaydet = (ad = 'Kaydet') => { fireEvent.click(within(form()).getByRole('button', { name: ad })); };
+const kaydet = (ad = 'Kaydet') => { fireEvent.click(within(form()).getByRole('button', { name: ad === 'Kaydet' ? /^Kaydet( \(\d+ eksik\))?$/ : ad })); };
 
 describe('Üretim ekle: emir numarası elle yazılır (4809)', () => {
   it('numara yazılıp Enter\'a basılınca emir bağlanır ve operasyonları gelir', async () => {
@@ -66,7 +67,7 @@ describe('Üretim ekle: emir numarası elle yazılır (4809)', () => {
     expect(await screen.findByText('Aramaya uyan yok.')).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Emir ara' }), { key: 'Escape' });
     kaydet();
-    expect(f.getByText('Emir seçin', { selector: 'small' })).toBeTruthy();
+    expect(f.getByText('Emir seçin', { selector: '[role=alert]' })).toBeTruthy();
     await waitFor(() => { expect(document.activeElement).toBe(f.getByRole('button', { name: 'Emir' })); });
   });
   it('emir değişince önceki emrin operasyonu, üreteni ve makinesi bırakılır', async () => {
@@ -100,7 +101,7 @@ describe('Üretim ekle formu (5425)', () => {
     expect(form().querySelector('[aria-invalid="true"]')).toBeNull();
     yaz('Operasyon', '31');
     kaydet();
-    expect(f.getByText('1 alan eksik ya da hatalı')).toBeTruthy();
+    expect(f.getByRole('button', { name: 'Kaydet (1 eksik)' })).toBeTruthy();
     await waitFor(() => { expect(document.activeElement).toBe(alan('Sağlam')); });
     expect(f.queryByLabelText('Hurda nedeni')).toBeNull();
     yaz('Hurda', '2');

@@ -205,8 +205,6 @@ describe('3455-1 geçmiş üretim girişi', () => {
     expect(serit.textContent).toContain('Üretim 01.11.2026 - 10.11.2026');
     expect(serit.textContent).toContain('Giren Deneme Yonetici');
     expect(serit.textContent).toContain('Stok yazılmadı');
-    const sonHareket = screen.getByText('Son hareket').closest('.tc-emir-ozet');
-    expect(sonHareket?.textContent).toContain('Geçmiş giriş');
     fireEvent.click(within(serit).getByRole('button', { name: 'OP10 girişini geri al' }));
     const onay = await screen.findByRole('dialog');
     fireEvent.click(within(onay).getByRole('button', { name: 'Geri al' }));

@@ -18,9 +18,9 @@ describe('emir önerisi (3657)', () => {
   it('tek aday satırda miktar kalan adet, teslim satır termini gelir; elle değişince öneri ezmez', async () => {
     const form = await formAc(secenek([satir(1, 1, '500', '180', '2030-12-18')]));
     await waitFor(() => { expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('320'); });
-    expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2030-12-18');
+    expect((within(form).getByLabelText('Teslim *') as HTMLInputElement).value).toBe('2030-12-18');
     expect(within(form).getByText(/kalan 320 \(satır 500, açık emirlerde 180\)/)).toBeTruthy();
-    fireEvent.change(within(form).getByLabelText('Teslim'), { target: { value: '2030-12-30' } });
+    fireEvent.change(within(form).getByLabelText('Teslim *'), { target: { value: '2030-12-30' } });
     expect(within(form).getByText(/bağsız açılır/)).toBeTruthy();
     expect((within(form).getByLabelText('Miktar *') as HTMLInputElement).value).toBe('320');
   });
@@ -39,11 +39,14 @@ describe('emir önerisi (3657)', () => {
     await waitFor(() => { expect(miktar()).toBe('320'); });
     await aramaliSec(form, 'Sipariş satırı', 'Satır 2');
     await waitFor(() => { expect(miktar()).toBe('200'); });
-    expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2031-01-08');
-    expect(within(form).getByText('Miktar ve teslim ORN-S-0042 / satır 2 satırından önerildi; değiştirebilirsiniz.')).toBeTruthy();
+    expect((within(form).getByLabelText('Teslim *') as HTMLInputElement).value).toBe('2031-01-08');
+    // Önerinin nereden geldiği alanın altında ve özette yazar.
+    expect(within(form).getByText('Siparişten: kalan 200 (satır 200, açık emirlerde 0)')).toBeTruthy();
+    expect(within(form).getByText('Siparişten: satır termini 08.01.2031')).toBeTruthy();
+    expect(within(form).getAllByText('siparişten')).toHaveLength(2);
   });
 
-  it('proje ya da satır seçilmeden emir açılmaz; hata alt çubukta', async () => {
+  it('proje ya da satır seçilmeden emir açılmaz; hata alanın altında, imleç orada', async () => {
     const iki = { projeZorunlu: true, rotasizAcik: true, projeler: [
       { id: 7, kod: 'ORN-P-0007', ad: 'ORN proje', satirlar: [satir(1, 1, '500', '0', '2030-12-18'), satir(2, 2, '200', '0', '2031-01-08')] },
       { id: 8, kod: 'ORN-P-0008', ad: 'ORN proje iki', satirlar: [satir(3, 1, '50', '0', '2031-02-01')] },
@@ -52,13 +55,18 @@ describe('emir önerisi (3657)', () => {
     yeniEmirAc();
     const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
     await within(form).findByRole('button', { name: 'Proje' });
-    const olustur = within(form).getByRole('button', { name: 'Emri oluştur' });
+    const olustur = within(form).getByRole('button', { name: /^Emri oluştur/ });
+    await waitFor(() => { expect(olustur.textContent).toBe('Emri oluştur (1 eksik)'); });
     fireEvent.click(olustur);
-    const cubuk = olustur.closest('[data-alt]') as HTMLElement;
-    expect(within(cubuk).getByRole('alert').textContent).toBe('Proje seçin.');
+    const secici = (ad: string) => within(form).getByRole('button', { name: ad });
+    expect(within(form).getByText('Proje seçin.')).toBeTruthy();
+    expect(secici('Proje').getAttribute('aria-invalid')).toBe('true');
+    await waitFor(() => { expect(document.activeElement).toBe(secici('Proje')); });
     await aramaliSec(form, 'Proje', 'ORN-P-0007');
     fireEvent.click(olustur);
-    expect(within(cubuk).getByRole('alert').textContent).toBe('Sipariş satırını seçin.');
+    expect(within(form).queryByText('Proje seçin.')).toBeNull();
+    expect(within(form).getByText('Sipariş satırını seçin.')).toBeTruthy();
+    await waitFor(() => { expect(document.activeElement).toBe(secici('Sipariş satırı')); });
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   });
 
@@ -70,19 +78,19 @@ describe('emir önerisi (3657)', () => {
     ] });
     const deger = (ad: string) => (within(form).getByLabelText(ad) as HTMLInputElement).value;
     await within(form).findByRole('button', { name: 'Proje' });
-    const ilkTeslim = deger('Teslim');
+    const ilkTeslim = deger('Teslim *');
     await aramaliSec(form, 'Proje', 'ORN-P-0007');
-    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['12', '2030-12-18']); });
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim *')]).toEqual(['12', '2030-12-18']); });
     await aramaliSec(form, 'Proje', 'ORN-P-0008');
-    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['', ilkTeslim]); });
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim *')]).toEqual(['', ilkTeslim]); });
     await aramaliSec(form, 'Proje', 'ORN-P-0007');
     await waitFor(() => { expect(deger('Miktar *')).toBe('12'); });
     fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '7' } });
-    fireEvent.change(within(form).getByLabelText('Teslim'), { target: { value: '2030-12-30' } });
+    fireEvent.change(within(form).getByLabelText('Teslim *'), { target: { value: '2030-12-30' } });
     await aramaliSec(form, 'Proje', 'ORN-P-0008');
-    expect([deger('Miktar *'), deger('Teslim')]).toEqual(['7', '2030-12-30']);
+    expect([deger('Miktar *'), deger('Teslim *')]).toEqual(['7', '2030-12-30']);
     await aramaliSec(form, 'Proje', 'ORN-P-0007');
-    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim')]).toEqual(['12', '2030-12-18']); });
+    await waitFor(() => { expect([deger('Miktar *'), deger('Teslim *')]).toEqual(['12', '2030-12-18']); });
   });
 
   it('aday yoksa miktar boş kalır (4924)', async () => {

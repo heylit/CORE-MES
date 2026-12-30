@@ -20,7 +20,7 @@ export function HazirlikProjesiDugmesi({ emirId }: { emirId: number }) {
   );
 }
 
-function HazirlikProjesiPenceresi({ emirId, kapat }: { emirId: number; kapat: () => void }) {
+export function HazirlikProjesiPenceresi({ emirId, kapat }: { emirId: number; kapat: () => void }) {
   const kimlik = useId();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
