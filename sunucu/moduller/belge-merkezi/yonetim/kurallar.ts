@@ -20,7 +20,7 @@ export const ILETILER = {
   sistemDolu: 'Bu sistem formuna başka bir belge bağlı.',
   formOnaysiz: 'Form onaya gönderilmez; hazırlayan yürürlüğe alır.',
   formDegil: 'Yalnız formu hazırlayan yürürlükten kaldırır; öteki belgeleri Genel Müdür Yardımcısı kaldırır.',
-  geriCevrilmis: 'Genel Müdür Yardımcısı bu taslağı geri çevirdi; yürürlüğe onaydan geçerek girer.',
+  geriCevrilmis: 'Genel Müdür Yardımcısı bu belgeyi geri çevirdi; yürürlüğe onaydan geçerek girer.',
   onaydaDegil: 'Taslak onay beklemiyor; sayfayı yenileyin.',
   kaldirildi: 'Belge yürürlükten kaldırıldı; değiştirilmez.',
   yayimlanmamis: 'Hiç yayımlanmamış belge yürürlükten kaldırılmaz; taslağı silin.',

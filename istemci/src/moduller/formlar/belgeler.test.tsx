@@ -54,7 +54,7 @@ function kur(ilkAdres: string, belgeler: readonly YonetimBelgesiSatiri[], ozel: 
     if (secenek?.method === 'POST') istekler.push({ adres, govde, kimlik: (secenek.headers as Record<string, string>)[ISTEK_KIMLIGI_BASLIGI] });
     const o = ozel(adres, govde);
     if (o !== undefined) return o;
-    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: [...belgeler], yetki: { hazirlar: yetki.liste.includes('belge-merkezi.yonetim-yaz'), yayimlar }, yayimlayanVar: true } satisfies YonetimBelgeleriCevabi);
+    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: [...belgeler], yetki: { hazirlar: yetki.liste.includes('belge-merkezi.yonetim-yaz'), yayimlar }, yayimlayanVar: true, geriCevrilenKodlar: [] } satisfies YonetimBelgeleriCevabi);
     if (adres === '/yonetim-belgeleri/secenekler') return json(200, SECENEKLER);
     if (adres.endsWith('/dosya')) { dosyaOkumalari.push(adres); return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }); }
     if (adres === '/dosyalar/eksikler') return json(200, { eksikler: [] });

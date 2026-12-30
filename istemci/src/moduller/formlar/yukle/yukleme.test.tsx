@@ -40,7 +40,7 @@ function kur(adres: string, kayitlar: readonly YonetimBelgesiSatiri[], ozel: Cev
     if (secenek?.method === 'POST' && !yol.startsWith('/dosyalar')) istekler.push({ adres: yol, govde, kimlik: (secenek.headers as Record<string, string>)[ISTEK_KIMLIGI_BASLIGI] });
     const o = await ozel(yol, govde);
     if (o !== undefined) return o;
-    if (yol === '/yonetim-belgeleri') return json(200, { belgeler: kayitlar, yetki: { hazirlar: true, yayimlar: false }, yayimlayanVar: true });
+    if (yol === '/yonetim-belgeleri') return json(200, { belgeler: kayitlar, yetki: { hazirlar: true, yayimlar: false }, yayimlayanVar: true, geriCevrilenKodlar: [] });
     if (yol === '/yonetim-belgeleri/secenekler') return json(200, SECENEKLER);
     if (yol === '/yonetim-belgeleri/yukle') return json(200, { durum: 'yururlukte', id: 9, not: null });
     if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });

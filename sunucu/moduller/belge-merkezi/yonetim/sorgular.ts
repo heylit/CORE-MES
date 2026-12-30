@@ -13,7 +13,7 @@ export interface BelgeSatiri {
   gozdenGecirme: string | null; durum: BelgeDurumu; kaldirildi: string | null; kaldiranId: number | null; kaldirmaNedeni: string | null; surum: number;
   sistemFormu: SistemFormuAnahtari | null;
   yayinId: number | null; yayinOzet: string | null; yayinTur: YonetimDosyaTuru | null; yayinAsilTur: YonetimDosyaTuru | null; kagittan: boolean | null; yayinNumara: string | null; yayinAd: string | null; revNo: string | null; revTarihi: string | null; yayimlandi: string | null;
-  acikId: number | null; acikDurum: 'taslak' | 'onay-bekliyor' | null; acikRevNo: string | null; acikRevTarihi: string | null; acikNeDegisti: string | null; acikGeriCevrildi: boolean | null;
+  acikId: number | null; acikDurum: 'taslak' | 'onay-bekliyor' | null; acikRevNo: string | null; acikRevTarihi: string | null; acikNeDegisti: string | null; acikGeriCevrildi: boolean | null; kodGeriCevrildi: boolean;
   acikOzet: string | null; acikTur: YonetimDosyaTuru | null; acikAsilTur: YonetimDosyaTuru | null;
 }
 
@@ -25,10 +25,12 @@ const BELGE = `
          y.ozet AS "yayinOzet", y.dosya_turu AS "yayinTur", y.asil_turu AS "yayinAsilTur", y.kagittan,
          t.ozet AS "acikOzet", t.dosya_turu AS "acikTur", t.asil_turu AS "acikAsilTur",
          y.id AS "yayinId", y.numara AS "yayinNumara", y.ad AS "yayinAd", y.rev_no AS "revNo", y.rev_tarihi::text AS "revTarihi", ${zamanMetni('y.yayimlandi')} AS yayimlandi,
-         t.id AS "acikId", t.durum AS "acikDurum", t.rev_no AS "acikRevNo", t.rev_tarihi::text AS "acikRevTarihi", t.ne_degisti AS "acikNeDegisti", t.geri_cevrilmisti OR t.geri_neden IS NOT NULL AS "acikGeriCevrildi"
+         t.id AS "acikId", t.durum AS "acikDurum", t.rev_no AS "acikRevNo", t.rev_tarihi::text AS "acikRevTarihi", t.ne_degisti AS "acikNeDegisti", t.geri_cevrilmisti OR t.geri_neden IS NOT NULL AS "acikGeriCevrildi",
+         g.id IS NOT NULL AS "kodGeriCevrildi"
     FROM belge_merkezi_yonetim_belgesi b
     LEFT JOIN belge_merkezi_yonetim_surumu y ON y.belge_id = b.id AND y.durum = 'yayinda'
-    LEFT JOIN belge_merkezi_yonetim_surumu t ON t.belge_id = b.id AND t.durum IN ('taslak', 'onay-bekliyor')`;
+    LEFT JOIN belge_merkezi_yonetim_surumu t ON t.belge_id = b.id AND t.durum IN ('taslak', 'onay-bekliyor')
+    LEFT JOIN belge_merkezi_yonetim_geri_cevrilen_kod g ON ${SADE_NUMARA('g.numara')} = ${SADE_NUMARA('b.numara')}`;
 
 export function belgeler(db: Db): Promise<BelgeSatiri[]> {
   return db.sorgu<BelgeSatiri>(`${BELGE} ORDER BY b.numara, b.id`);
@@ -61,6 +63,16 @@ export function ara(db: Db, s: { sade: string; icinde: string; bas: string }): P
 
 export function numaradanBelge(db: Db, numara: string): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(`SELECT id FROM belge_merkezi_yonetim_belgesi WHERE ${SADE_NUMARA('numara')} = ${SADE_NUMARA('$1')}`, [numara]);
+}
+// Geri çevrilmiş belgenin bıraktığı kodlar.
+export async function geriCevrilenKodlar(db: Db): Promise<string[]> {
+  return (await db.sorgu<{ numara: string }>('SELECT numara FROM belge_merkezi_yonetim_geri_cevrilen_kod ORDER BY id')).map((r) => r.numara);
+}
+export async function kodGeriCevrilmisMi(db: Db, numara: string): Promise<boolean> {
+  return (await db.tek(`SELECT 1 AS var FROM belge_merkezi_yonetim_geri_cevrilen_kod WHERE ${SADE_NUMARA('numara')} = ${SADE_NUMARA('$1')}`, [numara])) !== null;
+}
+export async function geriCevrilenKodYaz(db: Db, numara: string): Promise<void> {
+  await db.sorgu('INSERT INTO belge_merkezi_yonetim_geri_cevrilen_kod (numara) VALUES ($1) ON CONFLICT DO NOTHING', [numara]);
 }
 export async function numaralarBasiyla(db: Db, bas: string): Promise<string[]> {
   return (await db.sorgu<{ numara: string }>('SELECT numara FROM belge_merkezi_yonetim_belgesi WHERE starts_with(numara, $1)', [bas])).map((r) => r.numara);

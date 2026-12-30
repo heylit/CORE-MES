@@ -17,6 +17,7 @@ export const YUKLEME_ILETILERI = {
   turDegismez: 'Yürürlüğe girmiş form başka türe, başka türden belge forma çevrilmez; onay yolları ayrıdır.',
   turGeriCevrildi: 'Genel Müdür Yardımcısı\'nın geri çevirdiği taslak forma çevrilmez; yürürlüğe onaydan geçerek girer.',
   turKagittan: 'Kâğıttan alınan belge, sonraki revizyonu onaydan geçene kadar yalnız prosedür ya da talimat olur.',
+  kodGeriCevrildi: 'Bu kod daha önce onaydan geri çevrildi; kâğıttan beyanıyla girmez.',
   neDegistiEksik: 'Ne değiştiğini yazın.',
 } as const;
 
@@ -64,7 +65,8 @@ export function siraBelirsizligi(yeni: { revNo: string; revTarihi: string }, yay
   return yayinda.revTarihi !== null && yeni.revTarihi < yayinda.revTarihi ? 'Revizyon tarihi yürürlüktekinden eski; belge sayfasında bakıp yürürlüğe alın.' : null;
 }
 
-export interface YuklenenSatir { tur: YonetimBelgesiTuru; revNo: string | null; revTarihi: string | null; neDegisti: string | null; ozetler: readonly string[]; pdfVar: boolean; ofisVar: boolean }
+// `geriCevrilmis`: kodu ya da açık taslağı onaydan geri çevrilmiş belge.
+export interface YuklenenSatir { tur: YonetimBelgesiTuru; revNo: string | null; revTarihi: string | null; neDegisti: string | null; ozetler: readonly string[]; pdfVar: boolean; ofisVar: boolean; geriCevrilmis: boolean }
 export interface KayitliBelge {
   tur: YonetimBelgesiTuru; durum: BelgeDurumu; yayinda: { revNo: string; revTarihi: string | null; turler: readonly YonetimDosyaTuru[] } | null;
   acik: { durum: 'taslak' | 'onay-bekliyor'; dosyaVar: boolean } | null;
@@ -81,10 +83,11 @@ export type YuklemeKarari =
   | { yap: 'ac' | 'surum' | 'tamamla'; sonuc: YuklemeSonucu; not: string | null };
 
 // İlk sürümün nereye varacağı; revizyonu, tarihi ya da dosyası eksikse taslak kalır.
-export function ilkSurumSonucu(tur: YonetimBelgesiTuru, g: Pick<YuklenenSatir, 'revNo' | 'revTarihi'>, dosyaVar: boolean): { sonuc: YuklemeSonucu; not: string | null } {
+export function ilkSurumSonucu(tur: YonetimBelgesiTuru, g: Pick<YuklenenSatir, 'revNo' | 'revTarihi' | 'geriCevrilmis'>, dosyaVar: boolean): { sonuc: YuklemeSonucu; not: string | null } {
   const eksik = g.revNo === null ? 'Revizyonu yazılmadan yürürlüğe girmez.' : g.revTarihi === null ? 'Revizyon tarihi yazılmadan yürürlüğe girmez.' : dosyaVar ? null : 'Dosyası eklenmeden yürürlüğe girmez.';
   if (eksik !== null) return { sonuc: 'taslak', not: eksik };
   const yol = onaysizYol(tur, false);
+  if (yol === 'kagittan' && g.geriCevrilmis) return { sonuc: 'onay', not: YUKLEME_ILETILERI.kodGeriCevrildi };
   return { sonuc: yol === 'form' ? 'yururluk' : yol === 'kagittan' ? 'kagittan' : 'onay', not: null };
 }
 

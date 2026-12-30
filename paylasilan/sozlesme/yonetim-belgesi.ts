@@ -92,6 +92,8 @@ export const yonetimBelgeleriCevabi = z.object({
   yetki,
   // Yalnız hazırlayana söylenir; okuyana her zaman true.
   yayimlayanVar: z.boolean(),
+  // Geri çevrilmiş belgenin bıraktığı kodlar; yalnız hazırlayana gider, yükleme tablosu bu kodun onaya gideceğini önceden yazar.
+  geriCevrilenKodlar: z.array(z.string()),
 });
 export type YonetimBelgeleriCevabi = z.output<typeof yonetimBelgeleriCevabi>;
 

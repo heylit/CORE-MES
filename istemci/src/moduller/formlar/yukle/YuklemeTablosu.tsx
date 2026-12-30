@@ -28,12 +28,12 @@ const KITLE_ONERILERI = KITLELER.map((k) => ({ metin: k, ad: k }));
 const SONUC_ADI: readonly (readonly [Yazilan, string])[] = [['yururlukte', 'yürürlükte'], ['onayda', 'onaya gitti'], ['taslak', 'taslak'], ['degisti', 'değişti'], ['vardi', 'zaten vardı']];
 
 interface Ozellikler {
-  kayitlar: readonly YonetimBelgesiSatiri[]; formKodlari: readonly string[]; secenekler: YonetimSecenekleri;
+  kayitlar: readonly YonetimBelgesiSatiri[]; formKodlari: readonly string[]; geriCevrilenKodlar: readonly string[]; secenekler: YonetimSecenekleri;
   // Tabloda düzeltmek için seçilen belgeler; boşsa tablo dosya bekler.
   secilen: readonly number[]; bolumAcar: boolean; bitti: () => void;
 }
 
-export function YuklemeTablosu({ kayitlar, formKodlari, secenekler, secilen, bolumAcar, bitti }: Ozellikler) {
+export function YuklemeTablosu({ kayitlar, formKodlari, geriCevrilenKodlar, secenekler, secilen, bolumAcar, bitti }: Ozellikler) {
   const istemci = useQueryClient();
   const { bolumler, roller } = secenekler;
   const duzelt = secilen.length > 0;
@@ -50,7 +50,7 @@ export function YuklemeTablosu({ kayitlar, formKodlari, secenekler, secilen, bol
   const kol = useRef<HucreTabloKolu>(null);
   const [dosyaSec, klasorSec] = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
 
-  const ortam = useMemo(() => ({ kayitlar, formKodlari, bolumler, bugun: tesisGunu(new Date()) }), [kayitlar, formKodlari, bolumler]);
+  const ortam = useMemo(() => ({ kayitlar, formKodlari, geriCevrilenKodlar, bolumler, bugun: tesisGunu(new Date()) }), [kayitlar, formKodlari, geriCevrilenKodlar, bolumler]);
   const sonuclar = useMemo(() => denetle(satirlar, ortam), [satirlar, ortam]);
   const yazilanTurleri = useRef<Yazilan[]>([]);
   const { durum, baslat, durdur } = useSiraliIs<{ s: Satir; x: Sonuc }>(async ({ s, x }) => {
