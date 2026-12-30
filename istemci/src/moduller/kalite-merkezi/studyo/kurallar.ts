@@ -1,4 +1,5 @@
 import { aqlMetni } from '../yeni/aql.ts';
+import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import type { KmBalon, KmBalonlarGovdesi, KmNumune, KmNumuneKurali, KmOlcum, KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { Balon, Olcum } from '../../../ortak/cizim/kurallar.ts';
 import type { YaziKutusu } from '../../../ortak/cizim/okuma.ts';
@@ -74,15 +75,10 @@ export function yeniOlcumler(balonlar: readonly KmBalon[], onceki: Readonly<Reco
   return satirlar;
 }
 
-// Balon başına son ölçüm: düzeltme yeni ölçümdür, eskisi silinmez (600 a); aynı anda gelenlerde büyük kimlik sonradır.
-export function sonOlcumler(olcumler: readonly KmOlcum[]): ReadonlyMap<number, KmOlcum> {
-  const son = new Map<number, KmOlcum>();
-  for (const o of olcumler) {
-    const v = son.get(o.balonId);
-    if (!v || o.zaman > v.zaman || (o.zaman === v.zaman && o.id > v.id)) son.set(o.balonId, o);
-  }
-  return son;
-}
+// Formun balon başına gösterdiği ölçüm. Form parça sırası yazmaz: emrin kalite sayfasında başka parçalara girilmiş sıralı ölçüm burada yalnız
+// formun kendi numunesindeyse görünür, yoksa yazılan değer ekranda onun altında kalırdı.
+export const formOlcumleri = (olcumler: readonly KmOlcum[], numuneId?: number): ReadonlyMap<number, KmOlcum> =>
+  balonOlcumleri(olcumler.filter((o) => o.parcaSirasi === null || (numuneId !== undefined && o.numuneId === numuneId)));
 
 // Kalite Merkezi'nin iş emri satırı 'ue-<kimlik>' biçimindedir (596); ölçüm ve numune üretim emri kimliğiyle tutulur.
 export function uretimEmriKimligi(satirKimligi: string): number | null {

@@ -26,7 +26,7 @@ test.describe('yönetici', () => {
     await expect(page.locator('.tc-km-govde')).toBeVisible();
     await expect(page.locator('main iframe')).toHaveCount(0);
     await expect(page.getByRole('tab', { name: /Kaynaklar/ })).toHaveCount(0);
-    await expect(serit.getByRole('link')).toHaveCount(5);
+    await expect(serit.getByRole('link')).toHaveCount(6);
     await expect(serit.getByRole('link', { name: 'Uygunsuzluk' })).toHaveAttribute('aria-current', 'page');
     await expect(bolumSekmesi(page, 'DÖF / 8D')).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: 'Hesap' }).click();
@@ -160,11 +160,10 @@ test.describe('yönetici', () => {
       await ac('/kalite-merkezi/olcum-analizi');
       await expect(page.getByRole('heading', { name: 'Ölçüm analizi (SPC)' })).toBeVisible();
       await ac('/kalite-merkezi/is-emirleri');
-      await expect(page.getByRole('heading', { name: 'İş emirleri ve siparişler' })).toBeVisible();
-      // 592 B1 c: liste Üretim emirleri'nden gelir (örnek veride açık iş emirleri var); burada eklenmez, aktarılmaz.
-      const liste = page.getByRole('table', { name: 'İş emirleri ve siparişler' });
-      await expect(liste).toBeVisible();
-      await expect(liste.getByText('İş emri').first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Üretim emirleri', exact: true })).toBeVisible();
+      // 592 B1 c: liste Üretim emirleri'nden gelir (örnek veride açık emirler var); burada eklenmez, aktarılmaz.
+      await page.getByRole('button', { name: /^Bütün açık emirler/ }).click();
+      await expect(page.getByText(/^MM-ORN-/).filter({ visible: true }).first()).toBeVisible();
       await expect(page.getByRole('button', { name: /^Ekle$/ })).toHaveCount(0);
     });
   });

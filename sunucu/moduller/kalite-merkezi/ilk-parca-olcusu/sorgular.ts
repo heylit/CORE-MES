@@ -13,15 +13,16 @@ const DONEM = `FROM unnest($1::int[], $2::int[]) AS a(emir_id, is_emri_id)
      ORDER BY k.id DESC LIMIT 1) d ON true`;
 const donemde = (id: string, zaman: string) => `(d.zaman IS NULL OR CASE WHEN d.kimlikli THEN ${id} > d.son_olcum_id ELSE ${zaman} > d.zaman END)`;
 
-// Balon ve numune opu başına dönemin son ölçümü; hangisinin sayılacağını kural seçer.
+// Balon, numune opu ve parça başına dönemin son ölçümü (başka adımın sıralı ölçümü gelmez: sıra adımın kendi sayımındadır); hangisinin sayılacağını kural seçer.
 export function donemOlcumleri(db: Db, adimlar: readonly BekleyenAdimAnahtari[]): Promise<(IlkParcaOlcumu & { isEmriId: number })[]> {
   return db.sorgu(
-    `SELECT DISTINCT ON (a.is_emri_id, o.balon_id, n.op_no) a.is_emri_id AS "isEmriId", o.balon_id AS "balonId", o.id::int AS id, o.deger::text AS deger, o.nitel,
-            n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak, ${DUSEN_ISARETI('o')}
+    `SELECT DISTINCT ON (a.is_emri_id, o.balon_id, n.op_no, o.parca_sirasi, o.parti) a.is_emri_id AS "isEmriId", o.balon_id AS "balonId", o.id::int AS id, o.deger::text AS deger, o.nitel,
+            n.op_no AS "numuneOpNo", o.parca_sirasi AS "parcaSirasi", o.parti, o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak, ${DUSEN_ISARETI('o')}
        ${DONEM}
        JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')}
+        AND (o.parca_sirasi IS NULL OR o.is_emri_id IS NULL OR o.is_emri_id = a.is_emri_id)
        LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id
-      ORDER BY a.is_emri_id, o.balon_id, n.op_no, o.id DESC`,
+      ORDER BY a.is_emri_id, o.balon_id, n.op_no, o.parca_sirasi, o.parti, o.id DESC`,
     [adimlar.map((a) => a.uretimEmriId), adimlar.map((a) => a.isEmriId)],
   );
 }

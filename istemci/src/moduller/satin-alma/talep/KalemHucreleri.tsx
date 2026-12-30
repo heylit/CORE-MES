@@ -4,7 +4,7 @@ import { NEREDE_ADIMLARI, type Nerede } from './nerede.ts';
 import { gunYaz, musteriTerminiUyarisi } from './ortak.ts';
 
 export function Noktalar({ n }: { n: Nerede }) {
-  if (n.sira === null) return <Rozet ton="pasif">İptal</Rozet>;
+  if (n.sira === null) return <Rozet ton="pasif">{n.metin}</Rozet>;
   const sira = n.sira;
   return (
     <span className="sa-nerede">

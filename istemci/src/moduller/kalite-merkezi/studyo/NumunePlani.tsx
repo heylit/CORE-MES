@@ -119,14 +119,17 @@ function Gecmis({ malzemeNo, opNo }: { malzemeNo: number; opNo: number }) {
   );
 }
 
-export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
-  malzemeNo: number | null; veri: KmStudyoParcaCevabi | undefined; gruplar: readonly KmBalonGrubu[]; duzenler: boolean;
+// `ilkOpNo`: verilen operasyon açık gelir (veri yüklüyken çizilir).
+export function NumunePlani({ malzemeNo, veri, gruplar, duzenler, ilkOpNo }: {
+  malzemeNo: number | null; veri: KmStudyoParcaCevabi | undefined; gruplar: readonly KmBalonGrubu[]; duzenler: boolean; ilkOpNo?: number;
 }) {
+  const ilkOp = ilkOpNo === undefined ? undefined : veri?.operasyonlar?.find((o) => o.opNo === ilkOpNo);
+  const ilkPlan = ilkOp && opunPlani(veri?.numunePlanlari ?? [], ilkOp);
   const { bildir } = useBildirim();
-  const [acik, acikYaz] = useState<number | null>(null);
-  const [taslak, taslakYaz] = useState<KmNumuneKurali[] | null>(null);
+  const [acik, acikYaz] = useState<number | null>(ilkOp?.operasyonId ?? null);
+  const [taslak, taslakYaz] = useState<KmNumuneKurali[] | null>(() => (ilkOp === undefined ? null : ilkPlan?.kurallar.map((k) => ({ ...k })) ?? []));
   // Taslağın alındığı planın sürümü; plan arkada yenilenirse taslak yeni sürümle gitmez.
-  const [taslakSurumu, taslakSurumuYaz] = useState<number | null>(null);
+  const [taslakSurumu, taslakSurumuYaz] = useState<number | null>(ilkPlan?.surum ?? null);
   const [gecmis, gecmisYaz] = useState(false);
   const [cakisma, cakismaYaz] = useState(false);
   const [ilkYokOnayi, ilkYokOnayiYaz] = useState(false);

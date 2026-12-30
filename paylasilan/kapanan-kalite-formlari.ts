@@ -14,7 +14,7 @@ export const KAPANAN_KALITE_FORMLARI = {
       { ne: 'ötekilerde', yer: 'Uygunsuzluklar', yol: '/kalite-merkezi/uygunsuzluklar', islem: 'kalite-merkezi.oku' },
     ],
   },
-  'KF-20': { yer: 'İş emirleri, uygunluk belgesi', yol: '/kalite-merkezi/is-emirleri', islem: 'sayfa.kalite-merkezi' },
+  'KF-20': { yer: 'Üretim emirleri, uygunluk belgesi', yol: '/kalite-merkezi/is-emirleri', islem: 'sayfa.kalite-merkezi' },
   'KF-21': { yer: 'Proses, kontrol planı', yol: '/proses/kontrol-plani', islem: 'sayfa.proses' },
 } as const satisfies Record<string, KapananForm>;
 

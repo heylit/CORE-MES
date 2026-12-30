@@ -2627,9 +2627,9 @@ export async function kmKararlariniAynala(db: Db): Promise<void> {
   }
 }
 
-const paketAdimi = (paketId: unknown): { isEmriId?: number } => {
-  const isEmriId = paketIsEmri(paketId);
-  return isEmriId === null ? {} : { isEmriId };
+const paketAdimi = (paketId: unknown): { isEmriId?: number; parti?: number } => {
+  const p = paketParcasi(paketId);
+  return p === null ? {} : { isEmriId: p.isEmriId, ...(p.no === null ? {} : { parti: p.no }) };
 };
 
 // Paketin makinesi; paket yalnız istasyonu söylüyorsa istasyonun tek makinesi, yoksa boş.

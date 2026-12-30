@@ -15,13 +15,14 @@ import {
 } from "./store.ts";
 import {
   kalemVadeleri, vadeGunleri, teklifTermini,
-  awardOrders, birimUyusmaz, siparisEtiketi, evaluate, orderDue, matOf, matStats, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
+  awardOrders, birimUyusmaz, durumAdi, siparisEtiketi, evaluate, orderDue, matOf, matStats, payText, perfDesc, perfScore, priceHistory, puanDegeri, supRating, quoteCalc,
   supName, supplierStats, terminGunu, terminTabani, terminTarihi, vsLast, fiyatUyarisi, EMPTY_STATS, pasifEki, kurIstenir, otomatikKur, KUR_ILETISI, kurKilitli, liveRate,
   siparisKalemTutari,
 } from "./calc.ts";
 import {
   $, $$, addDays, clamp, clone, dayDiff, deltaHTML, esc, fmtDate, isNum, money, nf0, nf2, nfx, norm, numIn, parseNum,
   nf1, pct, sum, todayStr, toCSV, uid, kokIcinde, type FormEl } from "./util.ts";
+import { kapatilabilirSiparisler, kapatilacakSiparis, kapatmaBasligi, kapatmaOzetiHTML } from "./siparis-kapat.ts";
 import { bekletmePenceresiSiparisleri, labelTables, onAfterRender, ozellikAlti, ozellikBasliklari, ozellikHucreleri, render, summaryText } from "./views.ts";
 import { basamakEksigi, basamakYazabilir, reportCSV, unlinkedItems } from "./memory.ts";
 import { partileriUnut } from "./partiler.ts";
@@ -700,7 +701,7 @@ function gsearch(qs: string): void {
   const mats = Object.values(S.materials).filter(m => norm([m.code, m.name, ...(m.aliases || [])].join(" ")).includes(q)).slice(0, 6);
   const sups = Object.values(S.suppliers).filter(s => norm([s.name, s.city, (s.categories || []).join(" ")].join(" ")).includes(q)).slice(0, 6);
   const grp = <T,>(t: string, arr: T[], f: (x: T) => string) => arr.length ? `<div class="grp">${t}</div>${arr.map(f).join("")}` : "";
-  const html = grp("Talepler", reqs, r => `<button data-act="g-open" data-k="request" data-id="${r.id}"><span class="k">${esc(r.no)}</span><span>${esc(r.title)} <span class="xs faint">${esc(stLabel(r.status))}</span></span></button>`)
+  const html = grp("Talepler", reqs, r => `<button data-act="g-open" data-k="request" data-id="${r.id}"><span class="k">${esc(r.no)}</span><span>${esc(r.title)} <span class="xs faint">${esc(durumAdi(r))}</span></span></button>`)
     + grp("Malzemeler", mats, m => { const st = matStats(m.id); return `<button data-act="g-open" data-k="material" data-id="${m.id}"><span class="k">${esc(m.code || "")}</span><span>${esc(m.name)} <span class="xs faint">${st.last ? "son " + money(st.last.unitTRY) : ""}</span></span></button>`; })
     + grp("Tedarikçiler", sups, s => `<button data-act="g-open" data-k="supplier" data-id="${s.id}"><span class="k">${esc(s.city || "")}</span><span>${esc(s.name)}</span></button>`);
   box.innerHTML = html || `<div class="grp">"${esc(qs)}" için sonuç yok</div>`;
@@ -1501,6 +1502,7 @@ document.addEventListener("change", (e) => {
   const filt = t.dataset.ch ? ({ "status-filter": "status", "prio-filter": "prio", "dept-filter": "dept", "mcat": "mcat" } as Record<string, "status" | "prio" | "dept" | "mcat">)[t.dataset.ch] : undefined;
   if (filt) { V[filt] = t.value; render(); return; }
   if (t.closest && t.closest("#bulk")) { BULK!.dirty = true; if (t.dataset.bf === "supplierId") bulkRerender(); else { bulkRead(); bulkLive(); } return; }
+  if (t.id === "cl-order") { const r = S.requests[V.id ?? ""]; if (r) kapatmaSiparisiDegisti(r, t.value); return; }
   if (t.id === "calc-q") { const r = S.requests[V.id ?? ""]; if (r) calcModal(r, t.value); return; }
   if (t.closest("#qform") && (t.dataset.altAc || t.dataset.altKart)) {
     const r = S.requests[V.id ?? ""]; const id = t.dataset.altAc ?? t.dataset.altKart!;
@@ -1512,15 +1514,32 @@ document.addEventListener("change", (e) => {
   if (t.closest("#ifo")) { istekFormuOku(); return; }
 });
 // #205 S2 b: Logo'ya gitmiş siparişin teslim alınmamış kalanı gerekçeyle kapatılır; kapatılan siparişe teslim yazılmaz.
-ACTIONS["order-close"] = (_el, r) => {
+ACTIONS["order-close"] = (el, r) => {
   if (!r || !canWrite()) return;
-  const acik = awardOrders(r).filter(o => o.logo?.kayitNo && !o.logo.iptalDurumu && !o.logo.kapatmaDurumu);
-  if (!acik.length) { toast("Kapatılacak, Logo'ya gönderilmiş açık sipariş yok."); return; }
-  openModal(`<div class="mh"><h2>Siparişin kalanını kapat</h2></div><div class="mb"><p class="small muted">Teslim alınmamış kalan Logo'da kapatılır; bu siparişe bundan sonra teslim yazılmaz. Gerekçe geçmişe yazılır.</p>
-    <div class="grid g2"><label class="f"><span>Sipariş</span><select id="cl-order">${acik.map(o => `<option value="${o.qid}">${esc(siparisEtiketi(o))} · ${esc(supName(o.q))}</option>`).join("")}</select></label>
-    <label class="f"><span>Gerekçe</span><input type="text" id="cl-reason" maxlength="500" placeholder="Örn. tedarikçi kalanı gönderemiyor"></label></div></div>
-    <div class="mf"><button class="btn primary" data-act="order-close-save">Kalanı kapat</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, true, true);
+  const hedef = kapatilacakSiparis(r, el.dataset.qid);
+  if ("neden" in hedef) { toast(hedef.neden); return; }
+  const secenekler = kapatilabilirSiparisler(r), o = secenekler.find(x => x.qid === hedef.qid)!;
+  openModal(`<div class="mh"><h2>${esc(kapatmaBasligi(o))}</h2></div><div class="mb">
+    ${secenekler.length > 1 ? `<label class="f"><span>Sipariş</span><select id="cl-order">${secenekler.map(x => `<option value="${esc(x.qid)}"${x.qid === o.qid ? " selected" : ""}>${esc(siparisEtiketi(x))} · ${esc(supName(x.q))}</option>`).join("")}</select></label>` : `<input type="hidden" id="cl-order" value="${esc(o.qid)}">`}
+    <div id="cl-ozet">${kapatmaOzetiHTML(r, o)}</div>
+    <p><b>Bu işlem geri alınamaz.</b> Kalan Logo'da da kapatılır; bu siparişe bundan sonra mal kabul yazılamaz.</p>
+    <label class="f"><span>Gerekçe</span><input type="text" id="cl-reason" maxlength="500" placeholder="Örn. tedarikçi kalanı gönderemiyor"></label></div>
+    <div class="mf"><button class="btn primary" id="cl-kapat" data-act="order-close-save">${esc(kapatmaBasligi(o))}</button><button class="btn ghost" data-act="close">Vazgeç</button></div>`, false, true);
+  // Gerekçe'ye odaklanınca dar ekranda pencere altından açılıyor, kapanacak kalemler görünmüyordu.
+  const baslik = $("#modal-root .mh h2");
+  baslik.tabIndex = -1;
+  baslik.focus();
+  $("#modal-root .mb").scrollTop = 0;
 };
+// Sipariş seçimi değişince başlık, kalemler ve düğme o siparişindir; yazılan gerekçe durur.
+function kapatmaSiparisiDegisti(r: PurchaseRequest, qid: string): void {
+  const o = kapatilabilirSiparisler(r).find(x => x.qid === qid);
+  if (!o) return;
+  $("#cl-ozet").innerHTML = kapatmaOzetiHTML(r, o);
+  labelTables($("#cl-ozet"));
+  $("#modal-root .mh h2").textContent = kapatmaBasligi(o);
+  $("#cl-kapat").textContent = kapatmaBasligi(o);
+}
 ACTIONS["order-close-save"] = (_el, r) => {
   if (!r || !canWrite()) return;
   const qid = $("#cl-order").value, reason = $("#cl-reason").value.trim();

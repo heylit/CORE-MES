@@ -181,6 +181,14 @@ describe('Belge e-postası penceresi (4425 E6)', () => {
       expect(kaydet).toHaveBeenCalledWith(Uint8Array.from('X-Unsent: 1', (k) => k.charCodeAt(0)), 'Teklif Talep Formu ORN-RFQ-26-001.eml', 'message/rfc822');
     });
     expect((await screen.findByRole('status')).textContent).toBe('İnen dosyayı açın; e-posta programınızda taslak olarak gelir. Göndermeden önce ekleri kontrol edin.');
+    // 5700: indirdikten sonra ek ya da metin değişirse inen dosya eskidir; geri alınınca satır döner.
+    const ek = screen.getByLabelText(/ORN Genel Şartlar\.pdf/);
+    fireEvent.click(ek);
+    expect(screen.getByRole('status').textContent).toBe('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.');
+    fireEvent.click(ek);
+    expect(screen.getByRole('status').textContent).toMatch(/^İnen dosyayı açın/);
+    fireEvent.change(screen.getByLabelText(/^Metin/), { target: { value: 'ORN yeni metin' } });
+    expect(screen.getByRole('status').textContent).toBe('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.');
     const taslak = istekler.find((i) => i.yontem === 'POST');
     expect(taslak?.yol).toBe(`${YOL}/taslak`);
     expect(taslak?.govde).toEqual({

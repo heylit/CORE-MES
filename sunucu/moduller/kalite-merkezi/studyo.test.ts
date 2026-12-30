@@ -20,7 +20,7 @@ import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { aqlKurallari, lotKarariYaz, muayenePlaniOner, numuneIste, olcumYaz, studyoParcasi } from './disari.ts';
 import {
-  STUDYO_ILETILER, balonPlaniReddi, numuneKarariReddi, numunePlaniReddi, olcumSonucu, ondalikKarsilastir, sonOlcumler, studyoResimTuru,
+  STUDYO_ILETILER, balonPlaniReddi, numuneKarariReddi, numunePlaniReddi, olcumSonucu, ondalikKarsilastir, studyoResimTuru,
 } from './kurallar.ts';
 import * as kmSorgular from './sorgular.ts';
 import { balonYeriYaz, numuneKarari, resimMerkezdenEkle } from './studyo.ts';
@@ -64,7 +64,7 @@ describe('Kalite Merkezi stüdyo kuralları (saf)', () => {
   });
 
   test('KM-S21 numune kararı: red ölçü ve gerekçe ister; onay ve sapma bütün balonların son ölçüsüne bakar', () => {
-    const o = (balonId: number, id: number, uygun: boolean) => ({ balonId, id, uygun, zaman: '2026-10-26T08:00:00.000Z' });
+    const o = (balonId: number, id: number, uygun: boolean, parcaSirasi: number | null = null) => ({ balonId, id, uygun, parcaSirasi, parti: null, zaman: '2026-10-26T08:00:00.000Z' });
     assert.equal(numuneKarariReddi('ret', 'gerekçe', [1], []), 'redOlcusuz');
     assert.equal(numuneKarariReddi('ret', '  ', [1], [o(1, 1, false)]), 'redGerekcesiz');
     assert.equal(numuneKarariReddi('ret', 'çapak', [1, 2], [o(1, 1, false)]), null);
@@ -74,7 +74,11 @@ describe('Kalite Merkezi stüdyo kuralları (saf)', () => {
     assert.equal(numuneKarariReddi('onay', null, [1, 2], [o(1, 1, true), o(2, 2, false), o(2, 3, true)]), null);
     assert.equal(numuneKarariReddi('sapma', null, [1, 2], [o(1, 1, true), o(2, 2, true)]), 'sapmaGereksiz');
     assert.equal(numuneKarariReddi('sapma', null, [1, 2], [o(1, 1, true), o(2, 2, false)]), null);
-    assert.deepEqual([...sonOlcumler([o(1, 5, false), o(1, 4, true)]).values()].map((x) => x.id), [5]);
+    // 5682: iyi parça bozuk parçayı örtmez; aynı parça yeniden ölçülünce örtülür. Sırası yazılmamış eski ölçüm sonraki her ölçüme yerini bırakır.
+    assert.equal(numuneKarariReddi('onay', null, [1], [o(1, 1, false, 1), o(1, 2, true, 2)]), 'onayUygunsuz');
+    assert.equal(numuneKarariReddi('sapma', null, [1], [o(1, 1, false, 1), o(1, 2, true, 2)]), null);
+    assert.equal(numuneKarariReddi('onay', null, [1], [o(1, 1, false, 1), o(1, 2, true, 2), o(1, 3, true, 1)]), null);
+    assert.equal(numuneKarariReddi('onay', null, [1], [o(1, 1, false), o(1, 2, true, 1)]), null);
     assert.deepEqual(['pdf', 'step', 'stl', 'iges', 'png', 'dxf', 'glb'].map(studyoResimTuru), ['resim', 'model', 'model', 'model', null, null, null]);
   });
 

@@ -38,5 +38,8 @@ describe('2876 (Maliyet N1): iptali geri alınan talebin grubunda ikinci alım r
     assert.equal(ILETILER.grupSipariste(ikinciAlimRiski(grup, 'a')), 'Uyarı: güncelleme grubunda ST-2 (sipariş verildi), ST-3 (teslim alındı); aynı ihtiyaç için ikinci alım olabilir.');
     assert.deepEqual(ikinciAlimRiski([{ id: 'b', no: 'ST-2', durum: 'teslim_alindi' }], 'b'), []);
     assert.deepEqual(ikinciAlimRiski([], 'a'), []);
+    // 5692: malı hiç gelmeden kapatılan üye ihtiyacı karşılamadı, sayılmaz; kısmi gelen kendi adıyla yazılır.
+    const kapanan = [{ id: 'b', no: 'ST-2', durum: 'teslim_alindi', kapanis: 'gelmeden' as const }, { id: 'c', no: 'ST-3', durum: 'teslim_alindi', kapanis: 'kalani' as const }];
+    assert.match(ILETILER.grupSipariste(ikinciAlimRiski(kapanan, 'a')), /grubunda ST-3 \(kısmi geldi, kalanı kapatıldı\);/);
   });
 });

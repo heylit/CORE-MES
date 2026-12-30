@@ -12,6 +12,8 @@ import { dayDiff, fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.
 import { bekletmePenceresiSiparisleri, logoBekletilebilir, logoDurumu, render, siparisSayfasiVerisi, type LogoDurumu } from '../merkez/views.ts';
 import { SiparisinLogoEksikleri, useSiparisinLogoEksigi } from '../../logo/disari.ts';
 import { useLogoDegisinceYenile } from './logo-satiri.tsx';
+import { kapanisYazisi } from '#paylasilan/siparis-kapanisi.ts';
+import { KapanisRozeti } from './KapanisRozeti.tsx';
 import { siparisKapaliMi } from './Siparisler.tsx';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
 import { onaysizDurumAdi, onaysizYazan } from '../merkez/onaysiz-tedarikci.ts';
@@ -41,11 +43,11 @@ function sebepMetni(sebep: NonNullable<SiparisSatiri['sebep']>, r: PurchaseReque
 }
 const LOGO_TONU: Record<LogoDurumu['ton'], RozetTonu> = { good: 'tamam', info: 'bilgi', warn: 'uyari', bad: 'hata', mute: 'pasif' };
 function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
-  const calistir = (act: string) => () => { eylemCalistir(act); };
+  const calistir = (act: string, veri?: Record<string, string>) => () => { eylemCalistir(act, veri); };
   const serbest = bekletmePenceresiSiparisleri([o], 'serbest').length > 0;
   return [
     ...(r.award?.logo?.logodanAlindi ? [] : [
-      { anahtar: 'kapat', baslik: 'Kalanı kapat', simge: 'x' as const, sec: calistir('order-close') },
+      { anahtar: 'kapat', baslik: 'Kalanı kapat', simge: 'x' as const, sec: calistir('order-close', { qid: o.qid }) },
       ...(logoBekletilebilir(o.logo) && !serbest ? [{ anahtar: 'beklet', baslik: "Logo'da beklet", simge: 'pause' as const, sec: calistir('order-logo-hold') }] : []),
       ...(serbest ? [{ anahtar: 'serbest', baslik: "Logo'da serbest bırak", simge: 'play' as const, sec: calistir('order-logo-release') }] : []),
     ]),
@@ -81,7 +83,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
   const qid = s.anahtar.slice(r.id.length + 1);
   const d = siparisSayfasiVerisi(r, qid);
   const vade = d ? vadeAraligi(kalemVadeleri(d.o.q, d.o.items.map((it) => it.id))) : '';
-  const durum = s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
+  const durum = s.kapanis ? <KapanisRozeti {...s.kapanis} /> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
   // Kaynak başlıkta işaretlidir; alttaki satır yalnız Logo kayıt numarasını yazar.
   const logo = s.logo?.logodanAlindi ? { ...logoDurumu(s.logo)!, metin: s.logo.kayitNo ?? '—' } : logoDurumu(s.logo);
   // 4763: Logo'dan eksik gelen siparişin Logo'da kalan satırları; tamamlanan satır siparişe girince sayfa tazelenir.
@@ -120,8 +122,8 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         {...(duzenle ? { birincil: duzenle } : {})}
       />
       <OzetSeridi etiket={`${s.orderNo || 'Sipariş'} özeti`}>
-        <SayiKarti baslik="Teslim" simge="truck" metin={`${String(s.gelenKalem)}/${String(s.kalem)} kalem`} altMetin={s.teslim ? `Tamamlandı ${fmtDate(s.teslim)}` : s.teslimVar ? 'Kısmi teslim var' : 'Teslim yok'} />
-        <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? (s.iadeler.length > 0 && s.termin < todayStr() ? 'İade edilenin yenisi bekleniyor' : kalanGun(dayDiff(todayStr(), s.termin))) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
+        <SayiKarti baslik="Teslim" simge="truck" metin={`${String(s.gelenKalem)}/${String(s.kalem)} kalem`} altMetin={s.kapanis ? kapanisYazisi(s.kapanis.tur, s.kapanis.gelen) : s.teslim ? `Tamamlandı ${fmtDate(s.teslim)}` : s.teslimVar ? 'Kısmi teslim var' : 'Teslim yok'} />
+        <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.kapanis ? 'Artık beklenmiyor' : s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? (s.iadeler.length > 0 && s.termin < todayStr() ? 'İade edilenin yenisi bekleniyor' : kalanGun(dayDiff(todayStr(), s.termin))) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
         {fiyatGorur && <SayiKarti baslik="Tutar" simge="lira" {...(s.tutar === null ? { sayi: null } : { metin: money(s.tutar, 'TRY', 0) })} altMetin="KDV hariç" />}
         <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: vade === 'peşin' ? 'Peşin' : vade, altMetin: `${vade === 'peşin' ? 'Teslimde' : 'Vade'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
       </OzetSeridi>
@@ -151,7 +153,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         ]} />
       </div>
       {logodanSiparisId !== null && <SiparisinLogoEksikleri tur="satin-alma-siparisi" siparisId={logodanSiparisId} durum={siparisKapaliMi(s) ? 'kapali' : 'taslak'} onaylayabilir={false} />}
-      {d && <AsamaSeridi etiket={`${s.orderNo || 'Sipariş'} aşamaları`} asamalar={SIPARIS_ASAMALARI} sira={d.sira} bilgi={d.bilgi} />}
+      {d && <AsamaSeridi etiket={`${s.orderNo || 'Sipariş'} aşamaları`} asamalar={SIPARIS_ASAMALARI} sira={d.sira} bilgi={d.bilgi} durdu={d.durdu} />}
       {sekmeler.length > 0 && <Sekmeler etiket={`${s.orderNo || 'Sipariş'} bölümleri`} sekmeler={sekmeler} secili={sekme} sec={(k) => { V.siparisSekme = k; render(); }} />}
       <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
         <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />

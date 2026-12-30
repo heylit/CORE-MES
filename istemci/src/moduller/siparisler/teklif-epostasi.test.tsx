@@ -96,6 +96,16 @@ describe('Teklif e-postası penceresi (4516)', () => {
     });
     expect(kaydet.mock.calls[0]?.slice(1)).toEqual(['ORN-TK-26-001-S2.eml', 'message/rfc822']);
     expect(await within(dialog).findByText('İnen dosyayı açın; e-posta programınızda taslak olarak gelir. Göndermeden önce ekleri kontrol edin.')).toBeTruthy();
+    // 5700: indirdikten sonra değişen içerik: inen dosya eskidir; geri alınınca ya da yeniden indirilince satır döner.
+    const metin = within(dialog).getByRole('textbox', { name: /^Metin/ });
+    fireEvent.change(metin, { target: { value: 'ORN yeni metin' } });
+    expect(within(dialog).getByText('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.')).toBeTruthy();
+    expect(within(dialog).queryByText(/^İnen dosyayı açın/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'E-postayı indir ve aç' }));
+    expect(await within(dialog).findByText(/^İnen dosyayı açın/)).toBeTruthy();
+    expect(kaydet).toHaveBeenCalledTimes(2);
+    fireEvent.click(within(dialog).getByLabelText(/ORN Satış Şartları\.pdf/));
+    expect(within(dialog).getByText('Değişiklik yaptınız; inen dosya eski. Yeniden indirin.')).toBeTruthy();
   });
 
   it('Gönder: onaydan sonra kuyruğa alınır, geçmiş satırı görünür; Kime karttan farklıysa onay uyarır; PDF bir kez yüklenir', async () => {

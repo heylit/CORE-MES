@@ -346,6 +346,7 @@
 /* 3799: tutar bölünmez; dar ekranda üç kutu iki sütun, kur ve tarih etiketi sarılır. Kur kayma uyarısı dar kartta sarılır. */
 .sa-kok .live b{ white-space:nowrap; }
 @media (max-width: 480px){ .sa-kok .mf{ flex-wrap:wrap; } .sa-kok .live{ flex:1 1 100%; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--b-2) var(--b-4); } }
+.sa-kok .sa-kapat-uyari{ margin:var(--b-2) 0; padding:var(--b-2) var(--b-3); list-style:none; background:var(--sa-warn-soft); border-left:3px solid var(--sa-warn); border-radius:var(--sa-radius); }
 .sa-kok .flag.sa-kur-uyari{ white-space:normal; display:inline-block; max-width:100%; text-align:left; }
 /* 3799: uzun değer (kur uyarısı) satır adını ezmesin; ad en çok satırın %45i kadar yer tutar. */
 .sa-kok .sa-oy-satir > .sa-oy-k{ flex:0 0 auto; max-width:45%; }
