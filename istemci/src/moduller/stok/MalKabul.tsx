@@ -268,12 +268,13 @@ export const aktarimdaMi = (s: Pick<Satir, 'fasonIsEmriId' | 'donusYolu'>): bool
 export const fasonKutusuz = (s: Pick<Satir, 'hizmetKarti' | 'donus' | 'fasonIsEmriId' | 'fasonKonumId'>): boolean =>
   !!s.hizmetKarti && s.donus === 'fason' && !s.fasonIsEmriId && !s.fasonKonumId;
 export const FASON_SIPARISSIZ = 'Satın alma siparişine bağlı değil; kabulden sonra "Sipariş bağı bekliyor" sekmesinden bağlanır.';
-export const FASON_KUTUSUZ = 'Fasondan dönüşte fason işini ya da fason kutusunu seçin.';
 // Düzeltmede gelmeyen kalemin miktarı 0 yazılır; onun giden malzemesi sorulmaz.
 const isesizDonus = (s: Satir): boolean => s.hizmetKarti !== '' && s.donus === 'fason' && s.fasonIsEmriId === '' && s.miktar.trim() !== '0';
 // Fason işine bağlı olmayan dönüşün boş alanları; boş seçim sunucuya 0 gider, kişi ne eksik olduğunu göremezdi.
-export const fasonNedenleri = (satirlar: readonly Satir[], partiSorulan: ReadonlySet<number>): string[] => [
-  kalemNedeni(satirlar, fasonKutusuz, 'fasondan dönüşte fason işini ya da fason kutusunu seçin.'),
+export const fasonNedenleri = (satirlar: readonly Satir[], partiSorulan: ReadonlySet<number>, isiSecilebilir: (s: Satir) => boolean = () => false): string[] => [
+  // "Fason işi" alanı kutu seçilmeden yalnız siparişin gönderilmiş açık işinde görünür; ötekinde olmayan alan istenmez.
+  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && !isiSecilebilir(s), 'fasondan dönüşte fason kutusunu seçin.'),
+  kalemNedeni(satirlar, (s) => fasonKutusuz(s) && isiSecilebilir(s), 'fasondan dönüşte fason işini ya da fason kutusunu seçin.'),
   kalemNedeni(satirlar, (s) => isesizDonus(s) && !kartMi(s.gidenKart), 'giden malzemeyi seçin.'),
   kalemNedeni(satirlar, (s) => isesizDonus(s) && s.gidenParti === '' && partiSorulan.has(s.anahtar), 'giden partiyi seçin.'),
 ].filter((x) => x !== null);
@@ -1088,9 +1089,10 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const siparisler = useAcikSiparisler(hizmetSatirlari.length > 0);
   const siparisOkunuyor = siparisler.isLoading && hizmetSatirlari.some((s) => s.donus === 'fason' && s.fasonIsEmriId === '');
   const partiSorulan = useGidenPartisiSorulan(satirlar);
+  const isiSecilebilir = (s: Satir): boolean => { const x = siparisi(s, siparisler.data?.satirlar); return (x?.fasonIsi?.gonderilen ?? 0) > 0 && x?.emirIptal !== true; };
   // "Kabul et"i kapatan her neden yazar: biri giderilince yalnız o düşer.
   const kabulNedenleri = [
-    satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : null, ...fasonNedenleri(satirlar, partiSorulan), siparisOkunuyor ? 'Sipariş bilgisi okunuyor.' : null, satirlar.some(birimiOkunmadiMi) ? 'Malzemenin birimi okunuyor.' : null,
+    satirlar.some(aktarimdaMi) ? AKTARIM_KABULDE_YOK : null, ...fasonNedenleri(satirlar, partiSorulan, isiSecilebilir), siparisOkunuyor ? 'Sipariş bilgisi okunuyor.' : null, satirlar.some(birimiOkunmadiMi) ? 'Malzemenin birimi okunuyor.' : null,
     kalemNedeni(satirlar, (s) => isOnaysiz(s, siparisi(s, siparisler.data?.satirlar)), 'fason işinin uyarısını onaylayın.'), onayBekleyenMetni(satirlar), iadeEksik, kimin.eksik,
     satirlar.some(hasarFazlaMi) ? HASAR_FAZLA : null, satirlar.some(retFazlaMi) ? RET_FAZLA : null, satirlar.some((s) => s.sertifikaYukleniyor) ? 'Sertifika yükleniyor.' : null,
   ].filter((x) => x !== null);
@@ -1201,6 +1203,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   // Akış, sayılmayan fason ve hizmet kalemlerini de aynı belgeyle gönderir: formu durduran neden onu da durdurur.
   const akisEngeli = [...kabulNedenleri, kalemNedeni(satirlar, (s) => !akisaUygun(s) && malzemesizMi(s), 'malzemeyi seçin.'),
     kalemNedeni(satirlar, (s) => !akisaUygun(s) && toplamHesapla(s) === '', 'miktarı yazın.')].filter((x) => x !== null).join(' ');
+  const akistaGorunmeyen = satirlar.flatMap((s, i) => (akisaUygun(s) ? [] : [[`${String(i + 1)}. kalem`, s.siparisEtiketi.split(' · ')[0]].filter(Boolean).join(' ')])).join(', ');
   akisAcik.current = akis && telefon;
   const akisSonucu = komut.isPending ? 'gonderiyor' : komut.isSuccess ? 'basarili' : komut.isError && !soruBekliyor ? 'hata' : 'bekliyor';
   // Belge no, etiket düğmesi ve irsaliye hatası formun başındadır; son kalemden gönderilince ekranın üstünde kalırdı.
@@ -1322,7 +1325,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
       )}
       {akis && telefon && (
         <KabulAkisi kalemler={akisKalemleri} miktarYaz={(anahtar, miktar) => setSatirlar((l) => kalemDegistir(l, anahtar, { miktar, elleMiktar: true }))}
-          kimGetirdi={kimGetirdi} irsaliye={irsaliye} irsaliyeYaz={(no) => { setIrsaliye(no); setArananIrsaliye(no); }} sonuc={akisSonucu} engel={akisEngeli === '' ? null : akisEngeli} hataMetni={hatalar.length > 0 ? genelIleti(hatalar, gonderilen.current) : komut.isError ? hataIletisi(komut.error, 'Bağlantıyı kontrol edip yeniden deneyin.') : null}
+          kimGetirdi={kimGetirdi} irsaliye={irsaliye} irsaliyeYaz={(no) => { setIrsaliye(no); setArananIrsaliye(no); }} sonuc={akisSonucu} engel={akisEngeli === '' ? null : [akisEngeli, ...(akistaGorunmeyen === '' ? [] : [`Bu sayımda görünmeyen: ${akistaGorunmeyen}.`])].join(' ')} hataMetni={hatalar.length > 0 ? genelIleti(hatalar, gonderilen.current) : komut.isError ? hataIletisi(komut.error, 'Bağlantıyı kontrol edip yeniden deneyin.') : null}
           gonder={(atlanan) => { const g = govdeOlustur(atlanan); gonderilen.current = { satirlar, anahtarlar: satirlar.map((s) => s.anahtar).filter((a) => !atlanan.includes(a)) }; kilitli(() => komut.mutateAsync(g).catch(() => undefined)); }}
           uyarilar={<KabulUyarilari uyarilar={uyarilar} />} etiketEylemi={etiket ? <EtiketMerkeziDugmesi tur="mal-kabul" idler={[etiket.id]}>Etiket bas</EtiketMerkeziDugmesi> : null}
           kapat={() => { akisYaz(false); komut.reset(); }} ayrintili={() => { akisYaz(false); komut.reset(); }} />

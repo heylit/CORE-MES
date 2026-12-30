@@ -141,7 +141,7 @@ test('telefonda kalem kalem sayım, gönderilmemiş fason kalemini onaysız gön
     return akis;
   };
   let akis = await say();
-  await expect(akis.getByRole('alert')).toHaveText('2. kalemde fason işinin uyarısını onaylayın.');
+  await expect(akis.getByRole('alert')).toHaveText('2. kalemde fason işinin uyarısını onaylayın. Bu sayımda görünmeyen: 2. kalem ORN-SA-000302.');
   await expect(akis.getByRole('button', { name: 'Kabul et', exact: true })).toBeDisabled();
   await page.screenshot({ path: test.info().outputPath('akis-engel.png') });
   await akis.getByRole('button', { name: 'Ayrıntılı gir' }).click();
