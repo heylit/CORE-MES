@@ -80,7 +80,7 @@ test.describe('P3 eski iç denetim, takvim, performans, ayarlar', () => {
 });
 
 test.describe('1418 eski adres ve yardım', () => {
-  test('menünün kökü Eksikler\'i açar; eski Kalibrasyon adresi Ölçü Aletleri sayfasına gider; yardım ? ile açılır', async ({ page, ag, ac }) => {
+  test("menünün kökü Eksikler'i açar; eski Kalibrasyon adresi Kalite Merkezi'nin ölçü aletlerine gider; yardım ? ile açılır", async ({ page, ag, ac }) => {
     await ac('/denetim-hazirlik');
     await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Eksikler', selected: true })).toBeVisible();
     await expect(page).toHaveURL(/\/denetim-hazirlik$/);
@@ -89,9 +89,9 @@ test.describe('1418 eski adres ve yardım', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await ac('/denetim-hazirlik#kalib');
-    await expect(page).toHaveURL(/\/kalibrasyon$/);
+    await expect(page).toHaveURL(/\/kalite-merkezi\/cihazlar$/);
     await ac('/denetim-hazirlik/yeni/kalibrasyon');
-    await expect(page).toHaveURL(/\/kalibrasyon$/);
+    await expect(page).toHaveURL(/\/kalite-merkezi\/cihazlar$/);
     expect(ag.hatalar).toEqual([]);
   });
 });

@@ -65,7 +65,7 @@ test('ölçü aleti ve malzeme kartı: kayıt açılır, öteki kayda geçilir, 
     { ad: 'ORN alet A', yol: `/kalibrasyon?alet=${String(a.id)}` }, { ad: 'ORN alet B', yol: `/kalibrasyon?alet=${String(b.id)}` },
     ...kartlar.map((k) => ({ ad: `ORN ${k}`, yol: `/malzemeler?kart=${k}` })),
   ]);
-  await ac('/kalibrasyon');
+  await ac('/kalite-merkezi/cihazlar');
   const pencere = page.getByRole('dialog');
   await dokun(page, 'ORN alet A');
   await expect(pencere.filter({ hasText: a.no })).toBeVisible();

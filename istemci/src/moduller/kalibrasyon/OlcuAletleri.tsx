@@ -15,7 +15,7 @@ import { AletFormu } from './formlar.tsx';
 import { DURUM_TONU, aletlerCsv, durumMetni, tarihMetni, vadeMetni } from './gosterim.ts';
 import './kalibrasyon.css';
 
-// Bölümü kabuğun ikinci menüsü seçer (paylasilan/sayfalar/kalibrasyon.ts); her bölüm kendi adresindedir.
+// Kalite Merkezi'nin "Ölçü aletleri" bölümünde çizilir (disari.ts); aletler ve türler orada iki sekme, iki adrestir.
 type SekmeAnahtari = 'aletler' | 'turler';
 
 // Açık alet ve pencere adreste durur ki genel arama ve Ctrl K komutları onları açabilsin (kart #1243):
