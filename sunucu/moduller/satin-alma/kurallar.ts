@@ -1821,7 +1821,8 @@ export interface KalemOzelligi {
 // Kart ayrıntısı (bugünkü hâl ya da siparişteki kopya, 1105 a) aynı biçimdedir. Ayrıntı listesi malzeme kartının föyündeki sırayla;
 // boş alan yazılmaz. Fiyat, en az sipariş, tercih edilen tedarikçi ve kart notu satın almanın iç alanıdır, listede yoktur.
 // 3121'den önce alınan kopyada işlem ve ölçü anahtarı yoktur (geriye doldurulmaz), satır `kayitsiz` döner.
-export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kayitsiz: boolean } {
+// 5637'den önce alınan kopyada kod ve ad anahtarı yoktur; alanlar gelmez.
+export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kayitsiz: boolean; ad?: string | null } {
   const metin = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
   const dizi = (v: unknown): string | null => (Array.isArray(v) ? metin(v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').join(', ')) : null);
   const o = { kalite: metin(a['kaliteAdi']), durum: metin(a['durum']), islem: metin(a['islem']), olcu: metin(a['olcu']), aciklama: dizi(a['aciklamalar']) };
@@ -1836,6 +1837,7 @@ export function kopyaOzelligi(a: Record<string, unknown>): KalemOzelligi & { kay
   const tk = a['turKarti'];
   return {
     ...o, ayrinti: satirlar.flatMap(([ad, deger]) => (deger === null ? [] : [{ ad, deger }])), kayitsiz: !('islem' in a) || !('olcu' in a),
+    ...('kod' in a ? { kod: metin(a['kod']), ad: metin(a['ad']) } : {}),
     ...(dolu.length > 0 ? { ic: dolu } : {}),
     ...(typeof tk === 'object' && tk !== null ? { kart: { tur: String(a['tur'] ?? ''), ...(tk as Omit<NonNullable<KalemOzelligi['kart']>, 'tur'>) } } : {}),
   };
@@ -3207,9 +3209,10 @@ export function tedarikAsamasi(s: { talepDurumu: string; miktar: string | null; 
 }
 
 // 3175: emrin malzemesinin satın alma durumu, emrin ihtiyaç tablosu için. Malzeme başına tek satır, en ileri aşama: açık sipariş, yoksa açık
-// talep, yoksa ön talep (plan ihtiyacı bu emri anıyor). Birden çok sipariş varsa en erken termini olan; tarihsiz en sonda. Saf.
+// talep, yoksa ön talep (plan ihtiyacı bu emri anıyor). Birden çok sipariş varsa en erken termini olan; tarihsiz en sonda. Öteki açık
+// talep ve siparişler aynı sırayla `digerleri`nde; yoksa alan gelmez. Saf.
 export type EmirSatinAlmaAsamasi = 'musteriden' | 'on_talep' | 'talep' | 'siparis';
-export interface EmirSatinAlmaDurumu { malzemeNo: number; asama: EmirSatinAlmaAsamasi; no: string | null; talepDurumu: GorunenTalepDurumu | null; termin: string | null }
+export interface EmirSatinAlmaDurumu { malzemeNo: number; asama: EmirSatinAlmaAsamasi; no: string | null; talepDurumu: GorunenTalepDurumu | null; termin: string | null; digerleri?: Omit<EmirSatinAlmaDurumu, 'malzemeNo' | 'digerleri'>[] }
 export function emirSatinAlmaDurumlari(
   kalemler: readonly { malzemeNo: number | null; talepNo: string; talepDurumu: string; siparisNo: string | null; beklenenTeslim: string | null; miktar: string | null; teslim: string; kapali: boolean }[],
   onTalepMalzemeleri: readonly number[],
@@ -3217,11 +3220,13 @@ export function emirSatinAlmaDurumlari(
 ): Map<number, EmirSatinAlmaDurumu> {
   const sonuc = new Map<number, EmirSatinAlmaDurumu>();
   const sira = (d: EmirSatinAlmaDurumu): number => (d.asama === 'siparis' ? 2 : d.asama === 'talep' ? 1 : 0);
-  const once = (a: EmirSatinAlmaDurumu, b: EmirSatinAlmaDurumu): boolean => {
-    if (sira(a) !== sira(b)) return sira(a) > sira(b);
-    if (a.termin === b.termin || b.termin === null) return a.termin !== null && b.termin === null;
-    return a.termin !== null && a.termin < b.termin;
+  const karsilastir = (a: EmirSatinAlmaDurumu, b: EmirSatinAlmaDurumu): number => {
+    if (sira(a) !== sira(b)) return sira(b) - sira(a);
+    if (a.termin === b.termin) return 0;
+    if (a.termin === null || b.termin === null) return a.termin === null ? 1 : -1;
+    return a.termin < b.termin ? -1 : 1;
   };
+  const acik = new Map<number, EmirSatinAlmaDurumu[]>();
   for (const k of kalemler) {
     if (k.malzemeNo === null) continue;
     const asama = tedarikAsamasi(k);
@@ -3229,8 +3234,15 @@ export function emirSatinAlmaDurumlari(
     const d: EmirSatinAlmaDurumu = asama === 'siparis'
       ? { malzemeNo: k.malzemeNo, asama, no: k.siparisNo, talepDurumu: null, termin: k.beklenenTeslim }
       : { malzemeNo: k.malzemeNo, asama, no: k.talepNo, talepDurumu: k.talepDurumu as GorunenTalepDurumu, termin: null };
-    const var_ = sonuc.get(k.malzemeNo);
-    if (var_ === undefined || once(d, var_)) sonuc.set(k.malzemeNo, d);
+    acik.set(k.malzemeNo, [...(acik.get(k.malzemeNo) ?? []), d]);
+  }
+  for (const [malzemeNo, durumlar] of acik) {
+    const sirali = durumlar.sort(karsilastir);
+    // Aynı belgenin aynı malzemeli iki kalemi tek numaradır.
+    const [ilk, ...kalan] = sirali.filter((d, i) => sirali.findIndex((x) => x.asama === d.asama && x.no === d.no) === i);
+    if (ilk === undefined) continue;
+    const digerleri = kalan.map(({ asama, no, talepDurumu, termin }) => ({ asama, no, talepDurumu, termin }));
+    sonuc.set(malzemeNo, digerleri.length > 0 ? { ...ilk, digerleri } : ilk);
   }
   for (const [asama, nolar] of [['on_talep', onTalepMalzemeleri], ['musteriden', musteridenBeklenen]] as const) {
     for (const no of nolar) if (!sonuc.has(no)) sonuc.set(no, { malzemeNo: no, asama, no: null, talepDurumu: null, termin: null });

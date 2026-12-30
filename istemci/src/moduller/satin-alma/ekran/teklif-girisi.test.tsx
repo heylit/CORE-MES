@@ -592,6 +592,41 @@ describe('kayıt sonucu', () => {
     expect(alan(/^Teklif günü kuru/).getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('5634: kur yok hatası para birimi, tarih ya da kur değişince kalkar; başka nedenle ret kalır', async () => {
+    ac(bos(), kursuz);
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    const para = (ad: RegExp) => { fireEvent.click(within(within(pencere()).getByRole('group', { name: 'Para birimi' })).getByRole('radio', { name: ad })); };
+    const tarihYaz = (value: string) => { fireEvent.change(within(pencere()).getByLabelText('Teklif tarihi'), { target: { value } }); };
+    // Kuru bir kez aranan günde form kutuyu zorunlu tutar; her deneme başka gündür.
+    const dene = async (gun: string, neden: string, degistir: () => void) => {
+      para(/EUR/);
+      tarihYaz(gun);
+      reddet(neden);
+      await tikla(dugme('Kaydet'));
+      expect(pencere().textContent).toContain(neden);
+      degistir();
+      return pencere().textContent.includes(neden);
+    };
+    expect(await dene('2026-12-03', KUR_YOK, () => { para(/TRY/); })).toBe(false);
+    expect(await dene('2026-12-04', KUR_YOK, () => { tarihYaz('2026-12-02'); })).toBe(false);
+    expect(await dene('2026-12-05', KUR_YOK, () => { doldur(pencere(), /^Teklif günü kuru/, '50'); })).toBe(false);
+    expect(await dene('2026-12-06', 'Bu değişiklik için yetkiniz yok.', () => { para(/TRY/); })).toBe(true);
+  });
+
+  it('5634: kalem formunda da kur yok hatası TRY seçilince kalkar', async () => {
+    ac(bos(), kursuz);
+    kutuAc('ORN-K1', 'ORN Bir');
+    doldur(pencere(), /^Birim fiyat/, '10');
+    const para = (value: string) => { fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value } }); };
+    para('EUR');
+    reddet(KUR_YOK);
+    await tikla(dugme('Kaydet'));
+    expect(pencere().textContent).toContain(KUR_YOK);
+    para('TRY');
+    expect(pencere().textContent).not.toContain(KUR_YOK);
+  });
+
   it('kayıt reddedilirse form açık kalır; "Kaydet ve seç" seçilemeyeni kaydeder, seçmez ve nedenini söyler', async () => {
     const ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
     vi.mocked(transport.yazimSonucu).mockResolvedValueOnce(false);

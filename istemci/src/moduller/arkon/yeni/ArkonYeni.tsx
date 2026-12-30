@@ -1,12 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
 import { bekleyenKayitIletisi } from '../../../../../arkon/web/src/data/bekleyen-kayit.ts';
 import { Dugme, DurumKutusu, Pencere, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useEkranGorunur } from '../../../ortak/rota/kalici.tsx';
-import { api, hataIletisi } from '../../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -79,10 +79,21 @@ export function ArkonAyarBolumu() {
 type SabitSayfa = TasinanSayfa | 'ayarlar';
 const RET_BILDIRIMI_SINIRI = 20;
 
+// Sunucunun "bu kişiye açık değil" ya da "oturum bitti" cevabı; kopukluk, yoğunluk (429) ve sunucu hatası (5xx) kişi hakkında bir şey söylemez.
+const sunucuReddetti = (hata: unknown): boolean => hata instanceof ApiHatasi && hata.durum < 500 && hata.durum !== 429;
+
 function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   const oturum = useOturum();
   const islemler = useMemo(() => oturum.data?.islemler ?? [], [oturum.data]);
-  const ben = useQuery({ queryKey: anahtarlar.ben, queryFn: () => api.get<ArkonBenCevabi>('/arkon/ben') });
+  const sorguIstemcisi = useQueryClient();
+  const ben = useQuery({
+    queryKey: anahtarlar.ben,
+    // Ret, sonraki kopuklukla silinmez: kapanan ekranı yalnız yeni bir kayıt açar.
+    queryFn: () => api.get<ArkonBenCevabi>('/arkon/ben').catch((hata: unknown) => {
+      const onceki = sorguIstemcisi.getQueryState(anahtarlar.ben)?.error;
+      throw sunucuReddetti(onceki) && !sunucuReddetti(hata) ? onceki : hata;
+    }),
+  });
   const { tema } = useTema();
   const { bildir, kaldir } = useBildirim();
   const cikis = useCikis();
@@ -159,7 +170,10 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
     // Kişi değişmedikçe veri katmanı yeniden bağlanmaz; ben cevabının yenilenmesi aynı kişiyi verir.
   }, [kisiAnahtari]);
 
-  if (ben.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim açılamadı.')} yenile={() => { void ben.refetch(); }} />;
+  // Oturumu açık kişinin kaydı eldeyken yenilemenin kopuklukla düşmesi ekranı kapatmaz (App'teki oturum kuralı): operatör çalışmayı sürdürür,
+  // kopukluğu kabuktaki şerit yazar. Bağlantı dönünce kayıt yeniden okunur; ret gelirse ekran kapanır.
+  const kayitGecerli = kisi !== undefined && kisi.kimlik === String(oturum.data?.id) && !sunucuReddetti(ben.error);
+  if (ben.isError && !kayitGecerli) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim açılamadı.')} yenile={() => { void ben.refetch(); }} />;
   if (depoHatasi !== null) return <DurumKutusu durum="hata" mesaj={hataIletisi(depoHatasi, 'Üretim verisi açılamadı.')} />;
   if (kisi === undefined || depo === null) return <DurumKutusu durum="yukleniyor" />;
   return (

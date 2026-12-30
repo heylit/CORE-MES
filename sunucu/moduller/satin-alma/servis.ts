@@ -3896,13 +3896,15 @@ async function talepButcesi(db: Db, t: Talep, ayar: Ayarlar): Promise<Degerlendi
   }).sort((a, b) => (a.birim === null ? 1 : b.birim === null ? -1 : a.birim.localeCompare(b.birim, 'tr')));
 }
 // 1105 a: yeni sipariş satırının kalemi kartlıysa kartın o anki ayrıntısı kopyalanır; kopya bir kez alınır, değişmez.
+// 5637: kod ve ad da kopyalanır; Sipariş Emri onları basar. Alternatifle verilen satırda kopya alternatif karttır.
 async function kartKopyalariniAl(db: Db, talepId: string): Promise<void> {
   const satirlar = await s.kopyasizSiparisSatirlari(db, talepId);
   if (satirlar.length === 0) return;
   const kartlar = await malzemeSatinAlmaAyrintilari(db, satirlar.map((x) => x.malzemeNo));
+  const ozetler = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeNo));
   await s.kartKopyalariniYaz(db, satirlar.flatMap((x) => {
-    const a = kartlar.get(x.malzemeNo);
-    return a === undefined ? [] : [{ satirId: x.satirId, malzemeNo: x.malzemeNo, kartSurumu: a.surum, ayrinti: a }];
+    const a = kartlar.get(x.malzemeNo), o = ozetler.get(x.malzemeNo);
+    return a === undefined ? [] : [{ satirId: x.satirId, malzemeNo: x.malzemeNo, kartSurumu: a.surum, ayrinti: { ...a, kod: o?.kod ?? null, ad: o?.ad ?? null } }];
   }));
 }
 

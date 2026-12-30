@@ -33,7 +33,9 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
   const [deneme, denemeYaz] = useState(0);
   const [suruyor, suruyorYaz] = useState(false);
   const [kuruAranan, kuruArananYaz] = useState<Currency | null>(null);
-  const [hata, hataYaz] = useState<string | null>(null);
+  // `kur`: ret kurun yokluğundandır; para birimi, kur ya da tarih değişince geçersizdir.
+  const [hata, hataYaz] = useState<{ metin: string; kur: boolean } | null>(null);
+  const kurHatasiniSil = () => { hataYaz((e) => (e?.kur ? null : e)); };
   const telefon = useTelefon(), teklifGunu = c.date || todayStr(), sonAlis = oncekiAlislar(r, kalem).at(-1) ?? null;
   const okunur = kilit !== null, durur = okunur || suruyor;
   const degisti = hepsine || KALEM_ALANLARI.some((a) => y[a] !== ilk[a]);
@@ -62,7 +64,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
     suruyorYaz(true); hataYaz(null);
     const s = await teklifleriKaydet(r, [n]);
     suruyorYaz(false);
-    if (s.hata !== null) { hataYaz(s.hata); if (s.kurEksik) { kuruArananYaz(n.currency); denemeYaz(deneme + 1); } return; }
+    if (s.hata !== null) { hataYaz({ metin: s.hata, kur: s.kurEksik === true }); if (s.kurEksik) { kuruArananYaz(n.currency); denemeYaz(deneme + 1); } return; }
     const qid = s.kimlikler[0];
     const secilmedi = sonra === 'sec' && qid ? secimiYaz(s.talep, qid) : null;
     if (secilmedi !== null) toast(`${sutun.ad}: ${degisti ? 'teklif kaydedildi, seçilmedi' : 'seçilmedi'}. ${secilmedi}.`);
@@ -85,7 +87,7 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
           <Dugme simge="chev-right" disabled={sira >= items.length - 1 || suruyor} onClick={() => { void yaz('ileri'); }}>{degisti && !okunur ? 'Kaydet, sonraki' : 'Sonraki kalem'}</Dugme>
         </div>
         {okunur && <Bant ton="bilgi">{degisti ? `${kilit} Yazdığınız kaydedilmez.` : kilit}</Bant>}
-        <FormHatasi hata={hata} deneme={deneme} />
+        <FormHatasi hata={hata?.metin ?? null} deneme={deneme} />
         {eskiFiyatli && !okunur && <Bant ton="uyari" baslik="Talep değişti" eylem={<Dugme disabled={suruyor} onClick={() => { void backend.fiyatGecerli(r.id, sutun.q!.id, [kalem.id]).then((tamam) => { if (tamam) { toast('Eski fiyat geçerli sayıldı'); kapat(); } }); }}>Eski fiyat geçerli</Dugme>}>
           Bu fiyat talebin eski hâline verildi. Yeni fiyatı yazın ya da tedarikçi onayladıysa eski fiyatı geçerli sayın.</Bant>}
         <div className="tk-kf-kutular">
@@ -95,10 +97,10 @@ export function TeklifKalemFormu({ r, sutun, sutunlar, kalem, secili, kilit, sec
         </div>
         <div className="tk-kf-iki">
           <div className="tk-kf-alanlar">
-            {yeni && <Secim etiket="Para birimi" disabled={durur} value={para.currency} secenekler={CURRENCIES.map((x) => ({ deger: x, baslik: x }))} onChange={(e) => { paraYaz({ currency: e.target.value as Currency, kur: '' }); }} />}
+            {yeni && <Secim etiket="Para birimi" disabled={durur} value={para.currency} secenekler={CURRENCIES.map((x) => ({ deger: x, baslik: x }))} onChange={(e) => { paraYaz({ currency: e.target.value as Currency, kur: '' }); kurHatasiniSil(); }} />}
             {yeni && para.currency !== 'TRY' && <Girdi etiket={`Teklif günü kuru (1 ${para.currency})`} inputMode="decimal" value={para.kur} readOnly={durur} required={kurGerek}
               {...(para.kur.trim() || otomatik !== null ? {} : kurEksik ? { hata: KUR_ILETISI } : kurGerek ? {} : { ipucu: KUR_IPUCU })}
-              placeholder={otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}`} onChange={(e) => { paraYaz({ ...para, kur: e.target.value }); }} />}
+              placeholder={otomatik === null ? undefined : `boşsa ${nfx.format(otomatik)}`} onChange={(e) => { paraYaz({ ...para, kur: e.target.value }); kurHatasiniSil(); }} />}
             {alan('fiyat', `Birim fiyat (${n.currency})`, { autoFocus: !okunur, required: true, ...(sapma === null ? {} : { ipucu: sapma }) })}
             {alan('isk', ALAN_ADI.isk)}
             {alan('lead', ALAN_ADI.lead, gun(c.leadDays, 'genel: yok'))}

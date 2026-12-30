@@ -22,10 +22,9 @@ export async function eskiAcikIste(db: Db, isEmriIdleri: readonly number[], zama
 export const aynadaAcikMi = async (db: Db, nolar: readonly string[]): Promise<Map<string, boolean>> => new Map((await db.sorgu<{ no: string; acik: boolean }>(
   'SELECT smartes_no AS no, bool_or(NOT pasif AND NOT bitti AND NOT silindi) AS acik FROM smartes_is_emri WHERE smartes_no = ANY($1::text[]) GROUP BY smartes_no', [nolar])).map((x) => [x.no, x.acik]));
 
-const imliler = async (db: Db, isEmriIdleri: readonly number[], istendi: boolean): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
-  'SELECT is_emri_id AS id FROM smartes_eski_acik WHERE (istendi IS NOT NULL) = $2 AND is_emri_id = ANY($1::int[])', [isEmriIdleri, istendi])).map((x) => x.id));
-export const istenmemisEskiAciklar = (db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> => imliler(db, isEmriIdleri, false);
-export const istenenEskiAciklar = (db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> => imliler(db, isEmriIdleri, true);
+// Listede durup kapatılması henüz istenmemiş işler.
+export const istenmemisEskiAciklar = async (db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  'SELECT is_emri_id AS id FROM smartes_eski_acik WHERE istendi IS NULL AND is_emri_id = ANY($1::int[])', [isEmriIdleri])).map((x) => x.id));
 
 // Seçilmiş ve şimdi denenebilecek kapanış kaldı mı.
 export const istenenKapanisVarMi = async (db: Db, simdi: Date): Promise<boolean> => await db.tek(

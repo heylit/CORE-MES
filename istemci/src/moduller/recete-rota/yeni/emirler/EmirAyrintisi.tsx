@@ -44,15 +44,17 @@ const TALEP_DURUMU: Record<NonNullable<IhtiyacSatinAlma['talepDurumu']>, string>
   taslak: 'taslak', talep_onayda: 'talep onayında', onayi_kaldirildi: 'onayı kaldırıldı', teklif_isteniyor: 'teklif toplanıyor', degerlendirme: 'değerlendirmede', onayda: 'onay bekliyor', siparis_verildi: 'sipariş verildi',
   teslim_alindi: 'teslim alındı', iptal: 'iptal',
 };
-// Malzemenin bu emir için en ileri satın alma aşaması; fiyat ve tedarikçi yok.
+const alimRozeti = (s: Omit<IhtiyacSatinAlma, 'digerleri'>): ReactNode => (s.asama === 'talep'
+  ? <Rozet key={`talep ${s.no ?? ''}`} ton="bilgi" gorunum="cizgi">Talep {s.no}{s.talepDurumu ? ` · ${TALEP_DURUMU[s.talepDurumu]}` : ''}</Rozet>
+  : <Rozet key={`siparis ${s.no ?? ''}`} ton="tamam" gorunum="cizgi">Sipariş {s.no ?? ''}{s.termin ? ` · geliş ${tarih(s.termin)}` : ''}</Rozet>);
+// Malzemenin bu emre açık talep ve siparişleri, en ileri aşama önde; fiyat ve tedarikçi yok.
 function satinAlmaHucresi(e: MalzemeIhtiyaciSatiri): ReactNode {
   const s = e.satinAlma;
   // Alınacak malzemenin talebi de ön talebi de yoksa bu görünür olmalıdır; alınacak yoksa satın alma beklenmez.
   if (s === null) return Number(e.alinacak) > 1e-6 ? <Rozet ton="hata">Talep yok</Rozet> : YOK;
   if (s.asama === 'musteriden') return <Rozet ton="uyari" gorunum="cizgi">Müşteriden beklenen {miktar(Number(e.alinacak), e.birim)}</Rozet>;
   if (s.asama === 'on_talep') return <Rozet ton="uyari" gorunum="cizgi">Ön talep {miktar(Number(e.alinacak), e.birim)}</Rozet>;
-  if (s.asama === 'talep') return <Rozet ton="bilgi" gorunum="cizgi">Talep {s.no}{s.talepDurumu ? ` · ${TALEP_DURUMU[s.talepDurumu]}` : ''}</Rozet>;
-  return <Rozet ton="tamam" gorunum="cizgi">Sipariş {s.no ?? ''}{s.termin ? ` · geliş ${tarih(s.termin)}` : ''}</Rozet>;
+  return s.digerleri === undefined ? alimRozeti(s) : <span className="tc-rr3-etiketler">{[s, ...s.digerleri].map(alimRozeti)}</span>;
 }
 
 interface Ozellikler {
@@ -730,7 +732,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
           return (
             <div className="tc-rr3-uyari-kutu" role="status">
               <Simge ad="box" />
-              <span>{talepli ? 'Talep açıldı' : 'Yeni talep gerekmiyor'}: {kapsanan.map((x) => `${kod(x.satir)} ${x.neden}`).join(', ')}.{ihtiyac.data?.satinAlmaGorunur ? ' Durum Satın alma sütunundadır.' : ''}</span>
+              <span>{talepli ? 'Talep açıldı' : 'Yeni talep gerekmiyor'}: {kapsanan.map((x) => `${kod(x.satir)} ${x.neden}`).join('; ')}.{ihtiyac.data?.satinAlmaGorunur ? ' Durum Satın alma sütunundadır.' : ''}</span>
             </div>
           );
         }

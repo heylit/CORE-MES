@@ -122,6 +122,21 @@ describe('siparisEmriGirdisi', () => {
     expect(siparisEmriGirdisi(bolunmus, o, '', kaynak).tedarikci.adres).toBe('ORN q1');
   });
 
+  it('5634, 5637: kod ve ad sipariş anındaki karttan; alternatifli satırda istenen kartın adı, tanımı ve özelliği yazmaz; kodsuz eski kopyada belge eskisi gibi', () => {
+    const kart = { kalite: 'ORN-K1', durum: null, islem: null, olcu: 'Ø20', aciklama: null, ayrinti: [] };
+    const kalem = { ...r.items[0]!, malzeme: { ...kart, kod: 'ORN-KOD-1' } }, o2 = { ...o, items: [kalem, r.items[1]!] } as OrderInfo;
+    const alt = { ...kart, kalite: 'ORN-K2', olcu: 'Ø25', kod: 'ORN-ALT-1', ad: 'ORN alternatif' }, ikame = { kod: 'ORN-ALT-1', istenenKod: 'ORN-KOD-1' };
+    const ilk = (status: string, satir: object, q2: object = {}) => {
+      const g = siparisEmriGirdisi({ ...r, status, award: { ...r.award!, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', ...satir }] } } as PurchaseRequest, { ...o2, q: { ...q, ...q2 } }, '', kaynak);
+      return [g.kalemler[0]!.ad, g.kalemler[0]!.kod];
+    };
+    expect(ilk('ordered', { malzeme: { ...kart, kod: 'ORN-KOD-1', ad: 'ORN kart' } })).toEqual(['ORN 1', 'ORN-KOD-1 · Ø20 · ORN şart']);
+    expect(ilk('ordered', { malzeme: alt, ikame })).toEqual(['ORN alternatif', 'ORN-ALT-1 · ORN-K2 · Ø25']);
+    expect(ilk('ordered', { malzeme: kart, ikame })).toEqual(['ORN 1', 'Ø20 · ORN şart']);
+    expect(ilk('approval', {})).toEqual(['ORN 1', 'ORN-KOD-1 · Ø20 · ORN şart']);
+    expect(ilk('approval', {}, { alternatives: { k1: { kalite: 'ORN-K2', durum: null, yuzey: null, olcu: {} } } })).toEqual(['ORN 1', 'Alternatif malzeme · ORN-K2 · adı ve kodu sipariş verilince yazılır']);
+  });
+
   it('5314: fason kalemin şartnamesi kendi kaleminde kâğıda taşınır; şartnamesiz kalemde alan yoktur', () => {
     const sartnameler = [{ ad: 'KPL-ORN, sürüm 2', ayrinti: ['Tip: II'] }];
     const o2 = { ...o, items: [r.items[0]!, { ...r.items[1]!, sartnameler }] } as OrderInfo;

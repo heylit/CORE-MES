@@ -415,7 +415,7 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
   const rezerve = (no: number): string | null => (rezerveler === null ? null : metin(Number(Math.max(0, Number(rezerveler.get(no) ?? '0') - (islenmis.get(no) ?? 0)).toFixed(3))));
   const satinAlma = (no: number) => {
     const d = satinAlmalar?.get(no);
-    return d === undefined ? null : { asama: d.asama, no: d.no, talepDurumu: d.talepDurumu, termin: d.termin };
+    return d === undefined ? null : { asama: d.asama, no: d.no, talepDurumu: d.talepDurumu, termin: d.termin, ...(d.digerleri ? { digerleri: d.digerleri } : {}) };
   };
   const ikameler = emirId === undefined ? [] : await bilesenIkameleri(db, [emirId]);
   const ikameKartlari = await malzemeOzetleri(db, ikameler.flatMap((k) => [k.anaMalzemeNo, k.alternatifMalzemeNo]));

@@ -43,7 +43,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunlerinVardiyaTanimlari, gu
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, EmirSonu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBasi, calismaBitisi, gercegeGoreTahmin,
+  DORT_SAAT_GEREKCE_EN_COK, enUzunZincir, isiksizTezgahlar, kapaliKisitlar, kapaliSaatte, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, ustUsteBinerMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, sirayaAykiri, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBasi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -1294,6 +1294,11 @@ const surenEksigi = (b: Baglam, i: Is): SurenEksigi | null => {
   if (k === null) return 'kaynak';
   return surenVardiyasiz(b, i) ? k.tur : null;
 };
+// 5613: vardiyası seçilmemiş kişide süren adımın motorda tezgâhı yoktur, motor "uygun tezgâh yok" der; gerçek neden kişinin vardiyasıdır.
+const surenKisiNedeni = (b: Baglam, i: Is): YerlesmemeNedeni | null => {
+  const k = surenKaynagi(b, i), h = k?.tur === 'kisi' && surenVardiyasiz(b, i) ? hedef('kisi', k.id, b.kaynaklar.get(kaynakAnahtari(k))?.ad) : null;
+  return h === null ? null : kisiVardiyasiz(h);
+};
 const surenVardiyasizUyarisi = (tur: Kaynak['tur'] | undefined) =>
   `${tur === 'kisi' ? 'Kişinin vardiyası seçilmemiş' : 'Tezgâhın vardiyası tanımsız'}; iş sürüyor, bitişi bilinmediği için sonraki adımı yerleşmez.`;
 const vardiyasizTezgahta = (b: Baglam, i: Is): boolean =>
@@ -2144,7 +2149,7 @@ const plandakiler = (b: Baglam, yerler: readonly Yer[]): Yer[] => yerler.filter(
 
 // Çakışma (P5 ret, PL-01): aynı makine ya da kişide üst üste binen yerleşim.
 function cakismaDenetle(b: Baglam, yerler: readonly Yer[], y: Yer, haric: readonly number[] = []): void {
-  const c = isgal(plandakiler(b, yerler)).find((x) => !haric.includes(x.isEmriId) && x.isEmriId !== y.isEmriId && ayniKaynak(x.kaynak, y.kaynak) && cakisirMi(x, y));
+  const c = isgal(plandakiler(b, yerler)).find((x) => !haric.includes(x.isEmriId) && x.isEmriId !== y.isEmriId && ayniKaynak(x.kaynak, y.kaynak) && ustUsteBinerMi(x, y));
   if (c) throw cakisma('Bu makine ya da kişide aynı zamana yerleşmiş başka iş var.');
 }
 
@@ -2163,7 +2168,7 @@ function ustUsteBinen(b: Baglam, yerler: readonly Yer[], odak: ReadonlySet<numbe
     for (const [i, y] of l.entries()) {
       const odakta = odak.has(y.isEmriId);
       if ((odakta && y.baslangic < enGec) || y.baslangic < enGecOdak) {
-        const es = l.slice(0, i).find((x) => x.isEmriId !== y.isEmriId && (odakta || odak.has(x.isEmriId)) && cakisirMi(x, y));
+        const es = l.slice(0, i).find((x) => x.isEmriId !== y.isEmriId && (odakta || odak.has(x.isEmriId)) && ustUsteBinerMi(x, y));
         if (es) return [y, es];
       }
       enGec = Math.max(enGec, y.bitis);
@@ -3084,7 +3089,7 @@ const calisanBolmeleri = (db: Db, b: Baglam, taslak: readonly YerlesimSatiri[]) 
 function onizlemeYeri(b: Baglam, dolu: readonly Aralik[], o: { baslangic: string; bitis: string } | null | undefined): Aralik | null {
   if (!o) return null;
   const baslangic = dk(b, new Date(o.baslangic)), bitis = dk(b, new Date(o.bitis));
-  if (!(bitis > baslangic) || dolu.some((d) => d.baslangic < bitis && d.bitis > baslangic)) return null;
+  if (!(bitis > baslangic) || dolu.some((d) => ustUsteBinerMi(d, { baslangic, bitis }))) return null;
   return { baslangic, bitis };
 }
 
@@ -3554,7 +3559,7 @@ export function adimNedenleri(db: Db, k: Kullanici): Promise<AdimNedenleriCevabi
     const b = await baglamKur(db, k, null);
     return {
       adimlar: [...b.isler.values()].flatMap((i) => {
-        const neden = kendiNedeni(b, i);
+        const neden = kendiNedeni(b, i) ?? surenKisiNedeni(b, i);
         if (neden === null) return [];
         const kisi = i.kaynak?.tur === 'kisi' || (i.kaynak === null && i.istasyonId != null && b.nedenOlcusu.istasyonlar.get(i.istasyonId)?.insanli === true);
         return [{ uretimEmriId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, motorOpNo: rotasindaYok(b, i) ? null : b.motorNo.get(i.id) ?? i.opNo, kaynakTuru: kisi ? 'kisi' as const : 'makine' as const, ...nedenAlanlari(gorunurNeden(b, neden)) }];
@@ -3971,7 +3976,7 @@ function kaydirmaOnerisi(b: Baglam, yerler: readonly KilitliYer[], emirler: Read
     for (const id of [...tasinan]) {
       const m = cur.find((x) => x.isEmriId === id)!;
       for (const o of cur) {
-        if (o.isEmriId === id || !ayniKaynak(o.kaynak, m.kaynak) || !cakisirMi(o, m)) continue;
+        if (o.isEmriId === id || !ayniKaynak(o.kaynak, m.kaynak) || !ustUsteBinerMi(o, m)) continue;
         if (!o.kilitli) return { oneri: null, neden: `${isMetni(b, o.isEmriId)} aynı kaynakta bu saatlere denk geliyor ve kilitli değil; önce onun yerini değiştirin.` };
         const hata = koy(o, m.bitis);
         if (hata !== null) return { oneri: null, neden: hata };
@@ -4313,7 +4318,7 @@ function sonradanBaslayanlar(b: Baglam, acilma: string, canli: readonly Yerlesim
     const a = calisanAraligi(b, i.id, m, 0);
     if (a === null) return [];
     const cakisan = taslak.some((y) => y.isEmriId !== i.id && b.isler.get(y.isEmriId)?.durum === 'planli' && ayniKaynak(y.kaynak, m) && degisti(y)
-      && dk(b, y.baslangic) < a.bitis && dk(b, y.bitis) > a.baslangic);
+      && ustUsteBinerMi({ baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis) }, a));
     return cakisan ? [{ isId: i.id, makineId: m.id }] : [];
   });
 }

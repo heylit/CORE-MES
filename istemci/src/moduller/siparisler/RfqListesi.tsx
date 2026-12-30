@@ -6,7 +6,7 @@ import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Rfq, RfqAyrintisi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RFQ_DURUMU, RFQ_SEKMELERI, type RfqSekmesi } from './rfq-gorunum.ts';
 import { tarihMetni } from './gorunum.ts';
@@ -71,7 +71,7 @@ export function RfqListesi() {
     placeholderData: sayfaDegisirkenTut(anahtarlar.rfqListe(liste.sorgu)),
     queryFn: () => api.get<RfqListesiCevabi>(`/siparisler/rfq${sorguMetni(liste.sorgu)}`),
   });
-  useEffect(() => { if (rfqler.data) liste.sayfaEsitle(rfqler.data.sayfa, liste.sorgu.sayfa); }, [rfqler.data]);
+  useSayfaEsitle(liste, rfqler);
   // 4423-D5: satırın PDF'i RFQ formudur (RFQ kaydındaki "RFQ formu" ile aynı belge, son kayıttan). Form doldurulmamışsa basılacak
   // belge yoktur; liste satırı formun durumunu taşımadığı için bu, basınca söylenir.
   const istemci = useQueryClient();

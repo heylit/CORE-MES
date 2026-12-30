@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { KonumAcGovdesi, KonumListeSatiri, KonumlarCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, kayitIziSutunu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, KONUM_TURLERI, zamanMetni } from './gorunum.ts';
 import { hataMetni, useIslem, useStokKomutu } from './ortak.tsx';
@@ -59,7 +59,7 @@ export function Konumlar() {
     kayitIziSutunu<KonumListeSatiri>((k) => k.iz),
     { anahtar: 'etiket', baslik: '', sabit: 'sag', hucre: (k) => <EtiketMerkeziDugmesi tur="konum" simge="scan" ad={`${k.kod} etiketi`} idler={[k.id]}>Etiket</EtiketMerkeziDugmesi> },
   ];
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   return (
     <>
       <Kart>

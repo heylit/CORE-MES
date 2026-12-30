@@ -85,7 +85,7 @@ import { GECMIS_SAYIM_EMIR_SINIRI, GECMIS_SAYIM_TUR_SINIRI, gecmisSayimParametre
 import type { BekletmeHali } from './bekletme/kurallar.ts';
 import { bekletmeHalleri } from './bekletme/servis.ts';
 import { bekletmeIzleri } from './bekletme/sorgular.ts';
-import { istenenEskiAciklar, istenenKapanisVarMi, istenmemisEskiAciklar } from './eski-acik/sorgular.ts';
+import { istenenKapanisVarMi, istenmemisEskiAciklar } from './eski-acik/sorgular.ts';
 import { adimSaglamlari, bekleyenEmirler, durduranKararIletisiMi, emirlerinIsEmriIdleri, kesinKararIletisiMi, isEmriAdayMakineleri, smartesEmriKapandiMi } from '../uretim-emirleri/disari.ts';
 
 // İş "bekliyor" dönerken sağlık ayrıntısında görünen nedenler: sabit metin, değer taşımaz.
@@ -912,7 +912,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
   let cevapYok = false;
   if (kalan > 0) {
     const sinir = kalan;
-    const { sonuc: kapanislar, yeniSahipli, secilen, dolu } = await vt.tx(async (db) => {
+    const { sonuc: kapanislar, yeniSahipli, dolu } = await vt.tx(async (db) => {
       const sonuc: { g: s.GidenSatiri; kapanis: 'bitti' | 'pasif' }[] = [];
       const silinen: number[] = [];
       // Elle kipinde açık kalacak satırlar sınırı doldurmasın diye aday kümesi sınırsız okunur, sınır süzmeden sonra uygulanır.
@@ -927,7 +927,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
         if (durum === undefined) silinen.push(g.isEmriId);
         if (g.ozet !== null) sonuc.push({ g, kapanis: durum === 'tamam' ? 'bitti' : 'pasif' });
       }
-      return { sonuc, yeniSahipli: await s.numarasiYenidenKullanilan(db, silinen), secilen: await istenenEskiAciklar(db, adaylar.map((g) => g.isEmriId)), dolu: adaylar.length >= sinir };
+      return { sonuc, yeniSahipli: await s.numarasiYenidenKullanilan(db, silinen), dolu: adaylar.length >= sinir };
     });
     kapanisKaldi = dolu;
     // Kapatılamayan iş nedenini yazar ve artan beklemeyle denenir: yoksa her tur yeniden okunur, sınırı doldurup ötekilerin kapanmasını durdururdu.
@@ -956,8 +956,7 @@ export async function gonderimTuru(vt: Veritabani, o: TurOrtami): Promise<Gonder
       // Proje koduyla gitmiş iş emri aynı metotla kapanır; metodun adları tutmazsa bu tur kapatılmaz.
       const ad = await denetle(isEmriMetodu(p));
       if (ad.tur === 'fark') {
-        // Kişinin seçtiği iş nedensiz "Kapatılıyor"da kalmaz.
-        if (secilen.has(g.isEmriId)) await kapatilamadi(g, ad.ileti);
+        await kapatilamadi(g, ad.ileti);
         continue;
       }
       if (!(await gonder(g.isEmriId, g.smartesIsEmriNo, p, { tur: 'kapandi' }, g.ardisikHata))) { cevapYok = true; break; }
