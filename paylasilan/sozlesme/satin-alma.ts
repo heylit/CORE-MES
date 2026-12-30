@@ -1340,7 +1340,7 @@ export const hizliAcGovdesi = z.object({
 });
 export const KALEM_KILITLERI = ['fason', 'satis', 'birlesik'] as const;
 export type KalemKilidi = (typeof KALEM_KILITLERI)[number];
-// verildi: acan doğruysa 1. onayı talebi açan kendisi verdi. beklenmedi: 2. onay 1. onay gelmeden gerekçeyle verildi. sirada: önceki onay bekleniyor.
+// verildi: acan doğruysa 1. onay açanın gönderimiyle kendiliğinden yazılmıştır (eski kayıt). beklenmedi: 2. onay 1. onay gelmeden gerekçeyle verildi. sirada: önceki onay bekleniyor.
 export const TALEP_ONAY_ADIMI_HALLERI = ['gerekmedi', 'bekliyor', 'sirada', 'verildi', 'beklenmedi', 'ret', 'kaldirildi'] as const;
 export const talepOnayAdimiSemasi = z.object({
   hal: z.enum(TALEP_ONAY_ADIMI_HALLERI), kisiAdi: z.string().nullable(), zaman: z.string().nullable(), vekaletenAdi: z.string().nullable(), acan: z.boolean(),
