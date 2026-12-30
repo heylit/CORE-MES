@@ -277,6 +277,15 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(satir && satir.onaylayan !== null && satir.onaylayan !== satir.gonderen);
   });
 
+  test('5718: mesai onaylayamayan kesinleştirene de bekleyen mesai yüzünden ret gelir', async () => {
+    const girdi = { brut: 33030, gun: 30, ek: 0, mesaiSaat: 0, tatilSaat: 0, kesinti: 0 };
+    const yol = '/ik/bordro/2026-01/kesinlestir';
+    await kaydet(c.uzm, 'devam', { id: 'att_5718', kind: 'att', empId: 'emp_a', tarih: '2026-01-31', tur: 'Hafta tatili çalışması', saat: 3, onay: 'Beklemede' });
+    await ret(422, 'GECERSIZ', c.uzm, 'POST', yol, { girdiler: { emp_a: girdi } });
+    const k = await vt().tek<{ surum: number }>('SELECT surum FROM ik_devam WHERE kimlik = $1', ['att_5718']);
+    await tamam(c.uzm, 'POST', '/ik/devam/att_5718/iptal', { surum: k!.surum });
+  });
+
   test('IK-15, IK-16, IK-17: bordro sunucuda hesaplanır; kesinleşmiş ay kilit açma ister', async () => {
     const ay = buAy();
     const girdi = { brut: 33030, gun: 30, ek: 0, mesaiSaat: 0, tatilSaat: 0, kesinti: 0 };

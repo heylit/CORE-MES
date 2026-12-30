@@ -1,21 +1,24 @@
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Bant, Dugme, DurumKutusu, OnayPenceresi, Rozet, SayfaBasligi, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AyrilmaSorusu } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
+import { useAyrilmaUyarisi } from '../../../../ortak/rota/kaydedilmemis-is.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { adSoyad, para, paraKisa, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { MOTOR_HAZIRLANIYOR, motorKur, type IkMotoru } from '../motor.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
 import type { Departman, Personel } from '../tipler.ts';
-import { useIkKomutu } from '../veri.ts';
+import { ikAnahtarlari, useIkKomutu } from '../veri.ts';
 import { BordroAdimlari, type BordroAdimi } from './BordroAdimlari.tsx';
 import { DisaAktar } from './DisaAktar.tsx';
 import { KisiBordrosu } from './KisiBordrosu.tsx';
 import { useOrtaEkran } from './orta-ekran.ts';
 import {
-  ayBitmedi, ayMetni, ayinBekleyenleri, bordroDurumu, bordroToplami, farkNotlari, kesinlestirGorunur, kesinlestirmeKayitlari, onayDurumu, sayi, taslagaYaz, taslakSil,
-  taslakVar,
-  type BordroAlani, type Taslak,
+  ayBitmedi, ayMetni, ayinBekleyenleri, bordroDurumu, bordroToplami, farkNotlari, kesinlestirGorunur, kesinlestirmeKayitlari, onayDurumu, saatFarki, saatiKayittanAl, sayi, taslagaYaz, taslakGirdisi,
+  taslakSil, taslakVar,
+  type BordroAlani, type SaatAlani, type Taslak,
 } from './kurallar.ts';
 import {
   ayar, ayarSayisi, bordroHesapla, bordroluPersonel, donemde, donemTarihte, girdiler, otoGun, type BordroSonucu,
@@ -33,11 +36,23 @@ export function Bordro(o: IkEkranOzellikleri) {
   const [taslak, taslakYaz] = useState<Taslak>({});
   const [acikAylar, acikAylarYaz] = useState<ReadonlySet<string>>(new Set());
   const kayitlar = useMemo(() => [...o.depo.kayitlar.values()], [o.depo.kayitlar]);
+  // Kesinleşen bordro yokmuş gibi: saatler devam kayıtlarının güncel halinden gelir.
+  const bordrosuz = useMemo(() => motorKur(kayitlar.filter((k) => k.kind !== 'pay'), o.depo.ayarlar), [kayitlar, o.depo.ayarlar]);
   // Ekranın motoru taslağı ve kilidi açılmış ayı bilir; sayfanın ortak motoru bilmez.
-  const motor = useMemo(() => (o.motor === null ? null : motorKur(kayitlar, o.depo.ayarlar, {
-    draft: (a, p) => taslak[a]?.[p] ?? null,
-    unlocked: (a) => acikAylar.has(a),
-  })), [o.motor, kayitlar, o.depo.ayarlar, taslak, acikAylar]);
+  const motor = useMemo(() => {
+    const taslaksiz = o.motor;
+    if (taslaksiz === null) return null;
+    return motorKur(kayitlar, o.depo.ayarlar, {
+      draft: (a, p) => taslakGirdisi(taslak, a, p, () => {
+        const personel = o.depo.al(p) as Personel | null;
+        return personel && girdiler(taslaksiz, personel, Number(a.slice(0, 4)), Number(a.slice(5, 7)));
+      }, () => {
+        const personel = o.depo.al(p) as Personel | null;
+        return personel && bordrosuz && girdiler(bordrosuz, personel, Number(a.slice(0, 4)), Number(a.slice(5, 7)));
+      }),
+      unlocked: (a) => acikAylar.has(a),
+    });
+  }, [o.motor, o.depo, kayitlar, bordrosuz, taslak, acikAylar]);
   if (motor === null) {
     return (
       <section className="tc-ikb">
@@ -46,18 +61,20 @@ export function Bordro(o: IkEkranOzellikleri) {
       </section>
     );
   }
-  return <BordroTablosu o={o} m={motor} ay={ay} ayYaz={ayYaz} bugun={bugun} taslak={taslak} taslakYaz={taslakYaz} acikAylar={acikAylar} acikAylarYaz={acikAylarYaz} />;
+  return <BordroTablosu o={o} m={motor} bordrosuz={bordrosuz} ay={ay} ayYaz={ayYaz} bugun={bugun} taslak={taslak} taslakYaz={taslakYaz} acikAylar={acikAylar} acikAylarYaz={acikAylarYaz} />;
 }
 
 interface TabloOzellikleri {
-  o: IkEkranOzellikleri; m: IkMotoru; ay: string; ayYaz: (a: string) => void; bugun: string;
+  o: IkEkranOzellikleri; m: IkMotoru; bordrosuz: IkMotoru | null; ay: string; ayYaz: (a: string) => void; bugun: string;
   taslak: Taslak; taslakYaz: (t: Taslak) => void; acikAylar: ReadonlySet<string>; acikAylarYaz: (s: ReadonlySet<string>) => void;
 }
 
 interface Satir { p: Personel; s: BordroSonucu; notlar: string[] }
 
-function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, acikAylarYaz }: TabloOzellikleri) {
+function BordroTablosu({ o, m, bordrosuz, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, acikAylarYaz }: TabloOzellikleri) {
   const komut = useIkKomutu();
+  const sorgu = useQueryClient();
+  const okunuyor = useIsFetching({ queryKey: ikAnahtarlari.veri }) > 0;
   const yaz = useYaz();
   const ortaEkran = useOrtaEkran();
   const [pencere, pencereYaz] = useState<'zam' | 'aktar' | 'kilit' | 'kesin' | null>(null);
@@ -65,6 +82,7 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
   // Pencere açılırken duran taslak: Vazgeç, X ve Esc buna döner.
   const [onceki, oncekiYaz] = useState<Taslak>({});
   const [yalnizFark, yalnizFarkYaz] = useState(false);
+  const [gidis, gidisYaz] = useState<'devam' | 'izin' | null>(null);
   const departmanlar = o.depo.tur('dept');
   const depAdi = (id: string | undefined): string => departmanlar.find((d: Departman) => d.id === id)?.ad ?? YOK;
 
@@ -75,25 +93,30 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
   const kesin = kisiler.filter((p) => kayit(p)?.['snap']).length;
   const kilitAcik = acikAylar.has(ay);
   const degisti = taslakVar(taslak, ay);
+  useAyrilmaUyarisi('Bordro değişiklikleri', Object.keys(taslak).length > 0);
+  // Taslak yalnız bu ekrandadır: onay bekleyen kayda gidilince yazılanlar silinir, önce sorulur.
+  const bekleyeneGit = (g: 'devam' | 'izin') => { if (g === 'devam') o.git('devam', ay); else o.git('izin'); };
+  const sorarakGit = (g: 'devam' | 'izin') => { if (Object.keys(taslak).length > 0) gidisYaz(g); else bekleyeneGit(g); };
   const durum = bordroDurumu({ taslakVar: degisti, kilitAcik, kesin, toplam: kisiler.length });
   const donem = donemTarihte(m, `${ay}-01`);
   const onay = onayDurumu(kisiler.map((p) => kayit(p)).filter((k) => k !== null));
   const bugunAyar = (k: string) => sayi(ayar(m, k));
   const yazar = o.yetki.bordroKesinlestir;
+  const kesinlestirilir = yazar && kesinlestirGorunur({ kesin, toplam: kisiler.length, kilitAcik, taslakVar: degisti });
   const engelliEksik = o.depo.tur('emp').some((p) => !p.cikisTarihi && p.engelDurumu && p.engelDurumu !== 'Yok')
     && !bugunAyar('engelliInd1') && !bugunAyar('engelliInd2') && !bugunAyar('engelliInd3');
 
   const alanDegisti = (p: Personel, alan: BordroAlani, deger: string) => {
-    const [y, a] = ay.split('-').map(Number) as [number, number];
-    taslakYaz(taslagaYaz(taslak, ay, p.id, girdiler(m, p, y, a), alan, deger));
+    taslakYaz(taslagaYaz(taslak, ay, p.id, alan, deger));
   };
+  const yenile = () => { void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri }); };
   const kesinlestir = async () => {
     const kayitlarim = kesinlestirmeKayitlari(ay, satirlar);
     const tamam = await yaz(() => komut.bordroKesinlestir(kayitlarim),
       `${ayMetni(ay)} bordrosu kesinleşti (${kayitlarim.length} çalışan). Bu ay artık sonraki ücret ve parametre değişikliklerinden etkilenmez.`,
       'Bordro kesinleştirilemedi.');
     pencereYaz(null);
-    if (!tamam) return;
+    if (!tamam) { yenile(); return; }
     taslakYaz(taslakSil(taslak, ay));
     const s = new Set(acikAylar); s.delete(ay); acikAylarYaz(s);
   };
@@ -119,19 +142,38 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
     asgari: ayarSayisi(m, 'asgariBrut'), tavan: ayarSayisi(m, 'sgkTavan'), isveren: ayarSayisi(m, 'sgkIsverenOran'), carpan: ayarSayisi(m, 'mesaiCarpan'), saat: ayarSayisi(m, 'aylikSaat'),
   }));
 
-  const tum: Satir[] = satirlar.map(([p, s]) => ({ p, s, notlar: farkNotlari(s, otoGun(m, p, ay).why, taslak[ay]?.[p.id] !== undefined) }));
+  const saatFarklari = new Map(!kesinlestirilir || !bordrosuz ? [] : satirlar.flatMap(([p, s]) => {
+    const guncel = s.locked || !kayit(p) ? null : girdiler(bordrosuz, p, Number(ay.slice(0, 4)), Number(ay.slice(5, 7)));
+    const fark = guncel && saatFarki(s.inp, guncel, taslak[ay]?.[p.id]);
+    return fark ? [[p.id, fark] as const] : [];
+  }));
+  const guncelSaatleriAl = () => {
+    let t = taslak;
+    for (const [id, fark] of saatFarklari) for (const alan of Object.keys(fark)) t = saatiKayittanAl(t, ay, id, alan as SaatAlani);
+    taslakYaz(t);
+  };
+  const saatNotlari = (id: string): string[] => {
+    const f = saatFarklari.get(id);
+    return [
+      ...(f?.mesaiSaat === undefined ? [] : [`Kayıtta ${sayiMetni(f.mesaiSaat)} sa mesai`]),
+      ...(f?.tatilSaat === undefined ? [] : [`Kayıtta ${sayiMetni(f.tatilSaat)} sa tatil`]),
+    ];
+  };
+  const tum: Satir[] = satirlar.map(([p, s]) => ({ p, s, notlar: [...farkNotlari(s, otoGun(m, p, ay).why, taslak[ay]?.[p.id] !== undefined), ...saatNotlari(p.id)] }));
   const farkli = tum.filter((x) => x.notlar.length > 0);
   const acik = tum.find((x) => x.p.id === secili) ?? null;
-  const bekleyen = ayinBekleyenleri(ay, o.depo.tur('att'), o.depo.tur('leave'));
+  const bekleyen = ayinBekleyenleri(ay, satirlar.map(([p]) => p.id), o.depo.tur('att'), o.depo.tur('leave'));
+  // Soru açıkken bekleyen çıkarsa soru düşer; gizlenip bekletilseydi onaydan sonra kendiliğinden açılırdı.
+  if (pencere === 'kesin' && bekleyen.mesai > 0) pencereYaz(null);
   const tamKesin = durum.tur === 'kesin';
   const adimlar: BordroAdimi[] = [
     {
       anahtar: 'mesai', baslik: 'Mesai onayları', durum: bekleyen.mesai ? `${bekleyen.mesai} kayıt bekliyor` : 'Bekleyen yok', tamam: bekleyen.mesai === 0,
-      eylem: bekleyen.mesai ? <Dugme aria-label="Bekleyen mesaileri aç" onClick={() => { o.git('devam'); }}>Aç</Dugme> : null,
+      eylem: bekleyen.mesai && !kesinlestirilir ? <Dugme aria-label="Bekleyen mesaileri aç" onClick={() => { sorarakGit('devam'); }}>Aç</Dugme> : null,
     },
     {
       anahtar: 'izin', baslik: 'İzinler', durum: bekleyen.izin ? `${bekleyen.izin} talep bekliyor` : 'Bekleyen yok', tamam: bekleyen.izin === 0,
-      eylem: bekleyen.izin ? <Dugme aria-label="Bekleyen izinleri aç" onClick={() => { o.git('izin'); }}>Aç</Dugme> : null,
+      eylem: bekleyen.izin ? <Dugme aria-label="Bekleyen izinleri aç" onClick={() => { sorarakGit('izin'); }}>Aç</Dugme> : null,
     },
     {
       anahtar: 'fark', baslik: 'Bu ay farklı olanlar', durum: farkli.length ? `${farkli.length} çalışan` : 'Yok', tamam: true,
@@ -139,7 +181,7 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
     },
     {
       anahtar: 'kesin', baslik: 'Kesinleştirme', tamam: tamKesin, eylem: null,
-      durum: tamKesin ? (onay ? `Kesinleşti, ${onay.onaylayan.length}/${onay.toplam} çalışan onayladı` : 'Kesinleşti') : ayBitmedi(ay, bugun) ? 'Ay daha bitmedi' : 'Hazır',
+      durum: tamKesin ? (onay ? `Kesinleşti, ${onay.onaylayan.length}/${onay.toplam} çalışan onayladı` : 'Kesinleşti') : bekleyen.mesai ? 'Mesai onayı bekliyor' : ayBitmedi(ay, bugun) ? 'Ay daha bitmedi' : 'Hazır',
     },
   ];
   const sutunlar: Sutun<Satir>[] = [
@@ -168,14 +210,29 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
           { anahtar: 'donem', baslik: `Parametre dönemi: ${donem.ad}`, simge: 'gear' as const, sec: () => { o.git('ayarlar', donem.id); } },
           ...(o.yetki.bordroKilitAc && kesin && !kilitAcik && !degisti ? [{ anahtar: 'kilit', baslik: 'Düzeltme için kilidi aç', simge: 'lock' as const, sec: () => { pencereYaz('kilit'); } }] : []),
         ]}
-        birincil={yazar && kesinlestirGorunur({ kesin, toplam: kisiler.length, kilitAcik, taslakVar: degisti })
-          ? { etiket: kesin ? 'Yeniden kesinleştir' : 'Dönemi kesinleştir', simge: 'check', pasif: !satirlar.length || komut.calisiyor, yap: () => { pencereYaz('kesin'); } }
+        birincil={kesinlestirilir
+          ? { etiket: kesin ? 'Yeniden kesinleştir' : 'Dönemi kesinleştir', simge: 'check', pasif: !satirlar.length || komut.calisiyor || bekleyen.mesai > 0, yap: () => { yenile(); pencereYaz('kesin'); } }
           : undefined}
       />
       <div className="tc-ikb-arac">
-        <AyYilSecici ay={ay} degistir={(a) => { ayYaz(a); seciliYaz(null); yalnizFarkYaz(false); }} bugun={bugun} />
+        <AyYilSecici ay={ay} degistir={(a) => { ayYaz(a); pencereYaz(null); seciliYaz(null); yalnizFarkYaz(false); }} bugun={bugun} />
         {durumRozeti}
       </div>
+      {kesinlestirilir && bekleyen.mesai > 0 && (
+        <Bant ton="uyari" eylem={(
+          <>
+            <Dugme onClick={() => { sorarakGit('devam'); }}>Bekleyen mesaileri aç</Dugme>
+            <Dugme simge="rotate" yukleniyor={okunuyor} onClick={yenile}>Yenile</Dugme>
+          </>
+        )}>
+          {`${bekleyen.mesai} mesai kaydı onay bekliyor; ay kesinleşmez. Önce onaylanmalı ya da silinmeli.`}
+        </Bant>
+      )}
+      {saatFarklari.size > 0 && (
+        <Bant ton="uyari" eylem={<Dugme onClick={guncelSaatleriAl}>Güncel saatleri al</Dugme>}>
+          {`${saatFarklari.size} çalışanın devam kaydındaki saat kesinleşen bordrodan farklı; tutarlar bordrodaki saatle duruyor.`}
+        </Bant>
+      )}
       {engelliEksik && <Bant ton="uyari">Engelli çalışanınız var ancak engellilik indirimi tutarları Ayarlar’da girilmemiş.</Bant>}
 
       {satirlar.length ? (
@@ -240,14 +297,15 @@ function BordroTablosu({ o, m, ay, ayYaz, bugun, taslak, taslakYaz, acikAylar, a
           tamam={() => { seciliYaz(null); }} vazgec={() => { taslakYaz(onceki); seciliYaz(null); }}
         />
       )}
+      <AyrilmaSorusu adlar={gidis === null ? null : ['Bordro değişiklikleri']} gec={() => { if (gidis) bekleyeneGit(gidis); }} kal={() => { gidisYaz(null); }} />
       {pencere === 'zam' && <TopluZam o={o} m={m} bugun={bugun} kapat={() => { pencereYaz(null); }} />}
       {pencere === 'aktar' && <DisaAktar o={o} m={m} ay={ay} kapat={() => { pencereYaz(null); }} />}
       <OnayPenceresi
         acik={pencere === 'kesin'} baslik={`${ayMetni(ay)} bordrosu kesinleştirilsin mi?`} onayMetni={`${ayMetni(ay)} bordrosunu kesinleştir`}
-        yukleniyor={komut.calisiyor} vazgec={() => { pencereYaz(null); }} onayla={() => { void kesinlestir(); }}
+        yukleniyor={komut.calisiyor || okunuyor} vazgec={() => { pencereYaz(null); }} onayla={() => { void kesinlestir(); }}
       >
         <div className="tc-ikb-yigin">
-          {bekleyen.mesai > 0 && <Bant ton="uyari">{`${bekleyen.mesai} mesai kaydı onay bekliyor. Onaylanmamış olsa da saatleri bu bordronun tutarına girdi.`}</Bant>}
+          {saatFarklari.size > 0 && <Bant ton="uyari">{`${saatFarklari.size} çalışanın devam kaydındaki saat bordrodan farklı; bu haliyle bordrodaki saat ödenir.`}</Bant>}
           {bekleyen.izin > 0 && <Bant ton="uyari">{`${bekleyen.izin} izin talebi onay bekliyor. Onaylanmadan kesinleşirse ücretsiz izin ve rapor günü bu bordrodan düşülmez.`}</Bant>}
           {ayBitmedi(ay, bugun) && <Bant ton="uyari">Bu ay daha bitmedi. Kesinleştikten sonra girilen izin, rapor ve mesai bu bordroya yansımaz.</Bant>}
           <p>{`${satirlar.length} çalışan, bankaya ödenecek ${para(toplam.net)}. Kesinleşen ay sonraki ücret ve parametre değişikliklerinden etkilenmez.`}</p>

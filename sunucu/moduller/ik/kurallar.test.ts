@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   haftalikVardiyaPlani, izinGunuDenetle, izinIsGunu,
   adayGecisiDenetle, gorusmeAdayiDenetle, gorusmeciMi, izinBakiyeUyarisi, izinTarihiDenetle,
-  AZAMI_KAYIT_BAYT, EKIP_ALANLARI, IK_ALANLARI, IK_YAZMA_ISLEMLERI, alanlariSec, ayarDegisikligiDenetle, bordroKaydi, bordroOnayDenetle, boyutDenetle,
+  AZAMI_KAYIT_BAYT, EKIP_ALANLARI, IK_ALANLARI, IK_YAZMA_ISLEMLERI, alanlariSec, ayarDegisikligiDenetle, bekleyenMesaiDenetle, bordroKaydi, bordroOnayDenetle, boyutDenetle,
   bugunIzindekiler, cikisZimmetUyarisi, degisiklikler, devamGorunurMu, izniSuz, onaylanacakKadroMu, onaylanacakMesaiMi, ekipKimlikleri,
   enErkenDonemBaslangici, esitMi, etiket, govdeKimligiDenetle, ikRolu, iletisimDenetle, istemciAlanlariniAyikla, izinCakismasiDenetle, izinGecisiDenetle, izinKarari, izinOnayBildirimi, izinOnayKapanirMi,
   GUNLUK_AZAMI_SAAT, ibanGecerliMi, kayitIsMerkezi, katilimciIsMerkezleri, kesinlestirmeDenetle, kimlikIbanDenetle, personelBul, takvimIzinTuru, pozisyonGecisiDenetle, resmiTatilTarihleri, tcknGecerliMi, turDenetle,
@@ -213,6 +213,17 @@ describe('İK kuralları', () => {
     assert.equal(kesinlestirmeDenetle(false, ['ik.bordro-kesinlestir'], '2026-10', '2026-11-02'), null);
     assert.equal(kod(kesinlestirmeDenetle(true, ['ik.bordro-kesinlestir'], '2026-10', '2026-11-02')), 'YETKI_YOK');
     assert.equal(kesinlestirmeDenetle(true, ['ik.bordro-kesinlestir', 'ik.bordro-kilit-ac'], '2026-10', '2026-11-02'), null);
+  });
+
+  test('5718: ay, bordrosu kesinleşecek kişilerin ücretli mesaileri karara bağlanmadan kapanmaz', () => {
+    const mesai = (ek: Govde = {}): Govde => ({ id: 'att_1', kind: 'att', empId: 'emp_a', tarih: '2026-10-31', tur: 'Fazla mesai', saat: 2, onay: 'Beklemede', ...ek });
+    const ret = (...m: Govde[]): string | null => kod(bekleyenMesaiDenetle(m, ['emp_a'], '2026-10'));
+    for (const tur of ['Fazla mesai', 'Hafta tatili çalışması', 'Resmi tatil çalışması']) assert.equal(ret(mesai({ tur })), 'GECERSIZ', tur);
+    assert.equal(ret(mesai({ tarih: '2026-10-01' })), 'GECERSIZ', 'ayın ilk günü');
+    for (const ek of [{ onay: 'Onaylandı' }, { onay: '' }, { onay: undefined }, { empId: 'emp_b' }, { tarih: '2026-09-30' }, { tarih: '2026-11-01' }, { tur: 'Devamsızlık' }, { tur: 'Geç kalma' }]) {
+      assert.equal(ret(mesai(ek)), null, JSON.stringify(ek));
+    }
+    assert.match(bekleyenMesaiDenetle([mesai(), mesai({ id: 'att_2' })], ['emp_a'], '2026-10')!.mesaj, /^2 mesai kaydı onay bekliyor/);
   });
 
   test('IK-20: kilitli dönem değişmez ve silinmez; yeni dönem geçmişe dönük açılamaz', () => {

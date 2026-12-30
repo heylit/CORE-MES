@@ -115,6 +115,36 @@ describe('İK v3: Mesailerim ve bordro onayı (gerçek PostgreSQL, gerçek giri�
     await ret(409, 'CAKISMA', c.opr, 'POST', `/ik/bordrolar/pay_emp_a_${AY}/gordum`, { surum: 1 });
   });
 
+  test('5718: onay bekleyen mesai varken ay kesinleşmez, hiçbir şey yazılmaz; onaylanınca kesinleşir, kilidi açılan ayda da geçerlidir', async () => {
+    const govde = { girdiler: { emp_b: GIRDI, emp_a: GIRDI } };
+    const sayim = () => vt().tek("SELECT (SELECT count(*) FROM ik_bordro)::int AS bordro, (SELECT count(*) FROM ik_kayit_gecmisi)::int AS gecmis");
+    const once = await sayim();
+    // Yetkisi olmayana bekleyen sayısı söylenmez.
+    await ret(403, 'YETKI_YOK', c.opr, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+    const r = await istek(c.yon, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+    assert.deepEqual({ durum: r.statusCode, kod: (r.json() as { kod: string }).kod }, { durum: 422, kod: 'GECERSIZ' }, r.body);
+    assert.match(r.body, /1 mesai kaydı onay bekliyor/);
+    assert.deepEqual(await sayim(), once);
+    // Bekleyeni olmayan kişi tek başına kesinleşir.
+    await kesinlestir({ emp_b: GIRDI });
+    await tamam(c.yon, 'POST', '/ik/devam/att_a2/onay', { durum: 'Onaylandı', surum: 1 });
+    const kimlik = randomUUID();
+    const yinele = () => app.inject({ method: 'POST', url: `/api/ik/bordro/${AY}/kesinlestir`, headers: { cookie: c.yon, [ISTEK_KIMLIGI_BASLIGI]: kimlik }, payload: govde });
+    const ilk = await yinele();
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    // Yönetici kilidi açılmış ayı yeniden kesinleştirebilir, ama yeni bekleyen mesai yine durdurur; silinince geçer.
+    await kaydet('devam', devam('att_a3', 'emp_a', `${AY}-30`, 'Resmi tatil çalışması', 4, 'Beklemede'));
+    const ikinci = await yinele();
+    assert.deepEqual([ikinci.statusCode, ikinci.json()], [200, ilk.json()], 'aynı istek yinelenince ilk cevap döner');
+    await ret(422, 'GECERSIZ', c.yon, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+    await tamam(c.yon, 'POST', '/ik/devam/att_a3/iptal', { surum: 1 });
+    await tamam(c.yon, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+    await tamam(c.yon, 'POST', '/ik/devam/att_a3/kaydet', { govde: devam('att_a3', 'emp_a', `${AY}-30`, 'Resmi tatil çalışması', 4, 'Beklemede'), surum: 2 });
+    await ret(422, 'GECERSIZ', c.yon, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+    await tamam(c.yon, 'POST', '/ik/devam/att_a3/iptal', { surum: 3 });
+    await tamam(c.yon, 'POST', `/ik/bordro/${AY}/kesinlestir`, govde);
+  });
+
   test('IK-40..IK-46: çalışan kendi kesinleşmiş bordrosunu bir kez onaylar; başkasınınki 403; onay tutarı değiştirmez; yeniden kesinleşince düşer', async () => {
     const ilk = await kesinlestir({ emp_a: GIRDI, emp_b: GIRDI });
     const a = ilk.kayitlar.find((k) => k.kimlik === `pay_emp_a_${AY}`)!;

@@ -115,7 +115,7 @@ export function Mesailerim(o: IkEkranOzellikleri) {
         bosMesaj="Bu ay kaydınız yok. Fazla mesai, tatil çalışması ve devamsızlık kayıtlarınız insan kaynakları girdikçe burada görünür."
       />
       <Not>
-        Onay bekleyen kayıtlar da bordro hesabına girer; bordro kesinleşmeden önce insan kaynakları düzeltebilir. Yıllık fazla mesai
+        Mesai kaydınız onaylanmadan ya da silinmeden o ayın bordrosu kesinleşmez. Yıllık fazla mesai
         sınırı {sayiMetni(oz.sinir)} saattir (4857 sayılı İş Kanunu md. 41).
       </Not>
     </>
