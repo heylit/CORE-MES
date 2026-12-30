@@ -32,9 +32,18 @@ describe('5563 sırasız sayımda tutan kaydı', { timeout: 480_000 }, () => {
       ['30+3 20+2 20?1 10?3 20ret 10onay', [2, 0, 1], ['red 1 [ilk_parca 20:ret]']],
       ['20?4 10+2 30+1 20+1 20-1 10?3', [0, 1, 0], ['karar_bekliyor 1 [ilk_parca 20:acik]']],
     ],
+    'ret kararının kendisi üründe parça bulursa onu tutan da yazılır': [
+      ['20?1 30+4 20+3 30+4 30-1 20ret 30-1 10?3 20+4 10ret', [3, 0, 3], ['red 1 [ilk_parca 20:ret]', 'red 2 [ilk_parca 10:ret]']],
+    ],
+    'bekleyen parçanın tutanı aynı sayımın sağlam ürününe yazılmaz': [
+      ['10?2 20+1 30+3 30+1 20+1 20+1 30+3', [5, 2, 0], ['karar_bekliyor 1 [ilk_parca 10:acik]']],
+    ],
     'dört operasyon: arada eksiden kırmızı yazılan parçanın nedeni ürüne geçer': [
       ['20+5 30+5 10+4 30+1 10?3 10ret 10+2 30+3 40+9', [6, 0, 3], ['red 2 [ilk_parca 10:ret]']],
       ['40+4 30+4 10?3 20+4 10ret 10+1', [1, 0, 3], ['red 3 [ilk_parca 10:ret]']],
+    ],
+    'dört operasyon: geri alınıp yeniden yazılan geçişte parça tutanıyla döner': [
+      ['30+1 10+4 30+3 30+3 10?4 30+2 40+2 20+1 10ret 10+1 20+8', [0, 0, 2], ['red 2 [ilk_parca 10:ret]']],
     ],
   };
   const kos = async (olaylar: string, lotlu: boolean, dort: boolean): Promise<{ urun: number[]; tutanlar: string[] }> => {
