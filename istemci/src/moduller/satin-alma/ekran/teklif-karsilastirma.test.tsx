@@ -9,7 +9,7 @@ import { onayaGonderilenleriUnut } from '../merkez/karar-onayi.ts';
 import { awardTotals } from '../merkez/calc.ts';
 import { firmaKartAdi } from '../merkez/teklif-kaydi.ts';
 import { teklifSatiri } from '../merkez/teklif-listesi.ts';
-import { setFiyatKilidi, todayStr } from '../merkez/util.ts';
+import { addDays, setFiyatKilidi, todayStr } from '../merkez/util.ts';
 import { TeklifKarsilastirma, tabloOturumu, type KarsilastirmaRolu } from './TeklifKarsilastirma.tsx';
 import { bas, ciz, ikili, islem, islemler, K1, K2, karar, kur, kutu, menu, merkeziTaklitEt, tablo, talep, teklif, telefonda } from './teklif-deneme.tsx';
 
@@ -69,19 +69,11 @@ describe('kutular', () => {
     expect(cubuk().textContent).toContain('Öneri, vadesi de sayılan peşin değere göre karşılaştırılır.');
   });
 
-  it('5671: hepsinde aynı olan koşul kutuda yinelenmez; bugünkü toplam maliyet her teklifte dolu, eksik teklif söylenir, en düşük yalnız tam teklifler arasındadır', () => {
+  it('5671: hepsinde aynı olan koşul kutuda yinelenmez', () => {
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 380, k2: 100 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 390, k2: 110 }, { lineTerms: { k2: { lead: 25, pay: null, term: null, disc: null } } } as unknown as Partial<Quote>)] }));
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).not.toMatch(/teslim|vade/);
     expect(kutu('ORN-K2', 'ORN İki')!.textContent).toContain('25 gün teslim');
     expect(kutu('ORN-K2', 'ORN İki')!.textContent).not.toContain('Peşin');
-    expect(satir('Net bugünkü maliyet').textContent).toMatch(/₺.*En düşük.*₺.*2\/2 kalem/);
-    const [ilk] = [...satir('Net bugünkü maliyet').querySelectorAll('.tk-para b')].map((x) => Number(x.textContent!.replace(/[^\d]/g, '')));
-    expect(ilk).toBeLessThan(380 * 2 + 100 * Number(K2.qty));
-    expect(satir('Seçtikleriniz').textContent).toMatch(/––$/);
-    cleanup();
-    ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 390, k2: 110 })] }));
-    expect(satir('Net bugünkü maliyet').textContent).toMatch(/1\/2 kalem/);
-    expect(satir('Net bugünkü maliyet').textContent).not.toContain('En düşük');
   });
 
   it('5671: kalemlerin koşulu farklıysa başlıkta yazmaz, çoğu aynı olsa da her kutu kendi teslimini ve vadesini yazar', () => {
@@ -93,12 +85,27 @@ describe('kutular', () => {
     expect(kutu('ORN-K3', 'ORN Bir')!.textContent).toMatch(/3 gün.*60 gün vade/);
   });
 
-  it('5671: net bugünkü maliyet dövizli teklifte de TL yazar ve diğer teklif koşullarındaki değerle aynıdır', () => {
+  it('5671: net bugünkü maliyet yalnız seçilen kalemlerindir, seçim yokken çizgi durur; hepsi tek tedarikçideyse diğer teklif koşullarındaki değere eşittir ve dövizde de TL yazar', () => {
     ac(ikili({ quotes: [eur('q1', 'f1', { k1: 1000, k2: 200 }, { payDays: 60, shipping: 50, deliveryIncluded: false }), teklif('q2', 'f2', { k1: 390, k2: 110 }, { payDays: 45 })] }), 'alici', {}, KURLAR);
-    const alt = [...satir('Net bugünkü maliyet').querySelectorAll('.tk-para b')].map((x) => x.textContent!.replace(/\s/g, ' '));
+    const net = () => [...satir('Net bugünkü maliyet').querySelectorAll('td')].slice(1).map((x) => /^–|[\d.]+\s₺/.exec(x.textContent!)?.[0].replace(/\s/g, ' ') ?? '').filter(Boolean);
+    const sayi = (x: string) => Number(x.replace(/\D/g, ''));
     const kosulda = kosul('Net bugünkü maliyet').map((x) => /[\d.]+\s₺/.exec(x)![0].replace(/\s/g, ' '));
-    expect(alt).toEqual(kosulda);
-    expect(alt).toHaveLength(2);
+    expect(net()).toEqual(['–', '–']);
+    bas('ORN-K1: ORN Bir seç');
+    expect(net()[1]).toBe('–');
+    expect(sayi(net()[0]!)).toBeGreaterThan(0);
+    expect(sayi(net()[0]!)).toBeLessThan(sayi(kosulda[0]!));
+    bas('ORN-K2: ORN Bir seç');
+    expect(net()).toEqual([kosulda[0], '–']);
+  });
+
+  it('5671: seçilenler satırındaki gecikme yalnız seçilen kalemindir; aynı teklifin seçilmeyen geç kalemi sayılmaz', () => {
+    const r = ikili({ quotes: [teklif('q1', 'f1', { k1: 380, k2: 100 }, { leadDays: 1, lineTerms: { k2: { lead: 400, pay: null, term: null, disc: null } } } as unknown as Partial<Quote>)] });
+    ac({ ...r, needDate: addDays(todayStr(), 30) });
+    bas('ORN-K1: ORN Bir seç');
+    expect(satir('Seçtikleriniz').textContent).not.toContain('geç');
+    bas('ORN-K2: ORN Bir seç');
+    expect(satir('Seçtikleriniz').textContent).toMatch(/370 gün geç/);
   });
 
   it('5670: toplam kendi parasında kalır, seçilen para parantezdedir; kuru olmayan seçilemez; kur silinirse parantez kalkar', () => {

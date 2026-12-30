@@ -262,7 +262,7 @@ export function viewApprovals(): string {
 /** Kararı olan talepte onaylayanın sayfası ortak parçalarla çizilir (OnaySayfasi); viewApproval onun merkezden gelen parçalarıdır. */
 export const onaySayfasiMi = (r: PurchaseRequest | undefined): r is PurchaseRequest => !!r?.award && r.status !== "reqApproval";
 /** Onay sayfasının ortak tablonun dışında kalan parçaları. `kisa`: başlığı ve verilecek siparişleri ekran kendisi çizer. */
-export function viewApproval(r: PurchaseRequest, kisa = false): { ust: string; isaretler?: string; bilgi: string; olcut: string } {
+export function viewApproval(r: PurchaseRequest, kisa = false, basliksiz = kisa): { ust: string; isaretler?: string; bilgi: string; olcut: string } {
   const tt = r.award ? awardTotals(r) : null;
   const aps = approvalState(r);
   // Talep no hemen altındaki başlıkta yazar; dar ekranda dönüş şeridinde yinelenip sarmasın.
@@ -306,5 +306,5 @@ export function viewApproval(r: PurchaseRequest, kisa = false): { ust: string; i
   const ici = onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, gerekenOnay: req?.role || "Limit tanımlı değil",
     onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved" || (kisa && ret !== null), butce, kisa });
   const isaretler = uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "";
-  return kisa ? { ust: oneri + status + yeniden, isaretler, ...ici } : { ust: back + baslikKisa + oneri + status + yeniden + isaretler, ...ici };
+  return kisa ? { ust: oneri + status + yeniden, isaretler, ...ici } : { ust: (basliksiz ? "" : back + baslikKisa) + oneri + status + yeniden + isaretler, ...ici };
 }

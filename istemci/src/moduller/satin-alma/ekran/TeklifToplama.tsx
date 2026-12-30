@@ -192,8 +192,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   </>;
   return (
     <div className="sa-ekran sa-teklif-toplama">
-      {telefon ? <SayfaBasligi baslik={`${r.rfqNo ?? r.no} · ${r.title}`} simge="tag" geri={donus} ek={rozetler}
-        alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`} /> : <KararBasligi r={r} geri={donus} ek={rozetler} />}
+      <KararBasligi r={r} geri={donus} ek={rozetler} telefon={telefon} />
       {iptal ? <p className="sa-tt-not">Talep iptal edildi; teklifler salt okunur.</p> : ((yazar && asama === 5) || asama === 4 || siparisDuzenlenir) && (
         <div className="sa-tt-eylem">
           {siparisDuzenlenir && <Dugme simge="edit" onClick={() => { siparisDuzenleYaz(true); }}>Düzenlemeye aç</Dugme>}
