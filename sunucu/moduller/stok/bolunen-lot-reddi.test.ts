@@ -133,6 +133,18 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
   for (const [ad, diziler] of Object.entries(KOLUN)) for (const lotlu of [true, false]) test(`${ad} (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     for (const d of diziler) await olcul(lotlu, d);
   });
+  // 5686: işin elinde kalanın hepsi ayrılınca parça kola geçmez; hepsi birden ayırmak tek tek ayırmakla aynı parçayı kızartır.
+  test('5686: hatalı parçaları birlikte ayırmak, tek tek ayırmakla aynı sonucu verir (üretim lotu akışı açık)', async () => {
+    const sonuc = async (d: string) => { const r = await kos(true, d); return [r.serbest, r.sartli, r.red]; };
+    for (const [bas, kim, pay, karar] of [
+      ['J8 R8 M3 mK3', 'm', 3, 'K'], ['J8 R8 M3 mK2', 'm', 3, 'K'], ['J8 R8 M3 mK2', 'm', 3, 'R'], ['J8 R8 M3 mK2', 'm', 2, 'K'], ['J8 R8 M3 K3', '', 5, 'K'], ['J8 R8 M3 K5', '', 5, 'R'], ['J8 R8 M3 K3', '', 4, 'K'],
+      ['J8 R8 M3 mK3 mH1 dK K2', 'm', 2, 'K'], ['J8 R8 M3', 'm', 3, 'K'],
+    ] as const) {
+      const kez = (x: string) => Array.from({ length: pay }, () => x).join(' ');
+      const birlikte = `${bas} ${kim}H${String(pay)} d${karar}`;
+      assert.deepEqual(await sonuc(birlikte), await sonuc(`${bas} ${kez(`${kim}H1`)} ${kez(`d${karar}`)}`), birlikte);
+    }
+  });
   test('ana lot ve kolu aynı anda kabul edilince kilitlenmez, toplam aynıdır (iki ayar)', async () => {
     for (const lotlu of [true, false]) for (const d of ['J8 R8 M3 mK3|K5', 'J8 R8 M3 K5|mK3', 'J8 R8 M3 mR3 mK3|K5']) {
       const r = await kos(lotlu, d);
