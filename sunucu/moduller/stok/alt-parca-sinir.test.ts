@@ -79,14 +79,22 @@ describe('5551 alt parçanın sınırları (gerçek PostgreSQL)', { timeout: 280
     await t.adimaSay(c.alt.is, 10, -2);
     await halde(c, { ust: 6, ayrilan: 6 });
   });
-  test('mamul türündeki alt parça üst işin lotundayken başka işe verilemez', async () => {
+  test('mamul türündeki alt parça üst işin lotundayken başka işe sorularak verilir ve o işin lotu olur (5594)', async () => {
     const c = await kur(true), baska = await t.ustAc(c.alt.urun, 6);
     await ver(c);
     const parti = (await ustLotlari(c))[0]!.parti;
     await t.yolla(c.alt.urun, parti, c.ust.yer.konum, t.yer.depo.konum, 6, null);
-    const r = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: c.alt.urun, miktar: '6', statuId: null, partiId: parti, kaynak: { konumId: t.yer.depo.konum }, hedef: { konumId: baska.yer.konum }, uretimEmriId: baska.is.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
-    assert.equal(r.durum, 400, JSON.stringify(r.govde));
-    assert.match(r.govde.mesaj ?? '', /aynı değil/);
+    const gonder = (onay: object) => t.istek<{ mesaj?: string; teslim: { id: number; surum: number; partiId: number } }>('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: c.alt.urun, miktar: '6', statuId: null, partiId: parti,
+      kaynak: { konumId: t.yer.depo.konum }, hedef: { konumId: baska.yer.konum }, uretimEmriId: baska.is.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(), ...onay });
+    const sorulan = await gonder({});
+    assert.equal(sorulan.durum, 409, JSON.stringify(sorulan.govde));
+    assert.match(sorulan.govde.mesaj ?? '', /o iş eksik kalır/);
+    const { teslim } = await t.olur(gonder({ baskaIsOnayi: [{ uretimEmriId: c.ust.is.id, miktar: '6' }] }));
+    await t.olur(t.istek('yonetici', 'POST', `/stok/teslimler/${String(teslim.id)}/teslim-al`, { surum: teslim.surum, alinan: '6' }));
+    assert.deepEqual(await t.sql(`SELECT r.uretim_emri_id::int AS is, sum(b.miktar)::float8 AS m, count(DISTINCT r.id)::int AS lot FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1`, [c.alt.urun]), [{ is: baska.is.id, m: 6, lot: 1 }]);
+    await t.basla(baska); await t.say(baska, 6);
+    await t.defter();
   });
   // Üst işin lotunda 3 satın alınmış ve alt işten 2 parça karışıktır; alt işin öteki 4 parçası depodadır.
   const karisik = async (): Promise<Cift> => {

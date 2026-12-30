@@ -108,10 +108,11 @@ describe('stok: süren işin depodaki lotu başka işe (gerçek PostgreSQL)', { 
     assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
     const c = await ver('teslim', a, b, '45');
     assert.equal((await c.onayla(onayi(c))).durum, 200);
-    assert.deepEqual(await ayrilan(a.ham, b.id), [0]);
+    // Ayrılan, sayılana kadar kendi lotunun karşılığı olarak durur (5568).
+    assert.deepEqual(await ayrilan(a.ham, b.id), [45]);
     await bekle(a.id, 1);
     await dagit(a.ham);
-    // B'nin ayrılanı daha almadığı kendi lotunun karşılığıdır; ikisi birlikte stoğu aşmaz.
+    // İkisi birlikte stoğu aşmaz.
     assert.deepEqual([await ayrilan(a.ham, a.id, b.id), await t.toplam(a.ham)], [[45, 45], 90]);
     assert.deepEqual(await isinkiler(a.ham, b.id), [45]);
   });

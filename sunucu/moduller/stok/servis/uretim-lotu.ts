@@ -269,7 +269,7 @@ export async function verisLotDogurur(db: Db, kisiId: number, v: Veris): Promise
   // Başka işin partisinden lot doğmaz; verilebilen iş lotunun ham maddesi (5594) ile işi besleyen alt işin ürünü (5551) yeni işin lotuna geçer.
   const isliParti = v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null;
   const besleyen = isliParti && await besleyeninPartisiMi(db, v.partiId!, v.uretimEmriId);
-  if (!besleyen && !(await lotluMalzemeMi(db, v.malzemeId))) return false;
+  if (!besleyen && !(await lotluMalzemeMi(db, v.malzemeId, v.partiId))) return false;
   if (isliParti && !besleyen && await verilenIsLotu(db, v) === null) return false;
   await sorgular.emirLotKilidi(db, v.uretimEmriId);
   return emirAkisiniBaslat(db, kisiId, v.uretimEmriId);
