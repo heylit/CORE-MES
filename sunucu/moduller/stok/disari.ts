@@ -595,7 +595,7 @@ export async function emreMalzemeCiktiMi(db: Db, emirId: number, malzemeIdleri: 
   return (await sorgular.emirlerinNetSarfi(db, [emirId])).some((x) => Number(x.miktar) > 0);
 }
 // 5666: siparişten açılacak emrin alt parçasına kalan stok; yetkiyi çağıran korur.
-export { yeniIseSerbest, type YeniIsSerbesti, type StoktanKalem } from './servis/yeni-is-serbesti.ts';
+export { emirlerinBekledigi, yeniIseSerbest, type YeniIsSerbesti, type StoktanKalem } from './servis/yeni-is-serbesti.ts';
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const ayirmayiGeriVer = (db: Db, olay: Ilk<typeof servis.ayirmayiGeriVer>): ReturnType<typeof servis.ayirmayiGeriVer> => akistan(db, 'emir', () => servis.ayirmayiGeriVer(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));

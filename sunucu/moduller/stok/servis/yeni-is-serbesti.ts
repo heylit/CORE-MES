@@ -21,15 +21,9 @@ export async function yeniIseSerbest(
   const nolar = [...new Set(malzemeNolari)].sort((a, b) => a - b);
   if (nolar.length === 0) return new Map();
   const emirler = (await malzemeyiIsteyenEmirler(db, nolar)).filter((e) => g.haricEmirler?.includes(e.id) !== true);
-  const taslak = new Set(emirler.filter((e) => e.taslak).map((e) => e.id));
   const bekleyen = new Map<number, bigint>();
   const ekle = (m: number, n: bigint): void => { if (n > 0n) bekleyen.set(m, (bekleyen.get(m) ?? 0n) + n); };
-  if (emirler.length > 0) {
-    for (const x of await hamIhtiyaclari(db, emirler.map((e) => e.id))) {
-      // Taslağa ayrılan, kullanılabilir stoktan düşülmez (yalnız açık emrinki düşülür); ihtiyacının tamamı burada sayılır.
-      if (nolar.includes(x.malzemeId)) ekle(x.malzemeId, taslak.has(x.emirId) ? x.istenen : x.istenen - x.ayrilan);
-    }
-  }
+  for (const x of await ayrilmamislar(db, nolar, emirler)) ekle(x.malzemeId, x.miktar);
   const kalemler = new Map((g.ekKalemler ?? []).map((k) => [k.satirId, { malzemeNo: k.malzemeNo, miktar: k.miktar }]));
   for (const k of await sevkEdilecekKalemler(db)) if (k.karsilama === 'stok') kalemler.set(k.siparisSatiriId, { malzemeNo: k.malzemeNo, miktar: Number(k.miktar) });
   const ilgili = [...kalemler].filter(([, k]) => nolar.includes(k.malzemeNo));
@@ -47,6 +41,19 @@ export async function yeniIseSerbest(
     sonuc.set(m, { serbest: Number(bindenMetin(kalan > 0n ? kalan : 0n)), bekleyen: Number(bindenMetin(b)) });
   }
   return sonuc;
+}
+
+// Verilen emirlerin stoktan bekledikleri: henüz verilmemiş ve kendisine ayrılmamış ihtiyaç (5688).
+export async function emirlerinBekledigi(db: Db, malzemeNolari: readonly number[], emirIdleri: readonly number[]): Promise<{ emirId: number; malzemeNo: number; miktar: number }[]> {
+  const emirler = (await malzemeyiIsteyenEmirler(db, malzemeNolari)).filter((e) => emirIdleri.includes(e.id));
+  return (await ayrilmamislar(db, malzemeNolari, emirler)).flatMap((x) => (x.miktar > 0n ? [{ emirId: x.emirId, malzemeNo: x.malzemeId, miktar: Number(bindenMetin(x.miktar)) }] : []));
+}
+// Taslağa ayrılan, kullanılabilir stoktan düşülmez (yalnız açık emrinki düşülür); ihtiyacının tamamı sayılır.
+async function ayrilmamislar(db: Db, nolar: readonly number[], emirler: readonly { id: number; taslak: boolean }[]): Promise<{ emirId: number; malzemeId: number; miktar: bigint }[]> {
+  if (emirler.length === 0) return [];
+  const taslak = new Set(emirler.filter((e) => e.taslak).map((e) => e.id));
+  return (await hamIhtiyaclari(db, emirler.map((e) => e.id))).filter((x) => nolar.includes(x.malzemeId))
+    .map((x) => ({ emirId: x.emirId, malzemeId: x.malzemeId, miktar: taslak.has(x.emirId) ? x.istenen : x.istenen - x.ayrilan }));
 }
 
 // Sipariş için üretilmiş ama gönderilmemiş parça rafta boş görünür, müşterinindir. Üretilmemiş adet düşülmez: onu kalemin kendi emri getirir.
