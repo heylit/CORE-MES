@@ -145,7 +145,7 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
   };
   const gelenOzeti = (gelen: typeof gelenler, bilinmiyor: boolean): NonNullable<TutanHareketi['gelen']> => ({
     gruplar: [...new Set(gelen.map((g) => g.kaynakMalzemeId))].map((kaynak) => gelen.filter((g) => g.kaynakMalzemeId === kaynak)
-      .map((g) => ({ urun: binde(g.urunMiktari), tutanlar: g.tutanlar, bilinmiyor: bilinmiyor || g.bilinmiyor }))),
+      .map((g) => ({ urun: binde(g.urunMiktari), tutanlar: g.tutanlar, bilinmiyor: bilinmiyor || g.bilinmiyor, ...(g.aynen ? { aynen: true as const } : {}) }))),
   });
   // Kapanışı aranacak kayıtlar: malzemede tutmuş olanlar, dilimlerde duranlar ve dönüşümle gelenler.
   const kayitlar = new Set([...await sorgular.tutmusKayitlar(db, malzemeId), ...[...dilimler.flatMap((d) => d.tutanlar), ...gelenler.flatMap((g) => g.tutanlar)].map((t) => `${t.tur}/${t.kayit}`)]);
@@ -184,7 +184,8 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     const artanYeri = artan === undefined ? null : await sorgular.hareketBul(db, artan.girisHareketId);
     const hareket: TutanHareketi = {
       ...yerleri(h), miktar: binde(h.miktar), isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId, olaylar: olaylar.filter((o) => o.hareketId === h.id).flatMap((o) => olayi(o, h.aciklama)),
-      ...(donusen.length > 0 && h.hedefKonumId === null ? { donusuyor: true as const } : {}),
+      // Hedefi olan dönüşüm, lotuna kavuşan parçanın ara durağıdır; kısmi geri almanınki değildir.
+      ...(donusen.length > 0 && (h.hedefKonumId === null || h.geriAlinanId === null) ? { donusuyor: true as const } : {}),
       ...(gelen.length === 0 ? {} : { gelen: gelenOzeti(gelen, false) }),
       ...(geriAlinan === null ? {} : { geriAlinan }),
       ...(artanYeri === null ? {} : { artan: { miktar: binde(artanYeri.miktar), yer: yerleri(artanYeri).hedef! } }),

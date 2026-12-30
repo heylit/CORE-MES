@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { KARARINI_BEKLER } from '../../red-paylari-kurallar.ts';
 import type { HareketOlayi, Hukum, Tutan, TutanTuru } from '../../tutan-kurallar.ts';
 import type { GeceDurumu, KapanisEnCok } from '../../tutan-gece-kurallar.ts';
 
@@ -125,8 +126,8 @@ export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ c
      FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id JOIN stok_hareketi g ON g.id = d.giris_hareket_id
     WHERE d.cikis_hareket_id = ANY($1::bigint[]) ORDER BY d.id`, [[...hareketIdler]]);
 // Malzemenin girişlerine taşınmış, daha dilime işlenmemiş tutmalar; giriş hareketi önceden işlenmiş olabilir (gec).
-export const bekleyenTasinanlar = (db: Db, malzemeId: number): Promise<{ id: number; kaynakMalzemeId: number; girisHareketId: number; urunMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[]; gec: boolean }[]> => db.sorgu(
-  `SELECT t.id::int AS id, c.malzeme_id AS "kaynakMalzemeId", t.giris_hareket_id::int AS "girisHareketId", t.urun_miktari::text AS "urunMiktari", t.bilinmiyor, t.tutanlar,
+export const bekleyenTasinanlar = (db: Db, malzemeId: number): Promise<{ id: number; kaynakMalzemeId: number; girisHareketId: number; urunMiktari: string; bilinmiyor: boolean; tutanlar: Tutan[]; gec: boolean; aynen: boolean }[]> => db.sorgu(
+  `SELECT t.id::int AS id, c.malzeme_id AS "kaynakMalzemeId", t.giris_hareket_id::int AS "girisHareketId", t.urun_miktari::text AS "urunMiktari", t.bilinmiyor, t.tutanlar, c.hedef_konum_id IS NOT NULL AS aynen,
           EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = t.giris_hareket_id) AS gec
      FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id JOIN stok_hareketi c ON c.id = t.cikis_hareket_id
     WHERE h.malzeme_id = $1 AND NOT t.islendi ORDER BY t.id`, [malzemeId]);
@@ -203,6 +204,7 @@ export const islenmemisMalzemeler = async (db: Db): Promise<number[]> => (await 
    UNION SELECT h.malzeme_id FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE o.olay = 'tut' AND NOT EXISTS (SELECT 1 FROM stok_tutan_islenen i WHERE i.hareket_id = h.id)
    UNION SELECT h.malzeme_id FROM stok_tutan_tasinan t JOIN stok_hareketi h ON h.id = t.giris_hareket_id WHERE NOT t.islendi`)).map((x) => x.id);
 // son hareketinden sonra tutulan kaliteye olay yazılmadan girenler. Olaysız yol türünden ya da açıklamasından bilinir, girdisinin tutanıyla gelen kısmı düşülür; ötekilerin nedeni bilinmez, dönmez.
+// Gelmeden sayılıp kırmızı yazılan parçayı önceki operasyonun kaydı tutar; onun parçası daha yerindedir, bu yüzden buraya tutma yazılmaz.
 // ilkSon: ilk gecenin son hareketi; ondan önceki hareketin geri alınması kayıttan önceki parçayı döndürür.
 export const olaysizGirisler = (db: Db, g: { son: number; ilkSon: number; notlar: readonly string[] }): Promise<{
   id: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; miktar: string; yol: 'olaysiz' | 'tasima' | 'donusum' | 'donen';
@@ -210,18 +212,19 @@ export const olaysizGirisler = (db: Db, g: { son: number; ilkSon: number; notlar
   `SELECT id, "malzemeId", "konumId", "partiId", "statuId", kalite, miktar::text AS miktar, yol FROM (
      SELECT h.id::float8 AS id, h.malzeme_id AS "malzemeId", h.hedef_konum_id AS "konumId", COALESCE(h.hedef_parti_id, h.parti_id)::int AS "partiId", h.hedef_statu_id AS "statuId", h.hedef_kalite_durumu AS kalite,
             CASE WHEN n.olaysiz THEN h.miktar - n.kayitli WHEN x.urun IS NULL THEN h.miktar ELSE LEAST(x.urun, h.miktar) END AS miktar,
-            CASE WHEN h.kaynak_kalite_durumu IN ${TUTULAN} THEN 'tasima'
+            CASE WHEN h.kaynak_kalite_durumu IN ${TUTULAN} OR x.aynen THEN 'tasima'
                  WHEN n.olaysiz THEN 'olaysiz'
                  WHEN x.urun IS NOT NULL THEN 'donusum'
                  WHEN h.geri_alinan_id <= $2 THEN 'donen' END AS yol
        FROM stok_hareketi h
-       LEFT JOIN LATERAL (SELECT sum(d.urun_miktari) AS urun FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id
+       LEFT JOIN LATERAL (SELECT sum(d.urun_miktari) AS urun, bool_and(c.hedef_konum_id IS NOT NULL) AS aynen FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id
                            WHERE d.giris_hareket_id = h.id AND c.kaynak_kalite_durumu IN ${TUTULAN}
                              AND NOT EXISTS (SELECT 1 FROM stok_tutan_tasinan t WHERE t.cikis_hareket_id = c.id AND t.giris_hareket_id = h.id)) x ON true
-       CROSS JOIN LATERAL (SELECT COALESCE(h.kaynak_kalite_durumu, '') NOT IN ${TUTULAN} AND (h.tur = 'sayim_fazla' OR EXISTS (SELECT 1 FROM unnest($3::text[]) a WHERE strpos(h.aciklama, a) > 0)) AS olaysiz,
+       CROSS JOIN LATERAL (SELECT COALESCE(h.kaynak_kalite_durumu, '') NOT IN ${TUTULAN} AND (h.tur = 'sayim_fazla' OR EXISTS (SELECT 1 FROM unnest($3::text[]) a WHERE strpos(h.aciklama, a) > 0)
+                                    OR (h.onayli_eksi AND h.hedef_statu_id IS NOT NULL AND h.hedef_kalite_durumu = 'red' AND strpos(h.aciklama, $4) = 0)) AS olaysiz,
                                   COALESCE((SELECT sum(t.urun_miktari) FROM stok_tutan_tasinan t WHERE t.giris_hareket_id = h.id), 0) AS kayitli) n
       WHERE h.id > $1 AND h.hedef_kalite_durumu IN ${TUTULAN} AND NOT EXISTS (SELECT 1 FROM stok_tutan_olayi o WHERE o.hareket_id = h.id AND o.olay = 'tut')) z
-    WHERE yol IS NOT NULL AND miktar > 0 ORDER BY id`, [g.son, g.ilkSon, [...g.notlar]]);
+    WHERE yol IS NOT NULL AND miktar > 0 ORDER BY id`, [g.son, g.ilkSon, [...g.notlar], KARARINI_BEKLER]);
 // Kimin tuttuğu bilinmeyen tutmanın başka malzemeye geçişi, çıkış hareketinin sırasıyla; geri alınan çıkış aynı yolu ters döner.
 export const bilinmeyenGecisleri = (db: Db, son: number): Promise<{ id: number; kaynak: number; hedef: number; miktar: string; urun: string }[]> => db.sorgu(
   `WITH t AS (SELECT t.cikis_hareket_id AS c, h.malzeme_id AS kaynak, g.malzeme_id AS hedef, sum(t.miktar) AS miktar, sum(t.urun_miktari) AS urun

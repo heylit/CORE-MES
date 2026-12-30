@@ -41,6 +41,20 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     const bak = (kalite: string, aciklama: string | null): boolean => kendiKararini({ kalite, aciklama });
     assert.deepEqual([bak('karar_bekliyor', null), bak('red', `Sayım${KARARINI_BEKLER}`), bak('red', 'Sayım'), bak('red', null), bak('red', `${KARARINI_BEKLER} · x`), bak('serbest', KARARINI_BEKLER)], [true, true, false, false, false, false]);
   });
+  test('lotuna kavuşan parça: ara durakta dilim kalmaz, tutanları hangi çevirmede eklendiğiyle birlikte taşınır; sayım geri alınınca yalnız kendi eklediği kalkar', () => {
+    const op10 = yer('karar_bekliyor', 1, 10), op20 = yer('karar_bekliyor', 1, 20);
+    const sayilan = sirayla([h({ hedef: op10, miktar: 2000n, olaylar: [karar('tut', '10')] }), h({ kaynak: op10, hedef: op20, miktar: 2000n, olaylar: [karar('tut', '20')] })]);
+    const giden = hareketiIsle(sayilan, h({ kaynak: op20, hedef: yer('serbest', 1, 10), miktar: 1000n, donusuyor: true }), 50);
+    assert.deepEqual([ozet(giden.dilimler), giden.tasinan.map((x) => x.miktar)], [['karar_bekliyor@1 1000 [10:acik,20:acik]'], [1000n]]);
+    const lotlu = { ...op20, partiId: 4 };
+    const gelen = hareketiIsle(giden.dilimler, h({ kaynak: { ...yer('serbest', 1, 10), partiId: 4 }, hedef: lotlu, miktar: 1000n, gelen: { gruplar: [giden.tasinan.map((x) => ({ urun: x.miktar, tutanlar: x.tutanlar, bilinmiyor: x.bilinmiyor, aynen: true as const }))] } }), 60);
+    const geri = hareketiIsle(gelen.dilimler, h({ kaynak: lotlu, hedef: { ...op10, partiId: 4 }, miktar: 1000n, olaylar: [{ olay: 'vazgec', tur: 'ilk_parca', kayit: '20' }] }), 70);
+    assert.deepEqual(geri.dilimler.map((d) => [d.yer.partiId, d.yer.statuId, d.tutanlar.map((t) => t.kayit)]), [[3, 20, ['10', '20']], [4, 10, ['10']]]);
+  });
+  test('lotuna kavuşan kırmızı parça serbest kalmıyor: kimsenin tutmadığı dilim öne alınmaz', () => {
+    const l = sirayla([h({ hedef: yer('red'), miktar: 1000n, olaylar: [tut('a')] }), h({ hedef: yer('red'), miktar: 1000n, olaylar: [tut('b')] })]).map((d, i) => (i === 0 ? d : { ...d, tutanlar: d.tutanlar.map((t) => ({ ...t, hukum: 'birakan' as const })) }));
+    assert.deepEqual(hareketiIsle(l, h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 1000n, donusuyor: true }), 50).tasinan.map((x) => x.tutanlar[0]!.kayit), ['a']);
+  });
   test('ilk parça kararının kapanışı: yalnız başka tutanı olan bekleyende işler, verilmiş kararı değiştirmez, geri almada da öyledir', () => {
     const o = { tur: 'ilk_parca', kayit: '20' } as const;
     const kirmizi = (kayit20: TutmaOlayi, oteki: TutmaOlayi | null, i: number): TutanHareketi => h({ hedef: yer('red', i), miktar: 1000n, olaylar: [kayit20, ...(oteki === null ? [] : [oteki])] });

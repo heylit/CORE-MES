@@ -18,7 +18,8 @@ export interface TutmaOlayi { olay: HareketOlayi; tur: TutanTuru; kayit: string;
 // Dönüşümde çıkan parçayla birlikte giden tutanlar; giriş hareketi bunları kendi miktarına çevirir.
 export interface TasinanTutma { miktar: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean }
 // Girişe taşınan tutma: urun, tutulan girdinin girişteki karşılığıdır (girişin biriminde).
-export interface GelenTutma { urun: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean }
+// aynen: girdisi değil parçanın kendisidir (lotuna kavuştu); hangi çevirmede tutulduğu değişmez.
+export interface GelenTutma { urun: bigint; tutanlar: readonly Tutan[]; bilinmiyor: boolean; aynen?: true }
 // Hareketin götürdüğü dilimin hareketten önceki hâli; hareket geri alınınca parça onunla döner.
 export type SaklananDilim = Omit<Dilim, 'yer'>;
 export interface GeriAlinan {
@@ -32,7 +33,7 @@ export interface GeriAlinan {
 }
 export interface TutanHareketi {
   kaynak: DilimYeri | null; hedef: DilimYeri | null; miktar: bigint; isEmriId: number | null; uretimEmriId?: number | null; olaylar: readonly TutmaOlayi[];
-  // Çıkış başka harekete dönüşüyor (sayım, tüketim): dilim silinmez, taşınan olarak döner.
+  // Çıkış başka harekete dönüşüyor (sayım, tüketim, lotuna kavuşma): dilim silinmez, taşınan olarak döner. Hedefi varsa yalnız ara duraktır.
   donusuyor?: true;
   // Hedef, dönüşen çıkışlardan geliyor. Her grup bir kaynak malzemenin taşıdıklarıdır: aynı malzemenin payları yan yana durur, ayrı malzemelerin
   // tutanları aynı ürünün üstüne biner (montajda iki tutulan malzeme aynı parçayı iki kayıtla tutar). Hareket parçanın kendisini de getiriyorsa
@@ -175,7 +176,7 @@ function kaynaktanAl(
   // Hareketin andığı kayıtlardan dilimde sürmeyenler: hepsini taşıyan önce gelir. Kaydın bıraktığı dilim başka kayıt tuttuğu için kırmızı kalabilir;
   // aynı kaydın sonraki bırakması henüz bırakmadığı dilimedir.
   const eksikKayit = (d: Dilim): number => aranan.filter((o) => !d.tutanlar.some((x) => kimlik(x) === kimlik(o) && tutuyorMu(x))).length;
-  const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && !kaliteyeUyar(d, h, vazgecme));
+  const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && h.donusuyor !== true && !kaliteyeUyar(d, h, vazgecme));
   // Kaydın kendi parçası kalitesi değişmeden taşınırken (çoğu kez bırakılmak üzere) ya da stoktan çıkarken yazılan kalite seçmez. Önce yalnız o kaydın tuttuğu gider,
   // sonra başka kaydın hükmünü de taşıyan (o kayıt parçasını sonra bırakabilir), en son başka kaydın da tuttuğu.
   const yerindeTasinan = geriVerilen.length > 0 && kaynak.kaliteDurumu === h.hedef?.kaliteDurumu, kontroldenCikan = h.hedef === null && aranan.some((o) => KONTROL_TURLERI.includes(o.tur));
@@ -245,7 +246,7 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
     simdiki = a.kalan; alinan = a.alinan; belirsiz = a.belirsiz; tutmayaniBirakti = a.tutmayaniBirakti; bilinmeyeniBirakti = a.bilinmeyeniBirakti;
   }
   const sakla = (l: readonly Dilim[]): SaklananDilim[] => l.map(({ yer: _yer, ...s }) => s);
-  if (hedef === null) {
+  if (hedef === null || h.donusuyor === true) {
     // Çıkış: dönüşmüyorsa parça stoktan gitmiştir, dilimi de gider.
     const tasinan = h.donusuyor === true ? alinan.map((d) => ({ miktar: d.miktar, tutanlar: d.tutanlar, bilinmiyor: d.bilinmiyor })) : [];
     // Eksik kalan çıkış, artan girişin kendisinden düşmüştür.
@@ -283,7 +284,7 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
     let bas = hedef.kaliteDurumu === 'serbest' ? 0n : konan < sonda ? konan : sonda;
     for (const t of grup) {
       const son = bas + t.urun < h.miktar ? bas + t.urun : h.miktar;
-      if (son > bas) araliklar.push({ bas, son, bilinmiyor: t.bilinmiyor, tutanlar: t.tutanlar.map(({ statu: _eski, ...x }) => ({ ...x, ...statu })) });
+      if (son > bas) araliklar.push({ bas, son, bilinmiyor: t.bilinmiyor, tutanlar: t.aynen === true ? t.tutanlar : t.tutanlar.map(({ statu: _eski, ...x }) => ({ ...x, ...statu })) });
       bas = son;
     }
     if (bas > konan) konan = bas;

@@ -66,6 +66,36 @@ describe('5563 kırmızı girdiyle sayılıp kendi kararını bekleyen ürün (g
     });
   }
 
+  // Gelmeden sayılan parça lotsuzdur; gelince lotuyla yeniden yazılır ve tutanını taşır.
+  for (const ne of ['onay', 'ret'] as const) {
+    test(`gelmeden sayılan parça lotuna karardan önce kavuşur: ${ne}`, async () => {
+      const e = await ac({ adimlar: 4 });
+      await adimaSay(e, 10, 4); await adimaSay(e, 20, 2, true);
+      await bak(e, ['karar_bekliyor 2 [ilk_parca 20:acik]'], 'sayım', true);
+      await gecir(e, 1);
+      await bak(e, ['karar_bekliyor 2 [ilk_parca 20:acik]'], 'kısmi teslim', true);
+      await gecir(e, 1);
+      await bak(e, ['karar_bekliyor 2 [ilk_parca 20:acik]'], 'teslim', true);
+      await kararVer(e, 20, ne);
+      await bak(e, ne === 'onay' ? [] : ['red 2 [ilk_parca 20:ret]'], 'karar', true);
+    });
+  }
+  test('gelmeden sayılan parça lotuna retten sonra kavuşur', async () => {
+    const e = await ac({ adimlar: 4 });
+    await adimaSay(e, 10, 3); await adimaSay(e, 20, 1, true); await kararVer(e, 20, 'ret');
+    await bak(e, ['red 1 [ilk_parca 20:ret]'], 'ret', true);
+    await gecir(e, 1);
+    await bak(e, ['red 1 [ilk_parca 20:ret]'], 'teslim', true);
+  });
+  test('gelmeden sayılan bekleyen parça lotuna kavuştuktan sonra sayım azaltılınca tutması da azalır', async () => {
+    const e = await ac({ adimlar: 4 });
+    await adimaSay(e, 10, 3); await adimaSay(e, 20, 2, true); await gecir(e, 2);
+    await adimaSay(e, 20, -1, true);
+    await bak(e, ['karar_bekliyor 1 [ilk_parca 20:acik]'], 'azaltma', true);
+    await adimaSay(e, 20, -1, true);
+    await bak(e, [], 'ikinci azaltma', true);
+  });
+
   test('iki adımın kararını bekleyen: sonraki adımın onayı verilmiş sayılır, önceki adımın reddi onu geri açmaz', async () => {
     const e = await ac({ adimlar: 2 });
     await adimaSay(e, 10, 2, true); await gecir(e, 2, 'karar_bekliyor'); await adimaSay(e, 20, 2, true);
