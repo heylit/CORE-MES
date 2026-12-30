@@ -114,7 +114,7 @@ export function FormDoldur(p: Ozellikler) {
 
 function FormIcerik({ veri, yetki, sablon, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<FormKaydi> }) {
   const { kayit: rec, kimlik } = acik;
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const bolumler = useMemo(() => dslCoz(sablon.dsl), [sablon.dsl]);
   const alanlar = useMemo(() => alanlarOf(bolumler), [bolumler]);

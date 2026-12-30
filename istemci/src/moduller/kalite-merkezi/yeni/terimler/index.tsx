@@ -11,7 +11,7 @@ export const TerimlerSayaci: KmSayaci = null;
 
 // Ekranlardaki terim açıklamalarını açıp kapatmak firma ayarıdır (settings/genel); ayar yazmak yöneticinin işidir.
 export function Terimler({ veri, yetki }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [sorgu, sorguYaz] = useAdresAramasi();
   const [yaziyor, yaziyorYaz] = useState(false);

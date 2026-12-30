@@ -85,7 +85,7 @@ export function LotFormu(p: Ozellikler) {
 }
 
 function LotIcerigi({ veri, yetki, acik, on, kapat, retOldu }: Omit<Ozellikler, 'kayit'> & { acik: AcikKayitDegeri<Lot> }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const { kayit, kimlik } = acik;
   const A = alanlar(veri);

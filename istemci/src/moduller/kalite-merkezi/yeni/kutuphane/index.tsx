@@ -22,7 +22,7 @@ export const BAYRAK_ALANLARI: readonly KmAlan[] = [
 export const TeknikKutuphaneSayaci: KmSayaci = null;
 
 export function TeknikKutuphane({ veri, yetki }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   // null: form kapalı; 'yeni': yeni bayrak; kayıt: düzenleme.
   const [form, formYaz] = useState<Bayrak | 'yeni' | null>(null);

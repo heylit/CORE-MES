@@ -1,19 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Dugme, Girdi, OnayPenceresi, Rozet, SayfaBasligi, Secim, useBildirim, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { butunAnahtarlar, c0Numune, SIKI } from '../aql.ts';
 import { trd } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { KayitListesi } from '../KayitListesi.tsx';
-import { bugun } from '../kurallar.ts';
+import { bugun, kilitliMi } from '../kurallar.ts';
 import { useOnizleme } from '../Onizleme.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import type { Lot } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { CubukGrafigi } from '../spc/Grafik.tsx';
 import { kayitCsvIndir, type CsvSutunlari } from '../muayene/csv.ts';
-import { KILIT_YASAK, kilitKarari } from '../muayene/Kilit.tsx';
 import {
   aqlMetni, lotRetNcrOnDegeri, lotSayaci, lotSuz, retAciklamasi, sikilikTonu, tedarikciAdi, tedarikciBazinda, varsayilanAql, type LotDegeri,
 } from './hesap.ts';
@@ -22,6 +22,7 @@ import { LotFormu } from './LotFormu.tsx';
 import { Sihirbaz, type SihirbazDurumu } from './Sihirbaz.tsx';
 import { AnaTablo, KodTablosu } from './Tablolar.tsx';
 import './lot.css';
+import { KilitNotu } from '../muayene/Kilit.tsx';
 
 export const LotKabulSayaci: KmSayaci = (veri) => lotSayaci(veri.lot);
 
@@ -35,7 +36,7 @@ export const LOT_CSV: CsvSutunlari = [
 type Form = { kayit: Lot | null; on?: Partial<Lot> } | null;
 
 export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const v = varsayilanAql(veri.ayarlar);
@@ -47,7 +48,7 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const [yenidenBaslat, yenidenBaslatYaz] = useState<string | null>(null);
 
   const ac = (l: Lot) => {
-    if (kilitKarari('lot', l) === 'yasak') { bildir('hata', KILIT_YASAK); return; }
+    if (kilitliMi('lot', l)) { rapor(l, <KilitNotu />); return; }
     formYaz({ kayit: l });
   };
 
@@ -56,13 +57,13 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     gecisTamam();
     if (gecis.ac === 'yeni') { if (yetki.yaz) formYaz({ kayit: null, on: gecis.on as Partial<Lot> | undefined }); return; }
     const l = gecis.ac ? veri.lot.find((x) => x._id === gecis.ac) : undefined;
-    if (l && yetki.yaz) ac(l);
+    if (l) { if (yetki.yaz) ac(l); else rapor(l); }
   }, [gecis]);
 
   const anahtarlar = butunAnahtarlar(veri.lot);
   const lotlar = lotSuz(veri.lot);
   const c0n = c0Numune(Number(c0.N) || 0, parseFloat(String(c0.L).replace(',', '.')), Number(c0.C));
-  const rapor = (l: Lot) => { onizle(`${l.no ?? ''} lot kabul kaydı`, `LotKabul_${l.no ?? ''}`, <LotBelgesi veri={veri} l={l} />); };
+  const rapor = (l: Lot, ust?: ReactNode) => { onizle(`${l.no ?? ''} lot kabul kaydı`, `LotKabul_${l.no ?? ''}`, <LotBelgesi veri={veri} l={l} />, ust); };
   const sup = tedarikciBazinda(veri.lot, veri.sup);
 
   const sutunlar: Sutun<Lot>[] = [
@@ -168,9 +169,9 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       </details>
       <h3 className="tc-km2-baslik">Lot kabul kayıtları</h3>
       <KayitListesi<Lot>
-        etiket="Lot kabul kayıtları" satirlar={lotlar} sutunlar={sutunlar} arsivli
+        etiket="Lot kabul kayıtları" satirlar={lotlar} sutunlar={sutunlar} arsivlik={(l) => arsivlikMi('lot', l)}
         sag={<Dugme tur="ikincil" simge="download" onClick={() => { kayitCsvIndir('lot', veri.lot, LOT_CSV); }}>CSV</Dugme>}
-        ac={yetki.yaz ? ac : rapor}
+        ac={(l) => { if (yetki.yaz) ac(l); else rapor(l); }}
         bos='Henüz lot kabul kaydı yok. Sihirbazla plan belirleyip "Bu planla lot kaydı oluştur" diyebilirsiniz.'
       />
       {lotlar.length > 0 && (

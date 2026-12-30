@@ -11,12 +11,13 @@ describe('KmDeposu', () => {
   it('yalnız daha yeni sürümü alır, silineni listeden düşürür, cihazı akıştan almaz', () => {
     const d = new KmDeposu();
     d.uygula({ surum: 3, degisiklikler: [
-      { koleksiyon: 'ncr', kimlik: 'a', govde: { no: 'NCR-1' }, surum: 3 },
-      { koleksiyon: 'dev', kimlik: 'x', govde: { ad: 'akıştan' }, surum: 2 },
+      { koleksiyon: 'ncr', kimlik: 'a', govde: { no: 'NCR-1' }, surum: 3, degisti: '2026-03-01T08:00:00.000Z' },
+      { koleksiyon: 'dev', kimlik: 'x', govde: { ad: 'akıştan' }, surum: 2, degisti: '2026-03-01T08:00:00.000Z' },
     ] });
     d.hatirla('ncr', 'a', { govde: { no: 'eski' }, surum: 1 });
     expect(d.govde('ncr', 'a')).toEqual({ no: 'NCR-1' });
     expect([d.gorulen('ncr', 'a', 3), d.gorulen('ncr', 'yeni', 3)]).toEqual([3, null]);
+    expect(d.goruntu('K').ncr).toEqual([{ no: 'NCR-1', _id: 'a', _surum: 3, _degisti: '2026-03-01T08:00:00.000Z' }]);
     d.cihazlariKoy({ cihazlar: [{ kimlik: 'c1', govde: { ad: 'Kumpas' } }] });
     expect(d.goruntu('K').dev).toEqual([{ ad: 'Kumpas', _id: 'c1' }]);
     d.hatirla('ncr', 'a', { govde: null, surum: 4 });
@@ -35,11 +36,11 @@ describe('siradakiNo', () => {
 function kanca() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const sarmal = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-  return renderHook(() => useKmKomutu('Muayeneci'), { wrapper: sarmal });
+  return renderHook(() => useKmKomutu(), { wrapper: sarmal });
 }
 
 describe('useKmKomutu.kaydet', () => {
-  it('yeni kaydı beklenen sürüm null ile yazar ve oluşturma izi ekler', async () => {
+  it('yeni kaydı beklenen sürüm null ile yazar; izi tarayıcı yollamaz (5364)', async () => {
     const { yazmalar } = sunucuKur(MUAYENECI);
     const { result } = kanca();
     await waitFor(() => expect(result.current).toBeTruthy());
@@ -48,8 +49,7 @@ describe('useKmKomutu.kaydet', () => {
     expect(ncr).toHaveLength(1);
     expect(ncr[0]?.yol).toBe(`/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`);
     expect(ncr[0]?.govde).toMatchObject({ surum: null, govde: { no: 'NCR-2026-0001', durum: 'Açık' } });
-    const iz = kayitYazmalari(yazmalar, 'iz');
-    expect(iz[0]?.govde).toMatchObject({ govde: { islem: 'oluşturma', col: 'ncr', id: kimlik, rol: 'Muayeneci' } });
+    expect(kayitYazmalari(yazmalar, 'iz')).toEqual([]);
   });
 
   it('onay alanını değiştiren yazma genel ucu denemeden onay ucuna gider (1779b)', async () => {

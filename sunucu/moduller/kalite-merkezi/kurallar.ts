@@ -128,7 +128,6 @@ export const ILETILER = {
   parcaYok: 'Parça no Malzemeler\'de bulunamadı.',
   muayeneci: 'Muayeneci oturumdaki kişidir; başkası adına kayıt yalnız yöneticidedir.',
   izIslemi: 'Değişiklik izinin işlemi ya da kaydı geçersiz.',
-  izYetkisi: 'Bu değişiklik izi işlemi için yetkiniz yok.',
   dofKapanisAdimi: 'Kapatmak için 8 adımın tamamı işaretlenmeli.',
   dofKapanisEtkinlik: 'Etkinlik doğrulanmadan DÖF kapatılamaz.',
   dofKapanisKokNeden: 'Kök neden girilmeden DÖF kapatılamaz.',
@@ -178,11 +177,6 @@ export function izReddi(koleksiyon: string, islem: 'yaz' | 'sil', doluKayitVar: 
   if (koleksiyon !== IZ_KOLEKSIYONU) return null;
   if (islem === 'sil') return 'izSilinmez';
   return doluKayitVar ? 'izDegismez' : null;
-}
-
-// Yedekten geri yüklemede değişiklik izi yedekten alınmaz; sunucudaki iz korunur.
-export function geriYuklenecekler<T extends { koleksiyon: string }>(belgeler: readonly T[]): T[] {
-  return belgeler.filter((b) => b.koleksiyon !== IZ_KOLEKSIYONU);
 }
 
 // Onay ve kapanış kararları uygulamanın kayıt gövdesindedir. Genel kayıt yazması bunları değiştiremez (onay sahteciliği,
@@ -302,7 +296,7 @@ export function onayliFormReddi(koleksiyon: string, onceki: Record<string, unkno
 }
 
 // KM-K89 (258 a, 19.10.2026): kapanmış NCR ve sonuçlanmış (Kabul, Ret) muayene kilitlidir; yazma, onay ve silme reddedilir, düzeltme
-// yeni kayıtla yapılır. Yedekten geri yükleme kilide bakmaz: yöneticinin işidir ve önceki hâl geçmişte kalır.
+// yeni kayıtla yapılır.
 // B16: uygulamanın ekranda kilitlediği kapanmış DÖF ve kararı verilmiş lot kabul kaydı da aynı kilittedir (uygulamanın `isLocked`
 // kuralı). Lot kararı formun hesabıdır; "yeniden başlat" (`tip: reset`) kaydı muayene değildir, kilitlenmez.
 const SONUCLU_MUAYENE: readonly string[] = ['Kabul', 'Ret'];
@@ -1815,18 +1809,72 @@ export function lotSikilikReddi(g: G, hesap: AqlSiddeti | typeof AQL_DURDURULDU)
   return hesap === AQL_SIKI && g.siddet !== AQL_SIKI ? 'lotSikiligi' : null;
 }
 
-// KM-3: değişiklik izinin kişi, rol ve zamanı sunucudandır; işlem ekranın işlemlerinden biridir ve yetkisi olanındır.
-export const IZ_ISLEMLERI = ['oluşturma', 'değişiklik', 'silme', 'kilit açma', 'FAI paketi oluşturma', 'arşivleme'] as const;
-export type IzRolu = 'Kalite yöneticisi' | 'Kalite mühendisi' | 'Muayeneci';
-export const izRolu = (yonetici: boolean, onayla: boolean): IzRolu => (yonetici ? 'Kalite yöneticisi' : onayla ? 'Kalite mühendisi' : 'Muayeneci');
-export function izGovdesi(g: G, k: { ad: string; rol: IzRolu; zaman: string; yonetici: boolean; onayla: boolean }): { govde: G } | { ret: IcerikReddi } {
-  const islem = g.islem;
-  if (!(IZ_ISLEMLERI as readonly unknown[]).includes(islem)) return { ret: { ileti: 'izIslemi', alan: 'islem' } };
+// KM-3, 5364: iz satırını sunucu yazar, kayıtla aynı işlemde. Tarayıcıdan yalnız kayda yazılmayan FAI paketi çıktısının izi gelir; kişi, rol ve zaman yine sunucudandır.
+export const FAI_PAKETI_IZI = 'FAI paketi oluşturma';
+export type IzIslemi = 'oluşturma' | 'değişiklik' | 'silme' | 'onay' | 'kapatma' | 'onayı geri alma' | typeof FAI_PAKETI_IZI;
+export interface IzKisisi { ad: string; rol: string; zaman: string }
+// Kalite yetkisi olmayan kişinin yaptırdığı kayıtta (depo, terminal) rol boş kalır.
+export const izRolu = (k: { yonetici: boolean; onayla: boolean; yaz: boolean }): string => (k.yonetici ? 'Kalite yöneticisi' : k.onayla ? 'Kalite mühendisi' : k.yaz ? 'Muayeneci' : '');
+export function izGovdesi(g: G, k: IzKisisi): { govde: G } | { ret: IcerikReddi } {
   if (typeof g.col !== 'string' || !(KALITE_MERKEZI_KOLEKSIYONLARI as readonly string[]).includes(g.col) || g.col === IZ_KOLEKSIYONU) return { ret: { ileti: 'izIslemi', alan: 'col' } };
   if (typeof g.id !== 'string' || g.id === '') return { ret: { ileti: 'izIslemi', alan: 'id' } };
-  if (islem === 'kilit açma' && !k.onayla) return { ret: { ileti: 'izYetkisi', alan: 'islem' } };
-  if (islem === 'arşivleme' && !k.yonetici) return { ret: { ileti: 'izYetkisi', alan: 'islem' } };
-  return { govde: { ...g, t: k.zaman, kim: k.ad, rol: k.rol } };
+  return { govde: { islem: FAI_PAKETI_IZI, col: g.col, id: g.id, no: bastan(izNo(g), 80), t: k.zaman, kim: k.ad, rol: k.rol } };
+}
+// İki birimlik karakteri (emoji) ortadan bölmez: veritabanı yarım karakterli izi, onunla birlikte kaydı da geri çevirirdi.
+const bastan = (m: string, n: number): string => m.slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+const izMetni = (v: unknown): string => {
+  if (v === null || v === undefined || v === '') return '—';
+  if (Array.isArray(v)) return `${String(v.length)} öğe`;
+  if (typeof v === 'object') return '{…}';
+  const m = String(v);
+  return m.startsWith('data:') ? 'dosya' : m.length > 80 ? `${bastan(m, 77)}…` : m;
+};
+const IZ_ALAN_ADLARI: Readonly<Record<string, string>> = {
+  durum: 'Durum', mrb: 'MRB kararı', mrbGerekce: 'Karar gerekçesi', ciddiyet: 'Ciddiyet', tanim: 'Tanım', sorumlu: 'Sorumlu', termin: 'Termin', adim: '8D adımı',
+  kokNeden: 'Kök neden', aksiyon: 'Aksiyon', etkinlik: 'Etkinlik', sonuc: 'Sonuç', chars: 'Ölçümler', karar: 'Karar', bKr: 'Bulunan kritik', bMj: 'Bulunan majör',
+  bMn: 'Bulunan minör', balonlar: 'Balonlar', onaylayan: 'Onaylayan', veri: 'Form verisi', liste: 'Kontrol maddeleri', nominal: 'Nominal', parcaNo: 'Parça no',
+  rev: 'Revizyon', arsiv: 'Arşiv', sonKal: 'Son kalibrasyon', gecmis: 'Kalibrasyon geçmişi', pin: 'PIN', rol: 'Rol', aktif: 'Aktif',
+};
+// Aynı alan adı başka kayıtta başka anlamdadır: tedarikçinin kritikliği AQL değildir.
+const KAYDIN_ALAN_ADLARI: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  settings: {
+    firma: 'Firma adı', adres: 'Adres', yururluk: 'Yürürlük tarihi', seviye: 'Muayene seviyesi', kritik: 'Kritik AQL', major: 'Majör AQL', minor: 'Minör AQL',
+    musteriAql: 'Müşteriye göre AQL', terimKapali: 'Terim açıklamaları gizli',
+  },
+  sup: { kritik: 'Kritiklik' },
+};
+// Kişinin yazmadığı alanlar: damga, kimlik ve sunucunun uygunsuzlukta saydığı kırmızı.
+const IZSIZ_ALANLAR: ReadonlySet<string> = new Set(['guncelleme', '_id', 'kirmiziSayilan']);
+const EN_COK_IZ_ALANI = 30;
+export function izFarki(koleksiyon: string, once: G, sonra: G): { alan: string; eski: string; yeni: string }[] {
+  return [...new Set([...Object.keys(once), ...Object.keys(sonra)])]
+    .filter((k) => !IZSIZ_ALANLAR.has(k) && JSON.stringify(once[k] ?? null) !== JSON.stringify(sonra[k] ?? null)).slice(0, EN_COK_IZ_ALANI)
+    .map((k) => ({ alan: KAYDIN_ALAN_ADLARI[koleksiyon]?.[k] ?? IZ_ALAN_ADLARI[k] ?? k, eski: k === 'pin' ? '***' : izMetni(once[k]), yeni: k === 'pin' ? '***' : izMetni(sonra[k]) }));
+}
+export const izNo = (g: G): string => String([g.no, g.kod, g.ad, g.parcaNo].find((x) => x !== undefined && x !== null && x !== '') ?? '');
+// once null: yeni kayıt; sonra null: silinen. Farksız yazmada null: iz açılmaz.
+export function izSatiri(koleksiyon: string, kimlik: string, once: G | null, sonra: G | null, k: IzKisisi): G | null {
+  const satir = (islem: IzIslemi, no: string, degisen: ReturnType<typeof izFarki>): G => ({ islem, col: koleksiyon, id: kimlik, no, degisen, t: k.zaman, kim: k.ad, rol: k.rol });
+  if (sonra === null) return satir('silme', izNo(once ?? {}), [{ alan: 'Kayıt', eski: izNo(once ?? {}) || kimlik, yeni: 'silindi' }]);
+  if (once === null) return satir('oluşturma', izNo(sonra), []);
+  const degisen = izFarki(koleksiyon, once, sonra);
+  if (degisen.length === 0) return null;
+  const onayliydi = onayliFormMu(koleksiyon, once), onayli = onayliFormMu(koleksiyon, sonra);
+  const islem = onayli && !onayliydi ? 'onay' : onayliydi && !onayli ? 'onayı geri alma' : kapanmisKayitMi(koleksiyon, sonra) && !kapanmisKayitMi(koleksiyon, once) ? 'kapatma' : 'değişiklik';
+  return satir(islem, izNo(sonra), degisen);
+}
+
+// Eski satırları tarayıcı yazdı; biçimi bozuk olan da listelenir.
+export function izGovdesiniOku(g: G): { kisi: string; rol: string; islem: string; koleksiyon: string; kimlik: string; no: string; degisen: { alan: string; eski: string; yeni: string }[]; gerekce: string } {
+  const m = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+  return {
+    kisi: m(g.kim), rol: m(g.rol), islem: m(g.islem), koleksiyon: m(g.col), kimlik: m(g.id), no: m(g.no), gerekce: m(g.gerekce),
+    degisen: !Array.isArray(g.degisen) ? [] : g.degisen.flatMap((d: unknown) => {
+      if (d === null || typeof d !== 'object') return [];
+      const x = d as G;
+      return [{ alan: m(x.alan), eski: m(x.eski), yeni: m(x.yeni) }];
+    }),
+  };
 }
 
 // 4590: GKK formundaki kart föyü; boş alan yazılmaz (uydurulmaz). Fiyat, tercih tedarikçi ve en az sipariş girmez (satın almanın işi).

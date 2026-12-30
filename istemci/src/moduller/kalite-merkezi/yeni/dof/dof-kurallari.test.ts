@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adimDagilimi, adimDegistir, dofSayisi, dofSuz, kapanisHatasi, kayitGovdesi, terminMetni, yaslandirma } from './dof-kurallari.ts';
+import { adimDagilimi, adimDegistir, dofSayisi, kapanisHatasi, kayitGovdesi, terminMetni, yaslandirma } from './dof-kurallari.ts';
 
 const B = '2026-10-23';
 
@@ -30,7 +30,6 @@ describe('DÖF kuralları', () => {
       { no: 'B', termin: '2026-10-01', durum: 'Açık' },
       { no: 'C', termin: '2026-09-01', durum: 'Kapalı', kapanis: '2026-09-10' },
     ];
-    expect(dofSuz(L, 'Açık', false).map((x) => x.no)).toEqual(['B', 'A']);
     expect(dofSayisi(L, B)).toEqual({ n: 2, kotu: true });
     const tarih = (s: string | undefined) => s ?? '';
     expect(terminMetni(L[0]!, B, tarih)).toBe('9 gün kaldı');

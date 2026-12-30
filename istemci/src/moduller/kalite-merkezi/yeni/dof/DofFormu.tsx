@@ -55,7 +55,7 @@ export function DofFormu(p: Ozellikler) {
 }
 
 function DofIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Dof> }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const { kayit: rec, kimlik: rid } = acik;
 

@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { KisaTarif } from '../../../ortak/arayuz/KisaKayit.tsx';
+import { Dugme } from '../../../ortak/arayuz/Dugme.tsx';
 import { Tablo, type Sutun, type TabloSuzgeci } from '../../../ortak/arayuz/Tablo.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
 import { useAdresAramasi } from '../../../ortak/veri/adres-aramasi.ts';
-import { useArsivGorunumu } from './ArsivGorunumu.tsx';
 import { rozetTonu } from './bicim.ts';
 import type { KmTon } from './kurallar.ts';
 import type { KmKayit } from './tipler.ts';
@@ -16,8 +16,8 @@ interface Ozellikler<T extends KmKayit> {
   ara?: (satir: T) => string;
   aramaYeri?: string;
   suzgec?: { etiket: string; secenekler: readonly TabloSuzgeci[]; ilk: string; uyar: (satir: T, deger: string) => boolean };
-  // Arşivlenebilen listede arşivli kayıtlar gizlidir; Arşiv ekranındaki genel anahtarla görünür (uygulamadaki arsivF).
-  arsivli?: boolean;
+  // Arşivlik kayıt yalnız son süzgeç olan Arşiv'de görünür; hiç yoksa süzgeç çizilmez.
+  arsivlik?: (satir: T) => boolean;
   csv?: string;
   ac?: (satir: T) => void;
   bos: string;
@@ -26,18 +26,24 @@ interface Ozellikler<T extends KmKayit> {
   kisa?: KisaTarif<T>;
 }
 
-// Uygulamanın liste kalıbı: arama ve süzgeç (UI.f), arşiv süzgeci, CSV indir, satıra tıklayınca kayıt açılır.
-export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ara, aramaYeri, suzgec, arsivli = false, csv, ac, bos, sag, kisa }: Ozellikler<T>) {
+const ARSIV = 'arsiv';
+
+// Uygulamanın liste kalıbı: arama ve süzgeç (UI.f), Arşiv süzgeci, CSV indir, satıra tıklayınca kayıt açılır.
+export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ara, aramaYeri, suzgec, arsivlik, csv, ac, bos, sag, kisa }: Ozellikler<T>) {
   const [aranan, arananYaz] = useAdresAramasi();
   const [secili, seciliYaz] = useState(suzgec?.ilk ?? '');
-  const { goster: arsivGoster } = useArsivGorunumu();
-  const gorunen = useMemo(() => {
-    let L = arsivli && !arsivGoster ? satirlar.filter((r) => !r.arsiv) : [...satirlar];
-    if (suzgec && secili) L = L.filter((r) => suzgec.uyar(r, secili));
+  const { gorunen, arsivde, arsivVar } = useMemo(() => {
+    const eski = arsivlik ? satirlar.filter(arsivlik) : [];
     const q = aranan.trim().toLocaleLowerCase('tr');
-    if (ara && q) L = L.filter((r) => ara(r).toLocaleLowerCase('tr').includes(q));
-    return L;
-  }, [satirlar, arsivli, arsivGoster, suzgec, secili, ara, aranan]);
+    const uyan = (L: readonly T[]) => (ara && q ? L.filter((r) => ara(r).toLocaleLowerCase('tr').includes(q)) : [...L]);
+    const arsivdekiler = uyan(eski), ayri = new Set(eski), isler = satirlar.filter((r) => !ayri.has(r));
+    return {
+      gorunen: secili === ARSIV ? arsivdekiler : uyan(suzgec && secili ? isler.filter((r) => suzgec.uyar(r, secili)) : isler),
+      arsivde: q ? arsivdekiler.length : 0, arsivVar: eski.length > 0,
+    };
+  }, [satirlar, arsivlik, suzgec, secili, ara, aranan]);
+  const arsivSecenegi = arsivVar || secili === ARSIV ? [{ deger: ARSIV, baslik: 'Arşiv' }] : [];
+  const secenekler = [...(suzgec?.secenekler ?? (arsivSecenegi.length > 0 ? [{ deger: '', baslik: 'Kayıtlar' }] : [])), ...arsivSecenegi];
 
   return (
     <Tablo<T>
@@ -50,11 +56,12 @@ export function KayitListesi<T extends KmKayit>({ etiket, satirlar, sutunlar, ar
       bosMesaj={satirlar.length ? 'Aramaya uyan kayıt yok.' : bos}
       arac={{
         ...(ara ? { arama: { deger: aranan, degistir: arananYaz, yerTutucu: aramaYeri ?? 'Ara' } } : {}),
-        ...(suzgec ? { suzgec: { etiket: suzgec.etiket, secenekler: suzgec.secenekler, secili, sec: seciliYaz } } : {}),
+        ...(secenekler.length > 0 ? { suzgec: { etiket: suzgec?.etiket ?? 'Kayıtlar', secenekler, secili, sec: seciliYaz } } : {}),
         ...(csv ? { csv: { ad: csv } } : {}),
         sag: (
           <>
             <span className="tc-km-soluk">{gorunen.length} kayıt</span>
+            {gorunen.length === 0 && arsivde > 0 && secili !== ARSIV && <Dugme simge="box" onClick={() => seciliYaz(ARSIV)}>{`Arşiv içinde ${String(arsivde)} kayıt`}</Dugme>}
             {sag}
           </>
         ),

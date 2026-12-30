@@ -38,7 +38,7 @@ export const kapanisEksikleri = (veri: Pick<KmVerisi, 'belge'>, c: Dof): string[
 
 // Kapatan neyi kapattığını tek pencerede görür; eksik varken kapatma düğmesi yoktur.
 export function DofKapat({ veri, yetki, c: canli, rapor, kapat }: { veri: KmVerisi; yetki: KmYetkisi; c: Dof; rapor: () => void; kapat: () => void }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const [not, notYaz] = useState('');
   const [suruyor, suruyorYaz] = useState(false);

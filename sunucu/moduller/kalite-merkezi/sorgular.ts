@@ -13,6 +13,7 @@ export interface DegisiklikSatiri {
   kimlik: string;
   govde: Record<string, unknown> | null;
   surum: number;
+  degisti: string;
 }
 
 // Yazanlar sırayla yazar: sürüm sırası işlenme sırasıyla aynı kalır, okuyan bir sürümü atlayıp sonrakini görmez. Okuma kilitlenmez.
@@ -22,7 +23,7 @@ export async function yazmaKilidi(db: Db): Promise<void> {
 
 export function degisiklikler(db: Db, sonra: number): Promise<DegisiklikSatiri[]> {
   return db.sorgu(
-    'SELECT koleksiyon, kimlik, govde, surum FROM kalite_merkezi_belge WHERE surum > $1 ORDER BY surum',
+    `SELECT koleksiyon, kimlik, govde, surum, ${zamanMetni('degisti')} AS degisti FROM kalite_merkezi_belge WHERE surum > $1 AND koleksiyon <> 'iz' ORDER BY surum`,
     [sonra],
   );
 }
@@ -53,7 +54,7 @@ export async function doluMu(db: Db, koleksiyon: string, kimlik: string): Promis
   return satir?.dolu ?? false;
 }
 
-// Koşulsuz yazma yalnız yedekten geri yüklemenindir; kullanıcı yazması beklenen sürümle yazar (yeniYaz, surumluYaz).
+// Koşulsuz yazma: sürüm aranmaz (deneme kurulumu); kullanıcı yazması beklenen sürümle yazar (yeniYaz, surumluYaz).
 export async function yaz(db: Db, koleksiyon: string, kimlik: string, govde: Record<string, unknown>, kisiId: number): Promise<number> {
   const satir = await db.tek<{ surum: number }>(
     `INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ($1, $2, $3::jsonb, $4)
@@ -109,15 +110,6 @@ export async function sil(db: Db, koleksiyon: string, kimlik: string, kisiId: nu
     [koleksiyon, kimlik, kisiId, beklenen],
   );
   return satir?.surum ?? null;
-}
-
-// Değişiklik izi dışında, verilen sürümden sonra yazılmamış dolu kayıtları siler (yedekten geri yüklemenin son adımı).
-export async function izDisiniSil(db: Db, kisiId: number, enCokSurum: number): Promise<void> {
-  await db.sorgu(
-    `UPDATE kalite_merkezi_belge SET govde = NULL, surum = nextval('kalite_merkezi_surum'), degistiren_id = $1, degisti = now()
-      WHERE koleksiyon <> 'iz' AND govde IS NOT NULL AND surum <= $2`,
-    [kisiId, enCokSurum],
-  );
 }
 
 // Örnek veri (kart #906): örnek kayıtların kimliği ORN- önekiyle başlar.

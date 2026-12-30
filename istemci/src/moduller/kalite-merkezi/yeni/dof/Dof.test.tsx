@@ -49,7 +49,7 @@ describe('DÖF yetkileri', () => {
 
   it('kapama seçeneği yalnız mühendise çıkar', () => {
     const veri = { ncr: [], capa: [] } as unknown as KmVerisi;
-    const durumlar = (onayla: boolean) => dofAlanlari(veri, kmYetkisiKur({ oku: true, yaz: true, onayla, geriYukle: false }, false), null)
+    const durumlar = (onayla: boolean) => dofAlanlari(veri, kmYetkisiKur({ oku: true, yaz: true, onayla }, false), null)
       .find((a) => a.k === 'durum')?.secenekler;
     expect(durumlar(false)).not.toContain(KAPALI);
     expect(durumlar(true)).toContain(KAPALI);
@@ -133,7 +133,7 @@ describe('denetim bulgusunun DÖF\'ü (4881)', () => {
     expect(_id).toBe('c9');
     expect((kayitYazmalari(yazmalar, 'capa')[0]!.govde as { govde: object }).govde).toMatchObject({ ...once, baslik: 'Örnek soru 2', sorumluKisi: { id: 4, ad: 'Deneme' } });
     const veri = { ncr: [], capa: [] } as unknown as KmVerisi;
-    const yetki = kmYetkisiKur({ oku: true, yaz: true, onayla: true, geriYukle: false }, false);
+    const yetki = kmYetkisiKur({ oku: true, yaz: true, onayla: true }, false);
     expect(dofAlanlari(veri, yetki, BULGU).find((a) => a.k === 'durum')?.secenekler).not.toContain(KAPALI);
   });
 });

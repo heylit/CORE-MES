@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -10,9 +10,9 @@ import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { trd } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { bugun, kilitliMi } from '../kurallar.ts';
-import { KILIT_ILETISI } from '../ncr/ncr-kurallari.ts';
 import { useOnizleme } from '../Onizleme.tsx';
 import { D8, KAPALI } from '../sabitler.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
@@ -24,6 +24,7 @@ import { DofFormu } from './DofFormu.tsx';
 import { adimDagilimi, adimDegistir, adimSayisi, dofSayisi, durumTonu, etkinlikTonu, gecikti, terminMetni, yaslandirma } from './dof-kurallari.ts';
 import '../ncr/ncr.css';
 import './dof.css';
+import { KilitNotu } from '../muayene/Kilit.tsx';
 
 // Uygulamanın CSV_COLS.capa'sı.
 const CSV_SUTUNLARI: readonly (readonly [string, string])[] = [
@@ -36,7 +37,7 @@ const DURUM_SUZGECI = [{ deger: 'Açık', baslik: 'Açık' }, { deger: KAPALI, b
 type Form = { rec: DofKaydi | null; on?: Record<string, unknown> };
 
 export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form | null>(null);
@@ -45,13 +46,13 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
   const simdi = bugun();
 
   const ac = (c: DofKaydi) => {
-    if (kilitliMi('capa', c)) { bildir('hata', KILIT_ILETISI); return; }
+    if (kilitliMi('capa', c)) { rapor(c, <KilitNotu />); return; }
     formYaz({ rec: c });
   };
-  const rapor = (c: DofKaydi) => onizle(`8D raporu ${c.no ?? ''}`, `8D_${c.no ?? ''}`, <DofBelgesi veri={veri} c={c} />);
+  const rapor = (c: DofKaydi, ust?: ReactNode) => onizle(`8D raporu ${c.no ?? ''}`, `8D_${c.no ?? ''}`, <DofBelgesi veri={veri} c={c} />, ust);
 
   // Kapatma yetkilisinin ilk işi budur; yazma işlemi de olan (yönetici) satırdan düzenler.
-  const kapatabilir = (c: DofKaydi) => yetki.denetimDofuKapat && denetimDofuMu(c) && c.durum !== KAPALI && !c.arsiv;
+  const kapatabilir = (c: DofKaydi) => yetki.denetimDofuKapat && denetimDofuMu(c) && c.durum !== KAPALI;
 
   useEffect(() => {
     if (!gecis?.ac) return;
@@ -137,7 +138,7 @@ export function Dof({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
         satirlar={satirlar}
         sutunlar={sutunlar}
         suzgec={{ etiket: 'Durum', secenekler: DURUM_SUZGECI, ilk: 'Açık', uyar: (c, d) => c.durum === d }}
-        arsivli
+        arsivlik={(c) => arsivlikMi('capa', c)}
         ac={(c) => (yetki.yaz ? ac(c) : kapatabilir(c) ? kapananYaz(c._id) : rapor(c))}
         bos={veri.capa.length ? 'Bu filtrede DÖF yok. Filtreyi "Tümü" yapın.' : 'Henüz DÖF yok. Uygunsuzluklar listesinden "DÖF aç" ile ya da doğrudan başlatabilirsiniz.'}
         sag={<Dugme simge="download" disabled={veri.capa.length === 0} onClick={csv}>CSV indir</Dugme>}

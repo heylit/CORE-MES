@@ -16,6 +16,8 @@ export interface AyarEkrani {
   // Modülün ayar menü maddesindeki işlem: ekran orada kimde görünüyorsa burada da onda görünür.
   islem: Islem;
   veya?: readonly Islem[];
+  // Ekranın okuduğu ucun işlemi: o da yoksa ekran görünmez.
+  ayrica?: Islem;
   ekran: ComponentType;
   // Dış sistem bağlantısının ayarı Modül ayarları yerine Bağlantılar'da, kendi sistemin alt sekmesinde açılır.
   // Basılan belgenin şablonu (teklif formu gibi) Formlar'da, kendi alt sekmesinde açılır (3245 d).
@@ -41,6 +43,7 @@ export function ayarEkranlariniTopla(dosyalar: Record<string, unknown>): AyarEkr
         const kayitsiz = e.veya.find((i) => !islemMi(i));
         if (kayitsiz !== undefined) throw new Error(`Ayar ekranının işlemi kayıtlı değil: ${kayitsiz} (${e.anahtar}, ${dosya})`);
       }
+      if (e.ayrica !== undefined && !islemMi(e.ayrica)) throw new Error(`Ayar ekranının işlemi kayıtlı değil: ${String(e.ayrica)} (${e.anahtar}, ${dosya})`);
       if (e.bolum !== undefined && e.bolum !== 'baglanti' && e.bolum !== 'form') throw new Error(`Ayar ekranının bölümü tanınmıyor: ${String(e.bolum)} (${e.anahtar}, ${dosya})`);
       if (e.simge !== undefined && !(e.simge in SIMGELER)) throw new Error(`Ayar ekranının simgesi ortak sette yok: ${e.simge} (${e.anahtar}, ${dosya})`);
       if (typeof e.ekran !== 'function' && (typeof e.ekran !== 'object' || e.ekran === null)) {
@@ -55,10 +58,10 @@ export function ayarEkranlariniTopla(dosyalar: Record<string, unknown>): AyarEkr
   return toplam;
 }
 
-// Görünürlük menü maddesininkiyle aynıdır: işlem ya da "veya" listesinden biri.
+// Görünürlük menü maddesininkiyle aynıdır: işlem ya da "veya" listesinden biri; `ayrica` varsa o da.
 export function gorunenAyarEkranlari(ekranlar: readonly AyarEkrani[], islemler: readonly string[]): AyarEkrani[] {
   return ekranlar
-    .filter((e) => maddeGorunurMu({ islem: e.islem, veya: e.veya }, islemler))
+    .filter((e) => maddeGorunurMu({ islem: e.islem, veya: e.veya }, islemler) && (e.ayrica === undefined || islemler.includes(e.ayrica)))
     .sort((a, b) => a.sira - b.sira || a.anahtar.localeCompare(b.anahtar));
 }
 

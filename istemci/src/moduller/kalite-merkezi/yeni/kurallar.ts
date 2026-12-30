@@ -1,8 +1,8 @@
 import { kalibrasyonDurumu } from '#paylasilan/sozlesme/kalibrasyon-kurali.ts';
 import type { Durum } from '#paylasilan/sozlesme/kalibrasyon.ts';
-import { ALAN_AD, KAPALI, MRB_KARAR_BEKLIYOR } from './sabitler.ts';
+import { KAPALI, MRB_KARAR_BEKLIYOR } from './sabitler.ts';
 import type {
-  Cihaz, Dof, IzDegisikligi, KmGecis, KmGorunum, KmKayit, KmKoleksiyonu, Lot, Muayene, Ncr, Karakteristik, OlcumSerisi, ParcaKarti, Resim, Tedarikci,
+  Cihaz, Dof, KmGecis, KmGorunum, KmKayit, KmKoleksiyonu, Lot, Muayene, Ncr, Karakteristik, OlcumSerisi, ParcaKarti, Resim, Tedarikci,
 } from './tipler.ts';
 
 // Tarihler uygulamadaki gibi yerel gün (yyyy-aa-gg) olarak hesaplanır: saat dilimi kayması gün sayısını değiştirmesin.
@@ -251,28 +251,6 @@ export function tedarikciPpm(v: { lot: readonly Lot[]; insp: readonly Muayene[];
   const r = Object.values(by).reduce((a, x) => a + x.r, 0);
   const b = Object.values(by).reduce((a, x) => a + x.b, 0);
   return { toplam: r ? Math.round((b / r) * 1e6) : null, r, b, by };
-}
-
-const izKisa = (v: unknown): string => {
-  if (v === null || v === undefined || v === '') return '—';
-  if (Array.isArray(v)) return `${v.length} öğe`;
-  if (typeof v === 'object') return '{…}';
-  const s = String(v);
-  return s.length > 80 ? `${s.slice(0, 77)}…` : s;
-};
-
-// Kişinin yazmadığı alanlar: damga, kimlik, sürüm ve sunucunun uygunsuzlukta saydığı kırmızı.
-const IZSIZ_ALANLAR: ReadonlySet<string> = new Set(['guncelleme', '_id', '_surum', 'kirmiziSayilan']);
-// Değişiklik izinin alan farkı; PIN gösterilmez, en çok 30 alan.
-export function izFarki(once: Record<string, unknown> | null, sonra: Record<string, unknown>): IzDegisikligi[] {
-  if (!once) return [];
-  const out: IzDegisikligi[] = [];
-  for (const k of new Set([...Object.keys(once), ...Object.keys(sonra)])) {
-    if (IZSIZ_ALANLAR.has(k)) continue;
-    if (JSON.stringify(once[k] ?? null) === JSON.stringify(sonra[k] ?? null)) continue;
-    out.push({ alan: ALAN_AD[k] ?? k, eski: k === 'pin' ? '***' : izKisa(once[k]), yeni: k === 'pin' ? '***' : izKisa(sonra[k]) });
-  }
-  return out.slice(0, 30);
 }
 
 export const izNo = (r: Record<string, unknown> | null | undefined): string =>

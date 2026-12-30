@@ -110,34 +110,6 @@ describe('Kalite Merkezi PIN yok, TMI oturumu (gerçek PostgreSQL, gerçek giri�
     assert.deepEqual(govdesi(await akis(c.mud), 'ncr', 'n_yetki'), [{ no: 'NCR-Y1' }]);
   });
 
-  test('PIN yok: geri yükleme "kullanici" kaydını yedekteki "pin" alanı olmadan yazar; geri yükleme işlemi yalnız yöneticide', async () => {
-    const yedek = {
-      baslangic: null, son: false,
-      belgeler: [
-        { koleksiyon: 'kullanici', kimlik: 'u_gy', govde: { ad: 'Yedek Kullanıcı', pin: PIN_OZETI } },
-        { koleksiyon: 'settings', kimlik: 'ayar_gy', govde: { firma: 'Deneme' } },
-      ],
-    };
-    assert.equal((await istek(c.kal, 'POST', '/kalite-merkezi/geri-yukle', yedek)).statusCode, 403);
-    await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', yedek);
-    const a = await akis(c.mud);
-    assert.deepEqual(govdesi(await akis(c.yon), 'kullanici', 'u_gy'), [{ ad: 'Yedek Kullanıcı' }]);
-    assert.deepEqual(govdesi(a, 'kullanici', 'u_gy'), []);
-    assert.deepEqual(govdesi(a, 'settings', 'ayar_gy'), [{ firma: 'Deneme' }]);
-  });
-
-  test('Geri yüklemenin son parçası yedekte olmayan "kullanici" ve "settings" kayıtlarını siler (yalnız "iz" korunur)', async () => {
-    await yaz(c.yon, 'kullanici', 'u_eski', { ad: 'Eski Kullanıcı' });
-    await yaz(c.yon, 'settings', 'ayar_eski', { firma: 'Eski' });
-    await yaz(c.kal, 'iz', 'iz_pin', { islem: 'oluşturma', col: 'ncr', id: 'n_pin' });
-    await tamam(c.yon, 'POST', '/kalite-merkezi/geri-yukle', { baslangic: null, son: true, belgeler: [{ koleksiyon: 'ncr', kimlik: 'n_pin', govde: { no: 'NCR-P1' } }] });
-    const a = await akis(c.mud);
-    assert.deepEqual(govdesi(a, 'ncr', 'n_pin'), [{ no: 'NCR-P1' }]);
-    assert.deepEqual(govdesi(await akis(c.yon), 'kullanici', 'u_eski'), [null]);
-    assert.deepEqual(govdesi(a, 'settings', 'ayar_eski'), [null]);
-    assert.deepEqual(govdesi(a, 'iz', 'iz_pin').map((g) => g?.['islem']), ['oluşturma']);
-  });
-
   test('Kimlik: uygulama girişi TMI oturumundandır; yönetici bayrağı ve kişi listesi yalnız yöneticiye', async () => {
     const yon = await tamam<KmKimlikCevabi>(c.yon, 'GET', '/kalite-merkezi/kimlik');
     assert.equal(yon.kisi.id, kimlikler.yon);

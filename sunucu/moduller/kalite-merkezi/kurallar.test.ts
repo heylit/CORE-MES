@@ -2,10 +2,33 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KM_KIMLIK_BICIMI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { onayAlaniDegisiyor as ekranOnayDegisiyor } from '../../../istemci/src/moduller/kalite-merkezi/yeni/kurallar.ts';
-import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu } from './kurallar.ts';
+import { ayrilacakMiktar, GIRIS_KARNE_ANAHTARI, HATALI_MRB, KM_DOSYA_SINIRI, girisNcrGovdesi, gkkNoBicimi, arsivDegisiyor, girisKarneKarari, cihazGecerliMi, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, ilkParcaBekleyenleri, izReddi, kapanmisKayitMi, kaynakKoleksiyonuMu, onaylaSilinirMi, icerikReddi, karantinaIstegi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, onayDegeriGecerliMi, onayDegisiklikleri, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, degisiklikleriSuz, yoneticiyeOkunurMu, izFarki, izRolu, izSatiri } from './kurallar.ts';
 import { IADE_KARARI_ADI } from './iade-karari-kurallar.ts';
 
 describe('Kalite Merkezi kuralları', () => {
+  test('5364 iz satırı: işlem adı iki hâlden bulunur; kalite yetkisi olmayanın rolü boş; garip gövdede de sonuç verir', () => {
+    const k = { ad: 'ORN Kişi', rol: izRolu({ yonetici: false, onayla: false, yaz: false }), zaman: '2026-01-01T00:00:00.000Z' };
+    assert.equal(k.rol, '');
+    const islem = (kol: string, once: Record<string, unknown> | null, sonra: Record<string, unknown> | null) => izSatiri(kol, 'x', once, sonra, k)?.['islem'] ?? null;
+    assert.deepEqual([
+      islem('ncr', null, { durum: 'Kapalı' }), islem('ncr', { durum: 'Açık' }, { durum: 'Kapalı' }), islem('ncr', { durum: 'Kapalı', a: 1 }, { durum: 'Kapalı' }), islem('ncr', { durum: 'Açık' }, null),
+      islem('frm', { durum: 'Taslak' }, { durum: 'Onaylandı' }), islem('frm', { durum: 'Onaylandı' }, { durum: 'Taslak' }), islem('ncr', { a: 1, guncelleme: 'x' }, { a: 1, guncelleme: 'y' }),
+      islem('ncr', { a: 1 }, { a: 1, kirmiziSayilan: [{ miktar: '2' }] }),
+    ], ['oluşturma', 'kapatma', 'değişiklik', 'silme', 'onay', 'onayı geri alma', null, null]);
+    assert.deepEqual(izSatiri('ncr', 'x', { no: 'N', durum: 'Açık', pin: '1' }, { no: 'N', durum: 'Kapalı', pin: '2' }, k)?.['degisen'], [{ alan: 'Durum', eski: 'Açık', yeni: 'Kapalı' }, { alan: 'PIN', eski: '***', yeni: '***' }]);
+    const cok = Object.fromEntries(Array.from({ length: 50 }, (_, n) => [`a${String(n)}`, n]));
+    assert.equal(izFarki('ncr', {}, cok).length, 30);
+    // Kesim emojiyi ortadan bölmez; yarım karakteri veritabanı geri çevirir, kayıt da yazılmazdı.
+    for (const n of [75, 76, 77]) assert.doesNotMatch(izFarki('ncr', {}, { tanim: `${'a'.repeat(n)}\u{1F600}${'b'.repeat(10)}` })[0]!.yeni, /\p{Cs}/u, String(n));
+    // Alan adı kaydın türüne göredir.
+    for (const [kol, once, sonra, alan] of [['settings', { major: '2.5' }, { major: '4.0' }, 'Majör AQL'], ['settings', { kritik: '0.65' }, { kritik: '1.0' }, 'Kritik AQL'], ['sup', { kritik: 'Standart' }, { kritik: 'Önemli' }, 'Kritiklik']] as const) {
+      assert.deepEqual(izFarki(kol, once, sonra).map((x) => x.alan), [alan], kol);
+    }
+    for (const garip of [{}, { no: null, kod: '', ad: { x: 1 } }, { no: [1, [2]], durum: 5, degisen: null }]) {
+      for (const [a, b] of [[null, garip], [garip, null], [garip, { no: 'x' }], [{ no: 'x' }, garip]] as const) assert.doesNotThrow(() => izSatiri('ncr', 'x', a, b, k));
+    }
+  });
+
   test('değişiklik izi: yeni iz kaydı yazılır, dolu iz kaydının üstüne yazılmaz, iz kaydı hiç silinmez', () => {
     assert.equal(izReddi('iz', 'yaz', false), null);
     assert.equal(izReddi('iz', 'yaz', true), 'izDegismez');
@@ -58,11 +81,6 @@ describe('Kalite Merkezi kuralları', () => {
       assert.equal(izReddi(k, 'yaz', true), null);
       assert.equal(izReddi(k, 'sil', true), null);
     }
-  });
-
-  test('yedekten geri yüklemede iz kayıtları alınmaz, ötekiler sırasıyla alınır', () => {
-    const belgeler = [{ koleksiyon: 'ncr', kimlik: 'a' }, { koleksiyon: 'iz', kimlik: 'b' }, { koleksiyon: 'dev', kimlik: 'c' }];
-    assert.deepEqual(geriYuklenecekler(belgeler), [{ koleksiyon: 'ncr', kimlik: 'a' }, { koleksiyon: 'dev', kimlik: 'c' }]);
   });
 
   test('kimlik biçimi uygulamanın yerel sunucusundakiyle aynı: harf, rakam ve _-.:@+~| ; 1-200 karakter', () => {

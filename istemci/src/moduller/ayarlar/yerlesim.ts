@@ -9,7 +9,7 @@ export type PanelAdi = 'logo-resmi' | 'gorunum' | 'sayfalar' | 'numaralar' | 'fi
   | 'rol-yetkileri' | 'kisi-yetkileri' | 'cihazlar' | 'mesai' | 'guncelleme' | 'yedekler' | 'temizlik' | 'eski-kayitlar' | 'surum';
 
 // Modülün bildirdiği ayar ekranının (AyarEkrani) yerleşime gereken yanı.
-export interface ModulEkrani { anahtar: string; baslik: string; islem: Islem; veya?: readonly Islem[] }
+export interface ModulEkrani { anahtar: string; baslik: string; islem: Islem; veya?: readonly Islem[]; ayrica?: Islem }
 
 export interface Konu {
   anahtar: string;
@@ -90,10 +90,12 @@ export const BOLUMLER: readonly Bolum[] = [
     { anahtar: 'satis-listeleri', ad: 'Birimler ve ödeme seçenekleri', sozcukler: 'vade ölçü birimi adet', ekran: 'siparisler' },
     { anahtar: 'satis-performans', ad: 'Teslim performansı', sozcukler: 'otd erken sevk', ayarlar: ['siparisler.teslim-erken-sinir-gun'] },
   ] },
-  { anahtar: 'kalite', ad: 'Kalite', simge: 'clipboard-check', grup: 'İş kuralları', aciklama: 'İlk parça ve belge kararları, ölçüm yeterliliği, form başlıkları.', konular: [
+  { anahtar: 'kalite', ad: 'Kalite', simge: 'clipboard-check', grup: 'İş kuralları', aciklama: 'İlk parça ve belge kararları, ölçüm yeterliliği, muayene seviyesi ve AQL, form başlıkları.', konular: [
     { anahtar: 'kalite-karar', ad: 'Karar kuralları', sozcukler: 'ilk parça onay belge gerekçe', ayarlar: ['kalite-merkezi.ilk-parca-olcusuz', 'kalite-merkezi.belge-bekleyen-karar'] },
     { anahtar: 'kurul', ad: 'Kurul imzası sürerken', sozcukler: 'inceleme kurulu hatalı parça hurda red rework kabul şartlı imza', ayarlar: ['hurda', 'red', 'rework', 'kabul', 'sartli-kabul'].map((a) => `kalite-merkezi.kurul-${a}`) },
     { anahtar: 'yeterlilik', ad: 'Ölçüm ve proses yeterliliği', sozcukler: 'cpk ppk msa grr ndc gage', ayarlar: ['kalite-merkezi.yeterlilik-ppk-en-az', 'kalite-merkezi.yeterlilik-en-az-olcum', 'kalite-merkezi.msa-grr-yeterli', 'kalite-merkezi.msa-grr-sinir', 'kalite-merkezi.msa-ndc-en-az'] },
+    { anahtar: 'kalite-aql', ad: 'Muayene seviyesi ve AQL', sozcukler: 'aql muayene seviyesi kritik majör minör numune örnekleme müşteri terim açıklama', ekran: 'kalite-aql' },
+    { anahtar: 'kalite-ortak-baslik', ad: 'Ortak form başlığı', sozcukler: 'antet firma adı adres yürürlük revizyon ncr 8d vir muayene lot kabul', ekran: 'kalite-ortak-baslik' },
     { anahtar: 'form-basliklari', ad: 'Formların doküman numaraları', sozcukler: 'form başlıkları doküman no revizyon gizlilik antet pdf bant', not: 'Giriş kalite kontrol, hatalı parça, ölçüm raporu, FAI, uygunluk belgesi ve sevk formunun başlığında ve altında yazar.', panel: 'kalite-basliklari', paneldeki: KALITE_FORMLARI.flatMap(([f]) => KALITE_ALANLARI.map(([a]) => `${f}-${a}`)) },
   ] },
   { anahtar: 'finans', ad: 'Finans', simge: 'lira', grup: 'İş kuralları', aciklama: 'Hesaplar, KDV oranları, düzenli ödemeler ve amortisman.', konular: [
@@ -188,7 +190,8 @@ const biri = (gereken: readonly Islem[], islemler: readonly string[]): boolean =
 
 // Konunun kendi ekranını görme koşulu, ekranın eski yerindekiyle aynıdır.
 export function panelGorunur(konu: Konu, islemler: readonly string[], ekranlar: readonly ModulEkrani[]): boolean {
-  if (konu.ekran !== undefined) return ekranlar.some((e) => e.anahtar === konu.ekran && maddeGorunurMu({ islem: e.islem, veya: e.veya }, islemler));
+  if (konu.ekran !== undefined) return ekranlar.some((e) => e.anahtar === konu.ekran && maddeGorunurMu({ islem: e.islem, veya: e.veya }, islemler)
+    && (e.ayrica === undefined || islemler.includes(e.ayrica)));
   return konu.panel !== undefined && biri(konu.islem ?? ['ayarlar.yaz'], islemler);
 }
 // Ayar satırları `ayarlar.yaz` ister (listeyi okuyan uç da); modülün ekranını göremeyen ayar yazarı o ayarları satır olarak görür.

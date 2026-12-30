@@ -6,9 +6,6 @@ import type { Ncr } from '../tipler.ts';
 
 type NcrAlanlari = Partial<Ncr>;
 
-// Kapanmış NCR ve DÖF sunucuda kilitlidir (258 a): düzeltme yeni kayıtla yapılır.
-export const KILIT_ILETISI = 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez; düzeltme yeni kayıtla yapılır.';
-
 export interface KayitSorunu {
   metin: string;
   // 3: kaydı durdurur; kontrol adımında da gösterilir.
@@ -42,27 +39,6 @@ export function yetkiGereken(d: NcrAlanlari, onceki: NcrAlanlari | null): boolea
   const kapaniyor = d.durum === KAPALI && onceki?.durum !== KAPALI;
   const kararDegisti = !!d.mrb && d.mrb !== MRB_KARAR_BEKLIYOR && onceki?.mrb !== d.mrb;
   return kapaniyor || kararDegisti;
-}
-
-export interface NcrSuzgeci {
-  q: string;
-  // 'açık': kapalı olmayanlar; '': hepsi; öteki: o durum.
-  d: string;
-  s: string;
-}
-
-export const ILK_SUZGEC: NcrSuzgeci = { q: '', d: 'açık', s: '' };
-
-export function ncrSuz<T extends NcrAlanlari>(liste: readonly T[], f: NcrSuzgeci, arsivliGoster: boolean): T[] {
-  let l = liste.filter((x) => arsivliGoster || !x.arsiv).sort((a, b) => (b.tarih ?? '').localeCompare(a.tarih ?? ''));
-  if (f.d === 'açık') l = l.filter((x) => x.durum !== KAPALI);
-  else if (f.d) l = l.filter((x) => x.durum === f.d);
-  if (f.s) l = l.filter((x) => x.ciddiyet === f.s);
-  if (f.q) {
-    const q = f.q.toLocaleLowerCase('tr');
-    l = l.filter((x) => [x.no, x.parcaNo, x.parcaAdi, x.lot, x.proje, x.tanim, x.hataTipi].join(' ').toLocaleLowerCase('tr').includes(q));
-  }
-  return l;
 }
 
 // navCounts.ncr: kapalı olmayanlar; kritik açık varsa kötü.

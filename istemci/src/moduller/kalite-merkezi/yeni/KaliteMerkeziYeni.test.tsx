@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
-import { KAPISIZ, MUHENDIS, OKUYAN, YETKISIZ, YONETICI, kmAc, kmAdresi } from './test-ortak.tsx';
+import { KAPISIZ, OKUYAN, YETKISIZ, YONETICI, kmAc, kmAdresi } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -30,12 +30,6 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     kmAc('', OKUYAN);
     expect(await screen.findByRole('button', { name: 'Büyük yazı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
-  });
-
-  it('ayar yetkisi olmayana Ayarlar açılmaz, Kalite işleri açılır (eski sayfadaki gibi)', async () => {
-    kmAc('ayarlar', MUHENDIS);
-    expect(await screen.findByText('Bu işlem için yetkiniz yok (ayarları değiştirme).')).toBeTruthy();
-    await vi.waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi'); });
   });
 
   it('bilinmeyen görünümde iletiyi gösterir', async () => {

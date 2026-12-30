@@ -142,7 +142,7 @@ interface MuayeneOzellikleri { parca: ParcaOzeti; veri: KmVerisi; yetki: KmYetki
 // Rapor ve FAI paketi uygulamadaki gibi satırda kalır (Soru 275); belgeler Muayene ve Lot kabul ekranlarınınkiyle aynıdır.
 function Muayeneler({ parca: p, veri, yetki, git, studyo }: MuayeneOzellikleri) {
   const onizle = useOnizleme();
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const satirlar = muayeneSatirlari(p.insp, p.lot);
   const rapor = (r: MuayeneSatiri) => {
     if (r.kol === 'lot') {
@@ -157,7 +157,7 @@ function Muayeneler({ parca: p, veri, yetki, git, studyo }: MuayeneOzellikleri) 
     const i = p.insp.find((x) => x._id === r.kimlik);
     if (!i) return;
     onizle(`FAI paketi: ${i.no ?? ''}`, `FAI_paketi_${i.no ?? ''}`, <FaiPaketi veri={veri} icerik={faiIcerigi(veri, i)} komut={komut} />);
-    void komut.izYaz({ islem: 'FAI paketi oluşturma', col: 'insp', id: i._id, no: i.no });
+    void komut.faiPaketiIzi(i._id, i.no);
   };
   const sutunlar: Sutun<MuayeneSatiri>[] = [
     { anahtar: 'no', baslik: 'Kayıt', csv: (r) => r.no ?? null, hucre: (r) => <span className="tc-km1-iki"><span className="tc-km1-kod">{r.no}</span><small>{trd(r.tarih)}</small></span> },

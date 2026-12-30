@@ -52,11 +52,7 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
       { anahtar: 'forms', baslik: 'Formlar', yol: '/kalite-merkezi/formlar', simge: 'edit', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'sup', baslik: 'Tedarikçiler', yol: '/kalite-merkezi/tedarikciler', simge: 'truck', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'dash', baslik: 'Kalite göstergeleri', yol: '/kalite-merkezi/gostergeler', simge: 'gauge', islem: 'kalite-merkezi.oku', gizli: true },
-      { anahtar: 'iz', baslik: 'Değişiklik izi', yol: '/kalite-merkezi/degisiklik-izi', simge: 'eye', islem: 'kalite-merkezi.oku', gizli: true },
-      { anahtar: 'arsiv', baslik: 'Arşiv', yol: '/kalite-merkezi/arsiv', simge: 'down', islem: 'kalite-merkezi.oku', gizli: true },
-      { anahtar: 'users', baslik: 'Kullanıcılar', yol: '/kalite-merkezi/kullanicilar', simge: 'user', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'terim', baslik: 'Terimler', yol: '/kalite-merkezi/terimler', simge: 'search', islem: 'kalite-merkezi.oku', gizli: true },
-      { anahtar: 'ayarlar', baslik: 'Ayarlar ve yedek', yol: '/kalite-merkezi/ayarlar', simge: 'gear', islem: 'kalite-merkezi.oku', gizli: true },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

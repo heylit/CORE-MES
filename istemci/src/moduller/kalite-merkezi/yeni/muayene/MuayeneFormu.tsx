@@ -59,7 +59,7 @@ export function MuayeneFormu(p: Ozellikler) {
 }
 
 function MuayeneIcerigi({ veri, yetki, acik, on, kapat, retOldu }: Omit<Ozellikler, 'kayit'> & { acik: AcikKayitDegeri<Muayene> }) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const { kayit, kimlik } = acik;
   const emirliMi = (d: MuayeneDegeri) => emirliMuayeneMi(d.emir, kayit?.emir, veri.emir);

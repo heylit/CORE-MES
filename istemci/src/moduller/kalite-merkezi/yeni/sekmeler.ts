@@ -2,8 +2,6 @@ import type { ComponentType, ReactNode } from 'react';
 import { KALITE_MERKEZI_IKINCI_MENU } from '#paylasilan/sayfalar/kalite-merkezi.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { MenuOgesi } from '../../../ortak/arayuz/Menu.tsx';
-import { Arsiv, ArsivSayaci } from './arsiv/index.tsx';
-import { Ayarlar, AyarlarSayaci } from './ayarlar/index.tsx';
 import { Belgeler, BelgelerSayaci } from './belgeler/index.tsx';
 import { Bugun, BugunSayaci } from './bugun/index.tsx';
 import { AletTurleriGorunumu, Cihazlar, CihazlarSayaci } from './cihazlar/index.tsx';
@@ -11,10 +9,8 @@ import { Dof, DofSayaci } from './dof/index.tsx';
 import { IsEmirleri, IsEmirleriSayaci } from './emirler/index.tsx';
 import { Formlar, FormlarSayaci } from './formlar/index.tsx';
 import { Gostergeler, GostergelerSayaci } from './gostergeler/index.tsx';
-import { DegisiklikIzi, DegisiklikIziSayaci } from './iz/index.tsx';
 import { HataliParcalar, HataliParcalarSayaci } from './hatali/index.tsx';
 import { GirisKontrolu, GirisKontroluSayaci } from './giris/index.tsx';
-import { Kullanicilar, KullanicilarSayaci } from './kullanicilar/index.tsx';
 import { TeknikKutuphane, TeknikKutuphaneSayaci } from './kutuphane/index.tsx';
 import { LotKabul, LotKabulSayaci } from './lot/index.tsx';
 import { BekleyenMuayeneler, BitenMuayeneler, MuayenelerSayaci } from './muayene/index.tsx';
@@ -63,8 +59,8 @@ export interface KmGorunumTanimi {
   sayac: KmSayaci;
   // Görünüm üst eylem satırını kendi çizer (ustEylem alır).
   kendiUstu?: true;
-  // Sekmesi yalnız bu kişide (`ayar`), yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) ya da yalnız içinde iş varken (`bakilacak`) çizilir.
-  sekme?: 'ayar' | 'acikken' | 'bakilacak';
+  // Sekmesi yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) ya da yalnız içinde iş varken (`bakilacak`) çizilir.
+  sekme?: 'acikken' | 'bakilacak';
 }
 
 // Başlık sekmenin adıdır; hangi bölümde ve hangi sırada olduğu ikinci menüdedir (paylasilan/sayfalar/kalite-merkezi.ts).
@@ -91,11 +87,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'formlar', baslik: 'Formlar', ekran: Formlar, sayac: FormlarSayaci },
   { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', ekran: Tedarikciler, sayac: TedarikcilerSayaci },
   { anahtar: 'gostergeler', baslik: 'Kalite göstergeleri', ekran: Gostergeler, sayac: GostergelerSayaci },
-  { anahtar: 'degisiklik-izi', baslik: 'Değişiklik izi', ekran: DegisiklikIzi, sayac: DegisiklikIziSayaci },
-  { anahtar: 'arsiv', baslik: 'Arşiv', ekran: Arsiv, sayac: ArsivSayaci },
-  { anahtar: 'kullanicilar', baslik: 'Kullanıcılar', ekran: Kullanicilar, sayac: KullanicilarSayaci, sekme: 'acikken' },
   { anahtar: 'terimler', baslik: 'Terimler', ekran: Terimler, sayac: TerimlerSayaci, sekme: 'acikken' },
-  { anahtar: 'ayarlar', baslik: 'Ayarlar ve yedek', ekran: Ayarlar, sayac: AyarlarSayaci, sekme: 'ayar' },
 ];
 
 export const KOK_YOL = '/kalite-merkezi';
@@ -105,11 +97,11 @@ export const OLCU_ALETLERI_YOLU = gorunumYolu('cihazlar');
 export const gorunumTanimi = (g: string | undefined): KmGorunumTanimi | undefined => GORUNUMLER.find((x) => x.anahtar === (g ?? 'bugun'));
 
 // Açık görünümün bölümündeki sekmeler, menüdeki sırayla. Kişi menüde göremediği görünümün sekmesini de görmez.
-export function bolumSekmeleri(acik: KmGorunum, gorur: (islem: Islem) => boolean, ayar: boolean, bakilacakIsVar: boolean): readonly KmGorunumTanimi[] {
+export function bolumSekmeleri(acik: KmGorunum, gorur: (islem: Islem) => boolean, bakilacakIsVar: boolean): readonly KmGorunumTanimi[] {
   const grup = KALITE_MERKEZI_IKINCI_MENU.gruplar.find((g) => g.maddeler.some((m) => m.yol === gorunumYolu(acik)));
   return (grup?.maddeler ?? []).flatMap((m): readonly KmGorunumTanimi[] => {
     const t = GORUNUMLER.find((x) => gorunumYolu(x.anahtar) === m.yol);
     if (t === undefined || ![m.islem, ...('veya' in m ? m.veya : [])].some(gorur)) return [];
-    return t.sekme === undefined || t.anahtar === acik || (t.sekme === 'ayar' && ayar) || (t.sekme === 'bakilacak' && bakilacakIsVar) ? [t] : [];
+    return t.sekme === undefined || t.anahtar === acik || (t.sekme === 'bakilacak' && bakilacakIsVar) ? [t] : [];
   });
 }

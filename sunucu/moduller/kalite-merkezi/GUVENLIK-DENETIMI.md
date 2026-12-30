@@ -12,7 +12,6 @@ sunucudan yazılır. İşlemler hiçbir role verilmedi (Aşama 1): yalnız yöne
 | `GET /kalite-merkezi/giris/bekleyenler` (1246) | `kalite-merkezi.onayla` | yalnız GKK'sı ya da kararı bekleyen satın alma lotu; stok satırları Stok `disari.ts` `girisKontroluSatirlari` ile okunur | "GKK: ..." (giris-kontrolu.test.ts) | "Giriş kontrolü (1246) ... onay yetkisi olmayan" (GirisKarari.test.tsx) |
 | `POST /kalite-merkezi/giris/:malKabulSatirId/gkk` (1246, 1252) | `kalite-merkezi.onayla` · tekrar korumalı | satır başına danışma kilidi; kabul + hatalı = karantinada bekleyen; bir kez (servis + benzersiz kısıt); stok yansıması Stok `disari.ts` `girisKontroluUygula` ile aynı işlemde; tablo yalnız eklenir | "GKK: ..." | "GKK: ... yetkisiz 403 ... ikinci kez 409" |
 | `POST /kalite-merkezi/giris/:malKabulSatirId/karar` (1246, 1252, 1253 a) | `kalite-merkezi.onayla` + NCR için `kalite-merkezi.yaz` · tekrar korumalı | GKK'dan sonra ve yalnız hatalı varsa; şartlı kabulde şart (servis + kısıt); NCR onay yoluyla aynı işlemde, lot ve emir boş (karantina açılmaz); red tedarikçiye iade çıkışı yazar | "karar: ..." | "karar: GKK'sız ya da hatalısız satırda 409 ..." |
-| `POST /kalite-merkezi/geri-yukle` | `kalite-merkezi.geri-yukle` | ayrı işlem; yedekte olmayan iz dışı kayıtlar yalnız son parçada ve başlangıç sürümüne kadar silinir; yedekteki iz alınmaz | "geri yükleme: ..." | "geri yükleme: ayrı işlem ister ..." |
 | `POST /kalite-merkezi/dosyalar/:kimlik/bagla` | `kalite-merkezi.yaz` | ortak dosya deposu türleri ve 50 MB sınırı; eski bağ kaldırılır, denetim satırı yazılır | "dosya: ..." | "dosya: ... " (tür sınırı `kurallar.test.ts`) |
 | Ctrl K kaynağı `ncr` (1238; `disari.ts` `kayitAramaKaynaklari`, çekirdeğin genel arama ucu çağırır) | `kalite-merkezi.oku` | çekirdek işlemi olmayan kişide kaynağı çağırmaz; salt okur; silinmiş (gövdesiz) NCR yok; desen kaçırılmış (`%` ve `_` düz metin); sonuç yolu uygulama içi adres, kimlik kodlanır | "KM-A5 NCR: ...", "KM-A6 yetki: ..." | "KM-A6 yetki: ... okuma yetkisi hatalı parçayı görmez; yalnız karar yetkisi NCR görmez" |
 | Ctrl K kaynağı `hatali` (1238) | `kalite-merkezi.onayla` (bekleyenler ucuyla aynı) | yalnız karar bekleyen kayıt; kayıt Üretim Emirleri `disari.ts` `hataliKayitlari` ile okunur, SQL yok | "KM-A6 yetki: ..." | "KM-A6 yetki: ... karar verilmiş kayıt bekleyen değildir", operatör kaynağı çağıramaz |
@@ -40,7 +39,7 @@ sunucudan yazılır. İşlemler hiçbir role verilmedi (Aşama 1): yalnız yöne
 ## Sunucuda olmayan, yalnız ekranda kalan kurallar
 - Kayıt içeriği yorumlanmaz: zorunlu alan, durum geçişi, NCR/DÖF/muayene kuralları uygulamadadır (Arkon kalıbı).
 - Koleksiyon başına yetki yok: `kalite-merkezi.yaz` olan her kullanıcı `kullanici` ve `settings` kayıtlarına yazar.
-- Uygulamanın kendi kullanıcı/PIN girişi, "tümünü sil" ve "geri yükle" açık (kullanıcı kararı 12.10.2026, madde 3 "kalsın");
+- Uygulamanın kendi kullanıcı/PIN girişi ve "tümünü sil" açık (kullanıcı kararı 12.10.2026, madde 3 "kalsın"); "geri yükle" 5364'te kalktı;
   PIN özetleri okuma akışında gider (UYUM-BORCU "Kullanıma açmadan önce").
 - Tekrar koruması (istek kimliği) yok: yazma kimlikle üzerine yazar.
 - Uygulama rolü (Muayeneci, Kalite mühendisi, Kalite yöneticisi) TMI işleminden gelir, uygulamanın kullanıcı kaydından değil (195 a, B18): TMI yöneticisi

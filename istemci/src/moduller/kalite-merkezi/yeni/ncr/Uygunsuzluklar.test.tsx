@@ -60,8 +60,8 @@ describe('Uygunsuzluklar yetkileri', () => {
   });
 
   it('kapama ve MRB kararı yalnız mühendise seçenek olarak çıkar', () => {
-    const muayeneci = kmYetkisiKur({ oku: true, yaz: true, onayla: false, geriYukle: false }, false);
-    const muhendis = kmYetkisiKur({ oku: true, yaz: true, onayla: true, geriYukle: false }, false);
+    const muayeneci = kmYetkisiKur({ oku: true, yaz: true, onayla: false }, false);
+    const muhendis = kmYetkisiKur({ oku: true, yaz: true, onayla: true }, false);
     expect(secenekleri('durum', muayeneci)).not.toContain(KAPALI);
     expect(secenekleri('mrb', muayeneci)).toEqual(['Karar bekliyor']);
     expect(secenekleri('durum', muhendis)).toEqual([...NCR_DURUM]);
@@ -69,7 +69,7 @@ describe('Uygunsuzluklar yetkileri', () => {
   });
 
   it('4892: sistemin yazdığı "Müşteriye geri gönder" kararı kayıt açılınca seçeneklerde durur', () => {
-    const muhendis = kmYetkisiKur({ oku: true, yaz: true, onayla: true, geriYukle: false }, false);
+    const muhendis = kmYetkisiKur({ oku: true, yaz: true, onayla: true }, false);
     const alan = ncrAlanlari({ ncr: [], sup: [] } as unknown as KmVerisi, muhendis, { mrb: 'Müşteriye geri gönder' } as never).find((x) => x.k === 'mrb');
     expect(alan?.secenekler).toEqual([...MRB, 'Müşteriye geri gönder']);
   });

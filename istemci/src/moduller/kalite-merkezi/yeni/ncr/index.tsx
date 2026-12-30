@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -9,6 +9,7 @@ import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { trd } from '../bicim.ts';
+import { arsivlikMi } from '../arsiv.ts';
 import { Damga, KayitListesi } from '../KayitListesi.tsx';
 import { ciddiyetTonu, kilitliMi, ncrTonu } from '../kurallar.ts';
 import { useOnizleme } from '../Onizleme.tsx';
@@ -19,8 +20,9 @@ import { useKmKomutu } from '../veri.ts';
 import { NcrBelgesi } from './NcrBelgesi.tsx';
 import { NcrFormu } from './NcrFormu.tsx';
 import { virOnDegerleri } from '../vir/vir-kurallari.ts';
-import { dofOnDegerleri, hataParetosu, KILIT_ILETISI, ncrSayisi, tespitYerleri } from './ncr-kurallari.ts';
+import { dofOnDegerleri, hataParetosu, ncrSayisi, tespitYerleri } from './ncr-kurallari.ts';
 import './ncr.css';
+import { KilitNotu } from '../muayene/Kilit.tsx';
 
 // Uygulamanın CSV_COLS.ncr'i: bütün kayıtlar, tablo sütunlarından bağımsız.
 const CSV_SUTUNLARI: readonly (readonly [keyof Ncr, string])[] = [
@@ -33,7 +35,7 @@ const DURUM_SUZGECI = [{ deger: 'açık', baslik: 'Kapalı olmayanlar' }, { dege
 type Form = { rec: Ncr | null; on?: Record<string, unknown> };
 
 export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [form, formYaz] = useState<Form | null>(null);
@@ -41,10 +43,10 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam, git }: EkranOze
   const [ciddiyet, ciddiyetYaz] = useState('');
 
   const ac = (n: Ncr) => {
-    if (kilitliMi('ncr', n)) { bildir('hata', KILIT_ILETISI); return; }
+    if (kilitliMi('ncr', n)) { rapor(n, <KilitNotu />); return; }
     formYaz({ rec: n });
   };
-  const rapor = (n: Ncr) => onizle(`${n.no ?? ''} raporu`, `NCR_${n.no ?? ''}`, <NcrBelgesi veri={veri} n={n} />);
+  const rapor = (n: Ncr, ust?: ReactNode) => onizle(`${n.no ?? ''} raporu`, `NCR_${n.no ?? ''}`, <NcrBelgesi veri={veri} n={n} />, ust);
 
   useEffect(() => {
     if (!gecis?.ac) return;
@@ -119,7 +121,7 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam, git }: EkranOze
         ara={(x) => [x.no, x.parcaNo, x.parcaAdi, x.lot, x.proje, x.tanim, x.hataTipi].join(' ')}
         aramaYeri="NCR, parça, lot veya proje ara"
         suzgec={{ etiket: 'Durum', secenekler: DURUM_SUZGECI, ilk: 'açık', uyar: (x, d) => (d === 'açık' ? x.durum !== 'Kapalı' : x.durum === d) }}
-        arsivli
+        arsivlik={(n) => arsivlikMi('ncr', n)}
         ac={(n) => (yetki.yaz ? ac(n) : rapor(n))}
         bos={veri.ncr.length ? 'Filtreye uyan kayıt yok. Arama veya durum filtresini değiştirin.' : 'Henüz uygunsuzluk kaydı yok. Tespit edilen ilk uygun olmayan ürünü kaydederek başlayın.'}
         sag={(

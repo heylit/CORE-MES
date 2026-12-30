@@ -57,7 +57,7 @@ function LotKarari({ emir, adim, parti }: { emir: KmEmirKalitesi; adim: KmEmirAd
 
 export function AdimPenceresi({ emir, adim, yetki, git, kapat }: { emir: KmEmirKalitesi; adim: KmEmirAdimi; yetki: KmYetkisi; git: EkranOzellikleri['git']; kapat: () => void }) {
   const { bildir } = useBildirim();
-  const komut = useKmKomutu(yetki.rol);
+  const komut = useKmKomutu();
   const istemci = useQueryClient();
   const parca = useStudyoParcasi(emir.malzemeNo);
   const [partiNo, partiNoYaz] = useState<number | null>(adim.partiler[0]?.no ?? null);
