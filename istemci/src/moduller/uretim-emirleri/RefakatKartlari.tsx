@@ -4,15 +4,17 @@ import type { KartKonumuTuru, KartOzetleriCevabi } from '#paylasilan/sozlesme/ak
 import type { RefakatPartileriCevabi, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ondalik } from '../../ortak/veri/csv.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { zamanMetni } from './gorunum.ts';
 import { stokOkur } from './refakat.ts';
 import './uretim-emirleri.css';
 
 // Refakat kartı stokundur (Soru 120 b, 122 a): depo lotu emre ayırınca doğar. Emir yalnız kartlarını gösterir ve basar (Soru 586);
 // kart burada açılmaz. Liste stok okumasıdır; stok okuması olmayan bölümü görmez, sunucu da sorulmaz. Kart belgesi tek yerdedir:
 // basım Etiket Merkezi'nin refakat şablonuyla, kartın kendi kaydından yapılır.
-// Sade düzen (2907, 2912 a): kart, lot, şimdi nerede ve bas. Kartın yeri Akış Süresi okumasıdır (sayfa.akis ya da akis.kart-oku);
+// Satır kartın ne taşıdığını ve nerede olduğunu tek bakışta söyler: malzeme, lot kimliği, verilen, yer ve rotadaki ilerleme. Kartın yeri Akış Süresi okumasıdır (sayfa.akis ya da akis.kart-oku);
 // o yetki yoksa durum görünür. Stok sayfası olana satır kartı Stok › Refakat kartları'nda seçili açar.
 export function RefakatKartlari({ emirId }: { emirId: number }) {
   if (!stokOkur(useOturum().data?.islemler ?? [])) return null;
@@ -21,9 +23,12 @@ export function RefakatKartlari({ emirId }: { emirId: number }) {
 
 const basilir = (r: RefakatPartisi): boolean => r.durum === 'acik' && r.birlestigi === null && r.partiId !== null;
 
+// Emrin kendi sayfasında emir no yinelenmez; kartın tam adı ipucunda ve CSV'dedir.
+const kisaEtiket = (r: RefakatPartisi, etiket = r.etiket): string => (r.emirNo !== null && etiket.startsWith(`${r.emirNo}-`) ? etiket.slice(r.emirNo.length + 1) : etiket);
+
 function durumu(r: RefakatPartisi): { etiket: string; ton: RozetTonu } {
   if (r.durum === 'iptal') return { etiket: 'İptal', ton: 'pasif' };
-  if (r.birlestigi !== null) return { etiket: `${r.birlestigi.etiket} kartına birleşti`, ton: 'pasif' };
+  if (r.birlestigi !== null) return { etiket: `${kisaEtiket(r, r.birlestigi.etiket)} kartına birleşti`, ton: 'pasif' };
   if (r.partiId === null) return { etiket: 'Lot bekliyor', ton: 'uyari' };
   return { etiket: 'Açık', ton: 'tamam' };
 }
@@ -45,6 +50,16 @@ const YER: Record<KartKonumuTuru, { metin: string; ton: RozetTonu }> = {
 };
 type Ozet = KartOzetleriCevabi['kartlar'][number];
 const OZET_SINIRI = 50;
+// Lotun izlenebilirlik kimliği: yalnız kayıtlı olanlar yazılır.
+const lotKimligi = (r: RefakatPartisi): string[] => [
+  r.dokumNo === null ? null : `Döküm ${r.dokumNo}`, r.sertifikaNo === null ? null : `Sertifika ${r.sertifikaNo}`,
+  r.tedarikciPartiNo === null ? null : `Tedarikçi partisi ${r.tedarikciPartiNo}`,
+].filter((x) => x !== null);
+const rotaMetni = (o: Ozet | undefined): { adim: string; sirada: string | null } | null => {
+  if (o === undefined || o.rota.length === 0) return null;
+  const sirada = o.rota.find((x) => x.durum === 'sirada');
+  return { adim: `${String(o.rota.filter((x) => x.durum === 'gecti').length)} / ${String(o.rota.length)} adım`, sirada: sirada === undefined ? null : `Sırada OP${String(sirada.opNo)}` };
+};
 const yerMetni = (o: Ozet): string => (o.konum.opNo === null ? YER[o.konum.durum].metin : `OP${String(o.konum.opNo)} · ${YER[o.konum.durum].metin}`);
 
 function Liste({ emirId }: { emirId: number }) {
@@ -66,37 +81,81 @@ function Liste({ emirId }: { emirId: number }) {
   });
   const yerler = new Map((o.data?.kartlar ?? []).map((k) => [k.id, k]));
   const sutunlar: Sutun<RefakatPartisi>[] = [
-    { anahtar: 'kart', baslik: 'Kart', mono: true, kirilmaz: true, hucre: (r) => r.etiket },
-    { anahtar: 'lot', baslik: 'Lot', mono: true, hucre: (r) => r.lotNo ?? '–' },
     {
-      anahtar: 'simdi', baslik: 'Şimdi', hucre: (r) => {
+      anahtar: 'kart', baslik: 'Kart', kirilmaz: true, sabit: 'sol', kartta: true, csv: (r) => r.etiket,
+      hucre: (r) => (
+        <span className="tc-emir-yigin">
+          <b className="tc-emir-kod tc-emir-fis-kod" title={r.etiket}>{kisaEtiket(r)}</b>
+          <span className="tc-emir-alt-satir">{r.ust === null ? `Açılış ${zamanMetni(r.kayitZamani) ?? ''}` : `Kol kartı, üstü ${kisaEtiket(r, r.ust.etiket)}`}</span>
+        </span>
+      ),
+    },
+    {
+      anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kartTamSatir: true, csv: (r) => `${r.malzemeKod ?? ''} ${r.malzemeAd ?? ''}`.trim(),
+      hucre: (r) => <span className="tc-emir-yigin"><span className="tc-emir-kod tc-emir-fis-kod">{r.malzemeKod ?? '—'}</span><span className="tc-emir-alt-satir">{r.malzemeAd ?? ''}</span></span>,
+    },
+    {
+      anahtar: 'lot', kartta: true, baslik: 'Lot', kartTamSatir: true, csv: (r) => [r.lotNo, ...lotKimligi(r)].filter((x) => x !== null).join(' · '),
+      hucre: (r) => (
+        <span className="tc-emir-yigin">
+          <span className="tc-emir-kod tc-emir-fis-kod">{r.lotNo ?? '—'}</span>
+          {lotKimligi(r).map((x) => <span key={x} className="tc-emir-alt-satir">{x}</span>)}
+        </span>
+      ),
+    },
+    {
+      // Lotu bağlanmamış karta malzeme verilmemiştir; sunucunun 0'ı ölçü gibi yazılmaz.
+      anahtar: 'verilen', kartta: true, baslik: 'Verilen', hizala: 'sag', kirilmaz: true, csv: (r) => (r.partiId === null ? null : ondalik(r.verilen)),
+      hucre: (r) => (r.partiId === null ? '—' : (
+        <span className="tc-emir-yigin">
+          <span>{Number(r.verilen).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim ?? ''}</span>
+          {r.adet !== null && <span className="tc-emir-alt-satir">{r.adet} parça</span>}
+        </span>
+      )),
+    },
+    {
+      anahtar: 'simdi', kartta: true, baslik: 'Şimdi', kartTamSatir: true, csv: (r) => { const y = yerler.get(r.id); return y ? yerMetni(y) : durumu(r).etiket; },
+      hucre: (r) => {
         const y = yerler.get(r.id);
-        if (y) return <Rozet ton={YER[y.konum.durum].ton}>{yerMetni(y)}</Rozet>;
+        if (y) {
+          return (
+            <span className="tc-emir-yigin">
+              <Rozet ton={YER[y.konum.durum].ton}>{yerMetni(y)}</Rozet>
+              <span className="tc-emir-alt-satir">{[y.konum.yer, zamanMetni(y.konum.beri)].filter((x) => x != null).join(' · ')}</span>
+              {y.sonAn?.kim != null && <span className="tc-emir-alt-satir">{y.sonAn.kim}</span>}
+            </span>
+          );
+        }
         const d = durumu(r);
         return <Rozet ton={d.ton}>{d.etiket}</Rozet>;
       },
     },
     {
-      anahtar: 'eylem', baslik: '', hucre: (r) => etiketMerkezi && basilir(r) && (
-        <Dugme simge="printer" onClick={(e) => { e.stopPropagation(); void yonlendir(`/etiket-merkezi?tur=refakat-partisi&id=${String(r.id)}`); }}>Etiket Merkezi&apos;nde bas</Dugme>
-      ),
+      anahtar: 'rota', kartta: true, baslik: 'Rota', kirilmaz: true, bossaGizle: true, csv: (r) => rotaMetni(yerler.get(r.id))?.adim ?? null,
+      hucre: (r) => { const m = rotaMetni(yerler.get(r.id)); return m && <span className="tc-emir-yigin"><span>{m.adim}</span>{m.sirada !== null && <span className="tc-emir-alt-satir">{m.sirada}</span>}</span>; },
     },
+    ...(etiketMerkezi ? [{
+      anahtar: 'eylem', baslik: '', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (r: RefakatPartisi) => basilir(r) && (
+        <Dugme simge="printer" aria-label={`${r.etiket}: Etiket Merkezi'nde bas`} title="Etiket Merkezi'nde bas"
+          onClick={(e) => { e.stopPropagation(); void yonlendir(`/etiket-merkezi?tur=refakat-partisi&id=${String(r.id)}`); }} />
+      ),
+    }] : []),
   ];
   // Kartı olmayan emirde bölüm tek satırdır: başlamamış emirde boş tablo alttaki bölümleri aşağı itmesin.
   if (l.isSuccess && l.data.partiler.length === 0) {
     return (
-      <section className="tc-emir-bolum-adim" aria-label="Refakat kartları">
-        <p className="tc-emir-not">Refakat kartı yok · lot emre ayrılınca depoda açılır.</p>
+      <section className="tc-emir-bolum-adim" aria-label="Malzeme refakat kartları">
+        <p className="tc-emir-not">Malzeme refakat kartı yok · lot emre ayrılınca depoda açılır.</p>
       </section>
     );
   }
   return (
-    <section className="tc-emir-bolum-adim" aria-label="Refakat kartları">
-      <h3 className="tc-emir-bolum">Refakat kartları</h3>
+    <section className="tc-emir-bolum-adim" aria-label="Malzeme refakat kartları">
+      <h3 className="tc-emir-bolum">Malzeme refakat kartları</h3>
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
-      {l.isError && <p className="tc-emir-not">{hataIletisi(l.error, 'Refakat kartları okunamadı.')}</p>}
+      {l.isError && <p className="tc-emir-not">{hataIletisi(l.error, 'Malzeme refakat kartları okunamadı.')}</p>}
       {l.isSuccess && (
-        <Tablo etiket="Refakat kartları" sutunlar={sutunlar} satirlar={l.data.partiler} satirAnahtari={(r) => r.id}
+        <Tablo etiket="Malzeme refakat kartları" kip="kayit" sutunlar={sutunlar} satirlar={l.data.partiler} satirAnahtari={(r) => r.id}
           satirSec={stokSayfasi ? (r) => { void yonlendir(`/stok/refakat-kartlari?kart=${String(r.id)}`); } : undefined} />
       )}
     </section>
