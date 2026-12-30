@@ -128,9 +128,22 @@ describe('5427 depodaki hatalı parça (gerçek PostgreSQL)', { timeout: 420_000
       }
     }
   });
+  test('bitmiş işte red: artan yalnız sağlam kadardır, reddedilen 2 kırmızı durur', async () => {
+    for (const statulu of [true, false]) {
+      const k = await artanKur({ statulu, eski: true, biten: true });
+      await karar(k.kayit, 'red');
+      const artan = (await tamam(istek<ArtanParcalarCevabi>('yonetici', 'GET', '/stok/artan-parcalar'))).satirlar.filter((x) => x.eskiEmirId === k.x.e);
+      // Artan listesi yalnız işlenmiş hâli olan parçayı gösterir.
+      assert.deepEqual(artan.map((a) => [Number(a.miktar), a.kaliteDurumu]), statulu ? [[3, 'serbest']] : []);
+      assert.equal(await stok(k.x), `B/hm1/${statulu ? 10 : '-'}/red=2 B/hm1/${statulu ? 10 : '-'}/serbest=3`);
+      await defterTutar(k.x);
+    }
+  });
   test('bitmiş işin artanı hatalıyı saymaz; içinde hatalı olan lot başka işe bütün de verilmez', async () => {
     const k = await artanKur({ statulu: true, eski: true, biten: true });
-    await karar(k.kayit, 'red');
+    // 5717'den önce reddedilmiş kayıt: parçası ana lotta serbest kalmıştır.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_hatali_kaydi SET karar = 'red', rework_is_emri_id = NULL, tekrar_is_emri_id = NULL, karar_zamani = now(), karar_kisi_id = $2 WHERE id = $1", [k.kayit, ortam.kisiler.get('yonetici')]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', baslama = NULL, bitis = NULL, iptal = now(), saglam_adet = NULL WHERE id = (SELECT hedef_emir_id FROM uretim_emirleri_hatali_kaydi WHERE id = $1) AND id <> $2", [k.kayit, k.x.e]);
     const y = await kur({ statulu: true, adim: 3, adet: 5, urun: k.x });
     const artan = async () => (await tamam(istek<ArtanParcalarCevabi>('yonetici', 'GET', '/stok/artan-parcalar'))).satirlar.filter((x) => x.eskiEmirId === k.x.e);
     const ver = (m: string) => istek<Hata>('yonetici', 'POST', '/stok/artan-parcalar/ver', { malzemeId: k.x.hm, konumId: k.x.ist[1]!.konum, partiId: k.parti, statuId: k.statu, kaliteDurumu: 'serbest', eskiEmirId: k.x.e, uretimEmriId: y.e, miktar: m });

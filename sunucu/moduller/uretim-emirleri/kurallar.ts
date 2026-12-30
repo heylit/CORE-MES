@@ -3350,13 +3350,23 @@ export const adimKalani = (hedef: number, s: AdimSayimi | undefined): number => 
 export interface HataliIzKaydi { id: number; adet: number; karar: string | null; kararZamani: string | null }
 export interface HataliIzi { kayitId: number | null; rework?: boolean; islenen: number; kayitlar: readonly HataliIzKaydi[] }
 export interface RedParca { kayitId: number; adet: number; zaman: string }
+export interface BekleyenParca { kayitId: number; adet: number }
 export interface RaftakiHatali { raftaHatali: number; redler: RedParca[] }
 export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
-  const redler: RedParca[] = [];
+  const { raftaHatali, redler } = raftakiDokum(adimlar);
+  return { raftaHatali, redler };
+}
+// 5717: raftaki hatalının red dışındaki kaydı (kararını bekleyen, rework'te daha işlenmemiş): kendi lotuna ayrılmış olan serbestten çıkmıştır.
+export const raftakiBekleyenler = (adimlar: readonly HataliIzi[]): BekleyenParca[] => raftakiDokum(adimlar).bekleyenler;
+function raftakiDokum(adimlar: readonly HataliIzi[]): RaftakiHatali & { bekleyenler: BekleyenParca[] } {
+  const redler: RedParca[] = [], bekleyenler: BekleyenParca[] = [];
   const reworkteDusen = (k: HataliIzKaydi): number => adimlar.filter((a) => a.kayitId === k.id && a.rework === true)
     .reduce((t, a) => t + a.islenen + a.kayitlar.reduce((n, x) => n + (x.karar === 'hurda' ? x.adet : reworkteDusen(x)), 0), 0);
   const rafta = (k: HataliIzKaydi): number => {
-    if (k.karar === null) return k.adet;
+    if (k.karar === null) {
+      bekleyenler.push({ kayitId: k.id, adet: k.adet });
+      return k.adet;
+    }
     if (k.karar === 'red') {
       if (k.kararZamani !== null) redler.push({ kayitId: k.id, adet: k.adet, zaman: k.kararZamani });
       return k.adet;
@@ -3365,10 +3375,11 @@ export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
     const tekrar = adimlar.filter((a) => a.kayitId === k.id && a.rework !== true);
     const yeniden = tekrar.flatMap((a) => a.kayitlar);
     const islenmeyen = Math.max(0, k.adet - reworkteDusen(k) - tekrar.reduce((t, a) => t + a.islenen, 0) - yeniden.reduce((t, x) => t + x.adet, 0));
+    if (islenmeyen > 0) bekleyenler.push({ kayitId: k.id, adet: islenmeyen });
     return islenmeyen + yeniden.reduce((t, x) => t + rafta(x), 0);
   };
   const raftaHatali = adimlar.filter((a) => a.kayitId === null).flatMap((a) => a.kayitlar).reduce((t, k) => t + rafta(k), 0);
-  return { raftaHatali, redler };
+  return { raftaHatali, redler, bekleyenler };
 }
 
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk

@@ -463,7 +463,7 @@ export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: numbe
 export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<string | null> => servis.kaliteAkisinda(db, g.kisiId, () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export async function karantinaKarari(db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarariVeIlerleme> {
-  const { ilerlet, ...sonuc } = await akistan(db, 'kalite', () => servis.karantinaKarariVeIlerleme(db, g));
+  const { ilerlet, ...sonuc } = await cozumKapsaminda(db, () => akistan(db, 'kalite', () => servis.karantinaKarariVeIlerleme(db, g)));
   // Partilerin payı, kararı verilen parça yerine konup yola çıktıktan sonra ayrılır: iki adım parçayı kaynak lotta arar.
   if (ilerlet === null) return servis.kaliteAkisinda(db, g.kisiId, () => Promise.resolve({ ...sonuc, ilerlet }));
   return {

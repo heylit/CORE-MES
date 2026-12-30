@@ -421,6 +421,18 @@ export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number, redDahil = fals
       WHERE h.is_emri_id = $1 AND h.iptal_zamani IS NULL AND (((h.karar IS NULL OR h.karar = 'rework') AND k.durum IN ('taslak', 'planli', 'basladi')) OR ($2 AND h.karar = 'red'))
       ORDER BY h.id`, [isEmriId, redDahil]);
 
+// 5717: işin reddedilmiş hatalı kayıtları ve parçanın ayrıldığı adımın istasyonu.
+// sahipEmirId: parçanın bugünkü işi; kapanan kolun ayrılanı üst işe dönmüştür.
+export interface ReddedilenHatali { kayitId: number; uretimEmriId: number; hedefEmirId: number; isEmriId: number; istasyonId: number | null; adet: number; zaman: string; sahipEmirId: number }
+export const reddedilenHatalilar = (db: Db, emirIdleri: readonly number[]): Promise<ReddedilenHatali[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT h.id::int AS "kayitId", i.uretim_emri_id AS "uretimEmriId", h.hedef_emir_id AS "hedefEmirId", h.is_emri_id AS "isEmriId", i.istasyon_id AS "istasyonId", h.adet, ${ISO('h.karar_zamani')} AS zaman,
+            (WITH RECURSIVE z AS (SELECT e.id, e.ust_emir_id, e.durum, 1 AS sira FROM uretim_emri e WHERE e.id = h.hedef_emir_id
+              UNION ALL SELECT u.id, u.ust_emir_id, u.durum, z.sira + 1 FROM z JOIN uretim_emri u ON u.id = z.ust_emir_id WHERE z.durum IN ('iptal', 'bitti'))
+             SELECT id FROM z ORDER BY sira DESC LIMIT 1) AS "sahipEmirId"
+       FROM uretim_emirleri_is_emri i JOIN uretim_emirleri_hatali_kaydi h ON h.is_emri_id = i.id
+      WHERE i.uretim_emri_id = ANY($1::int[]) AND h.karar = 'red' AND h.iptal_zamani IS NULL ORDER BY h.karar_zamani, h.id`, [[...emirIdleri]]);
+
 // 5072: hurda kararı alan parçaların kalite adımı (hurdası orada sayılır) ve parçanın ayrıldığı hatalı adım.
 export const hurdaKararlari = (db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; hataliIsEmriId: number }[]> =>
   db.sorgu(

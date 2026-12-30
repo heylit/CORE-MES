@@ -38,20 +38,20 @@ describe('5654, 5664 hatalı ayrılan parça ve bakılacak işler (gerçek Postg
   });
 
   // Parça başına 2 birim malzeme: kırmızıya geçen miktar adede çevrilir.
-  for (const lotlu of [false, true]) test(`5664: elle ayrılıp reddedilen parça, lot akışı ${lotlu ? 'açık: kendi lotunda kırmızıdır, satır çıkmaz' : 'kapalı: serbest kalır, satır durur'}`, async () => {
+  for (const lotlu of [false, true]) test(`5664: elle ayrılıp reddedilen parça, lot akışı ${lotlu ? 'açık: kendi lotunda' : 'kapalı: durduğu satırda'} kırmızıdır, satır çıkmaz`, async () => {
     const e = await t.ac({ es: true, baslat: 10, birim: '2', ...(lotlu ? { lotlu: true as const } : {}) });
     await t.yurut(e, '10+8');
     await t.bitir(e.id, await t.isEmriNo(e.id, 10));
     await t.adimaBasla(e, 20);
     await t.yurut(e, '20+3');
     await t.hataliKarari(await t.ayir(e.id, 1), 'red');
-    assert.equal((await t.halde(10))[2], lotlu ? 2 : 0, 'reddedilenin kırmızısı');
+    assert.equal((await t.halde(10))[2], 2, 'reddedilenin kırmızısı');
     const satirlar = async () => (await liste(e)).map((s) => [s.neden, s.opNo, Number(s.miktar)]);
     await t.yurut(e, '20+4');
-    assert.deepEqual(await satirlar(), lotlu ? [] : [['gecmis', 15, 1]]);
+    assert.deepEqual(await satirlar(), []);
     await t.adimaBasla(e, 30);
     await t.yurut(e, '30+7');
-    assert.deepEqual(await satirlar(), lotlu ? [] : [['gecmis', 15, 1]], 'iş bitince de aynı');
+    assert.deepEqual(await satirlar(), [], 'iş bitince de aynı');
   });
 
   test('5664: kabul edilen parça OP 20 sağlamıdır; ayrılanın sayımının geri alınması karışma, ilerlemesi erken geçiş sayılmaz', async () => {

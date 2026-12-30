@@ -634,10 +634,8 @@ export async function konumAdaylari(
   db: Db, ek: TasinanEkKonumlari, konumId: number, malzemeId: number, statuId: number | null, uretimEmriId: number, tumKalite: boolean,
   kollar: readonly number[],
 ): Promise<Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>> {
-  if (!ek.yalnizEmrinBiraktigi.has(konumId)) {
-    return (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
-  }
   const satirlar = (await uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+  if (!ek.yalnizEmrinBiraktigi.has(konumId)) return satirlar;
   if (satirlar.length === 0) return [];
   // Risk n1 (4335): üste birleşmiş kolun öncül istasyona bıraktığı parça da emrinkidir. 4728: kardeş kolun aldığı ikinci kez alınamaz.
   const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], await sinirAilesi(db, uretimEmriId, [uretimEmriId, ...kollar]), konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));

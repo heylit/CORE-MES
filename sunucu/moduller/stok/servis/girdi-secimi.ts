@@ -325,7 +325,7 @@ async function kendiParcasiOnce(db: Db, adaylar: readonly DusumAdayi[], malzemeI
 // alınır (4980: ilk satırdaki sahipsiz parça, sonraki lottaki kendi parçanın yerine geçmez). payli: miktarı emir paylarından bulunan satırda, payı bu emrin sayılan öteki emirler (parcaninEmirleri).
 // ortulu (4919): seçilenin, bakiyede görünmeyen kısmı. kendi (5059): işin yalnız kendi payı; üstünün ve kollarının payı bugünkü sınırla kalır.
 type DusumAdayi = GirdiKaynagi & { payli?: readonly number[]; ortak?: true; kendi?: true; musterinin?: true };
-type SecilenGirdi = DusumAdayi & { miktar: bigint; ortulu?: bigint };
+export type SecilenGirdi = DusumAdayi & { miktar: bigint; ortulu?: bigint };
 export const gorunenMiktar = (a: SecilenGirdi): bigint => a.miktar - (a.ortulu ?? 0n);
 async function emrinAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, satirlar: readonly GirdiKaynagi[], kollar: readonly number[], g: { tekIs?: boolean } = {}): Promise<DusumAdayi[]> {
   const dusen = (await emreDusenKaynaklar(db, [{ malzemeId, statuId, emirler: [y.uretimEmriId, ...kollar], kaynaklar: kartOnce(satirlar, y.kart) }], g))[0]!;

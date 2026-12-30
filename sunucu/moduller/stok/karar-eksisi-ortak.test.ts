@@ -268,10 +268,12 @@ export function kararEksisiOrtami(onek: string) {
     return { toplam: s!.toplam, ayrilan: s!.ayrilan, fis: s!.fis };
   };
   // Teslim alma toplamı, ayrılanları ve Logo fişinin netini değiştirmez.
-  const alindi = async (t: Teslim, miktar: number | string): Promise<void> => {
+  // red: gelenden kırmızıya alınan parça işin ayrılanından çıkar (5717).
+  const alindi = async (t: Teslim, miktar: number | string, red = false): Promise<void> => {
     const once = await denge();
     await olur(istek('alan', 'POST', `/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: String(miktar) }));
-    assert.deepEqual(await denge(), once);
+    const sonra = await denge();
+    assert.deepEqual(red ? { ...sonra, ayrilan: once.ayrilan } : sonra, once);
   };
   // girdi: OP 10 hâlinin frezedeki [lotlu, lotsuz] miktarı. urun: OP 20 hâlinin duranı. cikis: OP 20 hâlinden geri alınmamış sarf ve hurda.
   const durum = async () => {

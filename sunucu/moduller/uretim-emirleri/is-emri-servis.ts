@@ -327,6 +327,7 @@ import {
   planaAlIhlali,
   projeZorunluMu,
   netHazirlikMs,
+  raftakiBekleyenler,
   raftakiHatali,
   refakatIhlali,
   refakatQrMetni,
@@ -379,6 +380,7 @@ import type {
   IsEmriKaynakTuru,
   KolDurumu,
   OnculTuru,
+  BekleyenParca,
   RaftakiHatali,
   UretimYeri,
 } from './kurallar.ts';
@@ -4579,7 +4581,7 @@ export async function adimHedefleri(db: Db, emirIdleri: readonly number[], uyar:
 // geçtiği emirler (adımın emri ve kolları), elle çıkış onlardan birine yazılmış olabilir. Dal çarpanı yazılmamış alt düğümde çarpan düğümün
 // kök başına adedidir (ilerleme hesabıyla aynı).
 // sayilan: adımın tükettiği adet, sayımın ayrı ayrı yuvarladığı iki akışta (hurda ve ötekiler); kalanın miktarı bunların devamıdır.
-export interface AcikAdimKalani extends RaftakiHatali { kalan: number; sayilan: { saglam: number; hurda: number }; emirler: readonly number[]; islenen: IslenenParca | null; oncekiler: readonly AyniYerdekiOnceki[] }
+export interface AcikAdimKalani extends RaftakiHatali { bekleyenler: BekleyenParca[]; kalan: number; sayilan: { saglam: number; hurda: number }; emirler: readonly number[]; islenen: IslenenParca | null; oncekiler: readonly AyniYerdekiOnceki[] }
 // 4852: adımın istasyonunda bu işle işlenmiş parça (kollar ve tekrarlar dahil). Hâl değiştirmeyen adımda parça stokta girdisiyle aynı satırda
 // durur; hangisinin ileri gittiği stoktan okunur: adimlar aynı işi yapan adımlar, sonrakiler parçayı oradan alabilecek sonraki adımlar.
 export interface IslenenParca { adet: number; adimlar: number[]; emirler: number[]; sonrakiler: number[] }
@@ -4611,7 +4613,7 @@ export async function acikAdimKalanlari(db: Db, emirIdleri: readonly number[]): 
     const hedef = hedefler.get(i.uretimEmriId)?.get(i.sira);
     const iz = izler.get(i.id) ?? [];
     return hedef === undefined ? [] : [[i.id, {
-      kalan: adimKalani(hedef, sayaclar.get(i.id)), sayilan: { saglam: adimTuketimi(sayaclar.get(i.id)) - (sayaclar.get(i.id)?.hurda ?? 0), hurda: sayaclar.get(i.id)?.hurda ?? 0 }, ...raftakiHatali(iz),
+      kalan: adimKalani(hedef, sayaclar.get(i.id)), sayilan: { saglam: adimTuketimi(sayaclar.get(i.id)) - (sayaclar.get(i.id)?.hurda ?? 0), hurda: sayaclar.get(i.id)?.hurda ?? 0 }, ...raftakiHatali(iz), bekleyenler: raftakiBekleyenler(iz),
       emirler: [...new Set([i.uretimEmriId, ...iz.flatMap((x) => [x.emirId, ...x.kayitlar.map((k) => k.hedefEmirId)])])],
       islenen: islenenler.get(i.id) ?? null, oncekiler: oncekiler.get(i.id) ?? [],
     }] as const];
