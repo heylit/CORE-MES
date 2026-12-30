@@ -2194,13 +2194,14 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
 
 // 5198: emrin bu adımda kullanacağı adet: kendi adedi ve ileride ondan ayrılmış partilerinki (adım onlar için de burada yapılır). Adım hatalı
 // parçanın ayrıldığı işinkiyse kol o adımı kendi adedi kadar kullanır; parça saymayan eski kolun adedi mamuldür.
-export async function adimdakiPay(db: Db, isEmriId: number, emirId: number): Promise<number> {
+// ayrilan: hatalı kolla adetten düşmüş parça (`hataliyaAyrilanlar`); pay onunla istenirse verilir.
+export async function adimdakiPay(db: Db, isEmriId: number, emirId: number, ayrilan = 0): Promise<number> {
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
   const emir = await s.ustEmirBul(db, emirId);
   if (adim === undefined || emir === null) return emir?.adet ?? 0;
-  if (adim.uretimEmriId !== emirId) return emir.parcaCarpani === null ? dalBasiAdedi(emir.adet, adim) : emir.adet;
+  if (adim.uretimEmriId !== emirId) return emir.parcaCarpani === null ? dalBasiAdedi(emir.adet + ayrilan, adim) : emir.adet + ayrilan;
   const partiler = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId);
-  return dalBasiAdedi(emir.adet + kolIcinYapilan(partiler, await s.isEmirleriGetir(db, [emirId]), adim.sira), adim);
+  return dalBasiAdedi(emir.adet + ayrilan + kolIcinYapilan(partiler, await s.isEmirleriGetir(db, [emirId]), adim.sira), adim);
 }
 
 // 5164: emrin parça sayan kolları bu adımda: işledikleri emrin adımından düşer (adımın birimiyle); islemeyen, adımı emirde yapılan kollardır.
