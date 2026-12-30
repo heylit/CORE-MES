@@ -4,6 +4,7 @@ import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Girdi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, tarih as tarihMetni } from '../bicim.ts';
 import { turAdi } from './gorunum.ts';
+import { LotDagilimi, type BolmeLotlari } from './LotDagilimi.tsx';
 import {
   AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, kolAdimiSec, kolOlur, partiBasinaDoldur, partiSayisiylaDoldur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
   type EmirAdimi,
@@ -94,6 +95,8 @@ interface Ozellikler {
   // 4323 D3b: ana emrin teslimi (boş parti teslimi bunu alır) ve siparişin teslim takvimi (varsa "Teslim takviminden doldur").
   anaTeslim?: string | null;
   takvim?: readonly { takvimId: number; adet: number; termin: string }[];
+  // 5500: parça birden çok lottaysa partilerin alacağı lotlar.
+  lotlar?: BolmeLotlari;
 }
 // durum: ürünün rotaları (yeni emir formundaki ve ayrıntıdaki aynı sorgu). tekRota: ürünün tek rotası varsa salt okunur metin.
 // ana: ana emrin rotası ve revizyonu (sonuç tablosunun ilk satırı). coz: partinin türü ve elle seçimi için sunucunun kuralıyla çözülmüş rota.
@@ -110,7 +113,7 @@ const adimKisaltmasi = (opdefs: DurumCevabi['opdefs'], a: EmirAdimi | undefined)
   (a ? opdefs?.find((d) => d.id === a.opId)?.abbr ?? a.ad : '?');
 
 export function BolmePaneli({
-  yeni, anaTur, girdi, adimlar, baslamis, opdefs, istasyonlar, deger: b, degistir, gonder, vazgec, mesgul = false, rota, yeniEmirAc, anaTeslim = null, takvim = [],
+  yeni, anaTur, girdi, adimlar, baslamis, opdefs, istasyonlar, deger: b, degistir, gonder, vazgec, mesgul = false, rota, yeniEmirAc, anaTeslim = null, takvim = [], lotlar,
 }: Ozellikler) {
   const nedenKimligi = useId();
   // Tür değişince rotası boşa dönen partiler: satırda canlı not (sessiz sıfırlama olmaz).
@@ -124,6 +127,7 @@ export function BolmePaneli({
   const turler: { k: BolmeTuru; baslik: string; simge?: 'layers' | 'route' }[] = [
     ...(yeni ? [{ k: 'tek' as const, baslik: 'Tek emir' }] : []), { k: 'parti', baslik: 'Partilere böl', simge: 'layers' }, { k: 'kol', baslik: 'Kol ayır', simge: 'route' },
   ];
+  const lotEngeli = lotlar?.engel ?? null;
   const kalanMetni = r?.kalan === null || r?.kalan === undefined ? '' : sayi(r.kalan);
   const kalan = <Girdi etiket="Ana emirde kalan" readOnly tabIndex={-1} value={kalanMetni} />;
   const dagitilmayan = <Girdi etiket="Dağıtılmayan" readOnly tabIndex={-1} value={r?.hazir ? kalanMetni : ''} />;
@@ -165,7 +169,7 @@ export function BolmePaneli({
   const ilkFarkli = farkliPartiler[0];
   const ilkFarkliAdet = ilkFarkli === undefined ? '' : b.partiler[ilkFarkli] ?? '';
   const yeniEmirNedeni = ilkFarkli === undefined ? '' : `Parti ${String(ilkFarkli + 1)} yeni emir olarak açılmalı`;
-  const kapali = ayrilamaz || gondermeEngeli !== null;
+  const kapali = ayrilamaz || gondermeEngeli !== null || lotEngeli !== null;
   const turSecimi = (etiket: string, deger: string, sec: (t: string) => void, ad?: string) => (
     <Secim etiket={etiket} aria-label={ad} value={deger} bosSecenek={anaGibi} secenekler={TUR_SECENEKLERI.filter((t) => t.deger !== anaTur)} onChange={(o) => { sec(o.target.value); }} />
   );
@@ -396,6 +400,7 @@ export function BolmePaneli({
           ayri={(k) => (b.tur === 'parti' && k > 0 && farkliPartiler.includes(r.siralar[k - 1] ?? -1) ? cozulen(r.siralar[k - 1]!) : null)}
         />
       )}
+      {lotlar !== undefined && <LotDagilimi {...lotlar} />}
       {!yeni && (b.tur === 'parti' || b.tur === 'kol') && (
         <div className="tc-rr3-satir">
           <Dugme
@@ -410,7 +415,7 @@ export function BolmePaneli({
             </Dugme>
           )}
           <Dugme onClick={vazgec}>Vazgeç</Dugme>
-          {kapali && <span id={nedenKimligi} className="tc-rr3-neden">{ayrilamaz ? yeniEmirNedeni : gondermeEngeli}</span>}
+          {kapali && <span id={nedenKimligi} className="tc-rr3-neden">{ayrilamaz ? yeniEmirNedeni : gondermeEngeli ?? lotEngeli}</span>}
         </div>
       )}
     </div>

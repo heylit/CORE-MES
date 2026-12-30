@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
+import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 import { kendiLotuYollari } from './kendi-lotu-ortak.test.ts';
 import { ayirmadanDus, korunanMiktar } from './kurallar.ts';
@@ -102,15 +103,15 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     for (const bolunmus of [false, true]) {
       const a = await depoda();
       const [b, d] = [await bekleyenIs(a.ham, 10), await bekleyenIs(a.ham)];
-      const isler = [a, b, d];
       for (const x of [b, d]) await t.lotluVer(x.id, a.ham, '45');
-      // Bölünmüş işin lotu ana işin, ayrılanı kolundur.
+      // Bölünmüş işin 45'inin 25'i ana işin, 20'si kolun lotundadır; ayrılanın hepsi kolun adınadır.
       const dKolu = bolunmus ? await t.kolAyir(d.id, 1, 4) : d.id;
       await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1 AND miktar > 0', [a.ham, await goz()]);
       await s().sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [a.ham]);
       for (const [e, m] of [[a.id, 45], [b.id, 90], [dKolu, 45]] as const) await yanlisAyir(a.ham, e, m);
-      for (const x of isler) {
-        oldu(await alir(x, '45'));
+      const alinan: [Dizi, string][] = [[a, '45'], [b, '45'], ...(bolunmus ? [[d, '25'], [{ ...d, id: dKolu }, '20']] as [Dizi, string][] : [[d, '45']] as [Dizi, string][])];
+      for (const [x, m] of alinan) {
+        oldu(await alir(x, m));
         assert.deepEqual(await ayrilan(a.ham, a.id, b.id, dKolu), [45, 45, 45], `bölünmüş: ${bolunmus}`);
       }
     }
@@ -239,14 +240,16 @@ describe('stok: işin kendi lotu, lot akışı açık (gerçek PostgreSQL)', { t
     await dagit(a.ham);
     assert.deepEqual(await ayrilan(a.ham, b.id), [0]);
   });
-  test('Y9: bölünen işte ana işin lotu bütün kolların ihtiyacı kadar korunur', async () => {
+  test('Y9: bölünen işte ana işin ve kolun lotu ihtiyaçları kadar korunur', async () => {
     const a = await depoda();
-    await t.kolAyir(a.id, 1, 4);
+    const kol: Dizi = { ...a, id: await t.kolAyir(a.id, 1, 4) };
     const b = await bekleyenIs(a.ham);
     await dagit(a.ham);
     assert.deepEqual(await ayrilan(a.ham, b.id), [0]);
     await yanlisAyir(a.ham, b.id, 45);
-    oldu(await alir(a, '45'));
+    oldu(await alir(a, '25'));
+    assert.deepEqual(await ayrilan(a.ham, b.id), [20]);
+    oldu(await alir(kol, '20'));
     assert.deepEqual(await ayrilan(a.ham, b.id), [0]);
   });
   test('Y10: sayım ile ayırma aynı anda, 20 tur: eksi ve karşılıksız ayırma yok', async () => {

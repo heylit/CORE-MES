@@ -153,6 +153,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     }), [emirSiparisSatirlari, sevkiyat.acikFasonGidisiVarMi, sevkiyat.acikUrunSevkliEmirler, sevkiyat.emirlerinSevkDurumu, stok.kopmadaKaybolanlar, stok.kopmaAraParcalari, stok.kopmaAraParcaCikar]
       .every((f) => typeof f === 'function') ? kopmaEngelleri : undefined),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
+    // Dinleyicilerin ilki: parçası ayrılan partinin planı ve terminal iletisi yeni lotla kurulur.
+    bag('adım bitti -> stok, partilerin lot payı', uretimEmirleri.adimBittiDinle, stok.adimBittiYansit),
+    bag('fason tamamlandı -> stok, partilerin lot payı', uretimEmirleri.fasonTamamlandiDinle, stok.adimBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),
     bag('fason hareketi -> sevkiyat', uretimEmirleri.fasonHareketiDinle, sevkiyat.fasonHareketiYansit),

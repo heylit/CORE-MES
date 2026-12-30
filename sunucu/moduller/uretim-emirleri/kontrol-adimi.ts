@@ -23,9 +23,9 @@ export async function kontrolAdiminiBitir(
 ): Promise<void> {
   await s.isEmriBitir(db, adim.id, saglam, an);
   if (bitince !== undefined) await bitince();
-  await adimBittiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, kisiId });
   // 4514 b: kontrol adımının sayımı yoktur; ardılın gireni kapanış sağlamıdır, sınırlı ardıl uzlaşır.
   await stokUzlastir(db, { uretimEmriId: emirId, kisiId, istasyonId: null }, adim.sira);
+  await adimBittiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, kisiId });
   const guncel = await s.isEmirleriGetir(db, [emirId]);
   if (siradakiIsEmri(guncel) !== null) {
     await siradakiIstasyonuYaz(db, emirId);

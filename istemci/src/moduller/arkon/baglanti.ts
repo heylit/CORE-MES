@@ -1,7 +1,7 @@
 // Arkon MES değiştirilmeden TMI içinde çalışır. Arkon kendi sunucusuyla konuştuğunu sanır: istekleri sanal bir sunucu
 // adresine gider, bu katman onları TMI'nin /api/arkon uçlarına çevirir. Oturum TMI'nindir (çerez); Arkon'a ayrı giriş yoktur.
 import type {
-  AnomaliCevabi, AnomaliIstatistikCevabi, AnomaliOlaylariCevabi, EksikIslerCevabi, EksikIslerimCevabi, OperatorOzetiCevabi, ArkonBenCevabi, ArkonKisi, ArkonKisilerCevabi, ArkonMalzemelerCevabi, BelgeCevabi, BelgeYazCevabi, BelgelerCevabi,
+  AnomaliCevabi, AnomaliIstatistikCevabi, AnomaliOlaylariCevabi, EksikIslerCevabi, EksikIslerimCevabi, OperatorOzetiCevabi, BitisEksigiCevabi, SayarakBitirCevabi, ArkonBenCevabi, ArkonKisi, ArkonKisilerCevabi, ArkonMalzemelerCevabi, BelgeCevabi, BelgeYazCevabi, BelgelerCevabi,
   CalismaDevralRedAyrintisi, EksikDosyaCevabi, HazirVeriBulCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, KayitlarCevabi, MakineAyrimlariCevabi, MakineDoluRedAyrintisi, KuralGecisiRedAyrintisi, MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi,
   RefakatKartlariCevabi, YansimaYenidenCevabi,
 } from '#paylasilan/sozlesme/arkon.ts';
@@ -277,6 +277,8 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
   if (ilk === 'anomali-olaylari' && g.yontem === 'GET') return tamam(await istemci.get<AnomaliOlaylariCevabi>('/arkon/anomali-olaylari'));
   // Eksik iş (kart 2421 c): anomali sayfası ve terminaldeki Girilmemiş işlerim.
   if (ilk === 'eksik-isler' && g.yontem === 'GET') return tamam(await istemci.get<EksikIslerCevabi>('/arkon/eksik-isler'));
+  if (ilk === 'bitis-eksigi' && g.yontem === 'GET') return tamam(await istemci.get<BitisEksigiCevabi>(`/arkon/bitis-eksigi?paket=${encodeURIComponent(g.sorgu.get('paket') ?? '')}`));
+  if (ilk === 'sayarak-bitir' && g.yontem === 'POST') return tamam(await istemci.post<SayarakBitirCevabi>('/arkon/sayarak-bitir', { ...(govdeyiOku(g.govde) as object), kaynak }, BELIRSIZ_SAYILMAZ));
   if (ilk === 'eksik-islerim' && g.yontem === 'GET') return tamam(await istemci.get<EksikIslerimCevabi>('/arkon/eksik-islerim'));
   if (ilk === 'anomali-istatistik' && g.yontem === 'GET') {
     // Yalnız dönem ve tarih geçer; doğrulamayı TMI ucu yapar.

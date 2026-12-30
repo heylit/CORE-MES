@@ -10,6 +10,7 @@ import {
 import type { DonenHaller, GirdiKusuru, SartliDonus, UrunGirisi } from '../gecen-karar-kurallar.ts';
 import { binde, iptalKartIletisi, refakatSayimEngeli } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
+import { emirAilesi } from './kol-emri.ts';
 import { bugunkuLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { kilitliEksik } from './ortak.ts';
@@ -49,10 +50,9 @@ export async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId:
     : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
   // Kolda yeniden hatalı bulunan parça ayrı bir kola geçer; ayrıldığı lot kardeş kolundur.
-  // Malzemesi iş bölünmeden verilen partide lot, partinin de üstündeki iştedir.
+  // Payı henüz ayrılmamış partide lot, partinin üst işlerinden birindedir.
   const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && ustEmirId !== null
-    && (r.uretimEmriId === ustEmirId || (await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId
-      || (await uretimEmriOzeti(db, ustEmirId))?.ustEmirId === r.uretimEmriId);
+    && ((await uretimEmriOzeti(db, r.uretimEmriId))?.ustEmirId === ustEmirId || (await emirAilesi(db, [uretimEmriId])).ustleri(uretimEmriId).includes(r.uretimEmriId));
   // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
   const kolLotu = r !== null && r.uretimEmriId !== uretimEmriId && r.uretimLotNo !== null && (await emrinBirlesmisKollari(db, uretimEmriId)).includes(r.uretimEmriId);
   const engel = ustLotu || kolLotu ? (r.durum === 'iptal' ? iptalKartIletisi(r) : null) : refakatSayimEngeli(r, uretimEmriId, ustEmirId);

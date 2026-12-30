@@ -1,5 +1,7 @@
 // Emir tamamlama, bitiş, iptal, bölünme, birleşme ve üst pay.
 import type { Db } from '#cekirdek/db.ts';
+import { lotSecimi, lotuGeriVer, partiPaylariniAyir } from './bolunen-lot.ts';
+import { ailedeEksileriKapat } from './kardes-kapanisi.ts';
 import {
   bagimliKayit,
   bulunamadi,
@@ -12,7 +14,7 @@ import { type Kullanici, islemVarMi } from '#cekirdek/yetki.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { kapsamDisiysaReddet, kisininKapsami } from '#cekirdek/kapsam.ts';
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
-import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   EmirTamamlaKomutu,
   EmirTamamlamaCevabi,
@@ -21,6 +23,7 @@ import type {
 import { istasyonGetir, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
+  type BolmeLotSecimi,
   adimdakiAdet,
   adimdakiPay,
   bilesenIkameleri,
@@ -304,9 +307,12 @@ export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisi
     // 4940: kapanış ayrılandan önce: gönderme de önce bakiyeyi, sonra ayrılanı kilitler.
     await kolDonunceEksiyiKapat(db, olay.kisiId, ust.id);
     await ayrilaniTasi(db, olay.uretimEmriId, ust.id, olay.kisiId, 'Kol iptal', 'kol-iptal');
+    await lotuGeriVer(db, { partiId: olay.uretimEmriId, kisiId: olay.kisiId });
   }
   await emirKapandi(db, olay.uretimEmriId, olay.kisiId, 'Emir iptal edildi');
   await hurdayiKardestenDus(db, olay.kisiId, olay.uretimEmriId);
+  // İptal edilen parti artık beklenmez: kardeşin onun parçasını bekleyen eksisi şimdi kapanır.
+  if (ustId !== null) await ailedeEksileriKapat(db, olay.kisiId, [ustId]);
   await sorgular.emrinAcikRefakatPartileriniKapat(db, olay.uretimEmriId, olay.kisiId);
 }
 // 4641 D2 (Risk D2 kod): Hatalı -1 kolu iptal yazar (emir iptal olayı yok); bölmede kola geçen ayrılan üste döner.
@@ -314,6 +320,7 @@ export async function kolGeriAlindiYansit(db: Db, olay: { uretimEmriId: number; 
   await elleHamGeriVer(db, olay);
   await kolDonunceEksiyiKapat(db, olay.kisiId, olay.hedefEmirId);
   await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Kol iptal', 'kol-iptal');
+  await lotuGeriVer(db, { partiId: olay.uretimEmriId, kisiId: olay.kisiId, hedefEmirId: olay.hedefEmirId });
 }
 // Birleşen partinin ayrılanı üretimin sürdüğü üst emre geçer: malzeme başka emre kaymaz. Kaynağın bekleme isteği ve refakat kartları da hedefe geçer.
 // 4673: elle üst emrine dönen partinin açık isteği iptaldeki gibi düşer (istekleriKapat).
@@ -324,7 +331,13 @@ export async function emirBirlestiYansit(db: Db, olay: { uretimEmriId: number; h
   await elleHamBirlestir(db, olay);
   await kolDonunceEksiyiKapat(db, olay.kisiId, olay.hedefEmirId);
   await ayrilaniTasi(db, olay.uretimEmriId, olay.hedefEmirId, olay.kisiId, 'Parti birleşti', 'birles');
-  if (olay.istekleriKapat === true) await emrinIstekleriniKapat(db, olay.uretimEmriId, olay.kisiId);
+  if (olay.istekleriKapat === true) {
+    await emrinIstekleriniKapat(db, olay.uretimEmriId, olay.kisiId);
+    await lotuGeriVer(db, { partiId: olay.uretimEmriId, kisiId: olay.kisiId, hedefEmirId: olay.hedefEmirId });
+  }
+  // Tekrar işlenen parça işe döndü: bekleyen pay varsa partilerindir.
+  await partiPaylariniAyir(db, { uretimEmriId: olay.hedefEmirId, kisiId: olay.kisiId });
+  await ailedeEksileriKapat(db, olay.kisiId, [olay.hedefEmirId]);
 }
 // Emrin bütün ayrılanı başka emre geçer (kaldır ve ayır kaydı çifti, neden "<ön ek>: <kaynak> -> <hedef>").
 async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: number, onEk: string, payNedeni: PayNedeni): Promise<void> {
@@ -343,7 +356,13 @@ async function ayrilaniTasi(db: Db, kaynakId: number, hedefId: number, kisiId: n
 // ayrılıdır. Kolun ilk adımının sayımda düşeceği payı (adimGirdiPayi, sayımla aynı plan) üstün ayrılanından kola geçer; üstte daha azı varsa
 // o kadarı (toplam korunur, Risk D2 koşul 1). Kilit malzeme başına artan sırayla, satır kilitten sonra okunur (Risk D2 koşul 2, d1).
 // Devir yalnız buradadır: hatalı parçanın -W payı (D7c2) partiyi taşır, ayrılana dokunmaz (Risk D2 koşul 3).
-export async function emirBolunduYansit(db: Db, olay: { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number; ayrildigiIsEmriId?: number; hatali?: true }): Promise<void> {
+type BolunduOlayi = { uretimEmriId: number; kolEmirId: number; adet: number; kisiId: number; ayrildigiIsEmriId?: number; hatali?: true; lotlar?: readonly BolmeLotSecimi[]; oneriAl?: (g: BolmeLotGrubu[]) => void };
+export async function emirBolunduYansit(db: Db, olay: BolunduOlayi): Promise<void> {
+  await kolunAyrilani(db, olay);
+  // Hatalı parça payını kendi lotuyla (-H, kararda -W) alır.
+  if (olay.hatali !== true) await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId, bolme: true, yeniler: [olay.kolEmirId], ...lotSecimi(olay) });
+}
+async function kolunAyrilani(db: Db, olay: BolunduOlayi): Promise<void> {
   await elleHamPaylastir(db, { uretimEmriId: olay.uretimEmriId, bolunenler: [{ emirId: olay.kolEmirId, adet: olay.adet }], kisiId: olay.kisiId });
   const ilk = (await uretimEmriOzeti(db, olay.kolEmirId))?.siradakiIsEmriId ?? null;
   if (ilk === null) return;

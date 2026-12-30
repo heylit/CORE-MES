@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirSayim, hataliKarariVer, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 import { DUZ, gecKararOrtami, ONCULLU } from './gec-karar-ortak.test.ts';
 import type { Ayrilan } from './hatali-parca-elle-ortak.test.ts';
 import type { Is, Rota } from './malzemesiz-ilk-adim-ortak.test.ts';
@@ -35,7 +35,23 @@ export function bolunenKararOrtami(sema: string, lotlu: boolean) {
     const p = await bol(x, 'dağıt', 2);
     return { x, ...p, h: await t.hataliylaBitir(p.parti, 5 - hatalilar.reduce((n, m) => n + m, 0), ...hatalilar) };
   };
-  return { ...t, bol, kararVer, parcalar, dagitilmis };
+  // İşin önünde duran her lotun kartı ayrı okutulur; lotun önceki operasyondan çıkmış bütün parçası sayılır (5500).
+  const kartlarlaSay = async (x: Is, e: number, op: number): Promise<void> => {
+    const lotlar = await t.o().sahip.sorgu<{ kart: number; adet: number }>(
+      `SELECT p.refakat_partisi_id::int AS kart, (sum(b.miktar) / 5)::float8 AS adet FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN recete_rota_statu s ON s.id = b.statu_id
+        WHERE b.malzeme_id = $1 AND s.kaynak_adim LIKE '%' || $2 AND b.miktar > 0 GROUP BY p.refakat_partisi_id ORDER BY 1`, [x.ham, String(op - 10)]);
+    await t.makineVer(e);
+    await t.yolla((db) => emirBaslat(db, t.kim('operator'), e));
+    for (const [i, { kart, adet }] of lotlar.entries()) {
+      const say = (n: number) => t.yolla((db) => emirSayim(db, t.kim('operator'), e, { tur: 'saglam', adet: n, refakatPartisiId: kart }));
+      if (i > 0) { await say(adet); continue; }
+      await say(1);
+      await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), e, 'onay'));
+      if (adet > 1) await say(adet - 1);
+    }
+    await t.bitir(e);
+  };
+  return { ...t, bol, kararVer, parcalar, dagitilmis, kartlarlaSay };
 }
 
 // Rotalar ayrı dosyada koşar: hepsi bir arada yavaş makinede dosyanın süre sınırını aşıyor.
@@ -72,7 +88,9 @@ export function bolunenKararDenemeleri(sema: string, lotlu: boolean, rota: keyof
       await t.kalaniSay(parti, k === 'hurda' ? 4 : 5);
       // İkiye bölünen kol son operasyonda ana işe katılır.
       if (bolme === 'ikiye böl') for (const op of [10, 20, 30]) await t.say(oteki, op, 4);
-      await t.kalaniSay(oteki, bolme === 'dağıt' ? 4 : k === 'hurda' ? 8 : 9);
+      // Katılan partinin lotu ayrı kalır: son operasyonda iki kart okutulur.
+      if (lotlu && bolme === 'ikiye böl') await t.kartlarlaSay(x, oteki, 40);
+      else await t.kalaniSay(oteki, bolme === 'dağıt' ? 4 : k === 'hurda' ? 8 : 9);
       const son = await parcalar(x);
       const { 'ürün serbest': serbest = 0, 'ürün sartli': sartli = 0, ...artik } = son;
       assert.deepEqual(artik, {}, 'her hâlin toplamı sıfırdır');

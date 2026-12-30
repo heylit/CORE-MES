@@ -159,12 +159,12 @@ export function kararEksisiOrtami(onek: string) {
   const girisSec = (id: number, op10Yeri: number, sonraki: number) => o().sahip.sorgu(
     `INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) SELECT id, CASE op_no WHEN 10 THEN $2::int WHEN 20 THEN $3::int ELSE $4::int END, NULL FROM uretim_emirleri_is_emri
       WHERE uretim_emri_id = $1 AND op_no IN (10, 20, 30, 40) ON CONFLICT DO NOTHING`, [id, op10Yeri, freze.konum, sonraki]);
-  const basla = async (id: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBaslat(db, op, id)); };
+  const basla = async (id: number, kart?: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBaslat(db, op, id, undefined, undefined, undefined, kart === undefined ? undefined : { refakatPartisiId: kart, gerekce: null })); };
   const bitir = async (id: number, isEmriId?: number): Promise<void> => { const op = await kisi('operator'); await tx((db) => emirBitir(db, op, id, undefined, undefined, isEmriId)); };
-  const say = async (id: number, adet: number, tur: 'saglam' | 'hurda' = 'saglam'): Promise<void> => {
+  const say = async (id: number, adet: number, tur: 'saglam' | 'hurda' = 'saglam', kart?: number): Promise<void> => {
     const op = await kisi('operator');
     const neden = tur === 'hurda' ? { hurdaNedeniId: await ekle("SELECT id FROM hurda_nedeni WHERE kod = 'ORN-HN'") } : {};
-    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, id, sayimGovdesi.parse({ tur, adet, ...neden }), { ilkParca: 'gerekmez' })));
+    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, id, sayimGovdesi.parse({ tur, adet, ...neden, ...(kart === undefined ? {} : { refakatPartisiId: kart }) }), { ilkParca: 'gerekmez' })));
   };
   const op10 = async (e: Emir, adet: number): Promise<void> => { await basla(e.id); await say(e.id, adet); await bitir(e.id); };
   // OP 30 birleşmiş emirde sayılır.

@@ -126,6 +126,7 @@ import { acikIsMi, verilenIsLotu, kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { ikiMusteriliUyarisi } from './musteri-mali.ts';
 import { baskasininLotlari } from './parti-sahibi.ts';
 import { lotTasimasiniKilitle, rezerveyiAsmasin } from './rezerve.ts';
+import { lotunPaylariniAyir, lotuylaAlacaklar } from './bolunen-lot.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
 // Kutunun rozet sayısı: bana gelen yoldaki teslimler; başkasının işi olan sayılmaz (5350).
@@ -609,7 +610,8 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       guncelle: () => sorgular.teslimKapat(db, id, surum, { durum: 'teslim', alinan: miktar, redNedeni: null, hareketId, kisiId }),
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
-    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi);
+    const lotuyla = eksi === null ? new Set<number>() : await lotuylaAlacaklar(db, t);
+    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi.filter((x) => !lotuyla.has(x.birim.id)));
     // Hedefe yalnız alınan girmiştir; sayılanın fazlası kaynakta işin kendi eksisi kalır, gelecek parçasıyla kapanır.
     if (sayilan > 0n) await alinandanYerineKoy(db, kisiId, t, sayilan < binde(miktar) ? sayilan : binde(miktar));
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
@@ -621,6 +623,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   if (kapanabilir && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   await yoldaykenSayilanBekleyeniKapat(db, kisiId, t, binde(miktar));
   if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+  await lotunPaylariniAyir(db, kisiId, [t.partiId]);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
 // bölünen teslimde (1229 a) parçalar ayrı alınır, yolda parça kaldıkça istek açık kalır. Hiçbir parça alınmadıysa istek açık kalır
@@ -652,6 +655,7 @@ async function geriDonenTeslim(db: Db, kisiId: number, t: TeslimHam, k: { durum:
   // 5208: parça yoldayken sayılan adımın eksisi, geri dönen lotlu parçayla kapanır. Lotsuz ürün geri dönünce kapanmaz: ürün ilerleyince kapanır (4748).
   if (t.partiId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
   if (t.uretimEmriId !== null) await sayimdanSonraHurdayiDus(db, kisiId, t.uretimEmriId);
+  await lotunPaylariniAyir(db, kisiId, [t.partiId]);
 }
 export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimReddetGovdesi): Promise<TeslimCevabi> {
   const t = await yoldakiTeslim(db, id);

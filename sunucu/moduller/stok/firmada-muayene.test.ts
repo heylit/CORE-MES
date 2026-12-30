@@ -539,8 +539,7 @@ for (const lotlu of [false, true]) describe(`stok: firmadaki kaynağında muayen
     assert.deepEqual([await firmada(x), await firmada(y), await iceride(x)], [{ serbest: 7 }, { serbest: 5 }, { red: 1 }]);
   });
 
-  // Lot akışı açıkken bölünen işin kolu ana işin lotunu istasyonda görmez, fasona gidemez (5500); muayeneden bağımsızdır.
-  if (!lotlu) test('F18: bölünen işte her partinin firmadaki muayenesi kendisinindir; kol katılınca iş kabul edilen toplamla biter', async () => {
+  test('F18: bölünen işte her partinin firmadaki muayenesi kendisinindir; kol katılınca iş kabul edilen toplamla biter', async () => {
     const { x, m } = await hazirla();
     const kol = await t.kolAyir(x.k.id, 2, 5, 40);
     const y: FasonIsi = { k: { ...x.k, id: kol }, firma: x.firma, isEmriId: await t.adimi(kol, 20) };

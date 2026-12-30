@@ -1,0 +1,39 @@
+import type { Db } from '#cekirdek/db.ts';
+
+// İşlerin parçası bölünebilecek numaralı lotları: açık, birleşmemiş, hatalı kaydına bağlı olmayan.
+export const islerinAcikLotlari = async (db: Db, emirler: readonly number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = ANY($1::int[]) AND lot_no IS NOT NULL AND durum = 'acik'
+        AND birlestigi_refakat_partisi_id IS NULL AND hatali_kaydi_id IS NULL ORDER BY id`, [emirler])).map((x) => x.id);
+
+// İşlerin lotlarına dışarıdan geçen, geri dönen düşülmüş; malzeme ve statü başına. Kendi içindeki, işlenen ve hurdaya giden sayılmaz.
+export const lotlaraGecen = (db: Db, emirler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `WITH p AS (SELECT p.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE r.uretim_emri_id = ANY($1::int[]) AND r.lot_no IS NOT NULL)
+     SELECT x.malzeme_id AS "malzemeId", x.statu_id AS "statuId", sum(x.miktar)::text AS miktar FROM (
+       SELECT h.malzeme_id, h.hedef_statu_id AS statu_id, h.miktar FROM stok_hareketi h
+        WHERE h.tur IN ('transfer', 'geri_alma') AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id IS NOT NULL AND h.parti_id NOT IN (SELECT id FROM p)
+          AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id
+       UNION ALL
+       SELECT h.malzeme_id, h.kaynak_statu_id, -h.miktar FROM stok_hareketi h
+        WHERE h.tur IN ('transfer', 'geri_alma') AND h.parti_id IN (SELECT id FROM p) AND h.hedef_parti_id IS NOT NULL AND h.hedef_parti_id NOT IN (SELECT id FROM p)
+          AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) x
+      GROUP BY x.malzeme_id, x.statu_id`, [emirler]);
+
+// İşin, verilen lottan bölünerek doğmuş açık lotu.
+export const lottanDoganLot = async (db: Db, ustLotId: number, uretimEmriId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>(
+    `SELECT r.id FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi r ON r.id = s.alt_refakat_partisi_id
+      WHERE s.ust_refakat_partisi_id = $1 AND s.tur = 'bolme' AND r.uretim_emri_id = $2 AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+        AND r.hatali_kaydi_id IS NULL ORDER BY r.id LIMIT 1`, [ustLotId, uretimEmriId]))?.id ?? null;
+
+// İşin, başka işin lotundan bölünerek doğmuş açık lotları ve geldikleri lot.
+export const bolunerekGelenLotlar = (db: Db, uretimEmriId: number): Promise<{ id: number; ustId: number }[]> =>
+  db.sorgu(
+    `SELECT r.id, s.ust_refakat_partisi_id AS "ustId" FROM stok_refakat_partisi r
+       JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = r.id AND s.tur = 'bolme' JOIN stok_refakat_partisi u ON u.id = s.ust_refakat_partisi_id
+      WHERE r.uretim_emri_id = $1 AND u.uretim_emri_id <> $1 AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
+        AND r.hatali_kaydi_id IS NULL ORDER BY r.id`, [uretimEmriId]);
+// Parçası geldiği lota dönen, boşalmış lotun kartı kapanır.
+export const bolunenLotuKapat = (db: Db, id: number, kisiId: number): Promise<unknown> =>
+  db.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = $2, iptal_zamani = now(), surum = surum + 1 WHERE id = $1 AND durum = 'acik'", [id, kisiId]);

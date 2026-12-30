@@ -13,7 +13,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Istasyon } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
-  ArkonDeposu, ArkonRefakatKarti, CalismaDevralGovdesi, CihazBagiGovdesi, KuralGecisiOnayGovdesi, KuralGecisiRedAyrintisi, CalismaDevralRedAyrintisi, ArkonKayitTuru, ArkonOzetiCevabi, ArkonKisi, ArkonRolu, BelgeYazCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, MakineAyrimlariCevabi, MakineDevralGovdesi, MakineDoluRedAyrintisi, YansimalarCevabi, YansimaYenidenCevabi, YansimaSonucu as ListeSonucu,
+  ArkonDeposu, ArkonRefakatKarti, CalismaDevralGovdesi, CihazBagiGovdesi, KuralGecisiOnayGovdesi, KuralGecisiRedAyrintisi, CalismaDevralRedAyrintisi, ArkonKayitTuru, ArkonOzetiCevabi, ArkonKisi, ArkonRolu, BelgeYazCevabi, BitisEksigi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, MakineAyrimlariCevabi, MakineDevralGovdesi, MakineDoluRedAyrintisi, SayarakBitirCevabi, SayarakBitirGovdesi, YansimalarCevabi, YansimaYenidenCevabi, YansimaSonucu as ListeSonucu,
   MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi, SonOlaylarCevabi, AnomaliCevabi, AnomaliIstasyonSatiri, AnomaliIstatistikCevabi, OperatorOzetiCevabi, OzetDonemi, AnomaliKisiSatiri, AnomaliMakineSatiri,
 } from '#paylasilan/sozlesme/arkon.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -49,7 +49,7 @@ import { depoDolulugu, eksikDosyalar as kisininEksikDosyalari, modulDeposuTutama
 import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
-  acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
+  acikEmir, acikEmirler, bitisEksigi, emriUstleriyleKilitle, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
   adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
@@ -2917,6 +2917,50 @@ export async function kayitEkle(
   }
   const uyarilar = [...ekler].flatMap(([cid, e]) => (yazilanCidler.has(cid) && typeof e.uyari === 'string' ? [{ cid, ileti: e.uyari, ...(e.bitenEmirId === undefined ? {} : { bitenEmirId: e.bitenEmirId }) }] : []));
   return { eklenen, reddedilen, uyarilar };
+}
+
+// 5479: Bitir'in soracağı eksik. Yalnız operasyonu gerçekten kapatacak bitişte sorulur: payını ya da kendi çalışmasını bitiren kişide
+// operasyon sürer, orada yazılan adet her basışta yeniden sayılırdı. Bağlam (pay, katılım) bitirme komutunun okuduğudur.
+export async function bitisEksigiOku(db: Db, kullanici: Kullanici, paketId: string): Promise<BitisEksigi | null> {
+  await rolGerekli(db, kullanici);
+  const isEmriId = paketIsEmri(paketId);
+  const adim = isEmriId === null ? null : await isEmriOzeti(db, isEmriId);
+  if (isEmriId === null || adim === null) return null;
+  const emirId = adim.uretimEmriId, no = paketParcasi(paketId)?.no ?? null;
+  if (no !== null) {
+    const yol = payYolu('bitir', null, await payBaglami(db, kullanici.id, emirId, isEmriId, no, okumaOnbellegiKur()));
+    if (yol.yol !== 'adim' || yol.duraklat === true) return null;
+  }
+  if (katilimYolu('bitir', 'basladi', 'makine', await katilimDurumu(db, kullanici.id, emirId, undefined, isEmriId)).yol !== 'emir') return null;
+  return bitisEksigi(db, emirId, isEmriId);
+}
+
+// 5479: eksik adet sayılır ve operasyon biter; tek işlem, kural reddinde ikisi de yazılmaz. Kayıtlar terminalin kendi sayım ve bitiş
+// kayıtlarıdır: ilk parça, numune, hedef ve lot kuralları olduğu gibi işler. Adet kilitten sonra yeniden hesaplanır.
+export async function sayarakBitir(db: Db, kullanici: Kullanici, g: SayarakBitirGovdesi, gunluk: Gunluk): Promise<SayarakBitirCevabi> {
+  const paketId = String(g.bitis['pkgId'] ?? ''), isEmriId = paketIsEmri(paketId);
+  if (g.sayim['pkgId'] !== paketId || g.sayim['kind'] !== 'good' || g.sayim['delta'] !== g.adet || g.bitis['state'] !== 'done' || isEmriId === null) {
+    throw dogrulama(ILETILER.sayarakBitirKaydi, 'sayim');
+  }
+  const emirId = (await isEmriOzeti(db, isEmriId))?.uretimEmriId;
+  if (emirId === undefined) throw bulunamadi(ILETILER.sayarakBitirKaydi);
+  await emriUstleriyleKilitle(db, emirId);
+  // Yinelenen gönderim (çift dokunma, cevabı gelmeyen istek) ilkinin bitmesini kilitte bekler.
+  const cid = g.bitis['cid'];
+  if (typeof cid === 'string' && await sorgular.kayitYazildiMi(db, 'events', cid)) return { sonuc: 'yazildi', uyari: null };
+  const eksik = await bitisEksigiOku(db, kullanici, paketId);
+  if (eksik?.adet !== g.adet) return { sonuc: 'degisti', eksik };
+  let uyari: string | null = null;
+  let bitenEmirId: number | undefined;
+  for (const [tur, satir] of [['counts', g.sayim], ['events', g.bitis]] as const) {
+    const c = await kayitEkle(db, kullanici, tur, [satir], g.kaynak, gunluk);
+    if (c.reddedilen[0] !== undefined) throw cakisma(c.reddedilen[0].ileti);
+    for (const u of c.uyarilar) uyari = uyariBirlestir(uyari, u.ileti);
+    bitenEmirId ??= c.uyarilar.find((u) => u.bitenEmirId !== undefined)?.bitenEmirId;
+  }
+  // Bekletilen kayıt ret değildir ama operasyonu bitirmemiştir.
+  if ((await isEmriOzeti(db, isEmriId))?.durum !== 'tamam') throw cakisma(ILETILER.sayarakBitmedi);
+  return { sonuc: 'yazildi', uyari, ...(bitenEmirId === undefined ? {} : { bitenEmirId }) };
 }
 
 // Makine dolu retinden sonra kullanıcının onayı: TMI o işi durdurup kullanıcının işini orada başlatır (tek işlemde). Yazma yetkisi, kapsam ve durum

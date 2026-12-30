@@ -164,6 +164,8 @@ import { useBekleyenKararlar } from './bekleyen-kararlar.ts';
 import { useCagrilar } from './cagrilar.ts';
 import { useHataliKaydi } from './hatali-kaydi.ts';
 import { useYenidenAcma } from './yeniden-acma.ts';
+import { useEksikSayim } from './eksik-sayim.ts';
+import { EksikSayimSorusu } from './EksikSayimSorusu.tsx';
 import { PayCipi } from './PayCipi.tsx';
 import { kartCagrisi, type AsimGirisi, type Devir, type Gorunum, type Okutma, type Pencereler, type SonBaslatma, type TopluGirdi } from './operator-ortak.ts';
 import './operator.css';
@@ -1185,6 +1187,23 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     depo.Server.tmiTalimatAtlama(emir, tmiIsEmriId(o.pkg), eylem === 'start' ? 'baslat' : 'bitir', eksik.map((x) => x.id))
       .catch(() => say('Eksik talimat kaydı CORE\'a yazılamadı · sorumluya bildirin', 'alert', 'hold'));
   };
+  // Açık "Geri al" bitmiş işi yeniden açmasın.
+  const bitirildi = () => { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); bitisNotuYaz(null); go('done'); ovYaz('done'); };
+  const hedefeGoreBitir = () => {
+    const eksik = bitirmeEksigi(o, hedefteHatali);
+    if (eksik > 0) {
+      if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(eksik)} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
+      if (eksikBitirmeKipi === 'sor' || sayimsizBitirme(kaliteIstasyonu, o.good, hataliSayisi)) { ovYaz('bitir'); return; }
+      say(`Hedefe ulaşılmadan bitirildi · ${sayi(eksik)} adet eksik`, 'alert', 'hazard');
+    }
+    bitirildi();
+  };
+  const { eksikSayim, eksikSayimiSor, eksikSayimiKapat, sayarakBitir } = useEksikSayim({
+    depo, pv, o, live, autoRef, islerYaz, ovYaz, say, surdur: hedefeGoreBitir, bitirildi,
+    durdurur: (adet) => eksikBitirmeKipi === 'durdur' && bitirmeEksigi({ ...o, good: o.good + adet }, hedefteHatali) > 0,
+    kayit: () => ({ machine: MACHINE, wc: ist.wc || null, mc: curMc(), orderNo: o.no, pkgId: o.pkg ? o.pkg.id : null }),
+    mcs: () => kayittakiMakineler(calisirSecim(kilitsizSecim(mcSel, ayrimKilidi), ayrim), ist.mcs, 'done'),
+  });
   const act = (a: GorevEylemi, t?: Gorev, warned?: boolean, hazir?: boolean, ekUyari?: string | null) => {
     acilisSorulurYaz(false);
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
@@ -1237,12 +1256,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
     if (a === 'finish' && kabulAdimi && !kabulBitirme.current) { ovYaz('kabul'); return; }
     kabulBitirme.current = false;
-    if (a === 'finish' && !warned && bitirmeEksigi(o, hedefteHatali) > 0) {
-      if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
-      if (eksikBitirmeKipi === 'sor' || sayimsizBitirme(kaliteIstasyonu, o.good, hataliSayisi)) { ovYaz('bitir'); return; }
-      say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik`, 'alert', 'hazard');
-    }
-    if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); bitisNotuYaz(null); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
+    if (a === 'finish' && !warned && !kabulAdimi && eksikSayimiSor()) return;
+    if (a === 'finish' && !warned) { hedefeGoreBitir(); return; }
+    if (a === 'finish') { bitirildi(); return; }
     if (a === 'yeniden-ac') { yenidenAc(); return; }
     if (a === 'next') {
       const n = siradaki.sira;
@@ -2459,6 +2475,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           </dl>
           <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik.`} Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
         </GerekceliOnay>
+      ) : null}
+      {ov === 'eksiksayim' && eksikSayim !== null && eksikSayim.anahtar === siraAnahtari(o) ? (
+        <EksikSayimSorusu soru={eksikSayim} emirId={tmiEmirId(o.pkg)} isEmriId={tmiIsEmriId(o.pkg)} eklemedenBiter={eksikBitirmeKipi !== 'durdur'}
+          hedefEksigi={eksikBitirmeKipi === 'sor' ? bitirmeEksigi({ ...o, good: o.good + eksikSayim.eksik.adet }, hedefteHatali) : 0}
+          kapat={eksikSayimiKapat} say={sayarakBitir} eklemedenBitir={bitirildi} />
       ) : null}
       {yerPenceresi}
       {ov === 'ozetim' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Özetim" tur="tam"><Ozetim /></Pencere> : null}
