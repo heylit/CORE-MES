@@ -182,8 +182,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,
-      altParca: { rotalilar: rotaRotasiYazilanlar, agac: rotaAltParcaAgaci, serbest: stok.yeniIseSerbest },
-    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, rotaAltParcaAgaci, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri, stok.yeniIseSerbest]
+      altParca: { rotalilar: rotaRotasiYazilanlar, agac: rotaAltParcaAgaci, serbest: stok.yeniIseSerbest, bekledigi: stok.emirlerinBekledigi },
+    }), [uretimEmirleri.siparisAcilisiCozuculeriKaydet, rotaSiparisAcilisiRotasi, rotaRevizyonunRotasi, rotaEmreKopyala, rotaAltParcaAgaci, emirTedarikDurumlari, stok.emirMalzemeFisleri, stok.emrinRezerveleri, stok.yeniIseSerbest, stok.emirlerinBekledigi]
       .every((f) => typeof f === 'function') ? siparisEmirBaglari : undefined),
     // 3576: iptal olayı aynı işlemde emrin açık hazırlık görevlerini kapatır; 15 dakikalık iş yedek kalır.
     // 4877: majör ve kritikte hatalı parçanın kararı kurul imzası bekler; bekleyen kayda ikinci karar yazılmaz.

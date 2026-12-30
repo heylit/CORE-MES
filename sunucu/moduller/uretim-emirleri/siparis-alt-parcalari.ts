@@ -5,7 +5,9 @@ import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinMalzemeIhtiyaci } from './is-emri-servis.ts';
 import { altParcaEklenemedi, altParcalarEklenemedi, stokYetmiyor } from './siparis-acilisi-kurallar.ts';
+import { adimSaglamlari } from './servis.ts';
 import type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
+import * as s from './sorgular.ts';
 
 // 5666: siparişten açılacak emirlerin alt parçaları. Karar paylasilan/alt-parca-karari.ts'tedir; ağaç Rota'dan, serbest stok Stok'tan gelir.
 export interface AltParcaIstegi {
@@ -14,16 +16,17 @@ export interface AltParcaIstegi {
 // rota: emrin türüne düşen rota; null ya da revizyonsuzsa emir rota bekler, alt parçası rota yürürlüğe girince belli olur.
 export interface AltParcaSonucu { rota: SiparisAcilisiRotasi | null; dugumler: AltParcaDugumu[]; ileti: string | null; karar: KalemKarari | null; uyarilar: string[] }
 export interface AltParcaStogu { kod: string; ad: string | null; serbest: number; bekleyen: number }
-export interface EskiEmir { emirId: number; kalemSira: number; malzemeNo: number; emirTuru: EmirTuru; rotaId: number | null }
+export interface EskiEmir { emirId: number; kalemSira: number }
 
 export async function altParcaKararlari(db: Db, c: SiparisAcilisiCozuculeri, istekler: readonly AltParcaIstegi[], g: {
   // Yazan çağıran true verir: aynı anda açılan ikinci sipariş birincinin emirlerini görene dek bekler.
   kilitle: boolean;
   haricEmirler?: readonly number[];
-  // Yeniden bağlanan emirler: adımları değişmez, stoktan beklediği parça yetmiyorsa uyarı döner.
+  // Yeniden bağlanan ya da yerinde büyüyen emirler: adımları değişmez, stoktan beklediği parça yetmiyorsa uyarı döner. Beklenen parça emrin kendi
+  // adımlarındandır; ürünün rotası sonradan değişmiş ya da yürürlükten kalkmış olabilir (5688).
   eskiler?: readonly EskiEmir[];
   ekKalemler?: readonly { satirId: number; malzemeNo: number; miktar: number }[];
-}): Promise<{ sonuclar: AltParcaSonucu[]; uyarilar: string[]; stok: ReadonlyMap<number, AltParcaStogu> }> {
+}): Promise<{ sonuclar: AltParcaSonucu[]; eskiUyarilari: ReadonlyMap<number, string[]>; stok: ReadonlyMap<number, AltParcaStogu> }> {
   const agaclar = new Map<string, { ileti: string | null; dugumler: AltParcaDugumu[] }>();
   const agacAl = async (revizyonId: number, tur: EmirTuru) => {
     const anahtar = `${String(revizyonId)}:${tur}`;
@@ -36,32 +39,28 @@ export async function altParcaKararlari(db: Db, c: SiparisAcilisiCozuculeri, ist
     const rota = await c.turunRotasi(db, i.malzemeNo, i.emirTuru, i.rotaId);
     okunan.push({ i, rota, agac: rota?.revizyonId == null ? null : await agacAl(rota.revizyonId, i.emirTuru) });
   }
-  const eskiler = [];
-  for (const e of g.eskiler ?? []) {
-    const rota = await c.turunRotasi(db, e.malzemeNo, e.emirTuru, e.rotaId);
-    const dugumler = rota?.revizyonId == null ? [] : (await agacAl(rota.revizyonId, e.emirTuru)).dugumler;
-    if (dugumler.length > 0) eskiler.push({ e, parcalar: new Set(dugumler.map((d) => d.malzemeNo)) });
-  }
-  const nolar = [...new Set([...okunan.flatMap((o) => o.agac?.dugumler.map((d) => d.malzemeNo) ?? []), ...eskiler.flatMap((e) => [...e.parcalar])])].sort((a, b) => a - b);
+  const eskiIdler = (g.eskiler ?? []).map((e) => e.emirId);
+  const girdiler = eskiIdler.length === 0 ? [] : [...new Set([...(await emirlerinMalzemeIhtiyaci(db, eskiIdler)).values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))];
+  const beklenen = girdiler.length === 0 ? [] : await c.altParca?.rotalilar(db, girdiler) ?? [];
+  const nolar = [...new Set([...okunan.flatMap((o) => o.agac?.dugumler.map((d) => d.malzemeNo) ?? []), ...beklenen])].sort((a, b) => a - b);
   if (nolar.length === 0 || c.altParca === undefined) {
-    return { sonuclar: okunan.map(({ i, rota, agac }) => ({ rota, dugumler: [], ileti: agac?.ileti ?? null, karar: null, uyarilar: agac?.ileti == null ? [] : [altParcalarEklenemedi(i.kalemSira, agac.ileti)] })), uyarilar: [], stok: new Map() };
+    return { sonuclar: okunan.map(({ i, rota, agac }) => ({ rota, dugumler: [], ileti: agac?.ileti ?? null, karar: null, uyarilar: agac?.ileti == null ? [] : [altParcalarEklenemedi(i.kalemSira, agac.ileti)] })), eskiUyarilari: new Map(), stok: new Map() };
   }
   // Ayırma kilidi değil, yalnız açılışları sıraya sokan ayrı kilit: ayırma kilidi emir numarasından sonra da alınır, burada önce alınsaydı
   // "Stoktan rezerve et" ile açılan emirle karşılıklı beklerdi. Araya giren ayırma sonucu değiştirmez: ayıran emrin ihtiyacı zaten düşülür.
   if (g.kilitle) for (const m of nolar) await islemKilidiAl(db, 'uretim-emirleri.yeni-is-stogu', m);
-  const eskiIdler = eskiler.map(({ e }) => e.emirId);
   const okunanStok = await c.altParca.serbest(db, nolar, { haricEmirler: [...(g.haricEmirler ?? []), ...eskiIdler], ekKalemler: g.ekKalemler ?? [] });
   const adlar = await malzemeOzetleri(db, nolar);
   const kod = (m: number): string => adlar.get(m)?.kod ?? `#${String(m)}`;
   const kalan = new Map(nolar.map((m) => [m, okunanStok.get(m)?.serbest ?? 0]));
-  const uyarilar: string[] = [];
-  const ihtiyaclar = eskiIdler.length === 0 ? new Map<number, null>() : await emirlerinMalzemeIhtiyaci(db, eskiIdler);
-  for (const { e, parcalar } of eskiler) {
-    const gereken = new Map<number, number>();
-    for (const x of ihtiyaclar.get(e.emirId) ?? []) if (parcalar.has(x.malzemeNo)) gereken.set(x.malzemeNo, (gereken.get(x.malzemeNo) ?? 0) + Number(x.brut));
-    for (const [m, n] of gereken) {
+  const eskiUyarilari = new Map<number, string[]>();
+  const acikta = beklenen.length === 0 ? [] : await c.altParca.bekledigi(db, beklenen, eskiIdler);
+  const besleyen = beklenen.length === 0 ? new Map<string, number>() : await besleyenlerinGetirecegi(db, eskiIdler);
+  for (const e of g.eskiler ?? []) {
+    for (const { malzemeNo: m, miktar } of acikta.filter((x) => x.emirId === e.emirId)) {
+      const n = Math.max(0, miktar - (besleyen.get(`${String(e.emirId)}:${String(m)}`) ?? 0));
       const eksik = Math.round((n - Math.max(0, kalan.get(m) ?? 0)) * 1000) / 1000;
-      if (eksik > 0) uyarilar.push(stokYetmiyor(e.kalemSira, kod(m), eksik));
+      if (eksik > 0) eskiUyarilari.set(e.emirId, [...eskiUyarilari.get(e.emirId) ?? [], stokYetmiyor(e.kalemSira, kod(m), eksik)]);
       kalan.set(m, (kalan.get(m) ?? 0) - n);
     }
   }
@@ -79,5 +78,19 @@ export async function altParcaKararlari(db: Db, c: SiparisAcilisiCozuculeri, ist
     };
   });
   const stok = new Map(nolar.map((m) => [m, { kod: kod(m), ad: adlar.get(m)?.ad ?? null, serbest: okunanStok.get(m)?.serbest ?? 0, bekleyen: okunanStok.get(m)?.bekleyen ?? 0 }]));
-  return { sonuclar, uyarilar, stok };
+  return { sonuclar, eskiUyarilari, stok };
+}
+
+// Emri ayrı bir alt parça emri besliyorsa onun getireceği parça stoktan beklenmez. Bitirdiği adet stoktadır, yalnız kalanı düşülür.
+async function besleyenlerinGetirecegi(db: Db, emirIdleri: readonly number[]): Promise<Map<string, number>> {
+  const l = (await s.besleyenAcikEmirler(db, emirIdleri)).filter((e) => e.durum !== 'bitti' && e.malzemeNo !== null);
+  const sonAdim = new Map<number, number>();
+  for (const i of [...await s.isEmirleriGetir(db, l.map((e) => e.id))].sort((a, b) => a.sira - b.sira)) sonAdim.set(i.uretimEmriId, i.id);
+  const saglam = await adimSaglamlari(db, [...sonAdim.values()]);
+  const sonuc = new Map<string, number>();
+  for (const e of l) {
+    const anahtar = `${String(e.besledigiEmirId)}:${String(e.malzemeNo)}`;
+    sonuc.set(anahtar, (sonuc.get(anahtar) ?? 0) + Math.max(0, e.adet - (saglam.get(sonAdim.get(e.id) ?? 0) ?? 0)));
+  }
+  return sonuc;
 }

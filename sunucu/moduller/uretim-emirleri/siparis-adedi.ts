@@ -151,7 +151,12 @@ async function uygula(
     kalemId: o.kalem.satirId, kalemSira: o.kalem.sira, partiId: k.partiId, malzemeNo: o.kalem.malzemeNo, emirTuru: k.emirTuru, adet: k.yeni, projeId: o.projeId,
     rotaId: o.kalem.partiler.find((p) => p.partiId === k.partiId)?.rotaId ?? null,
   }));
-  const alt = acilacaklar.length === 0 ? null : await acilisKararlari(db, acilacaklar, { kilitle: true });
+  // Yerinde büyüyen emrin adımları değişmez; stoktan beklediği alt parça artık yetmiyorsa yazılır (5688).
+  const buyuyen = okunan.flatMap((o, oi) => o.karar.emirler.flatMap((k, ki) => (k.islem === 'buyur' ? [{ o, e: o.emirler.find((x) => x.id === k.emirId)!, yazi: yazilar[oi]![ki]! }] : [])));
+  const alt = acilacaklar.length + buyuyen.length === 0 ? null : await acilisKararlari(db, acilacaklar, {
+    kilitle: true, eskiler: buyuyen.map(({ o, e }) => ({ emirId: e.id, kalemSira: o.kalem.sira })),
+  });
+  for (const { e, yazi } of buyuyen) yazi.push(...alt?.eskiUyarilari.get(e.id) ?? []);
   for (const [i, { o, k, yazi }] of yeniler.entries()) {
     const uyarilar: string[] = [];
     const { uretimEmriId } = await kaleminEmriniAc(db, kullanici, acilacaklar[i]!, alt!.sonuclar[i]!, o.kalem.sira, uyarilar);
