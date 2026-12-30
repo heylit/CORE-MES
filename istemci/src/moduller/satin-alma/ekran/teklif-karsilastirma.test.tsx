@@ -74,14 +74,14 @@ describe('kutular', () => {
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).not.toMatch(/teslim|vade/);
     expect(kutu('ORN-K2', 'ORN İki')!.textContent).toContain('25 gün teslim');
     expect(kutu('ORN-K2', 'ORN İki')!.textContent).not.toContain('Peşin');
-    expect(satir('Bugünkü toplam maliyet').textContent).toMatch(/₺.*En düşük.*₺.*2\/2 kalem/);
-    const [ilk] = [...satir('Bugünkü toplam maliyet').querySelectorAll('.tk-para b')].map((x) => Number(x.textContent!.replace(/[^\d]/g, '')));
+    expect(satir('Net bugünkü maliyet').textContent).toMatch(/₺.*En düşük.*₺.*2\/2 kalem/);
+    const [ilk] = [...satir('Net bugünkü maliyet').querySelectorAll('.tk-para b')].map((x) => Number(x.textContent!.replace(/[^\d]/g, '')));
     expect(ilk).toBeLessThan(380 * 2 + 100 * Number(K2.qty));
     expect(satir('Seçtikleriniz').textContent).toMatch(/––$/);
     cleanup();
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 390, k2: 110 })] }));
-    expect(satir('Bugünkü toplam maliyet').textContent).toMatch(/1\/2 kalem/);
-    expect(satir('Bugünkü toplam maliyet').textContent).not.toContain('En düşük');
+    expect(satir('Net bugünkü maliyet').textContent).toMatch(/1\/2 kalem/);
+    expect(satir('Net bugünkü maliyet').textContent).not.toContain('En düşük');
   });
 
   it('5671: kalemlerin koşulu farklıysa başlıkta yazmaz, çoğu aynı olsa da her kutu kendi teslimini ve vadesini yazar', () => {
@@ -91,6 +91,14 @@ describe('kutular', () => {
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/6 gün.*45 gün vade/);
     expect(kutu('ORN-K2', 'ORN Bir')!.textContent).toMatch(/6 gün.*45 gün vade/);
     expect(kutu('ORN-K3', 'ORN Bir')!.textContent).toMatch(/3 gün.*60 gün vade/);
+  });
+
+  it('5671: net bugünkü maliyet dövizli teklifte de TL yazar ve diğer teklif koşullarındaki değerle aynıdır', () => {
+    ac(ikili({ quotes: [eur('q1', 'f1', { k1: 1000, k2: 200 }, { payDays: 60, shipping: 50, deliveryIncluded: false }), teklif('q2', 'f2', { k1: 390, k2: 110 }, { payDays: 45 })] }), 'alici', {}, KURLAR);
+    const alt = [...satir('Net bugünkü maliyet').querySelectorAll('.tk-para b')].map((x) => x.textContent!.replace(/\s/g, ' '));
+    const kosulda = kosul('Net bugünkü maliyet').map((x) => /[\d.]+\s₺/.exec(x)![0].replace(/\s/g, ' '));
+    expect(alt).toEqual(kosulda);
+    expect(alt).toHaveLength(2);
   });
 
   it('5670: toplam kendi parasında kalır, seçilen para parantezdedir; kuru olmayan seçilemez; kur silinirse parantez kalkar', () => {

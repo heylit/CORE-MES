@@ -203,11 +203,12 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const tamami = (x: EvalRow | undefined) => (!x ? '–' : !kurVar(r, x.q) ? 'kur yok' : x.c.covered === items.length ? <span title={odenecekAciklamasi({ odenecek: x.c.totalTRY, total: x.c.pvTRY, baskasina: x.c.third * x.c.rate }, x.c.ship + x.c.other > 0)}><ParaTutari tl={x.c.totalTRY} birim={x.q.currency} kur={x.c.rate} k={k} /></span> : `${String(x.c.covered)}/${String(items.length)} kalem`);
   // Eksik teklifin toplamı ötekilerle kıyaslanmaz: kaç kaleme ait olduğu yazar, en düşük yalnız tam teklifler arasındadır.
   const tamlar = ev.all.filter((x) => x.c.covered === items.length && kurVar(r, x.q) && x.q.source !== 'siparis'), enDusuk = tamlar.length > 1 ? Math.min(...tamlar.map((x) => x.c.pvTRY)) : null;
+  // Diğer teklif koşullarındaki net bugünkü maliyetin aynısıdır; tedarikçiler yan yana karşılaştırılsın diye her teklifte TL yazar.
   const bugunku = (x: EvalRow | undefined) => {
     if (!x || !x.c.covered) return <span className="tk-yok">–</span>;
     if (!kurVar(r, x.q)) return <span className="tk-yok">kur yok</span>;
     const tam = x.c.covered === items.length, en = tam && enDusuk !== null && x.c.pvTRY - enDusuk < 0.5;
-    return <span className="tk-secilen" title={BUGUNKU_ACIKLAMASI}><ParaTutari tl={x.c.pvTRY} birim={x.q.currency} kur={x.c.rate} k={k} kisa /><small data-uyari={tam ? undefined : ''} data-iyi={en ? '' : undefined}>{en ? 'En düşük' : `${String(x.c.covered)}/${String(items.length)} kalem`}</small></span>;
+    return <span className="tk-secilen" title={BUGUNKU_ACIKLAMASI}><ParaTutari tl={x.c.pvTRY} birim="TRY" kur={1} k={k} kisa /><small data-uyari={tam ? undefined : ''} data-iyi={en ? '' : undefined}>{en ? 'En düşük' : `${String(x.c.covered)}/${String(items.length)} kalem`}</small></span>;
   };
   // Telefonda kalemin teklifleri ucuzdan pahalıya dizilir.
   const ucuzdan = (it: RequestItem) => { const u = (s: TeklifSutunu) => { const x = satiri(s); return x ? itemCost(x, it) ?? Infinity : Infinity; }; return [...sutunlar].sort((a, b) => u(a) - u(b)); };
@@ -216,7 +217,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
   const gideni = (p: PurchaseRequest) => gidenler.find((d) => d.p.id === p.id)!;
   const tabloSutunlari: Sutun<Satir>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (s) => (s.tur === 'kalem' ? kalemAdi(s.it) : s.tur === 'giden' ? kalemAdi(s.it, s.p) : s.tur === 'gidenler' ? <b>{`Ayrı giden kalemler (${String(gidenler.reduce((t, d) => t + d.p.items.length, 0))})`}</b>
-      : s.tur === 'firma' ? <span className="tk-kalem-baslik"><b>Kalem</b>{birlesik && <b>Son alış</b>}</span> : s.tur === 'bugunku' ? <span className="tk-dip" title={BUGUNKU_ACIKLAMASI}><b>Bugünkü toplam maliyet</b><small>vadesi düşülmüş, KDV hariç</small></span> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
+      : s.tur === 'firma' ? <span className="tk-kalem-baslik"><b>Kalem</b>{birlesik && <b>Son alış</b>}</span> : s.tur === 'bugunku' ? <span className="tk-dip" title={BUGUNKU_ACIKLAMASI}><b>Net bugünkü maliyet</b><small>vadesi düşülmüş, KDV hariç</small></span> : <b>{alici ? 'Seçtikleriniz' : kipte ? 'Önerinizle' : 'Seçilenler'}</b>) },
     ...(fiyatGorur && !birlesik ? [{ anahtar: 'son', baslik: 'Son alış', hucre: (s: Satir) => (s.tur === 'kalem' ? sonAlis(s.it) : s.tur === 'firma' ? <b>Son alış</b> : BOS) }] : []),
     ...sutunlar.map((t): Sutun<Satir> => ({
       anahtar: `t-${t.anahtar}`, baslik: t.ad,
@@ -224,7 +225,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
     })),
     ...(gidenler.length ? [{ anahtar: 'durum', baslik: 'Durum', hucre: (s: Satir) => (s.tur === 'giden' ? gidenDurumu(s.it, gideni(s.p)) : s.tur === 'firma' ? <b>Durum</b> : BOS) }] : []),
   ];
-  const tedarikciSeridi = <div className="tk-serit">{sutunlar.map((s) => <div key={s.anahtar}>{firmaKutusu(s)}{grubu(satiri(s)) && <span className="tk-serit-secilen">Seçilen {secilen(satiri(s))}</span>}{fiyatGorur && satiri(s) && <span className="tk-serit-secilen">Bugünkü toplam maliyet {bugunku(satiri(s))}</span>}</div>)}</div>;
+  const tedarikciSeridi = <div className="tk-serit">{sutunlar.map((s) => <div key={s.anahtar}>{firmaKutusu(s)}{grubu(satiri(s)) && <span className="tk-serit-secilen">Seçilen {secilen(satiri(s))}</span>}{fiyatGorur && satiri(s) && <span className="tk-serit-secilen">Net bugünkü maliyet {bugunku(satiri(s))}</span>}</div>)}</div>;
   const teklifi = (anahtar: string) => sutunlar.find((s) => s.anahtar === anahtar)?.q ?? null;
   const sartlar = teklifSartlari(r, sutunlar.map((s) => s.anahtar), fiyatGorur, todayStr(), teklifi).filter((s) => !KUTUDAKI_SARTLAR.includes(s.anahtar));
   const kosulSatirlari: { anahtar: string; ad: string; hucre: (s: TeklifSutunu) => ReactNode }[] = [
