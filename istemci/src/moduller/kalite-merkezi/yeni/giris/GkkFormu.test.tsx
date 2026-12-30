@@ -131,6 +131,31 @@ describe('GKK formu tam pencerede (5677)', () => {
     expect((await kaydet(gonderilen)).dogrulama?.kimya?.sonuc).toBe('uygun_degil');
   });
 
+  it('spektrometrede sınırla karşılaştırılan ölçülen satırıdır; sertifikaya dönülünce görünmeyen ölçüm kayda gitmez', async () => {
+    const spektrometre = async () => {
+      const { gonderilen } = await formuAc({ ayrinti: { sonSinirlar: SON } });
+      yaz('Kimyasal bileşim doğrulama şekli', 'Spektrometre analizi');
+      yaz('Si sertifika', '1,02'); yaz('Fe sertifika', '0,31'); yaz('Si ölçülen', '1,9'); yaz('Fe ölçülen', '0,3');
+      fireEvent.click(sonucDugmesi(/^Kabul/));
+      return gonderilen;
+    };
+    expect((await kaydet(await spektrometre())).dogrulama?.kimya).toMatchObject({ sonuc: 'uygun_degil', elementler: [{ ad: 'Si', olculen: '1,9' }, { ad: 'Fe', olculen: '0,3' }] });
+    cleanup();
+    const gonderilen = await spektrometre();
+    yaz('Kimyasal bileşim doğrulama şekli', 'Sertifika ile standardın karşılaştırılması');
+    expect(screen.queryByLabelText('Si ölçülen')).toBeNull();
+    expect((await kaydet(gonderilen)).dogrulama?.kimya).toMatchObject({ sonuc: 'uygun', elementler: [{ ad: 'Si', sertifika: '1,02', olculen: null }, { ad: 'Fe', olculen: null }] });
+  });
+
+  it('yalnız spektrometrede yazılmış, sonra gizlenmiş ölçüm bölümü kayda sokmaz ve adsız element uyarısı vermez', async () => {
+    const { gonderilen } = await formuAc();
+    yaz('Kimyasal bileşim doğrulama şekli', 'Spektrometre analizi');
+    yaz('1. element ölçülen', '0,4');
+    yaz('Kimyasal bileşim doğrulama şekli', 'Sertifika ile standardın karşılaştırılması');
+    fireEvent.click(sonucDugmesi(/^Kabul/));
+    expect(await kaydet(gonderilen)).not.toHaveProperty('dogrulama');
+  });
+
   it('ters element sınırı ve yinelenen element kaydı durdurur', async () => {
     const { gonderilen } = await formuAc();
     fireEvent.click(sonucDugmesi(/^Kabul/));
@@ -200,6 +225,17 @@ describe('GKK formu tam pencerede (5677)', () => {
     const bolum = within(screen.getByRole('region', { name: 'Sahte parça kontrolü' }));
     expect(bolum.getByText('Uygun')).toBeTruthy();
     expect(bolum.queryByRole('textbox')).toBeNull();
+  });
+
+  it.each([['uygun_degil', 'Uygun değil'], ['bakilmadi', 'Bakılmadı']] as const)('kapanan kayıtta sonuç yazıldığı gibi okunur (%s), değerler başka şey söylese de', async (sonuc, metin) => {
+    const kontrol: KmGkkKontrolu = {
+      sablon: { kod: 'GKK-01', rev: '00', ad: 'ORN form' }, bolumler: [], islemler: [], seriler: [], olcumler: [],
+      dogrulama: { kimya: { standart: null, sekil: null, sonuc, elementler: [{ ad: 'Si', alt: '0,7', ust: '1,3', sertifika: '1', olculen: null }] }, sertlik: { birim: 'HB', alt: '90', ust: null, olculen: '96', sekil: null, sonuc }, iletkenlik: null },
+    };
+    await formuAc({ kayit: { durum: 'karar_bekliyor', gkkNo: 'ORN-GKK-8', kabulMiktar: '110.000', hataliMiktar: '10.000' }, ayrinti: { kontrol, sonSinirlar: null } });
+    const bolum = within(screen.getByRole('region', { name: 'Sahte parça kontrolü' }));
+    expect(bolum.getAllByText(metin)).toHaveLength(2);
+    expect(bolum.queryByText('Uygun')).toBeNull();
   });
 
   it('409: başkası yazdıysa yazılanların silindiğini söyler ve kaydın son halini açar; yalnız formu değiştiyse yazılanlar durur', async () => {

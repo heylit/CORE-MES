@@ -147,6 +147,15 @@ test('bekleyen kaydın boş formu: künye ve kart ölçüleri hazır, işaretler
   assert.ok(!c.metin.includes('ORN-Kaliteci') && !c.metin.includes('NCR-1'));
 });
 
+test('künyesi uzun kaydın boş formunda ölçü satırları azalır, hepsi ön yüzde kalır', async () => {
+  const acik = kayit({ gkkNo: null, durum: 'gkk_bekliyor', kabulMiktar: null, hataliMiktar: null, karar: null, ncrNo: null, not: null, gkkKisiAd: null, gkkZaman: null, emirNo: 'UE-1' });
+  const kart = ['Tür', 'Standart', 'Tolerans', 'Durum', 'Yüzey', 'Menşe', 'Kaplama', 'Renk'].map((ad) => ({ ad, deger: `ORN ${ad}` }));
+  const c = await cizim(gkkFormuKagidi({ ...acik, ayrinti: { ...acik.ayrinti, kart } }, sablon('GKK-01'), true, BANT, null));
+  icerir(c.sayfa(1), ['ORN Renk', 'Ölçülen', 'Ölçü aleti']);
+  assert.ok(!c.sayfa(2).includes('Ölçü aleti'));
+  icerir(c.sayfa(2), ['Sahte parça kontrolü', 'Karar']);
+});
+
 test('Formlar\'da düzenlenen şablon: 5 ve 20 bölümde yan yana en çok iki bölüm, hiçbir madde kaybolmaz; şablon sayfayı uzatabilir', async () => {
   for (const n of [5, 20]) {
     const dsl = Array.from({ length: n }, (_, i) => `# Bolum${String(i)}\n${[1, 2, 3].map((j) => `? Madde ${String(i)}.${String(j)} var`).join('\n')}`).join('\n') + '\nRaf | metin';

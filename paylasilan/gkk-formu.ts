@@ -64,11 +64,14 @@ function genislet(satir: IzgaraHucresi[] | undefined, fazla: number): void {
 }
 const parcala = <T,>(l: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 
+const kunyeSatiri = (l: readonly GkkKunyeGrubu[]): number => l.reduce((t, g) => t + dorderli(g.alanlar.map((a) => (a.genis ? { genis: 2 } : {}))).length, 0);
+const BOS_SATIR_MM = 6.8, BOS_KUNYE_MM = 8.4, EN_AZ_OLCUM = 4;
+
 function kagit(g: GkkKagidi, bant: FormBandi, logo: BelgeLogosu | null): IzgaraliKagit {
   const { bos } = g;
   const v = (d: string | null): string => d || (bos ? '' : '—');
   const yanit = (y: Yanit) => yanitHucresi(bos, y);
-  const satirH = bos ? 6.8 : 4.8, alanH = bos ? 8.4 : 7;
+  const satirH = bos ? BOS_SATIR_MM : 4.8, alanH = bos ? BOS_KUNYE_MM : 7;
   const [metinEn, sonucEn] = bos ? [34, 17] : [38, 12];
   let bolum = 0;
   const bolumlu = (baslik: string, l: Izgara[], ek?: string): Izgara[] => l.map((b, i) => {
@@ -160,9 +163,12 @@ function kagit(g: GkkKagidi, bant: FormBandi, logo: BelgeLogosu | null): Izgaral
 const formAdi = (s: { kod: string; rev: string } | undefined): string => (s ? `${s.kod} rev ${s.rev}` : '—');
 
 // Kontrolün doldurulmamış hâli: şablonun maddeleri, kartın ölçüleri ve işlemleri; kalanı elle yazılacak boş satırlardır.
-function bosKontrol(s: GkkSablonu | undefined, sahteIstenir: boolean, kart: { olculer: readonly { ad: string; deger: string }[]; islemler: readonly string[]; standart: string; sertifikaNo: string }) {
+function bosKontrol(s: GkkSablonu | undefined, sahteIstenir: boolean, kunye: readonly GkkKunyeGrubu[], kart: { olculer: readonly { ad: string; deger: string }[]; islemler: readonly string[]; standart: string; sertifikaNo: string }) {
   const bosluk = '........................';
-  const satirSayisi = Math.max(s?.gkk.islem || s?.gkk.seri ? 8 : 12, kart.olculer.length + ELLE_OLCUM);
+  // Kaydın künyesi türün boş künyesinden uzunsa ölçü satırı o kadar azalır: tek satır arka yüze düşmesin.
+  const uzayan = Math.max(0, kunyeSatiri(kunye) - kunyeSatiri(gkkBosKunyesi()));
+  const bosYer = Math.max(EN_AZ_OLCUM, (s?.gkk.islem || s?.gkk.seri ? 8 : 12) - Math.ceil((uzayan * BOS_KUNYE_MM) / BOS_SATIR_MM));
+  const satirSayisi = Math.max(bosYer, kart.olculer.length + ELLE_OLCUM);
   const tek = (ad: string): Tek => ({ ad, alt: '', ust: '', olculen: '', sekil: '', yanit: undefined, istenmez: false });
   return {
     maddeler: (s ? gkkIskeleti(s.dsl) : []).map((b) => ({ baslik: b.baslik, liste: b.liste.map((metin) => ({ metin, yanit: undefined })), alanlar: b.alanlar.map((x) => ({ ad: x.etiket, deger: '' })) })),
@@ -235,7 +241,7 @@ export function gkkFormuKagidi(c: KmGirisCevabi, sablon: GkkSablonu | undefined,
   }
   return kagit({
     ...ust, gkkNo: GKK_NO_BOS, form: formAdi(sablon), sablonAdi: '',
-    ...bosKontrol(sablon, k.gkkTuru === 'hammadde', { olculer: a.olculer, islemler: a.islemler, standart: a.standartlar.join(', '), sertifikaNo: a.sertifikaNo ?? '' }),
+    ...bosKontrol(sablon, k.gkkTuru === 'hammadde', kunye, { olculer: a.olculer, islemler: a.islemler, standart: a.standartlar.join(', '), sertifikaNo: a.sertifikaNo ?? '' }),
     sonuc: bosSonuc(k.birim, `${gkkMiktarMetni(k.miktar) ?? ''} ${k.birim ?? ''}`.trim()),
   }, bant, logo);
 }
@@ -244,6 +250,6 @@ export function gkkFormuKagidi(c: KmGirisCevabi, sablon: GkkSablonu | undefined,
 export function gkkBosFormKagidi(sablon: GkkSablonu, bant: FormBandi, logo: BelgeLogosu | null): IzgaraliKagit {
   return kagit({
     bos: true, gkkNo: '', malKabul: '', form: formAdi(sablon), sablonAdi: '', kunye: gkkBosKunyesi(),
-    ...bosKontrol(sablon, sablon.gkk.turler.includes('hammadde'), { olculer: [], islemler: [], standart: '', sertifikaNo: '' }), sonuc: bosSonuc(null, ''),
+    ...bosKontrol(sablon, sablon.gkk.turler.includes('hammadde'), [], { olculer: [], islemler: [], standart: '', sertifikaNo: '' }), sonuc: bosSonuc(null, ''),
   }, bant, logo);
 }

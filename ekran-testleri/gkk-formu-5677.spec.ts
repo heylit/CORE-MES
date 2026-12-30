@@ -72,23 +72,25 @@ async function sigar(page: Page): Promise<void> {
   expect(await kutusundanTasanlar(page, '.tc-km-gf-ikili, .tc-km-gf-tek-ad, .tc-km-gf-tek-ad > *, .tc-km-gf-sonuclar button, .tc-km-gf-adet, .tc-km-gf-bolum, .tc-km-gf-kunyeler, .tc-km-gf-kimya-ust')).toEqual([]);
 }
 
+async function resimCek(page: Page, proje: string, yazi: number, ad: string): Promise<void> {
+  if (!GORUNTU) return;
+  mkdirSync(GORUNTU, { recursive: true });
+  const olcu = proje.replace('g', ''), ek = yazi === 100 ? '' : '-130';
+  const boylar = olcu === '1280' ? [[1280, 1000], [1920, 1000], [1280, 800]] as const : [[page.viewportSize()!.width, page.viewportSize()!.height]] as const;
+  for (const [width, height] of boylar) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `${GORUNTU}/${olcu === '1280' ? `${String(width)}x${String(height)}` : olcu}${ek}-${ad}.png` });
+  }
+  if (olcu === '360') writeFileSync(`${GORUNTU}/360${ek}-${ad}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
+}
+
 test.describe('5677 GKK formu', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
   for (const yazi of [100, 130]) test(`aletli ölçü, numune planı ve sahte parça kontrolüyle doldurulup kaydedilir; kapanan kayıt aynı formda okunur (yazı %${String(yazi)})`, async ({ page, ac }, bilgi) => {
     test.slow();
     if (yazi === 130) await yazi130(page);
-    const cek = async (ad: string) => {
-      if (!GORUNTU) return;
-      mkdirSync(GORUNTU, { recursive: true });
-      const olcu = bilgi.project.name.replace('g', ''), ek = yazi === 100 ? '' : '-130';
-      const boylar = olcu === '1280' ? [[1280, 1000], [1920, 1000], [1280, 800]] as const : [[page.viewportSize()!.width, page.viewportSize()!.height]] as const;
-      for (const [width, height] of boylar) {
-        await page.setViewportSize({ width, height });
-        await page.screenshot({ path: `${GORUNTU}/${olcu === '1280' ? `${String(width)}x${String(height)}` : olcu}${ek}-${ad}.png` });
-      }
-      if (olcu === '360') writeFileSync(`${GORUNTU}/360${ek}-${ad}.tasma.json`, JSON.stringify(await tasmaOlc(page)));
-    };
+    const cek = (ad: string) => resimCek(page, bilgi.project.name, yazi, ad);
     const s = await sahte(page);
     const form = await formuAc(page, ac);
     const bolumler = form.getByRole('navigation', { name: 'Bölümler' });
@@ -126,6 +128,10 @@ test.describe('5677 GKK formu', () => {
     for (const [ad, deger] of [['Si', '1,02'], ['Fe', '0,31'], ['Cu', '0,08'], ['Mn', '0,55'], ['Mg', '0,85'], ['Cr', '0,12'], ['Zn', '0,09'], ['Ti', '0,03']] as const) await form.getByLabel(`${ad} sertifika`, { exact: true }).fill(deger);
     await form.getByLabel('Sertlik kontrolü ölçülen').fill('96');
     await sigar(page);
+    // Tablo yana kaydırılınca satırın adı yerinde kalır.
+    const satirAdi = form.getByRole('table', { name: 'Kimyasal bileşim' }).getByRole('rowheader', { name: 'Sertifika' });
+    await form.getByLabel('Ti sertifika', { exact: true }).scrollIntoViewIfNeeded();
+    await expect(satirAdi).toBeInViewport({ ratio: 1 });
     await cek('4-sahte-parca');
 
     await bolumler.getByRole('button', { name: /Sonuç/ }).click();
@@ -150,6 +156,37 @@ test.describe('5677 GKK formu', () => {
     await expect(form.getByRole('button', { name: "GKK'yı kaydet" })).toHaveCount(0);
     await sigar(page);
     await cek('6-kapanan');
+  });
+
+  test('uygun olmayan ve bakılmayan: solda sayılır, Kabul önerilmez; kısmi kabul uygunsuz adetle ve ret kararıyla gider', async ({ page, ac }, bilgi) => {
+    const s = await sahte(page);
+    const form = await formuAc(page, ac);
+    const bolumler = form.getByRole('navigation', { name: 'Bölümler' });
+    const isaretle = (ad: string, yanit: string) => form.getByRole('group', { name: ad }).getByRole('button', { name: yanit, exact: true }).click();
+    await form.getByRole('button', { name: 'Kalanı uygun' }).click();
+    await isaretle('Pas, çatlak, eğrilik, darbe yok', 'Uygun değil');
+    await isaretle('Ambalaj ve markalama uygun', 'Uygun');
+    for (const [ad, alt, ust, olculen] of [['Kalınlık', '20', '21', '19,4'], ['Genişlik', '109', '111', '110']] as const) {
+      await form.getByLabel(`${ad} alt sınır`).fill(alt);
+      await form.getByLabel(`${ad} üst sınır`).fill(ust);
+      await form.getByLabel(`${ad} ölçülen`).fill(olculen);
+    }
+    await expect(bolumler.getByRole('button', { name: /Belge ve gözle kontrol.*Uygun değil: 1.*Bakılmadı: 1/ })).toBeAttached();
+    await expect(form.getByRole('group', { name: 'GKK sonucu' }).getByRole('button', { name: /^Kabul/ })).toHaveAttribute('aria-pressed', 'false');
+    await sonucSec(form, /^Kısmi kabul/);
+    await form.getByLabel(/^Uygunsuz adet/).fill('20');
+    await form.getByLabel('Gerekçe').fill('ORN pas');
+    await expect(form.getByText(/^100 adet kabul, 20 adet ret \(iade\)\./)).toBeInViewport({ ratio: 1 });
+    await sigar(page);
+    await resimCek(page, bilgi.project.name, 100, '7-kismi-sonuc');
+    const olcumler = bolumler.getByRole('button', { name: /Ölçümler.*Uygun değil: 1/ });
+    await olcumler.click();
+    await expect(olcumler).toHaveAttribute('aria-current', 'step');
+    await expect(form.getByLabel('Kalınlık ölçülen')).toBeInViewport({ ratio: 1 });
+    await resimCek(page, bilgi.project.name, 100, '8-uygun-degil');
+    await kaydet(page, form);
+    await expect.poll(() => s.gonderilen).toEqual([expect.objectContaining({ kabul: '100', hatali: '20', karar: expect.objectContaining({ karar: 'red', not: 'ORN pas' }) as unknown })]);
+    expect(s.gonderilen[0]!.kontrol!.bolumler.flatMap((b) => b.maddeler.map((m) => m.sonuc)).filter((x) => x !== 'uygun')).toEqual(['uygun_degil', 'bakilmadi']);
   });
 
   test('müşteri iadesi: bir kısmı hatalı yazılır, tedarikçiye iade kararı gönderilmez', async ({ page, ac }) => {

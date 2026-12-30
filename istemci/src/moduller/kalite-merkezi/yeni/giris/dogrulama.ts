@@ -40,7 +40,8 @@ const sinirli = (x: { alt: string; ust: string }): boolean => dolu(x.alt) || dol
 // Karşılaştırmada sertifikanın değeri, spektrometrede ölçülen değer sınırla karşılaştırılır.
 const elementDegeri = (e: ElementGirdisi, olcumlu: boolean): string => (olcumlu ? e.olculen : e.sertifika);
 export const elementSonucu = (e: ElementGirdisi, olcumlu: boolean) => olcumSinirSonucu({ alt: e.alt, ust: e.ust, olculen: elementDegeri(e, olcumlu) });
-const elementDolu = (e: ElementGirdisi): boolean => [e.alt, e.ust, e.sertifika, e.olculen].some(dolu);
+// Ölçülen satırı yalnız spektrometrede görünür; şekil sonradan değişirse yazılmış ölçüm sayılmaz ve kayda gitmez.
+const elementDolu = (e: ElementGirdisi, olcumlu: boolean): boolean => [e.alt, e.ust, e.sertifika, ...(olcumlu ? [e.olculen] : [])].some(dolu);
 
 export interface KontrolHali { sonuc: MaddeSonucu; elleSecilir: boolean; istenmez: boolean }
 export function kimyaHali(k: DogrulamaGirdisi['kimya']): KontrolHali {
@@ -50,7 +51,7 @@ export function kimyaHali(k: DogrulamaGirdisi['kimya']): KontrolHali {
   if (sonuclar.includes('uygun_degil')) return { sonuc: 'uygun_degil', elleSecilir: false, istenmez: false };
   if (sinanan.length > 0 && sonuclar.every((x) => x === 'uygun')) return { sonuc: 'uygun', elleSecilir: false, istenmez: false };
   const elleSecilir = sinanan.every((e) => dolu(elementDegeri(e, olcumlu))) && k.elementler.some((e) => dolu(elementDegeri(e, olcumlu)));
-  return { sonuc: elleSecilir ? k.elle : 'bakilmadi', elleSecilir, istenmez: !k.elementler.some(elementDolu) };
+  return { sonuc: elleSecilir ? k.elle : 'bakilmadi', elleSecilir, istenmez: !k.elementler.some((e) => elementDolu(e, olcumlu)) };
 }
 export function tekHali(t: TekGirdi): KontrolHali {
   const hesap = olcumSinirSonucu(t);
@@ -61,7 +62,7 @@ export const dogrulamaHalleri = (d: DogrulamaGirdisi): { kimya: KontrolHali; ser
   ({ kimya: kimyaHali(d.kimya), sertlik: tekHali(d.sertlik), iletkenlik: tekHali(d.iletkenlik) });
 
 export function dogrulamaHatasi(d: DogrulamaGirdisi): string | null {
-  const elementler = d.kimya.elementler.filter(elementDolu);
+  const elementler = d.kimya.elementler.filter((e) => elementDolu(e, olcumluMu(d.kimya)));
   if (elementler.some((e) => !dolu(e.ad))) return 'Kimyasal bileşimde adı boş element var.';
   if (new Set(elementler.map((e) => elementAnahtari(e.ad))).size !== elementler.length) return 'Aynı element iki kez yazılamaz.';
   return [...elementler, d.sertlik, d.iletkenlik].some((x) => olcumSinirHatasi(x) !== null) ? 'Sahte parça kontrolünde sınırı hatalı alan var.' : null;
@@ -69,11 +70,11 @@ export function dogrulamaHatasi(d: DogrulamaGirdisi): string | null {
 
 const ya = (m: string): string | null => m.trim() || null;
 export function dogrulamaGovdesi(d: DogrulamaGirdisi): KmGkkDogrulama | null {
-  const h = dogrulamaHalleri(d);
+  const h = dogrulamaHalleri(d), olcumlu = olcumluMu(d.kimya);
   const tek = (ad: TekAdi) => (h[ad].istenmez ? null : { birim: ya(d[ad].birim), alt: ya(d[ad].alt), ust: ya(d[ad].ust), olculen: ya(d[ad].olculen), sekil: ya(d[ad].sekil), sonuc: h[ad].sonuc });
   const kimya = h.kimya.istenmez ? null : {
     standart: ya(d.kimya.standart)?.slice(0, 120) ?? null, sekil: ya(d.kimya.sekil), sonuc: h.kimya.sonuc,
-    elementler: d.kimya.elementler.filter(elementDolu).map((e) => ({ ad: e.ad.trim(), alt: ya(e.alt), ust: ya(e.ust), sertifika: ya(e.sertifika), olculen: ya(e.olculen) })),
+    elementler: d.kimya.elementler.filter((e) => elementDolu(e, olcumlu)).map((e) => ({ ad: e.ad.trim(), alt: ya(e.alt), ust: ya(e.ust), sertifika: ya(e.sertifika), olculen: olcumlu ? ya(e.olculen) : null })),
   };
   const govde = { kimya, sertlik: tek('sertlik'), iletkenlik: tek('iletkenlik') };
   return Object.values(govde).every((x) => x === null) ? null : govde;

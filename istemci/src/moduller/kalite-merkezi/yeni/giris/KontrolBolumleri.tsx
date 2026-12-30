@@ -23,7 +23,7 @@ const liste = (d: readonly string[]): string | null => (d.length === 0 ? null : 
 // Malzeme kartının GKK'da bakılan ayrıntısı; kartta olmayan alan çizgiyle görünür, uydurulmaz.
 function MalzemeOzeti({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }) {
   return (
-    <AcilirBolum baslik="Malzeme" simge="layers">
+    <AcilirBolum baslik="Malzeme kartı" simge="layers">
       <dl className="tc-km-gkk-bilgi">
         <Bilgi ad="Tür" deger={a.kartTuru} />
         <Bilgi ad="Cinsi" deger={a.cinsi} />

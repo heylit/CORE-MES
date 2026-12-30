@@ -53,7 +53,7 @@ export function SahteParca({ d, h, yaz, kilitli, sertifikaNo, sinirKaynagi }: Oz
     const tekYaz = (x: Partial<TekGirdi>) => { yaz({ ...d, [ad]: { ...t, ...x } }); };
     const hata = kilitli ? null : olcumSinirHatasi(t);
     const kutu = (k: 'alt' | 'ust' | 'olculen', b: string) => (kilitli ? t[k] || YOK
-      : <input className="tc-alan-kutu" aria-label={`${baslik} kontrolü ${b}`} maxLength={METIN_SINIRI} value={t[k]} onChange={(o) => { tekYaz({ [k]: o.target.value }); }} />);
+      : <input className={k === 'olculen' ? 'tc-alan-kutu tc-km-gf-yazilir' : 'tc-alan-kutu'} aria-label={`${baslik} kontrolü ${b}`} maxLength={METIN_SINIRI} value={t[k]} onChange={(o) => { tekYaz({ [k]: o.target.value }); }} />);
     return (
       <tr data-sonuc={h[ad].istenmez ? undefined : h[ad].sonuc}>
         <th scope="row">

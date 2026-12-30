@@ -200,8 +200,14 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     const [cc, kk] = [await balon(2), await balon(3)];
     await s.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'CC', $3), ($2, 'KK', $3)", [cc, kk, yoneticiId]);
     assert.deepEqual(await plani(), [true, 1]);
+    const [sc, ic] = [await balon(4), await balon(5)];
+    await s.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'SC', $3), ($2, 'IC', $3)", [sc, ic, yoneticiId]);
+    assert.deepEqual(await plani(), [true, 1], 'anahtar yalnız KK sınıfıdır');
     await s.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = ANY($1::int[])', [[cc, kk]]);
     assert.deepEqual(await plani(), [false, 0], 'kaldırılan ölçü sayılmaz');
+    await s.sorgu('UPDATE kalite_merkezi_balon SET aktif = true WHERE id = ANY($1::int[])', [[cc, kk]]);
+    await s.sorgu('UPDATE kalite_merkezi_resim SET aktif = false WHERE id = $1', [resim]);
+    assert.deepEqual(await plani(), [null, null], 'kaldırılan resmin ölçüleri sayılmaz');
 
     const g = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${String(emirli.malKabulSatirId)}/gkk`, { kabul: '4', hatali: '0' });
     assert.equal(g.statusCode, 200, g.body);
@@ -298,9 +304,13 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     });
     assert.equal((await gkkVer(c, { kontrol: doldur() })).statusCode, 200);
     assert.notEqual((await ayrinti(d)).sonSinirlar, null, 'sahte parça kontrolü yapılmamış kontrol öncekini gizlemez');
+    const yeniSinir = sahteParca({ sertlik: { birim: 'HB', alt: '97', ust: null, olculen: '99', sekil: 'Sertlik cihazı', sonuc: 'uygun' } });
+    assert.equal((await gkkVer(d, { kontrol: doldur({ dogrulama: yeniSinir }) })).statusCode, 200);
+    const sonrasi = await kabulEt(no, '2');
+    assert.equal((await ayrinti(sonrasi)).sonSinirlar?.sertlik?.alt, '97', 'iki kabulden sonuncusu');
     assert.equal((await ayrinti(await kabulEt(await kart('hammadde', true, { grade: 'DNM-A' }), '2'))).sonSinirlar, null, 'başka kart');
     await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{grade}', '\"DNM-B\"') WHERE no = $1", [no]);
-    assert.equal((await ayrinti(d)).sonSinirlar, null, 'kalitesi değişen kart');
+    assert.equal((await ayrinti(sonrasi)).sonSinirlar, null, 'kalitesi değişen kart');
   });
 
   test('5677: boş form kayıt istemez, Formlar\'ı okuyan basar; bilinmeyen kod 404; okuması hiçbir şey yazmaz', async () => {

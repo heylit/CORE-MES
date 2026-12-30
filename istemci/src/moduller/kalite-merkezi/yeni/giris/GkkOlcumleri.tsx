@@ -75,7 +75,7 @@ export function GkkOlcumTablosu({ satirlar, yaz, ekle, kilitli, sinir, aletler }
                   const hata = kilitli ? null : olcumSinirHatasi(o);
                   const uyari = o.alet === null ? null : KALIBRASYON_UYARISI[o.alet.kalibrasyon];
                   const kutu = (k: 'istenen' | 'alt' | 'ust' | 'olculen', b: string, en: number) => (kilitli ? o[k].trim() || YOK
-                    : <input className="tc-alan-kutu" aria-label={`${ad} ${b}`} maxLength={en} value={o[k]} onChange={(e) => { degistir(o.anahtar, { [k]: e.target.value }); }} />);
+                    : <input className={k === 'olculen' ? 'tc-alan-kutu tc-km-gf-yazilir' : 'tc-alan-kutu'} aria-label={`${ad} ${b}`} maxLength={en} value={o[k]} onChange={(e) => { degistir(o.anahtar, { [k]: e.target.value }); }} />);
                   return (
                     <tr key={o.anahtar} data-sonuc={sonuc ?? undefined}>
                       <th scope="row">
