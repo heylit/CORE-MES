@@ -384,6 +384,18 @@ describe('sevkiyat uçları (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(kimliksiz.statusCode, 400, kimliksiz.body);
   });
 
+  test('5721: 100.000 kg\'dan ağır elle iş alanında durur; sınırdaki ağırlık yeri kayıtlı işe yazılır', async () => {
+    const nokta = await iste(hedef, 'POST', '/sevkiyat/noktalar/ekle', yonetici, { ad: 'ORN Ağır Yük', tur: 'diger', enlem: 39.9, boylam: 32.8, adres: null, durakSuresiDakika: 20, firmaId: null });
+    assert.equal(nokta.statusCode, 200, nokta.body);
+    const govde = { tur: 'malzeme', yon: 'gelis', firmaId: null, yerMetni: 'ORN Ağır Yük', malzemeNo: null, adet: null, aciklama: 'ORN blok', istenenTarih: '2026-12-10', tasima: 'biz', donusTarihi: null };
+    const fazla = await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, kilogram: 100_001 });
+    assert.deepEqual([fazla.statusCode, fazla.json().alan], [400, 'kilogram'], fazla.body);
+    const sinirda = await iste(hedef, 'POST', '/sevkiyat/tum-isler/elle', yonetici, { ...govde, kilogram: 100_000 });
+    assert.equal(sinirda.statusCode, 200, sinirda.body);
+    const is = await ortam.vt.tek<{ kg: number }>("SELECT i.agirlik_kilogram::float8 AS kg FROM sevkiyat_bekleyen b JOIN sevkiyat_isi i ON i.id = b.is_id WHERE b.yer_metni = 'ORN Ağır Yük'");
+    assert.equal(is?.kg, 100_000, 'iş açılmış, ağırlığı işte');
+  });
+
   test('K14, K15: yeni iş formuna çift basış tek iş açar; adres ucu konumu sözleşmeyle denetler ve satırı döner', async () => {
     const govde = { tur: 'evrak', yon: 'gidis', firmaId: null, yerMetni: 'ORN Çift Basış', malzemeNo: null, adet: null, aciklama: 'ORN evrak', istenenTarih: '2026-12-10', tasima: 'biz', donusTarihi: null };
     const kimlik = randomUUID();

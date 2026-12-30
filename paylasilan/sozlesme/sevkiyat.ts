@@ -314,9 +314,9 @@ export const planaAlGovdesi = z.object({
 });
 export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
-// Yeri kayıtlı firma ya da elle yazılan adrestir (yerMetni); ikisinden biri verilir.
+// Yeri kayıtlı firma ya da elle yazılan adrestir (yerMetni); ikisinden biri verilir. Ağırlığın sınırı açılan işinkiyle (isGovdesi) aynıdır.
 export const elleKalemGovdesi = z.object({
-  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik.nullable(), yerMetni: bosOlabilir(120).prefault(null), kilogram: z.number().positive().max(1_000_000).nullable().prefault(null), malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
+  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik.nullable(), yerMetni: bosOlabilir(120).prefault(null), kilogram: z.number().positive().max(100_000).nullable().prefault(null), malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
   istenenTarih: tarih, aciklama: metinAlani(400), tasima: TASIMA, donusTarihi: tarih.nullable(),
 });
 // Elle yazılan adresin haritada işaretlenen yeri.
