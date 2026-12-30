@@ -106,6 +106,21 @@ export function adimBirlestir<T extends AdimHali>(g: {
   };
 }
 
+// Emirde elle verilmişken birleşmede rotadakiyle değişen değerler; onaydan önce söylenir. Elle verilmemiş değer sayılmaz.
+export interface EzilenDegerler { yer: boolean; hazirlik: [string, string] | null; sure: [string, string] | null; termin: [string, string] | null }
+export function ezilenDegerler(g: { eski: AdimHali; emir: AdimHali; son: AdimHali }): EzilenDegerler | null {
+  const { eski, emir, son } = g, once = seciliyle(eski, emir.kaynak);
+  const nerede = (h: AdimHali) => kaynagi(h) || (h.fasonFirmasiz === true ? 'fason' : `istasyon:${String(h.istasyonId ?? '')}`);
+  const sure = (e: string | null, m: string | null, s: string | null): [string, string] | null => (fasonda(emir) || ayni(e, m) || ayni(m, s) ? null : [dk(m), dk(s)]);
+  const gun = (x: number | null) => (x === null ? 'boş' : `${String(x)} gün`);
+  const r: EzilenDegerler = {
+    yer: nerede(emir) !== nerede(eski) && nerede(son) !== nerede(emir),
+    hazirlik: sure(once.ayarSuresiDk, emir.ayarSuresiDk, son.ayarSuresiDk), sure: sure(once.birimSureDk, emir.birimSureDk, son.birimSureDk),
+    termin: !fasonda(emir) || eski.terminGun === emir.terminGun || emir.terminGun === son.terminGun ? null : [gun(emir.terminGun), gun(son.terminGun)],
+  };
+  return r.yer || r.hazirlik !== null || r.sure !== null || r.termin !== null ? r : null;
+}
+
 // Korunan yerler emrin kuralını bozuyorsa (fasonu içeri alınmış adımın ardına dış kontrol gelmesi gibi) bozan adımın yeri rotadan yazılır. Ölçü
 // ilk ihlali söyler; onu değiştiren en sondaki adım döner, hiçbiri değiştirmiyorsa sondan başlayarak hepsi.
 export function yerleriUydur<T>(adimlar: readonly T[], donebilir: (a: T) => boolean, rotadaki: (a: T) => T, ihlal: (l: readonly T[]) => string | null): T[] {

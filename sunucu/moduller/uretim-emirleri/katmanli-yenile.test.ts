@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { isEmirleriDegistiDinle } from './disari.ts';
 import { katmanliYenileOrtami, type Adim } from './katmanli-yenile-ortak.test.ts';
 
 // 5693: hiç başlamamış çok katmanlı emre yürürlükteki rotalar uygulanır (gerçek PostgreSQL, gerçek uçlar).
@@ -153,6 +154,7 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     assert.deepEqual(await icerik(e), await icerik(await ac(m)));
     // B, A'nın altına geçer: kökten çıkmıştı, artık A'nın girdisi olarak yenidir.
     await degistir(a, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] }]);
+    assert.deepEqual((await pencere(e)).parcalar.map((x) => [x.malzemeId, x.degisim, x.yer]).sort(), [[a, 'degisti', null], [b, 'yeni', null]].sort());
     await uygula(e);
     assert.deepEqual(await icerik(e), await icerik(await ac(m)));
     await degistir(m, (l) => l.map((x, i) => ({ ...x, bilesenler: i === 0 ? [{ malzemeId: o.hammadde(), miktar: 1, fireYuzde: 0 }] : [] })));
@@ -162,6 +164,48 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     await uygula(e);
     assert.deepEqual(new Set((await adimlar(e)).map((x) => x.malzeme)), new Set([m, a, b, k]));
     assert.deepEqual(await icerik(e), await icerik(await ac(m)));
+  });
+
+  test('kabul 7, kabul 14: başka üst parçanın altına geçen parçanın iş emirleri ve elle ayarı onunla gider; pencere yerinin değiştiğini söyler', async () => {
+    const { m, a, b, k } = await ucKat();
+    const e = await ac(m), once = (await adimlar(e)).filter((x) => x.malzeme === b);
+    await komut(e, 'is-emri-duzenle', { opNo: once[1]!.op, birimSureDk: '9' });
+    await degistir(m, (l) => [l[0]!, { ...l[1]!, bilesenler: [] }]);
+    await degistir(a, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: b, miktar: 3, fireYuzde: 0 }] }]);
+    const p = await pencere(e);
+    assert.deepEqual(p.parcalar.map((x) => [x.malzemeId, x.degisim, x.yer, x.serbestStok]).sort(), [[m, 'degisti', null, null], [a, 'degisti', null, null], [b, 'yeri', 'tasinir', null]].sort());
+    await uygula(e);
+    const son = (await adimlar(e)).filter((x) => x.malzeme === b);
+    assert.deepEqual(son.map((x) => [x.id, x.op, x.sure, x.carpan]), once.map((x, i) => [x.id, x.op, i === 1 ? 9 : x.sure, 3]));
+    await komut(e, 'is-emri-duzenle', { opNo: son[1]!.op, birimSureDk: String(son[0]!.sure) });
+    assert.deepEqual(await icerik(e), await icerik(await ac(m)));
+    // K iki yerde kullanılırken birinden çıkar: pencere bunu da söyler, kalan yerin ayarı durur.
+    const kalan = (await adimlar(e)).find((x) => x.malzeme === k)!;
+    await degistir(m, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: k, miktar: 1, fireYuzde: 0 }] }]);
+    assert.deepEqual((await pencere(e)).parcalar.map((x) => [x.malzemeId, x.degisim, x.yer]).sort(), [[m, 'degisti', null], [k, 'yeri', 'girer']].sort());
+    await uygula(e);
+    await komut(e, 'is-emri-duzenle', { opNo: kalan.op, birimSureDk: '9' });
+    await degistir(m, (l) => [l[0]!, { ...l[1]!, bilesenler: [] }]);
+    assert.deepEqual((await pencere(e)).parcalar.map((x) => [x.malzemeId, x.degisim, x.yer]).sort(), [[m, 'degisti', null], [k, 'yeri', 'cikar']].sort());
+    await uygula(e);
+    assert.equal((await adimlar(e)).find((x) => x.id === kalan.id)?.sure, 9);
+  });
+
+  test('değer hem elle hem rotada değiştiyse rotadaki yazılır (tek katmanlı emirdeki gibi); pencere onaydan önce, sonuç sonra söyler', async () => {
+    const { m, b, k } = await ucKat(), e = await ac(m), once = await adimlar(e), x = once.find((i) => i.malzeme === k)!, y = once.find((i) => i.malzeme === b)!;
+    const im = (await o.sahip().tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [o.makine()]))!.id;
+    const makine = async (kod: string) => (await o.tamam<{ id: number }>(o.c.yazan, 'POST', '/makineler', { kod, ad: 'Deneme makine', istasyonId: im })).id;
+    const [elle, yeni] = [await makine('ORN-M8'), await makine('ORN-M9')];
+    await komut(e, 'is-emri-duzenle', { opNo: x.op, birimSureDk: '9' });
+    await komut(e, 'adim-kaynagi', { opNo: y.op, kaynak: { tur: 'makine', id: elle } });
+    await degistir(m, sureEkle(1));
+    assert.deepEqual((await pencere(e)).ezilen, [], 'yalnız emirde değişen değer kalır, söylenecek bir şey yok');
+    await degistir(k, sureEkle(3));
+    await degistir(b, (l) => [{ ...l[0]!, kaynak: { tur: 'makine', id: yeni } }, ...l.slice(1)]);
+    const satirlar = [`${await kod(k)} OP ${String(x.op)}: süre 9 dk → 5 dk`, `${await kod(b)} OP ${String(y.op)}: yer ORN-M8 → ORN-M9`];
+    assert.deepEqual((await pencere(e)).ezilen.sort(), satirlar.sort());
+    assert.ok((await uygula(e)).some((s) => s.includes(`OP ${String(x.op)} güncellendi`) && s.includes('birim süre 9 dk → 5 dk')));
+    assert.equal((await adimlar(e)).find((i) => i.id === x.id)?.sure, 5);
   });
 
   test('kabul 11: aynı parça iki üst parçadaysa her düğüm kendi adedini ve elle ayarını tutar', async () => {
@@ -241,6 +285,15 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     assert.ok(cok <= az, `3 adımda ${String(az)}, 30 adımda ${String(cok)} sorgu`);
   });
 
+  test('yalnız adet değişse de değişiklik olayı gider', async () => {
+    const { m, b } = await ucKat(), e = await ac(m);
+    await degistir(m, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: b, miktar: 3, fireYuzde: 0 }] }]);
+    const olaylar: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, x) => { olaylar.push(x.uretimEmriId); });
+    try { await uygula(e); } finally { birak(); }
+    assert.ok(olaylar.includes(e));
+  });
+
   test('E2: emrin türü sonradan değişse de parça açıldığı rotada kalır; o türün ayrı rotası olsa da "zaten" der', async () => {
     const { m, b } = await ucKat(), e = await ac(m);
     const rotalar = await o.tamam<{ rotalar: { id: number; standart: boolean }[] }>(o.c.yazan, 'POST', `/rota/urunler/${String(b)}/rotalar`, { emirTuru: 'fai' });
@@ -249,5 +302,11 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     await o.yururlugeAl(taslak.id, k.surum);
     await o.sahip().sorgu("UPDATE uretim_emri SET emir_turu = 'fai' WHERE id = $1", [e]);
     assert.equal((await pencere(e)).hal, 'guncel');
+    // Emre yeni giren parça ise emrin türüne düşen rotayı alır: B, FAI emrinde tek adımlı FAI rotasıyla girer.
+    const ust = await parca(2, 'yarimamul'), n = await urunAc([[[ust, 1]], []]), e2 = await ac(n);
+    await o.sahip().sorgu("UPDATE uretim_emri SET emir_turu = 'fai' WHERE id = $1", [e2]);
+    await degistir(n, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: b, miktar: 1, fireYuzde: 0 }] }]);
+    await uygula(e2);
+    assert.equal((await adimlar(e2)).filter((x) => x.malzeme === b).length, 1);
   });
 });

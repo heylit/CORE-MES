@@ -381,7 +381,7 @@ import type {
   RaftakiHatali,
   UretimYeri,
 } from './kurallar.ts';
-import { adimBirlestir, kaynakKorunduSatiri, tezgahDegistiSatiri, yerleriUydur } from './adim-birlestir-kurallar.ts';
+import { adimBirlestir, ezilenDegerler, kaynakKorunduSatiri, tezgahDegistiSatiri, yerleriUydur, type AdimHali, type EzilenDegerler } from './adim-birlestir-kurallar.ts';
 import { acikFasonSiparisleri, ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { kararlar as muayeneKararlari, randevular as muayeneRandevulari } from './kaynakta-muayene/sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -955,7 +955,7 @@ const kaynakGecerli = async (db: Db, k: IsEmriGirdisi['kaynak']): Promise<boolea
 async function emirdekiyleBirlestir(
   db: Db, rota: IsEmriGirdisi[], bekleyen: readonly IsEmriSatiri[], ihlal: (l: readonly IsEmriGirdisi[]) => string | null,
   eskiAdim: (i: IsEmriSatiri) => Promise<IsEmriGirdisi | undefined>,
-): Promise<{ satirlar: string[]; siparisli: Set<number> }> {
+): Promise<{ satirlar: string[]; siparisli: Set<number>; ezilen: { emir: AdimHali; son: IsEmriGirdisi; deger: EzilenDegerler }[] }> {
   const fasonlar = bekleyen.filter(fasonMu);
   const siparisler = fasonlar.length === 0 ? new Map<number, string[]>() : await acikFasonSiparisleri(db, fasonlar.map((i) => i.id));
   const hareketler = grupla(fasonlar.length === 0 ? [] : await s.fasonHareketleriGetir(db, fasonlar.map((i) => i.id)), (h) => h.isEmriId);
@@ -995,7 +995,11 @@ async function emirdekiyleBirlestir(
   const korunan = uydurulmus.filter((b) => b.kaynakKorundu).length;
   const tezgahi = (k: IsEmriGirdisi['kaynak']) => (k === null || k.tur === 'fason' ? null : `${k.tur}:${String(k.id)}`);
   const degisen = uydurulmus.filter((b) => { const eski = tezgahi(girdiler.get(b.adim.opNo)?.emir.kaynak ?? null); return eski !== null && eski !== tezgahi(b.adim.kaynak); }).map((b) => b.adim.opNo);
-  return { satirlar: [...satirlar, ...(degisen.length > 0 ? [tezgahDegistiSatiri(degisen)] : []), ...(korunan > 0 ? [kaynakKorunduSatiri(korunan)] : [])], siparisli };
+  const ezilen = uydurulmus.flatMap((b) => {
+    const g = girdiler.get(b.adim.opNo), deger = g === undefined ? null : ezilenDegerler({ eski: g.eski, emir: g.emir, son: b.adim });
+    return g === undefined || deger === null ? [] : [{ emir: g.emir, son: b.adim, deger }];
+  });
+  return { satirlar: [...satirlar, ...(degisen.length > 0 ? [tezgahDegistiSatiri(degisen)] : []), ...(korunan > 0 ? [kaynakKorunduSatiri(korunan)] : [])], siparisli, ezilen };
 }
 
 // Emirde rotadan ayrı duran (elle değiştirilmiş, eklenmiş ya da çıkarılmış) adım var mı; rota, adımların geldiği revizyonundur.
@@ -1004,6 +1008,40 @@ export async function elleDegisenAdimlar(db: Db, adimlar: readonly IsEmriSatiri[
   if (l.length !== rota.length || l.some((i) => !rota.some((r) => r.opNo === i.opNo))) return true;
   const { satirlar } = await emirdekiyleBirlestir(db, [...rota], l, () => null, (i) => Promise.resolve(rota.find((r) => r.opNo === i.opNo)));
   return satirlar.length > 0;
+}
+
+// Adımın değerlerinin geldiği revizyondaki hâli; revizyon ya da operasyon bilinmiyorsa undefined.
+function eskiAdimBulucu(
+  baglar: ReadonlyMap<number, { operasyonId: number | null; degerRevizyonId: number | null }>, revizyonu: (isEmriId: number) => number | null,
+  eskiRota: ((revizyonId: number) => Promise<IsEmriGirdisi[]>) | undefined,
+): (i: IsEmriSatiri) => Promise<IsEmriGirdisi | undefined> {
+  const okunan = new Map<number, IsEmriGirdisi[]>();
+  return async (i) => {
+    const bag = baglar.get(i.id), revizyon = bag?.degerRevizyonId ?? revizyonu(i.id);
+    if (eskiRota === undefined || revizyon === null || bag?.operasyonId == null) return undefined;
+    if (!okunan.has(revizyon)) okunan.set(revizyon, await eskiRota(revizyon));
+    return okunan.get(revizyon)!.find((x) => x.operasyonId === bag.operasyonId);
+  };
+}
+
+// 5693: emirde elle verilmiş hangi tezgâh, süre ve termin yeni rotayla değişecek; yazmaz. rota: emrin numaralarına çevrilmiş adımlar.
+export async function elleEzilenler(
+  db: Db, adimlar: readonly IsEmriSatiri[], rota: readonly IsEmriGirdisi[], revizyonu: (isEmriId: number) => number | null, eskiRota: (revizyonId: number) => Promise<IsEmriGirdisi[]>,
+): Promise<{ opNo: number; metin: string }[]> {
+  const baglar = new Map((await s.isEmriOperasyonlari(db, adimlar.map((i) => i.id))).map((x) => [x.isEmriId, x]));
+  const { ezilen } = await emirdekiyleBirlestir(db, [...rota], adimlar.filter((i) => rota.some((r) => r.opNo === i.opNo)), (l) => isEmirleriIhlali(ihlalOzeti(l)), eskiAdimBulucu(baglar, revizyonu, eskiRota));
+  if (ezilen.length === 0) return [];
+  const kimlik = (k: AdimHali['kaynak']) => ({ makineId: k?.tur === 'makine' ? k.id : null, kisiId: k?.tur === 'kisi' ? k.id : null });
+  const ad = await adlariAl(db, [], [], [], ezilen.flatMap((x) => [kimlik(x.emir.kaynak), kimlik(x.son.kaynak)]));
+  const yeri = (h: AdimHali): string => {
+    const k = kaynakAdi(ad, kimlik(h.kaynak));
+    if (k !== null) return k.kod ?? k.ad ?? '';
+    return h.kaynak?.tur === 'fason' || h.fasonFirmasiz === true ? 'fason' : h.istasyonId == null ? 'seçilmemiş' : ad.istasyon.get(h.istasyonId)?.ad ?? 'seçilmemiş';
+  };
+  return ezilen.map(({ emir, son, deger: d }) => ({
+    opNo: son.opNo,
+    metin: [...(d.yer ? [`yer ${yeri(emir)} → ${yeri(son)}`] : []), ...([['hazırlık', d.hazirlik], ['süre', d.sure], ['termin', d.termin]] as const).flatMap(([a, x]) => (x === null ? [] : [`${a} ${x[0]} → ${x[1]}`]))].join(', '),
+  }));
 }
 
 // Yeni patlatmanın düğümü -> emirdeki düğüm ve emirdeki düğümün geldiği rota revizyonu (5693).
@@ -1087,13 +1125,8 @@ export async function isEmirleriniYenile(
     const op = onculsuzDisKontroller(sonHal(l)).filter((x) => !rotaninBozdugu.has(x));
     return op.length > 0 ? op.join() : isEmirleriIhlali(ihlalOzeti(l));
   };
-  const eskiRotalar = new Map<number, IsEmriGirdisi[]>();
-  const { satirlar: korunanSatirlari, siparisli } = await emirdekiyleBirlestir(db, g.isEmirleri, mevcut.filter((i) => plan.guncelle.includes(i.opNo) && !parcaliOp.includes(i.opNo) && !muayeneliOp.includes(i.opNo)), ihlal, async (i) => {
-    const bag = baglar.get(i.id), revizyon = bag?.degerRevizyonId ?? (girdi.dugumler === undefined ? e.kaynakRotaRevizyonId : girdi.dugumler.eskiRevizyonlar.get(dugumu.get(i.id)?.dugum ?? '') ?? null);
-    if (girdi.eskiRota === undefined || revizyon === null || bag?.operasyonId == null) return undefined;
-    if (!eskiRotalar.has(revizyon)) eskiRotalar.set(revizyon, await girdi.eskiRota(revizyon));
-    return eskiRotalar.get(revizyon)!.find((x) => x.operasyonId === bag.operasyonId);
-  });
+  const { satirlar: korunanSatirlari, siparisli } = await emirdekiyleBirlestir(db, g.isEmirleri, mevcut.filter((i) => plan.guncelle.includes(i.opNo) && !parcaliOp.includes(i.opNo) && !muayeneliOp.includes(i.opNo)), ihlal,
+    eskiAdimBulucu(baglar, (id) => (girdi.dugumler === undefined ? e.kaynakRotaRevizyonId : girdi.dugumler.eskiRevizyonlar.get(dugumu.get(id)?.dugum ?? '') ?? null), girdi.eskiRota));
   const onculsuz = onculsuzDisKontroller(sonHal(g.isEmirleri)).filter((op) => plan.guncelle.includes(op) || plan.ekle.includes(op));
   const korunan = [...parcaliOp, ...muayeneliOp, ...onculsuz.filter((op) => plan.guncelle.includes(op))];
   const onde = oneDusenYeniAdimlar(plan, g.isEmirleri);

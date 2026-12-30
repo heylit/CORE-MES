@@ -127,6 +127,16 @@ describe('çok katmanlı emre rota uygulanmayan hâller (gerçek PostgreSQL)', (
     await degistir(m, (l) => [l[0]!, { ...l[1]!, bilesenler: [{ malzemeId: b, miktar: 1.5, fireYuzde: 0 }] }]);
     await reddedilir(e, /^ORN-\d+ Deneme malzeme parçasının/);
   });
+  test('emre uymayan rota: pencere de aynı nedeni söyler, "uygulanabilir" demez', async () => {
+    const { m, b } = await ucKat(), e = await ac(m);
+    const firma = await o.tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu', 'tedarikci', $1, true) RETURNING id", [o.yoneticiId()]);
+    const rev = await degistir(b, (l) => [l[0]!, { ...l[1]!, kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 3 }, l[2]!]);
+    // Rota ekranı terminsiz fason adımı kaydetmez; eski kayıtta olabilir.
+    await sql('ALTER TABLE rota_adimi DISABLE TRIGGER USER');
+    await sql('UPDATE rota_adimi SET termin_gun = NULL WHERE revizyon_id = $1', [rev]);
+    await sql('ALTER TABLE rota_adimi ENABLE TRIGGER USER');
+    await reddedilir(e, / Rota uygulanmaz\.$/);
+  });
   test('rotası yürürlükten kalkmış kök', async () => {
     const { m, e } = await hazir();
     await o.rotaKalksin(m);

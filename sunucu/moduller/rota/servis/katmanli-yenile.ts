@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi, cakisma, gecersiz } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { EmreUygulaCevabi, EmreUygulaGovdesi, YeniRotaCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { katmanliEmir, katmanliEmriYenile, katmanliYenilemeEngeli, parcalarinSerbestStogu, type KatmanliEmir } from '../../uretim-emirleri/disari.ts';
+import { katmanliEmir, katmanliEmriYenile, katmanliEzilenler, katmanliYenilemeEngeli, parcalarinSerbestStogu, type KatmanliEmir } from '../../uretim-emirleri/disari.ts';
 import { emreKopyalanabilirMi, patlatmaOzeti, type PatlamisSatir } from '../kurallar.ts';
 import { dugumleriEslestir, type EslemeDugumu } from '../katmanli-yenile-kurallar.ts';
 import * as s from '../sorgular.ts';
@@ -52,7 +52,10 @@ async function hesapla(db: Db, kisiId: number, emirId: number, e: KatmanliEmir):
   const emirde = new Map([...e.dugumler].map((d) => [o.bas.get(d)!.malzemeId, o.bas.get(d)!.revizyonId]));
   const emreGiren = [...es.esler.keys(), ...es.giren];
   const gelen = new Map(emreGiren.map((d) => [y.bas.get(d)!.malzemeId, y.bas.get(d)!.revizyonId]));
-  const degisen = [...new Set([...gelen.keys(), ...emirde.keys()])].filter((m) => emirde.get(m) !== gelen.get(m));
+  const [eskiYeri, yeniYeri] = [new Set(es.cikan.map((d) => o.bas.get(d)!.malzemeId)), new Set(es.giren.map((d) => y.bas.get(d)!.malzemeId))];
+  const tasinan = new Set(es.tasinan.map((d) => y.bas.get(d)!.malzemeId));
+  const yeri = (m: number) => (!emirde.has(m) || !gelen.has(m) ? null : tasinan.has(m) ? 'tasinir' as const : yeniYeri.has(m) ? 'girer' as const : eskiYeri.has(m) ? 'cikar' as const : null);
+  const degisen = [...new Set([...gelen.keys(), ...emirde.keys()])].filter((m) => emirde.get(m) !== gelen.get(m) || yeri(m) !== null);
   if (degisen.length === 0) return { hal: 'guncel', neden: null, parcalar: [], uygulanacak: null };
   const kartlar = await urunOzetleri(db, degisen);
   const harfler = new Map((await s.revizyonlariOku(db, degisen.flatMap((m) => [emirde.get(m), gelen.get(m)]).filter((x) => x !== undefined))).map((r) => [r.id, r.harf]));
@@ -62,7 +65,8 @@ async function hesapla(db: Db, kisiId: number, emirId: number, e: KatmanliEmir):
     return {
       malzemeId: m, kod: kartlar.get(m)?.stokKodu ?? null, ad: kartlar.get(m)?.ad ?? null, eskiHarf: a === undefined ? null : harfler.get(a) ?? null, yeniHarf: b === undefined ? null : harfler.get(b) ?? null,
       serbestStok: a === undefined ? stok.get(m) ?? null : null,
-      degisim: a === undefined ? 'yeni' as const : b === undefined ? 'cikacak' as const : 'degisti' as const,
+      degisim: a === undefined ? 'yeni' as const : b === undefined ? 'cikacak' as const : a === b ? 'yeri' as const : 'degisti' as const,
+      yer: yeri(m),
     };
   });
 
@@ -84,12 +88,19 @@ async function hesapla(db: Db, kisiId: number, emirId: number, e: KatmanliEmir):
   };
 }
 
+const eskiRotaOku = (db: Db) => async (id: number) => {
+  const [r, rota] = [await s.revizyonOku(db, id), await revizyonGetir(db, id)];
+  return r === null || rota === null ? [] : isEmriGirdileri(db, r.malzemeId, rota);
+};
+
 // Pencerenin okuması; kayıt yazmaz. Tek katmanlı emirde ekran kendi karşılaştırmasını kullanır.
 export async function emrinYeniRotasi(db: Db, kullanici: Kullanici, emirId: number): Promise<YeniRotaCevabi> {
   const e = await katmanliEmir(db, emirId, false);
-  if (e === null) return { cokKatmanli: false, hal: 'guncel', neden: null, parcalar: [], surum: null, ozet: null };
+  if (e === null) return { cokKatmanli: false, hal: 'guncel', neden: null, parcalar: [], ezilen: [], surum: null, ozet: null };
   const h = await hesapla(db, kullanici.id, emirId, e);
-  return { cokKatmanli: true, hal: h.hal, neden: h.neden, parcalar: h.parcalar, surum: e.surum, ozet: h.uygulanacak?.ozet ?? null };
+  const u = h.uygulanacak;
+  const ezilen = u === null ? [] : await katmanliEzilenler(db, emirId, { isEmirleri: u.girdiler.girdiler, dugumler: { esler: u.esler, eskiRevizyonlar: u.eskiRevizyonlar }, eskiRota: eskiRotaOku(db) });
+  return { cokKatmanli: true, hal: h.hal, neden: h.neden, parcalar: h.parcalar, ezilen, surum: e.surum, ozet: h.uygulanacak?.ozet ?? null };
 }
 
 // "Rotayı güncelle". gosterilen: çok katmanlı emirde pencerenin okuduğu emir sürümü ve rota özeti.
@@ -101,12 +112,8 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number, g
   if (u === null) throw cakisma(neden ?? ZATEN_YURURLUKTE);
   if (gosterilen?.ozet !== undefined && gosterilen.ozet !== u.ozet) throw cakisma(ROTA_BU_SIRADA_DEGISTI);
   const patlatmaId = await s.patlatmaYaz(db, { kokMalzemeId: e.malzemeNo, kokRevizyonId: u.revizyonId, ozet: u.ozet, kisiId: kullanici.id }, u.satirlar);
-  const eskiRota = async (id: number) => {
-    const [r, rota] = [await s.revizyonOku(db, id), await revizyonGetir(db, id)];
-    return r === null || rota === null ? [] : isEmriGirdileri(db, r.malzemeId, rota);
-  };
   const { degisenler, uyari, adimlar } = await katmanliEmriYenile(db, kullanici, emirId, {
-    surum: gosterilen?.surum ?? e.surum, kaynakRotaRevizyonId: u.revizyonId, patlatmaId, isEmirleri: u.girdiler.girdiler, dugumler: { esler: u.esler, eskiRevizyonlar: u.eskiRevizyonlar }, eskiRota,
+    surum: gosterilen?.surum ?? e.surum, kaynakRotaRevizyonId: u.revizyonId, patlatmaId, isEmirleri: u.girdiler.girdiler, dugumler: { esler: u.esler, eskiRevizyonlar: u.eskiRevizyonlar }, eskiRota: eskiRotaOku(db),
   });
   const idler = adimlar.map((x) => x.id);
   await s.isEmriSabitleriniSil(db, idler);

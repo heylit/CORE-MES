@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { PlanCanliOzeti } from '#paylasilan/sozlesme/plan.ts';
 import type { EmreUygulaCevabi, YeniRotaCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -12,8 +12,9 @@ import { acikMi, plandaMi, type Emir, type RotaFarki } from './kurallar.ts';
 
 type Parca = YeniRotaCevabi['parcalar'][number];
 const DEGISIM: Readonly<Record<Parca['degisim'], { metin: string; ton: 'bilgi' | 'uyari' | 'pasif' }>> = {
-  degisti: { metin: 'Değişir', ton: 'bilgi' }, yeni: { metin: 'Girer', ton: 'uyari' }, cikacak: { metin: 'Çıkar', ton: 'pasif' },
+  degisti: { metin: 'Değişir', ton: 'bilgi' }, yeni: { metin: 'Girer', ton: 'uyari' }, cikacak: { metin: 'Çıkar', ton: 'pasif' }, yeri: { metin: 'Aynı rota', ton: 'pasif' },
 };
+const YER: Readonly<Record<NonNullable<Parca['yer']>, string>> = { tasinir: 'Montajdaki yeri değişir', girer: 'Bir yere daha girer', cikar: 'Bir yerden çıkar' };
 const kodu = (p: Parca): string => p.kod ?? `#${String(p.malzemeId)}`;
 // Şeritte ilk üç parça; tamamı penceredeki tablodadır.
 const parcaMetni = (l: readonly Parca[]): string => `${l.slice(0, 3).map(kodu).join(', ')}${l.length > 3 ? ` ve ${String(l.length - 3)} parça daha` : ''}`;
@@ -21,16 +22,16 @@ const parcaMetni = (l: readonly Parca[]): string => `${l.slice(0, 3).map(kodu).j
 const planNotu = (o: Emir, canli: PlanCanliOzeti | undefined): string | null => {
   if (!plandaMi(o)) return null;
   if (canli === undefined) return 'Plan bu değişikliği bilmiyor; emir plandaysa planı yeniden kurun.';
-  return canli.kuyruklar.some((k) => k.isler.some((x) => x.anahtar.startsWith(`${o.no}|`))) ? 'Emir planda. Planı yeniden kurun.' : null;
+  return [...canli.kuyruklar, ...(canli.kisiKuyruklari ?? [])].some((k) => k.isler.some((x) => x.anahtar.startsWith(`${o.no}|`))) ? 'Emir planda. Planı yeniden kurun.' : null;
 };
-const rotaMetni = (p: Parca): string => (p.eskiHarf !== null && p.yeniHarf !== null ? `Rev ${p.eskiHarf} → Rev ${p.yeniHarf}` : `Rev ${p.yeniHarf ?? p.eskiHarf ?? YOK}`);
+const rotaMetni = (p: Parca): string => (p.degisim === 'degisti' && p.eskiHarf !== null && p.yeniHarf !== null ? `Rev ${p.eskiHarf} → Rev ${p.yeniHarf}` : `Rev ${p.yeniHarf ?? p.eskiHarf ?? YOK}`);
 const SUTUNLAR: readonly Sutun<Parca>[] = [
   { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (p) => <span className="tc-rr3-yr-parca"><b>{kodu(p)}</b>{p.ad !== null && <small>{p.ad}</small>}</span>, csv: kodu },
-  { anahtar: 'rota', baslik: 'Rota', hucre: (p) => <span className="tc-rr3-yr-rota">{rotaMetni(p)}</span>, csv: rotaMetni },
+  { anahtar: 'rota', baslik: 'Rota', hucre: (p) => rotaMetni(p).split(' → ').map((x, i) => <Fragment key={x}>{i > 0 && ' → '}<span className="tc-rr3-yr-rota">{x}</span></Fragment>), csv: rotaMetni },
   {
     anahtar: 'degisim', baslik: 'Bu emirde', kartTamSatir: true,
-    hucre: (p) => <span className="tc-rr3-yr-parca"><Rozet ton={DEGISIM[p.degisim].ton}>{DEGISIM[p.degisim].metin}</Rozet>{(p.serbestStok ?? 0) > 0 && <small>Stokta {sayi(p.serbestStok!)} serbest var, yine de üretilir</small>}</span>,
-    csv: (p) => DEGISIM[p.degisim].metin,
+    hucre: (p) => <span className="tc-rr3-yr-parca"><Rozet ton={DEGISIM[p.degisim].ton}>{DEGISIM[p.degisim].metin}</Rozet>{p.yer !== null && <small>{YER[p.yer]}</small>}{(p.serbestStok ?? 0) > 0 && <small>Stokta {sayi(p.serbestStok!)} serbest var, yine de üretilir</small>}</span>,
+    csv: (p) => [DEGISIM[p.degisim].metin, ...(p.yer === null ? [] : [YER[p.yer]])].join(', '),
   },
 ];
 
@@ -49,7 +50,7 @@ export function YeniRotaSeridi({ emir: o, canli, fark, yetki, komut }: {
     },
     retry: false,
   });
-  const y = okuma.data;
+  const y = okuma.data, rotasiDegisen = (y?.parcalar ?? []).filter((p) => p.degisim !== 'yeri');
   if (y?.cokKatmanli === true || pencere) {
     return (
       <>
@@ -57,7 +58,7 @@ export function YeniRotaSeridi({ emir: o, canli, fark, yetki, komut }: {
           <div className="tc-rr3-uyari-kutu" role="status" data-yeni-rota={y.hal}>
             <Simge ad="layers" />
             <span id={nedenKimligi}>
-              {y.parcalar.length > 0 && `Bu emirdeki ${String(y.parcalar.length)} parçanın rotası yürürlüktekinden farklı: ${parcaMetni(y.parcalar)}. `}
+              {rotasiDegisen.length > 0 && `Bu emirdeki ${String(rotasiDegisen.length)} parçanın rotası yürürlüktekinden farklı: ${parcaMetni(rotasiDegisen)}. `}
               {y.neden}
             </span>
             <Dugme simge="rotate" disabled={y.hal === 'engelli'} aria-describedby={nedenKimligi} onClick={() => { setPencere(true); }}>Rotayı güncelle</Dugme>
@@ -120,7 +121,7 @@ function YeniRotaPenceresi({ emir: o, canli, yeni: y, okunuyor, yenile, komut, k
     if (y === undefined || !uygulanir) return;
     setHata(null);
     const plan = planNotu(o, canli);
-    void komut.calistir('emir-rota-guncelle', { id: o.id, surum: y.surum, ozet: y.ozet }).then((c) => {
+    void komut.calistir('emir-rota-guncelle', { id: o.id, surum: y.surum, ozet: y.ozet }, undefined, true).then((c) => {
       if (c.tamam) { const s = c.sonuc as Partial<EmreUygulaCevabi> | null; setSonuc({ degisenler: s?.degisenler ?? [], uyari: s?.uyari ?? null, plan }); return; }
       setHata(c.hata ?? 'Rota güncellenemedi.');
       yenile();
@@ -139,10 +140,17 @@ function YeniRotaPenceresi({ emir: o, canli, yeni: y, okunuyor, yenile, komut, k
       <div className="tc-rr3-arsiv">
         {hata !== null && <p className="tc-rr3-uyari-kutu" data-ton="engel" role="alert"><Simge ad="x" /><span>Emir değişmedi: {hata}</span></p>}
         {y?.neden != null && hata?.includes(y.neden) !== true && <p className="tc-rr3-uyari-kutu" data-ton="engel"><Simge ad="x" /><span>{y.neden}</span></p>}
-        {y !== undefined && y.parcalar.length > 0 && <Tablo etiket="Rotası değişen parçalar" sutunlar={SUTUNLAR} satirlar={y.parcalar} satirAnahtari={(p) => p.malzemeId} />}
+        {y !== undefined && y.ezilen.length > 0 && (
+          <div className="tc-rr3-uyari-kutu" data-kolon>
+            <p className="tc-rr3-ym-baslik"><Simge ad="alert" /><span>Elle değiştirdiğiniz bu adımlar rotada da değişti; rotadaki yazılır:</span></p>
+            <ul className="tc-rr3-mesajlar" aria-label="Rotadakiyle değişecek elle verilen değerler">{y.ezilen.map((x) => <li key={x}>{x}</li>)}</ul>
+          </div>
+        )}
+        {y !== undefined && y.parcalar.length > 0 && <Tablo etiket="Değişen parçalar" sutunlar={SUTUNLAR} satirlar={y.parcalar} satirAnahtari={(p) => p.malzemeId} />}
         {y?.hal === 'uygulanabilir' && (
           <ul className="tc-rr3-mesajlar" aria-label="Güncellemenin sonuçları">
-            <li>Adımlar ve malzeme ihtiyacı yürürlükteki rotalara geçer. Elle değiştirilen tezgâh ve süreler korunur.</li>
+            <li>Adımlar ve malzeme ihtiyacı yürürlükteki rotalara geçer.</li>
+            <li>Elle değiştirilen {y.ezilen.length > 0 && 'öteki '}tezgâh ve süreler kalır.</li>
             <li>Adet, teslim, sipariş bağı, satın alma ve ayrılan malzeme değişmez.</li>
           </ul>
         )}

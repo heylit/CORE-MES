@@ -8,17 +8,21 @@ test.use({ hesap: 'ornek.yonetici' });
 
 const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
 const parca = (malzemeId: number, kod: string, ad: string, ek: Partial<YeniRotaCevabi['parcalar'][number]> = {}) =>
-  ({ malzemeId, kod, ad, eskiHarf: 'A', yeniHarf: 'B', degisim: 'degisti' as const, serbestStok: null, ...ek });
+  ({ malzemeId, kod, ad, eskiHarf: 'A', yeniHarf: 'B', degisim: 'degisti' as const, yer: null, serbestStok: null, ...ek });
 const UYGUN = yeniRotaCevabi.parse({
-  cokKatmanli: true, hal: 'uygulanabilir', neden: null, surum: 4, ozet: 'ornek-ozet',
+  cokKatmanli: true, hal: 'uygulanabilir', neden: null, surum: 4, ozet: 'ornek-ozet', ezilen: ['ORN-KOL-012 OP 1010: hazırlık 40 dk → 45 dk, süre 12 dk → 9 dk', 'ORN-MNT-100 OP 20: yer ORN-MAK-01 → ORN-MAK-02'],
   parcalar: [
     parca(990101, 'ORN-MNT-100', 'Örnek kutu montajı uzun adlı kalem'), parca(990102, 'ORN-KOL-012', 'Örnek bağlantı kolu uzun adlı alt parça'),
     parca(990103, 'ORN-PIM-013', 'Örnek pim', { eskiHarf: null, degisim: 'yeni', serbestStok: 1250 }), parca(990104, 'ORN-KPK-014', 'Örnek kapak', { yeniHarf: null, degisim: 'cikacak' }),
+    parca(990105, 'ORN-YAT-015', 'Örnek yatak', { yeniHarf: 'A', degisim: 'yeri', yer: 'tasinir' }),
   ],
 });
 const NEDEN = 'Alt parça ORN-KOL-012 OP 1010 başladığı için rota uygulanmaz.';
 const UYARI = 'Malzeme ihtiyacı değişti; ayrılan, istenen ve teslim edilen malzemeyi kontrol edin.';
-const DEGISENLER = ['ORN-MNT-100 OP 20 birim süre 12 → 9 dk', 'ORN-KOL-012 OP 1010 programı ORN-4410 → ORN-4411', 'ORN-PIM-013 emre girdi', 'ORN-KPK-014 emirden çıktı', 'ORN-CUBUK-20 ihtiyacı 12 → 14,5'];
+const DEGISENLER = [
+  'ORN-KPK-014 OP 1050 çıkarıldı', 'ORN-KOL-012 OP 1010 güncellendi (hazırlık 30 dk → 45 dk; birim süre 12 dk → 9 dk)', 'ORN-PIM-013 OP 1060 eklendi', 'ORN-MNT-100 OP 20 güncellendi (birim süre 4 dk → 5 dk)',
+  'ORN-KOL-012 OP 1020: emirdeki süre korundu (rotada 6 dk)', 'ORN-CUBUK-20 ihtiyacı 12 → 14,5',
+];
 
 async function emirAc(page: Page, ac: (yol: string) => Promise<void>, yeni: YeniRotaCevabi): Promise<number> {
   const { emirler } = await (await page.request.get(`${ADRES}/api/uretim-emirleri`)).json() as { emirler: { id: number; durum: string; malzemeNo?: number | null; rotaBekliyor?: boolean }[] };

@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { ADIMIN_KAYITLARI } from './alt-parca-ekle.ts';
 import { acikFasonSiparisleri, adimTaleplerineKilit } from './birlestirme-baglari.ts';
-import { bagliMuayeneler, dogrudanAltPartiler, dugumluAdimlar, emirlerinMalzemeIhtiyaci, girdiDenetle, gonderimiKaldi, isEmirleriniYenile, sayiYaz, type DugumEsleri, type IsEmriGirdisi } from './is-emri-servis.ts';
+import { bagliMuayeneler, dogrudanAltPartiler, dugumluAdimlar, elleEzilenler, emirlerinMalzemeIhtiyaci, girdiDenetle, gonderimiKaldi, isEmirleriniYenile, sayiYaz, type DugumEsleri, type IsEmriGirdisi } from './is-emri-servis.ts';
 import { acikEmirIhlali, fasonMu, katmanliRotayiEmreCevir, otomatikKontrolMu } from './kurallar.ts';
 import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
@@ -96,6 +96,18 @@ async function emreCevir(db: Db, emirId: number, adimlar: readonly s.IsEmriSatir
   const dugumler = new Map((await s.dugumleriGetir(db, [emirId])).map((d) => [d.isEmriId, d]));
   const baglar = new Map((await s.isEmriOperasyonlari(db, adimlar.map((i) => i.id))).map((x) => [x.isEmriId, x]));
   return katmanliRotayiEmreCevir(dugumluAdimlar(adimlar, dugumler, baglar), girdi.isEmirleri, girdi.esler);
+}
+
+// Pencerenin onaydan önce gösterdiği satırlar: elle verilmiş hangi değer rotadakiyle değişir. Yazmaz.
+export async function katmanliEzilenler(
+  db: Db, emirId: number, g: { isEmirleri: readonly IsEmriGirdisi[]; dugumler: DugumEsleri; eskiRota: (revizyonId: number) => Promise<IsEmriGirdisi[]> },
+): Promise<string[]> {
+  const adimlar = await s.isEmirleriGetir(db, [emirId]), dugumler = new Map((await s.dugumleriGetir(db, [emirId])).map((d) => [d.isEmriId, d]));
+  const rota = await emreCevir(db, emirId, adimlar, { isEmirleri: g.isEmirleri, esler: g.dugumler.esler });
+  const l = await elleEzilenler(db, adimlar.filter((i) => i.tur === 'rota'), rota, (id) => g.dugumler.eskiRevizyonlar.get(dugumler.get(id)?.dugum ?? '') ?? null, g.eskiRota);
+  const parcasi = new Map([...dugumler.values()].map((d) => [d.opNo, d.malzemeNo]));
+  const kartlar = await malzemeOzetleri(db, l.flatMap((x) => parcasi.get(x.opNo) ?? []));
+  return l.map((x) => { const no = parcasi.get(x.opNo); return `${no === undefined ? '' : `${kartlar.get(no)?.kod ?? `#${String(no)}`} `}OP ${String(x.opNo)}: ${x.metin}`; });
 }
 
 // Emri kilitler, koşulları kilit altında yeniden denetler ve adımları yeni patlatmaya geçirir. adimlar: rotadan gelen adımların düğümü ve rotadaki
