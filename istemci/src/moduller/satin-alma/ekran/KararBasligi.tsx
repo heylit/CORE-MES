@@ -7,7 +7,7 @@ import { fmtDate } from '../merkez/util.ts';
 type Alan = { ad: string; simge: Parameters<typeof Simge>[0]['ad']; deger: string; alt?: string };
 /** Teklif ve onay sayfasının ortak başlığı: talebin adı ve durumu, altında kimlik kartı. Kartın sütunları karar özetininkilerle aynı hizadadır; telefonda kart yerine tek satır künye yazar. */
 export function KararBasligi({ r, geri, ek, telefon }: { r: PurchaseRequest; geri: { etiket: string; yap: () => void }; ek: ReactNode; telefon: boolean }) {
-  if (telefon) return <SayfaBasligi baslik={`${r.rfqNo ?? r.no} · ${r.title}`} simge="tag" geri={geri} ek={ek} alt={`${r.no} · ${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`} />;
+  if (telefon) return <SayfaBasligi baslik={`${r.rfqNo ?? r.no} · ${r.title}`} simge="tag" geri={geri} ek={ek} alt={`${r.rfqNo ? `${r.no} · ` : ''}${String((r.items ?? []).length)} kalem${r.needDate ? ` · istenen ${fmtDate(r.needDate)}` : ''}`} />;
   const gelis = gelisGunu(r);
   const alanlar: Alan[] = [
     { ad: 'Talep no', simge: 'tag', deger: r.no, ...(r.rfqNo ? { alt: `Teklif isteği ${r.rfqNo}` } : {}) },
