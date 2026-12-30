@@ -43,7 +43,7 @@ export function SiparisFasonIsi({ s, x, degistir }: { s: Satir; x: AcikSiparisSa
       {uyarilar.length > 0 && (
         <div className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">
           <span>{[...(uyarilar.includes('gonderilmedi') ? [GONDERILMEDI] : []), ...(uyarilar.includes('iptal') ? [`${x?.emirNo ?? 'Siparişin'} emri iptal edildi.`] : [])].join(' ')}
-            {s.donus === 'fason' && (onaysiz ? ' Parça yine de geldiyse onaylayın.' : ' Kabul onaylandı.')}</span>
+            {s.donus === 'fason' && (onaysiz ? ' Parça yine de geldiyse onaylayın.' : ' Uyarı onaylandı.')}</span>
           {uyarilar.includes('iptal') && satinAlma && siparisNo !== '' && (
             <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/satin-alma/siparisler?ara=${encodeURIComponent(siparisNo)}`} target="_blank" rel="noopener noreferrer">Siparişi aç</Link>
           )}

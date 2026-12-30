@@ -47,8 +47,10 @@ function alanYolu(yol: string): string | null {
 
 // Gönderilen form: hata, gönderimdeki satır sırasıyla gelir; telefonda sayılmayan kalem gönderilmez, sıra kayar.
 export interface Gonderim { satirlar: readonly Satir[]; anahtarlar: readonly number[] }
-// yol: ALANLAR'daki alan; tanınmayan alanda null. satir: gönderildiği andaki kalem.
-export interface AlanHatasi { satir: Satir; yol: string | null; ad: string | null; mesaj: string }
+// Belgenin kendi alanları; kalem hatasıyla birlikte reddedilince genel iletiye adıyla yazılır.
+const BELGE_ALANLARI: Record<string, string> = { irsaliyeNo: 'İrsaliye no', irsaliyeTarihi: 'İrsaliye tarihi', musteriFirmaId: 'Müşteri' };
+// yol: ALANLAR'daki alan; tanınmayan alanda null. satir: gönderildiği andaki kalem; hata bir kalemde değilse null.
+export interface AlanHatasi { satir: Satir | null; yol: string | null; ad: string | null; mesaj: string }
 
 export function alanHatalari(hata: unknown, g: Gonderim): AlanHatasi[] {
   if (!(hata instanceof ApiHatasi)) return [];
@@ -57,21 +59,25 @@ export function alanHatalari(hata: unknown, g: Gonderim): AlanHatasi[] {
   const bulunan = liste.flatMap((x): AlanHatasi[] => {
     const parca = /^satirlar\.(\d+)(?:\.(.+))?$/.exec(x.alan ?? '');
     const satir = parca === null ? undefined : g.satirlar.find((s) => s.anahtar === g.anahtarlar[Number(parca[1])]);
-    if (satir === undefined || typeof x.mesaj !== 'string') return [];
+    if (typeof x.mesaj !== 'string') return [];
+    if (satir === undefined) return [{ satir: null, yol: null, ad: BELGE_ALANLARI[x.alan ?? ''] ?? null, mesaj: x.mesaj }];
     const yol = alanYolu(parca![2] ?? '');
     const ad = yol === null ? null : ALANLAR[yol]!.ad;
     return [{ satir, yol, ad: typeof ad === 'function' ? ad(satir) : ad, mesaj: x.mesaj }];
   });
-  // Kalemi olmayan hata (irsaliye tarihi gibi) varsa hiçbiri yutulmaz: ileti olduğu gibi genel yerde çıkar.
-  return bulunan.length === liste.length ? bulunan : [];
+  // Hiçbiri kalemde değilse sunucunun iletisi olduğu gibi çıkar. O ileti yalnız ilk hatayı taşır: karışık redde her hata burada kalır.
+  return bulunan.some((h) => h.satir !== null) ? bulunan : [];
 }
 // Hata, alan reddedildiği değerde durdukça görünür.
-export const suruyorMu = (h: AlanHatasi, s: Satir): boolean => h.satir.anahtar === s.anahtar && (h.yol === null || ALANLAR[h.yol]!.bagli.every((k) => (s[k] ?? '') === (h.satir[k] ?? '')));
+export const suruyorMu = (h: AlanHatasi, s: Satir): boolean => {
+  const eski = h.satir;
+  return eski?.anahtar === s.anahtar && (h.yol === null || ALANLAR[h.yol]!.bagli.every((k) => (s[k] ?? '') === (eski[k] ?? '')));
+};
 
 export const alanMetni = (h: AlanHatasi): string => (h.ad === null ? h.mesaj : `${h.ad}: ${h.mesaj}`);
 export function genelIleti(hatalar: readonly AlanHatasi[], g: Gonderim): string {
   return hatalar.map((h) => {
-    const sira = g.satirlar.length > 1 ? `${String(g.satirlar.findIndex((s) => s.anahtar === h.satir.anahtar) + 1)}. kalem` : '';
+    const sira = g.satirlar.length > 1 && h.satir !== null ? `${String(g.satirlar.findIndex((s) => s.anahtar === h.satir?.anahtar) + 1)}. kalem` : '';
     return h.ad === null ? [sira, h.mesaj].filter(Boolean).join(': ') : `${[sira, h.ad].filter(Boolean).join(', ')}: ${h.mesaj}`;
   }).join(' ');
 }
@@ -91,7 +97,7 @@ export function useAlanHatalari(hata: unknown, gonderilen: { readonly current: G
   useEffect(() => {
     if (hatalar.length === 0 || sessiz) return undefined;
     const kutular = kok.current?.querySelectorAll('.tc-stok-satir');
-    const alani = (h: AlanHatasi): Element | undefined => [...(kutular?.[gonderilen.current.satirlar.findIndex((s) => s.anahtar === h.satir.anahtar)]?.querySelectorAll('.tc-alan-hatali') ?? [])]
+    const alani = (h: AlanHatasi): Element | undefined => [...(kutular?.[gonderilen.current.satirlar.findIndex((s) => s.anahtar === h.satir?.anahtar)]?.querySelectorAll('.tc-alan-hatali') ?? [])]
       .find((x) => x.querySelector('.tc-alan-alt')?.textContent === alanMetni(h));
     const ilk = hatalar.map(alani).find((x) => x !== undefined);
     ilk?.closest('details')?.setAttribute('open', '');

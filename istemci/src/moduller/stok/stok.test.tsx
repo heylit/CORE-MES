@@ -1100,7 +1100,7 @@ describe('Mal kabul', () => {
     await screen.findByLabelText(/^Fason kutusu/);
     const kabul = screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement;
     expect(kabul.disabled).toBe(true);
-    expect(document.getElementById(kabul.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Fasondan dönüşte fason işini ya da fason kutusunu seçin. Giden malzemeyi seçin.');
+    expect(document.getElementById(kabul.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Fasondan dönüşte fason kutusunu seçin. Giden malzemeyi seçin.');
   });
   it('2426: dış operasyonlardan gelince hizmet siparişi, fason kutusu ve fason işi bir kez dolar; dönen adet firmada kalandır', async () => {
     const ozet = (id: number, tur: 'yarimamul' | 'hizmet', ad: string) => ({ ozet: { id, tur, kod: `K-${id}`, ad, onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' } } satisfies MalzemeOzetiCevabi);

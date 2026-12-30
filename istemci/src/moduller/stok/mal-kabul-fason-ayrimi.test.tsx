@@ -75,7 +75,7 @@ describe('5696 eksik fason alanı gönderilmeden söylenir', () => {
     const istekler = kur([issiz(51)]);
     ac();
     await ekle(51);
-    await kapali('Fasondan dönüşte fason işini ya da fason kutusunu seçin. Giden malzemeyi seçin.');
+    await kapali('Fasondan dönüşte fason kutusunu seçin. Giden malzemeyi seçin.');
     expect(within(kalem(1)).getByLabelText('Giden malzeme *')).toBeTruthy();
     await screen.findAllByRole('option', { name: /FSN-01/ });
     yaz(kalem(1), /^Fason kutusu/, '77');
@@ -158,6 +158,19 @@ describe('5696 kartı olmayan sipariş kalemi', () => {
     expect(birimiOkunmadiMi(sayilan)).toBe(true);
     expect({ ...sayilan, ...kartinBirimiyle(sayilan, c(904, 'adet'), false) }.miktar).toBe('7');
     expect({ ...sayilan, ...kartinBirimiyle(sayilan, c(904, 'kg'), false) }.miktar).toBe('');
+    // "Siparişe teslim" eski birimin sayısıdır; yeni birimde siparişe yazılmaz.
+    const teslimli = { ...sayilan, siparisMiktari: '3' };
+    expect({ ...teslimli, ...kartinBirimiyle(teslimli, c(904, 'adet'), false) }.siparisMiktari).toBe('3');
+    expect({ ...teslimli, ...kartinBirimiyle(teslimli, c(904, 'kg'), false) }.siparisMiktari).toBe('');
+  });
+  it('"Başka lot ekle" ile açılan ikinci lotta da kart seçici durur', async () => {
+    kur([kartsiz(45)]);
+    ac();
+    await ekle(45);
+    yaz(kalem(1), 'Malzeme *', '903');
+    await waitFor(() => expect(neden()).not.toContain('okunuyor'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kalem 1: başka lot ekle' }));
+    await waitFor(() => expect(screen.getAllByLabelText('Malzeme *')).toHaveLength(2));
   });
   it('iki lotta ilk lotun kartı değişince ikincisi de değişir; başka sipariş kalemi değişmez', () => {
     const ilk: Satir = { ...siparistenSatir(bosSatir(), kartsiz(45)), kart: '903', kartElle: true, donusumKarti: '903' };
@@ -218,6 +231,17 @@ describe('5696 sunucunun reddettiği alan', () => {
     expect(genelIleti(alanHatalari(h({ alan: 'satirlar.0.malzemeId' }), g), g)).toBe('2. kalem, Dönen malzeme: Seçin.');
     expect(alanHatalari(h({ alan: 'irsaliyeTarihi' }), g)).toEqual([]);
     expect(alanHatalari(h({ alan: 'satirlar.7.miktar' }), g)).toEqual([]);
+  });
+  it('biri kalemde, biri belgede iki alan reddedilirse ikisi de adıyla yazar', async () => {
+    // Sunucunun genel iletisi yalnız ilk hatadır; ötekiler ayrıntıdadır.
+    const tarih = { alan: 'irsaliyeTarihi', mesaj: 'Geçerli bir tarih girin.' };
+    const miktar = { alan: 'satirlar.0.miktar', mesaj: 'Miktar geçersiz.' };
+    kur([siparis(41)], { kabul: () => json(400, { kod: 'DOGRULAMA', ...tarih, ayrinti: [tarih, miktar] }) });
+    ac();
+    await ekle(41);
+    fireEvent.click(kabulDugmesi());
+    expect(await within(kalem(1)).findByText('Sayılan miktar: Miktar geçersiz.')).toBeTruthy();
+    expect(await screen.findByText('İrsaliye tarihi: Geçerli bir tarih girin.')).toBeTruthy();
   });
 });
 
@@ -367,7 +391,7 @@ describe('5696 telefon akışı aynı kapıdan geçer', () => {
       return akis;
     };
     let akis = await say();
-    expect((await within(akis).findByRole('alert')).textContent).toBe('2. kalemde fason işinin uyarısını onaylayın.');
+    expect((await within(akis).findByRole('alert')).textContent).toBe('2. kalemde fason işinin uyarısını onaylayın. Bu sayımda görünmeyen: 2. kalem ORN-SIP-51.');
     expect(within(akis).getByRole<HTMLButtonElement>('button', { name: 'Kabul et' }).disabled).toBe(true);
     expect(gonderilen(istekler)).toHaveLength(0);
     fireEvent.click(within(akis).getByRole('button', { name: 'Ayrıntılı gir' }));
@@ -377,6 +401,28 @@ describe('5696 telefon akışı aynı kapıdan geçer', () => {
     fireEvent.click(within(akis).getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(gonderilen(istekler)).toHaveLength(1));
     expect(gonderilen(istekler)[0]!.map((x) => [x.siparisSatirId, x.miktar])).toEqual([[41, '9'], [51, '10']]);
+  });
+  it.each<[string, AcikSiparisSatiri, string, () => void | Promise<void>]>([
+    ['malzemesi seçilmemiş', kartsiz(45), 'malzemeyi seçin.', () => undefined],
+    ['miktarı boş', issiz(51), 'miktarı yazın.', async () => {
+      await screen.findAllByRole('option', { name: /FSN-01/ });
+      yaz(kalem(2), /^Fason kutusu/, '77'); yaz(kalem(2), 'Giden malzeme *', '906'); yaz(kalem(2), /^Sayılan miktar/, '');
+    }],
+  ])('sayımda görünmeyen kalemin %s olması kabulü durdurur, kalem siparişiyle yazar', async (_ad, x, cumle, hazirla) => {
+    telefonOl();
+    const istekler = kur([siparis(41), x]);
+    ac();
+    await ekle(41); await ekle(x.id);
+    await hazirla();
+    fireEvent.click(screen.getByRole('button', { name: 'Kalem kalem say ve kabul et' }));
+    const akis = await screen.findByRole('dialog', { name: 'Kalem kalem mal kabul' });
+    fireEvent.click(within(akis).getByRole('button', { name: '9' }));
+    fireEvent.click(within(akis).getByRole('button', { name: /Sonraki|Özet/ }));
+    expect((await within(akis).findByRole('alert')).textContent).toBe(`2. kalemde ${cumle} Bu sayımda görünmeyen: 2. kalem ${x.siparisNo}.`);
+    const dugme = within(akis).getByRole<HTMLButtonElement>('button', { name: 'Kabul et' });
+    expect(dugme.disabled).toBe(true);
+    fireEvent.click(dugme);
+    expect(gonderilen(istekler)).toHaveLength(0);
   });
 });
 
