@@ -116,12 +116,13 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(tum.surum, ikinci.surum);
     const baska = await yaz(c.kal, 'dev', 'd_a1', { kod: 'CHZ-1' });
     const yeni = await akis(c.kal, ikinci.surum);
-    const [{ degisti, ...satir }] = yeni.degisiklikler as [KmDegisiklikCevabi['degisiklikler'][number]];
+    const [{ degisti, iz, ...satir }] = yeni.degisiklikler as [KmDegisiklikCevabi['degisiklikler'][number]];
     assert.deepEqual([yeni.degisiklikler.length, satir], [1, { koleksiyon: 'dev', kimlik: 'd_a1', govde: { kod: 'CHZ-1' }, surum: baska.surum }]);
+    assert.deepEqual([iz?.acan.zaman, iz?.duzenleyen], [degisti, null]);
     assert.ok(Math.abs(Date.parse(degisti) - Date.now()) < 600_000, 'son yazılışı da gelir (5364)');
     assert.equal(yeni.surum, baska.surum);
     const silindi = await sil(c.yon, 'dev', 'd_a1', baska.surum);
-    assert.deepEqual((await akis(c.kal, baska.surum)).degisiklikler.map(({ degisti: _d, ...d }) => d), [{ koleksiyon: 'dev', kimlik: 'd_a1', govde: null, surum: silindi.surum }]);
+    assert.deepEqual((await akis(c.kal, baska.surum)).degisiklikler.map(({ degisti: _d, iz: _i, ...d }) => d), [{ koleksiyon: 'dev', kimlik: 'd_a1', govde: null, surum: silindi.surum }]);
     const son = silindi.surum + 1;
     // Olmayan kaydı silmek satır açmaz, akışı değiştirmez.
     const bos = await sil(c.yon, 'dev', 'olmayan', null);

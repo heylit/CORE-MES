@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import {
   KALITE_MERKEZI_KOLEKSIYONLARI, KM_EMIR_KIMLIGI, KM_TEDARIKCI_DURUMLARI, KM_VIR_DURUMLARI, KM_VIR_KAPALI, KM_VIR_KARARLARI, KM_VIR_TASLAK,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -143,6 +144,7 @@ export const ILETILER = {
   virTalebi: 'Müşteriye göndermek için talep edilen karar ve teknik gerekçe gerekli; tamirde tamir adımları da.',
   virKarari: 'Müşteri kararı işlenmeden VIR "Karar geldi" ya da "Kapalı" olamaz.',
   virMusteriBilgisi: 'Müşteri kararında müşteri yetkilisi ve onay tarihi gerekli.',
+  ncrBagliSilinmez: 'Bağlı DÖF ya da müşteri onayı (VIR) var; uygunsuzluk silinemez, kapatın.',
   virGonderildi: 'Müşteriye gönderilmiş VIR\'in içeriği değişmez; değiştirmek için önce Taslak\'a alın.',
 } as const;
 
@@ -154,6 +156,20 @@ export const yoneticiKoleksiyonuMu = (koleksiyon: string): boolean => YONETICI_K
 export const yoneticiyeOkunurMu = (koleksiyon: string): boolean => koleksiyon === 'kullanici';
 export function degisiklikleriSuz<T extends { koleksiyon: string }>(satirlar: readonly T[], yonetici: boolean): T[] {
   return yonetici ? [...satirlar] : satirlar.filter((x) => !yoneticiyeOkunurMu(x.koleksiyon));
+}
+
+// Listelerin "Açan / düzenleyen" sütunu (5365). Ayar ve silinmiş kayıtta iz yoktur.
+export const izGosterilir = (x: { koleksiyon: string; govde: unknown }): boolean => x.koleksiyon !== 'settings' && x.govde !== null;
+// Kayıt geçmişi bu gün başladı; ondan önce yazılmış ilk hâlin kaydı açan olduğu bilinmez, uydurulmaz.
+export const GECMIS_BASLADI = '2026-10-20T00:00:00+03:00';
+export function kayitIziHami(x: { yazanId: number; degisti: string; ilkYazanId: number | null; ilkYazildi: string | null }): KayitIziHam {
+  const degismis = x.ilkYazildi !== null;
+  const ilk = degismis ? { id: x.ilkYazanId, zaman: x.ilkYazildi! } : { id: x.yazanId, zaman: x.degisti };
+  const bilinir = Date.parse(ilk.zaman) >= Date.parse(GECMIS_BASLADI);
+  return {
+    acanId: bilinir ? ilk.id : null, acilis: bilinir ? ilk.zaman : null,
+    duzenleyenId: degismis || !bilinir ? x.yazanId : null, duzenleme: degismis || !bilinir ? x.degisti : null,
+  };
 }
 
 // Soru 229 a: uygulamanın ekranda rol seviyesiyle sınırladığı kaynak kayıtları (tedarikçi ve form şablonu; uygulamada Kalite

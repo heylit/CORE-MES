@@ -15,17 +15,35 @@ export interface DegisiklikSatiri {
   surum: number;
   degisti: string;
 }
+export interface IzliDegisiklikSatiri extends DegisiklikSatiri {
+  yazanId: number;
+  // Kaydın geçmişteki ilk hâli; açıldığından beri değişmemiş kayıtta null.
+  ilkYazanId: number | null;
+  ilkYazildi: string | null;
+}
 
 // Yazanlar sırayla yazar: sürüm sırası işlenme sırasıyla aynı kalır, okuyan bir sürümü atlayıp sonrakini görmez. Okuma kilitlenmez.
 export async function yazmaKilidi(db: Db): Promise<void> {
   await db.sorgu('LOCK TABLE kalite_merkezi_belge IN SHARE ROW EXCLUSIVE MODE');
 }
 
-export function degisiklikler(db: Db, sonra: number): Promise<DegisiklikSatiri[]> {
+export function degisiklikler(db: Db, sonra: number): Promise<IzliDegisiklikSatiri[]> {
   return db.sorgu(
-    `SELECT koleksiyon, kimlik, govde, surum, ${zamanMetni('degisti')} AS degisti FROM kalite_merkezi_belge WHERE surum > $1 AND koleksiyon <> 'iz' ORDER BY surum`,
+    `SELECT b.koleksiyon, b.kimlik, b.govde, b.surum, ${zamanMetni('b.degisti')} AS degisti, b.degistiren_id AS "yazanId",
+            g.yazan_id AS "ilkYazanId", ${zamanMetni('g.yazildi')} AS "ilkYazildi"
+       FROM kalite_merkezi_belge b
+       LEFT JOIN LATERAL (SELECT yazan_id, yazildi FROM kalite_merkezi_belge_gecmisi
+                           WHERE koleksiyon = b.koleksiyon AND kimlik = b.kimlik ORDER BY surum LIMIT 1) g ON b.govde IS NOT NULL
+      WHERE b.surum > $1 AND b.koleksiyon <> 'iz' ORDER BY b.surum`,
     [sonra],
   );
+}
+
+// Uygunsuzluğa bağlı, silinmemiş DÖF ya da müşteri onayı (VIR) var mı.
+export async function ncrBagliMi(db: Db, kimlik: string): Promise<boolean> {
+  const satir = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM kalite_merkezi_belge WHERE koleksiyon IN ('capa', 'vir') AND govde IS NOT NULL AND govde->>'ncrRef' = $1) AS var`, [kimlik]);
+  return satir?.var ?? false;
 }
 
 export async function sonSurum(db: Db): Promise<number> {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kararEtiketi } from './karar-etiketi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { sifirOlabilirMiktar } from './stok.ts';
@@ -43,7 +44,7 @@ export const kmDosyaParametresi = z.object({ kimlik });
 export const kmDegisiklikSorgusu = z.object({ sonra: z.coerce.number<number>().int().nonnegative().prefault(0) });
 const kayitSurumu = z.number().int().positive();
 // degisti: kaydın son yazılışı; listenin Arşiv süzgeci kapanış günü olmayan kayıtta buna bakar (5364).
-const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu, degisti: zamanSemasi });
+const degisiklik = z.object({ koleksiyon: z.string(), kimlik: z.string(), govde: govde.nullable(), surum: kayitSurumu, degisti: zamanSemasi, iz: kayitIziSemasi.optional() });
 export const kmDegisiklikCevabi = z.object({ surum: z.number().int().nonnegative(), degisiklikler: z.array(degisiklik) });
 
 // Beklenen sürüm zorunludur: istemcinin gördüğü kayıt sürümü, kaydı yok (ya da silinmiş) biliyorsa null. Arada başkası

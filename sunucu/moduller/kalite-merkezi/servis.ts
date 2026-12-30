@@ -23,7 +23,7 @@ import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari, kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, malzemeOperasyonlari, malzemeOzetleri, malzemeResimAnahtarlari, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import * as tdKaliteBilgisi from './td-kalite-bilgisi/servis.ts';
@@ -50,7 +50,7 @@ import {
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
   HATALI_NCR_KAYNAGI, binde, bindeMetni, ayrilacakMiktar, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
-  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
+  OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisDenetimDofuMu, kapanmisKayitMi, serbestBirakanMrb, serbestBirakanNcrMi, serbestBirakmaIstegi, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz, izGosterilir, kayitIziHami,
 } from './kurallar.ts';
 import { DEGISIKLIK_NCR_KAYNAGI } from './degisiklik-uygunsuzlugu-kurallar.ts';
 import { type AyirmaIletisi, ayirmaIletisi, ayirmaSoylenir, bosDoganlarsiz, type EslesmemeNedeni } from './ayirma-iletisi-kurallar.ts';
@@ -95,7 +95,17 @@ type SerbestMiktarlar = NonNullable<KmOnaylaGovdesi['serbestMiktarlar']>;
 export async function degisiklikler(db: Db, sonra: number, yonetici: boolean): Promise<KmDegisiklikCevabi> {
   const satirlar = await sorgular.degisiklikler(db, sonra);
   const surum = satirlar.length === 0 ? Math.max(sonra, await sorgular.sonSurum(db)) : satirlar[satirlar.length - 1]!.surum;
-  return { surum, degisiklikler: degisiklikleriSuz(satirlar, yonetici) };
+  // İz kullanıcı kayıtları süzüldükten sonra eklenir: yönetici olmayana kullanıcı kaydının açanı da gitmez.
+  const gorunen = degisiklikleriSuz(satirlar, yonetici);
+  const izliler = gorunen.filter(izGosterilir);
+  const izler = new Map((await kayitIzleri(db, izliler.map(kayitIziHami))).map((iz, i) => [izliler[i]!.surum, iz]));
+  return {
+    surum,
+    degisiklikler: gorunen.map(({ yazanId: _y, ilkYazanId: _i, ilkYazildi: _z, ...d }) => {
+      const iz = izler.get(d.surum);
+      return iz === undefined ? d : { ...d, iz };
+    }),
+  };
 }
 export async function kisiDegisiklikleri(db: Db, kullanici: Kullanici, sonra: number): Promise<KmDegisiklikCevabi> {
   return degisiklikler(db, sonra, await kisiBayrakliMi(db, kullanici.id));
@@ -859,7 +869,11 @@ export async function sil(
   if (onayliFormReddi(koleksiyon, onceki, null)) throw cakisma(ILETILER.onayliForm);
   if (kapanmisKayitMi(koleksiyon, onceki)) throw cakisma(ILETILER.kapanmisKayit);
   if (await kapaliDofEkiMi(db, koleksiyon, onceki)) throw cakisma(ILETILER.dofEkiKapali);
-  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) { await iadeKarariniDenetle(db, kimlik); await hataliNcrDenetle(db, kimlik, onceki, null); }
+  if (koleksiyon === UYGUNSUZLUK_KOLEKSIYONU) {
+    if (onceki !== null && await sorgular.ncrBagliMi(db, kimlik)) throw cakisma(ILETILER.ncrBagliSilinmez);
+    await iadeKarariniDenetle(db, kimlik);
+    await hataliNcrDenetle(db, kimlik, onceki, null);
+  }
   if (beklenen === null) {
     if (await sorgular.doluMu(db, koleksiyon, kimlik)) throw eskiSurum();
     return { surum: await sorgular.sonSurum(db) };
