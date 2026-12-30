@@ -114,7 +114,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
     varsayilan: 'gec',
     secenekler: GECIS_KIPLERI,
     baslik: 'Üretim Terminali: hedefe ulaşmadan bitirme',
-    aciklama: 'Durdurur: hedef adede ulaşmadan iş terminalden bitirilmez. Gerekçeyle geç: "Hedefe ulaşılmadı" penceresi gerekçe ister. Uyarır: sorulmadan biter. Eksik adet her kipte sonraki adımda eksik olarak görünür.',
+    aciklama: 'Durdurur: hedef adede ulaşmadan iş terminalden bitirilmez. Gerekçeyle geç: "Hedefe ulaşılmadı" penceresi gerekçe ister. Uyarır: sorulmadan biter. Sonraki operasyon burada sayılandan çok parça aldıysa her kipte önce eksik adet sorulur. Eksik adet her kipte sonraki adımda eksik olarak görünür.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   'uretim-emirleri.terminal-talimat-eksigi': {

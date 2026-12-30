@@ -2312,6 +2312,8 @@ export const terminalGecisGovdesi = z.object({
   ayrinti: z.string().max(1000),
   // 4695 D5: adıma gireni aşan sayım; hedef satırı Durdurur iken de gerekçeyle geçer.
   girenAsimi: z.boolean().optional(),
+  // 5479: sonraki operasyonun aldığı parça eklenmeden bitirilir; nedeni satır yalnız uyarırken de yazılır.
+  eklenmedi: z.boolean().optional(),
 }).strict();
 export type TerminalGecisGovdesi = z.input<typeof terminalGecisGovdesi>;
 // Geçilen kurallar listesi (4271-1 "Alışma kipinde geçilenler"in genişi): bütün kipler, kural ve kişiyle; yeni kayıt önce gelir.

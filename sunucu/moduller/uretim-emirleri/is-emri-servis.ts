@@ -178,6 +178,8 @@ import {
   adimOnculleri,
   adimSonKurulumAni,
   adimTuketimi,
+  oncekiParalelAdim,
+  oncudeEklenecek,
   kararBeklerkenBolme,
   kararBeklerkenMetni,
   gorunenAdimlar,
@@ -2360,6 +2362,62 @@ export async function adimAciklari(db: Db, hepsi: readonly IsEmriSatiri[], yalni
     sonuc.set(i.id, { giren, tuketim: adimTuketimi(sayac.get(i.id)), onceki: { opNo: o.opNo, gelmedi } });
   }
   return sonuc;
+}
+
+// 5479: bu adımda sayılmamış ama sonraki adımın aldığı parça. Hesap adıma girenle aynıdır (adimaGiren): kola ayrılan bu adımdan çıkmıştır,
+// kararla dönen yerine sayılır, çarpan çevrilir. Birleşen adımda yalnız bu öncüle bakılır. Bir parça bütün ardıllardan geçtiği için en büyüğü,
+// adımdan ayrılmış partiler ayrı parça aldığı için toplamı alınır. Partinin planı değil saydığı ölçülür; fasona gönderilen alınmıştır.
+// İlk parça ya da ölçüm kararı bekleyen parça bu adımda sayılmıştır, eksik değildir. saglam: bitişte yazılacak adet (verilmezse sayılan).
+// zincir: bitmemiş sonraki adımın kendisi de eksikse daha sonraki adımın aldığı parça bu adımdan da geçmiştir; adımlar sırayla bittiği için
+// sayılmamış iki adımın ilki, ikincisi sayılmadan bitirilir.
+export interface SonrakineEksik { adet: number; opNo: number; sonrakinde: number; burada: number }
+export async function sonrakineEksik(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri, saglam?: number, zincir = false): Promise<SonrakineEksik | null> {
+  if (fasonMu(adim)) return null;
+  const ardillar = hepsi.filter((i) => i.durum !== 'iptal' && i.id !== adim.id
+    && (i.onculler === null ? oncekiParalelAdim(hepsi, i)?.id === adim.id : adimOnculleri(hepsi, i).some((o) => o.adim.id === adim.id)));
+  if (ardillar.length === 0) return null;
+  const [sayac] = await s.adimSayaclariGetir(db, [adim.id]);
+  const burada = saglam ?? sayac?.saglam ?? 0;
+  const okuma = topluGirenOkumasi(db, hepsi);
+  const parcaKollari = await okuma.parcaKollari(adim.uretimEmriId);
+  const sayilanlar = zincir ? new Set((await s.adimSayaclariGetir(db, hepsi.map((h) => h.id))).filter((x) => adimTuketimi(x) > 0).map((x) => x.isEmriId)) : null;
+  let sonuc: SonrakineEksik | null = null;
+  for (const i of ardillar) {
+    const ilerisi = i.durum !== 'tamam' && hepsi.some((h) => h.sira > i.sira && h.durum !== 'iptal' && (fasonMu(h) || sayilanlar?.has(h.id) === true));
+    const kendiEksigi = zincir && ilerisi ? await sonrakineEksik(db, hepsi, i, undefined, true) : null;
+    const giren = await adimaGiren(db, adim.uretimEmriId, hepsi, i, (o) => (o.id === adim.id ? burada : Number.MAX_SAFE_INTEGER), okuma);
+    if (giren === null) continue;
+    const kendisi = await adimdaAlinan(db, i), partiler = await partilerinAldigi(db, adim.uretimEmriId, i), sonrakinde = kendisi + partiler.alinan;
+    const adet = oncudeEklenecek(kendisi + (kendiEksigi?.adet ?? 0) + partiler.fark - giren, burada + kolunGetirdigi(parcaKollari, i, adim), adim, i) - (sayac?.kararBekliyor ?? 0);
+    if (adet > (sonuc?.adet ?? 0)) sonuc = { adet, ...(kendiEksigi === null ? { opNo: i.opNo, sonrakinde } : { opNo: kendiEksigi.opNo, sonrakinde: kendiEksigi.sonrakinde }), burada };
+  }
+  return sonuc;
+}
+const adimdaAlinan = async (db: Db, i: IsEmriSatiri): Promise<number> => (fasonMu(i)
+  ? fasonOzeti(await s.fasonHareketleriGetir(db, [i.id])).gonderilen : adimTuketimi((await s.adimSayaclariGetir(db, [i.id]))[0]));
+// Adımdan ayrılmış partilerin gerçekte aldığı (alinan, partinin partileri dahil). Adıma giren partinin plan adedini düşer; fark, planla
+// gerçekte alınanın arasıdır.
+// Hatalı parçanın kolu gerçekten ayrılmış parçadır, planı ile aldığı aynıdır.
+async function partilerinAldigi(db: Db, emirId: number, i: IsEmriSatiri): Promise<{ alinan: number; fark: number }> {
+  const agac = await s.altPartilerGetir(db, [emirId]);
+  const hatali = new Set((await ayrilanHataliKollar(db, [emirId])).map((k) => k.kolId));
+  const partiler = grupla(dogrudanAltPartiler(agac, emirId).filter((p) => p.bolunmeSira === i.sira && !hatali.has(p.id)), (p) => p.id);
+  let alinan = 0, fark = 0;
+  for (const [id, satirlar] of partiler) {
+    const adimlari = (await s.isEmirleriGetir(db, [id])).filter((a) => a.durum !== 'iptal');
+    const ilk = adimlari.find((a) => a.opNo === i.opNo) ?? [...adimlari].sort((a, b) => a.sira - b.sira)[0];
+    if (ilk === undefined) continue;
+    const altlari = await partilerinAldigi(db, id, ilk);
+    alinan += altlari.alinan;
+    fark += altlari.fark;
+    // Katılmış partinin kendi adedi katıldığı işin hesabındadır; burada yalnız partileri kalır.
+    if (agac.find((a) => a.id === id)?.durum === 'iptal') continue;
+    const kol = await adimKolAkislari(id, ilk, tekilGirenOkumasi(db), await s.parcaKollariGetir(db, [id]));
+    const kendisi = await adimdaAlinan(db, ilk);
+    alinan += kendisi;
+    fark += kendisi + adediToplami(kol.ayrilan) - adediToplami(kol.getirilen) - satirlar.reduce((t, p) => t + p.adet, 0);
+  }
+  return { alinan, fark };
 }
 
 // 4695 D5: öncülü olmayan adıma giren, emre teslim alınan hammaddedir; onu stok bilir (kablolama bağlar, bağlı değilse bilinmez).

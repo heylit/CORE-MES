@@ -2931,6 +2931,9 @@ export interface ParalelAdim {
 // 1257 a: öncülün sağlamı bu adımın birimine çevrilir (pim dalından 140 gelmiş, çarpan 2: birleştirmede 70 mamullük); aşağı yuvarlanır.
 export const onculdenGelen = (saglam: number, oncul: { adetCarpani?: number | null }, adim: { adetCarpani?: number | null }): number =>
   Math.floor((saglam * (adim.adetCarpani ?? 1)) / (oncul.adetCarpani ?? 1) + 1e-9);
+// 5479: sonraki adımın eksiğini (kendi birimiyle) kapatmak için öncülün verdiğine eklenecek en az adet; küsur yukarı yuvarlanır.
+export const oncudeEklenecek = (eksik: number, verdigi: number, oncul: { adetCarpani?: number | null }, adim: { adetCarpani?: number | null }): number =>
+  (eksik <= 0 ? 0 : Math.max(0, Math.ceil(((onculdenGelen(verdigi, oncul, adim) + eksik) * (oncul.adetCarpani ?? 1)) / (adim.adetCarpani ?? 1) - 1e-9) - verdigi));
 
 // Kola kopyalanan adımlar: bölünen adımdan birleşme adımına kadar. Dallı rotada (öncül listeli) yalnız bölünen adımdan öncül zinciriyle
 // ulaşılan adımlar; sıra aralığındaki paralel dalın adımı ana partide kalır (B-3). Birleşmesiz bölme ve eski emir sıra aralığıdır.

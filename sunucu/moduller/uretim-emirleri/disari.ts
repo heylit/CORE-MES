@@ -77,6 +77,7 @@ import {
   hurdaNedeniAdetleriGetir,
   ihtiyaciBitenEmirleriGetir,
   gizliAdimlar,
+  emirleriUstleriyleKilitle,
   isEmirleriGetir,
   isEmriBul,
   isEmriMakineAdetleriGetir,
@@ -1139,6 +1140,14 @@ export const emirIptalEt = isEmri.adimliIptal;
 // Stok (UE12-UE14, K-080).
 export const emirNolari = isEmri.emirNolari;
 export const isEmriOzeti = isEmri.isEmriOzeti;
+// 5479: çalışan adım şimdi bitirilse sonraki adımın aldığından eksik kalacak parça. Yetki denetlemez.
+export async function bitisEksigi(db: Db, emirId: number, isEmriId: number): Promise<isEmri.SonrakineEksik | null> {
+  const hepsi = await isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((i) => i.id === isEmriId);
+  return adim?.durum === 'calisiyor' ? isEmri.sonrakineEksik(db, hepsi, adim, undefined, true) : null;
+}
+// Emri bütün üstleriyle kimlik sırasıyla kilitler: sayıp bitiren komut önce paylaşımlı, sonra tam kilit isteyip kardeşiyle kilitlenmesin.
+export const emriUstleriyleKilitle = (db: Db, emirId: number): Promise<void> => emirleriUstleriyleKilitle(db, [emirId]);
 export const adimdakiAdet = isEmri.adimdakiAdet;
 export const adimGirenSiniri = isEmri.adimGirenSiniri;
 export const adimdakiPay = isEmri.adimdakiPay;

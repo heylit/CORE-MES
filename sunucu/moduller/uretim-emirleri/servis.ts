@@ -25,7 +25,7 @@ import {
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksikleri, adimKalani, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
-  bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
+  bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   bitisteBekleyenUyarisi, KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payHatalilariBul, payIlerlemesi, payIstasyonu, duranKisiPaylari, payiAlindi, payiVarMi, sayimMakinesi, butunOnculler,
   bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
@@ -37,7 +37,7 @@ import type { AdimPayHatalilari, IstasyonDurumu, MakineAyrimi, OnculTuru, ParcaK
 import { gorunenIsEmirleri } from './gizli-adim.ts';
 import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { planBitisleri } from './plan-bitisi.ts';
-import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, adimHedefleri, birlesmeAdimiBiterMi, emirdenGiren, onculSaglami, kararBeklerkenDenetle, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBekleyeniOku, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adaylariOku, adimAciklari, adimaGiren, adimHedefleri, birlesmeAdimiBiterMi, emirdenGiren, onculSaglami, kararBeklerkenDenetle, kolAdimiBaslarMi, kolSonuysaKatil, parcaKalmayanlar, parcasizKoluKes, fasonaGidenleKoru, muayeneBekleyeniOku, muayeneBelgeKapisi, muayeneKarariniYaz, oncekiAdim, ustuOnceKilitle, sonrakineEksik } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimiTutanAyirma, sayimLotuBagli, stokUzlastir, type SayimLotu } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -798,14 +798,12 @@ async function hedefAsiminiDenetle(db: Db, emir: EmirSatiri, hepsi: readonly IsE
   return (await adimGirisi(db, emir, hepsi, adim)) === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
 }
 
-// 654 a: adım, sonraki adımın saydığından az sağlamla biterse uyarır. Sonraki adım bağımsızsa bu adıma bağlı değildir.
+// 654 a: adım, sonraki adımın aldığından az sağlamla biterse uyarır (hesap sonrakineEksik). Sonraki adım bağımsızsa bu adıma bağlı değildir.
 async function eksiyleBitisUyarisi(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri, kapanis: number): Promise<string | null> {
-  const sonraki = hepsi.find((i) => i.id !== adim.id && (i.onculler === null
-    ? oncekiParalelAdim(hepsi, i)?.id === adim.id : adimOnculleri(hepsi, i).some((o) => o.adim.id === adim.id)));
-  if (sonraki === undefined || sonraki.durum === 'bekliyor') return null;
-  const [sayac] = await sorgular.adimSayaclariGetir(db, [sonraki.id]);
-  const ayrilan = sayac === undefined ? 0 : sayac.hatali - sayac.hataliEmirde;
-  return gorunurUyari(db, 'eksi-bakiye', eksiyleBitirmeUyarisi(kapanis, { opNo: sonraki.opNo, sayilan: adimTuketimi(sayac), ayrilan }, adim.opNo));
+  const eksik = await sonrakineEksik(db, hepsi, adim, kapanis);
+  if (eksik === null) return null;
+  const sayilan = Math.min(eksik.adet, Math.max(0, adimTuketimi((await sorgular.adimSayaclariGetir(db, hepsi.filter((i) => i.opNo === eksik.opNo).map((i) => i.id)))[0]) - kapanis));
+  return gorunurUyari(db, 'eksi-bakiye', eksiyleBitirmeUyarisi(kapanis, { opNo: eksik.opNo, sayilan: kapanis + sayilan, ayrilan: eksik.adet - sayilan }, adim.opNo));
 }
 
 // Emir eksi bakiyeyle biterse uyarır (tasarım 639 §5): her adımın girdisi ve sayılanı adimAciklari ile.
