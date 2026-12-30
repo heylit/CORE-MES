@@ -1360,6 +1360,25 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     expect(istek.govde).toEqual({ kod: 'PRJ.91', ad: 'Deneme proje 2', baslangic: null, bitis: '2026-10-30', aciklama: null });
   });
 
+  it('5502: siparişten proje: ad ve bitiş siparişten önerilir; proje no yazılmadan istek gitmez, imleç oraya gider', async () => {
+    const istekler = sunucuKur(PROJECI, kart({}, []));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Proje aç' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    const onerilen = pencere.getByLabelText<HTMLInputElement>(/^Ad/).value;
+    expect(onerilen).toMatch(/ \S+$/);
+    fireEvent.click(pencere.getByRole('button', { name: 'Projeyi aç (1 eksik)' }));
+    expect(await pencere.findByText('Proje no yazın.')).toBeTruthy();
+    const no = pencere.getByLabelText(/^Proje no/);
+    expect(document.activeElement).toBe(no);
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(no, { target: { value: 'prj.91' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Projeyi aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toEqual({ kod: 'PRJ.91', ad: onerilen, baslangic: null, bitis: '2026-10-30', aciklama: null });
+  });
+
   it('4974: "Projeyi aç"a çift basış tek istek gönderir; reddedilince yeniden basış aynı istek kimliğiyle gider', async () => {
     let cevap = () => json(500, { kod: 'SUNUCU', mesaj: 'ORN hata' });
     const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? cevap() : kart({}, [])(yontem, yol)));
@@ -1369,6 +1388,7 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     const pencere = await screen.findByRole('dialog');
     const listeSayisi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/projeler/siparis/5').length;
     const once = listeSayisi();
+    fireEvent.change(within(pencere).getByLabelText(/^Proje no/), { target: { value: 'prj.91' } });
     const form = pencere.querySelector('form')!;
     act(() => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
