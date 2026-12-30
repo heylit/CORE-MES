@@ -264,7 +264,7 @@ async function komutAni(db: Db, emirId: number): Promise<string> {
   return new Date(yazilacak).toISOString();
 }
 
-function onbellekte<T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> {
+export function onbellekte<T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> {
   const onbellek = onbellekler.get(db);
   if (onbellek === undefined) return oku();
   const varolan = onbellek.get(anahtar);
