@@ -331,9 +331,13 @@ describe('5279 başka iş için getirilen hammaddenin sorusu', () => {
   });
   test('depodaki lotun sorusu (5594): iki malzemede adları yazılır', () => {
     const is = (n: number, miktar: string, birim: string, ek: object = {}) => ({ emirNo: `ORN-${String(n)}`, miktar, birim, ...ek });
-    assert.equal(baskaIsMetni([is(1, '45', 'kg')], 'gonder', true), 'Bu malzemenin 45 kg kadarı ORN-1 için depoda duruyor. Gönderirseniz o iş eksik kalır.');
-    assert.equal(baskaIsMetni([is(1, '45', 'kg', { malzemeId: 1, malzemeAd: 'ORN çelik' }), is(2, '20', 'adet', { malzemeId: 2, malzemeAd: null })], 'ver', true),
+    assert.equal(baskaIsMetni([is(1, '45', 'kg', { depoda: true })], 'gonder'), 'Bu malzemenin 45 kg kadarı ORN-1 için depoda duruyor. Gönderirseniz o iş eksik kalır.');
+    assert.equal(baskaIsMetni([is(1, '45', 'kg', { depoda: true, malzemeId: 1, malzemeAd: 'ORN çelik' }), is(2, '20', 'adet', { depoda: true, malzemeId: 2, malzemeAd: null })], 'ver'),
       "ORN çelik: 45 kg kadarı ORN-1 için depoda duruyor. #2: 20'si ORN-2 için depoda duruyor. Verirseniz bu işler eksik kalır.");
+    assert.equal(baskaIsMetni([is(1, '45', 'kg', { depoda: true }), is(1, '5', 'kg')], 'gonder'), 'Bu malzemenin 45 kg kadarı ORN-1 için depoda duruyor. Bu malzemenin 5 kg kadarı ORN-1 için getirildi. Gönderirseniz o iş eksik kalır.');
+    const ikiYer = [{ malzemeId: 9, uretimEmriId: 1, miktar: 45_000n }, { malzemeId: 9, uretimEmriId: 1, miktar: 5000n }];
+    assert.equal(onaydanCokMu(ikiYer, [{ uretimEmriId: 1, miktar: '45' }]), true, 'iki yerdeki malzemenin onayı ayrı sayılır');
+    assert.equal(onaydanCokMu(ikiYer, [{ uretimEmriId: 1, miktar: '45' }, { uretimEmriId: 1, miktar: '5' }]), false);
     assert.equal(baskaIsNotu(['ORN-1'], true), 'ORN-1 için depoda duruyordu');
   });
   test('kimin için getirildiği notun başındadır; uzun not sondan kesilir', () => {

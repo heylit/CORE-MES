@@ -15,17 +15,16 @@ import { depoIstasyonlari } from './rafa.ts';
 // yazılmadan giderken sorulur. 5594 (kullanıcı 30.12): süren işin depodaki lotu başka işe verilirken de. Soruyu yalnız kişinin komutları açar;
 // içeriden yazılan teslim ve çıkışlarda null'dır. Bölünen gönderimin parçaları ve sepetin satırları aynı soruya eklenir.
 type BaskaIsEylemi = BaskaIsAyrintisi['eylem'];
-export interface BaskaIsSorusu { depoda: boolean; eksilen: BaskaIsEksigi[] }
+export interface BaskaIsSorusu { eksilen: (BaskaIsEksigi & { depoda: boolean })[] }
 interface VerilenSatir { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint; uretimEmriId: number | null }
 
 async function soruyaYaz(db: Db, soru: BaskaIsSorusu, malzemeId: number, kayip: ReadonlyMap<number, bigint>, depoda: boolean): Promise<string | null> {
   const isler = [...kayip].filter(([, m]) => m > YUVARLAMA_ARTIGI);
   if (isler.length === 0) return null;
-  soru.depoda = depoda;
   for (const [uretimEmriId, miktar] of isler) {
-    const x = soru.eksilen.find((y) => y.malzemeId === malzemeId && y.uretimEmriId === uretimEmriId);
+    const x = soru.eksilen.find((y) => y.malzemeId === malzemeId && y.uretimEmriId === uretimEmriId && y.depoda === depoda);
     if (x) x.miktar += miktar;
-    else soru.eksilen.push({ malzemeId, uretimEmriId, miktar });
+    else soru.eksilen.push({ malzemeId, uretimEmriId, miktar, depoda });
   }
   const nolar = await emirNoHaritasi(db, isler.map(([is]) => is));
   return baskaIsNotu(isler.map(([is]) => emirNoDe(nolar, is) ?? String(is)), depoda);
@@ -55,7 +54,7 @@ export const sarftaEksilen = async (db: Db, soru: BaskaIsSorusu | null, g: Veril
 // Bütün parçalar yazıldıktan sonra tek seferde sorulur; onaysızsa işlemin tamamı geri döner. Onay kişinin gördüğü iş ve miktarlardır: o arada
 // artmışsa yeniden sorulur.
 export async function baskaIsiSorarak<T>(db: Db, onay: BaskaIsOnayi | undefined, eylem: BaskaIsEylemi, yap: (soru: BaskaIsSorusu) => Promise<T>): Promise<T> {
-  const soru: BaskaIsSorusu = { depoda: false, eksilen: [] };
+  const soru: BaskaIsSorusu = { eksilen: [] };
   const sonuc = await yap(soru);
   if (!onaydanCokMu(soru.eksilen, onay ?? [])) return sonuc;
   const nolar = await emirNoHaritasi(db, soru.eksilen.map((x) => x.uretimEmriId));
@@ -67,5 +66,5 @@ export async function baskaIsiSorarak<T>(db: Db, onay: BaskaIsOnayi | undefined,
       ...(malzemeler.size > 1 ? { malzemeId: x.malzemeId, malzemeAd: m?.ad ?? m?.kod ?? null } : {}),
     };
   });
-  throw onayGerekli(baskaIsMetni(baskaIs, eylem, soru.depoda), { eylem, baskaIs });
+  throw onayGerekli(baskaIsMetni(baskaIs.map((x, i) => ({ ...x, depoda: soru.eksilen[i]!.depoda })), eylem), { eylem, baskaIs });
 }
