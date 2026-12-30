@@ -1380,7 +1380,7 @@ export function emirOpNumaralari(satirlar: readonly Pick<PatlamisSatir, 'dugum' 
 
 // Emir dal sütunu en çok 20 karakter; dal çarpanı 1-1000 tam sayı (uretim_emirleri_is_emri_dali kısıtları).
 const EMIR_DAL_AZAMI = 20;
-const DAL_CARPANI_AZAMI = 1000;
+export const DAL_CARPANI_AZAMI = 1000;
 
 // Patlamış rotadan tek emrin iş emri girdileri (1484 a): kök adımlar rotadaki op numarasını korur, alt düğüm adımları kökün en büyük
 // numarasından sonraki binlikten onar artan yeni numara alır; rotadaki numara düğüm bilgisinde kalır. Alt düğüm emirde bir dal olur
@@ -1454,7 +1454,7 @@ export function cokKatmanaCevir<T extends KatmanAdimi>(
       if (d !== '0') {
         dal = `${dugumDalAdi(d)}${a.dal ? `/${a.dal}` : ''}`;
         const carpan = p.birimCarpani * (a.adetCarpani ?? 1);
-        if (!Number.isInteger(carpan) || carpan < 1 || carpan > DAL_CARPANI_AZAMI) {
+        if (!dalCarpaniUygunMu(carpan)) {
           return { ileti: `${d} düğümünün kök başına adedi (${carpan}) 1-${DAL_CARPANI_AZAMI} arası tam sayı olmalı.`, alan: 'isEmirleri' };
         }
         adetCarpani = carpan;
@@ -1493,6 +1493,38 @@ const dugumSirasi = (a: string, b: string): number => {
   for (let i = 0; i < Math.min(x.length, y.length); i += 1) if (x[i] !== y[i]) return x[i]! - y[i]!;
   return x.length - y.length;
 };
+
+// 5666: ağacın bütün bileşenleri ve kök 1 adet için tüketen adımın onlardan istediği miktar. Hesap emrin malzeme ihtiyacıyla aynıdır: adımın fire
+// çarpanı kendi düğümünün içindeki çarpanla düğümü tüketen adımınkinin çarpımıdır (düğümün her son adımı tüketen adımın öncülüdür). Oran hangi
+// parçanın üretileceğinden bağımsızdır; seçim yalnız düğümü ve altını emre alır ya da almaz. Satırlar altlar önce sıralıdır, çarpan üstten iner.
+export interface OranAdimi {
+  sira: number; opNo: number; firePayiYuzde: number; bagimlilik: Bagimlilik; onculler: readonly { opNo: number }[] | null;
+  bilesenler: readonly { malzemeId: number; miktar: number; fireYuzde: number }[];
+}
+export interface AltParcaOrani { dugum: string; katman: number; altDugum: string | null; malzemeId: number; oran: number }
+export function altParcaOranlari(satirlar: readonly PatlamisSatir[], adimlar: ReadonlyMap<string, readonly OranAdimi[]>): AltParcaOrani[] {
+  const bas = [...new Map(satirlar.map((x) => [x.dugum, x])).values()].sort((a, b) => a.katman - b.katman);
+  const carpan = new Map<string, number>();
+  const sonuc: AltParcaOrani[] = [];
+  for (const d of bas) {
+    const kendi = [...(adimlar.get(d.dugum) ?? [])].sort((a, b) => a.sira - b.sira);
+    const ust = d.tuketenDugum === null ? 1 : carpan.get(`${d.tuketenDugum}|${String(d.tuketenOpNo)}`) ?? 1;
+    const icinde = emirFireCarpanlari(kendi.map((a) => ({ ...a, onculler: a.onculler ?? (a.bagimlilik === 'bagimsiz' ? [] : null) })));
+    const altlar = bas.filter((c) => c.tuketenDugum === d.dugum);
+    for (const a of kendi) {
+      const c = ust * (icinde.get(a.opNo) ?? 1);
+      carpan.set(`${d.dugum}|${String(a.opNo)}`, c);
+      const acik = altlar.filter((x) => x.tuketenOpNo === a.opNo);
+      for (const b of a.bilesenler) {
+        const i = acik.findIndex((x) => x.malzemeId === b.malzemeId);
+        const alt = i < 0 ? null : acik.splice(i, 1)[0]!.dugum;
+        sonuc.push({ dugum: d.dugum, katman: d.katman, altDugum: alt, malzemeId: b.malzemeId, oran: d.birimCarpani * c * b.miktar * (1 + b.fireYuzde / 100) });
+      }
+    }
+  }
+  return sonuc;
+}
+export const dalCarpaniUygunMu = (carpan: number): boolean => Number.isInteger(carpan) && carpan >= 1 && carpan <= DAL_CARPANI_AZAMI;
 
 // 4309 D2: ayrı emir yalnız seviyeyle çok katmanlı emirde, seviyenin altında kesilen (rotalı) düğüme açılır; stoktan karşılanan düğümün
 // altındaki parçaya açılmaz (beslenecek emir yok).

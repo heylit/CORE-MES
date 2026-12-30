@@ -16,6 +16,15 @@ export const SIPARIS_ACILISI_UYARILARI = ['talep', 'hazirlik'] as const;
 
 export const siparisAcilisiParametresi = z.object({ siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
 
+// 5666: kişinin alt parça seçimi; gönderilmeyen parçada varsayılan (stok yetiyorsa stoktan, yetmiyorsa bu emirde) açılışta hesaplanır.
+export const altParcaSecimleriSemasi = z.array(z.object({
+  kalemId: KIMLIK.max(2147483647), partiId: KIMLIK.max(2147483647).nullable(), malzemeNo: KIMLIK.max(2147483647), secim: z.enum(['uret', 'stok']),
+})).max(2000);
+// Emrin ağacındaki yer (paylasilan/alt-parca-karari.ts AltParcaDugumu); pencere kararı bu düğümlerle aynı kuralla hesaplar.
+export const altParcaDugumuSemasi = z.object({
+  dugum: z.string().nullable(), ustDugum: z.string(), katman: z.number().int(), malzemeNo: KIMLIK, oran: z.number(), engel: z.string().nullable(),
+});
+
 export const siparisAcilisiSatiri = z.object({
   kalemId: KIMLIK,
   kalemSira: z.number().int(),
@@ -37,6 +46,8 @@ export const siparisAcilisiSatiri = z.object({
   takvim: z.array(z.object({ id: KIMLIK, adet: z.string(), termin: tarihSemasi })).optional(),
   // 4323 a: emir açılmış ama takvim partilerine dağıtılamamış (rota bekliyor, tam sayı olmayan adet ya da dağıtım reddi): neden ve yol.
   dagitimUyarisi: z.string().nullable().optional(),
+  // 5666: açılacak emrin alt parçaları; alt parçası yoksa ve emir açılmışsa boş. ileti: ağaç açılamadı, emir tek katmanlı açılır.
+  altParcalar: z.object({ ileti: z.string().nullable(), dugumler: z.array(altParcaDugumuSemasi) }).optional(),
 });
 
 export const siparisAcilisiCevabi = z.object({
@@ -47,6 +58,8 @@ export const siparisAcilisiCevabi = z.object({
   // 4020 c: proje henüz yoksa siparişin eklenebileceği var olan projeler (aynı firmanın aktif projeleri); proje varsa boş.
   adayProjeler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })),
   satirlar: z.array(siparisAcilisiSatiri),
+  // 5666: satırlardaki alt parçaların kartı ve yeni işe kalan stoğu. bekleyen: öteki işlerin ve siparişlerin beklediği, serbestten düşülmüş miktar.
+  altParcaStogu: z.array(z.object({ malzemeNo: KIMLIK, kod: z.string(), ad: z.string().nullable(), serbest: z.number(), bekleyen: z.number() })).optional(),
   // Okuyan kişide onayla birlikte açmak için eksik olan işlemler (3272-1 b: eksikse onay reddedilir).
   eksikIslemler: z.array(z.string()),
   // Onay geri alınınca kalemden çözülecek, iptalde iptal olacak emirlerden talebi ya da tamamlanmış hazırlığı olanlar.
@@ -55,6 +68,7 @@ export const siparisAcilisiCevabi = z.object({
 
 export const siparisAcilisiGovdesi = z.object({
   projeKodu: z.string().trim().min(1).max(24).optional(), projeId: KIMLIK.max(2147483647).optional(),
+  altParcaSecimleri: altParcaSecimleriSemasi.optional(),
 });
 // uyarilar onayı ve açılışı durdurmaz: takvim partilerine dağıtılamayan (4323 a), adedi aşan (4370) ve "Rework" partisi emirsiz kalan kalem.
 export const siparisAcilisiSonucu = z.object({

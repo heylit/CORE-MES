@@ -382,6 +382,14 @@ export async function yururluktekiRevizyonIdleri(db: Db, malzemeIdleri: readonly
   return new Map(satirlar.map((s) => [s.m, s.id]));
 }
 
+// 5666: rotası yazılmış (taslak, onayda ya da onaylı) ama hiçbiri yürürlükte olmayan ürünler. Rotası hiç olmayan parça satın alınandır, dönmez.
+export async function rotasiYururlukteOlmayanlar(db: Db, malzemeIdleri: readonly number[]): Promise<number[]> {
+  if (malzemeIdleri.length === 0) return [];
+  return (await db.sorgu<{ m: number }>(
+    `SELECT malzeme_id::int AS m FROM rota_revizyonu WHERE malzeme_id = ANY($1::bigint[]) AND durum <> 'iptal'
+      GROUP BY malzeme_id HAVING NOT bool_or(durum = 'yururlukte') ORDER BY 1`, [[...malzemeIdleri]])).map((x) => x.m);
+}
+
 // Verilen ürünlerden yürürlükte rotası olanlar ve o rotaların mamul olmayan dahil bütün bileşenleri.
 export function yururluktekiBilesenler(db: Db, malzemeIdleri: readonly number[]): Promise<{ urunId: number; revizyonId: number; bilesenId: number | null }[]> {
   return db.sorgu(

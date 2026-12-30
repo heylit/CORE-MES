@@ -13,6 +13,7 @@ export {
   adimIlkParcaSecimleri, yururluktekiRevizyon, adimBilesenleri, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, isEmriOperasyonKodlari, urunAgaci, malzemeKullanimi, emreKopyala, emreUygula, revizyonKunyeleri, revizyonYururlukleri, emirRotaKunyeleri,
   malzemeAra, olcuAletiTurleri, aparatKullanimi,
 } from './servis/okuma.ts';
+export { altParcaAgaci, type AltParcaAgaci } from './servis/alt-parca-agaci.ts';
 export { emreKopyalaToplu } from './servis/emir-toplu.ts';
 export { rotaEkle, rotaAdiYaz, rotaTurleriYaz } from './servis/rotalar.ts';
 export { rotaAdimlariToplu } from './servis/adim-toplu.ts';

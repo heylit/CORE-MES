@@ -1001,7 +1001,7 @@ async function emirdekiyleBirlestir(
 // eskiRota: bir revizyonun adımları; emirde değiştirilmiş alan onunla ayırt edilir. Verilmezse bekleyen adımın bütün alanları rotadan yazılır.
 export async function isEmirleriniYenile(
   db: Db, kullanici: Kullanici, uretimEmriId: number,
-  girdi: { kaynakRotaRevizyonId: number; isEmirleri: IsEmriGirdisi[]; surum?: number; eskiRota?: (revizyonId: number) => Promise<IsEmriGirdisi[]> },
+  girdi: { kaynakRotaRevizyonId: number; isEmirleri: IsEmriGirdisi[]; surum?: number; eskiRota?: (revizyonId: number) => Promise<IsEmriGirdisi[]>; patlatmaId?: number | undefined },
 ): Promise<{ degisenler: string[] }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.emir-ac', 'rota.emre-kopyala']);
   const e = await kilitliUstEmir(db, uretimEmriId);
@@ -1012,9 +1012,17 @@ export async function isEmirleriniYenile(
   girdiDenetle(girdi.isEmirleri);
   const tipler = await tipKimlikleri(db);
   const hepsi = await s.isEmirleriGetir(db, [uretimEmriId]);
+  if (girdi.patlatmaId !== undefined) {
+    // Yalnız adımı olmayan taslak dolar: düğümlü emirde adım tek tek yenilenmez (1476). Bağ adımlardan önce yazılır, adımın denetimi onu okur.
+    const ihlal = dugumGirdisiIhlali(girdi.patlatmaId, girdi.isEmirleri);
+    if (ihlal !== null) throw dogrulama(ihlal, 'isEmirleri');
+    if (hepsi.length > 0 || e.durum !== 'taslak') throw cakisma(COK_KATMANLI_DEGISMEZ);
+    await s.emirPatlatmasiYaz(db, uretimEmriId, girdi.kaynakRotaRevizyonId, girdi.patlatmaId);
+  }
   // 3250 b: açık emir numarasını korur; rota adımları operasyon kimliğiyle emrin numarasına çevrilir (yeni adım emrin en büyüğü + 10).
   const baglar = new Map((await s.isEmriOperasyonlari(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
-  const g = { ...girdi, isEmirleri: rotayiEmreCevir(
+  // Patlamış rotanın adımları emrin numarasıyla gelir (cokKatmanaCevir), çevrilmez.
+  const g = girdi.patlatmaId !== undefined ? { ...girdi } : { ...girdi, isEmirleri: rotayiEmreCevir(
     hepsi.filter((i) => i.tur === 'rota').map((i) => ({ opNo: i.opNo, operasyonId: baglar.get(i.id)?.operasyonId ?? null })), girdi.isEmirleri) };
   const bekleyenGkk = hepsi.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor');
   const mevcut = hepsi.filter((i) => !bekleyenGkk.includes(i));
@@ -3203,7 +3211,7 @@ export async function takvimPartilerineDagit(
   db: Db, kullanici: Kullanici, id: number, partiler: readonly { takvimId: number; adet: number; termin: string }[], rota?: BolmeRotasi,
 ): Promise<number[]> {
   const e = await kilitliUstEmir(db, id);
-  const sonuc = await dagit(db, kullanici, kullanici.id, id, { surum: e.surum, partiler: partiler.map((p) => ({ adet: p.adet })) }, rota);
+  const sonuc = await dagit(db, kullanici, kullanici.id, id, { surum: e.surum, partiler: partiler.map((p) => ({ adet: p.adet })) }, rota, undefined, true);
   if (sonuc.ayriEmirIdleri.length > 0 || sonuc.altEmirIdleri.length !== partiler.length) throw cakisma(TAKVIM_DAGITIMI_TUTMADI);
   for (const [i, altId] of sonuc.altEmirIdleri.entries()) {
     const p = partiler[i]!;
@@ -3214,15 +3222,22 @@ export async function takvimPartilerineDagit(
   return sonuc.altEmirIdleri;
 }
 
+async function hicBaslamamis(db: Db, id: number): Promise<boolean> {
+  const adimlar = await s.isEmirleriGetir(db, [id]);
+  return adimlar.every((a) => a.durum === 'bekliyor') && (await s.girilmisParcalar(db, adimlar.map((a) => a.id))).every((x) => x.adet === 0);
+}
+
 async function dagit(
   db: Db, kullanici: Kullanici, acanId: number, id: number,
   g: { surum: number; partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined; lotlar?: LotYazimi | undefined }[] },
-  rota?: BolmeRotasi, oneriAl?: LotOnerisiAl,
+  rota?: BolmeRotasi, oneriAl?: LotOnerisiAl, acilista = false,
 ): Promise<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean; partiEmirleri: number[] }> {
   const e = await kilitliUstEmir(db, id);
   surumDenetle(e, g.surum);
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
+  // 5666: siparişten açılan ve hiç başlamamış çok katmanlı emir teslim takvimine bölünür (her parti bütün düğümleri kendi adediyle taşır);
+  // elle bölme kapalıdır (1476).
+  if (!acilista || !(await hicBaslamamis(db, id))) await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
   if ((await acikKolBirlesmeleri(db, id)).length > 0) throw cakisma(DAGITIM_ACIK_KOL);
   if (e.birlesmeOpNo !== null && acikEmirIhlali(e.durum, e.arsiv) === null) throw cakisma(dagitimKatilacakKol(e.birlesmeOpNo));
   const kendi = await s.isEmirleriGetir(db, [id]);

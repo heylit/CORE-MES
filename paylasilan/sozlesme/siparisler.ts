@@ -7,6 +7,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TEKLIF_GEREKCESI_EN_COK } from '../teklif-uyarisi.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { altParcaSecimleriSemasi } from './siparis-acilisi.ts';
 import { PARA_BIRIMLERI } from './satin-alma.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI } from './emir-turleri.ts';
 
@@ -141,6 +142,7 @@ export const kapatGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim(
 // 4020 c: projeId verilirse yeni proje açılmaz, sipariş o projeye eklenir (aynı firma, aktif proje).
 export const onayGovdesi = z.object({
   ...beklenenSurum, projeKodu: z.string().trim().min(1).max(24).optional(), projeId: z.number().int().positive().max(2147483647).optional(),
+  altParcaSecimleri: altParcaSecimleriSemasi.optional(),
 });
 // SIP-19 (3254 a): onay gerekçeyle geri alınır; gerekçe uç denetim kaydına gövdeyle düşer.
 export const onayGeriAlGovdesi = z.object({
@@ -257,7 +259,10 @@ export const siparisSemasi = z.object({
 
 // 5050: kayıt Logo'dan alınarak açıldı. İsteğe bağlı: sunucu liste ve ayrıntıda her zaman yazar.
 const logodanAlindi = z.boolean().optional();
-export const siparisAyrintiSemasi = siparisSemasi.extend({ satirlar: z.array(siparisSatiriSemasi), logodanAlindi, onaylayan: z.string().nullable().optional() });
+// acilisUyarilari (5666): yalnız onay cevabında; açılan emirlerin onayı durdurmayan uyarıları.
+export const siparisAyrintiSemasi = siparisSemasi.extend({
+  satirlar: z.array(siparisSatiriSemasi), logodanAlindi, onaylayan: z.string().nullable().optional(), acilisUyarilari: z.array(z.string()).optional(),
+});
 
 // Listede siparişin kalemleri (kalem kalem görünüm, 4457). Fiyatı görmeyene birimFiyat, tutar ve sipariş birimi fiyatı null.
 export const siparisListeKalemiSemasi = z.object({

@@ -17,10 +17,12 @@ export interface SiparisEmriSatiri {
   surum: number;
   // 4282: açık alt emri (partisi ya da kolu) var.
   altVar: boolean;
+  // 5666: alt parçaları kendi içinde üreten emir (1476).
+  cokKatmanli: boolean;
 }
 const SECIM = `e.id, e.emir_no AS "emirNo", e.durum, e.arsiv, e.malzeme_no AS "malzemeNo", e.emir_turu AS "emirTuru",
   e.siparis_satiri_id AS "siparisSatiriId", e.siparis_parti_id AS "siparisPartiId", e.proje_id AS "projeId",
-  e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum,
+  e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum, e.patlatma_id IS NOT NULL AS "cokKatmanli",
   EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id AND a.durum IN ('taslak', 'planli', 'basladi')) AS "altVar"`;
 
 // Kaleme bağlı bütün emirler (bölünmüş partinin alt emri dahil değil: alt emir üst emrin kalemini taşımaz) ve projede kalemden çözülmüş
@@ -89,6 +91,17 @@ export async function hazirligiTamamlananEmirler(db: Db, emirIdleri: readonly nu
 // 4895: sipariş adedi değişirken kalemlere bağlı bütün emirler (iptal, telafi ve rework dahil) kimlik sırasıyla kilitlenir.
 export function kalemlerinEmirleriniKilitle(db: Db, satirIdleri: readonly number[]): Promise<{ id: number }[]> {
   return db.sorgu('SELECT id FROM uretim_emri WHERE siparis_satiri_id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[...satirIdleri]]);
+}
+
+// 5666: verilen malzemeyi isteyen, kapanmamış emirler (taslak dahil: siparişten açılan emir taslaktır, stoğa o da güvenir). Partilere
+// dağıtılmış ana emir gelmez, ihtiyacı partilerindedir.
+export function malzemeyiIsteyenEmirler(db: Db, malzemeNolari: readonly number[]): Promise<{ id: number; taslak: boolean }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT e.id, e.durum = 'taslak' AS taslak FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
+       JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE b.malzeme_no = ANY($1::int[]) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND NOT e.ust_kayit ORDER BY e.id`,
+    [[...malzemeNolari]],
+  );
 }
 
 // 4309 D2: verilen emirleri besleyen, iptal olmayan alt parça emirleri.
