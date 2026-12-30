@@ -1,6 +1,6 @@
 // Arkon MES rolleri TMI işlemiyle verilir: kişinin Arkon'daki rolü taşıdığı ilk işlemdir (sıra önceliktir).
 // Arkon'un kendi sayfa yetkileri (Ayarlar > Yetkiler) bu rolün içinde çalışır.
-export const ARKON_ISLEMLERI = [
+export const ARKON_ROL_ISLEMLERI = [
   'arkon.yonetici',
   'arkon.planlama',
   'arkon.hazirlik',
@@ -8,6 +8,10 @@ export const ARKON_ISLEMLERI = [
   'arkon.bakim',
   'arkon.amir',
   'arkon.operator',
+] as const;
+
+export const ARKON_ISLEMLERI = [
+  ...ARKON_ROL_ISLEMLERI,
   // Arkon rolü değildir: TMI'ye yazılamayan Arkon kayıtlarının listesini okur (kart #243; müdür ve planlama, rol satırı çekirdekte).
   'arkon.yansima-oku',
   // Arkon rolü değildir: "hatali" yansımayı yeniden kuyruğa alır (kart #243; müdür ve planlama önerisi, rol satırı çekirdekte).

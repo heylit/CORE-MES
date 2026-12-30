@@ -32,6 +32,7 @@ export interface WidgetTanimi {
 const DIKKAT_SIMGESI: SimgeAdi = 'bolt';
 const MINI_ADI: Readonly<Record<string, { ad: string; yol: string }>> = {
   'satin-alma': { ad: 'Satın alma işleri', yol: '/satin-alma' }, stok: { ad: 'Stok işleri', yol: '/stok' },
+  planlama: { ad: 'Planlama işleri', yol: '/plan' }, uretim: { ad: 'Üretim durumu', yol: '/uretim-emirleri' }, 'uretim-terminali': { ad: 'Çalışan işlerim', yol: '/uretim-terminali' },
 };
 
 // Kaynağın görünme işlemi ile okuduğu ucun işlemi ayrı olabilir (gerek): ikisi de yoksa istek ret alır.
@@ -67,7 +68,14 @@ function birlestir(roller: readonly RolGorunumu[], alan: RolListesi): string[] |
   return listeler.length === 0 ? null : [...new Set(listeler.flat())];
 }
 
-// Bütün rollerinde liste bilerek boşsa (operatör) panel o kişide hiç çizilmez.
+// Bütün rolleri dar olan kişi (operatör) yalnız rollerinin widget'larını görür ve seçer; kayıtta başkası dursa da çizilmez.
+export function rolunWidgetlari(roller: readonly RolGorunumu[], widgetlar: readonly WidgetTanimi[]): readonly WidgetTanimi[] {
+  if (roller.length === 0 || !roller.every((r) => r.yalnizHazirWidget === true)) return widgetlar;
+  const izinli = new Set(birlestir(roller, 'widgetlar'));
+  return widgetlar.filter((w) => izinli.has(w.anahtar));
+}
+
+// Bütün rollerinde liste bilerek boşsa panel o kişide hiç çizilmez.
 export const panelKapaliMi = (roller: readonly RolGorunumu[]): boolean => roller.length > 0 && roller.every((r) => r.widgetlar?.length === 0);
 
 export function hazirWidgetlar(roller: readonly RolGorunumu[], acik: readonly WidgetTanimi[]): string[] {
@@ -113,9 +121,9 @@ export function dizilimKur({ roller, widgetlar, komutlar, secim }: {
   };
 }
 
-// Şeritte ve küçük masaüstü penceresinde duran sayılar. Mini panonun tek sayısı yoktur, oraya çıkmaz.
+// Şeritte ve küçük masaüstü penceresinde duran sayılar. Tek sayı vermeyen mini pano oraya çıkmaz.
 const SERIT_SAYISI = 3;
-export const seritWidgetlari = (cizilen: readonly WidgetTanimi[], enCok = SERIT_SAYISI): WidgetTanimi[] => cizilen.filter((w) => w.mini === undefined).slice(0, enCok);
+export const seritWidgetlari = (cizilen: readonly WidgetTanimi[], enCok = SERIT_SAYISI): WidgetTanimi[] => cizilen.filter((w) => w.mini === undefined || w.mini.serit !== undefined).slice(0, enCok);
 
 // Masaüstü penceresi herkesin göreceği yerdedir: yalnız kaynağı izin veren widget çıkar, dikkat listesi kaynak kaynak süzülür.
 const masaustuneCikar = (k: { masaustu?: Masaustu }): boolean => k.masaustu === 'evet' || k.masaustu === 'sade';

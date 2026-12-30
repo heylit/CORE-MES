@@ -172,7 +172,7 @@
   .tc-wg-masa .tc-wg-ac { inline-size: 24px; block-size: 24px; margin: 0; }
   .tc-wg-masa .tc-wg-arac { inline-size: var(--dokunma-yogun); block-size: var(--dokunma-yogun); }
 }
-@media (min-width: 620px) { .tc-wg-masa .tc-wg-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tc-wg-masa .tc-wg-kutu[data-genis] { grid-column: span 2; } }
+@media (min-width: 620px) { .tc-wg-masa .tc-wg-izgara { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tc-wg-masa .tc-wg-kutu:is([data-genis], :has(.tc-mp-izgara)) { grid-column: span 2; } }
 
 /* Ekranın tamamını isteyen görünümler (televizyon, tam ekran) ve kâğıt panelsizdir. */
 :root:fullscreen :is(.tc-wg-panel, .tc-wg-serit), body:has(.tc-kabuk[data-tam-ekran]) > :is(.tc-wg-panel, .tc-wg-serit) { display: none; }

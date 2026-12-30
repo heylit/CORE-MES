@@ -10,7 +10,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from './gorunum.ts';
 
 // Rol panosu kaynakları (kart 1585). Pano kartlarıyla aynı uçlar ve sorgu anahtarları.
-const useOzet = () => useQuery({ queryKey: anahtarlar.ozet, queryFn: () => api.get<OzetCevabi>('/uretim-emirleri/ozet') });
+export const useOzet = () => useQuery({ queryKey: anahtarlar.ozet, queryFn: () => api.get<OzetCevabi>('/uretim-emirleri/ozet') });
 const sayi = (n: number): string => n.toLocaleString('tr-TR');
 const DURUS_SINIRI = 5;
 const SERI_GUNU = 14;

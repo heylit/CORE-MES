@@ -29,11 +29,12 @@ const acik = (rol: string, islemler: readonly string[] = ISLEMLER) => {
 
 describe('rollerin hazır dizilimi (T1, P1)', () => {
   it.each([
-    ['vardiya_sorumlusu', ['Makineler', 'Bugün dikkat', 'Bugün sağlam', 'Tesis OEE', 'Duruş nedenleri'], ['Makineye ver', 'Hazırlık', 'Fazla mesai', 'Planlı duruş']],
-    ['planlama_proje', ['Bugün dikkat', 'Hafta doluluğu', 'Bugün sağlam', 'Terminler', 'Makineler'], ['Yeni emir', 'Plan sırası', 'Siparişler', 'Eksik malzeme']],
+    ['vardiya_sorumlusu', ['Makineler', 'Bugün dikkat', 'Üretim durumu', 'Tesis OEE', 'Duruş nedenleri'], ['Makineye ver', 'Hazırlık', 'Fazla mesai', 'Planlı duruş']],
+    ['planlama_proje', ['Bugün dikkat', 'Planlama işleri', 'Hafta doluluğu', 'Terminler', 'Makineler'], ['Yeni emir', 'Plan sırası', 'Siparişler', 'Eksik malzeme']],
     ['kalite', ['Bugün dikkat', 'Karar bekleyen', 'Açık uygunsuzluk', 'Hurda oranı'], ['Hatalı karar', 'Giriş kontrol', 'Uygunsuz parça', 'Lot kabul']],
     ['depo', ['Bugün dikkat', 'Malzeme isteği', 'Mal kabul', 'Kritik stok', 'Stok hareketi'], ['Mal kabul', 'İstek hazırla', 'Malzeme taşı', 'Sayım']],
-    ['satin_alma', ['Bugün dikkat', 'Tedarik akışı', 'Kritik stok', 'Stok hareketi'], ['Talep aç', 'Sipariş ver', 'Geciken teslim', 'Teklifler']],
+    ['satin_alma', ['Bugün dikkat', 'Satın alma işleri', 'Tedarik akışı', 'Kritik stok', 'Stok hareketi'], ['Talep aç', 'Sipariş ver', 'Geciken teslim', 'Teklifler']],
+    ['operator', ['Çalışan işlerim'], []],
     ['satis', ['Bugün dikkat', 'Terminler', 'Bu ay sipariş'], ['Yeni sipariş', 'Yeni teklif', 'Sipariş onayı', 'Revizyonlar']],
     ['mudur', ['Makineler', 'Bugün sağlam', 'Tesis OEE', 'Terminler', 'Bugün dikkat'], ['Talep onayı', 'Sipariş onayı', 'Üretim', 'Plan sırası']],
   ])('%s', (rol, widgetlar, tuslar) => {
@@ -69,12 +70,14 @@ describe('okuma tablosu kaynağın kendisiyle aynıdır (K3)', () => {
     cleanup();
     return [...yollar].sort();
   };
+  // Panonun yalnız işlemi olana yaptığı ikinci okuma: ayrı satırdır.
+  const EK_OKUMALAR = ['mini-stok-sevk', 'mini-planlama-emir'];
   const goren = (k: { islem?: string; veya?: readonly string[] }) => [...new Set([k.islem, ...(k.veya ?? [])])].sort();
   const paneldekiler = anaSayfaKaynaklari.filter((k) => k.kisisel !== true && (k.tur === 'is' || k.widget !== undefined));
 
   it('panele girebilen her kaynak tablodadır', () => {
     expect(Object.keys(PANO_OKUMALARI).filter((a) => !a.startsWith('mini-')).sort()).toEqual(paneldekiler.map((k) => k.anahtar).sort());
-    expect(Object.keys(PANO_OKUMALARI).filter((a) => a.startsWith('mini-') && a !== 'mini-stok-sevk').sort()).toEqual(miniPanolar.map((p) => `mini-${p.anahtar}`).sort());
+    expect(Object.keys(PANO_OKUMALARI).filter((a) => a.startsWith('mini-') && !EK_OKUMALAR.includes(a)).sort()).toEqual(miniPanolar.map((p) => `mini-${p.anahtar}`).sort());
   });
   it.each(paneldekiler.map((k) => [k.anahtar, k] as const))('%s', async (anahtar, k) => {
     const satir = PANO_OKUMALARI[anahtar];
@@ -104,7 +107,7 @@ describe('masaüstüne çıkan kaynaklar (T22)', () => {
     expect(degeri('sade')).toEqual(['istasyonlar-makine-grafik', 'siparisler-onay-is']);
     expect(degeri('evet')).toEqual([
       'arkon-bakim-is', 'arkon-hazirlik-is', 'arkon-kalite-is', 'idari-isler-is', 'istasyonlar-duran-is', 'kalibrasyon-is', 'kalite-merkezi-giris-is', 'kalite-merkezi-hatali-is',
-      'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-is', 'kalite-merkezi-uygunsuzluk-olcu', 'kisiler-eksik-is', 'malzemeler-onay-is', 'mini-satin-alma', 'mini-stok',
+      'kalite-merkezi-ilk-parca-is', 'kalite-merkezi-karar-olcu', 'kalite-merkezi-uygunsuzluk-is', 'kalite-merkezi-uygunsuzluk-olcu', 'kisiler-eksik-is', 'malzemeler-onay-is', 'mini-planlama', 'mini-satin-alma', 'mini-stok', 'mini-uretim', 'mini-uretim-terminali',
       'nizamiye-is', 'oee-olcu', 'plan-doluluk-olcu', 'plan-is', 'rota-onay-is', 'rota-revizyon-is', 'satin-alma-akis-grafik', 'satin-alma-is', 'satin-alma-mal-kabul-is', 'satin-alma-mal-kabul-olcu',
       'satin-alma-onay-is', 'satin-alma-planlama-onayi-is', 'sevkiyat-is', 'siparisler-aylik-olcu', 'siparisler-teklif-is', 'siparisler-termin-grafik', 'siparisler-termin-is', 'stok-dusuk-is', 'stok-eksik-emir-is', 'stok-hareket-olcu',
       'stok-istek-is', 'stok-istek-olcu', 'stok-kritik-olcu', 'stok-sayim-is', 'uretim-emirleri-durus-olcu', 'uretim-emirleri-hurda-grafik', 'uretim-emirleri-kuyrugum-is', 'uretim-emirleri-planlanacak-is',

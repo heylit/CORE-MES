@@ -77,6 +77,22 @@ describe('widget paneli', () => {
     expect(yazilan).toEqual([]);
   });
 
+  it('yalnız operatör: hazır dizilimi terminal widget\'ıdır, kayıtta başkası dursa da çizilmez, eklenemez; ikinci rol öteki panoları da açar (5645 T5)', async () => {
+    tercih = { secim: ['mini-stok', 'mini-uretim-terminali'], tuslar: ['stok-mal-kabul'], genis: [], acik: true, surum: 1 };
+    const islemler = ['arkon.operator', 'sayfa.uretim-terminali', 'sayfa.stok', 'stok.giris', 'plan.oku'] as Kullanici['islemler'];
+    ac(satisci({ roller: ['operator'], islemler }));
+    let p = await seridiAc();
+    expect(adlar(p)).toEqual(['Çalışan işlerim']);
+    duzenle(p);
+    expect(within(p).queryByRole('button', { name: /: ekle$/ })).toBeNull();
+    expect(istekler.filter((i) => i.startsWith('/stok') || i.startsWith('/plan'))).toEqual([]);
+    cleanup(); localStorage.clear(); depoBelleginiSifirla();
+    tercih = { secim: null, tuslar: null, genis: [], acik: true, surum: 1 };
+    ac(satisci({ roller: ['operator', 'planlama_proje'], islemler }));
+    p = await seridiAc();
+    expect(adlar(p)).toEqual(expect.arrayContaining(['Çalışan işlerim', 'Planlama işleri']));
+  });
+
   it('kapalı şeritte yalnız üç widget okunur (T11)', async () => {
     tercih = { secim: ['siparisler-aylik-olcu', 'mini-stok', 'stok-kritik-olcu', 'stok-istek-olcu', 'siparisler-termin-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
     ac(satisci({ islemler: [...SATIS, 'sayfa.stok', 'stok.transfer'] }));
@@ -220,7 +236,7 @@ describe('widget paneli', () => {
   });
 
   it.each([
-    ['operatör', satisci({ roller: ['operator'], islemler: ['sayfa.stok', 'sayfa.uretim-terminali'] }), '/siparisler'],
+    ['Arkon rolü olmayan operatör (5645 T4)', satisci({ roller: ['operator'], islemler: ['sayfa.stok', 'sayfa.uretim-terminali'] }), '/siparisler'],
     ['sınırlı hesap (K1)', satisci({ sinirli: { bitis: '2027-01-31', taahhut: true } }), '/siparisler'],
     ['firma kişisi', satisci({ disIzleyici: true }), '/siparisler'],
     ['telefon profilli cihaz (K1)', satisci({ cihazProfili: 'telefon' }), '/siparisler'],

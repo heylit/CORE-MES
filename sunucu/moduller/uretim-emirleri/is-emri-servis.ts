@@ -4275,6 +4275,19 @@ export async function emirlerinAdimAdetleri(
     katilanKollar(id, butun.filter((x) => x.uretimEmriId === id), katilmislar.get(id) ?? [], parcaKollari.get(id) ?? []))]));
 }
 
+// Adımın işleyeceği adet (isEmriId -> adet), terminalin hedefiyle aynı hesap (acikAdimlar'ın adimAdedi alanı).
+export async function adimAdetleriniOku(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+  const idler = [...new Set(emirIdleri)];
+  if (idler.length === 0) return new Map();
+  const adetler = new Map((await s.ustEmirlerBul(db, idler)).map((e) => [e.id, e.adet]));
+  const butun = await gorunenIsEmirleri(db, await s.isEmirleriGetir(db, [...adetler.keys()]), (i) => i.uretimEmriId);
+  const hedefler = await emirlerinAdimAdetleri(db, adetler, butun);
+  return new Map(butun.flatMap((i) => {
+    const adet = hedefler.get(i.uretimEmriId)?.get(i.sira) ?? adetler.get(i.uretimEmriId);
+    return adet === undefined ? [] : [[i.id, adet] as const];
+  }));
+}
+
 // 4732: bitmiş adım plan listesinde yoktur; işleyeceği adet aynı kuralla buradan okunur (isEmriId -> adet). Adımın bütünü hatalıysa parça
 // kola ayrılmaz ve emrin adedi düşmez: o adet burada düşer, adımın hedefi kola ayrılandaki gibi sağlam çıkabilecek adettir.
 export const bitmisAdimHedefleri = (db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> => adimHedefleri(db, emirIdleri, (i) => i.durum === 'tamam');

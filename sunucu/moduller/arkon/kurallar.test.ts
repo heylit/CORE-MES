@@ -16,7 +16,7 @@ import type { KatilimDurumu, PayBaglami, PayKaydi, TmiPlanDurumu } from './kural
 import { cagriAmiriMi, cagriUstlenmesi, iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
+import { ARKON_ISLEMLERI, ARKON_ROL_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfa-tanimi.ts';
 import type { IkinciMenuMaddesi } from '#paylasilan/sayfa-tanimi.ts';
 import { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, type ArkonSekmesi } from '#paylasilan/arkon-sekmeleri.ts';
@@ -616,6 +616,10 @@ test('sekmeler: her Arkon rolü yalnız sabit matriste açabildiği sayfanın se
     const acabildigi = rol === 'admin' ? Object.values(SAYFA).sort() : (matris[rol] ?? []).filter((k) => Object.values(SAYFA).includes(k)).sort();
     assert.deepEqual(gorunen, acabildigi, `${islem} (${rol})`);
   }
+});
+
+test('Arkon rolü veren işlemler listesi rol tablosuyla aynıdır (5645: terminal widget\'ı yalnız bunlarla görünür)', () => {
+  assert.deepEqual(ARKON_ISLEMLERI.filter((i) => arkonRoluBul([i]) !== null), [...ARKON_ROL_ISLEMLERI]);
 });
 
 // 4714: Hazırlık menüden kalkınca paketleri açabilen herkes işleri Üretim › Tablo'dan bulur; kapı daralırsa paket yolsuz kalır.

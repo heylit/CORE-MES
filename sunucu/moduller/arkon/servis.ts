@@ -50,7 +50,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, hazirlikDevam, hazirlikDurdur, hazirlikHali, hazirligiDuranAdimlar, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
+  adimAdetleriniOku, bitmisAdimHedefleri, calismaDevral, payBaslat, payBirak, payCalismasiDevral, payDurusunuBitir, payHalleri, payHatalilari, payinKolaAyrilani, type AdimPayHatalilari, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, adimKararSayaclari, aralikAdetleri, emriStoktanOnceKilitle, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari, ayariYapilanAdimlar,
@@ -1988,6 +1988,8 @@ export async function islerim(db: Db, kullanici: Kullanici): Promise<IslerimCeva
   if (satirlar.length === 0) return { isler: [] };
   const istasyonlarById = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
   const makinelerById = new Map((satirlar.some((r) => r.makineId !== null) ? await makineler(db, { pasiflerDahil: true }) : []).map((m) => [m.id, m]));
+  const hedefler = await adimAdetleriniOku(db, satirlar.flatMap((r) => (r.isEmriId === null ? [] : [r.emirId])));
+  const yapilanlar = await adimSaglamlari(db, [...new Set(satirlar.flatMap((r) => r.isEmriId ?? []))]);
   return {
     isler: satirlar.flatMap((r) => {
       const ist = istasyonlarById.get(r.istasyonId);
@@ -1996,6 +1998,7 @@ export async function islerim(db: Db, kullanici: Kullanici): Promise<IslerimCeva
       return [{
         emirId: r.emirId, emirNo: r.emirNo, isEmriId: r.isEmriId, opNo: r.opNo, istasyon: ist.kod, istasyonAd: ist.ad,
         mc: mak?.kod ?? null, makineAd: mak?.ad ?? null, giris: r.giris,
+        hedef: r.isEmriId === null ? null : hedefler.get(r.isEmriId) ?? null, yapilan: r.isEmriId === null ? null : yapilanlar.get(r.isEmriId) ?? null,
       }];
     }),
   };
