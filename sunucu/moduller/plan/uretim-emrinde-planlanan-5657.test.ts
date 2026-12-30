@@ -86,15 +86,15 @@ describe('plan (gerçek PostgreSQL): üretim emri okuması canlı planı yazar (
     const [a, b] = await ucEmir();
     const [yeni] = await isEmirleriAc([yeniAdim({ kaynak: ist('C') })], 5, gun(20));
     assert.deepEqual(plani(await adim(yeni!)), PLANSIZ);
-    // Açık taslakta yeni iş yerleşir, b başka güne kayar; canlıya alınmadan üretim emri canlıdakini yazar.
+    // Açık taslakta yeni iş yerleşir, kuyruğun başına geçer ve b'yi arkasına iter; canlıya alınmadan üretim emri canlıdakini yazar.
     const once = await adim(b.is[0]!);
     const is10 = async (is: number) => ({ emirNo: (await emirOku(await emirKimligi(is))).emirNo, opNo: 10, dondurulmus: false, elle: true });
     const { taslak } = await tamam<{ taslak: number }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      kuyruklar: [{ kaynak: { tur: 'makine', id: once.planlanan!.id }, baslangic: new Date(Date.parse(once.planBaslangic!) + 5 * 86_400_000).toISOString(), isler: [await is10(b.is[0]!), await is10(yeni!)] }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: once.planlanan!.id }, baslangic: once.planBaslangic!, isler: [await is10(yeni!), await is10(b.is[0]!)] }],
     });
     const { yerlesimler } = await tamam<PlanCevabi>(c.planlama, 'GET', `/plan?taslak=${String(taslak)}`);
     assert.ok(yerlesimler.some((x) => x.isEmriId === yeni), 'yeni iş taslakta yerleşti');
-    assert.notEqual(yerlesimler.find((x) => x.isEmriId === b.is[0])!.baslangic, once.planBaslangic, 'taslakta yeri değişti');
+    assert.ok(Date.parse(yerlesimler.find((x) => x.isEmriId === b.is[0])!.baslangic) >= Date.parse(yerlesimler.find((x) => x.isEmriId === yeni)!.bitis), 'taslakta yeri değişti');
     assert.deepEqual([plani(await adim(b.is[0]!)), plani(await adim(yeni!))], [plani(once), PLANSIZ]);
     await cikar([a.k]);
     await canliyaAl();
@@ -172,5 +172,15 @@ describe('plan (gerçek PostgreSQL): üretim emri okuması canlı planı yazar (
       });
     };
     assert.equal(await say(50), await say(2));
+  });
+  test('N3: biten adımın planlananı, plan yeniden canlıya alınınca da durur', async () => {
+    const [a, b] = await ucEmir();
+    const is = a.is[0]!, once = await adim(is), { op, emir } = await terminaldeBaslat(is, once.planlanan!.id);
+    await vt().tx((db) => emirSayim(db, op, emir, { tur: 'saglam', adet: 10 }, { ilkParca: 'gerekmez' }));
+    await vt().tx((db) => emirBitir(db, op, emir));
+    await yayinla({ calismaSurumu: await planla() });
+    const x = await adim(is);
+    assert.deepEqual([x.durum, plani(x)], ['tamam', plani(once)]);
+    for (const y of [a.is[1]!, ...b.is]) assert.deepEqual(plani(await adim(y)), await satirdan(y));
   });
 });

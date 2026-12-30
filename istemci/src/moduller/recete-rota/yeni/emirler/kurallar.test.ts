@@ -124,7 +124,11 @@ describe('adımlar, ilerleme ve plan', () => {
     const canli: PlanCanliOzeti = {
       planSurumu: 1, sonCanliyaAlma: null, planlanacak: ['UE-1|10', 'UE-1|20', 'UE-1|30'],
       kuyruklar: [{ makineId: 51, isler: [is(10, '03', '04'), { ...is(20, '05', '06'), parca: { no: 1, adet: 4 } }] }],
-      kisiKuyruklari: [{ kisiId: 7, isler: [{ ...is(20, '05', '08'), parca: { no: 2, adet: 6 } }, is(30, '09', '10')] }],
+      // Başka emrin aynı numaralı adımı ve ikinci kişinin kuyruğu karışmaz.
+      kisiKuyruklari: [
+        { kisiId: 7, isler: [{ ...is(20, '05', '08'), parca: { no: 2, adet: 6 } }, { ...is(30, '01', '20'), anahtar: 'UE-2|30' }] },
+        { kisiId: 8, isler: [is(30, '09', '10')] },
+      ],
     };
     expect(canliAdimPlani(canli, 'UE-1', 30)).toEqual({ baslangic: '2026-11-09T08:00:00.000Z', bitis: '2026-11-10T08:00:00.000Z', makineIdler: [] });
     expect(canliAdimPlani(canli, 'UE-1', 20)).toEqual({ baslangic: '2026-11-05T08:00:00.000Z', bitis: '2026-11-08T08:00:00.000Z', makineIdler: ['51'] });
