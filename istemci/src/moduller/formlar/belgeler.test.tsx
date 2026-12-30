@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 4886 D4a: prosedür ve talimatlar kütüphanede, belge sayfasında, klasörden alırken ve topluca yayımlarken.
+// 4886 D4a: prosedür ve talimatlar kütüphanede, belge sayfasında ve topluca yayımlarken.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -12,7 +12,6 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { BelgeSayfasi } from './belgeler/BelgeSayfasi.tsx';
 import { topluEngeli } from './belgeler/BelgeTopluIs.tsx';
 import { kitleMetni } from './belgeler/KimGorur.tsx';
-import { belgeKlasoruOku, dosyaGunu } from './belgeler/belge-klasoru.ts';
 import { FormListesi } from './Kutuphane.tsx';
 
 const yetki = vi.hoisted(() => ({ liste: [] as string[] }));
@@ -26,17 +25,17 @@ const HAZIRLAR = [...OKUR, 'belge-merkezi.yonetim-yaz'];
 const OZET = 'a'.repeat(64);
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 type Acik = NonNullable<YonetimBelgesiSatiri['acik']>;
-const acik = (ek: Partial<Acik> = {}): Acik => ({ surumId: 70, durum: 'taslak', revNo: '00', revTarihi: '2026-05-06', ilk: true, eksik: null, geriCevrildi: false, ...ek });
+const acik = (ek: Partial<Acik> = {}): Acik => ({ surumId: 70, durum: 'taslak', revNo: '00', revTarihi: '2026-05-06', neDegisti: null, dosyaVar: true, ilk: true, eksik: null, geriCevrildi: false, ...ek });
 const belge = (id: number, ek: Partial<YonetimBelgesiSatiri> = {}): YonetimBelgesiSatiri => ({
   id, numara: `ORN.KAL.PR.00${String(id)}`, ad: `ORN-Prosedür ${String(id)}`, tur: 'prosedur', bolumId: 1, bolum: 'ORN-Kalite', durum: 'yayinda', kisitli: false, revNo: '02', revTarihi: '2026-05-06',
-  yayimlandi: '2026-05-07T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 3, ...ek,
+  yayimlandi: '2026-05-07T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 3, dosya: { surumId: 60, tur: 'pdf', es: null }, kagittan: false, sistemFormu: null, ozetler: null, ...ek,
 });
 const surum = (id: number, ek: Partial<YonetimSurumu> = {}): YonetimSurumu => ({
-  id, durum: 'yayinda', revNo: '02', revTarihi: '2026-05-06', neDegisti: 'ORN-Madde 4 yenilendi', ozet: OZET, dosyaAdi: 'ORN.KAL.PR.001.pdf', boyut: 1000, hazirlayan: 'ORN-Kalite', hazirlandi: '2026-05-06T09:00:00+03:00',
+  id, durum: 'yayinda', revNo: '02', revTarihi: '2026-05-06', neDegisti: 'ORN-Madde 4 yenilendi', dosya: { ozet: OZET, ad: 'ORN.KAL.PR.001.pdf', boyut: 1000, tur: 'pdf' }, es: null, kagittan: false, hazirlayan: 'ORN-Kalite', hazirlandi: '2026-05-06T09:00:00+03:00',
   gonderen: null, gonderildi: null, geriCeviren: null, geriNeden: null, yayimlayan: 'ORN-Yayımlayan', adina: null, yayimlandi: '2026-05-07T09:00:00+03:00', ...ek,
 });
 const ayrinti = (ek: Partial<YonetimBelgesiAyrintisi> = {}): YonetimBelgesiAyrintisi => ({
-  belge: belge(1), gizlilik: null, gorenRoller: [], kaldirma: null, surumler: [surum(60), surum(50, { durum: 'eski', revNo: '01', neDegisti: null })], yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true, ...ek,
+  belge: belge(1), gizlilik: null, gorenRoller: [], kaldirma: null, surumler: [surum(60), surum(50, { durum: 'eski', revNo: '01', neDegisti: null })], yetki: { hazirlar: false, yayimlar: false }, yururlugeAlir: null, kaldirir: null, yayimlayanVar: true, ...ek,
 });
 const SECENEKLER = { bolumler: [{ id: 1, kod: 'KAL', ad: 'ORN-Kalite' }, { id: 2, kod: 'URT', ad: 'ORN-Üretim' }], roller: [{ id: 5, ad: 'ORN-Müdür', hepGorur: true }, { id: 6, ad: 'ORN-Operatör', hepGorur: false }, { id: 7, ad: 'ORN-Satış', hepGorur: false }] };
 
@@ -55,7 +54,7 @@ function kur(ilkAdres: string, belgeler: readonly YonetimBelgesiSatiri[], ozel: 
     if (secenek?.method === 'POST') istekler.push({ adres, govde, kimlik: (secenek.headers as Record<string, string>)[ISTEK_KIMLIGI_BASLIGI] });
     const o = ozel(adres, govde);
     if (o !== undefined) return o;
-    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: [...belgeler], yetki: { hazirlar: yetki.liste.includes('belge-merkezi.yonetim-yaz'), yayimlar }, yayimlayanVar: true } satisfies YonetimBelgeleriCevabi);
+    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: [...belgeler], yetki: { hazirlar: yetki.liste.includes('belge-merkezi.yonetim-yaz'), yayimlar }, yayimlayanVar: true, geriCevrilenKodlar: [] } satisfies YonetimBelgeleriCevabi);
     if (adres === '/yonetim-belgeleri/secenekler') return json(200, SECENEKLER);
     if (adres.endsWith('/dosya')) { dosyaOkumalari.push(adres); return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 }); }
     if (adres === '/dosyalar/eksikler') return json(200, { eksikler: [] });
@@ -105,6 +104,14 @@ describe('kütüphanede belgeler', () => {
     await waitFor(() => expect(screen.getByTestId('yer').textContent).toBe('/formlar/belge/2'));
   });
 
+  it('sunucunun vermediği bölüm, okuyanın gördüğü belgeden fihriste gelir ve listeyi daraltır', async () => {
+    kur('/formlar', [belge(1), belge(2, { bolumId: 2, bolum: 'ORN-Üretim' })], (a) => (a === '/formlar/kategoriler' ? json(200, { kategoriler: [] }) : undefined));
+    const t = await tablo();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Bölümler' })).getByRole('button', { name: /ORN-Üretim\s*1/ }));
+    await waitFor(() => expect(within(t).queryByText('ORN-Prosedür 1')).toBeNull());
+    expect(within(t).getByText('ORN-Prosedür 2')).toBeTruthy();
+  });
+
   it('hazırlayan kaldırılmış belgenin durumunu kısa rozetle görür', async () => {
     yetki.liste = HAZIRLAR;
     kur('/formlar', [belge(1, { durum: 'kaldirildi' })]);
@@ -130,6 +137,84 @@ describe('kütüphanede belgeler', () => {
     const yazi = (await tablo()).textContent;
     expect(yazi.indexOf('Gözden geçirme ya da kontrol günü geçenler')).toBeGreaterThan(-1);
     expect(yazi.indexOf('ORN-Z')).toBeLessThan(yazi.indexOf('ORN-A'));
+  });
+});
+
+describe('sistemde doldurulan formlar ve dosyalar', () => {
+  const KALITE = [...OKUR, 'kalite-merkezi.oku'];
+  it('12, 35: sistem formu ekranını açabilene görünür; bağlanan dosya onunla tek satırdır, dosya kaldırılınca form geri gelir', async () => {
+    kur('/formlar', []);
+    expect(within(await tablo()).queryByText('KF-08')).toBeNull();
+    cleanup();
+    yetki.liste = KALITE;
+    kur('/formlar', []);
+    let t = await tablo();
+    const satir = within(t).getByText('KF-08').closest('tr') as HTMLElement;
+    expect(within(satir).getByText('Form, sistemde doldurulur: Kalite Merkezi, Formlar')).toBeTruthy();
+    expect(within(satir).getByRole('link', { name: 'Boş form' }).getAttribute('href')).toBe('/kalite-merkezi/formlar?form-ara=KF-08');
+    expect(within(t).queryByText('Teklif talep formu')).toBeNull();
+    cleanup();
+    const bagli = belge(1, { tur: 'form', sistemFormu: 'KF-08', ad: 'ORN-FOD listesi' });
+    kur('/formlar', [bagli]);
+    t = await tablo();
+    expect(within(t).queryByText('KF-08')).toBeNull();
+    expect(within(within(t).getByText('ORN-FOD listesi').closest('tr') as HTMLElement).getByText('Form, sistemde doldurulur: Kalite Merkezi, Formlar')).toBeTruthy();
+    cleanup();
+    kur('/formlar', [{ ...bagli, durum: 'kaldirildi' }]);
+    expect(within(await tablo()).getByText('KF-08')).toBeTruthy();
+  });
+
+  it('bölümü açılmamış sistem formu solda kendi bölümüyle bulunur, seçilince yalnız o bölüm kalır', async () => {
+    yetki.liste = [...HAZIRLAR, 'sayfa.siparisler'];
+    kur('/formlar', [belge(1)]);
+    const t = await tablo();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Bölümler' })).getByRole('button', { name: /^Satış\s*1$/ }));
+    await waitFor(() => expect(within(t).queryByText('ORN-Prosedür 1')).toBeNull());
+    expect(within(t).getByText('Satış teklifi')).toBeTruthy();
+  });
+
+  it('şirketin dosyası bağlanan sistem formunun boş hâline belgenin sayfasından gidilir', async () => {
+    const bagli = () => json(200, ayrinti({ belge: belge(1, { tur: 'form', sistemFormu: 'KF-08' }) }));
+    const ac = () => { kur('/formlar/belge/1', [], (a) => (a === '/yonetim-belgeleri/1' ? bagli() : undefined)); };
+    yetki.liste = KALITE;
+    ac();
+    expect((await screen.findByRole('link', { name: 'Boş form' })).getAttribute('href')).toBe('/kalite-merkezi/formlar?form-ara=KF-08');
+    cleanup();
+    yetki.liste = [...OKUR];
+    ac();
+    expect(await screen.findByRole('link', { name: 'Kalite Merkezi, Formlar' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Boş form' })).toBeNull();
+  });
+
+  it('kullanım süzgeci sistemdekini, yalnız dosyayı ve kâğıttan alınanı ayırır', async () => {
+    yetki.liste = [...HAZIRLAR, 'kalite-merkezi.oku'];
+    kur('/formlar', [belge(1), belge(2, { kagittan: true }), belge(3, { sistemFormu: 'KF-09' })]);
+    const t = await tablo();
+    const sec = (d: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Kullanım' }), { target: { value: d } });
+    const var_ = (m: string) => within(t).queryByText(m) !== null;
+    sec('dosya');
+    await waitFor(() => expect(var_('ORN-Form 9')).toBe(false));
+    expect([1, 2, 3].map((i) => var_(`ORN-Prosedür ${String(i)}`))).toEqual([true, true, false]);
+    sec('kagittan');
+    await waitFor(() => expect([1, 2, 3].map((i) => var_(`ORN-Prosedür ${String(i)}`))).toEqual([false, true, false]));
+    sec('sistem');
+    await waitFor(() => expect([var_('ORN-Prosedür 3'), var_('KF-08'), var_('ORN-Form 9'), var_('ORN-Prosedür 2')]).toEqual([true, true, true, false]));
+  });
+
+  it('dosya listeden iner, satır açılmaz; seçilen belgeler tabloda açılır, belgesi olmayan seçim nedenini söyler', async () => {
+    yetki.liste = HAZIRLAR;
+    kur('/formlar', [belge(1, { dosya: { surumId: 60, tur: 'pdf', es: 'docx' } }), belge(2, { durum: 'kaldirildi' })]);
+    const t = await tablo();
+    fireEvent.click(within(t).getByRole('button', { name: 'Word' }));
+    await waitFor(() => expect(okunan).toContain('/yonetim-belgeleri/1/surumler/60/dosya?es=1'));
+    expect(screen.getByTestId('yer').textContent).toBe('/formlar');
+    const kutu = (ad: string) => within(within(t).getByText(ad).closest('tr') as HTMLElement).getByRole('checkbox');
+    fireEvent.click(kutu('ORN-Prosedür 2'));
+    fireEvent.click(screen.getByRole('button', { name: /Tabloda düzenle/ }));
+    expect(await screen.findByText(/tabloda düzenlenecek belge yok/)).toBeTruthy();
+    fireEvent.click(kutu('ORN-Prosedür 1'));
+    fireEvent.click(screen.getByRole('button', { name: /Tabloda düzenle/ }));
+    await waitFor(() => expect(screen.getByTestId('yer').textContent).toBe('/formlar/yukle'));
   });
 });
 
@@ -192,17 +277,18 @@ describe('belge sayfası', () => {
 });
 
 describe('yeni belge', () => {
-  it('dosya adından numara, ad ve tür gelir, elle yazılan korunur; Word alınmaz', async () => {
+  it('dosya adından numara, ad ve tür gelir, elle yazılan korunur; eski Word alınmaz', async () => {
     yetki.liste = HAZIRLAR;
     kur('/formlar', [], (a, g) => (a === '/yonetim-belgeleri/7' || g.bilgi !== undefined ? json(200, ayrinti({ belge: belge(7) })) : undefined));
     await tablo();
-    fireEvent.click(screen.getByRole('button', { name: 'Yeni belge' }));
+    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tek belge ekle' }));
     const p = await screen.findByRole('dialog', { name: 'Yeni belge' });
     await within(p).findByRole('option', { name: 'ORN-Üretim' });
     fireEvent.change(within(p).getByLabelText(/^Ad/), { target: { value: 'ORN-Elle yazılan' } });
-    const kutu = within(p).getByLabelText(/PDF seç/);
-    fireEvent.change(kutu, { target: { files: [new File(['x'], 'ORN.docx')] } });
-    expect(within(p).getByText(/PDF olarak kaydedin/)).toBeTruthy();
+    const kutu = within(p).getByLabelText(/Dosya seç/);
+    fireEvent.change(kutu, { target: { files: [new File(['x'], 'ORN.doc')] } });
+    expect(within(p).getByText(/yeni biçim|\.docx/)).toBeTruthy();
     fireEvent.change(kutu, { target: { files: [pdf('ORN.URT.TL.004 Dosyadaki ad Rev03.pdf')] } });
     expect((within(p).getByLabelText(/Belge no/) as HTMLInputElement).value).toBe('ORN.URT.TL.004');
     const ekle = within(p).getByRole('button', { name: 'Taslak ekle' }) as HTMLButtonElement;
@@ -213,76 +299,6 @@ describe('yeni belge', () => {
     const g = istekler.find((i) => i.adres === '/yonetim-belgeleri');
     expect(g?.govde).toMatchObject({ bilgi: { numara: 'ORN.URT.TL.004', ad: 'ORN-Elle yazılan', tur: 'talimat', bolumId: 2, kisitli: false }, revNo: '03', revTarihi: null });
     expect(g?.kimlik).toBeTruthy();
-  });
-});
-
-describe('klasörden alma', () => {
-  it('numara, bölüm ve alınmama nedeni dosyadan okunur; klasörde iki kez geçen numara hiç alınmaz', () => {
-    const l = belgeKlasoruOku([
-      pdf('ORN.KAL.PR.001 Kalite.pdf'), pdf('ORN.XYZ.TL.002 Kesim.pdf', 'Belgeler/ORN-Üretim/'), pdf('ORN.XYZ.TL.003 Bilinmeyen.pdf', 'Belgeler/'), pdf('Notlar.pdf'),
-      pdf('ORN.KAL.LS.005 Liste.pdf', 'a/'), pdf('ORN.KAL.LS.005 Liste kopya.pdf', 'b/'), pdf('ORN.KAL.PR.009.xlsx'), pdf('Thumbs.db'), pdf('ORN.KAL.PR.010.pdf', '', 0, ''),
-    ], SECENEKLER.bolumler);
-    expect(l.map((s) => [s.numara, s.sonuc, s.bolumId])).toEqual([
-      ['ORN.KAL.PR.001', 'alinacak', 1], ['ORN.XYZ.TL.002', 'alinacak', 2], ['ORN.XYZ.TL.003', 'alinacak', null], ['', 'alinamaz', null],
-      ['ORN.KAL.LS.005', 'alinamaz', 1], ['ORN.KAL.LS.005', 'alinamaz', 1], ['ORN.KAL.PR.009', 'alinamaz', 1], ['ORN.KAL.PR.010', 'alinamaz', 1],
-    ]);
-    expect(l[6]?.neden).toMatch(/PDF olarak kaydedin/);
-  });
-
-  it('bölümü okunamayan için bölüm seçilmeden başlamaz; her dosya ayrı istektir, biri ötekini durdurmaz; tarih istenirse dosyanın günüdür', async () => {
-    yetki.liste = HAZIRLAR;
-    const dosyalar = [pdf('ORN.KAL.PR.001 Kalite.pdf'), pdf('ORN.XYZ.TL.003 Bilinmeyen.pdf'), pdf('ORN.KAL.PR.004 Eski.pdf')];
-    kur('/formlar', [], (a, g) => (a !== '/yonetim-belgeleri/al' ? undefined
-      : g.numara === 'ORN.KAL.PR.001' ? json(200, { durum: 'alinmadi', id: null, not: 'Bu numara bir formda kullanılıyor.' })
-        : g.numara === 'ORN.KAL.PR.004' ? json(200, { durum: 'vardi', id: 4, not: null }) : json(200, { durum: 'alindi', id: 3, not: null })));
-    await tablo();
-    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Klasörden belge al (PDF)' }));
-    const p = await screen.findByRole('dialog', { name: 'Klasörden belge al' });
-    fireEvent.change(await within(p).findByLabelText(/Klasör seç/), { target: { files: dosyalar } });
-    const al = within(p).getByRole('button', { name: '3 belgeyi taslak al' }) as HTMLButtonElement;
-    expect(al.disabled).toBe(true);
-    fireEvent.change(within(p).getByLabelText(/Bölümü okunamayan 1 belge/), { target: { value: '2' } });
-    // Kim göreceği seçilmeden alma başlamaz; ön seçim yoktur.
-    expect(al.disabled).toBe(true);
-    expect((within(p).getByRole('combobox', { name: /Kim görür/ }) as HTMLSelectElement).value).toBe('');
-    fireEvent.change(within(p).getByRole('combobox', { name: /Kim görür/ }), { target: { value: 'secili' } });
-    expect(within(p).getByText(/^ORN-Müdür seçilmese de her belgeyi görür. Rol seçmezseniz yalnız onlar görür.$/)).toBeTruthy();
-    expect(within(p).queryByRole('checkbox', { name: 'ORN-Müdür' })).toBeNull();
-    fireEvent.click(within(p).getByRole('checkbox', { name: 'ORN-Operatör' }));
-    fireEvent.click(within(p).getByLabelText(/dosyanın değişiklik gününü yaz/));
-    fireEvent.click(al);
-    expect(await within(p).findByText('Alındı: 1 · Zaten var: 1 · Alınamaz: 1')).toBeTruthy();
-    expect(within(p).getByText('Bu numara bir formda kullanılıyor.')).toBeTruthy();
-    const alinan = istekler.filter((i) => i.adres === '/yonetim-belgeleri/al');
-    expect(alinan.map((i) => [i.govde.numara, i.govde.bolumId, i.govde.revTarihi])).toEqual([['ORN.KAL.PR.001', 1, dosyaGunu(dosyalar[0] as File)], ['ORN.XYZ.TL.003', 2, '2025-03-04'], ['ORN.KAL.PR.004', 1, '2025-03-04']]);
-    expect(new Set(alinan.map((i) => i.kimlik)).size).toBe(3);
-    expect(alinan.map((i) => [i.govde.kisitli, i.govde.gorenRoller])).toEqual([[true, [6]], [true, [6]], [true, [6]]]);
-    expect(within(p).getByText('Yalnız seçilen roller (1 rol)')).toBeTruthy();
-  });
-
-  it('bağlantı kesilince seçim değişmez, kalan belge aynı istek kimliği ve aynı seçimle yinelenir', async () => {
-    yetki.liste = HAZIRLAR;
-    let kes = true;
-    kur('/formlar', [], (a) => {
-      if (a !== '/yonetim-belgeleri/al') return undefined;
-      if (kes) { kes = false; return json(503, { kod: 'KAPALI', mesaj: 'ORN' }); }
-      return json(200, { durum: 'alindi', id: 3, not: null });
-    });
-    await tablo();
-    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Klasörden belge al (PDF)' }));
-    const p = await screen.findByRole('dialog', { name: 'Klasörden belge al' });
-    fireEvent.change(await within(p).findByLabelText(/Klasör seç/), { target: { files: [pdf('ORN.KAL.PR.001 Kalite.pdf')] } });
-    fireEvent.change(within(p).getByRole('combobox', { name: /Kim görür/ }), { target: { value: 'herkes' } });
-    fireEvent.click(within(p).getByRole('button', { name: '1 belgeyi taslak al' }));
-    expect(await within(p).findByText(/1 belge kaldı/)).toBeTruthy();
-    expect(within(p).queryByRole('combobox', { name: /Kim görür/ })).toBeNull();
-    expect(within(p).getByText('Bütün roller')).toBeTruthy();
-    fireEvent.click(within(p).getByRole('button', { name: '1 belgeyi taslak al' }));
-    expect(await within(p).findByText('Alındı: 1')).toBeTruthy();
-    const [x, y] = istekler.filter((i) => i.adres === '/yonetim-belgeleri/al');
-    expect(y).toEqual(x);
   });
 });
 
@@ -300,6 +316,14 @@ describe('topluca yayımlama', () => {
     expect(topluEngeli('gonder', belge(1, { acik: acik({ durum: 'onay-bekliyor' }) }))).toBe('Zaten onayda.');
     expect(topluEngeli('yayimla', belge(1, { acik: acik() }))).toBe('Onaya gönderilmemiş.');
     expect(topluEngeli('yayimla', belge(1, { acik: acik({ durum: 'onay-bekliyor' }) }))).toBeNull();
+  });
+
+  it('yürürlüğe alma: form doğrudan, prosedürün ilk sürümü beyanla; sonraki sürüm ve geri çevrilen onaya kalır', () => {
+    const t = (ek: Partial<YonetimBelgesiSatiri> = {}) => belge(1, { durum: 'taslak', revNo: null, acik: acik(), ...ek });
+    expect(topluEngeli('yururluk', t({ tur: 'form' }))).toBeNull();
+    expect(topluEngeli('gonder', t({ tur: 'form' }))).toMatch(/onaya gönderilmez/);
+    expect([topluEngeli('yururluk', t()), topluEngeli('yururluk', t(), null, true)]).toEqual(['Kâğıtta yürürlükte olduğu işaretlenmedi.', null]);
+    for (const x of [t({ tur: 'liste' }), belge(1, { acik: acik({ ilk: false }) }), t({ acik: acik({ geriCevrildi: true }) })]) expect(topluEngeli('yururluk', x, null, true)).toMatch(/onaya gönderin/);
   });
 
   it('her belge görülen sürümüyle ayrı yayımlanır; arada değişen kalır, öteki geçer', async () => {
@@ -403,7 +427,7 @@ describe('Telefon profili (4886): yalnız liste ve belge bilgileri', () => {
   it('kütüphane: hazırlayan da yalnız belgeleri okur; fihrist belgelerden çıkar, ekleme ve seçim yoktur', async () => {
     yetki.liste = [...HAZIRLAR, 'formlar.sablon-yaz'];
     kur('/formlar?ara=orn', [belge(1), belge(2, { bolumId: 2, bolum: 'ORN-Üretim' })], undefined, true, 'telefon');
-    const uyari = await screen.findByText(/Telefonda yalnız prosedür ve talimatların listesi/);
+    const uyari = await screen.findByText(/Telefonda yüklenen form, prosedür ve talimatların listesi/);
     expect(uyari).toBeTruthy();
     const t = await tablo();
     expect(within(t).getByText('ORN-Prosedür 1')).toBeTruthy();
@@ -416,7 +440,7 @@ describe('Telefon profili (4886): yalnız liste ve belge bilgileri', () => {
   it('belge sayfası: bilgiler ve sürümler okunur, dosya istenmez, komut yoktur', async () => {
     yetki.liste = HAZIRLAR;
     kur('/formlar/belge/1', [], (adres) => (adres === '/yonetim-belgeleri/1' ? json(200, ayrinti({ yetki: { hazirlar: true, yayimlar: true } })) : undefined), false, 'telefon');
-    expect(await screen.findByText('PDF telefonda açılmaz; bilgisayardan açın.')).toBeTruthy();
+    expect(await screen.findByText('Dosya telefonda açılmaz; bilgisayardan açın.')).toBeTruthy();
     expect(screen.getAllByText('Rev 01').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Yeni sürüm|Rev 0|diğer işlemler|İndir/ })).toBeNull();
     expect(okunan.filter((a) => !ACIK.test(a))).toEqual([]);

@@ -31,7 +31,7 @@ function Kayit({ veri }: { veri: DisKaynakAyrintisi }) {
   const adres = veri.baglanti === null ? null : guvenliBaglanti(veri.baglanti);
   return (
     <div className="tc-frm-sayfa">
-      <SayfaBasligi baslik={k.ad} simge="book" geri={{ etiket: 'Formlar ve Belgeler', yap: () => { void git('/formlar'); } }} alt={[k.numara, DIS_KAYNAK_TUR_ADLARI[k.tur], k.yayin].filter((m) => m !== null).join(' · ')}
+      <SayfaBasligi baslik={k.ad} simge="book" geri={{ etiket: 'Formlar Merkezi', yap: () => { void git('/formlar'); } }} alt={[k.numara, DIS_KAYNAK_TUR_ADLARI[k.tur], k.yayin].filter((m) => m !== null).join(' · ')}
         {...(yazar ? {
           birincil: { etiket: 'Kontrol ettim', simge: 'check' as const, yap: () => islemYaz('kontrol') },
           eylemler: [

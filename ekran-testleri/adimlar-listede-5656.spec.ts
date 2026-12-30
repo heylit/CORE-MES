@@ -55,7 +55,7 @@ const emirleriCogalt = async (page: Page, adet: number, no: (i: number) => strin
     const g = await c.json() as AdimMatrisiCevabi;
     const kalip = g.emirler.find((e) => e.adimlar.length > 0 && e.durum !== 'bitti' && e.durum !== 'iptal')!;
     await r.fulfill({ response: c, json: { ...g, emirler: Array.from({ length: adet }, (_, i) => ({
-      ...kalip, emirId: kimlik(i), emirNo: no(i), adimlar: kalip.adimlar.map((a, k) => ({ ...a, isEmriId: 900_000 + i * 100 + k, sistemStatusu: 'baslayabilir', elle: null })),
+      ...kalip, emirId: kimlik(i), emirNo: no(i), adimlar: kalip.adimlar.slice(0, 3).map((a, k) => ({ ...a, isEmriId: 900_000 + i * 100 + k, sistemStatusu: 'baslayabilir', elle: null })),
     })) } });
   });
 };

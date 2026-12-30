@@ -66,7 +66,7 @@ export const useTelefonProfili = (): boolean => useOturum().data?.cihazProfili =
 // 4886 D4a: prosedür, talimat ve öteki yönetim belgeleri. Kaydı Belge Merkezi tutar; ekranı formlarla aynı kütüphanededir.
 export const useBelgeler = (etkin = true) => useQuery({ queryKey: anahtarlar.belgeler, queryFn: () => api.get<YonetimBelgeleriCevabi>('/yonetim-belgeleri'), enabled: etkin });
 export const useBelge = (id: number) => useQuery({ queryKey: anahtarlar.belge(id), queryFn: () => api.get<YonetimBelgesiAyrintisi>(`/yonetim-belgeleri/${String(id)}`) });
-export const useBelgeSecenekleri = () => useQuery({ queryKey: anahtarlar.belgeSecenekleri, queryFn: () => api.get<YonetimSecenekleri>('/yonetim-belgeleri/secenekler') });
+export const useBelgeSecenekleri = (etkin = true) => useQuery({ queryKey: anahtarlar.belgeSecenekleri, queryFn: () => api.get<YonetimSecenekleri>('/yonetim-belgeleri/secenekler'), enabled: etkin });
 // 4886 D4b: mevzuat ve standart; tam metin tutulmaz, resmî sayfanın adresi ve kontrolleri vardır.
 export const useDisKaynaklar = (etkin = true) => useQuery({ queryKey: anahtarlar.disKaynaklar, queryFn: () => api.get<DisKaynaklarCevabi>('/dis-kaynaklar'), enabled: etkin });
 export const useDisKaynak = (id: number) => useQuery({ queryKey: anahtarlar.disKaynak(id), queryFn: () => api.get<DisKaynakAyrintisi>(`/dis-kaynaklar/${String(id)}`) });

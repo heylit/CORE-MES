@@ -6,8 +6,8 @@ export function SirketFormlari() {
   return (
     <Kart baslik="Şirket formları">
       <div className="tc-frm-yigin">
-        <p className="tc-frm-soluk">Bütün şirket formları Formlar sayfasında: arama, yeni form, düzenleme, yayımlama ve klasörden toplu alma orada yapılır.</p>
-        <span className="tc-frm-satir"><Dugme tur="birincil" simge="file" onClick={() => { void git('/formlar'); }}>Formlar sayfasını aç</Dugme></span>
+        <p className="tc-frm-soluk">Bütün form, prosedür ve talimatlar Formlar Merkezi'nde: arama, toplu yükleme, düzenleme ve yürürlüğe alma orada yapılır.</p>
+        <span className="tc-frm-satir"><Dugme tur="birincil" simge="file" onClick={() => { void git('/formlar'); }}>Formlar Merkezi'ni aç</Dugme></span>
       </div>
     </Kart>
   );

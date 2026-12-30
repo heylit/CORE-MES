@@ -33,7 +33,7 @@ const ayrinti = (ek: Partial<DisKaynakAyrintisi> = {}): DisKaynakAyrintisi => ({
 });
 const BELGE: YonetimBelgesiSatiri = {
   id: 5, numara: 'ORN.KAL.PR.005', ad: 'ORN-Prosedür 5', tur: 'prosedur', bolumId: 1, bolum: 'ORN-Kalite', durum: 'yayinda', kisitli: false, revNo: '01', revTarihi: '2026-01-02',
-  yayimlandi: '2026-01-02T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 1,
+  yayimlandi: '2026-01-02T09:00:00+03:00', gozdenGecirme: null, gozdenGecirmeGecti: false, acik: null, surum: 1, dosya: null, kagittan: false, sistemFormu: null, ozetler: null,
 };
 
 let istekler: { adres: string; govde: Record<string, unknown>; kimlik: string | undefined }[] = [];
@@ -47,7 +47,7 @@ function kur(ilkAdres: string, s: { kaynaklar?: DisKaynakSatiri[]; ayrinti?: Dis
     }
     if (adres === '/dis-kaynaklar') return s.listeHatasi === true ? json(500, { kod: 'SUNUCU', mesaj: 'ORN-Mevzuat okunamadı' }) : json(200, { kaynaklar: s.kaynaklar ?? [], hazirlar: true });
     if (adres.startsWith('/dis-kaynaklar/')) return json(200, s.ayrinti ?? ayrinti());
-    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: s.belgeler ?? [], yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true });
+    if (adres === '/yonetim-belgeleri') return json(200, { belgeler: s.belgeler ?? [], yetki: { hazirlar: false, yayimlar: false }, yayimlayanVar: true, geriCevrilenKodlar: [] });
     if (adres === '/yonetim-belgeleri/secenekler') return json(200, { bolumler: BOLUMLER, roller: [] });
     if (adres === '/formlar/sablonlar') return json(200, { sablonlar: [{ id: 9, kod: 'ORN.KAL.FR.009', ad: 'ORN-Form 9', kategori: 'ORN-Kalite', kategoriId: 1, durum: 'yayinda', yon: 'dikey', revNo: '01', revTarihi: '2026-01-02', guncelleme: null, surum: 1 }] });
     if (adres === '/formlar/kategoriler') return json(200, { kategoriler: BOLUMLER.map((b) => ({ ...b, sablonSayisi: 1, surum: 1 })) });

@@ -32,7 +32,7 @@ describe('iş kolu yardımcıları', () => {
 });
 
 describe('cevap veren ama iş yapmayan sunucuda hiçbir iş yeşil kalmaz', () => {
-  for (const [s, sonAdim, isSayisi] of [[ofisGunu, OFIS_SONU, 7], [bakimGunu, BAKIM_SONU, 5], [depoGunu, DEPO_SONU, 6], [belgeGunu, BELGE_SONU, 3], [yonetimBelgesiGunu, YONETIM_BELGESI_SONU, 2]] as const) {
+  for (const [s, sonAdim, isSayisi] of [[ofisGunu, OFIS_SONU, 7], [bakimGunu, BAKIM_SONU, 5], [depoGunu, DEPO_SONU, 6], [belgeGunu, BELGE_SONU, 3], [yonetimBelgesiGunu, YONETIM_BELGESI_SONU, 3]] as const) {
     it(s.ad, async () => {
       const kayit = new KosuKaydi({
         kok: gecici, kosuId: s.ad, taban: 'abc1234', tohum: 7, gunSayisi: 1, roller: [...s.roller], senaryolar: [s.ad],

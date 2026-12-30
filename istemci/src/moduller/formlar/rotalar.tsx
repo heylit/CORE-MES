@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import { FormSayfasi, KayitListesi } from './Formlar.tsx';
 import { BelgeSayfasi } from './belgeler/BelgeSayfasi.tsx';
 import { MevzuatSayfasi } from './mevzuat/MevzuatSayfasi.tsx';
+import { YuklemeSayfasi } from './yukle/YuklemeSayfasi.tsx';
 import { FormListesi } from './Kutuphane.tsx';
 import { FormKurma } from './Olusturucu.tsx';
 
@@ -19,6 +20,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/formlar/kayitlar/:id', ekran: KayitSayfasi },
   { yol: '/formlar/yeni', ekran: YeniForm },
   { yol: '/formlar/tasarim/:id', ekran: FormDuzenle },
+  { yol: '/formlar/yukle', ekran: YuklemeSayfasi },
   { yol: '/formlar/belge/:id', ekran: BelgeSayfasi },
   { yol: '/formlar/mevzuat/:id', ekran: MevzuatSayfasi },
   { yol: '/formlar/:id', ekran: FormSayfasi },
