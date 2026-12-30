@@ -308,16 +308,21 @@ export const girisUzakligi = (aranan: KaliteDurumu, yazilan: KaliteDurumu, sartl
 
 // Önceki adıma dönen parçaların oradaki bugünkü hâli, adetle. miktar: hepsinin miktarı. gec: beklerken ilerlemiş parça, o ilerideyken verilmiş kararla
 // bugün serbest, kırmızı olabilir mi. Malzemesinin kararını da bekliyor olabilecek parça serbest sayılmaz.
+// kararBitti: işte parçanın bekleyebileceği karar kalmadı.
 // ham (5487): dönen, parçanın ham maddesidir; hangi kaliteyle çıkmış olursa olsun reddedilmişinki kırmızı döner.
-export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly ham?: true; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
+export type DonenHaller = Readonly<Record<ParcaHali, number>> & { readonly miktar?: bigint; readonly ham?: true; readonly kararBitti?: true; readonly gec: { readonly serbest: boolean; readonly red: boolean } };
 interface KaliteMiktari { kalite: KaliteDurumu; miktar: bigint }
 export interface DonenCikis<T> { cikis: T; miktar: bigint; paylar: KaliteMiktari[] }
 const donenAdet = (h: DonenHaller): number => h.serbest + h.bekleyen + h.red;
 // Miktar parçaya bölünürken yuvarlamadan kalan, yarım parçayı aşmaz.
 const donenKirintisi = (istenen: bigint, h: DonenHaller): bigint => enAzi(5n, istenen * 500n / BigInt(Math.round(donenAdet(h) * 1000)));
+// Dönenin hesapta karşılığı olmayanı: önceki adımda sayılmadan geçmiştir, kararı bilinmez. Hâllere paylaştırılırsa parça bölünür.
+const hesapDisi = (istenen: bigint, h: DonenHaller): bigint => (h.miktar === undefined || h.miktar + donenKirintisi(istenen, h) >= istenen ? 0n : istenen - h.miktar);
+// Hesap dışı parça yazıldığı gibi döner. Bekler yazılmış olan, işte bekleyecek karar kalmadıysa beklemez: reddedilenlerin hepsi hesaptadır, o serbesttir.
+const beklemez = (h: DonenHaller): boolean => h.kararBitti === true && h.gec.serbest;
 // Dönen miktarın hâllere bölünüşü. Hepsi dönmüyorsa (bir bölümü elle verilenden karşılanmıştır) hangisinin döndüğü bilinmez: önce reddedilmiş, sonra bekleyen.
 export function donenMiktari(istenen: bigint, haller: DonenHaller): Record<ParcaHali, bigint> {
-  const butun = haller.miktar === undefined || haller.miktar <= istenen + donenKirintisi(istenen, haller) ? istenen : haller.miktar;
+  const butun = haller.miktar === undefined || (hesapDisi(istenen, haller) === 0n && haller.miktar <= istenen + donenKirintisi(istenen, haller)) ? istenen : haller.miktar;
   const payi = (n: number): bigint => butun * BigInt(Math.round(n * 1000)) / BigInt(Math.round(donenAdet(haller) * 1000));
   const red = enAzi(istenen, payi(haller.red)), bekleyen = enAzi(istenen - red, payi(haller.bekleyen));
   return { serbest: istenen - bekleyen - red, bekleyen, red };
@@ -328,13 +333,16 @@ export function donenMiktari(istenen: bigint, haller: DonenHaller): Record<Parca
 export type DonenKalite = KaliteMiktari & { onaylanan?: true };
 export function beklerDonenler(miktar: bigint, haller: DonenHaller): (yazilan: readonly KaliteMiktari[]) => DonenKalite[] {
   const kirinti = donenKirintisi(miktar, haller);
-  let kalan = donenMiktari(miktar, haller).bekleyen;
+  let kalan = donenMiktari(miktar, haller).bekleyen, disarida = beklemez(haller) ? 0n : hesapDisi(miktar, haller);
   return (yazilan) => {
     const bekler = (x: KaliteMiktari): boolean => x.kalite === 'karar_bekliyor', once = yazilan.reduce((t, x) => (bekler(x) ? t + x.miktar : t), 0n);
     const hesapta = enAzi(yazilan.reduce((t, x) => t + x.miktar, 0n), kalan);
     kalan -= hesapta;
     // Artı: serbest yazılandan bekleyene; eksi: bekler yazılandan serbeste.
     let fark = hesapta - once;
+    const yazildigiGibi = enAzi(disarida, fark < 0n ? -fark : 0n);
+    disarida -= yazildigiGibi;
+    fark += yazildigiGibi;
     if ((fark < 0n && !haller.gec.serbest) || (fark <= kirinti && fark >= -kirinti)) return [...yazilan];
     return yazilan.flatMap((x) => {
       const degisen = bekler(x) ? enAzi(x.miktar, fark < 0n ? -fark : 0n) : enAzi(x.miktar, fark > 0n ? fark : 0n);
@@ -371,27 +379,31 @@ export function serbestiAyir(yazilan: readonly KaliteMiktari[], serbest: bigint)
 export function donenPaylari<T extends { kaliteDurumu: KaliteDurumu; miktar: string }>(cikislar: readonly T[], istenen: bigint, haller: DonenHaller, eksiden = 0n, sartli: SartliDonus | null = null): DonenCikis<T>[] {
   if (donenAdet(haller) <= 0 || istenen <= 0n) return [];
   const hedef = donenMiktari(istenen, haller);
-  hedef.serbest -= eksiden;
+  // Eksiden dönen, önceki adımda sayılmamış parçadır.
+  const disarida = hesapDisi(istenen, haller), yazildigiGibi = disarida > eksiden ? disarida - eksiden : 0n;
+  hedef.serbest -= eksiden + yazildigiGibi;
   const sonuc = cikislar.map((cikis): DonenCikis<T> & { kalan: bigint } => ({ cikis, miktar: 0n, paylar: [], kalan: binde(cikis.miktar) }));
   const siraliSonuc = sartli === null ? sonuc : [...sonuc].sort((a, b) => Number(b.cikis.kaliteDurumu === 'sartli') - Number(a.cikis.kaliteDurumu === 'sartli'));
   // Bekler dönen önce şartlı sayılır; serbest dönenin şartlısı ondan kalandır.
   let sartliKalan = sartli === null ? 0n : sartli.miktar - enAzi(sartli.miktar, enAzi(sartli.bekleyenden, hedef.bekleyen));
-  for (const h of ['serbest', 'bekleyen', 'red'] as const) {
+  const kalanlar = { ...hedef, yazildigiGibi };
+  for (const n of ['serbest', 'bekleyen', 'red', 'yazildigiGibi'] as const) {
+    const h = n === 'yazildigiGibi' ? 'serbest' : n;
     for (const yazilan of HAL_SIRASI[h]) for (const x of h === 'serbest' ? siraliSonuc : sonuc) {
       const sinirli = sartli !== null && x.cikis.kaliteDurumu === 'sartli';
-      const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(hedef[h], sinirli ? enAzi(sartliKalan, x.kalan) : x.kalan) : 0n;
+      const m = kalitesininHali(x.cikis.kaliteDurumu) === yazilan ? enAzi(kalanlar[n], sinirli ? enAzi(sartliKalan, x.kalan) : x.kalan) : 0n;
       if (m <= 0n) continue;
-      const kararli = (haller.ham === true && h === 'red') || (yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h]);
+      const kararli = n === 'yazildigiGibi' ? yazilan === 'bekleyen' && beklemez(haller) : (haller.ham === true && h === 'red') || (yazilan === 'bekleyen' && h !== 'bekleyen' && haller.gec[h]);
       // Kararını beklerken çıkan şartlı parça onaydan sonra şartlı döner.
       const sartliya = kararli && h === 'serbest' ? enAzi(m, sartliKalan) : 0n;
       sartliKalan -= sartliya;
-      for (const p of [{ kalite: 'sartli' as const, miktar: sartliya }, { kalite: kararli ? h : x.cikis.kaliteDurumu, miktar: m - sartliya }]) {
+      for (const p of [{ kalite: 'sartli' as const, miktar: sartliya }, { kalite: kararli && h !== 'bekleyen' ? h : x.cikis.kaliteDurumu, miktar: m - sartliya }]) {
         const ayni = x.paylar.find((y) => y.kalite === p.kalite);
         if (ayni !== undefined) ayni.miktar += p.miktar; else if (p.miktar > 0n) x.paylar.push(p);
       }
       x.miktar += m;
       x.kalan -= m;
-      hedef[h] -= m;
+      kalanlar[n] -= m;
       if (sinirli) sartliKalan -= m;
     }
   }

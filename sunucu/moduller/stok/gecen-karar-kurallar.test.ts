@@ -349,6 +349,41 @@ describe('5401 azaltılan sayımın girdisi bugünkü kararıyla döner', () => 
     // 7 parçadan 100 kg, 3'ü bekler: yuvarlama farkı eksik dönmüş saymaz.
     assert.deepEqual(bol(99.998, { ...haller(4, 3, 0), miktar: adet(100) }), [57.142, 42.856, 0]);
   });
+  describe('5611 dönenin hesapta karşılığı olmayanı', () => {
+    const GEC = { serbest: true, red: true }, besi = { ...haller(3, 0, 2, GEC), miktar: adet(5) };
+    const bol = (istenen: number, h: DonenHaller) => { const m = donenMiktari(adet(istenen), h); return [m.serbest, m.bekleyen, m.red].map((x) => Number(x) / 1000); };
+    test('oranla bölünmez: bilinen kadarı hâliyle, ötekisi yazıldığı gibi döner', () => {
+      assert.deepEqual(bol(8, besi), [6, 0, 2]);
+      assert.deepEqual(don([cikis('serbest', 3), cikis('red', 4), cikis('serbest', 3)], 8, besi), [['serbest', 3, 'serbest 3'], ['red', 2, 'red 2'], ['serbest', 3, 'serbest 3']]);
+      assert.deepEqual(don([cikis('red', 8)], 8, besi), [['red', 8, 'red 8']], 'kırmızı çıkan serbest dönmez');
+    });
+    test('karar beklerken çıkmışsa bekler döner; bilinenin kararı ona geçmez', () => {
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, besi), [['karar_bekliyor', 8, 'serbest 3', 'red 2', 'karar_bekliyor 3']]);
+      const f = beklerDonenler(adet(8), besi);
+      assert.deepEqual(f([{ kalite: 'karar_bekliyor', miktar: adet(8) }]).map((x) => [x.kalite, Number(x.miktar) / 1000]), [['karar_bekliyor', 3], ['serbest', 5]]);
+      const g = beklerDonenler(adet(8), besi), bekler4 = [{ kalite: 'karar_bekliyor' as const, miktar: adet(4) }];
+      assert.deepEqual([g(bekler4), g(bekler4)].map((l) => l.map((x) => `${x.kalite} ${String(Number(x.miktar) / 1000)}`)), [['karar_bekliyor 3', 'serbest 1'], ['serbest 4']], 'çok satırda bir kez sayılır');
+    });
+    test('işte bekleyecek karar kalmadıysa bekler çıkmış olan serbest döner; karar ilerideyken verilmediyse çıktığı gibi', () => {
+      const bitti = { ...besi, kararBitti: true as const }, erken = { ...bitti, gec: { serbest: false, red: false } };
+      const cevir = (h: DonenHaller) => beklerDonenler(adet(8), h)([{ kalite: 'karar_bekliyor', miktar: adet(8) }]).map((x) => `${x.kalite} ${String(Number(x.miktar) / 1000)}`);
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, bitti), [['karar_bekliyor', 8, 'serbest 6', 'red 2']]);
+      assert.deepEqual(cevir(bitti), ['serbest 8']);
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, erken), [['karar_bekliyor', 8, 'karar_bekliyor 8']]);
+      assert.deepEqual(cevir(erken), ['karar_bekliyor 8']);
+      assert.deepEqual(don([cikis('red', 8)], 8, bitti), [['red', 8, 'red 8']], 'kırmızı çıkan serbest dönmez');
+    });
+    test('eksiden dönen, önce hesapta olmayandır', () => {
+      assert.deepEqual(don([cikis('serbest', 3), cikis('red', 2)], 8, besi, 3), [['serbest', 3, 'serbest 3'], ['red', 2, 'red 2']]);
+      assert.deepEqual(don([cikis('serbest', 6), cikis('red', 2)], 8, besi, 4), [['serbest', 2, 'serbest 2'], ['red', 2, 'red 2']]);
+    });
+    test('yuvarlama farkı hesap dışı sayılmaz', () => {
+      assert.deepEqual(bol(100, { ...haller(4, 3, 0), miktar: adet(99.998) }), [57.143, 42.857, 0]);
+      // Kırıntı sınırı 0,005: o kadarı yuvarlamadır, bir binde fazlası hesap dışıdır.
+      assert.deepEqual(bol(8, { ...besi, miktar: adet(7.995) }), [4.8, 0, 3.2]);
+      assert.deepEqual(bol(8, { ...besi, miktar: adet(7.994) }), [4.803, 0, 3.197]);
+    });
+  });
   describe('5487 dönen, parçanın ham maddesiyken', () => {
     const ham = (serbest: number, red: number, ek: Partial<DonenHaller> = {}): DonenHaller => ({ ...haller(serbest, 0, red), ham: true, ...ek });
     const cevir = (miktar: number, h: DonenHaller, ...satirlar: [KaliteDurumu, number][][]) => {
