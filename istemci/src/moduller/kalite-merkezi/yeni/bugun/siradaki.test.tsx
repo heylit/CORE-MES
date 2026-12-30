@@ -333,7 +333,8 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     expect(await screen.findByText(/^Etiket Basılacaklar'da \(yazıcı seçili değil\)/)).toBeTruthy();
     // Etiket Merkezi'ne giden düğme, kalanın panelinde yazılanı sormadan silmez.
     fireEvent.change(within(await panel(PANEL)).getByLabelText('Gerekçe'), { target: { value: 'Deneme' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Etiketi bas' }));
+    expect(screen.getByText('Basılmadı')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Etiket Merkezi'nde aç" }));
     await panel('Karar yazılmadı');
   });
 });
@@ -364,6 +365,7 @@ describe('5678: karardan sonra etiket kendiliğinden basılır; yazıcıya giden
     const ilk = await panel('İlk parça · ORN-UE-0006 · Op 20');
     expect(within(ilk).getByText('Etiket basılıyor: ORN-UL-0007 K-01, ORN-UL-0007 K-02')).toBeTruthy();
     expect(await within(ilk).findByText('Etiket (ORN-UL-0007-H) basılmadı: Kâğıt bitti.')).toBeTruthy();
+    expect(within(ilk).getByText('Basılmadı')).toBeTruthy();
     await act(async () => { bitir(gitti()); await Promise.resolve(); });
     expect(await within(ilk).findByText('Etiket basıldı, eskisinin üstüne yapıştırın: ORN-UL-0007 K-01, ORN-UL-0007 K-02')).toBeTruthy();
     expect(baskilar(s)).toEqual([{ tur: 'kalite-durum', idler: [501, 502] }, { tur: 'hatali-parca', idler: [9] }]);
