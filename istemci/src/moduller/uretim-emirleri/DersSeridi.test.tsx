@@ -25,7 +25,7 @@ describe('Emir sayfası şeridi (4320 D3): önceki üretimden notlar', () => {
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' });
     expect(within(serit).getByText('Önceki üretimden 2 not')).toBeTruthy();
     expect(within(serit).getByText('· Okunmadı')).toBeTruthy();
-    expect(within(serit).getByText('1 bilgi notu emrin Parça geçmişi sekmesinde.')).toBeTruthy();
+    expect(within(serit).getByText('1 bilgi notu emrin Kayıtlar sekmesinde, bu parçanın önceki emirlerinde.')).toBeTruthy();
     fireEvent.click(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' }));
     await waitFor(() => { expect(within(serit).queryByRole('button', { name: 'Okudum, uygulanacak' })).toBeNull(); });
     expect(within(serit).getByText(/Okudu: Deneme Yazar/)).toBeTruthy();
@@ -62,7 +62,7 @@ describe('Üretim Terminali şeridi (4320 D4): iş emrinin OP notları', () => {
     });
     ac([{ yol: '/terminal', ekran: () => <EmirDersSeridi emirId={7} isEmriId={21} /> }], '/terminal');
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' });
-    expect(within(serit).queryByRole('button', { name: 'Parça geçmişi' })).toBeNull();
+    expect(within(serit).queryByRole('button', { name: 'Önceki emirler' })).toBeNull();
     fireEvent.click(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' }));
     expect(await within(serit).findByText(/Okudu: Deneme Operatör/)).toBeTruthy();
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ dersIdler: [2] });

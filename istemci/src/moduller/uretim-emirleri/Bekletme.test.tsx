@@ -78,7 +78,7 @@ describe('3050 bekletme: emir sayfası', () => {
     expect(within(serit).queryByRole('button', { name: 'Devam ettir' })).toBeNull();
     cleanup();
     ac(ekran, '/uretim-emirleri/1');
-    await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' });
+    await screen.findByRole('group', { name: 'Emrin özeti' });
     expect(screen.getByText('Ek işlem yok')).toBeTruthy();
   });
 
@@ -136,7 +136,7 @@ describe('3050 bekletme: emir sayfası', () => {
       'POST /uretim-emirleri/1/beklet': () => { emir = { ...PLANLI, bekletme: { ...BEKLETME, neden: 'malzeme', not: null } }; return ayrinti(emir); },
     });
     ac(ekran, '/uretim-emirleri/1');
-    await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' });
+    await screen.findByRole('group', { name: 'Emrin özeti' });
     expect(screen.queryByRole('status', { name: 'Emir beklemede' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Emir işlemleri' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Beklet' }));
@@ -225,7 +225,7 @@ describe('3416-1 bekleme süresi gösterimi', () => {
     ac(ekran, '/uretim-emirleri/2');
     const serit = await screen.findByRole('status', { name: 'Emir beklemede' });
     expect(within(serit).getByText('Bekliyor: 2 iş günü')).toBeTruthy();
-    expect(screen.getByText('Teslim edilmedi (parça içeride, sonraki birime geçmedi) · Deneme Planlamaci · Bekliyor: 2 iş günü')).toBeTruthy();
+    expect(screen.getByText('Teslim edilmedi (parça içeride, sonraki birime geçmedi) · Bekliyor: 2 iş günü')).toBeTruthy();
   });
 });
 

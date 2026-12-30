@@ -50,7 +50,7 @@ test('adedi değiştir: pencere taşmaz, kayıt emir sayfasında ve kayıt defte
   await expect(pencere).toHaveCount(0);
 
   await ac(`/uretim-emirleri/${String(id)}?sekme=kayitlar`);
-  await expect(ana.locator('.tc-emir-serit > div').filter({ hasText: 'Adet' }).locator('dd')).toHaveText('25');
+  await expect(ana.locator('.tc-emir-kunye > div').filter({ hasText: 'Biten ürün' })).toContainText('/ 25');
   const defter = ana.getByRole('table', { name: 'Üretim kayıtları' });
   await expect(defter.getByText('Emir adedi değişti')).toBeVisible();
   await expect(defter.getByText('40 → 25')).toBeVisible();

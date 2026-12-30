@@ -111,9 +111,9 @@ test.describe('3708 fason ekranları', () => {
     await cek(page, 'dis-operasyonlar', bilgi);
   });
 
-  // Belge kapısı: emir sayfasında kaynağında muayene adımının açılımında belgeler. Örnek veride muayene adımı yok: ilk adım muayene
+  // Belge kapısı: emir sayfasında kaynağında muayene adımının kontrol penceresinde belgeler. Örnek veride muayene adımı yok: ilk adım muayene
   // diye işaretlenir, belge listesi sabit cevapla gelir; yükleme ve kaldırma çağrılmaz.
-  test('Emir sayfası: muayene adımının açılımında eksik zorunlu belgeler ve yükleme alanı görünür', async ({ page, ac, ag }, bilgi) => {
+  test('Emir sayfası: muayene adımının kontrol penceresinde eksik zorunlu belgeler ve yükleme alanı görünür', async ({ page, ac, ag }, bilgi) => {
     let muayeneId = 0;
     await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu$/, async (r) => {
       const c = await r.fetch();
@@ -128,8 +128,10 @@ test.describe('3708 fason ekranları', () => {
     await ac('/uretim-emirleri');
     await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
     await expect(page).toHaveURL(/\/uretim-emirleri\/\d+/);
-    const ac1 = page.getByRole('table').getByRole('button', { name: /^(Aç|Kapat): OP \d+$/ }).first();
-    await ac1.click();
+    // Kontrol hücresi de eksik belgeyi yazar; pencere onu açar.
+    const hucre = page.locator('.tc-iet td[data-sutun="kontrol"]').first();
+    await expect(hucre.getByText('1 belge eksik')).toBeVisible();
+    await hucre.getByRole('button').click();
     const bolum = page.getByRole('region', { name: /muayene belgeleri$/ });
     await expect(bolum).toBeVisible({ timeout: 15_000 });
     expect(muayeneId).toBeGreaterThan(0);

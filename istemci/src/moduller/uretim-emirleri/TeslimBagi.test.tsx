@@ -25,7 +25,6 @@ describe('Emir teslimi sipariş terminine bağı (UE-TB, 3244 b)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Termine bağla/ }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ surum: 4 }));
     expect(await screen.findByText('Sipariş terminine bağlı')).toBeTruthy();
-    expect(screen.getByText('Teslim 15.11.2026')).toBeTruthy();
   });
 
   it('okuyan bağlayamaz; başlamış emirde düğme yok; kalemsiz emirde görünmez', async () => {

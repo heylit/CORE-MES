@@ -173,8 +173,8 @@ test('Müşteriler ve Tedarikçiler: uzun unvan tabloyu yana kaydırmaz', async 
   expect(telefon.x + telefon.width, 'Telefon sütunu kaydırmadan görünür').toBeLessThanOrEqual(kap.x + kap.width + 1);
 });
 
-// 5212: NC hazırlığı başlamış emirde çip sayısı artar; Hazırlık sütunu yine sağa sabit düğmelerin altına girmez.
-test('emir adımlarında çok eksik çip varken Hazırlık sütunu düğmelerin altında kalmaz', async ({ page, ac }) => {
+// 5212: NC hazırlığı başlamış emirde eksik sayısı artar; Hazırlık sütunu yine sağa sabit menünün altına girmez.
+test('emir adımlarında çok eksik varken Hazırlık sütunu menünün altında kalmaz', async ({ page, ac }) => {
   test.skip(!genisMi(page), 'yalnız geniş tablo');
   await page.route(/\/api\/adimli-emirler\/\d+\/adim-durumu(\?|$)/, async (r) => {
     const c = await r.fetch();
@@ -184,10 +184,8 @@ test('emir adımlarında çok eksik çip varken Hazırlık sütunu düğmelerin 
   });
   await ac('/uretim-emirleri');
   await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
-  const cipler = page.getByRole('group', { name: 'OP 20 eksik hazırlık' });
-  await expect(cipler).toBeVisible();
-  expect(await cipler.getByRole('button').count()).toBeGreaterThanOrEqual(5);
-  const tablo = page.getByRole('table', { name: 'Adımlar ve hazırlık' });
+  await expect(page.getByRole('button', { name: /^OP 20 hazırlık: / })).toContainText(/\+[2-9]/);
+  const tablo = page.getByRole('table', { name: 'İş emirleri' });
   const pay = await tablo.evaluate((t) => (t.querySelector('th[data-sutun="islem"]')?.getBoundingClientRect().left ?? -Infinity) - (t.querySelector('th[data-sutun="hazirlik"]')?.getBoundingClientRect().right ?? Infinity));
-  expect(pay, 'Hazırlık ile düğmeler arasındaki boşluk').toBeGreaterThanOrEqual(-1);
+  expect(pay, 'Hazırlık ile menü arasındaki boşluk').toBeGreaterThanOrEqual(-1);
 });

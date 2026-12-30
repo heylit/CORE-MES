@@ -77,7 +77,7 @@ export const BITEN_SIRALANAN: ReadonlySet<string> = new Set(['emirNo', 'parca', 
 // kalmadı) elle durumun yanında kalır.
 export interface YaziYetkisi { okur: boolean; yazar: boolean }
 const yazmaEngeli = (e: IzlemeEmri): string | null => (e.bekletme != null ? 'Emir beklemede; önce bekletme kaldırılır.' : e.ustKayit === true ? 'Partilere bölünmüş emrin durumu partilerinden gelir.' : null);
-function emirDurumHucresi(e: IzlemeEmri, yetki: YaziYetkisi): ReactNode {
+export function emirDurumHucresi(e: IzlemeEmri, yetki: YaziYetkisi): ReactNode {
   const durumlar = durumRozetleri(e);
   const ekler: DurumGosterimi[] = [...(e.bekletme ? [{ etiket: 'Beklemede', ton: 'uyari' } as const] : []), ...(e.rotaBekliyor === true ? [{ etiket: 'Rota bekliyor', ton: 'uyari' } as const] : [])];
   const ciz = (l: readonly DurumGosterimi[]) => l.map((d, i) => <Fragment key={d.etiket}>{i > 0 && ' '}<Rozet ton={d.ton}>{d.etiket}</Rozet></Fragment>);

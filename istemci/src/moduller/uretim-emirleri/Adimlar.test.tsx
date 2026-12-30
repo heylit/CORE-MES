@@ -5,7 +5,7 @@ import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, TERMINALCI, ac, json, sunucuKur } from './test-ortak.tsx';
 import { bekleyenHataliMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { asamaSirasi } from './EmirAyrintisi.tsx';
+import { asamaSirasi } from './EmirUstu.tsx';
 import { adimAdedi } from './gorunum.ts';
 
 const IST = { id: 3, ad: 'Deneme Tezgah 1' };
@@ -24,10 +24,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
   const ayrinti = (emir: IzlemeEmri, ek: Partial<EmirAyrintiCevabi> = {}) =>
     json(200, { emir, kayitlar: [], adimlar: [], ...ek } satisfies EmirAyrintiCevabi);
-  // 3039: emrin canlı hâli başlıktaki durum rozetinde ve dört özet kutusundadır (Biten ürün, Rota ilerlemesi, Şu an, Son hareket).
+  // 5660: emrin canlı hâli başlıktaki durum rozetinde ve tek satır künyededir.
   const kutu = (baslik: string) => {
-    const k = within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText(baslik).closest('.tc-emir-ozet')!;
-    return { deger: k.querySelector('.tc-emir-ozet-deger')?.textContent, alt: k.querySelector('.tc-emir-ozet-alt')?.textContent?.replaceAll('\u00a0', ' ') ?? null };
+    const k = within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText(baslik, { selector: 'dt' }).closest('div')!;
+    return { deger: k.querySelector('dd > b')?.textContent, alt: k.querySelector('dd > small')?.textContent ?? null };
   };
   const saat = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
   const ilerleme = (durum: 'calisiyor' | 'bekliyor'): EmirAyrintiCevabi['ilerleme'] => ({
@@ -40,26 +40,27 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
     await screen.findByRole('heading', { name: emir.emirNo });
   }
 
-  // 3175 (Risk D1): Fişler sekmesi sunucunun stok okuma listesiyle açılır; herkeste olan stok.istek sekmeyi açmaz.
-  it('Fişler sekmesi stok okuyana görünür; yalnız stok.istek olan görmez (reddedilen)', async () => {
+  // 3175 (Risk D1): emrin fişleri sunucunun stok okuma listesiyle görünür; herkeste olan stok.istek bölümü açmaz.
+  it('fişler Malzeme sekmesinde stok okuyana görünür; yalnız stok.istek olan görmez (reddedilen); ayrı sekme yok', async () => {
     const emir: Emir = { ...TEMEL, id: 8, emirNo: 'UE-000008', durum: 'planli' };
     const acKisiyle = async (islemler: string[]) => {
       sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, ...islemler] as typeof OKUYUCU.islemler }, { [`GET /uretim-emirleri/${emir.id}`]: () => ayrinti(emir) });
-      ac(ekran, `/uretim-emirleri/${emir.id}`);
+      ac(ekran, `/uretim-emirleri/${emir.id}?sekme=malzeme`);
       await screen.findByRole('heading', { name: emir.emirNo });
-      await screen.findByRole('tab', { name: 'Malzeme' });
+      await screen.findByText('Bu emrin malzeme kartı yok.');
+      expect(screen.queryByRole('tab', { name: 'Fişler' })).toBeNull();
     };
     await acKisiyle(['stok.istek']);
-    expect(screen.queryByRole('tab', { name: 'Fişler' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Fişler' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     await acKisiyle(['stok.giris']);
-    expect(await screen.findByRole('tab', { name: 'Fişler' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Fişler' })).toBeTruthy();
   });
 
   it('çalışıyor: rozet, sayaçlar; duruş satırı yok', async () => {
     await ayrintiAc({ ...basladi(1, { ...CANLI, hurda: 2 }), bitenUrun: { adet: 4, opNo: 10 } }, { ilerleme: ilerleme('calisiyor') });
     expect(screen.getByText('Başladı · Çalışıyor')).toBeTruthy();
-    expect(kutu('Biten ürün')).toEqual({ deger: '4 / 10', alt: 'OP 10 çıkışı · Hurda 2' });
+    expect(kutu('Biten ürün')).toEqual({ deger: '4 / 10', alt: '2 hurda' });
     expect(kutu('Şu an')).toEqual({ deger: 'OP 10 Tornalama', alt: 'Çalışıyor · 4 / 10' });
     expect(screen.queryByText(/Durdu:/)).toBeNull();
   });
@@ -82,7 +83,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
       ...basladi(4, { ...CANLI, calisma: null, saglam: 12, hurda: 3 }), durum: 'bitti', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 12, bitenUrun: { adet: 12, opNo: null },
     });
     expect(screen.getByText('Üretimi bitti', { selector: '.tc-rozet' })).toBeTruthy();
-    expect(kutu('Biten ürün')).toEqual({ deger: '12 / 10', alt: 'Hurda 3' });
+    expect(kutu('Biten ürün')).toEqual({ deger: '12 / 10', alt: '3 hurda' });
     expect(kutu('Şu an')).toEqual({ deger: 'Bütün adımlar bitti', alt: 'Emir adedinden 2 fazla' });
   });
 
@@ -176,11 +177,11 @@ describe('Liste: canlı sayaç ve çalışma rozeti', () => {
   });
 });
 
-// 4293: emir sayfasında son durum notu özet kutusudur; Adım Durumu'ndaki pencereyle aynı yazım.
+// 4293: emir sayfasında son durum notu künyededir; listedeki pencereyle aynı yazım.
 describe('Ayrıntı: son durum notu (4293)', () => {
   const emir: Emir = { ...TEMEL, id: 9, emirNo: 'UE-000009', durum: 'planli' };
   const NOT = { id: 4, metin: 'Malzeme pazartesi', etiket: 'malzeme', kisiAdi: 'ORN-Kişi', zaman: '2026-12-08T08:00:00.000Z' } as const;
-  const kutuBul = () => within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText('Son durum').closest('.tc-emir-ozet') as HTMLElement;
+  const kutuBul = () => within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText('Son durum', { selector: 'dt' }).closest('div') as HTMLElement;
   function kur(islemler: string[], kayitlar: unknown[] = [NOT]) {
     return sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, ...islemler] as typeof OKUYUCU.islemler }, {
       [`GET /uretim-emirleri/${emir.id}`]: () => json(200, { emir, kayitlar: [], adimlar: [] } satisfies EmirAyrintiCevabi),
@@ -189,7 +190,7 @@ describe('Ayrıntı: son durum notu (4293)', () => {
     });
   }
 
-  it('güncel not, nedeni ve yazanı özet kutusunda; yazan Değiştir ile pencereyi açar ve gördüğü son kaydı gönderir', async () => {
+  it('güncel not, nedeni ve yazanı künyede; yazan basınca pencereyi açar ve gördüğü son kaydı gönderir', async () => {
     const istekler = kur(['uretim-emirleri.adim-durumu-yaz']);
     ac(ekran, `/uretim-emirleri/${emir.id}`);
     await screen.findByRole('heading', { name: emir.emirNo });
@@ -197,7 +198,7 @@ describe('Ayrıntı: son durum notu (4293)', () => {
     const kutu = kutuBul();
     expect(kutu.textContent).toContain('Malzeme bekliyor');
     expect(kutu.textContent).toContain('ORN-Kişi');
-    fireEvent.click(within(kutu).getByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(within(kutu).getByRole('button', { name: 'UE-000009: son durum Malzeme pazartesi, yaz' }));
     const pencere = await screen.findByRole('dialog', { name: 'UE-000009 · Son durum' });
     // Pencere var olan not ve nedenle açılır.
     expect((within(pencere).getByLabelText('Not') as HTMLTextAreaElement).value).toBe('Malzeme pazartesi');
@@ -212,7 +213,7 @@ describe('Ayrıntı: son durum notu (4293)', () => {
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ metin: 'Geldi, başlanabilir', etiket: 'malzeme', oncekiId: 4 });
   });
 
-  it('kutu geçmişin en yeni kaydını gösterir; en yeni kayıt temizlenmişse "Not yok"', async () => {
+  it('kutu geçmişin en yeni kaydını gösterir; en yeni kayıt temizlenmişse yalnız "Yaz"', async () => {
     const ESKI = { ...NOT, id: 2, metin: 'Eski not', etiket: null, zaman: '2026-12-07T08:00:00.000Z' };
     kur(['uretim-emirleri.adim-durumu-yaz'], [NOT, ESKI]);
     ac(ekran, `/uretim-emirleri/${emir.id}`);
@@ -223,16 +224,15 @@ describe('Ayrıntı: son durum notu (4293)', () => {
     kur(['uretim-emirleri.adim-durumu-yaz'], [{ ...NOT, id: 5, metin: null, etiket: null }, NOT]);
     ac(ekran, `/uretim-emirleri/${emir.id}`);
     await screen.findByRole('heading', { name: emir.emirNo });
-    expect(await within(screen.getByRole('group', { name: 'Emrin özeti' })).findByText('Not yok')).toBeTruthy();
+    expect(await within(kutuBul()).findByRole('button', { name: 'UE-000009: son durum yok, yaz' })).toBeTruthy();
     expect(kutuBul().textContent).not.toContain('Malzeme pazartesi');
-    expect(within(kutuBul()).getByRole('button', { name: 'Not yaz' })).toBeTruthy();
   });
 
-  it('notsuz emirde "Not yok"; okuyucu yazamaz, geçmiş yoksa düğme yok; Adım Durumu okuması olmayan kutuyu görmez', async () => {
+  it('notsuz emirde okuyucu çizgi görür, yazamaz; Adım Durumu okuması olmayan kutuyu görmez', async () => {
     kur([], []);
     ac(ekran, `/uretim-emirleri/${emir.id}`);
     await screen.findByRole('heading', { name: emir.emirNo });
-    expect(await within(screen.getByRole('group', { name: 'Emrin özeti' })).findByText('Not yok')).toBeTruthy();
+    expect(await within(kutuBul()).findByText('—')).toBeTruthy();
     expect(within(kutuBul()).queryByRole('button')).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     sunucuKur({ ...OKUYUCU, islemler: ['sayfa.malzeme'] as unknown as typeof OKUYUCU.islemler }, {

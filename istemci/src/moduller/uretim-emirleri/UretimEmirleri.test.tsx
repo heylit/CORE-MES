@@ -239,7 +239,7 @@ describe('EmirAyrintisi', () => {
         { id: 2, emirId: 3, kisi: { id: 5, ad: 'Deneme Operator' }, istasyon: IST, olay: 'bitir', saglamAdet: 8, zaman: '2026-10-06T11:00:00+00:00' },
       ]),
     });
-    // 3039: kayıt defteri "Kayıtlar" sekmesindedir; bitmiş emir "Stok ve kapanış" ile açılır, fark özet kutusundadır.
+    // Kayıt defteri "Kayıtlar" sekmesindedir; fark künyenin "Şu an"ındadır.
     ac(ekran, '/uretim-emirleri/3');
     expect(await screen.findByText('Emir adedinden 2 eksik')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Kayıtlar' }));
@@ -251,35 +251,26 @@ describe('EmirAyrintisi', () => {
     expect(within(bitir).getByText('Deneme Operator')).toBeTruthy();
   });
 
-  it('3039: planlı emirde yaşam şeridi "Planlı"da durur, açılış tarihi Taslak\'ta; fark yok; kayıt yoksa "Henüz kayıt yok"', async () => {
+  it('3039: planlı emirde aşama çubuğu "Planlı"da durur; fark yok; iş emirleri sekmesi açık gelir', async () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti(PLANLI) });
     ac(ekran, '/uretim-emirleri/1');
-    const serit = await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' });
-    const asamalar = within(serit).getAllByRole('listitem');
-    expect(asamalar.map((li) => li.getAttribute('data-hal'))).toEqual(['gecti', 'simdi', 'bekliyor', 'bekliyor', 'bekliyor', 'bekliyor']);
-    expect(asamalar[1]?.getAttribute('aria-current')).toBe('step');
-    expect(within(asamalar[0]!).getByText(new Date(PLANLI.acilma).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))).toBeTruthy();
+    const cubuk = await screen.findByRole('img', { name: 'Aşama 2 / 6: Planlı' });
+    expect([...cubuk.querySelectorAll('i')].map((x) => x.dataset['hal'] ?? null)).toEqual(['gecti', 'simdi', null, null, null, null]);
     expect(screen.queryByText(/Emir adedinden/)).toBeNull();
-    expect(screen.getByText('Henüz kayıt yok')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'İş emirleri' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('4899: birleşen emir şeritte ve özette iptal görünmez, birleştiği emri yazar; gerçekten iptal edilen emir iptal kalır', async () => {
+  it('4899: birleşen emir başlıkta ve künyede iptal görünmez, birleştiği emri yazar; gerçekten iptal edilen emir iptal kalır', async () => {
     const IPTAL: Emir = { ...PLANLI, durum: 'iptal', iptal: '2026-10-06T09:00:00+00:00' };
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: { id: 3, emirNo: 'EM-3' } }) });
     ac(ekran, '/uretim-emirleri/1');
-    const son = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
-    expect(son.getAttribute('data-hal')).toBe('gecti');
-    expect(within(son).getByText('Birleşti')).toBeTruthy();
-    expect(screen.getByText('EM-3 emriyle birleşti')).toBeTruthy();
+    expect(await screen.findByText('EM-3 emriyle birleşti')).toBeTruthy();
     expect(screen.getByText('Adedi o emre geçti')).toBeTruthy();
     expect(screen.queryByText(/İptal/)).toBeNull();
     cleanup();
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: null }) });
     ac(ekran, '/uretim-emirleri/1');
-    const iptal = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
-    expect(iptal.getAttribute('data-hal')).toBe('iptal');
-    expect(screen.getByText('İptal edildi')).toBeTruthy();
+    expect(await screen.findByText('İptal edildi')).toBeTruthy();
   });
 
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {

@@ -130,12 +130,16 @@ function Liste({ emirId }: { emirId: number }) {
     {
       // Lotu bağlanmamış karta malzeme verilmemiştir; sunucunun 0'ı ölçü gibi yazılmaz.
       anahtar: 'verilen', kartta: true, baslik: 'Verilen', hizala: 'sag', kirilmaz: true, csv: (r) => (miktariKendisinin(r) ? ondalik(r.verilen) : null),
-      hucre: (r) => (!miktariKendisinin(r) ? (r.adet === null ? '—' : `${String(r.adet)} parça`) : (
-        <span className="tc-emir-yigin">
-          <span>{Number(r.verilen).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim ?? ''}</span>
-          {r.adet !== null && <span className="tc-emir-alt-satir">{r.adet} parça</span>}
-        </span>
-      )),
+      hucre: (r) => {
+        const kendisinin = miktariKendisinin(r);
+        const adet = r.adet === null ? '—' : `${String(r.adet)} parça`;
+        return (
+          <span className="tc-emir-yigin tc-refakat-verilen" data-gecti={r.birlestigi === null ? undefined : ''}>
+            <span>{kendisinin ? `${Number(r.verilen).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${r.birim ?? ''}` : adet}</span>
+            {kendisinin && r.adet !== null && <span className="tc-emir-alt-satir">{adet}</span>}
+          </span>
+        );
+      },
     },
     {
       anahtar: 'rota', kartta: true, baslik: 'Rota', kirilmaz: true, bossaGizle: true, csv: (r) => rotaMetni(yerler.get(r.id))?.adim ?? null,
@@ -162,7 +166,7 @@ function Liste({ emirId }: { emirId: number }) {
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.isError && <p className="tc-emir-not">{hataIletisi(l.error, 'Malzeme refakat kartları okunamadı.')}</p>}
       {l.isSuccess && (
-        <Tablo etiket="Malzeme refakat kartları" kip="kayit" sutunlar={sutunlar} satirlar={l.data.partiler} satirAnahtari={(r) => r.id}
+        <Tablo etiket="Malzeme refakat kartları" kip="kayit" sikisik sutunlar={sutunlar} satirlar={l.data.partiler} satirAnahtari={(r) => r.id}
           satirSec={stokSayfasi ? (r) => { void yonlendir(`/stok/refakat-kartlari?kart=${String(r.id)}`); } : undefined} />
       )}
     </section>
