@@ -8,7 +8,8 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kmKarantinaSorusu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KararEtiketi } from '#paylasilan/etiket-sabitleri.ts';
+import { kmKarantinaSorusu, type KmOnaylaCevabi, type KmUygunsuzlukEtiketleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -335,6 +336,19 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     const ikinci = await istek('kalite-merkezi/kayitlar/ncr/ncr_a7/onayla', { ...govde, serbestMiktarlar: [{ partiId: p!.partiId, miktar: '4' }] });
     assert.equal(ikinci.statusCode, 200, ikinci.body);
     assert.deepEqual([await belgeDurumu('ncr_a7'), await kalite(a.id)], ['Kapalı', [['red', '1.000'], ['serbest', '4.000']]]);
+  });
+
+  test('5678 kaydın ve kapanışın cevabı parçanın yeni etiketini, liste bugün duranınkini söyler', async () => {
+    const a = await stokluEmir(5);
+    const kaliteleri = async (e: KararEtiketi[] | undefined) => (await o().vt.sorgu<{ q: string }>('SELECT kalite_durumu AS q FROM stok_bakiye WHERE id = ANY($1::bigint[]) ORDER BY 1', [(e ?? []).map((x) => x.id)])).map((x) => x.q);
+    const listede = async () => (await app.inject({ method: 'GET', url: '/api/kalite-merkezi/uygunsuzluk-etiketleri', headers: { cookie: cerez } })).json<KmUygunsuzlukEtiketleriCevabi>().kayitlar.find((x) => x.kimlik === 'ncr_e1')?.etiketler;
+    const kayit = { no: 'ncr_e1', durum: 'Açık', emir: a.no, lot: '' };
+    const n = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e1/yaz', { govde: kayit, surum: null })).json<KmOnaylaCevabi>();
+    assert.deepEqual([await kaliteleri(n.etiketler), await kaliteleri(await listede())], [['red'], ['red']]);
+    const n2 = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e1/yaz', { govde: { ...kayit, tanim: 'ORN' }, surum: n.surum })).json<KmOnaylaCevabi>();
+    assert.equal(n2.etiketler, undefined, 'stoğa dokunmayan yazmada etiket yoktur');
+    const k = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e1/onayla', { govde: { ...kayit, durum: 'Kapalı', ...MRB }, surum: n2.surum, serbestMiktarlar: [{ partiId: await parti(a.id), miktar: '5' }] })).json<KmOnaylaCevabi>();
+    assert.deepEqual([await kaliteleri(k.etiketler), await kaliteleri(await listede())], [['serbest'], ['serbest']], 'eski kırmızı etiket artık söylenmez');
   });
 
   // Partinin konum ve kaliteye göre bakiyesi; konum adla verilir.

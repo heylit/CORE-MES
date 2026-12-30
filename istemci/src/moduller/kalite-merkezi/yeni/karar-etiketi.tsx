@@ -7,9 +7,11 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { basilmadiMetni, useDogrudanBasim, type BasimSonucu } from '../../etiket-merkezi/disari.ts';
 
 // Kalite tablolarının etiket düğmesi: bu cihazın yazıcısına doğrudan basar; yazıcı seçili değilse Etiket Merkezi kayıt seçili açılır.
-// `basildi`: etiketi az önce kendiliğinden basıldı; ikinci kâğıt çıkmasın diye düğme geri planda durur. Etiket Merkezi sayfasını açamayan kişi düğmeyi görmez. Bağlantı düğme gibi çizilir (düğme sınıfları); içinde düğme öğesi yoktur.
-export function EtiketSimgesi({ tur, id, ad: kayit, ikon = false, basildi = false }: { tur: KararEtiketi['tur'] | 'lot'; id: number; ad: string; ikon?: boolean; basildi?: boolean }) {
+// `basildi`: etiketi az önce kendiliğinden basıldı; ikinci kâğıt çıkmasın diye düğme geri planda durur.
+// Etiket Merkezi sayfasını açamayan kişi düğmeyi görmez. Bağlantı düğme gibi çizilir (düğme sınıfları); içinde düğme öğesi yoktur.
+export function EtiketSimgesi({ tur, id, ad: kayit, ikon = false, basildi = false }: { tur: KararEtiketi['tur'] | 'lot'; id: number | readonly number[]; ad: string; ikon?: boolean; basildi?: boolean }) {
   const izinli = (useOturum().data?.islemler ?? []).includes('sayfa.etiket-merkezi');
+  const idler = typeof id === 'number' ? [id] : [...id];
   const { yazici, bas, basiyor } = useDogrudanBasim(tur);
   // Aynı anda gelen iki dokunuş, düğme kapanmadan ikisi de basılmış sayılır.
   const suruyor = useRef(false);
@@ -19,12 +21,12 @@ export function EtiketSimgesi({ tur, id, ad: kayit, ikon = false, basildi = fals
     return (
       <Dugme tur={geride ? 'ikincil' : 'birincil'} simge="printer" yukleniyor={basiyor} aria-label={ad} title={`${ad} · ${yazici.yaziciAd}`}
         className={ikon ? 'tc-km-gkk-ikon-dugme' : undefined}
-        onClick={(e) => { e.stopPropagation(); if (suruyor.current) return; suruyor.current = true; bas([id], () => { suruyor.current = false; }); }}>{yazi}</Dugme>
+        onClick={(e) => { e.stopPropagation(); if (suruyor.current) return; suruyor.current = true; bas(idler, () => { suruyor.current = false; }); }}>{yazi}</Dugme>
     );
   }
   return (
     <Link
-      to={etiketMerkeziAdresi(tur, [id])} aria-label={ad} title={ad} onClick={(e) => { e.stopPropagation(); }}
+      to={etiketMerkeziAdresi(tur, idler)} aria-label={ad} title={ad} onClick={(e) => { e.stopPropagation(); }}
       className={`tc-dugme tc-dugme-${geride ? 'ikincil' : 'birincil'} tc-dugme-normal tc-km-gkk-etiket-dugme${ikon ? ' tc-km-gkk-ikon-dugme' : ''}`}
     >
       <Simge ad="printer" />{yazi}
@@ -44,6 +46,11 @@ const basilamaz = (b: Baski): string => `Etiket Basılacaklar'da (${b.basim.eksi
 // Teslim etiketi parçayla gider, eskisinin yerini almaz: kabul edilen parçadan hatalı etiketi sökülür.
 const basildi = (b: Baski): string => (b.tur === 'teslim' ? `Teslim etiketi basıldı: ${b.ad}` : `Etiket basıldı, eskisinin üstüne yapıştırın: ${b.ad}`);
 const basilmadi = (b: Baski, s: BasimSonucu): string => basilmadiMetni(`${b.tur === 'teslim' ? 'Teslim etiketi' : 'Etiket'} (${b.ad})`, s, false);
+
+// Bir satırın bütün etiketleri: tür başına tek düğme.
+export function EtiketSimgeleri({ etiketler }: { etiketler: readonly KararEtiketi[] }) {
+  return [...new Set(etiketler.map((e) => e.tur))].map((tur) => { const kendi = etiketler.filter((e) => e.tur === tur); return <EtiketSimgesi key={tur} tur={tur} id={kendi.map((e) => e.id)} ad={adlar(kendi)} ikon />; });
+}
 
 // 5678: karar yazılınca parçanın yeni etiketi kendiliğinden basılır. Baskı kararın cevabında bir kez başlar ve bileşenden bağımsız yürür:
 // panel sıradaki işe geçse, kapansa ya da yeniden çizilse de ikinci kez basılmaz. Yazıcının cevabı kararı geri almaz.

@@ -3,6 +3,7 @@ import { KaydaBagliFormlar } from '../../../formlar/disari.ts';
 import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
+import { useKararEtiketi } from '../karar-etiketi.tsx';
 import { bugun } from '../kurallar.ts';
 import { CIDDIYET, HATA, KAYNAK } from '../sabitler.ts';
 import type { Ncr } from '../tipler.ts';
@@ -51,6 +52,7 @@ export function NcrFormu(p: Ozellikler) {
 function NcrIcerigi({ veri, yetki, acik, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Ncr> }) {
   const komut = useKmKomutu();
   const { bildir } = useBildirim();
+  const { bildirimle: etiketle } = useKararEtiketi();
   const sorular = useKarantinaSorulari();
   const { kayit: rec, kimlik: rid } = acik;
 
@@ -79,6 +81,7 @@ function NcrIcerigi({ veri, yetki, acik, kapat }: Omit<Ozellikler, 'rec'> & { ac
     const yazildi = 'Uygunsuzluk güncellendi';
     if (sonuc.bilgi) bildir('tamam', `${yazildi}. ${sonuc.bilgi}`, { sure: AYIRMA_BILGISI_MS });
     else bildir('tamam', yazildi);
+    etiketle(sonuc.etiketler);
     kapat();
     return true;
   };
