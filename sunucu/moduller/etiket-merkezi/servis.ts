@@ -28,8 +28,9 @@ import {
   BEKLEYEN_GUN, basilmamaIletisi, basimIzi, basimSayilirMi, cikmadiIsaretlenebilir, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, hataliEtiketHalleri, basimGunu, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeEtiketiGirdisi, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, sonra,
 } from './kurallar.ts';
 import { gkkOzetleri } from './gkk-ozeti.ts';
-import { hataliKunyeleri, malzemeKunyeleri, uretimKunyeleri, type UretimEtiketiSatiri } from './kunye.ts';
-import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
+import { hataliKunyeleri, koliKunyeleri, malzemeKunyeleri, refakatKunyeleri, uretimKunyeleri, type RefakatEtiketiSatiri, type UretimEtiketiSatiri } from './kunye.ts';
+import { adliKunye, rafKunyesi } from './kunye-kurallar.ts';
+import { ORTAK_CIZIMLER } from './tablo-cizimleri.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
   atlamaEkle, azOnceBasilanlar, basimZamanlari, baskiEkle, dusumBaskisiOku, dusumEkle, varsayilanSablonEkle, varsayilanSablonlariOku, etiketTurleriOku, sablonOlculeriOku, sablonOlcusuEkle, sonAtlamalar, sonBaskilar, sonBasimlar, yaziciEkle, yaziciGuncelle, yaziciOku, yaziciVarMi, yaziciYazanlari, yazicilariOku, type YaziciYazimi,
@@ -208,14 +209,15 @@ async function kayitDegerleri(db: Db, k: KayitSecimi, anahtar: string, okuyan: K
 
 // Üretim malzemesinin etiketi: ortak künyeli çizimde iş, proje, ham madde lotu ve GKK'sı eklenir.
 async function uretimKayitlari(db: Db, anahtar: string, okuyan: Kullanici | null, satirlar: readonly (KayitDegeri & Pick<UretimEtiketiSatiri, 'parca' | 'son'>)[]): Promise<Map<number, KayitDegeri[]>> {
-  const kunyeler = KUNYE_CIZIMLERI.has(anahtar) ? await uretimKunyeleri(db, okuyan, satirlar) : [];
+  const kunyeler = ORTAK_CIZIMLER.has(anahtar) ? await uretimKunyeleri(db, okuyan, satirlar) : [];
   return tekli(new Map(satirlar.map(({ parca: _parca, son: _son, ...d }, i) => [d.id, { ...d, degerler: { ...d.degerler, ...kunyeler[i] } }])));
 }
+const adiyla = (d: AlanDegerleri): AlanDegerleri => ({ ...d, ...adliKunye(d) });
 const tekli = (m: Map<number, KayitDegeri>): Map<number, KayitDegeri[]> => new Map([...m].map(([id, d]) => [id, [d]]));
 
 // okuyan: müşterinin malında müşterinin adı yalnız onu görebilene yazılır.
 async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kullanici | null = null): Promise<Map<number, KayitDegeri[]>> {
-  const kunyeli = KUNYE_CIZIMLERI.has(anahtar);
+  const kunyeli = ORTAK_CIZIMLER.has(anahtar);
   if (k.tur === 'konum') {
     const kodlar = await konumAdlari(db, k.idler);
     return tekli(new Map([...kodlar].map(([id, kod]) => [id, { id, baslik: kod, degerler: konumDegerleri(kod, new Date()) }])));
@@ -225,7 +227,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     // Konumu açılmamış istasyonun teslim kodu yoktur; boş QR basılmaz, eksik sayılır.
     const konumlar = await istasyonKonumlari(db, k.idler);
     const adlar = await istasyonAdlari(db, [...konumlar.keys()]);
-    return tekli(new Map([...konumlar].map(([id, { kod }]) => [id, { id, baslik: kod, degerler: istasyonDegerleri(kod, adlar.get(id) ?? null, new Date()) }])));
+    return tekli(new Map([...konumlar].map(([id, { kod }]) => [id, { id, baslik: kod, degerler: adiyla(istasyonDegerleri(kod, adlar.get(id) ?? null, new Date())) }])));
   }
   if (k.tur === 'kalite-durum') {
     // Kimlik bakiye satırıdır; boş, lotsuz ya da olmayan satır eksik sayılır. Deftere de bakiye satırı yazılır.
@@ -246,15 +248,19 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     const revizyonlar = await emirlerinParcaRevizyonlari(db, emirIdler);
     const lotlar = await sevkKalemlerininLotlari(db, kalemler.flatMap((x) => (x.kaynak === 'urun' && x.uretimEmriId !== null ? [{ ...x, uretimEmriId: x.uretimEmriId }] : [])));
     const toplam = k.koli?.sayi ?? 1;
-    return new Map(kalemler.map((x) => {
+    const satirlar = kalemler.flatMap((x) => {
       const emirNo = x.uretimEmriId === null ? null : emirAdlari.get(x.uretimEmriId) ?? null;
       const kayit = { ...x, revizyon: x.uretimEmriId === null ? null : revizyonlar.get(x.uretimEmriId)?.kod ?? null, lotlar: lotlar.get(x.kalemId) ?? [] };
       const m = x.malzemeNo === null ? null : malzemeler.get(x.malzemeNo) ?? null;
       const baslik = [x.firmaAdi, emirNo ?? x.belgeNo].filter(Boolean).join(' ') || `Kalem ${x.kalemId}`;
-      return [x.kalemId, Array.from({ length: toplam }, (_, i) => ({
-        id: x.kalemId, baslik, degerler: sevkKoliDegerleri(kayit, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
-      }))];
-    }));
+      return Array.from({ length: toplam }, (_, i) => ({
+        ...x, id: x.kalemId, baslik, degerler: sevkKoliDegerleri(kayit, emirNo, m, i + 1, toplam, k.koli?.ici ?? null, new Date()),
+      }));
+    });
+    const kunyeler = kunyeli ? await koliKunyeleri(db, okuyan, satirlar) : [];
+    const kolileri = new Map<number, KayitDegeri[]>(kalemler.map((x) => [x.kalemId, []]));
+    satirlar.forEach(({ id, baslik, degerler }, i) => kolileri.get(id)!.push({ id, baslik, degerler: { ...degerler, ...kunyeler[i] } }));
+    return kolileri;
   }
   if (k.tur === 'teslim') {
     // 4404: olmayan ve (4871) iptal edilen teslim basılmaz (eksik); deftere teslimin kimliği yazılır, başlık teslim no.
@@ -289,7 +295,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
   }
   if (k.tur === 'malzeme') {
     const ozetler = await malzemeOzetleri(db, k.idler);
-    return tekli(new Map([...ozetler].map(([id, o]) => [id, { id, baslik: o.kod, degerler: malzemeDegerleri(o, new Date()) }])));
+    return tekli(new Map([...ozetler].map(([id, o]) => [id, { id, baslik: o.kod, degerler: adiyla(malzemeDegerleri(o, new Date())) }])));
   }
   // Lot, mal kabul ve refakat kartı tek kayıt okur; sorgular sırayla gider (aynı istemciye eşzamanlı sorgu verilmez).
   const sonuc = new Map<number, KayitDegeri[]>();
@@ -297,13 +303,15 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string, okuyan: Kul
     // İptal kart, olmayan kart ve (5346) hatalı parçanın lotu basılmaz (eksik); kartın emri iptalse emrin kuralı (409) bütün baskıyı durdurur. Deftere emrin
     // refakat kartı yazılır (3598): `id` partinin kimliği (basım partiye yazılır), başlık partinin etiketi (emir no-P sıra).
     const basim = new Date();
-    for (const id of k.idler) {
+    const satirlar: (RefakatEtiketiSatiri & { id: number })[] = [];
+    for (const id of new Set(k.idler)) {
       const r = await refakatPartisi(db, id);
       if (r === null || r.durum === 'iptal' || hataliParcaLotuMu(r.uretimLot?.no ?? null)) continue;
       const kart = await refakatKarti(db, r.uretimEmriId).catch((h: unknown) => { if (h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI') return null; throw h; });
-      if (kart) sonuc.set(id, [{ id, baslik: r.uretimLot?.no ?? r.etiket, degerler: refakatPartisiDegerleri(kart, r, r, basim) }]);
+      if (kart) satirlar.push({ id, r, kart, degerler: refakatPartisiDegerleri(kart, r, r, basim) });
     }
-    return sonuc;
+    const kunyeler = kunyeli ? await refakatKunyeleri(db, okuyan, satirlar) : [];
+    return tekli(new Map(satirlar.map(({ id, r, degerler }, i) => [id, { id, baslik: r.uretimLot?.no ?? r.etiket, degerler: { ...degerler, ...kunyeler[i] } }])));
   }
   if (k.tur === 'hatali-parca') {
     // Başlık parçanın emri ve işlemidir; deftere hatalı kaydın kimliği yazılır.
@@ -387,7 +395,8 @@ async function rafKayitlari(db: Db, idler: readonly number[]): Promise<Map<numbe
   const secili = await kullanimdakiRaflar(db, new Set(idler));
   return new Map(secili.map((r) => {
     const o = r.olcu;
-    return [r.id, { id: r.id, baslik: r.kod, degerler: rafDegerleri({ kod: r.kod, ad: r.ad, depo: r.depo, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date()) }];
+    const degerler = rafDegerleri({ kod: r.kod, ad: r.ad, depo: r.depo, salonKodu: o?.salonKodu ?? null, bolmeSayisi: o?.bolme ?? 0, katSayisi: o?.kat ?? 0 }, new Date());
+    return [r.id, { id: r.id, baslik: r.kod, degerler: { ...degerler, ...rafKunyesi(degerler) } }];
   }));
 }
 

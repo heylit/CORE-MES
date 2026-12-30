@@ -628,6 +628,8 @@ export interface RefakatPartisiOzeti {
   lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
   // 4348 A2: kartın adedi (3337-3 a; eski kartta null; üretim lotunda bölünen ve kaliteye ayrılan düşer, 4694) ve hammaddenin adı, basılı kartta görünür.
   adet: number | null; malzemeAd: string | null;
+  // 5702: kartın ham madde lotu; lotsuz kartta partiId null.
+  malzemeId: number; partiId: number | null;
   // 4620 D2b: üretim lotu numarası ve doğarken donan MM ve rota revizyonu; eski kartta null. Lotsuz hammaddeden doğan lotta lotNo null.
   uretimLot: UretimLotuKunyesi | null;
 }
@@ -678,7 +680,7 @@ export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisi
   return {
     id: refakat.id, uretimEmriId: refakat.uretimEmriId, etiket: refakat.etiket, qr: refakat.qr, durum: refakat.durum,
     lotNo: refakat.lotNo, tedarikciPartiNo: refakat.tedarikciPartiNo, dokumNo: refakat.dokumNo, sertifikaNo: refakat.sertifikaNo,
-    adet: refakat.adet, malzemeAd: refakat.malzemeAd, uretimLot,
+    adet: refakat.adet, malzemeAd: refakat.malzemeAd, malzemeId: refakat.malzemeId, partiId: refakat.partiId, uretimLot,
   };
 }
 

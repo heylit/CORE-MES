@@ -1,13 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { ACIK_EMIR_DURUMLARI, type HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ACIK_EMIR_DURUMLARI, type HataliKaydiOzeti, type RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisSatirlari, siparisSatirlarininEmri } from '../satin-alma/disari.ts';
-import { etiketHammaddeleri, iadelerinAsilLotlari, lotlarinIsleri, malzemelerinAyrilanlari, uretimYeriMi, type EtiketParcasi } from '../stok/disari.ts';
+import { etiketHammaddeleri, iadelerinAsilLotlari, lotlarinIsleri, malzemelerinAyrilanlari, uretimYeriMi, type EtiketParcasi, type RefakatPartisiOzeti } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinProjeleri, emirMalzemeleri, emirNolari } from '../uretim-emirleri/disari.ts';
 import { gkkOzetleri } from './gkk-ozeti.ts';
-import { hataliKunyesi, malzemeKunyesi, projeYazisi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi, type LotunKaynagi } from './kunye-kurallar.ts';
+import { hataliKunyesi, koliKunyesi, malzemeKunyesi, projeYazisi, refakatKunyesi, uretimKunyesi, type EtiketIsi, type KaynakGirdisi, type LotunKaynagi } from './kunye-kurallar.ts';
 import type { AlanDegerleri, MalzemeEtiketiGirdisi } from './kurallar.ts';
 
 // 5702: ortak künyenin iş, proje, ham madde lotu, GKK ve ayrılan bilgisi sahiplerinden okunur. Okumalar topludur: sorgu sayısı etiket sayısıyla
@@ -106,4 +106,28 @@ export async function malzemeKunyeleri(db: Db, okuyan: Kullanici | null, satirla
       ayrilanlar: (ayrilanlar.get(s.e.malzemeId) ?? []).map((a) => ({ emirNo: a.emirNo ?? `İş ${a.emirId}`, miktar: a.miktar })),
     }, basim);
   });
+}
+
+// Koli başına bir satır: kalemin kolileri aynı işi ve projeyi taşır.
+export interface KoliEtiketiSatiri { uretimEmriId: number | null; belgeNo: string | null; tarih: string | null; degerler: AlanDegerleri }
+export async function koliKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly KoliEtiketiSatiri[]): Promise<AlanDegerleri[]> {
+  const isler = await etiketIsleri(db, okuyan, tekil(satirlar.map((s) => s.uretimEmriId)));
+  return satirlar.map((s) => koliKunyesi(s.degerler, { is: isler.get(s.uretimEmriId ?? 0) ?? null, belgeNo: s.belgeNo, tarih: s.tarih }));
+}
+
+export interface RefakatEtiketiSatiri { kart: RefakatKartiCevabi; r: RefakatPartisiOzeti; degerler: AlanDegerleri }
+// Kartın lotu kendi ham madde lotudur, işin öteki lotları karışmaz. Lotu yazılmamış kartta ürünün ham maddesi işinden aranır.
+export async function refakatKunyeleri(db: Db, okuyan: Kullanici | null, satirlar: readonly RefakatEtiketiSatiri[]): Promise<AlanDegerleri[]> {
+  if (satirlar.length === 0) return [];
+  const emirler = tekil(satirlar.map((s) => s.r.uretimEmriId));
+  const isler = await etiketIsleri(db, okuyan, emirler);
+  const urunler = await emirMalzemeleri(db, emirler);
+  const kaynak = await kaynaklar(db, satirlar.map(({ r }) => {
+    if (r.partiId !== null) return { malzemeId: r.malzemeId, statuId: null, partiId: r.partiId, uretimEmriId: null };
+    const urunNo = urunler.get(r.uretimEmriId)?.malzemeNo ?? null;
+    return urunNo === null ? null : { malzemeId: urunNo, statuId: null, partiId: null, uretimEmriId: r.uretimEmriId };
+  }));
+  return satirlar.map((s, i) => refakatKunyesi(s.degerler, {
+    is: isler.get(s.r.uretimEmriId) ?? null, urunKod: s.kart.urun.kod, kod: s.r.qr, emirAdedi: s.kart.adet, rotaRevizyonu: s.r.uretimLot?.rotaRevizyonu ?? null, kaynak: kaynak[i]!.kaynak,
+  }));
 }

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
-import type { Db } from '#cekirdek/db.ts';
 import type { KayitCiktiCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { kunyeOrtami, PROJE } from './etiket-kunyesi-ortak.test.ts';
+import { kunyeOrtami, PROJE, sorguSayisi } from './etiket-kunyesi-ortak.test.ts';
 import { hataliKarariVer } from './moduller/uretim-emirleri/disari.ts';
 import { teslimEtiketleri } from './moduller/stok/disari.ts';
 
@@ -87,6 +86,19 @@ describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
     assert.equal((await etiket('teslim-100x100', 'teslim', ts))['PROJE'], PROJE);
   });
 
+  test('K18, K22: koli etiketinde iş ve projesi, projeleri göremeyende yalnız kodu; ham maddenin GKK\'sı yazmaz; işi olmayan kalemde nedeni', async () => {
+    const k = await isi();
+    const kalem = async (emir: number | null) => (await s().tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, aciklama, elle_turu, yer_metni) SELECT $3, 'gidis', $2, malzeme_no, 9, 'ORN', $4, CASE WHEN $4::text IS NULL THEN NULL ELSE 'ORN' END FROM uretim_emri WHERE id = $1 RETURNING id::int AS id",
+      [k.id, emir, emir === null ? 'elle' : 'urun', emir === null ? 'diger' : null]))!.id;
+    const isli = await kalem(k.id), e = await etiket('sevk-koli-100x100', 'sevk-koli', isli);
+    assert.deepEqual([e['EMİR NO'], e['PROJE'], e['KALEM TOPLAMI'] ?? e['KOLİ İÇİ'], e['LOT NO']], [await emirNo(k.id), PROJE, '9 adet', 'Lot bilinmiyor']);
+    assert.ok(!Object.keys(e).some((ad) => /GKK|AYRILAN/.test(ad)), Object.keys(e).join(', '));
+    await t.kisiEkle('sevkci', 'vardiya_sorumlusu');
+    assert.equal((await etiket('sevk-koli-100x100', 'sevk-koli', isli, 'sevkci'))['PROJE'], 'EP.PROJE');
+    const issiz = await etiket('sevk-koli-100x100', 'sevk-koli', await kalem(null));
+    assert.deepEqual([issiz['EMİR NO'], issiz['PROJE'], issiz['SEVK TARİHİ']], ['İşe bağlı değil', 'Projesiz', 'Belli değil']);
+  });
+
   test('K20: sorgu sayısı basılan etiket ve iş sayısıyla büyümez', async () => {
     const teslimler: number[] = [], bakiyeler: number[] = [];
     for (let i = 0; i < 4; i++) {
@@ -107,14 +119,7 @@ describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
     assert.ok(bir > 5, String(bir));
     assert.equal(await say('malzeme-durum-100x100', 'kalite-durum', bakiyeler), bir);
     // Teslimin kendi okuması kayıt başınadır; künyenin eklediği sayı sabittir.
-    const teslimOkumasi = (idler: number[]): Promise<number> => t.tx(async (db) => {
-      let n = 0;
-      await teslimEtiketleri(new Proxy(db, { get: (h, ad, al) => {
-        const d = Reflect.get(h, ad, al) as unknown;
-        return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
-      } }) as Db, idler);
-      return n;
-    });
+    const teslimOkumasi = (idler: number[]): Promise<number> => t.tx((db) => sorguSayisi(db, (o) => teslimEtiketleri(o, idler)));
     const eki = async (idler: number[]): Promise<number> => await say('teslim-100x100', 'teslim', idler) - await teslimOkumasi(idler);
     assert.equal(await eki(teslimler), await eki(teslimler.slice(0, 1)));
   });

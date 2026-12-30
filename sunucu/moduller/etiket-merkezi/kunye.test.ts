@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_KENAR_MODUL, type OnizlemeOgesi, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { IZGARALAR, KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
+import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
 import { hataliKunyesi, kaynakGozleri, projeYazisi, uretimKunyesi } from './kunye-kurallar.ts';
-import { kodModulu, metinGenisligi, SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
+import { kodModulu, SATIR_BASI, sablonHatalari, yerlesim, type AlanDegerleri } from './kurallar.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER, SERIT_SABLONLARI } from './sablonlar.ts';
-import { AYRILAN_YOK, COK_UZUN_IS, HATALI, hataliOrnegi, IS, KAYNAKLAR, KUNYE_ORNEKLERI, lot, malzemeOrnegi, teslimOrnegi, URETIM_LOTU, UZUN_IS } from './test-ortak.ts';
+import { AYRILAN_YOK, boyu, COK_UZUN_IS, HATALI, hataliOrnegi, IS, KAYNAKLAR, KUNYE_ORNEKLERI, lot, malzemeOrnegi, metinler, teslimOrnegi, URETIM_LOTU, UZUN_IS, yaziKusurlari } from './test-ortak.ts';
 import { KOMUT_URETICILERI } from './yazici-dili.ts';
 
 const sablon = (anahtar: string): Sablon => HAZIR_SABLONLAR.find((s) => s.anahtar === anahtar)!;
 const kunyeliler = [...KUNYE_CIZIMLERI.keys()].map(sablon);
-const boyu = (s: Sablon) => IZGARALAR[`${s.genislik}x${s.yukseklik}` as keyof typeof IZGARALAR];
 const cizilenler = KUNYE_ORNEKLERI.flatMap(([tasarim, ad, d]) => ['100x100', '100x50'].map((o) => {
   const s = sablon(`${tasarim}-${o}`);
   return { ad: `${ad} ${o}`, s, d, ogeler: yerlesim(s, d, false) };
 }));
-type Metin = Extract<OnizlemeOgesi, { tur: 'metin' }>;
-const metinler = (l: readonly OnizlemeOgesi[]): Metin[] => l.flatMap((o) => (o.tur === 'metin' ? [o] : []));
 const yazilar = (l: readonly OnizlemeOgesi[]): string[] => metinler(l).map((o) => o.satirlar.join(' '));
 const kodu = (l: readonly OnizlemeOgesi[]) => { const k = l.find((o) => o.tur === 'kod'); assert.ok(k?.tur === 'kod'); return k; };
 
@@ -55,21 +52,7 @@ describe('5702 künye çizimi: ızgara', () => {
 
 describe('5702 künye çizimi: basılan etiket', () => {
   test('hiçbir örnekte yazı kesilmez, 1,4 mm altına inmez, gözünden taşmaz ve başka yazıya binmez', () => {
-    for (const { ad, s, ogeler } of cizilenler) {
-      const l = metinler(ogeler).map((o) => ({ o, x1: o.x + Math.max(...o.satirlar.map((m) => metinGenisligi(m, o.yaziMm, o.kalin))), y1: o.y + o.satirlar.length * o.yaziMm * 1.2 }));
-      const kenar = boyu(s).olcu.kenar;
-      for (const { o, x1, y1 } of l) {
-        const ne = `${ad}: ${o.satirlar.join(' / ')}`;
-        assert.ok(o.satirlar.every((x) => !x.endsWith('...')), `${ne} kesik`);
-        assert.ok(o.yaziMm >= 1.4 - 1e-9, `${ne} ${o.yaziMm} mm`);
-        assert.ok(x1 <= s.genislik - kenar + 0.01 && y1 <= s.yukseklik - kenar + 0.01, `${ne} taşıyor`);
-      }
-      for (const a of l) for (const b of l) {
-        if (a === b || a.o.y > b.o.y) continue;
-        const biner = a.o.x < b.x1 - 0.05 && b.o.x < a.x1 - 0.05 && b.o.y < a.y1 - 0.3;
-        assert.ok(!biner, `${ad}: "${a.o.satirlar.join(' / ')}" ile "${b.o.satirlar.join(' / ')}"`);
-      }
-    }
+    for (const { ad, s, ogeler } of cizilenler) assert.deepEqual(yaziKusurlari(s, ogeler), [], ad);
   });
 
   test('T7: hiçbir göz boş kalmaz; gözün adı varsa değeri de vardır', () => {

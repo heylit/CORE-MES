@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import type { Db } from '#cekirdek/db.ts';
 import type { KayitCiktiCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import type { Dizi } from './moduller/stok/elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './moduller/stok/hatali-parca-elle-ortak.test.ts';
 
 // etiket-kunyesi*.test.ts'in ortak kurulumu: etiket ekranın okuduğu uçtan alınır. Veriler uydurmadır.
 export const PROJE = 'EP.PROJE · Deneme proje';
+// Okumanın gönderdiği sorgu sayısı.
+export async function sorguSayisi(db: Db, oku: (db: Db) => Promise<unknown>): Promise<number> {
+  let n = 0;
+  await oku(new Proxy(db, { get: (h, ad, al) => {
+    const d = Reflect.get(h, ad, al) as unknown;
+    return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+  } }) as Db);
+  return n;
+}
 export function kunyeOrtami(ad: string, lotlu = false) {
   const t = hataliElleOrtami(ad, { lotlu });
   const s = () => t.o().sahip;
