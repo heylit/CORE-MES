@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
-import { ayniSatir, payBolustur, payKalemleri, type GirdiPayi, type PayKalemi } from '../hatali-pay-kurallar.ts';
+import { ayniSatir, payBolustur, payKalemleri, type GirdiPayi, type KarmaPay, type PayKalemi } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { ayrilaniBirak } from './ayrilan-birak.ts';
@@ -60,7 +60,7 @@ export async function adimdakiParcaPayi(db: Db, uretimEmriId: number, isEmriId: 
 }
 
 // Lotun bu istasyonda, yoksa bulunduğu yerde boşta duran satırlarından adımın girdi payı. Adımın girdisi çözülemiyorsa null (stok tutulmayan iş), yetmiyorsa eksik.
-export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: number; isEmriId: number; adet: number; konumId: number | null; kirmizi?: boolean | null }): Promise<ReturnType<typeof payKalemleri> | null> {
+export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: number; isEmriId: number; adet: number; konumId: number | null; kirmizi?: boolean | KarmaPay | null }): Promise<ReturnType<typeof payKalemleri> | null> {
   const pay = await adimdakiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet) ?? await reworktekiParcaPayi(db, g.uretimEmriId, g.isEmriId, g.adet);
   if (pay === null) return null;
   const partiler = await sorgular.lotPartileri(db, g.kaynakId), malzemeler = new Set(partiler.map((p) => p.malzemeId));
@@ -135,9 +135,16 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
   const duran = await duranPay(db, hataliId);
   if (duran.length === 0) return [];
   const kokenler = await sorgular.hataliPayiKokeni(db, hataliId);
-  const donusler = duran.map((t) => {
-    const koken = kokenler.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
-    return { ...t, hedefKonumId: konumId ?? koken?.konumId ?? t.konumId, hedefKalite: koken?.kalite ?? 'serbest' as const };
+  const kirmizilar = await sorgular.hataliPayininKirmizisi(db, hataliId);
+  const donusler = duran.flatMap((t) => {
+    const kokeni = kokenler.filter((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId), [koken] = kokeni;
+    const donus = (miktar: bigint, hedefKalite: KaliteDurumu) => ({ ...t, miktar, hedefKonumId: konumId ?? koken?.konumId ?? t.konumId, hedefKalite });
+    const oteki = kokeni.find((k) => k.kalite !== 'red'), kirmizi = kirmizilar.find((k) => k.malzemeId === t.malzemeId && k.statuId === t.statuId);
+    if (oteki === undefined || kirmizi === undefined || !kokeni.some((k) => k.kalite === 'red')) return [donus(t.miktar, koken?.kalite ?? 'serbest')];
+    // 5686: pay iki kaliteden ayrılmış; önce kırmızısı döner, aynı parçanın öteki satırı ve öteki lotu kalanını alır.
+    const kalan = binde(kirmizi.miktar), red = kalan <= 0n ? 0n : kalan < t.miktar ? kalan : t.miktar;
+    kirmizi.miktar = bindenMetin(kalan - red);
+    return [donus(red, 'red'), donus(t.miktar - red, oteki.kalite)].filter((d) => d.miktar > 0n);
   });
   await siraliKilitle(db, ...duran.map((t) => ({ malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: t.kalite })));
   const donen: PayKalemi[] = [];
@@ -147,7 +154,7 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
       malzemeId: t.malzemeId, konumId: t.konumId, hedefKonumId: t.hedefKonumId, kaynakParti: t.partiId, hedefParti: partiId, miktar: bindenMetin(t.miktar), uretimEmriId: kaynak.uretimEmriId,
       aciklama: `Kalite kararı · ${kaynak.lotNo}`, statuId: t.statuId, kalite: t.kalite, hedefKalite: t.hedefKalite,
     });
-    const onceki = donen.find((d) => d.partiId === partiId && d.statuId === t.statuId && d.konumId === t.hedefKonumId);
+    const onceki = donen.find((d) => d.partiId === partiId && d.statuId === t.statuId && d.konumId === t.hedefKonumId && d.kalite === t.hedefKalite);
     if (onceki !== undefined) onceki.miktar += t.miktar;
     else donen.push({ malzemeId: t.malzemeId, statuId: t.statuId, miktar: t.miktar, partiId, konumId: t.hedefKonumId, kalite: t.hedefKalite });
   }

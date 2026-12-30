@@ -36,11 +36,11 @@ export function ayiklamaOrtami(onek: string) {
     return secim;
   };
   // İşin OP 10'da sayılmış 8 parçası. Adımlar: R4 ret; K4 kabul, K4:1 yalnız ikinci reddin kabulü; Y4 kabul edilmiş lotun yeniden
-  // kabulü (5572: önce kalkacak sayılır; açık uygunsuzluk tutuyorsa "tutuyor", kalkacak yoksa "yok" yazılır, kabul yapılmaz); H3 hatalı ayır, dK3 sıradaki hatalının kararı (K kabul,
+  // kabulü (5572: önce kalkacak sayılır; açık uygunsuzluk tutuyorsa "tutuyor", kalkacak yoksa "yok" yazılır, kabul yapılmaz); H3 hatalı ayır, dK3 sıradaki hatalının kararı, dK1k yalnız birine (K kabul,
   // S şartlı, W rework, R red, I kaydın iptali); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden, AP2 bekleyenden), aK "Kullan" (aK0 hiç bırakmadan), aH "Hurda" ile
   // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; J8 işin adedi (OP 10 bitmiş; J20'de sürüyor), O12 OP 10'dan böl, mW kol rework'e verilen parçanın koludur, M3 işi böl, mH3 koldan hatalı ayır, mT3 kolda say, mR3, mK3, mY3 kolun lotunun kararı, D5 sekizi 5 ve 3 olarak partilere dağıt (kol ilk partidir), mM1 onu böl (sonraki kararlar yeni kolundur), MI kolun iptali, MB kolun ana işe katılması; B2 başka nedenle kırmızı, P2 kararını bekler; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır, Z son ayrılanı başka işin yap; U3 son adımda say (U-1 azalt).
   const kos = async (lotlu: boolean, dizi: string, izle?: Izleyici, sonAdim = false, alinca?: Alinca): Promise<Sonuc> => {
-    const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0, ...(alinca === undefined ? {} : { alinca }) }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], kolRed: string[] = [], hatalilar: number[] = [];
+    const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0, ...(alinca === undefined ? {} : { alinca }) }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], kolRed: string[] = [], hatalilar: number[] = [], kolunHatalilari = new Set<number>();
     if (sonAdim) await t.o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [x.a.id]);
     const lotun = { uretimEmriId: x.a.id, isEmriId, istasyonId: x.a.ist.id, kisiId: y.id }, statuId = t.statu.get(10)!;
     const aciklar: { k: string; g: { lot: string; miktar: number }; surum: number }[] = [], uyarilar: string[] = [], kabuller: (number | string)[] = [];
@@ -96,9 +96,15 @@ export function ayiklamaOrtami(onek: string) {
         }
         if (o.startsWith('mT')) { await t.adimaSay({ ...x.a, id }, 20, n); return; }
         hatalilar.push((await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: Number(o.slice(2)), isEmriId: kolAdimi }))).kayitId);
-      } else if (o === 'dI') await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(x.a.id)}/hatali-kayitlari/${String(hatalilar.shift()!)}/iptal`));
+        kolunHatalilari.add(hatalilar.at(-1)!);
+      } else if (o === 'dI') {
+        const kayitId = hatalilar.shift()!;
+        await t.olur(t.istek('operator', 'POST', `/uretim-emirleri/${String(kolunHatalilari.has(kayitId) ? kol!.uretimEmriId : x.a.id)}/hatali-kayitlari/${String(kayitId)}/iptal`));
+      }
       else if (o.startsWith('d')) {
-        const s = await t.tx((db) => hataliKarariVer(db, y, hatalilar.shift()!, { karar: KARARLAR[o[1] as keyof typeof KARARLAR], not: 'ORN not', ncrKimlik: null }));
+        const kayitId = hatalilar.shift()!, beklenenAdet = (await t.o().sahip.sorgu<{ adet: number }>('SELECT adet FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [kayitId]))[0]!.adet;
+        const s = await t.tx((db) => hataliKarariVer(db, y, kayitId, { karar: KARARLAR[o[1] as keyof typeof KARARLAR], not: 'ORN not', ncrKimlik: null, beklenenAdet, ...(o.endsWith('k') ? { adet: Number.parseInt(o.slice(2), 10) } : {}) }));
+        if (s.kalan !== null) hatalilar.unshift(s.kalan.kayitId);
         if (s.uyari !== null) uyarilar.push(s.uyari);
       } else if (/^A[RP]/.test(o)) await kayit(n, kirmizidan(n, o[1] === 'P' ? 'karar_bekliyor' : 'kirmizi'), null);
       else if (o.startsWith('A')) await kayit(n, t.isli(n), null);
