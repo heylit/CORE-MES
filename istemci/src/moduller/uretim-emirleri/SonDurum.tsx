@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SON_DURUM_EN_COK } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
-import type { ElleYazilanStatu, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimSonDurumGovdesi, ElleYazilanStatu, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, DurumKutusu, Pencere, Secim, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ELLE_YAZILIR, STATU } from './adim-durumu.ts';
+import { anahtarlar } from './anahtarlar.ts';
 import './son-durum.css';
 
 // 4293: emir başına son durum notu. Yazmak hiçbir adımın statüsünü değiştirmez; geçmiş silinmez, Temizle metinsiz kayıttır.
-export const sonDurumUcu = (emirId: number) => `/uretim-emirleri/${String(emirId)}/son-durum`;
+// 5656: adımın notu aynı pencere ve aynı zincirdir; nedeni yoktur (adımın kendi durumu vardır).
+export const sonDurumUcu = (emirId: number, isEmriId: number | null = null) => (isEmriId === null
+  ? `/uretim-emirleri/${String(emirId)}/son-durum` : `/adimli-emirler/${String(emirId)}/is-emirleri/${String(isEmriId)}/son-durum`);
 
-const sonDurumAnahtari = (emirId: number) => ['uretim-emirleri', 'son-durum', emirId] as const;
-const useSonDurumGecmisi = (emirId: number, acik = true) =>
-  useQuery({ queryKey: sonDurumAnahtari(emirId), queryFn: () => api.get<SonDurumGecmisiCevabi>(sonDurumUcu(emirId)), enabled: acik });
+const sonDurumAnahtari = (emirId: number, isEmriId: number | null = null) => ['uretim-emirleri', 'son-durum', emirId, isEmriId] as const;
+const useSonDurumGecmisi = (emirId: number, isEmriId: number | null = null) =>
+  useQuery({ queryKey: sonDurumAnahtari(emirId, isEmriId), queryFn: () => api.get<SonDurumGecmisiCevabi>(sonDurumUcu(emirId, isEmriId)) });
 
 // Emir sayfasının özet kutusu: güncel not geçmişin ilk kaydıdır (metinsizse temizlenmiştir).
 export function SonDurumOzeti({ emirId, emirNo, yazabilir }: { emirId: number; emirNo: string; yazabilir: boolean }) {
@@ -37,9 +40,10 @@ export function SonDurumOzeti({ emirId, emirNo, yazabilir }: { emirId: number; e
   );
 }
 
-export function SonDurumSatiri({ sonDurum, yazabilir }: { sonDurum: SonDurum | null | undefined; yazabilir: boolean }) {
+// kisa: tablo hücresi; sütun başlığı ne yazılacağını zaten söyler.
+export function SonDurumSatiri({ sonDurum, yazabilir, kisa = false }: { sonDurum: SonDurum | null | undefined; yazabilir: boolean; kisa?: boolean }) {
   if (sonDurum === null || sonDurum === undefined || sonDurum.metin === null) {
-    return yazabilir ? <span className="tc-am-sd-yaz"><Simge ad="plus" boyut="k" />Son durum yaz</span> : <span className="tc-am-sd-bos">-</span>;
+    return yazabilir ? <span className="tc-am-sd-yaz"><Simge ad="plus" boyut="k" />{kisa ? 'Yaz' : 'Son durum yaz'}</span> : <span className="tc-am-sd-bos">-</span>;
   }
   return (
     <span className="tc-am-sd" title={`${sonDurum.metin} · ${sonDurum.kisiAdi ?? 'kişi'} ${zamanMetni(sonDurum.zaman)}`}>
@@ -55,29 +59,38 @@ interface Ozellikler {
   emirNo: string;
   sonDurum: SonDurum | null | undefined;
   yazabilir: boolean;
+  // Verilirse not o adımındır; emirNo yerine adımın adı yazılır.
+  isEmriId?: number | null;
   kapat: () => void;
 }
 
-export function SonDurumPenceresi({ emirId, emirNo, sonDurum, yazabilir, kapat }: Ozellikler) {
+export function SonDurumPenceresi({ emirId, emirNo, sonDurum: verilen, yazabilir, isEmriId = null, kapat }: Ozellikler) {
   const istemci = useQueryClient();
-  const [metin, metinYaz] = useState(sonDurum?.metin ?? '');
-  const [etiket, etiketYaz] = useState<ElleYazilanStatu | ''>(sonDurum?.etiket ?? '');
+  const [metin, metinYaz] = useState(verilen?.metin ?? '');
+  const [etiket, etiketYaz] = useState<ElleYazilanStatu | ''>(verilen?.etiket ?? '');
   const [mesgul, mesgulYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
-  const gecmis = useSonDurumGecmisi(emirId);
+  const gecmis = useSonDurumGecmisi(emirId, isEmriId);
+  // Kişinin gördüğü son kayıt. Araya başka yazım girdiyse (409) yenisi okunur ve geçmişte görünür; yazılan metin durur, ikinci basış yeninin üstüne yazar.
+  const [sonDurum, sonDurumYaz] = useState(verilen ?? null);
   const yaz = async (temizle: boolean) => {
     mesgulYaz(true); hataYaz(null);
     try {
-      const govde: SonDurumGovdesi = { metin: temizle ? null : metin.trim(), etiket: temizle || etiket === '' ? null : etiket, oncekiId: sonDurum?.id ?? null };
+      const ortak: AdimSonDurumGovdesi = { metin: temizle ? null : metin.trim(), oncekiId: sonDurum?.id ?? null };
+      const govde: AdimSonDurumGovdesi | SonDurumGovdesi = isEmriId === null ? { ...ortak, etiket: temizle || etiket === '' ? null : etiket } : ortak;
       // Uç tekrar korumalıdır; yinelenen tıklama yine de bayat önceki kayıtla 409 alır, iki not yazılmaz.
-      await api.post(sonDurumUcu(emirId), govde, { istekKimligi: yeniIstekKimligi() });
+      await api.post(sonDurumUcu(emirId, isEmriId), govde, { istekKimligi: yeniIstekKimligi() });
       await Promise.all([
         istemci.invalidateQueries({ queryKey: ['uretim-emirleri', 'adim-matrisi'] }),
-        istemci.invalidateQueries({ queryKey: sonDurumAnahtari(emirId) }),
+        istemci.invalidateQueries({ queryKey: anahtarlar.adimDurumu(emirId) }),
+        istemci.invalidateQueries({ queryKey: sonDurumAnahtari(emirId, isEmriId) }),
+        ...(isEmriId === null ? [istemci.invalidateQueries({ queryKey: ['uretim-emirleri', 'liste'] }), istemci.invalidateQueries({ queryKey: ['uretim-emirleri', 'bitenler'] })] : []),
       ]);
       kapat();
     } catch (h) {
       hataYaz(hataIletisi(h, 'Son durum yazılamadı.'));
+      const yeni = (await gecmis.refetch()).data;
+      if (yeni) sonDurumYaz(yeni.kayitlar[0] ?? null);
     } finally {
       mesgulYaz(false);
     }
@@ -93,13 +106,13 @@ export function SonDurumPenceresi({ emirId, emirNo, sonDurum, yazabilir, kapat }
         </>
       ) : undefined}>
       <div className="tc-am-sd-form">
-        <p className="tc-emir-not tc-am-sd-not"><Simge ad="help" boyut="k" /> Emrin geneli için not. Adımların statüsü değişmez.</p>
+        <p className="tc-emir-not tc-am-sd-not"><Simge ad="help" boyut="k" /> {isEmriId === null ? 'Emrin geneli için not. Adımların statüsü değişmez.' : 'Yalnız bu iş emri için not. Durumu değişmez.'}</p>
         {yazabilir && (
           <>
             <CokSatir etiket="Not" rows={3} maxLength={SON_DURUM_EN_COK} value={metin} onChange={(o) => { metinYaz(o.target.value); }}
               ipucu={`${String(metin.length)}/${String(SON_DURUM_EN_COK)}`} />
-            <Secim etiket="Neden bekliyor (isteğe bağlı)" bosSecenek="Neden yok" value={etiket} onChange={(o) => { etiketYaz(o.target.value as ElleYazilanStatu | ''); }}
-              secenekler={ELLE_YAZILIR.map((s) => ({ deger: s, baslik: STATU[s].ad }))} />
+            {isEmriId === null && <Secim etiket="Neden bekliyor (isteğe bağlı)" bosSecenek="Neden yok" value={etiket} onChange={(o) => { etiketYaz(o.target.value as ElleYazilanStatu | ''); }}
+              secenekler={ELLE_YAZILIR.map((s) => ({ deger: s, baslik: STATU[s].ad }))} />}
           </>
         )}
         {yazabilir && sonDurum?.metin != null && <p className="tc-am-sd-ipucu">Temizle son durumu boşaltır; geçmiş silinmez.</p>}

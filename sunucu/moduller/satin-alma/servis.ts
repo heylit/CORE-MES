@@ -726,14 +726,12 @@ async function acilisGonderiminiYaz(db: Db, k: Kullanici, t: TalepYazimi, no: st
   await onayaGonder(db, k, { ...t, no });
 }
 // 1. onayı (planlama) isteyen kategoride talep önce Planlama Müdürü'ne gider, 2. onaycı 1. onaydan sonra haber alır. Hangi onayın istendiği
-// gönderim satırında kalır: ayar sonradan değişse de yoldaki talebin yolu değişmez. Planlama Müdürü'nün kendi gönderdiği talepte 1. onay
-// verilmiş sayılır; dört göz açıkken sayılmaz.
+// gönderim satırında kalır: ayar sonradan değişse de yoldaki talebin yolu değişmez. Gönderenin 1. onay yetkisi olsa da onay kendiliğinden
+// yazılmaz: kendi satırını Onaylar'da görür (bildirimGonder) ve kararı ayrıca verir.
 async function onayaGonder(db: Db, k: Kullanici, t: BildirilenTalep & Pick<TalepYazimi, 'kategori'>): Promise<void> {
   const ister = await planlamaOnayiIster(db, t.kategori ?? null);
   await s.talepOnayiEkle(db, t.id, 'gonder', k.id, '', null, false, null, ister ? 'planlama_bekliyor' : null);
-  const kendi = ister && kendiYetkisi(k, ISLEM.planlamaOnayi) && !(await sistemAyariOku(db, 'satin-alma.dort-goz'));
-  if (kendi) await s.talepOnayiEkle(db, t.id, 'gonder', k.id, '', null, true, null, 'planlama');
-  await talepOnayiniBildir(db, k, t, ister && !kendi ? 'planlama' : 'onay');
+  await talepOnayiniBildir(db, k, t, ister ? 'planlama' : 'onay');
 }
 // 4420 E2: talep onayı satın alma onayının bildirim türlerini kullanır (alıcı ve anahtar aynı; tür varsayılan kapalı). Kaynak kimliği
 // ":talep-onayi" ile ayrılır: aynı talebin sonraki seçim onayı ayrı görevdir.

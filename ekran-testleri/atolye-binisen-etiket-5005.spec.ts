@@ -3,15 +3,12 @@ import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import { expect, test } from './ortak.ts';
 
 // 5005: bölümün içeriği okuma cevabında binişen istasyonlarla değiştirilir; veritabanına yazılmaz, örnek verideki yerleşime bağlı değildir.
-// Dönüş: bölümün kimliği.
-async function kaydir(page: Page): Promise<() => number> {
-  let bolum = 0;
+async function kaydir(page: Page): Promise<void> {
   await page.route('**/api/atolye/fabrika', async (r) => {
     const c = await r.fetch();
     const j = await c.json() as { bolumler: YerlesimCevabi[] };
     const y = j.bolumler[0];
     if (!y) throw new Error('örnek veride bölüm yok');
-    bolum = y.salon.id;
     Object.assign(y.salon, { genislik: '40.00', derinlik: '24.00' });
     const yer = (n: number, x: string, z: string) => ({
       istasyonId: 900 + n, kod: `ORN-E${n}`, ad: 'Örnek Tezgah', tip: 'talasli' as const, aktif: true, x, z, donus: '0.0', genislik: '3.00', derinlik: '3.00',
@@ -19,18 +16,15 @@ async function kaydir(page: Page): Promise<() => number> {
     });
     const bos = { makineYerleri: [], raflar: [], alanlar: [], duvarlar: [], gecisler: [] };
     const istasyonYerleri = [yer(1, '20.00', '5.00'), yer(2, '21.00', '5.00'), yer(3, '20.00', '16.00'), yer(4, '21.00', '16.00'), yer(5, '22.00', '16.00')];
-    j.bolumler[0] = { salon: y.salon, ...bos, istasyonYerleri };
+    // Öteki bölümler verilmez: harita tek bölümü doğrudan açar, bütün fabrikayı çizmek ise yazılımla çizen tarayıcıda çok sürer.
+    j.bolumler = [{ salon: y.salon, ...bos, istasyonYerleri }];
     await r.fulfill({ response: c, json: j });
   });
-  return () => bolum;
 }
 
 test('binişen istasyonlar tek etikette yazılır, hiçbiri kaybolmaz; +N dokununca açılır', async ({ page, ag, ac }) => {
-  const bolum = await kaydir(page);
+  await kaydir(page);
   await ac('/atolye');
-  // Sayfa açıldığında okuma cevabı henüz gelmemiş olabilir; bölümün kimliği cevapla belli olur.
-  await expect.poll(bolum, { timeout: 30_000 }).toBeGreaterThan(0);
-  await page.getByLabel('Bölüm', { exact: true }).selectOption(String(bolum()));
   // Telefonda sahne kısadır, üstünü araçlar kaplar; harita tam ekranda kullanılır.
   if ((page.viewportSize()?.width ?? 0) < 700) await page.getByRole('button', { name: /Tam ekran/ }).first().click();
   const kume = page.locator('.tc-atolye-etiket-kume');

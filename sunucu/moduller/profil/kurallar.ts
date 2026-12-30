@@ -35,9 +35,10 @@ export function miniPanoCevabiYap(satir: { kapali: readonly string[]; acilistaOn
     : { kapali: [...satir.kapali].sort(), acilistaOner: satir.acilistaOner, surum: satir.surum };
 }
 
-// PRF-17: kaydı olmayan kişi hiç seçmemiştir: iki liste null, sürüm 0. Boş liste null'a çevrilmez, "hepsini çıkardı" kaybolurdu.
+// PRF-17: kaydı olmayan kişi hiç seçmemiştir: widget kapalı, iki liste null, sürüm 0. Boş liste null'a çevrilmez, "hepsini çıkardı" kaybolurdu.
 export function widgetCevabiYap(satir: WidgetTercihiCevabi | null): WidgetTercihiCevabi {
-  return satir === null ? { secim: null, tuslar: null, genis: [], surum: 0 } : { secim: satir.secim, tuslar: satir.tuslar, genis: satir.genis, surum: satir.surum };
+  return satir === null ? { secim: null, tuslar: null, genis: [], acik: false, surum: 0 }
+    : { secim: satir.secim, tuslar: satir.tuslar, genis: satir.genis, acik: satir.acik, surum: satir.surum };
 }
 
 // PRF-7 (2951): kaydı olmayan kişinin sık kullanılanı yoktur, sürümü 0; liste kişinin seçtiği sırayla döner.

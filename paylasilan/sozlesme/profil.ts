@@ -210,13 +210,16 @@ export const widgetTercihiCevabi = z.object({
   secim: z.array(z.string()).nullable(),
   tuslar: z.array(z.string()).nullable(),
   genis: z.array(z.string()),
+  // Widget kişinin ayarıdır; kaydı olmayan kişide kapalıdır.
+  acik: z.boolean(),
   surum: z.number().int().min(0),
 });
-// surum okunan sürümdür; ilk seçimde 0.
+// surum okunan sürümdür; ilk seçimde 0. acik gelmezse kayıttaki değer korunur: ayarı bilmeyen, açık kalmış sayfa widget'ı kapatmasın.
 export const widgetSecGovdesi = z.object({
   secim: widgetListesi(WIDGET_SINIRI).nullable(),
   tuslar: widgetListesi(WIDGET_TUS_SINIRI).nullable(),
   genis: widgetListesi(WIDGET_SINIRI),
+  acik: z.boolean().optional(),
   surum: z.number().int().min(0),
 }).strict();
 

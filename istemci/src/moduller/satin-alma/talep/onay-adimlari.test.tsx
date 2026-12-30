@@ -100,6 +100,16 @@ describe('talebin sayfasında karar', () => {
     expect(yazilan.map((x) => x.govde)).toEqual([{ sonuc: 'onay', notlar: '', surum: 4, asama: 'planlama' }]);
     expect(await screen.findByText('URT-2026-001 onaylandı; 2. onaya gitti.')).toBeTruthy();
   });
+  it('kendi talebine 1. onayı veren ayrıca sorulur; pencere talebin 2. onaya gideceğini yazar', async () => {
+    const { yazilan } = karar(PLANLAMA, talep({ benim: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Kendi talebinizi onaylıyor musunuz?' });
+    expect(pencere.textContent).toContain('Onaylayınca talep 2. onaya gider.');
+    expect(pencere.textContent).not.toContain('satın almaya düşer');
+    expect(yazilan).toEqual([]);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(yazilan.map((x) => x.govde)).toEqual([{ sonuc: 'onay', notlar: '', surum: 4, asama: 'planlama' }]));
+  });
   it('2. onaycı 1. onayı beklemeden notsuz onaylayamaz; gerekçeyle 2. onay gider', async () => {
     const { yazilan } = karar(ONAYCI, talep());
     fireEvent.click(screen.getByRole('button', { name: 'Beklemeden onayla' }));

@@ -85,7 +85,7 @@ describe('Üretim emirleri, telefonda kısa kayıt (5238)', () => {
     expect(oku(2)).toEqual({ baslik: 'ORN parça 2', alt: 'ORN-UE-2Başladı · Çalışıyor', satirlar: ['12 / 60 adet bitti · Termin 09.12.2026', 'OP 20 Frezeleme20 sağlam · ORN Tezgah'], sag: undefined });
     expect(oku(5)).toMatchObject({ satirlar: ['60 adet · Termin 20.12.2026'], sag: undefined });
     // Kısa kayıtta yazanlar (numara, durum, termin, adet, şu anki iş) "Ayrıntı"da yinelenmez.
-    expect(acilan(2)).toEqual(['parca', 'planlanan', 'secilen', 'rota', 'parcaRev', 'planBitis', 'adimDurumu', 'sonDurum', 'smartes', 'yazilamayan']);
+    expect(acilan(2)).toEqual(['parca', 'sonDurum', 'planlanan', 'secilen', 'rota', 'parcaRev', 'planBitis', 'adimDurumu', 'smartes', 'yazilamayan']);
   });
 
   it('biten adedi bilinmeyen emirde yalnız adet yazar; sıfır uydurulmaz, boş "Biten adet" etiketi "Ayrıntı"da durmaz', async () => {

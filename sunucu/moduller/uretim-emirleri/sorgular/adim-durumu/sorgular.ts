@@ -180,7 +180,49 @@ export async function sonDurumEkle(
   );
   return r?.id ?? null;
 }
-// 4293: emrin son hareketi: sayım, adımın elle statüsü, hazırlık onayı ve son durum notunun en yenisi; hiçbiri yoksa satır yok.
+// 5656: adım başına son durum notu; emirdekiyle aynı zincir.
+export interface AdimSonDurumSatiri { id: number; isEmriId: number; metin: string | null; kisiId: number; zaman: string }
+const ADIM_SON_DURUM = `id, is_emri_id AS "isEmriId", metin, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman`;
+export function adimSonDurumlari(db: Db, isEmriIdler: readonly number[]): Promise<AdimSonDurumSatiri[]> {
+  return db.sorgu<AdimSonDurumSatiri>(
+    `SELECT DISTINCT ON (is_emri_id) ${ADIM_SON_DURUM} FROM uretim_emirleri_adim_son_durum WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id DESC`,
+    [[...isEmriIdler]],
+  );
+}
+export function adimSonDurumGecmisi(db: Db, isEmriId: number, sinir: number): Promise<AdimSonDurumSatiri[]> {
+  return db.sorgu<AdimSonDurumSatiri>(`SELECT ${ADIM_SON_DURUM} FROM uretim_emirleri_adim_son_durum WHERE is_emri_id = $1 ORDER BY id DESC LIMIT $2`, [isEmriId, sinir]);
+}
+export async function adimSonDurumEkle(db: Db, s: { isEmriId: number; oncekiId: number | null; metin: string | null; kisiId: number }): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO uretim_emirleri_adim_son_durum (is_emri_id, onceki_id, metin, kisi_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT ON CONSTRAINT uretim_emirleri_adim_son_durum_sira DO NOTHING RETURNING id`,
+    [s.isEmriId, s.oncekiId, s.metin, s.kisiId],
+  );
+  return r?.id ?? null;
+}
+// 5656: emre elle yazılan durumun defteri. 'dustu' satırını veritabanı yazar (emrin durumu değişince), kişisi yoktur.
+export interface EmirStatuSatiri { id: number; emirId: number; olay: 'yaz' | 'kaldir' | 'dustu'; statu: string | null; aciklama: string | null; kisiId: number | null; zaman: string }
+const EMIR_STATU = `id, emir_id AS "emirId", olay, statu, aciklama, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman`;
+export function emirStatuleri(db: Db, emirIdler: readonly number[]): Promise<EmirStatuSatiri[]> {
+  return db.sorgu<EmirStatuSatiri>(
+    `SELECT DISTINCT ON (emir_id) ${EMIR_STATU} FROM uretim_emirleri_emir_statusu WHERE emir_id = ANY($1::int[]) ORDER BY emir_id, id DESC`,
+    [[...emirIdler]],
+  );
+}
+export function emirStatuGecmisi(db: Db, emirId: number, sinir: number): Promise<EmirStatuSatiri[]> {
+  return db.sorgu<EmirStatuSatiri>(`SELECT ${EMIR_STATU} FROM uretim_emirleri_emir_statusu WHERE emir_id = $1 ORDER BY id DESC LIMIT $2`, [emirId, sinir]);
+}
+export async function emirStatuEkle(
+  db: Db, s: { emirId: number; oncekiId: number | null; olay: 'yaz' | 'kaldir'; statu: string | null; aciklama: string | null; kisiId: number },
+): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO uretim_emirleri_emir_statusu (emir_id, onceki_id, olay, statu, aciklama, kisi_id) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT ON CONSTRAINT uretim_emirleri_emir_statusu_sira DO NOTHING RETURNING id`,
+    [s.emirId, s.oncekiId, s.olay, s.statu, s.aciklama, s.kisiId],
+  );
+  return r?.id ?? null;
+}
+// 4293: emrin son hareketi: sayım, adımın elle statüsü, hazırlık onayı, emre elle yazılan durum ve son durum notlarının en yenisi; hiçbiri yoksa satır yok.
 export function emirlerinSonHareketi(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; zaman: string }[]> {
   return db.sorgu<{ emirId: number; zaman: string }>(
     `SELECT emir_id AS "emirId", ${ISO('max(zaman)')} AS zaman FROM (
@@ -190,6 +232,9 @@ export function emirlerinSonHareketi(db: Db, emirIdler: readonly number[]): Prom
        UNION ALL SELECT i.uretim_emri_id, h.zaman FROM uretim_emirleri_hazirlik_onayi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
          WHERE i.uretim_emri_id = ANY($1::int[])
        UNION ALL SELECT emir_id, zaman FROM uretim_emri_son_durum WHERE emir_id = ANY($1::int[])
+       UNION ALL SELECT i.uretim_emri_id, n.zaman FROM uretim_emirleri_adim_son_durum n JOIN uretim_emirleri_is_emri i ON i.id = n.is_emri_id
+         WHERE i.uretim_emri_id = ANY($1::int[])
+       UNION ALL SELECT emir_id, zaman FROM uretim_emirleri_emir_statusu WHERE emir_id = ANY($1::int[]) AND olay <> 'dustu'
      ) x GROUP BY emir_id`,
     [[...emirIdler]],
   );

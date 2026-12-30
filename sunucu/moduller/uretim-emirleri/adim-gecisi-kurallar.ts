@@ -277,7 +277,8 @@ export interface SayilanParca { hal: GecisHali; adet: number; fazla: boolean }
 const sayilanParca = (o: Oyek): SayilanParca => ({ hal: hali(o.katman), adet: o.adet, fazla: atladi(o.katman) });
 
 export type DonenParca = Omit<YerHali, 'birlikte' | 'bekler'>;
-const donenParca = (o: Oyek): DonenParca => ({ adim: o.katman.dugum!.id, kart: o.katman.kart, hal: hali(o.katman), adet: o.adet });
+// Başka işin parçası adımdan geçmemiş görünür, döndüğü yer yine adımın kendisidir.
+const donenParca = (adim: number) => (o: Oyek): DonenParca => ({ adim: o.katman.dugum?.id ?? adim, kart: o.katman.kart, hal: hali(o.katman), adet: o.adet });
 
 export class AdimGecisi {
   private readonly dugumler: Dugum[] = [];
@@ -653,12 +654,12 @@ export class AdimGecisi {
       const alinanlar = HALLER.flatMap((h) => al(duran, (alinan?.[h] ?? 0) * oran, (k) => (hali(k) === h ? sira(k) : null)));
       kaynagi([...alinanlar, ...al(duran, o.adet - toplam(alinanlar), sira)]);
     }
-    return donen.map(donenParca);
+    return donen.map(donenParca(isEmriId));
   }
   // Azaltma, adımın saydığından hurdaya çıkmış parçayı önce yerine koyar: en çok adet tanesi, adımın kendi hâlinde.
   yerineKonan(isEmriId: number, adet: number): DonenParca[] {
     const o = this.bekleyenAzaltma;
-    return o?.adim !== isEmriId || o.tur !== 'azalt' ? [] : al(o.dugum.kendiHurda.map((x) => ({ ...x })), adet, (k) => (k.adim === o.adim ? [HALLER.indexOf(hali(k))] : null)).map(donenParca);
+    return o?.adim !== isEmriId || o.tur !== 'azalt' ? [] : al(o.dugum.kendiHurda.map((x) => ({ ...x })), adet, (k) => (k.adim === o.adim ? [HALLER.indexOf(hali(k))] : null)).map(donenParca(isEmriId));
   }
   // Adımlarda duran, sonraki adıma geçmemiş parçalar. Birden çok ardılı olan adımda en çok alan ardıl sayılır.
   yerler(): YerHali[] {
@@ -803,7 +804,8 @@ export class AdimGecisi {
         };
         // Gelirken hurdaya çıkan adımda sayılmamıştır: yalnız girdisi değişir.
         const tek = [...icHalleri.keys()].map((i) => [i]), secenekler = yigin === d.hurda || kalanlar === d.hurda ? tek.slice(1) : tek.length > 1 ? [[...icHalleri.keys()], ...tek] : tek;
-        for (const kalan of kalanlar) if (kalan !== giden) for (const yuvalar of secenekler) aday(kalan, yuvalar);
+        // Adımın hurdasına başka işin parçası çıkmış sayılmışsa (kalan null, aşağıda) onun bu adımda geçişi yoktur, değişecek girdisi de olmaz.
+        for (const kalan of kalanlar) if (kalan !== giden && kalan.katman !== DISARIDAN) for (const yuvalar of secenekler) aday(kalan, yuvalar);
         if (kalanYeri === 1 && yigin !== d.duran && yigin !== d.hurda) aday(null, []);
       }
     };

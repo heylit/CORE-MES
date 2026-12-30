@@ -641,12 +641,13 @@ describe('4626 Adım Durumu Üretim Emirleri sayfasında', () => {
     yazabilir: false,
     emirler: [{
       emirId: 1, emirNo: 'EM-1', urun: { kod: 'DNM-001', ad: 'Deneme mil' }, durum: 'planli', teslim: null, adet: 10, revizyon: null, sonGuncelleme: null,
-      sonDurum: { id: 4, metin: 'Malzeme pazartesi geliyor', etiket: null, kisiAdi: 'Deneme Planlamaci', zaman: '2026-12-19T08:00:00+00:00' },
+      sonDurum: null,
       adimlar: [adim(10, 'bitti'), adim(20, 'baslayabilir', { statu: 'malzeme', not: null, kisiAdi: 'K', zaman: '2026-12-19T08:00:00+00:00' }), adim(30, 'onceki')],
     }],
   };
-  it('açık emir satırı Adım durumu (ilk bitmemiş adım, statü, biten / toplam) ve Son durum notunu yazar; ikisi matristen okunur', async () => {
-    const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([PLANLI])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
+  const NOTLU = { ...PLANLI, sonDurum: { id: 4, metin: 'Malzeme pazartesi geliyor', etiket: null, kisiAdi: 'Deneme Planlamaci', zaman: '2026-12-19T08:00:00+00:00' } } satisfies IzlemeEmri;
+  it('açık emir satırı Adım durumu (ilk bitmemiş adım, statü, biten / toplam) ve Son durum notunu yazar; not listeden, adım matristen okunur', async () => {
+    const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, liste([NOTLU])), 'GET /adimli-emirler/adim-matrisi': () => json(200, MATRIS) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
     const satir = screen.getByText('EM-1').closest('tr')!;

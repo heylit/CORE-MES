@@ -25,7 +25,7 @@ export function kendiKarariMi(r: Pick<PurchaseRequest, 'id' | 'award'>, benId: s
   return buOturumdaGonderilen.has(`${benId}:${r.id}`) || (r.award?.kararVerenId ?? null) === benId;
 }
 export const KENDI_ONAYI_METNI = 'Bu kararı siz verdiniz. Onaylayınca sipariş verilebilir.';
-export const KENDI_TALEBI_METNI = 'Bu talebi siz açtınız. Onaylayınca talep satın almaya düşer.';
+export const kendiTalebiMetni = (planlama: boolean): string => `Bu talebi siz açtınız. Onaylayınca talep ${planlama ? '2. onaya gider' : 'satın almaya düşer'}.`;
 export const BASKA_ONAY_BEKLENIYOR = 'Başka bir yetkilinin onayı bekleniyor.';
 /** Kararın seçtiği tedarikçiler (tek ya da bölünmüş), onay penceresinde. */
 export function kararFirmalari(r: Pick<PurchaseRequest, 'award' | 'quotes'>): string {

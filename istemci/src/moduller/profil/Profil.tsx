@@ -9,6 +9,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { tabanTema, useTemaTercihi, type TemaTercihi } from '../../ortak/veri/tema.ts';
 import { EpostaHesabiKarti } from './EpostaHesabi.tsx';
 import { TelefonBildirimiKarti } from './TelefonBildirimi.tsx';
+import { WidgetAyariKarti } from './WidgetAyariKarti.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { GeriBildirimPenceresi } from './GeriBildirimPenceresi.tsx';
 import { OturumlarPenceresi } from './OturumlarPenceresi.tsx';
@@ -270,6 +271,7 @@ export function Profil() {
         <EpostaHesabiKarti />
         <TelefonBildirimiKarti />
         <GorunumKarti />
+        <WidgetAyariKarti />
       </div>
       <GeriBildirimKarti veri={veri} />
     </div>
