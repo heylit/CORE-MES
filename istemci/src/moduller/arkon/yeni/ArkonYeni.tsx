@@ -6,7 +6,7 @@ import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGo
 import { bekleyenKayitIletisi } from '../../../../../arkon/web/src/data/bekleyen-kayit.ts';
 import { Dugme, DurumKutusu, Pencere, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useEkranGorunur } from '../../../ortak/rota/kalici.tsx';
-import { api, hataIletisi } from '../../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -78,6 +78,9 @@ export function ArkonAyarBolumu() {
 
 type SabitSayfa = TasinanSayfa | 'ayarlar';
 const RET_BILDIRIMI_SINIRI = 20;
+
+// Sunucunun "bu kişiye açık değil" ya da "oturum bitti" cevabı; kopukluk, yoğunluk (429) ve sunucu hatası (5xx) kişi hakkında bir şey söylemez.
+const sunucuReddetti = (hata: unknown): boolean => hata instanceof ApiHatasi && hata.durum < 500 && hata.durum !== 429;
 
 function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   const oturum = useOturum();
@@ -159,7 +162,10 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
     // Kişi değişmedikçe veri katmanı yeniden bağlanmaz; ben cevabının yenilenmesi aynı kişiyi verir.
   }, [kisiAnahtari]);
 
-  if (ben.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim açılamadı.')} yenile={() => { void ben.refetch(); }} />;
+  // Oturumu açık kişinin kaydı eldeyken yenilemenin kopuklukla düşmesi ekranı kapatmaz (App'teki oturum kuralı): operatör çalışmayı sürdürür,
+  // kopukluğu kabuktaki şerit yazar. Bağlantı dönünce kayıt yeniden okunur; ret gelirse ekran kapanır.
+  const kayitGecerli = kisi !== undefined && kisi.kimlik === String(oturum.data?.id) && !sunucuReddetti(ben.error);
+  if (ben.isError && !kayitGecerli) return <DurumKutusu durum="hata" mesaj={hataIletisi(ben.error, 'Üretim açılamadı.')} yenile={() => { void ben.refetch(); }} />;
   if (depoHatasi !== null) return <DurumKutusu durum="hata" mesaj={hataIletisi(depoHatasi, 'Üretim verisi açılamadı.')} />;
   if (kisi === undefined || depo === null) return <DurumKutusu durum="yukleniyor" />;
   return (
