@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFaiCevabi, KmOlcumRaporuCevabi, KmRaporSatiri, KmUygunlukCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
-import { MUAYENECI, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
+import { MUAYENECI, OKUYAN, kmAc, menudenSec, siparisleriAc, type TestKullanicisi } from '../test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -31,7 +31,7 @@ async function ac(ilk: KmOlcumRaporuCevabi, k: TestKullanicisi = MUAYENECI, yazi
     return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
   } });
   fireEvent.click(await screen.findByText('UE-1'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Ölçüm raporu' }));
+  await menudenSec(/^UE-1 kalite kontrolü/, 'Ölçüm raporu');
   const panel = await screen.findByRole('dialog', { name: 'Ölçüm raporu · UE-1' });
   return { panel, giden, degis: (r: KmOlcumRaporuCevabi) => { rapor = r; } };
 }
@@ -101,6 +101,7 @@ describe('Ölçüm raporu (4877 D4a)', () => {
     expect(within(okuyan.panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
     cleanup();
     kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER });
+    await siparisleriAc();
     fireEvent.click(await screen.findByText('SP-3'));
     expect(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Ölçüm raporu' })).toBeNull();
@@ -138,7 +139,7 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
       return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
     } });
     fireEvent.click(await screen.findByText('UE-1'));
-    fireEvent.click(await screen.findByRole('button', { name: 'İlk parça raporu' }));
+    await menudenSec(/^UE-1 kalite kontrolü/, 'İlk parça raporu');
     return { panel: await screen.findByRole('dialog', { name: 'İlk parça raporu (FAI) · UE-1' }), giden };
   }
 
@@ -204,7 +205,7 @@ describe('Uygunluk belgesi (4877 D4a)', () => {
       return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
     } });
     fireEvent.click(await screen.findByText('UE-1'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Uygunluk belgesi' }));
+    await menudenSec(/^UE-1 kalite kontrolü/, 'Uygunluk belgesi');
     const panel = await screen.findByRole('dialog', { name: 'Uygunluk belgesi · UE-1' });
     return { panel, giden, degis: (y: KmUygunlukCevabi) => { v = y; }, d: await within(panel).findByRole<HTMLButtonElement>('button', { name: 'Belgeyi çıkar' }) };
   }

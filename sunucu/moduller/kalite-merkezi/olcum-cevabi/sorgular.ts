@@ -7,9 +7,11 @@ const DUSTU = (o: string) => `EXISTS (SELECT 1 FROM kalite_merkezi_olcum_cevabi 
 export const SAYILAN = (o: string) => `NOT ${DUSTU(o)}`;
 // Karar kapısının okuması düşürüleni işaretiyle alır: balonun son ölçümü düştüyse yerine eskisi geçmez, balon yeniden ölçülür.
 export const DUSEN_ISARETI = (o: string) => `${DUSTU(o)} AS dustu`;
-// Aynı kural numunede: balonun yalnız son düşürülenden sonraki ölçümleri gelir.
+// Aynı kural numunede: balonun yalnız son düşürülenden sonraki ölçümleri gelir. Parçalar ayrıdır (paylasilan/olcum-gecerliligi.ts): düşürülen
+// ölçüm, başka parçanın sırası yazılı ölçümünü hesaptan düşürmez.
 export const DUSENDEN_SONRA = (o: string) => `NOT EXISTS (SELECT 1 FROM kalite_merkezi_olcum dy JOIN kalite_merkezi_olcum_cevabi dc ON dc.olcum_id = dy.id AND dc.cevap = 'yanlis-yazim'
-    WHERE dy.numune_id = ${o}.numune_id AND dy.balon_id = ${o}.balon_id AND (dy.zaman, dy.id) > (${o}.zaman, ${o}.id))`;
+    WHERE dy.numune_id = ${o}.numune_id AND dy.balon_id = ${o}.balon_id AND (dy.zaman, dy.id) > (${o}.zaman, ${o}.id)
+      AND (${o}.parca_sirasi IS NULL OR (dy.parca_sirasi = ${o}.parca_sirasi AND dy.parti IS NOT DISTINCT FROM ${o}.parti)))`;
 
 // Kararı verilmiş ölçüm: numunesi ya da adımının ilk parçası bu ölçümden sonra karara bağlanmıştır. Adımı yazılmamış numunesiz ölçüm, emrin
 // herhangi bir ilk parça kararıyla kapanmış sayılır: hangi kararın onu gördüğü bilinmez, imzalanmış veri değişmesin. Adımı başlamadan ölçülen

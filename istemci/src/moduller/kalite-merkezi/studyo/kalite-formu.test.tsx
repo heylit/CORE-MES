@@ -17,7 +17,7 @@ const RESIM: KmResim = {
   id: 1, malzemeNo: 7, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'Deneme resim', revizyon: 'B', aktif: true, surum: 1,
   eklendi: '2026-10-20T08:00:00.000Z', balonlar: [balon({}), balon({ id: 8, no: 4, alt: null, ust: null })],
 };
-const OLCUM = { id: 1, balonId: 7, numuneId: null, deger: '10.02', nitel: null, uygun: true, kaynak: 'kalite', parcaSayisi: null, kisi: 'Deneme', zaman: '2026-10-26T07:00:00.000Z' };
+const OLCUM = { id: 1, balonId: 7, numuneId: null, deger: '10.02', nitel: null, uygun: true, kaynak: 'kalite', parcaSayisi: null, parcaSirasi: null, parti: null, kisi: 'Deneme', zaman: '2026-10-26T07:00:00.000Z' };
 
 function kur() {
   const istekler: string[] = [];

@@ -1,11 +1,12 @@
 import type { KmIlkParcaOlcuDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { gecerliOlcumler } from '#paylasilan/olcum-gecerliligi.ts';
 import { olcumSonucu } from '../kurallar.ts';
 
 export type OlcusuzOnayKipi = 'durdur' | 'sor' | 'gec';
 
 export interface IlkParcaBalonu { id: number; no: number; nominal: string; kritik: boolean; alt: string | null; ust: string | null }
 export interface IlkParcaResmi { balonlar: readonly IlkParcaBalonu[]; gruplar: readonly { balonlar: readonly number[]; operasyonlar: readonly number[] }[] }
-export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; kisiId: number; zaman: string; kaynak: 'operator' | 'kalite' | 'cmm'; dustu: boolean }
+export interface IlkParcaOlcumu { balonId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; numuneOpNo: number | null; parcaSirasi: number | null; parti: number | null; kisiId: number; zaman: string; kaynak: 'operator' | 'kalite' | 'cmm'; dustu: boolean }
 export interface IlkParcaOlcuGirdisi {
   // Numune emrin kendi OP numarasını taşır; balon grubu ve plan operasyonun kimliğine bağlıdır. Kimliği bilinmeyen adımda operasyon boştur.
   opNo: number | null;
@@ -16,6 +17,9 @@ export interface IlkParcaOlcuGirdisi {
   operasyonlar: readonly number[];
   olcumler: readonly IlkParcaOlcumu[];
   numuneBalonlari: readonly number[];
+  // Parti başına (bölünmemişte null) karar bekleyen ilk parçadan önce sayılmış adet: bu sıraya kadarki parçaların kararı verilmiştir.
+  // Partisi burada olmayan ölçümün parçası ayırt edilemez.
+  kararli: ReadonlyMap<number | null, number>;
 }
 export interface IlkParcaOlcusu { durum: KmIlkParcaOlcuDurumu; beklenen: number; girilen: number; sinirDisi: number; olcenler: number[]; sonOlcumId: number | null }
 
@@ -39,9 +43,34 @@ function beklenenBalonlar(g: IlkParcaOlcuGirdisi): IlkParcaBalonu[] {
   return g.resimler.flatMap((r) => r.balonlar).filter((b) => numunede.has(b.id));
 }
 
+export interface BekleyenOncesi { makineId: number | null; kisiId: number; bekleyen: number; toplam: number; sonra: number }
+export interface BekleyenPartisi { no: number; sayilan: number; makineId: number | null; kisiId: number | null }
+// Sayım satırı partinin numarasını taşımaz, makinesinden (yoksa kişisinden) bulunur. Bekleyen tek partiye düşmüyorsa partiler bilinmez sayılır;
+// hangi partinin olduğu bilinmeyen sonraki sayım her partiden düşülür. Belirsizlik böylece ölçümü eler değil, saydırır.
+export function kararliAdetler(satirlar: readonly BekleyenOncesi[], partiler: readonly BekleyenPartisi[]): Map<number | null, number> {
+  if (satirlar.length === 0) return new Map();
+  const topla = (l: readonly BekleyenOncesi[], k: 'toplam' | 'sonra'): number => l.reduce((t, s) => t + s[k], 0);
+  const sonuc = new Map<number | null, number>([[null, Math.max(0, topla(satirlar, 'toplam') - topla(satirlar, 'sonra'))]]);
+  const partisi = (s: BekleyenOncesi): number | null => {
+    const uyan = partiler.filter((p) => (p.makineId !== null ? p.makineId === s.makineId : p.kisiId === s.kisiId));
+    return uyan.length === 1 ? uyan[0]!.no : null;
+  };
+  if (satirlar.some((s) => s.bekleyen > 0 && partisi(s) === null)) return sonuc;
+  for (const p of partiler) {
+    const kendi = satirlar.filter((s) => partisi(s) === p.no);
+    const bekliyor = kendi.some((s) => s.bekleyen > 0);
+    sonuc.set(p.no, !bekliyor ? p.sayilan : Math.max(0, Math.min(p.sayilan, topla(kendi, 'toplam')) - topla(satirlar.filter((s) => [p.no, null].includes(partisi(s))), 'sonra')));
+  }
+  return sonuc;
+}
+
+// Sırası yazılı ölçüm yalnız karar bekleyen parçanınsa sayılır: önceki parçanın iyi ölçüsü yeni ilk parçayı ölçülmüş göstermez, bozuk ölçüsü
+// de onun onayına yapışmaz.
+const kararliParcanin = (g: IlkParcaOlcuGirdisi, o: IlkParcaOlcumu): boolean => o.parcaSirasi !== null && o.parcaSirasi <= (g.kararli.get(o.parti) ?? 0);
+
 // Ölçülecek balonlar ve sayılan son ölçümleri. `olcumler` emrin bu dönemdeki ölçümleridir (dönem sorguda kesilir). Uygunluk balonun bugünkü
 // sınırından yeniden hesaplanır: sınır değiştiyse eski sonuç taşınmaz. Numunesiz ölçümün hangi opta yapıldığı yazılı değildir; balon birden çok
-// opa düşüyorsa sayılmaz. Son ölçümü "yanlış yazım" diye düşürülen balon ölçülmemiştir: eski değer önceki parçanın olabilir.
+// opa düşüyorsa sayılmaz. Son ölçümü "yanlış yazım" diye düşürülen parça ölçülmemiştir: eski değer önceki parçanın olabilir.
 export interface IlkParcaSatiri { balon: IlkParcaBalonu; son: (IlkParcaOlcumu & { uygun: boolean }) | null }
 export function ilkParcaSatirlari(g: IlkParcaOlcuGirdisi): IlkParcaSatiri[] {
   const { opNo } = g;
@@ -53,16 +82,13 @@ export function ilkParcaSatirlari(g: IlkParcaOlcuGirdisi): IlkParcaSatiri[] {
     for (const op of oplar) for (const b of opunBalonlari(r, op)) sayac.set(b.id, (sayac.get(b.id) ?? 0) + 1);
     return [...sayac].filter(([, n]) => n === 1).map(([id]) => id);
   }));
-  const son = new Map<number, IlkParcaOlcumu>();
-  for (const o of g.olcumler) {
-    if (o.numuneOpNo === null ? !tekOpta.has(o.balonId) : o.numuneOpNo !== opNo) continue;
-    if (o.id > (son.get(o.balonId)?.id ?? 0)) son.set(o.balonId, o);
-  }
+  const gecerli = gecerliOlcumler(g.olcumler.filter((o) => !kararliParcanin(g, o) && (o.numuneOpNo === null ? tekOpta.has(o.balonId) : o.numuneOpNo === opNo))).filter((o) => !o.dustu);
   return beklenen.map((balon) => {
-    const o = son.get(balon.id);
-    if (o === undefined || o.dustu) return { balon, son: null };
-    const sonuc = olcumSonucu(balon, { deger: o.deger ?? undefined, nitel: o.nitel ?? undefined });
-    return { balon, son: 'ret' in sonuc ? null : { ...o, uygun: sonuc.uygun } };
+    const sonuclar = gecerli.filter((o) => o.balonId === balon.id).flatMap((o) => {
+      const sonuc = olcumSonucu(balon, { deger: o.deger ?? undefined, nitel: o.nitel ?? undefined });
+      return 'ret' in sonuc ? [] : [{ ...o, uygun: sonuc.uygun }];
+    });
+    return { balon, son: sonuclar.find((o) => !o.uygun) ?? sonuclar[0] ?? null };
   });
 }
 

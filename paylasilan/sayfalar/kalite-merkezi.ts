@@ -1,7 +1,7 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Kalite Merkezi tek sayfadır (Kalite grubunda, Ölçü Aletleri'nden önce); görünümleri /kalite-merkezi/<görünüm> adresindedir.
-// Şeritte beş bölüm görünür (4877). Bölümün öteki görünümleri gizli maddedir: adresi, yetkisi, aramadaki ve Yardım'daki yeri kalır; sayfa
+// Şeritte altı bölüm görünür (4877, 5682). Bölümün öteki görünümleri gizli maddedir: adresi, yetkisi, aramadaki ve Yardım'daki yeri kalır; sayfa
 // onları bölümün sekmesi olarak çizer (istemci/src/moduller/kalite-merkezi/yeni/sekmeler.ts). Grup başlığı bölümün adıdır.
 export const KALITE_MERKEZI_SAYFALARI = [
   { yol: '/kalite-merkezi', islem: 'sayfa.kalite-merkezi', baslik: 'Kalite Merkezi', simge: 'check', grup: 'Kalite', sira: 5 },
@@ -23,6 +23,10 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
       { anahtar: 'aql', baslik: 'Lot kabul (AQL)', yol: '/kalite-merkezi/lot-kabul', simge: 'scan', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'insp', baslik: 'Bekleyen muayeneler', yol: '/kalite-merkezi/muayeneler', simge: 'eye', islem: 'kalite-merkezi.oku', gizli: true },
     ] },
+    // 5682: emrin kontrol planı, numune planı, ölçümü ve lot kararı tek yerdedir.
+    { baslik: 'Üretim emirleri', maddeler: [
+      { anahtar: 'emir', baslik: 'Üretim emirleri', yol: '/kalite-merkezi/is-emirleri', simge: 'list', islem: 'kalite-merkezi.oku' },
+    ] },
     { baslik: 'Parça ve resim', maddeler: [
       { anahtar: 'parts', baslik: 'Parça ve resim', yol: '/kalite-merkezi/parcalar', simge: 'box', islem: 'kalite-merkezi.oku' },
       { anahtar: 'draw', baslik: 'Resim ve modeller', yol: '/kalite-merkezi/resimler', simge: 'cube', islem: 'kalite-merkezi.oku', gizli: true },
@@ -42,7 +46,6 @@ export const KALITE_MERKEZI_IKINCI_MENU = {
     ] },
     { baslik: 'Kayıtlar ve raporlar', maddeler: [
       { anahtar: 'biten', baslik: 'Kayıtlar ve raporlar', yol: '/kalite-merkezi/biten-muayeneler', simge: 'file', islem: 'kalite-merkezi.oku' },
-      { anahtar: 'emir', baslik: 'İş emirleri', yol: '/kalite-merkezi/is-emirleri', simge: 'list', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'belge', baslik: 'Belgeler', yol: '/kalite-merkezi/belgeler', simge: 'tag', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'forms', baslik: 'Formlar', yol: '/kalite-merkezi/formlar', simge: 'edit', islem: 'kalite-merkezi.oku', gizli: true },
       { anahtar: 'sup', baslik: 'Tedarikçiler', yol: '/kalite-merkezi/tedarikciler', simge: 'truck', islem: 'kalite-merkezi.oku', gizli: true },

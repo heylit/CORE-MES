@@ -6,7 +6,7 @@ import { bolumSekmeleri, GORUNUMLER, gorunumYolu } from './sekmeler.ts';
 import { tasinanYer } from './tasinan.ts';
 import { MUAYENECI, MUHENDIS, OKUYAN, YONETICI, kmAc, kmAdresi, kmAramasi, kmGeri, kmGit, type TestKayitlari, type TestKullanicisi } from './test-ortak.tsx';
 
-// 4877 D5: 24 sayfa beş bölümde. H1: eski adreslerin hepsi doğru yeri açar. H2: kişi önce gördüğünü yine görür, yetki sayfasına düşmez.
+// 4877 D5: 24 sayfa altı bölümde (5682: üretim emirleri kendi bölümünde). H1: eski adreslerin hepsi doğru yeri açar. H2: kişi önce gördüğünü yine görür, yetki sayfasına düşmez.
 // H4: her sayfanın yeri vardır. H5: bildirimdeki eski adres kaydı açar.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
 beforeEach(() => { vi.useFakeTimers({ now: SABIT_AN, toFake: ['Date'] }); });
@@ -18,7 +18,7 @@ const TAM = ek(YONETICI, 'sayfa.kalibrasyon', 'kisiler.rol-yonet');
 const ISLER = ['Kalite işleri', 'Giriş kontrolü (GKK)', 'Hatalı parçalar', 'Lot kabul (AQL)', 'Muayeneler'];
 const PARCA = ['Parçalar', 'Resim ve modeller', 'PPAP dosyaları', 'Teknik kütüphane', 'Ölçüm analizi'];
 const UYGUNSUZLUK = ['Uygunsuzluklar (NCR)', 'DÖF / 8D', 'VIR (müşteri onayı)'];
-const KAYITLAR = ['Biten muayeneler', 'İş emirleri', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri', 'Değişiklik izi', 'Arşiv'];
+const KAYITLAR = ['Biten muayeneler', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri', 'Değişiklik izi', 'Arşiv'];
 
 // Menünün eski 24 adresi: [görünüm, seçili sekme, bölümün sekmeleri]. `null` seçili: kayıt başka sayfada, adres oraya gider.
 const ADRESLER: readonly (readonly [string, string | null, readonly string[] | string])[] = [
@@ -36,7 +36,6 @@ const ADRESLER: readonly (readonly [string, string | null, readonly string[] | s
   ['dof', 'DÖF / 8D', UYGUNSUZLUK],
   ['vir', 'VIR (müşteri onayı)', UYGUNSUZLUK],
   ['cihazlar', null, '/kalibrasyon'],
-  ['is-emirleri', 'İş emirleri', [...KAYITLAR, 'Ayarlar ve yedek']],
   ['belgeler', 'Belgeler', [...KAYITLAR, 'Ayarlar ve yedek']],
   ['formlar', 'Formlar', [...KAYITLAR, 'Ayarlar ve yedek']],
   ['tedarikciler', 'Tedarikçiler', [...KAYITLAR, 'Ayarlar ve yedek']],
@@ -63,10 +62,16 @@ describe('H1: eski 24 adres', () => {
   });
 });
 
-describe('beş bölüm', () => {
+describe('altı bölüm', () => {
+  it('5682: üretim emirleri eski iş emirleri adresinde, tek sayfalı bölümdür', async () => {
+    kmAc('is-emirleri', OKUYAN);
+    expect(await screen.findByRole('heading', { name: 'Üretim emirleri' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Bölümün sayfaları' })).toBeNull();
+  });
+
   it('şeritte bölüm başına tek madde görünür; her görünüm tam bir bölümdedir', () => {
     const gorunen = KALITE_MERKEZI_IKINCI_MENU.gruplar.map((g) => g.maddeler.filter((m) => !('gizli' in m)).map((m) => m.baslik));
-    expect(gorunen).toEqual([['İşler'], ['Parça ve resim'], ['Uygunsuzluk'], ['Ölçü aletleri'], ['Kayıtlar ve raporlar']]);
+    expect(gorunen).toEqual([['İşler'], ['Üretim emirleri'], ['Parça ve resim'], ['Uygunsuzluk'], ['Ölçü aletleri'], ['Kayıtlar ve raporlar']]);
     const menude = KALITE_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => m.yol));
     expect([...menude].sort()).toEqual(GORUNUMLER.map((g) => gorunumYolu(g.anahtar)).sort());
   });

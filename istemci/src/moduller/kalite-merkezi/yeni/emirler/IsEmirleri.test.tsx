@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmEmirKaynagi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { MUAYENECI, OKUYAN, kayitYazmalari, kmAc, kmAdresi, kmAramasi, type TestKayitlari } from '../test-ortak.tsx';
+import { MUAYENECI, OKUYAN, kayitYazmalari, kmAc, kmAdresi, kmAramasi, menudenSec, siparisleriAc, type TestKayitlari } from '../test-ortak.tsx';
 import { emirSatirlari } from './kaynak.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -24,13 +24,17 @@ const KAYITLAR: TestKayitlari = {
   belge: [{ _id: 'b1', ad: 'eski-coc.pdf', tur: 'Uygunluk sertifikası (CoC)', bagli: { col: 'emir', id: 'e1', no: 'UE-1' } }],
 };
 
-describe('İş emirleri ve siparişler (592 B1 c)', () => {
-  it('sahiplerden gelen açık kayıtları listeler; eklenmez, aktarılmaz; eşleşmeyen eski kayıt ayrı ve salt okunur', async () => {
+const emriAc = async () => { fireEvent.click(await screen.findByText('UE-1')); await screen.findByRole('heading', { name: 'UE-1 kalite kontrolü' }); };
+
+describe('Üretim emirleri ve siparişler (592 B1 c, 5682)', () => {
+  it('üretim emirleri ile siparişler ayrı listededir; eklenmez, aktarılmaz; eşleşmeyen eski kayıt ayrı ve salt okunur', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
     expect(await screen.findByText('UE-1')).toBeTruthy();
-    expect(screen.getByText('SP-3')).toBeTruthy();
+    expect(screen.queryByText('SP-3')).toBeNull();
+    await siparisleriAc();
+    expect(await screen.findByText('SP-3')).toBeTruthy();
     expect(screen.getByText('MS-4')).toBeTruthy();
-    expect(screen.queryByText('UE-2')).toBeNull();
+    expect(screen.queryByText('UE-1')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Ekle$/ })).toBeNull();
     expect(screen.queryByText("CSV'den aktar")).toBeNull();
     const eski = screen.getByRole('table', { name: 'Eşleşmeyen eski kayıtlar' });
@@ -38,21 +42,21 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
     expect(within(eski).queryByText('UE-1')).toBeNull();
   });
 
-  it('detayda izlenebilirlik, eski kayda bağlı CoC ve yazana lot kabul; düzenleme yok', async () => {
+  it('emirde izlenebilirlik, eski kayda bağlı CoC ve yazana lot kabul kaydı; düzenleme yok', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByText('UE-1'));
+    await emriAc();
     expect(await screen.findByText('LOT-2026-0001')).toBeTruthy();
     expect(screen.getByText(/Deneme Mil/)).toBeTruthy();
     expect(screen.getByTitle(/eski-coc\.pdf/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Lot kabul/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
+    expect(screen.getByRole('menuitem', { name: 'Lot kabul kaydı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Düzenle/ })).toBeNull();
   });
 
-  it('4877 D4a: iş emrinde Ölçüm gir, Resim ve modeller\'i parça ve emirle açar; elle muayene başlatılmaz', async () => {
+  it('Resim ve ölçüler, parçanın resmini bu emirle açar', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByText('UE-1'));
-    expect(screen.queryByRole('button', { name: /Muayene başlat/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Ölçüm gir' }));
+    await emriAc();
+    await menudenSec(/^UE-1 kalite kontrolü/, 'Resim ve ölçüler');
     await waitFor(() => { expect([kmAdresi(), kmAramasi()]).toEqual(['/kalite-merkezi/resimler', '?parca=12&emir=ue-1']); });
   });
 
@@ -63,11 +67,11 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
     const alan = within(uretim).getByLabelText<HTMLInputElement>(/İş emri/);
     expect([...(alan.list?.options ?? [])].map((x) => x.value)).toEqual(['SP-3', 'MS-4']);
     fireEvent.change(alan, { target: { value: 'UE-1' } });
-    expect(within(uretim).getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/)).toBeTruthy();
+    expect(within(uretim).getByText(/Üretim emirleri sayfasında emri açıp girin/)).toBeTruthy();
     expect(within(uretim).queryByText('İş emri seçildi')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('');
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
-    expect((await screen.findAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/)).length).toBeGreaterThan(1);
+    expect((await screen.findAllByText(/Üretim emirleri sayfasında emri açıp girin/)).length).toBeGreaterThan(1);
     expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(0);
   });
 
@@ -91,20 +95,22 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
     const alan = screen.getByLabelText<HTMLInputElement>(/^İş emri/);
     fireEvent.change(alan, { target: { value: 'UE-1' } });
     expect(alan.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Üretim emirleri sayfasında emri açıp girin/).length).toBeGreaterThan(0);
   });
 
-  it('4877 D4a: boş izlenebilirlik üretim emrinde Ölçüm gir\'e, siparişte numaraya yöneltir', async () => {
-    for (const [no, metin] of [['UE-1', /Ölçümler "Ölçüm gir" ile/], ['SP-3', /alanına bu numarayı yazın/]] as const) {
-      kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER });
-      fireEvent.click(await screen.findByText(no));
-      expect(await screen.findByText(metin)).toBeTruthy();
-      cleanup();
-    }
+  it('4877 D4a: boş izlenebilirlik üretim emrinde operasyonlara, siparişte numaraya yöneltir', async () => {
+    kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER });
+    await emriAc();
+    expect(screen.getByText(/Operasyonlarda girilen ölçümler yukarıdaki tablodadır/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Üretim emirleri' }));
+    await siparisleriAc();
+    fireEvent.click(await screen.findByText('SP-3'));
+    expect(await screen.findByText(/alanına bu numarayı yazın/)).toBeTruthy();
   });
 
   it('4060: siparişte yazana Muayene başlat formu numarayla açar; bilgisi forma dolar', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
+    await siparisleriAc();
     fireEvent.click(await screen.findByText('SP-3'));
     fireEvent.click(await screen.findByRole('button', { name: /Muayene başlat/ }));
     const uretim = await screen.findByRole('region', { name: 'Üretimden' });
@@ -114,23 +120,23 @@ describe('İş emirleri ve siparişler (592 B1 c)', () => {
 
   it('4060: Uygunsuzluk bildir de emri taşır', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByText('UE-1'));
-    fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk bildir/ }));
+    await emriAc();
+    await menudenSec(/^UE-1 kalite kontrolü/, 'Uygunsuzluk bildir');
     const uretim = await screen.findByRole('region', { name: 'Üretimden' });
     await waitFor(() => { expect((within(uretim).getByLabelText(/İş emri/) as HTMLInputElement).value).toBe('UE-1'); });
   });
 
-  it('okuyan detayda lot kabul açamaz', async () => {
+  it('okuyan emirde kayıt açamaz, raporları görür', async () => {
     kmAc('is-emirleri', OKUYAN, KAYITLAR, { emirler: EMIRLER });
-    fireEvent.click(await screen.findByText('UE-1'));
-    await screen.findByText('LOT-2026-0001');
-    expect(screen.queryByRole('button', { name: /Lot kabul/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ölçüm gir' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Uygunsuzluk bildir/ })).toBeNull();
+    await emriAc();
+    fireEvent.click(screen.getByRole('button', { name: /diğer işlemler/ }));
+    const adlar = screen.getAllByRole('menuitem').map((m) => m.textContent);
+    expect(adlar).toEqual(['Üretim emrini aç', 'Parçanın kalite sayfası', 'Resim ve ölçüler', 'Ölçüm raporu', 'İlk parça raporu', 'Uygunluk belgesi']);
   });
 
   it('kaynak okunamazsa iletisini gösterir, öteki görünümler çalışır', async () => {
     kmAc('is-emirleri', MUAYENECI, KAYITLAR, { emirler: null });
+    await siparisleriAc();
     expect(await screen.findByText(/Deneme hata/)).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();

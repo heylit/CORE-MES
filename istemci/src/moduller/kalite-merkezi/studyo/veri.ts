@@ -25,6 +25,8 @@ export const studyoAnahtari = {
   ilkParca: (malzemeNo: number) => ['kalite-merkezi', 'ilk-parca', malzemeNo] as const,
   planGecmisi: (malzemeNo: number, opNo: number) => ['kalite-merkezi', 'studyo', 'plan-gecmisi', malzemeNo, opNo] as const,
   pfmea: (malzemeNo: number) => ['kalite-merkezi', 'studyo', 'pfmea', malzemeNo] as const,
+  // 5682: üretim emrinin kalite sayfası; ölçüm ve numune planı yazılınca bütünü tazelenir.
+  emirKalitesi: ['kalite-merkezi', 'emir-kalitesi'] as const,
 };
 
 // 3970 a: parçanın PFMEA zincirleri kontrol planına canlı okunur; bağ kurulmamışsa `bagli` false döner.
@@ -73,6 +75,7 @@ export function useNumunePlaniYaz(malzemeNo: number | null) {
       if (malzemeNo === null) return;
       void istemci.invalidateQueries({ queryKey: studyoAnahtari.ilkParca(malzemeNo) });
       void istemci.invalidateQueries({ queryKey: studyoAnahtari.planGecmisi(malzemeNo, opNo) });
+      void istemci.invalidateQueries({ queryKey: studyoAnahtari.emirKalitesi });
     },
   });
 }
@@ -158,7 +161,9 @@ export function useOlcumYaz() {
       '/kalite-merkezi/studyo/olcumler/yaz', govde,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
-    onSettled: (_c, _h, govde) => istemci.invalidateQueries({ queryKey: studyoAnahtari.emirOlcumleri(govde.uretimEmriId) }),
+    onSettled: (_c, _h, govde) => Promise.all([
+      istemci.invalidateQueries({ queryKey: studyoAnahtari.emirOlcumleri(govde.uretimEmriId) }), istemci.invalidateQueries({ queryKey: studyoAnahtari.emirKalitesi }),
+    ]),
   });
 }
 
