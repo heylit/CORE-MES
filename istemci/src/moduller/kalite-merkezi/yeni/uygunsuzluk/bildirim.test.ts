@@ -15,15 +15,23 @@ describe('bildirimin kaynağı (5365 KM8)', () => {
   });
 
   it('seçilen boş alanları doldurur, kişinin yazdığı projeyi ezmez; parça kimliği her zaman seçilenindir', () => {
-    const s = kaynaktanDoldur({ proje: 'ORN elle', parcaNo: 'ORN-ESKI' }, bul('e:ORN-E1'), new Set());
+    const s = kaynaktanDoldur({ proje: 'ORN elle', parcaNo: 'ORN-ESKI' }, bul('e:ORN-E1'), new Set(['proje', 'parcaNo']));
     expect(s.degisen).toEqual({ emir: 'ORN-E1', parcaNo: 'ORN-P1', parcaAdi: 'ORN mil' });
   });
 
   it('başka parça seçilince önceki seçimden dolan emir ve proje boşalır, elle yazılan durur', () => {
-    const ilk = kaynaktanDoldur({ tedarikci: 'ORN-T' }, bul('e:ORN-E1'), new Set());
+    const elle = new Set(['tedarikci']);
+    const ilk = kaynaktanDoldur({ tedarikci: 'ORN-T' }, bul('e:ORN-E1'), elle);
     const d = { tedarikci: 'ORN-T', ...ilk.degisen };
-    const son = { ...d, ...kaynaktanDoldur(d, bul('p:ORN-P3'), ilk.dolan).degisen };
+    const son = { ...d, ...kaynaktanDoldur(d, bul('p:ORN-P3'), ilk.elle).degisen };
     expect(son).toEqual({ tedarikci: 'ORN-T', emir: '', proje: '', parcaNo: 'ORN-P3', parcaAdi: 'ORN flanş' });
+  });
+
+  it('ön değerle gelen lot, revizyon ve emir başka parça seçilince boşalır; elle yazılıp seçilenin ezdiği alan artık elle sayılmaz', () => {
+    const gelen = { lot: 'ORN-L1', rev: 'B', emir: 'ORN-E1', parcaNo: 'ORN-P1', tanim: 'ORN' };
+    const s = kaynaktanDoldur(gelen, bul('p:ORN-P3'), new Set(['parcaNo', 'tanim']));
+    expect({ ...gelen, ...s.degisen }).toEqual({ lot: '', rev: '', emir: '', parcaNo: 'ORN-P3', parcaAdi: 'ORN flanş', tanim: 'ORN' });
+    expect([...s.elle]).toEqual(['tanim']);
   });
 
   it('açılışta gelen emir, yoksa lot, yoksa parça seçilidir; tanınmayan seçilmez', () => {

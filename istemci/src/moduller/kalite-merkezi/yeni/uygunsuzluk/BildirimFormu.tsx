@@ -22,6 +22,7 @@ import { baslangicKaynagi, kaynaklariKur, kaynaktanDoldur } from './bildirim.ts'
 import { AYIRMA_BILGISI_MS } from './KayitPenceresi.tsx';
 
 const TASLAK = 'ncr';
+const ELLE = '_elle';
 const ARAMA_GECIKMESI_MS = 250;
 const TASLAK_GECIKMESI_MS = 500;
 const EK_ALANLAR: readonly (readonly [string, FormGenisligi])[] = [
@@ -47,7 +48,8 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
   const alanlar = useMemo(() => new Map(ncrAlanlari(veri, null).map((a) => [a.k, a])), [veri]);
   const [acilis] = useState<FormVerisi>(() => ilkDegerler([...alanlar.values()], on));
   const [d, dYaz] = useState(acilis);
-  const [dolan, dolanYaz] = useState<ReadonlySet<string>>(new Set());
+  // Kişinin elle yazdığı alanlar; taslakla saklanır ki "Devam et"ten sonra da başka seçim yalnız eskisinden kalanı boşaltsın.
+  const [elle, elleYaz] = useState<ReadonlySet<string>>(new Set());
   const [secili, seciliYaz] = useState<string | null>(null);
   const [aranan, arananYaz] = useState('');
   const [ara, araYaz] = useState('');
@@ -61,9 +63,9 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
   useEffect(() => { const z = setTimeout(() => { araYaz(aranan.trim()); }, ARAMA_GECIKMESI_MS); return () => { clearTimeout(z); }; }, [aranan]);
   useEffect(() => {
     if (!degisti || teklif !== null) return undefined;
-    const z = setTimeout(() => { taslakYaz(TASLAK, d); }, TASLAK_GECIKMESI_MS);
+    const z = setTimeout(() => { taslakYaz(TASLAK, { ...d, [ELLE]: [...elle] }); }, TASLAK_GECIKMESI_MS);
     return () => { clearTimeout(z); };
-  }, [d, degisti, teklif]);
+  }, [d, elle, degisti, teklif]);
 
   const uretilenler = useUretilenParcalar();
   const kartlar = useQuery({
@@ -88,15 +90,21 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
     // Gelen değer korunur: seçilenden yalnız boş alan dolar.
     const bosDolan = Object.fromEntries(Object.entries(s.degisen).filter(([a]) => bosMu(d[a])));
     dYaz({ ...d, ...bosDolan });
-    dolanYaz(new Set(Object.keys(bosDolan)));
   }, [kaynaklar]);
 
-  const yaz = (k: string, v: unknown) => { dYaz((o) => ({ ...o, [k]: v })); if (dolan.has(k)) dolanYaz(new Set([...dolan].filter((x) => x !== k))); };
+  const yaz = (k: string, v: unknown) => { dYaz((o) => ({ ...o, [k]: v })); if (!elle.has(k)) elleYaz(new Set([...elle, k])); };
+  const devamEt = (taslak: FormVerisi) => {
+    const { [ELLE]: yazilan, ...alanlari } = taslak;
+    ilkKaynak.current = true;
+    dYaz({ ...acilis, ...alanlari, no: acilis.no });
+    elleYaz(new Set(Array.isArray(yazilan) ? yazilan.map(String) : []));
+    teklifYaz(null);
+  };
   const sec = (deger: string) => {
     ilkKaynak.current = true;
-    const s = kaynaktanDoldur(d, kaynaklar.find((k) => k.deger === deger), dolan);
+    const s = kaynaktanDoldur(d, kaynaklar.find((k) => k.deger === deger), elle);
     seciliYaz(deger);
-    dolanYaz(s.dolan);
+    elleYaz(s.elle);
     dYaz({ ...d, ...s.degisen });
   };
 
@@ -155,7 +163,7 @@ function BildirimIcerigi({ veri, yetki, on, kapat, acildi, acik }: Ozellikler & 
         alt={<><Dugme onClick={kapat} disabled={suruyor}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={suruyor} onClick={() => { void kaydet(); }}>Bildir</Dugme></>}>
         <div className="tc-km-u-kart" ref={govde}>
           {teklif !== null && (
-            <Bant eylem={<span className="tc-km-u-sira"><Dugme onClick={() => { ilkKaynak.current = true; dYaz({ ...acilis, ...teklif.d, no: acilis.no }); teklifYaz(null); }}>Devam et</Dugme><Dugme onClick={() => { taslakYaz(TASLAK, null); teklifYaz(null); }}>Yoksay</Dugme></span>}>
+            <Bant eylem={<span className="tc-km-u-sira"><Dugme onClick={() => { devamEt(teklif.d); }}>Devam et</Dugme><Dugme onClick={() => { taslakYaz(TASLAK, null); teklifYaz(null); }}>Yoksay</Dugme></span>}>
               Yarım kalmış bir bildirim var ({new Date(teklif.t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}).
             </Bant>
           )}

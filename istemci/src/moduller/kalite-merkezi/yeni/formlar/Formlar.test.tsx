@@ -173,7 +173,7 @@ describe('Form kayıtları', () => {
   it('bağlı form Doldur ile kendi modülünde yeni kayıt açar', async () => {
     kmAc('formlar', MUHENDIS);
     fireEvent.click((await kart('KF-01')).getByRole('button', { name: /Doldur/ }));
-    expect(await screen.findByRole('heading', { name: /Uygunsuzluk kaydet/ })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
   });
 });
 

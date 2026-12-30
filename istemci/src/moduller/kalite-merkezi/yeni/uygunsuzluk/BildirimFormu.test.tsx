@@ -73,4 +73,35 @@ describe('Uygunsuzluk bildirimi (5365 KM8, KT5)', () => {
     expect(await govde()).toMatchObject({ parcaNo: 'ORN-P1', tanim: 'ORN yarım' });
     await waitFor(() => { expect(taslakOku('ncr')).toBeNull(); });
   });
+
+  describe('başka parça seçilince eski parçanın lotu, revizyonu ve iş emri kalmaz', () => {
+    const KAYITLAR: TestKayitlari = { insp: [
+      { _id: 'i1', lot: 'ORN-L1', parcaNo: 'ORN-P1', parcaAdi: 'ORN mil', rev: 'B', emir: 'ORN-E1' }, { _id: 'i2', parcaNo: 'ORN-P3', parcaAdi: 'ORN flanş' },
+    ] };
+    const sec = async (form: HTMLElement, ara: string, ad: RegExp) => {
+      fireEvent.click(within(form).getByRole('button', { name: 'İş emri, lot ya da parça' }));
+      fireEvent.change(await screen.findByRole('combobox', { name: 'İş emri, lot ya da parça ara' }), { target: { value: ara } });
+      fireEvent.click(await screen.findByRole('option', { name: ad }));
+    };
+    const tamamla = async ({ yaz, bildir, govde }: Awaited<ReturnType<typeof ac>>) => {
+      yaz(/^Hata tipi/, 'Montaj');
+      yaz(/^Ne gördünüz/, 'ORN');
+      bildir();
+      return govde();
+    };
+
+    it('yarım bildirime "Devam et" denildikten sonra; elle yazılan proje durur', async () => {
+      const ilk = await ac('yeni=1', KAYITLAR);
+      await sec(ilk.form, 'ORN-L1', /ORN-L1/);
+      ilk.yaz(/^Proje/, 'ORN-PR');
+      await waitFor(() => { expect(taslakOku('ncr')?.d).toMatchObject({ lot: 'ORN-L1', rev: 'B', proje: 'ORN-PR' }); });
+      cleanup();
+      const e = await ac('yeni=1', KAYITLAR);
+      fireEvent.click(within(e.form).getByRole('button', { name: 'Devam et' }));
+      await sec(e.form, 'ORN-P3', /ORN-P3/);
+      const g = await tamamla(e);
+      expect(g).toMatchObject({ parcaNo: 'ORN-P3', parcaAdi: 'ORN flanş', lot: '', rev: '', emir: '', proje: 'ORN-PR' });
+      expect(Object.keys(g)).not.toContain('_elle');
+    });
+  });
 });

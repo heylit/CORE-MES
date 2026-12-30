@@ -56,6 +56,18 @@ async function kapat(cevaplar: readonly Cevap[], uc?: SunucuSecenegi['uc'], mrb 
   return { ...ekran, istekler, yazilmadi };
 }
 
+describe('Soruda vazgeçilen kapanış (5365)', () => {
+  it('uygunsuzluk açık kalırken müşteri talebi de kapanmaz, "kapandı" denmez', async () => {
+    const talep = { _id: 'v1', no: 'VIR-2026-0001', ncrRef: 'n1', talep: 'Tamir', durum: 'Karar geldi', musteriKarari: 'Tamir onaylandı', musteriYetkili: 'ORN', musteriOnayTarihi: '2026-10-09' };
+    const { istekler, yazmalar, yazilmadi } = await kapat([() => adetIster(lot(1, '2'))], undefined, undefined, { vir: [talep] });
+    bas(await pencere(ADET), 'Vazgeç');
+    expect(await screen.findByText('Kapanış gönderilmedi.')).toBeTruthy();
+    yazilmadi();
+    expect(istekler).toHaveLength(1);
+    expect(yazmalar.filter((y) => y.yol.includes('/kayitlar/vir'))).toEqual([]);
+  });
+});
+
 describe('5383 kapanış penceresi parçanın önceki hâlini söyler', () => {
   const adetler = (p: HTMLElement) => within(p).queryAllByRole<HTMLInputElement>('textbox').map((g) => g.value);
   const RET = '2 adet ilk parçada reddedildi, kırmızı kalır.';

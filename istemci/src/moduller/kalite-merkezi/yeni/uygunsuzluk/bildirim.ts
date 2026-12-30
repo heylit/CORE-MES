@@ -37,16 +37,16 @@ export function kaynaklariKur(
 const ALANLAR = ['emir', 'lot', 'parcaNo', 'parcaAdi', 'rev', 'proje', 'tedarikci'] as const;
 const KIMLIK: ReadonlySet<string> = new Set(['emir', 'lot', 'parcaNo', 'parcaAdi']);
 
-// Seçilenin kimlik alanları her zaman yazılır; ötekiler yalnız boşsa ya da önceki seçimden dolduysa. Yeni seçimde karşılığı olmayan, önceki
-// seçimden dolmuş alan boşalır: başka parçanın lotu kayıtta kalmasın.
-export function kaynaktanDoldur(d: FormVerisi, k: Kaynak | undefined, oncekiDolan: ReadonlySet<string>): { degisen: FormVerisi; dolan: Set<string> } {
-  const degisen: FormVerisi = {}, dolan = new Set<string>();
+// Seçilenin kimlik alanları her zaman yazılır; ötekilerde kişinin yazdığı durur. Yeni seçimde karşılığı olmayan ve elle yazılmamış alan boşalır:
+// başka parçanın lotu, revizyonu ya da iş emri kayıtta kalmasın. Dönen elle, seçilenin ezdiği alanları içermez.
+export function kaynaktanDoldur(d: FormVerisi, k: Kaynak | undefined, elle: ReadonlySet<string>): { degisen: FormVerisi; elle: Set<string> } {
+  const degisen: FormVerisi = {}, kalan = new Set(elle);
   for (const a of ALANLAR) {
-    const v = dolu(k?.alanlar[a]), onceki = oncekiDolan.has(a);
-    if (v !== '' && (onceki || dolu(d[a]) === '' || KIMLIK.has(a))) { degisen[a] = v; dolan.add(a); }
-    else if (onceki) degisen[a] = '';
+    const v = dolu(k?.alanlar[a]);
+    if (v !== '' && (!elle.has(a) || dolu(d[a]) === '' || KIMLIK.has(a))) { degisen[a] = v; kalan.delete(a); }
+    else if (!elle.has(a) && dolu(d[a]) !== '') degisen[a] = '';
   }
-  return { degisen, dolan };
+  return { degisen, elle: kalan };
 }
 // Formun açılış değerlerine uyan seçenek (üretim emrinden ya da parçadan gelindiyse).
 export const baslangicKaynagi = (d: FormVerisi, l: readonly Kaynak[]): Kaynak | undefined =>
