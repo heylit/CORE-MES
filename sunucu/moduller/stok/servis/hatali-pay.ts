@@ -177,6 +177,22 @@ export async function payGeriKoy(db: Db, kisiId: number, hataliId: number, kayna
   return { donen, uyarilar };
 }
 
+// Yalnız parçanın kendisi şartlı olur, ona takılan değil (yeniden işlenen parçada ikisi aynı lottadır); dönenin kalan miktarı kadar, lotun öteki serbesti değişmez.
+export async function donenleriSartliYap(db: Db, kisiId: number, lot: LotUcu & { malzemeId: number }, donen: readonly DonenPay[], kalan: readonly bigint[]): Promise<DonenPay[]> {
+  const sonuc: DonenPay[] = [], islenmisVar = donen.some((t) => t.malzemeId === lot.malzemeId && t.statuId !== null);
+  const kendisi = (t: DonenPay): boolean => t.takilan === undefined && t.malzemeId === lot.malzemeId && (t.statuId !== null || !islenmisVar);
+  for (const [i, t] of donen.entries()) {
+    const miktar = kalan[i] ?? 0n;
+    if (!kendisi(t) || t.kalite !== 'serbest' || miktar <= 0n) { sonuc.push(t); continue; }
+    await kaliteDegistir(db, kisiId, {
+      malzemeId: t.malzemeId, konumId: t.konumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'sartli', miktar, uretimEmriId: lot.uretimEmriId, aciklama: `Kalite kararı şartlı kabul · ${lot.lotNo}`,
+    });
+    if (miktar < t.miktar) sonuc.push({ ...t, miktar: t.miktar - miktar });
+    sonuc.push({ ...t, kalite: 'sartli', miktar });
+  }
+  return sonuc;
+}
+
 // Red: parça -H'de kalır, serbest görünmez.
 export async function payReddet(db: Db, kisiId: number, hatali: LotUcu): Promise<void> {
   for (const t of await duranPay(db, hatali.id)) {
