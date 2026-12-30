@@ -531,15 +531,16 @@ export const eksiliLotsuzNetler = (db: Db, malzemeIdler: readonly number[], hals
       WHERE n.eksili AND n.net <> 0 ORDER BY 1, 2, 4, 6`, [malzemeIdler, halsiz]);
 // 5048: emirlerin lotsuz satırdan parçası sayılmadan onayla firmaya gönderdiğinin hâlâ açık kısmı. Satıra sonradan giren (geç sayım, depodan ya da
 // firmadan dönen, sahipsiz) önce açığı kapatır, fazlası sonraki gidişe sayılmaz: hareketler sırayla toplanır, toplam sıfırın altına inmez.
-export const onayliFazlaGiden = async (db: Db, a: { malzemeId: number; konumId: number; statuId: number; emirler: readonly number[] }): Promise<string> => (await db.tek<{ m: string }>(
+// getiren: bu emrin adıyla başka yerden gelen parça da açığı kapatır, saydığı kapatmaz (5628).
+export const onayliFazlaGiden = async (db: Db, a: { malzemeId: number; konumId: number; statuId: number; emirler: readonly number[]; getiren?: number }): Promise<string> => (await db.tek<{ m: string }>(
   `SELECT GREATEST(COALESCE(max(x.sondan), 0), 0)::text AS m FROM (
      SELECT sum(CASE WHEN h.hedef_konum_id = $2 AND h.hedef_statu_id = $3 THEN -h.miktar ELSE h.miktar END) OVER (ORDER BY h.id DESC) AS sondan
        FROM stok_hareketi h LEFT JOIN stok_konum k ON k.id = h.hedef_konum_id
-      WHERE h.malzeme_id = $1 AND (h.uretim_emri_id = ANY($4::int[]) OR h.uretim_emri_id IS NULL)
+      WHERE h.malzeme_id = $1 AND (h.uretim_emri_id = ANY($4::int[]) OR h.uretim_emri_id IS NULL OR (h.uretim_emri_id = $5::int AND h.hedef_konum_id = $2 AND h.kaynak_statu_id = h.hedef_statu_id))
         AND ((h.hedef_konum_id = $2 AND h.hedef_statu_id = $3 AND COALESCE(h.hedef_parti_id, h.parti_id) IS NULL AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest'
               AND (h.kaynak_konum_id, h.kaynak_statu_id) IS DISTINCT FROM (h.hedef_konum_id, h.hedef_statu_id))
           OR (h.kaynak_konum_id = $2 AND h.kaynak_statu_id = $3 AND h.parti_id IS NULL AND h.onayli_eksi AND h.tur = 'transfer' AND k.firma_yeri))) x`,
-  [a.malzemeId, a.konumId, a.statuId, [...a.emirler]]))!.m;
+  [a.malzemeId, a.konumId, a.statuId, [...a.emirler], a.getiren ?? null]))!.m;
 // 4919: lotsuz serbest satırlardan yola çıkıp alınmamış parça, emriyle (emirsizde null).
 export const lotsuzYoldakiler = (
   db: Db, yerler: readonly { malzemeId: number; konumId: number; statuId: number | null }[],
