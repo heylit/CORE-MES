@@ -123,6 +123,13 @@ test.describe('yönetici', () => {
       await expect(page.getByRole('dialog', { name: 'Resim işaretleri ve bayraklar' }).getByRole('heading', { name: 'Geometrik toleranslar (ASME Y14.5 / ISO 1101)' })).toBeVisible();
     });
 
+    test('boş form Kayıtlar sayfasından basılacak biçimiyle açılır: işaret hücresi dar ve ortalıdır', async ({ page, ac }) => {
+      await ac('/kalite-merkezi/formlar?form-ara=KF-08');
+      await page.getByRole('dialog', { name: 'Boş form yazdır' }).getByRole('button', { name: /KF-08/ }).click();
+      const hucre = page.getByRole('dialog', { name: /KF-08 boş form/ }).locator('.tc-km3-belge-isaret').first();
+      await expect(hucre).toHaveCSS('text-align', 'center');
+    });
+
     test('İşler sayfasından resim yükleme Parçalar sayfasında önce parçayı sorar, yazma isteği atmaz', async ({ page, ag, ac }) => {
       await ac('/kalite-merkezi');
       ag.sifirla();
