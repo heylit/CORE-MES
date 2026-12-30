@@ -92,7 +92,7 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
 
   const birakma = (o: Partial<FasonTasimaCevabi['birakmalar'][number]> = {}): FasonTasimaCevabi['birakmalar'][number] => ({
     id: 301, no: 'ORN-FD-1', konumId: 7, istasyonId: 2, yerAd: 'ORN Tesviye', malzemeId: 51, statuId: null, hedef: null, ilkAdet: 4, adet: 4, alinan: 0, eksikNedeni: null, kisiAd: 'ORN Operatör',
-    zaman: '2026-12-28T07:00:00Z', etiketler: ['ORN-ET-1'], geriCekilir: false, alinir: true, lotlar: ['ORN-LT-1'], ...o,
+    zaman: '2026-12-28T07:00:00Z', etiketler: ['ORN-ET-1'], geriCekilir: false, alinir: true, lotlar: ['ORN-LT-1'], lotsuz: false, ...o,
   });
   describe('5415: bırakılan parçayı depo teslim alır', () => {
     const AL = 'POST /stok/fason-devirleri/301/teslim-al';
@@ -213,6 +213,35 @@ describe('Fasona gidecek parça sevkiyat alanına', () => {
       expect(idler('CM1/MLZ:51/UE:8/ADT:4')).toEqual([]);
       expect(idler(' orn-et-2 ')).toEqual([302]);
       expect([idler('MLZ:51'), idler('ORN')]).toEqual([[], []]);
+    });
+
+    it('5703: eskiden basılmış, lot yazan etiket lotsuz bırakmayı da bulur; yanında o lotun bırakması varsa kişi seçer', () => {
+      const lotsuz = birakma({ id: 304, lotlar: [], lotsuz: true, etiketler: ['ORN-ET-4'] });
+      const idler = (kod: string, ...l: ReturnType<typeof birakma>[]) => okutulanBirakmalar(kod, { uretimEmriId: 9, birakmalar: l }).map((b) => b.id);
+      const eski = 'CM1/MLZ:51/UE:9/ADT:4/OP:20/LOT:ORN-LT-1';
+      expect(idler(eski, lotsuz)).toEqual([304]);
+      expect(idler(eski, birakma(), lotsuz)).toEqual([301, 304]);
+      expect(idler('CM1/MLZ:51/UE:8/LOT:ORN-LT-1', lotsuz)).toEqual([]);
+      expect(idler('CM1/MLZ:52/UE:9/LOT:ORN-LT-1', lotsuz)).toEqual([]);
+      expect(idler('CM1/MLZ:51/UE:9/ADT:4/OP:20', birakma(), lotsuz)).toEqual([301, 304]);
+      expect(okutulanParca(eski, lotsuz)).toBeNull();
+    });
+
+    it('5703: bir kısmının lotu bilinmeyen bırakma bunu yazar; eksik alınırken etiket numarası istenir ve yazılan numara gider', async () => {
+      const karisik = birakma({ lotsuz: true, etiketler: ['ORN-ET-1', 'ORN-ET-2'] });
+      const istekler = sunucuKur(MUDUR, { [OKU]: () => json(200, bilgi({ birakmalar: [karisik] })), [AL]: () => json(200, YAZILDI) });
+      const p = await alPenceresi();
+      expect(await p.findByText('ORN-LT-1, lotu bilinmeyen parça')).toBeTruthy();
+      okut(p, 'CM1/MLZ:51/UE:9/ADT:2/OP:20');
+      fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+      expect(p.getByText('Bir kısmının lotu bilinmiyor. Doğru parça düşsün diye etiketteki ET- numarasını yukarıdaki Kod alanına yazın.')).toBeTruthy();
+      okut(p, 'ORN-ET-2');
+      expect(await p.findByText('Önce etiketini okuttuğunuz parça alınır.')).toBeTruthy();
+      fireEvent.change(p.getByLabelText('Gördüğünüz adet'), { target: { value: '2' } });
+      fireEvent.change(p.getByLabelText('Neden eksik'), { target: { value: 'Yerinde eksik' } });
+      fireEvent.click(p.getByRole('button', { name: '2 adet teslim al' }));
+      await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
+      expect(istekler.find((i) => i.yontem === 'POST')!.govde).toMatchObject({ alinan: 2, okutulanlar: ['ORN-ET-2'] });
     });
   });
 
