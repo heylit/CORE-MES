@@ -10,9 +10,9 @@ export type Cevap = { durum: number; govde: TeslimCevabi & { mesaj?: string } };
 
 export function kendiLotuYollari(t: ReturnType<typeof hataliElleOrtami>) {
   const s = () => t.o().sahip;
-  const goz = async (): Promise<number> => (await s().tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'EP-DEPO'"))!.id;
-  const kabul = async (m: number, miktar: string): Promise<void> => {
-    const c = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: m, miktar, konumId: await goz() }] });
+  const goz = t.depoGozu;
+  const kabul = async (m: number, miktar: string, sahipFirmaId?: number | null): Promise<void> => {
+    const c = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: m, miktar, konumId: await goz() }], ...(sahipFirmaId === undefined ? {} : { sahipFirmaId }) });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
   const bekle = async (e: number, oncelik = 3): Promise<void> => {
@@ -60,5 +60,21 @@ export function kendiLotuYollari(t: ReturnType<typeof hataliElleOrtami>) {
   const neden = async (m: number, e: number): Promise<{ tur: string; m: number; neden: string | null }[]> => s().sorgu(
     'SELECT tur, miktar::float8 AS m, neden FROM stok_rezerve_kaydi WHERE malzeme_id = $1 AND uretim_emri_id = $2 ORDER BY id', [m, e]);
   const eksi = async (m: number): Promise<number> => (await s().tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [m]))!.n;
-  return { s, goz, gonder, kabul, bekle, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, iade, alir, teslimAl, depoda, neden, eksi };
+  // 5459: hem bizim hem müşterinin malı olabilen kart. Müşterinin gönderdiği lot işe verilir, depoya döner.
+  const firma = async (): Promise<number> => (await s().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${randomUUID().slice(0, 6)}`, t.yonetici()]))!.id;
+  let projeSira = 0;
+  const musterisi = async (is: number, firmaId: number): Promise<void> => {
+    const p = (await s().tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.KL${String(projeSira += 1)}`, firmaId, t.yonetici()]))!.id;
+    await s().sorgu('UPDATE uretim_emri SET proje_id = $2, siparis_satiri_id = NULL WHERE id = $1', [is, p]);
+  };
+  const musteriLotuDepoda = async (firmaId: number, miktar = '45'): Promise<Dizi> => {
+    const a = await t.kur({ stok: '0' });
+    await musterisi(a.id, firmaId);
+    await s().sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}'::jsonb) WHERE no = $1`, [a.ham]);
+    await kabul(a.ham, miktar, firmaId);
+    await teslimAl(await gonder(a, { kaynak: await goz(), hedef: a.konum, miktar }), miktar);
+    await iade(a, miktar);
+    return a;
+  };
+  return { firma, musterisi, musteriLotuDepoda, s, goz, gonder, kabul, bekle, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, iade, alir, teslimAl, depoda, neden, eksi };
 }

@@ -939,14 +939,19 @@ export function korunanMiktar(g: { lotta: bigint; gereken: bigint; ayrilan: bigi
   if (gereken <= 0n) return 0n;
   return g.lotta < gereken ? g.lotta : gereken;
 }
-// Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır.
-export function ayirmadanDus<T extends { miktar: bigint }>(sirali: readonly T[], eksik: bigint): T[] {
+// Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır. bizden: müşterinin işlerinden, onun kendi partisi
+// yetmediği için bizimkinden karşılanan; kendi partisinden karşılanan ayırma düşmez, düşse eksik kapanmazdı (5459).
+export function ayirmadanDus<T extends { miktar: bigint; musteri?: number | null }>(sirali: readonly T[], eksik: bigint, bizden: ReadonlyMap<number, bigint> = new Map()): T[] {
   const dusen: T[] = [];
+  const pay = new Map(bizden);
   let kalan = eksik;
   for (const x of [...sirali].reverse()) {
-    const miktar = x.miktar < kalan ? x.miktar : kalan;
+    const sinir = x.musteri == null ? undefined : pay.get(x.musteri);
+    const istenen = sinir !== undefined && sinir < x.miktar ? sinir : x.miktar;
+    const miktar = istenen < kalan ? istenen : kalan;
     if (miktar <= 0n) continue;
     dusen.push({ ...x, miktar });
+    if (sinir !== undefined) pay.set(x.musteri!, sinir - miktar);
     kalan -= miktar;
   }
   return dusen;

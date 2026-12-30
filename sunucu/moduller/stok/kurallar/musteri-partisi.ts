@@ -28,6 +28,10 @@ export function musteriPaylari(k: MusteriKaplari, musteri: number | null): { ken
   // Bizimkinin eksisi müşterinin kendi partisindeki hakkını azaltmaz.
   return { kendi, bizden: sifirdan(bizden) };
 }
+// Müşteri -> işlerine ayrılanın kendi partilerini aşıp bizimkinden karşılanan kısmı. Yalnız bu kısmın düşmesi bizimkinin açığını kapatır.
+export function bizdenKarsilanan(k: MusteriKaplari): Map<number, bigint> {
+  return new Map([...bizimKalan(k).ayrilan].map(([firma, m]) => [firma, sifirdan(m - sifirdan(k.sahipli.get(firma) ?? 0n))]));
+}
 export const ayrilanAcigi = (k: MusteriKaplari): bigint => sifirdan(-bizimKalan(k).bizden);
 export function musteriliRezerveSiniri(k: MusteriKaplari, musteri: number | null, istenen: bigint): bigint {
   const p = musteriPaylari(k, musteri);

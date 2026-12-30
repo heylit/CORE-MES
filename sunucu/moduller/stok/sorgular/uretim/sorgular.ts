@@ -1486,14 +1486,16 @@ export const statuToplami = async (db: Db, malzemeId: number, statuId: number | 
   [malzemeId, statuId]))!.miktar;
 
 // 5594: serbest toplamı düşüren eksi satırlar, artı sayıyla.
-export const serbestEksiler = async (db: Db, malzemeId: number): Promise<string> => (await db.tek<{ miktar: string }>(
-  `SELECT coalesce(-sum(b.miktar), 0)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-    WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.miktar < 0 AND b.${KULLANILABILIR_SQL} AND k.tur NOT IN (${AYRILMIS_SQL}) AND NOT k.firma_yeri`, [malzemeId]))!.miktar;
-// 5594: emirlerin lotlarında duran statüsüz, kullanılabilir malzeme; statuToplami'nin saydığı yerlerden, firmadaki hariç.
-export const islerinHamLotlari = (db: Db, malzemeId: number): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
-  `SELECT p.uretim_emri_id::int AS "uretimEmriId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+export const serbestEksiler = (db: Db, malzemeId: number): Promise<{ sahip: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT s.sahip_firma_id AS sahip, (-sum(b.miktar))::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti_sahibi s ON s.parti_id = b.parti_id
+    WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.miktar < 0 AND b.${KULLANILABILIR_SQL} AND k.tur NOT IN (${AYRILMIS_SQL}) AND NOT k.firma_yeri
+    GROUP BY 1`, [malzemeId]);
+// 5594: emirlerin lotlarında duran statüsüz, kullanılabilir malzeme; statuToplami'nin saydığı yerlerden, firmadaki hariç. sahip: lotun müşterisi (5459).
+export const islerinHamLotlari = (db: Db, malzemeId: number): Promise<{ uretimEmriId: number; sahip: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT p.uretim_emri_id::int AS "uretimEmriId", s.sahip_firma_id AS sahip, sum(b.miktar)::text AS miktar
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id LEFT JOIN stok_parti_sahibi s ON s.parti_id = p.id
     WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.miktar > 0 AND b.${KULLANILABILIR_SQL} AND k.tur NOT IN (${AYRILMIS_SQL}) AND NOT k.firma_yeri
-      AND p.uretim_emri_id IS NOT NULL GROUP BY 1 ORDER BY 1`, [malzemeId]);
+      AND p.uretim_emri_id IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2`, [malzemeId]);
 
 export const serbestToplamdaMi = async (db: Db, konumId: number): Promise<boolean> =>
   (await db.tek(`SELECT 1 FROM stok_konum k WHERE k.id = $1 AND k.tur NOT IN (${AYRILMIS_SQL}) AND NOT k.firma_yeri`, [konumId])) !== null;

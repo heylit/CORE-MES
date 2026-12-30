@@ -16,7 +16,7 @@ type Yol = typeof YOLLAR[number];
 
 describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout: 600_000 }, () => {
   const t = hataliElleOrtami('stok_kapali_lot', { lotlu: true });
-  const { s, goz, gonder, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, teslimAl, depoda, kabul, eksi } = kendiLotuYollari(t);
+  const { s, goz, gonder, bekleyenIs, dagit, ayrilan, yanlisAyir, partisi, oldu, teslimAl, depoda, kabul, eksi, firma, musterisi, musteriLotuDepoda } = kendiLotuYollari(t);
   before(() => t.kisiEkle('depocu', 'depo'));
 
   const kapat = (e: number) => s().sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e]);
@@ -265,6 +265,53 @@ describe('stok: kapanmış işin depodaki lotu (gerçek PostgreSQL)', { timeout:
     assert.notEqual((await gonder(a, { kaynak: await goz(), hedef: a.konum, miktar: '10', lotSahibi: b.id })).durum, 200, 'B sürüyor, lotu onundur');
     oldu(await gonder(a, { kaynak: await goz(), hedef: a.konum, miktar: '15', lotSahibi: a.id }));
     assert.deepEqual([await isinkiler(a.ham, b.id), await t.toplam(a.ham)], [[10], onceki]);
+  });
+  test('5459: bitmiş işin müşteri malı lotu yalnız o müşterinin işine verilir, yeni lot da onundur', async () => {
+    const [f, baska] = [await firma(), await firma()];
+    const sahipleri = (m: number) => s().sorgu<{ is: number; sahip: number | null; m: number }>(
+      `SELECT p.uretim_emri_id AS is, o.sahip_firma_id AS sahip, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id LEFT JOIN stok_parti_sahibi o ON o.parti_id = p.id
+        WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1, 2 ORDER BY 1`, [m]);
+    for (const yol of YOLLAR) {
+      const a = await musteriLotuDepoda(f);
+      await kapat(a.id);
+      // Başka müşterinin işi ve müşterisi olmayan iş.
+      for (const musteri of [baska, null]) {
+        const b = await bekleyenIs(a.ham);
+        if (musteri !== null) await musterisi(b.id, musteri);
+        const c = await ver(yol, a, b, '45');
+        assert.ok([400, 409].includes(c.durum), `${yol} ${String(musteri)}: ${JSON.stringify(c)}`);
+        assert.deepEqual(await sahipleri(a.ham), [{ is: a.id, sahip: f, m: 45 }], yol);
+        // Araba reddi gönderimdedir; satır arabada kalır.
+        await s().sorgu('DELETE FROM stok_sepet_satiri WHERE malzeme_id = $1', [a.ham]);
+        // Okutma denemesi lotu depo istasyonuna taşır; geri konur.
+        await s().sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1 AND miktar > 0', [a.ham, await goz()]);
+      }
+      const d = await bekleyenIs(a.ham);
+      await musterisi(d.id, f);
+      const c = await ver(yol, a, d, '20');
+      assert.equal(c.durum, 200, `${yol}: ${c.mesaj}`);
+      assert.deepEqual(await sahipleri(a.ham), [{ is: a.id, sahip: f, m: 25 }, { is: d.id, sahip: f, m: 20 }], yol);
+    }
+  });
+  test('5459: başka müşterinin işine bitmiş işin lotu önerilmez; parti seçilmeyen gönderim bizimkinden gider', async () => {
+    const f = await firma();
+    const a = await musteriLotuDepoda(f);
+    await kapat(a.id);
+    const partiId = await partisi(a.ham, await goz(), a.id);
+    await kabul(a.ham, '45', null);
+    const [b, d] = [await bekleyenIs(a.ham), await bekleyenIs(a.ham)];
+    await musterisi(b.id, await firma());
+    await musterisi(d.id, f);
+    const pencere = async (is: number): Promise<boolean> => (await t.istek<TeslimLotlariCevabi>('yonetici', 'GET', `/stok/malzemeler/${a.ham}/teslim-lotlari?miktar=45&uretimEmriId=${is}`)).govde.lotlar.some((l) => l.partiId === partiId);
+    assert.deepEqual([await pencere(b.id), await pencere(d.id)], [false, true]);
+    const [ib, id] = [await iste(b, '45'), await iste(d, '45')];
+    const oneriler = (await t.istek<GoturulecekCevabi>('yonetici', 'GET', '/stok/goturulecekler')).govde.istekler;
+    assert.deepEqual([ib, id].map((i) => oneriler.find((x) => x.id === i.id)!.oneriler.some((x) => x.partiId === partiId)), [false, true]);
+    assert.deepEqual((await listeAc(b, '90')).adimlar.map((x) => [x.partiId === partiId, x.miktar]), [[false, '45']]);
+    const c = await t.istek<Cevap['govde']>('yonetici', 'POST', '/stok/teslimler/gonder', { malzemeId: a.ham, miktar: '45', statuId: null, kaynak: { konumId: await goz() }, hedef: { istasyonId: await istasyonu(b.konum) },
+      uretimEmriId: b.id, kartOnayi: true, birak: false, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await isinkiler(a.ham, a.id), await isinkiler(a.ham, b.id)], [[45], [45]]);
   });
   test('Verilen lotla B üretimini bitirir', async () => {
     const { a, b } = await kurulum('90');
