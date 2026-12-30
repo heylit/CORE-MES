@@ -9,7 +9,10 @@ test('sorunlar: ekranda düşen hata listeye girer, açılır, "Düzeltildi" ile
   test.setTimeout(120_000);
   const iz = Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
   await ac('/siparisler');
+  // Kayıt isteği bitmeden sayfa değişirse istek kesilir ve satır hiç yazılmaz.
+  const kayit = page.waitForResponse((c) => c.url().endsWith('/api/saglik/ekran-hatalari') && c.request().method() === 'POST');
   await page.evaluate((ad) => { setTimeout(() => { throw new Error(`ORN ${ad} düştü`); }, 0); }, iz);
+  expect((await kayit).ok()).toBe(true);
 
   // Aynı başlıkta aynı anda koşan başka genişliğin satırı da olabilir: kendi satırı özgün hata metniyle bulunana dek liste yenilenir.
   const satirlar = page.getByText('Satış siparişleri ekranında hata: beklenmeyen hata').locator('visible=true');
