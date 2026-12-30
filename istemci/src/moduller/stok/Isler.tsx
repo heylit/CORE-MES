@@ -54,8 +54,8 @@ export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ip
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
 export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { gonder: FasonGonderimi } | { hurda: HurdaSatiri };
-// kisa: yan eylemin düğmede görünen adı; verilmezse yan eylem yalnız simgedir.
-interface EylemTanimi { etiket: string; kisa?: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
+// kisa: yan eylemin düğmede görünen adı; verilmezse yan eylem yalnız simgedir. telefonda: tam genişlikteki düğmede yazan adı.
+interface EylemTanimi { etiket: string; kisa?: string; telefonda?: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
 export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
   const [kaynak, alt] = s.anahtar.split(':');
@@ -97,7 +97,7 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
   'fasona-gonder': { etiket: 'Gönder', simge: 'upload', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { gonder: g }; } },
   // 5031: fasona gidecek parça firmaya gitmeden sevkiyat alanında bekler; gönderimin yanında ikinci düğmedir.
-  'alana-al': { etiket: 'Sevkiyat alanına al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
+  'alana-al': { etiket: 'Sevkiyat alanına al', telefonda: 'Alana al', simge: 'pallet', hedef: (_s, id) => (id === null ? null : { pencere: 'fason-alana', ek: { fasonIsEmri: String(id) } }) },
   // 5415: operatörün bıraktığı ya da götürdüğü parça; satırda önce bu gelir, parça depoya geçmeden sorumlusu operatördür.
   'fason-teslim-al': { etiket: 'Teslim al', simge: 'check', birincil: true, hedef: (_s, id) => (id === null ? null : { pencere: 'fason-teslim', ek: { fasonIsEmri: String(id) } }) },
   // 4731: firmada kalan parçanın gelmeyecek kısmı.
@@ -162,7 +162,7 @@ const gonderirMi = (e: IsEylemiAnahtari): boolean => e === 'fasona-gonder' || e 
 type PasifEylem = NonNullable<IsSatiri['pasifEylemler']>[number];
 // Firmada parça kalmadıysa defter eksik olabilir: gelen parça fason kutusundan yine alınır.
 const pasifIpucu = (s: IsSatiri, p: PasifEylem): string =>
-  (p.anahtar === 'kabul-et' && s.adetler?.firmada === 0 && (s.adetler.giden ?? 0) > 0 ? `${p.neden} Yine de parça geldiyse Mal kabul'de fason işinden kabul edilir.` : p.neden);
+  (p.anahtar === 'kabul-et' && s.adetler?.firmada === 0 && (s.adetler.giden ?? 0) > 0 ? `${p.neden} Yine de parça geldiyse Mal kabul'de fason kutusu ve giden malzemeyle alınır.` : p.neden);
 // Odak alır ki nedeni klavyeyle ve ekran okuyucuyla da okunsun; basılınca iş açmaz.
 function PasifDugme({ simge, neden, children }: { simge: SimgeAdi | undefined; neden: string; children: ReactNode }) {
   const kimlik = useId();
@@ -402,7 +402,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     const neden = telefon ? null : nedenHucresi([...birakilanYeri(s), nedenMetni(s)].filter(Boolean).join(' · ') || null);
     if (ana === undefined && pasifler.length === 0) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
     const yazili = (x: (typeof l)[number], pay = '', simgesiz = false) => <Dugme key={x.e.anahtar} className={pay} tur={x === ana && x.t.birincil ? 'birincil' : undefined} simge={simgesiz ? undefined : x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>;
-    const simgeli = (x: (typeof l)[number]) => <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>;
+    const simgeli = (x: (typeof l)[number]) => <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa ?? (telefon ? x.t.telefonda : undefined)}</Dugme>;
     const otekiler = l.filter((x) => x !== teslim && !ikili.includes(x));
     const dugmeler = adetli ? (
       <span className="tc-stok-eylem tc-stok-eylem-ikili">

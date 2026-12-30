@@ -82,7 +82,7 @@ describe('Depo işlerinde adetler ve iki düğme (5695)', () => {
     fireEvent.click(d);
     fireEvent.click(within(satir(DONEN)).getByRole('button', { name: 'Gönder' }));
     expect([screen.queryByRole('dialog'), istekler.filter((i) => i.yol.startsWith('/stok/depo-gonderim')).length]).toEqual([null, 0]);
-    expect(within(satir(BITMIS)).getByRole('button', { name: 'Kabul et' }).title).toBe("Firmada parça kalmadı. Yine de parça geldiyse Mal kabul'de fason işinden kabul edilir.");
+    expect(within(satir(BITMIS)).getByRole('button', { name: 'Kabul et' }).title).toBe("Firmada parça kalmadı. Yine de parça geldiyse Mal kabul'de fason kutusu ve giden malzemeyle alınır.");
   });
   it('pencere satırın Hazır adediyle açılır', async () => {
     await sayfa();
@@ -118,5 +118,7 @@ describe('Depo işlerinde adetler ve iki düğme (5695)', () => {
     const satirMetni = (s: IsSatiri) => [...satir(s).querySelectorAll('.tc-kisa-satir')].map((x) => x.textContent?.replace(/\u00a0/g, ' '));
     expect([satirMetni(ILK), satirMetni(SEVK)]).toEqual([expect.arrayContaining(['Hazır 4 · Giden 0 · Dönen 0 · Firmada 0']), expect.arrayContaining(['Hazır 7 · Giden 3'])]);
     expect(within(satir(IPTAL)).getAllByRole('button', { name: /^(Gönder|Kabul et)$/ }).map((d) => d.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+    // Tam genişlikteki düğme yalnız simge kalmaz.
+    expect(within(satir(ILK)).getByRole('button', { name: 'Sevkiyat alanına al' }).textContent).toBe('Alana al');
   });
 });

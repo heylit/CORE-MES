@@ -72,6 +72,19 @@ describe('4655 Üretim emri işleri ekranı', () => {
     expect((await adimKutusu('OP 10 · ORN adım 10')).textContent).toContain('ORN-IST-1 · Hazır 10 / 10');
     expect((await adimKutusu('OP 20 · ORN adım 20')).textContent).toContain('Fason · ORN Kaplama · Hazır 4 / 10 · Hurda 1 · Sipariş yok');
   });
+  it('5695: açılan satırda şimdi yapılamayan fason düğmesi soluk durur, neden düğmenin adıyla yazar', async () => {
+    const IPTAL = 'Emir iptal, parça gönderilmedi; siparişi satın alma kapatır.';
+    const s = satir({ emirId: 105, operasyonlar: [
+      op({ opNo: 10, fason: true, isler: [isSatiri({ anahtar: 'fason:100', tur: 'fason', birak: 'fason:100', eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }], pasifEylemler: [{ anahtar: 'kabul-et', neden: 'Önce gönderilir.' }] })] }),
+      op({ opNo: 20, fason: true, isler: [isSatiri({ anahtar: 'siparis:9401', tur: 'fason', eylemler: [], pasifEylemler: [{ anahtar: 'fasona-gonder', neden: IPTAL }, { anahtar: 'kabul-et', neden: IPTAL }] })] }),
+    ] });
+    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([s])), ...detay(s) });
+    ac('/stok/uretim-emri-isleri');
+    fireEvent.click(within((await within(await screen.findByRole('table', { name: 'Üretim emri işleri' })).findByText('ORN-UE-105')).closest('tr')!).getByRole('button', { name: /^Aç: / }));
+    const adim = async (ad: string) => { const k = (await adimKutusu(ad)); return [...within(k).getAllByRole<HTMLButtonElement>('button', { name: /^(Gönder|Kabul et)$/ }).map((d) => `${d.textContent ?? ''}${d.disabled ? ' soluk' : ''}`), k.querySelector('.tc-stok-emir-neden')?.textContent]; };
+    expect(await adim('OP 10 · ORN adım 10')).toEqual(['Gönder', 'Kabul et soluk', 'Kabul et: önce gönderilir.']);
+    expect(await adim('OP 20 · ORN adım 20')).toEqual(['Gönder soluk', 'Kabul et soluk', IPTAL]);
+  });
   it('4746: açılan satırda malzeme malzeme istenir; yalnız tablodaki sıradaki iş birincil, yapılamayan iş nedeniyle kapalı', async () => {
     const m = { malzemeId: 3, ad: 'ORN çubuk', birim: 'kg', ihtiyac: '12.5', verilen: '2', rezerve: '4', durum: 'Rezerve var', ton: 'bilgi', istek: null, eylem: 'malzeme-hazirla', neden: null } as const;
     const istekler = sunucuKur(DEPOCU, {

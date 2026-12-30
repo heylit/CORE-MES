@@ -28,10 +28,11 @@ const CEVAP = islerCevabi.parse({
 
 for (const buyuk of [false, true]) test(`5695: iki düğme kaydırmadan okunur ve basılır, pasif düğme iş açmaz${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }, bilgi) => {
   await page.route('**/api/stok/isler', (r) => r.fulfill({ json: CEVAP }));
-  await ac('/stok');
   if (buyuk) await yazi130(page);
+  await ac('/stok');
   const satir = (n: number) => page.locator(`tr[data-satir="fason:${String(n)}"]`);
   await expect(satir(1)).toBeVisible();
+  if (buyuk) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'yazı gerçekten büyüdü').toBe('20.8px');
   const telefon = bilgi.project.name === 'g360';
   const ekran = page.viewportSize()!;
   for (const n of [1, 2, 3, 4, 5]) {
