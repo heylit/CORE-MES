@@ -316,6 +316,7 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, now(), now() + interval '1 hour', $4), ($3, NULL, $5, now(), now() + interval '1 hour', $4)",
       [await isEmriIdsi(planli), m2, await isEmriIdsi(kisili), yoneticiId, kisi]);
+    const yer = async (e: number) => (await o().sahip.tek<{ b: Date; s: Date }>('SELECT baslangic AS b, bitis AS s FROM plan_yerlesimi WHERE is_emri_id = $1', [await isEmriIdsi(e)]))!;
     const oku = async (e: number) => {
       const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -325,14 +326,31 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     assert.deepEqual([p.planlanan?.tur, p.planlanan?.id, p.kaynak?.id], ['makine', m2, m1], 'planlanan plandaki makine, seçilen iş emrindeki');
     const k = await oku(kisili);
     assert.deepEqual([k.planlanan?.tur, k.planlanan?.id], ['kisi', kisi]);
+    // 5657: saat de aynı yerleşimdendir; kişiye planlanan işte de gelir.
+    for (const [e, i] of [[planli, p], [kisili, k]] as const) {
+      const y = await yer(e);
+      assert.deepEqual([i.planBaslangic, i.planBitis], [y.b.toISOString(), y.s.toISOString()]);
+    }
     // Ad plandaki kaynağın gerçek adıdır (iş emrinde geçmeyen makine ve kişi de adıyla gelir).
     const makineAdi = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM makine WHERE id = $1', [m2]))!.ad;
     assert.equal(p.planlanan?.ad, makineAdi);
     assert.equal(k.planlanan?.ad, (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [kisi]))!.ad);
-    assert.equal((await oku(plansiz)).planlanan, null, 'plansız iş emri');
+    const q = await oku(plansiz);
+    assert.deepEqual([q.planlanan, q.planBaslangic, q.planBitis], [null, null, null], 'plansız iş emri');
+    // 5657: seçilen değişince planlanan yerinde kalır; adım başlayıp bitince de silinmez.
+    const m3 = await makine();
+    assert.equal((await istek('planlama_proje', 'POST', `/adimli-emirler/${planli}/adim-kaynagi`, { opNo: 10, kaynak: { tur: 'makine', id: m3 }, surum: await surum(planli) })).durum, 200);
+    const d = await oku(planli);
+    assert.deepEqual([d.kaynak?.id, d.planlanan?.id, d.planBaslangic, d.planBitis], [m3, m2, p.planBaslangic, p.planBitis]);
+    for (const durum of ['calisiyor', 'tamam']) {
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = $2, baslama = now(), bitis = CASE WHEN $2 = 'tamam' THEN now() END, saglam_adet = CASE WHEN $2 = 'tamam' THEN 1 END WHERE id = $1", [await isEmriIdsi(planli), durum]);
+      const x = await oku(planli);
+      assert.deepEqual([x.durum, x.planlanan?.id, x.planBaslangic, x.planBitis], [durum, m2, p.planBaslangic, p.planBitis]);
+    }
     const onceki = planlananKaynakCozucusu(null);
     try {
-      assert.equal('planlanan' in (await oku(planli)), false, 'plan okunamazsa alan yazılmaz, "plansız" uydurulmaz');
+      const x = await oku(planli);
+      for (const alan of ['planlanan', 'planBaslangic', 'planBitis']) assert.equal(alan in x, false, `plan okunamazsa ${alan} yazılmaz, "plansız" uydurulmaz`);
     } finally { planlananKaynakCozucusu(onceki); }
   });
 
@@ -343,10 +361,10 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     const kisi = kullanicilar.get('operator')!.id;
     const [b, t, u] = [await isEmriIdsi(bolunmus), await isEmriIdsi(tekParca), await isEmriIdsi(butun)];
     await o().sahip.sorgu(
-      "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $4, NULL, now(), now() + interval '2 hour', $5), ($2, $4, NULL, now(), now() + interval '1 hour', $5), ($3, $4, NULL, now(), now() + interval '1 hour', $5)",
+      "INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $4, NULL, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '2 hour', $5), ($2, $4, NULL, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '1 hour', $5), ($3, $4, NULL, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '1 hour', $5)",
       [b, t, u, m1, yoneticiId]);
     await o().sahip.sorgu(
-      "INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, kisi_id, baslangic, bitis) VALUES ($1, 1, 6, $3, NULL, now(), now() + interval '1 hour'), ($1, 2, 4, NULL, $4, now(), now() + interval '2 hour'), ($2, 1, 10, $3, NULL, now(), now() + interval '1 hour')",
+      "INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, kisi_id, baslangic, bitis) VALUES ($1, 1, 6, $3, NULL, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '1 hour'), ($1, 2, 4, NULL, $4, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '2 hour'), ($2, 1, 10, $3, NULL, '2026-10-05T06:00:00Z'::timestamptz, '2026-10-05T06:00:00Z'::timestamptz + interval '1 hour')",
       [b, t, m1, kisi]);
     const oku = async (e: number) => {
       const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
@@ -355,6 +373,10 @@ describe('4549 iş emri adayları (gerçek PostgreSQL)', () => {
     };
     const p = await oku(bolunmus);
     assert.deepEqual(p.planPaylari?.map((x) => [x.kaynak.tur, x.kaynak.id, x.adet]), [['makine', m1, 6], ['kisi', kisi, 4]]);
+    // 5657: her payın kendi saati; işinki payların en erken başlangıcı ve en geç bitişidir.
+    const anlar = p.planPaylari!.map((x) => [x.baslangic, x.bitis].map((z) => Date.parse(z!)));
+    assert.deepEqual(anlar.map(([x, y]) => y! - x!), [3_600_000, 7_200_000]);
+    assert.deepEqual([Date.parse(p.planBaslangic!), Date.parse(p.planBitis!)], [anlar[0]![0], anlar[1]![1]]);
     assert.equal(p.planPaylari?.[1]?.kaynak.ad, (await o().sahip.tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [kisi]))!.ad, 'payın adı gerçek ad');
     assert.equal('planPaylari' in (await oku(tekParca)), false, 'tek parça bölme değildir');
     assert.equal('planPaylari' in (await oku(butun)), false, 'bölünmemiş iş');

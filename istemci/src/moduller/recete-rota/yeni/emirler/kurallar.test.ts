@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DurumRotaAdimi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { PlanCanliOzeti } from '#paylasilan/sozlesme/plan.ts';
 import { planMetni } from './gorunum.ts';
 import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
-  adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
+  adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, canliAdimPlani, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
   emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, eksikKalani, emirTalepTaslagi, musteridenMi, talepAcikMi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, seritNo, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
@@ -116,6 +117,21 @@ describe('adımlar, ilerleme ve plan', () => {
     expect(p).not.toHaveProperty('yerlesmeyen');
     expect(adimPlani(y, 'UE-1', 20)).toEqual({ baslangic: '2026-11-09T08:00:00.000Z', bitis: '2026-11-11T12:00:00.000Z', makineIdler: ['51', '52'] });
     expect(planOzeti(d, { 'UE-1|10': [{ makineId: 51, baslangic: '2026-11-03T08:00:00.000Z', bitis: '2026-11-10T12:00:00.000Z' }] }, o)).toMatchObject({ gecikiyor: false });
+  });
+
+  it('5657: kişiye planlanan adım da canlı plandandır, "öneri" sayılmaz; bölünmüş iş makine ve kişi paylarını birlikte sayar', () => {
+    const is = (opNo: number, b: string, s: string) => ({ anahtar: `UE-1|${String(opNo)}`, dondurulmus: false, sabit: false, baslangic: `2026-11-${b}T08:00:00.000Z`, bitis: `2026-11-${s}T08:00:00.000Z` });
+    const canli: PlanCanliOzeti = {
+      planSurumu: 1, sonCanliyaAlma: null, planlanacak: ['UE-1|10', 'UE-1|20', 'UE-1|30'],
+      kuyruklar: [{ makineId: 51, isler: [is(10, '03', '04'), { ...is(20, '05', '06'), parca: { no: 1, adet: 4 } }] }],
+      kisiKuyruklari: [{ kisiId: 7, isler: [{ ...is(20, '05', '08'), parca: { no: 2, adet: 6 } }, is(30, '09', '10')] }],
+    };
+    expect(canliAdimPlani(canli, 'UE-1', 30)).toEqual({ baslangic: '2026-11-09T08:00:00.000Z', bitis: '2026-11-10T08:00:00.000Z', makineIdler: [] });
+    expect(canliAdimPlani(canli, 'UE-1', 20)).toEqual({ baslangic: '2026-11-05T08:00:00.000Z', bitis: '2026-11-08T08:00:00.000Z', makineIdler: ['51'] });
+    const o = emir('1');
+    const p = planOzeti(durum([o]), {}, o, canli);
+    expect(p).toMatchObject({ tur: 'plan', bitis: '2026-11-10T08:00:00.000Z' });
+    expect(p).not.toHaveProperty('oneri');
   });
 
   it('plan özeti: bitişi bilinmeyen adım varsa emrin bitişi yok ve gecikme hesaplanmaz; teslimsiz emir gecikmez', () => {
