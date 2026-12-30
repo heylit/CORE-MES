@@ -2192,16 +2192,25 @@ export async function adimdakiAdet(db: Db, isEmriId: number, emirAdedi: number):
   return adim === undefined ? emirAdedi : dalBasiAdedi(emirAdedi, adim);
 }
 
+// İşin adedinden düşmüş, işe katılmamış hatalı parça: kolları ve kendi kollarıyla birlikte adetleri. Parça sayan kol adetten düşmemiştir.
+export interface IsinHatalilari { kollar: ReadonlySet<number>; adet: number }
+const HATALISIZ: IsinHatalilari = { kollar: new Set(), adet: 0 };
+export async function isinHatalilari(db: Db, emirId: number): Promise<IsinHatalilari> {
+  const partiler = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => !p.parcaKolu);
+  const kollar = new Set((await hataliKolKararlari(db, partiler.map((p) => p.id))).map((k) => k.kolId));
+  return { kollar, adet: partiler.reduce((t, p) => t + (kollar.has(p.id) ? p.adet : 0), 0) };
+}
+
 // 5198: emrin bu adımda kullanacağı adet: kendi adedi ve ileride ondan ayrılmış partilerinki (adım onlar için de burada yapılır). Adım hatalı
 // parçanın ayrıldığı işinkiyse kol o adımı kendi adedi kadar kullanır; parça saymayan eski kolun adedi mamuldür.
-// ayrilan: hatalı kolla adetten düşmüş parça (`hataliyaAyrilanlar`); pay onunla istenirse verilir.
-export async function adimdakiPay(db: Db, isEmriId: number, emirId: number, ayrilan = 0): Promise<number> {
+// hatalilar: verilirse hatalı ayrılan parçalar kendi kollarında değil, her adımda işin adedinde sayılır.
+export async function adimdakiPay(db: Db, isEmriId: number, emirId: number, hatalilar = HATALISIZ): Promise<number> {
   const [adim] = await s.isEmirleriBul(db, [isEmriId]);
   const emir = await s.ustEmirBul(db, emirId);
   if (adim === undefined || emir === null) return emir?.adet ?? 0;
-  if (adim.uretimEmriId !== emirId) return emir.parcaCarpani === null ? dalBasiAdedi(emir.adet + ayrilan, adim) : emir.adet + ayrilan;
-  const partiler = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId);
-  return dalBasiAdedi(emir.adet + ayrilan + kolIcinYapilan(partiler, await s.isEmirleriGetir(db, [emirId]), adim.sira), adim);
+  if (adim.uretimEmriId !== emirId) return emir.parcaCarpani === null ? dalBasiAdedi(emir.adet, adim) : emir.adet;
+  const partiler = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => !hatalilar.kollar.has(p.id));
+  return dalBasiAdedi(emir.adet + hatalilar.adet + kolIcinYapilan(partiler, await s.isEmirleriGetir(db, [emirId]), adim.sira), adim);
 }
 
 // 5164: emrin parça sayan kolları bu adımda: işledikleri emrin adımından düşer (adımın birimiyle); islemeyen, adımı emirde yapılan kollardır.
@@ -4780,12 +4789,13 @@ export interface MalzemeIhtiyaci {
 }
 
 // Emrin kendi iş emri kopyasından brüt malzeme ihtiyacı (EK "Malzeme ihtiyacı"); emir yoksa ya da arşivdeki eski emirse null.
-export async function emirMalzemeIhtiyaci(db: Db, emirId: number): Promise<MalzemeIhtiyaci[] | null> {
-  return (await emirlerinMalzemeIhtiyaci(db, [emirId])).get(emirId) ?? null;
+// hatalilar: adimdakiPay'deki gibi.
+export async function emirMalzemeIhtiyaci(db: Db, emirId: number, hatalilar = HATALISIZ): Promise<MalzemeIhtiyaci[] | null> {
+  return (await emirlerinMalzemeIhtiyaci(db, [emirId], undefined, false, hatalilar)).get(emirId) ?? null;
 }
 // Toplu okuma: emir sayısından bağımsız dört sorgu (stok özeti her açık emri sayar; yük testi 2026-10-18). Ürün kartı olmayan ya da
 // bulunmayan emirde null. 4474: adetler verilirse emrin adedi yerine o adetle hesaplanır (adet değişiminin ön izlemesi; kayıt yazılmaz).
-export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>, firesiz = false): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
+export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly number[], adetler?: ReadonlyMap<number, number>, firesiz = false, hatalilar = HATALISIZ): Promise<Map<number, MalzemeIhtiyaci[] | null>> {
   const sonuc = new Map<number, MalzemeIhtiyaci[] | null>(emirIdleri.map((id) => [id, null]));
   const emirler = (await s.ustEmirlerBul(db, [...sonuc.keys()])).filter((e) => e.malzemeNo !== null);
   if (emirler.length === 0) return sonuc;
@@ -4802,10 +4812,10 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
     const isinSirasi = (sira: number): number => { const asil = asillar.get(kendi.find((i) => i.sira === sira)?.id ?? 0); return kendi.find((i) => i.id === asil)?.sira ?? sira; };
     const kendiIdleri = new Set(kendi.map((i) => i.id));
     sonuc.set(e.id, malzemeIhtiyaci(
-      (adetler?.get(e.id) ?? e.adet) / (e.parcaCarpani ?? 1),
+      ((adetler?.get(e.id) ?? e.adet) + hatalilar.adet) / (e.parcaCarpani ?? 1),
       kendi.map((i) => ({ id: i.id, sira: i.sira, opNo: i.opNo, tur: i.tur, dal: i.dal, firePayiYuzde: firesiz ? 0 : Number(i.firePayiYuzde), onculler: i.onculler, birimCarpani: carpanlar.get(i.id) ?? null })),
       bilesenler.filter((b) => kendiIdleri.has(b.isEmriId)).map((b) => ({ isEmriId: b.isEmriId, malzemeNo: b.malzemeNo, miktar: Number(b.miktar), fireYuzde: firesiz ? 0 : Number(b.fireYuzde) })),
-      birlesmeSiralari(dogrudanAltPartiler(agac, e.id).filter((p) => !p.parcaKolu), kendi).map((p) => ({ ...p, bolunmeSira: isinSirasi(p.bolunmeSira) })),
+      birlesmeSiralari(dogrudanAltPartiler(agac, e.id).filter((p) => !p.parcaKolu && !hatalilar.kollar.has(p.id)), kendi).map((p) => ({ ...p, bolunmeSira: isinSirasi(p.bolunmeSira) })),
       // Katılmış kolun malzemesi emrin ihtiyacına dönmüştür; açık kolunki kolun kendi ihtiyacıdır.
       parcaKollariYaptigi((parcaKollari.get(e.id) ?? []).filter((k) => k.acik).map((k) => ({ ...k, sira: k.sira === null ? null : isinSirasi(k.sira), siralar: k.siralar.map(isinSirasi) }))),
     ).map((m) => ({ malzemeNo: m.malzemeNo, opNo: m.opNo, brut: m.brut.toFixed(4) })));

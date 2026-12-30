@@ -5,7 +5,7 @@ import { ACIK_EMIR_DURUMLARI, type BolmeLotGrubu } from '#paylasilan/sozlesme/ur
 import { denetimYaz } from '../../denetim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirlerinMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, hataliyaAyrilanlar, uretimEmriOzeti,
+  adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKararlariGetir, hataliKolKararlari, type IsinHatalilari, isinHatalilari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
 import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
@@ -27,12 +27,12 @@ const anahtar = (x: { malzemeId: number; statuId: number | null }): string => `$
 const enCok = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 
 // İşin kendi operasyonlarının dışından aldığı parça: hammadde ve önündeki, bu işte yapılmayan operasyonların çıktısı.
-// ayrilan (5725): kararı beklenen ve yeniden işlenen hatalı parça işin adedinde yoktur ama payını almıştır. İhtiyaçta da sayılır, yoksa iş
+// hatalilar (5725): kararı beklenen ve yeniden işlenen hatalı parça işin adedinde yoktur ama payını almıştır. İhtiyaçta da sayılır, yoksa iş
 // kalan parçasının malzemesini eksik ister.
-async function disaridanGereken(db: Db, uretimEmriId: number, ayrilan: number): Promise<Map<string, Gereken>> {
+async function disaridanGereken(db: Db, uretimEmriId: number, hatalilar: IsinHatalilari): Promise<Map<string, Gereken>> {
   const sonuc = new Map<string, Gereken>();
-  const emir = await uretimEmriOzeti(db, uretimEmriId), malzemeNo = emir?.malzemeNo ?? null;
-  if (emir === null || malzemeNo === null) return sonuc;
+  const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  if (malzemeNo === null) return sonuc;
   const adimlar = await emirAdimlari(db, [uretimEmriId]);
   const yapilan = new Set<number>();
   for (const a of adimlar) {
@@ -40,7 +40,7 @@ async function disaridanGereken(db: Db, uretimEmriId: number, ayrilan: number): 
     if (s !== null) yapilan.add(s);
   }
   for (const a of adimlar) {
-    const adet = await adimdakiPay(db, a.isEmriId, uretimEmriId, ayrilan);
+    const adet = await adimdakiPay(db, a.isEmriId, uretimEmriId, hatalilar);
     const kalemler: Pay[] = [...await adimGirdiPayi(db, uretimEmriId, a.isEmriId, adet) ?? []];
     const gecen = await degismeyenParca(db, { uretimEmriId, isEmriId: a.isEmriId }, BigInt(adet) * 1000n);
     if (gecen !== null) kalemler.push(gecen);
@@ -51,7 +51,7 @@ async function disaridanGereken(db: Db, uretimEmriId: number, ayrilan: number): 
     }
   }
   // Hammaddede ölçü, ayrılanınki gibi fireli ihtiyaçtır.
-  for (const [malzemeId, miktar] of ihtiyacToplami(((await emirlerinMalzemeIhtiyaci(db, [uretimEmriId], new Map([[uretimEmriId, emir.adet + ayrilan]]))).get(uretimEmriId) ?? []).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut })))) {
+  for (const [malzemeId, miktar] of ihtiyacToplami(((await emirMalzemeIhtiyaci(db, uretimEmriId, hatalilar)) ?? []).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut })))) {
     const k = { malzemeId, statuId: null, miktar }, eski = sonuc.get(anahtar(k));
     sonuc.set(anahtar(k), { ...k, miktar: enCok(miktar, eski?.miktar ?? 0n), adet: eski?.adet ?? 0, alan: eski?.alan ?? adimlar[0]?.isEmriId ?? 0 });
   }
@@ -73,10 +73,10 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
   for (const emirId of altlar.filter(acik)) {
     const soyu: number[] = [emirId], kollar: number[] = [];
     for (let i = 0; i < soyu.length; i += 1) for (const alt of aile.filter((x) => x.ustId === soyu[i])) { soyu.push(alt.id); if (alt.ayrildigiEmirId === null) kollar.push(alt.id); }
-    const ayrilanlar = await hataliyaAyrilanlar(db, [emirId, ...kollar]);
-    const gereken = await disaridanGereken(db, emirId, ayrilanlar.get(emirId) ?? 0);
+    const hatalilar = await isinHatalilari(db, emirId);
+    const gereken = await disaridanGereken(db, emirId, hatalilar);
     for (const alt of kollar.filter(acik)) {
-      for (const [a, k] of await disaridanGereken(db, alt, ayrilanlar.get(alt) ?? 0)) {
+      for (const [a, k] of await disaridanGereken(db, alt, await isinHatalilari(db, alt))) {
         const kendi = gereken.get(a);
         // İşlenmiş parçada partinin partisi yalnız ikisinin de dışında yapılanı üstten bekler; ötekini parti kendisi üretir.
         if (kendi !== undefined) gereken.set(a, { ...kendi, miktar: kendi.miktar + k.miktar, adet: kendi.adet + k.adet });
@@ -90,7 +90,7 @@ async function partileriHesapla(db: Db, uretimEmriId: number): Promise<Parti[]> 
       gereken.set(a, { ...k, miktar: enCok(k.miktar - (gelen.get(null) ?? 0n), 0n) });
     }
     partiler.push({
-      emirId, adet: Math.max(((await uretimEmriOzeti(db, emirId))?.adet ?? 0) + (ayrilanlar.get(emirId) ?? 0), 1), soyu, gereken,
+      emirId, adet: Math.max(((await uretimEmriOzeti(db, emirId))?.adet ?? 0) + hatalilar.adet, 1), soyu, gereken,
       gecen: await partininAldigi(db, soyu, gereken),
     });
   }
