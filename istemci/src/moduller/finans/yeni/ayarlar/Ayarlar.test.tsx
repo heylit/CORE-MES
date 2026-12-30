@@ -161,18 +161,34 @@ describe('F4 ayarlar', () => {
       if (alan) expect(postlar(istekler)[0]!.govde).toMatchObject({ [alan]: 0 });
     });
 
-  it('5707: düzenli ödemede boşaltılan gün 1 sayılmaz', async () => {
+  it.each([['Ayın günü', '12', { ayinGunu: 12 }], ['Tutar (KDV dahil)', '9000', { tutar: 9000 }]] as const)('5707: düzenli ödemede boşaltılan "%s" kaydedilmez', async (etiket, yeni, govde) => {
     const istekler = await ac(YONETICI, 'nakit', { 'POST /finans/duzenli-odemeler/1/guncelle': tamam({ duzenli: {} }) });
-    const gun = await screen.findByLabelText('Ayın günü');
-    fireEvent.change(gun, { target: { value: '' } });
-    fireEvent.blur(gun);
-    expect(gun.getAttribute('aria-invalid')).toBe('true');
+    const kutu = await screen.findByLabelText(etiket);
+    fireEvent.change(kutu, { target: { value: '' } });
+    fireEvent.blur(kutu);
+    expect(kutu.getAttribute('aria-invalid')).toBe('true');
     await new Promise((r) => { setTimeout(r, 0); });
     expect(postlar(istekler)).toEqual([]);
-    fireEvent.change(gun, { target: { value: '12' } });
-    fireEvent.blur(gun);
+    fireEvent.change(kutu, { target: { value: yeni } });
+    fireEvent.blur(kutu);
     await waitFor(() => expect(postlar(istekler)).toHaveLength(1));
-    expect(postlar(istekler)[0]!.govde).toMatchObject({ ayinGunu: 12 });
+    expect(postlar(istekler)[0]!.govde).toMatchObject(govde);
+  });
+
+  it.each([/^Altına düşmek/, /^Bugünkü banka bakiyesi/, /^Bugünkü kasa/])('5707: ilk kurulumda %s boşken kurulum tamamlanmaz', async (etiket) => {
+    const ham = ornekHamVeri();
+    const istekler = sunucuKur(YONETICI, { 'POST /finans/ayar/guncelle': tamam({ ayar: {} }) }, { ...ham, ayar: { ...ham.ayar, kurulumTamam: false } });
+    finansAc('/finans/ayarlar?sekme=kurulum');
+    const form = await screen.findByRole('form', { name: 'İlk kurulum' });
+    const kutu = within(form).getByLabelText<HTMLInputElement>(etiket), ilk = kutu.value;
+    const tamamla = () => { fireEvent.click(within(form).getByRole('button', { name: 'Kurulumu tamamla' })); };
+    fireEvent.change(kutu, { target: { value: '' } });
+    tamamla();
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(postlar(istekler)).toEqual([]);
+    fireEvent.change(kutu, { target: { value: ilk } });
+    tamamla();
+    await waitFor(() => expect(postlar(istekler).map((i) => i.yol)).toEqual(['/finans/ayar/guncelle']));
   });
 
   it('2238: matris kartı alış, satış ve tür başına yıllık faizi gösterir; 30 günden eski oran uyarılır; kullanım kuralı salt okunur', async () => {
