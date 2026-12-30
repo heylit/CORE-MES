@@ -32,6 +32,8 @@ import {
   type DonenSayimi,
   oncekiHaller,
   otekiSonAdimlarinSaglami,
+  sayimaCevir,
+  sayimdanGeriCevir,
 } from './donen-parca.ts';
 import { sayilanReddiniYaz } from './ayrilan-reddi.ts';
 import { ayrilanlarinEksisiniKapat, hurdaninEksisiniKapat, ilerleyinceEksiyiKapat, sayilanlaGidisEksisiniKapat } from './eksi-kapat.ts';
@@ -71,8 +73,9 @@ import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir, karsiliksiziDus, SAYIMI_AZALDI, ustIstekiKirmizilar } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
-import { statuCevir, uretimGirisiniDus } from './statu-cevirme.ts';
+import { uretimGirisiniDus } from './statu-cevirme.ts';
 import { sayimdaRedineYetistir, urunHesabi } from './urun-hesabi.ts';
+import { ilkParcaKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import {
   type HurdaYansimasi,
   type KararBorclari,
@@ -180,7 +183,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const azalaninAyirmasi = (): Promise<void> => karsiliksiziDus(db, g.kisiId, emir.besledigiEmirId, { malzemeId, konumId, miktar: -fark }, SAYIMI_AZALDI);
   const plan = bilgi === null ? null : await adimPlaniKur(db, kolunki?.uretimEmriId ?? parcaEmri, malzemeId, statuId, kolunki ?? bilgi, fark > 0n ? fark : -fark, onceki);
   if (plan !== null) {
-    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), girisler: [], ...(parca === undefined ? {} : { parcaninAdimi: parca }), ...(g.olcumleAyrilan === true ? { olcumleAyrilan: true as const } : {}) };
+    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, ...(kalite === 'karar_bekliyor' ? { kendiKarari: true as const } : {}), isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), girisler: [], ...(parca === undefined ? {} : { parcaninAdimi: parca }), ...(g.olcumleAyrilan === true ? { olcumleAyrilan: true as const } : {}) };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
     await korumali(async () => {
       if (fark > 0n) {
@@ -269,7 +272,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   }
   // 4335: üste birleşmiş kolun dönüşü (kolun partisinde) üstün son adımında alınır; geri alma ve azalış onu da görür.
   const emirler = [g.uretimEmriId, ...await emrinBirlesmisKollari(db, g.uretimEmriId)];
-  const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
+  const donen: DonenSayimi = { malzemeId, konumId, uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kendiKarari: kalite === 'karar_bekliyor', statuId, kalite, aciklama, emirler, onceki: fark > 0n ? onceki : onceki - fark };
   if (bilgi?.sonAdim === true) {
     await donenAilesiniKilitle(db, emirler);
     if (g.isEmriId !== null) donen.onceki += await otekiSonAdimlarinSaglami(db, g.uretimEmriId, parca?.isEmriId ?? g.isEmriId);
@@ -293,7 +296,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
       for (const x of girisler) {
         if (islenen > 0n) bakiyeler = await istasyonda();
         const plan = sayimArtisPlani(x.miktar, statuId, bakiyeler, x.kalite);
-        for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
+        for (const d of plan.donusumler) await sayimaCevir(db, g.kisiId, donen, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
         // 3871 a: girdisiz rotada son adım önce emrin dönen parçasından düşer (fason dönüşü kabulde); yalnız kalanı yeni giriştir.
         // Adımsız (eski) emrin sayımı bu kurala girmez: fason adımı yoktur.
         const giris = plan.giris - (plan.giris > 0n && bilgi?.sonAdim === true
@@ -301,11 +304,12 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
         if (giris > 0n) {
           const partiId = await uretimPartisi(db, { malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: kart.id, kisiId: g.kisiId });
           const miktar = bindenMetin(giris);
-          await sorgular.hareketYaz(db, hareket({
+          const hareketId = await sorgular.hareketYaz(db, hareket({
             tur: 'giris', malzemeId, miktar, kisiId: g.kisiId, partiId, partiSecimi: 'giris', hedefKonumId: konumId, hedefStatuId: statuId,
             hedefKaliteDurumu: x.kalite, girisKaynagi: 'uretim', uretimEmriId: g.uretimEmriId, aciklama: `${aciklama}${x.ek}`,
           }));
           await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu: x.kalite, fark: giris });
+          if (donen.kendiKarari && x.kalite === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...ilkParcaKaydi(g.uretimEmriId, g.isEmriId), olay: 'tut', hareketId, kisiId: g.kisiId });
         }
         islenen += x.miktar;
       }
@@ -335,7 +339,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const d of plan.donusumler) {
       const { haller, kalan } = await oncekiHaller(db, donen, { partiId: d.partiId, statuId: d.kaynakStatuId, kalite: d.kaynakKalite }, d.miktar, (x) => x === d.hedefStatuId);
       for (const k of [...haller, { kalite: d.hedefKalite, miktar: kalan }]) {
-        if (k.miktar > 0n) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, hedefKalite: k.kalite, miktar: k.miktar, aciklama, uretimEmriId: g.uretimEmriId });
+        if (k.miktar > 0n) await sayimdanGeriCevir(db, g.kisiId, donen, { malzemeId, konumId, ...d, hedefKalite: k.kalite, miktar: k.miktar, aciklama, uretimEmriId: g.uretimEmriId });
       }
     }
     for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });

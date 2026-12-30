@@ -21,6 +21,7 @@ import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi }
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
 import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
+import { ilkParcaKaydi, type TutanKaydi } from './tutan.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { rettedeRedineYetistir, yersizKirmizi } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
@@ -121,7 +122,7 @@ async function kararaBagla(
 export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Promise<{ uyari: string | null }> {
   const { gecis, isEmriId } = g;
   const iletiler = await korumali(() => (gecis == null || isEmriId === null || gecis.yalnizAdimda(isEmriId) ? adimdakiKarar(db, g) : gecenKarar(db, {
-    ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
+    ...g, gecis, isEmriId, tutan: ilkParcaKaydi(g.uretimEmriId, isEmriId), neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
   if (g.karar === 'onay') iletiler.push(...await onaydanSonra(db, g, binde(g.adet)));
   iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db));
@@ -152,7 +153,7 @@ export async function ayrilanOnayiniYansit(db: Db, { gecis, ayirmaId, ...g }: Ay
   }
   let adimda!: AyrilabilirParca;
   const iletiler = await korumali(() => gecenKarar(db, {
-    ...g, gecis, karar: 'onay', neden: g.aciklama, kendiHaric: true, isle: async () => {
+    ...g, gecis, tutan: null, karar: 'onay', neden: g.aciklama, kendiHaric: true, isle: async () => {
       // Adımda duran bekleyenin hepsi ayrılan olmayabilir (ilk parça da bekler): ilerlemiş olanın yerine o çevrilmez.
       adimda = await cevir(Math.min(g.enCok, Math.ceil(gecis.ayrilanDuran(g.isEmriId, ayirmaId))));
       const cevrilen = new Map(adimda.kartlar.map((k) => [k.refakatPartisiId, k.adet]));
@@ -187,7 +188,7 @@ async function adimdakiKarar(db: Db, g: KaliteKarariYansimasi): Promise<string[]
   // 5383: parçanın uygunsuzluktaki payı satırlar kilitliyken okunur; açılış ve kapanış aynı satırları bekler.
   await sorgular.parcaSatirlariniKilitle(db, [parca], null);
   const karantina = await karantinayiOku(db, sahip), isleyici = await kararIsleyicisi(db, {
-    kisiId: g.kisiId, malzemeId: parca.malzemeId, statuId: parca.statuId, sahip, donusler: giristekiler(parca, karantina), emirNo: emir?.emirNo ?? String(g.uretimEmriId), hedef,
+    kisiId: g.kisiId, malzemeId: parca.malzemeId, statuId: parca.statuId, sahip, donusler: giristekiler(parca, karantina), emirNo: emir?.emirNo ?? String(g.uretimEmriId), tutan: ilkParcaKaydi(g.uretimEmriId, g.isEmriId), hedef,
     aciklama: g.karar === 'onay' ? `${KALITE_KARARI}: onay` : ILK_PARCA_RETI,
   });
   // Karar, sayımın kartının partisine önce uygulanır; kart artık geçersizse de karar düşmez (sayım zaten yazılmıştı).
@@ -225,6 +226,8 @@ interface GecenKarar {
   uretimEmriId: number; isEmriId: number; kisiId: number; karar: 'onay' | 'ret'; gecis: AdimGecisi;
   // Hareketlerin açıklaması; emrin ve adımın numarası eklenir.
   neden: string;
+  // Kararın tutma kaydı (5563).
+  tutan: TutanKaydi | null;
   // Kararı hesaba işler. kendiHaric: adımda duranı da kendisi çevirir.
   isle: () => Promise<void> | void; kendiHaric?: true;
   // Ürün satırları işlendikten sonra: ürünün eksik kalan reddini serbestten alır, aldığı adedi döner (5494). İzlenmeyen işte sorulmaz.
@@ -247,7 +250,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
   const opNo = (await isEmriOzetleri(db, [isEmriId])).get(isEmriId)?.opNo, teslimler = await halleriKilitle(db, haller), karantina = await karantinayiOku(db, sahip), sartliMalzemeli = new Map<Hal, bigint>();
   const isleyiciAc = async (h: Hal, sonuc: KaliteDurumu, aciklama: string): Promise<KararIsleyici> => {
     const i = await kararIsleyicisi(db, {
-      kisiId, malzemeId: h.malzemeId, statuId: h.statuId, sahip, donusler: h.kendi ? giristekiler(h, karantina) : [], hedef: sonuc, aciklama, emirNo: h.kendi || opNo === undefined ? emir.emirNo : `${emir.emirNo} · OP ${String(opNo)}`,
+      kisiId, malzemeId: h.malzemeId, statuId: h.statuId, sahip, donusler: h.kendi ? giristekiler(h, karantina) : [], tutan: g.tutan, hedef: sonuc, aciklama, emirNo: h.kendi || opNo === undefined ? emir.emirNo : `${emir.emirNo} · OP ${String(opNo)}`,
     });
     return { ...i, oku: async (kimin): Promise<BekleyenHal> => karantinasiz(await i.oku(kimin), h, karantina) };
   };
@@ -309,7 +312,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     for (const [adet, sonuc, aciklama] of [[ret ? d.serbeste : 0, 'serbest', BEKLEMEYEN_PARCA], [d.kuskulu, 'red', KUSKULU_PARCA]] as const) {
       if (adet > 0) await kararaBagla(db, await isleyiciAc(h, sonuc, aciklama), sonuc, cevrilmeyen, [{ kart: undefined, kalan: miktari(adet) }], sahip, sonuc === 'serbest' ? sarti(h) : null);
     }
-    if (d.serbestten > 0) await serbestteniCevir(db, h, 'red', { kisiId, sahip, miktar: h.miktari(BigInt(Math.round(d.serbestten * 1000))), aciklama: `${g.neden} · emir ${emir.emirNo}${h.kendi || opNo === undefined ? '' : ` · OP ${String(opNo)}`}` });
+    if (d.serbestten > 0) await serbestteniCevir(db, h, 'red', { kisiId, sahip, tutan: g.tutan, miktar: h.miktari(BigInt(Math.round(d.serbestten * 1000))), aciklama: `${g.neden} · emir ${emir.emirNo}${h.kendi || opNo === undefined ? '' : ` · OP ${String(opNo)}`}` });
     const yetisen = urun && haller.some((x) => x.malzemeId !== urunun.malzemeNo) ? await g.urunuYetistir?.() ?? 0 : 0;
     yetisenler += yetisen;
     const uygunsuzlukta = adedi(isleyici.uygunsuzluktan()), yolda = adedi(yoldaKalan), bulunamayan = isleyici.uygunsuzlukVar ? adedi(kalan - yoldaKalan) : 0;

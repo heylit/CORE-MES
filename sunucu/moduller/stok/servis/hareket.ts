@@ -46,6 +46,7 @@ import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanlariniIptalEt } from './teslim.ts';
 import { farktanSonraKalan } from './rezerve.ts';
+import { hataliLotaGireniTut } from './tutan.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 import { besledigiIzlesin } from './rezerve.ts';
 import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
@@ -624,6 +625,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
       aciklama: `${f.kaynak === 'sifirlama' ? 'Sıfırlama' : 'Sayım farkı'} #${f.id} onayı${f.sayanKisiId === kisiId ? ' (dört gözsüz)' : ''}`,
     }));
     await bakiyeDegistir(db, { malzemeId: f.malzemeId, konumId: f.konumId, partiId: f.partiId, statuId: f.statuId, kaliteDurumu: f.kaliteDurumu, fark });
+    if (fark > 0n && f.kaliteDurumu !== 'serbest') await hataliLotaGireniTut(db, { hareketId, kisiId });
     await surumluGuncelle({
       guncelle: () => sorgular.sayimFarkiKarar(db, id, g.surum, { durum: 'onaylandi', kisiId, not: g.not ?? null, hareketId }),
       varMi: () => sorgular.sayimFarkiVarMi(db, id), bulunamadiIletisi: 'Sayım farkı bulunamadı.',

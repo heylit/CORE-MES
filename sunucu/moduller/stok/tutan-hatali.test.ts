@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { hataliLotOrtami, type Karar, type Kurulum } from './hatali-lot-ortak.test.ts';
+import { dilimOzeti, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
+
+// 5563 3b-1b: hatalı ayrılan parçayı kaydı tutar; karar, bölme, iptal ve uygunsuzlukla birlikte. Lot akışı açıktır (kapalıyken hatalı parça stokta ayrılmaz).
+describe('5563 hatalı kaydının tuttuğu parça (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
+  const { basla, hatali, istek, karar, kayitIptal, kur, o, tamam } = hataliLotOrtami('stok_tutan_hatali');
+  const ozet = (x: Kurulum): Promise<string[]> => dilimOzeti(o(), x.hm);
+  // Hatalı kaydının bıraktığı parça, uygunsuzluğun öteki parçasıyla birdir: kapanan tutan yazılmaz, adetler toplanır.
+  const suren = async (x: Kurulum): Promise<string[]> => {
+    const l = new Map<string, number>();
+    for (const [, kalite, adet, tutan] of (await ozet(x)).map((s) => /^(\S+) (\S+) \[(.*)\]$/.exec(s)!)) {
+      const no = `${kalite!} [${tutan!.split(',').filter((t) => t !== 'hatali:birakan').join(',')}]`;
+      l.set(no, (l.get(no) ?? 0) + Number(adet));
+    }
+    return [...l].map(([no, m]) => no.replace(' ', ` ${String(m)} `)).sort();
+  };
+  const tutar = (ne?: string): Promise<void> => tutanlarTamam(o(), ne);
+  const basli = async (): Promise<Kurulum> => { const x = await kur({ adet: 10, statulu: true }); await basla(x.e, x.lot.id); return x; };
+  let sira = 0;
+  interface Kayit { kimlik: string; govde: Record<string, unknown>; surum: number }
+  const ac = async (x: Kurulum): Promise<Kayit> => {
+    const kimlik = `ORN-TH-${String(sira += 1)}`, govde = { no: kimlik, durum: 'Açık', lot: x.lot.lotNo, emir: '' };
+    const { surum } = await tamam(istek<{ surum: number }>('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/yaz`, { govde, surum: null }));
+    return { kimlik, govde, surum };
+  };
+  const kapat = async ({ kimlik, govde, surum }: Kayit, mrb = 'Olduğu gibi kullan (müşteri onaylı)', birak = true): Promise<void> => {
+    const { partiler } = await tamam(istek<KmKarantinaPartileriCevabi>('yonetici', 'GET', `/kalite-merkezi/ncr/${kimlik}/karantina-partileri`));
+    await tamam(istek('yonetici', 'POST', `/kalite-merkezi/kayitlar/ncr/${kimlik}/onayla`, {
+      govde: { ...govde, durum: 'Kapalı', mrb, mrbGerekce: 'ORN' }, surum, serbestMiktarlar: partiler.map((p) => ({ partiId: p.partiId, miktar: birak ? p.redMiktar : '0' })),
+    }));
+  };
+
+  // Ret bırakmaz: parça kırmızı ve hatalı kaydının tutmasındadır.
+  const SON: Record<Karar, string[]> = { kabul: [], sartli_kabul: [], hurda: [], rework: [], red: ['red 2 [hatali:acik]'] };
+  for (const k of Object.keys(SON) as Karar[]) {
+    test(`2 hatalı ayrılır, ${k} (1, 6)`, async () => {
+      const x = await basli(), h = await hatali(x.e, 2, x.lot);
+      assert.deepEqual(await ozet(x), ['karar_bekliyor 2 [hatali:acik]']);
+      await tutar('ayrıldı');
+      await karar(h.kayit, k);
+      assert.deepEqual((await ozet(x)).filter((s) => !s.startsWith('sartli')), SON[k]);
+      await tutar(k);
+    });
+    test(`uygunsuzluktaki lottan 2 hatalı ayrılır, ${k}: uygunsuzluğun tutması sürer (2, 3)`, async () => {
+      const x = await basli(), u = await ac(x), h = await hatali(x.e, 2, x.lot);
+      assert.deepEqual(await ozet(x), [`karar_bekliyor 2 [hatali:acik,uygunsuzluk ${u.kimlik}:acik]`, `red 8 [uygunsuzluk ${u.kimlik}:acik]`]);
+      await tutar('ayrıldı');
+      await karar(h.kayit, k);
+      // Hurda edilen stoktan çıkar, ötekiler uygunsuzluğa döner.
+      const kalan = k === 'red' ? [`red 2 [hatali:acik,uygunsuzluk ${u.kimlik}:acik]`, `red 8 [uygunsuzluk ${u.kimlik}:acik]`] : [`red ${k === 'hurda' ? '8' : '10'} [uygunsuzluk ${u.kimlik}:acik]`];
+      assert.deepEqual(await suren(x), kalan);
+      await tutar(k);
+      await kapat(u);
+      assert.deepEqual((await ozet(x)).filter((d) => !d.startsWith('sartli')), k === 'red' ? [`red 2 [hatali:acik,uygunsuzluk ${u.kimlik}:birakan]`] : []);
+      await tutar(`${k}, uygunsuzluk kapandı`);
+    });
+  }
+
+  test('5 hatalı 2 ve 3 diye bölünür: ayrılan kısım eski kayıtta kalmaz, kalan kısım tutulu durur (5)', async () => {
+    for (const uygunsuz of [false, true]) {
+      const x = await basli(), u = uygunsuz ? await ac(x) : null, h = await hatali(x.e, 5, x.lot), ek = u === null ? '' : `,uygunsuzluk ${u.kimlik}:acik`;
+      await karar(h.kayit, 'kabul', { adet: 2, beklenenAdet: 5 });
+      const s = await ozet(x);
+      assert.ok(s.includes(`karar_bekliyor 3 [hatali:acik${ek}]`), JSON.stringify(s));
+      if (u !== null) assert.ok(s.includes(`red 2 [hatali:birakan${ek}]`), JSON.stringify(s));
+      await tutar(`kısmi karar${ek}`);
+      await karar(h.kayit, 'red', { adet: 3, beklenenAdet: 3 });
+      await tutar(`kalan reddedildi${ek}`);
+      assert.ok((await ozet(x)).includes(`red 3 [hatali:acik${ek}]`));
+    }
+  });
+
+  test('ayırma iptal edilir, aynı parça yeniden ayrılır: yeni kayıt tutar, eskisi geri gelmez (3, 30)', async () => {
+    const x = await basli(), h = await hatali(x.e, 2, x.lot);
+    await tamam(kayitIptal(x.e, h.kayit));
+    assert.deepEqual(await ozet(x), []);
+    await tutar('iptal');
+    await hatali(x.e, 2, h.lot);
+    assert.deepEqual(await ozet(x), ['karar_bekliyor 2 [hatali:acik]']);
+    await tutar('ikinci ayırma');
+  });
+
+  test('"yeniden işle" ile kapanmış uygunsuzluğun parçası hatalı ayrılıp bölünür ve döner: hüküm kaldırılmaz (4, 31)', async () => {
+    const x = await basli(), u = await ac(x);
+    await kapat(u, 'Yeniden işle', false);
+    const h = await hatali(x.e, 4, x.lot);
+    await tutar('ayrıldı');
+    await karar(h.kayit, 'kabul', { adet: 1, beklenenAdet: 4 });
+    await tutar('kısmi karar');
+    assert.deepEqual(await suren(x), [`karar_bekliyor 3 [hatali:acik,uygunsuzluk ${u.kimlik}:yeniden_isle]`, `red 7 [uygunsuzluk ${u.kimlik}:yeniden_isle]`]);
+  });
+});

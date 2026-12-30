@@ -12,6 +12,7 @@ import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { enAzi } from './miras.ts';
 import { siraliKilitle } from './ortak.ts';
+import { type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 
 export interface ParcaHali { malzemeId: number; statuId: number | null }
 interface DuranPay { konumId: number; partiId: number | null; alinan: bigint }
@@ -26,13 +27,16 @@ export async function duranPay(db: Db, { malzemeId, statuId }: ParcaHali, kalite
   return kararPayi(satirlar, netler, tasimalar, sahip.kok, enCok);
 }
 // İşin bu hâlde serbest duranından verilen kadarı bulunduğu yerde bekler ya da kırmızı olur.
-export async function serbestteniCevir(db: Db, { malzemeId, statuId }: ParcaHali, hedef: 'karar_bekliyor' | 'red', g: { kisiId: number; sahip: PaySahibi; miktar: bigint; aciklama: string }): Promise<void> {
+export async function serbestteniCevir(db: Db, { malzemeId, statuId }: ParcaHali, hedef: 'karar_bekliyor' | 'red', g: { kisiId: number; sahip: PaySahibi; miktar: bigint; aciklama: string; tutan: TutanKaydi | null }): Promise<void> {
   let kalan = g.miktar;
   for (const kimin of kendisiOnce(g.sahip)) for (const kaynak of ['serbest', 'sartli'] as const) {
     if (kalan <= 0n) return;
     for (const { konumId, partiId, alinan } of await duranPay(db, { malzemeId, statuId }, kaynak, kimin, kalan)) {
       const yer = { malzemeId, statuId, konumId, partiId };
-      for (const x of await isleriyle(db, g.sahip, { ...yer, kalite: kaynak }, alinan)) await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: g.aciklama });
+      for (const x of await isleriyle(db, g.sahip, { ...yer, kalite: kaynak }, alinan)) {
+        const hareketId = await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: g.aciklama });
+        if (g.tutan !== null) await tutmaHareketiniYaz(db, { ...g.tutan, olay: 'tut', hareketId, kisiId: g.kisiId });
+      }
       kalan -= alinan;
     }
   }

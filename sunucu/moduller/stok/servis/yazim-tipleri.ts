@@ -164,6 +164,8 @@ export interface AzaltmaDonusu {
 }
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
+  // Yazılan, bu adımın kendi ilk parça kararını bekliyor (5563). Fason dönüşü de bekler yazar, onu giriş kontrolü tutar.
+  kendiKarari?: true;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
   parcaninAdimi?: ParcaninAdimi;
   // Sayım cevabına giden uyarılar (126 b): uyarı sayımı durdurmaz, operatör ne olduğunu ekranda görür (Dal 11 sayım cevabında gösterir).

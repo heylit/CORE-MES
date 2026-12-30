@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilabilir, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
+import { acilabilir, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type GeriAlinan, type SaklananDilim, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
 
 // 5563: sayılar uydurmadır; binde bir birimle (bigint) çalışılır.
 const yer = (kalite: string, konumId = 1, statuId: number | null = null): DilimYeri => ({ malzemeId: 7, konumId, partiId: 3, statuId, kaliteDurumu: kalite });
@@ -126,5 +126,122 @@ describe('tutulan parçanın dilimleri (5563)', () => {
       { cikisHareketId: 3, girisHareketId: 10, miktar: 600n, urunMiktari: 6000n }, { cikisHareketId: 3, girisHareketId: 11, miktar: 500n, urunMiktari: 5000n },
       { cikisHareketId: 3, girisHareketId: 12, miktar: 100n, urunMiktari: 1000n }]);
     assert.deepEqual(donusumEslestir([{ hareketId: 4, miktar: 1000n, kalite: 'red', urun: 1000n }], []), []);
+  });
+
+  // ---- 3b-1b ----------------------------------------------------------------------------------------------------------------------------
+  const olay = (ne: TutmaOlayi['olay'], tur: TutmaOlayi['tur'], kayit: string): TutmaOlayi => ({ olay: ne, tur, kayit });
+  const tutan = (kayit: string, ek: Partial<Tutan> = {}): Tutan => ({ tur: 'uygunsuzluk', kayit, hukum: null, kaldirildi: false, ...ek });
+  const dilim = (no: number, y: DilimYeri, miktar: bigint, tutanlar: Tutan[], ek: Partial<Dilim> = {}): Dilim => ({ no, yer: y, miktar, isEmriId: null, uretimEmriId: null, bilinmiyor: false, tutanlar, ...ek });
+  // Hareketi geri alan hareket; önceki hâl, hareketin sakladığıdır.
+  const geriAl = (asil: TutanHareketi, saklanan: readonly SaklananDilim[], ek: Partial<GeriAlinan> = {}): TutanHareketi => h({
+    kaynak: asil.hedef, hedef: asil.kaynak, miktar: asil.miktar,
+    geriAlinan: { kaynak: asil.kaynak, hedef: asil.hedef, olaylar: asil.olaylar, saklanan, kayittanOnce: false, kapanislar: [], dogumlar: [], acilan: [], ...ek },
+  });
+
+  test('çekme kaydı kapatmaz: geri verilmeden kapanan kayıt parçayı kendi hükmüyle bırakır (Risk G1)', () => {
+    const tutulan = sirayla([h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 3000n, olaylar: [tut('a')] })]);
+    const cekilen = sirayla([h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 2000n, olaylar: [olay('cek', 'uygunsuzluk', 'a')] })], tutulan);
+    assert.deepEqual(ozet(cekilen), ['red@1 1000 [a:acik]', 'serbest@1 2000 [a:acik]']);
+    const lot = sirayla([h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 2000n, olaylar: [olay('tut', 'lot_reddi', 'l')] })], cekilen);
+    for (const [hukum, acilir] of [['birakmayan', false], ['birakan', true]] as const) {
+      const son = sirayla([h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 2000n, olaylar: [olay('birak', 'lot_reddi', 'l')] })], kapanisiIsle(lot, { tur: 'uygunsuzluk', kayit: 'a' }, hukum));
+      const d = son.filter((x) => x.yer.konumId === 2);
+      assert.deepEqual([d.length, acilabilir(d[0]!)], [1, acilir], hukum);
+    }
+    // Geri verme, serbestte duran başka parçadan önce çekileni alır; işaret kalkar.
+    const geri = sirayla([h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] })], [dilim(1, yer('serbest'), 1000n, [tutan('z')]), ...cekilen]);
+    assert.deepEqual(ozet(geri), ['red@1 3000 [a:acik]', 'serbest@1 1000 [z:acik]']);
+    assert.ok(geri.every((d) => d.tutanlar.every((t) => t.cekildi === undefined)));
+  });
+
+  test('"yeniden işle" hükmünü yalnız uygunsuzluk kaldırır; bölünen hatalı kaydı iki yarıda da hükmü korur (E3, E4, Test 31)', () => {
+    const hukumlu = [dilim(1, yer('red'), 5000n, [tutan('a', { hukum: 'yeniden_isle' })])];
+    const ayrilan = sirayla([h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 5000n, olaylar: [olay('tut', 'hatali', 'h')] })], hukumlu);
+    const devir = (kayit: string, miktar: bigint, konum: number): TutanHareketi => h({ kaynak: yer('red', 2), hedef: yer('red', konum), miktar, olaylar: [olay('birak', 'hatali', 'h'), olay('tut', 'hatali', kayit)] });
+    const bolunen = sirayla([devir('h2', 2000n, 3), devir('h3', 3000n, 4)], ayrilan);
+    assert.deepEqual(ozet(bolunen), ['red@3 2000 [a:yeniden_isle,h2:acik]', 'red@4 3000 [a:yeniden_isle,h3:acik]'], 'eski kayıtta adet kalmaz');
+    const donen = sirayla([h({ kaynak: yer('red', 3), hedef: yer('red'), miktar: 2000n, olaylar: [olay('birak', 'hatali', 'h2')] })], bolunen);
+    assert.deepEqual(ozet(donen), ['red@1 2000 [a:yeniden_isle,h2:birakan]', 'red@4 3000 [a:yeniden_isle,h3:acik]']);
+    assert.equal(acilabilir(donen.find((d) => d.yer.konumId === 1)!), false);
+    assert.deepEqual(sirayla([h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 2000n, olaylar: [olay('birak', 'uygunsuzluk', 'b')] })], donen).length, 1, 'uygunsuzluğun bırakması kaldırır');
+  });
+
+  test('bekleyen parça serbest olunca beklediği bütün ilk parça kararları kapanır; ret ve öteki tutanlar sürer (7, 8)', () => {
+    const bekleyen = [dilim(1, yer('karar_bekliyor'), 2000n, [tutan('10', { tur: 'ilk_parca' }), tutan('20', { tur: 'ilk_parca' }), tutan('a', { hukum: 'yeniden_isle' })])];
+    const onay = sirayla([h({ kaynak: yer('karar_bekliyor'), hedef: yer('serbest'), miktar: 2000n, olaylar: [olay('birak', 'ilk_parca', '20')] })], bekleyen);
+    assert.deepEqual(ozet(onay), ['serbest@1 2000 [10:birakan,20:birakan,a:yeniden_isle]']);
+    const ret = sirayla([h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [olay('tut', 'ilk_parca', '10')] })], bekleyen);
+    assert.deepEqual(ozet(ret), ['red@1 2000 [10:acik,20:acik,a:yeniden_isle]']);
+  });
+
+  test('aynı kimlikte iki grup: ikinci grubun onayı reddedilen grubu bırakmaz (Test 35)', () => {
+    const say = h({ kaynak: yer('serbest'), hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [olay('tut', 'ilk_parca', '10')] });
+    const son = sirayla([
+      say, h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [olay('tut', 'ilk_parca', '10')] }),
+      say, h({ kaynak: yer('karar_bekliyor'), hedef: yer('serbest'), miktar: 2000n, olaylar: [olay('birak', 'ilk_parca', '10')] }),
+    ]);
+    assert.deepEqual(ozet(son), ['red@1 2000 [10:acik]']);
+  });
+
+  test('vazgeçilen sayım: bu adımda eklenen tutma hiç olmamış sayılır, en son giden önce döner', () => {
+    const bir = yer('karar_bekliyor', 1, 10), iki = yer('karar_bekliyor', 1, 20), onceki = tutan('10', { tur: 'ilk_parca' });
+    const bekleten = [olay('tut', 'ilk_parca', '20')], vazgec = [olay('vazgec', 'ilk_parca', '20')];
+    const say = (kaynak: DilimYeri, miktar: bigint): TutanHareketi => h({ kaynak, hedef: iki, miktar, olaylar: bekleten });
+    const sayilan = sirayla([say(bir, 2000n), say(yer('serbest', 1, 10), 1000n)], [dilim(1, bir, 2000n, [onceki])]);
+    // Bekler dönen parça önceki adımın kararını bekleyendir, serbest dönen onu beklemeyendir.
+    assert.deepEqual(ozet(sirayla([h({ kaynak: iki, hedef: bir, miktar: 1000n, olaylar: vazgec })], sayilan)), ['karar_bekliyor@1 1000 [10:acik,20:acik]', 'karar_bekliyor@1 1000 [10:acik]', 'karar_bekliyor@1 1000 [20:acik]']);
+    assert.deepEqual(ozet(sirayla([h({ kaynak: iki, hedef: yer('serbest', 1, 10), miktar: 1000n, olaylar: vazgec })], sayilan)), ['karar_bekliyor@1 2000 [10:acik,20:acik]']);
+    // Çevirmeye dönüşümle gelen tutan da o adımda eklenmiştir.
+    const yandan = hareketiIsle([dilim(1, yer('red', 1, 10), 1000n, [tutan('a')])], h({
+      kaynak: yer('red', 1, 10), hedef: yer('red', 1, 20), miktar: 1000n, gelen: { gruplar: [[{ urun: 1000n, tutanlar: [tutan('b')], bilinmiyor: false }]] },
+    }), 500).dilimler;
+    assert.deepEqual(ozet(yandan), ['red@1 1000 [a:acik,b:acik]'], 'iki tutan aynı parçada birleşir, adet iki kez sayılmaz (12)');
+    assert.deepEqual(ozet(sirayla([h({ kaynak: yer('red', 1, 20), hedef: yer('red', 1, 10), miktar: 1000n, olaylar: vazgec })], yandan)), ['red@1 1000 [a:acik]']);
+  });
+
+  test('yan malzemesi tutulan ara operasyon: çevrilenin yalnız karşılığı kadarı tutulur (11, 32)', () => {
+    const cevirme = h({ kaynak: yer('serbest', 1, 10), hedef: yer('red', 1, 20), miktar: 1000n, gelen: { gruplar: [[{ urun: 1000n, tutanlar: [tutan('a')], bilinmiyor: false }]] } });
+    assert.deepEqual(ozet(sirayla([cevirme])), ['red@1 1000 [a:acik]']);
+    // Tutulan girişin her parçasının tutanı vardır: iki malzemenin payı ancak sığmayınca üst üste biner.
+    const gelen = (a: bigint, b: bigint): TutanHareketi['gelen'] => ({ gruplar: [[{ urun: a, tutanlar: [tutan('a')], bilinmiyor: false }], [{ urun: b, tutanlar: [tutan('b')], bilinmiyor: false }]] });
+    assert.deepEqual(ozet(sirayla([h({ hedef: yer('red'), miktar: 5000n, gelen: gelen(3000n, 2000n) })])), ['red@1 2000 [b:acik]', 'red@1 3000 [a:acik]']);
+    assert.deepEqual(ozet(sirayla([h({ hedef: yer('red'), miktar: 4000n, gelen: gelen(3000n, 2000n) })])), ['red@1 1000 [a:acik,b:acik]', 'red@1 1000 [b:acik]', 'red@1 2000 [a:acik]']);
+  });
+
+  test('tutmanın geri alınması yalnız o tutanı, bırakmanınki yalnız o bırakmayı kaldırır (15, Risk G2)', () => {
+    const ilk = [dilim(1, yer('red'), 3000n, [tutan('a'), tutan('b', { hukum: 'yeniden_isle' })])];
+    const tutma = h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 3000n, olaylar: [olay('tut', 'hatali', 'h')] }), tutulan = hareketiIsle(ilk, tutma, 200);
+    assert.deepEqual(hareketiIsle(tutulan.dilimler, geriAl(tutma, tutulan.saklanan), 300).dilimler, ilk);
+    const birakma = h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 3000n, olaylar: [birak('a')] }), birakilan = hareketiIsle(ilk, birakma, 200);
+    assert.deepEqual(ozet(birakilan.dilimler), ['red@2 3000 [a:birakan,b:yeniden_isle-kalkti]']);
+    assert.deepEqual(hareketiIsle(birakilan.dilimler, geriAl(birakma, birakilan.saklanan), 300).dilimler, ilk);
+    // Arada başka kaydın tutması yerinde kalır.
+    const arada = sirayla([h({ kaynak: yer('red', 2), hedef: yer('red', 2), miktar: 3000n, olaylar: [tut('c')] })], birakilan.dilimler);
+    assert.deepEqual(ozet(hareketiIsle(arada, geriAl(birakma, birakilan.saklanan), 300).dilimler), ['red@1 3000 [a:acik,b:yeniden_isle,c:acik]']);
+  });
+
+  test('geri alınan çıkış parçayı kendi tutanıyla verir; arada kapanan kayıt son hükmüyle döner (13)', () => {
+    const ilk = [dilim(1, yer('red'), 2000n, [tutan('a')]), dilim(2, yer('red'), 3000n, [tutan('b')])];
+    const cikis = h({ kaynak: yer('red'), miktar: 4000n }), s = hareketiIsle(ilk, cikis, 200);
+    assert.deepEqual(ozet(s.dilimler), ['red@1 1000 [b:acik]']);
+    assert.deepEqual([...hareketiIsle(s.dilimler, geriAl(cikis, s.saklanan), 300).dilimler].sort((x, y) => x.no - y.no), ilk);
+    assert.deepEqual(ozet(hareketiIsle(s.dilimler, geriAl(cikis, s.saklanan, { kapanislar: [{ tur: 'uygunsuzluk', kayit: 'a', hukum: 'birakmayan' }] }), 300).dilimler), ['red@1 2000 [a:birakmayan]', 'red@1 3000 [b:acik]']);
+    // Kayıttan önce çıkmış parçanın kimin olduğu bilinmez.
+    const once = hareketiIsle([], geriAl(cikis, [], { kayittanOnce: true }), 300).dilimler;
+    assert.deepEqual([once.length, once[0]!.bilinmiyor, once[0]!.miktar], [1, true, 4000n]);
+  });
+
+  test('kısmi azaltma: girişin artanı tutanıyla yerinde kalır, en genç dilim gider (Risk G3)', () => {
+    const ilk = [dilim(1, yer('red'), 2000n, [tutan('a')]), dilim(2, yer('red'), 3000n, [tutan('b')])];
+    const geri = h({ kaynak: yer('red'), miktar: 5000n, artan: { miktar: 3000n, yer: yer('red') } });
+    assert.deepEqual(ozet(hareketiIsle(ilk, geri, 200).dilimler), ['red@1 1000 [b:acik]', 'red@1 2000 [a:acik]']);
+    // Girişin bir bölümü başka kaliteye geçmişse eksiği artandan düşmüştür: bekleyende bir şey kalmaz.
+    assert.deepEqual(hareketiIsle([dilim(1, yer('red'), 2000n, [tutan('a')])], geri, 200).dilimler, []);
+  });
+
+  test('aynı yerde iki işin parçası: hareket kendi üretim emrininkini götürür', () => {
+    const iki = [dilim(1, yer('red'), 2000n, [tutan('a')], { uretimEmriId: 5 }), dilim(2, yer('red'), 2000n, [tutan('b')], { uretimEmriId: 6 })];
+    const s = hareketiIsle(iki, h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 1000n, uretimEmriId: 6 }), 200);
+    assert.deepEqual([ozet(s.dilimler), s.belirsiz], [['red@1 1000 [b:acik]', 'red@1 2000 [a:acik]', 'red@2 1000 [b:acik]'], 0n]);
   });
 });

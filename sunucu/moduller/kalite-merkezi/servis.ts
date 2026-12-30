@@ -84,7 +84,7 @@ import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaI
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
 import { IS_BITTI, OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import * as sorgular from './sorgular.ts';
-import { deftereYaz, kapanisiYaz } from './tutan-defteri.ts';
+import { birakmayiBildir, deftereYaz, kapanisiYaz } from './tutan-defteri.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
 const dosyaTutamak = dosyaTutamagi(KM_MODULU);
@@ -436,8 +436,8 @@ export async function lotUygunsuzluklari(db: Db): Promise<{ no: string; lot: str
   const defter = await sorgular.karantinaDefterleri(db, kayitlar.filter((k) => k.birakti).map((k) => k.kimlik));
   return kayitlar.map(({ kimlik, ...k }) => ({ ...k, hareketler: defter.filter((d) => d.ncrKimlik === kimlik).map((d) => d.hareketId) }));
 }
-export const karantinaDefterineYaz = (db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number): Promise<void> =>
-  deftereYaz(db, ncrKimlik, stokHareketiId, kisiId);
+export const karantinaDefterineYaz = (db: Db, ncrKimlik: string, stokHareketiId: number, kisiId: number, olay: 'cek' | 'tut' | 'kaliteden' = 'kaliteden'): Promise<void> =>
+  deftereYaz(db, ncrKimlik, stokHareketiId, kisiId, olay);
 
 // Kilit numaradan önce alınır: NCR formundan o anda elle yazılan numara da görülür ve atlanır.
 export async function yeniNcrNo(db: Db): Promise<string> {
@@ -1640,6 +1640,7 @@ async function muayeneRetleriniYansit(db: Db, kisiId: number, kimlik: string, go
     const lotsuz = await firmadakiRediBirak(db, kisiId, {
       isEmriId: fason, hareketIdler: await sorgular.karantinaHareketleri(db, kimlik), yalnizLotsuz: true, aciklama: `Uygunsuzluk ${ncrNo(kimlik, govde)} MRB kararı: ${metinAlani(govde.mrb) ?? ''}`.slice(0, 200),
     });
+    for (const b of lotsuz.birakilan) await birakmayiBildir(db, kimlik, b.hareketId, kisiId);
     if (lotsuz.birakilan.length > 0) l.set(kimlik, [...(l.get(kimlik) ?? []), ...lotsuz.birakilan]);
     kalan = lotsuz.kalan;
   }
