@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
 // 5205: bilgisayarda liste sayfalarının üst alanı incedir, liste ilk ekranda yukarıda başlar; hiçbir özet sayısı gizlenmez ve kesilmez.
@@ -8,12 +8,13 @@ test.use({ hesap: 'ornek.yonetici' });
 const genisMi = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 // Üst çubuğun altından ilk satıra kadar en çok kaç piksel. Eski düzende 324 ile 580 arasındaydı.
-const SAYFALAR = [
+const SAYFALAR: { yol: string; enCok: number; sekme?: string }[] = [
   { yol: '/arkon/uretim?bolum=tablo', enCok: 300 },
   { yol: '/stok', enCok: 345 },
   { yol: '/stok/depo', enCok: 345 },
   { yol: '/stok/malzemeler', enCok: 375 },
-  { yol: '/kalite-merkezi', enCok: 345 },
+  // Sonradan gelen sekme de ölçüye girer (5631).
+  { yol: '/kalite-merkezi', enCok: 345, sekme: 'Bakılacak işler' },
   { yol: '/uretim-emirleri', enCok: 285 },
   { yol: '/satin-alma/talepler', enCok: 295 },
   { yol: '/musteri-tedarikci', enCok: 305 },
@@ -28,11 +29,13 @@ async function ornekMerkezler(page: Page): Promise<void> {
   });
 }
 
-for (const { yol, enCok } of SAYFALAR) {
+for (const { yol, enCok, sekme } of SAYFALAR) {
   test(`${yol}: ilk satır yukarıda başlar, sayfa yana taşmaz`, async ({ page, ac }) => {
     test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
     await ornekMerkezler(page);
+    if (sekme) await page.route('**/api/stok/bakilacak-isler', (r) => r.fulfill({ json: { zaman: null, guncel: false, satirSayisi: 0, satirlar: [] } }));
     await ac(yol);
+    if (sekme) await expect(page.getByRole('tab', { name: sekme })).toBeVisible();
     const satir = page.locator('.tc-kabuk-icerik tbody tr').filter({ visible: true }).first();
     await expect(satir).toBeVisible();
     await expect.poll(async () => {
@@ -40,6 +43,40 @@ for (const { yol, enCok } of SAYFALAR) {
       return Math.round((s?.y ?? Infinity) - ((u?.y ?? 0) + (u?.height ?? 0)));
     }).toBeLessThanOrEqual(enCok);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+// Menü daralırken satır kayar; üst üste iki ölçü aynıysa yerindedir.
+async function duran(satir: Locator): Promise<number> {
+  let y = NaN;
+  await expect.poll(async () => { const once = y; y = (await satir.boundingBox())?.y ?? NaN; return y === once; }).toBe(true);
+  return y;
+}
+
+// 5631: Bakılacak işler sekmesi listesi okununca, sayfadan sonra gelir. Geldiğinde liste yerinden oynamaz; 1200 ve üstünde
+// düğmeler sekme satırındadır.
+for (const en of [1024, 1100, 1200, 1280]) for (const menu of ['acik', 'dar'] as const) {
+  test(`Kalite Merkezi, ${String(en)}, menü ${menu === 'dar' ? 'dar' : 'açık'}: sonradan gelen sekme listeyi aşağı itmez`, async ({ page, ac }) => {
+    test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
+    await page.setViewportSize({ width: en, height: 800 });
+    let birak = (): void => undefined;
+    const bekle = new Promise<void>((r) => { birak = r; });
+    await page.route('**/api/stok/bakilacak-isler', async (r) => { await bekle; await r.fulfill({ json: { zaman: null, guncel: false, satirSayisi: 0, satirlar: [] } }); });
+    const satirlar = page.locator('.tc-kabuk-icerik tbody tr').filter({ visible: true });
+    const sekme = page.getByRole('tab', { name: 'Bakılacak işler' });
+    // Açılış ağın durulmasını bekler; tutulan istek bırakılmadan bitmez.
+    const acilis = ac('/kalite-merkezi');
+    await expect(satirlar.first()).toBeVisible();
+    if (menu === 'dar') await page.getByRole('button', { name: 'Menüyü daralt' }).click();
+    await expect(page.locator('.tc-kabuk[data-menu-dar]')).toHaveCount(menu === 'dar' ? 1 : 0);
+    await expect(sekme).toHaveCount(0);
+    const once = await duran(satirlar.first());
+    birak();
+    await acilis;
+    await expect(sekme).toBeVisible();
+    const [satir, s, d] = await Promise.all([satirlar.first(), sekme, page.getByRole('button', { name: 'Büyük yazı' })].map(async (x) => (await x.boundingBox())!));
+    expect(Math.abs(satir!.y - once), 'liste yerinde').toBeLessThanOrEqual(1);
+    if (en >= 1200) expect(Math.abs(d!.y + d!.height / 2 - s!.y - s!.height / 2), 'aynı satır').toBeLessThan(12);
   });
 }
 
