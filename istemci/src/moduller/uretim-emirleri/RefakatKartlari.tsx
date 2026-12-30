@@ -26,6 +26,12 @@ const basilir = (r: RefakatPartisi): boolean => r.durum === 'acik' && r.birlesti
 // Emrin kendi sayfasında emir no yinelenmez; kartın tam adı ipucunda ve CSV'dedir.
 const kisaEtiket = (r: RefakatPartisi, etiket = r.etiket): string => (r.emirNo !== null && etiket.startsWith(`${r.emirNo}-`) ? etiket.slice(r.emirNo.length + 1) : etiket);
 
+// `verilen` emre o mal kabul lotundan verilenin toplamıdır, kartın kendi payı değil: bölünen üretim lotunun her kartında aynı toplam
+// yinelenir, kol kartında malzeme üst emre verildiğinden 0 kalır. Bu iki kartın miktarı yazılmaz, yalnız adedi. Üretim lotunun adı lot
+// numarasıdır, öteki kartınki emir ve sıra (stok/kurallar/refakat.ts refakatEtiketi).
+const miktariKendisinin = (r: RefakatPartisi): boolean =>
+  r.partiId !== null && r.ust === null && r.etiket === `${r.emirNo ?? `Emir #${String(r.uretimEmriId)}`}-P${String(r.sira)}`;
+
 function durumu(r: RefakatPartisi): { etiket: string; ton: RozetTonu } {
   if (r.durum === 'iptal') return { etiket: 'İptal', ton: 'pasif' };
   if (r.birlestigi !== null) return { etiket: `${kisaEtiket(r, r.birlestigi.etiket)} kartına birleşti`, ton: 'pasif' };
@@ -86,32 +92,10 @@ function Liste({ emirId }: { emirId: number }) {
       hucre: (r) => (
         <span className="tc-emir-yigin">
           <b className="tc-emir-kod tc-emir-fis-kod" title={r.etiket}>{kisaEtiket(r)}</b>
-          <span className="tc-emir-alt-satir">{r.ust === null ? `Açılış ${zamanMetni(r.kayitZamani) ?? ''}` : `Kol kartı, üstü ${kisaEtiket(r, r.ust.etiket)}`}</span>
+          <span className="tc-emir-alt-satir">{r.ust === null ? `Açılış ${zamanMetni(r.kayitZamani) ?? ''}` : 'Kol kartı, üstü'}</span>
+          {r.ust !== null && <span className="tc-emir-alt-satir">{kisaEtiket(r, r.ust.etiket)}</span>}
         </span>
       ),
-    },
-    {
-      anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kartTamSatir: true, csv: (r) => `${r.malzemeKod ?? ''} ${r.malzemeAd ?? ''}`.trim(),
-      hucre: (r) => <span className="tc-emir-yigin"><span className="tc-emir-kod tc-emir-fis-kod">{r.malzemeKod ?? '—'}</span><span className="tc-emir-alt-satir">{r.malzemeAd ?? ''}</span></span>,
-    },
-    {
-      anahtar: 'lot', kartta: true, baslik: 'Lot', kartTamSatir: true, csv: (r) => [r.lotNo, ...lotKimligi(r)].filter((x) => x !== null).join(' · '),
-      hucre: (r) => (
-        <span className="tc-emir-yigin">
-          <span className="tc-emir-kod tc-emir-fis-kod">{r.lotNo ?? '—'}</span>
-          {lotKimligi(r).map((x) => <span key={x} className="tc-emir-alt-satir">{x}</span>)}
-        </span>
-      ),
-    },
-    {
-      // Lotu bağlanmamış karta malzeme verilmemiştir; sunucunun 0'ı ölçü gibi yazılmaz.
-      anahtar: 'verilen', kartta: true, baslik: 'Verilen', hizala: 'sag', kirilmaz: true, csv: (r) => (r.partiId === null ? null : ondalik(r.verilen)),
-      hucre: (r) => (r.partiId === null ? '—' : (
-        <span className="tc-emir-yigin">
-          <span>{Number(r.verilen).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim ?? ''}</span>
-          {r.adet !== null && <span className="tc-emir-alt-satir">{r.adet} parça</span>}
-        </span>
-      )),
     },
     {
       anahtar: 'simdi', kartta: true, baslik: 'Şimdi', kartTamSatir: true, csv: (r) => { const y = yerler.get(r.id); return y ? yerMetni(y) : durumu(r).etiket; },
@@ -129,6 +113,29 @@ function Liste({ emirId }: { emirId: number }) {
         const d = durumu(r);
         return <Rozet ton={d.ton}>{d.etiket}</Rozet>;
       },
+    },
+    {
+      anahtar: 'malzeme', kartta: true, baslik: 'Malzeme', kartTamSatir: true, csv: (r) => `${r.malzemeKod ?? ''} ${r.malzemeAd ?? ''}`.trim(),
+      hucre: (r) => <span className="tc-emir-yigin"><span className="tc-emir-kod tc-emir-fis-kod">{r.malzemeKod ?? '—'}</span><span className="tc-emir-alt-satir">{r.malzemeAd ?? ''}</span></span>,
+    },
+    {
+      anahtar: 'lot', kartta: true, baslik: 'Lot', kartTamSatir: true, csv: (r) => [r.lotNo, ...lotKimligi(r)].filter((x) => x !== null).join(' · '),
+      hucre: (r) => (
+        <span className="tc-emir-yigin">
+          <span className="tc-emir-kod tc-emir-fis-kod">{r.lotNo ?? '—'}</span>
+          {lotKimligi(r).map((x) => <span key={x} className="tc-emir-alt-satir">{x}</span>)}
+        </span>
+      ),
+    },
+    {
+      // Lotu bağlanmamış karta malzeme verilmemiştir; sunucunun 0'ı ölçü gibi yazılmaz.
+      anahtar: 'verilen', kartta: true, baslik: 'Verilen', hizala: 'sag', kirilmaz: true, csv: (r) => (miktariKendisinin(r) ? ondalik(r.verilen) : null),
+      hucre: (r) => (!miktariKendisinin(r) ? (r.adet === null ? '—' : `${String(r.adet)} parça`) : (
+        <span className="tc-emir-yigin">
+          <span>{Number(r.verilen).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim ?? ''}</span>
+          {r.adet !== null && <span className="tc-emir-alt-satir">{r.adet} parça</span>}
+        </span>
+      )),
     },
     {
       anahtar: 'rota', kartta: true, baslik: 'Rota', kirilmaz: true, bossaGizle: true, csv: (r) => rotaMetni(yerler.get(r.id))?.adim ?? null,
