@@ -146,7 +146,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
                 ))}
               </ul>
             )
-            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Yeterli ölçümü olan ölçülerin yeteneği uygun.' : 'Emir ölçümlerinin yeteneği Ölçüm analizi sayfasındadır.'}</p>}
+            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Yeterli ölçümü olan ölçülerin yeteneği uygun.' : 'Emir ölçümlerinin yeteneği Parçalar sayfasında, parçanın Analiz sekmesindedir.'}</p>}
         </Panel>
         <Panel baslik="Önümüzdeki 6 ayın kalibrasyon yükü" alt="Süresi dolanlar ilk sütunda; laboratuvar planlaması ve bütçe için">
           {veri.dev.length

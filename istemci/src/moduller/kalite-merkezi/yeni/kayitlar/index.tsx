@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { KmKararOzetleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Bant, Dugme, Kart, Menu, OnayPenceresi, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
@@ -39,7 +39,7 @@ import './kayitlar.css';
 
 const OZET_ANAHTARI = ['kalite-merkezi', 'karar-ozetleri'] as const;
 const KESILEN_ADI: Readonly<Record<KmKararOzetleriCevabi['kesilen'][number], string>> = { giris: 'giriş kontrolü', fason: 'fason dönüşü', hatali: 'hatalı parça kararı' };
-type Form = { tur: 'muayene'; on?: Partial<Muayene>; kayit?: Muayene } | { tur: 'lot'; on?: Partial<Lot> } | { tur: 'form-sec' };
+type Form = { tur: 'muayene'; on?: Partial<Muayene>; kayit?: Muayene } | { tur: 'lot'; on?: Partial<Lot> } | { tur: 'form-sec' | 'bos-form' };
 type Ret = { tur: 'muayene'; d: MuayeneDegeri } | { tur: 'lot'; d: LotDegeri };
 
 export const KayitlarSayaci: KmSayaci = null;
@@ -52,6 +52,9 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const gezin = useNavigate();
   const ayarAcar = useYetki().var('ayarlar.yaz') && yetki.ayar;
   const [ara, araYaz] = useAdresAramasi();
+  // Formlar Merkezi'nin "Boş form" bağlantısı formu kodundan arar.
+  const [adres, adresYaz] = useSearchParams();
+  const bosAranan = adres.get('form-ara');
   const [acik, acikYaz] = useState<string | null>(null);
   const [sayfada, sayfadaYaz] = useState(false);
   const [form, formYaz] = useState<Form | null>(null);
@@ -128,6 +131,7 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       kayitlar.flatMap((k) => (k.kaynak.tur === 'giris' ? [k.kaynak.r].map((r) => [r.gkkNo, r.malKabulNo, r.malzemeKod, r.malzemeAd, r.partiEtiketi, r.tedarikciAdi, r.musteriAdi, r.siparisNo, r.miktar, r.birim, r.kabulMiktar, r.hataliMiktar, k.sonuc, r.ncrNo, r.gkkKisiAd, r.gkkZaman, r.kararKisiAd]) : [])));
   };
   const secenekler = [
+    { anahtar: 'bos-form', baslik: 'Boş form yazdır', simge: 'printer' as const, sec: () => { formYaz({ tur: 'bos-form' }); } },
     { anahtar: 'insp-csv', baslik: 'Muayene kayıtları (CSV)', simge: 'download' as const, sec: () => { kayitCsvIndir('insp', veri.insp, MUAYENE_CSV); } },
     { anahtar: 'lot-csv', baslik: 'Lot kabul kayıtları (CSV)', simge: 'download' as const, sec: () => { kayitCsvIndir('lot', veri.lot, LOT_CSV); } },
     ...(ayarAcar ? [{ anahtar: 'form-basligi', baslik: 'Form başlığı ayarı', simge: 'gear' as const, sec: () => { void gezin(FORM_BASLIGI_AYARI); } }] : []),
@@ -168,6 +172,12 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       {form?.tur === 'muayene' && <MuayeneFormu veri={veri} yetki={yetki} key={form.kayit?._id} kayit={form.kayit ?? null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'muayene', d }); }} />}
       {form?.tur === 'lot' && <LotFormu veri={veri} yetki={yetki} kayit={null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'lot', d }); }} />}
       {form?.tur === 'form-sec' && <FormSec veri={veri} yetki={yetki} isler={isler} emir={emir?.no ?? null} kapat={() => { formYaz(null); }} />}
+      {(form?.tur === 'bos-form' || bosAranan !== null) && (
+        <FormSec veri={veri} yetki={yetki} isler={isler} emir={null} bos ilkAra={bosAranan ?? ''} kapat={() => {
+          formYaz(null);
+          if (bosAranan !== null) adresYaz((p) => { const y = new URLSearchParams(p); y.delete('form-ara'); return y; }, { replace: true });
+        }} />
+      )}
       {isler.ekran}
       {yukleme.ekran}
       {dosya.ekran}

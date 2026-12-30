@@ -26,7 +26,7 @@ const adresKur = (yol: string, a: URLSearchParams): string => { const s = a.toSt
 function birlesenAdres(gorunum: string, sorgu: string): string | undefined {
   const y = Object.hasOwn(BIRLESEN, gorunum) ? BIRLESEN[gorunum] : undefined;
   if (y === undefined) return undefined;
-  const eski = new URLSearchParams(sorgu), ac = eski.get('ac'), ara = eski.get('ara');
+  const eski = new URLSearchParams(sorgu), ac = eski.get('ac'), ara = eski.get('ara'), form = eski.get('form-ara');
   if (ac) return adresKur(gorunumYolu(y.yer), new URLSearchParams({ [y.ac ?? 'ac']: ac }));
   if (eski.get('yeni') === '1' && y.yeni !== undefined) {
     // Muayenenin `tur`'u muayene türüdür; Kayıtlar'da `tur` kaydın türünü söyler.
@@ -34,6 +34,7 @@ function birlesenAdres(gorunum: string, sorgu: string): string | undefined {
     for (const [k, d] of Object.entries(y.yeni)) eski.set(k, d);
     return adresKur(gorunumYolu(y.yer), eski);
   }
+  if (gorunum === 'formlar' && form) return adresKur(gorunumYolu(y.yer), new URLSearchParams({ 'form-ara': form }));
   // Süren muayene kayıt değil iştir.
   const [yer, liste] = gorunum === 'muayeneler' ? ['bugun' as const, { suzgec: 'olcum' }] : [y.yer, y.liste ?? {}];
   return adresKur(gorunumYolu(yer), new URLSearchParams({ ...liste, ...(ara ? { ara } : {}) }));

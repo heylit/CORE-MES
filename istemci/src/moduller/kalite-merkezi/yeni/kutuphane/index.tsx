@@ -65,7 +65,7 @@ export function Isaretler({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetk
       hucre: (b) => (
         <span className="tc-km1-islemler">
           {yetki.yaz && <Dugme simge="edit" onClick={() => { formYaz(b); }}>Düzenle</Dugme>}
-          {silebilir && <Dugme tur="tehlike" simge="trash" yukleniyor={siliniyor === b._id} onClick={() => { void sil(b); }}>Sil</Dugme>}
+          {silebilir && <Dugme simge="trash" yukleniyor={siliniyor === b._id} onClick={() => { void sil(b); }}>Sil</Dugme>}
         </span>
       ),
     });

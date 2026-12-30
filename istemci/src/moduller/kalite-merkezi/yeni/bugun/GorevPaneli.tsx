@@ -14,7 +14,7 @@ export function GorevPaneli({ gorev: g, yap, sil, kapat }: { gorev: Gorev; yap: 
   return (
     <>
       <Pencere acik tur="orta" baslik={`${KATEGORILER[g.kategori].ad} · ${g.konu}`} kapat={kapat}
-        alt={<>{sil && <Dugme tur="tehlike" simge="trash" onClick={() => { siliniyorYaz({ sil }); }}>Sil</Dugme>}<Dugme onClick={kapat}>Kapat</Dugme><Dugme tur="birincil" onClick={yap}>{g.eylemMetni}</Dugme></>}>
+        alt={<>{sil && <Dugme simge="trash" onClick={() => { siliniyorYaz({ sil }); }}>Sil</Dugme>}<Dugme onClick={kapat}>Kapat</Dugme><Dugme tur="birincil" onClick={yap}>{g.eylemMetni}</Dugme></>}>
         <BilgiListesi satirlar={[
           ['Durum', g.alt || null],
           ...([['Kayıt', g.kayit], ['Parça', g.parca], ['Lot', g.lot], ['Miktar', g.miktar], ['Kimde', g.kisi], ['Termin', g.termin && trd(g.termin)]] as const).filter(([, d]) => d),

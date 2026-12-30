@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
-import { kayitYazmalari, kmAc, kmAdresi, kmGit, kmKayitIslemi, MUAYENECI, MUHENDIS, YONETICI } from '../test-ortak.tsx';
+import { SISTEM_FORMLARI, bosFormYolu } from '#paylasilan/sistem-formlari.ts';
+import { kayitYazmalari, kmAc, kmAdresi, kmAramasi, kmGit, kmKayitIslemi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 import { formListesi, terminalFormlari } from './sablonlar.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -46,6 +47,30 @@ describe('Formlar yetkileri', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await doldur('KF-08');
     expect(await screen.findByRole('button', { name: 'Taslak kaydet' })).toBeTruthy();
+  });
+
+  it('yalnız okuyan listenin "…" menüsünden yalnız boş form yazdırır', async () => {
+    kmAc('kayitlar', OKUYAN);
+    fireEvent.click(await screen.findByTitle('Tablo seçenekleri'));
+    fireEvent.click(await screen.findByText('Boş form yazdır'));
+    const p = within(await screen.findByRole('dialog', { name: 'Boş form yazdır' }));
+    expect(p.queryByRole('button', { name: /işlemleri$|Yeni form tasarla/ })).toBeNull();
+    fireEvent.click(within(p.getByText('KF-08', { selector: 'small' }).closest('li')!).getByRole('button'));
+    expect(await screen.findByRole('dialog', { name: /KF-08 boş form/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Taslak kaydet' })).toBeNull();
+  });
+
+  it('Formlar Merkezi\'nin "Boş form" bağlantısı ve eski adresi o formu aranmış açar, seçilince boş yazdırılır', async () => {
+    const yol = bosFormYolu(SISTEM_FORMLARI.find((f) => f.kod === 'KF-08')!)!;
+    for (const kisi of [OKUYAN, MUHENDIS]) for (const adres of [yol, '/kalite-merkezi/formlar?form-ara=KF-08']) {
+      kmAc(adres.replace('/kalite-merkezi/', ''), kisi);
+      const p = within(await screen.findByRole('dialog', { name: 'Boş form yazdır' }));
+      expect(p.getAllByRole('listitem')).toHaveLength(1);
+      fireEvent.click(p.getByRole('button', { name: /KF-08/ }));
+      expect(await screen.findByRole('dialog', { name: /KF-08 boş form/ })).toBeTruthy();
+      await waitFor(() => { expect(kmAdresi() + kmAramasi()).toBe('/kalite-merkezi/kayitlar'); });
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 
   it('varsayılana dönme mühendis ve yöneticide, muayenecide yok (260 a)', async () => {

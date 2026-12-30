@@ -62,7 +62,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci, sekmeli: true },
   { anahtar: 'alet-turleri', baslik: 'Alet türleri', ekran: AletTurleriGorunumu, sayac: null, sekmeli: true },
   { anahtar: 'kayitlar', baslik: 'Kayıtlar', ekran: Kayitlar, sayac: KayitlarSayaci, menusuListede: true },
-  { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
+  { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci, menusuListede: true },
   { anahtar: 'gostergeler', baslik: 'Göstergeler', ekran: Gostergeler, sayac: GostergelerSayaci, menusuListede: true },
 ];
 

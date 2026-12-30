@@ -150,15 +150,15 @@ describe('sistemde doldurulan formlar ve dosyalar', () => {
     kur('/formlar', []);
     let t = await tablo();
     const satir = within(t).getByText('KF-08').closest('tr') as HTMLElement;
-    expect(within(satir).getByText('Form, sistemde doldurulur: Kalite Merkezi, Formlar')).toBeTruthy();
-    expect(within(satir).getByRole('link', { name: 'Boş form' }).getAttribute('href')).toBe('/kalite-merkezi/formlar?form-ara=KF-08');
+    expect(within(satir).getByText('Form, sistemde doldurulur: Kalite Merkezi, Kayıtlar')).toBeTruthy();
+    expect(within(satir).getByRole('link', { name: 'Boş form' }).getAttribute('href')).toBe('/kalite-merkezi/kayitlar?form-ara=KF-08');
     expect(within(t).queryByText('Teklif talep formu')).toBeNull();
     cleanup();
     const bagli = belge(1, { tur: 'form', sistemFormu: 'KF-08', ad: 'ORN-FOD listesi' });
     kur('/formlar', [bagli]);
     t = await tablo();
     expect(within(t).queryByText('KF-08')).toBeNull();
-    expect(within(within(t).getByText('ORN-FOD listesi').closest('tr') as HTMLElement).getByText('Form, sistemde doldurulur: Kalite Merkezi, Formlar')).toBeTruthy();
+    expect(within(within(t).getByText('ORN-FOD listesi').closest('tr') as HTMLElement).getByText('Form, sistemde doldurulur: Kalite Merkezi, Kayıtlar')).toBeTruthy();
     cleanup();
     kur('/formlar', [{ ...bagli, durum: 'kaldirildi' }]);
     expect(within(await tablo()).getByText('KF-08')).toBeTruthy();
@@ -178,11 +178,11 @@ describe('sistemde doldurulan formlar ve dosyalar', () => {
     const ac = () => { kur('/formlar/belge/1', [], (a) => (a === '/yonetim-belgeleri/1' ? bagli() : undefined)); };
     yetki.liste = KALITE;
     ac();
-    expect((await screen.findByRole('link', { name: 'Boş form' })).getAttribute('href')).toBe('/kalite-merkezi/formlar?form-ara=KF-08');
+    expect((await screen.findByRole('link', { name: 'Boş form' })).getAttribute('href')).toBe('/kalite-merkezi/kayitlar?form-ara=KF-08');
     cleanup();
     yetki.liste = [...OKUR];
     ac();
-    expect(await screen.findByRole('link', { name: 'Kalite Merkezi, Formlar' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Kalite Merkezi, Kayıtlar' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Boş form' })).toBeNull();
   });
 

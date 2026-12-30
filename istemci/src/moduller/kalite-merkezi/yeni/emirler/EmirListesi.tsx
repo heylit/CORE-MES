@@ -4,6 +4,7 @@ import { DurumKutusu, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../../..
 import { useGenisEkran } from '../../../../ortak/arayuz/telefon.ts';
 import { useListeDurumu, useSayfaEsitle, type ListeDurumu } from '../../../../ortak/veri/liste-durumu.ts';
 import { sayiMetni, trd } from '../bicim.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { isYazisi, lotYazisi, oran } from './emir-metinleri.ts';
 import { useEmirKaliteListesi } from './emir-veri.ts';
 
@@ -29,6 +30,7 @@ const ORTA: Sutun<KmEmirKaliteSatiri>[] = [
 export function EmirListesi({ liste, ac, siparisler }: { liste: EmirListesiDurumu; ac: (uretimEmriId: number) => void; siparisler: () => void }) {
   // Sıradaki iş kaydırmadan görünmelidir: geniş ekranda sağa sabittir, dar ekranda sabit sütun kaydığı için emrin yanına gelir.
   const genis = useGenisEkran();
+  const menu = useKmMenusu();
   const [arama, aramaYaz] = useState(liste.suzgecler.ara);
   useEffect(() => {
     const t = setTimeout(() => { if (arama.trim() !== liste.suzgecler.ara) liste.suzgecDegistir({ ara: arama.trim() }); }, ARAMA_BEKLEME_MS);
@@ -44,7 +46,7 @@ export function EmirListesi({ liste, ac, siparisler }: { liste: EmirListesiDurum
     <div className="km-ek">
       <SayfaBasligi
         baslik="Üretim emirleri" simge="clipboard-check" alt="Emri açın: neyin ölçüleceği, kaç parçada ölçüleceği ve lot kararı operasyon operasyon içindedir."
-        eylemler={[{ anahtar: 'siparis', baslik: 'Satın alma ve müşteri siparişleri', simge: 'cart', sec: siparisler }]}
+        eylemler={[{ anahtar: 'siparis', baslik: 'Satın alma ve müşteri siparişleri', simge: 'cart', sec: siparisler }, ...menu]}
       />
       {sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} /> : (
         <Tablo<KmEmirKaliteSatiri>
