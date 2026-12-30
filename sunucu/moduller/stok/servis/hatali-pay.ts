@@ -68,7 +68,7 @@ export async function girdiPayi(db: Db, g: { kaynakId: number; uretimEmriId: num
   const satirlar = await kaynakSatirlari(db, g.kaynakId, null), donen = (await sorgular.islemdeDonenler(db, partiler.map((p) => p.partiId))).map((d) => ({ ...d, miktar: binde(d.miktar) }));
   // Rework'ün ara adımında takılan malzeme parçayla aynı lottadır, adımın payında görünmez.
   const parcaninki = pay;
-  pay = [...pay, ...(await reworktekiGirdiPayi(db, g.uretimEmriId, g.isEmriId, g.adet)).filter((k) => malzemeler.has(k.malzemeId) && !parcaninki.some((x) => x.malzemeId === k.malzemeId)
+  pay = [...pay, ...(await reworktekiGirdiPayi(db, g.uretimEmriId, g.isEmriId, g.adet)).filter((k) => malzemeler.has(k.malzemeId) && !parcaninki.some((x) => x.malzemeId === k.malzemeId && x.statuId === k.statuId)
     && satirlar.some((r) => r.malzemeId === k.malzemeId && r.statuId === k.statuId && r.miktar >= k.miktar))];
   const { kendi, takilan } = payAyrimi(pay, satirlar, malzemeler);
   const burada = satirlar.filter((b) => g.konumId === null || b.konumId === g.konumId || donen.some((d) => ayniSatir(d, b))), secim = payKalemleri(kendi, burada, malzemeler, donen);
