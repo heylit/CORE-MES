@@ -594,3 +594,21 @@ test('sonucOku (D37): "Yanında test koştu" satırı olan ve olmayan belge ayn�
   const s = { pg: 18, yamalar: ['abc'], gecti: true };
   assert.deepEqual(sonucOku(sonucMetni(s, ['GEÇTİ   x', 'Yanında test koştu: 2 kez'])), sonucOku(sonucMetni(s, ['GEÇTİ   x'])));
 });
+
+test('vtDenemesi (D42): ekran dilimi satırı düz denemede, --tam ve sunucuya dokunan dayanakla yok; kısa yolda "sunucu testi koşmaz"', async (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-d42-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const [depo, klasor, kilitKlasoru] = ['depo', 'teslim', 'kilit'].map((a) => join(kok, a)) as [string, string, string];
+  for (const k of [depo, klasor, kilitKlasoru]) mkdirSync(k);
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: depo, stdio: 'pipe' });
+  git('init', '-q', '-b', 'ana');
+  git('commit', '-q', '--allow-empty', '-m', 'ilk');
+  writeFileSync(join(klasor, 'a.patch'), 'yama değil\n');
+  const kos = async (dosya: string, ek: { tam?: boolean; dayanaklar?: { ad: string; klasor: string; yamalar: { ad: string; sha256: string; dosyalar: string[] }[] }[] } = {}) =>
+    (await vtDenemesi({ kok: depo, klasor, dal: 'ana', yamalar: [{ ad: 'a.patch', sha256: 'x', dosyalar: [dosya] }], kilitKlasoru, ...ek })).satirlar.find((s) => s.startsWith('Yalnız ekran dilimi')) ?? null;
+  const [ekran, modul] = ['ekran-testleri/a.spec.ts', 'istemci/src/moduller/takvim/A.tsx'];
+  assert.match(await kos(ekran) ?? '', /yalnız ekran kaynağını okuyanlar koşar/);
+  assert.match(await kos(modul) ?? '', /: sunucu testi koşmaz \(CI'da koşar\)/);
+  assert.equal(await kos(ekran, { tam: true }), null);
+  assert.equal(await kos(ekran, { dayanaklar: [{ ad: 'alt', klasor, yamalar: [{ ad: 'a.patch', sha256: 'y', dosyalar: ['sunucu/moduller/stok/servis.ts'] }] }] }), null);
+});

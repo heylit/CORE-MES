@@ -666,7 +666,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   const karar = kisaYolKarari(kararDosyalari(g), (modul) => istemciyeBakanSunucuTestleri(g.kok, g.dal, modul));
   let kisa = karar.kisa;
   const ekranDilimi = !g.tam && ekranDilimiMi(kararDosyalari(g));
-  if (ekranDilimi) yaz('Yalnız ekran dilimi (D42): sunucu testlerinden yalnız ekran kaynağını okuyanlar koşar, modülün öteki sunucu testleri koşmaz (CI\'da koşar). Hepsi yerelde: --tam');
+  if (ekranDilimi) yaz(`Yalnız ekran dilimi (D42): ${kisa ? 'sunucu testi koşmaz' : 'sunucu testlerinden yalnız ekran kaynağını okuyanlar koşar, modülün öteki sunucu testleri koşmaz'} (CI'da koşar). Hepsi yerelde: --tam`);
   else if (karar.neden) yaz(`Tam deneme: ${karar.neden}.`);
   // Küme kararı yama uygulandıktan sonra verilir: ekran testi seçildiyse kısa yol da kümeyi açar.
   let pg: PgKurulumu | { ana: null; bin: string } = { ana: null, bin: '' };
