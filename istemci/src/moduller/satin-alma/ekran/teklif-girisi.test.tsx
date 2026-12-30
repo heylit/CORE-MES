@@ -56,7 +56,7 @@ describe('kalem formu', () => {
     kutuAc('ORN-K1', 'ORN Bir');
     doldur(pencere(), /^Birim fiyat/, '1000');
     doldur(pencere(), /^Vade/, '60');
-    expect(pencere().textContent).toMatch(/Bu teklifte tutar2\.000 ₺KDV hariç; peşin değeri 1\.\d{3} ₺/);
+    expect(pencere().textContent).toMatch(/Toplam2\.000,00 ₺KDV hariç; peşin değeri 1\.\d{3} ₺/);
     fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
     expect(pencere().textContent).toMatch(/Bu teklifte tutar–kur yazınca hesaplanır/);
   });
@@ -97,7 +97,7 @@ describe('kalem formu', () => {
     doldur(pencere(), /^Birim fiyat/, '8');
     expect(sira()).toEqual(['ORN İki8,00 ₺', 'ORN Bir10,00 ₺']);
     expect(pencere().textContent).toContain('En uygun');
-    expect(pencere().textContent).toMatch(/Bu teklifte tutar16 ₺/);
+    expect(pencere().textContent).toMatch(/Toplam16,00 ₺/);
     expect([yazildi(), teklifi('q2').prices.k1]).toEqual([0, 12]);
   });
 

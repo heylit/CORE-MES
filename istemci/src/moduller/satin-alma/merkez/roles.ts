@@ -291,8 +291,8 @@ export function viewApproval(r: PurchaseRequest, kisa = false): { ust: string; i
   // Yeniden gönderilen kararda önceki ret notu ve retten sonra talepte yapılanlar (hareket geçmişinden) en üstte durur.
   const ret = aps.resubmitted ? aps.last : null;
   const sonra = ret ? (r.log || []).filter(l => l.at > ret.at) : [];
-  const yeniden = ret ? `<div class="callout sa-yeniden" role="note"><b>Yeniden gönderildi.</b> Önceki ret: ${esc(ret.name || nameOf(ret.by))}, ${fmtTs(ret.at)}${ret.note ? `: “${esc(ret.note)}”` : ""}
-    ${sonra.length ? `<ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul>` : '<p class="small muted">Retten sonra talepte kayıtlı değişiklik yok.</p>'}</div>` : "";
+  const yeniden = ret ? `<div class="callout sa-yeniden" role="note"><span><b>Yeniden gönderildi.</b> Önceki ret: ${esc(ret.name || nameOf(ret.by))}, ${fmtTs(ret.at)}${ret.note ? `: “${esc(ret.note)}”` : ""}</span>
+    ${sonra.length ? `<details><summary>Retten sonra yapılanlar (${sonra.length})</summary><ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul></details>` : '<span class="small muted">Retten sonra talepte değişiklik yok.</span>'}</div>` : "";
   const secilen = new Set(orders.map(o => o.qid));
   const buAlimla = (bu?.used ?? 0) + (r.status === "approval" ? tt.totalTRY : 0);
   const butce = r.status === "approval" && aps.state === "pending" ? butceSatirlari(ONAY_BUTCESI.veri, r.id) : [];
@@ -304,7 +304,7 @@ export function viewApproval(r: PurchaseRequest, kisa = false): { ust: string; i
   const oneri = !r.siparisOnerisi ? "" : r.siparisOnerisi.tur === "siparis-degistir" ? degisiklikOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id)
     : siparisOnerisiHTML(r, onaylayabilir(), r.siparisOnerisi.onerenId === S.me?.id);
   const ici = onayIciHTML({ r, ev, toplamTL: tt.totalTRY, netTL: tt.pvTRY, gerekenOnay: req?.role || "Limit tanımlı değil",
-    onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved", butce, kisa });
+    onaylayanlar: req ? onaylayabilecekler(settings(), req) : null, gelis, sonOnayUstte: aps.state === "approved" || (kisa && ret !== null), butce, kisa });
   const isaretler = uyarilar.length ? `<div class="flags sa-oy-uyari" role="note">${uyarilar.join("")}</div>` : "";
   return kisa ? { ust: oneri + status + yeniden, isaretler, ...ici } : { ust: back + baslikKisa + oneri + status + yeniden + isaretler, ...ici };
 }

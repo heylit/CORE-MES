@@ -1,17 +1,23 @@
 import type { ReactNode } from 'react';
-import { SayfaBasligi } from '../../../ortak/arayuz/index.ts';
+import { SayfaBasligi, Simge } from '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { fmtDate } from '../merkez/util.ts';
 
-/** Teklif ve onay sayfasının ortak başlığı: talebin adı, durumu ve kimliği tek yerde. */
+type Alan = { ad: string; simge: Parameters<typeof Simge>[0]['ad']; deger: string; alt?: string };
+/** Teklif ve onay sayfasının ortak başlığı: talebin adı ve durumu, altında kimlik kartı. Kartın sütunları karar özetininkilerle aynı hizadadır. */
 export function KararBasligi({ r, geri, ek }: { r: PurchaseRequest; geri: { etiket: string; yap: () => void }; ek: ReactNode }) {
-  const bilgiler: [string, string][] = [
-    ['Talep', r.no], ['Teklif isteği', r.rfqNo ?? ''], ['Talep eden', [r.requester, r.department].filter(Boolean).join(', ')], ['Talep tarihi', gelisGunu(r) ? fmtDate(gelisGunu(r)) : ''],
-    ['İhtiyaç tarihi', r.needDate ? fmtDate(r.needDate) : ''],
+  const gelis = gelisGunu(r);
+  const alanlar: Alan[] = [
+    { ad: 'Talep no', simge: 'tag', deger: r.no, ...(r.rfqNo ? { alt: `Teklif isteği ${r.rfqNo}` } : {}) },
+    { ad: 'Talep eden', simge: 'user', deger: r.requester || r.department || '–', ...(r.requester && r.department ? { alt: r.department } : {}) },
+    { ad: 'İhtiyaç tarihi', simge: 'calendar', deger: r.needDate ? fmtDate(r.needDate) : 'Yazılmamış' },
+    { ad: 'Talep tarihi', simge: 'clock', deger: gelis ? fmtDate(gelis) : '–' },
   ];
   return (
-    <SayfaBasligi baslik={r.title} geri={geri} ek={ek}
-      alt={<dl className="tk-bilgi">{bilgiler.map(([ad, deger]) => (deger ? <div key={ad}><dt>{ad}</dt><dd className={ad === 'Talep' ? 'sa-kimlik-no' : undefined}>{deger}</dd></div> : null))}</dl>} />
+    <>
+      <SayfaBasligi baslik={r.title} geri={geri} ek={ek} />
+      <dl className="tk-kunye" aria-label="Talep bilgileri">{alanlar.map((a) => <div key={a.ad}><dt><Simge ad={a.simge} boyut="k" />{a.ad}</dt><dd><b className={a.simge === 'tag' ? 'sa-kimlik-no' : undefined}>{a.deger}</b>{a.alt && <small>{a.alt}</small>}</dd></div>)}</dl>
+    </>
   );
 }

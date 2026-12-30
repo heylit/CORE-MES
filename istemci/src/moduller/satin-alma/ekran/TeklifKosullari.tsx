@@ -2,6 +2,7 @@ import { useMemo, useState, type ClipboardEvent } from 'react';
 import { Bant, FormBolmesi, FormKarti, Girdi, HizliGirdi, IsaretKutusu, OzetliForm, ParcaliSecim, Pencere, Secim, Simge, tabloYapistir, type FormOzetSatiri } from '../../../ortak/arayuz/index.ts';
 import { evaluate, KUR_ILETISI, KUR_IPUCU, kaydedilecekKur, kiyaslanamaz, kurIstenir, kurVar, odenecekNotlari, oncekiAlislar, otomatikKur, planCost, sonTeklif, terminTarihi, vsLast, type EvalRow, type Plan } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
+import { karsilik, toplamMetni } from '../merkez/karsilik.ts';
 import { settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
 import { birimTL, fiyatSapmasi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
@@ -164,7 +165,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     { ad: 'Vade', deger: vade === null ? null : vade === 0 ? 'Peşin' : `${String(vade)} gün`, varsayilan: getirilen('payDays'), git: 'vade' },
     { ad: 'Geçerlilik', deger: m.validUntil ? fmtDate(m.validUntil) : null, varsayilan: getirilen('validUntil'), git: 'gecerlilik' },
   ];
-  const sonuc = hesap.yok === null && hesap.plan ? { sonuc: money(hesap.plan.odenecek, 'TRY', 0), not: [`${String(hesap.sayisi)}/${String(r.items.length)} kalem`, 'KDV hariç', ...odenecekNotlari(hesap.plan)].join(' · ') } : { sonuc: '–', not: hesap.yok ?? 'kur yazınca hesaplanır' };
+  const sonuc = hesap.yok === null && hesap.plan ? { sonuc: toplamMetni(hesap.plan.odenecek, karsilik(r, 'TRY', settings())), not: [`${String(hesap.sayisi)}/${String(r.items.length)} kalem`, 'KDV hariç', ...odenecekNotlari(hesap.plan)].join(' · ') } : { sonuc: '–', not: hesap.yok ?? 'kur yazınca hesaplanır' };
   // Para birimi o günün işidir, kopyalanmaz; kişinin seçtiği teslimat türü de korunur.
   const sonuAl = () => { if (son) degis({ ...(son.leadDays === null ? {} : { leadDays: numIn(son.leadDays) }), payDays: numIn(son.payDays || 0), ...(dokunulan.has('deliveryTerm') || !son.deliveryTerm ? {} : { deliveryTerm: son.deliveryTerm }) }); };
   return (

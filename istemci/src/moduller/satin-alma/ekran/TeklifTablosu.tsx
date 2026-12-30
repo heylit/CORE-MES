@@ -3,6 +3,7 @@ import { Bant, Dugme, HucreTablosu, Pencere, Simge, type HucreTabloSutunu, type 
 import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { kaydedilecekKur, kiyaslanamaz, kurIstenir, oncekiAlislar } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
+import { karsilik, karsiTutar } from '../merkez/karsilik.ts';
 import { settings } from '../merkez/store.ts';
 import { teklifleriKaydet } from '../merkez/teklif-kaydi.ts';
 import { fiyatSapmasi, type TeklifSutunu } from '../merkez/teklif-sutunlari.ts';
@@ -21,7 +22,7 @@ const kimlik = (sutun: string, kalem: string) => `${sutun}|${kalem}`;
 export function TeklifTablosu({ kol, r, kilit, sutunlar: teklifler, yalniz, yalnizYaz, kosulAc, kapat }: {
   kol?: Ref<TabloKolu>; r: PurchaseRequest; /** Dolu ise yazma durur; yazılanlar kalır, nedeni üstte yazar. */ kilit: string | null; sutunlar: readonly TeklifSutunu[]; yalniz: string | null; yalnizYaz: (anahtar: string | null) => void; kosulAc: (anahtar: string) => void; kapat: () => void;
 }) {
-  const set = settings();
+  const set = settings(), k = karsilik(r, 'TRY', set);
   const taslaklar = new Map(teklifler.map((s) => [s.anahtar, teklifTaslagi(s.q, s.firmaId, s.ad, set)] as const));
   const butun = teklifler.flatMap((s) => r.items.map((it) => ({ s, it, id: kimlik(s.anahtar, it.id) })));
   const kayitli = new Map(butun.map((x) => [x.id, kalemYazimi(taslaklar.get(x.s.anahtar), x.it.id)] as const));
@@ -48,19 +49,20 @@ export function TeklifTablosu({ kol, r, kilit, sutunlar: teklifler, yalniz, yaln
   const fiyatsiz = butun.find((x) => satirDegisti(x.id) && !deger(x.id, 'fiyat').trim() && KALEM_ALANLARI.some((a) => a !== 'fiyat' && degistiMi(x.id, a) && deger(x.id, a).trim() !== ''));
   const yeniMi = (s: TeklifSutunu) => Object.keys(taslaklar.get(s.anahtar)!.prices).length === 0;
   const parasi = (s: TeklifSutunu): Currency => (yeniMi(s) ? paralar[s.anahtar]?.currency : undefined) ?? taslaklar.get(s.anahtar)!.currency;
+  const kuru = (s: TeklifSutunu) => { const c = taslaklar.get(s.anahtar)!; return kaydedilecekKur(parasi(s), yeniMi(s) ? parseNum(paralar[s.anahtar]?.kur ?? '') : c.fxRate, set, c.date || todayStr()); };
   const tutar = (x: TabloSatiri) => { const f = x.it ? parseNum(deger(x.id, 'fiyat')) : null; return x.it === null || f === null ? null : f * (1 - (parseNum(deger(x.id, 'isk')) ?? 0) / 100) * Math.max(x.it.qty ?? 0, parseNum(deger(x.id, 'min')) ?? 0); };
   const oku = (x: TabloSatiri, sutun: string): string => {
     if (!x.it) return '';
     if (sutun === 'kalem') return x.it.name;
     if (sutun === 'miktar') return `${numIn(x.it.qty)} ${x.it.unit}`;
     if (sutun === 'son') { const e = oncekiAlislar(r, x.it).at(-1); return e ? money(e.unitTRY) : ''; }
-    if (sutun === 'tutar') { const t = tutar(x); return t === null ? '' : money(t, parasi(x.s), 0); }
+    if (sutun === 'tutar') { const t = tutar(x), kur = kuru(x.s), o = t === null || kur === null ? null : karsiTutar(t * kur, parasi(x.s), k); return t === null ? '' : `${money(t, parasi(x.s))}${o ? ` (${o.metin})` : ''}`; }
     return deger(x.id, sutun as KalemAlani);
   };
   const sapmasi = (x: TabloSatiri): string | null => {
     const e = x.it ? oncekiAlislar(r, x.it).at(-1) : undefined, f = x.it && e && kiyaslanamaz(x.it, e) === null ? parseNum(deger(x.id, 'fiyat')) : null;
     if (f === null) return null;
-    const c = taslaklar.get(x.s.anahtar)!, birim = parasi(x.s), kur = kaydedilecekKur(birim, yeniMi(x.s) ? parseNum(paralar[x.s.anahtar]?.kur ?? '') : c.fxRate, set, c.date || todayStr());
+    const c = taslaklar.get(x.s.anahtar)!, kur = kuru(x.s);
     return kur === null ? null : fiyatSapmasi(f * kur * (1 - (parseNum(deger(x.id, 'isk')) ?? 0) / 100) * (1 - (c.discountPct || 0) / 100), e!.unitTRY);
   };
   const hucreAdi = (h: { satir: string; sutun: string }) => { const x = butun.find((y) => y.id === h.satir); return `${x ? `${x.s.ad}, ${x.it.name}` : ''}, ${ALAN_ADI[h.sutun as KalemAlani] ?? h.sutun}`; };
@@ -92,7 +94,7 @@ export function TeklifTablosu({ kol, r, kilit, sutunlar: teklifler, yalniz, yaln
     { anahtar: 'kalem', baslik: 'Kalem', en: 162, sabit: true, kilitli: true, esAdlar: ['malzeme', 'ürün'] }, { anahtar: 'miktar', baslik: 'Miktar', en: 84, sag: true, kilitli: true }, { anahtar: 'son', baslik: 'Son alış', en: 110, sag: true, kilitli: true },
     sayiSutunu('fiyat', 'Birim fiyat', 104, ['fiyat', 'b.fiyat', 'birim fiyatı']), sayiSutunu('lead', 'Termin', 72, ['termin (gün)', 'teslim süresi']), sayiSutunu('pay', 'Vade', 66, ['vade (gün)', 'ödeme vadesi']),
     { anahtar: 'term', baslik: ALAN_ADI.term, en: 132, serbest: true, esAdlar: ['teslim şekli', 'teslimat'] }, sayiSutunu('isk', 'İsk. %', 66, ['iskonto', 'iskonto %', 'isk']), sayiSutunu('min', 'En az', 70, ['en az miktar', 'min']),
-    { anahtar: 'tutar', baslik: 'Tutar', en: 118, sag: true, kilitli: true },
+    { anahtar: 'tutar', baslik: 'Toplam', en: 196, sag: true, kilitli: true },
   ];
   const genel = (x: TabloSatiri, a: KalemAlani): string | null => {
     const c = taslaklar.get(x.s.anahtar)!, k = gecerliKosul({ ...c, lineTerms: {} }, '');
