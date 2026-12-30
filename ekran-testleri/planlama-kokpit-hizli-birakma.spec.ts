@@ -10,14 +10,14 @@ test.use({ hesap: 'ornek.yonetici' });
 interface Nokta { x: number; y: number }
 type Adim = [tur: string, yer: Nokta];
 // Listedeki olaylar aynı anda gider; her olay o noktada görünen öğeye, parmakta hep basılan öğeye düşer.
-const birden = (page: Page, tur: 'mouse' | 'touch', adimlar: Adim[]) => page.evaluate(({ tur, adimlar }) => {
+const birden = (page: Page, tur: 'mouse' | 'touch', adimlar: Adim[], kimlik = 7) => page.evaluate(({ tur, adimlar, kimlik }) => {
   const w = window as unknown as { basilan?: Element };
   for (const [ad, { x, y }] of adimlar) {
     const alt = document.elementFromPoint(x, y)!;
     if (ad === 'pointerdown') w.basilan = alt;
-    (tur === 'touch' ? w.basilan! : alt).dispatchEvent(new PointerEvent(ad, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType: tur, isPrimary: true, buttons: ad === 'pointerup' ? 0 : 1 }));
+    (tur === 'touch' ? w.basilan! : alt).dispatchEvent(new PointerEvent(ad, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: kimlik, pointerType: tur, isPrimary: true, buttons: ad === 'pointerup' ? 0 : 1 }));
   }
-}, { tur, adimlar });
+}, { tur, adimlar, kimlik });
 const cizilsin = (page: Page) => page.evaluate(() => new Promise<void>((t) => { requestAnimationFrame(() => { setTimeout(t, 50); }); }));
 
 for (const tur of ['mouse', 'touch'] as const) {
@@ -49,6 +49,22 @@ for (const tur of ['mouse', 'touch'] as const) {
     expect(await yazilan(3)).toMatchObject({ isId: 'C.a1', sira: ['C.a1'] });
   });
 }
+
+test('Kokpit 5643 hızlı bırakma: ekranda önceden duran avuç kalkınca iş bırakılmaz, sürükleyen parmak kalkınca onun yerine girer', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name === 'g360', '360: tahta yok');
+  const s = await sunucu(page, true), { tahta } = await ac5518(page, ac);
+  const nokta = async (secici: string, pay: number): Promise<Nokta> => { const b = (await tahta.locator(secici).boundingBox())!; return { x: b.x + b.width * pay, y: b.y + b.height / 2 }; };
+  await tahta.locator('[data-is="C.a1"]').click();
+  const c = await nokta('[data-is="C.a1"]', 0.1), b = await nokta('[data-is="B.a1"]', 0.25), avuc = { x: c.x + 150, y: (await nokta('[data-satir="M2"]', 0.5)).y };
+  await birden(page, 'touch', [['pointerdown', avuc]], 3);
+  await birden(page, 'touch', [['pointerdown', c], ['pointermove', { x: c.x - 20, y: c.y }]]); await cizilsin(page);
+  await birden(page, 'touch', [['pointermove', b]]); await cizilsin(page);
+  await birden(page, 'touch', [['pointerup', avuc]], 3); await cizilsin(page);
+  await expect(tahta).toHaveAttribute('data-tasima', '');
+  expect(s.komutlar).toEqual([]);
+  await birden(page, 'touch', [['pointerup', b]]);
+  await expect.poll(() => s.komutlar).toMatchObject([{ tur: 'istasyon-sira', tezgah: 'M1', isId: 'C.a1', sira: ['A.a1', 'C.a1'] }]);
+});
 
 // Listede ve kanbanda parmak, tarayıcının sürükle-bırak olaylarını oynatır; fare aynı işleyicilere gider. Tutamak yalnız dokunmatik ekranda görünür.
 test.describe(() => {
