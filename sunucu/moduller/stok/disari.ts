@@ -181,6 +181,7 @@ export const etiketMalKabulleri = (db: Db, baslangic: string) => etiket.etiketMa
 export const etiketKaliteDegisimleri = (db: Db, baslangic: string) => etiket.etiketKaliteDegisimleri(db, baslangic);
 // 5678: karar yazan işlemin içinde okunur; kararın değiştirdiği satırlar. Yetkiyi çağıran korur.
 export const islemdeKalitesiDegisenler = (db: Db) => etiket.islemdeKalitesiDegisenler(db);
+export const kararHareketlerininSatirlari = (db: Db, hareketIdler: readonly number[]) => etiket.kararHareketlerininSatirlari(db, hareketIdler);
 export const reddiBozulanKayitlar = (db: Db, kayitIdler: readonly number[]) => etiket.reddiBozulanKayitlar(db, kayitIdler);
 export const etiketRefakatVerilisleri = (db: Db, baslangic: string) => etiket.etiketRefakatVerilisleri(db, baslangic);
 // 4871: Etiket Merkezi'nin arama kutusu; numarası metne uyan ya da verilen emirlerin etiketi basılabilen kayıtları. Yetkiyi çağıran korur.

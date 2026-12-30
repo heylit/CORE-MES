@@ -179,8 +179,8 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     const r = await karar(kalite, { karar: 'ret', gerekce: GEREKCE });
     assert.equal(r.statusCode, 200, r.body);
     // 5678: kararla durumu değişen stok satırının etiketi cevapla gelir, ekran onu basar.
-    const { adet, etiketler } = r.json() as KmIlkParcaCevabi;
-    assert.deepEqual([adet, etiketler?.map((e) => e.tur)], [2, ['kalite-durum']]);
+    const { adet, uyari, etiketler } = r.json() as KmIlkParcaCevabi;
+    assert.deepEqual([adet, uyari, etiketler?.map((e) => e.tur)], [2, undefined, ['kalite-durum']]);
     assert.deepEqual(await sayaclar(emir), { kararBekliyor: 0, red: 2 });
   });
 
@@ -321,7 +321,8 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     assert.equal((await karar({ karar: 'onay', isEmriId: 0, gerekce: GEREKCE })).statusCode, 400);
     assert.deepEqual(await bekleyen(), [[10, 0], [20, 3]], 'reddedilen karar sayımı değiştirmez');
     const r20 = await karar({ karar: 'ret', isEmriId: op20, gerekce: GEREKCE });
-    assert.deepEqual([r20.statusCode, (r20.json() as KmIlkParcaCevabi).adet], [200, 3]);
+    const c20 = r20.json() as KmIlkParcaCevabi;
+    assert.deepEqual([r20.statusCode, c20.adet, c20.uyari], [200, 3, undefined]);
     const kararlar = await o().vt.tx((db) => adimIlkParcaKararlari(db, [op10, op20, op10]));
     assert.deepEqual([...kararlar].map(([id, k]) => [id, k.karar, k.kisiId !== null]).sort(), [[op10, 'onay', true], [op20, 'ret', true]].sort());
     assert.equal((await o().vt.tx((db) => adimIlkParcaKararlari(db, []))).size, 0);
