@@ -1385,6 +1385,7 @@ export {
   bolunmeAileleri,
   bolunmeAilesi,
   bekleyenHataliKollari,
+  hataliKararlariGetir,
   hataliKolKararlari,
   hataliKolKokleri,
   hataliKolTekrarlari,

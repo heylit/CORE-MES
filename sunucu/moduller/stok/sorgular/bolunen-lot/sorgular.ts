@@ -20,6 +20,17 @@ export const lotlaraGecen = (db: Db, emirler: readonly number[]): Promise<{ malz
           AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) x
       GROUP BY x.malzeme_id, x.statu_id`, [emirler]);
 
+// Hatalı ayrılan parçaların payı hangi işin lotundan alındı; bölünen hatalı lotta zincirin başındaki ayırma.
+export const ayrilanPayKaynaklari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; malzemeId: number; statuId: number | null; emirId: number }[]> =>
+  kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE z AS (
+         SELECT r.hatali_kaydi_id AS kayit, r.id, r.bolunen_refakat_partisi_id AS onceki FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id = ANY($1::int[])
+         UNION SELECT z.kayit, r.id, r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.onceki)
+     SELECT DISTINCT z.kayit::int AS "kayitId", h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", k.uretim_emri_id AS "emirId"
+       FROM z JOIN stok_parti p ON p.refakat_partisi_id = z.id JOIN stok_hareketi h ON h.hedef_parti_id = p.id AND h.tur = 'transfer'
+       JOIN stok_parti kp ON kp.id = h.parti_id JOIN stok_refakat_partisi k ON k.id = kp.refakat_partisi_id
+      WHERE z.onceki IS NULL AND k.id <> z.id AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id`, [[...kayitIdler]]);
+
 // İşin, verilen lottan bölünerek doğmuş açık lotu.
 export const lottanDoganLot = async (db: Db, ustLotId: number, uretimEmriId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>(
