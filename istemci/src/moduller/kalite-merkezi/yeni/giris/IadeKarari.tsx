@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisKaydi, KmIadeKarariGovdesi, KmIadeYenidenKontrolGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { CokSatir, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim } from '../../../../ortak/arayuz/index.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { useTekYazim } from '../is-akisi.tsx';
+import { GkkBolumu } from './GkkPenceresi.tsx';
 import {
   IADE_KARARI_ADI, bosIadeSatiri, iadeKarariIhlali, iadeKalani, iadeSatiriMetni, miktarMetni, noktali, stoktanCikaran, yenidenKontrolIhlali, type IadeKararGirdisi,
 } from './ortak.ts';
@@ -24,7 +25,7 @@ interface Ozellikler {
 
 // 4892: müşteri iadesinin hatalı adedi adet adet karara bağlanır; verilmeyen adet bekler. Yeniden işlenen adet ancak yeniden kontrolle
 // stoğa döner.
-export function IadeKarari({ ilkNo, ...o }: Ozellikler & { ilkNo: () => number }) {
+export function IadeKarari({ no, ...o }: Ozellikler & { no: (baslik: string) => number }) {
   const birim = o.k.birim ?? 'adet';
   const bekler = Number(o.iade.bekleyen) > 0, islenen = Number(o.iade.yenidenIslenen) > 0;
   const surum = String(o.iade.satirlar.length);
@@ -34,14 +35,14 @@ export function IadeKarari({ ilkNo, ...o }: Ozellikler & { ilkNo: () => number }
   return (
     <>
       {bekler && (
-        <FormBolumu no={ilkNo()} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(o.iade.bekleyen)} ${birim} karar bekliyor. Birden çok karar yazılabilir; yazılmayan adet bekler.`}>
+        <GkkBolumu no={no('Hatalı için kalite kararı')} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(o.iade.bekleyen)} ${birim} karar bekliyor. Birden çok karar yazılabilir; yazılmayan adet bekler.`}>
           <KararFormu key={surum} {...o} birim={birim} yazili={kararYaziliYaz} />
-        </FormBolumu>
+        </GkkBolumu>
       )}
       {islenen && (
-        <FormBolumu no={ilkNo()} baslik="Yeniden kontrol" aciklama={`${miktarMetni(o.iade.yenidenIslenen)} ${birim} yeniden işlemede. Sağlam çıkan serbest olur, hatalı çıkan yeniden karar bekler.`}>
+        <GkkBolumu no={no('Yeniden kontrol')} baslik="Yeniden kontrol" aciklama={`${miktarMetni(o.iade.yenidenIslenen)} ${birim} yeniden işlemede. Sağlam çıkan serbest olur, hatalı çıkan yeniden karar bekler.`}>
           <YenidenKontrol key={surum} {...o} birim={birim} yazili={kontrolYaziliYaz} />
-        </FormBolumu>
+        </GkkBolumu>
       )}
     </>
   );

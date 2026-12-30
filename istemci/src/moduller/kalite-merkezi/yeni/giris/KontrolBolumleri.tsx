@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { KmGirisAyrintisi, KmGkkKontrolu, KmGkkTalepBilgisi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisAyrintisi, KmGkkTalepBilgisi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { DslAlani } from '#paylasilan/form-dsl.ts';
 import { AcilirBolum, CokSatir, Dugme, FormHucre, FormIzgara, Girdi, IsaretKutusu, Rozet, Secim } from '../../../../ortak/arayuz/index.ts';
 import { YOK, trd } from '../bicim.ts';
+import { Ikili, type MaddeSonucu } from './Ikili.tsx';
 import { miktarMetni, olcumSinirHatasi, olcumSinirSonucu } from './ortak.ts';
 
-export type MaddeSonucu = KmGkkKontrolu['islemler'][number]['sonuc'];
 export interface Seri { no: string; hatali: boolean }
 
 const UCLU: { deger: MaddeSonucu; baslik: string }[] = [
@@ -13,22 +13,6 @@ const UCLU: { deger: MaddeSonucu; baslik: string }[] = [
 ];
 const SONUC_ADI: Record<MaddeSonucu, string> = { uygun: 'Uygun', uygun_degil: 'Uygun değil', bakilmadi: 'Bakılmadı' };
 const SONUC_TONU = { uygun: 'tamam', uygun_degil: 'hata', bakilmadi: 'bilgi' } as const;
-
-// Üç düğmeli seçim: dokunmatikte tek dokunuş; seçili düğme aria-pressed taşır.
-function UcluSecim({ etiket, deger, sec, kilitli }: { etiket: string; deger: MaddeSonucu; sec: (d: MaddeSonucu) => void; kilitli: boolean }) {
-  if (kilitli) return <Rozet ton={SONUC_TONU[deger]}>{SONUC_ADI[deger]}</Rozet>;
-  return (
-    <div className="tc-km-gkk-uclu" role="group" aria-label={etiket}>
-      {UCLU.map((s) => (
-        <button
-          key={s.deger} type="button" aria-pressed={s.deger === deger}
-          className={`tc-km-gkk-uclu-dugme tc-km-gkk-uclu-${s.deger}${s.deger === deger ? ' tc-km-gkk-uclu-secili' : ''}`}
-          onClick={() => { sec(s.deger); }}
-        >{s.baslik}</button>
-      ))}
-    </div>
-  );
-}
 
 // Kartta olmayan alan yazılmaz (boş satır kalabalık yapar); hiç alan yoksa kart bunu söyler.
 export const Bilgi = ({ ad, deger, mono = false }: { ad: string; deger: string | null; mono?: boolean }) => (deger === null ? null : (
@@ -208,25 +192,20 @@ function OlcumHucresi({ baslik, deger, kilitli, etiket, en, sayi = false, yaz }:
 
 interface Maddeler { anahtarlar: readonly string[]; baslikOf: (a: string) => string; secim: Record<string, MaddeSonucu>; sec: (a: string, d: MaddeSonucu) => void; kilitli: boolean; bos?: string }
 export function MaddeListesi({ anahtarlar, baslikOf, secim, sec, kilitli, bos }: Maddeler) {
-  const degil = anahtarlar.filter((a) => secim[a] === 'uygun_degil').length;
+  if (anahtarlar.length === 0 && bos) return <p className="tc-km-gkk-soluk">{bos}</p>;
   return (
-    <div className="tc-km-gkk-alanlar">
-      {anahtarlar.length === 0 && bos ? <p className="tc-km-gkk-soluk">{bos}</p> : (
-        <ul className="tc-km-gkk-maddeler">
-          {anahtarlar.map((a) => (
-            <li key={a} className="tc-km-gkk-madde">
-              <span>{baslikOf(a)}</span>
-              <UcluSecim etiket={baslikOf(a)} deger={secim[a] ?? 'bakilmadi'} sec={(d) => { sec(a, d); }} kilitli={kilitli} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {degil > 0 && <p className="tc-km-gkk-soluk">{String(degil)} madde uygun değil.</p>}
-    </div>
+    <ul className="tc-km-gf-liste tc-km-gf-cift">
+      {anahtarlar.map((a) => (
+        <li key={a}>
+          <span>{baslikOf(a)}</span>
+          <Ikili etiket={baslikOf(a)} deger={secim[a] ?? 'bakilmadi'} sec={(d) => { sec(a, d); }} kilitli={kilitli} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// 3118 v3: şablonun bir bölümü. Açık formda madde üç düğmeyle, alan şablondaki türüyle girilir; kapalı kayıtta kaydın içindeki
+// 3118 v3: şablonun bir bölümü. Açık formda madde iki düğmeyle, alan şablondaki türüyle girilir; kapalı kayıtta kaydın içindeki
 // şablon kopyası okunur (şablon sonra değişse de kayıt aynı görünür).
 export interface GorunenBolum {
   baslik: string;
@@ -241,16 +220,15 @@ interface BolumOzellikleri {
   eksik: (sira: number) => boolean;
 }
 export function SablonBolumu({ b, kilitli, madde, alan, eksik }: BolumOzellikleri) {
-  const degil = b.maddeler.filter((m) => m.sonuc === 'uygun_degil').length;
   return (
-    <div className="tc-km-gkk-alanlar">
-      {b.baslik.trim() !== '' && <h4 className="tc-km-gkk-alt-baslik">{b.baslik}</h4>}
+    <section className="tc-km-gf-bolum" aria-label={b.baslik.trim() || undefined}>
+      {b.baslik.trim() !== '' && <h4>{b.baslik}</h4>}
       {b.maddeler.length > 0 && (
-        <ul className="tc-km-gkk-maddeler">
+        <ul className="tc-km-gf-liste">
           {b.maddeler.map((m, i) => (
-            <li key={`${String(i)}-${m.metin}`} className="tc-km-gkk-madde">
+            <li key={`${String(i)}-${m.metin}`}>
               <span>{m.metin}</span>
-              <UcluSecim etiket={m.metin} deger={m.sonuc} sec={(d) => { madde(i, d); }} kilitli={kilitli} />
+              <Ikili etiket={m.metin} deger={m.sonuc} sec={(d) => { madde(i, d); }} kilitli={kilitli} />
             </li>
           ))}
         </ul>
@@ -266,8 +244,7 @@ export function SablonBolumu({ b, kilitli, madde, alan, eksik }: BolumOzellikler
             ))}
           </FormIzgara>
         ))}
-      {degil > 0 && <p className="tc-km-gkk-soluk">{String(degil)} madde uygun değil.</p>}
-    </div>
+    </section>
   );
 }
 

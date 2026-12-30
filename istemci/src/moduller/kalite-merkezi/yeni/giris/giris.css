@@ -16,8 +16,6 @@
 .tc-km-gkk-kagit-baslik { margin: 0; font-size: var(--yazi-l); letter-spacing: .02em; }
 .tc-km-gkk-bilgi-genis { grid-column: 1 / -1; }
 .tc-km-gkk-uyari { color: var(--hold); }
-.tc-km-gkk-acilirlar { display: grid; gap: var(--b-1); }
-.tc-km-gkk-hizali { padding-top: var(--b-5); }
 /* Açılır bölüm: başlık satırı tıklanır, ok döner; kapalıyken yalnız başlık ve özet görünür. */
 .tc-km-gkk-acilir > summary { cursor: pointer; list-style: none; border-radius: var(--yari-1); }
 .tc-km-gkk-acilir > summary::-webkit-details-marker { display: none; }
@@ -26,7 +24,7 @@
 .tc-km-gkk-acilir-ok { display: inline-grid; color: var(--muted); transition: transform .2s ease; }
 .tc-km-gkk-acilir[open] > summary .tc-km-gkk-acilir-ok { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .tc-km-gkk-acilir-ok { transition: none; } }
-@media (max-width: 767px) { .tc-km-gkk-kagit { padding-inline: var(--b-3); } .tc-km-gkk-hizali { padding-top: 0; } }
+@media (max-width: 767px) { .tc-km-gkk-kagit { padding-inline: var(--b-3); } }
 
 /* 4645: ölçüm tablosu. Geniş ekranda satır başına tek sıra; dar ekranda satır kart olur, hücreler başlığıyla alt alta. */
 .tc-km-gkk-olcum { display: grid; gap: var(--b-3); min-width: 0; }
@@ -58,17 +56,11 @@
 .tc-km-gkk-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); }
 .tc-km-gkk-ikili { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(calc(var(--dokunma) * 3), 1fr)); align-items: end; }
 
-.tc-km-gkk-maddeler, .tc-km-gkk-seriler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
-.tc-km-gkk-madde { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2);
-  padding-block: var(--b-2); border-bottom: var(--cizgi-ince) solid var(--edge); }
-.tc-km-gkk-madde:last-child { border-bottom: 0; }
-.tc-km-gkk-madde > span:first-child { flex: 1 1 calc(var(--dokunma) * 4); min-width: 0; }
-.tc-km-gkk-uclu { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-km-gkk-seriler { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
 .tc-km-gkk-uclu-dugme { min-height: var(--dokunma); padding-inline: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2);
   background: var(--panel); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer; }
-/* Seçili düğme metin kalınlığı ve çerçeveyle de ayrılır; renk tek başına anlam taşımaz. Bakılmadı sakin kalır (varsayılandır). */
+/* Seçili düğme metin kalınlığı ve çerçeveyle de ayrılır; renk tek başına anlam taşımaz. */
 .tc-km-gkk-uclu-dugme[aria-pressed="true"] { border-color: var(--edge2); background: var(--panel2); font-weight: 700; }
-.tc-km-gkk-uclu-uygun[aria-pressed="true"] { border-color: var(--run); background: color-mix(in srgb, var(--run) 14%, transparent); }
 .tc-km-gkk-uclu-uygun_degil[aria-pressed="true"] { border-color: var(--stop); background: color-mix(in srgb, var(--stop) 14%, transparent); }
 .tc-km-gkk-uclu-dugme:focus-visible { outline: var(--cizgi-ince) solid var(--ink); outline-offset: var(--b-1); }
 
@@ -90,9 +82,6 @@
 @media (max-width: 767px) {
   .tc-km-gkk-eylem .tc-dugme { flex: 1 1 auto; }
 }
-@media (max-width: 767px) {
-  .tc-km-gkk-uclu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-}
 
 /* 3118 v3: GKK numarası formun başında ayrı kutuda. */
 .tc-km-gkk-no { display: grid; gap: var(--b-1); padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2); min-width: 0; }
@@ -102,7 +91,6 @@
 .tc-km-gkk-isaretler legend { width: 100%; padding: 0 0 var(--b-1); font-size: var(--yazi-s); }
 
 /* 3713: lot etiketi düğmesi; bağlantı düğmeyi sarar, ikon düğme dokunma ölçüsünde kare. */
-.tc-km-gkk-etiket { display: grid; gap: var(--b-3); margin-top: var(--b-3); }
 .tc-km-gkk-etiket-dugme { min-height: var(--dokunma); text-decoration: none; }
 .tc-km-gkk-ikon-dugme { inline-size: var(--dokunma); padding: 0; }
 
