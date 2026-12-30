@@ -5,6 +5,7 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 import { ARAYA, type RotaAdimi, rotaUygulaOrtami, SURE } from './rota-uygula-ortak.test.ts';
+import { parcaRevizyonuCozucusu } from './disari.ts';
 import { rotasiUygulananIsinIstekleri } from './servis/artan-istegi.ts';
 import { artanlarinYeri } from './servis/beklenen-hal.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
@@ -270,5 +271,38 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     const v2 = await t.istek<{ sonOpNo: number }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(v.govde.yeni.id)}/emre-bagla`, { uretimEmriId: h2 });
     assert.equal(v2.durum, 200, JSON.stringify(v2.govde));
     assert.deepEqual([await kalan(h1), await kalan(h2)], [[], []]);
+  });
+  // Araya operasyon giren iki iş: k güncellenmiş (OP 10, 40, 20, 30), rota ve yeni açılan iş 10, 20, 30, 40.
+  const arayaGirenArtan = async (lotla: boolean) => {
+    const { k, lot } = lotla ? await lotluIs() : { k: await t.kur({ stok: '45' }), lot: null };
+    if (lot !== null) await revizyonla(lot, k.id);
+    const say = () => (lot === null ? t.say(k.id, 9) : lotaSay(k.id, lot, 9));
+    await say();
+    await t.guncelle(k, ARAYA);
+    await say();
+    await cizim(k.id);
+    return k;
+  };
+  test('5647: işi açılmamış ürün için artanın operasyonu rotadaki numarasıyla okunur, kendi işindekiyle değil', async () => {
+    try {
+      for (const lotla of [true, false]) {
+        const k = await arayaGirenArtan(lotla);
+        await kapa(k.id);
+        const urun = (await t.o().sahip.tek<{ m: number }>('SELECT malzeme_no AS m FROM uretim_emri WHERE id = $1', [k.id]))!.m;
+        // Ürünü bileşen isteyen başka iş: ürün için iş açılmamıştır, ihtiyaç rotasından okunur.
+        const isteyen = await t.kur({ stok: '45' });
+        await t.o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) SELECT id, $2, 1 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [isteyen.id, urun]);
+        parcaRevizyonuCozucusu(async (_db, idler) => new Map(idler.filter((id) => id === urun).map((id) => [id, 'ORN-A'] as const)));
+        assert.deepEqual((await ihtiyac(urun)).lotlar, [[null, 20, 9]], String(lotla));
+      }
+    } finally { parcaRevizyonuCozucusu(async () => new Map()); }
+  });
+  test('5647: numaralı lotta olmayan artan, operasyonun numarası farklı olan işe de sayılır', async () => {
+    const k = await arayaGirenArtan(false);
+    const yeni = (await t.ikinciEmir(k)).id;
+    await cizim(yeni);
+    await kapa(k.id);
+    const i = await ihtiyac(k.ham);
+    assert.deepEqual([i.brut, i.lotlar.map(([emir, , adet]) => [emir, adet])], [0, [[yeni, 9]]]);
   });
 });
