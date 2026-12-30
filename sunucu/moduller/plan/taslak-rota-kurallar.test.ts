@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
-import { digerDegisiklikleri, imza, oynat, planiDusur, type DizKomutu, type KomutHesabi, type SatirKomutu, type TaslakHesaplari, type TaslakSatiri } from './taslak-kurallar.ts';
+import { digerDegisiklikleri, imza, oynat, tabanOf, tazele, planiDusur, type DizKomutu, type KomutHesabi, type SatirKomutu, type TaslakHesaplari, type TaslakSatiri } from './taslak-kurallar.ts';
 import { bugunkuOps, gorulenRotaEskiMi, imzaCevir, kayanEmirler, rotaKimlikleri, taslagiAc, taslagiKapat, type RotaKimlikleri } from './taslak-rota-kurallar.ts';
 
 // 5557 T8d: E1'in rotası a, b, c operasyonlarıdır. Araya n girince b ve c'nin anahtarı kayar; b çıkınca c onun anahtarına oturur. E2 değişmez.
@@ -92,6 +92,24 @@ describe('5557: kimliklerin saklanması', () => {
     assert.equal('kayip' in k[0]!, false);
     const y = taslagiAc(k, TABAN, ONCE).satirlar;
     assert.deepEqual(y.map((s) => [s.komut, s.kayip]), [[tasi, undefined], [{ ...tasi, isId: 'E2.1' }, undefined]]);
+  });
+
+  test('emir bir süre listeden çıksa da satır yazıldığı günkü rotayı unutmaz', () => {
+    const ara = ac([satir(tasi)], { E2: { 1: 'y', 2: 'x' } }), k = taslagiKapat(ara, TABAN);
+    assert.deepEqual(taslagiAc(k, TABAN, EKLENDI).satirlar[0]!.komut, { ...tasi, isId: 'E1.3' });
+  });
+
+  test('operasyonu kalkan satırın ardındaki taşıma saklanan hesabıyla değil yeniden hesaplanarak yazılır', () => {
+    let hesap = 0;
+    const h = { tasima: (_d: unknown, _s: unknown, g: { isId: string; tezgah: string; baslangic: number }) => { hesap++; return { gecerli: true, ileti: null, isler: [{ isId: g.isId, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 1, eskiTezgah: 'T1', eskiS: 0, tur: 'tasinan' }] }; }, takvim: () => ({ opNo: {}, bitis: (x: { S: number }) => x.S + 1 }) } as unknown as TaslakHesaplari;
+    const c = { D: { siparisler: [{ id: 'E2', urun: 'U' }], urunler: [{ id: 'U', rota: [{ k: '1', opKimlik: 'x', tezgahlar: [{ id: 'T1', sure: 1 }] }] }], tezgahlar: [{ id: 'T1' }], meta: { baslangic: '2026-10-19' } }, plan: { ops: { 'E2.1': { m: 'T1', S: 5, C: 6, seq: 0, order: 'E2' } } }, locks: {}, w: {}, param: {}, simdiISO: '2026-10-19T00:00' };
+    const kisi = { kim: 'ORN', sayfa: 'Kokpit', t: Date.parse('2026-10-19T00:00:00Z'), kilitYetkisi: true };
+    const l = [satir({ ...tasi, isId: 'E2.1' }, { taban: tabanOf(c) })], [yazili] = tazele(c, l, oynat(c, l, kisi, h));
+    assert.notEqual(yazili!.hesap, undefined);
+    hesap = 0; oynat(c, [yazili!], kisi, h);
+    assert.equal(hesap, 0, 'önünde kalkan satır yokken saklanan hesap kullanılır');
+    oynat(c, [{ ...satir(tasi), kayip: KALKTI }, yazili!], kisi, h);
+    assert.equal(hesap, 1);
   });
 
   test('kimliksiz (önceden açılmış) taslağa dokunulmaz', () => {

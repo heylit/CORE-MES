@@ -105,6 +105,21 @@ describe('YazmaSirasi (5518 hemen taşıma)', () => {
       expect(k.s.rotalar.at(-1)).toBe('ilk');
       expect(k.s.rotalar).toHaveLength(4);
     });
+    it('sayfa yenilenmeden rota değişirse geri alınan taşıma İleri ile de verildiği andaki rotayı taşır', async () => {
+      void k.git(tasi('B', 1)); await tik();
+      void k.git(X); await tik();
+      k.s.op = 'yeni';
+      void k.sira.geriAl(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toEqual([undefined, 'ilk', 'ilk']);
+    });
+    it('sırada beklerken geri alınan taşıma İleri ile verildiği andaki rotayı taşır', async () => {
+      void k.git(tasi('B', 1)); void k.git(X); void k.sira.geriAl(); await tik();
+      expect(k.isler()).toEqual(['B']);
+      k.s.op = 'yeni'; void k.sira.yenile(); await tik();
+      void k.sira.ileriAl(); await tik();
+      expect(k.s.rotalar).toEqual([undefined, 'ilk']);
+    });
     it('operasyonu rotadan çıkan satır geri alınınca İleri ile yazılamaz; çevrilen satır yeni anahtarıyla yazılır', async () => {
       void k.git(tasi('B', 1)); await tik();
       void k.git(X); await tik();
