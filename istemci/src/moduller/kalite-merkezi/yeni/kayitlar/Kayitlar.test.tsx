@@ -126,7 +126,7 @@ describe('kayıt penceresi', () => {
     p.getByText('Sonuçlanmış kayıt değişmez; düzeltme yeni kayıtla yapılır.');
     p.getByText('1 karakteristik, 1 ret');
     fireEvent.click(p.getByRole('button', { name: 'Kayıt işlemleri' }));
-    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Düzeltme kaydı aç', 'ORN-UE-0042 kalite dosyası', 'Geçmiş: kim, neyi değiştirdi', 'Sil']);
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Düzeltme kaydı aç', 'ORN-UE-0042 kayıtlarını göster', 'Geçmiş: kim, neyi değiştirdi', 'Sil']);
     const y = within(p.getByRole('region', { name: 'Aynı iş emrinin öteki kayıtları' }));
     expect(y.getAllByRole('button')).toHaveLength(4);
     fireEvent.click(y.getByRole('button', { name: /MUA-2026-0002/ }));

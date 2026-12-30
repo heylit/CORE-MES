@@ -43,7 +43,7 @@ export function KayitListesi({ kayitlar, kararGorur, ara, araYaz, ac, sag, secen
     <Tablo<KaliteKaydi>
       etiket="Kalite kayıtları" kip="kayit" kisa={kisa} sutunlar={SUTUNLAR} satirlar={l.satirlar} satirAnahtari={(k) => k.id} satirSec={ac} siralama={l.siralama} siralamaDegistir={l.siralamaDegistir} izgara={l.izgara}
       arac={{
-        arama: { deger: ara, degistir: araYaz, etiket: 'Kayıtlarda ara', yerTutucu: 'No, parça, iş emri, lot, firma ya da kişi' },
+        arama: { deger: ara, degistir: araYaz, etiket: 'Kayıtlarda ara', yerTutucu: 'No, parça, emir, lot, firma' },
         suzgec: { etiket: 'Kayıt türü', secili: suzgec, sec: (d) => { suzgecYaz(suzgecOku(d, kararGorur)); }, secenekler: SUZGECLER.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(sayi(s))}` })) },
         gorunum: l.gorunum, csv: { ad: `kalite-kayitlari-${bugun()}` }, ...(sag ? { sag } : {}), secenekler,
       }}

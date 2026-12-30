@@ -142,7 +142,7 @@ export function Kayitlar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       {secili && kaynak?.tur !== 'belge' && (
         <KayitPenceresi key={secili.id} veri={veri} yetki={yetki} k={secili} yakinlar={ayniEmrinKayitlari(kayitlar, secili)} isler={isler} kapat={kapat} ac={ac} formuAc={() => { sayfadaYaz(true); }} duzelt={duzelt}
           ncrAc={(kimlik) => { git('uygunsuzluklar', { ac: kimlik }); }}
-          dosya={dosyaEmri ? [{ anahtar: 'dosya', baslik: `${dosyaEmri.no} kalite dosyası`, simge: 'file', sec: () => { kapat(); araYaz(dosyaEmri.no); } }] : []} />
+          dosya={dosyaEmri ? [{ anahtar: 'dosya', baslik: `${dosyaEmri.no} kayıtlarını göster`, simge: 'list', sec: () => { kapat(); araYaz(dosyaEmri.no); } }] : []} />
       )}
       {form?.tur === 'muayene' && <MuayeneFormu veri={veri} yetki={yetki} kayit={null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'muayene', d }); }} />}
       {form?.tur === 'lot' && <LotFormu veri={veri} yetki={yetki} kayit={null} on={form.on} kapat={() => { formYaz(null); }} retOldu={(d) => { retYaz({ tur: 'lot', d }); }} />}
