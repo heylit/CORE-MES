@@ -6,7 +6,7 @@ import type { AcikSiparisSatiri } from '#paylasilan/sozlesme/stok.ts';
 const kucuk = (x: string): string => x.toLocaleLowerCase('tr-TR');
 
 export function aramaAlanlari(x: AcikSiparisSatiri): string[] {
-  return [x.kalemAdi, x.tedarikciAdi, x.emirNo ?? '', x.projeAdi ?? '', x.siparisNo, x.talepNo, x.uygulananMalzeme?.kod ?? '', x.uygulananMalzeme?.ad ?? ''].filter((a) => a !== '');
+  return [x.kalemAdi, x.hizmetAdi ?? '', x.tedarikciAdi, x.emirNo ?? '', x.projeAdi ?? '', x.siparisNo, x.talepNo, x.uygulananMalzeme?.kod ?? '', x.uygulananMalzeme?.ad ?? ''].filter((a) => a !== '');
 }
 
 export function acikSiparisAra(satirlar: readonly AcikSiparisSatiri[], metin: string, kartlar: ReadonlySet<number> = new Set()): AcikSiparisSatiri[] {

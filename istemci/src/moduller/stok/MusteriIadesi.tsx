@@ -6,6 +6,7 @@ import { Girdi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { useAlanHatasi } from './alan-hatasi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AramaSecici } from './AramaSecici.tsx';
 import { IADE_NEDENI, IADE_NEDENLERI, birimliMiktar, miktarGirdisi, zamanMetni } from './gorunum.ts';
@@ -96,6 +97,7 @@ export function IadeKalemi({ s, malzemeId, birim, musteri, duzeltilenId, degisti
   s: IadeAlanlari & { miktar: string; sonKullanma: string }; malzemeId: number; birim: string | null; musteri: IadeMusterisi | null; duzeltilenId: number | null;
   degistir: (d: IadeAlanlari & { sonKullanma?: string }) => void;
 }) {
+  const hata = useAlanHatasi();
   const sorgu = { malzemeId, firmaId: musteri?.id ?? 0, ...(duzeltilenId === null ? {} : { duzeltilenId }) };
   const q = useQuery({ queryKey: anahtarlar.liste('iade-sevkleri', sorgu), queryFn: () => api.get<IadeSevkleriCevabi>(`/stok/iade-sevkleri${sorguMetni(sorgu)}`), enabled: malzemeId > 0 && musteri !== null });
   const l = q.data?.satirlar;
@@ -115,7 +117,7 @@ export function IadeKalemi({ s, malzemeId, birim, musteri, duzeltilenId, degisti
   return (
     <div className="tc-stok-tam tc-stok-iki">
       <div className="tc-stok-tam">
-        <Secim etiket="Hangi sevkten geldi?" required value={dustu ? '' : s.iadeSevki ?? ''} onChange={(e) => sec(e.target.value)} bosSecenek="Seçin" disabled={l === undefined && !q.isError && s.iadeSevki !== SEVK_YOK} {...(ipucu ? { ipucu } : {})}
+        <Secim etiket="Hangi sevkten geldi?" {...hata('iade.sevkHareketId')} required value={dustu ? '' : s.iadeSevki ?? ''} onChange={(e) => sec(e.target.value)} bosSecenek="Seçin" disabled={l === undefined && !q.isError && s.iadeSevki !== SEVK_YOK} {...(ipucu ? { ipucu } : {})}
           secenekler={[...(l ?? []).map((x) => ({ deger: String(x.hareketId), baslik: sevkEtiketi(x, birim) })), { deger: SEVK_YOK, baslik: 'Sevk bulunamadı' }]} />
       </div>
       {secili && (
@@ -123,10 +125,10 @@ export function IadeKalemi({ s, malzemeId, birim, musteri, duzeltilenId, degisti
           {!secili.musteriBelli && <strong>Bu sevkin müşterisi kayıtta yok; bu müşteriye gittiğinden emin olun.</strong>}</p>
       )}
       {fazla && <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Bu sevkten en çok {birimliMiktar(secili.kalan, birim)} iade alınabilir; ötesi başka sevkten geldiyse ayrı kalem girin.</p>}
-      <Secim etiket="İade nedeni" required value={s.iadeNedeni ?? ''} onChange={(e) => degistir({ iadeNedeni: e.target.value as '' | IadeNedeni })} bosSecenek="Seçin"
+      <Secim etiket="İade nedeni" {...hata('iade.neden')} required value={s.iadeNedeni ?? ''} onChange={(e) => degistir({ iadeNedeni: e.target.value as '' | IadeNedeni })} bosSecenek="Seçin"
         ipucu={s.iadeSikayeti ? undefined : s.iadeNedeni === 'yanlis_fazla' ? 'Uygunsuzluk yalnız kontrolde kusur çıkarsa açılır.' : s.iadeNedeni ? 'Uygunsuzluk kaydı kabulle birlikte açılır.' : undefined}
         secenekler={IADE_NEDENLERI.map((n) => ({ deger: n, baslik: IADE_NEDENI[n] }))} />
-      <Girdi etiket="İade açıklaması" value={s.iadeAciklama ?? ''} maxLength={500} required={aciklamaGerekMi(s)} onChange={(e) => degistir({ iadeAciklama: e.target.value })}
+      <Girdi etiket="İade açıklaması" {...hata('iade.aciklama')} value={s.iadeAciklama ?? ''} maxLength={500} required={aciklamaGerekMi(s)} onChange={(e) => degistir({ iadeAciklama: e.target.value })}
         ipucu={s.iadeSevki === SEVK_YOK ? 'Nereden geldiğini ve etiketindeki bilgiyi yazın.' : undefined} />
       <SikayetSecimi s={s} sorgu={sorgu} acik={malzemeId > 0 && musteri !== null} birim={birim} degistir={degistir} />
     </div>
