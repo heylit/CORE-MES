@@ -137,7 +137,7 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
     const acikta = acikSatirlar(satirlar.filter((s) => s.kalite === 'serbest' && s.dilim > 0n), { bilinen: buMalzemenin(g.acik?.bilinen ?? []), girisler: buMalzemenin(g.acik?.girisler ?? []) });
     for (const s of satirlar) {
       const yer: GeceYeri = { malzemeId, konumId: s.konumId, partiId: s.partiId, statuId: s.statuId, kalite: s.kalite };
-      if (TUTULAN.includes(s.kalite) && s.dilim > s.bakiye) farklar.push({ tur: 'stokta-yok', yer, malzemeId, kayit: null, stokta: s.bakiye, kayitta: s.dilim, miktar: s.dilim - sifirdan(s.bakiye) });
+      if (TUTULAN.includes(s.kalite) && s.dilim > sifirdan(s.bakiye)) farklar.push({ tur: 'stokta-yok', yer, malzemeId, kayit: null, stokta: s.bakiye, kayitta: s.dilim, miktar: s.dilim - sifirdan(s.bakiye) });
       // Şartlı parçada süren tutma fark değildir: şartlı kabul tutmayı bırakmaz.
       const bilinenAcik = acikta.get(yerNo(s)) ?? 0n;
       if (bilinenAcik > 0n) acik.push({ ...yer, miktar: bilinenAcik });

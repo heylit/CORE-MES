@@ -287,7 +287,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
       // Girdi ürünün yalnız kendi adedini tutulan yapıyorsa karşılığı o adettir; sayımın tabanını düşürüyorsa bütün giriş onundur (null).
       const kendiAdedi = (plan.giris !== null && s.tasinan === true && a.kaliteDurumu !== 'serbest') || (a.kaliteDurumu === 'red' && birakilan >= a.miktar);
-      if (a.kaliteDurumu !== 'serbest') tutulanCikislar.push({ hareketId: sarfId, miktar: a.miktar, kalite: a.kaliteDurumu, urun: !kendiAdedi || urunMiktari === null ? null : kusurluAdet(a.miktar, { giris: urunMiktari, miktar: s.miktar, oran: s.oran }) });
+      if (a.kaliteDurumu !== 'serbest') tutulanCikislar.push({ hareketId: sarfId, miktar: a.miktar, kalite: a.kaliteDurumu, urun: !kendiAdedi || urunMiktari === null ? null : kusurluAdet(a.miktar, { giris: urunMiktari, miktar: s.miktar, oran: s.oran }), ...(y.hesaptan != null && s.tasinan === true ? { hesaptan: true as const } : {}) });
       if (plan.giris !== null && s.tasinan === true && a.kaliteDurumu !== undefined && a.kaliteDurumu !== 'serbest') kusurlu[a.kaliteDurumu] += a.miktar;
       else birakilan = kaliteyeIsle(a, birakilan);
       pay(hedefPay, a.partiId, a.miktar);
@@ -424,6 +424,10 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       giren = g === girisler[0] ? id : giren;
       yazilanGirisler.push({ hareketId: id, miktar: g.miktar, kalite: g.kalite });
       await bekletir(id, { kalite: g.kalite, aciklama: g.ek });
+      // Kırmızısını sayım geçmişinden bilen ürünün düşülen satırı serbest ya da eksiyse tutanı oradan gelmez.
+      const tutanli = tutulanCikislar.reduce((t, c) => t + (c.kalite === 'red' ? c.urun ?? g.miktar : 0n), 0n);
+      const reddeden = g.kalite === 'red' && g.ek !== KARARINI_BEKLER && tutanli < g.miktar ? await y.reddeden?.() ?? null : null;
+      if (reddeden !== null) await tutmaHareketiniYaz(db, { ...reddeden, olay: 'tut', hareketId: id, kisiId: y.kisiId });
       await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId, statuId, kaliteDurumu: g.kalite, fark: g.miktar });
     }
     await sayimDonusumleriniYaz(db, tutulanCikislar, yazilanGirisler);

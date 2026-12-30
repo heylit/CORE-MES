@@ -18,6 +18,8 @@ describe('5563 gece farkları', () => {
   test('her bozma kendi türünde (3)', () => {
     assert.deepEqual(fark({ satirlar: [satir(5n, 2n)] }), [['kayitsiz', 3n]]);
     assert.deepEqual(fark({ satirlar: [satir(2n, 5n)] }), [['stokta-yok', 3n]]);
+    // Eksideki satırda kayıt da yoksa fark yoktur; varsa bütünü farktır.
+    assert.deepEqual([fark({ satirlar: [satir(-2n, 0n)] }), fark({ satirlar: [satir(-2n, 3n)] })], [[], [['stokta-yok', 3n]]]);
     assert.deepEqual(fark({ satirlar: [satir(5n, 1n, { bilinmiyor: 4n })] }), [['bilinmeyen', 4n]]);
     assert.deepEqual(fark({ satirlar: [], islenen: new Map([[1, { tutmayaniBirakti: 2n, oncedenBilinmeyen: 0n }]]) }), [['tutmayani-birakan', 2n]]);
     assert.deepEqual(fark({ hatalilar: [{ kayit: '7', malzemeId: 1, pay: 5n, dilim: 2n }, { kayit: '8', malzemeId: 1, pay: 1n, dilim: 1n }] }), [['hatali-adedi', 3n]]);

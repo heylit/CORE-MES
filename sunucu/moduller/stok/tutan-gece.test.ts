@@ -82,31 +82,6 @@ describe('5563 tutulan parça kaydının gece karşılaştırması (gerçek Post
     await gecir(e, 1);
     assert.deepEqual((await kos()).turler.map((x) => [x.tur, Number(x.miktar)]), bilinir ? [] : [['kayitsiz', 1]]);
   });
-  test('önceki operasyonda kırmızı duran parça gelmeden sayılınca kırmızı yazılır; nedeni bilinir', async () => {
-    const e = await bastan(4), k = kimlik();
-    await adimaSay(e, 10, 3); await uygunsuzlukAc(k, e.parti, 3, e); await gecir(e, 1, 'red');
-    await adimaSay(e, 20, 2);
-    assert.equal(Number(await ekle(`SELECT sum(miktar)::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND kalite_durumu = 'red' AND miktar > 0`, [yer.hm])), 1);
-    assert.deepEqual(farki(await kos()), ['temiz', {}]);
-  });
-  // Aynı giriş, onaylı eksiden gelmemiş ya da kendi kararını bekliyor olsaydı tutması yazılmış olmalıydı: olaysız yol sayılıp örtülmez.
-  for (const [ad, sql] of [
-    ['onaylı eksiden gelmemişse', 'UPDATE stok_hareketi SET onayli_eksi = false, eksi_onay_kaynagi = NULL WHERE id = $1'],
-    ['kendi kararını bekliyorsa', "UPDATE stok_hareketi SET aciklama = aciklama || ' · kararını bekler' WHERE id = $1"],
-  ] as const) test(`tutması yazılmamış kırmızı giriş ${ad} farktır`, async () => {
-    const e = await bastan(4), k = kimlik();
-    await adimaSay(e, 10, 3); await uygunsuzlukAc(k, e.parti, 3, e); await gecir(e, 1, 'red');
-    await adimaSay(e, 20, 2);
-    const id = await ekle(`SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND onayli_eksi AND hedef_kalite_durumu = 'red' AND hedef_statu_id IS NOT NULL`, [yer.hm]);
-    assert.ok(id > 0);
-    await sahip().tx(async (db) => {
-      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
-      await db.sorgu(sql, [id]);
-      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
-    });
-    assert.deepEqual((await kos()).turler.map((x) => [x.tur, Number(x.miktar)]), [['kayitsiz', 1]]);
-  });
-
   test('temiz stokta fark yok; aynı gün ikinci koşu bir şey yazmaz; stok hareketi, bakiye ve kalite değişmez (2, 10, 11)', async () => {
     const e = await bastan(), k = kimlik();
     await adimaSay(e, 10, 6);

@@ -750,4 +750,14 @@ describe('ürünün sayım geçmişinden hesabı (5494)', () => {
       assert.deepEqual(urun(kur(UC, satirlar).stoktakiUrune()), [n - red, 0, red], `tohum ${String(tohum)}`);
     }
   });
+  test('sayılmış parçayı reddeden karar: yoksa null, birden çoksa en çok parçayı reddeden; ileri geçmiş parça da sayılır (5563)', () => {
+    const UC3 = duz(10, 20, 30), bak = (adim: number, ...l: GecisSayimi[][]) => kur(UC3, ...l).reddeden(adim);
+    assert.equal(bak(30, saglam(10, 5), saglam(20, 5), saglam(30, 5)), null);
+    assert.equal(bak(30, bekler(10, 3), saglam(20, 3), saglam(30, 3)), null, 'bekleyen karar ret değildir');
+    assert.deepEqual(bak(30, bekler(10, 3), karar(10, 3, 'red'), saglam(20, 3), saglam(30, 3)), { isEmriId: 10, ayirmaId: null });
+    const iki = [bekler(10, 1), karar(10, 1, 'red'), saglam(10, 5), bekler(20, 2), karar(20, 2, 'red'), saglam(20, 4), saglam(30, 6)];
+    assert.deepEqual(bak(30, ...iki), { isEmriId: 20, ayirmaId: null });
+    assert.deepEqual(bak(10, ...iki), { isEmriId: 10, ayirmaId: null }, 'sonraki operasyonun reddi önceki adımınkine karışmaz');
+    assert.deepEqual(bak(30, saglam(10, 4), ayir(10, 7, 2), ayrilanKarari(10, 7, 2, 'red'), saglam(20, 4), saglam(30, 4)), { isEmriId: 10, ayirmaId: 7 });
+  });
 });

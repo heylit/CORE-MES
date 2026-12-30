@@ -120,9 +120,9 @@ export const islenmemisKapanislar = (
 // Malzemede bir kez tutmuş kayıtlar: kapanışı aranacak olanlar.
 export const tutmusKayitlar = async (db: Db, malzemeId: number): Promise<string[]> => (await db.sorgu<{ k: string }>(
   `SELECT DISTINCT o.tur || '/' || o.kayit AS k FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id WHERE h.malzeme_id = $1 AND o.olay = 'tut'`, [malzemeId])).map((x) => x.k);
-export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string; ayniMalzeme: boolean; artan: boolean }[]> => db.sorgu(
+export const donusumler = (db: Db, hareketIdler: readonly number[]): Promise<{ cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string; ayniMalzeme: boolean; artan: boolean; cikisin: boolean }[]> => db.sorgu(
   `SELECT d.cikis_hareket_id::int AS "cikisHareketId", d.giris_hareket_id::int AS "girisHareketId", d.miktar::text AS miktar, d.urun_miktari::text AS "urunMiktari",
-          c.malzeme_id = g.malzeme_id AS "ayniMalzeme", c.geri_alinan_id IS NOT NULL AND c.malzeme_id = g.malzeme_id AND g.id < c.id AS artan
+          c.malzeme_id = g.malzeme_id AS "ayniMalzeme", c.geri_alinan_id IS NOT NULL AND c.malzeme_id = g.malzeme_id AND g.id < c.id AS artan, g.hedef_konum_id IS NULL AS cikisin
      FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id JOIN stok_hareketi g ON g.id = d.giris_hareket_id
     WHERE d.cikis_hareket_id = ANY($1::bigint[]) ORDER BY d.id`, [[...hareketIdler]]);
 // Malzemenin girişlerine taşınmış, daha dilime işlenmemiş tutmalar; giriş hareketi önceden işlenmiş olabilir (gec).
@@ -211,15 +211,14 @@ export const olaysizGirisler = (db: Db, g: { son: number; ilkSon: number; notlar
 }[]> => db.sorgu(
   `SELECT id, "malzemeId", "konumId", "partiId", "statuId", kalite, miktar::text AS miktar, yol FROM (
      SELECT h.id::float8 AS id, h.malzeme_id AS "malzemeId", h.hedef_konum_id AS "konumId", COALESCE(h.hedef_parti_id, h.parti_id)::int AS "partiId", h.hedef_statu_id AS "statuId", h.hedef_kalite_durumu AS kalite,
-            CASE WHEN n.olaysiz THEN h.miktar - n.kayitli WHEN x.urun IS NULL THEN h.miktar ELSE LEAST(x.urun, h.miktar) END AS miktar,
-            CASE WHEN h.kaynak_kalite_durumu IN ${TUTULAN} OR x.aynen THEN 'tasima'
+            CASE WHEN n.olaysiz THEN h.miktar - n.kayitli WHEN COALESCE(x.urun, 0) = 0 THEN h.miktar ELSE LEAST(x.urun, h.miktar) END AS miktar,
+            CASE WHEN h.kaynak_kalite_durumu IN ${TUTULAN} OR (x.aynen AND x.urun > 0) THEN 'tasima'
                  WHEN n.olaysiz THEN 'olaysiz'
-                 WHEN x.urun IS NOT NULL THEN 'donusum'
+                 WHEN x.urun > 0 THEN 'donusum'
                  WHEN h.geri_alinan_id <= $2 THEN 'donen' END AS yol
        FROM stok_hareketi h
-       LEFT JOIN LATERAL (SELECT sum(d.urun_miktari) AS urun, bool_and(c.hedef_konum_id IS NOT NULL) AS aynen FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id
-                           WHERE d.giris_hareket_id = h.id AND c.kaynak_kalite_durumu IN ${TUTULAN}
-                             AND NOT EXISTS (SELECT 1 FROM stok_tutan_tasinan t WHERE t.cikis_hareket_id = c.id AND t.giris_hareket_id = h.id)) x ON true
+       LEFT JOIN LATERAL (SELECT sum(GREATEST(d.urun_miktari - COALESCE((SELECT sum(t.urun_miktari) FROM stok_tutan_tasinan t WHERE t.cikis_hareket_id = c.id AND t.giris_hareket_id = h.id), 0), 0)) AS urun, bool_and(c.hedef_konum_id IS NOT NULL) AS aynen FROM stok_tutan_donusum d JOIN stok_hareketi c ON c.id = d.cikis_hareket_id
+                           WHERE d.giris_hareket_id = h.id AND c.kaynak_kalite_durumu IN ${TUTULAN}) x ON true
        CROSS JOIN LATERAL (SELECT COALESCE(h.kaynak_kalite_durumu, '') NOT IN ${TUTULAN} AND (h.tur = 'sayim_fazla' OR EXISTS (SELECT 1 FROM unnest($3::text[]) a WHERE strpos(h.aciklama, a) > 0)
                                     OR (h.onayli_eksi AND h.hedef_statu_id IS NOT NULL AND h.hedef_kalite_durumu = 'red' AND strpos(h.aciklama, $4) = 0)) AS olaysiz,
                                   COALESCE((SELECT sum(t.urun_miktari) FROM stok_tutan_tasinan t WHERE t.giris_hareket_id = h.id), 0) AS kayitli) n

@@ -346,12 +346,14 @@ export function yerToplamlari(dilimler: readonly Dilim[]): { yer: DilimYeri; mik
 // Bir sayımda tutulan kalitede düşülen girdinin hangi ürün girişine dönüştüğü. urun: girdinin karşılığı olan ürün miktarı; null ise girdi sayımın
 // tabanını düşürmüştür, bütün girişler onundur. Karşılık önce girdinin kalitesindeki girişe, sonra öteki tutulan girişlere, sonra serbest girişe
 // sırayla yazılır. miktar çıkışın, urunMiktari girişin birimindedir.
-export interface DonusenCikis { hareketId: number; miktar: bigint; kalite: string; urun: bigint | null }
+// hesaptan: girişin kalitesi düşülen satırdan değil sayım geçmişinden bilinir; tutulan satır serbest girişin parçası değildir.
+export interface DonusenCikis { hareketId: number; miktar: bigint; kalite: string; urun: bigint | null; hesaptan?: true }
 export interface DonusumGirisi { hareketId: number; miktar: bigint; kalite: string }
 export interface DonusumSatiri { cikisHareketId: number; girisHareketId: number; miktar: bigint; urunMiktari: bigint }
 export function donusumEslestir(cikislar: readonly DonusenCikis[], girisler: readonly DonusumGirisi[]): DonusumSatiri[] {
-  const sonuc: DonusumSatiri[] = [], dolu = girisler.filter((g) => g.miktar > 0n);
+  const sonuc: DonusumSatiri[] = [];
   for (const c of cikislar) {
+    const dolu = girisler.filter((g) => g.miktar > 0n && !(c.hesaptan === true && g.kalite === 'serbest'));
     if (c.miktar <= 0n || dolu.length === 0) continue;
     const sira = c.urun === null ? dolu
       : [...dolu.filter((g) => g.kalite === c.kalite), ...dolu.filter((g) => g.kalite !== c.kalite && g.kalite !== 'serbest'), ...dolu.filter((g) => g.kalite !== c.kalite && g.kalite === 'serbest')];

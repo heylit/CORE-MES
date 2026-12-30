@@ -641,6 +641,17 @@ export class AdimGecisi {
   }
   // Adımda sayılmış parçalar, bu adımdaki bugünkü hâlleriyle: orada duran da ileri geçmiş olan da. Birden çok dala giden adımın parçası dal başına tutulur, biri okunur.
   sayilanlar(isEmriId: number): SayilanParca[] { return this.adimin(isEmriId).slice(0, 1).flatMap((d) => this.sayilmisi(d, isEmriId)); }
+  // Adımda sayılmış parçaların reddini veren karar; birden çoksa en çok parçayı reddeden. ayirmaId null: adımın ilk parça kararı.
+  reddeden(isEmriId: number): { isEmriId: number; ayirmaId: number | null } | null {
+    const adetler = new Map<Isaret, number>();
+    const topla = (k: Katman, adet: number, d: Dugum): void => {
+      if (k.dugum === d) for (const i of k.butunRed) adetler.set(i, (adetler.get(i) ?? 0) + adet);
+      else for (const b of k.kaynak.flat()) topla(b.katman, b.birim * adet, d);
+    };
+    for (const d of this.adimin(isEmriId).slice(0, 1)) for (const x of [d, ...sonrakiler(d)]) for (const o of [...x.duran, ...x.kolda]) topla(o.katman, o.adet, d);
+    const [ilk] = [...adetler].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    return ilk === undefined ? null : { isEmriId: isaretinAdimi(ilk[0]), ayirmaId: ayrilanMi(ilk[0]) ? Number(ilk[0].split(':')[1]) : null };
+  }
   // adim: hesabı birlikte yürüyen kolların sayımı ayrı okunur.
   private sayilmisi(d: Dugum, adim: number | null = null): SayilanParca[] {
     const icindeki = (k: Katman, adet: number): SayilanParca[] => (k.dugum === d ? (adim === null || k.adim === adim ? [sayilanParca({ katman: k, adet })] : []) : k.kaynak.flat().flatMap((b) => icindeki(b.katman, b.birim * adet)));

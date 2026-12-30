@@ -177,6 +177,8 @@ export interface UretimYazimi {
   ondenGelen?: GirdiKusuru | null;
   // 5494: son operasyonda sayılanın, stokta düşülen satırlara değil sayım geçmişine göre bekleyen ve reddedilmiş adedi (urun-hesabi.ts).
   hesaptan?: GirdiKusuru | null;
+  // 5563: sayılan parçayı sayım geçmişine göre reddeden kararın tutma kaydı.
+  reddeden?: () => Promise<TutanKaydi | null>;
   // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
   girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.

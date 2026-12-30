@@ -216,6 +216,11 @@ describe('tutulan parçanın dilimleri (5563)', () => {
       { cikisHareketId: 3, girisHareketId: 10, miktar: 600n, urunMiktari: 6000n }, { cikisHareketId: 3, girisHareketId: 11, miktar: 500n, urunMiktari: 5000n },
       { cikisHareketId: 3, girisHareketId: 12, miktar: 100n, urunMiktari: 1000n }]);
     assert.deepEqual(donusumEslestir([{ hareketId: 4, miktar: 1000n, kalite: 'red', urun: 1000n }], []), []);
+    // Kusuru sayım geçmişinden bilinen girişte tutulan girdi serbest ürüne bağlanmaz: o ürün başka parçadır.
+    const beklenen = { hareketId: 5, miktar: 3000n, kalite: 'karar_bekliyor' as const, urun: 3000n };
+    const giris = [{ hareketId: 20, miktar: 2000n, kalite: 'serbest' }, { hareketId: 21, miktar: 1000n, kalite: 'red' }];
+    assert.deepEqual(donusumEslestir([{ ...beklenen, hesaptan: true }], giris).map((d) => [d.girisHareketId, d.urunMiktari]), [[21, 1000n]]);
+    assert.deepEqual(donusumEslestir([beklenen], giris).map((d) => [d.girisHareketId, d.urunMiktari]), [[21, 1000n], [20, 2000n]]);
   });
 
   // ---- 3b-1b ----------------------------------------------------------------------------------------------------------------------------

@@ -140,7 +140,7 @@ async function onaydanSonra(db: Db, g: { uretimEmriId: number; isEmriId: number 
 function rettenSonra(db: Db, gecis: AdimGecisi, g: { uretimEmriId: number; kisiId: number }, isEmriId: number): () => Promise<number> {
   const temiz = gecis.stoktakiUrune();
   temiz.kararVer(isEmriId, true);
-  return () => rettedeRedineYetistir(db, temiz, g);
+  return () => rettedeRedineYetistir(db, temiz, { ...g, isEmriId });
 }
 const tekSatir = (iletiler: readonly string[]): string | null => (iletiler.length === 0 ? null : iletiler.join(' '));
 

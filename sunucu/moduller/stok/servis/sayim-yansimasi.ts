@@ -76,7 +76,7 @@ import { besledigiEmreAyir, karsiliksiziDus, SAYIMI_AZALDI, ustIstekiKirmizilar 
 import { verileniGeriAl } from './alt-parca.ts';
 import { uretimGirisiniDus } from './statu-cevirme.ts';
 import { ilkParcaKaydi, olcumKaydi, tutmaHareketiniYaz } from './tutan.ts';
-import { sayimdaRedineYetistir, urunHesabi } from './urun-hesabi.ts';
+import { sayilaniReddeden, sayimdaRedineYetistir, urunHesabi } from './urun-hesabi.ts';
 import {
   type HurdaYansimasi,
   type KararBorclari,
@@ -187,7 +187,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const azalaninAyirmasi = (): Promise<void> => karsiliksiziDus(db, g.kisiId, emir.besledigiEmirId, { malzemeId, konumId, miktar: -fark }, SAYIMI_AZALDI);
   const plan = bilgi === null ? null : await adimPlaniKur(db, kolunki?.uretimEmriId ?? parcaEmri, malzemeId, statuId, kolunki ?? bilgi, fark > 0n ? fark : -fark, onceki);
   if (plan !== null) {
-    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, ...(bekletenKarar === null ? {} : { bekletenKarar }), isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), girisler: [], ...(parca === undefined ? {} : { parcaninAdimi: parca }), ...(g.olcumleAyrilan === true ? { olcumleAyrilan: true as const } : {}) };
+    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, ...(bekletenKarar === null ? {} : { bekletenKarar }), isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), girisler: [], ...(g.isEmriId === null ? {} : { reddeden: () => sayilaniReddeden(db, { uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId! }) }), ...(parca === undefined ? {} : { parcaninAdimi: parca }), ...(g.olcumleAyrilan === true ? { olcumleAyrilan: true as const } : {}) };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, parca === undefined ? bilgi : await emrindekiKarsiligi(db, g.uretimEmriId, bilgi));
     await korumali(async () => {
       if (fark > 0n) {

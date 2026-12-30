@@ -184,8 +184,9 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     const artanYeri = artan === undefined ? null : await sorgular.hareketBul(db, artan.girisHareketId);
     const hareket: TutanHareketi = {
       ...yerleri(h), miktar: binde(h.miktar), isEmriId: h.isEmriId, uretimEmriId: h.uretimEmriId, olaylar: olaylar.filter((o) => o.hareketId === h.id).flatMap((o) => olayi(o, h.aciklama)),
-      // Hedefi olan dönüşüm, lotuna kavuşan parçanın ara durağıdır; kısmi geri almanınki değildir.
-      ...(donusen.length > 0 && (h.hedefKonumId === null || h.geriAlinanId === null) ? { donusuyor: true as const } : {}),
+      // Hedefi olan dönüşüm, lotuna kavuşan parçanın ara durağıdır; kısmi geri almanınki değildir. Geri alınıp hemen başka lottan yeniden yazılan çıkışın
+      // parçası dönmemiştir, kaydı çıktığı yerdedir.
+      ...(donusen.length > 0 && (h.hedefKonumId === null || h.geriAlinanId === null || donusen.every((d) => d.cikisin)) ? { donusuyor: true as const } : {}),
       ...(gelen.length === 0 ? {} : { gelen: gelenOzeti(gelen, false) }),
       ...(geriAlinan === null ? {} : { geriAlinan }),
       ...(artanYeri === null ? {} : { artan: { miktar: binde(artanYeri.miktar), yer: yerleri(artanYeri).hedef! } }),
