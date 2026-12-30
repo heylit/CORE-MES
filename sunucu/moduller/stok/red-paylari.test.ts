@@ -243,6 +243,23 @@ describe('5383: kırmızı parçanın payları (saf)', () => {
     assert.deepEqual(pay([...reddedilen, kalkan, [sayim]]).sort(), ['A serbest 2', 'lot_reddi 2', 'lot_reddi 4'], 'ayrı sayım hangi parçayı aldığını bilmez');
   });
 
+  test('5653: sayımın azaltılması aynı işte bırakmayan kararla kapanmış uygunsuzluğun parçasını açık olanınkinden sonra götürür', () => {
+    const op20 = { statuId: 20 };
+    const azalt = (miktar: bigint): Satir => ({ ...bos, kaynak: uc('red', op20), hedef: uc('red'), miktar, uretimEmriId: EMIR, geriCevirme: true });
+    const acik = (sahip: string, miktar: bigint, emir: number | null): Satir => ({ ...ac(sahip, miktar, 'serbest', emir), kaynak: uc('serbest', op20), hedef: uc('red', op20) });
+    const kalan = (miktar: bigint, emir: number | null = EMIR): string[] => {
+      const { paylar } = redPaylari(LOT, [[acik('H', 1n, EMIR)], [acik('B', 2n, emir)], [azalt(miktar)]].flatMap((l, i) => l.map((h) => ({ ...h, id: i + 1, islem: `x${String(i)}` }))),
+        [{ konumId: YER, statuId: 20, miktar: 3n - miktar }, { konumId: YER, statuId: null, miktar }].filter((x) => x.miktar > 0n), new Set(['H']));
+      return paylar.map((p) => `${p.sahip ?? ''} ${String(p.statuId)} ${String(p.miktar)}`).sort();
+    };
+    assert.deepEqual(kalan(1n), ['B 20 1', 'B null 1', 'H 20 1']);
+    assert.deepEqual(kalan(2n, OTEKI_EMIR), ['B 20 1', 'B null 1', 'H null 1'], 'işin kendi hurdası başka işin açık parçasından önce gelir');
+    assert.deepEqual(kalan(3n), ['B null 2', 'H null 1']);
+    const { paylar } = redPaylari(LOT, [[acik('H', 1n, OTEKI_EMIR)], [acik('B', 2n, OTEKI_EMIR)], [azalt(1n)]].flatMap((l, i) => l.map((h) => ({ ...h, id: i + 1, islem: `x${String(i)}` }))),
+      [{ konumId: YER, statuId: 20, miktar: 2n }, { konumId: YER, statuId: null, miktar: 1n }], new Set(['H']));
+    assert.ok(paylar.some((p) => p.sahip === 'H' && p.statuId === 20), 'başka işlerin uygunsuzlukları arasında da açık olan önce eksilir');
+  });
+
   test('yeri tutmayan pay aynı hâldeki yere yazılır; açıklanamayan fark kimsenin değildir', () => {
     assert.deepEqual(pay([[ac('A', 5n)]], [[KARANTINA, 5n]]), [`A serbest 5 yer ${KARANTINA}`]);
     assert.deepEqual(pay([[ac('A', 5n)]], [[YER, 5n, 8]]), ['diger 5'], 'başka hâldeki parça uygunsuzluğun aldığı parça değildir');
