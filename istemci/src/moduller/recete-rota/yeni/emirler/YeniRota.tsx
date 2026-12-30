@@ -142,7 +142,7 @@ function YeniRotaPenceresi({ emir: o, canli, yeni: y, okunuyor, yenile, komut, k
         {y?.neden != null && hata?.includes(y.neden) !== true && <p className="tc-rr3-uyari-kutu" data-ton="engel"><Simge ad="x" /><span>{y.neden}</span></p>}
         {y !== undefined && y.ezilen.length > 0 && (
           <div className="tc-rr3-uyari-kutu" data-kolon>
-            <p className="tc-rr3-ym-baslik"><Simge ad="alert" /><span>Elle değiştirdiğiniz bu adımlar rotada da değişti; rotadaki yazılır:</span></p>
+            <p className="tc-rr3-ym-baslik"><Simge ad="alert" /><span>Elle değiştirilen bu adımlar rotada da değişti; rotadaki yazılır:</span></p>
             <ul className="tc-rr3-mesajlar" aria-label="Rotadakiyle değişecek elle verilen değerler">{y.ezilen.map((x) => <li key={x}>{x}</li>)}</ul>
           </div>
         )}
