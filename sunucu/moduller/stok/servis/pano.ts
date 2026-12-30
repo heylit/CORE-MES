@@ -6,7 +6,8 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, HareketlerListesi, IsKutusuCevabi, AylikStokDegeriCevabi, StokDegeriCevabi, DegerlemeYontemi, AraCevabi, StokOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { type PartiBelgesi, type SiparisIrsaliyeleriCevabi, type SonParti } from '#paylasilan/sozlesme/stok.ts';
+import { type PartiBelgesi, type SayimBekleyenlerCevabi, type SiparisIrsaliyeleriCevabi, type SonParti } from '#paylasilan/sozlesme/stok.ts';
+import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kayitlaraBagliBelgeler, kayittakiBelgeDosyasi } from '../../belge-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti, musterininKartlari } from '../../malzemeler/disari.ts';
 import { degerlemeKgFiyatlari, malKabulFiyatlari } from '../../satin-alma/disari.ts';
@@ -15,7 +16,6 @@ import { projeKodAdlari } from '../../projeler/disari.ts';
 import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, alisFiyatlari, emirsizCikisTutari as cikisTutari, DEGER_GRUPLARI, stoklanirMi, ihtiyacToplami, adetMiktari, fasonGonderimiEksikMi, parcaOncekileri } from '../kurallar.ts';
 import { isStokFarkSayisi } from '../gece-karsilastirma.ts';
 import * as sorgular from '../sorgular.ts';
-import { anaDepo } from './depo.ts';
 import { malzemeDuzeltmeleriniEkle } from './fason-malzemesi-duzelt.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
 import { ihtiyacaVerilen } from './verilen.ts';
@@ -28,9 +28,7 @@ import { type TamamlamaOnbellegi, onbellekliOzetler, kalanIhtiyacPlani, adimBilg
 // ---- İş kutusu ve menü sayaçları ------------------------------------------------------------------------------------
 export async function isKutusu(db: Db, islemler: readonly string[], kisiId: number): Promise<IsKutusuCevabi> {
   const s = await sorgular.isKutusuSayilari(db);
-  const depo = await sorgular.depoKimligi(db, 'ANA');
-  const y = depo === null ? null : await sorgular.yerlesim(db, depo);
-  const sayim = y ? (await sorgular.sayimBekleyenGozler(db, y.sayim_suresi_gun)).length : null;
+  const sayim = await sayimBekleyenSayisi(db);
   return {
     kabuldeBekleyen: s?.kabuldeBekleyen ?? 0, eksiBakiye: s?.eksiBakiye ?? 0, kritik: s?.kritik ?? 0, sayimBekleyen: sayim, logoFarki: s?.logoFarki ?? 0, logoHatasi: s?.logoHatasi ?? 0,
     fasondaEksik: await fasondaEksikSayisi(db),
@@ -83,19 +81,13 @@ export async function fasonEksikGonderimSayisi(db: Db): Promise<number> {
   }
   return n;
 }
-// Rol panosu: yetkisi olmayan sayı hesaplanmaz, null döner. Sayım süresi tanımsızsa (ana depo yerleşimi yok) sayım null.
+// Rol panosu: yetkisi olmayan sayı hesaplanmaz, null döner. Sayım hatırlatması kapalıysa sayım null.
 export async function stokOzeti(db: Db, islemler: readonly string[]): Promise<StokOzetiCevabi> {
   const okur = islemler.includes('sayfa.stok') || STOK_ISLEMLERI.some((i) => islemler.includes(i));
-  let sayimBekleyen: number | null = null;
-  if (islemler.includes('stok.sayim')) {
-    const depo = await sorgular.depoKimligi(db, 'ANA');
-    const y = depo === null ? null : await sorgular.yerlesim(db, depo);
-    sayimBekleyen = y ? (await sorgular.sayimBekleyenGozler(db, y.sayim_suresi_gun)).length : null;
-  }
   return {
     acikIstek: islemler.includes('stok.transfer') ? await sorgular.acikIstekSayisi(db) : null,
     dusukStok: okur ? await sorgular.dusukStokSayisi(db) : null,
-    sayimBekleyen,
+    sayimBekleyen: islemler.includes('stok.sayim') ? await sayimBekleyenSayisi(db) : null,
     eksikEmir: okur ? await eksikEmirSayisi(db) : null,
   };
 }
@@ -307,9 +299,14 @@ export async function ara(db: Db, q: string, elleHedef = false): Promise<AraCeva
   return { sonuclar };
 }
 
-export async function sayimBekleyenler(db: Db, enYeni?: number): Promise<{ gun: number; gozler: { konumId: number; kod: string; sonSayim: string | null }[] }> {
-  const y = (await sorgular.yerlesim(db, await anaDepo(db)))!;
-  return { gun: y.sayim_suresi_gun, gozler: await sorgular.sayimBekleyenGozler(db, y.sayim_suresi_gun, enYeni) };
+// Hatırlatmanın tek okuması: süre yalnız ayardadır (5698). Ayar boşsa hatırlatma kapalıdır, konumlar aranmaz.
+export async function sayimBekleyenler(db: Db, enYeni?: number): Promise<SayimBekleyenlerCevabi> {
+  const gun = await sistemAyariOku(db, 'stok.sayim-hatirlatma-gun');
+  return { gun, gozler: gun === null ? [] : await sorgular.sayimBekleyenGozler(db, gun, enYeni) };
+}
+async function sayimBekleyenSayisi(db: Db): Promise<number | null> {
+  const s = await sayimBekleyenler(db);
+  return s.gun === null ? null : s.gozler.length;
 }
 
 // ---- Son partiler ve sertifikaları (#960) ------------------------------------------------------------------------------------

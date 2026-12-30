@@ -221,7 +221,7 @@ export const hareket = z.object({
 export type Hareket = z.output<typeof hareket>;
 
 // ---- İş kutusu ve menü sayaçları -------------------------------------------------------------------------------
-// Veri yoksa null: sayım süresi tanımlı değilse sayım bekleyen sayılmaz (DEP-15).
+// Veri yoksa null: sayım hatırlatması kapalıysa sayım bekleyen sayılmaz (DEP-15).
 export const isKutusuCevabi = z.object({
   kabuldeBekleyen: z.number().int(),
   eksiBakiye: z.number().int(),
@@ -2591,7 +2591,8 @@ export const araCevabi = z.object({
 });
 export type AraCevabi = z.output<typeof araCevabi>;
 
-export const sayimBekleyenlerCevabi = z.object({ gun: z.number().int(), gozler: z.array(z.object({ konumId: z.number().int(), kod: z.string(), sonSayim: zamanSemasi.nullable() })) });
+// gun null: sayım hatırlatması kapalı (stok.sayim-hatirlatma-gun boş), liste boştur.
+export const sayimBekleyenlerCevabi = z.object({ gun: z.number().int().nullable(), gozler: z.array(z.object({ konumId: z.number().int(), kod: z.string(), sonSayim: zamanSemasi.nullable() })) });
 export type SayimBekleyenlerCevabi = z.output<typeof sayimBekleyenlerCevabi>;
 
 // DEP-60 (A7, #516): malzeme kartı sipariş noktasını (kritik seviye) ve depo yerini (varsayılan konum) stoktan gösterir.

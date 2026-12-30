@@ -10,7 +10,7 @@
 - Yabancı anahtar ihlali (yabancı parti, olmayan üretim emri) çekirdekte 409 BAGIMLI_KAYIT olur; ileti `ESLEME`dedir. Ön paketteki 422 bu yüzden 409 yazıldı.
 - Malzeme özeti `malzemeler/disari.ts`ten: alanlar `id, kimlik, kod, tur, ad, onayDurumu`. Birim kartta yok; ekran birim göstermez. Ad yoksa kod gösterilir.
 - Malzeme listesi satır başına `malzemeOzeti` çağırır (sayfa en çok 200). `malzemeOzetleri` gelince tek sorguya iner (UYUM-BORCU).
-- Sayım süresi ayarı yok (ayar türü yalnız boolean): iş kutusu `sayimBekleyen: null` döner ve ekran bunu söyler; varsayılan sayı yok.
+- Sayım hatırlatmasının süresi yalnız `stok.sayim-hatirlatma-gun` ayarındadır; boşken hatırlatma kapalı, iş kutusu `sayimBekleyen: null` döner ve ekran bunu söyler. Yerleşimdeki `sayim_suresi_gun` hatırlatmayı etkilemez.
 - Üretim girişi ve sarf elle: otomatik kaynak (TMI üretim kaydı) hazır değil, operatör sayımı Arkon'da. Dış çağrı tabloları ve `stokGirisi`/`stokCikisi` sonraki sürümde.
 - İş merkezi kapsamı (DEP-36) yazılmadı: `uretim-emirleri` dışa açık dosyası yok. Gelince `cikisYap` içinde bakiye kilidinden sonra `kapsamDisiysaReddet`.
 - Sayaç ucu sayıyı yetkiye göre süzer: `mal-kabul` sayısı yalnız `stok.giris` olana; sayılamayan maddeler null.
