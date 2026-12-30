@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { emirKaliteSahte, emirMenusu } from './kalite-uretim-emri-sahte.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4877 D4a: ölçüm raporu emrin ölçümlerinden dolar ve iş emrinin sayfasından çıkarılır.
@@ -24,6 +25,7 @@ for (const buyuk of [false, true]) {
     const giden: unknown[] = [];
     let damga = 'd1';
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await emirKaliteSahte(page, [EMIR]);
     await page.route('**/api/kalite-merkezi/belge-kaydi/olcum-raporu/7', (r) => {
       if (r.request().method() === 'POST') {
         giden.push(r.request().postDataJSON());
@@ -39,7 +41,7 @@ for (const buyuk of [false, true]) {
 
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
-    const ac1 = page.getByRole('button', { name: 'Ölçüm raporu' });
+    const ac1 = await emirMenusu(page, 'Ölçüm raporu');
     await expect(ac1).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await ac1.click();
@@ -85,6 +87,7 @@ for (const buyuk of [false, true]) {
     let belgeler: object[] = [];
     const giden: unknown[] = [];
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await emirKaliteSahte(page, [EMIR]);
     await page.route('**/api/kalite-merkezi/belge-kaydi/fai/7**', (r) => {
       if (r.request().method() === 'POST') {
         giden.push(r.request().postDataJSON());
@@ -95,7 +98,7 @@ for (const buyuk of [false, true]) {
     });
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
-    const dugme = page.getByRole('button', { name: 'İlk parça raporu' });
+    const dugme = await emirMenusu(page, 'İlk parça raporu');
     await expect(dugme).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await dugme.click();
@@ -134,6 +137,7 @@ for (const buyuk of [false, true]) {
     let icerik: object = UYGUNLUK.icerik;
     const giden: unknown[] = [];
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await emirKaliteSahte(page, [EMIR]);
     await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => {
       if (r.request().method() === 'POST') {
         giden.push(r.request().postDataJSON());
@@ -148,7 +152,7 @@ for (const buyuk of [false, true]) {
     });
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
-    const dugme = page.getByRole('button', { name: 'Uygunluk belgesi' });
+    const dugme = await emirMenusu(page, 'Uygunluk belgesi');
     await expect(dugme).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await dugme.click();
@@ -188,10 +192,11 @@ for (const buyuk of [false, true]) {
     const cikan = (id: number, no: string, sevk: object) => ({ ...belge(id, null), no, sevk });
     const belgeler = [cikan(1, 'UB-2026-0001', { ...UYGUNLUK.icerik.sevkler[0], adet: '20' }), cikan(2, 'UB-2026-0002', { ...UYGUNLUK.icerik.sevkler[0], kalemId: 9 })];
     await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await emirKaliteSahte(page, [EMIR]);
     await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => r.fulfill({ json: { ...UYGUNLUK, belgeler } }));
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
-    await page.getByRole('button', { name: 'Uygunluk belgesi' }).click();
+    await (await emirMenusu(page, 'Uygunluk belgesi')).click();
     const tablo = page.getByRole('table', { name: 'Çıkmış belgeler' });
     await tablo.scrollIntoViewIfNeeded();
     await expect(tablo.getByText('Sevk değişti, yeniden çıkarın')).toHaveCount(1);
@@ -203,10 +208,11 @@ for (const buyuk of [false, true]) {
 
 test('İş emri: sevk kaydı yokken uygunluk belgesi çıkmaz, nedeni yazar', async ({ page, ac }) => {
   await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+  await emirKaliteSahte(page, [EMIR]);
   await page.route('**/api/kalite-merkezi/belge-kaydi/uygunluk/7', (r) => r.fulfill({ json: { ...UYGUNLUK, icerik: { ...UYGUNLUK.icerik, sevkler: [] }, belgeler: [] } }));
   await ac('/kalite-merkezi/is-emirleri');
   await page.getByText(EMIR.no).first().click();
-  await page.getByRole('button', { name: 'Uygunluk belgesi' }).click();
+  await (await emirMenusu(page, 'Uygunluk belgesi')).click();
   const panel = page.getByRole('dialog', { name: `Uygunluk belgesi · ${EMIR.no}` });
   await expect(panel.getByText('Bu emrin sevk kaydı yok; belge sevkiyat işi açılınca çıkar.')).toBeInViewport({ ratio: 1 });
   await expect(panel.getByRole('button', { name: 'Belgeyi çıkar' })).toBeDisabled();
@@ -214,11 +220,11 @@ test('İş emri: sevk kaydı yokken uygunluk belgesi çıkmaz, nedeni yazar', as
 });
 
 for (const buyuk of [false, true]) {
-  test(`İş emri: Ölçüm gir, parçanın resmini bu emirle açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+  test(`İş emri: Resim ve ölçüler, parçanın resmini bu emirle açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText('MM-ORN-00002-26-12-002').first().click();
-    const dugme = page.getByRole('button', { name: 'Ölçüm gir' });
+    const dugme = await emirMenusu(page, 'Resim ve ölçüler');
     await expect(dugme).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: 'Muayene başlat' })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBe(0);
@@ -232,14 +238,14 @@ for (const buyuk of [false, true]) {
     await ac('/kalite-merkezi/muayeneler');
     await page.getByRole('button', { name: /Muayene kaydet/ }).click();
     await page.getByRole('region', { name: 'Üretimden' }).getByLabel(/İş emri/).fill('MM-ORN-00002-26-12-002');
-    await expect(page.getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).first()).toBeVisible();
+    await expect(page.getByText(/Üretim emirleri sayfasında emri açıp girin/).first()).toBeVisible();
     await expect(page.getByText('İş emri seçildi')).toHaveCount(0);
     await expect(page.getByLabel(/^Parça no/)).toHaveValue('');
     expect((await tasmaOlc(page)).belge).toBe(0);
     await page.getByRole('button', { name: 'Tek tek sor' }).click();
     await page.getByRole('button', { name: 'Özet' }).click();
     await page.getByRole('button', { name: /^İş emri \/ sipariş/ }).click();
-    await expect(page.getByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).first()).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/Üretim emirleri sayfasında emri açıp girin/).first()).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }
@@ -258,18 +264,19 @@ const RESIMLI = {
 };
 async function resimliParca(page: Page): Promise<void> {
   await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [{ ...EMIR, malzemeNo: 900001 }] } }));
+  await emirKaliteSahte(page, [{ ...EMIR, malzemeNo: 900001 }]);
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: EMIR.parcaNo, ad: EMIR.parcaAdi, aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: RESIMLI }));
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: CIZIM, contentType: 'application/pdf' }));
 }
 for (const buyuk of [false, true]) {
-  test(`İş emri: Ölçüm gir, resmi olan parçada balonları ve emri açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+  test(`İş emri: Resim ve ölçüler, resmi olan parçada balonları ve emri açar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
     await resimliParca(page);
     await ac('/kalite-merkezi/is-emirleri');
     await page.getByText(EMIR.no).first().click();
-    await page.getByRole('button', { name: 'Ölçüm gir' }).click();
+    await (await emirMenusu(page, 'Resim ve ölçüler')).click();
     await expect(page).toHaveURL(/\?parca=900001&emir=ue-7$/);
     await expect(page.getByRole('button', { name: /^Kontrol 1 / }).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('complementary', { name: 'Parça ve resimler' })).toHaveCount(0);

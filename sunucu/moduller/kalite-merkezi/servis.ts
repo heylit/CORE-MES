@@ -61,11 +61,12 @@ import {
 } from './yapilmis-parca-kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, denetimDofuKapaniyor, dofKaynagiDegisiyor, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { muayeneGeriAlmaGerekcesi, muayeneNcrGovdesi, muayeneNcrKarari, muayeneNcrKimligi } from './kurallar.ts';
-import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { ayrilanNcrGovdesi, type AyrilanNcrGirdisi, HATALI_MRB, HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisKarneSatiri, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
+import { balonOlcumleri } from '#paylasilan/olcum-gecerliligi.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar as tarihsizAyikla } from './kurallar.ts';
 import type { AcikDof, DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
@@ -1528,7 +1529,7 @@ export async function numuneKarariVer(
   if (onceki !== null) return { numune, ncr: { kimlik, no: ncrNo(kimlik, onceki) } };
   const emir = await uretimEmriOzeti(db, numune.uretimEmriId);
   const parca = emir?.malzemeNo == null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
-  const uygunsuz = new Set([...sonOlcumler(numune.olcumler).values()].filter((o) => !o.uygun).map((o) => o.balonId));
+  const uygunsuz = new Set([...balonOlcumleri(numune.olcumler).values()].filter((o) => !o.uygun).map((o) => o.balonId));
   const balonNolari = (await sorgular.etkinBalonlar(db, [...uygunsuz])).map((b) => b.no).sort((a, b) => a - b);
   const no = await yeniNcrNo(db);
   const govde = numuneNcrGovdesi({

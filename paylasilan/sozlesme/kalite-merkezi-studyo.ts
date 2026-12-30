@@ -345,6 +345,9 @@ export const kmOlcum = z.object({
   uygun: z.boolean(),
   kaynak: z.enum(KM_OLCUM_KAYNAKLARI),
   parcaSayisi: z.number().int().nonnegative().nullable(),
+  // Ölçülen parçanın adımdaki sırası ve bölünmüş işteki partisi; bilinmiyorsa boş (5682).
+  parcaSirasi: z.number().int().positive().nullable(),
+  parti: z.number().int().positive().nullable(),
   kisi: z.string().nullable(),
   zaman: zamanSemasi,
 });
@@ -363,6 +366,9 @@ export const kmOlcumGovdesi = z.object({
   numuneId: kimlik.optional(),
   isEmriId: kimlik.optional(),
   parcaSayisi: z.number().int().nonnegative().max(2147483647).optional(),
+  parcaSirasi: z.number().int().positive().max(2147483647).optional(),
+  // Yalnız iş emriyle birlikte yazılır.
+  parti: z.number().int().positive().max(2147483647).optional(),
   olcumler: z.array(olcumGirdisi).min(1).max(500),
 });
 

@@ -73,7 +73,7 @@ describe('Muayeneler', () => {
     const emir = screen.getByLabelText(/İş emri/);
     fireEvent.change(emir, { target: { value: 'UE-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(screen.getAllByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/).length).toBeGreaterThan(2));
+    await waitFor(() => expect(screen.getAllByText(/Üretim emirleri sayfasında emri açıp girin/).length).toBeGreaterThan(2));
     expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(0);
     fireEvent.change(emir, { target: { value: '' } });
     fireEvent.change(screen.getByLabelText(/Parça no/), { target: { value: 'P-9' } });
@@ -96,7 +96,7 @@ describe('Muayeneler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'insp')).toHaveLength(1));
     expect((kayitYazmalari(yazmalar, 'insp')[0]!.govde as { govde: unknown }).govde).toMatchObject({ emir: 'UE-1', chars: [{ ad: 'Boy', olcum: '20', sonuc: 'OK' }] });
-    expect(screen.queryByText(/iş emri sayfasındaki "Ölçüm gir" ile girin/)).toBeNull();
+    expect(screen.queryByText(/Üretim emirleri sayfasında emri açıp girin/)).toBeNull();
   });
   it('tek tek sor kipinde FAI nedeni ve kapsamı ayrı sorulur, yalnız FAI türünde', async () => {
     localStorage.setItem('kym-me', JSON.stringify({ formMode: 'tek' }));

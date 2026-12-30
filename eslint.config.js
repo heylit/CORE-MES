@@ -52,6 +52,7 @@ const ZODSUZ = [
   'mesai-penceresi',
   'numara',
   'okuma-sikligi',
+  'olcum-gecerliligi',
   'olcum-raporu',
   'operator-hazirligi',
   'ortam',

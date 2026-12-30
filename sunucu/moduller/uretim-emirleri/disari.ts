@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -380,6 +381,7 @@ export type { AdimKararSayaci } from './servis.ts';
 export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, servis.AdimKararSayaci[]>> => servis.adimKararSayaclari(db, idler);
 // 5383: emirlerin adım başına karar bekleyen ve kararla reddedilmiş adedi; karar o emirde yazılabiliyor mu.
 export type { BekleyenKararSatiri } from './servis.ts';
+export const bekleyenOncesi = (db: Db, isEmriIdleri: readonly number[]): Promise<servis.BekleyenOncesiSatiri[]> => servis.bekleyenOncesi(db, isEmriIdleri);
 export const bekleyenKararlar = (db: Db, idler: readonly number[]): Promise<servis.BekleyenKararSatiri[]> => servis.bekleyenKararlar(db, idler);
 // 4901: emri kilitler ve karar bekleyen adımlarını verir; kararını buna göre verecek çağıran aynı işlemde kararliSayimiSonuclandir çağırır.
 export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: number | null): Promise<servis.AdimKararSayaci[]> =>
@@ -1082,6 +1084,13 @@ export const emirSonuDonusu = isEmri.emirSonuDonusu;
 export type { EmirSonu } from './is-emri-servis.ts';
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
 export const adimAdetleriniOku = isEmri.adimAdetleriniOku;
+// 5682: emirlerin her adımının işleyeceği adet (isEmriId -> adet), bitmiş ve bitmemiş adımda aynı kural.
+export const adimHedefleri = (db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> => isEmri.adimHedefleri(db, emirIdleri, () => true);
+// 5682: bitmiş ve iptal emirlerin kimlikleri, en yeni önce ve sayfalı (bitenler listesiyle aynı süzgeç). Yetki denetlemez.
+export async function bitenEmirKimlikleri(db: Db, g: { ara: string | null; sayfa: number; sayfaBoyu: number }): Promise<SayfaliListe<number>> {
+  const l = await servis.bitenEmirler(db, { durum: null, ara: g.ara }, true, { sayfa: g.sayfa, sayfaBoyu: g.sayfaBoyu, yon: 'artan' });
+  return { ...l, satirlar: l.satirlar.map((e) => e.id) };
+}
 export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 export type { AcikAdimKalani } from './is-emri-servis.ts';
 // Önceki çözücüyü döner (test geri yükler).

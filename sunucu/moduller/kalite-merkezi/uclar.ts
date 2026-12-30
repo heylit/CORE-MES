@@ -13,7 +13,11 @@ import {
   kmAyirmaAyrintisi, kmAyirmaKarariCevabi, kmAyirmaKarariGovdesi, kmAyirmalarCevabi, kmAyirmaOnizlemeSorgusu, kmAyirmaOnizlemesi, kmAyirmaParametresi, kmYenidenAyirGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
 import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi, kmOlcumCevabiSonucu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
+import {
+  kmEmirKaliteListesi, kmEmirKaliteParametresi, kmEmirKaliteSorgusu, kmEmirKalitesi, kmParcaOlcumleriCevabi, kmParcaOlcumleriParametresi, kmParcaOlcumleriSorgusu,
+} from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
+import { emirKaliteListesi, emirKalitesi, parcaninOlcumleri } from './emir-kalitesi/servis.ts';
 import * as faiBelgesi from './belge-kaydi/fai.ts';
 import * as belgeKaydi from './belge-kaydi/servis.ts';
 import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
@@ -1098,6 +1102,32 @@ export const uclar: Uc[] = [
     govde: kmNumuneIsteGovdesi,
     cevap: kmNumuneCevabi,
     isle: async ({ db, kullanici, govde }) => ({ numune: await studyo.numuneIste(db, kullanici.id, govde) }),
+  }),
+  // 5682: üretim emrinin kalite sayfası.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/uretim-emirleri',
+    yetki: 'kalite-merkezi.oku',
+    sorgu: kmEmirKaliteSorgusu,
+    cevap: kmEmirKaliteListesi,
+    isle: ({ db, sorgu }) => emirKaliteListesi(db, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/uretim-emirleri/:uretimEmriId',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmEmirKaliteParametresi,
+    cevap: kmEmirKalitesi,
+    isle: ({ db, parametre }) => emirKalitesi(db, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/uretim-emirleri/:uretimEmriId/adimlar/:isEmriId/olcumler',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmParcaOlcumleriParametresi,
+    sorgu: kmParcaOlcumleriSorgusu,
+    cevap: kmParcaOlcumleriCevabi,
+    isle: async ({ db, parametre, sorgu }) => ({ olcumler: await parcaninOlcumleri(db, { ...parametre, sira: sorgu.sira, parti: sorgu.parti ?? null }) }),
   }),
   uc({
     yontem: 'POST',

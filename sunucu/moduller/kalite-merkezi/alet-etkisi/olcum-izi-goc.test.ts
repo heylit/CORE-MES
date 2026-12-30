@@ -52,14 +52,14 @@ describe('ölçüm izi göçü dolu tabloda (gerçek PostgreSQL)', () => {
       "INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id) VALUES ($1, $2, $3::numeric, true, 'operator', $4)", [balon, emir, deger, kisi]);
     await olc('10.01');
     const oku = () => sahip.sorgu<{ satir: Record<string, unknown> }>(
-      "SELECT to_jsonb(o) - 'is_emri_id' - 'makine_id' - 'olcu_aleti_id' - 'iz_tutuldu' AS satir FROM kalite_merkezi_olcum o ORDER BY id");
+      "SELECT to_jsonb(o) - 'is_emri_id' - 'makine_id' - 'olcu_aleti_id' - 'iz_tutuldu' - 'parca_sirasi' - 'parti' AS satir FROM kalite_merkezi_olcum o ORDER BY id");
     const once = await oku();
     assert.equal(once.length, 1);
 
     await gocleriUygula(ayar, GOC_KLASORU, { sema });
     assert.deepEqual(await oku(), once);
     await olc('10.02');
-    assert.deepEqual(await sahip.sorgu('SELECT deger::text, is_emri_id AS ie, makine_id AS m, olcu_aleti_id AS a, iz_tutuldu AS iz FROM kalite_merkezi_olcum ORDER BY id'),
-      [{ deger: '10.01', ie: null, m: null, a: null, iz: null }, { deger: '10.02', ie: null, m: null, a: null, iz: true }]);
+    assert.deepEqual(await sahip.sorgu('SELECT deger::text, is_emri_id AS ie, makine_id AS m, olcu_aleti_id AS a, iz_tutuldu AS iz, parca_sirasi AS sira, parti FROM kalite_merkezi_olcum ORDER BY id'),
+      [{ deger: '10.01', ie: null, m: null, a: null, iz: null, sira: null, parti: null }, { deger: '10.02', ie: null, m: null, a: null, iz: true, sira: null, parti: null }]);
   });
 });

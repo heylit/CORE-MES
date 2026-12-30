@@ -5,7 +5,7 @@ import { DurumKutusu, Secim, useBildirim } from '../../../ortak/arayuz/index.ts'
 import type { Balon, Olcum } from '../../../ortak/cizim/kurallar.ts';
 import type { TeknikResimKontrolu } from '../../../ortak/cizim/TeknikResim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
-import { cizimBalonu, cizimOlcumleri, sonOlcumler, yeniOlcumler } from './kurallar.ts';
+import { cizimBalonu, cizimOlcumleri, formOlcumleri, yeniOlcumler } from './kurallar.ts';
 import type { YenidenOkuma } from './OkumaAyarlari.tsx';
 import { studyoAnahtari, useBalonYeriYaz, useEmirOlcumleri, useResimDosyasi, useStudyoParcasi } from './veri.ts';
 
@@ -70,7 +70,7 @@ export function useKaliteFormu({ resim, uretimEmriId, numuneId, yaz, engel }: {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const olcumler = useEmirOlcumleri(uretimEmriId);
-  const sonlar = useMemo(() => sonOlcumler(olcumler.data?.olcumler ?? []), [olcumler.data]);
+  const sonlar = useMemo(() => formOlcumleri(olcumler.data?.olcumler ?? [], numuneId), [olcumler.data, numuneId]);
   const kmBalonlari = resim?.balonlar ?? BOS_SATIR;
   const balonlar = useMemo(() => kmBalonlari.map(cizimBalonu), [kmBalonlari]);
   const kayitli = useMemo(() => cizimOlcumleri(kmBalonlari, sonlar), [kmBalonlari, sonlar]);

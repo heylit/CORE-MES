@@ -178,7 +178,7 @@ describe('Form kayıtları', () => {
 });
 
 describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
-  const YERLER = { 'KF-10': 'Değişiklik Yönetimi', 'KF-13': 'Uygunsuzluk kaydının kararı', 'KF-19': 'Etiket Merkezi', 'KF-20': 'İş emirleri, uygunluk belgesi', 'KF-21': 'Proses, kontrol planı' };
+  const YERLER = { 'KF-10': 'Değişiklik Yönetimi', 'KF-13': 'Uygunsuzluk kaydının kararı', 'KF-19': 'Etiket Merkezi', 'KF-20': 'Üretim emirleri, uygunluk belgesi', 'KF-21': 'Proses, kontrol planı' };
 
   it('beş formda Doldur yok; kart bilginin bugünkü yerini söyler, sayfayı açabilen kişiye bağlantı verir', async () => {
     kmAc('formlar', { ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'sayfa.kalite-merkezi', 'sayfa.proses'] } });

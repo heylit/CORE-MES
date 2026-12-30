@@ -67,7 +67,7 @@ export async function isEmriYayinDurumlari(db: Db, isEmriIdler: readonly number[
   }));
 }
 
-export { isEmriTerminalHalleri, isEmriYayinMaddeleri } from './terminal-hali.ts';
+export { adimTerminalHalleri, isEmriTerminalHalleri, isEmriYayinMaddeleri } from './terminal-hali.ts';
 
 // Denetim #34: emrin hazırlık paketlerindeki merkez çizimlerinin durumu (toplu). İstenen her emir haritada olur; paketi ya da merkez çizimi
 // olmayan 'yok'. Yetki çağıran ucun işidir.
