@@ -28,16 +28,21 @@ const acikEmirler = (db: Db): Promise<AcikEmirler> => istekBellegi(db, 'emir-pla
   const acik = await planlanacakIsler(db, { taslakDahil }), tumSonlar = await emirSonlariOku(db, taslakDahil);
   const eksikRevizyon = await girdisiEksikRevizyonlar(db, [...acik, ...tumSonlar].map((i) => i.kaynakRotaRevizyonId));
   const girer = (x: { kaynakRotaRevizyonId: number }): boolean => !eksikRevizyon.get(x.kaynakRotaRevizyonId);
-  const sonlar = tumSonlar.filter(girer), bitisler = await canliIsBitisleri(db, acik.filter(girer));
+  const sonlar = tumSonlar.filter(girer), bitisler = await canliIsBitisleri(db, acik);
+  const girmeyen = new Set([...acik, ...tumSonlar].filter((x) => !girer(x)).map((x) => x.uretimEmriId));
   const g = sonlar.length === 0 ? null : { kayitlar: await donusKayitlari(db, null), fasonGun: (await hedefMotorAyari(db, null)).degerler.fasonGun };
   const simdi = Date.now(), donusu = (l: typeof sonlar) => (g === null ? new Map<number, number | null>() : emirDonusleri({ sonlar: l, ...g }, (id) => bitisler.get(id) ?? null, simdi));
   const donusler = donusu(sonlar), isDonusleri = new Map<number, { isEmriId: number; donus: string | null }[]>();
   for (const x of sonlar) isDonusleri.set(x.uretimEmriId, [...(isDonusleri.get(x.uretimEmriId) ?? []), { isEmriId: x.isEmriId, donus: iso(donusu([x]).get(x.uretimEmriId) ?? null) }]);
   const isleri = new Map<number, number[]>();
   for (const i of acik) isleri.set(i.uretimEmriId, [...(isleri.get(i.uretimEmriId) ?? []), i.id]);
-  // Rota girdisi eksik emir plana hiç alınmaz: işleri planda değil sayılır (bitisler'de yoktur).
+  // Rota girdisi eksik emri plan yeniden kurmaz, Kokpit de satırını yazmaz: bitişi bilinmez. Canlıda duran yeri ise termin uyarısı için okunur.
+  const bitisi = (id: number): EmirBitisi => {
+    const x = emrinPlanBitisi(isleri.get(id) ?? [], bitisler, donusler.get(id));
+    return girmeyen.has(id) ? { ...x, bitis: null } : x;
+  };
   return {
-    bitisler: new Map([...new Set([...isleri.keys(), ...donusler.keys()])].map((id) => [id, emrinPlanBitisi(isleri.get(id) ?? [], bitisler, donusler.get(id))])),
+    bitisler: new Map([...new Set([...isleri.keys(), ...donusler.keys(), ...girmeyen])].map((id) => [id, bitisi(id)])),
     donusler: isDonusleri,
   };
 });

@@ -157,6 +157,39 @@ describe('plan (gerçek PostgreSQL): emrin planlanan bitişi tek hesaptır (5657
     assert.deepEqual(alanlar(await sayfa(U)), [an(40).toISOString(), 0, false]);
   });
 
+  test('partisi de dağıtılmış ana emir en alttaki partinin bitişini yazar; iptal edilen plansız parti bitişi gizlemez', async () => {
+    await temizle();
+    const isler: number[] = [];
+    for (let i = 0; i < 4; i += 1) isler.push((await isEmirleriAc([ic()], 5, gun(20)))[0]!);
+    const [u, orta, alt, iptal] = isler as [number, number, number, number];
+    const [U, O, A, I] = [await emri(u), await emri(orta), await emri(alt), await emri(iptal)];
+    await yayinla({ calismaSurumu: await planla() });
+    await s().sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = ANY($1::int[])', [[U, O]]);
+    await s().sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = CASE id WHEN $3 THEN 1 ELSE 2 END WHERE id = ANY($1::int[])', [[O, I], U, O]);
+    await s().sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [A, O]);
+    await yerYaz(alt, an(10), an(70)); await plandanAl(iptal);
+    assert.deepEqual(alanlar(await sayfa(U)), [null, 1, false]);
+    await s().sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [I]);
+    assert.deepEqual(alanlar(await sayfa(U)), [an(70).toISOString(), 0, false]);
+  });
+
+  test('rotasında girdisi eksik emir canlıda yer tutuyorsa termin aşımı kaybolmaz', async () => {
+    await temizle();
+    const [a, b] = await isEmirleriAc([ic(), ic(4, false)], 10, gun(2)) as [number, number];
+    const id = await emri(a), sip = await siparis([id], gun(2));
+    await yayinla({ calismaSurumu: await planla() });
+    await yerYaz(a, an(5 * 24), an(6 * 24)); await yerYaz(b, an(8 * 24), an(9 * 24));
+    const risk = async () => (await akis(sip)).kalemler[0]!.terminRiski;
+    assert.equal(await risk(), 7);
+    // Girdi kuralından önce onaylanmış revizyon (1372): onaylı rotanın satırı silinemez, eski hâl elle kurulur.
+    await s().sorgu('ALTER TABLE rota_bileseni DISABLE TRIGGER USER');
+    try { await s().sorgu('DELETE FROM rota_bileseni WHERE adim_id IN (SELECT id FROM rota_adimi WHERE revizyon_id = (SELECT kaynak_rota_revizyonu_id FROM uretim_emri WHERE id = $1))', [id]); }
+    finally { await s().sorgu('ALTER TABLE rota_bileseni ENABLE TRIGGER USER'); }
+    assert.equal(await risk(), 7);
+    // Adımlar planda durur: tarih bilinmez ama "planda değil" sayılmaz.
+    assert.deepEqual(alanlar(await sayfa(id)), [null, 0, false]);
+  });
+
   test('haftalık rapor: bitişi bilinmeyen emirde yerleşmiş adım termini geçiyorsa uyarı kalır', async () => {
     await temizle();
     const teslim = await gelecekHafta(), [a, b] = await isEmirleriAc([ic(), ic(6, false)], 10, teslim) as [number, number];
