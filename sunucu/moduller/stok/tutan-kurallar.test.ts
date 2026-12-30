@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acilabilir, hareketiIsle, kapanisiIsle, yerToplamlari, type Dilim, type DilimYeri, type GeriAlinan, type SaklananDilim, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
+import { acilabilir, hareketiIsle, kapanisiIsle, kapanistaAcilacak, yerToplamlari, type Dilim, type DilimYeri, type GeriAlinan, type SaklananDilim, type Tutan, type TutanHareketi, type TutmaOlayi, donusumEslestir } from './tutan-kurallar.ts';
 
 // 5563: sayılar uydurmadır; binde bir birimle (bigint) çalışılır.
 const yer = (kalite: string, konumId = 1, statuId: number | null = null): DilimYeri => ({ malzemeId: 7, konumId, partiId: 3, statuId, kaliteDurumu: kalite });
@@ -19,6 +19,59 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     assert.equal(acilabilir(tutulan[0]!), false);
     const birakilan = sirayla([h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 5000n, olaylar: [birak('a')] })], tutulan);
     assert.deepEqual(birakilan, []);
+  });
+
+  const karar = (olay: 'tut' | 'birak', kayit = '10'): TutmaOlayi => ({ olay, tur: 'ilk_parca', kayit });
+  const kapansa = (l: readonly Dilim[], kayit: string): Record<string, bigint> => Object.fromEntries(['acilan', 'bekleyen', 'bilinmiyor'].flatMap((ad) => {
+    const m = kapanistaAcilacak(l, kayit, new Set([3])).reduce((t, x) => t + x[ad as 'acilan'], 0n);
+    return m === 0n ? [] : [[ad, m]];
+  }));
+  test('ilk parça kararı reddedilmiş parça ile kararını bekleyen ayrıdır: kapanışta yalnız bekleyen beklemeye döner', () => {
+    for (const once of ['ret', 'bekler'] as const) {
+      const reddedilen = [h({ hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [karar('tut', '10')] }), h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [karar('tut', '10')] })];
+      const bekleyen = [h({ hedef: yer('karar_bekliyor'), miktar: 3000n, olaylar: [karar('tut', '20')] }), h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 3000n, olaylar: [tut('a')] })];
+      const l = sirayla([...(once === 'ret' ? [...reddedilen, ...bekleyen] : [...bekleyen, ...reddedilen]), h({ kaynak: yer('red'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] })]);
+      assert.deepEqual(kapansa(l, 'a'), { bekleyen: 3000n }, once);
+      const sonra = sirayla([h({ kaynak: yer('red'), hedef: yer('karar_bekliyor'), miktar: 3000n, olaylar: [birak('a')] })], l);
+      assert.deepEqual(sonra.map((d) => [d.yer.kaliteDurumu, d.miktar, d.tutanlar.filter((t) => t.tur === 'ilk_parca').map((t) => t.kayit)]).sort(), [['karar_bekliyor', 3000n, ['20']], ['red', 2000n, ['10']]], once);
+    }
+  });
+  test('ret geri alınıp yeniden beklenince ret kalkar, bekleyen reddedilince ret olur; işaret taşınan parçayla gider', () => {
+    const bekler = h({ hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [karar('tut')] }), ret = h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [karar('tut')] });
+    const geri = h({ kaynak: yer('red'), hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [karar('tut')] }), ncr = h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] });
+    const kirmizida = h({ kaynak: yer('red'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] });
+    assert.deepEqual(kapansa(sirayla([bekler, ncr]), 'a'), { bekleyen: 2000n });
+    assert.deepEqual(kapansa(sirayla([bekler, ret, kirmizida]), 'a'), {});
+    assert.deepEqual(kapansa(sirayla([bekler, ret, geri, ncr]), 'a'), { bekleyen: 2000n });
+    assert.deepEqual(kapansa(sirayla([bekler, ret, geri, ret, kirmizida]), 'a'), {});
+    // Bir bölümü başka rafa taşınınca ikisi de reddedilmiş kalır.
+    assert.deepEqual(kapansa(sirayla([bekler, ret, kirmizida, h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 1000n })]), 'a'), {});
+  });
+  test('kapanmış uygunsuzluğun parçası karar için çekilip geri verilince kayıt yeniden açılmaz; yeniden açılıp yeniden tutan kayıt açılır', () => {
+    const cek = h({ kaynak: yer('red'), hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [{ olay: 'cek', tur: 'uygunsuzluk', kayit: 'a' }] });
+    const [onay, geri] = [h({ kaynak: yer('karar_bekliyor'), hedef: yer('serbest'), miktar: 2000n, olaylar: [karar('birak')] }), h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] })];
+    const bekleyen = [h({ hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [karar('tut')] }), h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] })];
+    for (const [hukum, beklenen] of [['birakan', { acilan: 2000n }], ['birakmayan', {}], ['yeniden_isle', { acilan: 2000n }]] as const) {
+      const kapali = kapanisiIsle(sirayla(bekleyen), { tur: 'uygunsuzluk', kayit: 'a' }, hukum), l = sirayla([cek, onay, geri], kapali);
+      assert.deepEqual(l.flatMap((d) => d.tutanlar.filter((t) => t.tur === 'uygunsuzluk').map((t) => [t.hukum, t.kaldirildi, t.cekildi])), [[hukum, false, undefined]], hukum);
+      assert.deepEqual(kapansa(l, 'b'), beklenen, hukum);
+      const acildi = sirayla([h({ kaynak: yer('red'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] })], kapali);
+      assert.deepEqual(kapansa(acildi, 'b'), {}, 'yeniden açılan kayıt tutar');
+    }
+  });
+  test('uygunsuzluktan önce kimin tuttuğu yazılmamış parça kapanışta "açılır" sayılmaz; başka kararla serbest kalınca bilinmezliği biter', () => {
+    const l = sirayla([h({ kaynak: yer('karar_bekliyor'), hedef: yer('red'), miktar: 2000n, olaylar: [tut('a')] }), h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 1000n, olaylar: [tut('a')] })]);
+    assert.deepEqual(kapansa(l, 'a'), { acilan: 1000n, bilinmiyor: 2000n });
+    // Kırmızı 5 parçanın yalnız 3'ü kayıttadır; 4'ü alınınca yalnız eksik 1 parça bilinmez.
+    const kismen = sirayla([h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 3000n, olaylar: [tut('a')] }), h({ kaynak: yer('red'), hedef: yer('red'), miktar: 4000n, olaylar: [tut('b')] })]);
+    assert.equal(kapansa(kismen, 'b')['bilinmiyor'], 1000n);
+    // Taşınınca da bilinmez kalır.
+    const tasinan = sirayla([h({ kaynak: yer('red'), hedef: yer('red', 2), miktar: 3000n, olaylar: [tut('a')] })], l);
+    assert.deepEqual(kapansa(tasinan, 'a'), { acilan: 1000n, bilinmiyor: 2000n });
+    const beklemeye = sirayla([h({ kaynak: yer('red'), hedef: yer('karar_bekliyor'), miktar: 2000n, olaylar: [birak('a')] })], l);
+    assert.deepEqual(kapansa(beklemeye, 'a'), { acilan: 1000n }, 'beklemeye dönen, kararı bilinmeyendir');
+    const yeniden = sirayla([h({ kaynak: yer('red'), hedef: yer('serbest'), miktar: 3000n, olaylar: [birak('a')] }), h({ kaynak: yer('serbest'), hedef: yer('red'), miktar: 3000n, olaylar: [tut('b')] })], l);
+    assert.deepEqual(kapansa(yeniden, 'b'), { acilan: 3000n });
   });
 
   test('iki kayıt aynı parçanın bir kısmını tutar: yalnız a, a ve b, yalnız b (T2)', () => {

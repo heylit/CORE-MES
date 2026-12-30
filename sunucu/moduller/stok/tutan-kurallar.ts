@@ -7,7 +7,8 @@ export type TutanTuru = 'hatali' | 'ilk_parca' | 'uygunsuzluk' | 'mal_kabul' | '
 export type Hukum = 'birakan' | 'birakmayan' | 'yeniden_isle';
 // cekildi: karar yazılırken kayıttan geçici çıkarılmış; kayıt açıktır, geri verilince kalkar. statu: tutma, parça bu statüye çevrilirken eklenmiştir;
 // sayım azaltılıp parça geri çevrilince onunla gider.
-export interface Tutan { tur: TutanTuru; kayit: string; hukum: Hukum | null; kaldirildi: boolean; cekildi?: true; statu?: string }
+// ret: ilk parça kararı ret olmuş, parça o kararı artık beklemez. oncesi: uygunsuzluk aldığında parça zaten tutuluyordu ama kimin tuttuğu yazılı değildi.
+export interface Tutan { tur: TutanTuru; kayit: string; hukum: Hukum | null; kaldirildi: boolean; cekildi?: true; statu?: string; ret?: true; oncesi?: true }
 // no: yaş sırası, dilimin doğduğu hareketten gelir (dilimNo).
 export interface Dilim { no: number; yer: DilimYeri; miktar: bigint; isEmriId: number | null; uretimEmriId?: number | null; bilinmiyor: boolean; tutanlar: readonly Tutan[] }
 // cek: karar için geçici çıkarma, kaydı kapatmaz ve hüküm kaldırmaz. vazgec: sayım azaltıldı, bu adımda eklenen tutma hiç olmamış sayılır.
@@ -57,7 +58,7 @@ export interface IslemeSonucu {
 const ayniYer = (a: DilimYeri, b: DilimYeri): boolean =>
   a.malzemeId === b.malzemeId && a.konumId === b.konumId && a.partiId === b.partiId && a.statuId === b.statuId && a.kaliteDurumu === b.kaliteDurumu;
 const kimlik = (t: { tur: TutanTuru; kayit: string }): string => `${t.tur}/${t.kayit}`;
-const tutanNo = (t: Tutan): string => `${kimlik(t)}/${t.hukum ?? ''}/${t.kaldirildi ? '1' : '0'}/${t.cekildi === true ? 'c' : ''}/${t.statu ?? ''}`;
+const tutanNo = (t: Tutan): string => `${kimlik(t)}/${t.hukum ?? ''}/${t.kaldirildi ? '1' : '0'}/${t.cekildi === true ? 'c' : ''}/${t.statu ?? ''}/${t.ret === true ? 'r' : ''}/${t.oncesi === true ? 'o' : ''}`;
 const ayniTutanlar = (a: readonly Tutan[], b: readonly Tutan[]): boolean =>
   a.length === b.length && [...a].map(tutanNo).sort().join('|') === [...b].map(tutanNo).sort().join('|');
 const ayniKayitlar = (a: readonly Tutan[], b: readonly Tutan[]): boolean => a.length === b.length && a.every((x) => b.some((y) => kimlik(x) === kimlik(y)));
@@ -86,12 +87,19 @@ function birlestir(dilimler: readonly Dilim[]): Dilim[] {
   return sonuc;
 }
 
-// Aynı kaydın sonraki bırakması ya da kapanışı önceki hükmünü değiştirir (kayıt yeniden açılıp başka kararla kapanabilir).
+// Aynı kaydın sonraki bırakması ya da kapanışı önceki hükmünü değiştirir (kayıt yeniden açılıp başka kararla kapanabilir); çekilmiş
+// parçası da artık geri beklenmez.
 const kapat = (tutanlar: readonly Tutan[], o: { tur: TutanTuru; kayit: string }, hukum: Hukum): Tutan[] =>
-  tutanlar.map((t) => (t.tur === o.tur && t.kayit === o.kayit ? { ...t, hukum, kaldirildi: false } : t));
-// Tutulan kalitede duran parçanın dilimi, tutanı kapansa da durur: "kimse tutmuyor" ile "kayıt yok" ayrılır. Serbest kalitede yalnız tutanı süren kalır.
-const durur = (d: Pick<Dilim, 'yer' | 'bilinmiyor' | 'tutanlar'>): boolean => d.bilinmiyor || d.yer.kaliteDurumu !== 'serbest' || d.tutanlar.some(tutuyorMu);
+  tutanlar.map((t) => {
+    if (t.tur !== o.tur || t.kayit !== o.kayit) return t;
+    const { cekildi: _, ...kalan } = t;
+    return { ...kalan, hukum, kaldirildi: false };
+  });
+// Tutulan kalitede duran parçanın dilimi, tutanı kapansa da durur: "kimse tutmuyor" ile "kayıt yok" ayrılır. Serbest kalitede yalnız tutanı süren kalır,
+// bir de karar için çekilen: geri verilince kaydın hükmü ondan okunur.
+const durur = (d: Pick<Dilim, 'yer' | 'bilinmiyor' | 'tutanlar'>): boolean => d.bilinmiyor || d.yer.kaliteDurumu !== 'serbest' || d.tutanlar.some((t) => tutuyorMu(t) || t.cekildi === true);
 
+const tutulanKalite = (y: DilimYeri | null): boolean => y?.kaliteDurumu === 'red' || y?.kaliteDurumu === 'karar_bekliyor';
 type Gecis = Pick<TutanHareketi, 'kaynak' | 'hedef' | 'olaylar'>;
 const statuAdi = (y: DilimYeri | null): string => String(y?.statuId ?? null);
 // Vazgeçilen sayımdan önceki tutanlar: sayımın kendi tutması ve o çevirmede eklenenler düşer.
@@ -117,12 +125,16 @@ function sonrakiTutanlar(onceki: readonly Tutan[], h: Gecis): Tutan[] {
   }
   // Kapanmış kayıt yeniden tutarsa tutması yeniden açılır.
   const statu = kaynak !== null && hedef !== null && kaynak.statuId !== hedef.statuId ? { statu: statuAdi(hedef) } : {};
+  // İlk parça tutması kırmızıya yazılmışsa ret, beklemeye yazılmışsa beklemedir.
+  const yeni = (o: TutmaOlayi): Tutan => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false, ...(o.tur === KARARLA_ACILAN && hedef?.kaliteDurumu === 'red' ? { ret: true } : {}) });
   return [
     ...t.map((x): Tutan => {
-      if (!tutma.some((o) => kimlik(o) === kimlik(x))) return x;
-      return { tur: x.tur, kayit: x.kayit, hukum: null, kaldirildi: false, ...(x.statu === undefined ? {} : { statu: x.statu }) };
+      const o = tutma.find((y) => kimlik(y) === kimlik(x));
+      if (o === undefined) return x;
+      // Karar için çekilip geri verilen parçada kaydın hükmü değişmemiştir: kapanmış kayıt yeniden açılmaz.
+      return { ...yeni(o), ...(x.cekildi === true ? { hukum: x.hukum, kaldirildi: x.kaldirildi } : {}), ...(x.statu === undefined ? {} : { statu: x.statu }), ...(x.oncesi === true && tutulanKalite(kaynak) ? { oncesi: true } : {}) };
     }),
-    ...tutma.filter((o) => !t.some((x) => kimlik(x) === kimlik(o))).map((o): Tutan => ({ tur: o.tur, kayit: o.kayit, hukum: null, kaldirildi: false, ...statu })),
+    ...tutma.filter((o) => !t.some((x) => kimlik(x) === kimlik(o))).map((o): Tutan => ({ ...yeni(o), ...statu })),
   ];
 }
 
@@ -130,8 +142,8 @@ function sonrakiTutanlar(onceki: readonly Tutan[], h: Gecis): Tutan[] {
 // başka bir kararı bekliyordur.
 function kaliteyeUyar(d: Dilim, h: Gecis, vazgecme: boolean): boolean {
   if (h.kaynak === null || h.hedef === null || (h.kaynak.kaliteDurumu === h.hedef.kaliteDurumu && !vazgecme)) return true;
-  const suren = sonrakiTutanlar(d.tutanlar, h).filter(tutuyorMu);
-  if (h.hedef.kaliteDurumu === 'karar_bekliyor') return suren.some((t) => t.tur !== 'uygunsuzluk');
+  const sonraki = sonrakiTutanlar(d.tutanlar, h), suren = sonraki.filter(tutuyorMu);
+  if (h.hedef.kaliteDurumu === 'karar_bekliyor') return suren.some((t) => t.tur !== 'uygunsuzluk' && t.ret !== true) || sonraki.some((t) => t.oncesi === true);
   return h.hedef.kaliteDurumu === 'red' ? !vazgecme || suren.length > 0 : suren.length === 0;
 }
 
@@ -251,6 +263,8 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
   for (const d of alinan) { araliklar.push({ bas: konan, son: konan + d.miktar, tutanlar: d.tutanlar, bilinmiyor: d.bilinmiyor, dilim: d }); konan += d.miktar; }
   // Tutma hareketinin götürdüğü ama daha önce kimsenin tutmadığı parça yeni dilimdir.
   if (tutuyor && h.miktar > konan) araliklar.push({ bas: konan, son: h.miktar, tutanlar: [], bilinmiyor: false });
+  // Tutulan kaliteden alınan ama dilimi olmayan parçayı uygunsuzluktan önce başka bir karar tutuyordu; kayıt onu bilmez, kapanışta "açılır" diyemez.
+  const sahipsiz = g === undefined && tutulanKalite(h.kaynak);
   const statu = h.kaynak !== null && h.kaynak.statuId !== hedef.statuId ? { statu: statuAdi(hedef) } : {};
   for (const grup of h.gelen?.gruplar ?? []) {
     // Tutulan kalitedeki girişin her parçasını bir kayıt tutar: ayrı malzemelerin tutanları ancak yan yana sığmayınca üst üste biner.
@@ -271,7 +285,7 @@ export function hareketiIsle(dilimler: readonly Dilim[], h: TutanHareketi, yeniN
     const tutanlar = orten.flatMap((p) => p.tutanlar).filter((x, n, l) => l.findIndex((y) => kimlik(y) === kimlik(x)) === n);
     gelenler.push({
       no: kendi?.no ?? yeniNo + i, yer: hedef, miktar: sinirlar[i + 1]! - sinirlar[i]!, isEmriId: kendi === undefined ? h.isEmriId : kendi.isEmriId, uretimEmriId: kendi?.uretimEmriId ?? h.uretimEmriId ?? null, bilinmiyor: orten.some((p) => p.bilinmiyor),
-      tutanlar: sonrakiTutanlar(tutanlar, h),
+      tutanlar: sonrakiTutanlar(tutanlar, h).map((t) => (sahipsiz && kendi === undefined && t.tur === 'uygunsuzluk' && h.olaylar.some((o) => o.olay === 'tut' && kimlik(o) === kimlik(t)) ? { ...t, oncesi: true as const } : t)),
     });
   }
   // Tutanı değişen ya da kapanan parçanın önceki hâli saklanır; tutma, kimsenin tutmadığı parçayı da almış olabilir.
@@ -290,7 +304,7 @@ export function kapanisiIsle(dilimler: readonly Dilim[], o: { tur: TutanTuru; ka
 }
 
 // Uygunsuzluk şimdi bırakan kararla kapansa açılacak kırmızı parça, satır satır. Lotta kapanmış başka uygunsuzluğun bırakılmamış parçası da bu kapanışla sorulur,
-// lotun "yeniden işle" hükmü de kalkar. bekleyen: başka kararı süren parça (kayıtta o kararın reddi ile beklemesi aynı görünür).
+// lotun "yeniden işle" hükmü de kalkar. bekleyen: başka kararı süren parça. bilinmiyor: uygunsuzluktan önce kimin tuttuğu yazılmamış olan da.
 export interface AcilacakSatir { konumId: number; partiId: number | null; statuId: number | null; acilan: bigint; bekleyen: bigint; bilinmiyor: bigint }
 const BEKLETENLER: readonly TutanTuru[] = ['ilk_parca', 'olcum', 'mal_kabul', 'sartli_fason'];
 export function kapanistaAcilacak(dilimler: readonly Dilim[], kayit: string, lotlar: ReadonlySet<number>): AcilacakSatir[] {
@@ -298,8 +312,8 @@ export function kapanistaAcilacak(dilimler: readonly Dilim[], kayit: string, lot
   for (const d of dilimler) {
     const { konumId, partiId, statuId, kaliteDurumu } = d.yer, lotta = partiId !== null && lotlar.has(partiId);
     if (kaliteDurumu !== 'red' || !(tutar(d, kapanan) || (lotta && (d.bilinmiyor || d.tutanlar.some((t) => t.tur === 'uygunsuzluk'))))) continue;
-    const suren = kapat(d.tutanlar, kapanan, 'birakan').filter((t) => tutuyorMu(t) && t.hukum !== 'yeniden_isle');
-    const ad = d.bilinmiyor ? 'bilinmiyor' : suren.length === 0 ? 'acilan' : suren.every((t) => t.hukum === null && BEKLETENLER.includes(t.tur)) ? 'bekleyen' : null;
+    const suren = kapat(d.tutanlar, kapanan, 'birakan').filter((t) => tutuyorMu(t) && t.hukum !== 'yeniden_isle'), bekler = suren.every((t) => t.hukum === null && t.ret !== true && BEKLETENLER.includes(t.tur));
+    const ad = d.bilinmiyor ? 'bilinmiyor' : !bekler ? null : d.tutanlar.some((t) => t.oncesi === true) ? 'bilinmiyor' : suren.length === 0 ? 'acilan' : 'bekleyen';
     if (ad === null) continue;
     const k = `${String(konumId)}/${String(partiId)}/${String(statuId)}`, x = sonuc.get(k) ?? { konumId, partiId, statuId, acilan: 0n, bekleyen: 0n, bilinmiyor: 0n };
     sonuc.set(k, { ...x, [ad]: x[ad] + d.miktar });

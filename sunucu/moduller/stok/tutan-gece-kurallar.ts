@@ -39,6 +39,8 @@ const topluca = <T>(l: readonly T[], anahtar: (x: T) => string | number, miktar:
 export interface GeceGirdisi {
   // null: karşılaştırılacak önceki gece yok; nedeni bulunamayan eksik "kayıttan önce" sayılır ve ertesi gece artamaz.
   onceki: { satirlar: readonly BilinenSatir[]; bilinmeyen: ReadonlyMap<number, bigint> } | null;
+  // Önceki gecelerde hiç karşılaştırılamamış malzemeler: onlar için de önceki gece yoktur.
+  ilkler?: ReadonlySet<number>;
   satirlar: readonly GeceSatiri[]; girisler: readonly OlaysizGiris[];
   // Önceki geceden beri işlenen hareketlerin malzeme başına sayıları.
   islenen: ReadonlyMap<number, { tutmayaniBirakti: bigint; oncedenBilinmeyen: bigint }>;
@@ -54,7 +56,7 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
   const malzemeler = new Set([...g.satirlar, ...g.onceki?.satirlar ?? [], ...g.girisler].map((s) => s.malzemeId));
   for (const id of g.islenen.keys()) malzemeler.add(id);
   for (const malzemeId of malzemeler) {
-    const satirlar = g.satirlar.filter((s) => s.malzemeId === malzemeId);
+    const satirlar = g.satirlar.filter((s) => s.malzemeId === malzemeId), ilk = g.onceki === null || g.ilkler?.has(malzemeId) === true;
     const eksikler = satirlar.filter((s) => TUTULAN.includes(s.kalite)).map((s) => {
       const no = yerNo(s), o = onceki.get(no), eksik = sifirdan(s.bakiye - s.dilim - s.bilinmiyor);
       const onceden = enAz(eksik, o?.onceden ?? 0n), olaysiz = enAz(eksik - onceden, (o?.olaysiz ?? 0n) + (olaysizlar.get(no) ?? 0n));
@@ -63,14 +65,18 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
     // Yerinden ayrılan bilinen parça malzemenin başka yerinde aranır, ama ancak oraya tutulan yerden taşınmış miktar kadar.
     let ayrilan = topla([...onceki.values()].filter((o) => o.malzemeId === malzemeId), (o) => o.onceden + o.olaysiz)
       + topla(g.girisler.filter((x) => x.malzemeId === malzemeId && x.yol === 'olaysiz'), (x) => x.miktar) - topla(eksikler, (e) => e.onceden + e.olaysiz);
+    // Tutulan malzemeden dönüşen ya da geri dönen, kaydı olmayan girişin yerinde bulunamayanı.
+    let kayitsizGiren = topla(g.girisler.filter((x) => x.malzemeId === malzemeId && (x.yol === 'donusum' || x.yol === 'donen')), (x) => x.miktar);
     for (const e of eksikler) {
       const ekle = (m: bigint): void => { e.onceden += m; e.kalan -= m; };
+      const once = e.kalan;
       ekle(enAz(e.kalan, donenler.get(e.no) ?? 0n));
       const tasinan = enAz(enAz(e.kalan, tasinanlar.get(e.no) ?? 0n), sifirdan(ayrilan));
       ekle(tasinan);
       ayrilan -= tasinan;
       ekle(enAz(e.kalan, donusenler.get(e.no) ?? 0n));
-      if (g.onceki === null) ekle(e.kalan);
+      kayitsizGiren -= once - e.kalan - tasinan;
+      if (ilk) ekle(e.kalan);
       const { s } = e, yer: GeceYeri = { malzemeId, konumId: s.konumId, partiId: s.partiId, statuId: s.statuId, kalite: s.kalite };
       if (e.onceden + e.olaysiz > 0n) bilinen.push({ ...yer, onceden: e.onceden, olaysiz: e.olaysiz });
       if (e.kalan > 0n) farklar.push({ tur: 'kayitsiz', yer, malzemeId, kayit: null, stokta: s.bakiye, kayitta: s.dilim, miktar: e.kalan });
@@ -81,11 +87,14 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
       // Şartlı parçada süren tutma fark değildir: şartlı kabul tutmayı bırakmaz.
       if (s.kalite === 'serbest' && s.dilim > 0n) farklar.push({ tur: 'serbestte', yer, malzemeId, kayit: null, stokta: 0n, kayitta: s.dilim, miktar: s.dilim });
     }
-    const i = g.islenen.get(malzemeId), kimin = topla(satirlar, (s) => s.bilinmiyor), aciklanan = enAz(kimin, (g.onceki?.bilinmeyen.get(malzemeId) ?? 0n) + (i?.oncedenBilinmeyen ?? 0n));
+    const i = g.islenen.get(malzemeId), kimin = topla(satirlar, (s) => s.bilinmiyor), donmus = enAz(kimin, (g.onceki?.bilinmeyen.get(malzemeId) ?? 0n) + (i?.oncedenBilinmeyen ?? 0n));
+    // Kaydı olmayan bilinen parça uygunsuzluğa alınınca dilimi doğar, onu önce kimin tuttuğu yine bilinmez. Bir kez açıklar: bırakılana sayılmaz.
+    const alinan = enAz(kimin - donmus, sifirdan(ayrilan)), aciklanan = ilk ? kimin : donmus + alinan + enAz(kimin - donmus - alinan, sifirdan(kayitsizGiren));
+    ayrilan -= alinan;
     if (aciklanan > 0n) bilinmeyen.set(malzemeId, aciklanan);
     if (kimin > aciklanan) farklar.push({ tur: 'bilinmeyen', yer: null, malzemeId, kayit: null, stokta: 0n, kayitta: kimin, miktar: kimin - aciklanan });
     // Kaydı olmayan bilinen parçanın bırakılması da tutmayanı bırakmaktır.
-    const birakilan = i === undefined || g.onceki === null ? 0n : sifirdan(i.tutmayaniBirakti - sifirdan(ayrilan));
+    const birakilan = i === undefined || ilk ? 0n : sifirdan(i.tutmayaniBirakti - sifirdan(ayrilan));
     if (birakilan > 0n) farklar.push({ tur: 'tutmayani-birakan', yer: null, malzemeId, kayit: null, stokta: birakilan, kayitta: 0n, miktar: birakilan });
   }
   for (const h of g.hatalilar) {

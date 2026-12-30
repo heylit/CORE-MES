@@ -119,6 +119,39 @@ describe('5563 tutulan parça kaydının gece karşılaştırması (gerçek Post
     assert.deepEqual([farki(s), s.islenemeyen], [['yarim', {}], 1]);
     assert.deepEqual(farki(await kos()), ['temiz', {}]);
   });
+  // Karşılaştırılamayan gecede işlenirken bulunan sayılar, malzeme karşılaştırıldığı gece okunur.
+  test('tutmayan kayıt parça bıraktı, o gece karşılaştırılamadı: fark ertesi gece görünür, bir kez (23)', async () => {
+    const e = await bastan(), k = kimlik();
+    await adimaSay(e, 10, 6);
+    await uygunsuzlukAc(k, e.parti, 2, e);
+    await kos();
+    await tamir(k);
+    // Bırakan hareket, parçayı hiç tutmamış bir kaydın adını taşır.
+    await sahip().tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_tutan_olayi DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE stok_tutan_olayi SET kayit = 'ORN-TG-yabanci' WHERE kayit = $1 AND olay <> 'tut'", [k]);
+      await db.sorgu('ALTER TABLE stok_tutan_olayi ENABLE TRIGGER USER');
+    });
+    assert.equal((await kos({ karsilastirmadanOnce: async () => { await adimaSay(e, 10, 1); } })).durum, 'yarim');
+    const s = await kos();
+    assert.deepEqual([s.durum, s.turler.some((x) => x.tur === 'tutmayani-birakan')], ['farkli', true]);
+    assert.equal((await kos()).turler.some((x) => x.tur === 'tutmayani-birakan'), false);
+  });
+  test('ilk gece karşılaştırılamayan malzemenin kayıttan önceki parçası ertesi gece fark değildir (23)', async () => {
+    const e = await bastan();
+    await adimaSay(e, 10, 4, true);
+    await sahip().tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_tutan_olayi DISABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_olayi o USING stok_hareketi h WHERE h.id = o.hareket_id AND h.parti_id = $1', [e.parti]);
+      await db.sorgu('ALTER TABLE stok_tutan_olayi ENABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_gece');
+    });
+    const ara = { karsilastirmadanOnce: async () => { await adimaSay(e, 10, 1, true); } };
+    assert.equal((await kos(ara)).durum, 'yarim');
+    assert.deepEqual((await kos(ara)).turler, []);
+    const s = await kos();
+    assert.deepEqual([s.turler, Number(s.onceden) >= 4], [[], true]);
+  });
   test('süre dolunca kalan malzeme ertesi geceye kalır ve sıra ondan başlar (7)', async () => {
     const e = await bastan();
     await adimaSay(e, 10, 4, true);
@@ -171,6 +204,22 @@ describe('5563 tutulan parça kaydının gece karşılaştırması (gerçek Post
     await tamir(k);
     const s = await kos();
     assert.deepEqual([farki(s), await kapanislar()], [['temiz', {}], ['esit']]);
+  });
+  test('kayıttan önce tutulmuş parça uygunsuzluğa alınınca gece temizdir, kapanışı karşılaştırılamaz (22)', async () => {
+    const e = await bastan(), k = kimlik();
+    await adimaSay(e, 10, 5, true);
+    await sahip().tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_tutan_olayi DISABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_olayi o USING stok_hareketi h WHERE h.id = o.hareket_id AND h.parti_id = $1', [e.parti]);
+      await db.sorgu('ALTER TABLE stok_tutan_olayi ENABLE TRIGGER USER');
+      await db.sorgu('DELETE FROM stok_tutan_gece');
+    });
+    await kos();
+    await uygunsuzlukAc(k, e.parti, 2, e);
+    assert.deepEqual((await kos()).turler, []);
+    await tamir(k);
+    const s = await kos();
+    assert.deepEqual([s.turler, await kapanislar()], [[], ['karsilastirilamadi']]);
   });
   // Lotta başka açık uygunsuzluk varken stok hiçbir parçayı bırakmaz; kayıt birincinin parçasını bırakırdı.
   test('iki uygunsuzluk aynı gün kapanır: her kapanış kendi anıyla karşılaştırılır (15)', async () => {

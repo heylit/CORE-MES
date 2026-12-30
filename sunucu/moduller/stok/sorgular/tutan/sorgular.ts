@@ -181,15 +181,15 @@ export const geceMalzemeleri = async (db: Db): Promise<number[]> => (await db.so
      UNION SELECT x::int FROM stok_tutan_olayi o, jsonb_array_elements_text(o.en_cok->'malzemeler') x
    ) m LEFT JOIN (SELECT malzeme_id, max(zaman) AS son FROM stok_tutan_gece_malzeme WHERE sonuc = 'islendi' GROUP BY 1) g ON g.malzeme_id = m.id
    ORDER BY g.son NULLS FIRST, m.id`)).map((x) => x.id);
-// Her malzemenin yer yer bakiyesi ve kaydı. Serbest ve şartlı yerde yalnız tutması süren dilim sayılır.
+// Her malzemenin yer yer bakiyesi ve kaydı; bilinmiyor, uygunsuzluktan önce kimin tuttuğu yazılmamış parçayı da sayar. Serbest ve şartlı yerde yalnız tutması süren dilim sayılır.
 export const geceSatirlari = (db: Db): Promise<{ malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; bakiye: string; dilim: string; bilinmiyor: string }[]> => db.sorgu(
   `SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id::int AS "partiId", statu_id AS "statuId", kalite, sum(b)::text AS bakiye, sum(d)::text AS dilim, sum(x)::text AS bilinmiyor FROM (
      SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu AS kalite, miktar AS b, 0 AS d, 0 AS x FROM stok_bakiye
       WHERE kalite_durumu IN ${TUTULAN}
      UNION ALL
-     SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, 0, CASE WHEN NOT bilinmiyor AND (kalite_durumu IN ${TUTULAN} OR EXISTS (
+     SELECT malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, 0, CASE WHEN NOT bilinmiyor AND NOT (kalite_durumu IN ${TUTULAN} AND d.tutanlar @> '[{"oncesi": true}]') AND (kalite_durumu IN ${TUTULAN} OR EXISTS (
               SELECT 1 FROM jsonb_array_elements(d.tutanlar) t WHERE t->>'hukum' IS NULL OR t->>'hukum' = 'birakmayan' OR (t->>'hukum' = 'yeniden_isle' AND NOT (t->>'kaldirildi')::boolean))) THEN miktar ELSE 0 END,
-            CASE WHEN bilinmiyor THEN miktar ELSE 0 END
+            CASE WHEN bilinmiyor OR (kalite_durumu IN ${TUTULAN} AND d.tutanlar @> '[{"oncesi": true}]') THEN miktar ELSE 0 END
        FROM stok_tutan_dilim d) z
     GROUP BY malzeme_id, konum_id, parti_id, statu_id, kalite HAVING sum(b) <> 0 OR sum(d) > 0 OR sum(x) > 0 ORDER BY 1, 2, 3, 4, 5`);
 // Kaydı başlamış ve daha işlenmemiş hareketi olan malzemeler: bu gece karşılaştırılmaz.
@@ -231,10 +231,13 @@ export const geceMalzemeYaz = (db: Db, m: { gun: string; malzemeId: number; sonu
   'INSERT INTO stok_tutan_gece_malzeme (gun, malzeme_id, sonuc, sure_ms, sayilar, kapanislar) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
   [m.gun, m.malzemeId, m.sonuc, Math.max(0, Math.round(m.sureMs)), JSON.stringify(m.sayilar), JSON.stringify(m.kapanislar)]);
 export interface MalzemeToplami { malzemeId: number; tutmayaniBirakti: string; oncedenBilinmeyen: string; tutanHareket: number }
-// Verilen geceden sonra işlenenler; satırı yazılamadan yarıda kalmış gecenin işledikleri de içindedir.
-export const islenenToplamlari = (db: Db, oncekiGun: string | null): Promise<MalzemeToplami[]> => db.sorgu(
+// Malzemenin en son karşılaştırıldığı geceden sonra işlenenler; satırı yazılamadan yarıda kalmış gecenin işledikleri de içindedir.
+// son: o gecenin gördüğü son işleme satırı; kalanlar: son gece karşılaştırılamamış malzemelerin daha eski yeri.
+export const islenenToplamlari = (db: Db, g: { son: number; kalanlar: readonly { m: number; islenen: number }[] }): Promise<MalzemeToplami[]> => db.sorgu(
   `SELECT malzeme_id AS "malzemeId", sum((sayilar->>'tutmayaniBirakti')::numeric)::text AS "tutmayaniBirakti", sum((sayilar->>'oncedenBilinmeyen')::numeric)::text AS "oncedenBilinmeyen", sum((sayilar->>'tutanHareket')::int)::int AS "tutanHareket"
-     FROM stok_tutan_gece_malzeme WHERE sonuc = 'islendi' AND ($1::date IS NULL OR gun > $1::date) GROUP BY 1`, [oncekiGun]);
+     FROM stok_tutan_gece_malzeme g LEFT JOIN unnest($2::int[], $3::bigint[]) k (m, islenen) ON k.m = g.malzeme_id
+    WHERE sonuc = 'islendi' AND g.id > COALESCE(k.islenen, $1::bigint) GROUP BY 1`, [g.son, g.kalanlar.map((k) => k.m), g.kalanlar.map((k) => k.islenen)]);
+export const sonIslemeNo = async (db: Db): Promise<number> => (await db.tek<{ id: number }>('SELECT COALESCE(max(id), 0)::float8 AS id FROM stok_tutan_gece_malzeme'))!.id;
 export interface GeceHam { gun: string; bitis: string; durum: GeceDurumu; sonHareket: number; sayilar: unknown; bilinen: unknown; farklar: unknown; kapanislar: unknown }
 const GECE = `to_char(gun, 'YYYY-MM-DD') AS gun, ${zamanMetni('bitis')} AS bitis, durum, son_hareket::float8 AS "sonHareket", sayilar, bilinen, farklar, kapanislar`;
 export const sonGece = (db: Db): Promise<GeceHam | null> => db.tek(`SELECT ${GECE} FROM stok_tutan_gece ORDER BY stok_tutan_gece.gun DESC LIMIT 1`);

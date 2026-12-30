@@ -53,6 +53,21 @@ describe('5563 gece farkları', () => {
     assert.deepEqual(fark({ onceki, satirlar: [satir(8n, 0n, { bilinmiyor: 3n })], islenen: islenen(0n, 1n) }), []);
     assert.deepEqual(fark({ onceki, satirlar: [satir(9n, 0n, { bilinmiyor: 4n })], islenen: islenen(0n, 1n) }), [['bilinmeyen', 1n]]);
   });
+  test('kaydı olmayan bilinen parça uygunsuzluğa alınınca gece temiz kalır; aynı parça hem onu hem bırakılanı açıklamaz', () => {
+    const onceki = { satirlar: [bilinen(5n)], bilinmeyen: new Map<number, bigint>() }, birakti = (t: bigint) => new Map([[1, { tutmayaniBirakti: t, oncedenBilinmeyen: 0n }]]);
+    const alindi = [satir(5n, 0n, { bilinmiyor: 2n })];
+    const s = geceFarklari({ ...BOS, onceki, satirlar: alindi });
+    assert.deepEqual([s.farklar, s.bilinen.map((b) => b.onceden), s.bilinmeyen.get(1)], [[], [3n], 2n]);
+    assert.deepEqual(fark({ onceki, satirlar: alindi, islenen: birakti(2n) }), [['tutmayani-birakan', 2n]]);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(3n, 0n, { bilinmiyor: 2n })], islenen: birakti(2n) }), []);
+    assert.deepEqual(fark({ onceki, satirlar: [satir(6n, 0n, { bilinmiyor: 6n })] }), [['bilinmeyen', 1n]]);
+    // Aynı gün kaydı olmadan girip uygunsuzluğa alınan.
+    for (const yol of ['olaysiz', 'donusum', 'donen'] as const) {
+      assert.deepEqual(fark({ satirlar: [satir(2n, 0n, { bilinmiyor: 2n })], girisler: [giris(yol, 2n)] }), [], yol);
+      assert.deepEqual(fark({ satirlar: [satir(3n, 0n, { bilinmiyor: 3n })], girisler: [giris(yol, 2n)] }), [['bilinmeyen', 1n]], yol);
+    }
+    assert.deepEqual(fark({ satirlar: [satir(4n, 0n, { bilinmiyor: 2n })], girisler: [giris('donusum', 2n)] }), [['bilinmeyen', 2n]]);
+  });
 });
 
 describe('5563 kapanışın iki hesabı', () => {
