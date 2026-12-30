@@ -27,6 +27,7 @@ import { SmartesEmirBasligi, emriYoneten } from './SmartesRozeti.tsx';
 import { Ilerleme } from './Ilerleme.tsx';
 import { Iplik } from './Iplik.tsx';
 import { BeklemeSeridi, BekletPenceresi, KatilanHurdaSeridi, MusteriOnayiSeridi, beklemeNedeni, useBekletOgesi } from './Bekletme.tsx';
+import { AltParcaEkleSeridi } from './AltParcaEkle.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
 import { EmirBilgileri } from './EmirBilgileri.tsx';
 import { EmirDuzenle, ONCELIK_ADI } from './EmirDuzenle.tsx';
@@ -247,6 +248,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 )}
                 {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
                 {emir.rotaBekliyor === true && <RotaBekliyorSeridi emirId={emir.id} />}
+                <AltParcaEkleSeridi emir={emir} siparisli={adimliEmir?.siparisSatiriId != null} />
                 {parcalar?.uyarilar?.(emir.id, 'durduran')}
                 {emir.parcaRevizyonuSecimGerekli === true && revizyonSeridi}
               </>

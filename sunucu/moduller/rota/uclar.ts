@@ -1,3 +1,4 @@
+import { altParcaEkleCevabi, altParcaEkleDurumuCevabi, altParcaEkleGovdesi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { ROTA_OKUMA_ISLEMLERI } from './kurallar.ts';
@@ -14,7 +15,7 @@ import { talimatEksikTipleri, talimatOzeti } from './servis.ts';
 import { sablonDurumGovdesi, rotaAdiGovdesi, rotaEkleGovdesi, rotaParametresi, rotaTurleriGovdesi, talimatSahneleriCevabi, talimatSahnesiKaydetGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { sablonDurumuYaz, rotaAdiYaz, rotaEkle, rotaTurleriYaz, talimatSahneleri, talimatSahnesiKaydet } from './servis.ts';
 import {
-  agac, bekleyenEmreUygula, tekEmreKopyala, emreKopyalaToplu, rotaAdimlariToplu, emreUygula, patlatmaGetir, patlatmaOnizlemesi, fark, revizyonKunyeleri, geriGonder, malzemeAra, iptal, kaydet, kopyaIste, kopyala, malzemeKullanimi, onayaGonder, onayla, revizyonAyrintisi as ayrinti, revizyonOzeti, rotaListesi, secenekler,
+  agac, bekleyenEmreUygula, emreAltParcaDurumu, emreAltParcalariEkle, tekEmreKopyala, emreKopyalaToplu, rotaAdimlariToplu, emreUygula, patlatmaGetir, patlatmaOnizlemesi, fark, revizyonKunyeleri, geriGonder, malzemeAra, iptal, kaydet, kopyaIste, kopyala, malzemeKullanimi, onayaGonder, onayla, revizyonAyrintisi as ayrinti, revizyonOzeti, rotaListesi, secenekler,
   adimEkipmaniKaydet, aparatKullanimi, olcuAletiTurleri, adimSartnameleriKaydet, ekAdimSartnameleriSabitle, isEmriSartnameleriCevabi as isEmriSartnameleriOku, revizyonSartnameleri, sartnameAktifYap, sartnameAyrintisi, sartnameEkle, sartnameKopyala,
   sartnameKunyeKaydet, sartnameListesi, sartnameSurumAc, sartnameTaslakKaydet, sartnameTaslakSil, sartnameYayinla, standartEkle,
   karttanTaslaklar, talimatListesi, talimatYaz, adimliTalimatYaz, talimatTaslakKaydet, talimatTaslakSil, talimatYayinla, talimatSablonDurumuYaz, talimatSablonEkle, talimatSablonKaydet, talimatSablonlari, talimatSablonu, talimatSablonKopyalari, talimatMedyasi, taslakAc, urunRevizyonlari, hamOnerisi, yururlugeAl, gerceklesenKabulEt, gerceklesenSureYaz, sureler, sablonEkle, sablonKaydet, sablonListesi, sablonuSil, sablonuVarsayilanYap,
@@ -508,6 +509,25 @@ export const uclar = [
     parametre: emirParametresi,
     cevap: emreUygulaCevabi,
     isle: ({ db, kullanici, parametre }) => bekleyenEmreUygula(db, kullanici, parametre.id),
+  }),
+  // 5666: siparişten alt parçasız açılmış taslak emrin eksik alt parçaları ve eklenmesi (emir sayfasındaki "Alt parçaları ekle").
+  uc({
+    yontem: 'GET',
+    yol: '/rota/emirler/:id/alt-parcalar',
+    yetki: 'rota.emre-kopyala',
+    parametre: emirParametresi,
+    cevap: altParcaEkleDurumuCevabi,
+    isle: ({ db, parametre }) => emreAltParcaDurumu(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/rota/emirler/:id/alt-parcalari-ekle',
+    yetki: 'rota.emre-kopyala',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: altParcaEkleGovdesi,
+    cevap: altParcaEkleCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => emreAltParcalariEkle(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

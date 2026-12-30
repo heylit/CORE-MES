@@ -78,6 +78,21 @@ export const siparisAcilisiSonucu = z.object({
   projeId: KIMLIK.nullable(), acilan: z.number().int(), baglanan: z.number().int(), uyarilar: z.array(z.string()).optional(),
 });
 
+// 5666 (D10): siparişten alt parçasız açılmış taslak emir. durum null: eksik alt parça yok. eksik: stoku yetmeyen, bu emirde olmayan alt parça sayısı.
+// engel: emirde kayıt olduğu ya da alt parça emre giremediği için eklenemez, nedeni. satir ve altParcaStogu onay penceresindeki seçimin aynısıdır.
+export const altParcaEkleDurumuCevabi = z.object({
+  durum: z.object({
+    eksik: z.number().int(), engel: z.string().nullable(), surum: z.number().int(), revizyon: z.object({ id: KIMLIK, ad: z.string(), harf: z.string() }),
+    satir: siparisAcilisiSatiri, altParcaStogu: siparisAcilisiCevabi.shape.altParcaStogu.unwrap(),
+  }).nullable(),
+});
+export const altParcaEkleGovdesi = z.object({ surum: z.number().int(), secimler: z.array(altParcaSecimleriSemasi.element.pick({ malzemeNo: true, secim: true })).max(500) });
+export const altParcaEkleCevabi = z.object({ uyarilar: z.array(z.string()), kaynakRevizyon: z.object({ id: KIMLIK, harf: z.string() }) });
+export type AltParcaEkleDurumuCevabi = z.output<typeof altParcaEkleDurumuCevabi>;
+export type AltParcaEkleDurumu = NonNullable<AltParcaEkleDurumuCevabi['durum']>;
+export type AltParcaEkleGovdesi = z.output<typeof altParcaEkleGovdesi>;
+export type AltParcaEkleCevabi = z.output<typeof altParcaEkleCevabi>;
+
 export type SiparisAcilisiCevabi = z.output<typeof siparisAcilisiCevabi>;
 export type SiparisAcilisiSatiri = z.output<typeof siparisAcilisiSatiri>;
 export type SiparisAcilisiGovdesi = z.input<typeof siparisAcilisiGovdesi>;

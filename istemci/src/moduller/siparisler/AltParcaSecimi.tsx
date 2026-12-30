@@ -2,9 +2,11 @@ import { kalemAltParcaKarari, type AltParcaKarari, type AltParcaSecimi, type Kal
 import type { SiparisAcilisiCevabi, SiparisAcilisiGovdesi, SiparisAcilisiSatiri } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import './siparisler.css';
 
 // 5666: açılacak emirlerin rotalı alt parçaları; kişi her parçaya "bu emirde üret" ya da "stoktan" der. Karar sunucuyla aynı kuraldan çıkar
 // (paylasilan/alt-parca-karari.ts): bir seçim değişince altındaki parçalar ve sonraki kalemlere kalan stok da değişir.
+type AltParcaliCevap = Pick<SiparisAcilisiCevabi, 'satirlar' | 'altParcaStogu'>;
 export type AltParcaSecimleri = ReadonlyMap<string, AltParcaSecimi>;
 const emirAnahtari = (s: SiparisAcilisiSatiri): string => `${String(s.kalemId)}/${String(s.partiId ?? 0)}`;
 const anahtar = (s: SiparisAcilisiSatiri, malzemeNo: number): string => `${emirAnahtari(s)}/${String(malzemeNo)}`;
@@ -12,7 +14,7 @@ const anahtar = (s: SiparisAcilisiSatiri, malzemeNo: number): string => `${emirA
 export const altParcalilar = (satirlar: readonly SiparisAcilisiSatiri[]): SiparisAcilisiSatiri[] => satirlar.filter((s) => (s.altParcalar?.dugumler.length ?? 0) > 0 && s.adet !== null);
 
 export interface EmirKarari { satir: SiparisAcilisiSatiri; karar: KalemKarari }
-export function altParcaKararlari(c: SiparisAcilisiCevabi, secimler: AltParcaSecimleri): EmirKarari[] {
+export function altParcaKararlari(c: AltParcaliCevap, secimler: AltParcaSecimleri): EmirKarari[] {
   const serbest = new Map((c.altParcaStogu ?? []).map((x) => [x.malzemeNo, x.serbest]));
   return altParcalilar(c.satirlar).map((satir) => {
     const dugumler = satir.altParcalar!.dugumler;
@@ -22,7 +24,7 @@ export function altParcaKararlari(c: SiparisAcilisiCevabi, secimler: AltParcaSec
 }
 
 // Yalnız kişinin dokunduğu parça gider; ötekini sunucu açılış anındaki stokla yeniden hesaplar.
-export function secimGovdesi(c: SiparisAcilisiCevabi | undefined, secimler: AltParcaSecimleri): Pick<SiparisAcilisiGovdesi, 'altParcaSecimleri'> {
+export function secimGovdesi(c: AltParcaliCevap | undefined, secimler: AltParcaSecimleri): Pick<SiparisAcilisiGovdesi, 'altParcaSecimleri'> {
   const l = c === undefined ? [] : altParcalilar(c.satirlar).flatMap((s) => [...new Set(s.altParcalar!.dugumler.map((d) => d.malzemeNo))].flatMap((malzemeNo) => {
     const secim = secimler.get(anahtar(s, malzemeNo));
     return secim === undefined ? [] : [{ kalemId: s.kalemId, partiId: s.partiId, malzemeNo, secim }];
@@ -33,7 +35,7 @@ export function secimGovdesi(c: SiparisAcilisiCevabi | undefined, secimler: AltP
 const sayi = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 
 export function AltParcaBolumu({ cevap, secimler, degistir, kilitli }: {
-  cevap: SiparisAcilisiCevabi; secimler: AltParcaSecimleri; degistir: (s: AltParcaSecimleri) => void; kilitli: boolean;
+  cevap: AltParcaliCevap; secimler: AltParcaSecimleri; degistir: (s: AltParcaSecimleri) => void; kilitli: boolean;
 }) {
   const kararlar = altParcaKararlari(cevap, secimler);
   const acilamayan = cevap.satirlar.filter((s) => s.altParcalar?.ileti != null);

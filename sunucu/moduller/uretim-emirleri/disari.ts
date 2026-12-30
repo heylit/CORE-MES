@@ -1868,6 +1868,7 @@ export {
   bekleyenEmirAltParcalari,
   bekleyenEmriTakvimeDagit,
 } from './siparis-acilisi.ts';
+export { altParcaEkleDurumu, altParcaEklemeyeHazirla } from './alt-parca-ekle.ts';
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
 // 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.

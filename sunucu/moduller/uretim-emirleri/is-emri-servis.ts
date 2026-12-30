@@ -613,7 +613,7 @@ export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await korumaliSil(db, { tablo: 'uretim_emirleri_is_emri', id, ileti: IS_EMRI_BAGLI_KAYIT, sil });
 };
 // Silmeyi durdurmaz ama adımla birlikte kaydı (hazırlık onayı, elle yazılan durum, son durum notu) ya da adım bağı (yoldaki teslim) kaybolur.
-const ADIMLA_KAYBOLANLAR = ['uretim_emirleri_hazirlik_onayi', 'uretim_emirleri_adim_statusu', 'uretim_emirleri_adim_son_durum', 'stok_teslim'];
+export const ADIMLA_KAYBOLANLAR = ['uretim_emirleri_hazirlik_onayi', 'uretim_emirleri_adim_statusu', 'uretim_emirleri_adim_son_durum', 'stok_teslim'];
 // 1064, 5326: kapatılan emirde yapılmayacak adım. Üstünde kayıt olan (işaret, muafiyet, hazırlık onayı, hatalı kaydı, stok hareketi, teslim) ve fason adım sayımsız
 // biter: kaydı, dış işlem belgesi ve satın alma bağı yerinde kalır. Kaydı olmayan silinir. Bağ silmeden önce okunur, ret sonradan yakalanamaz.
 export async function yapilmayacakAdimlariKapat(db: Db, bekleyenler: readonly IsEmriSatiri[]): Promise<void> {
@@ -994,6 +994,14 @@ async function emirdekiyleBirlestir(
   const tezgahi = (k: IsEmriGirdisi['kaynak']) => (k === null || k.tur === 'fason' ? null : `${k.tur}:${String(k.id)}`);
   const degisen = uydurulmus.filter((b) => { const eski = tezgahi(girdiler.get(b.adim.opNo)?.emir.kaynak ?? null); return eski !== null && eski !== tezgahi(b.adim.kaynak); }).map((b) => b.adim.opNo);
   return { satirlar: [...satirlar, ...(degisen.length > 0 ? [tezgahDegistiSatiri(degisen)] : []), ...(korunan > 0 ? [kaynakKorunduSatiri(korunan)] : [])], siparisli };
+}
+
+// Emirde rotadan ayrı duran (elle değiştirilmiş, eklenmiş ya da çıkarılmış) adım var mı; rota, adımların geldiği revizyonundur.
+export async function elleDegisenAdimlar(db: Db, adimlar: readonly IsEmriSatiri[], rota: readonly IsEmriGirdisi[]): Promise<boolean> {
+  const l = adimlar.filter((i) => !otomatikKontrolMu(i));
+  if (l.length !== rota.length || l.some((i) => !rota.some((r) => r.opNo === i.opNo))) return true;
+  const { satirlar } = await emirdekiyleBirlestir(db, [...rota], l, () => null, (i) => Promise.resolve(rota.find((r) => r.opNo === i.opNo)));
+  return satirlar.length > 0;
 }
 
 // UE-02 "emirlere uygula": rotanın yeni hâli güvenli kipte uygulanır. Başlamış ya da bitmiş iş emri korunur.

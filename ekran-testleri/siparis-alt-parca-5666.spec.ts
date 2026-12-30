@@ -1,7 +1,7 @@
-import type { Page } from '@playwright/test';
-import { expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
+import type { Page, Route } from '@playwright/test';
+import { ADRES, expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
 import { satisKaydiAc } from './satis-kayitlari.ts';
-import { ALT_PARCALI_ACILIS, ALT_PARCALI_ACILMIS, ONAY_UYARILARI, siparis } from './siparis-alt-parca-5666.veri.ts';
+import { ALT_PARCALI_ACILIS, ALT_PARCALI_ACILMIS, altParcaEksigi, ONAY_UYARILARI, siparis } from './siparis-alt-parca-5666.veri.ts';
 
 // 5666: onayda alt parçaların seçimi, uyarıların kalması ve "Proje ve emirler" sütunu; kayıt gerçektir (ORN-), ayrıntısı ve açılış cevabı sentetiktir; onay sunucuya gitmez.
 test.use({ hesap: 'ornek.yonetici' });
@@ -53,5 +53,48 @@ test('5666: "Proje ve emirler" emrin alt parça özetini yazar', async ({ page, 
   await tablo.scrollIntoViewIfNeeded();
   await expect(tablo.getByText('2 alt parça bu emirde, 1 alt parça stoktan')).toBeVisible();
   await expect(tablo.getByText('2 alt parça stoktan', { exact: true })).toBeVisible();
+  await tasmasiz(page);
+});
+
+// Örnek verideki taslak emir siparişe bağlıymış gibi okunur; ekleme sunucuya gitmez.
+async function emirAc(page: Page, ac: (yol: string) => Promise<void>, engel: string | null): Promise<number> {
+  const { emirler } = await (await page.request.get(`${ADRES}/api/uretim-emirleri`)).json() as { emirler: { id: number; durum: string; malzemeNo?: number | null; rotaBekliyor?: boolean }[] };
+  const id = emirler.find((e) => e.durum !== 'iptal' && e.malzemeNo != null && e.rotaBekliyor !== true)!.id;
+  const degistir = (ek: Record<string, unknown>) => async (r: Route) => {
+    const c = await r.fetch();
+    const g = await c.json() as { emir: object };
+    await r.fulfill({ response: c, json: { ...g, emir: { ...g.emir, ...ek } } });
+  };
+  await page.route(`**/api/uretim-emirleri/${String(id)}`, degistir({ durum: 'taslak' }));
+  await page.route(`**/api/adimli-emirler/${String(id)}`, degistir({ siparisSatiriId: 1 }));
+  await page.route(`**/api/rota/emirler/${String(id)}/alt-parcalar`, (r) => r.fulfill({ json: altParcaEksigi(engel) }));
+  await ac(`/uretim-emirleri/${String(id)}`);
+  return id;
+}
+
+for (const buyuk of [false, true]) {
+  test(`5666: emir sayfasında eksik alt parça yazar, pencereden eklenir${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    const id = await emirAc(page, ac, null);
+    let govde: unknown;
+    await page.route(`**/api/rota/emirler/${String(id)}/alt-parcalari-ekle`, (r) => { govde = r.request().postDataJSON(); return r.fulfill({ json: { uyarilar: [], kaynakRevizyon: { id: 1, harf: 'C' } } }); });
+    const serit = page.getByRole('status', { name: 'Emrin alt parçaları eksik' });
+    await expect(serit.getByText('2 alt parça bu emirde yok ve stok yetmiyor.')).toBeVisible();
+    await tasmasiz(page);
+    await serit.getByRole('button', { name: 'Alt parçaları ekle' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Alt parçaları ekle' });
+    await expect(pencere.getByRole('combobox')).toHaveCount(3);
+    await tasmasiz(page);
+    await pencere.getByRole('button', { name: '2 alt parçayı ekle' }).click();
+    await expect(pencere).toBeHidden();
+    expect(govde).toEqual({ surum: 1, secimler: [] });
+  });
+}
+
+test('5666: eklenemeyen emirde neden yazar, düğme yoktur', async ({ page, ac }) => {
+  await emirAc(page, ac, 'Emirde kayıt var: Malzeme talepleri.');
+  const serit = page.getByRole('status', { name: 'Emrin alt parçaları eksik' });
+  await expect(serit.getByText(/^Emirde kayıt var: Malzeme talepleri\./)).toBeVisible();
+  await expect(serit.getByRole('button')).toHaveCount(0);
   await tasmasiz(page);
 });

@@ -1,5 +1,5 @@
 import { siparisAyrintiSemasi } from '#paylasilan/sozlesme/siparisler.ts';
-import { siparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import { altParcaEkleDurumuCevabi, siparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 
 // 5666: alt parçalı siparişin sentetik cevapları (ORN-). İki montaj kalemi, bir rota bekleyen kalem; ikinci katta parça, öteki işlerin beklediği stok ve
 // emre giremeyen alt parça var.
@@ -51,3 +51,8 @@ export const ONAY_UYARILARI = [
   'Kalem 1: ORN-KOL-012 stoktan karşılanacak, 50 adet eksik.',
   'Kalem 2: ORN-KPK-014 alt parçası emre eklenemedi: rotası yürürlükte değil.',
 ];
+
+// Emir sayfasındaki "Alt parçaları ekle": engelsiz ve nedeni yazan iki hâl.
+export const altParcaEksigi = (engel: string | null) => altParcaEkleDurumuCevabi.parse({
+  durum: { eksik: 2, engel, surum: 1, revizyon: { id: 1, ad: 'Standart', harf: 'C' }, satir: ALT_PARCALI_ACILIS.satirlar[0], altParcaStogu: ALT_PARCALI_ACILIS.altParcaStogu },
+});
