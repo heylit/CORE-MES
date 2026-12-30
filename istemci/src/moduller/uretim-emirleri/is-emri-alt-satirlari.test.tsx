@@ -92,6 +92,26 @@ describe('4549/4659 liste satırının altında iş emirleri', () => {
     expect(['Planlanan makine / kişi', 'Seçilen makine / kişi'].map((b) => hucre(emirSatiri, b))).toEqual(['', '']);
   });
 
+  it('5657: planlanan başlangıç ve bitiş iş emrinin satırında; plansız işte Planlanmadı, dış işte gidiş ve dönüş, iptal ve okunamayan planda çizgi', async () => {
+    const [a, b] = ['2026-12-29T06:00:00.000Z', '2026-12-30T09:30:00.000Z'];
+    const satir = (id: number, ek: object) => ({ ...isEmri(id, id, 'Tornalama', null, 'bekliyor'), ...ek });
+    const FASON = { firma: null, gidis: null, donus: null };
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EMIR] } satisfies EmirlerCevabi),
+      'GET /adimli-emirler/1': () => json(200, { emir: { ...ayrinti.emir, isEmirleri: [
+        satir(10, { planBaslangic: a, planBitis: b }), satir(20, { planBaslangic: null, planBitis: null }), satir(30, { fason: FASON, planBaslangic: a, planBitis: null }),
+        satir(40, { kontrolDisi: true, planBaslangic: a, planBitis: b }), satir(50, { durum: 'iptal', planBaslangic: null, planBitis: null }), satir(60, {}),
+      ] } }),
+    });
+    ac([{ yol: '/uretim-emirleri', ekran: UretimEmirleri }], '/uretim-emirleri');
+    await screen.findByText('EM-1');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    const hucre = (r: HTMLElement, b2: string) => r.querySelector(`td[data-baslik="${b2}"]`)?.textContent;
+    expect((await isSatirlari()).map((r) => [hucre(r, 'Planlanan başlangıç'), hucre(r, 'Planlanan bitiş')])).toEqual([
+      ['29.12 09:00', '30.12 12:30'], ['Planlanmadı', 'Planlanmadı'], ['Gidiş 29.12 09:00', '—'], ['Gidiş 29.12 09:00', 'Dönüş 30.12 12:30'], ['—', '—'], ['—', '—'],
+    ]);
+  });
+
   it('4669: planda bölünmüş iş payları salt okunur yazılır; seçilen paylardan biriyse plandan farklı sayılmaz; bölünmemişte pay satırı yok', async () => {
     const k = (id: number, ad: string) => ({ tur: 'makine' as const, id, kod: null, ad });
     const paylar = [{ kaynak: k(70, 'Deneme Tezgah 1'), adet: 60 }, { kaynak: k(81, 'Deneme Tezgah 2'), adet: 40 }];
