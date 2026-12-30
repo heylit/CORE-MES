@@ -177,6 +177,8 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 @media (min-width: 1024px) { .tk-kf-iki:has(> .tk-kf-sira) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-5); } .tk-kf-iki > .tk-kf-sira li { grid-template-columns: minmax(0, 1.8fr) minmax(0, .6fr) auto; gap: var(--b-2); } }
 @media (pointer: coarse) { .tk-gorunum > button, .tk-suz > button { min-block-size: var(--dokunma); } .tk-sec { inline-size: var(--dokunma); } }
 @media (max-width: 1279px) { .tk-firma > :is(b, small) { white-space: normal; } }
+/* Alçak ekranda uzun ad ikinci satıra inmez: dördüncü kalem karar çubuğunun altında kalırdı. Ad ipucunda tam yazar. */
+@media (min-width: 1280px) and (max-height: 900px) { .tk-firma > b { display: block; white-space: nowrap; } }
 /* Telefonda iki kaydet düğmesi yan yana durur. Klavye açıkken yapışık başlık ve alt bölüm formu örtmesin: pencere bütünüyle kayar.
    Düzen odağa bağlanmaz: düğmeye dokununca odak alandan çıkar, düzen o anda değişirse düğme parmağın altından kaçar. */
 @media (max-width: 767px) {
