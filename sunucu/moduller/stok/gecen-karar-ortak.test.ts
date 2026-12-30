@@ -1,9 +1,11 @@
 // 5401'in stok denemelerinin ortak kurulumu: OP 10 ilk parça ister, parça kararını beklerken sonraki adımda sayılır. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
+import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { operatorUyariAyari } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { type Emir, isizCikar, type Yer } from './karar-eksisi-ortak.test.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -44,6 +46,20 @@ export function gecenKararOrtami(onek: string) {
     for (const e of [a, b]) for (const op of [10, 20]) await adimaBasla(e, op);
     return { a, b };
   };
+  // Verilen satır tutulurken işler sırayla başlar ve onu bekler; bırakılınca birlikte sürer. Hiçbiri hata almamalıdır.
+  const birlikte = async (tut: (db: Db) => Promise<unknown>, ...isler: (() => Promise<unknown>)[]): Promise<void> => {
+    const baslayan: Promise<unknown>[] = [];
+    await o().sahip.tx(async (db) => {
+      await tut(db);
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+      for (const is of isler) {
+        baslayan.push(is());
+        await kilitteBekleyenler(o().sahip, pid, baslayan.length);
+      }
+    });
+    await Promise.all(baslayan);
+  };
+  const emriTut = (e: Pick<Emir, 'id'>) => (db: Db) => db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
   // OP 10'un istasyonunda duran parçası stoktan elle, işin adı yazılmadan düşülür.
   const elleDus = async (e: Emir, adet: number, kaliteDurumu: KaliteDurumu): Promise<void> =>
     isizCikar(o().vt, { malzemeId: yer.hm, partiId: e.parti, konumId: e.ist.konum, statuId: statu.get(10)! }, adet, (await kisi('yonetici')).id, kaliteDurumu);
@@ -97,5 +113,5 @@ export function gecenKararOrtami(onek: string) {
   };
   const defter = async (): Promise<void> => assert.deepEqual(await o().vt.tek(
     `SELECT (SELECT count(*)::int FROM (${DEFTER_FARKI_SECIMI}) f) AS fark, (SELECT count(*)::int FROM stok_bakiye WHERE parti_id IS NOT NULL AND miktar < 0) AS eksi`), { fark: 0, eksi: 0 });
-  return { ...t, ac, adimaSay, ayarla, defter, elleDus, gecir, girisleri, hurdaSay, karisik, kararVer, ortakLot, sayimi, urunLotu, urunu, ustEmir, uyariyla, uygunsuzlukAc: t.ac, yerdeki };
+  return { ...t, ac, adimaSay, ayarla, birlikte, defter, elleDus, emriTut, gecir, girisleri, hurdaSay, karisik, kararVer, ortakLot, sayimi, urunLotu, urunu, ustEmir, uyariyla, uygunsuzlukAc: t.ac, yerdeki };
 }

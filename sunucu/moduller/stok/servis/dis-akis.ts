@@ -73,6 +73,7 @@ import type {
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
+import { numuneyiUygunsuzluktanReddet } from './uygunsuzluktan-red.ts';
 import {
   BIRLESTIRME_AKTARILMAZ,
   BIRLESTIRME_DOGRUDAN_SEVK,
@@ -310,16 +311,14 @@ export async function numuneKarariYansit(db: Db, g: NumuneKarariYansimasi): Prom
   if (g.karar === 'ret') {
     if ((t.aciklama ?? '').startsWith(NUMUNE_RED_NOTU)) return { red: bindenMetin(0n) };
     const gecen = await korumali(async () => {
+      await siraliKilitle(db, ...(['serbest', 'red'] as const).map((kaliteDurumu) => ({ malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu })));
       const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.hedefKonumId, t.partiId, t.statuId, 'serbest');
       const yolda = binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.hedefKonumId, t.partiId, t.statuId, 'serbest'));
       const bos = binde(b?.miktar ?? '0') - yolda;
-      const m = bos < miktar ? bos : miktar;
-      if (m <= 0n) return 0n;
-      await kaliteDegistir(db, g.kisiId, {
-        malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'red', miktar: m,
-        uretimEmriId: t.uretimEmriId, aciklama: `${NUMUNE_REDDI} · teslim ${t.no}${emirNo === '' ? '' : ` · emir ${emirNo}`}`,
-      });
-      return m;
+      const m = bos <= 0n ? 0n : bos < miktar ? bos : miktar;
+      const ret = { malzemeId: t.malzemeId, uretimEmriId: t.uretimEmriId, aciklama: `${NUMUNE_REDDI} · teslim ${t.no}${emirNo === '' ? '' : ` · emir ${emirNo}`}` };
+      if (m > 0n) await kaliteDegistir(db, g.kisiId, { ...ret, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'red', miktar: m });
+      return m + await numuneyiUygunsuzluktanReddet(db, g.kisiId, t, miktar - m, ret);
     });
     if (gecen === 0n) return { atlandi: 'Numunenin parçası teslim edildiği yerde serbest değil; ret stoğa yazılmadı.' };
     await sorgular.teslimeNotYaz(db, t.id, NUMUNE_RED_NOTU);

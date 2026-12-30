@@ -69,6 +69,8 @@ export const { kapanisNcrDurumu, kapanisOlcumDurumu } = servis;
 export { acikNcrPartileri } from './servis.ts';
 // 5385: açık bir uygunsuzluğun ayırdığı ya da kırmızı saydığı parçanın durduğu lotlar; kalkan lot reddi onları serbest bırakmaz (bağı kablolama kurar).
 export { acikKaydinKirmizisi } from './servis.ts';
+// 5565: bırakmayan kararla kapanmış uygunsuzluğun, lot reddiyle kırmızıyken saydığı parça; lot yeniden kabul edilince de kırmızı kalır (bağı kablolama kurar).
+export { kapaliKaydinSaydigi } from './servis.ts';
 // Karantina defteri (5383): stok kırmızı parçayı hangi uygunsuzluğun aldığını buradan okur; uygunsuzluk sürerken verilen kararın hareketlerini
 // aynı uygunsuzlukla buraya yazar (bağı kablolama kurar). Yetkiyi kararın ucu denetler.
 export { karantinaDefterineYaz, karantinaSahipleri } from './servis.ts';

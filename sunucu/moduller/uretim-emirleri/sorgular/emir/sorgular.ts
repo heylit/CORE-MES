@@ -3,6 +3,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { ACIK_EMIR_DURUMLARI, type BitenEmirlerSorgusu, type EmirDurumu, type EmirKaydi, type KayitOlayi, type SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
+import { HESAP } from '../gecis/sorgular.ts';
 import { ARAMA, AYIRMA_SATIRI, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 // Paralel adım (639): yazan komut adımı biliyorsa satır o adıma bağlanır; bilmiyorsa (eski çağrı) terminal iş emrine.
@@ -437,17 +438,6 @@ export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number |
   return satir?.yok ?? false;
 }
 
-// 5401: emrin bütün adım sayımları, kayıt sırasıyla. Hiçbir adımda karar bekleyen (verilmisler: beklemiş olan) ya da kararla reddedilen yoksa boş döner.
-export const gecisSayimlari = (db: Db, emirId: number, verilmisler: boolean): Promise<{
-  isEmriId: number; tur: 'saglam' | 'hurda' | 'karar_bekliyor' | 'red'; adet: number; kart: number | null; karar: boolean; ayirmaId: number | null;
-}[]> => db.sorgu(
-  `SELECT is_emri_id AS "isEmriId", tur, adet, refakat_partisi_id AS kart, karar_zamani IS NOT NULL AS karar, ayirma_id AS "ayirmaId"
-     FROM uretim_sayimi
-    WHERE emir_id = $1 AND is_emri_id IS NOT NULL
-      AND (SELECT COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0) > 0 OR COALESCE(bool_or(tur = 'red' AND duzeltme OR $2 AND tur = 'karar_bekliyor'), false)
-             FROM uretim_sayimi WHERE emir_id = $1 AND is_emri_id IS NOT NULL)
-    ORDER BY id`, [emirId, verilmisler]);
-
 // Karar bekleyen adet iş emri, istasyon, refakat partisi ve makine başına: sayım o anki terminal iş emrine yazılmıştır, sonuç satırı da aynı iş
 // emrine, aynı partiye ve aynı makineye gider (2009 b: reddedilen parça makine payında sayılmasın).
 export interface KararGrubu { isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; makineId: number | null }
@@ -505,36 +495,48 @@ export async function bitmisSaglamaEkle(db: Db, emirId: number, isEmriId: number
   );
 }
 
-const KAPANISI_TAMAM = `EXISTS (SELECT 1 FROM uretim_emirleri_kapanis k WHERE k.uretim_emri_id = e.id AND k.durum = 'tamam')`;
+// Emrin ya da katıldığı emrin kapanışı: ikisinde de sayım ve karar değişmez (1080 a).
+const KAPANMIS = (id: string) => `EXISTS (WITH RECURSIVE z(id) AS (SELECT ${id} UNION SELECT x.birlestigi_emir_id FROM z JOIN uretim_emri x ON x.id = z.id WHERE x.birlestigi_emir_id IS NOT NULL)
+            SELECT 1 FROM z JOIN uretim_emirleri_kapanis k ON k.uretim_emri_id = z.id AND k.durum = 'tamam')`;
+export const kapanmisMi = async (db: Db, emirId: number): Promise<boolean> => (await db.tek<{ kapanmis: boolean }>(`SELECT ${KAPANMIS('$1::int')} AS kapanmis`, [emirId]))!.kapanmis;
 // 4471 D3: Uyarır'la son adımı biten emrin karar bekleyeni Kalite Merkezi'nde kalır; bitmiş emirlerden yalnız bekleyeni olanlar. 5383: arşive alınan
-// emrin bekleyeni de öyledir, kararı verilebilir.
+// emrin, 5386: başka emre katılmış kolun bekleyeni de öyledir, kapanış tamamlanana kadar kararı verilebilir.
 export function kararBekleyenBitmisEmirleriGetir(db: Db): Promise<EmirSatiri[]> {
   return db.sorgu<EmirSatiri>(
-    `SELECT ${EMIR} FROM uretim_emri e WHERE (e.durum = 'bitti' OR (e.durum = 'iptal' AND NOT ${KAPANISI_TAMAM})) AND e.istasyon_id IS NOT NULL
+    `SELECT ${EMIR} FROM uretim_emri e WHERE (e.durum = 'bitti' OR (e.durum = 'iptal' AND NOT ${KAPANMIS('e.id')})) AND (e.istasyon_id IS NOT NULL OR e.birlestigi_emir_id IS NOT NULL)
         AND (SELECT COALESCE(sum(s.adet), 0) FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'karar_bekliyor') > 0
       ORDER BY e.id DESC`,
   );
 }
 
-// 5383: emirlerin adım başına karar bekleyen (ayrilan: ölçümle ayrılmış bölümü) ve kararla reddedilmiş adedi. Hatalı parça kurulunun reddi
-// bekleyenden düşmez, sayılmaz. verilebilir: karar yazılabilir; iki onayla kapanmış ya da istasyonu kalmamış (ana emre katılmış kol) emirde yazılamaz.
-// retler: ret kararları, anı mikrosaniye.
-export interface BekleyenKararSatiri { uretimEmriId: number; isEmriId: number | null; verilebilir: boolean; bekleyen: number; ayrilan: number; ret: number; retler: { adet: number; an: string }[] }
+// 5383: emirlerin ve hesabı onlarla birlikte yürüyenlerin (kok: hesabın kökü, 5386) adım başına karar bekleyen (ayrilan: ölçümle ayrılmış bölümü) ve
+// kararla reddedilmiş adedi. Hatalı parça kurulunun reddi bekleyenden düşmez, sayılmaz. verilebilir: karar yazılabilir; iki onayla kapanmış ya da başka
+// emre katılmadan istasyonu boşalmış emirde yazılamaz. retler: ret kararları, anı mikrosaniye.
+export interface BekleyenKararSatiri { kok: number; uretimEmriId: number; isEmriId: number | null; verilebilir: boolean; bekleyen: number; ayrilan: number; ret: number; retler: { adet: number; an: string }[] }
 export const bekleyenKararlariGetir = (db: Db, emirIdleri: readonly number[]): Promise<BekleyenKararSatiri[]> => db.sorgu(
-  `SELECT e.id AS "uretimEmriId", s.is_emri_id AS "isEmriId", e.istasyon_id IS NOT NULL AND NOT ${KAPANISI_TAMAM} AS verilebilir,
+  `WITH RECURSIVE ${HESAP('$1')}
+   SELECT h.kok, e.id AS "uretimEmriId", s.is_emri_id AS "isEmriId", (e.istasyon_id IS NOT NULL OR e.birlestigi_emir_id IS NOT NULL) AND NOT ${KAPANMIS('e.id')} AS verilebilir,
           COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS bekleyen,
           COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor' AND s.ayirma_id IS NOT NULL), 0)::int AS ayrilan,
           COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS ret,
           COALESCE(jsonb_agg(jsonb_build_object('adet', s.adet, 'an', (extract(epoch FROM COALESCE(s.karar_zamani, s.zaman)) * 1000000)::bigint::text)) FILTER (WHERE s.tur = 'red'), '[]') AS retler
-     FROM uretim_emri e JOIN uretim_sayimi s ON s.emir_id = e.id AND (s.tur = 'karar_bekliyor' OR (s.tur = 'red' AND s.duzeltme))
-    WHERE e.id = ANY($1::int[]) GROUP BY e.id, s.is_emri_id ORDER BY e.id, s.is_emri_id NULLS FIRST`, [[...emirIdleri]]);
+     FROM hesap h JOIN uretim_emri e ON e.id = h.id JOIN uretim_sayimi s ON s.emir_id = e.id AND (s.tur = 'karar_bekliyor' OR (s.tur = 'red' AND s.duzeltme))
+    GROUP BY h.kok, e.id, s.is_emri_id ORDER BY h.kok, e.id, s.is_emri_id NULLS FIRST`, [[...emirIdleri]]);
 
-// Emir düzeyinde (bütün iş emirleri): ilk parça kararı emrin bütün parçasına uygulanır.
+// Katılmış kolun istasyonu boştur; kararı verilirken son saydığı istasyon gösterilir.
+export const sonSayanIstasyon = async (db: Db, emirId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT istasyon_id AS id FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id DESC LIMIT 1', [emirId]))?.id ?? null;
+
+// Emir düzeyinde (bütün iş emirleri): ilk parça kararı emrin bütün parçasına uygulanır. 5386: emre katılmış kolların sayımı da emrindir.
 export function kararSayaclariGetir(db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kararBekliyor: number; red: number }[]> {
   return db.sorgu<{ emirId: number; kararBekliyor: number; red: number }>(
-    `SELECT emir_id AS "emirId", COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0)::int AS "kararBekliyor",
-            COALESCE(sum(adet) FILTER (WHERE tur = 'red'), 0)::int AS red
-       FROM uretim_sayimi WHERE emir_id = ANY($1::int[]) AND tur IN ('karar_bekliyor', 'red') GROUP BY emir_id`,
+    `WITH RECURSIVE birim(emir, id) AS (
+       SELECT x.id, x.id FROM unnest($1::int[]) x(id)
+       UNION
+       SELECT b.emir, k.id FROM birim b JOIN uretim_emri k ON k.birlestigi_emir_id = b.id)
+     SELECT b.emir AS "emirId", COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS "kararBekliyor",
+            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS red
+       FROM birim b JOIN uretim_sayimi s ON s.emir_id = b.id AND s.tur IN ('karar_bekliyor', 'red') GROUP BY b.emir`,
     [[...emirIdleri]],
   );
 }

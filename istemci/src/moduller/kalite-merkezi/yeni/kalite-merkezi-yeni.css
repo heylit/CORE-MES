@@ -13,6 +13,18 @@
 .tc-km-ust { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--b-2); justify-content: space-between; }
 .tc-km-ust > .tc-sekmeler { flex: 1 1 auto; min-width: 0; }
 .tc-km-ust-eylem { display: flex; gap: var(--b-2); align-items: center; margin-inline-start: auto; }
+/* 5631: Bakılacak işler sekmesi listesi okununca, sonradan gelir; geldiğinde düğmeler alta inip listeyi itmez. Sığmayan sekme şeritte kayar;
+   beş ve daha çok sekme dar bilgisayarda baştan kendi satırındadır. */
+@media (min-width: 1200px) {
+  .tc-km-ust { flex-wrap: nowrap; }
+  .tc-km-ust-eylem { flex: none; }
+}
+@media (min-width: 1200px) and (max-width: 1365px) {
+  .tc-km-ust > .tc-sekmeler:has(> .tc-sekme:nth-of-type(5)) > .tc-sekme { padding-inline: var(--b-2); }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .tc-km-ust > .tc-sekmeler:has(> .tc-sekme:nth-of-type(5)) { flex-basis: 100%; }
+}
 .tc-km-govde { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-content: start; min-width: 0; }
 .tc-km-atolye { font-size: var(--yazi-l); }
 .tc-km-atolye .tc-dugme { min-height: var(--dokunma-ana); }
