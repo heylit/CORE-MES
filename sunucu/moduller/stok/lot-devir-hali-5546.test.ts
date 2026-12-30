@@ -174,4 +174,35 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     assert.equal(liste, 'Parçayı çıkaran operasyonun numarası bu işte farklı.');
     assert.deepEqual([acik, v.durum, v.govde.mesaj?.endsWith(liste)], [false, 409, true], JSON.stringify(v.govde));
   });
+  test('numarası en büyük olmayan son operasyonu da bitirmiş lot bağlanmaz: son adımı bitirmiş', async () => {
+    const { k, lot } = await lotluIs();
+    await revizyonla(lot, k.id);
+    const hedef = (await t.ikinciEmir(k)).id;
+    await lotaSay(k.id, lot, 9);
+    await t.guncelle(k, ARAYA);
+    assert.equal((await t.uygula(hedef)).durum, 200);
+    for (let i = 0; i < 3; i += 1) await lotaSay(k.id, lot, 9);
+    await cizim(k.id); await cizim(hedef);
+    await kapa(k.id);
+    const v = await t.istek<{ mesaj: string }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: hedef });
+    assert.equal(v.durum, 409);
+    assert.match(v.govde.mesaj, /lot son adımı \(OP30\) bitirmiş/);
+  });
+  // Yan yana iki dal: Dal A malzeme yer, Dal B yemez. İşten yalnız lotun gerçekten geçtiği dalların malzemesi düşer.
+  for (const [ad, dallar, kalan] of [['yalnız öteki daldan', [['Dal B', 9]], ['18.000']], ['yalnız malzemeli daldan', [['Dal A', 9]], []], ['iki daldan da', [['Dal A', 9], ['Dal B', 9]], []], ['malzemeli daldan kısmen', [['Dal A', 4], ['Dal B', 9]], ['10.000']]] as const) test(`dallı rotada ${ad} geçmiş lot bağlanınca işe ayrılı kalan malzeme`, async () => {
+    const { k, lot } = await lotluIs();
+    await revizyonla(lot, k.id);
+    const hedef = (await t.ikinciEmir(k)).id;
+    await t.guncelle(k, [ARAYA[0]!, { ad: 'Dal A', ikinci: 2, dal: 'A', oncul: [10] }, { ad: 'Dal B', dal: 'B', oncul: [10] }, { ad: 'Birleş', oncul: [20, 30], birlesen: ['A', 'B'] }]);
+    assert.equal((await t.uygula(hedef)).durum, 200);
+    await t.o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, kalite_durumu, ilk_giris) SELECT $1, konum_id, 40, 'serbest', now() FROM stok_bakiye WHERE malzeme_id = $2 LIMIT 1", [k.ikinci, k.ham]);
+    await t.o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 18)', [k.ikinci, hedef]);
+    await lotaSay(k.id, lot, 9);
+    for (const [dal, adet] of dallar) await lotaSay(k.id, lot, adet, (await t.o().sahip.tek<{ o: number }>('SELECT op_no AS o FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND ad = $2', [k.id, dal]))!.o);
+    await cizim(k.id); await cizim(hedef);
+    await kapa(k.id);
+    const v = await t.istek('yonetici', 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: hedef });
+    assert.equal(v.durum, 200, JSON.stringify(v.govde));
+    assert.deepEqual((await t.o().sahip.sorgu<{ miktar: string }>('SELECT miktar FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND statu_id IS NULL AND miktar <> 0', [hedef, k.ikinci])).map((x) => x.miktar), kalan);
+  });
 });

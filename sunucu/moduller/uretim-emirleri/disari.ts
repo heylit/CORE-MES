@@ -2021,7 +2021,7 @@ export { type AcikEmirArzi, acikEmirCiktilari } from './acik-cikti.ts';
 export { projeyeBagliEmirVarMi } from './sorgular.ts';
 
 // 4620 D7a: üretim lotlarının son biten adımı (sağlam sayımı artıda kalan, rota sırası en büyük adım); stok lot listesi okur.
-export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
+export { type LotSonAdimiHam, lotlarinSaglami, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;

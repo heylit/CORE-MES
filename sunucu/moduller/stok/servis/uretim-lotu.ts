@@ -6,7 +6,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { besleyenIsler, bilesenIkameleri, bolunmeAilesi, butunOnculler, type EmirAdimi, emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, hataliKolKararlari, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { besleyenIsler, bilesenIkameleri, bolunmeAilesi, butunOnculler, type EmirAdimi, emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, hataliKolKararlari, isEmriOperasyonKimlikleri, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSaglami, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { beklemiyorIletisi } from '../artan-kurallar.ts';
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
@@ -921,7 +921,7 @@ export async function lotluSayimMi(db: Db, g: { uretimEmriId: number; ustEmirId:
 // Lotun son biten adımı (D7e Operasyon sütunu, D7d MRP): lotun kendi sağlam sayımı artıda kalan en ileri adım; kendi sayımı yoksa üst
 // lotundan (bölme, -K/-H/-W, devir) gelir. Birleşmiş lotun üstleri farklı adımdaysa adım belirsizdir (Risk D7a koşul 4): null ve işaret.
 export interface LotSonAdimi { sonAdim: { opNo: number; ad: string } | null; belirsiz: boolean }
-export async function lotSonAdimlari(db: Db, lotIdler: readonly number[]): Promise<Map<number, LotSonAdimi>> {
+async function lotlarinSoyu(db: Db, lotIdler: readonly number[]): Promise<{ ustler: Map<number, number[]>; idler: number[]; emirler: number[] }> {
   const ustler = new Map<number, number[]>();
   const hepsi = new Set(lotIdler);
   for (let yeni = [...hepsi]; yeni.length > 0;) {
@@ -933,7 +933,10 @@ export async function lotSonAdimlari(db: Db, lotIdler: readonly number[]): Promi
     }
   }
   const idler = [...hepsi];
-  const emirler = [...new Set((await sorgular.lotEmirleri(db, idler)).map((l) => l.uretimEmriId))];
+  return { ustler, idler, emirler: [...new Set((await sorgular.lotEmirleri(db, idler)).map((l) => l.uretimEmriId))] };
+}
+export async function lotSonAdimlari(db: Db, lotIdler: readonly number[]): Promise<Map<number, LotSonAdimi>> {
+  const { ustler, idler, emirler } = await lotlarinSoyu(db, lotIdler);
   const kendi = new Map((idler.length === 0 ? [] : await lotlarinSonAdimi(db, emirler, idler)).map((a) => [a.refakatPartisiId, a]));
   type Ara = { isEmriId: number; opNo: number; ad: string } | null | 'belirsiz';
   const anahtar = (x: Ara): number | null | 'belirsiz' => (x === null || x === 'belirsiz' ? x : x.isEmriId);
@@ -1418,7 +1421,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
   // Rezerve (Risk rezerve koşul 1-4): malzemeler artan, bakiyeden sonra. Lotun statülü stoğu başka açık emre ayrılmışsa durur (çift sayım);
   // kapalı eski emrin ayrımına dokunulmaz (açık emir ayrımı sayılmaz).
   const statululer = kaynaklar.filter((k) => k.statuId !== null);
-  const pay = await statusuzPay(db, hedefId, adim.opNo, d.adet);
+  const pay = await statusuzPay(db, lotId, hedefId, adim.opNo, d.adet);
   const rezerveMalzemeleri = [...new Set([...statululer.map((k) => k.malzemeId), ...pay.keys()])].sort((a, b) => a - b);
   for (const m of rezerveMalzemeleri) await sorgular.rezerveKilidi(db, m);
   const kayitlar: { malzemeId: number; statuId: number | null; uretimEmriId: number; tur: 'ayir' | 'kaldir'; miktar: bigint }[] = [];
@@ -1456,15 +1459,23 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
     uyari: [mal, devirUyarisi({ lotAdedi: d.adet, emirAdedi: hedef.adet, emirLotAdedi, eksikPay: eksikPay.map((e) => ({ ad: ad.get(e.malzemeId) ?? `#${String(e.malzemeId)}`, miktar: e.miktar })) })].filter((x) => x !== null).join(' '),
   };
 }
-// Hedef emrin, lotun bitirdiği adımlarda (son adım ve bütün öncülleri) lot adedi için statüsüz düşeceği girdi; sayımla aynı plandan (adimGirdiPayi).
-async function statusuzPay(db: Db, hedefId: number, sonOpNo: number | null, adet: number | null): Promise<Map<number, bigint>> {
+// Hedef emrin, lotun bitirdiği adımlarda lot adedi için statüsüz düşeceği girdi; sayımla aynı plandan (adimGirdiPayi). Son adım ve bütün öncülleri
+// tam adetle; yan yana dalların son adıma bağlı olmayanı lotun (ve geldiği lotların) orada sayılmış adediyle, operasyonun kimliğiyle eşlenerek.
+async function statusuzPay(db: Db, lotId: number, hedefId: number, sonOpNo: number | null, adet: number | null): Promise<Map<number, bigint>> {
   const pay = new Map<number, bigint>();
   if (sonOpNo === null || adet === null || adet <= 0) return pay;
   const adimlar = siraliAdimlar(await emirAdimlari(db, [hedefId])), son = adimlar.find((a) => a.opNo === sonOpNo);
   if (son === undefined) return pay;
   const onculler = butunOnculler(adimlar, son);
-  for (const a of adimlar.filter((x) => x === son || onculler.has(x.id))) {
-    for (const k of (await adimGirdiPayi(db, hedefId, a.id, adet)) ?? []) {
+  const { idler, emirler } = await lotlarinSoyu(db, [lotId]);
+  const sayilan = await lotlarinSaglami(db, emirler, idler);
+  const operasyonlar = await isEmriOperasyonKimlikleri(db, [...adimlar.map((a) => a.id), ...sayilan.map((x) => x.isEmriId)]);
+  const operasyon = (id: number) => operasyonlar.get(id) ?? null;
+  for (const a of adimlar) {
+    const gecen = a === son || onculler.has(a.id) ? adet
+      : Math.min(adet, sayilan.reduce((t, x) => t + (operasyon(a.id) !== null && operasyon(x.isEmriId) === operasyon(a.id) ? x.saglam : 0), 0));
+    if (gecen === 0) continue;
+    for (const k of (await adimGirdiPayi(db, hedefId, a.id, gecen)) ?? []) {
       if (k.statuId === null && k.miktar > 0n) pay.set(k.malzemeId, (pay.get(k.malzemeId) ?? 0n) + k.miktar);
     }
   }
