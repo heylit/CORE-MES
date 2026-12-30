@@ -850,7 +850,7 @@ test('Kayıtlar 4401 D2: Kaydı düzelt önceki değerlerle dolu, yalnız kişi 
   await expect(pencere.getByLabel('Sağlam')).toHaveValue('40');
   await resim4401(page, 'kayit-duzelt');
   await pencere.getByLabel('Üreten').selectOption('8');
-  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
+  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz (1 eksik)' }).click();
   await expect(pencere.getByText('Düzeltme nedenini yazın.')).toBeVisible();
   expect(istekler).toEqual([]);
   await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN yanlış kişi');
@@ -893,7 +893,7 @@ test('Kayıtlar 4401 D2: başka emir seçilince adım sıfırlanır, doğru emri
   await pencere.getByLabel('Emir').selectOption('9');
   await expect(pencere.getByLabel('Adım')).toHaveValue('');
   await pencere.getByLabel(/Düzeltme nedeni/).fill('ORN yanlış emir');
-  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz', exact: true }).click();
+  await pencere.getByRole('button', { name: 'Düzeltmeyi yaz (1 eksik)' }).click();
   await expect(pencere.getByText('Adımı seçin.')).toBeVisible();
   await pencere.getByLabel('Adım').selectOption('41');
   // Yazınca seçenekler yeniden okunur; o okumada satırın adımı artık bitmiş (seçeneklerde yok).

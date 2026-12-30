@@ -11,6 +11,7 @@
 /* Yarım genişliğe sığmayan tarihin yılı takvim simgesinin altında kalıyordu; büyük yazılı telefonda tarih ve saat alt altadır. */
 @container ozetli-form-ana (max-width: 18rem) {
   .tc-ozf .tc-ozf-alanlar.tc-ue-zaman { grid-template-columns: minmax(0, 1fr); }
+  .tc-ozf .tc-ue-duzelt > :is([data-git='baslangic'], [data-git='bitis']) { grid-column: 1 / -1; }
 }
 .tc-ue-bilgi { min-width: 0; }
 .tc-ue-kalan { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
