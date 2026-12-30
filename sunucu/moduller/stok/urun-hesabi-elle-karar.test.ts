@@ -57,6 +57,25 @@ describe('5610 elle kırmızı ve sonraki karar (gerçek PostgreSQL)', { timeout
     [`${YEDI} R3 30-3 20x3 20?3 30+3 20ret`, [4, 0, 3]],
     [`${YEDI} R3 20x3 10+3 20?6 30+3 20ret`, [4, 0, 6]],
   ]));
+  // Düzgün sıralı, ham maddesi depodan gelen iş ürün hesabının dışındadır; ret orada stoktaki kırmızıdan düşer.
+  test('5635: onaylanmış partinin elle kırmızısı, sonraki partinin reddi yerine geçmez', async () => {
+    for (const lotlu of [false, true]) for (const [olaylar, urun] of [
+      ['10+1 20?1 30+1 R1 20onay 10+2 20?2 30+2 K2 20ret', [0, 0, 3]],
+      ['10?1 20+1 30+1 R1 10onay 10+2 20?2 30+2 K2 20ret', [0, 0, 3]],
+      ['10+2 20?2 30+2 R2 20onay 10+2 20?2 30+2 K1 20ret', [0, 0, 4]],
+      ['10+3 20?3 30+3 R1 20onay 10+2 20?2 30+2 K2 20ret 10+1 20+1 30+1', [3, 0, 3]],
+      ['10+2 20?2 30+2 R1 20ret 10+2 20?2 30+2 K2 20ret', [0, 0, 4]],
+      ['10+2 20?2 30+2 R2 20onay A1 10+2 20?2 30+2 K2 20ret', [1, 0, 3]],
+      ['10+2 20?2 30+2 R2 20onay 10+2 20?2 30+2 K2 20onay', [2, 0, 2]],
+      ['10+3 20?3 30+3 R1 20onay A1 10+3 20?3 30+3 R3 20ret', [3, 0, 3]],
+      ['10+3 20?3 30+3 R2 20onay A1 10+3 20?3 30+3 R1 20ret', [2, 0, 4]],
+    ] as const) for (const elle of [false, true]) {
+      const e = await ac(lotlu ? { lotlu } : {});
+      if (elle) await elleVer(e, 35);
+      assert.deepEqual(await kos(e, olaylar), urun, `${olaylar}${lotlu ? ', lot akışı' : ''}${elle ? ', elle verilen' : ''}`);
+    }
+    await denge();
+  });
   test('K10: ölçümle ayrılmış parça beklerken verilen karar sınır sayılmaz, son bekleyen çözülünce sayılır', async () => {
     for (const [ilk, elle, urun] of [['onay', 4, [3, 0, 6]], ['ret', 4, [3, 0, 6]], ['onay', 7, [0, 0, 9]], ['ret', 7, [0, 0, 9]], ['ret', 0, [3, 0, 6]], ['onay', 0, [7, 0, 2]]] as const) {
       const e = await elleVerilen();

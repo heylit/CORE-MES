@@ -36,7 +36,8 @@ export function elleCevrilen(cevrilenler: readonly ElleCevirme[], kararlar: read
       const c = cevrilenler[i]!;
       if (c.onay) onaylandi = true;
       cikan += c.cikan;
-      kirmizi += c.kirmizi;
+      // Onaydan sonra kabul edilen eski kırmızı, sonraki partinin kırmızısını eksiltmez: beklerden çıkmamıştır (cikan 0).
+      kirmizi = c.cikan === 0n && !c.onay ? arti(kirmizi + c.kirmizi) : kirmizi + c.kirmizi;
     }
   };
   for (const k of kararlar) {

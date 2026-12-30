@@ -26,10 +26,11 @@ export interface HesaptakiParca { kart: number | null; hal: 'serbest' | 'bekleye
 // İşin o hâlde stokta bulunan payı, adetle. yolda: serbestinden yola çıkmış. uygunsuzlukta: serbestken uygunsuzluğa alınmış; bekleyenken alınmış
 // olan bekleyendedir. giriste: fasondan bu hâlde dönmüş, giriş kontrolünü bekleyen. acik: teslim alınmadan sayıldığı için eksiye yazılmış.
 // tekKalitede: önceki adımın kararı beklenirken sağlamı da bekler yazılmış sayımlar (eski ürün girişi). net: işin hareketlerine göre burada,
-// atlananNet: buradan sonraki sayılmayan adımlarda (fason, kontrol) kalan; sıfırın altına inebilir.
+// atlananNet: buradan sonraki sayılmayan adımlarda (fason, kontrol) kalan; sıfırın altına inebilir. yersizRed: kırmızının, elle alınıp kendi partisi
+// onaylanmış kadarı; hesap onu sağlam bilir, başka partinin reddi yerine geçmez (5635).
 export interface StoktakiPay {
   bekleyen: number; serbest: number; yolda: number; uygunsuzlukta: number; giriste: number; red: number; acik: number; tekKalitede: number;
-  net: number; atlananNet: number;
+  net: number; atlananNet: number; yersizRed?: number;
 }
 // malzemesiBekleyen: karardan sonraki adımlarda, kararını bekleyen malzemeyle (yan malzeme, üst emrin parçası) yapılmış olabilecek adet.
 // ilerideBekleyen: buradan ileri geçmiş, karardan sonra da buradaki kararını bekleyen (yan yana sayan partilerde birinin kullandığı öteki parça).
@@ -52,11 +53,12 @@ export const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const topla = (l: readonly HesaptakiParca[], uyar: (p: HesaptakiParca) => boolean): number => l.reduce((t, p) => t + (uyar(p) ? p.adet : 0), 0);
 const bekleyeni = (l: readonly HesaptakiParca[]): number => topla(l, (p) => p.hal === 'bekleyen');
 const birliktesi = (l: readonly HesaptakiParca[]): number => topla(l, (p) => p.hal === 'serbest' && p.birlikte);
-const serbesti = (s: StoktakiPay): number => s.serbest + s.yolda + s.uygunsuzlukta + s.giriste - s.acik;
+const serbesti = (s: StoktakiPay): number => s.serbest + s.yolda + s.uygunsuzlukta + s.giriste - s.acik + (s.yersizRed ?? 0);
+const reddi = (s: StoktakiPay): number => s.red - (s.yersizRed ?? 0);
 
 // Hesabın uzlaştırılacağı adetler.
 export const stoktaDuran = (s: StoktakiPay): Omit<StoktaDuran, 'adimlar'> =>
-  ({ serbest: serbesti(s), bekleyen: s.bekleyen, red: s.red, eksi: arti(-serbesti(s)), tekKalitede: s.tekKalitede, net: s.net, atlananNet: s.atlananNet });
+  ({ serbest: serbesti(s), bekleyen: s.bekleyen, red: reddi(s), eksi: arti(-serbesti(s)), tekKalitede: s.tekKalitede, net: s.net, atlananNet: s.atlananNet });
 
 function kartlarina({ once, sonra }: HalHesabi, adet: number): HalKarari['kararlar'] {
   const kartlar = new Map<number | null, number>();
@@ -83,13 +85,13 @@ export function kararDagilimi(haller: readonly HalHesabi[], { ret, birebir, kala
     const bos = arti(stok.bekleyen - kalan - bekler - (birlikte - cozulen)), bulunan = Math.min(artan, bos), beklemeyen = Math.min(cozulen + karsilik - bekler, bos - bulunan);
     // Malzemesinin kararını bekleyenlerden de artan: yalnız bu kadarı serbest kalabilir.
     const birakilir = arti(bos - (ret ? bulunan : 0) - malzemesiBekleyen), karara = ret ? bulunan : Math.min(bulunan, birakilir), serbeste = Math.min(beklemeyen, birakilir - (ret ? 0 : karara));
-    // artik: hesaba göre burada kararı verilecek de bekleyecek de olmayan. reddi: onun reddedilmiş olanı (ara adımın sayımı sonradan azaltılmışsa);
+    // artik: hesaba göre burada kararı verilecek de bekleyecek de olmayan. olabilir: onun reddedilmiş olanı (ara adımın sayımı sonradan azaltılmışsa);
     // hesabın görmediği bir kararı bekliyor olabilirse bekler kalır, yoksa kırmızıya alınır.
-    const redde = topla(once, (p) => p.hal === 'red'), artik = arti(bos - bulunan - beklemeyen), reddi = Math.min(artik, arti(redde - stok.red));
+    const redde = topla(once, (p) => p.hal === 'red'), artik = arti(bos - bulunan - beklemeyen), olabilir = Math.min(artik, arti(redde - reddi(stok)));
     return {
-      h, karara, serbeste, kuskulu: kalanKarar === 'bilinmiyor' ? 0 : reddi, malzemesiniBekler: bulunan - karara, redde, eksik: artan - bulunan,
-      sahipsiz: Math.min(artik - reddi, ret ? Infinity : birakilir - karara - serbeste),
-      fazlaRed: arti(stok.red - redde), fazlaSerbest: arti(serbesti(stok) - topla(once, (p) => p.hal === 'serbest') + birlikte),
+      h, karara, serbeste, kuskulu: kalanKarar === 'bilinmiyor' ? 0 : olabilir, malzemesiniBekler: bulunan - karara, redde, eksik: artan - bulunan,
+      sahipsiz: Math.min(artik - olabilir, ret ? Infinity : birakilir - karara - serbeste),
+      fazlaRed: arti(reddi(stok) - redde), fazlaSerbest: arti(serbesti(stok) - topla(once, (p) => p.hal === 'serbest') + birlikte),
     };
   });
   const sahipsizdenAl = (p: (typeof planlar)[number], enCok: number): number => {

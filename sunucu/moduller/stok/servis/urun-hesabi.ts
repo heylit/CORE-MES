@@ -51,13 +51,19 @@ async function urununDurani(db: Db, { uretimEmriId, urunNo }: IsinUrunu): Promis
 }
 // red: ürüne yazılmış sayılan. bekleyen: üründe kararını bekler sayılan. Kalitenin elle sonuca bağladığı ikisinden birinin içindedir; karardan sonra hiçbirinin
 // yerine geçmeyen kırmızısı fazla'dır.
-async function urundekiKusur(db: Db, { uretimEmriId, urunNo }: IsinUrunu, hedef: UrunHedefi, duran: Duran): Promise<GirdiKusuru & { fazla: bigint }> {
+async function elleSayilan(db: Db, { uretimEmriId, urunNo }: Pick<IsinUrunu, 'uretimEmriId' | 'urunNo'>): Promise<GirdiKusuru & { fazla: bigint }> {
   const cevrilenler = await sorgular.urundeElleCevrilenler(db, { uretimEmriId, urunNo, basliklar: [sorgular.URETIM_SAYIMI, KARAR, OLCUM_KARARI, KUSURLU_GECIS], onay: `${KARAR} onay` });
   const cevrilen = cevrilenler.map((c) => ({ zaman: BigInt(c.zaman), cikan: binde(c.cikan), kirmizi: binde(c.kirmizi), onay: c.onay }));
   const sayilan = elleCevrilen(cevrilen,
     cevrilenler.every((c) => c.onay) ? [] : (await kararAnlari(db, uretimEmriId)).map((k) => ({ ...k, zaman: BigInt(k.zaman), ret: BigInt(k.ret) * 1000n })),
-  ), elle = elleninYeri(sayilan, hedef, duran.bekleyen), fazla = elleCevrilen(cevrilen, []).red - sayilan.red;
-  return { fazla: fazla > 0n ? fazla : 0n, red: binde(await sorgular.urununYazilmisReddi(db, { uretimEmriId, urunNo, kararlar: [ILK_PARCA_RETI, OLCUM_KARARI] })) + elle.red, bekleyen: duran.bekleyen + elle.bekleyen };
+  ), fazla = elleCevrilen(cevrilen, []).red - sayilan.red;
+  return { ...sayilan, fazla: fazla > 0n ? fazla : 0n };
+}
+// Düzgün sıralı iş hesabın dışındadır ama elle kırmızının yeri orada da aynıdır.
+export const yersizKirmizi = async (db: Db, uretimEmriId: number, urunNo: number): Promise<number> => adedi((await elleSayilan(db, { uretimEmriId, urunNo })).fazla);
+async function urundekiKusur(db: Db, isin: IsinUrunu, hedef: UrunHedefi, duran: Duran): Promise<GirdiKusuru & { fazla: bigint }> {
+  const { fazla, ...sayilan } = await elleSayilan(db, isin), elle = elleninYeri(sayilan, hedef, duran.bekleyen), { uretimEmriId, urunNo } = isin;
+  return { fazla, red: binde(await sorgular.urununYazilmisReddi(db, { uretimEmriId, urunNo, kararlar: [ILK_PARCA_RETI, OLCUM_KARARI] })) + elle.red, bekleyen: duran.bekleyen + elle.bekleyen };
 }
 const hedefi = (isin: IsinUrunu, gecis: AdimGecisi, yansiyan: bigint | null): UrunHedefi => urunHedefi(gecis.sayilanlar(isin.sonAdim), yansiyan);
 

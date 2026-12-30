@@ -20,7 +20,7 @@ import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi }
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
-import { rettedeRedineYetistir } from './urun-hesabi.ts';
+import { rettedeRedineYetistir, yersizKirmizi } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
 
 // ---- Kalite kararı (131 b, 136 a) ----------------------------------------------------------------------------------------------
@@ -259,6 +259,8 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     isleyiciler.set(h, i);
     stok.set(h, await stoktaOku(db, h, i, { sahip, gecis, teslimler: teslimler.get(h)!, karantina }));
   }
+  const urunHali = haller.find((h) => h.malzemeId === urunun.malzemeNo), urundeki = urunHali === undefined ? undefined : stok.get(urunHali)!.pay;
+  if (ret && sahip.uyeler.length === 1 && urundeki !== undefined && urundeki.red > 0) urundeki.yersizRed = Math.min(urundeki.red, await yersizKirmizi(db, sahip.kok, urunun.malzemeNo!));
   gecis.uzlastir(haller.map((h) => ({ adimlar: h.adimlar, ...stoktaDuran(stok.get(h)!.pay) })));
   const once = gecis.yerler();
   await g.isle();
