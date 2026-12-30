@@ -1394,6 +1394,7 @@ export {
   parcaninUgramadigiAdimlar,
   parcayiBirakanEmirler,
   parcayiUsttenAlanKollar,
+  planlamaKoluVar,
 } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
