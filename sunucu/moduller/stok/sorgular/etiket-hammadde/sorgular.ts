@@ -25,16 +25,22 @@ export const emirlerinCektigiLotlar = (db: Db, emirIdler: readonly number[], mal
 // adıyla başka istasyona gitmedir. Dönüş emirsiz yazılabildiği için lotun bütün hareketleri gelir; kime ait olduğunu kural bulur
 // (uretimdeKalanlar).
 export interface VerisHareketi { emirId: number | null; malzemeId: number; partiId: number; hedefPartiId: number; miktar: string; uretimden: boolean; uretime: boolean }
-export const verilenLotlarinHareketleri = (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[], uretimYerleri: readonly string[]): Promise<VerisHareketi[]> => db.sorgu(
-  `WITH isin AS (
-     SELECT DISTINCT x.parti FROM stok_hareketi h CROSS JOIN LATERAL (VALUES (h.parti_id), (h.hedef_parti_id)) x(parti)
-      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = ANY($2::int[]) AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND x.parti IS NOT NULL)
+const VERIS_HAREKETLERI = (isin: string): string => `WITH RECURSIVE isin(parti) AS (${isin})
    SELECT h.uretim_emri_id AS "emirId", h.malzeme_id AS "malzemeId", h.parti_id::int AS "partiId", COALESCE(h.hedef_parti_id, h.parti_id)::int AS "hedefPartiId", h.miktar::text AS miktar,
-          k.tur = ANY($3::text[]) AS uretimden, v.tur = ANY($3::text[]) AS uretime
+          k.tur = ANY($1::text[]) AS uretimden, v.tur = ANY($1::text[]) AS uretime
      FROM isin JOIN stok_hareketi h ON h.parti_id = isin.parti JOIN stok_konum k ON k.id = h.kaynak_konum_id JOIN stok_konum v ON v.id = h.hedef_konum_id
     WHERE h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL AND ${GECERLI}
-      AND ((k.tur = ANY($3::text[])) <> (v.tur = ANY($3::text[])) OR (k.tur = ANY($3::text[]) AND (h.hedef_parti_id <> h.parti_id OR h.uretim_emri_id IS NOT NULL)))
-    ORDER BY h.id`, [[...emirIdler], [...malzemeIdler], [...uretimYerleri]]);
+      AND ((k.tur = ANY($1::text[])) <> (v.tur = ANY($1::text[])) OR (k.tur = ANY($1::text[]) AND (h.hedef_parti_id <> h.parti_id OR h.uretim_emri_id IS NOT NULL)))
+    ORDER BY h.id`;
+export const verilenLotlarinHareketleri = (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[], uretimYerleri: readonly string[]): Promise<VerisHareketi[]> => db.sorgu(
+  VERIS_HAREKETLERI(`SELECT DISTINCT x.parti FROM stok_hareketi h CROSS JOIN LATERAL (VALUES (h.parti_id), (h.hedef_parti_id)) x(parti)
+      WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND x.parti IS NOT NULL`),
+  [[...uretimYerleri], [...emirIdler], [...malzemeIdler]]);
+// Lotların ve ayrıldıkları lotların hareketleri: üretimde bölünen lotun işi, ayrıldığı lotun girişinden bilinir.
+export const lotlarinVerisHareketleri = (db: Db, partiIdler: readonly number[], uretimYerleri: readonly string[]): Promise<VerisHareketi[]> => db.sorgu(
+  VERIS_HAREKETLERI(`SELECT x::bigint FROM unnest($2::bigint[]) x
+      UNION SELECT h.parti_id::bigint FROM isin JOIN stok_hareketi h ON h.hedef_parti_id = isin.parti WHERE h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.parti_id IS NOT NULL`),
+  [[...uretimYerleri], [...partiIdler]]);
 
 // Partinin geldiği asıl lotlar, partinin kendisi üretim lotu değilse o da dahil. Üretim lotu kartının lotuna iner: üst kartları, ona
 // birleşenler ve soyu. Asıl lotta durur. gkkyeGirdi: mal kabul GKK'ya gönderdiyse doğru, kabul kaydı yoksa null. uretildi: lot bizim üretimimiz.

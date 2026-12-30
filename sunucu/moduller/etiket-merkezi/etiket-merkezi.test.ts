@@ -607,8 +607,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.equal(kimlikOf((rc.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), `UE:${e.id}`);
     const metinler = rc.onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
     assert.ok(metinler.includes('KARAR BEKLİYOR'), metinler.join(' | '));
-    assert.ok(metinler.includes('OP 10 Torna'), metinler.join(' | '));
-    assert.ok(metinler.includes('2 adet · Ölçü dışı'), metinler.join(' | '));
+    assert.ok(metinler.includes('OP 10') && metinler.includes('Torna'), metinler.join(' | '));
+    assert.ok(metinler.includes('2 adet') && metinler.includes('HATALI Ölçü dışı'), metinler.join(' | '));
+    // 5702: işin projesi; malzemesi verilmemiş işte ham madde lotu ve GKK'sı uydurulmaz, nedeni yazar.
+    assert.ok(metinler.some((m) => m.endsWith('· Deneme proje')) && metinler.includes('Lot bilinmiyor İşe malzeme verilmemiş') && metinler.includes('Bulunamadı Ham madde lotu bilinmiyor'), metinler.join(' | '));
     assert.ok(metinler.some((m) => m.endsWith('18.10.2026 10:42')), 'zaman tesis saatiyle');
     assert.equal((await al(yonetici, `/etiket-merkezi/sablonlar/lot-100x50/kayit-cikti?dil=zpl&dpi=203&tur=hatali-parca&id=${kayit}`)).statusCode, 400, 'lot şablonu hatalı parça basmaz');
     assert.equal((await al(yetkisiz, adres('hatali-parca-100x50', String(kayit)))).statusCode, 403);
@@ -620,27 +622,27 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const k = (await al(yonetici, adres('hatali-parca-100x50', String(kayit)))).json() as KayitCiktiCevabi;
     const kararli = k.onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
     assert.ok(kararli.includes('HURDA'), kararli.join(' | '));
-    assert.ok(kararli.some((m) => m.includes('NCR NCR-7')), kararli.join(' | '));
+    assert.ok(kararli.some((m) => m.endsWith(' NCR-7')), kararli.join(' | '));
 
     // 4694: hatalı parçanın kendi lotu etikette; lot akışındaki emirde lotu ayrılmamış kayıt bunu yazar, akış dışındaki emirde satır yok.
     const lotSatiri = async (sablon = 'hatali-parca-100x50'): Promise<string[]> => {
       const m = ((await al(yonetici, adres(sablon, String(kayit)))).json() as KayitCiktiCevabi).onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
-      return [m.includes('LOT') ? 'LOT' : '', ...m.filter((x) => x.startsWith('UL-') || x === 'Lot ayrılmadı')];
+      return m.filter((x) => x.startsWith('UL-') || x === 'Lot ayrılmadı');
     };
-    assert.deepEqual(await lotSatiri(), ['']);
+    assert.deepEqual(await lotSatiri(), []);
     await sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [e.id, yoneticiId]);
-    assert.deepEqual(await lotSatiri(), ['LOT', 'Lot ayrılmadı']);
+    assert.deepEqual(await lotSatiri(), ['Lot ayrılmadı']);
     const lotAc = async (sira: number, no: string, kok: number | null, ek: string | null, hatali: number | null): Promise<number> => (await sahip.tek<{ id: number }>(
       `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, adet, lot_no, kok_refakat_partisi_id, ek, hatali_kaydi_id)
        VALUES ($1, $2, $3, $4, 2, $5, $6, $7, $8) RETURNING id`, [e.id, sira, e.malzemeNo, yoneticiId, no, kok, ek, hatali]))!.id;
     const kok = await lotAc(1, 'UL-2699001', null, null, null);
     const kLot = await lotAc(2, 'UL-2699001-K1', kok, 'K1', kayit);
-    assert.deepEqual(await lotSatiri(), ['LOT', 'UL-2699001-K1']);
-    assert.deepEqual(await lotSatiri('hatali-parca-100x100'), ['LOT', 'UL-2699001-K1'], 'kare etiket');
-    assert.deepEqual(await lotSatiri('hatali-parca-100x50-tam'), ['LOT', 'UL-2699001-K1'], 'tam bilgi yerleşimi');
+    assert.deepEqual(await lotSatiri(), ['UL-2699001-K1']);
+    assert.deepEqual(await lotSatiri('hatali-parca-100x100'), ['UL-2699001-K1'], 'kare etiket');
+    assert.deepEqual(await lotSatiri('hatali-parca-100x50-tam'), ['UL-2699001-K1'], 'tam bilgi yerleşimi');
     const hLot = await lotAc(3, 'UL-2699001-H1', kok, 'H1', null);
     await sahip.sorgu("INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, 'hurda', 2, $3)", [kLot, hLot, yoneticiId]);
-    assert.deepEqual(await lotSatiri(), ['LOT', 'UL-2699001-H1'], 'karardan sonra doğan lot');
+    assert.deepEqual(await lotSatiri(), ['UL-2699001-H1'], 'karardan sonra doğan lot');
 
     const dosya = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === DOSYA.ad);
     assert.ok(dosya);
@@ -713,7 +715,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(rc.eksikler, [2147483007]);
     assert.equal(kimlikOf((rc.onizleme.find((o) => o.tur === 'kod') as { veri: string } | undefined)?.veri), `LOT:${(await sahip.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [lot.p]))!.l}`);
     const ilk = metinler(rc);
-    assert.ok(ilk.includes('SERBEST'), ilk.join(' | '));
+    assert.ok(ilk.includes('SERBEST Kullanılabilir'), ilk.join(' | '));
     assert.ok(ilk.includes('Gerekmez'), `GKK'ya girmeyen mal kabulde GKK satırı "Gerekmez": ${ilk.join(' | ')}`);
     assert.ok(ilk.some((m) => m.includes('MK-')), ilk.join(' | '));
     // 4602: varsayılan 100x100 kare de aynı ortak malzeme etiketidir: bakiye başına, aynı alanlar.
@@ -729,7 +731,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
       assert.equal(d.statusCode, 200, d.body);
       return metinler(d.json() as KayitCiktiCevabi);
     };
-    assert.ok((await durum(bekleyen)).includes('KARAR BEKLİYOR'), 'GKK\'ya girmeyen satırda karar bekleyen bakiye MAL KABUL değildir');
+    assert.ok((await durum(bekleyen)).some((m) => m.startsWith('KARAR BEKLİYOR')), 'GKK\'ya girmeyen satırda karar bekleyen bakiye MAL KABUL değildir');
     // Satın alma mal kabulü GKK isteyen kartı (hammadde varsayılanı) karantinaya, karar bekliyor alır: ilk etiket MAL KABUL. Tedarikçi
     // siparişin tedarikçisidir; satın almanın tabloları test kaydı olarak doğrudan açılır, fiyat girilmez.
     await sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ETK-KRN', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
@@ -747,14 +749,14 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const g = await al(yonetici, adres('malzeme-etiketi-100x50', 'mal-kabul', String((alis.json() as { belge: { id: number } }).belge.id)));
     assert.equal(g.statusCode, 200, g.body);
     const gkkli = metinler(g.json() as KayitCiktiCevabi);
-    assert.ok(gkkli.includes('MAL KABUL') && gkkli.includes('Bekliyor') && gkkli.includes('Deneme Tedarikçi'), gkkli.join(' | '));
+    assert.ok(gkkli.includes('MAL KABUL') && gkkli.includes('Bekliyor') && gkkli.some((m) => m.startsWith('Deneme Tedarikçi')), gkkli.join(' | '));
     // 4475 D6: ortak malzeme etiketi; GKK isteyen mal kabulde SONRAKİ GKK. 4645: GKK'ya girmeyen, kabul alanındaki kullanılabilir lot DEPO KABUL'e gider.
-    assert.ok(gkkli.includes('MALZEME ETİKETİ') && gkkli.includes('SONRAKİ →') && gkkli.includes('GKK') && gkkli.some((m) => /^MAL KABUL · MK-/.test(m)), gkkli.join(' | '));
+    assert.ok(gkkli.includes('MALZEME ETİKETİ') && gkkli.includes('SONRAKİ') && gkkli.includes('GKK') && gkkli.some((m) => /^MK-\d+$/.test(m)), gkkli.join(' | '));
     assert.ok(ilk.includes('DEPO KABUL'), ilk.join(' | '));
-    // 4647: 100x100 nereden geldiğini siparişin numarasıyla basar (GİRİŞ: gün · mal kabul · sipariş no); 100x50'de bu satır yok.
+    // 4647: iki boy da nereden geldiğini siparişin numarasıyla basar (GİRİŞ: gün, mal kabul, sipariş no).
     const kareGkkli = metinler((await al(yonetici, adres('malzeme-etiketi-100x100', 'mal-kabul', String((alis.json() as { belge: { id: number } }).belge.id)))).json() as KayitCiktiCevabi);
-    assert.ok(kareGkkli.includes('GİRİŞ') && kareGkkli.some((m) => /^\d{2}\.\d{2}\.\d{4} · MK-\d+ · Sip\. SP-2099-083$/.test(m)) && kareGkkli.includes('Deneme Tedarikçi'), kareGkkli.join(' | '));
-    assert.ok(!gkkli.includes('GİRİŞ'), gkkli.join(' | '));
+    assert.ok(kareGkkli.includes('GİRİŞ') && kareGkkli.some((m) => /^MK-\d+ Sip\. SP-2099-083$/.test(m)) && kareGkkli.includes('Deneme Tedarikçi'), kareGkkli.join(' | '));
+    assert.ok(gkkli.some((m) => /^\d{2}\.\d{2}\.\d{4} MK-\d+ Sip\. SP-2099-083$/.test(m)), gkkli.join(' | '));
     assert.equal((await al(yonetici, adres('malzeme-etiketi-100x50', 'kalite-durum', String(bekleyen)))).statusCode, 400, 'lot türündeki şablon bakiye basmaz');
     assert.equal((await al(yetkisiz, adres('malzeme-etiketi-100x50', 'mal-kabul', String(mkId)))).statusCode, 403);
 

@@ -15,6 +15,7 @@ import { sevkIzleri } from '../sevkiyat/disari.ts';
 import { malKabulAlaniCiz, onayKarari } from '../../test-ortak.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { EmirCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { iadelerinAsilLotlari } from './disari.ts';
 import { ecoYaz } from './degisiklik-karari-ortak.test.ts';
 
 // 4892 (kullanıcı 23.12 a): müşteriden dönen parça kartın ayarına bakmadan karantinaya karar bekliyor girer; kalite kararı olmadan sevke ve
@@ -319,6 +320,9 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.deepEqual([n?.kaynak, n?.durum, n?.mrb, n?.lot, n?.emir, n?.miktar, n?.sorumlu], ['Müşteri şikâyeti', 'Açık', 'Karar bekliyor', '', '', 2, 'Deneme depo']);
     for (const parca of ['mal kabulde sistem açtı', 'Deneme Müşteri', 'neden Hatalı', siparisNo, l!.partiEtiketi!, 'ORN çapak']) assert.ok(String(n?.tanim).includes(parca), `${parca}: ${String(n?.tanim)}`);
     assert.deepEqual([await bakiye(m, asil), await bakiye(m, i.parti)], [{ 'kabul:serbest': 2 }, { 'karantina:karar_bekliyor': 2 }]);
+    // 5702: iadenin etiketi sevkte çıkan asıl lotu yazar; iade olmayan lotta boştur.
+    const lotNo = (await o().vt.tek<{ l: string }>('SELECT lot_no AS l FROM stok_parti WHERE id = $1', [asil]))!.l;
+    assert.deepEqual([...await o().vt.tx((db) => iadelerinAsilLotlari(db, [i.parti, asil]))], [[i.parti, lotNo]]);
     assert.equal((await ncrYaz(`ncr-iade-${i.satir}`, { ciddiyet: 'Kritik' }, 'depo')).durum, 403, 'depocu uygunsuzluğu kalite ucundan değiştiremez');
 
     interface Bilgi { musteriAdi: string; neden: string; siparisNo: string; asilLot: string; asilLotEldeki: string; ncrNo: string }

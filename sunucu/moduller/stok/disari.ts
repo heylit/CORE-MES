@@ -40,6 +40,7 @@ import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
+import { malzemelerinAyrilanlari, type EtiketAyrilani } from './servis/etiket-baglari.ts';
 import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
 import { cozumKapsamiKaydet, cozumKapsaminda, type CozumKapsami, emirOzetiniTazele } from './servis/adim-okumasi.ts';
 
@@ -224,10 +225,8 @@ export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): 
 export async function emrinRezerveleri(db: Db, emirId: number): Promise<Map<number, string>> {
   return new Map((await sorgular.emrinRezerveToplamlari(db, emirId)).map((r) => [r.malzemeId, r.miktar]));
 }
-// Malzemenin açık işlere ayrılmış, henüz işlenmemiş (statüsüz) miktarı, iş iş. Statülü ayırma verilmiş sayılır (ihtiyacaVerilen).
-// Okuma yetkisini çağıran korur.
-export const malzemeninAyrilanlari = async (db: Db, malzemeId: number): Promise<{ emirId: number; emirNo: string | null; miktar: string }[]> =>
-  (await servis.rezerveListesi(db, malzemeId)).rezerveler.flatMap((r) => (r.statuId === null ? [{ emirId: r.uretimEmriId, emirNo: r.emirNo, miktar: r.miktar }] : []));
+// Malzemenin açık işlere ayrılmış, henüz işlenmemiş (statüsüz) miktarı, iş iş (servis/etiket-baglari.ts). Okuma yetkisini çağıran korur.
+export const malzemeninAyrilanlari = async (db: Db, malzemeId: number): Promise<EtiketAyrilani[]> => (await malzemelerinAyrilanlari(db, [malzemeId])).get(malzemeId) ?? [];
 // B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). İhtiyaçtan düşülen
 // verilen `ihtiyacaVerilen`dir. Okuma yetkisini çağıran korur.
 export const emirlerinZincirdekiMiktari = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinZincirdekiMiktari(db, emirIdler);
@@ -884,7 +883,9 @@ export {
 } from './servis/teslim-etiketi.ts';
 // 5702: etikette yazan ham madde lotları (Etiket Merkezi basar). Yetki denetlemez.
 export { etiketHammaddeleri, type EtiketParcasi } from './servis/etiket-hammadde.ts';
-export { hammaddeHali, type EtiketHammaddesi, type HammaddeHali, type HammaddeLotu } from './etiket-hammadde-kurallar.ts';
+export { malzemelerinAyrilanlari };
+export { iadelerinAsilLotlari, lotlarinIsleri } from './servis/etiket-baglari.ts';
+export { hammaddeHali, uretimYeriMi, type EtiketHammaddesi, type HammaddeHali, type HammaddeLotu } from './etiket-hammadde-kurallar.ts';
 export { hataliParcaLotuMu } from './malzeme-karti-kurallar.ts';
 // 5346 D5: terminaldeki hatalı parçanın etiketi basıldı mı (Etiket Merkezi).
 export { hataliEtiketHaliCozucusuKaydet as hataliEtiketHaliCozucusu, type HataliEtiketHaliCozucusu } from './servis/hatali-parcalar.ts';

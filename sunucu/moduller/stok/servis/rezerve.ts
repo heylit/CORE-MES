@@ -411,13 +411,14 @@ export async function emirAcildiYansit(db: Db, olay: { uretimEmriId: number; kis
   await emreRezerveEt(db, olay.kisiId, olay.uretimEmriId);
 }
 
-
-export async function rezerveListesi(db: Db, malzemeId: number): Promise<RezervelerCevabi> {
-  const satirlar = await sorgular.rezerveler(db, [malzemeId]);
+export const rezerveListesi = async (db: Db, malzemeId: number): Promise<RezervelerCevabi> =>
+  ({ rezerveler: (await acikRezerveSatirlari(db, [malzemeId])).map((r) => ({ statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: r.emirNo, miktar: r.miktar })) });
+export async function acikRezerveSatirlari(db: Db, malzemeIdler: readonly number[]): Promise<(RezervelerCevabi['rezerveler'][number] & { malzemeId: number })[]> {
+  const satirlar = await sorgular.rezerveler(db, [...new Set(malzemeIdler)]);
   const durumlar = await emirDurumlari(db, satirlar.map((r) => r.uretimEmriId));
   const acik = satirlar.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
   const nolar = await emirNolari(db, acik.map((r) => r.uretimEmriId));
-  return { rezerveler: acik.map((r) => ({ statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: nolar.get(r.uretimEmriId) ?? null, miktar: r.miktar })) };
+  return acik.map((r) => ({ malzemeId: r.malzemeId, statuId: r.statuId, uretimEmriId: r.uretimEmriId, emirNo: nolar.get(r.uretimEmriId) ?? null, miktar: r.miktar }));
 }
 
 // 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok. Rezervesi kaldırılan ya da emri kapanan statülü malzeme buradadır;

@@ -478,7 +478,7 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
     assert.deepEqual(r.govde.eksikler, [c.satir.id]);
     const ilk = JSON.stringify(r.govde.onizleme);
     assert.match(ilk, /SAYIM/);
-    assert.match(ilk, /"AÇILIŞ SAYIMI ·","PALET 1"/);
+    assert.match(ilk, /"AÇILIŞ SAYIMI"\].*"PALET 1"/);
     assert.match(ilk, new RegExp(a.satir.lotNo!));
     assert.doesNotMatch(ilk, /KART ONAYI/);
     const bekleyen = await cikti([b.satir.id]);

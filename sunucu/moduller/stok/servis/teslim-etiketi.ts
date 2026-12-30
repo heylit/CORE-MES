@@ -20,6 +20,8 @@ export interface TeslimEtiketi {
   uretimEmriId: number | null; emirNo: string | null; lotNo: string | null; gonderenAd: string | null; gonderim: string;
   // 4706: parça bir üretim lotunun; etiket o lotun malzeme kartıdır.
   uretimLotu: boolean;
+  // 5702: parçanın stoktaki kendisi; ham madde lotu bununla bulunur (etiketHammaddeleri).
+  malzemeId: number; statuId: number | null; partiId: number | null;
 }
 
 // 4475: depo rafı, kabul alanı ya da zemini etikette "DEPO" yazar; istasyon, ara alan ve kalite alanı yazmaz.
@@ -74,6 +76,7 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
       kaynak: { ad: k?.ad ?? k?.kod ?? '', opNo: op.kaynak?.opNo ?? null, depo: depoMu(k), ...(fasona && fason !== null ? { birakildi: fason.alan(t.hedefKonumId, h?.ad ?? h?.kod ?? '') } : {}) }, hedef,
       uretimEmriId: t.uretimEmriId, emirNo: t.uretimEmriId === null ? null : nolar.get(t.uretimEmriId) ?? null,
       lotNo: await teslimLotu(db, t.partiId), gonderenAd: kisiler.get(t.gonderenKisiId) ?? null, gonderim: t.gonderim, uretimLotu: t.partiId !== null && lotlu.has(t.partiId),
+      malzemeId: t.malzemeId, statuId: t.statuId, partiId: t.partiId,
     });
   }
   return sonuc;
@@ -88,7 +91,7 @@ export async function teslimLotu(db: Db, partiId: number | null): Promise<string
 
 // 4570: teslimsiz üretim etiketi teslim etiketinin alanlarıyla basılır. Yapıldığı istasyonun çıkış adımı, sonraki aynı istasyondaki adım ya
 // da fason adımdır; değerler yalnız etiket kaydından ve kaydın bağlı olduğu emir, parti ve statüden okunur.
-export interface UretimEtiketi extends Omit<TeslimEtiketi, 'durum' | 'hedef'> { malzemeId: number; hedef: TeslimEtiketi['hedef'] & { fason: boolean } }
+export interface UretimEtiketi extends Omit<TeslimEtiketi, 'durum' | 'hedef'> { hedef: TeslimEtiketi['hedef'] & { fason: boolean } }
 export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promise<UretimEtiketi[]> {
   const satirlar = await sorgular.uretimEtiketleriBul(db, [...new Set(idler)]);
   if (satirlar.length === 0) return [];
@@ -116,6 +119,7 @@ export async function uretimEtiketleri(db: Db, idler: readonly number[]): Promis
       hedef: { ad: e.hedefAd ?? '', opNo: e.hedefOpNo, depo: false, sevk: false, fason: e.fason, ...(isEmriId === null || !e.fason ? {} : fason?.firma(isEmriId)) },
       uretimEmriId: e.uretimEmriId, emirNo: nolar.get(e.uretimEmriId) ?? null,
       lotNo: await teslimLotu(db, e.partiId), gonderenAd: kisiler.get(e.kisiId) ?? null, gonderim: e.zaman, uretimLotu: e.partiId !== null && lotlu.has(e.partiId),
+      statuId: e.statuId, partiId: e.partiId,
     });
   }
   return sonuc;

@@ -42,7 +42,7 @@ export async function etiketHammaddeleri(db: Db, parcalar: readonly EtiketParcas
     const inen = (id: number) => (asillar.get(id) ?? []).filter((a) => p.hammaddeler.includes(a.malzemeId));
     const lotlar = new Map([...kaynaklar, ...tekil([p.partiId])].flatMap(inen).map((a) => [a.partiId, a]));
     return {
-      lotlar: [...lotlar.values()].sort((a, b) => a.partiId - b.partiId).map(({ partiId, lotNo, malKabulSatirId, gkkyeGirdi }): HammaddeLotu => ({ partiId, lotNo, malKabulSatirId, gkkyeGirdi })),
+      lotlar: [...lotlar.values()].sort((a, b) => a.partiId - b.partiId).map(({ partiId, malzemeId, lotNo, malKabulSatirId, gkkyeGirdi }): HammaddeLotu => ({ partiId, malzemeId, lotNo, malKabulSatirId, gkkyeGirdi })),
       lotsuz: isin.some((x) => x.partiId === null) || kaynaklar.some((id) => inen(id).length === 0) || (!p.isten && p.partiId === null),
       altParcali: [...lotlar.values()].some((a) => a.uretildi),
       isiBilinmiyor: p.statuId !== null && p.uretimEmriId === null,

@@ -4,11 +4,13 @@ import { binde } from './kurallar/ortak.ts';
 
 // Ham maddenin işte sayıldığı yerler; kalite alanına ya da depoya dönen artık işte değildir.
 export const URETIM_YERLERI = ['istasyon', 'ara_alan', 'uretim_cikisi', 'yolda', 'sevkiyat', 'fason'] as const satisfies readonly KonumTuru[];
+export const uretimYeriMi = (konumTur: string | null): boolean => (URETIM_YERLERI as readonly string[]).includes(konumTur ?? '');
 
 interface VerisHareketi { emirId: number | null; partiId: number; hedefPartiId: number; miktar: string; uretimden: boolean; uretime: boolean }
 export interface VerilenLot { emirId: number; partiId: number; miktar: bigint }
 // İşe verilip depoya dönmemiş ham lotlar, emir ve lot başına net. Emirsiz dönüş lotu elinde tutan tek işindir; lot birden çok işteyse ancak hepsi
 // dönmüşse düşülür. Başka işin istasyonundan bu işin adıyla gelen lot da verilmiştir; kimden eksildiği kesin olmadığı için verende de kalır.
+// Lot başka işte de varken işin kendi istasyonları arasındaki taşıması ayırt edilemez, o da veriş sayılır: fazla yazar, eksik yazmaz.
 // Net eksi de döner: bölünen iş üst emrin aldığını kendi adına geri verebilir, toplamı çağıran alır.
 export function uretimdeKalanlar(hareketler: readonly VerisHareketi[]): VerilenLot[] {
   const bakiye = new Map<number, Map<number, bigint>>();
@@ -27,7 +29,8 @@ export function uretimdeKalanlar(hareketler: readonly VerisHareketi[]): VerilenL
     }
     if (h.uretimden && h.uretime && h.partiId === h.hedefPartiId) {
       const elinde = bakiye.get(h.partiId)?.get(sahip) ?? 0n;
-      const gelen = elinde > 0n ? m - elinde : m;
+      const baskasinda = [...bakiye.get(h.partiId) ?? []].some(([e, x]) => e !== sahip && x > 0n);
+      const gelen = elinde > 0n && !baskasinda ? m - elinde : m;
       if (gelen > 0n) ekle(h.partiId, sahip, gelen);
       continue;
     }
@@ -37,7 +40,7 @@ export function uretimdeKalanlar(hareketler: readonly VerisHareketi[]): VerilenL
   return [...bakiye].flatMap(([partiId, b]) => [...b].filter(([, miktar]) => miktar !== 0n).map(([emirId, miktar]) => ({ emirId, partiId, miktar })));
 }
 
-export interface HammaddeLotu { partiId: number; lotNo: string; malKabulSatirId: number | null; gkkyeGirdi: boolean | null }
+export interface HammaddeLotu { partiId: number; malzemeId: number; lotNo: string; malKabulSatirId: number | null; gkkyeGirdi: boolean | null }
 // lotlar: parçanın ham maddesinin alış lotları, her biri bir kez. lotsuz: bir kısmının lotu bilinmiyor. altParcali: parça kendi ürettiğimiz alt
 // parçalardan yapılır, numara onların etiketindedir. isiBilinmiyor: işlenmiş parçanın işi yazılı değil, işine verilen başka lotlar okunamaz.
 export interface EtiketHammaddesi { lotlar: HammaddeLotu[]; lotsuz: boolean; altParcali: boolean; isiBilinmiyor: boolean }

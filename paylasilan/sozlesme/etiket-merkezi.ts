@@ -100,6 +100,8 @@ export const sablonListesiOgesi = sablonSemasi.extend({
   // Etiket türünün varsayılan yerleşimi bu şablonsa true (Etiket Merkezi > Şablonlar > Varsayılan yap; yoksa şerit).
   varsayilan: z.boolean(),
   tasarim: z.object({ genislik: mm, yukseklik: mm }),
+  // Kayıtlı varsayılan ölçü bu çizimde okunmuyorsa odur; etiket tasarım ölçüsüyle basılır.
+  okunmayanOlcu: z.object({ genislik: mm, yukseklik: mm }).optional(),
   degisiklik: z.object({ kisi: z.string().nullable(), zaman: z.string() }).nullable(),
 });
 export type SablonListesiOgesi = z.infer<typeof sablonListesiOgesi>;

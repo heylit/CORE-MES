@@ -30,7 +30,8 @@ describe('5702 işe verilip dönmeyen lotlar', () => {
     const tasi = (emirId: number | null, partiId: number, miktar: string) => bol(emirId, partiId, partiId, miktar);
     assert.deepEqual(kalan(ver(IS, A, '45'), tasi(IS, A, '45')), [[IS, A, 45]]);
     assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(IS, A, '20')), [[DIGER, A, 45], [IS, A, 20]]);
-    assert.deepEqual(kalan(ver(IS, A, '5'), ver(DIGER, A, '45'), tasi(IS, A, '20')), [[IS, A, 20], [DIGER, A, 45]]);
+    assert.deepEqual(kalan(ver(IS, A, '5'), ver(DIGER, A, '45'), tasi(IS, A, '20')), [[IS, A, 25], [DIGER, A, 45]]);
+    assert.deepEqual(kalan(ver(IS, A, '20'), ver(DIGER, A, '45'), tasi(IS, A, '20'), don(IS, A, '20')), [[IS, A, 20], [DIGER, A, 45]]);
     assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(IS, A, '20'), don(IS, A, '20')), [[DIGER, A, 45]]);
     assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(null, A, '20')), [[DIGER, A, 45]]);
     assert.deepEqual(kalan(don(IS, A, '5'), tasi(IS, A, '20')), [[IS, A, 15]]);
@@ -42,7 +43,7 @@ describe('5702 işe verilip dönmeyen lotlar', () => {
 });
 
 describe('5702 ham madde numarasının hâli', () => {
-  const lot = (partiId: number): HammaddeLotu => ({ partiId, lotNo: `LT-${partiId}`, malKabulSatirId: null, gkkyeGirdi: null });
+  const lot = (partiId: number): HammaddeLotu => ({ partiId, malzemeId: 1, lotNo: `LT-${partiId}`, malKabulSatirId: null, gkkyeGirdi: null });
   const h = (e: Partial<EtiketHammaddesi>) => hammaddeHali({ lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false, ...e });
   test('tek numara ancak tek lot varken, lotsuz kısım yokken ve işi biliniyorken kesindir', () => {
     assert.equal(h({ lotlar: [lot(A)] }), 'tek');
