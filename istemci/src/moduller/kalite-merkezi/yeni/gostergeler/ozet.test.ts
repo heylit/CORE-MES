@@ -37,6 +37,23 @@ describe('Kalite özeti', () => {
     expect(yil.hataTipleri).toContainEqual({ etiket: 'Yüzey', deger: 1 });
   });
 
+  it('arşivdeki muayene kabul oranına girmez', () => {
+    const insp = [{ _id: '1', tur: 'Final', tarih: '2026-12-01', sonuc: 'Kabul' }, { _id: '2', tur: 'Final', tarih: '2026-12-02', sonuc: 'Ret', arsiv: true }];
+    expect(hesapla({ insp } as unknown as Partial<KmVerisi>)).toMatchObject({ kabul: 100, muayene: 1 });
+  });
+
+  it('kapanış günü yazılı olmayan kapalı kayıt son yazılışının ayında kapanmıştır', () => {
+    const ncr = [{ _id: 'a', tarih: '2026-09-02', durum: 'Kapalı', mrb: 'Hurda', _degisti: '2026-11-05T09:00:00+03:00' }];
+    const o = hesapla({ ncr } as unknown as Partial<KmVerisi>);
+    expect(o.acilanKapanan.map((x) => [x.etiket, x.birinci, x.ikinci]).filter((x) => x[1] !== 0 || x[2] !== 0)).toEqual([['Eyl 26', 1, 0], ['Kas 26', 0, 1]]);
+  });
+
+  it('yalnız DÖF olan olay hata tipi ve parça dağılımına girmez', () => {
+    const o = hesapla({ capa: [{ _id: 'c', no: 'DOF-1', baslik: 'ORN sapma', acilis: '2026-12-01', durum: 'Açık' }] } as unknown as Partial<KmVerisi>);
+    expect([o.acik, o.hataTipleri, o.parcalar]).toEqual([1, [], []]);
+    expect(o.acilanKapanan.at(-1)?.birinci).toBe(1);
+  });
+
   it('bilinmeyen dönem 90 gündür; CSV aynı sayıları taşır', () => {
     expect(donemOku('x').gun).toBe(90);
     const s = ozetSatirlari(hesapla({ ncr: [{ _id: 'a', tarih: '2026-12-01', durum: 'Açık', hataTipi: 'Boyutsal' }] }), donemOku(null));

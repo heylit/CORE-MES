@@ -113,6 +113,20 @@ describe('Pencere açıkken kayıt değişir', () => {
     expect(screen.getByText('ORN başka bölüm')).toBeTruthy();
   });
 
+  it('tedarikçi formu açıkken kaydı başkası siler: yazılan durur, Kaydet reddedilir', async () => {
+    const { s, yenilensin } = kur('tedarikciler', { sup: [{ _id: 's1', kod: 'ORN-T1', ad: 'ORN firma' }] });
+    await tedarikciDuzenle('ORN firma');
+    await screen.findByLabelText(/^Firma adı/);
+    yeniMetin(/^Firma adı/, 'ORN yazılan');
+    s.baskasiSiler('sup', 's1');
+    await yenilensin();
+    expect((screen.getByLabelText(/^Firma adı/) as HTMLInputElement).value).toBe('ORN yazılan');
+    await basinca(s, 'sup', 1);
+    expect(s.yazmalar('sup').map((x) => x.durum)).toEqual([409]);
+    expect((screen.getByLabelText(/^Firma adı/) as HTMLInputElement).value).toBe('ORN yazılan');
+    expect(s.govde('sup', 's1')).toBeNull();
+  });
+
   it('K6 listeden onaya gönderme: ekran eskiyse yazılmaz, satır güncellenir', async () => {
     const { s } = kur('formlar', { frm: [{ ...FRM }] });
     await screen.findByText('ORN Dolduran');

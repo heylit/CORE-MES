@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import { ayEkle, bugun } from '../kurallar.ts';
 import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 
@@ -76,6 +77,41 @@ describe('Tedarikçi karnesi', () => {
     vi.unstubAllGlobals();
     kmAc('tedarikciler?ac=yok', OKUYAN, { sup: [TED] });
     expect(await screen.findByText('Bu kayıt artık yok.')).toBeTruthy();
+  });
+
+  it('PPM alınanı olmayan tedarikçide boştur, sıfır yazılmaz', async () => {
+    kmAc('tedarikciler', OKUYAN, { sup: [TED, { _id: 's2', kod: 'ORN-2', ad: 'ORN alınan var' }],
+      insp: [{ _id: 'i1', tur: 'Giriş', tedarikci: 's2', tarih: BUGUN, miktar: 200, sonuc: 'Kabul' }], ncr: [{ _id: 'n1', no: 'NCR-1', tedarikci: 's2', tarih: BUGUN, miktar: 1, durum: 'Açık' }, { _id: 'n2', no: 'NCR-2', tedarikci: 's1', tarih: BUGUN, miktar: 3, durum: 'Açık' }] });
+    const ppm = async (ad: string) => {
+      fireEvent.click(await screen.findByText(ad));
+      const p = within(await screen.findByRole('dialog', { name: new RegExp(ad) }));
+      const metin = p.getByText('PPM (90 gün)').nextElementSibling?.textContent;
+      fireEvent.click(p.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+      return metin;
+    };
+    expect(await ppm('ORN alınan var')).toBe('5.000');
+    expect(await ppm('Deneme Tedarik')).toBe('—');
+  });
+
+  it('değerlendirme durumu firma bağıyla gelir; bağsız kayıtta boştur', async () => {
+    const firma = { id: 7, kod: null, ad: 'Deneme Tedarik', durum: 'sartli_onayli', kaynak: null, ilkPuan: null, anlikPuan: null, sonrakiDegerlendirme: null, dfBitis: null, belgeBitis: null, uyarilar: [] } satisfies TdListeCevabi['firmalar'][number];
+    kmAc('tedarikciler', OKUYAN, { sup: [{ ...TED, firmaId: 7 }, { _id: 's2', kod: 'ORN-2', ad: 'ORN bağsız', onay: 'Onaylı' }] },
+      { uc: (_y, yol) => (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri' ? new Response(JSON.stringify({ firmalar: [firma] } satisfies TdListeCevabi)) : null) });
+    const satir = (ad: string) => within(screen.getByText(ad).closest('tr')!);
+    await screen.findByText('Deneme Tedarik');
+    expect(await satir('Deneme Tedarik').findByText('Şartlı onaylı')).toBeTruthy();
+    expect(satir('ORN bağsız').queryByText(/onaylı/i)).toBeNull();
+  });
+
+  it('"yeni" bağlantısı yazana formu açar, yazamayana açmaz', async () => {
+    kmAc('tedarikciler?ac=yeni', MUHENDIS, { sup: [TED] });
+    expect(await screen.findByLabelText(/Firma adı/)).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    kmAc('tedarikciler?ac=yeni', OKUYAN, { sup: [TED] });
+    await screen.findByText('Deneme Tedarik');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByLabelText(/Firma adı/)).toBeNull();
   });
 
   it('yeni tedarikçi formu kaydeder', async () => {

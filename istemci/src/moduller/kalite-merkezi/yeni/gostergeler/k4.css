@@ -9,6 +9,7 @@
 .tc-km4-izgara2, .tc-km4-izgara3 { display: grid; gap: var(--b-4); grid-template-columns: 1fr; }
 .tc-km4-ozet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); min-width: 0; }
 .tc-km4-karne { display: grid; gap: var(--b-4) var(--b-6); }
+.tc-km4-karne .tc-bilgi-satir { grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr); }
 .tc-km4-satir { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .tc-km4-kotu { color: var(--stop); font-weight: 700; }
 .tc-km4-uyari { color: var(--hold); font-weight: 700; }

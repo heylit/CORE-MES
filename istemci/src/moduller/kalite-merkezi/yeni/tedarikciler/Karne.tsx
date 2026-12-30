@@ -31,7 +31,7 @@ const Bitis = ({ s }: { s: Tedarikci }) => (s.sertBitis ? <span className={s.ser
 const SUTUNLAR: readonly Sutun<KarneSatiri>[] = [
   { anahtar: 'ad', baslik: 'Tedarikçi', sabit: 'sol', csv: (k) => [k.s.kod, k.s.ad].filter(Boolean).join(' '), hucre: (k) => <Iki ust={<strong>{adi(k)}</strong>} alt={[k.s.kod, k.s.kategori].filter(Boolean).join(' · ')} /> },
   { anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (k) => k.sinif, hucre: (k) => k.sinif && <Rozet ton={SINIF_TONU[k.sinif]}>{k.sinif}</Rozet> },
-  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk">{k.risk.join('; ')}</span> : null) },
+  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk tc-tablo-sinir">{k.risk.join('; ')}</span> : null) },
   { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.kaliteSkor ?? null, csv: (k) => k.s.kaliteSkor ?? null, hucre: (k) => k.s.kaliteSkor ?? null },
   { anahtar: 'teslimat', baslik: 'Teslimat', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.teslimatSkor ?? null, csv: (k) => k.s.teslimatSkor ?? null, hucre: (k) => k.s.teslimatSkor ?? null },
   { anahtar: 'ppm', baslik: 'PPM (90 gün)', hizala: 'sag', mono: true, siraDegeri: (k) => k.ppm, csv: (k) => k.ppm, hucre: (k) => (k.ppm === null ? null : sayiMetni(k.ppm)) },
@@ -51,8 +51,8 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
   const menu = useKmMenusu();
   const [ara, araYaz] = useAdresAramasi();
   const [acik, acikYaz] = useState<string | null>(null);
-  // Düzenlenen kaydın kimliği ya da YENI_KAYIT.
-  const [form, formYaz] = useState<string | null>(null);
+  // Açılıştaki kayıt tutulur: kaydı bu arada başkası silse de form yazılanla açık kalır.
+  const [form, formYaz] = useState<Tedarikci | typeof YENI_KAYIT | null>(null);
   const [silinecek, silinecekYaz] = useState<Tedarikci | null>(null);
   const yazabilir = yetki.kaynak('sup');
   useEffect(() => {
@@ -98,7 +98,6 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
     }
   };
   const k = acik === null ? undefined : satirlar.find((x) => x.s._id === acik);
-  const duzenlenen = form === null || form === YENI_KAYIT ? null : veri.sup.find((s) => s._id === form) ?? null;
   return (
     <Kart baslik="Tedarikçi karnesi" sag={yazabilir ? <Dugme simge="plus" onClick={() => { formYaz(YENI_KAYIT); }}>Tedarikçi ekle</Dugme> : undefined}>
       <Tablo<KarneSatiri>
@@ -111,7 +110,7 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
         <Pencere acik tur="yan" baslik={adi(k)} altBaslik={[k.s.kod, k.s.kategori].filter(Boolean).join(' · ')} yaziSorusu={false} kapat={() => { acikYaz(null); }}
           alt={<>
             {yetki.silebilir('sup') && <Dugme simge="trash" onClick={() => { silinecekYaz(k.s); }}>Sil</Dugme>}
-            {yazabilir && <Dugme tur="birincil" simge="edit" onClick={() => { formYaz(k.s._id); }}>Düzenle</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="edit" onClick={() => { formYaz(k.s); }}>Düzenle</Dugme>}
             <Dugme onClick={() => { acikYaz(null); }}>Kapat</Dugme>
           </>}>
           <div className="tc-km-u-kart">
@@ -129,7 +128,7 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
           </div>
         </Pencere>
       )}
-      {form !== null && (form === YENI_KAYIT || duzenlenen !== null) && <TedarikciFormu key={form} veri={veri} yetki={yetki} kayit={duzenlenen} kapat={() => { formYaz(null); }} />}
+      {form !== null && <TedarikciFormu key={form === YENI_KAYIT ? form : form._id} veri={veri} yetki={yetki} kayit={form === YENI_KAYIT ? null : form} kapat={() => { formYaz(null); }} />}
       <OnayPenceresi acik={silinecek !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil"
         onayla={() => { const s = silinecek; silinecekYaz(null); if (s) void sil(s); }} vazgec={() => { silinecekYaz(null); }}>
         <b>{silinecek?.ad}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar boş kalır.
