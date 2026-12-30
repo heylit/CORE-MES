@@ -1,11 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
-import { gkkFormuKagidi, type GkkFormGirdisi } from '#paylasilan/gkk-formu.ts';
-import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
+import { bulunamadi } from '#cekirdek/hata.ts';
+import { gkkBosFormKagidi, gkkFormuKagidi } from '#paylasilan/gkk-formu.ts';
+import { gkkSablonlari, varsayilanGkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
 import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
-import { satinAlmaFormPdf, type FormBandi } from '#paylasilan/satin-alma-form-pdf.ts';
-import type { KmGirisCevabi, KmGirisKarari } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { satinAlmaFormPdf, type FormBandi, type IzgaraliKagit } from '#paylasilan/satin-alma-form-pdf.ts';
+import type { KmGirisCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kurumLogosuOku, sistemAyariOku } from '../ayarlar/disari.ts';
 import { girisKaydiOku } from './servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -27,45 +28,28 @@ export async function formBandi(db: Db, form: 'gkk-formu' | 'hatali-formu' | 'ol
   };
 }
 
-const KARAR_ADI: Record<KmGirisKarari, string> = { kabul: 'Kabul', sartli_kabul: 'Şartlı kabul', red: 'Ret' };
-
-export async function gkkFormuGirdisi(db: Db, c: KmGirisCevabi, bos: boolean): Promise<GkkFormGirdisi> {
-  const { kayit: k, ayrinti: a } = c;
-  const kontrol = bos ? null : a.kontrol;
-  const sablonlar = gkkSablonlari(await sorgular.sablonKayitlari(db));
-  const sablon = (kontrol ? sablonlar.find((s) => s.kod === kontrol.sablon.kod) : undefined) ?? varsayilanGkkSablonu(sablonlar, k.gkkTuru);
-  const iskelet = sablon ? gkkIskeleti(sablon.dsl) : [];
-  const birim = k.birim ?? '';
-  const verildi = !bos && k.gkkZaman !== null;
-  return {
-    gkkNo: bos ? null : k.gkkNo, malKabulNo: k.malKabulNo, malKabulTarihi: k.zaman,
-    sablon: kontrol?.sablon ?? { kod: sablon?.kod ?? '', rev: sablon?.rev ?? '', ad: sablon?.ad ?? '' },
-    malzeme: { kod: k.malzemeKod ?? '', ad: k.malzemeAd ?? '', tur: a.kartTuru, miktar: `${k.miktar} ${birim}`.trim(), lot: k.partiEtiketi, tedarikci: k.tedarikciAdi, siparisNo: k.siparisNo },
-    lot: { dokumNo: a.dokumNo, tedarikciPartiNo: a.tedarikciPartiNo, sertifikaNo: a.sertifikaNo, sertifikaVar: k.sertifikaVar, istenenSertifikalar: a.istenenSertifikalar },
-    talep: a.talep ? { talepNo: a.talep.talepNo, talepEden: a.talep.talepEden, kalem: a.talep.kalemAd, ozellik: a.talep.kalemOzellik, aciklama: a.talep.kalemAciklama, kabulSiniri: a.talep.kabulSiniri } : null,
-    kart: a.kart ?? [], olculer: a.olculer, islemler: a.islemler,
-    bolumler: iskelet.map((b) => ({ baslik: b.baslik, maddeler: b.liste, alanlar: b.alanlar.map((x) => x.etiket) })),
-    kontrol,
-    olcu: sablon?.gkk.olcu ?? false, islem: sablon?.gkk.islem ?? false, seri: sablon?.gkk.seri ?? false,
-    sonuc: verildi ? { kabul: k.kabulMiktar, hatali: k.hataliMiktar, birim, karar: k.karar === null ? null : k.iadeKarari?.ozet ?? KARAR_ADI[k.karar], ncrNo: k.ncrNo, not: k.not } : null,
-    imza: verildi
-      ? { gkkKisi: k.gkkKisiAd, gkkZaman: k.gkkZaman, kararKisi: k.kararKisiAd, kararZaman: k.kararZaman }
-      : { gkkKisi: null, gkkZaman: null, kararKisi: null, kararZaman: null },
-  };
-}
-
 // Dosya adında yalnız GKK no (yoksa mal kabul no) vardır: malzeme ve tedarikçi adı girmez (Test plan D4).
 export const gkkFormuDosyaAdi = (k: { gkkNo: string | null; malKabulNo: string }, bos: boolean): string =>
   bos || k.gkkNo === null ? `GKK-bos-${k.malKabulNo}.pdf` : `${k.gkkNo}.pdf`;
 
+const basilan = async (kagit: IzgaraliKagit): Promise<Buffer> => Buffer.from(await satinAlmaFormPdf(kagit, await formYaziTipleri()));
+const dosya = (ad: string, pdf: Buffer): IkiliCevap => ({ tur: 'application/pdf', ad, boyut: pdf.length, akis: async function* () { yield pdf; } });
+const sablonListesi = async (db: Db) => gkkSablonlari(await sorgular.sablonKayitlari(db));
+
 export async function gkkFormuPdf(db: Db, c: KmGirisCevabi, bos: boolean): Promise<Buffer> {
-  const kagit = gkkFormuKagidi(await gkkFormuGirdisi(db, c, bos), await formBandi(db, 'gkk-formu'), await formLogosu(db));
-  return Buffer.from(await satinAlmaFormPdf(kagit, await formYaziTipleri()));
+  const sablon = bos ? varsayilanGkkSablonu(await sablonListesi(db), c.kayit.gkkTuru) : undefined;
+  return basilan(gkkFormuKagidi(c, sablon, bos, await formBandi(db, 'gkk-formu'), await formLogosu(db)));
+}
+
+// 5677: türün kayıtsız boş formu. Bant ve logo ayardan gelir; hiçbir kayıt okunmaz.
+export async function gkkBosFormDosyasi(db: Db, kod: string): Promise<IkiliCevap> {
+  const sablon = (await sablonListesi(db)).find((s) => s.kod === kod);
+  if (!sablon) throw bulunamadi('Bu kodla giriş kontrol formu yok.');
+  return dosya(`${kod}-bos.pdf`, await basilan(gkkBosFormKagidi(sablon, await formBandi(db, 'gkk-formu'), await formLogosu(db))));
 }
 
 export async function gkkFormuDosyasi(db: Db, id: number, bosIstendi: boolean): Promise<IkiliCevap> {
   const c = await girisKaydiOku(db, id);
   const bos = bosIstendi || c.kayit.gkkNo === null;
-  const pdf = await gkkFormuPdf(db, c, bos);
-  return { tur: 'application/pdf', ad: gkkFormuDosyaAdi(c.kayit, bos), boyut: pdf.length, akis: async function* () { yield pdf; } };
+  return dosya(gkkFormuDosyaAdi(c.kayit, bos), await gkkFormuPdf(db, c, bos));
 }

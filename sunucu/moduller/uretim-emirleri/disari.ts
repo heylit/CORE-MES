@@ -1121,7 +1121,7 @@ export const emirTeslimleriniSiparisTermineKaydir = isEmri.siparisTerminiYansit;
 export { emirMusteriTerminleri } from './termin-onerisi.ts';
 // 5459: müşterinin malzemesi yalnız kendi müşterisinin işinde kullanılır; işin müşterileri.
 export { girdiMusteriMaliUyarisi, sahibininIsiMi } from './kurallar.ts';
-export { emirlerinMusterileri, musteriDegisimiKorumasiKaydet } from './emir-musterisi.ts';
+export { emirlerinMusterileri, emirlerinMusteriSiparisNolari, musteriDegisimiKorumasiKaydet } from './emir-musterisi.ts';
 // SIP-19 (3254 a): emre bağlı sipariş kalemleri (siparişler onayı geri alınmış siparişte bunları kilitler).
 // 4323 a: açık emre bağlı teslim takvimi satırları (sipariş düzenlemesi adedini değiştirmez).
 export const emreBagliTakvimSatirlari = emreBagliTakvimSatirlariOku;

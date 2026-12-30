@@ -4,7 +4,7 @@ import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDofKapatGovdesi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
   kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliIncelemeGovdesi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
-  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
+  kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmIadeKarariGovdesi, kmIadeYenidenKontrolGovdesi, kmGirisParametresi, kmGirisPdfSorgusu, kmGkkBosFormParametresi,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
@@ -25,7 +25,7 @@ import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import * as iadeKarari from './iade-karari.ts';
-import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
+import { gkkBosFormDosyasi, gkkFormuDosyasi } from './gkk-formu-pdf.ts';
 import { hataliFormuDosyasi } from './hatali-formu-pdf.ts';
 import * as hataliKurul from './hatali-kurul/servis.ts';
 import { kmHataliKurulu, kmKurulDosyasiParametresi, kmKurulGerekceGovdesi, kmKurulImzaCevabi, kmKurulImzaGovdesi, kmKurullarCevabi, kmKurullarSorgusu, kmKurulParametresi, kmKurulTamamCevabi } from '#paylasilan/sozlesme/kalite-merkezi-kurul.ts';
@@ -697,6 +697,15 @@ export const uclar: Uc[] = [
     sorgu: kmGirisPdfSorgusu,
     cevap: ikiliCevap,
     isle: ({ db, parametre, sorgu }) => gkkFormuDosyasi(db, parametre.malKabulSatirId, sorgu.bos === '1'),
+  }),
+  // 5677: türün boş formu; kayıt verisi taşımadığı için Formlar'ı açabilen basar.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/giris/bos-form/:sablon',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmGkkBosFormParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => gkkBosFormDosyasi(db, parametre.sablon),
   }),
   uc({
     yontem: 'POST',

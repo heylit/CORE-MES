@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { GKK_STANDART_SABLONLARI, gkkIskeleti } from '#paylasilan/gkk-sablonlari.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { kmGirisBekleyenCevabi, kmGirisCevabi, kmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import type { KmGirisKaydi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisGkkGovdesi, KmGirisKaydi, KmGkkDogrulama, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { malKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -15,6 +16,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import * as sorgular from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -166,7 +168,7 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     const al = async (malzemeId: number, bag: { uretim_emri_id?: number; proje_id?: number }, irsaliyeNo: string | null): Promise<KmGirisKaydi> => {
       const satir = await siparisSatiri('4');
       for (const [sutun, id] of Object.entries(bag)) await s.sorgu(`UPDATE satin_alma_talep SET ${sutun} = $1 WHERE id = (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = $2)`, [id, satir]);
-      const r = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', ...(irsaliyeNo === null ? {} : { irsaliyeNo }), satirlar: [{ malzemeId, miktar: '4', siparisSatirId: satir }] });
+      const r = await istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', ...(irsaliyeNo === null ? {} : { irsaliyeNo, irsaliyeTarihi: '2026-12-29' }), satirlar: [{ malzemeId, miktar: '4', siparisSatirId: satir }] });
       assert.equal(r.statusCode, 200, r.body);
       const no = malKabulCevabi.parse(r.json()).belge.no;
       const k = (await bekleyenler()).find((x) => x.malKabulNo === no);
@@ -180,6 +182,26 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     assert.match(emirli.olcu ?? '', /40.*3000/);
     assert.deepEqual(kunye(await al(urun, { proje_id: p2 }, null)), [await kod(urun), null, 'ORN.P2', 'ORN Müşteri 2', null], 'gelen parçanın kendi numarası');
     assert.deepEqual(kunye(await al(ham, {}, 'ORN-IRS-3')), [null, null, null, null, 'ORN-IRS-3'], 'bağı olmayan malda iş bilgisi uydurulmaz');
+
+    // 5677: form aynı kaydı aynı değerlerle okur; üstüne irsaliye tarihi, parça adı ve kontrol planının kritik ve anahtar ölçü sayısı gelir.
+    const form = async (k: KmGirisKaydi) => kmGirisCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}`)).json());
+    const f = await form(emirli);
+    assert.deepEqual([kunye(f.kayit), f.kayit.olcu], [kunye(emirli), emirli.olcu], 'form liste ile aynı');
+    const parcaAdi = (await o().vt.tx((db) => malzemeOzetleri(db, [urun]))).get(urun)!.ad;
+    assert.deepEqual(f.ayrinti.kunye, { irsaliyeTarihi: '2026-12-29', musteriSiparisNo: null, parcaAdi, parcaRev: null, kritik: null, anahtarSayisi: null }, 'kontrol planı yokken kritik bilinmez');
+    const ozet = createHash('sha256').update('orn-resim').digest('hex');
+    await s.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 10, 'pdf', $2)", [ozet, yoneticiId]);
+    const belge = await ekle("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN resim', 'teknik-resim', $1) RETURNING id", [yoneticiId]);
+    const resim = await ekle("INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, ekleyen_id, guncelleyen_id) VALUES ($1, 'resim', $2, $3, 'ORN resim', $4, $4) RETURNING id", [urun, belge, ozet, yoneticiId]);
+    const balon = (no: number) => ekle("INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, 'Ø10', '9.95', '10.05', $3) RETURNING id", [resim, no, yoneticiId]);
+    const plani = async () => { const k = (await form(emirli)).ayrinti.kunye; return [k?.kritik, k?.anahtarSayisi]; };
+    await balon(1);
+    assert.deepEqual(await plani(), [false, 0], 'ölçü var, kritik ve anahtar yok');
+    const [cc, kk] = [await balon(2), await balon(3)];
+    await s.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'CC', $3), ($2, 'KK', $3)", [cc, kk, yoneticiId]);
+    assert.deepEqual(await plani(), [true, 1]);
+    await s.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = ANY($1::int[])', [[cc, kk]]);
+    assert.deepEqual(await plani(), [false, 0], 'kaldırılan ölçü sayılmaz');
 
     const g = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${String(emirli.malKabulSatirId)}/gkk`, { kabul: '4', hatali: '0' });
     assert.equal(g.statusCode, 200, g.body);
@@ -206,6 +228,98 @@ describe('4590 GKK talep ve kart föyü (gerçek PostgreSQL)', () => {
     assert.equal(await say(), once, 'PDF okuması GKK ya da dosya yazmaz');
     assert.equal((await istek('operator', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf`)).statusCode, 403);
     assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf?bos=2`)).statusCode, 400);
+  });
+
+  const doldur = (ek: Partial<KmGkkKontrolu> = {}): KmGkkKontrolu => {
+    const st = GKK_STANDART_SABLONLARI.find((x) => x.kod === 'GKK-01')!;
+    return {
+      sablon: { kod: 'GKK-01', rev: '00', ad: st.ad }, olcumler: [], islemler: [], seriler: [],
+      bolumler: gkkIskeleti(st.dsl).map((b) => ({ baslik: b.baslik, maddeler: b.liste.map((m) => ({ metin: m, sonuc: 'uygun' as const })), alanlar: [] })), ...ek,
+    };
+  };
+  const gkkVer = (k: KmGirisKaydi, g: Omit<KmGirisGkkGovdesi, 'kabul' | 'hatali'> & { hatali?: string }) =>
+    istek('kaliteci', 'POST', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/gkk`, { kabul: String(Number(k.miktar) - Number(g.hatali ?? 0)), hatali: '0', ...g });
+  const ayrinti = async (k: KmGirisKaydi) => kmGirisCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}`)).json()).ayrinti;
+  const sahteParca = (d: Partial<KmGkkDogrulama> = {}): KmGkkDogrulama => ({
+    kimya: { standart: 'EN 573-3', sekil: 'Sertifika ile standardın karşılaştırılması', sonuc: 'uygun', elementler: [{ ad: 'Si', alt: '0,70', ust: '1,30', sertifika: '1,02', olculen: null }, { ad: 'Zr+Ti', alt: null, ust: '0,20', sertifika: '<0,01', olculen: null }] },
+    sertlik: { birim: 'HB', alt: '90', ust: null, olculen: '96', sekil: 'Sertlik cihazı', sonuc: 'uygun' }, iletkenlik: null, ...d,
+  });
+
+  test('5677: ölçü aleti, numune planı ve sahte parça kontrolü kayıttan aynen okunur; alet silinse de kayıt değişmez; eski kayıt okunur', async () => {
+    const alet = { id: 'cihaz-5677', kod: 'KMP-01', ad: 'Kumpas 150', kalibrasyon: 'gecmis' as const };
+    await sorgular.yaz(o().sahip, 'dev', alet.id, { kod: alet.kod, ad: alet.ad }, yoneticiId);
+    const k = await kabulEt(await kart('hammadde', true, { grade: 'DNM-1' }), '5');
+    const kontrol = doldur({
+      olcumler: [{ ad: 'Çap', istenen: '40', olculen: '40,1', alt: '39,9', ust: '40,2', sonuc: 'uygun', alet }, { ad: 'Boy', istenen: null, olculen: 'göz', alt: null, ust: null, sonuc: 'bakilmadi' }],
+      numunePlani: { seviye: 'II', aql: '1.0', sikilik: 'Normal', planAdet: 5, olculenAdet: 3 }, dogrulama: sahteParca(),
+    });
+    const r = await gkkVer(k, { kontrol });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.doesNotMatch(r.body, /fiyat|tutar|paraBirimi/i);
+    const oku = async () => { const x = (await ayrinti(k)).kontrol!; const { kart: bag, ...dogrulama } = x.dogrulama!; return { bag, kontrol: { ...x, dogrulama } }; };
+    const once = await oku();
+    assert.deepEqual(once.kontrol, kontrol);
+    assert.deepEqual([once.bag?.id, once.bag?.kalite], [k.malzemeId, 'DNM-1'], 'sınırın hangi karttan olduğunu sunucu yazar');
+    await o().sahip.sorgu("DELETE FROM kalite_merkezi_belge WHERE koleksiyon = 'dev' AND kimlik = $1", [alet.id]);
+    assert.deepEqual(await oku(), once, 'alet silindi');
+    const pdf = await istek('kaliteci', 'GET', `/kalite-merkezi/giris/${String(k.malKabulSatirId)}/pdf`);
+    assert.equal(pdf.statusCode, 200);
+    assert.match(String(pdf.headers['content-disposition']), /GKK-\d{4}-\d{4}\.pdf/);
+
+    // Yeni alanları bilmeyen istemcinin gövdesi ve onunla yazılmış kayıt.
+    const eski = await kabulEt(await kart('hammadde', true), '2');
+    assert.equal((await gkkVer(eski, { kontrol: doldur({ olcumler: [{ ad: 'Çap', istenen: null, olculen: '1' }] }) })).statusCode, 200);
+    const e = (await ayrinti(eski)).kontrol!;
+    assert.deepEqual([e.numunePlani, e.dogrulama, e.olcumler[0]?.alet, e.olcumler[0]?.sonuc], [undefined, undefined, undefined, undefined]);
+  });
+
+  test('5677: aynı element iki kez, ters sınır ve taşan element listesi kaydedilmez, satır bekleyende kalır', async () => {
+    const k = await kabulEt(await kart('hammadde', true), '2');
+    const el = (ad: string, alt: string | null = null, ust: string | null = null) => ({ ad, alt, ust, sertifika: null, olculen: null });
+    const kimya = (elementler: ReturnType<typeof el>[]) => sahteParca({ kimya: { standart: null, sekil: null, sonuc: 'bakilmadi', elementler } });
+    for (const [ad, d] of [
+      ['yinelenen', kimya([el('Si'), el('SI')])], ['ters element', kimya([el('Fe', '0,5', '0,1')])], ['on üç element', kimya(Array.from({ length: 13 }, (_, i) => el(`E${String(i)}`)))],
+      ['ters sertlik', sahteParca({ sertlik: { birim: 'HB', alt: '95', ust: '90', olculen: null, sekil: null, sonuc: 'bakilmadi' } })],
+    ] as const) assert.equal((await gkkVer(k, { kontrol: doldur({ dogrulama: d }) })).statusCode, 400, ad);
+    assert.ok((await bekleyenler()).some((x) => x.malKabulSatirId === k.malKabulSatirId));
+  });
+
+  test('5677: sınırlar aynı kart ve kalitenin tamamı kabul edilmiş son kontrolünden hazır gelir; ölçülen ve sertifika değeri gelmez', async () => {
+    const no = await kart('hammadde', true, { grade: 'DNM-A' });
+    const [a, b, c, d] = [await kabulEt(no, '2'), await kabulEt(no, '2'), await kabulEt(no, '2'), await kabulEt(no, '2')];
+    assert.equal((await ayrinti(a)).sonSinirlar, null, 'kayıt yokken boş');
+    assert.equal((await gkkVer(a, { hatali: '1', kontrol: doldur({ dogrulama: sahteParca() }) })).statusCode, 200);
+    assert.equal((await ayrinti(b)).sonSinirlar, null, 'hatalısı olan kontrolün sınırı gelmez');
+    const r = await gkkVer(b, { kontrol: doldur({ dogrulama: sahteParca() }) });
+    assert.equal(r.statusCode, 200, r.body);
+    const gelen = await ayrinti(c);
+    assert.deepEqual(gelen.sonSinirlar, {
+      gkkNo: kmGirisCevabi.parse(r.json()).kayit.gkkNo, kimya: [{ ad: 'Si', alt: '0,70', ust: '1,30' }, { ad: 'Zr+Ti', alt: null, ust: '0,20' }], sertlik: { birim: 'HB', alt: '90', ust: null }, iletkenlik: null,
+    });
+    assert.equal((await gkkVer(c, { kontrol: doldur() })).statusCode, 200);
+    assert.notEqual((await ayrinti(d)).sonSinirlar, null, 'sahte parça kontrolü yapılmamış kontrol öncekini gizlemez');
+    assert.equal((await ayrinti(await kabulEt(await kart('hammadde', true, { grade: 'DNM-A' }), '2'))).sonSinirlar, null, 'başka kart');
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{grade}', '\"DNM-B\"') WHERE no = $1", [no]);
+    assert.equal((await ayrinti(d)).sonSinirlar, null, 'kalitesi değişen kart');
+  });
+
+  test('5677: boş form kayıt istemez, Formlar\'ı okuyan basar; bilinmeyen kod 404; okuması hiçbir şey yazmaz', async () => {
+    const say = async () => (await o().sahip.tek<{ n: string }>('SELECT (SELECT count(*) FROM ortak_dosyalar_dosya) + (SELECT count(*) FROM kalite_merkezi_giris_karari) + (SELECT count(*) FROM kalite_merkezi_belge) AS n'))!.n;
+    const once = await say();
+    for (const kod of ['GKK-01', 'GKK-02', 'GKK-03', 'GKK-04']) {
+      const r = await istek('kaliteci', 'GET', `/kalite-merkezi/giris/bos-form/${kod}`);
+      assert.equal(r.statusCode, 200, r.body);
+      assert.deepEqual([r.headers['content-type'], r.rawPayload.subarray(0, 4).toString()], ['application/pdf', '%PDF']);
+      assert.match(String(r.headers['content-disposition']), new RegExp(`${kod}-bos\\.pdf`));
+    }
+    assert.equal((await istek('kaliteci', 'GET', '/kalite-merkezi/giris/bos-form/GKK-99')).statusCode, 404);
+    assert.equal(await say(), once);
+    assert.equal((await istek('planlama', 'GET', '/kalite-merkezi/giris/bos-form/GKK-01')).statusCode, 403);
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'kalite-merkezi.oku' FROM rol WHERE kod = 'planlama_proje' ON CONFLICT DO NOTHING");
+    const okur = await istek('planlama', 'GET', '/kalite-merkezi/giris/bos-form/GKK-01');
+    const onayi = await istek('planlama', 'GET', '/kalite-merkezi/giris/bekleyenler');
+    assert.deepEqual([okur.statusCode, onayi.statusCode], [200, 403], 'GKK veremeyen de boş formu basar');
+    assert.equal((await app.inject({ method: 'GET', url: '/api/kalite-merkezi/giris/bos-form/GKK-01' })).statusCode, 401);
   });
 
   test('yetkisiz GKK formunu açamaz (talep bilgisi kalite onayıyla korunur)', async () => {
