@@ -225,7 +225,7 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bol
       {oteki && seri && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{seri}</span></div>
       )}
-      {yalniz !== 'oteki' && <YeniRotaSeridi emir={o} fark={fark} yetki={yetki} komut={komut} />}
+      {yalniz !== 'oteki' && <YeniRotaSeridi emir={o} canli={d.planCanli} fark={fark} yetki={yetki} komut={komut} />}
       {oteki && arsivKapanisi && arsivKapanisi.asama !== 'tamam' && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status">
           <Simge ad="clipboard-check" />

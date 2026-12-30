@@ -14,14 +14,16 @@ const uygun: YeniRotaCevabi = {
   cokKatmanli: true, hal: 'uygulanabilir', neden: null, surum: 4, ozet: 'ozet-1',
   parcalar: [parca(1, 'ORN-1'), parca(2, 'ORN-2', { eskiHarf: null, degisim: 'yeni', serbestStok: 7 }), parca(3, 'ORN-3', { yeniHarf: null, degisim: 'cikacak' })],
 };
+const MALZEME = 'Malzeme ihtiyacı değişti.';
 const NEDEN = 'OP 1010 başladığı için rota uygulanmaz.';
 const revizyon = (id: string, no: string, status: 'onayli' | 'yururlukte') => ({ id, itemId: '11', no, status, surum: 1, note: '', created: 0, approvedAt: null, data: { base: null, steps: [] } });
-const durum = (status: 'taslak' | 'serbest') => () => {
+const durum = (status: 'taslak' | 'serbest', planli: boolean | null) => () => {
   const d = ornekDurum();
-  return json(200, { ...d, routeRevs: [revizyon('90', 'A', 'onayli'), revizyon('91', 'B', 'yururlukte')], emirler: d.emirler && { ...d.emirler, orders: d.emirler.orders.map((o) => ({ ...o, status, rev: '90' })) } });
+  const planCanli = { planSurumu: 3, sonCanliyaAlma: null, planlanacak: [], kuyruklar: [{ makineId: 51, isler: planli === true ? [{ anahtar: 'UE-0001|10', dondurulmus: false, sabit: false }] : [] }] };
+  return json(200, { ...d, ...(planli === null ? {} : { planCanli }), routeRevs: [revizyon('90', 'A', 'onayli'), revizyon('91', 'B', 'yururlukte')], emirler: d.emirler && { ...d.emirler, orders: d.emirler.orders.map((o) => ({ ...o, status, rev: '90' })) } });
 };
-const ac = async (yeni: () => Response, uygula: () => Response = () => json(200, { degisenler: ['ORN-1 OP 1010 birim süre 2 → 3 dk'], kaynakRevizyon: { id: 1, harf: 'B' } }), status: 'taslak' | 'serbest' = 'serbest', kisi = YETKILI) => {
-  const istekler = sunucuKur(kisi, { durum: durum(status), yazmalar: { [`GET ${YENI}`]: yeni, [`POST ${UYGULA}`]: uygula } });
+const ac = async (yeni: () => Response, uygula: () => Response = () => json(200, { degisenler: ['ORN-1 OP 1010 birim süre 2 → 3 dk'], kaynakRevizyon: { id: 1, harf: 'B' } }), status: 'taslak' | 'serbest' = 'serbest', kisi = YETKILI, planli: boolean | null = true) => {
+  const istekler = sunucuKur(kisi, { durum: durum(status, planli), yazmalar: { [`GET ${YENI}`]: yeni, [`POST ${UYGULA}`]: uygula } });
   emirSayfasiAc(61);
   await screen.findByRole('region', { name: 'Emir sayfası' });
   return istekler;
@@ -38,12 +40,32 @@ describe('5693 çok katmanlı emirde rotayı güncelle', () => {
     const p = await pencereAc();
     expect(istekler.some((i) => i.yol === UYGULA)).toBe(false);
     const metin = p.textContent ?? '';
-    for (const x of ['Rev A → Rev B', 'Rotası değişti', 'Emre girer', 'Emirden çıkar', 'Stokta 7 serbest var, yine de üretilir']) expect(metin).toContain(x);
+    for (const x of ['Rev A → Rev B', 'Değişir', 'Girer', 'Çıkar', 'Stokta 7 serbest var, yine de üretilir']) expect(metin).toContain(x);
     fireEvent.click(within(p).getByRole('button', { name: 'Rotayı güncelle' }));
     const s = await screen.findByRole('dialog', { name: 'UE-0001 rotası güncellendi' });
     expect(istekler.find((i) => i.yol === UYGULA)?.govde).toEqual({ surum: 4, ozet: 'ozet-1' });
     expect(within(s).getByText('ORN-1 OP 1010 birim süre 2 → 3 dk')).toBeTruthy();
     expect(within(s).getByText('Emir planda. Planı yeniden kurun.')).toBeTruthy();
+  });
+
+  it('planda işi olmayan emirde plan notu yok, plan okunamadıysa bilinmediği yazar; malzeme uyarısı listede değil üstte kutudadır', async () => {
+    const sonuc = () => json(200, { degisenler: ['ORN-9 ihtiyacı 1 → 2'], uyari: MALZEME, kaynakRevizyon: { id: 1, harf: 'B' } });
+    const uygula = async (planli: boolean | null) => {
+      await ac(() => json(200, uygun), sonuc, 'serbest', YETKILI, planli);
+      fireEvent.click(within(await pencereAc()).getByRole('button', { name: 'Rotayı güncelle' }));
+      return screen.findByRole('dialog', { name: 'UE-0001 rotası güncellendi' });
+    };
+    const s = await uygula(false);
+    expect(within(s).queryByText(/planı yeniden kurun/i)).toBeNull();
+    expect(within(s).getByText(MALZEME).closest('ul')).toBeNull();
+    expect(within(s).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['ORN-9 ihtiyacı 1 → 2']);
+    cleanup();
+    expect(within(await uygula(null)).getByText('Plan bu değişikliği bilmiyor; emir plandaysa planı yeniden kurun.')).toBeTruthy();
+  });
+
+  it('şerit ilk üç parçayı yazar, kalanını sayar', async () => {
+    await ac(() => json(200, { ...uygun, parcalar: [1, 2, 3, 4, 5].map((n) => parca(n, `ORN-${String(n)}`)) }));
+    expect((await screen.findByText(/5 parçanın rotası/)).textContent).toContain('ORN-1, ORN-2, ORN-3 ve 2 parça daha.');
   });
 
   it('taslak emirde plan notu yok', async () => {
@@ -67,6 +89,7 @@ describe('5693 çok katmanlı emirde rotayı güncelle', () => {
     expect((await within(p).findByRole('alert')).textContent).toContain(`Emir değişmedi: ${NEDEN}`);
     await waitFor(() => { expect(okunan).toBeGreaterThan(1); });
     await waitFor(() => { expect((within(p).getByRole('button', { name: 'Rotayı güncelle' }) as HTMLButtonElement).disabled).toBe(true); });
+    expect((p.textContent ?? '').split(NEDEN)).toHaveLength(2);
   });
 
   it('güncelse şerit yok; yetkisi olmayan kişide sorulmaz', async () => {

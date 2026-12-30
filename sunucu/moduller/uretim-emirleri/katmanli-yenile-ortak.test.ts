@@ -48,7 +48,8 @@ export function katmanliYenileOrtami(ad: string) {
     const r = await uygulaYanit(emir, { surum: p.surum, ozet: p.ozet });
     assert.equal(r.statusCode, 200, r.body);
     assert.deepEqual([(await pencere(emir)).hal, (await pencere(emir)).parcalar], ['guncel', []], 'ikinci kez bakınca güncel');
-    return r.json<EmreUygulaCevabi>().degisenler;
+    const { degisenler, uyari } = r.json<EmreUygulaCevabi>();
+    return [...degisenler, ...(uyari == null ? [] : [uyari])];
   }
   const adimlar = (emir: number) => sahip().sorgu<Adim>(
     `SELECT i.id, i.op_no AS op, i.dugum, i.dugum_malzeme_id AS malzeme, i.kaynak_op_no AS "kaynakOp", i.operasyon_id AS operasyon, i.birim_sure_dk::float8 AS sure, i.birim_carpani::float8 AS carpan,

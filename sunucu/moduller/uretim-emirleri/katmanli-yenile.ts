@@ -85,7 +85,7 @@ export async function katmanliYenilemeEngeli(db: Db, emirId: number, girdi: { is
   return null;
 }
 
-export const MALZEME_KONTROLU = 'Malzeme ihtiyacı değişti; ayrılan, istenen ve teslim edilen malzemeyi kontrol edin.';
+const MALZEME_KONTROLU = 'Malzeme ihtiyacı değişti; ayrılan, istenen ve teslim edilen malzemeyi kontrol edin.';
 async function ihtiyaci(db: Db, emirId: number): Promise<Map<number, number>> {
   const t = new Map<number, number>();
   for (const x of (await emirlerinMalzemeIhtiyaci(db, [emirId])).get(emirId) ?? []) t.set(x.malzemeNo, (t.get(x.malzemeNo) ?? 0) + Number(x.brut));
@@ -103,7 +103,7 @@ async function emreCevir(db: Db, emirId: number, adimlar: readonly s.IsEmriSatir
 export async function katmanliEmriYenile(
   db: Db, kullanici: Kullanici, emirId: number,
   g: { surum: number; kaynakRotaRevizyonId: number; patlatmaId: number; isEmirleri: IsEmriGirdisi[]; dugumler: DugumEsleri; eskiRota: (revizyonId: number) => Promise<IsEmriGirdisi[]> },
-): Promise<{ degisenler: string[]; adimlar: { id: number; dugum: string; kaynakOpNo: number }[] }> {
+): Promise<{ degisenler: string[]; uyari: string | null; adimlar: { id: number; dugum: string; kaynakOpNo: number }[] }> {
   if (await katmanliEmir(db, emirId, true) === null) throw cakisma('Bu emir çok katmanlı değil.');
   const engel = await katmanliYenilemeEngeli(db, emirId, { isEmirleri: g.isEmirleri, esler: g.dugumler.esler });
   if (engel !== null) throw cakisma(engel);
@@ -122,9 +122,9 @@ export async function katmanliEmriYenile(
       const no = parcasi.get(Number(/^OP (\d+)(?!\d|,)/.exec(x)?.[1]));
       return no === undefined ? x : `${kodu(no)} ${x}`;
     }),
+    ...degisenIhtiyac.map((m) => `${kodu(m)} ihtiyacı ${sayiYaz(ihtiyacOnce.get(m) ?? 0)} → ${sayiYaz(ihtiyac.get(m) ?? 0)}`)],
     // Ayırma, istek ve teslim emre ya da kalan adıma bağlıdır; kendiliğinden değişmez.
-    ...degisenIhtiyac.map((m) => `${kodu(m)} ihtiyacı ${sayiYaz(ihtiyacOnce.get(m) ?? 0)} → ${sayiYaz(ihtiyac.get(m) ?? 0)}`),
-    ...(degisenIhtiyac.length === 0 ? [] : [MALZEME_KONTROLU])],
+    uyari: degisenIhtiyac.length === 0 ? null : MALZEME_KONTROLU,
     adimlar: sonra.map((d) => ({ id: d.isEmriId, dugum: d.dugum, kaynakOpNo: d.kaynakOpNo })),
   };
 }

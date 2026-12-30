@@ -924,7 +924,8 @@ export const revizyonKunyeleriCevabi = z.object({
 });
 export const emirParametresi = z.object({ id: yolKimligi });
 // "Emirlere uygula (yürürlükteki rota)": başlamamış iş emirleri yürürlükteki revizyondan yenilenir, başlamış olanlar korunur.
-export const emreUygulaCevabi = z.object({ degisenler: z.array(z.string()), kaynakRevizyon: z.object({ id: KIMLIK, harf: z.string() }) });
+// uyari: kullanıcının sonradan bakması gereken iş (yalnız çok katmanlı emirde).
+export const emreUygulaCevabi = z.object({ degisenler: z.array(z.string()), uyari: z.string().nullable().optional(), kaynakRevizyon: z.object({ id: KIMLIK, harf: z.string() }) });
 // 5693: çok katmanlı emirde pencerenin okuduğu emir sürümü ve rota özeti geri gelir; arada değiştiyse uygulanmaz.
 export const emreUygulaGovdesi = z.object({ surum: z.number().int().positive().optional(), ozet: z.string().max(4000).optional() }).optional();
 export type EmreUygulaGovdesi = z.output<typeof emreUygulaGovdesi>;

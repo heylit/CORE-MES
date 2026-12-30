@@ -105,7 +105,7 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number, g
     const [r, rota] = [await s.revizyonOku(db, id), await revizyonGetir(db, id)];
     return r === null || rota === null ? [] : isEmriGirdileri(db, r.malzemeId, rota);
   };
-  const { degisenler, adimlar } = await katmanliEmriYenile(db, kullanici, emirId, {
+  const { degisenler, uyari, adimlar } = await katmanliEmriYenile(db, kullanici, emirId, {
     surum: gosterilen?.surum ?? e.surum, kaynakRotaRevizyonId: u.revizyonId, patlatmaId, isEmirleri: u.girdiler.girdiler, dugumler: { esler: u.esler, eskiRevizyonlar: u.eskiRevizyonlar }, eskiRota,
   });
   const idler = adimlar.map((x) => x.id);
@@ -116,5 +116,5 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number, g
   await u.girdiler.sabitle(u.girdiler.girdiler.map((x) => adimi.get(`${x.dugum.ad}|${String(x.dugum.kaynakOpNo)}`)));
   const r = revizyonuAl(await s.revizyonOku(db, u.revizyonId));
   if (idler.length !== u.girdiler.girdiler.length) throw gecersiz('Emrin adımları yeni rotayla eşleşmedi.');
-  return { degisenler, kaynakRevizyon: { id: r.id, harf: r.harf } };
+  return { degisenler, uyari, kaynakRevizyon: { id: r.id, harf: r.harf } };
 }

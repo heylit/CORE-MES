@@ -17,7 +17,8 @@ const UYGUN = yeniRotaCevabi.parse({
   ],
 });
 const NEDEN = 'Alt parça ORN-KOL-012 OP 1010 başladığı için rota uygulanmaz.';
-const DEGISENLER = ['ORN-MNT-100 OP 20 birim süre 12 → 9 dk', 'ORN-KOL-012 OP 1010 programı ORN-4410 → ORN-4411', 'ORN-PIM-013 emre girdi', 'ORN-KPK-014 emirden çıktı', 'ORN-CUBUK-20 ihtiyacı 12 → 14,5 kg'];
+const UYARI = 'Malzeme ihtiyacı değişti; ayrılan, istenen ve teslim edilen malzemeyi kontrol edin.';
+const DEGISENLER = ['ORN-MNT-100 OP 20 birim süre 12 → 9 dk', 'ORN-KOL-012 OP 1010 programı ORN-4410 → ORN-4411', 'ORN-PIM-013 emre girdi', 'ORN-KPK-014 emirden çıktı', 'ORN-CUBUK-20 ihtiyacı 12 → 14,5'];
 
 async function emirAc(page: Page, ac: (yol: string) => Promise<void>, yeni: YeniRotaCevabi): Promise<number> {
   const { emirler } = await (await page.request.get(`${ADRES}/api/uretim-emirleri`)).json() as { emirler: { id: number; durum: string; malzemeNo?: number | null; rotaBekliyor?: boolean }[] };
@@ -48,7 +49,7 @@ for (const buyuk of [false, true]) {
     let govde: unknown;
     await page.route(`**/api/rota/emirler/${String(id)}/yururlukteki-rotayi-uygula`, (r) => {
       govde = r.request().postDataJSON();
-      return r.fulfill({ json: { degisenler: DEGISENLER, kaynakRevizyon: { id: 1, harf: 'B' } } });
+      return r.fulfill({ json: { degisenler: DEGISENLER, uyari: UYARI, kaynakRevizyon: { id: 1, harf: 'B' } } });
     });
     const serit = page.getByRole('status').filter({ hasText: '4 parçanın rotası yürürlüktekinden farklı' });
     await serit.scrollIntoViewIfNeeded();
@@ -67,6 +68,23 @@ for (const buyuk of [false, true]) {
     await expect(sonuc.getByRole('list', { name: 'Değişenler' }).getByRole('listitem')).toHaveCount(DEGISENLER.length);
     expect(govde).toEqual({ surum: 4, ozet: 'ornek-ozet' });
     await bak('3-sonuc');
+  });
+
+  test(`5693: sunucu reddederse neden pencerede bir kez yazar, düğme kapanır${ek}`, async ({ page, ac }) => {
+    const bak = await kur(page);
+    const id = await emirAc(page, ac, UYGUN);
+    await page.route(`**/api/rota/emirler/${String(id)}/yururlukteki-rotayi-uygula`, async (r) => {
+      await page.route(`**/api/rota/emirler/${String(id)}/yeni-rota`, (y) => y.fulfill({ json: { ...UYGUN, hal: 'engelli', neden: NEDEN, ozet: null } }));
+      await r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: NEDEN } });
+    });
+    await page.getByRole('button', { name: 'Rotayı güncelle' }).click();
+    const pencere = page.getByRole('dialog', { name: /rotası güncellensin mi\?$/ });
+    await pencere.getByRole('button', { name: 'Rotayı güncelle' }).click();
+    await expect(pencere.getByRole('alert')).toContainText(`Emir değişmedi: ${NEDEN}`);
+    await expect(pencere.getByRole('button', { name: 'Rotayı güncelle' })).toBeDisabled();
+    await expect(pencere.getByText(NEDEN)).toHaveCount(1);
+    await pencere.getByRole('alert').scrollIntoViewIfNeeded();
+    await bak('5-ret');
   });
 
   test(`5693: uygulanamayan emirde neden şerittedir, düğme kapalıdır${ek}`, async ({ page, ac }) => {
