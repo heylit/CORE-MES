@@ -435,13 +435,15 @@ export const planlamaKollari = async (db: Db, emirIdleri: readonly number[]): Pr
   new Set(emirIdleri.length === 0 ? [] : (await db.sorgu<{ id: number }>(`SELECT k.id FROM uretim_emri k WHERE k.id = ANY($1::int[]) AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}`, [[...new Set(emirIdleri)]])).map((x) => x.id));
 // 5625: planlamanın bölmesiyle ayrılmış emrin üst emirleri, yakından uzağa. sinir: emre giden yoldaki en eski bölme anı; üstün ondan sonraki
 // kararı bu emrin parçasına ait değildir. Hatalı parçanın kolunda durur.
-export const planlamaUstleri = (db: Db, emirId: number): Promise<{ emirId: number; sinir: string }[]> =>
-  db.sorgu(
-    `WITH RECURSIVE y(id, ust, sinir, sira) AS (
-       SELECT k.id, k.ust_emir_id, k.acilma, 1 FROM uretim_emri k WHERE k.id = $1 AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}
+export const planlamaUstleri = async (db: Db, emirId: number): Promise<{ emirId: number; sinir: string }[]> =>
+  (await planlamaKollarininUstleri(db, [emirId])).map(({ ustEmirId, sinir }) => ({ emirId: ustEmirId, sinir }));
+export const planlamaKollarininUstleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; ustEmirId: number; sinir: string }[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE y(kol, id, ust, sinir, sira) AS (
+       SELECT k.id, k.id, k.ust_emir_id, k.acilma, 1 FROM uretim_emri k WHERE k.id = ANY($1::int[]) AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}
        UNION ALL
-       SELECT k.id, k.ust_emir_id, LEAST(y.sinir, k.acilma), y.sira + 1 FROM y JOIN uretim_emri k ON k.id = y.ust WHERE k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')})
-     SELECT y.ust AS "emirId", y.sinir::text AS sinir FROM y ORDER BY y.sira`, [emirId]);
+       SELECT y.kol, k.id, k.ust_emir_id, LEAST(y.sinir, k.acilma), y.sira + 1 FROM y JOIN uretim_emri k ON k.id = y.ust WHERE k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')})
+     SELECT y.kol AS "emirId", y.ust AS "ustEmirId", y.sinir::text AS sinir FROM y ORDER BY y.kol, y.sira`, [[...emirIdleri]]);
 
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>

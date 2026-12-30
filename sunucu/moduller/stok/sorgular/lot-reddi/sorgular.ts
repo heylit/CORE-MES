@@ -84,6 +84,16 @@ export const koklerinLotReddi = (db: Db, malzemeIdler: readonly number[], kollar
        FROM unnest($2::int[], $3::int[], $4::timestamptz[]) AS k(kol, kok, zaman) JOIN stok_hareketi h ON h.uretim_emri_id = k.kok
       WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = h.kaynak_konum_id AND h.aciklama LIKE '${LOT_REDDI}%'
         AND (h.zaman < k.zaman OR h.hedef_kalite_durumu <> 'red') GROUP BY 1, 2, 3`, [malzemeIdler, kollar.map((k) => k.emirId), kollar.map((k) => k.kokEmirId), kollar.map((k) => k.bekleyen)]);
+// 5641: planlamanın böldüğü kolun üst işinde, bölmeden önce lot reddiyle red olmuş ve üst işin kaldırmadığı parça; kalkan: kolun kendi kararlarıyla
+// kaldırdığı, sonraki kendi reddi düşülmüş.
+export const planlamaKollarininReddi = (db: Db, malzemeIdler: readonly number[], kollar: readonly { emirId: number; ustEmirId: number; sinir: string }[]): Promise<(StatuMiktari & { emirId: number; ustEmirId: number; kalkan: string })[]> =>
+  db.sorgu(
+    `WITH k AS (SELECT * FROM unnest($2::int[], $3::int[], $4::timestamptz[]) AS k(kol, ust, zaman)),
+     h AS (SELECT h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.hedef_statu_id AS statu, h.zaman, h.hedef_kalite_durumu = 'red' AS ret, CASE WHEN h.hedef_kalite_durumu = 'red' THEN h.miktar ELSE -h.miktar END AS m
+             FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id = ANY($2::int[] || $3::int[]) AND h.hedef_konum_id = h.kaynak_konum_id AND h.aciklama LIKE '${LOT_REDDI}%')
+     SELECT k.kol AS "emirId", k.ust AS "ustEmirId", h.malzeme AS "malzemeId", h.statu AS "statuId", sum(h.m)::text AS miktar,
+            GREATEST(-COALESCE((SELECT sum(o.m) FROM h o WHERE o.emir = k.kol AND o.malzeme = h.malzeme AND o.statu IS NOT DISTINCT FROM h.statu), 0), 0)::text AS kalkan
+       FROM k JOIN h ON h.emir = k.ust WHERE h.zaman < k.zaman OR NOT h.ret GROUP BY 1, 2, 3, 4 HAVING sum(h.m) > 0 ORDER BY 1, 2`, [malzemeIdler, kollar.map((k) => k.emirId), kollar.map((k) => k.ustEmirId), kollar.map((k) => k.sinir)]);
 // Emirlerin bu kartlarda stok hareketi var mı; yoksa parçaları stokta izlenmiyordur.
 export const emirlerinHareketiVarMi = async (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<boolean> =>
   (await db.tek('SELECT 1 FROM stok_hareketi WHERE malzeme_id = ANY($1::int[]) AND uretim_emri_id = ANY($2::int[]) LIMIT 1', [malzemeIdler, emirler])) !== null;
