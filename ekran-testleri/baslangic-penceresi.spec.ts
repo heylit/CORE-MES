@@ -62,7 +62,7 @@ test('widget’taki tuş CORE MES’i yeniden yüklemeden o sayfaya götürür; 
   expect(await program.evaluate(() => 'yuklenmedi' in document.documentElement.dataset)).toBe(true);
   expect(page.url()).toBe(`${ADRES}/baslat`);
   // Açıkken "Aç" ikinci pencere getirmez, açık sayfayı da değiştirmez.
-  await page.getByRole('button', { name: 'Aç', exact: true }).click();
+  await page.getByRole('button', { name: 'CORE MES’i aç' }).click();
   await page.waitForTimeout(500);
   expect(page.context().pages()).toHaveLength(3);
   await expect(program).toHaveURL(/\/satin-alma\/onaylar/);
@@ -99,9 +99,10 @@ test('elle açılmış sekmeden gelen başlangıç penceresi de o sekmeyi CORE M
   expect(await sekme.evaluate(() => window.name)).toBe('');
   const dugme = sekme.getByRole('button', { name: 'Başlangıç penceresi' });
   await expect(dugme).toBeVisible();
-  const yeni = sekme.context().waitForEvent('page', (s) => s.url().includes('/baslat'));
   await dugme.click();
-  const kucuk = await yeni;
+  const baslangic = () => sekme.context().pages().find((s) => s.url().endsWith('/baslat'));
+  await expect.poll(() => baslangic() !== undefined).toBe(true);
+  const kucuk = baslangic()!;
   await kucuk.getByRole('button', { name: 'Aç', exact: true }).click();
   await expect.poll(() => widgetVar(kucuk)).toBe(true);
   await kucuk.waitForTimeout(500);
@@ -152,7 +153,7 @@ for (const buyuk of [false, true]) {
     await expect(page.getByRole('button', { name: 'Giriş yap' })).toBeInViewport({ ratio: buyuk ? 0 : 1 });
     expect(await tasma()).toBe(0);
     await yaz(page, 'ornek.mudur', parola());
-    await expect(page.getByRole('button', { name: 'Aç', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'CORE MES’i aç' })).toBeInViewport({ ratio: 1 });
     expect(await tasma()).toBe(0);
   });
 }

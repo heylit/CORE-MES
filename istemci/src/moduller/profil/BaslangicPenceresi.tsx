@@ -17,11 +17,11 @@ type Sonuc = 'program-engellendi' | 'widget-acilmadi' | null;
 interface Ortak { kullanici: Kullanici; acilisiAl: () => boolean; cikis: ReturnType<typeof useCikis> }
 
 const ILETILER: Readonly<Record<Exclude<Sonuc, null>, string>> = {
-  'program-engellendi': 'Tarayıcı CORE MES penceresini engelledi. Adres çubuğundaki engellenen pencere simgesinden bu adrese her zaman izin verin, sonra yeniden "Aç"a basın.',
+  'program-engellendi': 'Tarayıcı CORE MES penceresini engelledi. Adres çubuğundaki engellenen pencere simgesinden bu adrese her zaman izin verin, sonra düğmeye yeniden basın.',
   'widget-acilmadi': 'Widget açılamadı. Yeniden "Aç"a basın.',
 };
 
-function Gorunus({ kullanici, cikis, sonuc, aciklama, hazir, ac, children }: Omit<Ortak, 'acilisiAl'> & { sonuc: Sonuc; aciklama: string; hazir: boolean; ac: () => void; children?: ReactNode }) {
+function Gorunus({ kullanici, cikis, sonuc, aciklama, dugme = 'Aç', hazir, ac, children }: Omit<Ortak, 'acilisiAl'> & { sonuc: Sonuc; aciklama: string; dugme?: string; hazir: boolean; ac: () => void; children?: ReactNode }) {
   const { bildir } = useBildirim();
   const gorunum = useGorunum(true);
   useHareketUygula(gorunum.data?.hareket, gorunum.data?.gecisHizi);
@@ -32,10 +32,10 @@ function Gorunus({ kullanici, cikis, sonuc, aciklama, hazir, ac, children }: Omi
         <h1>CORE MES</h1>
         <span className="tc-baslangic-kisi"><Simge ad="user" boyut="k" /><span>{kullanici.ad}</span></span>
       </header>
-      <Dugme tur="birincil" boyut="ana" autoFocus disabled={!hazir} onClick={ac}>Aç</Dugme>
+      <Dugme tur="birincil" boyut="ana" autoFocus disabled={!hazir} onClick={ac}>{dugme}</Dugme>
       {sonuc !== null && <p className="tc-baslangic-uyari" role="alert"><Simge ad="alert" boyut="k" /><span>{ILETILER[sonuc]}</span></p>}
       <p className="tc-baslangic-not">{aciklama}</p>
-      <Dugme className="tc-baslangic-cikis" simge="logout" yukleniyor={cikis.isPending} onClick={() => { cikis.mutate(undefined, { onError: (h) => { bildir('hata', hataIletisi(h, 'Çıkış yapılamadı')); } }); }}>Çıkış</Dugme>
+      <Dugme className="tc-baslangic-cikis" simge="logout" title="CORE MES’ten de çıkarır" yukleniyor={cikis.isPending} onClick={() => { cikis.mutate(undefined, { onError: (h) => { bildir('hata', hataIletisi(h, 'Çıkış yapılamadı')); } }); }}>Çıkış</Dugme>
       {children}
     </main>
   );
@@ -94,7 +94,7 @@ function Widgetli({ acilisiAl, ...ortak }: Ortak) {
     : pencere !== null ? 'Widget, CORE MES kapansa da üstte kalır. Bu pencereyi küçültün; kapatırsanız widget da kapanır.'
       : 'CORE MES ve widget birlikte açılır.';
   return (
-    <Gorunus {...ortak} sonuc={sonuc} aciklama={aciklama} hazir={hazir} ac={ac}>
+    <Gorunus {...ortak} sonuc={sonuc} aciklama={aciklama} dugme={widgetli && pencere !== null ? 'CORE MES’i aç' : 'Aç'} hazir={hazir} ac={ac}>
       <Router location="/" navigator={gezgin} useTransitions={false}>
         {/* Gezgin açtığı pencereyi zaten öne getirir; bu pencere araya girmesin. */}
         <OneGetirBaglami.Provider value={bosYap}>{icerik}</OneGetirBaglami.Provider>

@@ -84,7 +84,7 @@ function kur() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><Baslangic /></BildirimSaglayici></QueryClientProvider>);
 }
-const dugme = () => screen.findByRole('button', { name: 'Aç' });
+const dugme = () => screen.findByRole('button', { name: /^(?:Aç|CORE MES’i aç)$/ });
 async function bas() {
   const d = await dugme();
   await waitFor(() => { expect(d).toHaveProperty('disabled', false); });
@@ -106,6 +106,7 @@ describe('başlangıç penceresi (5645 D3)', () => {
     await waitFor(() => { expect(olaylar).toEqual(['widget', 'program', 'one']); });
     expect(program.acik?.href).toBe('/');
     expect(screen.getByText(/kapatırsanız widget da kapanır/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'CORE MES’i aç' })).toBeTruthy();
     program.acik!.href = 'http://localhost/siparisler';
     await bas();
     await waitFor(() => { expect(olaylar).toEqual(['widget', 'program', 'one', 'program', 'one']); });
@@ -210,7 +211,7 @@ describe('başlangıç penceresinde giriş (5645 D3)', () => {
     program.engelle = true;
     kur();
     await gir();
-    expect((await screen.findByRole('alert')).textContent).toMatch(/yeniden "Aç"a basın/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/yeniden basın/);
     rir.reddet = false;
     program.engelle = false;
     await bas();
