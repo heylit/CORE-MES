@@ -274,7 +274,7 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
       <OnayPenceresi acik={onay === 'sil'} baslik="Kaydı sil" tehlikeli onayMetni="Sil" yukleniyor={onayda} onayla={() => { void sil(); }} vazgec={() => { onayYaz(null); }}>
         <p><b>{ana.no}</b> kalıcı olarak silinecek.</p>
       </OnayPenceresi>
-      <OnayPenceresi acik={onay === 'kapat'} baslik="Uygunsuzluk kapatılsın mı?" onayMetni="Kapat" yukleniyor={onayda} onayla={() => { if (n) { onayYaz(null); void tekYazma(() => ncrKapat(n), 'Uygunsuzluk kapatılamadı.'); } }} vazgec={() => { onayYaz(null); }}>
+      <OnayPenceresi acik={onay === 'kapat'} baslik="Uygunsuzluk kapatılsın mı?" onayMetni="Uygunsuzluğu kapat" yukleniyor={onayda} onayla={() => { if (n) { onayYaz(null); void tekYazma(() => ncrKapat(n), 'Uygunsuzluk kapatılamadı.'); } }} vazgec={() => { onayYaz(null); }}>
         <p>{suren.join(', ')}. Bunlar açık kalır, uygunsuzluk kapanır ve değiştirilemez.</p>
       </OnayPenceresi>
     </>

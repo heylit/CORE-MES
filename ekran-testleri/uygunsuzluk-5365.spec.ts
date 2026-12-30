@@ -64,6 +64,6 @@ test('müşteri reddi kararı yazar, DÖF sürerken kayıt açık kalır; süren
   await page.getByRole('menuitem', { name: 'Uygunsuzluğu kapat' }).click();
   const soru = page.getByRole('dialog', { name: 'Uygunsuzluk kapatılsın mı?' });
   await expect(soru.getByText(new RegExp(`ORN-DOF-${ek} sürüyor`))).toBeVisible();
-  await soru.getByRole('button', { name: 'Kapat', exact: true }).last().click();
+  await soru.getByRole('button', { name: 'Uygunsuzluğu kapat', exact: true }).click();
   await expect(page.getByText('Kayıt kapalı; değiştirilemez.')).toBeVisible();
 });

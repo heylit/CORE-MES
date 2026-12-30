@@ -238,6 +238,14 @@ describe('DÖF ve kapanış', () => {
     await waitFor(() => { expect(screen.getAllByRole('dialog').length).toBe(2); });
   });
 
+  it('DÖF: kapanış koşulları dolana dek birincil düğme Kaydet, dolunca DÖF\'ü kapat', async () => {
+    const birincil = () => { const r = screen.getByRole('region', { name: 'DÖF DOF-2026-0001' }); return within(r).getAllByRole('button').filter((b) => b.className.includes('birincil')).map((b) => b.textContent); };
+    await ac({ ncr: [{ ...KARARLI, durum: 'DÖF açıldı' }], capa: [{ ...DOF, adim: 8, kokNeden: 'ORN' }] });
+    expect(birincil()).toEqual(['Kaydet']);
+    fireEvent.change(adim('DÖF DOF-2026-0001').getByLabelText('Etkinlik doğrulaması'), { target: { value: 'Etkin' } });
+    expect(birincil()).toEqual(["DÖF'ü kapat"]);
+  });
+
   it('eksik DÖF kapanmaz, nedeni yazar', async () => {
     const { s } = await ac({ ncr: [{ ...KARARLI, durum: 'DÖF açıldı' }], capa: [DOF] });
     bas(adim('DÖF DOF-2026-0001'), "DÖF'ü kapat");
@@ -251,7 +259,7 @@ describe('DÖF ve kapanış', () => {
     await kmKayitIslemi('Uygunsuzluğu kapat');
     const p = within(await screen.findByRole('dialog', { name: 'Uygunsuzluk kapatılsın mı?' }));
     p.getByText(/DOF-2026-0001 sürüyor/);
-    fireEvent.click(p.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    fireEvent.click(p.getByRole('button', { name: 'Uygunsuzluğu kapat' }));
     await waitFor(() => { expect(s.govde('ncr', 'n1')?.durum).toBe('Kapalı'); });
     expect(s.govde('capa', 'c1')?.durum).toBe('Açık');
   });

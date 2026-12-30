@@ -31,6 +31,8 @@ export function DofAdimi({ veri, yetki, komut, d: canli, formuAc, rapor }: AdimO
     if (eksik !== null) { nedenYaz(eksik); return; }
     adim.yaz(async () => { await komut.kaydet('capa', kayit); degisenYaz({}); });
   };
+  // Koşulları dolmadan kapatma reddedilir; o zamana kadar asıl iş kaydetmektir.
+  const kapanabilir = !denetimden && yetki.kapat && kapanisHatasi(kayitGovdesi({ ...d, durum: KAPALI }, bugun())) === null;
   const denetimKapat = denetimden && yetki.denetimDofuKapat && <Dugme simge="check" disabled={yazili || adim.suruyor} onClick={() => { kapatiliyorYaz(true); }}>DÖF'ü kapat</Dugme>;
   const pencere = kapatiliyor && <DofKapat veri={veri} yetki={yetki} c={canli} rapor={rapor} kapat={() => { kapatiliyorYaz(false); }} />;
   if (!yetki.yaz) {
@@ -64,9 +66,9 @@ export function DofAdimi({ veri, yetki, komut, d: canli, formuAc, rapor }: AdimO
       <div className="tc-km-u-ayir">
         <Dugme simge="edit" onClick={formuAc}>DÖF formunu aç</Dugme>
         <span className="tc-km-u-sira">
-          <Dugme disabled={!yazili} yukleniyor={adim.suruyor} onClick={kaydet(false)}>Kaydet</Dugme>
+          <Dugme tur={kapanabilir ? 'ikincil' : 'birincil'} disabled={!yazili} yukleniyor={adim.suruyor} onClick={kaydet(false)}>Kaydet</Dugme>
           {denetimKapat}
-          {!denetimden && yetki.kapat && <Dugme tur="birincil" simge="check" disabled={adim.suruyor} onClick={kaydet(true)}>DÖF'ü kapat</Dugme>}
+          {!denetimden && yetki.kapat && <Dugme tur={kapanabilir ? 'birincil' : 'ikincil'} simge="check" disabled={adim.suruyor} onClick={kaydet(true)}>DÖF'ü kapat</Dugme>}
         </span>
       </div>
       {pencere}

@@ -44,10 +44,10 @@ function sutunlariKur(simdi: string, kirmizi: ReadonlyMap<string, string>): Sutu
       hucre: (o) => <Iki ust={<Rozet ton={olayGecikti(o, simdi) ? 'hata' : ASAMA_TONU[asama(o)]}>{asamaMetni(o)}</Rozet>} alt={not(o)} />,
     },
     { anahtar: 'kimde', baslik: 'Kimde', csv: kimde, hucre: (o) => (kimde(o) ? <span className="tc-km-u-kisi">{kimde(o)}</span> : null) },
-    { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, siraDegeri: olayTermini, suzgecMetni: (o) => { const t = olayTermini(o); return t === null ? '' : trd(t); }, csv: (o) => olayTermini(o) ?? '', hucre: (o) => <Termin o={o} simdi={simdi} /> },
+    { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, siraDegeri: olayTermini, suzgecMetni: (o) => { const t = olayTermini(o); return t === null ? '' : trd(t); }, csv: (o) => olayTermini(o) ?? '', hucre: (o) => (olayTermini(o) === null ? null : <Termin o={o} simdi={simdi} />) },
     { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', mono: true, siraDegeri: olayAdedi, csv: olayAdedi, hucre: (o) => { const a = olayAdedi(o); return a === null ? null : String(a).replace('.', ','); } },
     { ...kayitIziSutunu<Olay>(olayIzi), kirilmaz: true },
-    { anahtar: 'kaynak', baslik: 'Nerede bulundu', csv: (o) => o.ncr?.kaynak ?? '', hucre: (o) => o.ncr?.kaynak ?? '' },
+    { anahtar: 'kaynak', baslik: 'Nerede bulundu', csv: (o) => o.ncr?.kaynak ?? '', hucre: (o) => o.ncr?.kaynak || null },
   ];
 }
 function Termin({ o, simdi }: { o: Olay; simdi: string }) {
@@ -84,7 +84,7 @@ export function UygunsuzlukListesi({ olaylar, kirmizi, ac }: { olaylar: readonly
     <Tablo<Olay>
       etiket="Uygunsuzluklar" kip="kayit" kisa={kisa} sutunlar={sutunlar} satirlar={l.satirlar} satirAnahtari={(o) => o.id} satirSec={ac} siralama={l.siralama} siralamaDegistir={l.siralamaDegistir} izgara={l.izgara}
       arac={{
-        arama: { deger: ara, degistir: araYaz, etiket: 'Uygunsuzluklarda ara', yerTutucu: 'No, parça, lot, iş emri, sorun, DÖF ya da VIR no' },
+        arama: { deger: ara, degistir: araYaz, etiket: 'Uygunsuzluklarda ara', yerTutucu: 'No, parça, lot, iş emri' },
         suzgec: { etiket: 'Aşama', secili: suzgec, sec: (d) => { suzgecYaz(olaySuzgeciOku(d)); }, secenekler: OLAY_SUZGECLERI.filter((s) => s === 'acik' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(sayi(s))}` })) },
         gorunum: l.gorunum, csv: { ad: 'uygunsuzluklar' },
         secenekler: [

@@ -68,12 +68,13 @@ describe('uygunsuzluğun aşaması (5365 KM5, KT2)', () => {
     expect(hal(kur([], [{ durum: 'Kapalı', _degisti: yeni }]))).toEqual([true, false]);
   });
 
-  it('Kimde ve not: kurulda eksik imza, müşteride müşteri, DÖF\'te sorumlusu, bilinmiyorsa boş', () => {
+  it('Kimde ve not: kurulda eksik imza, müşteride müşteri, DÖF\'te sorumlusu, kararı bekleyende Kalite, ötekinde bilinmiyorsa boş', () => {
     const kur = (n: Partial<Ncr>, dof: Partial<Dof> | null, vir: Partial<Vir> | null, k: KmHataliKurulu[] = []) => olaylariKur({
       ncr: [{ _id: 'n', durum: 'Açık', sorumlu: 'Deneme A', ...n }], capa: dof ? [{ _id: 'd', ncrRef: 'n', durum: 'Açık', sorumlu: 'Deneme B', ...dof }] : [], vir: vir ? [{ _id: 'v', ncrRef: 'n', ...vir }] : [] }, k)[0]!;
     const oku = (o: Olay) => [kimde(o), asamaNotu(o, BUGUN)];
     expect(oku(kur({}, null, null))).toEqual(['Deneme A', '']);
-    expect(oku(kur({ sorumlu: '' }, null, null))).toEqual(['', '']);
+    expect(oku(kur({ sorumlu: '' }, null, null))).toEqual(['Kalite', '']);
+    expect(oku(kur({ sorumlu: '', mrb: 'Hurda' }, null, null))[0]).toBe('');
     expect(oku(kur({}, { adim: 2 }, { durum: 'Müşteride', gonderim: '2026-12-10' }))).toEqual(['Müşteri', 'Müşteride, 20 gün · DÖF 2/8']);
     expect(oku(kur({}, null, { durum: 'Taslak' }))).toEqual(['Deneme A', 'Gönderilecek']);
     expect(oku(kur({ mrb: 'Hurda' }, { adim: 3 }, null))).toEqual(['Deneme B', 'DÖF 3/8']);

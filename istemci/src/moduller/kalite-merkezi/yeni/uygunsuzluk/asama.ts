@@ -114,7 +114,9 @@ export function kimde(o: Olay): string {
   }
   if (a === 'musteri' && o.virler.some((v) => virDurumu(v) === MUSTERIDE)) return 'Müşteri';
   if (a === 'dof') return o.dofler.find((d) => !kapandiMi(d))?.sorumlu ?? '';
-  return o.ncr?.sorumlu ?? o.dofler[0]?.sorumlu ?? o.virler[0]?.hazirlayan ?? '';
+  const sorumlu = o.ncr?.sorumlu ?? o.dofler[0]?.sorumlu ?? o.virler[0]?.hazirlayan ?? '';
+  // Karar kalitenindir; sorumlusu yazılmamış kayıt sahipsiz görünmesin.
+  return sorumlu === '' && a === 'karar' ? 'Kalite' : sorumlu;
 }
 
 export const olayNo = (o: Olay): string => o.ncr?.no ?? o.dofler[0]?.no ?? o.virler[0]?.no ?? '';
