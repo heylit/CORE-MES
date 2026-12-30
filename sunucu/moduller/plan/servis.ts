@@ -1294,6 +1294,11 @@ const surenEksigi = (b: Baglam, i: Is): SurenEksigi | null => {
   if (k === null) return 'kaynak';
   return surenVardiyasiz(b, i) ? k.tur : null;
 };
+// 5613: vardiyası seçilmemiş kişide süren adımın motorda tezgâhı yoktur, motor "uygun tezgâh yok" der; gerçek neden kişinin vardiyasıdır.
+const surenKisiNedeni = (b: Baglam, i: Is): YerlesmemeNedeni | null => {
+  const k = surenKaynagi(b, i), h = k?.tur === 'kisi' && surenVardiyasiz(b, i) ? hedef('kisi', k.id, b.kaynaklar.get(kaynakAnahtari(k))?.ad) : null;
+  return h === null ? null : kisiVardiyasiz(h);
+};
 const surenVardiyasizUyarisi = (tur: Kaynak['tur'] | undefined) =>
   `${tur === 'kisi' ? 'Kişinin vardiyası seçilmemiş' : 'Tezgâhın vardiyası tanımsız'}; iş sürüyor, bitişi bilinmediği için sonraki adımı yerleşmez.`;
 const vardiyasizTezgahta = (b: Baglam, i: Is): boolean =>
@@ -3554,7 +3559,7 @@ export function adimNedenleri(db: Db, k: Kullanici): Promise<AdimNedenleriCevabi
     const b = await baglamKur(db, k, null);
     return {
       adimlar: [...b.isler.values()].flatMap((i) => {
-        const neden = kendiNedeni(b, i);
+        const neden = kendiNedeni(b, i) ?? surenKisiNedeni(b, i);
         if (neden === null) return [];
         const kisi = i.kaynak?.tur === 'kisi' || (i.kaynak === null && i.istasyonId != null && b.nedenOlcusu.istasyonlar.get(i.istasyonId)?.insanli === true);
         return [{ uretimEmriId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, motorOpNo: rotasindaYok(b, i) ? null : b.motorNo.get(i.id) ?? i.opNo, kaynakTuru: kisi ? 'kisi' as const : 'makine' as const, ...nedenAlanlari(gorunurNeden(b, neden)) }];
