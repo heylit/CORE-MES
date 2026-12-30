@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
+import { vtGeciciCakisma } from '#cekirdek/db.ts';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { KILITLENME_YINELEME_SAYISI } from '#cekirdek/kilitlenme.ts';
 import type { Emir } from './karar-eksisi-ortak.test.ts';
 import { urunHesabiOrtami } from './urun-hesabi-ortak.test.ts';
 
@@ -129,11 +132,12 @@ describe('5612 ara operasyonda eksi ve kırmızı (gerçek PostgreSQL)', { timeo
     await elleYurut(e, '10+7 E10r3 30+7 20+7');
     assert.deepEqual([await halde(20), await urunu(e)], [BOS, [4, 0, 3]]);
   });
-  // Kilitlenmede veritabanı birini keser; uçlar komutu yeniden dener.
-  const yinele = (is: () => Promise<unknown>) => (): Promise<unknown> => is().catch((h: { code?: string }) => { if (h.code !== '40P01') throw h; return is(); });
+  // Kilitlenmede veritabanı ikisinden herhangi birini keser; uçlar komutu aynı sayıda yeniden dener.
+  const yinele = async (is: () => Promise<unknown>, kalan = KILITLENME_YINELEME_SAYISI): Promise<unknown> =>
+    is().catch((h: unknown) => { if (!vtGeciciCakisma(h) || kalan === 0) throw h; return yinele(is, kalan - 1); });
   // OP 10'un parçası tutulurken ikisi de sırayla başlar ve onu bekler.
   const yarisan = async (e: Emir, ...isler: (() => Promise<unknown>)[]): Promise<void> =>
-    birlikte((db) => db.sorgu("SELECT id FROM stok_bakiye WHERE statu_id = $1 AND miktar > 0 ORDER BY id FOR UPDATE", [statu.get(10)]), ...isler);
+    birlikte((db) => db.sorgu("SELECT id FROM stok_bakiye WHERE statu_id = $1 AND miktar > 0 ORDER BY id FOR UPDATE", [statu.get(10)]), ...isler.map((is) => () => yinele(is)));
   for (const once of ['sayım', 'öteki'] as const) test(`K14: sayımla aynı anda gelen karar, sayım ya da elle kırmızı; önce ${once}`, async () => {
     const sirala = <T>(a: T, b: T): [T, T] => once === 'sayım' ? [a, b] : [b, a];
     const a = await ac();
@@ -144,11 +148,16 @@ describe('5612 ara operasyonda eksi ve kırmızı (gerçek PostgreSQL)', { timeo
     await elleYurut(b, '10+7 E10r3 30+7');
     await yarisan(b, ...sirala<() => Promise<unknown>>(() => elleYurut(b, '20+4'), () => elleYurut(b, '20+3')));
     assert.deepEqual([await halde(20), await urunu(b)], [BOS, [4, 0, 3]]);
-    // Sayım önce gelirse OP 10'da kırmızıya alınacak parça kalmamıştır.
+    // Kilitlenmede kesilen sonraya kaldığından kimin önce geçtiğini başlama sırası değil, kararın cevabı söyler: sayım önce geçtiyse
+    // OP 10'da kırmızıya alınacak parça kalmamıştır ve karar geri çevrilir. Başka hata yutulmaz.
     const c = await ac();
+    let cevrilen = 0;
+    const cevir = async (): Promise<void> => {
+      cevrilen = await araCevir(c, 10, 'red', 3).catch((h: unknown) => { if (h instanceof UygulamaHatasi && h.kod === 'GECERSIZ') return 0; throw h; });
+    };
     await elleYurut(c, '10+7 30+7');
-    await yarisan(c, ...sirala<() => Promise<unknown>>(yinele(() => elleYurut(c, '20+7')), () => araCevir(c, 10, 'red', 3).catch(() => 0)));
-    assert.deepEqual([await halde(10), await halde(20), await urunu(c)], [BOS, BOS, once === 'sayım' ? [7, 0, 0] : [4, 0, 3]]);
+    await yarisan(c, ...sirala<() => Promise<unknown>>(() => elleYurut(c, '20+7'), cevir));
+    assert.deepEqual([await halde(10), await halde(20), await urunu(c)], [BOS, BOS, cevrilen === 0 ? [7, 0, 0] : [4, 0, 3]]);
     await defter();
   });
 });
