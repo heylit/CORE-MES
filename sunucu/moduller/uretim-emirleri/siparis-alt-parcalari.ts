@@ -81,16 +81,27 @@ export async function altParcaKararlari(db: Db, c: SiparisAcilisiCozuculeri, ist
   return { sonuclar, eskiUyarilari, stok };
 }
 
-// Emri ayrı bir alt parça emri besliyorsa onun getireceği parça stoktan beklenmez. Bitirdiği adet stoktadır, yalnız kalanı düşülür.
+// Emri ayrı bir alt parça emri besliyorsa onun getireceği parça stoktan beklenmez. Bitirdiği adet stoktadır, yalnız kalanı düşülür. Bölünen
+// besleyenin adedi partilerine geçer, bağ kendisinde kalır: aile birlikte sayılır. Üste dönecek kolun sağlamı stokta değil, üst emrin yolundadır.
 async function besleyenlerinGetirecegi(db: Db, emirIdleri: readonly number[]): Promise<Map<string, number>> {
-  const l = (await s.besleyenAcikEmirler(db, emirIdleri)).filter((e) => e.durum !== 'bitti' && e.malzemeNo !== null);
+  const dogrudan = (await s.besleyenAcikEmirler(db, emirIdleri)).filter((e) => e.malzemeNo !== null);
+  const besleyenler = new Map(dogrudan.map((e) => [e.id, `${String(e.besledigiEmirId)}:${String(e.malzemeNo)}`]));
+  if (besleyenler.size === 0) return new Map();
+  const partiler = await s.altPartilerGetir(db, [...besleyenler.keys()]);
+  const ustu = new Map(partiler.map((p) => [p.id, p.ustEmirId]));
+  const anahtari = (id: number): string => {
+    let x = id;
+    while (!besleyenler.has(x)) x = ustu.get(x)!;
+    return besleyenler.get(x)!;
+  };
+  const acik = [...dogrudan.map((e) => ({ ...e, birlesmeOpNo: null })), ...partiler.filter((p) => !p.parcaKolu && !besleyenler.has(p.id))].filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal');
   const sonAdim = new Map<number, number>();
-  for (const i of [...await s.isEmirleriGetir(db, l.map((e) => e.id))].sort((a, b) => a.sira - b.sira)) sonAdim.set(i.uretimEmriId, i.id);
+  for (const i of [...await s.isEmirleriGetir(db, acik.map((e) => e.id))].sort((a, b) => a.sira - b.sira)) sonAdim.set(i.uretimEmriId, i.id);
   const saglam = await adimSaglamlari(db, [...sonAdim.values()]);
   const sonuc = new Map<string, number>();
-  for (const e of l) {
-    const anahtar = `${String(e.besledigiEmirId)}:${String(e.malzemeNo)}`;
-    sonuc.set(anahtar, (sonuc.get(anahtar) ?? 0) + Math.max(0, e.adet - (saglam.get(sonAdim.get(e.id) ?? 0) ?? 0)));
+  for (const e of acik) {
+    const biten = e.birlesmeOpNo === null ? saglam.get(sonAdim.get(e.id) ?? 0) ?? 0 : 0;
+    sonuc.set(anahtari(e.id), (sonuc.get(anahtari(e.id)) ?? 0) + e.adet - biten);
   }
-  return sonuc;
+  return new Map([...sonuc].map(([k, n]) => [k, Math.max(0, n)]));
 }
