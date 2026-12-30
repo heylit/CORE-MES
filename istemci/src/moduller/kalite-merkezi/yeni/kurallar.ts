@@ -235,7 +235,7 @@ export function parcaDizini(v: DizinGirdisi, uretilenler: readonly UretilenParca
 
 export function parcaDurumu(p: ParcaOzeti): { metin: string; ton: KmTon } {
   if (p.acikNcr.some((n) => n.ciddiyet === 'Kritik')) return { metin: 'Kritik NCR', ton: 'kotu' };
-  if (p.acikNcr.length) return { metin: 'Açık NCR', ton: 'uyari' };
+  if (p.acikNcr.length) return { metin: 'Açık uygunsuzluk', ton: 'uyari' };
   if (p.yarim.length) return { metin: 'Ölçüm sürüyor', ton: 'bilgi' };
   if (p.sonMuayene) return { metin: p.sonMuayene.s || '—', ton: sonucTonu(p.sonMuayene.s) };
   return { metin: 'Muayene yok', ton: '' };

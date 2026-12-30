@@ -35,7 +35,7 @@ import './ppap.css';
 const durumRozeti = (o: Pick<PpapOgesi, 'durum' | 'kaynak'>) => (o.durum === null
   ? <Rozet ton="pasif" gorunum="cizgi">{o.kaynak === 'elle' ? 'İşaretsiz' : 'Bilinmiyor'}</Rozet>
   : <Rozet ton={DURUM_ADI[o.durum].ton}>{DURUM_ADI[o.durum].metin}</Rozet>);
-const pswRozeti = (p: PpapPswDurumu) => <Rozet ton={PSW_ADI[p].ton}>{PSW_ADI[p].metin}</Rozet>;
+export const pswRozeti = (p: PpapPswDurumu) => <Rozet ton={PSW_ADI[p].ton}>{PSW_ADI[p].metin}</Rozet>;
 
 function useKomut() {
   const komut = usePpapKomutu();
@@ -56,19 +56,21 @@ function useKomut() {
   return { yap, mesgul: komut.isPending };
 }
 
-function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void; acildi: (id: number) => void }) {
+export function PpapAcPenceresi({ acik, malzemeNo, kapat, acildi }: { acik: boolean; malzemeNo?: number; kapat: () => void; acildi: (id: number, parcaKodu: string | null) => void }) {
   const adaylar = usePpapAdaylari(acik);
   const { yap, mesgul } = useKomut();
-  const [resimId, resimIdYaz] = useState('');
+  const [secilen, resimIdYaz] = useState('');
   const [seviye, seviyeYaz] = useState(String(SEVIYE_VARSAYILAN));
   const [neden, nedenYaz] = useState<PpapNedeni>('yeni-parca');
   const [aciklama, aciklamaYaz] = useState('');
-  const secenekler = (adaylar.data?.resimler ?? []).filter((r) => r.acikDosyaId === null).map((r) => ({
+  const secenekler = (adaylar.data?.resimler ?? []).filter((r) => r.acikDosyaId === null && (malzemeNo === undefined || r.malzemeNo === malzemeNo)).map((r) => ({
     deger: String(r.resimId), baslik: `${[r.parcaKodu, r.parcaAdi].filter(Boolean).join(' ')}${r.revizyon === null ? '' : `, Rev ${r.revizyon}`}`,
   }));
+  // Parça sayfasında tek uygun resim varsa sorulmaz.
+  const resimId = secilen || (malzemeNo !== undefined && secenekler.length === 1 ? secenekler[0]!.deger : '');
   const ac = async () => {
     const c = await yap({ tur: 'ac', govde: { resimId: Number(resimId), seviye: Number(seviye), neden, aciklama } }, 'PPAP dosyası açıldı');
-    if (c !== null) { kapat(); acildi(c.dosya.id); }
+    if (c !== null) { kapat(); acildi(c.dosya.id, c.dosya.parcaKodu); }
   };
   return (
     <Pencere acik={acik} kapat={kapat} yaziSorusu={false} baslik="PPAP dosyası aç" alt={(
@@ -78,7 +80,7 @@ function AcPenceresi({ acik, kapat, acildi }: { acik: boolean; kapat: () => void
       </>
     )}>
       <div className="km-ppap-form">
-        {adaylar.isPending ? <DurumKutusu durum="yukleniyor" /> : (
+        {adaylar.isPending ? <DurumKutusu durum="yukleniyor" /> : malzemeNo !== undefined && adaylar.isSuccess && secenekler.length === 0 ? <p className="km-ppap-not">Bu parçanın güncel revizyonda, açık PPAP dosyası olmayan teknik resmi yok.</p> : (
           <Secim etiket="Parça ve resim revizyonu" bosSecenek="Seçiniz" secenekler={secenekler} value={resimId}
             ipucu="Yalnız güncel revizyondaki, açık dosyası olmayan teknik resimler." onChange={(e) => resimIdYaz(e.target.value)} />
         )}
@@ -565,7 +567,7 @@ function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => 
   );
 }
 
-function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yetki']; kapat: () => void }) {
+export function PpapKlasoru({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yetki']; kapat: () => void }) {
   const sorgu = usePpapDosyasi(id);
   const telefon = useTelefon();
   const { yap, mesgul } = useKomut();
@@ -653,7 +655,7 @@ export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
     gecisTamam();
   // Geçiş bir kez işlenir.
   }, [gecis]);
-  if (acik !== null) return <Klasor id={acik} yetki={yetki} kapat={() => acikYaz(null)} />;
+  if (acik !== null) return <PpapKlasoru id={acik} yetki={yetki} kapat={() => acikYaz(null)} />;
   const sutunlar: Sutun<PpapDosyaOzeti>[] = [
     { anahtar: 'no', baslik: 'Dosya', kirilmaz: true, mono: true, hucre: (d) => `PPAP-${String(d.id)}` },
     { anahtar: 'parca', baslik: 'Parça', hucre: (d) => [d.parcaKodu, d.parcaAdi].filter(Boolean).join(' ') || '—', kartta: true },
@@ -673,7 +675,7 @@ export function PpapDosyalari({ yetki, gecis, gecisTamam }: EkranOzellikleri) {
           satirAnahtari={(d) => d.id} satirSec={(d) => acikYaz(d.id)} arac={telefon ? undefined : LISTE_ARACI}
           bosMesaj="Henüz PPAP dosyası yok. Bir parçanın güncel resim revizyonu için dosya açın." />
       )}
-      <AcPenceresi acik={yeni} kapat={() => yeniYaz(false)} acildi={acikYaz} />
+      <PpapAcPenceresi acik={yeni} kapat={() => yeniYaz(false)} acildi={(id) => { acikYaz(id); }} />
     </div>
   );
 }

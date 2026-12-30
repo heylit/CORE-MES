@@ -45,7 +45,8 @@ const FORMLAR: Form[] = [
   } },
   { ad: 'parça', gorunum: 'parcalar', kol: 'parca', kayit: { _id: 'p-ORN-P-1', parcaNo: 'ORN-P-1', sinif: '', not: '' }, alan: /^Not/, k: 'not', oteki: 'sinif', ac: async () => {
     fireEvent.click(await screen.findByRole('row', { name: /ORN-P-1/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    fireEvent.click(await screen.findByRole('button', { name: /diğer işlemler/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Parça bilgisini düzenle' }));
   } },
   { ad: 'bayrak', gorunum: 'kutuphane', kol: 'bayrak', kayit: { _id: 'b1', metin: 'ORN1', sekil: 'altıgen', sinif: 'Kritik', kanal: '' }, alan: /^Anlamı/, k: 'anlam', oteki: 'ozel', ac: () => satirDugmesi('ORN1', /Düzenle/) },
 ];
@@ -340,7 +341,8 @@ describe('K18 kaydın cevabı kaybolur', () => {
   it('yeni parça: yeniden Kaydet "zaten kayıtlı" demez, tek kayıtla biter', async () => {
     const s = surumluSunucu({});
     const e = kur('parcalar', {}, s, { parcalar: [{ malzemeNo: 41, kod: 'ORN-P-3', ad: 'ORN parça', aktif: true }] });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Parça ekle' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni parça, resim ya da PPAP dosyası' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Parça ekle' }));
     fireEvent.click(await screen.findByRole('button', { name: /Kart seç/ }));
     const secici = await pencerede('Malzeme kartı seç');
     fireEvent.change(secici.getByLabelText('Kart ara'), { target: { value: 'orn' } });

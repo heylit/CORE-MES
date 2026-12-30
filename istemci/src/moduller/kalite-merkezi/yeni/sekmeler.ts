@@ -98,6 +98,7 @@ export const KOK_YOL = '/kalite-merkezi';
 export const gorunumYolu = (g: KmGorunum): string => (g === 'bugun' ? KOK_YOL : `${KOK_YOL}/${g}`);
 export const STUDYO_YOLU = gorunumYolu('resimler');
 export const OLCU_ALETLERI_YOLU = gorunumYolu('cihazlar');
+export const studyoYolu = (malzemeNo?: number): string => (malzemeNo === undefined ? STUDYO_YOLU : `${STUDYO_YOLU}?parca=${String(malzemeNo)}`);
 export const gorunumTanimi = (g: string | undefined): KmGorunumTanimi | undefined => GORUNUMLER.find((x) => x.anahtar === (g ?? 'bugun'));
 
 // Açık görünümün bölümündeki sekmeler, menüdeki sırayla. Kişi menüde göremediği görünümün sekmesini de görmez.

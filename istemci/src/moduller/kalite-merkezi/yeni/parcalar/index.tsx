@@ -1,113 +1,128 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { DurumKutusu, Dugme, Rozet, SayfaBasligi, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
-import { rozetTonu, trd } from '../bicim.ts';
-import { parcaAnahtari, parcaDizini, parcaDurumu, type ParcaOzeti } from '../kurallar.ts';
-import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { DurumKutusu, Dugme, EksikKaynaklar, gelmeyenKaynaklar, Kart, Menu, type EkranKaynagi } from '../../../../ortak/arayuz/index.ts';
+import { useStudyoOzetleri } from '../../studyo/liste.ts';
+import { parcaAnahtari, parcaDizini, type ParcaOzeti } from '../kurallar.ts';
+import { PpapAcPenceresi } from '../ppap/index.tsx';
+import { usePpapListesi } from '../ppap/veri.ts';
+import { studyoYolu, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
+import { YENI_KAYIT } from '../tipler.ts';
+import { acikAsamalar, olaylariKur, olayParcasi } from '../uygunsuzluk/asama.ts';
 import { useParcaKaynaklari, useUretilenParcalar } from './kaynak.ts';
+import { ParcaListesi, type ParcaSatiri } from './Liste.tsx';
 import { ParcaFormu } from './ParcaFormu.tsx';
 import { ParcaSayfasi } from './ParcaSayfasi.tsx';
-import { parcaAra } from './parca.ts';
+import { balonSayisi, parcaninDosyalari, parcaSekmesiOku, ppapAcikMi, type ParcaSekmesi, type ParcaSuzgeci } from './parca.ts';
+import '../uygunsuzluk/uygunsuzluk.css';
 import './parcalar.css';
-
-const SUTUNLAR: readonly Sutun<ParcaOzeti>[] = [
-  {
-    anahtar: 'parca', baslik: 'Parça', csv: (p) => `${p.no} ${p.ad}`.trim(),
-    hucre: (p) => <span className="tc-km1-iki"><span className="tc-km1-kod">{p.no}</span><small>{p.ad}</small></span>,
-  },
-  { anahtar: 'durum', baslik: 'Durum', csv: (p) => parcaDurumu(p).metin, hucre: (p) => { const d = parcaDurumu(p); return <Rozet ton={rozetTonu(d.ton)}>{d.metin}</Rozet>; } },
-  {
-    anahtar: 'son-muayene', baslik: 'Son muayene', csv: (p) => p.sonMuayene?.no ?? null,
-    hucre: (p) => (p.sonMuayene
-      ? <span className="tc-km1-iki"><span>{p.sonMuayene.no}</span><small>{trd(p.sonMuayene.t)}</small></span>
-      : <span className="tc-km1-soluk">—</span>),
-  },
-  { anahtar: 'acik-ncr', baslik: 'Açık NCR', hizala: 'sag', csv: (p) => p.acikNcr.length, hucre: (p) => (p.acikNcr.length || '—') },
-  {
-    anahtar: 'resim', baslik: 'Resim / model',
-    csv: (p) => p.cizim.map((d) => (d.dosyaTip === 'step' ? '3D' : 'Resim')).join(', '),
-    hucre: (p) => (p.cizim.length ? p.cizim.map((d) => (d.dosyaTip === 'step' ? '3D' : 'Resim')).join(', ') : <span className="tc-km1-soluk">yok</span>),
-  },
-  { anahtar: 'son', baslik: 'Son hareket', kirilmaz: true, hucre: (p) => trd(p.son) },
-];
 
 export const ParcalarSayaci: KmSayaci = null;
 
+// Parçalar, resim ve modelleri, PPAP dosyaları ve ölçüm analizi tek listede ve parçanın tek sayfasında (5365). Açık parça ve bölümü adrestedir:
+// geri tuşu listeye döner, bağlantı aynı yeri açar.
 export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
   const gezin = useNavigate();
-  const [secili, seciliYaz] = useState<string | null>(null);
-  const [sorgu, sorguYaz] = useAdresAramasi();
+  const [adres, adresYaz] = useSearchParams();
   // null: form kapalı; 'yeni': yeni parça; özet: düzenleme.
   const [form, formYaz] = useState<ParcaOzeti | 'yeni' | null>(null);
+  const [ppapYeni, ppapYeniYaz] = useState(false);
+  const [yeniDosya, yeniDosyaYaz] = useState<number | null>(null);
+
+  const parcaAc = (parcaNo: string | null, sekme?: ParcaSekmesi, yerine = false) => {
+    adresYaz((p) => {
+      const y = new URLSearchParams(p);
+      if (parcaNo === null) y.delete('parca'); else y.set('parca', parcaNo);
+      if (sekme === undefined || sekme === 'olcu') y.delete('sekme'); else y.set('sekme', sekme);
+      return y;
+    }, { replace: yerine });
+  };
 
   // Başka görünümden "şu parçayı aç" geçişi bir kez işlenir; geri gelişte yinelenmesin diye kabuğa bildirilir.
   useEffect(() => {
     if (!gecis) return;
-    if (gecis.parca) seciliYaz(parcaAnahtari(gecis.parca));
-    else if (gecis.ac === 'yeni' && yetki.yaz) formYaz('yeni');
-    gecisTamam();
+    if (gecis.ac === YENI_KAYIT && yetki.yaz) formYaz('yeni');
+    if (gecis.parca) void gezin({ search: new URLSearchParams({ parca: gecis.parca }).toString() }, { replace: true, state: null });
+    else gecisTamam();
   }, [gecis]);
 
-  // 592 B2 a: kartı Malzemeler'e bağlı parçanın adı oradandır; bağsız (eski) parçada kayıtlardaki ad kalır.
   const uretilen = useUretilenParcalar();
-  const ham = parcaDizini(veri, uretilen.data?.parcalar ?? []);
-  const kartlar = useParcaKaynaklari(ham.map((p) => p.meta?.malzemeNo));
+  const ozetler = useStudyoOzetleri();
+  const ppap = usePpapListesi();
+  const ozetNolari = useMemo(() => (ozetler.data?.parcalar ?? []).map((o) => o.malzemeNo), [ozetler.data]);
+  const kartNolari = useMemo(() => [...ozetNolari, ...veri.parca.map((p) => p.malzemeNo)], [ozetNolari, veri.parca]);
+  // 592 B2 a: kartı Malzemeler'e bağlı parçanın adı oradandır; bağsız (eski) parçada kayıtlardaki ad kalır.
+  const kartlar = useParcaKaynaklari(kartNolari);
+  const satirlar = useMemo((): ParcaSatiri[] => {
+    const uretilenler = uretilen.data?.parcalar ?? [];
+    const bilinen = new Set(uretilenler.map((u) => u.malzemeNo));
+    // Resmi ya da planı olan her parça listededir, mamul kartı olmasa da.
+    const resimliler = ozetNolari.flatMap((no) => { const k = kartlar.get(no); return k && !bilinen.has(no) ? [k] : []; });
+    const ozet = new Map((ozetler.data?.parcalar ?? []).map((o) => [o.malzemeNo, o]));
+    const acik = new Map<string, number>();
+    for (const o of olaylariKur(veri)) { const k = parcaAnahtari(olayParcasi(o).no); if (k && acikAsamalar(o).length > 0) acik.set(k, (acik.get(k) ?? 0) + 1); }
+    return parcaDizini(veri, [...uretilenler, ...resimliler]).map((p) => {
+      const no = p.meta?.malzemeNo, o = no === undefined ? undefined : ozet.get(no);
+      const okunan = no === undefined || ozetler.data !== undefined;
+      const dosyalar = parcaninDosyalari(ppap.data?.dosyalar ?? [], p);
+      const eski = (step: boolean) => p.cizim.filter((d) => (d.dosyaTip === 'step') === step).length;
+      return {
+        ...p, ad: (no === undefined ? null : kartlar.get(no)?.ad) || p.ad, acikOlay: acik.get(p.k) ?? 0,
+        olcu: okunan ? (o?.balon ?? 0) || balonSayisi(p) : null, resim: okunan ? (o?.resim ?? 0) || eski(false) : null, model: okunan ? (o?.model ?? 0) || eski(true) : null,
+        alinmadi: (o?.resim ?? 0) === 0 && (o?.merkezde ?? 0) > 0, numune: okunan ? (o?.numunePlani ?? 0) > 0 : null, ppap: dosyalar.find(ppapAcikMi) ?? dosyalar[0] ?? null,
+      };
+    });
+  }, [veri, uretilen.data, ozetler.data, ozetNolari, kartlar, ppap.data]);
   const kartOf = (p: ParcaOzeti) => (p.meta?.malzemeNo === undefined ? undefined : kartlar.get(p.meta.malzemeNo));
-  const dizin = ham.map((p) => { const k = kartOf(p); return k?.ad ? { ...p, ad: k.ad } : p; });
-  const acik = secili === null ? null : dizin.find((p) => p.k === secili) ?? null;
-  const studyo = () => { void gezin(STUDYO_YOLU); };
 
-  const formu = form !== null && (
-    <ParcaFormu
-      veri={veri} parca={form === 'yeni' ? null : form} kart={form === 'yeni' ? null : kartOf(form) ?? null} rol={yetki.rol}
-      kapat={() => { formYaz(null); }}
-      kaydedildi={(parcaNo) => { formYaz(null); seciliYaz(parcaAnahtari(parcaNo)); }}
-    />
+  const kaynaklar: EkranKaynagi<ParcaSuzgeci>[] = [
+    { anahtar: 'tumu', ad: 'Malzeme kartları', sorgu: uretilen }, { anahtar: 'olcu', ad: 'Resim ve ölçü sayıları', sorgu: ozetler }, { anahtar: 'ppap', ad: 'PPAP dosyaları', sorgu: ppap },
+  ];
+  const gelmeyen = gelmeyenKaynaklar(kaynaklar);
+  const istenen = adres.get('parca');
+  const acik = istenen === null ? undefined : satirlar.find((p) => p.k === parcaAnahtari(istenen));
+
+  const pencereler = (
+    <>
+      {form !== null && (
+        <ParcaFormu
+          veri={veri} parca={form === 'yeni' ? null : form} kart={form === 'yeni' ? null : kartOf(form) ?? null} rol={yetki.rol}
+          kapat={() => { formYaz(null); }} kaydedildi={(parcaNo) => { formYaz(null); parcaAc(parcaNo, undefined, form !== 'yeni'); }}
+        />
+      )}
+      <PpapAcPenceresi acik={ppapYeni} kapat={() => { ppapYeniYaz(false); }} acildi={(id, parcaKodu) => { yeniDosyaYaz(id); if (parcaKodu !== null) parcaAc(parcaKodu, 'ppap'); }} />
+    </>
   );
 
   if (acik) {
     return (
-      <>
+      <div className="tc-km-u tc-km1-parca">
         <ParcaSayfasi
-          parca={acik} veri={veri} yetki={yetki} git={git} studyo={studyo}
-          geri={() => { seciliYaz(null); }} duzenle={() => { formYaz(acik); }}
+          key={acik.k} parca={acik} veri={veri} yetki={yetki} git={git} dosyalar={parcaninDosyalari(ppap.data?.dosyalar ?? [], acik)} ppapSorgusu={ppap} ilkDosya={yeniDosya}
+          sekme={parcaSekmesiOku(adres.get('sekme'))} sekmeYaz={(s) => { parcaAc(acik.no, s, true); }}
+          studyo={() => { void gezin(studyoYolu(acik.meta?.malzemeNo)); }} geri={() => { yeniDosyaYaz(null); parcaAc(null); }} duzenle={() => { formYaz(acik); }}
         />
-        {formu}
-      </>
+        {pencereler}
+      </div>
     );
   }
+  // Kartlar gelmeden "yok" denmez.
+  if (istenen !== null && gelmeyen.size > 0 && !uretilen.isError && !ozetler.isError) return <DurumKutusu durum="yukleniyor" />;
 
-  const liste = parcaAra(dizin, sorgu);
+  const ekle = () => { formYaz('yeni'); };
   return (
-    <div className="tc-km1-parcalar">
-      <SayfaBasligi
-        baslik="Parçalar" simge="box"
-        alt="Her parçanın resmi, modeli, muayeneleri, uygunsuzlukları ve ölçüm geçmişi tek sayfada."
-        birincil={yetki.yaz ? { etiket: 'Resim / model yükle', simge: 'upload', yap: studyo } : undefined}
-        eylemler={yetki.yaz ? [{ anahtar: 'ekle', baslik: 'Parça ekle', simge: 'plus', sec: () => { formYaz('yeni'); } }] : []}
-      />
-      {dizin.length === 0
-        ? (
-          <DurumKutusu durum="bos" mesaj="Henüz parça yok">
-            <p>Parçalar; Malzemeler'deki aktif mamul ve yarı mamul kartlarından ve resim, model, muayene, lot ve NCR kayıtlarındaki parça numaralarından otomatik oluşur.</p>
-            {/* Resim listesi boşken yükleme düğmesi tek başına boş listeye döndürüyordu (1306): parça buradan da eklenir. */}
-            {yetki.yaz && <Dugme tur="ikincil" simge="plus" onClick={() => { formYaz('yeni'); }}>Parça ekle</Dugme>}
-            {yetki.yaz && <Dugme tur="birincil" simge="upload" onClick={studyo}>Resim / model yükle</Dugme>}
-          </DurumKutusu>
-        )
-        : (
-          <Tablo
-            etiket="Parçalar" sutunlar={SUTUNLAR} satirlar={liste} satirAnahtari={(p) => p.k}
-            satirSec={(p) => { seciliYaz(p.k); }}
-            bosMesaj="Aramaya uyan parça yok"
-            arac={{
-              arama: { deger: sorgu, degistir: sorguYaz, etiket: 'Parça ara', yerTutucu: 'Parça no veya adı ara' },
-              sag: <span className="tc-km1-soluk">{liste.length} parça</span>,
-            }}
-          />
-        )}
-      {formu}
+    <div className="tc-km-u tc-km1-parcalar">
+      <Kart baslik="Parçalar" sag={yetki.yaz ? (
+        <Menu etiket="Yeni parça, resim ya da PPAP dosyası" metin="Yeni" simge="plus" ogeler={[
+          { anahtar: 'ekle', baslik: 'Parça ekle', simge: 'box', sec: ekle },
+          { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'upload', sec: () => { void gezin(studyoYolu()); } },
+          { anahtar: 'ppap', baslik: 'PPAP dosyası aç', simge: 'file', sec: () => { ppapYeniYaz(true); } },
+        ]} />
+      ) : undefined}>
+        {istenen !== null && <p className="tc-km1-soluk" role="status">{istenen} numaralı parça bulunamadı.</p>}
+        <EksikKaynaklar kaynaklar={kaynaklar} etkisi="Listede parça ya da sayı eksik olabilir." />
+        <ParcaListesi satirlar={satirlar} bilinmeyen={gelmeyen} bosEk={yetki.yaz && <Dugme simge="plus" onClick={ekle}>Parça ekle</Dugme>} ac={(p) => { parcaAc(p.no); }} />
+      </Kart>
+      {pencereler}
     </div>
   );
 }

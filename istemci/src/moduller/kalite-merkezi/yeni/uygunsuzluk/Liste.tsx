@@ -32,7 +32,7 @@ const indir = (ad: string, sutunlar: Csv, kayitlar: readonly KmKayit[]) => {
 
 const parcaMetni = (o: Olay): string => { const p = olayParcasi(o); return [p.no, p.ad].filter(Boolean).join(' '); };
 
-function sutunlariKur(simdi: string, kirmizi: ReadonlyMap<string, string>): Sutun<Olay>[] {
+export function olaySutunlari(simdi: string, kirmizi: ReadonlyMap<string, string>): Sutun<Olay>[] {
   const not = (o: Olay): string => asamaNotu(o, simdi, kirmizi.get(o.id));
   const asamaMetni = (o: Olay): string => (olayGecikti(o, simdi) ? 'DÖF gecikti' : ASAMA_ADI[asama(o)]);
   return [
@@ -55,7 +55,7 @@ function Termin({ o, simdi }: { o: Olay; simdi: string }) {
   return t === null ? null : <span className={t < simdi ? 'tc-km-u-gec' : undefined}>{trd(t)}</span>;
 }
 
-const kisaKur = (simdi: string): KisaTarif<Olay> => (o, sutun) => {
+export const olayKisa = (simdi: string): KisaTarif<Olay> => (o, sutun) => {
   const adet = olayAdedi(o);
   return {
     baslik: kisaParca(olaySorunu(o), 'sorun'), rozet: sutun('asama'), alt: [kisaParca(olayNo(o), 'no'), parcaMetni(o) === '' ? null : kisaParca(parcaMetni(o), 'parca')],
@@ -75,8 +75,8 @@ export function UygunsuzlukListesi({ olaylar, kirmizi, ac }: { olaylar: readonly
   const uygun = useMemo(() => { const p = aranan.split(' ').filter(Boolean); return olaylar.filter((o) => p.every((x) => metinler.get(o.id)!.includes(x))); }, [olaylar, metinler, aranan]);
   const sayilar = useMemo(() => new Map(OLAY_SUZGECLERI.map((s) => [s, uygun.filter((o) => olayUyar(o, s, simdi)).length])), [uygun, simdi]);
   const satirlar = useMemo(() => uygun.filter((o) => olayUyar(o, suzgec, simdi)).sort((a, b) => olayGunu(b).localeCompare(olayGunu(a)) || olayNo(b).localeCompare(olayNo(a))), [uygun, suzgec, simdi]);
-  const sutunlar = useMemo(() => sutunlariKur(simdi, kirmizi), [simdi, kirmizi]);
-  const kisa = useMemo(() => kisaKur(simdi), [simdi]);
+  const sutunlar = useMemo(() => olaySutunlari(simdi, kirmizi), [simdi, kirmizi]);
+  const kisa = useMemo(() => olayKisa(simdi), [simdi]);
   const l = useIzgaraListesi({ anahtar: 'kalite-uygunsuzluk', sutunlar, satirlar, degerListesi: true });
   const sayi = (s: OlaySuzgeci): number => sayilar.get(s) ?? 0;
   const baska = (['acik', 'kapali', 'arsiv'] as const).filter((s) => s !== suzgec && sayi(s) > 0);

@@ -9,7 +9,7 @@ import { araKayitlarda, SUZGEC_ADI, SUZGECLER, suzgecOku, TUR_ADI, uyarMi, type 
 const parcaMetni = (k: KaliteKaydi): string => [k.parcaNo, k.parcaAdi].filter(Boolean).join(' ');
 const Sonuc = ({ k }: { k: KaliteKaydi }) => (k.sonuc === '' ? null : <Rozet ton={k.ton}>{k.sonuc}</Rozet>);
 
-const SUTUNLAR: readonly Sutun<KaliteKaydi>[] = [
+export const KAYIT_SUTUNLARI: readonly Sutun<KaliteKaydi>[] = [
   { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, siraDegeri: (k) => k.gun || null, suzgecMetni: (k) => (k.gun ? trd(k.gun) : ''), csv: (k) => k.gun, hucre: (k) => (k.gun ? trd(k.gun) : null) },
   { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, csv: (k) => TUR_ADI[k.tur], hucre: (k) => TUR_ADI[k.tur] },
   { anahtar: 'no', baslik: 'No', csv: (k) => [k.no, k.ad].filter(Boolean).join(' '), hucre: (k) => <span className="tc-km-kay-no" title={k.ad || undefined}><Iki ust={<strong className="mono">{k.no}</strong>} alt={k.ad} /></span> },
@@ -21,7 +21,7 @@ const SUTUNLAR: readonly Sutun<KaliteKaydi>[] = [
   { ...kayitIziSutunu<KaliteKaydi>((k) => k.iz), kirilmaz: true },
 ];
 
-const kisa: KisaTarif<KaliteKaydi> = (k, sutun) => ({
+export const kayitKisa: KisaTarif<KaliteKaydi> = (k, sutun) => ({
   baslik: kisaParca(k.no, 'no'), rozet: sutun('sonuc'), alt: [kisaParca(TUR_ADI[k.tur], 'tur'), k.ad ? kisaParca(k.ad, 'no') : null],
   satirlar: [[parcaMetni(k) ? kisaParca(parcaMetni(k), 'parca') : null], [k.emir || k.lot ? kisaParca(k.emir || k.lot, 'emir') : null, k.gun ? kisaParca(trd(k.gun), 'tarih') : null]],
 });
@@ -36,12 +36,12 @@ export function KayitListesi({ kayitlar, kararGorur, ara, araYaz, ac, sag, secen
   const uygun = useMemo(() => araKayitlarda(kayitlar, ara), [kayitlar, ara]);
   const sayilar = useMemo(() => new Map(SUZGECLER.map((s) => [s, uygun.filter((k) => uyarMi(k, s)).length])), [uygun]);
   const satirlar = useMemo(() => uygun.filter((k) => uyarMi(k, suzgec)), [uygun, suzgec]);
-  const l = useIzgaraListesi({ anahtar: 'kalite-kayitlar', sutunlar: SUTUNLAR, satirlar, degerListesi: true });
+  const l = useIzgaraListesi({ anahtar: 'kalite-kayitlar', sutunlar: KAYIT_SUTUNLARI, satirlar, degerListesi: true });
   const sayi = (s: Suzgec): number => sayilar.get(s) ?? 0;
   const baska = (['tumu', 'arsiv'] as const).filter((s) => s !== suzgec && sayi(s) > 0);
   return (
     <Tablo<KaliteKaydi>
-      etiket="Kalite kayıtları" kip="kayit" kisa={kisa} sutunlar={SUTUNLAR} satirlar={l.satirlar} satirAnahtari={(k) => k.id} satirSec={ac} siralama={l.siralama} siralamaDegistir={l.siralamaDegistir} izgara={l.izgara}
+      etiket="Kalite kayıtları" kip="kayit" kisa={kayitKisa} sutunlar={KAYIT_SUTUNLARI} satirlar={l.satirlar} satirAnahtari={(k) => k.id} satirSec={ac} siralama={l.siralama} siralamaDegistir={l.siralamaDegistir} izgara={l.izgara}
       arac={{
         arama: { deger: ara, degistir: araYaz, etiket: 'Kayıtlarda ara', yerTutucu: 'No, parça, emir, lot, firma' },
         suzgec: { etiket: 'Kayıt türü', secili: suzgec, sec: (d) => { suzgecYaz(suzgecOku(d, kararGorur)); }, secenekler: SUZGECLER.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(sayi(s))}` })) },

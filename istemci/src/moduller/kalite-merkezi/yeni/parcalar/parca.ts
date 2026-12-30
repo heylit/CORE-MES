@@ -1,44 +1,11 @@
-import { dofGecikti, parcaAnahtari, type KmTon, type ParcaOzeti } from '../kurallar.ts';
-import { KAPALI } from '../sabitler.ts';
-import type { Seri } from '../spc.ts';
-import type { BelgeKaydi, Dof, Lot, Muayene } from '../tipler.ts';
+import { parcaAnahtari, type ParcaOzeti } from '../kurallar.ts';
+import type { PpapDosyaOzeti } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { BelgeKaydi } from '../tipler.ts';
 import type { KmVerisi } from '../veri.ts';
-
-export const dofTonu = (c: Dof): KmTon => (c.durum === KAPALI ? 'iyi' : dofGecikti(c) ? 'kotu' : 'uyari');
 
 // Parça kartının kimliği parça numarasından türer (uygulamadaki gibi): aynı numara aynı kartı günceller. Kimlik saklandığı için
 // eşleme anahtarındaki harf katlamasını almaz: Türkçe büyük harf kalır, yoksa var olan kartın ve eklerinin kimliği değişirdi.
 export const parcaKimligi = (parcaNo: string): string => `p-${parcaNo.trim().toLocaleUpperCase('tr').replace(/[^A-Za-z0-9_\-.]/g, '_').slice(0, 120)}`;
-
-export const parcaAra = (liste: readonly ParcaOzeti[], sorgu: string): ParcaOzeti[] => {
-  const q = sorgu.toLocaleLowerCase('tr');
-  return q ? liste.filter((p) => `${p.no} ${p.ad}`.toLocaleLowerCase('tr').includes(q)) : [...liste];
-};
-
-export interface MuayeneSatiri {
-  kimlik: string;
-  kol: 'insp' | 'lot';
-  tarih?: string;
-  no?: string;
-  tur: string;
-  sonuc?: string;
-  muayeneci?: string;
-  yarim: boolean;
-  fai: boolean;
-}
-
-// Muayeneler sekmesi: muayene ve lot kabul kayıtları birlikte, yeniden eskiye.
-export function muayeneSatirlari(insp: readonly Muayene[], lot: readonly Lot[]): MuayeneSatiri[] {
-  return [
-    ...insp.map((i): MuayeneSatiri => ({
-      kimlik: i._id, kol: 'insp', tarih: i.tarih, no: i.no, tur: `${i.tur ?? ''}${i.adimli ? ' (adım adım)' : ''}`, sonuc: i.sonuc,
-      muayeneci: i.muayeneci, yarim: !!i.adimli && i.sonuc === 'Devam ediyor', fai: i.tur === 'FAI',
-    })),
-    ...lot.map((l): MuayeneSatiri => ({
-      kimlik: l._id, kol: 'lot', tarih: l.tarih, no: l.no, tur: `Lot kabul (N ${String(l.N ?? '')})`, sonuc: l.karar, muayeneci: l.muayeneci, yarim: false, fai: false,
-    })),
-  ].sort((a, b) => (b.tarih ?? '').localeCompare(a.tarih ?? ''));
-}
 
 export const bagParcaNo = (b: BelgeKaydi): string => b.bagli?.parcaNo ?? '';
 
@@ -50,11 +17,21 @@ export function parcaBelgeleri(veri: KmVerisi, p: ParcaOzeti): { kendi: BelgeKay
   return { kendi: ilgili.filter(kendiMi), kayitlarda: ilgili.filter((b) => !kendiMi(b)) };
 }
 
-// Ölçüm geçmişi: en az iki ölçümü olan karakteristikler (çok ölçümlü önce); tek ölçümlüler yalnız sayılır.
-export function olcumGecmisi(seriler: readonly Seri[], p: ParcaOzeti): { liste: Seri[]; tekOlcum: number } {
-  const hepsi = seriler.filter((s) => parcaAnahtari(s.pn) === p.k);
-  const liste = hepsi.filter((s) => s.n >= 2).sort((a, b) => b.n - a.n);
-  return { liste, tekOlcum: hepsi.length - liste.length };
-}
-
 export const balonSayisi = (p: ParcaOzeti): number => p.cizim.reduce((a, d) => a + (d.balonlar ?? []).length, 0);
+
+export const PARCA_SUZGEC_ADI = { tumu: 'Tümü', olcu: 'Ölçüsü yok', ppap: 'PPAP açık', ncr: 'Açık uygunsuzluk' } as const;
+export type ParcaSuzgeci = keyof typeof PARCA_SUZGEC_ADI;
+export const PARCA_SUZGECLERI = Object.keys(PARCA_SUZGEC_ADI) as ParcaSuzgeci[];
+export const parcaSuzgeciOku = (d: string | null): ParcaSuzgeci => PARCA_SUZGECLERI.find((s) => s === d) ?? 'tumu';
+export const ppapAcikMi = (d: Pick<PpapDosyaOzeti, 'pswDurumu'>): boolean => d.pswDurumu !== 'onaylandi' && d.pswDurumu !== 'ret';
+export const parcaUyar = (p: { olcu: number | null; ppap: Pick<PpapDosyaOzeti, 'pswDurumu'> | null; acikOlay: number }, s: ParcaSuzgeci): boolean =>
+  s === 'tumu' || (s === 'olcu' ? p.olcu === 0 : s === 'ppap' ? p.ppap !== null && ppapAcikMi(p.ppap) : p.acikOlay > 0);
+export const sinifKritikMi = (sinif: string): boolean => sinif.toLocaleLowerCase('tr').includes('kritik');
+
+// Parçanın dosyaları yeniden eskiye; listede açık olan yeğlenir. Malzeme kartına bağlanmamış parça numarasıyla bulunur.
+export const parcaninDosyalari = <D extends Pick<PpapDosyaOzeti, 'id' | 'malzemeNo' | 'parcaKodu'>>(l: readonly D[], p: Pick<ParcaOzeti, 'k' | 'meta'>): D[] =>
+  l.filter((d) => (p.meta?.malzemeNo === undefined ? d.parcaKodu !== null && parcaAnahtari(d.parcaKodu) === p.k : d.malzemeNo === p.meta.malzemeNo)).sort((a, b) => b.id - a.id);
+
+export const PARCA_SEKMELERI = { olcu: 'Ölçüler ve resim', muayene: 'Muayeneler', ncr: 'Uygunsuzluk', ppap: 'PPAP', analiz: 'Ölçüm analizi', belge: 'Belgeler' } as const;
+export type ParcaSekmesi = keyof typeof PARCA_SEKMELERI;
+export const parcaSekmesiOku = (d: string | null): ParcaSekmesi => (Object.keys(PARCA_SEKMELERI) as ParcaSekmesi[]).find((s) => s === d) ?? 'olcu';

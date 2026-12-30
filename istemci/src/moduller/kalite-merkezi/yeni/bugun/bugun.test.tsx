@@ -129,8 +129,8 @@ describe('Bugün ekranı', () => {
       // Bakılacak işler kendi sekmesidir, bekleyen işlerden değildir; düştüğü bakilacak.test.tsx'te söylenir.
       haric: /^\/(oturum|stok\/bakilacak-isler|kalite-merkezi\/(kimlik|degisiklikler|olcu-aletleri|emir-kaynaklari))$/, yasak: /[Bb]ekleyen iş yok/,
     });
-    // Kırmızı kalanları yalnız Uygunsuzluk, karar özetlerini yalnız Kayıtlar sayfası okur.
-    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => !['/stok/bakilacak-isler', '/kalite-merkezi/kirmizi-kalanlar', '/kalite-merkezi/karar-ozetleri'].includes(a)), '/kalite-merkezi/ilk-parca/bekleyenler']));
+    // Kırmızı kalanları yalnız Uygunsuzluk, karar özetlerini yalnız Kayıtlar sayfası, PPAP dosyalarını yalnız Parçalar okur.
+    expect(adresler).toEqual(expect.arrayContaining([...Object.keys(BOS_LISTELER).filter((a) => !['/stok/bakilacak-isler', '/kalite-merkezi/kirmizi-kalanlar', '/kalite-merkezi/karar-ozetleri', '/kalite-merkezi/ppap'].includes(a)), '/kalite-merkezi/ilk-parca/bekleyenler']));
   });
 
   it('kararı bekleyen liste gelmeyince süzgeç sayısı yazılmaz, gelen satırlar ve kendi sayıları durur (5178)', async () => {
