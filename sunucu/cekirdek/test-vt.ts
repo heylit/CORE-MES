@@ -261,6 +261,9 @@ async function sablondanKur(onek: string, k: Kurucu): Promise<TestVeritabani> {
     await kurucu.sorgu(`REVOKE ALL ON DATABASE ${vtAdi} FROM PUBLIC`);
     await kurucu.sorgu(`GRANT CONNECT ON DATABASE ${vtAdi} TO ${temel.pg.kullanici}`);
     await kurucu.sorgu(`GRANT CONNECT, CREATE ON DATABASE ${vtAdi} TO ${temel.goc.kullanici}`);
+    // Test tabloları birkaç satırdır: PostgreSQL saklanan planı pahalı bulup sık koşan özyineli sorguları her çağrıda yeniden planlar ve
+    // veritabanı süresinin çoğu buna gider. Yalnız test kopyasında plan bir kez kurulur; sorgunun sonucu plana bağlı değildir.
+    await kurucu.sorgu(`ALTER DATABASE ${vtAdi} SET plan_cache_mode = force_generic_plan`);
   } finally {
     await kurucu.kapat();
   }
