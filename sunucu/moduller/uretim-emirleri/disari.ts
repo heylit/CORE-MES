@@ -211,6 +211,8 @@ function uretenKisi(kullanici: Kullanici): number {
 // Aynı transaction'da art arda komut koşan çağıran (Arkon kayıt ekleme) komutlarını bunun içinde çağırır: kişi kapsamı ve ad
 // tabloları kapsam boyunca bir kez okunur. Çağıran kapsam içinde kişi, rol, iş merkezi ataması ya da istasyon yazmaz.
 export const komutOnbellegiyle = <T>(db: Db, is: () => Promise<T>): Promise<T> => servis.komutOnbellegiyle(db, is);
+// Kapsam açıkken anahtarın okuması istek içinde bir kez yapılır; kapsam dışında her çağrı tazedir. Yalnız toplu kaydın değiştirmediği bilgi okunur.
+export const komutOnbelleginde = <T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> => servis.onbellekte(db, anahtar, oku);
 // isEmriId (isteğe bağlı, paralel adım 639): komutun adımı. Verilmezse emrin tek açık adımı, yoksa sıradaki; iki açık adım varsa
 // CAKISMA (adım seçilmeli). Verilen adım bu emrin değilse BULUNAMADI.
 export const emirAyar = (db: Db, kullanici: Kullanici, id: number, an?: string, isEmriId?: number): Promise<{ emir: Emir }> =>

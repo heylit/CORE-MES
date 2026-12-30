@@ -4,7 +4,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { KiminMalzemesiCevabi, MusteriMallariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { birlikteKartlar, malzemeOzetleri, musteriKartlari, musterininKartlari, type KartSahibiEngeli } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
-import { emirlerinMusterileri, emirNolari, sahibininIsiMi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { emirlerinMusterileri, emirNolari, komutOnbelleginde, sahibininIsiMi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, MUSTERI_MALI_SEVK, MUSTERININ_MALI, musteriFazlasiIletisi, musteriMaliIletisi, musteriPartisiIletisi, musteriUrunuIletisi, harcananLotIletisi, ikiMusterininUrunu, SIPARIS_BASKA_MUSTERI } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { adimBilgisi, oncekiSayilan } from './adim-plani.ts';
@@ -103,7 +103,7 @@ async function harcananLotUyarisi(db: Db, uretimEmriId: number): Promise<string 
 export async function sayimMaliUyarisi(db: Db, g: { uretimEmriId: number; isEmriId: number | null; fark: string }, sayim: 'saglam' | 'hurda'): Promise<string | null> {
   if (binde(g.fark) <= 0n) return null;
   const sahipler = await musteriKartlari(db);
-  if (sahipler.size === 0 && !await sorgular.sahipliPartiVarMi(db)) return null;
+  if (sahipler.size === 0 && !await komutOnbelleginde(db, 'stok.sahipli-parti', () => sorgular.sahipliPartiVarMi(db))) return null;
   const uyarilar = [await girdiMaliUyarisi(db, g.uretimEmriId, g.isEmriId)];
   const bilgi = g.isEmriId === null ? null : await adimBilgisi(db, g.isEmriId);
   const emir = sayim === 'hurda' || bilgi?.sonAdim !== true ? null : await uretimEmriOzeti(db, g.uretimEmriId);
