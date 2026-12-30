@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
 import type { Komut } from '../../rota/komutlar.ts';
 import type { MiniPano } from '../../rota/mini-pano.ts';
-import { DIKKAT, acikWidgetlar, bilinenWidgetlar, cizilecekler, hazirWidgetlar, kaydedilecek, kaydir, panelKapaliMi, panelYeri, tusSayisi, tusSecenekleri, yerineBirak } from './dizilim.ts';
+import { DIKKAT, acikWidgetlar, bilinenWidgetlar, cizilecekler, hazirWidgetlar, kaydedilecek, kaydir, panelKapaliMi, panelYeri, rolunWidgetlari, seritWidgetlari, tusSayisi, tusSecenekleri, yerineBirak } from './dizilim.ts';
 
 const bos = () => null;
 const k = (anahtar: string, ek: Partial<AnaSayfaKaynagi> = {}): AnaSayfaKaynagi => ({
@@ -42,6 +42,18 @@ describe('rol dizilimi', () => {
     expect(panelKapaliMi([rol([]), rol(['a'])])).toBe(false);
     expect(panelKapaliMi([])).toBe(false);
     expect(panelKapaliMi([rol()])).toBe(false);
+  });
+  it('bütün rolleri dar olan kişi yalnız onların widget\'larını görür, bir geniş rol hepsini açar (5645 T5)', () => {
+    const dar = (w: string[]) => ({ ...rol(w), yalnizHazirWidget: true as const });
+    const adlar = (roller: ReturnType<typeof rol>[]) => rolunWidgetlari(roller, acik).map((w) => w.anahtar);
+    expect(adlar([dar(['b'])])).toEqual(['b']);
+    expect(adlar([dar(['b']), dar(['d'])])).toEqual(['b', 'd']);
+    expect(adlar([dar(['b']), rol(['a'])])).toEqual(acik.map((w) => w.anahtar));
+    expect(adlar([])).toEqual(acik.map((w) => w.anahtar));
+  });
+  it('şeritte tek sayısını veren mini pano da durur, vermeyen durmaz', () => {
+    const w = acikWidgetlar({ kaynaklar: [], isler: [], panolar: [pano, { ...pano, anahtar: 'sayili', sira: 2, serit: bos }], islemler: ['stok.giris'] });
+    expect(seritWidgetlari(w).map((x) => x.anahtar)).toEqual(['mini-sayili']);
   });
   it('tuş yalnız kısa adı olan komuttur; rolün sırasıyla gelir, listesi olmayan role hepsi açıktır', () => {
     const l = [komut('x', 'X'), komut('y'), komut('z', 'Z')];

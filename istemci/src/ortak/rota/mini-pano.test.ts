@@ -33,6 +33,14 @@ describe('gorunenMiniPanolar', () => {
     expect(gorunenMiniPanolar(p, [])).toEqual([]);
   });
 
+  it('gerekBiri verilmisse ondan biri de aranir; kayitsiz islem reddedilir (5645 T4)', () => {
+    const p = [pano('t', { gerekBiri: ['arkon.operator', 'arkon.amir'] })];
+    expect(gorunenMiniPanolar(p, ['stok.istek'])).toEqual([]);
+    expect(gorunenMiniPanolar(p, ['arkon.amir'])).toEqual([]);
+    expect(gorunenMiniPanolar(p, ['stok.istek', 'arkon.amir'])).toHaveLength(1);
+    expect(yanlis({ gerekBiri: ['boyle.islem-yok'] })).toThrow(/kayıtlı değil: boyle\.islem-yok/);
+  });
+
   it('satin alma panosu satin alma okuyan, yazan ya da onaylayan kisiye acilir, yalniz talep acana acilmaz', () => {
     const sa = miniPanolar.filter((p) => p.anahtar === 'satin-alma');
     expect(sa).toHaveLength(1);

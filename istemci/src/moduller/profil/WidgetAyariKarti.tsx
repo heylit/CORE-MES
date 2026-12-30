@@ -49,7 +49,7 @@ function Icerik({ kullanici }: { kullanici: Kullanici }) {
           <>
             <p className="tc-profil-soluk">
               {masaustunde
-                ? 'İşlerinizin sayıları küçük bir pencerede, öteki programların üstünde durur. CORE MES sayfasına ilk basışınızda gelir.'
+                ? 'İşlerinizin sayıları küçük bir pencerede, öteki programların üstünde durur. CORE MES sayfasına ilk basışınızda gelir. Kapatırsanız hesap menüsünden ya da Alt+W ile açın.'
                 : 'Bu tarayıcı masaüstü penceresini desteklemiyor; işlerinizin sayıları sayfanın içinde durur.'}
             </p>
             <div className="tc-profil-widget-satir">

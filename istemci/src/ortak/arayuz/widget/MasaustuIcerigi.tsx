@@ -41,7 +41,7 @@ function useSimdi(pencere: Window): number {
 }
 
 const BLOK = '[data-wg-blok], .tc-wg-kutu';
-const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li, .tc-wg-tuslar > *';
+const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li, .tc-mp-kutu, .tc-wg-tuslar > *';
 // Sayfa geçince içerik kaydırılmış durur; yer, kaydırmadan etkilenmesin diye içeriğin kendi başına göre ölçülür.
 function yeri(ic: HTMLElement, e: Element) {
   const [k, bas] = [e.getBoundingClientRect(), ic.getBoundingClientRect().top];

@@ -5,7 +5,7 @@ import { etkinGorunum, gorunumRolKodlari, widgetGorunumleri } from '#paylasilan/
 import { SAYFALAR, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import type { WidgetSecGovdesi, WidgetTercihiCevabi } from '#paylasilan/sozlesme/profil.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
-import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
+import { acikWidgetlar, bilinenWidgetlar, dizilimKur, masaustuWidgetlari, panelKapaliMi, rolunWidgetlari, type WidgetSecimi } from '../../ortak/arayuz/widget/dizilim.ts';
 import { ayarDegistiDuyur, masaustuDestekli } from '../../ortak/arayuz/widget/masaustu.ts';
 import { kapatmaSil } from '../../ortak/arayuz/widget/masaustu-kapatma.ts';
 import { anaSayfaKaynaklari, rolKaynaklari } from '../../ortak/rota/ana-sayfa.ts';
@@ -101,7 +101,7 @@ function useAcikOlanlar(kullanici: Kullanici) {
     const isIzinli = roller.length === 0 ? etkinGorunum(kodlar).kaynaklar : new Set(roller.flatMap((r) => r.kaynaklar ?? []));
     return {
       roller,
-      widgetlar: acikWidgetlar({ kaynaklar: anaSayfaKaynaklari.filter((k) => k.kisisel !== true), isler: rolKaynaklari(anaSayfaKaynaklari, isIzinli), panolar: miniPanolar, islemler }),
+      widgetlar: rolunWidgetlari(roller, acikWidgetlar({ kaynaklar: anaSayfaKaynaklari.filter((k) => k.kisisel !== true), isler: rolKaynaklari(anaSayfaKaynaklari, isIzinli), panolar: miniPanolar, islemler })),
       komutlar: gorunenKomutlar(komutlar, {
         sayfalar: gorunurSayfalar(kullanici).filter((s) => !yolKapaliMi(s.yol, kapali)), menuler: kapaliMaddeleriSuz(IKINCI_MENU_TANIMLARI, kapali), islemler: kullanici.islemler,
       }),
