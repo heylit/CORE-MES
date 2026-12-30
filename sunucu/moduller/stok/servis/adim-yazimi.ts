@@ -370,8 +370,9 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       const t = c.tasinan === true ? await teslimsiz({ ...c, statuId: c.kaynakStatuId }, eksik, dusulen) : null;
       if (!(await eksikGirdiyiGec(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true, 'sayim', duranToplami(t)))) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true);
       for (const a of t?.duran ?? []) await cevir(a, taban);
-      // Yerinde bulunamayan parça, yanındakilerin beklediği ya da reddedildiği kararı taşır; yanındaki şartlının şartını taşımaz.
-      const eksigin = t === null && dusulen.bekleyen + dusulen.red > 0n ? kalite : taban;
+      // Yerinde bulunamayan ham madde, yanındakilerin beklediği ya da reddedildiği kararı taşır; yanındaki şartlının şartını taşımaz. Sayılmadan ilerletilen
+      // parça taşımaz: yalnız reddedilen kırmızıdır (5668), sonradan gelen ret sayılınca ona işlenir.
+      const eksigin = c.tasinan !== true && dusulen.bekleyen + dusulen.red > 0n ? kalite : taban;
       const eksiler: readonly { kalite: KaliteDurumu; miktar: bigint; karar?: OndekiKarar | null }[] = t?.eksi ?? ayir({ miktar: eksik }).map((x) => ({ ...x, kalite: enKotuKalite(eksigin, x.karar ?? 'serbest') }));
       for (const x of eksiler) {
         giren = await statuTasi(db, y.kisiId, {

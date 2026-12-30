@@ -35,6 +35,20 @@ describe('5612 ara operasyonda eksi ve kırmızı (gerçek PostgreSQL)', { timeo
       }
       await defter();
     });
+    test(`5668: sayılmadan ilerletilen sağlam parça, yanındaki ret yüzünden kırmızı olmaz; sonradan gelen ret ona işlenir (${akis})`, async () => {
+      for (const [olaylar, urun] of [
+        ['10+4 E10r3 20+7 10+3 30+7', [4, 0, 3]],
+        ['10+3 E10r1 20+6 10+4 30+6 20+1 30+1', [6, 0, 1]],
+        ['10+2 E10r2 20+10 30+10 10+8', [8, 0, 2]],
+        ['10+4 E10r3 20+7 30+7 10?3 10ret', [1, 0, 6]],
+        ['10+4 E10r3 20+7 30+7 10?3', [1, 3, 3]],
+        ['10+4 E10b3 20+7 10+3 30+7', [4, 3, 0]],
+      ] as const) {
+        const s = await say(olaylar, g);
+        assert.deepEqual([s.haller, s.urun], [[BOS, BOS], urun], olaylar);
+      }
+      await defter();
+    });
     test(`K7, K8: kararın reddettiği ikinci kez yazılmaz, elle kırmızı ona eklenir (${akis})`, async () => {
       for (const [olaylar, urun] of [
         ['30+7 10+4 10?3 10ret 20+7', [4, 0, 3]],
