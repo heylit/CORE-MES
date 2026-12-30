@@ -51,7 +51,8 @@ export interface YeniEmirOzetBilgisi {
   baslangicKaynagi: string | null;
   teslim: string;
   teslimKaynagi: string | null;
-  bolme: ({ metin: string } & Gelen) | null;
+  // `metin` null: bölme seçildi ama adetleri ya da adımları tamam değil.
+  bolme: ({ metin: string | null } & Gelen) | null;
   hatalar: YeniEmirHatalari;
   denendi: boolean;
   // Emir açılamaz; ayrıntısı formun kartında yazar.
@@ -74,7 +75,7 @@ export function yeniEmirOzeti(x: YeniEmirOzetBilgisi): FormOzeti {
     { ad: 'Miktar', deger: miktar, zorunlu: true, git: 'miktar', ...kaynak(miktarHatali ? 'hatalı' : x.miktarKaynagi) },
     { ad: 'Başlangıç', deger: gun(x.baslangic), zorunlu: true, git: 'baslangic', ...kaynak(x.baslangicKaynagi) },
     { ad: 'Teslim', deger: gun(x.teslim), zorunlu: true, git: 'teslim', ...kaynak(x.teslimKaynagi) },
-    ...(x.bolme === null ? [] : [{ ad: 'Bölme', deger: x.bolme.metin, git: 'bolme', ...kaynak(x.bolme.kaynagi) }]),
+    ...(x.bolme === null ? [] : [{ ad: 'Bölme', deger: x.bolme.metin, zorunlu: true, git: 'bolme', ...kaynak(x.bolme.kaynagi) }]),
   ];
   const adetMetni = miktar === null || miktarHatali ? null : `${miktar} adet`;
   return {

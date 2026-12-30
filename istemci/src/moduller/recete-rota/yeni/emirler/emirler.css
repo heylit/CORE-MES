@@ -49,6 +49,13 @@
 @container ozetli-form (max-width: 40rem) {
   .tc-rr3-yeni .tc-ozf-alanlar.tc-rr3-yeni-tarih > [data-ucte] { grid-column: span 6; }
   .tc-rr3-yeni .tc-ozf-alanlar.tc-rr3-yeni-tarih > :is([data-git="miktar"], [data-isaret]) { grid-column: 1 / -1; }
+  /* Durumun adı uzundur ("Planlı (plana girer)"): öncelikten geniş. */
+  .tc-rr3-yeni .tc-ozf-alanlar.tc-rr3-yeni-tarih > :has(+ [data-durum]) { grid-column: span 5; }
+  .tc-rr3-yeni .tc-ozf-alanlar.tc-rr3-yeni-tarih > [data-durum] { grid-column: span 7; }
+}
+/* Büyük yazıda yarım kutuya tarih de durum da sığmaz. */
+@container ozetli-form (max-width: 20rem) {
+  .tc-rr3-yeni .tc-ozf-alanlar.tc-rr3-yeni-tarih > [data-ucte] { grid-column: 1 / -1; }
 }
 .tc-rr3-yeni .tc-rr3-uyari a { color: var(--done); text-decoration: underline; }
 /* Bölme satırında ipuçlu alan (parti rotası) ötekileri aşağı itmesin; telefonda alanlar tam satır, seçim metni kesilmesin. */
@@ -311,6 +318,7 @@ small.tc-rr3-plan-alt[data-ton="uyari"] { color: var(--hold); }
 .tc-rr3-ck[data-kapali] { border-left-color: var(--edge2); }
 .tc-rr3-ck-baslik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); font-weight: 700; }
 .tc-rr3-ck td { font-size: var(--yazi-s); }
+.tc-rr3-ck td .tc-rr3-seg button { min-width: min-content; overflow-wrap: normal; }
 .tc-rr3-ck tr[data-disarida] td { color: var(--faint); }
 .tc-rr3-ck tr[data-disarida] .tc-rr1-pr-dal { opacity: var(--saydam-50); }
 .tc-rr3-ck [data-ton="yeter"] { color: var(--run); font-weight: 700; }

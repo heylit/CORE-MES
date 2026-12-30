@@ -94,9 +94,10 @@ describe('yeni emir formunun kilidi', () => {
     expect(await screen.findByText('Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.')).toBeTruthy();
   });
 
-  it('sunucu reddedince ileti formun içinde yazar, form dolu kalır, yeniden basınca yeniden gider', async () => {
+  it('sunucu reddedince ileti formun içinde yazar, form dolu kalır, yeniden basınca ileti kalkar ve yeniden gider', async () => {
     let n = 0;
-    const istekler = sunucu({ uclar: { [`POST ${KOPYA}`]: () => (n++ === 0 ? json(409, { kod: 'CAKISMA', mesaj: 'Örnek ret nedeni.' }) : json(200, { uretimEmriId: 62, isEmriIdleri: [1] })) } });
+    const ikinci = bekleten(() => json(200, { uretimEmriId: 62, isEmriIdleri: [1] }));
+    const istekler = sunucu({ uclar: { [`POST ${KOPYA}`]: (g) => (n++ === 0 ? json(409, { kod: 'CAKISMA', mesaj: 'Örnek ret nedeni.' }) : ikinci.uc(g)) } });
     const kapat = vi.fn();
     const form = await ac('11', kapat);
     fireEvent.click(olustur(form));
@@ -106,6 +107,8 @@ describe('yeni emir formunun kilidi', () => {
     expect(kapat).not.toHaveBeenCalled();
     await waitFor(() => { expect((olustur(form) as HTMLButtonElement).disabled).toBe(false); });
     fireEvent.click(olustur(form));
+    await waitFor(() => { expect(within(form).queryByRole('alert')).toBeNull(); });
+    await ikinci.birak();
     await waitFor(() => { expect(kapat).toHaveBeenCalled(); });
     expect(postlar(istekler, KOPYA)).toHaveLength(2);
   });
@@ -159,6 +162,42 @@ describe('yeni emir formunun Bölme bölümü', () => {
     await waitFor(() => { expect(bolme(form).open).toBe(true); });
     expect(within(bolme(form)).getAllByRole('alert').length).toBeGreaterThan(0);
     expect(postlar(istekler, KOPYA)).toHaveLength(0);
+  });
+
+  it('partiler emrin adedini tamamlayana kadar özette eksiktir; adet yokken ne eksik denir ne tik konur', async () => {
+    sunucu();
+    const form = await ac();
+    await within(form).findByRole('button', { name: 'Partilere böl' });
+    const satir = () => {
+      const s = [...form.querySelectorAll('.tc-ozf-ozet [data-durum]')].find((x) => x.textContent?.startsWith('Bölme'));
+      return [s?.getAttribute('data-durum'), olustur(form).textContent];
+    };
+    expect(satir()).toEqual(['varsayilan', 'Emri oluştur']);
+    fireEvent.click(within(form).getByRole('button', { name: 'Partilere böl' }));
+    expect(satir()).toEqual(['eksik', 'Emri oluştur (1 eksik)']);
+    fireEvent.change(within(form).getByLabelText('Parti 1', { selector: 'input' }), { target: { value: '40' } });
+    fireEvent.change(within(form).getByLabelText('Parti 2', { selector: 'input' }), { target: { value: '50' } });
+    expect(satir()).toEqual(['eksik', 'Emri oluştur (1 eksik)']);
+    fireEvent.change(within(form).getByLabelText('Parti 2', { selector: 'input' }), { target: { value: '60' } });
+    expect(satir()).toEqual(['tamam', 'Emri oluştur']);
+    fireEvent.change(miktar(form), { target: { value: '' } });
+    expect(satir()).toEqual(['varsayilan', 'Emri oluştur (1 eksik)']);
+  });
+
+  it('önce yazılmış partiler çok katmanlı işaretlenince dağıtılmaz', async () => {
+    const istekler = sunucu({ katmanli: true });
+    const kapat = vi.fn();
+    const form = await ac('11', kapat, null);
+    fireEvent.change(miktar(form), { target: { value: '100' } });
+    const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+    if (kutu.checked) fireEvent.click(kutu);
+    partileriYaz(form);
+    expect(baslik(form)).toBe('2 parti');
+    fireEvent.click(kutu);
+    expect([baslik(form), olustur(form).textContent]).toEqual(['Çok katmanlı', 'Emri oluştur']);
+    fireEvent.click(olustur(form));
+    await waitFor(() => { expect(kapat).toHaveBeenCalled(); });
+    expect([postlar(istekler, KOPYA).length, postlar(istekler, DAGIT).length]).toEqual([1, 0]);
   });
 
   it('çok katmanlı üründe geç açılır, imleci almaz; kişi kapattıysa miktar değişince yeniden açılmaz ama gövde değişir', async () => {
@@ -215,5 +254,17 @@ describe('yeni emir formunun proje kutusu', () => {
     await aramaliSec(form, 'Proje', 'ORN-2');
     expect([kutu.textContent, kutu.dataset.durak]).toEqual(['ORN-2 · Örnek 2', 'dolu']);
     expect((within(form).getByRole('button', { name: 'Ürün' })).dataset.durak).toBe('dolu');
+  });
+
+  it('tür değişince kutunun hatası da silinir', async () => {
+    sunucu({ acilis: { ...PROJESIZ, projeZorunlu: true, projeler: [proje(1, 0), proje(2, 1)] } });
+    yeniEmirAc();
+    const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
+    const kutu = await within(form).findByRole('button', { name: 'Proje' });
+    await waitFor(() => { expect(kutu.textContent).toBe('Proje seçin'); });
+    fireEvent.click(olustur(form));
+    expect(await within(form).findByText('Proje seçin.')).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText('Emir türü', { selector: 'select' }), { target: { value: 'numune' } });
+    await waitFor(() => { expect(within(form).queryByText('Proje seçin.')).toBeNull(); });
   });
 });

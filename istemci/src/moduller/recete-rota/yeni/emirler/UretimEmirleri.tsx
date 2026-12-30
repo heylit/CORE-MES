@@ -397,6 +397,10 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     urun: f.urun, projeEksik: projeEksik && proje === undefined, satirEksik: projeEksik && proje !== undefined,
     miktar: f.miktar, adet: adet.tamam ? adet.deger : null, baslangic: f.baslangic, teslim: f.teslim,
   });
+  // Çok katmanlı emir bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
+  // Rotasız emir açılırken bölünmez: bölüm de çizilmez, adımları eklendikten sonra bölünür.
+  const b = rotali && !cokAcik && bolme.tur !== 'tek' ? bolmeSonucu(girdi, bolme) : null;
+  const bolmeEksik = b !== null && (!b.hazir || b.engel !== null);
   const bolmeReddi = (ileti: string) => { setBolmeAcik(true); setBolmeHatasi((o) => ({ no: (o?.no ?? 0) + 1, ileti })); };
   const olustur = async (gecmisOnayli = false) => {
     if (kilit.current) return;
@@ -405,10 +409,6 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     if (Object.keys(denetim).length > 0 || rotaUyarisi !== null || !adet.tamam || adet.deger === null) { setHataNo((n) => n + 1); return; }
     // K19 a: geçmiş teslim engel değildir; emir kullanıcı onaylayınca açılır.
     if (gecmis && !gecmisOnayli) { setGecmisSorusu(true); return; }
-    // Çok katmanlı emir bölünmez (sunucu bölmeyi reddeder); taslak koşulu 1476-C ile kalktı.
-    // Rotasız emir açılırken bölünmez: bölüm de çizilmez, adımları eklendikten sonra bölünür.
-    const bolunur = rotali && !cokAcik && (bolme.tur === 'parti' || bolme.tur === 'kol');
-    const b = bolunur ? bolmeSonucu(girdi, bolme) : null;
     if (b && !b.hazir) { bolmeReddi(b.ileti ?? b.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
     if (b?.engel) { bolmeReddi(b.engel); return; }
     const govde = {
@@ -493,7 +493,9 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     miktar: f.miktar, adet: adet.tamam ? adet.deger : null, miktarKaynagi: kaynakMetni(elle.miktar, onerilen?.miktar, null),
     baslangic: f.baslangic, baslangicKaynagi: f.baslangic === ilk ? 'varsayılan' : null,
     teslim: f.teslim, teslimKaynagi: kaynakMetni(elle.teslim, onerilen?.teslim, 'varsayılan'),
-    bolme: rotali ? { metin: bolmeMetni(cokAcik, bolme), kaynagi: cokAcik || bolme.tur !== 'tek' ? null : 'varsayılan' } : null,
+    // Adet yazılmadan partilerin yetip yetmediği bilinmez: eksik denmez, tik de almaz.
+    bolme: !rotali ? null : bolmeEksik && denetim.miktar === undefined ? { metin: null, kaynagi: null }
+      : { metin: bolmeMetni(cokAcik, bolme), kaynagi: bolmeEksik ? 'miktar bekliyor' : cokAcik || bolme.tur !== 'tek' ? null : 'varsayılan' },
     hatalar: denetim, denendi: Object.keys(hatalar).length > 0,
     kapaliNedeni: rotasizKapali ? 'Rotasız emir ayarlardan kapalı' : projeYok ? 'Ürünün açık projesi yok' : null,
   });
@@ -635,7 +637,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
                 secenekler={[1, 2, 3, 4].map((n) => ({ deger: String(n), baslik: ONCELIK_ADI[n] ?? '' }))}
               />
             </div>
-            <div data-ucte="">
+            <div data-ucte="" data-durum="">
               <Secim
                 etiket="Durum" value={f.durum} onChange={(o) => { yaz({ durum: o.target.value === 'taslak' ? 'taslak' : 'serbest' }); }}
                 secenekler={[{ deger: 'serbest', baslik: `${DURUM_ADI.serbest} (plana girer)` }, { deger: 'taslak', baslik: DURUM_ADI.taslak }]}
