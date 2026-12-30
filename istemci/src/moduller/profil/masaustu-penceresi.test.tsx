@@ -127,6 +127,19 @@ describe('masaüstü penceresi', () => {
     expect(madde).toMatchObject({ baslik: 'Masaüstü widget’ını aç' });
   });
 
+  it('widget’ı başlangıç penceresi taşıyorsa menüdeki madde onu elinden almaz, nerede olduğunu söyler (5645)', async () => {
+    vi.stubGlobal('BroadcastChannel', class {
+      onmessage: ((o: MessageEvent) => void) | null = null;
+      postMessage(d: unknown) { if (d === 'sor') queueMicrotask(() => { this.onmessage?.(new MessageEvent('message', { data: 'baslangicta' })); }); }
+      close() { this.onmessage = null; }
+    });
+    ac();
+    await hazir();
+    menudenBas();
+    expect(await screen.findByText(/Widget zaten masaüstünde/)).toBeTruthy();
+    expect(api.istek).toBe(0);
+  });
+
   it('Alt+W açar; imleç penceredeyken de kapatır (T11)', async () => {
     ac();
     await hazir();
