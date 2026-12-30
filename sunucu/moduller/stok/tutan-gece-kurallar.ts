@@ -22,6 +22,10 @@ export interface BilinenSatir extends GeceYeri { onceden: bigint; olaysiz: bigin
 // Son geceden beri tutulan kaliteye olay yazılmadan giren miktar: olaysiz yollardan, tutulan başka yerden taşınarak, tutulan malzemeden dönüşerek ya da
 // kayıttan önceki hareketin geri alınmasıyla.
 export interface OlaysizGiris extends GeceYeri { yol: 'olaysiz' | 'tasima' | 'donusum' | 'donen'; miktar: bigint }
+// Kapanışta kararı verilemediği için stokun açtığı, kaydın beklettiği parça (kontrolsuz): serbestte dururken nedeni bilinir.
+export interface AcikSatir extends GeceYeri { miktar: bigint }
+// Kimin tuttuğu bilinmeyen parçanın başka malzemeye geçişi (sayım) ya da geri dönüşü. miktar kaynağın, urun hedefin birimindedir.
+export interface BilinmeyenGecisi { kaynak: number; hedef: number; miktar: bigint; urun: bigint }
 export type GeceFarkTuru = 'kayitsiz' | 'stokta-yok' | 'serbestte' | 'bilinmeyen' | 'tutmayani-birakan' | 'hatali-adedi';
 export interface GeceFarki { tur: GeceFarkTuru; yer: GeceYeri | null; malzemeId: number | null; kayit: string | null; stokta: bigint; kayitta: bigint; miktar: bigint }
 
@@ -43,18 +47,57 @@ export interface GeceGirdisi {
   ilkler?: ReadonlySet<number>;
   satirlar: readonly GeceSatiri[]; girisler: readonly OlaysizGiris[];
   // Önceki geceden beri işlenen hareketlerin malzeme başına sayıları.
-  islenen: ReadonlyMap<number, { tutmayaniBirakti: bigint; oncedenBilinmeyen: bigint }>;
+  islenen: ReadonlyMap<number, { tutmayaniBirakti: bigint; bilinmeyeniBirakti?: bigint; oncedenBilinmeyen: bigint }>;
   hatalilar: readonly { kayit: string; adet: bigint; dilim: bigint }[];
+  // bilinen: önceki gecelerden kalan ve bu gece kapanışlardan gelen; girisler: aynı lotlardan serbeste giren miktar.
+  acik?: { bilinen: readonly AcikSatir[]; girisler: readonly AcikSatir[] };
+  gecisler?: readonly BilinmeyenGecisi[];
+  // Bu gece satırları okunmayan malzemeler: onlara geçen bilinmeyen ertesi geceye saklanır.
+  bakilmayan?: ReadonlySet<number>;
 }
-export interface GeceSonucu { farklar: GeceFarki[]; bilinen: BilinenSatir[]; bilinmeyen: Map<number, bigint> }
+export interface GeceSonucu { farklar: GeceFarki[]; bilinen: BilinenSatir[]; bilinmeyen: Map<number, bigint>; acik: AcikSatir[] }
+
+// Bilinen açık parça önce kendi satırında aranır; satırından ayrılanı malzemenin başka satırında, ancak oraya aynı lotlardan giren miktar kadar.
+function acikSatirlar(satirlar: readonly GeceSatiri[], g: NonNullable<GeceGirdisi['acik']>): Map<string, bigint> {
+  const bilinen = topluca(g.bilinen, yerNo, (x) => x.miktar), giren = topluca(g.girisler, yerNo, (x) => x.miktar), sonuc = new Map<string, bigint>();
+  const yerinde = satirlar.map((s) => { const no = yerNo(s), m = enAz(s.dilim, bilinen.get(no) ?? 0n); return { no, m, kalan: s.dilim - m }; });
+  let ayrilan = topla(g.bilinen, (x) => x.miktar) - topla(yerinde, (y) => y.m);
+  for (const y of yerinde) {
+    const tasinan = enAz(enAz(y.kalan, giren.get(y.no) ?? 0n), ayrilan);
+    ayrilan -= tasinan;
+    if (y.m + tasinan > 0n) sonuc.set(y.no, y.m + tasinan);
+  }
+  return sonuc;
+}
+
+// Bir malzemede doğan "bilinmiyor", onu veren malzemede nedeni bilinip artık orada olmayan kadar açıklanır; arada başka malzeme olabilir.
+function gecenBilinmeyen(eksikler: ReadonlyMap<number, bigint>, artanlar: Map<number, bigint | null>, gecisler: readonly BilinmeyenGecisi[]): Map<number, bigint> {
+  const kalan = gecisler.map((x) => ({ ...x }));
+  const cek = (malzemeId: number, istenen: bigint, yolda: ReadonlySet<number>): bigint => {
+    // null: sınırsız (malzemenin ilk gecesi).
+    const artan = artanlar.get(malzemeId);
+    if (artan === null) return istenen;
+    let alinan = yolda.size === 0 ? 0n : enAz(istenen, artan ?? 0n);
+    if (alinan > 0n) artanlar.set(malzemeId, (artan ?? 0n) - alinan);
+    for (const x of kalan.filter((y) => y.hedef === malzemeId && !yolda.has(y.kaynak) && y.kaynak !== malzemeId)) {
+      if (alinan >= istenen || x.miktar <= 0n || x.urun <= 0n) continue;
+      const hedefte = enAz(istenen - alinan, x.urun), kaynakta = hedefte === x.urun ? x.miktar : enAz(x.miktar, (hedefte * x.miktar + x.urun - 1n) / x.urun);
+      const gelen = cek(x.kaynak, kaynakta, new Set([...yolda, malzemeId])), urunu = gelen === kaynakta ? hedefte : (gelen * x.urun) / x.miktar;
+      x.miktar -= gelen; x.urun -= urunu; alinan += urunu;
+    }
+    return alinan;
+  };
+  return new Map([...eksikler].map(([m, istenen]) => [m, cek(m, istenen, new Set())]));
+}
 
 export function geceFarklari(g: GeceGirdisi): GeceSonucu {
   const farklar: GeceFarki[] = [], bilinen: BilinenSatir[] = [], bilinmeyen = new Map<number, bigint>();
   const onceki = new Map((g.onceki?.satirlar ?? []).map((s) => [yerNo(s), s]));
   const giren = (yol: OlaysizGiris['yol']): ReadonlyMap<string | number, bigint> => topluca(g.girisler.filter((x) => x.yol === yol), yerNo, (x) => x.miktar);
   const olaysizlar = giren('olaysiz'), tasinanlar = giren('tasima'), donusenler = giren('donusum'), donenler = giren('donen');
+  const acik: AcikSatir[] = [], artanlar = new Map<number, bigint | null>(), kiminler = new Map<number, { kimin: bigint; aciklanan: bigint; birakilan: bigint; bilinmeyenden: bigint }>();
   const malzemeler = new Set([...g.satirlar, ...g.onceki?.satirlar ?? [], ...g.girisler].map((s) => s.malzemeId));
-  for (const id of g.islenen.keys()) malzemeler.add(id);
+  for (const id of [...g.islenen.keys(), ...g.onceki?.bilinmeyen.keys() ?? []]) malzemeler.add(id);
   for (const malzemeId of malzemeler) {
     const satirlar = g.satirlar.filter((s) => s.malzemeId === malzemeId), ilk = g.onceki === null || g.ilkler?.has(malzemeId) === true;
     const eksikler = satirlar.filter((s) => TUTULAN.includes(s.kalite)).map((s) => {
@@ -81,26 +124,44 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
       if (e.onceden + e.olaysiz > 0n) bilinen.push({ ...yer, onceden: e.onceden, olaysiz: e.olaysiz });
       if (e.kalan > 0n) farklar.push({ tur: 'kayitsiz', yer, malzemeId, kayit: null, stokta: s.bakiye, kayitta: s.dilim, miktar: e.kalan });
     }
+    const buMalzemenin = <T extends GeceYeri>(l: readonly T[]): T[] => l.filter((x) => x.malzemeId === malzemeId);
+    const acikta = acikSatirlar(satirlar.filter((s) => s.kalite === 'serbest' && s.dilim > 0n), { bilinen: buMalzemenin(g.acik?.bilinen ?? []), girisler: buMalzemenin(g.acik?.girisler ?? []) });
     for (const s of satirlar) {
       const yer: GeceYeri = { malzemeId, konumId: s.konumId, partiId: s.partiId, statuId: s.statuId, kalite: s.kalite };
       if (TUTULAN.includes(s.kalite) && s.dilim > s.bakiye) farklar.push({ tur: 'stokta-yok', yer, malzemeId, kayit: null, stokta: s.bakiye, kayitta: s.dilim, miktar: s.dilim - sifirdan(s.bakiye) });
       // Şartlı parçada süren tutma fark değildir: şartlı kabul tutmayı bırakmaz.
-      if (s.kalite === 'serbest' && s.dilim > 0n) farklar.push({ tur: 'serbestte', yer, malzemeId, kayit: null, stokta: 0n, kayitta: s.dilim, miktar: s.dilim });
+      const bilinenAcik = acikta.get(yerNo(s)) ?? 0n;
+      if (bilinenAcik > 0n) acik.push({ ...yer, miktar: bilinenAcik });
+      if (s.kalite === 'serbest' && s.dilim > bilinenAcik) farklar.push({ tur: 'serbestte', yer, malzemeId, kayit: null, stokta: 0n, kayitta: s.dilim, miktar: s.dilim - bilinenAcik });
     }
-    const i = g.islenen.get(malzemeId), kimin = topla(satirlar, (s) => s.bilinmiyor), donmus = enAz(kimin, (g.onceki?.bilinmeyen.get(malzemeId) ?? 0n) + (i?.oncedenBilinmeyen ?? 0n));
+    const i = g.islenen.get(malzemeId), kimin = topla(satirlar, (s) => s.bilinmiyor), eskiden = (g.onceki?.bilinmeyen.get(malzemeId) ?? 0n) + (i?.oncedenBilinmeyen ?? 0n), donmus = enAz(kimin, eskiden);
     // Kaydı olmayan bilinen parça uygunsuzluğa alınınca dilimi doğar, onu önce kimin tuttuğu yine bilinmez. Bir kez açıklar: bırakılana sayılmaz.
-    const alinan = enAz(kimin - donmus, sifirdan(ayrilan)), aciklanan = ilk ? kimin : donmus + alinan + enAz(kimin - donmus - alinan, sifirdan(kayitsizGiren));
+    const alinan = enAz(kimin - donmus, sifirdan(ayrilan)), kayitsizdan = enAz(kimin - donmus - alinan, sifirdan(kayitsizGiren));
     ayrilan -= alinan;
-    if (aciklanan > 0n) bilinmeyen.set(malzemeId, aciklanan);
-    if (kimin > aciklanan) farklar.push({ tur: 'bilinmeyen', yer: null, malzemeId, kayit: null, stokta: 0n, kayitta: kimin, miktar: kimin - aciklanan });
-    // Kaydı olmayan bilinen parçanın bırakılması da tutmayanı bırakmaktır.
-    const birakilan = i === undefined || ilk ? 0n : sifirdan(i.tutmayaniBirakti - sifirdan(ayrilan));
-    if (birakilan > 0n) farklar.push({ tur: 'tutmayani-birakan', yer: null, malzemeId, kayit: null, stokta: birakilan, kayitta: 0n, miktar: birakilan });
+    // Kaydı olmayan bilinen parçanın bırakılması da tutmayanı bırakmaktır; arada girip çıkmış olabilir.
+    // Kimin tuttuğu bilinmeyenin nedeni bilinip bırakılanı.
+    const bilinmeyenden = enAz(i?.bilinmeyeniBirakti ?? 0n, eskiden - donmus), birakti = (i?.tutmayaniBirakti ?? 0n) - bilinmeyenden;
+    const bosta = sifirdan(ayrilan) + sifirdan(sifirdan(kayitsizGiren) - kayitsizdan), birakilan = ilk ? 0n : sifirdan(birakti - bosta);
+    kiminler.set(malzemeId, { kimin, aciklanan: ilk ? kimin : donmus + alinan + kayitsizdan, birakilan, bilinmeyenden: enAz(birakilan, alinan + kayitsizdan + (i?.bilinmeyeniBirakti ?? 0n) - bilinmeyenden) });
+    artanlar.set(malzemeId, ilk ? null : eskiden - donmus - bilinmeyenden + sifirdan(bosta - birakti));
+  }
+  const gecisler = g.gecisler ?? [], eksikler = new Map([...kiminler].flatMap(([m, x]) => { const n = x.kimin - x.aciklanan + x.bilinmeyenden; return n > 0n ? [[m, n] as const] : []; }));
+  for (const m of g.bakilmayan ?? []) eksikler.set(m, topla(gecisler.filter((x) => x.hedef === m), (x) => x.urun));
+  const gecen = gecenBilinmeyen(eksikler, artanlar, gecisler);
+  for (const m of new Set([...kiminler.keys(), ...gecen.keys()])) {
+    const x = kiminler.get(m), gelen = gecen.get(m) ?? 0n;
+    // Karşılaştırılmayan malzemeye geçen, o karşılaştırılınca aranır.
+    if (x === undefined) { if (gelen > 0n) bilinmeyen.set(m, gelen); continue; }
+    // Önce duran parça açıklanır; artanı aynı arada gelip bırakılanı ya da onun yerine duranı açıklamış nedeni karşılar.
+    const duran = enAz(x.kimin - x.aciklanan, gelen), aciklanan = x.aciklanan + duran, birakilan = x.birakilan - (gelen - duran);
+    if (aciklanan > 0n) bilinmeyen.set(m, aciklanan);
+    if (x.kimin > aciklanan) farklar.push({ tur: 'bilinmeyen', yer: null, malzemeId: m, kayit: null, stokta: 0n, kayitta: x.kimin, miktar: x.kimin - aciklanan });
+    if (birakilan > 0n) farklar.push({ tur: 'tutmayani-birakan', yer: null, malzemeId: m, kayit: null, stokta: birakilan, kayitta: 0n, miktar: birakilan });
   }
   for (const h of g.hatalilar) {
     if (h.adet !== h.dilim) farklar.push({ tur: 'hatali-adedi', yer: null, malzemeId: null, kayit: h.kayit, stokta: h.adet, kayitta: h.dilim, miktar: h.adet > h.dilim ? h.adet - h.dilim : h.dilim - h.adet });
   }
-  return { farklar, bilinen, bilinmeyen };
+  return { farklar, bilinen, bilinmeyen, acik };
 }
 
 // ---- Kapanış ---------------------------------------------------------------------------------------------------------------
@@ -110,6 +171,19 @@ export const KAPANIS_SINIFLARI = ['esit', 'kismi', 'aciklanan', 'bekleyen', 'far
 export type KapanisSinifi = typeof KAPANIS_SINIFLARI[number];
 // fazla: kayıt stoktan çok bırakırdı (tehlikeli yön); az: stokun bırakabileceğini kayıt bırakmazdı.
 export interface KapanisSonucu { sinif: KapanisSinifi; birakilan: bigint; fazla: bigint; az: bigint; aciklanan: bigint; bekleyen: bigint }
+// Kararı artık verilemeyen ya da kontrolüne dönmeyen parça kayıtta bekler, stokta açılır. a, b: kaydın açacağı ve bekleteceği, stokun hesabına göre farkı.
+const satirFarki = (x: KapanisSatiri | undefined, acilan: bigint, bekleyen: bigint): { a: bigint; b: bigint; kontrolsuz: bigint } => {
+  const beklenen = binde(x?.bekleyen ?? '0'), a = acilan - (binde(x?.enCok ?? '0') + binde(x?.yolda ?? '0') - binde(x?.sayim ?? '0') - beklenen), b = bekleyen - beklenen;
+  const kontrolsuz = enAz(enAz(sifirdan(b), sifirdan(-a)), binde(x?.kontrolsuz ?? '0'));
+  return { a: a + kontrolsuz, b: b - kontrolsuz, kontrolsuz };
+};
+// Kapanıştan sonra stokta serbest, kayıtta bekleyen kalacak parça, lotun satırı satırı.
+export function kontrolsuzAcilan(enCok: KapanisEnCok | null, kayitta: readonly AcilacakSatir[] | null): { konumId: number; partiId: number; statuId: number | null; miktar: bigint }[] {
+  return (enCok?.lotlar ?? []).filter((l) => enCok?.acikta.includes(l.parti) !== true).flatMap((l) => l.satirlar.flatMap((x) => {
+    const r = kayitta?.find((k) => k.partiId === l.parti && k.konumId === x.konum && k.statuId === x.statu), { kontrolsuz } = satirFarki(x, r?.acilan ?? 0n, r?.bekleyen ?? 0n);
+    return kontrolsuz > 0n ? [{ konumId: x.konum, partiId: l.parti, statuId: x.statu, miktar: kontrolsuz }] : [];
+  }));
+}
 interface Kirmizi { partiId: number | null; konumId: number; statuId: number | null }
 export function kapanisiKiyasla(birakan: boolean, enCok: KapanisEnCok | null, kayitta: readonly AcilacakSatir[] | null, birakilanlar: readonly (Kirmizi & { miktar: bigint })[]): KapanisSonucu {
   const s: KapanisSonucu = { sinif: 'karsilastirilamadi', birakilan: topla(birakilanlar, (b) => b.miktar), fazla: 0n, az: 0n, aciklanan: 0n, bekleyen: 0n };
@@ -130,15 +204,8 @@ export function kapanisiKiyasla(birakan: boolean, enCok: KapanisEnCok | null, ka
     const r = kayit.get(k), x = stokta.get(k), acilan = r?.acilan ?? 0n, bekleyen = r?.bekleyen ?? 0n;
     if (r?.partiId === null) continue;
     if (r !== undefined && r.partiId !== null && enCok.acikta.includes(r.partiId)) { s.aciklanan += acilan + bekleyen; continue; }
-    const sorulan = binde(x?.enCok ?? '0');
-    enCokToplam += sorulan;
-    const beklenenBekleyen = binde(x?.bekleyen ?? '0');
-    let a = acilan - (sorulan + binde(x?.yolda ?? '0') - binde(x?.sayim ?? '0') - beklenenBekleyen), b = bekleyen - beklenenBekleyen;
-    // Kararı artık verilemeyen ya da kontrolüne dönmeyen parça kayıtta bekler, stokta açılır.
-    const kontrolsuz = enAz(enAz(sifirdan(b), sifirdan(-a)), binde(x?.kontrolsuz ?? '0'));
-    a += kontrolsuz; b -= kontrolsuz;
-    const sayilan = enAz(sifirdan(a), binde(x?.sayilan ?? '0'));
-    a -= sayilan;
+    enCokToplam += binde(x?.enCok ?? '0');
+    const { a: acilanFarki, b, kontrolsuz } = satirFarki(x, acilan, bekleyen), sayilan = enAz(sifirdan(acilanFarki), binde(x?.sayilan ?? '0')), a = acilanFarki - sayilan;
     s.aciklanan += kontrolsuz + sayilan;
     s.fazla += sifirdan(a);
     s.az += sifirdan(-a) + sifirdan(-b);

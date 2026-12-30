@@ -6,6 +6,9 @@
 ALTER TABLE stok_tutan_olayi ADD COLUMN en_cok jsonb
   CONSTRAINT stok_tutan_olayi_en_cok CHECK (en_cok IS NULL OR (olay = 'kapanis' AND jsonb_typeof(en_cok) = 'object'));
 
+-- Girişin tutanla gelen kısmı her gece giriş giriş okunur.
+CREATE INDEX stok_tutan_tasinan_gece_idx ON stok_tutan_tasinan (giris_hareket_id, cikis_hareket_id);
+
 -- Bir gecede bir malzemenin işlenmesi. İşlenen malzemenin satırı dilimleriyle aynı işlemde yazılır: dilim ilerleyince bu sayılar yeniden bulunamaz.
 CREATE TABLE stok_tutan_gece_malzeme (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

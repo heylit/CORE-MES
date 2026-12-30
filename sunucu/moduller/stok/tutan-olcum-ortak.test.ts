@@ -16,13 +16,13 @@ export interface TutanOlcumu {
 }
 
 export async function dilimleriGuncelle({ vt }: Vt, malzemeler?: readonly number[]): Promise<TutanOlcumu['ozet']> {
-  const toplam = { hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
+  const toplam = { hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, bilinmeyeniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
   for (const id of malzemeler ?? (await vt.tx(geceMalzemeleri)).toSorted((a, b) => a - b)) {
     const { ozet, malzemeler: islenen } = await vt.tx((db) => dilimleriAyrintiliIsle(db, id));
     assert.deepEqual([ozet.atlandi, ozet.dustu], [false, undefined], `malzeme ${String(id)} işlenemedi`);
     for (const { ozet: o } of islenen) {
       for (const ad of ['hareket', 'gecKalanTasima', 'bakiyeyiAsan', 'tutanHareket'] as const) toplam[ad] += o[ad];
-      for (const ad of ['belirsiz', 'tutmayaniBirakti', 'oncedenBilinmeyen'] as const) toplam[ad] += o[ad];
+      for (const ad of ['belirsiz', 'tutmayaniBirakti', 'bilinmeyeniBirakti', 'oncedenBilinmeyen'] as const) toplam[ad] += o[ad];
     }
   }
   return toplam;

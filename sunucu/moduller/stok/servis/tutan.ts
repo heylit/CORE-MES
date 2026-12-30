@@ -73,8 +73,8 @@ export const sayimDonusumleriniYaz = (db: Db, cikislar: readonly DonusenCikis[],
   return golgede(db, async () => { for (const d of satirlar) await sorgular.donusumYaz(db, { cikisHareketId: d.cikisHareketId, girisHareketId: d.girisHareketId, miktar: bindenMetin(d.miktar), urunMiktari: bindenMetin(d.urunMiktari) }); });
 };
 
-export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; tutanHareket: number; oncedenBilinmeyen: bigint; dustu?: true }
-const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
+export interface IslemeOzeti { atlandi: boolean; hareket: number; belirsiz: bigint; tutmayaniBirakti: bigint; bilinmeyeniBirakti: bigint; gecKalanTasima: number; bakiyeyiAsan: number; tutanHareket: number; oncedenBilinmeyen: bigint; dustu?: true }
+const BOS: IslemeOzeti = { atlandi: false, hareket: 0, belirsiz: 0n, tutmayaniBirakti: 0n, bilinmeyeniBirakti: 0n, gecKalanTasima: 0, bakiyeyiAsan: 0, tutanHareket: 0, oncedenBilinmeyen: 0n };
 
 // Malzemenin işlenmemiş hareketlerini ve kapanışlarını dilimlere uygular. Bakiye kilitlemez; aynı malzemeyi başka işlem işliyorsa bu tur atlanır.
 // Kapanış, yazıldığı andaki son hareketten sonra işlenir: sonuç, işlemenin ne sıklıkta koştuğuna bağlı kalmaz.
@@ -191,7 +191,7 @@ async function malzemeyiIsle(db: Db, malzemeId: number, yolda: ReadonlySet<numbe
     };
     const s = hareketiIsle(dilimler, hareket, dilimNo(h.id, 0));
     dilimler = s.dilimler;
-    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti; ozet.oncedenBilinmeyen += s.oncedenBilinmeyen;
+    ozet.hareket += 1; ozet.belirsiz += s.belirsiz; ozet.tutmayaniBirakti += s.tutmayaniBirakti; ozet.bilinmeyeniBirakti += s.bilinmeyeniBirakti; ozet.oncedenBilinmeyen += s.oncedenBilinmeyen;
     if (hareket.olaylar.length > 0) ozet.tutanHareket += 1;
     for (const d of s.saklanan) await sorgular.saklananYaz(db, h.id, { miktar: bindenMetin(d.miktar), bilinmiyor: d.bilinmiyor, tutanlar: d.tutanlar, yas: d.no, isEmriId: d.isEmriId, uretimEmriId: d.uretimEmriId ?? null });
     if (gelen.length > 0) await sorgular.tasinanlariIsaretle(db, gelen.map((g) => g.id));

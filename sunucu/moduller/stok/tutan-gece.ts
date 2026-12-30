@@ -12,7 +12,7 @@ import { dilimleriAyrintiliIsle, type IslemeOzeti, type IslenenMalzeme, yutulanH
 import * as sorgular from './sorgular.ts';
 import { payYerAdlari } from './sorgular/pay/sorgular.ts';
 import * as tutan from './sorgular/tutan/sorgular.ts';
-import { artArdaTemiz, type BilinenSatir, geceDurumu, geceFarklari, type GeceDurumu, type GeceFarki, type GeceYeri, KAPANIS_SINIFLARI, kapanisiKiyasla, type KapanisSinifi } from './tutan-gece-kurallar.ts';
+import { type AcikSatir, artArdaTemiz, type BilinenSatir, geceDurumu, geceFarklari, type GeceDurumu, type GeceFarki, type GeceYeri, KAPANIS_SINIFLARI, kapanisiKiyasla, type KapanisSinifi, kontrolsuzAcilan } from './tutan-gece-kurallar.ts';
 
 // 5563 3b-1c: tutma kaydı her gece işlenir ve stokla karşılaştırılır. Stok hareketi yazılmaz, hiçbir kural sonucu okumaz. Sonuç tablodadır: art arda temiz
 // gece sayısı sunucu yeniden başlayınca kaybolmaz.
@@ -28,6 +28,8 @@ interface SaklananBilinen {
   // islenen: bu gecenin gördüğü son işleme satırı. Karşılaştırılamayan malzemenin girişleri ve işleme sayıları kaldığı yerden okunur; ilk: hiç karşılaştırılmadı.
   islenen: number;
   bekleyen: { m: number; son: number; islenen: number; ilk: boolean }[];
+  // Kapanışta kararı verilemediği için açılmış, kayıtta bekleyen parça.
+  acik: (SaklananYer & { miktar: string })[];
 }
 const yeri = (y: SaklananYer): GeceYeri => ({ malzemeId: y.m, konumId: y.k, partiId: y.p, statuId: y.s, kalite: y.q });
 const saklanan = (y: GeceYeri): SaklananYer => ({ m: y.malzemeId, k: y.konumId, p: y.partiId, s: y.statuId, q: y.kalite });
@@ -38,6 +40,8 @@ interface GeceSayilari {
   farkSayisi: number; tutanHareket: number; malzeme: number; atlanan: number; dusen: number; kalan: number; islenmemis: number; yutulan: number; bekleyenKapanis: number; islemeMs: number; enUzunMs: number;
 }
 const topla = (l: readonly bigint[]): bigint => l.reduce((t, x) => t + x, 0n);
+// Karşılaştırılamayan malzemeye bu gece geçen, onun önceki gecelerden kalanına eklenir.
+const toplaBilinmeyen = (...l: (readonly [number, bigint])[][]): Map<number, bigint> => l.flat().reduce((m, [k, x]) => m.set(k, (m.get(k) ?? 0n) + x), new Map<number, bigint>());
 
 export interface GeceSecenegi { saat?: number; surecBasi?: number; sureMs?: number; karsilastirmadanOnce?: () => Promise<void> }
 export async function tutanGeceIsi(vt: Pick<Veritabani, 'tx' | 'okumaTx'>, gunluk?: Gunluk, g: GeceSecenegi = {}): Promise<IsBekliyor | undefined> {
@@ -58,9 +62,9 @@ export async function tutanGeceIsi(vt: Pick<Veritabani, 'tx' | 'okumaTx'>, gunlu
 }
 
 interface Isleme { malzeme: number; atlanan: number; dusen: number; kalan: number; islemeMs: number; enUzunMs: number }
-const BOS_SAYILAR = { hareket: 0, tutanHareket: 0, belirsiz: '0', tutmayaniBirakti: '0', oncedenBilinmeyen: '0', gecKalanTasima: 0, bakiyeyiAsan: 0 };
+const BOS_SAYILAR = { hareket: 0, tutanHareket: 0, belirsiz: '0', tutmayaniBirakti: '0', bilinmeyeniBirakti: '0', oncedenBilinmeyen: '0', gecKalanTasima: 0, bakiyeyiAsan: 0 };
 const ozetSayilari = (o: IslemeOzeti): typeof BOS_SAYILAR => ({
-  hareket: o.hareket, tutanHareket: o.tutanHareket, belirsiz: bindenMetin(o.belirsiz), tutmayaniBirakti: bindenMetin(o.tutmayaniBirakti), oncedenBilinmeyen: bindenMetin(o.oncedenBilinmeyen),
+  hareket: o.hareket, tutanHareket: o.tutanHareket, belirsiz: bindenMetin(o.belirsiz), tutmayaniBirakti: bindenMetin(o.tutmayaniBirakti), bilinmeyeniBirakti: bindenMetin(o.bilinmeyeniBirakti), oncedenBilinmeyen: bindenMetin(o.oncedenBilinmeyen),
   gecKalanTasima: o.gecKalanTasima, bakiyeyiAsan: o.bakiyeyiAsan,
 });
 const kapanisPayi = (m: IslenenMalzeme): tutan.GeceKapanisi[] => m.kapanislar.map((k) => ({
@@ -113,19 +117,26 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   const eski = son === null ? null : son.bilinen as SaklananBilinen, geceler = await tutan.geceDurumlari(db), sonHareket = await tutan.sonHareketNo(db);
   const kalanlar = new Map((eski?.bekleyen ?? []).map((b) => [b.m, b])), oncekiSon = son?.sonHareket ?? 0, okunanSon = (m: number): number => kalanlar.get(m)?.son ?? oncekiSon;
   const sonIsleme = await tutan.sonIslemeNo(db), tumToplamlar = await tutan.islenenToplamlari(db, { son: eski?.islenen ?? 0, kalanlar: [...kalanlar.values()] });
-  const islenmemis = new Set(await tutan.islenmemisMalzemeler(db)), bakilir = (m: number): boolean => !islenmemis.has(m), toplamlar = tumToplamlar.filter((t) => bakilir(t.malzemeId));
+  const enEski = Math.min(oncekiSon, ...[...kalanlar.values()].map((k) => k.son)), islenmemis = new Set(await tutan.islenmemisMalzemeler(db));
+  const gecisler = (await tutan.bilinmeyenGecisleri(db, enEski)).filter((x) => x.id > okunanSon(x.kaynak)).map((x) => ({ ...x, miktar: binde(x.miktar), urun: binde(x.urun) }));
+  // Geçen parçanın nedeni verdiği malzemede bilinir: o karşılaştırılamıyorsa alan da bekler.
+  for (let once = -1; once !== islenmemis.size;) { once = islenmemis.size; for (const x of gecisler) if (islenmemis.has(x.kaynak)) islenmemis.add(x.hedef); }
+  const bakilir = (m: number): boolean => !islenmemis.has(m), toplamlar = tumToplamlar.filter((t) => bakilir(t.malzemeId));
   const satirlar = (await tutan.geceSatirlari(db)).filter((s) => bakilir(s.malzemeId)).map((s) => ({ ...s, bakiye: binde(s.bakiye), dilim: binde(s.dilim), bilinmiyor: binde(s.bilinmiyor) }));
-  const girisler = (await tutan.olaysizGirisler(db, { son: Math.min(oncekiSon, ...[...kalanlar.values()].map((k) => k.son)), ilkSon: geceler[0]?.sonHareket ?? sonHareket, notlar: OLAYSIZ_NOTLAR }))
+  const girisler = (await tutan.olaysizGirisler(db, { son: enEski, ilkSon: geceler[0]?.sonHareket ?? sonHareket, notlar: OLAYSIZ_NOTLAR }))
     .filter((x) => bakilir(x.malzemeId) && x.id > okunanSon(x.malzemeId)).map((x) => ({ ...x, miktar: binde(x.miktar) }));
   const tutmalar = (await tutan.hataliTutmalari(db)).filter((h) => h.malzemeler.every(bakilir));
   const acik = new Map((await hataliKayitlariOku(db, tutmalar.map((h) => Number(h.kayit)))).filter((k) => k.karar === null).map((k) => [String(k.id), k.adet]));
   const oncekiSatirlar: BilinenSatir[] = (eski?.satirlar ?? []).map((x) => ({ ...yeri(x), onceden: binde(x.once), olaysiz: binde(x.olaysiz) }));
-  const { farklar, bilinen, bilinmeyen } = geceFarklari({
+  const { kapanislar, bekleyen, acilanlar } = await kapanislariKiyasla(db), acikYerler: AcikSatir[] = [...(eski?.acik ?? []).map((x) => ({ ...yeri(x), miktar: binde(x.miktar) })), ...acilanlar];
+  const acikGirisler = acikYerler.length === 0 ? [] : (await tutan.serbesteGirenler(db, { son: enEski, partiler: [...new Set(acikYerler.flatMap((x) => x.partiId ?? []))] })).filter((x) => x.id > okunanSon(x.malzemeId));
+  const { farklar, bilinen, bilinmeyen, acik: acikKalan } = geceFarklari({
     onceki: eski === null ? null : { satirlar: oncekiSatirlar.filter((x) => bakilir(x.malzemeId)), bilinmeyen: new Map(eski.bilinmeyen.filter((x) => bakilir(x.m)).map((x) => [x.m, binde(x.miktar)])) },
-    satirlar, girisler, ilkler: new Set([...kalanlar.values()].filter((k) => k.ilk).map((k) => k.m)), islenen: new Map(toplamlar.map((t) => [t.malzemeId, { tutmayaniBirakti: binde(t.tutmayaniBirakti), oncedenBilinmeyen: binde(t.oncedenBilinmeyen) }])),
+    satirlar, girisler, ilkler: new Set([...kalanlar.values()].filter((k) => k.ilk).map((k) => k.m)), islenen: new Map(toplamlar.map((t) => [t.malzemeId, { tutmayaniBirakti: binde(t.tutmayaniBirakti), bilinmeyeniBirakti: binde(t.bilinmeyeniBirakti), oncedenBilinmeyen: binde(t.oncedenBilinmeyen) }])),
+    acik: { bilinen: acikYerler.filter((x) => bakilir(x.malzemeId)), girisler: acikGirisler.map((x) => ({ ...x, miktar: binde(x.miktar) })) },
+    gecisler: gecisler.filter((x) => bakilir(x.kaynak)), bakilmayan: islenmemis,
     hatalilar: tutmalar.flatMap((h) => { const adet = acik.get(h.kayit); return adet === undefined ? [] : [{ kayit: h.kayit, adet: binde(String(adet)), dilim: binde(h.dilim) }]; }),
   });
-  const { kapanislar, bekleyen } = await kapanislariKiyasla(db);
   const tutulan = satirlar.filter((s) => s.kalite === 'red' || s.kalite === 'karar_bekliyor'), kayitli = topla(tutulan.map((s) => s.dilim)), tutanHareket = toplamlar.reduce((t, x) => t + x.tutanHareket, 0);
   const turler: GeceSayilari['turler'] = {};
   for (const f of farklar) { const x = turler[f.tur]; turler[f.tur] = { satir: (x?.satir ?? 0) + 1, miktar: bindenMetin(binde(x?.miktar ?? '0') + f.miktar) }; }
@@ -144,7 +155,8 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   const saklananBilinen: SaklananBilinen = {
     // Bu gece karşılaştırılamayan malzemenin bilinen farkı ve okunduğu yer önceki geceki gibi kalır.
     satirlar: [...bilinen, ...oncekiSatirlar.filter((x) => !bakilir(x.malzemeId))].map((b) => ({ ...saklanan(b), once: bindenMetin(b.onceden), olaysiz: bindenMetin(b.olaysiz) })),
-    bilinmeyen: [...[...bilinmeyen].map(([m, miktar]) => ({ m, miktar: bindenMetin(miktar) })), ...(eski?.bilinmeyen ?? []).filter((x) => !bakilir(x.m))],
+    bilinmeyen: [...toplaBilinmeyen([...bilinmeyen], (eski?.bilinmeyen ?? []).filter((x) => !bakilir(x.m)).map((x) => [x.m, binde(x.miktar)]))].map(([m, miktar]) => ({ m, miktar: bindenMetin(miktar) })),
+    acik: [...acikKalan, ...acikYerler.filter((x) => !bakilir(x.malzemeId))].map((x) => ({ ...saklanan(x), miktar: bindenMetin(x.miktar) })),
     islenen: sonIsleme,
     bekleyen: [...islenmemis].map((m) => ({ m, son: okunanSon(m), islenen: kalanlar.get(m)?.islenen ?? eski?.islenen ?? 0, ilk: eski === null || kalanlar.get(m)?.ilk === true })),
   };
@@ -154,19 +166,19 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   return { durum, sonHareket, sayilar, bilinen: saklananBilinen, farklar: yazilan, kapanislar };
 }
 
-async function kapanislariKiyasla(db: Db): Promise<{ kapanislar: SaklananKapanis[]; bekleyen: number }> {
+async function kapanislariKiyasla(db: Db): Promise<{ kapanislar: SaklananKapanis[]; bekleyen: number; acilanlar: AcikSatir[] }> {
   const l = await tutan.sonucsuzKapanislar(db), hazir = l.filter((k) => !k.bekliyor), idler = hazir.map((k) => k.olayId);
-  const paylar = await tutan.kapanisPaylari(db, idler), birakmalar = await tutan.kapanisBirakmalari(db, idler);
-  return {
-    bekleyen: l.length - hazir.length,
-    kapanislar: hazir.map((k) => {
-      const payi = paylar.filter((p) => p.olayId === k.olayId);
-      const s = kapanisiKiyasla(k.birakan, k.enCok, payi.length === 0 ? null : payi.flatMap((p) => p.satirlar.map((x) => ({
-        konumId: x.konum, partiId: x.parti, statuId: x.statu, acilan: binde(x.acilan), bekleyen: binde(x.bekleyen), bilinmiyor: binde(x.bilinmiyor),
-      }))), birakmalar.filter((b) => b.olayId === k.olayId).map((b) => ({ ...b, miktar: binde(b.miktar) })));
-      return { olay: k.olayId, sinif: s.sinif, birakilan: bindenMetin(s.birakilan), fazla: bindenMetin(s.fazla), az: bindenMetin(s.az), aciklanan: bindenMetin(s.aciklanan), bekleyen: bindenMetin(s.bekleyen) };
-    }),
-  };
+  const paylar = await tutan.kapanisPaylari(db, idler), birakmalar = await tutan.kapanisBirakmalari(db, idler), acilanlar: (Omit<AcikSatir, 'malzemeId'> & { partiId: number })[] = [], kapanislar: SaklananKapanis[] = [];
+  for (const k of hazir) {
+    const payi = paylar.filter((p) => p.olayId === k.olayId), kayitta = payi.length === 0 ? null : payi.flatMap((p) => p.satirlar.map((x) => ({
+      konumId: x.konum, partiId: x.parti, statuId: x.statu, acilan: binde(x.acilan), bekleyen: binde(x.bekleyen), bilinmiyor: binde(x.bilinmiyor),
+    })));
+    const s = kapanisiKiyasla(k.birakan, k.enCok, kayitta, birakmalar.filter((b) => b.olayId === k.olayId).map((b) => ({ ...b, miktar: binde(b.miktar) })));
+    kapanislar.push({ olay: k.olayId, sinif: s.sinif, birakilan: bindenMetin(s.birakilan), fazla: bindenMetin(s.fazla), az: bindenMetin(s.az), aciklanan: bindenMetin(s.aciklanan), bekleyen: bindenMetin(s.bekleyen) });
+    if (k.birakan) acilanlar.push(...kontrolsuzAcilan(k.enCok, kayitta).map((x) => ({ ...x, kalite: 'serbest' })));
+  }
+  const malzemeler = acilanlar.length === 0 ? new Map<number, number>() : new Map((await tutan.partiMalzemeleri(db, acilanlar.map((x) => x.partiId))).map((p) => [p.id, p.malzemeId]));
+  return { bekleyen: l.length - hazir.length, kapanislar, acilanlar: acilanlar.map((x) => ({ ...x, malzemeId: malzemeler.get(x.partiId)! })) };
 }
 
 // null: ayar kapalı; yazılmış geceler de gösterilmez.

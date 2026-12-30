@@ -63,8 +63,8 @@ describe('5563 ilk parça kararının tuttuğu parça (gerçek PostgreSQL)', { t
       await kararVer(e, 10, ne);
       if (ne === 'ret') assert.deepEqual([await op10(), await op20()], [['10:red 1 [ilk_parca 10:acik]'], ['red 1 [ilk_parca 10:acik,ilk_parca 20:acik]', 'red 2 [ilk_parca 10:acik]']]);
       else {
-        // Parça OP 20'nin kararını bekler; OP 10'un onayı onda görünmez.
-        assert.deepEqual([await op10(), await op20()], [[], ['karar_bekliyor 1 [ilk_parca 10:acik,ilk_parca 20:acik]']]);
+        // Parça yerinden oynamaz, yalnız OP 20'nin kararını bekler.
+        assert.deepEqual([await op10(), await op20()], [[], ['karar_bekliyor 1 [ilk_parca 10:birakan,ilk_parca 20:acik]']]);
         await kararVer(e, 20, 'onay');
         assert.deepEqual([await op10(), await op20()], [[], []]);
       }

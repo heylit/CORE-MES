@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { artArdaTemiz, geceDurumu, type GeceDurumu, geceFarklari, type GeceGirdisi, type GeceSatiri, type KapanisEnCok, kapanisiKiyasla, type KapanisSatiri, type OlaysizGiris } from './tutan-gece-kurallar.ts';
+import { type AcikSatir, type BilinmeyenGecisi, kontrolsuzAcilan, artArdaTemiz, geceDurumu, type GeceDurumu, geceFarklari, type GeceGirdisi, type GeceSatiri, type KapanisEnCok, kapanisiKiyasla, type KapanisSatiri, type OlaysizGiris } from './tutan-gece-kurallar.ts';
 import type { AcilacakSatir } from './tutan-kurallar.ts';
 
 // 5563 3b-1c: gece farklarının nedene ayrılması, kapanışın iki hesabı, art arda sayısı. Miktarlar binde tam sayıdır.
@@ -53,6 +53,45 @@ describe('5563 gece farkları', () => {
     assert.deepEqual(fark({ onceki, satirlar: [satir(8n, 0n, { bilinmiyor: 3n })], islenen: islenen(0n, 1n) }), []);
     assert.deepEqual(fark({ onceki, satirlar: [satir(9n, 0n, { bilinmiyor: 4n })], islenen: islenen(0n, 1n) }), [['bilinmeyen', 1n]]);
   });
+  test('kimin tuttuğu bilinmeyen parça sayılınca nedeni ürüne, ürün azaltılınca geri geçer; yalnız kaynaktan ayrılmış bilinen kadar', () => {
+    const gecis = (kaynak: number, hedef: number, miktar: bigint, urun = miktar): BilinmeyenGecisi => ({ kaynak, hedef, miktar, urun });
+    const kimin = (malzemeId: number, n: bigint): GeceSatiri => satir(n, 0n, { malzemeId, bilinmiyor: n }), onceki = (l: [number, bigint][]) => ({ satirlar: [], bilinmeyen: new Map(l) });
+    const bak = (g: Partial<GeceGirdisi>): unknown => { const s = geceFarklari({ ...BOS, ...g }); return [s.farklar.map((f) => [f.malzemeId, f.tur, f.miktar]), [...s.bilinmeyen].sort()]; };
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(1, 2n), kimin(2, 1n)], gecisler: [gecis(1, 2, 1n)] }), [[], [[1, 2n], [2, 1n]]]);
+    // Geçen 1, üründe 2; kaynakta ayrılan 1 iken geçen 2; hiç geçiş yok.
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(1, 2n), kimin(2, 2n)], gecisler: [gecis(1, 2, 1n)] }), [[[2, 'bilinmeyen', 1n]], [[1, 2n], [2, 1n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(1, 2n), kimin(2, 2n)], gecisler: [gecis(1, 2, 2n)] }), [[[2, 'bilinmeyen', 1n]], [[1, 2n], [2, 1n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(2, 1n)] }), [[[2, 'bilinmeyen', 1n]], []]);
+    // Aradan geçtiği malzemede kalmayan; aynı gece gidip dönen; birimi değişen (2 kg'dan 5 adet).
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(3, 3n)], gecisler: [gecis(1, 2, 3n), gecis(2, 3, 3n)] }), [[], [[3, 3n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(1, 3n)], gecisler: [gecis(1, 2, 3n), gecis(2, 1, 3n)] }), [[], [[1, 3n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 2000n]]), satirlar: [kimin(2, 5000n)], gecisler: [gecis(1, 2, 2000n, 5000n)] }), [[], [[2, 5000n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 1000n]]), satirlar: [kimin(2, 5000n)], gecisler: [gecis(1, 2, 2000n, 5000n)] }), [[[2, 'bilinmeyen', 2500n]], [[2, 2500n]]]);
+    // Kaynağın ilk gecesi: hepsi kayıttan öncedir. Karşılaştırılmayan ürüne geçen ertesi geceye saklanır.
+    assert.deepEqual(bak({ onceki: onceki([]), ilkler: new Set([1]), islenen: new Map([[1, { tutmayaniBirakti: 0n, oncedenBilinmeyen: 0n }]]), satirlar: [kimin(2, 2n)], gecisler: [gecis(1, 2, 2n)] }), [[], [[2, 2n]]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), satirlar: [kimin(1, 1n)], gecisler: [gecis(1, 2, 2n)], bakilmayan: new Set([2]) }), [[], [[1, 1n], [2, 2n]]]);
+    // Aynı arada geçip bırakılan, kaydı bilinmeyen parçanın bırakılmasıdır; tutması yazılmamış parçanınki değildir.
+    const birakti = (tutmayaniBirakti: bigint, bilinmeyeniBirakti: bigint) => new Map([[2, { tutmayaniBirakti, bilinmeyeniBirakti, oncedenBilinmeyen: 0n }]]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), islenen: birakti(2n, 2n), gecisler: [gecis(1, 2, 2n)] }), [[], []]);
+    assert.deepEqual(bak({ onceki: onceki([[1, 3n]]), islenen: birakti(2n, 0n), gecisler: [gecis(1, 2, 2n)] }), [[[2, 'tutmayani-birakan', 2n]], []]);
+    assert.deepEqual(bak({ onceki: onceki([[2, 3n]]), satirlar: [kimin(2, 1n)], islenen: birakti(3n, 2n) }), [[[2, 'tutmayani-birakan', 1n]], [[2, 1n]]]);
+  });
+  test('kapanışta kararı verilemediği için açılan parça serbestte bilinir: yerinde ya da aynı lotun girdiği satırda, o kadar', () => {
+    const acik = (miktar: bigint, ek: Partial<AcikSatir> = {}): AcikSatir => ({ malzemeId: 1, konumId: 10, partiId: 5, statuId: null, kalite: 'serbest', miktar, ...ek });
+    const serbest = (dilim: bigint, ek: Partial<GeceSatiri> = {}): GeceSatiri => satir(0n, dilim, { kalite: 'serbest', ...ek });
+    const bak = (satirlar: GeceSatiri[], bilinenler: AcikSatir[], girisler: AcikSatir[] = []): unknown => {
+      const s = geceFarklari({ ...BOS, satirlar, acik: { bilinen: bilinenler, girisler } });
+      return [s.farklar.map((f) => [f.tur, f.miktar]), s.acik.map((x) => [x.konumId, x.miktar])];
+    };
+    assert.deepEqual(bak([serbest(2n)], [acik(2n)]), [[], [[10, 2n]]]);
+    assert.deepEqual(bak([serbest(3n)], [acik(2n)]), [[['serbestte', 1n]], [[10, 2n]]]);
+    assert.deepEqual(bak([serbest(1n)], [acik(2n)]), [[], [[10, 1n]]]);
+    const oteki = { konumId: 11 };
+    assert.deepEqual(bak([serbest(1n), serbest(1n, oteki)], [acik(2n)], [acik(1n, oteki)]), [[], [[10, 1n], [11, 1n]]]);
+    assert.deepEqual(bak([serbest(1n), serbest(1n, oteki)], [acik(2n)]), [[['serbestte', 1n]], [[10, 1n]]]);
+    assert.deepEqual(bak([serbest(2n), serbest(1n, oteki)], [acik(2n)], [acik(1n, oteki)]), [[['serbestte', 1n]], [[10, 2n]]]);
+    assert.deepEqual(bak([serbest(1n, { malzemeId: 2 })], [acik(2n)], [acik(1n, { malzemeId: 2 })]), [[['serbestte', 1n]], []]);
+  });
   test('kaydı olmayan bilinen parça uygunsuzluğa alınınca gece temiz kalır; aynı parça hem onu hem bırakılanı açıklamaz', () => {
     const onceki = { satirlar: [bilinen(5n)], bilinmeyen: new Map<number, bigint>() }, birakti = (t: bigint) => new Map([[1, { tutmayaniBirakti: t, oncedenBilinmeyen: 0n }]]);
     const alindi = [satir(5n, 0n, { bilinmiyor: 2n })];
@@ -100,6 +139,14 @@ describe('5563 kapanışın iki hesabı', () => {
     assert.deepEqual(bak(true, enCok([stok({ enCok: '5.000', sayilan: '2.000' })]), [kayit(8n)], [birakilan(5n)]), ['fark', 1n, 0n, 2n, 0n]);
     assert.deepEqual(bak(true, enCok([stok({ enCok: '3.000', kontrolsuz: '3.000' })]), [kayit(0n, 3n)], [birakilan(3n)]), ['aciklanan', 0n, 0n, 3n, 0n]);
     assert.deepEqual(bak(true, enCok([], { acikta: [5] }), [kayit(3n)], []), ['aciklanan', 0n, 0n, 3n, 0n]);
+  });
+  test('kararı verilemediği için açılan parça satır satır döner: kaydın beklettiği ve stokun açtığı kadar', () => {
+    const l = (kayitta: AcilacakSatir[], e = enCok([stok({ enCok: '3.000', kontrolsuz: '2.000' }), stok({ enCok: '1.000' }, 11)])) => kontrolsuzAcilan(e, kayitta).map((x) => [x.konumId, x.partiId, x.miktar / 1000n]);
+    assert.deepEqual(l([kayit(1n, 2n), kayit(1n, 0n, { konumId: 11 })]), [[10, 5, 2n]]);
+    assert.deepEqual(l([kayit(2n, 1n)]), [[10, 5, 1n]]);
+    assert.deepEqual(l([kayit(3n)]), []);
+    assert.deepEqual(l([kayit(1n, 2n)], enCok([stok({ enCok: '3.000', kontrolsuz: '2.000' })], { acikta: [5] })), []);
+    assert.deepEqual([kontrolsuzAcilan(null, [kayit(1n, 2n)]), kontrolsuzAcilan(enCok([stok({ enCok: '2.000', kontrolsuz: '2.000' })]), null)], [[], []]);
   });
   test('bekleyene dönen ayrıdır: reddedilmişi bekler saymak ayrı sınıf, bekleyeni açmak tehlikeli yöndür (15)', () => {
     const iki = enCok([stok({ enCok: '5.000', bekleyen: '2.000' })]);

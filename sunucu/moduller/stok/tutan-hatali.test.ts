@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { hataliLotOrtami, type Karar, type Kurulum } from './hatali-lot-ortak.test.ts';
+import { tutanGeceIsi, tutanKaydiKarti } from './tutan-gece.ts';
 import { dilimOzeti, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 
 // 5563 3b-1b: hatalı ayrılan parçayı kaydı tutar; karar, bölme, iptal ve uygunsuzlukla birlikte. Lot akışı açıktır (kapalıyken hatalı parça stokta ayrılmaz).
@@ -91,5 +92,19 @@ describe('5563 hatalı kaydının tuttuğu parça (gerçek PostgreSQL)', { timeo
     await karar(h.kayit, 'kabul', { adet: 1, beklenenAdet: 4 });
     await tutar('kısmi karar');
     assert.deepEqual(await suren(x), [`karar_bekliyor 3 [hatali:acik,uygunsuzluk ${u.kimlik}:yeniden_isle]`, `red 7 [uygunsuzluk ${u.kimlik}:yeniden_isle]`]);
+  });
+
+  test('kararı verilmiş hatalı kaydının adedi gecede sınanmaz, kararsızınki sınanır (3b-1c)', async () => {
+    const x = await basli(), h = await hatali(x.e, 3, x.lot), kos = async (karsilastirmadanOnce?: () => Promise<void>): Promise<unknown> => {
+      await o().sahip.sorgu("UPDATE stok_tutan_gece SET gun = gun - 1");
+      await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.gece-is-karsilastirmasi', 'true', min(id) FROM kisi ON CONFLICT (anahtar) DO UPDATE SET deger = 'true'");
+      await tutanGeceIsi(o().vt, undefined, { surecBasi: 0, ...(karsilastirmadanOnce === undefined ? {} : { karsilastirmadanOnce }) });
+      return (await o().vt.okumaTx((db) => tutanKaydiKarti(db)))!.sonuc!.turler.map((y) => [y.tur, Number(y.miktar)]);
+    };
+    await kos();
+    assert.deepEqual(await kos(async () => { await o().sahip.sorgu("UPDATE stok_tutan_dilim SET miktar = miktar - 1 WHERE tutanlar @> '[{\"tur\": \"hatali\", \"hukum\": null}]' AND malzeme_id = $1", [x.hm]); }), [['kayitsiz', 1], ['hatali-adedi', 1]]);
+    await o().sahip.sorgu("UPDATE stok_tutan_dilim SET miktar = miktar + 1 WHERE tutanlar @> '[{\"tur\": \"hatali\", \"hukum\": null}]' AND malzeme_id = $1", [x.hm]);
+    await karar(h.kayit, 'kabul');
+    assert.deepEqual(await kos(), []);
   });
 });
