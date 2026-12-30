@@ -34,8 +34,8 @@ export const yerNo = (y: GeceYeri): string => [y.malzemeId, y.konumId, y.partiId
 const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
 const topla = <T>(l: readonly T[], miktar: (x: T) => bigint): bigint => l.reduce((t, x) => t + miktar(x), 0n);
-const topluca = <T>(l: readonly T[], anahtar: (x: T) => string | number, miktar: (x: T) => bigint): Map<string | number, bigint> => {
-  const m = new Map<string | number, bigint>();
+const topluca = <T, K extends string | number>(l: readonly T[], anahtar: (x: T) => K, miktar: (x: T) => bigint): Map<K, bigint> => {
+  const m = new Map<K, bigint>();
   for (const x of l) m.set(anahtar(x), (m.get(anahtar(x)) ?? 0n) + miktar(x));
   return m;
 };
@@ -48,7 +48,7 @@ export interface GeceGirdisi {
   satirlar: readonly GeceSatiri[]; girisler: readonly OlaysizGiris[];
   // Önceki geceden beri işlenen hareketlerin malzeme başına sayıları.
   islenen: ReadonlyMap<number, { tutmayaniBirakti: bigint; bilinmeyeniBirakti?: bigint; oncedenBilinmeyen: bigint }>;
-  hatalilar: readonly { kayit: string; adet: bigint; dilim: bigint }[];
+  hatalilar: readonly HataliPayi[];
   // bilinen: önceki gecelerden kalan ve bu gece kapanışlardan gelen; girisler: aynı lotlardan serbeste giren miktar.
   acik?: { bilinen: readonly AcikSatir[]; girisler: readonly AcikSatir[] };
   gecisler?: readonly BilinmeyenGecisi[];
@@ -88,6 +88,15 @@ function gecenBilinmeyen(eksikler: ReadonlyMap<number, bigint>, artanlar: Map<nu
     return alinan;
   };
   return new Map([...eksikler].map(([m, istenen]) => [m, cek(m, istenen, new Set())]));
+}
+
+// Kaydın adedi parçadır, tuttuğu malzeme miktarı: her malzeme kendi payıyla kıyaslanır, malzemeler toplanmaz. ayrilan: lotAdedi parça ayrılırken lotuna geçen
+// miktar. Payı bilinmeyen malzeme (lotu stoksuz doğmuş, parçası sonradan sayılmış) kıyaslanmaz.
+export interface HataliPayi { kayit: string; malzemeId: number; pay: bigint; dilim: bigint }
+export function hataliPaylari(h: { kayit: string; adet: number; lotAdedi: number | null; ayrilan: readonly { malzemeId: number; miktar: bigint }[]; dilimler: readonly { malzemeId: number; miktar: bigint }[] }): HataliPayi[] {
+  const { kayit, lotAdedi } = h, dilimler = topluca(h.dilimler, (x) => x.malzemeId, (x) => x.miktar);
+  if (lotAdedi === null) return [];
+  return [...topluca(h.ayrilan, (x) => x.malzemeId, (x) => x.miktar)].map(([malzemeId, m]) => ({ kayit, malzemeId, pay: (m * BigInt(h.adet)) / BigInt(lotAdedi), dilim: dilimler.get(malzemeId) ?? 0n }));
 }
 
 export function geceFarklari(g: GeceGirdisi): GeceSonucu {
@@ -159,7 +168,7 @@ export function geceFarklari(g: GeceGirdisi): GeceSonucu {
     if (birakilan > 0n) farklar.push({ tur: 'tutmayani-birakan', yer: null, malzemeId: m, kayit: null, stokta: birakilan, kayitta: 0n, miktar: birakilan });
   }
   for (const h of g.hatalilar) {
-    if (h.adet !== h.dilim) farklar.push({ tur: 'hatali-adedi', yer: null, malzemeId: null, kayit: h.kayit, stokta: h.adet, kayitta: h.dilim, miktar: h.adet > h.dilim ? h.adet - h.dilim : h.dilim - h.adet });
+    if (h.pay !== h.dilim) farklar.push({ tur: 'hatali-adedi', yer: null, malzemeId: h.malzemeId, kayit: h.kayit, stokta: h.pay, kayitta: h.dilim, miktar: h.pay > h.dilim ? h.pay - h.dilim : h.dilim - h.pay });
   }
   return { farklar, bilinen, bilinmeyen, acik };
 }

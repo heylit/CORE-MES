@@ -1,17 +1,17 @@
 // 5563: tutma kaydı (gölge) ile gerçek stokun karşılaştırması, gece işinin sorgularıyla. Kayıt işlenir, sonra yer yer iki yönde ve kayıt kayıt bakılır.
 import assert from 'node:assert/strict';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
-import { hataliKayitlariOku } from '../uretim-emirleri/disari.ts';
 import { dilimleriAyrintiliIsle, type IslemeOzeti } from './servis/tutan.ts';
-import { geceMalzemeleri, geceSatirlari, hataliTutmalari } from './sorgular/tutan/sorgular.ts';
+import { geceMalzemeleri, geceSatirlari } from './sorgular/tutan/sorgular.ts';
+import { acikHatalilar } from './tutan-gece.ts';
 
 type Vt = Pick<TestVeritabani, 'vt'>;
 export interface TutanFarki { malzemeId: number; yer: string; bakiye: number; dilim: number }
 export interface TutanOlcumu {
   // Kırmızı ya da karar bekleyen bakiyesi olup dilimi olmayan; dilimi olup bakiyesi olmayan; "bilinmiyor" dilim; serbestte açık tutanlı dilim.
   dilimsiz: TutanFarki[]; bakiyesiz: TutanFarki[]; bilinmiyor: TutanFarki[]; serbestte: TutanFarki[];
-  // Adedi, ona yazılı dilim toplamını tutmayan açık hatalı kayıtları.
-  hataliFarki: { kayit: string; adet: number; dilim: number }[];
+  // Payı, o malzemede ona yazılı dilim toplamını tutmayan açık hatalı kayıtları.
+  hataliFarki: { kayit: string; malzemeId: number; pay: number; dilim: number }[];
   ozet: Omit<IslemeOzeti, 'atlandi' | 'dustu'>;
 }
 
@@ -35,10 +35,7 @@ export async function tutanOlcumu(o: Vt): Promise<TutanOlcumu> {
   }));
   const sec = (uyar: (s: (typeof satirlar)[number]) => boolean): TutanFarki[] => satirlar.filter(uyar).map(({ malzemeId, yer, bakiye, dilim }) => ({ malzemeId, yer, bakiye, dilim }));
   const tutulan = (s: { kalite: string }): boolean => s.kalite === 'red' || s.kalite === 'karar_bekliyor';
-  const hataliFarki = await o.vt.tx(async (db) => {
-    const l = await hataliTutmalari(db), acik = new Map((await hataliKayitlariOku(db, l.map((x) => Number(x.kayit)))).filter((k) => k.karar === null).map((k) => [String(k.id), k.adet]));
-    return l.flatMap((x) => { const adet = acik.get(x.kayit); return adet === undefined || adet === Number(x.dilim) ? [] : [{ kayit: x.kayit, adet, dilim: Number(x.dilim) }]; });
-  });
+  const hataliFarki = (await o.vt.tx((db) => acikHatalilar(db))).filter((x) => x.pay !== x.dilim).map((x) => ({ ...x, pay: Number(x.pay) / 1000, dilim: Number(x.dilim) / 1000 }));
   return {
     dilimsiz: sec((s) => tutulan(s) && s.bakiye > s.dilim + s.belirsiz), bakiyesiz: sec((s) => tutulan(s) && s.dilim > s.bakiye), bilinmiyor: sec((s) => s.belirsiz > 0),
     serbestte: sec((s) => s.kalite === 'serbest' && s.dilim > 0), hataliFarki, ozet,

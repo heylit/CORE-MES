@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KmKarantinaPartileriCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { hataliLotOrtami, type Karar, type Kurulum } from './hatali-lot-ortak.test.ts';
+import { hataliKaydi, tutmaHareketiniYaz } from './servis/tutan.ts';
+import { lotaDevret, lotPartisiSagla } from './servis/uretim-lotu.ts';
 import { tutanGeceIsi, tutanKaydiKarti } from './tutan-gece.ts';
 import { dilimOzeti, tutanlarTamam } from './tutan-olcum-ortak.test.ts';
 
@@ -106,5 +108,51 @@ describe('5563 hatalı kaydının tuttuğu parça (gerçek PostgreSQL)', { timeo
     await o().sahip.sorgu("UPDATE stok_tutan_dilim SET miktar = miktar + 1 WHERE tutanlar @> '[{\"tur\": \"hatali\", \"hukum\": null}]' AND malzeme_id = $1", [x.hm]);
     await karar(h.kayit, 'kabul');
     assert.deepEqual(await kos(), []);
+  });
+  // Aynı gün ikinci koşu yazmaz: önceki geceler sırası bozulmadan bir gün geriye alınır.
+  const gece = async (bozma?: () => Promise<void>): Promise<unknown> => {
+    await o().sahip.sorgu("UPDATE stok_tutan_gece SET gun = gun - 1000"); await o().sahip.sorgu("UPDATE stok_tutan_gece SET gun = gun + 999");
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.gece-is-karsilastirmasi', 'true', min(id) FROM kisi ON CONFLICT (anahtar) DO UPDATE SET deger = 'true'");
+    await tutanGeceIsi(o().vt, undefined, { surecBasi: 0, ...(bozma === undefined ? {} : { karsilastirmadanOnce: bozma }) });
+    return (await o().vt.okumaTx((db) => tutanKaydiKarti(db)))!.sonuc!.turler.map((y) => [y.tur, Number(y.miktar)]);
+  };
+  const dilimDegistir = async (hm: number, m: string): Promise<void> => { await o().sahip.sorgu("UPDATE stok_tutan_dilim SET miktar = miktar + $2 WHERE tutanlar @> '[{\"tur\": \"hatali\", \"hukum\": null}]' AND malzeme_id = $1", [hm, m]); };
+  for (const girdi of ['1', '5', '0.2']) test(`parça başına ${girdi} birim ham madde giden işte kararını bekleyen hatalı parça her gece fark olmaz, eksiği olur`, async () => {
+    const x = await kur({ adet: 10, statulu: true, girdiler: [girdi] });
+    await basla(x.e, x.lot.id);
+    const h = await hatali(x.e, 3, x.lot);
+    assert.deepEqual([await gece(), await gece()], [[], []]);
+    assert.deepEqual(await gece(() => dilimDegistir(x.hm, '-0.1')), [['kayitsiz', 0.1], ['hatali-adedi', 0.1]]);
+    await dilimDegistir(x.hm, '0.1');
+    // Bölünen kaydın iki yarısı kendi payıyla kıyaslanır.
+    await karar(h.kayit, 'kabul', { adet: 1, beklenenAdet: 3 });
+    assert.deepEqual(await gece(), []);
+    await karar(h.kayit, 'kabul', { adet: 2, beklenenAdet: 2 });
+    assert.deepEqual(await gece(), []);
+  });
+  test('iki malzemeli parçada her malzeme kendi payıyla kıyaslanır; lota girmeyen malzeme fark olmaz', async () => {
+    for (const lotta of [false, true]) {
+      const x = await kur({ adet: 10, statulu: true, girdiler: ['5', '0.2'] });
+      await basla(x.e, x.lot.id);
+      const h = await hatali(x.e, 3, x.lot), hm2 = x.hmler[1]!;
+      // Bugün ayrı lota yalnız lotun kendi malzemesi geçer; ikincisi aynı yoldan elle geçirilir.
+      if (lotta) await o().vt.tx(async (db) => {
+        const lot = h.hLot!, { kisiId } = (await db.tek<{ kisiId: number }>('SELECT min(id) AS "kisiId" FROM kisi'))!;
+        const b = (await db.tek<{ konum: number; parti: number }>('SELECT b.konum_id AS konum, b.parti_id::int AS parti FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND p.uretim_emri_id = $2 AND b.miktar > 0', [hm2, x.e]))!;
+        const hedefParti = await lotPartisiSagla(db, kisiId, { ...lot, uretimEmriId: x.e, malzemeId: x.hm }, hm2);
+        const hareketId = await lotaDevret(db, kisiId, { malzemeId: hm2, konumId: b.konum, kaynakParti: b.parti, hedefParti, miktar: '0.6', uretimEmriId: x.e, lotNo: lot.lotNo, statuId: null, kalite: 'serbest', hedefKalite: 'karar_bekliyor' });
+        await tutmaHareketiniYaz(db, { ...hataliKaydi(h.kayit), olay: 'tut', hareketId, kisiId });
+      });
+      assert.equal((await ozet(x)).join(), 'karar_bekliyor 15 [hatali:acik]');
+      assert.equal((await dilimOzeti(o(), hm2)).join(), lotta ? 'karar_bekliyor 0.6 [hatali:acik]' : '');
+      assert.deepEqual([await gece(), await gece()], [[], []]);
+      // Birinin eksiği ötekinin fazlasıyla kapanmaz.
+      if (lotta) {
+        assert.deepEqual((await gece(async () => { await dilimDegistir(x.hm, '-0.1'); await dilimDegistir(hm2, '0.1'); }) as unknown[]).at(-1), ['hatali-adedi', 0.2]);
+        await dilimDegistir(x.hm, '0.1'); await dilimDegistir(hm2, '-0.1');
+      }
+      await karar(h.kayit, 'kabul');
+    }
+    assert.deepEqual(await gece(), []);
   });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { type AcikSatir, type BilinmeyenGecisi, kontrolsuzAcilan, artArdaTemiz, geceDurumu, type GeceDurumu, geceFarklari, type GeceGirdisi, type GeceSatiri, type KapanisEnCok, kapanisiKiyasla, type KapanisSatiri, type OlaysizGiris } from './tutan-gece-kurallar.ts';
+import { type AcikSatir, type BilinmeyenGecisi, kontrolsuzAcilan, artArdaTemiz, geceDurumu, type GeceDurumu, geceFarklari, hataliPaylari, type GeceGirdisi, type GeceSatiri, type KapanisEnCok, kapanisiKiyasla, type KapanisSatiri, type OlaysizGiris } from './tutan-gece-kurallar.ts';
 import type { AcilacakSatir } from './tutan-kurallar.ts';
 
 // 5563 3b-1c: gece farklarının nedene ayrılması, kapanışın iki hesabı, art arda sayısı. Miktarlar binde tam sayıdır.
@@ -20,7 +20,14 @@ describe('5563 gece farkları', () => {
     assert.deepEqual(fark({ satirlar: [satir(2n, 5n)] }), [['stokta-yok', 3n]]);
     assert.deepEqual(fark({ satirlar: [satir(5n, 1n, { bilinmiyor: 4n })] }), [['bilinmeyen', 4n]]);
     assert.deepEqual(fark({ satirlar: [], islenen: new Map([[1, { tutmayaniBirakti: 2n, oncedenBilinmeyen: 0n }]]) }), [['tutmayani-birakan', 2n]]);
-    assert.deepEqual(fark({ hatalilar: [{ kayit: '7', adet: 5n, dilim: 2n }, { kayit: '8', adet: 1n, dilim: 1n }] }), [['hatali-adedi', 3n]]);
+    assert.deepEqual(fark({ hatalilar: [{ kayit: '7', malzemeId: 1, pay: 5n, dilim: 2n }, { kayit: '8', malzemeId: 1, pay: 1n, dilim: 1n }] }), [['hatali-adedi', 3n]]);
+  });
+  test('hatalı kaydının payı malzeme başınadır; payı bilinmeyen kıyaslanmaz', () => {
+    const h = { kayit: '7', adet: 3, lotAdedi: 3, ayrilan: [{ malzemeId: 1, miktar: 15_000n }, { malzemeId: 2, miktar: 600n }], dilimler: [{ malzemeId: 1, miktar: 15_000n }, { malzemeId: 3, miktar: 9_000n }] };
+    assert.deepEqual(hataliPaylari(h), [{ kayit: '7', malzemeId: 1, pay: 15_000n, dilim: 15_000n }, { kayit: '7', malzemeId: 2, pay: 600n, dilim: 0n }]);
+    // Adedi azalan kaydın payı da azalır.
+    assert.deepEqual(hataliPaylari({ ...h, adet: 2 }).map((x) => x.pay), [10_000n, 400n]);
+    assert.deepEqual([hataliPaylari({ ...h, lotAdedi: null }), hataliPaylari({ ...h, ayrilan: [] })], [[], []]);
   });
   test('ilk gece eksik "kayıttan önce"dir; ertesi gece yalnız azalabilir, artan kadarı farktır (4, 14)', () => {
     const ilk = geceFarklari({ ...BOS, onceki: null, satirlar: [satir(5n, 0n)] });

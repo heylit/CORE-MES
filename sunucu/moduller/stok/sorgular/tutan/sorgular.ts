@@ -236,12 +236,13 @@ export const bilinmeyenGecisleri = (db: Db, son: number): Promise<{ id: number; 
 export const serbesteGirenler = (db: Db, g: { son: number; partiler: readonly number[] }): Promise<{ id: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; miktar: string }[]> => db.sorgu(
   `SELECT id::float8 AS id, malzeme_id AS "malzemeId", hedef_konum_id AS "konumId", COALESCE(hedef_parti_id, parti_id)::int AS "partiId", hedef_statu_id AS "statuId", hedef_kalite_durumu AS kalite, miktar::text AS miktar
      FROM stok_hareketi WHERE id > $1 AND parti_id = ANY($2::bigint[]) AND kaynak_konum_id IS NOT NULL AND hedef_kalite_durumu = 'serbest'`, [g.son, [...g.partiler]]);
-// Parçası ayrı lotta duran hatalı kayıtlarının tuttuğu miktar; adedini ve kararını kaydın sahibi söyler.
-export const hataliTutmalari = (db: Db): Promise<{ kayit: string; dilim: string; malzemeler: number[] }[]> => db.sorgu(
-  `SELECT o.kayit, array_agg(DISTINCT h.malzeme_id) AS malzemeler,
-          COALESCE((SELECT sum(d.miktar) FROM stok_tutan_dilim d WHERE NOT d.bilinmiyor AND d.tutanlar @> jsonb_build_array(jsonb_build_object('tur', 'hatali', 'kayit', o.kayit, 'hukum', NULL))), 0)::text AS dilim
-     FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id
-    WHERE o.tur = 'hatali' AND o.olay = 'tut' AND EXISTS (SELECT 1 FROM stok_refakat_partisi r WHERE r.hatali_kaydi_id::text = o.kayit) GROUP BY o.kayit ORDER BY o.kayit`);
+// Parçası ayrı lotta duran hatalı kayıtları ve malzeme başına tuttukları miktar; adedini ve kararını kaydın sahibi söyler.
+export const hataliTutmalari = (db: Db): Promise<{ kayit: string; lotId: number; lotAdedi: number | null; malzemeler: number[]; dilimler: { m: number; miktar: string }[] }[]> => db.sorgu(
+  `SELECT o.kayit, r.id AS "lotId", r.adet AS "lotAdedi", array_agg(DISTINCT h.malzeme_id) AS malzemeler,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('m', x.malzeme_id, 'miktar', x.miktar::text)) FROM (SELECT d.malzeme_id, sum(d.miktar) AS miktar FROM stok_tutan_dilim d
+             WHERE NOT d.bilinmiyor AND d.tutanlar @> jsonb_build_array(jsonb_build_object('tur', 'hatali', 'kayit', o.kayit, 'hukum', NULL)) GROUP BY d.malzeme_id) x), '[]') AS dilimler
+     FROM stok_tutan_olayi o JOIN stok_hareketi h ON h.id = o.hareket_id JOIN stok_refakat_partisi r ON r.hatali_kaydi_id::text = o.kayit
+    WHERE o.tur = 'hatali' AND o.olay = 'tut' GROUP BY o.kayit, r.id, r.adet ORDER BY o.kayit`);
 export const sonHareketler = async (db: Db, y: { malzemeId: number; konumId: number | null }): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT id::float8 AS id FROM stok_hareketi WHERE malzeme_id = $1 AND ($2::int IS NULL OR $2 IN (kaynak_konum_id, hedef_konum_id)) ORDER BY stok_hareketi.id DESC LIMIT 3`, [y.malzemeId, y.konumId])).map((x) => x.id);
 export const sonHareketNo = async (db: Db): Promise<number> => (await db.tek<{ id: number }>('SELECT COALESCE(max(id), 0)::float8 AS id FROM stok_hareketi'))!.id;

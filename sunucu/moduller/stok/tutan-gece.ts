@@ -12,7 +12,7 @@ import { dilimleriAyrintiliIsle, type IslemeOzeti, type IslenenMalzeme, yutulanH
 import * as sorgular from './sorgular.ts';
 import { payYerAdlari } from './sorgular/pay/sorgular.ts';
 import * as tutan from './sorgular/tutan/sorgular.ts';
-import { type AcikSatir, artArdaTemiz, type BilinenSatir, geceDurumu, geceFarklari, type GeceDurumu, type GeceFarki, type GeceYeri, KAPANIS_SINIFLARI, kapanisiKiyasla, type KapanisSinifi, kontrolsuzAcilan } from './tutan-gece-kurallar.ts';
+import { type AcikSatir, artArdaTemiz, type BilinenSatir, geceDurumu, geceFarklari, type GeceDurumu, type GeceFarki, type GeceYeri, hataliPaylari, type HataliPayi, KAPANIS_SINIFLARI, kapanisiKiyasla, type KapanisSinifi, kontrolsuzAcilan } from './tutan-gece-kurallar.ts';
 
 // 5563 3b-1c: tutma kaydı her gece işlenir ve stokla karşılaştırılır. Stok hareketi yazılmaz, hiçbir kural sonucu okumaz. Sonuç tablodadır: art arda temiz
 // gece sayısı sunucu yeniden başlayınca kaybolmaz.
@@ -113,6 +113,19 @@ async function malzemeleriIsle(vt: Pick<Veritabani, 'tx' | 'okumaTx'>, gun: stri
   return { malzeme: l.length, atlanan: atlananlar.length, dusen, kalan, islemeMs: Math.round(gecen()), enUzunMs: Math.round(enUzunMs) };
 }
 
+// Kararı verilmemiş hatalı kayıtlarının malzeme başına payı ve tuttuğu.
+export async function acikHatalilar(db: Db, bakilir: (malzemeId: number) => boolean = () => true): Promise<HataliPayi[]> {
+  const tutmalar = (await tutan.hataliTutmalari(db)).filter((h) => h.malzemeler.every(bakilir)), sonuc: HataliPayi[] = [];
+  const acik = new Map((await hataliKayitlariOku(db, tutmalar.map((h) => Number(h.kayit)))).filter((k) => k.karar === null).map((k) => [String(k.id), k.adet]));
+  for (const { kayit, lotId, lotAdedi, dilimler } of tutmalar) {
+    const adet = acik.get(kayit);
+    if (adet === undefined) continue;
+    const ayrilan = (await sorgular.hataliPayHareketleri(db, lotId)).map((x) => ({ malzemeId: x.malzemeId, miktar: binde(x.beklenen) }));
+    sonuc.push(...hataliPaylari({ kayit, adet, lotAdedi, ayrilan, dilimler: dilimler.map((x) => ({ malzemeId: x.m, miktar: binde(x.miktar) })) }).filter((x) => bakilir(x.malzemeId)));
+  }
+  return sonuc;
+}
+
 async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutulan: number; yenidenBasladi: boolean }) {
   const eski = son === null ? null : son.bilinen as SaklananBilinen, geceler = await tutan.geceDurumlari(db), sonHareket = await tutan.sonHareketNo(db);
   const kalanlar = new Map((eski?.bekleyen ?? []).map((b) => [b.m, b])), oncekiSon = son?.sonHareket ?? 0, okunanSon = (m: number): number => kalanlar.get(m)?.son ?? oncekiSon;
@@ -125,8 +138,7 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
   const satirlar = (await tutan.geceSatirlari(db)).filter((s) => bakilir(s.malzemeId)).map((s) => ({ ...s, bakiye: binde(s.bakiye), dilim: binde(s.dilim), bilinmiyor: binde(s.bilinmiyor) }));
   const girisler = (await tutan.olaysizGirisler(db, { son: enEski, ilkSon: geceler[0]?.sonHareket ?? sonHareket, notlar: OLAYSIZ_NOTLAR }))
     .filter((x) => bakilir(x.malzemeId) && x.id > okunanSon(x.malzemeId)).map((x) => ({ ...x, miktar: binde(x.miktar) }));
-  const tutmalar = (await tutan.hataliTutmalari(db)).filter((h) => h.malzemeler.every(bakilir));
-  const acik = new Map((await hataliKayitlariOku(db, tutmalar.map((h) => Number(h.kayit)))).filter((k) => k.karar === null).map((k) => [String(k.id), k.adet]));
+  const hatalilar = await acikHatalilar(db, bakilir);
   const oncekiSatirlar: BilinenSatir[] = (eski?.satirlar ?? []).map((x) => ({ ...yeri(x), onceden: binde(x.once), olaysiz: binde(x.olaysiz) }));
   const { kapanislar, bekleyen, acilanlar } = await kapanislariKiyasla(db), acikYerler: AcikSatir[] = [...(eski?.acik ?? []).map((x) => ({ ...yeri(x), miktar: binde(x.miktar) })), ...acilanlar];
   const acikGirisler = acikYerler.length === 0 ? [] : (await tutan.serbesteGirenler(db, { son: enEski, partiler: [...new Set(acikYerler.flatMap((x) => x.partiId ?? []))] })).filter((x) => x.id > okunanSon(x.malzemeId));
@@ -135,7 +147,7 @@ async function karsilastir(db: Db, son: tutan.GeceHam | null, i: Isleme & { yutu
     satirlar, girisler, ilkler: new Set([...kalanlar.values()].filter((k) => k.ilk).map((k) => k.m)), islenen: new Map(toplamlar.map((t) => [t.malzemeId, { tutmayaniBirakti: binde(t.tutmayaniBirakti), bilinmeyeniBirakti: binde(t.bilinmeyeniBirakti), oncedenBilinmeyen: binde(t.oncedenBilinmeyen) }])),
     acik: { bilinen: acikYerler.filter((x) => bakilir(x.malzemeId)), girisler: acikGirisler.map((x) => ({ ...x, miktar: binde(x.miktar) })) },
     gecisler: gecisler.filter((x) => bakilir(x.kaynak)), bakilmayan: islenmemis,
-    hatalilar: tutmalar.flatMap((h) => { const adet = acik.get(h.kayit); return adet === undefined ? [] : [{ kayit: h.kayit, adet: binde(String(adet)), dilim: binde(h.dilim) }]; }),
+    hatalilar,
   });
   const tutulan = satirlar.filter((s) => s.kalite === 'red' || s.kalite === 'karar_bekliyor'), kayitli = topla(tutulan.map((s) => s.dilim)), tutanHareket = toplamlar.reduce((t, x) => t + x.tutanHareket, 0);
   const turler: GeceSayilari['turler'] = {};
