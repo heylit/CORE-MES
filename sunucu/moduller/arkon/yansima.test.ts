@@ -5334,6 +5334,21 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([(await belge(ayk)).lotKarari.kayit.serbest, await ay.stok(), await sunum(ayk)], ['8', 'serbest=20', undefined], 'kolun ilk kabulü kendi parçasını kaldırır');
     assert.equal((await yaz(ayk, kabul({ yeniden: await no(ayk), N: 8 }))).durum, 403);
 
+    // Bir lotun reddi öteki lotun kabul edilmiş parçasını kızartmaz: kendi parçası üst işin ya da önceki kararın reddiyle zaten kırmızıdır.
+    const er = await bolunen(), [erk] = er.kollar as [string];
+    assert.equal((await yaz(er.ak, kabul({ yeniden: (await sunum(er.ak))!.onceki, N: 12 }))).durum, 200);
+    assert.equal((await yaz(erk, ret())).durum, 200);
+    const erRet = (await belge(erk)).lotKarari.kayit as { redde?: string; uyari?: string };
+    assert.deepEqual([await er.stok(), erRet.redde, erRet.uyari], ['red=8 serbest=12', '0', undefined]);
+    assert.equal((await yaz(erk, kabul({ yeniden: await no(erk), N: 8 }))).durum, 200);
+    assert.equal(await er.stok(), 'serbest=20');
+    const es = await bolunen(), [esk] = es.kollar as [string];
+    assert.equal((await yaz(esk, kabul())).durum, 200);
+    assert.equal((await yaz(es.ak, ret({ yeniden: (await sunum(es.ak))!.onceki, N: 12 }))).durum, 200);
+    assert.equal(await es.stok(), 'red=12 serbest=8');
+    assert.equal((await yaz(es.ak, kabul({ yeniden: await no(es.ak), N: 12 }))).durum, 200);
+    assert.equal(await es.stok(), 'serbest=20');
+
     // Kol önce reddedilir: parçası zaten kırmızıdır, "elle ayırın" yazılmaz; açık uygunsuzlukta kabul edilirse kapanınca yeniden karara girer.
     const kr = await bolunen(), [krk] = kr.kollar as [string];
     assert.equal((await yaz(krk, ret())).durum, 200);

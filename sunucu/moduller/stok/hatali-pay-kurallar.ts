@@ -21,13 +21,16 @@ export const ayniSatir = (k: PayKalemi, b: LotSatiri): boolean => k.malzemeId ==
 // yetmeyen varsa hiçbiri alınmaz: yarım pay, kararın düşümünü ikiye bölerdi.
 // donen: parçanın az önce geri geldiği satırlar; pay onlardan alınır, tek satıra sığmıyorsa hepsinden. Bilinmiyorsa reddedilen ve kararını bekleyen en sona kalır: yanında duran
 // reddedilenler hatalı diye çıksaydı onların yerine serbest kalan ilerlerdi.
+// kirmizi: bölünmüş işte ayrılan parçanın kırmızı olup olmadığı biliniyorsa önce öyle olandan alınır.
 const ONCELIK: readonly KaliteDurumu[] = ['serbest', 'sartli', 'karar_bekliyor', 'red'];
-export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>, donen: readonly PayKalemi[] = []): { kalemler: PayKalemi[] } | { eksik: number } {
+export function payKalemleri(pay: readonly GirdiPayi[], satirlar: readonly LotSatiri[], lotMalzemeleri: ReadonlySet<number>, donen: readonly PayKalemi[] = [], kirmizi: boolean | null = null): { kalemler: PayKalemi[] } | { eksik: number } {
   const kalemler: PayKalemi[] = [];
   const doneni = (b: LotSatiri): bigint => donen.reduce((t, d) => (ayniSatir(d, b) ? t + d.miktar : t), 0n);
+  const uyan = (b: LotSatiri): boolean => kirmizi !== null && (b.kaliteDurumu === 'red') === kirmizi;
   const dahaUygun = (a: LotSatiri, b: LotSatiri): boolean => {
     const once = doneni(a) - doneni(b);
     if (once !== 0n) return once > 0n;
+    if (uyan(a) !== uyan(b)) return uyan(a);
     const sira = ONCELIK.indexOf(a.kaliteDurumu) - ONCELIK.indexOf(b.kaliteDurumu);
     return sira === 0 ? a.miktar > b.miktar : sira < 0;
   };
