@@ -334,7 +334,7 @@ export const partiLotEtiketi = (db: Db, partiId: number): Promise<LotEtiketiHam 
 // seçiminde o satırdan). Boş bakiye etikete girmez; stoğu kalmamış lot durumsuz tek satır verir. Sıra istenen sıradır.
 export interface MalzemeEtiketiHam extends Omit<LotEtiketiHam, 'miktar' | 'sira'> {
   bakiyeId: number | null; konumKod: string | null; konumTur: KonumTuru | null; miktar: string | null; kaliteDurumu: KaliteDurumu | null; girisMiktar: string | null;
-  malKabulSatirId: number | null; siparisSatirId: number | null;
+  malKabulSatirId: number | null; siparisSatirId: number | null; statuId: number | null;
   // Mal kabul GKK'ya gönderdiyse giriş hareketi hedef kalite durumu taşır; kart ayarı sonradan değişse de girişte olan okunur.
   gkkyeGirdi: boolean | null;
 }
@@ -351,7 +351,7 @@ export function malzemeEtiketleri(db: Db, a: MalzemeEtiketiKaynagi): Promise<Mal
            FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = $1 AND s.parti_id IS NOT NULL ORDER BY s.parti_id, s.sira`, a.malKabulId];
   return db.sorgu<MalzemeEtiketiHam>(
     `WITH kaynak AS (${kaynak})
-     SELECT ${LOT_ETIKETI_SECIMI}, b.id::int AS "bakiyeId", k.kod AS "konumKod", k.tur AS "konumTur", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
+     SELECT ${LOT_ETIKETI_SECIMI}, b.id::int AS "bakiyeId", b.statu_id AS "statuId", k.kod AS "konumKod", k.tur AS "konumTur", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
             ${zamanMetni('COALESCE(mk.zaman, p.kayit_zamani)')} AS giris, s.sayilan_miktar::text AS "girisMiktar", mk.no AS "belgeNo",
             s.id::int AS "malKabulSatirId", s.siparis_satir_id AS "siparisSatirId",
             CASE WHEN s.id IS NULL THEN NULL ELSE h.hedef_kalite_durumu IS NOT NULL END AS "gkkyeGirdi"

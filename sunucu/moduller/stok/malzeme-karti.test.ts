@@ -245,7 +245,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const c = await yazdir('operator', 'teslim', [t.id]);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const yazilar = c.govde.sayfalar.flat().flatMap((x) => (x.tur === 'metin' ? x.satirlar : []));
-    for (const y of ['MALZEME KARTI', lot.lotNo, 'OP 20', 'sonrası', `Teslim ${t.no}`]) assert.ok(yazilar.includes(y), `${y}: ${JSON.stringify(yazilar)}`);
+    for (const y of ['MALZEME KARTI', lot.lotNo, 'OP 20', 'OP 10 sonrası', 'TESLİM NO', t.no]) assert.ok(yazilar.includes(y), `${y}: ${JSON.stringify(yazilar)}`);
     assert.deepEqual(await bekleyen(s.e), []);
   });
 
@@ -344,7 +344,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
       assert.deepEqual(await bekleyen(s.e), [`teslim:${c.teslim.id}`]);
       const y = await yazdir('depo', 'teslim', [c.teslim.id]);
       const yazilar = y.govde.sayfalar.flat().flatMap((x) => (x.tur === 'metin' ? x.satirlar : []));
-      for (const m of ['MALZEME ETİKETİ', c.teslim.no, `Lot ${s.lt.lotNo}`]) assert.ok(yazilar.includes(m), `${m}: ${JSON.stringify(yazilar)}`);
+      for (const m of ['MALZEME ETİKETİ', c.teslim.no, 'HAM MADDE LOTU', s.lt.lotNo]) assert.ok(yazilar.includes(m), `${m}: ${JSON.stringify(yazilar)}`);
       const numarasiz = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1', [s.e]))!.id;
       assert.notEqual((await yazdir('depo', 'malzeme-karti', [numarasiz])).durum, 200, 'numarasız kart malzeme kartı olarak basılmaz');
     } finally { await akis(true); }
