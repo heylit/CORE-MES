@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type { KayitIzi, KayitOnayi } from '#paylasilan/kayit-izi.ts';
@@ -8,8 +8,8 @@ import type {
 } from '#paylasilan/sozlesme/ik.ts';
 import { useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useAcilisKaydi, useAcilisParcasi, type AcilisKaydi } from '../../../ortak/veri/acilis-kaydi.ts';
-import { ApiHatasi, api, hataIletisi } from '../../../ortak/veri/api.ts';
-import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
+import { ApiHatasi, api, eskiSurumHatasiMi, hataIletisi } from '../../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yenidenDenenebilirMi, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import type { IkAyarlar, Kayit, KayitTurleri } from './tipler.ts';
 import { yazmaYetkisiKur, type YazmaYetkisi } from './yetki.ts';
@@ -55,16 +55,18 @@ export interface IkDeposu {
   izinOnaylari: ReadonlyMap<string, IkIzinOnayi>;
   tur: <T extends IkTuru>(tur: T) => readonly KayitTurleri[T][];
   al: (id: string | null | undefined) => Kayit | null;
+  // Bu okuma başlarken kaç cevapsız yazma olmuştu (bak: okunmamisYazma).
+  okumaIzi: number;
 }
 
 function depoBagla(
   ben: IkBen, kayitlar: Map<string, Kayit>, surumler: Map<string, number>, izler: Map<string, KayitIzi>, izinOnaylayanlari: Map<string, readonly KayitOnayi[]>, ayarlar: IkAyarlar, ayarSurumu: number | null, gecmis: readonly IkGecmis[],
-  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>,
+  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>, okumaIzi: number,
 ): IkDeposu {
   const turlere = new Map<IkTuru, Kayit[]>();
   for (const k of kayitlar.values()) turlere.set(k.kind, [...(turlere.get(k.kind) ?? []), k]);
   return {
-    ben, kayitlar, surumler, izler, izinOnaylayanlari, ayarlar, ayarSurumu, gecmis, izinOnaylari,
+    ben, kayitlar, surumler, izler, izinOnaylayanlari, ayarlar, ayarSurumu, gecmis, izinOnaylari, okumaIzi,
     tur: <T extends IkTuru>(tur: T) => (turlere.get(tur) ?? []) as unknown as readonly KayitTurleri[T][],
     al: (id) => (id ? kayitlar.get(id) ?? null : null),
   };
@@ -76,6 +78,11 @@ const OKUNAN_SURUM: unique symbol = Symbol('okunan-surum');
 export const okunanSurum = (k: Kayit): number | null => (k as Kayit & { [OKUNAN_SURUM]?: number })[OKUNAN_SURUM] ?? null;
 const surumuyle = <K extends Kayit>(k: K, surum: number): K => ({ ...k, [OKUNAN_SURUM]: surum });
 
+// Yeni kaydın yazma sürümü depodan alınmaz: arada depoya giren hali kullanıcı görmemiştir, üstüne yazılmasın.
+const VERILEN_SURUM = Symbol('verilenSurum');
+type VerilenSurumlu = Kayit & { [VERILEN_SURUM]: number | null };
+const verilenSurumlu = (k: Kayit): k is VerilenSurumlu => VERILEN_SURUM in k;
+
 const govdesi = (k: IkKayit): Kayit => surumuyle({ ...k.govde, id: k.kimlik, kind: k.tur }, k.surum);
 
 const izKoy = (izler: Map<string, KayitIzi>, onaylayanlar: Map<string, readonly KayitOnayi[]>, k: IkKayit): void => {
@@ -83,13 +90,13 @@ const izKoy = (izler: Map<string, KayitIzi>, onaylayanlar: Map<string, readonly 
   if (k.onaylar) onaylayanlar.set(k.kimlik, k.onaylar);
 };
 
-export function depoKur(v: IkVeriCevabi): IkDeposu {
+export function depoKur(v: IkVeriCevabi, okumaIzi = 0): IkDeposu {
   const kayitlar = new Map<string, Kayit>();
   const surumler = new Map<string, number>();
   const izler = new Map<string, KayitIzi>();
   const onaylayanlar = new Map<string, readonly KayitOnayi[]>();
   for (const k of v.kayitlar) { kayitlar.set(k.kimlik, govdesi(k)); surumler.set(k.kimlik, k.surum); izKoy(izler, onaylayanlar, k); }
-  return depoBagla(v.ben, kayitlar, surumler, izler, onaylayanlar, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])));
+  return depoBagla(v.ben, kayitlar, surumler, izler, onaylayanlar, (v.ayarlar.govde ?? {}) as IkAyarlar, v.ayarlar.surum, v.gecmis, new Map(v.izinOnaylari.map((o) => [o.izin, o])), okumaIzi);
 }
 
 export interface DepoYamasi {
@@ -114,7 +121,7 @@ export function depoyaYaz(d: IkDeposu, y: DepoYamasi): IkDeposu {
   for (const k of [...(y.kayitlar ?? []), ...(y.silinen ?? [])]) izinOnaylari.delete(k.kimlik);
   for (const o of y.izinOnaylari ?? []) izinOnaylari.set(o.izin, o);
   const gecmis = y.gecmis?.length ? [...[...y.gecmis].reverse(), ...d.gecmis] : d.gecmis;
-  return depoBagla(d.ben, kayitlar, surumler, izler, onaylayanlar, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari);
+  return depoBagla(d.ben, kayitlar, surumler, izler, onaylayanlar, y.ayarlar?.govde ?? d.ayarlar, y.ayarlar?.surum ?? d.ayarSurumu, gecmis, izinOnaylari, d.okumaIzi);
 }
 
 /* ---------------- yazma ucunun seçimi (bugünkü köprü kuralları) ---------------- */
@@ -181,7 +188,7 @@ export interface IkKomutlari {
 export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined, yaz: (y: DepoYamasi) => void, yetki: YazmaYetkisi, uyar: (m: string) => void): IkKomutlari {
   const surumu = (id: string): number | null => depo()?.surumler.get(id) ?? null;
   // Kayıt duruyorsa okunduğu sürümle yazılır. Silinmiş kayıt geri getirilirken silmenin ilerlettiği sürüm geçerlidir.
-  const yazimSurumu = (k: Kayit): number | null => (depo()?.al(k.id) ? okunanSurum(k) : null) ?? surumu(k.id);
+  const yazimSurumu = (k: Kayit): number | null => verilenSurumlu(k) ? k[VERILEN_SURUM] : (depo()?.al(k.id) ? okunanSurum(k) : null) ?? surumu(k.id);
   const cevap = (c: IkYazCevabi): void => {
     yaz({ kayitlar: [c.kayit], gecmis: c.gecmis, izinOnaylari: c.izinOnaylari });
     if (c.uyari !== undefined) uyar(c.uyari);
@@ -275,8 +282,26 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
 
 /* ---------------- kancalar ---------------- */
 
+// Cevabı gelmeyen yazmaların sayısı. Eldeki depo sonuncusundan önce okunmaya başlandıysa yazılanı göstermiyor olabilir.
+const cevapsizYazma = new WeakMap<QueryClient, number>();
+const izBirak = (sorgu: QueryClient): void => { cevapsizYazma.set(sorgu, (cevapsizYazma.get(sorgu) ?? 0) + 1); };
+const guncelMi = (sorgu: QueryClient): boolean =>
+  (sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri)?.okumaIzi ?? -1) >= (cevapsizYazma.get(sorgu) ?? 0);
+// Okumanın bittiğine değil, sonucunun depoya girdiğine bakılır: çevrimdışıyken bekletilen ve yarıda kesilen okuma hata vermez.
+async function izdenSonraOku(sorgu: QueryClient, hata: () => ApiHatasi): Promise<void> {
+  try { await sorgu.refetchQueries({ queryKey: ikAnahtarlari.veri }, { throwOnError: true }); } catch { throw hata(); }
+  if (!guncelMi(sorgu)) throw hata();
+}
+
 export function useIkDeposu({ acik = true }: { acik?: boolean } = {}) {
-  return useQuery({ enabled: acik, queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
+  const sorgu = useQueryClient();
+  return useQuery({
+    enabled: acik, queryKey: ikAnahtarlari.veri,
+    queryFn: async () => {
+      const iz = cevapsizYazma.get(sorgu) ?? 0;
+      return depoKur(await api.get<IkVeriCevabi>('/ik/veri'), iz);
+    },
+  });
 }
 
 // Form alanlarını ve yazacağı sürümü açılıştaki kayıttan alır; kayıt arada değiştiyse `yeni` doludur ("Kaydı yenile").
@@ -286,6 +311,47 @@ export function useFormKaydi<K extends Kayit>(kayit: K | null, depo: IkDeposu, a
 
 // `uyariFormda`: çakışmayı çağıran form kendi içinde, "Kaydı yenile"nin yanında gösterir; ayrıca bildirim çıksa telefonda o düğmeyi örter.
 export interface YazmaSecenegi { uyariFormda?: boolean }
+
+export const CEVAPSIZ_ILETISI = 'Cevap gelmedi; kayıt yazılmış olabilir. Yeniden basarsanız ikinci kez yazılmaz.';
+// Yeni kaydı yazar. Cevabı gelmeyen ilk deneme yazılmış olabilir: çağıran sonraki denemede aynı kimliği verir, sunucu ikinci kaydı açmaz.
+// Yazıldıysa null döner. Kimlik sunucuda duruyorsa hiçbir şey yazılmaz: depo yeniden okunur ve kayıtların duran halleri aynı sırayla
+// döner (silinmişse ya da hiç yazılmamışsa null). `surum`: duran hali kullanıcıya gösterildikten sonra onun üstüne yazmak için.
+// `guncelDepo`: arada cevapsız yazma varsa depoyu önce sunucudan okur; okunamazsa hata verir.
+export interface YeniKayitYazici {
+  yaz: (kayitlar: readonly Kayit[], surum?: number | null) => Promise<readonly (Kayit | null)[] | null>;
+  guncelDepo: () => Promise<IkDeposu | undefined>;
+  calisiyor: boolean;
+}
+export function useYeniKayitYaz(): YeniKayitYazici {
+  const komut = useIkKomutu();
+  const sorgu = useQueryClient();
+  const cevapsiz = () => new ApiHatasi(0, { kod: 'SUNUCU', mesaj: CEVAPSIZ_ILETISI });
+  const yaz = async (kayitlar: readonly Kayit[], surum: number | null = null) => {
+    const giden = kayitlar.map((k) => ({ ...k, [VERILEN_SURUM]: surum }));
+    try {
+      await (giden.length === 1 ? komut.kaydet(giden[0]!, { uyariFormda: true }) : komut.topluKaydet(giden, { uyariFormda: true }));
+      return null;
+    } catch (h) {
+      if (yenidenDenenebilirMi(h)) {
+        izBirak(sorgu);
+        void sorgu.invalidateQueries({ queryKey: ikAnahtarlari.veri });
+        throw cevapsiz();
+      }
+      if (!eskiSurumHatasiMi(h)) throw h;
+      izBirak(sorgu);
+      await izdenSonraOku(sorgu, cevapsiz);
+      const depo = sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri);
+      return kayitlar.map((k) => depo?.al(k.id) ?? null);
+    }
+  };
+  const guncelDepo = async () => {
+    if (!guncelMi(sorgu)) {
+      await izdenSonraOku(sorgu, () => new ApiHatasi(0, { kod: 'SUNUCU', mesaj: 'Liste okunamadı; önceki kayıt yazılmış olabilir. Bağlantı gelince yeniden deneyin.' }));
+    }
+    return sorgu.getQueryData<IkDeposu>(ikAnahtarlari.veri);
+  };
+  return { yaz, guncelDepo, calisiyor: komut.calisiyor };
+}
 
 export const SILERKEN_DEGISTI = 'Kayıt siz silmeye başladıktan sonra değişti; silinmedi. Güncel haline bakıp yeniden silin.';
 // Onay penceresi açılırken okunan kayıtlar silinirken hâlâ aynı mı: araya giren değişiklik ya da yeni bağlı kayıt görülmeden silinmez.
