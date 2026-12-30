@@ -64,6 +64,24 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d} ${String(lotlu)}: ${r.lotlar}`);
     }
   });
+  // 5686: kolda hem kabul edilmiş hem reddedilmiş parça varken birden çok parça ayrılınca her kalite kendi payından düşer; üst işin kırmızısı
+  // ayrılana karışmaz. Toplam, kolda kalan sağlam ile bırakılan parçadır.
+  test('5686: kolda kabul edilmişle reddedilmiş birlikte ayrılınca üst işin reddedilmiş parçası serbest kalmaz', async () => {
+    for (const [d, beklenen] of [
+      ['J8 R8 M3 mK2 mH2', '1/0/7'], ['J8 R8 M3 mK2 mH2 dK', '3/0/5'], ['J8 R8 M3 mK2 mH2 dS', '1/2/5'], ['J8 R8 M3 mK2 mH2 dW', '3/0/5'], ['J8 R8 M3 mK2 mH2 dR', '1/0/7'],
+      ['J8 R8 M4 mK3 mH2 dK', '4/0/4'], ['J8 R8 M4 mK3 mH3 dK', '4/0/4'], ['J8 R8 M4 mK3 mH3 dR', '1/0/7'],
+      // Üst işin kendi ayırması.
+      ['J8 R8 M3 K3 H4', '1/0/7'], ['J8 R8 M3 K3 H4 dK', '5/0/3'], ['J8 R8 M3 K3 H4 dR', '1/0/7'],
+      // Geri alınan ayırma her parçayı ayrıldığı kaliteye döndürür; sonradan ayrılan yine doğru paydan alınır.
+      ['J8 R8 M3 mK2 mH2 dI', '2/0/6'], ['J8 R8 M3 K3 H4 dI', '3/0/5'], ['J8 R8 M3 mK2 mH2 dI mH2 dK', '3/0/5'],
+      // Kısmi karar: bölünen lotların kırmızı payı bir kez sayılır.
+      ['J8 R8 M3 mK2 mH2 dK1k dK', '3/0/5'], ['J8 R8 M3 mK2 mH2 dK1k dR', '2/0/6'], ['J8 R8 M3 mK2 mH2 dR1k dK', '2/0/6'], ['J8 R8 M4 mK3 mH3 dK1k dR1k dK', '3/0/5'], ['J8 R8 M4 mK3 mH3 dR2k dK', '2/0/6'],
+      ['J8 R8 M3 mK2 mH2 dK K5', '8/0/0'], ['J8 R8 M3 mK2 mH2 dK mT3', '3/0/5'],
+    ] as const) {
+      const r = await kos(true, d);
+      assert.equal([r.serbest, r.sartli, r.red].join('/'), beklenen, `${d}: ${r.lotlar}`);
+    }
+  });
   // Ayrılan, başka işe "boşta" görünen parçayı da belirler: kırmızı, kimin payıysa onun ayrılanından düşer. Sayılanın ayrılanı sonraki operasyondadır.
   for (const lotlu of [true, false]) test(`5641: reddedilen lot bölününce ayrılan, kırmızı kimin payıysa ondan düşer${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
     const olan: Record<string, string> = {}, beklenen: Record<string, string> = {

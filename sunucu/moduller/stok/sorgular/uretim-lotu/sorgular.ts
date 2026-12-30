@@ -293,15 +293,28 @@ export const bolunenLotuYaz = (db: Db, lotId: number, eskiId: number): Promise<u
   db.sorgu('UPDATE stok_refakat_partisi SET bolunen_refakat_partisi_id = $2 WHERE id = $1', [lotId, eskiId]);
 export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
   (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
-// 5349: -H'deki payın ayrıldığı yer ve kalite; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir; pay o an iki
-// kaliteden alındıysa kötüsü: dönen parça kararsız serbest kalmaz.
+// 5349: -H'deki payın ayrıldığı yer ve kalite, kalite başına ilki; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir; ilk
+// satır ilk ayrılanındır, pay o an iki kaliteden alındıysa kötüsününki: dönen parça kararsız serbest kalmaz.
 export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu }[]> =>
   db.sorgu(`WITH RECURSIVE z(id) AS (
       SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
     p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM z))
-    SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id) h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
-      FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
-     ORDER BY h.malzeme_id, h.hedef_statu_id, h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
+    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
+      FROM (SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu) h.* FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
+     ORDER BY h.malzeme_id, h.hedef_statu_id, h.kaynak_kalite_durumu, h.zaman, h.id) h
+     ORDER BY h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
+// 5686: -H'ye (bölünmüşse bütün parçalarına) kırmızıdan ayrılıp henüz kırmızıya dönmemiş pay: üst lota kırmızı dönen ve reddedilen düşülür.
+export const hataliPayininKirmizisi = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
+  db.sorgu(`WITH RECURSIVE ust(id) AS (
+      SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM ust JOIN stok_refakat_partisi r ON r.id = ust.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
+    aile(id) AS (SELECT id FROM ust UNION SELECT r.id FROM aile JOIN stok_refakat_partisi r ON r.bolunen_refakat_partisi_id = aile.id),
+    p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM aile))
+    SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId",
+           SUM(CASE WHEN h.parti_id IN (SELECT id FROM p) THEN -h.miktar ELSE h.miktar END)::text AS miktar
+      FROM stok_hareketi h
+     WHERE (h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'red' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p))
+        OR (h.kaynak_kalite_durumu <> 'red' AND h.hedef_kalite_durumu = 'red' AND h.parti_id IN (SELECT id FROM p))
+     GROUP BY h.malzeme_id, h.hedef_statu_id`, [lotId]);
 // Payı -H'ye geçmiş kayıtlar. Bakiyeye bakılmaz: red parça sonradan çıkıp -H boşalsa da pay kaynağa dönmüş değildir.
 export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[]): Promise<number[]> =>
   kayitIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
