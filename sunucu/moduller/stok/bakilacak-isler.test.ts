@@ -126,6 +126,55 @@ describe('5515 bakılacak işler (gerçek PostgreSQL)', () => {
     assert.deepEqual([ozet([u!]), u!.elde, u!.ayrinti.length], [[['takili', 20, 3]], true, 2]);
   });
 
+  // Kararı verilmiş parça, işlenmiş olduğu hâlde karar bekler kalır.
+  const takilsin = async (e: Emir, opNo: number, miktar: number): Promise<void> => {
+    const kisiId = (await kisi('yonetici')).id, statuId = statu.get(opNo)!;
+    const { konumId, partiId } = (await o().vt.tek<{ konumId: number; partiId: number }>(
+      "SELECT konum_id::int AS \"konumId\", parti_id::int AS \"partiId\" FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'serbest' AND miktar >= $3", [yer.hm, statuId, miktar]))!;
+    await tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'transfer', aciklama: 'ORN', malzemeId: yer.hm, partiId, partiSecimi: 'kisi', miktar: String(miktar), kisiId, uretimEmriId: e.id,
+        kaynakKonumId: konumId, kaynakStatuId: statuId, kaynakKaliteDurumu: 'serbest', hedefKonumId: konumId, hedefStatuId: statuId, hedefKaliteDurumu: 'karar_bekliyor' }));
+      for (const [kaliteDurumu, yon] of [['serbest', -1000n], ['karar_bekliyor', 1000n]] as const) await bakiyeDegistir(db, { malzemeId: yer.hm, konumId, partiId, statuId, kaliteDurumu, fark: BigInt(miktar) * yon });
+    });
+  };
+  const takili = async (e: Emir) => (await liste(e.id)).map((s) => [s.neden, s.opNo, Number(s.miktar), s.ayrinti.at(-1)!.replace(/, lot.*/, '')]);
+
+  test('5649: takılı parçanın adedi parça cinsindendir; azaltılıp yeniden sayılan bir kez sayılır, geri dönen parça önceki operasyonundadır', async () => {
+    await yeniFreze();
+    // Parça başına 2 birim malzeme.
+    const ist = await istasyon('talasli'), e = await emirAc(20, { ist, hamYeri: ist, birim: '2', oncekiIstasyondan: true });
+    await adimaBasla(e, 10);
+    await adimaSay(e, 10, 9);
+    await adimaBasla(e, 20);
+    for (const adet of [6, -4, 5, -3, 3]) await adimaSay(e, 20, adet);
+    assert.deepEqual(await liste(e.id), []);
+    await takilsin(e, 20, 6);
+    assert.deepEqual(await takili(e), [['takili', 20, 3, 'Üretimde, OP 20 sonrası: 3 adet karar bekliyor']]);
+    await takilsin(e, 10, 2);
+    assert.deepEqual(await takili(e), [['takili', 10, 1, 'Üretimde, OP 10 sonrası: 1 adet karar bekliyor'], ['takili', 20, 3, 'Üretimde, OP 20 sonrası: 3 adet karar bekliyor']]);
+  });
+
+  test('5649: hatalı ayrılıp kabul edilen parça kendi adediyle, işlendiği operasyonda yazılır', async () => {
+    await yeniFreze();
+    const ist = { ...yer.freze, makine: await t.makineEkle(yer.freze.id) }, e = await emirAc(20, { ist, hamYeri: ist });
+    await adimaBasla(e, 10);
+    await adimaSay(e, 10, 9);
+    await adimaBasla(e, 20);
+    const makine = await ekle('SELECT makine_id::int AS id FROM uretim_emirleri_is_emri WHERE id = $1', [await isEmriNo(e.id, 20)]);
+    await adimaSay(e, 20, 2);
+    await t.olc(e, true, { op: 20, makine });
+    await adimaSay(e, 20, 3);
+    // Ölçüm sınır dışı çıkar: son 3 parça hatalı bulunur, sayımdan düşer; kabul edilince hatalı parçanın emrinde yeniden sayılır.
+    const { id } = await t.dogru(await t.olc(e, false, { op: 20, makine }));
+    await olur(t.karar(id, { karar: 'hatali', adet: 3, hurdaNedeniKodu: 'ORN-HN' }));
+    await t.olc(e, true, { op: 20, makine });
+    const k = (await o().vt.tek<{ kayit: number; kol: number }>('SELECT id::int AS kayit, hedef_emir_id::int AS kol FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [e.id]))!;
+    assert.deepEqual(await takili(e), [], '5654: kararı verilmemiş parça takılı değildir');
+    await t.hataliKarari(k, 'kabul');
+    await takilsin({ ...e, id: k.kol }, 20, 3);
+    assert.deepEqual((await takili(e)).filter((s) => s[1] !== 10), [['takili', 20, 3, 'Üretimde, OP 20 sonrası: 3 adet karar bekliyor']]);
+  });
+
   test('kabul 1, 4 (5401): sevk edilen, başka işte kullanılan ve rafta duran tek satırdadır; adet lotun değil hesabın adedidir', async () => {
     const { e, lot } = await gecmisIs(), diger = await emirAc(5);
     const firma = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) SELECT 'ORN müşteri', 'musteri', min(id) FROM kisi RETURNING id"), kisiId = (await kisi('yonetici')).id;

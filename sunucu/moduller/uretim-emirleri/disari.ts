@@ -1981,6 +1981,8 @@ export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './s
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;
 // 5202: gece stok karşılaştırmasının ham aile kaydı.
 export {
+  type AcikHatali,
+  acikHatalilar,
   type AileAdimi,
   type AileEmri,
   type AileHatalisi,
