@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -9,8 +10,9 @@ import type { IslerimCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { islerim as islerimOku } from './servis.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirDuraklat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { adimSaglamlari, emirBaslat, emirBitir, emirDuraklat, emirSayim, planlanacakIsEmirleri, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -147,6 +149,72 @@ describe('arkon işlerim (gerçek PostgreSQL)', () => {
 
     await vt().tx(async (db) => emirDuraklat(db, await yonetimDb(db), a.emirId));
     assert.deepEqual((await islerim(yonetici)).govde.isler.map((x) => x.emirNo), [b.emirNo], 'duraklatılan iş listeden düşer');
+  });
+
+  test('hedef ve yapılan satırın kendi operasyonundan, terminalin sayacıyla aynı hesaptan gelir (5645 T26, T27)', async () => {
+    const { makineler: [m1, m2] } = await istasyonKur(2);
+    const e = await emirKur([{ makineId: m1!.id, bas: 600, bit: 660 }, { makineId: m2!.id, bas: 700, bit: 760 }]);
+    const [op10, op20] = (await sahip().sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.emirId])).map((x) => x.id);
+    const komut = <T>(f: (db: Db, kisi: Awaited<ReturnType<typeof yonetimDb>>) => Promise<T>) => vt().tx(async (db) => f(db, await yonetimDb(db)));
+    const satirlar = async () => (await islerim(yonetici)).govde.isler.filter((x) => x.emirNo === e.emirNo).map((x) => [x.opNo, x.yapilan, x.hedef]);
+    const hurdaNedeni = (await sahip().tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ISL-H', 'ORN ölçü', 903) RETURNING id"))!.id;
+
+    await komut((db, k) => emirBaslat(db, k, e.emirId, [m1!.id]));
+    assert.deepEqual(await satirlar(), [[10, 0, 10]], 'sayım başlamadan sıfır, hedef emrin adedi');
+    await komut((db, k) => emirSayim(db, k, e.emirId, { tur: 'saglam', adet: 8 }, { isEmriId: op10!, ilkParca: 'gerekmez' }));
+    await komut((db, k) => emirSayim(db, k, e.emirId, { tur: 'hurda', adet: 2, hurdaNedeniId: hurdaNedeni }, { isEmriId: op10!, ilkParca: 'gerekmez' }));
+    assert.deepEqual(await satirlar(), [[10, 8, 10]], 'hurda yapılana girmez');
+
+    await komut((db, k) => emirBitir(db, k, e.emirId, undefined, undefined, op10!));
+    await komut((db, k) => emirBaslat(db, k, e.emirId, [m2!.id]));
+    assert.deepEqual(await satirlar(), [[20, 0, 8]], 'OP 10 sayılmış, OP 20 başlamamış: OP 20 sıfır yazar, hedefi önceki operasyonun hurdası kadar düşer');
+    const [plan, sayac] = await vt().tx(async (db) => [(await planlanacakIsEmirleri(db)).find((i) => i.id === op20), (await adimSaglamlari(db, [op20!])).get(op20!)] as const);
+    assert.deepEqual([[20, sayac, plan?.adimAdedi]], await satirlar(), 'terminal paketinin hedefi ve sayacı');
+  });
+
+  test('makinelere bölünmüş iş işin toplamını ve bölünmüş olduğunu bildirir (5645 T26)', async () => {
+    const { makineler: [m1, m2] } = await istasyonKur(2);
+    const e = await emirKur([{ makineId: m1!.id, bas: 600, bit: 660 }]);
+    const adim = (await sahip().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e.emirId]))!.id;
+    const satirlar = async () => (await islerim(yonetici)).govde.isler.filter((x) => x.emirNo === e.emirNo).map((x) => [x.yapilan, x.hedef, x.bolunmus]);
+    await vt().tx(async (db) => emirBaslat(db, await yonetimDb(db), e.emirId, [m1!.id]));
+    await vt().tx(async (db) => emirSayim(db, await yonetimDb(db), e.emirId, { tur: 'saglam', adet: 6 }, { isEmriId: adim, ilkParca: 'gerekmez' }));
+    assert.deepEqual(await satirlar(), [[6, 10, false]]);
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis)
+       VALUES ($1, 1, 4, $2, now(), now() + interval '1 hour'), ($1, 2, 6, $3, now(), now() + interval '1 hour')`, [adim, m1!.id, m2!.id]);
+    assert.deepEqual(await satirlar(), [[6, 10, true]], 'payın adedi değil işin bütünü');
+  });
+
+  test('sorgu sayısı iş sayısıyla artmaz (5645 T28)', async () => {
+    const say = () => vt().tx(async (db) => {
+      let n = 0;
+      const sayan = new Proxy(db, {
+        get: (h, ad, al) => {
+          const d = Reflect.get(h, ad, al) as unknown;
+          if (typeof d !== 'function') return d;
+          return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+        },
+      });
+      const isler = (await islerimOku(sayan, await yonetimDb(db))).isler.length;
+      return { n, isler };
+    });
+    const { makineler } = await istasyonKur(6);
+    const baslat = async (i: number) => {
+      const e = await emirKur([{ makineId: makineler[i]!.id, bas: 600, bit: 660 }]);
+      await vt().tx(async (db) => emirBaslat(db, await yonetimDb(db), e.emirId, [makineler[i]!.id]));
+    };
+    await baslat(0);
+    const az = await say();
+    for (const i of [1, 2, 3, 4, 5]) await baslat(i);
+    const cok = await say();
+    assert.equal(cok.isler, az.isler + 5);
+    assert.equal(cok.n, az.n);
+  });
+
+  test('hedef ve yapılan alanını bilmeyen eski cevap da geçerlidir (5645 T28)', () => {
+    const eski = { emirId: 1, emirNo: 'ORN-1', isEmriId: null, opNo: null, istasyon: 'ORN', istasyonAd: 'ORN', mc: null, makineAd: null, giris: '2026-03-04T07:00:00.000Z' };
+    assert.equal(islerimCevabi.safeParse({ isler: [eski] }).success, true);
   });
 
   test('reddedilen: Arkon rolü olmayan ya da terminal sayfası olmayan 403; oturumsuz 401', async () => {

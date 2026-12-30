@@ -1079,6 +1079,7 @@ export const emirSonlari = isEmri.emirSonlari;
 export const emirSonuDonusu = isEmri.emirSonuDonusu;
 export type { EmirSonu } from './is-emri-servis.ts';
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
+export const adimAdetleriniOku = isEmri.adimAdetleriniOku;
 export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 export type { AcikAdimKalani } from './is-emri-servis.ts';
 // Önceki çözücüyü döner (test geri yükler).

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
+import { KucukDurum, SeritSayisi, type SayiTonu } from './grafik/kucuk.tsx';
 import { Simge } from './Simge.tsx';
 import './mini-pano.css';
 
@@ -14,26 +15,29 @@ interface KutucukOzellikleri {
   altMetin: string;
   // Ton yalnız sayı sıfırdan büyükken görünür.
   ton?: MiniPanoTonu;
-  // Ana pencerede açılacak adres.
-  yol: string;
+  // Ana pencerede açılacak liste; satır sayısı sayi ile aynıdır. Böyle bir listesi olmayan sayı basılmaz.
+  yol?: string | undefined;
 }
 
 // Tıklanınca ana pencere o sayfaya gider; pencere yerinde kalır.
 export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', yol }: KutucukOzellikleri) {
   const git = useNavigate();
-  return (
-    <button
-      type="button"
-      className="tc-mp-kutu"
-      data-ton={typeof sayi === 'number' && sayi > 0 ? ton : undefined}
-      data-bos={sayi === null ? '' : undefined}
-      onClick={() => { void git(yol); window.focus(); }}
-    >
-      <span className="tc-mp-kutu-baslik"><Simge ad={simge} boyut="k" />{baslik}</span>
+  const ortak = { className: 'tc-mp-kutu', 'data-ton': typeof sayi === 'number' && sayi > 0 ? ton : undefined, 'data-bos': sayi === null ? '' : undefined };
+  const ic = (
+    <>
+      <span className="tc-mp-kutu-baslik"><Simge ad={simge} boyut="k" />{baslik}{yol !== undefined && <span className="tc-mp-kutu-ok"><Simge ad="chev-right" boyut="k" /></span>}</span>
       <strong className="tc-mp-kutu-sayi">{sayi === undefined ? '…' : sayi === null ? '—' : sayi.toLocaleString('tr-TR')}</strong>
       <span className="tc-mp-kutu-alt">{sayi === null ? 'veri yok' : altMetin}</span>
-    </button>
+    </>
   );
+  return yol === undefined ? <div {...ortak}>{ic}</div>
+    : <button type="button" {...ortak} onClick={() => { void git(yol); window.focus(); }}>{ic}</button>;
+}
+
+// Panonun şeritteki tek sayısı.
+export function MiniPanoSeridi({ sayi, birim, ton }: { sayi: number | null | undefined; birim: string; ton?: SayiTonu }) {
+  if (sayi === undefined || sayi === null) return <KucukDurum durum={sayi} kip="serit" />;
+  return <SeritSayisi deger={sayi.toLocaleString('tr-TR')} birim={birim} ton={sayi > 0 ? ton : undefined} />;
 }
 
 export function MiniPanoIzgarasi({ children }: { children: ReactNode }) {

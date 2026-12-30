@@ -1,0 +1,23 @@
+/* Üretim Terminali widget'ı: kişinin çalışan işleri, her biri tek satır. */
+.tc-tmp { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-tmp a {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pay-ince) var(--b-2); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); color: var(--ink); text-decoration: none;
+}
+.tc-tmp a:hover { border-color: var(--edge2); }
+.tc-tmp b { font-size: var(--yazi-m); overflow-wrap: anywhere; }
+.tc-tmp small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-tmp .tc-tmp-sayac { font-size: var(--yazi-l); white-space: nowrap; }
+.tc-tmp-sure { text-align: end; }
+.tc-tmp-oran { grid-column: 1 / -1; inline-size: 100%; block-size: var(--b-1); border-radius: var(--yari-tam); }
+.tc-tmp-oran rect { fill: var(--edge2); }
+.tc-tmp-oran rect + rect { fill: var(--run); }
+.tc-tmp-bos { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-tmp-ikili { display: none; min-width: 0; gap: var(--b-4); }
+.tc-tmp-ikili > * { min-width: 0; }
+.tc-tmp-ikili .tc-kg-serit b { font-size: var(--yazi-m); }
+.tc-tmp-ikili small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container (min-width: 20em) {
+  .tc-tmp-ikili { display: flex; }
+  .tc-tmp-dar { display: none; }
+}
