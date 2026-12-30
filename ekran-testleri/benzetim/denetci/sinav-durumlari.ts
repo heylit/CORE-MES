@@ -772,14 +772,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
   },
   {
-    ad: 'K6: işin fazlası var ama lotu gönderilmedi, istasyonda harcandı (5279)',
-    boz(v) { baskaIseGiden(v, 'İstek MI-9'); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); yaz(v, 'stok_hareketi', 102, { tur: 'cikis', cikis_nedeni: 'uretime_sarf', hedef_konum_id: null, hedef_kalite_durumu: null }); sil(v, 'stok_teslim', 9); sil(v, 'stok_bakiye', 11); },
+    ad: 'K6: istasyonda başka işe harcanan, işe fazla getirilenden çok (4866)',
+    boz(v) { baskaIseGiden(v, 'İstek MI-9'); hammaddeIsteyen(v); tornadaIkinciLot(v, 1, 5); yaz(v, 'stok_hareketi', 102, { tur: 'cikis', cikis_nedeni: 'uretime_sarf', hedef_konum_id: null, hedef_kalite_durumu: null }); sil(v, 'stok_teslim', 9); sil(v, 'stok_bakiye', 11); },
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
   },
   {
-    ad: 'K6: işin fazlası var, gönderim geri alındı, sonra lotu istasyonda harcandı (5279)',
+    ad: 'işe ihtiyacından fazla getirilmiş hammaddenin fazlası istasyonda başka işe harcandı; ihlal değildir (4866)',
+    boz(v) { baskaIseGiden(v, 'İstek MI-9'); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); yaz(v, 'stok_hareketi', 102, { tur: 'cikis', cikis_nedeni: 'uretime_sarf', hedef_konum_id: null, hedef_kalite_durumu: null }); sil(v, 'stok_teslim', 9); sil(v, 'stok_bakiye', 11); },
+    yanan: {},
+  },
+  {
+    ad: 'işin fazlası var, gönderim geri alındı, sonra fazlası istasyonda başka işe harcandı; ihlal değildir (4866)',
     boz(v) { baskaIseGiden(v, 'İstek MI-9', true); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); ekle(v, 'stok_hareketi', { id: 104, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 4, zaman: '2026-01-07T11:00:00Z' }); sil(v, 'stok_bakiye', 11); },
-    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 27.500 (kendi parçası) + 0.000 (emirsiz)', '30.000')] },
+    yanan: {},
   },
   {
     ad: 'K6: onaylı gönderim geri alındı, sonra aynı hammadde sorulmadan alındı; geri alınan BNZ-2 nin parçası olmaz',
