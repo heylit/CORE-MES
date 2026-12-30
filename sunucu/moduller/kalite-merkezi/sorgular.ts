@@ -908,6 +908,14 @@ export function parcaninOlculecekleri(db: Db, malzemeNo: number, sinir: number):
   );
 }
 
+// GKK künyesi: parçanın etkin resimlerinde kaç ölçü var, kaçı kritik (kritik işaretli ya da CC sınıfı), kaçı anahtar (KK sınıfı).
+export async function parcaKarakteristikSayilari(db: Db, malzemeNo: number): Promise<{ toplam: number; kritik: number; anahtar: number }> {
+  return (await db.tek<{ toplam: number; kritik: number; anahtar: number }>(
+    `SELECT count(*)::int AS toplam, (count(*) FILTER (WHERE b.kritik OR k.sinif = 'CC'))::int AS kritik, (count(*) FILTER (WHERE k.sinif = 'KK'))::int AS anahtar
+       FROM kalite_merkezi_balon b JOIN kalite_merkezi_resim r ON r.id = b.resim_id LEFT JOIN kalite_merkezi_karakteristik k ON k.balon_id = b.id
+      WHERE r.malzeme_no = $1 AND r.aktif AND r.tur = 'resim' AND b.aktif`, [malzemeNo]))!;
+}
+
 // Yeni plan sürümsüz eklenir (aynı anda iki yeni plandan biri çakışır); var olan plan yalnız aynı sürümle güncellenir. Operasyonu
 // bilinen plan operasyon kimliğiyle bulunur (OP numarası yeniden dizilse de aynı plan); yazılan op_no operasyonun kayıtlı numarasıdır.
 // Yürürlükte rotası olmayan parçada operasyon yoktur: plan eskisi gibi (parça, OP numarası) ile tutulur.
@@ -1061,6 +1069,11 @@ const GIRIS_KARARI_SECIMI = `SELECT mal_kabul_satiri_id::int AS "malKabulSatirId
 export function girisKararlari(db: Db, malKabulSatirIdleri: readonly number[]): Promise<GirisKarariSatiri[]> {
   return db.sorgu(`${GIRIS_KARARI_SECIMI} WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY id`, [[...malKabulSatirIdleri]]);
 }
+
+// Aynı kartın aynı kalite ve standarttaki, tamamı kabul edilmiş son kontrolü; sahte parça sınırları oradan hazır gelir.
+export const sonKabulEdilenDogrulama = (db: Db, kart: { id: number; kalite: string | null; standart: string | null }): Promise<{ gkkNo: string | null; kontrol: unknown } | null> => db.tek(
+  `SELECT gkk_no AS "gkkNo", kontrol FROM kalite_merkezi_giris_karari
+    WHERE asama = 'gkk' AND hatali_miktar = 0 AND kontrol->'dogrulama'->'kart' = $1::jsonb ORDER BY zaman DESC, id DESC LIMIT 1`, [JSON.stringify(kart)]);
 
 // GKK'sı hatalı miktar veren ve kalite kararı henüz verilmemiş (iadede: karar bekleyen ya da yeniden işlenen adedi kalan) satırlar.
 export async function kararBekleyenGirisler(db: Db): Promise<number[]> {
