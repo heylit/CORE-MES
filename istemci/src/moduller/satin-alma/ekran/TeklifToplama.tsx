@@ -83,6 +83,7 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
   const [siparisDuzenleAcik, siparisDuzenleYaz] = useState(false);
   const [taslakFirma, taslakFirmaYaz] = useState<string | null>(null);
   const [kaldirFirma, kaldirFirmaYaz] = useState<string | null>(null);
+  const [silinen, silinenYaz] = useState<{ id: string; ad: string } | null>(null);
   const [kalemFirma, kalemFirmaYaz] = useState<string | null>(null);
   // 4532: kayıtlı olmayan tedarikçinin adı soruluyor mu; ad yazılınca giriş açılır, sütun teklif kaydedilene kadar burada tutulur.
   const [kayitsizSoru, kayitsizSoruYaz] = useState<string | null>(null);
@@ -131,6 +132,10 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       }
     })();
   };
+  // Teklifsiz tedarikçi sorulmadan kalkar; eklenmiş proforması varsa dosyanın da gideceği önce söylenir.
+  const teklifsiziKaldir = (firmaId: string) => {
+    void backend.tedarikciEkleri(r.id, Number(firmaId)).then((l) => { if (l?.length) kaldirFirmaYaz(firmaId); else tedarikciyiKaldir(r.id, firmaId); });
+  };
   const menuEki = (s: TeklifSutunu): MenuOgesi[] => {
     const { f, firmaId, q } = s, istekli = istegiVar(firmaId);
     if (iptal || durdu) return [];
@@ -140,13 +145,13 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       ...(yazar && istekli ? [{ anahtar: 'eposta', baslik: 'Teklif isteme e-postası', simge: 'mail', sec: () => { if (belgeEpostasiVar()) eylemCalistir('belge-eposta', { sid: firmaId }); else taslakFirmaYaz(firmaId); } } satisfies MenuOgesi] : []),
       ...(girilir ? [{ anahtar: 'proforma', baslik: 'Proforma ekle', simge: 'upload', sec: () => { proformaHedef.current = s; proformaKutusu.current?.click(); } } satisfies MenuOgesi] : []),
     ];
-    if (s.sira > 0) return girilir && q ? [...istekIslemleri, { anahtar: 'sil', baslik: 'Bu teklifi sil', simge: 'trash', ton: 'tehlike', sec: () => { eylemCalistir('del-quote', { qid: q.id }); } }] : istekIslemleri;
+    if (s.sira > 0) return girilir && q ? [...istekIslemleri, { anahtar: 'sil', baslik: 'Bu teklifi sil', simge: 'trash', ton: 'tehlike', sec: () => { silinenYaz({ id: q.id, ad: f.ad }); } }] : istekIslemleri;
     const karardaki = new Set(kararTeklifleri(r)), kararda = f.fiyatKalem !== null && (r.quotes ?? []).some((x) => karardaki.has(x.id) && (x.supplierId === firmaId || x.id === q?.id));
     return [
       ...istekIslemleri,
       ...(tedarikciDegisir && r.rfqs?.some((x) => x.supplierId === firmaId) ? [{ anahtar: 'kalemler', baslik: 'Kalemleri düzenle', simge: 'list', sec: () => { kalemFirmaYaz(firmaId); } } satisfies MenuOgesi] : []),
       ...(tedarikciDegisir ? [{ anahtar: 'kaldir', baslik: q ? 'Tedarikçiyi ve teklifini kaldır' : 'Tedarikçiyi kaldır', simge: 'trash', ton: 'tehlike', pasif: kararda, pasifNedeni: 'Kararda seçili; önce kararı değiştirin',
-        sec: () => { if (yeniKayitsiz?.anahtar === firmaId && !q) yeniKayitsizYaz(null); else if (q) kaldirFirmaYaz(firmaId); else tedarikciyiKaldir(r.id, firmaId); } } satisfies MenuOgesi] : []),
+        sec: () => { if (yeniKayitsiz?.anahtar === firmaId && !q) yeniKayitsizYaz(null); else if (q) kaldirFirmaYaz(firmaId); else teklifsiziKaldir(firmaId); } } satisfies MenuOgesi] : []),
     ];
   };
   const ekleDugmeleri = (yazili: boolean) => tedarikciDegisir && (
@@ -220,7 +225,11 @@ export function TeklifToplamaGovdesi({ r }: { r: PurchaseRequest }) {
       </OnayPenceresi>
       <OnayPenceresi acik={kaldirilan !== undefined} baslik="Tedarikçiyi kaldır" onayMetni="Kaldır" tehlikeli
         onayla={() => { if (kaldirFirma) tedarikciyiKaldir(r.id, kaldirFirma); kaldirFirmaYaz(null); }} vazgec={() => { kaldirFirmaYaz(null); }}>
-        <p>{`${kaldirilan?.ad ?? ''} tablodan çıkar; girilmiş teklifi de silinir. "Geri al" ile geri getirilebilir.`}</p>
+        <p>{`${kaldirilan?.ad ?? ''} tablodan çıkar; ${kaldirilan?.fiyatKalem === null ? 'eklenen proforması' : 'girilmiş teklifi de silinir, proforması varsa o'} da kalkar. Kısa süre "Geri al" ile geri getirilebilir.`}</p>
+      </OnayPenceresi>
+      <OnayPenceresi acik={silinen !== null} baslik="Teklifi sil" onayMetni="Sil" tehlikeli
+        onayla={() => { if (silinen) eylemCalistir('del-quote', { qid: silinen.id }); silinenYaz(null); }} vazgec={() => { silinenYaz(null); }}>
+        <p>{`${silinen?.ad ?? ''} için girilen bu teklif silinir; proforması varsa o da kalkar. Kısa süre "Geri al" ile geri getirilebilir.`}</p>
       </OnayPenceresi>
       {yazar && !iptal && <EpostaTaslagiPenceresi r={r} firmaId={taslakFirma} kapat={() => { taslakFirmaYaz(null); }} />}
       {yazar && !iptal && <YeniRfqPenceresi acik={ekleAcik} kapat={() => { ekleYaz(false); }} talep={r} />}
