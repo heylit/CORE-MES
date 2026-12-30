@@ -130,6 +130,19 @@ describe('adımın kendi nedeni: sıra ve kapsam (5525)', { timeout: 280_000 }, 
     assert.deepEqual((await w.oku())(tam), dortYerde(kapaliNedeni(kapali)));
   });
 
+  test('5613: vardiyası seçilmemiş kişide süren adımın nedeni kişinin vardiyasıdır; vardiyası olan kişide, makinede ve süresi dolmuş işte yazılmaz', async () => {
+    const m = await w.merkez(true), el = await w.istasyon(m.id, true), t = await w.makine((await w.istasyon((await w.merkez(false)).id)).id);
+    const yok = await w.kisi([el.id], null), hep = await w.kisi([el.id], 'merkezde');
+    const [a, b, d, biten] = [await w.is({ tur: 'kisi', id: yok.id }), await w.is({ tur: 'kisi', id: hep.id }), await w.is({ tur: 'makine', id: t.id }), await w.is({ tur: 'kisi', id: yok.id })];
+    for (const x of [a, b, d, biten]) await o.isEmriDurumu(x, 'calisiyor');
+    await sql("INSERT INTO uretim_sayimi (is_emri_id, emir_id, kisi_id, istasyon_id, tur, adet, zaman) SELECT id, uretim_emri_id, $2, $3, 'saglam', 10, now() FROM uretim_emirleri_is_emri WHERE id = $1", [biten, yok.id, el.id]);
+    const { adimlar } = await o.tamam<AdimNedenleriCevabi>(o.c.planlama, 'GET', '/plan/adim-nedenleri');
+    const emri = new Map((await sql('SELECT id, uretim_emri_id AS e FROM uretim_emirleri_is_emri WHERE id = ANY ($1)', [[a, b, d, biten]]) as { id: number; e: number }[]).map((x) => [x.id, x.e]));
+    const nedeni = (id: number) => adimlar.filter((x) => x.uretimEmriId === emri.get(id)).map((x) => ({ neden: x.neden, nedenKodu: x.nedenKodu, hedef: x.hedef, kaynakTuru: x.kaynakTuru }));
+    assert.deepEqual(nedeni(a), [{ neden: `${yok.ad} kişisinin vardiyası seçilmedi.`, nedenKodu: 'kisi-vardiyasiz', hedef: { tur: 'kisi', id: yok.id, ad: yok.ad }, kaynakTuru: 'kisi' }]);
+    assert.deepEqual([nedeni(b), nedeni(d), nedeni(biten)], [[], [], []]);
+  });
+
   test('T17: tatil ve kapalı günler kendi nedeni sayılmaz; iş tatilden sonra yerleşir', async () => {
     const m = await w.merkez(true), i = await w.istasyon(m.id); await w.makine(i.id);
     const el = await w.istasyon(m.id, true); await w.kisi([el.id], 'merkezde');

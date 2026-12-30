@@ -14,8 +14,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emrinRezerveleri, emirIptalYansit } from '../stok/disari.ts';
 import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirMalzemeIhtiyaci, emirNolari, ikameIcinEmriKilitle } from '../uretim-emirleri/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { siparisEmriGirdisi } from './belge-pdf.ts';
 import { emirTedarikDurumlari } from './disari.ts';
 import { ILETILER, alternatifSiparisReddi } from './kurallar.ts';
+import { talepOku } from './servis.ts';
 import * as s from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { FIRMALAR_ONAYLI_BASLAR, KALITE_KATEGORISI_HERKESE } from './test-ortak.ts';
@@ -369,6 +371,35 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     const iptal2 = await kaydet({ ...govde(r2.json() as Talep), durum: 'iptal', iptalNedeni: 'Deneme iptal' });
     assert.equal(iptal2.statusCode, 200, iptal2.body);
     assert.deepEqual(await bilesenKartlari(e2.id), [x2.kartNo], 'teslim varken ikame kalır (varsayım)');
+  });
+
+  test('5637: alternatifli siparişin Sipariş Emri alternatif kartın kodunu, adını ve özelliğini yazar, istenen kartınkini yazmaz; kart sonra değişse de belge aynı kalır', async () => {
+    const e = await emir(5, [[1, ana, '2']]);
+    const x = await onayli(e.id, 3700);
+    await kartiOnayla(x.kartNo);
+    assert.equal((await siparisVer(x)).statusCode, 200);
+    const kartlar = await o().vt.tx((db) => malzemeOzetleri(db, [ana, x.kartNo])), istenen = kartlar.get(ana)!, alternatif = kartlar.get(x.kartNo)!;
+    const ayar = { dokNo: '', revTarihi: '', revNo: '', gizlilik: '', uyari: '', teslimYeri: '', kdvOrani: '20', sartname: '', genelSartlar: [] };
+    const kaydi = async () => (await o().vt.tx((db) => talepOku(db, x.t.id)))!;
+    const kalemi = (t: Talep) => {
+      const firmaId = t.teklifler.find((q) => q.id === t.karar!.siparisler[0]!.teklifId)!.firmaId!;
+      return siparisEmriGirdisi(t, firmaId, ayar, { unvan: 'ORN Kurum', eposta: '' }, { ad: 'ORN', eposta: '' }).kalemler[0]!;
+    };
+    const kayit = await kaydi(), ilk = kalemi(kayit), kopya = kayit.siparisOzellikleri![0]!, istenenOzellik = kayit.kalemOzellikleri![0]!;
+    assert.deepEqual([ilk.kod, ilk.ad], [alternatif.kod, alternatif.ad]);
+    assert.notEqual(ilk.ad, istenen.ad);
+    assert.notEqual(kopya.olcu, istenenOzellik.olcu, 'örnekte iki kartın ölçüsü farklıdır');
+    assert.equal(ilk.ek[0], [kopya.kalite, kopya.durum, kopya.islem ? `işlem ${kopya.islem}` : null, kopya.olcu].filter(Boolean).join(' · '));
+    const metin = JSON.stringify(ilk);
+    for (const y of [istenen.kod, istenenOzellik.olcu]) assert.equal(metin.includes(y!), false, `istenen kartın bilgisi geçmez: ${y!}`);
+
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{com,ad}', '"ORN yeni ad"'), surum = surum + 1 WHERE no = $1`, [x.kartNo]);
+    assert.deepEqual(kalemi(await kaydi()), ilk, 'gönderilmiş belge kartla birlikte değişmez');
+
+    // Kodu olmayan eski kopya: belge bu değişiklikten önceki gibidir.
+    const { kod: _, ad: __, ...eskiKopya } = kopya;
+    const eski = kalemi({ ...kayit, siparisOzellikleri: [eskiKopya] }), kalem = kayit.kalemler[0]!;
+    assert.deepEqual([eski.ad, eski.kod], [kalem.ad, kalem.ozellik]);
   });
 
   test('5312: sipariş satırı alternatif notunu yalnız iki kodla taşır; emirde değişim geri alınınca emirden kalkar, siparişte kalır; emirde elle seçim siparişe not yazmaz', async () => {

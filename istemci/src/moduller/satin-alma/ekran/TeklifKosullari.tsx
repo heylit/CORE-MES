@@ -43,7 +43,9 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   const [uygun, uygunYaz] = useState(c.compliant);
   const [satir, satirYaz] = useState<Record<string, KalemYazimi>>(() => Object.fromEntries(r.items.map((it) => [it.id, kalemYazimi(c, it.id)])));
   const [digerAcik, digerAcikYaz] = useState(!fiyatli);
-  const [hata, hataYaz] = useState<string | null>(null);
+  // `kur`: ret kurun yokluğundandır; para birimi, kur ya da tarih değişince geçersizdir.
+  const [hata, hataYaz] = useState<{ metin: string; kur: boolean } | null>(null);
+  const kurHatasiniSil = () => { hataYaz((e) => (e?.kur ? null : e)); };
   const [deneme, denemeYaz] = useState(0);
   const [kuruAranan, kuruArananYaz] = useState<string | null>(null);
   const [kendi, kendiYaz] = useState<Record<string, boolean>>(() => Object.fromEntries(r.items.map((it) => { const y = kalemYazimi(c, it.id); return [it.id, y.lead !== '' || y.pay !== '' || y.term !== '']; })));
@@ -54,7 +56,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
   const son = useMemo(() => (fiyatli ? sonTeklif(r, sutun.firmaId) : null), [fiyatli, r, sutun.firmaId]);
   const kalemler = r.items.filter((it) => !istenmedi(r, sutun.firmaId, it.id)), ilkKalem = kalemler[0]?.id;
   const bozuk = (a: MetinAlani) => m[a].trim() !== '' && parseNum(m[a]) === null && METIN_ALANLARI.some(([x, t]) => x === a && (t === 'sayi' || t === 'gun'));
-  const degis = (y: Partial<Record<MetinAlani, string>>) => { mYaz((e) => ({ ...e, ...y })); dokunulanYaz((e) => new Set([...e, ...(Object.keys(y) as MetinAlani[])])); };
+  const degis = (y: Partial<Record<MetinAlani, string>>) => { mYaz((e) => ({ ...e, ...y })); dokunulanYaz((e) => new Set([...e, ...(Object.keys(y) as MetinAlani[])])); if ('currency' in y || 'fxRate' in y || 'date' in y) kurHatasiniSil(); };
   const satirDegis = (id: string, y: Partial<KalemYazimi>) => { satirYaz((e) => ({ ...e, [id]: { ...e[id]!, ...y } })); };
   const yaz = (a: MetinAlani) => (e: { target: { value: string } }) => { degis({ [a]: e.target.value }); };
   const sayi = (a: MetinAlani, etiket: string, ek: object = {}) => <Girdi etiket={etiket} inputMode="decimal" autoComplete="off" value={m[a]} readOnly={suruyor} hata={bozuk(a) ? 'Sayı yazın.' : undefined} onChange={yaz(a)} {...ek} />;
@@ -104,11 +106,11 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     if (suruyor || kilit !== null) return;
     if (satirBozuk || METIN_ALANLARI.some(([a]) => bozuk(a))) { if (DIGER.some(bozuk)) digerAcikYaz(true); hataYaz(null); denemeYaz(deneme + 1); return; }
     // Fiyatlar boş teklif sanılarak yazıldı; araya giren teklifin fiyatını ve para birimini ezmesin.
-    if (yeni && c.qid !== null) { hataYaz('Siz yazarken bu tedarikçiye teklif kaydedildi. Yazdıklarınız duruyor; pencereyi kapatıp kayıtlı teklifi açın.'); return; }
+    if (yeni && c.qid !== null) { hataYaz({ metin: 'Siz yazarken bu tedarikçiye teklif kaydedildi. Yazdıklarınız duruyor; pencereyi kapatıp kayıtlı teklifi açın.', kur: false }); return; }
     kaydedilenYaz(c); hataYaz(null);
     const s = await teklifleriKaydet(r, [taslak()]);
     kaydedilenYaz(null);
-    if (s.hata !== null) { hataYaz(s.hata); if (s.kurEksik) { kuruArananYaz(kurGunu); denemeYaz(deneme + 1); } return; }
+    if (s.hata !== null) { hataYaz({ metin: s.hata, kur: s.kurEksik === true }); if (s.kurEksik) { kuruArananYaz(kurGunu); denemeYaz(deneme + 1); } return; }
     toast(`${sutun.ad}: teklif kaydedildi.`);
     kapat();
   };
@@ -169,7 +171,7 @@ export function TeklifKosullari({ r, sutun, okunan, kilit, kapat }: { r: Purchas
     <Pencere acik tur="yan" formlu kapat={kapat} baslik={yeni ? 'Teklif gir' : 'Teklif koşulları'} altBaslik={[sutun.ad, r.no].filter(Boolean).join(' · ')} simge="lira" degisti={JSON.stringify([m, satir, dahil, uygun]) !== ilkHal}>
       <OzetliForm ozet={{ baslik: 'Ödenecek tutar', ...sonuc, satirlar }} gonder={() => { void kaydet(); }} vazgec={kapat} suruyor={suruyor} kapali={kilit !== null} onPaste={yapistir}>
         {kilit !== null && <div className="tc-ozf-sabit"><Bant ton="uyari">{kilit}</Bant></div>}
-        <FormHatasi hata={hata} deneme={deneme} />
+        <FormHatasi hata={hata?.metin ?? null} deneme={deneme} />
         {okunan && <Bant ton="bilgi">PDF’ten okunan değerler; kontrol edip kaydedin. Kaydedince PDF teklife eklenir.</Bant>}
         {fiyatli && <FormKarti simge="tag" baslik="Birim fiyatlar" not={`${m.currency}, KDV hariç. Fiyatı boş kalan kalem teklife girmez.`}>
           {artan.satir > 0 && <Bant ton="uyari">{`Yapıştırılan son ${String(artan.satir)} satır yazılmadı: kalem sayısından fazla.`}</Bant>}

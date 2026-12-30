@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 export type SiralamaYonu = 'artan' | 'azalan';
@@ -44,8 +44,8 @@ export interface ListeDurumu<S extends Suzgecler, A extends string = string> {
   // Yalnız `siralamaAlanlari` içindeki alan kabul edilir; başkası programcı hatasıdır, fırlatır.
   siralamaDegistir: (siralama: Siralama | null) => void;
   suzgecDegistir: (degisen: Partial<S>) => void;
-  // Sunucu taşan sayfayı son sayfaya çeker; cevaptaki uygulanan sayfa ve o cevabın istendiği sayfa verilir:
-  //   useEffect(() => { if (s.data) liste.sayfaEsitle(s.data.sayfa, istenenSayfa); }, [s.data]);
+  // Sunucu taşan sayfayı son sayfaya çeker; cevaptaki uygulanan sayfa ve o cevabın istendiği sayfa verilir. Ekran bunu
+  // doğrudan çağırmaz, `useSayfaEsitle(liste, sorgu)` yazar.
   // Yalnız istenen sayfa hâlâ şimdiki sayfaysa ve uygulanan ondan küçükse eşitlenir: tutulan eski sayfanın
   // verisiyle gelen çağrı kullanıcıyı geri atmaz.
   sayfaEsitle: (uygulanan: number | undefined, istenen: number) => void;
@@ -235,4 +235,14 @@ export function useListeDurumu<S extends Suzgecler, A extends string = string>(s
   }, [durum]);
 
   return { ...durum, sorgu, sayfaDegistir, sayfalama, sayfaBoyuDegistir, siralamaDegistir, suzgecDegistir, sayfaEsitle, sifirla, suzulu, suzgecleriTemizle };
+}
+
+// Sunucunun son sayfaya çektiği cevabı listeye yansıtır. Yeni sayfa gelene kadar tutulan önceki sayfanın verisi o sayfanın cevabı
+// değildir; sayılırsa hızlı iki basışta liste bir sayfa geri atar.
+export function useSayfaEsitle(
+  liste: { sorgu: { sayfa: number }; sayfaEsitle: (uygulanan: number | undefined, istenen: number) => void },
+  sorgu: { data: { sayfa: number } | undefined; isPlaceholderData: boolean },
+): void {
+  const uygulanan = sorgu.isPlaceholderData ? undefined : sorgu.data;
+  useEffect(() => { liste.sayfaEsitle(uygulanan?.sayfa, liste.sorgu.sayfa); }, [uygulanan]);
 }

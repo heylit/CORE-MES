@@ -163,6 +163,8 @@ export interface MalzemeOzelligi {
   ic?: { ad: string; deger: string }[];
   /** 4550: kartın dolu Açıklama 1-3 alanları ve stok kodu (teklif formu). */
   aciklamalar?: string[]; kod?: string | null;
+  /** 5637: sipariş kopyasında kartın o günkü adı; eski kopyada kod ve ad yoktur. */
+  ad?: string | null;
 }
 
 // sentAt boşsa tedarikçi tabloya eklenmiş ama henüz sorulmamıştır (form indirilince ya da e-posta gidince dolar, 4450).

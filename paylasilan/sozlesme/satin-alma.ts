@@ -814,7 +814,8 @@ export const talepSemasi = z.object({
   // 3593: kalemde talep edenin işaretlediği alternatif kartları (işaretlendiği hâliyle); işaretsiz kalem listede yoktur. Yalnız çıkışta.
   kalemAlternatifleri: z.array(z.object({ kalemId: uuid, kartlar: z.array(kalemAlternatifKartiSemasi) })).optional(),
   // 3121 (1105 a): sipariş satırında değerler siparişteki kart kopyasındandır; eski kopyada işlem ve ölçü kaydedilmemişse `kayitsiz`.
-  siparisOzellikleri: z.array(z.object({ kalemId: uuid, teklifId: uuid, ...malzemeOzelligiAlanlari, kayitsiz: z.boolean() })).optional(),
+  // 5637: kod ve ad sipariş anındaki karttandır (alternatifle verilen satırda alternatif kart); eski kopyada ikisi de yoktur.
+  siparisOzellikleri: z.array(z.object({ kalemId: uuid, teklifId: uuid, ...malzemeOzelligiAlanlari, ad: z.string().nullable().optional(), kayitsiz: z.boolean() })).optional(),
   // Yalnız talep edenin görünümünde (SAT-53 b): kararın seçtiği tedarikçiler; karar yoksa boş. Teklif ve fiyat taşımaz.
   secilenTedarikciler: z.array(z.object({ firmaId: z.number().int().nullable(), ad: z.string() })).optional(),
   karar: kararCikisSemasi.nullable(),

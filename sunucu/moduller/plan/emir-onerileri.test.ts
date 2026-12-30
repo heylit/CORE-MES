@@ -62,6 +62,15 @@ describe('talepte emir önerisi (5442, gerçek PostgreSQL)', () => {
     assert.equal(await miktar(emir, ham), 80);
   });
 
+  test('5634: emir sayfası malzemenin o emre açık bütün taleplerini verir; başka emrin talebi karışmaz', async () => {
+    const ham = await kartAc('hammadde');
+    const emir = await emirAc(ham, 12), oteki = await emirAc(ham, 1);
+    const [a, b] = [await talepAc(ham, '30', emir), await talepAc(ham, '20', emir)];
+    await talepAc(ham, '5', oteki);
+    const { satinAlma } = (await tamam<MalzemeIhtiyaciCevabi>(c.yonetici, 'GET', `/recete-rota/malzeme-ihtiyaci?emir=${String(emir)}`)).emirler[0]!.hammadde.find((h) => h.malzemeNo === ham)!;
+    assert.deepEqual([satinAlma!, ...satinAlma!.digerleri!].map((x) => x.no).sort(), [a.no, b.no].sort());
+  });
+
   test('3: emre bağlı olmayan sipariş düşülmez, ayrı yazar', async () => {
     const ham = await kartAc('hammadde');
     const emir = await emirAc(ham, 6);

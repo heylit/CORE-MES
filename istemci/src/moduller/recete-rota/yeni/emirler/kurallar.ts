@@ -449,7 +449,8 @@ export type EksikKalani =
   | { tur: 'alinmaz' };
 type Onerilen = Extract<EmirOnerileriCevabi['malzeme'], { durum: 'hesaplandi' }>['satirlar'][number];
 const ALIM_ADI: Record<Onerilen['acik'][number]['tur'], string> = { talep: 'talep', siparis: 'sipariş', kalite: 'girişte kalite kararı bekliyor' };
-const acikAlimMetni = (e: MalzemeIhtiyaciSatiri): string => `${e.satinAlma?.asama === 'siparis' ? 'sipariş' : 'talep'} ${e.satinAlma?.no ?? ''}`.trim();
+const acikAlimMetni = (e: MalzemeIhtiyaciSatiri): string => (e.satinAlma === null ? [] : [e.satinAlma, ...(e.satinAlma.digerleri ?? [])])
+  .map((a) => `${a.asama === 'siparis' ? 'sipariş' : 'talep'} ${a.no ?? ''}`.trim()).join(', ');
 const kapsamaNedeni = (e: MalzemeIhtiyaciSatiri, s: Onerilen): string => {
   if (talepAcikMi(e)) return acikAlimMetni(e);
   if (s.acik.length > 0) return s.acik.map((a) => `${ALIM_ADI[a.tur]} ${a.no}`).join(', ');

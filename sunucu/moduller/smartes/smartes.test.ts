@@ -16,7 +16,7 @@ import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim,
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { eskiAcikIste } from './eski-acik/sorgular.ts';
 import { smartesEmirDurumlariCevabi, type SmartesGidenIzlemeCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { ESLESMEMIS_ILETISI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
+import { ESLESMEMIS_ILETISI, GONDERIM_TUR_SINIRI, IS_EMRI_PROJE_METODU, KALITE_AMBAR_KAYNAKLARI, ONAY_ILETILERI, SURE_PARAMETRELERI, TANIM_LISTE_METOTLARI, TANIM_METOTLARI, yasakMetotMu } from './kurallar.ts';
 import type { IsEmriDurumuKaydi } from './kurallar.ts';
 import { aynayiBastanOku } from './yonetim.ts';
 import { kapiDurumu, gonderimTetigiDinleyicisi, gonderimTetiginiSifirla, gonderimTiki, isler } from './isler.ts';
@@ -1039,13 +1039,12 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       sahte.cagrilar.length = 0;
       assert.equal((await gonderimTuru(vt(), turOrtami())).tur, 'islendi');
       assert.equal(sahte.cagrilar.filter((c) => c.metot.startsWith('WorkOrdersCreateUpdate') && c.parametreler['ErpID'] === String(ilk)).length, 0);
-      // 5424: kişinin seçtiği eski iş adlar tutmayınca nedenini yazar; adlar tutunca yeniden seçilince gider.
+      // 5424: adlar tutmayınca neden yazılır ve iş beklemeye girer; kişi yeniden seçince ve adlar tutunca gider.
       const giden = () => ortam!.sahip.tek<{ durum: string; hata: string | null }>('SELECT durum, son_hata AS hata FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
-      assert.equal((await giden())?.durum, 'gonderildi');
+      const yazilan = await giden();
+      assert.equal(yazilan?.durum, 'hata');
+      assert.match(yazilan?.hata ?? '', new RegExp(IS_EMRI_PROJE_METODU));
       await ortam!.sahip.sorgu('INSERT INTO smartes_eski_acik (is_emri_id, istendi) VALUES ($1, now())', [ilk]);
-      await gonderimTuru(vt(), turOrtami());
-      assert.equal((await giden())?.durum, 'hata');
-      assert.ok((await giden())?.hata);
       await vt().tx((db) => eskiAcikIste(db, [ilk!], new Date(simdi)));
       if (projeAdlari !== undefined) sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
       sahte.cagrilar.length = 0;
@@ -1063,6 +1062,47 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       await ortam!.sahip.sorgu("DELETE FROM smartes_tanim_giden WHERE tur = 'proje'");
       sahte.projeler.clear();
       await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [uretimEmriId]);
+    }
+  });
+
+  test('5424: proje metodunun adları tutmazken bekleyen işler tur sınırını doldurmaz; ardından gelen projesiz iş kapanır', async () => {
+    const emirler: { uretimEmriId: number; ilk: number }[] = [];
+    const projeAdlari = sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU]!;
+    const durumlar = async () => (await ortam!.sahip.sorgu<{ durum: string }>(
+      'SELECT durum FROM smartes_giden WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id', [emirler.map((e) => e.ilk)])).map((x) => x.durum);
+    try {
+      assert.equal((await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: true })).statusCode, 200);
+      for (let i = 0; i < GONDERIM_TUR_SINIRI; i++) emirler.push(await emirKur());
+      const ortam1: TurOrtami = { ...turOrtami(), niyetler: new Set() };
+      await gonderimTuru(vt(), ortam1);
+      assert.equal(sahte.cagrilar.filter((c) => c.metot === IS_EMRI_PROJE_METODU && emirler.some((e) => String(e.ilk) === c.parametreler['ErpID'])).length, GONDERIM_TUR_SINIRI);
+      assert.equal((await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: false })).statusCode, 200);
+      for (const e of emirler) await iptalEt(e.uretimEmriId);
+      sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = SERVIS_IS_EMRI_ADLARI;
+      const projesiz = await emirKur();
+      emirler.push(projesiz);
+      await gonderimTuru(vt(), turOrtami());
+      assert.equal((await durumlar()).at(-1), 'gonderildi');
+      await iptalEt(projesiz.uretimEmriId);
+      await gonderimTuru(vt(), turOrtami());
+      assert.deepEqual(await durumlar(), [...Array.from({ length: GONDERIM_TUR_SINIRI }, () => 'hata'), 'kapandi']);
+      // Adlar düzelse de iş bekleme dolmadan yeniden okunmaz; dolunca kimse seçmeden kapanır.
+      sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
+      const onceki = simdi;
+      try {
+        await gonderimTuru(vt(), turOrtami());
+        assert.equal((await durumlar()).filter((d) => d === 'hata').length, GONDERIM_TUR_SINIRI, 'bekleme sürüyor');
+        simdi += 60 * 60_000;
+        await gonderimTuru(vt(), turOrtami());
+        assert.deepEqual(await durumlar(), Array.from({ length: GONDERIM_TUR_SINIRI + 1 }, () => 'kapandi'));
+      } finally { simdi = onceki; }
+    } finally {
+      sahte.wsdlParametreleri[IS_EMRI_PROJE_METODU] = projeAdlari;
+      for (const e of emirler) await iptalEt(e.uretimEmriId).catch(() => undefined);
+      await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [emirler.map((e) => e.ilk)]);
+      await ortam!.sahip.sorgu("DELETE FROM smartes_tanim_giden WHERE tur = 'proje'");
+      sahte.projeler.clear();
+      await istek('POST', '/ayarlar/smartes.proje-gonderimi/degistir', { deger: false });
     }
   });
 
