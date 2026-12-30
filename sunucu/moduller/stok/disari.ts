@@ -108,6 +108,8 @@ export const birakilacakHaller = (...g: Parameters<typeof servis.birakilacakHall
 export const uygunsuzluktanBirak = (...g: Parameters<typeof servis.uygunsuzluktanBirak>): ReturnType<typeof servis.uygunsuzluktanBirak> =>
   akistan(g[0], 'kalite', () => servis.uygunsuzluktanBirak(...g));
 // 5399: defterdeki hareketlerinden uygunsuzluğun kendi ayırdığı (kapanışta bırakılan eksi); lotlarda ayrılmadan kalan; yazılışı farklı aynı lot no.
+// 5629: bu işlemde kırmızıya alınıp üst işin yanında duran ürün, kişiye söylenecek cümleyle.
+export const ustIstekiKirmizilar = (db: Db): Promise<string[]> => servis.ustIstekiKirmizilar(db);
 export const uygunsuzlukAyirmalari = (db: Db, hareketIdler: readonly number[]): Promise<servis.UygunsuzlukAyirmasi[]> => servis.uygunsuzlukAyirmalari(db, hareketIdler);
 export const lotlardaKalan = (db: Db, partiIdler: readonly number[]): Promise<servis.LottaKalan[]> => servis.lotlardaKalan(db, partiIdler);
 // 5385: uygunsuzluğun etkileyebileceği satırlar; lotlar önce uygunsuzlukLotlariniKilitle ile kilitlenir.

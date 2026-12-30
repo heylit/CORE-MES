@@ -40,7 +40,7 @@ import { reworkSecenekleri } from '../rota/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   ayrilanBekleyenPartiMi, birakilacakHaller, firmadakiniRedYap, firmadakiRediBirak, serbestKalanAdet, fasonAcikKaldi, fasonDonusunuIsle, GIRIS_KONTROLU, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, lotlarinGkkSatirlari, lotlarinRedPaylari, type LotunRedi, type RedPayi, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, iadeSatirlari, partilerinIadeSatirlari, uygunsuzlukLotlariniKilitle, uygunsuzluktanBirak,
-  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
+  benzerLotNo, birakilanUrunuAyir, hataliParcaLotuMu, karariBekleyenHataliLotlar, kirmizidanYapilanLotlar, lotlardaKalan, lottanDoganlar, sonStokHareketi, urunuBekleyenIsler, ustIstekiKirmizilar, uygunsuzlukAdaylari, uygunsuzlukAyirmalari, yenidenGirisMetinleri,
 } from '../stok/disari.ts';
 import {
   type FirmadaRetIslemi, muayeneninFasonAdimi, muayeneRetiSerbest,
@@ -533,7 +533,7 @@ async function ayirmaIletisiOku(db: Db, kimlik: string, govde: Govde, ilk: boole
     : kalanlar.filter((k) => k.partiId === partiId));
   const ayrilmayan = miktarBos ? uretimdeki.satirlar.filter((s) => s.kalite !== 'red') : [], ayrilmayanBirimi = basliklar.get(ayrilmayan[0]?.partiId ?? 0)?.birim ?? '';
   return ayirmaIletisi({
-    ilk, ...anahtar, miktar: govde.miktar, uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
+    ilk, ...anahtar, miktar: govde.miktar, ustIstekiler: ayrilanlar.length === 0 ? [] : await ustIstekiKirmizilar(db), uretimde: ayrilmayan.length === 0 ? null : { miktar: topla(ayrilmayan), birim: ayrilmayanBirimi },
     neden: uyan || (anahtar.lotNo === null && anahtar.emirNo === null) ? null : ayrilmayan.length > 0 ? { tur: 'miktar_bos' } : await eslesmemeNedeni(db, anahtar, uretimEmriId),
     emirTaninmadi: uyan && anahtar.emirNo !== null && uretimEmriId === null,
     parcaTaninmadi: uyan && anahtar.parcaNo !== null && (await malzemeNoKoddan(db, anahtar.parcaNo)) === null,

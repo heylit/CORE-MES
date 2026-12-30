@@ -18,7 +18,7 @@ import { duranPay, HEPSI, serbestteniCevir } from './isin-payi.ts';
 import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
 import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './olcum-ayirmasi.ts';
 import { korumali } from './ortak.ts';
-import { besledigiEmreAyir } from './rezerve.ts';
+import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { rettedeRedineYetistir } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
@@ -122,7 +122,7 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
     ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
   if (g.karar === 'onay') await onaylananlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId);
-  iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)));
+  iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)), ...await ustIstekiKirmizilar(db));
   return { uyari: tekSatir(iletiler) };
 }
 // Stokla uzlaştırılmış hesap, sırası bozuk işte stoktaki kaymayı da taşır: ürünün reddi sayımların kendisinden okunur.

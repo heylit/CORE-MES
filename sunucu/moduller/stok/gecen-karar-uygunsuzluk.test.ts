@@ -202,6 +202,38 @@ describe('5401 sonraki adıma geçmiş parçanın uygunsuzluğu (gerçek Postgre
     assert.deepEqual(await urunu(e), [3, 0, 0]);
     await defter();
   });
+  test('5629: stokta başka işin serbest ürünü varken üst emre yalnız kendi parçası, bir kez ayrılır', async () => {
+    const yeni = (): Promise<Emir> => ac({ girdisiz: true, adimlar: 4, opler: [10, 40] }), baskasi = await yeni();
+    await adimaSay(baskasi, 10, 9);
+    await adimaSay(baskasi, 40, 9);
+    for (const [bekler, ...olaylar] of [
+      [true, 'onay 3'], [true, 'uygunsuz 0', 'tamir 0', 'onay 3'], [true, 'uygunsuz 0', 'onay 0', 'tamir 3'], [false, 'uygunsuz 3', 'tamir 3'],
+    ] as const) {
+      const e = await yeni(), ayrilan = await ustEmir(e, 7), n = yeniNo();
+      await adimaSay(e, 10, 3, bekler);
+      await adimaSay(e, 40, 3);
+      assert.equal(await ayrilan(), bekler ? 0 : 3);
+      for (const olay of olaylar) {
+        const [ne, beklenen] = olay.split(' ');
+        if (ne === 'onay') await kararVer(e, 10, 'onay'); else if (ne === 'tamir') await tamir(n); else await uygunsuzlukAc(n, await urunLotu(e));
+        assert.equal(await ayrilan(), Number(beklenen), `${String(bekler)} ${olaylar.join(', ')}: ${olay}`);
+      }
+      await o().sahip.sorgu('DELETE FROM stok_rezerve');
+    }
+    await defter();
+  });
+  test('5629: ham maddesi tanımsız işin sayımı azaltılınca üst işin ayırması da düşer', async () => {
+    const yeni = (): Promise<Emir> => ac({ girdisiz: true, adimlar: 4, opler: [10, 40] }), baskasi = await yeni(), e = await yeni(), ayrilan = await ustEmir(e, 3);
+    await adimaSay(e, 10, 3);
+    await adimaSay(e, 40, 3);
+    // Önceki denemelerin serbest ürünü başka işe ayrılıdır, karşılık olmaz.
+    await o().sahip.sorgu(`INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) SELECT b.malzeme_id, NULL, $1, sum(b.miktar) - 3 FROM stok_bakiye b
+      WHERE b.malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1) AND b.kalite_durumu = 'serbest' AND b.miktar > 0 GROUP BY 1 HAVING sum(b.miktar) > 3`, [baskasi.id]);
+    assert.equal(await ayrilan(), 3);
+    await adimaSay(e, 40, -1);
+    assert.equal(await ayrilan(), 2);
+    await o().sahip.sorgu('DELETE FROM stok_rezerve');
+  });
   // OP 20 sayılmadan OP 30 sayar: 1 sağlam 3 bekleyen parça hem OP 10'da hem ürün olarak görünür.
   const araAdimsiz = async (): Promise<Emir> => {
     const e = await ac({ op30: await istasyon('talasli'), opler: [10, 20, 30] });

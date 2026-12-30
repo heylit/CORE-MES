@@ -78,6 +78,17 @@ export const sonBitisteKalkanAyrilan = (db: Db, emirId: number, neden: string, g
                          - CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM s.statu_id THEN h.miktar ELSE 0 END)
                   FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = s.malzeme_id AND h.zaman > s.zaman), 0)) AS miktar FROM s)
    SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", miktar::text AS miktar FROM n WHERE miktar > 0 ORDER BY 1, 2 NULLS FIRST`, [emirId, neden, geriNedeni]);
+// 5629: malzemenin üretilmiş ve kullanılabilir (serbest, şartlı) stoğu, üreten iş başına.
+export const isinSaglamUrunleri = (db: Db, malzemeId: number): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
+  `SELECT p.uretim_emri_id::int AS "uretimEmriId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+    WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0 AND p.uretim_emri_id IS NOT NULL
+    GROUP BY 1 ORDER BY 1`, [malzemeId]);
+// 5629: işlere alt parçadan kendiliğinden ayrılan net miktar (düşülenler çıkmış).
+export const kendiligindenAyrilan = async (db: Db, malzemeId: number, emirIdler: readonly number[], ayirma: string, dusmeler: readonly string[]): Promise<string> =>
+  (await db.tek<{ miktar: string }>(
+    `SELECT COALESCE(sum(CASE WHEN tur = 'ayir' THEN miktar ELSE -miktar END), 0)::text AS miktar FROM stok_rezerve_kaydi
+      WHERE malzeme_id = $1 AND statu_id IS NULL AND uretim_emri_id = ANY($2::int[]) AND ((tur = 'ayir' AND neden = $3) OR (tur = 'kaldir' AND neden = ANY($4::text[])))`,
+    [malzemeId, [...emirIdler], ayirma, [...dusmeler]]))!.miktar;
 // 5023: işlenmiş hâlde ayrılıp emir kapanınca kendiliğinden bırakılan miktar. Bitişi geri alınınca geri yazılan (5098) düşülür; boşta kalmayan
 // kısmı yine bırakılmış sayılır.
 export const emirlerinKapanistaBirakilani = (

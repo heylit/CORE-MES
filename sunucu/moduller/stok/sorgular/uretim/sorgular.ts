@@ -942,6 +942,19 @@ export const kaliteNetleri = (
             bool_or(a.m > 0 AND NOT a.tasima) AS yerinde
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $3 AND NOT ${HATALI_PAYI_SQL('a.parti')} GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[malzemeId], statuId, kalite]);
+// 5629: bu işlemde kırmızıya alınan statüsüz ürün, durduğu yer ve lotunu üreten işle.
+export const simdiKirmiziOlanUrunler = (db: Db): Promise<{ malzemeId: number; konumId: number; uretenEmirId: number; miktar: string }[]> => db.sorgu(
+  `SELECT h.malzeme_id AS "malzemeId", h.hedef_konum_id AS "konumId", p.uretim_emri_id AS "uretenEmirId", sum(h.miktar)::text AS miktar
+     FROM stok_hareket_fisi f JOIN stok_hareket_fisi_satiri s ON s.fis_id = f.id JOIN stok_hareketi h ON h.id = s.hareket_id JOIN stok_parti p ON p.id = h.parti_id
+    WHERE f.islem_kimligi = pg_current_xact_id() AND h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL
+      AND h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu <> 'red' AND p.uretim_emri_id IS NOT NULL
+    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
+// 5629: işe taşınarak verilmiş ve henüz kullanılmamış statüsüz malzeme, kalitesi ne olursa olsun; ona yola çıkan da içinde. burada: verilen konumdaki.
+export const iseVerilen = async (db: Db, malzemeId: number, uretimEmriId: number, konumId: number): Promise<{ hepsi: string; burada: string }> => (await db.tek<{ hepsi: string; burada: string }>(
+  `WITH y AS (SELECT a.konum, sum(a.m) AS net FROM (${EMIRLI_AKIS_SQL}) a WHERE a.emir = $2 AND a.statu IS NULL AND a.id IS NOT NULL GROUP BY a.konum HAVING sum(a.m) > 0)
+   SELECT (COALESCE((SELECT sum(y.net) FROM y), 0) + COALESCE((SELECT sum(t.miktar) FROM stok_teslim t
+             WHERE t.malzeme_id = ANY($1::int[]) AND t.uretim_emri_id = $2 AND t.statu_id IS NULL AND t.durum = 'yolda'), 0))::text AS hepsi,
+          COALESCE((SELECT y.net FROM y WHERE y.konum = $3), 0)::text AS burada`, [[malzemeId], uretimEmriId, konumId]))!;
 // 5401: işin hareketlerine göre her hâlde kalan (giren eksi çıkan), yer ve kalite ayırmadan, yoldaki içinde. Yazılmadan sayılan adımın hâlinde sıfırın altındadır.
 export const isinHalNetleri = (db: Db, emirler: readonly number[], malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null; net: string }[]> =>
   db.sorgu(
