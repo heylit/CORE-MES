@@ -8,7 +8,7 @@ import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { DERS_KATEGORI_ADI, useParcaOgrenilenleri } from './Ogrenilenler.tsx';
 
 // 4320 D3: "uygulanmalı" not emri durdurmaz (Uyarıyla geç); okuyan "Okudum" der, kişi ve zaman izde kalır. Okunmayan not emir
-// sayfasında uyarı olarak durur. Bilgi notları yalnız sayılır, ayrıntısı Parça geçmişi sekmesindedir. D4: Üretim Terminali'nde aynı
+// sayfasında uyarı olarak durur. Bilgi notları yalnız sayılır, ayrıntısı Kayıtlar sekmesinde, parçanın önceki emirlerindedir. D4: Üretim Terminali'nde aynı
 // şerit iş emrinin OP'sine (ve OP'siz notlara) daralır; orada onay o işi üretenindir.
 export const dersSeridiAnahtari = (emirId: number, isEmriId: number | null = null) => ['uretim-emirleri', 'ders-seridi', emirId, isEmriId] as const;
 const seritAdresi = (emirId: number, isEmriId: number | null): string =>
@@ -32,7 +32,7 @@ export function EmirDersSeridi({ emirId, isEmriId = null, gecmisAc }: { emirId: 
   const [mesgul, mesgulYaz] = useState(false);
   const [hata, hataYaz] = useState<string | null>(null);
   const veri = seritSorgusu.data;
-  // Şerit okunamazsa emir sayfası onsuz çalışır; notlar Parça geçmişi sekmesinde yine görünür.
+  // Şerit okunamazsa emir sayfası onsuz çalışır; notlar Kayıtlar sekmesinde yine görünür.
   if (veri === undefined) return null;
   const toplam = veri.uygulanmali.length + veri.bilgiSayisi;
   if (toplam === 0) return null;
@@ -56,7 +56,7 @@ export function EmirDersSeridi({ emirId, isEmriId = null, gecmisAc }: { emirId: 
             {bekleyen.length > 0 && veri.onaylayabilir && (
               <Dugme tur="birincil" simge="check" yukleniyor={mesgul} onClick={() => { void onayla(); }}>Okudum, uygulanacak</Dugme>
             )}
-            {gecmisAc !== undefined && <Dugme simge="clock" onClick={gecmisAc}>Parça geçmişi</Dugme>}
+            {gecmisAc !== undefined && <Dugme simge="clock" onClick={gecmisAc}>Önceki emirler</Dugme>}
           </>
         )}
       >
@@ -70,7 +70,7 @@ export function EmirDersSeridi({ emirId, isEmriId = null, gecmisAc }: { emirId: 
             ))}
           </ul>
         )}
-        {veri.bilgiSayisi > 0 && <p><small>{`${String(veri.bilgiSayisi)} bilgi notu emrin Parça geçmişi sekmesinde.`}</small></p>}
+        {veri.bilgiSayisi > 0 && <p><small>{`${String(veri.bilgiSayisi)} bilgi notu emrin Kayıtlar sekmesinde, bu parçanın önceki emirlerinde.`}</small></p>}
         {hata !== null && <p role="alert">{hata}</p>}
       </Bant>
     </section>
@@ -114,7 +114,7 @@ export function AcilisDersSeridi({ dersler }: { dersler: AcilisDersleri }) {
           </div>
         ))}
         {eksik > 0 && <p><small>İşaretlenmeyen not emri durdurmaz; emir sayfasında okunmamış uyarısı olarak kalır.</small></p>}
-        {bilgiSayisi > 0 && <p><small>{`${String(bilgiSayisi)} bilgi notu emrin Parça geçmişi sekmesinde.`}</small></p>}
+        {bilgiSayisi > 0 && <p><small>{`${String(bilgiSayisi)} bilgi notu emrin Kayıtlar sekmesinde, bu parçanın önceki emirlerinde.`}</small></p>}
       </Bant>
     </section>
   );

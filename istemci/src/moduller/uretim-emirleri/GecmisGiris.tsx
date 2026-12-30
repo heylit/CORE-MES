@@ -225,19 +225,6 @@ export function GecmisGirisPenceresi({ emirId, emirNo, adet }: { emirId: number;
   );
 }
 
-// Emrin son geçmiş girişi (özet kutusundaki "Son hareket" için); şeritle aynı sorguyu paylaşır.
-export function useSonGecmisGiris(emirId: number, etkin: boolean): { zaman: string; giren: string } | null {
-  const d = useQuery({
-    queryKey: anahtarlar.adimli(emirId),
-    queryFn: () => api.get<AdimliEmirCevabi>(`/adimli-emirler/${String(emirId)}`),
-    enabled: etkin,
-  });
-  return (d.data?.emir.isEmirleri ?? []).reduce<{ zaman: string; giren: string } | null>((s, a) => {
-    const g = a.gecmisGiris;
-    return g == null || (s !== null && s.zaman >= g.zaman) ? s : { zaman: g.zaman, giren: g.giren.ad };
-  }, null);
-}
-
 // Üretim aralığı girişin tarihinden; adım tarihi girilmediyse iş emrinin zamanından (emrin genel aralığıyla dolmuştur).
 const gunMetni = (tarih: string | null, an: string | null): string | null =>
   tarih !== null ? tarihMetni(tarih) : an !== null ? tarihSaatMetni(an).slice(0, 10) : null;

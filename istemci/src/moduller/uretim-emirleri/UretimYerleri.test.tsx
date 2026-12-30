@@ -210,7 +210,7 @@ describe('Emirde iç ve dış üretim', () => {
     const gkk = adim(25, { ad: 'GKK (otomatik)', tur: 'ek', ekAciklama: 'Otomatik GKK', tip: { id: 9, ad: 'Giriş kalite kontrol', kod: 'GKK' } });
     sunucuKur(OKUYUCU, yollar([adim(10), FASONDA, gkk, adim(30, { tur: 'ek', ekAciklama: 'Elle ek' })]));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     expect(within(tablo).getAllByText('Otomatik GKK')).toHaveLength(1);
     expect(within(within(tablo).getByText('Otomatik GKK').closest('tr')!).getByText('GKK (otomatik)')).toBeTruthy();
   });
@@ -269,12 +269,17 @@ describe('Emirde iç ve dış üretim', () => {
     await waitFor(() => { expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: 4 }); });
   });
 
-  it('3039: Reçete ve Rota\'yı okuyamayan kişinin emir sayfası salt okunurdur; yazma yetkisi olana da düğme çıkmaz', async () => {
-    const istekler = sunucuKur(YAZAR, yollar([adim(10), FASONDA]));
+  it("3039: Reçete ve Rota'yı okuyamayan kişi adım ekleyemez ve kaldıramaz; iş emri işlemleri kendi yetkisiyle durur, okuyucuda menü yok", async () => {
+    sunucuKur(YAZAR, yollar([adim(10), FASONDA]));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
-    await within(tablo).findByText('Adım 10');
-    expect(within(tablo).queryByRole('button', { name: /işlemleri/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'OP 10 Adım 10 işlemleri' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['İş emrini düzenle', 'Fasona al']);
+    expect(screen.queryByRole('button', { name: 'Adım ekle' })).toBeNull();
+    cleanup();
+    const istekler = sunucuKur(OKUYUCU, yollar([adim(10), FASONDA]));
+    ac(ekran, '/uretim-emirleri/3');
+    await screen.findByText(/Deneme kaplama/);
+    expect(screen.queryByRole('button', { name: /işlemleri$/ })).toBeNull();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
@@ -303,7 +308,7 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
       adim(40, { kararBekliyor: 0, dal: null }),
     ]));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     const satirlar = (await within(tablo).findAllByRole('row')).slice(1);
     expect(within(satirlar[0]!).getByText('K1')).toBeTruthy();
     expect(within(satirlar[0]!).getByText('DNM-ALT · rotada OP 10')).toBeTruthy();
@@ -321,7 +326,7 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
       adim(40, { durum: 'calisiyor', eksikAltParcalar: [alt] }),
     ]));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     const satirlar = (await within(tablo).findAllByRole('row')).slice(1);
     expect(within(satirlar[1]!).getByText('Alt parça bekleniyor: K1 DNM-ALT')).toBeTruthy();
     expect(within(satirlar[0]!).queryByText(/Alt parça bekleniyor/)).toBeNull();
@@ -342,9 +347,11 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
       'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: 2, serbest: 6, sartli: 1, red: 1, son: { kisiAd: 'Deneme Kalite', zaman: '2026-10-07T10:00:00+00:00' } }),
     }));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
     expect(await within(tablo).findByText("Dönüş GKK'da: 2 adet")).toBeTruthy();
-    expect(within(tablo).getByText(/GKK: kabul 7 \(şartlı 1\), red 1 · Deneme Kalite/)).toBeTruthy();
+    fireEvent.click(await within(tablo).findByRole('button', { name: /OP 20 .*: durum/ }));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(await pencere.findByText(/GKK: kabul 7 \(şartlı 1\), red 1 · Deneme Kalite/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('/fason/30/ozet'))).toBe(false);
   });
 
@@ -354,10 +361,12 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
       'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: 3, serbest: 0, sartli: 0, red: 0, redDonen: 2, ncrSerbest: 1, son: null }),
     }));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
-    expect(await within(tablo).findByText('Red döndü: 2 adet')).toBeTruthy();
-    expect(within(tablo).getByText('Uygunsuzluk kararıyla serbest: 1 adet')).toBeTruthy();
-    expect(within(tablo).queryByText(/GKK: kabul/)).toBeNull();
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
+    fireEvent.click(await within(tablo).findByRole('button', { name: /OP 20 .*: durum/ }));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(await pencere.findByText('Red döndü: 2 adet')).toBeTruthy();
+    expect(pencere.getByText('Uygunsuzluk kararıyla serbest: 1 adet')).toBeTruthy();
+    expect(pencere.queryByText(/GKK: kabul/)).toBeNull();
   });
 
   it('4477: özet adedi okunamadıysa sayı uydurulmaz, "bilinmiyor" yazar', async () => {
@@ -366,8 +375,10 @@ describe('İzleme ayrıntısında adım durumu (1787c)', () => {
       'GET /kalite-merkezi/giris/fason/20/ozet': () => json(200, { bekleyenAdet: null, serbest: null, sartli: 1, red: null, son: { kisiAd: 'Deneme Kalite', zaman: '2026-10-07T10:00:00+00:00' } }),
     }));
     ac(ekran, '/uretim-emirleri/3');
-    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
-    expect(await within(tablo).findByText(/GKK: kabul bilinmiyor \(şartlı 1\), red bilinmiyor/)).toBeTruthy();
-    expect(within(tablo).queryByText(/Dönüş GKK'da/)).toBeNull();
+    const tablo = await screen.findByRole('table', { name: 'İş emirleri' });
+    fireEvent.click(await within(tablo).findByRole('button', { name: /OP 20 .*: durum/ }));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(await pencere.findByText(/GKK: kabul bilinmiyor \(şartlı 1\), red bilinmiyor/)).toBeTruthy();
+    expect(screen.queryByText(/Dönüş GKK'da/)).toBeNull();
   });
 });

@@ -6,7 +6,8 @@ test.use({ hesap: 'ornek.yonetici' });
 
 // Dört temada, verilen yerdeki her tonun yazı karşıtlığı: ataların zeminleri üst üste binmiş hâliyle ölçülür. Ölçü rozeti yere eklenir ve
 // kaldırılır, böylece yerin kendi kuralları (değişen mürekkep, seçili zemin) da sınanır. 4,5'in altında kalanlar döner.
-const okunmayanlar = (yer: Locator) => yer.evaluate((kutu) => {
+// `kendiYazisi`: yerde rozet yoksa (iş emri süzgeci) yerin kendi yazısı ölçülür.
+const okunmayanlar = (yer: Locator, kendiYazisi = false) => yer.evaluate((kutu: HTMLElement, kendi) => {
   const kok = document.documentElement;
   const tuval = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const parlaklik = (renkler: string[]) => {
@@ -20,16 +21,18 @@ const okunmayanlar = (yer: Locator) => yer.evaluate((kutu) => {
     for (const yuksek of [false, true]) {
       kok.dataset.theme = tema;
       kok.toggleAttribute('data-kontrast', yuksek);
-      for (const ton of ['bilgi', 'tamam', 'uyari', 'hata', 'pasif']) {
-        const rozet = document.createElement('span');
-        rozet.className = `tc-rozet tc-rozet-${ton}`;
-        rozet.textContent = 'Ölçü';
+      for (const ton of kendi ? ['yazı'] : ['bilgi', 'tamam', 'uyari', 'hata', 'pasif']) {
+        const rozet = kendi ? kutu : document.createElement('span');
         rozet.style.transition = 'none';
-        kutu.append(rozet);
+        if (!kendi) {
+          rozet.className = `tc-rozet tc-rozet-${ton}`;
+          rozet.textContent = 'Ölçü';
+          kutu.append(rozet);
+        }
         const zeminler: string[] = [];
         for (let e: Element | null = rozet; e; e = e.parentElement) zeminler.unshift(getComputedStyle(e).backgroundColor);
         const [koyu = 0, acik = 0] = [parlaklik(zeminler), parlaklik([...zeminler, getComputedStyle(rozet).color])].sort((x, y) => x - y);
-        rozet.remove();
+        if (!kendi) rozet.remove();
         sayi += 1;
         const oran = (acik + 0.05) / (koyu + 0.05);
         if (oran < 4.5) sonuc.push(`${tema}${yuksek ? ' yüksek karşıtlık' : ''} ${ton} ${oran.toFixed(2)}`);
@@ -37,7 +40,7 @@ const okunmayanlar = (yer: Locator) => yer.evaluate((kutu) => {
     }
   }
   return { sayi, sonuc };
-});
+}, kendiYazisi);
 
 test('panelde ve sayfa zemininde her ton okunur', async ({ page, ac }) => {
   await ac('/kalibrasyon');
@@ -63,14 +66,14 @@ test('üretim terminalinin üst çubuğunda her ton okunur', async ({ page, ac }
   expect(await okunmayanlar(rozet.locator('..'))).toEqual({ sayi: 20, sonuc: [] });
 });
 
-test('emrin adım özetinde seçili sayacın yazısı her tonda okunur', async ({ page, ac }) => {
+test('emrin iş emri süzgecinde seçili sayacın yazısı her temada okunur', async ({ page, ac }) => {
   await ac('/uretim-emirleri');
   await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
-  const sayac = page.getByRole('list', { name: 'Adım özeti' }).getByRole('button').first();
+  const sayac = page.locator('.tc-iet-suzgec').getByRole('button').first();
   await sayac.click();
   await expect(sayac).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(0, 0);
-  expect(await okunmayanlar(sayac)).toEqual({ sayi: 20, sonuc: [] });
+  expect(await okunmayanlar(sayac, true)).toEqual({ sayi: 4, sonuc: [] });
 });
 
 test('Kalite Merkezi formunda bulunulan adımın eksik sayısı okunur', async ({ page, ac }) => {

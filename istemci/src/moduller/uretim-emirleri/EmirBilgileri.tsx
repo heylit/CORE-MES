@@ -1,10 +1,12 @@
-import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
-import type { EmirRotasi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { KAPANIS_SONUCU, emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import type { AdimliEmirAyrintisi, EmirAyrintiCevabi, EmirRotasi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BilgiListesi, Rozet, Tablo, type BilgiSatiri, type Sutun } from '../../ortak/arayuz/index.ts';
+import { ONCELIK_ADI } from './EmirDuzenle.tsx';
+import { partiMetni } from './EmirUstu.tsx';
 import { gunMetni, parcaRevMetni, planBitisiMetni, zamanMetni } from './gorunum.ts';
 import { useParcaRevizyonlari } from './ParcaRevizyonuSeridi.tsx';
 
-// 4484, 4710: "Emir bilgileri" sekmesi. Emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça
+// 4484, 4710: "Bilgi" sekmesi. Emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça
 // tarafında geçerli olan kartın yayındaki çizimidir; okuma ParcaRevizyonuSeridi'ninkiyle aynıdır (aynı anahtar, tek istek). Yalnız gösterir; emir değişmez.
 interface RevizyonSatiri { kalem: string; emirde: string; simdi: string | null; guncel: boolean | null }
 
@@ -23,15 +25,18 @@ const revizyonSutunlari: Sutun<RevizyonSatiri>[] = [
 ];
 
 // Emir bilgileri formu: emrin künyesi. Revizyon farkı altındaki tabloda yazılır.
-function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
+interface BilgiGirdisi { emir: IzlemeEmri; adimli?: AdimliEmirAyrintisi | undefined; veri?: Pick<EmirAyrintiCevabi, 'partiOzeti' | 'kolHurdasi'> | undefined }
+function bilgiSatirlari({ emir, adimli, veri }: BilgiGirdisi): BilgiSatiri[] {
   const r = emir.rota;
   return [
     ['Malzeme', <><b>{emir.parcaNo}</b> {emir.parcaAd}</>],
     ['Parça revizyonu', emir.parcaRevizyonu === undefined ? null : emir.parcaRevizyonu === null && emir.parcaCizimRevizyonId == null ? 'Seçilmemiş' : emrinParcaRevYazisi(emir)],
     ['Rota', r === undefined ? null : r === null ? 'Rotasız' : r.ad],
     ['Rota revizyonu', r == null ? null : `Rev ${r.harf}${r.yururlugeAlma === null ? '' : ` · yürürlük ${zamanMetni(r.yururlugeAlma) ?? ''}`}`],
-    ['Emir adedi', String(emir.adet)],
-    ['İstasyon', emir.istasyon?.ad ?? null],
+    ['Emir adedi', emir.ustKayit === true ? partiMetni(veri?.partiOzeti) : String(emir.adet)],
+    ...(adimli === undefined ? [] : [['Öncelik', ONCELIK_ADI[adimli.oncelik]] satisfies BilgiSatiri]),
+    ['İstasyon', emir.ustKayit === true ? 'Partilerde' : emir.istasyon?.ad ?? null],
+    ...(veri?.kolHurdasi == null ? [] : [['Kollardaki hurda', String(veri.kolHurdasi)] satisfies BilgiSatiri]),
     // 4702: hesaplanan gün planın bitişidir; sipariş termini yalnız bilgidir, emrin teslimiyle aynı olsa da ayrı adla yazılır.
     ['Planlanan bitiş', planBitisiMetni(emir)],
     ['Sipariş termini', emir.musteriTermini == null ? null : gunMetni(emir.musteriTermini)],
@@ -40,10 +45,13 @@ function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
     ['Açılış', zamanMetni(emir.acilma)],
     ['Başlama', zamanMetni(emir.baslama)],
     ['Bitiş', zamanMetni(emir.bitis)],
+    ...(emir.kapanisSonucu ? [['Kapanış', KAPANIS_SONUCU[emir.kapanisSonucu].etiket] satisfies BilgiSatiri] : []),
+    ...(emir.birlestigiEmir ? [['Birleştiği emir', emir.birlestigiEmir.emirNo] satisfies BilgiSatiri] : []),
+    ...(emir.iptal === null ? [] : [[emir.birlestigiEmir ? 'Birleşme' : 'İptal', zamanMetni(emir.iptal)] satisfies BilgiSatiri]),
   ];
 }
 
-export function EmirBilgileri({ emir }: { emir: IzlemeEmri }) {
+export function EmirBilgileri({ emir, adimli, veri }: BilgiGirdisi) {
   const { data } = useParcaRevizyonlari(emir.id, emir.malzemeNo ?? null, emir.parcaRevizyonu !== undefined);
   const kartta = data === undefined ? undefined : data.revizyonlar.find((r) => r.revizyonId === data.varsayilanRevizyonId) ?? null;
   const tabloSatirlari = [
@@ -59,7 +67,7 @@ export function EmirBilgileri({ emir }: { emir: IzlemeEmri }) {
   );
   return (
     <section className="tc-emir-bilgi" aria-label="Emir bilgileri">
-      <div className="tc-emir-bilgi-form"><BilgiListesi satirlar={bilgiSatirlari(emir)} /></div>
+      <div className="tc-emir-bilgi-form"><BilgiListesi satirlar={bilgiSatirlari({ emir, adimli, veri })} /></div>
       {tablo}
     </section>
   );

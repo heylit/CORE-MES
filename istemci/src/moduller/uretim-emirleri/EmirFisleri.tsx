@@ -214,3 +214,36 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
     </>
   );
 }
+
+// Malzeme sekmesinin altında durur (5660): fişler ve MRP hesabı bölüm ekrana yaklaşınca okunur. `git`: eski "Fişler" adresinden gelen kişi doğrudan buraya iner.
+export function EmirFisleriBolumu({ git, ...o }: { emirId: number; emirNo: string; mrpGorur: boolean; git: boolean }) {
+  const bolum = useRef<HTMLElement>(null);
+  const [gorundu, gorunduYaz] = useState(() => git || typeof IntersectionObserver !== 'function');
+  useEffect(() => {
+    const el = bolum.current;
+    if (gorundu || el === null) return undefined;
+    const g = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { gorunduYaz(true); g.disconnect(); } }, { rootMargin: '200px' });
+    g.observe(el);
+    return () => { g.disconnect(); };
+  }, [gorundu]);
+  // Üstteki malzeme bölümleri sonradan dolup aşağı iter; kişi kendisi kaydırana kadar bölüm görünür alanda tutulur.
+  useEffect(() => {
+    const el = bolum.current;
+    if (!git || el === null) return undefined;
+    const insin = () => { el.scrollIntoView?.({ block: 'start' }); };
+    insin();
+    if (typeof ResizeObserver !== 'function' || el.parentElement === null) return undefined;
+    const g = new ResizeObserver(insin);
+    for (const c of el.parentElement.children) if (c !== el) g.observe(c);
+    const birak = () => { g.disconnect(); };
+    const olaylar = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    for (const o1 of olaylar) window.addEventListener(o1, birak, { once: true, passive: true });
+    return () => { birak(); for (const o1 of olaylar) window.removeEventListener(o1, birak); };
+  }, [git]);
+  return (
+    <section ref={bolum} className="tc-emir-bolum-adim tc-emir-fis-bolumu" aria-label="Fişler">
+      <h3 className="tc-emir-bolum">Fişler</h3>
+      {gorundu && <EmirFisleri {...o} />}
+    </section>
+  );
+}

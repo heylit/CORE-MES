@@ -123,8 +123,6 @@ test('devralınan emir: SmartES sayımı durdurulur, geçmişte devralma görün
   await expect(page.getByText('CORE yönetiyor, SmartES sayıyor').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await resim(page, 'al-baslik');
-  // Telefonda adımın SmartES rozeti kart açılınca görünür.
-  if (test.info().project.name === 'g360') await page.getByRole('button', { name: 'Aç: OP 10' }).click();
   await adimRozeti(page).scrollIntoViewIfNeeded();
   await resim(page, 'al-adim-rozeti');
   await islem(page, 'SmartES sayımını değiştir');

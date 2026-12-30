@@ -140,8 +140,7 @@ test.describe('5526 kaynağında muayene', () => {
 
     await ac('/uretim-emirleri');
     await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
-    await expect(page.getByRole('region', { name: 'Adımlar ve hazırlık' })).toBeVisible();
-    await page.goto(`${page.url().split('?')[0]!}?op=20`);
+    await page.getByRole('button', { name: /^OP 20 kontrol listesi: / }).click();
     await kararlariGor(page.getByRole('region', { name: 'OP 20 muayene kararları' }).filter({ visible: true }));
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek(page, bilgi, 'emir', yazi);

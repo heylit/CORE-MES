@@ -7,8 +7,6 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
-const tarihMetni = (t: string | null): string => (t === null ? '—' : t.split('-').reverse().join('.'));
-
 // UE-TB (3244 b): sipariş kaleminden açılan emrin teslimi kalem terminine bağlıdır; elle değişen teslim bağı koparır,
 // "Termine bağla" başlamamış emirde geri bağlar. Kalemsiz emirde görünmez.
 export function TeslimBagi({ emirId }: { emirId: number }) {
@@ -31,14 +29,13 @@ export function TeslimBagi({ emirId }: { emirId: number }) {
   if (e === undefined || e.siparisSatiriId == null) return null;
   const baslamamis = !e.arsiv && (e.durum === 'taslak' || e.durum === 'planli');
   return (
-    <p className="tc-emir-teslim-bagi">
-      <span>{`Teslim ${tarihMetni(e.teslim)}`}</span>
+    <span className="tc-emir-teslim-bagi">
       {e.teslimBagli === true
         ? <Rozet ton="pasif" gorunum="cizgi">Sipariş terminine bağlı</Rozet>
         : <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet>}
       {e.teslimBagli !== true && yazar && baslamamis && (
         <Dugme simge="route" yukleniyor={bagla.isPending} onClick={() => { bagla.mutate(e.surum); }}>Termine bağla</Dugme>
       )}
-    </p>
+    </span>
   );
 }

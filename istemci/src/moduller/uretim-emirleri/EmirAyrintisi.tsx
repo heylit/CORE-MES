@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { bekleyenHataliMetni, emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { EmirAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
-import type { AdetDegisimiOlayi, BekleyenHatali, Bekletme, BekletmeOlayi, EmirAyrintiCevabi, EmirIlerlemesi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimListesi, Dugme, DurumKutusu, Kart, Menu, Rozet, Sekmeler, Simge, Tablo, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
-import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import type { AdetDegisimiOlayi, BekletmeOlayi, EmirAyrintiCevabi, UretimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AcilirBolum, AdimListesi, Dugme, DurumKutusu, Kart, Menu, Rozet, Sekmeler, Tablo, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
@@ -13,26 +12,26 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { DevreyeKayitlari, useSmartesDevri, YonetimKayitlari } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
-import { StokTamamlama } from './StokTamamlama.tsx';
-import { TeslimBagi } from './TeslimBagi.tsx';
+import { StokTamamlama, stokTamamlanir } from './StokTamamlama.tsx';
 import { BeslemeBagi } from './BeslemeBagi.tsx';
 import { EmrinTerminOnerisi } from './TerminOnerisi.tsx';
-import { EmirFisleri } from './EmirFisleri.tsx';
+import { EmirFisleriBolumu } from './EmirFisleri.tsx';
 import { stokOkur } from './refakat.ts';
 import { UretimYerleri } from './UretimYerleri.tsx';
-import { useAdimSatirEki, type AdimSatirEki } from './AdimSatiri.tsx';
-import { AdimTablosu, type AdimTablosuYuvasi } from './AdimTablosu.tsx';
+import { useAdimSatirEki } from './AdimSatiri.tsx';
+import type { AdimTablosuYuvasi } from './AdimTablosu.tsx';
+import { IsEmriTablosu } from './IsEmriTablosu.tsx';
+import { AsamaCubugu, Kunye, UyariBandi } from './EmirUstu.tsx';
+import { emirDurumHucresi } from './emir-sutunlari.tsx';
 import { SmartesEmirBasligi, emriYoneten } from './SmartesRozeti.tsx';
 import { Ilerleme } from './Ilerleme.tsx';
 import { Iplik } from './Iplik.tsx';
-import { SonDurumOzeti } from './SonDurum.tsx';
-import { BeklemeSeridi, BekletPenceresi, KatilanHurdaSeridi, MusteriOnayiSeridi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
+import { BeklemeSeridi, BekletPenceresi, KatilanHurdaSeridi, MusteriOnayiSeridi, beklemeNedeni, useBekletOgesi } from './Bekletme.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
-import { BilgiSeridi } from './BilgiSeridi.tsx';
 import { EmirBilgileri } from './EmirBilgileri.tsx';
-import { EmirDuzenle } from './EmirDuzenle.tsx';
+import { EmirDuzenle, ONCELIK_ADI } from './EmirDuzenle.tsx';
 import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
-import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
+import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { UretimAkisi } from './UretimAkisi.tsx';
@@ -43,12 +42,10 @@ import { TelafiBagi, useTelafiEksigi, useTelafiOgesi } from './Telafi.tsx';
 import { IsAcmaPenceresi } from './is-acma/IsAcmaPenceresi.tsx';
 import { useIsAcmaOgeleri } from './is-acma/ogeler.ts';
 import { useIsAcmaTurleri, type IsAcmaTuru, type IsAcmaYuvalari } from './is-acma/ortak.tsx';
-import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumRozetleri, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni, type ListedenGelis } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, kayitAdedi, kayitKisisi, kayitNedeni, zamanMetni, type ListedenGelis } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
 import './emir-sayfasi.css';
-
-type Emir = EmirAyrintiCevabi['emir'];
 
 // Kayıt defteri üretim kayıtlarını ve bekletme olaylarını (3050 a, "Bekletildi", "Devam etti") birlikte, zamana göre gösterir.
 type DefterSatiri = { tur: 'kayit'; k: UretimKaydi } | { tur: 'bekletme'; b: BekletmeOlayi } | { tur: 'adet'; a: AdetDegisimiOlayi };
@@ -70,7 +67,7 @@ const defterSatirlari = (v: EmirAyrintiCevabi): DefterSatiri[] => {
     .map((s, i) => ({ s, i })).sort((a, b) => Date.parse(defterZamani(a.s)) - Date.parse(defterZamani(b.s)) || a.i - b.i).map((x) => x.s);
 };
 
-// Emir sayfası (3039, 4710): üstte kimlik, bilgi şeridi, yaşam döngüsü ve ilerleme; altta uyarılar ve sekmeler. Her bilgi tek yerde durur: adımlar yalnız "Adımlar"
+// Emir sayfası (3039, 5660): üstte kimlik ve tek satır künye, yalnız varsa uyarılar, altta dört sekme. Her bilgi tek yerde durur: adımlar yalnız "İş emirleri"
 // sekmesindedir. Emri değiştiren parçalar (işlemler, adım listesi, malzeme) üstteki modülden parametre olarak gelir (ADR 0006); verilmezse
 // sayfa salt okunurdur ve adımlar emrin kendi ilerlemesinden çizilir.
 export interface EmirParcalari {
@@ -82,166 +79,25 @@ export interface EmirParcalari {
   // Adım tablosunu (statü, hazırlık, ayrıntı) bu modül çizer (3581); üstteki modül kendi adım satırlarıyla `tablo`yu çağırır.
   adimlar: (emirId: number, tablo: AdimTablosuYuvasi) => ReactNode;
   malzeme: (emirId: number) => ReactNode;
+  // Üstteki modülün uyarıları (rota farkı, teslim takvimi, açık kapanış); işi durduranı ayrı istenir, uyarı bandında katlanmaz.
+  uyarilar?: (emirId: number, tur: 'durduran' | 'oteki') => ReactNode;
   // 4710: emir bu modülde düzenlenince üstteki modülün aynı emri okuyan önbelleği yenilenir.
   yenile?: () => void;
   // Emre bağlı iş açma penceresinin bu modülde çizilemeyen parçaları (ek adım, rework adımı).
   isAcma?: IsAcmaYuvalari;
 }
 const PARCASIZ: IsAcmaYuvalari = {};
+const NORMAL = 3;
 
-type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar' | 'gecmis' | 'bilgi';
-const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar', 'gecmis', 'bilgi'];
-
-// Yaşam döngüsü: emir bu sırayla ilerler; iptal yan yoldur. "Kapanış onayı" üretimi biten emrin kalite ve müdür onayıdır (1082 a).
-type AsamaAdi = 'taslak' | 'planli' | 'uretimde' | 'bitti' | 'kapanis' | 'kapandi';
-const ASAMALAR: readonly { ad: AsamaAdi; baslik: string; simge: SimgeAdi }[] = [
-  { ad: 'taslak', baslik: 'Taslak', simge: 'edit' },
-  { ad: 'planli', baslik: 'Planlı', simge: 'calendar' },
-  { ad: 'uretimde', baslik: 'Üretimde', simge: 'play' },
-  { ad: 'bitti', baslik: 'Üretimi bitti', simge: 'flag' },
-  { ad: 'kapanis', baslik: 'Kapanış onayı', simge: 'clipboard-check' },
-  { ad: 'kapandi', baslik: 'Kapandı', simge: 'check' },
-];
-
-// Şu anki aşamanın sırası; kapanmış emirde hepsi geçilmiştir (ASAMALAR.length).
-export function asamaSirasi(e: Pick<Emir, 'durum'> & { kapanisSonucu?: string | null } & { bekleyenHatali?: BekleyenHatali | undefined }): number {
-  switch (e.durum) {
-    case 'taslak': return 0;
-    case 'planli': return 1;
-    case 'basladi': return 2;
-    // Hatalı parçası sonuçlanmamış emir kapanış onayına düşmez.
-    case 'bitti': return e.kapanisSonucu ? ASAMALAR.length : e.bekleyenHatali ? 3 : 4;
-    case 'iptal': return -1;
-  }
-}
-
-function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }) {
-  const simdi = asamaSirasi(emir);
-  const iptal = emir.durum === 'iptal';
-  // Birleşen emir de iptal durumuyla kapanır; işi yapılmıştır, şerit iptal göstermez.
-  const son = emir.birlestigiEmir ? { ad: 'Birleşti', hal: 'gecti', simge: 'check' as const } : { ad: 'İptal', hal: 'iptal', simge: 'x' as const };
-  // Dar ekranda şerit yatay kayar: şu anki aşama görünür kalsın.
-  const serit = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const ol = serit.current;
-    const li = ol?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (ol && li && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = Math.max(0, li.offsetLeft - ol.offsetLeft - li.offsetWidth / 2);
-  }, [simdi, iptal]);
-  const tarih = (a: AsamaAdi): string | null => (a === 'taslak' ? zamanMetni(emir.acilma) : a === 'uretimde' ? zamanMetni(emir.baslama)
-    : a === 'bitti' ? zamanMetni(emir.bitis) : null);
-  const gecerli = iptal ? null : ASAMALAR[Math.min(simdi, ASAMALAR.length - 1)];
-  return (
-    <>
-    {/* Telefonda şerit kaymaz: yalnız geçerli aşama ve sırası yazılır. */}
-    <p className="tc-emir-yasam-kisa" aria-hidden="true">
-      {iptal ? son.ad : gecerli ? `${simdi >= ASAMALAR.length ? 'Kapandı' : gecerli.baslik}${bekleme ? ' · Beklemede' : ''} · Aşama ${String(Math.min(simdi + 1, ASAMALAR.length))}/${String(ASAMALAR.length)}` : ''}
-    </p>
-    <ol ref={serit} className="tc-emir-yasam" aria-label="Emrin yaşam döngüsü">
-      {ASAMALAR.map((a, i) => {
-        const hal = iptal ? 'pasif' : i < simdi ? 'gecti' : i === simdi ? 'simdi' : 'bekliyor';
-        return (
-          <li key={a.ad} data-hal={hal} aria-current={hal === 'simdi' ? 'step' : undefined}>
-            <span className="tc-emir-yasam-nokta"><Simge ad={hal === 'gecti' ? 'check' : a.simge} boyut="k" /></span>
-            <span className="tc-emir-yasam-ad">{a.baslik}</span>
-            {hal === 'simdi' && bekleme ? <small className="tc-emir-yasam-bekleme">Beklemede</small> : hal !== 'bekliyor' && tarih(a.ad) && <small>{tarih(a.ad)}</small>}
-          </li>
-        );
-      })}
-      {iptal && (
-        <li data-hal={son.hal} aria-current="step">
-          <span className="tc-emir-yasam-nokta"><Simge ad={son.simge} boyut="k" /></span>
-          <span className="tc-emir-yasam-ad">{son.ad}</span>
-          {zamanMetni(emir.iptal) && <small>{zamanMetni(emir.iptal)}</small>}
-        </li>
-      )}
-    </ol>
-    </>
-  );
-}
-
-// 4282: üst kaydın adedi partilerindedir ("2 parti, 100 adet"); özet gelmediyse yalnız "Partilerde".
-const partiMetni = (o: EmirAyrintiCevabi['partiOzeti']): string => (o ? `${String(o.parti)} parti, ${String(o.adet)} adet` : 'Partilerde');
-
-// Şu an hangi adımda: çalışan adım, yoksa sıradaki bekleyen. Adımı olmayan emirde null.
-function suAnkiAdim(il: EmirIlerlemesi | null) {
-  const a = il?.adimlar ?? [];
-  return a.find((x) => x.durum === 'calisiyor') ?? a.find((x) => x.durum === 'bekliyor') ?? null;
-}
-
-// Dar sütunda ayraç satır başına düşmez: önündeki kelimeye bağlıdır.
-const ayracBagli = (m: ReactNode): ReactNode => (typeof m === 'string' ? m.replaceAll(' · ', '\u00a0· ') : m);
-
-function Ozet({ baslik, simge, deger, alt, cubuk, ton }: { baslik: string; simge: SimgeAdi; deger: ReactNode; alt?: ReactNode; cubuk?: number | null; ton?: 'uyari' | 'hata' }) {
-  return (
-    <div className="tc-emir-ozet" data-ton={ton}>
-      <span className="tc-emir-ozet-baslik"><Simge ad={simge} boyut="k" /> {baslik}</span>
-      <b className="tc-emir-ozet-deger">{deger}</b>
-      {cubuk !== undefined && cubuk !== null && <progress max={100} value={cubuk} aria-label={`${baslik} yüzde ${String(cubuk)}`} />}
-      {alt && <small className="tc-emir-ozet-alt">{ayracBagli(alt)}</small>}
-    </div>
-  );
-}
-
-function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
-  emir: Emir; veri: EmirAyrintiCevabi; kayitlariAc: () => void; statu: AdimSatirEki['statu']; bekleme: Bekletme | null;
-  sonDurum: { gorur: boolean; yazar: boolean };
-}) {
-  const canli = emir.canli ?? null;
-  const il = veri.ilerleme ?? null;
-  const urun = bitenUrun(veri.emir);
-  const biten = il ? il.adimlar.filter((a) => a.durum === 'tamam').length : null;
-  const adim = suAnkiAdim(il);
-  const son = veri.kayitlar.reduce<UretimKaydi | null>((s, k) => (s === null || k.zaman > s.zaman ? k : s), null);
-  const gecmis = useSonGecmisGiris(emir.id, emir.malzemeNo != null);
-  const gecmisSon = gecmis !== null && (son === null || gecmis.zaman > son.zaman) ? gecmis : null;
-  const fark = emir.durum === 'bitti' ? farkMetni(emir.adet, emir.saglamAdet) : null;
-  const durdu = canli?.durusNedeni ?? null;
-  const st = adim ? statu(adim.opNo) : null;
-  const statuMetni = st ? `${st.ad}${st.kisi ? ` · ${st.kisi}` : ''}` : null;
-  const ust = emir.ustKayit === true;
-  const suAn: { deger: ReactNode; alt: ReactNode; ton?: 'uyari' | 'hata' } = ust && (emir.durum === 'planli' || emir.durum === 'basladi')
-    ? { deger: 'Partilerde üretilir', alt: emir.durum === 'basladi' ? 'Partilerden biri başladı' : 'Partiler henüz başlamadı' }
-    : bekleme ? { deger: 'Beklemede', alt: [beklemeNedeni(bekleme), bekleme.kisi.ad, beklemeSuresi(bekleme)].filter(Boolean).join(' · '), ton: 'uyari' }
-    : emir.birlestigiEmir ? { deger: `${emir.birlestigiEmir.emirNo} emriyle birleşti`, alt: 'Adedi o emre geçti' }
-    : emir.durum === 'iptal' ? { deger: 'İptal edildi', alt: null }
-    : emir.durum === 'bitti' && emir.bekleyenHatali ? { deger: bekleyenHataliMetni(emir.bekleyenHatali), alt: 'Emir hepsi sonuçlanınca kapanır', ton: 'uyari' }
-    : emir.durum === 'bitti' ? { deger: 'Bütün adımlar bitti', alt: fark }
-      : emir.durum === 'taslak' ? { deger: 'Plana alınmadı', alt: 'Plana alınınca terminale gider.' }
-        : adim ? {
-          deger: <>OP {adim.opNo} {adim.ad}</>,
-          alt: durdu ? `Durdu: ${durdu.ad}${canli?.durusBaslangic ? ` · ${zamanMetni(canli.durusBaslangic) ?? ''}` : ''}`
-            : adim.durum === 'calisiyor' ? `${statuMetni ?? 'Çalışıyor'} · ${String(adim.yapilan)} / ${String(adim.hedef)}` : st?.hazirlikDurusu ?? `Sırada · ${statuMetni ?? 'başlamadı'}`,
-          ton: durdu || st?.ton === 'hata' ? 'hata' : canli?.calisma === 'durakli' || st?.ton === 'uyari' ? 'uyari' : undefined,
-        } : { deger: 'Adım yok', alt: null };
-  return (
-    <div className="tc-emir-ozetler" role="group" aria-label="Emrin özeti">
-      {ust ? (
-        <>
-          <Ozet baslik="Biten ürün" simge="layers" deger="Partilerde" alt="Sağlam sayımı partilerde" />
-          <Ozet baslik="Rota ilerlemesi" simge="route" deger="Partilerde" alt="Adımlar partilerde yürür" />
-        </>
-      ) : (
-        <>
-          <Ozet baslik="Biten ürün" simge="check" deger={`${urun.adet === null ? '—' : String(urun.adet)} / ${String(emir.adet)}`}
-            cubuk={urun.adet === null || emir.adet === 0 ? null : Math.min(100, Math.floor((urun.adet / emir.adet) * 100))}
-            alt={[urun.opNo === null ? null : `OP ${String(urun.opNo)} çıkışı`, canli ? `Hurda ${String(canli.hurda)}` : null,
-              veri.kolHurdasi != null ? `Kollardaki hurda ${String(veri.kolHurdasi)}` : null].filter(Boolean).join(' · ') || null} />
-          <Ozet baslik="Rota ilerlemesi" simge="route" deger={il ? `%${String(il.rota)}` : '—'} cubuk={il?.rota ?? null}
-            alt={il && biten !== null ? `${String(biten)} / ${String(il.adimlar.length)} adım bitti` : 'İş emri yok'} />
-        </>
-      )}
-      <Ozet baslik="Şu an" simge="gauge" deger={suAn.deger} alt={suAn.alt} ton={suAn.ton} />
-      <div className="tc-emir-ozet">
-        <span className="tc-emir-ozet-baslik"><Simge ad="clock" boyut="k" /> Son hareket</span>
-        <b className="tc-emir-ozet-deger">{gecmisSon ? 'Geçmiş giriş' : son ? OLAY_ETIKETI[son.olay] : 'Henüz kayıt yok'}</b>
-        {gecmisSon && <small className="tc-emir-ozet-alt"><span>{gecmisSon.giren}</span> <span>{zamanMetni(gecmisSon.zaman)}</span></small>}
-        {!gecmisSon && son && <small className="tc-emir-ozet-alt"><span>{kayitKisisi(son)}</span> <span>{zamanMetni(son.zaman)}</span></small>}
-        {son && <Dugme simge="next" onClick={kayitlariAc}>Bütün kayıtlar</Dugme>}
-      </div>
-      {sonDurum.gorur && <SonDurumOzeti emirId={emir.id} emirNo={emir.emirNo} yazabilir={sonDurum.yazar} />}
-    </div>
-  );
-}
+const SEKMELER = [
+  { anahtar: 'adimlar', baslik: 'İş emirleri', simge: 'route' },
+  { anahtar: 'malzeme', baslik: 'Malzeme', simge: 'box' },
+  { anahtar: 'kayitlar', baslik: 'Kayıtlar', simge: 'list' },
+  { anahtar: 'bilgi', baslik: 'Bilgi', simge: 'file' },
+] as const;
+type SekmeAdi = (typeof SEKMELER)[number]['anahtar'];
+// Yer imleri, bildirimler ve Logo'ya giden fiş kaydı eski sekme adlarını taşır; bilinmeyen ad İş emirleri'dir.
+const ESKI_SEKMELER: Readonly<Record<string, SekmeAdi>> = { fisler: 'malzeme', gecmis: 'kayitlar' };
 
 export function EmirAyrintisi({ parcalar }: { parcalar?: EmirParcalari }) {
   const icerik = <EmirSayfasi parcalar={parcalar} />;
@@ -291,13 +147,12 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   // Emrin sabit çizimi varsa resim ondan gelir: kartın yeni çizimi değil, üretilen parça görünür. Önizlemesi yoksa resim kutusu boş kalır.
   const sabitRevizyonId = emir?.parcaCizimRevizyonId ?? null;
   const emrinResmi = sabitRevizyonId !== null ? { revizyonId: sabitRevizyonId } : malzemeNo === null ? null : resim.get(malzemeNo);
-  const sekmeHam = adres.get('sekme');
-  // Açılış sekmesi emrin durumuna göre: üretimi biten emirde iş stok ve kapanıştadır, öncesinde adımlardadır.
-  const acilis: SekmeAdi = emir?.durum === 'bitti' ? 'stok' : 'adimlar';
-  // Eski "Hazırlık durumu" sekmesi Adımlar ve hazırlık'a katıldı (3581): yer imi ve eski bağlantılar oraya gider.
-  const sekme: SekmeAdi = SEKME_ADLARI.find((s) => s === (sekmeHam === 'hazirlik' ? 'adimlar' : sekmeHam)) ?? acilis;
-  const sekmeSec = (s: SekmeAdi) => {
-    adresYaz((a) => { const y = new URLSearchParams(a); if (s === acilis) y.delete('sekme'); else y.set('sekme', s); y.delete('islem'); y.delete('yer'); return y; }, { replace: true });
+  const sekmeHam = adres.get('sekme') ?? '';
+  const sekme: SekmeAdi = ESKI_SEKMELER[sekmeHam] ?? SEKMELER.find((s) => s.anahtar === sekmeHam)?.anahtar ?? 'adimlar';
+  // Önceki emirlerin açıklığı adrestedir: ders şeridi ve eski "Parça geçmişi" bağlantısı aynı yere gelir.
+  const oncekiler = sekmeHam === 'gecmis';
+  const sekmeSec = (s: SekmeAdi | 'gecmis') => {
+    adresYaz((a) => { const y = new URLSearchParams(a); if (s === 'adimlar') y.delete('sekme'); else y.set('sekme', s); y.delete('islem'); y.delete('yer'); y.delete('op'); return y; }, { replace: true });
   };
   const satirEki = useAdimSatirEki(emirId, malzemeNo);
   const adimliEmir = satirEki.adimli.data?.emir;
@@ -331,40 +186,43 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
       ? [{ anahtar: 'devreye-alma', baslik: 'SmartES devreye alma', simge: 'upload' as const, sec: () => { void yonlendir(`/smartes/devreye-alma/${String(emirId)}`); } }] : []),
     ...(emir && akisGorur ? [{ anahtar: 'akis', baslik: "Akış Süresi'nde aç", simge: 'gantt' as const, sec: () => { void yonlendir(`/akis/${String(emirId)}`); } }] : []),
   ];
-  const sekmeler = [
-    { anahtar: 'adimlar', baslik: 'İş emirleri', simge: 'route' },
-    { anahtar: 'malzeme', baslik: 'Malzeme', simge: 'box' },
-    ...(fislerGorur ? [{ anahtar: 'fisler', baslik: 'Fişler', simge: 'file' } as const] : []),
-    { anahtar: 'stok', baslik: 'Stok ve kapanış', simge: 'pallet' },
-    { anahtar: 'kayitlar', baslik: 'Kayıtlar', simge: 'list' },
-    { anahtar: 'gecmis', baslik: 'Parça geçmişi', simge: 'clock' },
-    { anahtar: 'bilgi', baslik: 'Emir bilgileri', simge: 'file' },
-  ] as const;
+  const stokVar = emir !== undefined && stokTamamlanir(emir, islemler);
+  // Kapanmış emirde stok bölümünün işi bitmiştir: iş emirlerini aşağı itmesin diye altta katlı durur.
+  const kapandi = Boolean(emir?.kapanisSonucu);
 
+  const revizyonSeridi = emir?.malzemeNo != null && emir.parcaRevizyonu !== undefined && (
+    <ParcaRevizyonuSeridi
+      emirId={emir.id} emirNo={emir.emirNo} malzemeNo={emir.malzemeNo} surum={emir.surum}
+      parcaRevizyonu={emir.parcaRevizyonu} secimGerekli={emir.parcaRevizyonuSecimGerekli === true}
+      acik={emir.durum === 'taslak' || emir.durum === 'planli' || emir.durum === 'basladi'}
+    />
+  );
+
+  const geri = <Dugme simge="chev-left" aria-label="Üretim emirleri" title="Üretim emirleri" onClick={() => { void yonlendir(`/uretim-emirleri${listeAdresi}`); }} />;
   return (
     <>
-    <nav className="tc-emir-yol" aria-label="Emrin bağlantıları">
-      <Dugme simge="chev-left" onClick={() => { void yonlendir(`/uretim-emirleri${listeAdresi}`); }}>Üretim emirleri</Dugme>
-    </nav>
     <Kart baslik={emir ? undefined : 'Üretim emri'}>
+      {!emir && geri}
       {ayrinti.isPending && <DurumKutusu durum="yukleniyor" />}
       {ayrinti.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(ayrinti.error, 'Emir alınamadı.')} yenile={() => { void ayrinti.refetch(); }} />}
       {emir && ayrinti.data && (
         <>
           <header className="tc-emir-bas">
+            {geri}
             {malzemeNo !== null && <KucukResimKutusu resim={emrinResmi} ad={emir.parcaAd} boy="orta" />}
             <div className="tc-emir-bas-metin">
               <div className="tc-emir-bas-no">
                 <h2>{emir.emirNo}</h2>
-                {durumRozetleri(emir).map((d) => <Rozet key={d.etiket} ton={d.ton}>{d.etiket}</Rozet>)}
-                {bekleme && <Rozet ton="uyari">Beklemede</Rozet>}
-                {emir.rotaBekliyor === true && <Rozet ton="uyari">Rota bekliyor</Rozet>}
+                {/* Emrin elle durumu adım durumu okumasındadır; okunmadan yazdırılmaz. */}
+                {emirDurumHucresi({ ...emir, emirElle: satirEki.durum.data?.emirElle ?? null }, { okur: sonDurum.gorur, yazar: sonDurum.yazar && satirEki.durum.data !== undefined })}
+                {adimliEmir !== undefined && adimliEmir.oncelik !== NORMAL && <Rozet ton={adimliEmir.oncelik < NORMAL ? 'uyari' : 'pasif'} gorunum="cizgi">{ONCELIK_ADI[adimliEmir.oncelik]} öncelik</Rozet>}
                 {satirEki.smartes.gorunur && <SmartesEmirBasligi bilgi={satirEki.smartes.bilgi} hata={satirEki.smartes.hata} />}
               </div>
               <span className="tc-emir-bas-parca">
                 <b>{emir.parcaNo}</b> {emir.parcaAd}
                 {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{emrinParcaRevYazisi(emir)}</span></>}
                 {emir.ustKayit === true && <small>Üst kayıt, partilerde üretilir</small>}
+                <AsamaCubugu emir={emir} />
               </span>
             </div>
             <div className="tc-emir-ust tc-emir-ust-sag">
@@ -378,31 +236,35 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 )}
             </div>
           </header>
-          <BilgiSeridi emir={emir} adimli={adimliEmir} oncelikGorur={satirEki.adimliOkur && malzemeNo !== null} partiler={emir.ustKayit === true ? partiMetni(ayrinti.data.partiOzeti) : null} />
-          <YasamSeridi emir={emir} bekleme={bekleme} />
-          <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
-          <TeslimBagi emirId={emir.id} />
-          <BeslemeBagi emirId={emir.id} />
-          <TelafiBagi emir={emir} />
-          <EmrinTerminOnerisi emirId={emir.id} />
-          {emir.parcaKalmadi === 'hepsi' && (
-            <ParcaKalmadiSeridi telafi={telafiOgesi[0]}>
-              {adimliEmir && <EmriKapat emir={adimliEmir} eksik={telafiEksigi} telafiAcilir={telafiOgesi[0] !== undefined && telafiOgesi[0].pasif !== true} yenile={parcalar?.yenile} />}
-            </ParcaKalmadiSeridi>
-          )}
-          {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
-          {(ayrinti.data.katilanHurda ?? []).length > 0 && <KatilanHurdaSeridi liste={ayrinti.data.katilanHurda ?? []} />}
-          {(ayrinti.data.musteriOnayiBekleyen ?? []).length > 0 && <MusteriOnayiSeridi liste={ayrinti.data.musteriOnayiBekleyen ?? []} />}
-          {emir.rotaBekliyor === true && <RotaBekliyorSeridi emirId={emir.id} />}
-          {emir.malzemeNo != null && emir.parcaRevizyonu !== undefined && (
-            <ParcaRevizyonuSeridi
-              emirId={emir.id} emirNo={emir.emirNo} malzemeNo={emir.malzemeNo} surum={emir.surum}
-              parcaRevizyonu={emir.parcaRevizyonu} secimGerekli={emir.parcaRevizyonuSecimGerekli === true}
-              acik={emir.durum === 'taslak' || emir.durum === 'planli' || emir.durum === 'basladi'}
-            />
-          )}
-          {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
-          {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
+          <Kunye veri={ayrinti.data} bekleme={bekleme} statu={satirEki.statu} sonDurum={sonDurum} />
+          <UyariBandi
+            durduran={(
+              <>
+                {emir.parcaKalmadi === 'hepsi' && (
+                  <ParcaKalmadiSeridi telafi={telafiOgesi[0]}>
+                    {adimliEmir && <EmriKapat emir={adimliEmir} eksik={telafiEksigi} telafiAcilir={telafiOgesi[0] !== undefined && telafiOgesi[0].pasif !== true} yenile={parcalar?.yenile} />}
+                  </ParcaKalmadiSeridi>
+                )}
+                {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
+                {emir.rotaBekliyor === true && <RotaBekliyorSeridi emirId={emir.id} />}
+                {parcalar?.uyarilar?.(emir.id, 'durduran')}
+                {emir.parcaRevizyonuSecimGerekli === true && revizyonSeridi}
+              </>
+            )}
+            oteki={(
+              <>
+                {(ayrinti.data.musteriOnayiBekleyen ?? []).length > 0 && <MusteriOnayiSeridi liste={ayrinti.data.musteriOnayiBekleyen ?? []} />}
+                {(ayrinti.data.katilanHurda ?? []).length > 0 && <KatilanHurdaSeridi liste={ayrinti.data.katilanHurda ?? []} />}
+                {parcalar?.uyarilar?.(emir.id, 'oteki')}
+                <EmrinTerminOnerisi emirId={emir.id} />
+                <TelafiBagi emir={emir} />
+                <BeslemeBagi emirId={emir.id} />
+                {emir.parcaRevizyonuSecimGerekli !== true && revizyonSeridi}
+                {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
+                {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
+              </>
+            )}
+          />
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
           {acilanIs !== null && malzemeNo !== null && (
             <IsAcmaPenceresi
@@ -415,18 +277,15 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             <EmirDuzenle emir={adimliEmir} kunye={emir} kapat={() => { setDuzenleAcik(false); }} degisti={parcalar?.yenile} adetDegistir={parcalar ? adetDegistir : undefined} />
           )}
 
-          <Sekmeler etiket="Emrin bölümleri" sekmeler={sekmeler} secili={sekme} sec={sekmeSec} />
-          <div className="tc-emir-sekme" role="tabpanel" aria-label={sekmeler.find((s) => s.anahtar === sekme)?.baslik}>
+          <Sekmeler etiket="Emrin bölümleri" sekmeler={SEKMELER} secili={sekme} sec={sekmeSec} />
+          <div className="tc-emir-sekme" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === sekme)?.baslik}>
             {sekme === 'adimlar' && (
               <>
-                {/* Reçete ve Rota'yı okuyamayan kişi bugünkü salt okunur görünümü alır: ilerleme ve adımların durumu (1787c). */}
-                {parcalar ? parcalar.adimlar(emir.id, (g) => <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} ustKayit={g.ustKayit} duzenleme={{ degisti: parcalar.yenile }} />)
-                  : (
-                    <>
-                      <Ilerleme emir={emir} ilerleme={ayrinti.data.ilerleme ?? null} />
-                      {satirEki.durumOkur && malzemeNo !== null ? <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} duzenleme={{}} ustKayit={emir.ustKayit === true} /> : <UretimYerleri emir={emir} />}
-                    </>
-                  )}
+                {stokVar && !kapandi && <StokTamamlama emir={emir} islenir ikincil />}
+                {/* Reçete ve Rota'yı okuyamayan kişi aynı tabloyu rota düzenlemesi olmadan görür; adım durumunu da okuyamayan ilerlemeyi ve üretim yerlerini (1787c). */}
+                {parcalar ? parcalar.adimlar(emir.id, (g) => <IsEmriTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} ustKayit={g.ustKayit} degisti={parcalar.yenile} />)
+                  : satirEki.durumOkur && malzemeNo !== null ? <IsEmriTablosu emirId={emir.id} malzemeNo={malzemeNo} ustKayit={emir.ustKayit === true} />
+                    : <><Ilerleme emir={emir} ilerleme={ayrinti.data.ilerleme ?? null} /><UretimYerleri emir={emir} /></>}
                 {kontrolAdimlari.length > 0 && (
                   <section className="tc-emir-bolum-adim" aria-label="Kontrol adımları">
                     <h3 className="tc-emir-bolum">Kontrol adımları</h3>
@@ -436,32 +295,29 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                     }))} />
                   </section>
                 )}
+                {stokVar && kapandi && <AcilirBolum baslik="Stok ve tamamlama" simge="pallet"><StokTamamlama emir={emir} islenir ikincil basliksiz /></AcilirBolum>}
               </>
             )}
             {sekme === 'malzeme' && (
               <>
-                {parcalar ? parcalar.malzeme(emir.id) : null}
+                {/* Reçete yüzdesi malzemenindir; Reçete ve Rota'yı okuyan kişi aynı oranı malzeme ihtiyacında görür. */}
+                {parcalar ? parcalar.malzeme(emir.id) : satirEki.durumOkur && <Ilerleme emir={emir} ilerleme={null} />}
                 <AlternatifSecimi emirId={emir.id} />
                 {/* 2907 (2912 a): refakat kartları malzemenin nerede olduğunu söyler. */}
                 {emir.malzemeNo != null && <RefakatKartlari emirId={emir.id} />}
                 {!parcalar && emir.malzemeNo == null && <p className="tc-emir-not">Bu emrin malzeme kartı yok.</p>}
+                {fislerGorur && <EmirFisleriBolumu emirId={emir.id} emirNo={emir.emirNo} mrpGorur={mrpGorur} git={sekmeHam === 'fisler'} />}
               </>
             )}
-            {sekme === 'bilgi' && <EmirBilgileri emir={emir} />}
-            {sekme === 'fisler' && fislerGorur && <EmirFisleri emirId={emir.id} emirNo={emir.emirNo} mrpGorur={mrpGorur} />}
-            {sekme === 'stok' && (
-              <>
-                {emir.durum !== 'bitti' && <p className="tc-emir-not">Üretimi biten emir burada stoğa işlenir; kapanış onayı başlıktaki "Kapanış onayları" ile verilir.</p>}
-                <StokTamamlama emir={emir} islenir ikincil />
-              </>
-            )}
-            {sekme === 'gecmis' && <ParcaGecmisi malzemeNo={emir.malzemeNo ?? null} emirId={emir.id} />}
+            {sekme === 'bilgi' && <EmirBilgileri emir={emir} adimli={adimliEmir} veri={ayrinti.data} />}
             {sekme === 'kayitlar' && (
               <>
                 <div className="tc-emir-ust">
                   <Dugme simge="scan" aria-pressed={iplikAcik} onClick={izle}>Parçayı izle</Dugme>
+                  <Dugme simge="clock" aria-expanded={oncekiler} onClick={() => { sekmeSec(oncekiler ? 'kayitlar' : 'gecmis'); }}>Bu parçanın önceki emirleri</Dugme>
                   <GecmisDugmesi kayitlar={[{ tablo: 'uretim_emri', anahtar: { id: emir.id } }]} />
                 </div>
+                {oncekiler && <ParcaGecmisi malzemeNo={emir.malzemeNo ?? null} emirId={emir.id} />}
                 {iplikAcik && (
                   <section className="tc-emir-bolum-iplik" aria-label="Parçanın konum akışı">
                     <div className="tc-emir-iplik-bas">

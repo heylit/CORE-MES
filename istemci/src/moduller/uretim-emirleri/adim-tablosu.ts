@@ -79,6 +79,26 @@ export const erisilebilirAd = (a: Adim, m: AdimMaddesi): string => {
 };
 // Satırda yalnız iş bekleten ve elle değiştirilen maddeler görünür; tamam, muaf, gerekmez ve bilinmiyor gürültü yapmaz.
 export const sorunluMaddeler = (a: Adim): AdimMaddesi[] => a.maddeler.filter((m) => m.hal === 'eksik' || elleDegeri(a, m.madde) !== null);
+// Hazırlık sütunu (4285, 5661): yalnız o adımda gereken maddeler sayılır; elle "hazır değil" eksiktir. Biten ve iptal edilen işin eksiği artık iş
+// bekletmez (`surer` false): uyarı rengi almaz, adı yazılmaz.
+export function hazirlikOzeti(a: Adim, acik: (m: HazirlikMaddesi) => boolean): { toplam: number; hazir: number; sorunlu: AdimMaddesi[]; surer: boolean; ton: 'tamam' | 'uyari' | 'hata' | 'pasif' } {
+  const l = a.maddeler.filter((m) => acik(m.madde) && (m.hal !== 'gerekmez' || elleDegeri(a, m.madde) !== null));
+  const sorunlu = l.filter((m) => { const e = elleDegeri(a, m.madde); return e === null ? m.hal === 'eksik' : e.tur === 'eksik'; });
+  const st = gecerliStatu(a);
+  const surer = st !== 'bitti' && st !== 'iptal';
+  const ton = sorunlu.length === 0 ? 'tamam' : !surer ? 'pasif' : sorunlu.some((m) => maddeGorunumu(a, m).ton === 'hata') ? 'hata' : 'uyari';
+  return { toplam: l.length, hazir: l.length - sorunlu.length, sorunlu, surer, ton };
+}
+// Neden yalnız bekleyen adımda anlamlıdır; biten, iptal edilen, çalışan ve başlayabilen adımda gürültüdür.
+const BEKLEMEYEN: ReadonlySet<AdimStatusu> = new Set<AdimStatusu>(['bitti', 'iptal', 'uretimde', 'baslayabilir']);
+export const isNedenleri = (a: Adim): string[] => (BEKLEMEYEN.has(gecerliStatu(a)) ? [] : [...(a.elle?.not ? [a.elle.not] : []), ...a.nedenler, ...a.tedarik.map(tedarikMetni)]);
+// Hücredeki tek satır: elle yazanın notu, yoksa ilk neden. Yanındaki rozetin ("Önceki adım") ve Hazırlık sütununun ("NC program eksik") söylediği
+// yinelenmez; hepsi pencerededir.
+export function isNedeni(a: Adim): string | null {
+  const st = gecerliStatu(a);
+  const soylenen = (n: string): boolean => n.endsWith(' eksik') || n.startsWith(STATU[st].ad) || (st === 'onceki' && n === 'Önceki adım bitmedi');
+  return isNedenleri(a).find((n) => n === a.elle?.not || !soylenen(n)) ?? null;
+}
 export const nedenSatiri = (a: Adim): string | null => a.nedenler[0] ?? (a.tedarik[0] ? tedarikMetni(a.tedarik[0]) : null);
 
 // 3322: elle değeri hedefe götüren komut. Hedef maddenin otomatik hâliyse elle değer kaldırılır (otomatiğe döner), değilse elle yazılır.

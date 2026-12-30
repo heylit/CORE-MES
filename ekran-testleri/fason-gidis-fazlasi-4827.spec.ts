@@ -59,7 +59,7 @@ test.describe('üretim emri', () => {
       await r.fulfill({ response: cevap, json: govde });
     });
     await ac('/uretim-emirleri/2');
-    const tablo = page.getByRole('table', { name: 'Adımlar ve hazırlık' });
+    const tablo = page.getByRole('table', { name: 'İş emirleri' });
     const gidis = tablo.getByText('Gidişte fazla +2 adet, kabul edildi');
     await expect(gidis).toHaveCount(1, { timeout: 15_000 });
     await gidis.scrollIntoViewIfNeeded();

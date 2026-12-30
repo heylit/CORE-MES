@@ -34,6 +34,8 @@ export interface StatuHucresiOzellikleri {
   // Elle durumun yanında kalan uyarı rozetleri; elle durum onları örtmez.
   uyarilar?: ReactNode;
   yazilir: boolean;
+  // Pencerenin başındaki bilgi (neden, süre, geçmiş). Verilirse hücreye yazma yetkisi olmayan da basar; pencere ona yalnız gösterir.
+  ayrinti?: ReactNode;
 }
 
 const adimAdi = (emirNo: string, adim: StatuAdimi | null): string => (adim === null ? emirNo : `${emirNo} · OP ${String(adim.opNo)} ${adim.ad}`);
@@ -71,14 +73,15 @@ export function StatuHucresi(o: StatuHucresiOzellikleri) {
     </span>
   );
   const ipucu = elle === null ? `Otomatik durum: ${otomatik.etiket}` : `Elle: ${STATU[elle.statu].ad} · ${kimZaman(elle)}${elle.not === null ? '' : ` · ${elle.not}`}`;
-  const tiklanir = yazilir && (yaz === null || kaldirilir);
+  const yazar = yazilir && (yaz === null || kaldirilir);
+  const tiklanir = yazar || o.ayrinti !== undefined;
   if (!tiklanir) return <span title={yazilir && yaz !== null ? `${ipucu}. ${yaz}` : ipucu}>{gorunum}</span>;
   return (
     <Yalitik>
-      <button type="button" className="tc-dh-dugme" title={ipucu} aria-haspopup="dialog" aria-label={`${adimAdi(emirNo, adim)}: durum ${elle === null ? otomatik.etiket : `${STATU[elle.statu].ad}, elle`}, değiştir`} onClick={() => { acikYaz(true); }}>
+      <button type="button" className="tc-dh-dugme" title={ipucu} aria-haspopup="dialog" aria-label={`${adimAdi(emirNo, adim)}: durum ${elle === null ? otomatik.etiket : `${STATU[elle.statu].ad}, elle`}, ${yazar ? 'değiştir' : 'ayrıntı'}`} onClick={() => { acikYaz(true); }}>
         {gorunum}<Simge ad="chev-down" boyut="k" />
       </button>
-      {acik && <StatuPenceresi o={o} elle={elle} otomatik={otomatik} yazilmaz={yaz} kapat={() => { acikYaz(false); }} />}
+      {acik && <StatuPenceresi o={o} elle={elle} otomatik={otomatik} yazilmaz={yaz} yazar={yazar} kapat={() => { acikYaz(false); }} />}
     </Yalitik>
   );
 }
@@ -91,7 +94,9 @@ function Yalitik({ children }: { children: ReactNode }) {
 const emirStatuUcu = (emirId: number) => `/uretim-emirleri/${String(emirId)}/elle-statu`;
 const OLAY_ADI = { yaz: '', kaldir: 'Otomatiğe döndü', dustu: 'Emrin durumu değişti, elle durum kalktı' } as const;
 
-function StatuPenceresi({ o, elle, otomatik, yazilmaz, kapat }: { o: StatuHucresiOzellikleri; elle: Elle | null; otomatik: DurumGosterimi; yazilmaz: string | null; kapat: () => void }) {
+function StatuPenceresi({ o, elle, otomatik, yazilmaz, yazar, kapat }: {
+  o: StatuHucresiOzellikleri; elle: Elle | null; otomatik: DurumGosterimi; yazilmaz: string | null; yazar: boolean; kapat: () => void;
+}) {
   const { emirId, emirNo, adim } = o;
   const istemci = useQueryClient();
   const ad = useId();
@@ -139,23 +144,26 @@ function StatuPenceresi({ o, elle, otomatik, yazilmaz, kapat }: { o: StatuHucres
   const calisiyor = adim !== null && secim !== '' && calisanMi(adim.sistemStatusu);
   return (
     <Pencere acik kapat={kapat} baslik={`${adimAdi(emirNo, adim)} · Durum`}
-      alt={(
+      alt={!yazar ? undefined : (
         <>
           <Dugme disabled={mesgul} onClick={kapat}>Vazgeç</Dugme>
           <Dugme tur="birincil" yukleniyor={mesgul} disabled={mesgul || !degisti} onClick={() => { void kaydet(); }}>{secim === '' && gecerli !== null ? 'Otomatiğe dön' : calisiyor ? 'Yine de yaz' : 'Kaydet'}</Dugme>
         </>
       )}>
       <div className="tc-dh-form">
-        <fieldset className="tc-dh-secenekler">
-          <legend className="tc-gizli-etiket">Durum</legend>
-          {secenek('', <span><b>Otomatik</b> ({otomatik.etiket})</span>, false)}
-          {ELLE_YAZILIR.map((x) => secenek(x, <><Simge ad={STATU[x].simge} boyut="k" /><span>{STATU[x].ad}</span></>, yazilmaz !== null))}
-        </fieldset>
-        {secim !== '' && <CokSatir etiket="Not (isteğe bağlı)" rows={2} maxLength={ADIM_NOTU_EN_COK} value={not} onChange={(e) => { notYaz(e.target.value); }} />}
+        {o.ayrinti}
+        {yazar && (
+          <fieldset className="tc-dh-secenekler">
+            <legend className="tc-gizli-etiket">Durum</legend>
+            {secenek('', <span><b>Otomatik</b> ({otomatik.etiket})</span>, false)}
+            {ELLE_YAZILIR.map((x) => secenek(x, <><Simge ad={STATU[x].simge} boyut="k" /><span>{STATU[x].ad}</span></>, yazilmaz !== null))}
+          </fieldset>
+        )}
+        {yazar && secim !== '' && <CokSatir etiket="Not (isteğe bağlı)" rows={2} maxLength={ADIM_NOTU_EN_COK} value={not} onChange={(e) => { notYaz(e.target.value); }} />}
         {gecerli !== null && <p className="tc-dh-bilgi">Şu an elle: {STATU[gecerli.statu].ad} · {kimZaman(gecerli)}</p>}
-        {calisiyor && <p className="tc-dh-uyari" role="status"><Simge ad="alert" boyut="k" />Bu iş şu an terminalde çalışıyor. Elle yazılan durum operatörün ekranında canlı durumun yerine görünür.</p>}
-        {yazilmaz !== null && <p className="tc-dh-bilgi">{yazilmaz}</p>}
-        <p className="tc-dh-bilgi">{adim === null ? 'Emrin durumu değişince elle durum kendiliğinden kalkar. Sayımı ve stoğu değiştirmez.' : 'Otomatik durum değişince elle durum kendiliğinden kalkar. Sayımı ve stoğu değiştirmez.'}</p>
+        {yazar && calisiyor && <p className="tc-dh-uyari" role="status"><Simge ad="alert" boyut="k" />Bu iş şu an terminalde çalışıyor. Elle yazılan durum operatörün ekranında canlı durumun yerine görünür.</p>}
+        {o.yazilir && yazilmaz !== null && <p className="tc-dh-bilgi">{yazilmaz}</p>}
+        {yazar && <p className="tc-dh-bilgi">{adim === null ? 'Emrin durumu değişince elle durum kendiliğinden kalkar. Sayımı ve stoğu değiştirmez.' : 'Otomatik durum değişince elle durum kendiliğinden kalkar. Sayımı ve stoğu değiştirmez.'}</p>}
         {hata !== null && <p className="tc-dh-uyari" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
         {emrin.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(emrin.error, 'Geçmiş alınamadı.')} />}
         {(emrin.data?.gecmis.length ?? 0) > 0 && (
