@@ -21,10 +21,10 @@ function paylariTopla(l: readonly KolPayi[]): KolPayi[] {
 }
 
 // 5401, 5386: işin parçalarının geçtiği adımlar ve beklediği kararlar, ona katılmış ve katılacak kollarınkiyle tek hesapta. Hiçbir adımda karar
-// bekleyen ya da kararla reddedilen yoksa null. verilmisler: bekleyenlerinin hepsi onaylanmış iş de okunur. sayimda: hesap emrin son satırında biter, o
+// bekleyen ya da kararla reddedilen yoksa null. verilmisler: bekleyenlerinin hepsi onaylanmış iş, kararsiz: hiç kararı olmamış iş de okunur. sayimda: hesap emrin son satırında biter, o
 // anda sayan öteki partiyi görmez. azaltmaBekler, AdimGecisi'nde.
-export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, sayimda = false, azaltmaBekler = false } = {}): Promise<AdimGecisi | null> {
-  const satirlar = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda });
+export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, sayimda = false, azaltmaBekler = false, kararsiz = false } = {}): Promise<AdimGecisi | null> {
+  const satirlar = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda, kararsiz });
   if (satirlar.length === 0) return null;
   const emirler = satirlar[0]!.emirler ?? [{ id: emirId, dondugu: null, katildi: null }], kok = emirler[0]!.id, sirasi = new Map(emirler.map((e, i) => [e.id, i]));
   const hepsi = await s.isEmirleriGetir(db, emirler.map((e) => e.id)), kokun = hepsi.filter((i) => i.uretimEmriId === kok);

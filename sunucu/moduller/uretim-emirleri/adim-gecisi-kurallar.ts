@@ -673,6 +673,8 @@ export class AdimGecisi {
     const kararli = this.olaylar.flatMap((o) => (o.isaret !== null || o.red ? [this.sirasi.get(o.dugum.id)!] : []));
     return [...this.sirasi.keys()].slice(Math.min(...kararli, this.sirasi.size));
   }
+  // Rota sırasıyla sayılan adımların hepsi.
+  butunAdimlar(): number[] { return [...this.sirasi.keys()]; }
   // Bu adımlarla sonraki sayılan adım arasındaki sayılmayan adımlar.
   atlananlar(adimlar: readonly number[]): number[] {
     return [...new Set(this.tanim.flatMap((a) => a.onculler.flatMap((o) => (adimlar.includes(o.id) ? o.atlanan ?? [] : []))))];

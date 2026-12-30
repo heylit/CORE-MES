@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AdimGecisi, type SayilanParca } from '../uretim-emirleri/disari.ts';
 import {
-  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
+  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, gecenKusurlu, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
   serbestiAyir, serbesttenRedIletileri, stoktaDuran, stogaGirmeyenAdet, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
 } from './gecen-karar-kurallar.ts';
 import { KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
@@ -572,6 +572,21 @@ describe('5401 kararın dağıtımı: parça parça tutulan stokla karşılaşt�
   test('iki açık kararda serbest parça teslim edilmişse her adımın adedi aynıdır', () => { kos({ acik: 2, teslim: 'serbest' }, 4000); });
   test('iki açık kararda bekleyen parça seçilerek teslim edilmişse de son karardan sonra bekleyen kalmaz', () => { kos({ acik: 2, teslim: 'hepsi' }, 4000); });
   test('eski tek kalitede ürün girişlerinde bekleyen kalmaz', () => { kos({ acik: 1, teslim: 'hepsi', eski: true }, 3000); });
+  describe('5612 ara hâlden eksiye yazılmış geçiş', () => {
+    const gecen = (net: number, serbest: number, bekleyen: number, red: number): number[] => {
+      const g = gecenKusurlu({ net: BigInt(net), serbest: BigInt(serbest), bekleyen: BigInt(bekleyen), red: BigInt(red) });
+      return [Number(g.bekleyen), Number(g.red)];
+    };
+    test('hâlin eksiği tamamlandıysa eksi serbest kadar kırmızı ya da bekleyen geçmiştir', () => {
+      assert.deepEqual([gecen(0, -3, 0, 3), gecen(2, -1, 0, 3), gecen(0, -3, 3, 0)], [[0, 3], [0, 1], [3, 0]]);
+    });
+    test('net eksideyken ve serbest eksi değilken geçen yoktur', () => {
+      assert.deepEqual([gecen(-1, -4, 0, 3), gecen(3, 0, 0, 3), gecen(5, 2, 1, 2)], [[0, 0], [0, 0], [0, 0]]);
+    });
+    test('ikisi de geçmiş olabilirse kırmızılığı kesin olan kırmızı, kalanı bekler geçer', () => {
+      assert.deepEqual([gecen(3, -3, 3, 3), gecen(1, -5, 3, 3), gecen(0, -6, 3, 3)], [[3, 0], [3, 2], [3, 3]]);
+    });
+  });
 });
 
 describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {

@@ -40,10 +40,10 @@ describe('5494 sırasız sayılan iş (gerçek PostgreSQL)', { timeout: 300_000 
     await denge();
   });
   test('K7: ürün serbest girdikten sonra ret; reddi ortaya çıkaran karar da sayım da kırmızıya alır ve söyler', async () => {
-    // Bekleyen, sayılmış ürünü bekletmez; ret kırmızıya alır.
+    // Bekleyen ondan sonraki sayımla ilerlemişse ürün de bekler (5612); ret kırmızıya alır.
     const e = await ac();
-    assert.deepEqual(await sonuc(e, '20+10 30+10 10?4 10+6'), [10, 0, 0]);
-    assert.deepEqual(await yurut(e, '10ret'), [KIRMIZIYA(4)]);
+    assert.deepEqual(await sonuc(e, '20+10 30+10 10?4 10+6'), [6, 4, 0]);
+    assert.deepEqual(await yurut(e, '10ret'), ['4 adet sonraki adıma geçmişti; orada kırmızıya alındı.']);
     assert.deepEqual(await urunu(e), [6, 0, 4]);
     const f = await ikisiKirmizi();
     assert.equal(await sayimUyarisi(f, 10, 4, true), KIRMIZIYA(1));
@@ -140,7 +140,7 @@ describe('5494 sırasız sayılan iş (gerçek PostgreSQL)', { timeout: 300_000 
   });
   test('K13: sayım geçmişinin bilmediği kusuru olan işte ürün, düştüğü satırın kalitesini taşımayı sürdürür', async () => {
     // Uygunsuz ya da kararını bekleyen ham maddeden yapılan ve ara operasyonda lot kararıyla kırmızıya alınan parça serbest ürün olmaz.
-    for (const [hal, urun] of [['red', [1, 0, 6]], ['karar_bekliyor', [3, 2, 2]]] as const) {
+    for (const [hal, urun] of [['red', [0, 0, 7]], ['karar_bekliyor', [2, 3, 2]]] as const) {
       const ham = await ac();
       await t.hamHali(ham, hal);
       assert.deepEqual(await sonuc(ham, '20+3 10?2 10ret 10+5 20+4 30+7'), urun, hal);

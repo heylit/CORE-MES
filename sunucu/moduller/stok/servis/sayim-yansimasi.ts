@@ -64,6 +64,7 @@ import {
   kararBorclari,
   kararEksisiniKapat,
 } from './hurda-yansimasi.ts';
+import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
 import { enAzi, kararsiz } from './miras.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
 import { verileniGeriAl } from './alt-parca.ts';
@@ -208,6 +209,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
     // 5619: sayılmadan fasona giden parça istasyonda lotsuz eksi bırakır; sayım parçayı üretim lotuna yazdığından eksi kendiliğinden kapanmaz.
     if (fark > 0n && statuId !== null) await sayilanlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId, { konumId, statuId });
+    if (fark > 0n) for (const ileti of await korumali(() => kusurluGecisiYaz(db, g))) y.uyarilar!.add(ileti);
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // 5235: önce hurda, sonra sağlamın düzeltmesi girildiyse sağlamdan çıkan parça zaten hurdadır; hurdanın düşmemiş payı şimdi düşer.

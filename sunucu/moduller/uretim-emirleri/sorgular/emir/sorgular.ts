@@ -442,6 +442,14 @@ export async function ilkParcaOnaysiz(db: Db, emirId: number, isEmriId: number |
   return satir?.yok ?? false;
 }
 
+// İşin verilmiş kararları, sırayla: anı (mikrosaniye), reddettiği ve onayladığı adet. bitti: işte bekleyen bırakmamış.
+export interface KararAni { zaman: string; ret: number; onay: number; bitti: boolean }
+export const kararAnlari = (db: Db, emirId: number): Promise<KararAni[]> => db.sorgu<KararAni>(
+  `SELECT (extract(epoch FROM s.karar_zamani) * 1000000)::bigint::text AS zaman, COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS ret,
+          COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS onay, (array_agg(s.bekleyen ORDER BY s.id DESC))[1] = 0 AS bitti
+     FROM (SELECT id, tur, adet, karar_zamani, sum(CASE WHEN tur = 'karar_bekliyor' THEN adet ELSE 0 END) OVER (ORDER BY id) AS bekleyen FROM uretim_sayimi WHERE emir_id = $1) s
+    WHERE s.karar_zamani IS NOT NULL GROUP BY s.karar_zamani ORDER BY s.karar_zamani`, [emirId]);
+
 // Karar bekleyen adet iş emri, istasyon, refakat partisi ve makine başına: sayım o anki terminal iş emrine yazılmıştır, sonuç satırı da aynı iş
 // emrine, aynı partiye ve aynı makineye gider (2009 b: reddedilen parça makine payında sayılmasın).
 export interface KararGrubu { isEmriId: number | null; istasyonId: number; kisiId: number; refakatPartisiId: number | null; makineId: number | null }

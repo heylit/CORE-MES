@@ -425,3 +425,10 @@ export function stogaGirmeyenAdet(adimlar: readonly (readonly { id: number; sayi
   const topla = (l: readonly number[]): number => l.reduce((t, n) => t + n, 0), giren = topla(adimlar[0]!.map((x) => yansiyan.get(x.id) ?? x.sayilan));
   return Math.max(0, ...adimlar.map((a) => topla(a.map((x) => x.sayilan)) - giren));
 }
+// 5612: ara hâlden eksiye serbest yazılmış geçişin serbest olmadığı kesin olanı. Hâlin eksiği tamamlanmadıysa sağlam gelebilir. Bekleyen de kırmızı da geçmiş
+// olabilirse geçen bekler: kararı ikisini de doğru çözer.
+export function gecenKusurlu(h: { net: bigint; serbest: bigint; bekleyen: bigint; red: bigint }): GirdiKusuru {
+  if (h.net < 0n || h.serbest >= 0n) return { bekleyen: 0n, red: 0n };
+  const kesin = -h.serbest - h.bekleyen, red = kesin <= 0n ? 0n : enAzi(h.red, kesin);
+  return { red, bekleyen: enAzi(h.bekleyen, -h.serbest - red) };
+}

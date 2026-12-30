@@ -26,6 +26,34 @@ export function urunHesabiOrtami(onek: string) {
     const { partiId, konumId } = await urunYeri(e), { id } = await t.kisi('yonetici');
     await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId, hedef, aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId, statuId: null, kaliteDurumu: kaynak, miktar: String(adet) }] }));
   };
+  // Operasyonun hâlinde duran parçadan kaliteyle çevrilen adet, açıklaması kalitenin kendi kararı. Döner: çevrilebilen.
+  const araCevir = async (e: Emir, op: number, hedef: 'serbest' | 'karar_bekliyor' | 'red', adet: number, kaynak: 'serbest' | 'karar_bekliyor' | 'red' = 'serbest'): Promise<number> => {
+    const { id } = await t.kisi('yonetici');
+    let kalan = adet;
+    for (const y of await t.o().vt.sorgu<{ partiId: number; konumId: number; statuId: number; m: number }>(
+      `SELECT b.parti_id::int AS "partiId", b.konum_id::int AS "konumId", b.statu_id::int AS "statuId", b.miktar::float AS m FROM stok_bakiye b
+        WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.kalite_durumu = $3 AND b.miktar > 0 AND b.parti_id IS NOT NULL ORDER BY b.miktar DESC`, [t.yer.hm, t.statu.get(op), kaynak])) {
+      const m = Math.min(kalan, y.m);
+      if (m <= 0) break;
+      await t.tx((db) => partiKaliteDurumuYap(db, id, { partiId: y.partiId, hedef, aciklama: 'ORN karar', uretimEmriId: e.id, satirlar: [{ konumId: y.konumId, statuId: y.statuId, kaliteDurumu: kaynak, miktar: String(m) }] }));
+      kalan -= m;
+    }
+    return adet - kalan;
+  };
+  // yurut'un olayları ve elle kalite kararı: E10r3 OP 10'da duran sağlamın 3'ü kırmızıya, E10b3 beklere alınır. Döner: elle kırmızıya alınan ve ekrana yazılan uyarılar.
+  const elleYurut = async (e: Emir, olaylar: string): Promise<{ red: number; uyarilar: string[] }> => {
+    let red = 0;
+    const uyarilar: string[] = [];
+    for (const olay of olaylar.split(' ')) {
+      const elle = /^E(\d+)([rb])(\d+)$/.exec(olay), sayim = /^(\d+)\+(\d+)$/.exec(olay);
+      if (elle !== null) {
+        const n = await araCevir(e, Number(elle[1]), elle[2] === 'r' ? 'red' : 'karar_bekliyor', Number(elle[3]));
+        if (elle[2] === 'r') red += n;
+      } else if (sayim !== null) uyarilar.push(await sayimUyarisi(e, Number(sayim[1]), Number(sayim[2])));
+      else uyarilar.push(...await t.yurut(e, olay));
+    }
+    return { red, uyarilar: uyarilar.filter((u) => u !== '') };
+  };
   // Her olaydan sonra ürün.
   const izle = async (e: Emir, olaylar: string): Promise<number[][]> => {
     const iz: number[][] = [];
@@ -43,5 +71,5 @@ export function urunHesabiOrtami(onek: string) {
   };
   // Sayımın yanıtındaki uyarı (yurut yalnız kararınkini döner).
   const sayimUyarisi = async (e: Emir, op: number, adet: number, bekler = false): Promise<string> => await t.adimaSay(e, op, adet, bekler) ?? '';
-  return { ...t, ac, elleVer, hareketleri, izle, sayimUyarisi, sonuc, urunuCevir, urunYeri, urunu };
+  return { ...t, ac, araCevir, elleVer, elleYurut, hareketleri, izle, sayimUyarisi, sonuc, urunuCevir, urunYeri, urunu };
 }

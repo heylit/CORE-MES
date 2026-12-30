@@ -7,7 +7,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
-import { KARARINI_BEKLER } from '../../red-paylari-kurallar.ts';
+import { KARARINI_BEKLER, KUSURLU_GECIS } from '../../red-paylari-kurallar.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI, HATALI_PAYI_DEGIL_SQL, S, TAKIM_YERI_SQL, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import { hareketOncesiPay, hareketSonrasiPay } from '../../servis/pay.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
@@ -97,6 +97,9 @@ const GERI_CEVIRME = `(h.tur = 'transfer' AND h.kaynak_kalite_durumu = 'red' AND
               WHERE o.parti_id = h.parti_id AND o.id < h.id AND o.tur = 'transfer' AND o.hedef_konum_id = h.kaynak_konum_id
                 AND ((o.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id)
                   OR (o.kaynak_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND o.hedef_statu_id IS NOT DISTINCT FROM h.hedef_statu_id))), 0) > 0)`;
+// Sayımın girdiği parça; kırmızı yapıldığı sonradan anlaşılıp kırmızıya alınan da o anda yazılan kırmızı sarftan yapılmıştır.
+const SONRADAN_KIRMIZI = `(h.tur = 'transfer' AND h.hedef_kalite_durumu = 'red' AND h.kaynak_kalite_durumu <> 'red' AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id AND h.aciklama IS NOT DISTINCT FROM '${KUSURLU_GECIS}')`;
+const URETIM_GIRISI = `((h.tur = 'giris' AND h.giris_kaynagi IS NOT DISTINCT FROM 'uretim') OR ${SONRADAN_KIRMIZI})`;
 // 5383: lotların kırmızıya giren ve kırmızıdan çıkan hareketleri, yazıldığı sırayla (redPaylari okur); boş kalite serbesttir. islem: hareketin yazıldığı
 // veritabanı işlemi. Fişi olmayan eski hareket kendi başınadır.
 export interface RedHareketiHam {
@@ -110,7 +113,7 @@ export interface RedHareketiHam {
 }
 export const partilerinRedHareketleri = (db: Db, partiIdler: readonly number[]): Promise<RedHareketiHam[]> => db.sorgu(
   `SELECT h.id, COALESCE(f.islem_kimligi::text, 'h' || h.id) AS islem, h.tur, h.miktar::text AS miktar, h.uretim_emri_id AS "uretimEmriId", h.aciklama,
-          h.tur = 'giris' AND h.giris_kaynagi IS NOT DISTINCT FROM 'uretim' AS "uretimGirisi", ${GERI_CEVIRME} AS "geriCevirme", h.geri_alinan_id AS "geriAlinanId", d.fason_cikis_hareket_id AS "donenCikisId",
+          ${URETIM_GIRISI} AS "uretimGirisi", ${GERI_CEVIRME} AS "geriCevirme", h.geri_alinan_id AS "geriAlinanId", d.fason_cikis_hareket_id AS "donenCikisId",
           COALESCE(h.hedef_parti_id <> h.parti_id, false) AND r.kalite_karari IS NOT DISTINCT FROM 'sartli_kabul' AS "sartliDonen", (extract(epoch FROM h.zaman) * 1000000)::bigint::text AS zaman,
           h.parti_id AS "kaynakPartiId", h.kaynak_konum_id AS "kaynakKonumId", h.kaynak_statu_id AS "kaynakStatuId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaynakKalite",
           COALESCE(h.hedef_parti_id, h.parti_id) AS "hedefPartiId", h.hedef_konum_id AS "hedefKonumId", h.hedef_statu_id AS "hedefStatuId", COALESCE(h.hedef_kalite_durumu, 'serbest') AS "hedefKalite"
@@ -120,11 +123,10 @@ export const partilerinRedHareketleri = (db: Db, partiIdler: readonly number[]):
     ORDER BY h.id`, [partiIdler]);
 // 5398: verilen girişlerin sayımlarında yazılan bütün üretim hareketleri: sarf edilen malzeme ile giren ya da adımın hâline çevrilen parça (cevirme).
 const CEVIRME = "(h.tur = 'transfer' AND h.parti_id IS NOT NULL AND COALESCE(h.hedef_parti_id, h.parti_id) = h.parti_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)";
-const URETIM_GIRISI = "(h.tur = 'giris' AND h.giris_kaynagi = 'uretim')";
 export const sayimHareketleri = (db: Db, girisIdler: readonly number[]): Promise<{
   id: number; islem: string; uretimEmriId: number; aciklama: string | null; giren: boolean; cevirme: boolean; malzemeId: number; statuId: number | null; partiId: number | null; kirmizi: boolean; miktar: string;
 }[]> => db.sorgu(
-  `SELECT h.id, x.islem_kimligi::text AS islem, h.uretim_emri_id AS "uretimEmriId", h.aciklama, h.tur <> 'cikis' AS giren, h.tur = 'transfer' AS cevirme, h.malzeme_id AS "malzemeId",
+  `SELECT h.id, x.islem_kimligi::text AS islem, h.uretim_emri_id AS "uretimEmriId", h.aciklama, h.tur <> 'cikis' AS giren, h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id AS cevirme, h.malzeme_id AS "malzemeId",
           CASE WHEN h.tur = 'cikis' THEN h.kaynak_statu_id ELSE h.hedef_statu_id END AS "statuId", h.parti_id AS "partiId",
           (CASE WHEN h.tur = 'cikis' THEN h.kaynak_kalite_durumu ELSE h.hedef_kalite_durumu END) IS NOT DISTINCT FROM 'red' AS kirmizi, h.miktar::text AS miktar
      FROM (SELECT DISTINCT f.islem_kimligi, g.uretim_emri_id FROM stok_hareketi g JOIN stok_hareket_fisi_satiri s ON s.hareket_id = g.id JOIN stok_hareket_fisi f ON f.id = s.fis_id

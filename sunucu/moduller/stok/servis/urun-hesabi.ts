@@ -2,12 +2,12 @@
 // Ürünün kırmızısını ve bekleyenini orada stok değil, işin sayım geçmişi söyler.
 import type { Db } from '#cekirdek/db.ts';
 import { KALITE_DURUMLARI } from '#paylasilan/sozlesme/stok.ts';
-import { type AdimGecisi, adimGecisi, emirlerinIsEmriIdleri, stogaYansiyanlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { type AdimGecisi, adimGecisi, emirlerinIsEmriIdleri, kararAnlari, stogaYansiyanlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { type GirdiKusuru, reddiBulunamayanIletisi, serbesttenRedIletileri } from '../gecen-karar-kurallar.ts';
 import { binde, kaynaklardanAl } from '../kurallar.ts';
-import { ILK_PARCA_RETI, KALITE_KARARI, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
+import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { elleninYeri, girisinKusuru, urunHedefi, type UrunHedefi, yetisilecekRed } from '../urun-hesabi-kurallar.ts';
+import { elleCevrilen, elleninYeri, girisinKusuru, urunHedefi, type UrunHedefi, yetisilecekRed } from '../urun-hesabi-kurallar.ts';
 import type { AdimBilgisi } from './adim-plani.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { urunHalleri } from './izlenmeyen-urun.ts';
@@ -25,29 +25,37 @@ const KARAR = `${KALITE_KARARI}:`;
 const adedi = (miktar: bigint): number => Number(miktar) / 1000;
 
 // Bölünmüş işin, dallı rotanın ve sayım geçmişinin bilmediği kusuru olan işin ürününü stok satırı söylemeyi sürdürür.
-async function kapsamdakiUrun(db: Db, uretimEmriId: number, gecis: AdimGecisi): Promise<IsinUrunu | null> {
+async function duzIsinUrunu(db: Db, uretimEmriId: number, gecis: AdimGecisi): Promise<IsinUrunu | null> {
   if (!gecis.duzRota()) return null;
   if (!gecis.siraDisi() && !(await sorgular.emirlerinElleAkisi(db, [uretimEmriId])).some((x) => x.elle)) return null;
   if ((await emirAilesi(db, [uretimEmriId])).uyeler.length > 1) return null;
   const urunNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null, sonAdim = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId)?.at(-1);
   if (urunNo === null || sonAdim === undefined) return null;
-  if (await sorgular.baskaKusurVar(db, { uretimEmriId, urunNo, basliklar: ISIN_BASLIKLARI })) return null;
   return { uretimEmriId, urunNo, sonAdim };
+}
+async function kapsamdakiUrun(db: Db, uretimEmriId: number, gecis: AdimGecisi): Promise<IsinUrunu | null> {
+  const isin = await duzIsinUrunu(db, uretimEmriId, gecis);
+  return isin === null || (await sorgular.baskaKusurVar(db, { uretimEmriId, urunNo: isin.urunNo, basliklar: ISIN_BASLIKLARI })) ? null : isin;
 }
 
 // İşin kendi ürün lotlarında duran, nereye taşınmış olursa olsun. Yola çıkan, gönderenin satırındadır: hepsi'nin içinde, serbestin dışındadır.
 type UrunSatiri = Awaited<ReturnType<typeof sorgular.kaliteBakiyeleri>>[number];
-interface Duran { serbestler: UrunSatiri[]; serbest: bigint; bekleyen: bigint; hepsi: bigint }
+interface Duran { serbestler: UrunSatiri[]; serbest: bigint; bekleyen: bigint; red: bigint; hepsi: bigint }
 async function urununDurani(db: Db, { uretimEmriId, urunNo }: IsinUrunu): Promise<Duran> {
   const satirlar = (await sorgular.kaliteBakiyeleri(db, urunNo, null, KALITE_DURUMLARI, uretimEmriId)).filter((s) => s.partiEmriId === uretimEmriId);
   const serbestler = (['serbest', 'sartli'] as const).flatMap((q) => satirlar.filter((s) => s.kaliteDurumu === q && binde(s.serbest) > 0n));
-  return { serbestler, serbest: topla(serbestler, (s) => s.serbest), bekleyen: topla(satirlar.filter((s) => s.kaliteDurumu === 'karar_bekliyor'), (s) => s.miktar), hepsi: topla(satirlar, (s) => s.miktar) };
+  return { serbestler, serbest: topla(serbestler, (s) => s.serbest), bekleyen: topla(satirlar.filter((s) => s.kaliteDurumu === 'karar_bekliyor'), (s) => s.miktar),
+    red: topla(satirlar.filter((s) => s.kaliteDurumu === 'red'), (s) => s.miktar), hepsi: topla(satirlar, (s) => s.miktar) };
 }
-// red: ürüne yazılmış sayılan. bekleyen: üründe kararını bekler sayılan. Kalitenin elle sonuca bağladığı ikisinden birinin içindedir.
-async function urundekiKusur(db: Db, { uretimEmriId, urunNo }: IsinUrunu, hedef: UrunHedefi, duran: Duran): Promise<GirdiKusuru> {
-  const c = await sorgular.urundeElleCevrilen(db, { uretimEmriId, urunNo, basliklar: [sorgular.URETIM_SAYIMI, KARAR, OLCUM_KARARI], karar: KARAR, onay: `${KARAR} onay` });
-  const elle = elleninYeri({ red: binde(c.red), bekleyen: binde(c.bekleyen) }, hedef, duran.bekleyen);
-  return { red: binde(await sorgular.urununYazilmisReddi(db, { uretimEmriId, urunNo, kararlar: [ILK_PARCA_RETI, OLCUM_KARARI] })) + elle.red, bekleyen: duran.bekleyen + elle.bekleyen };
+// red: ürüne yazılmış sayılan. bekleyen: üründe kararını bekler sayılan. Kalitenin elle sonuca bağladığı ikisinden birinin içindedir; karardan sonra hiçbirinin
+// yerine geçmeyen kırmızısı fazla'dır.
+async function urundekiKusur(db: Db, { uretimEmriId, urunNo }: IsinUrunu, hedef: UrunHedefi, duran: Duran): Promise<GirdiKusuru & { fazla: bigint }> {
+  const cevrilenler = await sorgular.urundeElleCevrilenler(db, { uretimEmriId, urunNo, basliklar: [sorgular.URETIM_SAYIMI, KARAR, OLCUM_KARARI, KUSURLU_GECIS], onay: `${KARAR} onay` });
+  const cevrilen = cevrilenler.map((c) => ({ zaman: BigInt(c.zaman), cikan: binde(c.cikan), kirmizi: binde(c.kirmizi), onay: c.onay }));
+  const sayilan = elleCevrilen(cevrilen,
+    cevrilenler.every((c) => c.onay) ? [] : (await kararAnlari(db, uretimEmriId)).map((k) => ({ ...k, zaman: BigInt(k.zaman), ret: BigInt(k.ret) * 1000n })),
+  ), elle = elleninYeri(sayilan, hedef, duran.bekleyen), fazla = elleCevrilen(cevrilen, []).red - sayilan.red;
+  return { fazla: fazla > 0n ? fazla : 0n, red: binde(await sorgular.urununYazilmisReddi(db, { uretimEmriId, urunNo, kararlar: [ILK_PARCA_RETI, OLCUM_KARARI] })) + elle.red, bekleyen: duran.bekleyen + elle.bekleyen };
 }
 const hedefi = (isin: IsinUrunu, gecis: AdimGecisi, yansiyan: bigint | null): UrunHedefi => urunHedefi(gecis.sayilanlar(isin.sonAdim), yansiyan);
 
@@ -103,4 +111,23 @@ export async function rettedeRedineYetistir(db: Db, gecis: AdimGecisi, g: { uret
   if (isin === null) return 0;
   const yansiyan = (await stogaYansiyanlari(db, [isin.sonAdim])).get(isin.sonAdim);
   return adedi((await redineYetistir(db, { isin, gecis, yansiyan: yansiyan === undefined ? null : BigInt(yansiyan) * 1000n }, g.kisiId)).cevrilen);
+}
+// Üründe kusurlu olması gerekip henüz öyle yazılmamış olan; red: kırmızısı. İşin bütün kusurlusu (sayım geçmişinin bildiği ile kararların dışında alınan), ara
+// operasyonlarda duran düşülünce üründedir: sayım, düştüğü satır serbestken de hesaptan bilip kırmızı girmiş olabilir. ondeki: ara operasyonların stoğu.
+// null: kusurun kaç parçada olduğu ya da stoktan çıkan ürünün hangisi olduğu bilinmiyor.
+interface Ondeki { malzemeId: number; statuId: number | null; olcek: { adede: (m: bigint) => number }; red: bigint; bekleyen: bigint }
+export async function urununKusurAcigi(db: Db, uretimEmriId: number, sayilan: AdimGecisi, ondeki: readonly Ondeki[]): Promise<{ red: number; hepsi: number } | null> {
+  const isin = await duzIsinUrunu(db, uretimEmriId, sayilan);
+  const baska = isin === null ? null : await sorgular.baskaKusurlar(db, { uretimEmriId, urunNo: isin.urunNo, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
+  if (isin === null || baska === null) return null;
+  const gecis = sayilan.stoktakiUrune(), yansiyan = (await stogaYansiyanlari(db, [isin.sonAdim])).get(isin.sonAdim);
+  const hedef = hedefi(isin, gecis, yansiyan === undefined ? null : BigInt(yansiyan) * 1000n), duran = await urununDurani(db, isin);
+  if (duran.hepsi < hedef.hepsi) return null;
+  const urunde = await urundekiKusur(db, isin, hedef, duran);
+  const baskasi = baska.reduce((t, b) => t + (ondeki.find((h) => h.malzemeId === b.malzemeId && h.statuId === b.statuId)?.olcek.adede(binde(b.miktar)) ?? (b.malzemeId === isin.urunNo ? Number(b.miktar) : 0)), 0);
+  // Hesabın önde sandığından az duruyorsa kalanı ürüne geçmiştir, çok duruyorsa üründe değildir.
+  const gecmis = (hal: 'red' | 'bekleyen'): number => gecis.yerler().filter((y) => y.adim !== isin.sonAdim && y.hal === hal).reduce((t, y) => t + y.adet, 0) - ondeki.reduce((t, h) => t + h.olcek.adede(h[hal]), 0);
+  // Üründe hesaptan çok bekleyen kırmızının yerine geçmez.
+  const bekleyen = Math.max(0, adedi(hedef.bekleyen - duran.bekleyen) + gecmis('bekleyen')), hepsi = Math.max(0, adedi(hedef.red + urunde.fazla - duran.red) + baskasi + gecmis('red') + bekleyen);
+  return { red: hepsi - Math.min(hepsi, Math.max(0, bekleyen - adedi(urunde.bekleyen - duran.bekleyen))), hepsi };
 }

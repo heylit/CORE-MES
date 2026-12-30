@@ -21,6 +21,38 @@ export function girisinKusuru(fark: bigint, hedef: UrunHedefi, { yazilmisRed, be
   return { red, bekleyen: enAzi(fark - red, arti(hedef.bekleyen - bekleyenDuran)) };
 }
 
+// Üründe elle çevrilen (cikan: bekler hâlinden çıkan, kirmizi: kırmızıya alınan; geri çevrilen eksi) ya da işin onayının hareketi, zamanıyla.
+export interface ElleCevirme { zaman: bigint; cikan: bigint; kirmizi: bigint; onay: boolean }
+export interface VerilenKarar { zaman: bigint; ret: bigint; onay: number; bitti: boolean }
+const kirmiziPayi = (cikan: bigint, kirmizi: bigint): bigint => (cikan < 0n && kirmizi < 0n ? (cikan > kirmizi ? cikan : kirmizi) : arti(enAzi(cikan, kirmizi)));
+
+// 5610: elle kırmızıya alınanın yerini sonraki kararlar söyler. Ret, reddettiği kadarını yazılmış ret yapar; sonraki kararlar onu değiştirmez. Onaydan sonra kalan
+// hiçbir reddin yerine geçmez. Bekleyenin hepsi elle çevrilmişse onay hareket yazmaz: işte başka bekleyen varsa hangisinin çevrildiği bilinmez, sınır sayılmaz.
+// Dönen: henüz karara bağlanmamış (bekleyen) ve ret yerine geçen (red); eksi red, kırmızıdan yeniden beklere alınandır.
+export function elleCevrilen(cevrilenler: readonly ElleCevirme[], kararlar: readonly VerilenKarar[]): GirdiKusuru {
+  let cikan = 0n, kirmizi = 0n, red = 0n, i = 0, onaylandi = false;
+  const ilerle = (sinir: bigint | null): void => {
+    for (; i < cevrilenler.length && (sinir === null || cevrilenler[i]!.zaman <= sinir); i += 1) {
+      const c = cevrilenler[i]!;
+      if (c.onay) onaylandi = true;
+      cikan += c.cikan;
+      kirmizi += c.kirmizi;
+    }
+  };
+  for (const k of kararlar) {
+    onaylandi = false;
+    ilerle(k.zaman);
+    if (k.ret > 0n) {
+      const acik = kirmiziPayi(cikan, kirmizi), pay = enAzi(acik, k.ret);
+      red += pay;
+      cikan = kirmizi = arti(acik - pay);
+    }
+    if (k.bitti || (k.onay > 0 && onaylandi)) cikan = kirmizi = 0n;
+  }
+  ilerle(null);
+  return { bekleyen: arti(cikan), red: red + kirmiziPayi(cikan, kirmizi) };
+}
+
 // Kalitenin elle sonuca bağladığı (red: kırmızıya aldığı) bekleyen ürünün hesaptaki yeri. Hesap onu hâlâ bekler görüyorsa beklemenin, kararı verilmişse beklenen
 // reddin yerine geçer; ikisine birden sayılırsa başka partinin reddi serbest girer.
 export function elleninYeri(elle: GirdiKusuru, hedef: UrunHedefi, bekleyenDuran: bigint): GirdiKusuru {

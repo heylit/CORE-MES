@@ -15,6 +15,7 @@ import { sartliSayilan } from './donen-parca.ts';
 import { ilerleyinceEksiyiKapat, onaylananlaGidisEksisiniKapat } from './eksi-kapat.ts';
 import { disaridanGirenler, giristekiler, type Hal, halleriKilitle, type HalStogu, isinHalleri, karantinasiz, karantinayiOku, stoktaOku, type YoldakiBekleyen } from './isin-halleri.ts';
 import { duranPay, HEPSI, serbestteniCevir } from './isin-payi.ts';
+import { kusurluGecisiYaz } from './kusurlu-gecis.ts';
 import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi } from './olcum-ayirmasi.ts';
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir } from './rezerve.ts';
@@ -121,6 +122,7 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
     ...g, gecis, isEmriId, neden: g.karar === 'ret' ? ILK_PARCA_RETI : `${KALITE_KARARI}: onay`, isle: () => { gecis.kararVer(isEmriId, g.karar === 'ret'); }, ...(g.karar === 'ret' ? { urunuYetistir: rettenSonra(db, gecis, g, isEmriId) } : {}),
   })));
   if (g.karar === 'onay') await onaylananlaGidisEksisiniKapat(db, g.kisiId, g.uretimEmriId);
+  iletiler.push(...await korumali(() => kusurluGecisiYaz(db, g)));
   return { uyari: tekSatir(iletiler) };
 }
 // Stokla uzlaştırılmış hesap, sırası bozuk işte stoktaki kaymayı da taşır: ürünün reddi sayımların kendisinden okunur.
