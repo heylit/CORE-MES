@@ -55,6 +55,11 @@ let cozucu: SiparisAcilisiCozuculeri | null = null;
 export function siparisAcilisiCozuculeriKaydet(c: SiparisAcilisiCozuculeri | null): void { cozucu = c; }
 // 3296-2 a: bölme rotası aynı çözücüyü kullanır; kayıtlı değilse (kablolamasız test) bölme rotaya bakmaz.
 export const bolmeCozuculeri = (): SiparisAcilisiCozuculeri | undefined => cozucu ?? undefined;
+// 5693: açık emre yeni girecek parçaların serbest stoğu; stok bağlı değilse boş harita.
+export async function parcalarinSerbestStogu(db: Db, malzemeNolari: readonly number[], emirId: number): Promise<Map<number, number>> {
+  const l = malzemeNolari.length === 0 ? undefined : await cozucu?.altParca?.serbest(db, malzemeNolari, { haricEmirler: [emirId] });
+  return new Map([...(l ?? [])].map(([m, x]) => [m, x.serbest]));
+}
 function cozuculer(): SiparisAcilisiCozuculeri {
   if (cozucu === null) throw new Error('Sipariş açılışı için rota ve bağ çözücüsü kayıtlı değil (kablolama.ts).');
   return cozucu;

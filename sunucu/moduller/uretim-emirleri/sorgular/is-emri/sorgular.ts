@@ -282,10 +282,10 @@ export async function onculleriYaz(
 }
 
 export async function isaretliListeVar(db: Db, isEmriId: number): Promise<boolean> {
-  const satir = await db.tek<{ var: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM emir_adimi a JOIN emir_adimi_olayi o ON o.adim_id = a.id WHERE a.is_emri_id = $1) AS var`, [isEmriId],
-  );
-  return satir?.var === true;
+  return (await isaretliListeliler(db, [isEmriId])).length > 0;
+}
+export async function isaretliListeliler(db: Db, isEmriIdleri: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>('SELECT DISTINCT a.is_emri_id AS id FROM emir_adimi a JOIN emir_adimi_olayi o ON o.adim_id = a.id WHERE a.is_emri_id = ANY($1::int[])', [[...isEmriIdleri]])).map((x) => x.id);
 }
 
 // Yalnız bekleyen iş emri güncellenir; adayları ve bileşenleri yeniden yazılır (çağıran ekler). Rota adımı hâlâ firmasızken emirde
@@ -306,6 +306,18 @@ export async function bekleyenIsEmriniGuncelle(db: Db, id: number, y: IsEmriYazi
   await db.sorgu('DELETE FROM uretim_emirleri_is_emri_adayi WHERE is_emri_id = $1', [id]);
   await db.sorgu('DELETE FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1', [id]);
   await db.sorgu('DELETE FROM emir_adimi WHERE is_emri_id = $1', [id]);
+}
+
+// Kişinin (elle ya da talepten) açtığı dış işlem belgesi olan iş emirleri; plandan kendiliğinden açılan dönmez.
+export async function elleAcilanDisIslemEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>("SELECT is_emri_id AS id FROM uretim_emirleri_dis_islem_emri WHERE is_emri_id = ANY($1::int[]) AND acilis <> 'plan'", [[...isEmriIdleri]])).map((x) => x.id);
+}
+
+// 5693: patlatması değişen emirde kalan adımın düğümü. Emrin patlatma_id'si önce yazılmış olmalı: operasyon kimliğini tetikleyici ondan doldurur.
+export function isEmriDugumuYaz(db: Db, id: number, d: { ad: string; malzemeNo: number; kaynakOpNo: number; birimCarpani: string }): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_is_emri SET dugum = $2, dugum_malzeme_id = $3, kaynak_op_no = $4, birim_carpani = $5::numeric
+      WHERE id = $1 AND durum = 'bekliyor'`, [id, d.ad, d.malzemeNo, d.kaynakOpNo, d.birimCarpani]);
 }
 
 // Bekleyen iş emrinin işaretlenmemiş listesi onunla birlikte silinir; tetikleyici işaretliyi ve başlamışınkini reddeder.

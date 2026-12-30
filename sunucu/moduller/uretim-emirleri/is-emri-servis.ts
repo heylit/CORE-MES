@@ -333,6 +333,7 @@ import {
   reworkTermini,
   rotasizAdimDegisimIhlali,
   rotasizAdimEkleIhlali,
+  katmanliRotayiEmreCevir,
   rotayiEmreCevir,
   siparisSatiriIhlali,
   siradakiFasonAdimi,
@@ -436,7 +437,8 @@ const TIP_YOK = 'Operasyon tipi bulunamadı.';
 const FASON_FIRMA_YOK = 'Fason firma bulunamadı, pasif ya da fason işaretli değil.';
 const KONTROL_LISTESI = `Kontrol listesi en çok ${AZAMI_ADIM} maddedir; madde adı boş olamaz, en çok 120 karakterdir.`;
 const URETILEBILIR_TURLER: readonly string[] = ['mamul', 'yarimamul'];
-const COK_KATMANLI_DEGISMEZ = 'Çok katmanlı emir bölünmez, birleştirilmez ve rotası yeniden uygulanmaz (kart 1476).';
+const COK_KATMANLI_DEGISMEZ = 'Çok katmanlı emir bölünmez ve birleştirilmez.';
+const ROTA_ADIM_ADIM_UYGULANMAZ = 'Çok katmanlı emre rota ancak hiç başlamamışken ve bütün parçalarıyla birlikte uygulanır.';
 
 // 1476: patlamış rotadan açılmış emirde parti ve rota komutları düğüm düzenini bozar; bu komutlar reddedilir.
 async function cokKatmanliDegil(db: Db, emirId: number, ileti: string): Promise<void> {
@@ -698,7 +700,7 @@ const ihlalOzeti = (isEmirleri: readonly IsEmriGirdisi[]) => isEmirleri.map((i) 
   terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, kontrolDisi: i.kontrolDisi === true, istasyonId: i.istasyonId ?? null,
   oncullerOpNo: i.onculler?.map((x) => x.opNo) ?? null,
 }));
-function girdiDenetle(isEmirleri: readonly IsEmriGirdisi[]): void {
+export function girdiDenetle(isEmirleri: readonly IsEmriGirdisi[]): void {
   const ihlal = isEmirleriIhlali(ihlalOzeti(isEmirleri));
   const oncul = onculGirdisiIhlali(isEmirleri);
   if (ihlal !== null || oncul !== null) throw dogrulama(ihlal ?? oncul ?? '', 'isEmirleri');
@@ -918,7 +920,7 @@ export function istasyondaParcaOkuyucusuKaydet(o: IstasyondaParcaOkuyucusu | nul
   return onceki;
 }
 
-async function bagliMuayeneler(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+export async function bagliMuayeneler(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
   const sonRandevu = new Map((await muayeneRandevulari(db, isEmriIdleri)).map((r) => [r.isEmriId, r.hal]));
   const kararli = (await muayeneKararlari(db, isEmriIdleri)).filter((k) => k.geriNeden === null).map((k) => k.isEmriId);
   return new Set([...kararli, ...[...sonRandevu].filter(([, hal]) => hal === 'acik').map(([id]) => id)]);
@@ -1004,43 +1006,59 @@ export async function elleDegisenAdimlar(db: Db, adimlar: readonly IsEmriSatiri[
   return satirlar.length > 0;
 }
 
+// Yeni patlatmanın düğümü -> emirdeki düğüm ve emirdeki düğümün geldiği rota revizyonu (5693).
+export interface DugumEsleri { esler: ReadonlyMap<string, string>; eskiRevizyonlar: ReadonlyMap<string, number> }
+export const sayiYaz = (x: number): string => String(Math.round(x * 10_000) / 10_000).replace('.', ',');
+export function dugumluAdimlar(
+  adimlar: readonly IsEmriSatiri[], dugumler: ReadonlyMap<number, { dugum: string; kaynakOpNo: number }>, baglar: ReadonlyMap<number, { operasyonId: number | null }>,
+): { opNo: number; operasyonId: number | null; dugum: string; kaynakOpNo: number }[] {
+  return adimlar.map((i) => {
+    const d = i.tur === 'rota' ? dugumler.get(i.id) : undefined;
+    return { opNo: i.opNo, operasyonId: baglar.get(i.id)?.operasyonId ?? null, dugum: d?.dugum ?? '', kaynakOpNo: d?.kaynakOpNo ?? 0 };
+  });
+}
+
 // UE-02 "emirlere uygula": rotanın yeni hâli güvenli kipte uygulanır. Başlamış ya da bitmiş iş emri korunur.
 // surum: çağıranın kararını verdiği emrin sürümü; satır kilidi alındıktan sonra denetlenir, arada değişen emir yenilenmez.
 // eskiRota: bir revizyonun adımları; emirde değiştirilmiş alan onunla ayırt edilir. Verilmezse bekleyen adımın bütün alanları rotadan yazılır.
+// dugumler (5693): adımları olan, hiç başlamamış çok katmanlı emrin yeni patlatmaya geçişi; koşulları katmanliEmriYenile denetler.
 export async function isEmirleriniYenile(
   db: Db, kullanici: Kullanici, uretimEmriId: number,
-  girdi: { kaynakRotaRevizyonId: number; isEmirleri: IsEmriGirdisi[]; surum?: number; eskiRota?: (revizyonId: number) => Promise<IsEmriGirdisi[]>; patlatmaId?: number | undefined },
+  girdi: { kaynakRotaRevizyonId: number; isEmirleri: IsEmriGirdisi[]; surum?: number; eskiRota?: (revizyonId: number) => Promise<IsEmriGirdisi[]>; patlatmaId?: number | undefined; dugumler?: DugumEsleri },
 ): Promise<{ degisenler: string[] }> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.emir-ac', 'rota.emre-kopyala']);
   const e = await kilitliUstEmir(db, uretimEmriId);
   surumDenetle(e, girdi.surum);
-  await cokKatmanliDegil(db, uretimEmriId, COK_KATMANLI_DEGISMEZ);
+  if (girdi.dugumler === undefined) await cokKatmanliDegil(db, uretimEmriId, ROTA_ADIM_ADIM_UYGULANMAZ);
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null) throw cakisma(acik);
   girdiDenetle(girdi.isEmirleri);
   const tipler = await tipKimlikleri(db);
   const hepsi = await s.isEmirleriGetir(db, [uretimEmriId]);
   if (girdi.patlatmaId !== undefined) {
-    // Yalnız adımı olmayan taslak dolar: düğümlü emirde adım tek tek yenilenmez (1476). Bağ adımlardan önce yazılır, adımın denetimi onu okur.
+    // Adımı olmayan taslak dolar ya da hiç başlamamış çok katmanlı emir yenilenir. Bağ adımlardan önce yazılır, adımın denetimi onu okur.
     const ihlal = dugumGirdisiIhlali(girdi.patlatmaId, girdi.isEmirleri);
     if (ihlal !== null) throw dogrulama(ihlal, 'isEmirleri');
-    if (hepsi.length > 0 || e.durum !== 'taslak') throw cakisma(COK_KATMANLI_DEGISMEZ);
+    if (girdi.dugumler === undefined ? hepsi.length > 0 || e.durum !== 'taslak' : !(await hicBaslamamis(db, uretimEmriId))) throw cakisma(ROTA_ADIM_ADIM_UYGULANMAZ);
     await s.emirPatlatmasiYaz(db, uretimEmriId, girdi.kaynakRotaRevizyonId, girdi.patlatmaId);
   }
   // 3250 b: açık emir numarasını korur; rota adımları operasyon kimliğiyle emrin numarasına çevrilir (yeni adım emrin en büyüğü + 10).
   const baglar = new Map((await s.isEmriOperasyonlari(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
-  // Patlamış rotanın adımları emrin numarasıyla gelir (cokKatmanaCevir), çevrilmez.
-  const g = girdi.patlatmaId !== undefined ? { ...girdi } : { ...girdi, isEmirleri: rotayiEmreCevir(
+  const dugumu = new Map(girdi.dugumler === undefined ? [] : (await s.dugumleriGetir(db, [uretimEmriId])).map((d) => [d.isEmriId, d]));
+  // Boş emre patlamış rotanın adımları kendi numarasıyla girer (cokKatmanaCevir), çevrilmez.
+  const g = girdi.dugumler !== undefined
+    ? { ...girdi, isEmirleri: katmanliRotayiEmreCevir(dugumluAdimlar(hepsi, dugumu, baglar), girdi.isEmirleri, girdi.dugumler.esler) }
+    : girdi.patlatmaId !== undefined ? { ...girdi } : { ...girdi, isEmirleri: rotayiEmreCevir(
     hepsi.filter((i) => i.tur === 'rota').map((i) => ({ opNo: i.opNo, operasyonId: baglar.get(i.id)?.operasyonId ?? null })), girdi.isEmirleri) };
   const bekleyenGkk = hepsi.filter((i) => otomatikKontrolMu(i) && i.durum === 'bekliyor');
   const mevcut = hepsi.filter((i) => !bekleyenGkk.includes(i));
+  const bolunmus = e.ustEmirId !== null || dogrudanAltPartiler(await s.altPartilerGetir(db, [uretimEmriId]), uretimEmriId).length > 0;
+  if (girdi.dugumler !== undefined && (bolunmus || mevcut.some((i) => i.tur !== 'rota'))) throw cakisma(ROTA_ADIM_ADIM_UYGULANMAZ);
   // Kola konmuş rework, tamir ya da ek adım rotada yoktur; güvenli kip onu "rotada yok" diye silerdi. Böyle kol olduğu gibi kalır.
   if (mevcut.some((i) => i.tur !== 'rota')) return { degisenler: ['Ek adımlı parti değiştirilmedi'] };
   // Kol rotanın yalnız bir dilimini taşır: bütün rota ona uygulanırsa bölünmeden önceki ve birleşmeden sonraki adımlar ikinci kez yapılırdı.
   // Açık kolu olan üstte adım silinip eklenirse kolun birleşme adımı kaybolabilir. İkisi de kol katılana dek olduğu gibi kalır.
-  if (e.ustEmirId !== null || dogrudanAltPartiler(await s.altPartilerGetir(db, [uretimEmriId]), uretimEmriId).length > 0) {
-    return { degisenler: ['Bölünmüş parti değiştirilmedi'] };
-  }
+  if (bolunmus) return { degisenler: ['Bölünmüş parti değiştirilmedi'] };
   const plan = guvenliUygula(mevcut, g.isEmirleri);
   // Korunan adım yerinde (sırasıyla) kalır, yalnız güncellenmez; başlamış adım gibi sayılmaz (önüne yeni adım girebilir).
   const disaDonen = mevcut.filter((i) => !i.kontrolDisi && plan.guncelle.includes(i.opNo) && g.isEmirleri.some((r) => r.opNo === i.opNo && r.kontrolDisi === true));
@@ -1071,7 +1089,7 @@ export async function isEmirleriniYenile(
   };
   const eskiRotalar = new Map<number, IsEmriGirdisi[]>();
   const { satirlar: korunanSatirlari, siparisli } = await emirdekiyleBirlestir(db, g.isEmirleri, mevcut.filter((i) => plan.guncelle.includes(i.opNo) && !parcaliOp.includes(i.opNo) && !muayeneliOp.includes(i.opNo)), ihlal, async (i) => {
-    const bag = baglar.get(i.id), revizyon = bag?.degerRevizyonId ?? e.kaynakRotaRevizyonId;
+    const bag = baglar.get(i.id), revizyon = bag?.degerRevizyonId ?? (girdi.dugumler === undefined ? e.kaynakRotaRevizyonId : girdi.dugumler.eskiRevizyonlar.get(dugumu.get(i.id)?.dugum ?? '') ?? null);
     if (girdi.eskiRota === undefined || revizyon === null || bag?.operasyonId == null) return undefined;
     if (!eskiRotalar.has(revizyon)) eskiRotalar.set(revizyon, await girdi.eskiRota(revizyon));
     return eskiRotalar.get(revizyon)!.find((x) => x.operasyonId === bag.operasyonId);
@@ -1118,6 +1136,11 @@ export async function isEmirleriniYenile(
       const yazi = await yaziyaCevir(db, ie, i + 1, tipler, siparisli.has(op));
       await bekleyeniGuncelle(db, id, yazi);
       await eklerYaz(db, uretimEmriId, id, ie);
+      if (girdi.dugumler !== undefined && ie.dugum != null) {
+        await s.isEmriDugumuYaz(db, id, ie.dugum);
+        const once = Number(dugumu.get(id)?.birimCarpani), simdi = Number(ie.dugum.birimCarpani);
+        if (once !== simdi) degisenler.push(`OP ${op}: bir ürün için adet ${sayiYaz(once)} → ${sayiYaz(simdi)}`);
+      }
       const eski = eskiHali.get(op);
       const fark = eski === undefined ? null : isEmriFarki(eski, yazi);
       if (fark !== null) { degisenler.push(fark); degisti = true; }
@@ -1134,7 +1157,8 @@ export async function isEmirleriniYenile(
   for (const op of onculsuz) degisenler.push(`OP ${String(op)}: öncülü fason değil, dış kontrol ${plan.ekle.includes(op) ? 'eklenmedi' : 'olarak yazılmadı'}`);
   await onculleriKopyala(db, g.isEmirleri, new Map((await s.isEmirleriGetir(db, [uretimEmriId])).map((i) => [i.opNo, i.id])));
   degisenler.push(...korunanSatirlari, ...malzemeFarklari);
-  if (e.kaynakRotaRevizyonId !== null) {
+  // Çok katmanlı emirde adım revizyonunu patlatmadan alır; hiç başlamamış emirde korunan statü yoktur.
+  if (e.kaynakRotaRevizyonId !== null && girdi.dugumler === undefined) {
     const kalan = mevcut.filter((i) => !plan.sil.includes(i.opNo));
     const yazilan = statuRevizyonlari(kalan.map((i) => ({
       id: i.id, baslamis: i.durum !== 'bekliyor', rotadaVar: rotada.has(i.opNo), girilen: girilen.get(i.id) ?? 0, statuRevizyonId: baglar.get(i.id)?.statuRevizyonId ?? null,
@@ -1161,7 +1185,7 @@ export async function isEmirleriniYenile(
     if (arada !== null) throw cakisma(arada);
   }
   await siradakiIstasyonuYaz(db, uretimEmriId);
-  if (degisti) await isEmirleriDegistiBildir(db, { uretimEmriId, kisiId });
+  if (degisti || girdi.dugumler !== undefined) await isEmirleriDegistiBildir(db, { uretimEmriId, kisiId });
   return { degisenler };
 }
 
@@ -3254,7 +3278,7 @@ export async function takvimPartilerineDagit(
   return sonuc.altEmirIdleri;
 }
 
-async function hicBaslamamis(db: Db, id: number): Promise<boolean> {
+export async function hicBaslamamis(db: Db, id: number): Promise<boolean> {
   const adimlar = await s.isEmirleriGetir(db, [id]);
   return adimlar.every((a) => a.durum === 'bekliyor') && (await s.girilmisParcalar(db, adimlar.map((a) => a.id))).every((x) => x.adet === 0);
 }

@@ -925,6 +925,25 @@ export const revizyonKunyeleriCevabi = z.object({
 export const emirParametresi = z.object({ id: yolKimligi });
 // "Emirlere uygula (yürürlükteki rota)": başlamamış iş emirleri yürürlükteki revizyondan yenilenir, başlamış olanlar korunur.
 export const emreUygulaCevabi = z.object({ degisenler: z.array(z.string()), kaynakRevizyon: z.object({ id: KIMLIK, harf: z.string() }) });
+// 5693: çok katmanlı emirde pencerenin okuduğu emir sürümü ve rota özeti geri gelir; arada değiştiyse uygulanmaz.
+export const emreUygulaGovdesi = z.object({ surum: z.number().int().positive().optional(), ozet: z.string().max(4000).optional() }).optional();
+export type EmreUygulaGovdesi = z.output<typeof emreUygulaGovdesi>;
+// Çok katmanlı emrin yürürlükteki rotalarla farkı. parcalar yalnız emirdeki (ya da emre girecek) parçalardır; kök ürün de listededir.
+export const YENI_ROTA_HALLERI = ['guncel', 'uygulanabilir', 'engelli'] as const;
+export const PARCA_DEGISIMLERI = ['degisti', 'yeni', 'cikacak'] as const;
+export const yeniRotaCevabi = z.object({
+  cokKatmanli: z.boolean(),
+  hal: z.enum(YENI_ROTA_HALLERI),
+  neden: z.string().nullable(),
+  parcalar: z.array(z.object({
+    malzemeId: KIMLIK, kod: z.string().nullable(), ad: z.string().nullable(), eskiHarf: z.string().nullable(), yeniHarf: z.string().nullable(), degisim: z.enum(PARCA_DEGISIMLERI),
+    // Yalnız emre yeni giren parçada: üretime girecek, ama rafta bu kadar serbest var.
+    serbestStok: z.number().nullable(),
+  })),
+  surum: z.number().int().nullable(),
+  ozet: z.string().nullable(),
+});
+export type YeniRotaCevabi = z.output<typeof yeniRotaCevabi>;
 export type RevizyonKunyeleriCevabi = z.output<typeof revizyonKunyeleriCevabi>;
 export type EmreUygulaCevabi = z.output<typeof emreUygulaCevabi>;
 export type EmreKopyalaCevabi = z.output<typeof emreKopyalaCevabi>;

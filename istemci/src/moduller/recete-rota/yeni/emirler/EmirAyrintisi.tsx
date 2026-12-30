@@ -19,6 +19,7 @@ import { ReworkSatirlari } from './ReworkAdimi.tsx';
 import { ArsivPenceresi, useArsivKapanisi } from './ArsiveAl.tsx';
 import { AdetPenceresi, adetMenuNedeni } from './AdetPenceresi.tsx';
 import { IptalPenceresi } from './IptalPenceresi.tsx';
+import { YeniRotaSeridi } from './YeniRota.tsx';
 import { DalRozeti } from '../rotalar/PatlamisRota.tsx';
 import { ParcaRevizyonuUyarisi, ParcaRevRozeti } from './ParcaRevizyonu.tsx';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -224,31 +225,7 @@ function EmirUyarilari({ durum: d, emir: o, yetki, komut, bittiNotu = false, bol
       {oteki && seri && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{seri}</span></div>
       )}
-      {yalniz !== 'oteki' && fark && (
-        <div className="tc-rr3-uyari-kutu" role="status">
-          <Simge ad="layers" />
-          <span>
-            Bu emir Rota {fark.eskiNo} ile açıldı; yürürlükte Rota {fark.yeniNo} var.
-            {fark.eklenen.length > 0 && ` Rotaya eklenen: ${fark.eklenen.map((x) => `OP ${String(x.opNo)}${x.ad ? ` ${x.ad}` : ''}`).join(', ')}.`}
-            {fark.cikan.length > 0 && ` Rotadan çıkan: ${fark.cikan.map((x) => `OP ${String(x)}`).join(', ')}.`}
-            {' '}Başlamış ya da bitmiş adımlar değişmez.
-          </span>
-          {yetki.rotaEmreKopyala && (
-            <Dugme
-              simge="rotate" yukleniyor={komut.mesgul}
-              onClick={() => {
-                void komut.calistir('emir-rota-guncelle', { id: o.id }).then((c) => {
-                  if (!c.tamam) return;
-                  const degisen = (c.sonuc as { degisenler?: string[] } | null)?.degisenler ?? [];
-                  komut.bildir('tamam', degisen.length ? degisen.join(', ') : 'Emrin rotası güncellendi.');
-                });
-              }}
-            >
-              Rotayı güncelle
-            </Dugme>
-          )}
-        </div>
-      )}
+      {yalniz !== 'oteki' && <YeniRotaSeridi emir={o} fark={fark} yetki={yetki} komut={komut} />}
       {oteki && arsivKapanisi && arsivKapanisi.asama !== 'tamam' && (
         <div className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status">
           <Simge ad="clipboard-check" />
