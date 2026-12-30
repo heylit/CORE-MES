@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { FasonFirmalariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AramaliSecim, GitBaglantisi, IsaretKutusu, type AramaliSecenek } from '../../ortak/arayuz/index.ts';
+import { AramaliAlan, AramaliSecim, GitBaglantisi, IsaretKutusu, type AramaliSecenek } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TEDARIKCILER } from './FasonaGonder.tsx';
@@ -35,20 +35,20 @@ export function FasonFirmaSecici({ etiket, secim, sec, hata, gorunurEtiket = fal
   }
   // Seçilen işaretsiz firma arama kapanınca listeden düşmesin.
   if (secim !== null && !secenekler.has(secim.id)) secenekler.set(secim.id, { deger: secim.id, baslik: secim.ad, alt: ISARETSIZ, fason: secim.fason });
-  const secici = (
-    <AramaliSecim
-      etiket={etiket} secenekler={[...secenekler.values()]} deger={secim?.id ?? ''} yerTutucu="Firma seçin"
-      sec={(d) => { const x = secenekler.get(d); sec(x === undefined ? null : { id: x.deger, ad: x.baslik, fason: x.fason, isaretle: false }); }}
-      araDegisti={araYaz}
-      ek={aranan.length >= 2 && isaretsizler.isFetching ? <small className="tc-ua-ipucu-hucre">Tedarikçiler aranıyor</small> : undefined}
-    />
-  );
+  const ozellikler = {
+    etiket, secenekler: [...secenekler.values()], deger: secim?.id ?? '', yerTutucu: 'Firma seçin',
+    sec: (d: string) => { const x = secenekler.get(d); sec(x === undefined ? null : { id: x.deger, ad: x.baslik, fason: x.fason, isaretle: false }); },
+    araDegisti: araYaz,
+    ek: aranan.length >= 2 && isaretsizler.isFetching ? <small className="tc-ua-ipucu-hucre">Tedarikçiler aranıyor</small> : undefined,
+  };
+  // Hata düzeltilecek kutuya bağlanır: firma yoksa seçiciye, işaretleme onayı eksikse işaret kutusuna.
+  const alanHatasi = gorunurEtiket && secim === null ? hata : undefined;
   return (
     <>
-      {gorunurEtiket ? <div className="tc-alan"><span className="tc-alan-etiket">{etiket}</span>{secici}</div> : secici}
-      {hata !== undefined && <small className="tc-ua-ipucu-hucre" data-bos="" role="alert">{hata}</small>}
+      {gorunurEtiket ? <AramaliAlan {...ozellikler} {...(alanHatasi === undefined ? {} : { hata: alanHatasi })} /> : <AramaliSecim {...ozellikler} />}
+      {hata !== undefined && alanHatasi === undefined && <small className="tc-ua-ipucu-hucre" data-bos="" role="alert">{hata}</small>}
       {secim !== null && !secim.fason && (
-        <IsaretKutusu etiket="Fason olarak işaretle ve kullan" checked={secim.isaretle} onChange={(o) => { sec({ ...secim, isaretle: o.target.checked }); }} />
+        <IsaretKutusu etiket="Fason olarak işaretle ve kullan" checked={secim.isaretle} aria-invalid={hata !== undefined || undefined} onChange={(o) => { sec({ ...secim, isaretle: o.target.checked }); }} />
       )}
     </>
   );

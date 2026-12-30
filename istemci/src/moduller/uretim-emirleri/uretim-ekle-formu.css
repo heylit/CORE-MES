@@ -1,21 +1,23 @@
-/* 5425: "Üretim ekle" penceresi. Bölümler alt alta; geniş kapta adetler üç, gün ve saat çiftleri dört kutu tek satırdadır, dar kapta ikişer. */
-.tc-ue-form, .tc-ue-alanlar { display: grid; gap: var(--b-5); min-width: 0; }
-.tc-ue-alanlar { margin: 0; padding: 0; border: 0; }
-.tc-ue-alanlar > .tc-fbolum:first-child { padding-top: 0; border-top: 0; }
-.tc-pencere:has(.tc-ue-form) { max-width: calc(var(--pencere-genis) * 1.4); }
-@container tc-fizgara (min-width: 400px) { .tc-ue-form :is(.tc-fhucre-yarim, .tc-fhucre-orta) { grid-column: span 6; } }
-@container tc-fizgara (min-width: 640px) { .tc-ue-form .tc-fhucre-orta { grid-column: span 4; } .tc-ue-form .tc-fhucre-kisa { grid-column: span 3; } }
-@container tc-fizgara (max-width: 639px) { .tc-ue-form .tc-fhucre-kisa { grid-column: span 6; } }
+/* 5425, 5502: "Üretim ekle" penceresi ortak özetli formdadır; burada yalnız adet ve zaman satırlarının dizilişi. */
+/* Üç adet, telefonda ikişer; hurda nedeni telefonda satırı kaplar. */
+.tc-ozf .tc-ozf-alanlar.tc-ue-adetler { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-ozf .tc-ozf-alanlar.tc-ue-adetler > * { grid-column: auto; }
+.tc-ozf .tc-ozf-alanlar.tc-ue-zaman { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tc-ozf .tc-ozf-alanlar.tc-ue-zaman > * { grid-column: auto; }
+@container ozetli-form-ana (max-width: 40rem) {
+  .tc-ozf .tc-ozf-alanlar:is(.tc-ue-adetler, .tc-ue-zaman) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-ozf .tc-ozf-alanlar.tc-ue-adetler > [data-git='neden'] { grid-column: 1 / -1; }
+}
 /* Yarım genişliğe sığmayan tarihin yılı takvim simgesinin altında kalıyordu; büyük yazılı telefonda tarih ve saat alt altadır. */
-@container tc-fizgara (max-width: 279px) { .tc-ue-form .tc-fhucre-kisa { grid-column: 1 / -1; } }
-.tc-ue-kalan { margin: var(--b-2) 0 0; color: var(--muted); font-size: var(--yazi-s); }
+@container ozetli-form-ana (max-width: 18rem) {
+  .tc-ozf .tc-ozf-alanlar.tc-ue-zaman { grid-template-columns: minmax(0, 1fr); }
+}
+.tc-ue-bilgi { min-width: 0; }
+.tc-ue-kalan { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-ue-kalan b { color: var(--ink); }
-.tc-ue-eksik { color: var(--stop); }
 /* Fason adımının işi ve firma alanı tablo hücresi için daraltılmıştır; formda satır boyuncadır. */
-.tc-ue-form :is(.tc-ua-ipucu, .tc-ua-firma, .tc-ua-taslak-onay) { max-width: none; }
-.tc-ue-form [data-hatali] .tc-ua-ipucu-hucre[role='alert'] { color: var(--stop); }
-.tc-ue-form [data-hatali] .tc-ksecici-dugme { border-color: var(--stop); }
+.tc-ozf :is(.tc-ua-ipucu, .tc-ua-firma, .tc-ua-taslak-onay) { max-width: none; }
+.tc-ozf [data-hatali] .tc-ua-ipucu-hucre[role='alert'] { color: var(--stop); }
 .tc-ue-cevap { min-width: 0; outline: none; }
-.tc-ue-form .tc-ua-taslak-onay { display: grid; justify-items: start; gap: var(--b-3); padding: var(--b-4); border: thin solid var(--hold); border-radius: var(--yari-1); }
-.tc-ue-form .tc-ua-taslak-onay ul { display: grid; gap: var(--b-1); padding-inline-start: var(--b-4); }
-@media (max-width: 767px) { .tc-pencere-alt > .tc-ue-eksik { flex: 1 0 100%; } }
+.tc-ue-cevap .tc-ua-taslak-onay { display: grid; justify-items: start; gap: var(--b-3); padding: var(--b-4); border: thin solid var(--hold); border-radius: var(--yari-1); background: var(--panel-solid); }
+.tc-ue-cevap .tc-ua-taslak-onay ul { display: grid; gap: var(--b-1); padding-inline-start: var(--b-4); }

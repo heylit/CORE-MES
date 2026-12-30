@@ -149,6 +149,12 @@
   .tc-ozf-parcali > div { flex-wrap: wrap; }
   .tc-ozf-dugmeler { flex: 1 1 100%; }
 }
+/* Telefonda üçüncü düğme birincilin adını bölüyor, büyük yazıda kutusundan taşırıyordu: birincil kendi satırındadır.
+   Sayfadaki formda Vazgeç gizlidir, iki düğme yan yana sığar. */
+@container ozetli-form (max-width: 23rem) {
+  .tc-ozf-dugmeler:not(.tc-ozf-sayfa *):has(> :nth-child(3)) { grid-template-columns: auto minmax(0, 1fr); }
+  .tc-ozf-dugmeler:not(.tc-ozf-sayfa *):has(> :nth-child(3)) > .tc-dugme-birincil { grid-column: 1 / -1; }
+}
 /* Sayfadaki form: sayfa kayar, özet görünür yerde durur. Kalem tablosu yarı genişlikte karta dönüp formu uzatırdı; özet bu yüzden
    penceredekinden daha geniş kapta yana geçer. */
 .tc-ozf-sayfa { container: ozetli-form / inline-size; min-inline-size: 0; }
