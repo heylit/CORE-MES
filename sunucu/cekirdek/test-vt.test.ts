@@ -280,6 +280,8 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
         const gocSayisi = async (o: TestVeritabani): Promise<number> => Number((await o.vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM goc_kaydi'))?.n);
         assert.ok(await gocSayisi(a) > 0);
         assert.equal(await gocSayisi(a), await gocSayisi(b));
+        // Kopyada saklanan plan her çağrıda yeniden kurulmaz.
+        assert.equal((await a.vt.tek<{ plan: string }>("SELECT current_setting('plan_cache_mode') AS plan"))?.plan, 'force_generic_plan');
         await a.sahip.sorgu('CREATE TABLE yalniz_a (x int)');
         assert.equal((await b.vt.tek<{ var: boolean }>("SELECT to_regclass('yalniz_a') IS NOT NULL AS var"))?.var, false);
         await assert.rejects(a.vt.sorgu('CREATE TABLE olmamali (x int)'), (h: unknown) => (h as { code?: string }).code === '42501');
