@@ -127,7 +127,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
     if (!fiyatVerir) return <DurumKutusu durum="bos" mesaj="Verilmiş teklifi teklif yazma ve satış fiyatı görme yetkisi birlikte olan düzenler." />;
     return (
       <section className="tc-sp">
-        <SayfaBasligi baslik={`Teklifi düzenle: ${teklif.no}`} alt={`Sürüm ${String(teklif.sonSurumNo ?? '')} ile dolduruldu; kaydedince sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olur.`}
+        <SayfaBasligi baslik={`Teklifi düzenle: ${teklif.no}`} alt={`Sürüm ${String(teklif.sonSurumNo ?? '')} ile dolduruldu; kaydedince sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olur, sürüm ${String(teklif.sonSurumNo ?? '')} aynen kalır.`}
           ek={<Rozet ton={durum.ton}>{durum.etiket}</Rozet>} geriYol={teklifYolu} geriMetni="Teklife dön" />
         {odeme.listeler === undefined
           ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)

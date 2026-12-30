@@ -43,7 +43,7 @@ import * as sorgular from '../sorgular.ts';
 import { elleSarfi, firesizIhtiyac } from './elle-payi.ts';
 import { hesapKapsaminda } from './adim-okumasi.ts';
 import { type AdimBilgisi, adimBilgileri, adimBilgisi, adimGirdiPayi, adimStatusu } from './adim-plani.ts';
-import { acikRezerveler, kalanAyrilan, kullanilabilirStatu } from './rezerve.ts';
+import { acikRezerveler, aileninStatusuzu, kalanAyrilan, kullanilabilirStatu } from './rezerve.ts';
 import { type UretimYazimi, cikisToplami } from './yazim-tipleri.ts';
 
 // 4919: bakiyeden seçilen yetmiyorsa işin istasyondaki lotsuz satırda duran, başka işin eksisi yüzünden bakiyede görünmeyen kendi parçası da
@@ -421,8 +421,9 @@ async function aileninMalzemesi(db: Db, aile: readonly number[], k: YuvarlananKa
   let hamda = 0n;
   const haller = new Set([k.statuId]);
   for (const hal of haller) {
-    let ayrili = 0n, eldeki = binde(await sorgular.statuToplami(db, k.malzemeId, hal));
-    for (const [emir, m] of await acikRezerveler(db, k.malzemeId, hal)) if (aile.includes(emir)) ayrili += m; else eldeki -= m;
+    const ayrilanlar = await acikRezerveler(db, k.malzemeId, hal);
+    let ayrili = 0n, eldeki = hal === null ? await aileninStatusuzu(db, k.malzemeId, aile, ayrilanlar) : binde(await sorgular.statuToplami(db, k.malzemeId, hal));
+    for (const [emir, m] of ayrilanlar) if (aile.includes(emir)) ayrili += m; else if (hal !== null) eldeki -= m;
     const olan = hal === k.statuId || eldeki < ayrili ? eldeki : ayrili;
     toplam += olan;
     if (hal === null) hamda = olan;

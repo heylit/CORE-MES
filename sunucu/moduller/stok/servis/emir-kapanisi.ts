@@ -56,6 +56,7 @@ import type { PayNedeni } from '../pay-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { sahibininEmirleri } from './musteri-mali.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { isBitinceAileninEksisiniKapat, kolDonunceEksiyiKapat } from './eksi-kapat.ts';
 import { elleHamBirlestir, elleHamGeriVer, elleHamPaylastir } from './elle-payi.ts';
 import { uretimGirisi } from './giris.ts';
@@ -66,7 +67,7 @@ import { hurdayiKardestenDus, kardesinHurdasiniGeriVer, takasiKilitle } from './
 import { adimBilgileri, adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { adimdaKalanlar, artanAyrilan } from './miras.ts';
 import { bitisGeriAlinincaPay, isKapanincaPay, isPayiniDevret } from './pay.ts';
-import { acikRezerveler, kullanilabilirStatu } from './rezerve.ts';
+import { acikRezerveler, ayrilabilirHam, kullanilabilirStatu } from './rezerve.ts';
 import { degismeyenParca, tasinanEkKonumlari } from './uretim-hazirligi.ts';
 
 // ---- Emir tamamlama (EK "Stok ve tamamlama"): bitmiş emrin kalan sarfı ve çıktısı tek işlemde ------------------------------------
@@ -94,7 +95,7 @@ async function onbellekliBakiyeler(db: Db, malzemeId: number, onbellek?: Tamamla
 // Açık emrin plana göre kalan ihtiyacı ve en eski girişten karşılanan: yalnız iş kutusu sayacı (eksik malzemeli emir) için bir öngörüdür,
 // tüketim yazmaz. Tamamlama fiili tüketimle kapanır (K-1 a, aşağıda).
 export async function kalanIhtiyacPlani(
-  db: Db, ihtiyac: Map<number, bigint>, verilen: Map<number, bigint>, ozet: Map<number, KatalogMalzemeOzeti>, onbellek?: TamamlamaOnbellegi,
+  db: Db, ihtiyac: Map<number, bigint>, verilen: Map<number, bigint>, ozet: Map<number, KatalogMalzemeOzeti>, onbellek?: TamamlamaOnbellegi, uretimEmriId: number | null = null,
 ): Promise<Pick<TamamlamaPlani, 'sarflar'> & { bilesenler: EmirTamamlamaCevabi['bilesenler'] }> {
   const sarflar: TamamlamaPlani['sarflar'] = [];
   const bilesenler: EmirTamamlamaCevabi['bilesenler'] = [];
@@ -107,7 +108,8 @@ export async function kalanIhtiyacPlani(
     let alinan = 0n;
     if (kalan > 0n) {
       const b = await onbellekliBakiyeler(db, malzemeId, onbellek);
-      const o2 = cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), bindenMetin(kalan), sktBugun());
+      const isaret = await oneriIsaretleri(db, b, [uretimEmriId]);
+      const o2 = cikisOnerisi(b.map((x) => ({ ...isaret(x, uretimEmriId), bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), bindenMetin(kalan), sktBugun());
       mevcut = binde(o2.mevcut);
       for (const a of o2.oneriler) {
         sarflar.push({ malzemeId, konumId: a.konumId, partiId: a.partiId, miktar: a.miktar });
@@ -280,7 +282,7 @@ export async function ayirmayiGeriVer(db: Db, olay: { uretimEmriId: number; kisi
     const istenen = binde(x.miktar);
     // Kart bu arada başka müşteriye yazılmış olabilir.
     const verilebilir = (await sahibininEmirleri(db, x.malzemeId, [olay.uretimEmriId], true)).has(olay.uretimEmriId);
-    const bos = verilebilir ? await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen) : 0n;
+    const bos = !verilebilir ? 0n : x.statuId === null ? await ayrilabilirHam(db, x.malzemeId, olay.uretimEmriId, istenen) : await kullanilabilirStatu(db, x.malzemeId, x.statuId, null, istenen, { icin: olay.uretimEmriId });
     const miktar = bos <= 0n ? 0n : bos < istenen ? bos : istenen;
     const kayit = { malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId };
     await sorgular.rezerveKaydiYaz(db, { ...kayit, tur: 'ayir', miktar: x.miktar, neden: BITIS_GERI_ALINDI_NEDENI });

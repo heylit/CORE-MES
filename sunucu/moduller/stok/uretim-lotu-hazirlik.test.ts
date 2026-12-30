@@ -1067,6 +1067,25 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
       `SELECT b.konum_id AS konum, b.kalite_durumu AS kalite, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
         WHERE p.refakat_partisi_id = $1 GROUP BY 1, 2 HAVING sum(b.miktar) <> 0 ORDER BY 1, 2`, [lotId])).map((x) => ({ ...x, m: Number(x.m) }));
 
+  test('5459: lot bölününce müşterinin sahipliği yeni lota geçer; sahibi farklı ham lotlar birleşmez, aynı olanlar birleşir', async () => {
+    const { ul } = await istasyondaLot('10');
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Müşteri', 'musteri', $1) RETURNING id", [kisiler.get('yonetici')]))!.id;
+    const sahipler = async (lotId: number) => (await o().sahip.sorgu<{ f: number }>('SELECT s.sahip_firma_id AS f FROM stok_parti_sahibi s JOIN stok_parti p ON p.id = s.parti_id WHERE p.refakat_partisi_id = $1', [lotId])).map((x) => x.f);
+    await o().sahip.sorgu('INSERT INTO stok_parti_sahibi (parti_id, sahip_firma_id, kisi_id) SELECT id, $2, $3 FROM stok_parti WHERE refakat_partisi_id = $1', [ul.id, firma, kisiler.get('yonetici')]);
+    const ba = (await bol('depo', ul.id, { miktar: '3' })).govde.yeni, bb = (await bol('depo', ul.id, { miktar: '2' })).govde.yeni;
+    assert.deepEqual([await sahipler(ba.id), await sahipler(bb.id)], [[firma], [firma]]);
+    await o().sahip.sorgu('ALTER TABLE stok_parti_sahibi DISABLE TRIGGER USER');
+    await o().sahip.sorgu('DELETE FROM stok_parti_sahibi WHERE parti_id IN (SELECT id FROM stok_parti WHERE refakat_partisi_id = $1)', [bb.id]);
+    await o().sahip.sorgu('ALTER TABLE stok_parti_sahibi ENABLE TRIGGER USER');
+    assert.match((await birlesmeOku([ul.id, bb.id])).engel ?? '', /birleştirilemez: Lotlardan biri müşterinin/);
+    const ret = await birlestir('depo', [ul.id, bb.id]);
+    assert.deepEqual([ret.durum, /birleştirilemez/.test(ret.govde.mesaj ?? '')], [409, true]);
+    assert.equal((await birlesmeOku([ul.id, ba.id])).engel, null);
+    const c = await birlestir('depo', [ul.id, ba.id]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await sahipler(c.govde.yeni.id), [firma]);
+  });
+
   test('D6: aynı emir, döküm ve yerdeki lotlar birleşir; yeni harf, yeni parti, tek transfer, lot başına soy; eskiler birleşti ve boş; toplam ve defter tutar', async () => {
     const { h, a, e, ul } = await istasyondaLot('10');
     const once = await malzemeToplami(h);

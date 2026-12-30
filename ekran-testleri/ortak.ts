@@ -22,6 +22,11 @@ export async function yazi130(page: Page): Promise<void> {
   }, YAZI_130);
 }
 
+// Masaüstü penceresi açabilen tarayıcıda sayfa içi widget paneli yoktur; şeridi ölçen test desteği kaldırır (Firefox, Safari).
+export async function masaustuDesteksiz(page: Page): Promise<void> {
+  await page.addInitScript(() => { delete (globalThis as { documentPictureInPicture?: unknown }).documentPictureInPicture; });
+}
+
 // Cihazın profilini sunucu verir; oturum cevabı Telefon profilindeki gibi süzülmüş gelir.
 export async function telefonProfili(page: Page): Promise<void> {
   const acik = ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.stok', 'sayfa.formlar'];

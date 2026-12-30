@@ -6,6 +6,7 @@ import { KATALOG_TURLERI } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { DonusKontrolu, FasonKontrol, FasonTuru } from '#paylasilan/fason-kontrol.ts';
+import type { MuayeneTanimi } from '#paylasilan/kaynakta-muayene.ts';
 import type { AgacCevabi, Bagimlilik, IlkParcaSecimi, KullanimCevabi, MakineKullanimi, RevizyonDurumu, UrunOzeti } from '#paylasilan/sozlesme/rota.ts';
 import { malzemeAra as kartAra } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
@@ -36,6 +37,8 @@ export interface RotaAdimi {
   fason: { firmaId: number | null; terminGun: number | null; tur: FasonTuru | null; donusKontrolu: DonusKontrolu | null; kontrolBeklemeGun: number | null } | null;
   // 4298: fason sonrası kontrol dış adımı (kaynaksız, takvim günlü); fason değildir. null: değil.
   kontrolDisi: { terminGun: number | null } | null;
+  // 5526: kaynağında muayene tanımı.
+  muayene: MuayeneTanimi | null;
   ayarSuresiDk: OndalikMetin | null;
   birimSureDk: OndalikMetin | null;
   bagimlilik: Bagimlilik;
@@ -123,7 +126,7 @@ function revizyonKur(r: RevizyonSatiri, icerik: Icerik, talimatlar: ReadonlyMap<
       opNo: a.opNo, operasyonId: a.operasyonId, sira: a.sira, operasyonTipiId: a.operasyonTipiId, ad: a.ad,
       kaynak: a.kaynak === null || a.kaynak.tur === 'fason' ? null : (a.kaynak as Kaynak),
       fason: a.kaynak?.tur === 'fason' ? { firmaId: a.kaynak.id, terminGun: a.terminGun, tur: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun } : null,
-      kontrolDisi: a.kontrolDisi ? { terminGun: a.terminGun } : null,
+      kontrolDisi: a.kontrolDisi ? { terminGun: a.terminGun } : null, muayene: a.muayene,
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
       makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat, beklemeDk: a.beklemeDk,
       adaylar: (yazim[i]?.adaylar ?? []).map(({ kaynak, ayarSuresiDk, birimSureDk }) => ({ kaynak, ayarSuresiDk, birimSureDk })) as RotaAdimi['adaylar'],
@@ -170,6 +173,8 @@ export interface DurumRotaAdimi {
   // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün).
   donusKontrolu: DonusKontrolu | null;
   kontrolBeklemeGun: number | null;
+  // 5526: kaynağında muayene tanımı; yoksa alan boştur.
+  muayene?: MuayeneTanimi | null;
   // 4366 a: adımdan sonraki, adetten bağımsız bekleme (dk); boş = yok.
   beklemeDk: OndalikMetin | null;
   adaylar: { kaynak: Kaynak; ayarSuresiDk: OndalikMetin | null; birimSureDk: OndalikMetin | null; islemSuresiDk: OndalikMetin | null; degisimSuresiDk: OndalikMetin | null }[];
@@ -220,7 +225,7 @@ export async function durumRevizyonlari(db: Db, malzemeId: number | readonly num
         opNo: a.opNo, operasyonId: a.operasyonId, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: a.kaynak, terminGun: a.terminGun, ayarSuresiDk: a.ayarSuresiDk,
         birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
         firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
-        kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, beklemeDk: a.beklemeDk,
+        kontrolDisi: a.kontrolDisi, fasonTuru: a.fasonTuru, donusKontrolu: a.donusKontrolu, kontrolBeklemeGun: a.kontrolBeklemeGun, muayene: a.muayene, beklemeDk: a.beklemeDk,
         adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
           .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
         bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),

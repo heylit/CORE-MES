@@ -20,6 +20,7 @@ import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
 // 4592: kabul alanında yalnız kullanılabilir (serbest, şartlı) lot rafa yerleşir; karar bekleyen ve red kalite akışındadır.
 const RAFA_KALITELERI: readonly string[] = ['serbest', 'sartli'];
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { kiminSutunu, useMalinSahibi } from './MusteriMali.tsx';
 import './stok.css';
 
 // DEP-62: yalnız elle açılan, haritaya bağlı olmayan konumun türü buradan değişir; haritadakinin türü Fabrika Haritası'nda seçilir.
@@ -158,6 +159,7 @@ function KonumEkrani({ id }: { id: number }) {
   useAyrilmaUyarisi(`${k.data?.konum.kod ?? 'Konum'} sayımı`, sayiyor && giris.girilen.length > 0);
   const gozuAc = () => { komut.reset(); giris.temizle(); yenidenOku(); };
   const sayimiBitir = () => { giris.temizle(); yenidenOku(); setSayiyor(false); };
+  const sahibi = useMalinSahibi();
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (k.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(k.error)} yenile={() => void k.refetch()} />;
   const { konum, bakiyeler, haritaYeri, zemin } = k.data;
@@ -169,6 +171,7 @@ function KonumEkrani({ id }: { id: number }) {
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: malzemeBagi, csv: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.goturulen === undefined ? b.partiEtiketi ?? 'Parti bilinmiyor'
       : <span className="tc-stok-yigin">{b.partiEtiketi ?? 'Parti bilinmiyor'}<small title={goturulenMetni(b.goturulen)}>{goturulenMetni(b.goturulen)}</small></span>) },
+    ...kiminSutunu(bakiyeler, sahibi),
     // 2224: "Bu konumda" konuma gelişten sayılır; "Depoya ilk giriş" transferde taşınan FIFO zamanıdır, konuma geliş değildir.
     { anahtar: 'bekleme', baslik: 'Bu konumda', kirilmaz: true, hucre: (b) => <span title={zamanMetni(b.konumaGelis ?? null)}>{beklemeMetni(b.konumaGelis)}</span> },
     { anahtar: 'giris', baslik: 'Depoya ilk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },

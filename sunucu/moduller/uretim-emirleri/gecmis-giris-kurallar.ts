@@ -1,3 +1,4 @@
+import { BIZDE_MUAYENE_TERMINALDE } from '#paylasilan/kaynakta-muayene.ts';
 import { tesisGunBasi } from '#paylasilan/zaman.ts';
 import type { EmirDurumu, GecmisGirisAdimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
@@ -24,6 +25,7 @@ export const GECMIS_GERI_SONRAKI = 'Geçmiş girişten sonraki adımda üretim b
 export interface GecmisEmir { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; acikKolVar: boolean }
 export interface GecmisAdimDurumu {
   opNo: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; fason: boolean; istasyonId: number | null; dalli: boolean;
+  muayene?: boolean;
 }
 
 export function gecmisEmirIhlali(e: GecmisEmir, adimlar: readonly GecmisAdimDurumu[]): string | null {
@@ -47,6 +49,7 @@ export function gecmisSiraIhlali(adimlar: readonly GecmisAdimDurumu[], girilenOp
   for (const a of beklenen) {
     if (a.durum !== 'bekliyor') return GECMIS_SIRA;
     if (a.fason) return GECMIS_FASON;
+    if (a.muayene === true) return BIZDE_MUAYENE_TERMINALDE;
     if (a.istasyonId === null) return GECMIS_ISTASYONSUZ;
   }
   return null;

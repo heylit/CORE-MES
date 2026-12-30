@@ -51,8 +51,10 @@ function yollar(tur: Karsilastirma, d: Durum, sec: (n: number) => number): Yolla
     }
     case 'gonder-geri-cek': {
       const s = [sec(1000), sec(1000), sec(1000), sec(1000)];
-      return kur('teslim-gonder', { d, kimlik: (x) => x, bugun: '' }, s) === null ? null
-        : { ilk: [(b) => kur('teslim-gonder', b, s), (b) => kur('teslim-geri-cek', { ...b, d: { ...b.d, yoldakiler: b.d.yoldakiler.filter((t) => !yolda.has(t.id)) } })], ikinci: [] };
+      // Ara alana giden aynı anda teslim olur, geri çekilecek yolu yoktur; yalnız istasyona gönderilir.
+      const istasyona = (x: Durum): Durum => ({ ...x, konumlar: x.konumlar.filter((k) => k.istasyonId !== null) });
+      return kur('teslim-gonder', { d: istasyona(d), kimlik: (x) => x, bugun: '' }, s) === null ? null
+        : { ilk: [(b) => kur('teslim-gonder', { ...b, d: istasyona(b.d) }, s), (b) => kur('teslim-geri-cek', { ...b, d: { ...b.d, yoldakiler: b.d.yoldakiler.filter((t) => !yolda.has(t.id)) } })], ikinci: [] };
     }
     case 'iki-sirayla-teslim': {
       const [x, y] = d.yoldakiler.map((t) => t.id);

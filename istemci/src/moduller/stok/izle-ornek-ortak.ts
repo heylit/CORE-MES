@@ -26,6 +26,7 @@ export const SABIT: Readonly<Record<string, unknown>> = {
   '/stok/is-kutusu': { kabuldeBekleyen: 0, eksiBakiye: 0, kritik: 0, sayimBekleyen: 0, logoFarki: 0, logoHatasi: 0, fasondaEksik: 0, fasonEksikGonderimi: 0, teslimBekleyenIstek: 2, depoyaGelenTeslim: 0, defterFarki: null },
   '/stok/menu-sayaclari': { 'is-kutusu': 4, 'uretim-emri-isleri': null, malzemeler: null, depo: null, 'uretim-lotlari': null },
   '/stok/teslim-kutusu/sayac': { gelen: 0 },
+  '/stok/musteri-mallari': { mallar: [], partiler: [] },
   '/cizimler/kucuk-resimler': { resimler: [] },
   '/satin-alma-menu-sayaclari': { 'dis-operasyonlar': null, talepler: null, onaylar: null, malzemeler: null, tedarikciler: null, raporlar: null, ayarlar: null },
   '/profil/mini-pano': { kapali: [], acilistaOner: false, surum: 0 },

@@ -7,6 +7,7 @@ import { UrunSevkleri } from '../sevkiyat/disari.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { useStokKodCoz, type Okunan } from './OkutmaSonucu.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 
 // Teslim et altındaki Sevk (soru 89, 92 b, 97 a, 98 a). Mamul ve yarı mamulde sevk, sevkiyat işini ilerletir (bölüm sevkiyat modülünün)
 // ve emrin sıradaki fason adımına gönderilir (bölüm üretim emirlerinin); stok yalnız ev sahibidir. Siparişsiz malzeme elle sevk
@@ -64,7 +65,7 @@ function SevkiyatFormu({ s, bitti }: { s: Extract<KodCozCevabi, { tur: 'malzeme'
   if (!satir) return <p className="tc-stok-not">Veri yetersiz: bu {s.tur === 'lot' ? 'lotun' : 'malzemenin'} kullanılabilir bakiyesi yok.</p>;
   return (
     <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); komut.mutate({ malzemeId: s.ozet.id, konumId: satir.konumId, partiId: satir.partiId, miktar: miktarGirdisi(miktar), cikisNedeni: 'sevk' }); }}>
-      <p className="tc-stok-not">Kaynak: <strong className="tc-stok-mono">{satir.konumKod}</strong> · {miktarMetni(satir.miktar)}{satir.partiEtiketi ? ` · ${satir.partiEtiketi}` : ''}</p>
+      <p className="tc-stok-not">Kaynak: <strong className="tc-stok-mono">{satir.konumKod}</strong> · {miktarMetni(satir.miktar)}{satir.partiEtiketi ? ` · ${satir.partiEtiketi}` : ''} <MusteriMali {...satir} /></p>
       <div className="tc-stok-iki"><Girdi etiket="Sevk miktarı" inputMode="decimal" value={miktar} onChange={(e) => setMiktar(e.target.value)} required /></div>
       <div className="tc-stok-eylem"><Dugme tur="birincil" simge="truck" type="submit" yukleniyor={komut.isPending}>Stoktan düş</Dugme></div>
       {onayPenceresi}

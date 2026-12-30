@@ -11,12 +11,17 @@ const saat = z.number().finite().nonnegative().max(24 * 400);
 const gunSayisi = z.number().int().min(1).max(365);
 const terminMetni = z.string().regex(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/, 'Termin YYYY-AA-GG SS:DD biçiminde olmalı.');
 
+// 5557: sayfanın gördüğü rota, komutun andığı emirler için: emir -> adım anahtarı -> operasyon kimliği. Rota sonradan güncellendiyse aynı
+// anahtar başka operasyonu gösterir; sunucu komutu yazmaz, sayfayı yeniletir. Gelmezse denetlenmez.
+export const gorulenRota = z.record(kimlik, z.record(kimlik, kimlik)).optional();
+
 // Taşı, başka tezgâha taşı, saat kaydır ve sürükle-bırak aynı komuttur: iş verilen tezgâhta verilen saatte başlamak üzere kilitlenir (1981 b).
 export const isTasiGovdesi = z.object({
   calismaSurumu: z.number().int(),
   isId: kimlik,
   tezgah: kimlik,
   baslangic: saat,
+  gorulenRota,
 });
 
 // 4836: birden çok iş tek komutta taşınır (öncülünden önce kalan kilitli adımların kaydırılması): hepsi ya da hiçbiri yazılır, çalışma sürümü
@@ -26,6 +31,7 @@ export const isleriKaydirGovdesi = z.object({
   adimlar: z.array(z.strictObject({ isId: kimlik, tezgah: kimlik, baslangic: saat })).min(1)
     .max(ISLERI_KAYDIR_EN_COK, { message: `Tek seferde en çok ${String(ISLERI_KAYDIR_EN_COK)} adım kaydırılır.` })
     .refine((l) => new Set(l.map((a) => a.isId)).size === l.length, { message: 'Aynı adım iki kez verilemez.' }),
+  gorulenRota,
 });
 
 // Olay türleri motorun applyEvent türleridir (engine.betik); alanlar onun okuduğu adlardır.
@@ -87,6 +93,7 @@ export const planaAlGovdesi = z.object({
   tezgah: kimlik,
   baslangic: saat,
   adimlar: planaAlAdimlari.optional(),
+  gorulenRota,
 });
 // Önizleme yazmaz. calismaSurumu sayfanın gördüğü sürümdür: kayıt ilerlediyse sonuç hesaplanmaz, gecerli false döner.
 export const planaAlOnizlemeSorgusu = z.object({

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN_COK_GUN } from '../fason-kontrol.ts';
+import { muayeneTanimiSemasi } from './muayene-tanimi.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi } from '../zaman.ts';
@@ -159,6 +160,8 @@ export const adimGirdisi = z.object({
   // 4477: fasonda dönüşte kontrol (boş = GKK) ve kontrol beklemesi (gün). Yalnız fasonda saklanır; gelmeyen alan kayıtlı değeri korur.
   donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
   kontrolBeklemeGun: z.number().int().min(1, 'Kontrol beklemesi en az 1 gün.').max(KONTROL_BEKLEME_EN_COK_GUN, 'Kontrol beklemesi en çok 60 gün.').nullable().optional(),
+  // 5526: kaynağında muayene tanımı; gelmeyen alan kayıtlı tanımı korur, null siler.
+  muayene: muayeneTanimiSemasi.nullable().optional(),
   // 4366 a: adım bittikten sonra ardılın beklediği, adetten bağımsız süre (dk). Boş: bekleme yok; gelmeyen alan kayıtlı değeri korur.
   beklemeDk: z.number().positive('Bekleme süresi sıfırdan büyük olmalı.').max(99_999, 'Bekleme en çok 99.999 dk olabilir.').nullable().optional(),
   // Gelmeyen dal ve birleşen (alanı bilmeyen eski görünüm) adımın kayıtlı değerini korur; yeni adımda ana hat, birleştirme yok.
@@ -326,6 +329,7 @@ export const adimSemasi = z.object({
   // 4477: sunucu her zaman yazar; bu alanlardan önce yazılmış istemci verisi geçerli kalsın diye isteğe bağlı.
   donusKontrolu: z.enum(DONUS_KONTROLLERI).nullable().optional(),
   kontrolBeklemeGun: z.number().int().nullable().optional(),
+  muayene: muayeneTanimiSemasi.nullable().optional(),
   // 4366 a: adımdan sonraki, adetten bağımsız bekleme (dk); boş = bekleme yok.
   beklemeDk: ondalikMetinSemasi.nullable(),
   // ayarSuresiDk toplamdır: hazırlık + (ayar işaretliyse) ayar.
@@ -898,7 +902,7 @@ export const patlatmaOnizlemeCevabi = z.object({
       // miktarında düğümün adedi içindir. Şartname yalnız bağdır (kod, ad); değerler adım ekranındadır. Adım rotada bulunamazsa null.
       ayrinti: adimSemasi.pick({
         operasyonTipi: true, hazirlikDk: true, ayarSuresiDk: true, birimSureDk: true, islemSuresiDk: true, degisimSuresiDk: true, teorikSureDk: true,
-        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, kontrolDisi: true, ilkParca: true, ekipman: true, talimat: true,
+        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, kontrolDisi: true, muayene: true, ilkParca: true, ekipman: true, talimat: true,
       }).extend({ sartnameler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) }).nullable(),
     })),
   })),

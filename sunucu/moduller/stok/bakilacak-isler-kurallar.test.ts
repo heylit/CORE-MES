@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { BAKILACAK_IS_NEDENLERI } from '#paylasilan/sozlesme/stok.ts';
-import { donenKapanmayan, donenMalzemeSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
+import { donenKapanmayan, donenMalzemeSatiri, eksikDalSatiri, eksikTeslimSatiri, gecenSatiri, girmeyenSatiri, islemeyenLotSatiri, karisanSatiri, onceMi, satirSirasi, yerMetni } from './bakilacak-isler-kurallar.ts';
 import type { DonusHareketi, GecenIs, GecenIsYeri } from './sorgular/bakilacak-isler/sorgular.ts';
 
 // 5515. Numaralar uydurmadır.
@@ -67,8 +67,16 @@ describe('bakılacak işlerin satırı (5515)', () => {
     assert.equal(donenMalzemeSatiri({ ...d, hareketler: d.hareketler.slice(0, 2) }, 0), null);
   });
 
+  test('5623: eksik dalın satırı sayılanı, gerekeni, geri açma engelini yazar', () => {
+    const d = { isEmriId: 5, emirId: 7, opNo: 27, sayilan: 5, gereken: 9, eksik: 4, partiler: ['ORN-IS-7/1'], engel: null };
+    const s = eksikDalSatiri(d);
+    assert.deepEqual([s.neden, s.emirId, s.opNo, s.miktar, s.elde, s.sevkEdildi], ['eksik-dal', 7, 27, '4', true, false]);
+    assert.deepEqual(s.ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1']);
+    assert.deepEqual(eksikDalSatiri({ ...d, engel: 'Kapanış onaylı.' }).ayrinti, ['Sayılan 5, gereken 9', 'Ayrı ilerleyen parti: ORN-IS-7/1', 'Kapanış onaylı.']);
+  });
+
   test('önce bakılacaklar üsttedir, sonra iş ve operasyon sırası', () => {
-    assert.deepEqual(BAKILACAK_IS_NEDENLERI.filter((n) => !onceMi(n)), ['kararda', 'takili', 'girmeyen', 'eksik-teslim', 'donen-malzeme']);
+    assert.deepEqual(BAKILACAK_IS_NEDENLERI.filter((n) => !onceMi(n)), ['kararda', 'takili', 'girmeyen', 'eksik-teslim', 'donen-malzeme', 'eksik-dal']);
     const tam = <T extends { neden: (typeof BAKILACAK_IS_NEDENLERI)[number] }>(s: T, emirNo: string) => ({ ...s, once: onceMi(s.neden), emirNo, birim: null });
     const karisan = (opNo: number) => karisanSatiri({ neden: 'karismis', kok: 1, opNo, adet: '1', serbest: '1', kirmizi: '0', urunde: '0' });
     const l = [

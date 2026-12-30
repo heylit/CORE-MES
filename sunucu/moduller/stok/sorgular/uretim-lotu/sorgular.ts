@@ -25,7 +25,7 @@ export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam
     LEFT JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id
     LEFT JOIN stok_parti p ON p.id = r.parti_id
     LEFT JOIN LATERAL (SELECT a.lot_no FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi a ON a.id = s.alt_refakat_partisi_id
-                        WHERE s.ust_refakat_partisi_id = r.id AND s.tur = 'devir' ORDER BY s.id LIMIT 1) dv ON true
+                        WHERE s.ust_refakat_partisi_id = r.id AND s.tur = 'devir' AND a.id = r.birlestigi_refakat_partisi_id ORDER BY s.id LIMIT 1) dv ON true
     WHERE r.lot_no IS NOT NULL
     ORDER BY r.kayit_zamani DESC, r.id DESC
     LIMIT $1`, [sinir]);
@@ -114,6 +114,12 @@ export const hammaddeLotEmirleri = async (db: Db, partiIdler: readonly number[])
   partiIdler.length === 0 ? new Map() : new Map((await db.sorgu<{ id: number; emirId: number }>(
     `SELECT p.id, r.uretim_emri_id AS "emirId" FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
       WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler])).map((x) => [Number(x.id), Number(x.emirId)]));
+// 5594: üretim lotu partilerinin kartları.
+export const lotPartilerininKartlari = (db: Db, partiIdler: readonly number[]): Promise<
+  { partiId: number; lotNo: string; kaliteKarari: string | null; uretimEmriId: number; malzemeId: number }[]> =>
+  partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT p.id::int AS "partiId", r.lot_no AS "lotNo", r.kalite_karari AS "kaliteKarari", r.uretim_emri_id::int AS "uretimEmriId", r.malzeme_id::int AS "malzemeId"
+       FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler]);
 // Refakat kartı basımı (D2b): numaralı lotun doğarken donan bilgisi; eski kartta null.
 export const uretimLotuKunyesi = (db: Db, id: number): Promise<{ lotNo: string; mamulRevizyonu: string | null; rotaRevizyonuId: number | null } | null> =>
   db.tek(`SELECT lot_no AS "lotNo", mamul_revizyonu AS "mamulRevizyonu", rota_revizyonu_id AS "rotaRevizyonuId"
@@ -384,10 +390,12 @@ export const lotSoyu = (db: Db, lotId: number): Promise<LotSoyuHam[]> =>
      ORDER BY t.zaman, t.id`, [lotId]);
 
 // ---- D7a: lotun son biten adımı için soy zinciri ---------------------------------------------------------------------------------
+// 5594: kapanmış işin işlenmemiş ham maddesi başka işe verildi. Eski lot sürer, yeni lot onun ne adımını ne sayılmış parçasını devralır.
+const HAM_DEVRI = `(s.tur = 'devir' AND NOT EXISTS (SELECT 1 FROM stok_refakat_partisi u WHERE u.id = s.ust_refakat_partisi_id AND u.birlestigi_refakat_partisi_id = s.alt_refakat_partisi_id))`;
 // Lotların üst lotları ve kendi emirleri; zincir çağıranda kurulur. Tüketim soyu (alt parça montajda) ilerleme taşımaz.
 export const lotUstleri = (db: Db, idler: readonly number[]): Promise<{ alt: number; ust: number }[]> =>
-  db.sorgu(`SELECT alt_refakat_partisi_id AS alt, ust_refakat_partisi_id AS ust FROM stok_uretim_lotu_soyu
-     WHERE alt_refakat_partisi_id = ANY($1::int[]) AND tur <> 'tuketim' ORDER BY id`, [idler]);
+  db.sorgu(`SELECT s.alt_refakat_partisi_id AS alt, s.ust_refakat_partisi_id AS ust FROM stok_uretim_lotu_soyu s
+     WHERE s.alt_refakat_partisi_id = ANY($1::int[]) AND s.tur <> 'tuketim' AND NOT ${HAM_DEVRI} ORDER BY s.id`, [idler]);
 // Eksi sayımın lot sınırı: verilen kartların bölme, birleşme ve devir soyu (iki yönde), doğuş sırasıyla. Bölünen parçanın statüsü ve kalitesi
 // bölme hareketindedir. Seçilen lot numarasızsa ya da yoksa boş döner; soyu olmayan numaralı lotta tek satır, bağı null.
 export interface SayimLotuBagiHam {
@@ -399,7 +407,7 @@ export const sayimLotuSoyu = (db: Db, lotId: number, kartlar: readonly number[])
   db.sorgu<SayimLotuBagiHam>(`WITH RECURSIVE k(id) AS (
        SELECT unnest($2::int[])
        UNION SELECT CASE WHEN s.ust_refakat_partisi_id = k.id THEN s.alt_refakat_partisi_id ELSE s.ust_refakat_partisi_id END
-         FROM k JOIN stok_uretim_lotu_soyu s ON (s.ust_refakat_partisi_id = k.id OR s.alt_refakat_partisi_id = k.id) AND s.tur IN ('bolme', 'birlesme', 'devir'))
+         FROM k JOIN stok_uretim_lotu_soyu s ON (s.ust_refakat_partisi_id = k.id OR s.alt_refakat_partisi_id = k.id) AND s.tur IN ('bolme', 'birlesme', 'devir') AND NOT ${HAM_DEVRI})
      SELECT b.id::text AS id, b.ust, b.alt, b.tur, b.adet, b."altMalzemeId", b."malzemeId", b."statuId", b."kaliteDurumu", b."kararKaydiId"
        FROM stok_refakat_partisi l
        LEFT JOIN (
@@ -417,7 +425,7 @@ export const sayimLotuSoyu = (db: Db, lotId: number, kartlar: readonly number[])
                JOIN stok_parti kp ON kp.id = x.parti_id
               WHERE s.tur = 'bolme' AND x.tur = 'transfer' AND hp.refakat_partisi_id = s.alt_refakat_partisi_id AND kp.refakat_partisi_id = s.ust_refakat_partisi_id
               ORDER BY x.id LIMIT 1) h ON true
-          WHERE s.ust_refakat_partisi_id IN (SELECT id FROM k) AND s.tur IN ('bolme', 'birlesme', 'devir')) b ON true
+          WHERE s.ust_refakat_partisi_id IN (SELECT id FROM k) AND s.tur IN ('bolme', 'birlesme', 'devir') AND NOT ${HAM_DEVRI}) b ON true
       WHERE l.id = $1 AND l.lot_no IS NOT NULL ORDER BY b.id`, [lotId, [...new Set([lotId, ...kartlar])]]);
 export const lotEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> =>
   db.sorgu('SELECT id, uretim_emri_id AS "uretimEmriId" FROM stok_refakat_partisi WHERE id = ANY($1::int[])', [idler]);

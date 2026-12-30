@@ -120,11 +120,18 @@ function hammaddeIsteyen(v: OrnekVeri, adet = 1): void {
   ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false });
   ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
 }
-// Aynı istasyonda aynı hammaddenin ikinci lotu; emir null ise kimsenin değildir.
-function tornadaIkinciLot(v: OrnekVeri, miktar: number, emir: number | null): void {
+// Gönderilen 2,5 kg freze yerine tornada BNZ-2'ye harcandı.
+function tornadaHarcanan(v: OrnekVeri): void {
+  baskaIseGiden(v, 'İstek MI-9');
+  yaz(v, 'stok_hareketi', 102, { tur: 'cikis', cikis_nedeni: 'uretime_sarf', hedef_konum_id: null, hedef_kalite_durumu: null });
+  sil(v, 'stok_teslim', 9);
+  sil(v, 'stok_bakiye', 11);
+}
+// Aynı istasyonda aynı hammaddenin ikinci lotu; emir null ise kimsenin değildir. konum: lot başka yerde duruyorsa.
+function tornadaIkinciLot(v: OrnekVeri, miktar: number, emir: number | null, konum = 3): void {
   ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L3' });
-  ekle(v, 'stok_hareketi', { id: 105, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 3, hedef_konum_id: 3, hedef_kalite_durumu: S, miktar, onayli_eksi: false, uretim_emri_id: emir, zaman: '2026-01-07T07:00:00Z' });
-  ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: 3, parti_id: 3, statu_id: null, kalite_durumu: S, miktar });
+  ekle(v, 'stok_hareketi', { id: 105, tur: 'giris', giris_kaynagi: 'sayim', malzeme_id: 1, parti_id: 3, hedef_konum_id: konum, hedef_kalite_durumu: S, miktar, onayli_eksi: false, uretim_emri_id: emir, zaman: '2026-01-07T07:00:00Z' });
+  ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: konum, parti_id: 3, statu_id: null, kalite_durumu: S, miktar });
 }
 // Lotsuz sarf malzemesinin 6 sı BNZ-2 için raftan yola çıkmıştı; yoldayken 2 si aynı raftan sayıldı.
 function yoldaykenSayilan(v: OrnekVeri, emir: number, zaman: string, hareket: OrnekSatir = {}): void {
@@ -772,14 +779,44 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
   },
   {
-    ad: 'K6: işin fazlası var ama lotu gönderilmedi, istasyonda harcandı (5279)',
-    boz(v) { baskaIseGiden(v, 'İstek MI-9'); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); yaz(v, 'stok_hareketi', 102, { tur: 'cikis', cikis_nedeni: 'uretime_sarf', hedef_konum_id: null, hedef_kalite_durumu: null }); sil(v, 'stok_teslim', 9); sil(v, 'stok_bakiye', 11); },
+    ad: 'K6: istasyonda başka işe harcanan, işe fazla getirilenden çok (4866)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 1, 5); },
     yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
   },
   {
-    ad: 'K6: işin fazlası var, gönderim geri alındı, sonra lotu istasyonda harcandı (5279)',
+    ad: 'işe ihtiyacından fazla getirilmiş hammaddenin fazlası istasyonda başka işe harcandı; ihlal değildir (4866)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); },
+    yanan: {},
+  },
+  {
+    ad: 'K6: işin fazlası başka istasyonda durur; buradaki parçasını karşılamaz (4866)',
+    boz(v) { tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 5, 5, 4); },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 25.000 (kendi parçası) + 0.000 (emirsiz)', '27.500')] },
+  },
+  {
+    ad: 'K6: hammaddenin fazlası ortaktır, aynı istasyondaki operasyondan çıkmış parça değildir (4866)',
+    boz(v) {
+      tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5);
+      ekle(v, 'recete_rota_statu', { id: 5, operasyon_id: 301 });
+      const parca = { malzeme_id: 1, parti_id: 1, miktar: 2, onayli_eksi: false };
+      ekle(v, 'stok_hareketi', { ...parca, id: 106, tur: 'giris', giris_kaynagi: 'sayim', hedef_konum_id: 3, hedef_statu_id: 5, hedef_kalite_durumu: S, uretim_emri_id: 5, zaman: '2026-01-07T08:00:00Z' },
+        { ...parca, id: 107, tur: 'cikis', cikis_nedeni: 'fire', kaynak_konum_id: 3, kaynak_statu_id: 5, kaynak_kalite_durumu: S, uretim_emri_id: 4, zaman: '2026-01-07T09:00:00Z' });
+    },
+    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, statü 5, emir BNZ-2', 'en çok 0 (kendi parçası) + 0 (emirsiz)', '2.000')] },
+  },
+  {
+    ad: 'iş getirdiğinin ihtiyacı kadarını harcamıştı, kalanı ortaktır; ihlal değildir (4866)',
+    boz(v) {
+      tornadaHarcanan(v); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5);
+      ekle(v, 'stok_hareketi', { id: 106, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 3, kaynak_konum_id: 3, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 5, zaman: '2026-01-07T08:00:00Z' });
+      sil(v, 'stok_bakiye', 12);
+    },
+    yanan: {},
+  },
+  {
+    ad: 'işin fazlası var, gönderim geri alındı, sonra fazlası istasyonda başka işe harcandı; ihlal değildir (4866)',
     boz(v) { baskaIseGiden(v, 'İstek MI-9', true); hammaddeIsteyen(v); tornadaIkinciLot(v, 2.5, 5); ekle(v, 'stok_hareketi', { id: 104, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 3, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 4, zaman: '2026-01-07T11:00:00Z' }); sil(v, 'stok_bakiye', 11); },
-    yanan: { K6: [b('BNZ-HAM, TORNA, lot L1, emir BNZ-2', 'en çok 27.500 (kendi parçası) + 0.000 (emirsiz)', '30.000')] },
+    yanan: {},
   },
   {
     ad: 'K6: onaylı gönderim geri alındı, sonra aynı hammadde sorulmadan alındı; geri alınan BNZ-2 nin parçası olmaz',

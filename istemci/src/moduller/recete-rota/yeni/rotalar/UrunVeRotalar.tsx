@@ -157,7 +157,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const talimatYok = useTalimatYok(agac.map((id) => ({ urunId: id, revizyonId: duzen.gorulen(id)?.id ?? null })));
   const sorunlar = agac.flatMap((id) => {
     const kod = h.malzeme.get(id)?.code ?? id;
-    return rotaSorunlari(duzen.adimlar(id), duzen.malzemeVar, duzen.opAdi, (a) => talimatYok(id, a, fasonMu(a))).map((x) => ({ ...x, urunId: id, kod }));
+    return rotaSorunlari(duzen.adimlar(id), duzen.malzemeVar, duzen.opAdi, (a) => talimatYok(id, a, fasonMu(a) || duzen.muayeneTipi(a.opId)), duzen.muayeneTipi).map((x) => ({ ...x, urunId: id, kod }));
   });
   const yazilmayanlar = agac.flatMap((id) => (duzen.bekleyenSayisi(id) === 0 ? [] : duzeltilecekler(id, { hal: { adimlar: duzen.adimlar(id), bekleyen: duzen.bekleyen(id) }, satirKimligi: (a) => duzen.satirKimligi(id, a) })));
   // Tablonun altına açılan ayrıntı görünür yere kayar; yoksa düğme işe yaramamış görünür.

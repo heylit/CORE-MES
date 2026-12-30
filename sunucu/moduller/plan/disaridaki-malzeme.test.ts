@@ -257,4 +257,77 @@ describe('işlerin fasondaki malzemesi ihtiyaç hesaplarında (4889, gerçek Pos
     await tasi(ym, raf, fason, 10, emir, { parti: g.parti });
     assert.deepEqual(await uc(), [0, 0, 20], 'fasonda');
   });
+
+  // 5459: hem bizim hem müşterinin malı olabilen kartta başkasının lotu işin ihtiyacını karşılamaz.
+  describe('müşterinin lotu', () => {
+    const firma = async (): Promise<number> => (await sahip().tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN Müşteri ${String(sira += 1)}`, durum().yoneticiId]))!.id;
+    const musterisi = async (emir: number, f: number): Promise<void> => {
+      const p = (await sahip().tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.DP${String(sira += 1)}`, f, durum().yoneticiId]))!.id;
+      await sahip().sorgu('UPDATE uretim_emri SET proje_id = $2, siparis_satiri_id = NULL WHERE id = $1', [emir, p]);
+    };
+    const kart = async (f: number): Promise<number> => {
+      const ham = await kartAc('hammadde');
+      await sahip().sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Satın alma", "Müşteri malzemesi"]}') WHERE no = $1`, [ham, f]);
+      return ham;
+    };
+    const lot = async (ham: number, miktar: string, sahipFirmaId: number | null, konumId: number): Promise<number> => {
+      await tamam(c.yonetici, 'POST', '/stok/mal-kabul', { tur: 'diger', sahipFirmaId, satirlar: [{ malzemeId: ham, miktar, konumId }] });
+      return (await sahip().tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [ham]))!.id;
+    };
+    // Satın almaya yazılan ihtiyaç, MRP neti, emirlerin ihtiyacı ve planlama ekranının (kalan eksi stok) alacağı.
+    const alinacak = async (m: number, emirler: number[]): Promise<number[]> => {
+      const l = await alim(m, emirler, 0);
+      const { emirler: kalan, stok } = await tamam<MalzemeKalaniCevabi>(c.yonetici, 'GET', '/plan/malzeme-kalani');
+      const s = stok![String(m)] ?? { serbest: 0, yolda: 0 };
+      const ihtiyac = emirler.flatMap((e) => kalan![String(e)] ?? []).filter((x) => x.kod === String(m)).reduce((t, x) => t + x.kalan, 0);
+      return [...l.slice(0, 3), Math.max(0, ihtiyac - s.serbest - s.yolda)];
+    };
+
+    test("elde 40 bizim, 60 A'nın: B'nin 100'ü 60 ister, A'nın 100'ü istemez, ikisi birden toplam 100 ister; hesabın sırası sonucu değiştirmez", async () => {
+      const [a, b] = [await firma(), await firma()];
+      const raf = await konum('raf_gozu');
+      const hesap = async (sahipler: readonly number[]): Promise<{ ham: number; emirler: number[] }> => {
+        const ham = await kart(a);
+        const emirler: number[] = [];
+        for (const f of sahipler) { const e = await isAc(ham, 50, 2); await musterisi(e, f); emirler.push(e); }
+        await canliyaAl(await taslaktaOner());
+        await lot(ham, '40', null, raf);
+        await lot(ham, '60', a, raf);
+        return { ham, emirler };
+      };
+      for (const [sahipler, beklenen] of [[[b], 60], [[a], 0], [[a, b], 100], [[b, a], 100]] as const) {
+        const { ham, emirler } = await hesap(sahipler);
+        assert.deepEqual(await alinacak(ham, emirler), [beklenen, beklenen, beklenen, beklenen], JSON.stringify(sahipler.map((x) => (x === a ? 'A' : 'B'))));
+        const satir = await mrp(ham);
+        assert.deepEqual([satir.serbest, satir.musterinin, satir.brut], [100, 60, 100 * sahipler.length]);
+        const g = await motorGirdisi(ham);
+        assert.equal(g.motorStogu, 40, 'plan yalnız bizim stoğu ortak sayar');
+      }
+    });
+
+    test("A'nın işiyle fasona giden A'nın malı B'nin ihtiyacını karşılamaz", async () => {
+      const [a, b] = [await firma(), await firma()];
+      const ham = await kart(a);
+      const [ea, eb] = [await isAc(ham, 30, 2), await isAc(ham, 30, 2)];
+      await musterisi(ea, a);
+      await musterisi(eb, b);
+      await canliyaAl(await taslaktaOner());
+      const [raf, fason] = [await konum('raf_gozu'), await konum('fason')];
+      const parti = await lot(ham, '100', a, raf);
+      await tasi(ham, raf, fason, 60, ea, { parti });
+      assert.deepEqual(await alinacak(ham, [ea, eb]), [60, 60, 60, 60]);
+    });
+
+    test('bütün miktarı müşterinin olan kart eskisi gibi hesaplanır', async () => {
+      const a = await firma(), ham = await kart(a), raf = await konum('raf_gozu');
+      const e = await isAc(ham, 50, 2);
+      await musterisi(e, a);
+      await canliyaAl(await taslaktaOner());
+      await lot(ham, '60', a, raf);
+      await sahip().sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{g,tedarik}', '["Müşteri malzemesi"]') WHERE no = $1`, [ham]);
+      assert.deepEqual(await alinacak(ham, [e]), [40, 40, 40, 40]);
+      assert.equal((await mrp(ham)).musterinin, undefined);
+    });
+  });
 });

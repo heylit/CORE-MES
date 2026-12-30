@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useAnlik } from './anlik.ts';
 import { ImlecIpucu, useImlecIzi } from './ImlecIpucu.tsx';
 import { useParmaklaSurukle } from './dokunma.ts';
 import { Link, useInRouterContext } from 'react-router-dom';
@@ -130,7 +131,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
   const emirSayisi = useMemo(() => new Set(satirlar.flatMap((x) => x.emirler.map((e) => e.id))).size, [satirlar]);
   const P = useMemo(() => sk.filter((s) => s.planli), [sk]);
   const [tutulan, setTutulan] = useState<Tutulan | null>(null);
-  const [birak, setBirak] = useState<Birak | null>(null);
+  const [birak, birakSon, setBirak] = useAnlik<Birak>();
   const [menu, setMenu] = useState<'yerlestir' | 'yon' | null>(null);
   const [siraNo, setSiraNo] = useState<{ anahtar: string; kart: string; deger: string } | null>(null);
   const yaziyor = useRef(false);
@@ -231,7 +232,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     if (!uygunMu(h0)) { setBirak(null); return false; }
     // Başka siparişin emirleri arasına girilmez: çizgi, tutulanın gerçekten geçeceği yerdedir (siparişin ilk emrinin üstü, son emrinin altı).
     const ayni = icinde(tutulan!, h0) || h0.kart === tutulan!.kart ? [] : kardesler.filter((x) => x.kart === h0.kart && x.sira !== null), h = (once ? ayni[0] : ayni.at(-1)) ?? h0;
-    if (birak?.anahtar !== h.anahtar || birak.once !== once) setBirak({ anahtar: h.anahtar, once });
+    if (birakSon.current?.anahtar !== h.anahtar || birakSon.current.once !== once) setBirak({ anahtar: h.anahtar, once });
     return true;
   };
   const ustunde = (ev: DragEvent, s: SiraSatiri): void => {
@@ -239,7 +240,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, gorunenKartlar = 
     if (ustundeH(hedefOf(s), ev.clientY < r.top + r.height / 2, gorunenSatirlar.map(hedefOf))) ev.preventDefault();
   };
   const birakildiH = (h: SiraHedefi): void => {
-    const t = tutulan, b = birak;
+    const t = tutulan, b = birakSon.current;
     setTutulan(null); setBirak(null);
     if (t === null || b === null || !uygunMu(h)) return;
     if (!icinde(t, h)) {

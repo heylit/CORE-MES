@@ -7,7 +7,9 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { ISTEK_GECIS_KAYNAKLARI, ISTEK_KAPANDI_ARABADA, SATIR_BASKASINDA, ISTEK_TAMAMI_GITTI, binde, bindenMetin, cikisOnerisi, devralinacakMiktar, istegeKalan, partiEtiketi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { emirNoDe, emirNoHaritasi, korumali, sktBugun } from './ortak.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { islerineBagla, istekIstasyonlari, istekKapsaminiDenetle, istekleriAdlandir, sepet } from './teslim.ts';
 
 // Depocunun iki listesinden Götürülecek (4868): açık istekler, arabadakiler ve alınacak göz tek okumada. Sorgu sayısı istekle büyümez.
@@ -26,19 +28,22 @@ export async function goturulecekler(db: Db, k: Kullanici): Promise<GoturulecekC
   const redler = new Map((await sorgular.sonRedler(db, idler)).map((r) => [r.istekId, r]));
   const bakiyeler = await sorgular.serbestBakiyelerToplu(db, malzemeler);
   const lotEmirleri = await sorgular.hammaddeLotEmirleri(db, bakiyeler.flatMap((b) => (b.partiId === null ? [] : [b.partiId])));
+  const kapaliIsin = lotEmirleri.size > 0 ? await kapaliIslerinLotlari(db, bakiyeler) : () => null;
   const anahtar = (x: { malzemeId: number; konumId: number; partiId: number | null }): string => `${x.malzemeId}:${x.konumId}:${x.partiId ?? ''}`;
   const ayrilan = new Map((await sorgular.gozdenAyrilanlar(db, malzemeler)).map((x) => [anahtar(x), binde(x.miktar)]));
   const kisiler = await kisiAdlari(db, [...new Set(arabalar.map((a) => a.kisiId))]);
   const nolar = await emirNoHaritasi(db, [...bakiyeler.map((b) => b.uretimEmriId), ...arabalar.map((a) => a.partiEmirId)]);
+  const isaret = await oneriIsaretleri(db, bakiyeler, acik.map((i) => i.uretimEmriId));
   const bugun = sktBugun();
   return {
     yolda: ham.length - acik.length, gizli: toplam - ham.length,
     istekler: satirlar.map((i) => {
       const benimkiler = arabalar.filter((a) => a.istekId === i.id);
       const kalan = kalani(i) - benimkiler.reduce((t, a) => t + binde(a.miktar), 0n);
-      // Başka emrin üretim lotu bu isteğe önerilmez (teslim penceresiyle aynı eleme).
-      const uygun = bakiyeler.filter((b) => b.malzemeId === i.malzemeId && (b.partiId === null || !lotEmirleri.has(b.partiId) || lotEmirleri.get(b.partiId) === i.uretimEmriId));
+      // Süren başka emrin üretim lotu bu isteğe önerilmez (teslim penceresiyle aynı eleme).
+      const uygun = bakiyeler.filter((b) => b.malzemeId === i.malzemeId && (b.partiId === null || !lotEmirleri.has(b.partiId) || lotEmirleri.get(b.partiId) === i.uretimEmriId || (i.uretimEmriId !== null && kapaliIsin(b) !== null)));
       const oneri = (serbest: (b: (typeof uygun)[number]) => bigint) => cikisOnerisi(uygun.map((b) => ({
+        ...isaret(b, i.uretimEmriId),
         bakiyeId: b.id, konumId: b.konumId, konumKod: b.konumKod, konumTur: b.konumTur, partiId: b.partiId, miktar: bindenMetin(serbest(b)), ilkGiris: b.ilkGiris, sonKullanma: b.sonKullanma,
         partiEtiketi: b.partiId === null ? null : partiEtiketi(b, emirNoDe(nolar, b.uretimEmriId)),
       })), bindenMetin(kalan), bugun);

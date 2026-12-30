@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useEmirKisa } from '../ortak/emir-no.ts';
+import { useAnlik } from './anlik.ts';
 import { ImlecIpucu } from './ImlecIpucu.tsx';
 import { malzemeKisaNotu, malzemeNotu, type EmirMalzemeleri, type MalzemeSatiri } from './malzeme.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
@@ -415,7 +416,7 @@ interface TasiSecenegi { deger: string; ad: string; yap: () => void }
 const istasyonHedefi = (x: IstasyonIsi): SiraHedefi => ({ anahtar: x.anahtar, kart: x.isId, emir: null, sira: x.kuyruk === null ? null : String(x.kuyruk) });
 function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | null | undefined, adlar: ReadonlyMap<string, string>): IstasyonSuruklemesi | null {
   const [tutulan, setTutulan] = useState<string | null>(null);
-  const [birak, setBirak] = useState<{ anahtar: string; once: boolean } | null>(null);
+  const [birak, birakSon, setBirak] = useAnlik<{ anahtar: string; once: boolean }>();
   const isler = useMemo(() => new Map(l.flatMap((s) => s.isler).map((x) => [x.anahtar, x])), [l]);
   const kisa = useEmirKisa();
   if (!t) return null;
@@ -437,13 +438,13 @@ function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | nu
     bitir: () => { setTutulan(null); setBirak(null); },
     ustunde: (h, once) => {
       const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar);
-      if (!x || !y || birakmaYeri(x, y, once) === null) { if (birak !== null) setBirak(null); return false; }
-      if (birak?.anahtar !== h.anahtar || birak.once !== once) setBirak({ anahtar: h.anahtar, once });
+      if (!x || !y || birakmaYeri(x, y, once) === null) { if (birakSon.current !== null) setBirak(null); return false; }
+      if (birakSon.current?.anahtar !== h.anahtar || birakSon.current.once !== once) setBirak({ anahtar: h.anahtar, once });
       return true;
     },
     disari: () => { setBirak(null); },
     birakildi: (h) => {
-      const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar), b = birak;
+      const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar), b = birakSon.current;
       setTutulan(null); setBirak(null);
       const yer = x && y && b?.anahtar === h.anahtar ? birakmaYeri(x, y, b.once) : null;
       if (x && yer) t.birak(x.isId, yer);

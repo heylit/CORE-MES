@@ -7,6 +7,7 @@ import type {
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramOperasyonGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaOperasyonTasiGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi, pfmeaYayinlaGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import type { FarkSatiri } from '#paylasilan/icerik-farki.ts';
+import { FIRMADA_MUAYENE_ADI } from '#paylasilan/kaynakta-muayene.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import type { BelgeKapisi } from '#paylasilan/yururluk-kapisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -965,12 +966,13 @@ export async function onRotaAktarimOnizlemesi(db: Db, id: number): Promise<OnRot
   const istasyonIdleri = o.adimlar.flatMap((a) => (a.kaynak?.tur === 'istasyon' ? [a.kaynak.id] : []));
   const istasyonlar = new Map((await istasyonlarListesi(db, { pasiflerDahil: true })).filter((i) => istasyonIdleri.includes(i.id)).map((i) => [i.id, i.kod]));
   const makineler = await makineKodlari(db, o.adimlar.flatMap((a) => a.makineIdleri));
+  const muayeneTipleri = new Set((await operasyonTipleri(db, { pasiflerDahil: true })).filter((t) => t.kaynaktaMuayene === true).map((t) => t.id));
   const kartlar = await malzemeOzetleri(db, o.adimlar.flatMap((a) => a.bilesenler.map((b) => b.malzemeId)));
   return {
     red: null, hedef: o.hedef, hatalar: o.hatalar, uyarilar,
     adimlar: o.adimlar.map((a) => ({
       opNo: a.opNo, ad: a.ad, ayarDk: a.ayarDk, islemDk: a.islemDk,
-      kaynak: a.kontrolDisi ? 'Dış kontrol' : a.kaynak === null ? null : a.kaynak.tur === 'fason' ? 'Fason' : istasyonlar.get(a.kaynak.id) ?? `#${String(a.kaynak.id)}`,
+      kaynak: a.kontrolDisi ? (muayeneTipleri.has(a.operasyonTipiId) ? FIRMADA_MUAYENE_ADI : 'Dış kontrol') : a.kaynak === null ? null : a.kaynak.tur === 'fason' ? 'Fason' : istasyonlar.get(a.kaynak.id) ?? `#${String(a.kaynak.id)}`,
       makineler: a.makineIdleri.map((m) => makineler.get(m) ?? `#${String(m)}`),
       bilesenler: a.bilesenler.map((b) => ({ kod: kartlar.get(b.malzemeId)?.kod ?? `#${String(b.malzemeId)}`, miktar: b.miktar })),
     })),

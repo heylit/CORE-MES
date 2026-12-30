@@ -1588,7 +1588,10 @@ describe('Kokpit', () => {
     const geriKur = imlecOlayiKur();
     const oz = vi.spyOn(gonder, 'isTasiOnizle').mockResolvedValue(null as never);
     const { komutlar, okundu } = tasimaSunucusu();
-    ac(); await okundu();
+    // 5557: taslak yokken komutla giden rota ekrandaki ortak çalışmanınkidir.
+    const calisma = ornekCalisma(), urun = calisma.D.siparisler.find((x) => x.id === '3')!.urun;
+    calisma.D.urunler = calisma.D.urunler.map((u) => (u.id === urun ? { ...u, rota: u.rota!.map((x) => ({ ...x, opKimlik: `op-${x.k}` })) } : u));
+    ac({ calisma }); await okundu();
     const is = document.querySelector<HTMLElement>('[data-is="3.10"]');
     if (!is) throw new Error('iş yok');
     const satir = is.closest<HTMLElement>('[data-satir]')!.querySelector<HTMLElement>('.tc-pyq-alan')!;
@@ -1606,6 +1609,8 @@ describe('Kokpit', () => {
     fireEvent.pointerUp(document, { pointerType: 'mouse' });
     expect(screen.queryByText(/Bırakın/)).toBeNull();
     await waitFor(() => { expect(komutlar().map((k) => [k.tur, k.isId])).toEqual([['tasi', '3.10']]); });
+    const giden = vi.mocked(api.post).mock.calls.find((x) => x[0] === '/plan/taslagim/komut')![1] as { gorulenRota?: Record<string, Record<string, string>> };
+    expect(giden.gorulenRota?.['3']?.['10']).toBe('op-10');
     // Dokunmatikte basmak sürükleme başlatmaz (sayfa kayar).
     fireEvent.pointerDown(is, { button: 0, pointerType: 'touch', clientX: 0, clientY: 0 });
     fireEvent.pointerMove(satir, { pointerType: 'touch', clientX: 400, clientY: 0 });

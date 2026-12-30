@@ -240,8 +240,9 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.equal((await istek('proses', 'POST', `${yol}/aktar`, { surum: a.surum })).durum, 400, 'ikinci kez aktarılmaz');
   });
 
-  // 4298 D1c: GKK ve kaynağında muayene ön rotada dış tür olarak kaydedilir (göç kısıtı genişledi); aktarımda "Dış kontrol" görünür.
-  test('4298 D1c: dış kontrol türlü operasyon kaydedilir ve aktarım önizlemesinde dış kontrol olarak görünür; bilinmeyen tür reddedilir', async () => {
+  // 4298 D1c: GKK ve kaynağında muayene ön rotada dış tür olarak kaydedilir (göç kısıtı genişledi); aktarımda GKK "Dış kontrol",
+  // kaynağında muayene rotadaki yeriyle "Firmada muayene" görünür (5526).
+  test('4298 D1c: dış kontrol türlü operasyon kaydedilir ve aktarım önizlemesinde yeriyle görünür; bilinmeyen tür reddedilir', async () => {
     const tipler = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri;
     const gkk = tipler.find((t) => t.kod === 'GKK');
     const kym = tipler.find((t) => t.kod === 'KYM');
@@ -257,7 +258,7 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.deepEqual(onRotaCevabi.parse(await tamam('proses', 'GET', yol)).onRota.operasyonlar.map((x) => x.disTur), [null, 'gkk', 'kaynaginda-muayene']);
     await tamam('proses', 'POST', `${yol}/onayla`, { surum: e.surum });
     const on = onRotaAktarimCevabi.parse(await tamam('proses', 'GET', `${yol}/aktarim`));
-    assert.deepEqual(on.adimlar.map((a) => [a.kaynak, a.ayarDk, a.islemDk]), [['OR-TORNA', 30, 4.5], ['Dış kontrol', null, null], ['Dış kontrol', null, null]]);
+    assert.deepEqual(on.adimlar.map((a) => [a.kaynak, a.ayarDk, a.islemDk]), [['OR-TORNA', 30, 4.5], ['Dış kontrol', null, null], ['Firmada muayene', null, null]]);
   });
 
   test('APQP özeti (4205-D5b): kartın en son ön rotası sürüm ve durumla, tarih tesis günü; ön rotası olmayan kart null', async () => {

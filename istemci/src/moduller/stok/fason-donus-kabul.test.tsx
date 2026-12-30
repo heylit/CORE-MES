@@ -152,3 +152,32 @@ describe('4708 Depo işlerinden fason dönüşü', () => {
     expect(satirGovdesi({ ...fasonSevkSatiri(kalem(), is({ donusYolu: 'adet-hasar' }), []), hasarAdet: '2' }).fasonIsi).toEqual({ isEmriId: 70, hasarAdet: 2 });
   });
 });
+
+// 5526: firmada kaynağında muayene. Dönen adet kabul ve ret edilenlerdir; ret ayrı, hasar ayrı yazılır.
+describe('5526 firmada muayeneli dönüş', () => {
+  const muayeneli = is({ gonderilen: 13, donen: 2, donusYolu: 'adet-hasar', kontrolModeli: 'karantina', muayene: { kabul: 5, ret: 2, bekleyen: 4 } });
+  it('öneri karar verilen parçadır; bekleyen söylenir, ret adedi dolu gelir ve gövdeyle gider', async () => {
+    const istekler = kur([], [muayeneli]);
+    ac('/stok/mal-kabul?sevkKalemi=41');
+    const adet = await screen.findByLabelText<HTMLInputElement>(/Dönen adet/);
+    expect(adet.value).toBe('7');
+    expect(screen.getByText('Firmada 5 kabul, 2 ret; 4 parça muayene kararı bekliyor, karar yazılmadan dönemez.')).toBeTruthy();
+    const ret = screen.getByLabelText<HTMLInputElement>(/Ret adedi/);
+    expect(ret.value).toBe('2');
+    fireEvent.change(adet, { target: { value: '1' } });
+    expect(screen.getByText('Ret adedi dönen adetten büyük olamaz.')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Kabul et' }).disabled).toBe(true);
+    fireEvent.change(adet, { target: { value: '6' } });
+    fireEvent.change(ret, { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Hasarlı adet/), { target: { value: '1' } });
+    expect((await gonderilen(istekler)).satirlar).toEqual([{ malzemeId: 933, miktar: '6', parti: null, fasonIsi: { isEmriId: 70, hasarAdet: 1, retAdet: 1 }, ambalaj: null, sevkKalemiId: 41 }]);
+  });
+  it('hepsi hasarlıysa dönen adet sıfır yazılır; ret yokken ret sorulmaz', async () => {
+    const istekler = kur([], [{ ...muayeneli, muayene: { kabul: 3, ret: 0, bekleyen: 0 } }]);
+    ac('/stok/mal-kabul?sevkKalemi=41');
+    fireEvent.change(await screen.findByLabelText(/Dönen adet/), { target: { value: '0' } });
+    expect(screen.queryByLabelText(/Ret adedi/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Hasarlı adet/), { target: { value: '3' } });
+    expect((await gonderilen(istekler)).satirlar).toEqual([{ malzemeId: 933, miktar: '0', parti: null, fasonIsi: { isEmriId: 70, hasarAdet: 3 }, ambalaj: null, sevkKalemiId: 41 }]);
+  });
+});

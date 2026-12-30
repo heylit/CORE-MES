@@ -74,3 +74,50 @@ export async function aileSayimKayitlari(db: Db, kokIdler: readonly number[]): P
     sayimlar: sutunlar(sayimlar, ['adim', 'emir', 'tur', 'adet', 'zaman', 'karar']),
   };
 }
+
+// 5623: "Ayrı ilerler" denmiş parti (kol) ve kendi yaptığı birleşme operasyonu (opNo). Yalnız 5532'den önce ayrı ilerlemiş parti döner: onun birleşme
+// operasyonu öncülsüz kopyalanmıştır, sonrakinde öncül yazılır ve parti öteki dalı bekler.
+export interface AyriKol { id: number; kokId: number; opNo: number }
+export const ayriKollar = (db: Db): Promise<AyriKol[]> => db.sorgu<AyriKol>(
+  `WITH RECURSIVE kol AS (
+     SELECT DISTINCT ON (k.id) k.id, k.ust_emir_id, i.op_no
+       FROM uretim_emri k
+       JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = k.id
+       JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
+      WHERE k.ust_emir_id IS NOT NULL AND k.durum <> 'iptal' AND k.birlestigi_emir_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id)
+        AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri e WHERE e.uretim_emri_id = k.id AND e.sira < i.sira)
+      ORDER BY k.id, i.sira
+   ), yol AS (
+     SELECT id, op_no, ust_emir_id AS ata FROM kol
+     UNION ALL SELECT y.id, y.op_no, e.ust_emir_id FROM yol y JOIN uretim_emri e ON e.id = y.ata WHERE e.ust_emir_id IS NOT NULL)
+   SELECT y.id, y.op_no AS "opNo", y.ata AS "kokId" FROM yol y JOIN uretim_emri e ON e.id = y.ata WHERE e.ust_emir_id IS NULL ORDER BY y.id`);
+// Verilen köklerin aileleri. hurdaKolu: hatalı parçası hurda ya da ret kararı almış kol. sonSaglam: hatalı parçaya ait olmayan son operasyonun sağlamı.
+export interface DalAileEmri {
+  id: number; ustId: number | null; no: string; bolunmeSira: number | null; adet: number; durum: string; arsiv: boolean; birlesti: boolean; birlesmeOpNo: number | null; telafili: boolean; hurdaKolu: boolean; sonSaglam: number;
+}
+// onceki: doğrudan öncüllerin kimliği. acilmis: bitişi sonradan geri alınmış. saglam ve hurda fasonda dönüşlerdir.
+export interface DalAileAdimi {
+  id: number; emirId: number; opNo: number; sira: number; tur: string; durum: string; dal: string | null; saglam: number; bekleyen: number; hurda: number; onceki: number[]; acilmis: boolean;
+}
+export async function dalAileleri(db: Db, kokIdler: readonly number[]): Promise<{ emirler: DalAileEmri[]; adimlar: DalAileAdimi[] }> {
+  const emirler = await db.sorgu<DalAileEmri>(
+    `WITH RECURSIVE a(id) AS (SELECT unnest($1::int[]) UNION ALL SELECT e.id FROM a JOIN uretim_emri e ON e.ust_emir_id = a.id)
+     SELECT e.id, e.ust_emir_id AS "ustId", e.emir_no AS no, e.bolunme_sira AS "bolunmeSira", e.adet, e.durum, e.arsiv, e.birlestigi_emir_id IS NOT NULL AS birlesti, e.birlesme_op_no AS "birlesmeOpNo",
+            EXISTS (SELECT 1 FROM uretim_emri t WHERE t.telafi_kaynak_emir_id = e.id AND t.durum <> 'iptal') AS telafili,
+            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id AND h.iptal_zamani IS NULL AND h.karar IN ('hurda', 'red')) AS "hurdaKolu",
+            COALESCE((SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id
+                AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id, h.tekrar_is_emri_id)) ORDER BY i.sira DESC LIMIT 1), 0) AS "sonSaglam"
+       FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...kokIdler]]);
+  const adimlar = await db.sorgu<DalAileAdimi>(
+    `SELECT i.id, i.uretim_emri_id AS "emirId", i.op_no AS "opNo", i.sira, i.tur, i.durum, d.dal, COALESCE(f.saglam, s.saglam) AS saglam, s.bekleyen, COALESCE(f.hurda, s.hurda) AS hurda,
+            ARRAY(SELECT o.oncul_is_emri_id FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id ORDER BY o.oncul_is_emri_id) AS onceki,
+            EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.is_emri_id = i.id) AS acilmis
+       FROM uretim_emirleri_is_emri i
+       LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
+       CROSS JOIN LATERAL (SELECT COALESCE(sum(y.adet) FILTER (WHERE y.tur = 'saglam'), 0)::int AS saglam, COALESCE(sum(y.adet) FILTER (WHERE y.tur = 'karar_bekliyor'), 0)::int AS bekleyen,
+                                  COALESCE(sum(y.adet) FILTER (WHERE y.tur = 'hurda'), 0)::int AS hurda FROM uretim_sayimi y WHERE y.is_emri_id = i.id) s
+       LEFT JOIN LATERAL (SELECT sum(y.adet)::int AS saglam, sum(y.hurda_adet)::int AS hurda FROM uretim_emirleri_fason_hareketi y WHERE y.is_emri_id = i.id AND y.yon = 'donus' HAVING count(*) > 0) f ON true
+      WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`, [emirler.map((e) => e.id)]);
+  return { emirler, adimlar };
+}

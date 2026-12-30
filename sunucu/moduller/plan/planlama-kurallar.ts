@@ -531,7 +531,7 @@ export function calismaKilitAnlari(kayit: unknown, baslangic: string, kimlik: Re
 // düşer ya da başka operasyona geçer, anahtarın değerde durması yetmez. Bugünkü rotada olmayan operasyonun kilidini rota değişikliği
 // düşürmüştür, kişi değil.
 type KimlikliRota = ReadonlyMap<string, string>;
-function kimlikliRotalar(calisma: unknown): Map<string, KimlikliRota> {
+export function kimlikliRotalar(calisma: unknown): Map<string, KimlikliRota> {
   const D = nesne(nesne(calisma)?.['D']), liste = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.map(nesne).filter((y) => y !== null) : []);
   const rotalar = new Map(liste(D?.['urunler']).map((u) => {
     const l = liste(u['rota']).map((o) => [String(o['k']), o['opKimlik'] == null ? '' : String(o['opKimlik'])] as const);

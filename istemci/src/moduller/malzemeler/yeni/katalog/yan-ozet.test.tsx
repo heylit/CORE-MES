@@ -182,7 +182,7 @@ describe('5459 yan özette malzemenin sahibi', () => {
     expect(sahipSatiri()).toBe('Sahibi yazılmamış');
     cleanup();
     await gor(OKUYAN, { tedarik: ['Satın alma', 'Müşteri malzemesi'], sahipId: 41 });
-    expect(sahipSatiri()).toMatch(/^Müşterinin malı.*bizim sayılır/);
+    expect(sahipSatiri()).toMatch(/^Müşterinin malı.*müşterinin lotu yalnız onun işine verilir/);
     cleanup();
     await gor(OKUYAN, { tedarik: ['Satın alma'], sahipId: 41 });
     expect(sahipSatiri()).toBeNull();

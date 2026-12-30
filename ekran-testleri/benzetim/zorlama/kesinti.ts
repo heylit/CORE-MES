@@ -78,7 +78,7 @@ interface Kosu { o: Ortam; kopya: KopyaVt; tur: KesintiTuru | 'kesintisiz'; tohu
 async function kos(a: Kosu): Promise<void> {
   const { o, s } = a;
   const r = rastgeleUret(a.tohum ^ 0x5f3759df);
-  // Kayıtlı dizide adımlar bellidir: son ikisi aynı anda gider, öncekiler hazırlıktır.
+  // Kayıtlı dizide adımlar bellidir: kesilen son adım (aynı anda gidenlerde son ikisi), öncekiler hazırlıktır.
   const { dizi } = a;
   let adim = 0;
   const uretici: Uretici = dizi === null ? ureticiAc(a.tohum, a.islemler) : {
@@ -93,7 +93,7 @@ async function kos(a: Kosu): Promise<void> {
   const bugun = tesisGunu(Date.now());
   let sira = 0;
   const kimlik = (ad: string): string => `bnz-${ad}-${String(sira += 1)}`;
-  for (let i = dizi === null ? r.aralik(6, 30) : dizi.length - 2; i > 0; i -= 1) {
+  for (let i = dizi === null ? r.aralik(6, 30) : dizi.length - (a.tur === 'ayni-anda' || a.tur === 'ayni-anda-ters' ? 2 : 1); i > 0; i -= 1) {
     const x = uretici.sonraki({ d: await durumOku(o.vt), kimlik, bugun });
     if (x === null) break;
     const c = await gonder(o.istemci, x.istek);

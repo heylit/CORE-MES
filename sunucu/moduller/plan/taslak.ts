@@ -12,9 +12,10 @@ import { kilitDurumu, kilitleriIsle, ortakKilitliler, type KilitDurumu } from '.
 import { gorunum as okuyanGorunumu, kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenliMi, eksenOf, HESAP_KURALI, hesaplayan, imza, kilitKaydi, komutAdi, komutUygula, oynat, planiDusur, sahaOf, sahasiz, secimeGore, tabanlariAc, tabanlariKapat, tabanOf, tazele, uygulaKarari, veriYenilemesiMi, yedegiKoy, yedeksiz,
+  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenliMi, eksenOf, HESAP_KURALI, hesaplayan, imza, kilitKaydi, komutAdi, komutUygula, oynat, planiDusur, sahaOf, sahasiz, secimeGore, tabanOf, tazele, uygulaKarari, veriYenilemesiMi, yedegiKoy, yedeksiz,
   type AraDegisiklik, type AraYazma, type DizKomutu, type DizSahasi, type DizYedegi, type GorulenFark, type KayitliSatir, type KilitKaydi, type KomutHesabi, type SatirKomutu, type SatirTabani, type TabanFarki, type TaslakHesaplari, type TaslakImzasi, type TaslakSatiri as Satir,
 } from './taslak-kurallar.ts';
+import { gorulenRotaEskiMi, ROTA_GUNCELLENDI, rotaKimlikleri, rotaKimlikleriMi, taslagiAc, taslagiKapat, bugunkuOps, imzaCevir, type RotaKimlikleri } from './taslak-rota-kurallar.ts';
 import { tasimaHesabi } from './tasima.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { ayrintiyiSuz } from './maliyet-gizleme.ts';
@@ -72,7 +73,13 @@ const tabanMi = (x: unknown): x is TabanFarki => nesneMi(x) && (x.yer === undefi
 // Bozuk ya da eski kuralla yapılmış hesap okunmaz: komut yeniden hesaplanır.
 const hesapMi = (x: unknown): x is KomutHesabi => nesneMi(x) && x.kural === HESAP_KURALI && (x.tur === 'tasi' || (x.tur === 'plana-al' && Array.isArray(x.kilit))) && Array.isArray(x.isler) && nesneMi(x.veri) && Object.values(x.veri).every(metinMi)
   && x.isler.every((y) => nesneMi(y) && metinMi(y.isId) && metinMi(y.tezgah) && typeof y.S === 'number') && (x.ileti === null || metinMi(x.ileti)) && (x.bolme === undefined || nesneMi(x.bolme));
-const satirlar = (t: sorgular.TaslakSatiri | null): Satir[] => tabanlariAc(kayitliSatirlar(t?.komutlar), (t?.tabanImzasi as TaslakImzasi | undefined)?.yer ?? {});
+// Kayıttaki taban imzası, yazıldığı günkü rotanın anahtarlarıyla; satırlar kayda buna göre farkıyla yazılır.
+function hamTaban(t: sorgular.TaslakSatiri): TaslakImzasi {
+  const { rota, ...i } = t.tabanImzasi as TaslakImzasi;
+  return rotaKimlikleriMi(rota) ? { ...i, rota } : i;
+}
+// 5557: satırlar ve taban bugünkü rotanın anahtarlarıyla (c: güncel ortak çalışma).
+const taslagiOku = (t: sorgular.TaslakSatiri, c: unknown): { satirlar: Satir[]; taban: TaslakImzasi } => taslagiAc(kayitliSatirlar(t.komutlar), hamTaban(t), rotaKimlikleri(c));
 function kayitliSatirlar(x: unknown): KayitliSatir[] {
   if (!Array.isArray(x)) return [];
   const l: KayitliSatir[] = [];
@@ -81,13 +88,13 @@ function kayitliSatirlar(x: unknown): KayitliSatir[] {
     const k = s.komut;
     const komut: SatirKomutu | null = nesneMi(k) && k.tur === 'diz' ? dizKomutu(k) : ((r) => (r.success ? r.data : null))(taslakKomutu.safeParse(k));
     if (komut === null || typeof s.ne !== 'string' || typeof s.t !== 'number') continue;
-    l.push({ komut, ne: s.ne, t: s.t, ...(typeof s.eksen === 'string' || s.eksen === null ? { eksen: s.eksen } : {}), ...(typeof s.bitis0 === 'number' ? { bitis0: s.bitis0 } : {}), ...(s.dizilmemis === true ? { dizilmemis: true as const } : {}), ...(tabanMi(s.taban) ? { taban: s.taban } : {}), ...(hesapMi(s.hesap) ? { hesap: s.hesap } : {}) });
+    l.push({ komut, ne: s.ne, t: s.t, ...(typeof s.eksen === 'string' || s.eksen === null ? { eksen: s.eksen } : {}), ...(typeof s.bitis0 === 'number' ? { bitis0: s.bitis0 } : {}), ...(s.dizilmemis === true ? { dizilmemis: true as const } : {}), ...(tabanMi(s.taban) ? { taban: s.taban } : {}), ...(hesapMi(s.hesap) ? { hesap: s.hesap } : {}), ...(rotaKimlikleriMi(s.adimlar) ? { adimlar: s.adimlar } : {}) });
   }
   return l;
 }
 // Cevapta dizmenin planı, tabanı ve satırın oynatma alanları gösterilmez.
 const disKomut = (k: SatirKomutu): TaslakSatirKomutu => (k.tur === 'diz' ? { tur: 'diz', isler: k.isler } : k);
-const disSatir = (s: Satir, hata: string | null): { komut: TaslakSatirKomutu; ne: string; t: number; hata: string | null } => ({ komut: disKomut(s.komut), ne: s.ne, t: s.t, hata });
+const disSatir = (s: Satir, hata: string | null): { komut: TaslakSatirKomutu; ne: string; t: number; hata: string | null; kalkti?: true } => ({ komut: disKomut(s.komut), ne: s.ne, t: s.t, hata, ...(s.kayip === undefined ? {} : { kalkti: true as const }) });
 // Taslak satırını sunucu yazar; sınırı istemcinin gönderdiği kaydınkinden (1 MB) ayrıdır. 1500 işlik planda 30 dizme 4 MB tutar.
 const TASLAK_AZAMI_BAYT = 4 * 1024 * 1024;
 const taslakBuyukMu = (l: readonly KayitliSatir[]): boolean => Buffer.byteLength(JSON.stringify(l)) > TASLAK_AZAMI_BAYT;
@@ -107,7 +114,7 @@ const kilitliAlani = (k: KilitDurumu): { ortakKilitli?: string[] } => { const l 
 async function gorunum(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri | null, simdi: number, okunan?: Awaited<ReturnType<typeof planlamaCalismasiVeGirdisi>>): Promise<TaslakCevabi> {
   const { cevap: c, biten } = okunan ?? await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
   if (t === null || c.calisma === null) return { taslak: null, calisma: c.calisma, surum: c.surum, ...kilitliAlani(kilitDurumu(c.calisma)) };
-  const l = satirlar(t);
+  const { satirlar: l } = taslagiOku(t, c.calisma);
   const o = oynat(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR, biten);
   return {
     taslak: { surum: t.surum, tabanSurum: t.tabanSurum, satirlar: l.map((s, i) => ({ ...disSatir(s, o.hatalar[i] ?? null), ...uyariAlani(o.uyarilar[i]) })) },
@@ -130,14 +137,15 @@ const surumDenetle = (t: sorgular.TaslakSatiri | null, beklenen: number | null):
 };
 
 // Komut güncel ortak çalışmaya, taslağın önceki komutlarından sonra uygulanabiliyorsa eklenir; uygulanamıyorsa yazılmaz, nedeni döner.
-export async function taslakKomutuEkle(db: Db, kullanici: Kullanici, g: { taslakSurumu: number | null; komut: TaslakKomutu }, simdi: number = Date.now()): Promise<TaslakCevabi> {
+export async function taslakKomutuEkle(db: Db, kullanici: Kullanici, g: { taslakSurumu: number | null; komut: TaslakKomutu; gorulenRota?: RotaKimlikleri | undefined }, simdi: number = Date.now()): Promise<TaslakCevabi> {
   planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
   kilitYetkisiDenetle(kullanici, [g.komut]);
   const t = await sorgular.taslakOku(db, kullanici.id, true);
   surumDenetle(t, g.taslakSurumu);
   const { cevap: c, biten } = await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
   if (c.calisma === null || c.surum === null) throw cakisma('Planlama çalışması yok; önce planı kurun.');
-  const kayitli = satirlar(t);
+  if (gorulenRotaEskiMi(g.gorulenRota, c.calisma)) throw cakisma(ROTA_GUNCELLENDI);
+  const kayitli = t === null ? [] : taslagiOku(t, c.calisma).satirlar, rota = rotaKimlikleri(c.calisma);
   if (kayitli.length >= TASLAK_KOMUTU_EN_COK) throw dogrulama(`Taslakta en çok ${String(TASLAK_KOMUTU_EN_COK)} değişiklik durur; canlıya alın ya da geri alın.`, 'komut');
   const o = oynat(c.calisma, kayitli, kisiOf(kullanici, simdi), HESAPLAR, biten);
   let hesap: KomutHesabi | undefined;
@@ -147,9 +155,9 @@ export async function taslakKomutuEkle(db: Db, kullanici: Kullanici, g: { taslak
   // Adım uzadı: bildirildiği andaki planlı bitiş satırda saklanır; taslak sonradan oynatılırken o günkü bitişten yeniden hesaplanmaz.
   const bitis0 = g.komut.tur === 'adim-uzadi' ? adimEkBitisi(r.deger, g.komut.isId) : undefined;
   const eski = tazele(c.calisma, kayitli, o);
-  const komutlar: Satir[] = [...eski, { komut: g.komut, ne: komutAdi(g.komut, c.calisma), t: simdi, taban: tabanOf(c.calisma), ...(hesap === undefined ? {} : { hesap }), ...(eksenliMi(g.komut) ? { eksen: eksenOf(c.calisma) } : {}), ...(bitis0 === undefined ? {} : { bitis0 }), ...(o.dizilmemis ? { dizilmemis: true as const } : {}) }];
-  const tabanImzasi = t === null ? imza(c.calisma) : t.tabanImzasi as TaslakImzasi;
-  const kayit = sigdir(tabanlariKapat(komutlar, tabanImzasi.yer));
+  const komutlar: Satir[] = [...eski, { komut: g.komut, ne: komutAdi(g.komut, c.calisma), t: simdi, adimlar: rota, taban: tabanOf(c.calisma), ...(hesap === undefined ? {} : { hesap }), ...(eksenliMi(g.komut) ? { eksen: eksenOf(c.calisma) } : {}), ...(bitis0 === undefined ? {} : { bitis0 }), ...(o.dizilmemis ? { dizilmemis: true as const } : {}) }];
+  const tabanImzasi = t === null ? { ...imza(c.calisma), rota } : hamTaban(t);
+  const kayit = sigdir(taslagiKapat(komutlar, tabanImzasi));
   const yeniSurum = t === null ? await sorgular.taslakEkle(db, { kisiId: kullanici.id, tabanSurum: c.surum, tabanImzasi, komutlar: kayit })
     : await sorgular.taslakKomutlariYaz(db, { kisiId: kullanici.id, beklenenSurum: t.surum, komutlar: kayit });
   if (yeniSurum === null) throw cakisma(ESKI);
@@ -171,9 +179,9 @@ export async function taslakGeriAl(db: Db, kullanici: Kullanici, g: { taslakSuru
   const t = await sorgular.taslakOku(db, kullanici.id, true);
   surumDenetle(t, g.taslakSurumu);
   const okunan = await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
-  const l = yedegiKoy(okunan.cevap.calisma, satirlar(t).slice(0, -1), kisiOf(kullanici, simdi), HESAPLAR, okunan.biten);
+  const l = yedegiKoy(okunan.cevap.calisma, taslagiOku(t!, okunan.cevap.calisma).satirlar.slice(0, -1), kisiOf(kullanici, simdi), HESAPLAR, okunan.biten);
   if (l.length === 0) await sorgular.taslakSil(db, kullanici.id, t!.surum);
-  else if ((await sorgular.taslakKomutlariYaz(db, { kisiId: kullanici.id, beklenenSurum: t!.surum, komutlar: tabanlariKapat(l, (t!.tabanImzasi as TaslakImzasi).yer) })) === null) throw cakisma(ESKI);
+  else if ((await sorgular.taslakKomutlariYaz(db, { kisiId: kullanici.id, beklenenSurum: t!.surum, komutlar: taslagiKapat(l, hamTaban(t!)) })) === null) throw cakisma(ESKI);
   return gorunum(db, kullanici, await sorgular.taslakOku(db, kullanici.id), simdi, okunan);
 }
 
@@ -214,12 +222,15 @@ async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, ta
     const surumler = [...new Set(kisiYazmalari.flatMap((y) => [y.onceSurum, ...(y.sonraSurum === null ? [] : [y.sonraSurum])]))];
     const degerler = new Map((await sorgular.planlamaGecmisDegerleri(db, PLANLAMA_ANAHTARI, surumler)).map((x) => [x.surum, x.deger]));
     const son = kisiYazmalari.some((y) => y.sonraSurum === null) ? (await sorgular.planlamaKaydi(db, PLANLAMA_ANAHTARI))?.deger : undefined;
+    const bugun = rotaKimlikleri(c);
+    const oZaman = (d: unknown, sonra: unknown): TaslakImzasi => sahasiz(imzaCevir(imza({ ...nesneOf(d), cikarmaEki }), rotaKimlikleri(d), bugun), bugunkuOps(sonra, bugun), c);
     for (const y of kisiYazmalari) {
       const once = degerler.get(y.onceSurum);
       const sonra = y.sonraSurum === null ? son : degerler.get(y.sonraSurum);
       if (once === undefined || sonra === undefined) continue;
       // 5388: üst emir bağı kayıtta durmaz; alt emrin çıkarılmışlığı bugünkü bağla okunur.
-      y.once = sahasiz(imza({ ...nesneOf(once), cikarmaEki }), sonra, c); y.sonra = sahasiz(imza({ ...nesneOf(sonra), cikarmaEki }), sonra, c); y.iz = izBasi(sonra);
+      // 5557: geçmişteki her değer kendi günündeki rotanın anahtarlarıyladır; karşılaştırma bugünküyle yapılır.
+      y.once = oZaman(once, sonra); y.sonra = oZaman(sonra, sonra); y.iz = izBasi(sonra);
     }
   }
   const ek: AraYazma[] = ekKisiler.map((x) => ({ kisiId: x.kisiId, kim: ad(x.kisiId), zaman: x.zaman, defter: [{ bekleyenId: 'defter', ne: x.ne, ayrinti: x.ayrinti }], once: null, sonra: null }));
@@ -236,13 +247,12 @@ export async function taslakUygulanmisi(db: Db, kullanici: Kullanici, simdi: num
   if (t === null) return null;
   const { cevap: c, biten } = await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
   if (c.calisma === null) return null;
-  const l = satirlar(t);
-  const taban = t.tabanImzasi as TaslakImzasi;
+  const { satirlar: l, taban } = taslagiOku(t, c.calisma);
   const o = oynat(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR, biten);
   const k = uygulaKarari(c.calisma, taban, l, {}, kisiOf(kullanici, simdi), HESAPLAR, await araOku(db, kullanici, t, taban, c.calisma, l), biten);
   return {
     surum: t.surum, komut: l.length, secim: k.durum === 'secim', calisma: o.deger as Record<string, unknown>,
-    tasinan: l.flatMap((s) => (s.komut.tur === 'tasi' ? [s.komut.isId] : [])),
+    tasinan: l.flatMap((s) => (s.komut.tur === 'tasi' && s.kayip === undefined ? [s.komut.isId] : [])),
     bozuk: l.flatMap((s, i) => (o.hatalar[i] == null ? [] : [{ ne: s.ne, hata: o.hatalar[i] }])),
   };
 }
@@ -258,9 +268,8 @@ async function uygulanacak(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi:
   const surum = kilitli === undefined ? c.surum : kilitli;
   // Gönderimde kişi listeyi görerek karar verir: görmediği yazma varsa birleştirilmez.
   if (surum === null || c.calisma === null || c.surum !== surum || (g.calismaSurumu !== undefined && g.calismaSurumu !== surum)) throw eskiSurum();
-  kilitYetkisiDenetle(kullanici, satirlar(t).map((x) => x.komut));
-  const taban = t!.tabanImzasi as TaslakImzasi;
-  const l = satirlar(t);
+  const { satirlar: l, taban } = taslagiOku(t!, c.calisma);
+  kilitYetkisiDenetle(kullanici, l.map((x) => x.komut));
   const ara = await araOku(db, kullanici, t!, taban, c.calisma, l);
   const k = uygulaKarari(c.calisma, taban, l, g.secimler ?? {}, kisiOf(kullanici, simdi), HESAPLAR, ara, biten);
   if (k.durum === 'bozuk') throw cakisma(k.ileti);
@@ -296,12 +305,11 @@ export async function taslakSecimiYaz(db: Db, kullanici: Kullanici, g: { taslakS
   surumDenetle(t, g.taslakSurumu);
   const { cevap: c, biten } = await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
   if (c.calisma === null || c.surum !== g.calismaSurumu) throw eskiSurum();
-  const taban = t!.tabanImzasi as TaslakImzasi, yeniTaban = imza(c.calisma);
-  const l = satirlar(t);
+  const { satirlar: l, taban } = taslagiOku(t!, c.calisma), yeniTaban = { ...imza(c.calisma), rota: rotaKimlikleri(c.calisma) };
   const kalan = secimeGore(taban, yeniTaban, l, g.secimler, await araOku(db, kullanici, t!, taban, c.calisma, l));
   if (kalan === null) throw cakisma('Plan bu arada yeniden değişti; seçimleri yenileyin.');
   const dizmesiz = kalan.filter((s) => s.komut.tur !== 'diz');
-  const komutlar = tabanlariKapat(tazele(c.calisma, dizmesiz, oynat(c.calisma, dizmesiz, kisiOf(kullanici, simdi), HESAPLAR, biten)), yeniTaban.yer);
+  const komutlar = taslagiKapat(tazele(c.calisma, dizmesiz, oynat(c.calisma, dizmesiz, kisiOf(kullanici, simdi), HESAPLAR, biten)), yeniTaban);
   if (komutlar.length === 0) await sorgular.taslakSil(db, kullanici.id, t!.surum);
   else if ((await sorgular.taslakTabaniYaz(db, { kisiId: kullanici.id, beklenenSurum: t!.surum, tabanSurum: g.calismaSurumu, tabanImzasi: yeniTaban, komutlar })) === null) throw cakisma(ESKI);
   return gorunum(db, kullanici, await sorgular.taslakOku(db, kullanici.id), simdi);
@@ -311,7 +319,7 @@ export async function taslakSecimiYaz(db: Db, kullanici: Kullanici, g: { taslakS
 // başına tek iş). Plan-uygula sonucu yalnız bellekte, başlatan kişi ve taslağın o sürümü için tutulur; diz onu yeni bir istekte, taslak
 // kilitliyken ve sürümü hâlâ aynıysa taslağa komut olarak yazar. Sonuç okunmazsa değerlendirme sonucu gibi silinir.
 const DIZ_OMRU_MS = 5 * 60_000;
-interface DizIsi { kisi: number; basla: number; taslakSurumu: number; isler: string[]; onceki: DizKomutu['onceki']; plan: Record<string, unknown> | null; bitis: number | null; eski: Satir[]; dizilmemis: boolean; taban: SatirTabani; saha: DizSahasi; ilkYer: Readonly<Record<string, string>> }
+interface DizIsi { kisi: number; basla: number; taslakSurumu: number; isler: string[]; onceki: DizKomutu['onceki']; plan: Record<string, unknown> | null; bitis: number | null; eski: Satir[]; dizilmemis: boolean; taban: SatirTabani; saha: DizSahasi; ham: TaslakImzasi; adimlar: RotaKimlikleri }
 const dizler = new Map<string, DizIsi>();
 // Hatayla biten değerlendirmenin dizmesi bitişsiz kalır; en uzun hesap süresinden (ayarın üst sınırı) sonra o da silinir; süren hesabınki silinmez.
 const dizTemizle = (simdi: number): void => { for (const [k, d] of dizler) if (simdi - (d.bitis ?? d.basla + HESAP_SURESI_EN_COK_MS) > DIZ_OMRU_MS) dizler.delete(k); };
@@ -326,12 +334,12 @@ export async function taslakDegerlendirmesi(
   surumDenetle(t, g.taslakSurumu);
   const { cevap: c, okunan, biten } = await planlamaCalismasiVeGirdisi(db, kullanici, simdi);
   if (c.calisma === null || c.surum === null) throw cakisma('Planlama çalışması yok; önce planı kurun.');
-  const l0 = satirlar(t);
+  const { satirlar: l0 } = taslagiOku(t!, c.calisma);
   const o = oynat(c.calisma, l0, kisiOf(kullanici, simdi), HESAPLAR, biten), l = tazele(c.calisma, l0, o);
   const d: DizIsi | null = g.istek.tur === 'plan-uygula'
     ? { kisi: kullanici.id, basla: simdi, taslakSurumu: t!.surum, isler: g.istek.isler.map(String), onceki: { imza: dizImzasi(o.deger, null), n: l.length, dataVer: dataVerOf(c.calisma) }, plan: null, bitis: null,
       eski: planiDusur(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR), dizilmemis: o.dizilmemis,
-      taban: tabanOf(c.calisma), saha: sahaOf(c.calisma), ilkYer: (t!.tabanImzasi as TaslakImzasi).yer } : null;
+      taban: tabanOf(c.calisma), saha: sahaOf(c.calisma), ham: hamTaban(t!), adimlar: rotaKimlikleri(c.calisma) } : null;
   const r = await degerlendirmeBaslat(db, kullanici, { surum: c.surum, istek: g.istek }, simdi, yap, {
     calisma: o.deger,
     bitince: (s) => { if (d !== null && s.tur === 'plan-uygula') { d.plan = s.plan as Record<string, unknown>; d.bitis = Date.now(); } },
@@ -355,7 +363,7 @@ export async function taslakDiz(db: Db, kullanici: Kullanici, g: { taslakSurumu:
   if (eski.length >= TASLAK_KOMUTU_EN_COK) throw dogrulama(`Taslakta en çok ${String(TASLAK_KOMUTU_EN_COK)} değişiklik durur; canlıya alın ya da geri alın.`, 'komut');
   const kilit = kilitKaydi(d.plan.ops);
   const komut: DizKomutu = { tur: 'diz', isler: d.isler, plan: d.plan, onceki: d.onceki, saha: d.saha, ...(Object.keys(kilit).length > 0 ? { kilit } : {}) };
-  const komutlar = sigdir(tabanlariKapat([...eski, { komut, ne: komutAdi(komut), t: simdi, taban: d.taban, ...(d.dizilmemis ? { dizilmemis: true as const } : {}) }], d.ilkYer));
+  const komutlar = sigdir(taslagiKapat([...eski, { komut, ne: komutAdi(komut), t: simdi, adimlar: d.adimlar, taban: d.taban, ...(d.dizilmemis ? { dizilmemis: true as const } : {}) }], d.ham));
   if ((await sorgular.taslakKomutlariYaz(db, { kisiId: kullanici.id, beklenenSurum: t!.surum, komutlar })) === null) throw cakisma(ESKI);
   dizler.delete(g.is);
   return gorunum(db, kullanici, await sorgular.taslakOku(db, kullanici.id), simdi);

@@ -711,14 +711,16 @@ export const bulunamayanKararIletisi = (adet: string): string => `${adet} adet s
 // gelir ve başka işin eksisi kadar azdır, o eksi işin orada duran parçasını elinden almaz. Kendi payından alınan ortak hakkı da azaltır.
 // aileHakki (5092): bölünmüş işte emrin, ailenin emirsiz lotta duran parçasından alabileceği; fazla sayan emir stokta boş parça dururken ya da üstü
 // parçasını getirmişken ötekilerin parçasını almaz. Kimseye ayrılmamış (ortak) parça ve ailenin emirlere bölünmeyen kendi lotu buna girmez. kusurlu
-// (5116): aynı sınır ailenin red ve karar bekleyen parçasında; toplam: ikisinden birlikte alınabilecek.
+// (5116): aynı sınır ailenin red ve karar bekleyen parçasında; toplam: ikisinden birlikte alınabilecek. bizdenHakki (5459): müşterinin partisi
+// olmayan satırlardan alınabilecek; öteki işlerin bizimkinden payı müşterinin işine verilmez.
 export interface AileHakki { serbest: bigint; kusurlu: bigint; toplam: bigint }
-export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true; ortak?: true; partiEmriId?: number | null }>(
-  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: AileHakki | null = null,
+export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu; kendi?: true; ortak?: true; musterinin?: true; partiEmriId?: number | null }>(
+  kaynaklar: readonly T[], istenen: bigint, serbestHakki: bigint, aileHakki: AileHakki | null = null, bizdenHakki: bigint = serbestHakki,
 ): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
   let kalan = istenen;
   let hak = serbestHakki;
+  let bizden = bizdenHakki;
   const aile = aileHakki === null ? null : { ...aileHakki };
   for (const k of kaynaklar) {
     if (kalan <= 0n) break;
@@ -726,12 +728,14 @@ export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu
       : k.kaliteDurumu === 'serbest' ? (k.ortak === true ? null : 'serbest') : k.kaliteDurumu === 'red' || k.kaliteDurumu === 'karar_bekliyor' ? 'kusurlu' : null;
     let s = binde(k.serbest);
     if (k.kaliteDurumu === 'serbest' && k.kendi !== true && s > hak) s = hak;
+    if (k.kaliteDurumu === 'serbest' && k.kendi !== true && k.musterinin !== true && s > bizden) s = bizden;
     if (aile !== null && tur !== null) for (const sinir of [aile[tur], aile.toplam]) if (s > sinir) s = sinir;
     if (s <= 0n) continue;
     const al = s < kalan ? s : kalan;
     alinan.push({ ...k, miktar: al });
     kalan -= al;
     if (k.kaliteDurumu === 'serbest') hak = al < hak ? hak - al : 0n;
+    if (k.kaliteDurumu === 'serbest' && k.musterinin !== true) bizden = al < bizden ? bizden - al : 0n;
     if (aile !== null && tur !== null) { aile[tur] -= al; aile.toplam -= al; }
   }
   return alinan;
@@ -927,6 +931,41 @@ export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigi
   const serbest = toplam - digerlerine;
   if (serbest <= 0n) return 0n;
   return istenen < serbest ? istenen : serbest;
+}
+
+// 5594: açık işin lotlarında duran ham maddenin başka işe ayrılamayan kısmı: hâlâ gereken, işe zaten ayrılmış ya da firmada duran düşülmüş.
+export function korunanMiktar(g: { lotta: bigint; gereken: bigint; ayrilan: bigint; firmada: bigint }): bigint {
+  const gereken = g.gereken - (g.ayrilan > g.firmada ? g.ayrilan : g.firmada);
+  if (gereken <= 0n) return 0n;
+  return g.lotta < gereken ? g.lotta : gereken;
+}
+// 5594: süren işin lotundan giden çıkınca işin eksileni ve ayrılanından düşecek. baskaKarsilik: ayrılanın, işin kendi lotları dışındaki karşılığı.
+// alan: lotu alan iş; ihtiyacını aşan ayrılanı serbest kalır. gereken null: işin ihtiyacında bu malzeme yok (muadil), ne kadar gerektiği bilinmez, verilenin tamamı eksilir.
+export function lotuVerileninKalani(g: { lotta: bigint; gereken: bigint | null; ayrilan: bigint; firmada: bigint; baskaKarsilik: bigint; giden: bigint; alan: { gereken: bigint; ayrilan: bigint } }): { eksilen: bigint; dusecek: bigint } {
+  const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b), sifirdan = (a: bigint): bigint => (a > 0n ? a : 0n);
+  const [ayrilan, kalanLot] = [sifirdan(g.ayrilan - g.firmada), sifirdan(g.lotta - g.giden)];
+  const acilan = enAz(sifirdan(g.alan.ayrilan + g.giden - g.alan.gereken), enAz(g.alan.ayrilan, g.giden));
+  const [once, sonra] = [sifirdan(g.baskaKarsilik), sifirdan(g.baskaKarsilik + acilan)];
+  const gereken = g.gereken === null ? null : sifirdan(g.gereken - g.firmada);
+  const eldeki = (lot: bigint, baska: bigint): bigint => enAz(gereken!, lot + enAz(ayrilan, baska));
+  return { eksilen: gereken === null ? g.giden : sifirdan(eldeki(g.lotta, once) - eldeki(kalanLot, sonra)), dusecek: sifirdan(ayrilan - kalanLot - sonra) };
+}
+// Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır. bizden: müşterinin işlerinden, onun kendi partisi
+// yetmediği için bizimkinden karşılanan; kendi partisinden karşılanan ayırma düşmez, düşse eksik kapanmazdı (5459).
+export function ayirmadanDus<T extends { miktar: bigint; musteri?: number | null }>(sirali: readonly T[], eksik: bigint, bizden: ReadonlyMap<number, bigint> = new Map()): T[] {
+  const dusen: T[] = [];
+  const pay = new Map(bizden);
+  let kalan = eksik;
+  for (const x of [...sirali].reverse()) {
+    const sinir = x.musteri == null ? undefined : pay.get(x.musteri);
+    const istenen = sinir !== undefined && sinir < x.miktar ? sinir : x.miktar;
+    const miktar = istenen < kalan ? istenen : kalan;
+    if (miktar <= 0n) continue;
+    dusen.push({ ...x, miktar });
+    if (sinir !== undefined) pay.set(x.musteri!, sinir - miktar);
+    kalan -= miktar;
+  }
+  return dusen;
 }
 
 // Fason gönderimi eksik gitti mi: istasyonda yeterli parça yoksa olan kadar taşınır (reddedilmez); beklenenden az taşınmışsa eksiktir.

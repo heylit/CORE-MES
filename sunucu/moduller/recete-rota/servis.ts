@@ -12,7 +12,7 @@ import type {
 import type { KatalogMalzemeOzeti } from '#paylasilan/sozlesme/malzemeler.ts';
 import { planlamaAnahtariMi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, isEmriRotaBaglari, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, type UretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { bekleyenHatalilar, bilesenIkameleri, emirAdimlari, emirDilimi, emirlerinMalzemeIhtiyaci, emirlerinMusterileri, emirlerinTasinanGirdisi, emrinPatlatmasi, isEmriDugumleri, isEmriOperasyonKimlikleri, isEmriRotaBaglari, kapanisSonuclari, planlanacakIsEmirleri, uretimEmriOzeti, type UretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import {
   aktifMakineler, istasyonKisileri, istasyonYetkinlikleri, istasyonlar, isMerkezleri, kisiTezgahSinirlari, makineDurumlari, makineYetkinlikleri, operasyonTipleri, planAyarlari,
 } from '../istasyonlar/disari.ts';
@@ -24,7 +24,7 @@ import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaDugumleri, patlatmaRevizy
 import type { AraHalCozumu, DurumRotaRevizyonu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
-import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
+import { emirlerinZincirdekiMiktari, emrinRezerveleri, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, musteriArzlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, KOPYA_OKUNAMADI, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
@@ -299,7 +299,7 @@ export async function durumVeEmirler(
   const emirDilimleri = emirOkur ? await beslemeEkle(db, await fasonSiparisEkle(db, await fasonTahminiEkle(db, await yerleriEkle(db, await emirDilimi(db, emirSecimi))), yetkiliMi(kullanici, SATIN_ALMA_OKUMA))) : null;
   const bitenIdler = (emirDilimleri ?? []).filter((e) => e.durum === 'bitti').map((e) => e.id);
   const kapanislar = await kapanisSonuclari(db, bitenIdler), bekleyenler = await bekleyenHatalilar(db, bitenIdler);
-  const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true })) : null;
+  const adimAdetleri = emirOkur ? adimAdetleriCevir(await planlanacakIsEmirleri(db, { taslakDahil: true, muayeneDahil: true })) : null;
 
   const ayarHaritasi = new Map(ayarlar.map((a) => [a.istasyonId, a]));
   const makineDurumu = new Map(durumlar.map((d) => [d.makineId, d.durum]));
@@ -350,7 +350,7 @@ export async function statuluKarsilastirmaKaynagi(db: Db, kullanici: Kullanici):
   const statuler = (await sorgular.statuler(db)).map((x) => ({ id: x.id, ad: x.ad, adim: statuAdimi(revizyonlar, x.kaynakAdim) }));
   if (!yetkiliMi(kullanici, EMIR_OKUMA)) return { statuler, surec: null };
   const kayitlar = await yerleriEkle(db, await emirDilimi(db));
-  const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db));
+  const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db, { muayeneDahil: true }));
   const tasinanlar = await emirlerinTasinanGirdisi(db, kayitlar.filter((e) => e.durum === 'planli' || e.durum === 'basladi').map((e) => e.id));
   return { statuler, surec: surectekiMalzeme({ kayitlar, tasinanlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };
 }
@@ -376,12 +376,16 @@ async function ihtiyacHesabi(db: Db, kullanici: Kullanici, emirId?: number) {
   const kartli = [...(d.routeRevs ?? []).map((r) => r.data.steps), ...Object.values(d.routes ?? {}).map((r) => r.steps)].some((l) => l.some((s) => (s.ciktiId ?? null) !== null));
   const kartUretimi = stokGorunur && kartli && emirKayitlari !== null
     ? surectekiMalzeme({ kayitlar: emirKayitlari, tasinanlar: new Map(), orders: emirler, revizyonlar: await durumRevizyonlari(db, null, true), adimAdetleri: d.adimAdetleri ?? {} }).kartlar : undefined;
+  const arzlar = stokGorunur ? (await musteriArzlari(db, (d.items ?? []).map((i) => i.kayitNo))).map((x) => ({ ...x, serbest: Number(x.serbest), disarida: Number(x.disarida) })) : [];
+  // Müşterinin malı yalnız tek müşterisi olan işe verilir.
+  const musteriler = arzlar.length === 0 ? new Map<number, number>() : new Map([...await emirlerinMusterileri(db, kayitlar)].flatMap(([id, l]) => (l.length === 1 ? [[id, l[0]!] as const] : [])));
   const sonuclar = emirMalzemeIhtiyaclari({
     durum: d,
     kopyalar: await emirlerinMalzemeIhtiyaci(db, kayitlar),
     sarflar,
     araStok: stokGorunur ? araStokHavuzuKur(statuler, await statuluStoklar(db, statuKartlari)) : new Map(),
     ...(kartUretimi === undefined ? {} : { kartUretimi }),
+    ...(arzlar.length === 0 ? {} : { musteriArzi: { arzlar, musteriler } }),
   });
   // Çeken adım bittiği için artık istenmeyen kısım (fire payı) alınacaktan düşer, verilen diye yazılmaz.
   const gercek = new Map(sarflar.filter((x) => Number(x.kapanan) > 0).map((x) => [`${String(x.emirId)}:${String(x.malzemeId)}`, Number((Number(x.miktar) - Number(x.kapanan)).toFixed(3))]));

@@ -41,6 +41,7 @@ const ZODSUZ = [
   'izin-basamaklari',
   'kapanan-kalite-formlari',
   'kayit-aramasi',
+  'kaynakta-muayene',
   'kimlik-no',
   'km-operasyon',
   'kod-sozlugu',

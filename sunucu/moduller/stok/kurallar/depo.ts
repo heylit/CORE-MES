@@ -17,6 +17,8 @@ import { sktSirasi } from './yardimci.ts';
 export interface OneriSatiri {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; partiEtiketi: string | null; miktar: string; ilkGiris: string;
   sonKullanma?: string | null;
+  // 5459: once işin müşterisinin partisidir, bizimkinden önce gelir; onerilmez başka müşterinindir ya da işi belli değildir.
+  once?: true; onerilmez?: true;
 }
 // 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
 export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
@@ -37,7 +39,7 @@ export const SERBEST_YERLER: Readonly<Record<KonumTuru, boolean>> = {
 const URETIM_YERI_TURLERI: readonly KonumTuru[] = ['istasyon', 'ara_alan', 'uretim_cikisi', 'kisi'];
 // 5593: ham madde üretim yerinden depoya dönerken serbest toplamda kalır, kimsenin ayrılanından yemez. Tipi depo olan istasyon depodur (4685).
 export interface TasimaUcu { tur: KonumTuru; depoIstasyonu: boolean }
-const depodaMi = (y: TasimaUcu): boolean => y.depoIstasyonu || (SERBEST_YERLER[y.tur] && !URETIM_YERI_TURLERI.includes(y.tur));
+export const depodaMi = (y: TasimaUcu): boolean => y.depoIstasyonu || (SERBEST_YERLER[y.tur] && !URETIM_YERI_TURLERI.includes(y.tur));
 export const depoyaDonerMi = (kaynak: TasimaUcu, hedef: TasimaUcu): boolean => SERBEST_YERLER[kaynak.tur] && !depodaMi(kaynak) && depodaMi(hedef);
 export const serbestYerMi = (konumTur: string): boolean => SERBEST_YERLER[konumTur as KonumTuru];
 // Bakiye satırı serbest sayısına giriyor mu; SERBEST_BAKIYE_SQL ile aynı üç koşul.
@@ -121,9 +123,9 @@ const LOT_SIRALAMASI: Readonly<Record<LotSirasi, (a: OneriSatiri, b: OneriSatiri
 };
 const oneriSirasi = (satirlar: readonly OneriSatiri[], bugun: string | null, sira: LotSirasi): OneriSatiri[] => satirlar
   .filter((s) => !ONERI_DISI.has(s.konumTur) && binde(s.miktar) > 0n && !(bugun !== null && sktGecmisMi(s.sonKullanma ?? null, bugun)))
-  .sort(LOT_SIRALAMASI[sira]);
+  .sort((a, b) => Number(b.once === true) - Number(a.once === true) || LOT_SIRALAMASI[sira](a, b));
 export function cikisOnerisi(satirlar: readonly OneriSatiri[], istenen: string, bugun: string | null = null, sira: LotSirasi = 'fefo') {
-  const uygun = oneriSirasi(satirlar, bugun, sira);
+  const uygun = oneriSirasi(satirlar.filter((s) => s.onerilmez !== true), bugun, sira);
   const mevcut = uygun.reduce((t, s) => t + binde(s.miktar), 0n);
   if (uygun.length === 0) return { veriYetersiz: true, yeterli: false, mevcut: '0', oneriler: [] };
   let kalan = binde(istenen);

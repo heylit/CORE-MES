@@ -1,4 +1,5 @@
 import { KONTROL_DISI_TIPI_ILETISI, fasonKontrolDuzelt, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { MUAYENE_TIPI_DEGIL, MUAYENE_YERI_UYUMSUZ, muayeneTanimiBos } from '#paylasilan/kaynakta-muayene.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
@@ -75,6 +76,7 @@ async function onayDenetimi(db: Db, r: RevizyonSatiri): Promise<void> {
     adaySureleri,
     fason: a.kaynak?.tur === 'fason',
     kontrolDisi: a.kontrolDisi,
+    ...(tipler.get(a.operasyonTipiId)?.kaynaktaMuayene === true ? { muayene: a.muayene, istasyonsuz: a.kaynak === null } : {}),
     makineKullanimi: a.makineKullanimi,
     ayarSuresiDk: sayiyaCevir(a.ayarSuresiDk),
     birimSureDk: sayiyaCevir(a.birimSureDk),
@@ -197,9 +199,13 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     const kontrolDisi = a.kontrolDisi ?? (a.opNo === null ? undefined : eskiKontrolDisi.get(a.opNo)) ?? false;
     const fasonTuru = a.fasonTuru === undefined ? (a.opNo === null ? null : eskiFasonTuru.get(a.opNo) ?? null) : a.fasonTuru;
     const eski = a.opNo === null ? undefined : eskiDonus.get(a.opNo);
+    // 5526: muayene tanımını göndermeyen ekran kayıtlı tanımı korur; adım dışa ya da içe çevrildiyse eski yeri düşer, yeniden seçilir.
+    const kayitliMuayene = (a.opNo === null ? null : mevcut.adimlar.find((m) => m.opNo === a.opNo)?.muayene) ?? null;
+    const yerUyar = kayitliMuayene?.yer === 'firmada' ? kontrolDisi : !kontrolDisi && a.kaynak?.tur !== 'fason';
+    const muayene = a.muayene !== undefined ? a.muayene : kayitliMuayene === null || yerUyar ? kayitliMuayene : { ...kayitliMuayene, yer: null };
     const donusKontrolu = a.donusKontrolu === undefined ? eski?.donusKontrolu ?? null : a.donusKontrolu;
     const bekleme = a.kontrolBeklemeGun === undefined ? eski?.kontrolBeklemeGun ?? null : a.kontrolBeklemeGun;
-    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi, fasonTuru, donusKontrolu, kontrolBeklemeGun: donusKontrolu === 'adet_hasar' ? null : bekleme };
+    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi, muayene: muayeneTanimiBos(muayene) ? null : muayene, fasonTuru, donusKontrolu, kontrolBeklemeGun: donusKontrolu === 'adet_hasar' ? null : bekleme };
   });
   const ayrilmis = taslakSureleri(bolumlu.map((a) => ({
     ...a, terminGun: a.terminGun ?? null, islemSuresiDk: a.islemSuresiDk ?? null, degisimSuresiDk: a.degisimSuresiDk ?? null,
@@ -227,7 +233,16 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     if (!tip.aktif && (!eski || eski.operasyonTipiId !== a.operasyonTipiId)) {
       throw dogrulama('Bu operasyon tipi kullanıma kapalı.', `adimlar.${i}.operasyonTipiId`);
     }
-    if (a.kontrolDisi && !kontrolTipiMi(tip)) throw dogrulama(KONTROL_DISI_TIPI_ILETISI, `adimlar.${i}.kontrolDisi`);
+    const muayeneTipi = tip.kaynaktaMuayene === true;
+    if (a.kontrolDisi && !kontrolTipiMi(tip) && !(muayeneTipi && a.muayene?.yer === 'firmada')) throw dogrulama(KONTROL_DISI_TIPI_ILETISI, `adimlar.${i}.kontrolDisi`);
+    if (a.muayene == null) continue;
+    if (!muayeneTipi) {
+      // Tipi değişen adımda kayıtlı tanım düşer; ekranın açıkça gönderdiği reddedilir.
+      if (!muayeneTanimiBos(govde.adimlar[i]?.muayene)) throw dogrulama(MUAYENE_TIPI_DEGIL, `adimlar.${i}.muayene`);
+      a.muayene = null;
+    } else if (a.muayene.yer !== null && (a.muayene.yer === 'firmada' ? !a.kontrolDisi : a.kontrolDisi || a.kaynak?.tur === 'fason')) {
+      throw dogrulama(MUAYENE_YERI_UYUMSUZ, `adimlar.${i}.muayene`);
+    }
   }
   // Yeni seçilen makine, kişi ya da fason firma var ve kullanımda olmalı; var olan adımdaki kaynak pasifleşse de taslakta kalır
   // (onayda denetlenir).

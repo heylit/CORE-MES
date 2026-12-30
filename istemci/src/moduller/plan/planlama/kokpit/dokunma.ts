@@ -78,7 +78,8 @@ export function useParmaklaSurukle(kok: RefObject<HTMLElement | null>): void {
         }
         uzerinde();
       };
-      const kaldir = (o: PointerEvent): void => { if (o.pointerId === kimlik) bitir?.(true); };
+      // Parmak son hareketten sonra ilerlemiş olabilir: bırakma yeri kalktığı noktadır.
+      const kaldir = (o: PointerEvent): void => { if (o.pointerId !== kimlik) return; if (durdur !== null) oyna(o); bitir?.(true); };
       const birakIptal = dokunmaIptali(kimlik, () => { bitir?.(false); });
       document.addEventListener('pointermove', oyna); document.addEventListener('pointerup', kaldir);
       bitir = (birak) => {
