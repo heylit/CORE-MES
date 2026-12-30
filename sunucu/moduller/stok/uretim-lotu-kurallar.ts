@@ -52,10 +52,22 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
 }
 // Kartsız girilen hatalı parçanın lot adayları. Kolun kendi lotu varken üst işin aynı istasyonda duran ama bu adımda sayılmamış lotu aday
 // değildir: kolun parçası kendi lotundadır, sorulsa kişi yalnız onu seçebilirdi.
-export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean }
-export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>): Map<number, string> {
-  const kendiVar = [...bulunan.values()].some((l) => l.kendi);
-  return new Map([...bulunan].filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+export interface HataliLotAdayi { lotNo: string; kendi: boolean; sayildi: boolean; malzemeId: number }
+// İstasyonda öteki dalın ya da yan malzemenin lotu da durabilir: parçanın malzemesi biliniyorsa onlar aday değildir.
+export function hataliLotAdaylari(bulunan: ReadonlyMap<number, HataliLotAdayi>, malzemeler: ReadonlySet<number>): Map<number, string> {
+  const lotlar = [...bulunan].filter(([, l]) => malzemeler.size === 0 || malzemeler.has(l.malzemeId));
+  const kendiVar = lotlar.some(([, l]) => l.kendi);
+  return new Map(lotlar.filter(([, l]) => !kendiVar || l.kendi || l.sayildi).map(([id, l]) => [id, l.lotNo]));
+}
+// Hatalı parçanın aranacağı malzemeler: parça ilerleyen malzemenin lotundadır (4706); adımdaki parça onu içermiyorsa kendi malzemesinin. İşte
+// birbirinin yerine geçen kartlar aynı malzemedir: değişimden önce verilen lot da parçanın olabilir. Boş: parçanın malzemesi bilinmiyor.
+export function parcaninMalzemeleri(parcada: readonly number[], tasinan: number | null, ikameler: readonly { anaMalzemeNo: number; alternatifMalzemeNo: number }[]): ReadonlySet<number> {
+  const malzemeler = new Set(tasinan !== null && parcada.includes(tasinan) ? [tasinan] : parcada);
+  for (let once = -1; once !== malzemeler.size;) {
+    once = malzemeler.size;
+    for (const i of ikameler) if (malzemeler.has(i.anaMalzemeNo) || malzemeler.has(i.alternatifMalzemeNo)) malzemeler.add(i.anaMalzemeNo).add(i.alternatifMalzemeNo);
+  }
+  return malzemeler;
 }
 // 4752: hatalı ya da hurda lotuyla iş başlatılmaz, sayım girilmez; stok taşımaz, girdi sağlam lottan düşerdi. Kabul edilen parçanın
 // etiketi hatalı lotunda kalır, parça geçerlidir.
