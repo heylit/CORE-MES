@@ -49,6 +49,19 @@ describe('KayitCekmecesi', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('gerçek bakiye boşken eşitlenmez, sıfır yazılırsa eşitlenir', async () => {
+    const istekler = sunucuKur(YAZAN, { 'POST /finans/hesaplar/1/esitle': () => json(200, {}) });
+    const p = ac('banka');
+    fireEvent.change(within(p).getByLabelText(/^Hesap/), { target: { value: '1' } });
+    fireEvent.change(within(p).getByLabelText(/^Neden/), { target: { value: 'Ay sonu sayımı' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Bakiyeyi eşitle' }));
+    expect(within(p).getByLabelText(/gerçek bakiyesi/).getAttribute('aria-invalid')).toBe('true');
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
+    fireEvent.change(within(p).getByLabelText(/gerçek bakiyesi/), { target: { value: '0' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Bakiyeyi eşitle' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toMatchObject([{ gercekBakiye: 0 }]));
+  });
+
   it('4937: geç ödenen düzenli ödeme asıl gününü söyler ve o güne yazılır; dövizlide düğme yok', async () => {
     const istekler = sunucuKur(YAZAN, { 'POST /finans/duzenli-odemeler/1/odendi': () => json(200, {}) });
     const p = ac('sabit');
