@@ -7,6 +7,7 @@ type Satir = Omit<BakilacakIs, 'emirNo' | 'birim' | 'once'>;
 const ONCE: readonly BakilacakIsNedeni[] = ['karismis', 'hurda', 'gecmis', 'erken', 'alis-lotu'];
 export const onceMi = (neden: BakilacakIsNedeni): boolean => ONCE.includes(neden);
 const op = (no: number): string => `OP ${String(no)}`;
+const binde = (miktar: number): number => Math.round(miktar * 1000);
 const sade = (m: string): string => String(Number(m)).replace('.', ',');
 const KALITE_ADI: Readonly<Record<string, string>> = { serbest: 'serbest', sartli: 'şartlı', karar_bekliyor: 'karar bekliyor', red: 'kırmızı' };
 
@@ -27,7 +28,33 @@ export const karisanSatiri = (k: KarisanIs): Satir => ({
   ayrinti: [`${op(k.opNo)} sonrasında serbest görünen ${sade(k.serbest)}, kırmızı ${sade(k.kirmizi)}; üründe kırmızı ${sade(k.urunde)}`],
 });
 
-export function gecenSatiri(g: GecenIs, emirNolari: ReadonlyMap<number, string>): Satir {
+// Kalite kararı verilmemiş hatalı parça stokta bekler durur, takılı değildir (5654). Beklediği yer: kendi lotu, yoksa hatanın görüldüğü operasyonun
+// öncesi, o da yoksa sayımla ilerlediği yer. Kalan takılıdır; işin kararı açıkken bırakılmaması için hataliBekler ile yazılır.
+export interface BekleyenHatali { kok: number; opNo: number; adet: number; lotlar: readonly string[] }
+export interface Gecen extends GecenIs { hataliBekler?: number }
+export function kararBekleyeniDus(gecen: readonly GecenIs[], hatalilar: readonly BekleyenHatali[]): Gecen[] {
+  const kalan = new Map<GecenIsYeri, number>();
+  const takili = (g: GecenIs): boolean => g.neden === 'takili' && g.kol === null;
+  const dus = (yerler: readonly GecenIsYeri[], adet: number): number => {
+    let bekler = adet;
+    for (const y of yerler) { const v = kalan.get(y) ?? binde(Number(y.adet)), m = Math.min(v, bekler); kalan.set(y, v - m); bekler -= m; }
+    return bekler;
+  };
+  // Lotu bilinenler önce düşülür: ötekiler onların yerini almaz.
+  const yerleri = (h: BekleyenHatali): GecenIsYeri[] => gecen.filter((g) => takili(g) && g.kok === h.kok).flatMap((g) => g.yerler);
+  const kendiLotunda = (h: BekleyenHatali, y: GecenIsYeri): boolean => y.lot !== null && h.lotlar.includes(y.lot);
+  const sira = (y: GecenIsYeri, h: BekleyenHatali): number => (y.opNo === null ? 1e6 : y.opNo < h.opNo ? h.opNo - y.opNo : 1e5 + y.opNo);
+  const bekleyenler = hatalilar.map((h) => ({ h, adet: dus(yerleri(h).filter((y) => kendiLotunda(h, y)), binde(h.adet)) }));
+  for (const { h, adet } of bekleyenler) dus(yerleri(h).sort((a, b) => sira(a, h) - sira(b, h)), adet);
+  return gecen.flatMap((g): Gecen[] => {
+    const hataliBekler = hatalilar.filter((h) => h.kok === g.kok).reduce((t, h) => t + h.adet, 0);
+    if (!takili(g) || hataliBekler === 0) return [g];
+    const yerler = g.yerler.flatMap((y) => { const v = kalan.get(y) ?? 0; return v > 0 ? [{ ...y, adet: String(v / 1000) }] : []; });
+    return yerler.length === 0 ? [] : [{ ...g, yerler, hataliBekler, adet: String(yerler.reduce((t, y) => t + binde(Number(y.adet)), 0) / 1000) }];
+  });
+}
+
+export function gecenSatiri(g: Gecen, emirNolari: ReadonlyMap<number, string>): Satir {
   const yerler = g.yerler.map((y) => yerMetni(y, emirNolari)), sayilan = `${String(g.saglam)} sağlam`;
   const ortak = {
     anahtar: `${g.neden}-${String(g.kok)}-${String(g.opNo)}-${g.kol ?? ''}`, neden: g.neden, emirId: g.kok, opNo: g.opNo, miktar: g.adet, malzemeId: null,
@@ -41,7 +68,9 @@ export function gecenSatiri(g: GecenIs, emirNolari: ReadonlyMap<number, string>)
     // Bakılacak operasyon reddedilen değil, kararı bekleyendir.
     case 'kararda': return { ...ortak, opNo: g.bekleyenOp ?? g.opNo, ayrinti: g.opNo === null ? [] : [`${op(g.opNo)} reddedildi: ${String(g.red)} adet`] };
     case 'takili': return { ...ortak, elde: true, ayrinti: [
-      g.kol !== null ? `${g.kol} ana işe katıldı, kararı yazılamıyor` : g.oncekiAcik ? 'Önceki operasyonun kararı verilmedi; vermeden önce bu operasyonun sayısını geri alın' : 'Karar verilmiş, parçaya işlenmemiş',
+      g.kol !== null ? `${g.kol} ana işe katıldı, kararı yazılamıyor` : g.oncekiAcik ? 'Önceki operasyonun kararı verilmedi; vermeden önce bu operasyonun sayısını geri alın'
+        : g.hataliBekler === undefined ? 'Karar verilmiş, parçaya işlenmemiş' : 'Fazladan karar bekliyor görünüyor',
+      ...(g.hataliBekler === undefined ? [] : [`Bu işte hatalı ayrılan ${String(g.hataliBekler)} adet kalite kararını bekliyor; önce o karar verilmeli`]),
       ...yerler.filter(() => g.kol === null)] };
   }
 }
@@ -51,7 +80,6 @@ export const islemeyenLotSatiri = (l: IslemeyenLot): Satir => ({
   ayrinti: [`Üretim lotu ${l.uretimLotu}`, `Alış lotu ${l.alisLotu}, uygunsuzluk ${l.uygunsuzluk}`],
 });
 
-const binde = (miktar: number): number => Math.round(miktar * 1000);
 export const eksikTeslimSatiri = (t: EksikTeslim): Satir => ({
   anahtar: `eksik-teslim-${String(t.emirId)}-${t.lot}-${t.yer}`, neden: 'eksik-teslim', emirId: t.emirId, opNo: null, miktar: t.miktar, malzemeId: t.malzemeId, sevkEdildi: false, elde: true,
   ayrinti: [
