@@ -301,8 +301,8 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     const ilgili = (l: readonly number[]): number[] => [...new Set(l.filter((e) => e === id || partiler.includes(e)))].sort((a, b) => a - b);
     assert.deepEqual(ilgili((await tx((db) => fasonIsEmirleri(db))).map((f) => f.uretimEmriId)), partiler, 'madde 1: fason iş emri listesi');
     assert.deepEqual(ilgili((await tx((db) => malzemelerinAcikEmirleri(db, [urunNo]))).map((e) => e.id)), partiler, 'madde 9: değişiklik etkisi');
-    const matris = async (biten: boolean): Promise<number[]> => ilgili((await tx((db) => adimMatrisi(db, kim('planlama'), biten))).emirler.map((e) => e.emirId));
-    assert.deepEqual(await matris(false), partiler, 'madde 10: adım matrisi');
+    const matris = async (istenen: readonly number[] | null): Promise<number[]> => ilgili((await tx((db) => adimMatrisi(db, kim('planlama'), istenen))).emirler.map((e) => e.emirId));
+    assert.deepEqual(await matris(null), partiler, 'madde 10: adım matrisi');
     assert.deepEqual((await istek('planlama', 'GET', `/adimli-emirler/${id}/refakat-karti`)).durum, 409, 'refakat kartı üst kayıtta basılmaz');
     assert.equal((await istek('planlama', 'GET', `/adimli-emirler/${partiler[0]!}/refakat-karti`)).durum, 200, 'partide basılır');
 
@@ -323,7 +323,7 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
 
     // Kapanan üst kayıt biten listesinde de satır olmaz.
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [id]);
-    assert.ok(!(await matris(true)).includes(id), 'madde 10: biten matriste üst kayıt yok');
+    assert.ok(!(await matris([id, ...partiler])).includes(id), 'madde 10: biten matriste üst kayıt yok');
   });
 
   test('4391 madde 3: partinin adım durumu üst kayda bağlı hammadde talebini ve aynı OP\'li fason siparişini de gösterir; iptal uyarısı (kilit tarafı) üst kaydı okumaz', async () => {

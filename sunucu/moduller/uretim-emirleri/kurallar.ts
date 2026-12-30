@@ -4144,8 +4144,8 @@ export function elleEksikReddi(hal: HazirlikHali, zatenEksik: boolean): string |
 // Uyaran ve yalnız görünüm maddesinde (yayın, 3322 V3) elle değer işi durdurmaz, yalnız bildirir.
 export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string =>
   uyarir(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
-  ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`
-  : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`;
+  ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Üretim Emirleri'nde adımın hazırlığından kaldırılır.`
+  : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Üretim Emirleri'nde adımın hazırlığından kaldırılır.`;
 // Sürümle yazılan onay yalnız aynı sürümde geçer: güncel sürüm okunamıyorsa (revizyon yayından kalktı, çizim çıkarıldı) madde değişmiş sayılır.
 export const onayGecerliMi = (onaylananSurum: string | null, guncelSurum: string | null | undefined): boolean =>
   onaylananSurum === null || onaylananSurum === guncelSurum;

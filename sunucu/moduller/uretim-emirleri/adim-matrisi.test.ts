@@ -136,8 +136,8 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
   });
 
 
-  const matris = async (kisi = 'planlama_proje', biten = false): Promise<AdimMatrisiCevabi> => {
-    const c = await istek<AdimMatrisiCevabi>(kisi, 'GET', `/adimli-emirler/adim-matrisi${biten ? '?biten=1' : ''}`);
+  const matris = async (kisi = 'planlama_proje', emirler: readonly number[] | null = null): Promise<AdimMatrisiCevabi> => {
+    const c = await istek<AdimMatrisiCevabi>(kisi, 'GET', `/adimli-emirler/adim-matrisi${emirler === null ? '' : `?emirler=${emirler.join(',')}`}`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return adimMatrisiCevabi.parse(c.govde);
   };
@@ -252,11 +252,16 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
     assert.equal(await defterSayisi(a.ie), 2, 'yazma ve kaldırma ayrı satır, silinmez');
   });
 
-  test('biten emir matriste yalnız "biten" isteğinde gelir ve toplu yazımda atlanır', async () => {
+  test('biten emir matriste yalnız kimliği istenince gelir ve toplu yazımda atlanır; istenmeyen açık emir o cevapta yoktur', async () => {
     const a = await ac();
+    const oteki = await ac();
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [a.id]);
     assert.equal((await matris()).emirler.some((x) => x.emirId === a.id), false);
-    const m = (await matris('planlama_proje', true)).emirler.find((x) => x.emirId === a.id);
+    assert.equal((await matris()).emirler.some((x) => x.emirId === oteki.id), true);
+    const istenen = (await matris('planlama_proje', [a.id, a.id])).emirler;
+    assert.deepEqual(istenen.map((x) => x.emirId), [a.id]);
+    assert.equal((await istek('planlama_proje', 'GET', '/adimli-emirler/adim-matrisi?emirler=1,x')).durum, 400);
+    const m = istenen[0];
     assert.equal(m?.durum, 'bitti');
     const c = await toplu({ kalemler: [kalem(a.id, a.ie[0] ?? 0, m?.adimlar[0]?.sistemStatusu ?? 'baslayabilir')] });
     assert.deepEqual(sonuclar(c), ['atlandi']);
@@ -378,7 +383,7 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
             return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
           },
         });
-        await adimMatrisi(sayan as Db, kim('planlama_proje'), false);
+        await adimMatrisi(sayan as Db, kim('planlama_proje'), null);
         return n;
       });
       await ac();

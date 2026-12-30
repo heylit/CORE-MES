@@ -2045,9 +2045,10 @@ export const adimDurumuTerminalCevabi = z.object({
 });
 // Adım Durumu matrisi (3604): açık emirlerin adımları tek okumada, hafif (hazırlık ayrıntısı ve liste yok). Elle statü ve yazılabilirlik adım başınadır;
 // "yazilabilir" yalnız göstergedir, yazımda karar sunucudadır (kalem başına, adim-matrisi-kurali.ts).
+export const ADIM_MATRISI_EN_COK_EMIR = 500;
 export const adimMatrisiSorgusu = z.object({
-  // '1': son biten emirler de gelir (kilitli satır); ekranda "Biteni göster".
-  biten: z.enum(['0', '1']).optional().transform((b) => b === '1'),
+  // Verilirse yalnız bu emirler gelir, bitmiş ve iptal olanlar dahil (biten liste sayfa sayfa sorar); verilmezse bütün açık emirler.
+  emirler: z.string().max(6000).regex(/^\d{1,9}(,\d{1,9})*$/).transform((m) => [...new Set(m.split(',').map(Number))]).pipe(z.array(KIMLIK).max(ADIM_MATRISI_EN_COK_EMIR)).optional(),
 });
 export const adimMatrisiCevabi = z.object({
   emirler: z.array(z.object({
