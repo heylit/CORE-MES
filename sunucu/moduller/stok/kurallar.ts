@@ -20,3 +20,5 @@ export * from './kurallar/emir-isleri.ts';
 export * from './kurallar/dis-firmalar.ts';
 export * from './kurallar/musteri-partisi.ts';
 export * from './kurallar/akis-duzelt.ts';
+
+// Süre ölçümü için dokunuldu; bu dal birleşmez.
