@@ -445,6 +445,20 @@ export const planlamaKollarininUstleri = (db: Db, emirIdleri: readonly number[])
        SELECT y.kol, k.id, k.ust_emir_id, LEAST(y.sinir, k.acilma), y.sira + 1 FROM y JOIN uretim_emri k ON k.id = y.ust WHERE k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')})
      SELECT y.kol AS "emirId", y.ust AS "ustEmirId", y.sinir::text AS sinir FROM y ORDER BY y.kol, y.sira`, [[...emirIdleri]]);
 
+// 5708: emrin bir adımındaki adedini değiştiren planlama bölmeleri ve hatalı ayırmalar, stok hareketleriyle sıralanabilsin diye mikrosaniyeyle.
+// Bölme: kolun açılışı ve (iptal ya da katılmayla) işe dönüşü. Ayırma: kayıt anı ve parça kabul ya da şartlı kabulle döndüyse karar anı; kaydı iptal
+// edilen hiç ayrılmamış sayılır. kolda: parça kendi kolundadır, işin adedinde değildir.
+export interface AdetOlayi { kolEmirId: number | null; adet: number; an: string; donus: string | null; donusZamani: string | null; kolda: boolean }
+const MIKRO = (sutun: string): string => `(extract(epoch FROM ${sutun}) * 1000000)::bigint::text`;
+export const adetOlaylari = (db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<AdetOlayi[]> =>
+  db.sorgu(
+    `SELECT k.id AS "kolEmirId", 0 AS adet, ${MIKRO('k.acilma')} AS an, ${MIKRO('k.iptal')} AS donus, k.iptal::text AS "donusZamani", true AS kolda
+       FROM uretim_emri k WHERE k.ust_emir_id = $1 AND NOT ${HATALI_KOLU('k')}
+     UNION ALL
+     SELECT NULL, h.adet, ${MIKRO('h.zaman')}, CASE WHEN h.karar IN ('kabul', 'sartli_kabul') THEN ${MIKRO('h.karar_zamani')} END, NULL,
+            h.hedef_emir_id <> h.uretim_emri_id
+       FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = ANY($2::int[]) AND h.iptal_zamani IS NULL`, [emirId, [...isEmriIdleri]]);
+
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
   kollar.length === 0 ? [] : (await db.sorgu<{ id: number }>(

@@ -7,7 +7,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
   adimdakiPay, type BolmeLotSecimi, bolunmeAileleri, emirAdimlari, emirDurumlari, emirlerinKatildigi, emirNolari, emirMalzemeIhtiyaci, emrinBirlesmisKollari, hataliKolKararlari, uretimEmriOzeti,
 } from '../../uretim-emirleri/disari.ts';
-import { bolunebilenler, enEskiden, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
+import { bolunebilenler, enEskiden, kirmizisiDusulenler, kirmiziylaPaylar, type LotSatiri, type LotSecimi, secimTutuyor } from '../bolunen-lot-kurallar.ts';
 import { binde, bindenMetin, ihtiyacToplami } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
@@ -214,7 +214,8 @@ async function usttekiKirmizi(db: Db, uretimEmriId: number): Promise<Map<string,
   const parti = kirmizi.size === 0 ? undefined : (await payAlacaklar(db, ben.ustId)).find((p) => p.emirId === uretimEmriId);
   return parti === undefined ? new Map() : partininKirmizisi(parti, kirmizi);
 }
-interface KirmiziSiniri { kabul: LotKabulu | null; ustteKirmizi: ReadonlyMap<string, bigint> }
+// yeniler: iş şimdi bölünürken açılan partiler.
+interface KirmiziSiniri { kabul: LotKabulu | null; ustteKirmizi: ReadonlyMap<string, bigint>; yeniler?: readonly number[] }
 async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Parti[], suren: ReadonlySet<number>, kilitle: boolean, sinir: KirmiziSiniri | null): Promise<{ gruplar: Grup[]; kirmizi: ReadonlyMap<string, bigint> }> {
   const hepsi = (await bolunmeAileleri(db, [uretimEmriId], true)).find((x) => x.id === uretimEmriId)?.ustKayit === true;
   const satirlar = await lotSatirlari(db, uretimEmriId, kilitle);
@@ -229,10 +230,12 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
     const g = statuId === null ? undefined : partiler.map((p) => p.gereken.get(a)).find((x) => x !== undefined && x.adet > 0);
     const parca = g ?? (tam(malzemeId) ? { miktar: 1000n, adet: 1 } : null);
     const kabulEden = sinir === null || sinir.kabul === null ? -1 : partiler.findIndex((p) => p.soyu.includes(sinir.kabul!.uretimEmriId));
+    const yeniler = sinir?.yeniler, kirmizisi = kirmizi.get(a) ?? 0n;
+    const alanlar = partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet, eski: yeniler?.includes(p.emirId) === false }));
     return {
       anahtar: a, halin,
-      paylar: kirmiziylaPaylar(halin.reduce((t, x) => t + x.bosta, 0n), partiler.map((p) => ({ kalan: kalanPay(p, a), adet: p.adet })), {
-        hepsi, parca, kirmizi: kirmizi.get(a) ?? 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: sinir!.kabul!.adet },
+      paylar: kirmiziylaPaylar(halin.reduce((t, x) => t + x.bosta, 0n), kirmizisiDusulenler(alanlar, kirmizisi), {
+        hepsi, parca, kirmizi: yeniler === undefined ? kirmizisi : 0n, kabul: kabulEden < 0 ? null : { parti: kabulEden, adet: sinir!.kabul!.adet },
       }),
     };
   });
@@ -293,7 +296,7 @@ async function paylariAyir(db: Db, g: PayIstegi): Promise<number> {
   const oneriler: Parameters<typeof lotGruplari>[1][number][] = [];
   const gecenler = new Map<string, bigint>(), gecenAdi = (p: Parti, a: string): string => `${String(p.emirId)}|${a}`;
   let secilen = 0;
-  const { gruplar, kirmizi } = await payGruplari(db, g.uretimEmriId, partiler, suren, true, g.bolme === true || g.elle === true ? null : { kabul: g.kabul ?? null, ustteKirmizi: g.ustteKirmizi ?? await usttekiKirmizi(db, g.uretimEmriId) });
+  const { gruplar, kirmizi } = await payGruplari(db, g.uretimEmriId, partiler, suren, true, g.elle === true ? null : { kabul: g.kabul ?? null, ustteKirmizi: g.ustteKirmizi ?? await usttekiKirmizi(db, g.uretimEmriId), ...(g.bolme === true ? { yeniler } : {}) });
   for (const { anahtar: a, halin, paylar } of gruplar) {
     const secim = (g.lotlar ?? []).filter((x) => anahtar(x) === a);
     if (secim.length > 0 && !secimTutuyor(halin, partiler.flatMap((p, i) => (yeniler.includes(p.emirId) ? [{ emirId: p.emirId, pay: paylar[i]! }] : [])), secim)) throw cakisma(LOT_DEGISTI);

@@ -22,7 +22,7 @@ export interface AyaraGore { acik: string; kapali: string; acikUyari?: RegExp }
 export type Dizi = readonly [string, string | AyaraGore, RegExp?];
 
 // describe içinde bir kez çağrılır.
-export function ayiklamaOrtami(onek: string) {
+export function ayiklamaOrtami(onek: string, { adimlar }: { adimlar?: 4 } = {}) {
   const t = soyOrtami(onek);
   let no = 0;
   const kirmizidan = (adet: number, hal = 'kirmizi') => (s: EtkilenenSoru): EtkilenenSecim => {
@@ -40,7 +40,7 @@ export function ayiklamaOrtami(onek: string) {
   // S şartlı, W rework, R red, I kaydın iptali); N2 ayır ve "Hurda" ile kapat, S2 reddedilenden say ve "Hurda" ile kapat, A2 açık kayıt (AR2 reddedilenden, AP2 bekleyenden), aK "Kullan" (aK0 hiç bırakmadan), aH "Hurda" ile
   // kapat; T4 lotun bu adımda sağlam sayılanı; X2 son sayımın sarf ettiği kırmızı yan malzeme; J8 işin adedi (OP 10 bitmiş; J20'de sürüyor), O12 OP 10'dan böl, mW kol rework'e verilen parçanın koludur, M3 işi böl, mH3 koldan hatalı ayır, mT3 kolda say, mR3, mK3, mY3 kolun lotunun kararı, D5 sekizi 5 ve 3 olarak partilere dağıt (kol ilk partidir), mM1 onu böl (sonraki kararlar yeni kolundur), MI kolun iptali, MB kolun ana işe katılması; B2 başka nedenle kırmızı, P2 kararını bekler; C2 kırmızıdan stok çıkışı, E3 hatalı lotundan; L3 lottan elle lot ayır, Z son ayrılanı başka işin yap; U3 son adımda say (U-1 azalt).
   const kos = async (lotlu: boolean, dizi: string, izle?: Izleyici, sonAdim = false, alinca?: Alinca): Promise<Sonuc> => {
-    const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0, ...(alinca === undefined ? {} : { alinca }) }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], kolRed: string[] = [], hatalilar: number[] = [], kolunHatalilari = new Set<number>();
+    const x: SoyIsi = await t.kur(lotlu, { a: 8, sayilan: 8, b: 0, ...(adimlar === undefined ? {} : { adimlar }), ...(alinca === undefined ? {} : { alinca }) }), y = await t.kisi('yonetici'), isEmriId = await t.isEmriNo(x.a.id, 20), redler: string[] = [], hatalilar: number[] = [], kolunHatalilari = new Set<number>();
     if (sonAdim) await t.o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [x.a.id]);
     const lotun = { uretimEmriId: x.a.id, isEmriId, istasyonId: x.a.ist.id, kisiId: y.id }, statuId = t.statu.get(10)!;
     const aciklar: { k: string; g: { lot: string; miktar: number }; surum: number }[] = [], uyarilar: string[] = [], kabuller: (number | string)[] = [];
@@ -55,14 +55,18 @@ export function ayiklamaOrtami(onek: string) {
       if (mrb === null) aciklar.push({ k, g, surum }); else await t.kapandi(k, g, surum, mrb);
     };
     // Payı tek satıra sığmayan hatalı parça stoksuz doğar; kararı stoğa dokunmaz.
-    let sonda = false, stoksuz = false, kol: typeof lotun | null = null, kolBasladi: number | null = null;
+    let sonda = false, stoksuz = false, kol: typeof lotun | null = null, kolRed: string[] = [];
+    // Bölme sırasıyla kollar; `@2` ikincisini etkin kol yapar. Her kolun ret numaraları kendisinindir.
+    const kollar: { kol: typeof lotun; red: string[] }[] = [], baslayan = new Set<number>();
+    const kolYap = async (id: number): Promise<void> => { kol = { ...lotun, uretimEmriId: id, isEmriId: await t.isEmriNo(id, 20) }; kolRed = []; kollar.push({ kol, red: kolRed }); };
     const opBitti = () => t.o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = COALESCE(baslama, now()), bitis = now(), saglam_adet = 8 WHERE uretim_emri_id = $1 AND op_no = 10", [x.a.id]);
     const surumu = (id: number) => t.ekle('SELECT surum AS id FROM uretim_emri WHERE id = $1', [id]);
     const adet = async (k: string): Promise<number> => (await satirlar()).filter((s) => s.k === k).reduce((a, s) => a + s.m, 0);
     const bosta = async (): Promise<number> => await adet('serbest') + await adet('sartli');
     const adim = async (o: string): Promise<void> => {
-      const n = Number(/^[a-zA-Z]+(-?\d*)/.exec(o)![1]), kolun = /^m[RKY]/.test(o), is = kolun ? kol! : lotun, kararlar = kolun ? kolRed : redler, ne = kolun ? o.slice(1) : o;
-      if (/^a[KH]0?$/.test(o)) { const a = aciklar.shift()!; await t.kapandi(a.k, a.g, a.surum, o === 'aH' ? 'Hurda' : BIRAK, o === 'aK0' ? '0' : undefined); }
+      const n = Number(/^(?:@|[a-zA-Z]+)(-?\d*)/.exec(o)![1]), kolun = /^m[RKY]/.test(o), is = kolun ? kol! : lotun, kararlar = kolun ? kolRed : redler, ne = kolun ? o.slice(1) : o, yeniLot = `ORN-YENI-${String(is.uretimEmriId)}`;
+      if (o.startsWith('@')) { const z = kollar[n - 1]!; kol = z.kol; kolRed = z.red; }
+      else if (/^a[KH]0?$/.test(o)) { const a = aciklar.shift()!; await t.kapandi(a.k, a.g, a.surum, o === 'aH' ? 'Hurda' : BIRAK, o === 'aK0' ? '0' : undefined); }
       else if (o.startsWith('T')) { if (!basladi) await t.adimaBasla(x.a, 20); basladi = true; await t.adimaSay(x.a, 20, n); }
       else if (/^J\d/.test(o)) { await t.o().sahip.sorgu('UPDATE uretim_emri SET adet = $2 WHERE id = $1', [x.a.id, n]); if (n <= 8) await opBitti(); }
       else if (o.startsWith('X')) {
@@ -74,25 +78,25 @@ export function ayiklamaOrtami(onek: string) {
       }
       else if (o === 'mW') {
         const id = await t.ekle('SELECT max(id)::int AS id FROM uretim_emri WHERE ust_emir_id = $1', [x.a.id]);
-        kol = { ...lotun, uretimEmriId: id, isEmriId: await t.isEmriNo(id, 20) };
+        await kolYap(id);
       } else if (/^(m?M|O)\d/.test(o)) {
         const id = o.startsWith('m') ? kol!.uretimEmriId : x.a.id;
-        const c = await t.olur(t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(id)}/bol`, { adimSira: await t.ekle('SELECT sira AS id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [id, o.startsWith('O') ? 10 : 20]), adet: n, surum: await surumu(id), birlesmeOpNo: 30 }));
-        kol = { ...lotun, uretimEmriId: c.altEmirId, isEmriId: await t.isEmriNo(c.altEmirId, 20) };
+        const c = await t.olur(t.istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(id)}/bol`, { adimSira: await t.ekle('SELECT sira AS id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [id, o.startsWith('O') ? 10 : 20]), adet: n, surum: await surumu(id), birlesmeOpNo: o.startsWith('m') || adimlar === undefined ? 30 : 40 }));
+        await kolYap(c.altEmirId);
       } else if (o === 'MI') await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(kol!.uretimEmriId)}/iptal`, { surum: await surumu(kol!.uretimEmriId) }));
       else if (o.startsWith('D')) {
         const c = await t.olur(t.istek<{ altEmirIdleri: number[] }>('yonetici', 'POST', `/adimli-emirler/${String(x.a.id)}/partilere-dagit`, { surum: await surumu(x.a.id), partiler: [{ adet: n }, { adet: 8 - n }] }));
-        kol = { ...lotun, uretimEmriId: c.altEmirIdleri[0]!, isEmriId: await t.isEmriNo(c.altEmirIdleri[0]!, 20) };
+        await kolYap(c.altEmirIdleri[0]!);
       }
       else if (o === 'MB') await t.olur(t.istek('yonetici', 'POST', `/adimli-emirler/${String(x.a.id)}/birlestir`, { kaynakEmirId: kol!.uretimEmriId, surum: await surumu(x.a.id), kaynakSurum: await surumu(kol!.uretimEmriId) }));
       else if (/^m[HT]/.test(o)) {
         const { uretimEmriId: id, isEmriId: kolAdimi } = kol!;
-        if (kolBasladi !== id) {
+        if (!baslayan.has(id)) {
           await opBitti();
           const makine = await t.makineEkle(x.a.ist.id);
           await t.tx((db) => isEmriKaynagiYaz(db, y, kolAdimi, { tur: 'makine', id: makine }));
           await t.adimaBasla({ ...x.a, id }, 20);
-          kolBasladi = id;
+          baslayan.add(id);
         }
         if (o.startsWith('mT')) { await t.adimaSay({ ...x.a, id }, 20, n); return; }
         hatalilar.push((await t.olur(t.istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: Number(o.slice(2)), isEmriId: kolAdimi }))).kayitId);
@@ -110,18 +114,18 @@ export function ayiklamaOrtami(onek: string) {
       else if (o.startsWith('A')) await kayit(n, t.isli(n), null);
       else if (o.startsWith('N')) await kayit(n, t.isli(n), 'Hurda');
       else if (o.startsWith('S')) await kayit(n, kirmizidan(n), 'Hurda');
-      else if (ne.startsWith('R')) { kararlar.push(`ORN-${o}-${String(kararlar.length)}`); await t.tx((db) => istasyonLotKarari(db, { ...is, adet: String(n), karar: 'ret', lotNo: kararlar.at(-1)!, redler: [...kararlar.slice(0, -1), `ORN-YENI${kolun ? '-kol' : ''}`] })); }
+      else if (ne.startsWith('R')) { kararlar.push(`ORN-${o}-${String(kararlar.length)}-${String(is.uretimEmriId)}`); await t.tx((db) => istasyonLotKarari(db, { ...is, adet: String(n), karar: 'ret', lotNo: kararlar.at(-1)!, redler: [...kararlar.slice(0, -1), yeniLot] })); }
       else if (ne.startsWith('K')) {
-        const sira = o.split(':')[1], c = await t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...is, adet: String(n), lotNo: `ORN-YENI${kolun ? '-kol' : ''}`, redler: sira === undefined ? kararlar : [redler[Number(sira)]!] }));
+        const sira = o.split(':')[1], c = await t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...is, adet: String(n), lotNo: yeniLot, redler: sira === undefined ? kararlar : [redler[Number(sira)]!] }));
         kabuller.push(Number(c.serbest));
         if (c.uyari !== null) uyarilar.push(c.uyari);
       } else if (ne.startsWith('Y')) {
-        const yeni = `ORN-YENI${kolun ? '-kol' : ''}`, g = { ...is, adet: String(n), redler: [...kararlar, yeni], sunulan: n }, once = JSON.stringify(await satirlar());
+        const g = { ...is, adet: String(n), redler: [...kararlar, yeniLot], sunulan: n }, once = JSON.stringify(await satirlar());
         const { kalkacak, engel } = await t.tx((db) => yenidenKabulDurumu(db, g));
         assert.equal(JSON.stringify(await satirlar()), once, 'yalnız okur');
         if (kalkacak === 0) { kabuller.push(engel === null ? 'yok' : 'tutuyor'); return; }
         assert.equal(engel, null);
-        const c = await t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...g, lotNo: yeni, kabulden: true }));
+        const c = await t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...g, lotNo: yeniLot, kabulden: true }));
         assert.equal(Number(c.serbest), kalkacak, 'söylenen kadar kalkar');
         kabuller.push(kalkacak);
         if (c.uyari !== null) uyarilar.push(`Y: ${c.uyari}`);
@@ -193,7 +197,8 @@ export function ayiklamaOrtami(onek: string) {
     assert.equal(`${[r.serbest, r.sartli, r.red].join('/')} ${r.kabuller.join(',')}`.trim(), beklenen, ad);
     if (urun !== undefined) assert.equal(r.urun, urun, ad);
     assert.ok(!r.uyarilar.some((u) => /eksiye düştü/.test(u)), ad);
-    const kirmizili = r.uyarilar.filter((u) => /red/.test(u)).join(' ');
+    // Kolun bütün parçası reddedilince gelen "Emir durdu" emrin durumunu anlatır; kırmızının nedenine dair uyarı değildir.
+    const kirmizili = r.uyarilar.filter((u) => /red/.test(u) && !u.startsWith('Emir durdu:')).join(' ');
     if (uyari === undefined) assert.equal(kirmizili, '', ad); else assert.match(kirmizili, uyari, ad);
     if (uyari === ACIK) assert.doesNotMatch(r.uyarilar.join(' '), /ayırt edilemedi/, `nedeni yazılan parça için ikinci uyarı yazılmaz: ${ad}`);
   };
