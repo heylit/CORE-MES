@@ -190,7 +190,8 @@ test.describe('5526 firmadan dönüş', () => {
     await expect(ret).toHaveValue('2');
     const kabul = form.getByRole('button', { name: 'Kabul et', exact: true });
     await adet.fill('1');
-    await expect(form.getByText('Ret adedi dönen adetten büyük olamaz.')).toBeVisible();
+    // Neden hem kutunun altında hem düğmenin yanındaki özette yazar.
+    for (const yer of ['.tc-ozf-ana', '.tc-ozf-ozet']) await expect(form.locator(yer).getByText('Ret adedi dönen adetten büyük olamaz.')).toBeVisible();
     await expect(kabul).toBeDisabled();
     await adet.fill('7');
     await form.getByRole('textbox', { name: /Hasarlı adet/ }).fill('1');

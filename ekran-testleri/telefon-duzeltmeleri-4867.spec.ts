@@ -38,13 +38,12 @@ test.describe('depocu', () => {
     test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
     await ac('/stok');
     await page.getByRole('button', { name: 'Mal kabul', exact: true }).first().click();
-    const govde = page.locator('.tc-pencere-govde[data-sabit-eylem]');
-    const kutu = govde.locator('.tc-sabit-eylem-kutu');
-    await expect(kutu.getByRole('button', { name: 'Kabul et' })).toBeVisible();
+    const govde = page.getByRole('dialog', { name: 'Mal kabul', exact: true }).locator('form');
+    await expect(govde.getByRole('complementary', { name: 'Özet' }).getByRole('button', { name: /^Kabul et/ })).toBeVisible();
     await expect(async () => {
       const o = await govde.evaluate((g) => {
-        g.scrollTop = g.scrollHeight;
-        const k = g.querySelector('.tc-sabit-eylem-kutu')!;
+        const ana = g.querySelector('.tc-ozf-ana')!, k = g.querySelector('.tc-ozf-ozet')!;
+        ana.scrollTop = ana.scrollHeight;
         const r = k.getBoundingClientRect();
         const alanlar = [...g.querySelectorAll('input, select, textarea, button')].filter((e) => !k.contains(e) && e.getClientRects().length > 0);
         return { sol: r.left, sag: innerWidth - r.right, alt: innerHeight - r.bottom, zemin: getComputedStyle(k).backgroundColor, ust: r.top, son: Math.max(...alanlar.map((e) => e.getBoundingClientRect().bottom)) };

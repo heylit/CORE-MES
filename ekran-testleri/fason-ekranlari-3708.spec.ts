@@ -50,7 +50,9 @@ test.describe('3708 fason ekranları', () => {
     // Arkadaki depo işleri listesinde başka siparişin "Kabul et"i olabilir; penceredeki aranır.
     const kabulEt = page.getByLabel('Mal kabul', { exact: true }).getByRole('button', { name: 'Kabul et' });
     await hasar.fill('99');
-    await expect(page.getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeVisible();
+    // Neden alanın altında ve düğmenin yanında yazar.
+    await expect(page.getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toHaveCount(2);
+    await expect(page.getByRole('complementary', { name: 'Özet' }).getByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeInViewport({ ratio: 1 });
     await expect(kabulEt).toBeDisabled();
     await hasar.fill('2');
     await expect(kabulEt).toBeEnabled();

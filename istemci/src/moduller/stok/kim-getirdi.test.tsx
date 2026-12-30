@@ -100,13 +100,12 @@ describe('5416 kim getirdi: mal kabul formu', () => {
     await waitFor(() => expect(getirenleri(istekler)).toEqual([{}]));
   });
 
-  it('alma işi uyarısı sonucun yanında kalır; form uzunsa sonuç ekranın dışında kalacağından bildirimle de çıkar', async () => {
+  it('alma işi uyarısı sonucun yanında bir kez yazar; form başa kaydığı için bildirimle yinelenmez', async () => {
     formAc({ ek: UYARILI });
     await waitFor(() => expect(isaretli()).toEqual([false, true]));
     await kabulEt();
-    await waitFor(() => expect(screen.getAllByText(UYARI)).toHaveLength(2));
-    const uyarilar = screen.getAllByText(UYARI);
-    expect([uyarilar.filter((e) => e.closest('form')).length, uyarilar.filter((e) => e.closest('.tc-bildirimler')).length]).toEqual([1, 1]);
+    await screen.findByText('Mal kabul kaydedildi.');
+    expect(screen.getAllByText(UYARI).map((e) => [e.closest('form') !== null, e.closest('.tc-bildirimler')])).toEqual([[true, null]]);
   });
 
   it('araç yetkisi ya da listesi yoksa kabul durmaz', async () => {
