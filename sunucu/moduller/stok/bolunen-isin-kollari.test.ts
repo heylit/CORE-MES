@@ -47,6 +47,36 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 R8 M3 K2 M1 @1 mK3', '5/0/3 2,3'],
     ]);
   });
+  // İptal edilen kolun parçası istasyonda kalır, işin adedinden düşer: ret elindekinden çoktur, fazlası sonraki bölmede unutulmaz.
+  for (const lotlu of [true, false]) test(`5708: bölmesi iptal edilen iş yeniden bölünür (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 R8 M2 MI M3 K5 mK3', '8/0/0 5,3'],
+      ['J8 M2 MI R8 M3 K5 mK3', '8/0/0 5,3'],
+      ['J8 R8 M2 MI M3 K5 mK3 R3 K5', '8/0/0 5,3,3'],
+      ['J8 R8 M1 MI M1 MI M1 MI M1 MI M1 MI M1 MI K8', '8/0/0 8'],
+      ['J8 R8 M2 MB M2 MB M2 MB M2 MB M2 MB M2 MB K8', '8/0/0 8'],
+    ]);
+  });
+  // Bölmeden sonraki üst ret kolun değildir: kolun ikinci kez kabul edilen lotu üst işin kırmızısını kaldırmaz.
+  for (const lotlu of [true, false]) test(`5708: kolun yeniden kabulü üst işin sonraki reddine dokunmaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 M1 mR1 mK1 R7 mK1', '1/0/7 1,0'],
+      ['J8 M1 mR1 R7 mK1 mK1', '1/0/7 1,0'],
+      ['J8 M6 R2 K1 mR6 mK6 mK6', '7/0/1 1,6,0'],
+    ]);
+  });
+  // İlk ret lotun yalnız bir kısmıysa kalanı yeşildir; ayrılan parça yeşili de alır, reddedilince hepsi kırmızıdır.
+  test('5708: bir kısmı reddedilen kolda ayrılan parça (üretim lotu akışı açık)', async () => {
+    await dene(true, [
+      ['J8 M4 mR1 mH4 dR', '4/0/4'],
+      ['J8 M4 mR1 mH4 dK', '8/0/0'],
+      ['J8 M4 mR1 mH2 dR', '6/0/2'],
+      ['J8 M3 mR1 K2 mH3 dR', '5/0/3 0'],
+      ['J8 M4 mR2 mH3 dR mK1', '5/0/3 0'],
+      ['J8 R5 M4 mH4 dR', '0/0/8'],
+      ['J8 R2 K1 M4 mH4 dR', '3/0/5 1'],
+    ]);
+  });
   // Hatalı parçanın lotu planlamanın böldüğü bütün üstlerde aranır; yeniden işleme lotu, bölmeden sonra doğmuşsa hiçbir kuşakta aranmaz.
   for (const lotlu of [true, false]) test(`5709: kolun kolunda ayrılan parça reddedilince kırmızıya geçer (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     await dene(lotlu, [
