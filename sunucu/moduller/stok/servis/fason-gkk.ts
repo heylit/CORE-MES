@@ -13,7 +13,7 @@ import { aktifKonum, bakiyeDegistir, hareket, kabulKonumu, siraliKilitle } from 
 // birikir. Miktar dönen kartın stok birimindedir; karar adetle verilir ve adet başına miktarla (yarı parçanın birimi, dönüş planı) stoğa çevrilir.
 export interface FasonGkkSatiri {
   fasonIsEmriId: number; uretimEmriId: number; opNo: number; malzemeId: number; malzemeKod: string | null; malzemeAd: string | null; birim: string | null;
-  gelen: string; kararlanan: string; bekleyen: string; gelenAdet: number | null; bekleyenAdet: number | null; redDonenAdet: number | null; sonZaman: string; malKabulNo: string | null;
+  gelen: string; kararlanan: string; bekleyen: string; gelenAdet: number | null; bekleyenAdet: number | null; redDonenAdet: number | null; sonZaman: string; malKabulNo: string | null; irsaliyeNo: string | null;
 }
 export type FasonGkkSonucu = 'serbest' | 'sartli' | 'red';
 
@@ -31,12 +31,12 @@ export async function fasonGkkSatirlari(db: Db, a: { uretimEmriId?: number; opNo
     if (o === undefined) {
       gruplar.set(k, {
         uretimEmriId: x.uretimEmriId, opNo: x.opNo, malzemeId: x.malzemeId, malzemeKod: null, malzemeAd: null, birim: null,
-        sonZaman: x.sonZaman, malKabulNo: x.malKabulNo, b: bekleyen, g: binde(x.giren), k: binde(x.kararlanan),
+        sonZaman: x.sonZaman, malKabulNo: x.malKabulNo, irsaliyeNo: x.irsaliyeNo, b: bekleyen, g: binde(x.giren), k: binde(x.kararlanan),
       });
       continue;
     }
     o.b += bekleyen; o.g += binde(x.giren); o.k += binde(x.kararlanan);
-    if (x.sonZaman > o.sonZaman) { o.sonZaman = x.sonZaman; o.malKabulNo = x.malKabulNo ?? o.malKabulNo; }
+    if (x.sonZaman > o.sonZaman) { o.sonZaman = x.sonZaman; if (x.malKabulNo !== null) { o.malKabulNo = x.malKabulNo; o.irsaliyeNo = x.irsaliyeNo; } }
   }
   const secilen = [...gruplar.values()].filter((g) => a.hepsi === true || g.b > 0n);
   const adimlar = await emirAdimlari(db, [...new Set(secilen.map((g) => g.uretimEmriId))]);

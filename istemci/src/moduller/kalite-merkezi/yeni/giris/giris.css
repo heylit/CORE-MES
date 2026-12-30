@@ -132,3 +132,6 @@
 .tc-km-mua-karar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-km-gkk-alanlar section > h4 { margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
 .tc-km-gkk-kararlar summary { min-block-size: var(--dokunma); align-content: center; cursor: pointer; font-size: var(--yazi-s); }
+
+/* 5676: sayı sütununun küçük notu ("4 adet bekliyor") sağa yaslı alt satıra iner, sütunu genişletmez. */
+.tc-km-gkk .tc-tablo-sag .tc-km-gkk-hucre small { justify-self: end; max-inline-size: 16ch; white-space: normal; }
