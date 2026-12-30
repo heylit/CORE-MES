@@ -27,6 +27,8 @@ for (const [ad, is] of Object.entries({ izlenen: {}, izlenmeyen: { izlenmeyen: t
       await yap(b.p[0]!, 10);
       await yap(b.p[1]!, 25);
       assert.deepEqual(await yurut(b.e, '10onay'), []);
+      // Hepsi sayılmışsa ayrılacak parça kalmamıştır.
+      assert.deepEqual(await ayrilanlar([b.e, ...b.p]), [0, 0, 0]);
       await bitti(b.p, [[10, 0, 0], [25, 0, 0]]);
     });
     test('D13, E1: ret dağıtımdan önce ya da sonra bilinir, reddedilen de sayılır', async () => {
@@ -64,6 +66,22 @@ for (const [ad, is] of Object.entries({ izlenen: {}, izlenmeyen: { izlenmeyen: t
       assert.deepEqual(await ayrilanlar([b.e, ...b.p]), [0, 0, 25]);
       await yap(b.p[1]!, 25);
       await bitti(b.p, [[10, 0, 0], [25, 0, 0]]);
+    });
+    // İzlenmeyen işte ara operasyonun parçası stokta görünmez, orada kabul edilecek kırmızı yoktur.
+    if (ad !== 'izlenmeyen') test('D10: ara operasyonda reddedilip sonra kabul edilen parça partilere ayrılır, hangi sırada sayılırsa sayılsın kırmızı ürün çıkmaz', async () => {
+      for (const sira of [[0, 1], [1, 0]]) {
+        const { e, p } = await kur([10, 16]);
+        await yurut(e, '10ret');
+        assert.equal(await t.araCevir(e, 10, 'serbest', 9, 'red'), 9);
+        assert.deepEqual([await ayrilanlar([e, ...p]), await halde(10)], [[0, 13, 22], [35, 0, 0, 0]]);
+        for (const op of [20, 30]) for (const i of sira) await say(p[i]!, op, [10, 25][i]!);
+        await bitti(p, [[10, 0, 0], [25, 0, 0]], String(sira));
+      }
+      const { e, p } = await kur([10, 16]);
+      await yurut(e, '10ret');
+      await t.araCevir(e, 10, 'serbest', 5, 'red');
+      for (const op of [20, 30]) for (const [i, n] of [10, 25].entries()) await say(p[i]!, op, n);
+      await bitti(p, [[10, 0, 0], [21, 0, 4]], 'beşi kabul edildi');
     });
     test('D3, D4, D15: karar partilerin arasında gelir', async () => {
       const a = await kur([10, 16]);

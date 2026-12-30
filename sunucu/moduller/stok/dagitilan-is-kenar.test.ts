@@ -47,6 +47,44 @@ describe('5476 dağıtılan işin kararı, kenar durumlar (gerçek PostgreSQL)',
     await yap(p[1]!, 16);
     assert.deepEqual([await urunleri(p), await halde(10), await halde(20)], [[[10, 0, 0], [16, 0, 0]], [0, 0, 9, 0], BOS]);
   });
+  test('D6: hatalı parçanın kolu onaylanan parçadan pay almaz', async () => {
+    const { e, p } = await kur([10, 16]);
+    await say(p[0]!, 20, 7);
+    const h = await t.ayir(p[0]!.id, 3), l = [e, ...p, { ...p[0]!, id: h.kol }];
+    // Kolun 3'ü partinin kendi ayrılanından geçmiştir.
+    assert.deepEqual(await ayrilanlar(l), [0, 0, 16, 3]);
+    await yurut(e, '10onay');
+    assert.deepEqual(await ayrilanlar(l), [0, 2, 23, 3]);
+  });
+  test('ölçüm yüzünden ayrılan parça dağıtımdan sonra sağlam denince partilere ayrılır', async () => {
+    const e = await t.ac({ baslat: 10 });
+    await yurut(e, '10+20');
+    await t.olc(e, true);
+    await yurut(e, '10+6');
+    const a = await t.dogru(await t.olc(e, false));
+    await bitirBekleyerek(e, 10);
+    const p = await t.dagit(e, [8, 12]);
+    assert.deepEqual([a.ayrilacak, await ayrilanlar([e, ...p]), await halde(10)], [6, [0, 8, 12], [20, 6, 0, 0]]);
+    await olur(t.karar(a.id, { karar: 'saglam', adet: 6 }));
+    assert.deepEqual([await ayrilanlar([e, ...p]), await halde(10)], [[0, 10, 16], [26, 0, 0, 0]]);
+  });
+  test('D10: uygunsuzluktayken onaylanan parça, uygunsuzluğu "kullan" diye kapanınca partilere ayrılır', async () => {
+    const { e, p } = await kur([10, 16]);
+    const parti = await t.ekle("SELECT parti_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND kalite_durumu = 'karar_bekliyor' AND miktar > 0 ORDER BY id DESC LIMIT 1", [yer.hm, t.statu.get(10)!]);
+    await t.uygunsuzlukAc('ncr-dagitilan', parti, 9, e);
+    await yurut(e, '10onay');
+    assert.deepEqual([await ayrilanlar([e, ...p]), await halde(10)], [[0, 10, 16], [26, 0, 9, 0]]);
+    await t.kapat('ncr-dagitilan', 'Olduğu gibi kullan (müşteri onaylı)', (await t.sorulan('ncr-dagitilan')).map((x) => ({ partiId: x.partiId, miktar: x.redMiktar })));
+    assert.deepEqual([await ayrilanlar([e, ...p]), await halde(10)], [[0, 13, 22], [35, 0, 0, 0]]);
+  });
+  test('D10: bir bölümü kabul edilen reddin kalanı yoldayken sayılırsa kırmızı kalır', async () => {
+    const { e, p } = await kur([10, 16]);
+    await yurut(e, '10ret');
+    await t.araCevir(e, 10, 'serbest', 5, 'red');
+    await t.gonder(e, 4, { kaliteDurumu: 'red', hedef: { istasyonId: yer.kalite.id } });
+    for (const op of [20, 30]) for (const [i, n] of [[0, 11], [1, 20], [1, 4]] as const) await say(p[i]!, op, n);
+    assert.deepEqual([await urunleri(p), await halde(20)], [[[11, 0, 0], [20, 0, 4]], BOS]);
+  });
   test('D7: iptal edilen parti hesaba girmez', async () => {
     const { e, p } = await kur([10, 16]);
     await yap(p[1]!, 25);
