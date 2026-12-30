@@ -86,17 +86,17 @@ describe('Mal kabulü yapılanlar (2890)', () => {
   it('sayfa iki sekmedir: teslim alan önce formu görür, yapılanlara geçince tablo gelir; teslim alamayan doğrudan tabloyu görür', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/mal-kabul-satirlari': () => json(200, cevap([SATIR])) });
     goster('sayfa');
-    expect(await screen.findByRole('heading', { name: 'Yeni mal kabul' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'İrsaliye' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Mal kabulü yapılanlar' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Mal kabulü yapılanlar' }));
     expect(await screen.findByRole('table', { name: 'Mal kabulü yapılanlar' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Yeni mal kabul' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'İrsaliye' })).toBeNull();
     cleanup();
     sunucuKur(OKUYUCU, { 'GET /stok/mal-kabul-satirlari': () => json(200, cevap([SATIR])) });
     goster('sayfa');
     expect(await screen.findByRole('table', { name: 'Mal kabulü yapılanlar' })).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Yeni mal kabul' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'İrsaliye' })).toBeNull();
   });
 
   // 2940 a: her kabul satırı tek satır, tablo yana kayar.

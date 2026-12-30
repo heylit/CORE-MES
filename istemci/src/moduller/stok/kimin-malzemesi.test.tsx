@@ -116,6 +116,23 @@ describe('5459 kimin malzemesi: mal kabul formu ve düzeltme', () => {
     await waitFor(() => expect(screen.queryByText('Kimin malzemesi?')).toBeNull());
   }, 10000);
 
+  it('kayıttan sonra seçim sıfırlanır: aynı pencerede sonraki malzeme önceki müşteriye yazılmaz, yeniden sorulur', async () => {
+    const govde = { tur: 'diger' as const, irsaliye: '', sahip: B, satirlar: [{ ...bosSatir(), kart: '901', miktar: '5' }] };
+    const istekler = sunucuKur(OKUYAN, { ...ORTAK, 'GET /stok/kimin-malzemesi': () => json(200, { sorulanlar: [soru(901, null), soru(902, null)] }), 'GET /stok/konumlar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
+      'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { govde, surum: 3, guncellendi: '2026-12-29T09:41:00+03:00' } } satisfies MalKabulTaslagiCevabi), 'POST /stok/mal-kabul-taslagi/kaydet': () => json(200, { surum: 4, guncellendi: '2026-12-29T09:45:00+03:00' }) });
+    ac('/stok/mal-kabul');
+    await devam();
+    const kabul = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Kabul et/ });
+    await waitFor(() => expect(radyo('Müşterinin').checked).toBe(true));
+    fireEvent.click(kabul());
+    await waitFor(() => expect(gidenler(istekler)).toMatchObject([{ sahipFirmaId: 72 }]));
+    await screen.findByText('MK-000012 kaydedildi.');
+    fireEvent.change(await screen.findByLabelText(/^Malzeme/, { selector: 'input' }), { target: { value: '902' } });
+    fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '3' } });
+    expect(await screen.findByText(KIMIN_SECIN)).toBeTruthy();
+    expect([radyo('Bizim').checked, radyo('Müşterinin').checked, kabul().disabled]).toEqual([false, false, true]);
+  }, 10000);
+
   // 5588 ile birleşen yol: siparişten beklenen mal her zaman bizimdir, "Diğer"de seçilen müşteri siparişe taşınmaz.
   it('"Diğer"de müşteri seçiliyken reddedilen alım siparişinden doldurulunca soru kalkar, müşteri gönderilmez', async () => {
     const govde = { tur: 'diger' as const, irsaliye: '', sahip: A, satirlar: [{ ...bosSatir(), kart: '901', miktar: '5', sevkKalemiId: '32' }] };
