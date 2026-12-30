@@ -506,3 +506,23 @@
   .tc-sevkiyat-kagit-sayfa { display: table-row; }
   .tc-sevkiyat-kagit td { block-size: calc(var(--b-6) * 2); }
 }
+
+/* İş formları (5502): seçilen firmanın yanında değiştirme düğmesi; üçlü sıra dar kapta ikişer durur, büyük yazıda tarih kesilmesin diye satırı kaplar.
+   Uzun firma ve nokta adı kesilmez; alt çubukta tarih ortasından bölünmez, üç düğmede ana düğme kendi satırındadır. */
+.tc-sevkiyat-secili-firma { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.tc-sevkiyat-yer { display: grid; gap: var(--b-1); justify-items: start; }
+.tc-sevkiyat-yer > :not(button) { inline-size: 100%; }
+.tc-sevkiyat-buyuyen textarea { min-block-size: var(--dokunma); resize: none; field-sizing: content; }
+.tc-ozf .tc-ozf-alanlar > .tc-sevkiyat-nokta[data-ucte][data-ucte] { grid-column: span 6; }
+.tc-ozf .tc-ozf-alanlar > .tc-sevkiyat-saat[data-ucte][data-ucte] { grid-column: span 3; }
+.tc-ozf:has(.tc-sevkiyat-yeni-is) .tc-ozf-sonuc > b { overflow-wrap: break-word; }
+@container ozetli-form (max-width: 53rem) {
+  .tc-ozf:has(.tc-sevkiyat-yeni-is) .tc-ozf-dugmeler:has(> :nth-child(3)) { display: flex; flex-wrap: wrap; }
+  .tc-ozf:has(.tc-sevkiyat-yeni-is) .tc-ozf-dugmeler:has(> :nth-child(3)) > .tc-dugme { flex: 1 1 auto; padding-inline: var(--b-2); }
+  .tc-ozf:has(.tc-sevkiyat-yeni-is) .tc-ozf-dugmeler:has(> :nth-child(3)) > .tc-dugme-birincil { flex-basis: 100%; }
+}
+@container ozetli-form (max-width: 40rem) {
+  .tc-ozf .tc-ozf-alanlar > :is(.tc-sevkiyat-tam, .tc-sevkiyat-nokta)[data-ucte][data-ucte] { grid-column: 1 / -1; }
+  .tc-ozf .tc-ozf-alanlar > :is(.tc-sevkiyat-yarim, .tc-sevkiyat-saat)[data-ucte][data-ucte] { grid-column: span 6; }
+}
+@container ozetli-form (max-width: 19rem) { .tc-ozf .tc-ozf-alanlar > .tc-sevkiyat-gun { grid-column: 1 / -1; } }
