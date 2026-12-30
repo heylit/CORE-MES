@@ -391,18 +391,21 @@ async function baskaEmrinPayiKarsilar(db: Db, y: UretimYazimi, malzemeId: number
   return await topla(true) - await topla(false) >= eksik;
 }
 // Elle girişte engel listeye girer; terminalde iz aynı işlemde yazılır ve operatöre sayım cevabında uyarı döner (sayım durmaz).
-// duran (5401): eksiğin, teslim alınmadan durduğu yerden düşülecek kadarı.
+// duran (5401): eksiğin, teslim alınmadan durduğu yerden düşülecek kadarı. kardesten (5729): kardeş partinin şartlı kabul edilmiş parçasından alınacak kadarı.
+export interface EksigiKarsilayan { duran: bigint; kardesten: bigint }
 export async function eksikGirdiyiGec(
-  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda', duran = 0n,
+  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, ilkAdim: boolean, eylem: 'sayim' | 'hurda', { duran, kardesten }: EksigiKarsilayan = { duran: 0n, kardesten: 0n },
 ): Promise<boolean> {
   const kart = await malzemeOzeti(db, malzemeId);
   const girdi = `${ilkAdim ? 'Hammadde' : 'Önceki adımın parçası'} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik`;
-  const nasil = (eksiye: string, durandan: string): string =>
-    (duran === 0n ? eksiye : duran === eksik ? `teslim alınmamış, ${durandan}` : `${bindenMetin(duran)} teslim alınmamış, ${durandan}; ${bindenMetin(eksik - duran)} ${eksiye}`);
-  const gecis = await malzemeYokGec(db, `${girdi}; ${nasil('istasyonda eksiye düşer', 'durduğu yerden düşülür')}.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
+  // Tek neden bütün eksiği karşılıyorsa miktarı yeniden yazılmaz.
+  const nasil = (eksiye: string, durandan: string, alinir: string): string =>
+    ([[duran, `teslim alınmamış, ${durandan}`], [kardesten, `işin öteki partisindeki şartlı kabul edilmiş parçadan ${alinir}`], [eksik - duran - kardesten, eksiye]] as const)
+      .filter(([miktar]) => miktar > 0n).map(([miktar, metin]) => (miktar === eksik ? metin : `${bindenMetin(miktar)} ${metin}`)).join('; ');
+  const gecis = await malzemeYokGec(db, `${girdi}; ${nasil('istasyonda eksiye düşer', 'durduğu yerden düşülür', 'alınır')}.`, { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, kisiId: y.kisiId, eylem },
     { kaliteKarari: y.parcaninAdimi !== undefined, baskaEmrinParcasi: () => baskaEmrinPayiKarsilar(db, y, malzemeId, statuId, eksik, !ilkAdim) });
   if (gecis === 'terminal') {
-    y.uyarilar?.add(`${girdi}; ${nasil('eksiye düştü, stok düzeltecek', 'durduğu yerden düşüldü')}.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
+    y.uyarilar?.add(`${girdi}; ${nasil('eksiye düştü, stok düzeltecek', 'durduğu yerden düşüldü', 'alındı')}.${await buradakiArtanNotu(db, { malzemeId, statuId, konumId: y.konumId }, y.uretimEmriId)}`);
   }
   return gecis !== null;
 }

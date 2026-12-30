@@ -942,6 +942,17 @@ export const kaliteNetleri = (
             bool_or(a.m > 0 AND NOT a.tasima) AS yerinde
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.statu IS NOT DISTINCT FROM $2 AND a.kalite = $3 AND NOT ${HATALI_PAYI_SQL('a.parti')} GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[malzemeId], statuId, kalite]);
+// 5729: işlerin lotlarında bu hâlde duran şartlı parça; yola çıkan ayrı. Karantinadaki, hurdadaki ve firmadaki parça sayan operasyona gelmiş olamaz.
+export const islerinSartlisi = (
+  db: Db, g: { malzemeId: number; statuId: number | null; isler: readonly number[] },
+): Promise<{ konumId: number; partiId: number; serbest: string }[]> => db.sorgu(
+  `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId",
+          (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                                AND t.parti_id = b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
+     FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+    WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.kalite_durumu = 'sartli' AND b.miktar > 0 AND p.uretim_emri_id = ANY($3::int[])
+      AND NOT k.firma_yeri AND k.tur NOT IN (${AYRILMIS_SQL}) AND ${HATALI_PAYI_DEGIL_SQL('b')}
+    ORDER BY b.ilk_giris, b.id`, [g.malzemeId, g.statuId, [...g.isler]]);
 // 5476: işlerin bu hâlde kırmızıyken yerinde kabul edilen parçası.
 export const kabulEdilenKirmizi = async (db: Db, g: { malzemeId: number; statuId: number | null; aile: readonly number[] }): Promise<string> => (await db.tek<{ miktar: string }>(
   `SELECT COALESCE(sum(h.miktar), 0)::text AS miktar FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
