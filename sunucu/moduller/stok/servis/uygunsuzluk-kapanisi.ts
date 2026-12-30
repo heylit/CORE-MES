@@ -11,6 +11,7 @@ import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { kaliteDegistir, karantinadanBirak } from './hareket.ts';
 import { haldekiKararlar } from './isin-halleri.ts';
 import { type BekleyenHal, type LotunRedi, type Parca, uygunsuzluksuzOku } from './uygunsuzluk-karari.ts';
+import { girisKontrolundenBirak, verilemeyenKararlaBirak } from './tutan.ts';
 
 // 5383: kapanan uygunsuzluğun bırakabileceği kırmızı parça hangi hâle döner, oraya nasıl yazılır. Hangi uygunsuzluğun bıraktığını, kaç adet
 // bırakılacağını ve yetkiyi Kalite Merkezi bilir.
@@ -24,7 +25,7 @@ export interface BirakmaPayi extends LotPayi {
   malzemeId: number; karantinada: boolean; hal: BirakmaHali;
   // Fason dönüşünün parçası: adımın hesabına çıkar.
   fason: boolean;
-  // Karar bekleyende beklenen karar ve kararı verilecek iş.
+  // Karar bekleyende beklenen karar ve kararı verilecek iş; kararı verilemeyende de işi.
   karar: BeklenenKarar | null; is: number | null;
   // Kararı verilmemişti, işi kapandığından artık verilemez.
   kararVerilemez: boolean;
@@ -220,9 +221,20 @@ export async function uygunsuzluktanBirak(
   for (const { pay: p, miktar, aciklama } of birakilacaklar) {
     if (p.hal === 'reddedilmis') throw new Error('Reddedilmiş parça uygunsuzluk kapanışıyla bırakılmaz.');
     const hedef = HEDEFLER[p.hal];
+    // Mal kabul ya da fason dönüşü kontrolünü beklerken uygunsuzluğa giren parça serbest bırakılıyorsa kontrole dönmez: o kayıt da tutmaz.
+    const kontroldenBirak = async (hareketId: number, kalite: KaliteDurumu): Promise<void> => {
+      if (kalite !== 'serbest') return;
+      if (p.kararVerilemez) {
+        const ayniIsler = async (isler: readonly number[]): Promise<number[]> => { const koku = await kokBulucu(db)([...isler, p.is]); return isler.filter((x) => p.is !== null && koku(x) === koku(p.is)); };
+        await verilemeyenKararlaBirak(db, { hareketId, kisiId, ayniIsler });
+      }
+      if (!p.karantinada || p.onceki !== 'karar_bekliyor') return;
+      for (const tur of ['mal_kabul', 'sartli_fason'] as const) await girisKontrolundenBirak(db, { tur, hareketId, kisiId });
+    };
     const cevir = async (konumId: number, m: bigint, azOnceKondu: boolean): Promise<void> => {
       const uretimEmriId = await donenIs(db, p, konumId, m);
       const hareketId = await kaliteDegistir(db, kisiId, { malzemeId: p.malzemeId, konumId, partiId: p.partiId, statuId: p.statuId, kaynak: 'red', hedef, miktar: m, uretimEmriId, aciklama, azOnceKondu });
+      await kontroldenBirak(hareketId, hedef);
       yazilan.push({ hareketId, sahip: p.sahip });
     };
     if (!p.karantinada || p.hal === 'giris_kontrolu') { await cevir(p.konumId, miktar, false); continue; }
@@ -232,6 +244,7 @@ export async function uygunsuzluktanBirak(
     for (const c of cikan) {
       yazilan.push({ hareketId: c.hareketId, sahip: p.sahip });
       if (c.kaliteDurumu === 'red') await cevir(c.hedefKonumId, binde(c.miktar), true);
+      else await kontroldenBirak(c.hareketId, c.kaliteDurumu);
     }
   }
   return yazilan;

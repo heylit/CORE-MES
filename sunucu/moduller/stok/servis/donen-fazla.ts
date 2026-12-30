@@ -43,7 +43,7 @@ export async function fazlaGirisleriKaldir(db: Db, f: FazlaGiris, bosalan: bigin
     await girisiDus(db, f, g, degisen);
     const saglam = havuz!.uyeler.find((u) => u.id === emir)?.saglam ?? 0n;
     await donenParcayiAl(db, f.kisiId, {
-      malzemeId: f.malzemeId, konumId: g.konumId, uretimEmriId: emir, statuId: g.statuId, kalite: g.kaliteDurumu, aciklama: g.aciklama, emirler, isEmriId: null, kendiKarari: false, onceki: art(saglam - degisen),
+      malzemeId: f.malzemeId, konumId: g.konumId, uretimEmriId: emir, statuId: g.statuId, kalite: g.kaliteDurumu, aciklama: g.aciklama, emirler, isEmriId: null, bekletenKarar: null, onceki: art(saglam - degisen),
     }, degisen, 0n);
     sartli += enAz(degisen, art(sartlisi(await duran()) - sartlisi(onceki)));
     kalan -= degisen;

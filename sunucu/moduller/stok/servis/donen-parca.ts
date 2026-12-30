@@ -9,7 +9,7 @@ import * as sorgular from '../sorgular.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { bakiyeDegistir, hareket, kilitliOlan, siraliKilitle } from './ortak.ts';
 import { depoIstasyonlari } from './rafa.ts';
-import { ilkParcaKaydi, tutmaHareketiniYaz } from './tutan.ts';
+import { ilkParcaKaydi, type TutanKaydi, tutmaHareketiniYaz } from './tutan.ts';
 import { type AdimBilgisi, adimBilgileri, oncekiSayilan, statuCevir } from './uretim.ts';
 
 // 3871 a, 5231: girdisiz rotada fasondan dönen parça zaten stoktadır; son adımın sayımı onu yeni ürün olarak yazmaz, yoksa stok iki kez sayılır.
@@ -17,10 +17,10 @@ import { type AdimBilgisi, adimBilgileri, oncekiSayilan, statuCevir } from './ur
 // giriş yazılmaz. Bulunan son istasyona alınır: önce istasyonda duran, sonra işin, sonra üst işin adıyla kabulde, depoda
 // ve öteki istasyonlarda duran.
 // onceki: son adımın bu sayımdan önceki sağlam (kabul edilen hatalı dahil), karar bekleyen ve red toplamı. emirler: iş ve ona katılmış kolları (4335).
-// kendiKarari: sayım isEmriId adımının kendi ilk parça kararını bekliyor (önceki adımın kararını bekleyen sayılmaz).
+// bekletenKarar: sayım isEmriId adımının kendi ilk parça ya da ölçüm kararını bekliyor (önceki adımın kararını bekleyen sayılmaz).
 export interface DonenSayimi {
   malzemeId: number; konumId: number; uretimEmriId: number; statuId: number | null; kalite: KaliteDurumu; aciklama: string; emirler: readonly number[]; onceki: bigint;
-  isEmriId: number | null; kendiKarari: boolean;
+  isEmriId: number | null; bekletenKarar: TutanKaydi | null;
 }
 export const enAz = (...x: bigint[]): bigint => x.reduce((a, b) => (b < a ? b : a));
 export const art = (x: bigint): bigint => (x > 0n ? x : 0n);
@@ -205,15 +205,15 @@ export async function depoPaylari(
 }
 
 // Alınan döner. cevrilen: bu sayımın istasyonda başka statüden çevirdiği kadarı.
-// 5563: sayım kendi ilk parça kararını bekliyorsa çevrilen parçayı o karar tutar; sayım azaltılınca tutma hiç olmamış sayılır.
+// 5563: sayım kendi adımının kararını bekliyorsa çevrilen parçayı o karar tutar; sayım azaltılınca tutma hiç olmamış sayılır.
 type Cevirme = Parameters<typeof statuCevir>[2];
-export async function sayimaCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'kendiKarari' | 'uretimEmriId' | 'isEmriId'>, c: Cevirme): Promise<void> {
+export async function sayimaCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'bekletenKarar'>, c: Cevirme): Promise<void> {
   const hareketId = await statuCevir(db, kisiId, c);
-  if (d.kendiKarari && c.hedefKalite === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...ilkParcaKaydi(d.uretimEmriId, d.isEmriId), olay: 'tut', hareketId, kisiId });
+  if (d.bekletenKarar !== null && c.hedefKalite === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...d.bekletenKarar, olay: 'tut', hareketId, kisiId });
 }
-export async function sayimdanGeriCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'uretimEmriId' | 'isEmriId'>, c: Cevirme): Promise<void> {
+export async function sayimdanGeriCevir(db: Db, kisiId: number, d: Pick<DonenSayimi, 'bekletenKarar' | 'uretimEmriId' | 'isEmriId'>, c: Cevirme): Promise<void> {
   const hareketId = await statuCevir(db, kisiId, c);
-  if ((c.kaynakKalite ?? 'serbest') !== 'serbest') await tutmaHareketiniYaz(db, { ...ilkParcaKaydi(d.uretimEmriId, d.isEmriId), olay: 'vazgec', hareketId, kisiId });
+  if ((c.kaynakKalite ?? 'serbest') !== 'serbest') await tutmaHareketiniYaz(db, { ...(d.bekletenKarar ?? ilkParcaKaydi(d.uretimEmriId, d.isEmriId)), olay: 'vazgec', hareketId, kisiId });
 }
 
 export async function donenParcayiAl(db: Db, kisiId: number, d: DonenSayimi, giris: bigint, cevrilen: bigint): Promise<bigint> {

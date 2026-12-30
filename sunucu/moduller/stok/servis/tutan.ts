@@ -17,6 +17,12 @@ async function golgede(db: Db, is: () => Promise<unknown>): Promise<boolean> {
 
 export type TutanKaydi = { tur: TutanTuru; kayit: string };
 export const ilkParcaKaydi = (uretimEmriId: number, isEmriId: number | null): TutanKaydi => ({ tur: 'ilk_parca', kayit: isEmriId === null ? `emir-${String(uretimEmriId)}` : String(isEmriId) });
+export const malKabulKaydi = (malKabulSatirId: number): TutanKaydi => ({ tur: 'mal_kabul', kayit: String(malKabulSatirId) });
+// Fason dönüşü operasyon başına kontrol edilir; aynı operasyonun iki dönüşü aynı kaydı taşır.
+export const fasonDonusuKaydi = (uretimEmriId: number, opNo: number): TutanKaydi => ({ tur: 'sartli_fason', kayit: `${String(uretimEmriId)}/${String(opNo)}` });
+export const olcumKaydi = (ayirmaId: number): TutanKaydi => ({ tur: 'olcum', kayit: String(ayirmaId) });
+export const lotReddiKaydi = (uretimEmriId: number, lotNo: string): TutanKaydi => ({ tur: 'lot_reddi', kayit: `${String(uretimEmriId)}/${lotNo}` });
+export const numuneKaydi = (teslimNo: string): TutanKaydi => ({ tur: 'numune', kayit: teslimNo });
 export const hataliKaydi = (hataliKaydiId: number): TutanKaydi => ({ tur: 'hatali', kayit: String(hataliKaydiId) });
 
 // Hareketin hangi kaydı tuttuğunu ya da bıraktığını çağıran söyler. 'kaliteden': kırmızıya giren tutma, çıkan bırakmadır (yalnız uygunsuzluk).
@@ -24,6 +30,19 @@ export const tutmaHareketiniYaz = (db: Db, o: { hareketId: number; kisiId: numbe
   golgede(db, () => (o.olay === 'kaliteden' ? sorgular.kalitedenOlayYaz(db, o) : sorgular.hareketOlayiYaz(db, { ...o, olay: o.olay })));
 // Sayımda hatalı lotun satırına eklenen parça da o kaydındır.
 export const hataliLotaGireniTut = (db: Db, h: { hareketId: number; kisiId: number }): Promise<boolean> => golgede(db, () => sorgular.hataliLotOlayiYaz(db, h));
+// Kalkan lot reddi: parçayı işlerin hangi retleri kızartmışsa hepsi bırakır; basliklar verilirse yalnız hareketi onlarla yazılmış retler. Lot sonradan bölünmüş ya da
+// parça ürüne geçmiş olabilir: ret başka lotta, başka kartta yazılmıştır.
+export const lotRetleriniBirak = (db: Db, o: { hareketId: number; kisiId: number; emirler: readonly number[]; basliklar: readonly string[] | null }): Promise<boolean> =>
+  golgede(db, () => sorgular.lotRetleriniBirak(db, o));
+// Aynı lot birden çok mal kabul satırıyla gelmişse kontrol lottan adetle bırakır, hangi satırın parçası olduğunu ayırmaz: bırakılan parçayı hiçbir satır tutmaz.
+// Fason dönüşünde de öyledir: aynı lotun hangi dönüşünden olduğu ayrılmaz.
+export const girisKontrolundenBirak = (db: Db, o: { tur: 'mal_kabul' | 'sartli_fason'; hareketId: number; kisiId: number }): Promise<boolean> => golgede(db, () => sorgular.lotunTutmalariniBirak(db, o));
+// İşi kapandığından kararı artık verilemeyen parça serbest bırakılır: hiçbir karar onu bırakmayacağı için o işin ilk parça ve ölçüm kaydı da tutmaz.
+// Lottaki başka işin kaydı anılmaz: anılsaydı onun parçası gitmiş sayılır, kalanı kapanmış iş tutardı. ayniIsler: verilenlerden kararı bu işinki olanlar.
+export const verilemeyenKararlaBirak = (db: Db, o: { hareketId: number; kisiId: number; ayniIsler: (isler: readonly number[]) => Promise<number[]> }): Promise<boolean> => golgede(db, async () => {
+  const isler = await o.ayniIsler(await sorgular.lottaKararBekleyenIsler(db, o.hareketId));
+  if (isler.length > 0) await sorgular.islerinKararTutmalariniBirak(db, { hareketId: o.hareketId, kisiId: o.kisiId, isler });
+});
 // Tutma eski kayıttan yenisine geçer; parça kalitesiyle yerinde kalır.
 export const tutmayiDevret = (db: Db, o: { hareketId: number; kisiId: number | null; eski: TutanKaydi; yeni: TutanKaydi }): Promise<boolean> => golgede(db, async () => {
   for (const [olay, k] of [['birak', o.eski], ['tut', o.yeni]] as const) await sorgular.hareketOlayiYaz(db, { ...k, olay, hareketId: o.hareketId, kisiId: o.kisiId });

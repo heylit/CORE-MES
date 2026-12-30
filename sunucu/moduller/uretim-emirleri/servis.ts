@@ -1827,7 +1827,7 @@ async function sayimYaz(
     if (sayim.tur === 'hurda' && toplam < 0 && i === paylar.length - 1) await vazgecisiHurdayaCek(db, y.kisiId, emir.id);
     const olay = { uretimEmriId: emir.id, isEmriId, istasyonId: y.istasyonId, kisiId: y.kisiId, fark: p.adet, refakatPartisiId: p.refakatPartisiId, ...(kartSistemden || i > 0 ? { kartSistemden: true as const } : {}) };
     uyarilar.push(sayim.tur === 'hurda' ? await hurdaSayimiBildir(db, { ...olay, hurdaNedeniId: sayim.hurdaNedeniId })
-      : await saglamSayimiBildir(db, { ...olay, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest' }));
+      : await saglamSayimiBildir(db, { ...olay, kaliteDurumu: bekler ? 'karar_bekliyor' : 'serbest', ...(ayirmaId === null ? {} : { ayirmaId }) }));
   }
   return uyarilariBirlestir(...uyarilar);
 }

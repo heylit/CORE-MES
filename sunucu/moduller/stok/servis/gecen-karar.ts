@@ -21,7 +21,7 @@ import { type AyrilabilirParca, parcaKalitesiniCevir, type ParcaKalitesiIstegi }
 import { korumali } from './ortak.ts';
 import { besledigiEmreAyir, ustIstekiKirmizilar } from './rezerve.ts';
 import { onaylananiPartilereAyir } from './rezerve-paylastir.ts';
-import { ilkParcaKaydi, type TutanKaydi } from './tutan.ts';
+import { ilkParcaKaydi, olcumKaydi, type TutanKaydi } from './tutan.ts';
 import { type BekleyenHal, type KararIsleyici, kararIsleyicisi } from './uygunsuzluk-karari.ts';
 import { rettedeRedineYetistir, yersizKirmizi } from './urun-hesabi.ts';
 import { kartOnce } from './yazim-tipleri.ts';
@@ -146,14 +146,14 @@ const tekSatir = (iletiler: readonly string[]): string | null => (iletiler.lengt
 // 4877 D3c: ölçüm yüzünden ayrılana sağlam denmesi. Parça adımda ayrıldığı satırda, sonraki adımlarda hesabın gösterdiği hâlde bulunur.
 export interface AyrilanOnayi extends Omit<ParcaKalitesiIstegi, 'kaynak' | 'hedef'> { ayirmaId: number; gecis: AdimGecisi | null }
 export async function ayrilanOnayiniYansit(db: Db, { gecis, ayirmaId, ...g }: AyrilanOnayi): Promise<AyrilabilirParca & { uyari: string | null }> {
-  const cevir = (enCok: number): ReturnType<typeof parcaKalitesiniCevir> => parcaKalitesiniCevir(db, { ...g, enCok, kaynak: 'karar_bekliyor', hedef: 'serbest' });
+  const cevir = (enCok: number): ReturnType<typeof parcaKalitesiniCevir> => parcaKalitesiniCevir(db, { ...g, ayirmaId, enCok, kaynak: 'karar_bekliyor', hedef: 'serbest' });
   if (gecis === null || gecis.yalnizAdimda(g.isEmriId)) {
     const cevrilen = await cevir(g.enCok);
     return { ...cevrilen, uyari: tekSatir(await onaydanSonra(db, g, BigInt(g.enCok) * 1000n)) };
   }
   let adimda!: AyrilabilirParca;
   const iletiler = await korumali(() => gecenKarar(db, {
-    ...g, gecis, tutan: null, karar: 'onay', neden: g.aciklama, kendiHaric: true, isle: async () => {
+    ...g, gecis, tutan: olcumKaydi(ayirmaId), karar: 'onay', neden: g.aciklama, kendiHaric: true, isle: async () => {
       // Adımda duran bekleyenin hepsi ayrılan olmayabilir (ilk parça da bekler): ilerlemiş olanın yerine o çevrilmez.
       adimda = await cevir(Math.min(g.enCok, Math.ceil(gecis.ayrilanDuran(g.isEmriId, ayirmaId))));
       const cevrilen = new Map(adimda.kartlar.map((k) => [k.refakatPartisiId, k.adet]));

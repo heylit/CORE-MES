@@ -25,6 +25,31 @@ export const hataliLotOlayiYaz = (db: Db, h: { hareketId: number; kisiId: number
   `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, kisi_id)
    SELECT 'tut', 'hatali', r.hatali_kaydi_id::text, h.id, $2 FROM stok_hareketi h JOIN stok_parti p ON p.id = COALESCE(h.hedef_parti_id, h.parti_id) JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
     WHERE h.id = $1 AND r.hatali_kaydi_id IS NOT NULL ON CONFLICT DO NOTHING`, [h.hareketId, h.kisiId]);
+export const lotRetleriniBirak = (db: Db, o: { hareketId: number; kisiId: number; emirler: readonly number[]; basliklar: readonly string[] | null }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, kisi_id)
+   SELECT DISTINCT 'birak', 'lot_reddi', o.kayit, $1::bigint, $2::int
+     FROM stok_tutan_olayi o JOIN stok_hareketi t ON t.id = o.hareket_id
+    WHERE o.tur = 'lot_reddi' AND o.olay = 'tut' AND split_part(o.kayit, '/', 1) = ANY($3::text[])
+      AND ($4::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($4::text[]) AS r(baslik) WHERE starts_with(t.aciklama, r.baslik)))
+   ON CONFLICT DO NOTHING`, [o.hareketId, o.kisiId, o.emirler.map(String), o.basliklar]);
+export const lotunTutmalariniBirak = (db: Db, o: { tur: 'mal_kabul' | 'sartli_fason'; hareketId: number; kisiId: number }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, kisi_id)
+   SELECT DISTINCT 'birak', o.tur, o.kayit, b.id, $2::int
+     FROM stok_hareketi b JOIN stok_hareketi t ON t.malzeme_id = b.malzeme_id AND COALESCE(t.hedef_parti_id, t.parti_id) = COALESCE(b.hedef_parti_id, b.parti_id)
+     JOIN stok_tutan_olayi o ON o.hareket_id = t.id AND o.tur = $3 AND o.olay = 'tut'
+    WHERE b.id = $1 ON CONFLICT DO NOTHING`, [o.hareketId, o.kisiId, o.tur]);
+// Lotta ilk parça ya da ölçüm kararını beklemiş işler.
+export const lottaKararBekleyenIsler = async (db: Db, hareketId: number): Promise<number[]> => (await db.sorgu<{ is: number }>(
+  `SELECT DISTINCT t.uretim_emri_id AS is
+     FROM stok_hareketi b JOIN stok_hareketi t ON t.malzeme_id = b.malzeme_id AND COALESCE(t.hedef_parti_id, t.parti_id) = COALESCE(b.hedef_parti_id, b.parti_id)
+     JOIN stok_tutan_olayi o ON o.hareket_id = t.id AND o.tur IN ('ilk_parca', 'olcum') AND o.olay = 'tut'
+    WHERE b.id = $1 AND t.uretim_emri_id IS NOT NULL`, [hareketId])).map((x) => x.is);
+export const islerinKararTutmalariniBirak = (db: Db, o: { hareketId: number; kisiId: number; isler: readonly number[] }): Promise<unknown> => db.sorgu(
+  `INSERT INTO stok_tutan_olayi (olay, tur, kayit, hareket_id, kisi_id)
+   SELECT DISTINCT 'birak', o.tur, o.kayit, b.id, $2::int
+     FROM stok_hareketi b JOIN stok_hareketi t ON t.malzeme_id = b.malzeme_id AND COALESCE(t.hedef_parti_id, t.parti_id) = COALESCE(b.hedef_parti_id, b.parti_id)
+     JOIN stok_tutan_olayi o ON o.hareket_id = t.id AND o.tur IN ('ilk_parca', 'olcum') AND o.olay = 'tut'
+    WHERE b.id = $1 AND t.uretim_emri_id = ANY($3::int[]) ON CONFLICT DO NOTHING`, [o.hareketId, o.kisiId, o.isler]);
 export const kapanisOlayiYaz = (db: Db, o: { tur: TutanTuru; kayit: string; hukum: Hukum; kisiId: number | null }): Promise<unknown> =>
   db.sorgu("INSERT INTO stok_tutan_olayi (olay, tur, kayit, hukum, kisi_id, hareket_id) VALUES ('kapanis', $1, $2, $3, $4, (SELECT max(id) FROM stok_hareketi))", [o.tur, o.kayit, o.hukum, o.kisiId]);
 export const donusumYaz = (db: Db, d: { cikisHareketId: number; girisHareketId: number; miktar: string; urunMiktari: string }): Promise<unknown> => db.sorgu(

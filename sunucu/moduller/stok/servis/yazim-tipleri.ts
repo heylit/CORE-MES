@@ -15,6 +15,7 @@ import { bugunkuLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { kilitliEksik } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir } from './refakat.ts';
+import type { TutanKaydi } from './tutan.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) --------------------------------------------------------------------------------
 // Sağlam sayım girilince parça istasyonun konumuna girer (STK-U1); teslim edilen sayı kilitlidir (STK-U2). Adımın statüsünü Reçete ve
@@ -164,8 +165,8 @@ export interface AzaltmaDonusu {
 }
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
-  // Yazılan, bu adımın kendi ilk parça kararını bekliyor (5563). Fason dönüşü de bekler yazar, onu giriş kontrolü tutar.
-  kendiKarari?: true;
+  // Bekler yazılan parçayı tutan karar (5563): sayımda adımın ilk parçası, fason dönüşünde giriş kontrolü. Yoksa parça önceki kararın tutanını taşır.
+  bekletenKarar?: TutanKaydi;
   // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
   parcaninAdimi?: ParcaninAdimi;
   // Sayım cevabına giden uyarılar (126 b): uyarı sayımı durdurmaz, operatör ne olduğunu ekranda görür (Dal 11 sayım cevabında gösterir).

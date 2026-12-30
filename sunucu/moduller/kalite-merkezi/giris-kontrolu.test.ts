@@ -22,6 +22,7 @@ import { kmTedarikciHataliParcaCevabi } from '#paylasilan/sozlesme/kalite-merkez
 import { girisLotAdetleri } from './disari.ts';
 import { kararOzetleri } from './karar-ozetleri/servis.ts';
 import * as sorgular from './sorgular.ts';
+import { dilimleriIsle } from '../stok/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { izleriDenetle } from './izler/iz-tam-ortak.test.ts';
 
@@ -258,6 +259,10 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
       assert.deepEqual([await bakiye(k.partiId), await gkkBekler(k)], [son, false]);
       const hareket = await o().sahip.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE parti_id = $1 ORDER BY id DESC LIMIT 1', [k.partiId]);
       assert.match(hareket!.a, /MRB kararı: Tamir.* · giriş kontrolsüz 3$/);
+      // 5563: serbest kalan 3 parçayı mal kabul satırı da tutmaz; hatalı çıkanı tutar.
+      const no = (await o().sahip.tek<{ no: number }>('SELECT malzeme_id::int AS no FROM stok_parti WHERE id = $1', [k.partiId]))!.no;
+      await o().vt.tx((db) => dilimleriIsle(db, no));
+      assert.deepEqual(await o().sahip.sorgu("SELECT kalite_durumu AS k, sum(miktar)::float8 AS m FROM stok_tutan_dilim WHERE malzeme_id = $1 GROUP BY 1", [no]), hatali === '0' ? [] : [{ k: 'red', m: 2 }]);
     });
   }
 

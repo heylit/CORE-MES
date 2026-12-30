@@ -34,6 +34,7 @@ import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, kara
 import { donusuKalitesiyleGeriVer, firmadaKalanUyarilari, kararliLotuKoru, type FirmayaVerilen } from './kabul-kalite.ts';
 import { tersFarklari, yoldakiniKoru, yoldakiniSondaKoru } from './yoldaki.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
+import { girisKontrolundenBirak, malKabulKaydi, tutmaDonusumunuYaz, tutmaHareketiniYaz } from './tutan.ts';
 import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { isFazlaOzetleri, malKabulDuzeltmeEngeli, siparisFazlaOzetleri } from './fazla.ts';
 import { fasonDonusleriniKilitle, fasonDonusuEkle, fasonFazlalariniSonuclandir, type FasonDonusleri } from './fason-fazlasi.ts';
@@ -259,6 +260,9 @@ async function malKabulSatirlariniYaz(
       const donusYazisi = donusBagi === null ? null : await emirsizDonusuYaz(db, kisiId, donusBagi);
       const fasonCikisHareketId = fason ? await fasonCikisiYaz(db, kisiId, fason, eksiOnay, donusBagi === null && !kararli ? null : donusKalitesi) : null;
       const satirId = await sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar, partiId: parti, konumId, hareketId: id, siparisSatirId, fasonCikisHareketId, hedefKonumId, iade: iade.bilgi });
+      if (gkk) await tutmaHareketiniYaz(db, { ...malKabulKaydi(satirId), olay: 'tut', hareketId: id, kisiId });
+      // Kararıyla dönen lotu yine önceki kaydı tutar.
+      else if (kalite !== 'serbest' && fasonCikisHareketId !== null) await tutmaDonusumunuYaz(db, { cikisHareketId: fasonCikisHareketId, girisHareketId: id, miktar: fason!.miktar, urunMiktari: miktar });
       if (donusBagi !== null && donusYazisi !== null) await emirsizKabulKaydiYaz(db, kisiId, { kalemId: donusBagi.donus.kalemId, malKabulSatiriId: satirId, miktar: donusYazisi.yazilan });
       return { id, satirId, fasonCikisHareketId };
     });
@@ -710,8 +714,12 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   if (g.kaynak === 'karar_bekliyor') await gkkLotuBitti(db, g.malKabulSatirId, kisiId);
   if (g.sonuc === 'iade' || g.sonuc === 'hurda' || g.sonuc === 'musteriye_iade') {
     if (g.kaynak !== 'red') throw gecersiz('İade ve hurda çıkışı yalnız red kararından sonra yazılır.');
-    return redCikisi(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] });
+    const cikislar = await redCikisi(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] });
+    // Çıkanın giriş kontrolünün reddi olduğunu olay söyler: aynı lotta başka kaydın kırmızısı da olabilir.
+    for (const hareketId of cikislar) await girisKontrolundenBirak(db, { tur: 'mal_kabul', hareketId, kisiId });
+    return cikislar;
   }
+  const kaydi = malKabulKaydi(g.malKabulSatirId);
   if (g.sonuc === 'red') {
     let kalan = binde(g.miktar);
     if (kalan <= 0n) throw gecersiz('Hatalı miktar sıfırdan büyük olmalı.');
@@ -723,7 +731,9 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
       const miktar = kalan < eldeki ? kalan : eldeki;
       if (miktar <= 0n) continue;
       kalan -= miktar;
-      idler.push(await kaliteDegistir(db, kisiId, { ...x, partiId: g.partiId, kaynak: g.kaynak, hedef: 'red', miktar, uretimEmriId: null, aciklama: g.aciklama }));
+      const hareketId = await kaliteDegistir(db, kisiId, { ...x, partiId: g.partiId, kaynak: g.kaynak, hedef: 'red', miktar, uretimEmriId: null, aciklama: g.aciklama });
+      await tutmaHareketiniYaz(db, { ...kaydi, olay: 'tut', hareketId, kisiId });
+      idler.push(hareketId);
     }
     if (kalan > 0n) throw gecersiz('Hatalı miktar karantinadaki bakiyeyi aşıyor.');
     return idler;
@@ -731,12 +741,15 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   const tasinan = await karantinadanBirak(db, kisiId, { partiId: g.partiId, hedefKonumId: await kabulKonumu(db), aciklama: g.aciklama, miktar: g.miktar, kaliteDurumu: g.kaynak });
   const satirlar = new Map<string, { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }>();
   for (const t of tasinan) {
+    // Aynı lot birden çok satırla gelmiş olabilir: taşınanın bu satırınki olduğunu olay söyler, açan aşağıdaki çevirmedir.
+    await tutmaHareketiniYaz(db, { ...kaydi, olay: 'tut', hareketId: t.hareketId, kisiId });
     const k = `${t.hedefKonumId}:${t.statuId ?? ''}`;
     satirlar.set(k, { konumId: t.hedefKonumId, statuId: t.statuId, kaliteDurumu: t.kaliteDurumu, miktar: (satirlar.get(k)?.miktar ?? 0n) + binde(t.miktar) });
   }
   const cevrilen = await partiKaliteDurumuYap(db, kisiId, {
     partiId: g.partiId, hedef: g.sonuc, aciklama: g.aciklama, satirlar: [...satirlar.values()].map((x) => ({ ...x, miktar: bindenMetin(x.miktar) })),
   });
+  for (const c of cevrilen) await girisKontrolundenBirak(db, { tur: 'mal_kabul', hareketId: c.hareketId, kisiId });
   // Serbest kalan lot mal kabuldeki gibi bekleyen emirlere ayrılır; siparişin talebinde seçilen emir öne geçer (işareti kaldırılmışsa ayrılmaz; 4680). Şartlı kabul ayrılmaz.
   if (g.sonuc === 'serbest') {
     const [s] = await sorgular.girisKontroluSatirlari(db, [g.malKabulSatirId]);

@@ -100,15 +100,16 @@ function sonrakiTutanlar(onceki: readonly Tutan[], h: Gecis): Tutan[] {
   const { kaynak, hedef } = h, olay = (x: HareketOlayi): TutmaOlayi[] => h.olaylar.filter((o) => o.olay === x);
   const vazgecilen = olay('vazgec');
   let t = vazgecilen.length === 0 ? [...onceki] : oncekiTutanlar(onceki, vazgecilen, kaynak);
-  // Sayılmadan önce serbest olan parçayı hiçbir ilk parça kararı tutmuyordu.
-  if (vazgecilen.length > 0 && hedef?.kaliteDurumu === 'serbest') t = t.filter((x) => x.tur !== KARARLA_ACILAN);
+  // Sayılmadan önce serbest olan parçayı hiçbir ilk parça kararı ve ölçüm ayırması tutmuyordu: ikisi de sayılmış parçayadır.
+  if (vazgecilen.length > 0 && hedef?.kaliteDurumu === 'serbest') t = t.filter((x) => x.tur !== KARARLA_ACILAN && x.tur !== 'olcum');
   for (const o of olay('cek')) t = t.map((x) => (kimlik(x) === kimlik(o) ? { ...x, cekildi: true } : x));
   // Aynı harekette aynı türün hem bırakması hem tutması kaydın değişmesidir (hatalı kaydının bölünmesi): eski kayıt silinir, hüküm kalkmaz.
   const tutma = olay('tut'), devredilen = olay('birak').filter((o) => tutma.some((x) => x.tur === o.tur)), birakma = olay('birak').filter((o) => !devredilen.includes(o));
   t = t.filter((x) => !devredilen.some((o) => kimlik(o) === kimlik(x)));
-  // Bırakma hareketi parçayı açan harekettir: bıraktığı kaydın tutması kapanır. Lotun önceki "yeniden işle" hükmünü yalnız sonraki uygunsuzluk kaldırır.
+  // Bırakma hareketi parçayı açan harekettir: bıraktığı kaydın tutması kapanır. Lotun önceki "yeniden işle" hükmünü sonraki uygunsuzluğun ya da
+  // lot reddinin bırakması kaldırır: yeniden işlenen parça sağlam bulunmuştur.
   for (const o of birakma) t = kapat(t, o, 'birakan');
-  if (birakma.some((o) => o.tur === 'uygunsuzluk')) t = t.map((x) => (x.hukum === 'yeniden_isle' ? { ...x, kaldirildi: true } : x));
+  if (birakma.some((o) => o.tur === 'uygunsuzluk' || o.tur === 'lot_reddi')) t = t.map((x) => (x.hukum === 'yeniden_isle' ? { ...x, kaldirildi: true } : x));
   if (kaynak?.kaliteDurumu === 'karar_bekliyor' && (hedef?.kaliteDurumu === 'serbest' || hedef?.kaliteDurumu === 'sartli')) {
     t = t.map((x) => (x.tur === KARARLA_ACILAN && x.hukum === null ? { ...x, hukum: 'birakan' } : x));
   }
@@ -132,6 +133,11 @@ function kaliteyeUyar(d: Dilim, h: Gecis, vazgecme: boolean): boolean {
   return h.hedef.kaliteDurumu === 'red' ? !vazgecme || suren.length > 0 : suren.length === 0;
 }
 
+// Giriş kontrolü lottan adetle bırakır, lotun hangi satırının ya da dönüşünün parçası olduğunu ayırmaz.
+const KONTROL_TURLERI: readonly TutanTuru[] = ['mal_kabul', 'sartli_fason'];
+const ayniKontrol = (a: { tur: TutanTuru; kayit: string }, b: { tur: TutanTuru; kayit: string }): boolean =>
+  kimlik(a) === kimlik(b) || (a.tur === b.tur && KONTROL_TURLERI.includes(a.tur));
+
 // Kaynaktaki dilimlerden miktar kadarını ayırır. Sıra: hareketin adını söylediği kaydın (geri almada geri alınan hareketin) dilimi, yazılan kaliteye
 // uyan, iş emrinin dilimi, üretim emrinin dilimi, en eski. Çekilmiş parça öndedir: çekme, karar ve geri verme aynı parçadadır. Vazgeçilen sayımda en son giden önce döner.
 function kaynaktanAl(
@@ -144,9 +150,21 @@ function kaynaktanAl(
     : g.dogumlar.includes(dogumu(d.no)) || (d.tutanlar.length > 0 && d.tutanlar.every((t) => g.acilan.some((o) => kimlik(o) === kimlik(t)))) || sonrakiler.some((s) => ayniKayitlar(s, d.tutanlar)));
   const oncelik = (d: Dilim): number => (bilinen(d) ? 0 : h.isEmriId !== null && d.isEmriId === h.isEmriId ? 1 : (h.uretimEmriId ?? null) !== null && d.uretimEmriId === h.uretimEmriId ? 2 : 3);
   const cekilmis = (d: Dilim): number => (d.tutanlar.some((t) => t.cekildi === true) ? 0 : 1), yon = h.olaylar.some((o) => o.olay === 'vazgec') ? -1 : 1;
+  // Hareketin andığı kayıtlardan dilimde sürmeyenler: hepsini taşıyan önce gelir. Kaydın bıraktığı dilim başka kayıt tuttuğu için kırmızı kalabilir;
+  // aynı kaydın sonraki bırakması henüz bırakmadığı dilimedir.
+  const eksikKayit = (d: Dilim): number => aranan.filter((o) => !d.tutanlar.some((x) => kimlik(x) === kimlik(o) && tutuyorMu(x))).length;
   const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && !kaliteyeUyar(d, h, vazgecme));
+  // Kaydın kendi parçası kalitesi değişmeden taşınırken (çoğu kez bırakılmak üzere) ya da stoktan çıkarken yazılan kalite seçmez. Önce yalnız o kaydın tuttuğu gider,
+  // sonra başka kaydın hükmünü de taşıyan (o kayıt parçasını sonra bırakabilir), en son başka kaydın da tuttuğu.
+  const yerindeTasinan = geriVerilen.length > 0 && kaynak.kaliteDurumu === h.hedef?.kaliteDurumu, kontroldenCikan = h.hedef === null && aranan.some((o) => KONTROL_TURLERI.includes(o.tur));
+  const baskasinin = (d: Dilim): number => {
+    if (g !== undefined || !(yerindeTasinan || kontroldenCikan)) return 0;
+    const kendisinin = (x: Tutan): boolean => [...aranan, ...geriVerilen].some((o) => ayniKontrol(o, x)), suren = d.tutanlar.filter(tutuyorMu);
+    if (suren.length === 0 || !suren.every(kendisinin)) return 2;
+    return d.tutanlar.every(kendisinin) ? 0 : 1;
+  };
   const adaylar = dilimler.filter((d) => ayniYer(d.yer, kaynak)).sort((a, b) =>
-    Number(bilinen(b)) - Number(bilinen(a)) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
+    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
   const otekiler = dilimler.filter((d) => !ayniYer(d.yer, kaynak));
   const kalan: Dilim[] = [], alinan: Dilim[] = [];
   let istenen = h.miktar, belirsiz = 0n, tutmayaniBirakti = 0n;

@@ -231,9 +231,9 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   const pay = (m: SarfPayi, partiId: number | null, miktar: bigint) => { m.set(partiId, (m.get(partiId) ?? 0n) + miktar); };
   // 5563 (gölge): tutulan kalitede düşülen girdinin sarf hareketleri; ürün girişine dönüşüm satırıyla bağlanır.
   const tutulanCikislar: DonusenCikis[] = [], cevrilenler: DonusumGirisi[] = [];
-  // 5563: sayım kendi ilk parça kararını bekliyorsa bekler yazılan parçayı o karar tutar. Önceki adımın kararıyla gelen kendi tutanını taşır.
+  // 5563: önceki adımın kararını bekleyerek gelen parça kendi tutanını taşır; burada yalnız bu yazımın kendi kararı eklenir.
   const bekletir = async (hareketId: number, kaliteDurumu: KaliteDurumu): Promise<void> => {
-    if (y.kendiKarari === true && kaliteDurumu === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...ilkParcaKaydi(y.uretimEmriId, y.isEmriId ?? null), olay: 'tut', hareketId, kisiId: y.kisiId });
+    if (y.bekletenKarar !== undefined && kaliteDurumu === 'karar_bekliyor') await tutmaHareketiniYaz(db, { ...y.bekletenKarar, olay: 'tut', hareketId, kisiId: y.kisiId });
   };
   const tasinanKalemler = plan.sarflar.filter((s) => s.tasinan === true).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, miktar: s.miktar }));
   if (plan.cevirme?.tasinan === true) tasinanKalemler.push({ malzemeId: plan.cevirme.malzemeId, statuId: plan.cevirme.kaynakStatuId, miktar: plan.cevirme.miktar });
@@ -549,7 +549,7 @@ async function cevirmeyiGeriAl(db: Db, y: UretimYazimi, c: Cevirme & { miktar: b
         malzemeId: c.malzemeId, partiId: a.partiId, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.hedefStatuId, hedefStatuId: c.kaynakStatuId,
         kaynakKalite: a.kaliteDurumu, hedefKalite: yazilanKalite, miktar: k.miktar, aciklama: ayrilan ? `${y.aciklama.slice(0, 200 - AYRILAN_DONDU.length)}${AYRILAN_DONDU}` : y.aciklama, uretimEmriId: y.uretimEmriId,
       });
-      if (a.kaliteDurumu !== 'serbest') await tutmaHareketiniYaz(db, { ...ilkParcaKaydi(y.uretimEmriId, y.isEmriId ?? null), olay: 'vazgec', hareketId, kisiId: y.kisiId });
+      if (a.kaliteDurumu !== 'serbest') await tutmaHareketiniYaz(db, { ...(y.bekletenKarar ?? ilkParcaKaydi(y.uretimEmriId, y.isEmriId ?? null)), olay: 'vazgec', hareketId, kisiId: y.kisiId });
       if (yazilanKalite === k.kalite) continue;
       const sartli = isleri === null ? 0n : enAzi(k.miktar, sifirdan(await bekleyenSartli(db, onceki, isleri) - bekleyen));
       for (const [hedef, miktar] of [['sartli', sartli], [k.kalite, k.miktar - sartli]] as const) {

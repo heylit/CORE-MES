@@ -332,7 +332,7 @@ describe('parça geçişleri: üretim, fason, sevk, depo', () => {
     });
     const olcumleCevir = async (k: Dizi, enCok: number, kaynak: 'serbest' | 'karar_bekliyor', hedef: 'sartli' | 'karar_bekliyor' | 'red'): Promise<void> => {
       const isEmriId = await t.adimi(k.id, 10);
-      await kapi('kalite', (db) => parcaKalitesiniCevir(db, { uretimEmriId: k.id, isEmriId, kisiId: t.yonetici(), kartlar: [{ refakatPartisiId: null, adet: 9 }], enCok, kaynak, hedef, aciklama: 'ORN ölçüm' }));
+      await kapi('kalite', (db) => parcaKalitesiniCevir(db, { ayirmaId: 1, uretimEmriId: k.id, isEmriId, kisiId: t.yonetici(), kartlar: [{ refakatPartisiId: null, adet: 9 }], enCok, kaynak, hedef, aciklama: 'ORN ölçüm' }));
     };
     test('ölçüm parçayı bekletir, reddeder; bekleyen parça işlenmeye devam eder', async () => {
       const k = await t.kur({ stok: '0' });
