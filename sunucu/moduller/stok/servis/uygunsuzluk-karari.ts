@@ -80,7 +80,7 @@ export async function uygunsuzluksuzOku(db: Db, { malzemeId, statuId }: Parca, p
 // Hareketin sahibi uygunsuzluk olarak kalır; defterde yoksa parça kapanışta bırakılamaz.
 async function payiYaz(db: Db, kisiId: number, malzemeId: number, p: LotPayi, kaynak: KaliteDurumu, hedef: KaliteDurumu, miktar: bigint, aciklama: string): Promise<void> {
   const id = await kaliteDegistir(db, kisiId, {
-    malzemeId, statuId: p.statuId, konumId: p.konumId, partiId: p.partiId, kaynak, hedef, miktar, uretimEmriId: p.uretimEmriId, aciklama, azOnceKondu: kaynak !== 'red',
+    malzemeId, statuId: p.statuId, konumId: p.konumId, partiId: p.partiId, kaynak, hedef, miktar, uretimEmriId: p.uretimEmriId, aciklama, azOnceKondu: kaynak !== 'red', izlenmeyen: miktar,
   });
   await defterYazici!(db, p.sahip!, id, kisiId);
 }
@@ -137,7 +137,13 @@ export async function kararIsleyicisi(db: Db, g: Parca & {
     cevir: async ({ konumId, partiId, bekleyen, hedef = g.hedef }, miktar) => {
       const cekilen = bekleyen === undefined ? [] : await cek({ konumId, partiId }, miktar - bekleyen);
       const yer = { malzemeId, statuId, konumId, partiId }, kaynak = 'karar_bekliyor';
-      for (const x of await isleriyle(db, sahip, { ...yer, kalite: kaynak }, miktar)) await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0 });
+      let geriDonecek = cekilen.reduce((t, c) => t + c.miktar, 0n);
+      for (const x of await isleriyle(db, sahip, { ...yer, kalite: kaynak }, miktar)) {
+        // Onaylananı üst işe kararın kendisi ayırır.
+        const izlenmeyen = hedef !== 'red' || x.miktar < geriDonecek ? x.miktar : geriDonecek;
+        geriDonecek -= izlenmeyen;
+        await kaliteDegistir(db, g.kisiId, { ...yer, kaynak, hedef, ...x, aciklama: `${g.aciklama}${emirEki}`, azOnceKondu: cekilen.length > 0, izlenmeyen });
+      }
       for (const c of cekilen) {
         uygunsuzluktan += c.miktar;
         if (hedef !== 'red') await payiYaz(db, g.kisiId, malzemeId, c.pay, hedef, 'red', c.miktar, `${g.aciklama}${UYGUNSUZLUK_SURUYOR}${emirEki}`);

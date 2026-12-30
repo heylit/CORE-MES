@@ -6,6 +6,8 @@ import { binde, bindenMetin, type KararNeti, type KararSatiri } from './kurallar
 
 // Kararı tanıtan başlıklar; hareketi yazan yer de bunları kullanır.
 export const KALITE_KARARI = 'Kalite kararı';
+// 5612: ara hâlden eksiye serbest yazılmış geçişin kırmızı ya da bekleyen parçadan yeniden yazılması.
+export const KUSURLU_GECIS = 'Önceki operasyonun parçası sonradan sayıldı';
 export const ILK_PARCA_RETI = `${KALITE_KARARI}: ret`;
 export const OLCUM_KARARI = 'Sınır dışı ölçüm';
 export const NUMUNE_REDDI = 'Numune reddi';

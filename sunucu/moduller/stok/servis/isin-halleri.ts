@@ -32,8 +32,8 @@ async function adimHalleri(db: Db, uretimEmriId: number, adimlar: readonly numbe
   }
   return haller;
 }
-export async function isinHalleri(db: Db, gecis: AdimGecisi, isEmriId: number | null): Promise<Hal[]> {
-  const kararin = isEmriId === null ? null : gecis.asilAdim(isEmriId), sayilanlar = await adimHalleri(db, gecis.kok, gecis.adimlar()), haller: Hal[] = [];
+export async function isinHalleri(db: Db, gecis: AdimGecisi, isEmriId: number | null, adimlar = gecis.adimlar()): Promise<Hal[]> {
+  const kararin = isEmriId === null ? null : gecis.asilAdim(isEmriId), sayilanlar = await adimHalleri(db, gecis.kok, adimlar), haller: Hal[] = [];
   for (const h of sayilanlar) {
     // Statüsüz duran aynı malzeme işlenmemiş hammaddedir, adımın parçası değildir.
     const sonrasi = (await adimHalleri(db, gecis.kok, gecis.atlananlar(h.adimlar))).filter((a) => !sayilanlar.some((x) => ayniHal(x, a)) && (a.statuId !== null || a.malzemeId !== h.malzemeId));

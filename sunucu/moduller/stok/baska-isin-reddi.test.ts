@@ -144,7 +144,7 @@ describe('stok: başka işin reddedilmiş parçası sayımda harcanmaz (gerçek 
     await reddet(b!, 20, 1);
     await almadanSay(b!, 3);
     assert.deepEqual([await neti(c, 10), await neti(b!, 10)], [[0, 3], [-1, 0]]);
-    assert.equal(await freze(), '10/red/lot=3 10/serbest=-1 20/red/lot=1 20/red=1 20/serbest/lot=1', 'eksi yazılan parçanın ürünü de aynı sayımdaki kendi reddinin kalitesindedir (138 a)');
+    assert.equal(await freze(), '10/red/lot=3 10/serbest=-1 20/red/lot=1 20/serbest/lot=1 20/serbest=1', 'eksi yazılan parça, aynı sayımdaki reddin kalitesini almaz (5668)');
     await almadanSay(c, 3);
     assert.deepEqual(await neti(c, 10), [0, 0]);
     await denge();

@@ -291,7 +291,7 @@ describe('5487 malzemesiz operasyondan sonra başlayan parçanın kararı (gerç
     for (const [olaylar, op20Sonra, urunSonra] of [
       ['10?18 30+1 10h1 10onay 10?1 10ret 20h1 30+1 20+4', [2, 0, 0], [2, 0, 0]],
       ['10?4 30+2 20+3 10onay', [1, 0, 0], [2, 0, 0]], ['10?4 30+2 20+3 10ret', [0, 0, 1], [0, 0, 2]],
-      ['10?4 30+2 10ret 20+3', [-2, 0, 3], [0, 0, 2]],
+      ['10?4 30+2 10ret 20+3', [0, 0, 1], [0, 0, 2]],
     ] as const) for (const is of [{}, { es: true }] as const) {
       const e = await ac(is), ad = `${JSON.stringify(is)} ${olaylar}`;
       await yurut(e, olaylar);

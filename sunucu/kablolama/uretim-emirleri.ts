@@ -93,6 +93,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('sayımın lotu -> stok', uretimEmirleri.sayimLotuCozucusuKaydet, stok.sayimLotu),
     // Eksi sayım seçilen lotun elindekini aşamaz; lotun soyunu stok bilir (salt okunur).
     bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
+    bag('numarası değişen lotun bugünkü kartı -> stok', uretimEmirleri.kartNumaralariCozucusuKaydet, stok.bugunkuKartlar),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('biten emir yeniden açıldı -> stok ayırmayı geri verir', uretimEmirleri.ayirmayiGeriVerenKaydet, stok.ayirmayiGeriVer),
     // 5526: kaynağında muayenenin açık randevusu işle birlikte taşınır ya da kapanır.

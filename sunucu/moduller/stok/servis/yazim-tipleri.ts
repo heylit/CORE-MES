@@ -172,6 +172,8 @@ export interface UretimYazimi {
   lotsuzDusen?: Set<number>;
   // 5487: sayılanın, parçası stokta görünmeyen önceki adımlarda bekleyen ve reddedilmiş adedi (bas-operasyon.ts).
   ondenGelen?: GirdiKusuru | null;
+  // 5494: son operasyonda sayılanın, stokta düşülen satırlara değil sayım geçmişine göre bekleyen ve reddedilmiş adedi (urun-hesabi.ts).
+  hesaptan?: GirdiKusuru | null;
   // Yazılan ürün girişinin hâlleri: üst işe yalnız serbest giren ayrılır.
   girisler?: UrunGirisi[];
   // 5345: azaltmanın adım hâlindeki parçadan kalite başına alabileceği. İlk geri çevirmede okunur; aynı azaltmanın sonraki geri çevirmeleri kalanını kullanır.

@@ -56,7 +56,7 @@ export async function isinEksisi(db: Db, { malzemeId, statuId }: ParcaHali, sahi
   return toplam;
 }
 // Serbest duran ve yoldaki payından eksisi düşülmüş; eksi çıkarsa o kadarı, teslim alınmadan sayılmış bekleyen ya da kırmızı parçadır.
-async function netSerbest(db: Db, hal: ParcaHali, sahip: PaySahibi): Promise<bigint> {
+export async function netSerbest(db: Db, hal: ParcaHali, sahip: PaySahibi): Promise<bigint> {
   const alinan = (l: readonly { alinan: bigint }[]): bigint => topla(l, (x) => x.alinan);
   return alinan(await duranPay(db, hal, 'serbest', sahip)) + alinan(await duranPay(db, hal, 'sartli', sahip))
     + topla(await sorgular.serbestYoldaki(db, hal.malzemeId, hal.statuId, sahip.uyeler), (t) => binde(t.miktar)) - await isinEksisi(db, hal, sahip);
