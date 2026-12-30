@@ -9,12 +9,12 @@ import { ILK_PARCA_RETI, KALITE_KARARI, KUSURLU_GECIS, OLCUM_KARARI } from '../r
 import * as sorgular from '../sorgular.ts';
 import { tekIsinPayi } from './aile-payi.ts';
 import { type Hal, halleriKilitle, isinHalleri } from './isin-halleri.ts';
-import { duranPay, netSerbest, serbestteniCevir } from './isin-payi.ts';
+import { duranPay, netSerbest, type ParcaHali, serbestteniCevir } from './isin-payi.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { enAzi, sifirdan } from './miras.ts';
 import { bakiyeDegistir, hareket } from './ortak.ts';
 import { statuTasi } from './rezerve.ts';
-import { urununKusurAcigi } from './urun-hesabi.ts';
+import { type Ondeki, urununKusurAcigi } from './urun-hesabi.ts';
 
 interface Isi { uretimEmriId: number; kisiId: number }
 type Kusur = 'red' | 'karar_bekliyor';
@@ -32,9 +32,10 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
   // Aradaki fasonun parçası kendi hâlindedir; gidişi ve dönüşü belgeyle yazılmıştır.
   const aralar = haller.slice(0, -1).filter((h): h is StatuluHal => h.statuId !== null && h.sonrasi.length === 0);
   const gecenler = async (h: Hal): Promise<GirdiKusuru> => gecenMiktar(db, g.uretimEmriId, h), varMi = (k: GirdiKusuru): boolean => k.red + k.bekleyen > 0n;
-  const ondekiler = async (): Promise<(Hal & { red: bigint; bekleyen: bigint })[]> => {
-    const sonuc: (Hal & { red: bigint; bekleyen: bigint })[] = [];
-    for (const h of haller.slice(0, -1)) sonuc.push({ ...h, red: await duranToplami(db, h, 'red', g.uretimEmriId), bekleyen: await duranToplami(db, h, 'karar_bekliyor', g.uretimEmriId) });
+  const ondekiler = async (): Promise<Ondeki[]> => {
+    const sonuc: Ondeki[] = [];
+    // Fasondan dönenin kırmızısı fasonun hâlindedir; sonraki operasyonun sayımı onu oradan alır.
+    for (const h of haller.slice(0, -1).flatMap((x) => [x, ...x.sonrasi])) sonuc.push({ ...h, red: await duranToplami(db, h, 'red', g.uretimEmriId), bekleyen: await duranToplami(db, h, 'karar_bekliyor', g.uretimEmriId) });
     return sonuc;
   };
   let kilitli = false, ilerleyen: Ilerleyen[] = [];
@@ -59,7 +60,7 @@ export async function kusurluGecisiYaz(db: Db, g: Isi): Promise<string[]> {
   }
   return iletiler;
 }
-const duranToplami = async (db: Db, h: Hal, kalite: Kusur, uretimEmriId: number): Promise<bigint> => topla(await duranPay(db, h, kalite, tekIsinPayi(uretimEmriId)), (x) => x.alinan);
+const duranToplami = async (db: Db, h: ParcaHali, kalite: Kusur, uretimEmriId: number): Promise<bigint> => topla(await duranPay(db, h, kalite, tekIsinPayi(uretimEmriId)), (x) => x.alinan);
 async function gecenMiktar(db: Db, uretimEmriId: number, h: Hal): Promise<GirdiKusuru> {
   const net = (await sorgular.isinHalNetleri(db, [uretimEmriId], [h.malzemeId])).find((n) => n.statuId === h.statuId)?.net ?? '0';
   return gecenKusurlu({ net: binde(net), serbest: await netSerbest(db, h, tekIsinPayi(uretimEmriId)), bekleyen: await duranToplami(db, h, 'karar_bekliyor', uretimEmriId), red: await duranToplami(db, h, 'red', uretimEmriId) });

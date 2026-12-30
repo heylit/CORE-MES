@@ -122,9 +122,9 @@ export async function rettedeRedineYetistir(db: Db, gecis: AdimGecisi, g: { uret
   return adedi((await redineYetistir(db, { isin, gecis, yansiyan: yansiyan === undefined ? null : BigInt(yansiyan) * 1000n }, g.kisiId)).cevrilen);
 }
 // Üründe kusurlu olması gerekip henüz öyle yazılmamış olan; red: kırmızısı. İşin bütün kusurlusu (sayım geçmişinin bildiği ile kararların dışında alınan), ara
-// operasyonlarda duran düşülünce üründedir: sayım, düştüğü satır serbestken de hesaptan bilip kırmızı girmiş olabilir. ondeki: ara operasyonların stoğu.
+// operasyonlarda duran düşülünce üründedir: sayım, düştüğü satır serbestken de hesaptan bilip kırmızı girmiş olabilir. ondeki: ara operasyonların ve aradaki fasonun stoğu.
 // null: kusurun kaç parçada olduğu ya da stoktan çıkan ürünün hangisi olduğu bilinmiyor.
-interface Ondeki { malzemeId: number; statuId: number | null; olcek: { adede: (m: bigint) => number }; red: bigint; bekleyen: bigint }
+export interface Ondeki { malzemeId: number; statuId: number | null; olcek: { adede: (m: bigint) => number }; red: bigint; bekleyen: bigint }
 export async function urununKusurAcigi(db: Db, uretimEmriId: number, sayilan: AdimGecisi, ondeki: readonly Ondeki[]): Promise<{ red: number; hepsi: number } | null> {
   const isin = await duzIsinUrunu(db, uretimEmriId, sayilan);
   const baska = isin === null ? null : await sorgular.baskaKusurlar(db, { uretimEmriId, urunNo: isin.urunNo, basliklar: [...ISIN_BASLIKLARI, KUSURLU_GECIS] });
