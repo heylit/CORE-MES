@@ -23,6 +23,20 @@ describe('çok katmanlı emre rota uygulanmayan hâller (gerçek PostgreSQL)', (
     await sql("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [ilk.id]);
     await reddedilir(e, new RegExp(`^OP ${String(ilk.op)} başladığı için rota uygulanmaz\\.$`));
   });
+  test('parça girilmiş adım, açık muayene randevusu', async () => {
+    const a = await hazir(), b = await hazir(), kisi = o.yoneticiId();
+    await sql("INSERT INTO uretim_sayimi (emir_id, is_emri_id, istasyon_id, tur, adet, kisi_id) SELECT $3, $1, min(id), 'saglam', 2, $2 FROM istasyon", [a.ilk.id, kisi, a.e]);
+    await reddedilir(a.e, new RegExp(`^OP ${String(a.ilk.op)} adımına parça girildiği için rota uygulanmaz\\.$`));
+    await sql("INSERT INTO uretim_emirleri_muayene_randevusu (is_emri_id, sira, hal, an, gelecek, kisi_id) VALUES ($1, 1, 'acik', now() + interval '1 day', 'ORN kişi', $2)", [b.ilk.id, kisi]);
+    await reddedilir(b.e, new RegExp(`^OP ${String(b.ilk.op)} adımının muayene randevusu ya da kararı olduğu için rota uygulanmaz\\.$`));
+  });
+  test('SmartES emri', async () => {
+    const { e } = await hazir();
+    await sql('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await sql("UPDATE uretim_emri SET acilis_kaynagi = 'smartes', smartes_no = 'ORN-SM-1' WHERE id = $1", [e]);
+    await sql('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    await reddedilir(e, /SmartES/);
+  });
   test('teslim takviminin partilerine dağıtılmış emir, ana satırı da partisi de', async () => {
     const { m, b } = await ucKat(), s = await o.siparisOnayla([{ malzemeNo: m, miktar: '9', termin: '2027-02-10', takvim: [['4', '2027-01-10'], ['5', '2027-02-10']] }]);
     await degistir(b, sureEkle(1));

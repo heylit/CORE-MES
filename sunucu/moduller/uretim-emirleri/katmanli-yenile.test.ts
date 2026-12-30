@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { emrinYeniRotasi } from '../rota/servis.ts';
 import { katmanliYenileOrtami, type Adim } from './katmanli-yenile-ortak.test.ts';
 
 // 5693: hiç başlamamış çok katmanlı emre yürürlükteki rotalar uygulanır (gerçek PostgreSQL, gerçek uçlar).
@@ -228,15 +227,14 @@ describe('çok katmanlı emre yürürlükteki rota (gerçek PostgreSQL)', () => 
     const say = async (adim: number): Promise<number> => {
       const p = await parca(adim, 'yarimamul'), e = await ac(await urunAc([[[p, 1]]]));
       await degistir(p, sureEkle(1));
-      const k = await o.kullanici();
+      const vt = o.o().vt, asil = vt.okumaTx;
       let n = 0;
-      await o.o().vt.tx(async (db) => {
-        const sayan = new Proxy(db, { get: (h, ad, alici) => {
-          const d = Reflect.get(h, ad, alici) as unknown;
-          return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
-        } });
-        assert.equal((await emrinYeniRotasi(sayan, k, e)).hal, 'uygulanabilir');
-      });
+      vt.okumaTx = (is) => asil.call(vt, (db) => is(new Proxy(db, { get: (h, ad, alici) => {
+        const d = Reflect.get(h, ad, alici) as unknown;
+        return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+      } }))) as never;
+      try { assert.equal((await pencere(e)).hal, 'uygulanabilir'); } finally { vt.okumaTx = asil; }
+      assert.ok(n > 0);
       return n;
     };
     const [az, cok] = [await say(3), await say(30)];

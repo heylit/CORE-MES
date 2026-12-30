@@ -1,0 +1,75 @@
+import type { Page } from '@playwright/test';
+import { yeniRotaCevabi, type YeniRotaCevabi } from '#paylasilan/sozlesme/rota.ts';
+import { ADRES, expect, kutusundanTasanlar, tasmaOlc, test, yazi130 } from './ortak.ts';
+
+// 5693: çok katmanlı emrin sayfasında rota şeridi, onay penceresi ve sonucu. Emir örnek veridendir; rota cevabı sentetiktir (ORN-), uygulama sunucuya gitmez.
+test.use({ hesap: 'ornek.yonetici' });
+
+const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
+const parca = (malzemeId: number, kod: string, ad: string, ek: Partial<YeniRotaCevabi['parcalar'][number]> = {}) =>
+  ({ malzemeId, kod, ad, eskiHarf: 'A', yeniHarf: 'B', degisim: 'degisti' as const, serbestStok: null, ...ek });
+const UYGUN = yeniRotaCevabi.parse({
+  cokKatmanli: true, hal: 'uygulanabilir', neden: null, surum: 4, ozet: 'ornek-ozet',
+  parcalar: [
+    parca(990101, 'ORN-MNT-100', 'Örnek kutu montajı uzun adlı kalem'), parca(990102, 'ORN-KOL-012', 'Örnek bağlantı kolu uzun adlı alt parça'),
+    parca(990103, 'ORN-PIM-013', 'Örnek pim', { eskiHarf: null, degisim: 'yeni', serbestStok: 1250 }), parca(990104, 'ORN-KPK-014', 'Örnek kapak', { yeniHarf: null, degisim: 'cikacak' }),
+  ],
+});
+const NEDEN = 'Alt parça ORN-KOL-012 OP 1010 başladığı için rota uygulanmaz.';
+const DEGISENLER = ['ORN-MNT-100 OP 20 birim süre 12 → 9 dk', 'ORN-KOL-012 OP 1010 programı ORN-4410 → ORN-4411', 'ORN-PIM-013 emre girdi', 'ORN-KPK-014 emirden çıktı', 'ORN-CUBUK-20 ihtiyacı 12 → 14,5 kg'];
+
+async function emirAc(page: Page, ac: (yol: string) => Promise<void>, yeni: YeniRotaCevabi): Promise<number> {
+  const { emirler } = await (await page.request.get(`${ADRES}/api/uretim-emirleri`)).json() as { emirler: { id: number; durum: string; malzemeNo?: number | null; rotaBekliyor?: boolean }[] };
+  const id = emirler.find((e) => e.durum === 'planli' && e.malzemeNo != null && e.rotaBekliyor !== true)!.id;
+  await page.route(`**/api/rota/emirler/${String(id)}/yeni-rota`, (r) => r.fulfill({ json: yeni }));
+  await ac(`/uretim-emirleri/${String(id)}`);
+  return id;
+}
+
+for (const buyuk of [false, true]) {
+  const ek = buyuk ? ' (%130 yazı)' : '';
+  const kur = async (page: Page) => {
+    if (buyuk) await yazi130(page);
+    return async (ad: string) => {
+      expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
+      const v = page.viewportSize()!;
+      if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${String(v.width)}x${String(v.height)}${buyuk ? '-130' : ''}.png` });
+    };
+  };
+
+  test(`5693: şerit parçaları sayar, pencere sonucu gösterir, onayla görülen sürüm gider${ek}`, async ({ page, ac }) => {
+    const bak = await kur(page);
+    const id = await emirAc(page, ac, UYGUN);
+    let govde: unknown;
+    await page.route(`**/api/rota/emirler/${String(id)}/yururlukteki-rotayi-uygula`, (r) => {
+      govde = r.request().postDataJSON();
+      return r.fulfill({ json: { degisenler: DEGISENLER, kaynakRevizyon: { id: 1, harf: 'B' } } });
+    });
+    const serit = page.getByRole('status').filter({ hasText: '4 parçanın rotası yürürlüktekinden farklı' });
+    await serit.scrollIntoViewIfNeeded();
+    await expect(serit).toBeVisible();
+    await bak('1-serit');
+    await serit.getByRole('button', { name: 'Rotayı güncelle' }).click();
+    const pencere = page.getByRole('dialog', { name: /rotası güncellensin mi\?$/ });
+    await expect(pencere.getByText('Stokta 1.250 serbest var, yine de üretilir')).toBeVisible();
+    await expect(pencere.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+    expect(await kutusundanTasanlar(page, '.tc-pencere-govde :is(p, span, li, td, small, b)')).toEqual([]);
+    await bak('2-pencere');
+    const uygula = pencere.getByRole('button', { name: 'Rotayı güncelle' });
+    await expect(uygula).toBeInViewport({ ratio: 1 });
+    await uygula.click();
+    const sonuc = page.getByRole('dialog', { name: /rotası güncellendi$/ });
+    await expect(sonuc.getByRole('list', { name: 'Değişenler' }).getByRole('listitem')).toHaveCount(DEGISENLER.length);
+    expect(govde).toEqual({ surum: 4, ozet: 'ornek-ozet' });
+    await bak('3-sonuc');
+  });
+
+  test(`5693: uygulanamayan emirde neden şerittedir, düğme kapalıdır${ek}`, async ({ page, ac }) => {
+    const bak = await kur(page);
+    await emirAc(page, ac, { ...UYGUN, hal: 'engelli', neden: NEDEN, ozet: null });
+    const serit = page.getByRole('status').filter({ hasText: NEDEN });
+    await serit.scrollIntoViewIfNeeded();
+    await expect(serit.getByRole('button', { name: 'Rotayı güncelle' })).toBeDisabled();
+    await bak('4-engelli');
+  });
+}

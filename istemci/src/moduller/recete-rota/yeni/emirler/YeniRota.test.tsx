@@ -20,7 +20,7 @@ const durum = (status: 'taslak' | 'serbest') => () => {
   const d = ornekDurum();
   return json(200, { ...d, routeRevs: [revizyon('90', 'A', 'onayli'), revizyon('91', 'B', 'yururlukte')], emirler: d.emirler && { ...d.emirler, orders: d.emirler.orders.map((o) => ({ ...o, status, rev: '90' })) } });
 };
-const ac = async (yeni: () => Response | Promise<Response>, uygula: () => Response | Promise<Response> = () => json(200, { degisenler: ['ORN-1 OP 1010 birim süre 2 → 3 dk'], kaynakRevizyon: { id: 1, harf: 'B' } }), status: 'taslak' | 'serbest' = 'serbest', kisi = YETKILI) => {
+const ac = async (yeni: () => Response, uygula: () => Response = () => json(200, { degisenler: ['ORN-1 OP 1010 birim süre 2 → 3 dk'], kaynakRevizyon: { id: 1, harf: 'B' } }), status: 'taslak' | 'serbest' = 'serbest', kisi = YETKILI) => {
   const istekler = sunucuKur(kisi, { durum: durum(status), yazmalar: { [`GET ${YENI}`]: yeni, [`POST ${UYGULA}`]: uygula } });
   emirSayfasiAc(61);
   await screen.findByRole('region', { name: 'Emir sayfası' });
@@ -38,7 +38,7 @@ describe('5693 çok katmanlı emirde rotayı güncelle', () => {
     const p = await pencereAc();
     expect(istekler.some((i) => i.yol === UYGULA)).toBe(false);
     const metin = p.textContent ?? '';
-    for (const x of ['Rev A', 'Rev B', 'Rotası değişti', 'Emre girer', 'Emirden çıkar', 'stokta 7 serbest var, yine de üretilir']) expect(metin).toContain(x);
+    for (const x of ['Rev A → Rev B', 'Rotası değişti', 'Emre girer', 'Emirden çıkar', 'Stokta 7 serbest var, yine de üretilir']) expect(metin).toContain(x);
     fireEvent.click(within(p).getByRole('button', { name: 'Rotayı güncelle' }));
     const s = await screen.findByRole('dialog', { name: 'UE-0001 rotası güncellendi' });
     expect(istekler.find((i) => i.yol === UYGULA)?.govde).toEqual({ surum: 4, ozet: 'ozet-1' });

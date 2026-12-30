@@ -14,13 +14,13 @@ const DEGISIM: Readonly<Record<Parca['degisim'], { metin: string; ton: 'bilgi' |
   degisti: { metin: 'Rotası değişti', ton: 'bilgi' }, yeni: { metin: 'Emre girer', ton: 'uyari' }, cikacak: { metin: 'Emirden çıkar', ton: 'pasif' },
 };
 const kodu = (p: Parca): string => p.kod ?? `#${String(p.malzemeId)}`;
+const rotaMetni = (p: Parca): string => (p.eskiHarf !== null && p.yeniHarf !== null ? `Rev ${p.eskiHarf} → Rev ${p.yeniHarf}` : `Rev ${p.yeniHarf ?? p.eskiHarf ?? YOK}`);
 const SUTUNLAR: readonly Sutun<Parca>[] = [
-  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (p) => <><b>{kodu(p)}</b>{p.ad !== null && ` ${p.ad}`}</>, csv: kodu },
-  { anahtar: 'eski', baslik: 'Emirdeki', hucre: (p) => (p.eskiHarf === null ? YOK : `Rev ${p.eskiHarf}`) },
-  { anahtar: 'yeni', baslik: 'Yürürlükteki', hucre: (p) => (p.yeniHarf === null ? YOK : `Rev ${p.yeniHarf}`) },
+  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (p) => <span className="tc-rr3-yr-parca"><b>{kodu(p)}</b>{p.ad !== null && <small>{p.ad}</small>}</span>, csv: kodu },
+  { anahtar: 'rota', baslik: 'Rota', hucre: (p) => <span className="tc-rr3-yr-rota">{rotaMetni(p)}</span>, csv: rotaMetni },
   {
     anahtar: 'degisim', baslik: 'Sonuç', kartTamSatir: true,
-    hucre: (p) => <><Rozet ton={DEGISIM[p.degisim].ton}>{DEGISIM[p.degisim].metin}</Rozet>{(p.serbestStok ?? 0) > 0 && <small> stokta {sayi(p.serbestStok!)} serbest var, yine de üretilir</small>}</>,
+    hucre: (p) => <span className="tc-rr3-yr-parca"><Rozet ton={DEGISIM[p.degisim].ton}>{DEGISIM[p.degisim].metin}</Rozet>{(p.serbestStok ?? 0) > 0 && <small>Stokta {sayi(p.serbestStok!)} serbest var, yine de üretilir</small>}</span>,
     csv: (p) => DEGISIM[p.degisim].metin,
   },
 ];
@@ -118,7 +118,7 @@ function YeniRotaPenceresi({ emir: o, yeni: y, okunuyor, yenile, komut, kapat }:
   };
   return (
     <Pencere
-      acik kapat={kapat} baslik={`${o.no} rotası güncellensin mi?`} genis
+      acik kapat={kapat} baslik={`${o.no} rotası güncellensin mi?`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.mesgul} data-ilk-odak>Vazgeç</Dugme>
