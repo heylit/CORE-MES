@@ -7,6 +7,12 @@ const OZET: StokOzetiCevabi = { acikIstek: 3, dusukStok: 2, sayimBekleyen: 4, ek
 const panel = (gunluk: PanelCevabi['gunluk']) => ({ kritik: 2, eksi: 1, gunluk }) as unknown as PanelCevabi;
 
 describe('stok rol panosu kaynağı (4594 D2)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...eksikEmirKalemi(ozet(4)), ...istekKalemi(OZET), ...dusukKalemi(OZET), ...sayimKalemi(OZET)];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('malzemesi eksik emir sayısı emir listesine götüren tek kalemdir', () => {
     const [k] = eksikEmirKalemi(ozet(4));
     expect(k?.baslik).toBe('4 emrin malzemesi stokta yetmiyor');

@@ -1,15 +1,20 @@
+import './widget.css';
+import './masaustu.css';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import { MasaustuBaglami, OneGetirBaglami } from '../grafik/kucuk.tsx';
 import { Simge } from '../Simge.tsx';
-import { masaustuWidgetlari, seritWidgetlari } from './dizilim.ts';
+import { useCam, useCamAyari } from './cam.ts';
+import { DIKKAT, masaustuWidgetlari, seritWidgetlari } from './dizilim.ts';
 import { Galeri, HazirDizilim, useDuzenleme, type DuzenlemeGirdisi } from './duzenleme.tsx';
 import { GizliKaynaklar, enEski, enYeni, useKaynakDurumlari, useKaynakVerileri, widgetDurumu } from './kaynak-verisi.tsx';
-import { KUCUK_SINIRI, KUCUK_YUKSEKLIK, buyukBoy, ogeSayisi, pencereyiBoyutla, sayfalaraBol, type PencereBoyu } from './masaustu-boyu.ts';
+import { ALT_TUS_BOYU, KISA_BOY, KUCUK_SINIRI, KUCUK_YUKSEKLIK, buyukBoy, ogeSayisi, pencereyiBoyutla, sayfalaraBol, type PencereBoyu } from './masaustu-boyu.ts';
 import type { PanelAyari } from './panel-ayari.ts';
+import { SiradakiKart, SiradakiKucuk, siradakiTonu, useSiradaki } from './SiradakiIs.tsx';
 import { SeritOgesi, Tuslar, Widget, saatMetni } from './WidgetIcerik.tsx';
 import { ESKI_MS } from './yenileme.ts';
+import './masaustu.css';
 
 // Açılışın ve düğmelerin boyutlandırması da olay verir: bu süre içinde gelen, kişinin kenardan çekmesi sayılmaz.
 const BIZDEN_MS = 700;
@@ -89,6 +94,9 @@ function Arac({ simge, ad, basili, kapali, yap }: { simge: SimgeAdi; ad: string;
 
 interface Ozellikler extends DuzenlemeGirdisi {
   pencere: Window;
+  kisiId: number;
+  // Masaüstü resminin seçildiği sayfa.
+  ayarYolu: string;
   masa: PanelAyari['masa'];
   masaYaz: (masa: PanelAyari['masa']) => void;
   kayitHatasi: string | null;
@@ -97,7 +105,7 @@ const BOY_YAZMA_MS = 300;
 
 // Masaüstü penceresinin içeriği: öteki programların üstünde, herkesin göreceği yerdedir. Tutar, firma ve kişi adı yazılmaz; neyin
 // gizlendiği de sayılmaz, herkeste aynı sabit yazı durur.
-export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }: Ozellikler) {
+export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayitHatasi, ...tam }: Ozellikler) {
   // Yalnız burada çizilebilenler düzenlenir; ötekiler kişinin kaydında kalır.
   const cizilen = masaustuWidgetlari(tam.dizilim.cizilen);
   const girdi = { ...tam, dizilim: { ...tam.dizilim, cizilen }, widgetlar: masaustuWidgetlari(tam.widgetlar) };
@@ -110,10 +118,23 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
   const veri = useKaynakVerileri();
   const durumlar = useKaynakDurumlari();
   const simdi = useSimdi(pencere);
+  const katman = useRef<HTMLDivElement>(null);
+  const [cam] = useCamAyari(kisiId);
+  useCam(pencere, katman, cam);
   const kap = useRef<HTMLDivElement>(null);
   const ic = useRef<HTMLDivElement>(null);
   const { sayfa, adet, git } = useSayfalar(pencere, kap, ic, !kucuk && !duzenle);
-  const gorunen = kucuk ? seritWidgetlari(cizilen, ogeSayisi(boy.en)) : cizilen;
+  // "Bugün dikkat" pencerede liste değil sıradaki iş kartıdır; düzenlerken öteki widget'lar gibi kutuda durur.
+  const dikkat = cizilen.find((w) => w.anahtar === DIKKAT);
+  const siradaki = useSiradaki(dikkat, veri.veriler, kisiId, simdi, kucuk ? 'kucuk' : duzenle ? 'duzen' : 'kart');
+  const kartli = dikkat !== undefined && !duzenle;
+  const serit = seritWidgetlari(cizilen, ogeSayisi(boy.en));
+  const gorunen = !kucuk ? cizilen : dikkat === undefined ? serit : [dikkat];
+  const dikkatOkumasi = dikkat && widgetDurumu(dikkat, durumlar);
+  // Yazı büyütülmüşse kart da büyür: kısa pencerenin sınırı yazıyla birlikte ölçülür.
+  const yaziOrani = Number.parseFloat(pencere.getComputedStyle(pencere.document.documentElement).fontSize) / 16 || 1;
+  const altTuslar = !duzenle && boy.boy >= ALT_TUS_BOYU * yaziOrani;
+  const kisa = boy.boy < KISA_BOY * yaziOrani;
 
   // Yalnız kişinin çektiği boy hatırlanır; çekmediyse boy her açılışta dizilimden gelir. Küçükken kapanan pencere büyük açılır.
   const buyut = () => { boyutla(masa?.elle === true ? masa : buyukBoy(girdi.dizilim)); };
@@ -141,12 +162,13 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
   const kapat = (o: KeyboardEvent) => { if (o.key === 'Escape' && duzenle) { o.stopPropagation(); duzenleYaz(false); } };
   return (
     <MasaustuBaglami.Provider value>
-      <div className="tc-wg-masa" data-kucuk={kucuk || undefined} onClick={oneGetir} onKeyDown={kapat}>
+      <div className="tc-wg-masa" data-kucuk={kucuk || undefined} data-kisa={kisa || undefined} data-ton={kartli ? siradakiTonu(siradaki, simdi) : undefined} onClick={oneGetir} onKeyDown={kapat}>
+        <div className="tc-wg-ms-zemin" aria-hidden="true"><div ref={katman} className="tc-wg-ms-cam" /></div>
         <GizliKaynaklar widgetlar={gorunen} bildir={veri.bildir} />
         {kucuk ? (
           <>
             {eskiUyarisi}
-            {gorunen.map((w) => (
+            {dikkat !== undefined ? <SiradakiKucuk durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} /> : serit.map((w) => (
               <Link key={w.anahtar} className="tc-wg-masa-oge" to={w.yol}><small aria-hidden="true">{w.ad}</small><SeritOgesi tanim={w} veri={veri} /></Link>
             ))}
             {gorunen.length === 0 && <span className="tc-wg-masa-oge">Widget’lar</span>}
@@ -164,18 +186,20 @@ export function MasaustuIcerigi({ pencere, masa, masaYaz, kayitHatasi, ...tam }:
             {kayitHatasi !== null && <p className="tc-wg-masa-eski" role="alert"><Simge ad="alert" boyut="k" /><span>{kayitHatasi}</span></p>}
             <div ref={kap} className="tc-wg-masa-kap" data-duzen={duzenle || undefined}>
               <div ref={ic} className="tc-wg-masa-ic">
-                <div data-wg-blok=""><Tuslar tuslar={tuslar} veriler={veri.veriler} eklenebilir={duzenleme.eklenebilirTuslar} eylem={duzenle ? duzenleme.tus : undefined} /></div>
+                {kartli && <SiradakiKart durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} />}
+                {!altTuslar && <div data-wg-blok=""><Tuslar tuslar={tuslar} veriler={veri.veriler} eklenebilir={duzenleme.eklenebilirTuslar} eylem={duzenle ? duzenleme.tus : undefined} /></div>}
                 {cizilen.length === 0 && !duzenle && (
                   <p className="tc-wg-bos">Burada widget yok. <button type="button" onClick={() => { duzenleYaz(true); }}>Widget ekleyin</button></p>
                 )}
                 <div className="tc-wg-izgara">
-                  {cizilen.map((w) => (
+                  {(kartli ? cizilen.filter((w) => w !== dikkat) : cizilen).map((w) => (
                     <Widget key={w.anahtar} tanim={w} genis={genisler.has(w.anahtar)} veri={veri} durum={widgetDurumu(w, durumlar)} eylem={duzenle ? duzenleme.widget : undefined} />
                   ))}
                 </div>
-                {duzenle && <><Galeri duzenleme={duzenleme} />{duzenleme.sifirla !== null && <HazirDizilim sifirla={duzenleme.sifirla} />}</>}
+                {duzenle && <><Galeri duzenleme={duzenleme} />{duzenleme.sifirla !== null && <HazirDizilim sifirla={duzenleme.sifirla} />}<Link className="tc-wg-ms-ayar" to={ayarYolu}><Simge ad="eye" boyut="k" />Saydamlık ve masaüstü resmi</Link></>}
               </div>
             </div>
+            {altTuslar && <Tuslar tuslar={tuslar} veriler={veri.veriler} />}
             <footer className="tc-wg-masa-alt">
               <span>Bazı işler yalnız programda görünür.</span>
               {adet > 1 && (

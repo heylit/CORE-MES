@@ -35,7 +35,7 @@ export function istekKalemi(o: StokOzetiCevabi): IsKalemi[] {
 export function dusukKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (!dolu(o.dusukStok)) return [];
   return [{ anahtar: 'dusuk', baslik: `${sayi(o.dusukStok)} malzeme kritik seviyede`, ayrinti: 'Kritik seviyede ya da altında', aciliyet: 'hafta',
-    sonTarih: null, yol: '/stok/malzemeler?durum=kritik', eylem: 'Listele', neden: null }];
+    sonTarih: null, yol: '/stok/malzemeler?durum=kritik', eylem: 'Listele', neden: null, adet: o.dusukStok }];
 }
 export function sayimKalemi(o: StokOzetiCevabi): IsKalemi[] {
   if (!dolu(o.sayimBekleyen)) return [];

@@ -7,6 +7,12 @@ const hatali = (n: number) => ({ kayitlar: Array.from({ length: n }, (_, i) => (
 const giris = (k: number, f: number, y: number) => ({ kayitlar: Array(k).fill({}), fason: Array(f).fill({}), kaynakta: Array(y).fill({}) }) as unknown as KmGirisBekleyenCevabi;
 
 describe('kalite rol panosu kaynakları (4594 D4)', () => {
+  // Masaüstü kartı sayıyı `adet`ten okur, başlıktan çıkarmaz.
+  it('başlıkta yazan sayı kaleme de yazılır (5699 K5)', () => {
+    const kalemler = [...girisKalemi(giris(1, 2, 1)), ...hataliKalemi(hatali(3)), ...uygunsuzlukKalemi({ acikUygunsuzluk: 2 }), ...ilkParcaKalemi(ilk([[1, 2], [2, 1]]))];
+    expect(kalemler.length).toBeGreaterThan(0);
+    expect(kalemler.map((k) => [k.anahtar, k.adet])).toEqual(kalemler.map((k) => [k.anahtar, Number(/\d+/.exec(k.baslik)?.[0])]));
+  });
   it('ilk parça kalemi emir sayar (adım satırları birleşir), ayrıntı adet; başkasını bekletir', () => {
     const [k] = ilkParcaKalemi(ilk([[1, 2], [1, 3], [2, 1]]));
     expect(k?.baslik).toBe('2 emir ilk parça kararı bekliyor');

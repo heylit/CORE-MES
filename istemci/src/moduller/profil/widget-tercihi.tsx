@@ -66,7 +66,7 @@ export function useMasaustuWidgeti(kullanici: Kullanici, { kendiliginden, gelebi
 
   const girdi = tercih === undefined || dizilim === undefined ? null : { dizilim, widgetlar, komutlar, bilinen, secim: tercih, secimYaz };
   const icerik = acik && masaustunde && girdi !== null && pencere !== null
-    ? createPortal(<MasaustuIcerigi pencere={pencere} masa={ayar.masa} masaYaz={(m) => { ayarla({ masa: m }); }} kayitHatasi={kayitHatasi} {...girdi} />, pencere.document.body)
+    ? createPortal(<MasaustuIcerigi pencere={pencere} kisiId={kullanici.id} ayarYolu={WIDGET_AYARI_ADRESI} masa={ayar.masa} masaYaz={(m) => { ayarla({ masa: m }); }} kayitHatasi={kayitHatasi} {...girdi} />, pencere.document.body)
     : null;
   return { ...ayarim, ...masa, ayar, ayarla, girdi, icerik };
 }

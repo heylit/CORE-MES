@@ -10,12 +10,15 @@ const EKRAN_PAYI = 0.8;
 export const KUCUK_YUKSEKLIK = 76;
 // Bu yükseklikte başlık ve widget'a birlikte yer yoktur: pencere tek satır sayı olur.
 export const KUCUK_SINIRI = 130;
+// Bundan kısa pencerede sıradaki iş kartı halkasız ve sıkışık çizilir; pratik tuşlar ancak öteki sınırdan uzun pencerede altta sabit durur.
+export const KISA_BOY = 330;
+export const ALT_TUS_BOYU = 430;
 
 // Pencere veri gelmeden, basış anında açılır ve sonradan kendiliğinden büyüyemez: boyu dizilimden kestirilir. Fazlası boşluk, eksiği
 // ikinci sayfa olur.
 const BASLIK_VE_ALT = 92;
 const TUS_SATIRI = 78;
-const DIKKAT_BOYU = 236;
+const DIKKAT_BOYU = 210;
 const PANO_BOYU = 306;
 const GENIS_BOYU = 164;
 const YARIM_BOYU = 122;

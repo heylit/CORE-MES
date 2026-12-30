@@ -16,7 +16,7 @@ export function ozetKalemi(o: ArkonOzetiCevabi, alan: Alan, k: Omit<IsKalemi, 'a
 }): IsKalemi[] {
   const n = o[alan];
   if (n === null || n === 0) return [];
-  return [{ anahtar: alan, baslik: k.baslik(n), ayrinti: k.ayrinti, aciliyet: k.aciliyet, sonTarih: null, yol: k.yol, eylem: k.eylem, neden: k.neden ?? null }];
+  return [{ anahtar: alan, baslik: k.baslik(n), ayrinti: k.ayrinti, aciliyet: k.aciliyet, sonTarih: null, yol: k.yol, eylem: k.eylem, neden: k.neden ?? null, adet: n }];
 }
 
 function kaynakOzet(donustur: (o: ArkonOzetiCevabi) => IsKalemi[]) {
