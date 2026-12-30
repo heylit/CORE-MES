@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { before, describe, test } from 'node:test';
+import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { Dizi } from './elle-payi-ortak.test.ts';
 import { hataliElleOrtami } from './hatali-parca-elle-ortak.test.ts';
 import { ARAYA, type RotaAdimi, rotaUygulaOrtami, SURE } from './rota-uygula-ortak.test.ts';
 import { rotasiUygulananIsinIstekleri } from './servis/artan-istegi.ts';
+import { artanlarinYeri } from './servis/beklenen-hal.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir } from '../uretim-emirleri/disari.ts';
 
 // 5546: numaralı lot, yalnız parçasının hâlini bekleyen işe verilir. Rota güncellenip sonraki adım sayılınca lotun doğduğu revizyon eski
@@ -121,8 +123,15 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     assert.deepEqual([c.durum, c.govde.mesaj], [409, 'OP 10: başka işten bu operasyondan çıkmış parça verildi; OP 10 bu emirden çıkarılamaz. Emri bu rotayla bitirin.']);
     assert.deepEqual(await durum(k.ham), once);
   });
-  // Risk R1-R5: hedef listesi, terminalin onay isteği ve verme aynı cevabı verir.
-  for (const [ad, g, hedefB, olur] of [['R1', { guncel: false, ikinciAdim: false }, false, true], ['R2', { guncel: true, ikinciAdim: false }, false, true], ['R3', { guncel: true, ikinciAdim: false }, true, false], ['R4', { guncel: true, ikinciAdim: true }, false, false], ['R5', { guncel: true, ikinciAdim: true }, true, true]] as const) test(`${ad}: numaralı lotta liste, onay isteği ve verme aynı cevabı verir`, async () => {
+  // Malzeme İhtiyacı'nda malzemenin satırı: brüt ve hazır lotun sayıldığı işler (5647).
+  const ihtiyac = async (malzemeId: number) => {
+    const c = await t.istek<MrpIhtiyaciCevabi>('yonetici', 'GET', '/plan/mrp-ihtiyaci');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const s = c.govde.satirlar.find((x) => x.malzeme.id === malzemeId);
+    return { brut: s?.brut ?? 0, lotlar: (s?.hazirLotlar ?? []).map((h) => [h.emirId, h.opNo, h.dusulen]) };
+  };
+  // Risk R1-R5: hedef listesi, terminalin onay isteği, malzeme ihtiyacı ve verme aynı cevabı verir.
+  for (const [ad, g, hedefB, olur] of [['R1', { guncel: false, ikinciAdim: false }, false, true], ['R2', { guncel: true, ikinciAdim: false }, false, true], ['R3', { guncel: true, ikinciAdim: false }, true, false], ['R4', { guncel: true, ikinciAdim: true }, false, false], ['R5', { guncel: true, ikinciAdim: true }, true, true]] as const) test(`${ad}: numaralı lotta liste, onay isteği, malzeme ihtiyacı ve verme aynı cevabı verir`, async () => {
     const { k, hedef: a } = await artanLot(g);
     let hedef = a.id;
     if (hedefB) { hedef = (await t.ikinciEmir(k)).id; await cizim(hedef); }
@@ -132,8 +141,9 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     const id = (await t.o().sahip.tek<{ id: number }>('INSERT INTO stok_artan_istegi (uretim_emri_id, malzeme_id, statu_id, kisi_id) VALUES ($1, $2, $3, $4) RETURNING id', [hedef, x.malzemeId, x.statuId, t.yonetici()]))!.id;
     await t.tx((db) => rotasiUygulananIsinIstekleri(db, hedef));
     const acik = (await t.o().sahip.tek<{ a: boolean }>('SELECT kapandi IS NULL AS a FROM stok_artan_istegi WHERE id = $1', [id]))!.a;
+    const sayildi = (await ihtiyac(k.ham)).lotlar.some(([emir]) => emir === hedef);
     const v = await t.istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/artan-parcalar/ver', { malzemeId: x.malzemeId, konumId: x.konumId, partiId: x.partiId, statuId: x.statuId, kaliteDurumu: 'serbest', eskiEmirId: k.id, uretimEmriId: hedef, miktar: x.miktar });
-    assert.deepEqual([liste === null, acik, v.durum === 200], [olur, olur, olur]);
+    assert.deepEqual([liste === null, acik, sayildi, v.durum === 200], [olur, olur, olur, olur]);
   });
   // Araya operasyon girince açık iş numaralarını korur, yenisi en büyüğü alır (OP 10, 40, 20, 30); yeni açılan iş rotanın numaralarını taşır (10, 20, 30, 40).
   const arayaGiren = async (g: { sayim: number; yeniIs: boolean; malzemeli?: boolean; lotYeniRevizyonda?: boolean }) => {
@@ -157,8 +167,9 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     const istekId = (await t.o().sahip.tek<{ id: number }>('INSERT INTO stok_artan_istegi (uretim_emri_id, malzeme_id, statu_id, kisi_id) VALUES ($1, $2, $3, $4) RETURNING id', [hedef, x.malzemeId, x.statuId, t.yonetici()]))!.id;
     await t.tx((db) => rotasiUygulananIsinIstekleri(db, hedef));
     const acik = (await t.o().sahip.tek<{ a: boolean }>('SELECT kapandi IS NULL AS a FROM stok_artan_istegi WHERE id = $1', [istekId]))!.a;
+    const [ham, ikinci] = [await ihtiyac(k.ham), await ihtiyac(k.ikinci)];
     const v = await t.istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: hedef });
-    return { k, hedef, liste: l.govde.isler.find((y) => y.uretimEmriId === hedef)!.engel, acik, v };
+    return { k, hedef, ham, ikinci, sonra: (await ihtiyac(k.ham)).brut, liste: l.govde.isler.find((y) => y.uretimEmriId === hedef)!.engel, acik, v };
   };
   test('araya giren operasyonun numarası en büyük olsa da ondan çıkan lot son adımı bitirmiş sayılmaz; liste ne diyorsa bağlama onu yapar', async () => {
     const { liste, acik, v } = await arayaGiren({ sayim: 1, yeniIs: false });
@@ -168,6 +179,41 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     const { k, hedef, v } = await arayaGiren({ sayim: 2, yeniIs: false, malzemeli: true });
     assert.equal(v.durum, 200, JSON.stringify(v.govde));
     assert.deepEqual(await t.o().sahip.sorgu('SELECT miktar FROM stok_rezerve WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND miktar <> 0', [hedef, k.ikinci]), []);
+  });
+  test('5647: araya giren operasyonun malzemesi, lot onu geçtiyse ihtiyaçtan düşer', async () => {
+    for (const sayim of [1, 2]) {
+      const { hedef, ham, ikinci, sonra, v } = await arayaGiren({ sayim, yeniIs: false, malzemeli: true });
+      assert.equal(v.durum, 200, JSON.stringify(v.govde));
+      assert.deepEqual([ham, ikinci.brut], [{ brut: 0, lotlar: [[hedef, [10, 40, 20][sayim]!, 9]] }, 0], String(sayim));
+      assert.equal(sonra, 0, 'bağlayınca ham madde yeniden istenmez');
+    }
+  });
+  test('5647: numaralı lotta olmayan artan, eski rotayla açılmış işin ham maddesinden düşer; parçasını beklemeyen yeni rotalı işinki tam istenir', async () => {
+    const k = await t.kur({ stok: '45' });
+    const eskiyle = (await t.ikinciEmir(k)).id;
+    await t.say(k.id, 9, 0, 10);
+    await t.guncelle(k, SURE);
+    const yeniyle = (await t.ikinciEmir(k)).id;
+    for (const e of [k.id, eskiyle, yeniyle]) await cizim(e);
+    // Yeni rotalı işin teslimi önce: yalnız sıraya bakan bir eşleme lotu ona yazardı.
+    await t.o().sahip.sorgu("UPDATE uretim_emri SET teslim = '2030-01-01' WHERE id = $1", [yeniyle]);
+    await kapa(k.id);
+    assert.deepEqual(await ihtiyac(k.ham), { brut: 45, lotlar: [[eskiyle, 10, 9]] });
+  });
+  test('5647: işi açılmamış ürün için artan, parçayı çıkaran operasyonun revizyonunda aranır: işin rotası güncellense de önce sayılan eskide kalır', async () => {
+    const revizyonlar = async (ikinciAdim: boolean) => {
+      const { k, hedef } = await artanLot({ guncel: true, ikinciAdim });
+      const yer = await t.tx((db) => artanlarinYeri(db, [{ id: 1, uretimEmriId: k.id, haller: [], numarali: true, rotaRevizyonuId: null, sonOpNo: ikinciAdim ? 20 : 10 }]));
+      const isin = async (e: number) => (await t.o().sahip.tek<{ r: number }>('SELECT kaynak_rota_revizyonu_id AS r FROM uretim_emri WHERE id = $1', [e]))!.r;
+      return { yer: yer.get(1)?.revizyonId, eski: await isin(hedef.id), yeni: await isin(k.id) };
+    };
+    const [ilk, ikinci] = [await revizyonlar(false), await revizyonlar(true)];
+    assert.notEqual(ilk.eski, ilk.yeni);
+    assert.deepEqual([ilk.yer, ikinci.yer], [ilk.eski, ikinci.yeni]);
+  });
+  test('5647: parçayı çıkaran operasyonun numarası farklı olan işe lot sayılmaz, ham maddesi tam istenir', async () => {
+    const { ham } = await arayaGiren({ sayim: 2, yeniIs: true });
+    assert.equal(ham.lotlar.length, 0, JSON.stringify(ham));
   });
   for (const lotYeniRevizyonda of [false, true]) test(`parçayı çıkaran operasyonun numarası yeni işte farklıysa liste, onay isteği ve bağlama reddeder (lot ${lotYeniRevizyonda ? 'işle aynı' : 'eski'} revizyonda doğmuş)`, async () => {
     const { liste, acik, v } = await arayaGiren({ sayim: 2, yeniIs: true, lotYeniRevizyonda });

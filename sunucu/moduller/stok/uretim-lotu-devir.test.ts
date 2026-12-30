@@ -763,8 +763,13 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const pRota = await rota(p, [adim(10, [{ malzemeId: x.mm, miktar: 1, fireYuzde: 0 }])]);
     const e = await istek<Hata>('yonetici', 'POST', `/rota/revizyonlar/${String(pRota)}/emre-kopyala`, { projeId, adet: 10, teslim: null });
     assert.equal(e.durum, 200, JSON.stringify(e.govde));
-    // Lot, mm'nin yürürlükteki rotasında doğmuş gibi (fikstürdeki emir rotası elle açılmış iptal revizyondu).
-    await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, mmRota]);
+    // Lotun işi mm'nin yürürlükteki rotasıyla açılmış gibi (fikstürdeki emir rotası elle açılmış iptal revizyondu).
+    const isinRotasi = async (r: number): Promise<void> => {
+      await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await o().sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2 WHERE id = $1', [x.e, r]);
+      await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    };
+    await isinRotasi(mmRota);
     parcaRevizyonuCozucusu(async (_db, idler) => new Map(idler.filter((id) => id === x.mm).map((id) => [id, 'orn-a'] as const)));
     try {
       const oku = async (kim: string) => {
@@ -789,9 +794,9 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       }
       const s = await oku('mrp_stoksuz');
       assert.deepEqual([s.find((y) => y.malzeme.id === ha)?.brut, s.find((y) => y.malzeme.id === x.mm)?.hazirLotlar.length], [10, 0], 'T2b-9');
-      // Lot yokken eski değer: lot başka revizyonda.
-      await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, revizyonlar.get(x.mm)]);
-      assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'rota revizyonu farklı lot düşmez');
+      // Lot yokken eski değer: parça başka revizyonun operasyonundan çıkmış.
+      await isinRotasi(revizyonlar.get(x.mm)!);
+      assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'başka revizyonun parçası düşmez');
     } finally { parcaRevizyonuCozucusu(async () => new Map()); }
   });
 

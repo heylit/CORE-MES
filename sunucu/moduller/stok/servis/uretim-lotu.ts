@@ -20,7 +20,7 @@ import {
   BIRLESMIS_LOT, hataliLotAdaylari, parcaninMalzemeleri, type HataliLotAdayi, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, lotBolmeSatiri, lotDogmazNedeni, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { artaniSahibininIsineVer, sahibininIsineVer } from './musteri-mali.ts';
-import { beklenenHaller, haldeAyniNumara } from './beklenen-hal.ts';
+import { beklenenHaller, haldeAyniNumara, siraliAdimlar } from './beklenen-hal.ts';
 import { artanIstekleriniUzlastir } from './artan-istegi.ts';
 import { dusumDenetle } from './hareket.ts';
 import { kalemAnahtari, yerAdetleri } from '../hatali-pay-kurallar.ts';
@@ -1337,9 +1337,6 @@ async function devirLotu(db: Db, lotId: number, onbilgi?: Awaited<ReturnType<typ
     },
   };
 }
-// Bir emrin adımları sırasıyla (emirAdimlari sıralı verir) ve öncülleriyle: operasyonun numarası sıra değildir, araya giren operasyon en büyük
-// numarayı alır.
-const siraliAdimlar = (adimlar: readonly EmirAdimi[]) => adimlar.map((a, sira) => ({ id: a.isEmriId, sira, opNo: a.opNo, onculler: a.onculIsEmriIdleri?.map((id) => ({ id })) ?? null }));
 // Lotun son adımı kendi emrinde yoksa lot üst işten o hâliyle gelmiştir; emrin bütün adımları önündedir.
 function sonrasiVar(emrinAdimlari: readonly EmirAdimi[], opNo: number | null): boolean {
   const adimlar = siraliAdimlar(emrinAdimlari), son = adimlar.find((a) => a.opNo === opNo);
@@ -1354,9 +1351,13 @@ const devirAdimi = async (db: Db, lotId: number, sonAdimlar?: Awaited<ReturnType
 // engeli (null: bağlanabilir). Emri açık lot sahipsiz değildir, listede yoktur (bağlanan lot hedef emirde açık olduğundan bir daha görünmez).
 export const SAHIPSIZ_LOT_SINIRI = 500;
 export async function sahipsizUretimLotlari(db: Db, urunMalzemeNo?: number | null): Promise<SahipsizUretimLotlariCevabi> {
-  const lotlar: SahipsizUretimLotlariCevabi['lotlar'] = [];
+  return { lotlar: (await sahipsizLotHalleri(db, urunMalzemeNo)).map(({ haller: _haller, ...l }) => l) };
+}
+// Aynı liste, parçanın hâlleriyle: Malzeme İhtiyacı lotu alabilecek işi hâlden bulur.
+export async function sahipsizLotHalleri(db: Db, urunMalzemeNo?: number | null): Promise<(SahipsizUretimLotlariCevabi['lotlar'][number] & { haller: number[] })[]> {
+  const lotlar: (SahipsizUretimLotlariCevabi['lotlar'][number] & { haller: number[] })[] = [];
   const adaylar = (await sorgular.sahipsizAdayLotlar(db, SAHIPSIZ_LOT_SINIRI)).map((x) => x.id);
-  if (adaylar.length === 0) return { lotlar };
+  if (adaylar.length === 0) return lotlar;
   const onbilgi = await devirOnbilgisi(db, adaylar);
   const sonAdimlar = await lotSonAdimlari(db, adaylar);
   const emirler = new Map<number, EmirAdimi[]>();
@@ -1376,9 +1377,10 @@ export async function sahipsizUretimLotlari(db: Db, urunMalzemeNo?: number | nul
       malzemeId: d.ham.malzemeId, miktar: bindenMetin((kart.length > 0 ? kart : dolu).reduce((t, b) => t + b.miktar, 0n)),
       statulu: dolu.length > 0 && dolu.every((b) => b.statuId !== null),
       kalite: kaliteler.size === 1 ? [...kaliteler][0] as KaliteDurumu : null, engel: engel?.ileti ?? null,
+      haller: [...new Set(dolu.flatMap((b) => (b.statuId === null ? [] : [b.statuId])))],
     });
   }
-  return { lotlar };
+  return lotlar;
 }
 
 export interface EmreBaglamaSonucu { yeni: { id: number; lotNo: string }; sonOpNo: number | null; uyari: string }
