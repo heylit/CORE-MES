@@ -15,7 +15,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirNolari, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { dilimleriIsle, partiKaliteDurumuYap } from '../stok/disari.ts';
+import { dilimleriIsle, karantinadanBirak, partiKaliteDurumuYap } from '../stok/disari.ts';
 import * as servis from './servis.ts';
 
 // 229 a: açık uygunsuzluk (NCR) lot ya da iş emri taşıyorsa ilgili stok partisi karantinaya (red) alınır; parça yerinde kalır.
@@ -351,6 +351,32 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     assert.deepEqual([await kaliteleri(k.etiketler), await kaliteleri(await listede())], [['serbest'], ['serbest']], 'eski kırmızı etiket artık söylenmez');
   });
 
+  const oku = async <T>(yol: string): Promise<T> => (await app.inject({ method: 'GET', url: `/api/${yol}`, headers: { cookie: cerez } })).json<T>();
+  const kagit = async (idler: readonly number[]) => (await o().vt.sorgu<{ q: string; m: string }>('SELECT kalite_durumu AS q, miktar::float::text AS m FROM stok_bakiye WHERE id = ANY($1::bigint[]) ORDER BY 1', [idler])).map((x) => `${x.q} ${x.m}`);
+  const basilacak = async (lot: string) => (await oku<{ bekleyenler: { tur: string; id: number; baslik: string }[] }>('etiket-merkezi/bekleyenler')).bekleyenler.filter((b) => b.tur === 'kalite-durum' && b.baslik.startsWith(`${lot} `)).map((b) => b.id);
+  let yazici = 0;
+  const bas = async (idler: number[]): Promise<void> => {
+    yazici ||= (await istek('etiket-merkezi/yazicilar/ac', { ad: 'ORN depo', dil: 'pplb', dpi: 203, baglanti: 'dosya', adres: null })).json<{ id: number }>().id;
+    await yolla('etiket-merkezi/sablonlar/kalite-durum-100x50/indir', { yaziciId: yazici, adet: 1, kayit: { tur: 'kalite-durum', idler } });
+  };
+  test('5678 kapanışta bir kısmı bırakılınca kırmızı kalanın da yeni etiketi istenir: cevap ve liste ikisini söyler, basılmazsa ikisi de Basılacaklar\'da durur', async () => {
+    const a = await stokluEmir(5);
+    const cevapta = (c: KmOnaylaCevabi) => (c.etiketler ?? []).map((x) => x.id);
+    const listede = async () => ((await oku<KmUygunsuzlukEtiketleriCevabi>('kalite-merkezi/uygunsuzluk-etiketleri')).kayitlar.find((x) => x.kimlik === 'ncr_e2')?.etiketler ?? []).map((x) => x.id);
+
+    const kayit = { no: 'ncr_e2', durum: 'Açık', emir: a.no, lot: '' };
+    const n = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e2/yaz', { govde: kayit, surum: null })).json<KmOnaylaCevabi>();
+    assert.deepEqual(await kagit(cevapta(n)), ['red 5']);
+    await bas(cevapta(n));
+    assert.deepEqual(await basilacak(a.lot), []);
+
+    const k = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e2/onayla', { govde: { ...kayit, durum: 'Kapalı', ...MRB }, surum: n.surum, serbestMiktarlar: [{ partiId: await parti(a.id), miktar: '2' }] })).json<KmOnaylaCevabi>();
+    assert.deepEqual([await kagit(cevapta(k)), await kagit(await basilacak(a.lot))], [['red 3', 'serbest 2'], ['red 3', 'serbest 2']]);
+    assert.deepEqual(await kagit(await listede()), ['red 3', 'serbest 2']);
+    await bas(cevapta(k));
+    assert.deepEqual(await basilacak(a.lot), []);
+  });
+
   // Partinin konum ve kaliteye göre bakiyesi; konum adla verilir.
   const yerler = async (partiId: number, adlar: Record<number, string>) => (await o().vt.sorgu<{ k: number; q: string; m: string }>(
     'SELECT konum_id AS k, kalite_durumu AS q, sum(miktar)::text AS m FROM stok_bakiye WHERE parti_id = $1 AND miktar > 0 GROUP BY 1, 2', [partiId]))
@@ -376,6 +402,26 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     const y = await karantinadaki('ncr_a9');
     await y.kapatan('3');
     assert.deepEqual(await yerler(y.p, { [y.eski]: 'eski' }), ['eski sartli 4.000', 'eski serbest 6.000']);
+  });
+
+  test('5678 bırakılan parça eski yerine dönünce karantinada kırmızı kalanın etiketi yeniden istenir', async () => {
+    const x = await karantinadaki('ncr_e3');
+    await bas(await basilacak(x.a.lot));
+    assert.deepEqual(await basilacak(x.a.lot), []);
+    const k = (await istek('kalite-merkezi/kayitlar/ncr/ncr_e3/onayla', {
+      govde: { no: 'ncr_e3', durum: 'Kapalı', emir: x.a.no, lot: '', miktar: 3, ...MRB }, surum: x.n.surum, serbestMiktarlar: [{ partiId: x.p, miktar: '2' }],
+    })).json<KmOnaylaCevabi>();
+    assert.deepEqual([await kagit((k.etiketler ?? []).map((e) => e.id)), await kagit(await basilacak(x.a.lot))], [['red 1', 'serbest 5'], ['red 1', 'serbest 5']]);
+  });
+
+  test('5678 kırmızının bir kısmı başka işlemde taşındıysa, sonra taşındığı yerden bırakılınca taşımanın kaynağında kalanın etiketi istenmez', async () => {
+    const x = await karantinadaki('ncr_e4');
+    await bas(await basilacak(x.a.lot));
+    await o().vt.tx((db) => karantinadanBirak(db, yoneticiId, { partiId: x.p, miktar: '2', kaliteDurumu: 'red', aciklama: 'Deneme taşıma' }));
+    assert.deepEqual(await basilacak(x.a.lot), [], 'yer değiştiren kırmızı sayılmaz');
+    await o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: x.p, hedef: 'serbest', aciklama: 'Deneme serbest', satirlar: [{ konumId: x.eski, statuId: null, kaliteDurumu: 'red', miktar: '1' }] }));
+    assert.deepEqual(await kagit(await basilacak(x.a.lot)), ['red 1', 'serbest 1']);
+    assert.equal((await yerler(x.p, { [x.eski]: 'eski' })).filter((y) => y.endsWith(' red 1.000')).length, 2, 'karantinada da bir kırmızı durur');
   });
 
   test('5380 eski yeri pasife alınmış lot kapanışı kilitlemez: konum istenir, seçilince kapanır', async () => {
