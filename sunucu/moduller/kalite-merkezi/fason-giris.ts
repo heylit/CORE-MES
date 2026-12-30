@@ -8,9 +8,10 @@ import type {
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
+import { kararinEtiketleri } from './karar-etiketi/kurallar.ts';
 import { fasonGkkBildir } from './gkk-bildirimi.ts';
 import { isKunyeleri } from './giris-kunyesi.ts';
-import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
+import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari, kararHareketlerininSatirlari } from '../stok/disari.ts';
 import {
   donenParcaHali, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
@@ -95,14 +96,16 @@ export async function fasonGkkYapilanlar(db: Db, a: { baslangic: string; bitis: 
   const kunyeler = await emirKunyeleri(db, satirlar);
   const baglam = await fasonGkkBaglamlari(db, satirlar);
   const firmalar = await firmaAdlari(db, [...baglam.values()].flatMap((b) => b.firmaId ?? []));
+  const duran = new Map((await kararHareketlerininSatirlari(db, satirlar.map((s) => s.hareketId))).map((x) => [x.hareketId, x]));
   return satirlar.flatMap((s) => {
     if (s.hedef !== 'serbest' && s.hedef !== 'sartli' && s.hedef !== 'red') return [];
     const b = baglam.get(fasonGkkAnahtari(s));
     const kunye = kunyeler.get(s.uretimEmriId);
+    const yer = duran.get(s.hareketId);
     return [{
       uretimEmriId: s.uretimEmriId, emirNo: kunye?.emirNo ?? null, opNo: s.opNo, sonuc: s.hedef, miktar: s.miktar,
       kisiAd: kisiler.get(s.kisiId) ?? null, zaman: s.zaman, parcaNo: b?.parcaNo ?? kunye?.parcaNo ?? null, projeKodu: kunye?.projeKodu ?? null, musteriAdi: kunye?.musteriAdi ?? null,
-      firmaAdi: b?.firmaId == null ? null : firmalar.get(b.firmaId) ?? null,
+      firmaAdi: b?.firmaId == null ? null : firmalar.get(b.firmaId) ?? null, etiket: yer === undefined ? null : kararinEtiketleri([yer])[0] ?? null,
     }];
   });
 }

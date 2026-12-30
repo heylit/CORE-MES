@@ -68,6 +68,17 @@ export const islemdeKalitesiDegisenler = (db: Db): Promise<Omit<EtiketKaliteDegi
      JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
     WHERE b.miktar > 0 ORDER BY y.sira, b.id LIMIT ${String(EN_COK)}`);
 
+// 5678: kararın vardığı satır, parça aynı yerde ve aynı durumda duruyorsa; taşınan, karışan ya da kararı değişen parça gelmez.
+export const kararHareketlerininSatirlari = (db: Db, hareketIdler: readonly number[]): Promise<{ hareketId: number; bakiyeId: number; lotNo: string; konumKod: string; reddedilenKayitId: number | null }[]> =>
+  hareketIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT h.id::int AS "hareketId", b.id::int AS "bakiyeId", p.lot_no AS "lotNo", k.kod AS "konumKod",
+            (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"
+       FROM stok_hareketi h
+       JOIN stok_bakiye b ON b.parti_id = coalesce(h.hedef_parti_id, h.parti_id) AND b.konum_id = h.hedef_konum_id AND b.statu_id IS NOT DISTINCT FROM h.hedef_statu_id
+         AND b.kalite_durumu = coalesce(h.hedef_kalite_durumu, 'serbest')
+       JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id
+      WHERE h.id = ANY($1::bigint[]) AND b.miktar > 0`, [[...hareketIdler]]);
+
 export interface EtiketRefakatVerilisi {
   // 4620 D2b: üretim lotunun numarası (eski kartta null); lotsuz hammaddeden doğan lotun kaynak lotu boştur.
   refakatPartisiId: number; uretimEmriId: number; sira: number; lotNo: string | null; uretimLotNo: string | null; malzemeId: number; verilis: string;

@@ -577,6 +577,8 @@ export const kmFasonGkkKarari = z.object({
   projeKodu: z.string().nullable().optional(),
   musteriAdi: z.string().nullable().optional(),
   firmaAdi: z.string().nullable().optional(),
+  // 5678: kararın parçası karardaki yerinde ve durumunda duruyorsa etiketi.
+  etiket: kararEtiketi.nullable().optional(),
 });
 export type KmFasonGkkKarari = z.output<typeof kmFasonGkkKarari>;
 export const kmGirisParametresi = z.object({ malKabulSatirId: z.coerce.number<number>().int().positive().max(2147483647) });
