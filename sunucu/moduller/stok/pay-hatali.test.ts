@@ -144,7 +144,7 @@ describe('5247 kararı bekleyen hatalı parça kimin (gerçek PostgreSQL)', { ti
     assert.deepEqual(await paylar(), ['iş B B OP10 serbest 1', 'iş B B OP20 serbest 6', ...sonra].sort());
   });
 
-  for (const k of ['hurda', 'red'] as const) test(`rework kolunun parçası rework adımında yeniden hatalı çıkar: kolun kalır; ${k}`, async () => {
+  for (const k of ['hurda', 'red'] as const) test(`rework kolunun parçası rework adımında yeniden hatalı çıkar: karara kadar kolun kalır; ${k}`, async () => {
     const { x, h, paylar } = await hataliIs();
     await karar(h.kayit, 'rework');
     await bosMakineye(h.kol, x.ist[1]!.id);
@@ -154,7 +154,8 @@ describe('5247 kararı bekleyen hatalı parça kimin (gerçek PostgreSQL)', { ti
     assert.equal(g.kol, h.kol, 'kolun bütün parçası hatalı, yeni kol açılmaz');
     assert.deepEqual(await paylar(), [...SAGLAM, 'kol B H OP10 karar_bekliyor 2']);
     await karar(g.kayit, k);
-    assert.deepEqual(await paylar(), k === 'red' ? [...SAGLAM, 'kol B H OP10 red 2'] : SAGLAM);
+    // 5602: parçası kalmayan kol kapanır; reddedilen, yeni kolunki gibi işindir.
+    assert.deepEqual(await paylar(), k === 'red' ? [...SAGLAM, 'iş B H OP10 red 2'] : SAGLAM);
   });
 
   // Biri yarım kararlıyken ekran hesabı iki -H lotunun parçasını birbirine karıştırır (toplam aynı); kayıt ayırır, onun için burada kayda bakılır.
