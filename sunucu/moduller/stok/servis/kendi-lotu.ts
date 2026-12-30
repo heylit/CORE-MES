@@ -29,9 +29,12 @@ export async function islerinAilesi(db: Db, emirler: readonly number[]): Promise
 // lotu ona engel değildir. İhtiyacında bu malzeme olmayan işin lotu (alt parça işinin ürettiği) korunmaz. sahipli: korunanın müşterilerin
 // lotlarında duran kısmı; iş önce onu harcar, kalanı bizimkindendir (5459).
 export interface KorunanHam { toplam: bigint; sahipli: ReadonlyMap<number, bigint> }
-// korunan: işin lotlarından korunan; giden: aynı işlemde lotlarından başka işe verilen. ihtiyacta: iş bu malzemeyi istiyor mu.
-interface LotHesabi { lotlar: Awaited<ReturnType<typeof sorgular.islerinHamLotlari>>; isi: (emirId: number) => number; korunan: (is: number, giden?: bigint) => bigint; ihtiyacta: (is: number) => boolean }
-async function lotHesabi(db: Db, malzemeId: number, emirler: readonly number[]): Promise<LotHesabi | null> {
+// hesabi: işin lotlarında duran, hâlâ gereken, işe ayrılmış ve firmada duran. ihtiyacta: iş bu malzemeyi istiyor mu; tamamı sayılmışsa gereken sıfırdır.
+interface LotHesabi {
+  lotlar: Awaited<ReturnType<typeof sorgular.islerinHamLotlari>>; isi: (emirId: number) => number; ihtiyacta: (is: number) => boolean;
+  hesabi: (is: number) => { lotta: bigint; gereken: bigint; ayrilan: bigint; firmada: bigint };
+}
+export async function lotHesabi(db: Db, malzemeId: number, emirler: readonly number[]): Promise<LotHesabi | null> {
   const lotlar = await sorgular.islerinHamLotlari(db, malzemeId);
   if (lotlar.length === 0) return null;
   const { isi, uyeler } = await islerinAilesi(db, [...lotlar.map((l) => l.uretimEmriId), ...emirler]);
@@ -39,16 +42,16 @@ async function lotHesabi(db: Db, malzemeId: number, emirler: readonly number[]):
   const acik = uyeler.filter((e) => acikDurum(durumlar.get(e)));
   const firmada = await firmadakiHamlar(db, [malzemeId]);
   const ihtiyaclar = await hamIhtiyaclari(db, acik, malzemeId);
-  const korunan = (is: number, giden = 0n): bigint => {
+  const hesabi = (is: number) => {
     const topla = <T>(l: readonly T[], emri: (x: T) => number, m: (x: T) => bigint): bigint => l.reduce((t, x) => (isi(emri(x)) === is ? t + m(x) : t), 0n);
-    return korunanMiktar({
-      lotta: topla(lotlar, (l) => l.uretimEmriId, (l) => binde(l.miktar)) - giden,
+    return {
+      lotta: topla(lotlar, (l) => l.uretimEmriId, (l) => binde(l.miktar)),
       gereken: topla(ihtiyaclar, (x) => x.emirId, (x) => (x.istenen > 0n ? x.istenen : 0n)),
       ayrilan: topla(ihtiyaclar, (x) => x.emirId, (x) => x.ayrilan),
       firmada: topla(acik, (e) => e, (e) => firmada.isin(malzemeId, e)),
-    });
+    };
   };
-  return { lotlar, isi, korunan, ihtiyacta: (is) => ihtiyaclar.some((x) => isi(x.emirId) === is) };
+  return { lotlar, isi, hesabi, ihtiyacta: (is) => ihtiyaclar.some((x) => isi(x.emirId) === is) };
 }
 export async function korunanHam(db: Db, malzemeId: number, haric: number | null = null): Promise<KorunanHam> {
   const h = await lotHesabi(db, malzemeId, haric === null ? [] : [haric]);
@@ -58,7 +61,7 @@ export async function korunanHam(db: Db, malzemeId: number, haric: number | null
   const sahipli = new Map<number, bigint>();
   for (const is of new Set(h.lotlar.map((l) => h.isi(l.uretimEmriId)))) {
     if (is === harici) continue;
-    let kalan = h.korunan(is);
+    let kalan = korunanMiktar(h.hesabi(is));
     toplam += kalan;
     for (const l of h.lotlar) {
       if (l.sahip === null || h.isi(l.uretimEmriId) !== is) continue;
@@ -116,16 +119,4 @@ export async function verilenIsLotu(db: Db, v: Verilecek): Promise<IsinDepoLotu 
   if (isi(lot.uretimEmriId) === isi(v.uretimEmriId)) return null;
   // Süren işin kendi ürettiği parça ona ayrılmış malzeme değildir; bugünkü yolundan gider.
   return (await emirMalzemeleri(db, [lot.uretimEmriId])).get(lot.uretimEmriId)?.malzemeNo === v.malzemeId ? null : lot;
-}
-// Süren işin, bu veriş yüzünden eksik kalacağı miktar. Fazlası verilen iş eksik kalmaz; ihtiyacında bu malzeme olmayan işe (muadil) ne kadar
-// gerektiği bilinmediğinden verilenin tamamı söylenir. Şartlı lot teslimle verilmez ama sarfa çıkar.
-export async function verilenLottanEksilen(db: Db, v: Verilecek & { miktar: bigint }): Promise<Map<number, bigint>> {
-  const lot = await verilenIsLotu(db, { ...v, sorulur: true, kalite: v.kalite === 'sartli' ? 'serbest' : v.kalite });
-  if (lot === null || !lot.suren) return new Map();
-  const h = await lotHesabi(db, v.malzemeId, [lot.uretimEmriId]);
-  if (h === null) return new Map();
-  const is = h.isi(lot.uretimEmriId);
-  if (!h.ihtiyacta(is)) return new Map([[lot.uretimEmriId, v.miktar]]);
-  const kalan = h.korunan(is, v.miktar);
-  return new Map([[lot.uretimEmriId, h.korunan(is) - (kalan > 0n ? kalan : 0n)]]);
 }

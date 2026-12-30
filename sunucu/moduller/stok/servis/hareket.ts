@@ -27,7 +27,7 @@ import type { RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { gkkRediHaric } from '../uygunsuzluk-kapanisi-kurallar.ts';
-import { baskaIsiSorarak, sarftaEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
+import { baskaIsiSorarak, sarftaEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { elleCikisDenetle } from './musteri-mali.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
@@ -114,7 +114,10 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu, soru: Bas
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     const emir = g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId);
     // Karar bekleyen ve red parça rezerveye girmez (135): ayrılanı ne yer ne düşürür.
-    if (kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, null, emir, binde(miktar), { parti: p.partiId });
+    if (kalite === 'serbest') {
+      if (g.cikisNedeni === 'uretime_sarf') await sorulaninAyrilaniDus(db, soru, kisiId, { malzemeId, konumId, partiId: p.partiId, statuId, kalite, miktar: binde(miktar), uretimEmriId: emir });
+      await rezerveyiAsmasin(db, malzemeId, null, emir, binde(miktar), { parti: p.partiId });
+    }
     const verilen = await sarftaEksilen(db, soru, { malzemeId, konumId, partiId: p.partiId, statuId, kaliteDurumu: kalite, miktar: binde(miktar), uretimEmriId: emir, cikisNedeni: g.cikisNedeni });
     const not = [karar?.not ?? null, sktNotu, verilen].filter(Boolean).join(' · ') || null;
     const id = await sorgular.hareketYaz(db, hareket({

@@ -90,7 +90,7 @@ import {
   teslimdenAlanKollariKilitle,
   yoldaykenSayilaniKapat,
 } from './eksi-kapat.ts';
-import { baskaIsiSorarak, baskaIstenEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
+import { baskaIsiSorarak, baskaIstenEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { bakiyeDegistir, belgeNo, hareket, korumali, siraliKilitle, teslimYaz } from './ortak.ts';
 import {
   istisnayiTekLotaBagla,
@@ -347,6 +347,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (emriCozulur || uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId, konumId: kaynak, partiId, statuId, kalite, miktar: binde(g.miktar), uretimEmriId });
+    await sorulaninAyrilaniDus(db, soru, k.id, veris);
     if (uretimEmriId !== null && planaSayilirMi(kalite)) await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: { ...veris, hedefKonumId: hedef, kisiId: k.id } });
     // Kilidi beklerken eksi başka teslimle kapanmış olabilir.
     if (kapaliEksisine && await eksiyeGider() === 'kapatmaz') throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');

@@ -939,6 +939,17 @@ export function korunanMiktar(g: { lotta: bigint; gereken: bigint; ayrilan: bigi
   if (gereken <= 0n) return 0n;
   return g.lotta < gereken ? g.lotta : gereken;
 }
+// 5594: süren işin lotundan giden çıkınca işin eksileni ve ayrılanından düşecek. baskaKarsilik: ayrılanın, işin kendi lotları dışındaki karşılığı.
+// alan: lotu alan iş; ihtiyacını aşan ayrılanı serbest kalır. gereken null: işin ihtiyacında bu malzeme yok (muadil), ne kadar gerektiği bilinmez, verilenin tamamı eksilir.
+export function lotuVerileninKalani(g: { lotta: bigint; gereken: bigint | null; ayrilan: bigint; firmada: bigint; baskaKarsilik: bigint; giden: bigint; alan: { gereken: bigint; ayrilan: bigint } }): { eksilen: bigint; dusecek: bigint } {
+  const enAz = (a: bigint, b: bigint): bigint => (a < b ? a : b), sifirdan = (a: bigint): bigint => (a > 0n ? a : 0n);
+  const [ayrilan, kalanLot] = [sifirdan(g.ayrilan - g.firmada), sifirdan(g.lotta - g.giden)];
+  const acilan = enAz(sifirdan(g.alan.ayrilan + g.giden - g.alan.gereken), enAz(g.alan.ayrilan, g.giden));
+  const [once, sonra] = [sifirdan(g.baskaKarsilik), sifirdan(g.baskaKarsilik + acilan)];
+  const gereken = g.gereken === null ? null : sifirdan(g.gereken - g.firmada);
+  const eldeki = (lot: bigint, baska: bigint): bigint => enAz(gereken!, lot + enAz(ayrilan, baska));
+  return { eksilen: gereken === null ? g.giden : sifirdan(eldeki(g.lotta, once) - eldeki(kalanLot, sonra)), dusecek: sifirdan(ayrilan - kalanLot - sonra) };
+}
 // Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır. bizden: müşterinin işlerinden, onun kendi partisi
 // yetmediği için bizimkinden karşılanan; kendi partisinden karşılanan ayırma düşmez, düşse eksik kapanmazdı (5459).
 export function ayirmadanDus<T extends { miktar: bigint; musteri?: number | null }>(sirali: readonly T[], eksik: bigint, bizden: ReadonlyMap<number, bigint> = new Map()): T[] {

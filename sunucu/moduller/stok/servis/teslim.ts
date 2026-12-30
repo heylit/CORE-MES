@@ -40,7 +40,7 @@ import { baskaIsAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import { hurdaLotuMu, islenmisLotMetni, kaliteLotu, kaliteLotuEngeli, KURUL_SECENEGI, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { elleCikisDenetle, sahibininIsineVer } from './musteri-mali.ts';
 import { oneriIsaretleri } from './parti-sahibi.ts';
-import { baskaIsiSorarak, baskaIstenEksilen, sarftaEksilen, type BaskaIsSorusu } from './baska-is-payi.ts';
+import { baskaIsiSorarak, baskaIstenEksilen, sarftaEksilen, sorulaninAyrilaniDus, type BaskaIsSorusu } from './baska-is-payi.ts';
 import { birakanaGore } from './birakilan-parca.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { konumunAcikEtiketleri } from './etiket-payi.ts';
@@ -471,6 +471,7 @@ async function sepetiDus(db: Db, kisiId: number, g: StoktanDusKomutu, soru: Bask
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {
+      if (g.cikisNedeni === 'uretime_sarf') await sorulaninAyrilaniDus(db, soru, kisiId, { ...a, statuId: null, kalite: 'serbest', miktar: binde(a.miktar), uretimEmriId: emir === null ? null : Number(emir) });
       await rezerveyiAsmasin(db, a.malzemeId, null, emir === null ? null : Number(emir), binde(a.miktar), { parti: a.partiId });
       const baskasinin = await sarftaEksilen(db, soru, { ...a, statuId: null, kaliteDurumu: 'serbest', miktar: binde(a.miktar), uretimEmriId: emir === null ? null : Number(emir), cikisNedeni: g.cikisNedeni });
       await rezerveDegistir(db, { malzemeId: a.malzemeId, statuId: null, uretimEmriId: emir === null ? null : Number(emir), fark: -binde(a.miktar) });
@@ -784,6 +785,7 @@ async function istegiTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTeslimGo
       const b = await sorgular.bakiyeKilitle(db, i.malzemeId, kaynak.id, partiId, statuId);
       if (binde(b?.miktar ?? '0') < binde(miktar)) throw dogrulama(`Konumda yeterli stok yok (mevcut ${bindenMetin(binde(b?.miktar ?? '0'))}).`, 'karsilanan');
       await hataliyiKoru(db, { malzemeId: i.malzemeId, konumId: kaynak.id, partiId, statuId, kaliteDurumu: 'serbest' }, binde(miktar), 'verilemez', hedef);
+      await sorulaninAyrilaniDus(db, soru, k.id, veris);
       if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: { ...veris, hedefKonumId: hedef, kisiId: k.id } });
       const baskasinin = await baskaIstenEksilen(db, soru, { ...veris, kaliteDurumu: veris.kalite, hedefKonumId: hedef });
       if (hazir === null) acilan = await emreKartiSagla(db, k.id, { uretimEmriId: i.uretimEmriId, partiId, malzemeId: i.malzemeId });
@@ -2003,6 +2005,7 @@ async function okutulaniAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi, soru: Bas
     if (hazir !== null && await sorgular.teslimKaynaktan(db, kaynakKimligi)) return null;
     await serbestDenetle(db, m.malzemeId, yer.konumId, partiId, statuId, miktar, 'alınamaz', { hedefKonumId: hedef }, 'serbest', uretimEmriId);
     if (uretimEmriId !== null && uretimEmriId !== partiEmriId) await alinabilirEmir(db, uretimEmriId, veris);
+    await sorulaninAyrilaniDus(db, soru, k.id, veris);
     if (uretimEmriId !== null) await rezerveyiAsmasin(db, m.malzemeId, statuId, uretimEmriId, binde(miktar), { yerDegistirir: { ...veris, hedefKonumId: hedef, kisiId: k.id } });
     const baskasinin = await baskaIstenEksilen(db, soru, { ...veris, kaliteDurumu: veris.kalite, hedefKonumId: hedef });
     if (hazir === null) acilan = await almadaKartiSagla(db, k.id, { uretimEmriId, partiId, statuId, malzemeId: m.malzemeId }, 'kod');

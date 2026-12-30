@@ -6,10 +6,10 @@ import { emirMalzemeleri } from '../../uretim-emirleri/disari.ts';
 import { baskaIsMetni, baskaIsNotu, bindenMetin, onaydanCokMu, YUVARLAMA_ARTIGI, type BaskaIsEksigi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { hamKullanilir, hamPayiKaybi } from './ham-payi.ts';
-import { verilenLottanEksilen } from './kendi-lotu.ts';
 import { katildigiEmir } from './kol-emri.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { depoIstasyonlari } from './rafa.ts';
+import { lotuVerileninAyrilaniDus, verilenLottanEksilen } from './verilen-lot.ts';
 
 // 5279 (kullanıcı 26.12, "Sorsun, onaylanınca gitsin"): bir iş için istasyona getirilen hammadde başka istasyona başka iş için ya da işi
 // yazılmadan giderken sorulur. 5594 (kullanıcı 30.12): süren işin depodaki lotu başka işe verilirken de. Soruyu yalnız kişinin komutları açar;
@@ -47,6 +47,10 @@ export async function baskaIstenEksilen(db: Db, soru: BaskaIsSorusu | null, g: V
   const urunler = await emirMalzemeleri(db, [...kayip.keys()]);
   return soruyaYaz(db, soru, g.malzemeId, new Map([...kayip].filter(([is]) => urunler.get(is)?.malzemeNo !== g.malzemeId)), false);
 }
+// Ayrılan denetiminden önce: soruyu açan komutta lotu verilen süren işin ayrılanı, verilen kadar çözülür. Onaysız işlem bütünüyle geri döner.
+export const sorulaninAyrilaniDus = async (db: Db, soru: BaskaIsSorusu | null, kisiId: number, g: Omit<VerilenSatir, 'kaliteDurumu'> & { kalite: KaliteDurumu }): Promise<void> => {
+  if (soru !== null) await lotuVerileninAyrilaniDus(db, kisiId, g);
+};
 // "Üretime sarf": yalnız depodaki lot sorulur; öteki çıkış nedenlerinde malzeme başka işe verilmiyordur.
 export const sarftaEksilen = async (db: Db, soru: BaskaIsSorusu | null, g: VerilenSatir & { cikisNedeni: string }): Promise<string | null> =>
   (soru === null || g.cikisNedeni !== 'uretime_sarf' ? null : depodakiLottan(db, soru, g));
