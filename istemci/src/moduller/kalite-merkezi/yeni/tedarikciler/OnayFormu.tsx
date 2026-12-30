@@ -156,7 +156,7 @@ function Alanlar({ firmaId, agac, kararlar, belgeler, musteriler, onay: m, kapat
               {h.kapsam !== undefined && <p className="tc-km4-risk" role="alert">{h.kapsam}</p>}
             </fieldset>
             <div data-yarim="" data-git="durum"><Secim etiket="Durum" required value={durum} secenekler={DURUMLAR} onChange={(o) => { durumYaz(o.target.value as KmKategoriDurumu); }} /></div>
-            {!sirket && <div data-yarim="" data-git="bitis"><Girdi etiket="Geçerlilik bitişi" ipucu="Boşsa süresiz." type="date" value={bitis} onChange={(o) => { bitisYaz(o.target.value); }} /></div>}
+            {!sirket && <div data-yarim="" data-git="bitis"><Girdi etiket="Geçerlilik bitişi" ipucu="Boşsa süresiz. Geçince Satın Alma'da onaysız okunur." type="date" value={bitis} onChange={(o) => { bitisYaz(o.target.value); }} /></div>}
             <div data-tam="" data-git="aciklama"><CokSatir etiket={sartli ? 'Şart' : 'Not'} rows={1} required={sartli} maxLength={500} value={aciklama} hata={h.aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} /></div>
             {!sirket && (
               <div data-tam="" data-git="belge">

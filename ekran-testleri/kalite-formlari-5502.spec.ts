@@ -65,19 +65,14 @@ test('alet ekle ve kalibrasyon kaydet: uyarı ilk basışta geçilmez, her kayı
   expect(sonKayitlar.map((s) => s.sertifikaNo).sort()).toEqual(['ORN-S-1', 'ORN-S-2']);
 });
 
-test('tedarikçiye müşteri onayı: eksikler alanında yazar, onay listeye bir kez girer', async ({ page, ac }) => {
-  await buyukYazi(page);
-  const giden = gidenler(page, /\/tedarikci-onaylari\/kaydet$/);
-  const { firmalar } = await oku<{ firmalar: { id: number; ad: string }[] }>(page, '/kalite-merkezi/tedarikci-firmalari');
-  const firma = firmalar[{ 360: 0, 768: 1, 1280: 2 }[page.viewportSize()!.width] ?? 0] ?? firmalar[0]!;
-  // Örnek veride firmaya bağlı kalite kaydı yoktur; yalnız bu kayıt sahtedir.
+// Örnek veride firmaya bağlı kalite kaydı yoktur; yalnız bu kayıt sahtedir.
+async function onayEkleAc(page: Page, ac: (yol: string) => Promise<void>, firmaId: number) {
   await page.route(/\/api\/kalite-merkezi\/degisiklikler/, async (r) => {
     const c = await r.fetch();
     const g = await c.json() as { surum: number; degisiklikler: unknown[] };
-    g.degisiklikler.push({ surum: g.surum, koleksiyon: 'sup', kimlik: 'orn-5502', govde: { kod: 'ORN-5502', ad: 'ORN 5502', firmaId: firma.id } });
+    g.degisiklikler.push({ surum: g.surum, koleksiyon: 'sup', kimlik: 'orn-5502', govde: { kod: 'ORN-5502', ad: 'ORN 5502', firmaId: firmaId } });
     await r.fulfill({ response: c, json: g });
   });
-  const not = `ORN ${randomUUID().slice(0, 8)}`;
   await ac('/kalite-merkezi/tedarikciler');
   await page.getByRole('row').or(page.getByRole('listitem')).filter({ hasText: 'ORN-5502' }).getByRole('button', { name: 'Düzenle' }).first().click();
   const kip = page.getByRole('button', { name: 'Tüm alanları göster' }), adim = page.getByRole('button', { name: /Onaylar/ });
@@ -85,6 +80,15 @@ test('tedarikçiye müşteri onayı: eksikler alanında yazar, onay listeye bir 
   if (await kip.count() > 0) await kip.click();
   await adim.click();
   await page.getByRole('button', { name: 'Onay ekle' }).click();
+}
+
+test('tedarikçiye müşteri onayı: eksikler alanında yazar, onay listeye bir kez girer', async ({ page, ac }) => {
+  await buyukYazi(page);
+  const giden = gidenler(page, /\/tedarikci-onaylari\/kaydet$/);
+  const { firmalar } = await oku<{ firmalar: { id: number; ad: string }[] }>(page, '/kalite-merkezi/tedarikci-firmalari');
+  const firma = firmalar[{ 360: 0, 768: 1, 1280: 2 }[page.viewportSize()!.width] ?? 0] ?? firmalar[0]!;
+  const not = `ORN ${randomUUID().slice(0, 8)}`;
+  await onayEkleAc(page, ac, firma.id);
   const p = page.getByRole('dialog', { name: 'Onay ekle' });
   const kaydet = p.getByRole('button', { name: /^Kaydet/ });
   await p.getByLabel(/^Onay türü/).selectOption('musteri');
@@ -104,4 +108,28 @@ test('tedarikçiye müşteri onayı: eksikler alanında yazar, onay listeye bir 
   expect(giden).toHaveLength(1);
   const { onaylar } = await oku<KmTedarikciOnaylariCevabi>(page, `/kalite-merkezi/tedarikci-onaylari?firmaId=${String(firma.id)}`);
   expect(onaylar.filter((o) => o.aciklama === not).map((o) => [o.tur, o.durum, o.kapsamTumu])).toEqual([['musteri', 'sartli', true]]);
+});
+
+test('şirket onayı yarıda kalırsa yazılan ve kalan kategoriler okunur, yazı büyükken de taşmaz', async ({ page, ac }) => {
+  await buyukYazi(page);
+  const agac = ['Isıl işlem', 'Yüzey işlem ve kaplama', 'Taşlama', 'Lazer markalama'].map((ad, i) => ({ tur: 'hizmet', kod: `orn${String(i)}`, ad: `ORN ${ad}`, ustAd: 'Hizmet', aktif: true }));
+  await page.route(/\/api\/kalite-merkezi\/kategori-onaylari\?/, (r) => r.fulfill({ json: { firmaAskida: null, onaylar: [], agac } }));
+  const giden: string[] = [];
+  await page.route(/\/api\/kalite-merkezi\/kategori-onaylari\/karar$/, (r) => {
+    const { kategoriKodu } = r.request().postDataJSON() as { kategoriKodu: string };
+    giden.push(kategoriKodu);
+    return giden.length === 2 ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Bu kategorinin kararı başkası tarafından yazılmış.' } }) : r.fulfill({ json: { surum: 1 } });
+  });
+  const { firmalar } = await oku<{ firmalar: { id: number }[] }>(page, '/kalite-merkezi/tedarikci-firmalari');
+  await onayEkleAc(page, ac, firmalar[0]!.id);
+  const p = page.getByRole('dialog', { name: 'Onay ekle' });
+  for (const d of agac) await p.getByLabel(`Hizmet › ${d.ad}`).check();
+  const kaydet = p.getByRole('button', { name: /^Kaydet/ });
+  await kaydet.click();
+  await expect(p.getByText('Yazıldı: ORN Isıl işlem. Yazılmadı: ORN Yüzey işlem ve kaplama, ORN Taşlama, ORN Lazer markalama. ORN Yüzey işlem ve kaplama: Bu kategorinin kararı başkası tarafından yazılmış.')).toBeInViewport({ ratio: 1 });
+  await expect(kaydet).toBeInViewport({ ratio: 1 });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await kaydet.click();
+  await expect(p).toHaveCount(0);
+  expect(giden).toEqual(['orn0', 'orn1', 'orn1', 'orn2', 'orn3']);
 });
