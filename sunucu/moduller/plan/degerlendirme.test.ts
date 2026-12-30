@@ -524,10 +524,15 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.ok(canli.yer('E-2|12').from >= simdi - 0.1);
     assert.equal(kur([ek('E-1|12', { yer: { ...gecmis, kilitli: true } })]).yer('E-1|12').from, -21);
 
-    // Sahada çalışan adım başladığı yerdedir, son sayımından sunucunun kalanı kadar sürer (5616); planda olmayan tezgâhın adımı yer tutmaz.
-    const calisan = kur([ek('E-1|12'), ek('E-2|12', { m: '999' })], calisma, { calisanAdimlar: [{ anahtar: 'E-1|12', makineId: '100', baslangic: gun(-1), sayimAni: new Date().toISOString(), kalanVerimliDk: 30, saglam: 0, adet: 1 }] }); // saat-serbest: motorun şimdisi gerçek saattir
+    // Sahada çalışan adım başladığı yerdedir, son sayımdan sonra sunucunun kalanı kadar sürer; planda olmayan tezgâhın adımı yer tutmaz.
+    const surerken = (x: object) => kur([ek('E-1|12'), ek('E-2|12', { m: '999' })], calisma, { calisanAdimlar: [{ anahtar: 'E-1|12', makineId: '100', baslangic: gun(-1), kalanVerimliDk: 30, saglam: 0, adet: 1, ...x }] });
+    const calisan = surerken({ sayimAni: new Date().toISOString() }); // saat-serbest: motorun şimdisi gerçek saattir
     assert.deepEqual(calisan.S.ekAdimlar!.map((x) => [x.anahtar, x.from]), [['E-1|12', -21]]);
     assert.ok(calisan.yer('E-1|12').to >= simdi + 0.4);
+    // 5616: bugün sayılmadıysa dünkü çalışma kalandan düşer; bitiş saat ilerledikçe kaymaz (dün 08.00'de açılan tezgâhta 08.30).
+    const saat = (g: number, s: number) => new Date(Date.parse(gun(g)) + (s - 3) * 3_600_000).toISOString();
+    const dunden = surerken({ sayimAni: gun(-1), gecmisCalisma: { bugun: saat(0, 0), araliklar: [{ baslangic: saat(-1, 8), bitis: saat(-1, 16) }] } }).yer('E-1|12');
+    assert.deepEqual([dunden.from, dunden.to], [-21, -15.5]);
   });
 
   // 3335-2b: başlaması geçmiş, başlamamış iş motor için "çalışıyor" gibidir ve yerinde kalır; kişi o emri yeniden planlarsa şimdiden sonraya dizilir.
