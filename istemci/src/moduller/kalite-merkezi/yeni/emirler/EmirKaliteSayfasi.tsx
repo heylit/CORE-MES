@@ -79,6 +79,9 @@ export function EmirKaliteSayfasi({ uretimEmriId, veri, yetki, git, geri }: Pick
       />
       <dl className="km-ek-kunye">{kunye.map(([ad, deger]) => <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>)}</dl>
       {e.kilit !== null && <Bant ton="bilgi" rol="note">{KILIT_NEDENI[e.kilit]}</Bant>}
+      {e.bostaPlanlar.length > 0 && (
+        <Bant ton="bilgi" rol="note">{`${e.bostaPlanlar.map((p) => `OP ${String(p.opNo)}`).join(', ')} için bu emre yazılmış numune planı kullanılmıyor: operasyon emirden kalktı. Aynı operasyon yeniden eklenirse plan geri gelir.`}</Bant>
+      )}
       <Tablo<KmEmirAdimi>
         etiket="Operasyonların kalite planı" kip="kayit" sikisik satirlar={e.adimlar} sutunlar={sutunlar} satirAnahtari={(a) => a.isEmriId} sabitSira
         satirSec={(a) => { if (adimAcilir(a)) acikAdimYaz(a.isEmriId); }} bosMesaj="Bu emrin operasyonu yok; kalite planı operasyonlardan gelir."

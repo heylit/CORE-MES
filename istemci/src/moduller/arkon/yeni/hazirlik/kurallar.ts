@@ -7,6 +7,7 @@ import type { Plant } from '../cekirdek/tipler.ts';
 import {
   GONDERME_KURULUM, GONDERME_MADDE_ADI, type GondermeMaddesi, gondermeDurumu, gondermeGerekliMi, gondermeIsTuru, gondermeSablonuOku,
 } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
+import { emreOzelPlanli } from '#paylasilan/km-operasyon.ts';
 import type { TerminalEtkisi } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
 import { cizimBekliyor } from './malzeme-cizimi.ts';
@@ -334,6 +335,9 @@ export function numunePlaniYaz(p: Pick<Pkg, 'plan'>, rs: readonly NumuneKurali[]
   });
   return { samp: rs.map((r) => ({ ...r })), plan };
 }
+
+// 5682: emre özel plan yayınlanmış pakete de sunucudan gelir; ölçülerin kayıtlı "sıklık" etiketi eski plandan kalmış olabilir, kuraldan yazılır.
+export const siklikli = <T extends Pick<Pkg, 'plan' | 'samp'>>(p: T): PlanItem[] => (emreOzelPlanli(p) ? numunePlaniYaz(p, (p.samp ?? []) as NumuneKurali[]).plan : p.plan);
 
 /* ── yayın öncesi kontrol ── */
 // 4212: `asilir` eksik, ayar açıkken gerekçeyle aşılabilir (işi tezgahta göstermeyen ya da stok/kalite kaydını bozan eksik aşılmaz).

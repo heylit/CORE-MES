@@ -104,10 +104,13 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
     // 4641 D2 (Risk D2 koşul 2): kolun ilk adımının payı bölmeyle aynı işlemde üstün ayrılanından kola geçer.
     bag('emir bölündü -> stok', uretimEmirleri.emirBolunduDinle, stok.emirBolunduYansit),
+    bag('emir bölündü -> kalite merkezi emre özel numune planı', uretimEmirleri.emirBolunduDinle, kaliteMerkezi.emirBolunduPlani),
     bag('kolun kalan adımları değişti -> stok', uretimEmirleri.kolAdimlariDegistiDinle, stok.kolAdimlariDegistiYansit),
+    bag('kolun kalan adımları değişti -> kalite merkezi emre özel numune planı', uretimEmirleri.kolAdimlariDegistiDinle, kaliteMerkezi.kolAdimlariPlani),
     bag('hatalı kol geri alındı -> stok', uretimEmirleri.kolGeriAlindiDinle, stok.kolGeriAlindiYansit),
     // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
     bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
+    bag('emir partilere dağıtıldı -> kalite merkezi emre özel numune planı', uretimEmirleri.emirDagitildiDinle, kaliteMerkezi.emirDagitildiPlani),
     // 4391: üst kaydın açık hazırlık görevleri partilere aynı işlemde geçer (eşleme OP numarasıyla).
     bag('emir partilere dağıtıldı -> projeler hazırlık görevleri', uretimEmirleri.emirDagitildiDinle, async (db: Db, o: { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number }[]; kisiId: number }) => {
       if (!o.ustKayit) return;

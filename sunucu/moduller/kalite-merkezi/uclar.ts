@@ -14,10 +14,11 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi-ayirma.ts';
 import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi, kmOlcumCevabiSonucu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import {
-  kmEmirKaliteListesi, kmEmirKaliteParametresi, kmEmirKaliteSorgusu, kmEmirKalitesi, kmParcaOlcumleriCevabi, kmParcaOlcumleriParametresi, kmParcaOlcumleriSorgusu,
+  kmEmirKaliteListesi, kmEmirKaliteParametresi, kmEmirKaliteSorgusu, kmEmirKalitesi, kmParcaOlcumleriCevabi, kmEmirPlani, kmEmirPlaniGovdesi, kmParcaOlcumleriParametresi, kmParcaOlcumleriSorgusu,
 } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
 import { emirKaliteListesi, emirKalitesi, parcaninOlcumleri } from './emir-kalitesi/servis.ts';
+import { emirPlaniOku, emirPlaniYaz } from './emir-plani/servis.ts';
 import * as faiBelgesi from './belge-kaydi/fai.ts';
 import * as belgeKaydi from './belge-kaydi/servis.ts';
 import * as uygunlukBelgesi from './belge-kaydi/uygunluk.ts';
@@ -1138,6 +1139,24 @@ export const uclar: Uc[] = [
     sorgu: kmParcaOlcumleriSorgusu,
     cevap: kmParcaOlcumleriCevabi,
     isle: async ({ db, parametre, sorgu }) => ({ olcumler: await parcaninOlcumleri(db, { ...parametre, sira: sorgu.sira, parti: sorgu.parti ?? null }) }),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/uretim-emirleri/:uretimEmriId/adimlar/:isEmriId/numune-plani',
+    yetki: 'kalite-merkezi.oku',
+    parametre: kmParcaOlcumleriParametresi,
+    cevap: kmEmirPlani,
+    isle: ({ db, parametre }) => emirPlaniOku(db, parametre.uretimEmriId, parametre.isEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/uretim-emirleri/:uretimEmriId/adimlar/:isEmriId/numune-plani',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: kmParcaOlcumleriParametresi,
+    govde: kmEmirPlaniGovdesi,
+    cevap: kmEmirPlani,
+    isle: ({ db, kullanici, parametre, govde }) => emirPlaniYaz(db, kullanici.id, parametre.uretimEmriId, parametre.isEmriId, govde),
   }),
   uc({
     yontem: 'POST',
