@@ -241,9 +241,22 @@ export function kodHazirla(tur: SablonTuru, tasarim: { genislik: number; yuksekl
 // Etiketin çizimi ortak ızgarayla mı; seçmeli yerleşimler aynı tabandan türer ama eski çizimdir.
 const ortakMi = (s: Sablon): boolean => s.yerlesim === 'serit' && ORTAK_CIZIMLER.has(s.taban ?? s.anahtar);
 // Başlıktaki numara ve adı olmayan büyük kod küçülünce ya da bölününce satırının düşey ortasında kalır.
-function satirinaOrtala(o: Extract<SablonOgesi, { tur: 'metin' }>, oge: Extract<OnizlemeOgesi, { tur: 'metin' }>): OnizlemeOgesi {
+type MetinOgesi = Extract<SablonOgesi, { tur: 'metin' }>;
+type MetinYeri = Extract<OnizlemeOgesi, { tur: 'metin' }>;
+function satirinaOrtala(o: MetinOgesi, oge: MetinYeri): OnizlemeOgesi {
   if (!(o.ters === true && o.saga === true) && o.alan !== 'kod' && o.alan !== 'kKodYok') return oge;
   return { ...oge, y: yuvarla2(o.y + (o.yaziMm - oge.satirlar.length * oge.yaziMm) * SATIR_ARALIGI / 2) };
+}
+// Tek satıra okunur sığmayan büyük kod kesilmez: bütün satırları göze sığan en büyük boyda ayıracından bölünür.
+function kesilmeyenKod(o: MetinOgesi, oge: MetinYeri, metin: string): MetinYeri {
+  if (o.alan !== 'kod' || oge.satirlar.join('').replaceAll(' ', '') === metin.replaceAll(' ', '')) return oge;
+  for (let y = oge.yaziMm; y >= ORTAK_EN_KUCUK_YAZI - 1e-9; y = Math.round((y - 0.1) * 10) / 10) {
+    const l = bol(metin, o.genislik, y, o.kalin);
+    if (l.length > satirSayisi(o.yukseklik, y)) continue;
+    const satirlar = l.map((x) => x.metin);
+    return { ...oge, yaziMm: y, satirlar, ...metinYeri(o, satirlar, y) };
+  }
+  return oge;
 }
 export function yerlesim(s: Sablon, veri0: AlanDegerleri, sade: boolean, tasarim: { genislik: number; yukseklik: number } = s): OnizlemeOgesi[] {
   const ogeler: OnizlemeOgesi[] = [];
@@ -251,7 +264,7 @@ export function yerlesim(s: Sablon, veri0: AlanDegerleri, sade: boolean, tasarim
   for (const o of s.ogeler) {
     const oge = ogeYerlesimi(o, veri, sade);
     if (oge === null) continue;
-    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge.tur === 'metin' && o.tur === 'metin' && ortakMi(s) ? satirinaOrtala(o, oge) : oge);
+    if (oge.tur === 'kod') ogeler.push(...qrVeKodu(s, o, oge)); else ogeler.push(oge.tur === 'metin' && o.tur === 'metin' && ortakMi(s) ? satirinaOrtala(o, kesilmeyenKod(o, oge, tekSatir(sade ? sadelestir(veri[o.alan] ?? '') : veri[o.alan] ?? ''))) : oge);
   }
   return ogeler;
 }
@@ -352,6 +365,14 @@ function seritKodu(s: Sablon, o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYer
   return ogeler;
 }
 
+// Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan ve sağa yaslanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
+function metinYeri(o: MetinOgesi, satirlar: readonly string[], yaziMm: number): { x: number; genislik: number } {
+  const kaydir = o.ortala ? 0.5 : o.saga ? 1 : 0;
+  if (kaydir === 0) return { x: o.x, genislik: o.genislik };
+  const genislik = Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100);
+  return { x: yuvarla2(o.x + (o.genislik - genislik) * kaydir), genislik };
+}
+
 // EM-26 (kart 2168): koşullu öğe yalnız koşul alanının değeri varken basılır; tanınmayan simge değeri basılmaz.
 function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): OnizlemeOgesi | null {
   if (o.tur !== 'kod' && o.kosul !== undefined && alanDegeri(o.kosul, veri) === null) return null;
@@ -364,11 +385,8 @@ function ogeYerlesimi(o: SablonOgesi, veri: AlanDegerleri, sade: boolean): Onizl
   const metin = tekSatir(sade ? sadelestir(ham) : ham);
   const yaziMm = sigdirilmisYazi(metin, o.genislik, o.yukseklik, o.yaziMm, o.kalin);
   const satirlar = satirlaraBol(metin, o.genislik, o.yukseklik, yaziMm, o.kalin);
-  // Yazıcının yerleşik yazı tipi ortalama komutu bilmez; ortalanan ve sağa yaslanan yazı en geniş satırın ölçülen genişliğiyle kaydırılır.
-  const kaydir = o.ortala ? 0.5 : o.saga ? 1 : 0;
-  const genislik = kaydir > 0 ? Math.min(o.genislik, Math.ceil(Math.max(...satirlar.map((m) => metinGenisligi(m, yaziMm, o.kalin))) * 100) / 100) : o.genislik;
   return {
-    tur: 'metin', x: kaydir > 0 ? yuvarla2(o.x + (o.genislik - genislik) * kaydir) : o.x, y: o.y, genislik, yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
+    tur: 'metin', y: o.y, ...metinYeri(o, satirlar, yaziMm), yaziMm, kalin: o.kalin, satirlar, ...(o.ters ? { ters: true } : {}), ...(o.mono ? { mono: true } : {}),
   };
 }
 

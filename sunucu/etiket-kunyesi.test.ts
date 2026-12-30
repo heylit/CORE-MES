@@ -93,6 +93,11 @@ describe('5702 etiket künyesi (gerçek PostgreSQL)', () => {
     const isli = await kalem(k.id), e = await etiket('sevk-koli-100x100', 'sevk-koli', isli);
     assert.deepEqual([e['EMİR NO'], e['PROJE'], e['KALEM TOPLAMI'] ?? e['KOLİ İÇİ'], e['LOT NO']], [await emirNo(k.id), PROJE, '9 adet', 'Lot bilinmiyor']);
     assert.ok(!Object.keys(e).some((ad) => /GKK|AYRILAN/.test(ad)), Object.keys(e).join(', '));
+    // Birlikte basılan kolilerin her biri kendi işini yazar.
+    const k2 = await isi(), ikinci = (await s().tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet) SELECT 'urun', 'gidis', id, malzeme_no, 9 FROM uretim_emri WHERE id = $1 RETURNING id::int AS id", [k2.id]))!.id;
+    const birlikte = await tamam(t.istek<KayitCiktiCevabi>('yonetici', 'GET', `/etiket-merkezi/sablonlar/sevk-koli-100x100/kayit-cikti?dil=zpl&dpi=203&tur=sevk-koli&id=${isli},${ikinci}`));
+    const etiketler = birlikte.komut.split('^XA').slice(1);
+    assert.deepEqual(await Promise.all([k.id, k2.id].map(async (id) => { const no = await emirNo(id); return etiketler.map((z) => z.includes(no)); })), [[true, false], [false, true]]);
     await t.kisiEkle('sevkci', 'vardiya_sorumlusu');
     assert.equal((await etiket('sevk-koli-100x100', 'sevk-koli', isli, 'sevkci'))['PROJE'], 'EP.PROJE');
     const issiz = await etiket('sevk-koli-100x100', 'sevk-koli', await kalem(null));
