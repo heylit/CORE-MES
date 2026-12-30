@@ -15,13 +15,16 @@ const acikMi = (page: Page) => page.evaluate(() => (globalThis as unknown as Rir
 const pencereyiKapat = (page: Page) => page.evaluate(() => { (globalThis as unknown as Rir).documentPictureInPicture.window?.close(); });
 const kapatmaKaydi = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('tmi-widget-kapatildi') ?? 'null') as { kapatildi: number | null } | null)?.kapatildi ?? null);
 
-async function masaustundeAc(page: Page): Promise<Page> {
+// bolum: pencere canlı akışla açılsa da sınanacak bölüme geçilir. Verilmezse kişinin ilk gördüğü hâl kalır.
+async function masaustundeAc(page: Page, bolum?: 'Sayılarım' | 'Üretim' | 'Planlama'): Promise<Page> {
   await expect(page.locator('main').first()).toBeVisible();
   const gelen = page.context().waitForEvent('page');
   // Ayar açık: sayfadaki ilk olağan basış yeter.
   await page.locator('main').first().click({ position: { x: 2, y: 2 } });
   const pencere = await gelen;
-  await expect(pencere.locator('.tc-wg-kutu, .tc-wg-ms-kart').first()).toBeVisible();
+  await expect(pencere.locator('.tc-wg-kutu, .tc-wg-ms-kart, .tc-wg-akis').first()).toBeVisible();
+  if (bolum !== undefined) await pencere.getByRole('group', { name: 'Bölümler' }).getByRole('button', { name: bolum, exact: true }).click();
+  await expect(pencere.locator('.tc-wg-akis').getByText('Okunuyor…')).toHaveCount(0);
   await expect(pencere.getByText('İşleriniz okunuyor…')).toHaveCount(0);
   await expect(pencere.locator('[aria-busy="true"]')).toHaveCount(0);
   return pencere;
@@ -112,12 +115,12 @@ test('penceredeki tuş ana sayfada açılır, pencere yerinde kalır (P4)', asyn
 const duzen = (pencere: Page) => pencere.evaluate(() => {
   const kok = document.scrollingElement!;
   const kap = document.querySelector('.tc-wg-masa-kap');
-  const gorunen = [...document.querySelectorAll<HTMLElement>('.tc-wg-masa .tc-wg-kutu, .tc-wg-masa .tc-mp-kutu, .tc-wg-masa-oge, .tc-wg-masa .tc-wg-arac, .tc-wg-ms-yuz, .tc-wg-ms-ana, .tc-wg-ms-iki, .tc-wg-ms-gez, .tc-wg-ms-halka, .tc-wg-ms-kucuk, .tc-wg-tuslar > *')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
+  const gorunen = [...document.querySelectorAll<HTMLElement>('.tc-wg-masa .tc-wg-kutu, .tc-wg-masa .tc-mp-kutu, .tc-wg-masa-oge, .tc-wg-masa .tc-wg-arac, .tc-wg-ms-yuz, .tc-wg-ms-ana, .tc-wg-ms-iki, .tc-wg-ms-gez, .tc-wg-ms-halka, .tc-wg-ms-kucuk, .tc-wg-ak-satir, .tc-wg-ak-bolumler, .tc-wg-tuslar > *')].filter((e) => getComputedStyle(e).visibility !== 'hidden');
   return {
     kayar: kok.scrollHeight > kok.clientHeight || kok.scrollWidth > kok.clientWidth || innerWidth !== kok.clientWidth,
     yanaTasan: gorunen.filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => (e.textContent ?? '').slice(0, 40)),
     // Sayfaya sığan widget bütün görünür; sığmayan satır arasından bölünür, satırı yarım kalmaz.
-    kesilen: [...document.querySelectorAll('.tc-wg-masa .tc-wg-kutu, .tc-wg-ms-kart, .tc-wg-masa .tc-wg-isler li')].filter((e) => {
+    kesilen: [...document.querySelectorAll('.tc-wg-masa .tc-wg-kutu, .tc-wg-ms-kart, .tc-wg-masa .tc-wg-isler li, .tc-wg-ak-satir')].filter((e) => {
       if (kap === null || getComputedStyle(e).visibility === 'hidden') return false;
       const [k, yer] = [e.getBoundingClientRect(), kap.getBoundingClientRect()];
       return k.height <= yer.height && (k.bottom > yer.bottom + 1 || k.top < yer.top - 1);
@@ -131,7 +134,7 @@ for (const buyuk of [false, true]) {
   test(`yazı ${buyuk ? '%130' : '%100'}: büyük ve küçük biçimde kaydırma çubuğu, taşma ve kesilen widget yok (T3, T4, T5, T17)`, async ({ page, ac }) => {
     if (buyuk) await yazi130(page);
     await ac('/siparisler');
-    const pencere = await masaustundeAc(page);
+    const pencere = await masaustundeAc(page, 'Sayılarım');
     for (const [width, height] of [[420, 640], [420, 360], [320, 400], [700, 500]] as const) {
       await pencere.setViewportSize({ width, height });
       await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
@@ -273,11 +276,13 @@ for (const tema of ['dark', 'light'] as const) {
       await expect(pencere.locator('.tc-wg-ms-cam[data-resimli]')).toHaveCSS('background-image', /^url\("data:image\/jpeg/);
       // Saklı katman ölçülürse sınama boşa geçer.
       await expect(pencere.locator('.tc-wg-ms-cam')).toHaveCSS('display', 'block');
-      for (const height of [720, 76]) {
+      for (const [bolum, height] of [['Üretim', 720], ['Planlama', 720], ['Sayılarım', 720], [null, 76]] as const) {
+        if (bolum !== null) await pencere.getByRole('button', { name: bolum, exact: true }).click();
+        await expect(pencere.getByText('Okunuyor…')).toHaveCount(0);
         await pencere.setViewportSize({ width: 420, height });
         await expect.poll(() => duzen(pencere)).toEqual(DUZGUN);
         const { oran, yazi } = await enAzKarsitlik(page, pencere);
-        expect(oran, `${renkler.join()} ${String(height)}: ${yazi}`).toBeGreaterThanOrEqual(4.5);
+        expect(oran, `${renkler.join()} ${bolum ?? 'küçük'}: ${yazi}`).toBeGreaterThanOrEqual(4.5);
       }
       await pencere.close();
     }
@@ -286,7 +291,7 @@ for (const tema of ['dark', 'light'] as const) {
 
 test('son sayfadayken pencere büyürse olmayan sayfada kalınmaz (T18)', async ({ page, ac }) => {
   await ac('/siparisler');
-  const pencere = await masaustundeAc(page);
+  const pencere = await masaustundeAc(page, 'Sayılarım');
   await pencere.setViewportSize({ width: 420, height: 320 });
   const sonraki = pencere.getByRole('button', { name: 'Sonraki', exact: true });
   await expect(sonraki).toBeVisible();
@@ -300,7 +305,7 @@ test('son sayfadayken pencere büyürse olmayan sayfada kalınmaz (T18)', async 
 
 test('pencerede klavyeyle düzenlenir, odak pencerede kalır, Esc düzenlemeyi kapatır (T9, T16)', async ({ page, ac }) => {
   await ac('/siparisler');
-  const pencere = await masaustundeAc(page);
+  const pencere = await masaustundeAc(page, 'Sayılarım');
   await pencere.setViewportSize({ width: 420, height: 640 });
   await pencere.getByRole('button', { name: 'Düzenle', exact: true }).focus();
   await pencere.keyboard.press('Enter');
@@ -336,7 +341,7 @@ for (const genis of [true, false]) {
     await yazi130(page);
     await widgetAcik(page, { secim, tuslar: [], genis: genis ? secim : [] });
     await ac('/siparisler');
-    const pencere = await masaustundeAc(page);
+    const pencere = await masaustundeAc(page, 'Sayılarım');
     await expect(pencere.locator('.tc-mp-kutu').first()).toBeAttached();
     for (const [width, height] of [[420, 900], [700, 640]] as const) {
       await pencere.setViewportSize({ width, height });
@@ -348,7 +353,7 @@ for (const genis of [true, false]) {
 for (const buyuk of [false, true]) {
   test.describe(`operatör, yazı ${buyuk ? '%130' : '%100'}`, () => {
     test.use({ hesap: 'ornek.operator1' });
-    test('iki çalışan işin sayacı büyük ve küçük biçimde taşmaz (5645)', async ({ page, ac }) => {
+    test('iki çalışan işin satırı büyük ve küçük biçimde taşmaz (5645, 5699 T18)', async ({ page, ac }) => {
       if (buyuk) await yazi130(page);
       await page.addInitScript(() => {
         const asil = window.fetch.bind(window);
@@ -361,14 +366,72 @@ for (const buyuk of [false, true]) {
       });
       await ac('/');
       const pencere = await masaustundeAc(page);
-      await expect(pencere.locator('.tc-tmp li')).toHaveCount(2);
+      await expect(pencere.locator('.tc-wg-ak-satir')).toHaveCount(2);
       for (const [width, height] of [[420, 400], [700, 400], [420, 76], [320, 76], [240, 76]] as const) {
         await pencere.setViewportSize({ width, height });
         await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
       }
-      // Küçük biçimde ya iki sayaç ya da iş adedi durur, ikisi birden durmaz.
-      await expect(pencere.locator('.tc-tmp-dar:visible, .tc-tmp-ikili:visible')).toHaveCount(1);
+      await expect(pencere.getByRole('region', { name: 'Üretim Terminali' })).toContainText('1 satır daha');
     });
+  });
+}
+
+// Makine sayısı ve durumları örnek veride azdır; ölçü sabit ve kalabalık bir atölyeyle alınır.
+async function makinelerYaz(page: Page, adet: number): Promise<void> {
+  await page.addInitScript((n) => {
+    const asil = window.fetch.bind(window);
+    const HALLER = ['calisiyor', 'durdu', 'calisiyor', 'is-yok', 'kayitsiz', 'vardiya-disi', 'ariza'];
+    window.fetch = (adres, secenek) => {
+      if (typeof adres !== 'string' || !adres.endsWith('/arkon/uretim-panosu')) return asil(adres, secenek);
+      // saat-serbest: çubuklar gerçek ana göre çizilir, beklenen ölçüler saatten bağımsız
+      const z = (dk: number) => new Date(Date.now() + dk * 60_000).toISOString();
+      const nolar = Array.from({ length: n }, (_, i) => i + 1);
+      return Promise.resolve(Response.json({
+        an: z(0), istasyonlar: [],
+        isler: nolar.map((i) => ({ isEmriId: i, emirNo: `ORN-UE-2026-${String(i).padStart(4, '0')}`, opNo: 10 * i, makineler: [i], durum: 'calisiyor', baslar: z(-60), biter: z(40 * i), gecikecek: i % 4 === 1, adet: 12_400, biten: 700 * i })),
+        makineler: nolar.map((i) => ({ id: i, kod: `ORN-CNC-UZUN-${String(i)}`, isler: [i] })),
+        makine: { durumlar: nolar.map((i) => ({ makineId: i, durum: HALLER[i % HALLER.length], isEmriId: i, neden: null, beri: z(-95 * i), planliDurus: null })) },
+      }));
+    };
+  }, adet);
+}
+for (const buyuk of [false, true]) {
+  test(`canlı akış: satırlar sığar, sığmayan sayfalanır, basılan satır karta geçer ve geri döner: yazı ${buyuk ? '%130' : '%100'} (5699 D2)`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    await makinelerYaz(page, 14);
+    await ac('/siparisler');
+    const pencere = await masaustundeAc(page, 'Üretim');
+    await expect(pencere.locator('.tc-wg-ak-satir')).toHaveCount(14);
+    for (const [width, height] of [[420, 720], [420, 420], [320, 480], [260, 480], [700, 560]] as const) {
+      await pencere.setViewportSize({ width, height });
+      await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
+    }
+    // Sayfa sayfa gezilince her satır görünür.
+    await pencere.setViewportSize({ width: 420, height: 480 });
+    const sonraki = pencere.getByRole('button', { name: 'Sonraki', exact: true });
+    const gorulen = new Set<string>();
+    const topla = async () => { await expect.poll(() => duzen(pencere)).toEqual(DUZGUN); for (const ad of await pencere.locator('.tc-wg-ak-satir').filter({ visible: true }).locator('b').allInnerTexts()) gorulen.add(ad); };
+    await topla();
+    while (await sonraki.isEnabled()) { await sonraki.click(); await topla(); }
+    expect(gorulen.size).toBe(14);
+    // Son sayfada basılan satırın kartı da görünür, dönünce odak o satırdadır.
+    const son = pencere.locator('.tc-wg-ak-satir').last();
+    await son.focus();
+    await pencere.keyboard.press('Enter');
+    await expect(pencere.getByRole('region', { name: 'Seçili satır' }).getByRole('link')).toBeInViewport({ ratio: 1 });
+    await pencere.getByRole('button', { name: 'İşe dön' }).click();
+    await expect(son).toBeFocused();
+    const onceki = pencere.getByRole('button', { name: 'Önceki', exact: true });
+    while (await onceki.isEnabled()) await onceki.click();
+    await pencere.setViewportSize({ width: 420, height: 720 });
+    const satir = pencere.locator('.tc-wg-ak-satir').first();
+    await satir.focus();
+    await pencere.keyboard.press('Enter');
+    await expect(pencere.getByRole('region', { name: 'Seçili satır' })).toContainText('ORN-UE-');
+    await expect.poll(() => duzen(pencere)).toEqual(DUZGUN);
+    await pencere.getByRole('button', { name: 'İşe dön' }).click();
+    await expect(pencere.getByRole('region', { name: 'Sıradaki iş' })).toBeVisible();
+    await expect(satir).toBeFocused();
   });
 }
 
