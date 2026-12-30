@@ -26,6 +26,15 @@ describe('5702 işe verilip dönmeyen lotlar', () => {
     assert.deepEqual(kalan(ver(IS, A, '45'), bol(IS, A, B, '20'), don(IS, B, '20'), bol(null, A, C, '25'), don(null, C, '25')), []);
     assert.deepEqual(kalan(ver(IS, A, '20'), ver(DIGER, A, '20'), bol(null, A, B, '40')), [[IS, B, 20], [DIGER, B, 20]]);
   });
+  test('başka işin istasyonundan bu işin adıyla gelen lot verilmiş sayılır, verende de kalır; işin kendi lotunu taşıması sayıyı değiştirmez', () => {
+    const tasi = (emirId: number | null, partiId: number, miktar: string) => bol(emirId, partiId, partiId, miktar);
+    assert.deepEqual(kalan(ver(IS, A, '45'), tasi(IS, A, '45')), [[IS, A, 45]]);
+    assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(IS, A, '20')), [[DIGER, A, 45], [IS, A, 20]]);
+    assert.deepEqual(kalan(ver(IS, A, '5'), ver(DIGER, A, '45'), tasi(IS, A, '20')), [[IS, A, 20], [DIGER, A, 45]]);
+    assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(IS, A, '20'), don(IS, A, '20')), [[DIGER, A, 45]]);
+    assert.deepEqual(kalan(ver(DIGER, A, '45'), tasi(null, A, '20')), [[DIGER, A, 45]]);
+    assert.deepEqual(kalan(don(IS, A, '5'), tasi(IS, A, '20')), [[IS, A, 15]]);
+  });
   test('emirsiz veriş bir işe yazılmaz; bölünen işin geri verdiği eksi kalır', () => {
     assert.deepEqual(kalan(ver(null, A, '45')), []);
     assert.deepEqual(kalan(ver(IS, A, '45'), don(DIGER, A, '45')), [[IS, A, 45], [DIGER, A, -45]]);
@@ -34,13 +43,14 @@ describe('5702 işe verilip dönmeyen lotlar', () => {
 
 describe('5702 ham madde numarasının hâli', () => {
   const lot = (partiId: number): HammaddeLotu => ({ partiId, lotNo: `LT-${partiId}`, malKabulSatirId: null, gkkyeGirdi: null });
-  const h = (e: Partial<EtiketHammaddesi>) => hammaddeHali({ lotlar: [], lotsuz: false, altParcali: false, ...e });
-  test('tek numara ancak tek lot varken ve lotsuz kısım yokken kesindir', () => {
+  const h = (e: Partial<EtiketHammaddesi>) => hammaddeHali({ lotlar: [], lotsuz: false, altParcali: false, isiBilinmiyor: false, ...e });
+  test('tek numara ancak tek lot varken, lotsuz kısım yokken ve işi biliniyorken kesindir', () => {
     assert.equal(h({ lotlar: [lot(A)] }), 'tek');
     assert.equal(h({ lotlar: [lot(A)], lotsuz: true }), 'cok');
     assert.equal(h({ lotlar: [lot(A), lot(B)] }), 'cok');
     assert.equal(h({}), 'yok');
     assert.equal(h({ lotsuz: true }), 'yok');
+    assert.equal(h({ lotlar: [lot(A)], isiBilinmiyor: true }), 'cok');
     assert.equal(h({ lotlar: [lot(A)], altParcali: true }), 'alt_parca');
   });
 });

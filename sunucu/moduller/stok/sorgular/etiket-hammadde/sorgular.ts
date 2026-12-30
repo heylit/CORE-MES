@@ -21,8 +21,9 @@ export const emirlerinCektigiLotlar = (db: Db, emirIdler: readonly number[], mal
         OR (a.tur = 'transfer' AND (a.kaynak_statu_id IS NULL) <> (a.hedef_statu_id IS NULL)))
     GROUP BY 1, 2, 3 HAVING sum(${CEKIS}) > 0 ORDER BY 1, 2, 3 NULLS LAST`, [[...emirIdler], [...malzemeIdler]]);
 
-// İşlere verilen ham lotların üretim yerlerine girişi, çıkışı ve orada bölünmesi, sırayla. Dönüş emirsiz yazılabildiği için lotun bütün
-// hareketleri gelir; kime ait olduğunu kural bulur (uretimdeKalanlar).
+// İşlere verilen ham lotların üretim yerlerine girişi, çıkışı ve oradaki hareketi, sırayla. Oradaki hareket bölünme ya da bir işin
+// adıyla başka istasyona gitmedir. Dönüş emirsiz yazılabildiği için lotun bütün hareketleri gelir; kime ait olduğunu kural bulur
+// (uretimdeKalanlar).
 export interface VerisHareketi { emirId: number | null; malzemeId: number; partiId: number; hedefPartiId: number; miktar: string; uretimden: boolean; uretime: boolean }
 export const verilenLotlarinHareketleri = (db: Db, emirIdler: readonly number[], malzemeIdler: readonly number[], uretimYerleri: readonly string[]): Promise<VerisHareketi[]> => db.sorgu(
   `WITH isin AS (
@@ -32,7 +33,7 @@ export const verilenLotlarinHareketleri = (db: Db, emirIdler: readonly number[],
           k.tur = ANY($3::text[]) AS uretimden, v.tur = ANY($3::text[]) AS uretime
      FROM isin JOIN stok_hareketi h ON h.parti_id = isin.parti JOIN stok_konum k ON k.id = h.kaynak_konum_id JOIN stok_konum v ON v.id = h.hedef_konum_id
     WHERE h.tur = 'transfer' AND h.kaynak_statu_id IS NULL AND h.hedef_statu_id IS NULL AND ${GECERLI}
-      AND ((k.tur = ANY($3::text[])) <> (v.tur = ANY($3::text[])) OR (k.tur = ANY($3::text[]) AND h.hedef_parti_id <> h.parti_id))
+      AND ((k.tur = ANY($3::text[])) <> (v.tur = ANY($3::text[])) OR (k.tur = ANY($3::text[]) AND (h.hedef_parti_id <> h.parti_id OR h.uretim_emri_id IS NOT NULL)))
     ORDER BY h.id`, [[...emirIdler], [...malzemeIdler], [...uretimYerleri]]);
 
 // Partinin geldiği asıl lotlar, partinin kendisi üretim lotu değilse o da dahil. Üretim lotu kartının lotuna iner: üst kartları, ona
