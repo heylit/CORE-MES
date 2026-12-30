@@ -483,18 +483,22 @@ function KayitTablosu({ arama, aramaYaz: setArama, filtre, suzgec, temizle, emir
       {hataMetni !== null && <><div className="tc-tablo-arac">{sol}</div><DurumKutusu durum="hata" mesaj={hataMetni} yenile={() => { void sorgu.refetch(); }} /></>}
       {hataMetni === null && (
         <div className="tc-ua-liste" ref={kap}>
-          {veri?.toplamSinirli === true && (
-            <p className="tc-ua-not" role="status">
-              {`En az ${(veri.toplam ?? 0).toLocaleString('tr-TR')} kayıt var; sayım burada durdu, ${siralama === null ? 'en yeniler listeleniyor' : 'yalnız en yeniler sıralanıyor'}. Aralığı ya da süzgeci daraltın.`}
-            </p>
-          )}
-          {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           <Tablo etiket="Üretim kayıtları" kip="kayit" sikisik sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup} yukleniyor={sorgu.isLoading}
             serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
             siralama={siralama} siralamaDegistir={girisKipi ? undefined : (s) => { setSiralama(s); setSayfa(1); }}
             izgara={{ anahtar: izgara, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
               sol, sag: <>{!girisKipi && gunHatasi(filtre) === null && <Yenile sorgu={sorgu} ad="Üretim kayıtları" />}{girisDugmeleri}</>, gorunum: { anahtar: izgara }, siraDugmesi: { ad: 'Sütunda süz', simge: 'grid' },
               csv: girisKipi ? undefined : { ad: 'uretim-akisi', indir: () => { void csvIndirTumu(); } },
+              alt: (
+                <>
+                  {veri?.toplamSinirli === true && (
+                    <p className="tc-ua-not" role="status">
+                      {`En az ${(veri.toplam ?? 0).toLocaleString('tr-TR')} kayıt var; sayım burada durdu, ${siralama === null ? 'en yeniler listeleniyor' : 'yalnız en yeniler sıralanıyor'}. Aralığı ya da süzgeci daraltın.`}
+                    </p>
+                  )}
+                  {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
+                </>
+              ),
               arama: girisKipi ? undefined : { deger: arama, degistir: setArama, etiket: 'Kayıtlarda ara', yerTutucu: emir === undefined ? 'Emir, parça, operasyon, kişi, makine, neden' : 'Operasyon, kişi, makine, neden' },
             }}
             satirSec={(s) => { if (taslakBul(s.id) === undefined) setSecili(s); }} mesgul={sorgu.isPlaceholderData}

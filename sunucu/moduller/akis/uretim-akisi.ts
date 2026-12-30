@@ -193,6 +193,7 @@ async function akisOku(
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
   const sayac = akisSayaci(sorgu);
+  const kartlariYaz = sorgu.ara === undefined || sorgu.ara === '' ? null : kartArayici(db);
   // En yeni üstte okuma sırasıdır. Başka sıra bütün eşleşenleri ister: sayım sınırına kadar tutulur, sonra sayfa kesilir.
   const siralanan = sorgu.sirala === undefined || (sorgu.sirala === 'zaman' && sorgu.yon === 'azalan') ? null : sorgu.sirala;
   const hepsi: UretimAkisiSatiri[] = [];
@@ -210,6 +211,8 @@ async function akisOku(
       while (o.i >= o.tampon.length && !o.bitti) {
         if (o.okunan >= ayar.kaynakButcesi || Date.now() - baslangic > ayar.sureButcesiMs) { sinirli = true; break okuma; }
         await o.doldur();
+        // Kart numarası satırda yazar, arama da onu bulur; öteki satırlarda kart yalnız gösterilecek sayfaya okunur.
+        if (kartlariYaz !== null) await kartlariYaz(o.tampon);
       }
       const b = okuyucular[en];
       if (o.i < o.tampon.length && (b === undefined || dahaYeni(o.tampon[o.i]!, j, b.tampon[b.i]!, en))) en = j;
@@ -226,7 +229,7 @@ async function akisOku(
     sonSayfa.push(s);
   }
   if (siralanan !== null) {
-    const sirali = akisiSirala(hepsi, siralanan, sorgu.yon);
+    const sirali = siralanan === 'sure' ? await sureyeGoreSirala(db, hepsi, sorgu.yon) : akisiSirala(hepsi, siralanan, sorgu.yon);
     const son = Math.max(0, Math.ceil(sirali.length / sayfaBoyu) - 1) * sayfaBoyu;
     return { sayfa: sirali.slice(atla, atla + sayfaBoyu), sonSayfa: sirali.slice(son), eslesen, sinirli, asamalar: sayac.asamalar };
   }
@@ -554,7 +557,7 @@ async function gonderimSatirlari(db: Db, yayinlar: readonly PaketYayinSatiri[]):
 }
 
 // 4248 G5: yalnız sayfadaki üretim satırlarına adım düzeyinde Giren/Nereden/Çıkan/Nereye yazılır (stok okuması sayfa başına).
-// Yalnız gösterilecek satırlar için okunan bilgiler: süre, refakat kartı ve adımın yerleri. Süzgeçler bunlara bakmaz.
+// Yalnız gösterilecek satırlar için okunan bilgiler: süre, refakat kartı ve adımın yerleri. Süzgeçler bunlara bakmaz; arama kartı, süre sırası süreyi önceden okur.
 async function satirlariTamamla(db: Db, satirlar: UretimAkisiSatiri[]): Promise<UretimAkisiSatiri[]> {
   const { sureli, sureler } = await sureleriDoldur(db, satirlar);
   return adimYerleriniDoldur(db, await kartlariDoldur(db, sureli, sureler));
@@ -574,6 +577,28 @@ async function sureleriDoldur(db: Db, satirlar: UretimAkisiSatiri[]): Promise<{ 
     ...kayitSureleri(olaylar, (isEmriId, bas, son) => netHazirlikMs(Date.parse(bas), Date.parse(son), duruslar.filter((d) => d.isEmriId === isEmriId))),
   ]);
   return { sureli: satirlar.map((x) => sureyiYaz(x, sureler.get(x.id))), sureler };
+}
+
+// Süre satıra okunduktan sonra yazılır. Sıra yazılmış süreyle kurulur, satırın kendisi süresiz döner: sayfa tamamlanırken bir kez yazılır.
+async function sureyeGoreSirala(db: Db, satirlar: UretimAkisiSatiri[], yon: 'artan' | 'azalan'): Promise<UretimAkisiSatiri[]> {
+  const { sureli } = await sureleriDoldur(db, satirlar);
+  const asil = new Map(sureli.map((x, i) => [x, satirlar[i]!]));
+  return akisiSirala(sureli, 'sure', yon).map((x) => asil.get(x)!);
+}
+
+// Başlatmanın kartı bitiş satırında da yazar; bitişin hangi başlatmaya ait olduğunu süre hesabı bilir. Emrin olayları istekte bir kez okunur.
+function kartArayici(db: Db): (tampon: readonly Kurulan[]) => Promise<void> {
+  const okunan = new Set<number>();
+  const sureler = new Map<string, SatirSuresi>();
+  return async (tampon) => {
+    const dolu = tampon.filter((x) => x.satir !== null);
+    const satirlar = dolu.map((x) => x.satir!);
+    const yeni = satirlar.filter((x) => x.asama === 'uretim' && x.bitis !== null && x.emir !== null && !okunan.has(x.emir.id));
+    if (yeni.length > 0) for (const [id, sure] of (await sureleriDoldur(db, yeni)).sureler) sureler.set(id, sure);
+    for (const x of yeni) okunan.add(x.emir!.id);
+    const kartli = await kartlariDoldur(db, satirlar, sureler);
+    dolu.forEach((x, i) => { x.satir = kartli[i]!; });
+  };
 }
 
 // 5425: refakat kartının numarası: başlatma ve o başlatmanın bitişi, kartla yazılan sayım, stok hareketi ve teslim. İçeriği yazılmaz.

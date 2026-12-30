@@ -69,6 +69,27 @@ test('Refakat: arama ve Filtre operasyonları daraltır, uyan hareketler açık 
   expect(ag.hatalar).toEqual([]);
 });
 
+test('Kayıtlar: araç satırı üç görünümde aynı yerde ve en üsttedir; yazarken çıkan not arama kutusunu oynatmaz', async ({ page, ac }) => {
+  await refakatBesle(page);
+  await ac('/uretim-emirleri/kayitlar?gorunum=refakat&emir=7');
+  const ust = async (ad: string) => (await page.getByRole('button', { name: ad, exact: true }).boundingBox())!.y;
+  const arama = page.getByRole('searchbox', { name: 'Kayıtlarda ara' });
+  const kutular = page.locator('.tc-kr-toplam');
+  await expect(kutular).toBeVisible();
+  const [dugme, kutu] = [await ust('Refakat'), (await arama.boundingBox())!.y];
+  expect((await kutular.boundingBox())!.y, 'kutular araç satırının altında').toBeGreaterThan(kutu);
+  await arama.fill('takım');
+  await expect(page.getByText('Süre ve adetler bütün kayıtlardandır')).toBeVisible();
+  expect((await arama.boundingBox())!.y, 'arama kutusu yerinde').toBe(kutu);
+  for (const ad of ['Emre göre', 'Saat sırası']) {
+    await page.getByRole('button', { name: ad, exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Üretim kayıtları' })).toBeVisible();
+    expect(await ust('Refakat'), `${ad}: görünüm düğmeleri yerinde`).toBe(dugme);
+  }
+  // Telefonda Filtre ayrı satır açmaz.
+  if (page.viewportSize()!.width < 768) expect(await ust('Filtre')).toBe(await ust('Refakat'));
+});
+
 test('Emrin Kayıtlar sekmesi: tablo, CSV ucu ve refakat aynı kayıtları gösterir; süre kutusu Akış Süresi ile aynı sayıyı okur', async ({ page, ac, ag }) => {
   const uc = async (yol: string) => (await (await page.request.get(`${ADRES}/api${yol}`)).json()) as { satirlar: { id: string; emir: { id: number } | null; emirsiz?: true }[] };
   const genel = (await uc('/akis/uretim-akisi/csv?aralik=tumu')).satirlar;

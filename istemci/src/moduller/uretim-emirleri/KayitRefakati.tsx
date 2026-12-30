@@ -213,11 +213,6 @@ export function KayitRefakati({ emirId, gorunumler, emirSecimi, arama, aramaYaz,
   const suzuluyor = suzulur || izgara.suzuluyor;
   return (
     <section ref={kap} className="tc-kr" aria-label={e === undefined ? 'Refakat görünümü' : `${e.emirNo} refakat görünümü`}>
-      {akis.data !== undefined && <Kutular akis={akis.data} adet={adet} />}
-      {akis.data !== undefined && asamalar.some((a) => a.birlikte) && <p className="tc-ua-not">Operasyonlar üst üste bindi; kutuların toplamı baştan sona süresini aşabilir.</p>}
-      {!akisGorur && e !== undefined && <p className="tc-ua-not">{adet !== null && <><b>{adet}</b> · </>}Süre toplamı Akış Süresi yetkisiyle görünür.</p>}
-      {akis.isError && <p className="tc-ua-not" role="status">{adet !== null && <><b>{adet}</b> · </>}Süreler alınamadı. {hataIletisi(akis.error, '')}</p>}
-      {uyan !== null && <p className="tc-ua-not">Süre ve adetler bütün kayıtlardandır; süzgeç yalnız hareketleri seçer.</p>}
       <Tablo etiket="Operasyon operasyon" kip="kayit" sikisik sutunlar={sutunlar} satirlar={yukleniyor ? [] : izgara.satirlar} satirAnahtari={(a) => a.anahtar} yukleniyor={yukleniyor}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
         acikSatir={{ acik, degistir }} ayrinti={(a) => (a.satirlar.length === 0 ? null : <Hareketler a={a} uyan={uyanlari(a)} />)}
@@ -227,6 +222,15 @@ export function KayitRefakati({ emirId, gorunumler, emirSecimi, arama, aramaYaz,
         arac={{
           sol, gorunum: izgara.gorunum, siraDugmesi: { ad: 'Sütunda süz', simge: 'grid' }, csv: { ad: `refakat-${e?.emirNo ?? ''}`, satirlar: izgara.satirlar },
           arama: { deger: arama, degistir: aramaYaz, etiket: 'Kayıtlarda ara', yerTutucu: 'Operasyon, kişi, makine, neden' },
+          alt: (
+            <>
+              {akis.data !== undefined && <Kutular akis={akis.data} adet={adet} />}
+              {akis.data !== undefined && asamalar.some((a) => a.birlikte) && <p className="tc-ua-not">Operasyonlar üst üste bindi; kutuların toplamı baştan sona süresini aşabilir.</p>}
+              {!akisGorur && e !== undefined && <p className="tc-ua-not">{adet !== null && <><b>{adet}</b> · </>}Süre toplamı Akış Süresi yetkisiyle görünür.</p>}
+              {akis.isError && <p className="tc-ua-not" role="status">{adet !== null && <><b>{adet}</b> · </>}Süreler alınamadı. {hataIletisi(akis.error, '')}</p>}
+              {uyan !== null && <p className="tc-ua-not">Süre ve adetler bütün kayıtlardandır; süzgeç yalnız hareketleri seçer.</p>}
+            </>
+          ),
           sag: secildi && (
             <>
               <Yenile sorgu={akisGorur ? [kayitlar, emir, akis] : [kayitlar, emir]} ad="Refakat görünümü" />

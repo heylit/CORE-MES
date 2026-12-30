@@ -25,6 +25,14 @@
 /* Telefonda Kaydet ile seçenekler aynı satırda (Arayüz bakışı). */
 .tc-ua-kir { display: none; }
 @media (max-width: 767px) {
+  /* Filtre, görünüm düğmelerinin son satırındaki boşluğa sığar: ilk kayıt yukarı gelir. */
+  .tc-ua-gorunum { display: contents; }
+  :is(.tc-ua-liste, .tc-kr) .tc-tablo-arac { column-gap: var(--b-2); }
+  :is(.tc-ua-liste, .tc-kr) .tc-ua-gorunum .tc-simge { display: none; }
+  /* Son okuma iki satıra iner, yanındaki düğme aynı satırda kalır. */
+  :is(.tc-ua-liste, .tc-kr) .tc-yenile-satir { gap: var(--b-2); }
+  :is(.tc-ua-liste, .tc-kr) .tc-yenile-satir:not([data-hata]) .tc-yenile-son { inline-size: min-content; min-inline-size: calc(var(--b-6) * 2.4); }
+  :is(.tc-ua-liste, .tc-kr) .tc-yenile + .tc-dugme > .tc-simge { display: none; }
   .tc-ua-liste .tc-tablo-arac-sag:has(.tc-ua-taslak) { flex: 1 1 100%; }
   .tc-ua-liste .tc-tablo-arac-sag .tc-ua-taslak { display: contents; }
   .tc-ua-kir { display: block; flex-basis: 100%; height: 0; }

@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { UretimAkisi } from './UretimAkisi.tsx';
 import { OKUYUCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
+
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
@@ -250,6 +253,43 @@ describe('Kayıtlar: Filtre, sorunlu sayısı ve sunucu sıralaması (5658)', ()
     await waitFor(() => { expect(son().get('sayfa')).toBe('2'); });
     fireEvent.click(screen.getByRole('button', { name: 'Sorunlu 3' }));
     await waitFor(() => { expect([son().get('sorunlu'), son().get('sayfa')]).toEqual(['1', '1']); });
+  });
+
+  it('bir süzgecin çipi kaldırılınca ötekiler kalır', async () => {
+    kayitliKur('/?asama=kalite&kaynak=elle&sorunlu=1');
+    fireEvent.click(await screen.findByRole('button', { name: /^Kaynak: .* süzgecini kaldır$/ }));
+    await waitFor(() => { expect([son().get('asama'), son().get('kaynak'), son().get('sorunlu')]).toEqual(['kalite', null, '1']); });
+  });
+
+  it('CSV ekrandaki sıralamayla istenir', async () => {
+    kur(undefined, { 'GET /akis/uretim-akisi': () => json(200, cevap), 'GET /akis/uretim-akisi/csv': () => json(200, { satirlar: [satir] }) });
+    const t = await screen.findByRole('table', { name: 'Üretim kayıtları' });
+    fireEvent.click(within(t).getByRole('button', { name: /^Sağlam(?! sütunu)/ }));
+    fireEvent.click(within(t).getByRole('button', { name: /^Sağlam(?! sütunu)/ }));
+    await waitFor(() => { expect([son().get('sirala'), son().get('yon')]).toEqual(['saglam', 'azalan']); });
+    fireEvent.click(screen.getByText('CSV dışa aktar'));
+    await waitFor(() => { expect(csvIndir).toHaveBeenCalled(); });
+    const c = new URLSearchParams(istekler.find((i) => i.yol.startsWith('/akis/uretim-akisi/csv?'))?.yol.split('?')[1]);
+    expect([c.get('sirala'), c.get('yon')]).toEqual(['saglam', 'azalan']);
+  });
+
+  it('"Süzgeci temizle" aramayı, Filtre\'yi ve sütun süzgecini birlikte kaldırır', async () => {
+    kur(undefined, { 'GET /akis/uretim-akisi': (_, q) => json(200, q.has('ara') ? { ...cevap, satirlar: [], toplam: 0 } : cevap) }, '/?asama=uretim');
+    const t = await screen.findByRole('table', { name: 'Üretim kayıtları' });
+    fireEvent.click(within(t).getByRole('button', { name: 'Emir sütunu' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Emir süzgeci' }), { target: { value: 'ue-7' } });
+    await waitFor(() => { expect(son().get('s_emir')).toBe('ue-7'); });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Kayıtlarda ara' }), { target: { value: 'yok' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Süzgeci temizle' }));
+    await waitFor(() => { expect([son().get('ara'), son().get('asama'), son().get('s_emir')]).toEqual([null, null, null]); });
+  });
+
+  it('sayım sınırında not, sıralı listede yalnız en yenilerin sıralandığını söyler', async () => {
+    kur(undefined, { 'GET /akis/uretim-akisi': () => json(200, { ...cevap, toplam: 10000, toplamSinirli: true }) });
+    const t = await screen.findByRole('table', { name: 'Üretim kayıtları' });
+    expect(await screen.findByText(/en yeniler listeleniyor/)).toBeTruthy();
+    fireEvent.click(within(t).getByRole('button', { name: /^Sağlam(?! sütunu)/ }));
+    expect(await screen.findByText(/yalnız en yeniler sıralanıyor/)).toBeTruthy();
   });
 
   it('adresteki süzgeç açılışta geçerlidir; tanınmayan aşama ve kaynak yok sayılır', async () => {

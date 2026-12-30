@@ -1449,6 +1449,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const calisma = ['Çalışma', 'calisma', 1530], devam = ['Devam edildi', 'duraklama', 15];
       assert.deepEqual(await sureler('tumu'), [calisma, devam, ['Ayar', 'ayar', 40]]);
       assert.deepEqual(await sureler('24s'), [calisma, devam], 'başlangıç pencerenin dışında: süre kısalmaz');
+      const sirali = async (yon: string) => (await akis('yonetici', `?aralik=tumu&emirId=${String(id)}&asama=uretim&sirala=sure&yon=${yon}`)).satirlar.map((x) => x.sureDk ?? null);
+      assert.deepEqual([await sirali('artan'), await sirali('azalan')], [[15, 40, 1530, null, null], [1530, 40, 15, null, null]], '5658: süreye göre dizilir, süresi olmayan sonda');
     });
 
     test('5425-6: refakat kartı numarası başlatmada, bitişinde ve kartla yazılan sayımda; kartsız satırda alan yok', async () => {
@@ -1475,6 +1477,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
       const satirlar = (await akis('cam', `?aralik=tumu&emirId=${String(id)}&asama=uretim`)).satirlar;
       assert.deepEqual(satirlar.map((x) => [x.islem, x.kart?.no]), [['Çalışma', `${no}-P1`], ['Sağlam sayım', undefined], ['Sağlam sayım', 'ORN-LOT-5425'], ['Başlatıldı', `${no}-P1`]]);
+      const ara = async (m: string) => (await akis('cam', `?aralik=tumu&asama=uretim&ara=${encodeURIComponent(m)}`)).satirlar.map((x) => x.islem);
+      assert.deepEqual([await ara(`${no}-P1`), await ara('orn-lot-5425')], [['Çalışma', 'Başlatıldı'], ['Sağlam sayım']], '5658: kart numarası yazan satır kartla aranınca bulunur');
     });
 
     test('5425-7 (K1, K8): emrin eski kayıt defterindeki her satır yeni listede de vardır; hurda toplamı emrin sayısıyla aynıdır', async () => {

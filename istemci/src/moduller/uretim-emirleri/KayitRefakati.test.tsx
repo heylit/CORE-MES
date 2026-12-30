@@ -254,6 +254,17 @@ describe('Refakat: ortak arama, Filtre, sıralama ve sütunlar (5658)', () => {
     expect(kodlar(t)).toEqual(['OP20']);
   });
 
+  it('"Süzgeci temizle" aramayla birlikte sütun süzgecini de kaldırır', async () => {
+    kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', uyanlar((q) => (q.has('ara') ? [] : null)));
+    const t = await tablo();
+    fireEvent.click(within(t).getByRole('button', { name: 'Yer sütunu' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Yer süzgeci' }), { target: { value: 'freze' } });
+    await waitFor(() => { expect(kodlar(t)).toEqual(['OP20']); });
+    ara('yok böyle');
+    fireEvent.click(await screen.findByRole('button', { name: 'Süzgeci temizle' }));
+    await waitFor(() => { expect(kodlar(screen.getByRole('table', { name: 'Operasyon operasyon' }))).toEqual(['BAŞ', 'OP10', 'OP20', 'OP30']); });
+  });
+
   it('kayıtlar okunamazsa görünüm düğmeleri ve Filtre yerinde kalır', async () => {
     kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', { 'GET /akis/uretim-akisi/csv': () => json(413, { kod: 'COK_BUYUK', mesaj: 'daraltın' }) });
     await screen.findByText(/Tablo görünümünde sayfa sayfa bakın/);

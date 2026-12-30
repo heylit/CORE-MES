@@ -94,6 +94,8 @@ export interface TabloAraci<S> {
   topluSecAcik?: boolean;
   // 4867: ekranın kendi araçları; telefonda ayrı düğme satırı açmasın diye aynı menüde durur.
   secenekler?: readonly { anahtar: string; baslik: string; simge: SimgeAdi; sec: () => void }[];
+  // Listenin notu ya da özeti; araç satırı görünüm değişince ve not çıkınca yerinden oynamasın diye altında çizilir.
+  alt?: ReactNode;
 }
 
 export interface TabloGrupSecenegi<S> {
@@ -508,6 +510,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       )}
     </div>
     {sutunSuzgeci && <EtkinSuzgecler sutunlar={sutunlar} sz={sutunSuzgeci} />}
+    {arac.alt}
     </>
   );
 }
