@@ -91,6 +91,15 @@ export function bekleyenHucresi(i: IsEmri): ReactNode {
   if (i.girenAsimi) return girenAsimiRozeti(i.girenAsimi);
   return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
 }
+// Dış iş (fason, dış kontrol) ve iptal edilen iş canlı plana yazılmaz: "Planlanmadı" eksik iş gibi okunurdu.
+export const disIs = (i: IsEmri): boolean => i.fason !== null || i.kontrolDisi === true;
+// Listede başlangıç ve bitiş ayrı sütunlardır; dış işte gidiş ile dönüştür, bilinmeyeni çizgidir.
+export function planAniHucresi(i: IsEmri, an: 'planBaslangic' | 'planBitis'): ReactNode {
+  const zaman = i[an];
+  if (i.durum === 'iptal' || zaman === undefined) return YOK;
+  if (disIs(i)) return zaman === null ? YOK : `${an === 'planBaslangic' ? 'Gidiş' : 'Dönüş'} ${zamanMetni(zaman)}`;
+  return zaman === null ? <span className="tc-ie-kaynak-bos">Planlanmadı</span> : zamanMetni(zaman);
+}
 export function planlananHucresi(i: IsEmri): ReactNode {
   if (i.fason !== null) return <span className="tc-ie-kaynak-bos">Fason</span>;
   if (i.planPaylari !== undefined) return planPaylari(i.planPaylari);
@@ -164,6 +173,8 @@ export function isEmriSutunlari(
     hurda: ({ i }) => hurdaHucresi(i),
     hatali: ({ i }) => hataliHucresi(i),
     istasyon: ({ i }) => i.istasyon?.ad ?? null,
+    planBaslangic: ({ i }) => planAniHucresi(i, 'planBaslangic'),
+    planBitis: ({ i }) => planAniHucresi(i, 'planBitis'),
     baslama: ({ i }) => zamanMetni(i.baslama),
     bitis: ({ i }) => zamanMetni(i.bitis),
   };

@@ -59,6 +59,16 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(basliklar).not.toContain('Kapanış');
   });
 
+  it('planlanan bitişi hesaplanamayan emirde nedeni yazar; biten emirde ve planı olanda yazmaz', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [
+      { ...EKIM, planBitis: null, planEksikAdim: 2, planDonusuBilinmiyor: true }, { ...KASIM, planEksikAdim: 0 }, { ...EKIM, id: 6, emirNo: 'UE-6', planBitis: null },
+    ] } satisfies IzlemeListeCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-1');
+    const bitis = (no: string) => screen.getByText(no).closest('tr')!.querySelector('td[data-baslik="Planlanan bitiş"]')?.textContent;
+    expect(['UE-1', 'UE-2', 'UE-6'].map(bitis)).toEqual(['2 adım planda değil; fasondan dönüş tarihi belli değil', new Date(KASIM.planBitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), 'Planda yok']);
+  });
+
   it('4702: Termin hücresi günün sipariş termini olup olmadığını yazar; farklıysa sipariş terminini de; siparişsiz emirde yalnız gün; geçmiş termin "Gecikti"', async () => {
     vi.setSystemTime(new Date('2026-11-10T09:00:00+03:00'));
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [

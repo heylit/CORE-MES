@@ -15,7 +15,7 @@ import { EmirHazirligi, eksikSayisi } from './AdimSeridi.tsx';
 import { BekleyenIsHucresi, bekleyenIsMetni } from './bekleyen-isler/BekleyenIsler.tsx';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
 import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
-import { bitenUrun, durumMetni, durumRozetleri, musteriTerminiNotu, parcaRevMetni, rotaMetni, zamanMetni, type ListedenGelis } from './gorunum.ts';
+import { bitenUrun, durumMetni, durumRozetleri, musteriTerminiNotu, parcaRevMetni, planBitisiMetni, rotaMetni, zamanMetni, type ListedenGelis } from './gorunum.ts';
 import { SmartesEmirHucresi } from './SmartesRozeti.tsx';
 import { yazilamayanCsv, yazilamayanHucresi } from './YazilamayanSayim.tsx';
 
@@ -55,6 +55,11 @@ const zamanSutunu = (anahtar: string, baslik: string, al: (e: IzlemeEmri) => str
   anahtar, baslik, kirilmaz: true, sirala: true, csv: (e) => zamanMetni(al(e)), hucre: (e) => zamanHucresi(al(e)), ...ek,
 });
 // 4702: Termin emrin teslim günüdür; altında bunun sipariş termini olup olmadığı, farklıysa sipariş termininin kendisi yazılır.
+// Bitiş hesaplanamıyorsa çizgi yerine nedeni yazılır; uzun neden sütunu açmaz, alt satıra iner.
+function planBitisiHucresi(e: IzlemeEmri): ReactNode {
+  const metin = planBitisiMetni(e);
+  return e.planBitis != null || metin === null ? metin ?? YOK : <small className="tc-emir-alt-satir tc-emir-plan-nedeni">{metin}</small>;
+}
 function terminHucresi(e: IzlemeEmri): ReactNode {
   const alt = musteriTerminiNotu(e);
   const gec = e.durum !== 'bitti' && e.durum !== 'iptal' && e.termin != null && gecikti(e.termin);
@@ -141,7 +146,7 @@ export const emirSutunlari = ({ resimler, smartes, biten, yetki, adimlar, bekley
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
   // 4702: hesaplanan gün (plan) önde, sipariş termini yanında bilgidir.
   zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
-  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null, { kartta: true }),
+  zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null, { kartta: true, csv: planBitisiMetni, hucre: planBitisiHucresi }),
   { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null,
     suzgecMetni: (e) => (e.termin == null ? null : tarihMetni(e.termin)), hucre: terminHucresi },
   { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },
