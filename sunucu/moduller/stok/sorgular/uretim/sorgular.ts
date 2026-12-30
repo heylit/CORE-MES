@@ -134,20 +134,20 @@ export const istasyondakiCevirmeler = async (
     WHERE h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.hedef_konum_id = $2 AND h.parti_id = ANY($5::int[]) AND h.uretim_emri_id = ANY($6::int[]) AND h.tur = 'transfer'
       AND x.ileri <> x.geri AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
     ORDER BY h.id`, [a.malzemeId, a.konumId, a.statuId, a.kalite, await eskiPartileriyle(db, a.partiId), a.emirler]);
-// 5231: emirlerin istasyona başka yerlerden taşınan parçası, karşı konum başına. gelen: oradan ilk kez gelen (oraya gidip dönen bir kez sayılır);
-// giden: oraya gidip dönmeyen. Son adımın sayımının ve geri almasının taşıdığı girmez.
-export const istasyonaGelenler = (db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{ konumId: number; gelen: string; giden: string }[]> =>
-  db.sorgu(
-    `WITH h AS (
-       SELECT h.id, CASE WHEN h.hedef_konum_id = $2 THEN h.kaynak_konum_id ELSE h.hedef_konum_id END AS karsi, CASE WHEN h.hedef_konum_id = $2 THEN h.miktar ELSE -h.miktar END AS m
-         FROM stok_hareketi h JOIN stok_konum hk ON hk.id = h.hedef_konum_id
-        WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id AND $2 IN (h.kaynak_konum_id, h.hedef_konum_id)
-          AND NOT (h.kaynak_konum_id = $2 AND hk.firma_yeri)
-          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-          AND (h.aciklama IS NULL OR (h.aciklama NOT LIKE '%${DONEN_ALINDI}' AND h.aciklama NOT LIKE '%${DONEN_GERI}'))
-     ), y AS (SELECT karsi, m, sum(m) OVER (PARTITION BY karsi ORDER BY id) AS yuruyen FROM h)
-     SELECT karsi AS "konumId", GREATEST(max(yuruyen), 0)::text AS gelen, (GREATEST(max(yuruyen), 0) - sum(m))::text AS giden
-       FROM y GROUP BY karsi ORDER BY karsi`, [malzemeId, konumId, emirler]);
+// 5231, 5578: emirlerin ürününün istasyona gelen ve oradan giden taşımaları ile firmaya gidişi ve dönüşü, eskiden yeniye. Son adımın sayımının ve geri
+// almasının taşıdığı girmez. op dönüşün, gidisId gidişin fason kaydıdır.
+export const istasyonVeFasonYolu = (db: Db, malzemeId: number, konumId: number, emirler: readonly number[]): Promise<{
+  kaynakId: number; hedefId: number; miktar: string; yon: 'tasima' | 'gidis' | 'donus'; op: number | null; gidisId: number | null;
+}[]> => db.sorgu(
+  `SELECT h.kaynak_konum_id AS "kaynakId", h.hedef_konum_id AS "hedefId", h.miktar::text AS miktar, x.yon,
+          CASE x.yon WHEN 'donus' THEN substring(h.aciklama FROM ' · OP ([0-9]+)$')::int END AS op, CASE x.yon WHEN 'gidis' THEN substring(h.aciklama FROM '· gidis ([0-9]+)$')::int END AS "gidisId"
+     FROM stok_hareketi h JOIN stok_konum hk ON hk.id = h.hedef_konum_id JOIN stok_konum kk ON kk.id = h.kaynak_konum_id
+     CROSS JOIN LATERAL (SELECT CASE WHEN hk.firma_yeri THEN 'gidis' WHEN kk.firma_yeri THEN 'donus' ELSE 'tasima' END AS yon) x
+    WHERE h.malzeme_id = $1 AND h.uretim_emri_id = ANY($3::int[]) AND h.tur = 'transfer' AND h.kaynak_konum_id <> h.hedef_konum_id
+      AND ($2 IN (h.kaynak_konum_id, h.hedef_konum_id) OR hk.firma_yeri <> kk.firma_yeri) AND NOT (hk.firma_yeri AND kk.firma_yeri)
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      AND (h.aciklama IS NULL OR (h.aciklama NOT LIKE '%${DONEN_ALINDI}' AND h.aciklama NOT LIKE '%${DONEN_GERI}'))
+    ORDER BY h.id`, [malzemeId, konumId, emirler]);
 // 5231: emir başına ürünün işletmedeki akışı: elle üretim girişi (girilen) ile firmaya giden ve dönen. eldeki: girilen ve dönenden kalan, usttenAlinan
 // ile birlikte; firmada açılan ürün işletmeye dönüşle girer, girişte sayılmaz. usttenAlinan: emrin firmaya kendi elindekinden fazla gönderdiği, bölünen işte üst işin parçasıdır.
 export const donenAkislari = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ uretimEmriId: number; girilen: string; eldeki: string; usttenAlinan: string; dondu: boolean }[]> =>

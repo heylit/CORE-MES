@@ -514,3 +514,44 @@ export function sartliSatirPaylari(serbest: bigint, paylar: readonly EmirPayi[])
   }
   return sonuc;
 }
+
+// 5231: istasyona başka yerlerden gelen parça, karşı konum başına. gelen: oradan ilk kez gelen (oraya gidip dönen bir kez sayılır); giden: oraya gidip
+// dönmeyen. 5578: bir kez dönmüş parça sonraki fasona gidince önceki turdaki gelişi ve gidişi kapanır; yoksa dönünce ikinci kez gelmiş sayılır.
+export interface IstasyonYolu { kaynakId: number; hedefId: number; miktar: bigint; yon: 'tasima' | 'gidis' | 'donus'; op: number | null }
+export function istasyonaGelenleriSay(konumId: number, yol: readonly IstasyonYolu[]): { konumId: number; gelen: bigint; giden: bigint }[] {
+  const yerler = new Map<number, { gelen: bigint; giden: bigint }>();
+  const yeri = (id: number): { gelen: bigint; giden: bigint } => { const y = yerler.get(id) ?? { gelen: 0n, giden: 0n }; yerler.set(id, y); return y; };
+  // Dönüşler, operasyon başına: dönen adet ve ilk dönüşünden sonra istasyona gelen.
+  const donusler = new Map<number, { donen: bigint; sonra: bigint }>();
+  for (const h of yol) {
+    if (h.yon === 'donus' && h.op !== null) {
+      const d = donusler.get(h.op) ?? { donen: 0n, sonra: 0n };
+      donusler.set(h.op, { ...d, donen: d.donen + h.miktar });
+    }
+    if (h.yon === 'gidis') { if (h.op !== null) turuKapat(h.kaynakId, h.op, h.miktar); continue; }
+    if (h.hedefId === konumId) {
+      const y = yeri(h.kaynakId), donen = h.miktar < y.giden ? h.miktar : y.giden, yeni = h.miktar - donen;
+      y.giden -= donen;
+      y.gelen += yeni;
+      for (const d of donusler.values()) d.sonra += yeni;
+    } else if (h.kaynakId === konumId) yeri(h.hedefId).giden += h.miktar;
+  }
+  function turuKapat(kaynakId: number, op: number, miktar: bigint): void {
+    // Bu operasyondan (ya da sonrakinden) dönüp gelen parça bir daha ona gitmez; gidebilecek olan önceki turlarınkidir.
+    const donmus = [...donusler].filter(([o]) => o >= op).reduce((t, [, d]) => { const x = d.donen < d.sonra ? d.donen : d.sonra; return x > t ? x : t; }, 0n);
+    let kalan = [...yerler.values()].reduce((t, y) => t + y.gelen, 0n) - donmus;
+    if (miktar < kalan) kalan = miktar;
+    const dus = (alan: 'gelen' | 'giden', istenen: bigint): bigint => {
+      let al = istenen;
+      for (const [, y] of [...yerler].sort(([a], [b]) => Number(b === kaynakId) - Number(a === kaynakId))) {
+        const m = y[alan] < al ? y[alan] : al;
+        if (m > 0n) { y[alan] -= m; al -= m; }
+      }
+      return istenen - al;
+    };
+    if (kalan <= 0n) return;
+    // İstasyondan geçip başka yere gitmiş parça oradan gönderildiyse gidişi de kapanır; istasyondan hiç geçmemiş olan hiçbir şeyi kapatmaz.
+    dus('gelen', kaynakId === konumId ? kalan : dus('giden', kalan));
+  }
+  return [...yerler].map(([id, y]) => ({ konumId: id, ...y })).sort((a, b) => a.konumId - b.konumId);
+}
