@@ -9,7 +9,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { CSV_AZAMI_SATIR, tumSatirlar } from '../../ortak/veri/butun-sayfalar.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { duzeltilenMi, FASON_MALZEMESI_EYLEMI, FasonMalzemesiDuzelt } from './FasonMalzemesiDuzelt.tsx';
 import { stokCsvAlani } from './csv-alani.ts';
@@ -163,7 +163,7 @@ export function Hareketler() {
     bitis: gecerliGun(gunBitis) ? gunBasiIso(ertesiGun(gunBitis)) : undefined,
   };
   const l = useQuery({ queryKey: anahtarlar.liste('hareketler', istek), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('hareketler', istek)), queryFn: () => api.get<HareketlerCevabi>(`/stok/hareketler${sorguMetni(istek)}`) });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   const [indiriliyor, setIndiriliyor] = useState(false);
   const indir = async () => {
     setIndiriliyor(true);

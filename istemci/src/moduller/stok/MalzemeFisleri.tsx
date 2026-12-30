@@ -5,7 +5,7 @@ import type { ListeFisiTuru, LogoFisBilgisi, MalzemeFisiListeSatiri, MalzemeFisl
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Kart, Rozet, Secim, Simge, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { sayfaDegisirkenTut, sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
+import { sayfaDegisirkenTut, sorguMetni, useListeDurumu, useSayfaEsitle } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { stokCsvAlani } from './csv-alani.ts';
 import { LISTE_FISI_ETIKETI, LISTE_FISI_SIMGESI, LISTE_FISI_TURLERI, LOGO_FIS_ETIKETI, LOGO_FIS_SUZGECLERI, LOGO_FIS_TONU, zamanMetni } from './gorunum.ts';
@@ -70,7 +70,7 @@ export function MalzemeFisleri() {
   const { bos, ...suzulen } = liste.sorgu;
   const sorgu = { ...suzulen, ...(bos === 'goster' ? {} : { bosHaric: '1' }) };
   const l = useQuery({ queryKey: anahtarlar.liste('malzeme-fisleri', sorgu), placeholderData: sayfaDegisirkenTut(anahtarlar.liste('malzeme-fisleri', sorgu)), queryFn: () => api.get<MalzemeFisleriCevabi>(`/stok/malzeme-fisleri${sorguMetni(sorgu)}`) });
-  useEffect(() => { if (l.data) liste.sayfaEsitle(l.data.sayfa, liste.sorgu.sayfa); }, [l.data]);
+  useSayfaEsitle(liste, l);
   const sekmeler = [{ anahtar: '' as const, baslik: 'Tümü' }, ...LISTE_FISI_TURLERI.map((t) => ({ anahtar: t, baslik: LISTE_FISI_ETIKETI[t] }))];
   const sutunlar: Sutun<MalzemeFisiListeSatiri>[] = [
     { anahtar: 'no', baslik: 'Belge no', mono: true, sabit: 'sol', hucre: (f) => <Link to={ayrintiYolu(f)}>{f.no}</Link>, csv: (f) => f.no },
