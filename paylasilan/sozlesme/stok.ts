@@ -14,7 +14,7 @@ import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, SON_YAZAN_YERI, TASIMA } from './sevkiyat.ts';
 import { kontrolDoldurma, kontrolMaddesiSemasi } from './sevkiyat-kontrol.ts';
 import { hataliSonrakiYeri, hataliYeri } from './hatali-yeri.ts';
-import { emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
+import { bolmeLotGrubu, emirDurumu, HATALI_KARARLARI, kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -3452,6 +3452,12 @@ export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 // akisAcik: stok.uretim-lotu-akisi ayarı. Kapalıyken de var olan lotlar listelenir (yarım emirler kendi akışıyla biter).
 export const uretimLotlariCevabi = z.object({ akisAcik: z.boolean(), lotlar: z.array(uretimLotuSatiri), sinirda: z.boolean() });
 export type UretimLotlariCevabi = z.output<typeof uretimLotlariCevabi>;
+// 5500: üretim emri sayfası. cokLotlu: işin aynı hâldeki parçası birden çok lotta (bölme penceresi öneri ister). bekleyen: partilerin hâlâ
+// işin lotunda duran payı.
+export const isinLotlariCevabi = z.object({ cokLotlu: z.boolean(), bekleyen: z.array(bolmeLotGrubu) });
+export type IsinLotlariCevabi = z.output<typeof isinLotlariCevabi>;
+export const lotAyirCevabi = isinLotlariCevabi.extend({ acilanKartlar: z.array(acilanKart) });
+export type LotAyirCevabi = z.output<typeof lotAyirCevabi>;
 // 4620 D5: elle bölme. Lotta stoklu tek malzeme varsa malzemeId gerekmez.
 export const uretimLotuBolGovdesi = z.object({ miktar: miktarSemasi, malzemeId: kimlik.optional() });
 export type UretimLotuBolGovdesi = z.input<typeof uretimLotuBolGovdesi>;

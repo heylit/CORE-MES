@@ -86,7 +86,8 @@ export async function fasonYariSatirlari(
       ? await emrinAlabilecekleri(db, p.malzemeId, p.statuId, emirler,
         bu.map((b) => ({ konumId, partiId: b.partiId, partiEmriId: b.partiEmriId, donen: false, kaliteDurumu, serbest: bindenMetin(serbest(b)) })))
       : await kaliteliPaylar(db, { konumId, malzemeId: p.malzemeId, statuId: p.statuId, kaliteDurumu }, emirler, bu.map((b) => ({ partiId: b.partiId, partiEmriId: b.partiEmriId, serbest: serbest(b) })));
-    const sirali = [...alinabilir].sort((x, y) => x.sira - y.sira || Number(kendi.has(y.partiId)) - Number(kendi.has(x.partiId)));
+    const kendiLotu = (partiId: number | null): boolean => bu.some((b) => b.partiId === partiId && b.partiEmriId === a.uretimEmriId);
+    const sirali = [...alinabilir].sort((x, y) => x.sira - y.sira || Number(kendiLotu(y.partiId)) - Number(kendiLotu(x.partiId)) || Number(kendi.has(y.partiId)) - Number(kendi.has(x.partiId)));
     const secim = oncelikliSec(sirali, kalan);
     kalan = secim.eksik;
     l.push(...secim.satirlar.map((x) => ({ ...bu.find((b) => b.partiId === x.partiId)!, pay: bindenMetin(x.miktar) })));

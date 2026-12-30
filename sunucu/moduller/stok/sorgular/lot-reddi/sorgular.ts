@@ -4,7 +4,7 @@ import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
 
 export { LOT_REDDI, LOT_REDDI_KALKTI };
 
-// Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (en eski giriş önce). Emrin partisindeki parça bakiyenin kendisidir;
+// Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (emirlerin ilkinin kendi lotu önce, sonra en eski giriş). Emrin partisindeki parça bakiyenin kendisidir;
 // emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını
 // aşmaz; başka emrin partisi girmez. aile: emrinKonumdakiNeti'ndeki gibi, kardeş kolun fazladan aldığı düşülür.
 const EMRIN_NETI = `WITH e AS (
@@ -20,14 +20,14 @@ export const konumdakiEmirSerbesti = (
   db.sorgu(
     `${EMRIN_NETI}
      SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.m::text AS miktar FROM (
-       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id,
+       SELECT b.id, b.ilk_giris, COALESCE(p.uretim_emri_id = ($3::int[])[1], false) AS kendi, b.malzeme_id, b.parti_id, b.statu_id,
               LEAST(CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(n.m, 0) ELSE b.miktar END,
                     b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                            AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = 'serbest'), 0)) AS m
          FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
          LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti IS NOT DISTINCT FROM b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
         WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
-          AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+          AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.kendi DESC, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // 5383: emirlerin parçasının durduğu ya da geldiği kırmızı satırlar. net: emirlerin satırdaki serbest neti; parça kırmızıya emir yazılmadan çevrildiyse düşmez.
 export interface EmirKirmizisi { malzemeId: number; partiId: number; statuId: number | null; emrinLotu: boolean; net: string }
 export const konumdakiEmirKirmizisi = (

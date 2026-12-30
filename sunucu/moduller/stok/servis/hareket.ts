@@ -37,6 +37,7 @@ import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
 import { eksiKapanisiDenetle, teslimParcasiDenetle } from './geri-alma-engeli.ts';
 import { islenmisParcaNedeni } from './islenmis-parca.ts';
+import { lotunPaylariniAyir } from './bolunen-lot.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kararAlaniKoru, serbestOlmayaniKoru } from './eksi-kalite.ts';
 import { elleGeriAlmayla } from './elle-geri-al.ts';
@@ -184,6 +185,7 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
     const ambalaj = b?.ambalajTur ? { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', uzunluk: null, genislik: null, yukseklik: null, adet: null } : null;
     await bakiyeDegistir(db, { malzemeId, konumId: hedef, partiId: p.partiId, fark: binde(miktar), ilkGiris: b?.ilkGiris ?? null, ambalaj: ambalaj?.olcu === 'ozel' ? null : ambalaj });
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
+    if (lot !== null) await lotunPaylariniAyir(db, kisiId, [p.partiId]);
     return { hareketIdler: [id], onayliEksi };
   });
 }

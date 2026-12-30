@@ -1362,6 +1362,7 @@ export {
   bolunmeAileleri,
   bolunmeAilesi,
   bekleyenHataliKollari,
+  hataliKolKararlari,
   hataliKolKokleri,
   hataliKolTekrarlari,
   hurdaKararlari,
@@ -1463,7 +1464,7 @@ export {
 } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
 import type { AyirmaSonucu } from './emir-olaylari.ts';
-export type { AyirmaSonucu } from './emir-olaylari.ts';
+export type { AyirmaSonucu, BolmeLotSecimi } from './emir-olaylari.ts';
 export {
   adimBittiDinle,
   adimYenidenAcildiDinle,

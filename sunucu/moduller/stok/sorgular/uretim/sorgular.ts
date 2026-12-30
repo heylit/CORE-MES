@@ -1042,7 +1042,7 @@ export const emrinKonumdakiNeti = (
   db.sorgu(
     `WITH e AS (
        SELECT CASE WHEN a.emir = ANY($1::int[]) THEN NULL ELSE x.birim END AS birim, a.parti_id, a.kalite, sum(a.miktar) AS miktar FROM (
-         SELECT h.uretim_emri_id AS emir, h.parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
+         SELECT h.uretim_emri_id AS emir, COALESCE(h.hedef_parti_id, h.parti_id) AS parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
           WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.hedef_konum_id = $2 AND h.malzeme_id = $3 AND h.hedef_statu_id IS NOT DISTINCT FROM $4
          UNION ALL
          SELECT h.uretim_emri_id, h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h
@@ -1396,6 +1396,8 @@ export const ailedenHurdalar = (db: Db, emirler: readonly number[], takas: boole
         AND CASE WHEN $4 THEN h.kaynak_statu_id IS NOT NULL AND right(h.aciklama, length($3)) = $3 ELSE h.kaynak_statu_id IS NULL END
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.id DESC`, [emirler, HURDA_ACIKLAMASI, HURDA_TAKASI, takas]);
+// Payını aşan hurdanın, kardeş partinin artanı beklenirken lotsuz eksiye yazılan çıkışı.
+export const KARDESTEN_BEKLENEN = ' · kardeş partinin artanı bekleniyor';
 // Hatalı parçanın döndüğü adımda sayılan hurdanın çıkışı bu ekle yazılır; eksiz çıkış eski kuralındır, yeri değiştirilmez (5334).
 export const REWORK_HURDASI = ' · rework adımı';
 // İşin sayımdan yazılmış hurda çıkışları, eki taşıyan adımlarda; kalite kararınınkiler girmez. En yeni önce.

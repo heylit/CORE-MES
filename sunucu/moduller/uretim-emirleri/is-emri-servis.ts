@@ -1,4 +1,4 @@
-import type { Db } from '#cekirdek/db.ts';
+import { type Db, kayitNoktasi } from '#cekirdek/db.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { bagliTablolariSay, korumaliSil } from '#cekirdek/kullanim-yerleri.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
@@ -15,7 +15,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { AZAMI_ADIM, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AZAMI_ADIM, type BolmeLotGrubu, type BolmeLotOnerisiCevabi, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { FasonGidisFazlasi } from '#paylasilan/sozlesme/fazla.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
@@ -365,7 +365,7 @@ import {
   kolAdimlariDegistiBildir,
 } from './emir-olaylari.ts';
 import { kurulBekleyenler } from './hatali-kurul.ts';
-import type { FasonHareketiOlayi } from './emir-olaylari.ts';
+import type { BolmeLotSecimi, FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type {
   AdimOnculu,
@@ -2989,13 +2989,18 @@ export interface BolmeRotasi {
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
 }
 
+type LotYazimi = readonly Omit<BolmeLotSecimi, 'emirId'>[];
+type LotOnerisiAl = (gruplar: BolmeLotGrubu[]) => void;
+const lotAlanlari = (lotlar: readonly BolmeLotSecimi[], oneriAl: LotOnerisiAl | undefined): { lotlar?: readonly BolmeLotSecimi[]; oneriAl?: LotOnerisiAl } => ({
+  ...(lotlar.length === 0 ? {} : { lotlar }), ...(oneriAl === undefined ? {} : { oneriAl }),
+});
 export async function partiyiBol(
   db: Db, kullanici: Kullanici, id: number,
   g: {
     adimSira: number; adet: number; surum: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ekAdimlar?: EkAdim[] | undefined;
-    rotaId?: number | undefined;
+    rotaId?: number | undefined; lotlar?: LotYazimi | undefined;
   },
-  rota?: BolmeRotasi,
+  rota?: BolmeRotasi, oneriAl?: LotOnerisiAl,
 ): Promise<{ altEmirId: number; ayriEmir?: boolean }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.bol-birlestir', 'plan.canliya-al']);
   const e = await kilitliUstEmir(db, id);
@@ -3023,7 +3028,7 @@ export async function partiyiBol(
     }
   }
   await kararBeklerkenBolunmez(db, id, await s.isEmirleriGetir(db, [id]), g.adimSira);
-  const altEmirId = await kilitliEmriBol(db, acanId, e, g);
+  const altEmirId = await kilitliEmriBol(db, acanId, e, { ...g, oneriAl });
   const kol = await s.ustEmirBul(db, altEmirId);
   if (kol === null) throw bulunamadi(EMIR_YOK);
   const tipler = await tipKimlikleri(db);
@@ -3041,13 +3046,13 @@ export async function partilereDagit(
   db: Db, kullanici: Kullanici, id: number,
   g: {
     surum: number;
-    partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined; teslim?: string | null | undefined; takvimId?: number | undefined }[];
+    partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined; teslim?: string | null | undefined; takvimId?: number | undefined; lotlar?: LotYazimi | undefined }[];
   },
-  rota?: BolmeRotasi,
+  rota?: BolmeRotasi, oneriAl?: LotOnerisiAl,
 ): Promise<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.bol-birlestir', 'plan.canliya-al']);
   const baglar = await dagitimBaglari(db, id, g.partiler);
-  const { partiEmirleri, ...sonuc } = await dagit(db, kullanici, acanId, id, g, rota);
+  const { partiEmirleri, ...sonuc } = await dagit(db, kullanici, acanId, id, g, rota, oneriAl);
   for (const [i, emirId] of partiEmirleri.entries()) {
     const b = baglar[i]!;
     if (b.takvimId !== null && b.termin !== null && (await s.takvimBagla(db, emirId, b.takvimId, b.termin)) === null) throw bulunamadi(EMIR_YOK);
@@ -3055,6 +3060,23 @@ export async function partilereDagit(
     if (b.teslim !== null && b.teslim !== b.termin && (await s.teslimElleYaz(db, emirId, b.teslim)) === null) throw bulunamadi(EMIR_YOK);
   }
   return sonuc;
+}
+
+// 5500: bölme penceresi hangi partinin hangi lottan alacağını bölmeden önce gösterir. Pay; reçete, fire ve lotların o anki durumuyla stokta
+// hesaplandığı için ikinci bir hesap yazılmaz: bölme denenir ve geri alınır. Reddedilen bölmenin nedeni pencerenin düğmesindedir, öneri boş döner.
+export async function bolmeLotOnerisi(
+  db: Db, kullanici: Kullanici, id: number, g: { dagit: Parameters<typeof partilereDagit>[3] } | { bol: Parameters<typeof partiyiBol>[3] }, rota?: BolmeRotasi,
+): Promise<BolmeLotOnerisiCevabi> {
+  let gruplar: BolmeLotGrubu[] = [], yeniler: number[] = [];
+  const al: LotOnerisiAl = (x) => { gruplar = x; };
+  await kayitNoktasi(db, async () => {
+    if ('dagit' in g) yeniler = (await partilereDagit(db, kullanici, id, g.dagit, rota, al)).altEmirIdleri;
+    else yeniler = [(await partiyiBol(db, kullanici, id, g.bol, rota, al)).altEmirId];
+    throw cakisma('Lot önerisi okundu; bölme geri alındı.');
+  });
+  // Partilerden biri ayrı emir olacaksa sıra tutmaz; malzemesi ayrılmış iş zaten öyle bölünmez.
+  if ('dagit' in g && yeniler.length !== g.dagit.partiler.length) return { gruplar: [] };
+  return { gruplar: gruplar.map((x) => ({ ...x, partiler: x.partiler.map(({ emirId, pay, oneri }) => ({ sira: yeniler.indexOf(emirId), pay, oneri })) })) };
 }
 
 async function dagitimBaglari(
@@ -3117,8 +3139,8 @@ export async function takvimPartilerineDagit(
 
 async function dagit(
   db: Db, kullanici: Kullanici, acanId: number, id: number,
-  g: { surum: number; partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined }[] },
-  rota?: BolmeRotasi,
+  g: { surum: number; partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined; lotlar?: LotYazimi | undefined }[] },
+  rota?: BolmeRotasi, oneriAl?: LotOnerisiAl,
 ): Promise<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean; partiEmirleri: number[] }> {
   const e = await kilitliUstEmir(db, id);
   surumDenetle(e, g.surum);
@@ -3195,7 +3217,7 @@ async function dagit(
   if (altPartiler.length > 0) {
     await emirDagitildiBildir(db, {
       uretimEmriId: e.id, ustKayit: ana.ustKayit, kisiId: acanId,
-      partiler: altPartiler,
+      partiler: altPartiler, ...lotAlanlari(g.partiler.flatMap((p, i) => (p.lotlar ?? []).map((l) => ({ ...l, emirId: partiEmirleri[i]! }))), oneriAl),
     });
   }
   if (anaIptal) {
@@ -3229,7 +3251,7 @@ export async function bolmeDurumu(db: Db, e: UstEmirSatiri, kendi: readonly IsEm
 // kardes (4735): katılacağı adımı kolda bulunmayan yeni kol, bölündüğü kolun kardeşi olur (aynı üst emir, aynı bölünme ve birleşme yeri).
 export async function kilitliEmriBol(
   db: Db, acanId: number, e: UstEmirSatiri,
-  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi; kardes?: boolean; hatali?: boolean; kopyalanan?: { adimlar: readonly IsEmriSatiri[]; adimSira: number } },
+  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkKaynak?: KopyaKaynagi; kardes?: boolean; hatali?: boolean; kopyalanan?: { adimlar: readonly IsEmriSatiri[]; adimSira: number }; lotlar?: LotYazimi | undefined; oneriAl?: LotOnerisiAl | undefined },
 ): Promise<number> {
   const id = e.id;
   const kendi = await s.isEmirleriGetir(db, [id]);
@@ -3246,7 +3268,7 @@ export async function kilitliEmriBol(
   const kolAdedi = g.adet * (parca?.emirId === id && g.hatali !== true ? parca.carpan : 1);
   const altEmirId = await altPartiyiAc(db, acanId, e, g.kopyalanan?.adimlar ?? kendi, { ...g, adimSira: g.kopyalanan?.adimSira ?? g.adimSira, bolunmeSira: g.adimSira, adet: kolAdedi, birlesmeOpNo, parca });
   if ((await s.adetYaz(db, id, parca?.emirId === id ? e.adet : e.adet - g.adet, e.surum)) === null) throw eskiSurum();
-  await emirBolunduBildir(db, { uretimEmriId: id, kolEmirId: altEmirId, adet: kolAdedi, kisiId: acanId, ...(g.hatali === true ? { hatali: true } : {}), ...(g.kardes === true ? { ayrildigiIsEmriId: kendi.find((i) => i.sira === g.adimSira)!.id } : {}) });
+  await emirBolunduBildir(db, { uretimEmriId: id, kolEmirId: altEmirId, adet: kolAdedi, kisiId: acanId, ...(g.hatali === true ? { hatali: true } : {}), ...(g.kardes === true ? { ayrildigiIsEmriId: kendi.find((i) => i.sira === g.adimSira)!.id } : {}), ...lotAlanlari((g.lotlar ?? []).map((l) => ({ ...l, emirId: altEmirId })), g.oneriAl) });
   return altEmirId;
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { enEskiYetenLot, kararNakilleri, lotEldekileri, lotSiniriIhlali, LOTTA_SAYILMIS_YOK, type LotSayimi, type LotSoyuBagi } from './lot-siniri-kurallar.ts';
+import { baskaLottanSayildi, enEskiYetenLot, kararNakilleri, lotEldekileri, lotSiniriIhlali, LOTTA_SAYILMIS_YOK, sayimPaylari, type LotSayimi, type LotSoyuBagi } from './lot-siniri-kurallar.ts';
 
 const A = 1, A2 = 2, A3 = 3, B = 4, C = 5, Y = 6;
 const s = (lotId: number | null, saglam: number, kararBekliyor = 0, hurda = 0, kararNakli = 0): LotSayimi => ({ lotId, saglam, kararBekliyor, hurda, kararNakli });
@@ -101,5 +101,28 @@ describe('karar bekleyenin lotlara dağılımı', () => {
   test('soyu ve eksisi olmayan bekleyen yerinde kalır; karşılanamayan eksi dokunulmaz', () => {
     assert.deepEqual(kararNakilleri([s(A, 0, 4), s(B, 0, 3)], []), []);
     assert.deepEqual(kararNakilleri([s(A, 0, -1)], []), []);
+  });
+});
+
+describe('sayımın lotlara payı', () => {
+  const a = (id: number, eldeki: number) => ({ id, eldeki });
+  const paylar = (adaylar: { id: number; eldeki: number }[], adet: number) => sayimPaylari(adaylar, adet).map((p) => [p.aday.id, p.adet]);
+  test('ilk aday yetiyorsa sayım bütünüyle onundur', () => { assert.deepEqual(paylar([a(A, 5), a(B, 4)], 5), [[A, 5]]); });
+  test('fazlası sıradaki lotlardan', () => { assert.deepEqual(paylar([a(A, 4), a(B, 3), a(C, 5)], 9), [[A, 4], [B, 3], [C, 2]]); });
+  test('hiçbirinin karşılamadığı ilk adayda kalır', () => { assert.deepEqual(paylar([a(A, 4), a(B, 3)], 9), [[A, 6], [B, 3]]); });
+  test('ilk adayda parça yoksa payı sıfırdır ama yazılır', () => { assert.deepEqual(paylar([a(A, 0), a(B, 4)], 3), [[A, 0], [B, 3]]); });
+  test('eksideki aday parça vermez', () => { assert.deepEqual(paylar([a(A, -2), a(B, 1)], 2), [[A, 1], [B, 1]]); });
+  test('ileti öteki lotun kartını söyler', () => {
+    assert.match(baskaLottanSayildi('UL-1', [{ lotNo: 'UL-1-B', adet: 4 }], true), /4 parça UL-1-B lotundan sayıldı.*UL-1-B kartını okutun/);
+    assert.match(baskaLottanSayildi('UL-1', [{ lotNo: 'UL-1-B', adet: 1 }], false), /1 parça UL-1-B lotundan düşüldü/);
+  });
+});
+
+describe('bölünerek giden sayım', () => {
+  test('partilere geçen adet ret metninde yazar', () => {
+    const e = lotEldekileri([s(A, 9)], [bolme(A, B, 5), bolme(A, C, 4)]);
+    assert.deepEqual([e.eldeki(A, 'saglam'), e.eldeki(B, 'saglam'), e.eldeki(C, 'saglam'), e.bolunen(A), e.bolunen(B)], [0, 5, 4, 9, 0]);
+    assert.match(lotSiniriIhlali(0, 1, e.bolunen(A)) ?? '', /^9 parça partilere ayrıldı; bu lotta düşülebilecek 0 parça var/);
+    assert.equal(lotSiniriIhlali(5, 5, 4), null);
   });
 });

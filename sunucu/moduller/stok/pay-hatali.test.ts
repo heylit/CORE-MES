@@ -134,14 +134,67 @@ describe('5247 kararı bekleyen hatalı parça kimin (gerçek PostgreSQL)', { ti
     await bosMakineye(altEmirId, x.ist[1]!.id);
     await basla(altEmirId, null);
     const g = await ayir(altEmirId, { adet: 1 });
-    const isin = ['iş B B OP10 serbest 1', 'iş B B OP20 serbest 3'];
-    assert.deepEqual(await paylar(), [...isin, 'yeni kol B B OP10 serbest 3', 'yeni kol B H OP10 karar_bekliyor 1']);
+    // Kolun payı bölmede kendi lotuna geçmiştir (5500): hatalı onun lotunu böler, ana işin lotu değişmez.
+    const isin = ['iş B A OP10 serbest 1', 'iş B A OP20 serbest 3'], kolun = 'yeni kol B C OP10 serbest 3';
+    assert.deepEqual(await paylar(), [...isin, kolun, 'yeni kol B H OP10 karar_bekliyor 1']);
     await karar(g.kayit, k);
-    const sonra = { hurda: [], kabul: ['iş B C OP20 serbest 1'], red: ['iş B H OP10 red 1'] }[k];
-    assert.deepEqual(await paylar(), [...isin, 'yeni kol B B OP10 serbest 3', ...sonra].sort());
+    const sonra = { hurda: [], kabul: ['iş B D OP20 serbest 1'], red: ['iş B H OP10 red 1'] }[k];
+    // Reddedilen parçanın lotu, süren partinin numarasındadır; ekran onu parti bitene kadar partide gösterir.
+    assert.deepEqual(await paylar(k !== 'red'), [...isin, kolun, ...sonra].sort());
     await say(altEmirId, 3);
     await bitir(altEmirId);
-    assert.deepEqual(await paylar(), ['iş B B OP10 serbest 1', 'iş B B OP20 serbest 6', ...sonra].sort());
+    assert.deepEqual(await paylar(), [...isin, 'iş B C OP20 serbest 3', ...sonra].sort());
+  });
+
+  // Akışlı birleşme operasyonu partiyi beklemez: kabul edilen parça, parti sürerken ana işte sayılır.
+  for (const k of ['kabul', 'sartli_kabul'] as const) test(`süren partide bulunan hatalı parça ${k} edilince ana işin akışlı operasyonunda sayılır`, async () => {
+    const { x, h } = await hataliIs();
+    await karar(h.kayit, 'hurda');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE uretim_emri_id = $1 AND op_no = 30", [x.e]);
+    const { surum } = (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [x.e]))!;
+    const { altEmirId } = await tamam(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(x.e)}/bol`, { adimSira: 2, adet: 4, surum, birlesmeOpNo: 30 }));
+    await bosMakineye(altEmirId, x.ist[1]!.id);
+    await basla(altEmirId, null);
+    const g = await ayir(altEmirId, { adet: 1 });
+    await karar(g.kayit, k);
+    const yoldaki = await o().sahip.sorgu<Parameters<typeof al>[0] & { e: number }>("SELECT id, surum, miktar::text, uretim_emri_id AS e FROM stok_teslim WHERE malzeme_id = $1 AND durum = 'yolda'", [x.hm]);
+    assert.deepEqual(yoldaki.map((t) => [t.e, Number(t.miktar)]), [[x.e, 1]], 'sonraki operasyona ana işin adıyla gider');
+    await al(yoldaki[0]!);
+    await say(x.e, 1);
+    await bitir(x.e);
+    await basla(x.e, null);
+    await say(x.e, 1);
+    const kalan = await o().sahip.sorgu<{ op: string | null; m: number }>(
+      `SELECT s.ad AS op, sum(b.miktar)::float8 AS m FROM stok_bakiye b LEFT JOIN recete_rota_statu s ON s.id = b.statu_id WHERE b.konum_id = $1 AND b.miktar <> 0 GROUP BY 1`, [x.ist[2]!.konum]);
+    assert.deepEqual(kalan, [{ op: null, m: 1 }], 'gelen parça sayıldı, eksi yok');
+  });
+
+  for (const k of ['kabul', 'sartli_kabul'] as const) test(`süren partide bulunan hatalı parça ${k} edilince ana iş, operasyonunu bitirse de kendi sağlam parçalarını taşır ve hepsini sayar`, async () => {
+    const { x, h } = await hataliIs();
+    await karar(h.kayit, 'hurda');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE uretim_emri_id = $1 AND op_no = 30", [x.e]);
+    const { surum } = (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [x.e]))!;
+    const { altEmirId } = await tamam(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(x.e)}/bol`, { adimSira: 2, adet: 4, surum, birlesmeOpNo: 30 }));
+    await bosMakineye(altEmirId, x.ist[1]!.id);
+    await basla(altEmirId, null);
+    const g = await ayir(altEmirId, { adet: 1 });
+    await karar(g.kayit, k);
+    const yoldaki = await o().sahip.sorgu<Parameters<typeof al>[0] & { e: number }>("SELECT id, surum, miktar::text, uretim_emri_id AS e FROM stok_teslim WHERE malzeme_id = $1 AND durum = 'yolda'", [x.hm]);
+    assert.deepEqual(yoldaki.map((t) => [t.e, Number(t.miktar)]), [[x.e, 1]], 'sonraki operasyona ana işin adıyla gider');
+    await al(yoldaki[0]!);
+    await say(x.e, 1);
+    const isinki = () => o().sahip.sorgu<{ id: number; lotNo: string; st: number; m: number }>(
+      `SELECT r.id, r.lot_no AS "lotNo", b.statu_id AS st, sum(b.miktar)::float8 AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+         JOIN recete_rota_statu s ON s.id = b.statu_id WHERE r.uretim_emri_id = $1 AND b.konum_id = $2 AND b.miktar > 0 AND s.ad LIKE '%20%' GROUP BY 1, 2, 3`, [x.e, x.ist[1]!.konum]);
+    assert.deepEqual((await isinki()).map((l) => l.m), [4], 'ana iş dört sağlamını saydı');
+    await bitir(x.e);
+    const kalani = await isinki();
+    assert.deepEqual(kalani.map((l) => l.m), [4], 'operasyon bitince ana işin sağlamı süren partiye geçmez');
+    await tasi(x, { id: kalani[0]!.id, lotNo: kalani[0]!.lotNo }, 4, x.ist[1]!, x.ist[2]!, kalani[0]!.st);
+    await basla(x.e, null);
+    await say(x.e, 5);
+    const eksi = await o().sahip.sorgu("SELECT 1 FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0", [x.hm]);
+    assert.equal(eksi.length, 0, 'dört kendi parçası ve kabul edilen parça sayıldı, eksi yok');
   });
 
   for (const k of ['hurda', 'red'] as const) test(`rework kolunun parçası rework adımında yeniden hatalı çıkar: karara kadar kolun kalır; ${k}`, async () => {

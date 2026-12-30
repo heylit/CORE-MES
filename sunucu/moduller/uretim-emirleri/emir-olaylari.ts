@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // Emir bitti ve fason hareketi olayları (kart #1310): sevkiyat ve stok bu modülü okur; bu modül onları ithal etseydi modüller
 // döngüye girerdi. Bu yüzden dinleyici kendini kaydeder (sayim-olayi.ts ile aynı kalıp). Olay komutla aynı işlemde verilir;
@@ -50,7 +51,11 @@ export interface EmirDagitildiOlayi {
   ustKayit: boolean;
   partiler: readonly { emirId: number; adet: number }[];
   kisiId: number;
+  // 5500: planlamacının seçtiği lotlar; oneriAl yalnız denenip geri alınan bölmede vardır, stok kimin hangi lottan aldığını buna yazar.
+  lotlar?: readonly BolmeLotSecimi[];
+  oneriAl?: (gruplar: BolmeLotGrubu[]) => void;
 }
+export interface BolmeLotSecimi { emirId: number; lotId: number; malzemeId: number; statuId: number | null; adet: string }
 
 // 4641 D2: emir bölündü (planlamanın bölmesi ya da hatalı parça kolu; kilitliEmriBol). Kola giden parçalar üst emrin bölünmeden önceki
 // adımlarından geçmiştir: stok, kolun ilk adımının girdi payını üstün ayrılanından kola taşır. Bölmeyle aynı işlemdedir.
@@ -64,6 +69,9 @@ export interface EmirBolunduOlayi {
   ayrildigiIsEmriId?: number;
   // Kol hatalı parça için açıldı.
   hatali?: true;
+  // Dağıtma olayındaki gibi (5500).
+  lotlar?: readonly BolmeLotSecimi[];
+  oneriAl?: (gruplar: BolmeLotGrubu[]) => void;
 }
 
 // 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; katılma planı kurulunca (geri) kol onları yeniden bırakır. Stok, yalnız

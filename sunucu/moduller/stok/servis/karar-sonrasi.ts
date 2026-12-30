@@ -4,7 +4,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { HataliSonrakiYeri } from '#paylasilan/sozlesme/hatali-yeri.ts';
 import type { HataliGonderCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonlar } from '../../istasyonlar/disari.ts';
-import { araAdimKokleri, type EmirAdimIstasyonu, emirAdimlari, emirlerinAdimIstasyonlari, type HataliKaydiKarari, isEmriOzeti, type KararIlerletici, reworkGonderimineKilitle } from '../../uretim-emirleri/disari.ts';
+import { araAdimKokleri, type EmirAdimIstasyonu, emirAdimlari, emirlerinAdimIstasyonlari, emrinBirlesmisKollari, type HataliKaydiKarari, isEmriOzeti, type KararIlerletici, reworkGonderimineKilitle } from '../../uretim-emirleri/disari.ts';
 import { kararTeslimKimligi, kalemAnahtari, type PayKalemi, sayimdanCikan } from '../hatali-pay-kurallar.ts';
 import { adimdanSonraki, bindenMetin, eklenenAdiminKoku, eklenenAdimlarsiz } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -124,7 +124,10 @@ async function kabulParcasiniYolla(db: Db, g: KararSonrasiIstegi, y: KabulYolu, 
   const adimEmri = (await isEmriOzeti(db, s.id))!.uretimEmriId;
   // Kalan operasyonları kol yapacaksa parça onun lotuyla ilerler: üst işin lotu kolun sayımında geçmez, sayım parçayı kalitesiyle bulamaz.
   // Malzemesi bölünmeden verilen partide lot üst işte kalır; şartlı parçanın kalitesi orada da kaybolurdu.
-  const kolunLotu = adimEmri !== lot.uretimEmriId && (adimEmri === y.hedefEmirId || (g.karar === 'sartli_kabul' && y.uretimEmriId !== lot.uretimEmriId));
+  // İşe katılmış partinin lotu işte de sayılır; parça onda kalır. Süren partide bulunan parça ise partiyi beklemeden katıldığı işte sayılır, onun lotuna geçer.
+  const katilmamis = async (is: number): Promise<boolean> => !(await emrinBirlesmisKollari(db, is)).includes(lot.uretimEmriId);
+  const kolunLotu = adimEmri !== lot.uretimEmriId && (adimEmri === y.hedefEmirId || (adimEmri !== y.uretimEmriId && await katilmamis(adimEmri))
+    || (g.karar === 'sartli_kabul' && y.uretimEmriId !== lot.uretimEmriId && await katilmamis(y.uretimEmriId)));
   const gidenler: { duran: Duran; giden: GidenLot | null }[] = [];
   for (const x of d.duran) gidenler.push({ duran: x, giden: kolunLotu ? await gidenLot(db, g.kisiId, lot.id, x, adimEmri) : null });
   const kartlar = gidenler.flatMap((x) => (x.giden === null ? [] : [x.giden.lotNo]));

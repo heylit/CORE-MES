@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { adimDurumu } from './adim-durumu.ts';
-import { uretimEmriAc } from './disari.ts';
+import { adimBittiDinle, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   adimliAyrinti, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, adimOnculBilgileri, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
@@ -136,7 +136,11 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     const ilk = await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 6, bekleyen: 4 }));
     assert.deepEqual([ilk, await durum(gkkId)], [{ adimId: gkkId, kapandi: false, acikKaldi: null }, 'calisiyor']);
     // Fason tamamlanınca Kalite Merkezi dinleyicisi aynı karar yolunu çağırır (bekleyen 0): dış GKK adımı da kapanır.
-    await tx((db) => fasonTamamla(db, yonetici, e.id, fasonId));
+    // Kalitenin kapattığı adım da bittiğini bildirir: bölünen işin lotu buna bakar.
+    const biten: number[] = [];
+    const birak = adimBittiDinle(async (_db, olay) => { biten.push(olay.isEmriId); });
+    try { await tx((db) => fasonTamamla(db, yonetici, e.id, fasonId)); } finally { birak(); }
+    assert.equal(biten.filter((id) => id === gkkId).length, 1, JSON.stringify(biten));
     assert.equal(await durum(gkkId), 'tamam');
     assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 9, bekleyen: 0 })), { adimId: null, kapandi: false, acikKaldi: null }, 'kapanan adım yeniden aranmaz');
     await tx((db) => emirBaslat(db, yonetici.id, e.id, undefined, sonId));

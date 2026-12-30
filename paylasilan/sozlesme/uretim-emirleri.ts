@@ -626,6 +626,20 @@ export const partilereDagitCevabi = z.object({
   emir: z.lazy(() => adimliEmirAyrintisi), altEmirIdleri: z.array(KIMLIK), ayriEmirIdleri: z.array(KIMLIK), anaIptal: z.boolean(),
 });
 
+// 5500: bölünen işin aynı malzeme ve hâldeki parçası birden çok üretim lotundaysa hangi partinin hangi lottan alacağı. oneri, lotlarla aynı
+// sıradadır. statuId ve hal hammaddede null.
+export const bolmeLotGrubu = z.object({
+  malzemeId: KIMLIK, statuId: KIMLIK.nullable(), kod: z.string(), hal: z.string().nullable(), birim: z.string().nullable(),
+  lotlar: z.array(z.object({ lotId: KIMLIK, lotNo: z.string(), yer: z.string(), bosta: ondalikMetinSemasi })),
+  partiler: z.array(z.object({ emirId: KIMLIK, emirNo: z.string().nullable(), pay: ondalikMetinSemasi, oneri: z.array(ondalikMetinSemasi) })),
+});
+export type BolmeLotGrubu = z.output<typeof bolmeLotGrubu>;
+// Bölme penceresinin önerisi: istenen bölme denenir ve geri alınır, bu yüzden partilerin kimliği yoktur; sıra istektekidir.
+export const bolmeLotOnerisiCevabi = z.object({
+  gruplar: z.array(bolmeLotGrubu.extend({ partiler: z.array(z.object({ sira: z.number().int().nonnegative(), pay: ondalikMetinSemasi, oneri: z.array(ondalikMetinSemasi) })) })),
+});
+export type BolmeLotOnerisiCevabi = z.output<typeof bolmeLotOnerisiCevabi>;
+
 // 4323 D3b: Bölme penceresinin varsayılan partileri: emrin sipariş kaleminin teslim takvimi (2+ satır, açık emre bağlı satır yok, tam adet).
 export const takvimPartileriCevabi = z.object({
   partiler: z.array(z.object({ takvimId: KIMLIK, adet: z.number().int().positive(), termin: tarihSemasi })),
@@ -752,6 +766,10 @@ export const ekAdimSemasi = z.object({
   aciklama: z.string().trim().max(300).nullish().transform((d) => (d ? d : null)),
 }).strict();
 
+// 5500: partinin her lottan alacağı; verilmezse en eski lottan başlanır.
+const partiLotlari = z.array(z.object({
+  lotId: KIMLIK, malzemeId: KIMLIK, statuId: KIMLIK.nullable(), adet: ondalikMetinSemasi,
+}).strict()).max(200, 'Bir parti için en çok 200 lot satırı girilir.').optional();
 // Parti bölme (kullanıcı kararları A, PB-K2..K4): bölünen adım ve sonrakiler başlamamışsa önceki adımlar bitmeden de bölünür.
 // birlesmeOpNo verilirse kol o adıma kadar yürür, o adım ve sonrası üstte yapılır; ekAdimlar kola rework, tamir ya da ek adım koyar.
 export const partiBolGovdesi = z.object({
@@ -763,6 +781,7 @@ export const partiBolGovdesi = z.object({
   // farklıysa ayrı emir olarak açılır.
   rotaId: KIMLIK.optional(),
   ekAdimlar: z.array(ekAdimSemasi).max(AZAMI_ADIM, `Bir kola en çok ${AZAMI_ADIM} adım eklenir.`).optional(),
+  lotlar: partiLotlari,
 }).strict();
 // 4282: partilere bölmede emrin bütün (üretilmemiş) adedi tek istekte 2-20 partiye dağıtılır; toplamı sahibi denetler.
 export const AZAMI_DAGITIM_PARTISI = 20;
@@ -778,8 +797,11 @@ export const partilereDagitGovdesi = z.object({
     teslim: tarihSemasi.nullable().optional(),
     // 4323 D3b: siparişin teslim takvimi satırı; parti o satırın adedi kadardır, satıra ve terminine bağlanır.
     takvimId: KIMLIK.optional(),
+    lotlar: partiLotlari,
   }).strict()).min(2, 'En az 2 parti girin.').max(AZAMI_DAGITIM_PARTISI, `En çok ${String(AZAMI_DAGITIM_PARTISI)} parti girilir.`),
 }).strict();
+export const bolmeLotOnerisiGovdesi = z.union([z.object({ dagit: partilereDagitGovdesi }).strict(), z.object({ bol: partiBolGovdesi }).strict()]);
+export type BolmeLotOnerisiGovdesi = z.input<typeof bolmeLotOnerisiGovdesi>;
 export const ekAdimGovdesi = ekAdimSemasi.extend({ surum: surumSemasi }).strict();
 
 // Rotasız emir (B13, kullanıcı kararı 14.10.2026): malzemeli emir rota seçmeden açılır, adımları sonradan Reçete ve Rota'da eklenir.

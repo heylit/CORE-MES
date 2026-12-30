@@ -1,9 +1,11 @@
 import { type Db } from '#cekirdek/db.ts';
+import type { BolmeLotGrubu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { type BolmeLotSecimi, emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { elleHamPaylastir, tamBolunenler } from './elle-payi.ts';
+import { lotSecimi, partiPaylariniAyir } from './bolunen-lot.ts';
 import { isPayiniDevret } from './pay.ts';
 import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
@@ -22,9 +24,12 @@ async function anadaKalanlar(db: Db, ustKayit: boolean, parti: { emirId: number;
 // 4282: emir partilere dağıtılınca ayrılanı partilere adet oranında geçer (ana emir, başlamış olsa da, hammadde ayrılanı tutmaz: sayılan
 // adedinin malzemesi büyük ölçüde tüketilmiştir; Risk N1). Bekleme isteği (gelen malzemeyi bekleyen emir) her partiye kopyalanır, üst
 // kayıtta kalmaz. Dağıtımla aynı işlemdedir; kayıt "Partilere dağıtıldı" nedeniyle yazılır.
-export async function emirDagitildiYansit(
-  db: Db, olay: { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number; adet: number }[]; kisiId: number },
-): Promise<void> {
+interface DagitildiOlayi { uretimEmriId: number; ustKayit: boolean; partiler: readonly { emirId: number; adet: number }[]; kisiId: number; lotlar?: readonly BolmeLotSecimi[]; oneriAl?: (g: BolmeLotGrubu[]) => void }
+export async function emirDagitildiYansit(db: Db, olay: DagitildiOlayi): Promise<void> {
+  await ayrilaniDagit(db, olay);
+  await partiPaylariniAyir(db, { uretimEmriId: olay.uretimEmriId, kisiId: olay.kisiId, bolme: true, yeniler: olay.partiler.map((p) => p.emirId), ...lotSecimi(olay) });
+}
+async function ayrilaniDagit(db: Db, olay: DagitildiOlayi): Promise<void> {
   const bekliyordu = (await sorgular.rezerveIsteyenEmirler(db)).includes(olay.uretimEmriId);
   if (bekliyordu) {
     for (const p of olay.partiler) await sorgular.emirRezerveIstegiYaz(db, p.emirId, olay.kisiId);
