@@ -565,7 +565,7 @@ describe('Satış siparişi ayrıntısı', () => {
     const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
     const tablo = await within(pencere).findByRole('table', { name: 'Kalem 1 · DNM-001 · 100 adet alt parçaları' });
     expect(['DNM-041', 'DNM-042', 'DNM-043'].map((k) => karsilama(tablo, k).value)).toEqual(['stok', 'uret', 'uret']);
-    expect(within(tablo).getByText('12 öteki işlere')).toBeTruthy();
+    expect(within(tablo).getByText('öteki işler 12 bekliyor')).toBeTruthy();
     expect(within(tablo).getByText('400')).toBeTruthy();
     fireEvent.change(karsilama(tablo, 'DNM-042'), { target: { value: 'stok' } });
     expect(within(tablo).getByText('170 eksik')).toBeTruthy();
@@ -583,6 +583,7 @@ describe('Satış siparişi ayrıntısı', () => {
     fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Siparişi onayla' })).findByRole('button', { name: 'Onayla, proje ve 2 emri aç' }));
     const sonuc = await screen.findByRole('dialog', { name: 'Sipariş onaylandı' });
     expect(within(sonuc).getByRole('listitem').textContent).toBe(uyari);
+    expect(screen.queryByText('Sipariş onaylandı; proje ve emirler açıldı.')).toBeNull();
     fireEvent.click(within(sonuc).getAllByRole('button', { name: 'Kapat' }).at(-1)!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sipariş onaylandı' })).toBeNull());
   });
@@ -598,6 +599,23 @@ describe('Satış siparişi ayrıntısı', () => {
     fireEvent.change(karsilama(pencere, 'DNM-042'), { target: { value: 'stok' } });
     expect(within(pencere).queryByText('Emre giremez')).toBeNull();
     expect(within(pencere).getByText('70 eksik')).toBeTruthy();
+  });
+
+  it('5666: bir parça emre giremezse ötekiler "Üretilmeyecek" ve eksik adetle yazar; engelli parça stoktan seçilince yine üretilir', async () => {
+    const engelli = { ...ALTLI, satirlar: [{ ...ACILIS_SATIRI, altParcalar: { ileti: null, dugumler: [dugum('0.1', 42, 1), dugum('0.1.1', 43, 1), { ...dugum('0.2', 41, 2), dugum: null, engel: 'rotası yürürlükte değil' }] } }] };
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, engelli) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    const yol = /Bu parçayı "Stoktan" yaparsanız ötekiler bu emirde üretilir\.$/;
+    expect(await within(pencere).findByText(yol)).toBeTruthy();
+    // 41: 200 gerekli, 100 serbest; 42: 100 gerekli, 30 serbest. 43 üst parçasıyla birlikte üretilmez, stoktan da beklenmez.
+    expect(within(pencere).getAllByText('Üretilmeyecek')).toHaveLength(2);
+    expect(within(pencere).getAllByText(/ eksik$/).map((x) => x.textContent)).toEqual(['100 eksik', '70 eksik']);
+    fireEvent.change(karsilama(pencere, 'DNM-041'), { target: { value: 'stok' } });
+    expect(within(pencere).queryByText('Üretilmeyecek')).toBeNull();
+    expect(within(pencere).queryByText(yol)).toBeNull();
+    expect(within(pencere).getAllByText(/ eksik$/).map((x) => x.textContent)).toEqual(['100 eksik']);
   });
 
   it('3272: onaylı siparişin "Proje ve emirler" kartı açılmış emirleri, rota bekleyeni ve atlananı gösterir; emir no sondan kısalır', async () => {
@@ -1387,6 +1405,7 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: '1 emri aç' }));
     const sonuc = await screen.findByRole('dialog', { name: 'Emirler açıldı' });
     expect(within(sonuc).getByRole('listitem').textContent).toBe('Kalem 1: DNM-041 stoktan karşılanacak, 100 adet eksik.');
+    expect(screen.queryByText(/^1 emir açıldı\. Kalem 1/)).toBeNull();
     expect(yazmalar(istekler)[0]!.govde).toEqual({ altParcaSecimleri: [{ kalemId: 50, partiId: null, malzemeNo: 41, secim: 'stok' }] });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Eksik emirleri aç' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Emirler açıldı' })).toBeTruthy();

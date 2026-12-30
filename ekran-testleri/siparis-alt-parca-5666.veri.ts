@@ -50,6 +50,8 @@ export const siparis = (id: number, durum: 'taslak' | 'onayli') => siparisAyrint
 export const ONAY_UYARILARI = [
   'Kalem 1: ORN-KOL-012 stoktan karşılanacak, 50 adet eksik.',
   'Kalem 2: ORN-KPK-014 alt parçası emre eklenemedi: rotası yürürlükte değil.',
+  'Kalem 2: ORN-GOV-011 stoktan karşılanacak, 7 adet eksik.',
+  'Kalem 2: ORN-KPK-014 stoktan karşılanacak, 8 adet eksik.',
 ];
 
 // Emir sayfasındaki "Alt parçaları ekle": engelsiz ve nedeni yazan iki hâl.

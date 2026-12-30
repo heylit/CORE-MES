@@ -104,7 +104,7 @@ export async function altParcaEklemeyeHazirla(
   if (engel !== null) throw cakisma(`${engel} Alt parçalar eklenemez.`);
   const { sonuc: x } = await karar(db, a, kalem.sira, true, g.secimler);
   if (x.rota?.revizyonId == null || x.karar === null) throw cakisma(ALT_PARCA_GEREKMIYOR);
-  if (!x.karar.cokKatmanli) throw gecersiz(x.karar.engeller.length > 0 ? x.uyarilar.join(' ') : ALT_PARCA_SECILMEDI);
+  if (!x.karar.cokKatmanli) throw gecersiz(x.karar.engeller.length > 0 ? x.uyarilar.slice(0, x.karar.engeller.length).join(' ') : ALT_PARCA_SECILMEDI);
   for (const i of await s.isEmirleriGetir(db, [emirId])) await bekleyeniSil(db, i.id);
   return { revizyonId: x.rota.revizyonId, malzemeNo: a.malzemeNo, emirTuru: a.e.emirTuru, stoktanDugumler: [...x.karar.stoktanDugumler], uyarilar: x.uyarilar };
 }

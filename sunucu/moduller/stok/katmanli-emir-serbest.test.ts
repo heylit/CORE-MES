@@ -33,6 +33,28 @@ describe('çok katmanlı emir: serbest stok, fason ve eksik parça (lot akışı
     assert.deepEqual(l, [11, 11, 11, 11, 11]);
   });
 
+  test('siparişi için üretilip sevk bekleyen parça serbest sayılmaz; üretildikçe düşer, gönderilince iki kez düşülmez', async () => {
+    const k = await kur(9);
+    const [a, b] = await takvimeDagit(k, [3, 6]);
+    const goz = await t.depoGozu();
+    await olur(t.istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: k.urun, miktar: '5', konumId: goz }] }));
+    const bak = async () => { const x = (await t.tx((db) => yeniIseSerbest(db, [k.urun], {}))).get(k.urun)!; return [x.serbest, x.bekleyen]; };
+    const uret = async (e: number, q: number): Promise<void> => {
+      await ver(k, e, q);
+      for (const [op, n] of [[1010, q], [1020, q], [2010, q * 2], [2020, q * 2]] as const) await t.say(e, n, 0, op);
+      await t.say(e, q, 0, 10); await t.say(e, q, 0, 20);
+    };
+    assert.deepEqual(await bak(), [5, 0], 'üretilmemiş kalem stoktan beklemez');
+    await uret(a, 3);
+    assert.deepEqual(await bak(), [5, 3]);
+    await uret(b, 6);
+    assert.deepEqual(await bak(), [5, 9]);
+    // Biten partinin sevk kalemi kendiliğinden açılmıştır; depodan çıkışı yazılır.
+    await sh().sorgu("UPDATE sevkiyat_bekleyen SET adet = 3, tasima = 'firma', serbest_zamani = now(), depo_zamani = now(), depo_kisi_id = $2 WHERE kaynak = 'urun' AND uretim_emri_id = $1", [a, t.yonetici()]);
+    await sh().sorgu('UPDATE stok_bakiye SET miktar = miktar - 3 WHERE malzeme_id = $1 AND miktar = 5', [k.urun]);
+    assert.deepEqual(await bak(), [5, 6]);
+  });
+
   test('stoktan beklenen parça gelmeden montaj sayılmaz, ileti parçayı söyler; gelince sürer', async () => {
     const k = await kur(9, true);
     await koy(k, k.id, k.ham[1], 18);

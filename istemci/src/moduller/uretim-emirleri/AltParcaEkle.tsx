@@ -78,7 +78,7 @@ function AltParcaEklePenceresi({ emir, durum, kapat }: { emir: Pick<Emir, 'id' |
       )}
     >
       <div className="tc-sp-yigin">
-        <p>{`${emir.emirNo}: adımlar yürürlükteki rotayla yeniden kurulur (${durum.revizyon.ad} · Rev ${durum.revizyon.harf}). Bu emir bir daha elle bölünmez ve birleştirilmez.`}</p>
+        <p>{`${emir.emirNo}: adımlar yürürlükteki rotayla yeniden kurulur (${durum.revizyon.ad} · Rev ${durum.revizyon.harf}).`}</p>
         <AltParcaBolumu cevap={cevap} secimler={secimler} degistir={secimlerYaz} kilitli={ekle.isPending} />
         {ekle.isError && <p className="tc-sp-hata" role="alert">{hataIletisi(ekle.error, 'Alt parçalar eklenemedi.')}</p>}
       </div>

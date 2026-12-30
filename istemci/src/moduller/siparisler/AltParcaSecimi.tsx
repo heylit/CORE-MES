@@ -32,6 +32,13 @@ export function secimGovdesi(c: AltParcaliCevap | undefined, secimler: AltParcaS
   return l.length === 0 ? {} : { altParcaSecimleri: l };
 }
 
+// Engelli parça stoktan karşılanırsa ötekiler yine bu emirde üretilebilir; üretilecek başka parça yoksa söylenecek yol da yoktur.
+const cikisYolu = (k: KalemKarari): string => {
+  const engelli = new Set(k.engeller.map((x) => x.malzemeNo));
+  if (!k.parcalar.some((p) => p.uretilmez && !engelli.has(p.malzemeNo))) return '';
+  return ` ${engelli.size > 1 ? 'Bu parçaları' : 'Bu parçayı'} "Stoktan" yaparsanız ötekiler bu emirde üretilir.`;
+};
+
 const sayi = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 
 export function AltParcaBolumu({ cevap, secimler, degistir, kilitli }: {
@@ -46,7 +53,7 @@ export function AltParcaBolumu({ cevap, secimler, degistir, kilitli }: {
     <section className="tc-sp-altparca" aria-label="Alt parçalar">
       <div>
         <b>Alt parçalar</b>
-        <p className="tc-sp-soluk">Serbest stok yetiyorsa stoktan, yetmiyorsa bu emirde üretilir. İsterseniz değiştirin.</p>
+        <p className="tc-sp-soluk">Serbest stok yetiyorsa stoktan, yetmiyorsa bu emirde üretilir. İsterseniz değiştirin. Alt parçasını da üreten emir sonradan elle bölünmez, birleştirilmez ve bir kısmı fasona gönderilmez.</p>
       </div>
       {acilamayan.map((s) => (
         <p key={emirAnahtari(s)} className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">{`Kalem ${String(s.kalemSira)}: alt parçalar emre eklenemez (${s.altParcalar!.ileti!}). Emir yalnız ürünün kendi adımlarıyla açılır.`}</p>
@@ -65,7 +72,7 @@ export function AltParcaBolumu({ cevap, secimler, degistir, kilitli }: {
             />
             {karar.engeller.length > 0 && (
               <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
-                {`${karar.engeller.map((x) => `${adi(x.malzemeNo)}: ${x.engel}`).join('; ')}. Bu emir yalnız ürünün kendi adımlarıyla açılır, alt parçalarının hepsi stoktan beklenir.`}
+                {`${karar.engeller.map((x) => `${adi(x.malzemeNo)}: ${x.engel}`).join('; ')}. Bu emir yalnız ürünün kendi adımlarıyla açılır, alt parçaları stoktan beklenir.${cikisYolu(karar)}`}
               </p>
             )}
           </div>
@@ -96,7 +103,7 @@ function sutunlar(
         return (
           <span className="tc-sp-takvim-hucre">
             <span>{sayi(p.serbest)}</span>
-            {bekleyen > 0 && <span className="tc-sp-soluk">{`${sayi(bekleyen)} öteki işlere`}</span>}
+            {bekleyen > 0 && <span className="tc-sp-soluk">{`öteki işler ${sayi(bekleyen)} bekliyor`}</span>}
           </span>
         );
       },
@@ -113,8 +120,8 @@ function sutunlar(
               <option value="uret">Bu emirde üret</option>
               <option value="stok">Stoktan</option>
             </select>
+            {p.uretilmez && <Rozet ton="uyari">{karar.engeller.some((x) => x.malzemeNo === p.malzemeNo) ? 'Emre giremez' : 'Üretilmeyecek'}</Rozet>}
             {p.eksik > 0 && <Rozet ton="uyari">{`${sayi(p.eksik)} eksik`}</Rozet>}
-            {p.secim === 'uret' && karar.engeller.some((x) => x.malzemeNo === p.malzemeNo) && <Rozet ton="uyari">Emre giremez</Rozet>}
           </span>
         )),
     },

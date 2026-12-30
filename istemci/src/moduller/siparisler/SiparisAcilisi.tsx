@@ -119,9 +119,9 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparis.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
+      if ((cevap.acilisUyarilari ?? []).length > 0) { uyarilarYaz(cevap.acilisUyarilari!); return; }
       bildir('tamam', c?.acik !== true ? 'Sipariş onaylandı.' : varOlan !== null ? `Sipariş onaylandı; ${varOlan.kod} projesine eklendi.` : 'Sipariş onaylandı; proje ve emirler açıldı.');
-      if ((cevap.acilisUyarilari ?? []).length > 0) uyarilarYaz(cevap.acilisUyarilari!);
-      else kapat();
+      kapat();
     },
     onError: (h) => { if (surumCakismasiMi(h)) void istemci.invalidateQueries({ queryKey: anahtarlar.siparis(siparis.id) }); },
   });
@@ -136,7 +136,7 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   if (uyarilar.length > 0) {
     return (
       <Pencere acik kapat={kapat} baslik="Sipariş onaylandı" alt={<Dugme tur="birincil" onClick={kapat} data-ilk-odak>Kapat</Dugme>}>
-        <AcilisUyarilari baslik={`${siparis.no} onaylandı, emirler açıldı.`} uyarilar={uyarilar} />
+        <AcilisUyarilari baslik={varOlan === null ? `${siparis.no} onaylandı, emirler açıldı.` : `${siparis.no} onaylandı, emirler ${varOlan.kod} projesinde açıldı.`} uyarilar={uyarilar} />
       </Pencere>
     );
   }
@@ -256,7 +256,8 @@ const acilanMetni = (s: SiparisAcilisiSonucu): string =>
   (s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`);
 
 // Onaylı siparişte eksik proje ve emir (ayar kapalıyken ya da ayardan önce onaylanmış sipariş) elle açılır; aynı kural, aynı ileti.
-export function useEksikleriAc(siparisId: number) {
+// pencereli: uyarı pencerede kalır, bildirim aynı şeyi ikinci kez söylemez.
+export function useEksikleriAc(siparisId: number, pencereli = false) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   return useMutation({
@@ -266,6 +267,7 @@ export function useEksikleriAc(siparisId: number) {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
       const acilan = acilanMetni(s);
       const uyarilar = s.uyarilar ?? [];
+      if (pencereli && uyarilar.length > 0) return;
       // Bildirim kısa süre durur; çok uyarı sığmaz, hepsi kartta da yazar.
       bildir(uyarilar.length > 0 ? 'bilgi' : 'tamam', [acilan, ...(uyarilar.length > 1 ? [`${String(uyarilar.length)} kalemde uyarı var; nedeni kartta.`] : uyarilar)].join(' '));
     },
@@ -275,7 +277,7 @@ export function useEksikleriAc(siparisId: number) {
 // 5666: açılacak emirlerin alt parçası varsa "Eksik emirleri aç" önce seçimi gösterir; açılışın uyarısı pencerede kalır.
 export function EksikEmirPenceresi({ siparisId, siparisNo, metin, kapat }: { siparisId: number; siparisNo: string; metin: string; kapat: () => void }) {
   const acilis = useSiparisAcilisi(siparisId);
-  const ac = useEksikleriAc(siparisId);
+  const ac = useEksikleriAc(siparisId, true);
   const [secimler, secimlerYaz] = useState<AltParcaSecimleri>(new Map());
   const uyarilar = ac.data?.uyarilar ?? [];
   const c = acilis.data;

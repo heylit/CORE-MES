@@ -21,8 +21,10 @@ export interface AltParcaKarari {
   serbest: number;
   varsayilan: AltParcaSecimi;
   secim: AltParcaSecimi;
-  // "stok" seçiliyken yetmeyen miktar.
+  // Bu emirde üretilmeyip stoktan beklenecek ama yetmeyen miktar.
   eksik: number;
+  // Seçim "uret" ama başka bir parça emre giremediği için emir tek katmanlı açılıyor; bu parça üretilmez.
+  uretilmez: boolean;
   engel: string | null;
 }
 export interface KalemKarari {
@@ -62,7 +64,7 @@ export function kalemAltParcaKarari(
     const engel = yerler.find((d) => d.engel !== null)?.engel ?? null;
     parcalar.push({
       malzemeNo, katman: Math.min(...(gerekli.length > 0 ? gerekli : yerler).map((d) => d.katman)), gereken: gereken / 1000, serbest: Math.max(0, eldeki) / 1000, varsayilan, secim,
-      eksik: secim === 'stok' ? Math.max(0, gereken - Math.max(0, eldeki)) / 1000 : 0, engel,
+      eksik: secim === 'stok' ? Math.max(0, gereken - Math.max(0, eldeki)) / 1000 : 0, uretilmez: false, engel,
     });
     if (gereken === 0) continue;
     if (secim === 'stok') {
@@ -77,8 +79,11 @@ export function kalemAltParcaKarari(
   if (engeller.length > 0) {
     // Emir tek katmanlı açılacak: yalnız ürünün kendi adımlarındaki parçalar stoktan beklenir.
     dusen.clear();
-    for (const m of new Set(dugumler.filter((d) => d.ustDugum === '0').map((d) => d.malzemeNo))) {
-      dusen.set(m, bindeyeYukari(dugumler.filter((d) => d.ustDugum === '0' && d.malzemeNo === m).reduce((t, d) => t + onBinde(d.oran * adet), 0)));
+    for (const p of parcalar) {
+      const n = bindeyeYukari(dugumler.filter((d) => d.ustDugum === '0' && d.malzemeNo === p.malzemeNo).reduce((t, d) => t + onBinde(d.oran * adet), 0));
+      if (n > 0) dusen.set(p.malzemeNo, n);
+      p.eksik = Math.max(0, n - binde(p.serbest)) / 1000;
+      p.uretilmez = p.secim === 'uret' && p.gereken > 0;
     }
   }
   for (const [m, n] of dusen) serbest.set(m, (binde(serbest.get(m) ?? 0) - n) / 1000);

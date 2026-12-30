@@ -122,9 +122,12 @@ describe('5666 siparişten açılan emirde alt parçalar (gerçek PostgreSQL)', 
       { malzemeNo: await urunAc([[[tam, 1], [satinAlinan, 1]]]), miktar: '3', termin: T },
     ]);
     assert.deepEqual([await sayilar((await tekEmir(s, 0)).id), await sayilar((await tekEmir(s, 1)).id), await sayilar((await tekEmir(s, 2)).id)], [{ '-': 1 }, { '-': 1 }, { '0.1': 2, 0: 1 }]);
-    assert.equal(s.uyarilar.length, 2, JSON.stringify(s.uyarilar));
+    // Emre girebilen parça da üretilmez; stoktan beklenen eksiği ayrıca söylenir.
+    assert.equal(s.uyarilar.length, 5, JSON.stringify(s.uyarilar));
     assert.match(s.uyarilar[0]!, /^Kalem 1: \S+ alt parçası emre eklenemedi: rotası yürürlükte değil\.$/);
-    assert.match(s.uyarilar[1]!, /^Kalem 2: \S+ alt parçası emre eklenemedi: ürün başına adedi \(1,5\)/);
+    for (const u of s.uyarilar.slice(1, 3)) assert.match(u, /^Kalem 1: \S+ stoktan karşılanacak, 3 adet eksik\.$/);
+    assert.match(s.uyarilar[3]!, /^Kalem 2: \S+ alt parçası emre eklenemedi: ürün başına adedi \(1,5\)/);
+    assert.match(s.uyarilar[4]!, /^Kalem 2: \S+ stoktan karşılanacak, 6 adet eksik\.$/);
     await stokGir(taslak, '6');
     const r = await siparisOnayla([{ malzemeNo: taslakli, miktar: '3', termin: T }]);
     assert.deepEqual([await sayilar((await tekEmir(r)).id), r.uyarilar], [{ '0.1': 2, 0: 1 }, []], 'stoğu yeten parçanın rotası sorulmaz');
