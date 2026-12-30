@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle, yarimSonucu } from './teslim-vt.ts';
+import { Okunamadi, sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle, yarimSonucu } from './teslim-vt.ts';
 import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI, yakalanmamisOzetleri } from './teslim-vt.ts';
 import { arayuzDosyasiMi, bozmaKayitlari, depoKaynaklari, dilimAdi, eksikOlculer, kontrolEt, kurguTestSatirlari, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, seritBeyaniOku, seritSinifi, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
@@ -22,6 +22,7 @@ import type { SaatIhlali } from './saat-denetimi.ts';
 export const KULLANIM = [
   'Kullanım: npm run teslim-denetle -- <yama klasörü> [--taban-dal origin/main]',
   '          npm run teslim-denetle -- --vt [--tam] <yama klasörü> [--taban-dal origin/main]   (--tam: rastgele sıra tekrarı da)',
+  '          npm run teslim-denetle -- --vt --bulut <koşu no> <yama klasörü> [--taban-dal <sha>]   (stoğa dokunan dilim: sunucu testleri yazar-testi koşusundan okunur)',
   '          npm run teslim-denetle -- --vt --sure <dakika> <yama klasörü> [--taban-dal <sha>]   (20-600, yalnız Linux; süre dolunca durur, yeni komut sürdürür)',
   '          npm run teslim-denetle -- --grup <klasör> <klasör> ... [--taban-dal origin/main]',
 ].join('\n');
@@ -475,13 +476,21 @@ export function seritSatiri(s: Serit): string {
     : `SERIT: tam (${s.nedenler.join('; ')})`;
 }
 
-export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; sureDk?: number; klasorler: string[]; dal: string } {
+// Koşunun adı ve dalı bu iki alandan karşılaştırılır; alanda açıklama da durabilir, ilk sözcük alınır.
+export function bulutKimligi(devir: string | null): { kart: string | null; dal: string | null } {
+  const baslik = baslikOku(devir ?? '');
+  return { kart: /^#?(\d+)\b/.exec(baslik.get('kart') ?? '')?.[1] ?? null, dal: /^[\w./-]+/.exec(baslik.get('dal') ?? '')?.[0] ?? null };
+}
+
+export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; sureDk?: number; bulut?: number; klasorler: string[]; dal: string } {
   const dalYeri = a.indexOf('--taban-dal');
   const dal = dalYeri >= 0 ? a[dalYeri + 1] : 'origin/main';
   if (!dal || dal.startsWith('--')) throw new Error(KULLANIM);
   const sureYeri = a.indexOf('--sure');
   const sureDk = sureYeri < 0 ? undefined : /^\d+$/.test(a[sureYeri + 1] ?? '') ? Number(a[sureYeri + 1]) : NaN;
-  const degerli = [dalYeri, sureYeri].filter((y) => y >= 0).flatMap((y) => [y, y + 1]);
+  const bulutYeri = a.indexOf('--bulut');
+  const bulut = bulutYeri < 0 ? undefined : /^\d+$/.test(a[bulutYeri + 1] ?? '') ? Number(a[bulutYeri + 1]) : NaN;
+  const degerli = [dalYeri, sureYeri, bulutYeri].filter((y) => y >= 0).flatMap((y) => [y, y + 1]);
   const kalan = a.filter((x, i) => x !== '--grup' && x !== '--vt' && x !== '--tam' && !degerli.includes(i));
   if (kalan.length === 0 || kalan.some((x) => x.startsWith('--'))) throw new Error(KULLANIM);
   const grup = a.includes('--grup');
@@ -490,7 +499,9 @@ export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; 
   if ((grup && vt) || (!grup && kalan.length > 1) || (tam && !vt)) throw new Error(KULLANIM);
   // Rastgele sıra tekrarı kayda girmez, parçaya bölünemez.
   if (sureDk !== undefined && (!vt || tam || !(sureDk >= 20 && sureDk <= 600))) throw new Error(KULLANIM);
-  return { grup, vt, tam, ...(sureDk === undefined ? {} : { sureDk }), klasorler: kalan, dal };
+  // Komşu modüller ve rastgele sıra GitHub koşusunda yoktur; tam deneme yerelde kalır.
+  if (bulut !== undefined && (!vt || tam || !(bulut > 0))) throw new Error(KULLANIM);
+  return { grup, vt, tam, ...(bulut === undefined ? {} : { bulut }), ...(sureDk === undefined ? {} : { sureDk }), klasorler: kalan, dal };
 }
 
 // Eski Node, takımın `after` kancası düşse de dosyayı geçmiş sayar (22'de çıkış kodu 0, CI'daki 24'te 1): deneme yeşil biter, paket
@@ -534,7 +545,17 @@ async function calistir(): Promise<number> {
       console.error(zincir.hata);
       return 1;
     }
-    const { sonuc, satirlar, yarim } = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir, tam: secenek.tam, ...(secenek.sureDk === undefined ? {} : { sureDk: secenek.sureDk }) });
+    const devirYolu = join(klasor, 'DEVIR.md');
+    const bulut = secenek.bulut === undefined ? {} : { bulut: { kosu: secenek.bulut, ...bulutKimligi(existsSync(devirYolu) ? readFileSync(devirYolu, 'utf8') : null) } };
+    const deneme = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir, tam: secenek.tam, ...(secenek.sureDk === undefined ? {} : { sureDk: secenek.sureDk }), ...bulut }).catch((h: unknown) => {
+      if (h instanceof Okunamadi) return h;
+      throw h;
+    });
+    if (deneme instanceof Okunamadi) {
+      console.error(`teslim-denetle --vt ${basename(klasor)}: GitHub koşusu okunamadı, sonuç yazılmadı (${deneme.message}). Aynı komutu yeniden çalıştırın.`);
+      return 1;
+    }
+    const { sonuc, satirlar, yarim } = deneme;
     if (yarim && secenek.sureDk !== undefined) {
       const { kod, metin } = yarimSonucu(yarim, klasor, secenek.sureDk);
       console.log(metin);
