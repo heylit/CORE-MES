@@ -49,6 +49,16 @@ describe('KayitCekmecesi', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('5707: eksi gerçek bakiye eşitlenir', async () => {
+    const istekler = sunucuKur(YAZAN, { 'POST /finans/hesaplar/1/esitle': () => json(200, {}) });
+    const p = ac('banka');
+    fireEvent.change(within(p).getByLabelText(/^Hesap/), { target: { value: '1' } });
+    fireEvent.change(within(p).getByLabelText(/^Neden/), { target: { value: 'Kart ekstresi' } });
+    fireEvent.change(within(p).getByLabelText(/gerçek bakiyesi/), { target: { value: '-250.5' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Bakiyeyi eşitle' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toMatchObject([{ gercekBakiye: -250.5 }]));
+  });
+
   it('gerçek bakiye boşken eşitlenmez, sıfır yazılırsa eşitlenir', async () => {
     const istekler = sunucuKur(YAZAN, { 'POST /finans/hesaplar/1/esitle': () => json(200, {}) });
     const p = ac('banka');
