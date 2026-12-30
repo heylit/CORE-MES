@@ -176,6 +176,8 @@ function kaynaktanAl(
   // Hareketin andığı kayıtlardan dilimde sürmeyenler: hepsini taşıyan önce gelir. Kaydın bıraktığı dilim başka kayıt tuttuğu için kırmızı kalabilir;
   // aynı kaydın sonraki bırakması henüz bırakmadığı dilimedir.
   const eksikKayit = (d: Dilim): number => aranan.filter((o) => !d.tutanlar.some((x) => kimlik(x) === kimlik(o) && tutuyorMu(x))).length;
+  // Bölünen işin kabulü üst işin reddini de anar; işin kendi reddinin parçası önce gider, üst işinki ona kalmadığında.
+  const kendiReddi = (d: Dilim): number => Number(!aranan.some((o) => o.tur === 'lot_reddi' && o.kayit.startsWith(`${String(h.uretimEmriId ?? '')}/`) && tutar(d, o)));
   const vazgecme = h.olaylar.some((o) => o.olay === 'vazgec'), aykiri = (d: Dilim): number => Number(g === undefined && h.donusuyor !== true && !kaliteyeUyar(d, h, vazgecme));
   // Kaydın kendi parçası kalitesi değişmeden taşınırken (çoğu kez bırakılmak üzere) ya da stoktan çıkarken yazılan kalite seçmez. Önce yalnız o kaydın tuttuğu gider,
   // sonra başka kaydın hükmünü de taşıyan (o kayıt parçasını sonra bırakabilir), en son başka kaydın da tuttuğu.
@@ -187,7 +189,7 @@ function kaynaktanAl(
     return d.tutanlar.every(kendisinin) ? 0 : 1;
   };
   const adaylar = dilimler.filter((d) => ayniYer(d.yer, kaynak)).sort((a, b) =>
-    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
+    baskasinin(a) - baskasinin(b) || Number(bilinen(b)) - Number(bilinen(a)) || eksikKayit(a) - eksikKayit(b) || kendiReddi(a) - kendiReddi(b) || aykiri(a) - aykiri(b) || oncelik(a) - oncelik(b) || cekilmis(a) - cekilmis(b) || yon * (a.no - b.no));
   const otekiler = dilimler.filter((d) => !ayniYer(d.yer, kaynak));
   const kalan: Dilim[] = [], alinan: Dilim[] = [];
   let istenen = h.miktar, belirsiz = 0n, tutmayaniBirakti = 0n, bilinmeyeniBirakti = 0n;

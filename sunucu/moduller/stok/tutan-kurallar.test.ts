@@ -223,6 +223,13 @@ describe('tutulan parçanın dilimleri (5563)', () => {
     assert.deepEqual(donusumEslestir([beklenen], giris).map((d) => [d.girisHareketId, d.urunMiktari]), [[21, 1000n], [20, 2000n]]);
   });
 
+  test('bölünen işin kabulü iki reddi de anar: önce kendi reddinin parçası gider, sonra üst işinki', () => {
+    const red = (no: number, kayit: string): Dilim => ({ no, yer: yer('red'), miktar: 2000n, isEmriId: null, bilinmiyor: false, tutanlar: [{ tur: 'lot_reddi', kayit, hukum: null, kaldirildi: false }] });
+    const kabul = (miktar: bigint): TutanHareketi => h({ kaynak: yer('red'), hedef: yer('serbest'), miktar, uretimEmriId: 7, olaylar: (['5/L-1', '7/L-1-A'] as const).map((kayit) => ({ olay: 'birak', tur: 'lot_reddi', kayit })) });
+    const kalan = (miktar: bigint): string[] => ozet(hareketiIsle([red(1, '5/L-1'), red(2, '7/L-1-A')], kabul(miktar), 50).dilimler).filter((x) => x.startsWith('red'));
+    assert.deepEqual([kalan(2000n), kalan(3000n)], [['red@1 2000 [5/L-1:acik]'], ['red@1 1000 [5/L-1:acik]']]);
+  });
+
   // ---- 3b-1b ----------------------------------------------------------------------------------------------------------------------------
   const olay = (ne: TutmaOlayi['olay'], tur: TutmaOlayi['tur'], kayit: string): TutmaOlayi => ({ olay: ne, tur, kayit });
   const tutan = (kayit: string, ek: Partial<Tutan> = {}): Tutan => ({ tur: 'uygunsuzluk', kayit, hukum: null, kaldirildi: false, ...ek });
