@@ -10,7 +10,7 @@ import { kuralGovdesi } from './pencereler.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 // 5502: alternatif kuralı, muadil ve grup sınırı pencereleri ortak özetli formda.
-const KURAL_YOLU = '/malzeme-alternatifleri/kurallar/kaydet', SINIR_YOLU = '/malzeme-alternatifleri/siniri/kaydet';
+const KURAL_YOLU = '/malzeme-alternatifleri/kurallar/kaydet', SINIR_YOLU = '/malzeme-alternatifleri/siniri/kaydet', MUADIL_YOLU = '/malzeme-alternatifleri/kalite-muadilleri/kaydet';
 const kural = (ek: Partial<AlternatifKurali>): AlternatifKurali => ({
   id: 3, kapsamTuru: 'aile', kapsam: 'metal', kapsamAdi: null, kaliteAcik: null, durumAcik: null, sartliAcik: null, boyUzunKesilir: null, yuzeySerbest: null,
   payTuru: 'yuzde', payDeger: 12.5, payEnAzMm: 1.125, kapali: null, gerekce: 'Örnek gerekçe', surum: 2, guncelleyen: 'Deneme Yönetici', guncelleme: '2026-11-19T08:00:00.000+03:00', ...ek,
@@ -183,6 +183,42 @@ describe('Kural penceresi (5502)', () => {
     expect(gidenler(istekler, KURAL_YOLU).map((g) => (g as { surum: number }).surum)).toEqual([2, 3]);
   });
 
+  test('muadil ve grup sınırında da çakışma yazılanı silmez; yenileyince yeni sürüm gider', async () => {
+    let surum = 1;
+    const yazma = (g: unknown) => {
+      surum = 9;
+      return (g as { surum: number }).surum === 9 ? json(200, { tamam: true }) : json(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } });
+    };
+    const istekler = kur({
+      'GET /malzeme-alternatifleri': () => json(200, { ...tanimlar([]), kaliteMuadilleri: [{ kalite: 'C45', muadil: '42CrMo4', tur: 'ust', notu: surum === 1 ? null : 'Başkasının notu', surum }] }),
+      'GET /malzeme-alternatifleri/siniri': () => json(200, { ...SINIRLAR, siniri: [{ ...SINIRLAR.siniri[0]!, alt: surum === 1 ? 12.5 : 40, surum }] }),
+      [`POST ${MUADIL_YOLU}`]: yazma, [`POST ${SINIR_YOLU}`]: yazma,
+    });
+    for (const x of [
+      { sekme: /Muadil tablosu/, satir: '42CrMo4', kutu: 'Not', yeni: 'Başkasının notu', yol: MUADIL_YOLU },
+      { sekme: /Grup sınırları/, satir: 'C45', kutu: 'En az (mm)', yeni: '40', yol: SINIR_YOLU },
+    ]) {
+      surum = 1;
+      await sekme(x.sekme);
+      fireEvent.click((await screen.findAllByText(x.satir))[0]!);
+      const p = within(await screen.findByRole('dialog'));
+      yaz(p, x.kutu, '55');
+      kaydet(p);
+      await p.findByRole('button', { name: 'Kaydı yenile' });
+      // Liste arkada yenilendi; yenilemeden yeniden kaydedilirse sürüm yine açılıştakidir, başkasının yazdığı ezilmez.
+      kaydet(p);
+      await waitFor(() => expect(gidenler(istekler, x.yol)).toHaveLength(2));
+      const yenile = await p.findByRole('button', { name: 'Kaydı yenile' });
+      expect(deger(p, x.kutu)).toBe('55');
+      fireEvent.click(yenile);
+      expect(deger(p, x.kutu)).toBe(x.yeni);
+      kaydet(p);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(gidenler(istekler, x.yol).map((g) => (g as { surum: number }).surum), x.yol).toEqual([1, 1, 9]);
+      cleanup();
+    }
+  });
+
   test('kartlar okunamamışken "kart yok" denmez; okununca aynı kod geçer', async () => {
     let acik = false;
     const istekler = kur({ [`POST ${KURAL_YOLU}`]: () => json(200, { tamam: true }) });
@@ -256,6 +292,8 @@ describe('Grup sınırı ve muadil pencereleri (5502)', () => {
     expect(gidenler(istekler, SINIR_YOLU)).toEqual([]);
     fireEvent.keyDown(p.getByLabelText('İzinli değer ekle'), { key: 'Enter' });
     expect(deger(p, 'İzinli değer ekle')).toBe('');
+    fireEvent.keyDown(p.getByLabelText('İzinli değer ekle'), { key: 'Enter' });
+    expect(document.activeElement?.textContent).toMatch(/^Kaydet/);
     yaz(p, 'İzinli değer ekle', ' C45 ');
     fireEvent.keyDown(p.getByLabelText('İzinli değer ekle'), { key: 'Enter' });
     expect(p.getByText('Bu değer listede var.')).toBeTruthy();
