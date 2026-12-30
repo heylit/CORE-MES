@@ -6,12 +6,14 @@ import { hataliKarariVer, isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts'
 import { istasyonLotKarari, yenidenKabulDurumu, yenidenSunulanLotuKabulEt } from './disari.ts';
 import type { EtkilenenSecim, EtkilenenSoru } from './etkilenen-cevap-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
+import { kullanilabilirRezervler } from './servis/rezerv-emri.ts';
+import { rezerveler } from './sorgular.ts';
 import { BIRAK, type SoyIsi, soyOrtami } from './uygunsuzluk-soy-ortak.test.ts';
 
 const KARARLAR = { K: 'kabul', S: 'sartli_kabul', W: 'rework', R: 'red' } as const;
 interface Adim { o: string; oldu: boolean; once: number; sonra: number; acik: number }
 type Izleyici = (a: Adim) => void;
-interface Sonuc { serbest: number; sartli: number; red: number; uyarilar: string[]; kabuller: (number | string)[]; lotlar: string; urun: string; stoksuz: boolean }
+interface Sonuc { serbest: number; sartli: number; red: number; uyarilar: string[]; kabuller: (number | string)[]; lotlar: string; urun: string; ayrilan: string; stoksuz: boolean }
 
 describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () => {
   const t = soyOrtami('stok_ayiklanan_lot_reddi');
@@ -151,7 +153,9 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
       `SELECT concat_ws('/', ${['serbest', 'sartli', 'red'].map((k) => `coalesce(sum(b.miktar) FILTER (WHERE b.kalite_durumu = '${k}'), 0)::float`).join(', ')}) AS s
          FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
         WHERE p.uretim_emri_id = $1 AND b.malzeme_id = (SELECT malzeme_no FROM uretim_emri WHERE id = $1)`, [x.a.id]);
-    return { urun: u!.s, serbest: topla('serbest'), sartli: topla('sartli'), red: topla('red') + topla('karar_bekliyor'), uyarilar, kabuller, stoksuz, lotlar: son.map((s) => `${s.lot} ${s.k} ${String(s.m)}`).join(', ') };
+    const paylar = await kullanilabilirRezervler(t.o().vt, (await rezerveler(t.o().vt, [x.hm])).filter((r) => r.statuId !== null && Number(r.miktar) > 0));
+    const ayrilan = paylar.sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => `${r.uretimEmriId === x.a.id ? 'ana' : 'kol'} ${String(Number(r.miktar))}`).join(', ');
+    return { ayrilan, urun: u!.s, serbest: topla('serbest'), sartli: topla('sartli'), red: topla('red') + topla('karar_bekliyor'), uyarilar, kabuller, stoksuz, lotlar: son.map((s) => `${s.lot} ${s.k} ${String(s.m)}`).join(', ') };
   };
   const rastgele = async (adimlar: readonly string[], yalin: boolean, tohum: number): Promise<void> => {
     const iz: Adim[] = [], hatalilar: number[] = [], sayi = new Map<string, number>();
@@ -262,6 +266,17 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
       // Bölünmemiş iş ve bölmeden önce kabul edilmiş lot.
       ['J8 R8 K8 T5', 'serbest 3, serbest 5'], ['J8 R8 K8 M3 T5 mT3', 'serbest 8'],
     ] as const) assert.deepEqual((await kos(lotlu, d)).lotlar.split(', ').map((x) => x.slice(x.indexOf(' ') + 1)).sort().join(', '), beklenen, d);
+  });
+  // Ayrılan, başka işe "boşta" görünen parçayı da belirler: kırmızı, kimin payıysa onun ayrılanından düşer. Sayılanın ayrılanı sonraki operasyondadır.
+  for (const lotlu of [true, false]) test(`5641: reddedilen lot bölününce ayrılan, kırmızı kimin payıysa ondan düşer${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
+    const olan: Record<string, string> = {}, beklenen: Record<string, string> = {
+      'J8 R8 M3': '', 'J8 R8 M3 K5': 'ana 5', 'J8 R8 M3 mK3': 'kol 3', 'J8 R8 M3 K5 mK3': 'ana 5, kol 3', 'J8 R8 M3 K5 T2': 'ana 3, ana 2', 'J8 R8 M3 mK3 mT2': 'kol 1, kol 2',
+      'J8 R8 M3 mK2 mT2 K5': 'ana 5, kol 2', 'J8 R8 M3 M2 K3': 'ana 3', 'J8 R8 M3 M2 K3 mK2': 'ana 3, kol 2',
+      // Lotun yalnız 4'ü reddedilir: kollar (3 ve 2) bu 4'ü paylaşır, sonradan elle kırmızıya alınan 2 ana işindir.
+      'J8 R4 M3 M2 B2': 'ana 1, kol 1',
+    };
+    for (const d of Object.keys(beklenen)) olan[d] = (await kos(lotlu, d)).ayrilan;
+    assert.deepEqual(olan, beklenen);
   });
   // 5625: kolun parçasını kolun kendi kararı kaldırır; ret ana lotta, kolda ya da ikisinde olabilir. Adet işindir, sıra fark etmez.
   const KOLUN: Record<string, readonly (readonly [string, string, RegExp?])[]> = {
