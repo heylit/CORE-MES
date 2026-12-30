@@ -93,4 +93,30 @@ describe('bölünen işin kollarında yeşil ve kırmızı pay (gerçek PostgreS
       ['J8 D5 mM3 mH1 dK mR3 mK3', '8/0/0 3'],
     ]);
   });
+  // Kolun reddedilen ya da kabul edilen parçası onun adedindedir; üst işin sonra kabul ettiği parça kolun eksiği sayılmaz, üst iş onu yeniden reddedebilir.
+  test('5719: üst işin kabul ettiği parça, hatalısının kararı verilmiş kola geçmez', async () => {
+    await dene(true, [
+      ['J8 R8 M7 mH1 dR K1 R1', '0/0/8 1'],
+      ['J8 R8 M7 mH1 dK K1 R1', '1/0/7 1'],
+      ['J8 R8 M7 mH1 dS K1 R1', '0/1/7 1'],
+      ['J8 R8 M7 mH1 dW K1 R1', '1/0/7 1'],
+      ['J8 R8 M7 mH1 dI K1 R1', '0/0/8 1'],
+      ['J8 R8 M7 mH7 dR K1 R1', '0/0/8 1'],
+      ['J8 R8 M7 mH2 dK1k dR K1 R1', '1/0/7 1'],
+      ['J8 R8 M5 mH2 dK K3 R3 mK3', '5/0/3 3,3'],
+      ['J8 R8 M5 mM2 mH1 dR K3 R3', '0/0/8 3'],
+      ['J8 R8 M5 K2 mH3 dR M1 R2 @1 mR2 @2 mR1', '0/0/8 2'],
+    ]);
+  });
+  // Reddedilmeden bölünmüş kolun kırmızısı yalnız kendi reddininkidir.
+  for (const lotlu of [true, false]) test(`5719: kolun ikinci kabulü üst işin reddini kaldırmaz (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
+    await dene(lotlu, [
+      ['J8 M3 mR1 mK1 R5 mK2', '3/0/5 1,0'],
+      ['J8 M3 mR1 R5 mK1 mK2', '3/0/5 1,0'],
+      ['J8 M3 mR2 mH1 dK mK2 R5 mK1', '3/0/5 1,0'],
+      ['J8 M3 mR2 mH1 dR mK2 R5 mK2', '2/0/6 1,0', true],
+      ['J8 M3 mR1 mK1 mR2 R5 mK3', '3/0/5 1,2'],
+      ['J8 M3 R5 mR3 mK3 K5', '8/0/0 3,5'],
+    ]);
+  });
 });

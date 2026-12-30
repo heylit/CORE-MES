@@ -305,7 +305,9 @@ async function kabulPayi(db: Db, g: Omit<YenidenKabul, 'kisiId' | 'lotNo'>, { ko
     const kalkmis = kalkan === null ? 0n : lotReddiAdedi(yerler.map((yer) => ({ yer, alinan: [{ alinan: toplam(kalkan, yer) }] })), cikti);
     // 5704: sunulan adet, hatalı ayrılıp kararla kabul edilen parçayı da içerir; bölünmüş işte o fazla öteki payın kırmızısına uzanmaz.
     const adim = bolunmus && g.isEmriId !== null ? await adimBilgisi(db, g.isEmriId) : null;
-    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]!, ilkRet });
+    // 5719: reddedilmeden bölünmüş kolun kırmızısı yalnız kendi retlerinin kızarttığıdır; hepsini kaldırdıysa sonraki kabulü üst işin reddine uzanmaz.
+    const yalnizKendi = ilkRet || adim !== null && ust === null && (await planlamaUstleri(db, g.uretimEmriId)).length > 0;
+    const kendi = adim === null ? sunulan : await kaldirmadigi(db, { emirId: g.uretimEmriId, opNo: adim.yerineOpNo ?? adim.opNo, konum, malzemeler, girdi: yerler[cikti] ?? yerler[0]!, ilkRet: yalnizKendi });
     return { enCok: enCogu(enAz(sunulan - kalkmis, kendi), 0n), cikti, ustun: await ust?.ustun() ?? 0n };
   };
   return {
