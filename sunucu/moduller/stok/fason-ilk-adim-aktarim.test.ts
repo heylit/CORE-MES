@@ -47,6 +47,22 @@ describe('ilk operasyonu fason iş: firmadan firmaya', () => {
     assert.equal(await t.toplam(x.k.ham), 95);
     assert.equal(await t.dusulmemis(x), 0);
   });
+  test('5459: aktarım başka müşterinin malını işe geçirirse söylenir; işin müşterisininkinde söylenmez', async () => {
+    const { sahip } = t.o();
+    for (const kimin of ['başka', 'kendi'] as const) {
+      const { x } = await ikiFason({ ...kaynakta, stok: '100' });
+      const firma = async (ad: string): Promise<number> => (await sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, 'musteri', $2) RETURNING id", [`ORN ${ad} ${kimin}`, t.yonetici()]))!.id;
+      const [a, b] = [await firma('Müşteri A'), await firma('Müşteri B')];
+      const p = (await sahip.tek<{ id: number }>('INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ($1, $1, $2, $3) RETURNING id', [`ORN.FA${String(x.k.id)}`, kimin === 'başka' ? b : a, t.yonetici()]))!.id;
+      await sahip.sorgu('UPDATE uretim_emri SET proje_id = $2, siparis_satiri_id = NULL WHERE id = $1', [x.k.id, p]);
+      await t.gidis(x, 9);
+      // Kart, malzeme firmadayken müşterinin olur: gönderim o malı reddederdi.
+      await sahip.sorgu(`UPDATE malzeme_katalog_karti SET sahip_firma_id = $2, kayit = jsonb_set(kayit, '{g}', COALESCE(kayit -> 'g', '{}'::jsonb) || '{"tedarik": ["Müşteri malzemesi"]}'::jsonb) WHERE no = $1`, [x.k.ham, a]);
+      const uyarilar = (await aktar(x, 9, 0, 'dussun')).filter((u) => /müşterinin/.test(u));
+      assert.equal(uyarilar.length, kimin === 'başka' ? 1 : 0, uyarilar.join(' | '));
+      if (kimin === 'başka') assert.ok(!uyarilar[0]!.includes('ORN Müşteri'));
+    }
+  });
   test('aktarımda "zaten düşüldü": stok değişmez, "düşülmedi" denmez', async () => {
     const { x, x2 } = await ikiFason({ ...kaynakta, stok: '100' });
     await t.gidis(x, 9);

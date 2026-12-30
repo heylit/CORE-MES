@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { DevreyeFisiTuru, KaliteDurumu, MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { DEFTER_FARKI_SECIMI, HATALI_TESLIMI_DEGIL_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MALZEME_KAYNAGI, SERBEST_BAKIYE_SQL, SERBEST_MIKTAR_SQL } from '../ortak/sorgular.ts';
+import { DEFTER_FARKI_SECIMI, HATALI_TESLIMI_DEGIL_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MALZEME_KAYNAGI, SERBEST_BAKIYE_SQL, SERBEST_MIKTAR_SQL, musterininLotu } from '../ortak/sorgular.ts';
 
 // ---- İş kutusu ve dışa açık okumalar -----------------------------------------------------------------------------------------
 export const isKutusuSayilari = (db: Db): Promise<{ kabuldeBekleyen: number; eksiBakiye: number; kritik: number; logoFarki: number; logoHatasi: number } | null> => db.tek(
@@ -41,8 +41,8 @@ export const emirlerinNetSarfi = (db: Db, emirIdler: readonly number[]): Promise
    GROUP BY a.uretim_emri_id, h.malzeme_id`, [[...emirIdler]]);
 // 2727-1: emirlerinNetSarfi'nın kapsamındaki geri alınmamış çıkışlar, tek tek ve anıyla (son alış fiyatı çıkış anına göre). Geri alma
 // bütün miktarı çevirdiğinden geri alınan çıkış ile geri alması birlikte dışarıdadır; net miktar bu satırların toplamına eşittir.
-export const emirlerinSarfCikislari = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; zaman: string; miktar: string }[]> => db.sorgu(
-  `SELECT h.uretim_emri_id AS "emirId", h.malzeme_id AS "malzemeId", ${zamanMetni('h.zaman')} AS zaman, h.miktar::text AS miktar
+export const emirlerinSarfCikislari = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; zaman: string; miktar: string; sahipli: boolean }[]> => db.sorgu(
+  `SELECT h.uretim_emri_id AS "emirId", h.malzeme_id AS "malzemeId", ${zamanMetni('h.zaman')} AS zaman, h.miktar::text AS miktar, ${musterininLotu('h.parti_id')} AS sahipli
    FROM stok_hareketi h
    WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire')
      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)

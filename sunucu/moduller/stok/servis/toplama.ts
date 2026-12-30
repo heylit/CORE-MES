@@ -14,6 +14,7 @@ import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { hataliyiKoru } from './hatali-koruma.ts';
 import { emirsizSevkDenetle, sahibininIsineVer } from './musteri-mali.ts';
+import { oneriIsaretleri } from './parti-sahibi.ts';
 import { dusumDenetle, eksiKaliteDenetle } from './hareket.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, elleHedefKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { emriKapananIstekMi, ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
@@ -79,8 +80,11 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
     if (!(await malzemeOzeti(db, x.malzemeId))) throw dogrulama('Malzeme kartı bulunamadı.', `kalemler.${i}.malzemeId`);
     istenen.set(x.malzemeId, binde(x.miktar));
   }
-  if (hedef === null) await emirsizSevkDenetle(db, [...istenen.keys()]);
+  if (hedef === null) await emirsizSevkDenetle(db, [...istenen.keys()].map((malzemeId) => ({ malzemeId, partiId: null })));
   for (const x of istekler) istenen.set(x.malzemeId, (istenen.get(x.malzemeId) ?? 0n) + binde(x.miktar));
+  // Listenin satırı tek işe bağlı değildir: müşterinin partisi yalnız kalemi isteyen bütün işler onunsa önerilir.
+  const elle = new Set(g.kalemler.map((x) => x.malzemeId));
+  const isteyenler = (malzemeId: number): (number | null)[] => [...(elle.has(malzemeId) ? [null] : []), ...istekler.filter((x) => x.malzemeId === malzemeId).map((x) => x.uretimEmriId)];
   const plan: { malzemeId: number; konumId: number; partiId: number | null; miktar: string }[] = [];
   const kalemler: { malzemeId: number; istenen: string; eksik: string }[] = [];
   for (const [malzemeId, miktar] of istenen) {
@@ -88,7 +92,9 @@ export async function toplamaAc(db: Db, k: Kullanici, g: ToplamaAcKomutu): Promi
     const tum = (await sorgular.serbestBakiyeler(db, malzemeId)).filter((x) => x.konumId !== hedef);
     const lotPartileri = await sorgular.uretimLotuPartileri(db, tum.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
     const b = tum.filter((x) => x.partiId === null || !lotPartileri.has(x.partiId));
-    const o = cikisOnerisi(b.map((x) => ({ bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), bindenMetin(miktar), sktBugun());
+    const isler = isteyenler(malzemeId), isaret = await oneriIsaretleri(db, b, isler);
+    const isaretle = (x: (typeof b)[number]): ReturnType<typeof isaret> => isler.map((e) => isaret(x, e)).find((y) => y.onerilmez === true) ?? isaret(x, isler[0] ?? null);
+    const o = cikisOnerisi(b.map((x) => ({ ...isaretle(x), bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, partiEtiketi: null, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma })), bindenMetin(miktar), sktBugun());
     const karsilanan = o.oneriler.reduce((t, x) => t + binde(x.miktar), 0n);
     kalemler.push({ malzemeId, istenen: bindenMetin(miktar), eksik: bindenMetin(miktar - karsilanan) });
     for (const x of o.oneriler) plan.push({ malzemeId, konumId: x.konumId, partiId: x.partiId, miktar: x.miktar });
@@ -169,8 +175,8 @@ export async function adimTopla(db: Db, k: IstekKisisi, toplamaId: number, adimI
     await eksiKaliteDenetle(db, a, b?.miktar ?? '0', miktar, hedef === null ? 'cikis' : 'gonderme');
     const onayliEksi = dusumDenetle(b?.miktar ?? '0', miktar, g.eksiOnay === true);
     if (hedef === null) {
-      await emirsizSevkDenetle(db, [a.malzemeId]);
-      await rezerveyiAsmasin(db, a.malzemeId, null, null, binde(miktar));
+      await emirsizSevkDenetle(db, [a]);
+      await rezerveyiAsmasin(db, a.malzemeId, null, null, binde(miktar), { parti: a.partiId });
     }
     const ortak = { malzemeId: a.malzemeId, miktar, kisiId, partiId: a.partiId, partiSecimi: a.partiId === null ? null : 'en_eski' as const, kaynakKonumId: a.konumId, onayliEksi, aciklama: `Toplama ${t.no}` };
     const h = await sorgular.hareketYaz(db, hedef === null

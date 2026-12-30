@@ -35,8 +35,9 @@ export function revizyonNotlari(s: Pick<MrpSatiri, 'revizyon'>): string[] {
 }
 
 // 4889: serbestin altındaki notlar: işlerin adıyla fasonda duran miktar serbestte yoktur ama ihtiyacı karşılar.
-export function serbestNotlari(s: Pick<MrpSatiri, 'revizyon' | 'disarida'>): string[] {
-  return [...(s.disarida === null || s.disarida === 0 ? [] : [`Ayrıca fasonda ${sayiMetni(s.disarida)}`]), ...revizyonNotlari(s)];
+export function serbestNotlari(s: Pick<MrpSatiri, 'revizyon' | 'disarida' | 'musterinin' | 'malzeme'>): string[] {
+  return [...(s.disarida === null || s.disarida === 0 ? [] : [`Ayrıca fasonda ${sayiMetni(s.disarida)}`]),
+    ...(s.musterinin === undefined ? [] : [`${sayiMetni(s.musterinin)} ${s.malzeme.birim ?? ''}`.trim() + ' müşterinin malı, yalnız onun işine']), ...revizyonNotlari(s)];
 }
 
 // 5221: çıktısı fasondan dönecek üretim ihtiyacı günü sorulmadan kapatır; satır bunu açıkça söyler ki gecikme görülsün.

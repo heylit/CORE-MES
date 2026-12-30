@@ -833,6 +833,8 @@ export const malKabulGovdesi = z.object({
   satirlar: z.array(malKabulSatirGirdisi).min(1, 'En az bir satır girin.').max(50),
   // 4892: iadeyi gönderen müşteri; yalnız müşteri iadesinde ve orada zorunlu.
   musteriFirmaId: kimlik.optional(),
+  // 5459: hem bizim hem müşterinin malı olabilen kartta kimin malzemesi (null: bizim). Yalnız "Diğer" girişinde.
+  sahipFirmaId: kimlik.nullable().optional(),
   // Fason konumunda giden yetmezse onayla eksiye düşülür (çıkıştaki gibi).
   eksiOnay: z.boolean().optional(),
   // 3091 a: form taslaktan devam ettiyse ya da taslağı kendisi yazdıysa kişinin taslağı aynı işlemde silinir.
@@ -973,6 +975,8 @@ export const malKabulDuzeltGovdesi = z.object({
   satirlar: z.array(malKabulSatirGirdisi.extend({ miktar: sifirOlabilirMiktar })).max(50),
   // 4892: verilmezse düzeltilen belgenin müşterisi kalır; müşterisi yazılmamış eski iadede zorunludur.
   musteriFirmaId: kimlik.optional(),
+  // 5459: verilmezse düzeltilen belgenin sahibi kalır.
+  sahipFirmaId: kimlik.nullable().optional(),
   eksiOnay: z.boolean().optional(),
   asimOnayi: asimOnaylari,
   miktarOnayi: miktarOnaylari,
@@ -1023,6 +1027,8 @@ export const malKabulOzeti = z.object({
   malzemeSayisi: z.number().int().optional(),
   // 4892: iadeyi gönderen müşteri; öteki türlerde ve önceki iadelerde null. Yalnız belge ayrıntısı ve yazma cevabı doldurur.
   musteri: z.object({ id: z.number().int(), ad: z.string() }).nullable().optional(),
+  // 5459: partilerin sahibi müşteri; bizimse null. Yalnız belge ayrıntısı doldurur, adı yalnız müşterileri okuyana gelir.
+  sahip: z.object({ id: z.number().int(), ad: z.string().nullable() }).nullable().optional(),
   // 5416: malı kim getirdi; yazılmadıysa null. Yalnız belge ayrıntısı ve yazma cevabı doldurur.
   getiren: z.object({
     kim: TASIMA, arac: z.object({ id: z.number().int(), ad: z.string(), plaka: z.string().nullable() }).nullable(), sofor: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
@@ -1204,6 +1210,7 @@ export const rafaYerlestirCevabi = z.object({
 });
 // 4682: kabul alanındaki lotu ilk hammadde adımında bekleyen açık emirler. Okumadır; teslim "Malzeme hazırla" ve teslim penceresiyle yapılır.
 export const uretimeVerCevabi = z.object({
+  partiId: z.number().int().nullable().optional(),
   bakiyeId: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), birim: z.string().nullable(), lotNo: z.string().nullable(), konumKod: z.string(), miktar: ondalikMetinSemasi,
   engel: z.string().nullable(),
   emirler: z.array(z.object({
@@ -2669,7 +2676,7 @@ export const artanVerGovdesi = z.object({
 export type ArtanVerGovdesi = z.input<typeof artanVerGovdesi>;
 export type ArtanVerKomutu = z.output<typeof artanVerGovdesi>;
 // eksiKalan: yeni işin eksisi, parça işin istasyonunda alınana kadar açık kalır.
-export const artanVerCevabi = z.object({ devirId: z.number().int().nullable(), eksiKalan: z.boolean() });
+export const artanVerCevabi = z.object({ devirId: z.number().int().nullable(), eksiKalan: z.boolean(), uyari: z.string().optional() });
 export type ArtanVerCevabi = z.output<typeof artanVerCevabi>;
 export const rezerveEtGovdesi = z.object({ malzemeId: kimlik, statuId: kimlik, uretimEmriId: kimlik, miktar: miktarSemasi });
 export type RezerveEtGovdesi = z.input<typeof rezerveEtGovdesi>;
@@ -2745,8 +2752,18 @@ export const malzemeFisiListeSatiri = malzemeFisiOzeti.extend({
 export type MalzemeFisiListeSatiri = z.output<typeof malzemeFisiListeSatiri>;
 
 // Bütün miktarı müşterinin olan kartlar; ad yalnız müşterileri okuyana gelir.
-export const musteriMallariCevabi = z.object({ mallar: z.array(z.object({ malzemeId: z.number().int(), musteri: z.string().nullable() })) });
+export const musteriMallariCevabi = z.object({
+  mallar: z.array(z.object({ malzemeId: z.number().int(), musteri: z.string().nullable() })),
+  // Hem bizim hem müşterinin malı olabilen kartların eldeki müşteri partileri.
+  partiler: z.array(z.object({ partiId: z.number().int(), malzemeId: z.number().int(), musteri: z.string().nullable() })),
+});
 export type MusteriMallariCevabi = z.output<typeof musteriMallariCevabi>;
+// "Diğer" girişinin sorusu: verilen kartlardan kimin malzemesi olduğu sorulanlar ve kartta yazılı müşteri; ad yalnız müşterileri okuyana gelir.
+export const kiminMalzemesiSorgusu = z.object({
+  malzemeler: z.string().trim().max(600).regex(/^\d+(,\d+)*$/).transform((m) => [...new Set(m.split(',').map(Number))]).pipe(z.array(z.number().int().positive().max(2_147_483_647)).min(1).max(50)),
+});
+export const kiminMalzemesiCevabi = z.object({ sorulanlar: z.array(z.object({ malzemeId: z.number().int(), musteri: z.object({ id: z.number().int(), ad: z.string().nullable() }).nullable() })) });
+export type KiminMalzemesiCevabi = z.output<typeof kiminMalzemesiCevabi>;
 export const malzemeFisiSatiri = z.object({
   // Hurda satırında kart üretim emrinindir; kimlik yine malzeme kartıdır.
   malzemeId: z.number().int(),

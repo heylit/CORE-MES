@@ -52,8 +52,8 @@ export const uclar = [
     parametre: sablonParametresi,
     sorgu: kayitCiktiSorgusu,
     cevap: kayitCiktiCevabi,
-    isle: ({ db, parametre, sorgu: { tur, id, koliSayisi, koliIci, ...secenek } }) => kayitCiktisi(
-      db, parametre.anahtar, { tur, idler: id, ...(koliSayisi === undefined && koliIci === undefined ? {} : { koli: { sayi: koliSayisi ?? 1, ici: koliIci ?? null } }) }, secenek,
+    isle: ({ db, kullanici, parametre, sorgu: { tur, id, koliSayisi, koliIci, ...secenek } }) => kayitCiktisi(
+      db, parametre.anahtar, { tur, idler: id, ...(koliSayisi === undefined && koliIci === undefined ? {} : { koli: { sayi: koliSayisi ?? 1, ici: koliIci ?? null } }) }, secenek, kullanici,
     ),
   }),
   // Arama ve okutma kayıt numarası gösterir: kayıt çıktısıyla aynı işlem.

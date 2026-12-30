@@ -24,6 +24,7 @@ import { fasonGideni, type FasonGideni } from './giris.ts';
 import { hatalisiDusulmus, hataliyiKoru } from './hatali-koruma.ts';
 import { kaynakPartisi, tersCevir } from './hareket.ts';
 import { aktifKonum, akistan, bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
+import { partininSahibi } from './parti-sahibi.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kullanilabilirStatu } from './uretim.ts';
 
@@ -56,7 +57,7 @@ async function cikisiDenetle(db: Db, g: Gonderim, hedefKonumId: number | null): 
   if (engel) throw cakisma(engel);
   await hataliyiKoru(db, { ...anahtar, konumId: g.konumId, statuId: null, kaliteDurumu: 'serbest' }, g.miktar, 'gönderilemez', null);
   await sorgular.rezerveKilidi(db, g.malzemeId);
-  const ayrilmamis = await kullanilabilirStatu(db, g.malzemeId, null, null, g.miktar);
+  const ayrilmamis = await kullanilabilirStatu(db, g.malzemeId, null, null, g.miktar, { musteri: await partininSahibi(db, g.partiId) });
   if (ayrilmamis < g.miktar) throw cakisma(`Bu malzemeden başka işe ayrılmamış ${bindenMetin(ayrilmamis > 0n ? ayrilmamis : 0n)} var; ${miktar} fasona çıkamaz.`);
   if (g.partiId !== null && (await acikNcrPartileri(db, [{ partiId: g.partiId }])).has(g.partiId)) throw cakisma(EMIRSIZ_FASON_NCR);
   return { ilkGiris: b?.ilkGiris ?? null, hazirlik, uyarilar };
@@ -104,9 +105,11 @@ export async function emirsizFasonSecenekleri(db: Db, malzemeId: number): Promis
   const kapsanan = await gonderimleKapsanan(db);
   const satirlar = (await siparisSatirlari(db)).filter((s) => s.isEmriId === null && s.firmaId !== null && s.malzemeNo !== null && (s.uygulananMalzemeNo === null || s.uygulananMalzemeNo === malzemeId));
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.map((s) => s.malzemeNo!))]);
+  const haklar = new Map<number | null, bigint>();
+  for (const musteri of new Set(bakiyeler.map((b) => b.sahipFirmaId))) haklar.set(musteri, toplam <= 0n ? 0n : await kullanilabilirStatu(db, malzemeId, null, null, toplam, { musteri }));
   return {
     birim: o.birim ?? null,
-    yerler: fasonaCikacakYerler(bakiyeler.map((b) => ({ ...b, yolda: yolda.get(`${String(b.konumId)}:${String(b.partiId)}`) ?? '0' })), toplam <= 0n ? 0n : await kullanilabilirStatu(db, malzemeId, null, null, toplam), kapali),
+    yerler: bakiyeler.flatMap((b) => fasonaCikacakYerler([{ ...b, yolda: yolda.get(`${String(b.konumId)}:${String(b.partiId)}`) ?? '0' }], haklar.get(b.sahipFirmaId) ?? 0n, kapali)),
     firmalar: (await fasonFirmalari(db)).map((f) => ({ id: f.id, ad: f.ad })),
     siparisler: satirlar.flatMap((s) => {
       const kart = kartlar.get(s.malzemeNo!), kalan = alimdanKalan(s.kalanMiktar, kapsanan.get(s.id));

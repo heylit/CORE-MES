@@ -145,13 +145,13 @@ describe('5459: Tedarik tipi birden çok seçilir', () => {
     const neden = () => screen.queryByLabelText(/Sahibi neden değişti/);
     const listeli = () => waitFor(() => { expect(sahip()!.disabled).toBe(false); });
 
-    test('alan yalnız Müşteri malzemesi seçiliyken çıkar; etkisini yazar, birlikte seçilince bizim sayıldığını söyler', async () => {
+    test('alan yalnız Müşteri malzemesi seçiliyken çıkar; etkisini yazar, birlikte seçilince sahibin mal kabulde sorulduğunu söyler', async () => {
       await kartiAc(genel('mamul', { ad: 'ORN pompa', tedarik: 'Üretim' }));
       bolumAc(/Ticari bilgiler/);
       expect(sahip()).toBeNull();
       fireEvent.click(within(kutu()).getByRole('button', { name: MUSTERI }));
       expect(screen.getByText('Kimin malzemesi')).toBeTruthy();
-      expect(screen.getByText(/bütün miktar bizim sayılır/)).toBeTruthy();
+      expect(screen.getByText(/müşterinin lotu yalnız onun işine verilir/)).toBeTruthy();
       fireEvent.click(within(kutu()).getByRole('button', { name: 'Üretim' }));
       expect(screen.getByRole('button', { name: 'Müşteri *' })).toBeTruthy();
       expect(screen.getByText('Kimin malzemesi *')).toBeTruthy();

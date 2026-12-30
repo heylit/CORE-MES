@@ -88,8 +88,8 @@ describe('stok: müşterinin malı başka işe verilmez (gerçek PostgreSQL)', {
     await tx((db) => sahibininIsineVer(db, yer.hm, ai.id));
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [yer.hm]);
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 2)', [yer.hm, ai.id]);
-    assert.deepEqual(await tx((db) => kartSahibiEngeli(db, yer.hm, a)), { stokta: true, tersEmirler: [] });
-    assert.deepEqual(await tx((db) => kartSahibiEngeli(db, yer.hm, b)), { stokta: true, tersEmirler: [await no(ai)] });
+    assert.deepEqual(await tx((db) => kartSahibiEngeli(db, yer.hm, a)), { stokta: true, tersEmirler: [], baskaninLotu: null, lotsuz: false });
+    assert.deepEqual(await tx((db) => kartSahibiEngeli(db, yer.hm, b)), { stokta: true, tersEmirler: [await no(ai)], baskaninLotu: null, lotsuz: false });
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1', [yer.hm]);
   });
   test('kol ana işinin müşterisini taşır; müşterisi yazılmamış projede işin müşterisi yoktur', async () => {
@@ -274,6 +274,6 @@ describe('stok: müşterinin malı başka işe verilmez (gerçek PostgreSQL)', {
     await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'musteri-tedarikci.oku' AND rol_id IN (SELECT rol_id FROM kisi_rolu WHERE kisi_id = $1)", [kisiler.get('depo')]);
     assert.deepEqual((await olur(istek<MusteriMallariCevabi>('depo', 'GET', '/stok/musteri-mallari'))).mallar, [{ malzemeId: yer.hm, musteri: null }]);
     await sahibi(a, ['Satın alma', 'Müşteri malzemesi']);
-    assert.deepEqual((await olur(istek<MusteriMallariCevabi>('yonetici', 'GET', '/stok/musteri-mallari'))).mallar, []);
+    assert.deepEqual((await olur(istek<MusteriMallariCevabi>('yonetici', 'GET', '/stok/musteri-mallari'))), { mallar: [], partiler: [] });
   });
 });

@@ -13,6 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { BaskaIsPenceresi, baskaIsBilgisi, baskaIsOnayla, type BaskaIsSorusu } from './BaskaIsOnayi.tsx';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
+import { MusteriMali } from './MusteriMali.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
 import { adim, binde, bindenMetin, lotPlani, miktarAyarla, okutulanSatir, planaEkle, planToplami, type HazirLot, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
 import './teslim-penceresi.css';
@@ -152,7 +153,7 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
         ...cevaptakiTeslimler(c).flatMap((t) => (t.malzemeKarti === undefined ? [] : [{ id: t.malzemeKarti.id, etiket: t.malzemeKarti.lotNo, uretimLotu: true as const }])),
       ].map((k) => [k.id, k]));
       return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()],
-        uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };
+        uyarilar: [...(c.uyari === undefined ? [] : [c.uyari]), ...(c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari]))] };
     },
     onSuccess: async (s) => { setBaskaIs(null); setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
     onError: (hata) => {
@@ -253,6 +254,7 @@ function SiraSecimi({ t }: { t: T }) {
   );
 }
 
+const LotSahibi = ({ t, l }: { t: T; l: TeslimLotu }) => <MusteriMali malzemeId={t.istek.malzemeId} partiId={l.partiId} />;
 // Sık lot satırı: konum önde (kişi rafa gider), sonra lot, tarih ve raftaki miktar.
 function LotSatiri({ t, l }: { t: T; l: TeslimLotu }) {
   const s = t.satirlar.find((x) => x.bakiyeId === l.bakiyeId);
@@ -261,7 +263,7 @@ function LotSatiri({ t, l }: { t: T; l: TeslimLotu }) {
       <button type="button" className="tc-stok-tp-sat-dugme" aria-pressed={s !== undefined} onClick={() => t.dokun(l)}>
         <span className="tc-stok-tp-kutu" aria-hidden="true">{s && <Simge ad="check" boyut="k" />}</span>
         <span className="tc-stok-tp-sat-orta">
-          <strong>{l.konumKod}</strong>
+          <strong>{l.konumKod} <LotSahibi t={t} l={l} /></strong>
           <span className="tc-stok-not" title={lotEtiketi(l)}><span className="tc-stok-tp-mono">{lotAdi(l)}</span> · {l.sonKullanma !== null ? `SKT ${s ? sktMetni(l.sonKullanma).slice(0, 5) : sktMetni(l.sonKullanma)}` : `giriş ${s ? KISA_GUN.format(new Date(l.ilkGiris)) : girisMetni(l.ilkGiris)}`}</span>
         </span>
         <span className="tc-stok-tp-sat-sag">
@@ -281,7 +283,7 @@ function OneriKarti({ t, s, l }: { t: T; s: PlanSatiri; l: TeslimLotu }) {
       <button type="button" className="tc-stok-tp-al-ana" aria-pressed={s.onay !== null} onClick={() => t.onayDegistir(s.bakiyeId)}>
         <span className="tc-stok-tp-al-isaret" aria-hidden="true"><Simge ad={s.onay ? 'check' : 'scan'} boyut="b" /></span>
         <span className="tc-stok-tp-al-orta">
-          <strong className="tc-stok-tp-al-konum">{l.konumKod}</strong>
+          <strong className="tc-stok-tp-al-konum">{l.konumKod} <LotSahibi t={t} l={l} /></strong>
           <span><Parcali mono parcalar={lotEtiketi(l).split(' · ')} /> · <Parcali parcalar={[t.neden(l), ...(l.onerilen === null ? ['öneri dışı'] : [])]} /></span>
         </span>
       </button>
