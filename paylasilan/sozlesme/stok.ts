@@ -2971,6 +2971,9 @@ export const lotSayilari = z.object({
   malKabul: z.object({ gun: lotSayisi, toplam: lotSayisi, lotsuz: lotSayisi }),
 });
 export type LotSayilari = z.output<typeof lotSayilari>;
+// 2522: işe elle verilen (iş emri seçilmeden üretime sarf edilen) hammadde, geri alınan hariç. kayit ve is son gun günün; acikIs ve payAlanParti açık işlerin tamamınındır.
+export const elleVerisSayilari = z.object({ zaman: zamanSemasi, gun: lotSayisi, kayit: lotSayisi, is: lotSayisi, acikIs: lotSayisi, payAlanParti: lotSayisi });
+export type ElleVerisSayilari = z.output<typeof elleVerisSayilari>;
 // 5522: üretim lotunun kaç kez kaybolduğu ve stok kuralının kaç kez bozulduğu; gece, lot akışına girmiş işlerde sayılır. Hata listesi değildir.
 // sayi sayacın kendi birimidir (hareket, satır, sayım, iş ya da adet), is iş sayısı, isler o işlerin en çok LOT_SAYACI_IS_SINIRI tanesi.
 export const LOT_SAYACI_IS_SINIRI = 20;
@@ -3032,6 +3035,7 @@ export const defterFarklariCevabi = z.object({
   siparissizTeslimler: z.array(siparissizTeslim).optional(),
   // null: ayar kapalı (stok.gece-is-karsilastirmasi).
   lotSayaclari: lotSayaclari.nullable().optional(),
+  elleVeris: elleVerisSayilari.optional(),
 });
 // Elle istenen karşılaştırma (5110 D4). `kostu` false: az önce yapılmış karşılaştırmanın sonucu, yenisi yazılmadı.
 export const defterDenetimiCevabi = defterFarklariCevabi.extend({ kostu: z.boolean() });
