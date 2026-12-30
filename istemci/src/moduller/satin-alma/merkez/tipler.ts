@@ -261,6 +261,8 @@ export interface AwardOrder {
   onaysizTedarikci?: OnaysizTedarikci;
   /** 3574-1: firma başlığı; tedarikçiye not sipariş metnine girer, iç not girmez. */
   teslimYeri?: string;
+  /** Sipariş Emri'nde yazan tedarikçi adresi; boş: yazılmaz (5580). */
+  tedarikciAdresi?: string;
   tedarikciNotu?: string;
   icNot?: string;
 }
@@ -298,6 +300,8 @@ export interface Award {
   onaysizTedarikci?: OnaysizTedarikci;
   /** 3574-1: tek siparişin firma başlığı (bölünmüş kararda orders içinde). */
   teslimYeri?: string;
+  /** Sipariş Emri'nde yazan tedarikçi adresi; boş: yazılmaz (5580). */
+  tedarikciAdresi?: string;
   tedarikciNotu?: string;
   icNot?: string;
   lessons?: string;
@@ -409,7 +413,7 @@ export interface SiparisOnerisiEkrani {
   onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: string[]; gerekce: string; onerenId: string; onerenAdi: string; zaman: number;
   /** Onaylanacak siparişin kendisi (yalnız okunur): pay ve firma başlıkları. */
   paylar: { itemId: string; quoteId: string; qty: number; price: number; exp: string; note: string }[];
-  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string; tedarikciGerekcesi?: string;
+  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciAdresi: string; tedarikciNotu: string; icNot: string; tedarikciGerekcesi?: string;
     /** 4467 D6: siparişte tekliften farklı girilen koşul; yoksa teklifteki. */
     kosul?: { iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; vadeGun: number; avansYuzdesi: string } | null }[];
 }

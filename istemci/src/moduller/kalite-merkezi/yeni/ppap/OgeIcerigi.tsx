@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { EMIR_DURUM_ADLARI, SINIF_ADLARI, TALEP_DURUM_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
+import { useAcilisParcasi } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
@@ -11,6 +13,7 @@ import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../
 import { YOK, iki, ondalik, trd } from '../bicim.ts';
 import { boyutMetni, grrDegeri, kalibrasyonOzeti, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
 import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
+import { DosyaHatasiKutusu, type ReddedilenDeneme } from './DosyaHatasiKutusu.tsx';
 
 // 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
 // 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
@@ -241,20 +244,29 @@ const secenMetni = (s: { secenAd: string | null; secildi: string } | null): stri
 function useSecimYaz(dosyaId: number, oge: number) {
   const m = usePpapSecimi(dosyaId, oge);
   const { bildir } = useBildirim();
-  const yaz = async (kayitlar: number[], surum: number): Promise<void> => {
+  const yaz = async (kayitlar: number[], surum: number, hata?: (ileti: string) => void): Promise<boolean> => {
     try {
       await m.mutateAsync({ kayitlar, surum });
       bildir('tamam', 'Pakete girecek seçim kaydedildi');
+      return true;
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Seçim kaydedilemedi.'));
+      const ileti = hataIletisi(e, 'Seçim kaydedilemedi.');
+      if (hata) hata(ileti);
+      else bildir('hata', ileti);
+      return false;
     }
   };
   return { yaz, mesgul: m.isPending };
 }
 
+// Form yoktur, yazılan kaybolmaz: tablo kendiliğinden yenilenir, sayfayı yenilemek gerekmez.
+export const YAYIN_DEGISTI_ILETISI = 'Dosya bu arada değişti; tabloda günceli görünüyor. Gerekiyorsa yayını yeniden seçin.';
+
 // Öğe 7: seçim yoksa son yayın pakete girer (saklanmaz); seçimden sonra yayınlanan revizyon seçimi değiştirmez, uyarıyla gösterilir.
 function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kontrol-plani'>; dosyaId: number; surum: number; yazilir: boolean }) {
   const { yaz, mesgul } = useSecimYaz(dosyaId, 7);
+  const [hata, hataYaz] = useState<ReddedilenDeneme | null>(null);
+  const al = (revizyon: number) => { hataYaz(null); return yaz([revizyon], surum, (ileti) => hataYaz({ ileti, surum })); };
   const son = i.yayinlar[0]?.revizyon ?? null;
   const pakette = i.seciliRevizyon ?? son;
   const sutunlar: Sutun<Yayin>[] = [
@@ -265,7 +277,7 @@ function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kont
     {
       anahtar: 'paket', baslik: 'Pakette', kirilmaz: true, kartta: true, csv: (y) => (y.revizyon === pakette ? 'Pakete girecek' : ''),
       hucre: (y) => (y.revizyon !== pakette
-        ? (yazilir ? <Dugme simge="check" disabled={mesgul} onClick={() => void yaz([y.revizyon], surum)}>Pakete al</Dugme> : '')
+        ? (yazilir ? <Dugme simge="check" disabled={mesgul} onClick={() => void al(y.revizyon)}>Pakete al</Dugme> : '')
         : i.seciliRevizyon === null ? <Rozet ton="bilgi" gorunum="cizgi">Son yayın (seçilmedi)</Rozet> : <Rozet ton="tamam">Pakete girecek</Rozet>),
     },
   ];
@@ -275,6 +287,7 @@ function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kont
         <p className="km-ppap-uyari" role="status">Daha yeni yayın var (Rev {son}). Pakete girecek yayın değişmedi; gerekiyorsa yeni yayını alın.</p>
       )}
       {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <KayitHatasi ileti={hata !== null && hata.surum !== surum ? YAYIN_DEGISTI_ILETISI : hata?.ileti ?? null} />
       <Tablo<Yayin> etiket="Kontrol planı yayınları" sutunlar={sutunlar} satirlar={i.yayinlar} satirAnahtari={(y) => y.revizyon}
         serit={(y) => (y.revizyon === pakette ? 'tamam' : null)} bosMesaj="Yayınlanmış kontrol planı yok." />
       {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
@@ -285,10 +298,19 @@ function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kont
 // Öğe 9: numuneler seçilir; seçililerin balon başına son ölçümü, uygunsuz satır işaretli (öğe durumu değişmez; elle işaret ayrıdır).
 function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'>; dosyaId: number; surum: number; yazilir: boolean }) {
   const { yaz, mesgul } = useSecimYaz(dosyaId, 9);
-  const [secim, secimYaz] = useState<ReadonlySet<number>>(() => new Set(i.secili));
-  const degisti = secim.size !== i.secili.length || i.secili.some((n) => !secim.has(n));
+  const [taslak, taslakYaz] = useState<ReadonlySet<number> | null>(null);
+  const [hata, hataYaz] = useState<ReddedilenDeneme | null>(null);
+  const canli = useMemo(() => ({ surum, secili: i.secili }), [surum, i.secili]);
+  const acilis = useAcilisParcasi(canli, (x) => x.secili, taslak !== null);
+  const secim = taslak ?? new Set(acilis.kayit.secili);
+  const degisti = secim.size !== acilis.kayit.secili.length || acilis.kayit.secili.some((n) => !secim.has(n));
   const emir = new Map(i.numuneler.map((n) => [n.id, n.emirNo]));
-  const degistir = (id: number, acik: boolean) => secimYaz((s) => { const y = new Set(s); if (acik) y.add(id); else y.delete(id); return y; });
+  const degistir = (id: number, acik: boolean) => taslakYaz((s) => { const y = new Set(s ?? secim); if (acik) y.add(id); else y.delete(id); return y; });
+  const kaydet = async () => {
+    const gonderilen = acilis.kayit.surum;
+    hataYaz(null);
+    if (await yaz([...secim], gonderilen, (ileti) => hataYaz({ ileti, surum: gonderilen }))) taslakYaz(null);
+  };
   const numuneSutunlari: Sutun<Numune>[] = [
     {
       anahtar: 'sec', baslik: 'Pakette', kirilmaz: true, csv: (n) => (i.secili.includes(n.id) ? 'Seçili' : ''),
@@ -312,6 +334,7 @@ function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'
   return (
     <>
       {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <DosyaHatasiKutusu hata={hata} surum={surum} yenile={acilis.yeni === null ? undefined : () => { taslakYaz(null); hataYaz(null); }} />
       <h4 className="km-ppap-alt-baslik">Numuneler: pakete girecekleri işaretleyin</h4>
       <Tablo<Numune> etiket="Numuneler" sutunlar={numuneSutunlari} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
         serit={(n) => (i.secili.includes(n.id) ? 'tamam' : null)} bosMesaj="Bu resmin balonları için istenmiş numune yok." />
@@ -319,7 +342,7 @@ function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'
         <div className="km-ppap-secim">
           <span className="km-ppap-not">{secim.size} numune seçili</span>
           <Dugme tur="birincil" simge="check" disabled={!degisti || secim.size === 0 || mesgul} yukleniyor={mesgul}
-            onClick={() => void yaz([...secim], surum)}>Seçimi kaydet</Dugme>
+            onClick={() => void kaydet()}>Seçimi kaydet</Dugme>
         </div>
       )}
       {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
@@ -410,7 +433,7 @@ function EkIcerigi({ i, dosyaId, oge, surum, yazilir }: { i: IcerikOf<'ek'>; dos
 }
 
 export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; oge: number; surum: number; yazilir: boolean }) {
-  const sorgu = usePpapOgeIcerigi(dosyaId, oge, ICERIKLI_OGELER.has(oge));
+  const sorgu = usePpapOgeIcerigi(dosyaId, oge, surum, ICERIKLI_OGELER.has(oge));
   if (!ICERIKLI_OGELER.has(oge)) return null;
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => void sorgu.refetch()} />;
@@ -425,8 +448,8 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
         <Tablo<Msa> etiket="MSA çalışmaları" sutunlar={MSA_SUTUNLARI} satirlar={i.calismalar} satirAnahtari={(c) => c.id}
           bosMesaj="Bu resimde MSA çalışması yok." />
       )}
-      {i.tur === 'kontrol-plani' && <KontrolPlaniIcerigi i={i} dosyaId={dosyaId} surum={surum} yazilir={yazilir && !i.kapali} />}
-      {i.tur === 'boyutsal' && <BoyutsalIcerik key={i.secili.join(',')} i={i} dosyaId={dosyaId} surum={surum} yazilir={yazilir && !i.kapali} />}
+      {i.tur === 'kontrol-plani' && <KontrolPlaniIcerigi i={i} dosyaId={dosyaId} surum={sorgu.data.surum} yazilir={yazilir && !i.kapali} />}
+      {i.tur === 'boyutsal' && <BoyutsalIcerik i={i} dosyaId={dosyaId} surum={sorgu.data.surum} yazilir={yazilir && !i.kapali} />}
       {i.tur === 'yeterlilik' && (
         <Tablo<YeterlilikSatiri> etiket="İlk proses çalışmaları" sutunlar={YETERLILIK_SUTUNLARI} satirlar={yeterlilikKur({ balonlar: i.balonlar }, i.olcumler, i.esikler)}
           satirAnahtari={(s) => s.no} bosMesaj="Bu resimde balon yok." />

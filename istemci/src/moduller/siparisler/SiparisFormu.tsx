@@ -222,7 +222,8 @@ function tekSatirlar(s: SatirDegeri, miktar: string, katsayi: number): Partial<S
   };
 }
 
-const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
+// Listenin bütününe verilen reddin kutusu yoktur; formun başında yazar.
+const alanEsle = (alan: string): string | null => (alan === 'firmaId' ? 'firma' : alan === 'satirlar' ? null : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
 
 // Ceza ve vade fiyat görme yetkisinin parçasıdır (3401-2 a): göremeyen göndermez (null), sunucu kayıttakini korur.
 const odemeKosuluMetni = (d: Degerler, l: OdemeListeleri): string | null => (d.odemeDokunuldu ? odemeMetni(d.odeme, l) : bosYap(d.odemeKosulu));

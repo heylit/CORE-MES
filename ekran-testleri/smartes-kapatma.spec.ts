@@ -31,7 +31,7 @@ async function sahte(page: Page): Promise<{ pasif: unknown[]; silinen: unknown[]
 }
 
 // Pencere gövdesi kendi içinde kayar; yana taşması belge ölçüsünde görünmez.
-const yanaTasma = (pencere: Locator) => pencere.evaluate((p) => Math.max(...[p, ...p.querySelectorAll('.tc-si, .tc-si > *')].map((x) => x.getBoundingClientRect().right)) - p.getBoundingClientRect().right);
+const yanaTasma = (pencere: Locator) => pencere.evaluate((p) => Math.max(...[p, ...p.querySelectorAll('.tc-smartes-ic, .tc-smartes-ic > *')].map((x) => x.getBoundingClientRect().right)) - p.getBoundingClientRect().right);
 const emriAc = async (page: Page) => {
   await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
   await expect(page).toHaveURL(/\/uretim-emirleri\/\d+$/);

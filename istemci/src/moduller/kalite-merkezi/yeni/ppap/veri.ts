@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
   PpapEkGovdesi, PpapMusteriCevabi, PpapPaketCevabi, PpapPaketGovdesi, PpapPaketListesiCevabi, PpapPaketPdfGovdesi, PpapPswAlanlariGovdesi,
@@ -13,7 +13,7 @@ export const ppapAnahtari = {
   liste: ['kalite-merkezi', 'ppap', 'liste'] as const,
   adaylar: ['kalite-merkezi', 'ppap', 'adaylar'] as const,
   dosya: (id: number) => ['kalite-merkezi', 'ppap', 'dosya', id] as const,
-  icerik: (id: number, oge: number) => ['kalite-merkezi', 'ppap', 'icerik', id, oge] as const,
+  icerik: (id: number, oge: number, surum: number) => ['kalite-merkezi', 'ppap', 'icerik', id, oge, surum] as const,
   paketler: (id: number) => ['kalite-merkezi', 'ppap', 'paketler', id] as const,
   musteriler: (ara: string) => ['kalite-merkezi', 'ppap', 'musteriler', ara] as const,
 };
@@ -26,10 +26,13 @@ export const usePpapDosyasi = (id: number | null) => useQuery({
 });
 
 // 4206 D1a: öğe ayrıntısında o adımın gerçek verisi; yalnız içeriği olan öğede istenir.
-export const usePpapOgeIcerigi = (id: number, oge: number, etkin: boolean) => useQuery({
-  queryKey: ppapAnahtari.icerik(id, oge),
-  queryFn: () => api.get<PpapIcerikCevabi>(`/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/icerik`),
+// İçerik, istendiği andaki dosya sürümüyle birlikte durur: dosya ile içerik ayrı okunur, yeni sürüm eski içerikle eşleşse başkasının seçimi uyarısız silinirdi.
+export const usePpapOgeIcerigi = (id: number, oge: number, surum: number, etkin: boolean) => useQuery({
+  queryKey: ppapAnahtari.icerik(id, oge, surum),
+  queryFn: async () => ({ ...await api.get<PpapIcerikCevabi>(`/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/icerik`), surum }),
   enabled: etkin,
+  // Dosya yenilenirken seçim ve yükleme yarıda kalmasın.
+  placeholderData: keepPreviousData,
 });
 
 export type PpapKomutu =
@@ -71,7 +74,7 @@ export function usePpapSecimi(id: number, oge: number) {
     mutationFn: (govde: PpapSecimGovdesi) => tekrarKorumaliGonder((d) => api.post<PpapIcerikCevabi>(
       `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/secim`, govde,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
-    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
+    onSuccess: (c, g) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge, g.surum), { ...c, surum: g.surum }); },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
   });
 }
@@ -86,7 +89,10 @@ export function usePpapEki(id: number, oge: number) {
     mutationFn: (k: PpapEkKomutu) => tekrarKorumaliGonder((d) => api.post<PpapIcerikCevabi>(
       k.tur === 'ekle' ? ppapEkYolu(id, oge) : `${ppapEkYolu(id, oge, k.ozet)}/kaldir`, k.tur === 'ekle' ? k.govde : { surum: k.surum },
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
-    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
+    onSuccess: (c, k) => {
+      const surum = k.tur === 'ekle' ? k.govde.surum : k.surum;
+      istemci.setQueryData(ppapAnahtari.icerik(id, oge, surum), { ...c, surum });
+    },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
   });
 }

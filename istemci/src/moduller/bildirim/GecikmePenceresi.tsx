@@ -112,7 +112,7 @@ export function GecikmePenceresi({ kaynak, kayit, kapat }: { kaynak: KademeKayna
             ['Kimde', g.kimde.length === 0 ? null : g.kimde.join(', ')],
           ]} />
           {!g.yazabilir && <p className="tc-bildirim-not">İş kapandı; kayıt yalnız okunur.</p>}
-          {hata !== null && <p className="tc-bildirim-hata" role="alert">{hata}</p>}
+          {hata !== null && <p className="tc-bildirim-hata-yazisi" role="alert">{hata}</p>}
           <FormBolumu baslik="Neden" aciklama={g.oneri !== null && g.kokNeden === null ? `Öneri: ${GECIKME_NEDENI_ADLARI[g.oneri]} (emrin bekleme nedeni)` : undefined}>
             <Secim
               etiket="Kök neden" bosSecenek="Seçiniz" value={secili} secenekler={NEDEN_SECENEKLERI} disabled={!g.yazabilir}

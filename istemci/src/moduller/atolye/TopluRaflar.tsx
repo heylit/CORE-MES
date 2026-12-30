@@ -14,7 +14,7 @@ import { RAF_KENARI, dizilim, doluMetni, gozAdi, gozAnahtari, gozIcerigi, gozKut
 // rafın içi, basınca raf ayrıntısı. Dokunmatikte ilk dokunuş içini gösterir; ayrıntı aynı yere ikinci dokunuşla ya da karttaki düğmeyle açılır.
 
 type Icerik = ReadonlyMap<string, GozMalzemeleri>;
-interface Bakilan { salonId: number; raf: Raf; yer: GozYeri | null; kutu: HTMLElement; dokunma: boolean }
+interface Bakilan { salonId: number; raf: Raf; yer: GozYeri | null; kutu: HTMLElement; dokunma: boolean; klavye?: true }
 interface Ozellikler {
   bolumler: readonly Bolum[];
   // Rafa ya da göze basılınca o rafın ayrıntısı açılır; göz verilmişse gözün içi de açık gelir.
@@ -145,7 +145,7 @@ const TopluRaf = memo(function TopluRaf({ salonId, raf, icerik, okunamadi, hucre
         ac(salonId, raf.id, yer);
       }}>
       <button type="button" className="tc-atolye-toplu-bas" data-raf={raf.id} aria-label={`Raf ${raf.kod}, ${raf.ad}, ${doluluk}, ayrıntıyı aç`}
-        onFocus={(o) => { if (o.currentTarget.matches(':focus-visible') && kutu.current) bak({ salonId, raf, yer: null, kutu: kutu.current, dokunma: false }); }} onBlur={() => { if (!bakilan?.dokunma) kapat(); }}
+        onFocus={(o) => { if (o.currentTarget.matches(':focus-visible') && kutu.current) bak({ salonId, raf, yer: null, kutu: kutu.current, dokunma: false, klavye: true }); }} onBlur={() => { if (!bakilan?.dokunma) kapat(); }}
         onKeyDown={(o) => { if (o.key === 'Escape') kapat(); }}>
         <b className="mono">{raf.kod}</b>
         <span>{icerik !== null ? `${icerik.size}/${toplam} dolu` : okunamadi ? 'okunamadı' : doluMetni(null, toplam)}</span>
@@ -168,6 +168,12 @@ function IcerikKarti({ b, icerik, okur, okunuyor, kapat, ac }: { b: Bakilan; ice
   const kart = useRef<HTMLDivElement>(null);
   const { raf, yer } = b;
   const kod = yer ? gozAdi(raf, yer) : raf.kod;
+  const anahtar = `${String(raf.id)}:${yer ? gozAnahtari(yer) : ''}`;
+  const [sigdir, sigdirYaz] = useState({ yer: '', satir: 0 });
+  const enCok = sigdir.yer === anahtar ? sigdir.satir : b.dokunma ? KARTTA_EN_COK.dokunma : KARTTA_EN_COK.fare;
+  const gozde = yer && icerik ? icerik.get(gozAnahtari(yer)) ?? [] : null;
+  const satirlar = gozde ? gozIcerigi(gozde) : icerik ? rafIcerigi(icerik) : [];
+  const cizilen = Math.min(enCok, satirlar.length);
   // Kart rafın yanında durur, bakılan rafı örtmez; fare gözler arasında gezerken yeri değişmez.
   useLayoutEffect(() => {
     const k = kart.current;
@@ -175,6 +181,8 @@ function IcerikKarti({ b, icerik, okur, okunuyor, kapat, ac }: { b: Bakilan; ice
     if (b.dokunma) return undefined;
     const yerlestir = () => {
       const r = b.kutu.getBoundingClientRect(), pay = 8, en = document.documentElement.clientWidth, boy = window.innerHeight;
+      // Fareyle açılan kart kaydırılamaz: ekrana sığmayan satır "+n malzeme daha"ya katılır.
+      if (k.offsetHeight > boy - 2 * pay && cizilen > 1) { sigdirYaz({ yer: anahtar, satir: cizilen - 1 }); return; }
       const sagda = r.right + pay + k.offsetWidth <= en - pay, solda = r.left - pay - k.offsetWidth >= pay;
       const x = sagda ? r.right + pay : solda ? r.left - pay - k.offsetWidth : Math.max(pay, Math.min(r.left, en - k.offsetWidth - pay));
       const y = sagda || solda ? Math.max(pay, Math.min(r.top, boy - k.offsetHeight - pay)) : r.bottom + pay + k.offsetHeight <= boy ? r.bottom + pay : Math.max(pay, r.top - pay - k.offsetHeight);
@@ -182,8 +190,10 @@ function IcerikKarti({ b, icerik, okur, okunuyor, kapat, ac }: { b: Bakilan; ice
       k.style.setProperty('--tc-atolye-ic-y', `${y}px`);
     };
     yerlestir();
-    window.addEventListener('scroll', kapat, true);
-    return () => { window.removeEventListener('scroll', kapat, true); };
+    // Tab yeni rafı görünür yere kaydırır: kart onunla gider, kapanmaz.
+    const kayinca = b.klavye ? yerlestir : kapat;
+    window.addEventListener('scroll', kayinca, true);
+    return () => { window.removeEventListener('scroll', kayinca, true); };
   });
   // Dokunulan raf alttaki kartın üstünde kalan yere kayar; raf oraya sığmıyorsa dokunulan göz görünür.
   useLayoutEffect(() => {
@@ -194,9 +204,6 @@ function IcerikKarti({ b, icerik, okur, okunuyor, kapat, ac }: { b: Bakilan; ice
     const goz = b.yer && b.kutu.querySelector(`[data-hucre="${gozAnahtari(b.yer)}"]`);
     if (goz && altinda(goz)) goz.scrollIntoView?.({ block: 'start' });
   }, [b]);
-  const enCok = b.dokunma ? KARTTA_EN_COK.dokunma : KARTTA_EN_COK.fare;
-  const gozde = yer && icerik ? icerik.get(gozAnahtari(yer)) ?? [] : null;
-  const satirlar = gozde ? gozIcerigi(gozde) : icerik ? rafIcerigi(icerik) : [];
   const toplam = gozSayisi(raf);
   return createPortal(
     <div ref={kart} className="tc-atolye-ic" data-dokunma={b.dokunma || undefined} role="status">

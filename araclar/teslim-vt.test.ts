@@ -9,9 +9,10 @@ import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
   anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, doluKapilar, dosyaOzeti, dusenDenemeler, dusenSatirlari, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, siralamaDerle, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
-  ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu,
+  ESKI_SONUC_DOSYASI, klondaKalanlariDurdur, sonucuKaydet, SONUC_DOSYASI, sureKarari, yarimSonucu, vtDenemesi,
 } from './teslim-vt.ts';
 import { araAc, araMetni } from './teslim-ara.ts';
+import { surecDamgasi, YANINDA_DOSYASI } from './test-modul.ts';
 
 const SHA = 'a'.repeat(64);
 
@@ -491,4 +492,44 @@ test('klondaKalanlariDurdur: klonda çalışan süreç ve torunu durur, dışar�
   assert.equal(await klondaKalanlariDurdur(ic), 2);
   assert.equal(await klondaKalanlariDurdur(ic), 0);
   assert.equal(disarda.exitCode ?? disarda.signalCode, null);
+});
+
+// Yama uygulanmadan ve deneme kurulamadan dönen iki yol da belgeye satırı yazar; kilit her yolda bırakılır.
+test('vtDenemesi (D37): yanında başlayan test sayılır, süren başka deneme iki tarafa da yazılır, tek başına deneme "yok" yazar', async (t) => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-yaninda-'));
+  t.after(() => { rmSync(kok, { recursive: true, force: true }); });
+  const [depo, klasor, oteki, kilitKlasoru] = ['depo', 'teslim', 'oteki', 'kilit'].map((a) => join(kok, a)) as [string, string, string, string];
+  for (const k of [depo, klasor, oteki, kilitKlasoru]) mkdirSync(k);
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@yerel', ...a], { cwd: depo, stdio: 'pipe' });
+  git('init', '-q', '-b', 'ana');
+  git('commit', '-q', '--allow-empty', '-m', 'ilk');
+  writeFileSync(join(klasor, 'a.patch'), 'yama değil\n');
+  const kos = async (dal = 'ana') => (await vtDenemesi({ kok: depo, klasor, dal, yamalar: [{ ad: 'a.patch', sha256: 'x', dosyalar: ['sunucu/a.ts'] }], kilitKlasoru })).satirlar;
+  const son = (l: readonly string[]): string => l.filter((s) => s.startsWith('Yanında test koştu')).map((s) => s.split(' (')[0]).join('|');
+
+  // Kesilen eski denemeden kalan satır baştan başlayan denemenin değildir.
+  writeFileSync(join(klasor, YANINDA_DOSYASI), '2020-01-01T00:00:00.000Z\ttest:modul eski\n');
+  const tek = await kos();
+  assert.match(tek.join('\n'), /üstüne uygulanmadı/);
+  assert.equal(son(tek), 'Yanında test koştu: yok');
+  assert.deepEqual([existsSync(join(klasor, YANINDA_DOSYASI)), existsSync(join(kilitKlasoru, `${String(process.pid)}.json`))], [false, false]);
+
+  const suren = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  t.after(() => { suren.kill('SIGKILL'); });
+  writeFileSync(join(kilitKlasoru, 'suren.json'), JSON.stringify({ pid: suren.pid, damga: surecDamgasi(suren.pid!), baslangic: '2020-01-01T00:00:00.000Z', klasor: oteki }));
+  const iki = await kos('olmayan-dal');
+  assert.match(iki.join('\n'), /KIRMIZI deneme kurulamadı/);
+  assert.equal(son(iki), 'Yanında test koştu: 1 kez');
+  assert.match(readFileSync(join(oteki, YANINDA_DOSYASI), 'utf8'), /\t--vt teslim\n$/);
+  assert.equal(existsSync(join(kilitKlasoru, `${String(process.pid)}.json`)), false);
+
+  // Kilit klasörü yazılamıyorsa sayı bilinmez; deneme bu yüzden düşmez.
+  rmSync(kilitKlasoru, { recursive: true });
+  writeFileSync(kilitKlasoru, '');
+  assert.equal(son(await kos()), 'Yanında test koştu: bilinmiyor');
+});
+
+test('sonucOku (D37): "Yanında test koştu" satırı olan ve olmayan belge aynı okunur', () => {
+  const s = { pg: 18, yamalar: ['abc'], gecti: true };
+  assert.deepEqual(sonucOku(sonucMetni(s, ['GEÇTİ   x', 'Yanında test koştu: 2 kez'])), sonucOku(sonucMetni(s, ['GEÇTİ   x'])));
 });

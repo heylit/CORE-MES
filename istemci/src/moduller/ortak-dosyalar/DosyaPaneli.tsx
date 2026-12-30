@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { KlasorDuzeyi, OrtakDosya, SurumlerCevabi } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
-import { Dugme, DurumKutusu, Kart, Pencere } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { BilgiOzeti, BilgiPenceresi, useBelgeTurleri } from './BelgeBilgisi.tsx';
@@ -20,6 +20,22 @@ export function indir(d: { klasorId: number; id: number }, sira: number): void {
   a.href = `/api${dosyaYolu(d)}/surumler/${sira}/dosya`;
   a.rel = 'noopener';
   a.click();
+}
+
+// Satırdaki indirme: liste açıkken başkası yeni sürüm yüklemiş olabilir, bu yüzden dosyanın bugünkü sürümü sorulup o indirilir.
+export function SatirdanIndir({ d }: { d: { klasorId: number; id: number; ad: string } }) {
+  const { bildir } = useBildirim();
+  const [bekler, beklerYaz] = useState(false);
+  const bas = async () => {
+    beklerYaz(true);
+    try {
+      const { dosya } = await api.get<SurumlerCevabi>(`${dosyaYolu(d)}/surumler`);
+      indir(dosya, dosya.surumSirasi);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Dosya indirilemedi; yeniden deneyin.'));
+    } finally { beklerYaz(false); }
+  };
+  return <Dugme simge="download" title="İndir" aria-label={`${d.ad} indir`} yukleniyor={bekler} onClick={() => { void bas(); }} />;
 }
 
 function SurumListesi({ dosya }: { dosya: OrtakDosya }) {

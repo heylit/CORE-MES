@@ -194,7 +194,7 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
   const sag = (atolye !== undefined || yanGrafik !== undefined) && (
     <div className="tc-km-sag">
       {atolye !== undefined && (
-        <section className="tc-km-kutu tc-km-atolye" aria-label="Canlı atölye">
+        <section className="tc-km-kutu tc-komuta-atolye" aria-label="Canlı atölye">
           <h2 className="tc-km-baslik"><span className="tc-km-canli" aria-hidden="true" />Canlı atölye</h2>
           <atolye.kaynak />
         </section>
@@ -203,8 +203,8 @@ export function KomutaMerkezi({ veri, tumGrafikler }: { veri: PanoVerisi; tumGra
     </div>
   );
   return (
-    <div className="tc-km">
-      <header className="tc-km-ust">
+    <div className="tc-komuta">
+      <header className="tc-komuta-ust">
         <div className="tc-km-selam">
           <p className="tc-km-tarih">{tarih}</p>
           <p className="tc-km-selam-metni">{selam(simdi.getHours())}{veri.ad === undefined ? '' : `, ${veri.ad}`}</p>

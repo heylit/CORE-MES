@@ -19,6 +19,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/plan/malzeme-kalani': { emirler: {}, stok: {} },
   '/adimli-emirler/hazirlik-ozeti': { emirler: [] },
   '/plan/motor-uyarilari': { uyarilar: [] },
+  '/plan/adim-nedenleri': { adimlar: [] },
   '/plan/planlama-calismasi/duzenleyen': { kisiId: null, kisi: null, zaman: null, surum: null },
   '/recete-rota/ben': { kisi: { id: KISI.id, ad: KISI.ad }, yazabilir: false },
   '/recete-rota/kayitlar': { kayitlar: [] },

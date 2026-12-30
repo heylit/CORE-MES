@@ -248,7 +248,7 @@ describe('Kokpit: pay birleştirme (3751)', () => {
   });
 
   // 3791: pay da taşınır; kardeşin üstüne değil kendi satırına bırakılınca normal taşıma gibi önizleme ve onay çubuğu açılır.
-  it('pay kendi satırında başka saate bırakılınca birleşme değil taşıma onayı açılır; Vazgeç yazmaz', () => {
+  it('pay kendi satırında başka saate bırakılınca birleşme değil taşıma yazılır, onay sorulmaz', async () => {
     const geri = imlecOlayiKur();
     try {
       const post = ac(3);
@@ -261,11 +261,8 @@ describe('Kokpit: pay birleştirme (3751)', () => {
       expect(screen.queryByText(/Birleştir: /)).toBeNull();
       fireEvent.pointerUp(document, { pointerType: 'mouse' });
       expect(screen.queryByRole('group', { name: 'Birleştirmeyi onayla' })).toBeNull();
-      const onay = screen.getByRole('group', { name: 'Taşımayı onayla' });
-      expect(onay.querySelector('[data-onay-tur]')?.textContent).toBe('Taşı');
-      fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
       expect(screen.queryByRole('group', { name: 'Taşımayı onayla' })).toBeNull();
-      expect(komutlar(post)).toEqual([]);
+      await waitFor(() => { expect(komutlar(post)).toEqual([expect.objectContaining({ tur: 'tasi', isId: '2.20~3' })]); });
     } finally { geri(); }
   });
 
@@ -289,7 +286,7 @@ describe('Kokpit: pay birleştirme (3751)', () => {
 
   // Test1 C1: Tezgâhlar görünümünde pay 2+ (~3) için aday tezgâhlar adımın kimliğinden okunur; payın kendi kimliğiyle aranırsa bulunamaz ve
   // bırakma "bu adım bu tezgâhta yapılamaz" diye geri çevrilirdi.
-  it('Tezgâhlar görünümünde ~3 payı başka bir aday tezgâh satırına bırakılınca taşıma onayı açılır (aday tezgâhlar adımdan)', () => {
+  it('Tezgâhlar görünümünde ~3 payı başka bir aday tezgâh satırına bırakılınca taşıma yazılır (aday tezgâhlar adımdan)', async () => {
     const geri = imlecOlayiKur();
     try {
       const post = ac(3);
@@ -301,8 +298,8 @@ describe('Kokpit: pay birleştirme (3751)', () => {
       fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 40, clientY: 0 });
       fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 400, clientY: 0 });
       fireEvent.pointerUp(document, { pointerType: 'mouse' });
-      expect(screen.getByRole('group', { name: 'Taşımayı onayla' }).querySelector('[data-onay-tur]')?.textContent).toBe('Taşı');
-      expect(komutlar(post)).toEqual([]);
+      await waitFor(() => { expect(komutlar(post)).toHaveLength(1); });
+      expect(komutlar(post)[0]).toMatchObject({ isId: '2.20~3' });
     } finally { geri(); }
   });
 });

@@ -259,6 +259,8 @@ function calismaKodu(): string {
 // ufukDisi (3484 c): işin ayardaki ufuktan sonraki çalışma saati; ufuk bu emir için uzadı, S ve C gerçektir.
 export interface CalismaIslemi { id: string; m: string; S: number; C: number; bitti: boolean; basladi?: boolean; ufukDisi?: number; payAdet?: number; elenenPay?: number; takim?: { id: string; n: number; dk: number; at: number | null }[] }
 export interface CalismaPlani {
+  // Elle ayarlar (kilit, bölme, w) kimlik ile aynı anahtarlarla; kayıttaki çalışma eski rotanın anahtarlarını taşıyabilir (5557).
+  ayar: { locks?: unknown; elleBol?: unknown; w?: unknown };
   // Planın saat ekseninin başlangıç günü ('GGGG-AA-GG').
   baslangic: string;
   guncel: boolean;

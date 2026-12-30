@@ -31,7 +31,7 @@ const OLMAZ = { pasif: 'Pasife alınamaz', sil: 'Silinemez' } as const;
 
 const sutunlar = (islem: SmartesKapatmaIslemi, secilen: ReadonlySet<number>, cevir: (a: Adim) => void, kilitli: boolean, olmayan: ReadonlyMap<number, string>): readonly Sutun<Adim>[] => [
   { anahtar: 'adim', baslik: 'Adım', sabit: 'sol', hucre: (a) => (engeli(islem, a) === null
-    ? <IsaretKutusu etiket={adimAdi(a)} checked={secilen.has(a.isEmriId)} disabled={kilitli} onChange={() => { cevir(a); }} /> : <span className="tc-si-adim">{adimAdi(a)}</span>) },
+    ? <IsaretKutusu etiket={adimAdi(a)} checked={secilen.has(a.isEmriId)} disabled={kilitli} onChange={() => { cevir(a); }} /> : <span className="tc-smartes-not">{adimAdi(a)}</span>) },
   { anahtar: 'no', baslik: 'SmartES no', mono: true, kirilmaz: true, hucre: (a) => a.smartesNo },
   { anahtar: 'uretilen', baslik: 'SmartES üretimi', hizala: 'sag', mono: true, kirilmaz: true, hucre: (a) => (a.uretilen === null ? YOK : a.uretilen === 0 ? 'Kayıt yok' : a.uretilen.toLocaleString('tr-TR')) },
   { anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, hucre: (a) => {
@@ -106,7 +106,7 @@ export function KapatmaPenceresi({ islem, emirId, opNo, kapat }: { islem: Smarte
         : onizleme.isError || onizleme.data.okunamadi !== null
           ? <DurumKutusu durum="hata" mesaj={onizleme.isError ? hataIletisi(onizleme.error, 'SmartES kayıtları okunamadı.') : onizleme.data.okunamadi ?? ''} yenile={() => { void onizleme.refetch(); }} />
           : (
-            <div className="tc-si">
+            <div className="tc-smartes-ic">
               <Bant ton={islem === 'sil' ? 'uyari' : 'bilgi'} rol="note">{m.bant}</Bant>
               <Tablo etiket="SmartES'teki adımlar" sutunlar={sutunlar(islem, secilen, (a) => { cevrilenYaz((s) => { const y = new Set(s); if (!y.delete(a.isEmriId)) y.add(a.isEmriId); return y; }); }, suruyor, new Map(olmayan.map((a) => [a.isEmriId, a.ileti ?? YOK])))}
                 satirlar={sirali} satirAnahtari={(a) => a.isEmriId} bosMesaj="SmartES'te iş yok." />
@@ -114,8 +114,8 @@ export function KapatmaPenceresi({ islem, emirId, opNo, kapat }: { islem: Smarte
               {olmayan.length > 0 && <Bant ton="hata" rol="alert">{m.olmadi}. {olmayan.map((a) => `OP ${String(a.opNo)}: ${a.ileti ?? YOK}`).join('. ')}.</Bant>}
               {suruyor && <Bant ton="bilgi" rol="status">{m.suruyor} Pencereyi kapatabilirsiniz; olmazsa nedeni yalnız burada yazar.</Bant>}
               {islem === 'sil' && (
-                <div className="tc-si" ref={gerekceAlani}>
-                  <p className="tc-si-adim">Üretimi olan açık adımı silmek yerine pasife alın.</p>
+                <div className="tc-smartes-ic" ref={gerekceAlani}>
+                  <p className="tc-smartes-not">Üretimi olan açık adımı silmek yerine pasife alın.</p>
                   <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} disabled={suruyor} onChange={(o) => { gerekceYaz(o.target.value); gerekceHatasiYaz(undefined); }} />
                 </div>
               )}

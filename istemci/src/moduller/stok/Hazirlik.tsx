@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import type {
@@ -6,8 +6,8 @@ import type {
   ToplamaAyrintiCevabi, ToplamaKapatGovdesi, ToplamalarCevabi, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useOkutmaGecmisi, useTelefon,
-  type KomutIsleyici, type OkutmaGecmisi, type OkutmaTonu, type RozetTonu, type Sutun,
+  Dugme, DurumKutusu, eksikNotu, FormHucre, FormIzgara, Girdi, KodOkuyucu, Kart, Menu, OnayPenceresi, OzetliForm, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useOkutmaGecmisi, useTelefon,
+  type FormOzetSatiri, type KomutIsleyici, type OkutmaGecmisi, type OkutmaTonu, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -16,6 +16,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { belirsizMiktarVar, birimliMiktar, ISTEK_ACIK as ACIK, ISTEK_DURUMU, istekDurumu, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
+import { kalemEksigi } from './kalem-eksigi.ts';
 import { RefakatKartPenceresi } from './RefakatKarti.tsx';
 import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 import type { HazirLot } from './teslim-plani.ts';
@@ -74,10 +75,34 @@ type Hedef = { tur: 'istasyon'; istasyonId: string } | { tur: 'konum'; konum: Ko
 const hedefGovdesi = (h: Hedef): ToplamaAcGovdesi['hedef'] =>
   h.tur === 'istasyon' ? (h.istasyonId ? { istasyonId: Number(h.istasyonId) } : null) : h.tur === 'konum' ? (h.konum ? { konumId: h.konum.id } : null) : null;
 const hedefHazir = (h: Hedef) => h.tur === 'sevk' || hedefGovdesi(h) !== null;
+const useHedefIstasyonlari = () => useQuery({ queryKey: anahtarlar.liste('teslim-kutusu', {}), queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') }).data?.hedefIstasyonlar ?? [];
+// Çubukta sayının yanında yazar: sevk çıkışı stoktan düşürür, kişi nereye gönderdiğini basmadan görsün.
+const hedefEki = (h: Hedef, istasyonlar: TeslimKutusuCevabi['hedefIstasyonlar']): string => {
+  const ad = h.tur === 'sevk' ? 'sevk çıkışı' : h.tur === 'konum' ? h.konum?.etiket : istasyonlar.find((i) => String(i.id) === h.istasyonId)?.ad;
+  return ad === undefined ? '' : `, ${ad}`;
+};
+const eksikSatiri = (eksik: boolean, ad: string): FormOzetSatiri[] => (eksik ? [{ ad, deger: null, zorunlu: true }] : []);
+
+// Eksikse istek gitmez, imleç eksik alana gider. Pencere başarıdan sonra kart bildirimi bitene kadar açık kalır; o sürede ikinci basış
+// da aynı isteği yeniden göndermez.
+function useOzetliGonderim<G extends object>(komut: { isPending: boolean; isSuccess: boolean; mutate: (g: G, o: { onError: () => void }) => void }, satirlar: readonly FormOzetSatiri[]) {
+  const [hataNo, setHataNo] = useState(0);
+  const gitti = useRef(false);
+  return {
+    denendi: hataNo > 0,
+    alanlar: { hataNo, suruyor: komut.isPending || komut.isSuccess },
+    gonder: (govde: () => G) => {
+      if (gitti.current) return;
+      if (satirlar.length > 0) { setHataNo((n) => n + 1); return; }
+      gitti.current = true;
+      komut.mutate(govde(), { onError: () => { gitti.current = false; } });
+    },
+  };
+}
 
 // Toplananın gideceği yer: istasyon (istasyonun stok konumu), depo içi bir konum ya da sevkiyat (stoktan düşer).
-function HedefSecimi({ deger, degistir, sevkOlur }: { deger: Hedef; degistir: (h: Hedef) => void; sevkOlur: boolean }) {
-  const kutu = useQuery({ queryKey: anahtarlar.liste('teslim-kutusu', {}), queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') });
+function HedefSecimi({ deger, degistir, sevkOlur, denendi }: { deger: Hedef; degistir: (h: Hedef) => void; sevkOlur: boolean; denendi: boolean }) {
+  const istasyonlar = useHedefIstasyonlari();
   const turler = [
     { tur: 'istasyon', baslik: 'İstasyona', alt: 'Tezgahın stok konumuna taşınır' },
     { tur: 'konum', baslik: 'Konuma', alt: 'Raf gözü, zemin, kabul' },
@@ -94,8 +119,8 @@ function HedefSecimi({ deger, degistir, sevkOlur }: { deger: Hedef; degistir: (h
         ))}
       </div>
       {deger.tur === 'istasyon' && <Secim etiket="İstasyon" bosSecenek="Seçin" value={deger.istasyonId} onChange={(e) => degistir({ tur: 'istasyon', istasyonId: e.target.value })}
-        secenekler={(kutu.data?.hedefIstasyonlar ?? []).map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} required />}
-      {deger.tur === 'konum' && <KonumSecici elleHedef etiket="Konum" deger={deger.konum} degistir={(konum) => degistir({ tur: 'konum', konum })} zorunlu />}
+        secenekler={istasyonlar.map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} required hata={denendi && deger.istasyonId === '' ? 'İstasyonu seçin.' : undefined} />}
+      {deger.tur === 'konum' && <KonumSecici elleHedef etiket="Konum" deger={deger.konum} degistir={(konum) => degistir({ tur: 'konum', konum })} zorunlu hata={denendi && deger.konum === null ? 'Konumu seçin.' : undefined} />}
     </div>
   );
 }
@@ -107,17 +132,22 @@ function ListeAcPenceresi({ istekler, kapat }: { istekler: MalzemeIstegi[]; kapa
   const [ad, setAd] = useState(tekIstasyon !== null ? `${istekler[0]!.istasyonAd ?? 'İstasyon'} hazırlığı` : `${istekler.length} istek`);
   const [hedef, setHedef] = useState<Hedef>(tekIstasyon !== null ? { tur: 'istasyon', istasyonId: String(tekIstasyon) } : { tur: 'konum', konum: null });
   const { komut, onayPenceresi } = useStokKomutu((g: ToplamaAcGovdesi) => korumaliPost<ToplamaAyrintiCevabi>('/stok/toplamalar', g).then((c) => { kapat(); void yonlendir(`/stok/hazirlik/${c.toplama.id}`); return c; }), 'Toplama listesi açıldı.');
+  const istasyonAdlari = useHedefIstasyonlari();
+  const satirlar = [...eksikSatiri(ad.trim() === '', 'Liste adı'), ...eksikSatiri(!hedefHazir(hedef), hedef.tur === 'istasyon' ? 'İstasyon' : 'Konum')];
+  const { denendi, alanlar, gonder } = useOzetliGonderim(komut, satirlar);
   return (
-    <Pencere acik kapat={kapat} baslik={`${istekler.length} istek için liste`} tur="yan"
-      alt={<Dugme tur="birincil" disabled={!ad.trim() || !hedefHazir(hedef)} yukleniyor={komut.isPending} onClick={() => komut.mutate({ ad, istekIdler: istekler.map((i) => i.id), hedef: hedefGovdesi(hedef) })}>Listeyi aç</Dugme>}>
-      <div className="tc-stok-form">
-        <ul className="tc-stok-satirlar">
-          {istekler.map((i) => <li key={i.id}><strong className="tc-stok-mono">{i.no}</strong><span className="tc-stok-not">{i.malzemeAd ?? `Kart ${i.malzemeId}`} · {miktarMetni(i.miktar)} · {i.istasyonAd ?? i.kisiAd ?? '—'}</span> <MusteriMali malzemeId={i.malzemeId} /></li>)}
-        </ul>
-        <Girdi etiket="Liste adı" value={ad} onChange={(e) => setAd(e.target.value)} required />
-        <HedefSecimi deger={hedef} degistir={setHedef} sevkOlur={false} />
-        <p className="tc-stok-not">Aynı malzemenin istekleri tek kalemde toplanır. Liste bitince toplanan isteklere açılış sırasıyla dağıtılır; karşılanmayan istek açık kalır.</p>
-      </div>
+    <Pencere acik kapat={kapat} baslik={`${istekler.length} istek için liste`} tur="yan" formlu simge="list">
+      <OzetliForm altta {...alanlar} kaydetAdi="Listeyi aç" gonder={() => { gonder(() => ({ ad, istekIdler: istekler.map((i) => i.id), hedef: hedefGovdesi(hedef) })); }}
+        ozet={{ baslik: 'Toplama listesi', sonuc: `${istekler.length} istek${hedefEki(hedef, istasyonAdlari)}`, ...eksikNotu(satirlar, denendi), satirlar }}>
+        <section className="tc-ozf-kart" aria-label="Liste">
+          <ul className="tc-stok-satirlar">
+            {istekler.map((i) => <li key={i.id}><strong className="tc-stok-mono">{i.no}</strong><span className="tc-stok-not">{i.malzemeAd ?? `Kart ${i.malzemeId}`} · {miktarMetni(i.miktar)} · {i.istasyonAd ?? i.kisiAd ?? '—'}</span> <MusteriMali malzemeId={i.malzemeId} /></li>)}
+          </ul>
+          <Girdi etiket="Liste adı" value={ad} onChange={(e) => setAd(e.target.value)} required hata={denendi && ad.trim() === '' ? 'Listeye ad verin.' : undefined} />
+          <HedefSecimi deger={hedef} degistir={setHedef} sevkOlur={false} denendi={denendi} />
+          <p className="tc-stok-not">Aynı malzemenin istekleri tek kalemde toplanır. Liste bitince toplanan isteklere açılış sırasıyla dağıtılır; karşılanmayan istek açık kalır.</p>
+        </section>
+      </OzetliForm>
       {onayPenceresi}
     </Pencere>
   );
@@ -129,26 +159,39 @@ function YeniListePenceresi({ kapat }: { kapat: () => void }) {
   const [hedef, setHedef] = useState<Hedef>({ tur: 'sevk' });
   const [kalemler, setKalemler] = useState([{ k: 1, kart: '', miktar: '' }]);
   const { komut, onayPenceresi } = useStokKomutu((g: ToplamaAcGovdesi) => korumaliPost<ToplamaAyrintiCevabi>('/stok/toplamalar', g).then((c) => { kapat(); void yonlendir(`/stok/hazirlik/${c.toplama.id}`); return c; }), 'Toplama listesi açıldı.');
-  const gonder = (e: FormEvent) => {
-    e.preventDefault();
-    komut.mutate({ ad, hedef: hedefGovdesi(hedef), kalemler: kalemler.filter((x) => x.kart).map((x) => ({ malzemeId: Number(x.kart), miktar: miktarGirdisi(x.miktar) })) });
-  };
+  const istasyonAdlari = useHedefIstasyonlari();
+  // Satır silinemez: hiç yazılmamış satır listeye girmez, miktarı silinen satır da yeniden boş sayılır.
+  const bosMu = (x: { kart: string; miktar: string }) => x.kart === '' && x.miktar.trim() === '';
+  const dolu = kalemler.filter((x) => !bosMu(x));
+  const kartsiz = (x: { kart: string; miktar: string }) => !bosMu(x) && !/^\d{1,9}$/.test(x.kart);
+  const miktarsiz = (x: { kart: string; miktar: string }) => !bosMu(x) && x.miktar.trim() === '';
+  const satirlar = [
+    ...eksikSatiri(ad.trim() === '', 'Liste adı'), ...eksikSatiri(dolu.length === 0, 'Kalem'),
+    ...kalemEksigi(kalemler, kartsiz, 'Malzeme', 'malzemesi'), ...kalemEksigi(kalemler, miktarsiz, 'Miktar', 'miktarı'),
+    ...eksikSatiri(!hedefHazir(hedef), hedef.tur === 'istasyon' ? 'İstasyon' : 'Konum'),
+  ];
+  const { denendi, alanlar, gonder } = useOzetliGonderim(komut, satirlar);
   return (
-    <Pencere acik kapat={kapat} baslik="İsteksiz liste" tur="yan">
-      <form className="tc-stok-form" onSubmit={gonder}>
-        <p className="tc-stok-not">Üretimden istek gelmeden malzeme toplamak için, örneğin sipariş sevki.</p>
-        <Girdi etiket="Liste adı" placeholder="Örn. Sipariş 7781, hat 2" value={ad} onChange={(e) => setAd(e.target.value)} required />
-        {kalemler.map((x) => (
-          <div key={x.k} className="tc-stok-iki">
-            <MalzemeSecici etiket="Malzeme" deger={x.kart} degistir={(kart) => setKalemler((l) => l.map((y) => (y.k === x.k ? { ...y, kart } : y)))} />
-            <Girdi etiket="Miktar" inputMode="decimal" value={x.miktar} onChange={(e) => setKalemler((l) => l.map((y) => (y.k === x.k ? { ...y, miktar: e.target.value } : y)))} />
-          </div>
-        ))}
-        <Dugme tur="ikincil" simge="plus" onClick={() => setKalemler((l) => [...l, { k: Math.max(...l.map((y) => y.k)) + 1, kart: '', miktar: '' }])}>Kalem ekle</Dugme>
-        <HedefSecimi deger={hedef} degistir={setHedef} sevkOlur />
-        <div className="tc-stok-sag"><Dugme tur="birincil" type="submit" disabled={!hedefHazir(hedef)} yukleniyor={komut.isPending}>Listeyi aç ve rotayı çıkar</Dugme></div>
-        <p className="tc-stok-not">Her kalem en eski girişli gözlerden ayrılır ve adımlar raf sırasıyla, koridorda yılan düzeninde dizilir.</p>
-      </form>
+    <Pencere acik kapat={kapat} baslik="İsteksiz liste" tur="yan" formlu simge="list">
+      <OzetliForm altta {...alanlar} kaydetAdi="Listeyi aç ve rotayı çıkar"
+        gonder={() => { gonder(() => ({ ad, hedef: hedefGovdesi(hedef), kalemler: dolu.map((x) => ({ malzemeId: Number(x.kart), miktar: miktarGirdisi(x.miktar) })) })); }}
+        ozet={{ baslik: 'Toplama listesi', sonuc: `${dolu.length} kalem${hedefEki(hedef, istasyonAdlari)}`, ...eksikNotu(satirlar, denendi), satirlar }}>
+        <section className="tc-ozf-kart" aria-label="Liste">
+          <p className="tc-stok-not">Üretimden istek gelmeden malzeme toplamak için, örneğin sipariş sevki.</p>
+          <Girdi etiket="Liste adı" placeholder="Örn. Sipariş 7781, hat 2" value={ad} onChange={(e) => setAd(e.target.value)} required hata={denendi && ad.trim() === '' ? 'Listeye ad verin.' : undefined} />
+          {kalemler.map((x, i) => (
+            <div key={x.k} className="tc-stok-iki">
+              <MalzemeSecici etiket="Malzeme" zorunlu={i === 0} deger={x.kart} degistir={(kart) => setKalemler((l) => l.map((y) => (y.k === x.k ? { ...y, kart } : y)))}
+                hata={denendi && (kartsiz(x) || (i === 0 && dolu.length === 0)) ? 'Malzemeyi listeden seçin.' : undefined} />
+              <Girdi etiket="Miktar" inputMode="decimal" required={i === 0} value={x.miktar} onChange={(e) => setKalemler((l) => l.map((y) => (y.k === x.k ? { ...y, miktar: e.target.value } : y)))}
+                hata={denendi && (miktarsiz(x) || (i === 0 && dolu.length === 0)) ? 'Miktarı girin.' : undefined} />
+            </div>
+          ))}
+          <Dugme tur="ikincil" simge="plus" onClick={() => setKalemler((l) => [...l, { k: Math.max(...l.map((y) => y.k)) + 1, kart: '', miktar: '' }])}>Kalem ekle</Dugme>
+          <HedefSecimi deger={hedef} degistir={setHedef} sevkOlur denendi={denendi} />
+          <p className="tc-stok-not">Her kalem en eski girişli gözlerden ayrılır ve adımlar raf sırasıyla, koridorda yılan düzeninde dizilir.</p>
+        </section>
+      </OzetliForm>
       {onayPenceresi}
     </Pencere>
   );
@@ -193,28 +236,34 @@ function KaynakSecimi({ verilir, malzemeId, istenen, konum, setKonum, satir, set
   useEffect(() => { if (secimDustu) setSatir(''); }, [secimDustu, setSatir]);
   return (
     <>
-      <KonumSecici etiket="Hangi konumdan" deger={konum} degistir={(k) => { setKonum(k); setSatir(''); }} zorunlu hata={denendi && konum === null ? 'Teslimin çıkacağı konumu seçin.' : undefined} />
-      {konum !== null && (yerdeki.isPending ? <DurumKutusu durum="yukleniyor" />
+      <FormHucre genislik="yarim"><KonumSecici etiket="Hangi konumdan" deger={konum} degistir={(k) => { setKonum(k); setSatir(''); }} zorunlu hata={!denendi ? undefined : konum === null ? 'Teslimin çıkacağı konumu seçin.' : yerdeki.isSuccess && satirlar.length === 0 ? 'Verilebilir malzemesi olan bir konum seçin.' : undefined} /></FormHucre>
+      {konum !== null && <FormHucre genislik="yarim">{yerdeki.isPending ? <DurumKutusu durum="yukleniyor" />
         : yerdeki.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(yerdeki.error)} />
         : satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj={hepsi.length === 0 ? 'Bu konumda istenen malzeme yok' : 'Bu konumda verilebilir malzeme yok'} />
         : <Secim etiket="Parti ve statü" bosSecenek="Seçin" value={satir} onChange={(o) => setSatir(o.target.value)} required
             hata={denendi && satir === '' ? 'Parti ve statüyü seçin.' : undefined}
-            secenekler={satirlar.map((r) => ({ deger: kaynakAnahtari(r), baslik: [satirMetni(r, statuAdi), kaliteAdi(r.kaliteDurumu)].filter(Boolean).join(' · ') }))} />)}
+            secenekler={satirlar.map((r) => ({ deger: kaynakAnahtari(r), baslik: [satirMetni(r, statuAdi), kaliteAdi(r.kaliteDurumu)].filter(Boolean).join(' · ') }))} />}</FormHucre>}
       {verilmeyenler.length > 0 && (
-        <ul className="tc-stok-satirlar" aria-label="Verilemeyen parça">
+        <FormHucre genislik="tam"><ul className="tc-stok-satirlar" aria-label="Verilemeyen parça">
           {verilmeyenler.map((r) => <li key={kaynakAnahtari(r)}><span>{satirMetni(r, statuAdi)} <KaliteRozeti durum={r.kaliteDurumu} /></span><span className="tc-stok-not">{VERILMEZ_NEDENI[r.kaliteDurumu ?? 'serbest']}</span></li>)}
-        </ul>
+        </ul></FormHucre>
       )}
     </>
   );
 }
-function useKaynakSatiri(malzemeId: number, konum: KonumSecimi | null, satir: string, verilir: (r: YerdekiSatir) => boolean) {
+// Kaynağın durumu çubukta da yazar. Verilebilir satır yoksa parti alanı çizilmez, eksik olan konumdur; stok okunurken parti eksik sayılmaz.
+function useKaynak(malzemeId: number, konum: KonumSecimi | null, satir: string, verilir: (r: YerdekiSatir) => boolean): { secilen: YerdekiSatir | undefined; engel: string | null; eksik: string | null } {
   const yerdeki = useQuery({
     queryKey: anahtarlar.liste('yerdeki-stok', { konum: konum?.id }),
     queryFn: () => api.get<YerdekiStokCevabi>(`/stok/teslim-kutusu/yerdeki-stok?konumId=${konum!.id}`),
     enabled: konum !== null,
   });
-  return satir === '' ? undefined : (yerdeki.data?.satirlar ?? []).find((r) => r.malzemeId === malzemeId && verilir(r) && kaynakAnahtari(r) === satir);
+  if (konum === null) return { secilen: undefined, engel: null, eksik: 'Konum' };
+  if (yerdeki.isPending) return { secilen: undefined, engel: 'Bu konumdaki stok okunuyor.', eksik: null };
+  if (yerdeki.isError) return { secilen: undefined, engel: 'Bu konumdaki stok okunamadı.', eksik: null };
+  const uygun = yerdeki.data.satirlar.filter((r) => r.malzemeId === malzemeId && Number(r.miktar) > 0 && verilir(r));
+  const secilen = uygun.find((r) => kaynakAnahtari(r) === satir);
+  return { secilen, engel: null, eksik: uygun.length === 0 ? 'Verilebilir malzemesi olan konum' : secilen === undefined ? 'Parti ve statü' : null };
 }
 
 // İstenenden fazla verilebilir (kullanıcı kararı "Uyarıyla izin", kart #1413): veren uyarılır, sunucu kayda yazar.
@@ -223,6 +272,8 @@ function IstenenFazlaNotu({ istenen, girilen }: { istenen: string; girilen: stri
   if (!Number.isFinite(g) || g <= Number(istenen)) return null;
   return <p className="tc-stok-not" role="status">İstenenden ({miktarMetni(istenen)}) fazla; teslim kaydına "istenenden fazla" yazılır.</p>;
 }
+
+const teslimSonucu = (ad: string, miktar: string): string => (miktar.trim() === '' ? 'Miktar yazılmadı' : `${ad} ${miktar.trim()}`);
 
 // İstasyonsuz istek kişiye verilir: malzeme kişinin bulunduğu istasyona taşınır ve istek kapanır.
 // İsteğin teslimi (İstekler listesi ve İşler satırı aynı pencereyi açar). 3187 a: istasyona giden istek teslim penceresinde (öneri,
@@ -241,8 +292,7 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
   const [istasyon, setIstasyon] = useState('');
   const [miktar, setMiktar] = useState(miktarMetni(istek.miktar).replace(/\./g, ''));
   const kutu = useQuery({ queryKey: anahtarlar.liste('teslim-kutusu', {}), queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') });
-  const [denendi, setDenendi] = useState(false);
-  const s = useKaynakSatiri(istek.malzemeId, konum, satir, kisiyeVerilir);
+  const { secilen: s, engel, eksik } = useKaynak(istek.malzemeId, konum, satir, kisiyeVerilir);
   const kartiSoyle = useKartBildirimi();
   const kartBas = useMalzemeKartiBasimi();
   // 4348 A3: bu teslimle açılan kart cevaptadır; reçete dışı uyarısı pencere kapanırken söylenir.
@@ -254,23 +304,23 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
   }),
     null,
     () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
-  const gonder = (o: FormEvent) => {
-    o.preventDefault();
-    setDenendi(true);
-    if (s === undefined || konum === null || miktar.trim() === '') return;
-    teslim.komut.mutate({ surum: istek.surum, karsilanan: miktarGirdisi(miktar), kaynakKonumId: konum.id, partiId: s.partiId, statuId: s.statuId, istasyonId: istasyon === '' ? null : Number(istasyon) });
-  };
+  const satirlar = [...eksikSatiri(eksik !== null, eksik ?? ''), ...eksikSatiri(miktar.trim() === '', 'Miktar')];
+  const { denendi, alanlar, gonder } = useOzetliGonderim(teslim.komut, satirlar);
   return (
-    <Pencere acik kapat={kapat} baslik={`${istek.no} · kişiye teslim`}>
-      <form className="tc-stok-form" onSubmit={gonder} noValidate>
+    <Pencere acik kapat={kapat} baslik={`${istek.no} · kişiye teslim`} tur="yan" formlu simge="truck">
+      <OzetliForm altta {...alanlar} kapali={engel !== null} kaydetAdi="Teslim edildi" ozet={{ baslik: 'Verilen', sonuc: teslimSonucu('Verilen', miktar), ...(engel === null ? eksikNotu(satirlar, denendi) : { not: engel }), satirlar }}
+        gonder={() => { gonder(() => ({ surum: istek.surum, karsilanan: miktarGirdisi(miktar), kaynakKonumId: konum!.id, partiId: s!.partiId, statuId: s!.statuId, istasyonId: istasyon === '' ? null : Number(istasyon) })); }}>
+        <section className="tc-ozf-kart" aria-label="Teslim">
         <p className="tc-stok-not">{istek.malzemeAd ?? `Kart ${istek.malzemeId}`} · {istek.kisiAd ?? '—'}. Malzeme kişinin bulunduğu istasyona taşınır.</p>
+        <FormIzgara>
         <KaynakSecimi verilir={kisiyeVerilir} malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
-        <Secim etiket="Hangi istasyona" bosSecenek="Kişinin bulunduğu istasyon" value={istasyon} onChange={(o) => setIstasyon(o.target.value)}
-          secenekler={(kutu.data?.hedefIstasyonlar ?? []).map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} />
-        <Girdi etiket="Verilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} />
+        <FormHucre genislik="yarim"><Secim etiket="Hangi istasyona" bosSecenek="Kişinin bulunduğu istasyon" value={istasyon} onChange={(o) => setIstasyon(o.target.value)}
+          secenekler={(kutu.data?.hedefIstasyonlar ?? []).map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} /></FormHucre>
+        <FormHucre genislik="kisa"><Girdi etiket="Verilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} /></FormHucre>
+        </FormIzgara>
         <IstenenFazlaNotu istenen={istek.miktar} girilen={miktar} />
-        <div className="tc-stok-sag"><Dugme tur="birincil" type="submit" simge="check" yukleniyor={teslim.komut.isPending}>Teslim edildi</Dugme></div>
-      </form>
+        </section>
+      </OzetliForm>
       {teslim.onayPenceresi}
     </Pencere>
   );
@@ -282,8 +332,7 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   const [satir, setSatir] = useState('');
   const [miktar, setMiktar] = useState(miktarMetni(istek.miktar).replace(/\./g, ''));
   const [kimlik] = useState(yeniIstekKimligi);
-  const [denendi, setDenendi] = useState(false);
-  const s = useKaynakSatiri(istek.malzemeId, konum, satir, teslimeUygun);
+  const { secilen: s, engel, eksik } = useKaynak(istek.malzemeId, konum, satir, teslimeUygun);
   const adimSecimi = useIstekAdimi(istek.uretimEmriId, istasyonId);
   const kartiSoyle = useKartBildirimi();
   const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
@@ -295,25 +344,27 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   }),
     null,
     () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
-  const gonder = (o: FormEvent) => {
-    o.preventDefault();
-    setDenendi(true);
-    if (s === undefined || konum === null || miktar.trim() === '') return;
-    gonderKomutu.komut.mutate({
-      malzemeId: istek.malzemeId, miktar: miktarGirdisi(miktar), partiId: s.partiId, statuId: s.statuId, ...kaliteGovdesi(s), kaynak: { konumId: konum.id },
-      hedef: { istasyonId }, istekId: istek.id, not: null, kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
-    });
-  };
+  const satirlar = [...eksikSatiri(eksik !== null, eksik ?? ''), ...eksikSatiri(miktar.trim() === '', 'Miktar')];
+  const { denendi, alanlar, gonder } = useOzetliGonderim(gonderKomutu.komut, satirlar);
   return (
-    <Pencere acik kapat={kapat} baslik={`${istek.no} · ${istek.istasyonAd ?? 'istasyona'} teslim`}>
-      <form className="tc-stok-form" onSubmit={gonder} noValidate>
+    <Pencere acik kapat={kapat} baslik={`${istek.no} · ${istek.istasyonAd ?? 'istasyona'} teslim`} tur="yan" formlu simge="truck">
+      <OzetliForm altta {...alanlar} kapali={engel !== null} kaydetAdi="Teslim et" ozet={{ baslik: 'Gönderilen', sonuc: teslimSonucu('Gönderilen', miktar), ...(engel === null ? eksikNotu(satirlar, denendi) : { not: engel }), satirlar }}
+        gonder={() => {
+          gonder(() => ({
+            malzemeId: istek.malzemeId, miktar: miktarGirdisi(miktar), partiId: s!.partiId, statuId: s!.statuId, ...kaliteGovdesi(s!), kaynak: { konumId: konum!.id },
+            hedef: { istasyonId }, istekId: istek.id, not: null, kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
+          }));
+        }}>
+        <section className="tc-ozf-kart" aria-label="Teslim">
         <p className="tc-stok-not">{istek.malzemeAd ?? `Kart ${istek.malzemeId}`} · istenen {miktarMetni(istek.miktar)}</p>
         <IstekAdimiSecimi t={adimSecimi} />
+        <FormIzgara>
         <KaynakSecimi verilir={teslimeUygun} malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
-        <Girdi etiket="Gönderilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} />
+        <FormHucre genislik="kisa"><Girdi etiket="Gönderilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} /></FormHucre>
+        </FormIzgara>
         <IstenenFazlaNotu istenen={istek.miktar} girilen={miktar} />
-        <div className="tc-stok-sag"><Dugme tur="birincil" type="submit" simge="truck" yukleniyor={gonderKomutu.komut.isPending}>Teslim et</Dugme></div>
-      </form>
+        </section>
+      </OzetliForm>
       {gonderKomutu.onayPenceresi}
     </Pencere>
   );

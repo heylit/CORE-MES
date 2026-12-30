@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import {
-  basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, siraIpucu, birakYazisi, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari,
+  basaAl, elleSira, elleSirayiKaldir, emirBilgileri, emirTasi, kartTasi, ortadanKisalt, satirYonu, secimEmirleri, secimOzeti, siraDegeri, birakYazisi, siraSatirlari, siraliKartlar, takvimMetni, yonKomutlari,
   type SiraSatiri,
 } from './plan-sirasi.ts';
 import { siraKartlari, type SiraKarti } from './yerlestirme.ts';
@@ -115,10 +115,6 @@ describe('plan sırası: taşıma komutu', () => {
     expect(elleSirayiKaldir(sk(), ISLER)).toBeNull();
   });
 
-  it('ipucu yeni sırayı ve yeniden dizilecekleri söyler', () => {
-    expect(siraIpucu(sk(), 'sp:2', 0)).toBe('ORN-SP-2 1. sıraya geçer; aradaki 2 sipariş yeniden dizilir. Başlamış ve kilitli iş yerinde kalır.');
-    expect(siraIpucu(sk(), 'C1', 0)).toBe('ORN-UE-C1 yeri aynı, 1. sırada sabit kalır.');
-  });
   it('imleç yazısı kısadır: yeni sıra ve siparişle birlikte giden emir sayısı', () => {
     expect([birakYazisi(sk(), 'sp:1', 2), birakYazisi(sk(), 'sp:2', 0), birakYazisi(sk(), 'C1', 0), birakYazisi(sk(['C1']), 'C1', 0), birakYazisi(sk(), 'YOK', 0)])
       .toEqual(['3. sıraya geçer, siparişin 2 emri birlikte', '1. sıraya geçer', 'Yeri aynı, 1. sırada sabit kalır', 'Yeri değişmez', '']);

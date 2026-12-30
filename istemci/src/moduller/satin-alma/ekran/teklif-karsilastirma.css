@@ -162,7 +162,7 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 }
 @media (min-width: 1024px) { .tk-kf-iki:has(> .tk-kf-sira) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--b-5); } .tk-kf-iki > .tk-kf-sira li { grid-template-columns: minmax(0, 1.8fr) minmax(0, .6fr) auto; gap: var(--b-2); } }
 @media (pointer: coarse) { .tk-gorunum > button, .tk-suz > button { min-block-size: var(--dokunma); } .tk-sec { inline-size: var(--dokunma); } }
-@media (max-width: 1023px) { .tk-firma > :is(b, small:not([data-uyari])) { white-space: normal; } }
+@media (max-width: 1279px) { .tk-firma > :is(b, small) { white-space: normal; } }
 /* Telefonda iki kaydet düğmesi yan yana durur. Klavye açıkken yapışık başlık ve alt bölüm formu örtmesin: pencere bütünüyle kayar.
    Düzen odağa bağlanmaz: düğmeye dokununca odak alandan çıkar, düzen o anda değişirse düğme parmağın altından kaçar. */
 @media (max-width: 767px) {
@@ -291,6 +291,17 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
 }
 @media (min-width: 768px) and (max-width: 1023px) { .tk-ozet { grid-template-columns: 1fr 1fr; } .tk-ozet > div:nth-child(3) { border-inline-start: 0; } }
 @media (min-width: 768px) and (pointer: coarse) { .tk-kutu[data-genis] > .tk-sec { inline-size: var(--dokunma); block-size: var(--dokunma); } }
+/* Tablet: son alış kalemin altında, miktarın karşısındadır; açılan yere bir tedarikçi daha sığar. */
+@media (min-width: 768px) {
+  .tk[data-birlesik] .tc-tablo :is(td, th)[data-sutun="kalem"] { inline-size: calc(var(--menu-sabit) * .92); max-inline-size: calc(var(--menu-sabit) * .92); }
+  .tk[data-birlesik][data-rol="onaylayan"] .tc-tablo :is(td, th)[data-sutun="kalem"] { inline-size: calc(var(--menu-sabit) * 1.1); max-inline-size: none; }
+  .tk[data-birlesik] .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"], [data-tur="tk-firma"]) > td:first-child { padding-inline-start: var(--b-3); }
+  .tk[data-birlesik] .tk-kalem-baslik { display: flex; justify-content: space-between; padding-inline-end: var(--b-1); }
+  .tk[data-birlesik] .tk-kalem > span:last-child:has(> .tk-son) { flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--b-1); }
+  .tk[data-birlesik] .tk-kalem > span:last-child > b { grid-column: 1 / -1; }
+  .tk[data-birlesik] .tk-kalem > span:last-child > small { grid-column: 1; }
+  .tk[data-birlesik] .tk-kalem > span:last-child > :is(.tk-son, .tk-yok) { grid-column: 2; grid-row: 2 / span 2; align-content: start; padding-inline-end: var(--b-1); }
+}
 /* Teklif gir (ortak özetli form): kalem satırı tek sıradır, kendi koşulu altında açılır. Ölçü kabın yazıya göre genişliğinden gelir. */
 .tk-tg-kalemler { display: grid; margin: 0; padding: 0; list-style: none; }
 .tk-tg-kalemler > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) 9.5rem 9.5rem 9rem; align-items: center; gap: var(--b-1) var(--b-3); padding-block: var(--b-1); border-block-start: var(--cizgi-ince) solid var(--edge); }

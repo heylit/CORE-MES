@@ -4,7 +4,7 @@ import { taslakKomutu, type TaslakKomutu } from '#paylasilan/sozlesme/planlama.t
 import { tasimaDenetimi } from './atolye-komutlari-kurallar.ts';
 import { AN, HESAP, isler, kokpit, KISI, sec, SIMDI, tasi, URET, type Calisma, type Kokpit, type Nesne, type Op } from './kokpit-taslagi-ortak.test.ts';
 import { rastgele } from './rastgele-atolye-ortak.test.ts';
-import { DIZ_BAYAT, dizImzasi, elleBolAdimi, imza, oynat, planiDusur, uygulaKarari, type TaslakSatiri } from './taslak-kurallar.ts';
+import { DIZ_BAYAT, dizImzasi, elleBolAdimi, imza, oynat, planiDusur, uygulaKarari, yedeksiz, type TaslakSatiri } from './taslak-kurallar.ts';
 import { tasimaHesabi } from './tasima.ts';
 
 // 5519: Kokpit'in yolu, veritabanı olmadan ve gerçek motorla (kokpit-taslagi-ortak.test.ts). Ölçü: görünüm, hiçbir planı düşürmeden oynatılan
@@ -71,12 +71,12 @@ describe('art arda taslak komutları (5519)', () => {
     const turler = Object.keys(URET) as TaslakKomutu['tur'][];
     assert.deepEqual([...turler].sort(), taslakKomutu.options.map((o) => o.shape.tur.value).sort(), 'sözleşmedeki her komut türü denenir');
     const yazilan = new Map<string, number>(); let geriAl = 0, ileriAl = 0, dizmesiz = 0;
-    for (let tohum = 6100; tohum < 6105; tohum++) {
+    for (let tohum = 6100; tohum < 6106; tohum++) {
       const k = await kokpit(tohum, { akisli: tohum % 2 === 0, fason: tohum % 3 === 0, suren: tohum % 4 === 0 }), r = rastgele(tohum + 7);
       const cikan: string[] = [];
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 13; i++) {
         const v = k.gorunum(), x = sec(isler(v), r); if (x === undefined) break;
-        const adaylar = turler.filter((t) => URET[t](v, x, rastgele(i), cikan) !== null).sort((p, q) => (yazilan.get(p) ?? 0) - (yazilan.get(q) ?? 0) + (r() - 0.5) * 2);
+        const adaylar = turler.filter((t) => URET[t](v, x, rastgele(i), cikan) !== null).sort((p, q) => (yazilan.get(p) ?? 0) - (yazilan.get(q) ?? 0) + r() - 0.5);
         const t = r() < 0.35 ? 'tasi' : adaylar[0]!, komut = URET[t](v, x, r, cikan); if (komut === null) continue;
         const ne = `tohum ${String(tohum)}, ${String(i)}: ${JSON.stringify(komut)}`;
         const y = k.yaz(komut); if (y === null || typeof y === 'string') continue;
@@ -206,8 +206,8 @@ describe('art arda taslak komutları (5519)', () => {
     for (let tohum = 5382; tohum < 5386; tohum++) {
       const k = await kokpit(tohum), r = rastgele(tohum);
       if (!await doluYereTasi(k, r, 'birinci') || !await doluYereTasi(k, r, 'ikinci')) continue;
-      // Yalnız dizme geri alınır; sonra ikinci taşıma da.
-      assert.equal(k.sonuAl()?.tur, 'diz');
+      // Yalnız dizme geri alınır; sonra ikinci taşıma da. Yedeği olmayan eski satırda (yedeği olan geri-al-yedek-5518.test.ts'te) plan geri gelmez.
+      assert.equal(k.sonuAl()?.tur, 'diz'); k.satirYaz(yedeksiz(k.satirlar()));
       for (const adim of ['dizme alındı', 'taşıma alındı']) {
         const v = k.gorunum();
         assert.deepEqual(v.plan.ops, k.ortak().plan.ops, `${adim}: ekran ortak planı gösterir`);

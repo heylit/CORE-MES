@@ -46,7 +46,7 @@ async function kartSec() {
 }
 async function gonder(cagrilar: { yol: string; govde: unknown }[]) {
   fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '6' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
   await screen.findByText(/açıldı; satın almaya düştü/);
   return (cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as { kalemler: Record<string, unknown>[] }).kalemler[0]!;
 }

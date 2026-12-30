@@ -28,7 +28,8 @@ export interface SiparisEmriKalemi {
 }
 export interface SiparisEmriGirdisi {
   siparisNo: string | null; siparisTarihi: string; rfqNo: string | null; talepNo: string;
-  tedarikci: { ad: string; kod: string; eposta: string };
+  /** `adres`: siparişte seçilen kayıtlı adres; seçilmediyse boş (satır basılmaz). */
+  tedarikci: { ad: string; kod: string; adres?: string; eposta: string };
   veren: { kurum: string; birim: string; hazirlayan: string; eposta: string };
   odeme: string; paraBirimi: string; teslimYeri: string; not: string;
   kalemler: SiparisEmriKalemi[];
@@ -77,7 +78,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
     ${ustBant(siparisEmriBasligi(g.eksik), a, logo)}
     ${kunye([["Sipariş no", g.siparisNo || "verilince yazılır"], ["Sipariş tarihi", tarih(g.siparisTarihi)], ["Teklif talep no", g.rfqNo ?? g.talepNo]])}
     ${g.eksik ? `<p class="ekf-giris"><b>${esc(eksikBelgeUyarisi(g.eksik))}</b></p>` : ""}
-    <div class="ekf-iki">${kutu("Tedarikçi", satirlar(g.tedarikci.ad, [g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : "", g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ""]))}
+    <div class="ekf-iki">${kutu("Tedarikçi", satirlar(g.tedarikci.ad, [g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : "", g.tedarikci.adres ?? "", g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ""]))}
       ${kutu("Siparişi veren", satirlar(g.veren.kurum, [[g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(" · "), g.veren.eposta ? `E-posta: ${g.veren.eposta}` : ""]))}</div>
     <div class="ekf-iki">${kutu("Ödeme ve fiyat", bilgi([["Ödeme planı", g.odeme], ["Para birimi", para]]))}
       ${kutu("Teslimat", bilgi([["Teslim yeri", g.teslimYeri], ["Teslim tarihi", g.teslimTarihi ?? "Kalem bazında, tabloda belirtilmiştir"]]))}</div>
@@ -132,7 +133,7 @@ export function siparisEmriGirdisi(r: PurchaseRequest, o: OrderInfo, beklenen: s
   const son = (a?.approvals ?? []).slice(-1)[0];
   return {
     siparisNo: o.orderNo || null, siparisTarihi: o.orderDate, rfqNo: r.rfqNo ?? null, talepNo: r.no,
-    tedarikci: { ad: k.tedarikci.ad, kod: k.tedarikci.kod ?? "", eposta: k.tedarikci.eposta },
+    tedarikci: { ad: k.tedarikci.ad, kod: k.tedarikci.kod ?? "", adres: baslik?.tedarikciAdresi ?? "", eposta: k.tedarikci.eposta },
     veren: { kurum: k.kurum.unvan, birim: "Satın Alma", hazirlayan: a?.by ?? "", eposta: k.kurum.eposta },
     odeme: odemeMetni(parseNum(o.q.advancePct) ?? 0, vadeGun, vadeler, masrafVar), paraBirimi: o.q.currency, teslimYeri: baslik?.teslimYeri || k.ayar.teslimYeri, not: baslik?.tedarikciNotu ?? "",
     kalemler, nakliye: masraf > 0 ? masraf : null, digerMasraf, kdvOrani: kdv,

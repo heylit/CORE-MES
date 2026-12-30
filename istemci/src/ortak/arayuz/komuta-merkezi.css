@@ -1,9 +1,9 @@
 /* Komuta merkezi (4594 a). Kendi teması yok, uygulamanın temasını izler (4609): renkler yalnız tema değişkenlerinden. */
-.tc-km {
+.tc-komuta {
   display: flex; flex-direction: column; gap: var(--b-5); min-width: 0; padding: var(--b-5);
   border-radius: var(--yari-5); background: var(--bg); color: var(--ink); box-shadow: var(--shadow);
 }
-@media (max-width: 479px) { .tc-km { padding: var(--b-3); border-radius: var(--yari-3); } }
+@media (max-width: 479px) { .tc-komuta { padding: var(--b-3); border-radius: var(--yari-3); } }
 .tc-km-baslik { display: flex; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-3); font-size: var(--yazi-m); font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .tc-km-bos { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--muted); font-weight: 700; }
 .tc-km-bos[data-tamam] { color: var(--run); font-size: var(--yazi-l); }
@@ -12,8 +12,8 @@
 .tc-km-sayac[data-kirmizi] { background: var(--stop); }
 
 /* Üst: selam ve canlı saat */
-.tc-km-ust { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: end; }
-@media (min-width: 900px) { .tc-km-ust { grid-template-columns: minmax(0, 1fr) auto; } }
+.tc-komuta-ust { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: end; }
+@media (min-width: 900px) { .tc-komuta-ust { grid-template-columns: minmax(0, 1fr) auto; } }
 .tc-km-selam { min-width: 0; }
 .tc-km-selam-metni { margin: 0; font-size: var(--yazi-selam); font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow-wrap: break-word; }
 .tc-km-tarih { margin: 0 0 var(--b-1); font-size: var(--yazi-s); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--done); }
@@ -106,10 +106,10 @@
 
 /* Dar ekranda kutu içindeki grafik kartı ikinci dolguyu taşımaz; başlık eylemlerin üstünde tam satır alır. */
 @media (max-width: 479px) {
-  .tc-km-atolye { padding: var(--b-2); }
-  .tc-km .tc-gp-bas { flex-wrap: wrap; }
-  .tc-km .tc-gp-bas-metin { flex: 1 1 calc(100% - var(--b-6)); }
-  .tc-km .tc-gp-bas-eylem { margin-inline-start: auto; }
+  .tc-komuta-atolye { padding: var(--b-2); }
+  .tc-komuta .tc-gp-bas { flex-wrap: wrap; }
+  .tc-komuta .tc-gp-bas-metin { flex: 1 1 calc(100% - var(--b-6)); }
+  .tc-komuta .tc-gp-bas-eylem { margin-inline-start: auto; }
   .tc-km-halka-deger { font-size: var(--yazi-l); }
 }
 @media (max-width: 767px) {

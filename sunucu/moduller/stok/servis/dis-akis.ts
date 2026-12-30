@@ -22,6 +22,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import {
   acikUrunSevkliEmirler,
+  alimKabulDenetimi,
   depoBekleyenleri,
   depoCikisiYaz,
   depoCikisiniGeriAl,
@@ -72,6 +73,7 @@ import type {
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
+import { numuneyiUygunsuzluktanReddet } from './uygunsuzluktan-red.ts';
 import {
   BIRLESTIRME_AKTARILMAZ,
   BIRLESTIRME_DOGRUDAN_SEVK,
@@ -309,16 +311,14 @@ export async function numuneKarariYansit(db: Db, g: NumuneKarariYansimasi): Prom
   if (g.karar === 'ret') {
     if ((t.aciklama ?? '').startsWith(NUMUNE_RED_NOTU)) return { red: bindenMetin(0n) };
     const gecen = await korumali(async () => {
+      await siraliKilitle(db, ...(['serbest', 'red'] as const).map((kaliteDurumu) => ({ malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu })));
       const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.hedefKonumId, t.partiId, t.statuId, 'serbest');
       const yolda = binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.hedefKonumId, t.partiId, t.statuId, 'serbest'));
       const bos = binde(b?.miktar ?? '0') - yolda;
-      const m = bos < miktar ? bos : miktar;
-      if (m <= 0n) return 0n;
-      await kaliteDegistir(db, g.kisiId, {
-        malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'red', miktar: m,
-        uretimEmriId: t.uretimEmriId, aciklama: `${NUMUNE_REDDI} · teslim ${t.no}${emirNo === '' ? '' : ` · emir ${emirNo}`}`,
-      });
-      return m;
+      const m = bos <= 0n ? 0n : bos < miktar ? bos : miktar;
+      const ret = { malzemeId: t.malzemeId, uretimEmriId: t.uretimEmriId, aciklama: `${NUMUNE_REDDI} · teslim ${t.no}${emirNo === '' ? '' : ` · emir ${emirNo}`}` };
+      if (m > 0n) await kaliteDegistir(db, g.kisiId, { ...ret, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaynak: 'serbest', hedef: 'red', miktar: m });
+      return m + await numuneyiUygunsuzluktanReddet(db, g.kisiId, t, miktar - m, ret);
     });
     if (gecen === 0n) return { atlandi: 'Numunenin parçası teslim edildiği yerde serbest değil; ret stoğa yazılmadı.' };
     await sorgular.teslimeNotYaz(db, t.id, NUMUNE_RED_NOTU);
@@ -1889,7 +1889,7 @@ export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]>
     malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
     adet: k.adet, kabulAdet: k.kabulAdet,
     firmaId: k.firmaId, firmaAd: k.firmaId === null ? k.yerMetni : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}), ...hali(k.isEmriId),
+    siparisSatirId: k.siparisSatiriId, ...(k.siparisSatirlari.length === 0 ? {} : { siparisSatirIdleri: k.siparisSatirlari }), ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), neden: k.neden, ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}), ...hali(k.isEmriId),
   }));
 }
 
@@ -2106,15 +2106,25 @@ export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: num
   return { kalemId, hareketIdler, ...(uyarilar.length > 0 ? { uyarilar } : {}) };
 }
 
+const SIPARISSIZ_ARTMAZ = 'Belgeyi iptal edip sipariş satırından yeniden alın.';
+// eskiSiparissiz: düzeltilen belgenin kalem başına siparişsiz kabulü. Kalem siparişsiz kabulde kapandığından belgede tek satır taşır.
 // Mal kabul satırının sevkiyat kalemi (944, 957 a): yalnız geliş; fason dönüşünde aynı fason adımı, alımda aynı sipariş satırı.
 // miktar: kalemin kabul edilen adedi, stoğa işlenendir; girilenden az olabilir (4827).
-export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number, miktar = binde(s.miktar)): Promise<void> {
+export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number, miktar = binde(s.miktar), eskiSiparissiz: ReadonlyMap<number, bigint> = new Map()): Promise<void> {
   if (s.sevkKalemiId === undefined) return;
   const k = await depoKalemiAl(db, Number(s.sevkKalemiId), 'kabul');
   if (k.kaynak === 'fason-donus' && (s.fasonIsi === undefined || Number(s.fasonIsi.isEmriId) !== k.isEmriId)) {
     throw dogrulama('Bu kalem bir fason dönüşüdür; satır aynı fason işine bağlanır.', `${alan}.sevkKalemiId`);
   }
-  if (k.kaynak === 'alim' && k.siparisSatiriId !== null && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
+  // 5588: aynı mal bir kez sipariş satırından, bir kez kalemden girmesin. Eskiden siparişsiz yazılmış belge düzeltmede azaltılabilir, artırılamaz.
+  const alim = await alimKabulDenetimi(db, k.kalemId, s.siparisSatirId === undefined ? null : Number(s.siparisSatirId));
+  if (alim !== null) {
+    const hak = s.siparisSatirId === undefined ? eskiSiparissiz.get(k.kalemId) : undefined;
+    if (hak === undefined || hak < miktar) throw dogrulama(hak === undefined ? alim.engel : `${alim.engel} ${SIPARISSIZ_ARTMAZ}`, `${alan}.sevkKalemiId`, { alan: `${alan}.sevkKalemiId`, siparisSatirIdleri: alim.siparisSatirlari });
+  }
+  // Siparişsiz malzeme alımına yukarıda bakıldı; fasonunki burada reddedilir.
+  const bakildi = s.siparisSatirId === undefined && k.isEmriId === null && k.talepId !== null;
+  if (k.kaynak === 'alim' && k.siparisSatiriId !== null && !bakildi && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
     throw dogrulama('Bu kalem başka bir sipariş satırının alımıdır.', `${alan}.sevkKalemiId`);
   }
   await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(miktar), malKabulSatirId, s.siparisSatirId === undefined ? undefined : Number(s.siparisSatirId));

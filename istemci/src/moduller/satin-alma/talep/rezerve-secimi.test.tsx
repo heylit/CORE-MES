@@ -79,7 +79,7 @@ describe('4680: talepte Emre rezerve et', () => {
   it('emre bağlı hizmet talebi düzenlenirken işaret gönderilmez', async () => {
     const emir = { uretimEmriId: 31, uretimEmriNo: 'ORN-UE-0031' };
     const g = kur({ duzenlenen: talep([kalem(1, { ...emir, uygulanan: 'ORN parça' })], 'ORN-UE-0031') });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Değişiklikleri kaydet' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Değişiklikleri kaydet/ })).toBeTruthy());
     expect(screen.queryByLabelText('Emre rezerve et')).toBeNull();
     expect((await gonder(g, 'Değişiklikleri kaydet'))[0]).not.toHaveProperty('emreRezerve');
   });

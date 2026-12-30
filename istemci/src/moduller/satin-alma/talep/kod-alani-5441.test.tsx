@@ -50,7 +50,9 @@ const yapistir = (kutu: HTMLElement, metin: string) => fireEvent.paste(kutu, { c
 const yaz = (kutu: HTMLElement, value: string) => fireEvent.change(kutu, { target: { value } });
 const kod = () => document.querySelector('.sa-talep-kod')?.textContent ?? null;
 const ad = () => document.querySelector('.sa-talep-secili-metin')?.textContent ?? null;
-const not = () => screen.findByRole('status');
+// Formun özeti de durum bölgesidir; kod notu özetin dışındadır.
+const notlar = () => screen.queryAllByRole('status').filter((x) => x.closest('.tc-ozf-ozet') === null);
+const not = () => waitFor(() => { const [ilk] = notlar(); if (ilk === undefined) throw new Error('not yok'); return ilk; });
 
 describe('5441 kod alanı', () => {
   it('yapıştırılan kod boşluk, satır sonu ve küçük harfle de kartı seçer; ad ve birim dolar, imleç miktara geçer, gövdeye kart girer', async () => {
@@ -60,7 +62,7 @@ describe('5441 kod alanı', () => {
     const miktar = screen.getByLabelText('Miktar (kg)');
     await waitFor(() => { expect(document.activeElement).toBe(miktar); });
     yaz(miktar, '3');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen.map((g) => g.kalemler.map((k) => k.malzemeNo))).toEqual([[12]]); });
   });
 
@@ -95,7 +97,7 @@ describe('5441 kod alanı', () => {
     expect(kod()).toBeNull();
     expect(kutu.value).toBe('ORN-M');
     yaz(kutu, 'ORN-M-');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(notlar()).toEqual([]);
   });
 
   it('aynı kod iki kartta varsa kişi listeden seçer', async () => {
@@ -114,7 +116,7 @@ describe('5441 kod alanı', () => {
     expect([kod(), kutu.value]).toEqual([null, '']);
     ariza = true;
     yapistir(kutu, 'ORN-M-12\tORN mil');
-    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('Kartlar okunamadı; yeniden deneyin.'); });
+    await waitFor(() => { expect(notlar()[0]?.textContent).toBe('Kartlar okunamadı; yeniden deneyin.'); });
   });
 
   it('adla seçilince kod alanı dolar; "Adıyla yazın" kodu ada çevirmez ve kod alanı açık kalır', async () => {
@@ -159,7 +161,7 @@ describe('5441 kod alanı', () => {
     expect(screen.getByText('ORN-TED-7788 Örnek segman')).toBeTruthy();
     yaz(screen.getByLabelText('Birim'), 'adet');
     yaz(screen.getByLabelText('Miktar'), '3');
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen.map((g) => g.kalemler.map((k) => [k.malzemeNo, k.ad]))).toEqual([[[null, 'ORN-TED-7788 Örnek segman']]]); });
   });
 
@@ -174,11 +176,11 @@ describe('5441 kod alanı', () => {
     yaz(screen.getByLabelText('Birim'), 'adet');
     yaz(screen.getByLabelText('Miktar'), '3');
     yaz(adla, 'x'.repeat(148));
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
-    expect(screen.getAllByText(/kod ve ad birlikte en çok 160 karakter/)).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
+    expect(screen.getAllByText(/^Kod ve ad birlikte en çok 160 karakter/)).not.toHaveLength(0);
     expect(gonderilen).toEqual([]);
     yaz(adla, 'x'.repeat(147));
-    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ }));
     await waitFor(() => { expect(gonderilen[0]?.kalemler[0]?.ad).toHaveLength(160); });
   });
 

@@ -13,15 +13,15 @@ const YENI = { id: 6, kod: '26-ORN-006', ad: 'ORN yeni proje' };
 const emir = (id: number, proje: { id: number; kod: string; ad: string } | null): AcikEmirlerCevabi['emirler'][number] =>
   ({ id, emirNo: `ORN-UE-${String(id)}`, parcaNo: 'ORN-P', parcaAd: 'ORN parça', durum: 'uretimde', proje, musteriTermini: null }) as AcikEmirlerCevabi['emirler'][number];
 
-function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[] }: { kategoriler?: TalepKategorileriCevabi; islemler?: string[] } = {}) {
+function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[], liste = [PROJE], projeOkunur }: { kategoriler?: TalepKategorileriCevabi; islemler?: string[]; liste?: ProjeSecenekleriCevabi['projeler']; projeOkunur?: Promise<void> } = {}) {
   const gonderilen: HizliAcGovdesi[] = [];
-  const projeler: ProjeSecenekleriCevabi = { projeler: [PROJE] };
+  const projeler: ProjeSecenekleriCevabi = { projeler: liste };
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = new URL(adres, 'http://ornek').pathname;
     const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
     if (yol.endsWith('/oturum')) return json({ kullanici: { id: 1, ad: 'ORN kişi', kullaniciAdi: 'orn', islemler, parolaDegismeli: false, istasyonId: null } });
     if (yol.endsWith('/kategori-secenekleri')) return json(kategoriler);
-    if (yol.endsWith('/proje-secenekleri')) return json(projeler);
+    if (yol.endsWith('/proje-secenekleri')) { await projeOkunur; return json(projeler); }
     if (yol.endsWith('/satin-alma-acik-emirler')) return json({ emirler: [emir(31, PROJE), emir(32, null)] } satisfies AcikEmirlerCevabi);
     if (yol.endsWith('/satin-alma-malzeme-secenekleri')) return json({ malzemeler: [] });
     if (yol.endsWith('/hizli-ac')) { gonderilen.push(JSON.parse(String(istek?.body)) as HizliAcGovdesi); return json({ id: 't1', no: 'ORN-1', durum: 'acik' }); }
@@ -37,7 +37,7 @@ function kur({ kategoriler = kategoriCevabi(URT, TKM), islemler = [] as string[]
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const bas = async (name: string) => { fireEvent.click(await screen.findByRole('button', { name })); };
-const gonder = () => { fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' })); };
+const gonder = () => { fireEvent.click(screen.getByRole('button', { name: /^Talebi gönder/ })); };
 const proje = () => screen.getByRole('button', { name: 'Proje' });
 const sec = async (kutu: HTMLElement, ad: RegExp) => { fireEvent.click(kutu); fireEvent.click(await screen.findByRole('option', { name: ad })); };
 const kalemYaz = () => {
@@ -49,6 +49,24 @@ const kalemYaz = () => {
 };
 
 describe('5450 talepte zorunlu proje', () => {
+  it('hiç aktif proje yoksa kutu bunu söyler ve açılmaz', async () => {
+    kur({ liste: [] });
+    await bas('URT · Üretim');
+    await waitFor(() => { expect(proje().textContent).toBe('Aktif proje yok'); });
+    expect((proje() as HTMLButtonElement).disabled).toBe(true);
+    gonder();
+    expect(document.getElementById('talep-proje')?.textContent).toContain('Proje seçin.');
+  });
+
+  it('projeler okunurken kutu "Aktif proje yok" demez', async () => {
+    let birak = (): void => { /* istek bekler */ };
+    kur({ liste: [], projeOkunur: new Promise((coz) => { birak = coz; }) });
+    await bas('URT · Üretim');
+    expect(proje().textContent).toBe('Proje seçin');
+    birak();
+    await waitFor(() => { expect(proje().textContent).toBe('Aktif proje yok'); });
+  });
+
   it('Üretim talebi proje seçilmeden gönderilmez, nedeni alanda yazar; seçilince seçilen proje gider', async () => {
     const { gonderilen } = kur();
     await bas('URT · Üretim');

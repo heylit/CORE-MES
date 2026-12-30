@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { ESKI_SURUM_ILETISI, ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import { ArkonBaglamiKaynagi, type ArkonBaglami } from '../../veri/baglam.ts';
 import { KaliteGorunumu } from '../KaliteGorunumu.tsx';
 import type { Is } from '../tipler.ts';
@@ -56,7 +57,7 @@ function ac(istekler: unknown[] = []) {
   const is = { no: 'IE-2', part: 'Deneme', op: 'Op 40', target: 10, meas: {}, pins: [], empty: true } as unknown as Is;
   const soyle = vi.fn();
   render(<KaliteGorunumu istasyon="KAL" is={is} izinli olcebilir soyle={soyle} />, { wrapper: sar });
-  return { soyle };
+  return { soyle, istemci };
 }
 
 describe('kalite terminali sekmeleri', () => {
@@ -400,6 +401,113 @@ describe('kalite terminali formu (2196-2 a)', () => {
     fireEvent.click(ozeteGec());
     await screen.findByRole('button', { name: /Onaya gönder/ });
     expect(screen.queryByRole('radiogroup', { name: 'Form düzeni' })).toBeNull();
+  });
+
+  // 5376: taslak masada da açılır; terminal eski kopyayı başkasının yazdığının üstüne yazmaz.
+  const TASLAK = { _id: 'f1', kod: 'KF-40', ad: 'Son kontrol', durum: 'Taslak', dolduran: 'Deneme Kalite', tarih: '2026-12-02', veri: {}, liste: { '0_0': 'Evet' }, listeNot: {} };
+  async function degisenTaslak(masadaki: Record<string, unknown>) {
+    const tpl = [{ _id: 't1', kod: 'KF-40', ad: 'Son kontrol', rev: '01', dsl: '# Yüzey\n? Çapak yok', terminal: true }];
+    const { fetch } = sunucu(KM_ONAY, { tpl, frm: [TASLAK] });
+    const asil = fetch.getMockImplementation()!;
+    const gidenler: { surum: unknown; govde: Record<string, unknown> }[] = [];
+    let degisti = false;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => {
+      if (degisti && a.includes('/degisiklikler')) {
+        const { _id, ...govde } = TASLAK;
+        return json({ surum: 9, degisiklikler: [{ koleksiyon: 'frm', kimlik: _id, govde: { ...govde, ...masadaki }, surum: 9 }] });
+      }
+      if (!a.includes('/kayitlar/frm/')) return asil(a, i);
+      const g = JSON.parse(String(i?.body)) as (typeof gidenler)[number];
+      gidenler.push(g);
+      return g.surum === 9 ? json({ surum: 10 }) : json({ kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } }, 409);
+    });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Formlar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /KF-40 · Son kontrol.*Taslak/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /UD/ }));
+    fireEvent.click(ozeteGec());
+    degisti = true;
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await screen.findByRole('alert');
+    return gidenler;
+  }
+
+  it('taslağı masadan başkası değiştirdiyse yazılmaz, yazılan ekranda durur; "Güncel taslağı aç" ile onunki gelir ve kaydedilir (5376)', async () => {
+    const gidenler = await degisenTaslak({ liste: { '0_0': 'Hayır' }, listeNot: { '0_0': 'ORN masadan' } });
+    expect(screen.queryByText(/Sayfayı yenileyip/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Adımlara dön/ }));
+    expect(screen.getByRole('radio', { name: /UD/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Güncel taslağı aç' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Hayır/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(ozeteGec());
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(gidenler).toHaveLength(2));
+    expect(gidenler.map((g) => g.surum)).toEqual([2, 9]);
+    expect(gidenler[1]!.govde).toMatchObject({ listeNot: { '0_0': 'ORN masadan' } });
+    expect(gidenler[1]!.govde).not.toHaveProperty('_surum');
+  });
+
+  it('değişmiş taslağın kutusu her reddedilen denemede görünür yere kayar (5376)', async () => {
+    const kayan: string[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value(this: Element) { kayan.push(this.className); }, configurable: true, writable: true });
+    try {
+      const gidenler = await degisenTaslak({ listeNot: { '0_0': 'ORN masadan' } });
+      const kutu = () => kayan.filter((x) => x.includes('tc-kt-degismis')).length;
+      await waitFor(() => expect(kutu()).toBe(1));
+      fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+      await waitFor(() => expect(gidenler).toHaveLength(2));
+      await waitFor(() => expect(kutu()).toBe(2));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('taslak masadan onaya gönderildiyse "Güncel taslağı aç" çıkmaz, nedeni yazar (5376)', async () => {
+    await degisenTaslak({ durum: 'Onay bekliyor' });
+    expect(await screen.findByText(/artık açık değil/)).toBeTruthy();
+    expect(screen.queryByText(/Sayfayı yenileyip/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Güncel taslağı aç' })).toBeNull();
+  });
+
+  it('yeni formun cevabı kaybolup yeniden gönderilince ikinci kayıt açılmaz (5376)', async () => {
+    const { fetch, yazmalar } = sunucu(KM_ONAY, { tpl: [{ _id: 't1', kod: 'KF-40', ad: 'Son kontrol', rev: '01', dsl: '# Yüzey\n? Çapak yok', terminal: true }] });
+    const asil = fetch.getMockImplementation()!;
+    let kaybolacak = 1;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => {
+      const cevap = await asil(a, i);
+      if (a.includes('/kayitlar/frm/') && kaybolacak-- > 0) throw new TypeError('Failed to fetch');
+      return cevap;
+    });
+    const { soyle } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Formlar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /KF-40 · Son kontrol/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Evet/ }));
+    fireEvent.click(ozeteGec());
+    fireEvent.click(await screen.findByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith(expect.stringContaining('ulaşılamıyor'), 'stop'));
+    fireEvent.click(screen.getByRole('button', { name: /Taslak bırak/ }));
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith('KF-40 taslak bırakıldı', 'ok'));
+    const yollar = yazmalar.map((y) => y.yol).filter((y) => y.includes('/kayitlar/frm/'));
+    expect(yollar).toHaveLength(2);
+    expect(new Set(yollar).size).toBe(1);
+  });
+
+  it('karar kuyruğundaki form bu arada değişirse seçilen karar sıfırlanır (5376)', async () => {
+    const kayit = { ...TASLAK, durum: 'Onay bekliyor' };
+    const { fetch } = sunucu(KM_ONAY, { frm: [kayit] });
+    const { istemci } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    const onay = () => screen.getByRole('radio', { name: /^Onay/ });
+    await screen.findByRole('radiogroup', { name: 'Karar' });
+    fireEvent.click(onay());
+    expect(onay().getAttribute('aria-checked')).toBe('true');
+    const asil = fetch.getMockImplementation()!;
+    const { _id, ...govde } = kayit;
+    fetch.mockImplementation(async (a: string, i?: RequestInit) => (a.includes('/degisiklikler')
+      ? json({ surum: 9, degisiklikler: [{ koleksiyon: 'frm', kimlik: _id, govde: { ...govde, liste: { '0_0': 'Hayır' } }, surum: 9 }] }) : asil(a, i)));
+    await istemci.invalidateQueries();
+    await waitFor(() => expect(onay().getAttribute('aria-checked')).toBe('false'));
   });
 
   // 4060-3-3: jsdom yerleşim ölçmez; çubuğun ve tuş takımının kutusu verilir, sayfanın kaydırması izlenir.

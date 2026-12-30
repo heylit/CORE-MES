@@ -2,7 +2,9 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { KapasiteIstasyonu, KapasiteOperasyonu, KapasiteUrunu, UrunKapasitesiCevabi } from '#paylasilan/sozlesme/urun-kapasitesi.ts';
 import { vardiyaAdedi, type OperasyonSonucu, type UrunSonucu } from '#paylasilan/urun-kapasitesi.ts';
-import { OLCUM_ADI, ayKisa, ayUzun, etkinlikOrani, farkYaz, kesirli, opAdi, sayi, talebi, topla, type GosterilenAy } from './kurallar.ts';
+import { ayKisa, ayUzun, etkinlikOrani, farkYaz, kesirli, olcumMetni, opAdi, sayi, topla, type GosterilenAy } from './kurallar.ts';
+import { PlanDugmeleri, PlanSatirlari } from './PlanSatirlari.tsx';
+import type { PlanYazma } from './plan-yazma.ts';
 
 const YOK = '—';
 // Fark planın yüzde 10'undan azsa pay dardır.
@@ -35,7 +37,7 @@ function Ayrinti({ o, r, i, c, aylar, paylas }: { o: KapasiteOperasyonu; r: Oper
   return (
     <>
       <IcSatir ad="Çalışma günü" aylar={aylar} hucre={(t) => i.gun[t] ?? YOK} toplam={toplam((t) => i.gun[t] ?? null)} />
-      <IcSatir ad={`Etkinlik${i.olcum === null ? '' : ` (${OLCUM_ADI[i.olcum]})`}`} aylar={aylar} hucre={() => `%${sayi(etkinlikOrani(i, c) * 100)}`} />
+      <IcSatir ad={`Etkinlik${olcumMetni(i) === null ? '' : ` (${olcumMetni(i)!})`}`} aylar={aylar} hucre={() => `%${sayi(etkinlikOrani(i, c) * 100)}`} />
       <IcSatir ad={i.kaynak === 'insan' ? 'Kişilerin toplam saati' : 'Tezgâhın toplam saati'} aylar={aylar} hucre={yaz(kapasite)} toplam={toplam(kapasite)} />
       <IcSatir ad="Öteki ürünlere giden saat" aylar={aylar} hucre={(t) => (paylas ? saat(r.oteki[t]!) : YOK)} toplam={paylas ? toplam((t) => r.oteki[t]! / 60) : YOK} />
       <IcSatir ad="Bu ürünün istediği saat" aylar={aylar} hucre={(t) => saat(o.yukDk[t]!)} toplam={toplam((t) => o.yukDk[t]! / 60)} />
@@ -86,10 +88,9 @@ function OpSatiri({ o, r, i, c, aylar, dar, paylas, es, acik, ac }: {
 }
 
 // Excel'deki tablo: satırlar rotanın operasyonları, sütunlar aylar. Operasyon açılınca adedin nereden çıktığı satır satır görünür.
-export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrunu; r: UrunSonucu; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; paylas: boolean; eksik: boolean }) {
+export function RotaTablosu({ u, r, c, aylar, paylas, eksik, yaz }: { u: KapasiteUrunu; r: UrunSonucu; c: UrunKapasitesiCevabi; aylar: readonly GosterilenAy[]; paylas: boolean; eksik: boolean; yaz: PlanYazma | null }) {
   const [acik, acikYaz] = useState<ReadonlySet<string>>(new Set());
   const kap = useRef<HTMLDivElement>(null);
-  const talep = talebi(u);
   const acilir = u.oplar.filter((o) => !o.fason && o.istasyonId !== null);
   const hepsi = acilir.length > 0 && acik.size === acilir.length;
   const ilk = r.ilkAcik === null ? -1 : aylar.findIndex((a) => a.sira === r.ilkAcik);
@@ -117,15 +118,12 @@ export function RotaTablosu({ u, r, c, aylar, paylas, eksik }: { u: KapasiteUrun
         <span className="tc-yp-soluk">Büyük sayı yapılabilecek adet, altındaki kalan işe göre fark{onceden ? ' (önceden yapılan sayılır)' : ''}. Kırmızı yetmez, sarıda pay %10’dan az.</span>
         {acilir.length > 0 && <div className="tc-ykp-sag"><Dugme simge="list" onClick={() => { acikYaz(hepsi ? new Set() : new Set(acilir.map((o) => o.anahtar))); }}>{hepsi ? 'Ayrıntıyı kapat' : 'Bütün ayrıntıyı aç'}</Dugme></div>}
       </div>
+      {yaz !== null && <PlanDugmeleri u={u} r={r} c={c} aylar={aylar} yaz={yaz} />}
       <div className="tc-ykp-kap" ref={kap} tabIndex={0} role="group" aria-label="Rota ve aylar tablosu">
         <table className="tc-ykp-tablo">
           <thead><tr><th scope="col">Operasyon</th>{aylar.map((a) => <th key={a.ay} scope="col" title={ayUzun(a.ay)}>{ayKisa(a.ay)}{(a.ay.endsWith('-01') || a === aylar[0]) && <small>{a.ay.slice(0, 4)}</small>}{a.sira === null && <small>geçti</small>}</th>)}<th scope="col">Toplam</th></tr></thead>
           <tbody>
-            <tr className="tc-ykp-plan">
-              <th scope="row"><b>Plan adedi</b><small>Sipariş ve üretim emirlerinden</small></th>
-              {aylar.map((a) => <td key={a.ay}>{a.sira === null ? YOK : <b>{sayi(talep[a.sira]!)}</b>}</td>)}
-              <td><b>{sayi(gorunen(talep))}</b></td>
-            </tr>
+            <PlanSatirlari u={u} aylar={aylar} hesapAylari={c.aylar} yaz={yaz} />
             {rotada.map(satir)}
             {disinda.length > 0 && <tr className="tc-ykp-ara"><th scope="rowgroup" colSpan={aylar.length + 2}><span>Bugünkü rotada olmayan işler</span></th></tr>}
             {disinda.map(satir)}

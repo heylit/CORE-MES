@@ -26,6 +26,7 @@ import {
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import {
+  baslikAdi, baslikKimligi,
   bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, KUME_BOSLUK, KUME_DAR, kumeYazisi, darOrtusu, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, tekSeritYerlesim, istasyonBasligi, istasyonGruplari, type IstasyonSatiri, ufukCizgisi, ufukYazisi,
   type EtiketYeri, type Kademe, type SatirBoyu, type SiparisGrubu, type SiparisOzeti,
   HUCRE_ROZET_EN, hucreAdi, hucreKipi, tezgahGunleri,
@@ -51,6 +52,10 @@ import { sonrakiYukSirasi, yukeGore, type KaynakGorunumu, type YukSirasi } from 
 
 export type TahtaGozu = 'T' | 'S';
 import { MakasSimgesi } from './BolOnayi.tsx';
+import { isAdi } from './KilitKaydi.tsx';
+import type { BirakmaYeri } from './istasyon-sirasi.ts';
+import { dokunmaIptali, kenarDongusu } from './dokunma.ts';
+import { sabitinArdi, sirayaGirer, ustundekiIs } from './siraya-birakma.ts';
 import { kisitYazisi, tezgahKisitlari, type KisitYazisi, type TezgahKisiti } from './kisit.ts';
 import { gunIsaretleri, saatAdimi as eksenSaatAdimi, saatIsaretleri } from '../../../../ortak/gantt/eksen.ts';
 import { bolOkYolu, type BolOnizlemesi } from './bol-onizleme.ts';
@@ -65,6 +70,9 @@ export interface TahtaOzellikleri {
   zaman: (t: number) => string;
   // Yazamayan kişide null: tutma kapalıdır.
   tasi: ((isId: string, tezgah: string, S: number) => void) | null;
+  // 5518: tezgâh satırlı Gantt'ta işin üstüne bırakılan iş o işin önüne ya da ardına sıraya girer. ret: bırakılmadan önce bilinen neden;
+  // degisir: bırakma bir şey değiştirir mi; reddedildi: neden yazılırken kişiye çare de gösterilsin. Verilmezse iş hep saate sabitlenir.
+  sirala?: SiralamaKolu | null;
   // Tepsiden tutulan plansız emrin bırakıldığı yer (ilk adımın tezgâhı ve saati); yazamayan kişide null.
   planaAl: ((emirId: string, tezgah: string, S: number) => void) | null;
   // Önce / sonra açıkken işlerin onaylı plandaki yerleri; iş orada çizilir, üstünde taslakta ne kadar kaydığı yazar.
@@ -192,10 +200,6 @@ export function gecikenler(isler: readonly { isId: string; C: number }[], eski: 
   }
   return { isler: ids, emirler: [...em].map(([no, termin]) => ({ no, termin })).sort((a, b) => a.termin - b.termin) };
 }
-// Bırakılan taşımanın onay cümlesinin başı: hangi iş, hangi tezgâh, hangi saat ve eski yerine göre ne kadar erken ya da geç.
-export function onayCumlesi(is: string, tezgah: string, saat: string, fark: number): string {
-  return `${is} · ${tezgah}, ${saat} (${Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})`;
-}
 // Sürüklerken ipucu satırına eklenen neden cümlesi: kaç iş (hangi tezgâhta olursa olsun) kayar ya da çekilir, hangi emir termini kaçırır.
 // Termin bugünse yalnız saat, değilse gün ve saat yazılır; ikiden çok geciken emir "+N emir daha gecikir" diye toplanır.
 export function etkiCumlesi(e: Pick<Etki, 'kayan' | 'geciken'> | null, zaman: (t: number) => string, simdi: number): string {
@@ -217,7 +221,14 @@ const yazimda = (): boolean => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeE
 interface Tasinan { id: string; tut: number; fis?: string; suruk?: boolean }
 // Plansız emrin süresi plana alınmadan bilinmez; bırakma çerçevesi bu genişlikte çizilir.
 const FIS_SAATI = 2;
-interface Hedef { satir: string; S: number; gecerli: boolean }
+// sira: imleç başka işin üstünde; iş saate sabitlenmez, o işin yanına sıraya girer (sabit: hedef önüne geçilmeyen iş).
+interface Hedef { satir: string; S: number; gecerli: boolean; sira?: { komsu: string; once: boolean; sabit?: true; ret: string | null } }
+export interface SiralamaKolu {
+  ret: (isId: string, yer: BirakmaYeri) => string | null;
+  degisir: (isId: string, yer: BirakmaYeri) => boolean;
+  yaz: (isId: string, yer: BirakmaYeri) => void;
+  reddedildi: (isId: string, neden: string) => void;
+}
 const BOS_KUME: ReadonlySet<string> = new Set();
 // kayan: itilen ya da çekilen işin kayma süresi; yeni: o işin önizlemedeki yeri (iş oraya akar); geciken: yeni bitişi emrin terminini ilk kez aşan
 // işler ve emir numaraları (3531).
@@ -235,6 +246,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const yanan = o.yanan ?? null, secimiKaldir = o.secimiKaldir, onizle = o.onizle ?? null, okKipi = o.okKipi ?? 'is';
   const bol = o.bol ?? null;
   const kaynak = goz === 'T' ? o.kaynak ?? null : null;
+  const sirala = goz === 'T' && tasi ? o.sirala ?? null : null;
   const [yukSirasi, setYukSirasi] = useState<YukSirasi>(null);
   const birlestir = o.birlestir ?? null;
   const sorunBildir = goz === 'T' ? o.sorunBildir ?? null : null;
@@ -312,11 +324,11 @@ export function Tahta(o: TahtaOzellikleri) {
     const ac = (): void => { const r = el.getBoundingClientRect(); setIpucu({ yazi, sol: r.left, ust: r.top, alt: r.bottom }); };
     if (bekle <= 0) ac(); else ipucuZamani.current = window.setTimeout(ac, bekle);
   };
-  // 3531 b: bırakılan iş hemen taşınmaz; hayalet, itilen işler ve neden cümlesi yerinde durur, Uygula yazar, Vazgeç (ya da Esc) bırakır.
-  const [onay, setOnay] = useState(false);
+  // 5518: bırakılan iş hemen yazılır; hayalet, itilen işler ve neden cümlesi yalnız sürüklerkendir.
   // Fareyle basılan iş: kıpırdayınca sürükleme başlar; sürükleyerek tutulanı bırakmak imleci kaldırmaktır.
   const basilan = useRef<{ id: string; x: number; y: number; tut: number } | null>(null);
   const surukleniyor = useRef(false);
+  const etkiNeRef = useRef<typeof etki>(null);
   // 3602: sürüklerken çizilen hiza çizgileri ve son yakalanan referans (histerezis için); yalnız çıkan saati etkiler.
   const [hiza, setHiza] = useState<HizaCizgisi[]>([]);
   const yakalanan = useRef<{ satir: string; y: Yakalanan } | null>(null);
@@ -504,7 +516,7 @@ export function Tahta(o: TahtaOzellikleri) {
   // Onay açıkken bırakılan taşıma bekler: başka işi tutmak onu sessizce başka işe çevirmesin.
   const tut = useCallback((id: string, tutma = 0): void => {
     const x = m.isler[id];
-    if (onay || birlesOnay || !x || !tasi) return;
+    if (birlesOnay || !x || !tasi) return;
     if (uzak) { uyari(YAKINLASIN); return; }
     const neden = tasinabilir(x);
     // 3751: Emirler görünümünde açık adımın payları bitişik satırlardadır; pay tutulunca kardeşine bırakılıp birleşir.
@@ -516,17 +528,17 @@ export function Tahta(o: TahtaOzellikleri) {
     setMenu(null); setTasinan({ id, tut: tutma }); setHedef({ satir: goz === 'T' ? satirKimligi(x) : x.job, S: x.S, gecerli: true });
     // Rotada paralel bölmenin 1. payı taşınır da: kardeşine bırakılırsa birleşir, başka yere bırakılırsa taşınır.
     if (birlesir) setBirles({ kaynak: id, hedef: null });
-  }, [onay, birlesOnay, m, tasi, goz, uyari, olcek, birlestir]);
+  }, [birlesOnay, m, tasi, goz, uyari, olcek, birlestir]);
   const fisAdaylari = useCallback((emirId: string): string[] => (emir.get(emirId)?.adimlar[0]?.adaylar ?? []).filter((t) => !t.startsWith('@')), [emir]);
   const tutFis = useCallback((emirId: string): void => {
     const e = emir.get(emirId), ilk = e?.adimlar[0];
-    if (onay || !e || !ilk || !planaAl) return;
+    if (!e || !ilk || !planaAl) return;
     if (goz !== 'T') { uyari('Planlamak için Tezgâh görünümüne geçin'); return; }
     if (uzak) { uyari('Planlamak için yakınlaşın'); return; }
     if (e.adimlar.some((a) => m.isler[a.id])) { uyari('Bu emrin bir adımı planda; öteki adımları planlanınca yerleşir'); return; }
     if (!fisAdaylari(emirId).length) { uyari('Bu emrin ilk adımı tezgâhta yapılmıyor'); return; }
     setMenu(null); setTasinan({ id: ilk.id, tut: 0, fis: emirId }); setHedef(null);
-  }, [onay, emir, m, planaAl, goz, uyari, fisAdaylari, olcek]);
+  }, [emir, m, planaAl, goz, uyari, fisAdaylari, olcek]);
   // vazgecer: sürükleyerek tutulan iş geçersiz yere bırakılınca tutma biter (yapışarak tutmada iş elde kalır, kişi başka yere tıklar).
   const birlesAc = useCallback((kaynak: string, hedef: string, birakarak = false): void => {
     surukleniyor.current = false;
@@ -534,7 +546,7 @@ export function Tahta(o: TahtaOzellikleri) {
     setBirles(null); setTasinan(null); setHedef(null); setMenu(null); setBirlesOnay({ kaynak, hedef });
   }, []);
   const birak = useCallback((vazgecer = false): void => {
-    if (onay || birlesOnay) return;
+    if (birlesOnay) return;
     if (birles) {
       if (birles.hedef !== null) { birlesAc(birles.kaynak, birles.hedef, vazgecer); return; }
       if (!tasinan) { uyari(BIRLES_BOS); if (vazgecer) setBirles(null); return; }
@@ -553,26 +565,22 @@ export function Tahta(o: TahtaOzellikleri) {
     const x = tasinan ? m.isler[tasinan.id] : undefined;
     if (!x || !hedef || !tasi) { setTasinan(null); setHedef(null); return; }
     if (!hedef.gecerli) { birakma('Bu adım bu tezgâhta yapılamaz'); return; }
+    if (hedef.sira && sirala) {
+      if (hedef.sira.ret !== null) { setTasinan(null); setHedef(null); sirala.reddedildi(x.id, hedef.sira.ret); return; }
+      const yer = { tezgah: hedef.satir, komsu: hedef.sira.komsu, once: hedef.sira.once };
+      setTasinan(null); setHedef(null);
+      if (sirala.degisir(x.id, yer)) sirala.yaz(x.id, yer);
+      return;
+    }
     const tezgah = goz === 'T' ? hedef.satir : x.m;
     setTasinan(null); setHedef(null);
     // Çoklu seçimin bir işi bırakılınca hepsi aynı süre kayar; tezgâh değişmez (her iş kendi satırında kalır).
     if (grupKaydir && coklu.size > 1 && coklu.has(x.id)) { if (Math.abs(hedef.S - x.S) > 0.01) grupKaydir(hedef.S - x.S); return; }
     if (tezgah === x.m && Math.abs(hedef.S - x.S) <= 0.01) return;
-    // Tek iş: önizleme durur, kişi Uygula ya da Vazgeç der (3531 b).
-    setTasinan(tasinan); setHedef(hedef); setOnay(true);
-  }, [onay, birlesOnay, birles, birlesAc, tasinan, hedef, m, tasi, planaAl, goz, uyari, grupKaydir, coklu, olcek]);
-  const vazgec = useCallback((): void => { surukleniyor.current = false; setOnay(false); setTasinan(null); setHedef(null); }, []);
-  // Onay açıkken iş plandan düşerse ya da taşıma yetkisi kalkarsa çubuk çizilemez; tahta kilitli kalmasın diye taşıma bırakılır.
-  useEffect(() => {
-    if (!onay || !tasinan) return;
-    if (!m.isler[tasinan.id]) { vazgec(); uyari('İş planda yok; taşıma iptal edildi'); } else if (!tasi) { vazgec(); uyari('Taşıma şu an yapılamıyor; iptal edildi'); }
-  }, [onay, tasinan, m, tasi, vazgec, uyari]);
-  const uygula = useCallback((): void => {
-    const x = tasinan ? m.isler[tasinan.id] : undefined;
-    if (x && hedef && tasi) tasi(x.id, goz === 'T' ? hedef.satir : x.m, hedef.S);
-    setOnay(false); setTasinan(null); setHedef(null);
-  }, [tasinan, hedef, m, tasi, goz]);
-
+    // Sunucu yeri önceden reddettiyse yazılmaz; önizleme gelmediyse beklenmez, kural yazılırken uygulanır.
+    if (etkiNeRef.current?.gecerli === false) { uyari(etkiNeRef.current.ileti ?? 'Buraya olmaz'); return; }
+    tasi(x.id, tezgah, hedef.S);
+  }, [birlesOnay, birles, birlesAc, tasinan, hedef, m, tasi, planaAl, goz, uyari, grupKaydir, coklu, olcek, sirala]);
   // 3751: imlecin altındaki kardeş pay: payın çubuğu ya da sol listedeki pay satırının tamamı (dar payda büyük hedef).
   const birlesHedefi = (el: Element | null, kaynak: string): string | null => {
     const k = m.isler[kaynak];
@@ -582,7 +590,16 @@ export function Tahta(o: TahtaOzellikleri) {
     return y?.pay && y.id !== kaynak && adimKimligi(y) === adimKimligi(k) ? y.id : null;
   };
   // Tutulan iş imleci izler: satır imlecin altındaki satırdır, saat imlecin yeri eksi tutulan noktadır (çeyrek saate oturur).
-  const izle = (ev: ImlecOlayi<HTMLDivElement>): void => {
+  // 5518: parmakla sürükleme. Dokunmada olayın hedefi hep basılan çubuktur; altındaki satır noktadan bulunur.
+  const parmak = useRef<{ kimlik: number; x: number; y: number; dinleme: () => void } | null>(null);
+  const parmakKaldir = (): void => { parmak.current?.dinleme(); parmak.current = null; };
+  const parmakBas = (ev: ImlecOlayi<HTMLElement>): void => {
+    parmakKaldir();
+    parmak.current = { kimlik: ev.pointerId, x: ev.clientX, y: ev.clientY, dinleme: dokunmaIptali(ev.pointerId, () => { parmakKaldir(); basilan.current = null; surukleniyor.current = false; setTasinan(null); setHedef(null); setBirles(null); }) };
+  };
+  const izle = (olay: Pick<ImlecOlayi<HTMLDivElement>, 'clientX' | 'clientY' | 'altKey' | 'target'>): void => {
+    if (parmak.current) { parmak.current.x = olay.clientX; parmak.current.y = olay.clientY; }
+    const ev = parmak.current ? { clientX: olay.clientX, clientY: olay.clientY, altKey: false, target: document.elementFromPoint(olay.clientX, olay.clientY) ?? olay.target } : olay;
     const b = basilan.current;
     if (!tasinan && b) {
       if (Math.hypot(ev.clientX - b.x, ev.clientY - b.y) < SURUKLE_ESIGI) return;
@@ -597,7 +614,7 @@ export function Tahta(o: TahtaOzellikleri) {
       if (h !== birles.hedef) setBirles({ ...birles, hedef: h });
       if (!tasinan || h !== null) return;
     }
-    if (!tasinan || onay) return;
+    if (!tasinan) return;
     const x = m.isler[tasinan.id];
     const satir = (ev.target as Element).closest<HTMLElement>('[data-satir]');
     const alan = satir?.querySelector<HTMLElement>('.tc-pyq-alan');
@@ -614,6 +631,17 @@ export function Tahta(o: TahtaOzellikleri) {
     const kendiSatiri = kimlik === `${x.job}>${x.id}` || kimlik === `${x.job}>pay:${x.id}`;
     const gecerli = goz === 'T' ? adaylar(x).includes(kimlik) : kimlik === x.job || kendiSatiri;
     const hedefSatir = goz === 'T' || kendiSatiri ? kimlik : x.job;
+    // 5518: imleç başka işin üstündeyse iş sıraya girer. Alt basılıyken ve çoklu seçimde bırakılan saat geçerlidir.
+    const imlecS = ham + tasinan.tut;
+    if (sirala && gecerli && !ev.altKey && !once && sirayaGirer(x) && !(coklu.size > 1 && coklu.has(x.id))) {
+      const u = ustundekiIs(m.isler, kimlik, x.id, imlecS, px);
+      if (u) {
+        const yer = sabitinArdi(m.isler, x.id, u), h = m.isler[yer.komsu]!;
+        yakalanan.current = null; setHiza((l) => (l.length === 0 ? l : []));
+        setHedef({ satir: kimlik, S: yer.once ? h.S : h.C, gecerli, sira: { ...yer, ret: sirala.ret(x.id, { tezgah: kimlik, komsu: yer.komsu, once: yer.once }) } });
+        return;
+      }
+    }
     // 3602: Alt basılıyken ya da onaylı plan gösterilirken yakalama ve çizgi yok. Yakalama yalnız ham saati değiştirir; geçerlilik ve komut aynı.
     let S = tasimaSaati(ham, m.simdi);
     if (ev.altKey || once) { yakalanan.current = null; setHiza((h) => (h.length === 0 ? h : [])); } else {
@@ -630,13 +658,25 @@ export function Tahta(o: TahtaOzellikleri) {
   };
 
   useEffect(() => { if (!tasinan) { yakalanan.current = null; setHiza((h) => (h.length === 0 ? h : [])); } }, [tasinan]);
-  const birakSon = useRef(birak);
-  useEffect(() => { birakSon.current = birak; });
+  const birakSon = useRef(birak), izleSon = useRef(izle);
+  useEffect(() => { birakSon.current = birak; izleSon.current = izle; });
+  // Parmak kenarda durunca tahta kayar; hedef altından geçen satıra göre yenilenir.
+  const parmaklaSuruyor = tasinan?.suruk === true && parmak.current !== null;
+  useEffect(() => {
+    if (!parmaklaSuruyor) return undefined;
+    const yer = () => ({ x: parmak.current?.x ?? -1, y: parmak.current?.y ?? -1 });
+    return kenarDongusu(yer, () => { const p = yer(); if (kap.current) izleSon.current({ clientX: p.x, clientY: p.y, altKey: false, target: kap.current }); });
+  }, [parmaklaSuruyor]);
+  useEffect(() => () => { parmak.current?.dinleme(); }, []);
   useEffect(() => {
     const kaldir = (): void => {
+      const p = parmak.current;
+      parmak.current?.dinleme(); parmak.current = null;
       basilan.current = null;
       if (!surukleniyor.current) return;
       surukleniyor.current = false;
+      // Parmak tahtanın dışında kalktıysa taşınmaz.
+      if (p !== null && !kap.current?.contains(document.elementFromPoint(p.x, p.y))) { setTasinan(null); setHedef(null); setBirles(null); return; }
       birakSon.current(true);
     };
     document.addEventListener('pointerup', kaldir);
@@ -645,7 +685,7 @@ export function Tahta(o: TahtaOzellikleri) {
 
   // Sürüklenen işin etkisi: imleç durunca sunucuya sorulur; cevap geldiğinde yer değiştiyse atılır.
   const tasinanId = tasinan && tasinan.fis === undefined ? tasinan.id : null;
-  const etkiAnahtari = tasinanId && hedef?.gecerli && onizle ? `${tasinanId}|${hedef.satir}|${String(hedef.S)}` : null;
+  const etkiAnahtari = tasinanId && hedef?.gecerli && !hedef.sira && onizle ? `${tasinanId}|${hedef.satir}|${String(hedef.S)}` : null;
   const etkiSon = useRef<string | null>(null);
   useEffect(() => {
     etkiSon.current = etkiAnahtari;
@@ -665,6 +705,7 @@ export function Tahta(o: TahtaOzellikleri) {
     return () => { clearTimeout(t); };
   }, [etkiAnahtari]);
   const etkiNe = etki && etki.anahtar === etkiAnahtari ? etki : null;
+  etkiNeRef.current = etkiNe;
   // Öncül, duruş ya da vardiya yüzünden iş bırakılan saate değil sonrasına oturabilir: yazılan saat sunucunun yerleştireceği saattir. Toplu
   // kaydırmada önizleme tek işindir, orada imlecin saati kalır.
   const oturan = tasinanId && !(coklu.size > 1 && coklu.has(tasinanId)) ? etkiNe?.oturan ?? null : null;
@@ -673,8 +714,8 @@ export function Tahta(o: TahtaOzellikleri) {
   useEffect(() => {
     const tus = (ev: KeyboardEvent): void => {
       if (ev.key === 'Escape' && balon && !tasinan && !menu) { ev.stopPropagation(); setBalon(null); return; }
-      if (ev.key === 'Escape' && (tasinan || menu || birles || birlesOnay)) { ev.stopPropagation(); surukleniyor.current = false; setOnay(false); setTasinan(null); setHedef(null); setMenu(null); setBirles(null); setBirlesOnay(null); return; }
-      if (onay || birlesOnay) return;
+      if (ev.key === 'Escape' && (tasinan || menu || birles || birlesOnay)) { ev.stopPropagation(); surukleniyor.current = false; setTasinan(null); setHedef(null); setMenu(null); setBirles(null); setBirlesOnay(null); return; }
+      if (birlesOnay) return;
       if (yazimda() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.key !== ' ' || uzak) return;
       if (tasinan) { ev.preventDefault(); birak(); return; }
@@ -688,7 +729,7 @@ export function Tahta(o: TahtaOzellikleri) {
     };
     document.addEventListener('keydown', tus, true);
     return () => { document.removeEventListener('keydown', tus, true); };
-  }, [tasinan, menu, onay, balon, tut, tutFis, birak, secIs, secEmir, emir, planaAl, m, olcek, birles, birlesOnay]);
+  }, [tasinan, menu, balon, tut, tutFis, birak, secIs, secEmir, emir, planaAl, m, olcek, birles, birlesOnay]);
 
   // Balon dışına basınca kapanır (tahtanın dışı da; içerideki basış tahtanın tık yakalayıcısındadır).
   useEffect(() => {
@@ -807,7 +848,7 @@ export function Tahta(o: TahtaOzellikleri) {
   // alan) ya da başka bir panel/pencere açıksa Esc onlarındır.
   useEffect(() => {
     const tus = (ev: KeyboardEvent): void => {
-      if (ev.key !== 'Escape' || secIs === null || tasinan || menu || birles || birlesOnay || balon || onay || yazimda()) return;
+      if (ev.key !== 'Escape' || secIs === null || tasinan || menu || birles || birlesOnay || balon || yazimda()) return;
       const odak = document.activeElement;
       if (odak && odak !== document.body && !odak.closest('.tc-pyq-tahta, .tc-pyq-pano, .tc-pyq-ozet-pano, [data-adim-satiri]')) return;
       if (kartAcik || kenar) {
@@ -822,7 +863,7 @@ export function Tahta(o: TahtaOzellikleri) {
     };
     document.addEventListener('keydown', tus, true);
     return () => { document.removeEventListener('keydown', tus, true); };
-  }, [secIs, tasinan, menu, birles, birlesOnay, balon, onay, sec, secimiKaldir, kartAcik, kenar]);
+  }, [secIs, tasinan, menu, birles, birlesOnay, balon, sec, secimiKaldir, kartAcik, kenar]);
   useEffect(() => {
     if (!kartAcik || secIs === null) return undefined;
     const bas = (ev: PointerEvent): void => { if (!(ev.target as Element | null)?.closest?.('.tc-pyq-pano, .tc-pyq-is, .tc-pyq-menu')) setPanoKapali(secIs); };
@@ -1171,7 +1212,7 @@ export function Tahta(o: TahtaOzellikleri) {
       return istasyonGruplari(tezgahlar.map((t) => ({ id: t.id, grup: t.grupAdi ?? null, fason: t.fason, bos: kaynak === null && (satir.get(t.id)?.isler.length ?? 0) === 0 })), bosAcik).map((x): Satir => {
         if (x.tur === 'tezgah') return satir.get(x.id)!;
         const y = x.idler.flatMap((id) => (yuk.has(id) ? [yuk.get(id)!.yuzde] : []));
-        return { kimlik: `grup:${x.ad}`, bas: x.ad, alt: istasyonBasligi(kaynak === null ? x : { ...x, kisi: x.idler.filter((id) => kaynak.satirlar.get(id)?.kisi).length }, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
+        return { kimlik: baslikKimligi(x.ad), bas: x.ad, alt: istasyonBasligi(kaynak === null ? x : { ...x, kisi: x.idler.filter((id) => kaynak.satirlar.get(id)?.kisi).length }, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
       });
     })()
     : sipAgac ? (o.siparisler ?? []).flatMap((g): Satir[] => {
@@ -1204,6 +1245,9 @@ export function Tahta(o: TahtaOzellikleri) {
   const plansiz = agac !== null ? [] : emirler.filter((e) => e.durum === 'plansiz');
   const cubuklar = once ? [] : malzemeCubuklari(o.malzeme, { simdi: m.simdi, bas: m.bas, emirler }, zaman);
   const tasinanIs = tasinan ? m.isler[tasinan.id] : undefined;
+  const siraYazisi = (s: NonNullable<Hedef['sira']>, tezgah: string): string => `${tezgahKodu.get(tezgah) ?? tezgah}, ${s.sabit ? 'yeri sabit ' : ''}${isAdi(m, s.komsu)} ${s.once ? 'önüne' : 'ardına'} istenir; yeri ve saati dizilince belli olur`;
+  // Sıraya giremeyen iş (pay, süren) dolu yerde de bırakıldığı saate sabitlenir; kutu bunu söyler.
+  const saateSabit = tasinanIs !== undefined && sirala !== null && hedef !== null && !hedef.sira && !sirayaGirer(tasinanIs) && ustundekiIs(m.isler, hedef.satir, tasinanIs.id, hedef.S, px) !== null;
   const oneriIsi = oneri ? m.isler[oneri.isId] : undefined;
   const kisitEtiketi = (t: string): ReactNode => {
     const k = kisitlar?.get(t);
@@ -1275,7 +1319,9 @@ export function Tahta(o: TahtaOzellikleri) {
           if (kisa) el?.style.setProperty('--gercek', `${String(Math.max(2, Math.round(gercek)))}px`);
         }}
         onPointerDown={(ev) => {
-          if (ev.button > 0 || ev.pointerType === 'touch' || !tasi || tasinan || uzak) return;
+          // Parmakta önce seçilir, seçili çubuk sürüklenir: seçili olmayandan dokununca sayfa kayar.
+          if (ev.button > 0 || !tasi || tasinan || uzak || (ev.pointerType === 'touch' && !secili)) return;
+          if (ev.pointerType === 'touch') parmakBas(ev);
           basilan.current = { id: x.id, x: ev.clientX, y: ev.clientY, tut: (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px };
         }}
         data-coklu={coklu.has(x.id) ? '' : undefined}
@@ -1291,6 +1337,7 @@ export function Tahta(o: TahtaOzellikleri) {
         }}
         onDoubleClick={(ev) => { ev.preventDefault(); tut(x.id, (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px); }}
         onContextMenu={(ev: FareOlayi<HTMLButtonElement>) => {
+          if (parmak.current) { ev.preventDefault(); return; }
           if (!tasi || tasinan) return;
           ev.preventDefault();
           if (uzak) { uyari(YAKINLASIN); return; }
@@ -1393,7 +1440,7 @@ export function Tahta(o: TahtaOzellikleri) {
   // 3533: tablo hücreleri. Veri yoksa "—" yazılır, sıfır uydurulmaz. Satıra basmak emri seçer (yanan, oklar) ve çubuğunu görünüme getirir.
   const tumIsler = Object.values(m.isler);
   const satirSec = (e: KokpitEmri): void => {
-    if (tasinan || onay) return;
+    if (tasinan) return;
     sec(secEmir === e.id ? null : e.id, null);
     if (secEmir === e.id) return;
     const ilk = e.adimlar.map((a) => m.isler[a.id]).find((x) => x !== undefined);
@@ -1503,7 +1550,7 @@ export function Tahta(o: TahtaOzellikleri) {
   // 3663 D1: açık emrin adım satırına basınca adım seçilir ve çubuğu görünüme gelir; seçili adıma yeniden basmak bırakır. Planda yeri olmayan adımın çubuğu yoktur, satır basılmaz.
   const adimSatiriSec = (r: Satir): void => {
     const x = r.isler[0], e = r.emirKaydi;
-    if (tasinan || onay || !x || !e) return;
+    if (tasinan || !x || !e) return;
     if (secIs === adimKimligi(x)) { sec(null, null); return; }
     sec(e.id, adimKimligi(x));
     const a = r.adimSira !== undefined ? e.adimlar[r.adimSira] : undefined;
@@ -1579,7 +1626,7 @@ export function Tahta(o: TahtaOzellikleri) {
         if (birlesBirakti.current) { birlesBirakti.current = false; ev.preventDefault(); ev.stopPropagation(); return; }
         // Klavyeyle (Space, çift tık) tutulan pay tıklanan kardeşe bırakılır.
         if (birles && !birlesOnay) { ev.preventDefault(); ev.stopPropagation(); const h = birlesHedefi(ev.target as Element, birles.kaynak); if (h !== null) birlesAc(birles.kaynak, h); else birak(); return; }
-        if (balon && !(ev.target as Element).closest('.tc-pyq-balon, .tc-pyq-gelen')) setBalon(null); if (tasinan && !onay) { ev.preventDefault(); ev.stopPropagation(); birak(); } else if (menu && !(ev.target as Element).closest('.tc-pyq-menu')) setMenu(null); }}
+        if (balon && !(ev.target as Element).closest('.tc-pyq-balon, .tc-pyq-gelen')) setBalon(null); if (tasinan) { ev.preventDefault(); ev.stopPropagation(); birak(); } else if (menu && !(ev.target as Element).closest('.tc-pyq-menu')) setMenu(null); }}
     >
       <div className="tc-pyq-ic" ref={(el) => { ic.current = el; el?.style.setProperty('--en', `${String(en)}px`); el?.style.setProperty('--gun', `${String(24 * px)}px`); }}>
         {/* Tablo rolü satırlara aria-owns ile bağlı ayrı öğededir: Gantt düğmeleri ve sütun ayracı aynı satırlarda durur, role=table içinde
@@ -1594,8 +1641,9 @@ export function Tahta(o: TahtaOzellikleri) {
                 <button
                   type="button" key={e.id} className="tc-pyq-fis" data-fis={e.id} title={`${e.no} · ${e.urun} · ${e.termin === null ? 'termin yok' : `termin ${zaman(e.termin)}`}`} aria-pressed={secEmir === e.id} data-tasinan={tasinan?.fis === e.id ? '' : undefined}
                   onClick={() => { if (!tasinan) sec(e.id, null); }} onDoubleClick={(ev) => { ev.preventDefault(); tutFis(e.id); }}
-                  onPointerDown={(ev) => { if (ev.button > 0 || ev.pointerType === 'touch' || !planaAl || tasinan || goz !== 'T' || uzak) return; basilan.current = { id: FIS + e.id, x: ev.clientX, y: ev.clientY, tut: 0 }; }}
+                  onPointerDown={(ev) => { if (ev.button > 0 || !planaAl || tasinan || goz !== 'T' || uzak || (ev.pointerType === 'touch' && secEmir !== e.id)) return; if (ev.pointerType === 'touch') parmakBas(ev); basilan.current = { id: FIS + e.id, x: ev.clientX, y: ev.clientY, tut: 0 }; }}
                   onContextMenu={(ev: FareOlayi<HTMLButtonElement>) => {
+                    if (parmak.current) { ev.preventDefault(); return; }
                     if (!planaAl || tasinan || goz !== 'T') return;
                     ev.preventDefault();
                     const k = kap.current?.getBoundingClientRect();
@@ -1691,7 +1739,11 @@ export function Tahta(o: TahtaOzellikleri) {
                 </span>
               )}
               {tasinanIs && hedef?.satir === r.kimlik && (
-                <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
+                hedef.sira ? (
+                  <span className="tc-pyq-hayalet" data-sira={hedef.sira.once ? 'once' : 'sonra'} data-gecersiz={hedef.sira.ret === null ? undefined : ''} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, OKUNUR_EN); }}>
+                    <span>{hedef.sira.ret === null ? hedef.sira.once ? 'önüne' : 'ardına' : 'olmaz'}</span>
+                  </span>
+                ) : <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={!hedef.gecerli ? `Buraya olmaz: ${baslikAdi(r.kimlik) === null ? 'bu adımı yapmaz' : 'istasyon başlığı'}` : etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
                   <span>{!hedef.gecerli || etkiNe?.gecerli === false ? 'buraya olmaz' : `${zaman(yazilanS).slice(6)} · ${Math.abs(yazilanS - tasinanIs.S) < 0.01 ? 'yerinde' : `${yazilanS > tasinanIs.S ? '+' : '−'}${sureYaz(yazilanS - tasinanIs.S)}`}${etkiNe && Object.keys(etkiNe.kayan).length > 0 ? ` · ${String(Object.keys(etkiNe.kayan).length)} iş kayar` : ''}`}</span>
                   {!hedef.gecerli ? <small className="tc-pyq-hayalet-neden">Bu adımı yapmaz</small> : etkiNe?.gecerli === false && etkiNe.ileti ? <small className="tc-pyq-hayalet-neden">{etkiNe.ileti}</small> : null}
                 </span>
@@ -1777,33 +1829,15 @@ export function Tahta(o: TahtaOzellikleri) {
           </div>
         )}
       </div>
-      {onay && tasinanIs && hedef && (
-        <>
-        <div className="tc-pyq-alt-bosluk" aria-hidden="true" />
-        {createPortal(
-        <div className="tc-pyq-ipucu tc-pyq-tasima-onayi tc-pyq-alt-panel" role="group" aria-label="Taşımayı onayla">
-          {tasinanIs.pay && <b className="tc-pyq-onay-tur" data-onay-tur="tasi">Taşı</b>}
-          <span role="status">{`${onayCumlesi(
-            emirKuyrugu(emir.get(tasinanIs.job)?.no ?? tasinanIs.job),
-            goz !== 'T' || hedef.satir === satirKimligi(tasinanIs) ? (tasinanIs.fason ? 'Fason' : tezgahKodu.get(tasinanIs.m) ?? tasinanIs.m) : tezgahKodu.get(hedef.satir) ?? hedef.satir,
-            zaman(yazilanS).slice(6), yazilanS - tasinanIs.S,
-          )}${etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}`}</span>
-          <Dugme onClick={vazgec}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="check" disabled={etkiNe?.gecerli === false} onClick={uygula} autoFocus>Uygula</Dugme>
-        </div>,
-        document.body,
-        )}
-        </>
-      )}
-      {tasinan && !onay && tasinan.fis === undefined && hedef && !birles?.hedef && (() => {
+      {tasinan && tasinan.fis === undefined && hedef && !birles?.hedef && (() => {
         const x = m.isler[tasinan.id], e = x ? emir.get(x.job) : undefined;
         if (!x || !e) return null;
         const tezgah = goz === 'T' ? hedef.satir : x.m;
         const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, zaman);
         const sunucu = etkiNe !== null && etkiNe.gecerli;
         const etki = sunucu ? etkiCumlesi(etkiNe, zaman, m.simdi).replace(/^ · /, '') : tahminCumlesi(tahmin);
-        const neden = !hedef.gecerli ? 'Bu tezgâh adımın uygun tezgâhı değil.' : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
-        return createPortal(<AdimPanosu kip="surukle" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} hedef={{ tezgah, S: yazilanS, tahmin: oturan ? { ...tahmin, yeniS: oturan.S, yeniC: oturan.C } : tahmin, etki, dogrulandi: sunucu, neden }} />, document.body);
+        const neden = !hedef.gecerli ? (baslikAdi(tezgah) === null ? 'Bu tezgâh adımın uygun tezgâhı değil.' : 'Burası istasyonun başlığı; altındaki tezgâhın satırına bırakın.') : hedef.sira ? hedef.sira.ret : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
+        return createPortal(<AdimPanosu kip="surukle" m={m} e={e} x={x} zaman={zaman} sayim={o.adimSayim?.[x.id]} hedef={{ tezgah, S: yazilanS, tahmin: oturan ? { ...tahmin, yeniS: oturan.S, yeniC: oturan.C } : tahmin, etki, dogrulandi: sunucu, neden, ...(hedef.sira ? { sira: siraYazisi(hedef.sira, tezgah) } : saateSabit ? { saate: true as const } : {}) }} />, document.body);
       })()}
       {birlesOnay && birlesOnayi && (
         <>
@@ -1824,7 +1858,7 @@ export function Tahta(o: TahtaOzellikleri) {
           {birlesSonucu ? `Birleştir: ${birlesSonucu.hata ?? birlesSonucu.cumle} · bırakın` : `${BIRLES_BOS} · ${birles.suruk ? 'boş yere bırakmak taşımaz' : 'kardeş paya tıklayın'}`} · Esc vazgeçer
         </p>
       )}
-      {tasinan && !onay && !(birles && birles.hedef !== null) && <p className="tc-pyq-ipucu" role="status">{birles ? 'Kardeş payın üstüne bırakın: birleşir · başka yere ' : ''}{tasinan.suruk ? (birles ? 'bırakın: iş taşınır' : 'Bırakın: iş taşınır') : (birles ? 'bırakmak için tıklayın ya da Space' : 'Bırakmak için tıklayın ya da Space')}{grupKaydir && coklu.size > 1 && coklu.has(tasinan.id) ? ` · seçili ${String(coklu.size)} iş aynı süre kayar` : ''}{etkiNe?.gecerli === false && etkiNe.ileti ? ` · ${etkiNe.ileti}` : ''}{etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}{hedefKisiti ? <span data-kisit-ipucu={hedef!.satir}>{` · ${m.tezgahlar.find((t) => t.id === hedef!.satir)?.kod ?? hedef!.satir}: ${hedefKisiti.uzun}`}</span> : null}{hiza.filter((c) => c.hizali).map((c) => ` · Hizalı: ${c.ad} ${zaman(c.saat).slice(-5)}`).join('')} · Esc vazgeçer</p>}
+      {tasinan && !(birles && birles.hedef !== null) && <p className="tc-pyq-ipucu" role="status">{birles ? 'Kardeş payın üstüne bırakın: birleşir · başka yere ' : ''}{tasinan.suruk ? (birles ? 'bırakın: iş taşınır' : hedef?.sira ? 'Bırakın: iş sıraya girer' : 'Bırakın: iş taşınır') : (birles ? 'bırakmak için tıklayın ya da Space' : 'Bırakmak için tıklayın ya da Space')}{grupKaydir && coklu.size > 1 && coklu.has(tasinan.id) ? ` · seçili ${String(coklu.size)} iş aynı süre kayar` : ''}{etkiNe?.gecerli === false && etkiNe.ileti ? ` · ${etkiNe.ileti}` : ''}{etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}{hedefKisiti && !hedef?.sira ? <span data-kisit-ipucu={hedef!.satir}>{` · ${m.tezgahlar.find((t) => t.id === hedef!.satir)?.kod ?? hedef!.satir}: ${hedefKisiti.uzun}`}</span> : null}{hiza.filter((c) => c.hizali).map((c) => ` · Hizalı: ${c.ad} ${zaman(c.saat).slice(-5)}`).join('')} · Esc vazgeçer</p>}
       {once && <p className="tc-pyq-ipucu" role="status">Onaylı plan gösteriliyor · işlerin üzerinde sizin değişikliğinizle ne kadar kaydığı yazar</p>}
     </div>
   );

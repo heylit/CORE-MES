@@ -4,6 +4,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { binde, kararPayi } from '../kurallar.ts';
 import { kartlaraDagit, type KartIstegi, type KartPayi, OLCEK_TABANI, type ParcaOlcegi, parcaOlcegi, parcaYerleri } from '../olcum-ayirmasi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { tekIsinPayi } from './aile-payi.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { kaliteDegistir } from './hareket.ts';
 import { korumali, siraliKilitle } from './ortak.ts';
@@ -111,11 +112,11 @@ export async function parcaKalitesiniCevir(db: Db, g: ParcaKalitesiIstegi): Prom
 // 5383: sağlam denen parçanın uygunsuzlukta duranı kırmızı kalır, kapanışta serbest olur. Bulunamayan adet sonraki adımın kullandığı parça da olabilir:
 // uygunsuzluktan yalnız adımın kararı verilmemiş öteki bekleyenine yetenden artan işlenir.
 async function uygunsuzluktakineIsle(db: Db, g: ParcaKalitesiIstegi, { parca, olcek, kartlar, paylar }: Okuma, emirNo: string): Promise<void> {
-  const isleyici = await kararIsleyicisi(db, { kisiId: g.kisiId, ...parca, uretimEmriId: g.uretimEmriId, emirNo, hedef: g.hedef, aciklama: g.aciklama });
+  const sahip = tekIsinPayi(g.uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: g.kisiId, ...parca, sahip, emirNo, hedef: g.hedef, aciklama: g.aciklama });
   if (!isleyici.uygunsuzlukVar) return;
   const istenen = Math.min(g.enCok, adetler(kartlar));
   const bekleyen = (await adimKararSayaclari(db, [g.uretimEmriId])).get(g.uretimEmriId)?.find((a) => a.isEmriId === g.isEmriId)?.kararBekliyor ?? 0;
-  const { satirlar, netler, tasimalar } = await isleyici.oku();
+  const { satirlar, netler, tasimalar } = await isleyici.oku(sahip);
   const payi = kararPayi(satirlar, netler, tasimalar, g.uretimEmriId, topla(satirlar.map((s) => binde(s.miktar))));
   const artan = topla(payi.map((a) => a.alinan)) - olcek.birim(Math.max(0, bekleyen - istenen));
   if (artan <= 0n) return;
@@ -130,8 +131,8 @@ async function uygunsuzluktakineIsle(db: Db, g: ParcaKalitesiIstegi, { parca, ol
 export async function bekleyeniTutanUygunsuzluklar(db: Db, uretimEmriId: number, isEmriId: number): Promise<string[]> {
   const parca = await adimParcasi(db, uretimEmriId, isEmriId, OLCEK_TABANI * 1000n);
   if (parca === null) return [];
-  const isleyici = await kararIsleyicisi(db, { kisiId: 0, malzemeId: parca.malzemeId, statuId: parca.statuId, uretimEmriId, emirNo: '', hedef: 'serbest', aciklama: '' });
+  const sahip = tekIsinPayi(uretimEmriId), isleyici = await kararIsleyicisi(db, { kisiId: 0, malzemeId: parca.malzemeId, statuId: parca.statuId, sahip, emirNo: '', hedef: 'serbest', aciklama: '' });
   if (!isleyici.uygunsuzlukVar) return [];
-  const { satirlar, netler, tasimalar } = await isleyici.oku();
+  const { satirlar, netler, tasimalar } = await isleyici.oku(sahip);
   return isleyici.sahipleri(kararPayi(satirlar, netler, tasimalar, uretimEmriId, topla(satirlar.map((s) => binde(s.miktar)))).filter((a) => a.alinan > a.bekleyen));
 }

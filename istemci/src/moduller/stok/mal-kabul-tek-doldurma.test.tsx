@@ -117,6 +117,65 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
     expect(screen.getByLabelText<HTMLInputElement>(/Sayılan miktar/).value).toBe('3');
   });
 
+  // 5588: "Kalem" adresinden açılan alım siparişsiz değil, beklediği sipariş satırlarıyla dolar.
+  const ALIM: DepoSevkCevabi = { satirlar: [{ ...SEVK.satirlar[0]!, siparisSatirId: null, malzemeId: null, malzemeAd: null, adet: null, siparisSatirIdleri: [41, 42] }] };
+  const IKI = [siparis({ malzemeId: 901 }), siparis({ id: 42, malzemeId: 902, kalemAdi: 'Deneme pul', kalanMiktar: '3' }), siparis({ id: 43, malzemeId: 903 })];
+  const gonderilen = (istekler: Istek[]) => istekler.filter((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul').map((i) => i.govde as { tur: string; satirlar: { siparisSatirId?: number; sevkKalemiId?: number; miktar: string; parti?: { dokumNo?: string } }[] });
+  it('alım kalemi bekleyen bütün sipariş satırları ve kalan miktarlarıyla dolar, tür Satın alma olur', async () => {
+    const istekler = kur({ sevk: ALIM, siparisler: IKI });
+    pencereAc(undefined, '/stok?sevkKalemi=32');
+    await waitFor(() => expect(kalemler()).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(gonderilen(istekler)).toHaveLength(1));
+    const g = gonderilen(istekler)[0]!;
+    expect([g.tur, g.satirlar.map((s) => [s.siparisSatirId, s.sevkKalemiId, Number(s.miktar)])]).toEqual(['satin_alma', [[41, 32, 7], [42, 32, 3]]]);
+  });
+  it('sipariş satırları açık listede yoksa kalem siparişsiz dolmaz, nedeni yazar', async () => {
+    kur({ sevk: ALIM, siparisler: [] });
+    pencereAc(undefined, '/stok?sevkKalemi=32');
+    await screen.findByText(/açık siparişlerde yok/);
+    expect(kalemler()).toHaveLength(0);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Kabul et' }).disabled).toBe(true);
+  });
+  const RED = (): Response => json(400, { kod: 'DOGRULAMA', mesaj: 'Bu mal ORN-SIP-41 siparişiyle bekleniyor. Sipariş satırından kabul edin.', ayrinti: { alan: 'satirlar.0.sevkKalemiId', siparisSatirIdleri: [41, 42] } });
+  // Siparişsiz açılmış eski form: kart 901, 47 sayıldı, döküm no yazıldı; kabul reddedildi.
+  async function reddet(siparisler: AcikSiparisSatiri[]): Promise<Istek[]> {
+    const istekler = kur({ sevk: { satirlar: [{ ...SEVK.satirlar[0]!, siparisSatirId: null, malzemeId: 901 }] }, siparisler, kabul: RED });
+    pencereAc(undefined, '/stok?sevkKalemi=32');
+    await waitFor(() => expect(kalemler()).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText(/Sayılan miktar/), { target: { value: '47' } });
+    fireEvent.change(screen.getByLabelText('Döküm no'), { target: { value: 'ORN-D-7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    return istekler;
+  }
+  it('siparişsiz gönderilip reddedilen alım düğmeyle siparişine bağlanır; sayılan miktar ve yazılan döküm no kalır', async () => {
+    const istekler = await reddet(IKI);
+    const dugme = await screen.findByRole('button', { name: 'Sipariş satırlarını doldur' });
+    expect(document.activeElement).toBe(dugme);
+    expect(screen.getAllByText(/Sipariş satırından kabul edin/)).toHaveLength(1);
+    fireEvent.click(dugme);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sipariş satırlarını doldur' })).toBeNull());
+    expect(kalemler()).toHaveLength(1);
+    expect(document.activeElement).toBe(screen.getByLabelText(/Sayılan miktar/));
+    expect(screen.queryByText(/Saydığınız/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(gonderilen(istekler)).toHaveLength(2));
+    expect(gonderilen(istekler).map((g) => [g.tur, g.satirlar.map((s) => [s.siparisSatirId, s.sevkKalemiId, s.miktar, s.parti?.dokumNo])])).toEqual([
+      ['diger', [[undefined, 32, '47', 'ORN-D-7']]], ['satin_alma', [[41, 32, '47', 'ORN-D-7']]]]);
+  });
+  it('kart siparişin iki satırındaysa sayım bölünmez: miktarlar boş gelir, sayılan adet söylenir', async () => {
+    await reddet(IKI.map((x) => ({ ...x, malzemeId: 901 })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sipariş satırlarını doldur' }));
+    await waitFor(() => expect(kalemler()).toHaveLength(2));
+    expect(screen.getAllByLabelText<HTMLInputElement>(/Sayılan miktar/).map((x) => x.value)).toEqual(['', '']);
+    expect(screen.getByText('Saydığınız miktar 47; satırlara bölerek yazın.')).toBeTruthy();
+  });
+  it('sipariş satırları açık listede yoksa kutu düğmesiz çıkar ve nedenini söyler', async () => {
+    await reddet([]);
+    expect(await screen.findByText(/Sipariş satırından kabul edin\. Sipariş satırı açık siparişlerde yok/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sipariş satırlarını doldur' })).toBeNull();
+  });
+
   it('siparişin tamamı kabul edilip açık listeden düşünce sekme dönüşünde "açık siparişlerde yok" uyarısı çıkmaz', async () => {
     const acik = [siparis()];
     kur({ siparisler: acik, kabul: () => { acik.length = 0; return json(200, { belge: { id: 6, no: 'ORN-MK-6' }, hareketIdler: [] }); } });

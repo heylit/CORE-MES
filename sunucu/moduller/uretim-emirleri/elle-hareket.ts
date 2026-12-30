@@ -26,6 +26,7 @@ import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
 import { smartesEmriEngeli } from './smartes-kaynagi.ts';
 import { duzeltilecekSayim, hareketEkle, sayimSonDuzeltmesi, sayiminGirisi, type DuzeltilecekSayim } from './sorgular/elle-hareket/sorgular.ts';
+import { vazgecisiHurdayaCek } from './telafi.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 
 // 4248 E1 (madde 4 a), 4275: web'den üretim girişi. Başlat ve bitir yoktur: başlamamış adımı giriş başlatır (başlama anında, operatörle),
@@ -358,6 +359,8 @@ export async function duzeltmeUygula(
   } else {
     uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an, secenek));
   }
+  // Nedeni değişen hurda önce ters yazılır; ara hâline değil sonucuna bakılır.
+  if (tur === 'hurda' && g.adet < etkin.adet) await vazgecisiHurdayaCek(db, kullanici.id, id);
   const hareketId = await hareketEkle(db, {
     uretimEmriId: id, isEmriId, tur: 'duzeltme', baslangic: null, bitis: null,
     saglamAdet: tur === 'saglam' ? g.adet : 0, hurdaAdet: tur === 'hurda' ? g.adet : 0, hurdaNedeniId: yeniNeden,

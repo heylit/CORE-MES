@@ -411,6 +411,15 @@ export function lotGruplari(db: Db, idler: readonly number[], donemBasi: string,
   );
 }
 
+// 5579: Kalite Merkezi'nin lot olayları; anahtar kaynağın mal kabul satırını gösterir, adedi kaynak modül verir.
+export function kaliteLotlari(db: Db, idler: readonly number[], donemBasi: string, donemSonu: string, saatDilimi: string): Promise<{ firmaId: number; anahtar: string }[]> {
+  return db.sorgu(
+    `SELECT firma_id AS "firmaId", anahtar FROM musteri_tedarikci_karne_olayi
+      WHERE tur = 'lot' AND kaynak = 'kalite-merkezi' AND firma_id = ANY($1::int[]) AND (zaman AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date`,
+    [idler, donemBasi, donemSonu, saatDilimi],
+  );
+}
+
 export interface HizmetGrubu { firmaId: number; tur: EllePuanTuru; sayi: number; toplam: number }
 export function hizmetGruplari(db: Db, idler: readonly number[], donemBasi: string, donemSonu: string, saatDilimi: string): Promise<HizmetGrubu[]> {
   return db.sorgu<HizmetGrubu>(

@@ -86,6 +86,13 @@ function ayrilanlar(lotlar: readonly AyirmaLotu[], birim: string | null): string
   return `${lotlar.slice(0, EN_COK_LOT).map(lottanAyrilan).join(', ')} ve ${lotlar.length - EN_COK_LOT} lottan daha`;
 }
 
+// 5504: yazılı lottan doğmuş lotlar varken kaydın parçası da kalanı da olmayan lot söylenmez. Hiçbirinde yoksa yazılı lot kalır.
+export function bosDoganlarsiz(lotlar: readonly AyirmaLotu[], dogmus: readonly boolean[]): AyirmaLotu[] {
+  if (!dogmus.includes(true)) return [...lotlar];
+  const dolu = lotlar.filter((l) => l.iade || l.hatali || l.kalan.length > 0 || l.ayrilan + l.yolda + l.sayilan + l.baskaKirmizi > 0n), yazili = lotlar.filter((_, i) => dogmus[i] !== true);
+  return dolu.length > 0 ? dolu : yazili.length > 0 ? yazili : [...lotlar];
+}
+
 export function ayirmaIletisi(d: AyirmaDurumu): AyirmaIletisi | null {
   const cumleler: string[] = [];
   let sorun = false;

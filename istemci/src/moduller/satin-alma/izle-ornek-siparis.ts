@@ -1,4 +1,5 @@
 import type { OranOzeti } from '#paylasilan/sozlesme/finans.ts';
+import type { FirmaAyrintiCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
 import type { AcilisCevabi, KdvSecenekleriCevabi, OnayButcesiCevabi, OnayliListeCevabi, OnTalepleriCevabi, SiparisTakibiCevabi, SiparisVerGovdesi, Talebim, TaleplerimCevabi, Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -92,6 +93,15 @@ const acilis = (talepler: readonly Talep[]): AcilisCevabi => ({
   },
 });
 
+// Sipariş penceresi firma kartını okur; ek adresi olmayan kartta adres seçimi çizilmez, anlatım aynı kalır.
+const firmaKarti = (f: (typeof FIRMALAR)[number]): FirmaAyrintiCevabi => ({
+  firma: {
+    id: f.id, kod: f.kod, ad: f.ad, tur: 'tedarikci', fason: false, ulkeKodu: 'TR', vergiNo: null, vergiDairesi: null, paraBirimi: 'TRY', vadeGunu: null,
+    adres: null, ilce: null, il: null, postaKodu: null, enlem: null, boylam: null, telefon: null, ePosta: null, aktif: true,
+    logoCariKodu: null, logoKayitNo: null, logoGonderimDurumu: null, olusturma: '2026-01-05T08:00:00.000Z', guncelleme: null, surum: 1,
+  },
+  adresler: [],
+});
 const SABIT: Readonly<Record<string, unknown>> = {
   '/satin-alma-on-talepleri': { onTalepler: [], yoksayilanlar: [] } satisfies OnTalepleriCevabi,
   '/satin-alma-onay-butcesi': { asimiOnaylar: false, talepler: [] } satisfies OnayButcesiCevabi,
@@ -109,6 +119,7 @@ const SABIT: Readonly<Record<string, unknown>> = {
   '/logo/ayna': { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 0, alinamayanlar: [], sonAlinanlar: [] },
   '/logo/ayna/satin-alma-talebi/bekleyenler': { belgeler: [], senkronOncesi: 0, eksikler: [] },
   '/logo/ayna/satin-alma-siparisi/bekleyenler': { belgeler: [], senkronOncesi: 0, eksikler: [] },
+  ...Object.fromEntries(FIRMALAR.map((f) => [`/musteri-tedarikci/firmalar/${String(f.id)}`, firmaKarti(f)])),
   '/musteri-tedarikci/logo-cari/ara': { durum: 'kapali', ileti: null, cariler: [] },
   '/logo/belge-durumlari': { durumlar: [] },
   '/logo/satin-alma-siparisleri/ozet': { okuma: { irsaliye: false, fatura: false, sonOkuma: null }, siparisler: [] },

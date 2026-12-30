@@ -555,6 +555,43 @@ describe('5270: giriş açıkken karar onaylanır ya da talep iptal edilirse', (
 });
 
 describe('kayıt sonucu', () => {
+  const KUR_YOK = 'Finansta 2026-12-01 için EUR kuru yok; teklife o günün kurunu girin.';
+  const reddet = (neden: string | null) => { vi.mocked(transport.yazimSonucu).mockResolvedValueOnce(false); vi.spyOn(transport, 'retNedeni').mockReturnValue(neden); };
+  const kursuz = { currencies: { ...DEFAULT_SETTINGS.currencies, EUR: { rate: null, monthly: 0.3 } }, ratesDate: '' };
+
+  it('5590 B4: dövizli teklifte finansta kur yoksa form nedeni yazar, Kur kutusunu işaretler ve odaklar; kur yazılınca kaydeder', async () => {
+    ac(bos(), kursuz);
+    islem('ORN Bir', 'Teklif gir');
+    doldur(pencere(), 'ORN-K1: birim fiyat', '10');
+    fireEvent.click(within(within(pencere()).getByRole('group', { name: 'Para birimi' })).getByRole('radio', { name: /EUR/ }));
+    const kur = () => alan(/^Teklif günü kuru/);
+    expect(kur().getAttribute('aria-invalid')).not.toBe('true');
+    expect(pencere().textContent).toContain('finansta yoksa yazmanız istenir');
+    reddet(KUR_YOK);
+    await tikla(dugme('Kaydet'));
+    expect(pencere().textContent).toContain(`Teklif kaydedilemedi: ${KUR_YOK} Yazdıklarınız duruyor.`);
+    expect(kur().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(kur());
+    doldur(pencere(), /^Teklif günü kuru/, '50');
+    expect(kur().getAttribute('aria-invalid')).not.toBe('true');
+    await tikla(dugme('Kaydet'));
+    expect(teklifiSon()).toMatchObject({ currency: 'EUR', fxRate: 50 });
+  });
+
+  it('5590 B4: kalem formunda da kur kutusu işaretlenir; başka nedenle ret kuru işaretlemez', async () => {
+    ac(bos(), kursuz);
+    kutuAc('ORN-K1', 'ORN Bir');
+    doldur(pencere(), /^Birim fiyat/, '10');
+    fireEvent.change(within(pencere()).getByRole('combobox', { name: /^Para birimi/ }), { target: { value: 'EUR' } });
+    reddet('Bu değişiklik için yetkiniz yok.');
+    await tikla(dugme('Kaydet'));
+    expect(pencere().textContent).toContain('Bu değişiklik için yetkiniz yok.');
+    expect(alan(/^Teklif günü kuru/).getAttribute('aria-invalid')).not.toBe('true');
+    reddet(KUR_YOK);
+    await tikla(dugme('Kaydet'));
+    expect(alan(/^Teklif günü kuru/).getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('kayıt reddedilirse form açık kalır; "Kaydet ve seç" seçilemeyeni kaydeder, seçmez ve nedenini söyler', async () => {
     const ileti = vi.spyOn(ui, 'toast').mockImplementation(() => undefined);
     vi.mocked(transport.yazimSonucu).mockResolvedValueOnce(false);

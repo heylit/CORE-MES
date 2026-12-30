@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
@@ -9,6 +9,7 @@ import { kaynakCsv, kaynakGorunumu, kaynaklar, yukeGore, type KaynakGorunumu, ty
 import type { SiraKarti } from './yerlestirme.ts';
 import { useTablo } from './Tablo.tsx';
 import { Tahta } from './Tahta.tsx';
+import { baslikKimligi } from './yogunluk.ts';
 
 saatiSabitle(ornekCalisma);
 afterEach(cleanup);
@@ -25,7 +26,7 @@ function kur() {
 }
 const KISI: PlanKisisi = { id: '1', ad: 'ORN Bir', vardiya: '08:00–16:00', makineler: [], izinli: () => false };
 
-function Deneme({ olcek, basla = false }: { olcek: KokpitOlcegi; basla?: boolean }) {
+function Deneme({ olcek, basla = false, tasi = null }: { olcek: KokpitOlcegi; basla?: boolean; tasi?: Parameters<typeof Tahta>[0]['tasi'] }) {
   const tablo = useTablo(), { cx, m } = kur();
   const ilk = m.acik['kisi-1']!.find(([a]) => a >= m.simdi)![0], job = m.emirler[0]!.id;
   const isi = (id: string, tezgah: string, S: number): KokpitIsi => ({ id, job, ad: 'ORN', m: tezgah, S, C: S + 2, basladi: basla, fason: false, kilitli: false, sira: 0 });
@@ -33,10 +34,16 @@ function Deneme({ olcek, basla = false }: { olcek: KokpitOlcegi; basla?: boolean
   const kaynak = kaynakGorunumu(kaynaklar(m, isSatirlari(m, m.emirler.map((e) => ({ kok: e.id, siparis: null, emirler: [e], termin: 0, adim: 1, yerlesen: 1, durum: 'iyi' } as unknown as SiraKarti))), [KISI]));
   return (
     <Tahta
-      m={m} cx={cx} goz="T" olcek={olcek} emirler={m.emirler} uyar={() => true} secEmir={null} secIs={null} sec={() => undefined} zaman={(t) => String(t)} tasi={null} planaAl={null}
+      m={m} cx={cx} goz="T" olcek={olcek} emirler={m.emirler} uyar={() => true} secEmir={null} secIs={null} sec={() => undefined} zaman={(t) => String(t)} tasi={tasi} planaAl={null}
       once={null} gunAc={() => undefined} uyari={() => undefined} goster={null} odak={null} oneri={null} tablo={tablo} kaynak={kaynak} kumeAc={() => undefined}
     />
   );
+}
+function imlecOlayiKur(): () => void {
+  const eski = (window as { PointerEvent?: unknown }).PointerEvent;
+  class Imlec extends MouseEvent { pointerType: string; constructor(t: string, i: PointerEventInit = {}) { super(t, i); this.pointerType = i.pointerType ?? 'mouse'; } }
+  (window as { PointerEvent?: unknown }).PointerEvent = Imlec;
+  return () => { (window as { PointerEvent?: unknown }).PointerEvent = eski; };
 }
 describe('Tahta: makine ve kişi satırları (5518)', () => {
   const kunyeler = (kap: HTMLElement) => [...kap.querySelectorAll('.tc-pyq-tezgah-kunye')].map((x) => [x.querySelector('b')?.textContent, x.querySelector('.tc-pyq-durum')?.textContent]);
@@ -50,6 +57,22 @@ describe('Tahta: makine ve kişi satırları (5518)', () => {
     expect(container.textContent).toMatch(/Örnek İstasyon3 makine · 1 kişi · ort\. yük %\d+/);
     rerender(<Deneme olcek="G" basla />);
     expect(kunyeler(container).slice(3).map((x) => x[1])).not.toContain('08:00–16:00');
+  });
+
+  it('iş istasyon başlığının üstüne sürüklenince pano iç kodu değil başlığın adını ve nereye bırakılacağını yazar', () => {
+    const geriKur = imlecOlayiKur();
+    const { container } = render(<Deneme olcek="G" tasi={vi.fn()} />);
+    const is = container.querySelector<HTMLElement>('.tc-pyq-alan [data-is$=".10"]')!, alan = container.querySelector<HTMLElement>(`[data-satir="${baslikKimligi('Örnek Çapak')}"] .tc-pyq-alan`)!;
+    fireEvent.pointerDown(is, { button: 0, pointerType: 'mouse', clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 30, clientY: 0 });
+    fireEvent.pointerMove(alan, { pointerType: 'mouse', clientX: 60, clientY: 0 });
+    const pano = document.querySelector('.tc-pyq-pano[data-kip="surukle"]')!;
+    expect(pano.querySelector('[data-pano="tezgah"] dd')?.textContent).toBe('Örnek Çapak (başlık)');
+    expect(pano.textContent).toContain('altındaki tezgâhın satırına bırakın');
+    expect(pano.textContent).not.toContain('grup:');
+    expect(alan.querySelector('.tc-pyq-hayalet')?.getAttribute('title')).toBe('Buraya olmaz: istasyon başlığı');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    geriKur();
   });
 
   it('kişinin yükü bütün istasyonlarının toplamıdır: iki satırında aynı sayı', () => {

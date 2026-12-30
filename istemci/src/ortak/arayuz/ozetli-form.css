@@ -95,8 +95,11 @@
 /* Uzun özet kendi içinde kayar, Kaydet yerinde kalır. */
 .tc-ozf-dugmeler { position: sticky; inset-block-end: calc(-1 * var(--b-4)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); margin-block: auto calc(-1 * var(--b-4)); padding-block: var(--b-2) var(--b-4); background: var(--panel-solid); }
 
+/* Sayı ile "eksik" ayrı satırlara düşmez. */
+.tc-ozf-eksik { white-space: nowrap; }
 /* Düğme eksik sayısını da yazar; uzun ad taşmaz, alta iner. */
 .tc-ozf-dugmeler > .tc-dugme-birincil { white-space: normal; }
+.tc-ozf-dugmeler > :only-child { grid-column: 1 / -1; }
 
 /* Ölçü pencerenin yazıya göre genişliğinden gelir: büyük yazıda da taşmaz. Dar kapta özet alt çubuğa iner. */
 @container ozetli-form (max-width: 64rem) { .tc-ozf { grid-template-columns: minmax(0, 1fr) 15rem; } }
@@ -116,6 +119,16 @@
   .tc-ozf-dugmeler > .tc-dugme-birincil { order: 2; min-block-size: 2.75rem; }
   .tc-ozf-dugmeler:has(> :nth-child(3)) { flex-basis: 29rem; grid-template-columns: auto auto minmax(0, 1fr); }
   .tc-ozf-sonuc:has(~ .tc-ozf-dugmeler > :nth-child(3)) { flex-basis: 10rem; }
+}
+/* Geniş pencerede de alt çubuk; darında yukarıdaki kural geçerlidir. */
+@container ozetli-form (min-width: 53rem) {
+  .tc-ozf-altta { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .tc-ozf-altta > .tc-ozf-ozet { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--b-2) var(--b-5); overflow: visible; border-block-start: 1px solid var(--edge2); border-inline-start: 0; }
+  .tc-ozf-altta :is(.tc-ozf-ozet > ul, .tc-ozf-sonuc > small) { display: none; }
+  .tc-ozf-altta .tc-ozf-sonuc { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 0 var(--b-3); padding: 0; background: none; }
+  .tc-ozf-altta .tc-ozf-sonuc > b { font-size: var(--yazi-l); }
+  .tc-ozf-altta .tc-ozf-dugmeler { position: static; display: flex; flex: none; margin: 0; padding: 0; }
+  .tc-ozf-altta .tc-ozf-dugmeler > .tc-dugme-birincil { order: 2; min-inline-size: 18rem; }
 }
 @container ozetli-form (max-width: 40rem) {
   .tc-ozf-ana { padding: var(--b-2); }
@@ -160,6 +173,10 @@
 }
 @media (max-width: 767px) { .tc-ozf-sayfa .tc-ozf-ozet { inset-block-end: calc(-1 * var(--b-4)); } }
 @container ozetli-form (max-width: 53rem) { .tc-ozf-sayfa .tc-ozf-dugmeler { flex-grow: 1; } }
+/* İki düğme sonucun yanında kendi boyundadır; çubuk ikinci satıra inmez. */
+@container ozetli-form (max-width: 88rem) {
+  .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(2)):not(:has(> :nth-child(3))) { flex: 0 1 auto; grid-template-columns: auto auto; }
+}
 /* Telefonda üç düğme yan yana sığmaz; sayfadan çıkış zaten formun üstündedir. */
 @container ozetli-form (max-width: 40rem) {
   .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(3)) { flex: 1 1 100%; grid-template-columns: auto minmax(0, 1fr); }
@@ -176,6 +193,7 @@
 @container ozetli-form (max-width: 19rem) {
   .tc-ozf-sayfa .tc-ozf-dugmeler { display: flex; flex-wrap: wrap; }
   .tc-ozf-sayfa .tc-ozf-dugmeler > .tc-dugme { flex: 1 1 auto; }
+  .tc-ozf-sayfa .tc-ozf-dugmeler:not(:has(> :nth-child(3))) > :not(.tc-dugme-birincil) { display: none; }
   .tc-ozf-sayfa .tc-ozf-bolme > summary { flex-wrap: wrap; }
   .tc-ozf-sayfa .tc-ozf-bolme > summary > small { overflow-wrap: break-word; }
 }
@@ -184,17 +202,25 @@
   .tc-pencere-formlu > .tc-pencere-ust { padding: var(--b-3) var(--b-4) var(--b-2); }
   .tc-pencere-simge { display: none; }
 }
-/* Klavye açıkken başlık incelir, yazacak yer kalır; kaydetme düğmesi yerinde durur. */
+/* Üçüncü düğme varsa uzun adlı birincil düğme telefonda kendi satırındadır; yanında sözcük sözcük kırılırdı. */
+@media (min-height: 481px) {
+  @container ozetli-form (max-width: 40rem) {
+    .tc-ozf-altta .tc-ozf-dugmeler:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tc-ozf-altta .tc-ozf-dugmeler:has(> :nth-child(3)) > .tc-dugme-birincil { grid-column: 1 / -1; order: 0; }
+  }
+}
+/* Klavye açıkken başlık incelir, yazacak yer kalır; kaydetme düğmesi yerinde durur. Kapalı düğmenin nedeni gizlenmez. */
 @media (max-width: 767px) and (max-height: 480px) {
-  .tc-pencere-formlu .tc-pencere-altbaslik, .tc-ozf-sonuc > span, .tc-ozf-dugmeler > :last-child { display: none; }
+  .tc-pencere-formlu .tc-pencere-altbaslik, .tc-ozf-ozet:not(:has([type="submit"]:disabled)) .tc-ozf-sonuc > span, .tc-ozf-dugmeler > :last-child:not(:only-child) { display: none; }
   .tc-pencere-formlu > .tc-pencere-ust { padding-block: var(--b-1); }
   .tc-pencere-formlu .tc-pencere-kapat { block-size: 2rem; }
   .tc-ozf-ozet { flex-wrap: nowrap; }
   .tc-ozf-sonuc { flex: 1 1 auto; }
   .tc-ozf-dugmeler { flex: 0 1 auto; grid-template-columns: auto; }
+  .tc-ozf-altta .tc-ozf-ozet:has([type="submit"]:disabled) .tc-ozf-dugmeler { flex: none; }
   .tc-ozf-sayfa .tc-ozf-ozet { flex-wrap: nowrap; }
   .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(3)) { flex: 0 1 auto; grid-template-columns: auto; }
-  .tc-ozf-sayfa .tc-ozf-dugmeler > :not(.tc-dugme-birincil) { display: none; }
+  :is(.tc-ozf-sayfa, .tc-ozf-altta) .tc-ozf-dugmeler > :not(.tc-dugme-birincil) { display: none; }
 }
 @media (max-width: 767px) and (max-height: 480px) {
   @container ozetli-form (min-width: 13rem) and (max-width: 19rem) { .tc-ozf-sayfa .tc-ozf-ozet { flex-wrap: wrap; } .tc-ozf-sayfa .tc-ozf-dugmeler:has(> :nth-child(3)) { flex: 1 1 auto; } }

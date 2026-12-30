@@ -110,7 +110,7 @@ export const gosterimler: readonly GosterimTanimi[] = [
         adimlar: [
           { metin: 'Eldivenin teklifi onaylanmış. Satırında Siparişe çevir’e dokunun.', hedef: { dugme: 'Siparişe çevir', tam: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'ORN-ST-002' }] },
           { metin: 'Vade, iskonto ve nakliye onaylanan tekliften gelir.', hedef: { alan: 'Vade (gün)', pencere: true } },
-          { metin: 'Teslim tarihini denetleyin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
+          { metin: 'Teslim tarihini kontrol edin, gerekirse değiştirin.', hedef: { secici: '[aria-label="ORN iş eldiveni teslim tarihi"]', pencere: true } },
           { metin: 'Doğruysa Siparişi ver’e dokunun.', hedef: { dugme: 'Siparişi ver', tam: true, pencere: true }, eylem: 'dokun', sonuc: [acik, { secici: '[role="dialog"]', icerir: 'Sipariş verildi' }] },
           { metin: 'Firmaya göndereceğiniz belge burada: Sipariş emri formu.', hedef: { dugme: 'Sipariş emri formu', tam: true, pencere: true } },
           { metin: 'Pencereyi kapatın.', hedef: { secici: '.sa-sv-sonuc .sa-sv-dugmeler button', pencere: true }, eylem: 'dokun', sonuc: [kapali] },

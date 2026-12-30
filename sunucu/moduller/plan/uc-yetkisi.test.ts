@@ -1,6 +1,7 @@
 // Uç envanteri ile yetki denemesi (kart 2273, 2325): her plan ucu kimliksiz 401, tablodaki işlemle geçer, başka her işlemle 403.
 // Pilot yönetici hesabıyla koşarken yetki farkı görünmez; bu tablo "yapamayan yapamıyor mu"yu ölçer. Uç ya da işlemi değişirse kırmızıya döner.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { rolluGiris, uclarinYetkisiniDene } from '#cekirdek/test-yetki.ts';
@@ -9,11 +10,13 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { PLAN_ISLEMLERI } from '#paylasilan/islemler/plan.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { KAYNAK_OKUMA } from '../recete-rota/disari.ts';
 import { KAYNAK_OKUMA_ISLEMLERI } from './planlama-servis.ts';
 import { uclar } from './uclar.ts';
 
@@ -41,6 +44,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /plan/plan-sagligi': 'plan.planlama-oku',
   'GET /plan/analiz': 'plan.planlama-oku',
   'GET /plan/urun-kapasitesi': 'plan.planlama-oku',
+  // Uç kapısı plan.yaz; işleyici siparişleri ve üretim emirlerini görme yetkisini de arar. İki aşamalı: aşağıdaki ayrı testte.
+  'POST /plan/urun-kapasitesi/plan-adedi': 'plan.yaz',
   // Ölçü ekranı sağlık ayrıntısı gibi okunur (4625; Risk plan bakışı 3: yeni işlem yok).
   'GET /plan/olcu/zamaninda': 'saglik.ayrinti-oku',
   'GET /plan/mrp-ihtiyaci': 'plan.planlama-oku',
@@ -148,8 +153,9 @@ const BEKLENEN: BeklenenYetkiler = {
 
 const CANLI_FARKI = '/plan/planlama-calismasi/canli-farki';
 const DUNKU_PLAN = '/plan/planlama-calismasi/dunku-plan';
-const IKI_ASAMALI: readonly string[] = [CANLI_FARKI, DUNKU_PLAN];
-const BEKLENEN_TEK_ASAMALI: BeklenenYetkiler = Object.fromEntries(Object.entries(BEKLENEN).filter(([ad]) => !IKI_ASAMALI.some((y) => ad === `GET ${y}`)));
+const PLAN_ADEDI = '/plan/urun-kapasitesi/plan-adedi';
+const IKI_ASAMALI: readonly string[] = [CANLI_FARKI, DUNKU_PLAN, PLAN_ADEDI];
+const BEKLENEN_TEK_ASAMALI: BeklenenYetkiler = Object.fromEntries(Object.entries(BEKLENEN).filter(([ad]) => !IKI_ASAMALI.some((y) => ad.endsWith(` ${y}`))));
 
 describe('plan uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -204,5 +210,20 @@ describe('plan uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.equal(await durum(['plan.planlama-oku', 'plan.oku']), 200);
     assert.equal(await durum(['plan.planlama-oku', 'plan.yaz']), 200);
     assert.equal(await durum(['plan.oku', 'plan.yaz', 'plan.kilitle', 'plan.studyo']), 403);
+  });
+
+  test('ürün plan adedi (5548 D2): kapı plan.yaz, işleyici sipariş ve emir okumayı da ister', async () => {
+    assert.equal(uclar.filter((u) => u.yol === PLAN_ADEDI).length, 1);
+    const cerezAl = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
+    const durum = async (islemler: readonly string[] | null): Promise<number> => (await app.inject({
+      method: 'POST', url: `/api${PLAN_ADEDI}`, payload: { malzemeNo: 999_999, surum: null, aylar: [{ ay: '2090-01', adet: 1, gelen: 0 }] },
+      headers: { [ISTEK_KIMLIGI_BASLIGI]: randomUUID(), ...(islemler === null ? {} : { cookie: await cerezAl(islemler) }) },
+    })).statusCode;
+    assert.equal(await durum(null), 401);
+    for (const islem of PLAN_ISLEMLERI) assert.equal(await durum([islem]), 403, islem);
+    // plan.yaz emirleri okumaya zaten yeter (KAYNAK_OKUMA.emir); eksik kalan sipariş okumasıdır.
+    assert.ok((KAYNAK_OKUMA.emir as readonly string[]).includes('plan.yaz') || (KAYNAK_OKUMA.emir as readonly string[]).includes('siparisler.oku'));
+    assert.equal(await durum(['siparisler.oku', ...KAYNAK_OKUMA.emir.filter((x) => x !== 'plan.yaz')]), 403);
+    assert.equal(await durum(['plan.yaz', 'siparisler.oku']), 400, 'yetki geçti, uzak ay reddedildi');
   });
 });

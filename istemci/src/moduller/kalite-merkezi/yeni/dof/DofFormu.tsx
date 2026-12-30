@@ -1,12 +1,13 @@
-import { useState } from 'react';
 import { denetimDofuMu } from '#paylasilan/denetim-dofu.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAdim, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { ayEkle, bugun } from '../kurallar.ts';
 import { D8, KAPALI } from '../sabitler.ts';
-import type { Dof, Ncr } from '../tipler.ts';
-import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
+import type { Dof } from '../tipler.ts';
+import { siradakiNo, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { DenetimKaynagi } from './DenetimDofu.tsx';
 import { DofBelgesi } from './DofBelgesi.tsx';
@@ -38,6 +39,8 @@ export function dofAlanlari(veri: KmVerisi, yetki: KmYetkisi, rec: Dof | null): 
   ];
 }
 
+const NCR_DOF_ACILDI = 'DÖF açıldı';
+
 interface Ozellikler {
   veri: KmVerisi;
   yetki: KmYetkisi;
@@ -47,10 +50,14 @@ interface Ozellikler {
 }
 
 // DÖF / 8D kaydı (uygulamadaki openCapa): üç adım, ekler üçüncü adımda; NCR'den açılınca NCR "DÖF açıldı" olur.
-export function DofFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
+export function DofFormu(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="capa" acilan={p.rec}>{(a) => <DofIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function DofIcerigi({ veri, yetki, acik, on, kapat }: Omit<Ozellikler, 'rec'> & { acik: AcikKayitDegeri<Dof> }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [rid] = useState(() => rec?._id ?? yeniKimlik('capa'));
+  const { kayit: rec, kimlik: rid } = acik;
 
   const denetimden = denetimDofuMu(rec);
 
@@ -71,16 +78,24 @@ export function DofFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
 
   const kaydet = async (d: FormVerisi) => {
     const kayit = kayitGovdesi({ ...(rec ?? {}), ...d, _id: rid } as Dof, bugun());
-    if (kapamaYetkisiGerekir(kayit, rec) && !yetki.kapat) { bildir('hata', 'DÖF kapama kalite mühendisi yetkisi ister.'); return; }
+    if (kapamaYetkisiGerekir(kayit, rec) && !yetki.kapat) { bildir('hata', 'DÖF kapama kalite mühendisi yetkisi ister.'); return false; }
     const hata = kapanisHatasi(kayit);
-    if (hata) { bildir('hata', hata); return; }
-    await komut.kaydet('capa', kayit);
-    if (!rec && kayit.ncrRef) {
-      const n: Ncr | undefined = veri.ncr.find((x) => x._id === kayit.ncrRef);
-      if (n && n.durum !== KAPALI) await komut.kaydet('ncr', { ...n, durum: 'DÖF açıldı' });
+    if (hata) { bildir('hata', hata); return false; }
+    const { surum } = await komut.kaydet('capa', kayit);
+    // DÖF ile uygunsuzluk iki ayrı kayıttır: uygunsuzluk yazılamazsa DÖF yine kaydedilmiştir; yeniden Kaydet ekrandaki güncel uygunsuzluğu yazar.
+    const n = acik.yeniAcildi && kayit.ncrRef ? veri.ncr.find((x) => x._id === kayit.ncrRef) : undefined;
+    if (n && n.durum !== KAPALI && n.durum !== NCR_DOF_ACILDI) {
+      try {
+        await komut.kaydet('ncr', { ...n, durum: NCR_DOF_ACILDI });
+      } catch (e) {
+        acik.al({ ...kayit, _surum: surum });
+        bildir('hata', `DÖF kaydedildi ama ${n.no ?? 'uygunsuzluk'} güncellenemedi (${hataIletisi(e, 'bilinmeyen hata')}). DÖF'ü yeniden kaydedin.`);
+        return false;
+      }
     }
-    bildir('tamam', rec ? 'DÖF güncellendi' : 'DÖF açıldı');
+    bildir('tamam', acik.yeniAcildi ? 'DÖF açıldı' : 'DÖF güncellendi');
     kapat();
+    return true;
   };
 
   return (
@@ -95,6 +110,7 @@ export function DofFormu({ veri, yetki, rec, on, kapat }: Ozellikler) {
       gecmis={rec ? { kol: 'capa', kimlik: rec._id } : null}
       taslak="capa"
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }

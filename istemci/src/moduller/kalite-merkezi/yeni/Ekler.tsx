@@ -84,7 +84,7 @@ export function BelgeGoruntule({ belge, veri, yetki, kapat }: { belge: BelgeKayd
   const canli = bagli ? (veri[bagli.col as KmKoleksiyonu] as readonly { _id: string; no?: unknown }[] | undefined)?.find((x) => x._id === bagli.id) : undefined;
   const sil = async () => {
     try {
-      await komut.sil('belge', belge._id);
+      await komut.sil('belge', belge);
       if (belge.assetId) await komut.dosyaSil(belge.assetId).catch(() => undefined);
       bildir('tamam', 'Kayıt silindi');
       kapat();

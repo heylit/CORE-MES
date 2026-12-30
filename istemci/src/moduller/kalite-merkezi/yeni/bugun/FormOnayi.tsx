@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CokSatir, OnayPenceresi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { FormKaydi } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import type { KmRolu } from '../yetki.ts';
@@ -26,6 +26,7 @@ export function FormOnayi({ kayit, rol, kapat }: { kayit: FormKaydi; rol: KmRolu
       kapat();
     } catch (e) {
       bildir('hata', hataIletisi(e, 'Form onaylanamadı.'));
+      if (eskiSurumHatasiMi(e)) kapat();
     } finally {
       mesgulYaz(false);
     }

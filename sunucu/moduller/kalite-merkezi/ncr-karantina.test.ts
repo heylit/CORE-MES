@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirNolari, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { partiKaliteDurumuYap } from '../stok/disari.ts';
+import { dilimleriIsle, partiKaliteDurumuYap } from '../stok/disari.ts';
 import * as servis from './servis.ts';
 
 // 229 a: açık uygunsuzluk (NCR) lot ya da iş emri taşıyorsa ilgili stok partisi karantinaya (red) alınır; parça yerinde kalır.
@@ -265,7 +265,7 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     // Redin bütünü bırakılmıyorsa sayımda bulunan parça duruyor sayılır: not yazılmaz.
     const d = await stokluEmir(5), n4 = await ncr('ncr_y4', { emir: d.no, lot: '' });
     await redSay(d.id, '6');
-    assert.equal((await adetle('ncr_y4', { emir: d.no, lot: '', ...mrb }, n4.surum, [{ partiId: await parti(d.id), miktar: '5' }])).uyari, `Lot ${d.lot}: 1 adet bırakılmadı, kırmızı kaldı.`);
+    assert.equal((await adetle('ncr_y4', { emir: d.no, lot: '', ...mrb }, n4.surum, [{ partiId: await parti(d.id), miktar: '5' }])).uyari, `Lot ${d.lot}: 1 adet bırakılmadı, kırmızı kaldı. Sonradan bırakmak için bu lota yeni uygunsuzluk açın.`);
     assert.deepEqual(await kalite(d.id), [['red', '1.000'], ['serbest', '5.000']]);
 
     const c = await stokluEmir(5), n3 = await ncr('ncr_y3', { emir: c.no, lot: '' });
@@ -460,5 +460,30 @@ describe('Kalite Merkezi NCR karantinası (gerçek PostgreSQL)', () => {
     const sonuc = await kapat('ncr_s8', { emir: no, lot: '', mrb: 'Tamir (müşteri onaylı)', mrbGerekce: 'Müşteri onayı MO-1' }, n.surum);
     assert.deepEqual(await kalite(id), [['red', '2.000'], ['serbest', '3.000']]);
     assert.match(sonuc.uyari ?? '', /2 adet ilk parçada reddedildi, kırmızı kaldı\./);
+  });
+
+  // 5563 (gölge): uygunsuzluğun stokta yaptığı tutma ve bırakma, stoktaki tutma kaydına da düşer; dilimler kırmızı bakiyeyle aynı toplamı verir.
+  test('5563 tutma kaydı: tutan, bırakan ve hurda ile kapanan uygunsuzluk dilimlere işlenir, kırmızı bakiyeyle tutar', async () => {
+    const a = await stokluEmir(4), b = await stokluEmir(3);
+    const na = await ncr('ncr_t1', { emir: a.no, lot: '' }), nb = await ncr('ncr_t2', { emir: b.no, lot: '' });
+    const olaylar = async (kayit: string) => (await o().sahip.sorgu<{ o: string }>(
+      "SELECT olay || COALESCE(':' || hukum, '') AS o FROM stok_tutan_olayi WHERE tur = 'uygunsuzluk' AND kayit = $1 ORDER BY id", [kayit])).map((x) => x.o);
+    const dilimler = async () => {
+      await o().vt.tx((db) => dilimleriIsle(db, urunNo));
+      return (await o().sahip.sorgu<{ d: string }>(
+        `SELECT format('%s %s %s [%s]', p.lot_no, d.kalite_durumu, d.miktar::float8,
+                (SELECT string_agg((t->>'kayit') || ':' || COALESCE(t->>'hukum', 'acik'), ',' ORDER BY t->>'kayit') FROM jsonb_array_elements(d.tutanlar) t)) AS d
+           FROM stok_tutan_dilim d JOIN stok_parti p ON p.id = d.parti_id WHERE p.lot_no = ANY($1::text[]) ORDER BY 1`, [[a.lot, b.lot]])).map((x) => x.d);
+    };
+    assert.deepEqual(await olaylar('ncr_t1'), ['tut']);
+    assert.deepEqual(await dilimler(), [`${a.lot} red 4 [ncr_t1:acik]`, `${b.lot} red 3 [ncr_t2:acik]`]);
+    await kapat('ncr_t2', { emir: b.no, lot: '', mrb: 'Hurda' }, nb.surum);
+    assert.deepEqual(await olaylar('ncr_t2'), ['tut', 'kapanis:birakmayan']);
+    assert.deepEqual(await dilimler(), [`${a.lot} red 4 [ncr_t1:acik]`, `${b.lot} red 3 [ncr_t2:birakmayan]`]);
+    await kapat('ncr_t1', { emir: a.no, lot: '', ...MRB }, na.surum);
+    assert.deepEqual(await olaylar('ncr_t1'), ['tut', 'birak', 'kapanis:birakan']);
+    assert.deepEqual(await dilimler(), [`${b.lot} red 3 [ncr_t2:birakmayan]`]);
+    assert.deepEqual(await kalite(a.id), [['serbest', '4.000']]);
+    assert.deepEqual(await kalite(b.id), [['red', '3.000']]);
   });
 });

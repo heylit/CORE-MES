@@ -177,7 +177,8 @@ function PlanlamaEkrani() {
           {duzenleyen && !(yeniDuzen && calismaYok) && <DuzenleyenSeridi d={duzenleyen} yenile={yazTazele} />}
           {calismaYok && (
             <div className="tc-py-calisma-yok" role="status">
-              <span>{gorunum === 'ayarlar' ? 'Planlama çalışması henüz açılmadı; plan verisi ve çalışma ayarları çalışma açılınca düzenlenir.' : 'Planlama çalışması henüz açılmadı; sayfa salt okunur.'}</span>
+              <span>{gorunum === 'ayarlar' ? 'Planlama çalışması henüz açılmadı; plan verisi ve çalışma ayarları çalışma açılınca düzenlenir.'
+                : gorunum === 'urun-kapasitesi' ? 'Planlama çalışması henüz açılmadı; ürünlerin plan adedi çalışmaya bağlı değildir.' : 'Planlama çalışması henüz açılmadı; sayfa salt okunur.'}</span>
               <Dugme tur="birincil" simge="plus" yukleniyor={kuruluyor} disabled={kuruluyor} onClick={calismaAc}>Planlama çalışmasını aç</Dugme>
             </div>
           )}

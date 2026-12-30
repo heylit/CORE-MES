@@ -423,12 +423,12 @@ export const kararBekleyenTeslimler = (
       WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2 AND t.kalite_durumu = 'karar_bekliyor'
       ORDER BY t.id${kilitle ? ' FOR UPDATE' : ''}`, [malzemeId, statuId]);
 // Parçanın serbestken yola çıkmış bölümü (kararı sonradan verilen parça durdurulsun diye numarasıyla). Sahibi yukarıdaki gibi.
-export const serbestYoldaki = (db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number): Promise<{ no: string; miktar: string }[]> =>
+export const serbestYoldaki = (db: Db, malzemeId: number, statuId: number | null, emirler: readonly number[]): Promise<{ no: string; miktar: string }[]> =>
   db.sorgu(
     `SELECT t.no, t.miktar::text AS miktar FROM stok_teslim t
       WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.statu_id IS NOT DISTINCT FROM $2 AND t.kalite_durumu IN ('serbest', 'sartli')
-        AND COALESCE(t.uretim_emri_id, (SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = t.parti_id)) = $3
-      ORDER BY t.id`, [malzemeId, statuId, uretimEmriId]);
+        AND COALESCE(t.uretim_emri_id, (SELECT p.uretim_emri_id FROM stok_parti p WHERE p.id = t.parti_id)) = ANY($3::int[])
+      ORDER BY t.id`, [malzemeId, statuId, [...emirler]]);
 // Sürüm artar: teslimi eski kalitesiyle gören alıcı yenilemeden kapatamaz.
 export const teslimKalitesiYaz = (db: Db, id: number, kalite: KaliteDurumu): Promise<unknown> =>
   db.sorgu("UPDATE stok_teslim SET kalite_durumu = $2, surum = surum + 1 WHERE id = $1 AND durum = 'yolda'", [id, kalite]);

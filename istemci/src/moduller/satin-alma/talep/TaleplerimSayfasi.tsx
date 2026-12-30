@@ -9,7 +9,7 @@ import { useLogoDegisinceYenile } from '../ekran/logo-satiri.tsx';
 import { LogoTalepBelgesi } from './LogoTalepBelgesi.tsx';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
 import { useEskiTalepler } from './eski-talepler.ts';
-import { TalepListesi, type Durum, type TalepKaynagi } from './TalepListesi.tsx';
+import { ILK_SAYFA, TalepListesi, type Durum, type TalepKaynagi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 import { useSilinenTalepler } from './silinen-talep.ts';
 import { useTalepFormu } from './TalepFormu.tsx';
@@ -56,6 +56,7 @@ export function TaleplerimSayfasi() {
   const bekleyenler = useLogoBekleyenleri('satin-alma-talebi', okur);
   // Durum süzgeci burada durur: eksiği tamamlamak için belgeye gidip dönen kişi aynı süzgeçte kalır.
   const [durum, durumYaz] = useState<Durum>(() => (adres.get('durum') === 'talep-onayi' ? 'talep-onayi' : 'acik'));
+  const [sayfaYeri, sayfaYeriYaz] = useState(ILK_SAYFA);
   const birlestir = (l: readonly { id: string }[]) => {
     void cagri.post('/satin-alma-talepleri/birlestir', { govde: { id: yeniIstekKimligi(), talepIdleri: l.map((t) => t.id) }, ...SURE })
       .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })
@@ -125,7 +126,7 @@ export function TaleplerimSayfasi() {
         } : {})} />
       <EksikKaynaklar kaynaklar={kaynaklar} {...(gosterilecekYok ? {} : { etkisi: 'Liste eksiktir.' })} />
       {gosterilecekYok ? null : <TalepListesi talepler={liste} eski={eski} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} musteriden={onTalepGorur ? onTalepler.data?.musteridenBeklenenler ?? [] : []} yukleniyor={talepler.isPending} gelmeyen={gelmeyenKaynaklar(kaynaklar)}
-        durum={durum} durumYaz={durumYaz}
+        durum={durum} durumYaz={durumYaz} yer={[sayfaYeri, sayfaYeriYaz]}
         logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz((eski) => { const y = new URLSearchParams(eski); y.set('logo', String(b.logoKayitNo)); return y; }); }, tazele: listeyiTazele } : null}
         sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}
       {form.pencere}

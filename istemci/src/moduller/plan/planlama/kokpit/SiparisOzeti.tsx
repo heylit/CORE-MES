@@ -7,6 +7,7 @@ import { Hamleler, type HamleOzellikleri } from './Hamleler.tsx';
 import { CIKARILMA_ADI, DURDURMA_BEKLIYOR, DURUS_OKUNMADI, adimBeklemeYazisi, adimPaylari, adimUzamaYazisi, cikarilma, payYazisi, durumYazisi as emirDurumYazisi, durusOkunmadi, eksikNedeni, engelleyenAdim, sureYaz, type AdimBeklemesi, type EmirDurumu, type KokpitModeli, type KolNotlari } from './kurallar.ts';
 import { adimYeri, type SiraKarti } from './yerlestirme.ts';
 import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
+import { sabitlemeNedeni } from './siraya-birakma.ts';
 import { kartSonucu } from './yol.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { CIKAR_NOTU } from './plandan-cikar.ts';
@@ -50,6 +51,8 @@ export interface SiparisOzetiOzellikleri {
   // 3488: yerleşmeyen adımı elle yerleştirme (taşıma komutu, adım o yerde kilitlenir) ve elle bölme. Yazamayan kişide ve turda null.
   tasi?: ((isId: string, tezgah: string, baslangic: number) => void) | null;
   bol?: ((isId: string) => void) | null;
+  // 5518: adımı durduğu saatte sabitler ya da sabitlemesini çözer. ortak: canlı planda sabit işler; onları çözmek yetki ister.
+  sabitleme?: { ortak: ReadonlySet<string>; ortakYetki: boolean; yap: (isId: string, coz: boolean) => void } | null;
   // Planda böl (3661): açık bölme panelinin adımı ve kayıtlı bölmelerin parça sayısı (adım kimliği -> sayı).
   bolAcik?: string | null;
   bolunmus?: Readonly<Record<string, number>>;
@@ -80,7 +83,7 @@ const durumYazisi = (k: SiraKarti): string => {
   return kisaGecikme(g);
 };
 
-export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
+export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, planla, yenidenPlanla, enOne = null, cikar = null, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, sabitleme = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: SiparisOzetiOzellikleri) {
   const emirKuyrugu = useEmirKisa();
   const { nedenler } = useAdimNedenleri();
   // Elle yerleştirilen adım (3488 a); başka karta geçince ya da başka iş seçilince düşer.
@@ -143,7 +146,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
             {sonuc.emir && hamle && !secenekAcik && <Dugme tur={satirBirincil ? 'birincil' : 'ikincil'} simge="route" onClick={() => { setSecenekAcik(true); }}>Seçenekleri göster</Dugme>}
             {(yenidenPlanla !== null || enOneDugmesi !== false || cikarDugmesi !== false) && (
               <div className="tc-pyq-ld-eylem">
-                {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve kilitli iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
+                {yenidenPlanla && <Dugme simge="play" disabled={mesgul} title="Sistem bu siparişin işlerini yeniden dizer; başlamış ve sabit iş yerinde kalır" yukleniyor={mesgul && basilan === k.kok} onClick={() => { setBasilan(k.kok); yenidenPlanla(k); }}>{mesgul && basilan === k.kok ? 'Planlanıyor' : 'Planla'}</Dugme>}
                 {enOneDugmesi}
                 {cikarDugmesi}
               </div>
@@ -172,7 +175,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                     <small data-yeri-yok={x ? undefined : a.id}>{x ? `${paylar.length > 1 ? paylar.map((y) => `${payYazisi(y, true) ?? ''} ${kod(y.m)}`).join(' + ') : x.fason ? 'Fason' : kod(x.m)} · ${zaman(Math.min(...paylar.map((y) => y.S)))} → ${zaman(Math.max(...paylar.map((y) => y.C))).slice(6)}${x.ufukDisi ? ` · ufuk sonrasında ${sureYaz(x.ufukDisi)} çalışma` : ''}` : `yeri yok: ${eksikNedeni(p, a.id, nedenler)}`}</small>
                     {paylar.length > 1 && <small data-pay-ozet={a.id}><Simge ad="layers" boyut="k" />{paylar.map((y) => `${payYazisi(y) ?? ''}${y.pay?.sayilan !== undefined ? ` · sayılan ${String(y.pay.sayilan)}` : ''}`).join(' · ')}</small>}
                     {m.bolme?.[a.id] && <small data-bolme-neden={a.id}>Kayıtlı bölme uygulanamadı: {m.bolme[a.id]!.metin}</small>}
-                    {x?.kilitli && <small className="tc-pyq-ld-kilit" data-elle-kilit={a.id}><Simge ad="lock" boyut="k" />elle · kilitli</small>}
+                    {x?.kilitli && <small className="tc-pyq-ld-kilit" data-elle-kilit={a.id}><Simge ad="lock" boyut="k" />elle · sabit</small>}
                     {x?.durdurmaBekliyor && <small data-durdurma-bekliyor={a.id}>{DURDURMA_BEKLIYOR}; canlıda eski yerinde</small>}
                     {x && !x.basladi && adimBekle?.[a.id] !== undefined && <small data-adim-bekle={a.id}>{adimBeklemeYazisi(m, adimBekle[a.id]!, zaman)}</small>}
                     {x && !x.basladi && kol?.adim[a.id] !== undefined && <small data-adim-parti={a.id}>{kol.adim[a.id]}</small>}
@@ -184,6 +187,7 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                 // Önceki adımı da yerleşmediyse önce o yerleştirilir (sunucu da reddeder): düğme yerine sırası yazılır.
                 const oncekiYok = e.adimlar.slice(0, i).findIndex((o) => m.isler[o.id] === undefined);
                 const bolNedeni = x && bol ? bolunemezNedeni(x, e.adet) : null;
+                const sabitNedeni = x && sabitleme ? sabitlemeNedeni(x, m.simdi, sabitleme.ortak.has(a.id), sabitleme.ortakYetki) : null;
                 const elleOlur = !x && tasi !== null && adimYeri(m, a, {}) === 'bos' && oncekiYok < 0;
                 return (
                   <li key={a.id} data-yok={x ? undefined : ''} aria-current={bolAcik === a.id ? 'true' : undefined} data-bol-secili={bolAcik === a.id ? '' : undefined}>
@@ -200,6 +204,11 @@ export function SiparisOzeti({ m, p, kart: k, kapat, yan = null, zaman, mesgul, 
                       <span className="tc-pyq-ld-elle-eylem">
                         <Dugme tur="ikincil" simge="pin" data-elle-ac={a.id} disabled={mesgul} onClick={() => { secimiBirak?.(); setElle(a.id); }}>Elle yerleştir</Dugme>
                         {bol && <Dugme tur="ikincil" simge="layers" data-bol-ac={a.id} disabled={mesgul} onClick={() => { bol(a.id); }}>Planda böl</Dugme>}
+                      </span>
+                    )}
+                    {x && !x.fason && sabitleme && (
+                      <span className="tc-pyq-ld-elle-eylem">
+                        <Dugme tur="ikincil" simge="lock" data-sabitle={a.id} disabled={mesgul || sabitNedeni !== null} title={sabitNedeni ?? (x.kilitli ? 'İş sırasına göre yeniden yer bulur; Geri al ile döner' : 'İş bu makinede ve bu saatte kalır; Geri al ile döner')} onClick={() => { sabitleme.yap(a.id, x.kilitli); }}>{x.kilitli ? 'Sabitlemeyi çöz' : 'Sabitle'}</Dugme>
                       </span>
                     )}
                     {x && bol && (

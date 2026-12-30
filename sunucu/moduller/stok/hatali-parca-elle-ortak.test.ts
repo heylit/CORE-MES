@@ -3,7 +3,7 @@ import { emirBaslat, hataliKarariVer } from '../uretim-emirleri/disari.ts';
 import { ellePayiOrtami, type OrtamSecenegi } from './elle-payi-ortak.test.ts';
 
 // 5058 testlerinin (hatali-parca-elle*.test.ts) ortak kurulumu; her dosya kendi veritabanıyla koşar. describe içinde bir kez çağrılır.
-type Karar = 'kabul' | 'sartli_kabul' | 'rework' | 'hurda';
+type Karar = 'red' | 'kabul' | 'sartli_kabul' | 'rework' | 'hurda';
 export interface Ayrilan { kayit: number; kol: number; kolAcildi: boolean }
 export function hataliElleOrtami(ad: string, secenek: OrtamSecenegi = {}) {
   const t = ellePayiOrtami(ad, secenek);

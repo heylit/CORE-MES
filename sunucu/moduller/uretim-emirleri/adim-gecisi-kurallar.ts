@@ -3,9 +3,16 @@
 // hesap onunla uzlaştırılır (uzlastir).
 
 // oran: adımın bir adedine öncülden giren. cikan: öncülden sonra adıma gelmeden kola ayrılan; giren: katılan kolların öncülün parçası yerine getirdiği
-// (ikisi öncülün adediyle). atlanan: aradaki sayılmayan adımlar (fason, kontrol).
-export interface GecisOnculu { id: number; oran: number; cikan: number; giren: number; atlanan?: readonly number[] }
+// (ikisi öncülün adediyle). kollar: aynısı, hesaba katılan kollarda. atlanan: aradaki sayılmayan adımlar (fason, kontrol).
+export interface GecisOnculu { id: number; oran: number; cikan: number; giren: number; kollar?: readonly KolPayi[]; atlanan?: readonly number[] }
 export interface GecisAdimi { id: number; onculler: readonly GecisOnculu[] }
+// 5386: ana emre katılmış ya da katılacak kol onunla tek hesapta yürür. adimlar: kolun adımından ana emrin aynı adımına; karar, sayan adımın kendi
+// numarasıyla aranır. katildigi: katıldığı emir ve o andan sonra yazılmış ilk satırın sırası.
+export interface GecisKolu { emir: number; adimlar: ReadonlyMap<number, number>; katildigi: { emir: number; sira: number } | null }
+export interface GecisAilesi { kok: number; kollar: readonly GecisKolu[] }
+// emir'in elinden öncülle adım arasında çıkan ve eline giren. hedef: ayrıldığı kol; null: hesabın dışındaki kol.
+export interface KolPayi { emir: number; hedef: number | null; cikan: number; giren: number }
+const TEK_EMIR: GecisAilesi = { kok: 0, kollar: [] };
 // Kayıt sırasıyla. karar: satırı kalite kararı yazdı. ayirmaId: sınır dışı ölçümle ayrılmış parçanın satırı.
 export interface GecisSayimi { isEmriId: number; tur: 'saglam' | 'hurda' | 'karar_bekliyor' | 'red'; adet: number; kart: number | null; karar: boolean; ayirmaId: number | null }
 
@@ -19,10 +26,10 @@ const isaretinAdimi = (i: Isaret): number => Number(/^\d+/.exec(i)![0]);
 const ayrilanIsareti = (isEmriId: number, ayirmaId: number): Isaret => `${String(isEmriId)}:${String(ayirmaId)}`;
 
 // Parçanın bir adımdan geçişi. kaynak, öncül başına bu parçaya girenlerdir; boş kalan öncülde sayılmamış demektir. birlikte: tek kalitede yazılmış
-// sayımda (eski ürün girişi) yanındakilerin beklediği karar. dugum null: parça işin dışından gelmiştir (katılmış kol, başka işin artanı), bu işin
-// kararını beklemez.
+// sayımda (eski ürün girişi) yanındakilerin beklediği karar. dugum null: parça işin dışından gelmiştir (hesaba katılmayan kol, başka işin artanı), bu
+// işin kararını beklemez. adim: sayıldığı adım, kolda sayıldıysa kolunki. elinde: saydıktan sonra ayrıldığı kol.
 interface Katman {
-  readonly dugum: Dugum | null; readonly kart: number | null; readonly bekler: readonly Isaret[]; readonly red: readonly Isaret[]; readonly birlikte: readonly Isaret[];
+  readonly dugum: Dugum | null; readonly adim: number; readonly elinde: number | null; readonly kart: number | null; readonly bekler: readonly Isaret[]; readonly red: readonly Isaret[]; readonly birlikte: readonly Isaret[];
   readonly kaynak: readonly (readonly Bilesen[])[];
   // Bütün geçmişin bekledikleri ve retleri; aynı geçmişli parçalar aynı anahtardadır.
   readonly butunBekler: readonly Isaret[]; readonly butunRed: readonly Isaret[]; readonly anahtar: string;
@@ -35,29 +42,34 @@ interface Dugum {
   readonly id: number; readonly ardil: Dugum | null; onculler: readonly { dugum: Dugum; oran: number; atlanan: boolean }[];
   // duran: sonraki adıma geçmemiş. hurda: gelenden çıkan; kendiHurda: adımın saydığından çıkan. kolda: kola ayrılan.
   readonly duran: Yigin; readonly hurda: Yigin; readonly kendiHurda: Yigin; readonly kolda: Yigin;
-  // Kola henüz ayrılmamış pay; katılan kolun getirip henüz kullanılmamış parçası.
-  cikanKalan: number; disaridan: number;
+  // Kollara henüz ayrılmamış paylar; hesap dışından katılan kolun, emrin eline getirip henüz kullanılmamış parçası.
+  readonly cikacak: { readonly emir: number; readonly hedef: number | null; kalan: number }[]; readonly disaridan: Map<number, number>;
+  // Bu adımı sayan emirler.
+  readonly sayanlar: ReadonlySet<number>;
   // Sayımları, kayıt sırasıyla: sonraki adım önce yazılmışsa vaktinden önce işlenir.
   readonly sayimlar: Olay[];
 }
 interface Olay {
   tur: 'say' | 'azalt' | 'hurda' | 'hurdaGeri' | 'karar' | 'kart' | 'ayir' | 'cikar';
-  dugum: Dugum; kart: number | null; adet: number; isaret: Isaret | null; red: boolean; hedefKart: number | null;
+  dugum: Dugum; adim: number; kart: number | null; adet: number; isaret: Isaret | null; red: boolean; hedefKart: number | null;
+  // Satırın sırası.
+  sira: number;
   // Sayımın adımda bıraktığı, azaltmanın adımdan aldığı parçalar.
   sonuc: Oyek[];
 }
 
 const birlesim = (listeler: readonly (readonly Isaret[])[]): Isaret[] => [...new Set(listeler.flat())].sort();
-function katmanKur(k: Pick<Katman, 'dugum' | 'kart' | 'bekler' | 'red' | 'birlikte' | 'kaynak'>): Katman {
+function katmanKur(k: Pick<Katman, 'dugum' | 'adim' | 'elinde' | 'kart' | 'bekler' | 'red' | 'birlikte' | 'kaynak'>): Katman {
   const alttakiler = k.kaynak.flat().map((b) => b.katman);
-  const { dugum, kart, bekler, red, birlikte, kaynak } = k;
+  const { dugum, adim, elinde, kart, bekler, red, birlikte, kaynak } = k;
+  const sayan = `${dugum === null || adim === dugum.id ? '' : `.${String(adim)}`}${elinde === null ? '' : `@${String(elinde)}`}`;
   return {
-    dugum, kart, bekler, red, birlikte, kaynak,
+    dugum, adim, elinde, kart, bekler, red, birlikte, kaynak,
     butunBekler: birlesim([bekler, ...alttakiler.map((a) => a.butunBekler)]), butunRed: birlesim([red, ...alttakiler.map((a) => a.butunRed)]),
-    anahtar: `${String(dugum?.id)}/${String(kart)}/${bekler.join(',')}/${red.join(',')}/${birlikte.join(',')}(${kaynak.map((o) => o.map((b) => `${String(b.birim)}*${b.katman.anahtar}`).join('+')).join('|')})`,
+    anahtar: `${String(dugum?.id)}${sayan}/${String(kart)}/${bekler.join(',')}/${red.join(',')}/${birlikte.join(',')}(${kaynak.map((o) => o.map((b) => `${String(b.birim)}*${b.katman.anahtar}`).join('+')).join('|')})`,
   };
 }
-const DISARIDAN = katmanKur({ dugum: null, kart: null, bekler: [], red: [], birlikte: [], kaynak: [] });
+const DISARIDAN = katmanKur({ dugum: null, adim: 0, elinde: null, kart: null, bekler: [], red: [], birlikte: [], kaynak: [] });
 const hali = (k: Katman): GecisHali => (k.butunRed.length > 0 ? 'red' : k.butunBekler.length > 0 ? 'bekleyen' : 'serbest');
 // Bir öncülünde sayılmadan geçmiş parça.
 const atladi = (k: Katman): boolean => k.kaynak.some((o, i) => { const gelen = o[0]?.katman; return gelen === undefined || (gelen !== DISARIDAN && gelen.dugum !== k.dugum!.onculler[i]!.dugum); });
@@ -156,6 +168,8 @@ function icPayi(k: Katman, d: Dugum): number {
 }
 
 type Girdi = { bilesenler: readonly Bilesen[]; adet: number };
+// Adıma parça gelen düğüm ve adımın bir adedine oradan giren.
+type Yol = { dugum: Dugum; oran: number };
 // Öncülün parçaları bu adımın adedine çevrilir. Bir adede birden çok parça giriyorsa kararı bekleyen ya da reddedilmiş her parça ayrı adede düşer:
 // hangi adede girdiği bilinmez, az sayıp serbest bırakılmaz.
 function adedeCevir(alinan: readonly Oyek[], n: number, oran: number): Girdi[] {
@@ -206,9 +220,10 @@ function birlestir(girdiler: readonly (readonly Girdi[])[], n: number): { kaynak
   return sonuc;
 }
 
-const sayilan = (o: Olay): Pick<Katman, 'kart' | 'bekler' | 'red'> => ({ kart: o.kart, bekler: o.isaret === null ? [] : [o.isaret], red: o.red ? [`${String(o.dugum.id)}#red`] : [] });
+const sayilan = (o: Olay): Pick<Katman, 'adim' | 'elinde' | 'kart' | 'bekler' | 'red'> => ({ adim: o.adim, elinde: null, kart: o.kart, bekler: o.isaret === null ? [] : [o.isaret], red: o.red ? [`${String(o.adim)}#red`] : [] });
 // Satırlar olaya çevrilir. Kararın iki satırı (-n bekleyen, +n sağlam ya da red) arka arkaya yazılır; lotlar arası nakil ve ölçümle ayırma da öyle.
-function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: number) => readonly Dugum[]): Olay[] {
+// Aralarına ancak ailenin başka emrinin aynı anda yazılan satırı girebilir.
+function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: number) => readonly Dugum[], emri: (isEmriId: number) => number): Olay[] {
   const tur = new Map<number, { sira: number; verildi: boolean }>();
   const isaretle = (s: GecisSayimi, yeni: boolean): Isaret => {
     if (s.ayirmaId !== null) return ayrilanIsareti(s.isEmriId, s.ayirmaId);
@@ -217,25 +232,28 @@ function olaylariKur(satirlar: readonly GecisSayimi[], dugumleri: (isEmriId: num
     if (yeni && t.verildi) { t.sira += 1; t.verildi = false; }
     return `${String(s.isEmriId)}#${String(t.sira)}`;
   };
-  const sonuc: Olay[] = [];
+  const sonuc: Olay[] = [], esler = new Set<number>();
   for (let i = 0; i < satirlar.length; i += 1) {
-    const s = satirlar[i]!, sonraki = satirlar[i + 1];
-    if (s.adet === 0) continue;
+    const s = satirlar[i]!;
+    let j = i + 1;
+    while (j < satirlar.length && emri(satirlar[j]!.isEmriId) !== emri(s.isEmriId)) j += 1;
+    const sonraki = satirlar[j];
+    if (s.adet === 0 || esler.has(i)) continue;
     const ekle = (o: Pick<Olay, 'tur'> & Partial<Olay>): void => {
-      for (const dugum of dugumleri(s.isEmriId)) sonuc.push({ dugum, kart: s.kart, adet: Math.abs(s.adet), isaret: null, red: false, hedefKart: null, sonuc: [], ...o });
+      for (const dugum of dugumleri(s.isEmriId)) sonuc.push({ dugum, adim: s.isEmriId, sira: i, kart: s.kart, adet: Math.abs(s.adet), isaret: null, red: false, hedefKart: null, sonuc: [], ...o });
     };
     const es = s.karar && s.adet < 0 && sonraki !== undefined && sonraki.isEmriId === s.isEmriId && sonraki.adet === -s.adet && sonraki.ayirmaId === s.ayirmaId ? sonraki.tur : null;
     if (s.tur === 'karar_bekliyor' && (es === 'saglam' || es === 'red')) {
       ekle({ tur: 'karar', isaret: isaretle(s, false), red: es === 'red' });
       const t = tur.get(s.isEmriId);
       if (s.ayirmaId === null && t !== undefined) t.verildi = true;
-      i += 1;
+      esler.add(j);
     } else if (s.tur === 'karar_bekliyor' && es === 'karar_bekliyor') {
       ekle({ tur: 'kart', isaret: isaretle(s, false), hedefKart: sonraki!.kart });
-      i += 1;
+      esler.add(j);
     } else if (s.tur === 'saglam' && es === 'karar_bekliyor' && s.ayirmaId !== null) {
       ekle({ tur: 'ayir', isaret: isaretle(s, false) });
-      i += 1;
+      esler.add(j);
     } else if (s.tur === 'karar_bekliyor' && s.karar && s.adet < 0) ekle({ tur: 'cikar', isaret: isaretle(s, false) });
     else if (s.tur === 'hurda') ekle({ tur: s.adet > 0 ? 'hurda' : 'hurdaGeri' });
     else ekle({ tur: s.adet > 0 ? 'say' : 'azalt', isaret: s.tur === 'karar_bekliyor' ? isaretle(s, true) : null, red: s.tur === 'red' });
@@ -275,35 +293,74 @@ export class AdimGecisi {
   private readonly satirlar: readonly GecisSayimi[];
   // Stokta iki yerde göründüğü için geçtiği adımda da durur sayılanlar (ikizle).
   private readonly ikizler = new Map<Dugum, Yigin>();
+  private readonly aile: GecisAilesi;
+  private readonly kolAdimlari: ReadonlyMap<number, { emir: number; adim: number }>;
+  // Şimdiye kadar katılmış kollar ve katıldıkları emir.
+  private readonly katilmis = new Map<number, number>();
 
   // adimlar rota sırasıyla verilir: öncül hep öndedir. azaltmaBekler: son satır bir azaltmaysa işlenmez, dönenleri azaltmadanDonen söyler.
-  constructor(adimlar: readonly GecisAdimi[], satirlar: readonly GecisSayimi[], azaltmaBekler = false) {
+  constructor(adimlar: readonly GecisAdimi[], satirlar: readonly GecisSayimi[], azaltmaBekler = false, aile: GecisAilesi = TEK_EMIR) {
     this.tanim = adimlar;
     this.satirlar = satirlar;
-    this.katilan = adimlar.some((a) => a.onculler.some((o) => o.giren > 0));
-    for (const s of satirlar) if (s.tur === 'karar_bekliyor' && !s.karar && s.ayirmaId === null) this.ilkParcaSayimi.set(s.isEmriId, (this.ilkParcaSayimi.get(s.isEmriId) ?? 0) + s.adet);
+    this.aile = aile;
+    this.kolAdimlari = new Map(aile.kollar.flatMap((k) => [...k.adimlar].map(([id, adim]) => [id, { emir: k.emir, adim }])));
+    this.katilan = adimlar.some((a) => a.onculler.some((o) => o.giren > 0 || o.kollar?.some((k) => k.giren > 0) === true));
+    for (const s of satirlar) if (s.tur === 'karar_bekliyor' && !s.karar && s.ayirmaId === null) this.ilkParcaSayimi.set(this.asilAdim(s.isEmriId), (this.ilkParcaSayimi.get(this.asilAdim(s.isEmriId)) ?? 0) + s.adet);
     this.sirasi = new Map(adimlar.map((a, i) => [a.id, i]));
     const tanim = new Map(adimlar.map((a) => [a.id, a])), onculu = new Set(adimlar.flatMap((a) => a.onculler.map((o) => o.id)));
-    const kur = (a: GecisAdimi, ardil: Dugum | null, kol: { cikan: number; giren: number }): Dugum => {
-      const d: Dugum = { id: a.id, ardil, onculler: [], duran: [], hurda: [], kendiHurda: [], kolda: [], cikanKalan: kol.cikan, disaridan: kol.giren, sayimlar: [] };
+    const kur = (a: GecisAdimi, ardil: Dugum | null, kol: Pick<GecisOnculu, 'cikan' | 'giren' | 'kollar'>): Dugum => {
+      const paylar: KolPayi[] = [{ emir: aile.kok, hedef: null, cikan: kol.cikan, giren: kol.giren }, ...kol.kollar ?? []], disaridan = new Map<number, number>();
+      for (const p of paylar) disaridan.set(p.emir, (disaridan.get(p.emir) ?? 0) + p.giren);
+      const sayanlar = new Set(satirlar.flatMap((s) => (this.asilAdim(s.isEmriId) === a.id ? [this.emri(s.isEmriId)] : [])));
+      const d: Dugum = { id: a.id, ardil, onculler: [], duran: [], hurda: [], kendiHurda: [], kolda: [], cikacak: paylar.map((p) => ({ emir: p.emir, hedef: p.hedef, kalan: p.cikan })), disaridan, sayanlar, sayimlar: [] };
       this.dugumler.push(d);
       d.onculler = a.onculler.map((o) => ({ dugum: kur(tanim.get(o.id)!, d, o), oran: o.oran, atlanan: (o.atlanan ?? []).length > 0 }));
       return d;
     };
     for (const a of adimlar) if (!onculu.has(a.id)) kur(a, null, { cikan: 0, giren: 0 });
-    this.olaylar = olaylariKur(satirlar, (id) => this.adimin(id));
+    this.olaylar = olaylariKur(satirlar, (id) => this.adimin(id), (id) => this.emri(id));
     for (const o of this.olaylar) if (o.tur === 'say') o.dugum.sayimlar.push(o);
     const son = this.olaylar.at(-1);
     if (azaltmaBekler && (son?.tur === 'azalt' || son?.tur === 'hurdaGeri')) this.bekleyenAzaltma = son;
     for (const o of this.bekleyenAzaltma === null ? this.olaylar : this.olaylar.slice(0, -this.adimin(this.bekleyenAzaltma.dugum.id).length)) {
+      this.katilanlariYaz(o.sira);
       if (o.tur === 'say') o.dugum.sayimlar.splice(0, o.dugum.sayimlar.indexOf(o) + 1);
       if (o.adet <= 0) continue;
       this.isle(o);
       this.kollariAyir(false);
     }
+    this.katilanlariYaz(Infinity);
     this.kollariAyir(true);
   }
-  private adimin(id: number): Dugum[] { return this.dugumler.filter((d) => d.id === id); }
+  private adimin(id: number): Dugum[] { return this.dugumler.filter((d) => d.id === this.asilAdim(id)); }
+
+  // ---- aile (5386) ----
+  // Hesaptaki emirler, ana emir önde.
+  emirler(): number[] { return [this.kok, ...this.aile.kollar.map((k) => k.emir)]; }
+  get kok(): number { return this.aile.kok; }
+  // Emrin elindekiler: kendisi ve ona katılmış kollar; kendisi katılmışsa katıldığı emir ve kolları.
+  birlikteSuren(emir: number): number[] { return this.emirler().filter((e) => this.sureni(e) === this.sureni(emir)); }
+  // Kolun adımının ana emirdeki karşılığı.
+  asilAdim(isEmriId: number): number { return this.kolAdimlari.get(isEmriId)?.adim ?? isEmriId; }
+  // Ana emrin adımı ve kollardaki karşılıkları.
+  esleri(isEmriId: number): number[] { return [isEmriId, ...[...this.kolAdimlari].flatMap(([id, k]) => (k.adim === isEmriId ? [id] : []))]; }
+  private emri(isEmriId: number): number { return this.kolAdimlari.get(isEmriId)?.emir ?? this.kok; }
+  private get kollu(): boolean { return this.aile.kollar.length > 0; }
+  private katilanlariYaz(sira: number): void {
+    for (const { emir, katildigi: k } of this.kollu ? this.aile.kollar : []) if (k !== null && k.sira <= sira) this.katilmis.set(emir, k.emir);
+  }
+  // Emrin parçasını bugün elinde tutan: katıldıysa katıldığı.
+  private sureni(emir: number): number {
+    const hedef = this.katilmis.get(emir);
+    return hedef === undefined ? emir : this.sureni(hedef);
+  }
+  private sayani(o: Olay): number { return this.sureni(this.emri(o.adim)); }
+  private tutan(k: Katman): number { return this.sureni(k.elinde ?? this.emri(k.adim)); }
+  // Adımda duran ve hesap dışından gelen; sahibi verilirse yalnız onun elindeki.
+  private burada(d: Dugum, sahibi: number | null): number {
+    if (sahibi === null) return toplam(d.duran) + [...d.disaridan.values()].reduce((t, n) => t + n, 0);
+    return toplam(d.duran.filter((o) => this.tutan(o.katman) === sahibi)) + [...d.disaridan].reduce((t, [emir, n]) => (this.sureni(emir) === sahibi ? t + n : t), 0);
+  }
 
   private isle(o: Olay): void {
     const kendi = (k: Katman): boolean => o.isaret !== null && k.bekler.includes(o.isaret);
@@ -322,27 +379,31 @@ export class AdimGecisi {
     } else if (o.tur === 'kart') this.donustur(o.dugum, o.adet, (k) => (kendi(k) && k.kart === o.kart ? [] : null), (k) => katmanKur({ ...k, kart: o.hedefKart }));
     else if (o.tur === 'ayir') {
       const sira = this.almaSirasi(o.kart);
-      this.donustur(o.dugum, o.adet, (k) => (k.bekler.length === 0 && k.red.length === 0 ? sira(k) : null), (k) => katmanKur({ ...k, bekler: [o.isaret!] }));
+      this.donustur(o.dugum, o.adet, (k) => (k.adim === o.adim && k.bekler.length === 0 && k.red.length === 0 ? sira(k) : null), (k) => katmanKur({ ...k, bekler: [o.isaret!] }));
     } else {
       // Hatalı kaydına geçen parça adımdan çıkar; ileri geçmişse hatalı sayılır.
       const cikan = toplam(al(o.dugum.duran, o.adet, (k) => (kendi(k) ? [k.kart === o.kart ? 0 : 1] : null)));
       this.donustur(o.dugum, o.adet - cikan, (k) => (kendi(k) ? [] : null), (k) => kararla(k, (i) => i === o.isaret, true));
     }
   }
-  // Alınma sırası: sayımın kartı; sonra sağlam, bekleyen (önceki adımın kararını bekleyen önce), reddedilmiş.
-  private almaSirasi(kart: number | null): (k: Katman) => number[] {
+  // Alınma sırası: alanın elindeki; sayımın kartı; sonra sağlam, bekleyen (önceki adımın kararını bekleyen önce), reddedilmiş.
+  private almaSirasi(kart: number | null, alan: number | null = null): (k: Katman) => number[] {
     return (k) => {
       const hal = hali(k), bekler = hal === 'bekleyen' ? k.butunBekler : [];
       return [
-        kart === null || k.kart === kart ? 0 : k.kart === null ? 1 : 2, HALLER.indexOf(hal),
-        Math.min(this.sirasi.size, ...bekler.map((i) => this.sirasi.get(isaretinAdimi(i)) ?? 0)), -bekler.length,
+        alan === null || this.tutan(k) === alan ? 0 : 1, kart === null || k.kart === kart ? 0 : k.kart === null ? 1 : 2, HALLER.indexOf(hal),
+        Math.min(this.sirasi.size, ...bekler.map((i) => this.sirasi.get(this.asilAdim(isaretinAdimi(i))) ?? 0)), -bekler.length,
       ];
     };
+  }
+  private elindekiSirasi(kart: number | null, alan: number): Sira {
+    const sira = this.almaSirasi(kart);
+    return (k) => (this.kollu && this.tutan(k) !== alan ? null : sira(k));
   }
 
   // ---- sayım ----
   private say(o: Olay, n: number): void {
-    const uretilen = this.uret(o.dugum, o.kart, n, (kaynak) => katmanKur({ dugum: o.dugum, ...sayilan(o), birlikte: [], kaynak }), true);
+    const uretilen = this.uret(o, n, (kaynak) => katmanKur({ dugum: o.dugum, ...sayilan(o), birlikte: [], kaynak }), true);
     // Son adımın sayımı tek kalitede yazılmışsa sağlamı da ötekilerin kararını bekler.
     const birlikte = o.dugum.ardil !== null ? [] : birlesim(uretilen.map((x) => (hali(x.katman) === 'bekleyen' ? x.katman.butunBekler : [])));
     for (const x of uretilen) {
@@ -351,30 +412,41 @@ export class AdimGecisi {
       koy(o.sonuc, katman, x.adet);
     }
   }
-  // n adet, adımın girdilerinden kurulur. ileriden: öncülün sayımı sonradan girilmişse parça onun parçasıdır, o sayım şimdi işlenir.
-  private uret(d: Dugum, kart: number | null, n: number, kur: (kaynak: readonly (readonly Bilesen[])[]) => Katman, ileriden: boolean): Oyek[] {
+  // n adet, adımın girdilerinden kurulur. ileriden: öncülün sayımı sonradan girilmişse parça onun parçasıdır, o sayım şimdi işlenir. Ailede önce
+  // sayanın kendi parçası aranır, ötekilerinki ancak o yetmezse alınır.
+  private uret(o: Olay, n: number, kur: (kaynak: readonly (readonly Bilesen[])[]) => Katman, ileriden: boolean): Oyek[] {
+    const d = o.dugum, alan = this.sayani(o);
     if (d.onculler.length === 0) return [{ katman: kur([]), adet: n }];
     const sonuc: Oyek[] = [];
     let kalan = n;
-    const ekle = (adet: number): void => {
+    const ekle = (adet: number, yollar: readonly Yol[], sahibi: number | null): void => {
       if (adet <= 0) return;
-      for (const b of birlestir(d.onculler.map((o) => this.girdi(o.dugum, adet, o.oran, kart)), adet)) koy(sonuc, kur(b.kaynak), b.adet);
+      for (const b of birlestir(yollar.map((y) => this.girdi(y.dugum, adet, y.oran, { kart: o.kart, alan, sahibi })), adet)) koy(sonuc, kur(b.kaynak), b.adet);
       kalan -= adet;
     };
-    ekle(Math.min(kalan, this.gelen(d)));
-    if (ileriden && kalan > 0) {
-      for (const o of d.onculler) this.sonradanGirileniIsle(o.dugum, kalan * o.oran - toplam(o.dugum.duran) - o.dugum.disaridan);
-      ekle(Math.min(kalan, this.gelen(d)));
+    for (const sahibi of this.kollu ? [alan, null] : [null]) {
+      const yollar = sahibi === null ? d.onculler : d.onculler.map((y) => this.elindekininYolu(y, sahibi));
+      ekle(Math.min(kalan, this.gelen(yollar, sahibi)), yollar, sahibi);
+      if (ileriden && kalan > 0) {
+        for (const y of yollar) this.sonradanGirileniIsle(y.dugum, kalan * y.oran - this.burada(y.dugum, sahibi), sahibi);
+        ekle(Math.min(kalan, this.gelen(yollar, sahibi)), yollar, sahibi);
+      }
     }
-    ekle(kalan);
+    ekle(kalan, d.onculler, null);
     return sonuc;
   }
   // Öncüllerde duranın ve katılan kolların getirdiğinin yettiği adet.
-  private gelen(d: Dugum): number { return Math.min(...d.onculler.map((o) => Math.floor((toplam(o.dugum.duran) + o.dugum.disaridan) / o.oran + 1e-9))); }
-  private sonradanGirileniIsle(d: Dugum, n: number): void {
+  private gelen(yollar: readonly Yol[], sahibi: number | null): number { return Math.min(...yollar.map((y) => Math.floor(this.burada(y.dugum, sahibi) / y.oran + 1e-9))); }
+  // Emrin hiç saymadığı adımı parçası atlamıştır: elindeki ondan önceki adımdadır.
+  private elindekininYolu({ dugum, oran }: Yol, emir: number): Yol {
+    const once = dugum.onculler[0];
+    if (dugum.onculler.length !== 1 || [...dugum.sayanlar].some((e) => this.sureni(e) === emir) || this.burada(dugum, emir) > 0) return { dugum, oran };
+    return this.elindekininYolu({ dugum: once!.dugum, oran: oran * once!.oran }, emir);
+  }
+  private sonradanGirileniIsle(d: Dugum, n: number, sahibi: number | null): void {
     let kalan = Math.ceil(n - 1e-9);
     for (const o of d.sayimlar) {
-      const m = Math.min(kalan, o.adet);
+      const m = sahibi !== null && this.sayani(o) !== sahibi ? 0 : Math.min(kalan, o.adet);
       if (m <= 0) continue;
       o.adet -= m;
       kalan -= m;
@@ -382,40 +454,49 @@ export class AdimGecisi {
     }
     // Öncül hiç sayılmamışsa ondan öncekinin sonradan girilen sayımı aynı parçanındır.
     const once = d.onculler[0];
-    if (kalan > 0 && d.onculler.length === 1) this.sonradanGirileniIsle(once!.dugum, kalan * once!.oran - toplam(once!.dugum.duran));
+    if (sahibi === null && kalan > 0 && d.onculler.length === 1) this.sonradanGirileniIsle(once!.dugum, kalan * once!.oran - toplam(once!.dugum.duran), null);
   }
   // Bir öncülden gelen, bu adımın adediyle: önce işin kendi parçası, sonra katılan kolunki. Öncülde sayılmamış parça daha önceki adımdan, orada da
   // yoksa kaynaksız gelir.
-  private girdi(oncul: Dugum, n: number, oran: number, kart: number | null): Girdi[] {
-    const alinan = al(oncul.duran, n * oran, this.almaSirasi(kart)), disaridan = Math.min(n * oran - toplam(alinan), oncul.disaridan);
-    koy(alinan, DISARIDAN, disaridan);
-    oncul.disaridan -= Math.max(0, disaridan);
+  private girdi(oncul: Dugum, n: number, oran: number, g: { kart: number | null; alan: number; sahibi: number | null }): Girdi[] {
+    const alinan = al(oncul.duran, n * oran, g.sahibi === null ? this.almaSirasi(g.kart, g.alan) : this.elindekiSirasi(g.kart, g.sahibi));
+    for (const [emir, adet] of oncul.disaridan) {
+      const m = g.sahibi !== null && this.sureni(emir) !== g.sahibi ? 0 : Math.min(n * oran - toplam(alinan), adet);
+      if (m <= 0) continue;
+      koy(alinan, DISARIDAN, m);
+      oncul.disaridan.set(emir, adet - m);
+    }
     const sonuc = adedeCevir(alinan, n, oran);
     const eksik = n - toplam(sonuc), once = oncul.onculler[0];
     if (eksik <= 0) return sonuc;
-    return [...sonuc, ...(oncul.onculler.length === 1 ? this.girdi(once!.dugum, eksik, oran * once!.oran, kart) : [{ bilesenler: [], adet: eksik }])];
+    return [...sonuc, ...(oncul.onculler.length === 1 ? this.girdi(once!.dugum, eksik, oran * once!.oran, g) : [{ bilesenler: [], adet: eksik }])];
   }
   // Adımdan çıkan parçanın girdileri geldikleri yere döner.
-  private geriKoy(kaynak: readonly (readonly Bilesen[])[], d: Dugum, adet: number): void {
+  private geriKoy(kaynak: readonly (readonly Bilesen[])[], d: Dugum, adet: number, emir: number): void {
     kaynak.forEach((o, i) => {
       for (const b of o) {
-        if (b.katman === DISARIDAN) d.onculler[i]!.dugum.disaridan += b.birim * adet;
+        const { disaridan } = d.onculler[i]!.dugum;
+        if (b.katman === DISARIDAN) disaridan.set(emir, (disaridan.get(emir) ?? 0) + b.birim * adet);
         else koy(b.katman.dugum!.duran, b.katman, b.birim * adet);
       }
     });
   }
-  // Adımda parça dururken onu atlamış ileri parça olamaz: duran, atlayanın geçmişine girer; atlayanın eski girdisi geldiği yere döner.
+  // Adımda parça dururken onu atlamış ileri parça olamaz: duran, atlayanın geçmişine girer; atlayanın eski girdisi geldiği yere döner. İkisi de aynı
+  // emrin elindeyse: yan yana süren kolun parçası atlayanın değildir.
   private atlayanlariDoldur(): void {
+    const sahipler = new Set(this.emirler().map((e) => this.sureni(e)));
     for (let degisti = true; degisti;) {
       degisti = false;
-      for (const a of this.dugumler) {
-        const ileri = sonrakiler(a);
+      for (const a of this.dugumler) for (const sahibi of sahipler) {
+        const onun = (k: Katman): boolean => !this.kollu || this.tutan(k) === sahibi, ileri = sonrakiler(a);
         for (const y of [...ileri.map((d) => d.duran), ...ileri.flatMap((d) => [d.hurda, d.kendiHurda])]) {
-          for (const atlayan of al(y, toplam(a.duran), (k) => (araya(k, a, k) === null ? null : []))) for (const x of al(a.duran, atlayan.adet, this.almaSirasi(araya(atlayan.katman, a, atlayan.katman)!.kart))) {
-            const { katman, cikan } = araya(atlayan.katman, a, x.katman)!;
-            koy(y, katman, x.adet);
-            this.geriKoy([cikan], a, x.adet);
-            degisti = true;
+          for (const atlayan of al(y, toplam(a.duran.filter((x) => onun(x.katman))), (k) => (araya(k, a, k) === null || !onun(k) ? null : []))) {
+            for (const x of al(a.duran, atlayan.adet, this.elindekiSirasi(araya(atlayan.katman, a, atlayan.katman)!.kart, sahibi))) {
+              const { katman, cikan } = araya(atlayan.katman, a, x.katman)!;
+              koy(y, katman, x.adet);
+              this.geriKoy([cikan], a, x.adet, sahibi);
+              degisti = true;
+            }
           }
         }
       }
@@ -423,22 +504,22 @@ export class AdimGecisi {
   }
   // Önce öncülünde sayılmadan geçen fazla, sonra sağlam, en son reddedilmiş döner.
   private azalmaSirasi(o: Olay): (k: Katman) => number[] | null {
-    const uyar = (k: Katman): boolean => (o.isaret !== null ? k.bekler.includes(o.isaret) : o.red ? k.red.length > 0 : k.bekler.length === 0 && k.red.length === 0);
+    const uyar = (k: Katman): boolean => k.adim === o.adim && (o.isaret !== null ? k.bekler.includes(o.isaret) : o.red ? k.red.length > 0 : k.bekler.length === 0 && k.red.length === 0);
     return (k) => (uyar(k) ? [o.kart === null || k.kart === o.kart ? 0 : 1, atladi(k) ? 0 : 1, HALLER.indexOf(hali(k)), k.butunBekler.length] : null);
   }
   // Sayılmış parça önce hurdaya yazılmış, sayısı sonra azaltılmışsa parça zaten çıkmıştır.
-  private cikmisi(o: Olay): Oyek[] { return o.tur === 'azalt' && o.isaret === null && !o.red ? al(o.dugum.kendiHurda, o.adet, (k) => [HALLER.indexOf(hali(k))]) : []; }
+  private cikmisi(o: Olay): Oyek[] { return o.tur === 'azalt' && o.isaret === null && !o.red ? al(o.dugum.kendiHurda, o.adet, (k) => (k.adim === o.adim ? [HALLER.indexOf(hali(k))] : null)) : []; }
   private azalt(o: Olay): void {
     const cikmis = this.cikmisi(o), sira = this.azalmaSirasi(o);
     for (const x of cikmis) koy(o.dugum.hurda, x.katman, x.adet);
     o.sonuc = al(o.dugum.duran, o.adet - toplam(cikmis), sira);
-    for (const x of o.sonuc) this.geriKoy(x.katman.kaynak, o.dugum, x.adet);
+    for (const x of o.sonuc) this.geriKoy(x.katman.kaynak, o.dugum, x.adet, this.sayani(o));
     let kalan = o.adet - toplam(cikmis) - toplam(o.sonuc);
     // İleri geçmiş parçanın bu adımdaki sayımı kalkar; adım sonradan yeniden sayılmışsa parça o sayımındır.
     kalan -= this.gecenlerde(o.dugum, kalan, sira, (ic, adet) => {
       const sonuc: Oyek[] = [];
       for (const x of o.dugum.sayimlar) {
-        const m = Math.min(x.adet, adet - toplam(sonuc));
+        const m = x.adim === o.adim ? Math.min(x.adet, adet - toplam(sonuc)) : 0;
         if (m > 0) sonuc.push({ katman: katmanKur({ ...ic, ...sayilan(x) }), adet: m });
         x.adet -= m;
       }
@@ -448,35 +529,41 @@ export class AdimGecisi {
   }
   // İlk adımın hurdası ham maddeden çıkar, sayılmış parça yerinde kalır.
   private hurda(o: Olay): void {
-    const d = o.dugum;
+    const d = o.dugum, alan = this.sayani(o), sahibi = this.kollu ? alan : null;
     if (d.onculler.length === 0) return;
-    const gelen = Math.min(o.adet, this.gelen(d));
+    const gelen = Math.min(o.adet, this.gelen(sahibi === null ? d.onculler : d.onculler.map((y) => this.elindekininYolu(y, sahibi)), sahibi));
     const cikar = (n: number, ileriden: boolean): void => {
-      if (n > 0) for (const x of this.uret(d, o.kart, n, (kaynak) => katmanKur({ dugum: d, kart: o.kart, bekler: [], red: [], birlikte: [], kaynak }), ileriden)) koy(d.hurda, x.katman, x.adet);
+      if (n > 0) for (const x of this.uret(o, n, (kaynak) => katmanKur({ dugum: d, adim: o.adim, elinde: null, kart: o.kart, bekler: [], red: [], birlikte: [], kaynak }), ileriden)) koy(d.hurda, x.katman, x.adet);
     };
     cikar(gelen, false);
     // Gelenden fazlası adımın kendi saydığından çıkar.
-    const kendinden = al(d.duran, o.adet - gelen, this.almaSirasi(o.kart));
+    const kendinden = al(d.duran, o.adet - gelen, this.elindekiSirasi(o.kart, alan));
     for (const x of kendinden) koy(d.kendiHurda, x.katman, x.adet);
     cikar(o.adet - gelen - toplam(kendinden), true);
   }
-  // Hurdası geri alınan parçalar: adımın kendi saydığı ve gelenden çıkan. Hangi parçanın hurda olduğu bilinmez: dönen, varsa reddedilmiş ya da bekleyendir.
+  // Hurdası geri alınan parçalar: adımın kendi saydığı ve gelenden çıkan. Hangi parçanın hurda olduğu bilinmez: dönen, varsa reddedilmiş ya da
+  // bekleyendir. Ailede önce aynı emrin saydığı.
   private hurdadanDonen(o: Olay): { kendi: Oyek[]; gelen: Oyek[] } {
-    const kotusu = (k: Katman): number[] => [-HALLER.indexOf(hali(k))], kendi = al(o.dugum.kendiHurda, o.adet, kotusu);
+    const kotusu = (k: Katman): number[] => [k.adim === o.adim ? 0 : 1, -HALLER.indexOf(hali(k))], kendi = al(o.dugum.kendiHurda, o.adet, kotusu);
     return { kendi, gelen: al(o.dugum.hurda, o.adet - toplam(kendi), kotusu) };
   }
   private hurdaGeri(o: Olay): void {
     const { kendi, gelen } = this.hurdadanDonen(o);
     for (const x of kendi) koy(o.dugum.duran, x.katman, x.adet);
-    for (const x of gelen) this.geriKoy(x.katman.kaynak, o.dugum, x.adet);
+    for (const x of gelen) this.geriKoy(x.katman.kaynak, o.dugum, x.adet, this.sayani(o));
   }
-  // Kola yalnız sağlam ayrılır ve önce o ayrılır; sağlam yetmezse (sonunda) adımın bekleyeninden gitmiş demektir.
+  // Kola yalnız sağlam ayrılır ve önce o ayrılır; sağlam yetmezse (sonunda) adımın bekleyeninden gitmiş demektir. Hesaptaki kola ayrılan yerinde
+  // kalır, kolun eline geçer.
   private kollariAyir(sonunda: boolean): void {
-    for (const d of this.dugumler) {
-      if (d.cikanKalan <= 0) continue;
-      const giden = al(d.duran, d.cikanKalan, (k) => (hali(k) === 'serbest' ? [0] : sonunda && hali(k) === 'bekleyen' ? [k.butunBekler.length] : null));
-      for (const x of giden) koy(d.kolda, x.katman, x.adet);
-      d.cikanKalan -= toplam(giden);
+    for (const d of this.dugumler) for (const c of d.cikacak) {
+      const veren = this.sureni(c.emir);
+      if (c.kalan <= 0) continue;
+      const giden = al(d.duran, c.kalan, (k) => (this.kollu && this.tutan(k) !== veren ? null : hali(k) === 'serbest' ? [0] : sonunda && hali(k) === 'bekleyen' ? [k.butunBekler.length] : null));
+      for (const x of giden) {
+        if (c.hedef === null) koy(d.kolda, x.katman, x.adet);
+        else koy(d.duran, katmanKur({ ...x.katman, elinde: c.hedef }), x.adet);
+      }
+      c.kalan -= toplam(giden);
     }
   }
 
@@ -523,7 +610,7 @@ export class AdimGecisi {
   // Son satırın adımda bıraktığı (azaltmada adımdan aldığı) parçalar; satır o adımın sağlam ya da bekleyen sayımı değilse boştur.
   sonSayim(isEmriId: number): SayilanParca[] {
     const son = this.olaylar.at(-1);
-    if (son?.dugum.id !== isEmriId) return [];
+    if (son?.adim !== isEmriId) return [];
     if (son.tur !== 'say' || son.adet === Math.abs(this.satirlar.at(-1)!.adet)) return son.sonuc.map(sayilanParca);
     // Sonraki adım önceden sayılmışsa satırın parçası ilerlemiş, orada kararını da almıştır: bugünkü hâli, satırsız hesaba eklediğidir.
     const satirsiz = this.sonSatirsiz(), once = satirsiz.sayilmisi(satirsiz.dugumler[this.dugumler.indexOf(son.dugum)]!), sonra = this.sayilmisi(son.dugum);
@@ -533,18 +620,19 @@ export class AdimGecisi {
     })).filter((x) => x.adet > 1e-9);
   }
   // Adımda sayılmış parçalar, bu adımdaki bugünkü hâlleriyle: orada duran da ileri geçmiş olan da. Birden çok dala giden adımın parçası dal başına tutulur, biri okunur.
-  sayilanlar(isEmriId: number): SayilanParca[] { return this.adimin(isEmriId).slice(0, 1).flatMap((d) => this.sayilmisi(d)); }
-  private sayilmisi(d: Dugum): SayilanParca[] {
-    const icindeki = (k: Katman, adet: number): SayilanParca[] => (k.dugum === d ? [sayilanParca({ katman: k, adet })] : k.kaynak.flat().flatMap((b) => icindeki(b.katman, b.birim * adet)));
+  sayilanlar(isEmriId: number): SayilanParca[] { return this.adimin(isEmriId).slice(0, 1).flatMap((d) => this.sayilmisi(d, isEmriId)); }
+  // adim: hesabı birlikte yürüyen kolların sayımı ayrı okunur.
+  private sayilmisi(d: Dugum, adim: number | null = null): SayilanParca[] {
+    const icindeki = (k: Katman, adet: number): SayilanParca[] => (k.dugum === d ? (adim === null || k.adim === adim ? [sayilanParca({ katman: k, adet })] : []) : k.kaynak.flat().flatMap((b) => icindeki(b.katman, b.birim * adet)));
     return [d.duran, d.kolda, ...sonrakiler(d).flatMap((x) => [x.duran, x.kolda, x.hurda, x.kendiHurda])].flat().flatMap((o) => icindeki(o.katman, o.adet));
   }
   // Son satır yazılmadan önceki hesap.
-  sonSatirsiz(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar.slice(0, -1)); }
+  sonSatirsiz(): AdimGecisi { return new AdimGecisi(this.tanim, this.satirlar.slice(0, -1), false, this.aile); }
   // İşlenmeyi bekleyen azaltma adımınsa, ondan dönen parçalar: döndükleri adım (hurdada adımın kendisi de olur) ve oradaki bugünkü hâlleri. Bir kez okunur.
   // alinan: stoğun adımdan aldığı parçaların hâli; dönen, hesabın sıradaki parçası değil gerçekten alınandır. null: bilinmiyor.
   azaltmadanDonen(isEmriId: number, alinan: HalAdetleri | null): DonenParca[] {
     const o = this.bekleyenAzaltma, donen: Yigin = [];
-    if (o?.dugum.id !== isEmriId) return [];
+    if (o?.adim !== isEmriId) return [];
     const kaynagi = (l: readonly Oyek[]): void => {
       for (const x of l) for (const { katman, birim } of x.katman.kaynak.flat()) if (katman !== DISARIDAN) {
         koy(donen, katman, birim * x.adet);
@@ -570,7 +658,7 @@ export class AdimGecisi {
   // Azaltma, adımın saydığından hurdaya çıkmış parçayı önce yerine koyar: en çok adet tanesi, adımın kendi hâlinde.
   yerineKonan(isEmriId: number, adet: number): DonenParca[] {
     const o = this.bekleyenAzaltma;
-    return o?.dugum.id !== isEmriId || o.tur !== 'azalt' ? [] : al(o.dugum.kendiHurda.map((x) => ({ ...x })), adet, (k) => [HALLER.indexOf(hali(k))]).map(donenParca);
+    return o?.adim !== isEmriId || o.tur !== 'azalt' ? [] : al(o.dugum.kendiHurda.map((x) => ({ ...x })), adet, (k) => (k.adim === o.adim ? [HALLER.indexOf(hali(k))] : null)).map(donenParca);
   }
   // Adımlarda duran, sonraki adıma geçmemiş parçalar. Birden çok ardılı olan adımda en çok alan ardıl sayılır.
   yerler(): YerHali[] {
@@ -590,8 +678,16 @@ export class AdimGecisi {
   kalanKarar(): KalanKarar { return this.katilan ? 'bilinmiyor' : this.dugumler.some((d) => d.duran.some((o) => hali(o.katman) === 'bekleyen')) ? 'var' : 'yok'; }
   // Adımların kendi ilk parça kararı beklenirken sayılmış adet.
   kendiBekleyeni(adimlar: readonly number[]): number { return adimlar.reduce((t, id) => t + (this.ilkParcaSayimi.get(id) ?? 0), 0); }
-  // Adımda sayılmış adet, hurdası ve hatalısı da içinde.
-  sayilani(isEmriId: number): number { return this.satirlar.reduce((t, s) => (s.isEmriId === isEmriId ? t + s.adet : t), 0); }
+  // Ailede, adımlardan ileri geçmiş ama oradaki kararı hâlâ beklenen adet. Tek emirde sıfır.
+  ilerideBekleyen(adimlar: readonly number[]): number {
+    const gecen = (d: Dugum): number => sonrakiler(d).flatMap((x) => [...x.duran, ...x.hurda, ...x.kendiHurda]).reduce((t, { katman, adet }) => {
+      const ic = katmanBul(katman, d);
+      return ic === null || hali(ic) !== 'bekleyen' ? t : t + adet * icPayi(katman, d);
+    }, 0);
+    return this.kollu ? Math.max(0, ...this.dugumler.filter((d) => adimlar.includes(d.id)).map(gecen)) : 0;
+  }
+  // Adımlarda sayılmış adet, hurdası ve hatalısı da içinde.
+  sayilani(isEmriIdleri: readonly number[]): number { return this.satirlar.reduce((t, s) => (isEmriIdleri.includes(s.isEmriId) ? t + s.adet : t), 0); }
   // Her adımda bir adede öncülün bir adedi girer.
   birebir(): boolean { return this.dugumler.every((d) => d.onculler.every((o) => o.oran === 1)); }
   // Adımdan ileri geçen parça yok, kararını bekleyenin başka kararı da yok: karar yalnız adımın kendi parçasınındır. Önceki adımda bekleyen ya da
@@ -604,7 +700,11 @@ export class AdimGecisi {
   // Adımın ilk parça kararı bekleyenlerinin hepsine uygulanır.
   kararVer(isEmriId: number, red: boolean): void {
     const uyar = (i: Isaret): boolean => i.startsWith(`${String(isEmriId)}#`);
-    this.hepsinde((k) => (k.dugum?.id === isEmriId || k.birlikte.some(uyar) ? kararla(k, uyar, red) : k));
+    this.hepsinde((k) => (k.adim === isEmriId || k.birlikte.some(uyar) ? kararla(k, uyar, red) : k));
+  }
+  // Adımın ilk parça kararını beklerken saydığından hurdaya çıkmış adet: stoktan düşmüştür, kararda aranmaz.
+  hurdadaBekleyen(isEmriId: number): number {
+    return Math.max(0, ...this.adimin(isEmriId).map((d) => toplam(d.kendiHurda.filter(({ katman: k }) => k.adim === isEmriId && k.bekler.some((i) => i.startsWith(`${String(isEmriId)}#`))))));
   }
   // Ölçümle ayrılmış, adımda duran adet.
   ayrilanDuran(isEmriId: number, ayirmaId: number): number {

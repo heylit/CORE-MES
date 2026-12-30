@@ -13,6 +13,10 @@ export const ayniKaynak = (a: Kaynak, b: Kaynak): boolean => a.tur === b.tur && 
 
 export interface Aralik { baslangic: number; bitis: number }
 export const cakisirMi = (a: Aralik, b: Aralik): boolean => a.baslangic < b.bitis && b.baslangic < a.bitis;
+// İki yerin üst üste bindiğini söyleyip işlemi reddeden denetimler. Saklanan yer milisaniyedir, çalışan işin bitişi okuma anından hesaplanır ve
+// hesap artığı taşır: onun bittiği anda başlayan iş bitişiktir. Pay yalnız bitişten düşer; sıfır süreli iş başkasının içindeyse yine biner.
+const BITISIK_DK = 1 / 60_000;
+export const ustUsteBinerMi = (a: Aralik, b: Aralik): boolean => a.baslangic < b.bitis - BITISIK_DK && b.baslangic < a.bitis - BITISIK_DK;
 // B-2483-5: vardiyası tanımlanmamış kaynak: takvimi yok ya da iş merkezinin matrisinde aktif vardiya yok. Tanımlı ama ufukta 0 dakikalı
 // kaynak (izin, ayrılma, vardiyası o günlerde yok) tanımsız değildir, kapasitesi 0'dır. Alanı taşımayan eski cevapta bütün günleri 0 olan
 // tanımsız sayılır.
@@ -23,7 +27,7 @@ export const vardiyasiTanimsiz = (t: { vardiyaTanimli?: boolean | undefined; gun
 // Bölünmüş işin her parçası ayrı aralıktır. Dönen: çakıştığı ilk kilitli işin kimliği, yoksa null.
 export interface KaynakAraligi extends Aralik { kaynak: Kaynak }
 export function kilitCakisani(yeni: readonly KaynakAraligi[], kilitliler: readonly { isEmriId: number; araliklar: readonly KaynakAraligi[] }[]): number | null {
-  for (const k of kilitliler) if (k.araliklar.some((x) => yeni.some((y) => ayniKaynak(x.kaynak, y.kaynak) && cakisirMi(x, y)))) return k.isEmriId;
+  for (const k of kilitliler) if (k.araliklar.some((x) => yeni.some((y) => ayniKaynak(x.kaynak, y.kaynak) && ustUsteBinerMi(x, y)))) return k.isEmriId;
   return null;
 }
 

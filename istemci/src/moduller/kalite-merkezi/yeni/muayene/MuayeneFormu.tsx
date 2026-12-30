@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import { CokSatir, Dugme, Rozet, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan } from '../AdimliForm.tsx';
 import { Ekler } from '../Ekler.tsx';
 import { bugun, devDurumu } from '../kurallar.ts';
 import { FAI_NEDEN, INSP_TUR } from '../sabitler.ts';
 import type { Muayene } from '../tipler.ts';
-import { siradakiNo, useKmKomutu, yeniKimlik, type KmVerisi } from '../veri.ts';
+import { siradakiNo, useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
 import { BelgeKontrolu } from './BelgeKontrolu.tsx';
 import {
@@ -44,7 +44,7 @@ function alanlar(veri: KmVerisi, emirliMi: (d: MuayeneDegeri) => boolean): KmAla
 
 const PARCA_ADIMI = ['no', 'tur', 'tarih', 'muayeneci', 'parcaNo', 'parcaAdi', 'rev', 'lot', 'emir', 'miktar', 'numune', 'tedarikci'];
 
-export function MuayeneFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
+interface Ozellikler {
   veri: KmVerisi;
   yetki: KmYetkisi;
   kayit: Muayene | null;
@@ -52,10 +52,16 @@ export function MuayeneFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
   kapat: () => void;
   // Yeni muayene Ret çıkınca NCR açma sorusu ekranda sorulur.
   retOldu: (d: MuayeneDegeri) => void;
-}) {
+}
+
+export function MuayeneFormu(p: Ozellikler) {
+  return <AcikKayit veri={p.veri} kol="insp" acilan={p.kayit}>{(a) => <MuayeneIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function MuayeneIcerigi({ veri, yetki, acik, on, kapat, retOldu }: Omit<Ozellikler, 'kayit'> & { acik: AcikKayitDegeri<Muayene> }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [kimlik] = useState(() => kayit?._id ?? yeniKimlik('insp'));
+  const { kayit, kimlik } = acik;
   const emirliMi = (d: MuayeneDegeri) => emirliMuayeneMi(d.emir, kayit?.emir, veri.emir);
   const A = alanlar(veri, emirliMi);
   const kaynak = kayit ?? on ?? {};
@@ -124,6 +130,7 @@ export function MuayeneFormu({ veri, yetki, kayit, on, kapat, retOldu }: {
         else bildir('tamam', `Muayene kaydedildi: ${d.sonuc ?? ''}`);
       }}
       kapat={kapat}
+      yenile={acik.yenile}
     />
   );
 }

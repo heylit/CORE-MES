@@ -46,7 +46,7 @@ describe('4947 fatura no ve skorun ekrandaki bağları', () => {
     h.belgeler = h.belgeler.map((b) => (b.id === 2 ? { ...b, kapanan: '100.00' } : b));
     sunucuKur(YAZAN, {}, h);
     finansAc('/finans/kayitlar');
-    fireEvent.click((await screen.findAllByRole('row', { name: /Hammadde.*gecikti/ }))[0]!);
+    fireEvent.click((await screen.findAllByRole('row', { name: /gecikti.*Hammadde/ }))[0]!);
     const pencere = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
     expect((within(pencere).getByLabelText('Fatura no') as HTMLInputElement).disabled).toBe(true);
     expect(within(pencere).getByText('Ödemesi olan belgenin numarası değişmez; önce ödemesini iptal edin.')).toBeTruthy();

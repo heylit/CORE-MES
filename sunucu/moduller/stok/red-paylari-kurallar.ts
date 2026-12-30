@@ -20,6 +20,8 @@ export const KARARINI_BEKLER = ' · kararını bekler';
 // değildir.
 export const KARAR_ICIN_ALINDI = `${KALITE_KARARI} için uygunsuzluktan alındı`;
 export const UYGUNSUZLUK_SURUYOR = ' · uygunsuzluk sürüyor';
+// Kalkan lot reddinin parçası, hâlâ açık uygunsuzluğuna döner. Başlığı lot reddininki değildir: yeni bir ret sayılmaz.
+export const RET_KALKINCA_VERILDI = `${KALITE_KARARI}${UYGUNSUZLUK_SURUYOR} · lot reddi kalktı`;
 export const kararinHareketiMi = (aciklama: string | null): boolean => aciklama?.startsWith(KARAR_ICIN_ALINDI) === true || aciklama?.includes(UYGUNSUZLUK_SURUYOR) === true;
 // 5383'ten önce yazılmış kapanışın hareketi defterde yoktur, açıklamasından tanınır.
 const ESKI_KAPANIS = /^Uygunsuzluk .+ MRB kararı/;
@@ -184,7 +186,7 @@ export function redHesabi(
         kalan -= m;
         koy(yer, m, { ...c, onceki, uretimEmriId: h.uretimEmriId });
       }
-      koy(yer, kalan, { tur: 'uygunsuzluk', sahip: h.sahip, onceki, uretimEmriId: h.uretimEmriId, neden: null });
+      koy(yer, kalan, { tur: 'uygunsuzluk', sahip: h.sahip, onceki, uretimEmriId: h.uretimEmriId, neden: null, hareketId: h.id });
     } else if (h.tur === 'sayim_fazla') koy(yer, h.miktar, { tur: 'sayim', neden: null });
     else {
       const bolumler = kaynagi?.(h, []) ?? [];
@@ -254,7 +256,8 @@ export function redHesabi(
   };
   const isle = ({ islem, silinenler }: { islem: readonly RedHareketi[]; silinenler: readonly RedHareketi[] }): void => {
     // Kararla başka lottan dönen parça aynı işlemde sayılır ya da hurdaya çıkar: o hareketler önce onu götürür, şartlı kararı da onunla gider.
-    const donusler = new Map(islem.filter((h) => h.kaynak !== null && h.kaynak.partiId !== partiId && h.kaynak.kalite !== 'red').map((h) => [h.id, h.sartliDonen === true]));
+    // Dönüşte açık uygunsuzluğa katılmış parça da öyledir: katılışı aynı işlemdedir.
+    const donusler = new Map(islem.filter((h) => h.kaynak !== null && h.kaynak.kalite !== 'red' && (h.kaynak.partiId !== partiId || (h.sahip !== null && !kararinHareketiMi(h.aciklama)))).map((h) => [h.id, h.sartliDonen === true]));
     gidenSirasi = donusler.size === 0 ? bilinmeyen : [(p) => p.hareketId !== null && donusler.has(p.hareketId), ...bilinmeyen];
     karari = (p) => (p.onceki === 'serbest' && p.hareketId !== null && donusler.get(p.hareketId) === true ? { onceki: 'sartli' } : {});
     gidecekti(silinenler.filter((h) => h.geriAlinanId === null && cikan(h) !== null && h.hedef?.partiId !== partiId));

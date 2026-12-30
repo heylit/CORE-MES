@@ -117,7 +117,7 @@ export interface OkunanPlan {
   // dueB: tamponlu termin (motor J.dueB); gecikmeyen ama onu aşan sipariş risk altındadır.
   J: Record<string, { C: number | null; T: number | null; dueB?: number | null }>;
   util: Record<string, { u: number; n: number; busy: number; open: number }>;
-  warn: { t: string; j: string | null; txt: string }[];
+  warn: { t: string; j: string | null; txt: string; id?: string }[];
   dataVer: number;
   // Motorun yerleşmeme nedeni (2516-2); eski kayıtta yok. Kişi tezgâhına yerleşen iş canlı planın makine kuyruğuna yazılmaz.
   failNeden?: Record<string, FailNedeni>;
@@ -166,7 +166,7 @@ export function planOku(c: PlanlamaCalismasi | null): OkunanPlan | null {
     ops, J, util,
     ozet: { wT: sayi(o.wT) ?? 0, late: sayi(o.late) ?? 0, n: sayi(o.n) ?? 0, suH: sayi(o.suH), suN: sayi(o.suN), famN: sayi(o.famN), Cmax: sayi(o.Cmax) },
     fail: Array.isArray(p.fail) ? p.fail.filter((x): x is string => typeof x === 'string') : [],
-    warn: Array.isArray(p.warn) ? p.warn.filter(nesne).map((w) => ({ t: metin(w.t) ?? '', j: metin(w.j) ?? metin(w.job), txt: metin(w.txt) ?? '' })) : [],
+    warn: Array.isArray(p.warn) ? p.warn.filter(nesne).map((w) => ({ t: metin(w.t) ?? '', j: metin(w.j) ?? metin(w.job), txt: metin(w.txt) ?? '', ...(metin(w.id) === null ? {} : { id: metin(w.id)! }) })) : [],
     dataVer: p.dataVer,
     failNeden: failNedenOku(p.failNeden),
     ...(nesne(p.bolme) && Object.keys(p.bolme).length ? { bolme: bolmeOku(p.bolme) } : {}),

@@ -53,7 +53,8 @@ function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
 }
 
 const kalanGun = (g: number): string => (g <= 0 ? 'Bugün' : g === 1 ? 'Yarın' : `${String(g)} gün kaldı`);
-const teslimYeri = (r: PurchaseRequest, qid: string): string | null => (r.award?.mode === 'split' ? r.award.orders?.[qid]?.teslimYeri : r.award?.teslimYeri) || null;
+const siparisBasligi = (r: PurchaseRequest, qid: string) => (r.award?.mode === 'split' ? r.award.orders?.[qid] : r.award);
+const teslimYeri = (r: PurchaseRequest, qid: string): string | null => siparisBasligi(r, qid)?.teslimYeri || null;
 
 export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri }) {
   // 3442-2: yazan çizim ekler.
@@ -119,6 +120,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         ]} />
         <BilgiListesi satirlar={[
           ['Teslim yeri', d ? teslimYeri(r, d.o.qid) : null],
+          ...(d && siparisBasligi(r, d.o.qid)?.tedarikciAdresi ? [['Belgedeki tedarikçi adresi', siparisBasligi(r, d.o.qid)!.tedarikciAdresi!] as BilgiSatiri] : []),
           // 4921 (4872 madde 17 a): denetimde gösterilen kayıt: o günkü durum, gerekçe, yazan ve zaman. Onaylı tedarikçide satır çizilmez.
           ...(s.onaysizTedarikci ? [['Onaylı olmayan tedarikçi', (
             <span key="ot" className="sa-sp-onaysiz">

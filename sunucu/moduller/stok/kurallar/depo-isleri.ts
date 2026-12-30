@@ -257,6 +257,11 @@ export const fasonSevkIsi = (s: IsSatiri, g: Pick<FasonGidisGirdisi, 'firmaAd' |
   durum: s.durum === 'Erken' ? s.durum : 'Gidecek', aciklama: fasonSiparisMetni(g.siparisler), fasonda: g.fasonda,
   ...nedenAlani(s.neden, g.siparisler.length === 0 ? SIPARIS_BEKLIYOR : null),
 });
+// 5588: alım kalemi, beklediği bütün sipariş satırları listedeyken ikinci satır olmaz; biri bile listede yoksa (okunamadı, yetki yok) kalır.
+export function siparisiGorunenAlimsiz<T extends { anahtar: string; siparisSatirlari?: readonly number[] }>(satirlar: readonly T[]): T[] {
+  const anahtarlar = new Set(satirlar.map((s) => s.anahtar));
+  return satirlar.filter((s) => (s.siparisSatirlari ?? []).length === 0 || !s.siparisSatirlari!.every((id) => anahtarlar.has(`siparis:${String(id)}`)));
+}
 // 4638: fason işin gidişi ve dönüşü (fason sipariş satırı) aynı iş emrindeyse tek satırdır. Yalnız görünüm: satırın eylemi gidişin var
 // olan eylemidir; gidiş yapılınca dönüş bugünkü satırıyla kalır. İş emri boş ya da eşi olmayan satır değişmez. Satırın emri ve projesi
 // gidişinkidir (ikisi aynı iş emrinin emri). 4699: firmada parça varken aynı satırdan dönüş de kabul edilir; hiç parça gitmemişken
