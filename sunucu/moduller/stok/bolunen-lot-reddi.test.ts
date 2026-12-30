@@ -1,7 +1,7 @@
 // 5625, 5641: lotu reddedildikten sonra bölünen iş; her pay yalnız kendi parçasını kabul eder ve sayar. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ACIK, ayiklamaOrtami, BASKA, type Dizi } from './ayiklanan-lot-ortak.test.ts';
+import { ACIK, type AyaraGore, ayiklamaOrtami, BASKA, type Dizi } from './ayiklanan-lot-ortak.test.ts';
 
 describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () => {
   const { kos, olcul } = ayiklamaOrtami('stok_bolunen_lot_reddi');
@@ -21,21 +21,27 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       ['R8 K5 H2 dW2 Y6', lotlu ? '8/0/0 5,3' : '8/0/0 5,1'],
     ] as const) await olcul(lotlu, d);
   });
-  // 5641: sayım, bölünmüş işin öteki payının reddedilmiş parçasını sonraki operasyona geçirmez. Kırmızı tek satırda, bu operasyonda durur.
+  // 5641: sayım, bölünmüş işin öteki payının reddedilmiş parçasını sonraki operasyona geçirmez. Kırmızı tek satırda, bu operasyonda durur. Akış
+  // açıkken kolun serbest parçası kendi lotunda ayrı satırdır.
   for (const lotlu of [true, false]) test(`5641: bölünmüş işte sayım öteki payın reddedilmiş parçasını almaz${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
     for (const [d, beklenen] of [
-      ['J8 R8 M3 K5 T5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T3', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 mK3', 'serbest 3, serbest 5'], ['J8 R8 M3 K5 T3 mK3', 'serbest 3, serbest 5'],
-      ['J8 R8 M3 K5 T5 mK3 mT3', 'serbest 8'], ['J8 R8 M3 K5 T3 T2 mK3 mT3', 'serbest 8'],
+      ['J8 R8 M3 K5 T5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T3', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 mK3', 'serbest 3, serbest 5'], ['J8 R8 M3 K5 T3 mK3', { acik: 'serbest 2, serbest 3, serbest 3', kapali: 'serbest 3, serbest 5' }],
+      ['J8 R8 M3 K5 T5 mK3 mT3', { acik: 'serbest 3, serbest 5', kapali: 'serbest 8' }], ['J8 R8 M3 K5 T3 T2 mK3 mT3', { acik: 'serbest 3, serbest 5', kapali: 'serbest 8' }],
       // Tersi: kol sayar, ana lotun kırmızısı durur.
-      ['J8 R8 M3 mK3 mT3', 'red 5, serbest 3'], ['J8 R8 M3 mK3 mT2', 'red 5, serbest 1, serbest 2'], ['J8 R8 M3 mK3 mT3 K5 T5', 'serbest 8'],
+      ['J8 R8 M3 mK3 mT3', 'red 5, serbest 3'], ['J8 R8 M3 mK3 mT2', 'red 5, serbest 1, serbest 2'], ['J8 R8 M3 mK3 mT3 K5 T5', { acik: 'serbest 3, serbest 5', kapali: 'serbest 8' }],
       // Sayım geri alınır ya da azaltılır.
-      ['J8 R8 M3 K5 T5 T-5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T5 T-2', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 T-5 mK3', 'serbest 8'],
+      ['J8 R8 M3 K5 T5 T-5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T5 T-2', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 T-5 mK3', { acik: 'serbest 3, serbest 5', kapali: 'serbest 8' }],
       // Üçe bölünen iş (3, 3, 2): ilk kol reddedilmiş kalır, iki kabulün sayım sırası fark etmez; partilere dağıtılan iş ve kolun kolu.
-      ['J8 R8 M3 M2 K3 T3 mK2 mT2', 'red 3, serbest 5'], ['J8 R8 M3 M2 K3 mK2 mT2 T3', 'red 3, serbest 5'], ['J8 R8 M3 M2 mK2 mT2 K3 T3', 'red 3, serbest 5'],
+      ['J8 R8 M3 M2 K3 T3 mK2 mT2', { acik: 'red 3, serbest 2, serbest 3', kapali: 'red 3, serbest 5' }], ['J8 R8 M3 M2 K3 mK2 mT2 T3', { acik: 'red 3, serbest 2, serbest 3', kapali: 'red 3, serbest 5' }], ['J8 R8 M3 M2 mK2 mT2 K3 T3', { acik: 'red 3, serbest 2, serbest 3', kapali: 'red 3, serbest 5' }],
       ['J8 R8 D5 mK5 mT5', 'red 3, serbest 5'], ['J8 R8 D5 mM2 mK2 mT2', 'red 6, serbest 2'],
+      // Bölünmüş işin sayılmış ana payından sonra kolun kolu.
+      ['J8 R8 M3 M4 K1 mK4 T1 mT3', { acik: 'red 3, serbest 1, serbest 1, serbest 3', kapali: 'red 3, serbest 1, serbest 4' }],
       // Bölünmemiş iş ve bölmeden önce kabul edilmiş lot.
-      ['J8 R8 K8 T5', 'serbest 3, serbest 5'], ['J8 R8 K8 M3 T5 mT3', 'serbest 8'],
-    ] as const) assert.deepEqual((await kos(lotlu, d)).lotlar.split(', ').map((x) => x.slice(x.indexOf(' ') + 1)).sort().join(', '), beklenen, d);
+      ['J8 R8 K8 T5', 'serbest 3, serbest 5'], ['J8 R8 K8 M3 T5 mT3', { acik: 'serbest 3, serbest 5', kapali: 'serbest 8' }],
+    ] as const satisfies readonly (readonly [string, string | AyaraGore])[]) {
+      const satirlar = (await kos(lotlu, d)).lotlar.split(', ').map((x) => x.slice(x.indexOf(' ') + 1)).sort().join(', ');
+      assert.equal(satirlar, typeof beklenen === 'string' ? beklenen : beklenen[lotlu ? 'acik' : 'kapali'], d);
+    }
   });
   // Kolda ayrılan hatalı parça da kolun reddindendir: kararını beklerken kırmızısı ana işin sayımına girmez; bırakan karar verilince ana işin sayımı
   // yalnız onu alır, kolun kalanını almaz.
@@ -55,7 +61,9 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       'J8 R8 M3': '', 'J8 R8 M3 K5': 'ana 5', 'J8 R8 M3 mK3': 'kol 3', 'J8 R8 M3 K5 mK3': 'ana 5, kol 3', 'J8 R8 M3 K5 T2': 'ana 3, ana 2', 'J8 R8 M3 mK3 mT2': 'kol 1, kol 2',
       'J8 R8 M3 mK2 mT2 K5': 'ana 5, kol 2', 'J8 R8 M3 M2 K3': 'ana 3', 'J8 R8 M3 M2 K3 mK2': 'ana 3, kol 2',
       // Lotun yalnız 4'ü reddedilir: kollar (3 ve 2) bu 4'ü paylaşır, sonradan elle kırmızıya alınan 2 ana işindir.
-      'J8 R4 M3 M2 B2': 'ana 1, kol 1',
+      'J8 R4 M3 M2 B2': lotlu ? 'kol 2' : 'ana 1, kol 1',
+      // Bölünürken kolun lotuna geçen serbest parça kolun ayrılanındadır.
+      ...(lotlu ? { 'J8 R4 M3': 'ana 1, kol 3', 'J8 R4 M3 M2': 'kol 3, kol 1', 'J8 R4 M3 mH1': 'ana 1, kol 2', 'J8 R5 M3 mR3': '', 'J8 R6 M3 K5': 'ana 5, kol 2', 'J8 R6 M3 mK3': 'kol 3' } : {}),
     };
     for (const d of Object.keys(beklenen)) olan[d] = (await kos(lotlu, d)).ayrilan;
     assert.deepEqual(olan, beklenen);
@@ -70,7 +78,7 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       ['J20 R8 O12 mK12 K8', '8/0/0 0,8'], ['J8 R8 H2 dW2 mW mK2 K6', '8/0/0 0,6'],
       // Kaldırılamayanın nedeni yazılır; stoktan çıkmış hurda aranmaz.
       ['J8 B2 R6 M3 mK3 K5', '6/0/2 1,5', BASKA], ['J8 B2 R6 M3 K5 mK3', '6/0/2 5,1', BASKA], ['J8 R8 M3 C2 mK3 K5', '6/0/0 1,5'], ['J8 R8 M3 C2 K5 mK3', '6/0/0 5,1'],
-      ['J8 M3 B2 R5 K5 mK3', '6/0/2 5,0'], ['J8 M3 R5 mK3 K5', '8/0/0 0,5'],
+      ['J8 M3 B2 R5 K5 mK3', { acik: '6/0/2 3,0', kapali: '6/0/2 5,0', acikUyari: BASKA }], ['J8 M3 R5 mK3 K5', '8/0/0 0,5'],
     ],
     'kol da reddedildiyse ana lotun reddiyle iki kez sayılmaz': [
       ['J8 R8 M3 mR3 K5 Y5 mK3', '8/0/0 5,yok,3'], ['J8 R8 M3 mR3 mK3 K5', '8/0/0 3,5'], ['J8 R8 M3 mK3 mR3 mK3 K5', '8/0/0 3,3,5'],

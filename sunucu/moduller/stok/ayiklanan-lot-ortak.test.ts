@@ -17,7 +17,9 @@ type Izleyici = (a: Adim) => void;
 interface Sonuc { serbest: number; sartli: number; red: number; uyarilar: string[]; kabuller: (number | string)[]; lotlar: string; urun: string; ayrilan: string; stoksuz: boolean }
 export const HURDA = /serbest bırakmayan bir kararla kapanmış/, ACIK = /açık uygunsuzluk/, BASKA = /başka nedenle red/;
 // Sırayla adımlar, beklenen serbest/şartlı/kırmızı ve kabullerin bıraktığı, varsa uyarının parçası.
-export type Dizi = readonly [string, string, RegExp?];
+// Üretim lotu akışı açıkken bölünen işin payı kendi lotundadır (5500): bölmeden sonra ana lotun reddi ve kabulü yalnız ana lottakini kapsar.
+export interface AyaraGore { acik: string; kapali: string; acikUyari?: RegExp }
+export type Dizi = readonly [string, string | AyaraGore, RegExp?];
 
 // describe içinde bir kez çağrılır.
 export function ayiklamaOrtami(onek: string) {
@@ -179,7 +181,8 @@ export function ayiklamaOrtami(onek: string) {
     else assert.ok(bosta <= 8 - say('N') - say('B') - (say('N') + say('B') === 0 ? say('S') : 0), ad);
   };
   // Beklenen: serbest/şartlı/kırmızı, kabullerin bıraktığı; uyarı varsa parçası. Kapalı ayarın eski kusuru olan dizide yalnız açık ayar denenir.
-  const olcul = async (lotlu: boolean, [dizi, beklenen, uyari]: readonly [string, string, RegExp?], { sonAdim, urun, alinca }: { sonAdim?: boolean; urun?: string; alinca?: Alinca } = {}): Promise<void> => {
+  const olcul = async (lotlu: boolean, [dizi, ayaraGore, ortakUyari]: Dizi, { sonAdim, urun, alinca }: { sonAdim?: boolean; urun?: string; alinca?: Alinca } = {}): Promise<void> => {
+    const [beklenen, uyari] = typeof ayaraGore === 'string' ? [ayaraGore, ortakUyari] : lotlu ? [ayaraGore.acik, ayaraGore.acikUyari ?? ortakUyari] : [ayaraGore.kapali, ortakUyari];
     const r = await kos(lotlu, dizi, undefined, sonAdim, alinca), ad = `${lotlu ? 'açık' : 'kapalı'} ${dizi}: ${r.lotlar} ${r.uyarilar.join(' ')}`;
     assert.equal(`${[r.serbest, r.sartli, r.red].join('/')} ${r.kabuller.join(',')}`.trim(), beklenen, ad);
     if (urun !== undefined) assert.equal(r.urun, urun, ad);

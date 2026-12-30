@@ -216,8 +216,10 @@ async function bolunenKolunReddiniTasi<T extends Rezerv>(
       .flatMap((e) => rezervler.find((y) => rezervAnahtari(y) === rezervAnahtari({ ...x, uretimEmriId: e })) ?? []);
     if (payi.length === 0 || x.statuId === null || (kapali.get(a) ?? 0n) <= 0n) continue;
     let kirmizi = payi.reduce((t, r) => t + binde(r.miktar), 0n);
-    if (binde(x.kalkan) > 0n) {
-      let sayilmamis = binde(x.kalkan);
+    // Bölünürken kolun lotuna geçen serbest parça da reddin dışındadır (5500); kabulle kalkıp geçen iki kez sayılmaz.
+    const gecen = (await sorgular.lotlaraGecen(db, [x.emirId])).filter((y) => y.malzemeId === x.malzemeId && y.statuId === x.statuId).reduce((t, y) => t + binde(y.miktar), 0n);
+    let sayilmamis = gecen > binde(x.kalkan) ? gecen : binde(x.kalkan);
+    if (sayilmamis > 0n) {
       for (const e of [x.emirId, ...(await birakilanHataliKollari(db, x.emirId)).map((k) => k.emirId)]) sayilmamis -= binde(await sorgular.emrinStatudenIlerlettigi(db, e, x.malzemeId, x.statuId));
       if (sayilmamis > 0n) kirmizi -= sayilmamis;
     }

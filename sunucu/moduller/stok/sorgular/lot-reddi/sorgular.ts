@@ -207,7 +207,7 @@ export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonl
               COALESCE(sum(yon * miktar) FILTER (WHERE NOT lot AND (yon > 0 OR yerinde)), 0) + CASE WHEN havuzda THEN (SELECT baska FROM u) ELSE 0 END AS baska
          FROM h GROUP BY 1, 2, 3, 4),
      satir AS (
-       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id, ${HAVUZDA('b.malzeme_id', 'b.statu_id')} AS havuzda, COALESCE(s.soy, b.parti_id) AS soy,
+       SELECT b.id, b.ilk_giris, COALESCE(p.uretim_emri_id = ($3::int[])[1], false) AS kendi, b.malzeme_id, b.parti_id, b.statu_id, ${HAVUZDA('b.malzeme_id', 'b.statu_id')} AS havuzda, COALESCE(s.soy, b.parti_id) AS soy,
               CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) + COALESCE((SELECT sum(k.miktar) FROM kararin k WHERE k.malzeme = b.malzeme_id AND k.parti IS NOT DISTINCT FROM b.parti_id AND k.statu IS NOT DISTINCT FROM b.statu_id), 0) ELSE b.miktar END AS emrin,
               b.miktar - COALESCE((SELECT sum(y.miktar) FROM stok_teslim y WHERE y.durum = 'yolda' AND y.kaynak_konum_id = b.konum_id AND y.malzeme_id = b.malzeme_id
                                                     AND y.parti_id IS NOT DISTINCT FROM b.parti_id AND y.statu_id IS NOT DISTINCT FROM b.statu_id AND y.kalite_durumu = 'red'), 0) AS duran,
@@ -226,7 +226,7 @@ export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonl
             CASE WHEN x.havuzda THEN COALESCE((SELECT json_agg(json_build_object('partiId', p.id, 'statuId', y.statu)) FROM stok_parti p
                                         JOIN unnest($5::int[], $6::int[]) AS y(malzeme, statu) ON y.malzeme = p.malzeme_id
                                                  WHERE p.id = x.parti_id OR p.id IN (SELECT s.parti FROM soylar s WHERE s.soy = x.soy)), '[]') END AS "havuzYerleri"
-       FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler, havuz.map((y) => y.malzemeId), havuz.map((y) => y.statuId)]);
+       FROM x WHERE x.reddin > 0 AND x.duran > 0 ORDER BY x.kendi DESC, x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, redler, havuz.map((y) => y.malzemeId), havuz.map((y) => y.statuId)]);
 // Bu işlemde konuma gelen ya da konumda hâl değiştiren parçanın hâl hâl neti; ayrılan parça kararla dönünce, reddi kalkınca ve uygunsuzluğuna katılınca buradan okunur.
 export const islemdeGelenler = (db: Db, konumId: number): Promise<{ malzemeId: number; statuId: number | null; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> => db.sorgu(
   `SELECT h.malzeme_id AS "malzemeId", y.statu AS "statuId", y.parti AS "partiId", y.kalite AS "kaliteDurumu", sum(y.m)::text AS miktar

@@ -13,12 +13,12 @@ describe('ayıklanan parçanın kararı ve uygunsuzluğun kapanışı (gerçek P
       ['N2 B2 C2 R6 K6', '4/0/2 4', BASKA],
     ],
     'bölünmüş işte kabul edilen hatalı parça kırmızı kalmaz': [
-      ['M3 R8 H2 dK2 K6', '8/0/0 6'], ['M3 R8 H2 dS2 K6', '6/2/0 6'], ['M3 R8 H2 dW2 K6', '8/0/0 6'], ['M3 R8 H2 dR2 K6', '6/0/2 6'], ['M3 B2 H2 dK2', '6/0/2'], ['M3 mR3 R5 H2 dK2 K3', '5/0/3 3'], ['M3 H2 dK2', '8/0/0'],
-      ['M3 R8 H4 dK4 K4', '8/0/0 4'], ['M3 R8 H5 dK5 K3', '8/0/0 3'],
+      ['M3 R8 H2 dK2 K6', { acik: '8/0/0 3', kapali: '8/0/0 6' }], ['M3 R8 H2 dS2 K6', { acik: '6/2/0 3', kapali: '6/2/0 6' }], ['M3 R8 H2 dW2 K6', { acik: '8/0/0 3', kapali: '8/0/0 6' }], ['M3 R8 H2 dR2 K6', { acik: '6/0/2 3', kapali: '6/0/2 6' }], ['M3 B2 H2 dK2', '6/0/2'], ['M3 mR3 R5 H2 dK2 K3', '5/0/3 3'], ['M3 H2 dK2', '8/0/0'],
+      ['M3 R8 H4 dK4 K4', { acik: '8/0/0 1', kapali: '8/0/0 4' }], ['M3 R8 H5 dK5 K3', { acik: '8/0/0 0', kapali: '8/0/0 3' }],
     ],
     'ayrıldıktan sonra reddedilen lotta kabul edilen parça lotun reddiyle karışmaz': [
-      ['M3 H3 R5 dK3 K5', '8/0/0 5'], ['M3 H4 R4 dK4 K4', '8/0/0 4'], ['M4 H2 R4 dK2 K4', '8/0/0 4'], ['M3 H2 R6 dS2 K6', '6/2/0 6'], ['M3 H2 R6 dS2', '0/2/6'], ['M3 H3 R2 dK3 K2', '8/0/0 2'], ['M3 H2 R3 dS2', '3/2/3'],
-      ['M3 B2 H3 R3 dS3 K3', '3/3/2 3'], ['M3 A2 H3 R5 dS3 K5 aK', '2/3/3 0', ACIK],
+      ['M3 H3 R5 dK3 K5', { acik: '8/0/0 2', kapali: '8/0/0 5' }], ['M3 H4 R4 dK4 K4', { acik: '8/0/0 1', kapali: '8/0/0 4' }], ['M4 H2 R4 dK2 K4', { acik: '8/0/0 2', kapali: '8/0/0 4' }], ['M3 H2 R6 dS2 K6', { acik: '6/2/0 3', kapali: '6/2/0 6' }], ['M3 H2 R6 dS2', { acik: '3/2/3', kapali: '0/2/6' }], ['M3 H3 R2 dK3 K2', '8/0/0 2'], ['M3 H2 R3 dS2', '3/2/3'],
+      ['M3 B2 H3 R3 dS3 K3', { acik: '3/3/2 0', kapali: '3/3/2 3', acikUyari: BASKA }], ['M3 A2 H3 R5 dS3 K5 aK', { acik: '5/3/0 0', kapali: '2/3/3 0' }, ACIK],
     ],
     'reddedilen lottan iki kez ayrılan parça': [['R6 H4 H4 dK4 dK4', '8/0/0'], ['R5 H3 dS3 K5', '5/3/0 2']],
   };
@@ -41,9 +41,9 @@ describe('ayıklanan parçanın kararı ve uygunsuzluğun kapanışı (gerçek P
     for (const d of [
       ['A5 H1 aK dK1', '8/0/0'], ['A5 H1 aK dS1', '7/1/0'], ['A5 H1 aK dW1', '8/0/0'], ['A5 H1 aK dR1', '7/0/1'], ['A5 H1 aK dI', '8/0/0'],
       ['A5 H1 H1 aK dK1 dK1', '8/0/0'], ['A3 A2 H5 aK aK dK5', '8/0/0'], ['A3 A2 H5 aK dK5 aK', '8/0/0', DURUR], ['M3 A5 H2 aK dK2', '8/0/0'],
-      ['A5 H3 aK R5 dK3 K5', '8/0/0 5'], ['M3 A2 H3 aK R5 dK3 K5', '8/0/0 5'], ['A5 H3 R5 aK dK3 K5', '8/0/0 5'], ['R8 AR5 H2 aK dK2 K6', '8/0/0 6'], ['B2 A2 H3 aK dK3', '6/0/2'],
+      ['A5 H3 aK R5 dK3 K5', '8/0/0 5'], ['M3 A2 H3 aK R5 dK3 K5', '8/0/0 2'], ['A5 H3 R5 aK dK3 K5', '8/0/0 5'], ['R8 AR5 H2 aK dK2 K6', '8/0/0 6'], ['B2 A2 H3 aK dK3', '6/0/2'],
       // Kararla gelenin kırmızı kalanı sayıma verilmez.
-      ['M4 mR2 H1 R8 H2 dW1 K5 dS2', '5/1/2 5', DURUR],
+      ['M4 mR2 H1 R8 H2 dW1 K5 dS2', '4/2/2 1'],
       ['A5 H1 aH dK1', '3/0/5', DURUR], ['A5 H1 aH dI', '3/0/5'], ['A8 H8 aH dK8', '0/0/8', DURUR], ['A8 H8 aK dK8', '8/0/0'], ['A8 H8 dK8', '0/0/8', DURUR], ['P8 AP8 H8 aK dK8', '0/0/8', DURUR], ['A5 H1 aH C4 dK1', '3/0/1', DURUR], ['A3 A3 H4 aH C1 aK dK4', '4/0/3', DURUR],
       // Kapanışta bırakılmamış parça varsa ayrılan da kalır; kapalı ayarda da böyledir.
       ['A5 H1 aK0 dK1', '3/0/5', DURUR], ['A5 H1 aK0 dI', '3/0/5'], ['A5 H3 A2 aK dK3', '1/0/7', DURUR], ['A5 H3 A2 aK dK3 aK', '8/0/0', DURUR],
@@ -67,8 +67,8 @@ describe('ayıklanan parçanın kararı ve uygunsuzluğun kapanışı (gerçek P
       ['H3 A5 A2 dS3 aK aK', '5/3/0', '0/0/0'],
       ['R8 H3 AR8 dS3 aK', '0/0/8', '0/0/0', ACIK], ['R8 H3 AR8 dS3 aK K5', '5/0/3 5', '0/0/0', ACIK],
     ] as readonly (readonly [string, string, string, RegExp?])[]) await olcul(false, [dizi, beklenen, uyari], { urun });
-    // Kolda ayrılan parça; açık ayarda uygunsuzluğa sayılan ham maddenin uyarısı da gelir.
-    for (const lotlu of [true, false]) await olcul(lotlu, lotlu ? ['M3 A5 mH2 dS2 aK', '6/2/0', /dışında bir nedenle red/] : ['M3 A5 mH2 dS2 aK', '6/2/0']);
+    // Kolda ayrılan parça.
+    for (const lotlu of [true, false]) await olcul(lotlu, ['M3 A5 mH2 dS2 aK', '6/2/0']);
   });
   for (const [ad, diziler] of Object.entries(SARTLI)) for (const lotlu of [true, false]) test(`${ad} (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     for (const d of diziler) await olcul(lotlu, d);
