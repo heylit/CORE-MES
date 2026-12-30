@@ -50,19 +50,20 @@ async function urununDurani(db: Db, { uretimEmriId, urunNo }: IsinUrunu): Promis
     red: topla(satirlar.filter((s) => s.kaliteDurumu === 'red'), (s) => s.miktar), hepsi: topla(satirlar, (s) => s.miktar) };
 }
 // red: ürüne yazılmış sayılan. bekleyen: üründe kararını bekler sayılan. Kalitenin elle sonuca bağladığı ikisinden birinin içindedir; karardan sonra hiçbirinin
-// yerine geçmeyen kırmızısı fazla'dır.
-async function elleSayilan(db: Db, { uretimEmriId, urunNo }: Pick<IsinUrunu, 'uretimEmriId' | 'urunNo'>): Promise<GirdiKusuru & { fazla: bigint }> {
+// yerine geçmeyen kırmızısı fazla'dır. yersiz: aynısı, reddedilmişken kabul ettiği düşülerek; eksi olabilir.
+async function elleSayilan(db: Db, { uretimEmriId, urunNo }: Pick<IsinUrunu, 'uretimEmriId' | 'urunNo'>): Promise<GirdiKusuru & { fazla: bigint; yersiz: bigint }> {
   const cevrilenler = await sorgular.urundeElleCevrilenler(db, { uretimEmriId, urunNo, basliklar: [sorgular.URETIM_SAYIMI, KARAR, OLCUM_KARARI, KUSURLU_GECIS], onay: `${KARAR} onay` });
   const cevrilen = cevrilenler.map((c) => ({ zaman: BigInt(c.zaman), cikan: binde(c.cikan), kirmizi: binde(c.kirmizi), onay: c.onay }));
   const sayilan = elleCevrilen(cevrilen,
     cevrilenler.every((c) => c.onay) ? [] : (await kararAnlari(db, uretimEmriId)).map((k) => ({ ...k, zaman: BigInt(k.zaman), ret: BigInt(k.ret) * 1000n })),
   ), fazla = elleCevrilen(cevrilen, []).red - sayilan.red;
-  return { ...sayilan, fazla: fazla > 0n ? fazla : 0n };
+  return { ...sayilan, fazla: fazla > 0n ? fazla : 0n, yersiz: topla(cevrilenler, (c) => c.kirmizi) - sayilan.red };
 }
-// Düzgün sıralı iş hesabın dışındadır ama elle kırmızının yeri orada da aynıdır.
-export const yersizKirmizi = async (db: Db, uretimEmriId: number, urunNo: number): Promise<number> => adedi((await elleSayilan(db, { uretimEmriId, urunNo })).fazla);
+// Düzgün sıralı iş hesabın dışındadır ama elle kırmızının yeri orada da aynıdır. Eksi: reddedilmişken kabul edilen; reddi yazılmış sayılır ki yerine sonraki
+// partinin elle kırmızısı geçmesin (5684).
+export const yersizKirmizi = async (db: Db, uretimEmriId: number, urunNo: number): Promise<number> => adedi((await elleSayilan(db, { uretimEmriId, urunNo })).yersiz);
 async function urundekiKusur(db: Db, isin: IsinUrunu, hedef: UrunHedefi, duran: Duran): Promise<GirdiKusuru & { fazla: bigint }> {
-  const { fazla, ...sayilan } = await elleSayilan(db, isin), elle = elleninYeri(sayilan, hedef, duran.bekleyen), { uretimEmriId, urunNo } = isin;
+  const { fazla, yersiz: _, ...sayilan } = await elleSayilan(db, isin), elle = elleninYeri(sayilan, hedef, duran.bekleyen), { uretimEmriId, urunNo } = isin;
   return { fazla, red: binde(await sorgular.urununYazilmisReddi(db, { uretimEmriId, urunNo, kararlar: [ILK_PARCA_RETI, OLCUM_KARARI] })) + elle.red, bekleyen: duran.bekleyen + elle.bekleyen };
 }
 const hedefi = (isin: IsinUrunu, gecis: AdimGecisi, yansiyan: bigint | null): UrunHedefi => urunHedefi(gecis.sayilanlar(isin.sonAdim), yansiyan);

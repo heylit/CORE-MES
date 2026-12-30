@@ -27,7 +27,8 @@ export interface HesaptakiParca { kart: number | null; hal: 'serbest' | 'bekleye
 // olan bekleyendedir. giriste: fasondan bu hâlde dönmüş, giriş kontrolünü bekleyen. acik: teslim alınmadan sayıldığı için eksiye yazılmış.
 // tekKalitede: önceki adımın kararı beklenirken sağlamı da bekler yazılmış sayımlar (eski ürün girişi). net: işin hareketlerine göre burada,
 // atlananNet: buradan sonraki sayılmayan adımlarda (fason, kontrol) kalan; sıfırın altına inebilir. yersizRed: kırmızının, elle alınıp kendi partisi
-// onaylanmış kadarı; hesap onu sağlam bilir, başka partinin reddi yerine geçmez (5635).
+// onaylanmış kadarı; hesap onu sağlam bilir, başka partinin reddi yerine geçmez (5635). Eksi: reddedilmişken kabul
+// edilmiş serbest; hesap onu yazılmış ret bilir (5684).
 export interface StoktakiPay {
   bekleyen: number; serbest: number; yolda: number; uygunsuzlukta: number; giriste: number; red: number; acik: number; tekKalitede: number;
   net: number; atlananNet: number; yersizRed?: number;

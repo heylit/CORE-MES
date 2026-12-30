@@ -260,7 +260,7 @@ async function gecenKarar(db: Db, g: GecenKarar): Promise<string[]> {
     stok.set(h, await stoktaOku(db, h, i, { sahip, gecis, teslimler: teslimler.get(h)!, karantina }));
   }
   const urunHali = haller.find((h) => h.malzemeId === urunun.malzemeNo), urundeki = urunHali === undefined ? undefined : stok.get(urunHali)!.pay;
-  if (ret && sahip.uyeler.length === 1 && urundeki !== undefined && urundeki.red > 0) urundeki.yersizRed = Math.min(urundeki.red, await yersizKirmizi(db, sahip.kok, urunun.malzemeNo!));
+  if (ret && sahip.uyeler.length === 1 && urundeki !== undefined && urundeki.red > 0) urundeki.yersizRed = Math.max(-urundeki.serbest, Math.min(urundeki.red, await yersizKirmizi(db, sahip.kok, urunun.malzemeNo!)));
   gecis.uzlastir(haller.map((h) => ({ adimlar: h.adimlar, ...stoktaDuran(stok.get(h)!.pay) })));
   const once = gecis.yerler();
   await g.isle();
