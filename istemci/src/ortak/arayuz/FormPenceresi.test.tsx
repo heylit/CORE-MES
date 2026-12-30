@@ -80,6 +80,17 @@ describe.each([['düz', false], ['özetli', true]] as const)('FormPenceresi (%s)
     expect(screen.getByRole('dialog', { name: 'Kaydedilmemiş değişiklikler' })).toBeTruthy();
   });
 
+  it('kayıt sürerken Kaydet ve Vazgeç kapalıdır, ikinci basış göndermez', async () => {
+    const kaydet = vi.fn(() => new Promise<unknown>(() => undefined));
+    render(<Sonda kaydet={kaydet} />);
+    const kaydetDugmesi = screen.getByRole<HTMLButtonElement>('button', { name: 'Kaydet' });
+    fireEvent.click(kaydetDugmesi);
+    await waitFor(() => { expect(kaydetDugmesi.disabled).toBe(true); });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Vazgeç' }).disabled).toBe(true);
+    fireEvent.click(kaydetDugmesi);
+    expect(kaydet).toHaveBeenCalledOnce();
+  });
+
   it('sürüm çakışmasında sunucu iletisini ve Kaydı yenile düğmesini gösterir', async () => {
     const govde: HataGovdesi = { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } };
     const yenile = vi.fn();

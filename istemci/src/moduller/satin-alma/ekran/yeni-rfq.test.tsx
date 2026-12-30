@@ -134,6 +134,7 @@ describe('Yeni RFQ (4418 D8)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeni RFQ' }));
     const p = await screen.findByRole('dialog', { name: 'Yeni RFQ' });
     const son = within(p).getByLabelText(/Son cevap tarihi/, { selector: 'input' }) as HTMLInputElement;
+    expect(son.min).toBe(todayStr());
     fireEvent.click(within(p).getByRole('button', { name: '+2 gün' }));
     expect(son.value).toBe(addDays(todayStr(), 2));
     expect(within(p).getByRole('button', { name: '+2 gün' }).getAttribute('aria-pressed')).toBe('true');

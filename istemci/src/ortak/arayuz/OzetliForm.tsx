@@ -39,7 +39,8 @@ const gitAlana = (alan: HTMLElement | null | undefined): void => { alan?.closest
 export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = false, kaydetAdi = 'Kaydet', ekDugme, hataNo = 0, sayfada = false, altta = false, onPaste, children }: {
   ozet: FormOzeti;
   gonder: () => void;
-  vazgec: () => void;
+  // Yoksa düğme çizilmez: pencere çarpıyla kapanır, yazılan taslakta kalır.
+  vazgec?: () => void;
   suruyor?: boolean;
   // Kaydedilemez; nedeni formun üstünde yazar.
   kapali?: boolean;
@@ -56,7 +57,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
   children: ReactNode;
 }) {
   const eksik = kapali ? 0 : ozet.satirlar.filter((x) => satirDurumu(x) === 'eksik').length;
-  const kok = useRef<HTMLFormElement>(null);
+  const kok = useRef<HTMLFormElement>(null), notKimlik = useId();
   // Kayıt sürerken yazılan cevapla birlikte silinirdi: alanlar cevaba kadar kapalıdır, odak dönünce yerine gelir.
   const odak = useRef<Element | null>(null);
   useLayoutEffect(() => {
@@ -75,7 +76,7 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
     <form ref={kok} className={altta ? 'tc-ozf tc-ozf-altta' : 'tc-ozf'} noValidate onSubmit={(o) => { o.preventDefault(); o.stopPropagation(); if (suruyor || kapali) return; odak.current = document.activeElement; gonder(); }} onKeyDown={formTuslari} onPaste={onPaste}>
       <div className="tc-ozf-ana">{children}</div>
       <aside className="tc-ozf-ozet" aria-label="Özet">
-        <div className="tc-ozf-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span>{ozet.not}</span>}</div>
+        <div className="tc-ozf-sonuc" role="status"><small>{ozet.baslik}</small><b>{ozet.sonuc}</b>{ozet.not !== undefined && <span id={notKimlik}>{ozet.not}</span>}</div>
         {ozet.ek}
         <ul>{ozet.satirlar.map((x) => {
           const durum = satirDurumu(x);
@@ -90,9 +91,9 @@ export function OzetliForm({ ozet, gonder, vazgec, suruyor = false, kapali = fal
           );
         })}</ul>
         <div className="tc-ozf-dugmeler">
-          <Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={suruyor} disabled={kapali} title="Ctrl+Enter de kaydeder">{eksik > 0 ? `${kaydetAdi} (${String(eksik)} eksik)` : kaydetAdi}</Dugme>
+          <Dugme tur="birincil" boyut="ana" type="submit" yukleniyor={suruyor} disabled={kapali} aria-describedby={kapali && ozet.not !== undefined ? notKimlik : undefined} title="Ctrl+Enter de kaydeder">{eksik > 0 ? <span>{kaydetAdi} <span className="tc-ozf-eksik">{`(${String(eksik)} eksik)`}</span></span> : kaydetAdi}</Dugme>
           {ekDugme}
-          <Dugme onClick={vazgec} disabled={suruyor}>Vazgeç</Dugme>
+          {vazgec !== undefined && <Dugme onClick={vazgec} disabled={suruyor}>Vazgeç</Dugme>}
         </div>
       </aside>
     </form>
@@ -122,11 +123,13 @@ export function FormBolmesi({ baslik, ozet, dolu, acik, acikYaz, children }: { b
 }
 
 /** Kutu ve yanında sık değerleri. Sekme durağı yalnız kutudur: düğme aynı kutuyu tek dokunuşla doldurur, klavyede yazmak daha kısadır. */
-export function HizliGirdi({ etiket, tarih = false, zorunlu = false, birim, deger, yaz, hazir, hata, ipucu, okunur = false }: {
+export function HizliGirdi({ etiket, tarih = false, zorunlu = false, enAz, birim, deger, yaz, hazir, hata, ipucu, okunur = false }: {
   etiket: string;
   // Değer GGGG-AA-GG tarihidir.
   tarih?: boolean;
   zorunlu?: boolean;
+  // Takvimde bundan önceki günler seçilemez.
+  enAz?: string;
   birim?: string;
   deger: string;
   yaz: (metin: string) => void;
@@ -135,7 +138,7 @@ export function HizliGirdi({ etiket, tarih = false, zorunlu = false, birim, dege
   ipucu?: string;
   okunur?: boolean;
 }) {
-  const kutu = <Girdi etiket={etiket} required={zorunlu} birim={birim} type={tarih ? 'date' : undefined} inputMode={tarih ? undefined : 'decimal'} autoComplete="off" value={deger} readOnly={okunur} hata={hata} ipucu={ipucu} onChange={(o) => { yaz(o.target.value); }} />;
+  const kutu = <Girdi etiket={etiket} required={zorunlu} birim={birim} type={tarih ? 'date' : undefined} min={enAz} inputMode={tarih ? undefined : 'decimal'} autoComplete="off" value={deger} readOnly={okunur} hata={hata} ipucu={ipucu} onChange={(o) => { yaz(o.target.value); }} />;
   if (hazir.length === 0) return kutu;
   return (
     <div className="tc-ozf-hizli" data-tarih={tarih ? '' : undefined}>

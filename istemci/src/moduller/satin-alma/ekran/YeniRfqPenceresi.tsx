@@ -150,7 +150,7 @@ function RfqFormu({ acik, kapat, talep }: Ozellikler) {
             secenekler={adaylar.map((a) => ({ deger: a.id, baslik: `${a.no} · ${a.title} (${String((a.items ?? []).length)} kalem)` }))} />
         </FormHucre>}
         <FormHucre genislik="yarim" git="son-tarih">
-          <HizliGirdi etiket="Son cevap tarihi" tarih zorunlu deger={form.degerler.sonTarih} yaz={(sonTarih) => { form.degistir({ sonTarih }); }} hata={form.hata('sonTarih')}
+          <HizliGirdi etiket="Son cevap tarihi" tarih zorunlu enAz={todayStr()} deger={form.degerler.sonTarih} yaz={(sonTarih) => { form.degistir({ sonTarih }); }} hata={form.hata('sonTarih')}
             hazir={HAZIR_GUN.map((g) => ({ deger: addDays(todayStr(), g), ad: `+${String(g)} gün` }))}
             ipucu={gun !== null && gun >= 0 && !HAZIR_GUN.includes(gun) ? `${String(gun)} gün · ${fmtDate(form.degerler.sonTarih)}` : undefined} />
         </FormHucre>
