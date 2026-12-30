@@ -41,7 +41,7 @@ export async function geriDonenAyirmayiSinirla(db: Db, emirId: number, geriAl: (
     if (fazla > 0n) await sorgular.rezerveAzalt(db, { malzemeId, statuId: null, uretimEmriId: emirId, miktar: bindenMetin(fazla < n ? fazla : n) });
   }
 }
-async function hamIhtiyaclari(db: Db, emirIdler: readonly number[], malzemeId?: number): Promise<{ emirId: number; malzemeId: number; istenen: bigint; ayrilan: bigint }[]> {
+export async function hamIhtiyaclari(db: Db, emirIdler: readonly number[], malzemeId?: number): Promise<{ emirId: number; malzemeId: number; istenen: bigint; ayrilan: bigint }[]> {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, emirIdler);
   const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((x) => x.malzemeNo)))].filter((m) => malzemeId === undefined || m === malzemeId);
   const sonuc: { emirId: number; malzemeId: number; istenen: bigint; ayrilan: bigint }[] = [];

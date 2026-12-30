@@ -118,22 +118,25 @@ for (const lotlu of [true, false]) describe(`stok: ham madde depoya döner, lot 
     assert.equal(oldu(await gonder(i, { kimlik, miktar: '20' })).id, oldu(await gonder(i, { kimlik, miktar: '20' })).id);
     assert.deepEqual((await durum(i)).stok, [duran('depo', 20), duran('istasyon', 25)]);
   });
-  test('K8, K9, K15: işe verme, başka istasyon ve serbest sayılmayan yer bugünkü gibi reddedilir; tipi depo olan istasyon depodur', async () => {
+  test('K8, K9, K15: serbest sayılmayan yer reddedilir, işe verme ve başka istasyon yalnız işin kendi lotuyla geçer; tipi depo olan istasyon depodur', async () => {
     const i = await kur(true);
     const baska = await t.kur({ stok: '0' });
-    const yerler = [baska.konum, await yerAc('hurda'), await yerAc('karantina'), await yerAc('sevkiyat')];
+    // 5594: iş kendi lotunu her istasyona alır; lotsuz malzemede başka işin ayırması durdurur.
+    const iseVerme = async (x: Is, g: Parameters<typeof gonder>[1]): Promise<void> => { const c = await gonder(x, g); if (lotlu) oldu(c); else ayrilmisDer(c); };
+    await iseVerme(await kur(true), { hedef: baska.konum });
+    const yerler = [await yerAc('hurda'), await yerAc('karantina'), await yerAc('sevkiyat')];
     for (const hedef of yerler) {
       const once = await durum(i);
       ayrilmisDer(await gonder(i, { hedef }));
       assert.deepEqual(await durum(i), once);
     }
     oldu(await gonder(i));
-    ayrilmisDer(await gonder(i, { kaynak: i.depo, hedef: i.a.konum }));
+    await iseVerme(i, { kaynak: i.depo, hedef: i.a.konum });
     const j = await kur(true);
     const depoIst = (await t.kur({ stok: '0' })).konum;
     await s().sorgu("UPDATE istasyon SET tip = 'depo' WHERE id = $1", [await istasyonu(depoIst)]);
     oldu(await gonder(j, { hedef: depoIst }));
-    ayrilmisDer(await gonder(j, { kaynak: depoIst, hedef: j.a.konum }));
+    await iseVerme(j, { kaynak: depoIst, hedef: j.a.konum });
   });
   test('K23: tipi depo olan istasyonda adımı olan işe verme iade değildir: ayrılmış ya da başka müşterinin malı o işe geçmez', async () => {
     for (const musterinin of [false, true]) for (const yol of ['gonder', 'istek', 'okut']) {

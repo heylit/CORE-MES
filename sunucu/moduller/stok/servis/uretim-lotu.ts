@@ -25,6 +25,7 @@ import { adimdakiParcaPayi, duranPay, kaynakSatirlari, payAyir, payBol, payGeriK
 import { hatalisizLotOlsun } from './hatali-koruma.ts';
 import { acikHataliTeslimleriKapat, hataliyiYenidenYolla } from './kaliteye-teslim.ts';
 import { donenPayiAyir, donenPayinLotunuKilitle } from './geri-donen.ts';
+import { kapaliIsinHamLotu } from './kendi-lotu.ts';
 import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
@@ -32,7 +33,7 @@ import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from '.
 import { serbestDenetle } from './teslim.ts';
 import { lotReddiniKaldir } from './lot-reddi.ts';
 import { birlesmeSahipEngeli, sahibiDevral } from './parti-sahibi.ts';
-import { adimBilgisi, adimGirdiPayi, kullanilabilirStatu, rezerveDegistir, rezerveyiAsmasin } from './uretim.ts';
+import { adimBilgisi, adimGirdiPayi, kullanilabilirStatu, lotTasimasiniKilitle, rezerveDegistir, rezerveyiAsmasin } from './uretim.ts';
 
 // 4620 D1: Stok Merkezi > Üretim lotları listesi. Sayfalama D6'da (birleştirme ve süzgeçle); şimdilik en yeni lotlar sınırla.
 export const URETIM_LOTLARI_SINIRI = 500;
@@ -130,10 +131,13 @@ async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konu
   const e = await uretimEmriOzeti(db, p.uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   const miktar = bindenMetin(p.miktar);
+  // Kaynak kapanmış işin lotuysa (5594) yeni lot onun mal kabul lotunu taşır; rota ve revizyon bu emrindir.
+  const eski = p.partiId === null ? null : await sorgular.partininUretimLotu(db, p.partiId);
+  const tedarikPartisi = eski === null ? p.partiId : (await sorgular.refakatPartisiBul(db, eski.id))!.partiId;
   const lotNo = await numaraAl(db, 'stok.uretim-lotu-no', { varMi: (no) => sorgular.uretimLotuNoVarMi(db, no) });
   const mamulRevizyonu = e.parcaRevizyonKodu ?? (e.malzemeNo === null ? null : await partiRevizyonu(db, e.malzemeNo));
   const id = await sorgular.uretimLotuAc(db, {
-    lotNo, uretimEmriId: p.uretimEmriId, malzemeId: p.malzemeId, partiId: p.partiId, kisiId, adet: await kartAdedi(db, p.uretimEmriId, p.malzemeId, miktar),
+    lotNo, uretimEmriId: p.uretimEmriId, malzemeId: p.malzemeId, partiId: tedarikPartisi, kisiId, adet: await kartAdedi(db, p.uretimEmriId, p.malzemeId, miktar),
     rotaRevizyonuId: e.kaynakRotaRevizyonId, mamulRevizyonu, toplamaAdimiId: p.adimId,
   });
   if (id === null) throw cakisma('Bu hazırlık adımı bu emre zaten lot doğurdu.');
@@ -142,6 +146,7 @@ async function lotDogur(db: Db, kisiId: number, p: { adimId: number | null; konu
     lotPartisi = await sorgular.lotPartisiAc(db, { malzemeId: p.malzemeId, uretimEmriId: p.uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, p.malzemeId) });
     await lotaDevret(db, kisiId, { malzemeId: p.malzemeId, konumId: p.konumId, kaynakParti: p.partiId, hedefParti: lotPartisi, miktar, uretimEmriId: p.uretimEmriId, lotNo });
   }
+  if (eski !== null) await sorgular.soyYaz(db, { ustId: eski.id, altId: id, tur: 'devir', miktar, kisiId });
   await rezerveDegistir(db, { malzemeId: p.malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, fark: -p.miktar });
   return { id, lotNo, uretimEmriId: p.uretimEmriId, malzemeId: p.malzemeId, miktar, lotPartisi };
 }
@@ -154,8 +159,8 @@ export async function verisLotDogurur(db: Db, kisiId: number, v: Veris): Promise
   if (v.uretimEmriId === null || v.statuId !== null || v.kalite !== 'serbest') return false;
   const emir = await uretimEmriOzeti(db, v.uretimEmriId);
   if (emir === null || emir.durum === 'bitti' || emir.durum === 'iptal') return false;
-  if (v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null) return false;
   if (!(await lotluMalzemeMi(db, v.malzemeId))) return false;
+  if (v.partiId !== null && ((await sorgular.partiBul(db, v.partiId))?.uretimEmriId ?? null) !== null && await kapaliIsinHamLotu(db, v) === null) return false;
   await sorgular.emirLotKilidi(db, v.uretimEmriId);
   return emirAkisiniBaslat(db, kisiId, v.uretimEmriId);
 }
@@ -178,8 +183,9 @@ export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; mal
 // bölünür, depodaki lot doğar. null: bugünkü numarasız kart yolu. Kilit için stok satırından önce çağrılan `verisHazirla` sonucu verilir.
 export type VerisHazirligi = { tur: 'lot'; lot: RefakatPartisiHam; partiId: number } | { tur: 'dogum' } | null;
 export async function verisHazirla(db: Db, kisiId: number, v: Veris): Promise<VerisHazirligi> {
+  await lotTasimasiniKilitle(db, v);
   await emriStoktanOnceKilitle(db, v.uretimEmriId);
-  const lotId = await hammaddeLotuKarti(db, v);
+  const lotId = await kapaliIsinHamLotu(db, v) === null ? await hammaddeLotuKarti(db, v) : null;
   if (lotId !== null) {
     const partiId = await lotTeslimPartisi(db, lotId, { malzemeId: v.malzemeId, partiId: undefined, uretimEmriId: v.uretimEmriId });
     return { tur: 'lot', lot: (await sorgular.refakatPartisiBul(db, lotId))!, partiId };
@@ -199,6 +205,7 @@ export async function sepetteDogur(
 ): Promise<{ id: number; partiId: number } | null> {
   if (satir.kaynakKonumId === null || satir.partiId === null) return null;
   const v: Veris = { uretimEmriId: g.uretimEmriId, malzemeId: satir.malzemeId, partiId: satir.partiId, statuId: null, kalite: 'serbest', konumId: satir.kaynakKonumId, miktar: binde(satir.miktar) };
+  await lotTasimasiniKilitle(db, v);
   if (!(await verisLotDogurur(db, kisiId, v))) return null;
   const recete = await receteDenetimi(db, g.uretimEmriId, satir.malzemeId);
   if (recete !== null && recete.kip !== 'durdur' && g.receteDisiOnay !== true) throw cakisma(recete.metin, { receteDisi: true });

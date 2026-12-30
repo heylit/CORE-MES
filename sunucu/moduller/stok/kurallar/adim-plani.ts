@@ -933,6 +933,30 @@ export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigi
   return istenen < serbest ? istenen : serbest;
 }
 
+// 5594: açık işin lotlarında duran ham maddenin başka işe ayrılamayan kısmı: hâlâ gereken, işe zaten ayrılmış ya da firmada duran düşülmüş.
+export function korunanMiktar(g: { lotta: bigint; gereken: bigint; ayrilan: bigint; firmada: bigint }): bigint {
+  const gereken = g.gereken - (g.ayrilan > g.firmada ? g.ayrilan : g.firmada);
+  if (gereken <= 0n) return 0n;
+  return g.lotta < gereken ? g.lotta : gereken;
+}
+// Karşılıksız kalan ayırma, ayırma sırasının tersiyle düşer: en son ayrılacak iş ilk bırakır. bizden: müşterinin işlerinden, onun kendi partisi
+// yetmediği için bizimkinden karşılanan; kendi partisinden karşılanan ayırma düşmez, düşse eksik kapanmazdı (5459).
+export function ayirmadanDus<T extends { miktar: bigint; musteri?: number | null }>(sirali: readonly T[], eksik: bigint, bizden: ReadonlyMap<number, bigint> = new Map()): T[] {
+  const dusen: T[] = [];
+  const pay = new Map(bizden);
+  let kalan = eksik;
+  for (const x of [...sirali].reverse()) {
+    const sinir = x.musteri == null ? undefined : pay.get(x.musteri);
+    const istenen = sinir !== undefined && sinir < x.miktar ? sinir : x.miktar;
+    const miktar = istenen < kalan ? istenen : kalan;
+    if (miktar <= 0n) continue;
+    dusen.push({ ...x, miktar });
+    if (sinir !== undefined) pay.set(x.musteri!, sinir - miktar);
+    kalan -= miktar;
+  }
+  return dusen;
+}
+
 // Fason gönderimi eksik gitti mi: istasyonda yeterli parça yoksa olan kadar taşınır (reddedilmez); beklenenden az taşınmışsa eksiktir.
 export const fasonGonderimiEksikMi = (beklenen: bigint, tasinan: bigint): boolean => beklenen > 0n && tasinan < beklenen;
 
