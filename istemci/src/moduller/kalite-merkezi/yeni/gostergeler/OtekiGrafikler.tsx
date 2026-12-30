@@ -55,7 +55,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
         <Kutucuk ton={oranTonu(g.ilkGecis)} deger={g.ilkGecis === null ? YOK : `%${g.ilkGecis}`} baslik="İlk geçiş oranı" alt={`Son 30 gün, ${g.ilkGecisSayisi} muayene`} />
         <Kutucuk ton={oranTonu(g.lotKabul)} deger={g.lotKabul === null ? YOK : `%${g.lotKabul}`} baslik="Lot kabul oranı" alt={`Son 90 gün, ${g.lotSayisi} lot`} />
         <Kutucuk ton={ppmTonu(g.ppm.toplam)} deger={sayiMetni(g.ppm.toplam)} baslik="Tedarikçi PPM" alt={`${sayiMetni(g.ppm.b)} uygunsuz / ${sayiMetni(g.ppm.r)} alınan, 90 gün`} />
-        <Kutucuk ton={g.karantinaTonu} deger={String(g.karantinaSayisi)} baslik="Kalite kararı bekleyen" alt={`${sayiMetni(g.karantinaMiktari)} adet ürün`} />
+        <Kutucuk ton={g.karantinaTonu} deger={String(g.karantinaSayisi)} baslik="Karantinada bekleyen lot" alt={`${sayiMetni(g.karantinaMiktari)} adet ürün`} />
         <Kutucuk ton={g.gecersizCihaz ? 'kotu' : g.yaklasanCihaz ? 'uyari' : 'iyi'} deger={String(g.gecersizCihaz)} baslik="Geçersiz cihaz" alt={`${g.yaklasanCihaz} cihaz 30 gün içinde`} />
       </section>
       <Panel baslik="Kalite kapıları" alt="Son 90 gün. Bir kapıda ret birikmesi, önceki kapının hatayı yakalayamadığını gösterir.">
@@ -130,7 +130,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
             })} />
             : <VeriYok>Uygunsuzluk kaydı eklendiğinde dağılım oluşur.</VeriYok>}
         </Panel>
-        <Panel baslik="Süreç yeteneği uyarıları" alt="Cpk 1,33 altındaki karakteristikler (en az 10 ölçüm)">
+        <Panel baslik="Süreç yeteneği uyarıları" alt="Cpk 1,33 altındaki ölçüler (en az 10 ölçüm)">
           {g.yetenekUyarilari.length
             ? (
               <ul className="tc-km4-liste">
@@ -143,7 +143,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
                 ))}
               </ul>
             )
-            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Ölçülen karakteristikler yetenekli.' : 'Emir ölçümlerinin yeteneği Ölçüm analizi sayfasındadır.'}</p>}
+            : <p className="tc-km4-veri-yok"><b>Uyarı yok</b><br />{g.olculenVar ? 'Yeterli ölçümü olan ölçülerin yeteneği uygun.' : 'Emir ölçümlerinin yeteneği Ölçüm analizi sayfasındadır.'}</p>}
         </Panel>
         <Panel baslik="Önümüzdeki 6 ayın kalibrasyon yükü" alt="Süresi dolanlar ilk sütunda; laboratuvar planlaması ve bütçe için">
           {veri.dev.length
@@ -172,7 +172,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
           {veri.sup.length
             ? <Grafik etiket="Tedarikçi kaynaklı uygunsuzluk" boy="uzun" anahtar={JSON.stringify(ncrSirasi.map((s) => [s.ad, s.ncrSayisi]))} kur={(r) => ({
                 type: 'bar',
-                data: { labels: ncrSirasi.map((s) => s.ad ?? s._id), datasets: [{ label: 'NCR', data: ncrSirasi.map((s) => s.ncrSayisi), backgroundColor: ncrSirasi.map((s) => (s.ncrSayisi >= 3 ? r('kirmizi') : r('celik'))) }] },
+                data: { labels: ncrSirasi.map((s) => s.ad ?? s._id), datasets: [{ label: 'Uygunsuzluk', data: ncrSirasi.map((s) => s.ncrSayisi), backgroundColor: ncrSirasi.map((s) => (s.ncrSayisi >= 3 ? r('kirmizi') : r('celik'))) }] },
                 options: { indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } }, plugins: { legend: { display: false } } },
               })} />
             : <VeriYok />}

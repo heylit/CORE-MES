@@ -31,13 +31,13 @@ const Bitis = ({ s }: { s: Tedarikci }) => (s.sertBitis ? <span className={s.ser
 const SUTUNLAR: readonly Sutun<KarneSatiri>[] = [
   { anahtar: 'ad', baslik: 'Tedarikçi', sabit: 'sol', csv: (k) => [k.s.kod, k.s.ad].filter(Boolean).join(' '), hucre: (k) => <Iki ust={<strong>{adi(k)}</strong>} alt={[k.s.kod, k.s.kategori].filter(Boolean).join(' · ')} /> },
   { anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (k) => k.sinif, hucre: (k) => k.sinif && <Rozet ton={SINIF_TONU[k.sinif]}>{k.sinif}</Rozet> },
+  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk">{k.risk.join('; ')}</span> : null) },
   { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.kaliteSkor ?? null, csv: (k) => k.s.kaliteSkor ?? null, hucre: (k) => k.s.kaliteSkor ?? null },
   { anahtar: 'teslimat', baslik: 'Teslimat', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.teslimatSkor ?? null, csv: (k) => k.s.teslimatSkor ?? null, hucre: (k) => k.s.teslimatSkor ?? null },
   { anahtar: 'ppm', baslik: 'PPM (90 gün)', hizala: 'sag', mono: true, siraDegeri: (k) => k.ppm, csv: (k) => k.ppm, hucre: (k) => (k.ppm === null ? null : sayiMetni(k.ppm)) },
   { anahtar: 'uygunsuzluk', baslik: 'Uygunsuzluk (12 ay)', hizala: 'sag', mono: true, siraDegeri: (k) => k.uygunsuzluk, csv: (k) => k.uygunsuzluk, hucre: (k) => k.uygunsuzluk },
   { anahtar: 'sertifika', baslik: 'Sertifika bitişi', siraDegeri: (k) => k.s.sertBitis || null, suzgecMetni: (k) => (k.s.sertBitis ? trd(k.s.sertBitis) : ''), csv: (k) => [sertifikalar(k), k.s.sertBitis].filter(Boolean).join(' '), hucre: (k) => (k.s.sertBitis || sertifikalar(k) ? <Iki ust={<Bitis s={k.s} />} alt={sertifikalar(k)} /> : null) },
   { anahtar: 'durum', baslik: 'Değerlendirme', kirilmaz: true, csv: (k) => (k.durum === null ? null : TD_DURUM_ADLARI[k.durum]), hucre: (k) => k.durum && <Rozet ton={durumTonu(k.durum)}>{TD_DURUM_ADLARI[k.durum]}</Rozet> },
-  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk">{k.risk.join('; ')}</span> : null) },
 ];
 const kisa: KisaTarif<KarneSatiri> = (k, sutun) => ({
   baslik: kisaParca(adi(k), 'ad'), rozet: k.sinif === null ? null : sutun('sinif'), alt: [k.s.kod ? kisaParca(k.s.kod, 'ad') : null, k.s.kategori ? kisaParca(k.s.kategori, 'ad') : null],
@@ -110,8 +110,8 @@ export function TedarikciKarnesi({ veri, yetki, gecis, gecisTamam }: EkranOzelli
       {k && form === null && (
         <Pencere acik tur="yan" baslik={adi(k)} altBaslik={[k.s.kod, k.s.kategori].filter(Boolean).join(' · ')} yaziSorusu={false} kapat={() => { acikYaz(null); }}
           alt={<>
-            {yetki.silebilir('sup') && <Dugme tur="tehlike" simge="trash" onClick={() => { silinecekYaz(k.s); }}>Sil</Dugme>}
-            {yazabilir && <Dugme simge="edit" onClick={() => { formYaz(k.s._id); }}>Düzenle</Dugme>}
+            {yetki.silebilir('sup') && <Dugme simge="trash" onClick={() => { silinecekYaz(k.s); }}>Sil</Dugme>}
+            {yazabilir && <Dugme tur="birincil" simge="edit" onClick={() => { formYaz(k.s._id); }}>Düzenle</Dugme>}
             <Dugme onClick={() => { acikYaz(null); }}>Kapat</Dugme>
           </>}>
           <div className="tc-km-u-kart">
