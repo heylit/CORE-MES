@@ -132,6 +132,21 @@ describe('Son durum hücresi (5656)', () => {
     expect(satir).not.toHaveBeenCalled();
   });
 
+  it('Temizle metinsiz kayıt gönderir, emirde nedeni de kaldırır; temizlenmiş notta ve notsuz emirde kapalıdır', async () => {
+    const BOS: SonDurum = { id: 4, metin: null, etiket: null, kisiAdi: 'ORN-Kişi', zaman: ZAMAN };
+    const EMIR_UCU = '/uretim-emirleri/1/son-durum';
+    const { posts } = kur(
+      <><SonDurumHucresi emirId={1} emirNo="UE-1" isEmriId={null} sonDurum={{ ...NOT, etiket: 'malzeme' }} yazilir /><SonDurumHucresi emirId={2} emirNo="UE-2" isEmriId={null} sonDurum={BOS} yazilir /></>,
+      { [`GET ${EMIR_UCU}`]: () => json(200, { kayitlar: [NOT] }), 'GET /uretim-emirleri/2/son-durum': () => json(200, { kayitlar: [BOS] }), [`POST ${EMIR_UCU}`]: () => json(200, { kayitlar: [] }) },
+    );
+    fireEvent.click(await dugme(/^UE-1: son durum Malzeme|^UE-1: son durum .*Takım yarın/));
+    fireEvent.click(await dugme(/^Temizle$/));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(posts().map((p) => [p.yol, p.govde])).toEqual([[EMIR_UCU, { metin: null, etiket: null, oncekiId: 3 }]]);
+    fireEvent.click(await dugme(/^UE-2: /));
+    expect((await dugme(/^Temizle$/) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('yetkisiz kişi notu ve geçmişi okur, not yoksa hücre boştur', async () => {
     kur(<><SonDurumHucresi emirId={1} emirNo="UE-1" isEmriId={12} sonDurum={NOT} yazilir={false} /><SonDurumHucresi emirId={2} emirNo="UE-2" isEmriId={null} sonDurum={null} yazilir={false} /></>,
       { [`GET ${UC}`]: () => json(200, { kayitlar: [NOT] }) });

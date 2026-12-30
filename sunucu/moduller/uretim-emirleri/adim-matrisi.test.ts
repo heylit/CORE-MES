@@ -268,6 +268,17 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
     assert.match(c.govde.kalemler[0]?.neden ?? '', /bitti/);
   });
 
+  test('kimliği istenen deneme işaretli emir ve arşivdeki emir matriste gelmez', async () => {
+    const [acik, deneme, arsivli] = [await ac(), await ac(), await ac()];
+    const istenen = async () => (await matris('planlama_proje', [acik.id, deneme.id, arsivli.id])).emirler.map((x) => x.emirId).sort((a, b) => a - b);
+    assert.deepEqual(await istenen(), [acik.id, deneme.id, arsivli.id]);
+    await o().sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme.id), yoneticiId]);
+    assert.deepEqual(await istenen(), [acik.id, arsivli.id]);
+    // Şema gereği arşivdeki emrin malzeme bağı yoktur (uretim_emri_arsiv_adimsiz).
+    await o().sahip.sorgu("UPDATE uretim_emri SET arsiv = true, malzeme_no = NULL, kaynak_rota_revizyonu_id = NULL WHERE id = $1", [arsivli.id]);
+    assert.deepEqual(await istenen(), [acik.id]);
+  });
+
   test('3738: matris okuması adım başına hazırlık maddelerini ve elle değeri verir; Adım Durumu okumasıyla aynıdır', async () => {
     const { id, ie } = await ac();
     const [ie1 = 0] = ie;

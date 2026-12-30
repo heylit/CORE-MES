@@ -126,6 +126,38 @@ describe('Listeden toplu durum yazma (3604, 5655)', () => {
     expect(posts(istekler)[0]?.govde).toEqual({ kalemler: [{ emirId: 1, isEmriId: 13, statu: null, not: null, sistemStatusu: 'onceki' }], calisanOnay: false });
   });
 
+  it('aramayla listeden düşen satırın adımı seçili kalmaz, "Tümünü seç" ve "Operasyonu seç" onu almaz', async () => {
+    const istekler = await kur();
+    emriSec(2);
+    expect(screen.getByText('2 adım seçili')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Emirlerde ara' }), { target: { value: 'UE-1' } });
+    await waitFor(() => { expect(screen.queryByText('UE-2')).toBeNull(); });
+    expect(screen.getByText('0 adım seçili')).toBeTruthy();
+    yaz('Operasyonu seç', '20');
+    expect(screen.getByText('1 adım seçili')).toBeTruthy();
+    bas('Seçimi temizle');
+    bas('Tümünü seç (3)');
+    yaz('Elle durum', 'talep');
+    bas('3 adıma yaz');
+    fireEvent.click(within(await onay()).getByRole('button', { name: /adıma yaz$/ }));
+    await waitFor(() => { expect(posts(istekler)).toHaveLength(1); });
+    expect((posts(istekler)[0]?.govde as StatuTopluGovdesi).kalemler.every((k) => k.emirId === 1)).toBe(true);
+  });
+
+  it('biten emrin adımı hiçbir yoldan seçilmez: kutusu, adımı, "Tümünü seç" ve "Operasyonu seç"', async () => {
+    await kur([emir(1, [adim(11, 10, 'bitti'), adim(12, 20, 'baslayabilir')]), emir(2, [adim(21, 10, 'baslayabilir'), adim(22, 20, 'onceki')], 'bitti')]);
+    expect((screen.getByRole('checkbox', { name: 'UE-2: bütün adımlarını seç' }) as HTMLInputElement).disabled).toBe(true);
+    emriSec(2);
+    await adimaBas(2, 20);
+    expect(screen.getByText('0 adım seçili')).toBeTruthy();
+    yaz('Operasyonu seç', '20');
+    expect(screen.getByText('1 adım seçili')).toBeTruthy();
+    bas('Seçimi temizle');
+    bas('Tümünü seç (2)');
+    expect(screen.getByText('2 adım seçili')).toBeTruthy();
+    expect((await adimi(2, 10)).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('elle durumu olmayan adım Otomatiğe dön sayımında atlanır', async () => {
     await kur();
     emriSec(1);
