@@ -2,6 +2,7 @@ import { useMemo, type MutableRefObject } from 'react';
 import { Dugme, kisaParca, Rozet, Tablo, useIzgaraListesi, type KisaTarif, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { trd } from '../bicim.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { bugun } from '../kurallar.ts';
 import { Iki } from '../uygunsuzluk/ortak.tsx';
 import { gecikti, KATEGORILER, suzgecAdi, suzgeceUyar, SUZGECLER, suzgecOku, type IsGrubu, type SiralananIs, type Suzgec } from './kategoriler.ts';
@@ -76,6 +77,7 @@ interface Ozellikler {
   ac: (anahtar: string) => void;
 }
 export function IsListesi({ satirlar: hepsi, bilinmeyen, durum, suzgec, suzgecYaz, ara, araYaz, gorunen, ac }: Ozellikler) {
+  const menu = useKmMenusu();
   const simdi = bugun();
   const kume = useMemo(() => sutunlariKur(simdi), [simdi]);
   const kisa = useMemo(() => kisaKur(simdi), [simdi]);
@@ -101,7 +103,7 @@ export function IsListesi({ satirlar: hepsi, bilinmeyen, durum, suzgec, suzgecYa
           etiket: 'İş türü', secili: suzgec, sec: (d) => { suzgecYaz(suzgecOku(d)); },
           secenekler: SUZGECLER.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: sayili(s) ? `${suzgecAdi(s)} ${String(sayi(s))}` : suzgecAdi(s) })),
         },
-        gorunum: l.gorunum, csv: { ad: `kalite-isleri-${simdi}` },
+        gorunum: l.gorunum, csv: { ad: `kalite-isleri-${simdi}` }, secenekler: menu,
       }}
       bosMesaj={bosMesaj}
       bosEylem={(

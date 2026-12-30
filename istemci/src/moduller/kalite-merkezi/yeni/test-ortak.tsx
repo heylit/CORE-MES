@@ -233,3 +233,9 @@ export async function isSatiri(metin: string | RegExp = ''): Promise<HTMLElement
   });
 }
 export async function isAc(metin: string | RegExp = ''): Promise<void> { fireEvent.click(await isSatiri(metin)); }
+
+// Karnede satır tedarikçinin penceresini açar; form oradaki "Düzenle"dedir.
+export async function tedarikciDuzenle(ad: string, acik = false): Promise<void> {
+  if (!acik) fireEvent.click(await screen.findByText(ad));
+  fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' }));
+}

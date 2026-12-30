@@ -28,7 +28,7 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
 
   it('yalnız okuyana Yeni menüsü çıkmaz', async () => {
     kmAc('', OKUYAN);
-    expect(await screen.findByRole('button', { name: 'Büyük yazı' })).toBeTruthy();
+    expect(await screen.findByTitle('Tablo seçenekleri')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     expect(await screen.findByRole('dialog', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
     cleanup();
     kmAc('uygunsuzluklar?yeni=1', OKUYAN);
-    expect(await screen.findByRole('button', { name: 'Büyük yazı' })).toBeTruthy();
+    expect(await screen.findByTitle('Tablo seçenekleri')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { kayitYazmalari, kmAc, MUHENDIS } from '../test-ortak.tsx';
-import { firmaKimligi, firmaSecenekleri } from './index.tsx';
+import { kayitYazmalari, kmAc, MUHENDIS, tedarikciDuzenle } from '../test-ortak.tsx';
+import { firmaKimligi, firmaSecenekleri } from './TedarikciFormu.tsx';
 
 // 236 a: tedarikçi kaydı Müşteri-Tedarikçi firmasına `firmaId` ile bağlanır; eski çerçevedeki seçicinin yeni ekrandaki yeri. Veri uydurmadır.
 // jsdom tuval çizmez; ekrandaki grafik kurulmaz.
@@ -40,7 +40,7 @@ describe('tedarikçi firma seçicisi', () => {
   it('düzenlemede seçilen firma kayda yazılır', async () => {
     const { yazmalar } = kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
     firmaUcu(firmalarCevabi);
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     const secici = await screen.findByLabelText(/Bağlı firma/);
     fireEvent.change(secici, { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
@@ -52,7 +52,7 @@ describe('tedarikçi firma seçicisi', () => {
     for (const firmaId of [7, 42]) {
       const { yazmalar } = kmAc('tedarikciler', MUHENDIS, { sup: [{ ...TED, firmaId }] });
       firmaUcu(firmalarCevabi);
-      fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+      await tedarikciDuzenle(TED.ad);
       expect((await screen.findByLabelText<HTMLSelectElement>(/Bağlı firma/)).value).toBe(String(firmaId));
       fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
       await waitFor(() => expect(kaydedilen(yazmalar)).toBeDefined());
@@ -65,7 +65,7 @@ describe('tedarikçi firma seçicisi', () => {
   it('liste açılamazsa alan çıkmaz, kayıttaki bağ olduğu gibi gider', async () => {
     const { yazmalar } = kmAc('tedarikciler', MUHENDIS, { sup: [{ ...TED, firmaId: 7 }] });
     const uc = firmaUcu(() => new Response(JSON.stringify({ kod: 'YETKI', mesaj: 'yetki yok' }), { status: 403 }));
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await waitFor(() => expect(uc.mock.calls.some(([a]) => String(a).endsWith('/tedarikci-firmalari'))).toBe(true));
     expect(screen.queryByLabelText(/Bağlı firma/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));

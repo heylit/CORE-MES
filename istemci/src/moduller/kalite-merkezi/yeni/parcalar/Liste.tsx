@@ -4,6 +4,7 @@ import type { PpapDosyaOzeti } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts
 import { Dugme, kayitIziSutunu, kisaParca, Rozet, Tablo, useIzgaraListesi, type KisaTarif, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { rozetTonu, trd } from '../bicim.ts';
 import { sonucTonu, type ParcaOzeti } from '../kurallar.ts';
 import { PSW_ADI } from '../ppap/ppap-kurallari.ts';
@@ -47,6 +48,7 @@ const kisa: KisaTarif<ParcaSatiri> = (p, sutun) => ({
 
 interface Ozellikler { satirlar: readonly ParcaSatiri[]; bilinmeyen: ReadonlySet<ParcaSuzgeci>; bosEk?: ReactNode; ac: (p: ParcaSatiri) => void }
 export function ParcaListesi({ satirlar: hepsi, bilinmeyen, bosEk, ac }: Ozellikler) {
+  const menu = useKmMenusu();
   const [adres, adresYaz] = useSearchParams();
   const suzgec = parcaSuzgeciOku(adres.get('suzgec'));
   const suzgecYaz = (s: ParcaSuzgeci) => { adresYaz((p) => { const y = new URLSearchParams(p); if (s === 'tumu') y.delete('suzgec'); else y.set('suzgec', s); return y; }); };
@@ -68,7 +70,7 @@ export function ParcaListesi({ satirlar: hepsi, bilinmeyen, bosEk, ac }: Ozellik
           etiket: 'Durum', secili: suzgec, sec: (d) => { suzgecYaz(parcaSuzgeciOku(d)); },
           secenekler: PARCA_SUZGECLERI.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: bilinmeyen.has(s) ? PARCA_SUZGEC_ADI[s] : `${PARCA_SUZGEC_ADI[s]} ${String(sayi(s))}` })),
         },
-        gorunum: l.gorunum, csv: { ad: 'kalite-parcalari' },
+        gorunum: l.gorunum, csv: { ad: 'kalite-parcalari' }, secenekler: menu,
       }}
       bosMesaj={hepsi.length === 0 ? 'Henüz parça yok. Aktif mamul ve yarı mamul kartları ile kalite kaydı olan parçalar burada kendiliğinden görünür.' : aranan ? `“${ara.trim()}” için ${suzgec === 'tumu' ? '' : `${PARCA_SUZGEC_ADI[suzgec]} süzgecinde `}parça yok.` : 'Bu süzgeçte parça yok.'}
       bosEylem={(

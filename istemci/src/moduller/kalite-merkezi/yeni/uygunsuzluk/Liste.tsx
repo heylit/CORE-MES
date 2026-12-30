@@ -5,6 +5,7 @@ import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { trd } from '../bicim.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { bugun } from '../kurallar.ts';
 import type { KmKayit } from '../tipler.ts';
 import {
@@ -65,6 +66,7 @@ export const olayKisa = (simdi: string): KisaTarif<Olay> => (o, sutun) => {
 };
 
 export function UygunsuzlukListesi({ olaylar, kirmizi, ac }: { olaylar: readonly Olay[]; kirmizi: ReadonlyMap<string, string>; ac: (o: Olay) => void }) {
+  const menu = useKmMenusu();
   const [adres, adresYaz] = useSearchParams();
   const suzgec = olaySuzgeciOku(adres.get('suzgec'));
   const suzgecYaz = (s: OlaySuzgeci) => { adresYaz((p) => { const y = new URLSearchParams(p); if (s === 'acik') y.delete('suzgec'); else y.set('suzgec', s); return y; }); };
@@ -91,6 +93,7 @@ export function UygunsuzlukListesi({ olaylar, kirmizi, ac }: { olaylar: readonly
           { anahtar: 'ncr-csv', baslik: 'Uygunsuzluk kayıtları (CSV)', simge: 'download', sec: () => { indir('ncr', NCR_CSV, l.satirlar.flatMap((o) => (o.ncr ? [o.ncr] : []))); } },
           { anahtar: 'dof-csv', baslik: 'DÖF kayıtları (CSV)', simge: 'download', sec: () => { indir('capa', DOF_CSV, l.satirlar.flatMap((o) => o.dofler)); } },
           { anahtar: 'vir-csv', baslik: 'Müşteri onayı kayıtları (CSV)', simge: 'download', sec: () => { indir('vir', VIR_CSV, l.satirlar.flatMap((o) => o.virler)); } },
+          ...menu,
         ],
       }}
       bosMesaj={olaylar.length === 0 ? 'Henüz uygunsuzluk kaydı yok.' : aranan ? `“${ara.trim()}” için ${SUZGEC_ADI[suzgec]} süzgecinde kayıt yok.` : 'Bu süzgeçte kayıt yok.'}

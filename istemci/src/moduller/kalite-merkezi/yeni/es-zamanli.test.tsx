@@ -5,7 +5,7 @@ import { YENILE_ILETISI } from '../../../ortak/arayuz/KayitHatasi.tsx';
 import { taslakOku } from './AdimliForm.tsx';
 import { lotAnahtari } from './aql.ts';
 import { cizilsin, surumluSunucu, type SurumluSunucu } from './surumlu-sunucu-test-ortak.ts';
-import { kmAc, kmBildirimDuzenle, kmKayitIslemi, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
+import { kmAc, kmBildirimDuzenle, kmKayitIslemi, tedarikciDuzenle, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
 import { KM_SORGU_ANAHTARI } from './veri.ts';
 
 // Aynı kaydı iki kişi açar: ikinci Kaydet ilkinin yazdığını silmemelidir. Veri uydurmadır.
@@ -38,7 +38,7 @@ const FORMLAR: Form[] = [
   { ad: 'VIR', gorunum: 'vir?ac=v1', kol: 'vir', kayit: VIR, ek: { ncr: [NCR] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'proje' },
   { ad: 'muayene', gorunum: 'muayeneler?ac=i1', kol: 'insp', kayit: { _id: 'i1', no: 'MUA-2026-0001', tarih: '2026-10-01', tur: 'Final', parcaNo: 'ORN-P-1', rev: 'A', muayeneci: 'ORN', sonuc: 'Devam ediyor', chars: [{ balon: '1', ad: 'ORN görünüş', tip: 'Nitel', olcum: 'Uygun' }] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'lot' },
   { ad: 'lot', gorunum: 'lot-kabul?ac=l1', kol: 'lot', kayit: { _id: 'l1', no: 'LOT-2026-0001', tarih: '2026-10-01', parcaNo: 'ORN-P-1', N: 100, seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5', bKr: 0, bMj: 0, bMn: 0, muayeneci: 'ORN' }, alan: /^Parça no/, k: 'parcaNo', oteki: 'not' },
-  { ad: 'tedarikçi', gorunum: 'tedarikciler?ac=s1', kol: 'sup', kayit: { _id: 's1', kod: 'ORN-T1', ad: 'ORN firma', onay: 'Onaylı' }, alan: /^Firma adı/, k: 'ad', oteki: 'irtibat' },
+  { ad: 'tedarikçi', gorunum: 'tedarikciler?ac=s1', kol: 'sup', kayit: { _id: 's1', kod: 'ORN-T1', ad: 'ORN firma', onay: 'Onaylı' }, alan: /^Firma adı/, k: 'ad', oteki: 'irtibat', ac: () => tedarikciDuzenle('ORN firma', true) },
   { ad: 'form kaydı', gorunum: 'formlar', kol: 'frm', kayit: FRM, alan: /^Alan \/ bölüm/, k: 'bolum', oteki: 'emir', ac: () => satirDugmesi('ORN Dolduran', /Düzenle/) },
   { ad: 'form tasarımı', gorunum: 'formlar', kol: 'tpl', kayit: TPL, alan: /^Form adı/, k: 'ad', oteki: 'ne', ac: async () => {
     fireEvent.click(within((await screen.findByText('KF-08', { selector: '.tc-km3-kart-ust span' })).closest('article')!).getByRole('button', { name: /Düzenle/ }));
@@ -230,7 +230,7 @@ describe('Sürüm kaydın içeriği değildir', () => {
   it('K15 tedarikçi: listenin hesapladığı alanlar kayda yazılmaz', async () => {
     const kayit = { _id: 's1', kod: 'ORN-T1', ad: 'ORN firma', onay: 'Onaylı' };
     const { s } = kur('tedarikciler', { sup: [kayit], ncr: [{ ...NCR, tedarikci: 's1' }] });
-    await satirDugmesi('ORN firma', /Düzenle/);
+    await tedarikciDuzenle('ORN firma');
     fireEvent.change(await screen.findByLabelText(/^Firma adı/), { target: { value: 'ORN yeni ad' } });
     kaydet();
     await waitFor(() => { expect(s.yazmalar('sup')).toHaveLength(1); });

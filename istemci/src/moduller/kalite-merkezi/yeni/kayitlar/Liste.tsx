@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dugme, kayitIziSutunu, kisaParca, Rozet, Tablo, useIzgaraListesi, type KisaTarif, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { trd } from '../bicim.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { bugun } from '../kurallar.ts';
 import { Iki } from '../uygunsuzluk/ortak.tsx';
 import { araKayitlarda, SUZGEC_ADI, SUZGECLER, suzgecOku, TUR_ADI, uyarMi, type KaliteKaydi, type Suzgec } from './satirlar.ts';
@@ -30,6 +31,7 @@ interface Ozellikler {
   kayitlar: readonly KaliteKaydi[]; kararGorur: boolean; ara: string; araYaz: (v: string) => void; ac: (k: KaliteKaydi) => void; sag?: ReactNode; secenekler: TabloAraci<KaliteKaydi>['secenekler'];
 }
 export function KayitListesi({ kayitlar, kararGorur, ara, araYaz, ac, sag, secenekler }: Ozellikler) {
+  const menu = useKmMenusu();
   const [adres, adresYaz] = useSearchParams();
   const suzgec = suzgecOku(adres.get('suzgec'), kararGorur);
   const suzgecYaz = (s: Suzgec) => { adresYaz((p) => { const y = new URLSearchParams(p); if (s === 'tumu') y.delete('suzgec'); else y.set('suzgec', s); return y; }); };
@@ -45,7 +47,7 @@ export function KayitListesi({ kayitlar, kararGorur, ara, araYaz, ac, sag, secen
       arac={{
         arama: { deger: ara, degistir: araYaz, etiket: 'Kayıtlarda ara', yerTutucu: 'No, parça, emir, lot, firma' },
         suzgec: { etiket: 'Kayıt türü', secili: suzgec, sec: (d) => { suzgecYaz(suzgecOku(d, kararGorur)); }, secenekler: SUZGECLER.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: `${SUZGEC_ADI[s]} ${String(sayi(s))}` })) },
-        gorunum: l.gorunum, csv: { ad: `kalite-kayitlari-${bugun()}` }, ...(sag ? { sag } : {}), secenekler,
+        gorunum: l.gorunum, csv: { ad: `kalite-kayitlari-${bugun()}` }, ...(sag ? { sag } : {}), secenekler: [...(secenekler ?? []), ...menu],
       }}
       bosMesaj={kayitlar.length === 0 ? 'Henüz kalite kaydı yok.' : ara.trim() ? `“${ara.trim()}” için ${SUZGEC_ADI[suzgec]} süzgecinde kayıt yok.` : 'Bu süzgeçte kayıt yok.'}
       bosEylem={(

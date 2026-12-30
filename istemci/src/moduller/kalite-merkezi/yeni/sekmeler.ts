@@ -62,35 +62,37 @@ export interface KmGorunumTanimi {
   kendiUstu?: true;
   // Görünümün kendi "Yeni" menüsü vardır; üst satırdaki genel "Yeni" çizilmez.
   yenisiKendinde?: true;
+  // Büyük yazı görünümün listesinin "…" menüsündedir (KmMenusu); üst satırda ayrı düğme çizilmez.
+  menusuListede?: true;
   // Sekmesi yalnız açıkken (`acikken`: menüden kalkan, adresi yaşayan görünüm) ya da yalnız içinde iş varken (`bakilacak`) çizilir.
   sekme?: 'acikken' | 'bakilacak';
 }
 
 // Başlık sekmenin adıdır; hangi bölümde ve hangi sırada olduğu ikinci menüdedir (paylasilan/sayfalar/kalite-merkezi.ts).
 export const GORUNUMLER: readonly KmGorunumTanimi[] = [
-  { anahtar: 'bugun', baslik: 'Kalite işleri', ekran: Bugun, sayac: BugunSayaci, yenisiKendinde: true },
+  { anahtar: 'bugun', baslik: 'Kalite işleri', ekran: Bugun, sayac: BugunSayaci, menusuListede: true, yenisiKendinde: true },
   { anahtar: 'giris-kontrolu', baslik: 'Giriş kontrolü (GKK)', ekran: GirisKontrolu, sayac: GirisKontroluSayaci },
   { anahtar: 'hatali-parcalar', baslik: 'Hatalı parçalar', ekran: HataliParcalar, sayac: HataliParcalarSayaci },
   { anahtar: 'bakilacak-isler', baslik: 'Bakılacak işler', ekran: BakilacakIslerYuvasi, sayac: null, sekme: 'bakilacak' },
   { anahtar: 'lot-kabul', baslik: 'Lot kabul (AQL)', ekran: LotKabul, sayac: LotKabulSayaci },
   { anahtar: 'muayeneler', baslik: 'Muayeneler', ekran: BekleyenMuayeneler, sayac: MuayenelerSayaci },
-  { anahtar: 'parcalar', baslik: 'Parçalar', ekran: Parcalar, sayac: ParcalarSayaci },
+  { anahtar: 'parcalar', baslik: 'Parçalar', ekran: Parcalar, sayac: ParcalarSayaci, menusuListede: true },
   { anahtar: 'resimler', baslik: 'Resim ve modeller', ekran: ResimVeModellerSayfasi, sayac: ResimVeModellerSayaci, kendiUstu: true },
   { anahtar: 'ppap', baslik: 'PPAP dosyaları', ekran: PpapDosyalari, sayac: PpapDosyalariSayaci },
   { anahtar: 'kutuphane', baslik: 'Teknik kütüphane', ekran: TeknikKutuphane, sayac: TeknikKutuphaneSayaci },
   { anahtar: 'olcum-analizi', baslik: 'Ölçüm analizi', ekran: OlcumAnalizi, sayac: null },
-  { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluk', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci },
+  { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluk', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci, menusuListede: true },
   { anahtar: 'dof', baslik: 'DÖF / 8D', ekran: Dof, sayac: DofSayaci },
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci },
   { anahtar: 'alet-turleri', baslik: 'Alet türleri', ekran: AletTurleriGorunumu, sayac: null },
-  { anahtar: 'kayitlar', baslik: 'Kayıtlar', ekran: Kayitlar, sayac: KayitlarSayaci, yenisiKendinde: true },
+  { anahtar: 'kayitlar', baslik: 'Kayıtlar', ekran: Kayitlar, sayac: KayitlarSayaci, menusuListede: true, yenisiKendinde: true },
   { anahtar: 'biten-muayeneler', baslik: 'Biten muayeneler', ekran: BitenMuayeneler, sayac: MuayenelerSayaci },
   { anahtar: 'is-emirleri', baslik: 'Üretim emirleri', ekran: IsEmirleri, sayac: IsEmirleriSayaci },
   { anahtar: 'belgeler', baslik: 'Belgeler', ekran: Belgeler, sayac: BelgelerSayaci },
   { anahtar: 'formlar', baslik: 'Formlar', ekran: Formlar, sayac: FormlarSayaci },
-  { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', ekran: Tedarikciler, sayac: TedarikcilerSayaci },
-  { anahtar: 'gostergeler', baslik: 'Kalite göstergeleri', ekran: Gostergeler, sayac: GostergelerSayaci },
+  { anahtar: 'tedarikciler', baslik: 'Tedarikçiler', ekran: Tedarikciler, sayac: TedarikcilerSayaci, menusuListede: true },
+  { anahtar: 'gostergeler', baslik: 'Kalite göstergeleri', ekran: Gostergeler, sayac: GostergelerSayaci, menusuListede: true },
   { anahtar: 'terimler', baslik: 'Terimler', ekran: Terimler, sayac: TerimlerSayaci, sekme: 'acikken' },
 ];
 

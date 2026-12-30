@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmKategoriKarariGovdesi, KmKategoriOnaylariCevabi, KmTedarikciOnayiGovdesi, KmTedarikciOnaylariCevabi } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
-import { kmAc, MUHENDIS } from '../test-ortak.tsx';
+import { kmAc, MUHENDIS, tedarikciDuzenle } from '../test-ortak.tsx';
 import { eklenebilirKategoriler } from './KategoriOnaylari.tsx';
 import { gecerlilik } from './Onaylar.tsx';
 
@@ -63,7 +63,7 @@ describe('tedarikçi kategori onayları (2466)', () => {
   it('kararlar kaynak kişi ve tarihle listelenir; yeni karar seçilen kategoriyle, sürümsüz gider', async () => {
     kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
     const kararlar = uclar();
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await adimaGit();
     const sirket = await screen.findByRole('table', { name: 'Kategori onayları' });
     expect(await within(sirket).findByText('Isıl işlem')).toBeTruthy();
@@ -86,7 +86,7 @@ describe('tedarikçi kategori onayları (2466)', () => {
   it('değiştirme okunan sürümle gider', async () => {
     kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
     const kararlar = uclar();
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await adimaGit();
     const sirket = await screen.findByRole('table', { name: 'Kategori onayları' });
     fireEvent.click(await within(sirket).findByRole('button', { name: /Değiştir/ }));
@@ -100,7 +100,7 @@ describe('tedarikçi kategori onayları (2466)', () => {
   it('3279-2: müşteri onayı listelenir, süresi geçen onaysız görünür; yeni müşteri onayı müşteri, kapsam ve bitişle gider', async () => {
     kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
     const kararlar = uclar();
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await adimaGit();
     const tablo = await screen.findByRole('table', { name: 'Müşteri ve diğer onaylar' });
     expect(within(tablo).getByText('Deneme Müşteri')).toBeTruthy();
@@ -131,13 +131,13 @@ describe('tedarikçi kategori onayları (2466)', () => {
   it('firma askıdaysa uyarı görünür; firma bağı yoksa karar istenmez', async () => {
     kmAc('tedarikciler', MUHENDIS, { sup: [TED] });
     uclar({ ...CEVAP, firmaAskida: { tarih: '2026-11-03T10:00:00+03:00' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await adimaGit();
     expect(await screen.findByText(/bütün kategorilerini onaysız okur/)).toBeTruthy();
     cleanup();
     kmAc('tedarikciler', MUHENDIS, { sup: [{ ...TED, firmaId: null }] });
     uclar();
-    fireEvent.click(await screen.findByRole('button', { name: /Düzenle/ }));
+    await tedarikciDuzenle(TED.ad);
     await adimaGit();
     expect(await screen.findByText(/önce bağlı firmayı seçip kaydedin/)).toBeTruthy();
   });

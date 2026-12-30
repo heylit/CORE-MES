@@ -53,8 +53,7 @@ async function duran(satir: Locator): Promise<number> {
   return y;
 }
 
-// 5631: Bakılacak işler sekmesi listesi okununca, sayfadan sonra gelir. Geldiğinde liste yerinden oynamaz; 1200 ve üstünde
-// düğmeler sekme satırındadır.
+// 5631: Bakılacak işler sekmesi listesi okununca, sayfadan sonra gelir. Geldiğinde liste yerinden oynamaz.
 for (const en of [1024, 1100, 1200, 1280]) for (const menu of ['acik', 'dar'] as const) {
   test(`Kalite Merkezi, ${String(en)}, menü ${menu === 'dar' ? 'dar' : 'açık'}: sonradan gelen sekme listeyi aşağı itmez`, async ({ page, ac }) => {
     test.skip(!genisMi(page), 'yalnız bilgisayar düzeni');
@@ -74,9 +73,8 @@ for (const en of [1024, 1100, 1200, 1280]) for (const menu of ['acik', 'dar'] as
     birak();
     await acilis;
     await expect(sekme).toBeVisible();
-    const [satir, s, d] = await Promise.all([satirlar.first(), sekme, page.getByRole('button', { name: 'Büyük yazı' })].map(async (x) => (await x.boundingBox())!));
-    expect(Math.abs(satir!.y - once), 'liste yerinde').toBeLessThanOrEqual(1);
-    if (en >= 1200) expect(Math.abs(d!.y + d!.height / 2 - s!.y - s!.height / 2), 'aynı satır').toBeLessThan(12);
+    const satir = (await satirlar.first().boundingBox())!;
+    expect(Math.abs(satir.y - once), 'liste yerinde').toBeLessThanOrEqual(1);
   });
 }
 

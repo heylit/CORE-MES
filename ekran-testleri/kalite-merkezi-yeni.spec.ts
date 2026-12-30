@@ -185,7 +185,7 @@ test.describe('yönetici', () => {
   });
   test.describe('K4 Kaynaklar ve Raporlar', () => {
     for (const [yol, baslik] of [
-      ['tedarikciler', 'Tedarikçi kalitesi'], ['belgeler', 'Belgeler ve sertifikalar'],
+      ['tedarikciler', 'Tedarikçi karnesi'], ['belgeler', 'Belgeler ve sertifikalar'],
       ['kayitlar', 'Kalite kayıtları'], ['biten-muayeneler', 'Biten muayeneler'], ['gostergeler', 'Kalite göstergeleri'],
     ] as const) {
       test(`${baslik} açılır`, async ({ page, ac }) => {

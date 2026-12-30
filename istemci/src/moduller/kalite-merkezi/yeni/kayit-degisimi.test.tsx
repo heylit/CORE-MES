@@ -15,7 +15,7 @@ const FORMLAR: { gorunum: string; kayitlar: TestKayitlari; alan: RegExp; kalan: 
   { gorunum: 'lot-kabul', kayitlar: { lot: cift('l', { N: 100 }) }, alan: /^Parça no/, kalan: 'P-2' },
   { gorunum: 'muayeneler', kayitlar: { insp: cift('i', { tur: 'Final', sonuc: 'Devam ediyor', chars: [] }) }, alan: /^Parça no/, kalan: 'P-2' },
   { gorunum: 'dof', kayitlar: { capa: [1, 2].map((n) => ({ _id: `c${String(n)}`, no: `C-000${String(n)}`, baslik: `Sapma ${String(n)}`, durum: 'Açık' })) }, alan: /^Problem başlığı/, kalan: 'Sapma 2' },
-  { gorunum: 'tedarikciler', kayitlar: { sup: [1, 2].map((n) => ({ _id: `s${String(n)}`, kod: `T-${String(n)}`, ad: `Deneme ${String(n)}`, onay: 'Onaylı' })) }, alan: /^Firma adı/, kalan: 'Deneme 2' },
+  { gorunum: 'tedarikciler', kayitlar: { sup: [1, 2].map((n) => ({ _id: `s${String(n)}`, kod: `T-${String(n)}`, ad: `Deneme ${String(n)}`, onay: 'Onaylı' })) }, alan: /^Firma adı/, kalan: 'Deneme 2', duzenle: async () => { fireEvent.click(await screen.findByRole('button', { name: 'Düzenle' })); } },
 ];
 
 describe('Açık form varken adres öteki kayda geçince (5295)', () => {
@@ -25,7 +25,7 @@ describe('Açık form varken adres öteki kayda geçince (5295)', () => {
     await duzenle?.();
     fireEvent.change(await screen.findByLabelText(alan), { target: { value: 'ORN yazılan' } });
     kmGit(`${gorunum}?ac=${oteki!._id}`);
-    if (duzenle) { await screen.findByRole('dialog', { name: /N-0002/ }); await duzenle(); }
+    if (duzenle) { await screen.findByRole('dialog', { name: /N-0002|Deneme 2/ }); await duzenle(); }
     await waitFor(() => { expect((screen.getByLabelText(alan) as HTMLInputElement).value).toBe(kalan); });
   });
 

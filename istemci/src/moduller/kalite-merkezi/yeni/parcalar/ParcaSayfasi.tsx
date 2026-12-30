@@ -8,6 +8,7 @@ import { rozetTonu, trd } from '../bicim.ts';
 import { BelgeGoruntule, Ekler } from '../Ekler.tsx';
 import { KAYIT_SUTUNLARI, kayitKisa } from '../kayitlar/Liste.tsx';
 import { kayitlariKur, OZET_YOK, type KaliteKaydi } from '../kayitlar/satirlar.ts';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import { useKurullar } from '../kurul/KurulPaneli.tsx';
 import { bugun, kilitliMi, parcaAnahtari, parcaDurumu } from '../kurallar.ts';
 import { PpapAcPenceresi, PpapKlasoru, pswRozeti } from '../ppap/index.tsx';
@@ -43,6 +44,7 @@ interface Ozellikler {
 // Parçanın her şeyi tek sayfada, tek sekme sırasında.
 export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu, ilkDosya, sekme, sekmeYaz, studyo, geri, duzenle }: Ozellikler) {
   const { bildir } = useBildirim();
+  const menu = useKmMenusu();
   const kurullar = useKurullar();
   const [olay, olayYaz] = useState<string | null>(null);
   const [bildirim, bildirimYaz] = useState(false);
@@ -80,6 +82,7 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
           ...(yetki.yaz ? [{ anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', simge: 'alert' as const, sec: () => { bildirimYaz(true); } }] : []),
           { anahtar: 'studyo', baslik: 'Resim ve modeli aç', simge: 'cube' as const, sec: studyo },
           ...(yetki.yaz ? [{ anahtar: 'duzenle', baslik: 'Parça bilgisini düzenle', simge: 'edit' as const, sec: duzenle }] : []),
+          ...menu,
         ]}
       />
       {suren.length > 0 && (

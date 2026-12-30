@@ -16,6 +16,7 @@ import { kmTercihi, tercihYaz, useKmVerisi } from './veri.ts';
 import { useKmYetkisi } from './yetki.ts';
 import { eskiAdresinYeri, tasinanYer } from './tasinan.ts';
 import { MenuSayilari } from './bugun/bekleyenler.ts';
+import { KmMenusuSaglayici } from './KmMenusu.tsx';
 import { UstEylemDugmeleri } from './UstEylem.tsx';
 import './kalite-merkezi-yeni.css';
 
@@ -90,19 +91,23 @@ function Icerik() {
     : null;
   const ustEylem = tanim.kendiUstu ? { atolyeDegistir, yeni: yetki.yaz ? yeniIsler : null, sekmeler } : undefined;
 
+  const yeni = yetki.yaz && !tanim.yenisiKendinde ? yeniIsler : null;
+
   return (
     <div className={`tc-km${atolye ? ' tc-km-atolye' : ''}${tanim.kendiUstu ? ' tc-km-kendi-ustu' : ''}`}>
-      {tanim.kendiUstu ? null : (
+      {!tanim.kendiUstu && (sekmeler !== null || yeni !== null || !tanim.menusuListede) && (
         <div className="tc-km-ust">
           {sekmeler}
           <div className="tc-km-ust-eylem">
-            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={atolyeDegistir} yeni={yetki.yaz && !tanim.yenisiKendinde ? yeniIsler : null} />
+            <UstEylemDugmeleri atolye={atolye} atolyeDegistir={tanim.menusuListede ? null : atolyeDegistir} yeni={yeni} />
           </div>
         </div>
       )}
       {bakilacak.alinamadi && tanim.sekme !== 'bakilacak' && <DurumKutusu durum="hata" mesaj="Bakılacak işler listesi alınamadı." />}
       <div className="tc-km-govde">
-        <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} />
+        <KmMenusuSaglayici veri={veri} yetki={yetki} atolye={atolye} atolyeDegistir={atolyeDegistir}>
+          <Ekran key={tanim.anahtar} veri={veri} yetki={yetki} gecis={gecis} gecisTamam={gecisTamam} git={git} atolye={atolye} ustEylem={ustEylem} />
+        </KmMenusuSaglayici>
       </div>
       <MenuSayilari veri={veri} yetki={yetki} />
       <TerimIsaretleri kapali={veri.ayarlar.terimKapali === true} />
