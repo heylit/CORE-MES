@@ -2,6 +2,7 @@ import { NUMARA_ZINCIRI, REDDI_BOZULDU } from '../uretim-lotu/sorgular.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { AYRILAN_DONDU, AYRILAN_HATALI } from '../../olcum-ayirmasi-kurallar.ts';
 
 // Etiket Merkezi'nin bekleyen etiket listesi (2223-1 a) bu iki okumadan türetilir; stok kendi kaydetme akışında etiketi bilmez.
 // Liste kısa bir zaman aralığına bakar ve en çok EN_COK satır döner: eski kayıt bekleyen sayılmaz.
@@ -28,6 +29,8 @@ export interface EtiketKaliteDegisimi {
   reddedilenKayitId: number | null;
 }
 
+// Ölçümle ayrılan parça hatalı denince önceki hâline döner ve kaydının adıyla bekler: kâğıdı hatalı parça etiketidir (5642).
+const KENDI_KAGIDI_YOK = `NOT (right(coalesce(h.aciklama, ''), ${String(AYRILAN_DONDU.length)}) = '${AYRILAN_DONDU}' OR starts_with(coalesce(h.aciklama, ''), '${AYRILAN_HATALI}'))`;
 // Kalite durumunu değiştiren yer içi hareket (karantina, karar, şartlı, red, serbest bırakma) ve onun vardığı dolu bakiye satırı.
 // Girişte kabulde basılmaz (897 b): yalnız iki konumlu (kaynaklı) hareket sayılır. Aynı durumda yer değiştirme sayılmaz.
 // Aynı yerdeki başka hâl (işlenmemiş malzeme) karardan geçmemiştir, satırı ayrıdır.
@@ -36,7 +39,7 @@ export const etiketKaliteDegisimleri = (db: Db, baslangic: string): Promise<Etik
      SELECT h.parti_id, h.hedef_konum_id, h.hedef_statu_id, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, max(h.zaman) AS z
        FROM stok_hareketi h
       WHERE h.zaman >= $1::timestamptz AND h.parti_id IS NOT NULL AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
-        AND coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest')
+        AND coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') AND ${KENDI_KAGIDI_YOK}
       GROUP BY 1, 2, 3, 4
    )
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", b.malzeme_id AS "malzemeId", k.kod AS "konumKod", b.miktar::text AS miktar,
@@ -60,7 +63,7 @@ export const islemdeKalitesiDegisenler = (db: Db): Promise<Omit<EtiketKaliteDegi
         AND (coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') OR h.kaynak_kalite_durumu = 'karar_bekliyor')),
    y AS (
      SELECT coalesce(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_konum_id AS konum, h.hedef_statu_id AS statu, coalesce(h.hedef_kalite_durumu, 'serbest') AS kalite, 0 AS sira FROM h
-      WHERE coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest')
+      WHERE coalesce(h.hedef_kalite_durumu, 'serbest') <> coalesce(h.kaynak_kalite_durumu, 'serbest') AND ${KENDI_KAGIDI_YOK}
      UNION ALL SELECT h.parti_id, h.kaynak_konum_id, h.kaynak_statu_id, 'karar_bekliyor', 1 FROM h WHERE h.kaynak_kalite_durumu = 'karar_bekliyor')
    SELECT b.id::int AS "bakiyeId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.miktar::text AS miktar, b.kalite_durumu AS "kaliteDurumu",
           (SELECT r.hatali_kaydi_id::int FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND ${REDDI_DURUYOR}) AS "reddedilenKayitId"

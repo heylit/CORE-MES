@@ -8,8 +8,9 @@ const AYRILMAZ: readonly KonumTuru[] = [...FIRMADA, 'sevkiyat', 'hurda'];
 
 // Ölçümle ayrılıp hatalı çıkan parçanın önceki adıma dönüşünü yazan ek; hatalı lotuna geçmeyen parça kararını kaydının adıyla bekler.
 export const AYRILAN_DONDU = ' · ölçümle ayrılmıştı';
-export const ayrilanBekler = (kayitId: number): string => `Ölçümle ayrılan hatalı parça kararını bekler (kayıt ${String(kayitId)})`;
-export const ayrilanBirakildi = (kayitId: number): string => `Ölçümle ayrılan hatalı parçanın kararı verildi (kayıt ${String(kayitId)})`;
+export const AYRILAN_HATALI = 'Ölçümle ayrılan hatalı parça';
+export const ayrilanBekler = (kayitId: number): string => `${AYRILAN_HATALI} kararını bekler (kayıt ${String(kayitId)})`;
+export const ayrilanBirakildi = (kayitId: number): string => `${AYRILAN_HATALI}nın kararı verildi (kayıt ${String(kayitId)})`;
 
 const enAz = (...l: bigint[]): bigint => l.reduce((a, b) => (b < a ? b : a));
 const arti = (n: bigint): bigint => (n > 0n ? n : 0n);
