@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SiparisAcilisiCevabi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, SiparisAcilisiUyarisi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import type { SiparisAcilisiCevabi, SiparisAcilisiGovdesi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, SiparisAcilisiUyarisi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -8,6 +8,7 @@ import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, Rozet, Tablo, useBildi
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { logodaKalanSatir, useSiparisinLogoEksigi } from '../logo/disari.ts';
+import { AcilisUyarilari, AltParcaBolumu, altParcaKararlari, secimGovdesi, type AltParcaSecimleri } from './AltParcaSecimi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
 import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
@@ -57,6 +58,13 @@ function RotaRozeti({ s }: { s: SiparisAcilisiSatiri }) {
   return <Rozet ton={s.rota!.elleDustu === true || s.rota!.seriyeDustu === true ? 'uyari' : 'tamam'}>{`${s.rota!.ad} · Rev ${s.rota!.harf}${ek}`}</Rozet>;
 }
 
+// 5666: emrin içinde üretilen ve stoktan beklenen alt parça sayısı; alt parçası olmayan emirde boş.
+function altParcaMetni(s: SiparisAcilisiSatiri): string | null {
+  const a = s.emir?.altParca;
+  if (a === undefined) return null;
+  return [a.uretilen > 0 ? `${String(a.uretilen)} alt parça bu emirde` : null, a.stoktan > 0 ? `${String(a.stoktan)} alt parça stoktan` : null].filter((x) => x !== null).join(', ');
+}
+
 // Emir no kısaltılmaz: baştaki malzeme kodu emri ayırt eder; uzun no tirelerden alt satıra geçer.
 const sutunlar = (emirli: boolean): Sutun<SiparisAcilisiSatiri>[] => [
   ...(emirli ? [{ anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (s: SiparisAcilisiSatiri) => (s.emir === null ? '—' : s.emir.no) }] : []),
@@ -64,6 +72,7 @@ const sutunlar = (emirli: boolean): Sutun<SiparisAcilisiSatiri>[] => [
   { anahtar: 'malzeme', baslik: 'Malzeme', hucre: malzemeMetni },
   { anahtar: 'tur', baslik: 'Tür', hucre: (s) => EMIR_TURU_ADLARI[s.emirTuru] },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true, hucre: (s) => (s.adet === null ? '—' : s.adet) },
+  ...(emirli ? [{ anahtar: 'altparca', baslik: 'Alt parça', bossaGizle: true, hucre: altParcaMetni }] : []),
   { anahtar: 'teslim', baslik: 'Teslim', mono: true, kirilmaz: true, hucre: (s) => <TeslimHucresi s={s} /> },
   { anahtar: 'durum', baslik: emirli ? 'Durum' : 'Rota', kartTamSatir: true, hucre: (s) => <RotaRozeti s={s} /> },
 ];
@@ -91,6 +100,9 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   const [kod, kodYaz] = useState<string | null>(null);
   // 4020 c: proje yoksa yeni proje açılır ya da sipariş aynı firmanın var olan aktif projesine eklenir.
   const [hedef, hedefYaz] = useState('');
+  const [secimler, secimlerYaz] = useState<AltParcaSecimleri>(new Map());
+  // Onay geçti, uyarısı var: pencere sonucu göstermek için açık kalır.
+  const [uyarilar, uyarilarYaz] = useState<readonly string[]>([]);
   const logodaKalan = logodaKalanSatir(useSiparisinLogoEksigi('satis-siparisi', siparis.id).data?.eksik?.ozet ?? null);
   const c = acilis.data;
   const projesiz = c !== undefined && c.acik && c.proje.id === null;
@@ -100,12 +112,14 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
     mutationFn: () => api.post<SiparisAyrintisi>(`/siparisler/${String(siparis.id)}/onayla`, {
       surum: siparis.surum,
       ...(varOlan !== null ? { projeId: varOlan.id } : yeniProje && kod !== null && kod.trim() !== '' ? { projeKodu: kod.trim() } : {}),
+      ...secimGovdesi(c, secimler),
     }),
     onSuccess: (cevap) => {
       istemci.setQueryData(anahtarlar.siparis(siparis.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparis.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
+      if ((cevap.acilisUyarilari ?? []).length > 0) { uyarilarYaz(cevap.acilisUyarilari!); return; }
       bildir('tamam', c?.acik !== true ? 'Sipariş onaylandı.' : varOlan !== null ? `Sipariş onaylandı; ${varOlan.kod} projesine eklendi.` : 'Sipariş onaylandı; proje ve emirler açıldı.');
       kapat();
     },
@@ -115,8 +129,17 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   const bekleyen = c === undefined ? [] : acilacaklar(c).filter((s) => s.rota === null);
   const seriye = c === undefined ? 0 : acilacaklar(c).filter((s) => s.rota?.seriyeDustu === true).length;
   const takvimli = c === undefined ? [] : acilacaklar(c).filter((s) => takvimPartileri(s) !== null);
+  const katmanlilar = new Set(c === undefined ? [] : altParcaKararlari(c, secimler).filter((x) => x.karar.cokKatmanli).map((x) => x.satir));
   const eksik = c !== undefined && c.acik && c.eksikIslemler.length > 0;
   const onayMetni = c === undefined || !c.acik ? 'Onayla' : `Onayla${yeniProje ? ', proje' : ''}${sayi > 0 ? ` ve ${String(sayi)} emri` : ''}${yeniProje || sayi > 0 ? ' aç' : ''}`;
+
+  if (uyarilar.length > 0) {
+    return (
+      <Pencere acik kapat={kapat} baslik="Sipariş onaylandı" alt={<Dugme tur="birincil" onClick={kapat} data-ilk-odak>Kapat</Dugme>}>
+        <AcilisUyarilari baslik={varOlan === null ? `${siparis.no} onaylandı, emirler açıldı.` : `${siparis.no} onaylandı, emirler ${varOlan.kod} projesinde açıldı.`} uyarilar={uyarilar} />
+      </Pencere>
+    );
+  }
 
   return (
     <Pencere
@@ -148,7 +171,7 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
               {seriye > 0 && <Rozet ton="uyari">{`${String(seriye)} emir Seri rotasıyla açılır`}</Rozet>}
               {takvimli.length > 0 && <Rozet ton="bilgi">{`${String(takvimli.length)} emir partilere dağıtılır`}</Rozet>}
             </div>
-            {takvimli.length > 0 && <TakvimNotu satirlar={takvimli} />}
+            {takvimli.length > 0 && <TakvimNotu satirlar={takvimli} katmanlilar={katmanlilar} />}
             {projesiz && c.adayProjeler.length > 0 && (
               <Secim
                 etiket="Proje" value={hedef} bosSecenek="Yeni proje aç"
@@ -171,10 +194,11 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
                 </div>
               </div>
             )}
+            <AltParcaBolumu cevap={c} secimler={secimler} degistir={secimlerYaz} kilitli={gonder.isPending} />
             {bekleyen.length > 0 && (
               <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
                 <strong>Rota bekliyor</strong>
-                {`${[...new Set(bekleyen.map((s) => s.malzemeKodu ?? `Kart ${String(s.malzemeNo)}`))].join(', ')} için yürürlükte rota yok. Emir boş açılır, planlanmaz ve başlatılmaz; rota yürürlüğe girince kendiliğinden dolar.`}
+                {`${[...new Set(bekleyen.map((s) => s.malzemeKodu ?? `Kart ${String(s.malzemeNo)}`))].join(', ')} için yürürlükte rota yok. Emir boş açılır, planlanmaz ve başlatılmaz; rota yürürlüğe girince alt parçalarıyla birlikte kendiliğinden dolar.`}
               </p>
             )}
             {eksik && (
@@ -191,20 +215,23 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   );
 }
 
-// 4323 D3c: teslim takvimli kalemin emri onayda satır kadar partiye dağıtılır; rota bekleyen ya da kesirli adetli kalem dağıtılmaz,
-// emir tek açılır ve Bölme'den dağıtılır (sunucu aynı nedenle reddeder, onay yine geçer).
-function TakvimNotu({ satirlar }: { satirlar: readonly SiparisAcilisiSatiri[] }) {
+// 4323 D3c: teslim takvimli kalemin emri onayda satır kadar partiye dağıtılır; rota bekleyen emir rota gelince dağıtılır, kesirli adetli
+// kalem dağıtılmaz. Alt parçalarını da üreten emir elle bölünmez (1476), ona Bölme önerilmez.
+function TakvimNotu({ satirlar, katmanlilar }: { satirlar: readonly SiparisAcilisiSatiri[]; katmanlilar: ReadonlySet<SiparisAcilisiSatiri> }) {
   return (
     <div className="tc-sp-bildirim" role="status">
       <strong>Teslim takvimine göre partiler</strong>
       <ul className="tc-sp-bildirim-liste">
         {satirlar.map((s) => {
           const t = takvimPartileri(s)!;
-          const engel = s.rota === null ? 'rota bekliyor' : t.some((x) => !Number.isInteger(Number(x.adet))) ? 'adet tam sayı değil' : null;
+          const kesirli = t.some((x) => !Number.isInteger(Number(x.adet)));
+          const engel = kesirli
+            ? `adet tam sayı değil: emir ${katmanlilar.has(s) ? 'tek parça açılır, plan son teslime bakar' : "dağıtılmadan açılır, Bölme'den dağıtın"}`
+            : s.rota === null ? 'rota bekliyor: partiler rota yürürlüğe girince açılır' : null;
           return (
             <li key={`${String(s.kalemId)}-${String(s.partiId ?? 0)}`}>
               {`Kalem ${String(s.kalemSira)}: ${partiMetni(t)}`}
-              {engel !== null && <span className="tc-sp-soluk">{` (${engel}: emir dağıtılmadan açılır, Bölme'den dağıtın)`}</span>}
+              {engel !== null && <span className="tc-sp-soluk">{` (${engel})`}</span>}
             </li>
           );
         })}
@@ -225,21 +252,66 @@ export function DagitimUyarisi({ satirlar }: { satirlar: readonly SiparisAcilisi
   );
 }
 
+const acilanMetni = (s: SiparisAcilisiSonucu): string =>
+  (s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`);
+
 // Onaylı siparişte eksik proje ve emir (ayar kapalıyken ya da ayardan önce onaylanmış sipariş) elle açılır; aynı kural, aynı ileti.
-export function useEksikleriAc(siparisId: number) {
+// pencereli: uyarı pencerede kalır, bildirim aynı şeyi ikinci kez söylemez.
+export function useEksikleriAc(siparisId: number, pencereli = false) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   return useMutation({
-    mutationFn: () => api.post<SiparisAcilisiSonucu>(`/uretim-emirleri/siparis-acilisi/${String(siparisId)}/ac`, {}, { istekKimligi: yeniIstekKimligi() }),
+    mutationFn: (govde: Pick<SiparisAcilisiGovdesi, 'altParcaSecimleri'>) => api.post<SiparisAcilisiSonucu>(`/uretim-emirleri/siparis-acilisi/${String(siparisId)}/ac`, govde, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (s) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparisId) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
-      const acilan = s.acilan + s.baglanan === 0 ? 'Eksikler tamamlandı; açılacak emir yok.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
+      const acilan = acilanMetni(s);
       const uyarilar = s.uyarilar ?? [];
+      if (pencereli && uyarilar.length > 0) return;
       // Bildirim kısa süre durur; çok uyarı sığmaz, hepsi kartta da yazar.
       bildir(uyarilar.length > 0 ? 'bilgi' : 'tamam', [acilan, ...(uyarilar.length > 1 ? [`${String(uyarilar.length)} kalemde uyarı var; nedeni kartta.`] : uyarilar)].join(' '));
     },
   });
+}
+
+// 5666: açılacak emirlerin alt parçası varsa "Eksik emirleri aç" önce seçimi gösterir; açılışın uyarısı pencerede kalır.
+export function EksikEmirPenceresi({ siparisId, siparisNo, metin, kapat }: { siparisId: number; siparisNo: string; metin: string; kapat: () => void }) {
+  const acilis = useSiparisAcilisi(siparisId);
+  const ac = useEksikleriAc(siparisId, true);
+  const [secimler, secimlerYaz] = useState<AltParcaSecimleri>(new Map());
+  const uyarilar = ac.data?.uyarilar ?? [];
+  const c = acilis.data;
+  if (ac.isSuccess && uyarilar.length > 0) {
+    return (
+      <Pencere acik kapat={kapat} baslik="Emirler açıldı" alt={<Dugme tur="birincil" onClick={kapat} data-ilk-odak>Kapat</Dugme>}>
+        <AcilisUyarilari baslik={acilanMetni(ac.data)} uyarilar={uyarilar} />
+      </Pencere>
+    );
+  }
+  return (
+    <Pencere
+      acik kapat={kapat} baslik={metin} tur="yan" genis
+      alt={(
+        <>
+          <Dugme onClick={kapat} disabled={ac.isPending} data-ilk-odak>Vazgeç</Dugme>
+          <Dugme
+            tur="birincil" simge="layers" disabled={c === undefined} yukleniyor={ac.isPending}
+            onClick={() => { ac.mutate(secimGovdesi(c, secimler), { onSuccess: (s) => { if ((s.uyarilar ?? []).length === 0) kapat(); } }); }}
+          >
+            {`${String(c === undefined ? 0 : acilacaklar(c).length)} emri aç`}
+          </Dugme>
+        </>
+      )}
+    >
+      <div className="tc-sp-yigin">
+        <p>{`${siparisNo} siparişinin açılmamış emirleri.`}</p>
+        {acilis.isPending && <DurumKutusu durum="yukleniyor" />}
+        {acilis.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(acilis.error, 'Açılacak emirler alınamadı')} yenile={() => { void acilis.refetch(); }} />}
+        {c !== undefined && <AltParcaBolumu cevap={c} secimler={secimler} degistir={secimlerYaz} kilitli={ac.isPending} />}
+        {ac.isError && <p className="tc-sp-hata" role="alert">{hataIletisi(ac.error, 'Emirler açılamadı.')}</p>}
+      </div>
+    </Pencere>
+  );
 }
 
 // 3272-2 (Atölye şartı): onay geri alma ve iptal dokunulmamış emri kilitlemez; talebi ya da tamamlanmış hazırlığı olan emir sessiz geçmez.

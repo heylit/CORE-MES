@@ -182,6 +182,8 @@ export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirK
   return satirlar.filter((e) => !e.ustKayit).map(kimligi);
 }
 const kimligi = (e: EmirSatiri): AcikEmirKimligi => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma, baslama: e.baslama });
+// 5666: siparişten açılacak emre serbest kalan stok hesabı (Stok). Yetki denetlemez.
+export { malzemeyiIsteyenEmirler } from './sorgular.ts';
 // 5138: partilere dağıtılmış ana iş ayrı gelir. Malzemesini kendisi çektiği için karşılanmamış kısmı yalnız onda görünür.
 export async function acikEmirlerVeUstler(db: Db): Promise<{ emirler: AcikEmirKimligi[]; ustler: AcikEmirKimligi[] }> {
   const satirlar: EmirSatiri[] = [];
@@ -1864,7 +1866,10 @@ export {
   siparisIptalEdildiIptal,
   siparisOnayiGeriAlindiCoz,
   siparisOnaylandiAc,
+  bekleyenEmirAltParcalari,
+  bekleyenEmriTakvimeDagit,
 } from './siparis-acilisi.ts';
+export { altParcaEkleDurumu, altParcaEklemeyeHazirla } from './alt-parca-ekle.ts';
 export type { SiparisAcilisiCozuculeri, SiparisAcilisiRotasi } from './siparis-acilisi.ts';
 export type { RotaBekleyenEmir } from './sorgular.ts';
 // 4895: onaylı siparişin adedi değişince emirlerin hesabı ve yazımı; yetki sipariş onayınındır, yalnız kablolama çağırır.

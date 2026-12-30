@@ -18,7 +18,7 @@ export async function etiketHammaddeleri(db: Db, parcalar: readonly EtiketParcas
   const aranan = parcalar.map((p, i) => {
     const urun = urunler.find((u) => u.uretimEmriId === isler[i] && u.urunNo === p.malzemeId);
     // İşlenmemiş malzeme yalnız kendi lotudur: işe önce verilmiş başka lotla karışmaz.
-    return { ...p, uretimEmriId: isler[i] ?? null, isten: urun !== undefined || p.statuId !== null, altParcali: urun?.altParcali === true, hammaddeler: urun?.hammaddeler ?? [p.malzemeId] };
+    return { ...p, uretimEmriId: isler[i] ?? null, isten: urun !== undefined || p.statuId !== null, urun: urun !== undefined, altParcali: urun?.altParcali === true, hammaddeler: urun?.hammaddeler ?? [p.malzemeId] };
   });
   const malzemeler = tekil(aranan.flatMap((p) => p.hammaddeler));
   const aile = await parcaninEmirleriAyri(db, emirler);
@@ -31,7 +31,8 @@ export async function etiketHammaddeleri(db: Db, parcalar: readonly EtiketParcas
   const asillar = new Map<number, sorgular.AsilLot[]>();
   for (const a of await sorgular.partilerinAsilLotlari(db, tekil([...parcalar, ...cekilen, ...dusulen, ...verilen].map((x) => x.partiId)))) asillar.set(a.sorulan, [...asillar.get(a.sorulan) ?? [], a]);
   return aranan.map((p) => {
-    if (p.altParcali) return { lotlar: [], lotsuz: false, altParcali: true, isiBilinmiyor: false };
+    const isi = { uretimEmriId: p.uretimEmriId, urun: p.urun };
+    if (p.altParcali) return { ...isi, lotlar: [], lotsuz: false, altParcali: true, isiBilinmiyor: false };
     const bizim = new Set(p.isten ? aile.filter((a) => a.sorulan === p.uretimEmriId).map((a) => a.id) : []);
     const isin = [...cekilen, ...dusulen].filter((x) => bizim.has(x.emirId) && p.hammaddeler.includes(x.malzemeId));
     const kalan = new Map<number, bigint>();
@@ -42,7 +43,7 @@ export async function etiketHammaddeleri(db: Db, parcalar: readonly EtiketParcas
     const inen = (id: number) => (asillar.get(id) ?? []).filter((a) => p.hammaddeler.includes(a.malzemeId));
     const lotlar = new Map([...kaynaklar, ...tekil([p.partiId])].flatMap(inen).map((a) => [a.partiId, a]));
     return {
-      lotlar: [...lotlar.values()].sort((a, b) => a.partiId - b.partiId).map(({ partiId, lotNo, malKabulSatirId, gkkyeGirdi }): HammaddeLotu => ({ partiId, lotNo, malKabulSatirId, gkkyeGirdi })),
+      ...isi, lotlar: [...lotlar.values()].sort((a, b) => a.partiId - b.partiId).map(({ sorulan: _s, uretildi: _u, ...l }): HammaddeLotu => l),
       lotsuz: isin.some((x) => x.partiId === null) || kaynaklar.some((id) => inen(id).length === 0) || (!p.isten && p.partiId === null),
       altParcali: [...lotlar.values()].some((a) => a.uretildi),
       isiBilinmiyor: p.statuId !== null && p.uretimEmriId === null,

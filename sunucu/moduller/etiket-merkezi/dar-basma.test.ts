@@ -99,10 +99,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
   test('4570 üretim etiketi: yalnız basma işlemi olan kişi var olan kaydı basar, kayıt açamaz; basılan hedef kayıttan', async () => {
     const yd = await yaz('dar', '/etiket-merkezi/sablonlar/teslim-100x50/yazdir', { adet: 1, kayit: { tur: 'uretim-etiketi', idler: [uretimEtiketiId] } });
     assert.equal(yd.statusCode, 200, yd.body);
-    assert.match(yd.body, /FASON · OP 30/);
-    assert.match(yd.body, /OP 20 · /);
-    assert.match(yd.body, /"satirlar":\["7"\]/, 'adet kayıttan');
-    assert.match(yd.body, /ORN-Isıl işlem/);
+    for (const y of ['OP 30', 'FASON · ORN-Isıl işlem', 'OP 20', '7']) assert.ok(JSON.stringify(yd.json()).includes(`"${y}"`), `${y}: ${yd.body}`);
     assert.match(yd.body, /ET-900001/);
     const ac = await yaz('dar', '/stok/uretim-etiketleri', { istasyonId: 1, malzemeId: 1, partiId: null, statuId: null, uretimEmriId: 1, kaynakKimligi: 'orn-dar-1' });
     assert.equal(ac.statusCode, 403, ac.body);

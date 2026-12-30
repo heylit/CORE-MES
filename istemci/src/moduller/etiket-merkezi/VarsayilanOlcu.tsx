@@ -44,8 +44,12 @@ export function VarsayilanOlcu({ sablon, yazar }: { sablon: SablonListesiOgesi; 
   const tasarimda = ayni(sablon, sablon.tasarim);
   const degisiklik = sablon.degisiklik ? `${sablon.degisiklik.kisi ?? 'Bilinmeyen kişi'} · ${tesisSaati(new Date(sablon.degisiklik.zaman))}` : null;
 
+  const okunmayan = sablon.okunmayanOlcu && (
+    <p className="tc-etk-not"><Rozet ton="uyari">Okunurluk</Rozet> Kayıtlı ölçü {olcuYazisi(sablon.okunmayanOlcu)} bu düzende okunmaz; etiket {olcuYazisi(sablon.tasarim)} basılır.</p>
+  );
+
   if (!yazar) {
-    return tasarimda ? null : (
+    return tasarimda ? okunmayan ?? null : (
       <p className="tc-etk-not" aria-label="Varsayılan ölçü">
         <Rozet ton="bilgi">Varsayılan ölçü {olcuYazisi(sablon)}</Rozet> Tasarım {olcuYazisi(sablon.tasarim)}; içerik orantılı ölçeklenir.
       </p>
@@ -72,13 +76,14 @@ export function VarsayilanOlcu({ sablon, yazar }: { sablon: SablonListesiOgesi; 
         </p>
       )}
       {bilgi?.uyarilar.map((u) => <p key={u} className="tc-etk-not"><Rozet ton="uyari">Okunurluk</Rozet> {u}</p>)}
+      {okunmayan}
       <p className="tc-etk-not">Bütün yazıcılarda ve cihazlarda bu ölçü kullanılır. Yazıcısına takılı rulo ölçüsü girilmiş cihaz kendi ölçüsünü kullanır.</p>
       {sonuc && <p className="tc-etk-not" role="status"><Rozet ton="tamam">Kaydedildi</Rozet> {sonuc}</p>}
       {degisiklik && <p className="tc-etk-not"><Rozet ton="pasif">Son değişiklik</Rozet> {degisiklik}</p>}
       <div className="tc-etk-dugmeler">
         <Dugme tur="birincil" simge="check" yukleniyor={kaydet.isPending} disabled={!degisti || deneme.isPending || deneme.isError}
           onClick={() => { if (cozum.olcu) kaydet.mutate(cozum.olcu); }}>Ölçüyü kaydet</Dugme>
-        {!tasarimda && (
+        {(!tasarimda || sablon.okunmayanOlcu) && (
           <Dugme simge="rotate" disabled={kaydet.isPending} onClick={() => kaydet.mutate(null)}>Tasarım ölçüsüne dön ({olcuYazisi(sablon.tasarim)})</Dugme>
         )}
       </div>

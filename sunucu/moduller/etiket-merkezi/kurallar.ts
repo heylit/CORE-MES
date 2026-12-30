@@ -12,6 +12,7 @@ import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
 import { FORM_SABLONLARI } from './form-sablonlari.ts';
+import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
 import { kodMatrisi } from './kod-matrisi.ts';
 import { SERIT_KOD_BASLIGI, SERIT_KOD_EN_KUCUK, cm1Sigdir, cm1Yaz, kodUstSiniri, seritKodBasligiVar, seritKodYazisi } from './kod-yaz.ts';
 
@@ -275,8 +276,8 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
   return Math.max(0, alt - ust - KOD_ALTI_ARALIK);
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
-// şerit kimliği gibi değil büyük kodun yazısıyla basılır. 4706: malzeme kartı da şeritsiz form tablosudur; kod kendi hücresindedir.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100', ...FORM_SABLONLARI.map((s) => s.anahtar)]);
+// şerit kimliği gibi değil büyük kodun yazısıyla basılır. Künye etiketleri de şeritsizdir; kod kendi gözündedir.
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', ...KUNYE_CIZIMLERI.keys(), ...FORM_SABLONLARI.map((s) => s.anahtar)]);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
@@ -447,6 +448,7 @@ export const defterKayitTuru = (defter: string | null): KayitTuru | null => (def
 const TEK_KAGIT_TURLERI: ReadonlySet<KayitTuru> = new Set(['teslim', 'malzeme-karti', 'uretim-etiketi', 'hatali-parca']);
 const ZAMANLI_TURLER: ReadonlySet<KayitTuru> = new Set(['lot', 'mal-kabul', 'kalite-durum', 'acilis-satiri', 'sevk-koli']);
 export const basimSayilirMi = (tur: KayitTuru): boolean => TEK_KAGIT_TURLERI.has(tur);
+export const basimGunu = (basim: Date): string => `Basım ${gunAyYil(tesisGunu(basim))}`;
 export function basimIzi(tur: KayitTuru, oncekiler: readonly string[], esik: string | null, basim: Date): string | null {
   const [gun = '', saat = ''] = tesisSaati(basim).split(' ');
   const an = `${gunAyYil(gun).slice(0, 5)} ${saat}`;
@@ -482,12 +484,12 @@ export function konumDegerleri(kod: string, basim: Date): AlanDegerleri {
   return { qr: ozetKod(`${KOD_ONEKI.konum}:${kod}`, {}, null, basim), kod, ad: null, yer: null };
 }
 
-const birlestir = (parcalar: readonly (string | null | false)[]): string | null => {
+export const birlestir = (parcalar: readonly (string | null | false)[]): string | null => {
   const dolu = parcalar.filter((p): p is string => typeof p === 'string' && p !== '');
   return dolu.length === 0 ? null : dolu.join(' · ');
 };
 // Sunucunun ondalık metni ("12.5000") etikette Türkçe yazılır ("12,5"); sondaki sıfırlar atılır.
-const miktarYazisi = (m: string): string => m.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '').replace('.', ',');
+export const miktarYazisi = (m: string): string => m.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '').replace('.', ',');
 
 // Stok ekranındaki adlarla aynı (stok/gorunum.ts MALZEME_TURU); ortak sözlük çekirdek isteği.
 const MALZEME_TURU_ADLARI: Record<KatalogTuru, string> = {
@@ -532,7 +534,7 @@ export function istasyonDegerleri(kod: string, ad: string | null, basim: Date): 
   return { qr: ozetKod(`${KOD_ONEKI.konum}:${kod}`, { AD: ad }, null, basim), kod, ad };
 }
 
-const gunAyYil = (gun: string): string => gun.split('-').reverse().join('.');
+export const gunAyYil = (gun: string): string => gun.split('-').reverse().join('.');
 
 // EM-17: refakat kartı etiketi stoktaki refakat kartıyla aynı satırları basar (stok/RefakatKarti.tsx); işlem tablosu tek metinde sıralanır.
 // 2907 (2912 a): "Parti" yalnız tedarikçi partisidir; bölünmüş emrin satırı "Alt parti N · üst UE-…" diye, yalnız alt partide basılır.
@@ -654,7 +656,7 @@ export function kopyaDegerleri(degerler: readonly AlanDegerleri[], adet: number)
 export const HATALI_DURUM_ADLARI: Record<NonNullable<HataliKaydiOzeti['karar']>, string> = {
   rework: 'REWORK', hurda: 'HURDA', red: 'RED', kabul: 'KABUL', sartli_kabul: 'ŞARTLI KABUL',
 };
-const anYazisi = (an: string): string => { const [gun = '', saat = ''] = tesisSaati(new Date(an)).split(' '); return `${gunAyYil(gun)} ${saat}`; };
+export const anYazisi = (an: string): string => { const [gun = '', saat = ''] = tesisSaati(new Date(an)).split(' '); return `${gunAyYil(gun)} ${saat}`; };
 // Kod kimliği eskiden olduğu gibi parçanın emridir (UE); hatalı kayıt numarası ve karar ardından yazılır (KURGU 3.4: HP, OP, ADT, KRR).
 const HATALI_KARAR_KODU: Record<NonNullable<HataliKaydiOzeti['karar']> | 'bekliyor', string> = {
   bekliyor: 'BEKLIYOR', rework: 'REWORK', hurda: 'HURDA', red: 'RED', kabul: 'KABUL', sartli_kabul: 'SARTLI',
@@ -970,11 +972,11 @@ export function hataliEtiketHalleri(
 
 export const bekleyenSirasi = (a: Bekleyen, b: Bekleyen): number => Date.parse(b.zaman) - Date.parse(a.zaman) || a.tur.localeCompare(b.tur) || b.id - a.id;
 
+export const olcuMetni = (o: { genislik: number; yukseklik: number }): string => `${String(o.genislik).replace('.', ',')}x${String(o.yukseklik).replace('.', ',')}`;
 // 3306 a: şablon adı ölçüyü taşır ("Lot 100x50"); varsayılan ölçü değişince ad etkin ölçüyü yazar, anahtar değişmez.
 export function olculuAd(ad: string, tasarim: { genislik: number; yukseklik: number }, etkin: { genislik: number; yukseklik: number }): string {
-  const yaz = (o: { genislik: number; yukseklik: number }) => `${String(o.genislik).replace('.', ',')}x${String(o.yukseklik).replace('.', ',')}`;
-  const eski = yaz(tasarim);
-  return ad.includes(eski) ? ad.replace(eski, yaz(etkin)) : `${ad} ${yaz(etkin)}`;
+  const eski = olcuMetni(tasarim);
+  return ad.includes(eski) ? ad.replace(eski, olcuMetni(etkin)) : `${ad} ${olcuMetni(etkin)}`;
 }
 
 // 3306 a: yazıcı denemesi yazıcının kendisini sınar; varsayılan ölçüsü değişmez.
@@ -1007,7 +1009,7 @@ const adimYazisi = (u: { ad: string; opNo: number | null; depo?: boolean; sevk?:
   birlestir([u.depo === true ? 'DEPO' : u.sevk === true ? 'SEVK' : u.fason === true ? 'FASON' : null, u.opNo === null ? null : `OP ${u.opNo}`, u.ad || null]);
 const fasonFirmasi = (u: TeslimUcu): string | null => (u.fason !== true || u.firma === undefined ? null : u.firma ?? 'Firma seçilmedi');
 // Büyük formda firma ve bırakılan yer kendi satırındadır.
-const altAlta = (l: readonly (string | null)[]): string | null => l.filter((x) => x !== null).join(SATIR_BASI) || null;
+export const altAlta = (l: readonly (string | null)[]): string | null => l.filter((x) => x !== null).join(SATIR_BASI) || null;
 // 4475 (ortak malzeme etiketi): üst köşedeki tür, etiketin nereden çıktığını söyler. Depodan çıkan DEPO, adımdan çıkan OP ÇIKIŞI;
 // adımı bilinmeyen istasyon teslimi TESLİM. Mal kabul ve GKK aynı yerleşimi kendi türüyle kullanır (D6).
 export const teslimTuru = (k: { opNo: number | null; depo?: boolean }): string => (k.depo === true ? 'DEPO' : k.opNo !== null ? 'OP ÇIKIŞI' : 'TESLİM');

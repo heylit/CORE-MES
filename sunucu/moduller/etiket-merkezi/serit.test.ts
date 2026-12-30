@@ -3,18 +3,19 @@ import { describe, test } from 'node:test';
 import { KOD_KENAR_MODUL, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { seritEni, seritKodKenari } from './kod-yaz.ts';
 import { BUYUK_KODLU_TABANLAR, kodModulu, kodHazirla, metinGenisligi, sablonHatalari, yerlesim } from './kurallar.ts';
+import { KUNYE_CIZIMLERI } from './kunye-cizimi.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { pplb, zpl } from './yazici-dili.ts';
 import { ana, baslik, KARE_BANT, satir, seritSablonu, yanSatir } from './serit.ts';
 
 // Kart 3562 (A, kod şeridi): şerit düzeninin kuralları.
 // Raf 100x100'ün tabanı büyük kodlu düzendir (kullanıcı kararı); şerit düzeni 'kod-seridi' yerleşimi olarak yanında sunulur.
-// 4602: 100x100 tabanlar kare düzenidir (üst bant + gövde), kuralları aşağıda ayrı.
+// 4602: 100x100 tabanlar kare düzenidir (üst bant + gövde), kuralları aşağıda ayrı. Künye etiketleri şeritsizdir (kunye.test.ts).
 const kare = (s: Sablon) => s.yerlesim === 'serit' && s.genislik === 100 && s.yukseklik === 100;
-const seritler = HAZIR_SABLONLAR.filter((s) => s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !kare(s)));
+const seritler = HAZIR_SABLONLAR.filter((s) => s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !kare(s) && !KUNYE_CIZIMLERI.has(s.anahtar)));
 const kareler = HAZIR_SABLONLAR.filter((s) => kare(s) && !BUYUK_KODLU_TABANLAR.has(s.anahtar));
 const metinler = (s: Sablon) => yerlesim(s, ORNEK_DEGERLER[s.tur], false).flatMap((o) => (o.tur === 'metin' ? [o] : []));
-const TERS_BASLIKLAR: Record<string, string> = { 'kalite-durum-100x50': 'KALİTE · LOT', 'hatali-parca-100x50': 'HATALI PARÇA' };
+const TERS_BASLIKLAR: Record<string, string> = { 'kalite-durum-100x50': 'KALİTE · LOT' };
 
 describe('şerit: boya göre sabit en, kod şeritte', () => {
   test('şerit eni 50x25\'te 21, 100 enlide 30, refakat kartında 36 mm; kod şeridin içinde ortalı, ayırıcı çizgi 0,3 mm', () => {
@@ -83,7 +84,7 @@ describe('şerit: yazı alt sınırı', () => {
 });
 
 describe('şerit: ters başlık ve düşen satır', () => {
-  test('gövde başlığı yalnız Kalite durumu ve Hatalı parça\'da ters yazıdır ve dolu siyah bandın üstündedir (Z1)', () => {
+  test('gövde başlığı Kalite durumu\'nda ters yazıdır ve dolu siyah bandın üstündedir (Z1)', () => {
     for (const s of seritler) {
       const ters = metinler(s).filter((o) => o.ters === true);
       const baslik = TERS_BASLIKLAR[s.anahtar];
@@ -122,7 +123,7 @@ describe('4602: 100x100 kare düzeni', () => {
   });
 
   test('üst bantta kod, tür adı ve basım; kod küçültülmez (modül en az 0,5 mm); gövde örnek değerle kesilmez ve satır düşmez', () => {
-    assert.equal(kareler.length, 4);
+    assert.equal(kareler.length, 1);
     for (const s of kareler) {
       const o = yerlesim(s, ORNEK_DEGERLER[s.tur], false);
       const k = o.find((x) => x.tur === 'kod' && x.veri.startsWith('CM1'));
@@ -256,11 +257,10 @@ describe('5313: sevk kolisinde müşteri sipariş no, revizyon ve lot', () => {
   });
 });
 
-describe('5570: çerçeveli etiketin yazısı ve hatalı parçanın karar satırı', () => {
-  const CERCEVE = 2.4;
+describe('5570: çerçeveli etiketin yazısı', () => {
   const cerceveliler = HAZIR_SABLONLAR.filter((s) => s.ogeler.some((o) => o.tur === 'kutu' && (o.kosul === 'cerceve' || o.kosul === 'redCerceve')));
-  const cizim = (s: Sablon, ek: Record<string, string | null> = {}) => yerlesim(s, { ...ORNEK_DEGERLER[s.tur], cerceve: 'evet', redCerceve: 'evet', ...ek }, false);
-  const yazilari = (s: Sablon, ek: Record<string, string | null> = {}) => cizim(s, ek).flatMap((o) => (o.tur === 'metin' ? [o] : []));
+  const yazilari = (s: Sablon, ek: Record<string, string | null> = {}) =>
+    yerlesim(s, { ...ORNEK_DEGERLER[s.tur], cerceve: 'evet', redCerceve: 'evet', ...ek }, false).flatMap((o) => (o.tur === 'metin' ? [o] : []));
   const yaziEni = (o: { satirlar: string[]; yaziMm: number; kalin: boolean }) => Math.max(...o.satirlar.map((m) => metinGenisligi(m, o.yaziMm, o.kalin)));
 
   test('hiçbir yazı kalın çerçeveye değmez: solda en az 1 mm, öbür kenarlarda çerçevenin içinde; uzun kod da şeridini aşmaz', () => {
@@ -268,31 +268,15 @@ describe('5570: çerçeveli etiketin yazısı ve hatalı parçanın karar satır
       'malzeme-etiketi-100x100', 'malzeme-durum-100x100', 'hatali-parca-100x100', 'malzeme-etiketi-100x50', 'malzeme-durum-100x50', 'kalite-durum-100x50', 'hatali-parca-100x50',
     ]);
     for (const s of cerceveliler) for (const kimlik of [null, 'LOT:LT-000123', 'LOT:LT-000123-A-12', 'UE:4512345']) {
-      const yazilar = yazilari(s, kimlik === null ? {} : { qr: `CM1/${kimlik}/BT:261229` });
-      for (const o of yazilar) {
+      const cerceve = s.ogeler.find((o) => o.tur === 'kutu' && o.kosul !== undefined && o.genislik === s.genislik);
+      const kalin = cerceve?.tur === 'kutu' ? cerceve.kalinlik : NaN;
+      for (const o of yazilari(s, kimlik === null ? {} : { qr: `CM1/${kimlik}/BT:261229` })) {
         const ad = `${s.anahtar} ${o.satirlar[0]}`;
-        assert.ok(o.x >= CERCEVE + 1 - 1e-9, `${ad} sol ${o.x}`);
-        assert.ok(o.x + yaziEni(o) <= s.genislik - CERCEVE, `${ad} sağ`);
-        assert.ok(o.y >= CERCEVE && o.y + o.satirlar.length * o.yaziMm * 1.2 <= s.yukseklik - CERCEVE, `${ad} üst ve alt`);
+        assert.ok(o.x >= kalin + 1 - 1e-9, `${ad} sol ${o.x}`);
+        assert.ok(o.x + yaziEni(o) <= s.genislik - kalin, `${ad} sağ`);
+        assert.ok(o.y >= kalin && o.y + o.satirlar.length * o.yaziMm * 1.2 <= s.yukseklik - kalin, `${ad} üst ve alt`);
+        if (o.mono === true) assert.ok(o.x + yaziEni(o) <= seritEni(100, 50), `${ad} kod şeridin içinde`);
       }
-      const kod = yazilar.filter((o) => o.mono === true);
-      assert.ok(kod.length > 0, s.anahtar);
-      if (s.yukseklik === 50) for (const o of kod) assert.ok(o.x + yaziEni(o) <= seritEni(100, 50), `${s.anahtar} kod şeridin içinde`);
-    }
-  });
-
-  test('karar satırında karar veren, saat, uygunsuzluk no ve not tam basılır; çok uzun not kesilse de saat ve uygunsuzluk no kalır', () => {
-    const NOT = 'Çap 0,2 mm küçük; taşlamada düzeltilecek, ikinci ölçüm raporu eklenecek';
-    const BAS = 'Karar Örnek Kaliteci · 29.12.2026 10:42 · NCR ORN-NCR-000012';
-    const satiri = (s: Sablon, karar: string) => yazilari(s, { karar }).find((o) => o.satirlar[0]?.startsWith('Karar '))?.satirlar.join(' ');
-    for (const anahtar of ['hatali-parca-100x100', 'hatali-parca-100x50']) {
-      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === anahtar)!;
-      assert.equal(s.uyari, undefined, anahtar);
-      assert.equal(satiri(s, `${BAS} · ${NOT}`), `${BAS} · ${NOT}`, anahtar);
-      const uzunAd = BAS.replace('Örnek Kaliteci', 'Örnek Uzunca Adlı Kalite Sorumlusu');
-      const uzun = satiri(s, `${uzunAd} · ${`${NOT}. `.repeat(7).trim()}`) ?? '';
-      assert.ok(uzun.startsWith(uzunAd) && uzun.endsWith('...'), `${anahtar}: ${uzun}`);
-      assert.equal(satiri(s, BAS), BAS, anahtar);
     }
   });
 });

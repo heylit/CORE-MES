@@ -13,6 +13,10 @@ export interface SiparisOnaylandiOlayi {
   projeId?: number | undefined;
   // 4763: onaylı siparişe sonradan eklenen kalemler; verilirse yalnız onların emri açılır, eski kalemlerinkine dokunulmaz.
   yalnizKalemler?: readonly number[] | undefined;
+  // 5666: onay penceresinde alt parça için yapılan seçim; seçilmeyen parçada varsayılan geçerlidir.
+  altParcaSecimleri?: readonly { kalemId: number; partiId: number | null; malzemeNo: number; secim: 'uret' | 'stok' }[] | undefined;
+  // Dinleyicinin onayı durdurmayan uyarıları; onaylayana cevapla döner.
+  uyarilar?: string[] | undefined;
 }
 
 // 3272-3 a: onayı geri alınan ve iptal edilen sipariş. Üretim emirleri kendiliğinden açılmış, işi başlamamış emri bu olaylarla

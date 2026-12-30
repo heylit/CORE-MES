@@ -49,6 +49,11 @@ export const iadeninAsilLotu = (db: Db, partiId: number): Promise<IadeLotuHam | 
   `SELECT p.id AS "partiId", p.lot_no AS "lotNo", ${LOT_ALANLARI}
      FROM stok_mal_kabul_satiri i JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id JOIN stok_hareketi h ON h.id = i.iade_sevk_hareket_id JOIN stok_parti p ON p.id = h.parti_id
     WHERE i.parti_id = $1 AND ${GECERLI_IADE} ORDER BY i.id DESC LIMIT 1`, [partiId]);
+// 5702: etikette yazan asıl lot, iade lotu başına; iade olmayan parti yoktur.
+export const iadelerinAsilLotlari = (db: Db, partiIdler: readonly number[]): Promise<{ iadePartiId: number; lotNo: string }[]> => db.sorgu(
+  `SELECT DISTINCT ON (i.parti_id) i.parti_id::int AS "iadePartiId", p.lot_no AS "lotNo"
+     FROM stok_mal_kabul_satiri i JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id JOIN stok_hareketi h ON h.id = i.iade_sevk_hareket_id JOIN stok_parti p ON p.id = h.parti_id
+    WHERE i.parti_id = ANY($1::int[]) AND p.lot_no IS NOT NULL AND ${GECERLI_IADE} ORDER BY i.parti_id, i.id DESC`, [[...new Set(partiIdler)]]);
 export const lotunIadeleri = (db: Db, partiId: number): Promise<IadeLotuHam[]> => db.sorgu(
   `SELECT p.id AS "partiId", p.lot_no AS "lotNo", ${LOT_ALANLARI}
      FROM stok_hareketi h JOIN stok_mal_kabul_satiri i ON i.iade_sevk_hareket_id = h.id JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id JOIN stok_parti p ON p.id = i.parti_id

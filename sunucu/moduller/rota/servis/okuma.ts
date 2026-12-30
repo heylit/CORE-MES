@@ -327,6 +327,19 @@ async function cokKatmanliAc(
   baslik: Omit<Parameters<typeof uretimEmriAc>[2], 'isEmirleri'>, stoktan: readonly string[], emirTuru: EmirTuru | null,
   seviye: number | null = null, ayri: readonly string[] = [],
 ) {
+  const { patlatmaId, girdiler, kesilenler, sabitle } = await cokKatmanliGirdiler(db, kullanici, revizyonId, malzemeId, kokRota, stoktan, emirTuru, seviye, ayri);
+  const acilan = await uretimEmriAc(db, kullanici, { ...baslik, patlatmaId, isEmirleri: girdiler });
+  await sabitle(acilan.isEmriIdleri);
+  if (seviye === null) return acilan;
+  const altEmirler = await altEmirleriAc(db, kullanici, acilan.uretimEmriId, baslik, kesilenler.filter((x) => ayri.includes(x.dugum)), ayri);
+  return { ...acilan, uyarilar: [...acilan.uyarilar, ...altEmirler.flatMap((x) => x.uyarilar)], altEmirler: altEmirler.map(({ uyarilar: _, ...x }) => x) };
+}
+
+// Patlatmayı yazar ve emrin iş emri girdilerini kurar. sabitle, girdilerle aynı sıradaki iş emirlerine düğümün şartname ve talimatını bağlar.
+export async function cokKatmanliGirdiler(
+  db: Db, kullanici: Kullanici, revizyonId: number, malzemeId: number, kokRota: RotaRevizyonu, stoktan: readonly string[], emirTuru: EmirTuru | null,
+  seviye: number | null = null, ayri: readonly string[] = [],
+) {
   const p = await patlat(db, kullanici.id, revizyonId, malzemeId, emirTuru);
   const ihlal = ayriEmirDogrula({ cokKatmanli: true, seviye, ayriEmirDugumleri: ayri, stoktan, satirlar: p.satirlar });
   if (ihlal !== null) throw gecersiz(ihlal.ileti);
@@ -340,17 +353,16 @@ async function cokKatmanliAc(
   }
   const c = cokKatmanaCevir(p.satirlar, girdiler, stoktan, kesilenler.filter((x) => x.enUst).map((x) => x.dugum));
   if ('ileti' in c) throw gecersiz(c.ileti);
-  const acilan = await uretimEmriAc(db, kullanici, { ...baslik, patlatmaId: p.id, isEmirleri: c.girdiler });
   const revizyonu = new Map(dugumler.map((d) => [d.dugum, d.revizyonId]));
-  for (const d of new Set(c.girdiler.map((x) => x.dugum.ad))) {
-    await isEmirlerineSabitle(db, kullanici.id, revizyonu.get(d)!, c.girdiler.flatMap((x, i) => {
-      const id = acilan.isEmriIdleri[i];
-      return x.dugum.ad === d && id !== undefined ? [{ id, opNo: x.dugum.kaynakOpNo }] : [];
-    }));
-  }
-  if (seviye === null) return acilan;
-  const altEmirler = await altEmirleriAc(db, kullanici, acilan.uretimEmriId, baslik, kesilenler.filter((x) => ayri.includes(x.dugum)), ayri);
-  return { ...acilan, uyarilar: [...acilan.uyarilar, ...altEmirler.flatMap((x) => x.uyarilar)], altEmirler: altEmirler.map(({ uyarilar: _, ...x }) => x) };
+  const sabitle = async (isEmriIdleri: readonly number[]): Promise<void> => {
+    for (const d of new Set(c.girdiler.map((x) => x.dugum.ad))) {
+      await isEmirlerineSabitle(db, kullanici.id, revizyonu.get(d)!, c.girdiler.flatMap((x, i) => {
+        const id = isEmriIdleri[i];
+        return x.dugum.ad === d && id !== undefined ? [{ id, opNo: x.dugum.kaynakOpNo }] : [];
+      }));
+    }
+  };
+  return { patlatmaId: p.id, girdiler: c.girdiler, kesilenler, sabitle };
 }
 
 // Alt emir alanları (T2): proje, öncelik, taslak, tür ve rezerve ana emirle aynı; teslim ana emrin başlangıcı (yoksa teslimi); siparişe

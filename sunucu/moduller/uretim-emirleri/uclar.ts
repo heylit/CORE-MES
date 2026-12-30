@@ -1244,7 +1244,7 @@ const adimliUclar = [
     parametre: siparisAcilisiParametresi,
     govde: siparisAcilisiGovdesi,
     cevap: siparisAcilisiSonucu,
-    isle: ({ db, kullanici, parametre, govde }) => siparisAcilisiYap(db, kullanici, parametre.siparisId, { projeKodu: govde.projeKodu, projeId: govde.projeId }),
+    isle: ({ db, kullanici, parametre, govde }) => siparisAcilisiYap(db, kullanici, parametre.siparisId, govde),
   }),
   // Rotasız emir (B13): "Rotasız üretim emri" ayarı açıkken malzemeli emir rotasız, adımsız açılır; yinelenirse iki emir açılır.
   uc({

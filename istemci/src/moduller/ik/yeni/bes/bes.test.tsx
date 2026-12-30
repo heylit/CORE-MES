@@ -33,7 +33,7 @@ describe('BES takibi', () => {
   it('yazma yetkisi olan hareket girer; gövdede zaman ve yazan yoktur', async () => {
     const { yazmalar } = ikAc('/ik/bes', { okumalar });
     fireEvent.click(await screen.findByRole('button', { name: 'BES hareketi gir' }));
-    const form = await screen.findByRole('form', { name: 'BES hareketi gir' });
+    const form = await screen.findByRole('dialog', { name: 'BES hareketi gir' });
     fireEvent.change(within(form).getByLabelText(/Personel/), { target: { value: 'emp_b' } });
     fireEvent.change(within(form).getByLabelText(/Hareket/), { target: { value: 'gonullu_katilim' } });
     fireEvent.change(within(form).getByLabelText(/Tarih/), { target: { value: '2026-10-01' } });
@@ -42,6 +42,44 @@ describe('BES takibi', () => {
     expect(yazmalar.find((y) => y.yol === '/ik/bes/hareket')?.govde).toEqual({
       personel: 'emp_b', tur: 'gonullu_katilim', tarih: '2026-10-01', oran: 3, sirket: null, aciklama: null,
     });
+  });
+
+  const formAc = async (kisi: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'BES hareketi gir' }));
+    const p = await screen.findByRole('dialog', { name: 'BES hareketi gir' });
+    const yaz = (ad: RegExp, value: string) => { fireEvent.change(within(p).getByLabelText(ad), { target: { value } }); };
+    yaz(/Personel/, kisi);
+    return { p, yaz, kaydet: () => { fireEvent.click(within(p).getByRole('button', { name: /^Kaydet/ })); } };
+  };
+
+  it('çıkışa dönünce gizlenen şirketin hatası kaydı durdurmaz, değeri gitmez; eksikler birlikte yazar', async () => {
+    const { yazmalar } = ikAc('/ik/bes', { okumalar });
+    await screen.findByText('Ayşe Örnek');
+    const f = await formAc('emp_b');
+    f.yaz(/Hareket/, 'gonullu_katilim'); f.yaz(/Emeklilik şirketi/, 'x'.repeat(121)); f.yaz(/Katkı oranı/, '1.250'); f.kaydet();
+    expect(within(f.p).getByText('En çok 120 karakter.')).toBeTruthy();
+    expect(within(f.p).getByText('Oran 0 ile 100 arasında olmalı.')).toBeTruthy();
+    f.yaz(/Personel/, 'emp_a');
+    expect(within(f.p).getByText("Bugünkü durum: BES'te, giriş 06.01.2020")).toBeTruthy();
+    f.yaz(/Hareket/, 'ayrilma'); f.yaz(/Tarih/, '2026-10-01'); f.kaydet();
+    await vi.waitFor(() => { expect(yazmalar.find((y) => y.yol === '/ik/bes/hareket')?.govde).toEqual({ personel: 'emp_a', tur: 'ayrilma', tarih: '2026-10-01', oran: null, sirket: null, aciklama: null }); });
+  });
+
+  it('hareketler okunmadan durum söylenmez, hareket seçilmez, kayıt gitmez', async () => {
+    const { yazmalar } = ikAc('/ik/bes', { okumalar });
+    const asil = globalThis.fetch;
+    let hata = false;
+    vi.stubGlobal('fetch', (a: string, i?: RequestInit) => (a.endsWith('/ik/bes') ? hata ? Promise.resolve(new Response('{}', { status: 500 })) : new Promise(() => { /* asılı */ }) : asil(a, i)));
+    for (const [h, ileti] of [[false, 'BES durumu okunuyor.'], [true, 'BES durumu okunamadı; sayfayı yenileyin.']] as const) {
+      hata = h;
+      if (h) { cleanup(); ikAc('/ik/bes', { okumalar }); const s = globalThis.fetch; vi.stubGlobal('fetch', (a: string, i?: RequestInit) => (a.endsWith('/ik/bes') ? Promise.resolve(new Response('{}', { status: 500 })) : s(a, i))); await screen.findByText('BES kayıtları alınamadı.'); }
+      const f = await formAc('emp_a');
+      expect(within(f.p).getByText(ileti)).toBeTruthy();
+      expect(within(f.p).queryByText(/Hiç girmedi/)).toBeNull();
+      expect((within(f.p).getByLabelText(/Hareket/) as HTMLSelectElement).disabled).toBe(true);
+      f.kaydet();
+    }
+    expect(yazmalar).toEqual([]);
   });
 
   it('yazma yetkisi olmayan düğmeyi görmez', async () => {

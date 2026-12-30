@@ -885,6 +885,11 @@ export function emirKaynakRevizyonuYaz(db: Db, id: number, revizyonId: number): 
   return db.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2, rota_bekliyor = false, surum = surum + 1 WHERE id = $1', [id, revizyonId]);
 }
 
+// 5666: rota bekleyen emir alt parçalarıyla dolarken patlamış rotasına bağlanır; sürümü emirKaynakRevizyonuYaz ilerletir.
+export function emirPatlatmasiYaz(db: Db, id: number, revizyonId: number, patlatmaId: number): Promise<unknown> {
+  return db.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2, patlatma_id = $3, rota_bekliyor = false WHERE id = $1', [id, revizyonId, patlatmaId]);
+}
+
 // Biten iş emrinden sonra iş emri kalırsa emir, sıradakinin istasyonunda yeniden planlı olur (ilk sistemdeki gibi).
 export function sonrakiIsEmrineGec(db: Db, id: number, istasyonId: number | null): Promise<unknown> {
   return db.sorgu(

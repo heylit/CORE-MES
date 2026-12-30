@@ -68,3 +68,14 @@
 .tc-ik-izin-durumu { display: inline-grid; justify-items: start; gap: var(--b-1); min-width: 0; }
 .tc-tablo-kap[data-kip] .tc-ik-izin-durumu { justify-items: end; }
 .tc-ik-onay-ozeti { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+
+/* Az alanlı form geniş pencerede üçlü sıra kurar; dar kapta tarih çifti eşit yarım, öteki kutu tam satırdır. */
+@container ozetli-form (max-width: 40rem) {
+  .tc-ozf .tc-ozf-alanlar > .tc-ik-tam[data-ucte][data-ucte] { grid-column: 1 / -1; }
+  .tc-ozf .tc-ozf-alanlar > .tc-ik-yarim[data-ucte][data-ucte] { grid-column: span 6; }
+}
+/* Büyük yazılı telefonda yarım satırdaki tarihin rakamı kesilmez: kutunun iç boşluğu ve takvim simgesi daralır. */
+@container ozetli-form (max-width: 19rem) {
+  .tc-ik-gun input { padding-inline: var(--b-1); }
+  .tc-ik-gun input::-webkit-calendar-picker-indicator { inline-size: 0.9rem; margin: 0; padding: 0; }
+}

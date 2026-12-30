@@ -20,7 +20,7 @@ import { statuler } from './uretim.ts';
 // uç boş kalır (uydurulmaz).
 export interface MalzemeKarti extends Omit<TeslimEtiketi, 'durum' | 'miktar' | 'uretimLotu'> { lotNo: string; miktar: string | null; malzemeTuru: MalzemeTuru | null }
 type Uc = TeslimEtiketi['hedef'];
-type Kart = Pick<MalzemeKarti, 'miktar' | 'statuAd' | 'kaynak' | 'hedef' | 'gonderenAd' | 'gonderim'> & { malzemeId: number };
+type Kart = Pick<MalzemeKarti, 'miktar' | 'statuAd' | 'kaynak' | 'hedef' | 'gonderenAd' | 'gonderim' | 'malzemeId' | 'statuId' | 'partiId'>;
 
 // Olmayan, iptal ya da başka lota birleşmiş lot sonuçta yoktur: kâğıdı basılmaz, okutulunca birleştiği lot açılır. 5346: hatalı parçanın lotu
 // ve kullanılabilir parçası olmayan lot da yoktur; adedi boş kart hiçbir yoldan çıkmaz.
@@ -41,8 +41,8 @@ export async function malzemeKartlari(db: Db, idler: readonly number[]): Promise
   if (kartlar.length === 0) return [];
   const malzemeler = await malzemeOzetleri(db, [...new Set(kartlar.map((k) => k.kart.malzemeId))]);
   const sonuc: MalzemeKarti[] = [];
-  for (const { l, kart: { malzemeId, ...kart } } of kartlar) {
-    const m = malzemeler.get(malzemeId);
+  for (const { l, kart } of kartlar) {
+    const m = malzemeler.get(kart.malzemeId);
     sonuc.push({
       ...kart, id: l.id, no: l.uretimLotNo!, lotNo: l.uretimLotNo!, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null,
       malzemeTuru: m?.tur ?? null, uretimEmriId: l.uretimEmriId, emirNo: nolar.get(l.uretimEmriId) ?? null,
@@ -53,7 +53,7 @@ export async function malzemeKartlari(db: Db, idler: readonly number[]): Promise
 const acikLotMu = (l: RefakatPartisiHam): boolean => l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null;
 
 // 5346: lotun kartında ne yazacağı ya da neden basılmadığı. satirlar: hatalı parçanın payı düşülmüş, kullanılabilir stok.
-type KartSatiri = LotSatiri & { konumKod: string };
+type KartSatiri = LotSatiri & { konumKod: string; partiId: number };
 type KartHali = { engel: string } | { teslimId: number } | { satirlar: KartSatiri[] };
 async function kartHalleri(db: Db, lotlar: readonly RefakatPartisiHam[]): Promise<Map<number, KartHali>> {
   const sonuc = new Map<number, KartHali>();
@@ -65,7 +65,7 @@ async function kartHalleri(db: Db, lotlar: readonly RefakatPartisiHam[]): Promis
   const paylar = await hataliPaylari(db, [...stoklu]);
   const hatalisiDuran = await etiketSorgulari.hatalisiPayiylaDuranLotlar(db, duranlar.filter((id) => !stoklu.has(id)));
   for (const id of duranlar) {
-    const hepsi = stok.filter((s) => s.lotId === id).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, konumId: s.konumId, konumKod: s.konumKod, miktar: binde(s.miktar) }));
+    const hepsi = stok.filter((s) => s.lotId === id).map((s) => ({ malzemeId: s.malzemeId, statuId: s.statuId, konumId: s.konumId, konumKod: s.konumKod, partiId: s.partiId, miktar: binde(s.miktar) }));
     if (hepsi.length === 0) { sonuc.set(id, { engel: hatalisiDuran.has(id) ? KART_PARCA_KALMADI : KART_STOK_YOK }); continue; }
     const satirlar = hataliPayiniDus(hepsi, paylar.get(id) ?? []);
     sonuc.set(id, satirlar.length === 0 ? { engel: KART_PARCA_KALMADI } : { satirlar });
@@ -133,14 +133,14 @@ async function yoldakiLot(db: Db, teslimId: number): Promise<Kart> {
   const [e] = await teslimEtiketleri(db, [teslimId]);
   const t = (await sorgular.teslimBul(db, teslimId))!;
   // Etiketli pay teslim etiketinden düşer; kart lotun bütün adedini yazar.
-  return { malzemeId: t.malzemeId, miktar: t.miktar, statuAd: e!.statuAd, kaynak: e!.kaynak, hedef: e!.hedef, gonderenAd: e!.gonderenAd, gonderim: e!.gonderim };
+  return { malzemeId: t.malzemeId, statuId: t.statuId, partiId: t.partiId, miktar: t.miktar, statuAd: e!.statuAd, kaynak: e!.kaynak, hedef: e!.hedef, gonderenAd: e!.gonderenAd, gonderim: e!.gonderim };
 }
 // Lotta hammadde kaldıkça kart onu yazar; hammadde bitince lotun çıkan parçasıdır. Adet yalnız o malzemenin aynı yer ve aynı adımdaki
 // payıdır: iki adımın parçası tek sayıda toplanmaz.
 async function duranLot(db: Db, l: RefakatPartisiHam, satirlar: readonly KartSatiri[]): Promise<Kart> {
   const ilk = kartSatiri(satirlar, l.malzemeId)!;
   const stok = satirlar.filter((s) => s.malzemeId === ilk.malzemeId && s.konumId === ilk.konumId && s.statuId === ilk.statuId);
-  const malzemeId = ilk.malzemeId;
+  const { malzemeId, statuId, partiId } = ilk;
   const miktar = bindenMetin(stok.reduce((a, s) => a + s.miktar, 0n));
   const son = await sorgular.lotunGelisi(db, l.id);
   const [gelis] = son.teslimId === null ? [] : await teslimEtiketleri(db, [son.teslimId]);
@@ -153,7 +153,7 @@ async function duranLot(db: Db, l: RefakatPartisiHam, satirlar: readonly KartSat
   if (ilk.statuId !== null) {
     const statuAd = (await statuler(db)).statuler.find((s) => s.id === ilk.statuId)?.ad ?? null;
     const op = teslimEtiketAdimlari(adimlar, null, null, ilk.statuId);
-    return { ...kisi, malzemeId, miktar, statuAd, kaynak: adimUcu(op.kaynak), hedef: adimUcu(op.hedef) };
+    return { ...kisi, malzemeId, statuId, partiId, miktar, statuAd, kaynak: adimUcu(op.kaynak), hedef: adimUcu(op.hedef) };
   }
   const istasyonId = uc?.istasyonId ?? null;
   const istek = istasyonId !== null ? istasyonId
@@ -161,7 +161,7 @@ async function duranLot(db: Db, l: RefakatPartisiHam, satirlar: readonly KartSat
   const hedef = teslimAdimiBul(adimlar, null, istek) ?? (istasyonId === null ? ilkAcikAdim(adimlar) : null);
   const kaynak = istasyonId !== null && gelis !== undefined ? gelis.kaynak
     : { ad: istasyonId === null ? uc?.ad ?? uc?.kod ?? '' : '', opNo: null, depo: istasyonId === null && depoMu(uc) };
-  return { ...kisi, malzemeId, miktar, statuAd: null, kaynak, hedef: adimUcu(hedef) };
+  return { ...kisi, malzemeId, statuId, partiId, miktar, statuAd: null, kaynak, hedef: adimUcu(hedef) };
 }
 
 // Kartın kâğıdı basıldı mı: baskı defteri Etiket Merkezi'nindir, kablolamayla okunur. Bağsız süreçte basılı sayılmaz.

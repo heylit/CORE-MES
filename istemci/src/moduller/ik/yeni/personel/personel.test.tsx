@@ -313,8 +313,8 @@ describe('P1 kişi sayfası', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Bilgiler' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ücret değişikliği' }));
     const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Yürürlük tarihi'), { target: { value: '2099-01-01' } });
-    fireEvent.change(within(pencere).getByLabelText('Değer'), { target: { value: '45000' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Yürürlük tarihi/), { target: { value: '2099-01-01' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Değer/), { target: { value: '45000' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(yazmalar).toHaveLength(1); });
     const g = govdesi(yazmalar[0]?.govde);

@@ -11,7 +11,7 @@ import { emirlerinMalzemeIhtiyaci } from './is-emri-servis.ts';
 import { adetDegisimIhlali } from './kurallar.ts';
 import { adimSaglamlari } from './servis.ts';
 import { ACMA_ISLEMLERI } from './siparis-acilisi-kurallar.ts';
-import { acilisRotasi, ayarAcik, dokunulmamisEmirler, iptalEt, kaleminEmriniAc, uretilebilirMi } from './siparis-acilisi.ts';
+import { acilisRotasi, ayarAcik, acilisKararlari, dokunulmamisEmirler, iptalEt, kaleminEmriniAc, uretilebilirMi } from './siparis-acilisi.ts';
 import {
   eksikYazisi, fazlaYazisi, takvimFarklari, siparisAdediKarari, siparisAdediNotlari, type AcilmamaNedeni, type AdetEmri, type AdetKarari, type AdetPartisi, type AdetTakvimi,
 } from './siparis-adedi-kurallar.ts';
@@ -131,26 +131,36 @@ async function uygula(
 ): Promise<Map<number, string[]>> {
   const neden = `Sipariş ${g.siparisNo} yeni sürüm: ${u.gerekce}`.slice(0, 500).trim();
   const sonuc = new Map<number, string[]>();
-  for (const { kalem, emirler, projeId, karar } of okunan) {
-    const satirlar: string[] = [];
-    for (const k of karar.emirler) {
-      if (k.islem === 'yeni') {
-        const { uretimEmriId } = await kaleminEmriniAc(db, kullanici, {
-          kalemId: kalem.satirId, partiId: k.partiId, malzemeNo: kalem.malzemeNo, emirTuru: k.emirTuru, adet: k.yeni, projeId,
-          rotaId: kalem.partiler.find((p) => p.partiId === k.partiId)?.rotaId ?? null,
-        });
-        const t = kalem.takvim.find((x) => x.takvimId === k.takvimId);
-        if (t !== undefined) await s.takvimBagla(db, uretimEmriId, t.takvimId, t.termin);
-        satirlar.push(`yeni emir ${(await s.ustEmirBul(db, uretimEmriId))?.emirNo ?? String(uretimEmriId)}: ${String(k.yeni)}`);
-      } else if (k.islem === 'iptal') {
+  // Yeni emirler en son açılır: alt parçaya kalan stok, değişen ve iptal edilen emirlerin son hâlinden hesaplanır (5666).
+  const yazilar = okunan.map(({ karar }) => karar.emirler.map((): string[] => []));
+  const yeniler = okunan.flatMap((o, oi) => o.karar.emirler.flatMap((k, ki) => (k.islem === 'yeni' ? [{ o, k, yazi: yazilar[oi]![ki]! }] : [])));
+  for (const [oi, { emirler, karar }] of okunan.entries()) {
+    for (const [ki, k] of karar.emirler.entries()) {
+      if (k.islem === 'yeni') continue;
+      const yazi = yazilar[oi]![ki]!;
+      if (k.islem === 'iptal') {
         await iptalEt(db, kullanici, k.emirId);
-        satirlar.push(`${k.no} (${String(k.eski)}) iptal`);
+        yazi.push(`${k.no} (${String(k.eski)}) iptal`);
       } else {
         await adediYaz(db, emirler.find((e) => e.id === k.emirId)!, { adet: k.yeni, neden, kisiId: kullanici.id });
-        satirlar.push(`${k.no} ${String(k.eski)} → ${String(k.yeni)}`);
+        yazi.push(`${k.no} ${String(k.eski)} → ${String(k.yeni)}`);
       }
     }
-    satirlar.push(...karar.eksikler.map(eksikYazisi), ...karar.fazlalar.map(fazlaYazisi));
+  }
+  const acilacaklar = yeniler.map(({ o, k }) => ({
+    kalemId: o.kalem.satirId, kalemSira: o.kalem.sira, partiId: k.partiId, malzemeNo: o.kalem.malzemeNo, emirTuru: k.emirTuru, adet: k.yeni, projeId: o.projeId,
+    rotaId: o.kalem.partiler.find((p) => p.partiId === k.partiId)?.rotaId ?? null,
+  }));
+  const alt = acilacaklar.length === 0 ? null : await acilisKararlari(db, acilacaklar, { kilitle: true });
+  for (const [i, { o, k, yazi }] of yeniler.entries()) {
+    const uyarilar: string[] = [];
+    const { uretimEmriId } = await kaleminEmriniAc(db, kullanici, acilacaklar[i]!, alt!.sonuclar[i]!, o.kalem.sira, uyarilar);
+    const t = o.kalem.takvim.find((x) => x.takvimId === k.takvimId);
+    if (t !== undefined) await s.takvimBagla(db, uretimEmriId, t.takvimId, t.termin);
+    yazi.push(`yeni emir ${(await s.ustEmirBul(db, uretimEmriId))?.emirNo ?? String(uretimEmriId)}: ${String(k.yeni)}`, ...uyarilar);
+  }
+  for (const [oi, { kalem, karar }] of okunan.entries()) {
+    const satirlar = [...yazilar[oi]!.flat(), ...karar.eksikler.map(eksikYazisi), ...karar.fazlalar.map(fazlaYazisi)];
     if (satirlar.length > 0) sonuc.set(kalem.satirId, satirlar);
   }
   // Emre dokunmayan ve fazla bırakmayan değişiklik plancıyı ilgilendirmez.

@@ -1,16 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
-import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
-import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
-import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
-import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
-import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
-import { eskiSurumHatasiMi, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { Bant, FormKarti, FormPenceresi, Girdi, Secim, sayiCoz, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useForm } from '../../../../ortak/veri/form.ts';
 import { para, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
+import { kutuMetni, okunmuyor } from '../ortak/sayi-kutusu.ts';
 import type { Personel } from '../tipler.ts';
 import { useFormKaydi, useIkKomutu } from '../veri.ts';
-import { adSoyadMetni, bugun, sayi, ucretTarihte, ucretUygula, uzunTarih, ZAM_NEDENLERI } from './kurallar.ts';
+import { adSoyadMetni, bugun, ucretTarihte, ucretUygula, uzunTarih, ZAM_NEDENLERI } from './kurallar.ts';
 
 type Yontem = 'tutar' | 'yuzde';
 const YONTEMLER = [{ deger: 'tutar', baslik: 'Yeni brüt tutar' }, { deger: 'yuzde', baslik: 'Yüzde artış' }] as const;
@@ -25,78 +20,73 @@ export function yeniBrut(mevcut: number, yontem: Yontem, deger: number): number 
   return yontem === 'yuzde' ? Math.round(mevcut * (1 + deger / 100) * 100) / 100 : deger;
 }
 
+interface Degerler { tarih: string; yontem: Yontem; deger: string; neden: string; not: string }
+
+/** Boş yüzde sıfır zam sayılmaz; yazılmış 0 ve eksi yüzde geçer, yeni ücret sıfırdan büyük kaldıkça. */
+export function ucretHatalari(d: Pick<Degerler, 'tarih' | 'yontem' | 'deger'>, mevcut: number, iseGiris: string | undefined): Record<string, string> {
+  const n = sayiCoz(d.deger), yuzde = d.yontem === 'yuzde';
+  const deger = okunmuyor(d.deger, yuzde ? '12,5' : '52.345,50') ?? (n === null ? (yuzde ? 'Yüzdeyi yazın.' : 'Tutarı yazın.') : yeniBrut(mevcut, d.yontem, n) > 0 ? null : 'Yeni ücret sıfırdan büyük olmalı.');
+  return {
+    ...(!d.tarih ? { tarih: 'Tarihi yazın.' } : iseGiris && d.tarih < iseGiris ? { tarih: 'Yürürlük tarihi işe girişten önce olamaz.' } : {}),
+    ...(deger === null ? {} : { deger }),
+  };
+}
+
+export function UcretPenceresi({ acik, ...z }: { acik: boolean; kapat: () => void; p: Personel; o: IkEkranOzellikleri }) {
+  return acik ? <UcretFormu {...z} /> : null;
+}
+
 // Ücret değişikliği: ileri tarihli olursa planlı satır olarak yazılır; kesinleşmiş bordrolar değişmez.
 // Yüzde açılıştaki ücretten hesaplanır: arada başkası zam yazdıysa onun üstüne binmez, önce kayıt yenilenir.
-export function UcretPenceresi({ acik, kapat, p: canli, o }: { acik: boolean; kapat: () => void; p: Personel; o: IkEkranOzellikleri }) {
+function UcretFormu({ kapat, p: canli, o }: { kapat: () => void; p: Personel; o: IkEkranOzellikleri }) {
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
-  const { kayit, yeni, al } = useFormKaydi(canli, o.depo, acik);
+  const { kayit, yeni, al } = useFormKaydi(canli, o.depo);
   const p = kayit ?? canli;
   const gun = bugun();
   const mevcut = ucretTarihte(p, gun);
-  const [tarih, tarihYaz] = useState(onerilenTarih(gun));
-  const [yontem, yontemYaz] = useState<Yontem>('tutar');
-  const [deger, degerYaz] = useState(String(mevcut));
-  const [neden, nedenYaz] = useState<string>(ZAM_NEDENLERI[0]);
-  const [not, notYaz] = useState('');
-  const [hata, hataYaz] = useState<string | null>(null);
-
-  const bastan = (k: Personel) => {
-    tarihYaz(onerilenTarih(gun)); yontemYaz('tutar'); degerYaz(String(ucretTarihte(k, gun))); nedenYaz(ZAM_NEDENLERI[0]); notYaz(''); hataYaz(null);
-  };
-  useEffect(() => { if (acik) bastan(p); }, [acik]);
-
-  const nb = yeniBrut(mevcut, yontem, sayi(deger));
-  const fark = mevcut ? Math.round((nb / mevcut - 1) * 1000) / 10 : null;
-  const kilitli = Boolean(tarih) && o.depo.tur('pay').some((r) => r.snap && r.empId === p.id && `${r.donem ?? ''}-01` >= `${tarih.slice(0, 7)}-01`);
-
-  const kaydet = async () => {
-    if (!tarih || !(nb > 0)) { hataYaz('Tarih ve geçerli bir tutar girin.'); return; }
-    if (p.iseGiris && tarih < p.iseGiris) { hataYaz('Yürürlük tarihi işe girişten önce olamaz.'); return; }
-    hataYaz(null);
-    try {
-      await komut.kaydet(ucretUygula(p, tarih, nb, neden, not.trim(), gun), { uyariFormda: true });
-    } catch (h) {
-      if (eskiSurumHatasiMi(h)) hataYaz(hataIletisi(h, 'Ücret değişikliği kaydedilemedi.'));
-      else bildir('hata', 'Ücret değişikliği kaydedilemedi.');
-      return;
-    }
-    bildir('tamam', tarih > gun ? `Ücret değişikliği ${uzunTarih(tarih)} için planlandı.` : 'Ücret güncellendi.');
-    kapat();
-  };
+  const bastan = (k: Personel): Degerler => ({ tarih: onerilenTarih(gun), yontem: 'tutar', deger: kutuMetni(ucretTarihte(k, gun)), neden: ZAM_NEDENLERI[0], not: '' });
+  const form = useForm<Degerler>({
+    ilk: bastan(p),
+    hataIletisi: 'Ücret değişikliği kaydedilemedi.',
+    dogrula: (d) => ucretHatalari(d, mevcut, p.iseGiris),
+    kaydet: (d) => komut.kaydet(ucretUygula(p, d.tarih, yeniBrut(mevcut, d.yontem, sayiCoz(d.deger) ?? 0), d.neden, d.not.trim(), gun), { uyariFormda: true }),
+    basarili: (_, d) => { bildir('tamam', d.tarih > gun ? `Ücret değişikliği ${uzunTarih(d.tarih)} için planlandı.` : 'Ücret güncellendi.'); kapat(); },
+  });
+  const d = form.degerler, h = ucretHatalari(d, mevcut, p.iseGiris);
+  const nb = h['deger'] === undefined ? yeniBrut(mevcut, d.yontem, sayiCoz(d.deger) ?? 0) : null;
+  const fark = mevcut && nb !== null ? Math.round((nb / mevcut - 1) * 1000) / 10 : null;
+  const kilitli = Boolean(d.tarih) && o.depo.tur('pay').some((r) => r.snap && r.empId === p.id && `${r.donem ?? ''}-01` >= `${d.tarih.slice(0, 7)}-01`);
 
   return (
-    <Pencere
-      acik={acik} kapat={kapat} baslik={`${adSoyadMetni(p)}: ücret değişikliği`}
-      alt={(
-        <>
-          <Dugme onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="birincil" yukleniyor={komut.calisiyor} onClick={() => { void kaydet(); }}>Kaydet</Dugme>
-        </>
-      )}
+    <FormPenceresi
+      acik kapat={kapat} baslik={`${adSoyadMetni(p)}: ücret değişikliği`} form={form} {...(yeni ? { yenile: () => { al(yeni); form.sifirla(bastan(yeni)); } } : {})}
+      ozetli={{
+        simge: 'lira', kisa: true, sonuc: nb === null ? 'Tutar yazılmadı' : para(nb),
+        satirlar: [
+          { ad: 'Yürürlük tarihi', git: 'tarih', deger: h['tarih'] === undefined ? uzunTarih(d.tarih) : null, zorunlu: true },
+          { ad: 'Değer', git: 'deger', deger: nb === null ? null : para(nb), zorunlu: true },
+        ],
+      }}
     >
-      <KayitHatasi ileti={hata} yenile={yeni ? () => { al(yeni); bastan(yeni); } : undefined} />
-      <div className="tc-ikp-form-alanlar">
-        <Girdi etiket="Yürürlük tarihi" type="date" ipucu="Ayın ilk günü önerilir." value={tarih} onChange={(e) => { tarihYaz(e.target.value); }} />
-        <Secim
-          etiket="Yöntem" value={yontem} secenekler={YONTEMLER}
-          onChange={(e) => { const y = e.target.value as Yontem; yontemYaz(y); degerYaz(y === 'yuzde' ? '10' : String(mevcut)); }}
-        />
-        <Girdi etiket="Değer" type="number" step="any" inputMode="decimal" value={deger} onChange={(e) => { degerYaz(e.target.value); }} />
-        <Secim etiket="Neden" value={neden} secenekler={ZAM_NEDENLERI.map((n) => ({ deger: n, baslik: n }))} onChange={(e) => { nedenYaz(e.target.value); }} />
-        <Girdi etiket="Not" className="tc-ikp-genis" placeholder="İsteğe bağlı" value={not} onChange={(e) => { notYaz(e.target.value); }} />
-      </div>
-      <dl className="tc-ikp-onizleme" aria-live="polite">
-        <div><dt>Mevcut</dt><dd>{para(mevcut)}</dd></div>
-        <div><dt>Yeni</dt><dd>{para(nb)}</dd></div>
-        <div><dt>Fark</dt><dd>{fark === null ? YOK : `${fark >= 0 ? '+' : ''}${fark.toLocaleString('tr-TR')}%`}</dd></div>
-      </dl>
-      {kilitli && (
-        <p className="tc-ikp-kilit">
-          <Simge ad="lock" boyut="k" />
-          <span>Bu tarihten sonra kesinleşmiş bordro var; o aylar değişmez. Fark ödemesini ilgili bordroya ek ödeme olarak girin.</span>
-        </p>
-      )}
-    </Pencere>
+      <FormKarti simge="lira" baslik="Ücret">
+        <div className="tc-ozf-alanlar">
+          <div data-yarim=""><Secim
+            etiket="Yöntem" value={d.yontem} secenekler={YONTEMLER}
+            onChange={(e) => { const y = e.target.value as Yontem; form.degistir({ yontem: y, deger: y === 'yuzde' ? '10' : kutuMetni(mevcut) }); }}
+          /></div>
+          <div data-yarim="" data-git="deger"><Girdi etiket="Değer" required inputMode={d.yontem === 'yuzde' ? 'text' : 'decimal'} autoComplete="off" {...form.alan('deger')} /></div>
+          <div data-ucte="" className="tc-ik-yarim tc-ik-gun" data-git="tarih"><Girdi etiket="Yürürlük tarihi" type="date" required ipucu="Ayın ilk günü önerilir." {...form.alan('tarih')} /></div>
+          <div data-ucte="" className="tc-ik-yarim"><Secim etiket="Neden" secenekler={ZAM_NEDENLERI.map((n) => ({ deger: n, baslik: n }))} {...form.alan('neden')} /></div>
+          <div data-ucte="" className="tc-ik-tam"><Girdi etiket="Not" placeholder="İsteğe bağlı" {...form.alan('not')} /></div>
+        </div>
+        <dl className="tc-ikp-onizleme" aria-live="polite">
+          <div><dt>Mevcut</dt><dd>{para(mevcut)}</dd></div>
+          <div><dt>Yeni</dt><dd>{nb === null ? YOK : para(nb)}</dd></div>
+          <div><dt>Fark</dt><dd>{fark === null ? YOK : `${fark >= 0 ? '+' : ''}${fark.toLocaleString('tr-TR')}%`}</dd></div>
+        </dl>
+        {kilitli && <Bant ton="uyari">Bu tarihten sonra kesinleşmiş bordro var; o aylar değişmez. Fark ödemesini ilgili bordroya ek ödeme olarak girin.</Bant>}
+      </FormKarti>
+    </FormPenceresi>
   );
 }
