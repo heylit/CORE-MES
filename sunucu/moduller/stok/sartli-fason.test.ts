@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirSayim, hataliKarariVer } from '../uretim-emirleri/disari.ts';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 
 // 4800: hatalı ayrılıp şartlı kabul edilen parça sıradaki fason adımına serbest parça bitince gider, firmada ve dönüşte kalitesini korur.
@@ -116,7 +117,7 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     const f = await firma();
     const [a, b] = [await uretilen({ firma: f }, 2, 2), await uretilen({ rota: 'girdisiz', firma: f }, 2, 2)];
     for (const [e, birim] of [[a, 2.5], [b, 1]] as const) {
-      const c = await Promise.all([gidis(e, 2), gidis(e, 2)]);
+      const c = await yaristir(() => [gidis(e, 2), gidis(e, 2)]);
       const gecen = c.filter((x) => x.durum === 200);
       assert.ok(gecen.length > 0, JSON.stringify(c.map((x) => x.govde)));
       if (gecen.length === 1) assert.equal((await gonder(e, 2))[0], 0);

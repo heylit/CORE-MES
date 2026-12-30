@@ -369,7 +369,7 @@ test('4699: gidecek kadar satır; sipariş no, firma ve adet; siparişsiz ve fir
   assert.deepEqual(fasonaIsi(gidis4699({}), 'Depo', true)!.eylemler, [{ anahtar: 'fasona-gonder', kayitId: null }, { anahtar: 'alana-al', kayitId: 77 }]);
   assert.deepEqual(fasonaIsi(gidis4699({ asama: 'firma-yok', birak: null }), 'Depo', true)!.eylemler.map((e) => e.anahtar), ['alana-al']);
   const bekleyen = fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }), 'Depo', false, 3)!;
-  assert.deepEqual([bekleyen.durum, bekleyen.eylemler, bekleyen.neden], ['Üretim bekliyor', [], 'Önceki adım bitince gönderilir. Beklenen: üretim. 3 adet kalite kararı bekliyor. Beklenen: kalite.']);
+  assert.deepEqual([bekleyen.durum, bekleyen.eylemler, bekleyen.neden], ['Üretim bekliyor', [], 'Önceki operasyon bitmedi. Beklenen: üretim. 3 adet kalite kararı bekliyor. Beklenen: kalite.']);
   assert.equal(fasonaIsi(gidis4699({ asama: 'depoda', birak: null })), null, 'depoda son çıkış bekleyen sevk satırıdır, ikinci satır yok');
   assert.equal(fasonaIsi(gidis4699({ gonderilen: 5, gidecek: 0, fasonda: 5, asama: null, birak: null })), null, 'hepsi gitti: satır yok');
 });

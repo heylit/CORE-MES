@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Personel } from '../tipler.ts';
 import {
   ayarKaydiKur, ayBitmedi, ayinBekleyenleri, bordroDurumu, dilimOzeti, donemleriIceAl, donemSilinir, eksikGunNedeni, enErkenDonem, farkNotlari, gelecekAyBasi, kesinlestirGorunur,
-  kesinlestirmeKayitlari, listeKullanimi, muhasebeFisi, onayDurumu, taslagaYaz, taslakSil, taslakVar, ucretEkle, yeniDonemDenetle, yeniUcret,
+  kesinlestirmeKayitlari, listeKullanimi, muhasebeFisi, onayDurumu, saatFarki, saatiKayittanAl, taslagaYaz, taslakGirdisi, taslakSil, taslakVar, ucretEkle, yeniDonemDenetle, yeniUcret,
   type DonemKaydi,
 } from './kurallar.ts';
 import type { AySonucu, BordroSonucu } from './motor-yuzu.ts';
@@ -22,14 +22,33 @@ describe('bordro taslağı ve durum', () => {
     expect(ayBitmedi('2027-01', '2026-12-31')).toBe(true);
   });
 
-  it('hücre motor girdisinin üzerine yazılır; boş hücre 0', () => {
-    const t = taslagaYaz({}, '2026-09', 'emp_b', { brut: 40000, ek: 0, mesaiSaat: 2, tatilSaat: 0, kesinti: 0 }, 'ek', '1500,5');
-    expect(t['2026-09']?.['emp_b']).toEqual({ brut: 40000, ek: 1500.5, mesaiSaat: 2, tatilSaat: 0, kesinti: 0 });
-    const t2 = taslagaYaz(t, '2026-09', 'emp_b', null, 'mesaiSaat', '');
+  it('taslak yalnız yazılan alanı tutar, gerisi güncel girdiden gelir; boş hücre 0', () => {
+    const oto = (mesaiSaat: number) => () => ({ brut: 40000, gun: 30, ek: 0, mesaiSaat, tatilSaat: 1, kesinti: 0 });
+    const t = taslagaYaz({}, '2026-09', 'emp_b', 'ek', '1500,5');
+    expect(t['2026-09']?.['emp_b']).toEqual({ ek: 1500.5 });
+    expect(taslakGirdisi(t, '2026-09', 'emp_b', oto(5), oto(9))).toEqual({ brut: 40000, gun: 30, ek: 1500.5, mesaiSaat: 5, tatilSaat: 1, kesinti: 0 });
+    expect(taslakGirdisi(t, '2026-09', 'emp_b', oto(3), oto(9))?.mesaiSaat).toBe(3);
+    expect(taslakGirdisi(t, '2026-09', 'emp_a', oto(3), oto(9))).toBeNull();
+    const t2 = taslagaYaz(t, '2026-09', 'emp_b', 'mesaiSaat', '');
+    expect(taslakGirdisi(t2, '2026-09', 'emp_b', oto(5), oto(9))?.mesaiSaat).toBe(0);
     expect(t2['2026-09']?.['emp_b']?.mesaiSaat).toBe(0);
     expect(t2['2026-09']?.['emp_b']?.ek).toBe(1500.5);
     expect(taslakVar(t2, '2026-09')).toBe(true);
+    const t3 = saatiKayittanAl(t2, '2026-09', 'emp_b', 'mesaiSaat');
+    expect(taslakGirdisi(t3, '2026-09', 'emp_b', oto(5), oto(4))).toMatchObject({ ek: 1500.5, mesaiSaat: 4, tatilSaat: 1 });
+    expect(taslakGirdisi(t3, '2026-09', 'emp_b', oto(5), oto(2))?.mesaiSaat).toBe(2);
+    expect(taslakGirdisi(taslagaYaz(t3, '2026-09', 'emp_b', 'mesaiSaat', '7'), '2026-09', 'emp_b', oto(5), oto(2))?.mesaiSaat).toBe(7);
     expect(taslakVar(taslakSil(t2, '2026-09'), '2026-09')).toBe(false);
+  });
+
+  it('saat farkı: bordrodaki ile devam kaydındaki saat ayrıysa güncel saat döner; elle yazılan alan seçilmiştir', () => {
+    const g = (mesaiSaat: number, tatilSaat: number) => ({ brut: 1, ek: 0, mesaiSaat, tatilSaat, kesinti: 0 });
+    expect(saatFarki(g(5, 2), g(5, 2))).toBeNull();
+    expect(saatFarki(g(3.3, 2), g(1.1 + 2.2, 2))).toBeNull();
+    expect(saatFarki(g(5, 2), g(8, 2))).toEqual({ mesaiSaat: 8 });
+    expect(saatFarki(g(5, 2), g(0, 0))).toEqual({ mesaiSaat: 0, tatilSaat: 0 });
+    expect(saatFarki(g(7, 2), g(5, 3), { mesaiSaat: 7 })).toEqual({ tatilSaat: 3 });
+    expect(saatFarki(g(7, 2), g(5, 3), { mesaiSaat: 'kayit' })).toEqual({ tatilSaat: 3 });
   });
 
   it('durum önceliği: taslak > düzeltme > kesin > kısmi > taslak', () => {
@@ -184,11 +203,11 @@ describe('bordro ay ekranı', () => {
     expect(farkNotlari({ gun: 20, inp }, [], false)).toEqual(['20 gün']);
   });
 
-  it('ayın bekleyenleri: mesai ayın gününe, izin aya değen aralığa bakar; onaylı sayılmaz', () => {
-    const mesai = (tarih: string, onay = 'Beklemede', tur = 'Fazla mesai') => ({ id: `att_${tarih}`, kind: 'att' as const, tarih, tur, onay });
-    const izin = (baslangic: string, bitis: string, durum = 'Beklemede') => ({ id: `leave_${baslangic}`, kind: 'leave' as const, baslangic, bitis, durum });
-    expect(ayinBekleyenleri('2026-09', [mesai('2026-09-30'), mesai('2026-10-01'), mesai('2026-09-02', 'Onaylandı'), mesai('2026-09-03', 'Beklemede', 'Geç kalma')],
+  it('ayın bekleyenleri: mesai ayın gününe, izin aya değen aralığa bakar; onaylı ve o ay bordrosu olmayan kişi sayılmaz', () => {
+    const mesai = (tarih: string, onay = 'Beklemede', tur = 'Fazla mesai', empId = 'emp_a') => ({ id: `att_${tarih}`, kind: 'att' as const, empId, tarih, tur, onay });
+    const izin = (baslangic: string, bitis: string, durum = 'Beklemede') => ({ id: `leave_${baslangic}`, kind: 'leave' as const, empId: 'emp_a', baslangic, bitis, durum });
+    expect(ayinBekleyenleri('2026-09', ['emp_a', 'emp_b'], [mesai('2026-09-01', 'Beklemede', 'Resmi tatil çalışması', 'emp_b'), mesai('2026-09-04', 'Beklemede', 'Fazla mesai', 'emp_c'), mesai('2026-09-30'), mesai('2026-10-01'), mesai('2026-09-02', 'Onaylandı'), mesai('2026-09-03', 'Beklemede', 'Geç kalma')],
       [izin('2026-08-28', '2026-09-01'), izin('2026-08-01', '2026-10-15'), izin('2026-08-10', '2026-08-31'), izin('2026-10-01', '2026-10-02'), izin('2026-09-10', '2026-09-11', 'Onaylandı')]))
-      .toEqual({ mesai: 1, izin: 2 });
+      .toEqual({ mesai: 2, izin: 2 });
   });
 });

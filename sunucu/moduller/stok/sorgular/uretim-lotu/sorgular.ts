@@ -243,6 +243,14 @@ export const NUMARA_ZINCIRI = (kok: string): string => `z(id, ata, derinlik) AS 
        ${kok}
        UNION ALL SELECT z.id, s.ust_refakat_partisi_id, z.derinlik + 1 FROM z JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = z.ata AND s.tur = 'birlesme'
         WHERE z.derinlik < 1000 AND NOT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu b WHERE b.alt_refakat_partisi_id = z.ata AND b.tur = 'birlesme' AND b.id <> s.id))`;
+// Numarası değişen kartlardan bugünkü kartına.
+export const bugunkuKartlar = async (db: Db, idler: readonly number[]): Promise<Map<number, number>> =>
+  new Map((await db.sorgu<{ id: number; bugunku: number }>(
+    `WITH RECURSIVE z(id, son, derinlik) AS (
+       SELECT x, x, 0 FROM unnest($1::int[]) x
+       UNION ALL SELECT z.id, s.alt_refakat_partisi_id, z.derinlik + 1 FROM z JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = z.son AND s.tur = 'birlesme'
+        WHERE z.derinlik < 1000 AND NOT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu b WHERE b.alt_refakat_partisi_id = s.alt_refakat_partisi_id AND b.tur = 'birlesme' AND b.id <> s.id))
+     SELECT DISTINCT ON (id) id, son AS bugunku FROM z ORDER BY id, derinlik DESC`, [[...idler]])).map((x) => [x.id, x.bugunku]));
 // 4694: lotta kalan adet: doğum adedinden bölünüp giden ve kaliteye ayrılan düşer. İptal edilen ya da kabul edilen hatalı parça lota
 // döndüğünden düşmez. Kart adedi yazılmamış lotta (ya da ayrılanın adedi bilinmiyorsa) null; stok hareketi yazılmaz, yalnız okunur.
 export const lotKalanAdetleri = async (db: Db, idler: readonly number[]): Promise<Map<number, number | null>> =>
@@ -285,14 +293,15 @@ export const bolunenLotuYaz = (db: Db, lotId: number, eskiId: number): Promise<u
   db.sorgu('UPDATE stok_refakat_partisi SET bolunen_refakat_partisi_id = $2 WHERE id = $1', [lotId, eskiId]);
 export const lotunHataliKaydi = async (db: Db, lotId: number): Promise<number | null> =>
   (await db.tek<{ id: number | null }>('SELECT hatali_kaydi_id AS id FROM stok_refakat_partisi WHERE id = $1', [lotId]))?.id ?? null;
-// 5349: -H'deki payın ayrıldığı yer ve kalite; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir.
+// 5349: -H'deki payın ayrıldığı yer ve kalite; bölünen -H'de zincirin başındaki ayırma. Kaynak ucu, zincirin dışından gelen ilk transferdir; pay o an iki
+// kaliteden alındıysa kötüsü: dönen parça kararsız serbest kalmaz.
 export const hataliPayiKokeni = (db: Db, lotId: number): Promise<{ malzemeId: number; statuId: number | null; konumId: number; kalite: KaliteDurumu }[]> =>
   db.sorgu(`WITH RECURSIVE z(id) AS (
       SELECT $1::int UNION SELECT r.bolunen_refakat_partisi_id FROM z JOIN stok_refakat_partisi r ON r.id = z.id WHERE r.bolunen_refakat_partisi_id IS NOT NULL),
     p AS (SELECT id FROM stok_parti WHERE refakat_partisi_id IN (SELECT id FROM z))
     SELECT DISTINCT ON (h.malzeme_id, h.hedef_statu_id) h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", h.kaynak_konum_id AS "konumId", h.kaynak_kalite_durumu AS kalite
       FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.hedef_parti_id IN (SELECT id FROM p) AND h.parti_id NOT IN (SELECT id FROM p)
-     ORDER BY h.malzeme_id, h.hedef_statu_id, h.id`, [lotId]);
+     ORDER BY h.malzeme_id, h.hedef_statu_id, h.zaman, array_position(ARRAY['red', 'karar_bekliyor', 'sartli', 'serbest'], h.kaynak_kalite_durumu), h.id`, [lotId]);
 // Payı -H'ye geçmiş kayıtlar. Bakiyeye bakılmaz: red parça sonradan çıkıp -H boşalsa da pay kaynağa dönmüş değildir.
 export const payiAyrilanKayitlar = async (db: Db, kayitIdler: readonly number[]): Promise<number[]> =>
   kayitIdler.length === 0 ? [] : (await db.sorgu<{ id: number }>(
@@ -416,6 +425,13 @@ export const birlesmeLotlari = (db: Db, idler: readonly number[]): Promise<Birle
 // Lotun bütün partileri (malzeme başına bir; T2), stoklu olsun olmasın.
 export const lotPartileri = (db: Db, lotId: number): Promise<{ partiId: number; malzemeId: number }[]> =>
   db.sorgu('SELECT p.id::int AS "partiId", p.malzeme_id AS "malzemeId" FROM stok_parti p WHERE p.refakat_partisi_id = $1 ORDER BY p.id', [lotId]);
+// Bu işlemde (sayım geri alınınca ya da kararda) bu partilere dönen girdi: yer ve kalite başına net.
+export const islemdeDonenler = async (db: Db, partiler: readonly number[]): Promise<{ malzemeId: number; partiId: number; konumId: number; statuId: number | null; kalite: KaliteDurumu; miktar: string }[]> =>
+  partiler.length === 0 ? [] : db.sorgu(`WITH h AS (SELECT * FROM stok_hareketi WHERE zaman = now() AND (parti_id = ANY($1::bigint[]) OR hedef_parti_id = ANY($1::bigint[])))
+    SELECT malzeme_id AS "malzemeId", parti::int AS "partiId", konum AS "konumId", statu AS "statuId", kalite, sum(m)::text AS miktar FROM (
+      SELECT malzeme_id, COALESCE(hedef_parti_id, parti_id) AS parti, hedef_konum_id AS konum, hedef_statu_id AS statu, hedef_kalite_durumu AS kalite, miktar AS m FROM h WHERE hedef_konum_id IS NOT NULL
+      UNION ALL SELECT malzeme_id, parti_id, kaynak_konum_id, kaynak_statu_id, kaynak_kalite_durumu, -miktar FROM h WHERE kaynak_konum_id IS NOT NULL
+    ) y WHERE parti = ANY($1::bigint[]) GROUP BY 1, 2, 3, 4, 5 HAVING sum(m) > 0`, [[...partiler]]);
 // Lotun soyu (Stok Merkezi > Üretim lotları alt kısmı): üst ve alt lotlar.
 export interface LotSoyuHam { yon: 'ust' | 'alt'; lotId: number; lotNo: string | null; tur: 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework' | 'tuketim' | 'devir'; miktar: string; kisiId: number | null; zaman: string }
 // Tüketim (D7b) bağ başına net toplamdır: geri alma eksi satırla kapanır, sıfıra inen bağ görünmez.

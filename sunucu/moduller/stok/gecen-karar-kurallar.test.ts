@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { AdimGecisi, type SayilanParca } from '../uretim-emirleri/disari.ts';
 import {
-  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
+  baskaKarariBeklerIletisi, BEKLEMEYEN_PARCA, bekleyendekiSartli, type BekleyenHareketi, beklerDonenler, type DonenHaller, donenMiktari, donenPaylari, gecenKusurlu, girisinEki, girisUzakligi, ilerideRedIletisi, kararDagilimi, kirmiziDonenler, kusurluAdet, MALZEMENIN_KARARINI_BEKLER, malzemesiniBeklerIletisi, ONCEKI_KARARI_BEKLER, oncekiKararIletileri, reddiBulunamayanIletisi, SARTLI_GELDI, sartliDonen, sartliGiren, serbestGiren,
   serbestiAyir, serbesttenRedIletileri, stoktaDuran, stogaGirmeyenAdet, type StoktakiPay, teslimsizPay, urunGirisleri, yansiyanKusurlu,
 } from './gecen-karar-kurallar.ts';
 import { KALITE_KARARI, KARARINI_BEKLER } from './red-paylari-kurallar.ts';
@@ -349,6 +349,41 @@ describe('5401 azaltılan sayımın girdisi bugünkü kararıyla döner', () => 
     // 7 parçadan 100 kg, 3'ü bekler: yuvarlama farkı eksik dönmüş saymaz.
     assert.deepEqual(bol(99.998, { ...haller(4, 3, 0), miktar: adet(100) }), [57.142, 42.856, 0]);
   });
+  describe('5611 dönenin hesapta karşılığı olmayanı', () => {
+    const GEC = { serbest: true, red: true }, besi = { ...haller(3, 0, 2, GEC), miktar: adet(5) };
+    const bol = (istenen: number, h: DonenHaller) => { const m = donenMiktari(adet(istenen), h); return [m.serbest, m.bekleyen, m.red].map((x) => Number(x) / 1000); };
+    test('oranla bölünmez: bilinen kadarı hâliyle, ötekisi yazıldığı gibi döner', () => {
+      assert.deepEqual(bol(8, besi), [6, 0, 2]);
+      assert.deepEqual(don([cikis('serbest', 3), cikis('red', 4), cikis('serbest', 3)], 8, besi), [['serbest', 3, 'serbest 3'], ['red', 2, 'red 2'], ['serbest', 3, 'serbest 3']]);
+      assert.deepEqual(don([cikis('red', 8)], 8, besi), [['red', 8, 'red 8']], 'kırmızı çıkan serbest dönmez');
+    });
+    test('karar beklerken çıkmışsa bekler döner; bilinenin kararı ona geçmez', () => {
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, besi), [['karar_bekliyor', 8, 'serbest 3', 'red 2', 'karar_bekliyor 3']]);
+      const f = beklerDonenler(adet(8), besi);
+      assert.deepEqual(f([{ kalite: 'karar_bekliyor', miktar: adet(8) }]).map((x) => [x.kalite, Number(x.miktar) / 1000]), [['karar_bekliyor', 3], ['serbest', 5]]);
+      const g = beklerDonenler(adet(8), besi), bekler4 = [{ kalite: 'karar_bekliyor' as const, miktar: adet(4) }];
+      assert.deepEqual([g(bekler4), g(bekler4)].map((l) => l.map((x) => `${x.kalite} ${String(Number(x.miktar) / 1000)}`)), [['karar_bekliyor 3', 'serbest 1'], ['serbest 4']], 'çok satırda bir kez sayılır');
+    });
+    test('işte bekleyecek karar kalmadıysa bekler çıkmış olan serbest döner; karar ilerideyken verilmediyse çıktığı gibi', () => {
+      const bitti = { ...besi, kararBitti: true as const }, erken = { ...bitti, gec: { serbest: false, red: false } };
+      const cevir = (h: DonenHaller) => beklerDonenler(adet(8), h)([{ kalite: 'karar_bekliyor', miktar: adet(8) }]).map((x) => `${x.kalite} ${String(Number(x.miktar) / 1000)}`);
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, bitti), [['karar_bekliyor', 8, 'serbest 6', 'red 2']]);
+      assert.deepEqual(cevir(bitti), ['serbest 8']);
+      assert.deepEqual(don([cikis('karar_bekliyor', 8)], 8, erken), [['karar_bekliyor', 8, 'karar_bekliyor 8']]);
+      assert.deepEqual(cevir(erken), ['karar_bekliyor 8']);
+      assert.deepEqual(don([cikis('red', 8)], 8, bitti), [['red', 8, 'red 8']], 'kırmızı çıkan serbest dönmez');
+    });
+    test('eksiden dönen, önce hesapta olmayandır', () => {
+      assert.deepEqual(don([cikis('serbest', 3), cikis('red', 2)], 8, besi, 3), [['serbest', 3, 'serbest 3'], ['red', 2, 'red 2']]);
+      assert.deepEqual(don([cikis('serbest', 6), cikis('red', 2)], 8, besi, 4), [['serbest', 2, 'serbest 2'], ['red', 2, 'red 2']]);
+    });
+    test('yuvarlama farkı hesap dışı sayılmaz', () => {
+      assert.deepEqual(bol(100, { ...haller(4, 3, 0), miktar: adet(99.998) }), [57.143, 42.857, 0]);
+      // Kırıntı sınırı 0,005: o kadarı yuvarlamadır, bir binde fazlası hesap dışıdır.
+      assert.deepEqual(bol(8, { ...besi, miktar: adet(7.995) }), [4.8, 0, 3.2]);
+      assert.deepEqual(bol(8, { ...besi, miktar: adet(7.994) }), [4.803, 0, 3.197]);
+    });
+  });
   describe('5487 dönen, parçanın ham maddesiyken', () => {
     const ham = (serbest: number, red: number, ek: Partial<DonenHaller> = {}): DonenHaller => ({ ...haller(serbest, 0, red), ham: true, ...ek });
     const cevir = (miktar: number, h: DonenHaller, ...satirlar: [KaliteDurumu, number][][]) => {
@@ -537,6 +572,21 @@ describe('5401 kararın dağıtımı: parça parça tutulan stokla karşılaşt�
   test('iki açık kararda serbest parça teslim edilmişse her adımın adedi aynıdır', () => { kos({ acik: 2, teslim: 'serbest' }, 4000); });
   test('iki açık kararda bekleyen parça seçilerek teslim edilmişse de son karardan sonra bekleyen kalmaz', () => { kos({ acik: 2, teslim: 'hepsi' }, 4000); });
   test('eski tek kalitede ürün girişlerinde bekleyen kalmaz', () => { kos({ acik: 1, teslim: 'hepsi', eski: true }, 3000); });
+  describe('5612 ara hâlden eksiye yazılmış geçiş', () => {
+    const gecen = (net: number, serbest: number, bekleyen: number, red: number): number[] => {
+      const g = gecenKusurlu({ net: BigInt(net), serbest: BigInt(serbest), bekleyen: BigInt(bekleyen), red: BigInt(red) });
+      return [Number(g.bekleyen), Number(g.red)];
+    };
+    test('hâlin eksiği tamamlandıysa eksi serbest kadar kırmızı ya da bekleyen geçmiştir', () => {
+      assert.deepEqual([gecen(0, -3, 0, 3), gecen(2, -1, 0, 3), gecen(0, -3, 3, 0)], [[0, 3], [0, 1], [3, 0]]);
+    });
+    test('net eksideyken ve serbest eksi değilken geçen yoktur', () => {
+      assert.deepEqual([gecen(-1, -4, 0, 3), gecen(3, 0, 0, 3), gecen(5, 2, 1, 2)], [[0, 0], [0, 0], [0, 0]]);
+    });
+    test('ikisi de geçmiş olabilirse kırmızılığı kesin olan kırmızı, kalanı bekler geçer', () => {
+      assert.deepEqual([gecen(3, -3, 3, 3), gecen(1, -5, 3, 3), gecen(0, -6, 3, 3)], [[3, 0], [3, 2], [3, 3]]);
+    });
+  });
 });
 
 describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {

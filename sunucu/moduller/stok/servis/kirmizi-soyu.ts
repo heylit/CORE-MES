@@ -4,7 +4,7 @@ import { ayrilanHatali, hatalidanDonen, kaynagiAranir, lotDegistirme, type Sayim
 import { binde } from '../kurallar.ts';
 import type { RedHareketi, RedSonucu, RedYeri } from '../red-paylari-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { besledigiEmreAyir, bolunmeAltlari } from './rezerve.ts';
+import { bolunmeAltlari, kabulEdileniAyir } from './rezerve.ts';
 import type { BirakilacakPay } from './uygunsuzluk-kapanisi.ts';
 
 // 5398: kırmızı parçanın kaynağı yukarı doğru (hangi uygunsuz malzemeden yapıldı) ve aşağı doğru (uygunsuz lottan ne yapıldı) okunur.
@@ -63,5 +63,5 @@ export async function urunuBekleyenIsler(db: Db, partiIdler: readonly number[]):
 // Uygunsuz malzemeden yapılmış ürün kırmızı girdiği için üst işe ayrılmamıştı: bırakılan serbest ürün şimdi ayrılır.
 export async function birakilanUrunuAyir(db: Db, kisiId: number, { besledigi }: UrunuBekleyenler, birakilanlar: readonly Pick<BirakilacakPay, 'pay' | 'miktar'>[]): Promise<void> {
   const ayrilacak = birakilanlar.filter(({ pay }) => pay.turetilen !== undefined && pay.statuId === null && pay.hal === 'serbest' && besledigi.has(pay.partiId));
-  for (const { pay, miktar } of ayrilacak.sort((a, b) => a.pay.malzemeId - b.pay.malzemeId)) await besledigiEmreAyir(db, kisiId, besledigi.get(pay.partiId)!, pay.malzemeId, miktar);
+  for (const { pay, miktar } of ayrilacak.sort((a, b) => a.pay.malzemeId - b.pay.malzemeId)) await kabulEdileniAyir(db, kisiId, besledigi.get(pay.partiId)!, pay.malzemeId, miktar);
 }

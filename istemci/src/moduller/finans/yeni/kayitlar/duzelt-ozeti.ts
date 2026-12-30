@@ -2,7 +2,8 @@ import { belgeToplami, type BelgeToplami } from '#paylasilan/finans-motor/kdv.ts
 import type { FormOzetSatiri } from '../../../../ortak/arayuz/index.ts';
 import { kurusluMetin, tarih } from '../bicim.ts';
 import { sayi, yuvarla, type Belge } from '../donustur.ts';
-import { butceVar, kdvKilitli, noKilidi, noVar, tutarHatasi, tutarKilitli, tutarSayisi, type DuzeltDegerleri } from './kurallar-duzelt.ts';
+import { butceVar, kdvKilitli, noKilidi, noVar, tutarKilitli, type DuzeltDegerleri } from './kurallar-duzelt.ts';
+import { tutarHatasi, tutarSayisi } from '../sayi-alani.ts';
 
 // "Kaydı düzenle" formunun özeti (5502). Hesap sunucunun kuralıdır (belgeToplami); kilitli tutar ve oran belgeden okunur.
 
@@ -27,7 +28,7 @@ export function degisenler(b: Belge, ilk: DuzeltDegerleri, d: DuzeltDegerleri): 
 export function kdvNotu(b: Belge, d: DuzeltDegerleri): string | null {
   const t = duzeltToplami(b, d);
   if (t === null || Number(t.kdv) === 0) return null;
-  return `KDV ${kurusluMetin(Number(t.kdv), b.paraBirimi)}${b.tevkifatPay === null ? '' : `, tevkifat −${kurusluMetin(Number(t.tevkifat), b.paraBirimi)}`}`;
+  return `KDV ${kurusluMetin(Number(t.kdv), b.paraBirimi)}${b.tevkifatPay === null ? '' : `, tevkifat −\u2060${kurusluMetin(Number(t.tevkifat), b.paraBirimi)}`}`;
 }
 
 export function duzeltOzeti(b: Belge, kayitli: DuzeltDegerleri, d: DuzeltDegerleri, hatalar: Partial<Record<keyof DuzeltDegerleri, string>>): { sonuc: string; satirlar: FormOzetSatiri[] } {

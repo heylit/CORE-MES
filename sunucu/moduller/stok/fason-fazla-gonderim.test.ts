@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe } from 'node:test';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { bolumunTesti } from './bolum-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
@@ -155,7 +156,7 @@ for (const bolum of [0, 1]) describe(`stok: onayla fazla gönderilen parça baş
     for (const once of ['kol', 'ana'] as const) {
       const { x, ust, y } = await bolunmus();
       const isler = [() => gidisYaz(y, 6, ONAY), () => gidisYaz(ust, 5)];
-      const c = await Promise.all((once === 'kol' ? isler : isler.reverse()).map((f) => f()));
+      const c = await yaristir(() => (once === 'kol' ? isler : isler.reverse()).map((f) => f()));
       assert.deepEqual(c.map((r) => [r.durum, r.govde.tasinamayan ?? 0]), [[200, 0], [200, 0]], JSON.stringify(c.map((r) => r.govde)));
       assert.deepEqual(await yerler(x), [['firma', 'lot', 45], ['firma', 'lotsuz', 10], ['istasyon', 'lotsuz', -10]]);
     }

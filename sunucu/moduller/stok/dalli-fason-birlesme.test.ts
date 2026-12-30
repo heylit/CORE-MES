@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { statuTasi } from './servis/uretim.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
@@ -553,7 +554,7 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
   });
   test('K13: aynı anda iki gidiş ve iki dönüş; toplam 9, artık yok', async () => {
     const x = await kurSay();
-    const g = await Promise.all([gidisYaz(x, 5), gidisYaz(x, 4)]);
+    const g = await yaristir(() => [gidisYaz(x, 5), gidisYaz(x, 4)]);
     assert.deepEqual(g.map((c) => [c.durum, c.govde.tasinamayan]), [[200, 0], [200, 0]]);
     assert.deepEqual(await firmadakiler(x), [[[10, 45]], [[20, 18]]]);
     const u = await urunIle(x);

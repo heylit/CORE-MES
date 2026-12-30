@@ -405,12 +405,16 @@ for (const buyuk of [false, true]) {
     for (const [width, height] of [[420, 720], [420, 420], [320, 480], [260, 480], [700, 560]] as const) {
       await pencere.setViewportSize({ width, height });
       await expect.poll(() => duzen(pencere), { message: `${String(width)}x${String(height)}` }).toEqual(DUZGUN);
+      // Beş bölümü olan kişide de kart ilk sayfada bütündür.
+      await expect(pencere.getByRole('region', { name: 'Sıradaki iş' })).toBeInViewport({ ratio: 1 });
     }
     // Sayfa sayfa gezilince her satır görünür.
     await pencere.setViewportSize({ width: 420, height: 480 });
     const sonraki = pencere.getByRole('button', { name: 'Sonraki', exact: true });
     const gorulen = new Set<string>();
-    const topla = async () => { await expect.poll(() => duzen(pencere)).toEqual(DUZGUN); for (const ad of await pencere.locator('.tc-wg-ak-satir').filter({ visible: true }).locator('b').allInnerTexts()) gorulen.add(ad); };
+    // Saatler her sayfada bir kez okunur: ya listenin başında ya da sayfanın altında.
+    const saatler = () => pencere.evaluate(() => { const kap = document.querySelector('.tc-wg-masa-kap')!.getBoundingClientRect(); return [...document.querySelectorAll('.tc-wg-ak-saatler')].filter((e) => { const y = e.getBoundingClientRect(); return getComputedStyle(e).visibility !== 'hidden' && (e.closest('.tc-wg-masa-kap') === null || (y.top >= kap.top - 1 && y.bottom <= kap.bottom + 1)); }).length; });
+    const topla = async () => { await expect.poll(() => duzen(pencere)).toEqual(DUZGUN); if (await pencere.locator('.tc-wg-ak-satir').filter({ visible: true }).count() > 0) await expect.poll(saatler).toBe(1); for (const ad of await pencere.locator('.tc-wg-ak-satir').filter({ visible: true }).locator('b').allInnerTexts()) gorulen.add(ad); };
     await topla();
     while (await sonraki.isEnabled()) { await sonraki.click(); await topla(); }
     expect(gorulen.size).toBe(14);

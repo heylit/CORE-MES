@@ -259,6 +259,8 @@ describe('fasona gidecek parçanın bırakılması (gerçek PostgreSQL)', () => 
     assert.ok(s!.nereye !== null && s!.emir?.opNo === 20);
     const depo = (await istek<{ satirlar: IsSatiri[] }>('yonetici', 'GET', '/stok/isler')).govde.satirlar.find((x) => x.emir?.id === e.id)!;
     assert.deepEqual([s!.nereden, s!.neden, s!.nereye, s!.zaman], [depo.nereden, depo.neden, depo.nereye, depo.zaman]);
+    // 5695: teslim alınmayı bekleyen parça da hazırdır; yarısı alanda yarısı istasyonda, ikisi de gönderilebilir.
+    assert.deepEqual([depo.adetler?.hazir, depo.adetler?.firmada, depo.eylemler.map((x) => x.anahtar)], [7, 0, ['fason-teslim-al', 'fasona-gonder']]);
     assert.deepEqual((await satir(['stok.oku']))!.map((x) => x.eylemler), [[]]);
     assert.equal((await satir(hepsi, [e.op20, baska.op20]))!.length, 2);
     // Hepsi gönderilince okutmada fason satırı kalmaz; firmadaki parçanın dönüşü bu satır değildir.

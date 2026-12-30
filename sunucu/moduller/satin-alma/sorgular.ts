@@ -1782,8 +1782,9 @@ export interface PanoSayilariSatiri {
 }
 // 2425: iş kutusunun sayımları (istemci calc.ts panoSayilari ve roles.ts ile aynı). Sipariş tedarikçi başına sayılır; Logo'da
 // kapatılmamış ve satırlarından biri tam gelmemişse açıktır. Termin beklenen teslim, yoksa sipariş tarihi + teklif termini;
-// hesaplanamayan sipariş gecikmeye ve bu haftaya girmez. Bu hafta bugün dahil önümüzdeki 7 gündür.
-const ACIK_SIPARIS_TERMINI_SQL = `SELECT COALESCE(a.termin, p.siparis_tarihi + q.termin_gun) AS termin
+// hesaplanamayan sipariş gecikmeye ve bu haftaya girmez. Numarası olmayan eski sipariş talebinin numarasını taşır: elle yazılmış numara
+// serbest metindir, masaüstü penceresine firma adı taşıyabilir. Bu hafta bugün dahil önümüzdeki 7 gündür.
+const ACIK_SIPARIS_TERMINI_SQL = `SELECT p.id, coalesce(nullif(p.no, ''), t.no) AS no, COALESCE(a.termin, p.siparis_tarihi + q.termin_gun) AS termin
        FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id AND t.durum = 'siparis_verildi'
        JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
        JOIN LATERAL (SELECT count(*) AS adet, min(${SIPARIS_SATIRI_GELISI}) AS termin FROM satin_alma_siparis_satiri s
@@ -1818,6 +1819,11 @@ export async function panoSayilari(db: Db): Promise<PanoSayilariSatiri> {
                        LEFT JOIN satin_alma_sabit_kur sk ON sk.talep_id = s.talep_id AND sk.para_birimi = q.para_birimi
                       GROUP BY b.talep_id, b.teklif_id, q.iskonto_yuzdesi, q.nakliye_dahil, q.nakliye, q.diger_masraf, q.para_birimi, q.kur, sk.kur) x) AS "acikSiparisTutari"`))!;
 }
+
+// Yukarıdaki geciken ve bu hafta gelecek sayılarının siparişleri; ikisi aynı kümeden okunur.
+const EN_COK_TESLIM = 20;
+export const yakinTeslimler = (db: Db, enCok = EN_COK_TESLIM): Promise<{ id: number; no: string; termin: string }[]> => db.sorgu(
+  `SELECT id, no, termin::text AS termin FROM (${ACIK_SIPARIS_TERMINI_SQL}) x WHERE termin <= current_date + 6 ORDER BY x.termin, no, id LIMIT $1`, [enCok]);
 
 // Karar tarihi sunucunun günüdür (B-001).
 export async function bugun(db: Db): Promise<string> {

@@ -82,7 +82,7 @@ function Ray({ satir, veri, harf }: { satir: AkisSatiri; veri: AkisVerisi; harf:
       ))}
       <line x1={yuzde(yer(veri.simdi))} x2={yuzde(yer(veri.simdi))} y1="0" y2="100%" />
       {/* Yazılar "şimdi" çizgisinin üstündedir. */}
-      {cubuklar.map(({ c, bas, en }, i) => { const yazi = cubukYazisi(c, (en / 100) * harf - 1); return yazi !== null && <text key={i} x={yuzde(bas)} dx="5" y="50%">{yazi}</text>; })}
+      {cubuklar.map(({ c, bas, en }, i) => { const yazi = cubukYazisi(c, (en / 100) * harf - 1); return yazi !== null && <text key={i} data-tur={c.tur} x={yuzde(bas)} dx="5" y="50%">{yazi}</text>; })}
     </svg>
   );
 }
@@ -138,7 +138,7 @@ export function AkisKarti({ satir, don }: { satir: AkisSatiri; don: (() => void)
           </div>
         </div>
         <div className="tc-wg-ms-dugmeler">
-          <Link className="tc-wg-ms-ana" to={satir.yol}>Kaydı aç<Simge ad="forward" boyut="k" /></Link>
+          <Link className="tc-wg-ms-ana" to={satir.yol}>{satir.dugme}<Simge ad="forward" boyut="k" /></Link>
           {don !== undefined && <button type="button" className="tc-wg-ms-iki" onClick={don}><Simge ad="back" boyut="k" />İşe dön</button>}
         </div>
       </div>

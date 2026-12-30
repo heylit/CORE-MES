@@ -28,4 +28,6 @@
 @container ozetli-form (min-width: 40.01rem) {
   .tc-ozf .tc-ozf-alanlar.tc-fk-duzelt:has(> [data-git='no']) > :is([data-git='no'], [data-git='date'], [data-git='due']) { grid-column: span 4; }
 }
+/* Odak çerçevesi notun üstüne binmez. */
+.tc-ozf .tc-fk-kdv { margin-block-start: var(--b-1); }
 @container ozetli-form (min-width: 53.01rem) { .tc-ozf .tc-fk-kdv { display: none; } }

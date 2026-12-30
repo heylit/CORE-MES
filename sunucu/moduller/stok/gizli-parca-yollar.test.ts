@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import type { GelecekSepetCevabi, IstasyonSepetiCevabi, MalzemeIstegiCevabi, OkutarakAlCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { listedekiHazir } from './fason-adet-ortak.test.ts';
 import { gizliParcaOrtami } from './gizli-parca-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
@@ -12,7 +13,7 @@ import { hareketYaz } from './sorgular.ts';
 // 5048: gizli parçanın listede görünmesi, öteki alma yolları, aile, hammadde, kalite ve küsurat; senaryo gizli-parca-ortak'tadır.
 describe('5048: gizli parçanın listesi ve öteki yolları (gerçek PostgreSQL)', () => {
   const t = gizliParcaOrtami('stokgizliparcayol');
-  const { alindi, ayriMakine, basla, bYolla, cYolla, eksiliB, emirAc, emirsiz, gonder, durumYaz, istek, kisiler, kolAyir, kur, lotsuzGetir, lotsuzParcali, makineEkle, o, oldu, olur, op10, pay, ret, saglam, satir, say, statu, tx, yer, yeniFreze } = t;
+  const { alindi, ayriMakine, basla, bYolla, cYolla, eksiliB, emirAc, emirsiz, fasonFirma, gonder, durumYaz, isEmriNo, istek, kisiler, kolAyir, kur, lotsuzGetir, lotsuzParcali, makineEkle, o, oldu, olur, op10, pay, ret, saglam, satir, say, statu, tx, yer, yeniFreze } = t;
   const V1 = 'V1 kendi ürettiği';
   type Satirlar = readonly { uretimEmriId?: number | null | undefined; miktar: string }[];
   const isleri = (l: Satirlar): [number | null, number][] => l.filter((x) => Number(x.miktar) > 0).map((x) => [x.uretimEmriId ?? null, Number(x.miktar)]);
@@ -228,5 +229,23 @@ describe('5048: gizli parçanın listesi ve öteki yolları (gerçek PostgreSQL)
       assert.deepEqual([await pay(b.id), (await satir()) ?? 0], [[0, 0], 0], once);
       await saglam();
     }
+  });
+  test("5695: C'nin sonraki operasyonu fasonken listedeki hazır adet gizli parçasını da sayar; biri depoda kırmızıysa kalan 4'ü gider", async () => {
+    await yeniFreze();
+    const c = (await lotsuzParcali(5)).e.id;
+    const [op10No, op20No] = [await isEmriNo(c, 10), await isEmriNo(c, 20)];
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2 WHERE id = $1', [op10No, yer.freze.id]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL, makine_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL, fason_firma_id = $2 WHERE id = $1', [op20No, await fasonFirma()]);
+    await alindi(await oldu(cYolla(c, 1)), 1);
+    await tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, konumId: yer.depo.konum, partiId: null, statuId: statu.get(10)!, kaynak: 'serbest', hedef: 'red', miktar: 1000n, uretimEmriId: c, aciklama: 'ORN' }));
+    await eksiliB(3);
+    assert.equal(await satir(), 1);
+    const gidis = async (adet: number) => {
+      const denk = await listedekiHazir(o().vt, op20No, adet);
+      const g = await istek<{ ayrinti?: { hazirAdet?: number }; tasinamayan?: number }>('yonetici', 'POST', `/adimli-emirler/${String(c)}/is-emirleri/${String(op20No)}/fason-gidis`, { adet });
+      denk(g);
+      return [g.durum, g.govde.ayrinti?.hazirAdet ?? g.govde.tasinamayan];
+    };
+    assert.deepEqual([await gidis(5), await gidis(4)], [[409, 4], [200, 0]]);
   });
 });

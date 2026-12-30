@@ -31,8 +31,9 @@ describe('5624 sıra dışı sayımda hurda ve ilk parça kararı (gerçek Postg
     }
     return [await yerdeki([yer.freze.konum], 20), await yerdeki([yer.freze.konum], 30), await urunu(e)];
   };
+  // 5612: OP 30'dan geçen on bir parçanın yedisi OP 20'nin kararını bekler: beşi istasyonda, ikisi üründe. Sayılmamış dördünün üçü istasyonda serbest, biri hurdadır.
   const BEKLENEN: Readonly<Record<string, number[][]>> = {
-    '30onay': [[-4, 0, 0], [3, 5, 0], [2, 0, 0]],
+    '30onay': [[-4, 0, 0], [3, 5, 0], [0, 2, 0]],
     '30ret': [[-4, 0, 0], [3, 2, 3], [0, 0, 2]],
     '20onay 30onay': [[-4, 0, 0], [8, 0, 0], [2, 0, 0]],
     '30onay 20onay': [[-4, 0, 0], [8, 0, 0], [2, 0, 0]],
@@ -40,11 +41,11 @@ describe('5624 sıra dışı sayımda hurda ve ilk parça kararı (gerçek Postg
     '30ret 20ret': [[-4, 0, 0], [3, 0, 5], [0, 0, 2]],
     '30onay 20ret': [[-4, 0, 0], [3, 0, 5], [0, 0, 2]],
     '30ret 20onay': [[-4, 0, 0], [5, 0, 3], [0, 0, 2]],
-    '30h-1': [[-8, 5, 0], [3, 5, 0], [2, 0, 0]],
+    '30h-1': [[-8, 5, 0], [3, 5, 0], [0, 2, 0]],
     '30h-1 30ret 20onay': [[-3, 0, 0], [5, 0, 3], [0, 0, 2]],
     '40-2': [[-8, 4, 0], [5, 5, 0], [0, 0, 0]],
     '40-2 30ret 20onay': [[-4, 0, 0], [6, 0, 4], [0, 0, 0]],
-    '30-1': [[-7, 4, 0], [2, 5, 0], [2, 0, 0]],
+    '30-1': [[-7, 4, 0], [2, 5, 0], [0, 2, 0]],
     '30-1 30ret 20ret': [[-3, 0, 0], [2, 0, 5], [0, 0, 2]],
   };
   for (const [devami, beklenen] of Object.entries(BEKLENEN)) test(`${SAYIM}, sonra ${devami}`, async () => { assert.deepEqual(await kos(devami), beklenen); });

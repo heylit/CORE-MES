@@ -30,8 +30,8 @@ export interface HesapEmri { id: number; dondugu: number | null; katildi: number
 // an: satırın yazıldığı an (sn). emirler: hesapta birden çok emir varsa hepsi, her satırda aynı.
 export interface GecisSatiri extends GecisSayimi { an: number; emirler: HesapEmri[] | null }
 // 5401: emrin hesabındaki bütün adım sayımları, kayıt sırasıyla. Hiçbir adımda karar bekleyen (verilmisler: beklemiş olan) ya da kararla reddedilen
-// yoksa boş döner. sayimda: emrin son satırından sonrakiler (o anda sayan öteki parti) gelmez.
-export const gecisSayimlari = (db: Db, emirId: number, g: { verilmisler: boolean; sayimda: boolean }): Promise<GecisSatiri[]> => db.sorgu(
+// yoksa boş döner; kararsiz: her işte okunur. sayimda: emrin son satırından sonrakiler (o anda sayan öteki parti) gelmez.
+export const gecisSayimlari = (db: Db, emirId: number, g: { verilmisler: boolean; sayimda: boolean; kararsiz: boolean }): Promise<GecisSatiri[]> => db.sorgu(
   `WITH RECURSIVE ${HESAP('ARRAY[$1]')}, satir AS (
      SELECT s.* FROM uretim_sayimi s WHERE s.emir_id = ANY(ARRAY(SELECT h.id FROM hesap h)) AND s.is_emri_id IS NOT NULL
         AND (NOT $3 OR s.id <= (SELECT max(b.id) FROM uretim_sayimi b WHERE b.emir_id = $1)))
@@ -40,8 +40,8 @@ export const gecisSayimlari = (db: Db, emirId: number, g: { verilmisler: boolean
           (SELECT json_agg(json_build_object('id', k.id, 'dondugu', ${DONDUGU('k')}, 'katildi', CASE WHEN k.birlestigi_emir_id IS NOT NULL THEN extract(epoch FROM k.iptal) END) ORDER BY h.n, k.id)
              FROM hesap h JOIN uretim_emri k ON k.id = h.id HAVING count(*) > 1) AS emirler
      FROM satir
-    WHERE (SELECT COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0) > 0 OR COALESCE(bool_or(tur = 'red' AND duzeltme OR $2 AND tur = 'karar_bekliyor'), false) FROM satir)
-    ORDER BY id`, [emirId, g.verilmisler, g.sayimda]);
+    WHERE $4 OR (SELECT COALESCE(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0) > 0 OR COALESCE(bool_or(tur = 'red' AND duzeltme OR $2 AND tur = 'karar_bekliyor'), false) FROM satir)
+    ORDER BY id`, [emirId, g.verilmisler, g.sayimda, g.kararsiz]);
 
 // Hesabı başka emrin altında yürüyen emirler ve hesabın kökü.
 export const hesapKokleriGetir = (db: Db, emirIdleri: readonly number[]): Promise<{ id: number; kok: number }[]> => db.sorgu(

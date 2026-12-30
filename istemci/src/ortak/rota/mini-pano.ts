@@ -55,6 +55,8 @@ export interface AkisSatiri {
   sayi: { sayi: string; birim: string } | null;
   oran: number | null;
   yol: string;
+  // Kartın düğmesi: yolun ne açtığını söyler.
+  dugme: string;
 }
 export interface AkisVerisi {
   satirlar: readonly AkisSatiri[];

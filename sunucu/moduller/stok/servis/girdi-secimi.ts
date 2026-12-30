@@ -234,13 +234,21 @@ export async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, 
   }
   // Okutulan lotun emre ayrılmamış kalanı öne alınmaz: kart emrin payını söyler, bitmiş işin artığı öteki lottaki kendi parçanın yerine geçmez (4980).
   const kendisi = sirali.some((a) => a.ortak !== true);
-  const alinis = kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true);
+  const alinis = await kararinParcasiOnce(db, y, malzemeId, statuId, kartOnce(sirali, y.kart, undefined, (a) => kendisi && a.ortak === true));
   // Hatalı ayrılmış parçanın kararında üstün lotundan alınan, kararı verilen parçanın kendisidir.
   if (y.kart?.ustLotu === true || alinis.every((a) => kullanilabilirMi(a.kaliteDurumu))) return alinis;
   return kullanilabilirOnce(alinis, {
     uretimEmriId: y.uretimEmriId, katilanlar: await emrinBirlesmisKollari(db, y.uretimEmriId), hamMadde: statuId === null,
     ...soylenenPartiler(y.kart), isinNeti: (k) => ek.yalnizEmrinBiraktigi.has(k),
   });
+}
+// 5630: hatalı parçanın kararında pay az önce işin lotuna döndü; sayım ve hurda onu alır, yanında duran reddedileni değil. Uygunsuzluk yüzünden kırmızı
+// dönen öne alınmaz: o, yeni uygunsuzlukla çıkar.
+async function kararinParcasiOnce(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, adaylar: readonly DusumAdayi[]): Promise<DusumAdayi[]> {
+  if (y.parcaninAdimi === undefined || adaylar.length < 2) return [...adaylar];
+  const donen = await sorgular.islemdeDonenler(db, [...new Set(adaylar.flatMap((a) => (a.partiId === null ? [] : [a.partiId])))]);
+  const sira = (a: DusumAdayi): number => (kullanilabilirMi(a.kaliteDurumu) && donen.some((d) => d.malzemeId === malzemeId && d.statuId === statuId && d.partiId === a.partiId && d.konumId === a.konumId && d.kalite === a.kaliteDurumu) ? 0 : 1);
+  return [...adaylar].sort((a, b) => sira(a) - sira(b));
 }
 // 5076: öncülün istasyonunda duran parçanın emre ayrılmış kısmı kendi payıdır; başka işin eksisi yalnız kalanın hakkını azaltır (girdiSec). hak:
 // emrin statüdeki payından başka yerlerde kendi payı sayılmamış olanı; emrin eksiye düşerek saydığı parça hâlâ burada durur ama bir daha sayılmaz.

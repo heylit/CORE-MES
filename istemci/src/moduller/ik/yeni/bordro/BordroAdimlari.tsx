@@ -3,7 +3,7 @@ import { Simge } from '../../../../ortak/arayuz/index.ts';
 
 export interface BordroAdimi { anahtar: string; baslik: string; durum: string; tamam: boolean; eylem: ReactNode }
 
-// Ayı kesinleştirmeden önce bakılacaklar; hiçbiri kesinleştirmeyi engellemez.
+// Ayı kesinleştirmeden önce bakılacaklar; yalnız bekleyen mesai kesinleştirmeyi durdurur.
 export function BordroAdimlari({ adimlar }: { adimlar: readonly BordroAdimi[] }) {
   return (
     <ol className="tc-ikb-adim-seridi" aria-label="Kesinleştirme adımları">

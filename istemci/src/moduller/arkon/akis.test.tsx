@@ -43,14 +43,14 @@ describe('üretim akışı', () => {
     const v = uretimAkisi(pano([durum(1, 'calisiyor', { isEmriId: 1, beri: z(-80) })], [
       is(1, { biter: z(150) }), is(2, { durum: 'bekliyor', baslar: z(120), biter: z(240) }), is(3, { durum: 'bekliyor', baslar: z(240), biter: z(300), gecikecek: true }), is(4, { durum: 'tamam', baslar: z(300), biter: z(330) }),
     ], { 1: [1, 2, 3, 4] }), AN);
-    expect(v.satirlar[0]).toMatchObject({ alt: 'Çalışıyor, 1 sa', baslik: 'ORN-UE-1 OP 10', not: '12 / 50 parça, Bitiş 12:30, Sıradaki ORN-UE-2 OP 10, 12:00', oran: 24, sayi: { sayi: '%24' } });
+    expect(v.satirlar[0]).toMatchObject({ alt: 'Çalışıyor, 1 sa', baslik: 'ORN-UE-1 OP 10', not: '12 / 50 parça, bitiş 12:30, sıradaki ORN-UE-2 OP 10, 12:00', oran: 24, sayi: { sayi: '%24' } });
     expect(v.satirlar[0]!.cubuklar.map((c) => [c.tur, (c.bas - AN) / DK, (c.son - AN) / DK, c.yazi])).toEqual([['suren', -80, 150, 'ORN-UE-1'], ['sirada', 150, 240, 'ORN-UE-2'], ['gec', 240, 300, 'ORN-UE-3']]);
   });
 
   it('planlanan başlangıcı geçmiş bekleyen iş sıradaki olarak yazılır, saati uydurulmaz; boş makinede de (Test G2)', () => {
     const isler = [is(1, { biter: z(60) }), is(2, { durum: 'bekliyor', baslar: z(-60), biter: z(60) }), is(3, { durum: 'bekliyor', baslar: z(120), biter: z(180) })];
     const v = uretimAkisi(pano([durum(1, 'calisiyor', { isEmriId: 1 }), durum(2, 'is-yok')], isler, { 1: [1, 2, 3], 2: [2, 3] }), AN);
-    expect(v.satirlar.map((s) => s.not)).toEqual(['12 / 50 parça, Bitiş 11:00, Sıradaki ORN-UE-2 OP 10, planlanan başlangıcı geçti', 'Sıradaki ORN-UE-2 OP 10, planlanan başlangıcı geçti']);
+    expect(v.satirlar.map((s) => s.not)).toEqual(['12 / 50 parça, bitiş 11:00, sıradaki ORN-UE-2 OP 10, planlanan başlangıcı geçti', 'Sıradaki ORN-UE-2 OP 10, planlanan başlangıcı geçti']);
     expect(v.satirlar.map((s) => s.cubuklar.map((c) => c.yazi))).toEqual([['ORN-UE-1', 'ORN-UE-3'], ['ORN-UE-3']]);
   });
 
@@ -66,13 +66,13 @@ describe('üretim akışı', () => {
 
   it('iki makineye bölünmüş iş iki satırdır, sayının işin toplamı olduğu yazar (5699 K22)', () => {
     const v = uretimAkisi(pano([durum(1, 'calisiyor', { isEmriId: 1 }), durum(2, 'calisiyor', { isEmriId: 1 })], [is(1, { makineler: [1, 2], biter: z(60) })]), AN);
-    expect(v.satirlar.map((s) => [s.ad, s.baslik, s.not])).toEqual([1, 2].map((n) => [`ORN-CNC-${String(n)}`, 'ORN-UE-1 OP 10', '12 / 50 parça (işin toplamı), İşin bitişi 11:00']));
+    expect(v.satirlar.map((s) => [s.ad, s.baslik, s.not])).toEqual([1, 2].map((n) => [`ORN-CNC-${String(n)}`, 'ORN-UE-1 OP 10', '12 / 50 parça (işin toplamı), işin bitişi 11:00']));
   });
 
   it('gece yarısını aşan işin bitişi günüyle yazılır; bitişi geçmiş iş şimdiye kadar çizilir (5699 K23)', () => {
     const gece = Date.parse('2026-03-04T23:30:00+03:00');
     const v = uretimAkisi(pano([durum(1, 'calisiyor', { isEmriId: 1, beri: z(700) }), durum(2, 'calisiyor', { isEmriId: 2, beri: z(700) })], [is(1, { biter: '2026-03-05T00:20:00+03:00' }), is(2, { biter: '2026-03-04T23:00:00+03:00' })]), gece);
-    expect(v.satirlar.map((s) => s.not)).toEqual(['12 / 50 parça, Planlanan bitişi geçti (23:00)', '12 / 50 parça, Bitiş 05.03 00:20']);
+    expect(v.satirlar.map((s) => s.not)).toEqual(['12 / 50 parça, planlanan bitişi geçti (23:00)', '12 / 50 parça, bitiş 05.03 00:20']);
     expect(v.satirlar[0]!.cubuklar[0]!.son).toBe(gece);
     expect(v.isaretler.map((i) => i.yazi)).toEqual(['22:00', '00:00', '02:00', '04:00', '06:00']);
   });

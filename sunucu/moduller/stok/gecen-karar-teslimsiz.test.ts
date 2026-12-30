@@ -85,7 +85,7 @@ describe('5401 teslim alınmadan sayılan bekleyen parça (gerçek PostgreSQL)',
     const e = await ac();
     await adimaSay(e, 20, 3);
     await adimaSay(e, 10, 4, true);
-    assert.deepEqual(await hali(20), [3, 0, 0]);
+    assert.deepEqual(await hali(20), [0, 3, 0]);
     await kararVer(e, 10, 'ret');
     const [op10, op20] = await halleri();
     assert.deepEqual([op10!.reduce((a, b) => a + b), op20], [1, [0, 0, 3]]);

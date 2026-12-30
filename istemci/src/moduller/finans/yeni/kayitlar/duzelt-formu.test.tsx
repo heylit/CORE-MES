@@ -12,7 +12,8 @@ import { json, sunucuKur, YAZAN, type Istek } from '../test-ortak.tsx';
 import { finansiKur } from '../veri.ts';
 import { BelgeDuzelt } from './BelgeDuzelt.tsx';
 import { degisenler, duzeltOzeti, kdvNotu, duzeltToplami } from './duzelt-ozeti.ts';
-import { duzeltHatalari, duzeltIlkDegerleri, duzeltKomutu, tutarHatasi, tutarSayisi } from './kurallar-duzelt.ts';
+import { duzeltHatalari, duzeltIlkDegerleri, duzeltKomutu } from './kurallar-duzelt.ts';
+import { tutarHatasi, tutarSayisi } from '../sayi-alani.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -47,7 +48,7 @@ describe('Kaydı düzenle: tutar, özet ve denetim (5502)', () => {
     expect(o(EUR).sonuc).toBe('Toplam 120,00 EUR');
     expect(JSON.stringify(o(EUR))).not.toContain('₺');
     const not = (b: typeof GIDER) => kdvNotu(b, duzeltIlkDegerleri(V, b));
-    expect([not(TEVKIFATLI), not(EUR), not({ ...GIDER, kdvOrani: '0' })]).toEqual(['KDV ₺200,01, tevkifat −₺100,01', 'KDV 20,00 EUR', null]);
+    expect([not(TEVKIFATLI), not(EUR), not({ ...GIDER, kdvOrani: '0' })]).toEqual(['KDV ₺200,01, tevkifat −\u2060₺100,01', 'KDV 20,00 EUR', null]);
   });
 
   it('tutar gövdesi eski formla aynıdır: sayı kutusunun verdiği her değer aynı kuruşa gider', () => {

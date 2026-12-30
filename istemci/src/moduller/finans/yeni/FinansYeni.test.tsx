@@ -191,7 +191,7 @@ describe('finans ekranı: Ctrl K komutları', () => {
     expect(l).not.toContain(`${MUSTERI}: ödeme gir`);
     act(() => { t.liste().find((k) => k.baslik === 'Kayıt gir: Müşteriden para geldi')!.calistir(); });
     const form = await screen.findByRole('dialog');
-    expect(within(form).getByRole('form', { name: 'Müşteriden para geldi' })).toBeTruthy();
+    expect(within(form).getByLabelText(/^Gelen tutar/)).toBeTruthy();
   });
 
   it('cari tahsilat komutu formu firmayla açar; bölüm komutu adrese gider', async () => {

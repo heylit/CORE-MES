@@ -15,6 +15,8 @@ import { AyYilSecici, Baslik } from './parcalar.tsx';
 import { Puantaj } from './Puantaj.tsx';
 import './izin-devam.css';
 
+const AY_DESENI = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export type DevamSekmesi = 'kayitlar' | 'puantaj';
 export const DEVAM_SEKMELERI = [{ anahtar: 'kayitlar', baslik: 'Kayıtlar' }, { anahtar: 'puantaj', baslik: 'Puantaj' }] as const;
 
@@ -22,7 +24,8 @@ export const DEVAM_SEKMELERI = [{ anahtar: 'kayitlar', baslik: 'Kayıtlar' }, { 
 export function DevamVeMesai(o: IkEkranOzellikleri) {
   const bugun = tesisGunu(Date.now());
   const [sekme, sekmeYaz] = useState<DevamSekmesi>('kayitlar');
-  const [ay, ayYaz] = useState(bugun.slice(0, 7));
+  // Bordro, bekleyen mesainin ayını adresle verir.
+  const [ay, ayYaz] = useState(o.kimlik && AY_DESENI.test(o.kimlik) ? o.kimlik : bugun.slice(0, 7));
   const sekmeler = <Sekmeler etiket="Görünüm" sekmeler={DEVAM_SEKMELERI} secili={sekme} sec={sekmeYaz} />;
   return sekme === 'puantaj'
     ? <Puantaj o={o} ay={ay} ayYaz={ayYaz} bugun={bugun} sekmeler={sekmeler} />

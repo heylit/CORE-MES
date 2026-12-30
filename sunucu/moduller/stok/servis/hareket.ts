@@ -47,6 +47,7 @@ import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sa
 import { kalanKimligi } from './teslim.ts';
 import { farktanSonraKalan } from './rezerve.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
+import { besledigiIzlesin } from './rezerve.ts';
 import { tersFarklari, yoldakiEngeli } from './yoldaki.ts';
 
 // ---- Düşüm: çıkış ve taşıma (DEP-02…DEP-06, DEP-09, DEP-23) ---------------------------------------------------------------------
@@ -229,6 +230,8 @@ export interface KaliteDegisimi {
   uretimEmriId: number | null; aciklama: string; payKendi?: number;
   // Aynı işlemde satıra konmuş miktar geri alınıyor: satırın yoldaki teslime ayrılanı ona dokunmaz.
   azOnceKondu?: boolean;
+  // Miktarın, üst işe ayrılması burada izlenmeyen kadarı (5629): işlemden önce de sonra da uygunsuzlukta kırmızı durur ya da çağıran kendisi ayırır.
+  izlenmeyen?: bigint;
 }
 export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi): Promise<number> {
   const anahtar = { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId };
@@ -245,6 +248,7 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
   }));
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar, yerindeKaliyor: true });
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });
+  await besledigiIzlesin(db, kisiId, { ...d, miktar: d.miktar - (d.izlenmeyen ?? 0n) });
   return id;
 }
 

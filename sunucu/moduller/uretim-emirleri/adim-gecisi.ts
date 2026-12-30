@@ -1,9 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
-import { AdimGecisi, type GecisKolu, type GecisOnculu, type KolPayi } from './adim-gecisi-kurallar.ts';
+import { AdimGecisi, type GecisKolu, type GecisOnculu, hataliyaCikan, type KolPayi } from './adim-gecisi-kurallar.ts';
 import { adimKolAkislari, topluGirenOkumasi } from './is-emri-servis.ts';
 import { adetOnculleri, kolunGetirdigi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
+
+// Lotun bugünkü kartı: numarası değişince önce ve sonra sayılan parçalar aynı lottandır, ayrı kart sayılsalar biri ötekinin parçasını almazdı.
+export type KartNumaralariCozucusu = (db: Db, kartlar: readonly number[]) => Promise<Map<number, number>>;
+let numaraCozucusu: KartNumaralariCozucusu | null = null;
+export function kartNumaralariCozucusuKaydet(c: KartNumaralariCozucusu | null): void { numaraCozucusu = c; }
 
 const carpan = (i: IsEmriSatiri): number => i.adetCarpani ?? 1;
 // Kol katıldıktan sonra yazılan ilk satırın sırası; kolun kendi sayımları katılmasından öncedir.
@@ -21,11 +26,13 @@ function paylariTopla(l: readonly KolPayi[]): KolPayi[] {
 }
 
 // 5401, 5386: işin parçalarının geçtiği adımlar ve beklediği kararlar, ona katılmış ve katılacak kollarınkiyle tek hesapta. Hiçbir adımda karar
-// bekleyen ya da kararla reddedilen yoksa null. verilmisler: bekleyenlerinin hepsi onaylanmış iş de okunur. sayimda: hesap emrin son satırında biter, o
+// bekleyen ya da kararla reddedilen yoksa null. verilmisler: bekleyenlerinin hepsi onaylanmış iş, kararsiz: hiç kararı olmamış iş de okunur. sayimda: hesap emrin son satırında biter, o
 // anda sayan öteki partiyi görmez. azaltmaBekler, AdimGecisi'nde.
-export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, sayimda = false, azaltmaBekler = false } = {}): Promise<AdimGecisi | null> {
-  const satirlar = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda });
-  if (satirlar.length === 0) return null;
+export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, sayimda = false, azaltmaBekler = false, kararsiz = false } = {}): Promise<AdimGecisi | null> {
+  const okunan = await s.gecisSayimlari(db, emirId, { verilmisler, sayimda, kararsiz });
+  if (okunan.length === 0) return null;
+  const kartlar = [...new Set(okunan.flatMap((x) => (x.kart === null ? [] : [x.kart])))], numaralar = numaraCozucusu === null || kartlar.length === 0 ? new Map<number, number>() : await numaraCozucusu(db, kartlar);
+  const satirlar = okunan.map((x) => (x.kart === null ? x : { ...x, kart: numaralar.get(x.kart) ?? x.kart }));
   const emirler = satirlar[0]!.emirler ?? [{ id: emirId, dondugu: null, katildi: null }], kok = emirler[0]!.id, sirasi = new Map(emirler.map((e, i) => [e.id, i]));
   const hepsi = await s.isEmirleriGetir(db, emirler.map((e) => e.id)), kokun = hepsi.filter((i) => i.uretimEmriId === kok);
   // Emrin, kökün adımına karşılık gelen adımı.
@@ -41,14 +48,15 @@ export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, 
     parcaKollari.set(id, l);
     for (const i of hepsi) if (i.uretimEmriId === id) akislar.set(i.id, await adimKolAkislari(id, i, okuma, l));
   }
+  const emri = new Map(hepsi.map((i) => [i.id, i.uretimEmriId])), cikmis = hataliyaCikan(satirlar, (id) => emri.get(id) ?? 0);
   // Öncülden sonra adıma gelmeden emirlerden ayrılan ve onlara katılan, mamulün adediyle. Hesaptaki kolun getirdiği yazılmaz: onu kendi sayımları söyler.
   const aradakiler = (adim: IsEmriSatiri, oncul: IsEmriSatiri): KolPayi[] => emirler.flatMap(({ id: emir }) => {
     const a = adimi(emir, adim), o = adimi(emir, oncul);
     if (a === undefined) return [];
     const { getirilen, ayrilan } = akislar.get(a.id)!, hesapta = (x: { kol: number | null }): boolean => x.kol !== null && sirasi.has(x.kol);
-    const disari = (l: typeof ayrilan): number => l.reduce((t, x) => (hesapta(x) ? t : t + x.adet), 0) / carpan(adim);
+    const disari = (l: typeof ayrilan, dusulen = 0): number => Math.max(0, l.reduce((t, x) => (hesapta(x) ? t : t + x.adet), 0) - dusulen) / carpan(adim);
     return [
-      { emir, hedef: null, cikan: disari(ayrilan), giren: disari(getirilen) + (o === undefined ? 0 : kolunGetirdigi(parcaKollari.get(emir)!, a, o) / carpan(oncul)) },
+      { emir, hedef: null, cikan: disari(ayrilan, cikmis.get(a.id)), giren: disari(getirilen) + (o === undefined ? 0 : kolunGetirdigi(parcaKollari.get(emir)!, a, o) / carpan(oncul)) },
       ...ayrilan.filter(hesapta).map((x) => ({ emir, hedef: x.kol, cikan: x.adet / carpan(adim), giren: 0 })),
     ];
   });
@@ -62,7 +70,7 @@ export async function adimGecisi(db: Db, emirId: number, { verilmisler = false, 
     return [{ id: o.id, oran: carpan(o) / carpan(hedef), cikan, giren, kollar: kollarda, atlanan }];
   });
   const adimlar = kokun.filter((i) => sayilanlar.has(i.id)).sort((a, b) => a.sira - b.sira);
-  return new AdimGecisi(adimlar.map((i) => ({ id: i.id, onculler: [...new Map(onculleri(i, i, []).map((o) => [o.id, o])).values()] })), satirlar, azaltmaBekler, { kok, kollar });
+  return new AdimGecisi(adimlar.map((i) => ({ id: i.id, onculler: [...new Map(onculleri(i, i, []).map((o) => [o.id, o])).values()] })), satirlar, azaltmaBekler, { kok, kollar, numaralar });
 }
 
 // 5386: işlerden hesabı başka işin altında yürüyenler; değeri hesabın köküdür.

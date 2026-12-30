@@ -1263,6 +1263,7 @@ export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 export const fasonFirmadaki = isEmri.fasonFirmadaki;
+export const fasonGidisKaynagi = isEmri.fasonGidisKaynagi;
 export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
 // 4827: dönüşte firmadaki açık adedi aşan girişin bildirimi. Sahibi fason sayacıyla aynı yerdir; stok, dönüşü yazdığı işlemde yazar.
 export const fasonDonusAcigi = isEmri.fasonDonusAcigi;
@@ -1436,9 +1437,9 @@ export {
   sayimLotuCozucusuKaydet,
 } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
-export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
+export { type KararAni, kararAnlari, stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // 5401: işin parçalarının geçtiği adımlar ve beklediği kararlar, sayım satırlarından. Stok yerini ve kalitesini bilir, hangi kararı beklediğini bilmez.
-export { adimGecisi, hesapKokleri, karariBeklenenler } from './adim-gecisi.ts';
+export { adimGecisi, hesapKokleri, karariBeklenenler, kartNumaralariCozucusuKaydet, type KartNumaralariCozucusu } from './adim-gecisi.ts';
 export { sonAdimaSartliGelen } from './sartli-gelen.ts';
 export { AdimGecisi, type DonenParca, type KalanKarar, type SayilanParca, type StoktaDuran, type YerHali } from './adim-gecisi-kurallar.ts';
 // 4877 D3c: sınır dışı ölçümde parçanın sağlamdan kalite kararına ayrılması ve ayrılanın kararı; ölçümün sahibi Kalite Merkezi çağırır, stok

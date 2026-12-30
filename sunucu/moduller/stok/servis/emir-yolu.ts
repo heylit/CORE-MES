@@ -9,9 +9,10 @@ import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { fasonGidisDurumlari, emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri } from '../../sevkiyat/disari.ts';
 import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
-import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonAdimMetni, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla, type FasonEsi } from '../kurallar.ts';
+import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonAdimMetni, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonAdimSiparisleri } from './fason-gidis.ts';
+import { type AdetliSatir, isAdetleri } from './is-adetleri.ts';
 import { ilkAdimlar, type IlkAdim } from './emir-isleri.ts';
 import { IS_OKUYUCULARI } from './isler.ts';
 import { emirAdetYerleri } from './parca-yeri.ts';
@@ -108,22 +109,25 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
 // gidişi ile dönüşü orada olduğu gibi birleşir, eylemler aynı yetki süzgecinden geçer. Okuma yetkisi olmayan kaynak okunmaz (satır yok);
 // okunamayan kaynak "depo" olarak bildirilir.
 type DepoKaynagi = 'siparis' | 'sevk' | 'urun-sevki' | 'fasona' | 'parca';
-type DepoIsi = IsSatiri & FasonEsi & { emirId?: number | null; opNo?: number | null };
+type DepoIsi = AdetliSatir & { opNo?: number | null };
 async function emreBagliIsler(db: Db, k: Kullanici, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi>, okunamadi: (t: Okunamayan) => void, gunluk?: Gunluk): Promise<DepoIsi[]> {
   const l: DepoIsi[] = [];
+  const okunanlar = new Set<DepoKaynagi>();
   for (const kaynak of ['siparis', 'sevk', 'urun-sevki', 'fasona', 'parca'] as const) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
-    try { l.push(...(await okuyucular[kaynak](db, k)) as DepoIsi[]); } catch (hata) {
+    try { l.push(...(await okuyucular[kaynak](db, k)) as DepoIsi[]); okunanlar.add(kaynak); } catch (hata) {
       gunluk?.uyar(`üretim emri işleri: depo ${kaynak} okunamadı`, hata);
       okunamadi('depo');
     }
   }
-  return fasonSatirlariniBirlestir(l.filter((x) => x.emirId != null)).map((x) => ({ ...isEylemleriniSuz(x, k.islemler), emirId: x.emirId ?? null, isEmriId: x.isEmriId ?? null }));
+  const satirlar = fasonSatirlariniBirlestir(l.filter((x) => x.emirId != null));
+  const adetler = await isAdetleri(db, satirlar, okunanlar.has('sevk') && okunanlar.has('fasona'), gunluk);
+  return satirlar.map((x, i) => ({ ...isEylemleriniSuz({ ...x, ...adetler[i]! }, k.islemler), emirId: x.emirId ?? null, isEmriId: x.isEmriId ?? null }));
 }
 // Satır istemciye Depo işlerindeki biçimiyle gider; okuyucunun iç alanları (eşleşme ve proje bağları) silinir.
 function isSatiri(x: DepoIsi, e: EmirYoluEmri): IsSatiri {
   const s: DepoIsi & { projeId?: unknown; kabulSatirId?: unknown; malzemeId?: unknown; parcaMiktari?: unknown } = { ...x };
-  delete s.emirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.projeId; delete s.kabulSatirId; delete s.malzemeId; delete s.parcaMiktari; delete s.gelis;
+  delete s.emirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.projeId; delete s.kabulSatirId; delete s.malzemeId; delete s.parcaMiktari; delete s.gelis; delete s.firmasiz; delete s.kabul; delete s.donusSatiri; delete s.urunSevki;
   return { ...s, emir: { id: e.id, no: e.emirNo, urun: e.parcaAd || null, opNo: x.opNo ?? null }, ust: null };
 }
 
