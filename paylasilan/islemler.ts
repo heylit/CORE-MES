@@ -150,7 +150,9 @@ export const URETIM_EMRI_YAZMA_ISLEMLERI = [
   'uretim-emirleri.bol-birlestir', 'uretim-emirleri.plana-al', 'uretim-emirleri.beklet', 'uretim-emirleri.iptal',
 ] as const satisfies readonly VeriIslemi[];
 // Arkon rolü veren işlemler: kişinin terminaldeki işlerini okuyan uç yalnız bunlardan biriyle cevap verir.
-export { ARKON_ROL_ISLEMLERI } from './islemler/arkon.ts';
+export const ARKON_ROL_ISLEMLERI = [
+  'arkon.yonetici', 'arkon.planlama', 'arkon.hazirlik', 'arkon.kalite', 'arkon.bakim', 'arkon.amir', 'arkon.operator',
+] as const satisfies readonly VeriIslemi[];
 // İş emirli emri okuyan işlemler (sözleşmede anlatılır); hatalı parça listesini kalite de okur.
 export const ADIMLI_OKUMA_ISLEMLERI = ['sayfa.uretim-emirleri', 'sayfa.rota', ...URETIM_EMRI_YAZMA_ISLEMLERI, 'uretim-emirleri.fason', 'plan.yaz'] as const satisfies readonly Islem[];
 export const HATALI_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'kalite-merkezi.oku'] as const satisfies readonly Islem[];

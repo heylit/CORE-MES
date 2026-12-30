@@ -16,7 +16,8 @@ import type { KatilimDurumu, PayBaglami, PayKaydi, TmiPlanDurumu } from './kural
 import { cagriAmiriMi, cagriUstlenmesi, iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ARKON_ISLEMLERI, ARKON_ROL_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
+import { ARKON_ROL_ISLEMLERI } from '#paylasilan/islemler.ts';
+import { ARKON_ISLEMLERI } from '#paylasilan/islemler/arkon.ts';
 import { maddeGorunurMu } from '#paylasilan/sayfa-tanimi.ts';
 import type { IkinciMenuMaddesi } from '#paylasilan/sayfa-tanimi.ts';
 import { ARKON_SEKME_KAPILARI, ARKON_SEKMELI_SAYFALAR, type ArkonSekmesi } from '#paylasilan/arkon-sekmeleri.ts';
