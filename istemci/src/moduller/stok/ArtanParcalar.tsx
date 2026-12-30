@@ -28,7 +28,8 @@ function VerPenceresi({ artan, kapat }: { artan: Artan; kapat: () => void }) {
   const [miktar, miktarYaz] = useState(miktarMetni(artan.miktar).replace(/\./g, ''));
   const [verildi, verildiYaz] = useState<string | null>(null);
   const { komut, onayPenceresi } = useStokKomutu((g: ArtanVerGovdesi) => korumaliPost<ArtanVerCevabi>('/stok/artan-parcalar/ver', g).then((c) => {
-    if (c.eksiKalan) verildiYaz(`Parça ${isler.data?.isler.find((x) => x.uretimEmriId === emirId)?.emirNo ?? 'işe'} için ayrıldı. ${EKSI_KALAN}`);
+    const soylenecek = [c.eksiKalan ? EKSI_KALAN : null, c.uyari ?? null].filter((x) => x !== null);
+    if (soylenecek.length > 0) verildiYaz(`Parça ${isler.data?.isler.find((x) => x.uretimEmriId === emirId)?.emirNo ?? 'işe'} için ayrıldı. ${soylenecek.join(' ')}`);
     else kapat();
     return c;
   }), 'Parça işe verildi.');

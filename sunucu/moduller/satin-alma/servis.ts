@@ -5083,7 +5083,7 @@ let emirKartKullanimiCozucu: EmirKartKullanimiCozucusu | null = null;
 export function emirKartKullanimiCozucusuKaydet(cozucu: EmirKartKullanimiCozucusu | null): void { emirKartKullanimiCozucu = cozucu; }
 
 // Stok satın almayı ithal ettiği için satın alma stoğu ithal edemez: miktarı sunucu açılışında kablolama kaydeder (stokYokCozucusu gibi).
-// Stok bütün kartların bakiyesini değer grubuyla verir (228 a, stok/disari degerGrubuToplamlari); satın alma hammaddeyi süzer.
+// Stok bütün kartların bakiyesini değer grubuyla verir (228 a, stok/disari bizimDegerGruplari); satın alma hammaddeyi süzer.
 export type StokMiktariCozucusu = (db: Db) => Promise<readonly { malzemeId: number; grup: 'kullanilabilir' | StokAyriGrubu; toplam: string }[]>;
 let stokMiktariCozucu: StokMiktariCozucusu | null = null;
 export function stokMiktariCozucusuKaydet(cozucu: StokMiktariCozucusu | null): void { stokMiktariCozucu = cozucu; }

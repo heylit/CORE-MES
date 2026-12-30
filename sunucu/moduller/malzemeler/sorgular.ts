@@ -498,6 +498,8 @@ export function kartSahipleri(db: Db, nolar: number[], kilitle: boolean): Promis
 }
 export const sahipliKartNolari = async (db: Db): Promise<number[]> =>
   (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE sahip_firma_id IS NOT NULL ORDER BY no')).map((x) => x.no);
+export const kartSecimleri = (db: Db, nolar: readonly number[]): Promise<{ no: number; sahipFirmaId: number | null; tedarik: unknown }[]> => db.sorgu(
+  `SELECT no, sahip_firma_id AS "sahipFirmaId", kayit #> '{g,tedarik}' AS tedarik FROM malzeme_katalog_karti WHERE no = ANY($1::int[]) ORDER BY no`, [nolar]);
 export const sahipFirmalar = async (db: Db): Promise<number[]> =>
   (await db.sorgu<{ id: number }>('SELECT DISTINCT sahip_firma_id AS id FROM malzeme_katalog_karti WHERE sahip_firma_id IS NOT NULL')).map((x) => x.id);
 

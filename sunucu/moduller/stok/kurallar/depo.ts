@@ -17,6 +17,8 @@ import { sktSirasi } from './yardimci.ts';
 export interface OneriSatiri {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; partiEtiketi: string | null; miktar: string; ilkGiris: string;
   sonKullanma?: string | null;
+  // 5459: once işin müşterisinin partisidir, bizimkinden önce gelir; onerilmez başka müşterinindir ya da işi belli değildir.
+  once?: true; onerilmez?: true;
 }
 // 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
 export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
@@ -121,9 +123,9 @@ const LOT_SIRALAMASI: Readonly<Record<LotSirasi, (a: OneriSatiri, b: OneriSatiri
 };
 const oneriSirasi = (satirlar: readonly OneriSatiri[], bugun: string | null, sira: LotSirasi): OneriSatiri[] => satirlar
   .filter((s) => !ONERI_DISI.has(s.konumTur) && binde(s.miktar) > 0n && !(bugun !== null && sktGecmisMi(s.sonKullanma ?? null, bugun)))
-  .sort(LOT_SIRALAMASI[sira]);
+  .sort((a, b) => Number(b.once === true) - Number(a.once === true) || LOT_SIRALAMASI[sira](a, b));
 export function cikisOnerisi(satirlar: readonly OneriSatiri[], istenen: string, bugun: string | null = null, sira: LotSirasi = 'fefo') {
-  const uygun = oneriSirasi(satirlar, bugun, sira);
+  const uygun = oneriSirasi(satirlar.filter((s) => s.onerilmez !== true), bugun, sira);
   const mevcut = uygun.reduce((t, s) => t + binde(s.miktar), 0n);
   if (uygun.length === 0) return { veriYetersiz: true, yeterli: false, mevcut: '0', oneriler: [] };
   let kalan = binde(istenen);

@@ -47,12 +47,12 @@ export async function fisSatirlariOku(db: Db, fisler: readonly FisKimligi[]): Pr
   const hurdalar = (await emirHurdalari(db, girisler.map((f) => f.uretimEmriId!))).filter((h) => h.hurdaAdet !== 0);
   const kartlar = await malzemeOzetleri(db, [...ham.map((x) => x.malzemeId), ...hurdalar.map((h) => h.malzemeId)]);
   const musterinin = await musterininKartlari(db, [...kartlar.keys()]);
-  const sahipli = (no: number) => (musterinin.has(no) ? { musteriMali: true as const } : {});
+  const sahipli = (no: number, lottan = false) => (lottan || musterinin.has(no) ? { musteriMali: true as const } : {});
   for (const x of ham) {
     const k = kartlar.get(x.malzemeId);
     sonuc.get(x.fisId)?.push({
       malzemeId: x.malzemeId, stokKodu: k?.kod ?? null, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null, miktar: bindenMetin(binde(x.miktar)), aciklama: null,
-      kaynakAmbarNo: x.kaynakAmbarNo, hedefAmbarNo: x.hedefAmbarNo, ...sahipli(x.malzemeId),
+      kaynakAmbarNo: x.kaynakAmbarNo, hedefAmbarNo: x.hedefAmbarNo, ...sahipli(x.malzemeId, x.sahipli),
     });
   }
   for (const f of girisler) {

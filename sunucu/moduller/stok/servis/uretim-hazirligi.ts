@@ -72,6 +72,7 @@ import { baskaIstekler, isinAdimlari, istekSirasiAl } from './baska-istek.ts';
 import { baslatmaLotlari, lotAdlari } from './baslatma-karti.ts';
 import { emirAilesi } from './kol-emri.ts';
 import { ortuluParcalar } from './lotsuz-eksi.ts';
+import { baskasininLotlari } from './parti-sahibi.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { aileElleOkumasi } from './elle-payi.ts';
 import { belgeNo } from './ortak.ts';
@@ -448,11 +449,13 @@ export async function emreDusenKaynaklar(
   const pay = await kaynakPaylari(db, istenen.flatMap(({ malzemeId, statuId, kaynaklar }) => kaynaklar.filter((x) => payaBolunur(statuId, x)).map((x) => ({ ...x, malzemeId, statuId }))), g.defter);
   const ham = await hamPaylariniOku(db, istenen.filter((i) => i.kaynaklar.some((x) => hamBolunur(i.statuId, x))), g);
   const red = await redPayiniOku(db, istenen);
+  const baskasinin = await baskasininLotlari(db, istenen.map((i) => ({ uretimEmriId: i.emirler[0], partiIdler: i.kaynaklar.flatMap((x) => (hamBolunur(i.statuId, x) ? x.partiId ?? [] : [])) })));
   return istenen.map(({ malzemeId, statuId, emirler, kaynaklar }) => kaynaklar.flatMap((x): DusenKaynak[] => {
     const kalan = { buEmrin: emrinMi(x, emirler), sira: emrinMi(x, emirler) ? 0 : 2, ...(x.partiEmriId !== null && x.partiEmriId === emirler[0] ? { kendi: true as const } : {}) } as const;
     const bol = (l: readonly { m: bigint; buEmrin: boolean; sira: DusenKaynak['sira']; kendi?: true }[]): DusenKaynak[] => l.flatMap(({ m, ...g }) => (m > 0n ? [{ ...x, serbest: bindenMetin(m), ...g }] : []));
-    const bolme = hamBolunur(statuId, x) ? ham({ ...x, malzemeId }, emirler) : null;
-    if (bolme !== null) return bol([{ m: bolme.kendi, buEmrin: true, sira: 0, kendi: true }, { m: bolme.ortak, ...kalan }]);
+    const bolme = hamBolunur(statuId, x) ? ham({ ...x, malzemeId }, emirler) : null, kapali = hamBolunur(statuId, x) && baskasinin(x.partiId, emirler[0]);
+    if (bolme !== null) return bol([{ m: bolme.kendi, buEmrin: true, sira: 0, kendi: true }, { m: kapali ? 0n : bolme.ortak, ...kalan }]);
+    if (kapali) return [];
     if (redBolunur(statuId, x)) return bol([{ m: red(malzemeId, statuId, emirler, x), ...kalan }]);
     if (!payaBolunur(statuId, x)) return [{ ...x, ...kalan }];
     const paylar = pay({ ...x, malzemeId, statuId });
