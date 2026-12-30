@@ -85,7 +85,7 @@
 .tc-pyq-ps-liste tr[data-tutulan] { opacity: var(--saydam-55); }
 .tc-pyq-ps-liste tr[data-birak="once"] > td { box-shadow: inset 0 var(--cizgi-kalin) 0 var(--run); }
 .tc-pyq-ps-liste tr[data-birak="sonra"] > td { box-shadow: inset 0 calc(var(--cizgi-kalin) * -1) 0 var(--run); }
-.tc-pyq-ps-tut { display: inline-flex; align-items: center; justify-content: center; width: var(--dokunma); height: var(--dokunma); border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); cursor: grab; }
+.tc-pyq-ps-tut { display: inline-flex; align-items: center; justify-content: center; width: var(--dokunma); height: var(--dokunma); border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; }
 .tc-pyq-ps-tut:hover, .tc-pyq-ps-tut:focus-visible { background: var(--panel2); color: var(--ink); }
 .tc-pyq-ps-tut:active { cursor: grabbing; }
 /* Görünen kutu küçük, basılan alan dokunma ölçüsünde (Arayüz 4211 D2). */
@@ -106,7 +106,8 @@
 .tc-pyq-ps-liste select:disabled { opacity: var(--saydam-55); }
 .tc-pyq-ps-yon[data-ayri] { border-color: var(--run); font-weight: 600; }
 .tc-pyq-ps-oklar { display: inline-flex; min-width: calc(var(--dokunma) * 2); }
-@media (pointer: fine) and (min-width: 768px) { .tc-pyq-ps-oklar { display: none; } }
+/* Sıra tutamaktan sürüklenir; ↑ ↓ yalnız telefonda durur, orada tutamak yoktur. */
+@media (min-width: 768px) { .tc-pyq-ps-oklar { display: none; } }
 /* Açılan emrin adımları: kaynak (makine ya da kişi) ve parça sayısı seçicileri. */
 .tc-pyq-ps-adimlar { padding: var(--b-1) 0 var(--b-2) var(--b-6); }
 /* 4669: emrin adımları altında Böl ve kısmi fason bağlantıları (işlem emir sayfasında). */
@@ -168,8 +169,6 @@ a.tc-pyq-ps-takvim:hover, a.tc-pyq-ps-takvim:focus-visible { text-decoration: un
 /* Tam sayfa: Kokpit Gantt'ı gizler; liste yarım ekran sınırı olmadan sayfayla kayar, kanban sütunları ekranın boyunca. */
 .tc-pyq-ps[data-ps-tam] .tc-pyq-ps-liste > .tc-tablo-kap { max-height: none; }
 .tc-pyq-ps[data-ps-tam] .tc-pyq-psb-sutun { max-height: none; }
-/* Siparişler tablosunda sürükleme yok: ↑ ↓ her genişlikte görünür. */
-.tc-pyq-psb-tablo .tc-pyq-ps-oklar { display: inline-flex; }
 .tc-pyq-psb-kanban { display: flex; gap: var(--b-2); min-width: 0; padding: 0 var(--b-3) var(--b-3); overflow-x: auto; overscroll-behavior-x: contain; }
 .tc-pyq-psb-sutun {
   display: flex; flex: 0 0 calc(var(--b-6) * 8); flex-direction: column; gap: var(--b-1); min-width: 0; max-height: var(--ekran-boy-50);
@@ -198,6 +197,14 @@ a.tc-pyq-ps-takvim:hover, a.tc-pyq-ps-takvim:focus-visible { text-decoration: un
   color: inherit; font: inherit; text-align: left;
 }
 button.tc-pyq-psb-kart { cursor: pointer; }
+/* Kartın tutamağı yalnız dokunmatikte çizilir; fare kartın her yerinden sürükler. */
+.tc-pyq-psb-govde { display: contents; }
+.tc-pyq-psb-tut { display: none; }
+@media (any-pointer: coarse) and (min-width: 768px) {
+  .tc-pyq-psb-kart:has(> .tc-pyq-psb-tut) { flex-direction: row; align-items: center; padding-inline-end: 0; }
+  .tc-pyq-psb-kart > .tc-pyq-psb-govde { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+  .tc-pyq-psb-tut { display: inline-flex; flex: none; }
+}
 button.tc-pyq-psb-kart:hover { border-color: var(--ink); }
 button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: var(--pay-ince); }
 .tc-pyq-psb-kart[data-d="gec"] { box-shadow: inset var(--kayma) 0 0 var(--d-gec); }

@@ -152,7 +152,7 @@ function GonderPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number
   const kapali = sorgu.data?.baglantiAcik === false;
   const sutunlar: Sutun<Adim>[] = [
     { anahtar: 'adim', baslik: 'Adım', sabit: 'sol', hucre: (a) => (secilebilir(a)
-      ? <IsaretKutusu etiket={adimAdi(a)} checked={secili.has(a.isEmriId)} onChange={() => { cevrilenYaz((s) => degistir(s, a.isEmriId)); }} /> : <span className="tc-si-adim">{adimAdi(a)}</span>) },
+      ? <IsaretKutusu etiket={adimAdi(a)} checked={secili.has(a.isEmriId)} onChange={() => { cevrilenYaz((s) => degistir(s, a.isEmriId)); }} /> : <span className="tc-smartes-not">{adimAdi(a)}</span>) },
     { anahtar: 'hal', baslik: 'Ne olacak', hucre: (a) => <Rozet ton={HAL[a.hal].ton}>{HAL[a.hal].ad}</Rozet> },
     { anahtar: 'fark', baslik: 'Gidecek bilgi', kartTamSatir: true, hucre: (a) => [farkMetni(a), a.neden].filter((x) => x !== null && x !== '').join('. ') || YOK },
     { anahtar: 'no', baslik: 'SmartES no', mono: true, kirilmaz: true, hucre: (a) => a.smartesNo ?? YOK },
@@ -169,7 +169,7 @@ function GonderPenceresi({ emirId, opNo, kapat }: { emirId: number; opNo: number
       {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
         : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Gönderilecek bilgi okunamadı.')} yenile={() => { void sorgu.refetch(); }} />
           : (
-            <div className="tc-si">
+            <div className="tc-smartes-ic">
               {kapali && <Bant ton="uyari" rol="note">SmartES bağlantısı kapalı; açılmadan gönderilemez.</Bant>}
               {!sorgu.data.elle && <Bant ton="bilgi" rol="note">Gönderim otomatik: değişiklik kendiliğinden gider. Buradan gönderince sıra beklenmez.</Bant>}
               <Tablo etiket="Gönderilecek adımlar" sutunlar={sutunlar} satirlar={sirali} satirAnahtari={(a) => a.isEmriId} />
@@ -199,7 +199,7 @@ export function TopluGonder({ emirler, kapat }: { emirler: readonly TopluEmir[];
         </Dugme>
       </>
     )}>
-      <div className="tc-si"><Tablo etiket="Gönderilecek emirler" kip="kayit" sutunlar={sutunlar} satirlar={emirler} satirAnahtari={(e) => e.id} /></div>
+      <div className="tc-smartes-ic"><Tablo etiket="Gönderilecek emirler" kip="kayit" sutunlar={sutunlar} satirlar={emirler} satirAnahtari={(e) => e.id} /></div>
     </Pencere>
   );
 }

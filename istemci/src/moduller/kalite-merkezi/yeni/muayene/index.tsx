@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Dugme, OnayPenceresi, Rozet, SayfaBasligi, useBildirim, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { trd, YOK } from '../bicim.ts';
 import { KayitListesi } from '../KayitListesi.tsx';
 import { useOnizleme } from '../Onizleme.tsx';
@@ -151,7 +152,7 @@ function Muayeneler({ veri, yetki, gecis, gecisTamam, git, biten }: EkranOzellik
         acik={silinecek !== null} baslik="Kaydı sil" onayMetni="Sil" tehlikeli
         onayla={() => {
           const r = silinecek; silinecekYaz(null);
-          if (r) void komut.sil('insp', r._id).then(() => { bildir('tamam', 'Kayıt silindi'); }, () => { bildir('hata', 'Kayıt silinemedi.'); });
+          if (r) void komut.sil('insp', r).then(() => { bildir('tamam', 'Kayıt silindi'); }, (e: unknown) => { bildir('hata', hataIletisi(e, 'Kayıt silinemedi.')); });
         }}
         vazgec={() => { silinecekYaz(null); }}
       >

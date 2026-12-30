@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dugme, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { AcikKayit, type AcikKayitDegeri } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan, type KmSorun } from '../AdimliForm.tsx';
 import type { ParcaOzeti } from '../kurallar.ts';
-import { useKmKomutu } from '../veri.ts';
+import type { ParcaKarti } from '../tipler.ts';
+import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import type { KmRolu } from '../yetki.ts';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { parcaKimligi } from './parca.ts';
@@ -14,6 +16,7 @@ export const PARCA_ALANLARI: readonly KmAlan[] = [
 ];
 
 interface Ozellikler {
+  veri: KmVerisi;
   parca: ParcaOzeti | null;
   // Bağlı kartın Malzemeler'deki numarası ve adı (düzenlemede).
   kart: { kod: string; ad: string | null } | null;
@@ -23,12 +26,20 @@ interface Ozellikler {
 }
 
 const KART_YOK = 'Malzeme kartı seçin.';
+const KAYITLI_PARCA = 'Bu parça zaten kayıtlı; listeden açıp düzenleyin.';
 
-export function ParcaFormu({ parca, kart, rol, kapat, kaydedildi }: Ozellikler) {
+export function ParcaFormu(p: Ozellikler) {
+  // Yalnız kayıtlarda geçen parçanın kartı henüz yazılmamıştır; kimliği numarasından bellidir.
+  const acilan = p.parca && { _id: p.parca.meta?._id || parcaKimligi(p.parca.no) };
+  return <AcikKayit veri={p.veri} kol="parca" acilan={acilan}>{(a) => <ParcaIcerigi {...p} acik={a} />}</AcikKayit>;
+}
+
+function ParcaIcerigi({ veri, parca, kart, rol, kapat, kaydedildi, acik }: Ozellikler & { acik: AcikKayitDegeri<ParcaKarti> }) {
   const komut = useKmKomutu(rol);
   const { bildir } = useBildirim();
   const [secici, seciciYaz] = useState<((alan: string, deger: unknown) => void) | null>(null);
-  const meta = parca?.meta ?? null;
+  const meta = acik.kayit;
+  const denenen = useRef<string | null>(null);
   const baslik = parca ? `${parca.no} bilgileri` : 'Parça ekle';
 
   const kaydet = async (d: FormVerisi) => {
@@ -37,8 +48,12 @@ export function ParcaFormu({ parca, kart, rol, kapat, kaydedildi }: Ozellikler) 
     // Kayıtlı parçanın numarası bağ anahtarıdır, değişmez; yeni parçada numara kartın stok kodudur.
     const parcaNo = parca?.no ?? String(d.kartKod ?? '').trim();
     const malzemeNo = typeof d.malzemeNo === 'number' ? d.malzemeNo : undefined;
+    const kimlik = parca ? acik.kimlik : parcaKimligi(parcaNo);
+    // Bu formun yazdığı ama cevabı gelmeyen kart "başkasının kaydı" sayılmaz; yeniden Kaydet onu tamamlar.
+    if (!parca && denenen.current !== kimlik && veri.parca.some((x) => x._id === kimlik)) { bildir('hata', KAYITLI_PARCA); return; }
+    denenen.current = kimlik;
     await komut.kaydet('parca', {
-      ...(meta ?? {}), parcaNo, ...(malzemeNo ? { malzemeNo } : {}), sinif: String(d.sinif ?? ''), not: String(d.not ?? ''), _id: meta?._id || parcaKimligi(parcaNo),
+      ...(meta ?? {}), parcaNo, ...(malzemeNo ? { malzemeNo } : {}), sinif: String(d.sinif ?? ''), not: String(d.not ?? ''), _id: kimlik,
     });
     bildir('tamam', 'Parça kaydedildi');
     kaydedildi(parcaNo);
@@ -66,6 +81,7 @@ export function ParcaFormu({ parca, kart, rol, kapat, kaydedildi }: Ozellikler) 
           },
         }]}
         ilk={meta ?? {}}
+        yenile={acik.yenile}
       />
       <MalzemeSecici
         acik={secici !== null} kapat={() => { seciciYaz(null); }}

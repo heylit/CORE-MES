@@ -2,13 +2,15 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Dugme, Rozet, Simge, type RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { isTasiOnizle } from '../motor/atolye/gonder.ts';
 import type { Derleme, OkunanPlan } from '../motor/kurallar.ts';
+import { AdimNedeni } from './AdimNedeni.tsx';
+import { kaynaksizYazisi, useAdimNedenleri } from './adim-nedenleri.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { EmirYonu, type EmirYonuOzellikleri } from './EmirYonu.tsx';
 import { MalzemeSatirlari } from './MalzemeSatiri.tsx';
 import { malzemeNedeni, malzemeVarsayimi, terminYazisi, type EmirMalzemeleri } from './malzeme.ts';
 import { OdakPaneli } from './OdakPaneli.tsx';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
-import { DURUS_OKUNMADI, KAYNAKSIZ, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, firmaSatiri, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
+import { DURUS_OKUNMADI, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, firmaSatiri, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
 import { bitisYazisi } from './tablo.ts';
 import { adimYeri, bosYerler, siradakiAdim, tasimaAdaylari, uygunTezgahlar, type BosYer, type SiraKarti } from './yerlestirme.ts';
 import { kisitYazisi, tezgahKisitlari, uyarisizlarOnce } from './kisit.ts';
@@ -425,6 +427,7 @@ function useGenis(): boolean {
 }
 
 function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinlestir, taslakVar = false, secIs = null, tasi = null, yon, vurgu = null, neden = false, gorunum, saatGirdisi, planla = null, planlaDurumu, firma = null, adimSorunu = null, bol = null, bolAcik = null, bolunmus, adimEk, adimBekle, kol, malzeme = null, plan = null, cx }: EmirSatiriOzellikleri) {
+  const { nedenler } = useAdimNedenleri();
   const y = useYerlestirme(m, e, surum, etkin);
   // Tabloda yerleşmiş operasyonun tezgâhı ya da saati değiştirilince (3318) önce sunucuya sorulur; uygunsa "Taşı", değilse nedeni satırda.
   const [duzen, setDuzen] = useState<{ isId: string; tezgah: string; baslangic: number } | null>(null);
@@ -564,7 +567,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
         </small>
         {durusOkunmadi(m, e) && <small data-durus-okunmadi="">{DURUS_OKUNMADI}</small>}
         {kol?.emir[e.id] !== undefined && <small data-emir-kol="">{kol.emir[e.id]}</small>}
-        {kismi && <small data-emir-neden="kismi">Yeri olmayan: {eksik.map((x) => `${String(e.adimlar.indexOf(x) + 1)}. ${x.ad}: ${eksikNedeni(plan, x.id)}`).join('; ')}. Yoldaki "Eksik adımları planla" ya da Planla menüsündeki "Seçili siparişi yeniden planla" yerleştirir.</small>}
+        {kismi && <small data-emir-neden="kismi">Yeri olmayan: {eksik.map((x) => `${String(e.adimlar.indexOf(x) + 1)}. ${x.ad}: ${eksikNedeni(plan, x.id, nedenler)}`).join('; ')}. Yoldaki "Eksik adımları planla" ya da Planla menüsündeki "Seçili siparişi yeniden planla" yerleştirir.</small>}
         {malNeden !== null && <small data-emir-neden="malzeme">Neden {e.durum === 'gec' ? 'geç' : 'riskli'}: {malNeden}</small>}
         {bekleyen && <small data-emir-neden="">Neden {e.durum === 'gec' ? 'geç' : 'riskli'}: {bekleyen.k + 1}. adım ({e.adimlar[bekleyen.k]?.ad}) {tz(bekleyen.tezgah)} tezgâhında {sureYaz(bekleyen.bekleme.sure)} sıra bekliyor.</small>}
       </div>
@@ -588,10 +591,11 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                 >
                   <b>{a.ad}</b>
                   {bagimlilik(e, a) && <small data-bag-kisa="">{bagimlilik(e, a)!.kisa}</small>}
-                  <small>{x ? `${x.fason ? 'Fason' : tz(x.m)} · ${an(x.S, x.C)}` : yer === 'fason' ? 'Fason · sistem yerleştirir' : yer === 'yok' ? KAYNAKSIZ : s !== undefined ? `${tz(s)} seçildi` : 'yerleşmedi'}</small>
+                  <small>{x ? `${x.fason ? 'Fason' : tz(x.m)} · ${an(x.S, x.C)}` : yer === 'fason' ? 'Fason · sistem yerleştirir' : yer === 'yok' ? kaynaksizYazisi(nedenler.get(a.id)) : s !== undefined ? `${tz(s)} seçildi` : 'yerleşmedi'}</small>
                   {(yer === 'fason' || x?.fason) && firmaNotu(a.id)}
                   {x && !x.basladi && kol?.adim[a.id] !== undefined && <small data-adim-parti={a.id}>{kol.adim[a.id]}</small>}
                 </button>
+                {!x && <AdimNedeni id={a.id} />}
               </li>
             );
           })}
@@ -642,7 +646,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                   <td data-ad="Tezgâh">
                     {yer === 'fason' || x?.fason ? <><span className="tc-pyq-not">Fason</span>{firmaNotu(a.id)}</> : (
                       <select className="tc-alan-kutu" aria-label={`${a.ad} tezgâhı`} aria-invalid={hata !== null || undefined} aria-describedby={hata !== null ? notKimligi : undefined} disabled={!girilir} title={kilit ?? undefined} value={x ? duzenli?.tezgah ?? x.m : s?.tezgah ?? ''} onChange={(ev) => { tezgahDegisti(ev.target.value); }}>
-                        {!x && <option value="">{yer === 'yok' ? KAYNAKSIZ : 'Sistem seçsin'}</option>}
+                        {!x && <option value="">{yer === 'yok' ? kaynaksizYazisi(nedenler.get(a.id)) : 'Sistem seçsin'}</option>}
                         {(x && !adaylar.includes(x.m) ? [x.m, ...adaylar] : adaylar).map((t) => <option key={t} value={t}>{tz(t)}</option>)}
                       </select>
                     )}
@@ -680,6 +684,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                     })()}
                   </td>
                 </tr>
+                {!x && nedenler.has(a.id) && <tr className="tc-pyq-optablo-alt" data-satir-nedeni={a.id}><td colSpan={8}><AdimNedeni id={a.id} /></td></tr>}
                 {(hata !== null || duzenli) && (
                   <tr className="tc-pyq-optablo-alt" data-satir-notu={a.id}>
                     <td colSpan={8}>
@@ -747,7 +752,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
               : y.yerler === null ? <p className="tc-pyq-not" role="status">Boş yerler hesaplanıyor</p>
                 : y.yerler.length === 0 ? (
                   <>
-                    {plan?.failNeden?.[seciliAdim] ? <p className="tc-pyq-not" data-yerlesmeme-nedeni={seciliAdim}>Son planlamada yerleşmedi: {eksikNedeni(plan, seciliAdim)}</p> : null}
+                    {plan?.failNeden?.[seciliAdim] || nedenler.has(seciliAdim) ? <p className="tc-pyq-not" data-yerlesmeme-nedeni={seciliAdim}>Son planlamada yerleşmedi: {eksikNedeni(plan, seciliAdim, nedenler)}</p> : null}
                     <p className="tc-pyq-not" role="status">Bu adım için uygun boş yer bulunamadı; "{gorunum === 'akis' ? 'Hepsini en erken yere yerleştir' : 'İleriye yerleştir'}" sistemin seçimini dener.</p>
                   </>
                 )

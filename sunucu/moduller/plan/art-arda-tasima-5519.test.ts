@@ -74,9 +74,9 @@ describe('art arda taslak komutları (5519)', () => {
     for (let tohum = 6100; tohum < 6105; tohum++) {
       const k = await kokpit(tohum, { akisli: tohum % 2 === 0, fason: tohum % 3 === 0, suren: tohum % 4 === 0 }), r = rastgele(tohum + 7);
       const cikan: string[] = [];
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 13; i++) {
         const v = k.gorunum(), x = sec(isler(v), r); if (x === undefined) break;
-        const adaylar = turler.filter((t) => URET[t](v, x, rastgele(i), cikan) !== null).sort((p, q) => (yazilan.get(p) ?? 0) - (yazilan.get(q) ?? 0) + (r() - 0.5) * 2);
+        const adaylar = turler.filter((t) => URET[t](v, x, rastgele(i), cikan) !== null).sort((p, q) => (yazilan.get(p) ?? 0) - (yazilan.get(q) ?? 0) + r() - 0.5);
         const t = r() < 0.35 ? 'tasi' : adaylar[0]!, komut = URET[t](v, x, r, cikan); if (komut === null) continue;
         const ne = `tohum ${String(tohum)}, ${String(i)}: ${JSON.stringify(komut)}`;
         const y = k.yaz(komut); if (y === null || typeof y === 'string') continue;

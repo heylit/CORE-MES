@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Dugme, Girdi, OnayPenceresi, Rozet, SayfaBasligi, Secim, useBildirim, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { butunAnahtarlar, c0Numune, SIKI } from '../aql.ts';
 import { trd } from '../bicim.ts';
 import { KayitListesi } from '../KayitListesi.tsx';
@@ -101,7 +102,7 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
     try {
       await komut.ayarKaydet({ ...veri.ayarlar, seviye: f.lvl, kritik: f.kr, major: f.mj, minor: f.mn });
       bildir('tamam', 'Varsayılan AQL ve seviye kaydedildi');
-    } catch { bildir('hata', 'Varsayılan kaydedilemedi.'); }
+    } catch (e) { bildir('hata', hataIletisi(e, 'Varsayılan kaydedilemedi.')); }
   };
 
   return (
@@ -202,7 +203,7 @@ export function LotKabul({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
         acik={silinecek !== null} baslik="Kaydı sil" onayMetni="Sil" tehlikeli
         onayla={() => {
           const r = silinecek; silinecekYaz(null);
-          if (r) void komut.sil('lot', r._id).then(() => { bildir('tamam', 'Kayıt silindi'); }, () => { bildir('hata', 'Kayıt silinemedi.'); });
+          if (r) void komut.sil('lot', r).then(() => { bildir('tamam', 'Kayıt silindi'); }, (e: unknown) => { bildir('hata', hataIletisi(e, 'Kayıt silinemedi.')); });
         }}
         vazgec={() => { silinecekYaz(null); }}
       >

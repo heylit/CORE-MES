@@ -1,6 +1,6 @@
 import { karsilastirmaAcik } from './teklif-ekrani.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
-import { HIZMET_TALEBI, hizmetVerisi } from './satin-alma-hizmet-5123.veri.ts';
+import { HIZMET_KARTI, HIZMET_TALEBI, hizmetVerisi } from './satin-alma-hizmet-5123.veri.ts';
 
 // 5123: hizmet talebinde uygulanacak malzeme formda ve talep sayfasında ayrıntı açılmadan görünür; seçilmemiş hizmet kartı seçilmiş gibi durmaz.
 // 5125: teklif sayfasının üstünde talebin ve kalemlerin bilgisi. Yazma gitmez.
@@ -24,6 +24,25 @@ test('5123 yeni hizmet talebi: hizmet kutusu boş, istenen işlem ayrı, uygulan
   await kalem.getByRole('button', { name: 'Kalem 1: uygulanacak malzemeyi değiştir' }).click();
   await expect(kalem.getByRole('combobox', { name: 'Uygulanacak malzeme' })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});
+
+test('5591 saatle alınan hizmet kartı: emrin adedi saat olmaz, miktar boşalır ve neden yazar; adetli kartta adet durur', async ({ page, ac }) => {
+  await page.route('**/api/satin-alma-malzeme-secenekleri?*', (r) => r.fulfill({ json: { malzemeler: [HIZMET_KARTI, { ...HIZMET_KARTI, no: 19, kod: 'ORN-HZ-0019', ad: 'ORN saatlik işlem', birim: 'saat' }] } }));
+  await ac('/satin-alma/talepler');
+  await page.getByRole('button', { name: 'Talebe çevir' }).first().click();
+  const kalem = page.getByRole('listitem', { name: 'Kalem 1' });
+  const miktar = kalem.getByRole('textbox', { name: /^Miktar/ });
+  await expect(miktar).toHaveValue('120');
+  await kalem.getByRole('combobox', { name: 'Hizmet', exact: true }).click();
+  await page.getByRole('option', { name: /ORN-HZ-0019/ }).click();
+  await expect(miktar).toHaveValue('');
+  await expect(kalem.getByText(/^Emirde 120 adet\. Bu kart saat ile alınır/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await kalem.getByRole('button', { name: 'Kalem 1: kartı değiştir' }).click();
+  await kalem.getByRole('combobox', { name: 'Hizmet', exact: true }).click();
+  await page.getByRole('option', { name: /ORN-HZ-0011/ }).click();
+  await expect(miktar).toHaveValue('120');
+  await expect(kalem.getByText(/ile alınır/)).toHaveCount(0);
 });
 
 test('5123 talep sayfası: uygulanacak malzeme üst bilgide ve her kalemde; seçilmemişse "Belirtilmedi"', async ({ page, ac }) => {

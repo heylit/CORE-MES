@@ -389,7 +389,9 @@ function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
     return m;
   };
   const yerKur = (a, kisiId, ist) => { const m = tezgahKur(kisiId, ist); yerler.set(a + '@' + kisiId, m); return m; };
-  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y.setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y.cycle) ?? sayi(t.cycle) });
+  /* 5595: rotada süre girilmemişse cycle 0 okunur; proc ve chg boşsa süre yoktur. Süresiz adım aday almaz, yoksa ardılı erkene dizilir */
+  const rotaCevrimi = t => t.proc !== undefined && sayi(t.proc) === null && sayi(t.chg) === null ? null : sayi(t.cycle);
+  const sureOf = ({ t, y }) => ({ ayar: sayi(y && y.setup) ?? sayi(t.setup) ?? 0, cevrim: sayi(y && y.cycle) ?? rotaCevrimi(t) });
   /* 4880: yeri sabit kişi adımının süresi de motora verilir; akışlı ardılı ilk devir partisini ondan okur, yoksa bütün partiyi bekler */
   for (const x of istek.kisiSabitleri || []) {
     const d = adimOf(x.anahtar), m = yerKur(x.anahtar, x.kisiId, d ? d.ist : null);

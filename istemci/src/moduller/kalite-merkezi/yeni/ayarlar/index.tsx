@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react';
+import { ESKI_SURUM_ILETISI } from '#paylasilan/hata.ts';
 import { Girdi, Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
+import { KayitHatasi } from '../../../../ortak/arayuz/KayitHatasi.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { DurumKutusu } from '../../../../ortak/arayuz/DurumKutusu.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
+import { useAcilisFormu } from '../../../../ortak/veri/acilis-kaydi.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { AQL_DEGERLERI, aqlMetni, SEVIYELER, YUZDE_YUZ } from '../aql.ts';
 import { trd } from '../bicim.ts';
@@ -34,12 +37,18 @@ function blobBase64(b: Blob): Promise<string> {
 
 // Uygulamanın "Ayarlar ve veri" penceresi: firma ve belge başlığı, varsayılan AQL, müşteriye göre AQL (4367 D5), yedek. Pencere yalnız yöneticide açılır (229 a),
 // kapanınca Bugün'e dönülür; geri yükleme geri-yükle işlemiyle. "Tüm verileri sil" yok (210.7), örnek veri yok.
-export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
+export function Ayarlar(p: EkranOzellikleri) {
+  const f = useAcilisFormu(p.veri.ayarlar, { surumu: (a) => a._surum });
+  return <AyarFormu key={f.anahtar} {...p} acilan={f.kayit} yenile={f.yenile} />;
+}
+
+function AyarFormu({ veri, yetki, git, acilan, yenile }: EkranOzellikleri & { acilan: KmAyarlari; yenile: (() => void) | undefined }) {
   const komut = useKmKomutu(yetki.rol);
   const { bildir } = useBildirim();
-  const [f, fYaz] = useState<Form>(() => ilk(veri.ayarlar));
-  const [musteriAql, musteriAqlYaz] = useState<KmMusteriAqli[]>(() => [...(veri.ayarlar.musteriAql ?? [])]);
+  const [f, fYaz] = useState<Form>(() => ilk(acilan));
+  const [musteriAql, musteriAqlYaz] = useState<KmMusteriAqli[]>(() => [...(acilan.musteriAql ?? [])]);
   const [kaydediliyor, kaydediliyorYaz] = useState(false);
+  const [kayitHatasi, kayitHatasiYaz] = useState<string | null>(null);
   const [yedekleniyor, yedekleniyorYaz] = useState(false);
   const [okunan, okunanYaz] = useState<{ yedek: YedekDosyasi; kayit: number; dosya: number } | null>(null);
   const dosya = useRef<HTMLInputElement>(null);
@@ -52,12 +61,13 @@ export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
       return;
     }
     kaydediliyorYaz(true);
+    kayitHatasiYaz(null);
     try {
-      await komut.ayarKaydet({ ...f, firma: f.firma.trim(), musteriAql });
+      await komut.ayarKaydet({ ...f, firma: f.firma.trim(), musteriAql, _surum: acilan._surum });
       bildir('tamam', 'Ayarlar kaydedildi');
       git('bugun');
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Ayarlar kaydedilemedi.'));
+      kayitHatasiYaz(hataIletisi(e, 'Ayarlar kaydedilemedi.'));
     } finally {
       kaydediliyorYaz(false);
     }
@@ -119,16 +129,19 @@ export function Ayarlar({ veri, yetki, git }: EkranOzellikleri) {
             <Dugme yukleniyor={kaydediliyor} onClick={() => void kaydet()}>Kaydet</Dugme>
           </>
         )}>
-        <div className="tc-km4-form">
-          <Girdi etiket="Firma adı" required {...alan('firma')} />
-          <Girdi etiket="Adres / alt bilgi" {...alan('adres')} />
-          <Girdi etiket="Varsayılan onaylayan (kalite)" {...alan('onaylayan')} />
-          <Girdi etiket="Standart formların yürürlük tarihi" type="date" {...alan('yururluk')} />
-          <Girdi etiket="Modül formları revizyonu" {...alan('rev')} />
-          <Secim etiket="Varsayılan muayene seviyesi" secenekler={SEVIYELER.map((x) => ({ deger: x, baslik: x }))} {...alan('seviye')} />
-          <Secim etiket="Kritik" secenekler={aqlSecenekleri(true)} {...alan('kritik')} />
-          <Secim etiket="Majör AQL" secenekler={aqlSecenekleri(false)} {...alan('major')} />
-          <Secim etiket="Minör AQL" secenekler={aqlSecenekleri(false)} {...alan('minor')} />
+        <div className="tc-km-form">
+          <KayitHatasi ileti={kayitHatasi} yenile={kayitHatasi === ESKI_SURUM_ILETISI ? yenile : undefined} />
+          <div className="tc-km4-form">
+            <Girdi etiket="Firma adı" required {...alan('firma')} />
+            <Girdi etiket="Adres / alt bilgi" {...alan('adres')} />
+            <Girdi etiket="Varsayılan onaylayan (kalite)" {...alan('onaylayan')} />
+            <Girdi etiket="Standart formların yürürlük tarihi" type="date" {...alan('yururluk')} />
+            <Girdi etiket="Modül formları revizyonu" {...alan('rev')} />
+            <Secim etiket="Varsayılan muayene seviyesi" secenekler={SEVIYELER.map((x) => ({ deger: x, baslik: x }))} {...alan('seviye')} />
+            <Secim etiket="Kritik" secenekler={aqlSecenekleri(true)} {...alan('kritik')} />
+            <Secim etiket="Majör AQL" secenekler={aqlSecenekleri(false)} {...alan('major')} />
+            <Secim etiket="Minör AQL" secenekler={aqlSecenekleri(false)} {...alan('minor')} />
+          </div>
         </div>
         <MusteriAql liste={musteriAql} degistir={musteriAqlYaz} varsayilan={{ seviye: f.seviye, kritik: f.kritik, major: f.major, minor: f.minor }} />
         <h3 className="tc-km4-panel-baslik">Veri ve yedek</h3>

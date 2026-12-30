@@ -490,7 +490,7 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
       assert.deepEqual(await cikan(kisiye(gunduz)), [], 'aynı değer');
       assert.deepEqual(await cikan(kisiye(aksam)), olay(0, [], [kisi]));
       assert.deepEqual(await cikan(vardiya('Yeni ad', '15:00', 2)), olay(0, [], [], true));
-      assert.deepEqual(await cikan(() => tamam('/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun: 1, vardiyaId: aksam, acik: false })), olay(0, [merkez], []));
+      assert.deepEqual(await cikan(() => tamam('/vardiya-matrisi/degistir', { isMerkeziId: merkez, gun: haftaGunu(g(4)), vardiyaId: aksam, acik: false })), olay(0, [merkez], []));
       for (const [i, satir] of ([{ tur: 'departman', hedefId: departman, deger: gunduz }, { tur: 'varsayilan', deger: gunduz }, { tur: 'vardiya-gunu', hedefId: gunduz, gun: 7, deger: false }] as const).entries()) {
         assert.deepEqual(await cikan(() => yaz(20 + i, [satir])), olay(20 + i, [], [], true), satir.tur);
       }

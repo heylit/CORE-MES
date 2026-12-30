@@ -25,7 +25,7 @@ export function plandanCikarOrtami() {
   const cikarKomutu = async (emirler: string[], kim = c.planlama) =>
     tamam<TaslakCevabi>(kim, 'POST', '/plan/taslagim/komut', { taslakSurumu: (await taslagim(kim)).taslak?.surum ?? null, komut: { tur: 'plandan-cikar', emirler } });
   const cikar = async (emirler: string[], kim = c.planlama) => { const y = await cikarKomutu(emirler, kim); await diz(kim); return y; };
-  const onizle = async (kim = c.planlama) => tamam<GondermeOnizlemesiSonucu & { uyarilar?: string[] }>(kim, 'POST', '/plan/planlama-calismasi/gonderme-onizlemesi', { ad: 'Deneme', ...await gorulen(kim) });
+  const onizle = async (kim = c.planlama) => tamam<GondermeOnizlemesiSonucu & { uyarilar?: string[]; yazilmayanlar?: unknown[] }>(kim, 'POST', '/plan/planlama-calismasi/gonderme-onizlemesi', { ad: 'Deneme', ...await gorulen(kim) });
   const canliyaAl = async (kim = c.planlama) => tamam<CalismaGonderCevabi>(kim, 'POST', CANLIYA, govde(await gorulen(kim)));
   // İki adımlı üç emir, ayrı tezgâhlarda; plan kurulu ve canlıda.
   const ucEmir = async (): Promise<[Emir, Emir, Emir]> => {

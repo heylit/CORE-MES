@@ -26,7 +26,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
   let yoneticiId = 0;
   const c: Record<string, string> = {};
   const kisi: Record<string, number> = {};
-  const kart = { a: 0, b: 0, hizmet: 0 };
+  const kart = { a: 0, b: 0, hizmet: 0, saatlik: 0 };
   let firmaA = 0;
   let firmaB = 0;
   let tipId = 0;
@@ -150,6 +150,7 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     kart.a = await kartAc('sa-ok-1', cubuk('00001', 20), 'hammadde|satin-alma|sa-ok-1');
     kart.b = await kartAc('sa-ok-2', cubuk('00002', 30), 'hammadde|satin-alma|sa-ok-2');
     kart.hizmet = await kartAc('sa-ok-h', { tur: 'hizmet', com: { kod: 'HZ-SOK-00001', ad: 'ORN ısıl işlem', birim: 'adet' }, g: { kat: 'fason', yon: 'Alınan', cesit: 'Isıl işlem' } }, null);
+    kart.saatlik = await kartAc('sa-ok-saat', { tur: 'hizmet', com: { kod: 'HZ-SOK-00002', ad: 'ORN saatlik işlem', birim: 'saat' }, g: { kat: 'fason', yon: 'Alınan', cesit: 'Isıl işlem' } }, null);
     tipId = (await sahip().tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
     const im = (await sahip().tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORNOK', 'ORN merkez') RETURNING id"))!;
     istasyonId = (await sahip().tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('ORNOK1', 'ORN istasyon', $1, true) RETURNING id", [im.id]))!.id;
@@ -701,6 +702,19 @@ describe('5124: talep onayını kaldırma ve tam düzenleme (gerçek PostgreSQL)
     tamam(await duzenle('satinalma', id, { 0: { aciklama: 'ORN not' } }, { uretimEmriId: null }));
     const b = await sahip().tek<{ e: number; i: number }>('SELECT coalesce(k.uretim_emri_id, t.uretim_emri_id) AS e, k.is_emri_id AS i FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id WHERE t.id = $1', [id]);
     assert.deepEqual(b, { e: emirId, i: isEmriId }, 'talebin emri kaldırılsa da fason kalem adımının emrinde kalır');
+    hata(await duzenle('satinalma', id, { 0: { malzemeNo: kart.hizmet, ad: '', birim: '', miktar: '3' } }, { uretimEmriId: null }), 400);
+    tamam(await duzenle('satinalma', id, { 0: { malzemeNo: kart.saatlik, ad: '', birim: '', miktar: '3' } }, { uretimEmriId: null }));
+    const saatKalemi = (await satir('satinalma', id)).kalemler[0]!;
+    assert.deepEqual([saatKalemi.birim, Number(saatKalemi.miktar), saatKalemi.kilit], ['saat', 3, 'fason'], '5591: saatlik kartta miktar yazılır, iş bağı kalır');
+    assert.deepEqual((await satir('satinalma', id)).duzenleme?.fasonAdetleri, { [saatKalemi.id!]: 12 }, 'form işin adedini bilir');
+    // Risk R1: iki kayıtla adet değişemez.
+    for (const donus of [{ malzemeNo: kart.hizmet, ad: '', birim: '' }, { malzemeNo: null, ad: 'ORN ısıl işlem', birim: 'adet' }]) {
+      const r = await duzenle('satinalma', id, { 0: { ...donus, miktar: '99' } }, { uretimEmriId: null });
+      hata(r, 400);
+      assert.match(r.body, /12 adet/);
+    }
+    tamam(await duzenle('satinalma', id, { 0: { malzemeNo: kart.hizmet, ad: '', birim: '', miktar: '12' } }, { uretimEmriId: null }));
+    hata(await duzenle('satinalma', id, { 0: { malzemeNo: kart.hizmet, ad: '', birim: '', miktar: '98' } }, { uretimEmriId: null }), 400);
     assert.notEqual((await ac()).statusCode, 200, 'bağlı iş ikinci talebe girmez');
     tamam(await duzenle('satinalma', id, { 0: null }, { uretimEmriId: null }, [{ id: null, ...yeniKalem(kart.a, '1') }]));
     assert.deepEqual((await Promise.all([ac(), ac()])).map((r) => r.statusCode === 200).sort(), [false, true], 'boşalan iş bir kez bağlanır');

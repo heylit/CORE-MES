@@ -60,7 +60,7 @@ describe('vardiyası tanımsız ve sıfır kapasiteli kaynak', () => {
     });
 
     // 2511 a (2482 ön bakışı 0003): vardiyası seçilmemiş kişi motor kayıtlıyken 24 saat çalışmaz; makine kuralıyla aynı, iş ona yerleşmez.
-    test('vardiyası seçilmemiş kişiye elle yerleştirme 409; iş yerleşmemişte, nedeni "Kişinin vardiyası seçilmemiş."', async () => {
+    test('vardiyası seçilmemiş kişiye elle yerleştirme 409; iş yerleşmemişte, nedeni kişiyi adıyla söyler', async () => {
       const { istasyonA } = durum();
       const kisi = await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme vardiyasiz kisi', kullaniciAdi: 'vskisi', parola: PAROLA }));
       await atamaYaz(vt(), 'istasyon', istasyonA, kisi, '100.00');
@@ -71,7 +71,7 @@ describe('vardiyası tanımsız ve sıfır kapasiteli kaynak', () => {
       assert.equal(r.statusCode, 409, r.body);
       p = await planOku();
       assert.equal(p.yerlesimler.find((y) => y.isEmriId === is), undefined, 'kişiye 24 saat yerleşmedi');
-      assert.equal(p.yerlesmemis.find((y) => y.isEmriId === is)?.neden, 'Kişinin vardiyası seçilmemiş.', JSON.stringify(p.yerlesmemis.find((y) => y.isEmriId === is)));
+      assert.equal(p.yerlesmemis.find((y) => y.isEmriId === is)?.neden, 'Deneme vardiyasiz kisi kişisinin vardiyası seçilmedi.', JSON.stringify(p.yerlesmemis.find((y) => y.isEmriId === is)));
     });
   });
 });

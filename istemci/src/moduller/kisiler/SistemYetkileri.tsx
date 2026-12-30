@@ -86,7 +86,7 @@ export function SistemYetkileri() {
           </p>
         )}
         {eksikler && (
-          <p className="tc-sy-not tc-sy-suzulu" role="note">
+          <p className="tc-sistem-yetkileri-not tc-sy-suzulu" role="note">
             <span>Yalnız onaylayanı olmayan işler görünüyor.{duzenler ? ' İşin satırında rolün altındaki noktaya basınca o rol onaylayabilir.' : ''}</span>
             <Dugme onClick={() => eksiklerYaz(false)}>Bütün işlere dön</Dugme>
           </p>
@@ -102,7 +102,7 @@ export function SistemYetkileri() {
               </thead>
               <tbody>
                 {moduller.map(([kod, ad]) => [
-                  <tr key={kod} className="tc-sy-grup"><th scope="rowgroup" colSpan={sutunlar.length + 1}><span>{ad}</span></th></tr>,
+                  <tr key={kod} className="tc-sistem-yetkileri-grup"><th scope="rowgroup" colSpan={sutunlar.length + 1}><span>{ad}</span></th></tr>,
                   ...isler.filter((i) => i.modul === kod).map((i) => (
                     <tr key={i.islem}>
                       <th scope="row" className="tc-sy-ilk">{i.ad}<small>{TUR_ADI[i.tur]}</small></th>
@@ -132,8 +132,8 @@ export function SistemYetkileri() {
     .sort((a, b) => a[1].localeCompare(b[1], 'tr')).map(([deger, baslik]) => ({ deger, baslik }));
   return (
     <Kart>
-      <div className="tc-sy" role="region" aria-label="Sistem yetkileri">
-        <p className="tc-sy-not"><Simge ad="help" boyut="k" />
+      <div className="tc-sistem-yetkileri" role="region" aria-label="Sistem yetkileri">
+        <p className="tc-sistem-yetkileri-not"><Simge ad="help" boyut="k" />
           <span>
             Harfler rol yetkilerinden okunur.{duzenler
               ? ' Harfe basmak o rolün yetkisini verir ya da alır, açık oturumlarda da geçerli olur; Geri al ile döner.'

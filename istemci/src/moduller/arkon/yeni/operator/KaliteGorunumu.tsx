@@ -58,7 +58,7 @@ export function KaliteGorunumu(p: {
   ];
   const acik = sekmeler.some((x) => x.s === sekme) ? sekme : 'numune';
   return (
-    <div className="tc-kt">
+    <div className="tc-kt-ekran">
       {sekmeler.length > 1 ? (
         <div className="tc-kt-sekmeler" role="tablist" aria-label="Kalite istasyonu">
           {sekmeler.map((x) => (

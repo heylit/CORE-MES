@@ -83,7 +83,7 @@ describe('4818: istasyon sırası komutu', () => {
       [calisma({}, { 'S2.10': { bitti: 1 } }), /^Biten iş taşınmaz/],
       [calisma({}, { 'S2.10': { act: 1 } }), /^Başlamış iş taşınmaz/],
       [calisma({ gercek: { 'S2.10': { S: 7.5 } } }), /^Başlamış iş taşınmaz/],
-      [calisma({ locks: { 'S2.10': { m: 'T1', S: 11 } } }), /^İş kilitli/],
+      [calisma({ locks: { 'S2.10': { m: 'T1', S: 11 } } }), /^İş canlı planda sabitlenmiş/],
       [calisma({}, { 'S2.10': { fas: 1 } }), /^Fason adım/],
       [calisma({ elleBol: { 'S2.10': [{}, {}] } }), /^Bölünmüş adım/],
       [calisma({ w: { durdurulan: { 'S2.10': { oran: 0.5 } } } }), /^Durdurulan işin/],
@@ -94,6 +94,7 @@ describe('4818: istasyon sırası komutu', () => {
       assert.match(hataOf(istasyonSiraUygula(c, g, K)), re);
       const o = istasyonSiraUygula(c, g, K, true);
       assert.ok(!('hata' in o) && !o.degisti && o.deger === c, String(re));
+      assert.equal(o.uyari, /sabitlenmiş/.test(re.source) ? 'Bu arada sabitlendi; sıra değişikliği uygulanmadı.' : undefined);
     }
     assert.match(String(sirayaAlinmazNedeni(calisma(), 'YOK.10', 8)), /^İş planda yok/);
     assert.equal(sirayaAlinmazNedeni(calisma({ locks: { 'S2.10': { m: 'T1', S: 11, gecici: 1 } } }, { 'S2.10': { S: 6 } }), 'S2.10', 8), null, 'geçici kilit ve geride kalan iş taşınır');

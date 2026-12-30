@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { DUZELTME_YERLERI, engelOzeti, engeller } from './engeller.ts';
+import type { AdimNedeniKaydi } from './adim-nedenleri.ts';
 import { modelKur } from './kurallar.ts';
 
 // Örnek çalışma uydurmadır: ORN-2'nin dört adımı var (10, 20, 30 fason, 40); planın tek uyarısı "Vardiyası olan ayarcı yok".
@@ -78,6 +79,24 @@ describe('Engeller (3457-1 A)', () => {
     expect(bul('termin').map((e) => e.neden)).toContain('Termin planlama süresinin dışında; plan t1 tarihine kadar.');
     expect(bul('aday')[0]?.duzelt).toMatchObject([{ baslik: 'İstasyonları aç', yol: '/istasyonlar', islem: 'sayfa.istasyonlar' }]);
     expect(engelOzeti(p, g).metin).toMatch(/^1 engel, toplam 1 adım plana girmedi, 1 sipariş plana hiç girmedi, 1 adım planlama süresini aşıyor, \d+ emrin termini planlama süresinin dışında$/);
+  });
+
+  it('5525: sunucunun ölçtüğü eksik motorun genel nedeninin yerine geçer; zincirin ortasında kendi eksiği olan adım kendi satırıdır', () => {
+    const { p, m, cx } = kur((plan) => {
+      for (const id of ['2.20', '2.30', '2.40']) delete plan.ops[id];
+      plan.warn = []; plan.fail = ['2.20', '2.30', '2.40'];
+      plan.failNeden = { '2.20': { kod: 'aday' }, '2.30': { kod: 'oncul', oncul: '2.20' }, '2.40': { kod: 'oncul', oncul: '2.30' } };
+    });
+    const n = (ek: Partial<AdimNedeniKaydi>): AdimNedeniKaydi => ({ uretimEmriId: 2, emirNo: 'ORN-2', opNo: 20, motorOpNo: 20, kaynakTuru: 'kisi', neden: 'ORN kişisinin vardiyası seçilmedi.', nedenKodu: 'kisi-vardiyasiz', hedef: { tur: 'kisi', id: 9, ad: 'ORN' }, ...ek });
+    const oku = (l: [string, AdimNedeniKaydi][]) => engeller(p, m, cx, 1e9, zaman, new Map(l)).flatMap((g) => g.engeller.map((e) => [g.ad, e.anahtar, e.neOldu, e.neden, e.duzelt.map((d) => (d.tur === 'adres' ? d.yol : d.tur))]));
+    expect(oku([['2.20', n({})]])).toEqual([['Vardiya yok', 'adim:2.20', 'Adım plana girmedi; sonraki 2 adım bunu bekliyor.', 'ORN kişisinin vardiyası seçilmedi.', ['/istasyonlar/personel?kisi=9']]]);
+    expect(oku([['2.20', n({})], ['2.40', n({ nedenKodu: 'sure-bos', neden: 'Adımın işlem süresi girilmemiş.', hedef: null })]])).toEqual([
+      ['Süresi girilmemiş', 'adim:2.40', 'Adım plana girmedi.', 'Adımın işlem süresi girilmemiş.', ['/recete-rota/sureler']],
+      ['Vardiya yok', 'adim:2.20', 'Adım plana girmedi; sonraki 1 adım bunu bekliyor.', 'ORN kişisinin vardiyası seçilmedi.', ['/istasyonlar/personel?kisi=9']],
+    ]);
+    for (const nedenKodu of ['yetki-disi', 'istasyon-yok', 'rotada-yok', 'emir-beklemede'] as const) expect(oku([['2.20', n({ nedenKodu, hedef: null })]])[0]?.[0]).toBe('Yerleşmedi');
+    // Planda yeri olan adımın nedeni satır açmaz.
+    expect(oku([['3.10', n({})]]).map((x) => x[1])).toEqual(['adim:2.20']);
   });
 
   it('neden kaydı olmayan adım "nedeni ölçülemedi" grubundadır; plan yoksa engel yoktur', () => {

@@ -6,6 +6,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import { SiparisOzeti, satirBirincilIster } from './SiparisOzeti.tsx';
 import { eksikNedeni, modelKur } from './kurallar.ts';
 import { siraKartlari } from './yerlestirme.ts';
+import { AdimNedenleriSaglayici, type AdimNedeniKaydi } from './adim-nedenleri.ts';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -43,6 +44,33 @@ describe('özette En öne al (5518)', () => {
     ciz(x, '3', { enOne: { zaten: false, yap } });
     fireEvent.click(d());
     expect(yap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('özette Sabitle ve Sabitlemeyi çöz (5518)', () => {
+  const d = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[data-sabitle="${id}"]`)!;
+  it('planda duran adım sabitlenir, sabit olan çözülür; canlıda sabit olan yetkisize kapalı; süren adımda kapalı', () => {
+    const x = kur(), yap = vi.fn(), id = Object.keys(x.m.isler).find((k) => x.m.isler[k]!.job === '3' && !x.m.isler[k]!.fason)!;
+    const ac = (ortak: string[], ortakYetki: boolean) => { cleanup(); ciz(x, '3', { sabitleme: { ortak: new Set(ortak), ortakYetki, yap } }); };
+    ac([], false);
+    expect(d(id).textContent).toBe('Sabitle');
+    fireEvent.click(d(id));
+    x.m.isler[id]!.kilitli = true;
+    ac([], false);
+    expect([d(id).textContent, d(id).disabled]).toEqual(['Sabitlemeyi çöz', false]);
+    fireEvent.click(d(id));
+    expect(yap.mock.calls).toEqual([[id, false], [id, true]]);
+    ac([id], false);
+    expect([d(id).disabled, d(id).title]).toEqual([true, 'Canlı plandaki sabitlemeyi çözmek plan kilitleme yetkisi ister']);
+    ac([id], true);
+    expect(d(id).disabled).toBe(false);
+    x.m.isler[id]!.basladi = true;
+    ac([], true);
+    expect(d(id).disabled).toBe(true);
+  });
+  it('yazamayan kişide çıkmaz', () => {
+    ciz(kur(), '3');
+    expect(document.querySelector('[data-sabitle]')).toBeNull();
   });
 });
 
@@ -151,6 +179,15 @@ describe('yerleşmeyen adımı elle yerleştirme (3488)', () => {
 });
 
 describe('yarım planlı emir', () => {
+  it('5525: yeri olmayan adımda sunucunun ölçtüğü neden motorun genel cümlesinin yerine geçer', () => {
+    const x = yarimKur({ kod: 'aday' });
+    const n: AdimNedeniKaydi = { uretimEmriId: 3, emirNo: 'ORN-3', opNo: 20, motorOpNo: 20, kaynakTuru: 'makine', neden: 'Adımın işlem süresi girilmemiş.', nedenKodu: 'sure-bos', hedef: null };
+    render(
+      <AdimNedenleriSaglayici.Provider value={{ nedenler: new Map([[x.eksik, n]]), acabilir: () => true }}>
+        <SiparisOzeti m={x.m} p={x.p} kart={x.kartlar.find((k) => k.kok === '3')!} kapat={vi.fn()} zaman={zaman} mesgul={false} planla={vi.fn()} yenidenPlanla={vi.fn()} hamle={null} surum={4} satirBirincil adimSec={vi.fn()} seciliIs={null} />
+      </AdimNedenleriSaglayici.Provider>);
+    expect(document.querySelector(`[data-yeri-yok="${x.eksik}"]`)?.textContent).toBe('yeri yok: Adımın işlem süresi girilmemiş');
+  });
   it('başlık "N / M planda" der; özet kaç adımın eksik olduğunu ve nedenini yazar; Planla eksik adımlar için çağrılır', () => {
     const x = yarimKur({ kod: 'aday' });
     const k = x.kartlar.find((y) => y.kok === '3');
