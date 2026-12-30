@@ -23,6 +23,13 @@ export function degisenler(b: Belge, ilk: DuzeltDegerleri, d: DuzeltDegerleri): 
   return alanlar.filter(([, yazilir, oku]) => yazilir && oku(ilk) !== oku(d)).map(([ad]) => ad);
 }
 
+/** Dar pencerede özetin satırları çizilmez: toplamın neden farklı olduğu tutarın altında yazar. */
+export function kdvNotu(b: Belge, d: DuzeltDegerleri): string | null {
+  const t = duzeltToplami(b, d);
+  if (t === null || Number(t.kdv) === 0) return null;
+  return `KDV ${kurusluMetin(Number(t.kdv), b.paraBirimi)}${b.tevkifatPay === null ? '' : `, tevkifat −${kurusluMetin(Number(t.tevkifat), b.paraBirimi)}`}`;
+}
+
 export function duzeltOzeti(b: Belge, kayitli: DuzeltDegerleri, d: DuzeltDegerleri, hatalar: Partial<Record<keyof DuzeltDegerleri, string>>): { sonuc: string; satirlar: FormOzetSatiri[] } {
   const t = duzeltToplami(b, d), degisen = degisenler(b, kayitli, d);
   const para = (x: string): string => kurusluMetin(Number(x), b.paraBirimi);

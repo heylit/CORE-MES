@@ -11,7 +11,7 @@ import { YAZAR } from '../plan/test-yardim.tsx';
 import { json, sunucuKur, YAZAN, type Istek } from '../test-ortak.tsx';
 import { finansiKur } from '../veri.ts';
 import { BelgeDuzelt } from './BelgeDuzelt.tsx';
-import { degisenler, duzeltOzeti, duzeltToplami } from './duzelt-ozeti.ts';
+import { degisenler, duzeltOzeti, kdvNotu, duzeltToplami } from './duzelt-ozeti.ts';
 import { duzeltHatalari, duzeltIlkDegerleri, duzeltKomutu, tutarHatasi, tutarSayisi } from './kurallar-duzelt.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -36,7 +36,7 @@ function ac(b: B, yazmalar: Parameters<typeof sunucuKur>[1] = {}, yetki = YAZAR)
   );
   const p = within(screen.getByRole('dialog', { name: 'Kaydı düzenle' }));
   const yaz = (ad: RegExp | string, value: string) => { fireEvent.change(p.getByLabelText(ad), { target: { value } }); };
-  return { p, yaz, kapat, giden: () => gidenler(istekler), kaydet: () => { fireEvent.click(p.getByRole('button', { name: /^Değişiklikleri kaydet/ })); }, kutu: (ad: RegExp | string) => p.getByLabelText<HTMLInputElement>(ad) };
+  return { p, yaz, kapat, giden: () => gidenler(istekler), kaydet: () => { fireEvent.click(p.getByRole('button', { name: /^Kaydet/ })); }, kutu: (ad: RegExp | string) => p.getByLabelText<HTMLInputElement>(ad) };
 }
 
 describe('Kaydı düzenle: tutar, özet ve denetim (5502)', () => {
@@ -46,6 +46,8 @@ describe('Kaydı düzenle: tutar, özet ve denetim (5502)', () => {
     expect(o(TEVKIFATLI).satirlar.slice(-4).map((x) => [x.ad, x.deger])).toEqual([['Tutar', '₺1.000,05'], ['KDV %20', '₺200,01'], ['Tevkifat 5/10', '−₺100,01'], ['Toplam', '₺1.100,05']]);
     expect(o(EUR).sonuc).toBe('Toplam 120,00 EUR');
     expect(JSON.stringify(o(EUR))).not.toContain('₺');
+    const not = (b: typeof GIDER) => kdvNotu(b, duzeltIlkDegerleri(V, b));
+    expect([not(TEVKIFATLI), not(EUR), not({ ...GIDER, kdvOrani: '0' })]).toEqual(['KDV ₺200,01, tevkifat −₺100,01', 'KDV 20,00 EUR', null]);
   });
 
   it('tutar gövdesi eski formla aynıdır: sayı kutusunun verdiği her değer aynı kuruşa gider', () => {
@@ -110,7 +112,7 @@ describe('Kaydı düzenle penceresi (5502)', () => {
     kaydet();
     await screen.findByText('ORN kur farklı');
     fireEvent.click(screen.getByRole('button', { name: 'Geri dön' }));
-    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: /^Değişiklikleri kaydet/ }).disabled).toBe(false); });
+    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: /^Kaydet/ }).disabled).toBe(false); });
     expect(kutu(/^Belge tarihi/).value).toBe('2026-09-12');
     expect(kapat).not.toHaveBeenCalled();
     kaydet();
@@ -168,7 +170,7 @@ describe('Kaydı düzenle penceresinde iptal (5502)', () => {
     act(() => { kutu('Açıklama').closest('form')!.requestSubmit(); });
     await waitFor(() => { expect(giden().map((x) => x.yol)).toEqual([IPTAL]); });
     await coz(json(409, { kod: 'CAKISMA', mesaj: ESKI_SURUM_ILETISI, ayrinti: { neden: ESKI_SURUM_NEDENI } }));
-    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: /^Değişiklikleri kaydet/ }).disabled).toBe(false); });
+    await waitFor(() => { expect(p.getByRole<HTMLButtonElement>('button', { name: /^Kaydet/ }).disabled).toBe(false); });
     kaydet();
     await waitFor(() => { expect(giden()).toHaveLength(2); });
     expect(kutu('Açıklama').closest('.tc-ozf-ana')!.hasAttribute('inert')).toBe(true);

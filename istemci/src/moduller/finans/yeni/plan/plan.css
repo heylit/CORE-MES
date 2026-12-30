@@ -134,3 +134,5 @@ details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
 @container ozetli-form (min-width: 40.01rem) {
   .tc-ozf .tc-ozf-alanlar.tc-fc-aktar > :nth-last-child(-n + 3) { grid-column: span 4; }
 }
+/* Büyük yazılı telefonda birim adının son harfi kesilmesin. */
+@container ozetli-form (max-width: 19rem) { .tc-ozf .tc-fc-aktar select { padding-inline: var(--b-2); } }

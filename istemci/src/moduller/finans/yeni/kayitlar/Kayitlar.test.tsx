@@ -78,7 +78,7 @@ describe('Kayıtlar', () => {
     // Arayüz B3 (2675): kaydedilmemiş değişiklik varken eşleme sayfasına geçilmez.
     expect(esle().disabled).toBe(true);
     expect(within(pencere).getByText(/Eşlemeye geçmeden önce/)).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.filter(kayitYazmasi)).toHaveLength(1));
     const yazma = istekler.find(kayitYazmasi)!;
     expect(yazma.yol).toBe('/finans/belgeler/2/duzelt');
@@ -97,7 +97,7 @@ describe('Kayıtlar', () => {
     const alan = within(pencere).getByLabelText('Fatura no') as HTMLInputElement;
     expect(alan.disabled).toBe(false);
     fireEvent.change(alan, { target: { value: 'A-77' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Değişiklikleri kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.find(kayitYazmasi)?.govde).toMatchObject({ belgeNo: 'A-77' }));
     await waitFor(() => expect(within(pencere).getByLabelText('Fatura no').getAttribute('aria-invalid')).toBe('true'));
     expect(within(pencere).getAllByText('Bu belge no bu firmada zaten var.').length).toBeGreaterThan(0);
@@ -245,7 +245,7 @@ describe('Kaydı düzenle açıkken belgeyi başkası düzeltir', () => {
     fireEvent.click((await screen.findAllByRole('row', { name: /gecikti.*Hammadde/ }))[0]!);
     const p = await screen.findByRole('dialog', { name: 'Kaydı düzenle' });
     fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Benim notum' } });
-    return { d, p, kaydet: () => { fireEvent.click(within(p).getByRole('button', { name: 'Değişiklikleri kaydet' })); } };
+    return { d, p, kaydet: () => { fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' })); } };
   };
 
   it.each(CAKISMA_YOLLARI)('%s: onun düzeltmesi silinmez', async (yol) => {
@@ -259,6 +259,8 @@ describe('Kaydı düzenle açıkken belgeyi başkası düzeltir', () => {
     fireEvent.click(await within(p).findByRole('button', { name: 'Kaydı yenile' }));
     expect(within(p).getByLabelText<HTMLInputElement>('Vade tarihi').value).toBe('2026-09-20');
     expect(within(p).getByLabelText<HTMLInputElement>('Açıklama').value).not.toBe('Benim notum');
+    // Yenilenen kayıt kaydedilmemiş değişiklik sayılmaz: eşlemeye geçilebilir.
+    expect(within(p).getByRole<HTMLButtonElement>('button', { name: 'Sipariş satırlarına eşle' }).disabled).toBe(false);
     fireEvent.change(within(p).getByLabelText('Açıklama'), { target: { value: 'Benim notum' } });
     kaydet();
     await waitFor(() => { expect(d.istekler.at(-1)?.durum).toBe(200); });

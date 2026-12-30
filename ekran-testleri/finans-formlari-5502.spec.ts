@@ -28,10 +28,12 @@ test('Kaydı düzenle: tevkifatlı belgede özet kayıtlı toplamı yazar, belir
   await page.getByLabel('Kayıtlarda ara').fill(not);
   await page.getByRole('table', { name: 'Kayıtlar' }).getByRole('row').filter({ hasText: not }).first().click();
   const p = page.getByRole('dialog', { name: 'Kaydı düzenle' });
-  const kaydet = p.getByRole('button', { name: /^Değişiklikleri kaydet/ });
+  const kaydet = p.getByRole('button', { name: /^Kaydet/ });
   const metin = (t: string) => `₺${Number(t).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`;
   await expect(p.getByRole('status')).toContainText(`Toplam ${metin(belge.toplam)}`);
   await expect(kaydet).toBeInViewport({ ratio: 1 });
+  // Özetin satırları dar pencerede yoktur; KDV ve tevkifat orada tutarın altında yazar.
+  await expect(p.getByText(/^KDV ₺[\d.,]+, tevkifat −₺[\d.,]+$/)).toBeVisible({ visible: en < 1280 });
   await expect(p.getByLabel(/^Tutar/)).toHaveValue(String(tutar).replace('.', ','));
   await p.getByLabel(/^Tutar/).fill('1.250');
   await kaydet.click();

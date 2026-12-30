@@ -9,7 +9,7 @@ import { tl, YOK } from '../bicim.ts';
 import { ButceAlanlari } from '../ButceAlanlari.tsx';
 import { KAT_KOD, type Belge, type Odeme } from '../donustur.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
-import { degisenler, duzeltOzeti } from './duzelt-ozeti.ts';
+import { degisenler, duzeltOzeti, kdvNotu } from './duzelt-ozeti.ts';
 import {
   belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltHatalari, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NEDEN_EN_AZ, NEDEN_EN_COK, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
   tutarKilitli, type DuzeltDegerleri,
@@ -103,12 +103,13 @@ export function BelgeDuzelt({ belge, finans, yetki, kapat, yeniNo }: { belge: Be
   const ipucu = cariIpucu(motor, b.yon, d.party);
   const gelir = b.yon === 'gelir';
   const noKilitli = noKilidi(b);
+  const kdv = kdvNotu(b, d);
 
   return (
-    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={korunan} kaydetMetni="Değişiklikleri kaydet" {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}
+    <FormPenceresi acik kapat={kapat} baslik="Kaydı düzenle" form={korunan} kaydetMetni="Kaydet" {...(yeni ? { yenile: () => { yenile(yeni); } } : {})}
       ozetli={{ simge: 'edit', yanda: true, ...duzeltOzeti(b, duzeltIlkDegerleri(V, b), d, duzeltHatalari(V, b, d)) }}>
       <FormKarti simge="file" baslik={gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}>
-        <div className="tc-ozf-alanlar">
+        <div className="tc-ozf-alanlar tc-fk-duzelt">
           {noVar(b) && (
             <div data-git="no"><Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli !== null ? { ipucu: noKilitli } : yeniNo !== undefined ? { ipucu: 'Logo\'daki numara; kaydedince yazılır.' } : {})} {...form.alan('no')} /></div>
           )}
@@ -131,6 +132,7 @@ export function BelgeDuzelt({ belge, finans, yetki, kapat, yeniNo }: { belge: Be
               disabled={tutarKilitli(b)} {...(tutarKilitli(b) ? { ipucu: 'Döviz belgesinde tutar ve kur değişmez; yanlışsa belgeyi iptal edip yeniden girin.' } : {})}
               {...form.alan('amount')}
             />
+            {kdv !== null && <p className="tc-fk-not tc-fk-kdv">{kdv}</p>}
           </div>
           <div data-yarim="">
             <Secim

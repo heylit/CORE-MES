@@ -308,6 +308,17 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('aktarma reddi yalnız pencerede yazar, ayrıca bildirim çıkmaz', async () => {
+    sunucu(degisen({ hucreler: [h(null, 'personel', 8, '1200.50')] }), () => ({ durum: 409, govde: { kod: 'CAKISMA', mesaj: 'ORN bütçe onaya gönderildi.' } }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Aktar' }));
+    const p = within(screen.getByRole('dialog'));
+    for (const [ad, value] of [['Nereden, kalem', 'personel'], ['Nereye, birim', '4'], ['Nereye, kalem', 'personel'], ['Toplam tutar', '1']] as const) fireEvent.change(p.getByLabelText(new RegExp(`^${ad}`)), { target: { value } });
+    fireEvent.click(p.getByRole('button', { name: /^Aktar/ }));
+    expect(await p.findByText('ORN bütçe onaya gönderildi.')).toBeTruthy();
+    expect(screen.getAllByText('ORN bütçe onaya gönderildi.')).toHaveLength(1);
+  });
+
   it('başlangıçtan önceki ay yazılmaz, değişen kutunun altında önceki tutar durur; aylara bölme yalnız kalan aylara yazar', async () => {
     sunucu(degisen());
     await ac(GIREN);

@@ -24,3 +24,8 @@
 .tc-fk-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-fk-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3); min-width: 0; }
 .tc-fk-grup td { padding-top: var(--b-4); font-size: var(--yazi-xs); font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--edge2); }
+/* Kaydı düzenle: geniş pencerede numara ve iki tarih tek satırdadır; tutar ile KDV oranı yan yana kalır. */
+@container ozetli-form (min-width: 40.01rem) {
+  .tc-ozf .tc-ozf-alanlar.tc-fk-duzelt:has(> [data-git='no']) > :is([data-git='no'], [data-git='date'], [data-git='due']) { grid-column: span 4; }
+}
+@container ozetli-form (min-width: 53.01rem) { .tc-ozf .tc-fk-kdv { display: none; } }

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useState } from 'react';
 import { FormKarti, FormPenceresi, Girdi, Secim } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
@@ -16,19 +16,20 @@ export function AktarPenceresi({ hucreler, birimler, ilkAy, surum, kapat, aktar 
   aktar: (govde: Aktarma & { surum: number }, istekKimligi: string) => Promise<unknown>;
 }) {
   // Cevabı gelmeyen aktarma yazılmış olabilir. Aynısı yeniden istenirse aynı kimlik ve sürümle gider: sunucu ikinci kez aktarmaz.
-  const cevapsiz = useRef<{ icerik: string; surum: number; istekKimligi: string } | null>(null);
+  const [cevapsiz, cevapsizYaz] = useState<{ icerik: string; surum: number; istekKimligi: string } | null>(null);
+  // Cevapsız denemenin tekrarı kalan bütçeye takılmaz: ilk deneme yazıldıysa bakiye zaten düşmüştür.
+  const sinir = (x: AktarmaFormu) => (cevapsiz?.icerik === JSON.stringify(x) ? null : kaynakKurusu(hucreler, x));
   const form = useForm<AktarmaFormu>({
     ilk: { kaynakBirim: GENEL, kaynakKalem: '', hedefBirim: GENEL, hedefKalem: '', bas: String(ilkAy), bit: '12', tutar: '' },
-    // Cevapsız denemenin tekrarı kalan bütçeye takılmaz: ilk deneme yazıldıysa bakiye zaten düşmüştür.
-    dogrula: (x) => aktarmaHatalari(x, cevapsiz.current?.icerik === JSON.stringify(x) ? null : kaynakKurusu(hucreler, x)),
+    dogrula: (x) => aktarmaHatalari(x, sinir(x)),
     kaydet: async (x) => {
       const icerik = JSON.stringify(x);
-      const deneme = cevapsiz.current?.icerik === icerik ? cevapsiz.current : { icerik, surum, istekKimligi: yeniIstekKimligi() };
+      const deneme = cevapsiz?.icerik === icerik ? cevapsiz : { icerik, surum, istekKimligi: yeniIstekKimligi() };
       try {
         await aktar({ surum: deneme.surum, ...aktarmaGovdesi(x) }, deneme.istekKimligi);
       } catch (e) {
         const bilinmiyor = yenidenDenenebilirMi(e);
-        cevapsiz.current = bilinmiyor ? deneme : null;
+        cevapsizYaz(bilinmiyor ? deneme : null);
         if (!bilinmiyor) throw e;
         throw new ApiHatasi(0, { kod: 'SUNUCU', mesaj: `${e instanceof ApiHatasi ? hataIletisi(e, 'Aktarılamadı.') : 'Cevap gelmedi.'} Aktarma yazılmış olabilir. Değiştirmeden yeniden basarsanız ikinci kez aktarılmaz.` });
       }
@@ -37,7 +38,7 @@ export function AktarPenceresi({ hucreler, birimler, ilkAy, surum, kapat, aktar 
     hataIletisi: 'Bütçe aktarılamadı.',
     alanEsle: (alan) => SUNUCU_ALANLARI[alan.split('.')[0] ?? ''] ?? null,
   });
-  const d = form.degerler, kaynak = kaynakKurusu(hucreler, d), hatalar = aktarmaHatalari(d, kaynak);
+  const d = form.degerler, kaynak = sinir(d), hatalar = aktarmaHatalari(d, kaynak);
   // Yanlış yazılan hemen, boş bırakılan kaydetmeye basınca söylenir.
   const hata = (alan: 'kaynakKalem' | 'hedefKalem' | 'tutar') => form.hata(alan) ?? (d[alan].trim() === '' || (alan === 'tutar' && Number(d.tutar) === 0) ? undefined : hatalar[alan]);
   // Tutarın hatası kaynağa ve aylara, hedefin hatası birimlere bağlıdır: onlar değişince eski ileti kalkar.

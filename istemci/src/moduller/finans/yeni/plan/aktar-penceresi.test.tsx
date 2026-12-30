@@ -30,6 +30,10 @@ describe('Bütçe aktar penceresi (5502)', () => {
     bas();
     expect(await p.findByText(/Aktarma yazılmış olabilir/)).toBeTruthy();
     yenile('20.00', 4);
+    // Yazılmış olabilecek aktarma "bütçe yetmiyor" demez: kişi tutarı değiştirse ikinci bir aktarma olurdu.
+    expect(p.queryByText(/bütçe var/)).toBeNull();
+    expect(p.getByLabelText(/^Toplam tutar/).getAttribute('aria-invalid')).not.toBe('true');
+    expect(within(p.getByRole('complementary', { name: 'Özet' })).getAllByText('₺80').length).toBeGreaterThan(0);
     bas();
     await waitFor(() => { expect(kapat).toHaveBeenCalledTimes(1); });
     expect(aktar.mock.calls[1]).toEqual(aktar.mock.calls[0]);
