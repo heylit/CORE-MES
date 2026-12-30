@@ -22,6 +22,9 @@ describe('5500: karar bölmeden ya da katılmadan sonra gelir', { timeout: 280_0
     for (const [e, adet] of [[p[0]!, 5], [p[1]!, 4]] as const) {
       const k = await adimi(e, 20);
       await t.olay(x, 'kabul', () => t.tx((db) => yenidenSunulanLotuKabulEt(db, { ...karar, uretimEmriId: e, isEmriId: k.id, istasyonId: k.ist, adet: String(adet), lotNo: `ORN-Y${String(e)}`, redler: [`ORN-R${String(x.id)}`] })));
+      if (e !== p[0]) continue;
+      const p1 = ara.filter((y) => y.is === 'p1' && y.kalite === 'serbest').reduce((a, y) => a + y.adet, 0);
+      assert.equal((await t.satirlar(x)).filter((y) => y.kalite === 'red').reduce((a, y) => a + y.adet, 0), n - (5 - p1), 'ilk kabulden sonra öteki partinin kırmızısı durur');
     }
     assert.deepEqual(await t.tablo(x), { 'p1 OP10': 5, 'p2 OP10': 4 });
     for (const [e, adet] of [[p[0]!, 5], [p[1]!, 4]] as const) await t.sirayla(x, e, [20, 30], adet);

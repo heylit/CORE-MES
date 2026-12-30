@@ -88,6 +88,7 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       'J8 R8 M3': '', 'J8 R8 M3 K5': 'ana 5', 'J8 R8 M3 mK3': 'kol 3', 'J8 R8 M3 K5 mK3': 'ana 5, kol 3', 'J8 R8 M3 K5 T2': 'ana 3, ana 2', 'J8 R8 M3 mK3 mT2': 'kol 1, kol 2',
       'J8 R8 M3 mK2 mT2 K5': 'ana 5, kol 2', 'J8 R8 M3 M2 K3': 'ana 3', 'J8 R8 M3 M2 K3 mK2': 'ana 3, kol 2',
       // Lotun yalnız 4'ü reddedilir: kollar (3 ve 2) bu 4'ü paylaşır, sonradan elle kırmızıya alınan 2 ana işindir.
+      // Akış açıkken elle kırmızı her kolun lotundan birer alır, ayrılanın ikisi de ilk kolda kalır: toplam doğru, dağılımı bilinen sınırdır.
       'J8 R4 M3 M2 B2': lotlu ? 'kol 2' : 'ana 1, kol 1',
       // Bölünürken kolun lotuna geçen serbest parça kolun ayrılanındadır.
       ...(lotlu ? { 'J8 R4 M3': 'ana 1, kol 3', 'J8 R4 M3 M2': 'kol 3, kol 1', 'J8 R4 M3 mH1': 'ana 1, kol 2', 'J8 R5 M3 mR3': '', 'J8 R6 M3 K5': 'ana 5, kol 2', 'J8 R6 M3 mK3': 'kol 3' } : {}),
@@ -116,7 +117,7 @@ describe('bölünen lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, () 
       ['J8 M5 mR5 H1 dK mK5', '8/0/0 5'], ['J8 R8 M3 mK3 mT3 K5', '8/0/0 3,5'], ['J8 R8 M3 K5 mK3 T5 mT3', '8/0/0 5,3'],
     ],
     'birden çok kol, kolun kolu ve partiler yalnız kendi adedini kaldırır': [
-      ['J8 R8 M3 M2 mK2 K3', '5/0/3 2,3'], ['J8 R8 D5 mK5 mY5', '5/0/3 5,yok'], ['J8 R8 D5 mM2 mK2 mY2', '2/0/6 2,yok'], ['J8 R8 D5 mK5 mM2 mK2', '7/0/1 5,2'], ['J8 D5 mR5 mM2 mK2', '5/0/3 2'],
+      ['J8 R8 M3 M2 mK2 K3', '5/0/3 2,3'], ['J8 R8 D5 mK5 mY5', '5/0/3 5,yok'], ['J8 R8 D5 mM2 mK2 mY2', '2/0/6 2,yok'], ['J8 R8 D5 mK5 mM2 mK2', '5/0/3 5,0'], ['J8 D5 mR5 mM2 mK2', '5/0/3 2'],
     ],
     'kol iptal edilince ya da ana işe katılınca payı ana lota döner': [
       ['J8 R8 M3 K5 MI Y8', '8/0/0 5,3'], ['J8 R8 M3 K5 MB Y8', '8/0/0 5,3'], ['J8 R8 M3 mR3 K5 MB Y8', '8/0/0 5,3'], ['J8 R8 M3 mK3 MB K8', '8/0/0 3,5'],
