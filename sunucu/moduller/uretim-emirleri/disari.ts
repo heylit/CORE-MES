@@ -1380,6 +1380,7 @@ export {
   type UsttenAlanKol,
   adimKokleri,
   adimdaAyrilanHatalilar,
+  emirdeKalanHataliAdetleri,
   araAdimKokleri,
   bolunmeAileleri,
   bolunmeAilesi,
