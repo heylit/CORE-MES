@@ -28,7 +28,7 @@ async function ac() {
   const s = { dosya: { ...DOSYA }, ogeler: Array.from({ length: 18 }, (_, i) => oge(i + 1)), secili: [31], yayin: null as number | null, ret: null as string | null, icerikBekle: null as Promise<void> | null };
   const giden: { yol: string; govde: Record<string, unknown>; sonuc: number }[] = [];
   const okunan = { dosya: 0 };
-  kmAc('ppap', MUHENDIS, {}, { uc: (yontem, yol, ham) => {
+  kmAc('parcalar?dosya=7', MUHENDIS, {}, { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }], uc: (yontem, yol, ham) => {
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
     if (yontem === 'GET') {
       if (yol === '/kalite-merkezi/ppap') return json({ dosyalar: [{ ...s.dosya, iz: { acan: { ad: 'Deneme Açan', zaman: DOSYA.acilis }, duzenleyen: null }, onaylar: [] }] });
@@ -64,7 +64,6 @@ async function ac() {
     yayin: (revizyon: number) => { s.yayin = revizyon; s.dosya = { ...s.dosya, surum: s.dosya.surum + 1 }; },
     secim: (secili: number[]) => { s.secili = secili; s.dosya = { ...s.dosya, surum: s.dosya.surum + 1 }; },
   };
-  fireEvent.click(await screen.findByText('PPAP-7'));
   const nav = await screen.findByRole('navigation', { name: 'PPAP öğeleri' });
   return { s, giden, okunan, baskasi, ogeyiAc: (n: number) => { fireEvent.click(within(nav).getByText(`ORN- öğe ${String(n)}`)); } };
 }

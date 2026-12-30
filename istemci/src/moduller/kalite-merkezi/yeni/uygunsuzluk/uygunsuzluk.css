@@ -3,7 +3,7 @@
 .tc-km-u-iki small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
 /* Uzun tanım tabloyu yana itmesin: alt satır kesilir, tamamı pencerede okunur. */
 .tc-km-u-parca { display: block; max-inline-size: 190px; }
-.tc-km-u-sorun { display: block; min-inline-size: 160px; max-inline-size: 178px; }
+.tc-km-u-sorun { display: block; min-inline-size: 160px; max-inline-size: 178px; white-space: normal; }
 .tc-km-u-parca small, .tc-km-u-sorun small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-km-u-kisi { display: block; max-inline-size: 118px; white-space: normal; }
 .tc-km-u-gec { color: var(--stop); font-weight: 700; }

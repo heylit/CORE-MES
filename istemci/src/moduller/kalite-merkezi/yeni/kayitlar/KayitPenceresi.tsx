@@ -54,7 +54,8 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
   const { bildir } = useBildirim();
   const onizle = useOnizleme();
   const [gecmis, gecmisYaz] = useState(false);
-  const [siliniyor, siliniyorYaz] = useState(false);
+  // Kişi, soruyu gördüğü kaydı siler; soru dururken kayıt değişirse silme reddedilir.
+  const [siliniyor, siliniyorYaz] = useState<KayitKaynagi | null>(null);
   const [mesgul, mesgulYaz] = useState(false);
   const { kaynak } = k, kol = KOL[kaynak.tur], durum = kaynak.tur === 'form' ? durumOf(kaynak.r) : null;
   const eskiEtiket = kaynak.tur === 'form' && eskiDurumEtiketiMi(kaynak.r);
@@ -69,9 +70,9 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
     void komut.faiPaketiIzi(i._id, i.no);
   };
   const sil = async () => {
-    if (kol === undefined || kaynak.tur === 'giris' || kaynak.tur === 'fason' || kaynak.tur === 'hatali') return;
+    if (kol === undefined || siliniyor === null || siliniyor.tur === 'giris' || siliniyor.tur === 'fason' || siliniyor.tur === 'hatali') return;
     mesgulYaz(true);
-    try { await komut.sil(kol, kaynak.r); bildir('tamam', 'Kayıt silindi'); kapat(); } catch (e) { bildir('hata', hataIletisi(e, 'Kayıt silinemedi.')); siliniyorYaz(false); } finally { mesgulYaz(false); }
+    try { await komut.sil(kol, siliniyor.r); bildir('tamam', 'Kayıt silindi'); kapat(); } catch (e) { bildir('hata', hataIletisi(e, 'Kayıt silinemedi.')); siliniyorYaz(null); } finally { mesgulYaz(false); }
   };
   const ncr = kaynak.tur === 'hatali' && kaynak.r.ncrKimlik !== null ? veri.ncr.find((n) => n._id === kaynak.r.ncrKimlik) : kaynak.tur === 'giris' && kaynak.r.ncrNo ? veri.ncr.find((n) => n.no === kaynak.r.ncrNo) : undefined;
   const ogeler: MenuOgesi[] = [
@@ -85,7 +86,7 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
     ...dosya,
     ...(ncr ? [{ anahtar: 'ncr', baslik: `Uygunsuzluk ${ncr.no ?? ''}`.trim(), simge: 'alert' as const, sec: () => { ncrAc(ncr._id); } }] : []),
     ...(kol !== undefined ? [{ anahtar: 'gecmis', baslik: 'Geçmiş: kim, neyi değiştirdi', simge: 'clock' as const, sec: () => { gecmisYaz(true); } }] : []),
-    ...(kol !== undefined && yetki.silebilir(kol) ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { siliniyorYaz(true); } }] : []),
+    ...(kol !== undefined && yetki.silebilir(kol) ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => { siliniyorYaz(kaynak); } }] : []),
   ];
   const pdf = kaynak.tur === 'giris' ? gkkPdfAdresi(kaynak.r.malKabulSatirId, false) : kaynak.tur === 'hatali' ? hataliPdfAdresi(kaynak.r.id) : null;
   const kilitli = kaynak.tur !== 'form' || durum === ONAYLANDI;
@@ -127,7 +128,7 @@ export function KayitPenceresi({ veri, yetki, k, yakinlar, isler, dosya, kapat, 
         </div>
       </Pencere>
       {gecmis && kol !== undefined && kaynak.tur !== 'giris' && kaynak.tur !== 'fason' && kaynak.tur !== 'hatali' && <GecmisPenceresi kol={kol} kimlik={kaynak.r._id} kapat={() => { gecmisYaz(false); }} />}
-      <OnayPenceresi acik={siliniyor} baslik="Kaydı sil" tehlikeli onayMetni="Sil" yukleniyor={mesgul} onayla={() => { void sil(); }} vazgec={() => { siliniyorYaz(false); }}>
+      <OnayPenceresi acik={siliniyor !== null} baslik="Kaydı sil" tehlikeli onayMetni="Sil" yukleniyor={mesgul} onayla={() => { void sil(); }} vazgec={() => { siliniyorYaz(null); }}>
         <p><b>{k.no}</b> kalıcı olarak silinecek. Bağlı kayıtlardaki referanslar kalır.</p>
       </OnayPenceresi>
     </>

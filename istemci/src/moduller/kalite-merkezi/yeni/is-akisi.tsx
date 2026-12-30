@@ -47,7 +47,7 @@ export function AkisSaglayici({ son, sira = null, children }: { son: Bitis | nul
 export function BitisSatiri({ b, yazildi = false }: { b: Bitis; yazildi?: boolean }) {
   const gezin = useNavigate();
   const hedef = useRef('');
-  const cikis = useKapatmaSorusu(yazildi, () => { void gezin(hedef.current); });
+  const cikis = useKapatmaSorusu(yazildi, () => { void gezin(hedef.current); }, true);
   const git = (yol: string) => { hedef.current = yol; cikis.kapat(); };
   return (
     <>
@@ -76,7 +76,7 @@ export function SonIs({ yazildi }: { yazildi: boolean }) {
   const { son, sira } = useContext(Baglam);
   const kutu = useRef<HTMLDivElement>(null);
   const [gidilecek, gidilecekYaz] = useState<(() => void) | null>(null);
-  const cikis = useKapatmaSorusu(yazildi, () => { gidilecek?.(); });
+  const cikis = useKapatmaSorusu(yazildi, () => { gidilecek?.(); }, true);
   const git = (yap: () => void) => { if (yazildi) { gidilecekYaz(() => yap); cikis.kapat(); } else yap(); };
   // Pencere ilk odağı işaretli öğeye verir; işaret olmazsa odak oklara düşerdi.
   useLayoutEffect(() => {
@@ -91,7 +91,7 @@ export function SonIs({ yazildi }: { yazildi: boolean }) {
       {sira.toplam > 1 && !sira.dustu && (
         <span className="tc-km1-gezinti">
           <Dugme simge="chev-left" aria-label="Önceki iş" disabled={sira.yer <= 1} onClick={() => { git(() => { sira.git(-1); }); }} />
-          <span>Burada biten işler: {sira.yer} / {sira.toplam}</span>
+          <span>Bu pencerede yapılan işler: {sira.yer} / {sira.toplam}</span>
           <Dugme simge="chev-right" aria-label="Sonraki iş" disabled={sira.yer >= sira.toplam} onClick={() => { git(() => { sira.git(1); }); }} />
         </span>
       )}
@@ -100,14 +100,14 @@ export function SonIs({ yazildi }: { yazildi: boolean }) {
   );
 }
 
-// Yazılmış ama kaydedilmemiş değer pencere kapanırken sorulmadan silinmez.
-export function useKapatmaSorusu(yazildi: boolean, kapat: () => void): { kapat: () => void; soru: ReactNode } {
+// Yazılmış ama kaydedilmemiş değer pencere kapanırken ya da başka işe geçerken (`gecis`) sorulmadan silinmez.
+export function useKapatmaSorusu(yazildi: boolean, kapat: () => void, gecis = false): { kapat: () => void; soru: ReactNode } {
   const [acik, acikYaz] = useState(false);
   return {
     kapat: () => { if (yazildi) acikYaz(true); else kapat(); },
     soru: (
-      <OnayPenceresi acik={acik} baslik="Karar yazılmadı" onayMetni="Kaydetmeden kapat" vazgecMetni="Geri dön" tehlikeli onayla={kapat} vazgec={() => { acikYaz(false); }}>
-        <p>Girdikleriniz kaydedilmedi; kapatırsanız silinir.</p>
+      <OnayPenceresi acik={acik} baslik="Karar yazılmadı" onayMetni={gecis ? 'Kaydetmeden geç' : 'Kaydetmeden kapat'} vazgecMetni="Geri dön" tehlikeli onayla={kapat} vazgec={() => { acikYaz(false); }}>
+        <p>Girdikleriniz kaydedilmedi; {gecis ? 'geçerseniz' : 'kapatırsanız'} silinir.</p>
       </OnayPenceresi>
     ),
   };

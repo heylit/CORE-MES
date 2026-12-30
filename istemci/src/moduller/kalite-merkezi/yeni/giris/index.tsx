@@ -13,6 +13,7 @@ import { YOK, zamanKisa } from '../bicim.ts';
 import { useYapilanMuayeneler } from '../../../uretim-emirleri/disari.ts';
 import { EtiketSimgesi } from '../karar-etiketi.tsx';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
+import { useKmMenusu } from '../KmMenusu.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { FasonKarari } from './FasonKarari.tsx';
 import { GkkFormu, gkkPdfAdresi } from './GkkFormu.tsx';
@@ -283,6 +284,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
       : <KayitIslemi k={x.k} ac={acikYaz} />),
   }], []);
   const kaynaktaSutunlari = useMemo(() => [...MUAYENE_SUTUNLARI, muayeneIslemi(muayeneAc)], []);
+  const menu = useKmMenusu();
   const [ara, araYaz] = useAdresAramasi();
   const bekleyenIzgara = useIzgaraListesi<BekleyenSatir>({
     anahtar: 'km-gkk-bekleyen-2', sutunlar: bekleyenSutunlari, satirlar: bekleyenSatirlari, degerListesi: true,
@@ -323,7 +325,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     ],
   };
   const arac = <S,>(iz: { arama?: NonNullable<ReturnType<typeof useIzgaraListesi<S>>['arama']>; gorunum: ReturnType<typeof useIzgaraListesi<S>>['gorunum'] }) => ({
-    ...(iz.arama ? { arama: iz.arama } : {}), suzgec: durumCipleri, csv: { ad: `gkk-${sekme}` }, gorunum: iz.gorunum,
+    ...(iz.arama ? { arama: iz.arama } : {}), suzgec: durumCipleri, csv: { ad: `gkk-${sekme}` }, gorunum: iz.gorunum, secenekler: menu,
   });
   const bosMesaj = (suzuluyor: boolean, bos: string) => (suzuluyor ? 'Aramaya ya da süzgece uyan kayıt yok' : bos);
 

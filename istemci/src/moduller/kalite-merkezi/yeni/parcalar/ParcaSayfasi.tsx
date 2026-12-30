@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { KmKararOzetleriCevabi, KmKirmiziKalanlarCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { PpapDosyaOzeti } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { Bant, DurumKutusu, Dugme, Kart, kisaParca, Rozet, SayfaBasligi, Sekmeler, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, Dugme, Kart, kayitIziSutunu, kisaParca, onaylayanSutunu, Rozet, SayfaBasligi, Sekmeler, Tablo, useBildirim, useTelefon, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { rozetTonu, trd } from '../bicim.ts';
 import { BelgeGoruntule, Ekler } from '../Ekler.tsx';
@@ -70,7 +70,7 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
   const olcumYap = () => {
     if (p.olcu === 0) { sekmeYaz('olcu'); bildir('hata', 'Bu parçanın ölçüsü yok; önce resimden ölçü alın.'); } else studyo();
   };
-  // Biten kayıt Kayıtlar'da, süren ölçüm Muayeneler'de açılır; geri tuşu bu sekmeye döner.
+  // Biten kayıt da süren ölçüm de Kayıtlar'da açılır; geri tuşu bu sekmeye döner.
   const kayitAc = (k: KaliteKaydi) => { git('kayitlar', { ac: k.id }); };
 
   return (
@@ -87,7 +87,7 @@ export function ParcaSayfasi({ parca: p, veri, yetki, git, dosyalar, ppapSorgusu
       />
       {suren.length > 0 && (
         <Bant ton="uyari">
-          <b>{yetki.yaz ? 'Ölçüme devam:' : 'Süren ölçüm:'}</b> {suren.map((i, n) => <span key={i._id}>{n > 0 && ', '}<button type="button" className="tc-km1-baglanti" onClick={() => { git('muayeneler', { ac: i._id }); }}>{i.no}</button></span>)}
+          <b>{yetki.yaz ? 'Ölçüme devam:' : 'Süren ölçüm:'}</b> {suren.map((i, n) => <span key={i._id}>{n > 0 && ', '}<button type="button" className="tc-km1-baglanti" onClick={() => { git('kayitlar', { ac: i._id }); }}>{i.no}</button></span>)}
         </Bant>
       )}
       <Kart>
@@ -127,12 +127,17 @@ const PPAP_SUTUNLARI: readonly Sutun<PpapDosyaOzeti>[] = [
   { anahtar: 'neden', baslik: 'Neden', hucre: (d) => NEDEN_ADI[d.neden] },
   { anahtar: 'durum', baslik: 'PSW', hucre: (d) => pswRozeti(d.pswDurumu) },
   { anahtar: 'acilis', baslik: 'Açılış', kirilmaz: true, hucre: (d) => trd(d.acilis) },
+  kayitIziSutunu<PpapDosyaOzeti>((d) => d.iz),
 ];
+// Telefon kartında onaylayan yoktur; seçenek düğmesi orada yalnız yer kaplardı.
+const PPAP_MASAUSTU: readonly Sutun<PpapDosyaOzeti>[] = [...PPAP_SUTUNLARI, { ...onaylayanSutunu<PpapDosyaOzeti>((d) => d.onaylar), ilkGizli: true }];
+const PPAP_ARACI: TabloAraci<PpapDosyaOzeti> = { gorunum: { anahtar: 'kalite-merkezi-ppap' } };
 
 // Tek dosyası olan parçada klasör doğrudan açılır.
 function ParcaPpap({ parca: p, dosyalar, sorgu, ilk, yetki }: { parca: ParcaSatiri; dosyalar: readonly PpapDosyaOzeti[]; sorgu: Ozellikler['ppapSorgusu']; ilk: number | null; yetki: KmYetkisi }) {
   const [secili, seciliYaz] = useState<number | 'liste' | null>(ilk);
   const [yeni, yeniYaz] = useState(false);
+  const telefon = useTelefon();
   const acik = secili === null && dosyalar.length === 1 ? dosyalar[0]!.id : secili;
   if (typeof acik === 'number') return <PpapKlasoru key={acik} id={acik} yetki={yetki} kapat={() => { seciliYaz('liste'); }} />;
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -140,7 +145,7 @@ function ParcaPpap({ parca: p, dosyalar, sorgu, ilk, yetki }: { parca: ParcaSati
   const no = p.meta?.malzemeNo;
   return (
     <div className="tc-km1-sekme-ic">
-      <Tablo etiket="PPAP dosyaları" sutunlar={PPAP_SUTUNLARI} satirlar={dosyalar} satirAnahtari={(d) => d.id} satirSec={(d) => { seciliYaz(d.id); }}
+      <Tablo etiket="PPAP dosyaları" sutunlar={telefon ? PPAP_SUTUNLARI : PPAP_MASAUSTU} arac={telefon ? undefined : PPAP_ARACI} satirlar={dosyalar} satirAnahtari={(d) => d.id} satirSec={(d) => { seciliYaz(d.id); }}
         kisa={(d, sutun) => ({ baslik: kisaParca(`PPAP-${String(d.id)}`, 'no'), rozet: sutun('durum'), satirlar: [[d.revizyon ? kisaParca(`Rev ${d.revizyon}`, 'rev') : null, kisaParca(`Seviye ${String(d.seviye)}`, 'seviye'), kisaParca(NEDEN_ADI[d.neden], 'neden')]] })}
         bosMesaj="Bu parçanın PPAP dosyası yok." />
       {yetki.yaz && no !== undefined && <span className="tc-km-u-sira"><Dugme simge="plus" onClick={() => { yeniYaz(true); }}>PPAP dosyası aç</Dugme></span>}

@@ -75,8 +75,9 @@ interface Ozellikler {
   suzgec: Suzgec; suzgecYaz: (s: Suzgec) => void; ara: string; araYaz: (v: string) => void;
   gorunen: MutableRefObject<readonly string[]>;
   ac: (anahtar: string) => void;
+  menuEki: ReturnType<typeof useKmMenusu>;
 }
-export function IsListesi({ satirlar: hepsi, bilinmeyen, durum, suzgec, suzgecYaz, ara, araYaz, gorunen, ac }: Ozellikler) {
+export function IsListesi({ satirlar: hepsi, bilinmeyen, durum, suzgec, suzgecYaz, ara, araYaz, gorunen, ac, menuEki }: Ozellikler) {
   const menu = useKmMenusu();
   const simdi = bugun();
   const kume = useMemo(() => sutunlariKur(simdi), [simdi]);
@@ -103,7 +104,7 @@ export function IsListesi({ satirlar: hepsi, bilinmeyen, durum, suzgec, suzgecYa
           etiket: 'İş türü', secili: suzgec, sec: (d) => { suzgecYaz(suzgecOku(d)); },
           secenekler: SUZGECLER.filter((s) => s === 'tumu' || s === suzgec || sayi(s) > 0).map((s) => ({ deger: s, baslik: sayili(s) ? `${suzgecAdi(s)} ${String(sayi(s))}` : suzgecAdi(s) })),
         },
-        gorunum: l.gorunum, csv: { ad: `kalite-isleri-${simdi}` }, secenekler: menu,
+        gorunum: l.gorunum, csv: { ad: `kalite-isleri-${simdi}` }, secenekler: [...menuEki, ...menu],
       }}
       bosMesaj={bosMesaj}
       bosEylem={(

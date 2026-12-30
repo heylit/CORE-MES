@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AramaliSecim, DurumKutusu, Secim } from '../../../../ortak/arayuz/index.ts';
+import { useEffect, useRef, useState } from 'react';
+import { DurumKutusu, Secim } from '../../../../ortak/arayuz/index.ts';
 import { DURUMLAR, yeterlilikKur } from '../../studyo/yeterlilik.ts';
 import { YeterlilikTablosu } from '../../studyo/YeterlilikTablosu.tsx';
-import { useStudyoOzetleri } from '../../studyo/liste.ts';
 import { useStudyoParcasi, useYeterlilik } from '../../studyo/veri.ts';
 import type { KmTon } from '../kurallar.ts';
 import { useParcaKaynaklari } from '../parcalar/kaynak.ts';
@@ -35,44 +34,30 @@ function KarakteristikAyrintisi({ veri, resim, no, pn, pa }: { veri: KmVerisi; r
   return <AnalizAyrintisi veri={veri} a={a} kaynak={`${String(satir.emirSayisi)} emir`} />;
 }
 
-// Emirlerde girilen ölçümler: parça, resim ve balon seçilir; parça sayfasında parça bellidir, sorulmaz. Hesap Resim ve modeller'deki Cp / Cpk tablosuyla aynıdır.
-export function EmirAnalizi({ veri, parcaNo }: { veri: KmVerisi; parcaNo?: number }) {
-  const [secilen, malzemeNoYaz] = useState<number | null>(null);
-  const malzemeNo = parcaNo ?? secilen;
+// Emirlerde girilen ölçümler: resim ve balon seçilir. Hesap Resim ve modeller'deki Cp / Cpk tablosuyla aynıdır.
+export function EmirAnalizi({ veri, parcaNo: malzemeNo }: { veri: KmVerisi; parcaNo: number }) {
   const [resimId, resimIdYaz] = useState<number | null>(null);
   const [secim, secimYaz] = useState<{ no: number } | null>(null);
   const ayrinti = useRef<HTMLDivElement>(null);
   // Ayrıntı çizildikten sonra kaydırılır; her basış yeni nesnedir, aynı satıra yeniden basmak da ayrıntıya götürür.
   useEffect(() => { if (secim !== null) ayrinti.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [secim]);
-  const ozetler = useStudyoOzetleri();
-  const balonlular = useMemo(() => (ozetler.data?.parcalar ?? []).filter((p) => p.balon > 0).map((p) => p.malzemeNo), [ozetler.data]);
-  const kartlar = useParcaKaynaklari(parcaNo === undefined ? balonlular : [parcaNo]);
-  const secenekler = balonlular
-    .map((no) => ({ deger: String(no), baslik: kartlar.get(no)?.kod ?? String(no), alt: kartlar.get(no)?.ad ?? '' }))
-    .sort((a, b) => a.baslik.localeCompare(b.baslik, 'tr'));
+  const kartlar = useParcaKaynaklari([malzemeNo]);
   const parca = useStudyoParcasi(malzemeNo);
   // Yeni revizyon önce gelir; eski revizyonun ölçümleri kendi resminde kalır.
   const resimler = (parca.data?.resimler ?? []).filter((r) => r.aktif && r.balonlar.length > 0)
     .sort((a, b) => Number(a.eski ?? false) - Number(b.eski ?? false) || b.id - a.id);
   const resim = resimler.find((r) => r.id === resimId) ?? resimler[0];
-  const kart = malzemeNo === null ? undefined : kartlar.get(malzemeNo);
+  const kart = kartlar.get(malzemeNo);
 
   return (
     <section aria-label="Emirlerde girilen ölçümler">
       <div className="tc-km2-iki-sutun">
-        {parcaNo === undefined && <div className="tc-alan">
-          <span className="tc-alan-etiket">Parça</span>
-          <AramaliSecim etiket="Parça" yerTutucu="Parça seçin" secenekler={secenekler} deger={malzemeNo === null ? '' : String(malzemeNo)}
-            sec={(d) => { malzemeNoYaz(d === '' ? null : Number(d)); resimIdYaz(null); secimYaz(null); }} />
-        </div>}
         {resimler.length > 1 && resim && (
           <Secim etiket="Resim" value={String(resim.id)} onChange={(o) => { resimIdYaz(Number(o.target.value)); secimYaz(null); }}
             secenekler={resimler.map((r) => ({ deger: String(r.id), baslik: `${r.ad}${r.revizyon ? ` · Rev ${r.revizyon}` : ''}${r.eski === true ? ' (eski)' : ''}` }))} />
         )}
       </div>
-      {parcaNo === undefined && ozetler.isError && <DurumKutusu durum="hata" hata={ozetler.error} yenile={() => { void ozetler.refetch(); }} />}
-      {parcaNo === undefined && ozetler.data !== undefined && balonlular.length === 0 && <p className="tc-km2-kucuk">Balonlanmış resmi olan parça yok; ölçüler Resim ve modeller&apos;de tanımlanır.</p>}
-      {malzemeNo !== null && (parca.isError ? <DurumKutusu durum="hata" hata={parca.error} yenile={() => { void parca.refetch(); }} />
+      {parca.isError ? <DurumKutusu durum="hata" hata={parca.error} yenile={() => { void parca.refetch(); }} />
         : parca.isPending ? <DurumKutusu durum="yukleniyor" />
           : resim === undefined ? <p className="tc-km2-kucuk">Bu parçanın balonlanmış resmi yok.</p>
             : (
@@ -83,7 +68,7 @@ export function EmirAnalizi({ veri, parcaNo }: { veri: KmVerisi; parcaNo?: numbe
                   {secim !== null && <KarakteristikAyrintisi veri={veri} resim={resim} no={secim.no} pn={kart?.kod ?? String(malzemeNo)} pa={kart?.ad ?? ''} />}
                 </div>
               </>
-            ))}
+            )}
     </section>
   );
 }

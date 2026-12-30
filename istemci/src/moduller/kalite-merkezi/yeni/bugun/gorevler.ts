@@ -1,10 +1,10 @@
 import type { KmKurullarCevabi } from '#paylasilan/sozlesme/kalite-merkezi-kurul.ts';
 import { butunAnahtarlar, DURDURULDU } from '../aql.ts';
 import { sayiMetni, trd } from '../bicim.ts';
-import { bugun, devDurumu, gunKaldi, karantina } from '../kurallar.ts';
+import { bugun, devDurumu, gunKaldi, karantina, kilitliMi } from '../kurallar.ts';
 import { KAPALI } from '../sabitler.ts';
-import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
-import { YENI_KAYIT, type FormKaydi, type KmGecis, type KmGorunum } from '../tipler.ts';
+import { OLCU_ALETLERI_YOLU } from '../sekmeler.ts';
+import { YENI_KAYIT, type FormKaydi, type KmGecis, type KmGorunum, type Muayene } from '../tipler.ts';
 import { acikAsamalar, kapandiMi, kimde, olayAdedi, olayBul, olayGunu, olaylariKur, olayNo, olayParcasi, olaySorunu } from '../uygunsuzluk/asama.ts';
 import type { KmVerisi } from '../veri.ts';
 import type { KategoriAnahtari } from './kategoriler.ts';
@@ -41,10 +41,13 @@ export interface Gorev {
   bekleyenGun?: number;
   // Uygunsuzluk kaydının işi o kaydın penceresinde biter.
   olay?: string;
+  // Süren ya da belgesi eksik muayene: yönetici yanlış açılanı buradan siler.
+  muayene?: string;
 }
 const dolu1 = (v: unknown): string | undefined => { const m = String(v ?? '').trim(); return m === '' ? undefined : m; };
 
-export const yarimMi = (i: { adimli?: boolean; sonuc?: string }): boolean => !!i.adimli && i.sonuc === 'Devam ediyor';
+// Sonuçlanmamış muayene yalnız burada görünür; belgesi eksik olan (Beklemede) ürün kararı bekleyenlerdedir.
+export const yarimMi = (i: Muayene): boolean => !kilitliMi('insp', i) && i.sonuc !== 'Beklemede';
 
 const dolu = (v: unknown): boolean => String(v ?? '').trim() !== '';
 
@@ -61,7 +64,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
     T.push({
       oncelik: 1, grup: 'Yarım kalan ölçümler', kategori: 'olcum', altTur: 'Yarım kaldı', baslik: `${i.parcaNo ?? ''}: ${i.no ?? ''} ${i.tur ?? ''}`,
       alt: `${String(olculen)}/${String(kar.length)} ölçüldü | ${i.muayeneci ?? ''} | ${trd(i.tarih)}`,
-      eylemMetni: 'Devam et', eylem: { tur: 'yol', yol: STUDYO_YOLU },
+      eylemMetni: yazabilir ? 'Devam et' : 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: i._id } }, muayene: i._id,
       kimlik: `insp:${i._id}`, konu: `Yarım kalan ölçüm, ${String(olculen)}/${String(kar.length)} ölçüldü`, ...bekleyen(i.tarih),
       kayit: dolu1(i.no), parca: dolu1(i.parcaNo), lot: dolu1(i.lot), kisi: dolu1(i.muayeneci),
     });
@@ -75,7 +78,8 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
       kayit: dolu1(q.ref), parca: dolu1(q.parcaNo), lot: dolu1(q.lot), miktar: `${sayiMetni(q.miktar)} adet`, ...(o === undefined ? {} : { olay: o.id, kisi: dolu1(kimde(o)), parcaAd: dolu1(olayParcasi(o).ad) }),
       ...(yazabilir
         ? { eylemMetni: q.eylem, eylem: { tur: 'gorunum', gorunum: q.hedef, gecis: q.gecis } }
-        : { eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: q.hedef } }),
+        : { eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: q.hedef, ...(q.gecis.ac === YENI_KAYIT ? {} : { gecis: q.gecis }) } }),
+      ...(q.hedef === 'kayitlar' ? { muayene: q.gecis.ac } : {}),
     });
   }
   for (const c of veri.capa) {
@@ -85,7 +89,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
       oncelik: k < 0 ? 0 : 3, grup: 'Düzeltici faaliyetler', kategori: 'dof', baslik: `${c.no ?? ''}: ${c.baslik ?? ''}`,
       alt: k < 0 ? `Termin ${String(-k)} gün geçti | ${c.sorumlu ?? ''}` : `Termine ${String(k)} gün | ${c.sorumlu ?? ''}`,
       kimlik: `dof:${c._id}`, konu: dolu1(c.baslik) ?? 'DÖF', olay: c._id, kayit: dolu1(c.no), kisi: dolu1(c.sorumlu), termin: dolu1(c.termin),
-      eylemMetni: 'Aç', eylem: { tur: 'gorunum', gorunum: 'dof', gecis: { ac: c._id } },
+      eylemMetni: 'Aç', eylem: { tur: 'gorunum', gorunum: 'uygunsuzluklar', gecis: { ac: c._id } },
     });
   }
   for (const o of olaylar) {
@@ -112,13 +116,13 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
       kimlik: `form:${r._id}`, konu: `${r.kod ?? ''} ${r.ad ?? ''}`.trim(), kayit: dolu1(r.kod), parca: dolu1(r.parcaNo), ...bekleyen(r.tarih),
       ...(onaylayabilir
         ? { eylemMetni: 'Onayla', eylem: { tur: 'formOnayi', kayit: r } }
-        : { eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'formlar', gecis: { ac: r._id } } }),
+        : { eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: r._id } } }),
     });
   }
   for (const d of veri.cizim.filter((x) => !(x.balonlar ?? []).length)) {
     T.push({
       oncelik: 4, grup: 'Hazırlık', kategori: 'hazirlik', baslik: `${d.parcaNo ?? ''}: ${d.dosyaTip === 'step' ? '3D model' : 'teknik resim'} balonlanmamış`, alt: d.dosyaAdi ?? '',
-      eylemMetni: 'Ölçüleri çıkar', eylem: { tur: 'yol', yol: STUDYO_YOLU }, kimlik: `cizim:${d._id}`, konu: `${d.dosyaTip === 'step' ? '3D modelin' : 'Resmin'} ölçüleri çıkarılmamış`, parca: dolu1(d.parcaNo),
+      eylemMetni: 'Ölçüleri çıkar', eylem: { tur: 'gorunum', gorunum: 'parcalar', gecis: { parca: d.parcaNo ?? '' } }, kimlik: `cizim:${d._id}`, konu: `${d.dosyaTip === 'step' ? '3D modelin' : 'Resmin'} ölçüleri çıkarılmamış`, parca: dolu1(d.parcaNo),
     });
   }
   for (const b of veri.belge) {
@@ -128,7 +132,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
       oncelik: k < 0 ? 1 : 4, grup: 'Belgeler ve sertifikalar', kategori: 'belge', baslik: `${b.tur ?? ''}: ${b.belgeNo || b.ad || ''}`,
       alt: k < 0 ? `Süresi ${String(-k)} gün önce doldu` : `${String(k)} gün içinde doluyor`,
       kimlik: `belge:${b._id}`, konu: `${b.tur ?? ''}: ${b.belgeNo || b.ad || ''}`, kayit: dolu1(b.belgeNo), termin: dolu1(b.gecerlilik),
-      eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'belgeler', gecis: { ac: b._id } },
+      eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: b._id } },
     });
   }
   for (const { son, s } of butunAnahtarlar(veri.lot)) {

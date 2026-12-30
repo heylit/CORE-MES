@@ -153,10 +153,3 @@ export function bekleyenGun(v: VirAlanlari, bugun: string): number | null {
   const g = (Date.parse(bugun) - Date.parse(v.gonderim)) / 86_400_000;
   return Number.isFinite(g) ? Math.max(0, Math.round(g)) : null;
 }
-
-// Rozet: müşteride bekleyen VIR sayısı; 14 günden uzun bekleyen varsa kötü ton.
-export function virSayisi(l: readonly Vir[], bugun: string): { n: number; kotu: boolean } | null {
-  const bekleyen = l.filter((v) => v.durum === 'Müşteride');
-  if (!bekleyen.length) return null;
-  return { n: bekleyen.length, kotu: bekleyen.some((v) => (bekleyenGun(v, bugun) ?? 0) > 14) };
-}

@@ -31,7 +31,7 @@ const Bitis = ({ s }: { s: Tedarikci }) => (s.sertBitis ? <span className={s.ser
 const SUTUNLAR: readonly Sutun<KarneSatiri>[] = [
   { anahtar: 'ad', baslik: 'Tedarikçi', sabit: 'sol', csv: (k) => [k.s.kod, k.s.ad].filter(Boolean).join(' '), hucre: (k) => <Iki ust={<strong>{adi(k)}</strong>} alt={[k.s.kod, k.s.kategori].filter(Boolean).join(' · ')} /> },
   { anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (k) => k.sinif, hucre: (k) => k.sinif && <Rozet ton={SINIF_TONU[k.sinif]}>{k.sinif}</Rozet> },
-  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk tc-tablo-sinir">{k.risk.join('; ')}</span> : null) },
+  { anahtar: 'risk', baslik: 'Risk', csv: (k) => k.risk.join('; '), hucre: (k) => (k.risk.length > 0 ? <span className="tc-km4-risk tc-km4-risk-hucre" title={k.risk.join('; ')}>{k.risk.join('; ')}</span> : null) },
   { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.kaliteSkor ?? null, csv: (k) => k.s.kaliteSkor ?? null, hucre: (k) => k.s.kaliteSkor ?? null },
   { anahtar: 'teslimat', baslik: 'Teslimat', hizala: 'sag', mono: true, siraDegeri: (k) => k.s.teslimatSkor ?? null, csv: (k) => k.s.teslimatSkor ?? null, hucre: (k) => k.s.teslimatSkor ?? null },
   { anahtar: 'ppm', baslik: 'PPM (90 gün)', hizala: 'sag', mono: true, siraDegeri: (k) => k.ppm, csv: (k) => k.ppm, hucre: (k) => (k.ppm === null ? null : sayiMetni(k.ppm)) },

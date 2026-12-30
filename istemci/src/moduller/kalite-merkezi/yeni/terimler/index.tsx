@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Dugme, Girdi, SayfaBasligi, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { terimAra } from './sozluk.ts';
 import './terimler.css';
 
-export const TerimlerSayaci: KmSayaci = null;
 
 // Ekranlardaki terim açıklamalarını açıp kapatmak firma ayarıdır (settings/genel); ayar yazmak yöneticinin işidir.
 export function TerimListesi({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetki'>) {
@@ -47,5 +46,3 @@ export function TerimListesi({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'y
     </div>
   );
 }
-
-export const Terimler = (ozellikler: EkranOzellikleri) => <><SayfaBasligi baslik="Terimler" simge="book" /><TerimListesi {...ozellikler} /></>;

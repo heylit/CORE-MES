@@ -11,6 +11,7 @@ import { acikOlaySayisi, olayBul, olaylariKur } from './asama.ts';
 import { BildirimFormu } from './BildirimFormu.tsx';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { UygunsuzlukListesi } from './Liste.tsx';
+import { DofFormu } from '../dof/DofFormu.tsx';
 import '../dof/dof.css';
 import '../ncr/ncr.css';
 import './uygunsuzluk.css';
@@ -27,10 +28,14 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam }: EkranOzellikl
   const olaylar = useMemo(() => olaylariKur(veri, kurullar.data?.kurullar ?? []), [veri, kurullar.data]);
   const [acik, acikYaz] = useState<string | null>(null);
   const [form, formYaz] = useState<{ on: FormVerisi | undefined } | null>(null);
+  const [dof, dofYaz] = useState<{ on: FormVerisi | undefined } | null>(null);
 
   useEffect(() => {
     if (!gecis?.ac) return;
-    if (gecis.ac === YENI_KAYIT) { if (yetki.yaz) formYaz({ on: gecis.on }); }
+    if (gecis.ac === YENI_KAYIT) {
+      const { tur, ...on } = gecis.on ?? {};
+      if (yetki.yaz) { if (tur === 'dof') dofYaz({ on }); else formYaz({ on: gecis.on }); }
+    }
     else if (olayBul(olaylar, gecis.ac)) acikYaz(gecis.ac);
     else bildir('bilgi', 'Bu kayıt artık yok.');
     gecisTamam();
@@ -40,11 +45,17 @@ export function Uygunsuzluklar({ veri, yetki, gecis, gecisTamam }: EkranOzellikl
   const acilan = acik === null ? undefined : olayBul(olaylar, acik);
   return (
     <div className="tc-km-u">
-      <Kart baslik="Uygunsuzluk" sag={yetki.yaz ? <Dugme tur="birincil" simge="alert" onClick={() => { formYaz({ on: undefined }); }}>Uygunsuzluk bildir</Dugme> : undefined}>
+      <Kart baslik="Uygunsuzluk" sag={yetki.yaz ? (
+        <span className="tc-km-u-sira">
+          <Dugme simge="wrench" onClick={() => { dofYaz({ on: undefined }); }}>DÖF aç</Dugme>
+          <Dugme tur="birincil" simge="alert" onClick={() => { formYaz({ on: undefined }); }}>Uygunsuzluk bildir</Dugme>
+        </span>
+      ) : undefined}>
         <UygunsuzlukListesi olaylar={olaylar} kirmizi={kirmizi} ac={(o) => { acikYaz(o.id); }} />
       </Kart>
       {acilan && <KayitPenceresi key={acik} veri={veri} yetki={yetki} o={acilan} kapat={() => { acikYaz(null); }} />}
       {form && <BildirimFormu veri={veri} yetki={yetki} on={form.on} kapat={() => { formYaz(null); }} acildi={(kimlik) => { formYaz(null); acikYaz(kimlik); }} />}
+      {dof && <DofFormu veri={veri} yetki={yetki} rec={null} on={dof.on} kapat={() => { dofYaz(null); }} />}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { KmHataliBekleyenCevabi, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { herIstegiDusur } from '../../../../ortak/arayuz/dusen-istek-test-ortak.ts';
 import { ayEkle, bugun, isoGun } from '../kurallar.ts';
-import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
+import { OLCU_ALETLERI_YOLU } from '../sekmeler.ts';
 import { BOS_LISTELER, isAc, isSatiri, kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 import type { KmVerisi } from '../veri.ts';
 import { BugunSayaci } from './index.tsx';
@@ -64,7 +64,7 @@ describe('Bugün görev listesi', () => {
     const g = bugunGorevleri(veri, true);
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ oncelik: 0, grup: 'Düzeltici faaliyetler', konu: 'Çapak', kayit: 'DOF-001', kisi: 'Deneme Sorumlu', termin: gunSonra(-2), olay: 'c1' });
-    expect(g[0]?.eylem).toEqual({ tur: 'gorunum', gorunum: 'dof', gecis: { ac: 'c1' } });
+    expect(g[0]?.eylem).toEqual({ tur: 'gorunum', gorunum: 'uygunsuzluklar', gecis: { ac: 'c1' } });
   });
 
   it('görevler aciliyet sırasıyla çıkar; sayaç acil (0-1) işleri sayar', () => {
@@ -75,7 +75,7 @@ describe('Bugün görev listesi', () => {
     });
     const g = bugunGorevleri(veri, true);
     expect(g.map((x) => x.grup)).toEqual(['Yarım kalan ölçümler', 'Onay bekleyen formlar', 'Hazırlık']);
-    expect(g[0]).toMatchObject({ alt: expect.stringMatching(/^1\/2 ölçüldü/), eylem: { tur: 'yol', yol: STUDYO_YOLU } });
+    expect(g[0]).toMatchObject({ alt: expect.stringMatching(/^1\/2 ölçüldü/), eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: 'i1' } }, muayene: 'i1' });
     expect(BugunSayaci?.(veri)).toEqual({ n: 1, kotu: true });
     expect(BugunSayaci?.(veriKur())).toEqual({ n: 0, kotu: false });
   });
@@ -110,7 +110,7 @@ describe('Bugün görev listesi', () => {
   it('form onayı yalnız onaylayabilene "Onayla" der ve onay penceresini açar; ötekine kaydı görüntületir', () => {
     const veri = veriKur({ frm: [{ _id: 'f1', kod: 'KF-05', ad: 'Form', durum: 'Onay bekliyor' }] });
     expect(bugunGorevleri(veri, true)[0]).toMatchObject({ eylemMetni: 'Onayla', eylem: { tur: 'formOnayi', kayit: { _id: 'f1' } } });
-    expect(bugunGorevleri(veri, false)[0]).toMatchObject({ eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'formlar', gecis: { ac: 'f1' } } });
+    expect(bugunGorevleri(veri, false)[0]).toMatchObject({ eylemMetni: 'Görüntüle', eylem: { tur: 'gorunum', gorunum: 'kayitlar', gecis: { ac: 'f1' } } });
   });
 });
 

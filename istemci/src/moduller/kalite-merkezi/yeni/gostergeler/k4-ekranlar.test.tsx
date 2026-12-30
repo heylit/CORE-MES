@@ -60,7 +60,7 @@ describe('Tedarikçi karnesi', () => {
       { _id: 's1', kod: 'ORN-1', ad: 'ORN Puansız', kategori: 'Kaplama' }, { _id: 's2', kod: 'ORN-2', ad: 'ORN Süresi dolan', kaliteSkor: 90, teslimatSkor: 80, sertBitis: ayEkle(BUGUN, -1), serts: ['NADCAP'] },
     ] });
     await screen.findByText('ORN Puansız');
-    const satirlar = screen.getAllByRole('row').slice(1);
+    const satirlar = within(screen.getByRole('table', { name: 'Tedarikçi karnesi' })).getAllByRole('row').slice(1);
     expect(satirlar.map((x) => /ORN (Puansız|Süresi dolan)/.exec(x.textContent ?? '')?.[1])).toEqual(['Süresi dolan', 'Puansız']);
     expect(within(satirlar[0]!).getByText('A')).toBeTruthy();
     expect(within(satirlar[0]!).getByText('Sertifika süresi dolmuş')).toBeTruthy();
@@ -128,12 +128,13 @@ describe('Belgeler', () => {
   it('yazan yükler; okuyan yükleyemez', async () => {
     kmAc('belgeler', MUAYENECI, { belge: [BELGE], sup: [TED] });
     expect((await screen.findAllByText('sertifika.pdf')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /Belge yükle/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
+    expect(await screen.findByRole('menuitem', { name: 'Belge yükle' })).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();
     kmAc('belgeler', OKUYAN, { belge: [BELGE], sup: [TED] });
     await screen.findAllByText('sertifika.pdf');
-    expect(screen.queryByRole('button', { name: /Belge yükle/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
   it('belge silme mühendiste var, muayenecide yok (260 a)', async () => {

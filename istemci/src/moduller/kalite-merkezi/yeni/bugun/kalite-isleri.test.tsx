@@ -56,13 +56,13 @@ describe('4877 D5: şeritteki sayı', () => {
     await waitFor(() => { expect(s.serit.sayaclar).toEqual(sayilar(n)); });
     s.unmount();
     expect(s.serit.sayaclar).toBeNull();
-    const b = ac(false, { gorunum: 'belgeler', ncr: NCR });
+    const b = ac(false, { gorunum: 'kayitlar', ncr: NCR });
     await waitFor(() => { expect(b.serit.sayaclar).toEqual(sayilar(n)); });
   });
 
   it('bir kaynak alınamazsa eksik toplam yazılmaz', async () => {
-    const s = ac(false, { gorunum: 'belgeler', bozuk: '/kalite-merkezi/kurullar', ncr: NCR });
-    await screen.findByRole('heading', { level: 2, name: /Belgeler/ });
+    const s = ac(false, { gorunum: 'kayitlar', bozuk: '/kalite-merkezi/kurullar', ncr: NCR });
+    await screen.findByRole('heading', { level: 2, name: 'Kalite kayıtları' });
     await waitFor(() => { expect(s.fetch.mock.calls.filter(([a]) => String(a).endsWith('/kalite-merkezi/kurullar')).length).toBeGreaterThan(0); });
     await waitFor(() => { expect(s.serit.sayaclar).toEqual(sayilar(null)); });
   });

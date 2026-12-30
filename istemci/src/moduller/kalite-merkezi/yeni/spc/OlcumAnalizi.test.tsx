@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, kmIsSekmesi, MUAYENECI, YONETICI, type SunucuSecenegi, type TestKayitlari } from '../test-ortak.tsx';
 
@@ -28,20 +28,14 @@ const secenek = (resimler: KmResim[] = [resim(1)]): SunucuSecenegi => ({
     yeterlilik: { balonlar: [olcum(1, degerler), olcum(2, degerler.slice(0, 4)), olcum(3, []), olcum(4, [9.2, 9.3, 9.2, 9.3, 10.2])], esikler: { ppkEnAz: 1.33, enAzOlcum: 5 } },
   },
 });
-const parcaSec = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: /^Parça/ }));
-  const liste = within(await screen.findByRole('listbox'));
-  await waitFor(() => { expect(liste.getByText('ORN-07')).toBeTruthy(); });
-  expect(liste.queryByText('ORN-08')).toBeNull();
-  fireEvent.click(liste.getByText('ORN-07'));
-  return within(await screen.findByRole('table', { name: 'Proses yeterliliği' }));
-};
+const analiz = (k = MUAYENECI, kayitlar: TestKayitlari = {}, s?: SunucuSecenegi) => kmAc('parcalar?parca=ORN-07&sekme=analiz', k, kayitlar, s);
+const tablosu = async () => within(await screen.findByRole('table', { name: 'Proses yeterliliği' }));
 const satir = (t: ReturnType<typeof within>, ad: string) => t.getByText(ad).closest('tr')!;
 
 describe('Ölçüm analizi (4877 D4b)', () => {
-  it('G1, G2: seçilen parçanın tablosu Resim ve modeller penceresiyle aynı değeri verir; aynı ölçünün eski serisi hesaba katılmaz', async () => {
-    kmAc('olcum-analizi', YONETICI, ESKI, secenek());
-    const metin = satir(await parcaSec(), '1 · Ø10').textContent;
+  it('G1, G2: parçanın tablosu Resim ve modeller penceresiyle aynı değeri verir; aynı ölçünün eski serisi hesaba katılmaz', async () => {
+    analiz(YONETICI, ESKI, secenek());
+    const metin = satir(await tablosu(), '1 · Ø10').textContent;
     expect(metin).toContain('5 · 2 emir');
     expect(metin).toMatch(/\d,\d\d/);
     cleanup();
@@ -51,8 +45,8 @@ describe('Ölçüm analizi (4877 D4b)', () => {
   });
 
   it('G3: karakteristik seçilince grafik ve rapor açılır; eşiğin altında sayı yerine ileti yazar', async () => {
-    kmAc('olcum-analizi', MUAYENECI, {}, secenek());
-    const t = await parcaSec();
+    analiz(MUAYENECI, {}, secenek());
+    const t = await tablosu();
     fireEvent.click(satir(t, '1 · Ø10'));
     const a = within(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' }));
     expect(a.getByText('Bireysel değerler (I) grafiği')).toBeTruthy();
@@ -68,8 +62,8 @@ describe('Ölçüm analizi (4877 D4b)', () => {
   });
 
   it('tek taraflı sınırda olmayan sınır sıfır sayılmaz', async () => {
-    kmAc('olcum-analizi', MUAYENECI, {}, secenek());
-    fireEvent.click(satir(await parcaSec(), '4 · Ø40'));
+    analiz(MUAYENECI, {}, secenek());
+    fireEvent.click(satir(await tablosu(), '4 · Ø40'));
     const a = within(await screen.findByRole('region', { name: 'ORN-07: 4 · Ø40' }));
     expect(a.getByText(/^LSL —, USL 10,1/)).toBeTruthy();
     expect(a.getByText('Tolerans dışı').parentElement!.textContent).toBe('1Tolerans dışı');
@@ -77,8 +71,8 @@ describe('Ölçüm analizi (4877 D4b)', () => {
   });
 
   it('yeni revizyon önce seçilir; eski revizyonun resmi de açılır', async () => {
-    kmAc('olcum-analizi', MUAYENECI, {}, secenek([resim(5, { revizyon: 'A', eski: true }), resim(3)]));
-    await parcaSec();
+    analiz(MUAYENECI, {}, secenek([resim(5, { revizyon: 'A', eski: true }), resim(3)]));
+    await tablosu();
     const secim = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Resim' });
     expect([...secim.options].map((o) => o.textContent)).toEqual(['Deneme resim · Rev B', 'Deneme resim · Rev A (eski)']);
     expect(secim.value).toBe('3');
@@ -86,13 +80,10 @@ describe('Ölçüm analizi (4877 D4b)', () => {
     expect(await screen.findByText(/Deneme resim · Rev A · Emirlerde girilen/)).toBeTruthy();
   });
 
-  it('resim ya da parça değişince seçili karakteristik kapanır; arşivli ve balonsuz resim seçeneklere girmez', async () => {
+  it('resim değişince seçili karakteristik kapanır; arşivli ve balonsuz resim seçeneklere girmez', async () => {
     const s = secenek([resim(5, { revizyon: 'A', eski: true }), resim(3), resim(8, { ad: 'Arşivli', aktif: false }), resim(9, { ad: 'Balonsuz', balonlar: [] })]);
-    s.parcalar!.push({ malzemeNo: 9, kod: 'ORN-09', ad: 'Deneme kapak', aktif: true });
-    s.studyo!.ozetler!.push({ malzemeNo: 9, resim: 1, model: 0, balon: 4, numunePlani: 0, merkezde: 1 });
-    s.studyo!.parcalar![9] = { resimler: [resim(12, { malzemeNo: 9 })], alinmamis: 0, operasyonlar: [], numunePlanlari: [] };
-    kmAc('olcum-analizi', MUAYENECI, {}, s);
-    fireEvent.click(satir(await parcaSec(), '1 · Ø10'));
+    analiz(MUAYENECI, {}, s);
+    fireEvent.click(satir(await tablosu(), '1 · Ø10'));
     expect(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' })).toBeTruthy();
     const secim = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Resim' });
     expect(secim.options.length).toBe(2);
@@ -102,34 +93,24 @@ describe('Ölçüm analizi (4877 D4b)', () => {
     expect(screen.queryByRole('region', { name: /^ORN-07: / })).toBeNull();
     fireEvent.click(satir(eskiTablo, '1 · Ø10'));
     expect(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Parça/ }));
-    fireEvent.click(await within(await screen.findByRole('listbox')).findByText('ORN-09'));
-    await waitFor(() => { expect(screen.queryByRole('combobox', { name: 'Resim' })).toBeNull(); });
-    await screen.findByRole('table', { name: 'Proses yeterliliği' });
-    expect(screen.queryByRole('region', { name: /^ORN-0\d: / })).toBeNull();
   });
 
   it('değerlendirme yazısındaki eşik ayardan gelir', async () => {
     const s = secenek();
     s.studyo!.yeterlilik!.esikler = { ppkEnAz: 2.75, enAzOlcum: 5 };
-    kmAc('olcum-analizi', MUAYENECI, {}, s);
-    fireEvent.click(satir(await parcaSec(), '1 · Ø10'));
+    analiz(MUAYENECI, {}, s);
+    fireEvent.click(satir(await tablosu(), '1 · Ø10'));
     const a = within(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' }));
     expect(a.getByText(/2,75/)).toBeTruthy();
     expect(a.queryByText(/1,33/)).toBeNull();
   });
 
   it('değer yazılmaz: eski seri salt okunur, yöneticide de ekleme ve silme yok', async () => {
-    kmAc('olcum-analizi', YONETICI, ESKI);
+    analiz(YONETICI, ESKI);
     const eski = within(await screen.findByRole('region', { name: 'Eski kayıt' }));
     fireEvent.click(satir(eski, 'Ø10'));
     expect(await eski.findByText('Bireysel değerler (I) grafiği')).toBeTruthy();
     expect(eski.getByText(/\| Eski kayıt$/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /ekle|^Sil$|Kaydet/ })).toBeNull();
-  });
-
-  it('parça sayfasından gelen bağlantı eski seriyi açar', async () => {
-    kmAc('olcum-analizi?ac=ORN-07%7C%C3%B810', YONETICI, ESKI);
-    expect(await screen.findByRole('region', { name: 'ORN-07: Ø10' })).toBeTruthy();
   });
 });

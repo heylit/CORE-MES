@@ -19,7 +19,7 @@ const kolAdi = (c: string): string => (KOL_AD as Record<string, string>)[c] ?? c
 
 // Kaydı kendi adresinde (`?ac=`) açan görünümler; ötekilerin numarası düz yazıdır.
 const GORUNUMU: Readonly<Record<string, KmGorunum>> = {
-  ncr: 'uygunsuzluklar', capa: 'dof', vir: 'vir', insp: 'muayeneler', lot: 'lot-kabul', frm: 'formlar', belge: 'belgeler',
+  ncr: 'uygunsuzluklar', capa: 'uygunsuzluklar', vir: 'uygunsuzluklar', insp: 'kayitlar', lot: 'lot-kabul', frm: 'kayitlar', belge: 'kayitlar',
 };
 export function kayitYolu(x: Pick<KmIzSatiri, 'koleksiyon' | 'kimlik' | 'kayitVar'>): string | null {
   const g = x.kayitVar ? GORUNUMU[x.koleksiyon] : undefined;

@@ -170,7 +170,7 @@ describe('Parça sayfası', () => {
     const sekmeler = within(screen.getByRole('tablist', { name: 'DNM-01 bölümleri' })).getAllByRole('tab').map((x) => x.textContent?.replace(/\d.*$/, '').trim());
     expect(sekmeler).toEqual(['Ölçüler ve resim', 'Muayeneler', 'Uygunsuzluk', 'PPAP', 'Ölçüm analizi', 'Belgeler']);
     fireEvent.click(screen.getByRole('button', { name: 'MU-2' }));
-    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/muayeneler'); });
+    await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/kayitlar'); });
     kmGeri();
     await screen.findByRole('heading', { level: 2, name: /DNM-01/ });
     kmGeri();

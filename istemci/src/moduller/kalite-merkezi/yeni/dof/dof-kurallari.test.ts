@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adimDagilimi, adimDegistir, dofSayisi, kapanisHatasi, kayitGovdesi, terminMetni, yaslandirma } from './dof-kurallari.ts';
+import { adimDagilimi, adimDegistir, kapanisHatasi, kayitGovdesi, yaslandirma } from './dof-kurallari.ts';
 
 const B = '2026-10-23';
 
@@ -22,19 +22,6 @@ describe('DÖF kuralları', () => {
     expect(adimDegistir({ adim: 3 }, 3)).toBe(2);
     expect(adimDegistir({ adim: 3 }, 5)).toBe(5);
     expect(adimDegistir({ adim: 3, durum: 'Kapalı' }, 5)).toBeNull();
-  });
-
-  it('süzgeç termin sırasıyla; gecikme ve sayaç', () => {
-    const L = [
-      { no: 'A', termin: '2026-11-01', durum: 'Açık' },
-      { no: 'B', termin: '2026-10-01', durum: 'Açık' },
-      { no: 'C', termin: '2026-09-01', durum: 'Kapalı', kapanis: '2026-09-10' },
-    ];
-    expect(dofSayisi(L, B)).toEqual({ n: 2, kotu: true });
-    const tarih = (s: string | undefined) => s ?? '';
-    expect(terminMetni(L[0]!, B, tarih)).toBe('9 gün kaldı');
-    expect(terminMetni(L[1]!, B, tarih)).toBe('22 gün gecikme');
-    expect(terminMetni(L[2]!, B, tarih)).toBe('kapandı 2026-09-10');
   });
 
   it('yaşlandırma ve adım dağılımı yalnız açıkları sayar', () => {

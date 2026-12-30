@@ -1,18 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IsaretKutusu, Secim } from '../../../../ortak/arayuz/Alan.tsx';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Secim } from '../../../../ortak/arayuz/Alan.tsx';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
-import { Rozet } from '../../../../ortak/arayuz/Rozet.tsx';
-import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
-import type { Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { trd, YOK } from '../bicim.ts';
-import { belgeEkle, BelgeBilgisiPenceresi, BelgeGoruntule, type BelgeBilgisi } from '../Ekler.tsx';
-import { KayitListesi } from '../KayitListesi.tsx';
-import { gunKaldi, izNo, parcaDizini } from '../kurallar.ts';
-import { BELGE_TUR, KOL_AD } from '../sabitler.ts';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import { YOK } from '../bicim.ts';
+import { belgeEkle, BelgeBilgisiPenceresi, type BelgeBilgisi } from '../Ekler.tsx';
+import { izNo, parcaDizini } from '../kurallar.ts';
+import { KOL_AD } from '../sabitler.ts';
 import type { BelgeBagi, BelgeKaydi, KmKoleksiyonu } from '../tipler.ts';
 import { useKmKomutu, type KmVerisi } from '../veri.ts';
 import '../gostergeler/k4.css';
@@ -94,68 +89,3 @@ export function useBelgeYukleme(veri: KmVerisi): { yukle: (hazir?: { bagi: Belge
     ),
   };
 }
-
-export function Belgeler({ veri, yetki, gecis, gecisTamam }: EkranOzellikleri) {
-  const yukleme = useBelgeYukleme(veri);
-  const [acik, acikYaz] = useState<BelgeKaydi | null>(null);
-  const [yakin, yakinYaz] = useState(false);
-
-  useEffect(() => {
-    if (!gecis) return;
-    if (gecis.ac === 'yeni' && yetki.yaz) {
-      const on = (gecis.on ?? {}) as { tur?: string; bagli?: BelgeBagi };
-      yukleme.yukle(on.bagli ? { bagi: on.bagli, ...(on.tur ? { tur: on.tur } : {}) } : null);
-    } else if (gecis.ac) {
-      const b = veri.belge.find((x) => x._id === gecis.ac);
-      if (b) acikYaz(b);
-    }
-    gecisTamam();
-  }, [gecis, gecisTamam, veri.belge, yetki.yaz]);
-
-  const satirlar = useMemo(() => {
-    const L = [...veri.belge].sort((a, b) => (b.tarih ?? '').localeCompare(a.tarih ?? ''));
-    return yakin ? L.filter((x) => x.gecerlilik && (gunKaldi(x.gecerlilik) ?? 0) <= 30) : L;
-  }, [veri.belge, yakin]);
-
-  const sutunlar: Sutun<BelgeKaydi>[] = [
-    { anahtar: 'belgeNo', baslik: 'Belge', hucre: (b) => <><b>{b.belgeNo || b.ad}</b><span className="tc-km-iki">{b.ad}</span></>, csv: (b) => b.belgeNo || b.ad || '' },
-    { anahtar: 'tur', baslik: 'Tür', hucre: (b) => b.tur ?? '' },
-    { anahtar: 'bagli', baslik: 'Bağlı olduğu kayıt', hucre: (b) => <BagliKayit veri={veri} b={b} />, csv: (b) => `${b.bagli?.col ?? ''} ${b.bagli?.no ?? ''}` },
-    {
-      anahtar: 'gecerlilik', baslik: 'Geçerlilik', kirilmaz: true, csv: (b) => b.gecerlilik ?? '',
-      hucre: (b) => {
-        if (!b.gecerlilik) return YOK;
-        const k = gunKaldi(b.gecerlilik) ?? 0;
-        return <>{trd(b.gecerlilik)}{k < 0 ? <span className="tc-km4-kotu"> süresi doldu</span> : k <= 30 ? <> <Rozet ton="uyari">{`${k} gün`}</Rozet></> : null}</>;
-      },
-    },
-    { anahtar: 'yukleyen', baslik: 'Yükleyen', hucre: (b) => <>{b.yukleyen ?? ''}<span className="tc-km-iki">{trd(b.tarih)}</span></>, csv: (b) => b.yukleyen ?? '' },
-  ];
-  const canliAcik = acik ? veri.belge.find((b) => b._id === acik._id) : undefined;
-
-  return (
-    <div className="tc-km4">
-      <SayfaBasligi
-        baslik="Belgeler ve sertifikalar"
-        simge="file"
-        alt="Malzeme ve uygunluk sertifikaları, kalibrasyon sertifikaları, test raporları ve fotoğraflar. Her belge bir lota, parçaya, cihaza, tedarikçiye ya da kayda bağlıdır."
-        {...(yetki.yaz ? { birincil: { etiket: 'Belge yükle', simge: 'upload', yap: () => { yukleme.yukle(); } } } : {})}
-      />
-      <KayitListesi<BelgeKaydi>
-        etiket="Belgeler"
-        satirlar={satirlar}
-        sutunlar={sutunlar}
-        ara={(x) => [x.ad, x.belgeNo, x.tur, x.duzenleyen, x.bagli?.no, x.bagli?.parcaNo].join(' ')}
-        aramaYeri="Belge no, parça, lot, düzenleyen ara"
-        suzgec={{ etiket: 'Tür', ilk: '', secenekler: [{ deger: '', baslik: 'Tüm türler' }, ...BELGE_TUR.map((t) => ({ deger: t, baslik: t }))], uyar: (b, t) => b.tur === t }}
-        sag={<IsaretKutusu etiket="Süresi dolan / 30 gün içinde" checked={yakin} onChange={(o) => yakinYaz(o.target.checked)} />}
-        ac={(b) => acikYaz(b)}
-        bos="Henüz belge yok. Belgeleri ilgili kaydın içinden (lot, muayene, NCR, cihaz, parça) ya da buradan yükleyebilirsiniz."
-      />
-      {yukleme.ekran}
-      {canliAcik && <BelgeGoruntule belge={canliAcik} veri={veri} yetki={yetki} kapat={() => acikYaz(null)} />}
-    </div>
-  );
-}
-
-export const BelgelerSayaci: KmSayaci = null;

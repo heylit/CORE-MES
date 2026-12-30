@@ -6,7 +6,7 @@
 /* 3755: emrin çizim revizyonu kalitedeki resimden farklıysa uyarı satırı; ölçüm durmaz. */
 .tc-km1-rev-uyari { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--uyari-ink); font-size: var(--yazi-s); }
 /* Konu hücresi: uzun alt satır tabloyu yana itmesin, tamamı ipucunda ve pencerededir. */
-.tc-km1-konu { display: block; min-inline-size: calc(var(--dokunma) * 4); max-inline-size: calc(var(--dokunma) * 6); }
+.tc-km1-konu { display: block; min-inline-size: calc(var(--dokunma) * 4); max-inline-size: calc(var(--dokunma) * 6); white-space: normal; }
 .tc-km1-konu small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 4877: ölçüm ve ilk parça paneli; ölçü adı ve kritik rozeti dar hücrede alta iner. */
 .tc-km1-panel { display: grid; gap: var(--b-4); min-width: 0; }

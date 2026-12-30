@@ -1,7 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
+import { CubukListesiKarti } from '../../../../ortak/arayuz/PanoGrafikleri.tsx';
+import { GrafikKarti } from '../../../../ortak/arayuz/GrafikKarti.tsx';
+import { adimDagilimi, yaslandirma } from '../dof/dof-kurallari.ts';
 import { iki, sayiMetni, YOK } from '../bicim.ts';
-import { icinde, tedarikciNcr, tedarikciNotu, type KmTon } from '../kurallar.ts';
+import { bugun, icinde, tedarikciNcr, tedarikciNotu, type KmTon } from '../kurallar.ts';
 import { CIDDIYET } from '../sabitler.ts';
 import { tespitYerleri } from '../ncr/ncr-kurallari.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
@@ -138,7 +141,7 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
                   <li key={s.k}>
                     <span className={`tc-km4-isaret tc-km4-g-${s.durum.ton || 'notr'}`} aria-hidden="true" />
                     <span>{s.pn}: {s.ad} <span className="tc-km-soluk">(n {s.n})</span></span>
-                    <Dugme tur="ikincil" onClick={() => git('olcum-analizi', { ac: s.k })}>Cpk {iki(s.cpk)}</Dugme>
+                    <Dugme tur="ikincil" onClick={() => git('parcalar', { parca: s.pn, sekme: 'analiz' })}>Cpk {iki(s.cpk)}</Dugme>
                   </li>
                 ))}
               </ul>
@@ -177,6 +180,10 @@ export function OtekiGrafikler({ veri, git }: Pick<EkranOzellikleri, 'veri' | 'g
               })} />
             : <VeriYok />}
         </Panel>
+      </div>
+      <div className="tc-km4-izgara2">
+        <CubukListesiKarti baslik="Açık DÖF yaşlandırma" simge="clock" altMetin="Açılıştan bu yana geçen gün" satirlar={veri.capa.length ? yaslandirma(veri.capa, bugun()) : null} birim="adet" />
+        <GrafikKarti baslik="Açık DÖF adımları" simge="chart" tur="cubuk" altMetin="D4'te yığılma, kök neden analizinin tıkandığını gösterir." noktalar={veri.capa.length ? adimDagilimi(veri.capa) : null} birim="adet" />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import type { Islem } from '#paylasilan/islemler.ts';
-import { KOK_YOL, OLCU_ALETLERI_YOLU } from './sekmeler.ts';
+import { gorunumYolu, KOK_YOL, OLCU_ALETLERI_YOLU } from './sekmeler.ts';
 import { YENI_KAYIT, type KmGecis, type KmGorunum } from './tipler.ts';
 
 const ALET_KIMLIGI = /^kal-(\d+)$/;
@@ -7,12 +7,47 @@ const YETKILER = '/personel/sistem-yetkileri';
 export const KALITE_KAYITLARI_YOLU = '/denetim/kalite-kayitlari';
 export const FORM_BASLIGI_AYARI = '/ayarlar?bolum=kalite&konu=kalite-ortak-baslik';
 
-// Kalite Merkezi'nden çıkan sayfaların eski adresi (5364): yer imi ve bağlantı yeni yerini açar. Bilinmeyen adreste undefined.
-export function eskiAdresinYeri(gorunum: string | undefined, sorgu: string, gorur: (islem: Islem) => boolean): string | undefined {
+// Birleşen sayfanın yeni yeri (5365): `ac` kaydı, `yeni` formu açar; ikisi de yoksa liste o sayfanın süzgeciyle gelir. Aranan metin taşınır.
+type Alanlar = Readonly<Record<string, string>>;
+interface YeniYer { yer: KmGorunum; ac?: string; yeni?: Alanlar; liste?: Alanlar }
+const BIRLESEN: Readonly<Record<string, YeniYer>> = {
+  muayeneler: { yer: 'kayitlar', yeni: { tur: 'muayene' } },
+  'biten-muayeneler': { yer: 'kayitlar', liste: { suzgec: 'muayene' } },
+  belgeler: { yer: 'kayitlar', yeni: { tur: 'belge' }, liste: { suzgec: 'belge' } },
+  formlar: { yer: 'kayitlar', yeni: {}, liste: { suzgec: 'form' } },
+  dof: { yer: 'uygunsuzluklar', yeni: { tur: 'dof' }, liste: { suzgec: 'dof' } },
+  vir: { yer: 'uygunsuzluklar', liste: { suzgec: 'musteri' } },
+  ppap: { yer: 'parcalar', ac: 'dosya', yeni: { tur: 'ppap' }, liste: { suzgec: 'ppap' } },
+  'olcum-analizi': { yer: 'parcalar' },
+  tedarikciler: { yer: 'gostergeler', yeni: {} },
+};
+const adresKur = (yol: string, a: URLSearchParams): string => { const s = a.toString(); return s === '' ? yol : `${yol}?${s}`; };
+
+function birlesenAdres(gorunum: string, sorgu: string): string | undefined {
+  const y = Object.hasOwn(BIRLESEN, gorunum) ? BIRLESEN[gorunum] : undefined;
+  if (y === undefined) return undefined;
+  const eski = new URLSearchParams(sorgu), ac = eski.get('ac'), ara = eski.get('ara');
+  if (ac) return adresKur(gorunumYolu(y.yer), new URLSearchParams({ [y.ac ?? 'ac']: ac }));
+  if (eski.get('yeni') === '1' && y.yeni !== undefined) {
+    // Muayenenin `tur`'u muayene türüdür; Kayıtlar'da `tur` kaydın türünü söyler.
+    if (gorunum === 'muayeneler' && eski.has('tur')) eski.set('muayeneTuru', eski.get('tur')!);
+    for (const [k, d] of Object.entries(y.yeni)) eski.set(k, d);
+    return adresKur(gorunumYolu(y.yer), eski);
+  }
+  // Süren muayene kayıt değil iştir.
+  const [yer, liste] = gorunum === 'muayeneler' ? ['bugun' as const, { suzgec: 'olcum' }] : [y.yer, y.liste ?? {}];
+  return adresKur(gorunumYolu(yer), new URLSearchParams({ ...liste, ...(ara ? { ara } : {}) }));
+}
+
+// Kalkan sayfanın eski adresi: yer imi, bildirim ve bağlantı yeni yerini açar. Bilinmeyen adres İşler'dir.
+export function eskiAdresinYeri(gorunum: string, sorgu: string, gorur: (islem: Islem) => boolean): string {
+  const yeni = birlesenAdres(gorunum, sorgu);
+  if (yeni !== undefined) return yeni;
+  if (gorunum === 'terimler') return `${KOK_YOL}?pencere=terimler`;
+  if (gorunum === 'kutuphane') return `${KOK_YOL}?pencere=isaretler`;
   if (gorunum === 'kullanicilar') return gorur('kisiler.rol-yonet') ? YETKILER : KOK_YOL;
   if (gorunum === 'ayarlar') return gorur('ayarlar.yaz') ? FORM_BASLIGI_AYARI : KOK_YOL;
-  if (gorunum === 'arsiv') return KOK_YOL;
-  if (gorunum !== 'degisiklik-izi') return undefined;
+  if (gorunum !== 'degisiklik-izi') return KOK_YOL;
   const ara = new URLSearchParams(sorgu).get('ara');
   return ara ? `${KALITE_KAYITLARI_YOLU}?ara=${encodeURIComponent(ara)}` : KALITE_KAYITLARI_YOLU;
 }

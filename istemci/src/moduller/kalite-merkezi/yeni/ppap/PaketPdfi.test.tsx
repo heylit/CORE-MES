@@ -56,7 +56,7 @@ function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosy
   }];
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const okunan: string[] = [];
-  kmAc('ppap', k, {}, { uc: (yontem, yol, govde) => {
+  kmAc('parcalar?dosya=7', k, {}, { parcalar: [{ malzemeNo: 40, kod: 'ORN-001', ad: 'ORN- Flanş', aktif: true }], uc: (yontem, yol, govde) => {
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
     if (yol === '/kalite-merkezi/ppap/7/paketler') return json({ paketler });
     if (yol === '/kalite-merkezi/ppap/7/paketler/2' && yontem === 'GET') { okunan.push(yol); return json({ paket: paketler[0], icerik: { bicim: 1, dosya: d, ogeler: {} } }); }
@@ -77,7 +77,6 @@ function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosy
   return { yazmalar, okunan };
 }
 const serit = async () => {
-  fireEvent.click(await screen.findByText('PPAP-7'));
   const s = await screen.findByRole('region', { name: 'Gönderim paketleri' });
   await within(s).findByText('P2');
   return s;

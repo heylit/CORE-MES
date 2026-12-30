@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Dugme, Pencere, type TabloAraci } from '../../../ortak/arayuz/index.ts';
 import { Isaretler } from './kutuphane/index.tsx';
 import { TerimListesi } from './terimler/index.tsx';
@@ -12,13 +13,18 @@ export const useKmMenusu = (): Ogeler => useContext(Baglam);
 
 interface Ozellikler { veri: KmVerisi; yetki: KmYetkisi; atolye: boolean; atolyeDegistir: () => void; children: ReactNode }
 export function KmMenusuSaglayici({ veri, yetki, atolye, atolyeDegistir, children }: Ozellikler) {
-  const [acik, acikYaz] = useState<'terimler' | 'isaretler' | null>(null);
+  // Açık pencere adrestedir: kalkan Terimler ve Teknik kütüphane sayfalarının adresi doğrudan onu açar.
+  const [adres, adresYaz] = useSearchParams();
+  const istenen = adres.get('pencere'), acik = istenen === 'terimler' || istenen === 'isaretler' ? istenen : null;
+  const acikYaz = (x: 'terimler' | 'isaretler' | null) => {
+    adresYaz((p) => { const y = new URLSearchParams(p); if (x === null) y.delete('pencere'); else y.set('pencere', x); return y; }, { replace: true });
+  };
   const ogeler = useMemo((): Ogeler => [
     { anahtar: 'terimler', baslik: 'Kalite terimleri', simge: 'book', sec: () => { acikYaz('terimler'); } },
     { anahtar: 'isaretler', baslik: 'Resim işaretleri ve bayraklar', simge: 'target', sec: () => { acikYaz('isaretler'); } },
     { anahtar: 'atolye', baslik: atolye ? 'Büyük yazıyı kapat' : 'Büyük yazı ve düğme', simge: 'tool', sec: atolyeDegistir },
-  // atolyeDegistir her çizimde yenidir; değişeni atolye'dir.
-  ], [atolye]);
+  // İşlevler her çizimde yenidir; adresi değiştiren acikYaz güncel adresi kullanmalıdır.
+  ], [atolye, adres]);
   const kapat = () => { acikYaz(null); };
   return (
     <Baglam.Provider value={ogeler}>

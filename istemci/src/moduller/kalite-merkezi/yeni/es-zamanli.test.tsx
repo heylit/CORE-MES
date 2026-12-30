@@ -23,6 +23,12 @@ const kaydet = () => {
 };
 const basinca = async (s: SurumluSunucu, kol: string, n: number) => { kaydet(); await waitFor(() => { expect(s.yazmalar(kol)).toHaveLength(n); }); await cizilsin(); };
 const satirDugmesi = async (metin: string, ad: RegExp) => { fireEvent.click(within((await screen.findAllByText(metin)).map((x) => x.closest('tr')).find((x) => x !== null)!).getByRole('button', { name: ad })); };
+const formSecici = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Form doldur' }));
+  return within(await screen.findByRole('dialog', { name: 'Form doldur' }));
+};
+const adimDugmesi = async (bolum: RegExp, ad: string) => { fireEvent.click(within(await screen.findByRole('region', { name: bolum })).getByRole('button', { name: ad })); };
 const yeniMetin = (alan: RegExp, deger: string) => { fireEvent.change(screen.getByLabelText(alan), { target: { value: deger } }); };
 
 interface Form { ad: string; gorunum: string; kol: string; kayit: { _id: string } & Record<string, unknown>; ek?: TestKayitlari; alan: RegExp; k: string; oteki: string; ac?: () => Promise<void> }
@@ -34,14 +40,15 @@ const TPL = { _id: 't1', kod: 'KF-08', ad: 'ORN liste', rev: '01', yurur: '2026-
 
 const FORMLAR: Form[] = [
   { ad: 'uygunsuzluk', gorunum: 'uygunsuzluklar?ac=n1', kol: 'ncr', kayit: NCR, alan: /^Parça no/, k: 'parcaNo', oteki: 'mrbGerekce', ac: kmBildirimDuzenle },
-  { ad: 'DÖF', gorunum: 'dof?ac=c1', kol: 'capa', kayit: DOF, alan: /^Problem başlığı/, k: 'baslik', oteki: 'kokNeden' },
-  { ad: 'VIR', gorunum: 'vir?ac=v1', kol: 'vir', kayit: VIR, ek: { ncr: [NCR] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'proje' },
+  { ad: 'DÖF', gorunum: 'uygunsuzluklar?ac=c1', kol: 'capa', kayit: DOF, alan: /^Problem başlığı/, k: 'baslik', oteki: 'kokNeden', ac: () => adimDugmesi(/^DÖF/, 'DÖF formunu aç') },
+  { ad: 'VIR', gorunum: 'uygunsuzluklar?ac=v1', kol: 'vir', kayit: VIR, ek: { ncr: [NCR] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'proje', ac: () => adimDugmesi(/^Müşteri onayı/, 'Talep formunu aç') },
   { ad: 'muayene', gorunum: 'muayeneler?ac=i1', kol: 'insp', kayit: { _id: 'i1', no: 'MUA-2026-0001', tarih: '2026-10-01', tur: 'Final', parcaNo: 'ORN-P-1', rev: 'A', muayeneci: 'ORN', sonuc: 'Devam ediyor', chars: [{ balon: '1', ad: 'ORN görünüş', tip: 'Nitel', olcum: 'Uygun' }] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'lot' },
   { ad: 'lot', gorunum: 'lot-kabul?ac=l1', kol: 'lot', kayit: { _id: 'l1', no: 'LOT-2026-0001', tarih: '2026-10-01', parcaNo: 'ORN-P-1', N: 100, seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5', bKr: 0, bMj: 0, bMn: 0, muayeneci: 'ORN' }, alan: /^Parça no/, k: 'parcaNo', oteki: 'not' },
   { ad: 'tedarikçi', gorunum: 'tedarikciler?ac=s1', kol: 'sup', kayit: { _id: 's1', kod: 'ORN-T1', ad: 'ORN firma', onay: 'Onaylı' }, alan: /^Firma adı/, k: 'ad', oteki: 'irtibat', ac: () => tedarikciDuzenle('ORN firma', true) },
-  { ad: 'form kaydı', gorunum: 'formlar', kol: 'frm', kayit: FRM, alan: /^Alan \/ bölüm/, k: 'bolum', oteki: 'emir', ac: () => satirDugmesi('ORN Dolduran', /Düzenle/) },
-  { ad: 'form tasarımı', gorunum: 'formlar', kol: 'tpl', kayit: TPL, alan: /^Form adı/, k: 'ad', oteki: 'ne', ac: async () => {
-    fireEvent.click(within((await screen.findByText('KF-08', { selector: '.tc-km3-kart-ust span' })).closest('article')!).getByRole('button', { name: /Düzenle/ }));
+  { ad: 'form kaydı', gorunum: 'kayitlar?ac=f1', kol: 'frm', kayit: FRM, alan: /^Alan \/ bölüm/, k: 'bolum', oteki: 'emir', ac: () => kmKayitIslemi('Düzenle') },
+  { ad: 'form tasarımı', gorunum: 'kayitlar', kol: 'tpl', kayit: TPL, alan: /^Form adı/, k: 'ad', oteki: 'ne', ac: async () => {
+    fireEvent.click(within((await formSecici()).getByText('KF-08').closest('li')!).getByRole('button', { name: /işlemleri$/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Formu düzenle' }));
   } },
   { ad: 'parça', gorunum: 'parcalar', kol: 'parca', kayit: { _id: 'p-ORN-P-1', parcaNo: 'ORN-P-1', sinif: '', not: '' }, alan: /^Not/, k: 'not', oteki: 'sinif', ac: async () => {
     fireEvent.click(await screen.findByRole('row', { name: /ORN-P-1/ }));
@@ -96,21 +103,20 @@ const pencerede = async (ad: string | RegExp) => within(await screen.findByRole(
 
 describe('Pencere açıkken kayıt değişir', () => {
   it.each([
-    ['form onayı', 'Onay bekliyor', /^Onayla/, 'KF-08 onayı', 'Kaydet'],
-    ['onayı geri al', 'Onaylandı', /Onayı geri al/, 'KF-08 onayını geri al', 'Onayı geri al'],
-    ['silme', 'Taslak', /^Sil/, 'Kaydı sil', 'Sil'],
+    ['form onayı', 'Onay bekliyor', async () => { fireEvent.click(await screen.findByRole('button', { name: 'Onayla' })); }, 'KF-08 onayı', 'Kaydet'],
+    ['onayı geri al', 'Onaylandı', () => kmKayitIslemi('Onayı geri al'), 'KF-08 onayını geri al', 'Onayı geri al'],
+    ['silme', 'Taslak', () => kmKayitIslemi('Sil'), 'Kaydı sil', 'Sil'],
   ])('K6, K7 %s: yazılmaz, söylenir, pencere kapanır', async (_ad, durum, ac, baslik, onay) => {
-    const { s, yenilensin } = kur('formlar', { frm: [{ ...kapananKayit, durum }] });
-    await satirDugmesi('ORN Dolduran', ac);
+    const { s, yenilensin } = kur('kayitlar?ac=f1', { frm: [{ ...kapananKayit, durum }] });
+    await ac();
     const p = await pencerede(baslik);
     s.baskasiYazar('frm', 'f1', { bolum: 'ORN başka bölüm' });
     await yenilensin();
     fireEvent.click(p.getByRole('button', { name: onay }));
     expect(await screen.findByText(ESKI_SURUM_ILETISI)).toBeTruthy();
     expect(s.yazmalar('frm').map((x) => x.durum)).toEqual([409]);
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: baslik })).toBeNull(); });
     expect(s.govde('frm', 'f1')).toMatchObject({ durum, bolum: 'ORN başka bölüm' });
-    expect(screen.getByText('ORN başka bölüm')).toBeTruthy();
   });
 
   it('tedarikçi formu açıkken kaydı başkası siler: yazılan durur, Kaydet reddedilir', async () => {
@@ -127,25 +133,29 @@ describe('Pencere açıkken kayıt değişir', () => {
     expect(s.govde('sup', 's1')).toBeNull();
   });
 
-  it('K6 listeden onaya gönderme: ekran eskiyse yazılmaz, satır güncellenir', async () => {
-    const { s } = kur('formlar', { frm: [{ ...FRM }] });
-    await screen.findByText('ORN Dolduran');
+  it('K6 pencereden onaya gönderme: ekran eskiyse yazılmaz; güncel kayıt gelince geçer, ötekinin yazdığı durur', async () => {
+    const { s } = kur('kayitlar?ac=f1', { frm: [{ ...FRM }] });
+    const gonder = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder' })); };
+    await screen.findByRole('button', { name: 'Onaya gönder' });
     s.baskasiYazar('frm', 'f1', { bolum: 'ORN başka bölüm' });
-    await satirDugmesi('ORN Dolduran', /Onaya gönder/);
+    await gonder();
     expect(await screen.findByText(ESKI_SURUM_ILETISI)).toBeTruthy();
-    expect(await screen.findByText('ORN başka bölüm')).toBeTruthy();
     expect(s.govde('frm', 'f1')?.durum).toBe('Taslak');
+    await cizilsin();
+    await gonder();
+    await waitFor(() => { expect(s.govde('frm', 'f1')).toMatchObject({ durum: 'Onay bekliyor', bolum: 'ORN başka bölüm' }); });
   });
 
   it('K21 denetimden gelen DÖF kapanmaz; pencere güncel kaydı gösterir, onu görerek yeniden kapatılır', async () => {
     const bulgu = { ...DOF, adim: 8, kokNeden: 'ORN neden', aksiyon: 'ORN faaliyet', etkinlik: 'Etkin', etkinlikKanit: 'ORN kanıt', kaynak: 'denetim-hazirlik', kaynakAnahtari: 'DNT-2030-004|12' };
     const s = surumluSunucu({ capa: [bulgu] });
     const kullanici = { ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'kalite-merkezi.denetim-dofu-kapat' as const] } };
-    kmAc('dof?ac=c1', kullanici, {}, { uc: s.uc });
+    kmAc('uygunsuzluklar?ac=c1', kullanici, {}, { uc: s.uc });
+    await adimDugmesi(/^DÖF/, "DÖF'ü kapat");
     const p = await pencerede(/kapatılsın mı/);
     s.baskasiYazar('capa', 'c1', { kokNeden: 'ORN yeni neden' });
     fireEvent.click(p.getByRole('button', { name: "DÖF'ü kapat" }));
-    expect(await screen.findByText('ORN yeni neden')).toBeTruthy();
+    expect(await (await pencerede(/kapatılsın mı/)).findByText('ORN yeni neden')).toBeTruthy();
     expect(screen.getAllByText(ESKI_SURUM_ILETISI).length).toBeGreaterThan(0);
     expect(s.govde('capa', 'c1')?.durum).toBe('Açık');
     fireEvent.click((await pencerede(/kapatılsın mı/)).getByRole('button', { name: "DÖF'ü kapat" }));
@@ -154,43 +164,30 @@ describe('Pencere açıkken kayıt değişir', () => {
 
 });
 
-describe('K8 DÖF adımları listeden art arda işaretlenir', () => {
-  const d8 = async (n: number) => { fireEvent.click(within((await screen.findByText('DOF-2026-0001')).closest('tr')!).getByRole('button', { name: `D${String(n)}` })); };
+describe('K8 DÖF adımları art arda işaretlenir', () => {
+  const adim = async () => within(await screen.findByRole('region', { name: /^DÖF/ }));
+  const isaretle = async (...nolar: number[]) => { for (const n of nolar) fireEvent.click((await adim()).getByRole('button', { name: new RegExp(`^${String(n)} `) })); };
 
-  it('ikinci dokunuş ilkinin cevabını bekler; üçü de kaydolur', async () => {
-    const { s } = kur('dof', { capa: [DOF] });
-    await screen.findByText('DOF-2026-0001');
-    let birak = () => {};
-    s.bekle = new Promise((r) => { birak = r; });
-    await d8(1); await d8(2); await d8(3);
-    await cizilsin();
-    expect(s.yazmalar('capa')).toHaveLength(1);
-    s.bekle = null;
-    birak();
-    await waitFor(() => { expect(s.yazmalar('capa').map((x) => [x.durum, x.govde.adim])).toEqual([[200, 1], [200, 2], [200, 3]]); });
+  it('üç işaret tek Kaydet ile gider', async () => {
+    const { s } = kur('uygunsuzluklar?ac=c1', { capa: [DOF] });
+    await isaretle(1, 2, 3);
+    expect(s.yazmalar('capa')).toEqual([]);
+    fireEvent.click((await adim()).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(s.yazmalar('capa').map((x) => [x.durum, x.govde.adim])).toEqual([[200, 3]]); });
   });
 
-  it('ilk işaret reddedilirse sıradaki güncel sürümle kendiliğinden gitmez', async () => {
-    const { s } = kur('dof', { capa: [DOF] });
-    await screen.findByText('DOF-2026-0001');
+  it.each([false, true])('arada başkası yazdıysa ezilmez, yeniden basınca da kendiliğinden geçmez (akış yenilendi: %s)', async (yenilendi) => {
+    const { s, yenilensin } = kur('uygunsuzluklar?ac=c1', { capa: [DOF] });
+    await isaretle(1, 2);
     s.baskasiYazar('capa', 'c1', { kokNeden: 'ORN başkası', adim: 5 });
-    await d8(1); await d8(2);
-    await waitFor(() => { expect(s.yazmalar('capa').map((x) => x.durum)).toEqual([409, 409]); });
+    if (yenilendi) await yenilensin();
+    for (const n of [1, 2]) {
+      fireEvent.click((await adim()).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => { expect(s.yazmalar('capa')).toHaveLength(n); });
+      await cizilsin();
+    }
+    expect(s.yazmalar('capa').map((x) => x.durum)).toEqual([409, 409]);
     expect(s.govde('capa', 'c1')).toMatchObject({ adim: 5, kokNeden: 'ORN başkası' });
-  });
-
-  it('iki dokunuşun arasına başkası girdiyse ikincisi onun yazdığını ezmez', async () => {
-    const { s } = kur('dof', { capa: [DOF] });
-    await screen.findByText('DOF-2026-0001');
-    let birak = () => {};
-    s.bekle = new Promise((r) => { birak = r; });
-    await d8(1); await d8(2);
-    await cizilsin();
-    s.baskasiYazar('capa', 'c1', { kokNeden: 'ORN başkası' });
-    s.bekle = null;
-    birak();
-    await waitFor(() => { expect(s.yazmalar('capa').map((x) => x.durum)).toEqual([200, 409]); });
-    expect(s.govde('capa', 'c1')).toMatchObject({ adim: 1, kokNeden: 'ORN başkası' });
   });
 });
 
@@ -202,7 +199,8 @@ describe('K9 iki kayıt yazan form yarım kalır', () => {
     return { ...e, kol: 'capa', bekle: { durum: 'DÖF açıldı' } };
   };
   const virAc = async () => {
-    const e = kur('vir?ac=v1', { ncr: [NCR], vir: [{ ...VIR, musteriYetkili: 'ORN yetkili', musteriOnayTarihi: '2026-10-05', musteriKarari: 'Onaylandı (olduğu gibi kullan)' }] });
+    const e = kur('uygunsuzluklar?ac=v1', { ncr: [NCR], vir: [{ ...VIR, musteriYetkili: 'ORN yetkili', musteriOnayTarihi: '2026-10-05', musteriKarari: 'Onaylandı (olduğu gibi kullan)' }] });
+    await adimDugmesi(/^Müşteri onayı/, 'Talep formunu aç');
     await screen.findByLabelText(/^Parça no/);
     return { ...e, kol: 'vir', bekle: { mrb: 'Olduğu gibi kullan (müşteri onaylı)' } };
   };
@@ -342,8 +340,8 @@ describe('K18 kaydın cevabı kaybolur', () => {
   });
 
   it('yeni form tasarımı: yeniden Kaydet kendi doküman numarasına takılmaz, tek kayıtla biter', async () => {
-    const e = kur('formlar', {});
-    fireEvent.click(await screen.findByRole('button', { name: /Yeni form tasarla/ }));
+    const e = kur('kayitlar', {});
+    fireEvent.click((await formSecici()).getByRole('button', { name: /Yeni form tasarla/ }));
     yeniMetin(/^Doküman no/, 'ORN-KF-90');
     yeniMetin(/^Form adı/, 'ORN form');
     yeniMetin(/^Form içeriği/, '# Bölüm\n? Madde');
@@ -383,12 +381,13 @@ describe('K18 kaydın cevabı kaybolur', () => {
 
 describe('K20 onayı geri alınan form', () => {
   it('ekran "Taslak" gösterir; düzenlenip kaydedilir', async () => {
-    const { s, yenilensin } = kur('formlar', { frm: [{ ...FRM, durum: 'Onaylandı' }] });
-    await satirDugmesi('ORN Dolduran', /Onayı geri al/);
+    const { s, yenilensin } = kur('kayitlar?ac=f1', { frm: [{ ...FRM, durum: 'Onaylandı' }] });
+    await kmKayitIslemi('Onayı geri al');
     fireEvent.click((await pencerede('KF-08 onayını geri al')).getByRole('button', { name: 'Onayı geri al' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'KF-08 onayını geri al' })).toBeNull(); });
     await yenilensin();
-    await satirDugmesi('ORN Dolduran', /Düzenle/);
+    expect(screen.getAllByText('Taslak').length).toBeGreaterThan(0);
+    await kmKayitIslemi('Düzenle');
     fireEvent.change(await screen.findByLabelText(/^Alan \/ bölüm/), { target: { value: 'ORN bölüm' } });
     kaydet();
     await waitFor(() => { expect(s.govde('frm', 'f1')).toMatchObject({ durum: 'Onay bekliyor', bolum: 'ORN bölüm' }); });
@@ -396,8 +395,8 @@ describe('K20 onayı geri alınan form', () => {
 
   it('onaylayanın adı, sunucu yazar yazmaz kendi ekranında görünür', async () => {
     const s = surumluSunucu({ frm: [kapananKayit] }, (_k, g) => (g.durum === 'Onaylandı' ? { onaylayan: 'ORN Onaylayan' } : {}));
-    kur('formlar', {}, s);
-    await satirDugmesi('ORN Dolduran', /^Onayla/);
+    kur('kayitlar?ac=f1', {}, s);
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
     fireEvent.click((await pencerede('KF-08 onayı')).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('ORN Onaylayan')).toBeTruthy();
   });

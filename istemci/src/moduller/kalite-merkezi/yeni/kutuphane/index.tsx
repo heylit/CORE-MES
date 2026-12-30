@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Dugme, Girdi, SayfaBasligi, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { sadelestir } from '../../../../ortak/veri/arama-metni.ts';
 import { AcikKayit } from '../AcikKayit.tsx';
 import { AdimliForm, type FormVerisi, type KmAlan } from '../AdimliForm.tsx';
-import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { Bayrak } from '../tipler.ts';
 import { useKmKomutu } from '../veri.ts';
 import { TEKNIK_KUTUPHANE } from './teklib.ts';
@@ -20,7 +20,6 @@ export const BAYRAK_ALANLARI: readonly KmAlan[] = [
   { k: 'kanal', etiket: 'Ölçüm kanalı', tur: 'secim', secenekler: ['', 'CMM', 'Manuel', 'Görsel'], genis: 'yarim', ipucu: 'Boş: otomatik karar' },
 ];
 
-export const TeknikKutuphaneSayaci: KmSayaci = null;
 
 export function Isaretler({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetki'>) {
   const komut = useKmKomutu();
@@ -122,5 +121,3 @@ export function Isaretler({ veri, yetki }: Pick<EkranOzellikleri, 'veri' | 'yetk
     </div>
   );
 }
-
-export const TeknikKutuphane = (ozellikler: EkranOzellikleri) => <><SayfaBasligi baslik="Teknik kütüphane" simge="layers" /><Isaretler {...ozellikler} /></>;

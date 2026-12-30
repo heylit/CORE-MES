@@ -159,11 +159,13 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
     else onizle(`${b.no} talep formu`, `VIR_${b.no}`, <VirBelgesi veri={veri} v={b.kayit as Vir} />);
   };
   const ana = belgeler[0]!;
+  // Kişi, soruyu gördüğü kaydı siler; soru dururken kayıt değişirse silme reddedilir.
+  const silinecek = useRef(ana);
   const tekYazma = async (is: () => Promise<unknown>, neden: string) => {
     onaydaYaz(true);
     try { await is(); return true; } catch (e) { bildir('hata', hataIletisi(e, neden)); return false; } finally { onaydaYaz(false); onayYaz(null); }
   };
-  const sil = async () => { if (await tekYazma(() => komut.sil(ana.kol as KmKoleksiyonu, ana.kayit), 'Kayıt silinemedi.')) { bildir('tamam', 'Kayıt silindi'); kapat(); } };
+  const sil = async () => { if (await tekYazma(() => komut.sil(silinecek.current.kol as KmKoleksiyonu, silinecek.current.kayit), 'Kayıt silinemedi.')) { bildir('tamam', 'Kayıt silindi'); kapat(); } };
 
   const bagliVar = n !== null && o.dofler.length + o.virler.length > 0;
   const geriCekilen = o.virler.filter((v) => virDurumu(v) === 'Müşteride');
@@ -177,7 +179,7 @@ export function KayitPenceresi({ veri, yetki, o, kapat }: { veri: KmVerisi; yetk
       sec: () => { sor(() => { void tekYazma(() => komut.kaydet('vir', { ...v, durum: VIR_TASLAK, gonderim: '' }), 'Talep geri çekilemedi.'); }); },
     })) : []),
     ...(n && !kapandiMi(n) && yetki.kapat && !kararsizMi(n) && suren.length > 0 ? [{ anahtar: 'kapat', baslik: 'Uygunsuzluğu kapat', simge: 'check' as const, sec: () => { sor(() => { onayYaz('kapat'); }); } }] : []),
-    ...(yetki.silebilir(ana.kol) ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, ...(bagliVar ? { pasif: true, pasifNedeni: 'Bağlı DÖF ya da müşteri onayı var; silinemez, kapatın.' } : {}), sec: () => { onayYaz('sil'); } }] : []),
+    ...(yetki.silebilir(ana.kol) ? [{ anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const, ...(bagliVar ? { pasif: true, pasifNedeni: 'Bağlı DÖF ya da müşteri onayı var; silinemez, kapatın.' } : {}), sec: () => { silinecek.current = ana; onayYaz('sil'); } }] : []),
   ];
 
   const p: AdimOzellikleri = { veri, yetki, komut, o, ncrYaz };

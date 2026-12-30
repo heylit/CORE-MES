@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { kirliAdlar } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
-import { kayitYazmalari, kmAc, kmAdresi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, kmAdresi, kmGit, kmKayitIslemi, MUAYENECI, MUHENDIS, YONETICI } from '../test-ortak.tsx';
 import { formListesi, terminalFormlari } from './sablonlar.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -11,76 +11,75 @@ const kayit = (durum: string, ek: Record<string, unknown> = {}) => ({
 });
 const DEGISMIS = { _id: 't1', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Bölüm\n? Madde' };
 
-const kart = async (kod: string) => within((await screen.findByText(kod, { selector: '.tc-km3-kart-ust span' })).closest('article') as HTMLElement);
-const satir = async () => within((await screen.findByText('Deneme Dolduran')).closest('tr') as HTMLElement);
+// Form, Kayıtlar > Yeni > "Form doldur"dan seçilir; boş yazdırma ve tasarım satırının menüsündedir.
+const secici = async () => {
+  if (screen.queryByRole('dialog', { name: 'Form doldur' }) === null) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Form doldur' }));
+  }
+  return within(await screen.findByRole('dialog', { name: 'Form doldur' }));
+};
+const kart = async (kod: string) => within((await secici()).getByText(kod === 'KF-08' ? kod : new RegExp(`^${kod}( ·|$)`), { selector: 'small' }).closest('li') as HTMLElement);
+const islemler = async (kod: string) => {
+  fireEvent.click((await kart(kod)).getByRole('button', { name: /işlemleri$/ }));
+  return (await screen.findAllByRole('menuitem')).map((m) => m.textContent);
+};
+const islem = async (kod: string, ad: string) => { await islemler(kod); fireEvent.click(screen.getByRole('menuitem', { name: ad })); };
+const doldur = async (kod: string) => { fireEvent.click((await kart(kod)).getAllByRole('button')[0]!); };
+const kayitIslemleri = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Kayıt işlemleri' }));
+  return (await screen.findAllByRole('menuitem')).map((m) => m.textContent);
+};
 const govde = (y: { govde: unknown }) => JSON.stringify(y.govde);
 
 describe('Formlar yetkileri', () => {
   it('mühendis form tasarlar, doldurur ve şablonu düzenler', async () => {
-    kmAc('formlar', MUHENDIS);
-    expect(await screen.findByRole('button', { name: /Yeni form tasarla/ })).toBeTruthy();
-    const k = await kart('KF-08');
-    expect(k.getByRole('button', { name: /Doldur/ })).toBeTruthy();
-    expect(k.getByRole('button', { name: /Düzenle/ })).toBeTruthy();
+    kmAc('kayitlar', MUHENDIS);
+    expect((await secici()).getByRole('button', { name: /Yeni form tasarla/ })).toBeTruthy();
+    expect(await islemler('KF-08')).toEqual(['Boş form yazdır', 'Formu düzenle']);
   });
 
   it('muayeneci doldurur ama şablon tasarlayamaz (229 a)', async () => {
-    kmAc('formlar', MUAYENECI);
-    const k = await kart('KF-08');
-    expect(k.getByRole('button', { name: /Doldur/ })).toBeTruthy();
-    expect(k.queryByRole('button', { name: /Düzenle/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Yeni form tasarla/ })).toBeNull();
-  });
-
-  it('yalnız okuyan yalnız boş form yazdırır', async () => {
-    kmAc('formlar', OKUYAN);
-    const k = await kart('KF-08');
-    expect(k.queryByRole('button', { name: /Doldur/ })).toBeNull();
-    expect(k.getByRole('button', { name: /Boş form/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Yeni form tasarla/ })).toBeNull();
+    kmAc('kayitlar', MUAYENECI);
+    expect((await secici()).queryByRole('button', { name: /Yeni form tasarla/ })).toBeNull();
+    expect(await islemler('KF-08')).toEqual(['Boş form yazdır']);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await doldur('KF-08');
+    expect(await screen.findByRole('button', { name: 'Taslak kaydet' })).toBeTruthy();
   });
 
   it('varsayılana dönme mühendis ve yöneticide, muayenecide yok (260 a)', async () => {
-    kmAc('formlar', MUHENDIS, { tpl: [DEGISMIS] });
-    expect((await kart('KF-08')).getByRole('button', { name: /Varsayılana dön/ })).toBeTruthy();
-    cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', YONETICI, { tpl: [DEGISMIS] });
-    expect((await kart('KF-08')).getByRole('button', { name: /Varsayılana dön/ })).toBeTruthy();
-    cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUAYENECI, { tpl: [DEGISMIS] });
-    expect((await kart('KF-08')).queryByRole('button', { name: /Varsayılana dön/ })).toBeNull();
+    for (const [kisi, doner] of [[MUHENDIS, true], [YONETICI, true], [MUAYENECI, false]] as const) {
+      kmAc('kayitlar', kisi, { tpl: [DEGISMIS] });
+      expect((await islemler('KF-08')).includes('Varsayılana dön')).toBe(doner);
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 
   it('onay bekleyen kaydı yalnız mühendis onaylar', async () => {
-    kmAc('formlar', MUAYENECI, { frm: [kayit('Onay bekliyor')] });
-    expect((await satir()).queryByRole('button', { name: /^Onayla/ })).toBeNull();
-    cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUHENDIS, { frm: [kayit('Onay bekliyor')] });
-    expect((await satir()).getByRole('button', { name: /^Onayla/ })).toBeTruthy();
+    for (const [kisi, onaylar] of [[MUAYENECI, false], [MUHENDIS, true]] as const) {
+      kmAc('kayitlar?ac=f1', kisi, { frm: [kayit('Onay bekliyor')] });
+      await screen.findByRole('button', { name: 'Formu göster' });
+      expect(screen.queryByRole('button', { name: 'Onayla' }) !== null).toBe(onaylar);
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 
   it('onaylı kayıt düzenlenmez; onayı yalnız mühendis geri alır, silme yalnız yöneticide', async () => {
-    kmAc('formlar', MUAYENECI, { frm: [kayit('Onaylandı')] });
-    let s = await satir();
-    expect(s.queryByRole('button', { name: /Düzenle/ })).toBeNull();
-    expect(s.queryByRole('button', { name: /Onayı geri al/ })).toBeNull();
-    expect(s.queryByRole('button', { name: /Sil/ })).toBeNull();
-    cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUHENDIS, { frm: [kayit('Onaylandı')] });
-    s = await satir();
-    expect(s.getByRole('button', { name: /Onayı geri al/ })).toBeTruthy();
-    expect(s.queryByRole('button', { name: /Sil/ })).toBeNull();
-    cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', YONETICI, { frm: [kayit('Onaylandı')] });
-    expect((await satir()).getByRole('button', { name: /Sil/ })).toBeTruthy();
+    const GECMIS = 'Geçmiş: kim, neyi değiştirdi';
+    for (const [kisi, olan] of [[MUAYENECI, [GECMIS]], [MUHENDIS, ['Onayı geri al', GECMIS]], [YONETICI, ['Onayı geri al', GECMIS, 'Sil']]] as const) {
+      kmAc('kayitlar?ac=f1', kisi, { frm: [kayit('Onaylandı')] });
+      expect(await kayitIslemleri()).toEqual(olan);
+      cleanup(); vi.unstubAllGlobals();
+    }
   });
 });
 
 describe('Form kayıtları', () => {
   it('onaylama onaylayanı göndermez, durumu Onaylandı yapar', async () => {
-    const { yazmalar } = kmAc('formlar', MUHENDIS, { frm: [kayit('Onay bekliyor', { onaylayan: 'Sahte', onayTarih: '2026-01-01' })] });
-    fireEvent.click((await satir()).getByRole('button', { name: /^Onayla/ }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kaydet' }));
+    const { yazmalar } = kmAc('kayitlar?ac=f1', MUHENDIS, { frm: [kayit('Onay bekliyor', { onaylayan: 'Sahte', onayTarih: '2026-01-01' })] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'KF-08 onayı' })).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(1));
     const g = govde(kayitYazmalari(yazmalar, 'frm')[0]!);
     expect(g).toContain('"durum":"Onaylandı"');
@@ -89,20 +88,20 @@ describe('Form kayıtları', () => {
   });
 
   it('yanıtsız maddesi olan taslak onaya gönderilmez, tam olan gönderilir', async () => {
-    const { yazmalar } = kmAc('formlar', MUAYENECI, { frm: [kayit('Taslak', { liste: { '1_0': '' } })] });
-    fireEvent.click((await satir()).getByRole('button', { name: /Onaya gönder/ }));
+    const { yazmalar } = kmAc('kayitlar?ac=f1', MUAYENECI, { frm: [kayit('Taslak', { liste: { '1_0': '' } })] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder' }));
     expect(await screen.findByText(/yanıtlanmamış/)).toBeTruthy();
     expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(0);
     cleanup(); vi.unstubAllGlobals();
-    const ikinci = kmAc('formlar', MUAYENECI, { frm: [kayit('Taslak')] });
-    fireEvent.click((await satir()).getByRole('button', { name: /Onaya gönder/ }));
+    const ikinci = kmAc('kayitlar?ac=f1', MUAYENECI, { frm: [kayit('Taslak')] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => expect(kayitYazmalari(ikinci.yazmalar, 'frm')).toHaveLength(1));
     expect(govde(kayitYazmalari(ikinci.yazmalar, 'frm')[0]!)).toContain('"durum":"Onay bekliyor"');
   });
 
   it('doldurulan form dolduranla taslak olarak kaydedilir', async () => {
-    const { yazmalar } = kmAc('formlar', MUAYENECI);
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    const { yazmalar } = kmAc('kayitlar', MUAYENECI);
+    await doldur('KF-08');
     fireEvent.change(await screen.findByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
     fireEvent.click(screen.getByRole('button', { name: 'Taslak kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(1));
@@ -113,8 +112,8 @@ describe('Form kayıtları', () => {
   });
 
   it('4060 a: form bütün adımlar açık akışta açılır; maddeler eksikken onaya gönderilmez, tamamlanınca gönderilir', async () => {
-    const { yazmalar } = kmAc('formlar', MUAYENECI);
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    const { yazmalar } = kmAc('kayitlar', MUAYENECI);
+    await doldur('KF-08');
     expect(await screen.findByRole('button', { name: 'Tek tek sor' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Üretimden' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
@@ -133,10 +132,10 @@ describe('Form kayıtları', () => {
 
   it('4060 a: iş emri seçilince şablonun parça ve müşteri alanları dolar, parça adedi dolmaz; kayda emir ve parça no yazılır', async () => {
     const sablon = { _id: 't2', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nParça no\nParça adı\nParça adedi | sayı\nMüşteri\nMüşteri şikayet no' };
-    const { yazmalar } = kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
+    const { yazmalar } = kmAc('kayitlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
       { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
     ] });
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    await doldur('KF-08');
     fireEvent.change(await screen.findByLabelText(/Dolduran/), { target: { value: 'Deneme Muayeneci' } });
     await waitFor(() => expect(document.querySelector('datalist option[value="ORN-MS-4"]')).toBeTruthy());
     fireEvent.change(within(screen.getByRole('region', { name: 'Üretimden' })).getByLabelText(/İş emri/), { target: { value: 'ORN-MS-4' } });
@@ -156,10 +155,10 @@ describe('Form kayıtları', () => {
 
   it('4087-2: büyük harfli ve İ\'li etiketler emirden dolar; müşteri talebi ve notu müşteri adıyla dolmaz', async () => {
     const sablon = { _id: 't3', kod: 'KF-08', ad: 'FOD kontrol listesi', rev: '01', yurur: '2026-10-01', dsl: '# Parça\nPARÇA NO\nParça İsmi\nMÜŞTERİ\nMüşteri talebi\nMüşteri notu' };
-    kmAc('formlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
+    kmAc('kayitlar', MUAYENECI, { tpl: [sablon] }, { emirler: [
       { kimlik: 'ms-4', no: 'ORN-MS-4', tip: 'Müşteri siparişi', acik: true, malzemeNo: null, parcaNo: 'ORN-P-7', parcaAdi: 'ORN mil', miktar: 12, termin: null, firmaId: 8, firmaAd: 'ORN-MUSTERI' },
     ] });
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Doldur/ }));
+    await doldur('KF-08');
     await waitFor(() => expect(document.querySelector('datalist option[value="ORN-MS-4"]')).toBeTruthy());
     fireEvent.change(within(screen.getByRole('region', { name: 'Üretimden' })).getByLabelText(/İş emri/), { target: { value: 'ORN-MS-4' } });
     const deger = (r: RegExp) => (screen.getByLabelText(r) as HTMLInputElement).value;
@@ -171,8 +170,8 @@ describe('Form kayıtları', () => {
   });
 
   it('bağlı form Doldur ile kendi modülünde yeni kayıt açar', async () => {
-    kmAc('formlar', MUHENDIS);
-    fireEvent.click((await kart('KF-01')).getByRole('button', { name: /Doldur/ }));
+    kmAc('kayitlar', MUHENDIS);
+    await doldur('KF-01');
     expect(await screen.findByRole('dialog', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
   });
 });
@@ -180,32 +179,19 @@ describe('Form kayıtları', () => {
 describe('Bilgisi kayıttan dolan formlar (4877 D5)', () => {
   const YERLER = { 'KF-10': 'Değişiklik Yönetimi', 'KF-13': 'Uygunsuzluk kaydının kararı', 'KF-19': 'Etiket Merkezi', 'KF-20': 'Üretim emirleri, uygunluk belgesi', 'KF-21': 'Proses, kontrol planı' };
 
-  it('beş formda Doldur yok; kart bilginin bugünkü yerini söyler, sayfayı açabilen kişiye bağlantı verir', async () => {
-    kmAc('formlar', { ...YONETICI, kullanici: { ...YONETICI.kullanici, islemler: [...YONETICI.kullanici.islemler, 'sayfa.kalite-merkezi', 'sayfa.proses'] } });
+  it('beş form listede durur ama açılmaz; satır bilginin bugünkü yerini söyler', async () => {
+    kmAc('kayitlar', YONETICI);
     for (const [kod, yer] of Object.entries(YERLER)) {
       const k = await kart(kod);
       expect(k.queryByRole('button')).toBeNull();
       expect(k.getByText('kapandı')).toBeTruthy();
       expect(k.getByText(new RegExp(yer))).toBeTruthy();
     }
-    expect((await kart('KF-21')).getByRole('link', { name: YERLER['KF-21'] }).getAttribute('href')).toBe('/proses/kontrol-plani');
-    const k19 = await kart('KF-19');
-    expect(k19.getByText('Etiket: Etiket Merkezi')).toBeTruthy();
-    expect(k19.getByText('Karar: gelen malzemede Giriş kontrolü, hatalı parçada Hatalı parçalar, ötekilerde Uygunsuzluklar')).toBeTruthy();
-    expect(k19.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/kalite-merkezi/giris-kontrolu', '/kalite-merkezi/hatali-parcalar', '/kalite-merkezi/uygunsuzluklar']);
-    expect((await kart('KF-08')).getByRole('button', { name: /Doldur/ })).toBeTruthy();
-  });
-
-  it('5412: KF-19 kartındaki karar bağlantısı yalnız o sayfayı açabilene verilir; yerlerin adı herkese yazılır', async () => {
-    kmAc('formlar', OKUYAN);
-    const k = await kart('KF-19');
-    expect(k.getAllByRole('link').map((a) => a.textContent)).toEqual(['Uygunsuzluklar']);
-    expect(k.getByText(/hatalı parçada Hatalı parçalar/)).toBeTruthy();
   });
 
   it('eskiden doldurulmuş kaydı listede kalır ve açılır; terminalde önerilmez', async () => {
-    kmAc('formlar', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10', ad: 'Eski kayıt' })] });
-    expect((await satir()).getByText(/KF-10/)).toBeTruthy();
+    kmAc('kayitlar?ac=f1', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10', ad: 'Eski kayıt' })] });
+    expect(await screen.findByRole('dialog', { name: 'Form · KF-10' })).toBeTruthy();
     const kodlar = terminalFormlari(formListesi([{ _id: 't2', kod: 'KF-10', ad: 'Deneme', rev: '01', dsl: '# Bölüm\n? Madde', terminal: true }, { ...DEGISMIS, terminal: true }], undefined)).map((f) => f.kod);
     expect(kodlar).toEqual(['KF-08']);
   });
@@ -224,10 +210,10 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
   const cevap = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
   const ac = (kayitlar: Record<string, unknown>[], coz: () => Response | Promise<Response>) => {
     const istekler: string[] = [];
-    const s = kmAc('formlar', MUHENDIS, { frm: kayitlar }, { uc: (y, yol) => { if (!yol.startsWith('/stok/')) return null; istekler.push(`${y} ${decodeURIComponent(yol)}`); return coz(); } });
+    const s = kmAc('kayitlar?ac=e1', MUHENDIS, { frm: kayitlar }, { uc: (y, yol) => { if (!yol.startsWith('/stok/')) return null; istekler.push(`${y} ${decodeURIComponent(yol)}`); return coz(); } });
     return { ...s, istekler };
   };
-  const goruntule = async () => { fireEvent.click((await satir()).getByRole('button', { name: /Görüntüle/ })); return within(await screen.findByRole('region', { name: 'Stokta şimdi' })); };
+  const goruntule = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Formu göster' })); return within(await screen.findByRole('region', { name: 'Stokta şimdi' })); };
   const belgeler = () => [...document.querySelectorAll('.tc-km-onizleme, .tc-km-baski')].map((e) => e.textContent ?? '');
 
   it.each([['etiket', ESKI], ['normal form', { ...ESKI, etiket: false }], ['soru-cevap', DSLSIZ]])('%s biçiminde seçim "Formda yazılan" diye anılır, stoktaki durum üstünde ayrı durur', async (_ad, k) => {
@@ -255,7 +241,7 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     expect(belgeler()[0]).not.toContain('Tamamlandı');
     cleanup(); vi.unstubAllGlobals();
     const { istekler } = ac([{ ...ESKI, kod: 'ORN-F1' }], () => cevap(LOT));
-    fireEvent.click((await satir()).getByRole('button', { name: /Görüntüle/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Formu göster' }));
     await waitFor(() => expect(document.querySelector('.tc-km-onizleme .tag-st')?.textContent).toBe('KABUL'));
     expect(belgeler()[0]).not.toMatch(/Formda yazılan|Eski kayıt/);
     expect(screen.queryByRole('region', { name: 'Stokta şimdi' })).toBeNull();
@@ -297,7 +283,7 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     let n = 0;
     const { istekler } = ac([ESKI], () => (n++ === 0 ? cevap(LOT) : cevap({ ...LOT, bakiyeler: [{ id: 3, kaliteDurumu: 'red', miktar: '40.000' }] })));
     expect(await (await goruntule()).findAllByRole('listitem')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Stokta şimdi' }).closest('[role="dialog"]') as HTMLElement).getByRole('button', { name: 'Kapat' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Stokta şimdi' })).toBeNull());
     const stok = await goruntule();
     expect((await stok.findAllByRole('listitem')).map((l) => l.textContent)).toEqual(['RED40 adet']);
@@ -340,7 +326,8 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
     const { istekler } = ac([ESKI, { ...ESKI, _id: 'e2', dolduran: 'Deneme İkinci', veri: { '0_0': 'RET', '0_1': 'ORN-1' } }], () => new Promise<Response>((t) => { bekleyen.push(t); }));
     await goruntule();
     await waitFor(() => expect(bekleyen).toHaveLength(1));
-    fireEvent.click(within(screen.getByText('Deneme İkinci').closest('tr') as HTMLElement).getByRole('button', { name: /Görüntüle/ }));
+kmGit('kayitlar?ac=e2');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Form · KF-19' })).getByRole('button', { name: 'Formu göster' }));
     const stok = within(screen.getByRole('region', { name: 'Stokta şimdi' }));
     expect(stok.getByText("Kayıtta lot no yazmıyor; parça no ile Stok'ta arayın")).toBeTruthy();
     bekleyen[0]!(cevap(LOT));
@@ -350,23 +337,24 @@ describe('Eski ürün durum etiketi stoktaki durumu gösterir (5412)', () => {
   });
 
   it('onayı geri alma penceresi içeriğin değişmeyeceğini söyler; öteki formda düzenlenebileceğini', async () => {
-    kmAc('formlar', MUHENDIS, { frm: [{ ...ESKI, durum: 'Onaylandı' }] });
-    fireEvent.click((await satir()).getByRole('button', { name: /Onayı geri al/ }));
+    kmAc('kayitlar?ac=e1', MUHENDIS, { frm: [{ ...ESKI, durum: 'Onaylandı' }] });
+    await kmKayitIslemi('Onayı geri al');
     expect(await screen.findByText(/^Form taslağa döner; içeriği değişmez, olduğu gibi yeniden onaya gönderilir\. Onayı geri alan/)).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUHENDIS, { frm: [kayit('Onaylandı')] });
-    fireEvent.click((await satir()).getByRole('button', { name: /Onayı geri al/ }));
+    kmAc('kayitlar?ac=f1', MUHENDIS, { frm: [kayit('Onaylandı')] });
+    await kmKayitIslemi('Onayı geri al');
     expect(await screen.findByText(/^Form taslağa döner ve yeniden düzenlenebilir\./)).toBeTruthy();
   });
 
   it('listede Düzenle yoktur, öteki kapanan formda vardır; yanıtsız maddesi olsa da olduğu gibi onaya gider', async () => {
-    const { yazmalar } = kmAc('formlar', MUHENDIS, { frm: [{ ...ESKI, liste: { '1_0': '' } }] });
-    expect((await satir()).queryByRole('button', { name: /Düzenle/ })).toBeNull();
-    fireEvent.click((await satir()).getByRole('button', { name: /Onaya gönder/ }));
+    const { yazmalar } = kmAc('kayitlar?ac=e1', MUHENDIS, { frm: [{ ...ESKI, liste: { '1_0': '' } }] });
+    expect(await kayitIslemleri()).not.toContain('Düzenle');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'frm')).toHaveLength(1));
     cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10' })] });
-    expect((await satir()).getByRole('button', { name: /Düzenle/ })).toBeTruthy();
+    kmAc('kayitlar?ac=f1', MUHENDIS, { frm: [kayit('Taslak', { kod: 'KF-10' })] });
+    expect(await kayitIslemleri()).toContain('Düzenle');
   });
 });
 
@@ -384,30 +372,32 @@ describe('Ürün durum etiketi Etiket Merkezi\'nden (1288, 1548)', () => {
   };
 
   it('etiket formunun kaydı lotun stok satırlarını Etiket Merkezi\'nde kalite durum etiketi olarak açar', async () => {
-    const { fetch } = kmAc('formlar', ETIKETCI, { frm: [ETIKET] });
+    const { fetch } = kmAc('kayitlar?ac=e1', ETIKETCI, { frm: [ETIKET] });
     lotCoz(fetch, [31, 32]);
-    fireEvent.click((await satir()).getByRole('button', { name: /Etiket Merkezi'nde bas/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Etiket Merkezi'nde bas/ }));
     await waitFor(() => expect(kmAdresi()).toBe('/etiket-merkezi'));
     expect(fetch.mock.calls.some(([a]) => String(a).includes(`/stok/kod-coz?kod=${encodeURIComponent('LOT:LT-000040')}`))).toBe(true);
   });
 
   it('stokta olmayan lot için bilgi verir, sayfa değişmez; Etiket Merkezi\'ni açamayan ve lotsuz kayıtta düğme yok', async () => {
-    const { fetch } = kmAc('formlar', ETIKETCI, { frm: [ETIKET] });
+    const { fetch } = kmAc('kayitlar?ac=e1', ETIKETCI, { frm: [ETIKET] });
     lotCoz(fetch, []);
-    fireEvent.click((await satir()).getByRole('button', { name: /Etiket Merkezi'nde bas/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Etiket Merkezi'nde bas/ }));
     expect(await screen.findByText(/LT-000040 stokta yok/)).toBeTruthy();
-    expect(kmAdresi()).toBe('/kalite-merkezi/formlar');
+    expect(kmAdresi()).toBe('/kalite-merkezi/kayitlar');
     cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', MUHENDIS, { frm: [ETIKET] });
-    expect((await satir()).queryByRole('button', { name: /Etiket Merkezi'nde bas/ })).toBeNull();
+    kmAc('kayitlar?ac=e1', MUHENDIS, { frm: [ETIKET] });
+    await screen.findByRole('button', { name: 'Formu göster' });
+    expect(screen.queryByRole('button', { name: /Etiket Merkezi'nde bas/ })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
-    kmAc('formlar', ETIKETCI, { frm: [{ ...ETIKET, veri: { '0_0': 'RET' } }] });
-    expect((await satir()).queryByRole('button', { name: /Etiket Merkezi'nde bas/ })).toBeNull();
+    kmAc('kayitlar?ac=e1', ETIKETCI, { frm: [{ ...ETIKET, veri: { '0_0': 'RET' } }] });
+    await screen.findByRole('button', { name: 'Formu göster' });
+    expect(screen.queryByRole('button', { name: /Etiket Merkezi'nde bas/ })).toBeNull();
   });
 
   it('2196: "Terminalde doldurulur" işareti şablonla kaydedilir; işaretsiz eski şablon terminale düşmez', async () => {
-    const { yazmalar } = kmAc('formlar', MUHENDIS, { tpl: [DEGISMIS] });
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Düzenle/ }));
+    const { yazmalar } = kmAc('kayitlar', MUHENDIS, { tpl: [DEGISMIS] });
+    await islem('KF-08', 'Formu düzenle');
     const kutu = await screen.findByLabelText('Terminalde doldurulur');
     expect((kutu as HTMLInputElement).checked).toBe(false);
     expect(kirliAdlar()).toEqual([]);
@@ -423,18 +413,18 @@ describe('Ürün durum etiketi Etiket Merkezi\'nden (1288, 1548)', () => {
   });
 
   it('3118: GKK şablonunun boş formu ve tasarımcı önizlemesi ekrandaki gibi Uygun / Uygun değil / Bakılmadı başlıklarıyla basılır', async () => {
-    kmAc('formlar', MUHENDIS);
-    fireEvent.click((await kart('GKK-01')).getByRole('button', { name: /Boş form/ }));
+    kmAc('kayitlar', MUHENDIS);
+    await islem('GKK-01', 'Boş form yazdır');
     const basliklar = async () => (await screen.findAllByRole('columnheader')).map((h) => h.textContent);
     expect(await basliklar()).toEqual(expect.arrayContaining(['Uygun', 'Uygun değil', 'Bakılmadı']));
     expect(await basliklar()).not.toContain('UD');
     cleanup();
-    kmAc('formlar', MUHENDIS);
-    fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Boş form/ }));
+    kmAc('kayitlar', MUHENDIS);
+    await islem('KF-08', 'Boş form yazdır');
     expect(await basliklar()).toEqual(expect.arrayContaining(['Evet', 'Hayır', 'UD']));
     cleanup();
-    kmAc('formlar', MUHENDIS);
-    fireEvent.click((await kart('GKK-02')).getByRole('button', { name: /Düzenle/ }));
+    kmAc('kayitlar', MUHENDIS);
+    await islem('GKK-02', 'Formu düzenle');
     expect(await screen.findByRole('group', { name: 'Hangi kart türlerinde açılır' })).toBeTruthy();
     expect(await basliklar()).toEqual(expect.arrayContaining(['Uygun', 'Uygun değil', 'Bakılmadı']));
     expect(await basliklar()).not.toContain('Evet');

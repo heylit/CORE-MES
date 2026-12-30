@@ -3,14 +3,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MUAYENE_YAPAN_ADLARI } from '#paylasilan/kaynakta-muayene.ts';
 import { HATALI_KURUL_BIRIM_ADLARI } from '#paylasilan/sozlesme/hatali-kurul-sabitleri.ts';
-import { Dugme, EksikKaynaklar, gelmeyenKaynaklar, alinamayanKaynaklar, Kart, Menu, useBildirim, type EkranKaynagi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { Bant, Dugme, EksikKaynaklar, gelmeyenKaynaklar, alinamayanKaynaklar, Kart, Menu, useBildirim, type EkranKaynagi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useAdresAramasi } from '../../../../ortak/veri/adres-aramasi.ts';
+import { useBakilacakIsVar } from '../../../../ortak/arayuz/bakilacak-isler-yuvasi.tsx';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { ilkParcaOlcuOzeti, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER } from '../../ilk-parca-olcusu.ts';
 import { HataliKarari } from '../hatali/HataliKarari.tsx';
 import { HATALI_ANAHTARI, KARAR_ADI } from '../hatali/ortak.ts';
 import { AkisSaglayici, BitisSatiri, type Bitis, type IsSirasi, type PanelAkisi } from '../is-akisi.tsx';
-import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
+import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
+import { useKmKomutu } from '../veri.ts';
 import { FasonKarari } from '../giris/FasonKarari.tsx';
 import { varsayilanAql } from '../aql.ts';
 import { GkkFormu } from '../giris/GkkFormu.tsx';
@@ -84,6 +87,8 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
   const cevaplar = useCevapBekleyenler();
   const ayirmalar = useAyirmalar(yetki.onayla);
   const kurullar = useKurullar();
+  const bakilacak = useBakilacakIsVar(yetki.oku);
+  const komut = useKmKomutu();
   const hatali = useHataliBekleyenler(yetki.onayla);
   const giris = useGirisBekleyenler(yetki.onayla);
   const kalemler = useMemo(() => isKalemleri({
@@ -96,6 +101,13 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
   const uygula = (e: GorevEylemi) => {
     if (e.tur === 'yol') void gezin(e.yol);
     else if (e.tur === 'gorunum') git(e.gorunum, e.gecis);
+  };
+  const muayeneSil = (kimlik: string | undefined, kapat: () => void) => {
+    const i = kimlik === undefined || !yetki.silebilir('insp') ? undefined : veri.insp.find((x) => x._id === kimlik);
+    if (i === undefined) return undefined;
+    return async () => {
+      try { await komut.sil('insp', i); bildir('tamam', 'Kayıt silindi'); kapat(); } catch (e) { bildir('hata', hataIletisi(e, 'Kayıt silinemedi.')); }
+    };
   };
   const olayPenceresi = (kimlik: string, kapat: () => void) => {
     const o = olayBul(olaylar, kimlik);
@@ -167,8 +179,8 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
       return {
         ...BOS, anahtar: `g:${g.kimlik}`, kategori: g.kategori, konu: g.konu, alt: g.olay === undefined ? null : bos(g.kayit), ayrinti: bos(`${g.kayit ?? ''} ${g.alt}`), parcaNo: bos(g.parca), parcaAd: bos(g.parcaAd), lot: bos(g.lot), miktar: bos(g.miktar), kimde: bos(g.kisi),
         termin: g.termin ?? null, beklemeMs: g.bekleyenGun === undefined ? null : g.bekleyenGun * GUN_MS, yalnizGun: true,
-        ...(e.tur === 'formOnayi' ? { panel: (a) => <FormOnayi kayit={e.kayit} formuAc={() => { git('formlar', { ac: e.kayit._id }); }} {...a} /> }
-          : { yerinde: (kapat) => (g.olay === undefined ? <GorevPaneli gorev={g} yap={() => { uygula(e); }} kapat={kapat} /> : olayPenceresi(g.olay, kapat)) }),
+        ...(e.tur === 'formOnayi' ? { panel: (a) => <FormOnayi kayit={e.kayit} formuAc={() => { git('kayitlar', { ac: e.kayit._id }); }} {...a} /> }
+          : { yerinde: (kapat) => (g.olay === undefined ? <GorevPaneli gorev={g} yap={() => { uygula(e); }} sil={muayeneSil(g.muayene, kapat)} kapat={kapat} /> : olayPenceresi(g.olay, kapat)) }),
       };
     }),
   ], bugunGunu());
@@ -236,17 +248,23 @@ export function Bugun({ veri, yetki, git }: EkranOzellikleri) {
     { anahtar: 'lot', baslik: 'Lot kabul', simge: 'scan', sec: yeni('lot') },
     { anahtar: 'belge', baslik: 'Belge yükle', simge: 'upload', sec: yeni('belge') },
     { anahtar: 'form', baslik: 'Form doldur', simge: 'edit', sec: yeni('form-sec') },
-    { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'cube', sec: () => { void gezin(STUDYO_YOLU); } },
+    { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'cube', sec: () => { git('parcalar', { ac: YENI_KAYIT, on: { tur: 'resim' } }); } },
   ];
 
   return (
     <div className="tc-km-u tc-km1-bugun">
-      <Kart baslik="Kalite işleri" sag={yetki.yaz ? (
-        <span className="tc-km-u-sira"><Menu etiket="Yeni kayıt" metin="Yeni" simge="plus" ogeler={yeniler} /><Dugme tur="birincil" onClick={() => { bildirimYaz(true); }}>Uygunsuzluk bildir</Dugme></span>
+      <Kart baslik="Kalite işleri" sag={yetki.yaz || bakilacak.isVar ? (
+        <span className="tc-km-u-sira">
+          {/* Bilgi listeden sonra gelir: başlık satırında durur ki listeyi aşağı itmesin. */}
+          {bakilacak.isVar && <Dugme simge="alert" onClick={() => { git('bakilacak-isler'); }}>Bakılacak işler</Dugme>}
+          {yetki.yaz && <><Menu etiket="Yeni kayıt" metin="Yeni" simge="plus" ogeler={yeniler} /><Dugme tur="birincil" onClick={() => { bildirimYaz(true); }}>Uygunsuzluk bildir</Dugme></>}
+        </span>
       ) : undefined}>
         {kalanIs && <BitisSatiri b={kalanIs} />}
+        {bakilacak.isVar && bakilacak.alinamadi && <Bant ton="hata">Bakılacak işler listesi alınamadı.</Bant>}
         <EksikKaynaklar kaynaklar={kaynaklar} etkisi="Listede bekleyen iş eksik olabilir." />
-        <IsListesi satirlar={satirlar} bilinmeyen={bilinmeyen} durum={alinamayan ? 'alinamadi' : gelmeyen.size > 0 ? 'bekliyor' : 'tamam'} suzgec={suzgec} suzgecYaz={suzgecYaz} ara={ara} araYaz={araYaz} gorunen={gorunen} ac={ac} />
+        <IsListesi satirlar={satirlar} bilinmeyen={bilinmeyen} durum={alinamayan ? 'alinamadi' : gelmeyen.size > 0 ? 'bekliyor' : 'tamam'} suzgec={suzgec} suzgecYaz={suzgecYaz} ara={ara} araYaz={araYaz} gorunen={gorunen} ac={ac}
+          menuEki={yetki.onayla ? [{ anahtar: 'hatali', baslik: 'Hatalı parçalar listesi', simge: 'alert', sec: () => { git('hatali-parcalar'); } }] : []} />
       </Kart>
       {acik && acikSatir?.panel && (
         <AkisSaglayici key={`${String(acik.sira)}:${acik.anahtar}`} son={acik.son} sira={isSirasi}>{acikSatir.panel({ kapat, bitti })}</AkisSaglayici>

@@ -16,3 +16,8 @@ export function csvSatirlari(satirlar: readonly KmKayit[], sutunlar: CsvSutunlar
 export function kayitCsvIndir(ad: string, satirlar: readonly KmKayit[], sutunlar: CsvSutunlari): void {
   csvIndir(ad, sutunlar.map(([, b]) => b), csvSatirlari(satirlar, sutunlar));
 }
+
+export const MUAYENE_CSV: CsvSutunlari = [
+  ['no', 'Muayene no'], ['tur', 'Tür'], ['tarih', 'Tarih'], ['parcaNo', 'Parça no'], ['rev', 'Rev'], ['lot', 'Lot'],
+  ['numune', 'Numune'], ['muayeneci', 'Muayeneci'], ['sonuc', 'Sonuç'],
+];

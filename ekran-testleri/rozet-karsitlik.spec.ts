@@ -77,8 +77,7 @@ test('emrin iş emri süzgecinde seçili sayacın yazısı her temada okunur', a
 });
 
 test('Kalite Merkezi formunda bulunulan adımın eksik sayısı okunur', async ({ page, ac }) => {
-  await ac('/kalite-merkezi/muayeneler');
-  await page.getByRole('button', { name: /Muayene kaydet/ }).first().click();
+  await ac('/kalite-merkezi/kayitlar?yeni=1&tur=muayene');
   const adim = page.getByRole('dialog').getByRole('navigation', { name: 'Adımlar' }).locator('button[aria-current="step"]');
   await expect(adim).toBeVisible();
   expect(await okunmayanlar(adim)).toEqual({ sayi: 20, sonuc: [] });

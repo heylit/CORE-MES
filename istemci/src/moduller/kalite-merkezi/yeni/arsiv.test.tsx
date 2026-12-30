@@ -75,20 +75,20 @@ describe('Listenin Arşiv süzgeci', () => {
   });
 
   it.each([
-    ['dof', { capa: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', kapanis: '2020-01-01' }] }],
-    ['vir', { vir: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', _degisti: ESKI }] }],
-    ['biten-muayeneler', { insp: [{ _id: 'x', no: 'ORN-X', sonuc: 'Kabul', _degisti: ESKI }] }],
+    ['uygunsuzluklar', { capa: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', kapanis: '2020-01-01' }] }],
+    ['uygunsuzluklar', { vir: [{ _id: 'x', no: 'ORN-X', durum: 'Kapalı', _degisti: ESKI }] }],
+    ['kayitlar', { insp: [{ _id: 'x', no: 'ORN-X', sonuc: 'Kabul', _degisti: ESKI }] }],
     ['lot-kabul', { lot: [{ _id: 'x', no: 'ORN-X', karar: 'Kabul', _degisti: ESKI }] }],
-    ['formlar', { frm: [{ _id: 'x', ad: 'ORN-X', kod: 'F1', durum: 'Onaylandı', _degisti: ESKI }] }],
+    ['kayitlar', { frm: [{ _id: 'x', ad: 'ORN-X', kod: 'F1', durum: 'Onaylandı', _degisti: ESKI }] }],
   ] as const)('%s listesinde de vardır; satırdan ve bağlantıyla açılır', async (gorunum, kayitlar) => {
     kmAc(gorunum, MUAYENECI, kayitlar as unknown as TestKayitlari);
-    const cip = await suzgec('Arşiv');
+    const cip = await screen.findByRole('button', { name: /^Arşiv( 1)?$/ });
     expect(screen.queryByText('ORN-X')).toBeNull();
     fireEvent.click(cip);
     fireEvent.click((await screen.findAllByText('ORN-X'))[0]!);
     expect((await screen.findAllByRole('dialog')).length).toBe(1);
-    // Yazma yetkilisi neden düzenleyemediğini okur; muayene ve formun kendi görüntüleme penceresi vardır.
-    if (['dof', 'vir', 'lot-kabul'].includes(gorunum)) expect(screen.getByText('Kayıt kapalı; değiştirilemez.').closest('.tc-km-onizleme')).toBeNull();
+    // Yazma yetkilisi neden düzenleyemediğini okur; ötekilerin kendi görüntüleme penceresi vardır.
+    if (gorunum === 'lot-kabul') expect(screen.getByText('Kayıt kapalı; değiştirilemez.').closest('.tc-km-onizleme')).toBeNull();
     cleanup();
     // Bağlantıyla gelinen kayıt da açılır; listede görünmese de.
     kmAc(`${gorunum}?ac=x`, MUAYENECI, kayitlar as unknown as TestKayitlari);

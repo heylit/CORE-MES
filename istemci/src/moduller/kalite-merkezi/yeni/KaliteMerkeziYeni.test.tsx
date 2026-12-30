@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen } from '@testing-library/react';
-import { KAPISIZ, OKUYAN, YETKISIZ, YONETICI, kmAc, kmAdresi } from './test-ortak.tsx';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { KAPISIZ, OKUYAN, YETKISIZ, YONETICI, kmAc, kmAdresi, kmAramasi } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -16,7 +16,7 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     expect(await screen.findByText("Kalite Merkezi'ni görme yetkiniz yok.")).toBeTruthy();
   });
 
-  it('beş bölümü kendi çizmez, gezinme kabuğun şeridindedir (553 1 a); yazana işlerin Yeni menüsü beş iş verir', async () => {
+  it('sayfaları kendi çizmez, gezinme kabuğun şeridindedir (553 1 a); yazana işlerin Yeni menüsü beş iş verir', async () => {
     kmAc('', YONETICI);
     expect(await screen.findByRole('button', { name: 'Yeni kayıt' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /Uygunsuzluk/ })).toBeNull();
@@ -32,24 +32,14 @@ describe('Kalite Merkezi yeni ekran kabuğu', () => {
     expect(screen.queryByRole('button', { name: 'Yeni kayıt' })).toBeNull();
   });
 
-  it('bilinmeyen görünümde iletiyi gösterir', async () => {
-    kmAc('olmayan', YONETICI);
-    expect(await screen.findByText('Böyle bir görünüm yok.')).toBeTruthy();
-  });
-
-  it('balonlama Resim ve modeller listesinde açılır, parça oradan seçilir (597 a, 799)', async () => {
-    kmAc('', YONETICI);
+  it('resim yükleme parça kartı seçtirir ve o parçanın stüdyosunu açar (597 a, 799)', async () => {
+    kmAc('', YONETICI, {}, { parcalar: [{ malzemeNo: 7, kod: 'ORN-07', ad: 'ORN mil', aktif: true }] });
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Resim ya da model yükle' }));
-    expect(await screen.findByRole('heading', { name: 'Resim ve modeller' })).toBeTruthy();
-    expect(kmAdresi()).toBe('/kalite-merkezi/resimler');
-  });
-
-  it('Yeni menüsünden kayıt görünümüne gider', async () => {
-    kmAc('parcalar', YONETICI);
-    fireEvent.click(await screen.findByRole('button', { name: 'Yeni kayıt' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Uygunsuzluk ya da müşteri şikâyeti bildir' }));
-    await vi.waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/uygunsuzluklar'); });
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartı seç' });
+    expect(kmAdresi()).toBe('/kalite-merkezi/parcalar');
+    fireEvent.click(await within(pencere).findByText('ORN-07'));
+    await vi.waitFor(() => { expect(kmAdresi() + kmAramasi()).toBe('/kalite-merkezi/resimler?parca=7'); });
   });
 
   it('Ctrl K kaydı adresle açar (1238): ?ac= kaydın penceresini açar, adres sorgusuz kalır', async () => {

@@ -142,7 +142,7 @@ export function karantina(v: { ncr: readonly Ncr[]; insp: readonly Muayene[]; lo
   }));
   v.insp.filter((i) => i.sonuc === 'Beklemede').forEach((i) => q.push({
     baslik: i.tur === 'FAI' ? 'FAI belgeleri eksik' : 'Belge / kaynak doğrulaması bekliyor', ref: i.no ?? '', parcaNo: i.parcaNo ?? '', lot: i.lot ?? '',
-    miktar: Number(i.miktar || 0), yas: yas(i.tarih), ton: 'uyari', eylem: 'Tamamla', hedef: 'muayeneler', gecis: { ac: i._id },
+    miktar: Number(i.miktar || 0), yas: yas(i.tarih), ton: 'uyari', eylem: 'Tamamla', hedef: 'kayitlar', gecis: { ac: i._id },
   }));
   v.lot.filter((l) => l.tip !== 'reset' && l.karar === 'Ret' && !v.ncr.some((n) => n.lot && n.lot === l.lotNo && n.parcaNo === l.parcaNo)).forEach((l) => q.push({
     baslik: 'Reddedilen lot, NCR açılmamış', ref: l.no ?? '', parcaNo: l.parcaNo ?? '', lot: l.lotNo ?? '', miktar: Number(l.N || 0), yas: yas(l.tarih), ton: 'kotu',

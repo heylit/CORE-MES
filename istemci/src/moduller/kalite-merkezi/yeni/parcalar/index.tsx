@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Dugme, EksikKaynaklar, gelmeyenKaynaklar, Kart, Menu, type EkranKaynagi } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, EksikKaynaklar, gelmeyenKaynaklar, Kart, Menu, useBildirim, type EkranKaynagi } from '../../../../ortak/arayuz/index.ts';
 import { useStudyoOzetleri } from '../../studyo/liste.ts';
 import { parcaAnahtari, parcaDizini, type ParcaOzeti } from '../kurallar.ts';
 import { PpapAcPenceresi } from '../ppap/index.tsx';
@@ -10,6 +10,7 @@ import { studyoYolu, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts
 import { YENI_KAYIT } from '../tipler.ts';
 import { acikAsamalar, olaylariKur, olayParcasi } from '../uygunsuzluk/asama.ts';
 import { PARCA_KAYNAKLARI, useParcaKaynaklari, useUretilenParcalar } from './kaynak.ts';
+import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { ParcaListesi, type ParcaSatiri } from './Liste.tsx';
 import { ParcaFormu } from './ParcaFormu.tsx';
 import { ParcaSayfasi } from './ParcaSayfasi.tsx';
@@ -23,10 +24,12 @@ export const ParcalarSayaci: KmSayaci = null;
 // geri tuşu listeye döner, bağlantı aynı yeri açar.
 export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikleri) {
   const gezin = useNavigate();
+  const { bildir } = useBildirim();
   const [adres, adresYaz] = useSearchParams();
   // null: form kapalı; 'yeni': yeni parça; özet: düzenleme.
   const [form, formYaz] = useState<ParcaOzeti | 'yeni' | null>(null);
   const [ppapYeni, ppapYeniYaz] = useState(false);
+  const [resimYeni, resimYeniYaz] = useState(false);
   const [yeniDosya, yeniDosyaYaz] = useState<number | null>(null);
 
   const parcaAc = (parcaNo: string | null, sekme?: ParcaSekmesi, yerine = false) => {
@@ -41,8 +44,10 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   // Başka görünümden "şu parçayı aç" geçişi bir kez işlenir; geri gelişte yinelenmesin diye kabuğa bildirilir.
   useEffect(() => {
     if (!gecis) return;
-    if (gecis.ac === YENI_KAYIT && yetki.yaz) formYaz('yeni');
-    if (gecis.parca) void gezin({ search: new URLSearchParams({ parca: gecis.parca }).toString() }, { replace: true, state: null });
+    if (gecis.ac === YENI_KAYIT && yetki.yaz) {
+      if (gecis.on?.tur === 'resim') resimYeniYaz(true); else if (gecis.on?.tur === 'ppap') ppapYeniYaz(true); else formYaz('yeni');
+    }
+    if (gecis.parca) void gezin({ search: new URLSearchParams({ parca: gecis.parca, ...(gecis.sekme ? { sekme: gecis.sekme } : {}) }).toString() }, { replace: true, state: null });
     else gecisTamam();
   }, [gecis]);
 
@@ -83,6 +88,20 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const istenen = adres.get('parca');
   const acik = istenen === null ? undefined : satirlar.find((p) => p.k === parcaAnahtari(istenen));
 
+  // PPAP dosyasını anan bağlantı (`?dosya=`) parçayı bilmez; parça dosyadan bulunur ve sayfası o dosyayla açılır.
+  const istenenDosya = Number(adres.get('dosya'));
+  useEffect(() => {
+    if (!(istenenDosya > 0) || !(ppap.isSuccess || ppap.isError)) return;
+    const d = ppap.data?.dosyalar.find((x) => x.id === istenenDosya);
+    if (d) yeniDosyaYaz(d.id); else bildir('bilgi', ppap.isError ? 'PPAP dosyaları okunamadı.' : 'Bu kayıt artık yok.');
+    adresYaz((p) => {
+      const y = new URLSearchParams(p);
+      y.delete('dosya');
+      if (d?.parcaKodu) { y.set('parca', d.parcaKodu); y.set('sekme', 'ppap'); }
+      return y;
+    }, { replace: true });
+  }, [istenenDosya, ppap.isSuccess, ppap.isError]);
+
   const pencereler = (
     <>
       {form !== null && (
@@ -92,6 +111,7 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
         />
       )}
       <PpapAcPenceresi acik={ppapYeni} kapat={() => { ppapYeniYaz(false); }} acildi={(id, parcaKodu) => { yeniDosyaYaz(id); if (parcaKodu !== null) parcaAc(parcaKodu, 'ppap'); }} />
+      <MalzemeSecici acik={resimYeni} kapat={() => { resimYeniYaz(false); }} sec={(k) => { resimYeniYaz(false); void gezin(studyoYolu(k.malzemeNo)); }} />
     </>
   );
 
@@ -116,7 +136,7 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       <Kart baslik="Parçalar" sag={yetki.yaz ? (
         <Menu etiket="Yeni parça, resim ya da PPAP dosyası" metin="Yeni" simge="plus" ogeler={[
           { anahtar: 'ekle', baslik: 'Parça ekle', simge: 'box', sec: ekle },
-          { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'upload', sec: () => { void gezin(studyoYolu()); } },
+          { anahtar: 'resim', baslik: 'Resim ya da model yükle', simge: 'upload', sec: () => { resimYeniYaz(true); } },
           { anahtar: 'ppap', baslik: 'PPAP dosyası aç', simge: 'file', sec: () => { ppapYeniYaz(true); } },
         ]} />
       ) : undefined}>
