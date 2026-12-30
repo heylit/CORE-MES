@@ -3,7 +3,8 @@ import type { KmParcaKaynagi, KmParcaKaynaklariCevabi } from '#paylasilan/sozles
 import { api } from '../../../../ortak/veri/api.ts';
 
 const DILIM = 200;
-export const parcaKaynagiAnahtari = (ek: string) => ['kalite-merkezi', 'parca-kaynaklari', ek] as const;
+export const PARCA_KAYNAKLARI = ['kalite-merkezi', 'parca-kaynaklari'] as const;
+export const parcaKaynagiAnahtari = (ek: string) => [...PARCA_KAYNAKLARI, ek] as const;
 
 // Modül düzeyinde: aynı işlev, sonuçlar değişmedikçe aynı haritayı döndürür (useQueries combine).
 const birlestir = (r: UseQueryResult<KmParcaKaynaklariCevabi>[]): ReadonlyMap<number, KmParcaKaynagi> =>

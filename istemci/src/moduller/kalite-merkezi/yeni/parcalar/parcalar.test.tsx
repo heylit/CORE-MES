@@ -88,6 +88,15 @@ describe('Parçalar listesi', () => {
     expect(screen.queryByRole('button', { name: /^Ölçüsü yok/ })).toBeNull();
   });
 
+  it('kapanmış uygunsuzluk açık sayısına girmez', async () => {
+    const kapali = (id: string, parcaNo: string) => ({ _id: id, no: `NCR-${id}`, parcaNo, tarih: '2026-10-02', durum: 'Kapalı', mrb: 'Hurda', kapanis: '2026-10-08' });
+    ac(MUAYENECI, { ...KAYITLAR, ncr: [...KAYITLAR.ncr!, kapali('8', 'DNM-01'), kapali('9', 'DNM-02')] });
+    const s = await satir(/DNM-01/);
+    expect(s.querySelector('[data-sutun="acik-olay"]')?.textContent).toBe('1');
+    fireEvent.click(cip(/^Açık uygunsuzluk 1$/));
+    await waitFor(() => { expect(within(tablo()).queryByRole('row', { name: /DNM-02/ })).toBeNull(); });
+  });
+
   it('arama parça no ve adda yapılır', async () => {
     ac(MUAYENECI);
     await satir(/DNM-01/);
@@ -175,6 +184,53 @@ describe('Parça sayfası', () => {
     kmAc('parcalar?parca=DNM-99', MUAYENECI, KAYITLAR);
     expect(await screen.findByText('DNM-99 numaralı parça bulunamadı.')).toBeTruthy();
     await satir(/DNM-01/);
+  });
+
+  it('kartlar gelmeden "bulunamadı" denmez; mamul olmayan kartın adı beklenir', async () => {
+    let birak = () => {};
+    const kapi = new Promise<void>((coz) => { birak = coz; });
+    const resimli = { malzemeNo: 70, kod: 'DNM-70', ad: 'Deneme döküm', aktif: true };
+    const s = kmAc('parcalar?parca=DNM-70', MUAYENECI, {}, { studyo: { ozetler: [ozet(70, { resim: 1 })] },
+      uc: (_y, yol) => (yol === '/kalite-merkezi/parca-kaynaklari?uretilen=1' ? json(200, { parcalar: [] }) : yol === '/kalite-merkezi/parca-kaynaklari?idler=70' ? kapi.then(() => json(200, { parcalar: [resimli] })) : null) });
+    await waitFor(() => { expect(s.fetch.mock.calls.some(([a]) => a.endsWith('?idler=70'))).toBe(true); });
+    expect(screen.queryByText(/bulunamadı/)).toBeNull();
+    birak();
+    expect(await screen.findByRole('heading', { level: 2, name: /DNM-70/ })).toBeTruthy();
+  });
+
+  it('PPAP listesi okunamasa ya da gelmese de olmayan parça söylenir', async () => {
+    for (const ppap of [() => json(500, { kod: 'SUNUCU_HATASI', mesaj: 'Deneme' }), () => new Promise<Response>(() => {})]) {
+      kmAc('parcalar?parca=DNM-99', MUAYENECI, KAYITLAR, { uc: (_y, yol) => (yol === '/kalite-merkezi/ppap' ? ppap() : null) });
+      expect(await screen.findByText('DNM-99 numaralı parça bulunamadı.')).toBeTruthy();
+      cleanup(); vi.unstubAllGlobals();
+    }
+  });
+
+  it('sekme değişimi geçmişe eklenmez: geri tuşu tek basışta listeye döner', async () => {
+    await parcayiAc(MUAYENECI);
+    fireEvent.click(sekme(/^Muayeneler/));
+    fireEvent.click(sekme(/^Uygunsuzluk/));
+    await screen.findByRole('table', { name: 'Parçanın uygunsuzlukları' });
+    kmGeri();
+    await satir(/DNM-02/);
+    expect(kmAramasi()).toBe('');
+  });
+
+  it('listeden açılan PPAP dosyası o parçanın PPAP sekmesini açar', async () => {
+    const aday = { resimId: 1, malzemeNo: 61, parcaKodu: 'DNM-61', parcaAdi: 'Deneme gövde', revizyon: 'B', acikDosyaId: null };
+    const s = kmAc('parcalar', MUAYENECI, {}, parcali({ uc: (y, yol) => (yol === '/kalite-merkezi/ppap/adaylar' ? json(200, { resimler: [aday] })
+      : yol === '/kalite-merkezi/ppap' ? json(200, y === 'GET' ? { dosyalar: [] } : { dosya: dosya(6, 61), ogeler: [] }) : null) }));
+    await satir(/DNM-61/);
+    fireEvent.click(screen.getByRole('button', { name: YENI }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PPAP dosyası aç' }));
+    const p = await screen.findByRole('dialog', { name: 'PPAP dosyası aç' });
+    await within(p).findByRole('option', { name: /DNM-61/ });
+    fireEvent.change(within(p).getByLabelText(/Parça ve resim revizyonu/), { target: { value: '1' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Dosyayı aç' }));
+    await screen.findByRole('heading', { level: 2, name: /DNM-61/ });
+    expect(sekme(/^PPAP/).getAttribute('aria-selected')).toBe('true');
+    expect(Object.fromEntries(new URLSearchParams(kmAramasi()))).toEqual({ parca: 'DNM-61', sekme: 'ppap' });
+    await waitFor(() => { expect(s.fetch.mock.calls.some(([a]) => a === '/api/kalite-merkezi/ppap/6')).toBe(true); });
   });
 
   it('ölçüler balon sırasıyla okunur; düğme parçanın kendi stüdyosunu açar', async () => {

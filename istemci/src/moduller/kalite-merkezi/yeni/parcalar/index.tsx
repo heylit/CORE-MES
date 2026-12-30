@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useIsFetching } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { DurumKutusu, Dugme, EksikKaynaklar, gelmeyenKaynaklar, Kart, Menu, type EkranKaynagi } from '../../../../ortak/arayuz/index.ts';
 import { useStudyoOzetleri } from '../../studyo/liste.ts';
@@ -8,7 +9,7 @@ import { usePpapListesi } from '../ppap/veri.ts';
 import { studyoYolu, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
 import { acikAsamalar, olaylariKur, olayParcasi } from '../uygunsuzluk/asama.ts';
-import { useParcaKaynaklari, useUretilenParcalar } from './kaynak.ts';
+import { PARCA_KAYNAKLARI, useParcaKaynaklari, useUretilenParcalar } from './kaynak.ts';
 import { ParcaListesi, type ParcaSatiri } from './Liste.tsx';
 import { ParcaFormu } from './ParcaFormu.tsx';
 import { ParcaSayfasi } from './ParcaSayfasi.tsx';
@@ -52,6 +53,7 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
   const kartNolari = useMemo(() => [...ozetNolari, ...veri.parca.map((p) => p.malzemeNo)], [ozetNolari, veri.parca]);
   // 592 B2 a: kartı Malzemeler'e bağlı parçanın adı oradandır; bağsız (eski) parçada kayıtlardaki ad kalır.
   const kartlar = useParcaKaynaklari(kartNolari);
+  const kartBekleniyor = useIsFetching({ queryKey: PARCA_KAYNAKLARI, predicate: (q) => q.state.status === 'pending' }) > 0;
   const satirlar = useMemo((): ParcaSatiri[] => {
     const uretilenler = uretilen.data?.parcalar ?? [];
     const bilinen = new Set(uretilenler.map((u) => u.malzemeNo));
@@ -105,8 +107,8 @@ export function Parcalar({ veri, yetki, gecis, gecisTamam, git }: EkranOzellikle
       </div>
     );
   }
-  // Kartlar gelmeden "yok" denmez.
-  if (istenen !== null && gelmeyen.size > 0 && !uretilen.isError && !ozetler.isError) return <DurumKutusu durum="yukleniyor" />;
+  // Kartlar gelmeden "yok" denmez; PPAP listesi parça getirmediğinden beklenmez.
+  if (istenen !== null && (kartBekleniyor || ozetler.isPending)) return <DurumKutusu durum="yukleniyor" />;
 
   const ekle = () => { formYaz('yeni'); };
   return (
