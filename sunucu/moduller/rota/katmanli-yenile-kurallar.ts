@@ -33,17 +33,18 @@ export function dugumleriEslestir(g: Agaclar): DugumEslemesi {
       const m = yenide.get(d)!;
       return { m, giren: r.giren.filter((x) => yenide.get(x) === m), cikan: r.cikan.filter((x) => eskide.get(x) === m) };
     }).filter((x) => x.cikan.length > 0);
-    const tek = yerleri.find((x) => x.giren.length === 1 && x.cikan.length === 1);
+    const tek = yerleri.find((x) => x.giren.length === 1 && x.cikan.length === 1 && !r.sayilamayan.has(x.m));
     if (tek === undefined) {
-      const { belirsiz = yerleri[0]?.m, ...esleme } = r;
+      const { belirsiz = yerleri[0]?.m, sayilamayan: _, ...esleme } = r;
       return belirsiz === undefined ? esleme : { belirsiz };
     }
     tasinan.set(tek.giren[0]!, tek.cikan[0]!);
   }
 }
 
-// belirsiz: ilk belirsiz parça. Taşınan bir üst parçanın altındaysa üst parça eşlenince belirsizliği kalkar; bu yüzden eşleme sürer.
-function agaciEsle(g: Agaclar, tasinan: ReadonlyMap<string, string>): (Extract<DugumEslemesi, { giren: string[] }> & { belirsiz?: number }) | { rotasiz: number } {
+// belirsiz: karşılığı bilinemeyen ilk parça. Taşınan bir üst parçanın altındaysa üst parça eşlenince belirsizliği kalkar; bu yüzden eşleme sürer.
+// O zamana dek parça ve altındakiler (sayilamayan) emre kaç yerden girdiği bilinmediği için taşınmış sayılmaz.
+function agaciEsle(g: Agaclar, tasinan: ReadonlyMap<string, string>): (Extract<DugumEslemesi, { giren: string[] }> & { belirsiz?: number; sayilamayan: Set<number> }) | { rotasiz: number } {
   const cocuklari = (l: readonly EslemeDugumu[], ust: string) => l.filter((x) => x.ust === ust);
   const eskiMalzemesi = new Map(g.eski.map((x) => [x.dugum, x.malzemeId]));
   // Emrin bir yerinde malzeme olarak duran parça: başka bir üst parçanın altında yeni çıkarsa üretileceği mi alınacağı mı bilinemez.
@@ -53,11 +54,15 @@ function agaciEsle(g: Agaclar, tasinan: ReadonlyMap<string, string>): (Extract<D
   }));
   const esler = new Map<string, string>([['0', '0']]);
   const giren: string[] = [], disarida: string[] = [];
-  const gidenler = new Set(tasinan.values());
   const sira = ['0'];
   let belirsiz: number | undefined;
+  const sayilamayan = new Set<number>();
+  const belirsizKal = (l: readonly EslemeDugumu[]) => {
+    belirsiz ??= l[0]!.malzemeId;
+    for (const x of g.yeni) if (l.some((y) => x.dugum === y.dugum || x.dugum.startsWith(`${y.dugum}.`))) sayilamayan.add(x.malzemeId);
+  };
   for (let ust = sira.shift(); ust !== undefined; ust = sira.shift()) {
-    const eskiUst = esler.get(ust), yeniler = cocuklari(g.yeni, ust), eskiler = eskiUst === undefined ? [] : cocuklari(g.eski, eskiUst).filter((x) => !gidenler.has(x.dugum));
+    const eskiUst = esler.get(ust), yeniler = cocuklari(g.yeni, ust), eskiler = eskiUst === undefined ? [] : cocuklari(g.eski, eskiUst);
     for (const x of eskiler) {
       if (g.emirde.has(x.dugum) && g.yeniBilesenler.get(ust)?.has(x.malzemeId) === true && !yeniler.some((y) => y.malzemeId === x.malzemeId)) return { rotasiz: x.malzemeId };
     }
@@ -73,8 +78,8 @@ function agaciEsle(g: Agaclar, tasinan: ReadonlyMap<string, string>): (Extract<D
         if (o.length === 0) {
           // Eskiden rotası olmadığı için malzeme olarak alınan parça sonradan rota kazansa da emre girmez.
           if (eskiUst !== undefined && g.eskiBilesenler.get(eskiUst)?.has(m) === true) { disarida.push(...kalanYeni.map((x) => x.dugum)); continue; }
-          if (malzemeOlan.has(m)) { belirsiz ??= m; continue; }
-        } else if (halleri.size > 1 || (halleri.has(true) && kalanEski.length > 0)) { belirsiz ??= m; continue; }
+          if (malzemeOlan.has(m)) { belirsizKal(n); continue; }
+        } else if (halleri.size > 1 || (halleri.has(true) && kalanEski.length > 0)) { belirsizKal(n); continue; }
       }
       for (const x of n) {
         const e = es.get(x);
@@ -85,5 +90,5 @@ function agaciEsle(g: Agaclar, tasinan: ReadonlyMap<string, string>): (Extract<D
     }
   }
   const kalan = new Set(esler.values());
-  return { ...(belirsiz === undefined ? {} : { belirsiz }), esler, tasinan: [...tasinan.keys()], giren, disarida, cikan: [...eskiMalzemesi.keys()].filter((d) => g.emirde.has(d) && !kalan.has(d)) };
+  return { ...(belirsiz === undefined ? {} : { belirsiz }), sayilamayan, esler, tasinan: [...tasinan.keys()], giren, disarida, cikan: [...eskiMalzemesi.keys()].filter((d) => g.emirde.has(d) && !kalan.has(d)) };
 }
