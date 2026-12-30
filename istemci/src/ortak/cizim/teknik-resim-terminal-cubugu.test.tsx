@@ -35,6 +35,15 @@ describe('terminal teknik resim çubuğu (4478)', () => {
     expect(screen.getByRole('button', { name: 'Dokümanlar' })).toBeTruthy();
     expect(adlar()).not.toContain('Diğer araçlar');
   });
+
+  it('ölçümü de balonu da değişmeyen resimde kapalı "Balon ekle" durmaz; ölçüm yazılan resimde durur (5682)', () => {
+    const ana = { ...kontrol, anaResim: undefined as unknown as null };
+    const { unmount } = render(<BildirimSaglayici><TeknikResim kontrol={{ ...ana, olcumYok: true }} /></BildirimSaglayici>);
+    expect(screen.queryByRole('button', { name: 'Balon ekle' })).toBeNull();
+    unmount();
+    render(<BildirimSaglayici><TeknikResim kontrol={ana} /></BildirimSaglayici>);
+    expect(screen.getByRole('button', { name: 'Balon ekle' })).toBeTruthy();
+  });
 });
 
 describe('yarım not (4870 C5, C21)', () => {

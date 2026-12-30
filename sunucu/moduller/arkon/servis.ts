@@ -24,7 +24,7 @@ import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts'
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletKimlikleri, aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
-import { paketinNumunePlani } from '#paylasilan/km-operasyon.ts';
+import { emreOzelPlanli, paketinNumunePlani } from '#paylasilan/km-operasyon.ts';
 import { etkinAqlKurallari, isEmriIlkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
 import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-ceviri.ts';
 import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, topluMuayeneOkumasi, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
@@ -526,7 +526,8 @@ async function isEmriTaslaklari(
     const hazirlik = g.istasyon === null ? null : hazirlikEksigi(g.istasyon.tip, hazirliklar.get(g.isEmri.id)?.durum);
     const aql = paketTuru(g.opGrubu, g.istasyon) === 'kalite' ? aqlPlanlari.get(aqlAnahtari(g)) ?? null : null;
     const taslak = isEmrindenTaslakPaket({ ...g, hazirlik, aql, ilkParca: ilkParcalar.get(g.isEmri.id) ?? null, talimatSayisi: talimatSayilari.get(g.isEmri.id) ?? 0,
-      ilkParcaSecimi: ilkParcaSecimiBul(g.isEmri),
+      ilkParcaSecimi: ilkParcaSecimiBul(g.isEmri), numunePlani: kmIlkParcalar.get(g.isEmri.id) ?? null,
+      numuneOzeldi: emreOzelPlanli(kayitliGovde.get(g.parca ? parcaPaketKimligi(g.isEmri.id, g.parca.no) : isEmriPaketKimligi(g.isEmri.id))),
       ilkParcaGerekli: ilkParcaGereksinimi(ilkParcaSecimiBul(g.isEmri), g.istasyon?.tip ?? null) === 'gerekli',
       girenler: girenler.get(`${g.isEmri.uretimEmriId}:${g.isEmri.opNo}`), depoBaglami: depoBaglamlari.get(g.isEmri.id) });
     const butun = g.parca ? kayitliGovde.get(isEmriPaketKimligi(g.isEmri.id)) : undefined;
@@ -4325,8 +4326,13 @@ async function kmNumunePlaniGecerliOku(db: Db, govde: unknown): Promise<boolean>
   if (typeof malzemeNo !== 'number' || typeof opNo !== 'number') return false;
   const parca = await studyoParcasi(db, malzemeNo);
   const isEmriId = tmi['isEmriId'];
+  if (typeof isEmriId === 'number') {
+    const ozel = (await isEmriIlkParcaPlanlari(db, [{ isEmriId, malzemeNo, opNo }])).get(isEmriId);
+    if (ozel?.emreOzel === true) return kmNumuneDegisimiGecerli(govde, ozel);
+  }
   const operasyonId = typeof isEmriId === 'number' ? (await isEmriOperasyonKimlikleri(db, [isEmriId])).get(isEmriId) ?? null : null;
-  return kmNumuneDegisimiGecerli(govde, paketinNumunePlani(parca, { opNo, ...(operasyonId === null ? {} : { operasyonId }) }));
+  const plan = paketinNumunePlani(parca, { opNo, ...(operasyonId === null ? {} : { operasyonId }) });
+  return kmNumuneDegisimiGecerli(govde, plan === null ? null : { ...plan, emreOzel: false });
 }
 const kmNumunePlaniGecerli = kmNumunePlaniGecerliOku;
 

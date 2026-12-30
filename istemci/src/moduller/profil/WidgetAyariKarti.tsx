@@ -55,8 +55,10 @@ function Gorunum({ kisiId }: { kisiId: number }) {
       <p className="tc-profil-soluk">Masaüstünüzün resmini seçerseniz pencere masaüstünün üstünde saydam görünür. Resim yalnız bu bilgisayarda kalır.</p>
       <div className="tc-profil-widget-satir">
         {cam.resim !== null && <img src={cam.resim.adres} alt="Seçili masaüstü resmi" />}
-        <Dugme disabled={suruyor} onClick={() => { dosya.current?.click(); }}>{cam.resim === null ? 'Masaüstü resmini seç' : 'Resmi değiştir'}</Dugme>
-        {cam.resim !== null && <Dugme onClick={() => { hataYaz(null); degistir({ resim: null }); }}>Resmi kaldır</Dugme>}
+        <span className="tc-profil-widget-dugmeler">
+          <Dugme disabled={suruyor} onClick={() => { dosya.current?.click(); }}>{cam.resim === null ? 'Masaüstü resmini seç' : 'Resmi değiştir'}</Dugme>
+          {cam.resim !== null && <Dugme onClick={() => { hataYaz(null); degistir({ resim: null }); }}>Resmi kaldır</Dugme>}
+        </span>
         <input ref={dosya} type="file" hidden accept={FOTO_KABUL} aria-label="Masaüstü resmi" onChange={(o) => { const [d] = o.target.files ?? []; o.target.value = ''; if (d !== undefined) void sec(d); }} />
       </div>
       {hata !== null && <p role="alert">{hata}</p>}

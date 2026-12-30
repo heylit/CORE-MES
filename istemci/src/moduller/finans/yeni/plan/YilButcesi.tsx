@@ -10,7 +10,8 @@ import { yolKur } from '../../../../ortak/veri/uc-cagrisi.ts';
 import { tarih, varsaTl } from '../bicim.ts';
 import type { FinansYetkisi } from '../veri.ts';
 import { OzetSeridi, SecimSeridi } from './parcalar.tsx';
-import { AktarPenceresi, DegisiklikPenceresi, degisiklikKapsami, NeDegisiyor, TUR } from './ButceDegisikligi.tsx';
+import { AktarPenceresi } from './AktarPenceresi.tsx';
+import { DegisiklikPenceresi, degisiklikKapsami, NeDegisiyor, TUR } from './ButceDegisikligi.tsx';
 import {
   AY_ADLARI, AYLAR, aylaraBol, birimNosu, bitmisAyDegisir, birimTutarlari, butceFarklari, GENEL, hucreAnahtari, kalemAdi, KALEMLER, kalemToplami, okunmayanlar, ozetToplamlari, TOPLAM, tutarMetni, tutarOku, uzunAy, yilSecenekleri,
 } from './yil-butcesi.ts';
@@ -22,7 +23,8 @@ const DURUM: Record<YilButcesiDurumu, { ad: string; ton: RozetTonu }> = {
 };
 // Gece yarısından sonraki işlem UTC'de bir önceki gündür; gün tesis saatinden okunur.
 const olayGunu = (zaman: string): string => tarih(tesisGunu(Date.parse(zaman)));
-type Yazma = { yol: string; govde: object; basari: string; gecerliDegisir?: boolean };
+// `formda`: hatayı isteği gönderen form gösterir.
+type Yazma = { yol: string; govde: object; basari: string; gecerliDegisir?: boolean; formda?: { istekKimligi: string } };
 // Kaydedilmemiş hücre: yazılan metin ve yazmaya başlarken ekranda duran tutar.
 interface Taslak { metin: string; onceki: number | null }
 
@@ -38,9 +40,9 @@ export function YilButcesi({ yetki, bugun, gorunumSeridi }: { yetki: FinansYetki
   const { bildir } = useBildirim();
   const sorgu = useQuery({ queryKey: [...yilButcesiAnahtari(yil), surumNo], queryFn: () => api.get<YilButcesiCevabi>(yolKur('/finans/yil-butcesi', {}, { yil, ...(surumNo === null ? {} : { surumNo }) })) });
   const yazma = useMutation({
-    mutationFn: (y: Yazma) => tekrarKorumaliGonder((deneme) => api.post(`/finans/yil-butcesi${y.yol}`, y.govde, deneme)),
+    mutationFn: (y: Yazma) => tekrarKorumaliGonder((deneme) => api.post(`/finans/yil-butcesi${y.yol}`, y.govde, deneme), y.formda),
     onSuccess: (_, y) => bildir('tamam', y.basari),
-    onError: (h) => bildir('hata', hataIletisi(h, 'Bütçe kaydedilemedi.')),
+    onError: (h, y) => { if (y.formda === undefined) bildir('hata', hataIletisi(h, 'Bütçe kaydedilemedi.')); },
     // Onay ve geri alma bütün finans ekranlarının okuduğu bütçeyi değiştirir.
     onSettled: (_, __, y) => istemci.invalidateQueries({ queryKey: y.gecerliDegisir ? ['finans'] : yilButcesiAnahtari(yil) }),
   });
@@ -69,15 +71,17 @@ export function YilButcesi({ yetki, bugun, gorunumSeridi }: { yetki: FinansYetki
         <ButceIci
           key={sorgu.data.butce.id} veri={sorgu.data} b={sorgu.data.butce} yetki={yetki} surumSec={surumNoYaz} birim={birim} birimYaz={birimYaz} taslak={taslak} taslakYaz={taslakYaz} bekliyor={yazma.isPending}
           gonder={(y, bitince) => yazma.mutate(y, { onSuccess: () => { taslakYaz(new Map()); surumNoYaz(null); bitince?.(); } })}
+          formdanGonder={async (y) => { await yazma.mutateAsync(y); surumNoYaz(null); }}
         />
       )}
     </>
   );
 }
 
-function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz, bekliyor, gonder }: {
+function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz, bekliyor, gonder, formdanGonder }: {
   veri: YilButcesiCevabi; b: Butce; yetki: FinansYetkisi; surumSec: (no: number) => void; birim: string; birimYaz: (b: string) => void;
   taslak: ReadonlyMap<string, Taslak>; taslakYaz: (t: ReadonlyMap<string, Taslak>) => void; bekliyor: boolean; gonder: (y: Yazma, bitince?: () => void) => void;
+  formdanGonder: (y: Yazma) => Promise<void>;
 }) {
   const [soru, soruYaz] = useState<'gonder' | 'geri-cek' | 'geri-gonder' | 'onayla' | 'onay-geri-al' | 'eski' | 'degistir' | 'vazgec' | 'aktar' | null>(null);
   const [bol, bolYaz] = useState<YilButcesiKalemi | null>(null);
@@ -266,8 +270,8 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
       )}
       {soru === 'aktar' && (
         <AktarPenceresi
-          hucreler={b.hucreler} birimler={veri.birimler} ilkAy={ilkAy} bekliyor={bekliyor} kapat={() => soruYaz(null)}
-          aktar={(a) => gonder({ yol: `/${b.id}/aktar`, govde: { surum: b.surum, ...a }, basari: 'Bütçe aktarıldı.' }, () => soruYaz(null))}
+          hucreler={b.hucreler} birimler={veri.birimler} ilkAy={ilkAy} surum={b.surum} kapat={() => soruYaz(null)}
+          aktar={(govde, istekKimligi) => formdanGonder({ yol: `/${b.id}/aktar`, govde, basari: 'Bütçe aktarıldı.', formda: { istekKimligi } })}
         />
       )}
       <OnayPenceresi acik={soru === 'gonder' && !degisiklik} baslik={`${b.yil} bütçesi onaya gönderilsin mi?`} onayMetni="Onaya gönder" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('gonder', 'Bütçe onaya gönderildi.')}>

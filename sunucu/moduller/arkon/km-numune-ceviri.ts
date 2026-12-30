@@ -1,3 +1,4 @@
+import { emreOzelPlanli } from '#paylasilan/km-operasyon.ts';
 import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 
 // 3689: Kalite Merkezi numune kuralının paket (`samp`) biçimine çevirisi. İstemci pakete alırken, sunucu paket yazılırken aynı dosyayı kullanır;
@@ -35,14 +36,20 @@ export function kmNumuneBagiSurumu(g: unknown): number | null {
   return typeof s === 'number' ? s : null;
 }
 
+// 5682: iş emrinin geçerli planı. Emre özel plan pakete her okumada ve yazmada sunucuda yazılır; yayınlanmış pakette de geçer. Özel plan
+// bırakılınca ondan kalan kopyanın yerine parçanın planı gelir.
+export interface PaketinPlani extends Pick<KmNumunePlani, 'kurallar' | 'surum'> { emreOzel?: boolean }
+export const paketNumunesi = (plan: PaketinPlani | null): { samp: PaketNumuneKurali[]; kmNumune?: { surum: number; emir?: true } } =>
+  (plan === null ? { samp: [] } : { samp: kmNumuneKurallari(plan), kmNumune: { surum: plan.surum, ...(plan.emreOzel === true ? { emir: true as const } : {}) } });
+
 // Kalite Merkezi'ne bağlı pakette numune planı yalnız Kalite Merkezi planının çevirisiyle değişir: aynı sürümü bağlayıp `samp`'ı o çeviriye
 // eşitleyen yazım geçer, öteki her `samp` ya da bağ değişikliği reddedilir. Bağsız paket (malzemesiz eski paket) etkilenmez.
 export function kmNumuneDegisimiGerekli(yeni: unknown, eski: unknown): boolean {
   const yb = kmNumuneBagiSurumu(yeni), eb = kmNumuneBagiSurumu(eski);
   if (yb === null && eb === null) return false;
-  return yb !== eb || kanonik(sampOku(yeni)) !== kanonik(sampOku(eski));
+  return yb !== eb || emreOzelPlanli(yeni) !== emreOzelPlanli(eski) || kanonik(sampOku(yeni)) !== kanonik(sampOku(eski));
 }
-export function kmNumuneDegisimiGecerli(yeni: unknown, plan: Pick<KmNumunePlani, 'kurallar' | 'surum'> | null): boolean {
+export function kmNumuneDegisimiGecerli(yeni: unknown, plan: PaketinPlani | null): boolean {
   const yb = kmNumuneBagiSurumu(yeni);
-  return yb !== null && plan !== null && plan.surum === yb && kanonik(sampOku(yeni)) === kanonik(kmNumuneKurallari(plan));
+  return yb !== null && plan !== null && plan.surum === yb && (plan.emreOzel === true) === emreOzelPlanli(yeni) && kanonik(sampOku(yeni)) === kanonik(kmNumuneKurallari(plan));
 }

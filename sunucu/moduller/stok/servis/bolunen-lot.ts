@@ -213,7 +213,10 @@ async function payGruplari(db: Db, uretimEmriId: number, partiler: readonly Part
   const hepsi = (await bolunmeAileleri(db, [uretimEmriId], true)).find((x) => x.id === uretimEmriId)?.ustKayit === true;
   const satirlar = await lotSatirlari(db, uretimEmriId, kilitle);
   const kirmizi = sinir === null ? new Map<string, bigint>() : kirmizilar(satirlar, sinir.ustteKirmizi);
-  const bosta = bolunebilenler(satirlar).filter((x) => x.statuId === null || !suren.has(x.statuId));
+  // 5701: fasondaki parça ana işin gidişidir, partiler yalnız gitmemişi alır.
+  const fasonda = new Set<number>();
+  for (const k of new Set(satirlar.map((x) => x.konumId))) if (await sorgular.firmaYeriMi(db, k)) fasonda.add(k);
+  const bosta = bolunebilenler(satirlar).filter((x) => !fasonda.has(x.konumId) && (x.statuId === null || !suren.has(x.statuId)));
   const tam = await tamBolunenler(db, [uretimEmriId, ...partiler.map((p) => p.emirId)], [...new Set(bosta.map((x) => x.malzemeId))]);
   const gruplar = [...new Set(bosta.map(anahtar))].map((a) => {
     const halin = bosta.filter((x) => anahtar(x) === a), { malzemeId, statuId } = halin[0]!;

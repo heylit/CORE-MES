@@ -55,7 +55,7 @@ test('5588: kart iki sipariş satırındaysa sayılan miktar kalemlerin üstünd
   await ac('/stok/mal-kabul?sevkKalemi=32');
   await expect(page.getByRole('group', { name: /^Kalem \d+$/ })).toHaveCount(1, { timeout: 15_000 });
   await page.getByLabel(/Sayılan miktar/).fill('47');
-  await page.getByRole('button', { name: 'Kabul et' }).click();
+  await page.getByLabel('Mal kabul', { exact: true }).getByRole('button', { name: 'Kabul et' }).click();
   await page.getByRole('button', { name: 'Sipariş satırlarını doldur' }).click();
   const miktar = page.getByLabel(/Sayılan miktar/).first();
   await expect(miktar).toBeFocused();

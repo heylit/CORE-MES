@@ -8,7 +8,7 @@ export const ornekSatir = (ek: Partial<KmEmirKaliteSatiri> = {}): KmEmirKaliteSa
 });
 export const ornekEmir = (ek: Partial<KmEmirKalitesi> = {}): KmEmirKalitesi => ({
   id: 1, emirNo: 'UE-1', malzemeNo: null, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', adet: 10, termin: null, durum: 'basladi', resimler: [], olcu: 0, malzemeLotlari: [], kilit: null,
-  is: { kod: 'uretim', opNo: null, adet: null }, adimlar: [], ...ek,
+  is: { kod: 'uretim', opNo: null, adet: null }, adimlar: [], bostaPlanlar: [], ...ek,
 });
 export const ornekParti = (ek: Partial<KmEmirPartisi> = {}): KmEmirPartisi => ({
   no: null, adet: 10, sayilan: 5, siniflar: null, kumeler: [[101, 102]], yapilan: 0, sinirDisi: 0, olculecek: 2, karar: null,
@@ -16,8 +16,8 @@ export const ornekParti = (ek: Partial<KmEmirPartisi> = {}): KmEmirPartisi => ({
 });
 export const ornekAdim = (ek: Partial<KmEmirAdimi> = {}): KmEmirAdimi => ({
   isEmriId: 11, opNo: 10, ad: 'Tornalama', istasyon: 'ORN-CNC-01', tur: 'uretim', durum: 'calisiyor', sayilan: 5, adet: 10, balonlar: [101, 102], kritik: 1, terminalde: true,
-  plan: { kaynak: 'parca', kurallar: [{ kimlik: 'k1', ne: 'ilk', kim: ['operator'], balonlar: 'hepsi' }, { kimlik: 'k2', ne: 'her', n: 5, kim: ['operator'], balonlar: 'hepsi' }], aql: null, siddet: null },
-  hal: 'olculecek', halAdedi: 2, sirasiz: 0, eskiRevizyon: 0, partisiz: 0, partiler: [ornekParti()], ...ek,
+  plan: { kaynak: 'parca', kurallar: [{ kimlik: 'k1', ne: 'ilk', kim: ['operator'], balonlar: 'hepsi' }, { kimlik: 'k2', ne: 'her', n: 5, kim: ['operator'], balonlar: 'hepsi' }], aql: null, siddet: null, tabanGecti: false },
+  hal: 'olculecek', halAdedi: 2, sirasiz: 0, eskiRevizyon: 0, partisiz: 0, planKilidi: null, terminalEski: false, partiler: [ornekParti()], ...ek,
 });
 export const ornekListe = (satirlar: KmEmirKaliteSatiri[]): KmEmirKaliteListesi =>
   ({ satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50, sayilar: { is: satirlar.length, plan: 0, acik: satirlar.length } });

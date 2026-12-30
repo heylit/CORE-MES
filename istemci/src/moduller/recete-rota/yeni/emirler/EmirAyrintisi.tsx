@@ -331,12 +331,12 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     return Object.keys(opStatus).some((x) => x === k || x.startsWith(`${k}~`)) || Object.entries(opProg).some(([x, v]) => (x === k || x.startsWith(`${k}~`)) && v > 0);
   }).map((a) => a.sira);
   // 4282: dağıtılacak adet, sunucunun kuralıyla: bitmemiş ilk adımın eldeki adedinden o adımda sayılmış adet düşülür.
-  const hedef = dagitimHedefi(o, adimlar.map((a) => a.sira), opStatus, opProg, d.emirler?.opSaglam ?? {});
+  const hedef = dagitimHedefi(o, adimlar.map((a) => a.sira), opStatus, opProg, d.emirler?.opSaglam ?? {}, d.emirler?.opGiden ?? {});
   const girdi = {
     anaAd: o.no, miktar: o.qty, adimSayisi: adimlar.length, aralik: emirAraligi(o, adimlar.length),
     mevcutKollar: altlar.filter((x) => x.kol !== null).map((x) => ({ n: x.kol!.n, m: x.kol!.m, miktar: x.qty })),
     bitti: (j: number) => adimDurumu(o, j, opStatus) === 'tamam',
-    dagitilacak: hedef.dagitilacak, islenen: hedef.islenen,
+    dagitilacak: hedef.dagitilacak, islenen: hedef.islenen, ...(hedef.fasonda === true ? { fasonda: true as const } : {}),
   };
 
   // Bölme komutu; lot önerisi de aynı gövdeyle sorulur.
@@ -389,7 +389,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
       return;
     }
     bolmeKapat();
-    komut.bildir('tamam', `${o.no} ${String(r.partiler.length)} partiye dağıtıldı${hedef.islenen > 0 ? `; sayılmış ${sayi(hedef.islenen)} adet ana emirde kalır` : '; ana emir partilerin üst kaydı oldu'}.`);
+    komut.bildir('tamam', `${o.no} ${String(r.partiler.length)} partiye dağıtıldı${hedef.islenen > 0 ? `; ${hedef.fasonda === true ? 'fasona gitmiş' : 'sayılmış'} ${sayi(hedef.islenen)} adet ana emirde kalır` : '; ana emir partilerin üst kaydı oldu'}.`);
   };
 
   return (

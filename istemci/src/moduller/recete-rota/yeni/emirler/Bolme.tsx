@@ -6,7 +6,7 @@ import { sayi, tarih as tarihMetni } from '../bicim.ts';
 import { turAdi } from './gorunum.ts';
 import { LotDagilimi, type BolmeLotlari } from './LotDagilimi.tsx';
 import {
-  AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, kolAdimiSec, kolOlur, partiBasinaDoldur, partiSayisiylaDoldur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
+  AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, kalanNedeni, kolAdimiSec, kolOlur, partiBasinaDoldur, partiSayisiylaDoldur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
   type EmirAdimi,
 } from './kurallar.ts';
 
@@ -339,7 +339,7 @@ export function BolmePaneli({
             ) : (
               <p className="tc-rr3-ipucu">
                 {`Dağıtılacak ${sayi(hedef)} adet. `}Emrin bütün adedi partilere dağıtılır; ana emir üretmez, partilerin üst kaydı olur.
-                {(girdi.islenen ?? 0) > 0 ? ` Üretilmiş ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır.` : ''} Türü seçilmeyen parti ana emrin türüyle açılır.
+                {(girdi.islenen ?? 0) > 0 ? ` ${girdi.fasonda === true ? 'Fasona gitmiş' : 'Üretilmiş'} ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır.` : ''} Türü seçilmeyen parti ana emrin türüyle açılır.
               </p>
             )}
           </div>
@@ -438,7 +438,7 @@ function PartiSonucu({ girdi, anaTur, ana, partiler }: {
             <td data-l="Tür">{turAdi(anaTur)}</td>
             <td data-l="Rota">{ana ?? '-'}</td>
             <td data-l="Adet" className="tc-rr3-sonuc-adet">{sayi(girdi.islenen ?? 0)}</td>
-            <td data-l="Sonuç">{(girdi.islenen ?? 0) > 0 ? `Üst kayıt; üretilmiş ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır` : 'Üst kayıt; üretmez'}</td>
+            <td data-l="Sonuç">{(girdi.islenen ?? 0) > 0 ? `Üst kayıt; ${kalanNedeni(girdi)} ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır` : 'Üst kayıt; üretmez'}</td>
           </tr>
           {partiler.map((p) => (
             <tr key={p.sira}>

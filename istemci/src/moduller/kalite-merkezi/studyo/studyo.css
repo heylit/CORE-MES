@@ -323,3 +323,5 @@
 .km-np-aql-ornek .km-np-aql-alan { flex: 0 1 calc(var(--b-6) * 3); }
 .km-np-aql-ornek > span { flex: 2 1 calc(var(--b-6) * 5); color: var(--ink); }
 .km-np-aql-not { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; }
+.km-np-olculer { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 7)), 1fr)); gap: 0 var(--b-3); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.km-np-olculer > legend { padding: 0; color: var(--muted); font-size: var(--yazi-s); }

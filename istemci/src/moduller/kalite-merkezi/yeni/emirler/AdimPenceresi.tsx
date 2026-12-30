@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { KmEmirAdimi, KmEmirKalitesi, KmEmirPartisi } from '#paylasilan/sozlesme/kalite-merkezi-emir.ts';
 import { Bant, DurumKutusu, Dugme, OnayPenceresi, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { NumunePlani } from '../../studyo/NumunePlani.tsx';
 import { studyoAnahtari, useStudyoParcasi } from '../../studyo/veri.ts';
 import { lotAnahtari } from '../aql.ts';
 import { sayiMetni, trd } from '../bicim.ts';
@@ -11,14 +10,16 @@ import { bugun } from '../kurallar.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useKmKomutu } from '../veri.ts';
 import type { KmYetkisi } from '../yetki.ts';
+import { planKilitYazisi, resimdeOlmayan } from './emir-plani.ts';
 import { KAYNAK_ADI, kontrolLotuYazisi, kuralAyrintisi, olcumEngeli, planYazisi } from './emir-metinleri.ts';
+import { EmirPlaniPenceresi } from './EmirPlani.tsx';
 import { OlcumGirisi, taslakSil, yersizTaslaklar, type OlcuYeri } from './OlcumGirisi.tsx';
 
-function PlanKutusu({ baslik, simge, alt, eylem, children }: { baslik: string; simge: SimgeAdi; alt?: ReactNode; eylem?: ReactNode; children: ReactNode }) {
+function PlanKutusu({ baslik, simge, alt, eylem, not, children }: { baslik: string; simge: SimgeAdi; alt?: ReactNode; eylem?: ReactNode; not?: string | null; children: ReactNode }) {
   return (
     <div className="km-ek-plan">
       <Simge ad={simge} boyut="k" />
-      <p><span className="km-ek-iki">{baslik}</span><b>{children}</b>{alt !== undefined && <span className="km-ek-iki">{alt}</span>}</p>
+      <p><span className="km-ek-iki">{baslik}</span><b>{children}</b>{alt !== undefined && <span className="km-ek-iki">{alt}</span>}{not && <span className="km-ek-iki">{not}</span>}</p>
       {eylem}
     </div>
   );
@@ -83,6 +84,8 @@ export function AdimPenceresi({ emir, adim, yetki, git, kapat }: { emir: KmEmirK
     } catch { bildir('hata', 'Yeniden başlatılamadı.'); }
   };
   const ayrinti = kuralAyrintisi(adim);
+  const kilit = planKilitYazisi(emir, adim);
+  const olmayan = parca.data === undefined ? [] : resimdeOlmayan(parca.data, adim.plan?.kurallar ?? []);
   return (
     <>
       <Pencere acik tur="yan" kapat={kapat} yaziSorusu={false} simge="ruler" baslik={`OP ${String(adim.opNo)} ${adim.ad}`} altBaslik={[emir.emirNo, emir.parcaNo, emir.parcaAdi, `${sayiMetni(adim.adet)} parça`].filter(Boolean).join(' · ')}>
@@ -99,11 +102,15 @@ export function AdimPenceresi({ emir, adim, yetki, git, kapat }: { emir: KmEmirK
               {adim.balonlar.length === 0 ? 'Ölçü yok' : `${String(adim.balonlar.length)} ölçü, ${String(adim.kritik)} kritik`}
             </PlanKutusu>
             <PlanKutusu baslik="Numune planı" simge="ruler" alt={adim.plan === null ? 'Hangi parçanın ölçüleceği belli değil' : `${KAYNAK_ADI[adim.plan.kaynak]}${ayrinti.length === 1 ? ` · ${ayrinti[0]!}` : ''}${kalite && adim.plan.siddet !== null ? ` · ${adim.plan.siddet} muayene` : ''}`}
-              eylem={yetki.onayla && emir.malzemeNo !== null && <Dugme disabled={!parca.data} onClick={() => { planAcikYaz(true); }}>{adim.plan === null ? 'Plan yaz' : 'Değiştir'}</Dugme>}>
+              not={yetki.onayla && emir.malzemeNo !== null ? kilit : null}
+              eylem={yetki.onayla && emir.malzemeNo !== null && kilit === null && <Dugme disabled={!parca.data} onClick={() => { planAcikYaz(true); }}>{adim.plan === null ? 'Plan yaz' : 'Değiştir'}</Dugme>}>
               {planYazisi(adim)}
             </PlanKutusu>
           </div>
           {ayrinti.length > 1 && <ul className="km-ek-kurallar" aria-label="Numune kuralları">{ayrinti.map((a) => <li key={a}>{a}</li>)}</ul>}
+          {adim.plan?.tabanGecti === true && <Bant ton="uyari" rol="note" baslik="Emrin lot kuralı uygulanmıyor">Parça sıkılaştırılmış muayenede ve emrin kuralı daha gevşek; lotta parçanın kendi kuralı geçer.</Bant>}
+          {olmayan.length > 0 && <Bant ton="uyari" rol="note" baslik={`Planda adı geçen ölçü ${olmayan.join(', ')} resimde yok`}>Resim değişmiş; bu ölçü istenmez. Planı ya da resimdeki işaretleri düzeltin.</Bant>}
+          {adim.terminalEski && <Bant ton="uyari" rol="note" baslik="Terminaldeki iş eski numune planıyla duruyor">Parçanın planı iş gönderildikten sonra değişmiş. Hazırlık'ta işin Numune sekmesinde "Güncelle" denince yeni plan terminale geçer.</Bant>}
           {yersiz.length > 0 && (
             <Bant ton="uyari" rol="alert" baslik="Yazdığınız ölçünün parçası artık listede yok" eylem={<Dugme onClick={yersiziBirak}>Yazılanı bırak</Dugme>}>
               İş yeniden bölünmüş ya da numune planı değişmiş; değerler kaydedilmedi. {eski === null ? 'Parçayı yeni listede ölçün.' : 'Aşağıda duruyor: not alın, sonra yeni listede girin.'}
@@ -127,14 +134,7 @@ export function AdimPenceresi({ emir, adim, yetki, git, kapat }: { emir: KmEmirK
           {!kalite && <p className="km-ek-soluk">Bu adımda lot kararı yoktur; parça üretilirken ölçülür. Sınır dışı parça terminalde "Hatalı ayır" ile kaliteye gider.</p>}
         </div>
       </Pencere>
-      {planAcik && parca.data && (
-        <Pencere acik tur="yan" kapat={() => { planAcikYaz(false); }} simge="ruler" baslik="Parçanın numune planı" altBaslik={[emir.parcaNo, emir.parcaAdi].filter(Boolean).join(' · ')}>
-          <div className="km-ek">
-            <Bant ton="uyari" rol="note">Plan parçanındır: kaydedince bu parçanın açık ve sonraki bütün emirlerinde geçerli olur.</Bant>
-            <NumunePlani malzemeNo={emir.malzemeNo} veri={parca.data} gruplar={parca.data.resimler.filter((r) => r.aktif).flatMap((r) => r.gruplar ?? [])} duzenler={yetki.onayla} ilkOpNo={adim.opNo} />
-          </div>
-        </Pencere>
-      )}
+      {planAcik && parca.data && <EmirPlaniPenceresi emir={emir} adim={adim} parca={parca.data} kapat={() => { planAcikYaz(false); }} />}
       <OnayPenceresi acik={yenidenSor} baslik="Kabul muayenesini yeniden başlat" onayMetni="Yeniden başlat" onayla={() => { void yenidenBaslat(); }} vazgec={() => { yenidenSorYaz(false); }}>
         <p>Düzeltici faaliyet doğrulandıysa bu parça için kabul muayenesi <b>sıkılaştırılmış</b> olarak yeniden başlar.</p>
       </OnayPenceresi>

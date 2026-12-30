@@ -19,6 +19,7 @@ import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, hurdaSayimDinl
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
+import { kmNumuneKurallari } from './km-numune-ceviri.ts';
 import { belgeSil, belgeYaz, belgeler, ilkParcaIsteyenler, isEmirleriPaketIletisiGonder } from './servis.ts';
 import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
@@ -59,7 +60,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   async function istek<T = unknown>(cerez: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
     const cevap = await app.inject({
-      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.endsWith('/hatali') || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|adim-adaylari|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
+      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.endsWith('/hatali') || yol.endsWith('/numune-plani') || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|adim-adaylari|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: cevap.statusCode, govde: (cevap.body ? cevap.json() : undefined) as T };
@@ -5315,6 +5316,79 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       taban: 0, govde: { id: kimlik, meas: {}, pins: [], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 1, Minör: 0 }, at: 1 } }, kaynak: 'lk',
     });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  });
+
+  // 5682: emrin kendi numune planı. Yayınlanmış paket yeniden gönderilmeden planı ve ilk parça gereğini okur; başka emre şablonla geçmez.
+  test('5682: emre özel numune planı yayınlanmış pakette canlı okunur, elle değiştirilemez, başka emre geçmez; bırakılınca parçanın planı gelir', async () => {
+    const r = await rotaliEmirKur(), [ie1] = (await isEmriIdleri(r.emirId)) as [number];
+    const yol = (emir: number, ie: number) => `/kalite-merkezi/uretim-emirleri/${emir}/adimlar/${ie}/numune-plani`;
+    const planYaz = async (g: object, emir = r.emirId, ie = ie1) => {
+      const c = await istek<{ emir: unknown; parca: { surum: number } | null; etkilenen: number }>(yonetici, 'POST', yol(emir, ie), { hedef: 'emir', kurallar: null, emirSurumu: null, parcaSurumu: null, ...g });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    const her = (n: number) => ({ kimlik: 'h', ne: 'her', n, kim: ['operator'], balonlar: 'hepsi' });
+    const ilk = { kimlik: 'i', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true };
+    const oku = async (ie: number) => { const g = (await paketler()).get(ieKimligi(ie))!.govde; return [((g['samp'] ?? []) as { when: string; n?: number }[]).map((k) => k.n ?? k.when), g['kmNumune'] ?? null, (g['rules'] as { q?: { firstPiece?: boolean } }).q?.firstPiece]; };
+
+    const taslak = (await paketler()).get(ieKimligi(ie1))!.govde;
+    assert.equal((await paketYaz(ieKimligi(ie1), null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }] })).durum, 200);
+    assert.equal((await oku(ie1))[2], true, 'rotanın ilk parça seçimi');
+    await planYaz({ kurallar: [her(3)] });
+    assert.deepEqual(await oku(ie1), [[3], { surum: 1, emir: true }, false], 'yeniden gönderilmeden');
+    assert.ok(await sonPaketIletisi(ieKimligi(ie1)), 'açık terminal haber alır');
+    await planYaz({ kurallar: [ilk, her(4)], emirSurumu: 1 });
+    assert.deepEqual(await oku(ie1), [['first', 4], { surum: 2, emir: true }, true]);
+
+    const kayitli = (await paketler()).get(ieKimligi(ie1))!;
+    const bozuk = await paketYaz(ieKimligi(ie1), kayitli.surum, { ...kayitli.govde, samp: [] });
+    assert.equal(bozuk.durum === 200 ? (await oku(ie1))[0]!.toString() : 'red', bozuk.durum === 200 ? 'first,4' : 'red', 'paketten değiştirilemez');
+    assert.equal((await paketYaz(ieKimligi(ie1), (await paketler()).get(ieKimligi(ie1))!.surum, { ...kayitli.govde, publishedAt: Date.now(), note: 'ORN' })).durum, 200, 'öteki alanlar yazılır');
+
+    const r2 = await rotaliEmirKur({ kart: r.kart }), [ie2] = (await isEmriIdleri(r2.emirId)) as [number];
+    assert.deepEqual((await paketler()).get(ieKimligi(ie2))!.govde['steps'], [{ id: 's1' }], 'yayınlanmış paket yeni işin şablonudur');
+    assert.deepEqual((await oku(ie2)).slice(0, 2), [[], null], 'şablondan sızmaz');
+    const p = await planYaz({ hedef: 'parca', kurallar: [her(7)] }, r2.emirId, ie2);
+    assert.deepEqual([p.emir, p.parca?.surum, p.etkilenen], [null, 1, 0], 'kendi planı olan emir etkilenmez');
+    assert.deepEqual((await oku(ie1))[0], ['first', 4]);
+    assert.equal((await planYaz({ emirSurumu: 2 })).etkilenen, 1, 'plansız öteki emir etkilenir');
+    assert.deepEqual((await oku(ie1)).slice(0, 2), [[7], { surum: 1 }], 'emrin planı bırakılınca parçanınki');
+  });
+
+  test('5682: emre özel plan varken parçaya yazınca emrin planı bırakılır; terminal haber alır; gönderilmiş işin eski planı söylenir', async () => {
+    interface Plan { emir: { surum: number; kurallar: { n?: number }[] | null } | null; parca: { surum: number; kurallar: { n?: number }[] } | null; etkilenen: number }
+    const r = await rotaliEmirKur(), r2 = await rotaliEmirKur({ kart: r.kart }), r3 = await rotaliEmirKur({ kart: r.kart });
+    const isler5682 = new Map<number, number>();
+    for (const x of [r, r2, r3]) isler5682.set(x.emirId, (await isEmriIdleri(x.emirId))[0]!);
+    const yol = (emir: number) => `/kalite-merkezi/uretim-emirleri/${emir}/adimlar/${isler5682.get(emir)!}/numune-plani`;
+    const her = (n: number) => ({ kimlik: 'h', ne: 'her' as const, n, kim: ['operator' as const], balonlar: 'hepsi' as const });
+    const yaz = async (emir: number, g: object) => (await istek(yonetici, 'POST', yol(emir), { hedef: 'emir', kurallar: null, emirSurumu: null, parcaSurumu: null, ...g })).durum;
+    const plan = async (emir: number) => (await istek<Plan>(yonetici, 'GET', yol(emir))).govde;
+    const ozet = async () => { const x = await plan(r.emirId); return [x.emir?.surum ?? null, x.emir?.kurallar?.[0]?.n ?? null, x.parca?.surum ?? null, x.parca?.kurallar[0]?.n ?? null]; };
+    assert.equal(await yaz(r2.emirId, { hedef: 'parca', kurallar: [her(7)] }), 200);
+    assert.equal(await yaz(r.emirId, { kurallar: [her(3)] }), 200);
+    assert.equal(await yaz(r.emirId, { hedef: 'parca', kurallar: [her(9)], emirSurumu: 1, parcaSurumu: 99 }), 409);
+    assert.equal(await yaz(r.emirId, { hedef: 'parca', kurallar: [her(9)], emirSurumu: 5, parcaSurumu: 1 }), 409);
+    assert.deepEqual(await ozet(), [1, 3, 1, 7], 'reddedilen yazma iki planı da değiştirmez');
+
+    assert.equal((await plan(r.emirId)).etkilenen, 2);
+    assert.equal(await yaz(r2.emirId, { kurallar: [her(2)], parcaSurumu: 1 }), 200);
+    assert.equal((await plan(r.emirId)).etkilenen, 1, 'kendi planı olan emir sayılmaz');
+    assert.equal(await yaz(r.emirId, { hedef: 'parca', kurallar: [her(9)], emirSurumu: 1, parcaSurumu: 1 }), 200);
+    assert.deepEqual(await ozet(), [2, null, 2, 9], 'emrin planı bırakılır, parçanınki geçer');
+
+    const iletiler = async () => (await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_ileti WHERE govde->>'store' = 'pkgs' AND govde->>'id' = $1", [ieKimligi(isler5682.get(r.emirId)!)]))!.n;
+    const once = await iletiler();
+    assert.equal(await yaz(r.emirId, { kurallar: [her(6)], emirSurumu: 2 }), 200);
+    assert.ok(await iletiler() > once, 'plan yazılınca terminale yeni ileti gider');
+
+    const eski = async (emir: number) => (await istek<{ adimlar: { terminalEski: boolean }[] }>(yonetici, 'GET', `/kalite-merkezi/uretim-emirleri/${emir}`)).govde.adimlar[0]!.terminalEski;
+    const kimlik = ieKimligi(isler5682.get(r3.emirId)!), taslak = (await paketler()).get(kimlik)!.govde;
+    const c = await paketYaz(kimlik, null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }], kmNumune: { surum: 2 }, samp: kmNumuneKurallari({ kurallar: [her(9)] }) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await eski(r3.emirId), false);
+    assert.equal(await yaz(r3.emirId, { hedef: 'parca', kurallar: [her(8)], parcaSurumu: 2 }), 200);
+    assert.deepEqual([await eski(r3.emirId), await eski(r.emirId)], [true, false], 'gönderilmiş iş eski planla duruyor; emre özel planlı iş değil');
   });
 
   // 4367 D5: opun kuralı yoksa emrin müşterisinin AQL'i (Kalite Merkezi Ayarlar listesi) terminalin lot planını ve lot kararını belirler.

@@ -56,10 +56,14 @@ describe('5696 fason siparişinin işi ve sayıları (gerçek PostgreSQL)', { ti
     const x = await isKur({ adimlar: UC });
     await say(x.k.id, 9, 0, 10);
     await gidis(x, 4);
-    const [a] = await dagit(x.k.id, [5, 4]) as [number, number];
-    assert.deepEqual(await oku(x.isEmriId), [4, 0, 0, 4], 'bölünme sayıyı değiştirmez');
-    await gidis({ ...x, isEmriId: await adimi(a, 20) }, 5);
-    assert.deepEqual(await oku(x.isEmriId), [9, 0, 0, 9]);
+    // 5701: giden 4 parça üst işte kalır, partilere yalnız gitmemiş 5 parça dağıtılır.
+    const [a, b] = await dagit(x.k.id, [3, 2]) as [number, number];
+    const [ia, ib] = [await adimi(a, 20), await adimi(b, 20)];
+    assert.deepEqual([await oku(x.isEmriId), await oku(ia), await oku(ib)], [[4, 0, 0, 4], [0, 0, 0, 0], [0, 0, 0, 0]], 'bölünme sayıyı değiştirmez');
+    await gidis({ ...x, isEmriId: ia }, 3);
+    assert.deepEqual([await oku(x.isEmriId), await oku(ia)], [[7, 0, 0, 7], [3, 0, 0, 3]]);
+    await gidis({ ...x, isEmriId: ib }, 2);
+    assert.deepEqual([await oku(x.isEmriId), await oku(ib)], [[9, 0, 0, 9], [2, 0, 0, 2]]);
   });
 
   test('siparişi kendi adımında olan parti kardeşine katılınca gidiş katıldığı emirden okunur', async () => {

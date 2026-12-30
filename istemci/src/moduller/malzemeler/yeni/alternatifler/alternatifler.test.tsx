@@ -91,10 +91,10 @@ describe('İkame ve alternatifler (3437)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Uygulandığı yer'), { target: { value: 'metal' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Uygulandığı yer/), { target: { value: 'metal' } });
     fireEvent.change(within(pencere).getByLabelText('Ölçü payı'), { target: { value: 'mm' } });
-    fireEvent.change(within(pencere).getByLabelText('Pay (mm)'), { target: { value: '5' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.change(within(pencere).getByLabelText(/^Pay \(mm\)/), { target: { value: '5' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/kurallar/kaydet')).toBe(true));
     expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/kurallar/kaydet')?.govde).toEqual({
       kapsamTuru: 'aile', kapsam: 'metal', kaliteAcik: null, durumAcik: null, sartliAcik: null, boyUzunKesilir: null, yuzeySerbest: null,
@@ -110,12 +110,12 @@ describe('İkame ve alternatifler (3437)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('Kapsam'), { target: { value: 'kart' } });
-    const yer = within(pencere).getByLabelText('Uygulandığı yer');
+    const yer = within(pencere).getByLabelText(/^Uygulandığı yer/);
     fireEvent.change(yer, { target: { value: 'HM-YOK-00001' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     expect(await within(pencere).findByText('Bu stok koduyla kart yok.')).toBeTruthy();
     fireEvent.change(yer, { target: { value: 'HM-MET-C45-0001' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/kurallar/kaydet')?.govde).toMatchObject({ kapsamTuru: 'kart', kapsam: '1' }));
   });
 
@@ -131,8 +131,8 @@ describe('İkame ve alternatifler (3437)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(await screen.findByText(TANIMLAR.kurallar[0]!.kapsamAdi!));
     let pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Gerekçe'), { target: { value: 'Örnek yeni gerekçe' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.change(within(pencere).getByLabelText(/^Gerekçe/), { target: { value: 'Örnek yeni gerekçe' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(govde('/malzeme-alternatifleri/kurallar/kaydet')).toMatchObject({ kapsamTuru: 'kart', kapsam: '1', gerekce: 'Örnek yeni gerekçe', surum: 2 }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -148,7 +148,7 @@ describe('İkame ve alternatifler (3437)', () => {
     fireEvent.click(await screen.findByText('42CrMo4'));
     pencere = await screen.findByRole('dialog');
     fireEvent.change(within(pencere).getByLabelText('Tür'), { target: { value: 'tam' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     await waitFor(() => expect(govde('/malzeme-alternatifleri/kalite-muadilleri/kaydet')).toEqual({ kalite: 'C45', muadil: '42CrMo4', tur: 'tam', notu: null, surum: 1 }));
   });
 
@@ -159,9 +159,9 @@ describe('İkame ve alternatifler (3437)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Kurallar/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kural ekle' }));
     const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Uygulandığı yer'), { target: { value: 'metal' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Uygulandığı yer/), { target: { value: 'metal' } });
     fireEvent.change(within(pencere).getByLabelText('Alternatif'), { target: { value: 'evet' } });
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: /^Kaydet/ }));
     expect(await within(pencere).findByText('Alternatifi kapatırken gerekçe yazın.')).toBeTruthy();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });

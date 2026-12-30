@@ -124,9 +124,10 @@ function bosYazisi({ ertelenen, donus, durum }: SiradakiDurum, simdi: number): {
 }
 export const siradakiTonu = (d: SiradakiDurum, simdi: number): IsTonu => (d.satir === null ? bosYazisi(d, simdi).ton : TONU[d.satir.kalem.aciliyet]);
 
-function Halkasi({ simge, sayi }: { simge: SimgeAdi; sayi: { sayi: string; birim: string } | null }) {
+export function Halkasi({ simge, sayi, oran = null }: { simge: SimgeAdi; sayi: { sayi: string; birim: string } | null; oran?: number | null }) {
   return (
     <span className="tc-wg-ms-halka" aria-hidden="true">
+      {oran !== null && <svg viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="47" pathLength="100" strokeDasharray={`${String(oran)} 100`} /></svg>}
       {sayi === null ? <Simge ad={simge} /> : <b className="mono" data-uzun={sayi.sayi.length > 3 || undefined}>{sayi.sayi}{sayi.birim !== '' && <small>{sayi.birim}</small>}</b>}
     </span>
   );

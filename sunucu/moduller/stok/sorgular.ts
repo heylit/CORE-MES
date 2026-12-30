@@ -10,6 +10,7 @@ export * from './sorgular/depo/sorgular.ts';
 export * from './sorgular/devreye-alma/sorgular.ts';
 export * from './sorgular/elle-payi/sorgular.ts';
 export * from './sorgular/emir/sorgular.ts';
+export * from './sorgular/etiket-hammadde/sorgular.ts';
 export * from './sorgular/fason-devri/sorgular.ts';
 export * from './sorgular/fason-gkk/sorgular.ts';
 export * from './sorgular/fason-hammadde/sorgular.ts';

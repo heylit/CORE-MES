@@ -185,6 +185,10 @@ function izdusum(noktalar: readonly Nokta[], eksen: Nokta): [number, number] {
 
 // Ayırıcı eksen sınaması: iç içe geçme payı CAKISMA_PAYI'nı aşarsa çakışır (ATL-07).
 export function cakisirMi(a: Kutu, b: Kutu, pay = CAKISMA_PAYI): boolean {
+  // Çevrel çemberleri ayrık kutular çakışamaz; salondaki çiftlerin çoğu köşe hesabına girmeden elenir.
+  const [dx, dz] = [a.x - b.x, a.z - b.z];
+  const erim = (Math.sqrt(a.genislik ** 2 + a.derinlik ** 2) + Math.sqrt(b.genislik ** 2 + b.derinlik ** 2)) / 2;
+  if (dx * dx + dz * dz > erim * erim) return false;
   const ka = koseler(a);
   const kb = koseler(b);
   for (const eksen of [...eksenler(a), ...eksenler(b)]) {

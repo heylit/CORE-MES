@@ -7,7 +7,8 @@ import { useBildirim } from '../../../ortak/arayuz/Bildirim.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { useBakilacakIsVar } from '../../../ortak/arayuz/bakilacak-isler-yuvasi.tsx';
-import { bolumSekmeleri, gorunumTanimi, gorunumYolu, type KmGecis, type KmGorunum } from './sekmeler.ts';
+import { AletTurleri, OlcuAletleri } from '../../kalibrasyon/disari.ts';
+import { bolumSekmeleri, gorunumTanimi, gorunumYolu, OLCU_ALETLERI_YOLU, type KmGecis, type KmGorunum } from './sekmeler.ts';
 import { YENI_KAYIT } from './tipler.ts';
 import { ArsivGorunumuSaglayici } from './ArsivGorunumu.tsx';
 import { KaliteMerkeziCizimOrtami } from './cizim-ortami.tsx';
@@ -71,8 +72,9 @@ function Icerik() {
   if (!yetki.hazir || yukleniyor || ayarKapali) return <DurumKutusu durum="yukleniyor" />;
   if (!yetki.oku) return <DurumKutusu durum="bos" mesaj="Kalite Merkezi'ni görme yetkiniz yok." />;
   if (hata || !veri) return <DurumKutusu durum="hata" mesaj={hataIletisi(hata, 'Kalite kayıtları alınamadı.')} />;
-  const yer = tasinanYer(tanim.anahtar, gecis, islem.var, veri.dev.some((d) => d.kalibrasyondaYok === true));
-  if (yer !== null) return <Navigate to={yer} replace />;
+  const yer = tasinanYer(tanim.anahtar, gecis, islem.var);
+  // Yeni alet formunun adresi (`?yeni=1`) geçiş olarak da okunur; gidilecek yer zaten burasıysa yönlenmez.
+  if (yer !== null && yer !== `${konum.pathname}${konum.search}`) return <Navigate to={yer} replace />;
 
   const yeniIsler: MenuOgesi[] = YENI_ISLER.map((i) => ({
     anahtar: i.anahtar, baslik: i.baslik, sec: () => { git(i.gorunum, i.gecis); },
@@ -110,9 +112,33 @@ function Icerik() {
   );
 }
 
+// Sayfayı yalnız ölçü aletleriyle açan kişi (5679; sayfanın `veya` işlemi): kalite kayıtlarını okuyamaz, yalnız bu bölüm çizilir ve kalite
+// uçları sorulmaz.
+function YalnizOlcuAletleri() {
+  const { gorunum } = useParams<{ gorunum?: string }>();
+  const gitAdres = useNavigate();
+  const islem = useYetki();
+  const secili = gorunum === 'alet-turleri' ? 'alet-turleri' : 'cihazlar';
+  if (gorunum !== secili) return <Navigate to={OLCU_ALETLERI_YOLU} replace />;
+  return (
+    <div className="tc-km">
+      <div className="tc-km-ust">
+        <Sekmeler
+          etiket="Bölümün sayfaları" secili={secili} sekmeler={bolumSekmeleri(secili, islem.var, false, false)}
+          sec={(g) => { void gitAdres(gorunumYolu(g)); }}
+        />
+      </div>
+      <div className="tc-km-govde">{secili === 'cihazlar' ? <OlcuAletleri /> : <AletTurleri />}</div>
+    </div>
+  );
+}
+
 // Kalite Merkezi ekranı (199 b, 582): sayfayı gören herkes açar. Beş bölüm kabuğun ikinci menü şeridindedir; ekran açık bölümün
 // sayfalarını sekme olarak çizer (4877). Teknik resim Üretim Hazırlık'la aynı çizim ortamında açılır (2032 a).
 export function KaliteMerkeziYeni() {
+  const islem = useYetki();
+  if (!islem.hazir) return <DurumKutusu durum="yukleniyor" />;
+  if (islem.var('sayfa.kalibrasyon') && !(islem.var('sayfa.kalite-merkezi') && islem.var('kalite-merkezi.oku'))) return <YalnizOlcuAletleri />;
   return (
     <OnizlemeSaglayici>
       <ArsivGorunumuSaglayici>

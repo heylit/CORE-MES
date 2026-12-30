@@ -11,15 +11,17 @@ const alan = (kod: string, anahtar: string): string | null => cm1Coz(kod)?.alanl
 const kodunLotu = (kod: string): string | null => { const tur = kodTuru(kod); return alan(kod, 'LOT') ?? (tur.tur === 'lot' ? tur.deger : null); };
 const etiketNosu = (kod: string, b: Birakma): string | null => b.etiketler.find((e) => duz(e) === duz(kod)) ?? null;
 // Okutulan etiketin bırakmaları. Üretim etiketinin kodunda etiket numarası yoktur: lotuyla, lot yazmıyorsa emriyle bulunur. Etiket okunmuyorsa
-// üstündeki numara elle yazılır. Birden çoksa kişi seçer.
+// üstündeki numara elle yazılır. Birden çoksa kişi seçer. Eski etiket, lotu bilinmeyen parçaya da emrin kartının lotunu yazıyordu (5703): lot
+// yazan kodda işin lotsuz bırakması da adaydır.
 export function okutulanBirakmalar(kod: string, d: Pick<FasonTasimaCevabi, 'uretimEmriId' | 'birakmalar'>): Birakma[] {
   const numarali = d.birakmalar.filter((b) => etiketNosu(kod, b) !== null);
   if (numarali.length > 0) return numarali;
   const tur = kodTuru(kod);
   const lot = kodunLotu(kod);
   const malzemesi = d.birakmalar.filter((b) => tur.tur !== 'malzeme' || String(b.malzemeId) === tur.deger);
-  if (lot !== null) return malzemesi.filter((b) => b.lotlar.some((l) => duz(l) === duz(lot)));
-  return alan(kod, 'UE') === String(d.uretimEmriId) ? malzemesi : [];
+  const buIsin = alan(kod, 'UE') === String(d.uretimEmriId);
+  if (lot !== null) return malzemesi.filter((b) => (buIsin && b.lotsuz) || b.lotlar.some((l) => duz(l) === duz(lot)));
+  return buIsin ? malzemesi : [];
 }
 // Okutulan etiketin bırakmadaki lotu, elle yazıldıysa numarası; sunucu eksik almada önce bu lottan düşer. Kod lot söylemiyorsa null.
 export const okutulanParca = (kod: string, b: Birakma): string | null => {

@@ -14,7 +14,7 @@ export const rehber: readonly SayfaRehberi[] = [
     ],
     sinirlar: [
       'Kayıt girmek denetimleri düzenleme yetkisi ister; eski kayıtlara kimse yazamaz.',
-      'Ölçü aletleri Ölçü Aletleri sayfasında yönetilir; burada yalnız okunur.',
+      "Ölçü aletleri Kalite Merkezi'nde yönetilir; burada yalnız okunur.",
       'Sistemde kimin ne yaptığını gösteren kayıt defteri bu sayfa değildir; o, Yönetim grubundaki Denetim Kaydı sayfasıdır.',
       'İç denetimde aynı soruyu iki kişi cevaplarsa önce kaydedilen kalır; ikinci kişi ikisini görür ve hangisinin kalacağını seçer.',
     ],

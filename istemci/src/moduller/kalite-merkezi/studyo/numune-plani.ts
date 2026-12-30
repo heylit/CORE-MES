@@ -55,6 +55,13 @@ export function olcuYaz(deger: string, onceki: KmNumuneKurali['balonlar'], grupl
   return g && g.balonlar.length > 0 ? [...g.balonlar].sort((a, c) => a - c) : onceki;
 }
 
+// Tek tek seçmeye geçince o an ölçülenler işaretli gelir.
+export interface SecilenOlcu { no: number; metin: string; kritik: boolean }
+export function tekTekOlculer(b: KmNumuneKurali['balonlar'], olculer: readonly SecilenOlcu[]): number[] {
+  if (Array.isArray(b)) return b;
+  return olculer.filter((o) => b === 'hepsi' || o.kritik).map((o) => o.no).sort((x, y) => x - y);
+}
+
 export const ilkParcaAcik = (kurallar: readonly KmNumuneKurali[]): boolean => kurallar.some((k) => k.ne === 'ilk' && k.kapi === true);
 // R1 geçiş (sunucu `plandanIlkParca` ile aynı): kapılı ilk parça varsa açık; kuralsız plan "İlk parça yok" (kapalı); kapılı ilk parça
 // taşımayan planda karar rotadaki seçimde kalır (null).

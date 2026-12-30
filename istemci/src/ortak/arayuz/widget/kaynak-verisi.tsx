@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { QueryClientContext, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { AnaSayfaKaynagi } from '../../rota/ana-sayfa.ts';
+import type { Akis, AkisVerisi } from '../../rota/mini-pano.ts';
 import { GrafikKipiBaglami, MasaustuBaglami, type GrafikKipi } from '../grafik/kucuk.tsx';
 import { PanoKaynakBaglami, type KaynakVerisi } from '../pano-baglami.ts';
 import type { WidgetTanimi } from './dizilim.ts';
@@ -25,6 +26,15 @@ export function KaynakYeri({ kaynak, kip, bildir }: { kaynak: AnaSayfaKaynagi; k
       </PanoKaynakBaglami.Provider>
     </QueryClientContext.Provider>
   );
+}
+
+export const akisAnahtari = (a: Pick<Akis, 'anahtar'>): string => `akis-${a.anahtar}`;
+// Yalnız açık bölüm okunur; öteki bölümün geç gelen cevabı kendi anahtarıyla bildirilir, açık olanın üstüne yazılmaz.
+export function AkisYeri({ akis, saat, bildir }: { akis: Akis; saat: number; bildir: (anahtar: string, veri: AkisVerisi | null | undefined) => void }) {
+  const { anahtar } = akis;
+  const istemci = useWidgetIstemcisi(useQueryClient(), akisAnahtari(akis), akis.seyrek === true);
+  const kendi = useCallback((veri: AkisVerisi | null | undefined) => { bildir(anahtar, veri); }, [bildir, anahtar]);
+  return <QueryClientContext.Provider value={istemci}><akis.ekran saat={saat} bildir={kendi} /></QueryClientContext.Provider>;
 }
 
 export function MiniPanoYeri({ tanim, kip }: { tanim: WidgetTanimi; kip: GrafikKipi }) {
@@ -76,8 +86,9 @@ export const enYeni = (durumlar: ReadonlyMap<string, KaynakDurumu>): number => M
 const kaynakDurumlari = (tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu[] =>
   (tanim.mini === undefined ? tanim.kaynaklar.map((k) => k.anahtar) : [tanim.anahtar]).flatMap((a) => durumlar.get(a) ?? []);
 // Okunabilen kaynakların en eskisi; düşen kaynağın eskiliğini kendi kutusu yazar.
-export const enEski = (widgetlar: readonly WidgetTanimi[], durumlar: ReadonlyMap<string, KaynakDurumu>): number => {
-  const saatler = widgetlar.flatMap((w) => kaynakDurumlari(w, durumlar)).filter((d) => !d.hata && d.saat > 0).map((d) => d.saat);
+export const enEski = (widgetlar: readonly WidgetTanimi[], durumlar: ReadonlyMap<string, KaynakDurumu>, akis?: string): number => {
+  const okunan = akis === undefined ? undefined : durumlar.get(akis);
+  const saatler = [...widgetlar.flatMap((w) => kaynakDurumlari(w, durumlar)), ...(okunan === undefined ? [] : [okunan])].filter((d) => !d.hata && d.saat > 0).map((d) => d.saat);
   return saatler.length === 0 ? 0 : Math.min(...saatler);
 };
 export function widgetDurumu(tanim: WidgetTanimi, durumlar: ReadonlyMap<string, KaynakDurumu>): KaynakDurumu | undefined {

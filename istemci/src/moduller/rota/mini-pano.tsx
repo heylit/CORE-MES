@@ -7,6 +7,8 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useCanliPlan } from './pano-kaynaklari.tsx';
 
+export { akislar } from './akis.tsx';
+
 function PlanlamaMiniPanosu() {
   const p = useCanliPlan();
   const islemler = useOturum().data?.islemler ?? [];

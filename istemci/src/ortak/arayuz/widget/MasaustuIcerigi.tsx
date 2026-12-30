@@ -1,14 +1,16 @@
 import './widget.css';
 import './masaustu.css';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import type { SimgeAdi } from '../../tasarim/simgeler.ts';
 import { MasaustuBaglami, OneGetirBaglami } from '../grafik/kucuk.tsx';
 import { Simge } from '../Simge.tsx';
+import { AkisKarti, AkisKucuk, AkisListesi, AkisSaatleri, BolumSecici, rayHarfi, useAkisVerileri, useBolum } from './akis.tsx';
 import { useCam, useCamAyari } from './cam.ts';
 import { DIKKAT, masaustuWidgetlari, seritWidgetlari } from './dizilim.ts';
 import { Galeri, HazirDizilim, useDuzenleme, type DuzenlemeGirdisi } from './duzenleme.tsx';
-import { GizliKaynaklar, enEski, enYeni, useKaynakDurumlari, useKaynakVerileri, widgetDurumu } from './kaynak-verisi.tsx';
+import { AkisYeri, GizliKaynaklar, akisAnahtari, enEski, enYeni, useKaynakDurumlari, useKaynakVerileri, widgetDurumu } from './kaynak-verisi.tsx';
 import { ALT_TUS_BOYU, KISA_BOY, KUCUK_SINIRI, KUCUK_YUKSEKLIK, buyukBoy, ogeSayisi, pencereyiBoyutla, sayfalaraBol, type PencereBoyu } from './masaustu-boyu.ts';
 import type { PanelAyari } from './panel-ayari.ts';
 import { SiradakiKart, SiradakiKucuk, siradakiTonu, useSiradaki } from './SiradakiIs.tsx';
@@ -46,7 +48,7 @@ function useSimdi(pencere: Window): number {
 }
 
 const BLOK = '[data-wg-blok], .tc-wg-kutu';
-const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li, .tc-mp-kutu, .tc-wg-tuslar > *';
+const SATIR = '.tc-wg-ak-satir, .tc-wg-kutu > *, .tc-wg-kutu li, .tc-mp-kutu, .tc-wg-tuslar > *';
 // Sayfa geçince içerik kaydırılmış durur; yer, kaydırmadan etkilenmesin diye içeriğin kendi başına göre ölçülür.
 function yeri(ic: HTMLElement, e: Element) {
   const [k, bas] = [e.getBoundingClientRect(), ic.getBoundingClientRect().top];
@@ -62,7 +64,7 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
     const [k, i] = [kap.current, ic.current];
     if (!etkin || k === null || i === null) return undefined;
     const olc = () => {
-      const yeni = sayfalaraBol([...i.querySelectorAll(BLOK)].map((e) => ({ ...yeri(i, e), satirlar: [...e.querySelectorAll(SATIR)].map((s) => yeri(i, s).ust) })), k.clientHeight);
+      const yeni = sayfalaraBol([...i.querySelectorAll(BLOK)].map((e) => ({ ...yeri(i, e), akar: e.hasAttribute('data-wg-akar'), satirlar: [...e.querySelectorAll(SATIR)].map((s) => yeri(i, s).ust) })), k.clientHeight);
       sayfalarYaz((onceki) => (onceki.join() === yeni.join() ? onceki : yeni));
     };
     olc();
@@ -113,7 +115,11 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const duzenleme = useDuzenleme(girdi);
   const [duzenle, duzenleYaz] = useState(false);
   const { boy, elle, boyutla } = useBoy(pencere);
-  const [acilis] = useState(() => buyukBoy(girdi.dizilim));
+  const { akislar } = girdi.dizilim;
+  const [secilenBolum, bolumYaz] = useBolum(kisiId, girdi.dizilim);
+  const [seciliSatir, seciliSatirYaz] = useState<string | null>(null);
+  const akisVerileri = useAkisVerileri();
+  const [acilis] = useState(() => buyukBoy(girdi.dizilim, secilenBolum !== null));
   const kucuk = boy.boy <= KUCUK_SINIRI;
   const veri = useKaynakVerileri();
   const durumlar = useKaynakDurumlari();
@@ -126,10 +132,21 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const { sayfa, adet, git } = useSayfalar(pencere, kap, ic, !kucuk && !duzenle);
   // "Bugün dikkat" pencerede liste değil sıradaki iş kartıdır; düzenlerken öteki widget'lar gibi kutuda durur.
   const dikkat = cizilen.find((w) => w.anahtar === DIKKAT);
-  const siradaki = useSiradaki(dikkat, veri.veriler, kisiId, simdi, kucuk ? 'kucuk' : duzenle ? 'duzen' : 'kart');
   const kartli = dikkat !== undefined && !duzenle;
   const serit = seritWidgetlari(cizilen, ogeSayisi(boy.en));
-  const gorunen = !kucuk ? cizilen : dikkat === undefined ? serit : [dikkat];
+  // Kapalı bölüm okunmaz. Küçük hâl iş kartıdır; iş kartı olmayan kişide akışın ilk satırı onun yerini alır.
+  const akis = duzenle || (kucuk && dikkat !== undefined) ? null : secilenBolum;
+  const gorunen = akis === null && !kucuk ? cizilen : dikkat !== undefined ? [dikkat] : akis === null ? serit : [];
+  const akisVerisi = akis === null ? undefined : akisVerileri.veriler.get(akis.anahtar);
+  const akisOkumasi = akis === null ? undefined : durumlar.get(akisAnahtari(akis));
+  const satir = akisVerisi?.satirlar.find((s) => s.anahtar === seciliSatir) ?? (dikkat === undefined ? akisVerisi?.satirlar[0] : undefined);
+  const siradaki = useSiradaki(dikkat, veri.veriler, kisiId, simdi, kucuk ? 'kucuk' : duzenle ? 'duzen' : satir !== undefined ? 'satir' : 'kart');
+  // Kart ilk sayfadadır: öteki sayfada basılan satır da görünür karta geçer, dönünce o sayfa açılır.
+  const satirinSayfasi = useRef(0);
+  const satirSec = (anahtar: string | null) => { if (satir === undefined) satirinSayfasi.current = sayfa; seciliSatirYaz(anahtar); if (anahtar !== null) git(0); };
+  const bolumSec = (anahtar: string | null) => { seciliSatirYaz(null); git(0); bolumYaz(anahtar); };
+  // Kalkan düğmenin odağı belgenin başına düşmez, basılan satıra döner.
+  const iseDon = () => { flushSync(() => { git(satirinSayfasi.current); }); kap.current?.querySelector<HTMLElement>('.tc-wg-ak-satir[aria-pressed="true"]')?.focus(); seciliSatirYaz(null); };
   const dikkatOkumasi = dikkat && widgetDurumu(dikkat, durumlar);
   // Yazı büyütülmüşse kart da büyür: kısa pencerenin sınırı yazıyla birlikte ölçülür.
   const yaziOrani = Number.parseFloat(pencere.getComputedStyle(pencere.document.documentElement).fontSize) / 16 || 1;
@@ -137,7 +154,7 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const kisa = boy.boy < KISA_BOY * yaziOrani;
 
   // Yalnız kişinin çektiği boy hatırlanır; çekmediyse boy her açılışta dizilimden gelir. Küçükken kapanan pencere büyük açılır.
-  const buyut = () => { boyutla(masa?.elle === true ? masa : buyukBoy(girdi.dizilim)); };
+  const buyut = () => { boyutla(masa?.elle === true ? masa : buyukBoy(girdi.dizilim, secilenBolum !== null)); };
   useEffect(() => {
     const zaman = window.setTimeout(() => {
       const cekildi = elle.current && !kucuk;
@@ -150,7 +167,7 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const sayfayiGetir = useContext(OneGetirBaglami);
   const oneGetir = (o: MouseEvent) => { if ((o.target as Element).closest('a') !== null) sayfayiGetir(); };
   const saat = enYeni(durumlar);
-  const eski = enEski(gorunen, durumlar);
+  const eski = enEski(gorunen, durumlar, akis === null ? undefined : akisAnahtari(akis));
   const eskidi = eski > 0 && simdi - eski >= ESKI_MS;
   // Küçükken sayılara yer kalsın diye yalnız saat görünür.
   const eskiYazisi = `Son yenileme ${saatMetni(eski)}. Yenilemek için basın.`;
@@ -162,43 +179,47 @@ export function MasaustuIcerigi({ pencere, kisiId, ayarYolu, masa, masaYaz, kayi
   const kapat = (o: KeyboardEvent) => { if (o.key === 'Escape' && duzenle) { o.stopPropagation(); duzenleYaz(false); } };
   return (
     <MasaustuBaglami.Provider value>
-      <div className="tc-wg-masa" data-kucuk={kucuk || undefined} data-kisa={kisa || undefined} data-ton={kartli ? siradakiTonu(siradaki, simdi) : undefined} onClick={oneGetir} onKeyDown={kapat}>
+      <div className="tc-wg-masa" data-kucuk={kucuk || undefined} data-kisa={kisa || undefined} data-ton={satir !== undefined ? satir.ton : kartli ? siradakiTonu(siradaki, simdi) : undefined} onClick={oneGetir} onKeyDown={kapat}>
         <div className="tc-wg-ms-zemin" aria-hidden="true"><div ref={katman} className="tc-wg-ms-cam" /></div>
         <GizliKaynaklar widgetlar={gorunen} bildir={veri.bildir} />
+        {akis !== null && <AkisYeri key={akis.anahtar} akis={akis} saat={simdi} bildir={akisVerileri.bildir} />}
         {kucuk ? (
           <>
             {eskiUyarisi}
-            {dikkat !== undefined ? <SiradakiKucuk durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} /> : serit.map((w) => (
+            {dikkat !== undefined ? <SiradakiKucuk durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} /> : akis !== null ? <AkisKucuk akis={akis} veri={akisVerisi} okuma={akisOkumasi} /> : serit.map((w) => (
               <Link key={w.anahtar} className="tc-wg-masa-oge" to={w.yol}><small aria-hidden="true">{w.ad}</small><SeritOgesi tanim={w} veri={veri} /></Link>
             ))}
-            {gorunen.length === 0 && <span className="tc-wg-masa-oge">Widget’lar</span>}
+            {gorunen.length === 0 && akis === null && <span className="tc-wg-masa-oge">Widget’lar</span>}
             <Arac simge="expand" ad="Büyüt" yap={buyut} />
           </>
         ) : (
           <>
             <header className="tc-wg-masa-bas">
-              <h2>{duzenle ? 'Düzenle' : 'Bugün'}</h2>
+              {duzenle || akislar.length === 0 ? <h2>{duzenle ? 'Düzenle' : 'Bugün'}</h2> : <BolumSecici akislar={akislar} acik={akis} sec={bolumSec} />}
               <small className="mono" title="Son yenileme">{saat > 0 ? saatMetni(saat) : ''}</small>
-              <Arac simge={duzenle ? 'check' : 'edit'} ad={duzenle ? 'Düzenlemeyi bitir' : 'Düzenle'} basili={duzenle} yap={() => { duzenleYaz(!duzenle); }} />
+              {akis === null && <Arac simge={duzenle ? 'check' : 'edit'} ad={duzenle ? 'Düzenlemeyi bitir' : 'Düzenle'} basili={duzenle} yap={() => { duzenleYaz(!duzenle); }} />}
               <Arac simge="minus" ad="Küçült" yap={() => { duzenleYaz(false); boyutla({ en: boy.en, boy: KUCUK_YUKSEKLIK }); }} />
             </header>
             {eskiUyarisi}
             {kayitHatasi !== null && <p className="tc-wg-masa-eski" role="alert"><Simge ad="alert" boyut="k" /><span>{kayitHatasi}</span></p>}
             <div ref={kap} className="tc-wg-masa-kap" data-duzen={duzenle || undefined}>
               <div ref={ic} className="tc-wg-masa-ic">
-                {kartli && <SiradakiKart durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} />}
+                {satir !== undefined ? <AkisKarti satir={satir} don={dikkat === undefined ? undefined : iseDon} /> : kartli && <SiradakiKart durum={siradaki} okuma={dikkatOkumasi} simdi={simdi} />}
                 {!altTuslar && <div data-wg-blok=""><Tuslar tuslar={tuslar} veriler={veri.veriler} eklenebilir={duzenleme.eklenebilirTuslar} eylem={duzenle ? duzenleme.tus : undefined} /></div>}
-                {cizilen.length === 0 && !duzenle && (
+                {akis !== null && <AkisListesi akis={akis} veri={akisVerisi} okuma={akisOkumasi} secili={satir?.anahtar} sec={satirSec} harf={rayHarfi(boy.en, 16 * yaziOrani)} />}
+                {akis === null && cizilen.length === 0 && !duzenle && (
                   <p className="tc-wg-bos">Burada widget yok. <button type="button" onClick={() => { duzenleYaz(true); }}>Widget ekleyin</button></p>
                 )}
-                <div className="tc-wg-izgara">
+                {akis === null && <div className="tc-wg-izgara">
                   {(kartli ? cizilen.filter((w) => w !== dikkat) : cizilen).map((w) => (
                     <Widget key={w.anahtar} tanim={w} genis={genisler.has(w.anahtar)} veri={veri} durum={widgetDurumu(w, durumlar)} eylem={duzenle ? duzenleme.widget : undefined} />
                   ))}
-                </div>
+                </div>}
                 {duzenle && <><Galeri duzenleme={duzenleme} />{duzenleme.sifirla !== null && <HazirDizilim sifirla={duzenleme.sifirla} />}<Link className="tc-wg-ms-ayar" to={ayarYolu}><Simge ad="eye" boyut="k" />Saydamlık ve masaüstü resmi</Link></>}
               </div>
             </div>
+            {/* Süren sayfada satırların saatleri üstte kalmıştır; yeri ilk sayfada da ayrılır, yoksa sayfa sayısı gidip gelir. */}
+            {adet > 1 && !kisa && akisVerisi && akisVerisi.satirlar.length > 0 && <AkisSaatleri veri={akisVerisi} gizli={sayfa === 0} />}
             {altTuslar && <Tuslar tuslar={tuslar} veriler={veri.veriler} />}
             <footer className="tc-wg-masa-alt">
               <span>Bazı işler yalnız programda görünür.</span>
