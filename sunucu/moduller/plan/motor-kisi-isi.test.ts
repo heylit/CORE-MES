@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { PlanMotoruIstegi } from './disari.ts';
 import { coz } from './plan-cozucusu.ts';
 import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { tesisSaati } from '#paylasilan/zaman.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // 1888 b: kişiye yerleşen adım motorda kişinin el tezgâhında dizilir. Ürün 50'nin adımı tornada (makine), ürün 60'ın adımı kişi işidir.
@@ -112,8 +113,11 @@ describe('plan (gerçek PostgreSQL): kişi işi motor yerleşiminde (1888 b)', (
     // 1959 a: insanlı istasyonun adayı yalnız kişi vardiyası olan yetkin kişidir; yetkinlerden biri vardiyasızdır. 5600: adıyla seçilen kişinin de vardiyası vardır.
     await o.durum().ortam!.sahip.sorgu("INSERT INTO kisi (ad) VALUES ('Deneme vardiyasız')");
     await o.durum().ortam!.sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi WHERE ad IN ('Deneme vardiyasız', 'Deneme planlama')", [insanli]);
-    await o.durum().ortam!.sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT k.id, (SELECT min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $1)
-      FROM kisi k WHERE k.ad IN ('Deneme operator', 'Deneme planlama') ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [merkezId]);
+    // Vardiya yarım gündür (00-12, 12-24) ve süre takvim saatiyle ölçülür: iş vardiya sonuna denk gelirse araya vardiya dışı girer. Bu yüzden
+    // iki saat sonrasını içeren yarı verilir; iş ya şimdi başlar ve sığar ya da o yarının başında başlar.
+    const yari = o.durum().tamGun[Number(tesisSaati(Date.now() + 2 * SAAT).slice(11, 13)) < 12 ? 0 : 1]; // saat-serbest: yarı şimdiye göre seçilir, süre günün her saatinde aynıdır
+    await o.durum().ortam!.sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT k.id, $1
+      FROM kisi k WHERE k.ad IN ('Deneme operator', 'Deneme planlama') ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [yari]);
     const [kisiIsi, elIsi, adaysiz] = await o.isEmirleriAc([
       o.yeniAdim({ kaynak: { tur: 'kisi', id: operatorId }, ayarSuresiDk: 10, birimSureDk: 1 }),
       o.yeniAdim({ kaynak: { tur: 'istasyon', id: insanli }, ayarSuresiDk: 0, birimSureDk: 2, bilesenler: [] }),
