@@ -4,7 +4,7 @@ import { adimdaAyrilanHatalilar, adimKokleri, emriStoktanOnceKilitle, kollarVeAl
 import { binde, bindenMetin, birikimliMiktar, lotReddiAdedi, lotReddiDagit, lotReddindenDus, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type LotPayi, RET_KALKINCA_VERILDI } from '../red-paylari-kurallar.ts';
-import type { PayKalemi } from '../hatali-pay-kurallar.ts';
+import type { KarmaPay, PayKalemi } from '../hatali-pay-kurallar.ts';
 import type { EmirSerbesti, HavuzYeri, LotReddiSatiri } from '../sorgular/lot-reddi/sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { lotlarinGeldigi } from './lot-soyu.ts';
@@ -146,8 +146,8 @@ async function zatenKirmizisi(db: Db, g: IstasyonLotKarari): Promise<bigint> {
 }
 const bolunmusMu = async (db: Db, uretimEmriId: number): Promise<boolean> => await planlamaKoluVar(db, uretimEmriId) || (await planlamaUstleri(db, uretimEmriId)).length > 0;
 // 5625: bölünmüş işte hatalı ayrılan parçanın payı işin kendi kırmızısından mı serbestinden mi; ikisi aynı yerde öteki lotunkiyle birlikte durur.
-// null: iş bölünmemiş, ret yok ya da pay ikisine de yayılıyor.
-export async function ayrilanKirmizidanMi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number; kayitId: number }): Promise<boolean | null> {
+// Pay ikisine de yayılıyorsa ne kadarının kırmızıdan olduğu (5686). null: iş bölünmemiş ya da ret yok.
+export async function ayrilanKirmizidanMi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number; kayitId: number }): Promise<boolean | KarmaPay | null> {
   if (!await bolunmusMu(db, g.uretimEmriId)) return null;
   const emir = await uretimEmriOzeti(db, g.uretimEmriId), ustler = await planlamaUstleri(db, g.uretimEmriId);
   if (emir === null || emir.malzemeNo === null) return null;
@@ -162,7 +162,7 @@ export async function ayrilanKirmizidanMi(db: Db, g: { uretimEmriId: number; isE
     const retli = await sorgular.lotReddiNetleri(db, g.konumId, malzemeler, [...new Set([...emirler, ...await kollarVeAltlari(db, emirler)])], 'infinity');
     return yerler.some((y) => toplam(retli, y) > 0n) ? false : null;
   }
-  return yerler.every((y, n) => red[n] === y.miktar) ? true : null;
+  return yerler.every((y, n) => red[n] === y.miktar) ? true : { red: red[0]!, adet: girdi.miktar };
 }
 async function kolunKirmizisi(db: Db, g: { uretimEmriId: number; isEmriId: number; konumId: number }, ustler: readonly { emirId: number; sinir: string }[], malzemeler: readonly number[], girdi: Yer): Promise<bigint> {
   let ustun = 0n;
