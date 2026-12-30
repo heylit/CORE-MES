@@ -126,7 +126,7 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
     void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
   };
   const bitir = async (c: KmGirisCevabi, ileti: string) => {
-    if (bitti === undefined || (c.kayit.iadeKarari && c.kayit.durum === 'karar_bekliyor')) { bildir('tamam', ileti); etiket.bildirimle(c.etiketler, () => { etiketBasildiYaz(true); }); cevapla(c); return; }
+    if (bitti === undefined || (c.kayit.iadeKarari && c.kayit.durum === 'karar_bekliyor')) { bildir('tamam', ileti); etiketBasildiYaz(false); etiket.bildirimle(c.etiketler, () => { etiketBasildiYaz(true); }); cevapla(c); return; }
     void istemci.invalidateQueries({ queryKey: anahtar, refetchType: 'none' });
     void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
     const basilan = etiket.panele(c.etiketler);
@@ -481,7 +481,7 @@ export function GkkFormu({ id, sablonlar, cihazlar, aql, kapat, bitti }: Ozellik
             </dl>
           )}
         {k.durum === 'kapandi' && <div className="tc-km-gkk-eylem"><LotEtiketiDugmesi partiId={k.partiId} lotNo={k.partiEtiketi} basildi={etiketBasildi} /></div>}
-        {k.durum === 'karar_bekliyor' && <p className="tc-km-gkk-soluk">Etiket, hatalı lot için kalite kararı verilince basılır.</p>}
+        {k.durum === 'karar_bekliyor' && <p className="tc-km-gkk-soluk">Hatalı kısmın etiketi kalite kararı verilince basılır.</p>}
       </GkkBolumu>
 
       {verilenKararlar && (

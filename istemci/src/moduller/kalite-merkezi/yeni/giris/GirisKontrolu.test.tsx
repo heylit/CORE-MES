@@ -707,7 +707,7 @@ describe('GKK lot etiketi düğmesi (3713)', () => {
     ac(ETIKETCI, 'giris-kontrolu', [GKK, KARAR]);
     fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
     fireEvent.click(await screen.findByText('MK-0002'));
-    expect(await screen.findByText('Etiket, hatalı lot için kalite kararı verilince basılır.')).toBeTruthy();
+    expect(await screen.findByText('Hatalı kısmın etiketi kalite kararı verilince basılır.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /etiketini bas/ })).toBeNull();
     cleanup();
     ac(ETIKETCI, 'giris-kontrolu', [GKK]);
@@ -754,6 +754,42 @@ describe('GKK lot etiketi düğmesi (3713)', () => {
       // Basılan formda düğme ikinci kâğıdı çağırmaz: geri planda "Yeniden bas" durur. Basılmayan formda ana düğmedir.
       const dugme = await screen.findByRole('button', { name: durum === 200 ? 'LT-000123 etiketini yeniden bas' : 'LT-000123 etiketini bas' });
       expect([dugme.textContent, dugme.className.includes('ikincil')]).toEqual(durum === 200 ? ['Yeniden bas', true] : ['Etiketi bas', false]);
+      cleanup();
+    }
+  });
+
+  it('5678: açık formdaki "Yeniden bas" son kararın etiketine bakar: o etiket çıkmadıysa düğme ana düğmedir, bildirimden basılınca geri çekilir', async () => {
+    const BASAN: TestKullanicisi = { ...ETIKETCI, kullanici: { ...ETIKETCI.kullanici, islemler: [...ETIKETCI.kullanici.islemler, 'etiket-merkezi.bas'] } };
+    cihazYazicisiKaydet('kalite-durum', { yaziciId: 3, yaziciAd: 'ORN-YAZICI-1', sablonAnahtar: 'malzeme-durum-100x100', sablonAd: 'Malzeme etiketi' });
+    const gitti = () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 });
+    for (const sorun of ['hata', 'belirsiz'] as const) {
+      const s = ac(BASAN, 'giris-kontrolu', [KARAR]);
+      const asil = s.fetch.getMockImplementation()!;
+      const baskilar = [gitti, () => { if (sorun === 'belirsiz') throw new TypeError('ag yok'); return json(200, { baskiId: 2, sonuc: 'hata', ileti: 'Kâğıt bitti.', etiketSayisi: 0 }); }, gitti];
+      let karar = 0;
+      s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
+        if (adres.endsWith('/bas')) return baskilar.shift()!();
+        if (!adres.endsWith('/12/karar')) return asil(adres, istek);
+        karar += 1;
+        // İlk cevapta hatalı kısmın kararı hâlâ beklenir, form açık kalır.
+        return json(200, { ...(karar === 1 ? { kayit: KARAR, ayrinti: AYRINTI } : await (await asil(adres, istek)).json() as object), etiketler: [{ tur: 'kalite-durum', id: 30 + karar, ad: `LT-000123 KBL-0${String(karar)}` }] });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
+      fireEvent.click(await screen.findByText('MK-0002'));
+      const kararVer = async () => {
+        fireEvent.change(await screen.findByRole('combobox', { name: /^Karar/ }), { target: { value: 'sartli_kabul' } });
+        fireEvent.change(screen.getByRole('textbox', { name: /^Şart/ }), { target: { value: 'ORN şart' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
+      };
+      await kararVer();
+      expect(await screen.findByText('Etiket basıldı, eskisinin üstüne yapıştırın: LT-000123 KBL-01')).toBeTruthy();
+      await kararVer();
+      const kutu = (await screen.findByText(sorun === 'hata' ? 'Etiket (LT-000123 KBL-02) basılmadı: Kâğıt bitti.' : /çıktı mı bilinmiyor/)).closest<HTMLElement>('.tc-bildirim')!;
+      expect((await screen.findByRole('button', { name: 'LT-000123 etiketini bas' })).textContent).toBe('Etiketi bas');
+      if (sorun === 'hata') {
+        fireEvent.click(within(kutu).getByRole('button', { name: 'Yeniden bas' }));
+        expect((await screen.findByRole('button', { name: 'LT-000123 etiketini yeniden bas' })).textContent).toBe('Yeniden bas');
+      }
       cleanup();
     }
   });
