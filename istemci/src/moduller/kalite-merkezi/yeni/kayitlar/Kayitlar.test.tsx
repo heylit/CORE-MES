@@ -136,16 +136,28 @@ describe('kayıt penceresi', () => {
   });
 
   it('düzeltme yeni kayıttır: lot kabulün bilgisi gelir, bulunan hata sayısı ve karar gelmez; eski kayda yazılmaz', async () => {
-    const e = ac(MUAYENECI);
+    const e = ac(MUAYENECI, '', TAM, { ...KAYITLAR, lot: [{ ...KAYITLAR.lot![0]!, bKr: 1, bMj: 3, bMn: 4, not: 'ORN eski not' }] });
     await satirAc('LOT-2026-0001');
     await kmKayitIslemi('Düzeltme kaydı aç');
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: /LOT-2026-0001/ })).toBeNull(); });
     const form = within(await screen.findByRole('dialog'));
     expect(form.getByLabelText<HTMLInputElement>(/^Parça no/).value).toBe('ORN-P2');
     expect(form.getByLabelText<HTMLInputElement>(/^(Kayıt|Lot kabul|Kabul) no/).value).not.toBe('LOT-2026-0001');
+    for (const ad of ['Bulunan kritik', 'Bulunan majör', 'Bulunan minör']) expect(form.getByLabelText<HTMLInputElement>(ad).value, ad).not.toMatch(/[1-9]/);
+    expect(form.queryByText('Kabul', { selector: 'dd *, .tc-rozet' })).toBeNull();
     // Aynı lot muayene sıkılığına iki kez sayılmasın.
     expect(document.querySelector<HTMLInputElement>('input[name="yenidenSunum"]')?.checked).toBe(true);
     expect(kayitYazmalari(e.yazmalar)).toEqual([]);
+  });
+
+  it('emirsiz muayenenin düzeltmesinde ölçülecekler gelir, ölçülen değerler gelmez', async () => {
+    ac(MUAYENECI, '', TAM, { insp: [{ _id: 'i9', no: 'MUA-2026-0009', tarih: '2026-10-08', tur: 'Proses', parcaNo: 'ORN-P2', sonuc: 'Ret', kapanis: '2026-10-08', chars: [{ ad: 'ORN çap', nominal: '12', ust: '0.1', alt: '-0.1', olcum: '12.4', sonuc: 'NOK', tip: 'Değişken' }] }] });
+    await satirAc('MUA-2026-0009');
+    await kmKayitIslemi('Düzeltme kaydı aç');
+    const form = within(await screen.findByRole('dialog', { name: /muayene/i }));
+    expect((await form.findAllByDisplayValue('ORN çap')).length).toBeGreaterThan(0);
+    expect(form.getAllByLabelText<HTMLInputElement>('Ölçülen').map((g) => g.value)).toEqual(['']);
+    expect(form.queryByDisplayValue('12.4')).toBeNull();
   });
 
   it('üretim emrine bağlı muayenenin düzeltmesi resimdeki ölçüme gider', async () => {
@@ -164,8 +176,15 @@ describe('kayıt penceresi', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
     expect(await screen.findByRole('dialog', { name: 'KF-90 onayı' })).toBeTruthy();
     cleanup();
+    ac(MUAYENECI, '?ac=f2');
+    await screen.findByRole('button', { name: 'Formu göster' });
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    cleanup();
     ac(YONETICI, '?ac=f3');
-    await kmKayitIslemi('Onayı geri al');
+    fireEvent.click(await screen.findByRole('button', { name: 'Kayıt işlemleri' }));
+    expect(await screen.findByRole('menuitem', { name: 'Onayı geri al' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Düzenle' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Onayı geri al' }));
     expect(await screen.findByRole('dialog', { name: 'KF-90 onayını geri al' })).toBeTruthy();
     cleanup();
     ac(OKUYAN, '?ac=f1');

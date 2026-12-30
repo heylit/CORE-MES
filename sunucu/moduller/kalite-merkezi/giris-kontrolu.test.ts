@@ -552,7 +552,12 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
 
     const kesik = await o().vt.tx((db) => kararOzetleri(db, 2));
     assert.deepEqual([kesik.kesilen, kesik.girisler.map((k) => k.malKabulSatirId)], [['giris'], [redli.malKabulSatirId]], 'son iki kontrolden biri karar bekliyor');
-    assert.equal((await istek('operator', 'GET', '/kalite-merkezi/karar-ozetleri')).statusCode, 403);
+    // Kalite Merkezi'ni okuyan ama karar veremeyen kişi de göremez.
+    const okur = (await o().sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('km_okur_5365', 'ORN okur') RETURNING id"))!.id;
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'kalite-merkezi.oku')", [okur]);
+    await kisi('okur5365', 'km_okur_5365');
+    assert.equal((await istek('okur5365', 'GET', '/kalite-merkezi/olcum-isleri')).statusCode, 200);
+    for (const kim of ['operator', 'okur5365']) assert.equal((await istek(kim, 'GET', '/kalite-merkezi/karar-ozetleri')).statusCode, 403, kim);
   });
 
   test('3118: GKK numara alır, şablonlu kontrol listesi ve hatalının kararı tek istekte yazılır; değişen şablon 409, zorunlu alan 400', async () => {
