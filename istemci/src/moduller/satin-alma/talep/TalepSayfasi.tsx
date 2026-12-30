@@ -257,7 +257,8 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         ['Sipariş no', siparisNolari.length ? <span key="s" className="mono">{siparisNolari.join(', ')}</span> : null],
       ]} />
       </div>
-      <EmirIptaliBandi emirler={t.kalemler.flatMap((k) => (k.iptalEmirNo === undefined ? [] : [k.iptalEmirNo]))} siparisVerildi={t.durum === 'siparis_verildi'} />
+      <EmirIptaliBandi emirler={t.kalemler.flatMap((k) => (k.iptalEmirNo === undefined ? [] : [k.iptalEmirNo]))} siparisVerildi={t.durum === 'siparis_verildi'}
+        bekleyenler={t.kalemler.flatMap((k) => (k.iptalBekleyen ?? []).map((x) => ({ ...x, miktar: Number(x.miktar) })))} />
       {t.durum === 'talep_onayda' && !t.onayiKaldirildi && (kararBandi === null ? <TalepOnayiBandi t={t} /> : ONAY_KARARI_YERI === 'ust' ? kararBandi : null)}
       {t.guncellemeGrubu && (
         <p className="sa-talep-not sa-ts-kilit">

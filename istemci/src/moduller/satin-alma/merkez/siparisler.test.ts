@@ -82,6 +82,32 @@ describe('Siparişler (2430)', () => {
     expect(bul('SP-DEN-003')).toMatchObject({ gecikme: null, buHafta: false, teslim: gun(-1), gelenKalem: 1 });
   });
 
+  it('5672: Emir durumu sütunu yalnız emri iptal edilmiş sipariş varken; bölünmüş talepte öteki tedarikçinin siparişine yazılmaz, CSV ekrandaki metin', () => {
+    kur();
+    const basliklar = (k: HTMLElement) => [...k.querySelectorAll('thead th')].map((b) => b.textContent?.trim() ?? '');
+    const hucre = (k: HTMLElement, id: string) => talepSatiri(k, id)!.querySelector('td[data-baslik="Emir durumu"]')?.textContent;
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    expect(basliklar(ekranCiz()).some((b) => b.startsWith('Emir durumu'))).toBe(false);
+    ekranKaldir();
+    const t1 = S.requests['t1']!, t2 = S.requests['t2']!;
+    S.requests['t1'] = { ...t1, items: [...t1.items, kalem('k9', 'Deneme keçe', 1), kalem('k10', 'Deneme emirsiz', 1)], iptalEmirler: [{ kalemId: 'k1', emirNo: 'UE-ORN-1' }], emirliKalemler: ['k1', 'k9'],
+      award: { ...t1.award!, lines: [...t1.award!.lines!, { id: 2, itemId: 'k9', quoteId: 'q1', qty: 1, unit: 'adet', received: null }, { id: 3, itemId: 'k10', quoteId: 'q1', qty: 1, unit: 'adet', received: null }] } };
+    S.requests['t2'] = { ...t2, iptalEmirler: [{ kalemId: 'k3', emirNo: 'UE-ORN-3' }], emirliKalemler: ['k2', 'k3'] };
+    bump();
+    render();
+    const bul = (id: string) => siparisListesi(BUGUN).find((s) => s.anahtar === id)!.emirIptali;
+    expect(bul('t1:q1')).toEqual({ iptal: 1, emirli: 2, emirler: ['UE-ORN-1'], bekleyenler: [{ no: 'SP-DEN-001', miktar: 10, birim: 'adet', termin: gun(-3) }], baskaBekleyen: true });
+    expect([bul('t2:qa'), bul('t2:qb')], 'qb teslim alındı, qa nın kaleminin emri açık').toEqual([null, null]);
+    const k = ekranCiz();
+    expect([hucre(k, 't1:q1'), hucre(k, 't2:qa')]).toEqual(['Emri iptal: 1/2 kalem', '—Girilmemiş']);
+    vi.mocked(csvIndir).mockClear();
+    fireEvent.click(within(k).getAllByRole('button').find((b) => /CSV/.test(`${b.textContent ?? ''}${b.getAttribute('aria-label') ?? ''}`))!);
+    const [, csvBaslik, veri] = vi.mocked(csvIndir).mock.lastCall!;
+    const s = csvBaslik.indexOf('Emir durumu');
+    expect(veri.map((x) => x[s]).sort()).toEqual(['', 'Emri iptal: 1/2 kalem']);
+  });
+
   it('4921: ?durum= adresi (mini pano) o durumu seçili açar; bilinmeyen değerde varsayılan Açık kalır', () => {
     kur();
     V.page = 'orders'; V.id = null; V.tab = null;

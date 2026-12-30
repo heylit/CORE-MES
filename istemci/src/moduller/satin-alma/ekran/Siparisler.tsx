@@ -39,6 +39,7 @@ import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { kayitsizFirmaAc } from '../merkez/kayitsiz-firma-kopru.ts';
 import { SiparisDegerlendirPenceresi } from './SiparisDegerlendirPenceresi.tsx';
 import './siparis-grubu.css';
+import { emirIptaliMetni } from '../talep/EmirIptali.tsx';
 import { SEBEP_SIMGESI, SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
@@ -328,6 +329,8 @@ function SiparisListesi() {
         </span>
       )),
     },
+    { anahtar: 'emir-iptali', baslik: 'Emir durumu', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => emirIptaliMetni(s.emirIptali ?? undefined) ?? '',
+      hucre: (s) => (s.emirIptali === null ? null : <Rozet ton="uyari">{emirIptaliMetni(s.emirIptali)}</Rozet>) },
     // 4827: durumun yanında kendi sütunu; yalnız listede fazla gelen sipariş varken çizilir.
     { anahtar: 'fazla', baslik: 'Fazla', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => s.fazlalar.map((f) => `${f.item}: ${fazlaMetni(f.ozet)}`).join('; '),
       suzgecMetni: (s) => (s.fazlalar.length === 0 ? null : s.fazlalar.some((f) => f.ozet.durum === 'acik') ? 'Fazla' : s.fazlalar.some((f) => f.ozet.durum === 'kabul') ? 'Fazla, kabul edildi' : 'Karşılaştırılamadı'),
