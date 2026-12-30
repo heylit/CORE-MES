@@ -1,13 +1,9 @@
-import { useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AdimDurumuCevabi, AdimliListeCevabi, HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { AdimDurumu, AdimDurumuSekmesi } from './AdimDurumu.tsx';
+import type { AdimDurumuCevabi, HazirlikCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AdimTablosu } from './AdimTablosu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
-const EMIR = {
-  id: 5, emirNo: 'UE-0005', urun: { id: 1, kod: 'M-1', ad: 'Deneme flanş' }, adet: 40, oncelik: 2, baslangic: null, teslim: null, durum: 'basladi', arsiv: false,
-} as unknown as AdimliListeCevabi['emirler'][number];
 const HAZIRLIK: HazirlikCevabi = { maddeler: [], muafiyetler: [], isEmirleri: [] };
 const ADIM = {
   isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: 'tamam', calisma: null, bagimlilik: 'bekleyen', fason: false, hedef: 40, yapilan: 40, yuzde: 100,
@@ -31,47 +27,18 @@ const CEVAP = {
   ],
 } satisfies AdimDurumuCevabi;
 const yollar = {
-  'GET /adimli-emirler': () => json(200, { emirler: [EMIR] }),
   'GET /adimli-emirler/5/adim-durumu': () => json(200, CEVAP),
 };
-const ekran = [{ yol: '/adim-durumu', ekran: AdimDurumuSekmesi }];
+const ekran = [{ yol: '/', ekran: () => <AdimTablosu emirId={5} /> }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const YAZAR = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const, 'uretim-emirleri.adim-durumu-yaz' as const] };
 const OKU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu' as const] };
 
-describe('Adım Durumu (2893, 3581): tek tablo', () => {
-  it('4626: sekme tek matristir (kendi sekmesi yok); eski /adim-durumu adresi Üretim Emirleri\'nin Adım durumu sekmesine gider, şablon eski yerinde', async () => {
-    sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }) });
-    ac(ekran, '/adim-durumu');
-    expect(await screen.findByText('Açık emir yok.')).toBeTruthy();
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.queryByRole('list', { name: 'Açık emirler' })).toBeNull();
-    cleanup();
-    const Adres = () => { const k = useLocation(); return <p>{`${k.pathname}${k.search}`}</p>; };
+describe('Emrin adım tablosu (2893, 3581)', () => {
+  it('emrin adımları tek tabloda: durum, hazırlık sayısı ve eksik çipi, sayaçlar', async () => {
     sunucuKur({ ...OKU }, yollar);
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }, { yol: '/uretim-emirleri', ekran: Adres }], '/adim-durumu?emir=5&mercek=hazirlik');
-    expect(await screen.findByText('/uretim-emirleri?emir=5&mercek=hazirlik&gorunum=adim-durumu')).toBeTruthy();
-  });
-
-  it('4627: eski ?gorunum=sablon adresi Hazırlık listesi sayfasının Şablon sekmesine gider', async () => {
-    sunucuKur({ ...OKU }, yollar);
-    ac([{ yol: '/adim-durumu', ekran: AdimDurumu }, { yol: '/uretim-emirleri/hazirlik-listesi', ekran: () => <p>{`Hazırlık sayfası ${new URLSearchParams(useLocation().search).get('sekme') ?? ''}`}</p> }], '/adim-durumu?gorunum=sablon');
-    expect(await screen.findByText('Hazırlık sayfası sablon')).toBeTruthy();
-  });
-
-  it('eski ?gorunum=emir adresi Adımlar\'a düşer; ?emir= tek emrin ayrıntısını açar, Matris geri götürür', async () => {
-    sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/adim-matrisi': () => json(200, { yazabilir: false, emirler: [] }) });
-    ac(ekran, '/adim-durumu?gorunum=emir&emir=5');
-    expect(await screen.findByRole('table')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Matris' }));
-    expect(await screen.findByText('Açık emir yok.')).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
-  });
-
-  it('seçilen emrin adımları tek tabloda: durum, hazırlık sayısı ve eksik çipi, sayaçlar', async () => {
-    sunucuKur({ ...OKU }, yollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const tablo = await screen.findByRole('table');
     const satirlar = within(tablo).getAllByRole('row').slice(1);
     expect(satirlar).toHaveLength(2);
@@ -89,7 +56,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
 
   it('4285: eksik çipine basınca ayrıntı paneli o maddeye odaklı açılır; Matris sırası satırı yok', async () => {
     sunucuKur({ ...OKU }, yollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const cip = await screen.findByRole('button', { name: /^OP 20 NC program.*Eksik/ });
     expect(cip.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(cip);
@@ -102,7 +69,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
 
   it('çipe basınca alt satır açılır: kaynak, neden, tedarik; okuyucu yazma düğmesi görmez', async () => {
     sunucuKur({ ...OKU }, yollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const cip = await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ });
     expect(cip.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(cip);
@@ -116,7 +83,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
 
   it('elle hazır yapmak gerekçe ister; istek gördüğü hâli ve kimliği taşır', async () => {
     const istekler = sunucuKur(YAZAR, { ...yollar, 'POST /adimli-emirler/5/is-emirleri/52/hazirlik-onayla': () => json(200, CEVAP) });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     fireEvent.click(await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
     fireEvent.click(within(bolge).getAllByRole('button', { name: /^Elle değiştir…/ })[0]!);
@@ -138,7 +105,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
       'POST /adimli-emirler/5/is-emirleri/52/hazirlik-onay-kaldir': () => json(200, CEVAP),
       'POST /adimli-emirler/5/is-emirleri/52/hazirlik-onayla': () => json(200, CEVAP),
     });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     // 4285: elle hazır madde satırda çip değildir; ayrıntı satırın düğmesiyle açılır, madde orada elle değeriyle üsttedir.
     fireEvent.click(await screen.findByRole('button', { name: 'Aç: OP 20' }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
@@ -158,7 +125,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
 
   it('elle değiştir: düğme adı maddeyi söyler ve kutuyu bağlar; açılınca gerekçeye odaklanır, Vazgeç düğmeye döner', async () => {
     sunucuKur(YAZAR, yollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     fireEvent.click(await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
     const dugme = within(bolge).getAllByRole('button', { name: /^Elle değiştir… .+/ })[0]!;
@@ -176,7 +143,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
       'POST /adimli-emirler/5/is-emirleri/52/statu-yaz': () => json(200, CEVAP),
       'POST /adimli-emirler/5/is-emirleri/52/statu-kaldir': () => json(200, CEVAP),
     });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     fireEvent.click(await screen.findByRole('button', { name: 'Aç: OP 20' }));
     const durum = await screen.findByRole('region', { name: 'OP 20 durum' });
     fireEvent.click(within(durum).getByRole('button', { name: 'Otomatiğe dön' }));
@@ -191,20 +158,13 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
 
   it('süzgeç sayacı satırları süzer, "Süzgeci kaldır" geri getirir', async () => {
     sunucuKur({ ...OKU }, yollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const tablo = await screen.findByRole('table');
     const ozet = screen.getByRole('list', { name: 'Adım özeti' });
     fireEvent.click(within(ozet).getByText('Bitti').closest('button')!);
     expect(within(tablo).getAllByRole('row').slice(1)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Süzgeci kaldır' }));
     expect(within(tablo).getAllByRole('row').slice(1)).toHaveLength(2);
-  });
-
-  it('adım durumu okunamazsa hata kutusu; emir listesi yüklenirken durum kutusu', async () => {
-    sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(500, { hata: 'x' }) });
-    ac(ekran, '/adim-durumu?emir=5');
-    expect(await screen.findByText(/Adım durumu alınamadı|x/)).toBeTruthy();
-    expect(screen.queryByRole('table')).toBeNull();
   });
 });
 
@@ -240,7 +200,7 @@ const satir = async (op: number) => {
 describe('4285: Adımlar ve hazırlık satırı sade', () => {
   it('gerekmez madde sayılmaz ve çizilmez; eksikler adıyla çip, durum "Terminale gönderilmedi" iken Terminal çipi yok', async () => {
     sunucuKur({ ...OKU }, sadeYollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s = await satir(20);
     expect(within(s).getByText('1/3 hazır').closest('.tc-at-hz-sayi')?.getAttribute('data-ton')).toBe('hata');
     const cipler = within(s).getByRole('group', { name: 'OP 20 eksik hazırlık' });
@@ -250,7 +210,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
 
   it('bitmiş adım "Adım bitti" der, eksik çipi ve sorun sayısı yok', async () => {
     sunucuKur({ ...OKU }, sadeYollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s = await satir(10);
     expect(within(s).getByText('Adım bitti')).toBeTruthy();
     expect(within(s).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
@@ -260,7 +220,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
   it('4479 D3: iptal edilen adım "İptal" der ve İptal öbeğinde sayılır; eksik çipi yok, Bekliyor sayılmaz', async () => {
     const iptalli = { ...SADE, adimlar: SADE.adimlar.map((x) => (x.opNo === 20 ? { ...x, durum: 'iptal' as const, sistemStatusu: 'iptal' as const } : x)) };
     sunucuKur({ ...OKU }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, iptalli) });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s = await satir(20);
     expect(within(s).getByText('İptal')).toBeTruthy();
     expect(within(s).getByText('Adım iptal edildi')).toBeTruthy();
@@ -270,7 +230,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
 
   it('hepsi hazır adımda yalnız sayı; gereken maddesi olmayan adımda "Bu adımda madde yok"', async () => {
     sunucuKur({ ...OKU }, sadeYollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s30 = await satir(30);
     expect(within(s30).getByText('2/2 hazır').closest('.tc-at-hz-sayi')?.getAttribute('data-ton')).toBe('tamam');
     expect(within(s30).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
@@ -279,7 +239,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
 
   it('gerekmez madde elle "hazır değil" yazılmışsa sayıya girer ve çip olur', async () => {
     sunucuKur({ ...OKU }, sadeYollar);
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s = await satir(40);
     expect(within(s).getByText('0/1 hazır')).toBeTruthy();
     expect(within(s).getByRole('button', { name: /^OP 40 Kaynak talimatı \(WPS\) geçerli: Hazır değil, elle/ }).textContent).toContain('WPS');
@@ -288,7 +248,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
   it('elle değer kaldırılınca çip kaybolur, sayı güncellenir', async () => {
     const sonra = { ...SADE, adimlar: SADE.adimlar.map((a) => (a.opNo === 60 ? { ...a, elleEksikler: [] } : a)) };
     sunucuKur(YAZAR, { ...sadeYollar, 'POST /adimli-emirler/5/is-emirleri/120/hazirlik-onay-kaldir': () => json(200, sonra) });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     const s = await satir(60);
     expect(within(s).getByText('0/1 hazır')).toBeTruthy();
     fireEvent.click(within(s).getByRole('button', { name: /^OP 60 Makine durumu: Hazır değil/ }));
@@ -306,7 +266,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
       ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, once),
       'POST /adimli-emirler/5/is-emirleri/90/hazirlik-onay-kaldir': () => json(200, sonra),
     });
-    ac(ekran, '/adim-durumu?emir=5');
+    ac(ekran, '/');
     await screen.findByRole('table');
     const ozet = screen.getByRole('list', { name: 'Adım özeti' });
     expect(within(ozet).queryByText('Üretimde')).toBeNull();

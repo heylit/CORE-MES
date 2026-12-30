@@ -7,20 +7,27 @@ import type {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
+import { malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { fasonGkkBildir } from './gkk-bildirimi.ts';
+import { isKunyeleri } from './giris-kunyesi.ts';
 import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
-  donenParcaHali, emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
+  donenParcaHali, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, fasonParcaHalleri, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
 } from '../uretim-emirleri/disari.ts';
 
 // 3809: fason dönüşünün GKK'sı ve kaynağında muayene Kalite Merkezi'ndedir. Stok parçanın karantinadaki adedini ve kararın hareketini,
 // üretim emirleri fason ve kontrol adımlarını tutar; burada ikisi tek satırda birleşir. Yetkiyi uç (kalite-merkezi.onayla) denetler.
+
+const emirKunyeleri = (db: Db, satirlar: readonly { uretimEmriId: number }[]) =>
+  isKunyeleri(db, [...new Set(satirlar.map((s) => s.uretimEmriId))].map((id) => ({ anahtar: id, uretimEmriId: id })));
 
 export async function fasonGkkBekleyenleri(db: Db): Promise<KmFasonGkkSatiri[]> {
   const satirlar = await fasonGkkSatirlari(db);
   const baglam = await fasonGkkBaglamlari(db, satirlar);
   const firmalar = await firmaAdlari(db, [...baglam.values()].flatMap((b) => (b.firmaId === null ? [] : [b.firmaId])));
   const haller = await fasonParcaHalleri(db, satirlar.map((s) => s.fasonIsEmriId));
+  const kunyeler = await emirKunyeleri(db, satirlar);
+  const kartlar = await malzemeSatinAlmaAyrintilari(db, satirlar.map((s) => s.malzemeId));
   return satirlar.flatMap((s) => {
     const hal = haller.get(s.fasonIsEmriId);
     const b = baglam.get(fasonGkkAnahtari(s));
@@ -29,6 +36,7 @@ export async function fasonGkkBekleyenleri(db: Db): Promise<KmFasonGkkSatiri[]> 
       fasonIsEmriId: s.fasonIsEmriId, uretimEmriId: s.uretimEmriId, emirNo: b.emirNo, opNo: s.opNo, parcaNo: b.parcaNo, parcaAd: b.parcaAd,
       firmaAdi: b.firmaId === null ? null : (firmalar.get(b.firmaId) ?? null), malzemeKod: s.malzemeKod, malzemeAd: s.malzemeAd, birim: s.birim,
       gelen: s.gelen, bekleyen: s.bekleyen, gelenAdet: s.gelenAdet, bekleyenAdet: s.bekleyenAdet, redDonenAdet: s.redDonenAdet, sonZaman: s.sonZaman, malKabulNo: s.malKabulNo, gkkAdimi: b.gkkAdimId !== null,
+      irsaliyeNo: s.irsaliyeNo, olcu: kartlar.get(s.malzemeId)?.olcu ?? null, projeKodu: kunyeler.get(s.uretimEmriId)?.projeKodu ?? null, musteriAdi: kunyeler.get(s.uretimEmriId)?.musteriAdi ?? null,
       // Karar bekleyen parça dönmüştür; adımın kalanı firmada olsa da.
       ...(hal === undefined ? {} : { parcaHali: donenParcaHali(hal) }),
     }];
@@ -83,13 +91,18 @@ export async function kaynaktaMuayeneOnayVer(db: Db, kullanici: Kullanici, isEmr
 
 export async function fasonGkkYapilanlar(db: Db, a: { baslangic: string; bitis: string; sinir: number }): Promise<KmFasonGkkKarari[]> {
   const satirlar = await fasonGkkKararHareketleri(db, a);
-  const nolar = await emirNolari(db, satirlar.map((s) => s.uretimEmriId));
   const kisiler = await kisiAdlari(db, satirlar.map((s) => s.kisiId));
+  const kunyeler = await emirKunyeleri(db, satirlar);
+  const baglam = await fasonGkkBaglamlari(db, satirlar);
+  const firmalar = await firmaAdlari(db, [...baglam.values()].flatMap((b) => b.firmaId ?? []));
   return satirlar.flatMap((s) => {
     if (s.hedef !== 'serbest' && s.hedef !== 'sartli' && s.hedef !== 'red') return [];
+    const b = baglam.get(fasonGkkAnahtari(s));
+    const kunye = kunyeler.get(s.uretimEmriId);
     return [{
-      uretimEmriId: s.uretimEmriId, emirNo: nolar.get(s.uretimEmriId) ?? null, opNo: s.opNo, sonuc: s.hedef, miktar: s.miktar,
-      kisiAd: kisiler.get(s.kisiId) ?? null, zaman: s.zaman,
+      uretimEmriId: s.uretimEmriId, emirNo: kunye?.emirNo ?? null, opNo: s.opNo, sonuc: s.hedef, miktar: s.miktar,
+      kisiAd: kisiler.get(s.kisiId) ?? null, zaman: s.zaman, parcaNo: b?.parcaNo ?? kunye?.parcaNo ?? null, projeKodu: kunye?.projeKodu ?? null, musteriAdi: kunye?.musteriAdi ?? null,
+      firmaAdi: b?.firmaId == null ? null : firmalar.get(b.firmaId) ?? null,
     }];
   });
 }

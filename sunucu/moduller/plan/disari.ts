@@ -72,6 +72,9 @@ export const canliPlan = async (db: Db, isEmriIdleri: readonly number[]): Promis
   (isEmriIdleri.length === 0 ? [] : (await canliYerlesimleri(db, isEmriIdleri))
     .map((y) => ({ isEmriId: y.isEmriId, baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() })));
 
+// 5657: üretim emirlerinin planlanan bitişi, Kokpit'in hesabıyla; bilinmiyorsa nedeni. Yetki denetlemez.
+export { emirPlanBitisleri, planOkumaBellegiyle, type EmirPlanBitisi } from './emir-bitisi.ts';
+
 // 5338: makinenin canlı plandaki işleri, başlama sırasıyla; bölünmüş işte makinenin kendi payının saatleri.
 export async function makineninPlani(db: Db, makineId: number): Promise<{ isEmriId: number; baslangic: string; bitis: string }[]> {
   const isler = [...new Set((await makinelerinCanliIsleri(db, [makineId])).map((i) => i.isEmriId))];
@@ -83,13 +86,15 @@ export async function makineninPlani(db: Db, makineId: number): Promise<{ isEmri
 
 // 4659: iş emirlerinin canlı plandaki kaynağı (bölünmüş işte ana satırın, yani ilk parçanın kaynağı); yerleşimi olmayan iş emri haritada yok.
 // 4669: bölünmüş işte paylar da gelir (iki ya da daha çok parça); üretim emri ekranı bunları salt okunur gösterir, düzenleme planda kalır.
-export const canliKaynaklar = async (db: Db, isEmriIdleri: readonly number[]): Promise<ReadonlyMap<number, {
-  makineId: number | null; kisiId: number | null; paylar?: { makineId: number | null; kisiId: number | null; adet: number }[];
-}>> => {
-  const kaynakOf = (k: Kaynak) => ({ makineId: k.tur === 'makine' ? k.id : null, kisiId: k.tur === 'kisi' ? k.id : null });
+// 5657: yerin saatleri de gelir; bölünmüş işte ana satır zarftır (payların ilk başlangıcı, son bitişi).
+interface CanliKaynak { makineId: number | null; kisiId: number | null; baslangic: string; bitis: string }
+export const canliKaynaklar = async (db: Db, isEmriIdleri: readonly number[]): Promise<ReadonlyMap<number, CanliKaynak & { paylar?: (CanliKaynak & { adet: number })[] }>> => {
+  const yerOf = (y: { kaynak: Kaynak; baslangic: Date; bitis: Date }): CanliKaynak => ({
+    makineId: y.kaynak.tur === 'makine' ? y.kaynak.id : null, kisiId: y.kaynak.tur === 'kisi' ? y.kaynak.id : null, baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString(),
+  });
   return new Map((isEmriIdleri.length === 0 ? [] : await canliYerlesimleri(db, isEmriIdleri)).map((y) => [y.isEmriId, {
-    ...kaynakOf(y.kaynak),
-    ...((y.parcalar?.length ?? 0) >= 2 ? { paylar: y.parcalar!.map((p) => ({ ...kaynakOf(p.kaynak), adet: p.adet })) } : {}),
+    ...yerOf(y),
+    ...((y.parcalar?.length ?? 0) >= 2 ? { paylar: y.parcalar!.map((p) => ({ ...yerOf(p), adet: p.adet })) } : {}),
   }]));
 };
 

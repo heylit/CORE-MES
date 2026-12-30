@@ -492,7 +492,6 @@ export async function listeMaddesiEkle(
 
 // 3604: Adım Durumu matrisi. Açık emirlerin adımları tek okumada; hazırlık ayrıntısı, liste ve geçmiş yoktur. Sistem statüsü Adım Durumu'yla
 // aynı hesaptan (sistemHesabi) gelir; elle statü sistem statüsü değişince düşmüş sayılır.
-const MATRIS_BITEN_SAYISI = 30;
 // Elle değer: onay ve elle "hazır değil" aynı maddede birlikte olmaz (son kayıt geçerlidir); adım detayındaki okumayla aynı kural.
 function matrisMaddeleri(
   haller: ReadonlyMap<HazirlikMaddesi, { hal: HazirlikHali; ham: HazirlikHali }> | undefined, defter: readonly s.HazirlikOnaySatiri[], adlar: ReadonlyMap<number, string>,
@@ -509,11 +508,11 @@ function matrisMaddeleri(
     };
   });
 }
-export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean): Promise<AdimMatrisiCevabi> {
+export async function adimMatrisi(db: Db, kullanici: Kullanici, istenen: readonly number[] | null): Promise<AdimMatrisiCevabi> {
   const gizli = new Set(await denemeIsaretliKimlikler(db, 'uretim_emri'));
   // 4391: üst kayıt (4282) satır olmaz; işi partilerindedir (izleme listesiyle aynı, servis.ts).
-  const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && !e.ustKayit && e.durum !== 'bitti' && e.durum !== 'iptal');
-  if (biten) emirler.push(...(await s.adimlariBitenUstEmirler(db, [...gizli], MATRIS_BITEN_SAYISI)).filter((e) => !e.ustKayit));
+  const emirler = (istenen === null ? (await s.ustEmirler(db, false, null, false)).filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal') : await s.ustEmirlerKimlikle(db, istenen))
+    .filter((e) => !gizli.has(e.id) && !e.ustKayit);
   const hesaplar = await sistemHesaplari(db, emirler);
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));
   const defter = grupla(await s.elleStatuDefteri(db, idler), (x) => x.isEmriId);

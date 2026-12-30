@@ -851,6 +851,14 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     expect(await durumlar([iptalli])).toEqual(['Emir 0 / 1 sirada', 'Plan 0 / 1 bekliyor', 'Üretim 0 / 1 bekliyor', 'Sevk 0 / 1 bekliyor', 'Fatura Kesilmedi bekliyor']);
   });
 
+  it('5657: bitişi bilinmeyen kalemde nedeni yazar; yerleşen emrin gecikmesi "en az" ile kalır', async () => {
+    akisli({ ...AKIS, terminRiski: 3, kalemler: [{ ...AKIS_KALEMI, planBitis: null, planEksikAdim: 2, terminRiski: 3 }] });
+    ac('/siparisler/6');
+    await sekmeAc('Üretim');
+    expect(await screen.findByText('2 adım planda değil')).toBeTruthy();
+    expect(screen.getByText('en az 3 gün geç')).toBeTruthy();
+  });
+
   it('3429-2 D: plan bitişi termini aşan kalemde gün farkı, başlıkta ve listede termin riski rozeti', async () => {
     const riskli = { ...AKIS, terminRiski: 3, kalemler: [{ ...AKIS_KALEMI, planBitis: '2026-10-23T09:00:00.000Z', terminRiski: 3 }] };
     akisli(riskli);

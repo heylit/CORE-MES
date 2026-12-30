@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
-import { KucukDurum, SeritSayisi, type SayiTonu } from './grafik/kucuk.tsx';
+import { KucukDurum, OneGetirBaglami, SeritSayisi, type SayiTonu } from './grafik/kucuk.tsx';
 import { Simge } from './Simge.tsx';
 import './mini-pano.css';
 
@@ -22,6 +22,7 @@ interface KutucukOzellikleri {
 // Tıklanınca ana pencere o sayfaya gider; pencere yerinde kalır.
 export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', yol }: KutucukOzellikleri) {
   const git = useNavigate();
+  const oneGetir = useContext(OneGetirBaglami);
   const ortak = { className: 'tc-mp-kutu', 'data-ton': typeof sayi === 'number' && sayi > 0 ? ton : undefined, 'data-bos': sayi === null ? '' : undefined };
   const ic = (
     <>
@@ -31,7 +32,7 @@ export function MiniPanoKutucugu({ baslik, simge, sayi, altMetin, ton = 'notr', 
     </>
   );
   return yol === undefined ? <div {...ortak}>{ic}</div>
-    : <button type="button" {...ortak} onClick={() => { void git(yol); window.focus(); }}>{ic}</button>;
+    : <button type="button" {...ortak} onClick={() => { void git(yol); oneGetir(); }}>{ic}</button>;
 }
 
 // Panonun şeritteki tek sayısı.

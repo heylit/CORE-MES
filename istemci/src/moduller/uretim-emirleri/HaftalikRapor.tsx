@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { AcilirBolum, CubukListesiKarti, Dugme, DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
-import { Eksikler, Gecikenler, GelecekHafta, GunGrafigi, HedefOzeti, KaynakTablosu, SayiSeridi, TermineGore } from './haftalik-rapor/parcalar.tsx';
+import { Eksikler, Gecikenler, GelecekHafta, GunGrafigi, HedefOzeti, KaynakTablosu, PlanBitisiHucresi, SayiSeridi, TermineGore } from './haftalik-rapor/parcalar.tsx';
 import './haftalik-rapor.css';
 
 // 4318: yöneticiye haftalık rapor. 4712 (seçenek A, Karne): üstte haftanın üretim hedefi ve gün gün yapılan, altında makine ve kişi tablosu;
@@ -49,8 +49,8 @@ const GELECEK_SUTUN: Sutun<Gelecek>[] = [
   { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (s) => tarihMetni(s.termin), csv: (s) => s.termin },
   { anahtar: 'kalan', baslik: 'Kalan adım', hizala: 'sag', hucre: (s) => String(s.kalanAdim) },
   {
-    anahtar: 'plan', baslik: 'Plan bitişi', kirilmaz: true, csv: (s) => s.planBitis ?? '',
-    hucre: (s) => (s.planBitis === null ? null : s.risk ? <Rozet ton="uyari">{`${tarihMetni(s.planBitis)} · termin sonrası`}</Rozet> : tarihMetni(s.planBitis)),
+    anahtar: 'plan', baslik: 'Plan bitişi', csv: (s) => s.planBitis ?? '',
+    hucre: (s) => <PlanBitisiHucresi s={s} />,
   },
 ];
 

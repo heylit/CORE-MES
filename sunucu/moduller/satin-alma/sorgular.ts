@@ -512,6 +512,10 @@ export async function teklifIstegiGonderildi(db: Db, talepId: string, firmaId: n
   await db.sorgu('UPDATE satin_alma_teklif_istegi_kalemi SET gonderim = $3 WHERE talep_id = $1 AND firma_id = $2 AND gonderim IS NULL', [talepId, firmaId, gun]);
 }
 
+export async function istekFirmalari(db: Db, talepId: string): Promise<number[]> {
+  return (await db.sorgu<{ firma_id: number }>('SELECT firma_id FROM satin_alma_teklif_istegi WHERE talep_id = $1', [talepId])).map((x) => x.firma_id);
+}
+
 // 4508 (Risk 1): satırı kalmayan seçimli istek "hepsi"ne dönmez; o firmanın teklifi yoksa istek kalkar, teklifi varsa kalır.
 export async function bosSecimliIstekleriSil(db: Db, talepId: string): Promise<void> {
   await db.sorgu(
@@ -2394,21 +2398,21 @@ export function emreBagliSiparisMiktarlari(db: Db, malzemeNolar: readonly number
 // 5442: talepte emir seçilince önerilen malzeme için açık alımların tek tek satırları: verilen kartların ve verilen emirlere bağlı kalemlerin
 // açık talebi ve siparişin gelmemiş kalanı. Süzgeç acikTalepMiktarlari ve malzemeGelisleriOku ile aynıdır; siparişe dönen talep yalnız
 // siparişiyle gelir. `kartNo` alınan kart (alternatif verildiyse o), `istenenKartNo` kalemin kartı; kartsız kalemde ikisi de null.
-export interface AcikAlimSatiri { tur: 'talep' | 'siparis'; no: string; kartNo: number | null; istenenKartNo: number | null; birim: string; emirId: number | null; miktar: string }
+export interface AcikAlimSatiri { tur: 'talep' | 'siparis'; no: string; kartNo: number | null; istenenKartNo: number | null; birim: string; emirId: number | null; miktar: string; termin: string | null }
 export function acikAlimlar(db: Db, malzemeNolar: readonly number[], emirIdleri: readonly number[]): Promise<AcikAlimSatiri[]> {
   return db.sorgu<AcikAlimSatiri>(
     `WITH sayilan AS (
        SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
         WHERE durum IN ('taslak', 'talep_onayda', 'teklif_isteniyor', 'degerlendirme', 'onayda')
         ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
-     SELECT 'talep' AS tur, t.no, c.malzeme_no AS "kartNo", c.malzeme_no AS "istenenKartNo", k.birim, ${KALEM_EMRI} AS "emirId", k.miktar::text AS miktar
+     SELECT 'talep' AS tur, t.no, c.malzeme_no AS "kartNo", c.malzeme_no AS "istenenKartNo", k.birim, ${KALEM_EMRI} AS "emirId", k.miktar::text AS miktar, NULL AS termin
        FROM satin_alma_talep_kalemi k JOIN sayilan s ON s.id = k.talep_id JOIN satin_alma_talep t ON t.id = k.talep_id
        LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
        LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
       WHERE k.miktar IS NOT NULL AND k.satis_siparis_satiri_id IS NULL AND k.is_emri_id IS NULL AND k.uygulanan_malzeme_no IS NULL
         AND (c.malzeme_no = ANY($1::int[]) OR ${KALEM_EMRI} = ANY($2::int[]))
      UNION ALL
-     SELECT 'siparis', coalesce(p.no, p.siparis_no), ${ALTERNATIF_KARTI('s')}, c.malzeme_no, s.birim, ${KALEM_EMRI}, (s.miktar - coalesce(m.toplam, 0))::text
+     SELECT 'siparis', coalesce(p.no, p.siparis_no), ${ALTERNATIF_KARTI('s')}, c.malzeme_no, s.birim, ${KALEM_EMRI}, (s.miktar - coalesce(m.toplam, 0))::text, ${SIPARIS_SATIRI_GELISI}::text
        FROM satin_alma_siparis_satiri s
        JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
        JOIN satin_alma_talep t ON t.id = s.talep_id
@@ -3253,11 +3257,12 @@ export async function siparisDegisikligiEkle(
 }
 
 // 3590 (P1): kalan kalemlerin gideceği talep kaynağın başlığıyla açılır; açan, talep eden, emir ve proje kaynaktandır (S6). Numara olağan sayaçtan.
+// Teklif toplanırken ayrılan parça toplanmaya devam eder; eksik teklifle değerlendirmede görünmesin.
 export async function ayrilanTalepEkle(db: Db, kaynakId: string, yeniId: string, no: string): Promise<void> {
   await db.sorgu(
     `INSERT INTO satin_alma_talep (id, no, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, durum, iptal_nedeni,
        agirlik_maliyet, agirlik_termin, agirlik_tedarikci, agirlik_garanti, uretim_emri_id, proje_id, kategori, idari_talep_id, teslim_yontemi, genel_proje, ayrildigi_talep_id)
-     SELECT $2, $3, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, 'degerlendirme', '',
+     SELECT $2, $3, acan_kisi_id, baslik, birim, talep_eden_kisi_id, oncelik, ihtiyac_tarihi, notlar, CASE WHEN durum = 'teklif_isteniyor' THEN durum ELSE 'degerlendirme' END, '',
        agirlik_maliyet, agirlik_termin, agirlik_tedarikci, agirlik_garanti, uretim_emri_id, proje_id, kategori, idari_talep_id, teslim_yontemi, genel_proje, id
        FROM satin_alma_talep WHERE id = $1`,
     [kaynakId, yeniId, no],

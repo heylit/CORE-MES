@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ComponentType } from 'react';
@@ -18,7 +18,7 @@ export const json = (durum: number, govde: unknown) => new Response(JSON.stringi
 export interface Istek { yontem: string; yol: string; govde: unknown; kimlik?: string }
 
 // Yol → cevap; bilinmeyen yol 404. Gelen istekler sırasıyla kaydedilir.
-export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: unknown) => Response>) {
+export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: unknown, sorgu: URLSearchParams) => Response>) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -29,7 +29,7 @@ export function sunucuKur(kullanici: Kullanici, yollar: Record<string, (govde: u
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     const anahtar = `${yontem} ${yol.split('?')[0]}`;
     const isle = yollar[anahtar] ?? yollar[`${yontem} ${yol}`];
-    return isle ? isle(govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    return isle ? isle(govde, new URLSearchParams(yol.split('?')[1])) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return istekler;
 }
@@ -49,4 +49,10 @@ export function ac(ekranlar: { yol: string; ekran: ComponentType }[], adres: str
     </QueryClientProvider>,
   );
   return istemci;
+}
+
+// 5655: listenin süzgeçleri "Filtre" düğmesinin panelindedir; panel seçimden sonra açık kalır.
+export function filtrePaneli(): HTMLElement {
+  if (screen.queryByRole('group', { name: 'Filtre' }) === null) fireEvent.click(screen.getByRole('button', { name: /^Filtre( \(\d+\))?$/ }));
+  return screen.getByRole('group', { name: 'Filtre' });
 }

@@ -192,6 +192,11 @@ describe('bekleyen işler (gerçek PostgreSQL)', () => {
     await s.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2, proje_id = $3 WHERE id = $1', [id, satir, proje]);
     const [ilk] = await liste();
     assert.deepEqual([ilk?.emir.id, ilk?.tur, ilk?.emir.bitti, ilk?.musteriTermini], [id, 'telafi', true, '2027-03-10']);
+    // Bitmiş emir açık listede yoktur; satırı bu cevapla gelir. Hiçbir işin emri satırsız, hiçbir satır işsiz kalmaz.
+    const c = bekleyenIslerCevabi.parse((await istek('planlama_proje', 'GET', '/adimli-emirler/bekleyen-isler')).govde);
+    assert.deepEqual(new Set(c.emirler?.map((e) => e.id)), new Set(c.isler.map((i) => i.emir.id)));
+    const satiri = c.emirler?.find((e) => e.id === id);
+    assert.deepEqual([satiri?.durum, satiri?.adet, satiri?.sonDurum], ['bitti', 20, null]);
     await s.sorgu("UPDATE siparisler_siparis SET durum = 'kapandi' WHERE id = $1", [siparis]);
     assert.deepEqual(await emrin(id), [], 'siparişi kapanmış emir');
   });

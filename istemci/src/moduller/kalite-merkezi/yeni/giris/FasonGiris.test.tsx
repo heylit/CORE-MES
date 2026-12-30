@@ -4,6 +4,7 @@ import type { KmFasonGkkKarari, KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from
 import type { MuayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { kmAc, MUHENDIS } from '../test-ortak.tsx';
+import { huc } from './test-hucre.ts';
 import { fasonKararIhlali, muayeneOnayIhlali } from './ortak.ts';
 
 vi.mock('../../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
@@ -19,7 +20,7 @@ const MUAYENE: KmKaynaktaMuayeneSatiri = {
   muayeneIsEmriId: 82, fasonIsEmriId: 81, uretimEmriId: 8, emirNo: 'ORN-UE-0008', opNo: 20, parcaNo: 'ORN-P-02', parcaAd: 'Deneme mil',
   firmaAdi: 'Deneme Isıl', gonderilen: 10, bekleyen: 10, ilkGidis: '2026-11-26T08:00:00.000Z', sureSaat: '4', zorunlu: ['Test raporu'], eksik: ['Test raporu'], yuklenen: 0,
 };
-const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z' };
+const YAPILAN: KmFasonGkkKarari = { uretimEmriId: 7, emirNo: 'ORN-UE-0007', opNo: 30, sonuc: 'red', miktar: '3.000', kisiAd: 'Deneme Kişi', zaman: '2026-11-27T09:00:00.000Z', parcaNo: 'ORN-P-01', firmaAdi: 'Deneme Kaplama' };
 
 function ac(belgeEksik: string[], fason: Partial<KmFasonGkkSatiri> = {}, acikKaldi: string | null = null) {
   const s = kmAc('giris-kontrolu', MUHENDIS);
@@ -55,7 +56,7 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     const s = ac([]);
     const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
     expect(within(tablo).getByText('Fason dönüşü')).toBeTruthy();
-    expect(within(tablo).getByText('10 / 10 adet')).toBeTruthy();
+    expect(within(tablo).getByText('10 adet')).toBeTruthy();
     fireEvent.click(within(tablo).getByText('ORN-UE-0007 · OP 30'));
     const yaz = await screen.findByRole('button', { name: /Kararı yaz/ });
     fireEvent.change(screen.getByLabelText('Serbest'), { target: { value: '8' } });
@@ -82,11 +83,11 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
   it('4825: red dönen adet listede ve karar penceresinde ayrı yazar, karar yalnız bekleyen içindir; red dönmemişse yazılmaz', async () => {
     ac([], { gelenAdet: 3, bekleyenAdet: 3, redDonenAdet: 2 });
     const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
-    expect(within(tablo).getByText('3 / 3 adet')).toBeTruthy();
+    expect(within(tablo).getByText('3 adet')).toBeTruthy();
     expect(within(tablo).getByText('ayrıca 2 adet red döndü')).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'CSV dışa aktar' }));
     const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
-    expect(satirlar[0]?.[basliklar.indexOf('Miktar')]).toBe('3 / 3 adet, ayrıca 2 adet red döndü');
+    expect(satirlar[0]?.[basliklar.indexOf('Gelen adet')]).toBe('3 adet, ayrıca 2 adet red döndü');
     fireEvent.click(within(tablo).getByText('ORN-UE-0007 · OP 30'));
     expect((await screen.findByText('Red dönen')).nextElementSibling?.textContent).toMatch(/^2 adet .*bu karara girmez/);
     fireEvent.change(screen.getByLabelText('Serbest'), { target: { value: '4' } });
@@ -97,6 +98,14 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     await screen.findByRole('button', { name: /Kararı yaz/ });
     expect(screen.queryByText(/red döndü/)).toBeNull();
     expect(screen.queryByText('Red dönen')).toBeNull();
+  });
+
+  it('5676: kısmen kararlanan dönüşte gelen adedin altında bekleyen yazar; son irsaliye, proje ve müşteri satırdadır, uygun ve uygunsuz boştur', async () => {
+    ac([], { gelenAdet: 10, bekleyenAdet: 4, irsaliyeNo: 'ORN-IRS-9', projeKodu: 'ORN.P1', musteriAdi: 'ORN Müşteri' });
+    const tablo = await screen.findByRole('table', { name: 'Bekleyen GKK' });
+    expect(huc(tablo, 'Gelen adet')).toBe('10 adet4 adet bekliyor');
+    expect(['Parça numarası', 'Stok ölçüleri', 'İş emri', 'Müşteri', 'Proje', 'Tedarikçi firma', 'İrsaliye numarası', 'Sertifika durumu', 'GKK yapan', 'Uygun adet', 'Uygunsuz adet'].map((b) => huc(tablo, b)))
+      .toEqual(['ORN-P-01', '—', 'ORN-UE-0007', 'ORN Müşteri', 'ORN.P1', 'Deneme Kaplama', 'ORN-IRS-9', '—', '—', '—', '—']);
   });
 
   it('kaynağında muayene: eksik belgeyle onay kapalı ve nedeni düğmeye bağlı; belgeler tamamsa sağlam ve red onaylanır', async () => {
@@ -152,6 +161,8 @@ describe('3809 fason dönüşü GKK ve kaynağında muayene', () => {
     const tablo = await screen.findByRole('table', { name: 'Fason dönüşü kararları' });
     expect(within(tablo).getByText('ORN-UE-0007 · OP 30')).toBeTruthy();
     expect(within(tablo).getByText('Red')).toBeTruthy();
+    expect(within(tablo).getAllByRole('columnheader').slice(0, 2).map((h) => h.textContent?.trim())).toEqual(['Tarih', 'GKK yapan']);
+    expect([huc(tablo, 'GKK yapan'), huc(tablo, 'Parça numarası'), huc(tablo, 'Müşteri'), huc(tablo, 'Tedarikçi firma')]).toEqual(['Deneme Kişi', 'ORN-P-01', '—', 'Deneme Kaplama']);
     expect(screen.getByRole('heading', { name: 'Fason dönüşü kararları' })).toBeTruthy();
     expect(screen.getByText(/mal kabul GKK'sı yok; fason dönüşü kararları aşağıda/)).toBeTruthy();
     expect(screen.queryByText('Bu aralıkta yapılan GKK yok')).toBeNull();

@@ -116,7 +116,7 @@ export function SonDurumPenceresi({ emirId, emirNo, sonDurum: verilen, yazabilir
           </>
         )}
         {yazabilir && sonDurum?.metin != null && <p className="tc-am-sd-ipucu">Temizle son durumu boşaltır; geçmiş silinmez.</p>}
-        {!yazabilir && <p className="tc-am-sd-ipucu">Son durumu yalnız Adım Durumu'na yazabilenler değiştirir.</p>}
+        {!yazabilir && <p className="tc-am-sd-ipucu">Son durumu yalnız durum yazma yetkisi olanlar değiştirir.</p>}
         {hata !== null && <p className="tc-am-sd-hata" role="alert"><Simge ad="alert" boyut="k" />{hata}</p>}
         <h3 className="tc-am-sd-baslik">Geçmiş</h3>
         {gecmis.isPending && <DurumKutusu durum="yukleniyor" />}

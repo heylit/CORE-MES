@@ -72,12 +72,11 @@ describe('Refakat görünümü (5425, karar b)', () => {
     expect(['Bekleme', 'Ayar', 'Üretim', 'Duruş', 'Fasonda'].map(kutu)).toEqual(['22 sa 00 dk', '15 dk', '2 sa 05 dk', '15 dk', '—']);
     expect(screen.getByText('sürüyor · 4 biten, 1 hurda')).toBeTruthy();
     expect([...t.querySelectorAll('tbody tr[data-satir]')].map((r) => r.querySelector('.mono')?.textContent)).toEqual(['BAŞ', 'OP10', 'OP20', 'OP30']);
-    expect(hucre(t, 'OP10', 'Süre')).toBe('Ayar 15 dkÜretim 1 sa 35 dkDuruş 10 dk');
-    expect(hucre(t, 'OP10', 'Adet')).toBe('Sağlam 9Hurda 1');
+    expect(['Ayar', 'Üretim', 'Duruş', 'Sağlam', 'Hurda'].map((b) => hucre(t, 'OP10', b))).toEqual(['15 dk', '1 sa 35 dk', '10 dk', '9', '1']);
     expect(hucre(t, 'OP10', 'Aşama')).toBe('OP10 ORN Torna3 hareket');
-    expect(hucre(t, 'OP30', 'Süre'), 'ölçülmeyen süre boş hücredir').toContain('Girilmemiş');
+    expect(hucre(t, 'OP30', 'Ayar'), 'ölçülmeyen süre boş hücredir').toContain('Girilmemiş');
     expect(hucre(t, 'OP20', 'Önünde bekledi')).toBe('22 sa 00 dk');
-    expect(hucre(t, 'OP20', 'Ne zaman')).toContain('sürüyor');
+    expect(hucre(t, 'OP20', 'Bitti')).toBe('sürüyor');
     expect(within(t).queryByRole('button', { name: /OP30/ }), 'hareketi olmayan operasyon açılmaz').toBeNull();
     expect(within(t).queryByRole('list')).toBeNull();
     fireEvent.click(within(t).getByRole('button', { name: /^Aç: OP10/ }));
@@ -97,7 +96,7 @@ describe('Refakat görünümü (5425, karar b)', () => {
     const ters = satir('10', '2026-12-07T07:30:00.000Z', 'Sayım düzeltmesi', { adim: OP10, istasyon: IST, saglam: -40, hurda: -3 });
     kur(AKISLI, '/uretim-emirleri/5?sekme=kayitlar&gorunum=refakat', { 'GET /akis/uretim-akisi/csv': () => json(200, { satirlar: [...SATIRLAR, geri, ters] }) });
     const t = await tablo();
-    expect(hucre(t, 'OP10', 'Adet')).toBe('Sağlam 9Hurda 1');
+    expect([hucre(t, 'OP10', 'Sağlam'), hucre(t, 'OP10', 'Hurda')]).toEqual(['9', '1']);
     expect(hucre(t, 'BAŞ', 'Yer')).toContain('Girilmemiş');
     fireEvent.click(within(t).getByRole('button', { name: /^Aç: OP10/ }));
     const o = within(within(t).getByRole('list', { name: 'OP10 hareketleri' })).getByText('Sağlam sayım').closest('li')!;
@@ -114,7 +113,7 @@ describe('Refakat görünümü (5425, karar b)', () => {
     ];
     kur(AKISLI, '/uretim-emirleri/5?sekme=kayitlar&gorunum=refakat', { 'GET /akis/uretim-akisi/csv': () => json(200, { satirlar: [...SATIRLAR, ...ekler] }) });
     const t = await tablo();
-    expect(hucre(t, 'OP20', 'Adet')).toBe('Sağlam 4Hurda 0Bekleyen 4');
+    expect(['Sağlam', 'Hurda', 'Bekleyen'].map((b) => hucre(t, 'OP20', b))).toEqual(['4', '0', '4']);
     fireEvent.click(within(t).getByRole('button', { name: /^Aç: OP20/ }));
     const l = within(within(t).getByRole('list', { name: 'OP20 hareketleri' }));
     const renk = (ad: string) => l.getByText(ad).closest('li')!.dataset.ton;
@@ -126,8 +125,9 @@ describe('Refakat görünümü (5425, karar b)', () => {
     kur(OKUYUCU, '/uretim-emirleri/5?sekme=kayitlar&gorunum=refakat');
     const t = await tablo();
     expect(screen.getByText(/Süre toplamı Akış Süresi yetkisiyle görünür/).textContent).toContain('4 biten, 1 hurda');
-    expect(within(t).getAllByRole('columnheader').map((h) => h.textContent)).not.toContain('Süre');
-    expect(within(t).queryByRole('columnheader', { name: 'Önünde bekledi' })).toBeNull();
+    const basliklar = within(t).getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(basliklar.some((b) => b.startsWith('Sağlam'))).toBe(true);
+    expect(basliklar.filter((b) => /^(Önünde bekledi|Ayar|Üretim|Duruş)/.test(b))).toEqual([]);
     expect(istekler.some((i) => i.yol.startsWith('/akis/emirler'))).toBe(false);
   });
 
@@ -154,19 +154,6 @@ describe('Refakat görünümü (5425, karar b)', () => {
     expect(screen.getByTestId('adres').textContent, 'son seçilen emir hatırlanır').toBe('?gorunum=refakat&emir=5');
   });
 
-  it('telefonda zaman ve kaynak düğmenin açtığı penceredir; seçili süzgecin sayısı düğmede yazar', async () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(max-width: 1023px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    kur(OKUYUCU, '/uretim-emirleri/kayitlar');
-    const dugme = await screen.findByRole('button', { name: 'Zaman ve kaynak' });
-    expect(screen.queryByRole('checkbox', { name: /^Yalnız sorunlu/ })).toBeNull();
-    fireEvent.click(dugme);
-    const pencere = within(await screen.findByRole('dialog', { name: 'Zaman ve kaynak' }));
-    fireEvent.click(pencere.getByRole('checkbox', { name: /^Yalnız sorunlu/ }));
-    fireEvent.click(pencere.getByRole('button', { name: 'Sonuçları göster' }));
-    expect(await screen.findByRole('button', { name: 'Zaman ve kaynak (1)' })).toBeTruthy();
-    expect(istekler.some((i) => i.yol.startsWith('/akis/uretim-akisi?') && i.yol.includes('sorunlu=1'))).toBe(true);
-  });
-
   it('son operasyonu bitmiş emirde bekleyen hatalı parça kutuda, sonradan biten parça operasyonun adedinde yazar (5439)', async () => {
     const [op10, ...kalan] = AYRINTI.ilerleme!.adimlar;
     kur(AKISLI, '/uretim-emirleri/5?sekme=kayitlar&gorunum=refakat', {
@@ -176,8 +163,8 @@ describe('Refakat görünümü (5425, karar b)', () => {
     });
     const t = await tablo();
     expect(await screen.findByText(/8 bitti, 2 karar bekliyor, 1 hurda/)).toBeTruthy();
-    expect(hucre(t, 'OP10', 'Adet')).toMatch(/^Sağlam \d+Sonradan 2Hurda 1$/);
-    expect(hucre(t, 'OP20', 'Adet')).not.toContain('Sonradan');
+    expect([hucre(t, 'OP10', 'Sonradan'), hucre(t, 'OP10', 'Hurda')]).toEqual(['2', '1']);
+    expect(hucre(t, 'OP20', 'Sonradan')).toContain('Girilmemiş');
   });
 
   it('biten emir yazdıkça sunucudan aranır', async () => {
@@ -188,6 +175,102 @@ describe('Refakat görünümü (5425, karar b)', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Emir ara' }), { target: { value: 'UE-9' } });
     expect(await screen.findByRole('option', { name: /ORN-UE-9/ })).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&ara=UE-9')).toBe(true);
+  });
+});
+
+// 5658: üç görünüm aynı araç satırını taşır. Süzmeyi sunucu yapar; sahte uç, sorguya göre uyan satırları döner.
+describe('Refakat: ortak arama, Filtre, sıralama ve sütunlar (5658)', () => {
+  const uyanlar = (sec: (q: URLSearchParams) => string[] | null) => ({
+    'GET /akis/uretim-akisi/csv': (_: unknown, q: URLSearchParams) => {
+      const kimlikler = sec(q);
+      return json(200, { satirlar: kimlikler === null ? SATIRLAR : SATIRLAR.filter((s) => kimlikler.includes(s.id)) });
+    },
+  });
+  const kodlar = (t: HTMLElement) => [...t.querySelectorAll('tbody tr[data-satir]')].map((r) => r.querySelector('.mono')?.textContent);
+  const ara = (metin: string) => { fireEvent.change(screen.getByRole('searchbox', { name: 'Kayıtlarda ara' }), { target: { value: metin } }); };
+  const hareketler = (t: HTMLElement) => within(t).queryAllByRole('listitem').map((o) => o.querySelector('.tc-kr-an-ad')?.textContent);
+
+  it('arama uyan hareketi olan operasyonu bırakır ve yalnız uyan hareketleriyle açar; süre, adet ve kutular değişmez; arama silinince liste kapalı döner', async () => {
+    kur(AKISLI, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', uyanlar((q) => (q.get('ara') === 'hurda' ? ['3'] : null)));
+    const t = await tablo();
+    await waitFor(() => { expect(hucre(t, 'OP10', 'Ayar')).toBe('15 dk'); });
+    const once = ['Ayar', 'Üretim', 'Sağlam', 'Hurda'].map((b) => hucre(t, 'OP10', b));
+    ara('hurda');
+    await waitFor(() => { expect(kodlar(t)).toEqual(['OP10']); });
+    expect(istekler.some((i) => i.yol === '/akis/uretim-akisi/csv?emirId=5&aralik=tumu&ara=hurda')).toBe(true);
+    expect(hareketler(t)).toEqual(['Hurda']);
+    expect(hucre(t, 'OP10', 'Aşama')).toBe('OP10 ORN Torna1 / 3 hareket');
+    expect(['Ayar', 'Üretim', 'Sağlam', 'Hurda'].map((b) => hucre(t, 'OP10', b))).toEqual(once);
+    expect(kutu('Baştan sona')).toBe('5 g 7 sa');
+    expect(screen.getByText('Süre ve adetler bütün kayıtlardandır; süzgeç yalnız hareketleri seçer.')).toBeTruthy();
+    // Aradaki süre gösterilen değil gerçek bir önceki hareketten: Başlatıldı 06.00, Hurda 07.30.
+    expect(within(t).getByTitle('Önceki hareketten sonra').textContent).toBe('+1 sa 30 dk');
+    ara('');
+    await waitFor(() => { expect(kodlar(t)).toEqual(['BAŞ', 'OP10', 'OP20', 'OP30']); });
+    expect(hareketler(t)).toEqual([]);
+  });
+
+  it('kaydı olmayan operasyon adıyla bulunur; uyan yoksa ileti ve "Süzgeci temizle" çıkar', async () => {
+    kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', uyanlar((q) => (q.has('ara') ? [] : null)));
+    const t = await tablo();
+    ara('capak');
+    await waitFor(() => { expect(kodlar(t)).toEqual(['OP30']); });
+    ara('yok böyle');
+    expect(await screen.findByText('Süzgece uyan kayıt yok')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeci temizle' }));
+    await waitFor(() => { expect(kodlar(screen.getByRole('table', { name: 'Operasyon operasyon' }))).toHaveLength(4); });
+  });
+
+  it('Filtre ve arama üç görünümde kalır; Aşama sayıları emrin kayıtlarındandır', async () => {
+    kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', uyanlar((q) => (q.get('asama') === 'emir' ? ['1'] : null)));
+    const t = await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Filtre' }));
+    const panel = within(screen.getByRole('group', { name: 'Filtre' }));
+    expect(panel.getByRole('button', { name: 'Üretim 4' })).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Emir 1' }));
+    await waitFor(() => { expect(kodlar(t)).toEqual(['BAŞ']); });
+    ara('ORN');
+    fireEvent.click(screen.getByRole('button', { name: 'Saat sırası' }));
+    await screen.findByRole('table', { name: 'Üretim kayıtları' });
+    await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/akis/uretim-akisi?') && i.yol.includes('asama=emir') && i.yol.includes('ara=ORN'))).toBe(true); });
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Kayıtlarda ara' }).value).toBe('ORN');
+    fireEvent.click(screen.getByRole('button', { name: 'Aşama: Emir süzgecini kaldır' }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe(''); });
+  });
+
+  it('sütun başlığından sıralanır ve süzülür; hareketli bir süre sütunu dakikayla dizilir', async () => {
+    kur(AKISLI, '/uretim-emirleri/5?sekme=kayitlar&gorunum=refakat');
+    const t = await tablo();
+    await waitFor(() => { expect(hucre(t, 'OP10', 'Üretim')).toBe('1 sa 35 dk'); });
+    fireEvent.click(within(t).getByRole('button', { name: /^Üretim(?! sütunu)/ }));
+    expect(kodlar(t).slice(0, 2)).toEqual(['OP20', 'OP10']);
+    // Süren operasyonun bitişi yoktur; azalan sırada da sona kalır.
+    fireEvent.click(within(t).getByRole('button', { name: /^Bitti(?! sütunu)/ }));
+    fireEvent.click(within(t).getByRole('button', { name: /^Bitti(?! sütunu)/ }));
+    expect(within(t).getByRole('columnheader', { name: /^Bitti/ }).getAttribute('aria-sort')).toBe('descending');
+    expect(kodlar(t).filter((k) => k === 'OP10' || k === 'OP20')).toEqual(['OP10', 'OP20']);
+    fireEvent.click(within(t).getByRole('button', { name: 'Yer sütunu' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Yer süzgeci' }), { target: { value: 'freze' } });
+    expect(kodlar(t)).toEqual(['OP20']);
+  });
+
+  it('"Süzgeci temizle" aramayla birlikte sütun süzgecini de kaldırır', async () => {
+    kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', uyanlar((q) => (q.has('ara') ? [] : null)));
+    const t = await tablo();
+    fireEvent.click(within(t).getByRole('button', { name: 'Yer sütunu' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Yer süzgeci' }), { target: { value: 'freze' } });
+    await waitFor(() => { expect(kodlar(t)).toEqual(['OP20']); });
+    ara('yok böyle');
+    fireEvent.click(await screen.findByRole('button', { name: 'Süzgeci temizle' }));
+    await waitFor(() => { expect(kodlar(screen.getByRole('table', { name: 'Operasyon operasyon' }))).toEqual(['BAŞ', 'OP10', 'OP20', 'OP30']); });
+  });
+
+  it('kayıtlar okunamazsa görünüm düğmeleri ve Filtre yerinde kalır', async () => {
+    kur(OKUYUCU, '/uretim-emirleri/kayitlar?gorunum=refakat&emir=5', { 'GET /akis/uretim-akisi/csv': () => json(413, { kod: 'COK_BUYUK', mesaj: 'daraltın' }) });
+    await screen.findByText(/Tablo görünümünde sayfa sayfa bakın/);
+    expect(screen.getByRole('button', { name: 'Filtre' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Saat sırası' }));
+    expect(await screen.findByRole('table', { name: 'Üretim kayıtları' })).toBeTruthy();
   });
 });
 

@@ -3,12 +3,14 @@ import type { Atama } from './karar-matrisi.ts';
 import { secilemezSatir } from './alternatif.ts';
 import { birimTL, kalemGecikmesi } from './teklif-sutunlari.ts';
 import { gecerliKosul } from './teklif-yazimi.ts';
-import type { PurchaseRequest, RequestItem } from './tipler.ts';
+import type { Currency, PurchaseRequest, RequestItem } from './tipler.ts';
 import { addDays, fmtDate, todayStr } from './util.ts';
 
 /** Seçimden doğacak tek sipariş: kim, kaç kalem, ne zaman, kaça. */
 export interface OzetSiparisi {
   teklifId: string; ad: string; kalem: number; odenecek: number;
+  /** Teklifin parası ve hesapta kullanılan kuru: sipariş bu parayla verilir. */
+  birim: Currency; kur: number;
   /** Nakliye ve ek masraf (TL); başkasına ödenen de içindedir. */
   masraf: number;
   /** En geç gelecek kalemin günü; hiçbir kalemin termini yoksa null. */
@@ -50,7 +52,7 @@ export function kararOzeti(r: PurchaseRequest, atama: Atama): KararOzeti {
     const q = g.x.q, k = g.items.map((it) => gecerliKosul(q, it.id)), gun = k.flatMap((y) => (y.lead === null ? [] : [y.lead])), vade = k.map((y) => y.pay ?? 0), enAz = Math.min(...vade), enCok = Math.max(...vade);
     const masraf = (g.x.c.ship + g.x.c.other) * g.x.c.rate;
     return {
-      teklifId: q.id, ad: supName(q), kalem: g.items.length, odenecek: g.odenecek, masraf: masraf >= 0.5 ? masraf : 0,
+      teklifId: q.id, ad: supName(q), kalem: g.items.length, odenecek: g.odenecek, birim: q.currency, kur: g.x.c.rate, masraf: masraf >= 0.5 ? masraf : 0,
       sonTeslim: gun.length ? fmtDate(addDays(r.award?.orderDate || todayStr(), Math.max(...gun))) : null, gecikme: Math.max(0, ...g.items.map((it) => kalemGecikmesi(r, q, it) ?? 0)),
       vade: enCok === 0 ? 'Peşin' : enAz === enCok ? `${String(enCok)} gün` : `${String(enAz)}–${String(enCok)} gün`, teslimat: [...new Set(k.map((y) => y.term).filter(Boolean))].join('; '),
     };

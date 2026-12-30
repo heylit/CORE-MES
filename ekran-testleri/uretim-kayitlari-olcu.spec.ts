@@ -60,6 +60,25 @@ test('Kayıtlar: uzun parça ve operasyon adında Süre sabit İşlem sütununun
   }
 });
 
+// Dokunmatikte başlık düğmeleri sütunu tablo çizildikten sonra genişletir; İşlem'in yeri eski ende kalırsa Emir'in başını örter.
+test.describe('dokunmatik tablet', () => {
+  test.use({ hasTouch: true });
+  test('Kayıtlar: ilk açılışta İşlem sütunu Zaman\'ın hemen yanındadır, Emir\'i örtmez', async ({ page, ac }) => {
+    test.skip(page.viewportSize()!.width !== 768, 'soldaki iki yapışık sütun yalnız tablet enindedir');
+    // Örnek verinin kayıtlarıyla: tek uydurma satırda sütun sonradan genişlemez.
+    await ac('/uretim-emirleri/kayitlar');
+    const hucre = (ad: string) => page.getByRole('columnheader', { name: ad, exact: true });
+    await expect(hucre('İşlem')).toBeVisible();
+    const enler = async () => Promise.all(['Zaman', 'İşlem', 'Emir'].map(async (ad) => kutu(hucre(ad))));
+    // Yerleşim durulana kadar beklenir; ara andaki doğru ölçü sayılmaz.
+    let onceki = '';
+    await expect.poll(async () => { const simdi = JSON.stringify(await enler()); const durdu = simdi === onceki; onceki = simdi; return durdu; }, { intervals: [500] }).toBe(true);
+    const [z, i, e] = await enler();
+    expect(Math.abs(i!.x - (z!.x + z!.width)), 'İşlem Zaman\'ın bittiği yerde başlar').toBeLessThanOrEqual(1);
+    expect(i!.x + i!.width - e!.x, 'İşlem Emir\'in üstüne binmez').toBeLessThanOrEqual(1);
+  });
+});
+
 test('Üretim ekle: sona kaydırılmış formda ret ve onay isteği görünür alana gelir; onay beklerken Kaydet kapalıdır', async ({ page, ac }) => {
   await kur(page, ac, [{ kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' }, { kod: 'CAKISMA', mesaj: 'ORN onay ister', ayrinti: ENGEL }]);
   const form = await uretimFormuAc(page);

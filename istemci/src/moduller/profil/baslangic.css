@@ -1,0 +1,12 @@
+.tc-baslangic {
+  display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: var(--b-4);
+  width: 100%; max-width: var(--bildirim-genis); min-height: 100%; margin: 0 auto; padding: var(--b-5);
+}
+.tc-baslangic-ust { display: grid; gap: var(--b-1); }
+.tc-baslangic-ust h1 { margin: 0; font-size: var(--yazi-xl); font-weight: 800; }
+.tc-baslangic-kisi { display: flex; align-items: center; gap: var(--b-2); color: var(--muted); overflow-wrap: anywhere; }
+.tc-baslangic-not { margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-baslangic-uyari {
+  display: flex; gap: var(--b-2); margin: 0; padding: var(--b-3); border-radius: var(--yari-2); background: var(--panel2); font-weight: 700;
+}
+.tc-baslangic-cikis { align-self: flex-start; }

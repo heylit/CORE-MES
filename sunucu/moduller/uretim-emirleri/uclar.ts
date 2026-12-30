@@ -389,7 +389,7 @@ const adimliUclar = [
     yetki: ADIM_DURUMU_OKUMA,
     sorgu: adimMatrisiSorgusu,
     cevap: adimMatrisiCevabi,
-    isle: ({ db, kullanici, sorgu }) => adimMatrisi(db, kullanici, sorgu.biten),
+    isle: ({ db, kullanici, sorgu }) => adimMatrisi(db, kullanici, sorgu.emirler ?? null),
   }),
   uc({
     yontem: 'POST',

@@ -1065,8 +1065,9 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       assert.equal((await ver(h.kayitId, 'hurda')).uyari, HATALI_EMIR_DURDU, 'emri durduran karar koldadır');
       assert.equal(await durduMu(e.id), true);
       await red(tx((db) => emirBaslat(db, op(), e.id, [e.m[2]!.makine], undefined, e.op30)), HATALI_EMIR_DURDU);
-      await kapat(e.kol);
-      assert.equal(await durduMu(e.id), true, 'sağlamsız kapatılan kol parça getirmez');
+      const kol = await o().sahip.tek<{ ust: number }>('SELECT birlestigi_emir_id::int AS ust FROM uretim_emri WHERE id = $1', [e.kol]);
+      assert.equal(kol!.ust, e.id, '5602: işlenecek parçası kalmayan kol elle kapatılmadan işe katılır');
+      assert.equal(await durduMu(e.id), true, 'sağlamsız katılan kol parça getirmez');
       await kapat(e.id);
       const emir = await o().sahip.tek<{ durum: string; saglam: number }>('SELECT durum, saglam_adet AS saglam FROM uretim_emri WHERE id = $1', [e.id]);
       assert.deepEqual(emir, { durum: 'bitti', saglam: 0 });

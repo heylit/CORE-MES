@@ -11,6 +11,8 @@ export const GrafikKipiBaglami = createContext<GrafikKipi>('tam');
 
 // Masaüstü penceresinde (herkesin göreceği yerde) çizilen küçük grafik elle yazılmış metni göstermez.
 export const MasaustuBaglami = createContext(false);
+// Masaüstü penceresinde basılan sayfa ana pencerede açılır; o da öne gelir. Hangi pencerenin geleceğini pencereyi taşıyan sayfa bilir.
+export const OneGetirBaglami = createContext<() => void>(() => { window.focus(); });
 
 export type SayiTonu = 'dikkat' | 'uyari' | 'iyi';
 

@@ -141,7 +141,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(t.kaynaklar?.length ? { kaynaklar: t.kaynaklar.map((x) => ({ id: x.talepId, no: x.no, kalemIdleri: x.kalemIdleri })) } : {}),
     ...(t.iptalEdilenSiparisler?.length ? { iptalEdilenSiparisler: t.iptalEdilenSiparisler } : {}),
     ...(t.siparisIptalUyarisi ? { siparisIptalUyarisi: t.siparisIptalUyarisi } : {}),
-    ...(t.iptalEmirler?.length ? { iptalEmirler: t.iptalEmirler } : {}),
+    ...(t.iptalEmirler?.length ? { iptalEmirler: t.iptalEmirler, emirliKalemler: t.emirliKalemler ?? [] } : {}),
     weights: t.agirliklar === null ? null : { cost: t.agirliklar.maliyet, lead: t.agirliklar.termin, supplier: t.agirliklar.tedarikci, warranty: t.agirliklar.garanti },
     items: t.kalemler.map((i) => {
       const bag = t.kalemBaglari?.find((b) => b.kalemId === i.id);
@@ -919,6 +919,23 @@ const backend: Backend = {
     await yazimBitti('requests', talepId);
     try {
       return (await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/teklifler/:teklifId/ek-bagla', { ...deneme, parametre: { id: talepId, teklifId }, govde }), kimlik)).ekler;
+    } catch (h) {
+      await hata(h);
+      return null;
+    }
+  },
+  async tedarikciEkleri(talepId, firmaId) {
+    try {
+      return (await uc.get('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ekler', { parametre: { id: talepId, firmaId }, ...sure })).ekler;
+    } catch (h) {
+      await hata(h);
+      return null;
+    }
+  },
+  async tedarikciEkiBagla(talepId, firmaId, kimlik, govde) {
+    await yazimBitti('requests', talepId);
+    try {
+      return (await korumali((deneme) => uc.post('/satin-alma-talepleri/:id/tedarikciler/:firmaId/ek-bagla', { ...deneme, parametre: { id: talepId, firmaId }, govde }), kimlik)).ekler;
     } catch (h) {
       await hata(h);
       return null;

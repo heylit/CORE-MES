@@ -6,6 +6,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { api, hataIletisi } from './api.ts';
 import { karsilamaSifirla } from './karsilama.ts';
 import { cikisKancalariniCalistir, type Kullanici } from './oturum.ts';
+import { girisDuyur } from './pencereler.ts';
 
 // 1898 a: istasyonda oturum açıkken başka kişinin kartı okutulunca kişi hemen değişir. Yarım form ve açık pencere kaybolur (kabul
 // edildi); kayıtlar yanlış kişinin adına düşmesin diye. Kartı klavye gibi yazan okuyucuyu insan yazısından ayıran hızdır.
@@ -94,6 +95,7 @@ export function useKartlaKisiDegistir(etkin: boolean): void {
         const baskasi = (s: { queryKey: readonly unknown[] }) => s.queryKey[0] !== anahtarlar.oturum[0] || s.queryKey.length !== anahtarlar.oturum.length;
         q.removeQueries({ predicate: baskasi, type: 'inactive' });
         q.setQueryData(anahtarlar.oturum, kullanici);
+        girisDuyur(kullanici.id);
         void q.resetQueries({ predicate: baskasi });
         if (!isteyenVar) anaSayfayaDon();
         haber('bilgi', onceki ? `${onceki.ad} çıktı, ${kullanici.ad} girdi.` : `${kullanici.ad} girdi.`);

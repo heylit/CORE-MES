@@ -33,6 +33,7 @@ import { dofKapaninca, hataliKararininNcrsiMi, hataliNcrDenetle } from './hatali
 import { ilkKurulZamanlari } from './hatali-kurul/sorgular.ts';
 import { gkkKarariBildir, gkkYapildiBildir } from './gkk-bildirimi.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
+import { BOS_KUNYE, gelenParcaNo, isKunyeleri } from './giris-kunyesi.ts';
 import { gkkTalepBilgileri, iadeBeklentileri, iadeHazirla, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { reworkSecenekleri } from '../rota/disari.ts';
@@ -1084,7 +1085,7 @@ async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): 
 export async function girisBekleyenListesi(db: Db, kisiId: number): Promise<KmGirisBekleyenCevabi> {
   const idler = [...new Set([...(await girisKontroluSatirlari(db, null)).map((s) => s.malKabulSatirId), ...(await sorgular.kararBekleyenGirisler(db))])];
   return {
-    kayitlar: (await girisKayitlari(db, idler)).filter((k) => k.durum !== 'kapandi'),
+    kayitlar: (await girisKayitlari(db, idler, true)).filter((k) => k.durum !== 'kapandi'),
     fason: await fasonGkkBekleyenleri(db), kaynakta: await kaynaktaMuayeneBekleyenleri(db), muayeneler: await acikMuayeneListesi(db, kisiId),
   };
 }
@@ -1092,7 +1093,7 @@ export async function girisBekleyenListesi(db: Db, kisiId: number): Promise<KmGi
 // 3117: Yapılan listesi kapanan GKK'lardır; hatalısı kararını bekleyen Bekleyenler'de kalır.
 export async function girisKayitlariListesi(db: Db, a: { baslangic: string; bitis: string }): Promise<KmGirisKayitlariCevabi> {
   const idler = await sorgular.gkkVerilenGirisler(db, { ...a, sinir: KM_GIRIS_KAYIT_SINIRI });
-  const kayitlar = await girisKayitlari(db, idler);
+  const kayitlar = await girisKayitlari(db, idler, true);
   const sira = new Map(idler.map((id, i) => [id, i]));
   return {
     kayitlar: kayitlar.filter((k) => k.durum === 'kapandi').sort((x, y) => (sira.get(x.malKabulSatirId) ?? 0) - (sira.get(y.malKabulSatirId) ?? 0)),
@@ -1186,7 +1187,8 @@ async function girisIadeBilgileri(db: Db, satirIdler: readonly number[]): Promis
   }));
 }
 
-async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGirisKaydi[]> {
+// `liste`: işin künyesi (iş emri, parça, proje, müşteri) yalnız listede okunur; durum soran çağrılar bu sorguları ödemez.
+async function girisKayitlari(db: Db, idler: readonly number[], liste = false): Promise<KmGirisKaydi[]> {
   if (idler.length === 0) return [];
   const satirlar = await girisKontroluSatirlari(db, idler);
   const kararlar = await sorgular.girisKararlari(db, satirlar.map((s) => s.malKabulSatirId));
@@ -1194,7 +1196,9 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
   const siparisler = new Map((await siparisSatirlari(db, satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.siparisSatirId])))).map((r) => [r.id, r]));
   const kisiler = await kisiAdlari(db, kararlar.map((k) => k.kisiId));
   const siparisIdleri = satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [s.siparisSatirId]));
-  const talepler = await gkkTalepleri(db, [...(await gkkTalepBilgileri(db, siparisIdleri)).values()]);
+  const hamTalepler = [...(await gkkTalepBilgileri(db, siparisIdleri)).values()];
+  const talepler = await gkkTalepleri(db, hamTalepler);
+  const kunyeler = liste ? await isKunyeleri(db, hamTalepler.map((x) => ({ anahtar: x.siparisSatirId, uretimEmriId: x.uretimEmriId, projeId: x.projeId }))) : null;
   const kartlar = await malzemeSatinAlmaAyrintilari(db, satirlar.map((s) => s.malzemeId));
   const iadeIdler = satirlar.flatMap((s) => (s.malKabulTuru === 'iade' ? [s.malKabulSatirId] : []));
   const iadeler = await girisIadeBilgileri(db, iadeIdler);
@@ -1215,6 +1219,8 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
     const m = malzemeler.get(s.malzemeId);
     const sp = s.siparisSatirId === null ? undefined : siparisler.get(s.siparisSatirId);
     const t = s.siparisSatirId === null ? undefined : talepler.get(s.siparisSatirId);
+    const kunye = (s.siparisSatirId === null ? undefined : kunyeler?.get(s.siparisSatirId)) ?? BOS_KUNYE;
+    const iade = iadeler.get(s.malKabulSatirId);
     return {
       malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, iade: s.malKabulTuru === 'iade', iadeBilgisi: iadeler.get(s.malKabulSatirId) ?? null, zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: s.partiId, partiEtiketi: s.partiEtiketi, sertifikaVar: s.sertifikaVar, yenidenGiris: yenidenGirenler.get(s.malKabulSatirId) ?? null, tedarikciAdi: sp?.tedarikciAdi ?? null,
@@ -1233,6 +1239,10 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
       iadeLotu: beklentiler.get(s.malKabulSatirId) ?? null, yenisiBeklenir: karar?.yenisiBeklenir ?? null,
       talepNo: t?.talepNo ?? null, talepEden: t?.talepEden ?? null, projeEmir: t?.projeEmir ?? null,
       kartTuru: KART_TURU_ADI[m?.tur ?? ''] ?? m?.tur ?? null, istenenSertifikalar: kartlar.get(s.malzemeId)?.sertifikalar ?? [],
+      ...(liste ? {
+        irsaliyeNo: s.irsaliyeNo, olcu: kartlar.get(s.malzemeId)?.olcu ?? null, parcaNo: gelenParcaNo({ tur: m?.tur ?? null, kod: m?.kod ?? null }, kunye),
+        emirNo: iade?.emirNo ?? kunye.emirNo, projeKodu: kunye.projeKodu, musteriAdi: iade?.musteriAdi ?? kunye.musteriAdi,
+      } : {}),
       sablonKodu: kmGkkKontrolu.safeParse(gkk?.kontrol ?? null).data?.sablon.kod ?? null,
     };
   });

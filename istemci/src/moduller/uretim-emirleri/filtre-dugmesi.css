@@ -1,0 +1,19 @@
+/* 5655: "Filtre" düğmesi, altında açılan panel ve seçilen süzgeçlerin çipleri. Panel düğmeye bağlıdır; telefonda ekranın genişliğini alır. */
+.tc-ef { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-inline-size: 0; }
+.tc-ef-panel {
+  position: absolute; inset-inline-start: 0; inset-block-start: calc(var(--dugme-boy) + var(--b-1)); z-index: 5; display: grid; gap: var(--b-3); inline-size: min(calc(var(--b-6) * 15), calc(100vw - var(--b-6) * 2));
+  max-block-size: 70vh; overflow-y: auto; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); box-shadow: var(--shadow);
+}
+.tc-ef-panel fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.tc-ef-panel legend { padding: 0 0 var(--b-1); font-size: var(--yazi-xs); font-weight: 600; color: var(--muted); }
+.tc-ef-panel .tc-dugme[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); }
+.tc-ef-panel .tc-dugme[aria-pressed="true"] .tc-simge { color: var(--panel-solid); }
+.tc-ef-adim { position: relative; }
+.tc-ef-adim > .tc-alan { flex: 1 1 100%; }
+/* "Adım" başlığı görene yeter; alanın etiketi yalnız ekran okuyucu içindir. */
+.tc-ef-adim > .tc-alan .tc-alan-etiket { position: absolute; inline-size: var(--cizgi-ince); block-size: var(--cizgi-ince); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tc-ef-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2); }
+@media (max-width: 767px) { .tc-ef-panel { inset-block-start: calc(var(--dokunma) + var(--b-1)); } }
+/* 5658: Kayıtlar'ın süzgeci: zaman ve kaynak yan yana; tarih hatası kendi alanının altında. */
+.tc-kf-zaman > .tc-alan { flex: 1 1 calc(var(--b-6) * 5); min-inline-size: 0; }
+.tc-kf-sorunlu { color: var(--stop); }

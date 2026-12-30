@@ -99,7 +99,7 @@ export const hedefMesaji = (m: Pick<AdimMaddesi, 'madde'>, hedef: 'hazir' | 'eks
 export const statuKaynagi = (a: Adim): string => (a.elle === null ? `Kaynak: ${STATU_KAYNAGI[a.sistemStatusu]}` : `Elle: ${a.elle.kisiAdi ?? 'kişi'}`);
 
 export const ASAMA_ADI: Readonly<Record<ListeMaddesi['asama'], string>> = { on_hazirlik: 'Ön hazırlık', hazirlik: 'Hazırlık' };
-export const KAYNAK_ADI: Readonly<Record<NonNullable<ListeMaddesi['kaynak']>, string>> = { terminal: 'terminalden', 'adim-durumu': "Adım Durumu'ndan" };
+export const KAYNAK_ADI: Readonly<Record<NonNullable<ListeMaddesi['kaynak']>, string>> = { terminal: 'terminalden', 'adim-durumu': "Üretim Emirleri'nden" };
 export const isaretKaydi = (m: ListeMaddesi, kanitla = true): string => {
   const parcalar = [
     ...(m.tamam && m.zaman !== null ? [`${m.kisiAdi ?? 'Kişi'} · ${zamanMetni(m.zaman)}${m.kaynak === null ? '' : ` · ${KAYNAK_ADI[m.kaynak]}`}`] : []),

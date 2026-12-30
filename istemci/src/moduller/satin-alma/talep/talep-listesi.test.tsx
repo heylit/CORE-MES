@@ -801,7 +801,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
   it('4898: Emir durumu sütunu yalnız emri iptal edilmiş talep varken; CSV ekrandaki metin, arama ve sayfadaki bant iptal emri bulur', async () => {
     const kalem = talep(1).kalemler[0]!;
     liste = [talep(1, { uretimEmriNo: 'UE-ORN-1', emirIptali: { iptal: 1, emirli: 1 }, kalemler: [{ ...kalem, uretimEmriNo: 'UE-ORN-1', iptalEmirNo: 'UE-ORN-1' }] }),
-      talep(2, { durum: 'siparis_verildi', emirIptali: { iptal: 1, emirli: 2 }, kalemler: [{ ...kalem, iptalEmirNo: 'UE-ORN-2' }, { ...kalem, ad: 'Deneme pul', uretimEmriNo: 'UE-ORN-3' }] }), talep(3)];
+      talep(2, { durum: 'siparis_verildi', emirIptali: { iptal: 1, emirli: 2 }, kalemler: [{ ...kalem, iptalEmirNo: 'UE-ORN-2', iptalBekleyen: [{ no: 'SP-ORN-2', miktar: '5.000000', birim: 'adet', termin: '2020-02-03' }] }, { ...kalem, ad: 'Deneme pul', uretimEmriNo: 'UE-ORN-3' }] }), talep(3)];
     sunucuKur();
     sar(<TaleplerimSayfasi />, OKUYAN);
     const t = await tablo();
@@ -810,7 +810,7 @@ describe('4433 sütunlar ve ortak ızgara', () => {
     expect(['ST-2026-001', 'ST-2026-002', 'ST-2026-003'].map((n) => hucre(satir(t, n), 'emir-iptali'))).toEqual(['Emri iptal edildi', 'Emri iptal: 1/2 kalem', '—Girilmemiş']);
     fireEvent.click(within(t).getByText('ST-2026-002'));
     const bant = (await screen.findByText('Talebin üretim emri iptal edildi')).closest('.tc-bant')!;
-    expect(bant.textContent).toContain('UE-ORN-2. Sipariş verildi; malzeme gerekmiyorsa tedarikçiyle görüşün.');
+    expect(bant.textContent).toContain('UE-ORN-2. Sipariş verildi (SP-ORN-2), 5 adet bekleniyor, termini 03.02.2020 tarihinde geçti. Malzeme gerekmiyorsa satın alma siparişten düşsün.');
     const kalemler = screen.getByRole('table', { name: 'ST-2026-002 kalemleri' });
     expect([...kalemler.querySelectorAll('tbody td[data-sutun="emir"]')].map((e) => e.textContent)).toEqual(['UE-ORN-2iptal edildi', 'UE-ORN-3']);
     cleanup();

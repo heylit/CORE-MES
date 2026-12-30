@@ -12,6 +12,7 @@ const kalanKalem = (r: PurchaseRequest): number => (r.items ?? []).length;
 export function talepBirlesmeRedi(r: PurchaseRequest): { kisa: string; uzun: string } | null {
   if (r.birlesme) return { kisa: 'Birleştirildi', uzun: `${r.no} talebi ${r.birlesme.no} talebine birleştirildi; yeniden birleştirilmez.` };
   if ((r.kaynaklar ?? []).length > 0) return { kisa: 'Birleşik talep', uzun: `${r.no} birleşik talep; birleşik talep yeniden birleştirilmez.` };
+  if (r.ayrilma) return { kisa: 'Bölünmüş talep', uzun: `${r.no} bölünmüş talebin parçası; birleştirilemez.` };
   if (r.status !== 'draft' && r.status !== 'rfq') return { kisa: 'Durumu uygun değil', uzun: `${r.no} taslak ya da teklif isteniyor durumunda değil; birleştirilemez.` };
   if ((r.quotes ?? []).length > 0 || (r.rfqs ?? []).length > 0 || r.award != null) return { kisa: 'Teklifi var', uzun: `${r.no} talebinin teklifi ya da kararı var; birleştirilemez.` };
   if (kalanKalem(r) === 0) return { kisa: 'Kalemi yok', uzun: `${r.no} talebinin kalemi yok; birleştirilemez.` };

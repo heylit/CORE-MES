@@ -3,6 +3,7 @@ import { fasonParcaHaliSemasi } from './fason-parca-hali.ts';
 import { kayitIziSemasi } from '../kayit-izi.ts';
 import { gizli } from '../gizli.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { SEVK_FORMU_KALEM_EN_COK } from '../sevkiyat-is.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { fazlaOzeti } from './fazla.ts';
 
@@ -236,6 +237,11 @@ export const TUM_IS_ANAHTARI = /^(kalem|urun|fason|alim|siparis|takvim):[1-9]\d{
 const anahtar = z.string().regex(TUM_IS_ANAHTARI, 'Kalem anahtarı okunamadı.');
 
 export const tumIslerSorgusu = z.object({ baslangic: tarih, bitis: tarih });
+// 5681: sevk formu istenen kalemler ("12,15"); aynı firmaya aynı gün giden kalemler tek formda.
+export const sevkFormuSorgusu = z.object({
+  kalemler: z.string().trim().max(1200).regex(/^[1-9]\d*(,[1-9]\d*)*$/).transform((m) => [...new Set(m.split(',').map(Number))])
+    .pipe(z.array(z.number().int().positive().max(2147483647)).min(1).max(SEVK_FORMU_KALEM_EN_COK)),
+});
 export const tumIsSatiri = z.object({
   anahtar: z.string(), kalemId: z.number().int().nullable(), kaynak: KALEM_KAYNAGI, yon: KALEM_YONU, asama: TUM_IS_ASAMASI,
   // Hazır değilse kaynağın tahmini hazır günü (emrin teslim günü, fason termini, sipariş termini); bilinmiyorsa null.

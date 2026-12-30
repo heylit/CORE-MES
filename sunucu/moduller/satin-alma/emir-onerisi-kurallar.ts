@@ -6,7 +6,10 @@ export interface EmirIhtiyaciGirdisi {
 // Açık alım: siparişe dönmemiş talep, siparişin gelmemiş kalanı ya da gelip girişte kalite kararı bekleyen mal.
 export interface AcikAlim {
   tur: 'talep' | 'siparis' | 'kalite'; no: string; kartNo: number | null; istenenKartNo: number | null; birim: string; emirId: number | null; miktar: number;
+  // Siparişte kalan malın beklendiği gün; talepte, gelmiş malda ve terminsiz siparişte null.
+  termin: string | null;
 }
+export interface BaskaAlim { tur: AcikAlim['tur']; no: string; emirId: number; miktar: number; termin: string | null }
 export interface OneriGirdisi {
   emirId: number;
   ihtiyaclar: readonly EmirIhtiyaciGirdisi[];
@@ -21,8 +24,11 @@ export interface OneriGirdisi {
 export interface MalzemeOnerisi {
   malzemeNo: number; miktar: number; gereken: number; verilen: number; stoktan: number;
   acik: { tur: AcikAlim['tur']; no: string; miktar: number }[];
-  // Öneriyi başka emirlere bağlı alım sınırladıysa o alımın toplamı; sınırlamadıysa 0.
+  // Öneriyi başka emirlere bağlı alım sınırladıysa kendi emrinin ihtiyacını aşan alımların toplamı; sınırlamadıysa 0.
   baskaEmir: number;
+  // O alımlar tek tek (toplamı `baskaEmir`) ve öneriden gerçekten düşülen miktar: alımın bir kısmı kendi emrinin ihtiyacı olabilir.
+  baskaAlimlar: BaskaAlim[];
+  dusulen: number;
   anaIs: number;
   bagsiz: number;
   baskaBirim: { miktar: number; birim: string }[];
@@ -66,6 +72,26 @@ export function emirOnerisi(g: OneriGirdisi): OneriSonucu {
     const kendiKalani = k.alinacak - topla(bu);
     const toplamKalani = toplamIhtiyac - topla(bagli);
     const ana = topla(bagli.filter((a) => ustler.has(a.emirId!)));
+    const miktar = Math.max(0, yuvarla(Math.min(kendiKalani, toplamKalani)));
+    const dusulen = yuvarla(Math.max(0, kendiKalani) - miktar);
+    const eksigi = (id: number): number => (hesaplanan.get(id)?.kalemler ?? []).reduce((t, y) => (y.malzemeNo === k.malzemeNo ? t + y.alinacak : t), 0);
+    const alimi = (id: number): number => topla(bagli.filter((a) => a.emirId === id));
+    // Ana işe bağlı alımın ihtiyacı partilerindedir.
+    const ihtiyaci = (id: number): number => eksigi(id)
+      + [...hesaplanan.keys()].reduce((t, p) => (g.ustKayitlar.get(p)?.includes(id) === true ? t + Math.max(0, eksigi(p) - alimi(p)) : t), 0);
+    const listele = (sec: (emirId: number) => boolean): BaskaAlim[] => {
+      const m = new Map<string, BaskaAlim>();
+      for (const a of bagli) {
+        const emirId = a.emirId!;
+        if (emirId === g.emirId || ustler.has(emirId) || !sec(emirId)) continue;
+        const anahtar = `${a.tur}|${a.no}|${String(emirId)}|${a.termin ?? ''}`;
+        m.set(anahtar, { tur: a.tur, no: a.no, emirId, termin: a.termin, miktar: yuvarla((m.get(anahtar)?.miktar ?? 0) + a.miktar) });
+      }
+      return [...m.values()];
+    };
+    const fazlalar = dusulen > 0 ? listele((id) => yuvarla(alimi(id)) > yuvarla(ihtiyaci(id))) : [];
+    // İç içe işlerde aynı partinin eksiği iki üst işe birden sayılır ve fazla gizlenebilir; düşülen miktar açıklanamıyorsa bütün alımlar yazılır.
+    const baskaAlimlar = dusulen > yuvarla(topla(fazlalar) + ana) ? listele(() => true) : fazlalar;
     const acik = new Map<string, MalzemeOnerisi['acik'][number]>();
     for (const a of bu) {
       const onceki = acik.get(`${a.tur}|${a.no}`);
@@ -74,9 +100,9 @@ export function emirOnerisi(g: OneriGirdisi): OneriSonucu {
     const baska = new Map<string, number>();
     for (const a of ilgili) if (!ayni.includes(a) && (a.emirId === null || a.emirId === g.emirId)) baska.set(a.birim, (baska.get(a.birim) ?? 0) + a.miktar);
     return {
-      malzemeNo: k.malzemeNo, miktar: Math.max(0, yuvarla(Math.min(kendiKalani, toplamKalani))),
+      malzemeNo: k.malzemeNo, miktar,
       gereken: yuvarla(k.gereken), verilen: yuvarla(k.verilen), stoktan: yuvarla(k.stoktan), acik: [...acik.values()],
-      baskaEmir: yuvarla(toplamKalani) < yuvarla(Math.max(0, kendiKalani)) ? yuvarla(topla(bagli.filter((a) => a.emirId !== g.emirId)) - ana) : 0,
+      baskaEmir: yuvarla(topla(baskaAlimlar)), baskaAlimlar, dusulen,
       anaIs: yuvarla(ana), bagsiz: yuvarla(topla(ayni.filter((a) => a.emirId === null))),
       baskaBirim: [...baska].map(([b, miktar]) => ({ birim: b, miktar: yuvarla(miktar) })),
     };
@@ -91,6 +117,10 @@ export function emirOnerisi(g: OneriGirdisi): OneriSonucu {
     kartsiz: buEmrin.filter((a) => a.kart === null).length,
   };
 }
+
+// Alımın bağlı olduğu emrin hâli. İptal yazılan emrin ihtiyacı birleştiği ya da geri alındığı emirde sürüyorsa emir iptal sayılmaz (4898).
+export const alimEmriHali = (durum: string | undefined, ihtiyaciBitti: boolean): 'acik' | 'bitti' | 'iptal' | 'suruyor' =>
+  (durum === 'bitti' ? 'bitti' : durum !== 'iptal' ? 'acik' : ihtiyaciBitti ? 'iptal' : 'suruyor');
 
 // Mal kabul satırında kalite kararı bekleyen miktar, satırın yazıldığı siparişlere paylarıyla dağılır.
 export function bekleyenPaylari<T extends { malKabulSatirId: number; net: string }>(satirlar: readonly T[], bekleyen: ReadonlyMap<number, number>): (T & { miktar: number })[] {

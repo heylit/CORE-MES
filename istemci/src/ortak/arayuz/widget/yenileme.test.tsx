@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => gizli);
   oturum.mockClear();
 });
-afterEach(() => { birak?.(); cleanup(); ana.clear(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { birak?.(); cleanup(); ana.clear(); vi.useRealTimers(); vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('widget yenilemesi', () => {
   it('sorgunun kendi zamanlayıcısı değil tek zamanlayıcı getirir; aynı ucu okuyan iki widget tek istek açar', async () => {
@@ -95,6 +95,21 @@ describe('widget yenilemesi', () => {
     window.dispatchEvent(new Event('pointerdown'));
     await dakika(NABIZ_MS);
     expect(getir).toHaveBeenCalledTimes(n + 1);
+  });
+
+  it('kişi başka pencerede çalışıyorsa bir saatte durmaz (5645 T16)', async () => {
+    const getir = vi.fn(() => Promise.resolve(1));
+    kur(<Widget ad="a"><Sorgu uc="x" getir={getir} /></Widget>);
+    await dakika(HAREKETSIZ_MS - ARALIK_MS);
+    localStorage.setItem('tmi.son-dokunma', String(Date.now()));
+    await dakika(5 * ARALIK_MS);
+    const n = getir.mock.calls.length;
+    await dakika(ARALIK_MS);
+    expect(getir).toHaveBeenCalledTimes(n + 1);
+    await dakika(HAREKETSIZ_MS);
+    const duran = getir.mock.calls.length;
+    await dakika(5 * ARALIK_MS);
+    expect(getir).toHaveBeenCalledTimes(duran);
   });
 
   it('ilk yetki reddinde hepsi durur, oturum yeniden okunur, reddedilen kaynak bir daha sorulmaz', async () => {

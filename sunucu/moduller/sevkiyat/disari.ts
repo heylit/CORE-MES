@@ -92,6 +92,8 @@ export const etiketKolileri = async (db: Db): Promise<EtiketKolisi[]> => musteri
 export { sevkIsiOzeti } from './servis.ts';
 export type { SevkIsiOzeti } from './servis.ts';
 export { cikanAdetCozucusuKaydet } from './servis.ts';
+// 5681: sevk formundaki lotlar (stok; kablolama.ts).
+export { partiLotuCozucusuKaydet, sevkLotuCozucusuKaydet } from './sevk-formu.ts';
 // 4720: firmanın depodan aldığı kalem için aynı özet; kalemi kilitler.
 export { firmaSevkiOzeti } from './servis.ts';
 // 4935: çıkışı geri alınan işle aynı irsaliyedeki işin faturası (stok uyarısı).

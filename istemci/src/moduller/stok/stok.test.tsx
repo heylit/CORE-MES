@@ -956,7 +956,11 @@ describe('Mal kabul', () => {
     });
     ac('/stok/mal-kabul');
     expect(await screen.findByText('12 adet')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(true);
+    // 5502: kalemsiz gönderim istek yollamaz, imleç aramaya gider.
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et (1 eksik)' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Sipariş ya da malzeme ara'));
+    expect(screen.getByText('Gönderilmedi: kalem')).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Ekle' }));
     // 4601: siparişten gelen kalemde malzeme aranmaz; ad, kod, sipariş ve kalan yazı olarak durur, sipariş listesi kapanır.
     expect(await screen.findByText('Deneme eldiven')).toBeTruthy();
@@ -1012,7 +1016,7 @@ describe('Mal kabul', () => {
       'GET /stok/uretim-emirleri/7/tamamlama': () => json(404, { kod: 'BULUNAMADI', mesaj: 'Üretim emri bulunamadı.' }),
     });
     ac('/stok/mal-kabul?emir=abc');
-    await screen.findByRole('button', { name: 'Kabul et' });
+    await screen.findByRole('button', { name: /^Kabul et/ });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/acik-siparis-satirlari')).toBe(true));
     expect(istekler.some((i) => i.yol.includes('/tamamlama'))).toBe(false);
     cleanup();
@@ -1154,7 +1158,8 @@ describe('Mal kabul', () => {
     expect(screen.queryByLabelText(/Doğrudan sonraki firmaya/)).toBeNull();
     expect(screen.queryByText(/GKK ayırır/)).toBeNull();
     fireEvent.change(screen.getByLabelText(/Hasarlı adet/), { target: { value: '99' } });
-    expect(await screen.findByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toBeTruthy();
+    // Neden hem alanda hem düğmenin yanında yazar.
+    expect(await screen.findAllByText('Hasarlı adet kabul edilen adetten büyük olamaz.')).toHaveLength(2);
     expect((screen.getByRole('button', { name: 'Kabul et' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Hasarlı adet/), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
@@ -1188,7 +1193,7 @@ describe('Mal kabul', () => {
     expect(screen.queryByLabelText('Karantina konumu')).toBeNull();
     expect(screen.queryByText(/muayene yapıldı/)).toBeNull();
     fireEvent.click(screen.getByLabelText('Doğrudan sonraki firmaya (Deneme İkinci Firma)'));
-    expect(screen.getByRole('status').textContent).toContain('Deneme İkinci Firma');
+    expect(screen.getAllByRole('status').some((x) => x.textContent?.includes('Deneme İkinci Firma'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST')).toBe(true));
     expect((istekler.find((i) => i.yontem === 'POST')!.govde as { satirlar: unknown[] }).satirlar[0]).toMatchObject({ malzemeId: 904, miktar: '15', siparisSatirId: 51, fasonIsi: { isEmriId: 5, dogrudanSevk: true } });

@@ -7,7 +7,7 @@ import type * as CsvModulu from '../../ortak/veri/csv.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, ac, filtrePaneli, json, sunucuKur } from './test-ortak.tsx';
 
 const csvIndir = vi.hoisted(() => vi.fn());
 vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<typeof CsvModulu>(), csvIndir }));
@@ -79,6 +79,7 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
   ])('hızlı basış: %s', async (_, basilanlar, arama, ilk) => {
     kur(emirler(120));
     await screen.findByText('UE-001');
+    filtrePaneli();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
     for (const ad of basilanlar) { dugme(ad)!.click(); await Promise.resolve(); }
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -115,6 +116,16 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
     expect(csvIndir.mock.calls[0]?.[2]).toHaveLength(120);
   });
 
+  it('5656: elle durum CSV\'de kendi sütunundadır, Durum sütunu otomatik durumu yazar', async () => {
+    const emirElle = { id: 1, statu: 'malzeme', not: null, kisiAdi: 'ORN Kişi', zaman: '2026-10-05T08:00:00.000Z' } as const;
+    kur(emirler(2, (i) => (i === 2 ? { emirElle } : {})));
+    await screen.findByText('UE-001');
+    fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
+    const [, basliklar, satirlar] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
+    const al = (ad: string) => satirlar.map((x) => x[basliklar.indexOf(ad)]);
+    expect([al('Durum'), al('Elle durum')]).toEqual([['Planlı', 'Planlı'], [null, 'Malzeme bekliyor']]);
+  });
+
   it.each([['emir no', (satir: HTMLElement) => within(satir).getByRole('link')], ['satır', (satir: HTMLElement) => satir]] as const)(
     '%s ile açılan emirden tek Geri de sayfadaki düğme de aynı sayfaya döner', async (_, hedef) => {
       kur(emirler(130), '/uretim-emirleri?sayfa=2', OKUYUCU, EMIR_YOK);
@@ -144,7 +155,7 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
   it('çip adrestedir: Geri aynı çipin aynı sayfasını açar', async () => {
     kur(emirler(130, (i) => ({ durum: i % 2 === 0 ? 'basladi' : 'planli' })));
     await screen.findByText('UE-001');
-    fireEvent.click(screen.getByRole('button', { name: 'Üretimde 65' }));
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: 'Üretimde 65' }));
     await waitFor(() => { expect(adres()).toBe('/uretim-emirleri?cip=basladi'); });
     fireEvent.click(dugme('Sonraki sayfa')!);
     await waitFor(() => { expect(nolar()).toHaveLength(15); });
@@ -154,17 +165,17 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
     fireEvent.click(screen.getByRole('button', { name: 'geri' }));
     await screen.findByText(once[0]!);
     expect(nolar()).toEqual(once);
-    expect(screen.getByRole('button', { name: 'Üretimde 65' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filtrePaneli()).getByRole('button', { name: 'Üretimde 65' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('çip değişince ilk sayfaya döner; sekme değişince çip ve sayfa adresten düşer, arama kalır', async () => {
+  it('süzgeç değişince ilk sayfaya döner; bitenlere geçince süzgeç ve sayfa adresten düşer, arama kalır', async () => {
     kur(emirler(130), '/uretim-emirleri?sayfa=2&ara=UE');
     await screen.findByText('UE-051');
-    fireEvent.click(screen.getByRole('button', { name: 'Planlı 130' }));
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: 'Planlı 130' }));
     await waitFor(() => { expect(adres()).toBe('/uretim-emirleri?ara=UE&cip=planli'); });
     fireEvent.click(dugme('Sonraki sayfa')!);
     await waitFor(() => { expect(adres()).toContain('sayfa=2'); });
-    fireEvent.click(screen.getByRole('tab', { name: /Bitenler/ }));
+    fireEvent.click(within(filtrePaneli()).getByRole('button', { name: /^Biten/ }));
     await waitFor(() => { expect(adres()).toBe('/uretim-emirleri?ara=UE&gorunum=bitenler'); });
   });
 
@@ -179,7 +190,7 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
   it('adresteki tanınmayan çip Tümü sayılır', async () => {
     kur(emirler(2), '/uretim-emirleri?cip=yok-boyle');
     await screen.findByText('UE-001');
-    expect(screen.getByRole('button', { name: 'Tümü 2' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filtrePaneli()).getByRole('button', { name: 'Tümü 2' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('son sayfadaki tek emir kapanınca önceki sayfa görünür, adres düzelir', async () => {
@@ -225,7 +236,8 @@ describe('5368 açık emirler 50 satırlık sayfalarda', () => {
     kur(emirler(51), '/uretim-emirleri', { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.emir-ac'] }, {
       'GET /smartes/emir-durumlari': () => json(200, { emirler: durumlar } satisfies SmartesEmirDurumlariCevabi),
     });
-    fireEvent.click(await screen.findByRole('button', { name: "SmartES'e gitmeyen 51" }));
+    await screen.findByText('UE-001');
+    fireEvent.click(await within(filtrePaneli()).findByRole('button', { name: "SmartES'e gitmeyen 51" }));
     await waitFor(() => { expect(adres()).toBe('/uretim-emirleri?cip=smartes-gitmeyen'); });
     expect(nolar()).toHaveLength(50);
     fireEvent.click(screen.getByRole('button', { name: "SmartES'e gönder" }));

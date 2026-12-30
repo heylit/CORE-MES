@@ -64,6 +64,20 @@ const gonder = () => bas('Talebi gönder');
 const kalemler = (i = 0) => gonderilen[i]!.kalemler.map((k) => [k.malzemeNo, k.miktar, k.uretimEmriId === undefined ? gonderilen[i]!.uretimEmriId : k.uretimEmriId]);
 
 describe('5442 emir önerisi', () => {
+  it('5672: alınacağı kalmayan malzemenin beklenen malı gecikmişse bölüm açık gelir ve neden yazar; gecikme yoksa kapalı kalır', async () => {
+    const bekleyen = (termin: string) => satir(3, 0, { baskaEmir: 5, baskaAlimlar: { dusulen: 5, satirlar: [{ tur: 'siparis', no: 'SP-ORN-1', emirNo: 'ORN-UE-9', emirHali: 'iptal', miktar: 5, termin }] } });
+    oneriler = { 1: cevap(1, [bekleyen('2020-02-03')]), 2: cevap(2, [bekleyen('2999-01-01')]) };
+    await ac();
+    await emirSec(1);
+    const metin = 'İptal edilen ORN-UE-9 için verilen SP-ORN-1 siparişinden 5 kg bekleniyor';
+    await waitFor(async () => { expect((await bolum()).textContent).toContain(`${metin}, termini 03.02.2020 tarihinde geçti; öneriden düşüldü.`); });
+    const acik = () => screen.getByText('Alınacağı kalmayan malzeme').closest('details')!.open;
+    expect(acik()).toBe(true);
+    await emirSec(2);
+    await waitFor(() => { expect(acik()).toBe(false); });
+    expect((await bolum()).textContent).toContain(`${metin}; öneriden düşüldü.`);
+  });
+
   it('kalem kendiliğinden eklenmez; Ekle boş kaleme yazar, ikinci basış ikinci kalem açmaz; kalem silinince yeniden eklenir', async () => {
     oneriler = { 1: cevap(1, [satir(3, 60, { hesap: { gereken: 120, verilen: 20, stoktan: 10 }, acik: [{ tur: 'talep', no: 'TLP-ORN-9', miktar: 30 }] })], {}, { gerekenTarih: '2026-11-03' }) };
     await ac();

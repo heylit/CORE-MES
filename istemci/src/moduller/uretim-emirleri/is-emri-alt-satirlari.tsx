@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import type { AdimMatrisiCevabi, AdimliEmirAyrintisi, AdimliEmirCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, AdimliEmirCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { IS_EMRI_DURUMU, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { DurumKutusu, Dugme, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { kalemKur, type Kalem, type MatrisEmri } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
 import './is-emirleri-acilimi.css';
@@ -118,10 +119,23 @@ export function secilenHucresi(i: IsEmri, ek: ReactNode = null): ReactNode {
 export function isEmriSutunlari(
   emirSutunlari: Sutun<IzlemeEmri>[],
   // 5656: adımın statüsü ve notu Adım Durumu matrisindedir; okunamıyorsa (yetki yok, henüz gelmedi) iş emrinin kendi durumu yazılır.
-  durumlar: { matris: ReadonlyMap<number, AdimMatrisiCevabi['emirler'][number]> | null; yazar: boolean },
+  durumlar: {
+    matris: ReadonlyMap<number, MatrisEmri> | null; yazar: boolean;
+    // Bekleyen işler gösterilirken işin düğmeleri kaydırmadan görünsün diye sütun malzemenin yanındadır.
+    bekleyenOnde: boolean;
+    // Toplu yazmada hazırlık maddesi seçiliyken dokunulacak hücre de öyle.
+    hazirlikOnde: boolean;
+    // 5655: adımın hazırlık hücresi ve adım süzgecine uyup uymadığı (süzgeç yoksa null).
+    hazirlik: (k: Kalem) => ReactNode; uyar: ((k: Kalem) => boolean) | null;
+  },
   duzenle: ((s: { i: IsEmri; emir: AdimliEmirAyrintisi; emirNo: string }) => void) | null,
 ): Sutun<EmirSatiri>[] {
-  const matrisAdimi = (e: EmirSatiri, i: IsEmri) => durumlar.matris?.get(e.id)?.adimlar.find((a) => a.isEmriId === i.id);
+  const kalem = (e: EmirSatiri, i: IsEmri): Kalem | null => {
+    const m = durumlar.matris?.get(e.id);
+    const a = m?.adimlar.find((x) => x.isEmriId === i.id);
+    return m === undefined || a === undefined ? null : kalemKur(m, a);
+  };
+  const matrisAdimi = (e: EmirSatiri, i: IsEmri) => kalem(e, i)?.adim;
   const isHucresi: Record<string, (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, e: EmirSatiri) => ReactNode> = {
     emirNo: ({ i }, e) => <span className="tc-emir-kod tc-emir-no">{isEmriNumarasi(e.emirNo, i.opNo)}</span>,
     // Malzeme sütununun iki satırı iş emrinde operasyon numarası ve operasyondur.
@@ -144,6 +158,8 @@ export function isEmriSutunlari(
       return adim === undefined ? null
         : <SonDurumHucresi emirId={e.id} emirNo={e.emirNo} isEmriId={i.id} baslik={`${e.emirNo} · OP ${String(i.opNo)} ${i.ad}`} sonDurum={adim.sonDurum} yazilir={durumlar.yazar} />;
     },
+    adimDurumu: ({ i }, e) => { const k = kalem(e, i); return k !== null && durumlar.uyar?.(k) === true ? <span className="tc-as-uyan">Süzgece uyuyor</span> : null; },
+    hazirlik: ({ i }, e) => { const k = kalem(e, i); return k === null ? null : durumlar.hazirlik(k); },
     saglam: ({ i }) => saglamHucresi(i),
     hurda: ({ i }) => hurdaHucresi(i),
     hatali: ({ i }) => hataliHucresi(i),
@@ -159,10 +175,10 @@ export function isEmriSutunlari(
   });
   const secilen = (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, emirNo: string): ReactNode => {
     const { i } = x;
-    const kalem = duzenle !== null && x.emir.smartesKaynakli !== true && (i.durum === 'bekliyor' || i.durum === 'calisiyor') && i.fason === null
+    const kalemli = duzenle !== null && x.emir.smartesKaynakli !== true && (i.durum === 'bekliyor' || i.durum === 'calisiyor') && i.fason === null
       && (i.kaynak !== null || i.istasyon !== null);
     // Satıra basmak emri açar; kalem yalnız pencereyi açar.
-    return secilenHucresi(i, kalem && (
+    return secilenHucresi(i, kalemli && (
       <Dugme simge="edit" className="tc-ie-kaynak-dugme" onClick={(o) => { o.stopPropagation(); duzenle({ ...x, emirNo }); }} aria-label={`${isEmriNumarasi(emirNo, i.opNo)} düzenle`} title="İş emrini düzenle" />
     ));
   };
@@ -182,12 +198,13 @@ export function isEmriSutunlari(
     const k = l.findIndex((s) => s.anahtar === anahtar);
     return k < 0 ? [...l, ...yeni] : [...l.slice(0, k + 1), ...yeni, ...l.slice(k + 1)];
   };
-  // Arayüz 4659: kimlik, malzeme/operasyon, Durum, Planlanan, Seçilen ilk ekranda; Rota ve Parça rev. onlardan sonra.
+  // Arayüz 4659, 5655: kimlik, malzeme/operasyon, Durum, Son durum, Adımlar, Planlanan, Seçilen, Hazırlık önde; Rota ve Parça rev. onlardan sonra.
   const al = (l: Sutun<EmirSatiri>[], a: string) => l.filter((x) => x.anahtar === a);
   const sira = (l: Sutun<EmirSatiri>[]) => {
-    const tasinan = ['rota', 'parcaRev', 'durum', 'sonDurum'];
+    const onde = [...(durumlar.hazirlikOnde ? al(l, 'hazirlik') : []), ...(durumlar.bekleyenOnde ? al(l, 'bekleyenIs') : [])];
+    const tasinan = [...onde.map((x) => x.anahtar), 'rota', 'parcaRev', 'durum', 'sonDurum', 'adimDurumu', 'hazirlik'];
     const kalan = l.filter((x) => !tasinan.includes(x.anahtar));
-    return sonra('parca', [...al(l, 'durum'), ...al(l, 'sonDurum'), ...ekler, ...al(l, 'rota'), ...al(l, 'parcaRev')], kalan);
+    return sonra('parca', [...onde, ...al(l, 'durum'), ...al(l, 'sonDurum'), ...al(l, 'adimDurumu'), ...ekler, ...(durumlar.hazirlikOnde ? [] : al(l, 'hazirlik')), ...al(l, 'rota'), ...al(l, 'parcaRev')], kalan);
   };
   return sonra('hatali', isEk.slice(0, 1), sonra('bitis', isEk.slice(1), sira(sarili)));
 }

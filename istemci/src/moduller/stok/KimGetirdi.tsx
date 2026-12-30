@@ -27,7 +27,7 @@ export function KimGetirdi({ oneri = null, secim, sec, kapali = false, yazilan =
   const planYazar = useIslem('sevkiyat.plan-yaz'), aracSecer = useIslem('sevkiyat.oku') && planYazar;
   return (
     <>
-      <fieldset className="tc-stok-kim" disabled={kapali}>
+      <fieldset className="tc-stok-kim tc-stok-kim-uclu" disabled={kapali}>
         <legend>Kim getirdi? (isteğe bağlı)</legend>
         {SECENEKLER.map((x) => (
           <label key={x}>

@@ -49,7 +49,7 @@ test.describe('4454 onay ici', () => {
     await page.route('**/api/satin-alma-acilis', (r) => r.fulfill({ json: ACILIS }));
     await ac(`/satin-alma/onaylar?talep=${ID}`);
     const tablo = await karsilastirmaAcik(page);
-    await expect(page.locator('.sa-kimlik-no')).toHaveText('ORN-ST-2026-4440');
+    await expect(page.getByText('ORN-ST-2026-4440').filter({ visible: true })).toHaveCount(1);
     await expect(tablo.getByRole('button', { name: /^ORN-Rulman 6206: ORN Tedarik A, 110,00 ₺.*seçili/ })).toBeVisible();
     await expect(tablo.getByRole('button', { name: /^ORN-Rulman 6206: ORN Tedarik B, 105,00 ₺/ })).toBeVisible();
     const telefon = page.viewportSize()!.width <= 560;

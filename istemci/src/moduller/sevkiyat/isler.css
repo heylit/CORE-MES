@@ -15,7 +15,8 @@
 .tc-si-tur { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-si-tur .tc-simge { flex: none; }
 .tc-si-no { font-family: var(--font-mono); }
-.tc-si-eylem { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-si-eylem, .tc-si-eylem-simge { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-dugme.tc-si-pdf { inline-size: var(--dugme-boy); padding: 0; }
 
 .tc-si-ayrinti { white-space: normal; overflow-wrap: anywhere; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 9)), 1fr)); gap: var(--b-4); padding: var(--b-2) var(--b-3); }
 .tc-si-ayrinti section { min-width: 0; }
@@ -55,12 +56,16 @@
 }
 @media (min-width: 1025px) and (max-width: 1400px) { .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 5.5); } }
 .tc-si-durum .tc-si-tur { white-space: normal; overflow-wrap: anywhere; }
+.tc-si-durum .tc-si-tur:has(> .tc-rozet) { flex-wrap: wrap; }
 [data-kip="kart"] .tc-si-durum { min-width: 0; max-width: 100%; }
 /* Ara genişlikte iş, durum ve işlem kaydırmadan yan yana sığar: durum alt satıra iner, öteki işlemler ana düğmenin altına geçer. */
 @media (min-width: 600px) and (max-width: 1024px) {
   .tc-si [data-baslik="İş"] .tc-si-sar { max-width: calc(var(--b-6) * 4); }
   .tc-si-durum { width: max-content; max-width: calc(var(--b-6) * 5 + var(--b-2)); white-space: normal; overflow-wrap: anywhere; }
   .tc-si-durum .tc-rozet { white-space: normal; }
+}
+/* Sağa sabit işlem sütunu yanındaki Gün sütununu örtmesin diye simge düğmeleri alta iner. */
+@media (min-width: 600px) and (max-width: 1439px) {
   .tc-si td .tc-si-eylem { flex-direction: column; align-items: flex-start; }
 }
 
@@ -95,6 +100,7 @@
 .tc-si-arac-yuk { white-space: nowrap; }
 .tc-si-soforsuz { color: var(--hold); }
 /* Telefonda kart iki satırdır: plaka ve yük araç açılınca görünür. */
+@media (max-width: 480px) { .tc-dugme.tc-si-pdf { inline-size: var(--dokunma); } }
 @media (max-width: 480px) { .tc-si-arac-ad small, .tc-si-arac-yuk { display: none; } }
 .tc-si-bos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-si-bos button { max-inline-size: 100%; white-space: normal; }

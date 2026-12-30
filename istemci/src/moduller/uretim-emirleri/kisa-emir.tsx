@@ -40,6 +40,7 @@ export const kisaEmir = (smartes: { emir: (id: number) => SmartesEmirBilgisi | n
       // Sipariş termini notu yalnız Termin sütunundadır; notu olan emirde sütun "Ayrıntı"da kalır.
       [adetParcasi(e), e.termin == null ? null : kisaParca(`Termin ${tarihMetni(e.termin)}`, ...(musteriTerminiNotu(e) === null ? ['termin'] : []))],
       [sutun('suAn')],
+      [sutun('bekleyenIs')],
     ],
     uyarilar: [
       t?.durum != null && sorunlu(SMARTES_DURUM_TONU[t.durum]) ? [

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4770 D1: Üretim emirleri > Üretim girişi. Örnek veride sayımı çelişen emir olmadığından yalnız bu ekranın okuma uçları sabit cevapla beslenir.
-const YOL = '/uretim-emirleri?gorunum=akis&akis=giris';
+const YOL = '/uretim-emirleri/giris';
 const op = (opNo: number, ad: string, ek: Record<string, unknown> = {}) => ({
   isEmriId: opNo, opNo, ad, yer: 'ORN CNC Freze istasyonu', makine: 'ORN Tezgâh 1', fason: false, smartes: false, durum: 'calisiyor',
   gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, kilit: null, donenKilidi: null, hasarliKilidi: null, sorun: null, denetlenmedi: null, acikTelafi: null, katilacak: null, bitirilmedi: false, ...ek,
@@ -70,7 +70,7 @@ async function besle(page: Page, cevap: unknown): Promise<void> {
 test('sorunlu emir, operasyonları ve kayıt penceresi; taşma yok, yazma yok', async ({ page, ac, ag }) => {
   await besle(page, tablo(EMIRLER));
   await ac(YOL);
-  await expect(page.getByRole('tab', { name: 'Üretim girişi' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('table', { name: 'Üretim girişi' })).toBeVisible();
   await expect(page.getByText('OP 10 Torna')).toBeVisible();
   await expect(page.getByText('Eksik girilmiş', { exact: false }).filter({ visible: true }).first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
@@ -89,8 +89,9 @@ test('sorunlu emir, operasyonları ve kayıt penceresi; taşma yok, yazma yok', 
   await bag.press('Enter');
   await expect(page).toHaveURL(/\/smartes\/onay-bekleyenler\?emir=3/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await ac(YOL);
-  await ac('/uretim-emirleri?gorunum=akis');
+  // 5655: eski sekmenin adresi yeni sayfaya gider.
+  await ac('/uretim-emirleri?gorunum=akis&akis=giris');
+  await expect(page).toHaveURL(/\/uretim-emirleri\/giris/);
   await expect(page.getByRole('table', { name: 'Üretim girişi' })).toBeVisible();
   expect(ag.yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
@@ -311,9 +312,8 @@ test('sorun yoksa söyler ve denetlenemeyenin sayısını yazar; gerçek sunucu 
 
 test.describe('yetkisiz', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('operatör: sekme yok, adresle de açılmaz', async ({ page, ac }) => {
+  test('operatör: adresle de açılmaz', async ({ page, ac }) => {
     await ac(YOL);
-    await expect(page.getByRole('tab', { name: 'Üretim girişi' })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Üretim girişi' })).toHaveCount(0);
   });
 });

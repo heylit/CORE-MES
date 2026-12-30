@@ -1205,6 +1205,24 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       assert.deepEqual([tam.toplam, tam.toplamSinirli], [7, undefined], 'tam sınırda kesilmiş sayılmaz');
     });
 
+    test('5658: sütun sırası bütün eşleşenlere uygulanır, sonra sayfalanır; CSV aynı sırada; taşan sayfa son sayfadır; tanınmayan sütun 400', async () => {
+      const q = `aralik=ozel&bas=2001-01-01&bit=2001-01-01&s_emir=${encodeURIComponent(emirNo)}`;
+      const yeni = await akis('yonetici', `?${q}`);
+      const eski = yeni.satirlar.map((x) => x.id).reverse();
+      const sayfa = async (n: number) => (await akis('yonetici', `?${q}&sirala=zaman&yon=artan&sayfaBoyu=3&sayfa=${String(n)}`)).satirlar.map((x) => x.zaman);
+      const anlar = yeni.satirlar.map((x) => x.zaman).reverse();
+      assert.deepEqual([await sayfa(1), await sayfa(2), await sayfa(3)], [anlar.slice(0, 3), anlar.slice(3, 6), anlar.slice(6)]);
+      const tasan = await akis('yonetici', `?${q}&sirala=zaman&yon=artan&sayfaBoyu=3&sayfa=9`);
+      assert.deepEqual([tasan.sayfa, tasan.toplam, tasan.satirlar.map((x) => x.zaman)], [3, 7, anlar.slice(6)]);
+      const c = await istek<{ satirlar: UretimAkisiCevabi['satirlar'] }>('yonetici', 'GET', `/akis/uretim-akisi/csv?${q}&sirala=zaman&yon=artan`);
+      assert.deepEqual(c.govde.satirlar.map((x) => x.zaman), anlar);
+      assert.equal(new Set(c.govde.satirlar.map((x) => x.id)).size, eski.length);
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const sinirli = await o().vt.tx((db) => uretimAkisi(db, uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo, sirala: 'zaman', sayfaBoyu: '50' }), yon, { ...AKIS_OKUMA_AYARI, sayimSiniri: 5 }));
+      assert.deepEqual([sinirli.toplam, sinirli.toplamSinirli, sinirli.satirlar.length], [5, true, 5], 'sınırda okunan en yeni kayıtlar sıralanır');
+      assert.equal((await istek('yonetici', 'GET', `/akis/uretim-akisi?${q}&sirala=nereye`)).durum, 400);
+    });
+
     test('4276-2e (Risk k8): kaynak başına okuma bütçesi ve süre bütçesi aşılınca okunan kadarı döner, toplamSinirli der', async () => {
       const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
       const q = uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo });
@@ -1431,6 +1449,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const calisma = ['Çalışma', 'calisma', 1530], devam = ['Devam edildi', 'duraklama', 15];
       assert.deepEqual(await sureler('tumu'), [calisma, devam, ['Ayar', 'ayar', 40]]);
       assert.deepEqual(await sureler('24s'), [calisma, devam], 'başlangıç pencerenin dışında: süre kısalmaz');
+      const sirali = async (yon: string) => (await akis('yonetici', `?aralik=tumu&emirId=${String(id)}&asama=uretim&sirala=sure&yon=${yon}`)).satirlar.map((x) => x.sureDk ?? null);
+      assert.deepEqual([await sirali('artan'), await sirali('azalan')], [[15, 40, 1530, null, null], [1530, 40, 15, null, null]], '5658: süreye göre dizilir, süresi olmayan sonda');
     });
 
     test('5425-6: refakat kartı numarası başlatmada, bitişinde ve kartla yazılan sayımda; kartsız satırda alan yok', async () => {
@@ -1457,6 +1477,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
       const satirlar = (await akis('cam', `?aralik=tumu&emirId=${String(id)}&asama=uretim`)).satirlar;
       assert.deepEqual(satirlar.map((x) => [x.islem, x.kart?.no]), [['Çalışma', `${no}-P1`], ['Sağlam sayım', undefined], ['Sağlam sayım', 'ORN-LOT-5425'], ['Başlatıldı', `${no}-P1`]]);
+      const ara = async (m: string) => (await akis('cam', `?aralik=tumu&asama=uretim&ara=${encodeURIComponent(m)}`)).satirlar.map((x) => x.islem);
+      assert.deepEqual([await ara(`${no}-P1`), await ara('orn-lot-5425')], [['Çalışma', 'Başlatıldı'], ['Sağlam sayım']], '5658: kart numarası yazan satır kartla aranınca bulunur');
     });
 
     test('5425-7 (K1, K8): emrin eski kayıt defterindeki her satır yeni listede de vardır; hurda toplamı emrin sayısıyla aynıdır', async () => {

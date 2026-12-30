@@ -32,7 +32,7 @@ export function HazirlikSayfasi() {
 // Şablondan ayrılan açık emirler: OP'ye özel farkı ya da elle eklenen maddesi olan adımlar (matristeki "şablondan N fark" ile aynı sayı).
 // Emre özel fark seçilen emirde açılıp yazılır (bugünkü uç ve yetki); OP'ye özel fark adımın hücresindedir, satırdaki emir bağlantısıyla gidilir.
 function OzelFarklar() {
-  const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(false), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
+  const veri = useQuery({ queryKey: anahtarlar.adimMatrisi(), queryFn: () => api.get<AdimMatrisiCevabi>('/adimli-emirler/adim-matrisi') });
   const [secili, seciliYaz] = useState<number | null>(null);
   const baslik = "Emre ve OP'ye özel farklar";
   if (veri.isPending) return <Kart baslik={baslik} simge="list"><DurumKutusu durum="yukleniyor" /></Kart>;
