@@ -3,6 +3,7 @@ import { emirAdimlari, emirlerinMalzemeIhtiyaci, isEmriOperasyonKimlikleri, lotl
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { beklenenHaller, gecilenler } from './beklenen-hal.ts';
+import { cikanParcaBirimleri } from './lot-adedi.ts';
 import { lotlarinSoyu } from './lot-soyu.ts';
 
 const grupla = <T, K>(l: readonly T[], anahtar: (x: T) => K): Map<K, T[]> => {
@@ -10,6 +11,9 @@ const grupla = <T, K>(l: readonly T[], anahtar: (x: T) => K): Map<K, T[]> => {
   for (const x of l) { const k = anahtar(x), g = m.get(k); if (g === undefined) m.set(k, [x]); else g.push(x); }
   return m;
 };
+
+// Stok binde bire yuvarlanır; tam sayıya bu kadar yakın adet tamdır.
+const adedi = (miktar: number, birim: number): number => { const n = miktar / birim, tam = Math.round(n); return Math.abs(tam * birim - miktar) <= 0.005 ? tam : n; };
 
 // 5663: başka işten verilen parça, geçtiği operasyonların malzemesini de getirmiştir; hareketi eski işte kaldığı için yeni işin verileninde görünmez.
 // getirilen: parçanın geçtiği operasyonların yeni işteki ihtiyacı, verilen adet kadar. gorunmeyen: onun parçayla birlikte taşınan stoktan fazlası;
@@ -36,6 +40,7 @@ export async function devirleGelenler(db: Db, emirler: readonly number[]): Promi
   const bolunenler = lotluDevirler.length === 0 ? [] : await sorgular.baskaIseBolunenler(db, lotluDevirler);
   const yeniler = [...new Set([...satirlar.map((x) => x.yeniEmirId), ...bolunenler.map((x) => x.emirId)])], taraflar = [...new Set([...yeniler, ...satirlar.map((x) => x.eskiEmirId)])];
   const [haller, ozetler, ihtiyaclar, tumAdimlar] = [await beklenenHaller(db, yeniler), await uretimEmriOzetleri(db, taraflar), await emirlerinMalzemeIhtiyaci(db, taraflar), await emirAdimlari(db, yeniler)];
+  const birimler = await cikanParcaBirimleri(db, [...new Set(satirlar.map((x) => x.eskiEmirId))]);
   const adimlar = grupla(tumAdimlar, (a) => a.uretimEmriId);
   const { ustler, idler, emirler: lotEmirleri } = await lotlarinSoyu(db, [...new Set(satirlar.flatMap((x) => x.lotId ?? []))]);
   const sayilan = idler.length === 0 ? [] : await lotlarinSaglami(db, lotEmirleri, idler);
@@ -50,13 +55,18 @@ export async function devirleGelenler(db: Db, emirler: readonly number[]): Promi
     const is = ozetler.get(yeniEmirId), eski = ozetler.get(eskiEmirId);
     const opNo = statuId === null ? null : haller.get(yeniEmirId)?.get(statuId) ?? null;
     if (is === undefined || opNo === null || is.adet <= 0) continue;
-    // Birden çok girdili parçada her girdinin satırı aynı parçadır; adet yalnız birinden okunur.
-    const birimi = (x: (typeof l)[number]): number => {
-      if (x.malzemeId === eski?.malzemeNo) return 1;
-      const brut = (ihtiyaclar.get(eskiEmirId) ?? []).filter((m) => m.malzemeNo === x.malzemeId).reduce((t, m) => t + Number(m.brut), 0);
+    // Hâli eski işin rotasında bulunmayan parçada birim işin bütün ihtiyacıdır: adet az çıkar, malzeme eksik istenmez.
+    const birimi = (malzemeId: number): number => {
+      if (malzemeId === eski?.malzemeNo) return 1;
+      const brut = (ihtiyaclar.get(eskiEmirId) ?? []).filter((m) => m.malzemeNo === malzemeId).reduce((t, m) => t + Number(m.brut), 0);
       return eski === undefined || eski.adet <= 0 ? 0 : brut / eski.adet;
     };
-    const adet = oran * (l[0]!.adet ?? (birimi(l[0]!) > 0 ? Number(l[0]!.miktar) / birimi(l[0]!) : 0));
+    // Birden çok girdili parçada her girdinin satırı aynı parçadır; adet yalnız birinden okunur.
+    const parca = l.flatMap((x) => (birimler.get(eskiEmirId) ?? []).filter((b) => b.malzemeId === x.malzemeId && b.statuId === x.statuId).map((b) => ({ miktar: Number(x.miktar), birim: b.adetBasina })))[0]
+      ?? { miktar: Number(l[0]!.miktar), birim: birimi(l[0]!.malzemeId) };
+    const karsiligi = parca.birim > 0 ? adedi(parca.miktar, parca.birim) : 0;
+    // Kart adedi hurdayla düşmez: gelen parça, taşınan stoğun karşılığı kadardır.
+    const adet = oran * Math.min(l[0]!.adet ?? karsiligi, karsiligi);
     if (!(adet > 0)) continue;
     const isAdimlari = adimlar.get(yeniEmirId) ?? [], gecilen = new Set(gecilenler(isAdimlari, opNo));
     const lotlar = lotId === null ? new Set<number>() : soyu(lotId);
