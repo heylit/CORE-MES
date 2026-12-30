@@ -298,9 +298,10 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
           <button type="button" aria-pressed={tablo} onClick={() => { gorunumYaz('tablo'); }}><Simge ad="grid" boyut="k" />Toplu giriş</button></span>}
         {tablo ? <span className="tk-anahtar">Hücreye basıp yazın; Excel’den kopyalanan blok seçili hücreden başlayarak yapışır.</span> : aciklama}
         {!telefon && !tablo && azTeklif !== null && <p className="tk-not tk-az" role="note"><Simge ad="alert" boyut="k" />{azTeklif}</p>}
+        {!telefon && gerekcesi}
         {!tablo && (araclar || (ekle && <span className="tk-arac-sag">{ekle}</span>))}
       </div>
-      {!telefon && (uyarilar || masraflar.length > 0 || gerekcesi) && <div className="tk-uyarilar">{uyarilar}{masraflar.map((m) => <p key={m} className="tk-not" role="note"><Simge ad="alert" boyut="k" />{m}</p>)}{gerekcesi}</div>}
+      {!telefon && (uyarilar || masraflar.length > 0) && <div className="tk-uyarilar">{uyarilar}{masraflar.map((m) => <p key={m} className="tk-not" role="note"><Simge ad="alert" boyut="k" />{m}</p>)}</div>}
       {tablo ? <TeklifTablosu kol={tabloKolu} r={r} kilit={alici ? null : sutunlar.map((s) => teklifKilidi(r, s.q?.id ?? null)).find((x) => x !== null) ?? 'Teklif yalnız okunur.'} sutunlar={sutunlar} yalniz={yalniz} yalnizYaz={yalnizYaz} kosulAc={(a) => { kosulYaz({ sutun: a, okunan: null }); }} kapat={() => { gorunumYaz('kutu'); }} />
         : telefon ? (
           <ul className="tk-kartlar">
@@ -325,7 +326,7 @@ export function TeklifKarsilastirma({ r, rol, firmalar, menuEki, ekle, onay, one
       {cubuk}
       </div>
       <section className="tk-ayrinti" aria-label="Ayrıntılar">
-      {ozet && !secimYok && !(telefon && alici) && !COMMITTED.includes(r.status) && <SiparisListesi l={ozet.siparisler} baslik={alici ? 'Seçiminizden çıkacak siparişler' : kipte ? 'Önerinizden çıkacak siparişler' : 'Onaydan sonra verilecek siparişler'} k={k} acik={!alici && ozet.siparisler.length > 1} />}
+      {ozet && !secimYok && !(telefon && alici) && !COMMITTED.includes(r.status) && <SiparisListesi l={ozet.siparisler} baslik={alici ? 'Seçiminizden çıkacak siparişler' : kipte ? 'Önerinizden çıkacak siparişler' : 'Onaydan sonra verilecek siparişler'} k={k} acik={!alici} />}
       <AcilirBolum baslik="Diğer teklif koşulları" sayi={kosulSatirlari.length} simge="list">
         <Tablo kip="kaydir" sabitSira etiket="Diğer teklif koşulları" satirlar={kosulSatirlari} satirAnahtari={(s) => s.anahtar}
           sutunlar={[{ anahtar: 'ad', baslik: 'Koşul', sabit: 'sol', hucre: (s) => s.ad }, ...sutunlar.map((t) => ({ anahtar: t.anahtar, baslik: t.ad, hucre: (s: (typeof kosulSatirlari)[number]) => s.hucre(t) }))]} />

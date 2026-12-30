@@ -155,7 +155,7 @@ describe('satin-alma parçalı onaya gönderme 3590 (gerçek PostgreSQL)', () =>
     assert.deepEqual([red.statusCode, (JSON.parse(red.body) as { mesaj?: string }).mesaj], [422, ILETILER.parcaliDurum]);
   });
 
-  test('5669: hiç teklifi olmayan kalem parçada bekler, parça yeniden bölünür ve başka taleple birleştirilemez; birleşik talep bölünmez', async () => {
+  test('5669: hiç teklifi olmayan kalem parçada bekler, parça yeniden bölünür ve başka taleple birleştirilemez', async () => {
     const parcaliTalep = async () => {
       const { t, k, a } = await degerlendirmede();
       const eksik = tamam<Talep>(await kaydet(c.sa, { ...govde(t), teklifler: t.teklifler.map((q) => ({ ...q, fiyatlar: q.fiyatlar.filter((f) => f.kalemId === k[0]) })) }));

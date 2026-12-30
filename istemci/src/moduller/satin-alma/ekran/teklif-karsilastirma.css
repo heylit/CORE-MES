@@ -219,9 +219,11 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   /* Alçak ekranda talep bilgileri tek satırdır: yer kalemlerindir. */
   @media (max-height: 900px) {
     .tk-kunye > div { display: flex; align-items: baseline; gap: var(--b-2); padding-block: var(--b-1); }
+    .tk-ozet > div { padding-block: var(--b-1); }
     .tk-kunye dt { flex: none; }
     .tk-kunye dd { flex-wrap: nowrap; min-inline-size: 0; overflow: hidden; white-space: nowrap; }
     .tk-kunye dd > b { overflow: hidden; text-overflow: ellipsis; font-size: var(--yazi-s); }
+    .tk-kunye dd > small { flex-shrink: 9999; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   }
   .tk-ozet dd:last-child { color: var(--ink); font-size: var(--yazi-xs); }
   .tk-ozet dd:nth-of-type(1) { font-size: var(--yazi-l); font-weight: 700; line-height: 1.35; }
@@ -238,7 +240,11 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk-donus .tc-bant-eylem { grid-column: 2; grid-row: 1 / span 2; }
   .tk-uyarilar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-4); padding: var(--b-1) var(--b-4); border-block-end: var(--cizgi-ince) solid var(--edge2); }
   .tk-uyarilar > .tk-not:not(.tk-gerekce) { display: flex; align-items: center; gap: var(--b-1); color: var(--hold); font-weight: 600; }
-  .tk-gerekce { display: flex; align-items: baseline; gap: var(--b-2); }
+  /* Gerekçe başlık satırında tek satırdır; açılınca kendi satırına iner. */
+  .tk-gerekce { display: flex; flex: 1 1 calc(var(--menu-sabit) * 1.2); align-items: baseline; gap: var(--b-2); min-inline-size: 0; }
+  .tk-gerekce:has(> [aria-expanded="true"]) { flex-basis: 100%; order: 1; }
+  .tk-arac:has(> .tk-gerekce) > .tk-anahtar { margin-inline-end: 0; }
+  .tk-gerekce:not(:has(> button)) > span { overflow-wrap: anywhere; }
   .tk-gerekce[data-kisa] > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tk-gerekce > button { flex: none; }
   /* Klavyeyle gidilen kutu yapışık başlığın ya da çubuğun altında kalmasın. */
@@ -273,8 +279,6 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk .tk-son { justify-items: end; margin-inline-start: auto; padding-inline: 0 var(--b-2); }
   .tk .tc-tablo td:first-child { padding-inline-start: var(--b-4); }
   .tk .tc-tablo tr[data-tur="tk-firma"] > * { padding-block: var(--b-1); background: var(--panel2); border-block-end: var(--cizgi-ince) solid var(--edge2); vertical-align: middle; }
-  .tk .tc-tablo tr > [data-sutun^="t-"] { border-inline-start: var(--cizgi-ince) solid var(--edge); }
-  .tk .tc-tablo tr[data-tur="tk-kalem"] > td { border-block-end: var(--cizgi-ince) solid var(--edge); }
   .tk .tk-firma > small { color: var(--ink); }
   .tk-firma > b { font-size: var(--yazi-m); }
   .tk .tc-tablo tr[data-tur="tk-firma"] > td:not([data-sutun^="t-"]) b { font-size: var(--yazi-s); }
@@ -282,12 +286,12 @@ button.tk-hucre.tk-bos:hover { border-color: var(--hazard); color: var(--hazard-
   .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td { padding: calc(var(--pay-ince) * 1.5) var(--b-1); }
   .tk .tc-tablo tr:is([data-tur="tk-kalem"], [data-tur="tk-giden"]) > td:first-child { padding-inline-start: var(--b-4); }
   .tk .tk-secilen { display: grid; grid-template-columns: auto minmax(0, 1fr); padding-inline: var(--b-2); }
-  .tk .tk-secilen > .tk-para { grid-area: 1 / 2; }
+  .tk .tk-secilen { row-gap: 0; }
+  .tk .tk-secilen > .tk-para { grid-area: 1 / 2 / 3; row-gap: 0; }
   .tk .tk-secilen > small { grid-column: 1; color: var(--ink); }
   .tk .tk-secilen .tk-karsi { font-size: var(--yazi-xs); }
   .tk .tk-secilen > small[data-uyari] { color: var(--hold); }
   .tk .tk-secilen > small[data-iyi] { color: var(--run); font-weight: 700; }
-  .tk .tc-tablo tr[data-tur="tk-bugunku"] > * { border-block-start: var(--cizgi-ince) solid var(--edge2); }
   .tk tr:is([data-tur="tk-secilen"], [data-tur="tk-bugunku"]) .tk-yok { padding-inline: var(--b-3); }
   /* Kutu: daire, işaretler ve birim fiyat; altında toplam ve öteki paradaki karşılığı; en altta teslim ve vade. Dar sütunda karşılık alt satıra iner. */
   .tk-kutu[data-genis] { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }

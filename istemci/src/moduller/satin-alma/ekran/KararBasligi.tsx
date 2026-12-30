@@ -17,7 +17,7 @@ export function KararBasligi({ r, geri, ek }: { r: PurchaseRequest; geri: { etik
   return (
     <>
       <SayfaBasligi baslik={r.title} geri={geri} ek={ek} />
-      <dl className="tk-kunye" aria-label="Talep bilgileri">{alanlar.map((a) => <div key={a.ad}><dt><Simge ad={a.simge} boyut="k" />{a.ad}</dt><dd><b className={a.simge === 'tag' ? 'sa-kimlik-no' : undefined}>{a.deger}</b>{a.alt && <small>{a.alt}</small>}</dd></div>)}</dl>
+      <dl className="tk-kunye" aria-label="Talep bilgileri">{alanlar.map((a) => <div key={a.ad}><dt><Simge ad={a.simge} boyut="k" />{a.ad}</dt><dd><b className={a.simge === 'tag' ? 'sa-kimlik-no' : undefined}>{a.deger}</b>{a.alt && <small title={a.alt}>{a.alt}</small>}</dd></div>)}</dl>
     </>
   );
 }

@@ -38,7 +38,7 @@ export function SiparisListesi({ l, baslik, k, acik }: { l: readonly OzetSiparis
         { anahtar: 'teslim', baslik: 'Son teslim (bugün verilirse)', kartta: true, hucre: (s) => (s.sonTeslim === null ? 'Termin yok' : <>{s.sonTeslim}{s.gecikme > 0 && <span data-gec="">{` ${String(s.gecikme)} gün geç`}</span>}</>) },
         { anahtar: 'vade', baslik: 'Vade', kartta: true, hucre: (s) => s.vade },
         { anahtar: 'teslimat', baslik: 'Teslimat türü', kartta: true, hucre: (s) => s.teslimat || null },
-        { anahtar: 'tutar', baslik: 'Ödenecek', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (s) => <span className="tk-dip"><ParaTutari tl={s.odenecek} birim={s.birim} kur={s.kur} k={k} />{s.masraf > 0 && <small>{`nakliye ve masraf ${money(s.masraf, 'TRY', 0)} dahil`}</small>}</span> },
+        { anahtar: 'tutar', baslik: 'Ödenecek', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (s) => <span className="tk-dip"><ParaTutari tl={s.odenecek} birim={s.birim} kur={s.kur} k={k} kisa />{s.masraf > 0 && <small>{`nakliye ve masraf ${money(s.masraf, 'TRY', 0)} dahil`}</small>}</span> },
       ]} />
     </AcilirBolum>
   );

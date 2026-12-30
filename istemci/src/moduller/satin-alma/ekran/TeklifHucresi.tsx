@@ -20,11 +20,10 @@ function Toplam({ x, it, k }: { x: EvalRow; it: RequestItem; k: Karsilik }) {
   const o = odenecekTutar(x, it) ?? 0, v = vadeDusulmus(o, itemLineCost(x, it) ?? o);
   return <span className="tk-toplam" title={`Toplam ${money(o / x.c.rate, x.q.currency)}: ödenecek tutar, KDV hariç${v ? `; ${v}` : ''}`}><small>Toplam</small><ParaTutari tl={o} birim={x.q.currency} kur={x.c.rate} k={k} kisa /></span>;
 }
-/** Teklifin kalemlerinin çoğunda geçerli teslim ve vade; başlıkta bir kez yazar, kutuda yalnız ayrılan kalem kendi koşulunu yazar. */
+/** Bütün kalemlerde aynı olan teslim ve vade başlıkta bir kez yazar. Kalemden kaleme değişiyorsa başlıkta yazmaz, her kutu kendininkini yazar. */
 export function ortakKosul(q: Quote): { lead: number | null | undefined; pay: number | undefined } {
-  const l = Object.keys(q.prices).map((id) => gecerliKosul(q, id));
-  const cogu = <T,>(d: T[]): T | undefined => { const say = (x: T) => d.filter((y) => y === x).length, en = d.reduce<T | undefined>((a, x) => (a === undefined || say(x) > say(a) ? x : a), undefined); return en !== undefined && say(en) * 2 > d.length ? en : undefined; };
-  return { lead: cogu(l.map((x) => x.lead)), pay: cogu(l.map((x) => x.pay)) };
+  const l = Object.keys(q.prices).map((id) => gecerliKosul(q, id)), ilk = l[0];
+  return { lead: l.every((x) => x.lead === ilk?.lead) ? ilk?.lead : undefined, pay: l.every((x) => x.pay === ilk?.pay) ? ilk?.pay : undefined };
 }
 function KosulSatiri({ q, id, gecikme, genis = false }: { q: Quote; id: string; gecikme: number | null; genis?: boolean }) {
   const k = gecerliKosul(q, id), baska = k.term !== '' && k.term !== q.deliveryTerm;

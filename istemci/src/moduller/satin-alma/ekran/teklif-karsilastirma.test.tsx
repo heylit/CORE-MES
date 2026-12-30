@@ -69,7 +69,7 @@ describe('kutular', () => {
     expect(cubuk().textContent).toContain('Öneri, vadesi de sayılan peşin değere göre karşılaştırılır.');
   });
 
-  it('5671: kutuda yalnız ayrılan koşul yazar; bugünkü toplam maliyet her teklifte dolu, eksik teklif söylenir, en düşük yalnız tam teklifler arasındadır', () => {
+  it('5671: hepsinde aynı olan koşul kutuda yinelenmez; bugünkü toplam maliyet her teklifte dolu, eksik teklif söylenir, en düşük yalnız tam teklifler arasındadır', () => {
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 380, k2: 100 }, { payDays: 60 }), teklif('q2', 'f2', { k1: 390, k2: 110 }, { lineTerms: { k2: { lead: 25, pay: null, term: null, disc: null } } } as unknown as Partial<Quote>)] }));
     expect(kutu('ORN-K1', 'ORN Bir')!.textContent).not.toMatch(/teslim|vade/);
     expect(kutu('ORN-K2', 'ORN İki')!.textContent).toContain('25 gün teslim');
@@ -82,6 +82,15 @@ describe('kutular', () => {
     ac(ikili({ quotes: [teklif('q1', 'f1', { k1: 10 }), teklif('q2', 'f2', { k1: 390, k2: 110 })] }));
     expect(satir('Bugünkü toplam maliyet').textContent).toMatch(/1\/2 kalem/);
     expect(satir('Bugünkü toplam maliyet').textContent).not.toContain('En düşük');
+  });
+
+  it('5671: kalemlerin koşulu farklıysa başlıkta yazmaz, çoğu aynı olsa da her kutu kendi teslimini ve vadesini yazar', () => {
+    const K3 = { ...K2, id: 'k3', name: 'ORN-K3' }, r = ikili({ quotes: [teklif('q1', 'f1', { k1: 380, k2: 100, k3: 50 }, { leadDays: 6, payDays: 45, lineTerms: { k3: { lead: 3, pay: 60, term: null, disc: null } } } as unknown as Partial<Quote>)] });
+    ac({ ...r, items: [...r.items, K3] });
+    expect(firmaSatiri()).not.toMatch(/gün teslim|gün vade/);
+    expect(kutu('ORN-K1', 'ORN Bir')!.textContent).toMatch(/6 gün.*45 gün vade/);
+    expect(kutu('ORN-K2', 'ORN Bir')!.textContent).toMatch(/6 gün.*45 gün vade/);
+    expect(kutu('ORN-K3', 'ORN Bir')!.textContent).toMatch(/3 gün.*60 gün vade/);
   });
 
   it('5670: toplam kendi parasında kalır, seçilen para parantezdedir; kuru olmayan seçilemez; kur silinirse parantez kalkar', () => {
