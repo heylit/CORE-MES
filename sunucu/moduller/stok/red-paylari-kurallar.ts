@@ -131,8 +131,12 @@ export function redHesabi(
   let gidenSirasi: readonly Uyar[] = bilinmeyen, donusten: Uyar = () => false;
   let karari: (p: Pay) => Partial<Pay> = () => ({});
   const sayimEksigi: readonly Uyar[] = [sayim, kararli, ...uygunsuzluk()];
-  // Sayımın azaltılması kararı verilmiş parçaya dokunmaz; önce sayımı azaltılan işin uygunsuzluktaki parçası eksilir.
-  const azaltma = (...emirler: (number | null)[]): Uyar[] => [...uygunsuzluk((p) => p.uretimEmriId === null || emirler.includes(p.uretimEmriId)), ...uygunsuzluk(), sayim, baska];
+  // Sayımın azaltılması kararı verilmiş parçaya dokunmaz; önce sayımı azaltılan işin uygunsuzluktaki parçası eksilir. Aynı işte hurda gibi bırakmayan
+  // kararla kapanmış uygunsuzluğunki, açık olanınkinden sonra gelir.
+  const azaltma = (...emirler: (number | null)[]): Uyar[] => {
+    const emrin: Uyar = (p) => p.uretimEmriId === null || emirler.includes(p.uretimEmriId);
+    return [...uygunsuzluk((p) => !kararli(p) && emrin(p)), ...uygunsuzluk(emrin), ...uygunsuzluk((p) => !kararli(p)), ...uygunsuzluk(), sayim, baska];
+  };
   let paylar: Pay[] = [];
   let belirsiz = 0n;
   let toplam = 0n;
