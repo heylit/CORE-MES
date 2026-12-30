@@ -169,7 +169,7 @@ test.describe('yönetici', () => {
   });
   test.describe('K3 Uygunsuzluk, DÖF, Formlar', () => {
     const GORUNUMLER = [
-      ['uygunsuzluklar', /Uygunsuzluklar \(NCR\)/],
+      ['uygunsuzluklar', /^Uygunsuzluk$/],
       ['dof', /DÖF \/ 8D/],
       ['formlar', /Formlar ve kontrol listeleri/],
     ] as const;

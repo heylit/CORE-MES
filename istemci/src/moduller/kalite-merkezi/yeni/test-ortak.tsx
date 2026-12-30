@@ -44,7 +44,7 @@ export const BOS_LISTELER: Readonly<Record<string, unknown>> = {
   '/kalite-merkezi/hatali/bekleyenler': { kayitlar: [] }, '/kalite-merkezi/giris/bekleyenler': { kayitlar: [], fason: [], kaynakta: [] },
   '/kalite-merkezi/olcum-isleri': { isler: [] }, '/kalite-merkezi/alet-etkileri': { etkiler: [] }, '/kalite-merkezi/olcum-cevaplari': { olcumler: [] },
   '/stok/bakilacak-isler': { zaman: '2026-03-04T02:10:00+03:00', guncel: true, satirSayisi: 0, satirlar: [] },
-  '/kalite-merkezi/kurullar': { kurullar: [] }, '/kalite-merkezi/ayirmalar': { ayirmalar: [] },
+  '/kalite-merkezi/kurullar': { kurullar: [] }, '/kalite-merkezi/ayirmalar': { ayirmalar: [] }, '/kalite-merkezi/kirmizi-kalanlar': { kalanlar: [] },
 };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -93,6 +93,7 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
     if (/\/numune-planlari\/\d+\/gecmis$/.test(yol)) return json(200, { kayitlar: secenek.planGecmisi ?? [] } satisfies KmNumunePlaniGecmisiCevabi);
     if (yol.endsWith('/gecmis')) return json(200, { surumler: [] });
     if (yol === '/kalite-merkezi/ilk-parca/bekleyenler') return json(200, { emirler: [] });
+    if (/\/ncr\/[^/]+\/karantina-partileri$/.test(yol)) return json(200, { partiler: [], kalan: [] });
     const bosListe = BOS_LISTELER[yol];
     if (bosListe !== undefined) return json(200, bosListe);
     if (yol === '/kalite-merkezi/emir-kaynaklari' && secenek.emirler === null) return json(500, { kod: 'SUNUCU', mesaj: 'Deneme hata' });
@@ -165,6 +166,13 @@ export function kmAc(gorunum: string, k: TestKullanicisi = YONETICI, kayitlar: T
     </QueryClientProvider>,
   );
   return { ...sunucu, ...sonuc, istemci, serit };
+}
+
+// Uygunsuzluğun kayıt penceresinden: "Düzenle" tam formu, "İşlemler" menüsü seyrek işleri açar.
+export async function kmBildirimDuzenle(): Promise<void> { fireEvent.click(within(await screen.findByRole('region', { name: 'Bildirim' })).getByRole('button', { name: 'Düzenle' })); }
+export async function kmKayitIslemi(baslik: string | RegExp): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Kayıt işlemleri' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: baslik }));
 }
 
 // Kayıt yazma uçlarına giden gövdeler (koleksiyon ve kimlikle).

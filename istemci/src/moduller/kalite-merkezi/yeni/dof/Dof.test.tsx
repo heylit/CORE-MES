@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { KAPALI } from '../sabitler.ts';
-import { kayitYazmalari, kmAc, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
+import { kayitYazmalari, kmAc, kmKayitIslemi, MUAYENECI, MUHENDIS, OKUYAN, YONETICI } from '../test-ortak.tsx';
 import type { KmVerisi } from '../veri.ts';
 import { kmYetkisiKur } from '../yetki.ts';
 import { dofAlanlari } from './DofFormu.tsx';
@@ -66,7 +66,8 @@ describe('DÖF kaydı', () => {
 
   it('NCR\'den açılan DÖF kaydedilince NCR "DÖF açıldı" olur', async () => {
     const { yazmalar } = kmAc('uygunsuzluklar', MUHENDIS, { ncr: [NCR] });
-    fireEvent.click(within(await satir('NCR-2026-0001')).getByRole('button', { name: /DÖF aç/ }));
+    fireEvent.click(await screen.findByText('NCR-2026-0001'));
+    await kmKayitIslemi('DÖF aç');
     fireEvent.change(await screen.findByLabelText(/Sorumlu/), { target: { value: 'Deneme Mühendis' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kayitYazmalari(yazmalar, 'ncr')).toHaveLength(1));

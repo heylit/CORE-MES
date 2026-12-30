@@ -4,6 +4,7 @@ import { devDurumu, gunKaldi, karantina } from '../kurallar.ts';
 import { KAPALI } from '../sabitler.ts';
 import { OLCU_ALETLERI_YOLU, STUDYO_YOLU } from '../sekmeler.ts';
 import type { FormKaydi, KmGecis, KmGorunum } from '../tipler.ts';
+import { acikOlaySayisi, olaylariKur } from '../uygunsuzluk/asama.ts';
 import type { KmVerisi } from '../veri.ts';
 import type { KategoriAnahtari } from './kategoriler.ts';
 
@@ -146,7 +147,7 @@ export interface BugunOzeti {
 
 export function bugunOzeti(veri: KmVerisi): BugunOzeti {
   return {
-    acikNcr: veri.ncr.filter((x) => x.durum !== KAPALI).length,
+    acikNcr: acikOlaySayisi(olaylariKur(veri)).n,
     karantinada: karantina(veri).length,
     yarim: veri.insp.filter(yarimMi).length,
     gecersizCihaz: veri.dev.filter((d) => !d.kullanimDisi && devDurumu(d).ton === 'kotu').length,

@@ -79,6 +79,12 @@ export function olayUyar(o: Olay, s: OlaySuzgeci, bugun: string): boolean {
   return s === 'geciken' ? olayGecikti(o, bugun) : a.includes(s);
 }
 
+// Şeritteki sayı listenin Açık süzgecindeki sayıdır.
+export function acikOlaySayisi(l: readonly Olay[]): { n: number; kotu: boolean } {
+  const acik = l.filter((o) => acikAsamalar(o).length > 0);
+  return { n: acik.length, kotu: acik.some((o) => o.ncr?.ciddiyet === 'Kritik') };
+}
+
 export const gonderilmemisTalep = (o: Olay): Vir | null => (o.ncr === null || (!kapandiMi(o.ncr) && kararsizMi(o.ncr)) ? null : o.virler.find((v) => virDurumu(v) === VIR_TASLAK) ?? null);
 
 // Aşamanın altındaki kısa not.

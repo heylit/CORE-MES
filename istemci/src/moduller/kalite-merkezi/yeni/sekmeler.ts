@@ -14,7 +14,7 @@ import { GirisKontrolu, GirisKontroluSayaci } from './giris/index.tsx';
 import { TeknikKutuphane, TeknikKutuphaneSayaci } from './kutuphane/index.tsx';
 import { LotKabul, LotKabulSayaci } from './lot/index.tsx';
 import { BekleyenMuayeneler, BitenMuayeneler, MuayenelerSayaci } from './muayene/index.tsx';
-import { Uygunsuzluklar, UygunsuzluklarSayaci } from './ncr/index.tsx';
+import { Uygunsuzluklar, UygunsuzluklarSayaci } from './uygunsuzluk/index.tsx';
 import { VirListesi, VirSayaci } from './vir/index.tsx';
 import { Parcalar, ParcalarSayaci } from './parcalar/index.tsx';
 import { PpapDosyalari, PpapDosyalariSayaci } from './ppap/index.tsx';
@@ -76,7 +76,7 @@ export const GORUNUMLER: readonly KmGorunumTanimi[] = [
   { anahtar: 'ppap', baslik: 'PPAP dosyaları', ekran: PpapDosyalari, sayac: PpapDosyalariSayaci },
   { anahtar: 'kutuphane', baslik: 'Teknik kütüphane', ekran: TeknikKutuphane, sayac: TeknikKutuphaneSayaci },
   { anahtar: 'olcum-analizi', baslik: 'Ölçüm analizi', ekran: OlcumAnalizi, sayac: null },
-  { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluklar (NCR)', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci },
+  { anahtar: 'uygunsuzluklar', baslik: 'Uygunsuzluk', ekran: Uygunsuzluklar, sayac: UygunsuzluklarSayaci },
   { anahtar: 'dof', baslik: 'DÖF / 8D', ekran: Dof, sayac: DofSayaci },
   { anahtar: 'vir', baslik: 'VIR (müşteri onayı)', ekran: VirListesi, sayac: VirSayaci },
   { anahtar: 'cihazlar', baslik: 'Ölçü aletleri', ekran: Cihazlar, sayac: CihazlarSayaci },

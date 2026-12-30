@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KmHataliKurulu } from '#paylasilan/sozlesme/kalite-merkezi-kurul.ts';
 import type { Dof, Ncr, Vir } from '../tipler.ts';
 import {
-  acikAsamalar, asama, asamaNotu, gonderilmemisTalep, kimde, olayAdedi, olaylariKur, OLAY_SUZGECLERI, olayTermini, olayUyar, sonCevap, type Olay,
+  acikAsamalar, acikOlaySayisi, asama, asamaNotu, gonderilmemisTalep, kimde, olayAdedi, olaylariKur, OLAY_SUZGECLERI, olayTermini, olayUyar, sonCevap, type Olay,
 } from './asama.ts';
 
 const BUGUN = '2026-12-30';
@@ -83,6 +83,13 @@ describe('uygunsuzluğun aşaması (5365 KM5, KT2)', () => {
     expect(kimde(kur({ durum: 'Kapalı' }, null, null))).toBe('');
     // Kapanmış kurul aşama değildir.
     expect(asama(kur({ mrb: 'Hurda' }, null, null, [kurul('n', { hal: 'onaylandi' })]))).toBe('kapanis');
+  });
+
+  it('şeritteki sayı Açık\'takidir: kapanmış uygunsuzluğun süren DÖF\'ü de sayılır; açık kritik varsa kötüdür', () => {
+    const l = (ciddiyet: string) => olaylariKur({ ncr: [{ _id: 'a', durum: 'Açık' }, { _id: 'b', durum: 'Kapalı', ciddiyet }, { _id: 'k', durum: 'Kapalı', ciddiyet: 'Kritik' }], capa: [{ _id: 'd', ncrRef: 'b', durum: 'Açık' }], vir: [] });
+    expect(acikOlaySayisi(l('Majör'))).toEqual({ n: 2, kotu: false });
+    expect(acikOlaySayisi(l('Kritik'))).toEqual({ n: 2, kotu: true });
+    expect(acikOlaySayisi([])).toEqual({ n: 0, kotu: false });
   });
 
   it('miktar yazılmamışsa sıfır uydurulmaz; birden çok cevapta onay tarihi en yeni olan esastır', () => {

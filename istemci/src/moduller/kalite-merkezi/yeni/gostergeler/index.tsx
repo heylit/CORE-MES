@@ -4,6 +4,7 @@ import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import { iki, sayiMetni, YOK } from '../bicim.ts';
 import { icinde, karantina, type KmTon } from '../kurallar.ts';
 import { CIDDIYET } from '../sabitler.ts';
+import { tespitYerleri } from '../ncr/ncr-kurallari.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { aylar } from './aylar.ts';
 import { Grafik, VeriYok, type RenkAdi } from './Grafik.tsx';
@@ -36,6 +37,7 @@ export function Gostergeler({ veri, yetki, git }: EkranOzellikleri) {
   const g = useMemo(() => gostergeleriHesapla(veri), [veri]);
   const ay = useMemo(() => aylar(12), []);
   const bugunMetni = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const yerler = useMemo(() => tespitYerleri(veri.ncr.filter((n) => icinde(n.tarih, 365))), [veri.ncr]);
   const p = useMemo(() => pareto(veri.ncr.filter((n) => icinde(n.tarih, 365))), [veri.ncr]);
   const aylikNcr = CIDDIYET.map((c) => ay.map((a) => veri.ncr.filter((n) => n.ciddiyet === c && (n.tarih ?? '').startsWith(a.anahtar)).length));
   const ppmSatirlari = Object.entries(g.ppm.by)
@@ -130,6 +132,15 @@ export function Gostergeler({ veri, yetki, git }: EkranOzellikleri) {
             data: { labels: ay.map((a) => a.etiket), datasets: CIDDIYET.map((c, i) => ({ label: c, data: aylikNcr[i] ?? [], backgroundColor: r(SIDDET_RENGI[c] ?? 'celik') })) },
             options: { scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { position: 'bottom' } } },
           })} />
+        </Panel>
+        <Panel baslik="Nerede bulundu" alt="Son 12 ay. Müşteride ya da sahada bulunan hata, iç kapıların kaçırdığını gösterir.">
+          {yerler.length
+            ? <Grafik etiket="Uygunsuzluğun bulunduğu yer" anahtar={JSON.stringify(yerler)} kur={(r) => ({
+              type: 'bar',
+              data: { labels: yerler.map((y) => y.etiket), datasets: [{ data: yerler.map((y) => y.deger), backgroundColor: yerler.map((y) => r(y.ton ? 'kirmizi' : 'celik')) }] },
+              options: { indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } }, plugins: { legend: { display: false } } },
+            })} />
+            : <VeriYok>Uygunsuzluk kaydı eklendiğinde dağılım oluşur.</VeriYok>}
         </Panel>
         <Panel baslik="Süreç yeteneği uyarıları" alt="Cpk 1,33 altındaki karakteristikler (en az 10 ölçüm)">
           {g.yetenekUyarilari.length

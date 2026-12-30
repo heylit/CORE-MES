@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { kayitYazmalari, kmAc, kmGit, YONETICI, type TestKayitlari } from './test-ortak.tsx';
+import { kayitYazmalari, kmAc, kmBildirimDuzenle, kmGit, YONETICI, type TestKayitlari } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -9,8 +9,8 @@ const cift = (kisaltma: string, govde: Record<string, unknown>) => [1, 2].map((n
 }));
 
 // Aynı görünümde adres öteki kayda geçer (genel arama ve bildirim `?ac=` ile açar); form öteki kaydın olmalıdır.
-const FORMLAR: { gorunum: string; kayitlar: TestKayitlari; alan: RegExp; kalan: string }[] = [
-  { gorunum: 'uygunsuzluklar', kayitlar: { ncr: cift('n', { durum: 'Açık' }) }, alan: /^Parça no/, kalan: 'P-2' },
+const FORMLAR: { gorunum: string; kayitlar: TestKayitlari; alan: RegExp; kalan: string; duzenle?: () => Promise<void> }[] = [
+  { gorunum: 'uygunsuzluklar', kayitlar: { ncr: cift('n', { durum: 'Açık' }) }, alan: /^Parça no/, kalan: 'P-2', duzenle: kmBildirimDuzenle },
   { gorunum: 'vir', kayitlar: { vir: cift('v', {}) }, alan: /^Parça no/, kalan: 'P-2' },
   { gorunum: 'lot-kabul', kayitlar: { lot: cift('l', { N: 100 }) }, alan: /^Parça no/, kalan: 'P-2' },
   { gorunum: 'muayeneler', kayitlar: { insp: cift('i', { tur: 'Final', sonuc: 'Devam ediyor', chars: [] }) }, alan: /^Parça no/, kalan: 'P-2' },
@@ -19,11 +19,13 @@ const FORMLAR: { gorunum: string; kayitlar: TestKayitlari; alan: RegExp; kalan: 
 ];
 
 describe('Açık form varken adres öteki kayda geçince (5295)', () => {
-  it.each(FORMLAR)('$gorunum: öteki kaydın alanları gelir, yazılan ona taşınmaz', async ({ gorunum, kayitlar, alan, kalan }) => {
+  it.each(FORMLAR)('$gorunum: öteki kaydın alanları gelir, yazılan ona taşınmaz', async ({ gorunum, kayitlar, alan, kalan, duzenle }) => {
     const [ilk, oteki] = Object.values(kayitlar)[0] as { _id: string }[];
     kmAc(`${gorunum}?ac=${ilk!._id}`, YONETICI, kayitlar);
+    await duzenle?.();
     fireEvent.change(await screen.findByLabelText(alan), { target: { value: 'ORN yazılan' } });
     kmGit(`${gorunum}?ac=${oteki!._id}`);
+    if (duzenle) { await screen.findByRole('dialog', { name: /N-0002/ }); await duzenle(); }
     await waitFor(() => { expect((screen.getByLabelText(alan) as HTMLInputElement).value).toBe(kalan); });
   });
 

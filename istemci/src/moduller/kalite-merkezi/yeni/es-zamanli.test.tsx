@@ -5,7 +5,7 @@ import { YENILE_ILETISI } from '../../../ortak/arayuz/KayitHatasi.tsx';
 import { taslakOku } from './AdimliForm.tsx';
 import { lotAnahtari } from './aql.ts';
 import { cizilsin, surumluSunucu, type SurumluSunucu } from './surumlu-sunucu-test-ortak.ts';
-import { kmAc, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
+import { kmAc, kmBildirimDuzenle, kmKayitIslemi, YONETICI, type SunucuSecenegi, type TestKayitlari } from './test-ortak.tsx';
 import { KM_SORGU_ANAHTARI } from './veri.ts';
 
 // Aynı kaydı iki kişi açar: ikinci Kaydet ilkinin yazdığını silmemelidir. Veri uydurmadır.
@@ -16,9 +16,10 @@ function kur(gorunum: string, kayitlar: TestKayitlari, s: SurumluSunucu = suruml
   const yenilensin = async () => { await act(async () => { await istemci.invalidateQueries({ queryKey: KM_SORGU_ANAHTARI }); }); await cizilsin(); };
   return { s, yenilensin };
 }
+// Üst üste iki pencerede öndekinin düğmesi son çizilendir.
 const kaydet = () => {
-  for (let i = 0; i < 12 && screen.queryByRole('button', { name: /^Kaydet/ }) === null; i += 1) fireEvent.click(screen.getByRole('button', { name: /^İleri/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
+  for (let i = 0; i < 12 && screen.queryAllByRole('button', { name: /^Kaydet/ }).length === 0; i += 1) fireEvent.click(screen.getByRole('button', { name: /^İleri/ }));
+  fireEvent.click(screen.getAllByRole('button', { name: /^Kaydet/ }).at(-1)!);
 };
 const basinca = async (s: SurumluSunucu, kol: string, n: number) => { kaydet(); await waitFor(() => { expect(s.yazmalar(kol)).toHaveLength(n); }); await cizilsin(); };
 const satirDugmesi = async (metin: string, ad: RegExp) => { fireEvent.click(within((await screen.findAllByText(metin)).map((x) => x.closest('tr')).find((x) => x !== null)!).getByRole('button', { name: ad })); };
@@ -32,7 +33,7 @@ const FRM = { _id: 'f1', kod: 'KF-08', ad: 'ORN liste', rev: '00', tarih: '2026-
 const TPL = { _id: 't1', kod: 'KF-08', ad: 'ORN liste', rev: '01', yurur: '2026-10-01', dsl: '# Bölüm\n? Madde' };
 
 const FORMLAR: Form[] = [
-  { ad: 'uygunsuzluk', gorunum: 'uygunsuzluklar?ac=n1', kol: 'ncr', kayit: NCR, alan: /^Parça no/, k: 'parcaNo', oteki: 'mrbGerekce' },
+  { ad: 'uygunsuzluk', gorunum: 'uygunsuzluklar?ac=n1', kol: 'ncr', kayit: NCR, alan: /^Parça no/, k: 'parcaNo', oteki: 'mrbGerekce', ac: kmBildirimDuzenle },
   { ad: 'DÖF', gorunum: 'dof?ac=c1', kol: 'capa', kayit: DOF, alan: /^Problem başlığı/, k: 'baslik', oteki: 'kokNeden' },
   { ad: 'VIR', gorunum: 'vir?ac=v1', kol: 'vir', kayit: VIR, ek: { ncr: [NCR] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'proje' },
   { ad: 'muayene', gorunum: 'muayeneler?ac=i1', kol: 'insp', kayit: { _id: 'i1', no: 'MUA-2026-0001', tarih: '2026-10-01', tur: 'Final', parcaNo: 'ORN-P-1', rev: 'A', muayeneci: 'ORN', sonuc: 'Devam ediyor', chars: [{ balon: '1', ad: 'ORN görünüş', tip: 'Nitel', olcum: 'Uygun' }] }, alan: /^Parça no/, k: 'parcaNo', oteki: 'lot' },
@@ -180,8 +181,8 @@ describe('K8 DÖF adımları listeden art arda işaretlenir', () => {
 
 describe('K9 iki kayıt yazan form yarım kalır', () => {
   const dofAc = async () => {
-    const e = kur('uygunsuzluklar', { ncr: [NCR] });
-    await satirDugmesi('NCR-2026-0001', /DÖF aç/);
+    const e = kur('uygunsuzluklar?ac=n1', { ncr: [NCR] });
+    await kmKayitIslemi('DÖF aç');
     fireEvent.change(await screen.findByLabelText(/Sorumlu/), { target: { value: 'ORN kişi' } });
     return { ...e, kol: 'capa', bekle: { durum: 'DÖF açıldı' } };
   };
@@ -190,6 +191,8 @@ describe('K9 iki kayıt yazan form yarım kalır', () => {
     await screen.findByLabelText(/^Parça no/);
     return { ...e, kol: 'vir', bekle: { mrb: 'Olduğu gibi kullan (müşteri onaylı)' } };
   };
+
+  const FORMU: Record<string, RegExp> = { capa: /^DÖF \/ 8D aç/, vir: /^VIR-2026-0001/ };
 
   it.each([['DÖF', dofAc], ['VIR', virAc]])('%s: uygunsuzluk yazılamadı, arada başkası onu değiştirdi; yeniden Kaydet güncel uygunsuzluğa yazar, kayıt bir kez açılır', async (_ad, ac) => {
     const { s, yenilensin, kol } = await ac();
@@ -202,7 +205,7 @@ describe('K9 iki kayıt yazan form yarım kalır', () => {
     await yenilensin();
     kaydet();
     await waitFor(() => { expect(s.yazmalar('ncr')).toHaveLength(2); });
-    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FORMU[kol]! })).toBeNull(); });
     expect(s.yazmalar('ncr').map((x) => x.durum)).toEqual([500, 200]);
     expect(s.yazmalar(kol).map((x) => x.durum)).toEqual([200, 200]);
     expect(s.kimlikler(kol)).toHaveLength(1);
@@ -238,23 +241,25 @@ describe('Sürüm kaydın içeriği değildir', () => {
 
 describe('K18 kaydın cevabı kaybolur', () => {
   const kaynak = (kol: string, govde: Record<string, unknown>) => (kol === 'ncr' && !govde.kirmiziSayilan ? { kirmiziSayilan: ['ORN-L1'] } : {});
+  const bildirilir = () => { fireEvent.click(screen.getByRole('button', { name: 'Bildir' })); };
   const yeniNcr = async () => {
     const s = surumluSunucu({}, kaynak);
     const e = kur('uygunsuzluklar', {}, s);
-    fireEvent.click(await screen.findByRole('button', { name: /Uygunsuzluk kaydet/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' }));
     fireEvent.change(await screen.findByLabelText(/^Parça no/), { target: { value: 'ORN-P-1' } });
-    fireEvent.change(screen.getByLabelText(/^Uygunsuzluk tanımı/), { target: { value: 'ORN tanım' } });
+    fireEvent.change(screen.getByLabelText(/^Hata tipi/), { target: { value: 'Boyutsal' } });
+    fireEvent.change(screen.getByLabelText(/^Ne gördünüz/), { target: { value: 'ORN tanım' } });
     s.kaybolacak = 1;
-    kaydet();
+    bildirilir();
     await screen.findByText(/Sunucuya şu an ulaşılamıyor/);
     return e;
   };
 
-  it.each([false, true])('yeni uygunsuzluk yeniden Kaydet ile tamamlanır, tek kayıt ve tek numara kalır (akış yenilendi: %s)', async (yenilendi) => {
+  it.each([false, true])('yeni uygunsuzluk yeniden Bildir ile tamamlanır, tek kayıt ve tek numara kalır (akış yenilendi: %s)', async (yenilendi) => {
     const { s, yenilensin } = await yeniNcr();
     if (yenilendi) await yenilensin();
-    kaydet();
-    expect(await screen.findByText('NCR kaydedildi')).toBeTruthy();
+    bildirilir();
+    expect(await screen.findByText(/^NCR-.* açıldı$/)).toBeTruthy();
     expect(s.kimlikler('ncr')).toHaveLength(1);
     expect(s.yazmalar('ncr')).toHaveLength(1);
     expect(s.govde('ncr', s.kimlikler('ncr')[0]!)?.no).toMatch(/-0001$/);
@@ -264,11 +269,11 @@ describe('K18 kaydın cevabı kaybolur', () => {
   it.each([false, true])('arada kişi bir alan daha yazdıysa son yazdığı kaydolur, sunucunun eklediği alan durur (akış yenilendi: %s)', async (yenilendi) => {
     const { s, yenilensin } = await yeniNcr();
     if (yenilendi) await yenilensin();
-    fireEvent.change(screen.getByLabelText(/^Karar gerekçesi/), { target: { value: 'ORN sonradan' } });
-    kaydet();
-    expect(await screen.findByText('NCR kaydedildi')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Proje/), { target: { value: 'ORN sonradan' } });
+    bildirilir();
+    expect(await screen.findByText(/^NCR-.* açıldı$/)).toBeTruthy();
     expect(s.kimlikler('ncr')).toHaveLength(1);
-    expect(s.govde('ncr', s.kimlikler('ncr')[0]!)).toMatchObject({ mrbGerekce: 'ORN sonradan', kirmiziSayilan: ['ORN-L1'] });
+    expect(s.govde('ncr', s.kimlikler('ncr')[0]!)).toMatchObject({ proje: 'ORN sonradan', kirmiziSayilan: ['ORN-L1'] });
     expect(s.yazmalar('ncr').at(-1)!.govde.kirmiziSayilan).toEqual(['ORN-L1']);
   });
 
@@ -276,20 +281,22 @@ describe('K18 kaydın cevabı kaybolur', () => {
     const { s, yenilensin } = await yeniNcr();
     s.baskasiYazar('ncr', s.kimlikler('ncr')[0]!, { mrbGerekce: 'ORN başkası' });
     await yenilensin();
-    kaydet();
+    bildirilir();
     expect(await screen.findByRole('button', { name: 'Kaydı yenile' })).toBeTruthy();
     expect(s.govde('ncr', s.kimlikler('ncr')[0]!)?.mrbGerekce).toBe('ORN başkası');
   });
 
-  it('"Kaydı yenile" bırakılan yeni kaydın saklı taslağını da siler; sonraki yeni kayıt yarım form sormaz', async () => {
+  it('"Kaydı yenile" bırakılan yeni kaydın saklı taslağını da siler; kaydın kendisi açılır', async () => {
     const { s, yenilensin } = await yeniNcr();
     await waitFor(() => { expect(taslakOku('ncr')?.d.parcaNo).toBe('ORN-P-1'); }, { timeout: 3000 });
     s.baskasiYazar('ncr', s.kimlikler('ncr')[0]!, { mrbGerekce: 'ORN başkası' });
     await yenilensin();
-    kaydet();
+    bildirilir();
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydı yenile' }));
     await cizilsin(700);
     expect(taslakOku('ncr')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Uygunsuzluk bildir' })).toBeNull();
+    expect(await screen.findByRole('region', { name: 'Ürün kararı' })).toBeTruthy();
   });
 
   // Kaybolan ilk kayıt akışla gelmişken form onu başkasının kaydı sayarsa kişi kaydı hiç bitiremez ya da sonuç değişir.
@@ -346,13 +353,14 @@ describe('K18 kaydın cevabı kaybolur', () => {
 
   it('var olan kaydın kaybolan değişikliği de kişinin kendi yazdığı sayılır', async () => {
     const { s, yenilensin } = kur('uygunsuzluklar?ac=n1', { ncr: [NCR] });
+    await kmBildirimDuzenle();
     fireEvent.change(await screen.findByLabelText(/^Parça no/), { target: { value: 'ORN-P-2' } });
     s.kaybolacak = 1;
     kaydet();
     await screen.findByText(/Sunucuya şu an ulaşılamıyor/);
     await yenilensin();
     kaydet();
-    expect(await screen.findByText('NCR güncellendi')).toBeTruthy();
+    expect(await screen.findByText('Uygunsuzluk güncellendi')).toBeTruthy();
     expect(s.govde('ncr', 'n1')?.parcaNo).toBe('ORN-P-2');
   });
 });

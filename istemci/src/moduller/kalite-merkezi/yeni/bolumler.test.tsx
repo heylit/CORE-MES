@@ -27,7 +27,7 @@ const aletUclari: SunucuSecenegi = { uc: (_yontem, yol) => {
 
 const ISLER = ['Kalite işleri', 'Giriş kontrolü (GKK)', 'Hatalı parçalar', 'Lot kabul (AQL)', 'Muayeneler'];
 const PARCA = ['Parçalar', 'Resim ve modeller', 'PPAP dosyaları', 'Teknik kütüphane', 'Ölçüm analizi'];
-const UYGUNSUZLUK = ['Uygunsuzluklar (NCR)', 'DÖF / 8D', 'VIR (müşteri onayı)'];
+const UYGUNSUZLUK = ['Uygunsuzluk', 'DÖF / 8D', 'VIR (müşteri onayı)'];
 const ALET = ['Ölçü aletleri', 'Alet türleri'];
 const KAYITLAR = ['Biten muayeneler', 'Belgeler', 'Formlar', 'Tedarikçiler', 'Kalite göstergeleri'];
 
@@ -43,7 +43,7 @@ const ADRESLER: readonly (readonly [string, string | null, readonly string[] | s
   ['ppap', 'PPAP dosyaları', PARCA],
   ['kutuphane', 'Teknik kütüphane', PARCA],
   ['olcum-analizi', 'Ölçüm analizi', PARCA],
-  ['uygunsuzluklar', 'Uygunsuzluklar (NCR)', UYGUNSUZLUK],
+  ['uygunsuzluklar', 'Uygunsuzluk', UYGUNSUZLUK],
   ['dof', 'DÖF / 8D', UYGUNSUZLUK],
   ['vir', 'VIR (müşteri onayı)', UYGUNSUZLUK],
   ['cihazlar', 'Ölçü aletleri', ALET],

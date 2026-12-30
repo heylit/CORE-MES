@@ -29,7 +29,7 @@ const YENI_ISLER: readonly { anahtar: string; baslik: string; gorunum: KmGorunum
 
 // Ctrl K komutu ve kayıt araması (1238, 1230 a) adresle gelir: `?ac=<kimlik>` kaydı açar, `?yeni=1` yeni kaydı açar. Ön değer yalnız
 // "Yeni" listesinin (tur, kod) ve üretim emrindeki "Uygunsuzluk aç"ın (parcaNo, parcaAdi) verdiği alanlardır; kayıt
-// ekranda onaylanır. Görünüm geçişi işleyince adres sorgusuz kalır.
+// ekranda onaylanır. Görünüm geçişi işleyince bu alanlar adresten düşer.
 const ADRES_ON_ALANLARI = ['tur', 'kod', 'parcaNo', 'parcaAdi'] as const;
 export function adrestenGecis(sorgu: string): KmGecis | null {
   const a = new URLSearchParams(sorgu);
@@ -38,6 +38,13 @@ export function adrestenGecis(sorgu: string): KmGecis | null {
   if (a.get('yeni') !== '1') return null;
   const on = Object.fromEntries(ADRES_ON_ALANLARI.flatMap((k) => { const d = a.get(k); return d ? [[k, d]] : []; }));
   return Object.keys(on).length > 0 ? { ac: YENI_KAYIT, on } : { ac: YENI_KAYIT };
+}
+
+// Geçiş işlenince adresten yalnız onun alanları düşer; listenin süzgeci ve araması kalır.
+export function gecissizSorgu(sorgu: string): string {
+  const a = new URLSearchParams(sorgu);
+  for (const k of ['ac', 'yeni', ...ADRES_ON_ALANLARI]) a.delete(k);
+  return a.toString();
 }
 
 function Icerik() {
@@ -55,7 +62,7 @@ function Icerik() {
 
   const git = (g: KmGorunum, gecis?: KmGecis) => { void gitAdres(gorunumYolu(g), { state: gecis ?? null }); };
   const gecis = useMemo(() => (konum.state as KmGecis | null) ?? adrestenGecis(konum.search), [konum.state, konum.search]);
-  const gecisTamam = () => { void gitAdres(konum.pathname, { replace: true, state: null }); };
+  const gecisTamam = () => { void gitAdres({ pathname: konum.pathname, search: gecissizSorgu(konum.search) }, { replace: true, state: null }); };
 
   const yeniYer = tanim ? undefined : eskiAdresinYeri(gorunum, konum.search, islem.var);
   if (yeniYer !== undefined) return yetki.hazir ? <Navigate to={yeniYer} replace /> : <DurumKutusu durum="yukleniyor" />;

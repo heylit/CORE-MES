@@ -104,7 +104,7 @@ export function taslakOku(anahtar: string, simdi = Date.now()): KmTaslak | null 
   }
 }
 
-function taslakYaz(anahtar: string, d: FormVerisi | null, c = -1): void {
+export function taslakYaz(anahtar: string, d: FormVerisi | null, c = -1): void {
   try {
     if (d === null) localStorage.removeItem(TASLAK_ONEKI + anahtar);
     else localStorage.setItem(TASLAK_ONEKI + anahtar, JSON.stringify({ t: Date.now(), d, c }));

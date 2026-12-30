@@ -37,7 +37,6 @@ describe('Arşivlik kayıt', () => {
 });
 
 const suzgec = (ad: string) => screen.findByRole('button', { name: ad });
-const kayitSayisi = (n: number) => screen.findByText(`${String(n)} kayıt`);
 
 describe('Listenin Arşiv süzgeci', () => {
   const NCR = [
@@ -48,30 +47,31 @@ describe('Listenin Arşiv süzgeci', () => {
   it('arşivlik kayıt yalnız Arşiv\'dedir; öteki süzgeçlerde ve sayıda yoktur, hiçbir şey yazılmaz', async () => {
     const { yazmalar } = kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR });
     expect(await screen.findByText('ORN-NCR-1')).toBeTruthy();
-    fireEvent.click(await suzgec('Tüm durumlar'));
-    await kayitSayisi(2);
+    expect(screen.queryByText('ORN-NCR-2')).toBeNull();
+    fireEvent.click(await suzgec('Kapalı 1'));
+    expect(await screen.findByText('ORN-NCR-2')).toBeTruthy();
     expect(screen.queryByText('ORN-NCR-3')).toBeNull();
-    fireEvent.click(await suzgec('Arşiv'));
-    await kayitSayisi(1);
-    expect(screen.getByText('ORN-NCR-3')).toBeTruthy();
+    fireEvent.click(await suzgec('Arşiv 1'));
+    expect(await screen.findByText('ORN-NCR-3')).toBeTruthy();
+    expect(screen.queryByText('ORN-NCR-2')).toBeNull();
     expect(kayitYazmalari(yazmalar, 'ncr')).toEqual([]);
   });
 
   it('arama boşsa arşivdeki eşleşmeyi söyler ve açar', async () => {
     kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR });
     await screen.findByText('ORN-NCR-1');
-    fireEvent.change(screen.getByPlaceholderText(/NCR, parça, lot/), { target: { value: 'ORN-NCR-3' } });
+    fireEvent.change(screen.getByPlaceholderText(/No, parça, lot/), { target: { value: 'ORN-NCR-3' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Arşiv içinde 1 kayıt' }));
     expect(await screen.findByText('ORN-NCR-3')).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText(/NCR, parça, lot/), { target: { value: 'ORN-YOK' } });
-    await kayitSayisi(0);
-    expect(screen.queryByRole('button', { name: /Arşiv içinde/ })).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(/No, parça, lot/), { target: { value: 'ORN-YOK' } });
+    await screen.findByText('“ORN-YOK” için Arşiv süzgecinde kayıt yok.');
+    expect(screen.queryByRole('button', { name: /içinde/ })).toBeNull();
   });
 
   it('arşivlik kayıt yoksa süzgeç çizilmez', async () => {
     kmAc('uygunsuzluklar', MUAYENECI, { ncr: NCR.slice(0, 2) });
     await screen.findByText('ORN-NCR-1');
-    expect(screen.queryByRole('button', { name: 'Arşiv' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Arşiv/ })).toBeNull();
   });
 
   it.each([

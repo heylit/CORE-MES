@@ -106,7 +106,7 @@ test('DÖF ve hatalı parça: sayfa açıkken kayıt açılır ve öteki kayda g
       await dokun(page, `ORN ${ad} ${x}`);
       const pencere = page.getByRole('dialog').filter({ hasText: `ORN-${no}-${ek}-${x}` });
       await expect(pencere).toBeVisible();
-      await pencere.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+      await pencere.getByRole('button', { name: ad === 'NCR' ? 'Kapat' : 'Vazgeç', exact: true }).first().click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
   }
