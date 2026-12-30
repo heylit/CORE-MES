@@ -23,7 +23,8 @@ const EKSI_KALAN = 'İşin eksik yazılmış parçası, bu parça işin istasyon
 
 function VerPenceresi({ artan, kapat }: { artan: Artan; kapat: () => void }) {
   const statuAdi = useStatuAdi();
-  const isler = useQuery({ queryKey: anahtarlar.ayrinti('artan-hedefler', artan.eskiEmirId), queryFn: () => api.get<ArtanHedefleriCevabi>(`/stok/artan-parcalar/hedefler?eskiEmirId=${String(artan.eskiEmirId)}`) });
+  const sorgu = `eskiEmirId=${String(artan.eskiEmirId)}&statuId=${String(artan.statuId)}${artan.partiId === null ? '' : `&partiId=${String(artan.partiId)}`}`;
+  const isler = useQuery({ queryKey: anahtarlar.liste('artan-hedefler', { sorgu }), queryFn: () => api.get<ArtanHedefleriCevabi>(`/stok/artan-parcalar/hedefler?${sorgu}`) });
   const [emirId, emirYaz] = useState<number | null>(null);
   const [miktar, miktarYaz] = useState(miktarMetni(artan.miktar).replace(/\./g, ''));
   const [verildi, verildiYaz] = useState<string | null>(null);

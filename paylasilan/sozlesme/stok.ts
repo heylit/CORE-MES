@@ -2684,7 +2684,11 @@ export const artanParcalarCevabi = z.object({
   })),
 });
 export type ArtanParcalarCevabi = z.output<typeof artanParcalarCevabi>;
-export const artanHedefleriSorgusu = z.object({ eskiEmirId: z.coerce.number().int().positive() });
+// statuId, partiId: verilecek satırın hâli ve lotu; verilmezse yalnız iki işin rota revizyonu karşılaştırılır.
+export const artanHedefleriSorgusu = z.object({
+  eskiEmirId: z.coerce.number().int().positive(), statuId: z.coerce.number().int().positive().optional(), partiId: z.coerce.number().int().positive().optional(),
+});
+export type ArtanHedefleriIstegi = z.output<typeof artanHedefleriSorgusu>;
 // Aynı ürünün açık işleri; engel: parça bu işe verilemiyorsa nedeni.
 export const artanHedefleriCevabi = z.object({
   isler: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string(), adet: z.number().int(), engel: z.string().nullable() })),

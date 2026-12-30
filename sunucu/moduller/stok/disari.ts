@@ -986,6 +986,9 @@ export { emrinHazirlananLotuVar, sahipsizUretimLotlari } from './servis/uretim-l
 export { artanIhtiyacParcalari } from './servis/artan-ihtiyac.ts';
 // 5459: işin harcadığı müşteri malının sahipleri (emir -> firmalar); müşteri malı harcamamış iş haritada yoktur.
 export { uretimlerinSahipleri } from './servis/parti-sahibi.ts';
+// 5546: rota uygulanırken başka işten verilmiş parçanın adımları ve karşılığı kalmayan onay isteği. Yetki denetlemez.
+export { rotasiUygulananIsinIstekleri } from './servis/artan-istegi.ts';
+export { verilmisParcaliAdimlar } from './servis/beklenen-hal.ts';
 
 // 4705: operatörün iş panosu (Arkon). İstasyonların iş malzemeleri, onlara yoldaki teslimler ve emirlerin
 // istasyonlardan çıkanı; sorgu sayısı emirle büyümez (taşınanın statü çözücüsü dışında). Yetki (stok.istek) ve iş merkezi kapsamı denetlenmez, çağıran korur.

@@ -45,12 +45,13 @@ export const artanHareketleri = (db: Db, malzemeIdler: readonly number[]): Promi
 // Kullanılabilir hâlli satırlar; malzeme verilmezse bütün malzemeler. serbest: yoldaki teslim düşülmüş. Yolda, fasonda, sevk kutusunda ve hurda alanında
 // duran parça verilemez. ortulenler: lotsuz serbest satırda bir emrin eksisinin gizlediği parça; satır onunla okunur, bakiyesi sıfırsa da gelir.
 export interface OrtulenParca { malzemeId: number; konumId: number; statuId: number; miktar: string }
-export interface ArtanSatirHam extends ArtanYeri { konumKod: string; konumTuru: string; lotNo: string | null; uretimLotuId: number | null; partiEmriId: number | null; serbest: string }
+export interface ArtanSatirHam extends ArtanYeri { konumKod: string; konumTuru: string; lotNo: string | null; uretimLotuId: number | null; lotRevizyonu: number | null; partiEmriId: number | null; serbest: string }
 export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null, ortulenler: readonly OrtulenParca[] = []): Promise<ArtanSatirHam[]> =>
   db.sorgu(
     `SELECT x.* FROM (
        SELECT b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTuru", b.parti_id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "partiEmriId",
               (SELECT r.id FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL) AS "uretimLotuId",
+              (SELECT r.rota_revizyonu_id FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL) AS "lotRevizyonu",
               b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", b.ilk_giris, b.id,
               (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                     AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id = b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
@@ -63,6 +64,10 @@ export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null, or
          JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id WHERE b.miktar > 0) x
       WHERE x.serbest::numeric > 0 ORDER BY x."malzemeId", x."statuId", x.ilk_giris, x.id`,
     [malzemeIdler === null ? null : [...malzemeIdler], ortulenler.map((o) => o.malzemeId), ortulenler.map((o) => o.konumId), ortulenler.map((o) => o.statuId), ortulenler.map((o) => o.miktar)]);
+// Satırın lotu; işin kendi adına açılmamış ya da olmayan kartta ikisi de boştur.
+export const partininLotu = async (db: Db, partiId: number): Promise<{ partiEmriId: number | null; lotRevizyonu: number | null }> => await db.tek<{ partiEmriId: number | null; lotRevizyonu: number | null }>(
+  `SELECT p.uretim_emri_id AS "partiEmriId", r.rota_revizyonu_id AS "lotRevizyonu"
+     FROM stok_parti p LEFT JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL WHERE p.id = $1`, [partiId]) ?? { partiEmriId: null, lotRevizyonu: null };
 // Hâlli parçası lotsuz eksiye düşmüş malzemeler: artan yalnız bunlarda gizlenebilir.
 export const halliEksiliMalzemeler = async (db: Db): Promise<number[]> => (await db.sorgu<{ m: number }>(
   'SELECT DISTINCT malzeme_id AS m FROM stok_hareketi WHERE onayli_eksi AND parti_id IS NULL AND kaynak_statu_id IS NOT NULL ORDER BY 1')).map((x) => x.m);
@@ -83,6 +88,17 @@ export const artanDevriBul = (db: Db, id: number): Promise<DevirHam | null> => d
 // Geri alınmamış devirler, en yenisi önce.
 export const sonArtanDevirleri = (db: Db, adet: number): Promise<DevirHam[]> => db.sorgu(
   `${DEVIR_SECIMI} WHERE v.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id) ORDER BY v.id DESC LIMIT $1`, [adet]);
+
+// Başka işten verilmiş, geri alınmamış parçanın hâlleri: artan devri ve numaralı lotun bağlanması. Tüketilen de sayılır: sayımı geri alınırsa parça o
+// hâle döner.
+export const verilmisParcaHalleri = async (db: Db, uretimEmriId: number): Promise<number[]> => (await db.sorgu<{ s: number }>(
+  `SELECT v.statu_id AS s FROM stok_artan_devri v
+    WHERE v.yeni_emir_id = $1 AND v.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id)
+   UNION
+   SELECT h.hedef_statu_id FROM stok_parti q JOIN stok_uretim_lotu_soyu y ON y.alt_refakat_partisi_id = q.refakat_partisi_id AND y.tur = 'devir'
+     JOIN stok_parti p ON p.refakat_partisi_id = y.ust_refakat_partisi_id JOIN stok_hareketi h ON h.parti_id = p.id AND h.hedef_parti_id = q.id
+    WHERE q.uretim_emri_id = $1 AND p.uretim_emri_id IS DISTINCT FROM $1 AND h.hedef_statu_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId])).map((x) => x.s);
 
 // Onay isteği iş, malzeme ve operasyon başına bir kez açıktır; açık olan varsa null döner.
 export interface ArtanIstegiHam { id: number; uretimEmriId: number; malzemeId: number; statuId: number; zaman: string }

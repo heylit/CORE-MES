@@ -8,6 +8,7 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
 import { besleyenIsler, bilesenIkameleri, bolunmeAilesi, emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, hataliKolKararlari, kapananAileler, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { beklemiyorIletisi } from '../artan-kurallar.ts';
 import { payKalemleri } from '../hatali-pay-kurallar.ts';
 import { binde, bindenMetin, iptalKartIletisi, istekListeEngeli, lotlariSec, planaSayilirMi } from '../kurallar.ts';
 import { UYGUNSUZLUK_KAPANDI } from '../red-paylari-kurallar.ts';
@@ -1394,7 +1395,7 @@ export async function lotuEmreBagla(db: Db, kisiId: number, lotId: number, hedef
     ?? hedefDevirEngeli(d.lot, { acik: hedefDurum !== undefined && ACIK_DURUMLAR.includes(hedefDurum), urunMalzemeNo: hedef.malzemeNo, rotaRevizyonuId: hedef.kaynakRotaRevizyonId, mamulRevizyonu: hedefRev });
   if (engel !== null) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'uretimEmriId');
   const haller = new Set(d.lot.stok.flatMap((s) => s.satirlar.filter((b) => b.miktar > 0n && b.statuId !== null).map((b) => b.statuId!)));
-  for (const statuId of haller) if (!await rotasindaMi(db, hedefId, hedef.malzemeNo!, statuId)) throw cakisma(`${d.ham.lotNo}: ${hedef.emirNo} bu operasyondan çıkan parçayı beklemiyor.`);
+  for (const statuId of haller) if (!await rotasindaMi(db, hedefId, statuId)) throw cakisma(`${d.ham.lotNo}: ${beklemiyorIletisi(hedef.emirNo)}`);
   if (!artanVerebilir && (await kapananAileler(db, [d.ham.uretimEmriId])).length > 0) throw yetkiYok(`${d.ham.lotNo}: lot bitmiş işten arttı; Planlama onayı gerekir.`);
   const mal = await artaniSahibininIsineVer(db, d.ham.uretimEmriId, hedefId);
   const ek = sonrakiEk(kok, 'bolme');

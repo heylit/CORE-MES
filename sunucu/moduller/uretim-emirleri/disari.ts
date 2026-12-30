@@ -1054,6 +1054,9 @@ export {
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
+// 5546: rota uygulanırken başka işten verilmiş parça hâlini korur, karşılığı kalmayan onay isteği kapanır.
+export const verilmisParcaOkuyucusu = (o: isEmri.VerilmisParcaOkuyucusu | null): void => { isEmri.verilmisParcaOkuyucusuKaydet(o); };
+export const rotaUygulandiDinleyicisi = (d: isEmri.RotaUygulandiDinleyicisi | null): void => { isEmri.rotaUygulandiDinleyicisiKaydet(d); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
 // Ekrana dökülen hâli: kalite kararı bekleyen rework ve tekrar adımı yoktur (5453).

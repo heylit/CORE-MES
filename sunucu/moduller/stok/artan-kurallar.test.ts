@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { artanDevirEngeli, artanDokumu, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, durandanArtan, type ArtanDevri, type ArtanHareketi, type DevirIsi } from './artan-kurallar.ts';
+import { artanDevirEngeli, artanDokumu, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, durandanArtan, type ArtanDevri, type ArtanHareketi, type DevirIsi, type VerilecekHal } from './artan-kurallar.ts';
 
 // 4985: A (1) ve C (3) kapalı, B (2) açık iş; C, A'dan önce kapandı. Satır adı "yer:operasyon".
 const [A, B, C] = [1, 2, 3];
@@ -82,7 +82,7 @@ describe('4985 bitmiş işten artan parça', () => {
 describe('4985 artan parçayı başka işe verme kuralları', () => {
   const is: DevirIsi = { emirNo: 'ORN-1', acik: true, ustKayit: false, malzemeNo: 7, rotaRevizyonuId: 3, revizyon: 'A' };
   test('K7: aynı ürün, rota ve çizim revizyonunda verilir; bilinmeyen eşit sayılmaz, çizimi olmayan üründe aranmaz', () => {
-    const engel = (yeni: Partial<DevirIsi>, eski: Partial<DevirIsi> = {}) => artanDevirEngeli({ ...is, emirNo: 'ORN-0', acik: false, ...eski }, { ...is, ...yeni });
+    const engel = (yeni: Partial<DevirIsi>, eski: Partial<DevirIsi> = {}) => artanDevirEngeli({ ...is, emirNo: 'ORN-0', acik: false, ...eski }, { ...is, ...yeni }, null);
     assert.equal(engel({}), null);
     assert.equal(engel({ revizyon: CIZIMSIZ }, { revizyon: CIZIMSIZ }), null);
     assert.equal(engel({ acik: false }), 'ORN-1 açık değil.');
@@ -95,6 +95,17 @@ describe('4985 artan parçayı başka işe verme kuralları', () => {
     assert.equal(engel({ revizyon: null }, { revizyon: null }), 'ORN-0 işinin çizim revizyonu bilinmiyor.');
     assert.equal(engel({ revizyon: 'B' }), 'Çizim revizyonu farklı.');
     assert.equal(engel({ revizyon: CIZIMSIZ }), 'Çizim revizyonu farklı.');
+  });
+  test('5546: hâli bilinen parçada iki işin revizyonu değil hâl aranır; numaralı lotta lotun revizyonu da aranır', () => {
+    const engel = (hal: VerilecekHal, yeni: Partial<DevirIsi> = {}, eski: Partial<DevirIsi> = {}) => artanDevirEngeli({ ...is, emirNo: 'ORN-0', acik: false, ...eski }, { ...is, ...yeni }, hal);
+    assert.equal(engel({ bekliyor: true }, {}, { rotaRevizyonuId: 4 }), null);
+    assert.equal(engel({ bekliyor: false }), 'ORN-1 bu operasyondan çıkan parçayı beklemiyor.');
+    assert.equal(engel({ bekliyor: true, lotRevizyonu: 3 }, {}, { rotaRevizyonuId: 4 }), null);
+    assert.equal(engel({ bekliyor: true, lotRevizyonu: 4 }, {}, { rotaRevizyonuId: 3 }), 'Rota revizyonu farklı.');
+    assert.equal(engel({ bekliyor: true, lotRevizyonu: null }), 'Lotun rota revizyonu bilinmiyor.');
+    assert.equal(engel({ bekliyor: false, lotRevizyonu: 3 }), 'ORN-1 bu operasyondan çıkan parçayı beklemiyor.');
+    assert.equal(engel({ bekliyor: true }, { rotaRevizyonuId: null }), 'Rota revizyonu bilinmiyor.');
+    assert.equal(engel({ bekliyor: true }, { revizyon: 'B' }), 'Çizim revizyonu farklı.');
   });
   test('K3, K31: ayrılanı kalmamış işe gelen parçanın eksiyi karşılayan kısmı ayrılmaz', () => {
     const f = (miktar: bigint, ayrilan: bigint, pay: bigint, eksi: bigint) => devirdeAyrilacak(miktar, { ayrilan, pay, eksi });

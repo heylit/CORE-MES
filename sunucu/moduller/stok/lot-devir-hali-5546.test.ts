@@ -82,4 +82,20 @@ describe('numaralı lot yalnız hâlini bekleyen işe verilir (5546)', { timeout
     assert.deepEqual([[baglama.durum, baglama.govde.mesaj], [verme.durum, verme.govde.mesaj]], [beklenen, beklenen]);
     assert.deepEqual(await durum(k.ham), once);
   });
+  test('R6: lotla parça almış, OP 10\'u saymamış iş güncellenir; parça hâlini korur, OP 20 eksisiz sayılır', async () => {
+    const { k, lot, hedef } = await artanLot({ guncel: true, ikinciAdim: false });
+    const c = await t.istek<{ yeni: { id: number } }>('yonetici', 'POST', `/stok/uretim-lotlari/${String(lot)}/emre-bagla`, { uretimEmriId: hedef.id });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const u = await t.uygula(hedef.id);
+    assert.equal(u.durum, 200, JSON.stringify(u.govde));
+    assert.deepEqual(await t.adimRevizyonlari(hedef.id), { 10: 'A', 20: null, 30: null });
+    const ie = (await t.o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [hedef.id]))!.id;
+    await t.makineVer(hedef.id, true);
+    await t.yolla((db) => emirBaslat(db, t.kim('operator'), hedef.id, undefined, undefined, ie, { refakatPartisiId: c.govde.yeni.id, gerekce: null }));
+    const say = (adet: number) => t.yolla((db) => emirSayim(db, t.kim('operator'), hedef.id, { tur: 'saglam', adet, refakatPartisiId: c.govde.yeni.id }, { isEmriId: ie }));
+    await say(1);
+    await t.tx((db) => kararliSayimiSonuclandir(db, t.yonetici(), hedef.id, 'onay'));
+    await say(8);
+    assert.deepEqual(await t.haller(k.ham), { 'Adım 20/B': 45 });
+  });
 });

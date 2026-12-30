@@ -259,6 +259,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('malzeme kartı basımı (Etiket Merkezi) -> hazırlık listesi (4711)', uretimEmirleri.emirMalzemeKartiCozucusu, etiketMerkezi.emirlerinMalzemeKartlari),
     bag('fason sipariş tedarikçisi (satın alma) -> Üretim akışı', uretimEmirleri.fasonSiparisCozucusu, fasonSiparisTedarikcileri),
     bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),
+    bag('verilmiş artan parça (stok) -> rota uygulama', uretimEmirleri.verilmisParcaOkuyucusu, stok.verilmisParcaliAdimlar),
+    bag('rota uygulandı -> artan parça onay isteği (stok)', uretimEmirleri.rotaUygulandiDinleyicisi, stok.rotasiUygulananIsinIstekleri),
     bag('ölçü aleti (rota adımı, kalibrasyon) -> hazırlık uyarısı', uretimEmirleri.olcuAletiHazirlikCozucusu, isEmriOlcuAletiHazirliklari),
     bag('girdi stoğu -> hazırlık uyarısı', uretimEmirleri.malzemeHazirlikCozucusu, stok.isEmriMalzemeHazirliklari),
     bag('takım ömrü -> hazırlık uyarısı', uretimEmirleri.takimHazirlikCozucusu, cncKurulum.isEmriTakimHazirliklari),

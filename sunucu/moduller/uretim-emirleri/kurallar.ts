@@ -1444,13 +1444,13 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
 export const yeniAdimOndeIletisi = (oplar: readonly number[]): string =>
   `${oplar.map((o) => `OP ${String(o)}`).join(', ')} başlamış ya da bitmiş adımların önüne düşüyor; emre eklenmedi. Bu emirde adım ancak başlamamış adımların arasına ya da sona eklenebilir.`;
 
-// Statü rota revizyonunundur: rota emre yeniden uygulanınca parçası girilmiş adım, parçasının durduğu eski revizyonu taşır (ilk yazılan kalır).
+// Statü rota revizyonunundur: rota emre yeniden uygulanınca parçası girilmiş ya da başka işten verilmiş adım, parçasının durduğu eski revizyonu taşır (ilk yazılan kalır).
 // Parçası girilmemiş adım yeni rotanın hâlinden okunur; yeni rotada yeri olmayan başlamış adımın hâli yalnız eski revizyondadır.
 export function statuRevizyonlari(
-  adimlar: readonly { id: number; baslamis: boolean; rotadaVar: boolean; girilen: number; statuRevizyonId: number | null }[], eskiRevizyonId: number,
+  adimlar: readonly { id: number; baslamis: boolean; rotadaVar: boolean; girilen: number; verilmis?: boolean; statuRevizyonId: number | null }[], eskiRevizyonId: number,
 ): { id: number; revizyonId: number | null }[] {
   return adimlar.map((a) => ({
-    id: a.id, revizyonId: a.girilen > 0 || (a.baslamis && !a.rotadaVar) ? a.statuRevizyonId ?? eskiRevizyonId : null,
+    id: a.id, revizyonId: a.girilen > 0 || a.verilmis === true || (a.baslamis && !a.rotadaVar) ? a.statuRevizyonId ?? eskiRevizyonId : null,
   }));
 }
 
@@ -1465,6 +1465,15 @@ export function sonAdimDegisimi(
   if (a.sondu) return `OP ${String(a.opNo)}: ${parca} ürün olarak girdi, sonuna adım eklenemez. Emri bu rotayla bitirin.`;
   const cikanlar = cikan.length === 0 ? 'sonraki adım' : cikan.map((o) => `OP ${String(o)}`).join(', ');
   return `OP ${String(a.opNo)}: ${parca} sonraki adımı bekliyor, ${cikanlar} bu emirden çıkarılamaz. Emri bu rotayla bitirin.`;
+}
+
+// Başka işten bu işe verilmiş parça, adımın çıktısı olarak bekler; adım başlamamıştır ama parça onun hâlindedir. Adım rotadan çıkarsa ya da son adım
+// olursa parçayı bekleyen kalmaz.
+export function verilmisParcaIhlali(adimlar: readonly { opNo: number; cikar: boolean; son: boolean }[]): string | null {
+  const a = adimlar.find((x) => x.cikar || x.son);
+  if (a === undefined) return null;
+  const op = `OP ${String(a.opNo)}`;
+  return `${op}: başka işten bu operasyondan çıkmış parça verildi; ${a.cikar ? `${op} bu emirden çıkarılamaz` : `${op} son adım olamaz`}. Önce verilen parçayı geri alın ya da emri bu rotayla bitirin.`;
 }
 
 // Katılmış kolun parçası, emrin aynı operasyonundan sonraki adımda beklenir. Yeni rota o adımı değiştirirse ya da araya adım koyarsa kolun parçası
