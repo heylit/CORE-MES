@@ -129,7 +129,7 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
 
   // 5572: uygunsuzluğun kapandığını duyuran ileti yoktur; kabul edilmiş ama parçası kırmızı kalmış lotun paketi aralıkla okunur.
   const [okunanPaket, okunanPaketYaz] = useState<Is['pkg'] | null>(null);
-  const izlenen = kayit?.karar === 'Kabul' && o.state !== 'done' && oncekiLotKararlari(sonuc).length > 0 && (kayit.uyari !== undefined || yenidenSunumOku(o.pkg, kayitli) !== null) ? pkgId : null;
+  const izlenen = kayit?.karar === 'Kabul' && o.state !== 'done' && (kayit.uyari !== undefined || yenidenSunumOku(o.pkg, kayitli) !== null) ? pkgId : null;
   useEffect(() => {
     okunanPaketYaz(null);
     if (izlenen === null) return undefined;

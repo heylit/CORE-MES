@@ -430,6 +430,19 @@ export const araAdimKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{
 export const planlamaKoluVar = async (db: Db, emirId: number): Promise<boolean> =>
   (await db.tek(`SELECT 1 FROM uretim_emri k WHERE k.ust_emir_id = $1 AND k.durum <> 'iptal' AND k.birlestigi_emir_id IS NULL AND NOT ${HATALI_KOLU('k')} LIMIT 1`, [emirId])) !== null;
 
+// 5625: verilen emirlerden planlamanın bölmesiyle ayrılmış olanlar (hatalı parçanın kolu değil).
+export const planlamaKollari = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> =>
+  new Set(emirIdleri.length === 0 ? [] : (await db.sorgu<{ id: number }>(`SELECT k.id FROM uretim_emri k WHERE k.id = ANY($1::int[]) AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}`, [[...new Set(emirIdleri)]])).map((x) => x.id));
+// 5625: planlamanın bölmesiyle ayrılmış emrin üst emirleri, yakından uzağa. sinir: emre giden yoldaki en eski bölme anı; üstün ondan sonraki
+// kararı bu emrin parçasına ait değildir. Hatalı parçanın kolunda durur.
+export const planlamaUstleri = (db: Db, emirId: number): Promise<{ emirId: number; sinir: string }[]> =>
+  db.sorgu(
+    `WITH RECURSIVE y(id, ust, sinir, sira) AS (
+       SELECT k.id, k.ust_emir_id, k.acilma, 1 FROM uretim_emri k WHERE k.id = $1 AND k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')}
+       UNION ALL
+       SELECT k.id, k.ust_emir_id, LEAST(y.sinir, k.acilma), y.sira + 1 FROM y JOIN uretim_emri k ON k.id = y.ust WHERE k.ust_emir_id IS NOT NULL AND NOT ${HATALI_KOLU('k')})
+     SELECT y.ust AS "emirId", y.sinir::text AS sinir FROM y ORDER BY y.sira`, [emirId]);
+
 // 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
 export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
   kollar.length === 0 ? [] : (await db.sorgu<{ id: number }>(
