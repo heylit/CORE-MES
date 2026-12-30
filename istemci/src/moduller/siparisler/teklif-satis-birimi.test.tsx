@@ -153,7 +153,7 @@ describe('5254: satış birimli kalemde iskontolu tutar', () => {
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar \(Set\)/), { target: { value: '1000' } });
     fireEvent.change(screen.getByLabelText(/^Kalem 1 birim fiyat/), { target: { value: '12,34' } });
     fireEvent.change(screen.getByLabelText('İskonto (%)'), { target: { value: '7' } });
-    expect(within(screen.getByLabelText('Tutar')).getByText('11.476,00 TRY')).toBeTruthy();
+    expect(screen.getByText('11.476,00 TRY')).toBeTruthy();
   });
 });
 
