@@ -627,6 +627,39 @@ describe('Sevkiyat işleri: yeni iş', () => {
     });
   });
 
+  it('5681: sevk formu düğmesi giden ve adedi belli satırdadır; gelen, malsız, sevke gönderilmemiş ve adetsiz satırda yoktur', async () => {
+    const ac_ = vi.spyOn(window, 'open').mockReturnValue(null);
+    const cikan = { zaman: `${BUGUN}T08:00:00+03:00`, kisiAd: 'Deneme Depocu', kabulAdet: null };
+    sunucuKur(OKUYUCU, [HAZIR, ARACTA, DONUS, CIKACAK,
+      satir({ ...ARACTA, anahtar: 'kalem:71', kalemId: 71, emirNo: 'DENEME-UE-71', kaynak: 'elle', elleTuru: 'evrak' }),
+      satir({ ...ARACTA, anahtar: 'kalem:72', kalemId: 72, emirNo: 'DENEME-UE-72', adet: null }),
+      satir({ ...ARACTA, anahtar: 'kalem:73', kalemId: 73, emirNo: 'DENEME-UE-73', adet: null, depo: cikan })]);
+    await ac();
+    const dugme = (no: string) => within(sat(no)).queryByRole('button', { name: /: sevk formu PDF$/ });
+    expect(['11', '13', '14', '15', '71', '72', '73'].filter((n) => dugme(`DENEME-UE-${n}`) !== null)).toEqual(['13', '15', '73']);
+    expect([dugme('DENEME-UE-15')!.title, dugme('DENEME-UE-73')!.title]).toEqual(['Sevk formu PDF; depo çıkışına kadar taslak basılır', 'Sevk formu PDF']);
+    fireEvent.click(dugme('DENEME-UE-15')!);
+    expect(ac_.mock.calls).toEqual([['/api/sevkiyat/sevk-formu?kalemler=42', '_blank', 'noopener']]);
+    ac_.mockRestore();
+  });
+
+  it('5681: seçilen işlerin formu tek istekte açılır, formu olmayan atlanır ve söylenir; depocu da seçebilir', async () => {
+    const ac_ = vi.spyOn(window, 'open').mockReturnValue(null);
+    sunucuKur(DEPOCU);
+    await ac();
+    const bas = () => { fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Sevk formu' })); };
+    fireEvent.click(within(sat('DENEME-UE-14')).getByRole('checkbox'));
+    expect(within(screen.getByRole('toolbar')).queryByRole('button', { name: 'Sevke gönder' })).toBeNull();
+    bas();
+    expect(ac_).not.toHaveBeenCalled();
+    for (const no of ['DENEME-UE-13', 'DENEME-UE-15']) fireEvent.click(within(sat(no)).getByRole('checkbox'));
+    bas();
+    expect(ac_).toHaveBeenCalledTimes(1);
+    expect(new URL(String(ac_.mock.calls[0]![0]), 'http://x').searchParams.get('kalemler')!.split(',').sort()).toEqual(['41', '42']);
+    expect((await screen.findAllByText(/^1 iş atlandı:/)).length).toBeGreaterThan(0);
+    ac_.mockRestore();
+  });
+
   it('"Yeni iş" çizgilidir; sayfanın birincili işin satırındaki sıradaki adımdır (2155-9 a)', async () => {
     sunucuKur(SEVKIYATCI, [HAZIR]);
     await ac();

@@ -3,6 +3,7 @@
 // (3348 a), depo çıkışı ya da kabulü yapar ve stok orada oynar.
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { SEVK_FORMU_KALEM_EN_COK } from '#paylasilan/sevkiyat-is.ts';
 import type { SevkiyatIsi, Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
 import {
   Dugme, DurumKutusu, FazlaRozeti, FiltreCipleri, Menu, OnayPenceresi, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, useIzgaraListesi, type MenuOgesi, type Sutun,
@@ -24,7 +25,7 @@ import { HaritaVeAraclar, type PanelSecimi } from './HaritaVeAraclar.tsx';
 import { IsAyrintisi } from './IsAyrintisi.tsx';
 import {
   adayMi, adimAdi, bitti, cipSayisi, cipte, durumRozeti, geciktiMi, guneAlGovdesi, gunAdi, gunNotu, gunu, ilgiliNo, isBasligi, isleriSirala, isTuru, KAYNAK, kilogramMetni, malsizMi, miktarOlcu,
-  noktasiz, paletMetni, parcaAdi, parcaStatusu, saatAraligi, serbestKapaliNedeni, tasimaAdi, tasimaSecilir, yeriIsaretlenecek, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
+  noktasiz, paletMetni, parcaAdi, parcaStatusu, saatAraligi, serbestKapaliNedeni, sevkFormuVar, sevkFormuYolu, tasimaAdi, tasimaSecilir, yeriIsaretlenecek, YER_ADI, YON_ADLARI, YON_SIMGESI, type GunCipi,
 } from './isler.ts';
 import { listeRozeti, useEksikListeler } from './kontrol-listesi.ts';
 import { DONEMLER, donemAraligi, uzunTarih, type Donem } from './donem.ts';
@@ -182,6 +183,12 @@ export function SevkiyatIsleri() {
     if (r.is === null) return;
     aractanAl.mutate({ isId: r.is.id, tarih: r.is.tarih }, { onSuccess: () => { bildir('tamam', `${isBasligi(r)} araçtan alındı; araç bekliyor.`); }, onError: (h) => { hata(h, 'Araçtan alınamadı'); } });
   };
+  const formAc = (secilen: readonly SevkiyatIsi[]) => {
+    const uygun = secilen.filter(sevkFormuVar), atlanan = secilen.length - uygun.length;
+    if (uygun.length > SEVK_FORMU_KALEM_EN_COK) { bildir('hata', `Tek seferde en çok ${String(SEVK_FORMU_KALEM_EN_COK)} iş basılır; ${String(uygun.length)} iş seçili.`); return; }
+    if (atlanan > 0) bildir(uygun.length === 0 ? 'hata' : 'uyari', `${String(atlanan)} iş atlandı: gelen, malsız, sevke gönderilmemiş ya da adedi belli olmayan işin sevk formu olmaz.`);
+    if (uygun.length > 0) window.open(sevkFormuYolu(uygun.map((r) => r.kalemId)), '_blank', 'noopener');
+  };
   const verilir = (r: SevkiyatIsi) => yetki.planYaz && aracaVerilmez(r, yetki.isYaz) === null;
 
   // Satırda sıradaki tek iş düğmesi; seyrek işler menüdedir.
@@ -228,8 +235,17 @@ export function SevkiyatIsleri() {
     return l;
   }
   const eylem = (r: SevkiyatIsi) => {
-    const ana = anaEylem(r), ogeler = digerEylemler(r);
-    return ana === null && ogeler.length === 0 ? null : <span className="tc-si-eylem">{ana}{ogeler.length > 0 && <Menu etiket={`${isBasligi(r)}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={ogeler} />}</span>;
+    const ana = anaEylem(r), ogeler = digerEylemler(r), form = sevkFormuVar(r);
+    if (ana === null && ogeler.length === 0 && !form) return null;
+    return (
+      <span className="tc-si-eylem">
+        {ana}
+        <span className="tc-si-eylem-simge">
+          {form && <Dugme className="tc-si-pdf" simge="file" aria-label={`${isBasligi(r)}: sevk formu PDF`} title={r.depo?.zaman == null ? 'Sevk formu PDF; depo çıkışına kadar taslak basılır' : 'Sevk formu PDF'} onClick={() => { formAc([r]); }} />}
+          {ogeler.length > 0 && <Menu etiket={`${isBasligi(r)}: diğer işlemler`} ipucu="Diğer işlemler" ogeler={ogeler} />}
+        </span>
+      </span>
+    );
   };
 
   const isteyen = (r: SevkiyatIsi) => (r.sonYazan === null ? null : r.sonYazan.kisiAd ?? YER_ADI[r.sonYazan.yer]);
@@ -314,10 +330,13 @@ export function SevkiyatIsleri() {
           acikSatir={{ acik, degistir: (a) => { acikYaz((o) => { const k = new Set(o); if (!k.delete(a)) k.add(a); return k; }); } }}
           bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : cip === 'geciken' ? 'Geciken iş yok.' : cip === 'hepsi' ? 'Bu dönemde iş yok.' : cip === 'yarin' ? 'Yarın için iş yok.' : 'Bugün için iş yok.'}
           {...(izgara.suzuluyor ? { bosEylem: <Dugme onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> } : {})}
-          {...(topluBirakir || yetki.planYaz ? { toplu: { buyukSecim: true, tumunuSec: true, eylemler: [
+          {...(topluBirakir || yetki.planYaz || cikisYapar ? { toplu: { buyukSecim: true, tumunuSec: true, eylemler: [
             ...(yetki.planYaz ? [{ anahtar: 'araca', baslik: 'Araca ver', simge: 'truck' as const, ton: 'birincil' as const, yap: (s: readonly SevkiyatIsi[]) => { verilecekYaz(s); } }] : []),
-            { anahtar: 'gonder', baslik: 'Sevke gönder', simge: 'route' as const, ...(yetki.planYaz ? {} : { ton: 'birincil' as const }), yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'biz'); } },
-            { anahtar: 'firma', baslik: 'Firma taşır', simge: 'minus' as const, yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'firma'); } },
+            ...(topluBirakir || yetki.planYaz ? [
+              { anahtar: 'gonder', baslik: 'Sevke gönder', simge: 'route' as const, ...(yetki.planYaz ? {} : { ton: 'birincil' as const }), yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'biz'); } },
+              { anahtar: 'firma', baslik: 'Firma taşır', simge: 'minus' as const, yap: (s: readonly SevkiyatIsi[]) => { topluBirak(s, 'firma'); } },
+            ] : []),
+            { anahtar: 'sevk-formu', baslik: 'Sevk formu', simge: 'file' as const, yap: formAc },
           ] } } : {})}
           arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'sevkiyat-isleri' }, gorunum: { ...izgara.gorunum, gruplar: [
             { anahtar: 'gun', baslik: 'Güne göre', yol: (r) => [gunu(r) ?? ''], grupBasligi: ([g]) => (g ? `${uzunTarih(g)}${gunAdi(g, bugun).includes('.') ? '' : ` (${gunAdi(g, bugun).toLocaleLowerCase('tr-TR')})`}` : 'Tarihsiz') },

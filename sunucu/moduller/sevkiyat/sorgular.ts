@@ -1452,6 +1452,12 @@ export function kalemlerGetir(db: Db, idler: readonly number[]): Promise<KalemSa
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu<KalemSatiri>(`SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI} WHERE b.id = ANY($1::int[]) ORDER BY b.id`, [[...new Set(idler)]]);
 }
+// 5681: sevk formu basılabilecek kalemler; listeden kaldırılan ve işi iptal edilen kalem dönmez.
+export function gecerliKalemler(db: Db, idler: readonly number[]): Promise<KalemSatiri[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu<KalemSatiri>(
+    `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI} WHERE b.id = ANY($1::int[]) AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL) ORDER BY b.id`, [[...new Set(idler)]]);
+}
 // Gidişlerin dönüşleri (bağlı anahtar için).
 export function donusleri(db: Db, gidisIdleri: readonly number[]): Promise<{ id: number; gidisId: number }[]> {
   if (gidisIdleri.length === 0) return Promise.resolve([]);

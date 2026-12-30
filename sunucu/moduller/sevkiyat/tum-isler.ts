@@ -147,7 +147,7 @@ const dagitimUyarisi = (k: Pick<KalemSatiri, 'kaynak' | 'uretimEmriId' | 'adet' 
 };
 
 // Kalemin satırı; fason adımının numarası ve adı açık fason listesinden.
-async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar?: readonly FasonIsEmri[]): Promise<TumIsSatiri[]> {
+export async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar?: readonly FasonIsEmri[]): Promise<TumIsSatiri[]> {
   if (kalemler.length === 0) return [];
   const hazir = await hazirliklar(db, kalemler);
   const donus = new Map((await sorgu.donusleri(db, kalemler.map((k) => k.id))).map((d) => [d.gidisId, d.id]));
