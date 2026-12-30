@@ -63,6 +63,9 @@ const yapanSutunu = <S,>(kisi: (s: S) => string | null): Sutun<S> => ({ anahtar:
 const yazi = <S,>(anahtar: string, baslik: string, oku: (s: S) => string | null | undefined, ek: Partial<Sutun<S>> = {}): Sutun<S> => ({
   anahtar, baslik, sirala: true, hucre: (s) => oku(s) ?? YOK, csv: (s) => oku(s) ?? '', ...ek,
 });
+// Numara ve kod eş aralıklı yazılır; boş hücrenin çizgisi ve telefondaki sütun adı düz yazı kalır.
+const kod = <S,>(anahtar: string, baslik: string, oku: (s: S) => string | null | undefined): Sutun<S> =>
+  yazi(anahtar, baslik, oku, { kirilmaz: true, hucre: (s) => { const x = oku(s); return x == null ? YOK : <span className="tc-km-gkk-mono">{x}</span>; } });
 
 // 3809: Bekleyen iki kaynağı tek tabloda gösterir. Fason satırının kimliği emir ve OP'dir; lotu ve sertifikası yoktur. Fason dönüşü
 // karantinada karar bekliyor olsa da hatalı lot kararı değildir: yalnız burada görünür.
@@ -88,16 +91,16 @@ const fasonunMali = (f: KmFasonGkkSatiri): Mal => ({
   parcaNo: f.parcaNo, olcu: f.olcu ?? null, emirNo: f.emirNo, musteriAdi: f.musteriAdi ?? null, projeKodu: f.projeKodu ?? null, firmaAdi: f.firmaAdi, irsaliyeNo: f.irsaliyeNo ?? null,
 });
 const parcaVeIsSutunlari = <S,>(m: (s: S) => Pick<Mal, 'parcaNo' | 'emirNo' | 'musteriAdi' | 'projeKodu' | 'firmaAdi'>, olcu: Sutun<S>[] = []): Sutun<S>[] => [
-  yazi('parca', 'Parça numarası', (s) => m(s).parcaNo, { mono: true, kirilmaz: true }),
+  kod('parca', 'Parça numarası', (s) => m(s).parcaNo),
   ...olcu,
-  yazi('emir', 'İş emri', (s) => m(s).emirNo, { mono: true, kirilmaz: true }),
+  kod('emir', 'İş emri', (s) => m(s).emirNo),
   yazi('musteri', 'Müşteri', (s) => m(s).musteriAdi, { kes: true }),
-  yazi('proje', 'Proje', (s) => m(s).projeKodu, { mono: true, kirilmaz: true }),
+  kod('proje', 'Proje', (s) => m(s).projeKodu),
   yazi('firma', 'Tedarikçi firma', (s) => m(s).firmaAdi, { kes: true }),
 ];
 const malSutunlari = <S,>(m: (s: S) => Mal, k: (s: S) => KmGirisKaydi | null): Sutun<S>[] => [
   ...parcaVeIsSutunlari(m, [yazi('olcu', 'Stok ölçüleri', (s) => m(s).olcu, { kirilmaz: true })]),
-  yazi('irsaliye', 'İrsaliye numarası', (s) => m(s).irsaliyeNo, { mono: true, kirilmaz: true }),
+  kod('irsaliye', 'İrsaliye numarası', (s) => m(s).irsaliyeNo),
   {
     anahtar: 'sertifika', baslik: 'Sertifika durumu', sirala: true,
     hucre: (s) => { const x = k(s); return x === null ? YOK : sertifikaHucresi(x); }, csv: (s) => { const x = k(s); return x === null ? '' : sertifikaCsv(x); },
@@ -121,7 +124,7 @@ const KAYIT_SUTUNLARI: Sutun<KmGirisKaydi>[] = [
     hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.gkkNo ?? YOK}</b><small>{GKK_TURU_ADI[k.gkkTuru]}</small></span>,
   },
   { anahtar: 'malzeme', baslik: 'Malzeme', sirala: true, kes: true, hucre: malzemeHucresi, csv: malzemeCsv },
-  yazi('lot', 'Lot', (k) => k.partiEtiketi, { mono: true, kirilmaz: true }),
+  kod('lot', 'Lot', (k) => k.partiEtiketi),
   {
     anahtar: 'malKabul', baslik: 'Mal kabul', kirilmaz: true, sirala: true, siraDegeri: (k) => k.zaman, csv: (k) => k.malKabulNo,
     hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.malKabulNo}</b><small>{zamanKisa(k.zaman)}</small></span>,
@@ -167,7 +170,7 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
       : malzemeHucresi(s.k)),
     csv: (s) => (s.tur === 'fason' ? [s.f.parcaNo, s.f.parcaAd, s.f.parcaHali && parcaStatusuMetni(s.f.parcaHali)].filter(Boolean).join(' ') : malzemeCsv(s.k)),
   },
-  yazi('lot', 'Lot', (s) => bekleyenKaydi(s)?.partiEtiketi, { mono: true, kirilmaz: true }),
+  kod('lot', 'Lot', (s) => bekleyenKaydi(s)?.partiEtiketi),
   ...talepSutunlari<BekleyenSatir>(bekleyenKaydi),
   {
     anahtar: 'bekleme', baslik: 'Bekleme', hizala: 'sag', kirilmaz: true, sirala: true, siraDegeri: (s) => beklemeGunu(bekleyenZamani(s)),
@@ -353,7 +356,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
         : sekme === 'bekleyen'
           ? (
             <Tablo
-              etiket="Bekleyen GKK" kip="kayit" kisa={kisaBekleyen} sutunlar={bekleyenSutunlari} satirlar={bekleyenIzgara.satirlar} satirAnahtari={bekleyenAnahtari}
+              etiket="Bekleyen GKK" kip="kayit" sikisik kisa={kisaBekleyen} sutunlar={bekleyenSutunlari} satirlar={bekleyenIzgara.satirlar} satirAnahtari={bekleyenAnahtari}
               izgara={bekleyenIzgara.izgara} siralama={bekleyenIzgara.siralama} siralamaDegistir={bekleyenIzgara.siralamaDegistir}
               satirSec={(x) => { if (x.tur === 'fason') fasonAcikYaz(x.f); else acikYaz(x.k.malKabulSatirId); }}
               yukleniyor={yukleniyor} bosMesaj={bosMesaj(bekleyenIzgara.suzuluyor, 'Bekleyen GKK yok')}
@@ -373,7 +376,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
             )
             : (
               <Tablo
-                etiket={sekme === 'karar' ? 'Karar bekleyen' : 'Yapılan GKK'} kip="kayit" kisa={kisaKaydi}
+                etiket={sekme === 'karar' ? 'Karar bekleyen' : 'Yapılan GKK'} kip="kayit" sikisik kisa={kisaKaydi}
                 sutunlar={kayitSutunlari} satirlar={kayitIzgara.satirlar} satirAnahtari={(k) => k.malKabulSatirId}
                 izgara={kayitIzgara.izgara} siralama={kayitIzgara.siralama} siralamaDegistir={kayitIzgara.siralamaDegistir}
                 satirSec={(k) => { acikYaz(k.malKabulSatirId); }}
