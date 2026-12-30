@@ -2425,7 +2425,7 @@ async function partilerinAldigi(db: Db, emirId: number, i: IsEmriSatiri): Promis
     const kol = await adimKolAkislari(id, ilk, tekilGirenOkumasi(db), await s.parcaKollariGetir(db, [id]));
     const kendisi = await adimdaAlinan(db, ilk);
     alinan += kendisi;
-    fark += kendisi + adediToplami(kol.ayrilan) - adediToplami(kol.getirilen) - satirlar.reduce((t, p) => t + p.adet, 0);
+    fark += kendisi + adediToplami(kol.ayrilan) - adediToplami(kol.getirilen) - dalBasiAdedi(satirlar.reduce((t, p) => t + p.adet, 0), i);
   }
   return { alinan, fark };
 }
@@ -2926,18 +2926,19 @@ const kolIcinYapilan = (partiler: readonly DogrudanAltParti[], ustIsEmirleri: re
 
 // UE-PB7: bu adımda emre katılmış kolların getirdiği sağlam. Hiç adım bitirmemiş kol parçalarını olduğu gibi getirir. Bu emirden bu
 // sırada bölünmüş kolun adedi önceki adımın sağlamından çıkmıştı; kol nerede katılmış olursa olsun düşer (4694: katılınca geri gelmez).
-async function birlesenGelen(db: Db, emirId: number, adim: { sira: number; opNo: number }, okuma = tekilGirenOkumasi(db)): Promise<number> {
+async function birlesenGelen(db: Db, emirId: number, adim: { sira: number; opNo: number; adetCarpani: number | null }, okuma = tekilGirenOkumasi(db)): Promise<number> {
   const { getirilen, ayrilan } = await birlesenAkisi(emirId, adim, okuma);
   return adediToplami(getirilen) - adediToplami(ayrilan);
 }
 // kol null: ayrılanın kolu burada aranmaz (hatalı parçanın kardeşi, parça sayan kol).
 interface KolAdedi { kol: number | null; adet: number }
 const adediToplami = (l: readonly KolAdedi[]): number => l.reduce((t, k) => t + k.adet, 0);
-async function birlesenAkisi(emirId: number, adim: { sira: number; opNo: number }, okuma: GirenOkumasi): Promise<{ getirilen: KolAdedi[]; ayrilan: KolAdedi[] }> {
+// Kolun adedi üründür, akış adımın adediyle yazılır.
+async function birlesenAkisi(emirId: number, adim: { sira: number; opNo: number; adetCarpani: number | null }, okuma: GirenOkumasi): Promise<{ getirilen: KolAdedi[]; ayrilan: KolAdedi[] }> {
   const kollar = (await okuma.birlesenKollar(emirId)).filter((k) => !k.parcaKolu);
   return {
-    getirilen: kollar.flatMap((k) => (k.birlesmeOpNo === adim.opNo ? [{ kol: k.id, adet: k.cikis ?? k.adet }] : [])),
-    ayrilan: kollar.flatMap((k) => (k.ustEmirId === emirId && k.bolunmeSira === adim.sira ? [{ kol: k.id, adet: k.adet }] : [])),
+    getirilen: kollar.flatMap((k) => (k.birlesmeOpNo === adim.opNo ? [{ kol: k.id, adet: k.cikis ?? dalBasiAdedi(k.adet, adim) }] : [])),
+    ayrilan: kollar.flatMap((k) => (k.ustEmirId === emirId && k.bolunmeSira === adim.sira ? [{ kol: k.id, adet: dalBasiAdedi(k.adet, adim) }] : [])),
   };
 }
 // Adımda katılan kolların getirdiği ve adıma girmeden emirden ayrılan, kol kol ve adımın adediyle. Parça kolunun getirdiği (kolunGetirdigi) ayrıdır.
