@@ -77,7 +77,12 @@ const duzen = (pencere: Page) => pencere.evaluate(() => {
   return {
     kayar: kok.scrollHeight > kok.clientHeight || kok.scrollWidth > kok.clientWidth || innerWidth !== kok.clientWidth,
     yanaTasan: gorunen.filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => (e.textContent ?? '').slice(0, 40)),
-    kesilen: gorunen.filter((e) => e.classList.contains('tc-wg-kutu') && kap !== null && kap.scrollHeight > 0 && e.getBoundingClientRect().height <= kap.clientHeight && e.getBoundingClientRect().bottom > kap.getBoundingClientRect().bottom + 1).length,
+    // Sayfaya sığan widget bütün görünür; sığmayan satır arasından bölünür, satırı yarım kalmaz.
+    kesilen: [...document.querySelectorAll('.tc-wg-masa .tc-wg-kutu, .tc-wg-masa .tc-wg-isler li')].filter((e) => {
+      if (kap === null || getComputedStyle(e).visibility === 'hidden') return false;
+      const [k, yer] = [e.getBoundingClientRect(), kap.getBoundingClientRect()];
+      return k.height <= yer.height && (k.bottom > yer.bottom + 1 || k.top < yer.top - 1);
+    }).length,
     alttaKalan: gorunen.filter((e) => !e.classList.contains('tc-wg-kutu') && e.getBoundingClientRect().bottom > innerHeight + 0.5).length,
   };
 });
@@ -108,6 +113,36 @@ for (const buyuk of [false, true]) {
       await expect(pencere.getByRole('button', { name: 'Büyüt' })).toBeVisible();
       await expect.poll(() => duzen(pencere), { message: `küçük ${String(width)}` }).toEqual(DUZGUN);
     }
+  });
+}
+
+const DORT_IS = ['ORN bir', 'ORN iki', 'ORN üç', 'ORN dört'];
+for (const [en, boy, buyuk] of [[420, 328, true], [420, 260, false], [240, 320, false], [420, 200, false]] as const) {
+  test(`pencereden uzun "Bugün dikkat" kesilmez, son satıra ulaşılır: ${String(en)}x${String(boy)}, yazı ${buyuk ? '%130' : '%100'} (T3, T17)`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    // page.route değil: ağ araya girince Playwright pencerenin stil dosyalarını yüklemiyor, pencere biçimsiz ölçülür.
+    await page.addInitScript(() => {
+      const asil = window.fetch.bind(window);
+      window.fetch = (adres, secenek) => (typeof adres === 'string' && adres.endsWith('/profil/widgetlar')
+        ? Promise.resolve(Response.json({ secim: ['bugun-dikkat'], tuslar: [], genis: ['bugun-dikkat'], surum: 1 })) : asil(adres, secenek));
+    });
+    await ac('/siparisler');
+    const pencere = await masaustundeAc(page);
+    await pencere.setViewportSize({ width: en, height: boy });
+    // Örnek veride işlerin sayısı güne göre değişir; ölçü dört satırla alınır.
+    await pencere.locator('.tc-wg-isler').evaluate((l, adlar) => {
+      const ornek = l.querySelector('li')!;
+      l.replaceChildren(...adlar.map((ad) => { const s = ornek.cloneNode(true) as HTMLElement; s.querySelector('b')!.textContent = `${ad} onay bekliyor`; return s; }));
+    }, DORT_IS);
+    const gorulen = new Set<string>();
+    const topla = async () => {
+      await expect.poll(() => duzen(pencere)).toEqual(DUZGUN);
+      for (const ad of await pencere.locator('.tc-wg-isler li').evaluateAll((l) => l.filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.querySelector('b')!.textContent ?? ''))) gorulen.add(ad);
+    };
+    await topla();
+    const sonraki = pencere.getByRole('button', { name: 'Sonraki' });
+    while (await sonraki.count() > 0 && await sonraki.isEnabled()) { await sonraki.click(); await topla(); }
+    expect([...gorulen]).toEqual(DORT_IS.map((ad) => `${ad} onay bekliyor`));
   });
 }
 

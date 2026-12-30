@@ -40,7 +40,15 @@ function useSimdi(pencere: Window): number {
   return simdi;
 }
 
-// Sığmayan widget'lar kaydırılmaz, sayfa sayfa gösterilir: widget ortasından bölünmez, pencerede kaydırma çubuğu çıkmaz.
+const BLOK = '[data-wg-blok], .tc-wg-kutu';
+const SATIR = '.tc-wg-kutu > *, .tc-wg-kutu li';
+// Sayfa geçince içerik kaydırılmış durur; yer, kaydırmadan etkilenmesin diye içeriğin kendi başına göre ölçülür.
+function yeri(ic: HTMLElement, e: Element) {
+  const [k, bas] = [e.getBoundingClientRect(), ic.getBoundingClientRect().top];
+  return { ust: Math.round(k.top - bas), alt: Math.round(k.bottom - bas) };
+}
+
+// Sığmayan widget'lar kaydırılmaz, sayfa sayfa gösterilir: pencerede kaydırma çubuğu çıkmaz. Widget ancak pencereden uzunsa bölünür.
 function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic: RefObject<HTMLDivElement | null>, etkin: boolean) {
   const [sayfalar, sayfalarYaz] = useState<readonly number[]>([0]);
   const [secili, seciliYaz] = useState(0);
@@ -49,7 +57,7 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
     const [k, i] = [kap.current, ic.current];
     if (!etkin || k === null || i === null) return undefined;
     const olc = () => {
-      const yeni = sayfalaraBol([...i.querySelectorAll<HTMLElement>('[data-wg-blok], .tc-wg-kutu')].map((e) => ({ ust: e.offsetTop, alt: e.offsetTop + e.offsetHeight })), k.clientHeight);
+      const yeni = sayfalaraBol([...i.querySelectorAll(BLOK)].map((e) => ({ ...yeri(i, e), satirlar: [...e.querySelectorAll(SATIR)].map((s) => yeri(i, s).ust) })), k.clientHeight);
       sayfalarYaz((onceki) => (onceki.join() === yeni.join() ? onceki : yeni));
     };
     olc();
@@ -67,7 +75,10 @@ function useSayfalar(pencere: Window, kap: RefObject<HTMLDivElement | null>, ic:
     if (i === null) return;
     const [bas, son] = [sayfalar[sayfa] ?? 0, sayfalar[sayfa + 1] ?? Infinity];
     i.style.transform = etkin && bas > 0 ? `translateY(${String(-bas)}px)` : '';
-    for (const e of i.querySelectorAll<HTMLElement>('[data-wg-blok], .tc-wg-kutu')) e.style.visibility = !etkin || (e.offsetTop >= bas && e.offsetTop < son) ? '' : 'hidden';
+    for (const e of i.querySelectorAll<HTMLElement>(`${BLOK}, ${SATIR}`)) {
+      const { ust, alt } = yeri(i, e);
+      e.style.visibility = !etkin || (ust < son && (ust >= bas || alt > bas)) ? '' : 'hidden';
+    }
   });
   return { sayfa, adet: etkin ? sayfalar.length : 1, git: seciliYaz };
 }

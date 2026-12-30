@@ -174,7 +174,9 @@ describe('masaüstü penceresi', () => {
     await bekle(350);
     fireEvent.click(icerik.getByRole('button', { name: 'Büyüt' }));
     expect([pencere()!.innerWidth, pencere()!.innerHeight]).toEqual([460, 480]);
-    fireEvent.click(icerik.getByRole('button', { name: 'Küçült' }));
+    // Kenardan küçültmek de Küçült gibidir: kapanan pencere küçük boyda açılmaz.
+    await bekle(750);
+    act(() => { pencere()!.boyutla(80, 460); });
     await bekle(350);
     menudenBas();
     await waitFor(() => { expect(pencere()).toBeNull(); });

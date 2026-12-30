@@ -43,18 +43,33 @@ export function pencereyiBoyutla(pencere: Window, { en, boy }: PencereBoyu): voi
   } catch { /* kişi kenarından tutup değiştirir */ }
 }
 
-// Her sayfanın başladığı yükseklik. Yan yana duranlar birlikte geçer; sayfaya sığmayan tek parça kendi sayfasını alır.
-export function sayfalaraBol(bloklar: readonly { ust: number; alt: number }[], yer: number): number[] {
-  const satirlar: { ust: number; alt: number }[] = [];
+export interface Blok {
+  ust: number;
+  alt: number;
+  // İçindeki satırların başladığı yükseklikler: sayfadan uzun widget buralardan bölünür.
+  satirlar?: readonly number[];
+}
+
+// Her sayfanın başladığı yükseklik. Yan yana duranlar birlikte geçer; sayfaya sığmayan tek widget satır arasından, satır da sığmıyorsa
+// olduğu yerden bölünür: altta ulaşılmayan içerik kalmaz.
+export function sayfalaraBol(bloklar: readonly Blok[], yer: number): number[] {
+  const siralar: { ust: number; alt: number; satirlar: number[] }[] = [];
   for (const b of bloklar) {
     if (b.alt === b.ust) continue;
-    const son = satirlar.at(-1);
-    if (son !== undefined && b.ust < son.alt) son.alt = Math.max(son.alt, b.alt); else satirlar.push({ ...b });
+    const son = siralar.at(-1);
+    if (son !== undefined && b.ust < son.alt) { son.alt = Math.max(son.alt, b.alt); son.satirlar.push(...(b.satirlar ?? [])); } else siralar.push({ ust: b.ust, alt: b.alt, satirlar: [...(b.satirlar ?? [])] });
   }
   const sayfalar = [0];
-  for (const s of satirlar) {
-    const bas = sayfalar.at(-1) ?? 0;
-    if (yer > 0 && s.alt - bas > yer && s.ust > bas) sayfalar.push(s.ust);
+  if (yer <= 0) return sayfalar;
+  let bas = 0;
+  const gec = (yeni: number) => { bas = yeni; sayfalar.push(yeni); };
+  for (const s of siralar) {
+    if (s.alt - bas > yer && s.ust > bas) gec(s.ust);
+    while (s.alt - bas > yer) {
+      const sonra = bas;
+      const sigan = s.satirlar.filter((y) => y > sonra && y - sonra <= yer);
+      gec(sigan.length > 0 ? Math.max(...sigan) : bas + yer);
+    }
   }
   return sayfalar;
 }
