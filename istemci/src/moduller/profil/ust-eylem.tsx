@@ -46,7 +46,8 @@ export const ustEylemler: readonly UstEylem[] = [{
   // Görünür düğmesi yoktur: giren kişinin temasını profilinden uygular, seçimini profiline yazar (2072 a).
   anahtar: 'tema-tercihi', sira: 91, islem: 'oturum', dugme: TemaEsitleyici,
 }, {
-  // Widget (5371, 5644): madde masaüstü penceresini açar ve kapatır; pencerenin olmadığı tarayıcıda sayfa içi paneli gösterir.
+  // Widget (5371, 5644, 5645): ayarı kapalı kişiyi Profilim'deki karta götürür; açıkken masaüstü penceresini açar ve kapatır,
+  // pencerenin olmadığı tarayıcıda sayfa içi paneli gösterir.
   anahtar: WIDGET_EYLEMI, sira: 79, islem: 'oturum', yer: 'hesap', hesapMaddesi: { baslik: 'Masaüstü widget’ı', simge: 'grid' }, dugme: WidgetEylemi,
 }, {
   anahtar: 'tanitim', sira: 85, islem: 'oturum', yer: 'hesap', hesapMaddesi: { baslik: 'Tanıtım', simge: 'play' }, dugme: TanitimDugmesi,

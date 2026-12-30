@@ -4159,6 +4159,16 @@ export const ONAY_YOK = 'Bu maddede elle verilmiş değer yok.';
 export const ELLE_STATU_YOK = 'Bu adımda elle yazılmış statü yok.';
 export const ADIM_BITTI_STATU = 'Adım bitti; bitmiş adıma elle statü yazılmaz. Daha önce yazılmış elle statüyü Otomatiğe dön ile kaldırabilirsiniz.';
 export const ADIM_KAPALI_EMIR = 'Biten ya da iptal edilen emirde adım durumu yazılmaz.';
+// 5656: emre elle durum. Bölünmüş işin üst kaydında durum partilerinden okunur, elle yazı onlarla çelişirdi.
+export const EMIR_STATU_ESKIDI = 'Emrin durumu bu arada değişti. Güncel durumu görüp yeniden yazın.';
+export const EMIR_STATU_KAPALI = 'Biten ya da iptal edilen emre elle durum yazılmaz.';
+export const EMIR_STATU_UST_KAYIT = 'İş partilere bölündü; durumu partilerinden gelir. Durumu partinin satırında yazın.';
+export const EMIR_STATU_BEKLEMEDE = 'Emir beklemede; durum elle yazılamaz. Bekleme kalkınca yazılır.';
+export function emirElleStatuReddi(e: { durum: string; ustKayit: boolean; beklemede: boolean }): string | null {
+  if (e.durum === 'bitti' || e.durum === 'iptal') return EMIR_STATU_KAPALI;
+  if (e.ustKayit) return EMIR_STATU_UST_KAYIT;
+  return e.beklemede ? EMIR_STATU_BEKLEMEDE : null;
+}
 export const IS_EMRI_EMIRDE_YOK = 'İş emri bu emirde yok.';
 // 3249 b: Adım Durumu'ndan hazırlık listesi. Biten adımın listesi değişmez; aynı hâle ikinci kez geçilmez (iki sekmeden aynı tık ya da
 // "Geri al" ile gelen eski istek iz bırakmasın). Liste dolu iş emrine madde eklenmez.

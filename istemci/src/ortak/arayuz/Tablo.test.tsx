@@ -599,3 +599,19 @@ describe('4678 açık satırı ekran tutar, satırın üstünde içerik', () => 
     expect(satirlar[1]?.querySelector('td')?.colSpan).toBe(SUTUNLAR.length);
   });
 });
+
+describe('sıkışık tablo (5659)', () => {
+  const sutunlar: Sutun<{ id: number; ad: string }>[] = [{ anahtar: 'ad', baslik: 'Planlanan başlangıç', hucre: (s) => s.ad }, { anahtar: 'id', baslik: 'No', hucre: (s) => s.id }];
+  const ciz = (sikisik?: boolean) => render(<Tablo etiket="Deneme" kip="kaydir" sutunlar={sutunlar} satirlar={[{ id: 1, ad: 'ORN' }]} satirAnahtari={(s) => s.id} {...(sikisik === undefined ? {} : { sikisik })} />);
+  it('verilince yalnız ölçü işareti ve sarılan başlık gelir; sütunlar ve adları aynı kalır; verilmeyen tablo değişmez', () => {
+    const duz = ciz();
+    expect(duz.container.querySelector('[data-sikisik], .tc-tablo-baslik-yazi')).toBeNull();
+    const adlar = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+    const once = adlar();
+    duz.unmount();
+    const dar = ciz(true);
+    expect(dar.container.querySelector('.tc-tablo-kap')?.hasAttribute('data-sikisik')).toBe(true);
+    expect(dar.container.querySelectorAll('.tc-tablo-baslik-yazi')).toHaveLength(2);
+    expect(adlar()).toEqual(once);
+  });
+});

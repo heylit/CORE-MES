@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import type { AdimliEmirAyrintisi, AdimliEmirCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimMatrisiCevabi, AdimliEmirAyrintisi, AdimliEmirCevabi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { IS_EMRI_DURUMU, isEmriNumarasi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { DurumKutusu, Dugme, Rozet, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { SonDurumHucresi, StatuHucresi } from './DurumHucreleri.tsx';
 import './is-emirleri-acilimi.css';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
 
@@ -115,21 +116,34 @@ export function secilenHucresi(i: IsEmri, ek: ReactNode = null): ReactNode {
 
 // Emir sütunlarına iş emri hücresi yazar; sütunu olmayan değer boş kalır. Sıralama, süzgeç ve CSV emir satırınındır.
 export function isEmriSutunlari(
-  emirSutunlari: Sutun<IzlemeEmri>[], duzenle: ((s: { i: IsEmri; emir: AdimliEmirAyrintisi; emirNo: string }) => void) | null,
+  emirSutunlari: Sutun<IzlemeEmri>[],
+  // 5656: adımın statüsü ve notu Adım Durumu matrisindedir; okunamıyorsa (yetki yok, henüz gelmedi) iş emrinin kendi durumu yazılır.
+  durumlar: { matris: ReadonlyMap<number, AdimMatrisiCevabi['emirler'][number]> | null; yazar: boolean },
+  duzenle: ((s: { i: IsEmri; emir: AdimliEmirAyrintisi; emirNo: string }) => void) | null,
 ): Sutun<EmirSatiri>[] {
+  const matrisAdimi = (e: EmirSatiri, i: IsEmri) => durumlar.matris?.get(e.id)?.adimlar.find((a) => a.isEmriId === i.id);
   const isHucresi: Record<string, (x: { i: IsEmri; emir: AdimliEmirAyrintisi }, e: EmirSatiri) => ReactNode> = {
     emirNo: ({ i }, e) => <span className="tc-emir-kod tc-emir-no">{isEmriNumarasi(e.emirNo, i.opNo)}</span>,
     // Malzeme sütununun iki satırı iş emrinde operasyon numarası ve operasyondur.
     parca: ({ i }) => <span className="tc-emir-yigin"><span className="tc-emir-kod">OP {i.opNo}</span><span>{`${i.tip.kod} ${i.ad}`}</span></span>,
     // 4607 a: SmartES emrinde adımın sayımı SmartES'ten mi CORE terminalinden mi gelir; durumun yanında yazılır.
-    durum: ({ i, emir }) => (
-      <span className="tc-ie-durum">
-        <Rozet ton={IS_EMRI_DURUMU[i.durum].ton}>{IS_EMRI_DURUMU[i.durum].etiket}</Rozet>
+    durum: ({ i, emir }, e) => {
+      const adim = matrisAdimi(e, i);
+      return (
+        <span className="tc-ie-durum">
+        {adim === undefined ? <Rozet ton={IS_EMRI_DURUMU[i.durum].ton}>{IS_EMRI_DURUMU[i.durum].etiket}</Rozet>
+          : <StatuHucresi emirId={e.id} emirNo={e.emirNo} emirDurumu={e.durum} adim={adim} yazilir={durumlar.yazar} />}
         {emir.smartesKaynakli === true && (i.smartesBagli === true
           ? <span title="Sayım SmartES'ten gelir"><Rozet ton="bilgi" gorunum="cizgi">Sayım SmartES</Rozet></span>
           : <span title="Sayım CORE terminalinden girilir"><Rozet ton="tamam" gorunum="cizgi">Sayım CORE</Rozet></span>)}
       </span>
-    ),
+      );
+    },
+    sonDurum: ({ i }, e) => {
+      const adim = matrisAdimi(e, i);
+      return adim === undefined ? null
+        : <SonDurumHucresi emirId={e.id} emirNo={e.emirNo} isEmriId={i.id} baslik={`${e.emirNo} · OP ${String(i.opNo)} ${i.ad}`} sonDurum={adim.sonDurum} yazilir={durumlar.yazar} />;
+    },
     saglam: ({ i }) => saglamHucresi(i),
     hurda: ({ i }) => hurdaHucresi(i),
     hatali: ({ i }) => hataliHucresi(i),
@@ -171,9 +185,9 @@ export function isEmriSutunlari(
   // Arayüz 4659: kimlik, malzeme/operasyon, Durum, Planlanan, Seçilen ilk ekranda; Rota ve Parça rev. onlardan sonra.
   const al = (l: Sutun<EmirSatiri>[], a: string) => l.filter((x) => x.anahtar === a);
   const sira = (l: Sutun<EmirSatiri>[]) => {
-    const tasinan = ['rota', 'parcaRev', 'durum'];
+    const tasinan = ['rota', 'parcaRev', 'durum', 'sonDurum'];
     const kalan = l.filter((x) => !tasinan.includes(x.anahtar));
-    return sonra('parca', [...al(l, 'durum'), ...ekler, ...al(l, 'rota'), ...al(l, 'parcaRev')], kalan);
+    return sonra('parca', [...al(l, 'durum'), ...al(l, 'sonDurum'), ...ekler, ...al(l, 'rota'), ...al(l, 'parcaRev')], kalan);
   };
   return sonra('hatali', isEk.slice(0, 1), sonra('bitis', isEk.slice(1), sira(sarili)));
 }
