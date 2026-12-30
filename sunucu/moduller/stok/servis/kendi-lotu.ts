@@ -26,10 +26,12 @@ export async function islerinAilesi(db: Db, emirler: readonly number[]): Promise
 }
 
 // Açık işlerin serbest toplamda duran kendi lotlarından hâlâ gereken miktar; başka işe kendiliğinden ayrılmaz. haric: ayırmayı isteyen iş, kendi
-// lotu ona engel değildir. İhtiyacında bu malzeme olmayan işin lotu (alt parça işinin ürettiği) korunmaz.
-export async function korunanHam(db: Db, malzemeId: number, haric: number | null = null): Promise<bigint> {
+// lotu ona engel değildir. İhtiyacında bu malzeme olmayan işin lotu (alt parça işinin ürettiği) korunmaz. sahipli: korunanın müşterilerin
+// lotlarında duran kısmı; iş önce onu harcar, kalanı bizimkindendir (5459).
+export interface KorunanHam { toplam: bigint; sahipli: ReadonlyMap<number, bigint> }
+export async function korunanHam(db: Db, malzemeId: number, haric: number | null = null): Promise<KorunanHam> {
   const lotlar = await sorgular.islerinHamLotlari(db, malzemeId);
-  if (lotlar.length === 0) return 0n;
+  if (lotlar.length === 0) return { toplam: 0n, sahipli: new Map() };
   const { isi, uyeler } = await islerinAilesi(db, [...lotlar.map((l) => l.uretimEmriId), ...(haric === null ? [] : [haric])]);
   const durumlar = await emirDurumlari(db, uyeler);
   const acik = uyeler.filter((e) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(e) ?? ''));
@@ -37,17 +39,25 @@ export async function korunanHam(db: Db, malzemeId: number, haric: number | null
   const ihtiyaclar = await hamIhtiyaclari(db, acik, malzemeId);
   const harici = haric === null ? null : isi(haric);
   let toplam = 0n;
+  const sahipli = new Map<number, bigint>();
   for (const is of new Set(lotlar.map((l) => isi(l.uretimEmriId)))) {
     if (is === harici) continue;
     const topla = <T>(l: readonly T[], emri: (x: T) => number, m: (x: T) => bigint): bigint => l.reduce((t, x) => (isi(emri(x)) === is ? t + m(x) : t), 0n);
-    toplam += korunanMiktar({
+    let kalan = korunanMiktar({
       lotta: topla(lotlar, (l) => l.uretimEmriId, (l) => binde(l.miktar)),
       gereken: topla(ihtiyaclar, (x) => x.emirId, (x) => (x.istenen > 0n ? x.istenen : 0n)),
       ayrilan: topla(ihtiyaclar, (x) => x.emirId, (x) => x.ayrilan),
       firmada: topla(acik, (e) => e, (e) => firmada.isin(malzemeId, e)),
     });
+    toplam += kalan;
+    for (const l of lotlar) {
+      if (l.sahip === null || isi(l.uretimEmriId) !== is) continue;
+      const m = binde(l.miktar) < kalan ? binde(l.miktar) : kalan;
+      sahipli.set(l.sahip, (sahipli.get(l.sahip) ?? 0n) + m);
+      kalan -= m;
+    }
   }
-  return toplam;
+  return { toplam, sahipli };
 }
 
 // İşin kendi ham maddesi mi. Üretimden giren parçanın partisi de emir taşır; o, işin ham maddesi değildir.

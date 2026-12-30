@@ -124,6 +124,7 @@ import {
 import { adimBilgisi, adimGirdiPayi } from './adim-plani.ts';
 import { acikIsMi, kapaliIsinHamLotu, kapaliIslerinLotlari } from './kendi-lotu.ts';
 import { ikiMusteriliUyarisi } from './musteri-mali.ts';
+import { baskasininLotlari } from './parti-sahibi.ts';
 import { lotTasimasiniKilitle, rezerveyiAsmasin } from './rezerve.ts';
 import { istasyondakiSerbest, tasinanGirdileri } from './uretim-hazirligi.ts';
 
@@ -458,8 +459,10 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
   const lotEmri = (partiId: number | null): number | undefined => (partiId === null ? undefined : lotEmirleri.get(partiId));
   const satiri = (x: { partiId: number | null }) => ({ malzemeId: Number(g.malzemeId), konumId: kaynak, partiId: x.partiId });
   const kapaliIsin = lotEmirleri.size > 0 && kalite === 'serbest' && await acikIsMi(db, emirId) ? await kapaliIslerinLotlari(db, satirlar.map(satiri)) : () => null;
+  // Bitmiş işin müşteri malı lotu başka müşterinin işine kendiliğinden seçilmez (5459).
+  const baskasinin = await baskasininLotlari(db, [{ uretimEmriId: emirId ?? undefined, partiIdler: satirlar.flatMap((x) => (kapaliIsin(satiri(x)) === null ? [] : [x.partiId!])) }]);
   const kendi = (x: { partiId: number | null }): boolean => lotEmri(x.partiId) !== undefined && lotEmri(x.partiId) === emirId;
-  const uygun = satirlar.filter((x) => lotEmri(x.partiId) === undefined || kendi(x) || kapaliIsin(satiri(x)) !== null);
+  const uygun = satirlar.filter((x) => lotEmri(x.partiId) === undefined || kendi(x) || (kapaliIsin(satiri(x)) !== null && !baskasinin(x.partiId, emirId ?? undefined)));
   const adaylar = [...uygun.filter(kendi), ...uygun.filter((x) => !kendi(x))].map((x) => ({ partiId: x.partiId, serbest: binde(x.serbest) }));
   const bolme = teslimBolmesi(adaylar, binde(g.miktar));
   if (bolme === null) {

@@ -38,6 +38,7 @@ import {
   fazlaCikislar,
   kapaliIsIletisi,
   ayrilanAcigi,
+  bizdenKarsilanan,
   musteriPaylari,
   rezerveSecimi,
   rezerveSiniri,
@@ -49,7 +50,7 @@ import * as sorgular from '../sorgular.ts';
 import { sahibininEmirleri, sahibininIsineVer } from './musteri-mali.ts';
 import { biraktigiPay } from './birakilan-parca.ts';
 import { bostakiPayiAyir, isPayiniDevret } from './pay.ts';
-import { islerinAilesi, kapaliIsinHamLotu, kendiHamLotuMu, korunanHam } from './kendi-lotu.ts';
+import { islerinAilesi, kapaliIsinHamLotu, kendiHamLotuMu, korunanHam, type KorunanHam } from './kendi-lotu.ts';
 import { lotsuzAcik } from './eksi-kapat.ts';
 import { firmadakiHamlar } from './firmadaki-ham.ts';
 import { depoIstasyonlari } from './rafa.ts';
@@ -85,8 +86,8 @@ export async function kalanAyrilan(db: Db, malzemeId: number, statuId: number, u
 // Emrin bu statüden (null: serbest stoktan) kullanabileceği: toplamdan başka açık emirlere ayrılan düşülür. Emir verilmezse bütün ayrılan
 // düşülür. İşlerin firmadaki ham maddesi ne kullanılabilir ne de raftaki hakları azaltır (5464).
 // kim: miktarın kimin adına sorulduğu; verilmezse emrindir. icin: emrin kendi ayrılanı da düşülür (ona yeni ayırma). musteri: o müşterinin partisinden
-// iş dışı çıkış (5459).
-export type HakSahibi = { icin: number } | { musteri: number | null };
+// iş dışı çıkış (5459). korunan: öteki işlerin bu ayırmaya kapalı lotları (5594).
+export type HakSahibi = { icin: number; korunan?: KorunanHam } | { musteri: number | null };
 export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint, kim?: HakSahibi): Promise<bigint> {
   const h = await stokHakki(db, malzemeId, statuId, uretimEmriId, istenen, kim);
   return h.toplam < istenen ? h.toplam : istenen;
@@ -96,11 +97,12 @@ export interface StokHakki { toplam: bigint; bizden: bigint; musteri?: number | 
 export async function stokHakki(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint, kim?: HakSahibi): Promise<StokHakki> {
   const firmada = await firmadakiHamlar(db, statuId === null ? [malzemeId] : []);
   const duran = await sorgular.sahipliStatuToplami(db, malzemeId, statuId);
-  const toplam = binde(duran.toplam) - firmada.toplam(malzemeId);
+  const korunan = kim !== undefined && 'icin' in kim ? kim.korunan : undefined;
+  const toplam = binde(duran.toplam) - firmada.toplam(malzemeId) - (korunan?.toplam ?? 0n);
   const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId)
     .map(([emir, m]): [number, bigint] => { const f = firmada.isin(malzemeId, emir); return [emir, m > f ? m - f : 0n]; });
   if (statuId === null && duran.sahipli.size > 0) {
-    const sahipli = new Map([...duran.sahipli].map(([f, m]) => [f, binde(m) - firmada.sahibinin(malzemeId, f)] as const));
+    const sahipli = new Map([...duran.sahipli].map(([f, m]) => [f, binde(m) - firmada.sahibinin(malzemeId, f) - (korunan?.sahipli.get(f) ?? 0n)] as const));
     return musteriliHak(db, { malzemeId, uretimEmriId, istenen, toplam, sahipli, digerleri }, kim);
   }
   const tek = (m: bigint) => ({ toplam: m, bizden: m });
@@ -130,7 +132,7 @@ async function musteriliHak(
 }
 // İşlere ayrılanın, müşterilerin partisi ve bizim miktarla karşılanamayan kısmı.
 export const kartinAyrilanAcigi = async (db: Db, malzemeId: number): Promise<bigint> => ayrilanAcigi(await kartinKaplari(db, malzemeId));
-async function kartinKaplari(db: Db, malzemeId: number): Promise<MusteriKaplari> {
+async function kartinKaplari(db: Db, malzemeId: number): Promise<Omit<MusteriKaplari, 'ayrilanlar'> & { ayrilanlar: readonly { uretimEmriId: number; musteri: number | null; miktar: bigint }[] }> {
   const firmada = await firmadakiHamlar(db, [malzemeId]);
   const duran = await sorgular.sahipliStatuToplami(db, malzemeId, null);
   const isler = [...await acikRezerveler(db, malzemeId, null)].map(([emir, m]): [number, bigint] => { const f = firmada.isin(malzemeId, emir); return [emir, m > f ? m - f : 0n]; });
@@ -138,7 +140,7 @@ async function kartinKaplari(db: Db, malzemeId: number): Promise<MusteriKaplari>
   const musteriler = await emirlerinMusterileri(db, isler.map(([emir]) => emir));
   return {
     toplam: binde(duran.toplam) - firmada.toplam(malzemeId), sahipli: new Map([...duran.sahipli].map(([f, m]) => [f, binde(m) - firmada.sahibinin(malzemeId, f)] as const)),
-    ayrilanlar: ayrilanlar.map(([emir, miktar]) => { const l = musteriler.get(emir) ?? []; return { musteri: l.length === 1 ? l[0]! : null, miktar }; }),
+    ayrilanlar: ayrilanlar.map(([emir, miktar]) => { const l = musteriler.get(emir) ?? []; return { uretimEmriId: emir, musteri: l.length === 1 ? l[0]! : null, miktar }; }),
   };
 }
 // Statüsüz stokta duran, ayrılanla karşılaştırılacak miktar. Müşterinin partisi olan kartta toplam yetmez: birinin eksiğini ötekinin malı kapatmaz.
@@ -187,15 +189,11 @@ interface LotTasimasi { malzemeId: number; statuId: number | null; uretimEmriId:
 async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: number }): Promise<{ uretimEmriId: number; miktar: bigint }[]> {
   const rezerveler = await acikRezerveler(db, t.malzemeId, null);
   if (![...rezerveler].some(([emir, m]) => emir !== t.uretimEmriId && m > 0n) || !hamKullanilir(t.kalite) || !await sorgular.serbestToplamdaMi(db, t.konumId)) return [];
-  const korunan = await korunanHam(db, t.malzemeId);
-  const firmada = await firmadakiHamlar(db, [t.malzemeId]);
-  const toplam = binde(await sorgular.statuToplami(db, t.malzemeId, null)) - firmada.toplam(t.malzemeId) + binde(await sorgular.serbestEksiler(db, t.malzemeId));
-  const alanda = await sorgular.sevkiyatAlanindakiler(db, t.malzemeId, [...rezerveler.keys()]);
-  const ayrilanlar = [...rezerveler].map(([uretimEmriId, m]) => {
-    const disarida = firmada.isin(t.malzemeId, uretimEmriId) + binde(alanda.get(uretimEmriId) ?? '0');
-    return { uretimEmriId, miktar: m > disarida ? m - disarida : 0n };
-  });
-  const eksik = ayrilanlar.reduce((n, a) => n + a.miktar, korunan) - toplam;
+  const [kaplar, korunan, eksiler] = [await kartinKaplari(db, t.malzemeId), await korunanHam(db, t.malzemeId), await sorgular.serbestEksiler(db, t.malzemeId)];
+  const sahipli = new Map([...kaplar.sahipli].map(([f, m]) => [f, m - (korunan.sahipli.get(f) ?? 0n)] as const));
+  for (const e of eksiler) if (e.sahip !== null) sahipli.set(e.sahip, (sahipli.get(e.sahip) ?? 0n) + binde(e.miktar));
+  const k = { ...kaplar, sahipli, toplam: eksiler.reduce((n, e) => n + binde(e.miktar), kaplar.toplam - korunan.toplam) };
+  const eksik = ayrilanAcigi(k);
   if (eksik <= 0n) return [];
   // Bir işin kendi lotunun karşıladığı ayrılanı gerçektir: düşseydi lot korunana geçer, eksik kapanmaz, sonraki taşımada yeniden düşerdi.
   const lotlar = await sorgular.islerinHamLotlari(db, t.malzemeId);
@@ -203,13 +201,13 @@ async function karsiliksizAyirmalar(db: Db, t: LotTasimasi & { uretimEmriId: num
   const lotta = new Map<number, bigint>();
   for (const l of lotlar) lotta.set(isi(l.uretimEmriId), (lotta.get(isi(l.uretimEmriId)) ?? 0n) + binde(l.miktar));
   const ozetler = await uretimEmriOzetleri(db, [...rezerveler.keys()]);
-  const baskalari = ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => {
+  const baskalari = kaplar.ayrilanlar.filter((a) => isi(a.uretimEmriId) !== isi(t.uretimEmriId)).map((a) => {
     const lot = lotta.get(isi(a.uretimEmriId)) ?? 0n;
     const karsilanan = lot < a.miktar ? lot : a.miktar;
     lotta.set(isi(a.uretimEmriId), lot - karsilanan);
-    return { uretimEmriId: a.uretimEmriId, miktar: a.miktar - karsilanan, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null };
+    return { ...a, miktar: a.miktar - karsilanan, oncelik: ozetler.get(a.uretimEmriId)?.oncelik ?? 0, teslim: ozetler.get(a.uretimEmriId)?.teslim ?? null };
   });
-  return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
+  return ayirmadanDus(baskalari.sort(ayirmaSirasi), eksik < t.miktar ? eksik : t.miktar, bizdenKarsilanan(k)).map(({ uretimEmriId, miktar }) => ({ uretimEmriId, miktar }));
 }
 // Ayrılanı düşecek işler ya da lotu verilen kapanmış iş, taşıyan işle birlikte, malzemenin ayırma kilidinden ve stok satırlarından önce kimlik sırasıyla kilitlenir; sayım da önce işi
 // kilitler. Kilitten sonra rezerveyiAsmasin yeniden okur.
@@ -317,8 +315,7 @@ export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: n
 // sayılan parça ayrılabileni fazla değil az gösterir.
 export async function ayrilabilirHam(db: Db, malzemeId: number, uretimEmriId: number, istenen: bigint): Promise<bigint> {
   const korunan = await korunanHam(db, malzemeId, uretimEmriId);
-  const bos = await kullanilabilirStatu(db, malzemeId, null, null, istenen + korunan, { icin: uretimEmriId }) - korunan;
-  return bos > 0n ? bos : 0n;
+  return kullanilabilirStatu(db, malzemeId, null, null, istenen, { icin: uretimEmriId, korunan });
 }
 
 // ---- Emir açılışında ve mal kabulde serbest stoktan ayırma (kullanıcı kararı 2026-10-15) ----------------------------------------
