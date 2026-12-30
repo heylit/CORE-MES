@@ -116,7 +116,7 @@ test.describe('birlikte seçilen kart', () => {
       await r.fulfill({ status: 422, json: { hata: { kod: 'gecersiz', mesaj: 'ORN ret' } } });
     });
     await ac('/stok/mal-kabul');
-    const form = page.locator('form.tc-stok-mk-form');
+    const form = page.getByRole('dialog', { name: 'Mal kabul', exact: true });
     await form.getByLabel('Tür', { exact: true }).selectOption('diger');
     await form.getByLabel('Malzeme', { exact: true }).fill(String(malzemeId));
     await form.getByLabel(/^Sayılan miktar/).fill('5');
@@ -126,7 +126,12 @@ test.describe('birlikte seçilen kart', () => {
     await sigar(page);
     // Uzun müşteri adı kutusunda kalır, seçenek parmakla seçilecek boydadır.
     expect(await soru.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-    for (const k of await soru.locator('label').all()) expect((await k.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    for (const k of await soru.locator('label').all()) {
+      const kutu = (await k.boundingBox())!;
+      expect(kutu.height).toBeGreaterThanOrEqual(40);
+      expect(kutu.height).toBeLessThanOrEqual(120);
+      expect(await k.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    }
     await page.screenshot({ path: bilgi.outputPath('kimin.png') });
     await soru.getByText('Bizim', { exact: true }).click();
     await page.getByRole('button', { name: 'Kabul et', exact: true }).filter({ visible: true }).last().click();

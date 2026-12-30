@@ -137,7 +137,7 @@ export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, 
   if (pencere === 'fason-teslim') return fasonIsEmri === null ? null : <FasonTeslimAlPenceresi isEmriId={fasonIsEmri} kapat={kapat} />;
   if (pencere === 'uretime') return bakiye === null || !ac ? null : <UretimeVerPenceresi bakiyeId={bakiye} kapat={kapat} teslimAc={(id, m) => ac({ pencere: 'teslim', ek: { istek: String(id), bakiye: String(bakiye), verilecek: m } })} />;
   return (
-    <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
+    <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis {...(pencere === 'mal-kabul' ? { formlu: true, simge: 'truck' as const } : {})}>
       {pencere === 'mal-kabul' ? <MalKabul gomulu {...(kabulSatiri === null ? {} : { siparisSatirId: kabulSatiri })} />
         : pencere === 'transfer' ? <Sepet gomulu /> : pencere === 'komut-karti' ? <KomutKarti /> : pencere === 'sayim' ? <SayimDuzeltme />
         : pencere === 'seri-listeler' ? <SeriListeler /> : pencere === 'istekler' ? <MalzemeIstekleri /> : pencere === 'deger' ? <StokDegeriKarti /> : pencere === 'belgeler' ? <MalzemeFisleri /> : pencere === 'akis' ? <RefakatKartlari /> : <DepoSevk gomulu />}
