@@ -170,7 +170,7 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
     firmaId: istek.firmaId, surum: h.surum, kime: kime.trim(), cc: ccListesi(cc), konu, metin, sablonEkleri: [...sablonEkleri], talepDosyalari: [...talepDosyalari],
     yuklenenler: yuklenenler.map(({ ozet, ad }) => ({ ozet, ad })), ...(sartname === null ? {} : { sartname: sartnameli }),
   });
-  // Gönderilemezken kişinin kendi programı: PDF ve seçili ekler taslak dosyasıyla (.eml) gelir; açılınca ekleriyle hazır taslaktır.
+  // Kişinin kendi programı (sistemden gönderilebilse de seçilir): PDF ve seçili ekler taslak dosyasıyla (.eml) gelir; açılınca ekleriyle hazır taslaktır.
   const taslak = useMutation({
     mutationFn: () => api.post<BelgeEpostasiTaslagiCevabi>(`${yolu(istek)}/taslak`, govdeKur(), { zamanAsimiMs: 30_000 }),
     onSuccess: (c) => {
@@ -303,11 +303,10 @@ function Form({ istek, h, onceki, kapat }: { istek: BelgeEpostasiIstegi; h: Belg
       <div className="sa-belge-eposta-eylemler">
         <Dugme onClick={kapat}>Kapat</Dugme>
         {h.belge && <Dugme simge="download" disabled={pdfBekliyor} onClick={() => { void onizle(true); }}>PDF indir</Dugme>}
-        {engel !== null && kimeTamam && (h.belge
-          ? <Dugme simge="mail" disabled={oran !== null || konu.trim() === ''} yukleniyor={taslak.isPending} onClick={() => { taslak.mutate(); }}
-            title="PDF ve seçili eklerle taslak dosyası (.eml) indirilir; açınca e-posta programınızda hazır gelir.">E-posta programında aç</Dugme>
-          : <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(kime.trim(), ccListesi(cc), konu, metin)}>E-posta programında aç</a>
-        )}
+        {h.belge
+          ? <Dugme simge="mail" disabled={oran !== null || konu.trim() === '' || !kimeTamam} yukleniyor={taslak.isPending} onClick={() => { taslak.mutate(); }}
+            title={kimeTamam ? 'PDF ve seçili eklerle taslak dosyası (.eml) indirilir; açınca e-posta programınızda hazır gelir.' : 'Kime adresini yazın.'}>E-posta programında aç</Dugme>
+          : kimeTamam && <a className="tc-dugme tc-dugme-ikincil tc-dugme-normal" href={postaProgramiAdresi(kime.trim(), ccListesi(cc), konu, metin)}>E-posta programında aç</a>}
         <Dugme tur="birincil" simge="mail" type="submit" form={formKimligi} disabled={engel !== null || oran !== null || konu.trim() === '' || !kimeTamam} yukleniyor={gonder.isPending}
           title={engel ?? (kimeTamam ? undefined : 'Kime adresini yazın.')}>Gönder</Dugme>
       </div>

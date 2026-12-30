@@ -24,6 +24,6 @@ export const ETIKET_MERKEZI_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'İlk depo tesliminde refakat kartı bas',
-    aciklama: 'Açıkken depo bir lotu emre ilk teslim ettiğinde açılan refakat kartı Basılacaklar\'a düşer ve oradan basılır. Kapalıyken kart kâğıdı istenince emrin ayrıntısındaki Refakat kartları bölümünden basılır; sahada malzeme etiketi yeter.',
+    aciklama: 'Açıkken depo bir lotu emre ilk teslim ettiğinde açılan refakat kartı Basılacaklar\'a düşer ve oradan basılır. Kapalıyken kart kâğıdı istenince emrin ayrıntısındaki Malzeme refakat kartları bölümünden basılır; sahada malzeme etiketi yeter.',
   },
 } as const satisfies Record<string, AyarTanimi>;

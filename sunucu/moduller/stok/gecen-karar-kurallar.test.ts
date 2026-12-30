@@ -564,15 +564,15 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
   });
   test('azaltılan üründen dönen: kalan üründe görünen şartlı çıkmış kalır, artanı şartlı döner', () => {
     const don = (donen: number, cekilen: number, sartli: number, urun: number, sartliUrun: number, oran = 1): number =>
-      say(sartliDonen(adet(donen), { cekilen: adet(cekilen), sartli: adet(sartli), bekleyen: 0n, sartliGelen: 0n, urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
+      say(sartliDonen(adet(donen), { cekilen: adet(cekilen), sartli: adet(sartli), bekleyen: 0n, bekleyenSartli: 0n, urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
     assert.deepEqual([don(1, 9, 2, 8, 2), don(1, 9, 2, 8, 1), don(9, 9, 2, 0, 0), don(4, 9, 2, 5, 0), don(8, 9, 2, 1, 1)], [0, 1, 2, 2, 1]);
     // Bir ürüne iki parça: üründe kalan 1 şartlı ürün, 1 şartlı parçayı tutar.
     assert.deepEqual([don(2, 18, 2, 8, 1, 2), don(2, 18, 2, 8, 2, 2), don(18, 18, 3, 0, 0, 2)], [1, 0, 3]);
     assert.deepEqual([don(3, 9, 0, 6, 0), don(0, 9, 2, 9, 2)], [0, 0]);
   });
-  test('kararını beklerken çıkmış şartlı parçayı ürün söyler; onaydan sonra şartlı döner', () => {
+  test('kararını beklerken çıkmış şartlı parça, onaydan sonra şartlı döner', () => {
     const don = (donen: number, bekleyen: number, sartliGelen: number, urun: number, sartliUrun: number, oran = 1): number =>
-      say(sartliDonen(adet(donen), { cekilen: adet(bekleyen), sartli: 0n, bekleyen: adet(bekleyen), sartliGelen: adet(sartliGelen), urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
+      say(sartliDonen(adet(donen), { cekilen: adet(bekleyen), sartli: 0n, bekleyen: adet(bekleyen), bekleyenSartli: adet(sartliGelen), urun: adet(urun), sartliUrun: adet(sartliUrun) }, { giris: adet(9), miktar: adet(9 * oran), oran: { pay: oran, payda: 1 } }).miktar);
     assert.deepEqual([don(9, 9, 2, 0, 0), don(4, 9, 2, 5, 2), don(4, 9, 2, 5, 1), don(9, 9, 0, 0, 0), don(3, 3, 5, 0, 0), don(18, 18, 2, 0, 0, 2)], [2, 0, 1, 0, 3, 2]);
     const al = (adetler: { serbest: number; bekleyen: number }, sartli: number, gec = true) =>
       donenPaylari([{ kaliteDurumu: 'karar_bekliyor' as const, miktar: '9' }], adet(adetler.serbest + adetler.bekleyen), { ...adetler, red: 0, gec: { serbest: gec, red: false } }, 0n, { miktar: adet(sartli), bekleyenden: adet(sartli) }).flatMap((x) => x.paylar.map((p) => `${p.kalite} ${String(say(p.miktar))}`)).toSorted();
@@ -596,7 +596,10 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
   describe('bekleyenin şartlısı', () => {
     const uc = (ad: string | null) => { if (ad === null) return null; const [k, st] = ad.split(' '); return { kalite: ({ b: 'karar_bekliyor', s: 'sartli', o: 'serbest', r: 'red' } as const)[k as 'b']!, statuId: st === undefined ? null : Number(st) }; };
     const h = (nereden: string | null, nereye: string | null, n: number, ek: Partial<BekleyenHareketi> = {}): BekleyenHareketi => ({ nereden: uc(nereden), nereye: uc(nereye), miktar: adet(n), sartliGeldi: false, giris: false, ...ek });
-    const kalan = (...l: BekleyenHareketi[]): Record<string, number> => Object.fromEntries([...bekleyendekiSartli(l)].map(([k, m]) => [String(k), say(m)]));
+    const kalan = (...l: BekleyenHareketi[]): Record<string, number> => {
+      const sartlisi = bekleyendekiSartli(l);
+      return Object.fromEntries([1, 2, 3, null].flatMap((k) => (sartlisi(k).bekleyen > 0n ? [[String(k), say(sartlisi(k).bekleyen)]] : [])));
+    };
     const UC_GELDI = [h('s 1', 'b 2', 2), h('o 1', 'b 2', 1)];
     test('şartlı gelen sayılır; bir bölümü çıkınca sağlamı önce çıkmıştır', () => {
       assert.deepEqual(kalan(...UC_GELDI), { 2: 2 });
@@ -612,6 +615,15 @@ describe('5533, 5536, 5538 şartlı kabul edilmiş parça', () => {
       assert.deepEqual(kalan(...UC_GELDI, h('b 2', 'r 2', 3), h('r 2', 'b 2', 2)), { 2: 2 });
       assert.deepEqual(kalan(...UC_GELDI, h('b 2', null, 3), h(null, 'b 2', 3)), { 2: 2 });
       assert.deepEqual(kalan(...UC_GELDI, h('b 2', null, 3), h(null, 'b 2', 3, { giris: true })), {}, 'yeni üretilen, düşülenin şartını almaz');
+    });
+    test('kullanılanın şartlısı kararından sonra da bilinir; geri alınan ve başka hâle geçen sayılmaz (5622)', () => {
+      const dusulen = (...l: BekleyenHareketi[]): number => say(bekleyendekiSartli([...UC_GELDI, ...l])(2).dusulen);
+      assert.deepEqual([dusulen(), dusulen(h('b 2', null, 1)), dusulen(h('b 2', null, 3)), dusulen(h('b 2', 'b 3', 3))], [0, 0, 2, 0]);
+      assert.equal(dusulen(h('b 2', null, 2), h('b 2', 's 2', 1)), 1);
+      assert.equal(dusulen(h('b 2', null, 3), h(null, 'b 2', 1), h('b 2', 's 2', 1)), 1);
+      // Dönen bir parça serbest olduysa şartlı olan ikisi üründe kalmıştır; ikinci dönen de serbest olursa biri kalır.
+      assert.equal(dusulen(h('b 2', null, 3), h(null, 'b 2', 1), h('b 2', 'o 2', 1)), 2);
+      assert.equal(dusulen(h('b 2', null, 3), h(null, 'b 2', 2), h('b 2', 'o 2', 2)), 1);
     });
     test('ürün: işaretli giriş şartlıdır, işaretlinin geri alınması onu düşürür', () => {
       const giris = [h(null, 'b', 2, { giris: true, sartliGeldi: true }), h(null, 'b', 1, { giris: true })];

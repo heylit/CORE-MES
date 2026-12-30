@@ -5,15 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { HesapMaddesiBaglami, type HesapMaddesiDurumu } from '../../ortak/rota/ust-eylemler.ts';
-import { NIYET_SURESI_MS } from '../../ortak/arayuz/widget/masaustu-niyeti.ts';
+import { KAPATMA_SURESI_MS } from '../../ortak/arayuz/widget/masaustu-kapatma.ts';
 import { cikisKancalariniCalistir } from '../../ortak/veri/oturum.ts';
 import { depoBelleginiSifirla } from '../../ortak/veri/tercih-deposu.ts';
+import { WidgetAyariKarti } from './WidgetAyariKarti.tsx';
 import { WidgetEylemi } from './widget-tercihi.tsx';
 
 const FIRMA = 'ORN Gizli Firma'; const KISI = 'ORN Gizli Kişi'; const TUTAR = '987654';
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const CEVAPLAR: Readonly<Record<string, unknown>> = {
-  '/profil/widgetlar': { secim: null, tuslar: null, genis: [], surum: 0 },
+  '/profil/widgetlar': { secim: null, tuslar: null, genis: [], acik: true, surum: 0 },
   '/siparisler/ozet': { acikTeklif: 2, yaklasanTermin: 0, gecikenSiparis: 1, aylik: [{ ay: '2026-12', sayi: 12 }] },
   '/siparisler/termin-dagilimi': { araliklar: [{ aralik: 'gecikmis', sayi: 1 }, { aralik: '0-3', sayi: 2 }] },
   '/siparisler': { satirlar: [{ id: 5, no: 'ORN-SIP-5', firmaId: 3, firmaAd: FIRMA, termin: null, olusturma: '2026-12-20T08:00:00Z' }] },
@@ -50,8 +51,9 @@ function pencereAc(): Promise<Window> {
 }
 const pencere = () => api.window as Sahte | null;
 const metni = () => pencere()!.document.documentElement.outerHTML;
-const niyet = () => sessionStorage.getItem('tmi-widget-masaustu');
-const niyetKur = (kisi = 7, yas = 0) => { sessionStorage.setItem('tmi-widget-masaustu', JSON.stringify({ kisi, zaman: Date.now() - yas })); };
+const KAPATMA = 'tmi-widget-kapatildi';
+const kapatildi = () => (JSON.parse(localStorage.getItem(KAPATMA) ?? 'null') as { kapatildi: number | null } | null)?.kapatildi ?? null;
+const kapatmaKur = (kisi = 7, yas = 0) => { localStorage.setItem(KAPATMA, JSON.stringify({ kisi, sahip: 'oteki', kapatildi: Date.now() - yas })); };
 const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
 
 let istekler: string[];
@@ -88,7 +90,7 @@ function ac(kullanici: Kullanici | null = mudur(), yol = '/siparisler') {
   const yaz = (_: string, d: HesapMaddesiDurumu | null) => { madde = d ?? madde; };
   const agac = (istek: number) => (
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[yol]}>
-      <HesapMaddesiBaglami.Provider value={yaz}><WidgetEylemi acmaIstegi={istek} /></HesapMaddesiBaglami.Provider><Adres />
+      <HesapMaddesiBaglami.Provider value={yaz}><WidgetEylemi acmaIstegi={istek} /></HesapMaddesiBaglami.Provider><Adres />{yol.startsWith('/profil') && <WidgetAyariKarti />}
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>
   );
   let istek = 0;
@@ -121,7 +123,6 @@ describe('masaüstü penceresi', () => {
     expect(madde).toMatchObject({ baslik: 'Masaüstü widget’ını kapat' });
     menudenBas();
     await waitFor(() => { expect(pencere()).toBeNull(); });
-    expect(niyet()).toBeNull();
     expect(madde).toMatchObject({ baslik: 'Masaüstü widget’ını aç' });
   });
 
@@ -185,7 +186,7 @@ describe('masaüstü penceresi', () => {
   });
 
   it('kişi boyu değiştirmediyse her açılış dizilimden boylanır; dizilim aynıysa tarayıcının hatırladığı yer korunur (T6)', async () => {
-    tercih = { secim: ['siparisler-termin-grafik'], tuslar: null, genis: ['siparisler-termin-grafik'], surum: 1 };
+    tercih = { secim: ['siparisler-termin-grafik'], tuslar: null, genis: ['siparisler-termin-grafik'], acik: true, surum: 1 };
     ac();
     const icerik = await masaustundeAc();
     const ilk = api.requestWindow.mock.lastCall?.[0];
@@ -210,7 +211,7 @@ describe('masaüstü penceresi', () => {
   it('pencerede düzenlenir; burada çizilemeyen widget kayıtta kalır, adı pencerede geçmez (T7, T20)', async () => {
     // Yetkisi olmayan sayfanın widget'ı: kişi onu başka görevindeyken seçmiştir.
     const BURADA_YOK = 'satin-alma-akis-grafik';
-    tercih = { secim: ['istasyonlar-makine-grafik', BURADA_YOK, 'siparisler-termin-grafik'], tuslar: null, genis: [], surum: 1 };
+    tercih = { secim: ['istasyonlar-makine-grafik', BURADA_YOK, 'siparisler-termin-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
     const yazilan: Record<string, unknown>[] = [];
     const asil = kaydet;
     kaydet = (g) => { yazilan.push(g); return asil(g); };
@@ -229,7 +230,7 @@ describe('masaüstü penceresi', () => {
   });
 
   it('bütün widget\'ları çıkaran kişiye iki biçimde de boş ekran kalmaz (T10, T19)', async () => {
-    tercih = { secim: [], tuslar: null, genis: [], surum: 3 };
+    tercih = { secim: [], tuslar: null, genis: [], acik: true, surum: 3 };
     ac();
     const icerik = await masaustundeAc();
     expect(icerik.queryAllByRole('heading', { level: 3 })).toEqual([]);
@@ -304,7 +305,6 @@ describe('masaüstü penceresi', () => {
     await masaustundeAc();
     act(() => { istemci.setQueryData(['oturum'], mudur({ islemler: [] })); });
     await waitFor(() => { expect(pencere()).toBeNull(); });
-    expect(niyet()).toBeNull();
   });
 
   it('penceredeki basış ana pencerede sayfayı açar ve onu öne getirir (P4)', async () => {
@@ -317,17 +317,11 @@ describe('masaüstü penceresi', () => {
     expect(istekler.filter((i) => i.includes('sec'))).toEqual([]);
   });
 
-  it('kişi pencereyi kapatınca niyet silinir; sayfa yenilenince ilk basışta geri açılır (T8)', async () => {
-    ac();
-    await masaustundeAc();
-    expect(niyet()).not.toBeNull();
-    act(() => { pencere()!.close(); });
-    await bekle(350);
-    expect(niyet()).toBeNull();
-    cleanup();
-    niyetKur();
+  it('ayar açıkken ilk olağan basışta gelir, basışın işi kaybolmaz; açıkken basış yeniden istemez (5645 T24)', async () => {
     ac();
     await hazir();
+    await bekle(20);
+    expect(api.istek).toBe(0);
     const is = vi.fn();
     const dugme = document.body.appendChild(document.createElement('button'));
     dugme.addEventListener('click', is);
@@ -336,22 +330,63 @@ describe('masaüstü penceresi', () => {
     expect(is).toHaveBeenCalledTimes(1);
     fireEvent.click(dugme);
     await bekle(20);
-    // Biri düğmeyle, biri yenilemeden sonra; açıkken basış yeniden istemez.
-    expect(api.istek).toBe(2);
+    expect(api.istek).toBe(1);
     dugme.remove();
   });
 
-  it('kalkan panelin geç kalan kapanış işi sonraki panelin niyetini silmez (T8)', async () => {
+  it.each([
+    ['pencerenin kendi düğmesiyle', () => { pencere()!.close(); }],
+    ['hesap menüsünden', () => { menudenBas(); }],
+  ])('%s kapatan kişiye o oturumda, yenilemeden sonra da kendiliğinden gelmez; menüden açar (5645 T24)', async (_, kapat) => {
+    ac();
+    await masaustundeAc();
+    act(kapat);
+    await bekle(350);
+    expect(pencere()).toBeNull();
+    expect(kapatildi()).not.toBeNull();
+    fireEvent.click(document.body);
+    await bekle(20);
+    cleanup();
+    ac();
+    await hazir();
+    fireEvent.click(document.body);
+    await bekle(20);
+    expect(api.istek).toBe(1);
+    await masaustundeAc();
+    expect(api.istek).toBe(2);
+    expect(kapatildi()).toBeNull();
+  });
+
+  it('sayfa yenilenirken kapanan pencere kişinin kapatması sayılmaz: ilk basışta geri gelir (T8)', async () => {
     ac();
     await masaustundeAc();
     cleanup();
-    niyetKur();
     await bekle(350);
-    expect(niyet()).not.toBeNull();
+    expect(kapatildi()).toBeNull();
+    ac();
+    await hazir();
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(2); });
+  });
+
+  it('penceresini başka sekme alan sekme bunu kişinin kapatması saymaz', async () => {
+    ac();
+    await masaustundeAc();
+    localStorage.setItem(KAPATMA, JSON.stringify({ kisi: 7, sahip: 'oteki', kapatildi: null }));
+    act(() => { pencere()!.close(); });
+    await bekle(350);
+    expect(kapatildi()).toBeNull();
+  });
+
+  it('çıkışta kapatma bilgisi silinir: yeniden girince pencere gelir', async () => {
+    kapatmaKur();
+    ac();
+    await hazir();
+    act(() => { cikisKancalariniCalistir(); });
+    expect(localStorage.getItem(KAPATMA)).toBeNull();
   });
 
   it('basış önce kendi işini bitirir, pencere ondan sonra istenir (T18)', async () => {
-    niyetKur();
     ac();
     await hazir();
     const sira: string[] = [];
@@ -363,8 +398,29 @@ describe('masaüstü penceresi', () => {
     dugme.remove();
   });
 
-  it('seçim okunmadan gelen basış pencere istemez, denemeden sayılmaz; okununca sıradaki basış açar', async () => {
-    niyetKur();
+  it('Okut penceresini açan basış widget\'ı getirmez; ekranın son hâline bakılır (T18)', async () => {
+    ac();
+    await hazir();
+    const dugme = document.body.appendChild(document.createElement('button'));
+    dugme.addEventListener('click', () => { dugme.className = 'tc-kod-okuyucu'; });
+    fireEvent.click(dugme);
+    await bekle(20);
+    expect(api.istek).toBe(0);
+    dugme.remove();
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(1); });
+  });
+
+  it('ayar başka cihazda kapatılmışsa açılan pencere geri kapanır (5645 T13)', async () => {
+    ac();
+    await hazir();
+    tercih = { ...(tercih as object), acik: false };
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(1); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+  });
+
+  it('ayar okunmadan gelen basış pencere istemez, denemeden sayılmaz; okununca sıradaki basış açar', async () => {
     let birak = () => {};
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
@@ -381,7 +437,6 @@ describe('masaüstü penceresi', () => {
   });
 
   it('Enter ve boşluk da ilk basıştır; öteki tuşlar değildir', async () => {
-    niyetKur();
     ac();
     await hazir();
     fireEvent.keyDown(document.body, { key: 'a' });
@@ -392,23 +447,20 @@ describe('masaüstü penceresi', () => {
   });
 
   it('tarayıcı reddederse en çok üç basışta denenir, hata iletisi çıkmaz (T19)', async () => {
-    niyetKur();
     api.reddet = true;
     ac();
     await hazir();
     for (let i = 0; i < 6; i += 1) { fireEvent.click(document.body); await bekle(5); }
     expect(api.istek).toBe(3);
-    expect(niyet()).toBeNull();
     expect(screen.queryByText(/açılamadı/)).toBeNull();
   });
 
   it.each([
-    ['başka kişinin niyeti', () => { niyetKur(8); }, '/siparisler'],
-    ['12 saatten eski niyet', () => { niyetKur(7, NIYET_SURESI_MS); }, '/siparisler'],
-    ['bozuk kayıt', () => { sessionStorage.setItem('tmi-widget-masaustu', '{'); }, '/siparisler'],
-    ['Üretim Terminali', () => { niyetKur(); }, '/uretim-terminali'],
-    ['televizyon görünümü', () => { niyetKur(); const k = document.body.appendChild(document.createElement('div')); k.className = 'tc-kabuk'; k.dataset['tamEkran'] = ''; }, '/arkon/uretim'],
-    ['Okut penceresi', () => { niyetKur(); document.body.appendChild(document.createElement('div')).className = 'tc-kod-okuyucu'; }, '/stok'],
+    ['ayar kapalı', () => { tercih = { ...(tercih as object), acik: false }; }, '/siparisler'],
+    ['kişi yeni kapatmış', () => { kapatmaKur(); }, '/siparisler'],
+    ['Üretim Terminali', () => undefined, '/uretim-terminali'],
+    ['televizyon görünümü', () => { const k = document.body.appendChild(document.createElement('div')); k.className = 'tc-kabuk'; k.dataset['tamEkran'] = ''; }, '/arkon/uretim'],
+    ['Okut penceresi', () => { document.body.appendChild(document.createElement('div')).className = 'tc-kod-okuyucu'; }, '/stok'],
   ])('%s: basışta pencere istenmez', async (_, kur, yol) => {
     kur();
     ac(mudur(), yol);
@@ -420,22 +472,34 @@ describe('masaüstü penceresi', () => {
   });
 
   it.each([
+    ['başka kişinin kapatması', () => { kapatmaKur(8); }],
+    ['12 saatten eski kapatma', () => { kapatmaKur(7, KAPATMA_SURESI_MS); }],
+    ['bozuk kayıt', () => { localStorage.setItem(KAPATMA, '{'); }],
+  ])('%s pencereyi durdurmaz', async (_, kur) => {
+    kur();
+    ac();
+    await hazir();
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(1); });
+  });
+
+  it.each([
     ['oturum süresi dolunca', null],
     ['başka kişi girince', mudur({ id: 8 })],
-  ])('%s pencere kapanır, niyet kalmaz (T10, T20)', async (_, sonraki) => {
+  ])('%s pencere kapanır (T10, T20)', async (_, sonraki) => {
     const { istemci } = ac();
     await masaustundeAc();
     const eski = pencere()!;
+    tercih = { ...(tercih as object), acik: false };
     act(() => { istemci.setQueryData(['oturum'], sonraki); });
     await waitFor(() => { expect(eski.kapandi).toBe(true); });
-    expect(niyet()).toBeNull();
+    // Başka kişinin kendi ayarı kapalıdır; öncekinin penceresi ona gelmez.
     fireEvent.click(document.body);
     await bekle(20);
     expect(api.istek).toBe(1);
   });
 
   it('pencere Ana sayfada da açık kalır', async () => {
-    niyetKur();
     ac(mudur(), '/');
     await hazir();
     fireEvent.click(document.body);
@@ -452,6 +516,68 @@ describe('masaüstü penceresi', () => {
   });
 });
 
+describe('Profilim kartı (5645)', () => {
+  const anahtar = () => screen.findByRole('switch', { name: 'Masaüstü widget’ı' });
+
+  it('kapalı gelir; açan basış aynı anda pencereyi de getirir, seçim değişmeden yazılır; kapatınca pencere kapanır (T1, T3)', async () => {
+    tercih = { secim: ['istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: false, surum: 4 };
+    const yazilan: Record<string, unknown>[] = [];
+    const asil = kaydet;
+    kaydet = (g) => { yazilan.push(g); tercih = { ...g, surum: Number(g['surum']) + 1 }; return asil(g); };
+    ac(mudur(), '/profil');
+    const dugme = await anahtar();
+    expect(dugme.getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('group', { name: 'Gösterilecekler' })).toBeNull();
+    fireEvent.click(document.body);
+    await bekle(20);
+    expect(istekler.filter((i) => i !== '/profil/widgetlar' && i !== '/kapali-sayfalar')).toEqual([]);
+    fireEvent.click(dugme);
+    await waitFor(() => { expect(pencere()?.document.querySelector('.tc-wg-masa')).toBeTruthy(); });
+    expect(api.istek).toBe(1);
+    expect(yazilan).toEqual([{ secim: ['istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: true, surum: 4 }]);
+    fireEvent.click(await anahtar());
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ secim: ['istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: false, surum: 5 }); });
+    // Yeniden açan kişiyi önceki kapatması durdurmaz.
+    fireEvent.click(await anahtar());
+    await waitFor(() => { expect(pencere()).not.toBeNull(); });
+  });
+
+  it('gösterilecekler kartta seçilir, pencere aynı anda değişir; tek kayıt sırası sürümü ezmez', async () => {
+    tercih = { secim: ['istasyonlar-makine-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
+    const surumler: unknown[] = [];
+    const asil = kaydet;
+    kaydet = (g) => { surumler.push(g['surum']); tercih = { ...g, surum: Number(g['surum']) + 1 }; return asil(g); };
+    ac(mudur(), '/profil');
+    const icerik = await masaustundeAc();
+    const kutular = within(await screen.findByRole('group', { name: 'Gösterilecekler' }));
+    expect((kutular.getByRole('checkbox', { name: 'Makineler' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(kutular.getByRole('checkbox', { name: 'Terminler' }));
+    await icerik.findByRole('heading', { name: 'Terminler' });
+    fireEvent.click(icerik.getByRole('button', { name: 'Düzenle' }));
+    fireEvent.click(icerik.getByRole('button', { name: 'Makineler: çıkar' }));
+    await waitFor(() => { expect(surumler).toHaveLength(2); });
+    expect(surumler).toEqual([1, 2]);
+    await waitFor(() => { expect((kutular.getByRole('checkbox', { name: 'Makineler' }) as HTMLInputElement).checked).toBe(false); });
+    expect(tercih).toMatchObject({ secim: ['siparisler-termin-grafik'], acik: true });
+  });
+
+  it('menüdeki madde karta götürür, anahtar odaktadır', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    ac(mudur(), '/profil#widget-ayari');
+    const dugme = await anahtar();
+    await waitFor(() => { expect(document.activeElement).toBe(dugme); });
+  });
+
+  it('ayar okunamazsa kart hatayı yazar, kapalı diye göstermez', async () => {
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, s?: RequestInit) => (adres.endsWith('/profil/widgetlar') ? Promise.resolve(json(500, { kod: 'IC_HATA', mesaj: 'Sunucu hatası.' })) : asil(adres, s))));
+    ac(mudur(), '/profil');
+    expect(await screen.findByRole('button', { name: /Yeniden dene|Yenile/ })).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+});
+
 describe('öteki sekmeler', () => {
   class Kanal {
     static hepsi = new Set<Kanal>();
@@ -463,17 +589,54 @@ describe('öteki sekmeler', () => {
   }
   beforeEach(() => { Kanal.hepsi.clear(); vi.stubGlobal('BroadcastChannel', Kanal); });
 
-  it('pencere başka sekmedeyse kopyalanan sekme onu elinden almaz', async () => {
+  it('pencere başka sekmede açıkken buradaki basış onu elinden almaz; o sekme kapanınca buraya gelir', async () => {
     const oteki = new Kanal('tmi-widget-masaustu');
     oteki.onmessage = (o) => { if (o.data === 'sor') oteki.postMessage('var'); };
-    niyetKur();
     ac();
     await hazir();
-    await bekle(5);
-    expect(niyet()).toBeNull();
-    fireEvent.click(document.body);
-    await bekle(20);
+    for (let i = 0; i < 4; i += 1) { fireEvent.click(document.body); await bekle(20); }
     expect(api.istek).toBe(0);
+    oteki.close();
+    fireEvent.click(document.body);
+    await waitFor(() => { expect(api.istek).toBe(1); });
+  });
+
+  it('pencere başka sekmeye geçince buradaki kapanır, kişi kapattı sayılmaz (T14)', async () => {
+    const oteki = new Kanal('tmi-widget-masaustu');
+    const gelen: unknown[] = [];
+    oteki.onmessage = (o) => { gelen.push(o.data); };
+    ac();
+    await masaustundeAc();
+    await waitFor(() => { expect(gelen).toContain('gecti'); });
+    // Kendi duyurusu kendi penceresini kapatmaz.
+    await bekle(20);
+    expect(pencere()).not.toBeNull();
+    act(() => { oteki.postMessage('gecti'); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    await bekle(400);
+    expect(kapatildi()).toBeNull();
+  });
+
+  it('ayar öteki sekmede kapatılınca buradaki pencere de kapanır (5645 T3)', async () => {
+    const oteki = new Kanal('tmi-widget-masaustu');
+    const gelen: unknown[] = [];
+    oteki.onmessage = (o) => { gelen.push(o.data); };
+    ac();
+    await masaustundeAc();
+    tercih = { ...(tercih as object), acik: false };
+    act(() => { oteki.postMessage('ayar'); });
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    expect(kapatildi()).toBeNull();
+    expect(gelen).not.toContain('ayar');
+  });
+
+  it('ayar burada değişince öteki sekmelere duyurulur (5645 T3)', async () => {
+    const oteki = new Kanal('tmi-widget-masaustu');
+    const gelen: unknown[] = [];
+    oteki.onmessage = (o) => { gelen.push(o.data); };
+    ac(mudur(), '/profil');
+    fireEvent.click(await screen.findByRole('switch', { name: 'Masaüstü widget’ı' }));
+    await waitFor(() => { expect(gelen).toContain('ayar'); });
   });
 
   it('başka sekmeden çıkılınca pencere kapanır; bu sekmeden çıkış ötekilere duyurulur (T20)', async () => {
@@ -490,6 +653,5 @@ describe('öteki sekmeler', () => {
     await masaustundeAc();
     act(() => { oteki.postMessage('cikis'); });
     await waitFor(() => { expect(pencere()).toBeNull(); });
-    expect(niyet()).toBeNull();
   });
 });

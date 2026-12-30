@@ -25,7 +25,7 @@ let yazmaBekler: Promise<void>;
 let madde: HesapMaddesiDurumu | null;
 
 beforeEach(() => {
-  tercih = { secim: null, tuslar: null, genis: [], surum: 0 };
+  tercih = { secim: null, tuslar: null, genis: [], acik: true, surum: 0 };
   istekler = []; yazilan = []; madde = null; yazmaBekler = Promise.resolve();
   cevaplar = { '/siparisler/ozet': () => json(200, OZET), '/siparisler/termin-dagilimi': () => json(200, TERMIN), '/profil/widgetlar': () => json(200, tercih) };
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
@@ -35,7 +35,7 @@ beforeEach(() => {
       yazilan.push(govde);
       await yazmaBekler;
       if (govde.surum !== tercih.surum) return json(409, { kod: 'SURUM_CAKISMASI', mesaj: 'Kayıt değişti.' });
-      tercih = { ...govde, surum: tercih.surum + 1 };
+      tercih = { ...govde, acik: govde.acik ?? tercih.acik, surum: tercih.surum + 1 };
       return json(200, tercih);
     }
     istekler.push(yol);
@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); depoBelleginiSifirla(); });
 
-const Adres = () => <output>{useLocation().pathname + useLocation().search}</output>;
+const Adres = () => <output>{useLocation().pathname + useLocation().search + useLocation().hash}</output>;
 function ac(kullanici: Kullanici = satisci(), yol = '/siparisler', acmaIstegi = 0) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(['oturum'], kullanici);
@@ -78,7 +78,7 @@ describe('widget paneli', () => {
   });
 
   it('kapalı şeritte yalnız üç widget okunur (T11)', async () => {
-    tercih = { secim: ['siparisler-aylik-olcu', 'mini-stok', 'stok-kritik-olcu', 'stok-istek-olcu', 'siparisler-termin-grafik'], tuslar: null, genis: [], surum: 1 };
+    tercih = { secim: ['siparisler-aylik-olcu', 'mini-stok', 'stok-kritik-olcu', 'stok-istek-olcu', 'siparisler-termin-grafik'], tuslar: null, genis: [], acik: true, surum: 1 };
     ac(satisci({ islemler: [...SATIS, 'sayfa.stok', 'stok.transfer'] }));
     await screen.findByRole('region', { name: 'Widget şeridi' });
     await waitFor(() => { expect(istekler).toContain('/stok/ozet'); });
@@ -86,7 +86,7 @@ describe('widget paneli', () => {
   });
 
   it('yetkisi olmayan widget ve tuş seçimde kayıtlıysa çizilmez, istenmez, eklenebilirde görünmez; yazınca kayıtta kalır (T2, P2)', async () => {
-    tercih = { secim: ['stok-kritik-olcu', 'siparisler-aylik-olcu', 'kalkmis-widget'], tuslar: ['stok-mal-kabul', 'siparis-yeni'], genis: [], surum: 4 };
+    tercih = { secim: ['stok-kritik-olcu', 'siparisler-aylik-olcu', 'kalkmis-widget'], tuslar: ['stok-mal-kabul', 'siparis-yeni'], genis: [], acik: true, surum: 4 };
     ac();
     const p = await seridiAc();
     expect(adlar(p)).toEqual(['Bu ay sipariş']);
@@ -95,7 +95,7 @@ describe('widget paneli', () => {
     expect(within(p).queryByText('Mal kabul')).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: 'Terminler: ekle' }));
     await waitFor(() => { expect(yazilan).toHaveLength(1); });
-    expect(yazilan[0]).toEqual({ secim: ['siparisler-aylik-olcu', 'siparisler-termin-grafik', 'stok-kritik-olcu'], tuslar: ['stok-mal-kabul', 'siparis-yeni'], genis: ['siparisler-termin-grafik'], surum: 4 });
+    expect(yazilan[0]).toEqual({ secim: ['siparisler-aylik-olcu', 'siparisler-termin-grafik', 'stok-kritik-olcu'], tuslar: ['stok-mal-kabul', 'siparis-yeni'], genis: ['siparisler-termin-grafik'], acik: true, surum: 4 });
     expect(istekler.filter((i) => i.startsWith('/stok'))).toEqual([]);
   });
 
@@ -143,7 +143,7 @@ describe('widget paneli', () => {
   });
 
   it('kapalı sayfanın widget\'ı ve tuşu çizilmez, ucu istenmez', async () => {
-    tercih = { secim: ['stok-kritik-olcu', 'siparisler-aylik-olcu'], tuslar: ['siparis-yeni', 'teklif-yeni'], genis: [], surum: 1 };
+    tercih = { secim: ['stok-kritik-olcu', 'siparisler-aylik-olcu'], tuslar: ['siparis-yeni', 'teklif-yeni'], genis: [], acik: true, surum: 1 };
     const kisi = satisci({ islemler: [...SATIS, 'sayfa.stok'] as Kullanici['islemler'] });
     const { istemci } = ac(kisi, '/profil');
     const p = await seridiAc();
@@ -159,7 +159,7 @@ describe('widget paneli', () => {
   it('başka cihazda değişen seçim ezilmez: güncel hâli gelir ve söylenir (T4)', async () => {
     ac();
     const p = await seridiAc();
-    tercih = { secim: ['siparisler-aylik-olcu'], tuslar: null, genis: [], surum: 3 };
+    tercih = { secim: ['siparisler-aylik-olcu'], tuslar: null, genis: [], acik: true, surum: 3 };
     duzenle(p);
     fireEvent.click(within(p).getByRole('button', { name: 'Terminler: çıkar' }));
     expect(await screen.findByText(/başka bir cihazda değişti/)).toBeTruthy();
@@ -169,7 +169,7 @@ describe('widget paneli', () => {
   });
 
   it('altı tuş varken ekleme düğmesi yoktur (P5)', async () => {
-    tercih = { secim: null, tuslar: ['siparis-yeni', 'teklif-yeni', 'teklif-revizyon', 'satin-alma-teklifler', 'satin-alma-talep-ac'], genis: [], surum: 1 };
+    tercih = { secim: null, tuslar: ['siparis-yeni', 'teklif-yeni', 'teklif-revizyon', 'satin-alma-teklifler', 'satin-alma-talep-ac'], genis: [], acik: true, surum: 1 };
     ac(satisci({ roller: ['satis', 'satin_alma'], islemler: [...SATIS, 'siparisler.onayla', 'satin-alma.oku', 'sayfa.satin-alma', 'satin-alma.talep-ac', 'sayfa.taleplerim'] }));
     const p = await seridiAc();
     duzenle(p);
@@ -181,18 +181,18 @@ describe('widget paneli', () => {
   });
 
   it('hepsini çıkaran kişide boş panel ve ekleme yolu kalır; hazır dizilime dönülür', async () => {
-    tercih = { secim: [], tuslar: [], genis: [], surum: 2 };
+    tercih = { secim: [], tuslar: [], genis: [], acik: true, surum: 2 };
     ac();
     const p = await seridiAc();
     expect(within(p).queryAllByRole('heading', { level: 3 })).toEqual([]);
     fireEvent.click(within(p).getByRole('button', { name: 'Widget ekleyin' }));
     fireEvent.click(within(p).getByRole('button', { name: 'Hazır dizilime dön' }));
-    await waitFor(() => { expect(tercih).toEqual({ secim: null, tuslar: null, genis: [], surum: 3 }); });
+    await waitFor(() => { expect(tercih).toEqual({ secim: null, tuslar: null, genis: [], acik: true, surum: 3 }); });
     expect(adlar(p).slice(0, 3)).toEqual(['Bugün dikkat', 'Terminler', 'Bu ay sipariş']);
   });
 
   it('kaynak düşerse son değer kalır, yenilenemediği ve saati yazılır (T15)', async () => {
-    tercih = { secim: ['siparisler-aylik-olcu'], tuslar: [], genis: [], surum: 1 };
+    tercih = { secim: ['siparisler-aylik-olcu'], tuslar: [], genis: [], acik: true, surum: 1 };
     const { istemci } = ac();
     const p = await seridiAc();
     await within(p).findByText('12');
@@ -204,10 +204,19 @@ describe('widget paneli', () => {
     expect(within(p).getByText('12')).toBeTruthy();
   });
 
-  it('seçim okunamazsa rolün hazır dizilimi çizilir', async () => {
-    cevaplar['/profil/widgetlar'] = () => json(500, { kod: 'IC_HATA', mesaj: 'Sunucu hatası.' });
-    ac();
-    expect(adlar(await seridiAc())).toEqual(['Bugün dikkat', 'Terminler', 'Bu ay sipariş']);
+  it('ayar kapalıysa ya da okunamadıysa panel ve şerit çizilmez, kısayol çalışmaz, özet istenmez; madde ayara götürür (5645 T1, T12)', async () => {
+    for (const cevap of [() => json(200, { ...tercih, acik: false }), () => json(500, { kod: 'IC_HATA', mesaj: 'Sunucu hatası.' })]) {
+      cevaplar['/profil/widgetlar'] = cevap;
+      const { menudenBas } = ac();
+      await waitFor(() => { expect(madde).toEqual({ gizli: false, baslik: 'Widget ayarı' }); });
+      fireEvent.keyDown(window, { code: 'KeyW', key: 'w', altKey: true });
+      await new Promise((r) => { setTimeout(r, 20); });
+      panelYok();
+      expect(istekler.filter((i) => i !== '/profil/widgetlar' && i !== '/kapali-sayfalar' && i !== '/oturum')).toEqual([]);
+      menudenBas(1);
+      await waitFor(() => { expect(screen.getByRole('status', { name: '' }).textContent).toBe('/profil#widget-ayari'); });
+      cleanup(); madde = null;
+    }
   });
 
   it.each([

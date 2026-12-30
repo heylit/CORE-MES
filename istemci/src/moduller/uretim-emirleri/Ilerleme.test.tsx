@@ -94,9 +94,9 @@ describe('Emir ayrıntısında ilerleme (1944)', () => {
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.stok'] }, yollar(ILERLEME));
     ac(ekran, '/uretim-emirleri/4');
     await screen.findByRole('region', { name: 'İlerleme' });
-    expect(screen.queryByRole('region', { name: 'Refakat kartları' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Malzeme refakat kartları' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Malzeme' }));
-    expect(await screen.findByRole('region', { name: 'Refakat kartları' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Malzeme refakat kartları' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'İlerleme' })).toBeNull();
   });
 });

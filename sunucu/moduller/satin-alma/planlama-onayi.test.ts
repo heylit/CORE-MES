@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { OnaylarCevabi } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import type { SatinAlmaOzetiCevabi, Talebim, Talep, TaleplerimCevabi, TalepOnayiKararYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { kablola } from '../../kablolama.ts';
 import { onayKarari } from '../../test-ortak.ts';
@@ -77,6 +78,9 @@ describe('talebin 1. onayı (planlama) ve 2. onayı (gerçek PostgreSQL)', () =>
     "SELECT concat_ws('/', tur, asama, CASE WHEN dort_gozsuz THEN 'dortgozsuz' END, onay_kaldirma) AS x FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id", [id])).map((r) => r.x);
   const kutu = async (tur: string, id: string): Promise<string[]> => (await ortam.sahip.sorgu<{ k: string }>(
     `SELECT k.kullanici_adi AS k FROM bildirim_kaydi b JOIN kisi k ON k.id = b.kisi_id WHERE b.tur = $1 AND b.tekil_anahtar LIKE $2 AND b.yapildi IS NULL ORDER BY 1`, [tur, `%${id}%`])).map((r) => r.k);
+  // Onaylar sayfasında kişinin kendi gönderdiği görev; zil ve e-posta gitmez (4663).
+  const kendiGorevi = async (kim: string, id: string, tur = ILK) => tamam<OnaylarCevabi>(await istek(kim, 'GET', '/bildirimler/onaylar?durum=bekleyen')).kayitlar
+    .find((x) => x.tur === tur && x.yol?.includes(id))?.kendiGonderdi;
 
   before(async () => {
     kablola();
@@ -193,18 +197,54 @@ describe('talebin 1. onayı (planlama) ve 2. onayı (gerçek PostgreSQL)', () =>
     assert.deepEqual(await adimlar(id), ['bekliyor', 'sirada']);
   });
 
-  test('Planlama Müdürü\'nün kendi talebinde 1. onay verilmiş sayılır, 2. onay sürer; dört göz açıkken sayılmaz', async () => {
+  test('1. onay yetkisi olanın kendi talebi de 1. onayı bekler; onayı ayrıca verir, kayıt dört gözsüzdür ve "sayılır" görünmez', async () => {
     const id = await ac('planlama');
-    assert.deepEqual([await adimlar(id), (await satir('planlama', id)).onayAdimlari!.planlama.acan, await defter(id)], [['verildi', 'bekliyor'], true, ['gonder/planlama_bekliyor', 'gonder/planlama/dortgozsuz']]);
+    assert.deepEqual([await adimlar(id), await defter(id)], [['bekliyor', 'sirada'], ['gonder/planlama_bekliyor']]);
+    assert.deepEqual([await kendiGorevi('planlama', id), (await kutu(ILK, id)).includes('planlama2'), await kutu(IKINCI, id)], ['onaylayabilir', true, []]);
+    tamam(await ilk('planlama', id));
+    const p = (await satir('planlama', id)).onayAdimlari!.planlama;
+    assert.deepEqual([p.hal, p.kisiAdi, p.acan, await defter(id)], ['verildi', 'Deneme planlama', false, ['gonder/planlama_bekliyor', 'gonder/planlama/dortgozsuz']]);
+    const [gonderim, onay] = await ortam.sahip.sorgu<{ z: string }>("SELECT to_json(zaman) #>> '{}' AS z FROM satin_alma_talep_onayi WHERE talep_id = $1 ORDER BY id", [id]);
+    assert.equal(p.zaman, onay!.z);
+    assert.notEqual(p.zaman, gonderim!.z, 'zaman düğmeye basıldığı andır');
     assert.deepEqual([await kutu(ILK, id), (await kutu(IKINCI, id)).includes('mudur')], [[], true]);
+  });
+
+  test('iki onay yetkisi olan kendi talebine iki onayı ayrı ayrı verir; ilkinden sonra talep satın almaya düşmez', async () => {
+    const id = await ac('ikirol');
+    assert.deepEqual(await adimlar(id), ['bekliyor', 'sirada']);
+    const p = tamam<Talep>(await ilk('ikirol', id));
+    assert.deepEqual([p.durum, await adimlar(id)], ['talep_onayda', ['verildi', 'bekliyor']]);
+    assert.equal(await kendiGorevi('ikirol', id, IKINCI), 'onaylayabilir', '2. onayın görevi de kendisine düşer');
+    assert.equal(tamam<Talep>(await ikinci('ikirol', id)).durum, 'taslak');
+    assert.deepEqual(await defter(id), ['gonder/planlama_bekliyor', 'gonder/planlama/dortgozsuz', 'onay/dortgozsuz']);
+  });
+
+  test('dört göz açıkken kendi talebinin 1. onayını veremez, görevi "başkası onaylar" görünür; vekil de adına veremez', async () => {
     await ayar('satin-alma.dort-goz', true);
-    const baska = await ac('planlama');
-    assert.deepEqual(await adimlar(baska), ['bekliyor', 'sirada']);
-    hata(await ilk('planlama', baska), 403, ILETILER.talepOnayiDortGoz);
-    hata(await ilk('vekil', baska), 403, ILETILER.dortGozTalepEden);
-    tamam(await ilk('planlama2', baska));
+    const id = await ac('planlama');
+    assert.deepEqual([await adimlar(id), await kendiGorevi('planlama', id)], [['bekliyor', 'sirada'], 'baskasi-onaylar']);
+    hata(await ilk('planlama', id), 403, ILETILER.talepOnayiDortGoz);
+    hata(await ilk('vekil', id), 403, ILETILER.dortGozTalepEden);
+    tamam(await ilk('planlama2', id));
     const vekilinki = await ac('vekil');
     assert.deepEqual(await adimlar(vekilinki), ['bekliyor', 'sirada'], 'vekaletle gelen yetki kendi talebini onaylatmaz');
+  });
+
+  test('1. onay yetkisi olan reddedilen talebini yeniden gönderince de 1. onay beklenir', async () => {
+    const id = await ac('planlama');
+    tamam(await ilk('planlama2', id, { sonuc: 'ret', notlar: 'ORN miktar fazla' }));
+    tamam(await istek('planlama', 'POST', `/satin-alma-talepleri/${id}/onaya-gonder`, { surum: await surum(id) }));
+    assert.deepEqual([await adimlar(id), (await defter(id)).at(-1), await kutu(IKINCI, id)], [['bekliyor', 'sirada'], 'gonder/planlama_bekliyor', []]);
+  });
+
+  test('gönderimle aynı anda yazılmış eski 1. onay geçerli kalır, "açan" görünür; talep 2. onayla sürer', async () => {
+    const id = await ac('planlama');
+    await ortam.sahip.sorgu(`INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, asama, dort_gozsuz)
+      VALUES ($1, 'gonder', $2, 'planlama_bekliyor', false), ($1, 'gonder', $2, 'planlama', true)`, [id, kisi.planlama]);
+    assert.deepEqual([await adimlar(id), (await satir('planlama', id)).onayAdimlari!.planlama.acan], [['verildi', 'bekliyor'], true]);
+    assert.equal(tamam<Talep>(await ikinci('mudur', id)).durum, 'taslak');
+    assert.equal((await satir('planlama', id)).onayAdimlari!.planlama.acan, true);
   });
 
   test('dört göz: 1. onayı veren ve adına verilen 2. onayı veremez; kapalıyken verir ve dört gözsüz işaretlenir', async () => {
@@ -251,6 +291,7 @@ describe('talebin 1. onayı (planlama) ve 2. onayı (gerçek PostgreSQL)', () =>
     tamam(await ilk('planlama', id));
     assert.ok((await kutu(IKINCI, id)).includes('mudur'));
     const kendi = await ac('planlama');
+    tamam(await ilk('planlama', kendi));
     await bagla('planlama', kendi);
     assert.deepEqual(await adimlar(kendi), ['verildi', 'bekliyor']);
   });

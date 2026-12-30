@@ -1,0 +1,26 @@
+/* Sıkışık tablo (5659): çok sütunlu izleme listesinde aynı genişliğe daha çok sütun sığar. Yalnız ölçü değişir: boşluk, başlık eni, yazı;
+   sütun gizlenmez, bilgi birleştirilmez. Kart kipine dokunmaz. Kişinin sütun genişliği ve satır aralığı seçimi geçerli kalır. */
+.tc-tablo-kap[data-sikisik]:not([data-kip], [data-yogunluk]) { --tablo-hucre: var(--b-1); }
+:root .tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo > * > tr:not(.tc-tablo-ayrinti, .tc-tablo-once) > :is(th, td):not(.tc-tablo-sec, .tc-tablo-ac) { padding-inline: var(--b-2); }
+:root .tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo > tbody > tr:not(.tc-tablo-ayrinti, .tc-tablo-once) > td { font-size: calc(var(--yazi-s) * .93); }
+/* Rozetin taşma payı hücrenin yeni iç boşluğuna uyar. */
+:root .tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo > tbody > tr > td[data-durum] > .tc-rozet:only-child { margin-inline: calc(var(--b-1) - var(--b-2)); }
+/* Başlık sütunu değerinden geniş tutmaz: yazı alt satıra iner. En uzun sözcük ("başlangıç") bölünmeden sığar. */
+.tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo-baslik-yazi {
+  display: block; max-inline-size: 12ch; white-space: normal; text-align: start; text-wrap: balance; line-height: 1.25;
+}
+.tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo th.tc-tablo-sag .tc-tablo-baslik-yazi { text-align: end; }
+.tc-tablo-kap[data-sikisik]:not([data-kip]) .tc-tablo .tc-tablo-sinir { max-inline-size: calc(var(--tablo-sutun-encok) * .6); }
+/* Fareyle: ok ve seçim sütunu, başlık menüsü daralır; sıralanmamış sütunun simgesi üstüne gelince çıkar (sıralanan sütunda hep görünür).
+   Dokunmatikte basılan yerler 44 piksel kalır. */
+@media (pointer: fine) {
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) { --dokunma: var(--dokunma-yogun); }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead .tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge { inline-size: var(--b-5); block-size: var(--b-5); padding: 0; }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead .tc-tablo-sutun-menu .tc-simge { inline-size: var(--b-4); block-size: var(--b-4); }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) tbody { --dugme-boy: calc(var(--b-5) + var(--b-1)); }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) tbody .tc-dugme { padding-inline: var(--b-2); }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead .tc-tablo-sirala { position: relative; min-width: 0; min-height: var(--b-5); }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead .tc-tablo-sirasiz { position: absolute; inset-block: 0; inset-inline-end: 0; margin-block: auto; block-size: fit-content; background: var(--panel2); opacity: 0; }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead .tc-tablo-sag .tc-tablo-sirasiz { inset-inline: 0 auto; }
+  .tc-tablo-kap[data-sikisik]:not([data-kip]) thead th:is(:hover, :focus-within) .tc-tablo-sirasiz { opacity: 1; }
+}

@@ -183,18 +183,19 @@ export function urunGirisleri(giris: bigint, g: { sayim: KaliteDurumu; taban: Ka
 }
 // Sayımı azaltılan üründen dönen parçanın şartlı kadarı, kalemin miktarıyla (5533). cekilen: kalemin duran çıkışı, sartli şartlı, bekleyen karar bekler
 // yazılmış olanı; urun: azaltmadan sonra kalan ürün girişi, sartliUrun onun şartlısı. Kalan üründe görünen şartlı parça kadarı çıkmış kalır, artanı döner.
-// sartliGelen: azaltmadan önce ürünün, kararını beklerken çıkmış şartlı parçadan gelen adedi; çıkışı bekler yazıldığından onu yalnız ürün bilir.
+// bekleyenSartli: kararını beklerken çıkmışın şartlısı, kalemin miktarıyla; hareketler söyler. Ürün söyleyemez: şartı yan malzemesinden de gelir, kararından
+// sonra yeniden yazılınca neden bekler geldiği de yazmaz (5622).
 // Dönen: bekleyenden, şartlının bekler çıkmış olanı; bekler dönen önce odur.
 export interface SartliDonus { miktar: bigint; bekleyenden: bigint }
 type SartliKalem = { giris: bigint; miktar: bigint; oran?: GelenOrani | undefined };
 export function sartliDonen(
-  donen: bigint, g: { cekilen: bigint; sartli: bigint; bekleyen: bigint; urun: bigint; sartliUrun: bigint; sartliGelen: bigint }, kalem: SartliKalem,
+  donen: bigint, g: { cekilen: bigint; sartli: bigint; bekleyen: bigint; urun: bigint; sartliUrun: bigint; bekleyenSartli: bigint }, kalem: SartliKalem,
 ): SartliDonus {
   const yok = { miktar: 0n, bekleyenden: 0n };
   if (donen <= 0n || kalem.giris <= 0n) return yok;
   const { pay, payda } = kalem.oran !== undefined && kalem.oran.pay > kalem.oran.payda ? kalem.oran : { pay: 1, payda: 1 };
   const parcasi = (urun: bigint): bigint => urun * kalem.miktar * BigInt(payda) / (kalem.giris * BigInt(pay));
-  const bekleyenden = enAzi(g.bekleyen, parcasi(g.sartliGelen)), cikan = g.sartli + bekleyenden;
+  const bekleyenden = enAzi(g.bekleyen, g.bekleyenSartli), cikan = g.sartli + bekleyenden;
   if (cikan <= 0n) return yok;
   const kalir = g.sartliUrun >= g.urun && g.urun > 0n ? cikan : parcasi(g.sartliUrun);
   const enAz = donen - (g.cekilen - cikan), istenen = cikan - kalir;
@@ -213,7 +214,9 @@ export function sartliGiren(fark: bigint, gelen: { sartli: number; giren: number
 type BekleyenUcu = { statuId: number | null; kalite: KaliteDurumu } | null;
 // sartliGeldi: ürünün şartlı gelmiş girişi ya da onun geri alınması. giris: yeni üretilen ürün, bekleyenden çıkıp dönen değil.
 export interface BekleyenHareketi { nereden: BekleyenUcu; nereye: BekleyenUcu; miktar: bigint; sartliGeldi: boolean; giris: boolean }
-export function bekleyendekiSartli(hareketler: readonly BekleyenHareketi[]): Map<number | null, bigint> {
+// bekleyen: hâlde duran, dusulen: hâlden kullanılıp dönmemiş olan.
+export interface BekleyeninSartlisi { bekleyen: bigint; dusulen: bigint }
+export function bekleyendekiSartli(hareketler: readonly BekleyenHareketi[]): (statuId: number | null) => BekleyeninSartlisi {
   const kaplar = new Map<string, { toplam: bigint; sartli: bigint }>(), kap = (ad: string) => kaplar.get(ad) ?? kaplar.set(ad, { toplam: 0n, sartli: 0n }).get(ad)!;
   const cikar = (ad: string, miktar: bigint, sartliOnce: boolean): bigint => {
     const k = kap(ad), saglam = k.toplam - k.sartli, sartli = enAzi(k.sartli, sartliOnce ? miktar : miktar > saglam ? miktar - saglam : 0n);
@@ -230,14 +233,21 @@ export function bekleyendekiSartli(hareketler: readonly BekleyenHareketi[]): Map
       if (nereden!.statuId !== nereye!.statuId) koy(String(nereye!.statuId), miktar, cikar(String(nereden!.statuId), miktar, false));
     } else if (bekler(nereden)) {
       const ad = String(nereden!.statuId);
-      if (nereye?.kalite === 'serbest') { const k = kap(ad); k.toplam -= enAzi(k.toplam, miktar); k.sartli = enAzi(k.sartli, k.toplam); }
+      if (nereye?.kalite === 'serbest') {
+        // Serbest olan şartlı değildi: şartlı döndü sayılmışsa şart, dönmeyip kullanılmış kalanındır (5622).
+        const k = kap(ad), kullanilan = kap(disi(null, nereden!.statuId));
+        k.toplam -= enAzi(k.toplam, miktar);
+        const artan = k.sartli - enAzi(k.sartli, k.toplam);
+        k.sartli -= artan;
+        kullanilan.sartli += enAzi(artan, kullanilan.toplam - kullanilan.sartli);
+      }
       else koy(disi(nereye, nereden!.statuId), miktar, cikar(ad, miktar, sartliGeldi || nereye?.kalite === 'sartli'));
     } else if (bekler(nereye)) {
       const gelen = nereden?.kalite === 'sartli' || sartliGeldi ? miktar : giris || nereden?.kalite === 'serbest' ? 0n : cikar(disi(nereden, nereye!.statuId), miktar, true);
       koy(String(nereye!.statuId), miktar, gelen);
     }
   }
-  return new Map([...kaplar].flatMap(([ad, k]) => (/^(null|\d+)$/.test(ad) && k.sartli > 0n ? [[ad === 'null' ? null : Number(ad), k.sartli] as const] : [])));
+  return (statuId) => ({ bekleyen: kap(String(statuId)).sartli, dusulen: kap(disi(null, statuId)).sartli });
 }
 export const serbestGiren = (girisler: readonly UrunGirisi[]): bigint => girisler.reduce((t, x) => (x.kalite === 'serbest' || x.kalite === 'sartli' ? t + x.miktar : t), 0n);
 

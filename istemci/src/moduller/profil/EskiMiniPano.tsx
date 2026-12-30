@@ -12,7 +12,7 @@ export function EskiMiniPano() {
   if (!eskiPencere) return <Navigate to="/" replace />;
   return (
     <Kart baslik="Mini pano widget’a taşındı" simge="grid">
-      <p className="tc-profil-soluk">Bu pencereyi kapatabilirsiniz. Hesap menüsünden “Masaüstü widget’ını aç”a ya da Alt+W’ye basın.</p>
+      <p className="tc-profil-soluk">Bu pencereyi kapatabilirsiniz. Widget’ı Profilim sayfasındaki Widget kartından açabilirsiniz.</p>
       <Link to="/">Ana sayfa</Link>
     </Kart>
   );

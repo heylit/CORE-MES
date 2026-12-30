@@ -8,7 +8,7 @@ import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { eylemAdresi } from './eylem-adresi.ts';
 import { onayAyrintisi, type VerilecekOnay } from './onay-adimlari.ts';
-import { KENDI_TALEBI_METNI } from '../merkez/karar-onayi.ts';
+import { kendiTalebiMetni } from '../merkez/karar-onayi.ts';
 import { asiyorMu, ASIM_METNI, butceSatirlari, type ButceSatiri } from '../merkez/onay-butcesi.ts';
 import { butceOzeti, KararPenceresi, OnayOzeti } from '../onay/KararPenceresi.tsx';
 import { DURUM, SURE, anahtarlar, cagri } from './ortak.ts';
@@ -130,7 +130,7 @@ export function TalepOnayKarari({ t, sira, hazir, yer = ONAY_KARARI_YERI, bitti 
       {hata !== null && <p className="sa-talep-hata" role="alert">{hata}</p>}
       <OnayPenceresi acik={kendiSor} baslik="Kendi talebinizi onaylıyor musunuz?" onayMetni="Onayla"
         onayla={() => { kendiSorYaz(false); yaz('onay'); }} vazgec={() => { kendiSorYaz(false); }}>
-        <p>{KENDI_TALEBI_METNI}</p>
+        <p>{kendiTalebiMetni(sira === 'planlama')}</p>
         <p><b>{t.no}</b> · {t.baslik}</p>
       </OnayPenceresi>
     </section>
