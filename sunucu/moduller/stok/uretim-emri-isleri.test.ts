@@ -357,11 +357,15 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     const sonra = await op('depo_dar');
     assert.deepEqual(sonra?.isler.filter((x) => x.birak != null), [], 'bırakılan kalem yeniden önerilmez');
     // Biten emrin ürün kalemi (hazır): kalem anahtarıyla bırakılır.
-    const biten = await emirAc(await kart('yarimamul'), 2, ist.makine, []);
+    const bitenUrun = await kart('yarimamul');
+    const biten = await emirAc(bitenUrun, 2, ist.makine, []);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.id]);
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.adim]);
     const kalem = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, 2) RETURNING id", [biten.id]))!.id;
     const birakir = async (id: number) => (await ueSatiri(id, 'depo_dar'))?.isler.flatMap((x) => (x.birak == null ? [] : [[x.birak, x.eylemler.map((e) => e.anahtar)]]));
+    assert.deepEqual(await birakir(biten.id), [], '5695: stoğa hiç girmemiş ürün gönderilemez, düğmesi pasif');
+    const konum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-T12', 'oda' FROM stok_depo WHERE kod = 'ANA' RETURNING id"))!.id;
+    await o().vt.tx((db) => servis.uretimGirisi(db, kisiler.get('yonetici')!, { uretimEmriId: biten.id, malzemeId: bitenUrun, miktar: '2', konumId: konum }));
     assert.deepEqual(await birakir(biten.id), [[`kalem:${String(kalem)}`, ['sevkiyata-birak']]]);
     const u = await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(kalem)}`], tasima: 'biz' });
     assert.equal(u.durum, 200, JSON.stringify(u.govde));

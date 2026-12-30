@@ -5,6 +5,7 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimGirisiCevabi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { emirBaslat, emirBitir, emirSayim } from '../uretim-emirleri/disari.ts';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { hareketYaz } from './sorgular.ts';
 import { type Cevap, type Emir, type EmirGirdisi, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
@@ -239,7 +240,7 @@ describe('sağlam yetmezken fasona gidiş (gerçek PostgreSQL)', { timeout: 400_
     });
     test(`aynı anda iki gidiş sağlamı aşmaz, sığmayan reddedilir: ${rota}`, async () => {
       const { e, f } = await kur(7, 0, { red: 3 });
-      const c = await Promise.all([gidis(e, 5), gidis(e, 5)]);
+      const c = await yaristir(() => [gidis(e, 5), gidis(e, 5)]);
       assert.deepEqual(c.map((x) => [x.durum, hazir(x)]).toSorted((x, y) => Number(x[0]) - Number(y[0])), [[200, undefined], [409, 2]]);
       assert.deepEqual(await firmada(e, f), { serbest: 5 });
       await denge();
@@ -247,7 +248,7 @@ describe('sağlam yetmezken fasona gidiş (gerçek PostgreSQL)', { timeout: 400_
     test(`gidişle aynı anda verilen karar: ya önce ya sonra yazılmış gibi: ${rota}`, async () => {
       const { e, f } = await kur(10);
       const kapat = await uygunsuzluk(e);
-      const [c] = await Promise.all([gidis(e, 10), kapat()]);
+      const [c] = await yaristir(() => [gidis(e, 10), kapat()]);
       assert.deepEqual([c.durum, hazir(c), await firmada(e, f)], c.durum === 200 ? [200, undefined, { serbest: 10 }] : [409, 7, {}]);
       await denge();
     });

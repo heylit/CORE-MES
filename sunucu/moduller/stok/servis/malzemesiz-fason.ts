@@ -30,9 +30,10 @@ export async function malzemesizIsleriKilitle(db: Db, isEmriIdleri: readonly num
 // dönüp işletmede duran ürün eldekinden düşülür. Bir kısmı hurdaya çıkmışsa eldeki az görünür; bu operasyona varmış ama gitmemiş ürün hareketlerden de
 // okunur. Emrin adedinden fazla yazılan gidiş dönmüş parçanın yeniden gönderilmesidir. Bölünen işin ürünü üstünün adınadır, bütün aile okunur.
 // hak: gidenin önceki operasyonda sayılmış kısmı; önceki operasyon istasyonsuzsa (fason) fazlası oradan dönmemiştir, işletmedeki dönmüş ürün onun yerine gitmez.
+// gidecek: kaydı henüz yazılmamış gidişin adedi; verilmezse gidiş yazılmıştır, sayaç onu taşır.
 // girilen: işe üretim girişi yazılıyor; sayılmadan giden parçanın girişi sonradan yazılınca istasyonun eksisini kapatır.
 export async function gidebilecekUrun(
-  db: Db, d: FasonAdimi & { malzemeId: number; istasyonlu: boolean }, m: { istenen: bigint; hak: bigint },
+  db: Db, d: FasonAdimi & { malzemeId: number; istasyonlu: boolean }, m: { istenen: bigint; hak: bigint; gidecek?: number },
 ): Promise<{ miktar: bigint; girilen: boolean }> {
   const opNo = (await isEmriOzeti(db, d.isEmriId))?.opNo;
   const emirler = await aileninEmirleri(db, d.uretimEmriId);
@@ -47,7 +48,7 @@ export async function gidebilecekUrun(
     if (op !== null && (op > opNo || (op === opNo && y.yon === 'donus'))) duran += miktar;
     else gitmemis += miktar;
   }
-  const yeniden = (await fasonFirmadaki(db, d.isEmriId)).giden - ((await uretimEmriOzeti(db, d.uretimEmriId))?.adet ?? 0);
+  const yeniden = (await fasonFirmadaki(db, d.isEmriId)).giden + (m.gidecek ?? 0) - ((await uretimEmriOzeti(db, d.uretimEmriId))?.adet ?? 0);
   const gitmeyen = enCok(enCok(binde(await sorgular.isletmedekiUrun(db, d.malzemeId, emirler)) - enCok(duran, 0n), gitmemis), 0n);
   return { miktar: (d.istasyonlu ? gitmeyen : enAz(gitmeyen, m.hak)) + (yeniden > 0 ? BigInt(yeniden) * 1000n : 0n), girilen };
 }

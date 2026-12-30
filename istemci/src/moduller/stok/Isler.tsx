@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { parcaStatusuMetni } from '#paylasilan/fason-parca-metni.ts';
@@ -158,12 +158,23 @@ export function IstekTeslimPenceresi({ id, kapat, lot }: { id: number; kapat: ()
 // 4638: fason satırında depo sevk çıkışı "Gönder"dir (gidiş ve dönüş tek satır); eylem ve kayıt aynıdır.
 export const eylemEtiketi = (s: IsSatiri, e: IsEylemiAnahtari): string => ((s.tur === 'fason' || s.emirsizGidis === true) && e === 'sevk-et' ? 'Gönder' : EYLEM[e].etiket);
 
+const gonderirMi = (e: IsEylemiAnahtari): boolean => e === 'fasona-gonder' || e === 'sevk-et' || e === 'sevkiyata-birak';
+type PasifEylem = NonNullable<IsSatiri['pasifEylemler']>[number];
+// Firmada parça kalmadıysa defter eksik olabilir: gelen parça fason kutusundan yine alınır.
+const pasifIpucu = (s: IsSatiri, p: PasifEylem): string =>
+  (p.anahtar === 'kabul-et' && s.adetler?.firmada === 0 && (s.adetler.giden ?? 0) > 0 ? `${p.neden} Yine de parça geldiyse Mal kabul'de fason işinden kabul edilir.` : p.neden);
+// Odak alır ki nedeni klavyeyle ve ekran okuyucuyla da okunsun; basılınca iş açmaz.
+function PasifDugme({ simge, neden, children }: { simge: SimgeAdi | undefined; neden: string; children: ReactNode }) {
+  const kimlik = useId();
+  return <><Dugme simge={simge} aria-disabled aria-describedby={kimlik} title={neden}>{children}</Dugme><span id={kimlik} hidden>{neden}</span></>;
+}
+
 // 5416: satırın gönderim düğmesi hangi yükü açıyorsa araçla toplu gönderim de onu alır; elle iş ve gönderilemeyen satır seçilmez.
 export function satirinGonderimi(s: IsSatiri): FasonGonderimi | null {
   for (const e of s.eylemler) { const h = EYLEM[e.anahtar].hedef(s, e.kayitId); if (h !== null && 'gonder' in h) return h.gonder; }
   return null;
 }
-const aracaSecilmez = (s: IsSatiri): string | null => (satirinGonderimi(s) !== null ? null : s.neden ?? 'Bu satır araçla gönderilecek iş değil.');
+const aracaSecilmez = (s: IsSatiri): string | null => (satirinGonderimi(s) !== null ? null : satirNedeni(s) ?? 'Bu satır araçla gönderilecek iş değil.');
 
 // Özet satırının (pano:) "no"su kayıt sayısıdır ve özet metninde zaten yazar; belge no gibi gösterilmez.
 export const ozetSatiri = (s: IsSatiri): boolean => s.anahtar.startsWith('pano:');
@@ -303,8 +314,15 @@ export const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } 
   return { metin: [...birakilan, firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [...birakilan, `Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
 };
 const birakilanYeri = (s: IsSatiri): string[] => (s.birakilan && s.nereden !== null ? [s.nereden] : []);
+// 5695: satırın kendi nedeni ve pasif düğmelerinki, düğmesinin adıyla. İki düğmenin nedeni birse ad yazılmaz, cümle bir kez geçer.
+export function satirNedeni(s: IsSatiri): string | null {
+  const l = s.pasifEylemler ?? [], kendi = l.some((p) => p.neden === s.neden) ? '' : s.neden ?? '';
+  const ortak = l.length > 1 && l.every((p) => p.neden === l[0]!.neden);
+  const adli = (p: PasifEylem) => (ortak || p.neden.startsWith('Gönderilemez') ? p.neden : `${eylemEtiketi(s, p.anahtar)}: ${p.neden.charAt(0).toLocaleLowerCase('tr-TR')}${p.neden.slice(1)}`);
+  return [...new Set([kendi, ...l.filter((p) => !kendi.includes(p.neden)).map(adli)])].filter(Boolean).join(' ') || null;
+}
 // Satırın bekleme cümlesi: bırakılan parçada önce eksik almanın nedeni.
-const nedenMetni = (s: IsSatiri): string | null => [s.birakilan?.bilgi, s.neden].filter(Boolean).join(' · ') || null;
+const nedenMetni = (s: IsSatiri): string | null => [s.birakilan?.bilgi, satirNedeni(s)].filter(Boolean).join(' · ') || null;
 const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
   s.islenen ? { metin: `İşlenen: ${s.islenen}`, ipucu: `İşlenen malzeme: ${s.islenen}` }
     : s.malzemeKod && s.malzemeKod !== s.malzeme ? { metin: s.malzemeKod, ipucu: `Malzeme kodu: ${s.malzemeKod}` } : null;
@@ -313,6 +331,24 @@ const malzemeKimligi = (s: IsSatiri): { metin: string; ipucu: string } | null =>
 export const parcaStatusu = (s: IsSatiri): string | null => (s.parcaHali === undefined ? null : parcaStatusuMetni(s.parcaHali));
 
 const miktarMetni = (s: IsSatiri): string | null => (s.miktar === null ? null : birimliMiktar(s.miktar, s.birim));
+const durumMetni = (s: IsSatiri): string => (s.emirIptal ? 'Emri iptal' : s.durum);
+
+// 5695: işin adetleri. Dönen, sağlam ve hurdanın toplamıdır: giden eksi dönen firmadakini verir. Dönüş satırı işin öteki satırlarının
+// göndereceğini de sayar; gidiş satırının hazırı yalnız kendisinindir.
+const donusSatiri = (s: IsSatiri): boolean => s.tur === 'fason' && /^(siparis|fasonda):/.test(s.anahtar);
+export const ADETLER: readonly { anahtar: 'hazir' | 'giden' | 'donen' | 'firmada'; baslik: string; deger: (s: IsSatiri) => number | null; ipucu: (s: IsSatiri) => string | null }[] = [
+  { anahtar: 'hazir', baslik: 'Hazır', deger: (s) => s.adetler?.hazir ?? null, ipucu: (s) => (donusSatiri(s) ? isinToplami(s) : null) },
+  { anahtar: 'giden', baslik: 'Giden', deger: (s) => s.adetler?.giden ?? null, ipucu: (s) => isinToplami(s) },
+  { anahtar: 'donen', baslik: 'Dönen', deger: (s) => (s.adetler?.donen == null ? null : s.adetler.donen + (s.adetler.hurda ?? 0)),
+    ipucu: (s) => [s.adetler?.donen == null || s.adetler.hurda === null ? null : `Sağlam ${String(s.adetler.donen)}, hurda ${String(s.adetler.hurda)}`, isinToplami(s)].filter(Boolean).join('. ') || null },
+  { anahtar: 'firmada', baslik: 'Firmada', deger: (s) => s.adetler?.firmada ?? null, ipucu: (s) => isinToplami(s) },
+];
+const isinToplami = (s: IsSatiri): string | null => (s.adetler?.isinToplami ? 'İşin toplamı' : null);
+const adetSutunlari: readonly Sutun<IsSatiri>[] = ADETLER.map((a) => ({
+  anahtar: a.anahtar, baslik: a.baslik, hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true,
+  csv: (s) => { const n = a.deger(s); return n === null ? null : String(n); },
+  hucre: (s) => { const n = a.deger(s); return n === null ? null : <span title={a.ipucu(s) ?? undefined}>{n}</span>; },
+}));
 const isEmriMetni = (s: IsSatiri): string | null => (s.emir && s.emir.opNo !== null ? isEmriNumarasi(s.emir.no, s.emir.opNo) : null);
 
 const gelisMetni = (s: IsSatiri): string | null => [s.zaman === null ? null : tarihSaatMetni(s.zaman), s.kimden].filter(Boolean).join(' · ') || null;
@@ -322,6 +358,7 @@ const SIRA_DEGERI = {
   zaman: (s: IsSatiri) => (s.zaman === null ? null : Date.parse(s.zaman)),
   bekleme: (s: IsSatiri) => (s.zaman === null ? null : -Date.parse(s.zaman)),
   miktar: (s: IsSatiri) => (s.miktar === null ? null : Number(s.miktar)),
+  ...Object.fromEntries(ADETLER.map((a) => [a.anahtar, a.deger])),
 };
 
 const SON_GELEN_ONCE: Siralama = { alan: 'zaman', yon: 'azalan' };
@@ -350,23 +387,34 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     if (secili.length > EN_COK_ARACLA) bildir('uyari', `Bir seferde en çok ${String(EN_COK_ARACLA)} satır gönderilir; ${String(secili.length)} satır seçili.`);
     else setAraclaGidenler(secili.flatMap((s) => satirinGonderimi(s) ?? []));
   };
-  // İşlem sütununda tek yazılı düğme: satırın ilk birincil eylemi (yoksa ilki); öbürleri yalnız simge, adı ipucunda.
+  // Yazılı düğme satırın asıl işidir, öbürleri yalnız simge, adı ipucunda. 5695: fason işinde "Gönder" ve "Kabul et" hep yazılı ve aynı
+  // yerdedir; şimdi yapılamayan silinmez, nedeniyle pasif durur ve basılınca iş açmaz. Birincil en çok birdir.
   const eylemDugmeleri = (s: IsSatiri) => {
     const l = s.eylemler.flatMap((e) => { const t = EYLEM[e.anahtar]; const h = t.hedef(s, e.kayitId); return h === null ? [] : [{ e, t, h }]; });
-    const ana = l.find((x) => x.t.birincil) ?? l[0];
+    const pasifler = s.pasifEylemler ?? [];
+    const ikili = [l.find((x) => gonderirMi(x.e.anahtar)) ?? pasifler.find((x) => gonderirMi(x.anahtar)), l.find((x) => x.e.anahtar === 'kabul-et') ?? pasifler.find((x) => x.anahtar === 'kabul-et')].filter((x) => x !== undefined);
+    const adetli = s.adetler !== undefined && ikili.length > 0;
+    const teslim = l.find((x) => x.e.anahtar === 'fason-teslim-al');
+    const ana = adetli ? teslim ?? l.find((x) => x.e.anahtar === 'kabul-et') ?? l.find((x) => gonderirMi(x.e.anahtar)) : l.find((x) => x.t.birincil) ?? l[0];
     // Depodan yapılacak bir şey yoksa (or. istek hazırlanıyor, toplama listesinde) boş hücre yerine çizgi.
     // 5416: beklemenin nedeni düğmenin altındadır; yalnız bu sütun 768'de ve 1280'de hep görünür. Telefonda kartın kendi satırıdır.
     // 5415: bırakılan parçanın yeri de buradadır; depocu nereye gideceğini satırdan okur.
     const neden = telefon ? null : nedenHucresi([...birakilanYeri(s), nedenMetni(s)].filter(Boolean).join(' · ') || null);
-    if (ana === undefined) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
-    const dugmeler = (
-      <span className="tc-stok-eylem">
-        {l.map((x) => (x === ana
-          ? <Dugme key={x.e.anahtar} tur={x.t.birincil ? 'birincil' : undefined} simge={x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>
-          : <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>))}
+    if (ana === undefined && pasifler.length === 0) return neden ?? <span className="tc-stok-alt" title="Bu işte depodan yapılacak adım yok">—</span>;
+    const yazili = (x: (typeof l)[number], pay = '', simgesiz = false) => <Dugme key={x.e.anahtar} className={pay} tur={x === ana && x.t.birincil ? 'birincil' : undefined} simge={simgesiz ? undefined : x.t.simge} onClick={() => git(x.h)}>{eylemEtiketi(s, x.e.anahtar)}</Dugme>;
+    const simgeli = (x: (typeof l)[number]) => <Dugme key={x.e.anahtar} simge={x.t.simge} aria-label={eylemEtiketi(s, x.e.anahtar)} title={eylemEtiketi(s, x.e.anahtar)} onClick={() => git(x.h)}>{x.t.kisa}</Dugme>;
+    const otekiler = l.filter((x) => x !== teslim && !ikili.includes(x));
+    const dugmeler = adetli ? (
+      <span className="tc-stok-eylem tc-stok-eylem-ikili">
+        {/* Yan yana düğmeler simgesizdir: sağda sabit duran sütun 768'de Durum'u örtmesin. */}
+        {teslim && <span className="tc-stok-eylem">{yazili(teslim, 'tc-stok-eylem-ana', !telefon)}{!telefon && otekiler.map(simgeli)}</span>}
+        {ikili.map((x) => ('h' in x ? yazili(x, '', !telefon && ikili.length > 1) : <PasifDugme key={x.anahtar} simge={telefon || ikili.length < 2 ? EYLEM[x.anahtar].simge : undefined} neden={pasifIpucu(s, x)}>{eylemEtiketi(s, x.anahtar)}</PasifDugme>))}
+        {(telefon || !teslim) && otekiler.length > 0 && <span className="tc-stok-eylem">{otekiler.map(simgeli)}</span>}
       </span>
-    );
-    return neden === null ? dugmeler : <>{dugmeler}{neden}</>;
+    ) : <span className="tc-stok-eylem">{l.map((x) => (x === ana ? yazili(x) : simgeli(x)))}</span>;
+    // 5695: adet sütunları 1280'de ilk ekrana sığmaz; iki düğmenin sayısı (gidecek ve dönecek) hep görünen bu hücrede de yazar.
+    const sayilar = telefon ? '' : ADETLER.filter((a) => (a.anahtar === 'hazir' || a.anahtar === 'firmada') && a.deger(s) !== null).map((a) => `${a.baslik} ${String(a.deger(s))}`).join(' · ');
+    return <>{dugmeler}{sayilar !== '' && <span className="tc-stok-neden tc-stok-eylem-adet">{sayilar}</span>}{neden}</>;
   };
   const sutunlar: Sutun<IsSatiri>[] = [
     // Özet satırının (pano:) "no"su kayıt sayısıdır, belge no gibi gösterilmez.
@@ -384,7 +432,7 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
       hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },
     { anahtar: 'tur', baslik: 'İş', kirilmaz: true, sirala: true, kartta: true, csv: (s) => TUR[s.tur].ad,
       hucre: (s) => <span className="tc-stok-is-tur"><Simge ad={TUR[s.tur].simge} boyut="k" />{TUR[s.tur].ad}</span> },
-    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => s.durum, hucre: (s) => <Rozet ton={s.ton}>{s.durum}</Rozet> },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: durumMetni, hucre: (s) => <Rozet ton={s.emirIptal ? 'uyari' : s.ton}>{durumMetni(s)}</Rozet> },
     // Depocunun ilk baktığı ne ve ne kadar: 1280'de Malzeme ve Miktar ilk ekranda, uzun Konu kesilerek sonra.
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, sirala: true, kartta: true, bossaGizle: true,
       csv: (s) => [s.malzeme, parcaStatusu(s), malzemeAltYazisi(s)?.metin].filter(Boolean).join(' · ') || null,
@@ -399,7 +447,9 @@ function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTur
     { anahtar: 'lotKalite', baslik: 'Lot kalitesi', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true,
       csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni,
+      hucre: (s) => (donusSatiri(s) && s.adetler !== undefined && s.miktar !== null ? <span title="Siparişin kalanı">{miktarMetni(s)}</span> : miktarMetni(s)) },
+    ...adetSutunlari,
     // 5416: işin neyi, kimden beklediği. Tabloda İşlem sütununda yazar; bu sütun telefonun kartı, arama ve CSV içindir.
     { anahtar: 'neden', baslik: 'Neyi bekliyor', kartta: true, bossaGizle: true, csv: nedenMetni, hucre: (s) => (telefon ? nedenHucresi(nedenMetni(s)) : null) },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).

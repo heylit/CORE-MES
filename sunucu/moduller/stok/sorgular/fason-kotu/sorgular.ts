@@ -56,3 +56,8 @@ export const fasonaGidemeyenler = async (
          LEFT JOIN donen d ON d.konum = x.konum AND d.parti IS NOT DISTINCT FROM x.parti AND d.statu IS NOT DISTINCT FROM x.statu)
      SELECT COALESCE(sum(GREATEST(red - GREATEST(donen - bekleyen, 0), 0)), 0)::text AS red, COALESCE(sum(GREATEST(bekleyen - donen, 0)), 0)::text AS bekleyen FROM yerde`,
     [[d.malzemeId], d.statuId === undefined, d.statuId ?? null, [...d.emirler], d.donus]))!;
+
+// 5695: malzemelerin fabrikada kırmızı ya da kararını bekleyen parça taşıyan hâlleri; kötü parçası olmayan işlerde fasonaGidemeyenler hiç sorulmaz.
+export const kotuParcaliHaller = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number | null }[]> =>
+  db.sorgu(`SELECT DISTINCT b.malzeme_id AS "malzemeId", b.statu_id AS "statuId" FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+             WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 AND b.kalite_durumu IN ('red', 'karar_bekliyor') AND NOT k.firma_yeri AND k.tur <> 'hurda' AND ${HATALI_PAYI_DEGIL_SQL('b')}`, [[...new Set(malzemeIdler)]]);

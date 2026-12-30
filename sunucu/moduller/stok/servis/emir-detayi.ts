@@ -57,7 +57,7 @@ export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: 
         isEmriId: a.isEmriId, isler: a.isler, malzemeler: adimMalzemeleri(malzemeAdimlari.find((x) => x.girdi.opNo === a.opNo), k.islemler),
         yapilamayan: islerOkunamadi ? [] : adimEngelleri({
           fason: a.fason, tamam: adim.durum === 'tamam', firmaVar: adim.fasonFirmaId !== null, onceki: onceki === undefined ? null : { opNo: onceki.opNo, hazir: onceki.hazir },
-          fasonda: adim.gonderilen - adim.donenSaglam - adim.donenHurda, eylemler: new Set(a.isler.flatMap((s) => s.eylemler.map((e) => e.anahtar))),
+          fasonda: adim.gonderilen - adim.donenSaglam - adim.donenHurda, eylemler: new Set(a.isler.flatMap((s) => [...s.eylemler, ...s.pasifEylemler ?? []].map((e) => e.anahtar))),
           dugmesizIs: a.isler.some((s) => s.eylemler.length === 0), islemler: k.islemler,
         }),
       };

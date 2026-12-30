@@ -6,6 +6,7 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { emirBaslat, emirSayim } from '../uretim-emirleri/disari.ts';
 import type { UrunSevkSatiri } from '../sevkiyat/disari.ts';
+import { yaristir } from './fason-adet-ortak.test.ts';
 import { sevkKalemlerininLotlari, urunSevkiYansit } from './disari.ts';
 import { type Cevap, type Emir, sartliFasonOrtami } from './sartli-fason-ortak.test.ts';
 import { binde } from './kurallar.ts';
@@ -204,7 +205,7 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     const alan = await alanAc();
     const e = await uretilen({ firma: f }, 6, 0);
     await tasi(e, alan, 3);
-    const iki = await Promise.all([gidis(e, 3), gidis(e, 3), tasiIstegi(e, e.ist.konum, alan, 2), tasiIstegi(e, alan, e.ist.konum, 1)]);
+    const iki = await yaristir(() => [gidis(e, 3), gidis(e, 3), tasiIstegi(e, e.ist.konum, alan, 2), tasiIstegi(e, alan, e.ist.konum, 1)]);
     assert.deepEqual(iki.slice(0, 2).map((c) => c.durum), [200, 200], JSON.stringify(iki.map((c) => c.govde.mesaj)));
     const toplam = (x: Partial<Record<KaliteDurumu, number>>) => Object.values(x).reduce((t, m) => t + m, 0);
     assert.equal(toplam(await yerde(e, { konum: alan })) + toplam(await istasyonda(e)) + toplam(await yerde(e, { firma: f })), 15);
@@ -569,7 +570,7 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
     try {
       const ilk = ikili(b, e);
       await new Promise((r) => { setTimeout(r, 120); });
-      assert.deepEqual((await Promise.all([ilk, oteki === 'sevk' ? ikili(b2, e2) : gonder(e2, 6).then(() => [])])), [[], []]);
+      assert.deepEqual((await yaristir(() => [ilk, oteki === 'sevk' ? ikili(b2, e2) : gonder(e2, 6).then(() => [])])), [[], []]);
     } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
   });
 
@@ -593,7 +594,7 @@ describe('fasona gidecek parça sevkiyat alanında (gerçek PostgreSQL)', () => 
       // Satırların kimlik sırasının tersi: tek tek alınsaydı gönderimle birbirini beklerdi.
       const ilk = gec(once, yeni, satirlar.toReversed());
       await new Promise((r) => { setTimeout(r, 120); });
-      assert.deepEqual((await Promise.all([ilk, gonder(g, 6).then(() => [])])), [[], []]);
+      assert.deepEqual((await yaristir(() => [ilk, gonder(g, 6).then(() => [])])), [[], []]);
     } finally { await o().sahip.sorgu('DROP TRIGGER orn_bekle ON stok_bakiye'); }
   });
 });

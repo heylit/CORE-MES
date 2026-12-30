@@ -5,6 +5,7 @@ import { bindenMetin, birimSayisi, kararBekleyenAdet, YERI_BILINMIYOR, gidecekYe
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonaGidenParcalar } from './dis-akis.ts';
+import { fasonaHazirAdet, kotuHalOkuyucu } from './fason-adet.ts';
 import { FASON_KALITELERI } from './fason-payi.ts';
 import { alanPaylari, type AlanPaylari, duruslar } from './fason-tasima.ts';
 import { sartliPaylari } from './sartli-pay.ts';
@@ -60,7 +61,8 @@ async function payYerleri(db: Db, f: { uretimEmriId: number; isEmriId: number; m
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
 // alma malında yer yazılmaz: ham malzemenin yeri parçanınmış gibi görünürdü.
 // alanDisinda (5031): taşınabilir parçadan haritada çizili sevkiyat alanında olmayan var. Çizili alan yoksa taşınacak yer de yoktur (5415).
-export interface FasonaGidecekYeri extends ParcaYeriOzeti { alanDisinda: boolean }
+// hazir (5695): gidecek adedin şimdi gönderilebilen sağlam kısmı.
+export interface FasonaGidecekYeri extends ParcaYeriOzeti { alanDisinda: boolean; hazir: number }
 export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: number; isEmriId: number; gidecek: number }[]): Promise<Map<number, FasonaGidecekYeri>> {
   if (l.length === 0) return new Map();
   const emirIdleri = [...new Set(l.map((x) => x.uretimEmriId))];
@@ -72,11 +74,17 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
   const bolunen = new Set((await bolunmeAileleri(db, emirIdleri, true)).map((b) => b.id));
   const alan = bolunen.size === 0 ? null : await alanPaylari(db);
   const cizili = new Set(sevkiyat.flatMap((k) => (k.alanId === null ? [] : [k.id])));
+  const gidenler = new Map<number, Awaited<ReturnType<typeof fasonaGidenParcalar>>>();
+  for (const x of l) {
+    const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
+    gidenler.set(x.isEmriId, urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId));
+  }
+  const kotuHalMi = await kotuHalOkuyucu(db, [...gidenler.values()].flatMap((p) => p.map((y) => y.malzemeId)));
   for (const x of l) {
     let alanDisinda = false;
     let kararBekleyen = 0;
     const urun = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
-    const parcalar = urun === null ? [] : await fasonaGidenParcalar(db, x.uretimEmriId, urun, x.isEmriId);
+    const parcalar = gidenler.get(x.isEmriId)!;
     // 5415: bölünen işte parça üst işin lotunda ya da adındadır; payı, gönderimin alacağı satırlardan okunur.
     const paylar = urun !== null && alan !== null && bolunen.has(x.uretimEmriId) ? await payYerleri(db, { ...x, malzemeNo: urun }, alan) : [];
     const metinler = parcalar.map((p) => {
@@ -90,7 +98,7 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       const payi = paylar.filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId).map((y) => {
         const adet = Math.min(Math.ceil(Number(y.miktar) / birAdet - 0.001), kalan);
         kalan -= adet;
-        return { ...y, birAdet, miktar: String(adet * birAdet) };
+        return { ...y, birAdet, miktar: (adet * birAdet).toFixed(3) };
       }).filter((y) => Number(y.miktar) > 0);
       const yerleri = payi.length > 0 && Math.abs(kendi.reduce((t, y) => t + Number(y.miktar) / birAdet, 0) - x.gidecek) > 0.001 ? payi : kendi;
       alanDisinda ||= cizili.size > 0 && yerleri.some((y) => !cizili.has(y.konumId) && FASON_KALITELERI.includes(y.kalite) && Number(y.miktar) > Number(y.yolda));
@@ -98,7 +106,9 @@ export async function fasonaGidecekYerleri(db: Db, l: readonly { uretimEmriId: n
       kararBekleyen += kararBekleyenAdet(yerleri);
       return p.dallar.length === 0 ? yer : `OP ${p.dallar.join(', ')}: ${yer}`;
     });
-    sonuc.set(x.isEmriId, { metin: metinler.join(' · ') || YERI_BILINMIYOR, alanDisinda, kararBekleyen });
+    // İlk operasyonu fason işte burada ürün görünür, giden malzemedir: onun hazırına ayrıca bakılır.
+    const hazir = urun !== null && parcalar.some((p) => p.dallar.length > 0 || (p.malzemeId === urun && p.statuId === null) || kotuHalMi(p.malzemeId, undefined)) ? await fasonaHazirAdet(db, { ...x, malzemeNo: urun }, kotuHalMi) : x.gidecek;
+    sonuc.set(x.isEmriId, { metin: metinler.join(' · ') || YERI_BILINMIYOR, alanDisinda, kararBekleyen, hazir });
   }
   return sonuc;
 }

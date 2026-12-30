@@ -2103,6 +2103,20 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
   return { e, isEmri, hepsi, durum, oncekiIsEmriId: await parcaninDurduguAdim(db, onceki?.id ?? await ustekiOncekiAdim(db, isEmriId)), sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
 }
 
+// 5695: gidiş şimdi yazılsa parçanın aranacağı önceki adım ve hâli; fasonGidisiKaydet'in bildirdiğiyle aynı, kilitsiz.
+export async function fasonGidisKaynagi(db: Db, isEmriId: number): Promise<{ oncekiIsEmriId: number | null; statuOpNo: number | undefined } | null> {
+  const bu = await s.isEmriBul(db, isEmriId);
+  const e = bu === null ? null : await s.ustEmirBul(db, bu.uretimEmriId);
+  if (e === null) return null;
+  const hepsi = await s.isEmirleriGetir(db, [e.id]);
+  const isEmri = hepsi.find((i) => i.id === isEmriId);
+  if (isEmri === undefined) return null;
+  return {
+    oncekiIsEmriId: await parcaninDurduguAdim(db, oncekiAdim(hepsi, isEmri)?.id ?? await ustekiOncekiAdim(db, isEmriId)),
+    statuOpNo: rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri)?.opNo : undefined,
+  };
+}
+
 // 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
 export async function emrinFasonYolu(
   db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, sonraki: IsEmriSatiri | undefined,

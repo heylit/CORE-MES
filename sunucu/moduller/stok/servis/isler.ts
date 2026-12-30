@@ -5,7 +5,7 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { IS_TURLERI, malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type FasonIsi, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, siparisiGorunenAlimsiz, fasonSevkIsi, type FasonEsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  birakilaniYaz, IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, siparisiGorunenAlimsiz, fasonSevkIsi, type IsGelisIzi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimDustu, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { donmemisParcaHali, emirMalzemeleri, emirNolari, emirlerinProjeleri, fasonParcaHalleri } from '../../uretim-emirleri/disari.ts';
@@ -20,6 +20,7 @@ import { emirsizDonusSatirlari } from './emirsiz-fason.ts';
 import { fasonGidisleri } from './fason-gidis.ts';
 import { fazlaIsleri } from './fazla.ts';
 import { sayimFarklari } from './hareket.ts';
+import { type AdetKaynagi, isAdetleri } from './is-adetleri.ts';
 import { gelisleriOku } from './is-gelisi.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { parcaIsleri } from './parca-hazirla.ts';
@@ -36,12 +37,14 @@ const OKUMA_SINIRI = 200;
 // 4638: emir ve adımın OP'si de buradan; fason eşleşmesi (iş emri, gidiş mi) satırlar birleşince silinir.
 // 4643, 4690: malzemeId satırın kodunu, kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
 interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null; parcaMiktari?: bigint; siparisSatirlari?: readonly number[] }
-type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
+type KaynakIsi = IsSatiri & ProjeKaynagi & AdetKaynagi;
 // sinirAsildi: kaynakta okunabilenden çok iş varsa çağrılır; ekran eksiği söyler.
 type Okuyucu = (db: Db, k: Kullanici, sinirAsildi?: () => void) => Promise<KaynakIsi[]>;
 const adGelisi = (ad: string | null): IsGelisIzi[] => [{ tur: 'ad', ad }];
 // Rafa ve parça satırının anahtarı bakiyenin kimliğini taşır (`rafa:<bakiye>`, `parca:<bakiye>:<emir>`).
 const bakiyeGelisi = (s: IsSatiri): IsGelisIzi[] => [{ tur: 'bakiye', id: Number(s.anahtar.split(':')[1]) }];
+// 5695: gidecek adedin hepsi gönderilemiyorsa (hatalı, kararını bekleyen, dalı eksik) pencerenin yazabileceği.
+const enCok = (s: IsSatiri, hazir: number | undefined): Pick<IsSatiri, 'enCokGonderilir'> => (hazir === undefined || s.miktar === null || hazir >= Number(s.miktar) ? {} : { enCokGonderilir: hazir });
 async function fasondaBeklenmeyenler(db: Db, l: readonly AcikSiparisSatiri[]): Promise<{ a: AcikSiparisSatiri; uyari: string | null }[]> {
   const kapsanan = await gonderimleKapsanan(db);
   return l.flatMap((a) => {
@@ -55,7 +58,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
   siparis: async (db) => (await fasondaBeklenmeyenler(db, (await acikSiparisSatirlari(db)).satirlar)).map(({ a, uyari }) => ({
     ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now()), uyari), projeId: a.projeId ?? null,
     // 4661 D3: hizmet satırında işlenen malzeme yazılır; kalite ve ölçü de onun kartından (hizmet kartının kalitesi yoktur).
-    emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.uygulananMalzeme?.no ?? a.malzemeId, gelis: [{ tur: 'siparis', id: a.id }],
+    emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.uygulananMalzeme?.no ?? a.malzemeId, gelis: [{ tur: 'siparis', id: a.id }], donusSatiri: a.fasonIsi != null,
     islenen: a.uygulananMalzeme ? [a.uygulananMalzeme.kod, a.uygulananMalzeme.ad].filter(Boolean).join(' · ') : null,
   })),
   sevk: async (db) => {
@@ -72,7 +75,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
       const fason = fasonGidisi(d) && d.adetSabit !== true && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : undefined;
       const yer = fason ?? (urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
       const s = sevkIsi(d, d.emirsizGidis !== undefined ? d.emirsizGidis.konumKod ?? undefined : d.adetSabit === true ? gidisYeri.get(d.kalemId) : yer?.metin, yer?.kararBekleyen, fason?.alanDisinda);
-      return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d), siparisSatirlari: d.siparisSatirIdleri ?? [], gelis: [{ tur: 'sevk', id: d.kalemId }] };
+      return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d), ...enCok(s, fason?.hazir), donusSatiri: d.is === 'kabul' && d.isEmriId !== null, ...(urunCikisi(d) ? { urunSevki: { firmaId: d.firmaId } } : {}), siparisSatirlari: d.siparisSatirIdleri ?? [], gelis: [{ tur: 'sevk', id: d.kalemId }] };
     });
   },
   // 4731: üretim emri olmayan gönderimin dönüşü.
@@ -90,7 +93,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
         ...u, emirNo: nolar.get(u.uretimEmriId) ?? `Kalem ${String(u.kalemId)}`, malzemeAd: u.malzemeNo === null ? null : adlar.get(u.malzemeNo) ?? null,
         firmaAd: u.firmaId === null ? null : firmalar.get(u.firmaId) ?? null,
       }, yer.get(u.uretimEmriId)?.metin ?? YERI_BILINMIYOR, yer.get(u.uretimEmriId)?.kararBekleyen),
-      emirId: u.uretimEmriId, malzemeId: u.malzemeNo, gelis: [{ tur: 'emir', id: u.uretimEmriId }],
+      emirId: u.uretimEmriId, malzemeId: u.malzemeNo, urunSevki: { firmaId: u.firmaId }, gelis: [{ tur: 'emir', id: u.uretimEmriId }],
     }));
   },
   // 4699: önceki adım ürettikçe fasona gidecek parça; bırakılınca ve depoya düşünce yerini sevk satırına bırakır.
@@ -101,7 +104,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
       const s = fasonaIsi(g, yer.get(g.isEmriId)?.metin ?? null, yer.get(g.isEmriId)?.alanDisinda, yer.get(g.isEmriId)?.kararBekleyen);
       const bag = { emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo };
       const d = fasondanDonecekIsi(g);
-      return [...(s === null ? [] : [{ ...s, ...bag, gelis: [{ tur: 'fasona' as const, id: g.isEmriId, emirId: g.uretimEmriId }] }]),
+      return [...(s === null ? [] : [{ ...s, ...bag, ...enCok(s, yer.get(g.isEmriId)?.hazir), gelis: [{ tur: 'fasona' as const, id: g.isEmriId, emirId: g.uretimEmriId }] }]),
         ...(d === null ? [] : [{ ...d, ...bag, gelis: [{ tur: 'fasonda' as const, id: g.isEmriId }] }])];
     });
   },
@@ -145,7 +148,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 // Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
 async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
   const sade = l.map((x): IsSatiri => {
-    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.malzemeId; delete s.parcaMiktari; delete s.gelis; delete s.siparisSatirlari; return s;
+    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.malzemeId; delete s.parcaMiktari; delete s.gelis; delete s.siparisSatirlari; delete s.firmasiz; delete s.kabul; delete s.donusSatiri; delete s.urunSevki; return s;
   });
   const emirler = await emirBaglari(db, l, gunluk);
   const ozellikler = await malzemeOzellikleriOku(db, l, gunluk);
@@ -244,15 +247,18 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Partial<Record<IsK
   const kaynaklar: KaynakIsi[][] = [];
   const okunamayanlar: IsTuru[] = [];
   const sinirAsan: IsTuru[] = [];
+  const okunanlar = new Set<IsKaynagi>();
   for (const kaynak of Object.keys(okuyucular) as IsKaynagi[]) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try {
       kaynaklar.push(await okuyucular[kaynak]!(db, k, () => { sinirAsan.push(...IS_KAYNAK_TURLERI[kaynak]); }));
+      okunanlar.add(kaynak);
     } catch (hata) {
       gunluk?.uyar(`stok işleri: ${kaynak} okunamadı`, hata);
       okunamayanlar.push(...IS_KAYNAK_TURLERI[kaynak]);
     }
   }
+  const gidislerOkundu = okunanlar.has('sevk') && okunanlar.has('fasona');
   // 4638: fason gidiş ve dönüşü kaynaklar arası birleşir; birleşen satır gidişin kaynağında kalır, dönüş kendi kaynağından düşer.
   const kaynagi = new Map(kaynaklar.flatMap((l, i) => l.flatMap((s) => [[s.anahtar, i] as const, ...(s.fasonGidisi === true && s.isEmriId != null ? [[`fason:${String(s.isEmriId)}`, i] as const] : [])])));
   const parcali = kaynaklar.map((): KaynakIsi[] => []);
@@ -262,7 +268,8 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Partial<Record<IsK
   const sade = await projeleriYaz(db, duz, gunluk);
   // En son okunur: veritabanı hatası işlemi iptal eder, projeler ve emirler boş kalmasın.
   const gelisler = gelisli ? await gelisleriOku(db, duz, gunluk) : null;
-  const projeli = gelisler === null ? sade : sade.map((s, n) => ({ ...s, ...gelisler[n]! }));
+  const adetler = gelisli ? await isAdetleri(db, duz, gidislerOkundu, gunluk) : null;
+  const projeli = gelisler === null || adetler === null ? sade : sade.map((s, n) => ({ ...s, ...gelisler[n]!, ...adetler[n]! }));
   if (gelisli && !await birakilanlariYaz(db, k, duz, projeli, gunluk)) okunamayanlar.push('fason');
   let i = 0;
   for (const l of parcali) { parcalar.push({ satirlar: projeli.slice(i, i + l.length) }); i += l.length; }
