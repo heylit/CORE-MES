@@ -52,7 +52,7 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
     const adet = async (k: string): Promise<number> => (await satirlar()).filter((s) => s.k === k).reduce((a, s) => a + s.m, 0);
     const bosta = async (): Promise<number> => await adet('serbest') + await adet('sartli');
     const adim = async (o: string): Promise<void> => {
-      const n = Number(/^[a-zA-Z]+(\d*)/.exec(o)![1]), kolun = /^m[RKY]/.test(o), is = kolun ? kol! : lotun, kararlar = kolun ? kolRed : redler, ne = kolun ? o.slice(1) : o;
+      const n = Number(/^[a-zA-Z]+(-?\d*)/.exec(o)![1]), kolun = /^m[RKY]/.test(o), is = kolun ? kol! : lotun, kararlar = kolun ? kolRed : redler, ne = kolun ? o.slice(1) : o;
       if (/^a[KH]0?$/.test(o)) { const a = aciklar.shift()!; await t.kapandi(a.k, a.g, a.surum, o === 'aH' ? 'Hurda' : BIRAK, o === 'aK0' ? '0' : undefined); }
       else if (o.startsWith('T')) { if (!basladi) await t.adimaBasla(x.a, 20); basladi = true; await t.adimaSay(x.a, 20, n); }
       else if (/^J\d/.test(o)) { await t.o().sahip.sorgu('UPDATE uretim_emri SET adet = $2 WHERE id = $1', [x.a.id, n]); if (n <= 8) await opBitti(); }
@@ -246,6 +246,22 @@ describe('ayıklanan lotun reddi (gerçek PostgreSQL)', { timeout: 580_000 }, ()
       // Hatalı parçanın kolu işi bölmüş sayılmaz: ana lotun kalan kırmızısı kendi reddidir.
       ['R8 K5 H2 dW2 Y6', lotlu ? '8/0/0 5,3' : '8/0/0 5,1'],
     ] as const) await olcul(lotlu, d);
+  });
+  // 5641: sayım, bölünmüş işin öteki payının reddedilmiş parçasını sonraki operasyona geçirmez. Kırmızı tek satırda, bu operasyonda durur.
+  for (const lotlu of [true, false]) test(`5641: bölünmüş işte sayım öteki payın reddedilmiş parçasını almaz${lotlu ? '' : ' (üretim lotu akışı kapalı)'}`, async () => {
+    for (const [d, beklenen] of [
+      ['J8 R8 M3 K5 T5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T3', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 mK3', 'serbest 3, serbest 5'], ['J8 R8 M3 K5 T3 mK3', 'serbest 3, serbest 5'],
+      ['J8 R8 M3 K5 T5 mK3 mT3', 'serbest 8'], ['J8 R8 M3 K5 T3 T2 mK3 mT3', 'serbest 8'],
+      // Tersi: kol sayar, ana lotun kırmızısı durur.
+      ['J8 R8 M3 mK3 mT3', 'red 5, serbest 3'], ['J8 R8 M3 mK3 mT2', 'red 5, serbest 1, serbest 2'], ['J8 R8 M3 mK3 mT3 K5 T5', 'serbest 8'],
+      // Sayım geri alınır ya da azaltılır.
+      ['J8 R8 M3 K5 T5 T-5', 'red 3, serbest 5'], ['J8 R8 M3 K5 T5 T-2', 'red 3, serbest 2, serbest 3'], ['J8 R8 M3 K5 T5 T-5 mK3', 'serbest 8'],
+      // Üçe bölünen iş (3, 3, 2): ilk kol reddedilmiş kalır, iki kabulün sayım sırası fark etmez; partilere dağıtılan iş ve kolun kolu.
+      ['J8 R8 M3 M2 K3 T3 mK2 mT2', 'red 3, serbest 5'], ['J8 R8 M3 M2 K3 mK2 mT2 T3', 'red 3, serbest 5'], ['J8 R8 M3 M2 mK2 mT2 K3 T3', 'red 3, serbest 5'],
+      ['J8 R8 D5 mK5 mT5', 'red 3, serbest 5'], ['J8 R8 D5 mM2 mK2 mT2', 'red 6, serbest 2'],
+      // Bölünmemiş iş ve bölmeden önce kabul edilmiş lot.
+      ['J8 R8 K8 T5', 'serbest 3, serbest 5'], ['J8 R8 K8 M3 T5 mT3', 'serbest 8'],
+    ] as const) assert.deepEqual((await kos(lotlu, d)).lotlar.split(', ').map((x) => x.slice(x.indexOf(' ') + 1)).sort().join(', '), beklenen, d);
   });
   // 5625: kolun parçasını kolun kendi kararı kaldırır; ret ana lotta, kolda ya da ikisinde olabilir. Adet işindir, sıra fark etmez.
   const KOLUN: Record<string, readonly (readonly [string, string, RegExp?])[]> = {
