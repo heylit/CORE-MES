@@ -18,7 +18,7 @@ describe('kararı verilen parça müşterinin lotunda (gerçek PostgreSQL)', { t
   };
   const DIZILER: readonly Dizi[] = [
     ['R8 H3 dK3 K5', '8/0/0 5'], ['M3 R8 H2 dK2 K6', { acik: '8/0/0 3', kapali: '8/0/0 6' }], ['M3 R8 H2 dS2 K6', { acik: '6/2/0 3', kapali: '6/2/0 6' }], ['M3 R8 H2 dR2 K6', { acik: '6/0/2 3', kapali: '6/0/2 6' }], ['M3 H3 R5 dK3 K5', { acik: '8/0/0 2', kapali: '8/0/0 5' }],
-    ['M3 H2 R6 dS2', { acik: '3/2/3', kapali: '0/2/6' }], ['R6 H4 H4 dK4 dK4', '8/0/0'], ['A3 R8 H2 dK2 K6 aK Y6 Y8', '8/0/0 0,5,yok', ACIK], ['A5 H1 aK dK1', '8/0/0'],
+    ['M3 H2 R6 dS2', { acik: '3/2/3', kapali: '0/2/6' }], ['R6 H4 H4 dK4 dK4', '8/0/0'], ['A3 R8 H2 dK2 K6 aK Y6 Y8', '8/0/0 0,5,yok', ACIK], ['A5 H4 aK dK4', '8/0/0'],
   ];
   for (const lotlu of [true, false]) test(`sayılmış parçanın kararı (üretim lotu akışı ${lotlu ? 'açık' : 'kapalı'})`, async () => {
     for (const d of DIZILER) {
